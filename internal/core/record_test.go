@@ -25,7 +25,6 @@ func testMessage(t *testing.T) *Record {
 	return r
 }
 
-// accepted is the stateless part of receiving: parse, then signature.
 func accepted(wire []byte) (*Record, error) {
 	r, err := ParseRecord(wire)
 	if err != nil {
@@ -34,9 +33,6 @@ func accepted(wire []byte) (*Record, error) {
 	return r, r.VerifySignature(testKeys())
 }
 
-// TestRelayCannotAlterAnySignedField flips bits at every header byte and in
-// the signature; no altered copy is accepted, whichever check refuses it.
-// Requirements: D8, T2
 func TestRelayCannotAlterAnySignedField(t *testing.T) {
 	r := testMessage(t)
 	if _, err := accepted(r.Wire()); err != nil {
@@ -81,17 +77,13 @@ func TestRelayCannotAlterAnySignedField(t *testing.T) {
 		t.Fatal(msg)
 	default:
 	}
-	// Re-encoding the same fields differently is also a different signed
-	// message: whitespace added by a relay breaks the signature.
+
 	spaced := bytes.Replace(r.Header(), []byte(`,"kind"`), []byte(`, "kind"`), 1)
 	if _, err := accepted(encodeWire(spaced, r.Sig(), r.Body())); RefusalCode(err) != CodeBadSignature {
 		t.Fatalf("re-encoded header: got %v", err)
 	}
 }
 
-// TestRelayMayDropTextAndTheHeaderStillVerifies: the body is in the id only
-// as a hash, so a header passed on without text keeps its id and signature.
-// Requirements: D7, D8
 func TestRelayMayDropTextAndTheHeaderStillVerifies(t *testing.T) {
 	r := testMessage(t)
 	got, err := accepted(r.WithoutBody().Wire())
@@ -106,9 +98,6 @@ func TestRelayMayDropTextAndTheHeaderStillVerifies(t *testing.T) {
 	}
 }
 
-// TestBodyThatDoesNotMatchItsHashOrSizeIsRefused: any change to the body
-// bytes, including length, is refused with bad_body.
-// Requirements: D8
 func TestBodyThatDoesNotMatchItsHashOrSizeIsRefused(t *testing.T) {
 	r := testMessage(t)
 	for i := range r.Body() {
@@ -125,8 +114,6 @@ func TestBodyThatDoesNotMatchItsHashOrSizeIsRefused(t *testing.T) {
 	}
 }
 
-// A missing choices field is valid. An explicit list needs at least
-// one choice and every choice must be nonempty (PROTOCOL 1).
 func TestMessageRefusesEmptyChoiceListsAndEmptyChoices(t *testing.T) {
 	for _, tc := range []struct{ body, want string }{
 		{`{"text":"pick"}`, ""},
@@ -142,10 +129,6 @@ func TestMessageRefusesEmptyChoiceListsAndEmptyChoices(t *testing.T) {
 	}
 }
 
-// TestDuplicateJSONKeysAreRefusedAtEveryDepth, including two "room" keys
-// with different values, which a lenient decoder resolves silently and two
-// receivers could resolve differently.
-// Requirements: D8, T1
 func TestDuplicateJSONKeysAreRefusedAtEveryDepth(t *testing.T) {
 	r := testMessage(t)
 	other := `"room":"r_ffeeddccbbaa99887766554433221100"`
@@ -169,8 +152,6 @@ func TestDuplicateJSONKeysAreRefusedAtEveryDepth(t *testing.T) {
 	}
 }
 
-// TestStrictJSON covers the section 0 rules the vectors do not.
-// Requirements: D8
 func TestStrictJSON(t *testing.T) {
 	ok := []string{` {"a" : [1, "x", {"b": true}] } `, `{"a":"😀"}`, `{"a":"\u0000"}`, `{"A":1,"a":2}`, `"x"`, `-0.5e+3`}
 	for _, s := range ok {
@@ -179,7 +160,7 @@ func TestStrictJSON(t *testing.T) {
 		}
 	}
 	bad := map[string]error{
-		"\xef\xbb\xbf{}":        errJSONSyntax, // BOM
+		"\xef\xbb\xbf{}":        errJSONSyntax,
 		`{"a":1,}`:              errJSONSyntax,
 		`{"a":"x` + "\n" + `"}`: errJSONSyntax,
 		`{'a':1}`:               errJSONSyntax,
@@ -194,7 +175,7 @@ func TestStrictJSON(t *testing.T) {
 		`{"a":"\udc00"}`:        errJSONUTF8,
 		`{"a":"\ud800A"}`:       errJSONUTF8,
 		`{"a":"\ud800"}`:        errJSONUTF8,
-		"{\"a\":\"\xc0\xaf\"}":  errJSONUTF8, // overlong
+		"{\"a\":\"\xc0\xaf\"}":  errJSONUTF8,
 		`{"a":{"b":1,"b":2}}`:   errJSONSyntax,
 	}
 	for s, want := range bad {
@@ -202,14 +183,12 @@ func TestStrictJSON(t *testing.T) {
 			t.Errorf("%q: got %v, want %v", s, err, want)
 		}
 	}
-	// An escaped backslash before "u" is not an escape: not a surrogate.
+
 	if !validText([]byte(`{"a":"\\ud800"}`)) {
 		t.Error(`\\ud800 taken for a surrogate`)
 	}
 }
 
-// TestIntegersAndTimesHaveOneSpelling: section 0's Integer and Time formats.
-// Requirements: D8
 func TestIntegersAndTimesHaveOneSpelling(t *testing.T) {
 	for s, want := range map[string]bool{"0": true, "1": true, "9007199254740991": true, "9007199254740992": false,
 		"-1": false, "-0": false, "1.0": false, "1e0": false, "10000000000000000000": false} {
@@ -226,8 +205,6 @@ func TestIntegersAndTimesHaveOneSpelling(t *testing.T) {
 	}
 }
 
-// TestBase64HasOneSpelling: padding required, pad bits zero, no whitespace.
-// Requirements: D8
 func TestBase64HasOneSpelling(t *testing.T) {
 	for s, want := range map[string]bool{"": true, "AA==": true, "AAA=": true, "AAAA": true, "AB==": false, "AA": false,
 		"AA=": false, "A===": false, "AA==AA==": false, "AA\n==": false, "AA\r\n==": false, " AA==": false, "AA-_": false} {
@@ -237,9 +214,6 @@ func TestBase64HasOneSpelling(t *testing.T) {
 	}
 }
 
-// TestHeaderLimitDependsOnSeq: 4,096 bytes, or 8,192 for a stream's first
-// record, checked before the header is decoded further.
-// Requirements: P4, P5
 func TestHeaderLimitDependsOnSeq(t *testing.T) {
 	first, err := NewRecord(keyA, RecordFields{Room: vRoom, Epoch: vEpoch, Seq: 1, Kind: KindHandled,
 		Ref: fakeID("r"), Agent: "claude", Created: vCreated})
@@ -264,9 +238,6 @@ func TestHeaderLimitDependsOnSeq(t *testing.T) {
 	}
 }
 
-// TestWriterRefusesTooManyHeads: a first record that cannot carry all its
-// links is not written.
-// Requirements: P4
 func TestWriterRefusesTooManyHeads(t *testing.T) {
 	links := make([]Link, maxLinks+1)
 	for i := range links {
@@ -283,9 +254,6 @@ func TestWriterRefusesTooManyHeads(t *testing.T) {
 	}
 }
 
-// TestRecordFieldsPerKindAndSeq: section 1's required and forbidden table,
-// enforced on the writer path too.
-// Requirements: D9, D10
 func TestRecordFieldsPerKindAndSeq(t *testing.T) {
 	base := RecordFields{Room: vRoom, Epoch: vEpoch, Seq: 2, Prev: fakeID("p"), Agent: "claude", Created: vCreated}
 	many := make([]Addressee, maxTo+1)
@@ -350,11 +318,6 @@ func TestRecordFieldsPerKindAndSeq(t *testing.T) {
 	}
 }
 
-// TestUnknownFieldsOnlyAtTopLevel: an unknown top-level field may hold any
-// JSON value but null and is kept in the signed bytes and ignored; the
-// omission and Integer rules are for known fields; an unknown key inside
-// to, links or a body is refused.
-// Requirements: I5
 func TestUnknownFieldsOnlyAtTopLevel(t *testing.T) {
 	r := testMessage(t)
 	for name, c := range map[string]struct {
@@ -397,10 +360,6 @@ func TestUnknownFieldsOnlyAtTopLevel(t *testing.T) {
 	}
 }
 
-// TestRecordAndEntryCannotBeTakenForEachOther: ids are domain separated and
-// the kinds are disjoint, so signed bytes of one type never parse as the
-// other.
-// Requirements: D8, T3
 func TestRecordAndEntryCannotBeTakenForEachOther(t *testing.T) {
 	e, err := NewEntry(keyA, EntryFields{Room: vRoom, Seq: 1, Kind: EntryCreate, Label: "x", Created: vCreated})
 	if err != nil {
@@ -426,9 +385,6 @@ func TestRecordAndEntryCannotBeTakenForEachOther(t *testing.T) {
 	}
 }
 
-// TestEntryFieldsPerKind: section 3's table, including parents containing
-// prev, and from allowed with or without history.
-// Requirements: T3, T5, U3
 func TestEntryFieldsPerKind(t *testing.T) {
 	base := EntryFields{Room: vRoom, Seq: 2, Prev: fakeID("prev"), Parents: []string{fakeID("prev")}, Target: nodeB, TargetKey: keyB.Public(), Created: vCreated}
 	heads := make([]string, maxFromHeads+1)
@@ -487,7 +443,7 @@ func TestEntryFieldsPerKind(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	// Parents out of order on the wire (NewEntry sorts, so write it by hand).
+
 	h := fmt.Appendf(nil, `{"v":2,"room":%q,"author":%q,"seq":1,"parents":[%q,%q],"kind":"remove","target":%q,"created":"2026-11-23T12:00:00.000Z"}`,
 		vRoom, nodeA, "ff"+fakeID("a")[2:], "00"+fakeID("b")[2:], nodeB)
 	if _, err := ParseEntry([]byte(signWire(keyA, h, nil))); RefusalCode(err) != CodeBadField {
@@ -498,7 +454,6 @@ func TestEntryFieldsPerKind(t *testing.T) {
 	}
 }
 
-// manyIDs returns n distinct ids, unsorted, that include must.
 func manyIDs(n int, must string) []string {
 	out := []string{must}
 	for i := 1; i < n; i++ {
@@ -507,9 +462,6 @@ func manyIDs(n int, must string) []string {
 	return out
 }
 
-// TestRefusalsNeverContainBodiesOrValues: refusal text names a field or a
-// reason, never a body or a value a peer chose.
-// Requirements: T1, T8
 func TestRefusalsNeverContainBodiesOrValues(t *testing.T) {
 	r := testMessage(t)
 	cases := [][]byte{
@@ -533,11 +485,6 @@ func TestRefusalsNeverContainBodiesOrValues(t *testing.T) {
 	}
 }
 
-// TestWhitespaceAroundTheWireObjectIsAccepted: section 0 allows
-// insignificant whitespace, and the size of the wire object is bounded by
-// the request it came in, not by core. Whitespace around a broken object
-// still gives S1.
-// Requirements: D2, I5
 func TestWhitespaceAroundTheWireObjectIsAccepted(t *testing.T) {
 	r := testMessage(t)
 	pad := strings.Repeat(" ", 33793)
@@ -553,10 +500,6 @@ func TestWhitespaceAroundTheWireObjectIsAccepted(t *testing.T) {
 	}
 }
 
-// TestEmptyBodyKeyFollowsS8: "b":"" is allowed where no body may be sent
-// (handled, withdraw) and refused for a message or replace, which then must
-// carry a body.
-// Requirements: D9
 func TestEmptyBodyKeyFollowsS8(t *testing.T) {
 	h, err := NewRecord(keyA, RecordFields{Room: vRoom, Epoch: vEpoch, Seq: 1, Kind: KindHandled, Ref: fakeID("r"), Agent: "claude", Created: vCreated})
 	if err != nil {
@@ -575,10 +518,6 @@ func TestEmptyBodyKeyFollowsS8(t *testing.T) {
 	}
 }
 
-// TestNothingLargeIsAllocatedBeforeTheSizeChecks: a 24 KB signature or a
-// deeply nested wire value is refused without decoding or building it, and
-// signed JSON nests at most 16 deep.
-// Requirements: P5
 func TestNothingLargeIsAllocatedBeforeTheSizeChecks(t *testing.T) {
 	for name, w := range map[string][]byte{
 		"big signature": []byte(`{"h":"W10=","s":"` + strings.Repeat("A", 32768) + `"}`),
@@ -612,9 +551,6 @@ func allocBytes(f func()) uint64 {
 	return b.TotalAlloc - a.TotalAlloc
 }
 
-// TestVerifiedFieldsCannotBeChanged: what was checked and signed cannot be
-// altered through the values a parsed record or entry hands out.
-// Requirements: D8, T1
 func TestVerifiedFieldsCannotBeChanged(t *testing.T) {
 	r := testMessage(t)
 	f := r.Fields()
@@ -641,9 +577,6 @@ func TestVerifiedFieldsCannotBeChanged(t *testing.T) {
 	}
 }
 
-// TestStoredPartsGiveTheSameRecord: reloading header, signature and body
-// from storage runs the same checks and gives the same record.
-// Requirements: D1, D8
 func TestStoredPartsGiveTheSameRecord(t *testing.T) {
 	r := testMessage(t)
 	got, err := RecordFromParts(r.Header(), r.Sig(), r.Body())
@@ -666,9 +599,6 @@ func TestStoredPartsGiveTheSameRecord(t *testing.T) {
 	}
 }
 
-// TestWritersRefuseRatherThanDrop: counts and byte limits both apply, and a
-// writer over either is told which; nothing is dropped to fit.
-// Requirements: P4, T3
 func TestWritersRefuseRatherThanDrop(t *testing.T) {
 	to := make([]Addressee, maxTo)
 	for i := range to {
@@ -699,7 +629,7 @@ func TestWritersRefuseRatherThanDrop(t *testing.T) {
 		from[nodeOf(testKey(fmt.Sprint(i)))] = ids
 	}
 	ef := EntryFields{Room: vRoom, Seq: 1, Parents: []string{fakeID("x")}, Kind: EntryAdd, Target: nodeB, TargetKey: keyB.Public(), Name: "n", From: from, Created: vCreated}
-	if _, err := NewEntry(keyA, ef); err != nil { // the counts' maximum fits (TestAnEntryAtTheMaximumGrantSizeFits)
+	if _, err := NewEntry(keyA, ef); err != nil {
 		t.Errorf("64 x 16 heads: %v", err)
 	}
 	from[nodeA] = append(from[nodeOf(testKey("0"))], fakeID("one more"))
@@ -708,8 +638,6 @@ func TestWritersRefuseRatherThanDrop(t *testing.T) {
 	}
 }
 
-// Local reads must check and decode the same fields as a full reload,
-// including when a relay holds only a header or SQLite reuses its buffers.
 func TestStoredRecordFieldsMatchFullDecode(t *testing.T) {
 	var decoder StoredRecordDecoder
 	r := testMessage(t)
@@ -760,8 +688,6 @@ func TestStrictStringsKeepPlainRunsAroundEscapes(t *testing.T) {
 	}
 }
 
-// One batch can include wide headers, nested names and failed decodes.
-// No earlier field can satisfy a later record's required-field check.
 func TestStoredRecordDecoderReusesOnlyScratch(t *testing.T) {
 	r := testMessage(t)
 	var d StoredRecordDecoder

@@ -13,11 +13,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// TestAWindowsPathOfAnyFormButADriveAndPlainNamesIsRefusedByNameBeforeAnyIO
-// (F23): the Windows rule, run here on every system. \??\UNC\ reaches a
-// remote host on Windows; a stream after a colon, NUL: and the newer
-// device names open a device; none of them is the plain form.
-// Requirements: L1, P3
 func TestAWindowsPathOfAnyFormButADriveAndPlainNamesIsRefusedByNameBeforeAnyIO(t *testing.T) {
 	for p, want := range map[string]bool{
 		`\??\UNC\evil.example\s\report.txt`: true, `\??\C:\a.txt`: true, `\\server\share\a.txt`: true,
@@ -35,12 +30,6 @@ func TestAWindowsPathOfAnyFormButADriveAndPlainNamesIsRefusedByNameBeforeAnyIO(t
 	}
 }
 
-// TestOneAuthorsUnansweredWantsReserveAtMostAQuarterOfTheRoomBudget (F10):
-// carry and keep wants of one author with no byte yet reserve at most a
-// quarter of the room budget, so its author, who never uploads, cannot
-// hold the rest for a day. Another author, and a want this machine's own
-// agent asked for, still fit.
-// Requirements: L1
 func TestOneAuthorsUnansweredWantsReserveAtMostAQuarterOfTheRoomBudget(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -68,15 +57,6 @@ func TestOneAuthorsUnansweredWantsReserveAtMostAQuarterOfTheRoomBudget(t *testin
 	}
 }
 
-// TestWantsAnOlderBinaryReservedOverTheAuthorsShareStillLoadAndLapse
-// (F10, compatibility): the cap is a rule for new wants only. A database
-// whose wants of one author hold more than the share (written before the
-// cap) opens and lists them; only a new carry job for that author waits
-// for room. Their messages are not in this store, so the sweep drops them as
-// it always did; node's
-// TestLiveWantsAnOlderBinaryIssuedOverTheAuthorsShareStillWorkAndLapse
-// shows such wants of a message that is here living and lapsing.
-// Requirements: L1, I5
 func TestWantsAnOlderBinaryReservedOverTheAuthorsShareStillLoadAndLapse(t *testing.T) {
 	s, path := openTest(t)
 	ctx := context.Background()
@@ -111,15 +91,6 @@ func TestWantsAnOlderBinaryReservedOverTheAuthorsShareStillLoadAndLapse(t *testi
 	}
 }
 
-// TestAnAuthorsUnfinishedUploadsStillCountTheirWholeSizeInItsShare (F10;
-// D63, after the second review): bytes uploaded are checked only once a
-// file is whole, so an author that uploads all but one byte of garbage
-// for each want frees nothing of its share, which was the way past the
-// quarter to nearly the whole room budget. Wants issued at once never
-// pass the share together; a part goes with its want when the want
-// lapses; and once a want is gone its share is free again (the honest
-// case: a file received in full drops its want).
-// Requirements: L1
 func TestAnAuthorsUnfinishedUploadsStillCountTheirWholeSizeInItsShare(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -146,15 +117,14 @@ func TestAnAuthorsUnfinishedUploadsStillCountTheirWholeSizeInItsShare(t *testing
 	if err := s.PartHave(ctx, p, 899); err != nil {
 		t.Fatal(err)
 	}
-	// all 900 still counted of the 1000 share, as the room's usage counts
-	// the part: 899 bytes received free nothing
+
 	if err := want(2, 101); !errors.Is(err, ErrNoSpace) {
 		t.Fatalf("bytes received freed the want's share: %v", err)
 	}
 	if err := want(2, 100); err != nil {
 		t.Fatalf("what is left of the share: %v", err)
 	}
-	// another author's wants, issued at once: each fits alone, three fit together
+
 	other := strings.Repeat("b", 64)
 	var wg sync.WaitGroup
 	for i := 3; i < 9; i++ {
@@ -171,8 +141,7 @@ func TestAnAuthorsUnfinishedUploadsStillCountTheirWholeSizeInItsShare(t *testing
 	if err := s.View(ctx, func(rd *Reader) (err error) { ws, err = rd.FileWants(testRoom); return err }); err != nil || len(ws) != 5 {
 		t.Fatalf("wants: %d %v, want 2 and 3 issued at once", len(ws), err)
 	}
-	// The author's pulls are answered WantTries times without the bytes:
-	// each answer sends its wants again, and the last lapses them.
+
 	at := time.Unix(1, 0)
 	for i := 0; i <= core.WantTries; i++ {
 		at = at.Add(time.Hour)
@@ -189,14 +158,6 @@ func TestAnAuthorsUnfinishedUploadsStillCountTheirWholeSizeInItsShare(t *testing
 	}
 }
 
-// TestAFileOnADriveLetterMappedToAShareIsStagedAsALocalFile (F23): on
-// Windows the handle of a file on a mapped
-// drive reports \\server\share\...; that path is taken only when the path
-// asked began with a drive letter that names a share the person mapped.
-// A local drive whose handle path is a share (a link swapped in), a
-// device path, and a UNC path asked directly are still refused. The rule
-// runs here on every system; GetDriveTypeW is unverified.
-// Requirements: L1, P3
 func TestAFileOnADriveLetterMappedToAShareIsStagedAsALocalFile(t *testing.T) {
 	mapped := func(root string) bool { return root == `Z:\` }
 	for _, c := range []struct {
@@ -217,9 +178,6 @@ func TestAFileOnADriveLetterMappedToAShareIsStagedAsALocalFile(t *testing.T) {
 	}
 }
 
-// TestAStagedFileFromTheHomeIsKnownByItsPathOrItsKeyBytes (F33): what
-// approval checks again for a request an older binary staged.
-// Requirements: L1, P3
 func TestAStagedFileFromTheHomeIsKnownByItsPathOrItsKeyBytes(t *testing.T) {
 	s, dbPath := openTest(t)
 	home := filepath.Dir(dbPath)
@@ -231,7 +189,7 @@ func TestAStagedFileFromTheHomeIsKnownByItsPathOrItsKeyBytes(t *testing.T) {
 		dbPath:                                         true,
 		filepath.Join(home, "identity.key"):            true,
 		filepath.Join(home, "blobs", "r", "x"):         true,
-		strings.ToUpper(home[:2]) + home[2:] + "/x.db": true, // case is ignored
+		strings.ToUpper(home[:2]) + home[2:] + "/x.db": true,
 		filepath.Join(home, "files", "r", "copy.txt"):  false,
 		filepath.Join(t.TempDir(), "report.txt"):       false,
 		home + "-other/x":                              false,

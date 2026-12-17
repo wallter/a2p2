@@ -22,7 +22,7 @@ func TestAllowTermsAPersonMayGive(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		t    allowTerms
-		want string // part of the refusal; "" allowed
+		want string
 	}{
 		{"one unnamed machine for an hour", allowTerms{store.AllowRoom, nil, 1, time.Hour}, ""},
 		{"unnamed for longer than an hour", allowTerms{store.AllowRoom, nil, 1, time.Hour + time.Second}, "needs the full id"},
@@ -48,14 +48,12 @@ func TestAllowTermsAPersonMayGive(t *testing.T) {
 	}
 }
 
-// ruleAllowance is an open permission for room r, one named machine.
 func ruleAllowance(kind string) store.Allowance {
 	return store.Allowance{ID: "p1", Kind: kind, Room: "r", Machines: []string{ruleOther}, Places: 1,
 		Net: NetworkOn, Listen: "0.0.0.0:7423", NetBase: "d1",
 		Created: ruleNow.Add(-time.Hour), Seen: ruleNow.Add(-time.Minute), Expires: ruleNow.Add(time.Hour)}
 }
 
-// whyNot is the reason in err, or "" for none.
 func whyNot(t *testing.T, err error) string {
 	t.Helper()
 	var no *AllowRefused

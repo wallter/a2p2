@@ -13,9 +13,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// [U4] FitPage takes the longest prefix whose size fits, for random
-// sizes, as a scan from the start would, and gives the size of the first
-// alone when not even it fits, in a handful of measures.
 func TestFitPageTakesTheLongestPrefixThatFitsAndNeverSkipsTheFirst(t *testing.T) {
 	r := rand.New(rand.NewPCG(70, 3))
 	for i := 0; i < 5000; i++ {
@@ -47,9 +44,6 @@ func TestFitPageTakesTheLongestPrefixThatFitsAndNeverSkipsTheFirst(t *testing.T)
 	}
 }
 
-// pageSize is a stand-in for the MCP result's size: an envelope, each
-// entry's text and a fixed share, a cut entry's sentence, more's digits
-// and each level set.
 func pageSize(v InboxView) int {
 	n := 200 + len(fmt.Sprint(v.More)) + 100*len(v.LevelsSet)
 	for _, e := range v.Entries {
@@ -61,9 +55,6 @@ func pageSize(v InboxView) int {
 	return n
 }
 
-// [D3, U4, R7] A page cut by max_bytes keeps a receipt of what it returned
-// only: Seen confirms those and refuses the rest as not shown, which the
-// next page offers again; More counts what is left out by either limit.
 func TestAPageCutByItsBudgetKeepsNoReceiptOfTheRest(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
@@ -71,14 +62,13 @@ func TestAPageCutByItsBudgetKeepsNoReceiptOfTheRest(t *testing.T) {
 	for i := 0; i < 10; i++ {
 		e.send(SendInput{Agent: bob, Text: fmt.Sprintf("m%d %s", i, strings.Repeat("x", 300))})
 	}
-	all := e.inbox(alice) // a listing of everything, confirming nothing
+	all := e.inbox(alice)
 	o := InboxOpts{MaxBytes: 1500, Size: pageSize}
 	v, err := e.s.Inbox(ctx, alice, "", o)
 	if err != nil || len(v.Entries) != 2 || v.More != 8 {
 		t.Fatalf("page %d more %d %v", len(v.Entries), v.More, err)
 	}
-	// What the listing of everything showed has receipts; a fresh agent's
-	// page shows what has none.
+
 	v, err = e.s.Inbox(ctx, carol, "", o)
 	if err != nil || len(v.Entries) != 2 {
 		t.Fatalf("carol's page %d %v", len(v.Entries), err)
@@ -113,7 +103,6 @@ func TestAPageCutByItsBudgetKeepsNoReceiptOfTheRest(t *testing.T) {
 	}
 }
 
-// refusedFor is the refusal of err, or a failure if it is not too_large.
 func refusedFor(t *testing.T, err error) string {
 	t.Helper()
 	ue, ok := err.(*UserError)
@@ -123,11 +112,6 @@ func refusedFor(t *testing.T, err error) string {
 	return ue.Msg
 }
 
-// [U2, U4, D70] A read that sets a level and is refused for its budget
-// changes nothing: the level stays, nothing is marked skipped and nothing
-// gets a receipt. When the list of rooms set alone does not fit, the
-// refusal says to set the level in a call of its own. A read that fits
-// sets the level and returns the page as it is at that level.
 func TestAReadThatSetsALevelAndIsRefusedForItsBudgetChangesNothing(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
@@ -156,7 +140,7 @@ func TestAReadThatSetsALevelAndIsRefusedForItsBudgetChangesNothing(t *testing.T)
 	if res, err := e.s.Seen(ctx, alice, []store.Read{{Key: big.ID, Version: big.ID}}); err != nil || res[0].Confirmed {
 		t.Fatalf("a refused read kept a receipt: %+v %v", res, err)
 	}
-	// Three more rooms: the list of four rooms set does not fit 512.
+
 	for _, l := range []string{"r1", "r2", "r3"} {
 		if _, err := e.s.CreateRoom(ctx, l); err != nil {
 			t.Fatal(err)
@@ -169,8 +153,7 @@ func TestAReadThatSetsALevelAndIsRefusedForItsBudgetChangesNothing(t *testing.T)
 	if l := levelOf(); l != store.LevelAll {
 		t.Fatalf("level %s after a refused read, want all", l)
 	}
-	// Fitting: the level is set, and the room-wide post it keeps out is
-	// not on the page.
+
 	v, err := e.s.Inbox(ctx, alice, "", InboxOpts{Level: store.LevelAddressed, MaxBytes: 4000, Size: pageSize})
 	if err != nil || len(v.Entries) != 1 || v.Entries[0].ID != big.ID || len(v.LevelsSet) != 4 || v.More != 0 {
 		t.Fatalf("page %d more %d levels %d %v", len(v.Entries), v.More, len(v.LevelsSet), err)
@@ -186,8 +169,6 @@ func TestAReadThatSetsALevelAndIsRefusedForItsBudgetChangesNothing(t *testing.T)
 	}
 }
 
-// escapedSize measures text as the tool writes it, escaped and quoted,
-// three times over, so that a 16 KiB text fits no budget.
 func escapedSize(v InboxView) int {
 	n := 300 + len(fmt.Sprint(v.More))
 	for _, e := range v.Entries {
@@ -200,11 +181,6 @@ func escapedSize(v InboxView) int {
 	return n
 }
 
-// [U4, D70] An oldest entry larger than any budget is returned at the
-// ceiling with its text cut between characters, never inside an escape
-// or a character of several bytes, as long as fits, and says how many
-// bytes of the rendering were left out; below the ceiling the refusal
-// names it. Seen confirms the cut entry as it is.
 func TestAnOldestEntryLargerThanAnyBudgetIsCutBetweenCharacters(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
@@ -235,7 +211,7 @@ func TestAnOldestEntryLargerThanAnyBudgetIsCutBetweenCharacters(t *testing.T) {
 	if c.TextCut != 3*(len(full)-len(cut)) {
 		t.Fatalf("text_cut %d, want %d", c.TextCut, 3*(len(full)-len(cut)))
 	}
-	// One character more would not fit.
+
 	_, w := utf8.DecodeRuneInString(b.String()[len(c.Text):])
 	longer := c
 	longer.Text = b.String()[:len(c.Text)+w]
@@ -247,10 +223,6 @@ func TestAnOldestEntryLargerThanAnyBudgetIsCutBetweenCharacters(t *testing.T) {
 	}
 }
 
-// [D3, D7, U4] Messages whose text expires between two pages: the first
-// page confirms what it returned, and the next pages show the rest as
-// expired, confirmed in turn, with More counting down to nothing; none
-// is lost or shown twice.
 func TestMessagesThatExpireBetweenPagesComeAsExpiredInTheNextPages(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
@@ -311,9 +283,6 @@ func TestMessagesThatExpireBetweenPagesComeAsExpiredInTheNextPages(t *testing.T)
 	}
 }
 
-// growingSize is pageSize plus extra bytes once the read has started to
-// wait: a field of the result (streams still fetching, more) that grows
-// while it waits.
 func growingSize(e *surfEnv, extra int) func(InboxView) int {
 	grown := false
 	e.s.waiting = func() { grown = true }
@@ -325,9 +294,6 @@ func growingSize(e *surfEnv, extra int) func(InboxView) int {
 	}
 }
 
-// [U4, D72] A wait that ends with nothing returns a view sized like any
-// other: when what it shows grew past max_bytes while it waited, the read
-// is refused as a too small budget is, not answered over the budget.
 func TestAWaitThatEndsWithNothingStaysWithinItsBudget(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
@@ -343,9 +309,6 @@ func TestAWaitThatEndsWithNothingStaysWithinItsBudget(t *testing.T) {
 	}
 }
 
-// [U2, U4, D72] A read that sets a level fits at first, then waits, and
-// what it shows grows past max_bytes while it waits: it is refused, saying
-// the level was set, and returns nothing over the budget.
 func TestAReadThatSetsALevelAndWaitsStaysWithinItsBudget(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
@@ -357,10 +320,6 @@ func TestAReadThatSetsALevelAndWaitsStaysWithinItsBudget(t *testing.T) {
 	}
 }
 
-// [U2, U4, D72] The list of rooms a read sets fits alone, but with it the
-// oldest entry fits no budget even cut to nothing: the refusal says to set
-// the level in a call of its own, and changes nothing; the read without
-// the level then returns the entry.
 func TestLevelsThatLeaveNoRoomForTheFirstEntrySayToSetTheLevelAlone(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
@@ -386,9 +345,6 @@ func TestLevelsThatLeaveNoRoomForTheFirstEntrySayToSetTheLevelAlone(t *testing.T
 	}
 }
 
-// [U4, D74] A reader's ceiling below MaxInboxBytes takes its place: an
-// oldest entry that fits no budget up to it is refused naming it below
-// it, and at it comes alone with its text cut to fit, confirmed by Seen.
 func TestAnOldestEntryLargerThanTheReadersCeilingIsCutAtIt(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
@@ -419,17 +375,13 @@ func TestAnOldestEntryLargerThanTheReadersCeilingIsCutAtIt(t *testing.T) {
 	}
 }
 
-// [U4, D74] An entry whose fields besides its text pass the reader's
-// ceiling comes alone, with no text and TextCut set, over the ceiling but
-// within MaxInboxBytes, and is confirmed; below the ceiling it is refused
-// naming it; one wider than MaxInboxBytes is refused, ceiling or not.
 func TestAnEntryWhoseFieldsPassTheReadersCeilingComesAloneWithoutItsText(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	sent := e.send(SendInput{Agent: bob, Text: "its fields are wide"})
 	e.send(SendInput{Agent: bob, Text: "after it"})
-	// Every entry's fields take 3,000 bytes besides its text.
+
 	wide := func(v InboxView) int { return escapedSize(v) + 3000*len(v.Entries) }
 	_, err := e.s.Inbox(ctx, alice, "", InboxOpts{MaxBytes: 1999, Ceiling: 2000, Size: wide})
 	if msg := refusedFor(t, err); !strings.Contains(msg, "max_bytes 2000") {
@@ -453,12 +405,6 @@ func TestAnEntryWhoseFieldsPassTheReadersCeilingComesAloneWithoutItsText(t *test
 	}
 }
 
-// [U2, U4, D74] A read sets a level, its empty page fits and the level is
-// set, and it waits; an entry that arrives then fits alone but not beside
-// the list of rooms set. The read returns it whole without that list
-// (the level is set), not cut and not stripped of its text; an entry
-// that fits no budget even alone is cut with no list, as much text as
-// fits.
 func TestAnEntryArrivingDuringALevelReadsWaitComesWholeWithoutTheLevelList(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
@@ -509,8 +455,6 @@ func TestAnEntryArrivingDuringALevelReadsWaitComesWholeWithoutTheLevelList(t *te
 	}
 }
 
-// [U4, D74] A ceiling out of range is refused whatever max_bytes is, and
-// an error repeats at most MaxErrorEcho bytes of a caller's input.
 func TestACeilingOutOfRangeIsRefusedAndAnErrorEchoesAShortInput(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
@@ -533,8 +477,6 @@ func TestACeilingOutOfRangeIsRefusedAndAnErrorEchoesAShortInput(t *testing.T) {
 	}
 }
 
-// Measure the page search and display escaping without database or
-// transport work. "metadata" forces the no-text fallback at the cap.
 func BenchmarkOversizedInboxPage(b *testing.B) {
 	for _, tc := range []struct {
 		name, text string
@@ -569,8 +511,7 @@ func BenchmarkOversizedInboxPage(b *testing.B) {
 
 func TestOversizedPageMeasuresTheFullBodyOnce(t *testing.T) {
 	for _, text := range []string{strings.Repeat("x", 1024), strings.Repeat("é界🙂a", 103)} {
-		// Start with metadata alone filling the cap, then cover every
-		// budget up to one byte short of the complete entry.
+
 		const overhead = MinInboxBytes
 		digits := len(fmt.Sprint(overhead + len(text)))
 		for budget := overhead; budget < overhead+len(text); budget++ {
@@ -631,10 +572,9 @@ func TestFitPageStopsAtTheLastAvailableEntry(t *testing.T) {
 }
 
 func TestFitPageChecksEstimatesAgainstMeasuredSizes(t *testing.T) {
-	// Similar-sized messages have a predictable boundary. Both sides
-	// still need a real measurement, even if the estimate fits exactly.
+
 	const count = 200
-	// A negative spike models gradually growing messages instead.
+
 	for _, spike := range []int{-1, 0, 1, 90, 152, 153, 154, 199} {
 		size := func(n int) int {
 			bytes := 200 + 200*n
@@ -660,8 +600,7 @@ func TestFitPageChecksEstimatesAgainstMeasuredSizes(t *testing.T) {
 			if got != want || !seen[want] || !seen[want+1] {
 				t.Fatalf("spike at %d, budget %d: got %d, want verified boundary %d", spike, budget, got, want)
 			}
-			// Nine doubling probes through 200, at most two estimates,
-			// and up to seven halvings for the last 72 entries.
+
 			if probes > 18 || (spike == 0 && probes > 11) {
 				t.Fatalf("spike at %d, budget %d: %d probes", spike, budget, probes)
 			}

@@ -25,8 +25,6 @@ type inboxStep struct {
 	r *http.Request
 }
 
-// inboxSteps runs step before each inbox call, after registration.
-// A step that answers the request itself returns true.
 func inboxSteps(t *testing.T, step func(inboxStep) bool) *daemonForCLI {
 	t.Helper()
 	ready := make(chan struct{})
@@ -66,7 +64,6 @@ func (x inboxStep) wakeBob(t *testing.T) {
 	}
 }
 
-// Requirements: A1
 func TestLongInboxWaitRetriesTheDaemonsShutdown503(t *testing.T) {
 	shortTurns(t, time.Second, time.Millisecond, time.Second)
 	d := inboxSteps(t, func(x inboxStep) bool {
@@ -93,7 +90,6 @@ func TestLongInboxWaitRetriesTheDaemonsShutdown503(t *testing.T) {
 	}
 }
 
-// Requirements: U2, A1
 func TestLongInboxWaitReportsTheLevelOnce(t *testing.T) {
 	for _, format := range []string{"text", "json"} {
 		t.Run(format, func(t *testing.T) {
@@ -128,8 +124,6 @@ func TestLongInboxWaitReportsTheLevelOnce(t *testing.T) {
 	}
 }
 
-// A newer daemon can add fields without changing the API version (D111).
-// Requirements: U2, A1
 func TestLongInboxWaitPreservesNewDaemonFields(t *testing.T) {
 	const levels = `[{"room":"r","level":"addressed","future":true}]`
 	const entries = `[{"text":"<build> & test","future":{"seq":9007199254740993}}]`
@@ -165,7 +159,6 @@ func TestEmptyLevelChangeKeepsAnExplicitEmptyList(t *testing.T) {
 	}
 }
 
-// Requirements: U2
 func TestLongInboxWaitNeverReplaysALostLevelChange(t *testing.T) {
 	shortTurns(t, time.Millisecond, time.Millisecond, time.Second)
 	d := inboxSteps(t, func(x inboxStep) bool {

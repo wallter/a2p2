@@ -12,10 +12,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// [D9] After a message is withdrawn and the store is scrubbed, its text is
-// in none of the store's files: not in the database (secure_delete) and
-// not in the write-ahead log (checkpoint and truncate). Found by the
-// container fault tests, which grep the files of every member.
 func TestWithdrawnTextIsInNoFileOfTheStoreAfterAScrub(t *testing.T) {
 	s, path := openDurableTest(t)
 	a := testKey("a")
@@ -36,8 +32,6 @@ func TestWithdrawnTextIsInNoFileOfTheStoreAfterAScrub(t *testing.T) {
 	}
 }
 
-// storeFilesContain reports whether any file beside the database (the
-// database itself, its write-ahead log, its shared-memory file) holds needle.
 func storeFilesContain(t *testing.T, dbPath, needle string) bool {
 	t.Helper()
 	files, err := filepath.Glob(dbPath + "*")
@@ -56,11 +50,6 @@ func storeFilesContain(t *testing.T, dbPath, needle string) bool {
 	return false
 }
 
-// A reader holding an older snapshot keeps the write-ahead log from being
-// truncated; Scrub says so instead of reporting success, and succeeds
-// once the reader is gone.
-//
-// Requirements: D9
 func TestScrubReportsAWriteAheadLogThatAReaderKeptFromTruncating(t *testing.T) {
 	s, path := openDurableTest(t)
 	ctx := context.Background()

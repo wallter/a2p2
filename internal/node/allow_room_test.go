@@ -11,9 +11,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// A machine that was removed, a room with a second admin and a log not
-// caught up with leave the join to the person; once caught up, the next
-// look approves it, within its invite's 10 minutes.
 func TestAllowWaitsForThePersonWhenTheRoomSaysSo(t *testing.T) {
 	clock, jn, a, b, room := allowPair(t)
 	ctx := context.Background()
@@ -39,7 +36,7 @@ func TestAllowWaitsForThePersonWhenTheRoomSaysSo(t *testing.T) {
 	c, d := newLNode(t, "c", clock), newLNode(t, "d", clock)
 	accept(c)
 	wantUsed(t, a, pa.ID, 1, "")
-	a.again() // not caught up with c's copy since this start
+	a.again()
 	accept(d)
 	if x := a.record(pa.ID); x.Used != 1 || x.Refusal != whyNotCaughtUp {
 		t.Fatalf("not caught up: %+v", x)
@@ -57,9 +54,6 @@ func TestAllowWaitsForThePersonWhenTheRoomSaysSo(t *testing.T) {
 	wantRefusal(t, "a second admin", err, ErrorNotAllowed, "one admin is this computer")
 }
 
-// A person's own acts end a permission: a second one for the room, a
-// removal, leaving the room. A join they confirm themselves has the place
-// its invite was for.
 func TestAllowEndedByThePersonsOwnActs(t *testing.T) {
 	clock, jn, a, b, room := allowPair(t)
 	ctx := context.Background()

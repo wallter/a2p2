@@ -11,8 +11,6 @@ import (
 	"testing"
 )
 
-// loadV02 makes a database as a2p2 0.2 left it in the one respect that
-// matters here: schema version 1 and no application id.
 func loadV02(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "a2p2.db")
@@ -33,7 +31,6 @@ func loadV02(t *testing.T) string {
 	return path
 }
 
-// tables lists the tables of s.
 func tables(t *testing.T, s *Store) []string {
 	t.Helper()
 	rows, err := s.db.Query(`SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name`)
@@ -52,11 +49,6 @@ func tables(t *testing.T, s *Store) []string {
 	return out
 }
 
-// TestADatabaseFromBeforeVersion3IsRefusedAndLeftAsItWas replaces the test
-// of migration 10: databases of a2p2 0.2 (a real schema-version-1 file)
-// and of 0.4 (the current schema without the version 3 application id)
-// are refused with ErrOldDatabase, byte for byte unchanged. A new
-// database is made, with no v0.2 data pending.
 func TestADatabaseFromBeforeVersion3IsRefusedAndLeftAsItWas(t *testing.T) {
 	v04 := func(t *testing.T) string {
 		path := filepath.Join(t.TempDir(), "a2p2.db")
@@ -100,13 +92,8 @@ func TestADatabaseFromBeforeVersion3IsRefusedAndLeftAsItWas(t *testing.T) {
 	}
 }
 
-// TestALegacyDatabaseWhoseVersionIsOnlyInItsWALIsRefusedUnchanged: a
-// daemon of 0.4 or earlier that stopped before checkpointing leaves its
-// schema version only in the write-ahead log; the header says version 0.
-// Open still refuses it, and neither the database nor its log changes.
 func TestALegacyDatabaseWhoseVersionIsOnlyInItsWALIsRefusedUnchanged(t *testing.T) {
-	// 0.4 or earlier: a version and no application id. A wire-3 build:
-	// an application id and a version below 24 (ErrOldSchema).
+
 	for _, c := range []struct {
 		name    string
 		extra   []string
@@ -140,8 +127,7 @@ func legacyInWAL(t *testing.T, extra []string, wantErr error) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	// Copy the database and its log while the connection is open, as a
-	// crash would leave them: no checkpoint has run.
+
 	dir := t.TempDir()
 	path := filepath.Join(dir, "a2p2.db")
 	for _, sfx := range []string{"", "-wal"} {

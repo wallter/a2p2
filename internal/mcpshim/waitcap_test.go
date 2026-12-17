@@ -10,9 +10,6 @@ import (
 	"time"
 )
 
-// F6: the wait cap is per harness. Claude Code takes the daemon's limit
-// (120 s) unless MCP_TOOL_TIMEOUT is set lower; Codex and every harness
-// whose tool timeout is not cited keep 30 s.
 func TestInboxWaitCapIsPerHarness(t *testing.T) {
 	env := func(v string) func(string) string { return func(string) string { return v } }
 	for _, tc := range []struct {
@@ -61,8 +58,7 @@ func TestInboxToolDescriptionStatesTheHarnessCapAndNegativeWaitsAreRefused(t *te
 				t.Errorf("%s: description %q", harness, tl.Description)
 			}
 		}
-		// D107: only a negative wait is a refusal; one over the cap is
-		// taken as the cap (TestInboxWaitsOverTheCapTakeTheCapSaysNothing).
+
 		out, isErr := call(t, cs, "inbox", map[string]any{"wait_seconds": -1})
 		if !isErr || !strings.Contains(out, "between 0 and "+cap) {
 			t.Errorf("%s: wait_seconds -1 = %v %s", harness, isErr, out)
@@ -70,10 +66,6 @@ func TestInboxToolDescriptionStatesTheHarnessCapAndNegativeWaitsAreRefused(t *te
 	}
 }
 
-// D107: a wait over the harness's cap is taken as the cap and said
-// nowhere: the answer says how long it waited, which is all it ever did.
-// A negative wait is still a refusal. Here Claude Code's tool timeout is
-// 11 s, so the cap is 1 s: a wait of 121 s is taken as 1 s.
 func TestInboxWaitsOverTheCapTakeTheCapSaysNothing(t *testing.T) {
 	t.Setenv(envClaudeToolTimeout, "11000")
 	c := startDaemon(t)
@@ -99,15 +91,13 @@ func TestInboxWaitsOverTheCapTakeTheCapSaysNothing(t *testing.T) {
 	if _, isErr := call(t, cs, "inbox", map[string]any{"wait_seconds": -1}); !isErr {
 		t.Fatal("a negative wait was accepted")
 	}
-	// recent over its cap is taken as the cap the same way.
+
 	ok(t, cs, "send", map[string]any{"text": "a mail for the recent check"})
 	if out, isErr := call(t, cs, "inbox", map[string]any{"recent": 600}); isErr {
 		t.Fatalf("recent 600 was refused: %s", out)
 	}
 }
 
-// F4: a label new here that finds no mail while the room holds earlier
-// messages is told, in the result's note.
 func TestMCPInboxOfANewLabelSaysEarlierMessagesExist(t *testing.T) {
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
@@ -137,7 +127,6 @@ func TestMCPInboxOfANewLabelSaysEarlierMessagesExist(t *testing.T) {
 	}
 }
 
-// A budget can hide a tip. Keep it available until a reply includes it.
 func TestEarlierTipRespectsBudgetAndChanges(t *testing.T) {
 	var count atomic.Int32
 	count.Store(2)

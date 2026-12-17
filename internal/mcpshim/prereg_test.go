@@ -10,11 +10,6 @@ import (
 	"github.com/wallter/a2p2/internal/localapi"
 )
 
-// [R7] D73 through the tools: a lead briefs a worker whose session
-// does not exist yet. send says the message is held for the worker until
-// it registers; the worker's first whoami counts it unread and its first inbox
-// shows it, without the room-wide post sent before it registered. A send
-// to a registered agent says nothing of the kind.
 func TestALeadBriefsAWorkerBeforeItsSessionStartsAndTheWorkerReadsItFirst(t *testing.T) {
 	for _, spelling := range []string{"bare", "with machine"} {
 		t.Run(spelling, func(t *testing.T) {
@@ -23,7 +18,6 @@ func TestALeadBriefsAWorkerBeforeItsSessionStartsAndTheWorkerReadsItFirst(t *tes
 	}
 }
 
-// briefWorkerFirst is one spelling of the addressee: worker, or worker@machine.
 func briefWorkerFirst(t *testing.T, bare bool) {
 	t.Helper()
 	c := startDaemon(t)
@@ -59,11 +53,6 @@ func briefWorkerFirst(t *testing.T, bare bool) {
 	}
 }
 
-// [A2] The largest send result the note can make: 32 addressees (core.MaxTo),
-// each a 64-character label written with a full 64-hex machine key (a
-// shared short id), none registered, with every machine quiet as well
-// (D96). It stays under 10,000 bytes, well
-// within the 10,000-token output limit D72 measured against.
 func TestTheLargestSendResultWithTheNotRegisteredNoteStaysSmall(t *testing.T) {
 	var ids []string
 	var quiet []localapi.QuietMachine
@@ -82,10 +71,6 @@ func TestTheLargestSendResultWithTheNotRegisteredNoteStaysSmall(t *testing.T) {
 	}
 }
 
-// The send note says who the message is queued for and when they read it
-// (fresh-eyes F3), and "Other machines fetch it." only when another
-// machine is in the room: of a room this machine has alone it says nothing
-// about machines that are not there.
 func TestTheSendNoteDoesNotSayOtherMachinesFetchItInAOneMachineRoom(t *testing.T) {
 	id := strings.Repeat("a", 32)
 	for _, x := range []struct {

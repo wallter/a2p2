@@ -9,12 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// Status's Writers is, per room id, "the agents of current members seen
-// writing messages there, newest first" (Surface.Status). The maxWriters
-// bound is taken from the store before the membership filter: a machine
-// that wrote more than the bound and was then removed fills the window
-// with its pairs, and a current member's own writer entry never reaches
-// the list — though it is the only one left to list.
 func TestStatusWritersOfCurrentMembersSurviveRemovedMachinesFlood(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -22,10 +16,10 @@ func TestStatusWritersOfCurrentMembersSurviveRemovedMachinesFlood(t *testing.T) 
 	a.change(room, Change{Kind: core.EntryAdd, Target: b.id, Name: "bee", History: true})
 	b.pin(room, a)
 	b.pull(room, a)
-	// The current member a writes first.
+
 	a.register("alice")
 	a.send(room, "alice", "hello")
-	// b then writes more than the bound, as fresh agent labels, all newer.
+
 	for i := 0; i < maxWriters+1; i++ {
 		label := fmt.Sprintf("bot%02d", i)
 		b.register(label)
@@ -34,7 +28,7 @@ func TestStatusWritersOfCurrentMembersSurviveRemovedMachinesFlood(t *testing.T) 
 	for _, rec := range b.records(room) {
 		a.take(rec)
 	}
-	// b leaves the room; the records it wrote stay in the room's history.
+
 	a.change(room, Change{Kind: core.EntryRemove, Target: b.id})
 	s, err := OpenSurface(context.Background(), a.m, a.r, SurfaceOpts{Name: "a", Book: NewAddrBook()})
 	if err != nil {

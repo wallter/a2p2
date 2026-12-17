@@ -61,7 +61,6 @@ func heldFor(t *testing.T, n *fnode, room, sha, msg string) string {
 	return how
 }
 
-// Requirements: L1, P3
 func TestAFileIsSentOnlyAfterAPersonApprovesTheBytesStagedWhenTheAgentAsked(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -77,7 +76,7 @@ func TestAFileIsSentOnlyAfterAPersonApprovesTheBytesStagedWhenTheAgentAsked(t *t
 	if n := len(a.records(room)); n != 0 {
 		t.Fatalf("%d records before approval", n)
 	}
-	// the source changes after the agent asked: the staged bytes go
+
 	if err := os.WriteFile(src, []byte("other bytes"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -92,15 +91,12 @@ func TestAFileIsSentOnlyAfterAPersonApprovesTheBytesStagedWhenTheAgentAsked(t *t
 	if len(rs) != 1 || rs[0].Fields().Files == "" {
 		t.Fatalf("records %+v", rs)
 	}
-	// a second decision changes nothing
+
 	if _, err := a.f.ApproveSend(context.Background(), res.Request, res.Terms); err == nil {
 		t.Fatal("approved twice")
 	}
 }
 
-// Requirements: L1, P3. There is one way to approve a send with files:
-// with the terms the person was shown. Rooms.Confirm, which carries no
-// terms, may decline one but not approve it; nothing is decided.
 func TestASendWithFilesIsApprovedOnlyWithTheTermsShown(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -131,7 +127,6 @@ func TestASendWithFilesIsApprovedOnlyWithTheTermsShown(t *testing.T) {
 	_ = b
 }
 
-// Requirements: L1, P3
 func TestADeclinedSendWritesNothingAndRemovesItsStaging(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -152,7 +147,6 @@ func TestADeclinedSendWritesNothingAndRemovesItsStaging(t *testing.T) {
 	}
 }
 
-// Requirements: L1, D7
 func TestAReaderGetsTheListAtOnceAndTheBytesOnlyWhenItsAgentAsks(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -192,7 +186,6 @@ func TestAReaderGetsTheListAtOnceAndTheBytesOnlyWhenItsAgentAsks(t *testing.T) {
 	}
 }
 
-// Requirements: L1, D7
 func TestAnAgentMayNotFetchAFileItWasNotShown(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -205,7 +198,6 @@ func TestAnAgentMayNotFetchAFileItWasNotShown(t *testing.T) {
 	}
 }
 
-// Requirements: L1, T5
 func TestWithdrawDeletesAFileItsListAndAnyPartOrCopyOnEveryMachineThatLearnsOfIt(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -239,7 +231,6 @@ func TestWithdrawDeletesAFileItsListAndAnyPartOrCopyOnEveryMachineThatLearnsOfIt
 	}
 }
 
-// Requirements: L1, N1
 func TestAReaderThatListensGetsAFileFromAnOutboundOnlyAuthorByUpload(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -247,9 +238,9 @@ func TestAReaderThatListensGetsAFileFromAnOutboundOnlyAuthorByUpload(t *testing.
 	room := fileRoom(t, a, b)
 	msg, res := a.sendFiles(room, "alice", "from behind a wall", writeSource(t, "w.txt", "uploaded bytes"))
 	sha := res.Files[0].SHA384
-	a.pullAll(room, b) // b gets the record by the offer
-	b.tickFiles()      // the list: the author cannot be dialled, so a want
-	a.pullAll(room, b) // the answer carries the want; a uploads the list
+	a.pullAll(room, b)
+	b.tickFiles()
+	a.pullAll(room, b)
 	if !listHere(t, b, room, msg) {
 		t.Fatal("the list did not come by upload")
 	}
@@ -270,7 +261,6 @@ func TestAReaderThatListensGetsAFileFromAnOutboundOnlyAuthorByUpload(t *testing.
 	}
 }
 
-// Requirements: L1, N1
 func TestInARoomWithOneListenerAFileFromAnOutboundOnlyAuthorReachesAnOutboundOnlyReader(t *testing.T) {
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
@@ -281,22 +271,21 @@ func TestInARoomWithOneListenerAFileFromAnOutboundOnlyAuthorReachesAnOutboundOnl
 	sha := res.Files[0].SHA384
 	a.pullAll(room, b)
 	b.tickFiles()
-	a.pullAll(room, b) // the list reaches b
+	a.pullAll(room, b)
 	c.pullAll(room, b)
-	c.tickFiles() // the list reaches c from b
+	c.tickFiles()
 	c.inbox(room, "agent-c")
 	r, err := c.fetch(room, "agent-c", sha)
 	if err != nil || r.State != FetchComing {
-		t.Fatalf("c asks: %+v %v", r, err) // b answers not yet and carries
+		t.Fatalf("c asks: %+v %v", r, err)
 	}
-	a.pullAll(room, b) // b's want; a uploads
+	a.pullAll(room, b)
 	r, err = c.fetch(room, "agent-c", sha)
 	if err != nil || r.State != FetchHere || r.From != b.id {
 		t.Fatalf("c asks again: %+v %v", r, err)
 	}
 }
 
-// Requirements: L1
 func TestWithCarryOffTheListenerAnswersNotHeldAndTheFileStaysUnavailable(t *testing.T) {
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
@@ -323,7 +312,6 @@ func TestWithCarryOffTheListenerAnswersNotHeldAndTheFileStaysUnavailable(t *test
 	}
 }
 
-// Requirements: L1, T3
 func TestAnUploadNobodyAskedForIsRefused(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -341,7 +329,6 @@ func TestAnUploadNobodyAskedForIsRefused(t *testing.T) {
 	}
 }
 
-// Requirements: L1, T3
 func TestAnUploadFromAMachineThatIsNotTheAuthorIsRefused(t *testing.T) {
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
@@ -349,7 +336,7 @@ func TestAnUploadFromAMachineThatIsNotTheAuthorIsRefused(t *testing.T) {
 	room := fileRoom(t, a, b, c)
 	msg, _ := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", "listed"))
 	a.pullAll(room, b)
-	b.tickFiles() // b wants the list from a
+	b.tickFiles()
 	var w store.FileWant
 	_ = b.st.View(context.Background(), func(rd *store.Reader) (err error) {
 		ws, err := rd.FileWants(room)
@@ -368,7 +355,6 @@ func TestAnUploadFromAMachineThatIsNotTheAuthorIsRefused(t *testing.T) {
 	}
 }
 
-// Requirements: L1, T3
 func TestAWantGoesOnlyToTheMessagesAuthorNeverToAnotherHolder(t *testing.T) {
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
@@ -377,7 +363,7 @@ func TestAWantGoesOnlyToTheMessagesAuthorNeverToAnotherHolder(t *testing.T) {
 	room := fileRoom(t, a, b, c)
 	a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", "wanted"))
 	a.pullAll(room, b)
-	c.pullAll(room, b) // c holds the record too
+	c.pullAll(room, b)
 	b.tickFiles()
 	var sent []*PullResponse
 	b.net.tamper = func(from, to string, resp *PullResponse) {
@@ -395,7 +381,6 @@ func TestAWantGoesOnlyToTheMessagesAuthorNeverToAnotherHolder(t *testing.T) {
 	}
 }
 
-// Requirements: L1, T3
 func TestEveryNotHeldAnswerIsTheSameBytes(t *testing.T) {
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
@@ -404,7 +389,7 @@ func TestEveryNotHeldAnswerIsTheSameBytes(t *testing.T) {
 	sha := res.Files[0].SHA384
 	other := strings.Repeat("e", 96)
 	ctx := context.Background()
-	// c holds nothing; b holds the record only
+
 	b.pullAll(room, a)
 	for name, q := range map[string]FileGet{
 		"unknown hash":    {Room: room, Msg: msg, SHA384: other},
@@ -429,13 +414,10 @@ func TestEveryNotHeldAnswerIsTheSameBytes(t *testing.T) {
 	}
 }
 
-// carryOffFor sets the room's setting off on srv, so a not-held file is
-// answered 404 instead of carried.
 func (f *Files) carryOffFor(ctx context.Context, room string, srv *Files) error {
 	return srv.m.st.SetFileMode(ctx, room, store.FilesOff, srv.m.now())
 }
 
-// Requirements: L1, T5
 func TestARevocationStopsATransferInProgress(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -461,7 +443,6 @@ func TestARevocationStopsATransferInProgress(t *testing.T) {
 	}
 }
 
-// Requirements: L1
 func TestFileTransfersAreLimitedPerPeerAndInAll(t *testing.T) {
 	tr := newTransfers(core.FileTransfers)
 	r1, err := tr.take("p0", dirOut)
@@ -485,7 +466,7 @@ func TestFileTransfersAreLimitedPerPeerAndInAll(t *testing.T) {
 		t.Fatalf("over the machine's limit: %v", err)
 	}
 	r1()
-	r1() // twice is once
+	r1()
 	if _, err := tr.take("p9", dirOut); err != nil {
 		t.Fatalf("after one ended: %v", err)
 	}
@@ -497,7 +478,6 @@ func TestFileTransfersAreLimitedPerPeerAndInAll(t *testing.T) {
 	}
 }
 
-// blockingReader returns its bytes and then blocks until closed.
 type blockingReader struct {
 	data []byte
 	done chan struct{}
@@ -522,9 +502,8 @@ func (b *blockingReader) Close() error {
 	return nil
 }
 
-// Requirements: L1
 func TestASlowTransferIsCut(t *testing.T) {
-	// a trickle: a few bytes, then nothing, is cut by the window check
+
 	br := &blockingReader{data: []byte("ab"), done: make(chan struct{})}
 	rr := LimitRate(br, RateLimits{Total: time.Hour, Window: 20 * time.Millisecond, MinRate: 1 << 20})
 	stop := rr.Watch(func() { br.Close() })
@@ -539,7 +518,7 @@ func TestASlowTransferIsCut(t *testing.T) {
 	if !rr.Slow() {
 		t.Fatal("not counted as slow")
 	}
-	// the total time: a transfer older than Total reads nothing more
+
 	clock := time.Unix(0, 0)
 	rr = LimitRate(strings.NewReader("abc"), RateLimits{Total: time.Second, Window: time.Hour, MinRate: 1,
 		Now: func() time.Time { return clock }})
@@ -549,7 +528,6 @@ func TestASlowTransferIsCut(t *testing.T) {
 	}
 }
 
-// Requirements: L1, T3
 func TestAnOffsetPastTheSizeIsRefusedBeforeArithmetic(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -565,14 +543,13 @@ func TestAnOffsetPastTheSizeIsRefusedBeforeArithmetic(t *testing.T) {
 	}
 }
 
-// Requirements: L1, R5
 func TestPullsAreAnsweredWhileFilesTransfer(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
 	msg, res := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", "held open"))
 	b.pullAll(room, a)
-	// every file slot of a in use
+
 	var bodies []io.Closer
 	fs, err := a.f.ServeGet(context.Background(), b.id, FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384})
 	if err != nil {
@@ -594,7 +571,6 @@ func TestPullsAreAnsweredWhileFilesTransfer(t *testing.T) {
 	}
 }
 
-// Requirements: L1
 func TestAManifestThatDoesNotArriveIsUnavailableAfterBoundedTries(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -620,11 +596,6 @@ func TestAManifestThatDoesNotArriveIsUnavailableAfterBoundedTries(t *testing.T) 
 	}
 }
 
-// A list that became unavailable is still retried, so it arrives once its
-// author, asleep for days, is back: one this machine can dial, and one that
-// only dials out and is asked by a want, whose first want lapsed meanwhile.
-//
-// Requirements: L1
 func TestAnUnavailableFileListArrivesOnceItsAuthorIsBack(t *testing.T) {
 	for _, outbound := range []bool{false, true} {
 		ns := filesNet(t, "a", "b")
@@ -636,7 +607,7 @@ func TestAnUnavailableFileListArrivesOnceItsAuthorIsBack(t *testing.T) {
 			a.net.noInbound[a.id] = true
 		}
 		a.net.down[a.id] = true
-		for i := 0; i < core.ListTries+50; i++ { // two days
+		for i := 0; i < core.ListTries+50; i++ {
 			*b.clock = b.clock.Add(core.ListRetryMax)
 			b.tickFiles()
 		}
@@ -647,7 +618,7 @@ func TestAnUnavailableFileListArrivesOnceItsAuthorIsBack(t *testing.T) {
 		for i := 0; i < 2; i++ {
 			*b.clock = b.clock.Add(core.ListRetryMax)
 			b.tickFiles()
-			a.pullAll(room, b) // the answer carries the want, if any
+			a.pullAll(room, b)
 			a.tickFiles()
 		}
 		if !listHere(t, b, room, msg) {
@@ -659,12 +630,11 @@ func TestAnUnavailableFileListArrivesOnceItsAuthorIsBack(t *testing.T) {
 	}
 }
 
-// Requirements: L1, T3
 func TestAManifestThatMatchesItsHashButIsInvalidIsInvalidForGoodAndNothingIsFetched(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
-	// a record whose committed manifest breaks a rule (a name with a slash)
+
 	bad := []byte(`{"v":1,"salt":"` + strings.Repeat("0a", 16) + `","files":[{"name":"a/b","size":1,"sha384":"` + strings.Repeat("a", 96) + `"}]}`)
 	msha := core.SHA384Hex(bad)
 	msg := a.sendWithManifest(room, "alice", "bad list", msha, bad)
@@ -684,9 +654,6 @@ func TestAManifestThatMatchesItsHashButIsInvalidIsInvalidForGoodAndNothingIsFetc
 	}
 }
 
-// sendWithManifest writes a message committing to msha with man's bytes
-// held as its manifest, bypassing the manifest rules (an author that
-// breaks them).
 func (n *fnode) sendWithManifest(room, agent, text, msha string, man []byte) string {
 	n.t.Helper()
 	n.tick()
@@ -717,7 +684,6 @@ func (n *fnode) sendWithManifest(room, agent, text, msha string, man []byte) str
 	return s.ID
 }
 
-// Requirements: L1, T5
 func TestAFileExpiresWithItsTextByEachHoldersClock(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -737,7 +703,6 @@ func TestAFileExpiresWithItsTextByEachHoldersClock(t *testing.T) {
 	}
 }
 
-// Requirements: L1, T3
 func TestARemovedMachineIsNotServedAFile(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -752,7 +717,6 @@ func TestARemovedMachineIsNotServedAFile(t *testing.T) {
 	}
 }
 
-// Requirements: L1, T3
 func TestANewcomerWithoutHistoryGetsNeitherTheListNorTheBytesOfAnEarlierFile(t *testing.T) {
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
@@ -777,7 +741,6 @@ func (n *fnode) manifestOf(room, msg string) string {
 	return m
 }
 
-// Requirements: L1, T3
 func TestAReplacementListsOnlyTheFilesItsWriterListsAgain(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -798,7 +761,6 @@ func TestAReplacementListsOnlyTheFilesItsWriterListsAgain(t *testing.T) {
 	}
 }
 
-// Requirements: L1, T3
 func TestKeepingAFileFailsIfTheReplacedVersionChangesBeforeApproval(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -819,8 +781,6 @@ func TestKeepingAFileFailsIfTheReplacedVersionChangesBeforeApproval(t *testing.T
 	}
 }
 
-// An agent shown a message before its file list arrived (files_pending)
-// may fetch the file once the list is held, with no second read.
 func TestAnAgentShownAMessageBeforeItsFileListArrivedMayFetchOnceItIsHeld(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]

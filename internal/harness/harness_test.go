@@ -23,7 +23,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	// Keep install records here even if a test omits Options.StateDir.
+
 	home, err := os.MkdirTemp(sockTemp(), "a2p2t")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -87,7 +87,7 @@ func count(t *testing.T, p, name string) int {
 }
 
 func seed(t *testing.T, name string, o Options) string {
-	// unrelated keys and hooks that must survive exactly
+
 	body := `{"model":"x","n":1.50,"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo hi"}]}],"UserPromptSubmit":[{"hooks":[{"type":"command","command":"other"}]}]}}`
 	if name == "agy" {
 		body = `{"PostToolUse":[{"type":"command","command":"echo hi"}],"PreInvocation":[{"type":"command","command":"other"}]}`
@@ -133,9 +133,6 @@ func TestInstallFresh(t *testing.T) {
 	}
 }
 
-// D112, D114: on Windows no harness is installed, uninstalled or
-// checked: each says so in one line, before anything is run or written;
-// a2p2 itself still builds, runs and works there.
 func TestInstallIsNotSupportedOnWindows(t *testing.T) {
 	old := goos
 	goos = "windows"
@@ -155,14 +152,13 @@ func TestInstallIsNotSupportedOnWindows(t *testing.T) {
 	}
 }
 
-// The same refusal for uninstall, before anything is run or written.
 func TestUninstallIsNotSupportedOnWindows(t *testing.T) {
 	old := goos
 	goos = "windows"
 	defer func() { goos = old }()
 	for _, name := range Names {
 		o, r := setup(t)
-		seed(t, name, o) // something an earlier version left, if any
+		seed(t, name, o)
 		before := tree(t, o.HomeDir)
 		if _, err := Uninstall(name, o); err == nil || !strings.Contains(err.Error(), "not supported on Windows") {
 			t.Errorf("%s: %v", name, err)
@@ -176,8 +172,6 @@ func TestUninstallIsNotSupportedOnWindows(t *testing.T) {
 	}
 }
 
-// Doctor on Windows says the same in one line and lists no harness
-// check, not even a missing CLI or a binary one.
 func TestDoctorIsNotSupportedOnWindows(t *testing.T) {
 	old := goos
 	goos = "windows"
@@ -223,7 +217,7 @@ func TestExistingSurvivesIdempotentInstallAndUninstall(t *testing.T) {
 		if got := readJSON(t, p); !reflect.DeepEqual(got, orig) {
 			t.Errorf("%s: uninstall did not restore: %v", name, got)
 		}
-		// I2: the file is back byte for byte, and the backup is gone.
+
 		if b, _ := os.ReadFile(p); string(b) != body {
 			t.Errorf("%s: not restored exactly: %s", name, b)
 		}
@@ -236,7 +230,6 @@ func TestExistingSurvivesIdempotentInstallAndUninstall(t *testing.T) {
 	}
 }
 
-// A settings file that held only an empty object holds only that again.
 func TestUninstallFreshLeavesEmptyObject(t *testing.T) {
 	o, _ := setup(t)
 	p := hookPath("claude", o)
@@ -296,7 +289,7 @@ func TestDoctor(t *testing.T) {
 	}
 	o.Run = fakeCLI(o.HomeDir)
 	cs := Doctor(o)
-	// An unconnected harness is reported, not failed: not connecting is a choice.
+
 	if len(cs) != 4 || !cs[0].OK || !cs[1].OK || !strings.Contains(cs[0].Info, "a2p2 install claude") {
 		t.Fatalf("before install: %+v", cs)
 	}
@@ -310,7 +303,7 @@ func TestDoctor(t *testing.T) {
 	o.Binary = "/new/a2p2"
 	for _, c := range Doctor(o) {
 		if c.Name == "codex tool approval" {
-			continue // not about the binary
+			continue
 		}
 		if c.OK || !strings.Contains(c.Info, "different") {
 			t.Errorf("stale: %+v", c)
@@ -361,18 +354,12 @@ func TestAnyConnectedIsFalseUntilAHarnessIsInstalled(t *testing.T) {
 	if !AnyConnected(Doctor(o)) {
 		t.Fatalf("not connected after install: %+v", Doctor(o))
 	}
-	o.Binary = "/new/a2p2" // a stale install is still a connected harness, with a fault to fix
+	o.Binary = "/new/a2p2"
 	if !AnyConnected(Doctor(o)) {
 		t.Fatalf("a stale install counts as not connected: %+v", Doctor(o))
 	}
 }
 
-// --- Hook ---
-
-// hookEnv serves the local API over a machine with three hook agents in
-// /work/proj and bob elsewhere; send posts a message from bob, and unread
-// counts what the codex agent has not confirmed (the hook must never
-// change it).
 func hookEnv(t *testing.T) (c *localapi.Client, send func(), unread func() int) {
 	t.Helper()
 	ctx := context.Background()
@@ -489,11 +476,11 @@ func TestHookOutputs(t *testing.T) {
 			t.Errorf("%s: stop output %q", name, stop)
 		}
 	}
-	// U4: however often the hook runs, it marks nothing seen.
+
 	if n := unread(); n != 2 {
 		t.Fatalf("after the hooks ran, %d unread, want 2", n)
 	}
-	// Loop guard, malformed, empty, unknown cwd.
+
 	if got := run("claude", "Stop", `{"cwd":"/work/proj","stop_hook_active":true}`); got != "" {
 		t.Errorf("loop guard: %q", got)
 	}
@@ -503,8 +490,7 @@ func TestHookOutputs(t *testing.T) {
 	if got := run("claude", "UserPromptSubmit", `{"cwd":"/work/proj","stop_hook_active":true}`); got == "" {
 		t.Errorf("guard must only apply to Stop")
 	}
-	// Unknown metadata and unrelated field types must not redirect or
-	// suppress a reminder. Only the first agy workspace overrides cwd.
+
 	for _, tc := range []struct{ name, event, input string }{
 		{"codex", "UserPromptSubmit", `{"metadata":{"cwd":"/nope"},"cwd":"/work/proj","CWD":"/nope","prompt":42}`},
 		{"codex", "Stop", `{"cwd":"/work/proj","STOP_HOOK_ACTIVE":true,"continuationActive":true}`},
@@ -527,7 +513,7 @@ func TestHookOutputs(t *testing.T) {
 	if run("claude", "UserPromptSubmit", "null") != "" || run("claude", "UserPromptSubmit", "{}") == "" {
 		t.Error("Claude project directory fallback requires an input object")
 	}
-	// Daemon down: silent.
+
 	dead := localapi.NewClient("/tmp/a2p2-does-not-exist.sock")
 	var out bytes.Buffer
 	if err := Hook(context.Background(), dead, "codex", "Stop", strings.NewReader(in["codex"]), &out); err != nil || out.Len() != 0 {
@@ -542,8 +528,6 @@ func TestNoticeSanitisesLabels(t *testing.T) {
 		t.Errorf("notice = %q", got)
 	}
 }
-
-// --- security review fixes ---
 
 func TestHookCmdShellSafe(t *testing.T) {
 	if runtime.GOOS == "windows" {
@@ -595,10 +579,7 @@ func TestOwnershipIsExact(t *testing.T) {
 	}
 	o, _ := setup(t)
 	p := hookPath("claude", o)
-	// A Stop entry an earlier a2p2 wrote, beside a foreign command in the
-	// same entry: install writes no Stop hook, and uninstall still
-	// recognises the earlier one as a2p2's and removes it, keeping the
-	// foreign command (D112).
+
 	body := `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"my-wrapper hook --harness claude --event Stop"},{"type":"command","command":"/opt/a2p2 hook --harness claude --event Stop"}]}]}}`
 	os.MkdirAll(filepath.Dir(p), 0o755)
 	os.WriteFile(p, []byte(body), 0o600)
@@ -641,7 +622,7 @@ func TestWriteSymlinkAndMode(t *testing.T) {
 	if _, err := os.Stat(real + ".a2p2.bak"); err != nil {
 		t.Fatalf("backup not next to target: %v", err)
 	}
-	// new file is 0600
+
 	o2, _ := setup(t)
 	if _, err := Install("codex", o2); err != nil {
 		t.Fatal(err)
@@ -679,7 +660,7 @@ func (b *blockAfter) Read(p []byte) (int, error) {
 		b.n = true
 		return copy(p, `{"cwd":"/work/proj"}`), nil
 	}
-	select {} // pipe stays open forever
+	select {}
 }
 
 func TestHookStdinNotWaitingForEOF(t *testing.T) {
@@ -722,9 +703,6 @@ func TestHookStdinAbandonedOnCancel(t *testing.T) {
 	}
 }
 
-// The hook sends its session's name (A2P2_NAME), so a session named for a
-// label no agent has is told nothing, and one named for its own label is
-// told its own count (issue 9).
 func TestHookSendsItsSessionNameSoSessionsSharingADirectoryAreTold(t *testing.T) {
 	t.Setenv("CLAUDE_PROJECT_DIR", "")
 	c, send, _ := hookEnv(t)
@@ -745,9 +723,6 @@ func TestHookSendsItsSessionNameSoSessionsSharingADirectoryAreTold(t *testing.T)
 	}
 }
 
-// F1: an installed Codex hook is not a trusted one. Doctor says to approve
-// it in /hooks and claims no trust, and the other harnesses' lines do not
-// carry that advice.
 func TestDoctorForCodexSaysTheHookIsInstalledAndMustBeApprovedInHooks(t *testing.T) {
 	o, _ := setup(t)
 	o.LookPath = func(f string) (string, error) {

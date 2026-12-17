@@ -8,7 +8,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// pnode is an lnode with the pull exchange over a shared memNet.
 type pnode struct {
 	*lnode
 	x    *Exchange
@@ -71,8 +70,6 @@ func TestPullSmoke(t *testing.T) {
 	t.Logf("%+v", st)
 }
 
-// Both sides persist peer observations on an idle pull. Waiting readers
-// can reuse an empty inbox until a record, membership or gap changes.
 func TestIdlePullKeepsEmptyInboxesCurrent(t *testing.T) {
 	a, b, _, room, ac, bc := pairWithClocks(t)
 	a.send(room, "alice", "hello")

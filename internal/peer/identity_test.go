@@ -13,11 +13,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// A start that stopped while writing its new key (out of disk space, a
-// crash) leaves only a temporary file: the next start makes a key and
-// uses it, and the stale temporary file goes.
-//
-// Requirements: D1
 func TestAPartialIdentityFileDoesNotBlockTheNextStart(t *testing.T) {
 	dir := t.TempDir()
 	partial := filepath.Join(dir, identityTemp+"123")
@@ -51,10 +46,6 @@ func TestAPartialIdentityFileDoesNotBlockTheNextStart(t *testing.T) {
 	}
 }
 
-// Starts racing on an empty home all end with the same key: the one
-// published first is never replaced.
-//
-// Requirements: D1
 func TestStartsRacingOnANewHomeShareOneIdentity(t *testing.T) {
 	dir := t.TempDir()
 	ids := make([]string, 8)
@@ -77,11 +68,6 @@ func TestStartsRacingOnANewHomeShareOneIdentity(t *testing.T) {
 	}
 }
 
-// A file system without hard links (the link fails with anything but
-// "exists") still gets a new identity, by rename under a lock, and starts
-// racing there still end with one key, never replaced.
-//
-// Requirements: D1
 func TestANewIdentityIsPublishedWhereHardLinksAreRefused(t *testing.T) {
 	old := linkFile
 	linkFile = func(string, string) error { return &os.LinkError{Op: "link", Err: syscall.EPERM} }
@@ -111,13 +97,6 @@ func TestANewIdentityIsPublishedWhereHardLinksAreRefused(t *testing.T) {
 	}
 }
 
-// Where hard links are refused, two starts that find a stale lock file
-// (left by a start that stopped) cannot both pass the absence check: the
-// lock is the system's, released on crash, so the lock file's presence or
-// age means nothing. Exactly one key is published, never replaced, and
-// every start ends with it.
-//
-// Requirements: D1
 func TestFallbackPublishersAfterAStaleLockEndWithOneIdentity(t *testing.T) {
 	old := linkFile
 	linkFile = func(string, string) error { return &os.LinkError{Op: "link", Err: syscall.EPERM} }
@@ -185,11 +164,6 @@ func TestFallbackPublishersAfterAStaleLockEndWithOneIdentity(t *testing.T) {
 	}
 }
 
-// The cleanup of stale temporary files removes only regular files of the
-// exact temporary name: never a directory, a link, or another name that
-// starts the same way.
-//
-// Requirements: D1
 func TestTheIdentityCleanupRemovesOnlyItsOwnTemporaryFiles(t *testing.T) {
 	dir := t.TempDir()
 	keep := []string{identityTemp + "backup", identityTemp + "12x", "identity.key-new-1"}
@@ -224,12 +198,6 @@ func TestTheIdentityCleanupRemovesOnlyItsOwnTemporaryFiles(t *testing.T) {
 	}
 }
 
-// A start whose new key's name cannot be made durable (the directory sync
-// fails) fails rather than run on a key a crash could lose; the next start
-// syncs again before it uses the key left there, and fails while it still
-// cannot.
-//
-// Requirements: D1
 func TestAStartFailsWhenTheNewIdentityCannotBeMadeDurable(t *testing.T) {
 	old := syncDir
 	t.Cleanup(func() { syncDir = old })

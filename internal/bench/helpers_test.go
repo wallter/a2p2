@@ -23,9 +23,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// ---- results ----
-
-// lat collects latencies; safe for concurrent use.
 type lat struct {
 	mu sync.Mutex
 	d  []time.Duration
@@ -41,9 +38,6 @@ func (l *lat) pct(p float64) time.Duration {
 	return l.d[max(0, min(i, len(l.d)-1))]
 }
 
-// result prints one row: what, case, count, p50/p95/p99/max and the rate
-// (ops per second over wall time elapsed, 0 when it means nothing), and
-// appends it to $A2P2_BENCH_OUT as tab-separated values.
 func result(t testing.TB, what, cs string, l *lat, elapsed time.Duration, unit string) {
 	t.Helper()
 	l.mu.Lock()
@@ -68,7 +62,6 @@ func result(t testing.TB, what, cs string, l *lat, elapsed time.Duration, unit s
 	}
 }
 
-// note prints a free-text line that goes with the results.
 func note(format string, a ...any) {
 	s := fmt.Sprintf(format, a...)
 	fmt.Println("NOTE    " + s)
@@ -81,22 +74,18 @@ func note(format string, a ...any) {
 	}
 }
 
-// text is n bytes of plain ASCII text.
 func text(n int) string {
 	const s = "the quick brown fox jumps over the lazy dog 0123456789 "
 	return strings.Repeat(s, n/len(s)+1)[:n]
 }
 
-// ---- real daemons from the built binary ----
-
-// proc is one real daemon in a throwaway home.
 type proc struct {
 	t    testing.TB
 	bin  string
 	home string
 	c    *localapi.Client
 	node string
-	sock string // an in-process daemon's socket (fanDaemon); home is then empty
+	sock string
 }
 
 func binary(t testing.TB) string {
@@ -114,7 +103,6 @@ func binary(t testing.TB) string {
 	return bin
 }
 
-// tmpHome makes a home with mktemp -d /tmp/a2p2x.XXXXXX semantics, mode 700.
 func tmpHome(t testing.TB) string {
 	t.Helper()
 	home, err := os.MkdirTemp("/tmp", "a2p2x.")
@@ -127,8 +115,6 @@ func tmpHome(t testing.TB) string {
 	return home
 }
 
-// env is the environment of every command run against home: A2P2_HOME
-// and HOME both inside the throwaway home, nothing else of a2p2's.
 func env(home string) []string {
 	var out []string
 	for _, kv := range os.Environ() {
@@ -149,14 +135,11 @@ func (p *proc) run(args ...string) (string, error) {
 	return string(out), err
 }
 
-// startDaemon starts a daemon named name from the binary in a new home;
-// it is stopped with `a2p2 stop` and its home removed at cleanup.
 func startDaemon(t testing.TB, name string) *proc {
 	t.Helper()
 	return startDaemonAt(t, name)
 }
 
-// startDaemonAt is startDaemon with the addresses the daemon advertises.
 func startDaemonAt(t testing.TB, name string, advertise ...string) *proc {
 	t.Helper()
 	cfg, err := json.Marshal(map[string]any{"name": name, "ui": "127.0.0.1:0", "advertise": advertise})
@@ -171,7 +154,7 @@ func startDaemonAt(t testing.TB, name string, advertise ...string) *proc {
 		t.Fatal(err)
 	}
 	t.Cleanup(p.stop)
-	if out, err := p.run("status"); err != nil { // starts the daemon in the background
+	if out, err := p.run("status"); err != nil {
 		t.Fatalf("status: %v\n%s", err, out)
 	}
 	p.c = localapi.NewClient(daemon.SockPath(p.home))
@@ -207,7 +190,6 @@ func (p *proc) stop() {
 	}
 }
 
-// grepLog counts lines of the daemon's log containing s.
 func (p *proc) grepLog(s string) int {
 	f, err := os.Open(filepath.Join(p.home, "daemon.log"))
 	if err != nil {
@@ -225,8 +207,6 @@ func (p *proc) grepLog(s string) int {
 	return n
 }
 
-// tailLog prints the last n lines of the daemon's log (no message text is
-// logged by the daemon).
 func (p *proc) tailLog(n int) {
 	b, err := os.ReadFile(filepath.Join(p.home, "daemon.log"))
 	if err != nil {
@@ -236,8 +216,6 @@ func (p *proc) tailLog(n int) {
 	fmt.Printf("--- last lines of the log of %s\n%s\n", filepath.Base(p.home), strings.Join(lines[max(0, len(lines)-n):], "\n"))
 }
 
-// client is a new client of p's socket: one per simulated agent, as each
-// agent's shim process has its own.
 func (p *proc) client() *localapi.Client {
 	if p.sock != "" {
 		return localapi.NewClient(p.sock)
@@ -258,7 +236,6 @@ func (p *proc) agent(label string) string {
 	return call[store.Agent](p.t, p.c, "register", localapi.RegisterReq{Harness: "bench", Label: label, Cwd: "/w/" + label}).ID
 }
 
-// seen confirms every entry of an inbox answer.
 func seen(c *localapi.Client, agent string, es []localapi.Entry) error {
 	if len(es) == 0 {
 		return nil
@@ -289,8 +266,6 @@ func freePort(t testing.TB) int {
 	return ln.Addr().(*net.TCPAddr).Port
 }
 
-// setNet records a networking decision, as a2p2 net does after a person
-// says yes, and waits for the daemon to apply it.
 func (p *proc) setNet(state, listen string) {
 	p.t.Helper()
 	res := call[localapi.NetResp](p.t, p.c, "net", localapi.NetReq{State: state, Listen: listen})
@@ -310,8 +285,6 @@ func eventually(t testing.TB, what string, cond func() bool) {
 	}
 }
 
-// join takes j into room through admin a over loopback, as the daemon
-// tests do: invite, preview, accept, the admin's confirm.
 func join(t testing.TB, a, j *proc, room string) {
 	t.Helper()
 	tok := call[localapi.InviteResp](t, a.c, "room/invite", localapi.InviteReq{Room: room})
@@ -345,7 +318,6 @@ func join(t testing.TB, a, j *proc, room string) {
 	})
 }
 
-// scaled is n, or n/10 (at least min) when A2P2_BENCH_QUICK is set.
 func scaled(n, least int) int {
 	if os.Getenv("A2P2_BENCH_QUICK") != "" {
 		return max(n/10, least)

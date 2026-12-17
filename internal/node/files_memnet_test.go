@@ -15,17 +15,15 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// memFiles is the file route between Files over memory, beside a memNet:
-// a machine in the memNet's noInbound cannot be dialled here either.
 type memFiles struct {
 	net   *memNet
 	mu    sync.Mutex
 	nodes map[string]*Files
-	// served records each GET answered with bytes: server, requester, sha.
+
 	served [][3]string
-	// puts records each upload accepted: sender, receiver, sha.
+
 	puts [][3]string
-	// asked records each GET sent, answered or not: requester, server, sha.
+
 	asked [][3]string
 }
 
@@ -67,7 +65,7 @@ func (l memFileLink) GetFile(ctx context.Context, peer string, q FileGet) (*File
 	if fs.Body == nil {
 		return &FileReply{Status: fs.Status, State: fs.State, RetryAfter: fs.RetryAfter}, nil
 	}
-	// the bytes go through a buffer, as over a connection
+
 	b, err := io.ReadAll(fs.Body)
 	fs.Body.Close()
 	if err != nil {
@@ -85,7 +83,7 @@ func (l memFileLink) PutFile(ctx context.Context, peer string, q FilePut, body i
 	if s == nil {
 		return 0, 0, errUnreachable
 	}
-	// an upload goes over the connection the receiver's pull opened
+
 	have, err := s.ServePut(ctx, l.from, q, body)
 	var pe *PullError
 	if errors.As(err, &pe) {
@@ -100,7 +98,6 @@ func (l memFileLink) PutFile(ctx context.Context, peer string, q FilePut, body i
 	return 200, have, nil
 }
 
-// fnode is a pnode with attachments.
 type fnode struct {
 	*pnode
 	f  *Files
@@ -117,7 +114,7 @@ func newFNode(t *testing.T, net *memNet, fn *memFiles, name string, clock *time.
 
 func (n *fnode) attachFiles() {
 	n.f = NewFiles(n.r, memFileLink{n.fn, n.id}, FilesOpts{Chunk: 4})
-	// Stop retries and join transfers before the store closes or the next test installs hooks.
+
 	n.t.Cleanup(n.f.Close)
 	n.x.UseFiles(n.f)
 	n.fn.mu.Lock()
@@ -128,7 +125,6 @@ func (n *fnode) attachFiles() {
 	}
 }
 
-// sendFiles asks to send text with files at paths and approves it.
 func (n *fnode) sendFiles(room, agent, text string, paths ...string) (string, FileSendResult) {
 	n.t.Helper()
 	n.tick()
@@ -147,16 +143,13 @@ func (n *fnode) sendFiles(room, agent, text string, paths ...string) (string, Fi
 }
 
 func (n *fnode) fetch(room, agent, sha string) (FetchResult, error) {
-	// Fetch returns as soon as its download ends (done, refused, or no
-	// holder to dial); the wait is the longest the local API allows, which
-	// only a real hang reaches, so a loaded machine never cuts a download.
+
 	r, err := n.f.Fetch(context.Background(), FetchOpts{Agent: agent, Room: room, SHA384: sha,
 		Wait: time.Duration(core.MaxFetchWaitMS) * time.Millisecond})
 	n.f.Wait()
 	return r, err
 }
 
-// tickFiles runs the background work and waits for its uploads.
 func (n *fnode) tickFiles() {
 	n.f.Tick(context.Background())
 	n.f.Wait()
@@ -178,7 +171,6 @@ func writeSource(t *testing.T, name, data string) string {
 	return p
 }
 
-// fileRoom is a room of a and b, b with history, both with agents.
 func fileRoom(t *testing.T, a, b *fnode, more ...*fnode) string {
 	t.Helper()
 	room := a.create("team")
@@ -192,15 +184,13 @@ func fileRoom(t *testing.T, a, b *fnode, more ...*fnode) string {
 		o.register("agent-" + o.name)
 	}
 	a.register("alice")
-	// The person is asked here, so that a test can hold a send before its
-	// approval; files_alone_test.go has what goes out alone.
+
 	for _, n := range append([]*fnode{a}, all...) {
 		n.askFirst(room, true)
 	}
 	return room
 }
 
-// askFirst sets whether n's person is asked before files go into room.
 func (n *fnode) askFirst(room string, ask bool) {
 	n.t.Helper()
 	if err := n.st.SetFilesAsk(context.Background(), room, ask, n.m.now()); err != nil {

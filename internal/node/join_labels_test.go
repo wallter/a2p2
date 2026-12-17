@@ -1,8 +1,5 @@
 package node
 
-// Group D of the security review of 2026-11-25: a join answer for a room
-// held here (F7) and the label a joined room is held and shown under (F12).
-
 import (
 	"context"
 	"encoding/json"
@@ -18,15 +15,11 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// rewriteLink is a join link to a real server whose answers fn changes
-// on the way to the joiner: a hostile admin machine. A preview it
-// changes is mapped back in the joiner's accept, so the server takes the
-// accept as one for the preview it showed.
 type rewriteLink struct {
 	joinLink
 	fn    func(*JoinAnswer)
 	mu    sync.Mutex
-	shown map[string]string // the preview id the joiner saw: the one the server showed
+	shown map[string]string
 }
 
 func newRewriteLink(jn *joinNet, from *lnode, fn func(*JoinAnswer)) *rewriteLink {
@@ -88,11 +81,6 @@ func (n *lnode) logRows(room string) int {
 	return len(rows)
 }
 
-// F7. A removed admin that has not heard of its removal signs the removal
-// of a member, then hands a member that holds the room an invite with its
-// own key. The member's person approves what looks like a join. The
-// answer's entries are not stored, the member it removed stays, and the
-// join does not open the not_caught_up gate.
 func TestJoinAnswerFromANonMemberCannotWriteIntoAHeldRoom(t *testing.T) {
 	clock := lclock()
 	a, b, x := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "x", clock)
@@ -101,8 +89,8 @@ func TestJoinAnswerFromANonMemberCannotWriteIntoAHeldRoom(t *testing.T) {
 	jn.serve(a)
 	jn.serve(x)
 	room := a.create("team")
-	joinRoom(t, jn, a, b, room, "", false) // second machine: admin
-	joinRoom(t, jn, a, x, room, "", false) // third: promoted by a, seconded by b
+	joinRoom(t, jn, a, b, room, "", false)
+	joinRoom(t, jn, a, x, room, "", false)
 	b.pull(room, a)
 	b.confirm(b.onlyRequest(room).ID)
 	a.pull(room, b)
@@ -112,7 +100,6 @@ func TestJoinAnswerFromANonMemberCannotWriteIntoAHeldRoom(t *testing.T) {
 	joinRoom(t, jn, a, v, room, RoleMember, false)
 	x.pull(room, a)
 
-	// a and b remove x; v learns it. x hears nothing of it.
 	a.change(room, Change{Kind: core.EntryRemove, Target: x.id})
 	b.pull(room, a)
 	b.confirm(b.onlyRequest(room).ID)
@@ -121,7 +108,7 @@ func TestJoinAnswerFromANonMemberCannotWriteIntoAHeldRoom(t *testing.T) {
 	wantNodes(t, "v's members", v.state(room).Members, a.id, b.id, m.id, v.id)
 	x.change(room, Change{Kind: core.EntryRemove, Target: m.id})
 
-	v.restart() // the gate is closed again
+	v.restart()
 	if v.pulled(room) {
 		t.Fatal("pulled after a restart")
 	}
@@ -141,15 +128,13 @@ func TestJoinAnswerFromANonMemberCannotWriteIntoAHeldRoom(t *testing.T) {
 	if v.pulled(room) {
 		t.Fatal("a join answer from a removed admin opened the not_caught_up gate")
 	}
-	// The room still works: a pull from a member catches up.
+
 	v.pull(room, a)
 	if !v.pulled(room) {
 		t.Fatal("a pull from a member did not catch up")
 	}
 }
 
-// F7. A signed answer with no heads, even from a member, does not count
-// as caught up; an honest one from a member does.
 func TestJoinWithEmptyHeadsDoesNotCountAsCaughtUp(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -170,7 +155,6 @@ func TestJoinWithEmptyHeadsDoesNotCountAsCaughtUp(t *testing.T) {
 		t.Fatal("an answer with no heads opened the not_caught_up gate")
 	}
 
-	// Honest: the same join with the heads catches up.
 	j = b.joiner(jn)
 	tok = a.invite(room, RoleMember, false)
 	b.preview(j, tok)
@@ -182,8 +166,6 @@ func TestJoinWithEmptyHeadsDoesNotCountAsCaughtUp(t *testing.T) {
 	}
 }
 
-// F7. The preview of a room held here must name the label held here; a
-// different one is refused as a change before anything is sent.
 func TestJoinPreviewOfAHeldRoomWithAnotherLabelIsRefusedAsAChange(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -198,8 +180,6 @@ func TestJoinPreviewOfAHeldRoomWithAnotherLabelIsRefusedAsAChange(t *testing.T) 
 	}
 }
 
-// F12. The admin machine's preview names one label and its signed create
-// entry another: the join is refused and nothing stays held.
 func TestJoinWhoseCreateEntryLabelDiffersFromThePreviewIsRefused(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -224,10 +204,6 @@ func TestJoinWhoseCreateEntryLabelDiffersFromThePreviewIsRefused(t *testing.T) {
 	}
 }
 
-// F12. A room created on another machine under the label local, or a
-// label with control, direction or invisible characters, is refused at
-// the preview; a join recorded under an older version is refused when
-// its answer comes. An honest label joins.
 func TestJoinOfARoomLabelledLocalOrWithControlsIsRefused(t *testing.T) {
 	ctx := context.Background()
 	clock := lclock()
@@ -242,8 +218,6 @@ func TestJoinOfARoomLabelledLocalOrWithControlsIsRefused(t *testing.T) {
 		}
 	}
 
-	// Approved without the label rule: the record is there,
-	// and the answer is refused when it arrives.
 	room := a.create(LocalLabel)
 	tok := mustToken(t, a.invite(room, RoleMember, false))
 	var server string
@@ -274,10 +248,6 @@ func TestJoinOfARoomLabelledLocalOrWithControlsIsRefused(t *testing.T) {
 		t.Fatal("the room labelled local is held")
 	}
 
-	// Honest: accented letters, a space, emoji with a joiner and a
-	// selector; a non-joiner and a joiner between letters of scripts
-	// that need them (Persian, Devanagari). A non-joiner between Latin
-	// letters is refused above: the display escapes it there.
 	for _, label := range []string{"équipe \U0001F469\u200d\U0001F4BB \u2764\ufe0f", "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645", "\u0915\u094d\u200d\u0937"} {
 		room = a.create(label)
 		joinRoom(t, jn, a, b, room, RoleMember, false)
@@ -287,9 +257,6 @@ func TestJoinOfARoomLabelledLocalOrWithControlsIsRefused(t *testing.T) {
 	}
 }
 
-// F12. A database that holds a room from another machine labelled local,
-// stored by an older version, still opens with that room working; the
-// room is never shown or resolved as this machine's local room.
 func TestStoredRoomLabelledLocalStillOpensAndIsNotShownAsTheLocalRoom(t *testing.T) {
 	ctx := context.Background()
 	clock := lclock()
@@ -332,11 +299,6 @@ func TestStoredRoomLabelledLocalStillOpensAndIsNotShownAsTheLocalRoom(t *testing
 	}
 }
 
-// signChainAfter is n entries a signs at the end of its own stream in
-// room, each adding a made-up member, the first on every head of the
-// room on a, which must include a's last entry: a valid chain at any
-// point of a log,
-// unlike signChain, which starts at position 2. a keeps them.
 func signChainAfter(t *testing.T, a *lnode, room string, n int) [][]byte {
 	t.Helper()
 	out := signChainAfterOnly(t, a, room, n)
@@ -346,10 +308,6 @@ func signChainAfter(t *testing.T, a *lnode, room string, n int) [][]byte {
 	return out
 }
 
-// signChainAfterOnly signs the chain of signChainAfter and returns it,
-// leaving a's log without it: a caller that hands the wires out as they
-// are does not need a to hold them, and holding them makes a's join
-// server page them on every poll it answers.
 func signChainAfterOnly(t *testing.T, a *lnode, room string, n int) [][]byte {
 	t.Helper()
 	a.r.mu.Lock()
@@ -380,9 +338,6 @@ func signChainAfterOnly(t *testing.T, a *lnode, room string, n int) [][]byte {
 	return out
 }
 
-// pollLink is a join link that counts the signed pages it hands over and
-// lets before see each poll first: it may answer it in place of the
-// server (ok true).
 type pollLink struct {
 	joinLink
 	mu     sync.Mutex
@@ -414,10 +369,6 @@ func (l *pollLink) signedPages() int {
 	return l.pages
 }
 
-// F7, the honest case: a member that holds the room but has not heard
-// of the admin machine yet joins through it. The admin's own admission
-// comes on the second page of its log; the first page commits nothing
-// and is kept until then, and the join is signed and caught up.
 func TestJoinOfAHeldRoomThroughAnAdminItDoesNotKnowYetAcrossPages(t *testing.T) {
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
@@ -456,11 +407,6 @@ func TestJoinOfAHeldRoomThroughAnAdminItDoesNotKnowYetAcrossPages(t *testing.T) 
 	}
 }
 
-// F7, opus point 1. A join that pinned the room in an earlier run and
-// failed after the pin resumes after this machine became a member another
-// way. Its admin machine was removed meanwhile, and signed the removal of
-// a member it had not heard of its own removal: none of its entries are
-// stored, and the member stays.
 func TestResumedPinnedJoinFromANonMemberCannotWriteAfterJoiningAnotherWay(t *testing.T) {
 	clock := lclock()
 	a, b, x := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "x", clock)
@@ -484,7 +430,6 @@ func TestResumedPinnedJoinFromANonMemberCannotWriteAfterJoiningAnotherWay(t *tes
 	a.pull(room, b)
 	x.change(room, Change{Kind: core.EntryRemove, Target: m.id})
 
-	// J1, through x: the first page pins the room, then fails.
 	j := v.joiner(jn)
 	tok1 := x.invite(room, RoleMember, false)
 	v.preview(j, tok1)
@@ -505,8 +450,6 @@ func TestResumedPinnedJoinFromANonMemberCannotWriteAfterJoiningAnotherWay(t *tes
 		t.Fatal("J1 did not pin the room")
 	}
 
-	// J2, through a, while x cannot be reached: v becomes a member and
-	// learns that x was removed.
 	jn.mu.Lock()
 	jn.down[addrOf(x)] = true
 	jn.mu.Unlock()
@@ -526,7 +469,6 @@ func TestResumedPinnedJoinFromANonMemberCannotWriteAfterJoiningAnotherWay(t *tes
 	}
 	wantNodes(t, "v's members", v.state(room).Members, a.id, b.id, m.id, v.id)
 
-	// J1 resumes: nothing from x is stored.
 	jn.mu.Lock()
 	jn.down[addrOf(x)] = false
 	jn.mu.Unlock()
@@ -541,10 +483,6 @@ func TestResumedPinnedJoinFromANonMemberCannotWriteAfterJoiningAnotherWay(t *tes
 	}
 }
 
-// legacyJoin records a join of a's room under the label
-// the hostile preview showed, and sends the accept with the preview the
-// server really showed; pin pins the room by its create entry, without
-// comparing the labels.
 func legacyJoin(t *testing.T, jn *joinNet, a, b *lnode, room, label string) {
 	t.Helper()
 	ctx := context.Background()
@@ -575,12 +513,6 @@ func legacyJoin(t *testing.T, jn *joinNet, a, b *lnode, room, label string) {
 	a.confirm(a.onlyRequest(room).ID)
 }
 
-// F12, gpt point 5. A pending join under a label other than the one the
-// room is held under here (a preview raced by a pin of the room) is
-// refused after a restart before any entry of it is applied; the room
-// stays held and working. (A join pinned by its own earlier run was
-// pinned under the label it approved; only a preview that raced its pin
-// leaves another label.)
 func TestPendingLegacyJoinUnderAnotherLabelIsRefusedAndTheRoomStays(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -607,10 +539,6 @@ func TestPendingLegacyJoinUnderAnotherLabelIsRefusedAndTheRoomStays(t *testing.T
 	}
 }
 
-// gpt point 6. A signed page that says more follows but holds nothing
-// (with a next that moves on), or holds entries and does not move past
-// the last page, ends the join; it does not loop. Each mode trips only
-// its own rule.
 func TestJoinPageThatDoesNotMoveOnIsRefused(t *testing.T) {
 	for _, mode := range []string{"empty", "same next"} {
 		clock := lclock()
@@ -624,7 +552,7 @@ func TestJoinPageThatDoesNotMoveOnIsRefused(t *testing.T) {
 				return
 			}
 			if calls++; calls > 20 {
-				return // a joiner that loops gets an honest end instead
+				return
 			}
 			an.More = true
 			if mode == "empty" {
@@ -648,8 +576,6 @@ func TestJoinPageThatDoesNotMoveOnIsRefused(t *testing.T) {
 	}
 }
 
-// gpt point 6. A page with more entries than a page holds, or with more
-// bytes of entries (under the entry limit), is refused.
 func TestJoinPageOverTheLimitsIsRefused(t *testing.T) {
 	for _, limit := range []string{"entries", "bytes"} {
 		clock := lclock()
@@ -683,7 +609,7 @@ func TestJoinPageOverTheLimitsIsRefused(t *testing.T) {
 		})
 		if limit == "bytes" {
 			old := maxJoinPageBytes
-			maxJoinPageBytes = 4 << 10 // the server pages within it too
+			maxJoinPageBytes = 4 << 10
 			t.Cleanup(func() { maxJoinPageBytes = old })
 		}
 		j := b.linkJoiner(link)
@@ -695,10 +621,6 @@ func TestJoinPageOverTheLimitsIsRefused(t *testing.T) {
 	}
 }
 
-// gpt point 6. A removed admin machine pages a long log of its own
-// entries to a member that holds the room: the join gives up as soon as
-// what it keeps passes the limit, in entries or in bytes, not at the end,
-// and stores nothing.
 func TestJoinOfAHeldRoomGivesUpWhenWhatItKeepsPassesTheLimit(t *testing.T) {
 	for _, limit := range []string{"entries", "bytes"} {
 		clock := lclock()
@@ -748,11 +670,6 @@ func TestJoinOfAHeldRoomGivesUpWhenWhatItKeepsPassesTheLimit(t *testing.T) {
 	}
 }
 
-// gpt point 6. Entries held here already are not kept: a member that
-// holds a long log joins through an admin it has not heard of, whose
-// admission comes after a full page of entries the member holds, with a
-// limit lower than that page. A poll that fails between the pages is
-// tried again.
 func TestJoinOfAHeldRoomDoesNotChargeEntriesHeldHere(t *testing.T) {
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
@@ -789,12 +706,6 @@ func TestJoinOfAHeldRoomDoesNotChargeEntriesHeldHere(t *testing.T) {
 	sameState(t, "b caught up through c", c.state(room), b.state(room))
 }
 
-// F12, opus point 2 and gpt point 4. A room from another machine labelled
-// local, joined under an older version, with unread mail and a request
-// waiting: the unread counts, the levels, the request's text and room
-// label all show it with its id, the request's text is the same in
-// Describe and Alerts, and approving the text shown works. An invite for
-// it is not offered again under that name.
 func TestLegacyRoomLabelledLocalIsShownWithItsIdEverywhere(t *testing.T) {
 	ctx := context.Background()
 	clock := lclock()
@@ -848,7 +759,6 @@ func TestLegacyRoomLabelledLocalIsShownWithItsIdEverywhere(t *testing.T) {
 		}
 	}
 
-	// A request waiting in the room: b is an admin there.
 	y.change(room, Change{Kind: core.EntryAdmin, Target: b.id})
 	b.mustPull(room, y, PullOpts{})
 	q := b.propose(room, Change{Kind: core.EntryAdd, Target: fakeNode(77), Name: "zed"})
@@ -870,7 +780,6 @@ func TestLegacyRoomLabelledLocalIsShownWithItsIdEverywhere(t *testing.T) {
 		t.Fatalf("approve the text shown: %+v %v", c, err)
 	}
 
-	// An invite for the room is refused at the preview.
 	jn := newJoinNet()
 	jn.serve(y.lnode)
 	_, err = b.joiner(jn).JoinPreview(ctx, y.invite(room, RoleMember, false))
@@ -879,12 +788,6 @@ func TestLegacyRoomLabelledLocalIsShownWithItsIdEverywhere(t *testing.T) {
 	}
 }
 
-// Follow-up of groups D and G: a room from another machine labelled
-// local, held as an older version stored it, is shown one way wherever a
-// label is shown (one helper, ShownLabels, decides): the room list the
-// CLI and the page draw, the entries agents read and the request text a
-// person approves. That label names the room again, and none of them is
-// plain local.
 func TestARoomLabelledLocalFromElsewhereIsShownOneWayEverywhere(t *testing.T) {
 	ctx := context.Background()
 	clock := lclock()

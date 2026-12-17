@@ -7,14 +7,8 @@ import (
 	"time"
 )
 
-// Requirements: D6, F10. K4: no lock order can stop pulls. A wanted upload
-// is promoted (the store's file lock held, the gate about to read the
-// room's membership) while the person leaves another room (the rooms
-// lock held, its deletions waiting for the file lock). Both finish within
-// the deadline, every time, and pulls go on.
 func TestAPromotionAndALeaveAtTheSameTimeBothFinish(t *testing.T) {
-	// One hook for the whole test, switched under a lock: background
-	// goroutines (a lease's watcher) may read testHook after a run ends.
+
 	var mu sync.Mutex
 	var at func()
 	testHook = func(p string) error {
@@ -39,7 +33,7 @@ func TestAPromotionAndALeaveAtTheSameTimeBothFinish(t *testing.T) {
 		msg, res := a.sendFiles(room, "alice", "from behind a wall", writeSource(t, "w.txt", "uploaded bytes"))
 		a.pullAll(room, b)
 		b.tickFiles()
-		a.pullAll(room, b) // the list, by upload
+		a.pullAll(room, b)
 		if !listHere(t, b, room, msg) {
 			t.Fatal("the list did not come by upload")
 		}
@@ -51,11 +45,11 @@ func TestAPromotionAndALeaveAtTheSameTimeBothFinish(t *testing.T) {
 		mu.Lock()
 		at = func() {
 			go func() { left <- b.r.Leave(context.Background(), other) }()
-			time.Sleep(time.Duration(5+i*5) * time.Millisecond) // the leave holds the rooms lock and waits
+			time.Sleep(time.Duration(5+i*5) * time.Millisecond)
 		}
 		mu.Unlock()
 		done := make(chan struct{})
-		go func() { a.pullAll(room, b); close(done) }() // the upload, promoted under the file lock
+		go func() { a.pullAll(room, b); close(done) }()
 		select {
 		case <-done:
 		case <-time.After(20 * time.Second):

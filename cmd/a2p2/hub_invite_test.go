@@ -14,8 +14,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// outboundDaemon is a test daemon whose machine only dials out; the
-// package variable is reset as soon as it is built.
 func outboundDaemon(t *testing.T) *daemonForCLI {
 	t.Helper()
 	cliHome(t)
@@ -24,8 +22,6 @@ func outboundDaemon(t *testing.T) *daemonForCLI {
 	return newDaemonForCLIWith(t, nil)
 }
 
-// A machine that only dials out cannot issue an invite, and the CLI says
-// where to issue it instead; the refusal keeps its stable code.
 func TestAnOutboundOnlyMachineCannotInviteAndIsToldToUseTheHubThroughTheCLI(t *testing.T) {
 	d := outboundDaemon(t)
 	_, serr, err := d.run(t, true, "", "invite", "team")
@@ -45,7 +41,6 @@ func TestARoomCreatedOnAnOutboundOnlyMachineSaysNoOneCanJoinYetThroughTheCLI(t *
 	}
 }
 
-// status and net check carry the same hint on their outbound-only line.
 func TestStatusAndNetCheckOnAnOutboundOnlyMachineSayWhereToInviteFrom(t *testing.T) {
 	d := outboundDaemon(t)
 	for _, args := range [][]string{{"status"}, {"net", "check"}} {
@@ -56,7 +51,6 @@ func TestStatusAndNetCheckOnAnOutboundOnlyMachineSayWhereToInviteFrom(t *testing
 	}
 }
 
-// doctor's network line says it too.
 func TestDoctorOnAnOutboundOnlyMachineSaysWhereToInviteFrom(t *testing.T) {
 	d := newDaemonForCLIWith(t, withOutboundStatus())
 	connectDaemon = func(context.Context, string) (*localapi.Client, error) {

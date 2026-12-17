@@ -2,11 +2,6 @@
 
 package bench
 
-// In-process micro-benchmarks of the parts of one local send. The
-// Surface and the store are the product's own (store.Open, node.OpenSurface,
-// localapi.Handler); only the raw SQLite and fsync benchmarks open files
-// of their own, with settings named in their names, to price the commit.
-
 import (
 	"context"
 	"database/sql"
@@ -30,10 +25,8 @@ import (
 
 var sizes = []int{200, 4096, 16300}
 
-// benchKey is one fixed key, derived once.
 var benchKey = sync.OnceValue(func() *core.PrivateKey { return core.DeriveKey(make([]byte, 32)) })
 
-// testKeys knows benchKey's public key alone.
 func testKeys(node string) *core.PublicKey {
 	if p := benchKey().Public(); p.NodeID() == node {
 		return p
@@ -54,8 +47,6 @@ func fields(size int) core.RecordFields {
 		Kind: core.KindMessage, Agent: "alice", Created: time.Now(), Text: text(size)}
 }
 
-// ---- signing and the record encoding ----
-
 func BenchmarkCompositeSign(b *testing.B) {
 	k := benchKey()
 	r, _ := core.NewRecord(k, fields(200))
@@ -74,8 +65,7 @@ func BenchmarkCompositeVerify(b *testing.B) {
 	r, _ := core.NewRecord(k, fields(200))
 	h := r.Header()
 	pub := k.Public()
-	// Distinct signed messages, so that each check is a full one and not
-	// the memo's (D85); the memo is emptied between batches, untimed.
+
 	const batch = 64
 	msgs, sigs := make([][]byte, batch), make([][]byte, batch)
 	for i := range batch {
@@ -99,9 +89,6 @@ func BenchmarkCompositeVerify(b *testing.B) {
 	}
 }
 
-// BenchmarkCompositeVerifyRemembered is the same check of bytes that
-// verified before: what a record offered back to a machine that holds it
-// costs (D85).
 func BenchmarkCompositeVerifyRemembered(b *testing.B) {
 	k := benchKey()
 	r, _ := core.NewRecord(k, fields(200))
@@ -115,8 +102,6 @@ func BenchmarkCompositeVerifyRemembered(b *testing.B) {
 	}
 }
 
-// BenchmarkRecordNew is what a send does to make its record: encode, sign,
-// parse back (core.NewRecord), then verify its own signature (Verified).
 func BenchmarkRecordNewAndVerified(b *testing.B) {
 	for _, n := range sizes {
 		b.Run(fmt.Sprint(n), func(b *testing.B) {
@@ -135,9 +120,6 @@ func BenchmarkRecordNewAndVerified(b *testing.B) {
 	}
 }
 
-// BenchmarkRecordParse is the decode and syntax checks of a finished wire
-// record (what a receiver does before it verifies); NewRecord runs the
-// same parse on its own output.
 func BenchmarkRecordParse(b *testing.B) {
 	for _, n := range sizes {
 		b.Run(fmt.Sprint(n), func(b *testing.B) {
@@ -160,11 +142,6 @@ func BenchmarkRecordWire(b *testing.B) {
 	}
 }
 
-// ---- the commit: raw SQLite (modernc, as the store) and fsync ----
-
-// benchSQLite times one write transaction of one ~1 KB row on a WAL
-// database with the given synchronous setting. FULL is what store.Open
-// uses; NORMAL and OFF are for comparison only (test only).
 func BenchmarkSQLiteCommit(b *testing.B) {
 	for _, sync := range []string{"FULL", "NORMAL", "OFF"} {
 		b.Run(sync, func(b *testing.B) {
@@ -197,10 +174,6 @@ func BenchmarkSQLiteCommit(b *testing.B) {
 	}
 }
 
-// BenchmarkFsync prices a 4 KB append and sync of a file in /tmp: with
-// fsync(2) (what SQLite calls without PRAGMA fullfsync) and with
-// os.File.Sync, which on macOS is fcntl F_FULLFSYNC (a flush of the
-// drive's cache).
 func BenchmarkFsync(b *testing.B) {
 	for _, how := range []string{"fsync", "File.Sync"} {
 		b.Run(how, func(b *testing.B) {
@@ -228,8 +201,6 @@ func BenchmarkFsync(b *testing.B) {
 		})
 	}
 }
-
-// ---- the product's own surface, in process ----
 
 type inproc struct {
 	dir   string
@@ -279,10 +250,6 @@ func newInproc(b testing.TB) *inproc {
 	return x
 }
 
-// fresh is how many sends a benchmark makes into one store before it
-// starts a new one: a send's cost grows with the room's history (see
-// BenchmarkSurfaceSendAtHistory), so the small-room numbers are taken over
-// a history of 0 to fresh messages.
 const fresh = 100
 
 func (x *inproc) close() {
@@ -291,7 +258,6 @@ func (x *inproc) close() {
 	os.RemoveAll(x.dir)
 }
 
-// benchSend times send over b.N sends, a new store every fresh sends.
 func benchSend(b *testing.B, send func(x *inproc) error) {
 	x := newInproc(b)
 	for i := 0; i < b.N; i++ {
@@ -309,9 +275,6 @@ func benchSend(b *testing.B, send func(x *inproc) error) {
 	x.close()
 }
 
-// BenchmarkSurfaceSend is node.Surface.Send with no HTTP: resolve, the
-// write transaction (view, sign, verify, place, commit with its fsync)
-// and the room label; history 0 to 100.
 func BenchmarkSurfaceSend(b *testing.B) {
 	for _, n := range sizes {
 		b.Run(fmt.Sprint(n), func(b *testing.B) {
@@ -325,8 +288,6 @@ func BenchmarkSurfaceSend(b *testing.B) {
 	}
 }
 
-// BenchmarkSocketSend is the same send through localapi's client and
-// handler over a Unix socket, both in this process; history 0 to 100.
 func BenchmarkSocketSend(b *testing.B) {
 	for _, n := range sizes {
 		b.Run(fmt.Sprint(n), func(b *testing.B) {
@@ -340,10 +301,6 @@ func BenchmarkSocketSend(b *testing.B) {
 	}
 }
 
-// BenchmarkSurfaceSendAtHistory is Surface.Send of 200 B into a room that
-// already holds h messages of 200 B. Only the first 100 iterations send
-// (so the history stays within h..h+100) and the result is the metric
-// ns/send; ns/op means nothing here.
 func BenchmarkSurfaceSendAtHistory(b *testing.B) {
 	for _, h := range []int{0, 1000, 5000} {
 		b.Run(fmt.Sprint(h), func(b *testing.B) {
@@ -368,8 +325,6 @@ func BenchmarkSurfaceSendAtHistory(b *testing.B) {
 	}
 }
 
-// BenchmarkSocketFloor is the cheapest round trip: an unknown call,
-// answered 404 by the mux. HTTP over the Unix socket, nothing else.
 func BenchmarkSocketFloor(b *testing.B) {
 	x := newInproc(b)
 	ctx := context.Background()
@@ -378,8 +333,6 @@ func BenchmarkSocketFloor(b *testing.B) {
 	}
 }
 
-// BenchmarkSocketRequests is the cheapest real call: requests (one read
-// of the requests table) with its JSON both ways.
 func BenchmarkSocketRequests(b *testing.B) {
 	x := newInproc(b)
 	ctx := context.Background()
@@ -391,8 +344,6 @@ func BenchmarkSocketRequests(b *testing.B) {
 	}
 }
 
-// BenchmarkSocketInboxEmpty is an inbox with nothing unread, every room,
-// no wait.
 func BenchmarkSocketInboxEmpty(b *testing.B) {
 	x := newInproc(b)
 	ctx := context.Background()

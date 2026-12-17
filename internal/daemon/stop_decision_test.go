@@ -13,9 +13,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// A stop that arrives while the run that applies a networking decision is
-// still starting ends the daemon without an error: the stop is what ended
-// that start. Listen holds the start so that the stop lands in it.
 func TestAStopDuringANetworkingDecisionEndsTheDaemonWithoutError(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts a daemon")
@@ -30,12 +27,10 @@ func TestAStopDuringANetworkingDecisionEndsTheDaemonWithoutError(t *testing.T) {
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		_ = Client(home).Call(ctx, "stop", nil, nil) // in case the test failed before the stop
+		_ = Client(home).Call(ctx, "stop", nil, nil)
 		os.RemoveAll(home)
 	})
 
-	// The peer listener of the run that applies the decision stalls here, so
-	// the stop lands while that run is still starting.
 	reached := make(chan struct{})
 	release := make(chan struct{})
 	var once sync.Once
@@ -52,7 +47,7 @@ func TestAStopDuringANetworkingDecisionEndsTheDaemonWithoutError(t *testing.T) {
 		})
 	}()
 
-	select { // the first run, networking off, is up
+	select {
 	case <-ready:
 	case err := <-done:
 		t.Fatalf("the daemon did not start: %v", err)
@@ -61,13 +56,13 @@ func TestAStopDuringANetworkingDecisionEndsTheDaemonWithoutError(t *testing.T) {
 	}
 
 	c := Client(home)
-	var res localapi.NetResp // record a decision: networking on
+	var res localapi.NetResp
 	if err := c.Call(context.Background(), "net",
 		localapi.NetReq{State: node.NetworkOn, Listen: "127.0.0.1:0"}, &res); err != nil {
 		t.Fatalf("net on: %v", err)
 	}
 
-	select { // the new run has started and is applying the decision
+	select {
 	case <-reached:
 	case err := <-done:
 		t.Fatalf("the daemon ended before applying the decision: %v", err)
@@ -75,10 +70,10 @@ func TestAStopDuringANetworkingDecisionEndsTheDaemonWithoutError(t *testing.T) {
 		t.Fatal("the decision was not applied")
 	}
 
-	if err := c.Call(context.Background(), "stop", nil, nil); err != nil { // stop now
+	if err := c.Call(context.Background(), "stop", nil, nil); err != nil {
 		t.Fatalf("stop: %v", err)
 	}
-	close(release) // the stalled run goes on against the daemon that is stopping
+	close(release)
 
 	select {
 	case err := <-done:

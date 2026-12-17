@@ -14,11 +14,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// TestStagingCopiesFromTheHandleItOpenedAndRefusesAFifo (PROTOCOL 10.11):
-// the path is opened once; a FIFO, a directory or a device is refused
-// from the handle without blocking; a link is followed and the resolved
-// path reported; the staged bytes are those read from the handle.
-// Requirements: L1, P3
 func TestStagingCopiesFromTheHandleItOpenedAndRefusesAFifo(t *testing.T) {
 	s, _ := openTest(t)
 	dir := t.TempDir()
@@ -40,7 +35,7 @@ func TestStagingCopiesFromTheHandleItOpenedAndRefusesAFifo(t *testing.T) {
 	if _, err := s.StageFile(req, 0, dir, core.MaxFileSize); !errors.Is(err, ErrNotRegular) {
 		t.Fatalf("%s: %v", dir, err)
 	}
-	// a device under /dev is refused by its name, before it is opened
+
 	if _, err := s.StageFile(req, 0, "/dev/null", core.MaxFileSize); !errors.Is(err, ErrRemoteOrDevice) {
 		t.Fatalf("/dev/null: %v", err)
 	}
@@ -60,7 +55,7 @@ func TestStagingCopiesFromTheHandleItOpenedAndRefusesAFifo(t *testing.T) {
 	if st.Path != want || st.Size != 9 || st.SHA384 != core.SHA384Hex([]byte("the bytes")) {
 		t.Fatalf("staged %+v, want path %s", st, want)
 	}
-	// the source changing afterwards changes nothing staged
+
 	if err := os.WriteFile(real, []byte("other bytes"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -72,10 +67,6 @@ func TestStagingCopiesFromTheHandleItOpenedAndRefusesAFifo(t *testing.T) {
 	}
 }
 
-// TestThePathShownIsTheOpenedFilesNotTheNameAskedFor (fix-files-b 7): a
-// file moved right after it was opened is shown where it now is, with
-// the bytes read from the handle.
-// Requirements: L1, P3
 func TestThePathShownIsTheOpenedFilesNotTheNameAskedFor(t *testing.T) {
 	s, _ := openTest(t)
 	dir := t.TempDir()
@@ -99,8 +90,6 @@ func TestThePathShownIsTheOpenedFilesNotTheNameAskedFor(t *testing.T) {
 	}
 }
 
-// TestAFileErrorNamesItsOperationAndCodeNeverThePath (fix-files-b 8).
-// Requirements: L1
 func TestAFileErrorNamesItsOperationAndCodeNeverThePath(t *testing.T) {
 	s, _ := openTest(t)
 	dir := t.TempDir()

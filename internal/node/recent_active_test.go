@@ -7,10 +7,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// [A2, D96] An agent is as recent as the later of its last seen and last
-// active: a session that registered long ago and works today is listed
-// first, and a throttled or old row with no last active falls back to
-// last seen.
 func TestAnAgentActiveTodayIsRecentThoughItRegisteredLongAgo(t *testing.T) {
 	now := *lclock()
 	all := []store.Agent{

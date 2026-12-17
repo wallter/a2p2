@@ -10,9 +10,6 @@ import (
 	"time"
 )
 
-// A removed machine or a stranger that pulls is logged at INFO once an
-// hour per peer, so a removal can be confirmed from the log; another peer
-// has its own line, and the line names no more than the short id.
 func TestARefusedNonMemberIsLoggedAtInfoOncePerHourPerPeer(t *testing.T) {
 	var buf bytes.Buffer
 	old := slog.Default()
@@ -38,8 +35,6 @@ func TestARefusedNonMemberIsLoggedAtInfoOncePerHourPerPeer(t *testing.T) {
 	}
 }
 
-// A full table keeps what is not yet due: a flood of keys neither makes a
-// logged peer log again nor fills the log.
 func TestAFullRefusalTableKeepsUnexpiredEntriesAndAddsNoNewLines(t *testing.T) {
 	var buf bytes.Buffer
 	old := slog.Default()
@@ -53,8 +48,8 @@ func TestAFullRefusalTableKeepsUnexpiredEntriesAndAddsNoNewLines(t *testing.T) {
 		s.noteRefused(fmt.Sprintf("%064x", i))
 	}
 	lines := strings.Count(buf.String(), "pull refused")
-	s.noteRefused(fmt.Sprintf("%064x", maxNoted+1)) // new key, table full
-	s.noteRefused(first)                            // logged moments ago
+	s.noteRefused(fmt.Sprintf("%064x", maxNoted+1))
+	s.noteRefused(first)
 	if n := strings.Count(buf.String(), "pull refused"); n != lines {
 		t.Fatalf("lines grew from %d to %d on a full table", lines, n)
 	}

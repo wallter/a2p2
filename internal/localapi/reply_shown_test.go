@@ -9,7 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// notShown asserts a call is refused as not_shown, a user error.
 func notShown(t *testing.T, c *Client, name string, req any) {
 	t.Helper()
 	err := c.Call(context.Background(), name, req, nil)
@@ -19,12 +18,6 @@ func notShown(t *testing.T, c *Client, name string, req any) {
 	}
 }
 
-// Second review of D62: no client passed the version of the text it
-// answered, so a reply from the CLI or the MCP reply tool, which calls
-// send and then ack, committed against text replaced after the agent read
-// it. Through the local API, a reply and an ack to a message replaced
-// since the read are refused, with or without reply_version, until a read
-// shows the new text.
 func TestAReplyAndAnAckThroughTheLocalAPIToTextReplacedSinceTheReadAreRefused(t *testing.T) {
 	a, _ := newPair(t)
 	alice := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "alice"}).ID
@@ -40,10 +33,9 @@ func TestAReplyAndAnAckThroughTheLocalAPIToTextReplacedSinceTheReadAreRefused(t 
 
 	notShown(t, a.c, "send", SendReq{Agent: bob, Text: "yes", ReplyTo: q.ID})
 	notShown(t, a.c, "send", SendReq{Agent: bob, Text: "yes", ReplyTo: q.ID, ReplyVersion: old})
-	notShown(t, a.c, "send", SendReq{Agent: bob, Text: "yes", ReplyTo: q.ID, Thread: true}) // the MCP reply tool
+	notShown(t, a.c, "send", SendReq{Agent: bob, Text: "yes", ReplyTo: q.ID, Thread: true})
 	notShown(t, a.c, "ack", AckReq{Agent: bob, ID: q.ID})
 
-	// The read shows the replacement: then both go through.
 	in = call[InboxResp](t, a.c, "inbox", InboxReq{Agent: bob})
 	if len(in.Entries) != 1 || in.Entries[0].Kind != node.EntryReplaced {
 		t.Fatalf("inbox after the replacement %+v", in)
@@ -54,9 +46,6 @@ func TestAReplyAndAnAckThroughTheLocalAPIToTextReplacedSinceTheReadAreRefused(t 
 	call[AckResp](t, a.c, "ack", AckReq{Agent: bob, ID: q.ID})
 }
 
-// The honest case: a reply and an ack to text never replaced go through
-// without a version, and so does a reply by an agent no read showed the
-// message, as before.
 func TestAReplyAndAnAckThroughTheLocalAPIToTextShownGoThrough(t *testing.T) {
 	a, _ := newPair(t)
 	alice := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "alice"}).ID

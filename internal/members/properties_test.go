@@ -10,18 +10,12 @@ import (
 	"testing"
 )
 
-// The exhaustive checks generate every honest history up to a bound: four
-// machines (A creates the room), each new entry signed by a machine that is
-// an admin in what it had seen, having seen any causally closed subset of
-// earlier entries that includes its own previous entry. That covers every
-// partition and every late arrival. A2P2_MODEL_DEEP=1 raises the bound.
-
 var machinesUnderTest = []string{"A", "B", "C", "D"}
 
 func deep() bool { return os.Getenv("A2P2_MODEL_DEEP") == "1" }
 
 type history struct {
-	es   []entry // in creation order
+	es   []entry
 	key  string
 	last map[string]entry
 }
@@ -46,8 +40,6 @@ func (h history) with(e entry) history {
 	return n
 }
 
-// downsets returns every causally closed subset of es that contains must
-// (if not empty) and the create entry.
 func downsets(es []entry, must string) [][]entry {
 	idx := map[string]int{}
 	for i, e := range es {
@@ -85,16 +77,12 @@ func downsets(es []entry, must string) [][]entry {
 	return out
 }
 
-// cache shares the states of causally closed subsets across Resolve calls
-// with one rule set.
 type cache map[string]*State
 
 func (c cache) resolve(rules ruleSet, es []entry) State {
 	return rules.resolveShared(es, c, rootOf(es))
 }
 
-// rootOf returns the room's create entry: the first create in es (the
-// generators put the room's create first).
 func rootOf(es []entry) string {
 	for _, e := range es {
 		if e.Kind == kCreate {
@@ -112,8 +100,6 @@ func idsOf(es []entry) []string {
 	return out
 }
 
-// machinesOf returns the machines the generators use for history h: the
-// four base machines plus any other machine named in h.
 func machinesOf(h history) []string {
 	m := map[string]bool{}
 	for _, x := range machinesUnderTest {
@@ -128,8 +114,6 @@ func machinesOf(h history) []string {
 	return sortedKeys(m)
 }
 
-// honestNext returns every entry an honest machine could sign next: any
-// view its chain allows and any sensible change there.
 func honestNext(rules ruleSet, h history, c cache) []entry {
 	var out []entry
 	ms := machinesOf(h)
@@ -166,8 +150,6 @@ func honestNext(rules ruleSet, h history, c cache) []entry {
 	return out
 }
 
-// extend returns every distinct honest history reached from start with up
-// to n more entries, grouped by number of added entries.
 func extend(rules ruleSet, start history, n int, c cache) [][]history {
 	levels := [][]history{{start}}
 	for i := 0; i < n; i++ {
@@ -187,8 +169,6 @@ func extend(rules ruleSet, start history, n int, c cache) [][]history {
 	return levels
 }
 
-// honestHistories returns every distinct honest history with up to n
-// entries after the create entry, grouped by length.
 func honestHistories(rules ruleSet, n int, c cache) [][]history {
 	root := newEntry(entry{Author: "A", Seq: 1, Kind: kCreate})
 	return extend(rules, history{}.with(root), n, c)
@@ -234,7 +214,6 @@ func describe(es []entry) string {
 	return b.String()
 }
 
-// ancestorsOf returns the strict ancestors of every entry.
 func ancestorsOf(es []entry) map[string]map[string]bool {
 	by := map[string]entry{}
 	for _, e := range es {
@@ -262,9 +241,6 @@ func ancestorsOf(es []entry) map[string]map[string]bool {
 	return anc
 }
 
-// checkInvariants checks P2, P5 and P6 on one resolved set.
-// sawFork reports whether past holds two different entries by author at
-// one position.
 func sawFork(es []entry, past map[string]bool, author string) bool {
 	at := map[int64]string{}
 	for _, e := range es {
@@ -279,13 +255,8 @@ func sawFork(es []entry, past map[string]bool, author string) bool {
 	return false
 }
 
-// checkPermissions: one permission per member, from grants of that member
-// that took effect (a grant without effect contributes nothing), merged so
-// the more restrictive applies.
 func checkPermissions(es []entry, st State) error {
-	// Permissions: one per member, from grants of that member that took
-	// effect (a grant without effect contributes nothing), merged so the
-	// more restrictive applies.
+
 	if len(st.Permissions) != len(st.Members) {
 		return fmt.Errorf("permissions for %d machines, %d members", len(st.Permissions), len(st.Members))
 	}
@@ -340,10 +311,7 @@ func checkInvariants(es []entry, st State) error {
 			return fmt.Errorf("P6: entry %s has neither effect nor reason", e.ID)
 		}
 	}
-	// A removal is seen by an add once the add has seen it, or has seen
-	// votes from as many distinct removers in the same removal (same
-	// earlier removals of the target seen) as that removal had in all: a
-	// repeated vote by one remover adds nothing.
+
 	by := map[string]entry{}
 	for _, e := range es {
 		by[e.ID] = e
@@ -378,8 +346,7 @@ func checkInvariants(es []entry, st State) error {
 					seen[v.Author] = true
 				}
 			}
-			// Rule 12: having seen a fork by the target counts as having
-			// seen the target's own vote.
+
 			if len(seen) > 0 && sawFork(es, anc[a.ID], r.Target) {
 				seen[r.Target] = true
 			}
@@ -407,9 +374,7 @@ func checkInvariants(es []entry, st State) error {
 			return fmt.Errorf("an admin %s is not a member", m)
 		}
 	}
-	// Admitted: exactly the creator and the targets of adds and admin
-	// grants that took effect, so every member is in it and a machine
-	// whose every admission was voided or never took effect is not.
+
 	want := map[string]bool{}
 	for _, e := range es {
 		if e.Kind == kCreate && st.Effects[e.ID].Applied {
@@ -434,12 +399,6 @@ func checkInvariants(es []entry, st State) error {
 	return checkPermissions(es, st)
 }
 
-// P1, P2, P5, P6, P7 over every honest history: same set in any order
-// gives the same state, removals stick, nobody is an admin without a
-// grant, every entry without effect has a reason, and a fully informed
-// change affects only its target.
-//
-// Requirements: T9, T10, T5, A4
 func TestEveryHonestHistoryResolvesSameInAnyOrderAndKeepsInvariants(t *testing.T) {
 	rng := rand.New(rand.NewSource(1))
 	c := cache{}
@@ -460,7 +419,7 @@ func TestEveryHonestHistoryResolvesSameInAnyOrderAndKeepsInvariants(t *testing.T
 			}
 			shuffled := append([]entry(nil), h.es...)
 			rng.Shuffle(len(shuffled), func(i, j int) { shuffled[i], shuffled[j] = shuffled[j], shuffled[i] })
-			shuffled = append(shuffled, shuffled[0]) // a duplicate
+			shuffled = append(shuffled, shuffled[0])
 			if got := resolveSet(shuffled); !reflect.DeepEqual(got.Members, st.Members) || !reflect.DeepEqual(got.Admins, st.Admins) || !reflect.DeepEqual(got.Admitted, st.Admitted) || !reflect.DeepEqual(got.Permissions, st.Permissions) || !reflect.DeepEqual(got.Effects, st.Effects) {
 				t.Fatalf("P1: order changed the result (seed 1)\n%s", describe(h.es))
 			}
@@ -468,14 +427,10 @@ func TestEveryHonestHistoryResolvesSameInAnyOrderAndKeepsInvariants(t *testing.T
 	}
 }
 
-// P1 at the machine level: machines that receive the same honest entries
-// in different orders accept the same set and agree.
-//
-// Requirements: T9, D6
 func TestMachinesReceivingSameEntriesInAnyOrderAgree(t *testing.T) {
 	rng := rand.New(rand.NewSource(2))
 	levels := histories(t)
-	orders := 2 // random delivery orders per history
+	orders := 2
 	if deep() {
 		orders = 5
 	}
@@ -495,9 +450,6 @@ func TestMachinesReceivingSameEntriesInAnyOrderAgree(t *testing.T) {
 	}
 }
 
-// attackNext returns every entry key k could sign next on its own chain,
-// with any parents its chain allows, any kind, any target, and a create
-// entry of its own (a second room root).
 func attackNext(h history, k string) []entry {
 	prev := h.last[k]
 	var out []entry
@@ -518,10 +470,6 @@ func attackNext(h history, k string) []entry {
 	return out
 }
 
-// forkNext returns every entry key k could sign at a position it has
-// already used, continuing from its entry before that position, with any
-// parents that do not include its entries from that position on: a
-// restored backup or a thief re-signing the key's chain.
 func forkNext(h history, k string) []entry {
 	var out []entry
 	targets := append(machinesOf(h), "X")
@@ -555,13 +503,8 @@ func forkNext(h history, k string) []entry {
 	return out
 }
 
-// withForks is attackNext plus forkNext.
 func withForks(h history, k string) []entry { return append(attackNext(h, k), forkNext(h, k)...) }
 
-// signingKeys returns k and every key the searched entries of cur (those
-// after the room h) made an admin with a grant signed by one of these
-// keys, other than the room's own machines: a key that signs a grant of
-// admin to a fresh key holds that key too.
 func signingKeys(h, cur history, k string) []string {
 	own := map[string]bool{}
 	for _, x := range machinesOf(h) {
@@ -580,8 +523,6 @@ func signingKeys(h, cur history, k string) []string {
 	return sortedKeys(keys)
 }
 
-// withMinted is withForks for k and for every key k's entries made an
-// admin (signingKeys).
 func withMinted(h, cur history, k string) []entry {
 	var out []entry
 	for _, x := range signingKeys(h, cur, k) {
@@ -590,7 +531,6 @@ func withMinted(h, cur history, k string) []entry {
 	return out
 }
 
-// p3Violation reports how extra entries by key k changed the admin set.
 func p3Violation(s0, s1 State, k string) string {
 	for _, y := range s0.Admins {
 		if y != k && !s1.admins[y] {
@@ -605,19 +545,6 @@ func p3Violation(s0, s1 State, k string) string {
 	return ""
 }
 
-// atRest reports whether no admin-set change is waiting for a second
-// admin. P3 is checked from such states: a stolen key can always complete
-// a change another admin has already signed,
-// and that is reported as a limit rather than a violation.
-//
-// A grant vote beaten by a concurrent removal is also waiting: a second
-// vote that claims not to have seen the removal completes it (see
-// TestStolenKeyCanCompleteAPromotionBeatenByAConcurrentRemoval). So is a
-// removed admin's grant vote voided by its removal: a key that seconds it
-// and then joins the removal brings it back (known gap 4, see
-// TestStolenKeyCanSecondAVoidedPromotionVoteAndThenJoinTheRemoval), and so
-// is a forking key's removal vote voided by rule 12 (see
-// TestStolenKeyCanSecondAForkingKeysVoidedRemovalAndThenJoinTheRemoval).
 func atRest(h history, s State) bool {
 	for _, e := range h.es {
 		r := s.Effects[e.ID].Reason
@@ -634,16 +561,10 @@ type p3Result struct {
 	example string
 }
 
-// searchP3 tries every attack by one key from every history at rest with
-// three or more admins. A nil shared cache means one cache per history,
-// which keeps memory bounded on large searches.
 func searchP3(rules ruleSet, levels [][]history, depth int, shared cache) p3Result {
 	return searchP3With(rules, levels, depth, shared, 3, attackNext, nil)
 }
 
-// searchP3With is searchP3 from rooms of at least minAdmins admins, with
-// the attacker's entries drawn from next. With a non-nil rng it also
-// checks P1 on every attack set: a shuffled copy resolves the same.
 func searchP3With(rules ruleSet, levels [][]history, depth int, shared cache, minAdmins int, gen func(history, string) []entry, rng *rand.Rand) p3Result {
 	var res p3Result
 	for _, level := range levels {
@@ -702,14 +623,6 @@ func searchP3With(rules ruleSet, levels [][]history, depth int, shared cache, mi
 	return res
 }
 
-// P3: once a room has three admins and no admin-set change is waiting for
-// a second admin, extra entries by any one key (any claimed parents its
-// chain allows, any kind and target, signed at any time,
-// including after the key was removed) do not remove another admin or
-// create a new one. Forks are excluded here; they are refused by the local
-// layer and covered by the fork tests.
-//
-// Requirements: T9
 func TestOneKeyCannotChangeAdminSetOnceThereAreThreeAdmins(t *testing.T) {
 	depth := 1
 	if deep() {
@@ -722,11 +635,6 @@ func TestOneKeyCannotChangeAdminSetOnceThereAreThreeAdmins(t *testing.T) {
 	}
 }
 
-// P4: from any honest state with three admins, with any one admin silent
-// for ever, the other two can remove it and name a third; with any admin
-// silent the others can still add and remove members.
-//
-// Requirements: T9, T10
 func TestLossOfAnyOneAdminIsSurvivable(t *testing.T) {
 	c := cache{}
 	for _, level := range histories(t) {
@@ -738,7 +646,6 @@ func TestLossOfAnyOneAdminIsSurvivable(t *testing.T) {
 	}
 }
 
-// checkLossSurvivable is P4 for one history with exactly three admins.
 func checkLossSurvivable(h history, c cache) error {
 	st := c.resolve(final, h.es)
 	if len(st.Admins) != 3 {
@@ -773,13 +680,6 @@ func checkLossSurvivable(h history, c cache) error {
 	return nil
 }
 
-// P6 and P1: Resolve never panics, gives the same result in any input
-// order, and gives every entry an effect or a reason, on arbitrary input:
-// unknown keys, missing parents, bad chains, wrong ids, several create
-// entries, forks. Given the room's create, a second create by any key has
-// no effect and leaves the room as it would be without it.
-//
-// Requirements: A4
 func TestResolveGivesEveryEntryAReasonOnArbitraryInput(t *testing.T) {
 	const seed = 3
 	rng := rand.New(rand.NewSource(seed))
@@ -816,7 +716,7 @@ func TestResolveGivesEveryEntryAReasonOnArbitraryInput(t *testing.T) {
 			}
 			es = append(es, e)
 		}
-		// Sometimes a second create by any key, with entries built on it.
+
 		var extras []string
 		if rng.Intn(3) == 0 {
 			c := newEntry(entry{Author: keys[rng.Intn(len(keys)-1)], Seq: 1, Kind: kCreate})
@@ -835,8 +735,7 @@ func TestResolveGivesEveryEntryAReasonOnArbitraryInput(t *testing.T) {
 				}
 			}
 		}
-		// A second create has no effect in its room and empties nothing:
-		// the room resolves as it does without it and what depends on it.
+
 		if len(extras) > 0 {
 			if pinned.Effects[extras[0]].Reason != ReasonOtherCreate {
 				t.Fatalf("seed %d case %d: second create not refused\n%s", seed, i, describe(es))
@@ -867,7 +766,6 @@ func TestResolveGivesEveryEntryAReasonOnArbitraryInput(t *testing.T) {
 	}
 }
 
-// historyOf turns a scenario room into a history, in causal order.
 func historyOf(r *room) history {
 	es := r.entries()
 	anc := ancestorsOf(es)
@@ -884,11 +782,6 @@ func historyOf(r *room) history {
 	return h
 }
 
-// P3 from rooms larger than the exhaustive bound reaches: four admins with
-// one of them asleep through the last promotion, and a room that has
-// already replaced a lost admin.
-//
-// Requirements: T9
 func TestOneKeyCannotChangeAdminSetInLargerRooms(t *testing.T) {
 	var starts []history
 	r, _ := threeAdmins(t)
@@ -913,8 +806,6 @@ func TestOneKeyCannotChangeAdminSetInLargerRooms(t *testing.T) {
 	}
 }
 
-// hasFork reports whether es holds two different entries by k at one
-// position.
 func hasFork(es []entry, k string) bool {
 	all := map[string]bool{}
 	for _, e := range es {
@@ -923,17 +814,6 @@ func hasFork(es []entry, k string) bool {
 	return sawFork(es, all, k)
 }
 
-// searchForks checks rule 12 against one key k that also forks its own
-// chain, from every room at rest with at least minAdmins admins:
-//
-//   - P1: every attack set resolves the same in any order, fork evidence
-//     included (the evidence is part of the set: two of its entries);
-//   - without a fork, P3 as in searchP3;
-//   - with a fork, P3 for a machine that holds the room and then receives
-//     the attack entries (it refuses the second branch);
-//   - after settlement (each other admin removing k, having seen what
-//     its machine accepted), only k has left the admin set, and two machines that
-//     received the attack in opposite orders agree.
 func searchForks(levels [][]history, depth, minAdmins int, rng *rand.Rand) p3Result {
 	var res p3Result
 	fail := func(msg string, es []entry) p3Result {
@@ -994,10 +874,7 @@ func searchForks(levels [][]history, depth, minAdmins int, rng *rand.Rand) p3Res
 									}
 									rm := settleBy(m1, nh, y, k)
 									s2 := final.resolveRoom(rootOf(nh.es), append(append([]entry(nil), nh.es...), rm))
-									// k is still an admin in the whole set when the votes to
-									// remove it rest on its forked grants (rule 12): the fork
-									// stays open, the whole set is no machine's state, and
-									// the machines below are checked instead.
+
 									unsettled := s2.admins[k]
 									for _, z := range s0.Admins {
 										if unsettled {
@@ -1042,8 +919,6 @@ func searchForks(levels [][]history, depth, minAdmins int, rng *rand.Rand) p3Res
 	return res
 }
 
-// settleBy is y's removal of k signed on machine m: having seen what m
-// accepted, so one branch of the fork.
 func settleBy(m *Machine, h history, y, k string) entry {
 	e := entry{Author: y, Kind: kRemove, Target: k, Seq: 1, Parents: idsOf(m.entries())}
 	if p, ok := h.last[y]; ok {
@@ -1052,25 +927,13 @@ func settleBy(m *Machine, h history, y, k string) entry {
 	return newEntry(e)
 }
 
-// Rule 12 and P3: a key that forks its own chain makes only itself
-// removable. From every honest room with two, three or four admins at
-// rest, one key's extra entries, including entries at positions it has
-// already used, do not remove another admin or create a new one, on a
-// machine holding the room or after another admin settles the fork; and
-// every such set resolves the same in any order (P1).
-//
-// Requirements: T9, D6
 func TestOneKeyCannotChangeAdminSetByForkingItsOwnChain(t *testing.T) {
 	depth := 1
 	if deep() {
 		depth = 2
 	}
 	rng := rand.New(rand.NewSource(12))
-	// The short run attacks rooms up to two entries after create, and one
-	// four-admin room; the deep run every room one entry deep, then rooms
-	// up to two entries after create two entries deep, and four seeded rooms
-	// one entry deep (rooms of three entries two deep took 13 minutes, and
-	// seeded rooms two deep did not finish in 50).
+
 	levels := histories(t)
 	res := searchForks(levels[:3], 1, 2, rng)
 	if deep() {
@@ -1086,9 +949,7 @@ func TestOneKeyCannotChangeAdminSetByForkingItsOwnChain(t *testing.T) {
 	if res.example != "" {
 		t.Fatalf("violated:\n%s", res.example)
 	}
-	// Two entries deep from the room of two admins (and, in the deep run,
-	// the room of threeAdmins), so the searched key also signs with a key its
-	// fork made an admin (withMinted).
+
 	minted := [][]history{levels[1]}
 	if deep() {
 		minted = append(minted, []history{seeds(t)["three admins"]})
@@ -1113,14 +974,11 @@ func TestOneKeyCannotChangeAdminSetByForkingItsOwnChain(t *testing.T) {
 	}
 }
 
-// seeds are starting rooms where the rules are intricate, so the seeded
-// search spends its depth there rather than on reaching them.
 func seeds(t *testing.T) map[string]history {
 	out := map[string]history{}
 	r, _ := threeAdmins(t)
 	out["three admins"] = historyOf(r)
 
-	// A removed as admin, added back and made an admin again.
 	r = newRoom(t, "A")
 	r.admin("A", "B")
 	r.add("A", "D")
@@ -1134,8 +992,6 @@ func seeds(t *testing.T) map[string]history {
 	r.admin("C", "A", r.all()...)
 	out["admin removed and re-promoted"] = historyOf(r)
 
-	// Four admins; B forked (a restored backup); A and C removed B having
-	// seen different branches; both branches are in the set.
 	r, _ = threeAdmins(t)
 	r.admin("A", "D", r.all()...)
 	r.admin("B", "D", r.all()...)
@@ -1147,14 +1003,12 @@ func seeds(t *testing.T) map[string]history {
 	r.remove("C", "B", append(h0, addE)...)
 	out["fork settled"] = historyOf(r)
 
-	// Four admins, B asleep through D's promotion.
 	r, _ = threeAdmins(t)
 	r.add("A", "D", r.all()...)
 	r.admin("A", "D", r.all()...)
 	r.admin("C", "D", r.all()...)
 	out["four admins, one stale"] = historyOf(r)
 
-	// A lost admin replaced.
 	r, h0 = threeAdmins(t)
 	r.remove("A", "C", h0...)
 	r.remove("B", "C", r.all()...)
@@ -1162,8 +1016,6 @@ func seeds(t *testing.T) map[string]history {
 	r.admin("B", "D", r.all()...)
 	out["admin replaced"] = historyOf(r)
 
-	// Five admins; C adds X unseen by A and B, who then remove C. The
-	// removal is complete and other admins can still vote on it.
 	r, _ = threeAdmins(t)
 	r.admin("A", "D", r.all()...)
 	r.admin("B", "D", r.all()...)
@@ -1175,7 +1027,6 @@ func seeds(t *testing.T) map[string]history {
 	r.remove("B", "C", h0...)
 	out["removal complete, more voters"] = historyOf(r)
 
-	// Four admins; A votes on its own removal, B on A's removal too.
 	r, _ = threeAdmins(t)
 	r.admin("A", "D", r.all()...)
 	r.admin("B", "D", r.all()...)
@@ -1185,8 +1036,6 @@ func seeds(t *testing.T) map[string]history {
 	return out
 }
 
-// checkLocalEffect is P7: a change made by admins who have seen the whole
-// history changes the status of its target and of no one else.
 func checkLocalEffect(rules ruleSet, h history, c cache) error {
 	s0 := c.resolve(rules, h.es)
 	if !atRest(h, s0) {
@@ -1240,12 +1089,6 @@ func checkLocalEffect(rules ruleSet, h history, c cache) error {
 	return nil
 }
 
-// P1-P7 from seeded rooms (an admin removed and re-promoted, a settled
-// fork, four admins with one stale, a replaced admin, a completed removal
-// with more admins to vote, a self-vote), exploring every honest
-// continuation a few entries deep.
-//
-// Requirements: T9, T5, T10, A4
 func TestSeededRoomsKeepEveryProperty(t *testing.T) {
 	steps, depth := 1, 1
 	if deep() {
@@ -1282,10 +1125,7 @@ func TestSeededRoomsKeepEveryProperty(t *testing.T) {
 				}
 			}
 		}
-		// One-entry attacks: from the seed itself in the short run, from
-		// every continuation in the deep run, which also tries two-entry
-		// attacks from the seed (from the first continuation step as well,
-		// this search alone took over 20 minutes).
+
 		attackFrom := levels[:1]
 		if deep() {
 			attackFrom = levels

@@ -10,11 +10,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// The reading round (D-reading): every view orders messages by (created,
-// author, position), so one author's messages of one millisecond come in
-// the order written; skipped history pages; every read that showed text
-// lets the agent report it handled.
-
 func ids(es []Entry) []string {
 	var out []string
 	for _, e := range es {
@@ -23,9 +18,6 @@ func ids(es []Entry) []string {
 	return out
 }
 
-// [D4, D10, U3] Messages written in the same millisecond keep their
-// author's order in history, recent, skipped and thread reads, and the
-// order does not change between reads.
 func TestMessagesOfOneMillisecondKeepTheOrderWrittenInEveryView(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
@@ -36,7 +28,7 @@ func TestMessagesOfOneMillisecondKeepTheOrderWrittenInEveryView(t *testing.T) {
 	e.level(carol, "", store.LevelNone)
 	root := e.send(SendInput{Agent: alice, Text: "root"})
 	want := []string{root.ID}
-	for i := 0; i < 12; i++ { // two agents of one machine, interleaved
+	for i := 0; i < 12; i++ {
 		from := []string{alice, bob}[i%2]
 		want = append(want, e.send(SendInput{Agent: from, Text: fmt.Sprint("m", i), ReplyTo: root.ID, To: []string{Everyone}}).ID)
 	}
@@ -56,9 +48,6 @@ func TestMessagesOfOneMillisecondKeepTheOrderWrittenInEveryView(t *testing.T) {
 	}
 }
 
-// [D7, U3] A message whose text never arrived, held as a header while a
-// level kept it out, is still accounted for when retention runs out:
-// skipped lists it as expired, after the level is raised too.
 func TestSkippedListsAHeaderWhoseTextNeverArrivedAsExpired(t *testing.T) {
 	e := newSurf(t)
 	e.agent("alice")
@@ -75,10 +64,6 @@ func TestSkippedListsAHeaderWhoseTextNeverArrivedAsExpired(t *testing.T) {
 	}
 }
 
-// [D3, D9, U1] Seen needs a receipt of a full inbox listing: an id from
-// peek, recent, skipped or a thread is refused. A message listed at all
-// and confirmed after a switch to none is confirmed, is not skipped, and
-// later replace and withdraw notices reach the agent.
 func TestSeenNeedsAnInboxReceiptThatSurvivesALevelChange(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
@@ -123,8 +108,6 @@ func TestSeenNeedsAnInboxReceiptThatSurvivesALevelChange(t *testing.T) {
 	}
 }
 
-// [U4] peek for one room counts and takes first lines from that room only,
-// so a quiet room's lines are not crowded out by a busy one.
 func TestPeekForOneRoomTakesItsFirstLinesBeforeTheCap(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
@@ -145,9 +128,6 @@ func TestPeekForOneRoomTakesItsFirstLinesBeforeTheCap(t *testing.T) {
 	}
 }
 
-// [U3] Skipped history pages with before, so an agent away at level none
-// through more than one page reads all of it; recent marks which entries
-// a level kept out, and the pages are the ones the CLI and the tool use.
 func TestSkippedHistoryPagesThroughEverythingALevelKeptOut(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
@@ -188,9 +168,6 @@ func TestSkippedHistoryPagesThroughEverythingALevelKeptOut(t *testing.T) {
 	}
 }
 
-// [D109] Search is history filtered to text: a case-insensitive substring
-// of the text shown, the newest limit of the matches, oldest first as
-// history prints, in one room or in every room. It marks nothing seen.
 func TestSearchFindsTheMessagesWhoseTextHoldsTheWordAndMarksNothingSeen(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
@@ -205,32 +182,29 @@ func TestSearchFindsTheMessagesWhoseTextHoldsTheWordAndMarksNothingSeen(t *testi
 	if got := e.inbox(bob); len(got) != 4 {
 		t.Fatalf("bob's inbox = %+v", got)
 	}
-	// every room, case-insensitive, oldest first
+
 	es, err := e.s.Search(ctx, "", "", "unicorn", "", 0)
 	if err != nil || !slices.Equal(ids(es), []string{first, second, third}) {
 		t.Fatalf("search: %+v %v", ids(es), err)
 	}
-	// one room only
+
 	if es, err = e.s.Search(ctx, "", "team", "unicorn", "", 0); err != nil || !slices.Equal(ids(es), []string{first, second}) {
 		t.Fatalf("search in team: %+v %v", ids(es), err)
 	}
-	// the newest limit of the matches
+
 	if es, err = e.s.Search(ctx, "", "", "unicorn", "", 1); err != nil || !slices.Equal(ids(es), []string{third}) {
 		t.Fatalf("search limited: %+v %v", ids(es), err)
 	}
-	// no match is an empty answer, not an error
+
 	if es, err = e.s.Search(ctx, "", "", "zebra", "", 0); err != nil || len(es) != 0 {
 		t.Fatalf("search for zebra: %+v %v", es, err)
 	}
-	// nothing was marked seen: bob's inbox still holds the messages
+
 	if got := e.inbox(bob); len(got) != 4 {
 		t.Fatalf("search marked seen: inbox = %+v", got)
 	}
 }
 
-// [D109] A search of every room marks shown only the entries of the page
-// it returns: an older match of another room that the limit left out is
-// not shown, so the agent cannot fetch its files by hash.
 func TestASearchOfEveryRoomMarksShownOnlyWhatItReturns(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
@@ -355,8 +329,6 @@ func BenchmarkHistoryAcrossRooms(b *testing.B) {
 	})
 }
 
-// A small result limit must not turn a long search into one read per
-// message. A replacement may be the only match or remove an older match.
 func TestSparseHistorySearchFollowsEditsAcrossBatches(t *testing.T) {
 	e := newSurf(t)
 	now := time.Now().Truncate(time.Millisecond)

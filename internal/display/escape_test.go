@@ -11,27 +11,27 @@ func TestEscapeDisplayWritesEveryHidingCharacterAsAnEscape(t *testing.T) {
 		{"日本語.txt", "日本語.txt"},
 		{"café 🚀", "café 🚀"},
 		{`C:\Users\a\b.txt`, `C:\Users\a\b.txt`},
-		// controls, line breaks and terminal escapes
+
 		{"a\nb\tc\x1b[2J", `a\u{a}b\u{9}c\u{1b}[2J`},
 		{"\r\x1b[2Kok\x07", `\u{d}\u{1b}[2Kok\u{7}`},
 		{"\x1b]52;c;aGk=\x07", `\u{1b}]52;c;aGk=\u{7}`},
 		{"x\u0085y\u009b", `x\u{85}y\u{9b}`},
 		{"del\x7f", `del\u{7f}`},
 		{"a\u2028b\u2029c", `a\u{2028}b\u{2029}c`},
-		// bidirectional marks, embeddings, overrides and isolates
+
 		{"\u200e\u200f\u061c", `\u{200e}\u{200f}\u{61c}`},
 		{"\u202a\u202e\u2066\u2069", `\u{202a}\u{202e}\u{2066}\u{2069}`},
 		{"report\u202etxt.exe", `report\u{202e}txt.exe`},
-		// characters that draw as nothing
+
 		{"a\u200bb\u200cc\u200dd", `a\u{200b}b\u{200c}c\u{200d}d`},
 		{"\u2060\u2061\u2064\ufeff\u00ad\u034f", `\u{2060}\u{2061}\u{2064}\u{feff}\u{ad}\u{34f}`},
 		{"\u115f\u1160\u3164\uffa0\u17b4\u180e", `\u{115f}\u{1160}\u{3164}\u{ffa0}\u{17b4}\u{180e}`},
 		{"ok\U000E0068\U000E0069", `ok\u{e0068}\u{e0069}`},
 		{"x\ufe0f", `x\u{fe0f}`},
 		{"x\U000E0100", `x\u{e0100}`},
-		// default ignorable code points no class marks: drawn as nothing
+
 		{"go\U000E0080\U000E00FF\U000E01F0\U000E0FFF\ufff0\ufff8", `go\u{e0080}\u{e00ff}\u{e01f0}\u{e0fff}\u{fff0}\u{fff8}`},
-		// bytes that are not UTF-8, a surrogate's bytes among them
+
 		{"bad\xffbyte", `bad\x{ff}byte`},
 		{"\xed\xa0\x80", `\x{ed}\x{a0}\x{80}`},
 	} {
@@ -80,9 +80,7 @@ func TestEscapeDisplayTextKeepsWritingAndShowsWhatHides(t *testing.T) {
 		{"other selectors", "😀\ufe01\U000E0101", `😀\u{fe01}\u{e0101}`},
 		{"line separator", "a\u2028b", `a\u{2028}b`},
 		{"not UTF-8", "a\xffb", `a\x{ff}b`},
-		// Joiners and selectors are kept only where emoji or a joining
-		// script need them, so they cannot mark Latin, Greek or Cyrillic
-		// letters, punctuation or blanks.
+
 		{"joiners and selectors between Latin letters", "é\u200dé\u200cé\ufe0fé", `é\u{200d}é\u{200c}é\u{fe0f}é`},
 		{"joiner between Greek letters", "α\u200dβ", `α\u{200d}β`},
 		{"non-joiner between Cyrillic letters", "д\u200cж", `д\u{200c}ж`},
@@ -101,11 +99,6 @@ func TestEscapeDisplayTextKeepsWritingAndShowsWhatHides(t *testing.T) {
 	}
 }
 
-// Every control, format, line separator and paragraph separator
-// character of Go's Unicode tables, every other default ignorable code
-// point and every variation selector is in the table, so a Go release with a newer
-// Unicode that adds one fails here until both tables (Go and app.js) have
-// it.
 func TestEscapeDisplayCoversEveryControlAndFormatCharacter(t *testing.T) {
 	for class, tab := range map[string]*unicode.RangeTable{"Cc": unicode.Cc, "Cf": unicode.Cf, "Zl": unicode.Zl, "Zp": unicode.Zp,
 		"Other_Default_Ignorable_Code_Point": unicode.Other_Default_Ignorable_Code_Point,
@@ -137,12 +130,6 @@ func TestEscapeDisplayCoversEveryControlAndFormatCharacter(t *testing.T) {
 	}
 }
 
-// F29 (security review 2026-11-25): a choice is sent as the person's
-// reply when its button is clicked, so the button shows exactly what is
-// sent. An honest choice with an emoji sequence is shown and sent as it
-// is; one holding a hidden character, a line break, a blank that is not
-// U+0020 or a space the button would collapse or the reply would trim is
-// shown escaped and refused.
 func TestAChoiceIsShownExactlyAsItIsSentOrRefused(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
 		{"Yes", "Yes"},

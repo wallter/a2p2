@@ -15,11 +15,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// Message text on the page is drawn as markdown by static/markdown.js: a
-// display aid for text that comes from other machines, so it can neither
-// hide nor fake anything. The script runs in node as it is
-// (testdata/page_harness.js, markdownScenario).
-
 type mdNode struct {
 	T     string   `json:"t"`
 	Tag   string   `json:"tag"`
@@ -42,7 +37,6 @@ func (n mdNode) text() string {
 	return s
 }
 
-// find returns the nodes of tag, depth first.
 func (n mdNode) find(tag string) []mdNode {
 	var out []mdNode
 	if n.Tag == tag {
@@ -191,7 +185,7 @@ func TestMarkdownDrawsTheSubsetAsElementsAndNothingElse(t *testing.T) {
 		"a \u202e b \x1b[2K c",
 	}, nil, thread)
 	tr := got.MD.Trees
-	// Headings: divs with role heading, below the page's own, never an h1 to h6.
+
 	h := mdAll(tr[0])
 	hs := []mdNode{}
 	for _, n := range tr[0] {
@@ -235,7 +229,7 @@ func TestMarkdownDrawsTheSubsetAsElementsAndNothingElse(t *testing.T) {
 	if len(tb.find("table")) != 1 || len(tb.find("th")) != 2 || len(tb.find("td")) != 2 || len(tb.find("strong")) != 1 {
 		t.Errorf("a pipe table: %+v", tr[6])
 	}
-	// HTML is text: no element of it, the characters all there.
+
 	html := mdAll(tr[7])
 	for _, tag := range []string{"img", "script", "a"} {
 		if len(html.find(tag)) != 0 {
@@ -245,7 +239,7 @@ func TestMarkdownDrawsTheSubsetAsElementsAndNothingElse(t *testing.T) {
 	if !strings.Contains(html.text(), "<img src=x onerror=alert(1)>") || !strings.Contains(html.text(), `<a href="http://x">y</a>`) {
 		t.Errorf("HTML does not show as typed: %q", html.text())
 	}
-	// A link is its label and the whole url as text, nothing to click.
+
 	ln := mdAll(tr[8])
 	if len(ln.find("a")) != 0 || !strings.Contains(ln.text(), "click [https://example.com/p?q=1] and [bad](a b) and [open](") {
 		t.Errorf("links: %q", ln.text())
@@ -253,11 +247,11 @@ func TestMarkdownDrawsTheSubsetAsElementsAndNothingElse(t *testing.T) {
 	if mdAll(tr[9]).text() != "**unclosed *also `and [x](" || mdAll(tr[10]).text() != "```\nnever closed" {
 		t.Errorf("malformed or unclosed shows as typed: %q, %q", mdAll(tr[9]).text(), mdAll(tr[10]).text())
 	}
-	// The escape rules ran first: what is hidden stays written out.
+
 	if got := mdAll(tr[11]).text(); strings.ContainsAny(got, "\u202e\x1b") || !strings.Contains(got, `\u{202e}`) {
 		t.Errorf("hidden characters are not written out: %q", got)
 	}
-	// No element of any kind carries an attribute that loads or links.
+
 	var attrs func(ns []mdNode) []string
 	attrs = func(ns []mdNode) []string {
 		var out []string
@@ -278,9 +272,6 @@ func TestMarkdownDrawsTheSubsetAsElementsAndNothingElse(t *testing.T) {
 	}
 }
 
-// A person may answer "3": each item keeps the number it was typed with,
-// a list that changes kind starts another, and a number the browser would
-// write differently is not made an item.
 func TestMarkdownListsKeepTheNumbersAsTyped(t *testing.T) {
 	e, thread := mdSetup(t)
 	tr := mdRun(t, e, []string{"3. delete it\n1. keep it\n- other\n  7. nested\n  - dash", "007. bond\n99999999999. large"}, nil, thread).MD.Trees
@@ -354,8 +345,7 @@ func TestMarkdownPageShowsMessagesAsMarkdownAndNeverARequestOrAChoice(t *testing
 	if p.Stream.Link != "Show as written" {
 		t.Errorf("the toggle: %q", p.Stream.Link)
 	}
-	// Show as written: the escaped text exactly, no element made of it, and
-	// it stays so when the stream is drawn again.
+
 	if p.Written.Link != "Show formatted" || has(p.Written.Tags, "strong") || has(p.Written.Tags, "p") ||
 		!strings.Contains(p.Written.Text, "# Heading\n\n**bold** text <b>x</b> [a](http://e.example/x)") {
 		t.Errorf("as written: %+v", p.Written)
@@ -366,11 +356,11 @@ func TestMarkdownPageShowsMessagesAsMarkdownAndNeverARequestOrAChoice(t *testing
 	if p.Formatted.Link != "Show as written" || !has(p.Formatted.Tags, "strong") {
 		t.Errorf("formatted again: %+v", p.Formatted)
 	}
-	// The question card is drawn as markdown, with the toggle in its first line.
+
 	if !has(p.Question.Tags, "ul") || p.Question.Link != "Show as written" || !strings.Contains(p.Question.Text, "Ask") {
 		t.Errorf("the question card: %+v", p.Question)
 	}
-	// What a person approves, and the choices, stay literal text.
+
 	if has(p.Request.Tags, "strong") || has(p.Request.Tags, "code") || has(p.Request.Tags, "em") || !strings.Contains(p.Request.Text, "**not bold** `code` # not a heading") {
 		t.Errorf("the request card must show its text as typed: %+v", p.Request)
 	}
@@ -414,8 +404,7 @@ func TestMarkdownScriptHasNoWayToMakeMarkupOrALink(t *testing.T) {
 func TestMarkdownShownAsWrittenKeepsEveryNewlineAndSpace(t *testing.T) {
 	e, thread := mdSetup(t)
 	p := mdRun(t, e, nil, nil, thread).Page
-	// A body shown as written must not keep the md class, whose white-space
-	// collapses runs of blanks and newlines; plain bodies are pre-wrap.
+
 	for name, cls := range map[string]string{"stream": p.Written.Cls, "thread": p.ThreadAfter.Cls, "card": p.CardWritten.Cls} {
 		if strings.Contains(" "+cls+" ", " md ") {
 			t.Errorf("%s: shown as written with class %q", name, cls)
@@ -450,8 +439,7 @@ func TestEveryMarkdownClassHasAStyle(t *testing.T) {
 func TestMarkdownEachViewKeepsItsOwnShowAsWrittenChoice(t *testing.T) {
 	e, thread := mdSetup(t)
 	p := mdRun(t, e, nil, nil, thread).Page
-	// The stream's copy was shown as written; the thread opened after it
-	// starts formatted, and its own click does not change the stream's copy.
+
 	if p.Thread.Link != "Show as written" {
 		t.Errorf("the thread view followed the stream's choice: link %q", p.Thread.Link)
 	}
@@ -461,7 +449,7 @@ func TestMarkdownEachViewKeepsItsOwnShowAsWrittenChoice(t *testing.T) {
 	if p.StreamAfterThread.Link != "Show formatted" {
 		t.Errorf("the stream's copy changed with the thread's click: %+v", p.StreamAfterThread)
 	}
-	// The stream's copy of the question was shown as written; its card was not.
+
 	if p.CardAfterStreamToggle.Link != "Show as written" {
 		t.Errorf("the card followed the stream's choice: %+v", p.CardAfterStreamToggle)
 	}
@@ -470,8 +458,6 @@ func TestMarkdownEachViewKeepsItsOwnShowAsWrittenChoice(t *testing.T) {
 	}
 }
 
-// drawn is the text of the nodes as read: an item keeps its typed number
-// (the value attribute), an info string, a link's brackets and all.
 func (n mdNode) drawn() string {
 	if n.Tag == "" {
 		return n.T
@@ -575,17 +561,8 @@ func TestMarkdownOnceTheBudgetIsSpentTheRestShowsAsTyped(t *testing.T) {
 	}
 }
 
-// The marks the renderer may take from the text. Everything else a sender
-// typed, which is not blank, must be drawn, in order:
-//   - '#' (heading level) and '>' (quote), '|' and the separator row's '-'
-//     and ':' (table), '-' '*' (bullet, rule, bold, italic), '`' (fences and
-//     inline code), '[' ']' '(' ')' (a link is drawn as label [url], so
-//     these two kinds of bracket are the only ones it may change), '.' only
-//     with a number, which is kept by the value attribute.
 const mdMarks = "#>|-:*`[]()"
 
-// mdLost reports the first non-blank character of escaped that is not a mark
-// and is not found in order in drawn, or "".
 func mdLost(escaped, drawn string) string {
 	blank := func(r rune) bool { return r == ' ' || r == '\n' || r == '\t' }
 	var e, d []rune
@@ -602,7 +579,7 @@ func mdLost(escaped, drawn string) string {
 	p := 0
 	for i, c := range e {
 		for p < len(d) && d[p] != c && strings.ContainsRune("[]", d[p]) {
-			p++ // a bracket the link drawing added
+			p++
 		}
 		if p < len(d) && d[p] == c {
 			p++
@@ -662,9 +639,6 @@ func TestMarkdownNeverLosesACharacterTheSenderTypedThatIsNotAMark(t *testing.T) 
 	}
 }
 
-// The marks the property test lets the renderer drop are dropped only where
-// they are marks: one line of words with the same punctuation in the middle
-// of it (no emphasis pair, no line start) is drawn exactly as typed.
 func TestMarkdownDrawsPunctuationInsideAPlainLineExactlyAsTyped(t *testing.T) {
 	e, thread := mdSetup(t)
 	rng := rand.New(rand.NewSource(11))

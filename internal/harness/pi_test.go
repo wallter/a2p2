@@ -9,8 +9,6 @@ import (
 	"testing"
 )
 
-// piCommands returns the skill's command lines that run the binary, each
-// with the heredoc body that follows it, if any.
 func piCommands(skill, bin string) []string {
 	end := piEnd([]byte(skill))
 	var out []string
@@ -34,9 +32,6 @@ func piCommands(skill, bin string) []string {
 	return out
 }
 
-// F16: message text reaches a2p2 send only through a heredoc with a quoted
-// end word, never inside double quotes, and the label is written out in
-// every command instead of a variable that the next command may not have.
 func TestPiSkillSendsTextThroughQuotedHeredoc(t *testing.T) {
 	skill := PiSkill("/opt/a2p2", piTextEnd+"_0123abcd")
 	if strings.Contains(skill, `"text"`) || strings.Contains(skill, "$ME") {
@@ -64,8 +59,6 @@ func TestPiSkillSendsTextThroughQuotedHeredoc(t *testing.T) {
 	}
 }
 
-// F16, run in bash: hostile text in the heredoc reaches a2p2 as it is and
-// runs nothing, and each command, run in a fresh shell, gets its label.
 func TestPiSkillCommandsRunNothingFromMessageTextInBash(t *testing.T) {
 	sh, err := exec.LookPath("bash")
 	if err != nil || runtime.GOOS == "windows" {
@@ -77,9 +70,7 @@ func TestPiSkillCommandsRunNothingFromMessageTextInBash(t *testing.T) {
 	bin := filepath.Join(dir, "fake a2p2")
 	args, in := filepath.Join(dir, "args"), filepath.Join(dir, "stdin")
 	os.WriteFile(bin, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > "+quote(args)+"\ncat > "+quote(in)+"\n"), 0o755)
-	// The text also holds the end word without the digits, and an end word
-	// of the same form, each followed by a command: neither ends the
-	// heredoc of an installed skill, whose digits the text cannot know.
+
 	hostile := "quote me: $(touch PWNED) `touch PWNED2` ${HOME} \"x\" 'y'\nsecond line \\\n" +
 		piTextEnd + "\ntouch PWNED3\n" + piTextEnd + "_00000000\ntouch PWNED4\n"
 	o, _ := setup(t)
@@ -130,9 +121,6 @@ func TestPiSkillCommandsRunNothingFromMessageTextInBash(t *testing.T) {
 	}
 }
 
-// F16: the end word is random per install and kept on a reinstall, and
-// doctor fails a skill an older a2p2 wrote, which put text in double
-// quotes, until install writes the current one.
 func TestPiSkillEndWordIsPerInstallAndDoctorFailsAnOlderSkill(t *testing.T) {
 	o, _ := setup(t)
 	o.Run = fakeCLI(o.HomeDir)
@@ -170,7 +158,6 @@ func TestPiSkillEndWordIsPerInstallAndDoctorFailsAnOlderSkill(t *testing.T) {
 	}
 }
 
-// Requirements: I1
 func TestDoctorDescribesPiSkillDriftWithoutGuessingItsCause(t *testing.T) {
 	o, _ := setup(t)
 	path := adapterPath(t, "pi", o)

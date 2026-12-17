@@ -7,8 +7,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// D71: status and doctor say how many of a machine's addresses are held
-// and not dialled, and why, every string escaped for the terminal.
 func TestStatusSaysHowManyAddressesAreHeldAndNotDialledAndWhy(t *testing.T) {
 	if heldText(nil) != "" {
 		t.Fatal("a line with nothing held")

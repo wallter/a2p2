@@ -17,8 +17,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// The real daemon commits the write, then the socket proxy truncates
-// the response. Count deliveries independently of the sender's result.
 func TestMCPDroppedSendResponseDoesNotPostTwice(t *testing.T) {
 	for _, tc := range []struct {
 		name            string
@@ -74,7 +72,7 @@ func TestMCPDroppedSendResponseDoesNotPostTwice(t *testing.T) {
 			if failed || len(page) != 1 || idOf(t, out) != page[0].ID || parse(t, out).RoomLabel != "local" || strings.Contains(out, "everyone") || sends.Load() != 2 {
 				t.Fatalf("recovered send: %s", out)
 			}
-			// Identical input on a new tool invocation is an intentional send.
+
 			if idOf(t, ok(t, a, "send", args)) == page[0].ID {
 				t.Fatal("new invocation reused the old message")
 			}
@@ -82,8 +80,6 @@ func TestMCPDroppedSendResponseDoesNotPostTwice(t *testing.T) {
 	}
 }
 
-// D123: every text-writing tool uses one key per invocation. A replay
-// returns the original record even for actions with follow-up effects.
 func TestMCPRepliesQuestionsAndEditsRecoverTheOriginalWrite(t *testing.T) {
 	c, home := startDaemonHome(t)
 	var calls atomic.Int32
@@ -136,8 +132,6 @@ func TestMCPFailedDialIsNotAnUncertainSend(t *testing.T) {
 	}
 }
 
-// A tool caller can lose the entire result, including the shim's internal
-// retry. Restart the client and shim before asking for the same send.
 func TestMCPClientRefRecoversAcrossSessions(t *testing.T) {
 	c, home := startDaemonHome(t)
 	var sends atomic.Int32
@@ -201,8 +195,6 @@ func TestMCPReplayingAnEditDoesNotUndoANewerEdit(t *testing.T) {
 	}
 }
 
-// Hold the first successful reply at the socket boundary until the
-// replacement daemon is ready. No sleep or timing race picks the fault.
 func TestMCPRecoversWhenDaemonRestartsAfterCommitBeforeReply(t *testing.T) {
 	d := newTestDaemon(t, "testbox")
 	reader := connect(t, d.c, "reader")

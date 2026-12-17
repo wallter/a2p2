@@ -10,7 +10,6 @@ import (
 	"time"
 )
 
-// messages is how many entries the local room holds, as agent's history shows them.
 func (e *surfEnv) messages(agent string) int {
 	e.t.Helper()
 	es, err := e.s.History(context.Background(), agent, LocalLabel, "", 200)
@@ -20,11 +19,6 @@ func (e *surfEnv) messages(agent string) int {
 	return len(es)
 }
 
-// TestSendClientRefRetryPostsOnce: a send repeated with the same
-// client_ref and request, as after an answer lost on the way back, returns
-// the first message with Already and writes no second one; the same holds
-// for a reply, a replace and a withdraw, each under its own key (D90).
-// Requirements: D3
 func TestSendClientRefRetryPostsOnce(t *testing.T) {
 	e := newSurf(t)
 	a := e.agent("bot")
@@ -40,7 +34,7 @@ func TestSendClientRefRetryPostsOnce(t *testing.T) {
 	if n := e.messages(a); n != 1 {
 		t.Fatalf("%d messages after a repeated send", n)
 	}
-	// A short id is the same request as the full one.
+
 	reply := SendInput{Agent: a, Text: "re", ReplyTo: ShortID(first.ID), ClientRef: "r1"}
 	r1 := e.send(reply)
 	reply.ReplyTo = first.ID
@@ -54,38 +48,32 @@ func TestSendClientRefRetryPostsOnce(t *testing.T) {
 	}
 	wd := SendInput{Agent: a, Replaces: r1.ID, ClientRef: "w1"}
 	w1 := e.send(wd)
-	wd.Text = " " // blank text withdraws too: the same request
+	wd.Text = " "
 	if w2 := e.send(wd); !w2.Already || w2.ID != w1.ID {
 		t.Fatalf("repeated withdraw: %+v", w2)
 	}
-	// A thread reply repeated after another agent posted in the thread
-	// is the same request: the key names the thread, not its posters.
+
 	b, c := e.agent("b"), e.agent("c")
 	q := e.send(SendInput{Agent: b, Text: "question"})
 	e.send(SendInput{Agent: c, Text: "me too", ReplyTo: q.ID})
 	th := SendInput{Agent: a, Text: "answer", ReplyTo: q.ID, Thread: true, ClientRef: "t1"}
 	t1 := e.send(th)
-	e.send(SendInput{Agent: e.agent("d"), Text: "and me", ReplyTo: t1.ID}) // a new poster
+	e.send(SendInput{Agent: e.agent("d"), Text: "and me", ReplyTo: t1.ID})
 	if t2 := e.send(th); !t2.Already || t2.ID != t1.ID {
 		t.Fatalf("repeated thread reply: %+v", t2)
 	}
-	// Addressees written another way, repeated, are the same request.
+
 	h1 := e.send(SendInput{Agent: a, Text: "for you", To: []string{"human", e.s.HumanID()}, ClientRef: "h1"})
 	if h2 := e.send(SendInput{Agent: a, Text: "for you", To: []string{e.s.HumanID()}, ClientRef: "h1"}); !h2.Already || h2.ID != h1.ID {
 		t.Fatalf("the same addressee written twice: %+v", h2)
 	}
-	// Without a key, the same text is a new message each time.
+
 	plain := e.send(SendInput{Agent: a, Text: "hello"})
 	if plain.Already || plain.ID == first.ID {
 		t.Fatalf("a send without a key: %+v", plain)
 	}
 }
 
-// TestSendClientRefWithOtherTextIsRefused: the same key with a different
-// request (other text, other parent, a withdraw for a replace) is refused
-// as invalid_request and writes nothing; the same key from another agent
-// is that agent's own (D90).
-// Requirements: D3
 func TestSendClientRefWithOtherTextIsRefused(t *testing.T) {
 	e := newSurf(t)
 	a, b := e.agent("bot"), e.agent("other")
@@ -105,7 +93,7 @@ func TestSendClientRefWithOtherTextIsRefused(t *testing.T) {
 	if n := e.messages(a); n != 1 {
 		t.Fatalf("%d messages after refused repeats", n)
 	}
-	// Choices split differently are another request.
+
 	e.send(SendInput{Agent: a, Text: "pick", Choices: []string{"ab", "c"}, ClientRef: "ch"})
 	if _, err := e.s.Send(context.Background(), SendInput{Agent: a, Text: "pick", Choices: []string{"a", "bc"}, ClientRef: "ch"}); err == nil {
 		t.Fatal("other choices under the key were taken")
@@ -120,10 +108,6 @@ func TestSendClientRefWithOtherTextIsRefused(t *testing.T) {
 	}
 }
 
-// TestSendClientRefConcurrentDuplicatePostsOnce: the same keyed send made
-// by several callers at once writes one message; every caller gets its id
-// and exactly one is not Already (D90).
-// Requirements: D3
 func TestSendClientRefConcurrentDuplicatePostsOnce(t *testing.T) {
 	e := newSurf(t)
 	a := e.agent("bot")
@@ -154,10 +138,6 @@ func TestSendClientRefConcurrentDuplicatePostsOnce(t *testing.T) {
 	}
 }
 
-// TestSendClientRefSurvivesRestartAndExpires: a key is kept across a
-// daemon restart, so a retry after one still returns the first message,
-// and the pruning pass removes it once it is 30 days old (D90).
-// Requirements: D1, D3
 func TestSendClientRefSurvivesRestartAndExpires(t *testing.T) {
 	at := time.Now()
 	e := newSurf(t)
@@ -186,9 +166,6 @@ func TestSendClientRefSurvivesRestartAndExpires(t *testing.T) {
 	}
 }
 
-// TestSendClientRefInARoomLeftSinceIsRefused: a repeat after its room was
-// left returns no earlier send, as a new send there is refused (D90).
-// Requirements: D3
 func TestSendClientRefInARoomLeftSinceIsRefused(t *testing.T) {
 	e := newSurf(t)
 	a := e.agent("bot")

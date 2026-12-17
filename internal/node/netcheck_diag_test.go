@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// answerProber returns a whole AddrCheck for "node addr".
 type answerProber map[string]AddrCheck
 
 func (f answerProber) Probe(_ context.Context, node, addr string) AddrCheck {
@@ -18,13 +17,6 @@ func (f answerProber) Probe(_ context.Context, node, addr string) AddrCheck {
 	return r
 }
 
-// The daemon's member check ends with the same words as a2p2 net check
-// HOST:PORT when no member could be reached and a member's address was
-// intercepted, or was unreachable on a network this machine is attached to;
-// an unreachable address that is not on such a network keeps the generic
-// sentence.
-//
-// Requirements: N2
 func TestMemberNetCheckClosesWithTheInterceptedAndOnLinkAdvice(t *testing.T) {
 	a, b, _, _, _ := dialBackRoom(t)
 	addr := "198.51.100.2:7423"
@@ -65,7 +57,6 @@ func TestMemberNetCheckClosesWithTheInterceptedAndOnLinkAdvice(t *testing.T) {
 	}
 }
 
-// Requirements: N2
 func TestOnLinkPermissionAdviceOnlyOnMacOS(t *testing.T) {
 	got := OnLinkAdviceFor("darwin")
 	if !strings.HasPrefix(got, OnLinkAdvice) ||

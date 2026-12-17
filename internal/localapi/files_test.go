@@ -18,8 +18,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// filesMachine is one machine with attachments and its local API, and
-// two registered agents, alice and bob.
 type filesMachine struct {
 	machine
 	alice, bob string
@@ -63,13 +61,12 @@ func newFilesMachine(t *testing.T) *filesMachine {
 	m.alice = call[store.Agent](t, m.c, "register", RegisterReq{Harness: "test", Label: "alice"}).ID
 	m.bob = call[store.Agent](t, m.c, "register", RegisterReq{Harness: "test", Label: "bob"}).ID
 	call[Room](t, m.c, "room/create", RoomReq{Room: "team"})
-	// these tests hold a send until its approval
+
 	ask := true
 	call[RoomFiles](t, m.c, "room/files", RoomFilesReq{Room: "team", Ask: &ask})
 	return m
 }
 
-// writeFile writes body to a new file named name and returns its path.
 func writeFile(t *testing.T, name, body string) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), name)
@@ -83,7 +80,6 @@ func sha(body string) string {
 	return core.SHA384Hex([]byte(body))
 }
 
-// requestEntry is the request entry of inbox, or nil.
 func requestEntry(es []Entry) *Entry {
 	for i := range es {
 		if es[i].Kind == node.EntryRequest {
@@ -93,7 +89,6 @@ func requestEntry(es []Entry) *Entry {
 	return nil
 }
 
-// approve approves request id with the terms requests shows for it.
 func (m *filesMachine) approve(t *testing.T, id string) ConfirmResp {
 	t.Helper()
 	for _, q := range call[RequestsResp](t, m.c, "requests", Empty{}).Requests {
@@ -105,10 +100,6 @@ func (m *filesMachine) approve(t *testing.T, id string) ConfirmResp {
 	return ConfirmResp{}
 }
 
-// P3, DESIGN 12: an approval of a send with files carries the terms the
-// person was shown; without them, or with others, nothing is sent. A
-// decline needs no terms, but, as every decision, the text shown; once
-// decided, the request is not waiting and a retry decides nothing.
 func TestAnApprovalWithoutTheTermsShownIsRefused(t *testing.T) {
 	m := newFilesMachine(t)
 	w := call[SendFilesResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "x", Files: []string{writeFile(t, "a.txt", "abc")}})
@@ -133,7 +124,7 @@ func TestAnApprovalWithoutTheTermsShownIsRefused(t *testing.T) {
 	if c := call[ConfirmResp](t, m.c, "confirm", ConfirmReq{ID: w.Request, Text: text}); c.State != store.RequestDeclined {
 		t.Fatalf("decline = %+v", c)
 	}
-	// a decided send with files is no longer waiting: a retry decides nothing
+
 	for _, approve := range []bool{true, false} {
 		err := m.c.Call(context.Background(), "confirm", ConfirmReq{ID: w.Request, Approve: approve, Text: text, Terms: "x"}, nil)
 		if r := RefusalOf(err); r.Code != node.ErrorNotFound {
@@ -142,9 +133,6 @@ func TestAnApprovalWithoutTheTermsShownIsRefused(t *testing.T) {
 	}
 }
 
-// L1, P3: an agent's send with a file waits for the person; requests
-// shows every term; approval writes the message; a reader sees the file
-// and fetches a verified copy; the agent that asked is told it was sent.
 func TestASendWithAFileWaitsForThePersonAndTheReaderFetchesIt(t *testing.T) {
 	m := newFilesMachine(t)
 	body := "line one\nline two\n"
@@ -154,7 +142,7 @@ func TestASendWithAFileWaitsForThePersonAndTheReaderFetchesIt(t *testing.T) {
 	if err != nil || w.State != "waiting" || w.Request == "" {
 		t.Fatalf("send = %+v %v", w, err)
 	}
-	// the agent that asked learns the request and nothing of the file
+
 	if want := `{"request":"` + w.Request + `","state":"waiting"}`; strings.TrimSpace(string(raw)) != want {
 		t.Fatalf("send answered %s, want %s", raw, want)
 	}
@@ -199,7 +187,7 @@ func TestASendWithAFileWaitsForThePersonAndTheReaderFetchesIt(t *testing.T) {
 	if len(tr.Files) != 1 || tr.Files[0].SHA384 != sha(body) || tr.Files[0].State != node.FileStateHere || tr.Files[0].Holders == nil {
 		t.Fatalf("trace files = %+v", tr.Files)
 	}
-	// the agent that asked is told, once confirmed
+
 	ia := call[InboxResp](t, m.c, "inbox", InboxReq{Agent: m.alice})
 	r := requestEntry(ia.Entries)
 	if r == nil || r.State != node.RequestSent || r.ID != c.Effect || r.Request != q.ID || r.Key != q.ID {
@@ -212,16 +200,12 @@ func TestASendWithAFileWaitsForThePersonAndTheReaderFetchesIt(t *testing.T) {
 	if ia := call[InboxResp](t, m.c, "inbox", InboxReq{Agent: m.alice}); requestEntry(ia.Entries) != nil {
 		t.Fatalf("a confirmed request entry is shown again: %+v", ia.Entries)
 	}
-	// bob may not confirm alice's request entry
+
 	if sr := call[SeenResp](t, m.c, "seen", SeenReq{Agent: m.bob, Entries: []SeenEntry{{Key: q.ID}}}); sr.Results[0].OK {
 		t.Fatalf("another agent confirmed the request entry: %+v", sr)
 	}
 }
 
-// L1: a room-wide message with a file shown in history may have its file
-// fetched; showing it does not let the reader report it handled. (A
-// reader on another machine: node's
-// TestOnAReadersMachineAFileShownInHistoryOrSkippedMayBeFetched.)
 func TestAFileShownInHistoryMayBeFetchedButNotReportedHandled(t *testing.T) {
 	m := newFilesMachine(t)
 	w := call[SendFilesResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "for all", Files: []string{writeFile(t, "a.txt", "abc")}})
@@ -236,7 +220,6 @@ func TestAFileShownInHistoryMayBeFetchedButNotReportedHandled(t *testing.T) {
 	userError(t, m.c, "ack", AckReq{Agent: m.bob, ID: c.Effect})
 }
 
-// P3: a declined send writes nothing and the agent that asked is told.
 func TestADeclinedSendWithAFileTellsTheAgentThatAsked(t *testing.T) {
 	m := newFilesMachine(t)
 	w := call[SendFilesResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "x", To: []string{m.bob},
@@ -257,7 +240,6 @@ func TestADeclinedSendWithAFileTellsTheAgentThatAsked(t *testing.T) {
 	}
 }
 
-// L1: what a send with files refuses before anything is staged.
 func TestASendWithFilesRefusesBadPathsAndTooManyFiles(t *testing.T) {
 	m := newFilesMachine(t)
 	userError(t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "x", Files: []string{"relative.txt"}})
@@ -278,18 +260,13 @@ func TestASendWithFilesRefusesBadPathsAndTooManyFiles(t *testing.T) {
 	}
 }
 
-// D107: the refusal of a path that cannot be staged says the reason and
-// names the path as the caller gave it, escaped, whatever the reason; the
-// code is the one a staging refusal always carried through a surface
-// (invalid_request). Two files with the same bytes are not refused: they
-// are listed once (F35, the test after this one).
 func TestEveryRefusalOfAPathSaysItsOwnReason(t *testing.T) {
 	m := newFilesMachine(t)
 	big := filepath.Join(t.TempDir(), "big")
 	if err := os.WriteFile(big, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Truncate(big, 257<<20); err != nil { // sparse: nothing is written
+	if err := os.Truncate(big, 257<<20); err != nil {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
@@ -312,7 +289,7 @@ func TestEveryRefusalOfAPathSaysItsOwnReason(t *testing.T) {
 			t.Errorf("%s: %v", tc.name, err)
 		}
 	}
-	// over the budget: the refusal says how much of how much is used
+
 	m.st.SetFileBudgets(10, 0)
 	err := m.c.Call(context.Background(), "send", SendReq{Agent: m.alice, Room: "team", Text: "x",
 		Files: []string{writeFile(t, "over.txt", "more than ten bytes")}}, nil)
@@ -326,8 +303,6 @@ func TestEveryRefusalOfAPathSaysItsOwnReason(t *testing.T) {
 	}
 }
 
-// F35: a send that lists the same bytes twice raises one request with the
-// file once, so the answer does not tell an agent that two paths are equal.
 func TestASendListingTheSameBytesTwiceRaisesOneRequestWithOneFile(t *testing.T) {
 	m := newFilesMachine(t)
 	a := writeFile(t, "a.txt", "abc")
@@ -340,8 +315,6 @@ func TestASendListingTheSameBytesTwiceRaisesOneRequestWithOneFile(t *testing.T) 
 	}
 }
 
-// An internal error about a file reaches the log and the answer as its
-// operation and cause, without the path.
 func TestAnInternalFileErrorIsLoggedAndAnsweredWithoutItsPath(t *testing.T) {
 	secret := filepath.Join(t.TempDir(), "private-report.txt")
 	_, err := os.Open(secret)
@@ -352,14 +325,12 @@ func TestAnInternalFileErrorIsLoggedAndAnsweredWithoutItsPath(t *testing.T) {
 	}
 }
 
-// PROTOCOL 10.11: the approval display shows the path in full with
-// bidirectional characters escaped, and names the message replaced.
 func TestTheRequestEscapesBidiCharactersInThePathAndNamesTheReplacedMessage(t *testing.T) {
 	m := newFilesMachine(t)
 	first := call[SendFilesResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "first version\nmore",
 		Files: []string{writeFile(t, "a.txt", "a")}})
 	c := m.approve(t, first.Request)
-	// "report\u202etxt.exe" shows as "reportexe.txt" unescaped
+
 	p := writeFile(t, "report\u202etxt.exe", "b")
 	w := call[SendFilesResp](t, m.c, "send", SendReq{Agent: m.alice, Text: "second", Replaces: c.Effect,
 		Files: []string{p, "sha384:" + sha("a")}})
@@ -397,8 +368,6 @@ func TestEscapeDisplayWritesControlsAndBidiAsEscapes(t *testing.T) {
 	}
 }
 
-// The room's files setting is a person's call; status shows the budgets
-// in use.
 func TestRoomFilesSetsTheSettingAndStatusShowsTheBudgets(t *testing.T) {
 	m := newFilesMachine(t)
 	rf := call[RoomFiles](t, m.c, "room/files", RoomFilesReq{Room: "team"})
@@ -422,7 +391,6 @@ func TestRoomFilesSetsTheSettingAndStatusShowsTheBudgets(t *testing.T) {
 	}
 }
 
-// Requirements: L1
 func TestTraceIncludesFormerFileHoldersInIDChecks(t *testing.T) {
 	m := newFilesMachine(t)
 	room, err := m.s.ResolveRoom(t.Context(), "team")

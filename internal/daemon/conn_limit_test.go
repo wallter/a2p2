@@ -41,7 +41,6 @@ func TestConnLimitListenerCapsAndUnblocksOnClose(t *testing.T) {
 	defer c2.Close()
 	s2 := <-accepted
 
-	// Third connection must wait while 2 slots are held.
 	c3, err := net.Dial("tcp", ln.Addr().String())
 	if err != nil {
 		t.Fatal(err)
@@ -54,7 +53,6 @@ func TestConnLimitListenerCapsAndUnblocksOnClose(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 
-	// Closing s1 frees a slot so c3 is accepted.
 	_ = s1.Close()
 	select {
 	case s3 := <-accepted:
@@ -63,7 +61,6 @@ func TestConnLimitListenerCapsAndUnblocksOnClose(t *testing.T) {
 		t.Fatal("3rd connection not accepted after freeing slot")
 	}
 
-	// Closing listener while all 2 slots are still held must unblock Accept cleanly.
 	_ = ln.Close()
 	select {
 	case err := <-errCh:

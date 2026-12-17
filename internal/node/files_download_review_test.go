@@ -16,10 +16,9 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// scriptLink answers the GETs to some peers itself.
 type scriptLink struct {
 	FileTransport
-	answer func(ctx context.Context, peer string) (*FileReply, error) // nil, nil: as the link below
+	answer func(ctx context.Context, peer string) (*FileReply, error)
 	gets   atomic.Int32
 }
 
@@ -31,8 +30,6 @@ func (l *scriptLink) GetFile(ctx context.Context, peer string, q FileGet) (*File
 	return l.FileTransport.GetFile(ctx, peer, q)
 }
 
-// outboundAuthor is a room of a, which only dials out, b and c, where a
-// sent a file, b was shown the message and c holds no bytes.
 func outboundAuthor(t *testing.T) (a, b, c *fnode, room, sha string) {
 	t.Helper()
 	ns := filesNet(t, "a", "b", "c")
@@ -61,11 +58,6 @@ func (n *fnode) wants(t *testing.T, room string) []store.FileWant {
 	return ws
 }
 
-// The author only dials out, and another member takes longer than the
-// caller waits to say it does not have the file: the want to the author is
-// issued though nobody is waiting any more.
-//
-// Requirements: L1
 func TestAnAuthorThatOnlyDialsOutIsAskedThoughTheFetchReturnedBeforeTheOthersAnswered(t *testing.T) {
 	_, b, c, room, sha := outboundAuthor(t)
 	open := make(chan struct{})
@@ -77,10 +69,10 @@ func TestAnAuthorThatOnlyDialsOutIsAskedThoughTheFetchReturnedBeforeTheOthersAns
 		}
 		return &FileReply{Status: 404}, nil
 	}}
-	// c may be asked: it read the message
+
 	c.pullAll(room, b)
 	b.mustPull(room, c.pnode, PullOpts{Offer: true})
-	// Zero skips repeat checks but still gives the first download a second.
+
 	start := time.Now()
 	r, err := b.f.Fetch(context.Background(), FetchOpts{Agent: "agent-b", Room: room, SHA384: sha})
 	close(open)
@@ -96,11 +88,6 @@ func TestAnAuthorThatOnlyDialsOutIsAskedThoughTheFetchReturnedBeforeTheOthersAns
 	}
 }
 
-// A file moving from another member does not hold back the want for the
-// list of a message whose author only dials out, and is not counted as a
-// failed answer, whatever the other members said.
-//
-// Requirements: L1
 func TestAListIsWantedFromAnAuthorThatOnlyDialsOutWhileAnotherFileMoves(t *testing.T) {
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
@@ -112,7 +99,7 @@ func TestAListIsWantedFromAnAuthorThatOnlyDialsOutWhileAnotherFileMoves(t *testi
 	a.fn.net.mu.Lock()
 	a.fn.net.noInbound[a.id] = true
 	a.fn.net.mu.Unlock()
-	release, err := b.f.tr.take(c.id, dirIn) // a file is moving from c
+	release, err := b.f.tr.take(c.id, dirIn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,10 +115,6 @@ func TestAListIsWantedFromAnAuthorThatOnlyDialsOutWhileAnotherFileMoves(t *testi
 	}
 }
 
-// One candidate not asked because this machine was busy decides what
-// download says, also when a later one fails.
-//
-// Requirements: L1
 func TestABusyCandidateIsNotHiddenByTheFailureOfALaterOne(t *testing.T) {
 	_, b, c, room, sha := outboundAuthor(t)
 	release, err := b.f.tr.take("first", dirIn)
@@ -146,7 +129,6 @@ func TestABusyCandidateIsNotHiddenByTheFailureOfALaterOne(t *testing.T) {
 	}
 }
 
-// authorOf is the other machine of a network of two.
 func (n *fnode) authorOf(t *testing.T) string {
 	t.Helper()
 	for id := range n.fn.nodes {
@@ -170,9 +152,6 @@ func (n *fnode) msgOf(t *testing.T, room, sha string) string {
 	return msgs[0]
 }
 
-// A holder that says when to come back is not asked before that.
-//
-// Requirements: L1
 func TestABusyHolderIsNotAskedBeforeTheDelayItAskedFor(t *testing.T) {
 	b, room, shas, _ := slowFile(t, "later")
 	l := &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*FileReply, error) {
@@ -182,16 +161,12 @@ func TestABusyHolderIsNotAskedBeforeTheDelayItAskedFor(t *testing.T) {
 	if r, err := b.f.Fetch(context.Background(), FetchOpts{Agent: "agent-b", Room: room, SHA384: shas[0]}); err != nil || r.State != FetchFetching {
 		t.Fatalf("%+v %v", r, err)
 	}
-	if n := l.gets.Load(); n != 1 { // busyRetry is a millisecond here, and the fetch waited a second
+	if n := l.gets.Load(); n != 1 {
 		t.Fatalf("asked %d times", n)
 	}
 	b.f.Close()
 }
 
-// A holder that stays busy is asked core.BusyTries times, then the file is
-// unavailable.
-//
-// Requirements: L1
 func TestAHolderThatStaysBusyIsGivenUpAfterBusyTries(t *testing.T) {
 	b, room, shas, _ := slowFile(t, "never")
 	l := &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*FileReply, error) {
@@ -204,10 +179,6 @@ func TestAHolderThatStaysBusyIsGivenUpAfterBusyTries(t *testing.T) {
 	}
 }
 
-// A download ends at its lifetime: its place and its slot are free again
-// and no part is left.
-//
-// Requirements: L1
 func TestADownloadEndsAtItsLifetimeAndFreesItsPlace(t *testing.T) {
 	b, room, shas, g := slowFile(t, "held for ever")
 	b.f.life = 200 * time.Millisecond
@@ -231,10 +202,6 @@ func TestADownloadEndsAtItsLifetimeAndFreesItsPlace(t *testing.T) {
 	}
 }
 
-// A failure of this machine's store during a download is an error, not
-// "unavailable".
-//
-// Requirements: L1
 func TestAStoreFailureDuringADownloadIsNotCalledUnavailable(t *testing.T) {
 	if err := error(localError{context.DeadlineExceeded}); !isLocal(err) || !errors.Is(err, context.DeadlineExceeded) || isLocal(errHolderBusy) {
 		t.Fatal("local errors are not told apart")
@@ -242,7 +209,7 @@ func TestAStoreFailureDuringADownloadIsNotCalledUnavailable(t *testing.T) {
 	b, room, shas, _ := slowFile(t, "broken store")
 	l := &scriptLink{FileTransport: b.f.t}
 	l.answer = func(context.Context, string) (*FileReply, error) {
-		b.m.st.Close() // the store fails while the holder is busy
+		b.m.st.Close()
 		return &FileReply{Status: 429}, nil
 	}
 	b.f.t = l
@@ -255,10 +222,6 @@ func TestAStoreFailureDuringADownloadIsNotCalledUnavailable(t *testing.T) {
 	}
 }
 
-// With no transport (networking off) a fetch dials nobody and queues a
-// want, which is asked when networking is on again.
-//
-// Requirements: L1
 func TestAFetchWithoutATransportDialsNobodyAndQueuesAWant(t *testing.T) {
 	b, room, shas, g := slowFile(t, "networking is off")
 	b.f.t = nil
@@ -268,10 +231,6 @@ func TestAFetchWithoutATransportDialsNobodyAndQueuesAWant(t *testing.T) {
 	}
 }
 
-// Part way, a holder that asks for up to core.BusyLong keeps the transfer;
-// one that asks for more ends it, and leaves no part and no slot.
-//
-// Requirements: L1
 func TestAHolderThatAsksForALongPausePartWayEndsTheTransfer(t *testing.T) {
 	for _, tc := range []struct {
 		after time.Duration
@@ -304,7 +263,6 @@ func TestAHolderThatAsksForALongPausePartWayEndsTheTransfer(t *testing.T) {
 	}
 }
 
-// offsetLink answers the first GET past the first chunk with 503 and after.
 type offsetLink struct {
 	FileTransport
 	after   time.Duration
@@ -321,10 +279,6 @@ func (l *offsetLink) GetFile(ctx context.Context, peer string, q FileGet) (*File
 	return l.FileTransport.GetFile(ctx, peer, q)
 }
 
-// The delay a holder asked for holds for this machine's ticks too, which
-// fetch what is already wanted.
-//
-// Requirements: L1
 func TestATickDoesNotAskAHolderBeforeTheDelayItAskedFor(t *testing.T) {
 	b, room, shas, _ := slowFile(t, "wanted")
 	l := &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*FileReply, error) {
@@ -343,10 +297,6 @@ func TestATickDoesNotAskAHolderBeforeTheDelayItAskedFor(t *testing.T) {
 	}
 }
 
-// A disk that fails while bytes arrive is this machine's failure: the
-// fetch says so, not that nobody served the file.
-//
-// Requirements: L1
 func TestADiskFailureWhileBytesArriveIsNotCalledUnavailable(t *testing.T) {
 	b, room, shas, g := slowFile(t, "no room on the disk")
 	close(g.open)
@@ -354,7 +304,7 @@ func TestADiskFailureWhileBytesArriveIsNotCalledUnavailable(t *testing.T) {
 	if err := os.RemoveAll(blocked); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(blocked, nil, 0o600); err != nil { // no directory can be made here
+	if err := os.WriteFile(blocked, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if r, err := b.fetch(room, "agent-b", shas[0]); err == nil {
@@ -370,10 +320,6 @@ func TestADiskFailureWhileBytesArriveIsNotCalledUnavailable(t *testing.T) {
 	}
 }
 
-// Networking off, and a member once said "not yet": the want is recorded
-// all the same, since no holder will be asked again.
-//
-// Requirements: L1
 func TestAFetchWithNetworkingOffQueuesAWantThoughAMemberSaidNotYet(t *testing.T) {
 	b, room, shas, _ := slowFile(t, "not yet")
 	msg := b.msgOf(t, room, shas[0])
@@ -387,11 +333,6 @@ func TestAFetchWithNetworkingOffQueuesAWantThoughAMemberSaidNotYet(t *testing.T)
 	}
 }
 
-// A delay given to the attempt before holds for one that was already
-// waiting for the slot; it is kept to for at most core.HolderDelayMax, and
-// forgotten when it is over.
-//
-// Requirements: L1
 func TestADelayAskedOfOneDownloadHoldsForTheNextOneAlreadyUnderWay(t *testing.T) {
 	b, room, shas, _ := slowFile(t, "one delay")
 	l := &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*FileReply, error) {
@@ -422,10 +363,6 @@ func TestADelayAskedOfOneDownloadHoldsForTheNextOneAlreadyUnderWay(t *testing.T)
 	}
 }
 
-// What is known of a list does not depend on who is asked last: a holder
-// not asked because of its delay, then one that fails, is not a failed try.
-//
-// Requirements: L1
 func TestAFailureAfterAHolderThatWasNotAskedIsNotTheAnswer(t *testing.T) {
 	b, room, shas, _ := slowFile(t, "order")
 	author, msg := b.authorOf(t), b.msgOf(t, room, shas[0])
@@ -441,13 +378,9 @@ func TestAFailureAfterAHolderThatWasNotAskedIsNotTheAnswer(t *testing.T) {
 	}
 }
 
-// A write that fails is this machine's failure, a read that fails is the
-// connection's.
-//
-// Requirements: L1
 func TestAFailedWriteIsToldFromAFailedRead(t *testing.T) {
 	failing, w := io.Pipe()
-	failing.CloseWithError(errors.New("disk full")) // every write to w fails
+	failing.CloseWithError(errors.New("disk full"))
 	if _, err := io.Copy(localWriter{w}, strings.NewReader("bytes")); !isLocal(err) {
 		t.Fatalf("a failed write: %v", err)
 	}
@@ -456,8 +389,6 @@ func TestAFailedWriteIsToldFromAFailedRead(t *testing.T) {
 	}
 }
 
-// A relay has no copy on the first check, then stalls on the retry.
-// Neither sleeping between checks nor joining a download resets the clock.
 func TestFetchRetriesShareOneDeadline(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
@@ -518,8 +449,6 @@ func TestFetchRetriesShareOneDeadline(t *testing.T) {
 	}
 }
 
-// A request without a room still needs to hear about the upload if it
-// finishes after the last check but before the caller starts waiting.
 func TestFetchObservesUploadBetweenCheckAndWait(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a, b, _, room, sha := outboundAuthor(t)
@@ -539,8 +468,6 @@ func TestFetchObservesUploadBetweenCheckAndWait(t *testing.T) {
 	})
 }
 
-// Queuing a want wakes the author's pull. It must not make the waiting
-// reader immediately ask a relay that just said it has no copy.
 func TestFetchIgnoresItsOwnWant(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		_, b, c, room, sha := outboundAuthor(t)

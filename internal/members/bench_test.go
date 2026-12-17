@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// chainOf builds a room whose creator adds n-1 machines, each entry naming
-// the one before it: the worst shape for "what each entry had seen".
 func chainOf(n int) []entry {
 	es := []entry{newEntry(entry{Author: "A", Seq: 1, Kind: kCreate})}
 	for i := 1; i < n; i++ {
@@ -27,8 +25,6 @@ func benchResolve(b *testing.B, n int) {
 func BenchmarkResolveChain1000(b *testing.B) { benchResolve(b, 1000) }
 func BenchmarkResolveChain3000(b *testing.B) { benchResolve(b, 3000) }
 
-// One more entry into a machine already holding 3,000 (each iteration
-// receives the next entry of the chain).
 func BenchmarkReceiveOneIntoMachineOf3000(b *testing.B) {
 	es := chainOf(3000 + b.N)
 	m := newMachine(final, es[0])
@@ -41,10 +37,6 @@ func BenchmarkReceiveOneIntoMachineOf3000(b *testing.B) {
 	}
 }
 
-// forkedChainOf builds a room of two admins, A and B, where B adds n
-// machines one after another, then A signs n votes to remove B one after
-// another (each waits for a second admin in what it had seen), and B
-// signs a second entry at its middle position, which no vote had seen.
 func forkedChainOf(t testing.TB, n int) []entry {
 	r := newRoom(t, "A")
 	seen := r.admin("A", "B")
@@ -63,12 +55,6 @@ func forkedChainOf(t testing.TB, n int) []entry {
 	return r.entries()
 }
 
-// A removal vote against a forked key resolves its past again only when
-// the key's grants as the only admin are in it (restsOnFork): a long room
-// whose fork involves no such grant pays for no extra resolve however many
-// votes there are, and the removal completes with the evidence.
-//
-// Requirements: T9
 func TestRemovalVotesWithoutALoneGrantResolveNoPastAgain(t *testing.T) {
 	es := forkedChainOf(t, 200)
 	valid := validate(es, map[string]Effect{}, "", final.idOf)
@@ -81,8 +67,6 @@ func TestRemovalVotesWithoutALoneGrantResolveNoPastAgain(t *testing.T) {
 		t.Fatal("B should be removed")
 	}
 
-	// A grant A signed as the only admin before the fork position is not
-	// one of them: B's vote costs no extra resolve and settles the fork.
 	r := newRoom(t, "A")
 	r.admin("A", "B")
 	lastA := r.last["A"]
@@ -107,8 +91,6 @@ func TestRemovalVotesWithoutALoneGrantResolveNoPastAgain(t *testing.T) {
 	}
 }
 
-// A room of 600 entries, 300 of them votes to remove a forked key, the
-// shape of TestRemovalVotesWithoutALoneGrantResolveNoPastAgain.
 func BenchmarkResolveForkedChainWith300Votes(b *testing.B) {
 	es := forkedChainOf(b, 300)
 	b.ResetTimer()

@@ -13,7 +13,7 @@ import (
 )
 
 func TestLocalReplyLengthAndChunkedFallback(t *testing.T) {
-	// Large enough that net/http would normally use chunked encoding.
+
 	text := strings.Repeat("<&>π", 2000)
 	want := strconv.Quote(text) + "\n"
 	c := serveLocalAPI(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -91,8 +91,6 @@ func TestLocalReplyLimitRejectsEvenAValidJSONPrefix(t *testing.T) {
 	}
 }
 
-// Include the daemon's JSON encoding, socket transfer and client decoding.
-// Keep storage and inbox selection out of the measurement.
 func BenchmarkInboxReply(b *testing.B) {
 	for _, size := range []struct {
 		name  string

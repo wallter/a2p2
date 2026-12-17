@@ -14,8 +14,6 @@ import (
 	"github.com/wallter/a2p2/internal/localapi"
 )
 
-// doctorOutput runs the real doctor path on a state directory with the given
-// mode, with no daemon to start and with LookPath finding the named commands.
 func doctorOutput(t *testing.T, mode os.FileMode, onPath ...string) (string, error) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -47,12 +45,12 @@ func doctorOutput(t *testing.T, mode os.FileMode, onPath ...string) (string, err
 
 func TestDoctorOnAFreshMachineSaysHowToConnectAHarness(t *testing.T) {
 	want := "No harness is connected. Run: a2p2 install claude (or codex, agy, opencode, hermes, pi), then a2p2 doctor again.\n"
-	// No harness command on the PATH: no line for any harness, only the hint.
+
 	got, _ := doctorOutput(t, 0o700)
 	if !strings.HasSuffix(got, want) || strings.Contains(got, "claude hook") {
 		t.Fatalf("no harness on the PATH:\n%s", got)
 	}
-	// A harness present but not connected: its lines say so, and the hint follows.
+
 	got, _ = doctorOutput(t, 0o700, "claude")
 	if !strings.Contains(got, "claude hook") || !strings.HasSuffix(got, want) {
 		t.Fatalf("a harness not connected:\n%s", got)
@@ -84,10 +82,6 @@ func TestHelpEndsWithTheDocsLine(t *testing.T) {
 	}
 }
 
-// A room set aside is a failing doctor line whose fix works: the local
-// room cannot be left, so its fix names only the older version.
-//
-// Requirements: security review F71 (doctor)
 func TestDoctorGivesARoomSetAsideAFixThatWorks(t *testing.T) {
 	local, other := strings.Repeat("a", 64), strings.Repeat("b", 64)
 	st := localapi.Status{Local: local, Quarantined: []localapi.Quarantined{
@@ -110,7 +104,6 @@ func TestDoctorGivesARoomSetAsideAFixThatWorks(t *testing.T) {
 	}
 }
 
-// Requirements: I1
 func TestDoctorOpenFilesWarnsWithoutFailing(t *testing.T) {
 	for _, tc := range []struct {
 		name string

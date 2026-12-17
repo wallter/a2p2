@@ -1,10 +1,5 @@
 package store
 
-// Tests of the records group of the 2026-11-25 security review: pruning
-// with many undecided pairs (F32), stream rows from unsigned peer reports
-// (F9) and receipts for a room left, or left and joined again, after the
-// read (F70).
-
 import (
 	"context"
 	"fmt"
@@ -23,8 +18,6 @@ func putUndecided(t *testing.T, s *Store, r *core.VerifiedRecord, now time.Time)
 	wantOutcome(t, o, OutcomeStored)
 }
 
-// F32: the pairs a prune leaves alone were one SQL variable each, so more
-// of them than SQLite takes failed the whole pass and no text expired.
 func TestPruningWithMoreUndecidedPairsThanSQLiteTakesVariablesStillExpiresText(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -52,8 +45,6 @@ func TestPruningWithMoreUndecidedPairsThanSQLiteTakesVariablesStillExpiresText(t
 	wantReason(t, s, live.ID(), ReasonExpired)
 }
 
-// The honest case: with no undecided pair, or a few, pruning expires what
-// is past retention and keeps what is not.
 func TestPruningWithFewOrNoUndecidedPairsExpiresOnlyTextPastRetention(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -97,10 +88,6 @@ func streamsOf(t *testing.T, s *Store) []Stream {
 
 func epochN(i int) string { return fmt.Sprintf("%016x", i+1) }
 
-// F9: a peer's pull report is unsigned, and every epoch it named for an
-// admitted author became a stream row here that nothing deleted. Now at
-// most MaxHintedStreams per author are kept on one peer's word, and they
-// go when the peer stops naming them.
 func TestPeerReportOfManyUnknownEpochsKeepsABoundedNumberOfStreamsAndNoneAfterItStops(t *testing.T) {
 	s, _ := openTest(t)
 	victim, liar := nodeOf(testKey("victim")), nodeOf(testKey("liar"))
@@ -112,7 +99,7 @@ func TestPeerReportOfManyUnknownEpochsKeepsABoundedNumberOfStreamsAndNoneAfterIt
 	if n := len(streamsOf(t, s)); n != MaxHintedStreams {
 		t.Fatalf("%d streams kept from one report of 1000 epochs, want %d", n, MaxHintedStreams)
 	}
-	// Reporting the same again, or other epochs, adds none.
+
 	more := map[string]int64{}
 	for i := 1000; i < 2000; i++ {
 		more[epochN(i)] = 5
@@ -130,9 +117,6 @@ func TestPeerReportOfManyUnknownEpochsKeepsABoundedNumberOfStreamsAndNoneAfterIt
 	}
 }
 
-// The honest case: a stream a peer reports is listed as known until its
-// records arrive, a held stream keeps its row when the peer stops naming
-// it, and one peer's hints do not use up another peer's.
 func TestPeerReportOfARealStreamIsKeptAndAHeldStreamStaysWhenNoLongerReported(t *testing.T) {
 	s, _ := openTest(t)
 	a := testKey("a")
@@ -169,8 +153,6 @@ func TestPeerReportOfARealStreamIsKeptAndAHeldStreamStaysWhenNoLongerReported(t 
 	}
 }
 
-// Rows written before the bound (more than MaxHintedStreams for one
-// author) still load and are lowered and dropped as before.
 func TestStreamRowsHintedBeyondTheBoundBeforeItStillLoadAndAreDroppedWhenNoLongerReported(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -191,10 +173,6 @@ func TestStreamRowsHintedBeyondTheBoundBeforeItStillLoadAndAreDroppedWhenNoLonge
 	}
 }
 
-// F9: a higher report takes over a hint another peer set. Two members
-// took turns: one named 32 new epochs, the other reported them all one
-// higher, which moved them off the first one's count, so each round added
-// 32 rows. A hint taken over counts against the peer that took it.
 func TestTwoPeersHandingHintsBackAndForthKeepABoundedNumberOfStreams(t *testing.T) {
 	s, _ := openTest(t)
 	victim := nodeOf(testKey("victim"))
@@ -214,7 +192,7 @@ func TestTwoPeersHandingHintsBackAndForthKeepABoundedNumberOfStreams(t *testing.
 	if n := len(streamsOf(t, s)); n > 2*MaxHintedStreams {
 		t.Fatalf("%d streams after ten rounds of two peers, want at most %d", n, 2*MaxHintedStreams)
 	}
-	// Each peer stops: nothing is left on either's word.
+
 	noteKnown(t, s, claimer, victim, map[string]int64{}, t0.Add(time.Hour))
 	noteKnown(t, s, seeder, victim, map[string]int64{}, t0.Add(time.Hour))
 	if ss := streamsOf(t, s); len(ss) != 0 {
@@ -222,9 +200,6 @@ func TestTwoPeersHandingHintsBackAndForthKeepABoundedNumberOfStreams(t *testing.
 	}
 }
 
-// The honest case of a take-over: a second peer that holds more of a
-// stream raises its known position, and the first peer's lower report
-// then leaves it.
 func TestAHigherReportFromAnotherPeerRaisesAKnownPosition(t *testing.T) {
 	s, _ := openTest(t)
 	author, p1, p2 := nodeOf(testKey("a")), nodeOf(testKey("p1")), nodeOf(testKey("p2"))
@@ -254,9 +229,6 @@ func observeWhole(t *testing.T, s *Store, peer string, rows []Observation, hints
 	}
 }
 
-// F9: a whole report that leaves an author out deleted the observation of
-// it but kept the stream rows the peer's earlier report had made, listed
-// as still being fetched for the life of the room.
 func TestAWholeReportThatLeavesAnAuthorOutDropsThePeersHintsForIt(t *testing.T) {
 	s, _ := openTest(t)
 	a := testKey("a")
@@ -275,7 +247,7 @@ func TestAWholeReportThatLeavesAnAuthorOutDropsThePeersHintsForIt(t *testing.T) 
 	if n := len(streamsOf(t, s)); n != 8 {
 		t.Fatalf("%d streams before, want 8", n)
 	}
-	// The next whole report leaves author out and keeps other.
+
 	observeWhole(t, s, peer, []Observation{{Author: other, Digest: "d2", Detail: []StreamDetail{{E: "00000000000000e9", C: 2}}}},
 		map[string]map[string]int64{other: {"00000000000000e9": 2}}, t0.Add(time.Minute))
 	got := map[string]Stream{}
@@ -296,8 +268,6 @@ func TestAWholeReportThatLeavesAnAuthorOutDropsThePeersHintsForIt(t *testing.T) 
 	}
 }
 
-// F70: an inbox read and its receipts are two transactions. A leave that
-// commits between them left receipt rows for the room left.
 func TestReceiptsOfAReadAreNotWrittenForARoomLeftMeanwhile(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -313,7 +283,6 @@ func TestReceiptsOfAReadAreNotWrittenForARoomLeftMeanwhile(t *testing.T) {
 	}
 }
 
-// The honest case: receipts for a room held are written.
 func TestReceiptsOfAReadAreWrittenForARoomHeld(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -329,10 +298,6 @@ func TestReceiptsOfAReadAreWrittenForARoomHeld(t *testing.T) {
 	}
 }
 
-// F70: a read before a leave and a rejoin of the same room wrote its
-// receipts into the room joined again, where the same signed record can
-// come back, so Seen could confirm what no read of this generation
-// showed. Receipts carry the generation the read saw.
 func TestReceiptsOfAReadBeforeALeaveAndARejoinAreNotWritten(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -368,7 +333,7 @@ func TestReceiptsOfAReadBeforeALeaveAndARejoinAreNotWritten(t *testing.T) {
 	if len(got) != 0 {
 		t.Fatalf("receipts %v written into the rejoined room from a read before the leave", got)
 	}
-	// The honest case: a read of the current generation keeps its receipts.
+
 	if _, err := s.ShowAt(ctx, "alice", logRoom, now, []Shown{{Key: "k", Version: "v", Msg: "m"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -405,12 +370,6 @@ func dropReports(t *testing.T, s *Store, members []string, before time.Time) {
 	}
 }
 
-// F9: hints are unsigned, so they last only while a member keeps making
-// them. DropReports forgets a peer no longer a member (its observed rows
-// and the streams only its reports keep) and the hints of a member not
-// observed since a time; a member observed lately keeps its hints, a held
-// stream keeps its row, and another peer's report of the same stream
-// takes the hint over.
 func TestHintsOfAPeerNoLongerAMemberOrSilentGoAndAMembersStay(t *testing.T) {
 	s, _ := openTest(t)
 	a := testKey("a")

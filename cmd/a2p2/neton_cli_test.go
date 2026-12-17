@@ -22,8 +22,6 @@ func cliHome(t *testing.T) {
 	t.Setenv("A2P2_HOME", home)
 }
 
-// D92: a "listen" key left in config.json is not net on's default any
-// more: net on without an address asks for 0.0.0.0:7423.
 func TestNetOnWithoutAnAddressIgnoresAConfigListen(t *testing.T) {
 	cliHome(t)
 	home := os.Getenv("A2P2_HOME")

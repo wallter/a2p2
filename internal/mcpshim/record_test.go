@@ -20,12 +20,10 @@ import (
 	"github.com/wallter/a2p2/internal/localapi"
 )
 
-// recorder is a local API socket in front of a real daemon: it records
-// every call the shim makes, with its body, and passes it on.
 type recorder struct {
 	mu    sync.Mutex
 	calls []string
-	notes []string // status calls that asked to use up a person's notice
+	notes []string
 }
 
 func record(t *testing.T, real string) (*localapi.Client, *recorder) {
@@ -59,7 +57,7 @@ func record(t *testing.T, real string) (*localapi.Client, *recorder) {
 			return
 		}
 		req.Header.Set("Content-Type", r.Header.Get("Content-Type"))
-		// The local key (Windows): passed on as the shim sent it.
+
 		if k := r.Header.Get(localapi.KeyHeader); k != "" {
 			req.Header.Set(localapi.KeyHeader, k)
 		}
@@ -75,8 +73,7 @@ func record(t *testing.T, real string) (*localapi.Client, *recorder) {
 	})}
 	go srv.Serve(ln)
 	t.Cleanup(func() { srv.Close() })
-	// The real daemon's key, where it wrote one (Windows), read at each
-	// call as daemon.Client does.
+
 	key := func() string {
 		k, _ := os.ReadFile(filepath.Join(filepath.Dir(real), "local.key"))
 		return strings.TrimSpace(string(k))
@@ -84,9 +81,6 @@ func record(t *testing.T, real string) (*localapi.Client, *recorder) {
 	return localapi.NewClient(sock).WithKey(key), rec
 }
 
-// P3: driving every tool, with good and bad arguments, makes only the
-// calls an agent may make; none reaches confirm, requests, a room change,
-// net, alerts or stop, and no status call uses up a person's notice.
 func TestEveryToolMakesOnlyAgentCalls(t *testing.T) {
 	_, home := startDaemonHome(t)
 	c, rec := record(t, daemon.SockPath(home))
@@ -99,7 +93,7 @@ func TestEveryToolMakesOnlyAgentCalls(t *testing.T) {
 	if err := os.WriteFile(file, []byte("abc"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	sha := "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" // of "abc"
+	sha := "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
 	for _, step := range []struct {
 		cs   string
 		tool string
@@ -128,8 +122,7 @@ func TestEveryToolMakesOnlyAgentCalls(t *testing.T) {
 		{"a", "inbox", map[string]any{"room": "nope", "wait_seconds": 1, "limit": 3}},
 		{"a", "whoami", map[string]any{}},
 		{"a", "peers", map[string]any{}},
-		// files: a send with files goes out or waits; fetch never
-		// confirms, and nothing reaches the room's files setting
+
 		{"a", "send", map[string]any{"text": "the log", "files": []string{file}}},
 		{"a", "send", map[string]any{"text": "v3", "replaces": id, "files": []string{"sha384:" + sha}}},
 		{"a", "send", map[string]any{"text": "x", "files": []string{"relative"}}},
@@ -160,8 +153,6 @@ func TestEveryToolMakesOnlyAgentCalls(t *testing.T) {
 	}
 }
 
-// After registration, identity costs one call. The first inbox can
-// reuse the immutable machine and local room IDs from that response.
 func TestWhoamiAndInboxSkipMachineStatus(t *testing.T) {
 	_, home := startDaemonHome(t)
 	c, rec := record(t, daemon.SockPath(home))
@@ -176,8 +167,6 @@ func TestWhoamiAndInboxSkipMachineStatus(t *testing.T) {
 	}
 }
 
-// Registration IDs stay short even if a later identity lookup needs
-// the whole machine key. The session must follow the current display.
 func TestWhoamiTracksTheDisplayedMailboxID(t *testing.T) {
 	_, home := startDaemonHome(t)
 	var shared, legacy atomic.Bool
@@ -268,7 +257,6 @@ func TestWhoamiFallsBackOnlyForAnUnknownIdentityRoute(t *testing.T) {
 	}
 }
 
-// D132. A cold poll does not need a machine lookup until it labels a room.
 func TestQuietInboxSkipsStatusAndKeepsConfirmation(t *testing.T) {
 	direct, home := startDaemonHome(t)
 	c, rec := record(t, daemon.SockPath(home))
@@ -397,7 +385,7 @@ func TestNextPageFallbackAndRetry(t *testing.T) {
 			if mode == "lost reply" && !dropped.Load() {
 				t.Fatal("did not drop a reply")
 			}
-			// Only the first page was confirmed, including after a retry.
+
 			again, raw := readPage(t, reader, map[string]any{"seen": ""})
 			if len(again.Messages) != 2 || again.Messages[0].Text != "later" || again.Messages[1].Text != "READY two" {
 				t.Fatal(raw)
@@ -406,8 +394,6 @@ func TestNextPageFallbackAndRetry(t *testing.T) {
 	}
 }
 
-// A harness can keep the same MCP process across daemon upgrades.
-// Requirements: A1
 func TestWhoamiReportsOnlyKnownVersionDifferences(t *testing.T) {
 	real, home := startDaemonHome(t)
 	unknown := newShim(real, "test", "unknown", "/work/unknown")
@@ -427,9 +413,9 @@ func TestWhoamiReportsOnlyKnownVersionDifferences(t *testing.T) {
 			}
 			switch calls.Add(1) {
 			case 1:
-				snapshot.Version = "" // prior identity route
+				snapshot.Version = ""
 			case 2, 4:
-				snapshot.Version = "v0" // same as the MCP process
+				snapshot.Version = "v0"
 			default:
 				return status, body
 			}
@@ -574,7 +560,7 @@ func TestOversizedNextPageKeepsPreviousConfirmation(t *testing.T) {
 	if n := unread(t, reader); n != 2 {
 		t.Fatalf("after refusal: %d unread, want 2", n)
 	}
-	// Replaying the same receipt cannot confirm the two unseen messages.
+
 	ref = refusal(t, reader, "inbox", args)
 	if ref.Code != "too_large" || strings.Contains(ref.Error, "confirmed from the previous page") {
 		t.Fatalf("repeated confirmation: %+v", ref)
@@ -589,8 +575,6 @@ func TestOversizedNextPageKeepsPreviousConfirmation(t *testing.T) {
 	}
 }
 
-// A valid token commits even if a later room lookup fails. Check the
-// combined call, a separate unread call and a non-unread view.
 func TestInboxReportsConfirmationBeforeARefusedRead(t *testing.T) {
 	c := startDaemon(t)
 	reader := connect(t, c, "reader")
@@ -622,8 +606,6 @@ func TestInboxReportsConfirmationBeforeARefusedRead(t *testing.T) {
 	}
 }
 
-// A malformed selector is an argument error, before any receipt, level
-// change or lookup. A well-formed ID that is absent still needs the daemon.
 func TestMalformedInboxSelectorsPreservePageAndLevel(t *testing.T) {
 	direct, home := startDaemonHome(t)
 	c, rec := record(t, daemon.SockPath(home))
@@ -676,7 +658,6 @@ func TestMalformedInboxSelectorsPreservePageAndLevel(t *testing.T) {
 	}
 }
 
-// Requirements: D9
 func TestBlankDestinationsCannotPostOrReply(t *testing.T) {
 	_, home := startDaemonHome(t)
 	c, rec := record(t, daemon.SockPath(home))
@@ -686,8 +667,7 @@ func TestBlankDestinationsCannotPostOrReply(t *testing.T) {
 	rec.mu.Lock()
 	rec.calls = nil
 	rec.mu.Unlock()
-	// The SDK rejects non-string selectors and non-array files before
-	// the handler, so these failures do not have our refusal envelope.
+
 	for field, value := range map[string]any{"room": nil, "reply_to": nil, "replaces": nil, "files": "path"} {
 		if _, bad := call(t, a, "send", map[string]any{"text": "hello", field: value}); !bad {
 			t.Errorf("accepted invalid %s", field)

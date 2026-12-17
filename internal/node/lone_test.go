@@ -1,11 +1,5 @@
 package node
 
-// A lone message, sent with the requester's budget full and the reader's
-// machine already waiting: what it costs in requests, and that no wait of
-// the budget, a timer or a back-off is on its path, only the legs of the
-// requests that carry it. In a synctest bubble, as the other scheduler
-// tests; each leg of a request takes oneWay.
-
 import (
 	"fmt"
 	"testing"
@@ -13,13 +7,8 @@ import (
 	"time"
 )
 
-// loneLeg is each leg's delay in these tests: long enough that a token
-// wait (tokenGap) or any timer would show, short against a wait.
 const loneLeg = 5 * time.Millisecond
 
-// lone sends one message from w and returns how long it took to be held at
-// r, and the requests each machine sent the other from the write until
-// everything was quiet again (10 s).
 func lone(t *testing.T, net *recNet, w, r *snode, room string, listeners ...*snode) (took time.Duration, wr, rw []sent) {
 	t.Helper()
 	type hold struct {
@@ -81,31 +70,15 @@ func describe(ss []sent) string {
 	return out
 }
 
-// A lone message between a listening machine a and an outbound-only
-// machine b, budget full and the other side waiting, costs no token wait
-// and no timer: it is held at the reader after exactly the legs of the
-// requests that carry it. Pulled by b from a, it costs 4 requests: the
-// waiting pull a's write ends (answered with digests), the continuation
-// that brings the page, the closing opening answered same, and the next
-// waiting pull; 3 of them sent after the write. Offered by b to a, it
-// costs 2 requests after the write: the offer closes on an exact
-// match (D147), then the next waiting pull. Between two listening
-// machines the writer does the same. The reader sends one or two
-// requests before its next waiting pull. With an older observation it
-// can offer the record back. In total, 4 or 5 follow the write. A
-// change that cuts these counts updates them here; one that raises
-// them, or puts a wait on the path, fails.
-//
-// Requirements: N1
 func TestALoneMessageCostsAFixedNumberOfRequestsAndNoTokenWait(t *testing.T) {
 	t.Run("pulled by the outbound-only machine", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			net, a, b, room := outboundPair(t, loneLeg)
 			for i := range 3 {
-				net.run(t, 5*time.Second) // the budget full again
+				net.run(t, 5*time.Second)
 				took, ab, ba := lone(t, net, a, b, room, a)
 				t.Logf("message %d: %v; b to a:%s", i+1, took, describe(ba))
-				// the waiting pull's answer, then the continuation's two legs
+
 				if took != 3*loneLeg {
 					t.Fatalf("message %d held at b %v after it was sent, want %v (three legs)", i+1, took, 3*loneLeg)
 				}
@@ -145,7 +118,7 @@ func TestALoneMessageCostsAFixedNumberOfRequestsAndNoTokenWait(t *testing.T) {
 				net.run(t, 5*time.Second)
 				took, ba, ab := lone(t, net, b, a, room, a)
 				t.Logf("message %d: %v; b to a:%s", i+1, took, describe(ba))
-				// the offer's first leg
+
 				if took != loneLeg {
 					t.Fatalf("message %d held at a %v after it was sent, want %v (one leg)", i+1, took, loneLeg)
 				}

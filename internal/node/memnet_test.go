@@ -9,30 +9,21 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// memNet is the in-memory transport of the pull exchange: every request
-// and response is encoded to JSON and decoded again by the strict decoders
-// the HTTP endpoint uses (internal/peer), and the requester's node id is passed to the server as
-// the transport authenticated it. It injects faults: machines that cannot
-// be reached (asleep) or take no connections, a lost response (the server
-// acted, the requester never hears), and a relay that alters what it
-// sends.
 type memNet struct {
 	mu        sync.Mutex
 	nodes     map[string]*Exchange
 	down      map[string]bool
 	noInbound map[string]bool
-	// lose, if set, says whether the response to req is lost.
+
 	lose func(from, to string, req *PullRequest, resp *PullResponse) bool
-	// tamper, if set, rewrites a response before the requester decodes it.
+
 	tamper func(from, to string, resp *PullResponse)
-	// tamperReq, if set, rewrites a request as the server decoded it,
-	// before it is served.
+
 	tamperReq func(from, to string, q *PullRequest)
-	// sizes of every request and response, in bytes, in order, and every
-	// request as the server decoded it
+
 	reqBytes, respBytes []int
 	heard               []*PullRequest
-	// texts sent: ids of records whose text went in a page, or in an offer
+
 	pageText, offerText []string
 }
 
@@ -75,7 +66,7 @@ func (l memLink) Pull(ctx context.Context, peer string, req *PullRequest) (*Pull
 	if len(b) > maxRequestBytes {
 		return nil, pullErr(413, CodeTooLarge, "")
 	}
-	// Decoded as the HTTP endpoint decodes it: strict JSON (step 5b).
+
 	qp, perr := DecodePullRequest(b)
 	if perr != nil {
 		return nil, perr
@@ -123,7 +114,6 @@ func (l memLink) Pull(ctx context.Context, peer string, req *PullRequest) (*Pull
 	return &out, nil
 }
 
-// withText returns the ids of the records in wires sent with text.
 func withText(wires []json.RawMessage) []string {
 	var out []string
 	for _, w := range wires {

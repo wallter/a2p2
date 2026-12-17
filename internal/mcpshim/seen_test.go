@@ -14,10 +14,6 @@ import (
 	"github.com/wallter/a2p2/internal/localapi"
 )
 
-// A page is confirmed only when the model passes its seen token back
-// (D76). These tests pass "seen" themselves, so call adds none.
-
-// heldPage is an inbox result with its seen token and note.
 type heldPage struct {
 	Messages []struct {
 		ID   string `json:"id"`
@@ -48,10 +44,6 @@ func ids(p heldPage) []string {
 	return out
 }
 
-// [R7, D76] A page whose seen never comes back (the harness cut the
-// result, set it aside, or dropped it, or the call was cancelled after
-// the page was read) stays unread: the next read shows it again, saying
-// so, and peek still counts it.
 func TestAnInboxPageTheModelNeverReceivedIsShownAgain(t *testing.T) {
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
@@ -70,15 +62,12 @@ func TestAnInboxPageTheModelNeverReceivedIsShownAgain(t *testing.T) {
 	if !slices.Equal(ids(again), sent) || again.Seen == "" || again.Seen == first.Seen || again.Note != "2 shown before. Return seen after review." {
 		t.Fatalf("second read: %+v", again)
 	}
-	// Either token confirms what it stood for.
+
 	if p, _ := readHeld(t, a, first.Seen); len(p.Messages) != 0 || p.Confirmed != 2 || p.MarkedSeen != nil {
 		t.Fatalf("after confirming: %+v", p)
 	}
 }
 
-// [R7, D76] A page whose seen is passed back is confirmed before the read
-// that carries it, and never comes again; a token passed twice is not
-// known the second time, and confirms nothing more.
 func TestAConfirmedPageIsNotShownTwice(t *testing.T) {
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
@@ -99,11 +88,11 @@ func TestAConfirmedPageIsNotShownTwice(t *testing.T) {
 	if len(r.Messages) != 0 || r.Seen != "" {
 		t.Fatalf("after both confirmed: %+v", r)
 	}
-	// Passed again: not known any more, and nothing comes back.
+
 	if r, _ := readHeld(t, a, q.Seen); len(r.Messages) != 0 || r.Note != unknownSeenNote || r.Confirmed != 0 {
 		t.Fatalf("a token passed twice: %+v", r)
 	}
-	// A seen passed with peek confirms too, and peek counts what is left.
+
 	bob.send(localapi.SendReq{Text: "three"})
 	s, _ := readHeld(t, a, "")
 	for _, want := range []int{1, 0} {
@@ -121,8 +110,6 @@ func TestAConfirmedPageIsNotShownTwice(t *testing.T) {
 	}
 }
 
-// [D76] The token is the last field of the result, so a result cut short
-// anywhere before its end carries no token, and cannot be confirmed.
 func TestTheSeenTokenEndsTheResult(t *testing.T) {
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
@@ -135,10 +122,6 @@ func TestTheSeenTokenEndsTheResult(t *testing.T) {
 	}
 }
 
-// [D76] A page shown again has no second side effect. A message the
-// model reported handled while its page was unconfirmed counts as read
-// and is not shown again; the rest of the page is; a second report of
-// the handled one names the first.
 func TestAPageShownAgainDoesNotRepeatAHandledReport(t *testing.T) {
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
@@ -160,9 +143,6 @@ func TestAPageShownAgainDoesNotRepeatAHandledReport(t *testing.T) {
 	}
 }
 
-// [D76] Two sessions of one label share what is confirmed: both are shown
-// a page neither confirmed; once one confirms it, the other's token
-// confirms nothing more and the other is not shown it again.
 func TestTwoSessionsOfOneLabelEachSeeAPageUntilOneConfirmsIt(t *testing.T) {
 	c := startDaemon(t)
 	a1, a2 := connect(t, c, "alice"), connect(t, c, "alice")
@@ -183,10 +163,6 @@ func TestTwoSessionsOfOneLabelEachSeeAPageUntilOneConfirmsIt(t *testing.T) {
 	}
 }
 
-// [D76] A server started again (a new session, or a harness resumed) does
-// not know an earlier server's token: what it stood for stays unread and
-// comes again, with a note. A daemon restarted under a running server
-// keeps the receipts the token needs, so the token still confirms.
 func TestATokenSurvivesADaemonRestartButNotAServerRestart(t *testing.T) {
 	d := newTestDaemon(t, "testbox")
 	c := d.c
@@ -195,22 +171,18 @@ func TestATokenSurvivesADaemonRestartButNotAServerRestart(t *testing.T) {
 	bob := newWriter(t, c, "bob")
 	id := bob.send(localapi.SendReq{Text: "before the restart"})
 
-	// A new server: the first one's token means nothing to it.
 	p, _ := readHeld(t, a, "")
 	b := connect(t, c, "alice")
 	if q, _ := readHeld(t, b, p.Seen); !slices.Equal(ids(q), []string{id}) || q.Note != unknownSeenNote {
 		t.Fatalf("a new server given an old token: %+v", q)
 	}
-	// The daemon restarts under the first server: its token still holds.
+
 	d.restart()
 	if q, _ := readHeld(t, a, p.Seen); len(q.Messages) != 0 || q.Note != "" {
 		t.Fatalf("after the daemon restarted: %+v", q)
 	}
 }
 
-// [D76] A server holds its last maxPending pages: of nine pages never
-// confirmed, the first token is forgotten and confirms nothing, while a
-// token still held confirms its own page; no token is given twice.
 func TestTheNinthUnconfirmedPageForgetsTheFirstToken(t *testing.T) {
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
@@ -242,8 +214,6 @@ func TestTheNinthUnconfirmedPageForgetsTheFirstToken(t *testing.T) {
 	}
 }
 
-// [D76] A call refused for its arguments does not use the seen it
-// carries: the token still confirms its page afterwards.
 func TestARefusedCallKeepsItsSeenToken(t *testing.T) {
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
@@ -265,8 +235,6 @@ func TestARefusedCallKeepsItsSeenToken(t *testing.T) {
 	}
 }
 
-// The daemon budgets the page before MCP adds its own reminder. A retry
-// must still fit the caller's budget and keep the token at the end.
 func TestRepeatedPageNotesRespectMaxBytes(t *testing.T) {
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
@@ -338,8 +306,7 @@ func TestPendingPagesCountAcrossEviction(t *testing.T) {
 	for i := 1; i < maxPending; i++ {
 		sh.hold([]localapi.SeenEntry{b})
 	}
-	// Count the oldest page before evicting it. Repeated copies of b
-	// must still count as one match for this incoming entry.
+
 	if _, n := sh.hold([]localapi.SeenEntry{a, b}); n != 2 {
 		t.Fatalf("matched %d entries across pending pages, want 2", n)
 	}
@@ -349,14 +316,12 @@ func TestPendingPagesCountAcrossEviction(t *testing.T) {
 	}
 }
 
-// Measure receipt bookkeeping without transport or message rendering.
-// Vary the last version to exercise the partial overlap path.
 func BenchmarkPendingPages(b *testing.B) {
 	for _, size := range []int{1, 32, 100} {
 		for _, mode := range []string{"repeat", "edit", "distinct"} {
 			if size == 1 && mode == "edit" {
 				continue
-			} // same as distinct
+			}
 			b.Run(mode+"/"+strconv.Itoa(size), func(b *testing.B) {
 				sh := &shim{}
 				pages := make([][]localapi.SeenEntry, maxPending+1)
@@ -381,8 +346,6 @@ func BenchmarkPendingPages(b *testing.B) {
 	}
 }
 
-// The daemon can confirm a page while other reads evict it. Applying
-// that reply must not remove the page now occupying the same position.
 func TestConfirmationDuringPendingPageEviction(t *testing.T) {
 	c, home := startDaemonHome(t)
 	sh := &shim{id: newWriter(t, c, "reader").id}

@@ -1,10 +1,5 @@
 package node
 
-// Group G of the security review (2026-11-25): what an agent is shown says
-// plainly which messages this machine wrote, which "human" is this
-// machine's person, which machines share a short id and which room is
-// the local one (decision D65).
-
 import (
 	"context"
 	"strings"
@@ -13,9 +8,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// sharedRoom has other create a room labelled label and add victim as a
-// member; victim pins and pulls it and gets a surface with an agent
-// "claude-x" registered before anything is sent.
 func sharedRoom(t *testing.T, label string) (other, victim *lnode, s *Surface, room, agent string) {
 	t.Helper()
 	ctx := context.Background()
@@ -38,17 +30,12 @@ func sharedRoom(t *testing.T, label string) (other, victim *lnode, s *Surface, r
 	return other, victim, s, room, a.ID
 }
 
-// deliver hands victim every record other holds of room.
 func deliver(victim, other *lnode, room string) {
 	for _, r := range other.records(room) {
 		victim.take(r)
 	}
 }
 
-// A member machine posts as "human" and as "Human" in a shared room. The
-// agent on this machine sees both as written on another machine (Here
-// false), decided by the full key; the person's own answer on this
-// machine is the only entry from human with Here true.
 func TestAHumanOnAnotherMachineIsNeverShownAsWrittenHere(t *testing.T) {
 	ctx := context.Background()
 	other, victim, s, room, agent := sharedRoom(t, "team")
@@ -90,8 +77,6 @@ func TestAHumanOnAnotherMachineIsNeverShownAsWrittenHere(t *testing.T) {
 	}
 }
 
-// The honest case: an agent's own post and another local agent's post are
-// both written here.
 func TestMessagesOfThisMachinesAgentsAreShownAsWrittenHere(t *testing.T) {
 	ctx := context.Background()
 	s := newSurf(t).s
@@ -114,11 +99,6 @@ func TestMessagesOfThisMachinesAgentsAreShownAsWrittenHere(t *testing.T) {
 	}
 }
 
-// Short ids are 32 bits. When another machine known here has this
-// machine's short id, every entry and status write both ids in full and
-// mark them, and "human" still names this machine's person by its key.
-// No key with a matching short id can be made in a test, so the room's
-// member list carries a made-up one.
 func TestAMachineSharingThisMachinesShortIDIsShownInFull(t *testing.T) {
 	ctx := context.Background()
 	other, victim, s, room, agent := sharedRoom(t, "team")
@@ -178,8 +158,7 @@ func TestAMachineSharingThisMachinesShortIDIsShownInFull(t *testing.T) {
 	if sv.Human != "human@"+victim.id || !sv.Shared[victim.id] || !sv.Shared[twin] || sv.Shared[other.id] {
 		t.Fatalf("status human %q shared %v", sv.Human, sv.Shared)
 	}
-	// A bare label covers every machine, but an ambiguous address
-	// alongside it must still be rejected before starting a wait.
+
 	if _, err := s.Inbox(ctx, b.ID, room, InboxOpts{Mark: true, From: []string{"claude-x", "claude-x@" + short(victim.id)}}); err == nil ||
 		!strings.Contains(err.Error(), "share that short id") {
 		t.Fatalf("a shared short id alongside a bare sender: %v", err)
@@ -204,10 +183,6 @@ func TestSharedShortIDsAreFoundOnlyForDifferentKeys(t *testing.T) {
 	}
 }
 
-// F12, F55 (display side). A room created on another machine labelled
-// "local", in any case or with spaces, is never shown as "local": its
-// label carries "#" and the start of its id, "local" names only this
-// machine's own room, and the stored label stays as signed.
 func TestARoomCreatedElsewhereLabelledLocalIsNotShownAsLocal(t *testing.T) {
 	for _, label := range []string{"local", "LOCAL", " local "} {
 		t.Run(label, func(t *testing.T) {
@@ -256,7 +231,7 @@ func TestARoomCreatedElsewhereLabelledLocalIsNotShownAsLocal(t *testing.T) {
 			if lr, err := victim.st.LogRoom(ctx, room); err != nil || lr.Label != label {
 				t.Fatalf("stored label %q %v", lr.Label, err)
 			}
-			// The room still works after a restart with the label stored.
+
 			victim.restart()
 			s2, err := OpenSurface(ctx, victim.m, victim.r, SurfaceOpts{Name: "victim"})
 			if err != nil {
@@ -272,10 +247,6 @@ func TestARoomCreatedElsewhereLabelledLocalIsNotShownAsLocal(t *testing.T) {
 	}
 }
 
-// Two rooms that read alike get "#" and the start of their ids; a room
-// whose label no other shares is shown as it is (the honest case). Labels
-// from other machines may hold "#", so each step is taken again until no
-// two rooms read alike: no label is ever shown for two rooms.
 func TestRoomsThatReadAlikeAreShownWithTheirIDs(t *testing.T) {
 	s := newSurf(t).s
 	for _, c := range []struct {
@@ -286,13 +257,13 @@ func TestRoomsThatReadAlikeAreShownWithTheirIDs(t *testing.T) {
 		want: map[string]string{s.LocalRoom(): "local", "r_cccccccc33": "web",
 			"r_aaaaaaaa11": "ops#aaaaaaaa11", "r_dddddddd44": "ops#aaaaaaaa#dddddddd", "r_bbbbbbbb22": "OPS#bbbbbbbb"},
 	}, {
-		// The whole id reads as another room's label too: the bare id.
+
 		stored: map[string]string{s.LocalRoom(): "local",
 			"r_aaaaaaaa11": "ops", "r_bbbbbbbb22": "ops", "r_cccccccc33": "ops#aaaaaaaa", "r_dddddddd44": "ops#aaaaaaaa11"},
 		want: map[string]string{s.LocalRoom(): "local", "r_aaaaaaaa11": "r_aaaaaaaa11", "r_bbbbbbbb22": "ops#bbbbbbbb",
 			"r_cccccccc33": "ops#aaaaaaaa#cccccccc", "r_dddddddd44": "ops#aaaaaaaa11#dddddddd"},
 	}, {
-		// A label that reads as another room's id, or as local.
+
 		stored: map[string]string{s.LocalRoom(): "local", "r_aaaaaaaa11": "R_BBBBBBBB22", "r_bbbbbbbb22": "Local "},
 		want:   map[string]string{s.LocalRoom(): "local", "r_aaaaaaaa11": "R_BBBBBBBB22#aaaaaaaa", "r_bbbbbbbb22": "Local #bbbbbbbb"},
 	}} {
@@ -312,9 +283,6 @@ func TestRoomsThatReadAlikeAreShownWithTheirIDs(t *testing.T) {
 	}
 }
 
-// A name an agent was shown for one room never picks another room after
-// rooms arrive whose labels read alike: it names its room or is refused
-// as ambiguous. Labels with "#" come from another machine.
 func TestARoomNameShownBeforeNeverPicksAnotherRoom(t *testing.T) {
 	ctx := context.Background()
 	other, victim, s, a, _ := sharedRoom(t, "ops")
@@ -351,14 +319,14 @@ func TestARoomNameShownBeforeNeverPicksAnotherRoom(t *testing.T) {
 	}
 	resolves("ops", a)
 	b := hold("ops")
-	resolves("ops", "") // two rooms are labelled ops now
+	resolves("ops", "")
 	tagA := "ops#" + roomTag(a)
 	resolves(tagA, a)
 	c := hold(tagA)
-	resolves(tagA, "") // c's label, and a's former name
+	resolves(tagA, "")
 	fullA := "ops#" + strings.TrimPrefix(a, "r_")
 	d := hold(fullA)
-	resolves(fullA, "") // d's label, and a's former name
+	resolves(fullA, "")
 	for _, r := range []string{a, b, c, d} {
 		resolves(shown()[r], r)
 		resolves(r, r)
@@ -381,8 +349,6 @@ func TestCreateRoomRefusesTheLocalLabelInAnyCase(t *testing.T) {
 	}
 }
 
-// F42. The person's label is reserved in any case, and only harness
-// human registers it; an agent cannot take "Human" or "HUMAN".
 func TestThePersonsLabelIsReservedInAnyCase(t *testing.T) {
 	ctx := context.Background()
 	s := newSurf(t).s
@@ -412,8 +378,7 @@ func TestIdentityOmitsRoomsSetAsideButKeepsTheirLabelsReserved(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Model the membership snapshot available after startup when a
-	// stored room has been set aside.
+
 	s.r.setState(a.ID, nil)
 	who, err := s.Identity(ctx, user)
 	if err != nil || len(who.Rooms) != 2 || who.Rooms[1].ID != b.ID || who.Rooms[1].Label != "team#"+roomTag(b.ID) {
@@ -429,8 +394,6 @@ func TestIdentityOmitsRoomsSetAsideButKeepsTheirLabelsReserved(t *testing.T) {
 	}
 }
 
-// An ordinary inbox wait is listening, but only marked waits describe
-// the scope of a2p2 wait. Overlaps count independently (D124).
 func TestIdentityReportsWidestOpenWaitPerRoom(t *testing.T) {
 	_, _, s, room, agent := sharedRoom(t, "team")
 	label, err := s.label(agent)

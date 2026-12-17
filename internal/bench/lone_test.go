@@ -22,16 +22,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// M9: a lone addressed message between two daemons on loopback, the
-// reader already waiting in its inbox, each message sent well after the
-// last was read (700 ms: the requester's budget is full again): A
-// listening and B outbound only, then both listening, each way; then
-// ping-pong between long-lived clients, the round trip on A's clock;
-// then a lone message as a person times it by hand, a reader process `a2p2 inbox --wait`
-// and a sender process `a2p2 send --to`, so process start is in it.
-// A2P2_BENCH_LONE_PAUSES (Go durations, comma separated) replaces the
-// 700 ms pause: short pauses can exhaust the budget once the initial burst
-// is spent, so requests may wait for tokens.
 func TestM9LoneMessage(t *testing.T) {
 	n := scaled(30, 10)
 	pauses := []time.Duration{700 * time.Millisecond}
@@ -59,14 +49,13 @@ func TestM9LoneMessage(t *testing.T) {
 		room := call[localapi.Room](t, a.c, "room/create", localapi.RoomReq{Room: "bench"}).ID
 		join(t, a, b, room)
 		if bAddr != "" {
-			// The first invite makes B an admin. A accepts B's invite to
-			// the same room so both loopback addresses are trusted.
+
 			join(t, b, a, room)
 		}
 		aa, bb := a.agent("ann"), b.agent("bea")
 		ac, bc := a.client(), b.client()
 		ra, rb := startReader(t, ac, aa, room), startReader(t, bc, bb, room)
-		// one round each way first: streams begin, connections open
+
 		for _, w := range []struct {
 			c     *localapi.Client
 			agent string
@@ -83,19 +72,19 @@ func TestM9LoneMessage(t *testing.T) {
 			awaitInbound(t, b, a, bAddr)
 		}
 		for _, pause := range pauses {
-			time.Sleep(3 * time.Second) // the budget full again
+			time.Sleep(3 * time.Second)
 			sendToVisible(t, a, ac, aa, room, []string{bb}, rb, n, pause, 2*time.Minute, "M9 lone A->B", arr.name+", pause "+pause.String())
 			time.Sleep(3 * time.Second)
 			sendToVisible(t, b, bc, bb, room, []string{aa}, ra, n, pause, 2*time.Minute, "M9 lone B->A", arr.name+", pause "+pause.String())
 		}
 		pingPong(t, ac, bc, aa, bb, room, ra, rb, arr.name)
-		ra.close() // the processes below read as ann and bea
+		ra.close()
 		rb.close()
 		cliLone(t, a, b, "ann", "bea", "M9 lone A->B CLI", arr.name)
 		cliLone(t, b, a, "bea", "ann", "M9 lone B->A CLI", arr.name)
 		a.stop()
 		b.stop()
-		a.home, b.home = "", "" // stopped and removed: nothing for the cleanup
+		a.home, b.home = "", ""
 	}
 }
 
@@ -109,11 +98,6 @@ func awaitInbound(t *testing.T, listener, dialer *proc, addr string) {
 	})
 }
 
-// pingPong is rounds of ann's message to bea and bea's answer, each
-// round 1 s after the last (the budget full), timed on A's clock from
-// ann's send to her waiting inbox returning the answer. Both clients are
-// long-lived; bea answers as soon as her waiting inbox returns the
-// question.
 func pingPong(t *testing.T, ac, bc *localapi.Client, aa, bb, room string, ra, rb *reader, cs string) {
 	t.Helper()
 	var l lat
@@ -134,10 +118,6 @@ func pingPong(t *testing.T, ac, bc *localapi.Client, aa, bb, room string, ra, rb
 	result(t, "M9 ping-pong A->B->A", cs+", round trip, 1 s apart", &l, 0, "-")
 }
 
-// cliLone times a lone message as a person does by hand: a reader process
-// `a2p2 inbox --wait` on r, then a sender process `a2p2 send --to` on s,
-// from the send's start to the reader's first line; and the send process
-// alone.
 func cliLone(t *testing.T, s, r *proc, from, to, what, cs string) {
 	t.Helper()
 	type inboxResult struct {
@@ -169,7 +149,7 @@ func cliLone(t *testing.T, s, r *proc, from, to, what, cs string) {
 			rest, readErr := io.ReadAll(br)
 			inbox <- inboxResult{at: at, output: line + string(rest), err: errors.Join(lineErr, readErr, cmd.Wait())}
 		}()
-		time.Sleep(time.Second) // the reader is waiting
+		time.Sleep(time.Second)
 		t0 := time.Now()
 		o, err := s.run("send", "--as", from, "--room", "bench", "--to", to+"@"+r.node[:8], "TIMING "+strconv.Itoa(i))
 		sendTime := time.Since(t0)

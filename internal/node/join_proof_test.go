@@ -16,12 +16,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// The joiner's key survives a restart of the admin machine (D78): the
-// joiner accepts and goes away; the admin restarts before its person
-// approves, hears nothing more from the joiner, and still signs the grant,
-// with the key the accept stored. The joiner, back later, is admitted.
-//
-// Requirements: T3, D6
 func TestJoinAcceptedThenAdminRestartsBeforeApprovalStillSignsTheGrant(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -35,7 +29,7 @@ func TestJoinAcceptedThenAdminRestartsBeforeApprovalStillSignsTheGrant(t *testin
 		t.Fatalf("accept: %+v", o)
 	}
 	jn.mu.Lock()
-	jn.down[addrOf(a)] = true // the joiner is offline: nothing reaches a from it
+	jn.down[addrOf(a)] = true
 	heard := len(jn.raw)
 	jn.mu.Unlock()
 	a.restart()
@@ -43,7 +37,7 @@ func TestJoinAcceptedThenAdminRestartsBeforeApprovalStillSignsTheGrant(t *testin
 		t.Fatal("the restarted admin has a key from outside a log or an invite")
 	}
 	q := a.onlyRequest(room)
-	a.confirm(q.ID) // signs the add: the key came from the invite
+	a.confirm(q.ID)
 	jn.mu.Lock()
 	jn.down[addrOf(a)] = false
 	if len(jn.raw) != heard {
@@ -56,13 +50,6 @@ func TestJoinAcceptedThenAdminRestartsBeforeApprovalStillSignsTheGrant(t *testin
 	sameState(t, "after join", a.state(room), b.state(room))
 }
 
-// A proof read off the wire is bound to the joiner that made it (D78):
-// another key that sends the same request, before or after the joiner's
-// own open, is refused bad_secret, and the invite is bound to it neither
-// way; a proof made with a wrong secret is refused too. A refused request
-// keeps nothing: no key is learned and none is stored with the invite.
-//
-// Requirements: T3, T1
 func TestJoinCapturedProofCannotBeReplayedByAnotherKeyAndAWrongSecretIsRefused(t *testing.T) {
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
@@ -80,12 +67,12 @@ func TestJoinCapturedProofCannotBeReplayedByAnotherKeyAndAWrongSecretIsRefused(t
 			t.Fatalf("%s: bound to %q, %d key bytes, %v", when, inv.BoundKey, len(inv.BoundPub), err)
 		}
 	}
-	// The inspector races the joiner with the joiner's own request.
+
 	if rp := learnHandle(s, ctx, c, "x", open); rp.Status != http.StatusForbidden || !jsonHas(rp.Body, CodeBadSecret) {
 		t.Fatalf("replay before the joiner: %d %s", rp.Status, rp.Body)
 	}
 	unbound("after the replay")
-	// The right invite id with a proof made from a wrong secret.
+
 	wrong := tok
 	wrong.Secret[0] ^= 1
 	p, _ := core.JoinProof(wrong.Secret, b.id, a.id)
@@ -94,7 +81,7 @@ func TestJoinCapturedProofCannotBeReplayedByAnotherKeyAndAWrongSecretIsRefused(t
 		t.Fatalf("wrong secret: %d %s", rp.Status, rp.Body)
 	}
 	unbound("after a wrong secret")
-	// A proof for another admin.
+
 	p, _ = core.JoinProof(tok.Secret, b.id, c.id)
 	bad = fmt.Sprintf(`{"v":3,"op":"open","invite":%q,"proof":%q,"name":"b"}`, h, hex.EncodeToString(p[:]))
 	if rp := learnHandle(s, ctx, b, "x", []byte(bad)); rp.Status != http.StatusForbidden {
@@ -120,13 +107,6 @@ func TestJoinCapturedProofCannotBeReplayedByAnotherKeyAndAWrongSecretIsRefused(t
 	}
 }
 
-// Nothing a joiner sends carries the invite secret (D78): over a whole
-// join, through preview, accept and polls, no request body holds the
-// secret in base32 (either case), in hex or as raw bytes; open and accept
-// carry the invite id and a proof, and the admin's copy of the secret is
-// gone once the invite is accepted.
-//
-// Requirements: T3, T7
 func TestJoinSecretNeverAppearsInAnyRequestBody(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -175,12 +155,6 @@ func TestJoinSecretNeverAppearsInAnyRequestBody(t *testing.T) {
 	}
 }
 
-// Refused join traffic retains nothing, and a flood cannot push out a
-// pending joiner's key (D78, review F8): after b accepts, more distinct
-// keys send opens naming no invite, a wrong proof, or b's own proof; every one is
-// refused, no key is kept, and the admin still signs b's grant with the key stored with b's invite.
-//
-// Requirements: T3
 func TestJoinFloodOfRefusedRequestsKeepsNoKeyAndDoesNotEvictAPendingJoiner(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -196,23 +170,21 @@ func TestJoinFloodOfRefusedRequestsKeepsNoKeyAndDoesNotEvictAPendingJoiner(t *te
 	s := NewJoinServer(a.r)
 	ctx := context.Background()
 	captured := []byte(`{"v":3,"op":"accept",` + cred(tok, b.id) + `,"name":"b","terms":"` + strings.Repeat("0", 96) + `"}`)
-	// Distinct valid keys, each of which a peer layer that learned every
-	// join connection's key would have kept (a few dozen: making ML-DSA
-	// keys under the race detector is slow).
+
 	n := 84
 	for i := 0; i < n; i++ {
 		k := newTestKey().Public()
 		var body []byte
 		switch i % 3 {
-		case 0: // an invite not held here
+		case 0:
 			x := other
 			x.Secret[15] = ^x.Secret[15]
 			x.Secret[1] ^= byte(i)
 			x.Secret[2] ^= byte(i >> 8)
 			body = []byte(`{"v":3,"op":"open",` + cred(x, k.NodeID()) + `,"name":"z"}`)
-		case 1: // a live invite, with a proof for another key
+		case 1:
 			body = []byte(`{"v":3,"op":"open",` + cred(other, b.id) + `,"name":"z"}`)
-		default: // b's request, read off the wire
+		default:
 			body = captured
 		}
 		rp := s.Handle(ctx, k, fmt.Sprintf("10.%d.%d.1", i>>8&255, i&255), body)
@@ -234,12 +206,6 @@ func TestJoinFloodOfRefusedRequestsKeepsNoKeyAndDoesNotEvictAPendingJoiner(t *te
 	}
 }
 
-// The admin machine's name comes with the preview (display only, D78):
-// the joiner records it with the join, status shows it for the room's
-// creator, whose entries name nobody, and a name that is not a label is
-// dropped.
-//
-// Requirements: T3
 func TestJoinRecordsTheAdminMachinesNameForStatus(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -280,14 +246,6 @@ func TestJoinRecordsTheAdminMachinesNameForStatus(t *testing.T) {
 	}
 }
 
-// A swept invite cannot be accepted without a proof, even if the admin's
-// clock goes back (D78, review): the sweep expires a previewed invite in
-// the transaction that clears its secret, and a proof is never accepted
-// for an issued or previewed invite whose secret is gone. With the clock
-// moved back before the expiry, an accept with the right terms and an
-// invalid proof raises no request.
-//
-// Requirements: T3
 func TestJoinSweptInviteRaisesNothingAfterTheClockGoesBack(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -310,7 +268,7 @@ func TestJoinSweptInviteRaisesNothingAfterTheClockGoesBack(t *testing.T) {
 	if err != nil || inv.Secret != "" || inv.State != store.InviteExpired {
 		t.Fatalf("after the sweep: state %s, secret kept %t, %v", inv.State, inv.Secret != "", err)
 	}
-	*clock = start.Add(time.Minute) // the clock goes back
+	*clock = start.Add(time.Minute)
 	for _, proof := range []string{strings.Repeat("0", 96), cred(tok, b.id)[len(cred(tok, b.id))-97 : len(cred(tok, b.id))-1]} {
 		body := fmt.Sprintf(`{"v":3,"op":"accept","invite":%q,"proof":%q,"name":"b","terms":%q}`,
 			secretHash(tok.Secret), proof, terms)
@@ -321,7 +279,7 @@ func TestJoinSweptInviteRaisesNothingAfterTheClockGoesBack(t *testing.T) {
 	if qs, err := a.r.Requests(ctx); err != nil || len(qs) != 0 {
 		t.Fatalf("requests raised: %+v %v", qs, err)
 	}
-	// And the server alone refuses a previewed invite without its secret.
+
 	inv.State = store.InvitePreviewed
 	if s.proved(inv, b.id, strings.Repeat("0", 96)) {
 		t.Fatal("a previewed invite without its secret took a proof")

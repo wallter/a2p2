@@ -36,8 +36,7 @@ func BenchmarkReadingPage(b *testing.B) {
 			}
 		})
 		b.Run(fmt.Sprintf("show-and-confirm/%d", n), func(b *testing.B) {
-			// Exercise changed versions on every pass, including when
-			// the prior confirmations already exist.
+
 			versions := [2]string{fmt.Sprintf("%096x", n), fmt.Sprintf("%096x", n+1)}
 			for b.Loop() {
 				versions[0], versions[1] = versions[1], versions[0]
@@ -80,7 +79,7 @@ func TestReadingPagePreservesReceiptsAcrossBatches(t *testing.T) {
 	rows[len(rows)-1].Version = "edited"
 	show(rows, true)
 	show(rows, false)
-	// Repeated keys keep their last version, including across statements.
+
 	revised := rows[0]
 	revised.Version = "edited"
 	show([]Shown{revised, rows[0], revised}, true)
@@ -103,8 +102,7 @@ func TestReadingPagePreservesReceiptsAcrossBatches(t *testing.T) {
 		p.Reads = append(p.Reads, Read{Key: rows[0].Key, Version: "final", Msg: rows[0].Msg})
 		return p, nil
 	}
-	// Fail after the first batch. Neither the reads nor the receipt
-	// deletions from that batch may survive the transaction.
+
 	trigger := fmt.Sprintf(`CREATE TRIGGER fail_read BEFORE INSERT ON reads
 		WHEN NEW.key = 'key-%04d' BEGIN SELECT RAISE(ABORT,'stop'); END`, len(rows)-1)
 	if _, err := s.db.Exec(trigger); err != nil {

@@ -2,11 +2,6 @@
 
 package localapi
 
-// D107: the reasons the path rules refuse that only Unix has: no
-// permission to read a file, a device or system path, too many symbolic
-// links, and the one exception — an ordinary file in memory under
-// /dev/shm goes like any other.
-
 import (
 	"context"
 	"errors"
@@ -46,7 +41,7 @@ func TestDevicePathsUnreadableFilesAndLinkLoopsAreRefusedWithTheirOwnReason(t *t
 		!strings.Contains(e.Msg, "no permission to read it") || !strings.Contains(e.Msg, secret) {
 		t.Errorf("unreadable: %v", err)
 	}
-	// a loop of symbolic links is refused for its own reason
+
 	dir := t.TempDir()
 	loop := filepath.Join(dir, "loop")
 	if err := os.Symlink(loop, loop); err != nil {
@@ -59,10 +54,6 @@ func TestDevicePathsUnreadableFilesAndLinkLoopsAreRefusedWithTheirOwnReason(t *t
 	}
 }
 
-// TestAnOrdinaryFileInMemoryUnderDevShmGoesLikeAnyOther (D107): the one
-// exception to the device-path rule. Everything else under /dev, /proc and
-// /sys stays refused (the test above), and so does anything under
-// /dev/shm that is not a regular file.
 func TestAnOrdinaryFileInMemoryUnderDevShmGoesLikeAnyOther(t *testing.T) {
 	dir, err := os.MkdirTemp("/dev/shm", "a2p2-test-")
 	if err != nil {
@@ -77,7 +68,7 @@ func TestAnOrdinaryFileInMemoryUnderDevShmGoesLikeAnyOther(t *testing.T) {
 	if err := m.c.Call(context.Background(), "send", SendReq{Agent: m.alice, Room: "team", Text: "x", Files: []string{p}}, nil); err != nil {
 		t.Fatalf("a regular file under /dev/shm: %v", err)
 	}
-	// a directory there is not a regular file, like anywhere else
+
 	err = m.c.Call(context.Background(), "send", SendReq{Agent: m.alice, Room: "team", Text: "x", Files: []string{dir}}, nil)
 	var e *Error
 	if !errors.As(err, &e) || e.Code != node.ErrorInvalid || !strings.Contains(e.Msg, "it is not a regular file") {

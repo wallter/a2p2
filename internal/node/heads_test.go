@@ -12,8 +12,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Each restart starts a stream. Keep two records in each so the first
-// record cached by load is different from the tip.
 func restartChain(t testing.TB, n int) (*rig, core.Link) {
 	t.Helper()
 	r := newRig(t)
@@ -50,8 +48,6 @@ func BenchmarkRestartHeads(b *testing.B) {
 	}
 }
 
-// Linking an earlier position cannot cover a later record recovered
-// after the restore. The next restart must join both branches.
 func TestRestartLinksLateTailAndRestoredBranch(t *testing.T) {
 	r, tip := restartChain(t, 8)
 	branch := r.putOwn(core.RecordFields{
@@ -62,7 +58,7 @@ func TestRestartLinksLateTailAndRestoredBranch(t *testing.T) {
 		Epoch: tip.Epoch, Seq: tip.Seq + 1, Prev: tip.ID, Kind: core.KindMessage, Agent: "alice", Text: "recovered",
 	})
 	tail := core.Link{Epoch: tip.Epoch, Seq: tip.Seq + 1, ID: late.ID()}
-	// Another author can use the same epoch and cover its own tip.
+
 	other := newTestKey()
 	start := r.put(other, core.RecordFields{Epoch: branch.Fields().Epoch, Kind: core.KindMessage, Agent: "eve", Text: "first"})
 	r.put(other, core.RecordFields{Epoch: "00000000000000f2", Kind: core.KindMessage, Agent: "eve", Text: "second",
@@ -78,8 +74,6 @@ func TestRestartLinksLateTailAndRestoredBranch(t *testing.T) {
 	}
 }
 
-// Independent restores can exhaust either the first header's byte
-// budget or its link count. Neither failure should suggest a broadcast.
 func TestOversizedHeaderKeepsTheIntendedAudience(t *testing.T) {
 	r := newRig(t)
 	first := r.send("alice", Draft{})
@@ -101,7 +95,6 @@ func TestOversizedHeaderKeepsTheIntendedAudience(t *testing.T) {
 	}
 }
 
-// Include the database read and late flags, without writing receipts.
 func BenchmarkRestartInbox(b *testing.B) {
 	for _, n := range []int{16, 64, 128} {
 		b.Run(fmt.Sprint(n), func(b *testing.B) {
@@ -122,8 +115,6 @@ func BenchmarkRestartInbox(b *testing.B) {
 	}
 }
 
-// The store asks for one starting position per held stream in a single
-// transaction. Each stream in this chain is covered by the last head.
 func BenchmarkRestartFrontier(b *testing.B) {
 	r, tip := restartChain(b, 128)
 	rooms := &Rooms{m: r.m}
@@ -157,8 +148,6 @@ func BenchmarkRestartFrontier(b *testing.B) {
 	}
 }
 
-// Two branches share a prefix. A message on either branch is late
-// relative to the other until a new stream follows both.
 func TestLateAcrossBranchesAndOutOfOrderConfirmations(t *testing.T) {
 	r, tail := restartChain(t, 1)
 	start := r.record(tail.ID).Record.Fields().Prev
@@ -188,12 +177,11 @@ func TestLateAcrossBranchesAndOutOfOrderConfirmations(t *testing.T) {
 	r.seen("bob", page[4:])
 	older := check(true, true, true, true)
 	r.seen("bob", older)
-	// Confirming ancestors must not move the recorded head backwards.
+
 	put(5, left, right)
 	put(6, join)
 	check(true, true)
 
-	// A repeated confirmation must not duplicate the stored head.
 	if err := r.m.view(t.Context(), mRoom, func(v *roomView) error {
 		h, err := v.get(join.ID)
 		if err != nil {
@@ -210,8 +198,6 @@ func TestLateAcrossBranchesAndOutOfOrderConfirmations(t *testing.T) {
 	}
 }
 
-// A direct link to an early position and a longer path to a later
-// position must agree with the admission frontier, in either head order.
 func TestFrontierCombinesPathsOnlyForCompleteAuthors(t *testing.T) {
 	r, tail := restartChain(t, 3)
 	start := r.record(tail.ID).Record.Fields().Prev

@@ -8,7 +8,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Rejected confirmations keep the same unread backlog on every pass.
 func BenchmarkSeenAcrossRooms(b *testing.B) {
 	e := newSurf(b)
 	ctx := b.Context()
@@ -48,8 +47,7 @@ func TestSeenAcrossRoomsKeepsRequestOrderAndChecksVersions(t *testing.T) {
 		t.Fatalf("got %d entries", got)
 	}
 	e.send(SendInput{Agent: a, Replaces: local.ID, Text: "edited"})
-	// Put both real keys beyond the first lookup batch. Unknown records
-	// and requests stay in their original positions in the response.
+
 	reads := make([]store.Read, 257)
 	for i := range reads {
 		reads[i].Key = fmt.Sprintf("%064x", i)

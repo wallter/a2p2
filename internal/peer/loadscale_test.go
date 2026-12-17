@@ -8,14 +8,6 @@ import (
 	"time"
 )
 
-// linkTime is how long one whole link setup takes on this machine now: a
-// TCP connection, the TLS handshake and both session proofs, to a fresh
-// local server under a fresh key, the longest of three. Under -race and a
-// loaded machine (make prerelease runs several gates at once) it is many
-// times what it is alone, so a test's own time budgets that must cover
-// handshakes are derived from it (atLeast) instead of fixed. It never
-// changes a limit the product enforces, only how long a test waits for
-// the product to act.
 func linkTime(t *testing.T) time.Duration {
 	t.Helper()
 	addr := serve(t, newID(t), &countH{}, nil)
@@ -48,7 +40,6 @@ func linkTime(t *testing.T) time.Duration {
 	return worst
 }
 
-// atLeast is d, or n link setups if those take longer.
 func atLeast(d time.Duration, n int, link time.Duration) time.Duration {
 	return max(d, time.Duration(n)*link)
 }

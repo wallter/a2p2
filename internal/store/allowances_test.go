@@ -12,11 +12,9 @@ import (
 
 var errRule = errors.New("the rule says no")
 
-// yes and no are rules; what a rule says is internal/node's to test.
 func yes(AllowanceFacts) error { return nil }
 func no(AllowanceFacts) error  { return errRule }
 
-// freePlace is the part of the rule the count depends on.
 func freePlace(f AllowanceFacts) error {
 	if !f.Allowance.Open() || f.Allowance.Used >= f.Allowance.Places {
 		return errRule
@@ -28,7 +26,6 @@ func under(id string, rule func(AllowanceFacts) error) Under {
 	return Under{ID: id, By: "claude-a2p2", Clock: at(t0.Add(time.Minute)), Check: rule}
 }
 
-// mayAny lets any machine open an invite.
 func mayAny(Allowance, time.Time) error { return nil }
 
 func testAllowance(id string) Allowance {
@@ -36,8 +33,6 @@ func testAllowance(id string) Allowance {
 		Created: t0, Expires: t0.Add(time.Hour)}
 }
 
-// pendingUnder is an invite made under permission id and accepted, with
-// its request waiting.
 func pendingUnder(t *testing.T, s *Store, id string, n int) string {
 	t.Helper()
 	ctx := context.Background()
@@ -57,9 +52,6 @@ func pendingUnder(t *testing.T, s *Store, id string, n int) string {
 	return q.ID
 }
 
-// Two joins at the same moment for one place: one is approved, the other
-// still waits, and the count says one, also after the file is opened
-// again.
 func TestAllowanceTwoJoinsAtOnceForOnePlace(t *testing.T) {
 	s, ctx := logStore(t)
 	if err := s.AddAllowance(ctx, testAllowance("p")); err != nil {
@@ -98,8 +90,6 @@ func TestAllowanceTwoJoinsAtOnceForOnePlace(t *testing.T) {
 	}
 }
 
-// The check, the count and the approval are one transaction: a failure
-// after them, or a rule that says no, leaves none of them behind.
 func TestAllowanceApprovalThatFailsKeepsThePlace(t *testing.T) {
 	s, ctx := logStore(t)
 	if err := s.AddAllowance(ctx, testAllowance("p")); err != nil {
@@ -132,7 +122,7 @@ func TestAllowanceApprovalThatFailsKeepsThePlace(t *testing.T) {
 		t.Fatal(err)
 	}
 	free("refused by the rule")
-	// The invite's own end stands for a permission as for a person.
+
 	u = under("p", yes)
 	u.Clock = at(t0.Add(time.Hour))
 	if _, err := s.ApplyLog(ctx, LogBatch{Room: logRoom, Complete: id, Clock: u.Clock, Under: &u}); !errors.Is(err, ErrInviteExpired) {
@@ -141,8 +131,6 @@ func TestAllowanceApprovalThatFailsKeepsThePlace(t *testing.T) {
 	free("expired")
 }
 
-// Every other act is refused by its rule without a trace, and a second
-// permission for the room ends the first and no other.
 func TestAllowanceActsWriteNothingWhenRefused(t *testing.T) {
 	s, ctx := logStore(t)
 	join := Allowance{ID: "j", Kind: AllowJoin, Machines: []string{"admin"}, Places: 1, Net: "outbound", Created: t0, Expires: t0.Add(time.Hour)}
@@ -175,7 +163,7 @@ func TestAllowanceActsWriteNothingWhenRefused(t *testing.T) {
 	if _, err := s.GetJoin(ctx, "i1"); !errors.Is(err, ErrNotFound) {
 		t.Fatal("a refused join is stored")
 	}
-	// Given while networking was decided otherwise: not what was shown.
+
 	if err := s.RecordDecision(ctx, d); err != nil {
 		t.Fatal(err)
 	}
@@ -187,8 +175,6 @@ func TestAllowanceActsWriteNothingWhenRefused(t *testing.T) {
 	}
 }
 
-// A join takes its place when the admin machine let this one in, not when
-// it was accepted: one that is refused or expires leaves it free.
 func TestAllowanceJoinTakesItsPlaceWhenItCompletes(t *testing.T) {
 	s, ctx := logStore(t)
 	a := Allowance{ID: "j", Kind: AllowJoin, Machines: []string{"admin"}, Places: 1, Created: t0, Expires: t0.Add(time.Hour)}

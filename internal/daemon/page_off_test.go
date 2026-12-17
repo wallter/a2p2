@@ -11,14 +11,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// When the page cannot listen at all -- its address and any free port
-// both refuse, as on a machine that forbids the program to listen on
-// TCP loopback -- the daemon still starts and runs: the socket, the
-// rooms, messaging and networking work as before, the log holds one
-// warning naming what was wanted and the error, the ui call is refused
-// saying the page could not be opened and why, and status carries the
-// reason. The page stays off across a networking decision applied in
-// place, and the daemon stops cleanly.
 func TestTheDaemonRunsWhenThePageCannotListen(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts daemons")
@@ -30,11 +22,10 @@ func TestTheDaemonRunsWhenThePageCannotListen(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	m.stop() // it starts once with a page; now it starts again without one
+	m.stop()
 	m.uiListen = func(string) (net.Listener, error) { return nil, errors.New(why) }
 	m.start()
 
-	// One warning says what was wanted and why the page is off.
 	log := logs.String()
 	if n := strings.Count(log, "the page is off"); n != 1 {
 		t.Fatalf("the log says the page is off %d times, not once:\n%s", n, log)
@@ -43,7 +34,6 @@ func TestTheDaemonRunsWhenThePageCannotListen(t *testing.T) {
 		t.Fatalf("the log does not say what was wanted and why:\n%s", log)
 	}
 
-	// The ui call is refused with the reason: not a crash, no empty link.
 	err := m.c.Call(context.Background(), "ui", localapi.Empty{}, nil)
 	var e *localapi.Error
 	if !errors.As(err, &e) || !e.User || e.Code != node.ErrorNotFound ||
@@ -54,7 +44,6 @@ func TestTheDaemonRunsWhenThePageCannotListen(t *testing.T) {
 		t.Fatalf("status: UIFault = %q", st.UIFault)
 	}
 
-	// Messages work without the page.
 	call[localapi.Room](m, "room/create", localapi.RoomReq{Room: "team"})
 	ann, bea := m.agent("ann"), m.agent("bea")
 	msg := call[localapi.SendResp](m, "send", localapi.SendReq{Agent: ann, Room: "team", Text: "works without the page", To: []string{bea}})
@@ -62,8 +51,6 @@ func TestTheDaemonRunsWhenThePageCannotListen(t *testing.T) {
 		t.Fatalf("bea's inbox = %+v", es)
 	}
 
-	// A networking decision applies in place: the page stays off, the
-	// refusal and status keep their reason, and messages still work.
 	m.setNet(node.NetworkOn)
 	if err := m.c.Call(context.Background(), "ui", localapi.Empty{}, nil); err == nil ||
 		!strings.Contains(err.Error(), why) {
@@ -77,6 +64,5 @@ func TestTheDaemonRunsWhenThePageCannotListen(t *testing.T) {
 		t.Fatalf("bea's inbox after the networking decision = %+v", es)
 	}
 
-	// The daemon stops cleanly without the page.
 	m.stop()
 }

@@ -11,8 +11,6 @@ import (
 	"github.com/wallter/a2p2/internal/localapi"
 )
 
-// statusWithPeers runs a2p2 status against a daemon whose answer lists the
-// given peers, as if they were its other machines.
 func statusWithPeers(t *testing.T, peers []localapi.Peer) string {
 	t.Helper()
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
@@ -43,9 +41,6 @@ func statusWithPeers(t *testing.T, peers []localapi.Peer) string {
 	return out
 }
 
-// status says of a machine it has not heard from for more than
-// node.QuietAfter that it is not answering, since when, and what tries it
-// now; one it heard from lately is left as last heard.
 func TestStatusSaysAMachineThatIsNotAnsweringAndWhatTriesItNow(t *testing.T) {
 	far := strings.Repeat("cd", 32)
 	addr := "10.0.0.5:7443"
@@ -63,9 +58,6 @@ func TestStatusSaysAMachineThatIsNotAnsweringAndWhatTriesItNow(t *testing.T) {
 	}
 }
 
-// status says of a machine whose join waits for this machine's person that
-// it waits for the confirm, what the person must do, not of it answering
-// or not.
 func TestStatusSaysAMachineWhoseJoinWaitsWaitsForYourConfirm(t *testing.T) {
 	far := strings.Repeat("ef", 32)
 	peers := []localapi.Peer{{Node: far, Name: "far", WaitsConfirm: true,
@@ -76,10 +68,6 @@ func TestStatusSaysAMachineWhoseJoinWaitsWaitsForYourConfirm(t *testing.T) {
 	}
 }
 
-// status says of a machine this machine has not heard from since it joined
-// recently that it joined and has not been heard from yet; without Joined
-// (the daemon gives it only within node.RecentlyAdmittedFor of this
-// machine's confirmation), it says what it always has (D109).
 func TestStatusSaysAMachineRecentlyAdmittedJoinedAndNotHeardFromYet(t *testing.T) {
 	far := strings.Repeat("ab", 32)
 	addr := "10.0.0.5:7443"

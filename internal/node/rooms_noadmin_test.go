@@ -11,9 +11,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// floodAtFirstPosition has member c sign n entries at its first position,
-// each having seen parent, and gives them to a one by one. It returns the
-// count of each disposition and reason.
 func floodAtFirstPosition(t *testing.T, a, c *lnode, room, parent string, n int) map[string]int {
 	t.Helper()
 	counts := map[string]int{}
@@ -33,7 +30,6 @@ func floodAtFirstPosition(t *testing.T, a, c *lnode, room, parent string, n int)
 	return counts
 }
 
-// entryFor returns the id of a's entry of kind kind naming target.
 func entryFor(t *testing.T, a *lnode, room string, kind core.EntryKind, target string) string {
 	t.Helper()
 	for id, v := range a.r.rooms[room].ents {
@@ -54,12 +50,6 @@ func rowsByState(t *testing.T, a *lnode, room string) map[string]int {
 	return out
 }
 
-// A member never named in an admin grant signs 600 entries at its first
-// position. Each is invalid (members machine rule 4); the room keeps at
-// most MaxInvalidKept of them and takes none of the rest, keeps its own
-// three entries, and an admin's later add still applies.
-//
-// Requirements: T9, A4
 func TestEntriesOfAMemberNeverMadeAnAdminAreRefusedAndBounded(t *testing.T) {
 	a, _, room := twoAdmins(t)
 	c := newLNode(t, "c", a.clock)

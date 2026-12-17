@@ -61,7 +61,7 @@ func TestAgentStatusReportForAnUnknownLabelIsDroppedWithoutError(t *testing.T) {
 	e := newStatusEnv(t)
 	e.report(StatusReport{Agent: "nobody", State: StateWorking})
 	e.report(StatusReport{Agent: HumanLabel, State: StateWorking})
-	// eligibility is checked before the state: no error, even for a bad one
+
 	for _, who := range []string{"nobody", "human"} {
 		if err := e.s.ReportAgentStatus(context.Background(), StatusReport{Agent: who, State: "dancing"}); err != nil {
 			t.Fatalf("%s: %v", who, err)
@@ -147,7 +147,7 @@ func TestAgentStatusAWorkingAgentWithNoStateReportIsServedUnknown(t *testing.T) 
 	e.report(StatusReport{Agent: "alice", State: StateWorking})
 	at := *e.must("alice").StateAt
 	e.advance(DefaultStatusStale - time.Second)
-	// a metric report does not keep it alive
+
 	e.report(StatusReport{Agent: "alice", Context: &ContextReport{Used: ip(3)}})
 	if v := e.must("alice"); v.State != StateWorking {
 		t.Fatalf("early: %s", v.State)
@@ -192,7 +192,7 @@ func TestAgentStatusAnEndedEntryIsDroppedAfterADay(t *testing.T) {
 	if _, ok := e.get("alice"); !ok {
 		t.Fatal("dropped early")
 	}
-	e.report(StatusReport{Agent: "alice", Context: &ContextReport{Used: ip(1)}}) // a final metric, heard from
+	e.report(StatusReport{Agent: "alice", Context: &ContextReport{Used: ip(1)}})
 	e.advance(EndedKept - time.Second)
 	if _, ok := e.get("alice"); !ok {
 		t.Fatal("dropped 24 h after state_at though heard from since")
@@ -308,7 +308,7 @@ func TestAgentStatusTheBoardSurvivesANewSurface(t *testing.T) {
 	e := newStatusEnv(t)
 	board := e.s.board
 	e.report(StatusReport{Agent: "alice", State: StateWaiting})
-	// the daemon opens a new Surface for a networking change, over the same board
+
 	m := NewMachine(e.st, e.key, MachineOpts{Now: e.now})
 	r, err := OpenRooms(context.Background(), m)
 	if err != nil {
@@ -325,7 +325,7 @@ func TestAgentStatusTheBoardSurvivesANewSurface(t *testing.T) {
 
 func TestAgentStatusEntriesAndTheFullPreviewListStayBounded(t *testing.T) {
 	e := newStatusEnv(t)
-	big := strings.Repeat("\u202e", MaxLastRunes*2) // escapes to the longest text per rune
+	big := strings.Repeat("\u202e", MaxLastRunes*2)
 	sess := strings.Repeat("s", 200_000)
 	for i := 0; i < MaxStatusEntries+40; i++ {
 		l := fmt.Sprint("a", i)

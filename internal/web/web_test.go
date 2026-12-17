@@ -26,10 +26,9 @@ import (
 
 const tok = "test-token-123"
 
-// joinNet carries a join request straight to the admin's join server.
 type joinNet struct {
 	from  string
-	key   *core.PublicKey // what the TLS handshake would prove to the admin
+	key   *core.PublicKey
 	admin **node.JoinServer
 	id    *string
 }
@@ -56,8 +55,6 @@ type env struct {
 	ss   *Sessions
 }
 
-// testSessions are a page's sessions with tok already signed in, so that
-// tests call the API as the page does after it traded a link's code.
 func testSessions() *Sessions {
 	ss := NewSessions()
 	ss.add(hashOf(tok), session{run: random(16)})
@@ -74,8 +71,6 @@ func open(t testing.TB, seed byte, peer *env) *env {
 	return openOn(t, st, seed, peer)
 }
 
-// restart opens e's machine again over its store, as a restarted daemon
-// does: no room has been checked with another member since.
 func (e *env) restart(t *testing.T) *env { return openOn(t, e.st, e.seed, e.peer) }
 
 func openOn(t testing.TB, st *store.Store, seed byte, peer *env) *env {
@@ -105,8 +100,6 @@ func openOn(t testing.TB, st *store.Store, seed byte, peer *env) *env {
 
 func setup(t *testing.T) *env { return open(t, 1, nil) }
 
-// setupFiles is one machine with attachments, a room "team" and an agent
-// alice, as the daemon assembles them (node.NewFiles before OpenSurface).
 func setupFiles(t *testing.T) (*env, string) {
 	t.Helper()
 	ctx := context.Background()
@@ -137,8 +130,6 @@ func setupFiles(t *testing.T) (*env, string) {
 	return e, e.agent(t, "alice")
 }
 
-// sendFile has alice send body as a file named name to room team and
-// returns the request the person is asked to decide, as the page loads it.
 func (e *env) sendFile(t *testing.T, alice, name, body string) localapi.Request {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), name)
@@ -158,7 +149,6 @@ func (e *env) sendFile(t *testing.T, alice, name, body string) localapi.Request 
 	return st.Requests[0]
 }
 
-// approve decides q from the page and returns the message written.
 func (e *env) approve(t *testing.T, q localapi.Request) string {
 	t.Helper()
 	c, b := e.do(t, "POST", "/api/confirm", map[string]any{"id": q.ID, "approve": true, "text": q.Text, "terms": q.Terms}, origin)
@@ -169,10 +159,6 @@ func (e *env) approve(t *testing.T, q localapi.Request) string {
 	return cf.Effect
 }
 
-// shown loads the room's history as the page does to render it: the
-// reading path that records the messages as shown to the person without
-// marking them seen. On the author's machine the person's id may fetch a
-// file only after that (DESIGN 12, fix-files-b 6).
 func (e *env) shown(t *testing.T) {
 	t.Helper()
 	if c, b := e.do(t, "GET", "/api/history?room=team", nil, nil); c != 200 {
@@ -377,7 +363,7 @@ func TestQuestionAnswerFlow(t *testing.T) {
 func TestHostileStringsAreInert(t *testing.T) {
 	e := setup(t)
 	evil := "<img src=x onerror=alert(1)>"
-	_, _ = e.s.Register(e.ctx, "test", evil, "") // cleaned into a label; either way inert
+	_, _ = e.s.Register(e.ctx, "test", evil, "")
 	if c, _ := e.do(t, "POST", "/api/send", map[string]any{"room": "local", "text": evil}, nil); c != 200 {
 		t.Fatalf("send: %d", c)
 	}
@@ -419,8 +405,6 @@ func TestNoUnsafeDOMSinks(t *testing.T) {
 	}
 }
 
-// joinRequest makes the joiner accept an invite to room, so that a request
-// waits for the admin's person.
 func joinRequest(t *testing.T, admin, joiner *env, room, role string) {
 	t.Helper()
 	inv, err := admin.s.Invite(admin.ctx, room, role, false)
@@ -436,7 +420,6 @@ func joinRequest(t *testing.T, admin, joiner *env, room, role string) {
 	}
 }
 
-// origin sets the page's own Origin, as a fetch from the page does.
 func origin(r *http.Request) { r.Header.Set("Origin", "http://"+r.Host) }
 
 func TestPageApprovesAndDeclinesRequestsNamingExactlyWhatIsApproved(t *testing.T) {
@@ -454,7 +437,7 @@ func TestPageApprovesAndDeclinesRequestsNamingExactlyWhatIsApproved(t *testing.T
 		t.Fatalf("requests = %+v alerts = %+v", st.Requests, st.Alerts)
 	}
 	q := st.Requests[0]
-	// A decision needs the page's exact Origin: none, or another, decides nothing.
+
 	if c, b := admin.do(t, "POST", "/api/confirm", map[string]any{"id": q.ID, "approve": true, "text": q.Text}, nil); c != 400 {
 		t.Fatalf("confirm without an Origin: %d %s", c, b)
 	}
@@ -468,7 +451,7 @@ func TestPageApprovesAndDeclinesRequestsNamingExactlyWhatIsApproved(t *testing.T
 	if c, b := admin.do(t, "POST", "/api/confirm", map[string]any{"id": "nope", "approve": true, "text": q.Text}, origin); c != 400 {
 		t.Fatalf("confirm of nothing: %d %s", c, b)
 	}
-	// Without the text shown, neither an approval nor a decline decides.
+
 	for _, approve := range []bool{true, false} {
 		if c, b := admin.do(t, "POST", "/api/confirm", map[string]any{"id": q.ID, "approve": approve}, origin); c != 400 ||
 			!strings.Contains(string(b), "text") {
@@ -480,7 +463,7 @@ func TestPageApprovesAndDeclinesRequestsNamingExactlyWhatIsApproved(t *testing.T
 	if c != 200 || json.Unmarshal(b, &cf) != nil || cf.State != store.RequestApproved {
 		t.Fatalf("approve: %d %s", c, b)
 	}
-	// Decided, it is no longer waiting: a retry of either decision decides nothing.
+
 	for _, approve := range []bool{true, false} {
 		if c, b := admin.do(t, "POST", "/api/confirm", map[string]any{"id": q.ID, "approve": approve, "text": q.Text}, origin); c != 400 ||
 			!strings.Contains(string(b), "no such request is waiting") {
@@ -502,11 +485,6 @@ func TestPageApprovesAndDeclinesRequestsNamingExactlyWhatIsApproved(t *testing.T
 	}
 }
 
-// TestPageAsksASecondApprovalBeforeSigningWhenNotCaughtUp: after a restart
-// with another member in the room, an approval that would sign answers
-// reason not_caught_up and decides nothing; the page shows the warning
-// (the same text as node.NotCaughtUpWarning) and only the second, explicit
-// approval (not_caught_up_ok) signs, which is recorded with the request.
 func TestPageAsksASecondApprovalBeforeSigningWhenNotCaughtUp(t *testing.T) {
 	admin := setup(t)
 	room, err := admin.s.CreateRoom(admin.ctx, "team")
@@ -546,8 +524,6 @@ func TestPageAsksASecondApprovalBeforeSigningWhenNotCaughtUp(t *testing.T) {
 	}
 }
 
-// The page names a copy report and a text state in the words a2p2 trace
-// uses (cmd/a2p2 copyReportWords and textWords, asserted there).
 func TestPageTraceUsesTheCLIWords(t *testing.T) {
 	b, _ := assets.ReadFile("static/app.js")
 	for _, want := range []string{
@@ -561,8 +537,6 @@ func TestPageTraceUsesTheCLIWords(t *testing.T) {
 	}
 }
 
-// The browser's request for an icon is answered empty, not 404, with the
-// page's headers.
 func TestTheIconRequestIsAnsweredEmpty(t *testing.T) {
 	e := setup(t)
 	code, body := e.do(t, "GET", "/favicon.ico", nil, nil)
@@ -571,11 +545,6 @@ func TestTheIconRequestIsAnsweredEmpty(t *testing.T) {
 	}
 }
 
-// Requirements: U1, U2. The page's level line for an agent, rendered from
-// the page's own state endpoint: the raw /api/state JSON is read with the
-// fields and the rule of app.js (which the test checks it still uses), for
-// one agent with opposite levels in two rooms, before and after one
-// changes.
 func TestPageRendersOneAgentsOppositeLevelsInTwoRoomsFromItsState(t *testing.T) {
 	e := setup(t)
 	bob := e.agent(t, "bob")
@@ -623,8 +592,7 @@ func TestPageRendersOneAgentsOppositeLevelsInTwoRoomsFromItsState(t *testing.T) 
 		if len(words) == 0 {
 			return "level all in every room"
 		}
-		// The page keeps the state's order, which follows room ids; sort
-		// so the expected line does not depend on random ids.
+
 		sort.Strings(words)
 		return "level " + strings.Join(words, ", ") + "; other rooms: all"
 	}
@@ -645,8 +613,6 @@ func TestPageRendersOneAgentsOppositeLevelsInTwoRoomsFromItsState(t *testing.T) 
 	}
 }
 
-// Requirements: U1, A3. The page shows each local agent's level per room,
-// and the person reads the whole room whatever any agent's level is.
 func TestPageShowsAgentLevelsAndThePersonReadsEverything(t *testing.T) {
 	e := setup(t)
 	bob := e.agent(t, "bob")
@@ -672,7 +638,6 @@ func TestPageShowsAgentLevelsAndThePersonReadsEverything(t *testing.T) {
 	}
 }
 
-// get is a GET with the page's token that also returns the headers.
 func (e *env) get(t *testing.T, path string) (*http.Response, []byte) {
 	t.Helper()
 	req, _ := http.NewRequest("GET", e.srv.URL+path, nil)
@@ -690,8 +655,6 @@ func fileURL(room, msg, sha string) string {
 	return "/api/file?" + url.Values{"room": {room}, "msg": {msg}, "sha": {sha}}.Encode()
 }
 
-// The new routes keep every check of the others: the token, the Host and
-// the Origin.
 func TestFileRoutesRefuseWithoutTokenWithForeignOriginAndBadHost(t *testing.T) {
 	e, alice := setupFiles(t)
 	body := "abc"
@@ -717,7 +680,7 @@ func TestFileRoutesRefuseWithoutTokenWithForeignOriginAndBadHost(t *testing.T) {
 			t.Errorf("%s with a bad host: %d", rt.path, c)
 		}
 	}
-	// A setting changed with the token but not from the page's exact Origin is refused.
+
 	if c, b := e.do(t, "POST", "/api/room-files", map[string]string{"room": "team", "mode": "keep"}, nil); c != 400 {
 		t.Errorf("room-files without the page's Origin: %d %s", c, b)
 	}
@@ -726,8 +689,6 @@ func TestFileRoutesRefuseWithoutTokenWithForeignOriginAndBadHost(t *testing.T) {
 	}
 }
 
-// L1, P3: the page lists an agent's send with files with every term the
-// CLI shows, and approving it there writes the message with its file.
 func TestThePageListsASendWithFilesWithEveryTermAndApprovesIt(t *testing.T) {
 	e, alice := setupFiles(t)
 	body := "line one\nline two\n"
@@ -752,7 +713,7 @@ func TestThePageListsASendWithFilesWithEveryTermAndApprovesIt(t *testing.T) {
 	if f := h.Entries[0].Files[0]; f.Name != "build.log" || f.Size != int64(len(body)) || f.SHA384 != shaOf(body) || f.State != node.FileStateHere {
 		t.Fatalf("history file = %+v", f)
 	}
-	// The page shows the same terms as a2p2 confirm (cmd/a2p2 printSendTerms).
+
 	js, _ := assets.ReadFile("static/app.js")
 	for _, want := range []string{`r.kind === "send_files"`, "everyone in the room (", "the author of message ",
 		"the replacement keeps its recipients and has only the files listed here", "r.body", "reply_author", "terms: r.terms", "kept from the message replaced", "r.terms", "f.path", "f.sha384",
@@ -763,8 +724,6 @@ func TestThePageListsASendWithFilesWithEveryTermAndApprovesIt(t *testing.T) {
 	}
 }
 
-// F3, PROTOCOL 10.8: a file here is handed to the person as an attachment
-// with a safe type and exactly its bytes, never to be rendered.
 func TestTheFileRouteServesAHereFileAsAnAttachmentWithItsExactBytes(t *testing.T) {
 	e, alice := setupFiles(t)
 	body := "<html><script>alert(1)</script>\x00\xff"
@@ -785,12 +744,11 @@ func TestTheFileRouteServesAHereFileAsAnAttachmentWithItsExactBytes(t *testing.T
 			t.Errorf("%s = %q, want %q", k, got, v)
 		}
 	}
-	// Without the message, the file is found by its hash alone.
+
 	if resp, b := e.get(t, fileURL("", "", shaOf(body))); resp.StatusCode != 200 || string(b) != body {
 		t.Fatalf("by hash: %d %q", resp.StatusCode, b)
 	}
-	// An earlier copy changed on disk is not reused: the fetch writes a
-	// fresh copy, verified, and that is what is served.
+
 	res, err := e.s.Fetch(e.ctx, e.s.HumanID(), "team", shaOf(body), msg, 0)
 	if err != nil || res.State != node.FetchHere {
 		t.Fatalf("fetch: %+v %v", res, err)
@@ -801,8 +759,7 @@ func TestTheFileRouteServesAHereFileAsAnAttachmentWithItsExactBytes(t *testing.T
 	if resp, b := e.get(t, fileURL("team", msg, shaOf(body))); resp.StatusCode != 200 || string(b) != body {
 		t.Fatalf("after an earlier copy was changed: %d %q", resp.StatusCode, b)
 	}
-	// The copy the fetch hands the page, changed before the page opens
-	// it, is not served: the page's own snapshot and hash refuse it.
+
 	fileHook = func(stage, path string) {
 		if stage == "fetched" {
 			_ = os.WriteFile(path, []byte("tampered"), 0o600)
@@ -815,10 +772,6 @@ func TestTheFileRouteServesAHereFileAsAnAttachmentWithItsExactBytes(t *testing.T
 	}
 }
 
-// PROTOCOL 10.8: the bytes served are a snapshot verified before a byte
-// is sent. A copy changed in place (same size) after it was opened is
-// refused with 404; one changed after the snapshot was verified does not
-// change what is served. No snapshot is left behind.
 func TestADownloadRacedWithAChangeServesOnlyVerifiedBytes(t *testing.T) {
 	e, alice := setupFiles(t)
 	t.Cleanup(func() { fileHook = func(string, string) {} })
@@ -861,15 +814,12 @@ func TestADownloadRacedWithAChangeServesOnlyVerifiedBytes(t *testing.T) {
 	}
 }
 
-// F1, PROTOCOL 10.6: a file whose state is not here is not served; the
-// page is told the state. A file no message lists is refused, and so is
-// one whose message the page never showed.
 func TestTheFileRouteDoesNotServeAFileThatIsNotHere(t *testing.T) {
 	e, alice := setupFiles(t)
 	body := "old bytes"
 	msg := e.approve(t, e.sendFile(t, alice, "a.txt", body))
 	e.shown(t)
-	// A replacement without files: the file belongs to a version that lost.
+
 	if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Replaces: msg, Text: "no file now"}); err != nil {
 		t.Fatal(err)
 	}
@@ -885,8 +835,7 @@ func TestTheFileRouteDoesNotServeAFileThatIsNotHere(t *testing.T) {
 	if resp, _ := e.get(t, fileURL("team", msg, "nothex")); resp.StatusCode != 400 {
 		t.Fatalf("a bad hash: %d", resp.StatusCode)
 	}
-	// A file here whose message the page has not shown is refused, on the
-	// author's machine too; once shown, the same request serves it.
+
 	unseen := "never shown"
 	msg2 := e.approve(t, e.sendFile(t, alice, "b.txt", unseen))
 	if resp, b := e.get(t, fileURL("team", msg2, shaOf(unseen))); resp.StatusCode != 400 ||
@@ -899,9 +848,6 @@ func TestTheFileRouteDoesNotServeAFileThatIsNotHere(t *testing.T) {
 	}
 }
 
-// Finding 5: the page's approval of a send with files carries the terms
-// the card showed, and the whole text is on the card; without the terms,
-// or with others, nothing is sent.
 func TestThePageApprovesASendWithFilesOnlyWithTheTermsItShowed(t *testing.T) {
 	e, alice := setupFiles(t)
 	q := e.sendFile(t, alice, "a.txt", "abc")
@@ -919,7 +865,6 @@ func TestThePageApprovesASendWithFilesOnlyWithTheTermsItShowed(t *testing.T) {
 	e.approve(t, q)
 }
 
-// The room's files setting is shown from state and changed from the page.
 func TestThePageReadsAndSetsTheRoomsFilesSetting(t *testing.T) {
 	e, alice := setupFiles(t)
 	team := func() *localapi.RoomFiles {
@@ -941,7 +886,7 @@ func TestThePageReadsAndSetsTheRoomsFilesSetting(t *testing.T) {
 	if c, b := e.do(t, "POST", "/api/room-files", map[string]string{"room": "team"}, nil); c != 200 || !strings.Contains(string(b), `"mode":"keep"`) {
 		t.Fatalf("read: %d %s", c, b)
 	}
-	// Staged bytes count while the send waits for the person.
+
 	e.sendFile(t, alice, "a.txt", "abc")
 	if f := team(); f == nil || f.Mode != store.FilesKeep || f.Held != 3 {
 		t.Fatalf("state files after a send = %+v", f)
@@ -954,8 +899,6 @@ func TestThePageReadsAndSetsTheRoomsFilesSetting(t *testing.T) {
 	}
 }
 
-// PROTOCOL 10.8: the name a download offers has no quotes, controls,
-// format characters or slashes, and is percent-encoded for filename*.
 func TestADownloadNameIsSanitisedAndPercentEncoded(t *testing.T) {
 	for in, want := range map[string]string{
 		"report.txt":             "report.txt",
@@ -979,8 +922,6 @@ func TestADownloadNameIsSanitisedAndPercentEncoded(t *testing.T) {
 	}
 }
 
-// BenchmarkStateBacklog measures a dashboard refresh without HTTP or JSON
-// encoding. Every fifth message goes directly to the person.
 func BenchmarkStateBacklog(b *testing.B) {
 	e := open(b, 1, nil)
 	a := e.agent(b, "alice")
@@ -1037,8 +978,6 @@ func TestConsoleKeepsPendingFilesOutsideSelectedRoom(t *testing.T) {
 	check(selected.Questions, pending, "details")
 }
 
-// BenchmarkStateRooms measures a complete console poll including JSON.
-// The decision history grows independently of the current pending list.
 func BenchmarkStateRooms(b *testing.B) {
 	for _, count := range []int{1, 24} {
 		b.Run(strconv.Itoa(count), func(b *testing.B) {
@@ -1074,7 +1013,6 @@ func BenchmarkStateRooms(b *testing.B) {
 	}
 }
 
-// Requirements: A3
 func TestConsoleKeepsRequestOrderAndInviteDeadlinesAcrossRooms(t *testing.T) {
 	admin := setup(t)
 	a, err := admin.s.CreateRoom(admin.ctx, "alpha")
@@ -1105,7 +1043,6 @@ func TestConsoleKeepsRequestOrderAndInviteDeadlinesAcrossRooms(t *testing.T) {
 	}
 }
 
-// Requirements: A3
 func TestConsoleOmitsAgentWorkingDirectories(t *testing.T) {
 	e := setup(t)
 	dir := t.TempDir()

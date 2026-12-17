@@ -1,9 +1,5 @@
 package peer
 
-// Group B of the 2026-11-25 review over real TLS on loopback: the
-// "connected in" record (F25) and what a member's addresses make this
-// machine dial (F5, F54).
-
 import (
 	"context"
 	"net"
@@ -17,8 +13,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// inRec is a machine's peer handler that knows its members and records
-// every key the listener reports as connected in.
 type inRec struct {
 	dbH
 	r    *node.Rooms
@@ -38,11 +32,6 @@ func (h *inRec) count(n string) int {
 	return h.keys[n]
 }
 
-// F25: keys that share no room here were recorded as connected in, and
-// a flood of fresh ones pushed the members out of the record (it keeps
-// 1,024). Now a stranger's request is not recorded at all; a member's is.
-//
-// Requirements: N1
 func TestOverTLSAStrangersRequestIsNotRecordedAsConnectedIn(t *testing.T) {
 	a, b := newPM(t, "a", true), newPM(t, "b", true)
 	group(t, a, b)
@@ -68,8 +57,6 @@ func TestOverTLSAStrangersRequestIsNotRecordedAsConnectedIn(t *testing.T) {
 	}
 }
 
-// counter is a loopback listener that records the client address of each
-// connection it accepts, and closes it.
 type counter struct {
 	ln   net.Listener
 	mu   sync.Mutex
@@ -99,11 +86,6 @@ func newCounter(t *testing.T) *counter {
 	return c
 }
 
-// none says that no connection reached c before now, strictly: it makes a
-// control connection, waits until that very connection is accepted (a
-// connection made earlier is accepted before it), and then reports
-// whether it is the only one. One forbidden connection counted before the
-// call makes it false.
 func (c *counter) none(t *testing.T) bool {
 	t.Helper()
 	conn, err := net.Dial("tcp", c.ln.Addr().String())
@@ -122,8 +104,6 @@ func (c *counter) none(t *testing.T) bool {
 	return len(c.from) == 1
 }
 
-// The strict helper is strict: one connection before the call makes it
-// say so (before, a count that was already 1 passed).
 func TestTheNoConnectionHelperFailsAfterOneForbiddenConnection(t *testing.T) {
 	c := newCounter(t)
 	conn, err := net.Dial("tcp", c.ln.Addr().String())
@@ -139,11 +119,6 @@ func TestTheNoConnectionHelperFailsAfterOneForbiddenConnection(t *testing.T) {
 	}
 }
 
-// F5, F54: an address this machine's book holds for a member on another
-// machine's word (here as a past version stored it) that is on loopback
-// is never dialled: the pull goes on to the member's real address, and
-// the loopback port never sees a connection. A name another machine gave
-// that resolves to loopback is not dialled either.
 func TestOverTLSAnAddressOnLoopbackFromAnotherMachinesWordIsNeverDialled(t *testing.T) {
 	a, b := newPM(t, "a", true), newPM(t, "b", true)
 	room := group(t, a, b)
@@ -165,7 +140,7 @@ func TestOverTLSAnAddressOnLoopbackFromAnotherMachinesWordIsNeverDialled(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	book.Learn(a.node(), []string{a.addr}, time.Time{}) // the invite b's person accepted named a here
+	book.Learn(a.node(), []string{a.addr}, time.Time{})
 	if h := book.Held(a.node()); len(h) != 1 || h[0].Addr != probe.ln.Addr().String() {
 		t.Fatalf("held and not dialled: %+v", h)
 	}
@@ -188,23 +163,16 @@ func TestOverTLSAnAddressOnLoopbackFromAnotherMachinesWordIsNeverDialled(t *test
 	}
 }
 
-// The review of D71 (point 2): a member whose request arrives over
-// loopback is not on this computer for that (behind a tunnel or a reverse
-// proxy on this machine, every member's request arrives over loopback),
-// so the loopback address it gives for itself is never dialled, nor one
-// listed for it by a member reached over loopback. Public paths only, so
-// it runs against the parent commit, where it fails.
 func TestOverTLSAMembersOwnLoopbackAddressIsNeverDialledHoweverItConnected(t *testing.T) {
 	a, b, c := newPM(t, "a", true), newPM(t, "b", false), newPM(t, "c", false)
 	room := group(t, a, b, c)
 	own, listed := newCounter(t), newCounter(t)
-	// b gives a loopback address of its choice for itself, over loopback.
+
 	bx := node.NewExchange(b.r, b.cl, node.ExchangeOpts{Book: b.book, Addrs: []string{own.ln.Addr().String()}})
 	if _, err := bx.Pull(bg, room, a.node(), node.PullOpts{}); err != nil {
 		t.Fatal(err)
 	}
-	// c does the same; then b, which reached a over loopback, asks a for
-	// the room's peers, and a lists c there if it kept it.
+
 	cx := node.NewExchange(c.r, c.cl, node.ExchangeOpts{Book: c.book, Addrs: []string{listed.ln.Addr().String()}})
 	if _, err := cx.Pull(bg, room, a.node(), node.PullOpts{}); err != nil {
 		t.Fatal(err)
@@ -223,13 +191,9 @@ func TestOverTLSAMembersOwnLoopbackAddressIsNeverDialledHoweverItConnected(t *te
 	}
 }
 
-// The honest case: two machines on one computer, as the demo runs. b
-// joined through a's invite, which names a's loopback address: b dials it
-// as given, and a, which never dials b's loopback address, gets b's
-// messages from b's own requests. Both run the scheduler, as daemons do.
 func TestOverTLSTwoMachinesOnOneComputerWorkThroughTheInvitesAddress(t *testing.T) {
 	a, b := newPM(t, "a", true), newPM(t, "b", true)
-	room := group(t, a, b) // b knows a from the invite
+	room := group(t, a, b)
 	runSched(t, a, b)
 	fromB, fromA := b.send(room, "from b", false), a.send(room, "from a", false)
 	within(t, "both messages on both machines", func() bool {
@@ -243,10 +207,6 @@ func TestOverTLSTwoMachinesOnOneComputerWorkThroughTheInvitesAddress(t *testing.
 	}
 }
 
-// Three machines on one computer, where only the inviter's address came
-// from an invite: b and c never dial each other's loopback addresses,
-// and each one's messages reach the other through a, the machine both
-// joined.
 func TestOverTLSThreeMachinesOnOneComputerReachEachOtherThroughTheInviter(t *testing.T) {
 	a, b, c := newPM(t, "a", true), newPM(t, "b", true), newPM(t, "c", true)
 	room := group(t, a, b, c)
@@ -263,9 +223,6 @@ func TestOverTLSThreeMachinesOnOneComputerReachEachOtherThroughTheInviter(t *tes
 	}
 }
 
-// The review of D71 (point 5): a file transfer asks the same question as
-// a pull. A stored address the rule refuses is not one the file client
-// can dial, so the listener asks the author to upload instead.
 func TestAFileClientCannotDialAStoredAddressThatThePullsRefuse(t *testing.T) {
 	ctx := context.Background()
 	st, err := store.Open(t.TempDir() + "/a2p2.db")
@@ -286,15 +243,12 @@ func TestAFileClientCannotDialAStoredAddressThatThePullsRefuse(t *testing.T) {
 	if NewFileClient(pc).CanDial(n) {
 		t.Fatal("a refused stored address counts as one the file client can dial")
 	}
-	book.Learn(n, []string{"127.0.0.1:7423"}, time.Time{}) // an invite gives it
+	book.Learn(n, []string{"127.0.0.1:7423"}, time.Time{})
 	if !NewFileClient(pc).CanDial(n) {
 		t.Fatal("an invite's address cannot be dialled")
 	}
 }
 
-// The budget for unverified addresses is per peer too: one member's
-// addresses spend at most its share, and another member's new address is
-// still tried.
 func TestOverTLSOneMembersUnverifiedAddressesDoNotSpendAnothersDials(t *testing.T) {
 	cl := NewPullClient(newID(t), node.NewAddrBook())
 	t.Cleanup(cl.Close)
@@ -322,12 +276,10 @@ func portOf(ln net.Listener) string {
 	return p
 }
 
-// A dial the machine's budget refuses gives back the token it took of the
-// member's share, so that share is spent only on dials made.
 func TestADialTheMachinesBudgetRefusesCostsTheMemberNothing(t *testing.T) {
 	book := node.NewAddrBook()
 	peer := newID(t).NodeID()
-	book.Listed(peer, []string{"192.0.2.1:7423"}, time.Now()) // never verified, and never dialled here
+	book.Listed(peer, []string{"192.0.2.1:7423"}, time.Now())
 	cl := NewPullClient(newID(t), book)
 	t.Cleanup(cl.Close)
 	for {

@@ -11,8 +11,6 @@ import (
 
 func headEpoch(i int) string { return fmt.Sprintf("%016x", 0x1000+i) }
 
-// An author's unlinked streams are heads; the seventeenth is refused with
-// its own outcome and a record that links the heads it follows still fits.
 func TestAnAuthorCannotHoldMoreHeadsThanAGrantCarries(t *testing.T) {
 	s, _ := openTest(t)
 	a := testKey("a")
@@ -24,9 +22,8 @@ func TestAnAuthorCannotHoldMoreHeadsThanAGrantCarries(t *testing.T) {
 	}
 	extra := mk(t, a, core.RecordFields{Epoch: headEpoch(99)})
 	wantOutcome(t, put(t, s, extra, t0), OutcomeTooManyHeads)
-	wantOutcome(t, put(t, s, extra, t0), OutcomeTooManyHeads) // still refused, nothing stored
+	wantOutcome(t, put(t, s, extra, t0), OutcomeTooManyHeads)
 
-	// a stream that links every head replaces them all
 	var links []core.Link
 	for i, r := range firsts {
 		links = append(links, core.Link{Epoch: headEpoch(i), Seq: 1, ID: r.ID()})
@@ -35,14 +32,10 @@ func TestAnAuthorCannotHoldMoreHeadsThanAGrantCarries(t *testing.T) {
 	wantOutcome(t, put(t, s, join, t0), OutcomeStored)
 	wantOutcome(t, put(t, s, extra, t0), OutcomeStored)
 
-	// another author is counted on its own
 	b := testKey("b")
 	wantOutcome(t, put(t, s, mk(t, b, core.RecordFields{Epoch: headEpoch(0)}), t0), OutcomeStored)
 }
 
-// A chain of linked streams has one head, but growing a stream that was
-// linked at its end makes it a head again: that cannot be used to pass the
-// bound either.
 func TestGrowingLinkedStreamsCannotPassTheHeadBound(t *testing.T) {
 	s, _ := openTest(t)
 	a := testKey("a")
@@ -55,10 +48,10 @@ func TestGrowingLinkedStreamsCannotPassTheHeadBound(t *testing.T) {
 		}
 		prev = mk(t, a, f)
 		firsts = append(firsts, prev)
-		wantOutcome(t, put(t, s, prev, t0), OutcomeStored) // one head throughout
+		wantOutcome(t, put(t, s, prev, t0), OutcomeStored)
 	}
 	stored, refused := 0, 0
-	for i, r := range firsts[:len(firsts)-1] { // each linked at its end: growing makes a head
+	for i, r := range firsts[:len(firsts)-1] {
 		next := mk(t, a, core.RecordFields{Epoch: headEpoch(i), Seq: 2, Prev: r.ID(), Text: "tail"})
 		switch put(t, s, next, t0) {
 		case OutcomeStored:
@@ -74,7 +67,6 @@ func TestGrowingLinkedStreamsCannotPassTheHeadBound(t *testing.T) {
 	}
 }
 
-// A home of version 25 gets the linked positions of the records it holds.
 func TestTheHeadStepReadsLinksOfHeldFirstRecords(t *testing.T) {
 	s, path := openTest(t)
 	a := testKey("a")
@@ -108,11 +100,8 @@ func TestTheHeadStepReadsLinksOfHeldFirstRecords(t *testing.T) {
 	}
 }
 
-// A first record may link an earlier position and the tip of one stream.
-// The tip decides whether the stream stops being a head, whichever of the
-// two links sorts first.
 func TestAMergeLinkingAnEarlierPositionAndTheTipOfOneStreamCoversIt(t *testing.T) {
-	seen := map[bool]bool{} // the earlier position's id sorts first, or not
+	seen := map[bool]bool{}
 	for i := 0; len(seen) < 2 && i < 64; i++ {
 		s, _ := openTest(t)
 		a := testKey("a")
@@ -120,7 +109,7 @@ func TestAMergeLinkingAnEarlierPositionAndTheTipOfOneStreamCoversIt(t *testing.T
 		e2 := mk(t, a, core.RecordFields{Epoch: headEpoch(0), Seq: 2, Prev: e1.ID(), Text: "two"})
 		wantOutcome(t, put(t, s, e1, t0), OutcomeStored)
 		wantOutcome(t, put(t, s, e2, t0), OutcomeStored)
-		for j := 1; j < MaxHeadsPerAuthor; j++ { // 16 heads with the first stream
+		for j := 1; j < MaxHeadsPerAuthor; j++ {
 			wantOutcome(t, put(t, s, mk(t, a, core.RecordFields{Epoch: headEpoch(j)}), t0), OutcomeStored)
 		}
 		seen[e1.ID() < e2.ID()] = true
@@ -133,7 +122,6 @@ func TestAMergeLinkingAnEarlierPositionAndTheTipOfOneStreamCoversIt(t *testing.T
 	}
 }
 
-// The step from 25 reads the links of many first records in one pass.
 func TestTheHeadStepOfAHomeWithTenThousandStreamsIsOnePass(t *testing.T) {
 	s, path := openTest(t)
 	const n = 10000
@@ -171,9 +159,7 @@ func TestTheHeadStepOfAHomeWithTenThousandStreamsIsOnePass(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s2.Close()
-	// One pass: the links are grouped once and each stream is found by its
-	// key. A wall-clock bound would fail under the race detector, which
-	// slows the pure-Go SQLite many times over.
+
 	rows, err := s2.db.Query("EXPLAIN QUERY PLAN " + headsStep[strings.Index(headsStep, "WITH"):])
 	if err != nil {
 		t.Fatal(err)
@@ -198,9 +184,6 @@ func TestTheHeadStepOfAHomeWithTenThousandStreamsIsOnePass(t *testing.T) {
 	}
 }
 
-// A home of schema 25 that holds more heads of one author than the bound
-// (the bound is new at 26) keeps them through the step; they are not
-// dropped, and the new bound refuses only further growth.
 func TestAHomeOfVersion25WithManyHeadsKeepsThemThroughTheStep(t *testing.T) {
 	s, path := openTest(t)
 	a := testKey("a")

@@ -1,9 +1,5 @@
 package node
 
-// The scheduler (sched.go) over the in-memory transport with a fake
-// clock: every timer of the scheduler and every hold of a waiting pull at
-// a server runs on it, so fake minutes pass in real milliseconds.
-
 import (
 	"context"
 	"crypto/sha256"
@@ -19,17 +15,12 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// The scheduler tests run in a synctest bubble: time.Now and time.After
-// are the bubble's fake clock, which moves only when every goroutine of the
-// test is blocked, so fake minutes pass in real milliseconds and "nothing
-// is moving" is synctest.Wait, not a wall-clock pause.
 type fakeClock struct{}
 
 func newFakeClock() *fakeClock                            { return &fakeClock{} }
 func (*fakeClock) Now() time.Time                         { return time.Now() }
 func (*fakeClock) After(d time.Duration) <-chan time.Time { return time.After(d) }
 
-// sent is one request as a requester sent it.
 type sent struct {
 	from, to, room string
 	wait           int64
@@ -37,28 +28,19 @@ type sent struct {
 	at             time.Time
 }
 
-// recNet records every request on a memNet before passing it on.
 type recNet struct {
 	*memNet
 	clock *fakeClock
 	mu    sync.Mutex
 	log   []sent
 	done  int
-	// limit, above 0, stalls every request after that many (until its
-	// context ends), so a scheduler that spins cannot spin for ever.
+
 	limit int
-	// oneWay, above 0, is each leg's delay: fake time passes before a
-	// request reaches the server and again before its answer reaches the
-	// requester (an answer whose context ends on the way back is lost,
-	// though the server applied its request).
+
 	oneWay time.Duration
-	// refuse, if set and it returns an error, refuses a request with it
-	// before it reaches the server.
+
 	refuse func(from, to string, q *PullRequest) error
-	// inflight and peak count, per requester and peer, requests sent and
-	// not yet admitted as the listener counts them (internal/peer: until
-	// answered, or for one with wait_ms until it is held, here when it
-	// arrives), and the most at once.
+
 	inflight, peak map[[2]string]int
 }
 
@@ -110,7 +92,7 @@ func (l *recLink) Pull(ctx context.Context, peer string, q *PullRequest) (*PullR
 		return nil, err
 	}
 	if q.WaitMS > 0 {
-		admitted() // held at the peer
+		admitted()
 	}
 	if refuse != nil {
 		if err := refuse(l.from, peer, q); err != nil {
@@ -135,14 +117,11 @@ func (n *recNet) sent() []sent {
 	return slices.Clone(n.log)
 }
 
-// settle waits until every goroutine of the test is blocked: nothing can
-// move without the clock.
 func (n *recNet) settle(t *testing.T) {
 	t.Helper()
 	synctest.Wait()
 }
 
-// run lets d of fake time pass, every timer due in it firing in order.
 func (n *recNet) run(t *testing.T, d time.Duration) {
 	t.Helper()
 	synctest.Wait()
@@ -150,7 +129,6 @@ func (n *recNet) run(t *testing.T, d time.Duration) {
 	synctest.Wait()
 }
 
-// snode is a machine on the fake clock with its exchange on a recNet.
 type snode struct {
 	t    *testing.T
 	name string
@@ -184,8 +162,6 @@ func newSNode(t *testing.T, name string, net *recNet) *snode {
 	return n
 }
 
-// sgroup makes a room on admin with the others admitted with history and
-// handed the log (as a join would).
 func sgroup(t *testing.T, admin *snode, others ...*snode) string {
 	t.Helper()
 	ctx := context.Background()
@@ -194,7 +170,7 @@ func sgroup(t *testing.T, admin *snode, others ...*snode) string {
 		t.Fatal(err)
 	}
 	for _, o := range others {
-		q, err := proposeAnyKnown(admin.r, ctx, room, Change{Kind: core.EntryAdd, Target: o.id, Name: o.name, History: true}) // test only: no join exchange
+		q, err := proposeAnyKnown(admin.r, ctx, room, Change{Kind: core.EntryAdd, Target: o.id, Name: o.name, History: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -219,8 +195,6 @@ func sgroup(t *testing.T, admin *snode, others ...*snode) string {
 
 func newRecNet() *recNet { return &recNet{memNet: newMemNet(), clock: newFakeClock()} }
 
-// schedule runs the scheduler of each of ns on the fake clock, with jitter
-// fixed at its middle (no jitter), until the test ends.
 func schedule(t *testing.T, net *recNet, ns ...*snode) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -265,10 +239,6 @@ func from(log []sent, id string) []sent {
 	return out
 }
 
-// DESIGN 4, start: short pulls of the room from two members, then
-// waiting pulls.
-//
-// Requirements: D2, D6
 func TestSchedulerStartsWithShortPullsOfEveryRoomFromTwoMembers(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
@@ -301,11 +271,6 @@ func TestSchedulerStartsWithShortPullsOfEveryRoomFromTwoMembers(t *testing.T) {
 	})
 }
 
-// DESIGN 4, steady state: the rotating anchor goes through every
-// member, past one that cannot be reached, each newly chosen one probed
-// with a 10 s wait first; the stable anchor stays.
-//
-// Requirements: D2, D6, N2
 func TestSchedulerRotatesTheSecondAnchorThroughEveryMemberPastAFailure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
@@ -334,9 +299,7 @@ func TestSchedulerRotatesTheSecondAnchorThroughEveryMemberPastAFailure(t *testin
 				stable[s.to]++
 			}
 		}
-		// A first request that gives the peer log entries (it has never
-		// answered, so its log is not known) carries no wait: the
-		// unreachable member is tried, never with a wait.
+
 		for _, o := range others {
 			if o != down && !probed[o.id] && stable[o.id] == 0 {
 				t.Errorf("%s was never an anchor", o.name)
@@ -360,11 +323,6 @@ func TestSchedulerRotatesTheSecondAnchorThroughEveryMemberPastAFailure(t *testin
 	})
 }
 
-// PROTOCOL 4.6: a sleeping peer is tried 1 s, 2 s, 4 s ... apart up
-// to 5 min, and no more often; once it answers the back-off starts again
-// from 1 s.
-//
-// Requirements: P5, D6
 func TestSchedulerBacksOffASleepingPeerAndStartsAgainWhenItAnswers(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
@@ -395,8 +353,7 @@ func TestSchedulerBacksOffASleepingPeerAndStartsAgainWhenItAnswers(t *testing.T)
 			t.Fatal("not tried again after waking")
 		}
 		setDown(true)
-		// The waiting pull in progress ends; the next attempt fails, and the
-		// one after it is 1 s later.
+
 		net.run(t, 2*time.Minute)
 		after := from(net.sent(), a.id)[n:]
 		if len(after) < 2 {
@@ -408,11 +365,6 @@ func TestSchedulerBacksOffASleepingPeerAndStartsAgainWhenItAnswers(t *testing.T)
 	})
 }
 
-// DESIGN 4: a local write abandons the waiting pulls and issues them
-// again at once, with an offer that carries the write, without any time
-// passing.
-//
-// Requirements: D2, N1
 func TestALocalWriteReissuesTheWaitingPullsAtOnceWithAnOffer(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
@@ -439,9 +391,6 @@ func TestALocalWriteReissuesTheWaitingPullsAtOnceWithAnOffer(t *testing.T) {
 	})
 }
 
-// No pull of a room this machine has left, ever again.
-//
-// Requirements: P5
 func TestNoPullsAtAllForARoomThisMachineHasLeft(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
@@ -464,10 +413,6 @@ func TestNoPullsAtAllForARoomThisMachineHasLeft(t *testing.T) {
 	})
 }
 
-// What an idle room costs: three machines, each with its two anchors,
-// for 30 fake minutes.
-//
-// Requirements: P5
 func TestAnIdleRoomCostsAFewRequestsPerMachinePerMinute(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
@@ -485,11 +430,6 @@ func TestAnIdleRoomCostsAFewRequestsPerMachinePerMinute(t *testing.T) {
 	})
 }
 
-// DESIGN 3: a daemon restored from an older copy signs nothing for a
-// room until it has pulled the room's log from another member; then it
-// can, on the log it pulled.
-//
-// Requirements: D6, T9
 func TestARestoredDaemonSignsNothingForARoomUntilItHasPulledItsLog(t *testing.T) {
 	clock := lclock()
 	net := newMemNet()
@@ -500,10 +440,10 @@ func TestARestoredDaemonSignsNothingForARoomUntilItHasPulledItsLog(t *testing.T)
 	a.change(room, Change{Kind: core.EntryAdd, Target: b.id, Name: "bee", History: true})
 	b.pin(room, a.lnode)
 	b.pull(room, a.lnode)
-	old := snapshot(t, a) // a restart too: a pulls before it signs again
+	old := snapshot(t, a)
 	a.mustPull(room, b, PullOpts{})
 	a.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "cee", History: true})
-	b.mustPull(room, a, PullOpts{}) // b holds the add of c
+	b.mustPull(room, a, PullOpts{})
 	restoreFrom(t, a, old)
 	q := a.propose(room, Change{Kind: core.EntryAdd, Target: junkNode(1), Name: "j", History: true})
 	signs := a.r.signs
@@ -520,13 +460,6 @@ func TestARestoredDaemonSignsNothingForARoomUntilItHasPulledItsLog(t *testing.T)
 	}
 }
 
-// PROTOCOL 4.5 as the scheduler applies it: a first 403 is tried
-// again at once (the exchange resends its whole log), a second mutes the
-// peer until this machine's log of the room changes; 413 halves the offer
-// and retries at once; 429 and 503 wait their Retry-After; anything else
-// backs off.
-//
-// Requirements: T5, P5
 func TestTheSchedulerFollowsEachRefusalAsItsStatusSays(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
@@ -534,7 +467,7 @@ func TestTheSchedulerFollowsEachRefusalAsItsStatusSays(t *testing.T) {
 		room := sgroup(t, a, b, c)
 		s := NewScheduler(a.x, SchedOpts{Now: net.clock.Now, After: net.clock.After, Jitter: func() float64 { return 0.5 }})
 		has := func(p string) bool { return slices.Contains(s.eligible(room), p) }
-		// As an exchange that b refuses: the exchange keeps the refusal.
+
 		gen, _ := a.r.Gen(room)
 		_, heads := s.roomNow(room)
 		refuse := func() {
@@ -552,7 +485,7 @@ func TestTheSchedulerFollowsEachRefusalAsItsStatusSays(t *testing.T) {
 		if has(b.id) {
 			t.Fatal("tried again after the second 403")
 		}
-		// The room log changes here: b is tried again.
+
 		q, err := proposeKnown(a.r, context.Background(), room, Change{Kind: core.EntryAdmin, Target: c.id})
 		if err != nil {
 			t.Fatal(err)

@@ -10,9 +10,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Test 5 of the review: after seven days away everything is still shown,
-// in status and as alerts, until dismissed, and what happens after a
-// dismissal is shown again.
 func TestAllowRecordIsShownUntilDismissed(t *testing.T) {
 	clock, _, a, b, room := allowPair(t)
 	ctx := context.Background()
@@ -51,7 +48,7 @@ func TestAllowRecordIsShownUntilDismissed(t *testing.T) {
 	}
 	*clock = clock.Add(7 * 24 * time.Hour)
 	a.again()
-	if err := a.s.DismissAllow(ctx, pa.ID, stale); err != nil { // a page that showed the record before the join
+	if err := a.s.DismissAllow(ctx, pa.ID, stale); err != nil {
 		t.Fatal(err)
 	}
 	ids, text := alerts()

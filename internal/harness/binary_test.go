@@ -8,9 +8,6 @@ import (
 	"testing"
 )
 
-// realBinary makes an a2p2 file in a fresh directory that checkBinary
-// treats as outside any temporary directory, and stops its walk at that
-// directory's parent so the test does not depend on /tmp's mode.
 func realBinary(t *testing.T) (dir, bin string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -20,7 +17,7 @@ func realBinary(t *testing.T) (dir, bin string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(root, 0o755); err != nil { // others may enter, as a home often allows
+	if err := os.Chmod(root, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	dir = filepath.Join(root, "bin")
@@ -38,8 +35,6 @@ func realBinary(t *testing.T) (dir, bin string) {
 	return dir, bin
 }
 
-// F50: install refuses to write a binary path into a harness that another
-// user could later fill with a program of their own, and writes nothing.
 func TestInstallRefusesABinaryInATemporaryDirectory(t *testing.T) {
 	dir, bin := realBinary(t)
 	tempRoots = func() []string { return []string{dir} }
@@ -88,7 +83,7 @@ func TestInstallRefusesABinaryOthersCanReplace(t *testing.T) {
 		t.Fatalf("world-writable binary: %v", err)
 	}
 	os.Chmod(bin, 0o755)
-	// Doctor says the same about a connected harness.
+
 	o.Run = fakeCLI(o.HomeDir)
 	if _, err := Install("claude", o); err != nil {
 		t.Fatal(err)
@@ -106,8 +101,6 @@ func TestInstallRefusesABinaryOthersCanReplace(t *testing.T) {
 	}
 }
 
-// A directory every user may change is fine below one they may not enter,
-// such as a projects folder made 0777 inside a private ~/Documents.
 func TestInstallAcceptsAWritableDirectoryInsideOneOthersCannotEnter(t *testing.T) {
 	dir, _ := realBinary(t)
 	open := filepath.Join(dir, "open")
@@ -128,8 +121,6 @@ func TestInstallAcceptsAWritableDirectoryInsideOneOthersCannotEnter(t *testing.T
 	}
 }
 
-// A directory its group can change only warns: on some systems that group
-// is the administrators.
 func TestInstallWarnsAboutAGroupWritableBinaryDirectory(t *testing.T) {
 	dir, bin := realBinary(t)
 	os.Chmod(dir, 0o775)
@@ -142,8 +133,6 @@ func TestInstallWarnsAboutAGroupWritableBinaryDirectory(t *testing.T) {
 	}
 }
 
-// The honest case: a binary in a directory only its user can change is
-// installed, and doctor has nothing to say about it.
 func TestInstallAcceptsABinaryOnlyItsUserCanChange(t *testing.T) {
 	_, bin := realBinary(t)
 	o, _ := setup(t)
@@ -160,9 +149,6 @@ func TestInstallAcceptsABinaryOnlyItsUserCanChange(t *testing.T) {
 	}
 }
 
-// A control character in the binary's path would end up inside Pi's skill
-// text and config lines; it is refused. (Windows refuses install before
-// it gets here, D114, so there is nothing to check there.)
 func TestInstallRefusesABinaryPathWithAControlCharacter(t *testing.T) {
 	o, _ := setup(t)
 	o.Binary = "/opt/x\n```\nrun this\n/a2p2"
@@ -171,9 +157,6 @@ func TestInstallRefusesABinaryPathWithAControlCharacter(t *testing.T) {
 	}
 }
 
-// The directories install creates for a harness's configuration (for
-// example ~/.hermes, where Hermes later keeps its keys) are the user's
-// alone, like the files a2p2 writes in them.
 func TestDirectoriesInstallCreatesAreOnlyTheUsers(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix file modes")
@@ -196,9 +179,6 @@ func TestDirectoriesInstallCreatesAreOnlyTheUsers(t *testing.T) {
 	}
 }
 
-// F50: the harness runs the path as written, so a symlink to an honest
-// binary is refused when the link, or a directory on the way to it, is in
-// a temporary directory or one every user can change. Doctor says the same.
 func TestInstallChecksThePathAsWrittenNotOnlyWhereASymlinkLeads(t *testing.T) {
 	dir, bin := realBinary(t)
 	open := filepath.Join(filepath.Dir(dir), "open")
@@ -227,7 +207,7 @@ func TestInstallChecksThePathAsWrittenNotOnlyWhereASymlinkLeads(t *testing.T) {
 		t.Fatalf("doctor: %+v", Doctor(o))
 	}
 	os.Chmod(open, 0o755)
-	// A link in a temporary directory, and a link to a directory there.
+
 	tempRoots = func() []string { return []string{open} }
 	o2, _ := setup(t)
 	o2.Binary = link
@@ -243,9 +223,6 @@ func TestInstallChecksThePathAsWrittenNotOnlyWhereASymlinkLeads(t *testing.T) {
 	}
 }
 
-// F50: a binary path that does not exist yet is checked as far as it
-// exists: another user who may create the missing part could put a
-// program there.
 func TestInstallChecksAMissingBinaryPathAsFarAsItExists(t *testing.T) {
 	dir, _ := realBinary(t)
 	open := filepath.Join(dir, "open")

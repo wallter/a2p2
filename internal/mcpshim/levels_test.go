@@ -36,10 +36,6 @@ func parseLevels(t *testing.T, s string) levelsResult {
 	return r
 }
 
-// Requirements: U1, U2, U3, U4. Through the tools: an agent sets its own
-// level with inbox, whoami shows it with unread counts, peek gives counts
-// and first lines marking nothing, and skipped reads what the level kept
-// out, marking nothing.
 func TestAnAgentControlsItsLevelAndReadsCheaplyThroughTheTools(t *testing.T) {
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")

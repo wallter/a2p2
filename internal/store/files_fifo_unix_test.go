@@ -10,9 +10,6 @@ import (
 	"time"
 )
 
-// TestAFIFOInPlaceOfACopyDoesNotStallARefetch (B3, D109, PROTOCOL 10.8): an
-// agent that puts a FIFO where its copy was gets a new copy at once; the
-// check of the old one neither waits for a writer nor holds the store.
 func TestAFIFOInPlaceOfACopyDoesNotStallARefetch(t *testing.T) {
 	s, _ := openTest(t)
 	tf := newTestFiles(t, s, 1, "", "copied twice")
@@ -42,7 +39,7 @@ func TestAFIFOInPlaceOfACopyDoesNotStallARefetch(t *testing.T) {
 			t.Fatal(err)
 		}
 	case <-time.After(10 * time.Second):
-		f, _ := os.OpenFile(p, os.O_WRONLY|syscall.O_NONBLOCK, 0) // free a blocked reader
+		f, _ := os.OpenFile(p, os.O_WRONLY|syscall.O_NONBLOCK, 0)
 		if f != nil {
 			f.Close()
 		}

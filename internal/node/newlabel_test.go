@@ -8,8 +8,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// F4: Earlier is set only for an empty inbox of a label registered within
-// NewLabelWindow, and counts what the room held before.
 func TestInboxTellsANewLabelHowManyEarlierMessagesTheRoomHolds(t *testing.T) {
 	e := newSurf(t)
 	now := time.Now()
@@ -33,7 +31,7 @@ func TestInboxTellsANewLabelHowManyEarlierMessagesTheRoomHolds(t *testing.T) {
 	if v := look(bob); v.Earlier != 0 {
 		t.Fatalf("bob after the window: %+v", v)
 	}
-	// Setting a level reads too, but says nothing about earlier mail.
+
 	carol := e.agent("carol")
 	v, err := e.s.Inbox(context.Background(), carol, "", InboxOpts{Level: "addressed"})
 	if err != nil || v.Earlier != 0 {
@@ -76,10 +74,6 @@ func TestNewHereNoteSaysHowManyAndWhere(t *testing.T) {
 	}
 }
 
-// F4, D109: an unscoped empty inbox of a new label says where the earlier
-// messages are: the rooms holding them, most first, at most
-// maxEarlierRooms, each with its label as shown. A read scoped to a room
-// names none, its caller knowing the room.
 func TestEarlierRoomsNameWhereTheEarlierMessagesAre(t *testing.T) {
 	e := newSurf(t)
 	ctx := context.Background()
@@ -95,7 +89,7 @@ func TestEarlierRoomsNameWhereTheEarlierMessagesAre(t *testing.T) {
 		}
 		rooms[[]string{"team", "third", "fourth"}[i]] = r.ID
 	}
-	for range 3 { // local
+	for range 3 {
 		e.send(SendInput{Agent: alice, Text: "local"})
 	}
 	for range 4 {
@@ -116,9 +110,7 @@ func TestEarlierRoomsNameWhereTheEarlierMessagesAre(t *testing.T) {
 	if v.Earlier != 10 {
 		t.Fatalf("Earlier = %d, want 10", v.Earlier)
 	}
-	// Most first, the fourth room left out at maxEarlierRooms. Two rooms
-	// share the label ops, so each is shown as ops#<tag> and named by its
-	// id, as is any label that is not one plain word (review 10).
+
 	want := []EarlierRoom{{Label: "team", Select: "team", Count: 4}, {Label: "local", Select: "local", Count: 3},
 		{Label: "ops#" + rooms["third"][2:10], Select: rooms["third"], Count: 2}}
 	if len(v.EarlierRooms) != len(want) {
@@ -129,7 +121,7 @@ func TestEarlierRoomsNameWhereTheEarlierMessagesAre(t *testing.T) {
 			t.Fatalf("EarlierRooms = %+v, want %+v", v.EarlierRooms, want)
 		}
 	}
-	// A read scoped to a room names no room.
+
 	v, err = e.s.Inbox(ctx, bob, rooms["team"], InboxOpts{})
 	if err != nil {
 		t.Fatal(err)
@@ -166,10 +158,10 @@ func TestEarlierCountResumesAtEditsAndHonorsExpiry(t *testing.T) {
 	send("after registration")
 	e.send(SendInput{Agent: agent, Replaces: edited.ID, Text: "revised"})
 	check(3, true)
-	// No plain prefix remains. Resume at the registration boundary.
+
 	e.send(SendInput{Agent: agent, Replaces: newest.ID, Text: "updated"})
 	check(3, true)
-	// The newest original expires at this instant. No older edits matter.
+
 	first = now
 	send("last plain message")
 	now = first.Add(store.Retention)

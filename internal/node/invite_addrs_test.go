@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// An invite's addresses are a new list: without repeats, at most MaxAddrs
-// (review of D88, which removed the copy the mapped address used to make).
 func TestAnInviteCopiesAndDeduplicatesTheAdvertisedAddresses(t *testing.T) {
 	e := newSurf(t)
 	e.net = Network{State: NetworkOn, Listen: "127.0.0.1:7423"}

@@ -11,25 +11,10 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// A randomised comparison of waiting inbox calls with the behaviour they
-// replace, in the spirit of the delivery-model comparison (which makes no
-// waiting call). Before targeted wakes, every write woke every waiting
-// inbox, so each waiting call took a plain look after every write. Here
-// several agents wait while one driver makes random writes; after each,
-// a plain look (Surface.inbox, which keeps no receipt) is made for every
-// waiter. A call must return exactly when that look shows something, with
-// what it shows, before the next write and without a fallback look; and
-// it must not return while the look shows nothing. Before each write,
-// every call has registered and finished a look that showed it nothing,
-// so no write can slip in before a registration. Every operation must
-// succeed (the driver makes only valid ones), and each kind must happen a
-// minimum number of times across the schedules.
-
-// randWaiter is one agent's waiting Inbox call, of one room or of all.
 type randWaiter struct {
 	agent, label string
-	room         string // as given to Inbox: "" every room
-	scope        string // the room id for the plain look, "" every room
+	room         string
+	scope        string
 	ch           chan inboxResult
 	done         chan struct{}
 	cancel       context.CancelFunc
@@ -51,18 +36,14 @@ func (w *randWaiter) stop() {
 	<-w.done
 }
 
-// armed reports whether w's call has a waiter registered whose look ended
-// (it has its levels): it waits.
 func (w *randWaiter) armed(s *Surface) bool {
 	return s.m.wakes.findWaiter(w.label, nil, true) != nil
 }
 
-// randSent is a message the driver sent: replies, replaces, withdrawals
-// and handled reports pick from them.
 type randSent struct {
 	id, author string
 	ask        bool
-	gone       bool // withdrawn
+	gone       bool
 }
 
 const (
@@ -70,14 +51,11 @@ const (
 	randSteps     = 40
 )
 
-// randKinds are the operations, each of which must happen at least
-// randMin times across the schedules (a waiting call returning too).
 var randKinds = []string{"post", "post @everyone", "send", "reply", "thread reply", "replace", "withdraw",
 	"ask", "ack", "level all", "level addressed", "level none", "level one room", "returned"}
 
 const randMin = 15
 
-// [wake] Waiting inbox calls agree with a plain look after every write.
 func TestWaitingInboxesAgreeWithALookAfterEveryWriteOnRandomSchedules(t *testing.T) {
 	var mu sync.Mutex
 	done := map[string]int{}
@@ -121,7 +99,7 @@ func runWaitSchedule(t *testing.T, seed uint64, count func(string)) {
 	w0, w1, w2, w3, s0 := ag("w0"), ag("w1"), ag("w2"), ag("w3"), ag("s0")
 	human := e.s.HumanID()
 	everyone := []string{w0, w1, w2, w3, s0, human}
-	leveled := []string{w0, w1, w2, w3} // the person has no level
+	leveled := []string{w0, w1, w2, w3}
 	rooms := []string{local, team.ID}
 
 	var fmu sync.Mutex
@@ -148,9 +126,9 @@ func runWaitSchedule(t *testing.T, seed uint64, count func(string)) {
 	}()
 
 	var sent []*randSent
-	shown := map[string]map[string]bool{} // agent -> messages a waiting call returned to it
-	handled := map[string]bool{}          // agent+id reported handled
-	var log []string                      // the schedule, for a failure
+	shown := map[string]map[string]bool{}
+	handled := map[string]bool{}
+	var log []string
 	fail := func(format string, args ...any) {
 		t.Helper()
 		t.Fatalf("seed %d, after %v: %s", seed, log, fmt.Sprintf(format, args...))
@@ -184,7 +162,7 @@ func runWaitSchedule(t *testing.T, seed uint64, count func(string)) {
 			sent = append(sent, &randSent{id: s.ID, author: in.Agent, ask: in.AskHandled})
 		}
 	}
-	// armAll waits until every call waits: registered, its look done.
+
 	armAll := func() {
 		t.Helper()
 		deadline := time.Now().Add(10 * time.Second)
@@ -197,8 +175,7 @@ func runWaitSchedule(t *testing.T, seed uint64, count func(string)) {
 			}
 		}
 	}
-	// noReturn fails if a call returned while the plain look showed it
-	// nothing (checked before each write: the look was after the last).
+
 	noReturn := func() {
 		t.Helper()
 		for _, w := range ws {
@@ -209,10 +186,7 @@ func runWaitSchedule(t *testing.T, seed uint64, count func(string)) {
 			}
 		}
 	}
-	// settle checks w after a write that returned at since: while a plain
-	// look shows it something, its call returns exactly that, with no
-	// fallback look after since; the driver confirms it (all, or at first
-	// some) and starts the call again.
+
 	settle := func(w *randWaiter, since time.Time) {
 		t.Helper()
 		for try := 0; ; try++ {
@@ -267,7 +241,7 @@ func runWaitSchedule(t *testing.T, seed uint64, count func(string)) {
 				}
 			}
 			if try == 0 && len(reads) > 1 && rng.IntN(3) == 0 {
-				reads = reads[:len(reads)/2] // some stay, and are shown again at once
+				reads = reads[:len(reads)/2]
 			}
 			if _, err := e.s.Seen(ctx, w.agent, reads); err != nil {
 				fail("seen %s: %v", w.label, err)
@@ -321,8 +295,7 @@ func runWaitSchedule(t *testing.T, seed uint64, count func(string)) {
 			send("ask", SendInput{Agent: from, Room: room, Text: fmt.Sprintf("who handles %d?", step), AskHandled: true},
 				fmt.Sprintf("%s asks in %s", from, room[:6]))
 		case op == 9 || op == 10:
-			// A question that a waiter was shown, not its own and not yet
-			// reported: that waiter reports it handled.
+
 			var a string
 			p := live(func(s *randSent) bool {
 				if !s.ask {
@@ -337,7 +310,7 @@ func runWaitSchedule(t *testing.T, seed uint64, count func(string)) {
 				return false
 			})
 			if p != nil {
-				for _, w := range ws { // the candidate chosen may not be the last a set
+				for _, w := range ws {
 					if shown[w.agent][p.id] && w.agent != p.author && !handled[w.agent+p.id] {
 						a = w.agent
 						break

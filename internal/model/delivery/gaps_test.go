@@ -2,10 +2,6 @@ package delivery
 
 import "testing"
 
-// Known gaps. Each test builds the smallest case and skips with
-// "KNOWN GAP" when the gap shows; if a later rule closes it, the test passes.
-
-// Requirements: D5, A4
 func TestAuthorLearnsOfCopiesOnMachinesItNeverMet(t *testing.T) {
 	w := room("A", "B", "C")
 	m := send(t, w, "A", "C", "x")
@@ -25,11 +21,10 @@ func TestAuthorLearnsOfCopiesOnMachinesItNeverMet(t *testing.T) {
 		"in every pull (about members x streams numbers per pull); not done in stage 1.")
 }
 
-// Requirements: T3, U3
 func TestNewcomerWithoutHistoryIsNotHandedPostsItsAdmitterHadNotSeen(t *testing.T) {
 	w := room("A", "B", "C")
 	old := must(w.Send("C", "c", Msg{Body: "room-wide, before N joined"}))
-	// B admits N before B has heard of C's post.
+
 	must(w.Admit("N", "B", false, "n"))
 	pull(t, w, "N", "C")
 	es := read(t, w, "N")
@@ -43,7 +38,6 @@ func TestNewcomerWithoutHistoryIsNotHandedPostsItsAdmitterHadNotSeen(t *testing.
 		"after the admission, which is worse. Stated as a limit.")
 }
 
-// Requirements: D10
 func TestBranchUnderAMessageIncludesRepliesBelowAMissingReply(t *testing.T) {
 	w := room("A", "B", "C", "D")
 	root := must(w.Send("A", "a", Msg{Body: "root"}))
@@ -52,7 +46,7 @@ func TestBranchUnderAMessageIncludesRepliesBelowAMissingReply(t *testing.T) {
 	pull(t, w, "C", "B")
 	leaf := must(w.Send("C", "c", Msg{Body: "leaf", Parent: mid}))
 	w.Withhold("C", mid)
-	pull(t, w, "D", "C") // D gets root and leaf, not mid
+	pull(t, w, "D", "C")
 	for _, e := range w.Branch("D", root) {
 		if e.Record == leaf {
 			return
@@ -64,7 +58,6 @@ func TestBranchUnderAMessageIncludesRepliesBelowAMissingReply(t *testing.T) {
 		"ancestors' ids.")
 }
 
-// Requirements: D2, limit "a member could withhold one"
 func TestWithholderThatUnderstatesWhatItHoldsIsDetected(t *testing.T) {
 	w := room("A", "B", "C")
 	send(t, w, "A", "C", "1")
@@ -73,7 +66,7 @@ func TestWithholderThatUnderstatesWhatItHoldsIsDetected(t *testing.T) {
 	w.Sleep("A")
 	b := w.Machine("B")
 	w.Withhold("B", m2)
-	// B also lies in its summary, as a dishonest member would.
+
 	b.st.contig[w.Machine("B").get(m2).rec.Stream()] = 1
 	pull(t, w, "C", "B")
 	if v := must(w.Inbox("C", "c")); len(v.Waiting) > 0 {
@@ -84,7 +77,6 @@ func TestWithholderThatUnderstatesWhatItHoldsIsDetected(t *testing.T) {
 		"omission. Pulling from more than one member closes it in practice.")
 }
 
-// Requirements: D5
 func TestCopyReportsDoNotOutliveAHolderRestoredToBeforeTheCopy(t *testing.T) {
 	w := room("A", "B", "C")
 	bb, bc := w.Backup("B"), w.Backup("C")
@@ -106,7 +98,6 @@ func TestCopyReportsDoNotOutliveAHolderRestoredToBeforeTheCopy(t *testing.T) {
 		"pulling from every other). Only fresh contact corrects them.")
 }
 
-// Requirements: T5, D6
 func TestWithdrawThatOnlyTheRemovedAuthorHoldsStillReachesMembers(t *testing.T) {
 	w := room("A", "B", "C")
 	m := send(t, w, "A", "B", "oops")
@@ -125,7 +116,6 @@ func TestWithdrawThatOnlyTheRemovedAuthorHoldsStillReachesMembers(t *testing.T) 
 		"author's heads; not done.")
 }
 
-// Requirements: T3, U3
 func TestAMoreRestrictiveGrantLearnedLaterDoesNotTakeBackTextAlreadyShown(t *testing.T) {
 	w := room("A", "B", "C")
 	must(w.Grant("D", "A", true, "d"))
@@ -134,12 +124,12 @@ func TestAMoreRestrictiveGrantLearnedLaterDoesNotTakeBackTextAlreadyShown(t *tes
 	pull(t, w, "A", "B")
 	pull(t, w, "D", "B")
 	wantTexts(t, read(t, w, "D"), "shown:before")
-	must(w.Grant("D", "A", false)) // A's later grant: no history, heads past "before"
+	must(w.Grant("D", "A", false))
 	if holdsText(w, "D", b) {
 		t.Fatal("D kept text its narrower grant forbids")
 	}
 	if es := read(t, w, "D"); len(es) != 0 {
-		return // told: closed
+		return
 	}
 	t.Skip("KNOWN GAP: the more restrictive grant applies from when a machine learns it. D " +
 		"drops the text but its agent was already shown it, and is not told. The members " +

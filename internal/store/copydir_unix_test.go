@@ -13,10 +13,6 @@ import (
 	"testing"
 )
 
-// TestAQueuedDeletionThatFailsIsKeptAndTriedAgain (finding 5, B4): a
-// removal that fails (here its directory refuses it) keeps the entry, idle
-// runs try again, and the entry goes once the path is gone.
-// Requirements: L1
 func TestAQueuedDeletionThatFailsIsKeptAndTriedAgain(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("as root a read-only directory does not refuse a removal")
@@ -49,17 +45,12 @@ func TestAQueuedDeletionThatFailsIsKeptAndTriedAgain(t *testing.T) {
 	if err := os.Chmod(filepath.Dir(p), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	s.RunTrash(ctx) // an idle run, as the timer does
+	s.RunTrash(ctx)
 	if err := s.db.QueryRow(`SELECT count(*) FROM file_trash WHERE path = ?`, rel).Scan(&n); err != nil || n != 0 || exists(p) {
 		t.Fatalf("the retry did not complete: %d %v", n, err)
 	}
 }
 
-// TestARemovalWhoseDirectorySyncFailedStaysQueuedUntilASyncSucceeds (S5):
-// the file is removed but its directory sync fails, so the entry stays;
-// the next run finds the path absent and still keeps the entry while the
-// sync fails, and drops it once a sync succeeds.
-// Requirements: F10
 func TestARemovalWhoseDirectorySyncFailedStaysQueuedUntilASyncSucceeds(t *testing.T) {
 	s, _ := openDurableTest(t)
 	ctx := context.Background()
@@ -91,7 +82,7 @@ func TestARemovalWhoseDirectorySyncFailedStaysQueuedUntilASyncSucceeds(t *testin
 	if exists(p) || queued() != 1 {
 		t.Fatalf("after a removal whose sync failed: exists %v, queued %d", exists(p), queued())
 	}
-	s.RunTrash(ctx) // the path is absent now; the sync still fails
+	s.RunTrash(ctx)
 	if queued() != 1 {
 		t.Fatal("an absent path left the queue without a successful sync")
 	}
@@ -102,11 +93,6 @@ func TestARemovalWhoseDirectorySyncFailedStaysQueuedUntilASyncSucceeds(t *testin
 	}
 }
 
-// TestAnApprovalWhoseBytesCannotBeWrittenFailsWithoutAPath (S3): putting
-// approved bytes in place fails (the room's blob directory refuses a
-// write); the error is a FileError with an operation and a code, and its
-// text names no path.
-// Requirements: T3
 func TestAnApprovalWhoseBytesCannotBeWrittenFailsWithoutAPath(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("as root a read-only directory does not refuse a write")
@@ -127,10 +113,6 @@ func TestAnApprovalWhoseBytesCannotBeWrittenFailsWithoutAPath(t *testing.T) {
 	}
 }
 
-// TestACopyIsNeverWrittenThroughALinkInTheFilesDirectory (finding 4): a
-// link at files/<room> or at files is refused, and nothing is written
-// where it points.
-// Requirements: L1, T3
 func TestACopyIsNeverWrittenThroughALinkInTheFilesDirectory(t *testing.T) {
 	for _, at := range []string{"room", "files"} {
 		t.Run(at, func(t *testing.T) {

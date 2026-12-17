@@ -13,12 +13,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// TestInboxLevelFlagSetsAndReads: `inbox --level X` sets the acting
-// agent's level and then reads at it, as the MCP inbox with level does: it
-// prints the levels set and the messages the new level lets in, and marks
-// them seen; a room-wide post the level keeps out is not shown. --levels
-// only shows the levels, and --level does not combine with --thread.
-// Requirements: U2
 func TestInboxLevelFlagSetsAndReads(t *testing.T) {
 	d := newDaemonForCLI(t)
 	ctx := context.Background()
@@ -58,7 +52,6 @@ func TestInboxLevelFlagSetsAndReads(t *testing.T) {
 	}
 }
 
-// Requirements: D10
 func TestRoomWideReplyCanRequestHandlingReports(t *testing.T) {
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
@@ -80,10 +73,6 @@ func TestRoomWideReplyCanRequestHandlingReports(t *testing.T) {
 	}
 }
 
-// TestSendWithChoicesAsksAQuestion: `send --choice` offers answers, as the
-// ask_human tool's choices do, and the message carries them in order; more
-// than eight are refused by the daemon.
-// Requirements: A1
 func TestSendWithChoicesAsksAQuestion(t *testing.T) {
 	d := newDaemonForCLI(t)
 	ctx := context.Background()
@@ -107,10 +96,6 @@ func TestSendWithChoicesAsksAQuestion(t *testing.T) {
 	}
 }
 
-// [D109] After a send --choice succeeds, the CLI says where the person
-// answers the question, in the reply's own form, naming the message by
-// the id printed, on stderr: stdout is the id alone, with choices or
-// without.
 func TestSendWithChoicesSaysWhereThePersonAnswers(t *testing.T) {
 	d := newDaemonForCLI(t)
 	ctx := context.Background()
@@ -133,7 +118,7 @@ func TestSendWithChoicesSaysWhereThePersonAnswers(t *testing.T) {
 	if err != nil || len(strings.TrimSpace(out)) != 12 || strings.Contains(out+errOut, "the person answers") {
 		t.Fatalf("send without choices: %q %q %v", out, errOut, err)
 	}
-	// A question to an agent alone never reaches the person: no hint.
+
 	if _, err := d.s.Register(ctx, "test", "v", "/w/v"); err != nil {
 		t.Fatal(err)
 	}
@@ -143,9 +128,6 @@ func TestSendWithChoicesSaysWhereThePersonAnswers(t *testing.T) {
 	}
 }
 
-// `send --to bob` reaches the one bob known here and says who that is
-// (D108); a name known nowhere is refused.
-// Requirements: A1
 func TestSendToANameWithoutItsMachine(t *testing.T) {
 	d := newDaemonForCLI(t)
 	bob, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
@@ -168,8 +150,7 @@ func TestSendToANameWithoutItsMachine(t *testing.T) {
 	if v, err := d.s.Inbox(t.Context(), bob.ID, "", node.InboxOpts{}); err != nil || len(v.Entries) != 2 {
 		t.Fatalf("bob has %d messages, %v", len(v.Entries), err)
 	}
-	// In the local room a bare label is this machine's agent, held until it
-	// registers (D108), with text and with a file.
+
 	if _, serr, err := d.run(t, false, "", "send", "--as", "w", "--to", "nobody", "hi"); err != nil || !strings.Contains(serr, "until it first uses a2p2") {
 		t.Fatalf("--to nobody: %q %v", serr, err)
 	}
@@ -181,9 +162,6 @@ func TestSendToANameWithoutItsMachine(t *testing.T) {
 	}
 }
 
-// A replace says on stderr what it did, so a withdraw is not a bare id:
-// "replaced the text of ID" or "withdrew ID"; stdout stays the id alone
-// (trials, round 4).
 func TestSendReplacesSaysWhetherItReplacedOrWithdrew(t *testing.T) {
 	d := newDaemonForCLI(t)
 	if _, err := d.s.Register(context.Background(), "test", "w", "/w/w"); err != nil {
@@ -202,7 +180,7 @@ func TestSendReplacesSaysWhetherItReplacedOrWithdrew(t *testing.T) {
 	if err != nil || strings.TrimSpace(out) != id || !strings.Contains(errOut, "withdrew "+id) {
 		t.Fatalf("withdraw: %q %q %v", out, errOut, err)
 	}
-	// white space only withdraws too, as the daemon reads it
+
 	out, _, err = d.run(t, false, "", "send", "--as", "w", "other")
 	if err != nil {
 		t.Fatal(err)
@@ -234,7 +212,6 @@ func TestInboxLevelsRejectsConflictingFlagsBeforeRegistration(t *testing.T) {
 	}
 }
 
-// Requirements: D9
 func TestPipedEditsRequireCompleteNonblankText(t *testing.T) {
 	d := newDaemonForCLI(t)
 	send := func(atTerminal bool, input string, args ...string) (string, error) {
@@ -292,7 +269,7 @@ func TestPipedEditsRequireCompleteNonblankText(t *testing.T) {
 		}
 	}
 	check("original")
-	// The raw size limit includes the trailing line feeds.
+
 	if _, err := send(false, "é"+strings.Repeat("\n", core.MaxBodyBytes-2), append(edit, "-")...); err != nil {
 		t.Fatal(err)
 	}
@@ -318,7 +295,6 @@ func TestPipedEditsRequireCompleteNonblankText(t *testing.T) {
 	}
 }
 
-// Requirements: U2, D9
 func TestBlankScopeFlagsFailBeforeRegistration(t *testing.T) {
 	t.Setenv("A2P2_HOME", t.TempDir())
 	old := connectDaemon

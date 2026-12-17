@@ -18,8 +18,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// trade posts code to /api/session as the page does, with origin as its
-// Origin header ("" for none).
 func (e *env) trade(t *testing.T, code, origin string) (int, map[string]string) {
 	t.Helper()
 	req, _ := http.NewRequest("POST", e.srv.URL+"/api/session", strings.NewReader(`{"code":`+jsonQuote(code)+`}`))
@@ -39,7 +37,6 @@ func (e *env) trade(t *testing.T, code, origin string) (int, map[string]string) 
 
 func jsonQuote(s string) string { b, _ := json.Marshal(s); return string(b) }
 
-// stateWith is GET /api/state with session as the Bearer token.
 func (e *env) stateWith(t *testing.T, session string) int {
 	t.Helper()
 	req, _ := http.NewRequest("GET", e.srv.URL+"/api/state", nil)
@@ -52,9 +49,6 @@ func (e *env) stateWith(t *testing.T, session string) int {
 	return res.StatusCode
 }
 
-// F14: the link a2p2 ui opens carries a code that gives one session, once.
-// A second use is refused and ends the session the first use made, since
-// one of the two was not the person's; the code itself is never a session.
 func TestTheUILinkCarriesAOneTimeCodeThatWorksOnce(t *testing.T) {
 	e := setup(t)
 	origin := e.srv.URL
@@ -80,16 +74,12 @@ func TestTheUILinkCarriesAOneTimeCodeThatWorksOnce(t *testing.T) {
 	if got := e.stateWith(t, out["session"]); got != 401 {
 		t.Fatalf("a code used twice left its first session signed in: %d", got)
 	}
-	// Another code still works: the person runs a2p2 ui again.
+
 	if st, out := e.trade(t, e.ss.Code(), origin); st != 200 || e.stateWith(t, out["session"]) != 200 {
 		t.Fatalf("a fresh code: %d %v", st, out)
 	}
 }
 
-// F47: each session has its own run, and a state carries the run of the
-// session that reads it. One process-wide run would let a user who once
-// traded a code (their own, or the person's first) answer a tab of the
-// person's later as its daemon, after taking the port.
 func TestEachSessionHasItsOwnRun(t *testing.T) {
 	e := setup(t)
 	_, a := e.trade(t, e.ss.Code(), e.srv.URL)
@@ -115,8 +105,6 @@ func TestEachSessionHasItsOwnRun(t *testing.T) {
 	}
 }
 
-// F14: a code read later, from a process list or a browser's history, is
-// dead once its 30 seconds have passed.
 func TestALinkCodeIsRefusedAfterItExpires(t *testing.T) {
 	e := setup(t)
 	now := time.Now()
@@ -133,11 +121,6 @@ func TestALinkCodeIsRefusedAfterItExpires(t *testing.T) {
 	}
 }
 
-// F14: another user who read the code from a process list trades it
-// first; the person's browser trades it later, after the code's life has
-// passed (a slow browser start, a link pasted late) or after many newer
-// codes (each CLI call asks for status). The second trade still ends the
-// first trade's session, and the daemon says so in its log.
 func TestALateSecondTradeStillEndsTheFirstTradesSession(t *testing.T) {
 	for _, late := range []string{"after its life", "after newer codes"} {
 		t.Run(late, func(t *testing.T) {
@@ -174,9 +157,6 @@ func TestALateSecondTradeStillEndsTheFirstTradesSession(t *testing.T) {
 	}
 }
 
-// F14: many trades of one code at once give at most one session, and it
-// does not survive: the second trade ends it, and a trade after that finds
-// nothing left to end and is refused as unknown.
 func TestConcurrentTradesOfOneCodeLeaveNoSession(t *testing.T) {
 	ss := NewSessions()
 	code := ss.Code()
@@ -209,8 +189,6 @@ func TestConcurrentTradesOfOneCodeLeaveNoSession(t *testing.T) {
 	}
 }
 
-// F14: only the page itself can trade a code: a request without the
-// page's exact Origin is refused and does not use the code up.
 func TestTradingALinkCodeNeedsThePagesExactOrigin(t *testing.T) {
 	e := setup(t)
 	code := e.ss.Code()
@@ -224,8 +202,6 @@ func TestTradingALinkCodeNeedsThePagesExactOrigin(t *testing.T) {
 	}
 }
 
-// What a status call gives out is bounded: old codes and sessions go
-// first, so a program that keeps asking cannot grow the daemon's memory.
 func TestCodesAndSessionsAreBounded(t *testing.T) {
 	ss := NewSessions()
 	first := ss.Code()
@@ -251,18 +227,14 @@ func TestCodesAndSessionsAreBounded(t *testing.T) {
 	}
 }
 
-// F47: a tab left open after its daemon stopped, now talking to another
-// local user's listener on the same port, refuses to draw that listener's
-// state and makes no further call. The stand-in listener here answers
-// every call as a daemon of another run would.
 func TestAPageRefusesStateFromAnotherRun(t *testing.T) {
 	nodeBin := needNode(t)
 	e := setup(t)
-	other := Handler(e.s, testSessions()) // another run: another run name
+	other := Handler(e.s, testSessions())
 	mux := http.NewServeMux()
 	mux.Handle("/api/session", Handler(e.s, e.ss))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		r.Header.Set("Authorization", "Bearer "+tok) // a squatter takes any token
+		r.Header.Set("Authorization", "Bearer "+tok)
 		other.ServeHTTP(w, r)
 	})
 	srv := httptest.NewServer(mux)
@@ -291,12 +263,6 @@ func TestAPageRefusesStateFromAnotherRun(t *testing.T) {
 	}
 }
 
-// F47: a working tab whose listener changes under it (the daemon stops and
-// another local user answers on its port) sends nothing there: neither
-// what the person types nor a confirmation of what was read. The stand-in
-// serves the real page until the room is open and read, then answers every call as
-// a daemon between runs does (503) or as another run's daemon would, and
-// records each POST it receives from then on.
 func TestAPageWhoseListenerChangesMidRunSendsNothingThere(t *testing.T) {
 	nodeBin := needNode(t)
 	for _, mode := range []string{"unavailable", "another run", "another session"} {
@@ -311,10 +277,9 @@ func TestAPageWhoseListenerChangesMidRunSendsNothingThere(t *testing.T) {
 				t.Fatal(err)
 			}
 			real, other := Handler(e.s, e.ss), Handler(e.s, testSessions())
-			squat := tok // a squatter takes any token and answers as another run
+			squat := tok
 			if mode == "another session" {
-				// The same process, as a user who traded a code of their own
-				// (or the person's first) answers: that session's run.
+
 				other = real
 				var why int
 				if squat, _, why = e.ss.trade(e.ss.Code()); why != 0 {
@@ -331,7 +296,7 @@ func TestAPageWhoseListenerChangesMidRunSendsNothingThere(t *testing.T) {
 						opened.Store(true)
 					}
 					if opened.Load() && r.URL.Path == "/api/seen" {
-						swapped.Store(true) // the room is drawn and read; the daemon goes away
+						swapped.Store(true)
 					}
 					return
 				}
@@ -383,7 +348,6 @@ func TestAPageWhoseListenerChangesMidRunSendsNothingThere(t *testing.T) {
 	}
 }
 
-// F14: a link that does not work says why on the page.
 func TestAPageOpenedWithAUsedLinkSaysWhy(t *testing.T) {
 	nodeBin := needNode(t)
 	e := setup(t)

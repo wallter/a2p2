@@ -1,9 +1,5 @@
 package node
 
-// Tests of the fix round of the switch, part A: networking decisions and
-// states, the v0.2 notice, history paging, trace, request text, questions
-// and the missing alert.
-
 import (
 	"bytes"
 	"context"
@@ -32,8 +28,6 @@ func newSurfKey(t *testing.T, b byte, net Network, tr JoinTransport, addrs []str
 	return e
 }
 
-// recordingJoins is a join transport that records each call and answers
-// none: it shows whether a surface dialled at all.
 type recordingJoins struct {
 	mu    sync.Mutex
 	calls [][]string
@@ -73,7 +67,7 @@ func TestNetworkingIsOffUntilAPersonsDecisionIsRecorded(t *testing.T) {
 			t.Fatalf("load after %+v: %+v %v", want, n, err)
 		}
 	}
-	// Each decision is a decided request, listed with the others.
+
 	qs, err := e.st.Requests(ctx, "", store.RequestApproved)
 	if err != nil || len(qs) != 3 {
 		t.Fatalf("decisions: %+v %v", qs, err)
@@ -86,8 +80,7 @@ func TestNetworkingIsOffUntilAPersonsDecisionIsRecorded(t *testing.T) {
 	if pending, _ := e.st.Requests(ctx, "", store.RequestPending); len(pending) != 0 {
 		t.Fatalf("a decision waits: %+v", pending)
 	}
-	// The three decisions may share a timestamp, so the list's order is
-	// not theirs: find the "on" one by its action.
+
 	on := qs[0]
 	for _, q := range qs {
 		if q.Action == NetworkOn {
@@ -155,11 +148,9 @@ func TestNetworkingOffDialsNothingAndOutboundDials(t *testing.T) {
 	}
 }
 
-// loadV02 copies the schema-version-1 database (as v0.2 left
-// it) into a fresh file.
 func loadV02(t *testing.T) string {
 	t.Helper()
-	// Schema version 1 and no application id: what a2p2 0.2 left.
+
 	b := []byte(`CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
 CREATE TABLE messages (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL);
 PRAGMA user_version = 1;`)
@@ -176,9 +167,7 @@ PRAGMA user_version = 1;`)
 }
 
 func TestADatabaseOfV02IsRefusedAtOpen(t *testing.T) {
-	// Wire version 3 (D75) refuses every database made before it, so the
-	// notice of what the upgrade from 0.2 removed is gone: the open itself
-	// fails, naming the remedy, with the file as it was.
+
 	path := loadV02(t)
 	before, err := os.ReadFile(path)
 	if err != nil {
@@ -195,12 +184,9 @@ func TestADatabaseOfV02IsRefusedAtOpen(t *testing.T) {
 	}
 }
 
-// [D4] History pages by (created, author, seq, id): one author's messages
-// of one millisecond come in the order written, whatever their ids.
 func TestHistoryPagesInTheOrderWrittenAndABoundaryWithdrawnSinceStillWorks(t *testing.T) {
 	ctx := context.Background()
-	// Every message is written in the same millisecond: the pages are
-	// told apart by position.
+
 	e := newSurf(t)
 	at := time.Now().Truncate(time.Millisecond)
 	e.now = func() time.Time { return at }
@@ -225,8 +211,7 @@ func TestHistoryPagesInTheOrderWrittenAndABoundaryWithdrawnSinceStillWorks(t *te
 	if got := page("", 2); strings.Join(got, ",") != strings.Join(ids[3:], ",") {
 		t.Fatalf("newest page %v, want %v", got, ids[3:])
 	}
-	// The boundary of the page shown is withdrawn; the page before it is
-	// still found, and the withdrawn message is not in any page.
+
 	e.send(SendInput{Agent: alice, Replaces: ids[3]})
 	if got := page(ids[3], 2); strings.Join(got, ",") != strings.Join(ids[1:3], ",") {
 		t.Fatalf("page before a withdrawn boundary %v, want %v", got, ids[1:3])
@@ -242,8 +227,6 @@ func TestHistoryPagesInTheOrderWrittenAndABoundaryWithdrawnSinceStillWorks(t *te
 	}
 }
 
-// putHeaderOnly stores a message of this machine in the local room as a
-// peer's copy without its text would be: header only.
 func putHeaderOnly(t *testing.T, e *surfEnv, created time.Time) string {
 	t.Helper()
 	rec, err := core.NewRecord(e.key, core.RecordFields{Room: e.s.LocalRoom(), Epoch: "00000000000000e1", Seq: 1,
@@ -328,7 +311,7 @@ func TestQuestionsForThePersonAreListedUntilAnsweredWhateverTheBacklog(t *testin
 	e := newSurf(t)
 	alice := e.agent("alice")
 	human := e.s.HumanID()
-	for i := 0; i < MaxInboxLimit+5; i++ { // a backlog larger than any inbox page
+	for i := 0; i < MaxInboxLimit+5; i++ {
 		e.send(SendInput{Agent: alice, Text: "noise", To: []string{Everyone}})
 	}
 	q1 := e.send(SendInput{Agent: alice, Text: "Choose a branch", To: []string{human}})
@@ -344,11 +327,11 @@ func TestQuestionsForThePersonAreListedUntilAnsweredWhateverTheBacklog(t *testin
 		}
 		return out
 	}
-	// Both, in (created, id) order; the two may share a millisecond.
+
 	if got := ids(); len(got) != 2 || !slices.Contains(got, q1.ID) || !slices.Contains(got, q2.ID) {
 		t.Fatalf("questions %v, want %s %s", got, q1.ID, q2.ID)
 	}
-	// Answered: the reply, then seen and handled, as the page does it.
+
 	e.send(SendInput{Agent: human, ReplyTo: q1.ID, Text: "main"})
 	qs, _ := e.s.Questions(ctx)
 	i := slices.IndexFunc(qs, func(q Entry) bool { return q.ID == q1.ID })
@@ -363,8 +346,6 @@ func TestQuestionsForThePersonAreListedUntilAnsweredWhateverTheBacklog(t *testin
 	}
 }
 
-// An outbound-only machine cannot be reached, so it cannot issue an
-// invite; the refusal keeps its code and names the way out.
 func TestAnOutboundOnlyMachineCannotInviteAndIsToldToUseTheHub(t *testing.T) {
 	ctx := context.Background()
 	o := newSurfKey(t, 4, Network{State: NetworkOutbound}, &recordingJoins{}, nil)
@@ -379,7 +360,7 @@ func TestAnOutboundOnlyMachineCannotInviteAndIsToldToUseTheHub(t *testing.T) {
 	if !strings.Contains(ue.Msg, "issue the invite from the hub") {
 		t.Fatal(ue.Msg)
 	}
-	// Off is a different case: the person is told to turn the listener on.
+
 	off := newSurfKey(t, 5, Network{State: NetworkOff}, &recordingJoins{}, nil)
 	if _, err := off.s.CreateRoom(ctx, "mine"); err != nil {
 		t.Fatal(err)
@@ -402,8 +383,6 @@ func TestARoomCreatedOnAnOutboundOnlyMachineSaysNoOneCanJoinYet(t *testing.T) {
 	}
 }
 
-// A listener that failed to bind leaves the machine dialling out only, so
-// the same guidance applies though the decision says on.
 func TestAnInviteAndANewRoomOnAMachineWhoseListenerFailedGetTheOutboundGuidance(t *testing.T) {
 	ctx := context.Background()
 	o := newSurfKey(t, 8, Network{State: NetworkOn, Listen: "127.0.0.1:7423"}, &recordingJoins{}, nil)

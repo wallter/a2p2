@@ -8,7 +8,6 @@ import (
 	"testing"
 )
 
-// Distinct parents outside the selected history force one lookup per preview.
 func historyFixture(t testing.TB, n int) (*surfEnv, string, []string) {
 	e := newSurf(t)
 	writer, reader := e.agent("writer"), e.agent("reader")
@@ -64,8 +63,6 @@ func BenchmarkHistoryViewBudget(b *testing.B) {
 	}
 }
 
-// Compare with the same read without a lower bound. The exact fit still
-// includes the continuation hint on a refused oversized first message.
 func TestHistoryWindowMatchesFullScan(t *testing.T) {
 	e, reader, replies := historyFixture(t, 12)
 	writer := e.agent("writer")

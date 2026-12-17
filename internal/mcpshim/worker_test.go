@@ -14,12 +14,8 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// workerToolBytes bounds a worker's tool definitions; the seven tools of
-// other agents take about 4,000.
 const workerToolBytes = 1000
 
-// A worker asks, its lead answers, and what others say to each other in the
-// room does not reach the worker.
 func TestAWorkerAndItsLeadTalk(t *testing.T) {
 	c := startDaemon(t)
 	lead, other := connect(t, c, "lead"), connect(t, c, "other")
@@ -64,8 +60,6 @@ func TestAWorkerAndItsLeadTalk(t *testing.T) {
 	}
 }
 
-// A worker cannot name a file, a room or another agent, whatever it passes,
-// and has no other tool.
 func TestAWorkerReachesOnlyItsLead(t *testing.T) {
 	c := startDaemon(t)
 	lead, other := connect(t, c, "lead"), connect(t, c, "other")
@@ -124,8 +118,7 @@ func TestTheLeadIsAnAgentOnThisMachine(t *testing.T) {
 			t.Errorf("%q was taken as %s", bad, id)
 		}
 	}
-	// Its own label is another agent's mailbox, never the lead's: given,
-	// or made of the harness and the directory.
+
 	if _, err := sh.leadID(t.Context(), "worker"); err == nil {
 		t.Error("a worker shares its lead's mailbox")
 	}
@@ -149,7 +142,7 @@ func TestWorkerCanRetryOversizedMailAndReachTheNextPage(t *testing.T) {
 	if got := ok(t, w, "inbox", nil); got != `{"messages":[]}` {
 		t.Fatalf("worker should not be offered room history: %s", got)
 	}
-	// Display escaping expands this past the default page budget.
+
 	big := lead.send(localapi.SendReq{To: []string{"worker"}, Text: strings.Repeat("\u200b", 2300)})
 	tail := lead.send(localapi.SendReq{To: []string{"worker"}, Text: strings.Repeat("x", 12000)})
 	if r := refusal(t, w, "inbox", nil); r.Code != node.ErrorTooLarge || !strings.Contains(r.Error, "max_bytes") {
@@ -188,7 +181,7 @@ func TestWorkerCanAskItsLeadAboutCutMail(t *testing.T) {
 		!strings.Contains(hint, "lead") || strings.Contains(hint, "thread") {
 		t.Fatalf("worker recovery hint: %q", hint)
 	}
-	// The sender need not be the lead. Ask without replying to the sender.
+
 	question := "Message " + big + " was cut. Can you clarify the task?"
 	ok(t, w, "send", map[string]any{"text": question})
 	var u localapi.Unread

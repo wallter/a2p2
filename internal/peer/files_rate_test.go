@@ -14,8 +14,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// slowServe answers every GET with size bytes and says when the response
-// ended (its body is closed when the handler returns).
 type slowServe struct {
 	size   int
 	limits node.RateLimits
@@ -39,11 +37,6 @@ func (s *slowServe) ServePut(context.Context, string, node.FilePut, io.Reader) (
 	return 0, node.ErrNotHeldFile
 }
 
-// TestAnOutboundResponseToAReaderBelowTheMinimumRateIsCut (B7): over a
-// real connection on loopback, a requester that stops reading after the
-// headers has the response cut by the minimum rate, long before the
-// response's total time.
-// Requirements: L1
 func TestAnOutboundResponseToAReaderBelowTheMinimumRateIsCut(t *testing.T) {
 	s := &slowServe{size: 64 << 20, closed: make(chan struct{}),
 		limits: node.RateLimits{Total: time.Minute, Window: 300 * time.Millisecond, MinRate: 1 << 20, Now: time.Now}}
@@ -63,7 +56,7 @@ func TestAnOutboundResponseToAReaderBelowTheMinimumRateIsCut(t *testing.T) {
 	if _, err := io.WriteString(c, "GET "+path+" HTTP/1.1\r\nHost: x\r\n\r\n"); err != nil {
 		t.Fatal(err)
 	}
-	// the requester reads nothing more
+
 	select {
 	case <-s.closed:
 	case <-time.After(10 * time.Second):

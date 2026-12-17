@@ -45,7 +45,7 @@ func TestAgentStatusReportForAnUnregisteredLabelIsNotAnError(t *testing.T) {
 	if got, err := a.c.AgentStatuses(ctx, true); err != nil || len(got) != 0 {
 		t.Fatalf("%+v %v", got, err)
 	}
-	// eligibility first: a bad state for such a label is dropped too
+
 	if err := a.c.ReportAgentStatus(ctx, AgentStatusReq{Agent: "ghost", State: "dancing"}); err != nil {
 		t.Fatal(err)
 	}

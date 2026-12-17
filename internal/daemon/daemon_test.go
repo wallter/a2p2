@@ -27,10 +27,6 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// stableListener is one real loopback listener held for the whole test,
-// handed to each run of a daemon as a view (RunOpts.PeerListener), so that
-// a restart is found again at the address its peers know without releasing
-// and rebinding a port. It counts the connections other machines made.
 type stableListener struct {
 	ln       net.Listener
 	accepted atomic.Int64
@@ -64,7 +60,7 @@ func newStableListener(t *testing.T) *stableListener {
 			v := s.cur
 			s.mu.Unlock()
 			if v == nil {
-				c.Close() // no daemon listens now
+				c.Close()
 				continue
 			}
 			select {
@@ -108,8 +104,6 @@ func (v *listenView) Close() error {
 
 func (v *listenView) Addr() net.Addr { return v.s.ln.Addr() }
 
-// machine is a real daemon in a temporary home, listening on loopback
-// through a stable listener.
 type machine struct {
 	t    *testing.T
 	home string
@@ -118,24 +112,20 @@ type machine struct {
 	done chan error
 	node string
 
-	realBind bool                                    // listen on the decided address, not through ln
-	uiListen func(addr string) (net.Listener, error) // the page's listener hook, when set
+	realBind bool
+	uiListen func(addr string) (net.Listener, error)
 
 	mu        sync.Mutex
-	xx        *node.Exchange // the current run's pull exchange
+	xx        *node.Exchange
 	onHandler func(path string, enter bool)
 }
 
-// newMachine starts a machine with networking on, decided through the
-// local API's net call as a2p2 net on does.
 func newMachine(t *testing.T, name string) *machine {
 	m := newMachineWith(t, name, nil)
 	m.setNet(node.NetworkOn)
 	return m
 }
 
-// newMachineWith runs prepare on the home before the first start; the
-// machine starts with networking off, as a new one does.
 func newMachineWith(t *testing.T, name string, prepare func(home string)) *machine {
 	t.Helper()
 	return newMachineOpts(t, name, prepare, false)
@@ -160,13 +150,12 @@ func newMachineOpts(t *testing.T, name string, prepare func(home string), realBi
 	return m
 }
 
-// start runs the daemon and waits for its readiness barrier.
 func (m *machine) start() {
 	m.t.Helper()
 	m.done = make(chan error, 1)
 	done, ready := m.done, make(chan struct{})
 	go func() {
-		var listen func(string) (net.Listener, error) // a real bind on the decided address
+		var listen func(string) (net.Listener, error)
 		if !m.realBind {
 			listen = func(string) (net.Listener, error) { return m.ln.view(), nil }
 		}
@@ -186,8 +175,6 @@ func (m *machine) start() {
 	m.node = call[localapi.Status](m, "status", localapi.Empty{}).Node
 }
 
-// setNet records a networking decision through the local API's net call,
-// as a2p2 net does, and waits for the daemon to apply it by itself.
 func (m *machine) setNet(state string) localapi.Status {
 	m.t.Helper()
 	req := localapi.NetReq{State: state}
@@ -221,14 +208,12 @@ func (m *machine) setX(x *node.Exchange) {
 	m.mu.Unlock()
 }
 
-// exchange is the pull exchange of the daemon's current run.
 func (m *machine) exchange() *node.Exchange {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.xx
 }
 
-// hook passes the daemon's handler entries and exits to onHandler.
 func (m *machine) hook(path string, enter bool) {
 	m.mu.Lock()
 	f := m.onHandler
@@ -238,9 +223,6 @@ func (m *machine) hook(path string, enter bool) {
 	}
 }
 
-// uiSession trades the one-time code of the link status gives for a
-// session of m's page, as the page does, and returns the page's host and
-// the session.
 func (m *machine) uiSession() (host, session string) {
 	m.t.Helper()
 	ui := call[localapi.UIResp](m, "ui", localapi.Empty{})
@@ -269,7 +251,6 @@ func (m *machine) uiSession() (host, session string) {
 	return u.Host, out.Session
 }
 
-// ui calls the page's API of m with a session.
 func (m *machine) ui(method, path string, body any, out any) int {
 	m.t.Helper()
 	host, session := m.uiSession()
@@ -296,7 +277,6 @@ func (m *machine) ui(method, path string, body any, out any) int {
 	return res.StatusCode
 }
 
-// stop stops the daemon with its own stop call and waits for it to end.
 func (m *machine) stop() {
 	if m.done == nil {
 		return
@@ -326,7 +306,6 @@ func (m *machine) agent(label string) string {
 	return call[store.Agent](m, "register", localapi.RegisterReq{Harness: "test", Label: label, Cwd: "/w/" + label}).ID
 }
 
-// eventually retries cond until it holds or 60 s pass.
 func eventually(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	for deadline := time.Now().Add(60 * time.Second); !cond(); {
@@ -337,10 +316,6 @@ func eventually(t *testing.T, what string, cond func() bool) {
 	}
 }
 
-// join takes machine j into room through admin a: invite, preview, the
-// joiner's approval (room/join/accept), the admin's approval (confirm).
-// restart, if set, restarts the joiner between its accept and the admin's
-// approval, so the join resumes after a restart.
 func join(t *testing.T, a, j *machine, room string, inv localapi.InviteReq, restart bool) {
 	t.Helper()
 	inv.Room = room
@@ -404,8 +379,8 @@ func TestTwoDaemonsOnLoopbackPairSendReplyAckAndTrace(t *testing.T) {
 	a, b := newMachine(t, "alpha"), newMachine(t, "beta")
 	room := call[localapi.Room](a, "room/create", localapi.RoomReq{Room: "team"}).ID
 	ann := a.agent("ann")
-	b.agent("bea") // bea registers before the restart, and again after it
-	// The joiner restarts between its approval and the admin's: the join resumes.
+	b.agent("bea")
+
 	join(t, a, b, room, localapi.InviteReq{}, true)
 	bea := b.agent("bea")
 
@@ -432,7 +407,6 @@ func TestTwoDaemonsOnLoopbackPairSendReplyAckAndTrace(t *testing.T) {
 		return len(tr.Copies) == 1 && tr.Copies[0].Node == b.node && tr.Copies[0].Member && len(tr.Handled) == 1 && tr.Handled[0].Agent == bea
 	})
 
-	// The author's daemon restarts in the middle: pulling resumes both ways.
 	a.stop()
 	m2 := call[localapi.SendResp](b, "send", localapi.SendReq{Agent: bea, Room: room, Text: "while you were away"})
 	a.start()
@@ -502,7 +476,7 @@ func TestMachineAddedWithoutHistorySeesNoEarlierTextThroughAnySurface(t *testing
 			t.Fatalf("first lines showed earlier text: %+v", f)
 		}
 	}
-	// The page's API, as the browser fetches it (no browser runs the script).
+
 	for _, path := range []string{"/api/state", "/api/history?room=" + room, "/api/thread?id=" + before.ID, "/api/trace?id=" + before.ID} {
 		var raw json.RawMessage
 		c.ui("GET", path, nil, &raw)
@@ -512,11 +486,9 @@ func TestMachineAddedWithoutHistorySeesNoEarlierTextThroughAnySurface(t *testing
 	}
 }
 
-// loadV02 writes the schema-version-1 database (as v0.2 left
-// it) into home.
 func loadV02(t *testing.T, home string) {
 	t.Helper()
-	// Schema version 1 and no application id: what a2p2 0.2 left.
+
 	b := []byte(`CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
 CREATE TABLE messages (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL);
 PRAGMA user_version = 1;`)
@@ -530,10 +502,6 @@ PRAGMA user_version = 1;`)
 	}
 }
 
-// A home that holds a database of a2p2 0.2 to 0.4 (D75) is refused at the
-// start, with the line that says to move it aside, whatever else is in it:
-// no key is made beside it, and nothing in it is changed. This replaces the
-// test of the v0.2 notice, which no start can reach any more.
 func TestAHomeWithAnOldDatabaseIsRefusedAtTheStartAndLeftAsItWas(t *testing.T) {
 	for name, withKey := range map[string]bool{"database only": false, "database and a version 3 key": true} {
 		t.Run(name, func(t *testing.T) {
@@ -546,7 +514,7 @@ func TestAHomeWithAnOldDatabaseIsRefusedAtTheStartAndLeftAsItWas(t *testing.T) {
 				t.Fatal(err)
 			}
 			loadV02(t, home)
-			if withKey { // a key as version 3 writes it, made in another directory
+			if withKey {
 				other := t.TempDir()
 				if _, err := peer.LoadIdentity(other); err != nil {
 					t.Fatal(err)
@@ -585,9 +553,6 @@ func TestDaemonServesOnlyTheNewPath(t *testing.T) {
 	}
 }
 
-// A new home has networking off; a "listen" key in config.json, which
-// earlier versions offered as net on's default, turns nothing on and is
-// warned about (D92).
 func TestNetworkingIsOffOnANewHomeAndAConfigListenIsIgnoredWithAWarning(t *testing.T) {
 	m := newMachineWith(t, "solo", func(home string) {
 		body := `{"name":"solo","ui":"127.0.0.1:0","listen":"127.0.0.1:0"}`
@@ -607,11 +572,6 @@ func TestNetworkingIsOffOnANewHomeAndAConfigListenIsIgnoredWithAWarning(t *testi
 	}
 }
 
-// TestNetworkStatesAfterARestart turns a joined machine's networking off,
-// outbound only and on, restarting each time. Off: no listener, and it
-// reaches nobody (its admin's listener counts no connection from it) and
-// refuses calls that would dial. Outbound: still no listener, but it pulls
-// from its admin. On: a listener again.
 func TestNetworkStatesAfterARestart(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts daemons")
@@ -622,8 +582,7 @@ func TestNetworkStatesAfterARestart(t *testing.T) {
 	join(t, a, b, room, localapi.InviteReq{}, false)
 	bea := b.agent("bea")
 	tok := call[localapi.InviteResp](a, "room/invite", localapi.InviteReq{Room: room}).Token
-	// A join accepted and waiting for a's person: join polling, had it
-	// run while off, would dial a.
+
 	room2 := call[localapi.Room](a, "room/create", localapi.RoomReq{Room: "second"}).ID
 	tok2 := call[localapi.InviteResp](a, "room/invite", localapi.InviteReq{Room: room2}).Token
 	pv2 := call[localapi.PreviewResp](b, "room/join", localapi.JoinReq{Token: tok2})
@@ -649,7 +608,7 @@ func TestNetworkStatesAfterARestart(t *testing.T) {
 			t.Fatalf("%s with networking off: %v", c.name, err)
 		}
 	}
-	// Long enough for the scheduler's first pull and a join poll, had they run.
+
 	time.Sleep(3 * time.Second)
 	if n := a.ln.accepted.Load(); n != heard {
 		t.Fatalf("networking off, yet %d connection(s) reached the admin machine", n-heard)
@@ -677,7 +636,7 @@ func TestNetworkStatesAfterARestart(t *testing.T) {
 	if len(st.Listen) != 1 || st.Listen[0] != b.ln.ln.Addr().String() {
 		t.Fatalf("on: listen %v", st.Listen)
 	}
-	// Every decision is a decided request of kind network.
+
 	var nets int
 	err := b.c.Call(context.Background(), "status", nil, &st)
 	if err != nil {
@@ -697,14 +656,11 @@ func TestNetworkStatesAfterARestart(t *testing.T) {
 			nets++
 		}
 	}
-	if nets != 4 { // on (newMachine), off, outbound, on
+	if nets != 4 {
 		t.Fatalf("%d network decisions recorded: %+v", nets, qs)
 	}
 }
 
-// TestStopDuringAWaitingCallEndsItBeforeTheStoreCloses stops a daemon while
-// a waiting inbox read is held: the read ends (the request's context is
-// cancelled), the daemon returns, and no handler outlives it.
 func TestStopDuringAWaitingCallEndsItBeforeTheStoreCloses(t *testing.T) {
 	m := newMachineWith(t, "solo", nil)
 	ann := m.agent("ann")
@@ -726,12 +682,12 @@ func TestStopDuringAWaitingCallEndsItBeforeTheStoreCloses(t *testing.T) {
 		res <- m.c.Call(context.Background(), "inbox", localapi.InboxReq{Agent: ann, WaitMS: 100000}, &localapi.InboxResp{})
 	}()
 	select {
-	case <-entered: // the read is in its handler
+	case <-entered:
 	case <-time.After(10 * time.Second):
 		t.Fatal("the read did not reach its handler")
 	}
 	start := time.Now()
-	m.stop() // returns once the daemon has returned, its store closed
+	m.stop()
 	if d := time.Since(start); d > 5*time.Second {
 		t.Fatalf("stop took %v with a waiting read", d)
 	}
@@ -764,7 +720,7 @@ func TestPageDecisionNeedsTheExactOriginAndShowsTheFullFingerprint(t *testing.T)
 		q.Text != "add machine "+fp+" ("+node.Isolate("beta")+") to room "+node.Isolate("team")+" ("+room+") as an admin, with earlier history" {
 		t.Fatalf("request as the page shows it: %+v", q)
 	}
-	// Without the page's Origin, or with another, nothing is decided.
+
 	host, session := a.uiSession()
 	for _, origin := range []string{"", "http://evil.example"} {
 		body := strings.NewReader(`{"id":"` + q.ID + `","approve":true,"text":` + jsonString(q.Text) + `}`)
@@ -797,10 +753,6 @@ func jsonString(s string) string {
 	return string(b)
 }
 
-// TestStopReleasesAHeldPullAtOnce stops a daemon while a peer's waiting
-// pull is held at it (up to a minute otherwise): peer.Serve cancels the
-// hold as the daemon's context ends, so the daemon exits well inside the
-// listener's 5-second grace period.
 func TestStopReleasesAHeldPullAtOnce(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts daemons")
@@ -811,8 +763,7 @@ func TestStopReleasesAHeldPullAtOnce(t *testing.T) {
 	join(t, a, b, room, localapi.InviteReq{}, false)
 	bea := b.agent("bea")
 	held := a.exchange().NextHold(room, b.node)
-	// The message wakes any hold already there; the pull that follows it
-	// is the one held.
+
 	call[localapi.SendResp](a, "send", localapi.SendReq{Agent: ann, Room: room, Text: "ping", To: []string{bea}})
 	inboxWait(b, bea)
 	select {
@@ -829,15 +780,6 @@ func TestStopReleasesAHeldPullAtOnce(t *testing.T) {
 	}
 }
 
-// TestAMachineThatDoesNotListenReachesItsPeerAfterARestartFromStoredAddresses:
-// the daemon loads the address book from the database and marks again the
-// addresses of the invites its person accepted (the joins recorded,
-// Surface.SeedBook). A machine with networking outbound (no listener)
-// restarts and still pulls from its admin, at the address the invite gave
-// and the book stored. That address is on loopback (both daemons run on
-// this computer), which the rule never dials on another machine's word:
-// it is dialled because the recorded join says this machine's person gave
-// it, and status holds nothing back for the admin.
 func TestAMachineThatDoesNotListenReachesItsPeerAfterARestartFromStoredAddresses(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts daemons")
@@ -877,13 +819,6 @@ func TestAMachineThatDoesNotListenReachesItsPeerAfterARestartFromStoredAddresses
 	}
 }
 
-// TestAStoredAddressTheRuleRefusesIsShownAsHeldInStatus: an address an
-// earlier version stored for a member, verified even, that the rule
-// refuses and no accepted invite gave (here on loopback, at a port of the
-// machine's own services) is loaded from the database, held and not
-// dialled, and the local API's status says so for that member, with why;
-// the invite's address is not held. The CLI's status and doctor lines
-// for it are TestStatusAndDoctorPrintTheHeldAddressesTheLocalAPIReports.
 func TestAStoredAddressTheRuleRefusesIsShownAsHeldInStatus(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts daemons")
@@ -930,7 +865,6 @@ func TestAStoredAddressTheRuleRefusesIsShownAsHeldInStatus(t *testing.T) {
 	}
 }
 
-// lockedBuffer is a log destination safe for the daemon's goroutines.
 type lockedBuffer struct {
 	mu sync.Mutex
 	b  strings.Builder
@@ -948,7 +882,6 @@ func (l *lockedBuffer) String() string {
 	return l.b.String()
 }
 
-// captureLog sends the daemon's log to a buffer for the rest of the test.
 func captureLog(t *testing.T) *lockedBuffer {
 	buf := &lockedBuffer{}
 	old := slog.Default()

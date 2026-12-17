@@ -11,20 +11,16 @@ import (
 	"testing"
 )
 
-// Golden token vectors (PROTOCOL 5.1) under testdata/tokens.
-// Regenerate after a deliberate format change with:
-//
-//	go test ./internal/core -run TestTokenVectors -update
 const tokenDir = "testdata/tokens"
 
 type tokenVector struct {
 	Note        string   `json:"note"`
 	Token       string   `json:"token"`
-	Secret      string   `json:"secret,omitempty"`      // hex, when valid
-	Fingerprint string   `json:"fingerprint,omitempty"` // hex, when valid
+	Secret      string   `json:"secret,omitempty"`
+	Fingerprint string   `json:"fingerprint,omitempty"`
 	Addrs       []string `json:"addrs,omitempty"`
-	Canonical   string   `json:"canonical,omitempty"` // EncodeToken of the decoded token
-	Error       string   `json:"error,omitempty"`     // the refusal, when invalid
+	Canonical   string   `json:"canonical,omitempty"`
+	Error       string   `json:"error,omitempty"`
 }
 
 var tokenErrs = map[string]error{
@@ -48,7 +44,6 @@ func vSecret() (s [16]byte) {
 	return s
 }
 
-// setChar replaces the n-th code character (0-based, groups ignored).
 func setChar(tok string, n int, c byte) string {
 	b := []byte(tok)
 	seen := 0
@@ -65,7 +60,6 @@ func setChar(tok string, n int, c byte) string {
 	panic("setChar: no such character")
 }
 
-// charAt returns the n-th code character (0-based, groups ignored).
 func charAt(tok string, n int) byte { return tok[len(TokenPrefix)+n+n/4] }
 
 func tokenVectors(t *testing.T) map[string]string {
@@ -104,7 +98,7 @@ func tokenVectors(t *testing.T) map[string]string {
 		"bad-port-zero":            one[:strings.IndexByte(one, '@')+1] + "h:0",
 		"bad-port-leading-zero":    one[:strings.IndexByte(one, '@')+1] + "h:07443",
 		"bad-no-port":              one[:strings.IndexByte(one, '@')+1] + "203.0.113.7",
-		// link URLs, valid before D114
+
 		"bad-link-url-only":         one[:strings.IndexByte(one, '@')+1] + "https://hub.example",
 		"bad-address-then-link-url": one + ",https://hub.example/a2p2",
 	}
@@ -122,10 +116,6 @@ func vectorOf(name, tok string) tokenVector {
 	return v
 }
 
-// Golden vectors: each file states what the decoder gives for a token,
-// valid or refused, and the valid ones re-encode to their canonical form.
-//
-// Requirements: T3
 func TestTokenVectors(t *testing.T) {
 	gen := tokenVectors(t)
 	if *update {
@@ -168,17 +158,8 @@ func equalVector(a, b tokenVector) bool {
 		slices.Equal(a.Addrs, b.Addrs) && a.Canonical == b.Canonical && a.Error == b.Error
 }
 
-// Every refusal of PROTOCOL 5.1, and the folding of I, L, O and case.
-//
-// Requirements: T3
-// protocolExample is the token PROTOCOL 5.1 shows, as text; its
-// bytes below were computed apart from this package's decoder.
 const protocolExample = "a2p2:KSWT-54VG-HARN-HH1N-C9M1-BVJJ-RG88-Z3MN-VR9J-9VFZ-RQP1-ADMA-BM39-E0ZZ-Q1BE-JYQ8-8W1Q-PAFW-0DQA-Z0@203.0.113.7:7443,[2001:db8::7]:7443"
 
-// The example token of PROTOCOL 5.1 decodes to the bytes worked out
-// independently of this decoder.
-//
-// Requirements: T3; PROTOCOL 5.1
 func TestTokenProtocolExampleDecodesToItsBytes(t *testing.T) {
 	tok, err := DecodeToken(protocolExample)
 	if err != nil {
@@ -229,8 +210,6 @@ func TestTokenRefusalsAndFolding(t *testing.T) {
 	}
 }
 
-// The decoder never panics, and whatever it accepts re-encodes to a token
-// that decodes to the same thing.
 func FuzzDecodeToken(f *testing.F) {
 	for _, tok := range tokenVectors(&testing.T{}) {
 		f.Add(tok)

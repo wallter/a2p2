@@ -1,8 +1,5 @@
 package node
 
-// Step 5b fix round, items 1, 2, 5 and 6: the scheduler's loops, wakes,
-// refusals and pacing. In a synctest bubble, as the other scheduler tests.
-
 import (
 	"context"
 	"slices"
@@ -12,8 +9,6 @@ import (
 	"time"
 )
 
-// scheduleWith is schedule with hooks set on each scheduler before it
-// runs.
 func scheduleWith(t *testing.T, set func(*Scheduler), ns ...*snode) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -27,7 +22,6 @@ func scheduleWith(t *testing.T, set func(*Scheduler), ns ...*snode) {
 	t.Cleanup(func() { cancel(); wg.Wait() })
 }
 
-// rejoin pins room on n again from what from holds (as a join would).
 func (n *snode) rejoin(room string, from *snode) {
 	n.t.Helper()
 	ctx := context.Background()
@@ -43,9 +37,6 @@ func (n *snode) rejoin(room string, from *snode) {
 	}
 }
 
-// [item 1] A room left and joined again before the scheduler looks at the
-// rooms held: the dead loop of the old generation is replaced, and the
-// room is pulled again.
 func TestARoomLeftAndJoinedAgainBeforeTheSchedulerLooksIsPulledAgain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
@@ -56,13 +47,13 @@ func TestARoomLeftAndJoinedAgainBeforeTheSchedulerLooksIsPulledAgain(t *testing.
 		scheduleWith(t, func(s *Scheduler) {
 			s.beforeLook = func() {
 				if looks++; looks == 2 {
-					<-rejoined // the look after the leave waits for the rejoin
+					<-rejoined
 				}
 			}
 			var once sync.Once
 			s.loopDone = func(r string) {
 				once.Do(func() {
-					a.rejoin(room, b) // the old loop ended: join again before Run looks
+					a.rejoin(room, b)
 					close(rejoined)
 				})
 			}
@@ -81,8 +72,6 @@ func TestARoomLeftAndJoinedAgainBeforeTheSchedulerLooksIsPulledAgain(t *testing.
 	})
 }
 
-// [item 2] A local write between an anchor's look and its waiting pull is
-// offered at once, not after the wait.
 func TestAWriteBetweenTheLookAndTheWaitIsOfferedAtOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
@@ -105,7 +94,7 @@ func TestAWriteBetweenTheLookAndTheWaitIsOfferedAtOnce(t *testing.T) {
 		mu.Lock()
 		armed = true
 		mu.Unlock()
-		net.run(t, SchedWait+time.Second) // the waiting pull ends; the next one is picked
+		net.run(t, SchedWait+time.Second)
 		at := time.Now()
 		mu.Lock()
 		defer mu.Unlock()
@@ -122,9 +111,6 @@ func TestAWriteBetweenTheLookAndTheWaitIsOfferedAtOnce(t *testing.T) {
 	})
 }
 
-// [item 5] A peer muted after two refusals is tried again as soon as it
-// sends a request, as a current member, with changed log heads; the
-// room's loops are woken.
 func TestAMutedPeerThatCatchesUpIsTriedAgainWhenItsRequestShowsNewHeads(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
@@ -163,16 +149,13 @@ func TestAMutedPeerThatCatchesUpIsTriedAgainWhenItsRequestShowsNewHeads(t *testi
 	})
 }
 
-// [item 6] A peer that answers every waiting pull at once with same, and
-// stores nothing either way, is backed off as a failing one: 1 s doubling
-// to 5 min.
 func TestAPeerThatAnswersEveryWaitAtOnceIsBackedOff(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		net.limit = 200
 		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
 		sgroup(t, a, b)
-		b.x.after = func(time.Duration) <-chan time.Time { // b's waits end at once
+		b.x.after = func(time.Duration) <-chan time.Time {
 			c := make(chan time.Time, 1)
 			c <- time.Now()
 			return c
@@ -181,8 +164,7 @@ func TestAPeerThatAnswersEveryWaitAtOnceIsBackedOff(t *testing.T) {
 		net.run(t, 10*time.Minute)
 		got := len(from(net.sent(), a.id))
 		t.Logf("requests in 10 minutes to a peer that answers at once: %d", got)
-		// 2 start pulls, then waits at 0, 1, 3, 7, 15, 31, 63, 127, 255,
-		// 511 s.
+
 		if got > 13 {
 			t.Fatalf("%d requests in 10 minutes", got)
 		}

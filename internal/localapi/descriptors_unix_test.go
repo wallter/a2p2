@@ -24,8 +24,7 @@ func TestOpenFilesReflectsLiveDescriptors(t *testing.T) {
 	if before.Limit != lim.Cur || before.Exhausted != "" {
 		t.Fatalf("before: %+v, limit %d", before, lim.Cur)
 	}
-	// Multiple files keep this independent of one unrelated descriptor
-	// closing between the samples.
+
 	for range 8 {
 		f, err := os.Open(os.DevNull)
 		if err != nil {

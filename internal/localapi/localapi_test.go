@@ -18,12 +18,9 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// joinNet carries a join request straight to the admin machine's join
-// server, as the TLS transport would: the server's key is checked first and
-// the joiner's node id is the server's to learn.
 type joinNet struct {
 	from   string
-	key    *core.PublicKey // what the TLS handshake would prove to the admin
+	key    *core.PublicKey
 	server **node.JoinServer
 	admin  *string
 }
@@ -46,20 +43,17 @@ type machine struct {
 	human string
 	st    *store.Store
 	rooms *node.Rooms
-	db    string       // the database file
-	skew  atomic.Int64 // nanoseconds the machine's clock is ahead
+	db    string
+	skew  atomic.Int64
 }
 
-// ahead moves the machine's clock forward.
 func (m *machine) ahead(d time.Duration) { m.skew.Add(int64(d)) }
 
-// newPair starts two machines with local APIs; b joins through a.
 func newPair(t testing.TB) (*machine, *machine) {
 	t.Helper()
 	return newPairSeeds(t, append([]byte{1}, make([]byte, 31)...), append([]byte{2}, make([]byte, 31)...))
 }
 
-// newPairSeeds is newPair with the machines' key seeds.
 func newPairSeeds(t testing.TB, seedA, seedB []byte) (*machine, *machine) {
 	t.Helper()
 	a, b := &machine{}, &machine{}
@@ -130,7 +124,6 @@ func call[T any](t *testing.T, c *Client, name string, req any) T {
 	return out
 }
 
-// userError asserts the call fails as a user's mistake (400).
 func userError(t *testing.T, c *Client, name string, req any) {
 	t.Helper()
 	err := c.Call(context.Background(), name, req, nil)
@@ -146,7 +139,6 @@ func TestEveryLocalCallRoundTripsAndRefusesAUserError(t *testing.T) {
 	bob := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "bob", Cwd: "/w/bob"}).ID
 	userError(t, a.c, "register", RegisterReq{Harness: "cli", Label: "human"})
 
-	// send, inbox, seen, thread, ack, history, trace in the local room
 	m := call[SendResp](t, a.c, "send", SendReq{Agent: alice, Text: "hello", To: []string{bob}})
 	if m.ID == "" || m.Room != a.s.LocalRoom() {
 		t.Fatalf("send = %+v", m)
@@ -207,7 +199,6 @@ func TestEveryLocalCallRoundTripsAndRefusesAUserError(t *testing.T) {
 	}
 	userError(t, a.c, "trace", IDReq{ID: "nope"})
 
-	// rooms, invites, the join with both approvals, requests and confirm
 	room := call[Room](t, a.c, "room/create", RoomReq{Room: "team"})
 	if room.ID == "" || len(room.Members) != 1 || len(room.Admins) != 1 {
 		t.Fatalf("room/create = %+v", room)
@@ -256,7 +247,6 @@ func TestEveryLocalCallRoundTripsAndRefusesAUserError(t *testing.T) {
 	}
 	userError(t, b.c, "room/list", RoomListReq{Room: "nowhere"})
 
-	// room/admin, room/remove raise requests; room/leave
 	userError(t, a.c, "room/admin", MemberReq{Room: room.ID, Node: b.id})
 	ch := call[ChangeResp](t, a.c, "room/remove", MemberReq{Room: room.ID, Node: b.id[:8]})
 	if ch.Request == "" || !strings.Contains(ch.Terms.Text, "remove") {
@@ -266,7 +256,6 @@ func TestEveryLocalCallRoundTripsAndRefusesAUserError(t *testing.T) {
 	call[Empty](t, b.c, "room/leave", RoomReq{Room: room.ID})
 	userError(t, b.c, "room/leave", RoomReq{Room: "local"})
 
-	// unread, status, stop
 	u := call[Unread](t, a.c, "unread", UnreadReq{Harness: "test", Cwd: "/w/alice/sub", Lines: true})
 	if u.Agent != alice || u.Count != 1 || len(u.First) != 1 || u.First[0].Line != "reply" {
 		t.Fatalf("unread = %+v", u)
@@ -284,8 +273,7 @@ func TestEveryLocalCallRoundTripsAndRefusesAUserError(t *testing.T) {
 	if st.Network.State != node.NetworkOn || st.Waiting != 1 {
 		t.Fatalf("status network %+v waiting %d", st.Network, st.Waiting)
 	}
-	// net records a person's decision; the daemon applies it (OnNetwork,
-	// not set here, so status shows it decided and not yet applied).
+
 	userError(t, a.c, "net", NetReq{State: "sideways"})
 	userError(t, a.c, "net", NetReq{State: "on", Listen: "nowhere"})
 	nr := call[NetResp](t, a.c, "net", NetReq{State: "outbound"})
@@ -322,11 +310,6 @@ func TestDeclinedJoinIsRefusedOnTheJoiner(t *testing.T) {
 	}
 }
 
-// TestConfirmBeforeCatchingUpAnswersNotCaughtUpAndSignsOnlyWithTheOverride:
-// a restarted admin whose room has another member has not checked the
-// room's log with anyone since it started. confirm then answers reason
-// not_caught_up and leaves the request pending; repeated with
-// not_caught_up_ok it signs, and the override is recorded.
 func TestConfirmBeforeCatchingUpAnswersNotCaughtUpAndSignsOnlyWithTheOverride(t *testing.T) {
 	ctx := context.Background()
 	a, b := newPair(t)
@@ -339,7 +322,6 @@ func TestConfirmBeforeCatchingUpAnswersNotCaughtUpAndSignsOnlyWithTheOverride(t 
 		t.Fatalf("admitting b: %+v", cf)
 	}
 
-	// a restarts: the same store and key, a new machine and socket.
 	mach := node.NewMachine(a.st, derive(append([]byte{1}, make([]byte, 31)...)), node.MachineOpts{})
 	rooms, err := node.OpenRooms(ctx, mach)
 	if err != nil {
@@ -381,10 +363,6 @@ func TestConfirmBeforeCatchingUpAnswersNotCaughtUpAndSignsOnlyWithTheOverride(t 
 	}
 }
 
-// status carries the rooms set aside as quarantined, and leaves the field
-// out when there are none, so older clients see the status they knew.
-//
-// Requirements: security review F71 (visible in status)
 func TestStatusJSONListsTheRoomsSetAside(t *testing.T) {
 	room := strings.Repeat("c", 64)
 	b, err := json.Marshal(StatusOf(node.StatusView{Quarantined: []node.Quarantine{{Room: room, Label: "team", Reason: "why"}}}, nil, Info{}))
@@ -409,8 +387,6 @@ func TestStatusJSONListsTheRoomsSetAside(t *testing.T) {
 	}
 }
 
-// A4: a room's record-stream fork evidence reaches the status, and a room
-// without any carries no field.
 func TestStatusCarriesTheRecordForkCountOfEachRoom(t *testing.T) {
 	room := "r_" + strings.Repeat("a", 32)
 	other := "r_" + strings.Repeat("b", 32)
@@ -428,8 +404,6 @@ func TestStatusCarriesTheRecordForkCountOfEachRoom(t *testing.T) {
 	}
 }
 
-// F10: the status carries the total size of the unknown files under
-// blobs/ next to their count, and omits both when there are none.
 func TestStatusCarriesTheSizeOfUnknownFiles(t *testing.T) {
 	st := StatusOf(node.StatusView{Files: node.FilesUsage{Unknown: 3, UnknownBytes: 128}}, nil, Info{})
 	b, _ := json.Marshal(st.Files)
@@ -442,7 +416,6 @@ func TestStatusCarriesTheSizeOfUnknownFiles(t *testing.T) {
 	}
 }
 
-// Requirements: A4
 func TestRecordConflictFieldsInRoomJSON(t *testing.T) {
 	r := node.RoomInfo{MoreConflicts: true, Conflicts: []store.RecordConflict{{Author: "alice", Epoch: "epoch", Seq: 2, Refused: "other", At: time.UnixMilli(123)}}}
 	data, err := json.Marshal(RoomOf(r))
@@ -455,7 +428,6 @@ func TestRecordConflictFieldsInRoomJSON(t *testing.T) {
 	}
 }
 
-// Requirements: D9
 func TestWithdrawalRequiresExplicitText(t *testing.T) {
 	a, _ := newPair(t)
 	bot := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "bot"}).ID
@@ -481,8 +453,6 @@ func TestWithdrawalRequiresExplicitText(t *testing.T) {
 	}
 }
 
-// An explicit empty audience cannot default to the room or a reply's author.
-// Requirements: D10
 func TestSendRejectsAnEmptyAudience(t *testing.T) {
 	offline := NewClient(filepath.Join(t.TempDir(), "absent"))
 	empty := SendReq{Agent: "bot", Text: "bad", To: []string{}}
@@ -523,7 +493,6 @@ func TestSendRejectsAnEmptyAudience(t *testing.T) {
 	}
 }
 
-// Requirements: D3, D9, D10
 func TestIncompleteSendOptionsCannotBecomeNewPosts(t *testing.T) {
 	a := newFilesMachine(t)
 	parent := call[SendResp](t, a.c, "send", SendReq{Agent: a.alice, Text: "original"})
@@ -582,7 +551,7 @@ func TestIncompleteSendOptionsCannotBecomeNewPosts(t *testing.T) {
 			}
 		}
 	}
-	// A space is a valid printable ASCII retry key. Omission remains distinct.
+
 	retry := SendReq{Agent: a.bob, Text: "valid", ClientRef: " "}
 	first := call[SendResp](t, a.c, "send", retry)
 	if second := call[SendResp](t, a.c, "send", retry); !second.Already || first.ID != second.ID {

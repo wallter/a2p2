@@ -27,12 +27,6 @@ func forkAlerts(t *testing.T, s *Surface) []Alert {
 	return out
 }
 
-// Fork evidence in an author's record stream raises one alert per author
-// machine and room, derived from the evidence, naming the machine and the
-// number of positions, for 24 hours after the newest evidence. An author
-// without a fork raises none.
-//
-// Requirements: A4
 func TestRecordStreamForkRaisesAlertForADay(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
@@ -70,7 +64,7 @@ func TestRecordStreamForkRaisesAlertForADay(t *testing.T) {
 		t.Fatalf("outcome %s, want fork", out)
 	}
 	first := now
-	now = now.Add(6 * time.Hour) // the second position's evidence is newer
+	now = now.Add(6 * time.Hour)
 	put(bad, 2, b1.ID(), "next")
 	if _, out := put(bad, 2, b1.ID(), "next, differently"); out != store.OutcomeFork {
 		t.Fatalf("outcome %s, want fork", out)
@@ -82,7 +76,7 @@ func TestRecordStreamForkRaisesAlertForADay(t *testing.T) {
 		strings.Contains(as[0].Text, short(g1.Author())) {
 		t.Fatalf("fork alerts %+v", as)
 	}
-	now = first.Add(RecordForkAlertFor + time.Minute) // past the oldest evidence's day, not the newest's
+	now = first.Add(RecordForkAlertFor + time.Minute)
 	if as := forkAlerts(t, e.s); len(as) != 1 {
 		t.Fatalf("alert gone before 24 hours: %+v", as)
 	}
@@ -90,8 +84,7 @@ func TestRecordStreamForkRaisesAlertForADay(t *testing.T) {
 	if as := forkAlerts(t, e.s); len(as) != 0 {
 		t.Fatalf("alert after 24 hours: %+v", as)
 	}
-	// Evidence in the room listing does not make a hidden author's
-	// record visible to message trace.
+
 	if trace, err := e.s.Trace(ctx, b1.ID()); err == nil || len(trace.ConflictingIDs) > 0 {
 		t.Fatalf("hidden author trace %+v: %v", trace, err)
 	}
@@ -113,7 +106,6 @@ func TestRecordStreamForkRaisesAlertForADay(t *testing.T) {
 	}
 }
 
-// Requirements: A4
 func TestForkAlertsDistinguishMatchingPrefixesAndKeepRoomCounts(t *testing.T) {
 	other, victim, s, room, _ := twinRoom(t)
 	ctx := t.Context()
@@ -188,7 +180,6 @@ func TestForkAlertsDistinguishMatchingPrefixesAndKeepRoomCounts(t *testing.T) {
 	}
 }
 
-// Requirements: A4
 func TestForkAlertsCheckMembershipPublishedAfterRoomList(t *testing.T) {
 	e := newSurf(t)
 	room, err := e.s.CreateRoom(t.Context(), "team")

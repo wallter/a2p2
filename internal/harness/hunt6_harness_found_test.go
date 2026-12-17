@@ -8,14 +8,6 @@ import (
 	"testing"
 )
 
-// I2: Uninstall removes exactly what Install added, so the home is as it
-// was. When the harness CLI's "mcp remove" fails, the MCP server a2p2
-// registered stays in the harness's file, yet uninstall drops the install
-// record and reports success: running uninstall again then says a2p2 did
-// not install into the harness and removes nothing, so the registration
-// can never be undone through a2p2. The record must be kept for the retry,
-// as it is when the CLI is not on PATH (harness.go, "The install record is
-// kept: run uninstall again once <cli> is back").
 func TestUninstallKeepsTheRecordWhenMcpRemoveFails(t *testing.T) {
 	o, _ := setup(t)
 	o.Run = fakeCLI(o.HomeDir)
@@ -23,9 +15,7 @@ func TestUninstallKeepsTheRecordWhenMcpRemoveFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	reg := filepath.Join(append([]string{o.HomeDir}, mcpFiles["claude"]...)...)
-	// A claude CLI that fails this one remove, leaving the registration in
-	// place: a locked or broken config file, as the code itself expects
-	// ("mcp remove reported: ...").
+
 	inner := fakeCLI(o.HomeDir)
 	o.Run = func(cli string, args ...string) error {
 		if len(args) >= 2 && args[1] == "remove" {
@@ -50,10 +40,6 @@ func TestUninstallKeepsTheRecordWhenMcpRemoveFails(t *testing.T) {
 	}
 }
 
-// When mcp remove fails and the harness's file cannot be read to see
-// whether a2p2 is still registered, uninstall fails and keeps the record;
-// once the file is readable and mcp remove works, a second uninstall
-// removes the entry and the record (I2, review 14).
 func TestUninstallRetriesAfterTheRegistrationCouldNotBeRead(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root reads a file of mode 0")
@@ -67,7 +53,7 @@ func TestUninstallRetriesAfterTheRegistrationCouldNotBeRead(t *testing.T) {
 	inner := fakeCLI(o.HomeDir)
 	o.Run = func(cli string, args ...string) error {
 		if len(args) >= 2 && args[1] == "remove" {
-			// fails, and the file cannot be read for a while
+
 			if err := os.Chmod(reg, 0); err != nil {
 				return err
 			}

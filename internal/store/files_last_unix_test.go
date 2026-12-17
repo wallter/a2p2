@@ -10,11 +10,6 @@ import (
 	"testing"
 )
 
-// TestAHeldBlobAStartCouldNotExamineIsNotServedUntilVerified (W1): the
-// room's blob directory cannot be read at a start, so its held blob keeps
-// its row unexamined. Its bytes were changed meanwhile: the first open
-// hashes them and refuses; bytes that match are served after that hash.
-// Requirements: F10
 func TestAHeldBlobAStartCouldNotExamineIsNotServedUntilVerified(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("permissions do not bind root")

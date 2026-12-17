@@ -46,8 +46,7 @@ func TestShortIDPageChecksEveryBatchAndReference(t *testing.T) {
 	e := newSurf(t)
 	a := e.agent("alice")
 	root := e.send(SendInput{Agent: a, Text: "root"})
-	// Every synthetic reference has the same prefix as root but points
-	// to a missing record. None may shorten to root's ID.
+
 	var page []Entry
 	for i := 0; len(page) < 513; i++ {
 		missing := ShortID(root.ID) + fmt.Sprintf("%052x", i)
@@ -83,7 +82,7 @@ func TestShortIDsConflictAcrossRoomsUntilLeave(t *testing.T) {
 	a := e.agent("alice")
 	ctx := t.Context()
 	byPrefix := map[string]string{}
-	// At most 17 rooms guarantee a repeated hex digit.
+
 	for i := range 17 {
 		room, err := e.s.CreateRoom(ctx, fmt.Sprintf("team%d", i))
 		if err != nil {
@@ -129,7 +128,7 @@ func TestShortIDOfHiddenAuthorIsNotResolvedButPreventsShortening(t *testing.T) {
 	if got, err := s.resolveID(ctx, p); err != nil || got != p {
 		t.Fatalf("hidden prefix resolved to %q: %v", got, err)
 	}
-	// The last digit differs while the prefix stays the same.
+
 	last := "0"
 	if strings.HasSuffix(id, last) {
 		last = "1"

@@ -8,8 +8,6 @@ import (
 	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
-// A send to a name the room knows no agent of is refused saying when an
-// agent becomes known and where the known ones are listed (D109).
 func TestSendToANameTheRoomKnowsNoAgentOfSaysWhenAnAgentBecomesKnown(t *testing.T) {
 	p := surfacetest.NewPair(t)
 	ctx := t.Context()
@@ -24,8 +22,6 @@ func TestSendToANameTheRoomKnowsNoAgentOfSaysWhenAnAgentBecomesKnown(t *testing.
 	}
 }
 
-// A4. One label can name recipients on both machines. Only the local
-// registration, confirmations and handling reports count as local reads.
 func TestTraceSeparatesLocalAndRemoteRecipientsWithTheSameLabel(t *testing.T) {
 	p := surfacetest.NewPair(t)
 	ctx := t.Context()
@@ -61,8 +57,7 @@ func TestTraceSeparatesLocalAndRemoteRecipientsWithTheSameLabel(t *testing.T) {
 	check(false, false)
 	p.Here.ReadAll(t, here)
 	check(true, false)
-	// A thread view alone does not mark the message read. A subsequent
-	// handling report counts even without an inbox confirmation.
+
 	if _, err := p.Here.S.Thread(ctx, worker, msg, ""); err != nil {
 		t.Fatal(err)
 	}

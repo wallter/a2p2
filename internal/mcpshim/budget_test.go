@@ -26,14 +26,9 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// The reader's byte budget on inbox (D70): the daemon returns, oldest
-// first, what fits max_bytes of the result the model reads, keeps a
-// receipt of that only, and the shim confirms that only.
-
-// page is an inbox result as the model reads it.
 type page struct {
 	MarkedSeen bool `json:"marked_seen"`
-	// Seen: the page is held for the model to confirm (D76).
+
 	Seen     string `json:"seen"`
 	Messages []struct {
 		ID      string `json:"id"`
@@ -49,8 +44,6 @@ type page struct {
 	Levels []localapi.ToolLevel `json:"levels"`
 }
 
-// readPage calls inbox with args and checks the result against max (0:
-// the default): never over it, as the bytes the model reads.
 func readPage(t *testing.T, cs *mcp.ClientSession, args map[string]any) (page, string) {
 	t.Helper()
 	s := ok(t, cs, "inbox", args)
@@ -68,7 +61,6 @@ func readPage(t *testing.T, cs *mcp.ClientSession, args map[string]any) (page, s
 	return p, s
 }
 
-// writer is an agent that sends through the local API, faster than tools.
 type writer struct {
 	t  *testing.T
 	c  *localapi.Client
@@ -91,17 +83,14 @@ func (w writer) send(req localapi.SendReq) string {
 	if err := w.c.Call(context.Background(), "send", req, &m); err != nil {
 		w.t.Fatalf("send: %v", err)
 	}
-	return node.ShortID(m.ID) // as the tools show it
+	return node.ShortID(m.ID)
 }
 
-// unread is what peek counts for cs, marking nothing.
 func unread(t *testing.T, cs *mcp.ClientSession) int {
 	t.Helper()
 	return parseLevels(t, ok(t, cs, "inbox", map[string]any{"peek": true})).Unread
 }
 
-// textOf is a message text of n bytes, numbered, some of it characters
-// the result escapes (a zero width space becomes \\u{200b}, nine bytes).
 func textOf(r *rand.Rand, i, n int) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "m%03d ", i)
@@ -126,11 +115,6 @@ func createRoom(t *testing.T, c *localapi.Client, label string) {
 	}
 }
 
-// [D3, D4, U4] A backlog larger than the budget, in two rooms interleaved, of
-// texts from a few bytes to 6 KB, read at several budgets: every page is
-// within max_bytes, more is what is still unread, nothing is lost or
-// shown twice, the pages come in place order, and after each page exactly
-// what it returned is marked seen.
 func TestABacklogLargerThanTheBudgetIsReadInPagesWithNothingLostOrRepeated(t *testing.T) {
 	c := startDaemon(t)
 	createRoom(t, c, "team")
@@ -143,8 +127,7 @@ func TestABacklogLargerThanTheBudgetIsReadInPagesWithNothingLostOrRepeated(t *te
 		var order []string
 		for i := 0; i < 60; i++ {
 			room := []string{"", "team"}[i%2]
-			// Each entry fits the budget alone (its escapes take up to
-			// three times its bytes); several fit in all but the smallest.
+
 			size := []int{5, 120, 400, 1500, 6000}[r.IntN(5)]
 			text := textOf(r, i, min(size, max/4))
 			to := []string(nil)
@@ -196,10 +179,6 @@ func TestABacklogLargerThanTheBudgetIsReadInPagesWithNothingLostOrRepeated(t *te
 	}
 }
 
-// [U4] Through the tool, the result the model reads is never over
-// max_bytes, for random budgets and entries of every size up to the
-// largest text, many of their characters written as escapes; and a page
-// is as full as it may be: the next entry would not have fitted.
 func TestTheInboxResultNeverExceedsMaxBytes(t *testing.T) {
 	c := startDaemon(t)
 	bob := newWriter(t, c, "bob")
@@ -232,17 +211,12 @@ func TestTheInboxResultNeverExceedsMaxBytes(t *testing.T) {
 	t.Fatal("the backlog was not read in 200 calls")
 }
 
-// [D3, U4] The oldest unread message, too large for the budget asked, is
-// refused with the size it needs; nothing is marked seen or skipped, and
-// asking with that size returns it. A message larger than any budget (a
-// text of hidden characters, each written as an escape) is refused at the
-// default, and returned alone at the ceiling, cut to fit it.
 func TestAnOldestMessageTooLargeForTheBudgetIsRefusedWithTheSizeItNeeds(t *testing.T) {
 	c := startDaemon(t)
 	bob := newWriter(t, c, "bob")
 	a := connect(t, c, "alice")
 	agentID(t, a)
-	big := bob.send(localapi.SendReq{Text: strings.Repeat("abcdefgh ", 1000)}) // 9,000 bytes
+	big := bob.send(localapi.SendReq{Text: strings.Repeat("abcdefgh ", 1000)})
 	small := bob.send(localapi.SendReq{Text: "after the big one"})
 	ref := refusal(t, a, "inbox", map[string]any{"max_bytes": 2000})
 	if ref.Code != node.ErrorTooLarge || ref.Retryable || !strings.Contains(ref.Error, "this page stays unread") {
@@ -264,7 +238,6 @@ func TestAnOldestMessageTooLargeForTheBudgetIsRefusedWithTheSizeItNeeds(t *testi
 		t.Fatalf("then %+v", p)
 	}
 
-	// 5,400 zero width spaces: 16,200 bytes sent, 48,600 bytes shown.
 	hidden := bob.send(localapi.SendReq{Text: strings.Repeat("\u200b", 5400)})
 	bob.send(localapi.SendReq{Text: "after the hidden one"})
 	ref = refusal(t, a, "inbox", nil)
@@ -282,8 +255,6 @@ func TestAnOldestMessageTooLargeForTheBudgetIsRefusedWithTheSizeItNeeds(t *testi
 	}
 }
 
-// [U4] limit and max_bytes together: whichever binds first decides the
-// page, and more counts what either left out.
 func TestLimitAndMaxBytesTogetherWhicheverBindsFirst(t *testing.T) {
 	c := startDaemon(t)
 	bob := newWriter(t, c, "bob")
@@ -307,8 +278,6 @@ func TestLimitAndMaxBytesTogetherWhicheverBindsFirst(t *testing.T) {
 	}
 }
 
-// [U4] Without max_bytes the inbox tool applies the default: a backlog of
-// 1 KB messages comes in pages of about fifteen, not the limit's fifty.
 func TestTheDefaultBudgetAppliesWhenMaxBytesIsAbsent(t *testing.T) {
 	c := startDaemon(t)
 	bob := newWriter(t, c, "bob")
@@ -321,9 +290,7 @@ func TestTheDefaultBudgetAppliesWhenMaxBytesIsAbsent(t *testing.T) {
 	if len(p.Messages) < 10 || len(p.Messages) >= 50 || p.More != 60-len(p.Messages) || len(s) > node.DefaultInboxBytes {
 		t.Fatalf("default page: %d messages, more %d, %d bytes", len(p.Messages), p.More, len(s))
 	}
-	// The local API applies no budget unless asked: an older shim reads as
-	// before, with more now saying what the limit left out. A peek passes
-	// the page's seen first (D76).
+
 	unread(t, a)
 	var in localapi.InboxResp
 	if err := c.Call(context.Background(), "inbox", localapi.InboxReq{Agent: agentID(t, a)}, &in); err != nil {
@@ -334,7 +301,6 @@ func TestTheDefaultBudgetAppliesWhenMaxBytesIsAbsent(t *testing.T) {
 	}
 }
 
-// [U4] Invalid budgets and incompatible views fail before any level change.
 func TestMaxBytesIsCheckedAndCountsTheLevelsOfTheSameCall(t *testing.T) {
 	c := startDaemon(t)
 	for i := 0; i < 6; i++ {
@@ -352,8 +318,7 @@ func TestMaxBytesIsCheckedAndCountsTheLevelsOfTheSameCall(t *testing.T) {
 			t.Errorf("%v: %+v", args, r)
 		}
 	}
-	// 0 is the default, as when it is left out: a caller written against a
-	// schema without the field sends neither (D72).
+
 	bob.send(localapi.SendReq{Text: strings.Repeat("y", 1000)})
 	if p, s := readPage(t, a, map[string]any{"max_bytes": 0}); len(p.Messages) != 1 || len(s) > node.DefaultInboxBytes {
 		t.Fatalf("max_bytes 0: %s", s)
@@ -367,10 +332,6 @@ func TestMaxBytesIsCheckedAndCountsTheLevelsOfTheSameCall(t *testing.T) {
 	}
 }
 
-// [D3] Two sessions of one agent page at once: each page is within
-// the budget, and together they read every message; one may show a
-// message the other confirmed first (reading is two steps), but none is
-// lost, and the inbox ends empty.
 func TestTwoSessionsOfOneLabelPagingAtOnceLoseNothing(t *testing.T) {
 	c := startDaemon(t)
 	bob := newWriter(t, c, "bob")
@@ -419,10 +380,6 @@ func TestTwoSessionsOfOneLabelPagingAtOnceLoseNothing(t *testing.T) {
 	t.Logf("%d messages shown to both sessions", twice)
 }
 
-// [D3, D9] Between pages, a message not yet shown is replaced, another is
-// withdrawn, and one already shown is replaced: the next pages show the
-// first with its new text, never the second, and a replaced notice for
-// the third. Nothing else changes.
 func TestAMessageReplacedOrWithdrawnBetweenPagesIsShownAsItIsNow(t *testing.T) {
 	c := startDaemon(t)
 	bob := newWriter(t, c, "bob")
@@ -439,7 +396,7 @@ func TestAMessageReplacedOrWithdrawnBetweenPagesIsShownAsItIsNow(t *testing.T) {
 	}
 	bob.send(localapi.SendReq{Replaces: ids[0], Text: "m00 shown, then replaced"})
 	bob.send(localapi.SendReq{Replaces: ids[n], Text: "replaced before it was shown"})
-	bob.send(localapi.SendReq{Replaces: ids[n+1]}) // withdrawn before it was shown
+	bob.send(localapi.SendReq{Replaces: ids[n+1]})
 	seen := map[string][]string{}
 	for calls := 0; calls < 50; calls++ {
 		p, _ := readPage(t, a, map[string]any{"max_bytes": 2000})
@@ -454,9 +411,7 @@ func TestAMessageReplacedOrWithdrawnBetweenPagesIsShownAsItIsNow(t *testing.T) {
 			seen[m.ID] = append(seen[m.ID], kind+":"+m.Text)
 		}
 	}
-	// m00 was replaced before its page was confirmed: the seen passed
-	// names the version shown, which the daemon no longer confirms (D76),
-	// so it comes again as it is now, a message whose text is the new one.
+
 	if s := seen[ids[0]]; len(s) != 1 || s[0] != "message:m00 shown, then replaced" {
 		t.Fatalf("shown then replaced: %q", s)
 	}
@@ -473,8 +428,6 @@ func TestAMessageReplacedOrWithdrawnBetweenPagesIsShownAsItIsNow(t *testing.T) {
 	}
 }
 
-// proxy is a local API socket in front of a real daemon, which can change
-// each request (req) and each answer (resp) by the path called.
 func proxy(t *testing.T, real string, req func(path string, body []byte) []byte, resp func(path string, status int, body []byte) (int, []byte)) *localapi.Client {
 	t.Helper()
 	dir, err := os.MkdirTemp(sockTemp(), "a2p2")
@@ -487,8 +440,7 @@ func proxy(t *testing.T, real string, req func(path string, body []byte) []byte,
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A fault can restart the daemon while the proxy holds its reply.
-	// Dial the next request on the new socket, never a retired connection.
+
 	up := &http.Client{Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "unix", real)
 	}}}
@@ -521,7 +473,6 @@ func proxy(t *testing.T, real string, req func(path string, body []byte) []byte,
 	return localapi.NewClient(sock).WithKey(key)
 }
 
-// strip is the JSON object b without keys.
 func strip(b []byte, keys ...string) []byte {
 	var m map[string]json.RawMessage
 	if json.Unmarshal(b, &m) != nil {
@@ -534,11 +485,6 @@ func strip(b []byte, keys ...string) []byte {
 	return out
 }
 
-// [U2, U4, D70] The budget covers the whole result: with nothing unread and
-// many rooms, a read that would set their levels at 512 bytes is refused
-// with a refusal of its own, naming a call of its own, and sets nothing;
-// that call (level with peek) lists twenty rooms and counts the rest; a
-// read with the level at a budget that holds the list fits it.
 func TestTheBudgetCoversTheLevelsOfTheSameCallAndARefusedReadSetsNothing(t *testing.T) {
 	c := startDaemon(t)
 	for i := 0; i < 24; i++ {
@@ -570,7 +516,7 @@ func TestTheBudgetCoversTheLevelsOfTheSameCallAndARefusedReadSetsNothing(t *test
 			t.Fatalf("max %d: %s", max, s)
 		}
 	}
-	// With messages too, the page holds what fits with the list.
+
 	bob := newWriter(t, c, "bob")
 	for i := 0; i < 20; i++ {
 		bob.send(localapi.SendReq{Room: fmt.Sprintf("room%02d", i), Text: strings.Repeat("z", 200)})
@@ -581,15 +527,11 @@ func TestTheBudgetCoversTheLevelsOfTheSameCallAndARefusedReadSetsNothing(t *test
 	}
 }
 
-// [D3, U4, D70] more counts every entry a read leaves unread, of every kind
-// the inbox returns: notices of the agent's sends with files declined,
-// paged one at a time; a page whose seen failed, which comes again; and a
-// refusal names a size with room for a message arriving before the retry.
 func TestMoreCountsEveryEntryTheReadLeavesUnread(t *testing.T) {
 	c, home := startDaemonHome(t)
 	a := connect(t, c, "alice")
 	agentID(t, a)
-	// Two sends with files, declined by the person: two request entries.
+
 	file := filepath.Join(t.TempDir(), "f.txt")
 	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
@@ -617,15 +559,13 @@ func TestMoreCountsEveryEntryTheReadLeavesUnread(t *testing.T) {
 		}
 	}
 
-	// A seen that fails: what the page returned stays unread, and more
-	// says so.
 	bob := newWriter(t, c, "bob")
 	for i := 0; i < 3; i++ {
 		bob.send(localapi.SendReq{Text: fmt.Sprint("s", i)})
 	}
 	failing := proxy(t, daemon.SockPath(home), func(path string, b []byte) []byte {
 		if path == "/v2/seen" {
-			return strip(b, "entries") // the daemon confirms nothing
+			return strip(b, "entries")
 		}
 		return b
 	}, func(path string, status int, b []byte) (int, []byte) {
@@ -635,10 +575,7 @@ func TestMoreCountsEveryEntryTheReadLeavesUnread(t *testing.T) {
 		return status, b
 	})
 	f := connect(t, failing, "alice")
-	// The page's seen is passed back and fails: the call is refused, the
-	// page stays unread, and the token is kept, so a retry may pass it
-	// again (more counts one of bob's, and alice's last decision, whose
-	// page a has not confirmed yet).
+
 	p, _ := readPage(t, f, map[string]any{"limit": 2, "seen": ""})
 	if len(p.Messages) != 2 || p.MarkedSeen || p.More != 2 || p.Seen == "" {
 		t.Fatalf("a page held for its seen: %d, marked %v, more %d", len(p.Messages), p.MarkedSeen, p.More)
@@ -654,8 +591,6 @@ func TestMoreCountsEveryEntryTheReadLeavesUnread(t *testing.T) {
 		}
 	}
 
-	// A refusal with nine held; a tenth arrives before the retry, which
-	// lengthens more by a digit: the size named still holds it.
 	bob.send(localapi.SendReq{Text: strings.Repeat("big ", 1500)})
 	for i := 0; i < 8; i++ {
 		bob.send(localapi.SendReq{Text: fmt.Sprint("small ", i)})
@@ -672,13 +607,10 @@ func TestMoreCountsEveryEntryTheReadLeavesUnread(t *testing.T) {
 	}
 }
 
-// withoutSeen is result s with its seen token, random, blanked.
 func withoutSeen(s string) string {
 	return regexp.MustCompile(`"seen":"[0-9a-f]+"`).ReplaceAllString(s, `"seen":""`)
 }
 
-// measured is the size the daemon measures for result s: room for
-// confirmed, and more as every entry held.
 func measured(t *testing.T, s string, held int) int {
 	t.Helper()
 	var r localapi.ToolInbox
@@ -690,11 +622,6 @@ func measured(t *testing.T, s string, held int) int {
 	return len(out)
 }
 
-// [U4, D70] Messages with files, choices, a person's identity, an edit and
-// an edit by another agent of the author's machine fit max_bytes to the
-// byte: three agents see the same room-wide messages; at the size the
-// daemon measures for one's page of them all, another gets them all, and
-// a byte less, a third gets all but the last.
 func TestEntriesWithEveryMarkFitMaxBytesToTheByte(t *testing.T) {
 	c := startDaemon(t)
 	readers := []*mcp.ClientSession{connect(t, c, "alice"), connect(t, c, "carol"), connect(t, c, "erin")}
@@ -768,11 +695,6 @@ func TestCutHintsFitDaemonAllowance(t *testing.T) {
 	}
 }
 
-// [U4, D70] A message larger than any budget, 16,372 DEL characters, each
-// written \u{7f} (about 115 KB shown), is refused below the ceiling, and
-// at it comes alone, its text cut between escapes to fit, saying it is
-// cut, by how much, and how agents and people can read the rest,
-// and the result is within the ceiling, 32,000 bytes.
 func TestAMessageLargerThanAnyBudgetComesCutToFitAndSaysSo(t *testing.T) {
 	c := startDaemon(t)
 	bob := newWriter(t, c, "bob")
@@ -804,7 +726,7 @@ func TestAMessageLargerThanAnyBudgetComesCutToFitAndSaysSo(t *testing.T) {
 	if !strings.HasPrefix(m.TextCut, fmt.Sprintf("%d rendered bytes omitted", left)) || !strings.Contains(m.TextCut, "a2p2 inbox --thread "+id) {
 		t.Fatalf("text_cut %q, want %d bytes left out", m.TextCut, left)
 	}
-	// Run the suggested call before explicitly confirming the cut page.
+
 	_, tail, found := strings.Cut(m.TextCut, "inbox ")
 	args, _, _ := strings.Cut(tail, " or ")
 	var in map[string]any
@@ -824,8 +746,6 @@ func TestAMessageLargerThanAnyBudgetComesCutToFitAndSaysSo(t *testing.T) {
 	t.Logf("whole: %d bytes shown; result %d bytes", len(b), len(s))
 }
 
-// An oversized request uses the same budget as the ceiling. Its note
-// must never displace mail or force a second request for a cut entry.
 func TestARequestAboveTheCeilingIsReadAtTheCeilingAndSaysSo(t *testing.T) {
 	c := startDaemon(t)
 	bob := newWriter(t, c, "bob")
@@ -870,8 +790,6 @@ func TestARequestAboveTheCeilingIsReadAtTheCeilingAndSaysSo(t *testing.T) {
 	}
 }
 
-// U4: trimming a peek to a byte budget should retain a line from each
-// unread room before taking a second line from a busy room.
 func TestPeekSharesFirstLinesAcrossRoomsBeforeTrimming(t *testing.T) {
 	c := startDaemon(t)
 	createRoom(t, c, "team")
@@ -891,7 +809,7 @@ func TestPeekSharesFirstLinesAcrossRoomsBeforeTrimming(t *testing.T) {
 		}
 		return p
 	}
-	// Room labels still need the notice when no first line fits.
+
 	if rooms := peek(512); len(rooms.First) != 0 || rooms.FirstOmitted != 10 || rooms.Notice != notice {
 		t.Fatalf("rooms only: %+v", rooms)
 	}

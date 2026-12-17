@@ -23,7 +23,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// mustCert is id's own machine certificate.
 func mustCert(t *testing.T, id *Identity) tls.Certificate {
 	t.Helper()
 	c, err := selfSigned(id)
@@ -33,19 +32,15 @@ func mustCert(t *testing.T, id *Identity) tls.Certificate {
 	return c
 }
 
-// certParts are the parts of a machine certificate a test may change
-// before it is made (forgedCert).
 type certParts struct {
 	tmpl    *x509.Certificate
-	tlsKey  *mldsa.PrivateKey // signs the certificate and the handshake
-	bind    binding           // the binding extension's value
-	extras  []pkix.Extension  // replaces the binding extension when set
-	noBind  bool              // no binding extension at all
-	carried *core.PublicKey   // when set, the binding names this key
+	tlsKey  *mldsa.PrivateKey
+	bind    binding
+	extras  []pkix.Extension
+	noBind  bool
+	carried *core.PublicKey
 }
 
-// forgedCert is id's machine certificate as selfSigned makes it, with
-// change applied to its parts first.
 func forgedCert(t *testing.T, id *Identity, change func(*certParts)) tls.Certificate {
 	t.Helper()
 	tlsKey, err := mldsa.GenerateKey(mldsa.MLDSA87())
@@ -85,10 +80,6 @@ func forgedCert(t *testing.T, id *Identity, change func(*certParts)) tls.Certifi
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: p.tlsKey}
 }
 
-// componentCert is the certificate of the first draft of wire v3: the
-// identity's own ML-DSA-87 half as the TLS key, with a binding the
-// identity really signed (both halves), so that the only thing wrong with
-// it is the reuse of the component.
 func componentCert(t *testing.T, id *Identity) tls.Certificate {
 	t.Helper()
 	ml := id.Key.MLDSA()
@@ -111,7 +102,6 @@ func hexOf(b []byte) string {
 	return string(out)
 }
 
-// handshake dials addr with cfg and returns the finished state.
 func handshake(t *testing.T, addr string, cfg *tls.Config) (tls.ConnectionState, error) {
 	t.Helper()
 	raw, err := net.DialTimeout("tcp", addr, 3*time.Second)
@@ -124,8 +114,7 @@ func handshake(t *testing.T, addr string, cfg *tls.Config) (tls.ConnectionState,
 	if err := c.Handshake(); err != nil {
 		return tls.ConnectionState{}, err
 	}
-	// A TLS 1.3 server reports a refused client certificate only on the
-	// first read.
+
 	_, _ = c.Write([]byte("GET / HTTP/1.1\r\nHost: x\r\n\r\n"))
 	if _, err := c.Read(make([]byte, 1)); err != nil && !errors.Is(err, os.ErrDeadlineExceeded) &&
 		(strings.Contains(err.Error(), "certificate") || strings.Contains(err.Error(), "handshake")) {
@@ -134,11 +123,6 @@ func handshake(t *testing.T, addr string, cfg *tls.Config) (tls.ConnectionState,
 	return c.ConnectionState(), nil
 }
 
-// A real a2p2 handshake negotiates exactly TLS 1.3, AES-256-GCM and
-// SecP384r1MLKEM1024, and proves the server's composite key. If a Go
-// release stops honouring the cipher-suite override this fails loudly:
-// the link would otherwise quietly use AES-128-GCM.
-// Requirements: D75 (CNSA 2.0 suite on the peer link)
 func TestTheLinkNegotiatesAES256AndTheHybridKEM(t *testing.T) {
 	if len(defaultCipherSuitesTLS13) != 1 || defaultCipherSuitesTLS13[0] != tls.TLS_AES_256_GCM_SHA384 ||
 		len(defaultCipherSuitesTLS13NoAES) != 1 || defaultCipherSuitesTLS13NoAES[0] != tls.TLS_AES_256_GCM_SHA384 {
@@ -164,8 +148,7 @@ func TestTheLinkNegotiatesAES256AndTheHybridKEM(t *testing.T) {
 	if proven != srv.NodeID() || !PeerKey(cs).Equal(srv.Key.Public()) {
 		t.Fatal("the server's composite key was not proven")
 	}
-	// A client with Go's defaults (every suite and group it offers) still
-	// gets only AES-256-GCM and the hybrid group from an a2p2 server.
+
 	plain := &tls.Config{InsecureSkipVerify: true, Certificates: []tls.Certificate{mustCert(t, newID(t))}}
 	cs, err = handshake(t, addr, plain)
 	if err != nil {
@@ -174,7 +157,7 @@ func TestTheLinkNegotiatesAES256AndTheHybridKEM(t *testing.T) {
 	if cs.CipherSuite != tls.TLS_AES_256_GCM_SHA384 || cs.CurveID != tls.SecP384r1MLKEM1024 {
 		t.Fatalf("a default client got %s and %s", tls.CipherSuiteName(cs.CipherSuite), cs.CurveID)
 	}
-	// checkLink refuses anything else, whichever side negotiated it.
+
 	for name, bad := range map[string]tls.ConnectionState{
 		"AES-128-GCM": {Version: tls.VersionTLS13, CipherSuite: tls.TLS_AES_128_GCM_SHA256, CurveID: tls.SecP384r1MLKEM1024},
 		"ChaCha20":    {Version: tls.VersionTLS13, CipherSuite: tls.TLS_CHACHA20_POLY1305_SHA256, CurveID: tls.SecP384r1MLKEM1024},
@@ -187,10 +170,6 @@ func TestTheLinkNegotiatesAES256AndTheHybridKEM(t *testing.T) {
 	}
 }
 
-// Both ends offer and accept SecP384r1MLKEM1024 only: a peer that offers
-// only a classical or another hybrid group gets no handshake, as client or
-// as server.
-// Requirements: D75 (owner decision 2)
 func TestAPeerOfferingOnlyX25519IsRefused(t *testing.T) {
 	addr := serve(t, newID(t), &countH{}, nil)
 	for _, groups := range [][]tls.CurveID{{tls.X25519}, {tls.X25519MLKEM768}, {tls.CurveP384}, {tls.SecP256r1MLKEM768}} {
@@ -200,7 +179,7 @@ func TestAPeerOfferingOnlyX25519IsRefused(t *testing.T) {
 			t.Errorf("a client offering only %v was served", groups)
 		}
 	}
-	// A server that offers only X25519 is refused by an a2p2 client.
+
 	srvID := newID(t)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -224,10 +203,6 @@ func TestAPeerOfferingOnlyX25519IsRefused(t *testing.T) {
 	}
 }
 
-// An Ed25519 certificate (the identity of wire version 2) is refused, as
-// a client's and as a server's, and so is any certificate whose two keys
-// are not those of its CN.
-// Requirements: D75 (owner decision 3), T7
 func TestAnEd25519PeerCertificateIsRefused(t *testing.T) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -237,7 +212,7 @@ func TestAnEd25519PeerCertificateIsRefused(t *testing.T) {
 	if _, err := certNode(edCert.Certificate); err == nil {
 		t.Fatal("certNode accepted an Ed25519 certificate")
 	}
-	// As a client.
+
 	h := &countH{}
 	addr := serve(t, newID(t), h, nil)
 	c := rawClient(edCert)
@@ -247,7 +222,7 @@ func TestAnEd25519PeerCertificateIsRefused(t *testing.T) {
 	if h.calls.Load() != 0 {
 		t.Fatal("an Ed25519 client reached the handler")
 	}
-	// As a server.
+
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -267,7 +242,7 @@ func TestAnEd25519PeerCertificateIsRefused(t *testing.T) {
 	if _, err := handshake(t, ln.Addr().String(), cfg); err == nil {
 		t.Fatal("an a2p2 client accepted an Ed25519 server")
 	}
-	// Forms of a machine certificate that are not one.
+
 	id, other := newID(t), newID(t)
 	bindOf := func(p *certParts) []byte { b, _ := asn1.Marshal(p.bind); return b }
 	for name, cert := range map[string]tls.Certificate{
@@ -303,12 +278,6 @@ func TestAnEd25519PeerCertificateIsRefused(t *testing.T) {
 	}
 }
 
-// The certificate's TLS key is a key of its own, not a component of the
-// identity (RFC 10073 section 9.3): fresh per process, shared by the
-// process's clients and listener, and bound to the identity by the
-// identity's composite signature, which certKey checks. The node id the
-// binding names is the hash of both halves of the identity.
-// Requirements: T2, D75
 func TestTheTLSKeyIsNotAComponentOfTheIdentity(t *testing.T) {
 	id := newID(t)
 	cert, err := id.linkCert()
@@ -335,13 +304,10 @@ func TestTheTLSKeyIsNotAComponentOfTheIdentity(t *testing.T) {
 	}
 }
 
-// A home made by a2p2 0.4 or earlier is refused with a message saying
-// what to do, and nothing in it is changed or deleted.
-// Requirements: D75 (default 8)
 func TestAHomeFromVersion04IsRefusedWithAClearMessage(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "identity.key")
-	old := []byte(strings.Repeat("ab", 32) + "\n") // an Ed25519 seed in hex, as 0.4 wrote it
+	old := []byte(strings.Repeat("ab", 32) + "\n")
 	if err := os.WriteFile(path, old, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -357,7 +323,7 @@ func TestAHomeFromVersion04IsRefusedWithAClearMessage(t *testing.T) {
 	if b, _ := os.ReadFile(path); !bytes.Equal(b, old) {
 		t.Fatal("the old key file was changed")
 	}
-	// A database without a key is not given a new key either.
+
 	dir2 := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir2, "a2p2.db"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
@@ -370,8 +336,6 @@ func TestAHomeFromVersion04IsRefusedWithAClearMessage(t *testing.T) {
 	}
 }
 
-// The key file is version 3's: a header line and the 80-byte private key
-// in hex, mode 0600, and it loads to the same node id.
 func TestTheIdentityFileHoldsBothHalvesPrivately(t *testing.T) {
 	dir := t.TempDir()
 	a, err := LoadIdentity(dir)
@@ -397,12 +361,6 @@ func TestTheIdentityFileHoldsBothHalvesPrivately(t *testing.T) {
 	}
 }
 
-// The server's choice of suite does not depend on the client sharing this
-// process's override: a client built apart (testdata/suiteclient, no
-// internal/peer in it) offering Go's own list, AES-128-GCM first, still
-// gets TLS_AES_256_GCM_SHA384 and the hybrid group from an a2p2 server,
-// and one that offers no AES-256 suite gets no handshake.
-// Requirements: D75 (default 5)
 func TestTheServerChoosesAES256ForAnIndependentClient(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds a helper program")
@@ -434,11 +392,6 @@ func TestTheServerChoosesAES256ForAnIndependentClient(t *testing.T) {
 	}
 }
 
-// A certificate whose TLS key is the identity's own ML-DSA-87 half is
-// refused even with a binding its owner validly signed: the component is
-// never used alone (RFC 10073 section 9.3). The same certificate with a
-// separate TLS key is accepted, so the reuse alone is what is refused.
-// Requirements: T2, D75
 func TestACertificateReusingTheIdentitysMLDSAHalfIsRefused(t *testing.T) {
 	id := newID(t)
 	reuse := componentCert(t, id)

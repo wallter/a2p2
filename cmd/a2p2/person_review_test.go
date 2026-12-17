@@ -13,11 +13,6 @@ import (
 	"github.com/wallter/a2p2/internal/harness"
 )
 
-// Agy, second review: a person at a terminal who pipes text in (echo hi |
-// a2p2 send, or a here-document) has no terminal on stdin, and was
-// refused. stderr is still the terminal there, which a harness's tool
-// never leaves it, so the CLI acts as the person; with neither, it still
-// refuses.
 func TestAPersonPipingTextAtATerminalSendsAsThePerson(t *testing.T) {
 	d := newDaemonForCLI(t)
 	pipe := func(text string) {
@@ -50,11 +45,6 @@ func TestAPersonPipingTextAtATerminalSendsAsThePerson(t *testing.T) {
 	}
 }
 
-// GPT, second review: in a recognised agent's shell the CLI took the
-// default label, another mailbox than the agent's MCP tools if their label
-// was set. It now takes A2P2_NAME when the shell has it, as a2p2 mcp does,
-// and always says on stderr which identity it used and how to pick
-// another. Without A2P2_NAME it is the default label, as before.
 func TestAgentShellUsesItsA2P2NameAndSaysWhichIdentity(t *testing.T) {
 	d := newDaemonForCLI(t)
 	dir := filepath.Join(t.TempDir(), "proj")
@@ -78,10 +68,6 @@ func TestAgentShellUsesItsA2P2NameAndSaysWhichIdentity(t *testing.T) {
 	}
 }
 
-// GPT and Agy, second review: --person away from a terminal was recorded
-// only in the rotating daemon log. Status and doctor now say how often
-// since the daemon started, the last time and the command; with no such
-// use, neither says anything.
 func TestUnattendedPersonUseIsShownInStatusAndDoctor(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("doctor's state directory check is a Unix rule here")
@@ -122,9 +108,6 @@ func TestUnattendedPersonUseIsShownInStatusAndDoctor(t *testing.T) {
 	}
 }
 
-// GPT, second review: a home under a directory a group the user is in can
-// change (staff on macOS) is no longer refused; status and doctor say so
-// instead, and doctor does not fail for it.
 func TestHomeWarningsAreShownInStatusAndDoctor(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("state directory modes are a Unix rule")

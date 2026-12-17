@@ -18,8 +18,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// warm makes id's source known: one request from addr, then its
-// connection is closed.
 func warm(t *testing.T, addr string, id *Identity) {
 	t.Helper()
 	c := keyClient(t, id)
@@ -29,7 +27,6 @@ func warm(t *testing.T, addr string, id *Identity) {
 	c.CloseIdleConnections()
 }
 
-// served says whether a new connection of id from addr is served.
 func served(t *testing.T, addr string, id *Identity) bool {
 	t.Helper()
 	c := keyClient(t, id)
@@ -39,12 +36,6 @@ func served(t *testing.T, addr string, id *Identity) bool {
 	return err == nil && code == http.StatusOK
 }
 
-// A host in another /64 of a known member's IPv6 /56 fills the /56's
-// share of handshake slots; the member still opens new connections,
-// through the slots kept for known member sources, which no /56 or /48
-// count reaches.
-//
-// Requirements: N1; PROTOCOL 4.6
 func TestAStrangerInTheSameSlash56CannotKeepAKnownMemberOut(t *testing.T) {
 	set(t, &maxPerSource, 8)
 	set(t, &maxPerSlash56, 3)
@@ -65,11 +56,6 @@ func TestAStrangerInTheSameSlash56CannotKeepAKnownMemberOut(t *testing.T) {
 	}
 }
 
-// While the shared handshake slots are full, a host at a known member's
-// address takes at most that address's share of the slots kept for known
-// sources, so a known member elsewhere still opens new connections.
-//
-// Requirements: N1; PROTOCOL 4.6
 func TestOneKnownSourceHoldsAtMostItsShareOfTheKeptHandshakeSlots(t *testing.T) {
 	set(t, &maxPendingConns, 4)
 	set(t, &maxPerSource, 4)
@@ -93,13 +79,6 @@ func TestOneKnownSourceHoldsAtMostItsShareOfTheKeptHandshakeSlots(t *testing.T) 
 	}
 }
 
-// A key that shares no room and completes a handshake in a slot kept for
-// known member sources is closed, and its address is no longer known: it
-// cannot come back to those slots until a member's handshake there
-// succeeds through the shared slots. A known member elsewhere is still
-// served.
-//
-// Requirements: N1; PROTOCOL 4.6
 func TestAKeyThatSharesNoRoomInAKeptSlotMakesItsSourceUnknown(t *testing.T) {
 	set(t, &maxPendingConns, 4)
 	set(t, &maxPerSource, 4)
@@ -124,8 +103,6 @@ func TestAKeyThatSharesNoRoomInAKeptSlotMakesItsSourceUnknown(t *testing.T) {
 	}
 }
 
-// slowMemberH is memberH whose lookup of one key waits until release is
-// closed, as a lookup waiting for a busy rooms lock does.
 type slowMemberH struct {
 	*memberH
 	slow    string
@@ -139,14 +116,8 @@ func (h slowMemberH) SharesRoom(n string) bool {
 	return h.memberH.SharesRoom(n)
 }
 
-// A membership lookup that does not finish is cut at the handshake
-// deadline: the connection is closed and its handshake slot freed, so a
-// member is served. A lookup that answers in time places its connection.
-//
-// Requirements: N1; PROTOCOL 4.6
 func TestASlowMembershipLookupIsCutAtTheHandshakeDeadline(t *testing.T) {
-	// The deadline must leave room for a member's whole handshake on a
-	// loaded machine, or the member is cut too and nothing is shown.
+
 	set(t, &handshakeTimeout, atLeast(300*time.Millisecond, 10, linkTime(t)))
 	set(t, &maxPendingConns, 1)
 	set(t, &maxKnownPending, 0)
@@ -154,7 +125,7 @@ func TestASlowMembershipLookupIsCutAtTheHandshakeDeadline(t *testing.T) {
 	h := slowMemberH{memberH: &memberH{}, slow: slow.NodeID(), release: make(chan struct{})}
 	h.add(slow)
 	addrs := serveFrom(t, newID(t), h, "198.51.100.7", "203.0.113.5")
-	t.Cleanup(func() { close(h.release) }) // before Serve is stopped
+	t.Cleanup(func() { close(h.release) })
 	c := holdKey(t, addrs[0], slow)
 	time.Sleep(3 * handshakeTimeout)
 	if open(c) {
@@ -165,8 +136,6 @@ func TestASlowMembershipLookupIsCutAtTheHandshakeDeadline(t *testing.T) {
 	}
 }
 
-// brokenLn hands over its first connection, then fails for good once
-// broken is closed.
 type brokenLn struct {
 	net.Listener
 	first  atomic.Bool
@@ -181,10 +150,6 @@ func (l *brokenLn) Accept() (net.Conn, error) {
 	return nil, errors.New("the listener broke")
 }
 
-// When the listener fails for good, Serve returns its error and closes
-// the connections it accepted, instead of leaving them to the context.
-//
-// Requirements: N1
 func TestAFailedListenerClosesTheConnectionsItAccepted(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -217,8 +182,6 @@ func TestAFailedListenerClosesTheConnectionsItAccepted(t *testing.T) {
 	}
 }
 
-// testConn is a limitConn of key in pool, on a pipe, under a listener
-// whose rooms say member().
 func testConn(t *testing.T, pool connPool, member func(string) bool) *limitConn {
 	t.Helper()
 	a, b := net.Pipe()
@@ -236,10 +199,6 @@ func testConn(t *testing.T, pool connPool, member func(string) bool) *limitConn 
 	return c
 }
 
-// A member removed and added back before its connection's stranger life
-// ends is a member's connection again: it is served as one and not cut.
-//
-// Requirements: N1, T5; PROTOCOL 4.6
 func TestAMemberRemovedAndAddedBackKeepsItsConnection(t *testing.T) {
 	set(t, &strangerLife, 200*time.Millisecond)
 	var in atomic.Bool
@@ -265,11 +224,6 @@ func TestAMemberRemovedAndAddedBackKeepsItsConnection(t *testing.T) {
 	}
 }
 
-// A stranger's connection serves one request at a time: a second one
-// started before the first is answered, as HTTP/2 allows, is refused
-// before its body is read. A member's connection serves several at once.
-//
-// Requirements: N1; PROTOCOL 4.6
 func TestAStrangersConnectionServesOneRequestAtATime(t *testing.T) {
 	cert, err := selfSigned(newID(t))
 	if err != nil {

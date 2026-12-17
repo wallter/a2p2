@@ -42,9 +42,6 @@ func TestDaemonVersionNoteSaysOlderNewerOrDifferent(t *testing.T) {
 	}
 }
 
-// A daemon of another version than the binary: status prints one line
-// saying so, and doctor fails for an older daemon (naming a2p2 stop) and
-// only warns for a newer one.
 func TestStatusAndDoctorSayWhenTheDaemonIsAnotherVersionThanTheBinary(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("state directory modes are a Unix rule")
@@ -101,8 +98,6 @@ func TestStatusAndDoctorSayWhenTheDaemonIsAnotherVersionThanTheBinary(t *testing
 	}
 }
 
-// A send to a label not registered yet says the message is held for it
-// (D73), never that it was not delivered.
 func TestSendSaysAMessageToAnUnregisteredLabelIsHeldForIt(t *testing.T) {
 	one := notRegisteredLine([]string{"a@1"})
 	if one != "held for a@1 until it first uses a2p2 on this machine (its whoami tool, or a2p2 inbox --as LABEL), then unread for it (while among this machine's newest 10000 messages)" {

@@ -1,9 +1,5 @@
 package peer
 
-// The third review of D71: the verified mark never overrides the address
-// rule, each of the two checks on the pull path is pinned by its own
-// test, and a name is charged for every address it gives.
-
 import (
 	"bytes"
 	"context"
@@ -19,12 +15,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// A row an earlier version stored as verified (Good: a pinned handshake
-// completed there) at a loopback and at a link-local address is held and
-// not dialled: the mark says the member's key once answered there, not
-// that this machine's person gave the address. The pull goes on to the
-// address the accepted invite gave, and the loopback port never sees a
-// connection.
 func TestAStoredVerifiedAddressOnLoopbackOrLinkLocalIsHeldAndNotDialled(t *testing.T) {
 	a, b := newPM(t, "a", true), newPM(t, "b", true)
 	room := group(t, a, b)
@@ -48,7 +38,7 @@ func TestAStoredVerifiedAddressOnLoopbackOrLinkLocalIsHeldAndNotDialled(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	book.Learn(a.node(), []string{a.addr}, time.Time{}) // the invite b's person accepted named a here
+	book.Learn(a.node(), []string{a.addr}, time.Time{})
 	for _, addr := range []string{loop, link} {
 		if given, why := book.Rule(a.node(), addr); given || why == "" {
 			t.Fatalf("%s: given %v, refused %q", addr, given, why)
@@ -70,8 +60,6 @@ func TestAStoredVerifiedAddressOnLoopbackOrLinkLocalIsHeldAndNotDialled(t *testi
 	}
 }
 
-// rtRec is a transport that records the hosts of the requests it is
-// given, and answers none.
 type rtRec struct {
 	mu    sync.Mutex
 	hosts []string
@@ -84,10 +72,6 @@ func (r *rtRec) RoundTrip(req *http.Request) (*http.Response, error) {
 	return nil, errors.New("recorded")
 }
 
-// The first of the two checks: the pull loop (PullClient.dialled) skips
-// an address the rule refuses before a request is made for it, so no
-// further attempt of the requester's budget is spent and the transport
-// never sees it. Only the address the rule allows reaches the transport.
 func TestThePullLoopMakesNoRequestForAnAddressTheRuleRefuses(t *testing.T) {
 	ctx := context.Background()
 	st, err := store.Open(t.TempDir() + "/a2p2.db")
@@ -123,9 +107,6 @@ func TestThePullLoopMakesNoRequestForAnAddressTheRuleRefuses(t *testing.T) {
 	}
 }
 
-// The second check: the dial itself (the client's DialContext: the rule,
-// then DialTargets) refuses an address the rule refuses, whatever asked for
-// it, so a request made past the pull loop still never connects.
 func TestTheDialRefusesAnAddressTheRuleRefusesForAnyRequest(t *testing.T) {
 	ctx := context.Background()
 	st, err := store.Open(t.TempDir() + "/a2p2.db")
@@ -157,11 +138,6 @@ func TestTheDialRefusesAnAddressTheRuleRefusesForAnyRequest(t *testing.T) {
 	}
 }
 
-// The dial asks the rule before it charges anything: a name the rule
-// refuses (localhost), asked for past the pull loop, is refused without a
-// token of the member's share or the machine's budget, and is never
-// looked up. (DialTargets would refuse it too, but only after the charge
-// a name pays before its lookup.)
 func TestTheDialRefusesARefusedNameBeforeItChargesTheBudgets(t *testing.T) {
 	ctx := context.Background()
 	st, err := store.Open(t.TempDir() + "/a2p2.db")
@@ -200,10 +176,6 @@ func TestTheDialRefusesARefusedNameBeforeItChargesTheBudgets(t *testing.T) {
 	}
 }
 
-// A host name that once completed a pinned handshake is charged like any
-// other: the dial budgets are spent unless the literal address dialled
-// itself completed one. With the member's share spent, a dial of the
-// verified name is refused before the name is even looked up.
 func TestAVerifiedNameIsChargedToTheDialBudgets(t *testing.T) {
 	ctx := context.Background()
 	st, err := store.Open(t.TempDir() + "/a2p2.db")
@@ -244,13 +216,10 @@ func TestAVerifiedNameIsChargedToTheDialBudgets(t *testing.T) {
 	}
 }
 
-// The other side: a literal address that completed a pinned handshake
-// with the member costs nothing, so a member reached before is still
-// reached with every dial budget spent.
 func TestAVerifiedLiteralAddressIsDialledWithTheBudgetsSpent(t *testing.T) {
 	a, b := newPM(t, "a", true), newPM(t, "b", true)
 	room := group(t, a, b)
-	b.mustPull(room, a, node.PullOpts{}) // a.addr completes a handshake
+	b.mustPull(room, a, node.PullOpts{})
 	if !slices.ContainsFunc(b.book.Dial(a.node()), func(d node.DialAddr) bool { return d.Addr == a.addr && d.Good }) {
 		t.Fatal("a's address is not marked verified")
 	}

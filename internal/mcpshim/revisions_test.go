@@ -16,7 +16,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// Pi uses the CLI. The generic MCP fallback is exercised as "other".
 var mcpHarnesses = []string{"codex", "claude", "agy", "opencode", "hermes", "other"}
 
 func buildCLI(t *testing.T) string {
@@ -35,14 +34,6 @@ func buildCLI(t *testing.T) string {
 	return bin
 }
 
-// C8: which MCP revisions the built shim speaks. The binary is built and
-// launched as a harness launches it (`a2p2 mcp` over stdio, against a
-// daemon in a temporary home); a client opens it with each revision the SDK
-// supports and with ones it does not, and the negotiated revision is
-// checked. The 2026-07-28 revision opens with server/discover, the older
-// ones with initialize; an unknown old revision gets 2025-11-25 (the
-// newest initialize revision) and an unknown newer one 2026-07-28. The
-// table is logged so it can be recorded with the harness notes.
 func TestTheBuiltShimNegotiatesEachSupportedMCPRevision(t *testing.T) {
 	bin := buildCLI(t)
 	_, home := startDaemonHome(t)
@@ -62,7 +53,7 @@ func TestTheBuiltShimNegotiatesEachSupportedMCPRevision(t *testing.T) {
 			cancel()
 			t.Fatalf("open with %s: %v", v, err)
 		}
-		// The SDK exposes server/discover and initialize through the same result.
+
 		if cs.InitializeResult().Instructions != Instructions {
 			t.Errorf("asked for %s: server instructions differ", v)
 		}
@@ -81,8 +72,6 @@ func TestTheBuiltShimNegotiatesEachSupportedMCPRevision(t *testing.T) {
 	t.Logf("SDK supports %s; negotiated: %s", strings.Join(revisions, ", "), strings.Join(table, "; "))
 }
 
-// A1: the executable's CLI and every MCP configuration share a mailbox
-// protocol. Use an SDK client so this runs without installing any harness.
 func TestBuiltCLIAndStdioExchangeMailAcrossHarnesses(t *testing.T) {
 	bin := buildCLI(t)
 	for _, harness := range mcpHarnesses {

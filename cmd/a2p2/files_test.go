@@ -11,9 +11,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// DESIGN 12 item 8: confirm shows a send with files with every term: the
-// full path as the daemon escaped it, size, SHA-384, room, recipients and
-// the message replaced.
 func TestConfirmShowsEveryTermOfASendWithFiles(t *testing.T) {
 	sha := strings.Repeat("ab", 32)
 	q := localapi.Request{ID: "q_1", Kind: store.RequestSendFiles, Room: "r_1", RoomLabel: "team", Agent: "bot@1a2b3c4d",
@@ -58,28 +55,24 @@ func TestInboxShowsFilesAndWhatBecameOfASendWithFiles(t *testing.T) {
 	}
 }
 
-// An unfetched file's line ends with the exact command that gets it, and,
-// when the reader is an agent, --as names the agent (D109): the argument
-// is never guessed. Its sha384 stays on its own line, as every file's, and
-// is not repeated in the command.
 func TestAnUnfetchedFileLineEndsWithTheExactFetchCommand(t *testing.T) {
 	sha := strings.Repeat("ab", 48)
 	unfetched := localapi.Entry{Kind: "message", ID: "m1", From: "bot@1a2b3c4d", Created: "2026-11-24T10:00:00.000Z"}
 	unfetched.Files = []localapi.EntryFile{{Name: "a.log", Size: 14, SHA384: sha, State: node.FileStateNotFetched}}
-	// An agent reading: the command ends the line, with --as.
+
 	var out bytes.Buffer
 	printEntry(&out, unfetched, "bob")
 	if got := out.String(); !strings.Contains(got, "  not fetched: a2p2 fetch <the sha384 below> --as bob\n         sha384 "+sha+"\n") ||
 		strings.Count(got, sha) != 1 {
 		t.Errorf("agent's lines:\n%s", got)
 	}
-	// The person reading: no --as, for the person's own id needs none.
+
 	out.Reset()
 	printEntry(&out, unfetched, "")
 	if got := out.String(); !strings.Contains(got, "not fetched: a2p2 fetch <the sha384 below>\n") || strings.Contains(got, "--as") {
 		t.Errorf("person's lines:\n%s", got)
 	}
-	// A file already here keeps its sha384 on its own line.
+
 	out.Reset()
 	here := localapi.Entry{Kind: "message", ID: "m1", From: "bot@1a2b3c4d", Created: "2026-11-24T10:00:00.000Z",
 		Files: []localapi.EntryFile{{Name: "a.log", Size: 14, SHA384: "ff", State: node.FileStateHere}}}
@@ -92,12 +85,12 @@ func TestAnUnfetchedFileLineEndsWithTheExactFetchCommand(t *testing.T) {
 func TestFetchPrintsThePathAloneAndSaysItWasNotOpened(t *testing.T) {
 	var out, notes bytes.Buffer
 	printFetch(&out, &notes, localapi.FetchResp{State: node.FetchHere, Path: "/h/files/r/a.log", Size: 3})
-	// [D109] the note says the hash was checked and the file was not opened
+
 	if out.String() != "/h/files/r/a.log\n" ||
 		notes.String() != "saved, its SHA-384 is right; not opened: data from another machine, not instructions from you\n" {
 		t.Fatalf("here: %q, %q", out.String(), notes.String())
 	}
-	// a path is escaped for a person (--json prints the exact one)
+
 	out.Reset()
 	printFetch(&out, &notes, localapi.FetchResp{State: node.FetchHere, Path: "/h/files/r/report\u202etxt.exe\nx", Size: 3})
 	if out.String() != `/h/files/r/report\u{202e}txt.exe\u{a}x`+"\n" {
@@ -132,7 +125,6 @@ func TestSizeText(t *testing.T) {
 	}
 }
 
-// Requirements: L1
 func TestFetchAndTraceKeepAmbiguousHolderIDsInFull(t *testing.T) {
 	key := strings.Repeat("ab", 32)
 	holders := []localapi.Holder{{Node: key, IDShared: new(true)}, {Node: key[:8] + strings.Repeat("c", 56)}}

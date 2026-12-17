@@ -1,9 +1,5 @@
 package node
 
-// Which members an anchor may take (sched.go, dialable): those this
-// machine holds a way to dial. A member that only connects out has none,
-// and dialling it only fails and backs off.
-
 import (
 	"slices"
 	"testing"
@@ -11,7 +7,6 @@ import (
 	"time"
 )
 
-// requested is the members from asked at least once in log.
 func requested(log []sent, from string) map[string]bool {
 	out := map[string]bool{}
 	for _, s := range log {
@@ -22,12 +17,6 @@ func requested(log []sent, from string) map[string]bool {
 	return out
 }
 
-// The anchors of a machine that holds an address for one member only pull
-// that member, and not the two that connect out only, though both answer.
-// A member that gains a pinned address is taken from the next pick. With
-// no address held for any member the choice is as it was.
-//
-// Requirements: N2, D2
 func TestTheRotatingAnchorSkipsMembersWithNoAddressAndTakesOneThatGainsOne(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
@@ -42,7 +31,7 @@ func TestTheRotatingAnchorSkipsMembersWithNoAddressAndTakesOneThatGainsOne(t *te
 		if !got[b.id] || got[c.id] || got[d.id] {
 			t.Fatalf("with an address for b only, a asked %v", got)
 		}
-		// c gains a pinned address.
+
 		a.x.book.Learn(c.id, []string{"c.test:7443"}, net.clock.Now())
 		net.run(t, 5*time.Minute)
 		got = requested(net.sent(), a.id)
@@ -50,7 +39,7 @@ func TestTheRotatingAnchorSkipsMembersWithNoAddressAndTakesOneThatGainsOne(t *te
 			t.Fatalf("after c gained an address, a asked %v", got)
 		}
 	})
-	// No address for anyone: nothing is left out.
+
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b, c := newSNode(t, "a", net), newSNode(t, "b", net), newSNode(t, "c", net)

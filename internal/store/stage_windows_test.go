@@ -4,10 +4,6 @@ package store
 
 import "testing"
 
-// TestRemoteAndDevicePathsAreRefusedByNameBeforeAnyIO (fix-files-b 7):
-// UNC paths, the \\?\ and \\.\ namespaces and reserved device names in
-// any directory are refused from the name alone.
-// Requirements: L1, P3
 func TestRemoteAndDevicePathsAreRefusedByNameBeforeAnyIO(t *testing.T) {
 	for p, want := range map[string]bool{
 		`\\server\share\a.txt`: true, `\\?\C:\a.txt`: true, `\\.\PhysicalDrive0`: true, `//server/share/a.txt`: true,

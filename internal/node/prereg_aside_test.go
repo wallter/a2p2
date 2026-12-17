@@ -1,9 +1,5 @@
 package node
 
-// D73 and a room set aside (D57): a label registered while a room is set
-// aside starts at the current end of that room's streams;
-// only a known frontier whose head is not held yet defers a stream.
-
 import (
 	"database/sql"
 	"testing"
@@ -11,9 +7,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// setAsideWhile sets room aside on n by breaking its create entry's
-// signature, runs fn, and puts the signature back, so the room opens
-// again at the restart that follows.
 func setAsideWhile(t *testing.T, n *lnode, room string, fn func()) {
 	t.Helper()
 	create := n.r.rooms[room].createID
@@ -44,9 +37,6 @@ func entryTexts(es []Entry) []string {
 	return out
 }
 
-// [U3, D73] A label registered while its room is set aside, everything
-// admitted: when the room opens again, the room-wide history from before
-// the registration is not unread for it, and what is written after is.
 func TestALabelRegisteredWhileItsRoomIsSetAsideDoesNotReadTheOldHistoryWhenItOpens(t *testing.T) {
 	a := newLNode(t, "a", lclock())
 	a.register("alice")
@@ -60,11 +50,6 @@ func TestALabelRegisteredWhileItsRoomIsSetAsideDoesNotReadTheOldHistoryWhenItOpe
 	wantKinds(t, a.inbox(room, "late"), "message:new")
 }
 
-// [U3, T3, D73] The same on a machine admitted without history, whose
-// frontier is known again when the room opens and does not admit
-// everything: the label starts at the current end, so neither the text
-// before the frontier nor the room-wide messages after it and before the
-// registration are unread; what follows is.
 func TestALabelRegisteredWhileARoomAdmittedWithoutHistoryIsSetAsideStartsAtTheEnd(t *testing.T) {
 	a, b, room := twoAdmins(t)
 	a.register("alice")

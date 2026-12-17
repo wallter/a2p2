@@ -13,12 +13,10 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// maxText is the longest ASCII text one send takes: the record body is
-// {"text":...} and must fit 16,384 bytes (core.MaxBodyBytes).
 func maxText(t testing.TB, p *proc, agent string) int {
 	t.Helper()
 	lo, hi := 15000, 16384
-	for lo < hi { // largest accepted
+	for lo < hi {
 		mid := (lo + hi + 1) / 2
 		err := p.c.Call(context.Background(), "send", localapi.SendReq{Agent: agent, Text: text(mid)}, nil)
 		if err == nil {
@@ -30,8 +28,6 @@ func maxText(t testing.TB, p *proc, agent string) int {
 	return lo
 }
 
-// sendLoad sends total messages of size bytes into the local room from c
-// senders at once (each its own client and label) and records each call.
 func sendLoad(t *testing.T, p *proc, c, total, size int, what, cs string) {
 	t.Helper()
 	var l lat
@@ -39,7 +35,6 @@ func sendLoad(t *testing.T, p *proc, c, total, size int, what, cs string) {
 	result(t, what, cs, &l, el, "sends/s")
 }
 
-// sendChunk is one part of a send load into p; it returns the wall time.
 func sendChunk(t *testing.T, p *proc, c, total, size int, l *lat) time.Duration {
 	t.Helper()
 	agents := make([]string, c)
@@ -49,7 +44,7 @@ func sendChunk(t *testing.T, p *proc, c, total, size int, l *lat) time.Duration 
 		clients[i] = p.client()
 	}
 	msg := text(size)
-	// warm each client's connection and the daemon's caches
+
 	for i := range agents {
 		if err := clients[i].Call(context.Background(), "send", localapi.SendReq{Agent: agents[i], Text: msg}, nil); err != nil {
 			t.Fatal(err)
@@ -82,12 +77,8 @@ func sendChunk(t *testing.T, p *proc, c, total, size int, l *lat) time.Duration 
 	return el
 }
 
-// m1Chunk is how many sends M1 makes into one daemon before it starts a
-// new one: a send's cost grows with the room's history (M7), so M1 is
-// measured over a history of 0 to m1Chunk messages.
 const m1Chunk = 500
 
-// sendFresh is sendLoad over new daemons, at most chunk sends each.
 func sendFresh(t *testing.T, c, total, size int, what, cs string) {
 	t.Helper()
 	chunk := max(m1Chunk, c*20)
@@ -102,7 +93,6 @@ func sendFresh(t *testing.T, c, total, size int, what, cs string) {
 	result(t, what, cs, &l, el, "sends/s")
 }
 
-// M1: local send over the Unix socket through the localapi client.
 func TestM1LocalSend(t *testing.T) {
 	n := scaled(5000, 500)
 	{
@@ -123,13 +113,11 @@ func TestM1LocalSend(t *testing.T) {
 			sendFresh(t, c, max(n, c*60), size, "M1 send concurrent", fmt.Sprintf("%dB c=%d history<=%d", size, c, max(m1Chunk, c*20)))
 		}
 	}
-	// the same serial send, one daemon, history growing 0 to n
+
 	p := startDaemon(t, "m1g")
 	sendLoad(t, p, 1, n, 200, "M1 send serial", fmt.Sprintf("200B c=1 history 0..%d", n))
 }
 
-// reader is a label whose inbox waits, in a loop, and reports when each
-// message became visible to it; it confirms what it saw.
 type reader struct {
 	c     *localapi.Client
 	agent string
@@ -175,7 +163,6 @@ func startReader(t testing.TB, c *localapi.Client, agent, room string) *reader {
 
 func (r *reader) close() { close(r.stop); <-r.done }
 
-// await returns when message id became visible to r.
 func (r *reader) await(t testing.TB, id string) time.Time {
 	t.Helper()
 	at, ok := r.awaitUntil(id, time.Now().Add(60*time.Second))
@@ -185,7 +172,6 @@ func (r *reader) await(t testing.TB, id string) time.Time {
 	return at
 }
 
-// awaitUntil is await giving up at deadline.
 func (r *reader) awaitUntil(id string, deadline time.Time) (time.Time, bool) {
 	timeout := time.After(time.Until(deadline))
 	for {
@@ -200,11 +186,6 @@ func (r *reader) awaitUntil(id string, deadline time.Time) (time.Time, bool) {
 	}
 }
 
-// sendToVisible: n sends from a, each to b, timed from the send's start
-// to b's waiting inbox returning it, until n are done or budget has
-// passed (a message not visible by then ends the run and is reported).
-// Before each send the sender pauses
-// pause, so that b's inbox is waiting again (not counted).
 func sendToVisible(t *testing.T, sp *proc, sc *localapi.Client, sa string, room string, to []string, r *reader, n int, pause, budget time.Duration, what, cs string) {
 	t.Helper()
 	var l, sendOnly lat
@@ -233,7 +214,6 @@ func sendToVisible(t *testing.T, sp *proc, sc *localapi.Client, sa string, room 
 	result(t, what, cs+" [send call only]", &sendOnly, 0, "-")
 }
 
-// M2: local send to visible, one daemon, two labels.
 func TestM2LocalSendToVisible(t *testing.T) {
 	n := scaled(2000, 300)
 	for _, room := range []string{"", node.LocalLabel} {
@@ -251,7 +231,6 @@ func TestM2LocalSendToVisible(t *testing.T) {
 	}
 }
 
-// M3: ping-pong, two labels answering each other.
 func TestM3PingPong(t *testing.T) {
 	n := scaled(1000, 200)
 	p := startDaemon(t, "m3")
@@ -306,13 +285,11 @@ func TestM3PingPong(t *testing.T) {
 	result(t, "M3 ping-pong", fmt.Sprintf("round = (send,inbox,seen) x2, history 0..%d", 2*n), &l, el, "rounds/s")
 }
 
-// M5: two daemons joined over 127.0.0.1 through the real pinned TLS
-// path. A listens; B connects out only, as a laptop that drops inbound.
 func TestM5TwoDaemons(t *testing.T) {
 	n := scaled(1000, 100)
 	burst := scaled(2000, 200)
 	a, b := startDaemon(t, "alpha"), startDaemon(t, "beta")
-	t.Cleanup(func() { // runs before the daemons stop
+	t.Cleanup(func() {
 		if t.Failed() {
 			a.tailLog(40)
 			b.tailLog(40)
@@ -327,7 +304,7 @@ func TestM5TwoDaemons(t *testing.T) {
 	defer ra.close()
 	rb := startReader(t, b.client(), bb, room)
 	defer rb.close()
-	// one round each way first: streams begin, connections open
+
 	ac, bc := a.client(), b.client()
 	for _, w := range []struct {
 		c     *localapi.Client
@@ -385,21 +362,19 @@ func TestM5TwoDaemons(t *testing.T) {
 		result(t, "M5 "+w.name+" burst", fmt.Sprintf("%d sends back to back: send->visible", burst), &l, last.Sub(start), "msgs/s delivered")
 		result(t, "M5 "+w.name+" burst", "[send call only]", &sendL, sent, "sends/s")
 	}
-	// last: B can back itself off after each offer it delivered
-	// (sched.go spun) and stay backed off for minutes
+
 	time.Sleep(2 * time.Second)
 	sendToVisible(t, b, bc, bb, room, nil, ra, n, 5*time.Millisecond, 150*time.Second, "M5 B->A send->visible", "serial, B offers in its pull to A")
 	note("M5 log lines on A mentioning 429/rate: %d/%d; on B: %d/%d", a.grepLog("429"), a.grepLog("rate"), b.grepLog("429"), b.grepLog("rate"))
 }
 
-// M7: scale shape: rooms on the daemon and messages in the room.
 func TestM7Scale(t *testing.T) {
 	n := scaled(2000, 200)
 	ctx := context.Background()
 	measure := func(p *proc, cs string) {
 		s, rd, other := p.agent("sender"), p.agent("reader"), p.agent("other")
 		sc, rc := p.client(), p.client()
-		// send, addressed to another so the reader's inbox stays empty
+
 		var l lat
 		start := time.Now()
 		for i := 0; i < n; i++ {
@@ -410,7 +385,7 @@ func TestM7Scale(t *testing.T) {
 			l.add(time.Since(t0))
 		}
 		result(t, "M7 send", cs, &l, time.Since(start), "sends/s")
-		// an empty inbox of every room, no wait
+
 		l = lat{}
 		start = time.Now()
 		for i := 0; i < n; i++ {
@@ -425,7 +400,7 @@ func TestM7Scale(t *testing.T) {
 			}
 		}
 		result(t, "M7 inbox empty", cs, &l, time.Since(start), "calls/s")
-		// one new message: inbox (every room) and seen
+
 		l = lat{}
 		var tot time.Duration
 		for i := 0; i < n/2; i++ {
@@ -457,26 +432,24 @@ func TestM7Scale(t *testing.T) {
 		p.stop()
 		p.home = ""
 	}
-	// 100,000 is not run: a send's cost grows with the room's history
-	// (store.place's resolveDependants scans the room), so filling 100,000
-	// would take most of an hour; 30,000 shows the slope.
+
 	hist := []int{100, 1000, 10000, 30000}
 	if testingQuick() {
 		hist = []int{100, 1000, 10000}
 	}
 	for _, h := range hist {
 		p := startDaemon(t, fmt.Sprintf("m7h%d", h))
-		backlog := p.agent("backlog") // registered before the history: all of it unread
+		backlog := p.agent("backlog")
 		start := time.Now()
 		sendLoad(t, p, 8, h, 200, "M7 fill", fmt.Sprintf("history=%d c=8", h))
 		note("M7 filled %d messages in %.1fs", h, time.Since(start).Seconds())
 		measure(p, fmt.Sprintf("rooms=1 history=%d", h))
-		// the backlog reader: first inbox page (limit 50) and its seen
+
 		var l lat
 		var tot time.Duration
 		calls := 5
 		if h > 1000 {
-			calls = 2 // each takes seconds (Reader.ByRef scans the room per entry)
+			calls = 2
 		}
 		for i := 0; i < calls && h <= 10000; i++ {
 			t0 := time.Now()

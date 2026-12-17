@@ -7,7 +7,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// The whole-page renderer is the reference for both paging directions.
 func viewPrefix(es []node.Entry, n int, forward bool) []node.Entry {
 	if forward {
 		return es[:n]

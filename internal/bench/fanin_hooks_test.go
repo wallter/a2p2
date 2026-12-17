@@ -10,15 +10,12 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// fanCount is what the in-process fan-in counts through the benchmark
-// build's hooks (node.BenchOnScan, store.BenchOnTx).
 type fanCount struct {
 	scans, scanRooms, scanNS atomic.Int64
 	reads, readNS            atomic.Int64
 	writes, writeNS          atomic.Int64
 }
 
-// fanNow is the count of the case running; the store's hook is global.
 var fanNow atomic.Pointer[fanCount]
 
 func init() {
@@ -38,9 +35,6 @@ func init() {
 	})
 }
 
-// benchHooks counts x's inbox looks and every store transaction from now,
-// and returns the function that prints them for a case once it is done:
-// per question (a question and its answer are two sends) and in total.
 func benchHooks(x *inproc) func(cs string, questions int64) {
 	c := &fanCount{}
 	node.BenchOnScan(x.surf, func(rooms int, began time.Time) {

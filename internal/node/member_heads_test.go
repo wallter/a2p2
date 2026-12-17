@@ -8,9 +8,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// manyStreams has one member write from more machines' worth of unlinked
-// streams than a grant carries heads, and hands each record to a. It
-// returns what a made of them, in order.
 func manyStreams(t *testing.T, a, c *lnode, room string, n int) []store.Outcome {
 	t.Helper()
 	var outs []store.Outcome
@@ -37,9 +34,6 @@ func admitWithHistory(t *testing.T, a *lnode, room, name string) error {
 	return err
 }
 
-// A member that writes more unlinked streams than the head bound cannot
-// make an admission fail: the streams past the bound are refused as
-// too_many_heads and the grant carries the heads that were stored.
 func TestAMemberWithTooManyUnlinkedStreamsCannotBlockAnAdmission(t *testing.T) {
 	a, _, room := twoAdmins(t)
 	c := newLNode(t, "c", a.clock)
@@ -59,8 +53,6 @@ func TestAMemberWithTooManyUnlinkedStreamsCannotBlockAnAdmission(t *testing.T) {
 	}
 }
 
-// Removing a member whose streams hit the bound leaves the room open to
-// admissions, as before the removal.
 func TestRemovingAMemberAtTheHeadBoundLeavesAdmissionsOpen(t *testing.T) {
 	a, _, room := twoAdmins(t)
 	c := newLNode(t, "c", a.clock)

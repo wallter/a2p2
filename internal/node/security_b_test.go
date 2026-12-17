@@ -1,10 +1,5 @@
 package node
 
-// Group B of the 2026-11-25 review, pull-path state: what a key that is
-// not a member makes this machine keep (F3, F18, F20), what a member
-// makes this machine dial (F5, F54), how long a mute lasts (F22), and the
-// warning before removing the one member reached (F21).
-
 import (
 	"context"
 	"encoding/json"
@@ -20,8 +15,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// F18: the listener asks whether a key shares a room for every handshake
-// and request; the answer no longer waits for the rooms lock.
 func TestSharesRoomDoesNotWaitForTheRoomsLock(t *testing.T) {
 	a, b, _, _ := pairWithHistory(t)
 	a.r.mu.Lock()
@@ -43,7 +36,6 @@ func TestSharesRoomDoesNotWaitForTheRoomsLock(t *testing.T) {
 	}
 }
 
-// exchangeSizes is how many (room, peer) entries the exchange keeps.
 func exchangeSizes(x *Exchange) [4]int {
 	x.mu.Lock()
 	defer x.mu.Unlock()
@@ -55,13 +47,6 @@ func strangerOpening(room string, heads []string) *PullRequest {
 		Addrs: []string{"127.0.0.1:22", "198.51.100.7:7423"}}
 }
 
-// F3, F18, F20: a thousand keys that are not members, each new, pull a
-// room held here. Before, each left its log heads in Exchange.heard for
-// the life of the process, and each took the rooms lock. Now none leaves
-// anything, none is answered but not_member, and one is refused while
-// the rooms lock is held by someone else, without waiting for it.
-//
-// Requirements: T4
 func TestPullsFromKeysThatAreNotMembersKeepNoStateAndDoNotWaitForTheRoomsLock(t *testing.T) {
 	ctx := context.Background()
 	a, b, _, room := pairWithHistory(t)
@@ -99,13 +84,6 @@ func TestPullsFromKeysThatAreNotMembersKeepNoStateAndDoNotWaitForTheRoomsLock(t 
 	}
 }
 
-// F3: a key that is not a member and carries log entries (honestly, only
-// a machine its own entries admit) is checked under the rooms lock, so
-// such requests share a token bucket for the whole machine, counted in
-// entries (512 after a quiet spell, 32 a second); entries that are
-// garbage or do not admit it
-// leave nothing, refusal counts included. Requests for rooms not held
-// here spend none of it.
 func TestRequestsWithEntriesFromKeysThatAreNotMembersShareOneBudgetAndLeaveNothing(t *testing.T) {
 	ctx := context.Background()
 	a, _, _, room := pairWithHistory(t)
@@ -116,7 +94,7 @@ func TestRequestsWithEntriesFromKeysThatAreNotMembersShareOneBudgetAndLeaveNothi
 	}
 	before := exchangeSizes(a.x)
 	entries := []json.RawMessage{json.RawMessage(ws[0]), json.RawMessage(`{"not":"an entry"}`)}
-	for i := range 100 { // rooms that do not exist here: refused, nothing spent
+	for i := range 100 {
 		q := strangerOpening(fmt.Sprintf("r_%032x", 0xdead00+i), heads)
 		q.Log.Entries = entries
 		if _, err := a.x.Serve(WithSource(ctx, "198.51.100.1:5000"), junkNode(i), q); !isNotMember(err) {
@@ -124,11 +102,11 @@ func TestRequestsWithEntriesFromKeysThatAreNotMembersShareOneBudgetAndLeaveNothi
 		}
 	}
 	refused, limited := 0, 0
-	admitted := strangerEntriesBurst / max(len(entries), strangerMinCost) // each request costs its entries, at least strangerMinCost
+	admitted := strangerEntriesBurst / max(len(entries), strangerMinCost)
 	for i := range 3 * admitted {
 		q := strangerOpening(room, heads)
 		q.Log.Entries = entries
-		src := fmt.Sprintf("10.%d.%d.1:5000", i/256, i%256) // a source each, so only the machine's bucket binds
+		src := fmt.Sprintf("10.%d.%d.1:5000", i/256, i%256)
 		_, err := a.x.Serve(WithSource(ctx, src), junkNode(i), q)
 		var pe *PullError
 		switch {
@@ -146,7 +124,7 @@ func TestRequestsWithEntriesFromKeysThatAreNotMembersShareOneBudgetAndLeaveNothi
 	if after := exchangeSizes(a.x); after != before {
 		t.Fatalf("strangers with entries changed what the exchange keeps from %v to %v", before, after)
 	}
-	*a.clock = a.clock.Add(time.Second) // the budget refills
+	*a.clock = a.clock.Add(time.Second)
 	q := strangerOpening(room, heads)
 	q.Log.Entries = []json.RawMessage{json.RawMessage(ws[0])}
 	if _, err := a.x.Serve(ctx, junkNode(99), q); !isNotMember(err) {
@@ -154,11 +132,6 @@ func TestRequestsWithEntriesFromKeysThatAreNotMembersShareOneBudgetAndLeaveNothi
 	}
 }
 
-// The honest case of the rule above (T4): a machine whose admission the
-// server has not seen yet carries the entries that admit it in its own
-// request, and is served as a member at once.
-//
-// Requirements: T4
 func TestAMachineAdmittedByEntriesInItsOwnRequestIsStillServed(t *testing.T) {
 	ctx := context.Background()
 	a, b, net, room := pairWithHistory(t)
@@ -183,9 +156,6 @@ func TestAMachineAdmittedByEntriesInItsOwnRequestIsStillServed(t *testing.T) {
 	}
 }
 
-// F3, F9: once a member is removed here, the next tidy drops what the
-// exchange kept of it in memory, its observed reports and the stream
-// hints only its reports kept; a member's own stay.
 func TestTidyDropsWhatTheExchangeKeptOfAPeerRemovedHere(t *testing.T) {
 	ctx := context.Background()
 	a, b, net, room := pairWithHistory(t)
@@ -195,7 +165,7 @@ func TestTidyDropsWhatTheExchangeKeptOfAPeerRemovedHere(t *testing.T) {
 	c.pull(room, a.lnode)
 	b.mustPull(room, a, PullOpts{})
 	c.mustPull(room, a, PullOpts{})
-	// b reports streams of a that do not exist: hints, on b's word only.
+
 	fake := map[string][]store.StreamDetail{a.id: {{E: "00000000000000f1", C: 3}, {E: "00000000000000f2", C: 3}}}
 	if _, err := a.st.Exchange(ctx, room, 0, func(tx *store.Tx) error {
 		return observe(tx, room, b.id, a.r.rooms[room].st, detailRows(fake), store.PeerLog{}, a.m.now(), false)
@@ -252,8 +222,6 @@ func TestTidyDropsWhatTheExchangeKeptOfAPeerRemovedHere(t *testing.T) {
 	}
 }
 
-// F9: a member that reported hints and then went silent keeps them only
-// for hintLife; its next report sets them again.
 func TestAHintOfAMemberNotHeardFromForADayAgesOut(t *testing.T) {
 	ctx := context.Background()
 	a, b, _, room := pairWithHistory(t)
@@ -290,13 +258,6 @@ func TestAHintOfAMemberNotHeardFromForADayAgesOut(t *testing.T) {
 	}
 }
 
-// F22: a laptop that reaches a room only through its listener is
-// refused twice when the listener leaves the room, and muted. When the
-// listener holds the room again, nothing on the laptop changes (the
-// listener never sends it a request); before, it was muted until its
-// daemon restarted. Now the mute runs out after 5 minutes, it asks
-// again with the whole log and pulls; a mute after the next refusal
-// lasts twice as long.
 func TestALaptopMutedByItsOnlyListenerAsksAgainAfterABackOff(t *testing.T) {
 	ctx := context.Background()
 	a, b, _, room := pairWithHistory(t)
@@ -332,18 +293,13 @@ func TestALaptopMutedByItsOnlyListenerAsksAgainAfterABackOff(t *testing.T) {
 	if len(b.x.NotMemberSince(room)) != 0 {
 		t.Fatal("a success left the refusal shown")
 	}
-	// The next run of refusals mutes for 5 minutes again; a second mute
-	// within one run lasts 10.
+
 	if got := []time.Duration{muteFor(1), muteFor(2), muteFor(3), muteFor(10)}; !slices.Equal(got,
 		[]time.Duration{5 * time.Minute, 10 * time.Minute, 20 * time.Minute, time.Hour}) {
 		t.Fatalf("mute lengths %v", got)
 	}
 }
 
-// F21: removing the one member this machine has exchanged with in the
-// last hour is warned of, beside the request's text (which the warning
-// does not change); not when another member was reached too, nor once
-// none was reached lately.
 func TestRemovingTheOnlyMemberReachedLatelyIsWarnedOf(t *testing.T) {
 	ctx := context.Background()
 	a, b, net, room := pairWithHistory(t)
@@ -389,16 +345,12 @@ func TestRemovingTheOnlyMemberReachedLatelyIsWarnedOf(t *testing.T) {
 	if w := warning(); w != "" {
 		t.Fatalf("warned with no member reached lately: %q", w)
 	}
-	b.mustPull(room, a, PullOpts{}) // b's request, answered: an exchange too
+	b.mustPull(room, a, PullOpts{})
 	if w := warning(); w == "" {
 		t.Fatal("not warned after b's request was answered")
 	}
 }
 
-// F21: the warning names the machine by the room's record of its name,
-// escaped once and isolated, as a request's text is, so another machine's
-// name cannot rewrite or reorder it; the surfaces show it as they show
-// that text, without escaping it again (the review of D71).
 func TestTheOnlyReachedWarningEscapesTheNameOnceAndIsolatesIt(t *testing.T) {
 	name := "ok\u200f\u202e\x1b[2K"
 	w := OnlyReachedWarning(wNode, name)
@@ -414,19 +366,13 @@ func TestTheOnlyReachedWarningEscapesTheNameOnceAndIsolatesIt(t *testing.T) {
 	}
 }
 
-// F5, F54: what this machine keeps and dials on another machine's word.
-// Private ranges (LAN, VPN and overlay networks) and names stay; never
-// loopback, whoever gives it, link-local, unspecified, multicast or
-// broadcast addresses, IPv6 forms that embed one of those (NAT64, 6to4)
-// or any IPv4 address (IPv4-compatible, IPv4-translated), well-known
-// ports other than 443, localhost, or a name that is a number.
 func TestTheAddressRuleForAddressesFromOtherMachines(t *testing.T) {
 	ok := []string{
-		"192.168.1.5:7423", "10.0.0.5:7423", "172.16.4.2:7423", // LAN
-		"100.101.102.103:7423", "[fd7a:115c:a1e0::1]:7423", // overlay (CGNAT range, unique-local IPv6)
+		"192.168.1.5:7423", "10.0.0.5:7423", "172.16.4.2:7423",
+		"100.101.102.103:7423", "[fd7a:115c:a1e0::1]:7423",
 		"198.51.100.7:40001", "[2001:db8::1]:7423", "203.0.113.9:443",
 		"laptop.tail1234.ts.net:7423", "hub.example.com:443", "macbook.local:7423",
-		"[64:ff9b::c633:6407]:7423", "[2002:c633:6407::1]:7423", // NAT64 and 6to4 of a public address
+		"[64:ff9b::c633:6407]:7423", "[2002:c633:6407::1]:7423",
 	}
 	bad := []string{
 		"127.0.0.1:7423", "127.9.9.9:7423", "[::1]:7423", "[::ffff:127.0.0.1]:7423",
@@ -435,12 +381,12 @@ func TestTheAddressRuleForAddressesFromOtherMachines(t *testing.T) {
 		"10.0.0.1:445", "192.168.1.1:22", "10.0.0.1:80", "10.0.0.1:0", "10.0.0.1:65536",
 		"localhost:7423", "a.localhost:7423", "127.1:7423", "0x7f.1:7423", "2130706433:7423",
 		"", "nohost", ":7423", "a b:7423", strings.Repeat("a", 300) + ":7423",
-		// IPv6 forms that embed an IPv4 address this rule refuses
+
 		"[64:ff9b::7f00:1]:7423", "[64:ff9b::a9fe:a9fe]:7423", "[64:ff9b::a00:1]:445",
-		"[64:ff9b:1::7f00:1]:7423", "[64:ff9b:1::c633:6407]:7423", // the local-use NAT64 prefix: refused whole
+		"[64:ff9b:1::7f00:1]:7423", "[64:ff9b:1::c633:6407]:7423",
 		"[2002:7f00:1::1]:7423", "[2002:a9fe:a9fe::1]:7423", "[2002:0:1::1]:7423",
-		"[::127.0.0.1]:7423", "[::7f00:1]:7423", "[::c633:6407]:7423", // IPv4-compatible
-		"[::ffff:0:7f00:1]:7423", "[::ffff:0:c633:6407]:7423", // IPv4-translated
+		"[::127.0.0.1]:7423", "[::7f00:1]:7423", "[::c633:6407]:7423",
+		"[::ffff:0:7f00:1]:7423", "[::ffff:0:c633:6407]:7423",
 		"[::ffff:169.254.169.254]:7423", "[::ffff:0.0.0.0]:7423",
 	}
 	for _, a := range ok {
@@ -458,9 +404,6 @@ func TestTheAddressRuleForAddressesFromOtherMachines(t *testing.T) {
 	}
 }
 
-// F5, F54: a member's own word and a third party's go through the rule
-// as they reach the book; an invite's (a person's) does not, and an empty
-// result still replaces what the member said of itself before.
 func TestAddressesFromOtherMachinesAreFilteredAsTheyReachTheBook(t *testing.T) {
 	b := NewAddrBook()
 	b.Heard(wNode, []string{"127.0.0.1:22", "192.168.1.5:7423", "evil.example:22", "laptop.ts.net:7423"}, bookT0)
@@ -475,7 +418,7 @@ func TestAddressesFromOtherMachinesAreFilteredAsTheyReachTheBook(t *testing.T) {
 	if given, why := b.Rule(other, "10.1.2.3:7423"); given || why != "" {
 		t.Fatalf("a third party's LAN address: given %v, refused %q", given, why)
 	}
-	b.Learn(other, []string{"127.0.0.1:7424"}, bookT0) // an invite pasted here
+	b.Learn(other, []string{"127.0.0.1:7424"}, bookT0)
 	if given, why := b.Rule(other, "127.0.0.1:7424"); !given || why != "" {
 		t.Fatal("an invite's address is not given")
 	}
@@ -483,9 +426,7 @@ func TestAddressesFromOtherMachinesAreFilteredAsTheyReachTheBook(t *testing.T) {
 	if got := b.Addrs(wNode); len(got) != 0 {
 		t.Fatalf("a refused list did not replace its own earlier one: %v", got)
 	}
-	// Loopback on another machine's word is never kept, however it came:
-	// behind a tunnel or proxy on this machine every member's request
-	// arrives over loopback.
+
 	b.Heard(wNode, []string{"127.0.0.1:7423", "[::1]:7423"}, bookT0.Add(2*time.Hour))
 	third := wNode[:63] + "f"
 	b.Listed(third, []string{"127.0.0.1:7425"}, bookT0)
@@ -497,9 +438,6 @@ func TestAddressesFromOtherMachinesAreFilteredAsTheyReachTheBook(t *testing.T) {
 	}
 }
 
-// F5, F54 over the exchange: a member's request and a response's peers
-// that name loopback, link-local and well-known ports leave only the
-// addresses the rule accepts; a LAN address and a name stay.
 func TestAMembersAddressesAndThePeersItListsAreFilteredInTheExchange(t *testing.T) {
 	clock := lclock()
 	net := newMemNet()
@@ -523,7 +461,7 @@ func TestAMembersAddressesAndThePeersItListsAreFilteredInTheExchange(t *testing.
 	if got := a.opts.Book.Addrs(b.id); !slices.Equal(got, []string{"10.0.0.7:7423", "bee.example:7423"}) {
 		t.Fatalf("a kept %v of b's own word", got)
 	}
-	net.tamper = func(from, _ string, resp *PullResponse) { // a lists b at addresses of its choosing
+	net.tamper = func(from, _ string, resp *PullResponse) {
 		if from == c.id && resp.Peers != nil {
 			resp.Peers = []PullPeer{{Node: b.id, Addrs: []string{"127.0.0.1:7423", "[fe80::1]:7423", "10.9.9.9:139", "10.9.9.9:7423"}}}
 		}
@@ -534,10 +472,6 @@ func TestAMembersAddressesAndThePeersItListsAreFilteredInTheExchange(t *testing.
 	}
 }
 
-// F5, F54: an address another machine gave is dialled only as literal
-// addresses; a name is looked up once, every address it gives is checked,
-// and only those that pass are dialled, so a name cannot pass the check
-// as one address and be dialled as another (DNS rebinding).
 func TestANameFromAnotherMachineIsLookedUpOnceAndOnlyAddressesThatPassAreDialled(t *testing.T) {
 	ctx := context.Background()
 	lookups := 0
@@ -564,10 +498,6 @@ func TestANameFromAnotherMachineIsLookedUpOnceAndOnlyAddressesThatPassAreDialled
 	}
 }
 
-// The stored book a past version wrote may hold addresses the rule
-// refuses. They load (the daemon starts, the room works), count as
-// another machine's word, and so are not dialled until a person's invite
-// gives them again.
 func TestStoredAddressesTheRuleRefusesLoadAndCountAsAnotherMachinesWord(t *testing.T) {
 	ctx := context.Background()
 	st, err := store.Open(t.TempDir() + "/a2p2.db")
@@ -600,9 +530,7 @@ func TestStoredAddressesTheRuleRefusesLoadAndCountAsAnotherMachinesWord(t *testi
 	if h := b.Held(wNode); len(h) != 1 || h[0].Addr != "127.0.0.1:22" || h[0].Why == "" {
 		t.Fatalf("held and not dialled: %+v", h)
 	}
-	// A completed pinned handshake (Good) never overrides the rule: a
-	// verified loopback literal is refused and held like any other, and
-	// a verified name is still looked up and checked.
+
 	vNode := strings.Repeat("d", 64)
 	if err := st.SetPeerAddrs(ctx, vNode, []store.PeerAddr{
 		{Node: vNode, Addr: "127.0.0.1:7423", Source: store.AddrSelf, Seen: bookT0, Good: true},
@@ -622,7 +550,7 @@ func TestStoredAddressesTheRuleRefusesLoadAndCountAsAnotherMachinesWord(t *testi
 	if given, _ := b.Rule(vNode, "hub.example:7423"); given {
 		t.Fatal("a verified name is dialled unchecked")
 	}
-	b.Learn(wNode, []string{"127.0.0.1:22"}, time.Time{}) // the invite the person accepted names it
+	b.Learn(wNode, []string{"127.0.0.1:22"}, time.Time{})
 	if given, why := b.Rule(wNode, "127.0.0.1:22"); !given || why != "" {
 		t.Fatal("given again by an invite, still not dialled")
 	}
@@ -631,8 +559,6 @@ func TestStoredAddressesTheRuleRefusesLoadAndCountAsAnotherMachinesWord(t *testi
 	}
 }
 
-// Many members, all honest, on one LAN: every member's own LAN address is
-// kept by the listener and listed to the others.
 func TestAListenerOfSixtyFourMembersOnALANKeepsAndListsEveryMembersAddress(t *testing.T) {
 	b := NewAddrBook()
 	var nodes []string

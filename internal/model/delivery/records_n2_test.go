@@ -5,13 +5,6 @@ import (
 	"testing"
 )
 
-// Requirement: D5. The second review of D62 in the model: a reply without
-// a version, by an agent that may report the message handled and was
-// shown an older text of it, is refused until a read shows the newest
-// text, as a handled report is (node
-// TestAReplyWithoutAVersionToTextReplacedSinceTheReadIsRefused). A reply by
-// an addressee never shown the message, or by an agent it is not
-// addressed to, is not checked.
 func TestAReplyToTextReplacedSinceTheReadWaitsForTheNewTextAsAHandledReportDoes(t *testing.T) {
 	w := levelRoom()
 	q := post(w, Msg{Body: "v0", To: []Addr{{"A", "a"}}})
@@ -28,9 +21,6 @@ func TestAReplyToTextReplacedSinceTheReadWaitsForTheNewTextAsAHandledReportDoes(
 	must(w.Send("A", "a", Msg{Body: "yes", Parent: q}))
 }
 
-// The model's hints: a peer that raises another peer's hint and then no
-// longer reports the stream leaves the other peer's last report, so no
-// peer erases another's (store TestAPeerThatRaisesAndThenDropsAnotherPeersHintLeavesThatPeersReport).
 func TestAHintRaisedAndDroppedByOnePeerFallsBackToAnotherPeersReport(t *testing.T) {
 	m := &Machine{ID: "A", st: newStore()}
 	sid := StreamID{Author: "C", Epoch: 1}
@@ -50,8 +40,6 @@ func TestAHintRaisedAndDroppedByOnePeerFallsBackToAnotherPeersReport(t *testing.
 	}
 }
 
-// A restored peer retracts its copy of A. Nothing about C was in the
-// partial request, so C's earlier report keeps its original date.
 func TestPartialRequestRetainsOtherAuthorsAndTheirReportDates(t *testing.T) {
 	w := room("A", "B", "C")
 	empty := w.Backup("B")

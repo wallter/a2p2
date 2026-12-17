@@ -20,10 +20,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// D118: a2p2 wait. Each test names its scenario and runs the command.
-
-// stopLocalAPI stops the daemon's local API, as a restart does: calls in
-// flight fail and the socket is gone until startLocalAPI.
 func (d *daemonForCLI) stopLocalAPI(t *testing.T) {
 	t.Helper()
 	d.srv.Close()
@@ -47,7 +43,6 @@ type waitRun struct {
 	done      chan struct{}
 }
 
-// runBackground starts the command and returns at once.
 func (d *daemonForCLI) runBackground(t *testing.T, name string, args ...string) *waitRun {
 	r := &waitRun{done: make(chan struct{})}
 	go func() {
@@ -163,7 +158,7 @@ func TestRearmedWaitDoesNotFireOnTheSameMailButFiresOnNewer(t *testing.T) {
 	if out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5"); err != nil || !strings.Contains(out, `"one"`) {
 		t.Fatalf("first: %q %v", out, err)
 	}
-	// Still unread, but already reported.
+
 	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "1")
 	if exitCode(err) != 3 || !strings.Contains(out, "no new unread messages for bob") {
 		t.Fatalf("re-armed: %q %v", out, err)
@@ -224,9 +219,6 @@ func TestWaitMarksNothingSeen(t *testing.T) {
 	}
 }
 
-// restartDaemon stops the local API, rebuilds the machine, rooms and surface
-// over the same store (a new process: the in-memory marks are gone) and
-// serves it on the same socket.
 func (d *daemonForCLI) restartDaemon(t *testing.T) {
 	t.Helper()
 	d.stopLocalAPI(t)
@@ -334,7 +326,6 @@ func TestWaitExitsTwoWhenTheDaemonStaysAwayForTheWholeWait(t *testing.T) {
 	}
 }
 
-// markDaemon advertises both features and has no inbox_mark route.
 type markDaemon struct{ routes []string }
 
 func (f *markDaemon) CallRaw(_ context.Context, name string, _ any, resp any) ([]byte, error) {
@@ -346,7 +337,6 @@ func (f *markDaemon) CallRaw(_ context.Context, name string, _ any, resp any) ([
 	return nil, &localapi.Error{Msg: "no such call", Unknown: true}
 }
 
-// answersWithoutNewest is a daemon that ignores the mark: it has the route and answers entries without newest.
 type answersWithoutNewest struct{ markDaemon }
 
 func (f *answersWithoutNewest) CallRaw(ctx context.Context, name string, q any, resp any) ([]byte, error) {
@@ -360,7 +350,7 @@ func (f *answersWithoutNewest) CallRaw(ctx context.Context, name string, q any, 
 
 func TestWaitIsRefusedByAnOlderDaemon(t *testing.T) {
 	ride := waitRide{Any: true, Forever: true}
-	// A partial list in registration must also refuse before any wait call.
+
 	for _, features := range [][]string{{}, {localapi.FeatureWaitMark}, {localapi.FeatureInboxFilters}} {
 		f := &markDaemon{}
 		_, _, err := readInboxRide(t.Context(), f, localapi.InboxReq{WaitMark: true}, time.Second, waitRide{Features: features})
@@ -368,25 +358,24 @@ func TestWaitIsRefusedByAnOlderDaemon(t *testing.T) {
 			t.Fatalf("features %v: routes %v, err %v", features, f.routes, err)
 		}
 	}
-	// Without the feature: refused before any wait call.
+
 	f := &fakeInbox{features: [][]string{{localapi.FeatureInboxFilters}}}
 	if _, _, err := readInboxRide(context.Background(), f, localapi.InboxReq{WaitMark: true}, 5*time.Second, ride); err == nil || !strings.Contains(err.Error(), "the daemon is older: restart it") || f.inboxes != 0 {
 		t.Fatalf("%v, inbox calls %d", err, f.inboxes)
 	}
-	// With both features but no marked route (404): the route is called and refused.
+
 	m := &markDaemon{}
 	if _, _, err := readInboxRide(context.Background(), m, localapi.InboxReq{WaitMark: true}, 5*time.Second, ride); err == nil || !strings.Contains(err.Error(), "restart it") ||
 		m.routes[len(m.routes)-1] != "inbox_mark" {
 		t.Fatalf("404: %v %v", err, m.routes)
 	}
-	// An answer with entries and no newest did not apply the mark: refused.
+
 	w := &answersWithoutNewest{}
 	if _, _, err := readInboxRide(context.Background(), w, localapi.InboxReq{WaitMark: true}, 5*time.Second, ride); err == nil || !strings.Contains(err.Error(), "restart it") {
 		t.Fatalf("no newest: %v", err)
 	}
 }
 
-// A feature probe that stalls is cut at the wait's end, not after five seconds.
 type stalledStatus struct{}
 
 func (stalledStatus) CallRaw(ctx context.Context, _ string, _ any, _ any) ([]byte, error) {
@@ -402,8 +391,6 @@ func TestTheFeatureProbeEndsWithTheWait(t *testing.T) {
 	}
 }
 
-// These two tests keep the real retry policy: a two-second backoff and a
-// one-second wait.
 func TestAOneSecondWaitSeesABriefOutageAndReportsMailAfterRecovery(t *testing.T) {
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
@@ -467,7 +454,6 @@ func TestAMarkedRequestTakesNoLimitBudgetCeilingOrAfterAndAnswersCountAndNewestO
 	}
 }
 
-// replaced makes a message of alice for bob that carol replaced.
 func replaced(t *testing.T, d *daemonForCLI) string {
 	t.Helper()
 	registerBob(t, d)
@@ -528,7 +514,7 @@ func TestAOneSecondWaitRecoversAfterTheReservedRetryHasFailed(t *testing.T) {
 	r := d.runBackground(t, "wait", "--as", "bob", "--wait", "2")
 	d.untilListening(t, "bob")
 	d.stopLocalAPI(t)
-	time.Sleep(1700 * time.Millisecond) // past the backoff and the first of the final attempts
+	time.Sleep(1700 * time.Millisecond)
 	d.startLocalAPI(t)
 	d.mailBob(t, "alice", "late recovery")
 	r.finished(t)
@@ -559,10 +545,10 @@ func TestADisconnectDuringRegistrationIsRetriedUntilTheDeadline(t *testing.T) {
 func TestAThreadBaselineWhoseAnswerIsLostIsAnExplicitInterruptionAndNotAReplyHiddenByANewBaseline(t *testing.T) {
 	var root string
 	d := inboxSteps(t, func(x inboxStep) bool {
-		if x.n != 1 { // not the baseline call
+		if x.n != 1 {
 			return false
 		}
-		// The baseline runs, a reply is committed, and its answer is lost.
+
 		rec := httptest.NewRecorder()
 		x.h.ServeHTTP(rec, x.r)
 		alice, err := x.s.Register(t.Context(), "test", "alice", "/w/alice")
@@ -586,7 +572,7 @@ func TestARegistrationThatStallsEndsAtTheDeadlineWithExitTwo(t *testing.T) {
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasSuffix(r.URL.Path, "/register") {
-				<-r.Context().Done() // accepted and never answered
+				<-r.Context().Done()
 				return
 			}
 			h.ServeHTTP(w, r)
@@ -627,7 +613,7 @@ func TestAWaitThatRecoversWithAnEmptyInboxExitsThreeNotTwo(t *testing.T) {
 	r := d.runBackground(t, "wait", "--as", "bob", "--wait", "3")
 	d.untilListening(t, "bob")
 	d.stopLocalAPI(t)
-	time.Sleep(2300 * time.Millisecond) // after the backoff, in the final window
+	time.Sleep(2300 * time.Millisecond)
 	d.startLocalAPI(t)
 	r.finished(t)
 	if exitCode(r.err) != 3 {
@@ -669,7 +655,7 @@ func TestARegistrationAnswerCutShortIsRetriedAndTheMailReported(t *testing.T) {
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasSuffix(r.URL.Path, "/register") && tries.Add(1) == 1 {
-				// Headers and part of the body, then the connection drops.
+
 				w.Header().Set("Content-Length", "500")
 				w.WriteHeader(http.StatusOK)
 				w.Write([]byte(`{"id":"par`))
@@ -691,7 +677,7 @@ func TestAReportWhoseCommitIsLostIsReportedAgainByTheNextWait(t *testing.T) {
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasSuffix(r.URL.Path, "/inbox_mark_commit") {
-				panic(http.ErrAbortHandler) // the commit never arrives
+				panic(http.ErrAbortHandler)
 			}
 			h.ServeHTTP(w, r)
 		})
@@ -765,7 +751,7 @@ func TestAThreadWaitWhoseFeatureProbeFindsTheDaemonGoneExitsTwo(t *testing.T) {
 				panic(http.ErrAbortHandler)
 			}
 			if strings.HasSuffix(r.URL.Path, "/register") {
-				defer gone.Store(true) // a legacy registration needs the separate check
+				defer gone.Store(true)
 				registerWithoutFeatures(h, w, r)
 				return
 			}
@@ -799,7 +785,7 @@ func TestARegistrationAttemptThatStallsIsRetriedWithinTheWait(t *testing.T) {
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasSuffix(r.URL.Path, "/register") && tries.Add(1) == 1 {
-				<-r.Context().Done() // accepted and never answered
+				<-r.Context().Done()
 				return
 			}
 			h.ServeHTTP(w, r)
@@ -876,8 +862,6 @@ func TestWaitNotifyIsFixedSilentOnTimeoutAndNeverReads(t *testing.T) {
 	}
 }
 
-// The message that changed may be older than the last preview. Both
-// output formats share the mark for the same agent and filters.
 func TestWaitAfterNotifyReportsOnlyTheEditedVersion(t *testing.T) {
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
@@ -942,8 +926,7 @@ func TestSignalWaitOmitsContentAndSharesPreviewMark(t *testing.T) {
 		t.Fatalf("repeated signal: %+v %v", again, err)
 	}
 	d.mailBob(t, "alice", "READY: follow-up")
-	// Only a positive signal gets the hint, even though a preview and a
-	// regular inbox read also encounter the already reported message.
+
 	for _, request := range []localapi.InboxReq{q, {Agent: bob.ID}} {
 		raw, _, err := inboxPage(ctx, d.cl, request, 0, time.Now().Add(time.Second))
 		if err != nil || strings.Contains(string(raw), `"overlap"`) {
@@ -980,7 +963,6 @@ func TestSignalWaitRequiresAgreementAndToken(t *testing.T) {
 	}
 }
 
-// Simulate an older daemon by returning only its ordinary agent fields.
 func registerWithoutFeatures(h http.Handler, w http.ResponseWriter, r *http.Request) {
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, r)
@@ -1035,8 +1017,6 @@ func TestWaitUsesRegistrationFeaturesUntilAnOutage(t *testing.T) {
 	}
 }
 
-// A lost thread baseline is ambiguous. Even with features in hand,
-// do not take a second baseline that could hide an intervening reply.
 func TestThreadRegistrationSkipsProbeAndNeverRepeatsLostBaseline(t *testing.T) {
 	var probes, baselines atomic.Int32
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
@@ -1061,7 +1041,6 @@ func TestThreadRegistrationSkipsProbeAndNeverRepeatsLostBaseline(t *testing.T) {
 	}
 }
 
-// Requirements: A1
 func TestSignalGroupsOnlyWhilePriorMailRemains(t *testing.T) {
 	d := newDaemonForCLI(t)
 	ctx := t.Context()
@@ -1089,12 +1068,12 @@ func TestSignalGroupsOnlyWhilePriorMailRemains(t *testing.T) {
 		return r.Mark
 	}
 	d.mailBob(t, "alice", "first")
-	look(8000, 10*time.Millisecond, 0, false) // no prior mark
+	look(8000, 10*time.Millisecond, 0, false)
 	if err := commitMark(d.cl, bob.ID, look(0, 0, 1, false)); err != nil {
 		t.Fatal(err)
 	}
 	d.mailBob(t, "alice", "second")
-	look(8000, 10*time.Millisecond, 0, false) // no token on a short wait
+	look(8000, 10*time.Millisecond, 0, false)
 	cancelCtx, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
 	defer cancel()
 	v, err := d.s.Inbox(cancelCtx, bob.ID, "", node.InboxOpts{Mark: true, SignalOnly: true, Wait: 10 * time.Second, Group: 8 * time.Second})
@@ -1106,7 +1085,7 @@ func TestSignalGroupsOnlyWhilePriorMailRemains(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.mailBob(t, "alice", "third")
-	look(8000, time.Second, 1, false) // a disjoint signal beats the deadline
+	look(8000, time.Second, 1, false)
 }
 
 func TestWaitStartupPreservesRefusalsAndClassifiesOutages(t *testing.T) {

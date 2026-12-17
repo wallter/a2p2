@@ -12,14 +12,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Tests for the known limits of attachments: each fails without its fix.
-
-// TestAnApprovalOfAnExpiredSendCopiesNoBlob (F3): a send with files is
-// approved after its request's life, by the machine's clock, before any
-// sweep. It is refused as expired, and nothing was put in the room's blob
-// directory: no blob, no part, no temporary file, not the directory
-// itself; nothing counts against the budget.
-// Requirements: L1, F7
 func TestAnApprovalOfAnExpiredSendCopiesNoBlob(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
@@ -30,12 +22,12 @@ func TestAnApprovalOfAnExpiredSendCopiesNoBlob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	*a.clock = a.clock.Add(core.StagingLife + time.Minute) // no sweep has run
+	*a.clock = a.clock.Add(core.StagingLife + time.Minute)
 	c, err := a.f.ApproveSend(ctx, res.Request, res.Terms)
 	if err != nil || c.State != store.RequestDeclined || c.Reason != store.ReasonSendExpired {
 		t.Fatalf("an approval after the request's life: %+v %v", c, err)
 	}
-	dir := filepath.Join(a.st.FileRoot(), "blobs", room) // its parts live under it too
+	dir := filepath.Join(a.st.FileRoot(), "blobs", room)
 	if ents, err := os.ReadDir(dir); !errors.Is(err, os.ErrNotExist) {
 		var names []string
 		for _, e := range ents {

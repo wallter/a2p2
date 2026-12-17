@@ -14,8 +14,6 @@ import (
 	"github.com/wallter/a2p2/internal/localapi"
 )
 
-// A script removes the home right after `stop`, so stop returns only once
-// the daemon has gone, and says so when it has not within the limit.
 func TestStopWaitsForTheDaemonToExitAndSaysWhenItDidNot(t *testing.T) {
 	d := newDaemonForCLI(t)
 	oldWait, oldLimit := waitStopped, stopWait
@@ -36,11 +34,8 @@ func TestStopWaitsForTheDaemonToExitAndSaysWhenItDidNot(t *testing.T) {
 	}
 }
 
-// [D109] a2p2 stop says on stderr that it stopped and that the next command
-// on this machine starts it again; when no daemon was running, the only
-// answer is that fact, on stdout.
 func TestStopSaysTheNextCommandStartsItAgain(t *testing.T) {
-	fresh := t.TempDir() // no daemon was ever here
+	fresh := t.TempDir()
 	t.Setenv("A2P2_HOME", fresh)
 	out, serr, err := stopLine(t)
 	if err != nil || out != "not running\n" || serr != "" {
@@ -54,8 +49,6 @@ func TestStopSaysTheNextCommandStartsItAgain(t *testing.T) {
 	}
 }
 
-// stopLine runs a2p2 stop and returns what it printed, on stdout and on
-// stderr.
 func stopLine(t *testing.T) (string, string, error) {
 	t.Helper()
 	ro, wo, err := os.Pipe()
@@ -78,9 +71,6 @@ func stopLine(t *testing.T) (string, string, error) {
 	return <-outc, <-errc, err
 }
 
-// A daemon that has taken the home's lock but not yet opened its socket
-// (it is starting) is stopped all the same: stop sends again while the
-// lock is held, until the socket answers (review 14).
 func TestStopReachesADaemonWhoseSocketOpensAMomentLater(t *testing.T) {
 	dir, err := os.MkdirTemp("/tmp", "a2p2")
 	if err != nil {
@@ -94,7 +84,7 @@ func TestStopReachesADaemonWhoseSocketOpensAMomentLater(t *testing.T) {
 	stopped := make(chan struct{})
 	waitStopped = func(_ string, limit time.Duration) bool {
 		if limit == 0 {
-			return false // the lock is held
+			return false
 		}
 		<-stopped
 		return true

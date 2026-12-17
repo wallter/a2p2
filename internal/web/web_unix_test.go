@@ -10,15 +10,13 @@ import (
 	"time"
 )
 
-// PROTOCOL 10.8: a FIFO or a link put in place of the copy is refused at
-// once (the open neither blocks nor follows the link), never served.
 func TestADownloadWithAFIFOOrALinkInPlaceOfTheCopyIsRefusedWithoutBlocking(t *testing.T) {
 	e, alice := setupFiles(t)
 	body := "the verified bytes"
 	msg := e.approve(t, e.sendFile(t, alice, "a.txt", body))
 	t.Cleanup(func() { fileHook = func(string, string) {} })
 	e.shown(t)
-	other := writeTemp(t, body) // the same bytes, elsewhere: a link to them is still refused
+	other := writeTemp(t, body)
 	for name, swap := range map[string]func(string) error{
 		"fifo": func(p string) error { return syscall.Mkfifo(p, 0o600) },
 		"link": func(p string) error { return os.Symlink(other, p) },

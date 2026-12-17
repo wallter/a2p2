@@ -5,14 +5,6 @@ import (
 	"testing"
 )
 
-// Two admins forked at once (B and C), and A removes B naming only the
-// branches A kept. A machine that kept C's other branch refuses that
-// removal while C's fork is open, and settles B's fork meanwhile, as the
-// machine that accepted the removal does (the tenth hunt asked it not
-// to; declined: that would change the model-checked resolver and bring
-// the two no closer). What must hold is that once C's
-// fork is settled too -- A and D remove C -- and the machines have
-// exchanged everything, they agree (P1 after settlement).
 func TestTwoForksAtOnceSettleToOneState(t *testing.T) {
 	r, _ := threeAdmins(t)
 	r.admin("A", "D", r.all()...)
@@ -30,7 +22,7 @@ func TestTwoForksAtOnceSettleToOneState(t *testing.T) {
 	rmB := r.remove("A", "B", idsOf(p1.entries())...)
 	p1.receive(r.byID[rmB])
 	p2.receive(p1.offer()...)
-	// A and D remove C, from what p1 holds.
+
 	rmC1 := r.remove("A", "C", idsOf(p1.entries())...)
 	p1.receive(r.byID[rmC1])
 	rmC2 := r.remove("D", "C", idsOf(p1.entries())...)

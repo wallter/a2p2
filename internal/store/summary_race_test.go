@@ -9,8 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// cancelRig is a store holding one stream of a room, and the writes a
-// test can commit while a cancelled read is still running.
 type cancelRig struct {
 	t    *testing.T
 	s    *Store
@@ -28,7 +26,6 @@ func newCancelRig(t *testing.T, n int) *cancelRig {
 	return g
 }
 
-// put stores the next record of the stream, with its text or as a header.
 func (g *cancelRig) put(f core.RecordFields, text bool) *core.VerifiedRecord {
 	g.t.Helper()
 	g.seq++
@@ -49,7 +46,6 @@ func (g *cancelRig) put(f core.RecordFields, text bool) *core.VerifiedRecord {
 	return v
 }
 
-// write commits one write that changes what the summary says.
 func (g *cancelRig) write(kind int) {
 	g.t.Helper()
 	switch kind % 3 {
@@ -66,7 +62,6 @@ func (g *cancelRig) write(kind int) {
 	}
 }
 
-// scan is what a fresh read of the table says now.
 func (g *cancelRig) scan(at time.Time) []StreamHeld {
 	g.t.Helper()
 	var out []StreamHeld
@@ -79,7 +74,6 @@ func (g *cancelRig) scan(at time.Time) []StreamHeld {
 	return out
 }
 
-// check fails unless the cached summary equals a read of the table.
 func (g *cancelRig) check(what string) {
 	g.t.Helper()
 	for _, at := range []time.Time{t0, t0.Add(40 * 24 * time.Hour)} {
@@ -102,10 +96,6 @@ func (g *cancelRig) cold() {
 	g.s.texts.mu.Unlock()
 }
 
-// cancelledRead runs a summary in a read transaction whose context is
-// cancelled at point; there, before the read goes on, a write commits on
-// the connection the cancelled transaction gave back. It returns what
-// the read returned.
 func (g *cancelRig) cancelledRead(point string, kind int) ([]StreamHeld, error) {
 	g.t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -117,7 +107,7 @@ func (g *cancelRig) cancelledRead(point string, kind int) ([]StreamHeld, error) 
 		}
 		fired = true
 		cancel()
-		g.write(kind) // waits for the connection the cancelled read gives back
+		g.write(kind)
 	}
 	defer func() { summaryHook = nil }()
 	var got []StreamHeld
@@ -131,11 +121,6 @@ func (g *cancelRig) cancelledRead(point string, kind int) ([]StreamHeld, error) 
 	return got, err
 }
 
-// A read whose context is cancelled after it has read the room's records
-// for the cache, before it puts them there: database/sql gives the one
-// connection back, and a write commits on it while the cache holds nothing
-// of the room to update. The cancelled read must not then put its older
-// reading in the cache.
 func TestACancelledColdReadDoesNotPublishWhatAWriteCommittedSinceMadeStale(t *testing.T) {
 	g := newCancelRig(t, 4)
 	g.cold()
@@ -143,17 +128,12 @@ func TestACancelledColdReadDoesNotPublishWhatAWriteCommittedSinceMadeStale(t *te
 	g.check("after the cancelled cold read")
 }
 
-// A read whose context is cancelled after it took the cached entry and
-// read the expiry index: a write then commits and changes the cache. What
-// the read goes on to return comes from the entry it took, unchanged by
-// that write (and, under the race detector, nothing it reads is written
-// without synchronisation).
 func TestAWriteCommittedAfterACancelledReadTookTheCacheDoesNotChangeWhatItReads(t *testing.T) {
 	for kind := 0; kind < 3; kind++ {
 		t.Run(fmt.Sprint(kind), func(t *testing.T) {
 			g := newCancelRig(t, 4)
 			g.put(core.RecordFields{Text: "a header"}, false)
-			g.check("warm") // the entry is in the cache
+			g.check("warm")
 			before := g.scan(t0)
 			got, err := g.cancelledRead("summary:expiry", kind)
 			if err == nil && !sameSummary(got, before) {
@@ -164,8 +144,6 @@ func TestAWriteCommittedAfterACancelledReadTookTheCacheDoesNotChangeWhatItReads(
 	}
 }
 
-// At every point of a summary, cold or warm, a read cancelled there while
-// each kind of write commits leaves no stale entry in the cache.
 func TestACancelledSummaryReadNeverLeavesAStaleEntry(t *testing.T) {
 	for _, point := range []string{"summary:begin", "summary:loaded", "summary:expiry"} {
 		for _, cold := range []bool{true, false} {
@@ -178,7 +156,7 @@ func TestACancelledSummaryReadNeverLeavesAStaleEntry(t *testing.T) {
 						g.check("warm")
 					}
 					if point == "summary:loaded" && !cold {
-						return // a warm read reads nothing for the cache
+						return
 					}
 					g.cancelledRead(point, kind)
 					g.check(fmt.Sprintf("cancelled at %s", point))

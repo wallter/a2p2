@@ -8,10 +8,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// L2 (fix-files-a4): a reply sent explicitly to everyone stays a
-// broadcast when it is replaced with a file. The page is given everyone
-// and the member count, the request it approves binds them, and nothing
-// names the parent's author as the recipient.
 func TestThePageShowsTheReplacementOfABroadcastReplyAsABroadcast(t *testing.T) {
 	e, alice := setupFiles(t)
 	bob := e.agent(t, "bob")
@@ -44,8 +40,6 @@ func TestThePageShowsTheReplacementOfABroadcastReplyAsABroadcast(t *testing.T) {
 	e.approve(t, q)
 }
 
-// A reply with a file and no addressee goes to the parent's author, and
-// the send's result says so, as for a reply without a file (review of D108).
 func TestAReplyWithAFileSaysItGoesToTheParentsAuthor(t *testing.T) {
 	e, alice := setupFiles(t)
 	bob := e.agent(t, "bob")

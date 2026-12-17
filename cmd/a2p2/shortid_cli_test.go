@@ -8,10 +8,6 @@ import (
 	"github.com/wallter/a2p2/internal/localapi"
 )
 
-// The CLI's text shows 12-character message ids, and a reply carries a
-// line with the first words of the message it answers (escaped: they come
-// from another machine). An entry whose short id another message here
-// shares is shown with its ids in full.
 func TestCLIInboxShowsShortIDsAndTheStartOfTheMessageAReplyAnswers(t *testing.T) {
 	id, parent := strings.Repeat("ab", 32), strings.Repeat("cd", 32)
 	e := localapi.Entry{Kind: "message", ID: id, From: "lead@1a2b3c4d", Parent: parent, ParentState: "here",

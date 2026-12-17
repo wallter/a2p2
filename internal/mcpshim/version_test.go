@@ -11,7 +11,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// fakeDaemon serves h on a socket of its own and returns a client for it.
 func fakeDaemon(t *testing.T, h http.Handler) *localapi.Client {
 	t.Helper()
 	dir, err := os.MkdirTemp(sockTemp(), "a2p2")
@@ -30,15 +29,8 @@ func fakeDaemon(t *testing.T, h http.Handler) *localapi.Client {
 	return localapi.NewClient(sock)
 }
 
-// TestShimRefusesOlderDaemon: an MCP server of local API 2 in front of an
-// older daemon (no /v2 and no /version, so every call 404s and its build
-// cannot be asked) or of a later API (which refuses /v2 with
-// version_mismatch and gives its version at /version): every tool answers
-// the same refusal, naming both versions and saying to run a2p2 stop
-// (D91, D111).
-// Requirements: A1
 func TestShimRefusesOlderDaemon(t *testing.T) {
-	older := http.NewServeMux() // no /v2 and no /version: every call 404s
+	older := http.NewServeMux()
 	newer := http.NewServeMux()
 	newer.HandleFunc("GET /version", func(w http.ResponseWriter, _ *http.Request) {
 		w.Write([]byte(`{"version":"0.9.0"}`))

@@ -9,10 +9,6 @@ import (
 	"testing"
 )
 
-// TestADeletionThatFailedIsCompletedByTheNextIdleTick (B4): a withdraw's
-// deletion of a copy fails (its directory refuses it); with nothing else
-// happening in the room, the next file tick completes it.
-// Requirements: L1, T5
 func TestADeletionThatFailedIsCompletedByTheNextIdleTick(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("as root a read-only directory does not refuse a removal")
@@ -45,7 +41,7 @@ func TestADeletionThatFailedIsCompletedByTheNextIdleTick(t *testing.T) {
 	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	b.tickFiles() // nothing new in the room
+	b.tickFiles()
 	if _, err := os.Lstat(r.Path); !os.IsNotExist(err) {
 		t.Fatalf("the idle tick did not complete the deletion: %v", err)
 	}

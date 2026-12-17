@@ -8,7 +8,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// allowSetup gives a setup permission for room, for one named machine.
 func (e *env) allowSetup(t *testing.T, room string) node.AllowanceView {
 	t.Helper()
 	ask := node.AllowAsk{Room: room, Machines: []string{strings.Repeat("ab", 32)}, Listen: "192.0.2.1:7423"}
@@ -23,8 +22,6 @@ func (e *env) allowSetup(t *testing.T, room string) node.AllowanceView {
 	return v
 }
 
-// A permission's record is dismissed from the page only with its exact
-// Origin, and the page has no route that gives or stops one (D98).
 func TestPageDismissesAPermissionOnlyFromItself(t *testing.T) {
 	e := setup(t)
 	r, err := e.s.CreateRoom(e.ctx, "team")

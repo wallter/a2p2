@@ -12,9 +12,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// A service whose daemon finds another one running (a client started it
-// while the service was down) takes over when that one ends, instead of
-// failing again and again.
 func TestWaitingDaemonTakesOverWhenTheOtherEnds(t *testing.T) {
 	m := newMachine(t, "lock")
 	ctx, cancel := context.WithCancel(context.Background())
@@ -44,8 +41,6 @@ func TestWaitingDaemonTakesOverWhenTheOtherEnds(t *testing.T) {
 	}
 }
 
-// While a service's daemon waits, a client that finds no daemon leaves the
-// start to it; once the service is gone, clients start one again.
 func TestAClientLeavesTheStartToAWaitingService(t *testing.T) {
 	m := newMachine(t, "lock")
 	started := 0
@@ -80,7 +75,6 @@ func TestAClientLeavesTheStartToAWaitingService(t *testing.T) {
 	}
 }
 
-// Stopping the service while its daemon waits is no failure.
 func TestWaitingDaemonEndsCleanlyWhenToldTo(t *testing.T) {
 	m := newMachine(t, "lock")
 	ctx, cancel := context.WithCancel(context.Background())
@@ -105,8 +99,6 @@ func TestSecondDaemonIsRefusedWithoutWait(t *testing.T) {
 	}
 }
 
-// A home restored while the service's daemon waits has a new lock file: the
-// one that counts is the one at the path, not the one seen first.
 func TestWaitingDaemonFollowsAReplacedLockFile(t *testing.T) {
 	home := t.TempDir()
 	old, err := openLock(home)
@@ -123,7 +115,7 @@ func TestWaitingDaemonFollowsAReplacedLockFile(t *testing.T) {
 		}
 		got <- err
 	}()
-	time.Sleep(2 * lockPoll) // it has most likely seen the old file by now
+	time.Sleep(2 * lockPoll)
 	path := filepath.Join(home, "lock")
 	if err := os.Rename(path, path+".old"); err != nil {
 		t.Skip("an open file cannot be renamed here:", err)
@@ -144,8 +136,6 @@ func TestWaitingDaemonFollowsAReplacedLockFile(t *testing.T) {
 	}
 }
 
-// Only a lock another daemon holds is waited for; any other failure ends
-// the start with its reason.
 func TestWaitingDaemonReportsALockThatCannotBeTaken(t *testing.T) {
 	home := t.TempDir()
 	if err := os.Mkdir(filepath.Join(home, "lock"), 0o700); err != nil {
@@ -164,7 +154,6 @@ func TestWaitingDaemonToldToEndTakesNoFreeLock(t *testing.T) {
 	}
 }
 
-// A refused schema cannot become ready by retrying the same socket.
 func TestConnectReportsUnsupportedSchemaFromChild(t *testing.T) {
 	home, err := os.MkdirTemp(sockTemp(), "a2p2")
 	if err != nil {

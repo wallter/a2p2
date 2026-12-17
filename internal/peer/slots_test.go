@@ -27,11 +27,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// ---- several sources on one machine ----
-
-// multiLn accepts on several loopback listeners; a connection to the i-th
-// one reports labels[i] as its remote IP address, so that one test can
-// play several network sources.
 type multiLn struct {
 	lns  []net.Listener
 	ch   chan net.Conn
@@ -73,8 +68,6 @@ func (m *multiLn) Close() error {
 
 func (m *multiLn) Addr() net.Addr { return m.lns[0].Addr() }
 
-// serveFrom runs Serve until the test ends and returns one address per
-// label: connecting to addrs[i] comes from labels[i].
 func serveFrom(t *testing.T, id *Identity, h Handler, labels ...string) []string {
 	t.Helper()
 	m := &multiLn{ch: make(chan net.Conn), done: make(chan struct{})}
@@ -114,7 +107,6 @@ func serveFrom(t *testing.T, id *Identity, h Handler, labels ...string) []string
 	return addrs
 }
 
-// memberH is countH with a fixed set of member keys.
 type memberH struct {
 	countH
 	members sync.Map
@@ -124,22 +116,16 @@ func (h *memberH) SharesRoom(n string) bool { _, ok := h.members.Load(n); return
 
 func (h *memberH) add(id *Identity) *Identity { h.members.Store(id.NodeID(), true); return id }
 
-// keyClient is an HTTP/1.1 client presenting id's certificate and its
-// session proof.
 func keyClient(t *testing.T, id *Identity) *http.Client {
 	t.Helper()
 	return linkClient(t, id, false)
 }
 
-// h2KeyClient is an HTTP/2 client presenting id's certificate and its
-// session proof.
 func h2KeyClient(t *testing.T, id *Identity) *http.Client {
 	t.Helper()
 	return linkClient(t, id, true)
 }
 
-// linkClient is a client of any a2p2 server as id: its certificate, then
-// its session proof; HTTP/2 if h2, else HTTP/1.1.
 func linkClient(t *testing.T, id *Identity, h2 bool) *http.Client {
 	t.Helper()
 	cert, err := id.linkCert()
@@ -171,11 +157,6 @@ func linkClient(t *testing.T, id *Identity, h2 bool) *http.Client {
 	return &http.Client{Timeout: 5 * time.Second, Transport: tr}
 }
 
-// open says whether the server still holds c: a read that times out
-// means open; EOF, a reset or a TLS alert means it was closed or refused.
-// A closed connection answers at once, so only a held one waits out the
-// deadline; it is long enough that a server slow to close under load is
-// not taken for one that keeps the connection.
 func open(c net.Conn) bool {
 	_ = c.SetReadDeadline(time.Now().Add(750 * time.Millisecond))
 	_, err := c.Read(make([]byte, 1))
@@ -183,9 +164,6 @@ func open(c net.Conn) bool {
 	return errors.As(err, &ne) && ne.Timeout()
 }
 
-// holdTLS completes a TLS handshake and the session proof under a fresh
-// key and sends nothing more, as an attacker holding a slot does. nil if
-// either failed on the client side.
 func holdTLS(t *testing.T, addr string) net.Conn {
 	t.Helper()
 	id := newID(t)
@@ -201,7 +179,7 @@ func holdTLS(t *testing.T, addr string) net.Conn {
 		return nil
 	}
 	c := tls.Client(raw, cfg)
-	// As long as the server waits for a handshake (a test may lengthen it).
+
 	ctx, cancel := context.WithTimeout(context.Background(), max(5*time.Second, handshakeTimeout))
 	defer cancel()
 	if err := dialLink(ctx, c, id); err != nil {
@@ -212,8 +190,6 @@ func holdTLS(t *testing.T, addr string) net.Conn {
 	return c
 }
 
-// holdMany opens n connections to addr at once, raw TCP or TLS under
-// fresh keys, and returns those the client side got.
 func holdMany(t *testing.T, addr string, n int, handshake bool) []net.Conn {
 	t.Helper()
 	var mu sync.Mutex
@@ -239,7 +215,6 @@ func holdMany(t *testing.T, addr string, n int, handshake bool) []net.Conn {
 	return out
 }
 
-// kept counts the connections the server still holds.
 func kept(cs []net.Conn) int {
 	var n atomic.Int64
 	var wg sync.WaitGroup
@@ -254,11 +229,6 @@ func kept(cs []net.Conn) int {
 	return int(n.Load())
 }
 
-// One host holds as many connections as it can, before and after the TLS
-// handshake; it keeps at most its share, and a member from elsewhere is
-// served at once.
-//
-// Requirements: N1; PROTOCOL 4.6
 func TestOneSourceCannotHoldAllInboundSlots(t *testing.T) {
 	set(t, &maxConns, 6)
 	set(t, &maxPendingConns, 6)
@@ -268,8 +238,8 @@ func TestOneSourceCannotHoldAllInboundSlots(t *testing.T) {
 	h := &memberH{}
 	addrs := serveFrom(t, newID(t), h, "198.51.100.7", "203.0.113.5")
 	attacker, member := addrs[0], addrs[1]
-	held := holdMany(t, attacker, 2*maxConns, true)                  // handshakes under fresh keys, then silence
-	held = append(held, holdMany(t, attacker, 2*maxConns, false)...) // raw TCP, never a handshake
+	held := holdMany(t, attacker, 2*maxConns, true)
+	held = append(held, holdMany(t, attacker, 2*maxConns, false)...)
 	c := keyClient(t, h.add(newID(t)))
 	c.Timeout = time.Second
 	if code, err := post(c, member, pathPullV3, string(mustBody(t, opening()))); err != nil || code != http.StatusOK {
@@ -280,18 +250,13 @@ func TestOneSourceCannotHoldAllInboundSlots(t *testing.T) {
 	}
 }
 
-// Many sources fill the strangers' pool with handshakes under fresh keys;
-// the pool holds no more than its size, and members are still served.
-//
-// Requirements: N1; PROTOCOL 4.6
 func TestStrangersFromManySourcesCannotTakeMembersSlots(t *testing.T) {
 	set(t, &maxConns, 4)
 	set(t, &maxPendingConns, 16)
 	set(t, &maxStrangerConns, 4)
 	set(t, &maxPerSource, 8)
 	set(t, &strangerLife, time.Minute)
-	// Eight handshakes at once from each source must finish within the
-	// server's deadline on a loaded machine, or none is held to count.
+
 	lt := linkTime(t)
 	set(t, &handshakeTimeout, atLeast(handshakeTimeout, 2*maxPerSource, lt))
 	h := &memberH{}
@@ -300,7 +265,7 @@ func TestStrangersFromManySourcesCannotTakeMembersSlots(t *testing.T) {
 	for _, a := range addrs[:4] {
 		held = append(held, holdMany(t, a, maxPerSource, true)...)
 	}
-	for i := 0; i < maxConns; i++ { // every member slot can be used
+	for i := 0; i < maxConns; i++ {
 		c := keyClient(t, h.add(newID(t)))
 		c.Timeout = atLeast(time.Second, 10, lt)
 		if code, err := post(c, addrs[4], pathPullV3, string(mustBody(t, opening()))); err != nil || code != http.StatusOK {
@@ -312,11 +277,6 @@ func TestStrangersFromManySourcesCannotTakeMembersSlots(t *testing.T) {
 	}
 }
 
-// Every answer to a key that shares no room closes its connection, over
-// HTTP/1.1 and HTTP/2; a member's connection stays open for its next
-// request.
-//
-// Requirements: N1; PROTOCOL 4.6
 func TestAKeyThatSharesNoRoomIsDisconnectedAfterItsAnswer(t *testing.T) {
 	h := &memberH{}
 	addr := serveFrom(t, newID(t), h, "198.51.100.7")[0]
@@ -331,9 +291,9 @@ func TestAKeyThatSharesNoRoomIsDisconnectedAfterItsAnswer(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, _ = io.Copy(io.Discard, resp.Body) // a body left unread would stop reuse by itself
+			_, _ = io.Copy(io.Discard, resp.Body)
 			resp.Body.Close()
-			time.Sleep(50 * time.Millisecond) // let a GOAWAY arrive
+			time.Sleep(50 * time.Millisecond)
 			out = append(out, got)
 		}
 		return out
@@ -348,10 +308,6 @@ func TestAKeyThatSharesNoRoomIsDisconnectedAfterItsAnswer(t *testing.T) {
 	}
 }
 
-// A connection that never completes a handshake is closed at the
-// handshake deadline, well before the server's request timeouts.
-//
-// Requirements: N1; PROTOCOL 4.6
 func TestAConnectionThatNeverHandshakesIsClosedAtTheDeadline(t *testing.T) {
 	set(t, &handshakeTimeout, 200*time.Millisecond)
 	addr := serveFrom(t, newID(t), &memberH{}, "198.51.100.7")[0]
@@ -367,10 +323,6 @@ func TestAConnectionThatNeverHandshakesIsClosedAtTheDeadline(t *testing.T) {
 	}
 }
 
-// Keys that share no room fill their own rate tables with live buckets; a
-// member's first request is still admitted.
-//
-// Requirements: N1; PROTOCOL 4.6
 func TestRateLimiterFullOfStrangersStillServesMembers(t *testing.T) {
 	set(t, &rateMaxKeys, 4)
 	set(t, &ratePerSec, 1e-6)
@@ -392,19 +344,13 @@ func TestRateLimiterFullOfStrangersStillServesMembers(t *testing.T) {
 	}
 }
 
-// alertBlockConn is a server-side connection whose writes block until
-// release is closed once the server has sent its handshake flight, read
-// the client's session proof and written its own (so any later write, such
-// as a close alert, which TLS 1.3 sends as an application-data record), as
-// a write to a peer that never reads does once its buffers are full; it
-// records its close.
 type alertBlockConn struct {
 	net.Conn
 	release chan struct{}
 	closed  atomic.Bool
-	read    atomic.Int64 // bytes read after the server's first write
+	read    atomic.Int64
 	wrote   atomic.Bool
-	hello   atomic.Bool // the server's session proof was written
+	hello   atomic.Bool
 }
 
 func (c *alertBlockConn) Read(b []byte) (int, error) {
@@ -421,7 +367,7 @@ func (c *alertBlockConn) Write(b []byte) (int, error) {
 		c.wrote.Store(true)
 	case c.hello.Load():
 		<-c.release
-	case len(b) >= helloSize: // the record of the server's session proof
+	case len(b) >= helloSize:
 		c.hello.Store(true)
 	}
 	return c.Conn.Write(b)
@@ -448,14 +394,8 @@ func (l *alertBlockLn) Accept() (net.Conn, error) {
 	return b, nil
 }
 
-// A connection refused after its handshake is closed without writing a TLS
-// alert: the socket closes at once, even when a write to the peer would
-// block, so a peer that does not read cannot hold a socket, a descriptor and
-// a goroutine with no slot counted against it.
-//
-// Requirements: N1; PROTOCOL 4.6
 func TestARefusedConnectionIsClosedWithoutWritingAnAlert(t *testing.T) {
-	set(t, &maxStrangerConns, 0) // every stranger's key is refused after its handshake
+	set(t, &maxStrangerConns, 0)
 	raw, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -465,13 +405,13 @@ func TestARefusedConnectionIsClosedWithoutWritingAnAlert(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- Serve(ctx, ln, newID(t), &memberH{}) }()
 	t.Cleanup(func() {
-		close(ln.release) // frees a blocked write so that Serve can end
+		close(ln.release)
 		cancel()
 		if err := <-done; err != nil {
 			t.Errorf("Serve: %v", err)
 		}
 	})
-	c := holdTLS(t, raw.Addr().String()) // completes the handshake, then never reads
+	c := holdTLS(t, raw.Addr().String())
 	if c == nil {
 		t.Fatal("the client's handshake failed")
 	}
@@ -483,22 +423,13 @@ func TestARefusedConnectionIsClosedWithoutWritingAnAlert(t *testing.T) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	// The client, which now reads, finds the connection closed.
+
 	_ = c.SetReadDeadline(time.Now().Add(time.Second))
 	if _, err := c.Read(make([]byte, 1)); !closedBeforeAnswer(err) {
 		t.Fatalf("the refused client saw %v, not a closed connection", err)
 	}
 }
 
-// closedBeforeAnswer says whether err is what a client sees when the
-// server closed its connection before answering: end of file, a reset or a
-// broken pipe, or net/http's own name for the first of these when it was
-// read before the request was written: the client's transport reads a
-// connection while it waits for its request, sees the close, and reports
-// "http: server closed idle connection", an unexported error with no
-// errors.Is form, so it is matched by its text, on its own, not as a
-// substring of other errors. It occurs on a fresh connection that the server
-// closed after the handshake (observed: Reused=false), keep-alives or not.
 func closedBeforeAnswer(err error) bool {
 	var ue *url.Error
 	if errors.As(err, &ue) && ue.Err != nil && ue.Err.Error() == "http: server closed idle connection" {
@@ -508,7 +439,6 @@ func closedBeforeAnswer(err error) bool {
 		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)
 }
 
-// countLog counts records at Info or above with a given message.
 type countLog struct {
 	mu sync.Mutex
 	n  map[string]int
@@ -529,10 +459,6 @@ func (c *countLog) count(msg string) int {
 	return c.n[msg]
 }
 
-// A flood of refused requests, from strangers and from a member over its
-// rate, and of refused connections, writes a fixed number of Info lines.
-//
-// Requirements: N1; PROTOCOL 4.6
 func TestRefusedPeerRequestsDoNotGrowLog(t *testing.T) {
 	logs := &countLog{n: map[string]int{}}
 	prev := slog.Default()
@@ -540,34 +466,20 @@ func TestRefusedPeerRequestsDoNotGrowLog(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(prev) })
 	set(t, &rateBurst, 2.0)
 	set(t, &ratePerSec, 1e-6)
-	// The log budget refills at 0.1 a second; a loaded machine takes long
-	// enough over these 400 requests to refill some. The burst, the bound
-	// asserted, is the product's.
+
 	set(t, &logRatePerSec, 1e-6)
 	set(t, &maxPerSource, 2)
-	// Each stranger dial here proves a key; the failed-handshake budget is
-	// not what this test is about.
+
 	set(t, &failBurst, 1e9)
 	set(t, &failAllBurst, 1e9)
 	h := &memberH{}
 	addr := serveFrom(t, newID(t), h, "198.51.100.7")[0]
 	stranger := keyClient(t, newID(t))
-	// One dial per request: a stranger's connection is closed after each
-	// answer, so nothing here depends on reuse.
+
 	stranger.Transport.(*http.Transport).DisableKeepAlives = true
 	member := keyClient(t, h.add(newID(t)))
 	codes := map[string]int{}
-	// A stranger's connection is closed after each answer and its slot is
-	// given back when the server closes it, which can be a moment after the
-	// client has the answer and dials again. A connection that finds its
-	// source over its share is closed before the handshake (PROTOCOL 4.6:
-	// "a client that is refused a slot sees a failed handshake or a closed
-	// connection and retries"), so a stranger's dial that ends in a closed
-	// connection is tried again, within 3 s for the whole request. Such a
-	// try reached no request limiter; it may have written the refusal's
-	// own Info line, which is rate-limited and counted below. Any other
-	// error, a timeout, and any error of
-	// the member (whose connection is never refused) fail the test at once.
+
 	retries := 0
 	stranger1 := func() (int, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -609,7 +521,7 @@ func TestRefusedPeerRequestsDoNotGrowLog(t *testing.T) {
 		t.Fatalf("the requests were not refused as the test needs: %v", codes)
 	}
 	t.Logf("dials that needed another try: %d", retries)
-	time.Sleep(100 * time.Millisecond) // the strangers' last connection is given back
+	time.Sleep(100 * time.Millisecond)
 	var raw []net.Conn
 	for i := 0; i < 20; i++ {
 		if c, err := net.Dial("tcp", addr); err == nil {
@@ -617,8 +529,7 @@ func TestRefusedPeerRequestsDoNotGrowLog(t *testing.T) {
 			raw = append(raw, c)
 		}
 	}
-	// The member came from this address, so it may also use its group's
-	// share of the slots kept for known member sources.
+
 	if n := kept(raw); len(raw) != 20 || n > maxPerSource+maxKnownPerGroup {
 		t.Fatalf("of %d connections, %d were kept: the test needs the rest refused", len(raw), n)
 	}
@@ -630,18 +541,12 @@ func TestRefusedPeerRequestsDoNotGrowLog(t *testing.T) {
 	}
 }
 
-// ---- the join route's limits per source ----
-
 func atClock(l *sourceLimit) *time.Time {
 	now := time.Now()
 	l.now = func() time.Time { return now }
 	return &now
 }
 
-// Addresses of one IPv6 /64 together spend one budget of the /64 and
-// cannot fill the table against other joiners.
-//
-// Requirements: T3; PROTOCOL 5.3
 func TestOneIPv6Slash64CannotRefuseOtherJoiners(t *testing.T) {
 	l := newSourceLimit()
 	atClock(l)
@@ -661,11 +566,6 @@ func TestOneIPv6Slash64CannotRefuseOtherJoiners(t *testing.T) {
 	}
 }
 
-// One address of an IPv6 /64 that spends its own join budget does not
-// spend another's: a second host of the same /64 is admitted as often as
-// its own budget allows, and both together stay within the /64's.
-//
-// Requirements: T3; PROTOCOL 5.3
 func TestOneAddressOfASharedSlash64KeepsItsOwnJoinBudget(t *testing.T) {
 	l := newSourceLimit()
 	atClock(l)
@@ -689,10 +589,6 @@ func TestOneAddressOfASharedSlash64KeepsItsOwnJoinBudget(t *testing.T) {
 	}
 }
 
-// Once a source has spent its reads, the join route answers 429 before it
-// reads a body, whatever the request would have been.
-//
-// Requirements: T3; PROTOCOL 5.3
 func TestJoinRouteReadsNoBodyOnceASourceSpentItsReads(t *testing.T) {
 	route := joinV3Route(&countH{})
 	var read atomic.Int64
@@ -705,7 +601,7 @@ func TestJoinRouteReadsNoBodyOnceASourceSpentItsReads(t *testing.T) {
 		return w.Code
 	}
 	for range joinReads {
-		do(node.JoinOpen) // most are refused after their body is read
+		do(node.JoinOpen)
 	}
 	before := read.Load()
 	if code := do(node.JoinPoll); code != http.StatusTooManyRequests {
@@ -716,7 +612,6 @@ func TestJoinRouteReadsNoBodyOnceASourceSpentItsReads(t *testing.T) {
 	}
 }
 
-// countReader counts the bytes read from r.
 type countReader struct {
 	r io.Reader
 	n *atomic.Int64
@@ -728,10 +623,6 @@ func (c *countReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// While the table is full of sources heard from in the last minute, a new
-// source pushes out the one heard from least recently, never itself.
-//
-// Requirements: T3; PROTOCOL 5.3
 func TestAFullJoinSourceTableForgetsTheOldestNotTheNewcomer(t *testing.T) {
 	set(t, &maxJoinSources, 4)
 	l := newSourceLimit()
@@ -751,10 +642,6 @@ func TestAFullJoinSourceTableForgetsTheOldestNotTheNewcomer(t *testing.T) {
 	}
 }
 
-// A source's opens and its polls have separate budgets: opens past theirs
-// are refused while a waiting joiner's polls from the same address go on.
-//
-// Requirements: T3; PROTOCOL 5.3
 func TestJoinPollsAreNotRefusedByOpensFromTheSameSource(t *testing.T) {
 	h := &countH{}
 	route := joinV3Route(h)
@@ -784,7 +671,6 @@ func TestJoinPollsAreNotRefusedByOpensFromTheSameSource(t *testing.T) {
 	}
 }
 
-// memberJoinH is joinH whose listener sorts keys by the rooms of r.
 type memberJoinH struct {
 	*joinH
 	r *node.Rooms
@@ -792,11 +678,6 @@ type memberJoinH struct {
 
 func (h memberJoinH) SharesRoom(n string) bool { return h.r.SharesRoom(n) }
 
-// A joiner shares no room until it is signed in: it previews, accepts and
-// resumes over the strangers' pool, one connection per request, and once
-// signed the listener counts it as a member.
-//
-// Requirements: T3; PROTOCOL 4.6, 5.3
 func TestAJoinerThatSharesNoRoomYetJoinsThroughTheStrangersPool(t *testing.T) {
 	set(t, &maxStrangerConns, 1)
 	ida, idb := newID(t), newID(t)
@@ -837,10 +718,6 @@ func TestAJoinerThatSharesNoRoomYetJoinsThroughTheStrangersPool(t *testing.T) {
 	}
 }
 
-// ---- authentication, wider prefixes, keys and membership ----
-
-// noKey signs with garbage: a client that copied a member's certificate
-// but does not hold its key.
 type noKey struct{ pub crypto.PublicKey }
 
 func (k noKey) Public() crypto.PublicKey { return k.pub }
@@ -848,10 +725,6 @@ func (noKey) Sign(io.Reader, []byte, crypto.SignerOpts) ([]byte, error) {
 	return make([]byte, core.MLDSASignatureSize), nil
 }
 
-// cutConn passes the client's first write (its hello), then of what
-// follows only the records up to the first encrypted one, the client's
-// Certificate: the server holds the certificate and waits for the
-// signature that would prove the key, which never comes.
 type cutConn struct {
 	net.Conn
 	writes int
@@ -875,18 +748,12 @@ func (c *cutConn) Write(p []byte) (int, error) {
 		if _, err := c.Conn.Write(c.buf[:n]); err != nil {
 			return 0, err
 		}
-		c.cut = c.buf[0] == 23 // application data: the first encrypted record
+		c.cut = c.buf[0] == 23
 		c.buf = c.buf[n:]
 	}
 	return len(p), nil
 }
 
-// A client that presents a member's certificate without its key, and
-// stops before the signature that proves the key, stays in the handshake
-// pool: its connections count against its source, and it takes no
-// member's slot.
-//
-// Requirements: N1; PROTOCOL 4.6
 func TestACopiedMemberCertificateWithoutItsKeyTakesNoMemberSlot(t *testing.T) {
 	set(t, &maxPerSource, 3)
 	set(t, &handshakeTimeout, 10*time.Second)
@@ -908,7 +775,7 @@ func TestACopiedMemberCertificateWithoutItsKeyTakesNoMemberSlot(t *testing.T) {
 		tc := tls.Client(&cutConn{Conn: d}, &tls.Config{MinVersion: tls.VersionTLS13,
 			Certificates: []tls.Certificate{copied}, InsecureSkipVerify: true})
 		_ = tc.SetDeadline(time.Now().Add(time.Second))
-		_ = tc.Handshake() // the client's side ends once it has written its flight
+		_ = tc.Handshake()
 		raw = append(raw, d)
 	}
 	if n := kept(raw); n != maxPerSource {
@@ -916,11 +783,6 @@ func TestACopiedMemberCertificateWithoutItsKeyTakesNoMemberSlot(t *testing.T) {
 	}
 }
 
-// Hosts in several source groups keep every shared handshake slot full;
-// a member that completed a handshake from its address before still opens
-// new connections, through the slots kept for known member sources.
-//
-// Requirements: N1; PROTOCOL 4.6
 func TestAHandshakeFloodFromManySourcesDoesNotKeepOutAKnownMember(t *testing.T) {
 	set(t, &maxPendingConns, 8)
 	set(t, &maxKnownPending, 2)
@@ -942,7 +804,7 @@ func TestAHandshakeFloodFromManySourcesDoesNotKeepOutAKnownMember(t *testing.T) 
 	if n := kept(held); n != maxPendingConns {
 		t.Fatalf("the flood holds %d handshake slots, the test needs all %d", n, maxPendingConns)
 	}
-	for i := 0; i < 3; i++ { // each a new connection
+	for i := 0; i < 3; i++ {
 		c := keyClient(t, id)
 		c.Timeout = time.Second
 		if code, err := post(c, addrs[4], pathPullV3, body); err != nil || code != http.StatusOK {
@@ -952,10 +814,6 @@ func TestAHandshakeFloodFromManySourcesDoesNotKeepOutAKnownMember(t *testing.T) 
 	}
 }
 
-// Addresses in many /64s of one IPv6 /56, or of one /48, hold no more
-// connections outside the members' pool than that prefix's share.
-//
-// Requirements: N1; PROTOCOL 4.6
 func TestOneIPv6Slash56OrSlash48HoldsNoMoreThanItsShare(t *testing.T) {
 	set(t, &maxPerSource, 2)
 	set(t, &maxPerSlash56, 3)
@@ -980,8 +838,6 @@ func TestOneIPv6Slash56OrSlash48HoldsNoMoreThanItsShare(t *testing.T) {
 	}
 }
 
-// holdKey completes a handshake and the session proof under id's key and
-// sends nothing more.
 func holdKey(t *testing.T, addr string, id *Identity) net.Conn {
 	t.Helper()
 	cert, err := id.linkCert()
@@ -1004,10 +860,6 @@ func holdKey(t *testing.T, addr string, id *Identity) net.Conn {
 	return c
 }
 
-// One member's key holds at most its share of the members' slots; another
-// member is still served.
-//
-// Requirements: N1; PROTOCOL 4.6
 func TestOneMemberKeyHoldsAtMostItsShareOfMemberSlots(t *testing.T) {
 	set(t, &maxConns, 8)
 	set(t, &maxPerKey, 3)
@@ -1028,7 +880,6 @@ func TestOneMemberKeyHoldsAtMostItsShareOfMemberSlots(t *testing.T) {
 	}
 }
 
-// do sends one HTTP/1.1 pull over c and reads the answer.
 func do(t *testing.T, c net.Conn, br *bufio.Reader, body string) *http.Response {
 	t.Helper()
 	req, _ := http.NewRequest(http.MethodPost, "https://peer"+pathPullV3, strings.NewReader(body))
@@ -1046,12 +897,6 @@ func do(t *testing.T, c net.Conn, br *bufio.Reader, body string) *http.Response 
 	return resp
 }
 
-// Membership is checked again for every request on a connection: a key
-// that became a member after its handshake is served as a member, and
-// its connection is kept past a stranger's life; a key removed since its
-// handshake is served as a stranger, and its connection ends.
-//
-// Requirements: N1, T5; PROTOCOL 4.6
 func TestMembershipIsCheckedAgainForEveryRequestOnAConnection(t *testing.T) {
 	set(t, &strangerLife, 300*time.Millisecond)
 	h := &memberH{}
@@ -1060,7 +905,7 @@ func TestMembershipIsCheckedAgainForEveryRequestOnAConnection(t *testing.T) {
 
 	joiner := newID(t)
 	c := holdKey(t, addr, joiner)
-	time.Sleep(100 * time.Millisecond) // the server places it as a stranger's
+	time.Sleep(100 * time.Millisecond)
 	h.add(joiner)
 	br := bufio.NewReader(c)
 	if r := do(t, c, br, body); r.StatusCode != http.StatusOK || r.Close {
@@ -1087,16 +932,11 @@ func TestMembershipIsCheckedAgainForEveryRequestOnAConnection(t *testing.T) {
 	}
 }
 
-// memberFileH serves files to everyone, with members fixed as in memberH.
 type memberFileH struct {
 	*memberH
 	*slowServe
 }
 
-// The file route's rate table, filled by keys that share no room, still
-// admits a member's first request.
-//
-// Requirements: N1, B7; PROTOCOL 4.6
 func TestFileRateTableFullOfStrangersStillServesMembers(t *testing.T) {
 	set(t, &rateMaxKeys, 4)
 	set(t, &ratePerSec, 1e-6)

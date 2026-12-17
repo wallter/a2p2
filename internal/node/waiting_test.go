@@ -8,16 +8,10 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// One waiting pull per room per peer: a second from the same peer for the
-// same room releases the first at once (same, no error). In an explicit
-// order: the first is held, then the second is, and only then is the
-// first released.
-//
-// Requirements: P5
 func TestASecondWaitingPullFromOnePeerReleasesTheFirst(t *testing.T) {
 	a, b, _, room := pairWithHistory(t)
 	b.mustPull(room, a, PullOpts{})
-	a.x.after = func(time.Duration) <-chan time.Time { return nil } // no wait ends on its own
+	a.x.after = func(time.Duration) <-chan time.Time { return nil }
 	first := heldPull(t, a, b, room)
 	select {
 	case err := <-first:
@@ -43,10 +37,6 @@ func TestASecondWaitingPullFromOnePeerReleasesTheFirst(t *testing.T) {
 	}
 }
 
-// A write in one room does not wake the waiting pulls of another; a write
-// in the room does, at once.
-//
-// Requirements: P5
 func TestAWriteInOneRoomWakesOnlyThatRoomsWaitingPulls(t *testing.T) {
 	var w roomWakes
 	r1, r2 := w.wait("r1"), w.wait("r2")

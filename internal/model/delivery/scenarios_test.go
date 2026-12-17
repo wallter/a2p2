@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// room makes a world of awake machines; machine "A" has one agent "a".
 func room(names ...string) *World {
 	w := NewWorld()
 	for _, n := range names {
@@ -18,7 +17,6 @@ func room(names ...string) *World {
 func ag(m MachineID) string { return strings.ToLower(strings.TrimRight(string(m), "'")) }
 func at(m MachineID) Addr   { return Addr{m, ag(m)} }
 
-// must panics on error; a panic fails the test with the error.
 func must[T any](v T, err error) T {
 	if err != nil {
 		panic(err)
@@ -36,7 +34,6 @@ func pull(t *testing.T, w *World, p, s MachineID) PullResult {
 	return must(w.Pull(p, s, PullOpt{}))
 }
 
-// read shows the machine's agent its inbox and confirms all of it.
 func read(t *testing.T, w *World, m MachineID) []Entry {
 	t.Helper()
 	v := must(w.List(m, ag(m)))
@@ -65,8 +62,6 @@ func wantTexts(t *testing.T, es []Entry, want string) {
 	}
 }
 
-// awakeLog records, per step, which machines were awake, to prove two of
-// them never were at the same time.
 type awakeLog struct{ together bool }
 
 func (l *awakeLog) check(w *World, a, b MachineID) {
@@ -75,7 +70,6 @@ func (l *awakeLog) check(w *World, a, b MachineID) {
 	}
 }
 
-// Scenario 1. Requirements: D2, D5, P2
 func TestRelayDeliversAndReportsHandledWithoutAuthorAndReaderEverAwakeTogether(t *testing.T) {
 	w := room("A", "B", "C")
 	var log awakeLog
@@ -108,7 +102,6 @@ func TestRelayDeliversAndReportsHandledWithoutAuthorAndReaderEverAwakeTogether(t
 	}
 }
 
-// Scenario 2. Requirements: D5, limit "never awake together"
 func TestTwoMachinesNeverAwakeTogetherExchangeNothingAndSenderSeesNoCopy(t *testing.T) {
 	w := room("A", "B")
 	w.Sleep("B")
@@ -130,7 +123,6 @@ func TestTwoMachinesNeverAwakeTogetherExchangeNothingAndSenderSeesNoCopy(t *test
 	}
 }
 
-// Scenario 3. Requirements: D1, D3, D4, D6
 func TestLostReplyRetryAndRestartsGiveOneCopyInOrder(t *testing.T) {
 	w := room("A", "B")
 	send(t, w, "A", "B", "one")
@@ -138,11 +130,11 @@ func TestLostReplyRetryAndRestartsGiveOneCopyInOrder(t *testing.T) {
 		t.Fatalf("lost reply sent %d", r.Sent)
 	}
 	wantTexts(t, read(t, w, "B"), "")
-	pull(t, w, "B", "A") // retry
-	pull(t, w, "B", "A") // and again: nothing new
-	w.Crash("B")         // receiver restart
 	pull(t, w, "B", "A")
-	w.Crash("A") // sender restart: the next write starts a new stream
+	pull(t, w, "B", "A")
+	w.Crash("B")
+	pull(t, w, "B", "A")
+	w.Crash("A")
 	send(t, w, "A", "B", "two")
 	if r := must(w.Pull("B", "A", PullOpt{LostReply: true})); r.Sent != 1 {
 		t.Fatalf("second lost reply sent %d", r.Sent)
@@ -157,7 +149,6 @@ func TestLostReplyRetryAndRestartsGiveOneCopyInOrder(t *testing.T) {
 	}
 }
 
-// Scenario 4. Requirements: D3, D4, D6
 func TestSwitchingSourcesPastAHoleLosesSkipsAndReordersNothing(t *testing.T) {
 	w := room("A", "H1", "H2", "C")
 	w.Sleep("C")
@@ -168,7 +159,7 @@ func TestSwitchingSourcesPastAHoleLosesSkipsAndReordersNothing(t *testing.T) {
 	pull(t, w, "H1", "A")
 	pull(t, w, "H2", "A")
 	w.Sleep("A")
-	w.Withhold("H1", ids[10]) // H1 holds 12 but will not hand over 11
+	w.Withhold("H1", ids[10])
 	w.Wake("C")
 	r := pull(t, w, "C", "H1")
 	if r.Stored != 10 || r.Sent != 10 {
@@ -186,7 +177,6 @@ func TestSwitchingSourcesPastAHoleLosesSkipsAndReordersNothing(t *testing.T) {
 	}
 }
 
-// Scenario 4, alternating one record at a time. Requirements: D3, D4
 func TestAlternatingSourcesOneRecordAtATimeKeepsOrder(t *testing.T) {
 	w := room("A", "H1", "H2", "C")
 	for i := 1; i <= 6; i++ {
@@ -205,7 +195,6 @@ func TestAlternatingSourcesOneRecordAtATimeKeepsOrder(t *testing.T) {
 	wantTexts(t, read(t, w, "C"), "shown:1 shown:2 shown:3 shown:4 shown:5 shown:6")
 }
 
-// Scenario 5. Requirements: D7, limit "away longer than 30 days"
 func TestAwayThirtyOneDaysIsToldWhatIsMissingThenContinues(t *testing.T) {
 	w := room("A", "B", "C")
 	send(t, w, "A", "C", "old1")
@@ -225,7 +214,6 @@ func TestAwayThirtyOneDaysIsToldWhatIsMissingThenContinues(t *testing.T) {
 	wantTexts(t, read(t, w, "C"), "shown:new2")
 }
 
-// Scenario 5, clocks that differ. Requirements: D7
 func TestExpiryWithDifferingClocksIsByEachHoldersOwnClockAndNeverResurrects(t *testing.T) {
 	w := room("A", "Fast", "Slow", "Late", "Later")
 	w.SetSkew("Fast", 2*Day)
@@ -236,24 +224,22 @@ func TestExpiryWithDifferingClocksIsByEachHoldersOwnClockAndNeverResurrects(t *t
 	pull(t, w, "Fast", "A")
 	pull(t, w, "Slow", "A")
 	w.Sleep("A")
-	w.Advance(29 * Day) // Fast reads 31 days, Slow 27, Late and Later 29
+	w.Advance(29 * Day)
 	if h := w.Machine("Fast").get(m); h.dropped != Expired {
 		t.Fatal("fast clock kept it past its 30 days")
 	}
 	pull(t, w, "Slow", "Fast")
 	wantTexts(t, read(t, w, "Slow"), "shown:x")
-	// Late fetches from Fast, which sends only headers. Late's own clock says
-	// the text should still exist, so it waits rather than call it expired...
+
 	pull(t, w, "Late", "Fast")
 	v := must(w.Inbox("Late", "late"))
 	if len(v.Entries) != 0 || len(v.Waiting) == 0 || !v.Waiting[0].Text {
 		t.Fatalf("Late shown %s waiting %+v", texts(v.Entries), v.Waiting)
 	}
-	// ...and gets it from Slow.
+
 	pull(t, w, "Late", "Slow")
 	wantTexts(t, read(t, w, "Late"), "shown:y")
-	// Once Later's own clock passes 30 days, text offered by a machine with a
-	// slower clock is not taken.
+
 	w.Advance(2 * Day)
 	pull(t, w, "Later", "Slow")
 	if h := w.Machine("Later").get(y); h.dropped != Expired {
@@ -262,7 +248,6 @@ func TestExpiryWithDifferingClocksIsByEachHoldersOwnClockAndNeverResurrects(t *t
 	wantTexts(t, read(t, w, "Later"), "expired:")
 }
 
-// Scenario 6, the hard case. Requirements: D3, D4, limit "restore from backup"
 func TestAuthorRestoredWithEveryNewerHolderAsleepWritesANewStreamWithoutFork(t *testing.T) {
 	w := room("A", "B", "C")
 	w.Sleep("C")
@@ -274,7 +259,7 @@ func TestAuthorRestoredWithEveryNewerHolderAsleepWritesANewStreamWithoutFork(t *
 	pull(t, w, "B", "A")
 	w.Sleep("B")
 	w.Advance(Hour)
-	w.Restore("A", backup) // A has only m1; B (asleep) has m1..m3
+	w.Restore("A", backup)
 	m4 := send(t, w, "A", "C", "m4")
 	st := w.Status("A", m4)
 	if !st.Saved || len(st.Copies) != 0 {
@@ -287,7 +272,7 @@ func TestAuthorRestoredWithEveryNewerHolderAsleepWritesANewStreamWithoutFork(t *
 	pull(t, w, "C", "B")
 	wantTexts(t, read(t, w, "C"), "shown:m2(late) shown:m3(late)")
 	pull(t, w, "B", "A")
-	pull(t, w, "A", "B") // A gets its own m2, m3 back
+	pull(t, w, "A", "B")
 	if w.Forks != 0 {
 		t.Fatalf("%d forks", w.Forks)
 	}
@@ -296,8 +281,7 @@ func TestAuthorRestoredWithEveryNewerHolderAsleepWritesANewStreamWithoutFork(t *
 			t.Fatalf("%s holds %d records, want 4", id, n)
 		}
 	}
-	// A peer awake at restore time removes even the lateness: A fetches its
-	// own newer records before it writes.
+
 	w2 := room("A", "B", "C")
 	send(t, w2, "A", "C", "m1")
 	bk := w2.Backup("A")
@@ -310,7 +294,6 @@ func TestAuthorRestoredWithEveryNewerHolderAsleepWritesANewStreamWithoutFork(t *
 	wantTexts(t, read(t, w2, "C"), "shown:m1 shown:m2 shown:m3")
 }
 
-// Scenario 6, the rejected rule. Requirements: D3
 func TestContinuingTheOldStreamAfterRestoreLosesTheNewMessageSilently(t *testing.T) {
 	w := room("A", "B", "C")
 	w.continueStreams = true
@@ -319,7 +302,7 @@ func TestContinuingTheOldStreamAfterRestoreLosesTheNewMessageSilently(t *testing
 	m2 := send(t, w, "A", "C", "m2")
 	pull(t, w, "B", "A")
 	w.Restore("A", backup)
-	n2 := send(t, w, "A", "C", "m2-new") // same position as m2, different record
+	n2 := send(t, w, "A", "C", "m2-new")
 	pull(t, w, "B", "A")
 	if w.Machine("B").get(n2) != nil || w.Forks != 0 {
 		t.Fatal("expected B to take m2-new's position as already filled, silently")
@@ -329,7 +312,7 @@ func TestContinuingTheOldStreamAfterRestoreLosesTheNewMessageSilently(t *testing
 	if got := texts(read(t, w, "C")); got != "shown:m1 shown:m2" {
 		t.Fatalf("C shown %q", got)
 	}
-	// Only the next record, whose predecessor does not match, reveals it.
+
 	send(t, w, "A", "C", "m3-new")
 	pull(t, w, "B", "A")
 	if w.Forks == 0 {
@@ -338,7 +321,6 @@ func TestContinuingTheOldStreamAfterRestoreLosesTheNewMessageSilently(t *testing
 	_ = m2
 }
 
-// Scenario 7. Requirements: D3, D5, limit "an agent may see a message again"
 func TestReaderRestoredMaySeeAgainButHandledIsNotDuplicatedAndNothingSkipped(t *testing.T) {
 	w := room("A", "B", "C")
 	backup := w.Backup("C")
@@ -348,26 +330,23 @@ func TestReaderRestoredMaySeeAgainButHandledIsNotDuplicatedAndNothingSkipped(t *
 	must(w.Handle("C", "c", m1))
 	pull(t, w, "B", "C")
 	pull(t, w, "A", "C")
-	w.Restore("C", backup) // C forgets m1, that it read it, and that it handled it
+	w.Restore("C", backup)
 	m2 := send(t, w, "A", "C", "m2")
-	pull(t, w, "C", "B") // m1 and C's own handled report come back together
+	pull(t, w, "C", "B")
 	pull(t, w, "C", "A")
 	wantTexts(t, read(t, w, "C"), "shown:m2")
-	must(w.Handle("C", "c", m1)) // a second report is a no-op
+	must(w.Handle("C", "c", m1))
 	if n := len(w.Machine("C").st.handled[m1]); n != 1 {
 		t.Fatalf("%d handled reports", n)
 	}
-	// Restored again, this time fetching only from A, which lacks nothing:
-	// still m1 is not asked again. From a machine without C's report, m1
-	// would be shown again (the stated limit), and handling it again writes
-	// a second report that the author's status counts once.
+
 	w2 := room("A", "C")
 	bk := w2.Backup("C")
 	x := send(t, w2, "A", "C", "x")
 	pull(t, w2, "C", "A")
 	read(t, w2, "C")
 	must(w2.Handle("C", "c", x))
-	w2.Restore("C", bk) // A never got the report
+	w2.Restore("C", bk)
 	pull(t, w2, "C", "A")
 	wantTexts(t, read(t, w2, "C"), "shown:x")
 	must(w2.Handle("C", "c", x))
@@ -378,7 +357,6 @@ func TestReaderRestoredMaySeeAgainButHandledIsNotDuplicatedAndNothingSkipped(t *
 	_ = m2
 }
 
-// currentCopies counts dated reports from machines that are still members.
 func currentCopies(st Status) int {
 	n := 0
 	for _, c := range st.Copies {
@@ -389,7 +367,6 @@ func currentCopies(st Status) int {
 	return n
 }
 
-// Scenario 8. Requirements: D2, D5, limit "a lost disk loses its copies"
 func TestDiskLostOnOnlyOtherHolderRecordSurvivesOnAuthorAndRepairContinues(t *testing.T) {
 	w := room("A", "B", "C")
 	w.Sleep("C")
@@ -401,15 +378,15 @@ func TestDiskLostOnOnlyOtherHolderRecordSurvivesOnAuthorAndRepairContinues(t *te
 	}
 	b2 := w.DiskLost("B")
 	w.Wake("C")
-	pull(t, w, "C", b2) // nothing there
+	pull(t, w, "C", b2)
 	pull(t, w, "C", "A")
 	wantTexts(t, read(t, w, "C"), "shown:keep me")
 	pull(t, w, "A", "C")
-	// The old report about B stays dated and true, but B is no longer a member.
+
 	if st := w.Status("A", m); currentCopies(st) != 1 || len(st.Copies) != 2 {
 		t.Fatalf("status = %+v, want B (former member) and C", st)
 	}
-	// Nothing stops: every member keeps pulling from every other.
+
 	pull(t, w, b2, "C")
 	pull(t, w, "A", b2)
 	if st := w.Status("A", m); currentCopies(st) != 2 {
@@ -417,7 +394,6 @@ func TestDiskLostOnOnlyOtherHolderRecordSurvivesOnAuthorAndRepairContinues(t *te
 	}
 }
 
-// Scenario 9. Requirements: D9
 func TestWithdrawAndReplaceBeforeAndAfterTheReaderWasShown(t *testing.T) {
 	w := room("A", "C")
 	w.Sleep("C")
@@ -450,7 +426,6 @@ func TestWithdrawAndReplaceBeforeAndAfterTheReaderWasShown(t *testing.T) {
 	wantTexts(t, read(t, w, "C"), "replaced:final2")
 }
 
-// Scenario 9, a withdraw that arrives before its message. Requirements: D9
 func TestWithdrawArrivingBeforeItsMessageMeansTheMessageIsNeverShown(t *testing.T) {
 	w := room("A", "B", "C")
 	send(t, w, "A", "C", "x")
@@ -458,22 +433,21 @@ func TestWithdrawArrivingBeforeItsMessageMeansTheMessageIsNeverShown(t *testing.
 	m := send(t, w, "A", "C", "regret")
 	pull(t, w, "B", "A")
 	w.Restore("A", bk)
-	send(t, w, "A", "C", "y") // new stream, linked to x, not to m
-	pull(t, w, "A", "B")      // A gets m back
+	send(t, w, "A", "C", "y")
+	pull(t, w, "A", "B")
 	must(w.Withdraw("A", "a", m))
-	w.Withhold("A", m) // so C gets the withdraw first
+	w.Withhold("A", m)
 	pull(t, w, "C", "A")
 	if w.Machine("C").get(m) != nil {
 		t.Fatal("setup: C already has m")
 	}
-	pull(t, w, "C", "B") // now the text arrives from B, which never saw the withdraw
+	pull(t, w, "C", "B")
 	if h := w.Machine("C").get(m); h == nil || h.dropped != Withdrawn || h.body != "" {
 		t.Fatalf("C kept text of a message it knew was withdrawn: %+v", h)
 	}
 	wantTexts(t, read(t, w, "C"), "shown:x shown:y")
 }
 
-// Scenario 10. Requirements: D10
 func TestThreadsBranchesAndRepliesWhoseParentIsMissing(t *testing.T) {
 	w := room("A", "B", "C")
 	sync := func() {
@@ -505,7 +479,6 @@ func TestThreadsBranchesAndRepliesWhoseParentIsMissing(t *testing.T) {
 	wantTexts(t, w.Branch("A", r1), "shown:option 1 shown:why 1")
 	_, _ = other, unrelated
 
-	// Parent withdrawn: the reply is still listed, with the parent marked.
 	must(w.Withdraw("B", "b", r1))
 	sync()
 	for _, e := range w.Thread("A", root) {
@@ -513,7 +486,7 @@ func TestThreadsBranchesAndRepliesWhoseParentIsMissing(t *testing.T) {
 			t.Fatalf("parent state %v", e.ParentIs)
 		}
 	}
-	// Parent not arrived yet: D fetches only from C, which holds back B's r1.
+
 	if _, err := w.Admit("D", "A", true, "d"); err != nil {
 		t.Fatal(err)
 	}
@@ -529,7 +502,7 @@ func TestThreadsBranchesAndRepliesWhoseParentIsMissing(t *testing.T) {
 			t.Fatalf("r2 parent state at D: %v", e.ParentIs)
 		}
 	}
-	// Parent expired.
+
 	w.Advance(25 * Day)
 	late := must(w.Send("A", "a", Msg{Body: "late reply", Parent: other, To: []Addr{at("B")}}))
 	w.Advance(6 * Day)
@@ -549,7 +522,6 @@ func TestThreadsBranchesAndRepliesWhoseParentIsMissing(t *testing.T) {
 	}
 }
 
-// Scenario 11. Requirements: D5
 func TestHandledReportsOnlyFromAddresseesAndRoomWidePostsOnlyWhenAsked(t *testing.T) {
 	w := room("A", "B", "C")
 	m := send(t, w, "A", "C", "do it")
@@ -568,7 +540,7 @@ func TestHandledReportsOnlyFromAddresseesAndRoomWidePostsOnlyWhenAsked(t *testin
 	must(w.Send("B", "b", Msg{Body: "I can help", Parent: m}))
 	must(w.Send("C", "c", Msg{Body: "on it", Parent: m}))
 	must(w.Handle("B", "b", ask))
-	// A dishonest machine writes a report the API would refuse.
+
 	b := w.Machine("B")
 	w.write(b, &Record{Kind: Handled, Agent: "c", Ref: m}, "")
 	pull(t, w, "A", "B")
@@ -586,7 +558,6 @@ func TestHandledReportsOnlyFromAddresseesAndRoomWidePostsOnlyWhenAsked(t *testin
 	}
 }
 
-// Scenario 12. Requirements: U3, T3, limit "kept by the members"
 func TestNewMachineInboxStartsEmptyAndHistoryFlagFiltersWhatMembersHandOver(t *testing.T) {
 	w := room("A", "B")
 	old := must(w.Send("A", "a", Msg{Body: "before"}))
@@ -622,7 +593,6 @@ func TestNewMachineInboxStartsEmptyAndHistoryFlagFiltersWhatMembersHandOver(t *t
 	}
 }
 
-// Requirements: D8
 func TestRelayThatAltersARecordIsRefused(t *testing.T) {
 	w := room("A", "B", "C")
 	send(t, w, "A", "C", "pay 10")
@@ -649,8 +619,7 @@ func TestRelayThatAltersARecordIsRefused(t *testing.T) {
 	if r := pull(t, w, "C", "B"); r.Stored != 0 {
 		t.Fatal("re-attributed record accepted")
 	}
-	// A relay that strips the text: C holds the header with its text missing,
-	// waits, and takes the text from the next holder that has it.
+
 	w.tamper = func(srv MachineID, it wire) wire {
 		it.body, it.hasBody = "", false
 		return it

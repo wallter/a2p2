@@ -20,8 +20,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// slowLink forwards TCP to target, moving at most rate bytes a second
-// towards the dialler over all connections (0: no limit), and counts them.
 type slowLink struct {
 	addr  string
 	moved atomic.Int64
@@ -97,8 +95,6 @@ func newSlowLink(t testing.TB, addr, target string, rate int64) *slowLink {
 	return l
 }
 
-// sendFile has agent on p send one file of size random bytes to room,
-// and returns the hash and how long the send took.
 func (p *proc) sendFile(agent, room string, size int64) (sha string, took time.Duration) {
 	p.t.Helper()
 	path := filepath.Join(p.t.TempDir(), fmt.Sprintf("data-%d.bin", size))
@@ -119,7 +115,6 @@ func (p *proc) sendFile(agent, room string, size int64) (sha string, took time.D
 	return hex.EncodeToString(h.Sum(nil)), time.Since(start)
 }
 
-// shown waits until agent was shown a message listing sha.
 func (p *proc) shown(agent, room, sha string) {
 	p.t.Helper()
 	eventually(p.t, "the file list", func() bool {
@@ -134,10 +129,6 @@ func (p *proc) shown(agent, room, sha string) {
 	})
 }
 
-// M10: a file from a machine that listens to one that only dials out:
-// at the speed of loopback, then over a link of 2.5 MB/s (20 Mbit/s) as an
-// agent fetches it, with no wait and with the longest. The bytes the link
-// carried show what was sent more than once.
 func TestM10Files(t *testing.T) {
 	const mib = 1 << 20
 	for _, c := range []struct {
@@ -177,7 +168,7 @@ func TestM10Files(t *testing.T) {
 				cancel()
 				l.add(time.Since(s))
 				if r.State != node.FetchHere {
-					time.Sleep(time.Second) // an agent that asks again soon
+					time.Sleep(time.Second)
 				}
 			}
 			d := time.Since(start)

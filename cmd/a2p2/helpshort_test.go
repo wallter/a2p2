@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// shortHelpLines is what fits on a screen; shortHelpBytes is what an agent
-// pays for reading it.
 const (
 	shortHelpLines = 24
 	shortHelpBytes = 1200
@@ -28,7 +26,6 @@ func TestHelpStartsShortAndNamesTheRest(t *testing.T) {
 	}
 }
 
-// Every command the short help names is in the full one too.
 func TestTheShortHelpNamesOnlyRealCommands(t *testing.T) {
 	for _, l := range strings.Split(shortUsage, "\n") {
 		if f := strings.Fields(l); strings.HasPrefix(l, "  a2p2 ") && !strings.Contains(usage, "a2p2 "+f[1]) {
@@ -37,9 +34,6 @@ func TestTheShortHelpNamesOnlyRealCommands(t *testing.T) {
 	}
 }
 
-// [D109] The room files line of a2p2 help all says what every setting
-// does, send and ask too, in the words the room files command itself
-// uses (room.go's filesModeWords).
 func TestHelpAllDescribesWhatSendAndAskDoForRoomFiles(t *testing.T) {
 	for _, w := range []string{
 		"send: this machine's agents send files into the room as they send",
@@ -52,8 +46,6 @@ func TestHelpAllDescribesWhatSendAndAskDoForRoomFiles(t *testing.T) {
 	}
 }
 
-// Every top-level command in help all shares its synopsis with --help.
-// Uninstall appears in the installation notes rather than on its own line.
 func TestCommandHelpMatchesSynopsis(t *testing.T) {
 	t.Setenv("A2P2_HOME", t.TempDir())
 	commands := map[string]bool{"uninstall": true}

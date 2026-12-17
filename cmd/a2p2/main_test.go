@@ -17,8 +17,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// notCaughtUp answers not_caught_up until an approval carries the
-// override, as the daemon does for a room not checked since start.
 func notCaughtUp(sent *[]localapi.ConfirmReq) func(localapi.ConfirmReq) (localapi.ConfirmResp, []byte, error) {
 	return func(q localapi.ConfirmReq) (localapi.ConfirmResp, []byte, error) {
 		*sent = append(*sent, q)
@@ -50,7 +48,7 @@ func TestConfirmNotCaughtUpWithoutASecondYesDecidesNothing(t *testing.T) {
 	if _, _, err := decide(notCaughtUp(&sent), func(string) bool { return false }, &warn, localapi.ConfirmReq{ID: "q", Approve: true}); err == nil || len(sent) != 1 {
 		t.Fatalf("without the second yes: %v, sent %+v", err, sent)
 	}
-	// A decline never asks and never carries the override.
+
 	sent = nil
 	asked := false
 	r, _, err := decide(notCaughtUp(&sent), func(string) bool { asked = true; return true }, &warn, localapi.ConfirmReq{ID: "q"})
@@ -153,8 +151,6 @@ func TestInstallReportsEndWithANewline(t *testing.T) {
 	}
 }
 
-// Invalid routing flags must not consume a pipe or register an agent.
-// In particular, a retry should keep the named or implicit recipient.
 func TestAskHandledWithAnAddresseeExplainsWhy(t *testing.T) {
 	t.Setenv("A2P2_HOME", t.TempDir())
 	in, err := os.CreateTemp(t.TempDir(), "input")
@@ -221,8 +217,6 @@ func TestInstallAndUninstallAcceptFlagsOnEitherSideOfTheHarnessName(t *testing.T
 	}
 }
 
-// Every flag a usage line shows after a positional argument works there,
-// including flags that take a value.
 func TestFlagsAfterPositionalArgumentsAreParsed(t *testing.T) {
 	fs := flag.NewFlagSet("x", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -266,8 +260,6 @@ func TestTrailingFlagCannotConsumeTheSeparator(t *testing.T) {
 	}
 }
 
-// F14: stdout holds the address alone, as before; stderr says that it
-// works once and for a short time.
 func TestUIPrintOnlyPrintsTheAddressAndOpensNothing(t *testing.T) {
 	const url = "http://127.0.0.1:7777/#c=0123abcd"
 	for _, tc := range []struct {
@@ -291,9 +283,6 @@ func TestUIPrintOnlyPrintsTheAddressAndOpensNothing(t *testing.T) {
 	}
 }
 
-// Second review: a browser that cannot be started was said nowhere. The
-// address is printed and the error names the failure; a browser that
-// starts gives no error.
 func TestUISaysWhenTheBrowserCouldNotBeOpened(t *testing.T) {
 	const url = "http://127.0.0.1:7777/#c=0123abcd"
 	var out, note bytes.Buffer
@@ -306,10 +295,6 @@ func TestUISaysWhenTheBrowserCouldNotBeOpened(t *testing.T) {
 	}
 }
 
-// Agy, second review: over SSH, a2p2 ui opened a browser on the remote
-// computer, which would use the one-time code up there. It now prints the
-// address with the port to forward and opens nothing; at a local terminal
-// it still opens the page.
 func TestUIOverSSHPrintsTheAddressAndOpensNothing(t *testing.T) {
 	const url = "http://127.0.0.1:7777/#c=0123abcd"
 	d := newDaemonForCLIInfo(t, nil, localapi.Info{Version: version, UIURL: func() string { return url }})
@@ -329,7 +314,7 @@ func TestUIOverSSHPrintsTheAddressAndOpensNothing(t *testing.T) {
 }
 
 func TestUIPrintRefusesJSON(t *testing.T) {
-	// Refused before the daemon is asked, so nothing needs to run.
+
 	err := run(context.Background(), "ui", []string{"--print", "--json"})
 	if !errors.Is(err, errUsage) || !strings.Contains(err.Error(), "--json") {
 		t.Fatalf("a2p2 ui --print --json: %v", err)
@@ -353,9 +338,6 @@ func TestReplyIsNotACommandButTheErrorPointsAtSendReplyTo(t *testing.T) {
 	}
 }
 
-// A flag a command does not have, or a bad value, is answered in one line
-// that names it and says where the flags are listed, not with Go's dump of
-// every flag; -h still lists them.
 func TestAnUnknownFlagIsAnsweredInOneLineNamingIt(t *testing.T) {
 	for _, name := range []string{"history", "send", "status", "room", "ack", "install"} {
 		err := run(context.Background(), name, []string{"--limit", "5"})
@@ -370,7 +352,6 @@ func TestAnUnknownFlagIsAnsweredInOneLineNamingIt(t *testing.T) {
 	}
 }
 
-// The line for a flag error of a subcommand points to that subcommand's -h.
 func TestAFlagErrorOfNetCheckPointsToNetCheckHelp(t *testing.T) {
 	err := run(context.Background(), "net", []string{"check", "--typo"})
 	if want := "unknown flag -typo; a2p2 net check -h lists its flags"; err == nil || errorText(err) != want {
@@ -378,15 +359,11 @@ func TestAFlagErrorOfNetCheckPointsToNetCheckHelp(t *testing.T) {
 	}
 }
 
-// A second prompt after input ended (a terminal reads again after its
-// end-of-file character, and would wait) is refused at once, so a
-// not_caught_up warning after a first "yes" at EOF does not hang.
 func TestASecondPromptAfterInputEndedIsRefusedWithoutReading(t *testing.T) {
 	old, oldEnded := stdin, stdinEnded
-	stdin, stdinEnded = bufio.NewReader(&ttyEOF{in: "yes"}), false // the input ends mid-line
+	stdin, stdinEnded = bufio.NewReader(&ttyEOF{in: "yes"}), false
 	defer func() { stdin, stdinEnded = old, oldEnded }()
-	// The prompts go to stderr without a newline; keep them out of the
-	// test output, where they would run into the --- PASS line.
+
 	devNull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -409,8 +386,6 @@ func TestASecondPromptAfterInputEndedIsRefusedWithoutReading(t *testing.T) {
 	}
 }
 
-// ttyEOF reads like a terminal: its text, one end of file, then it waits
-// for more input that never comes.
 type ttyEOF struct {
 	in    string
 	ended bool
@@ -429,8 +404,6 @@ func (r *ttyEOF) Read(p []byte) (int, error) {
 	select {}
 }
 
-// -h on a subcommand prints that command's flags and succeeds, with no
-// "usage" error after them.
 func TestHelpOnASubcommandSucceedsAfterListingItsFlags(t *testing.T) {
 	for _, args := range [][]string{{"invite", "-h"}, {"-h"}} {
 		for _, name := range []string{"room", "net", "history"} {
@@ -444,10 +417,6 @@ func TestHelpOnASubcommandSucceedsAfterListingItsFlags(t *testing.T) {
 	}
 }
 
-// [D109] Every command refuses an unused argument with its usage line: an
-// argument it does not read is a mistake, never taken in silence. (The
-// hook is the one exception, and it says so and exits 0: a hook must never
-// break a turn.)
 func TestCommandsRefuseUnusedArgumentsWithTheirUsageLine(t *testing.T) {
 	t.Setenv("A2P2_HOME", t.TempDir())
 	for _, c := range []struct {
@@ -471,9 +440,6 @@ func TestCommandsRefuseUnusedArgumentsWithTheirUsageLine(t *testing.T) {
 	}
 }
 
-// [D109] A "Type yes:" prompt takes y or yes in any case, and anything
-// else is no. When no answer came, because input ended, it says so and
-// that nothing changed.
 func TestAskYesTakesYOrYesInAnyCaseAndSaysWhenNoAnswerCame(t *testing.T) {
 	oldIn, oldEnded, oldErr := stdin, stdinEnded, os.Stderr
 	t.Cleanup(func() { stdin, stdinEnded, os.Stderr = oldIn, oldEnded, oldErr })
@@ -494,7 +460,7 @@ func TestAskYesTakesYOrYesInAnyCaseAndSaysWhenNoAnswerCame(t *testing.T) {
 			t.Errorf("askYes(%q) = %v, want %v", c.in, got, c.want)
 		}
 	}
-	// input ended with no answer: it says so, and that nothing changed
+
 	stdin, stdinEnded = bufio.NewReader(strings.NewReader("")), false
 	if got := askYes("Type yes: "); got {
 		t.Error("an ended input answered yes")
@@ -508,11 +474,8 @@ func TestAskYesTakesYOrYesInAnyCaseAndSaysWhenNoAnswerCame(t *testing.T) {
 	}
 }
 
-// [D109] A refusal away from a terminal says what is needed and names the
-// exact command line the person runs there, arguments and all. The invite
-// is not repeated, and no way around the terminal is suggested.
 func TestTerminalRefusalsNameTheCommandThePersonRuns(t *testing.T) {
-	inShell(t, nil) // no harness shell: not an agent's, and no --person way around
+	inShell(t, nil)
 	d := newDaemonForCLI(t)
 	for _, c := range []struct {
 		args []string
@@ -529,7 +492,7 @@ func TestTerminalRefusalsNameTheCommandThePersonRuns(t *testing.T) {
 			t.Errorf("a2p2 %v: %v", c.args, err)
 		}
 	}
-	// join: the command is named, the invite is not repeated
+
 	a, b := wholeDaemon(t), wholeDaemon(t)
 	out, _, err := a.run(t, true, "yes\n", "invite", "design")
 	if err != nil {

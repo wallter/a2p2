@@ -15,8 +15,6 @@ import (
 	"github.com/wallter/a2p2/internal/peer"
 )
 
-// refuseAll is a peer handler that serves nothing: a probe never gets as
-// far as a request.
 type refuseAll struct{}
 
 func (refuseAll) Handle(context.Context, *core.PublicKey, string, []byte) node.JoinReply {
@@ -26,7 +24,6 @@ func (refuseAll) Serve(context.Context, string, *node.PullRequest) (*node.PullRe
 	return nil, errors.New("not served")
 }
 
-// cli runs one a2p2 command line and returns what it printed.
 func cli(t *testing.T, args ...string) (string, error) {
 	t.Helper()
 	r, w, err := os.Pipe()
@@ -43,12 +40,8 @@ func cli(t *testing.T, args ...string) (string, error) {
 	return <-done, err
 }
 
-// net check --invite and HOST:PORT, through the command's own parsing of
-// the arguments and of the invite token, against an a2p2 listener on
-// loopback: the invite's key is reached, another key in the invite is a
-// mismatch, a bad token is refused before anything is dialled.
 func TestNetCheckOfAnInviteOrAnAddressGoesThroughTheCommandsOwnParsing(t *testing.T) {
-	t.Setenv("A2P2_HOME", t.TempDir()) // never the real home; these forms use no daemon
+	t.Setenv("A2P2_HOME", t.TempDir())
 	id, err := peer.LoadIdentity(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -103,10 +96,8 @@ func TestNetCheckOfAnInviteOrAnAddressGoesThroughTheCommandsOwnParsing(t *testin
 	}
 }
 
-// net check HOST:PORT exits 1 when the address did not answer as an a2p2
-// machine, and 0 when it did: the lines above say what answered.
 func TestNetCheckOfAnAddressExitsOneWhenItDidNotAnswerAsAnA2P2Machine(t *testing.T) {
-	t.Setenv("A2P2_HOME", t.TempDir()) // never the real home; this form uses no daemon
+	t.Setenv("A2P2_HOME", t.TempDir())
 	id, err := peer.LoadIdentity(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -116,7 +107,7 @@ func TestNetCheckOfAnAddressExitsOneWhenItDidNotAnswerAsAnA2P2Machine(t *testing
 		t.Fatal(err)
 	}
 	dead := ln.Addr().String()
-	ln.Close() // the address is free now: a probe to it is refused
+	ln.Close()
 	srv, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

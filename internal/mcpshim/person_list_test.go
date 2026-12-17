@@ -9,12 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/localapi"
 )
 
-// The result of send and reply tells an agent that addressing the person on
-// this machine puts a lasting item on the person's list: on "Needs you"
-// while the message asks, on "For you" once it is a reply (D101). Said only
-// of this machine's person: not of a room-wide message, not of ask_human
-// (whose purpose is to ask), not of a person of another machine.
-
 func noteOf(t *testing.T, out string) string {
 	t.Helper()
 	var r struct {
@@ -37,18 +31,13 @@ func TestSendToThisMachinesPersonSaysItStaysOnTheNeedsYouList(t *testing.T) {
 	}
 }
 
-// A send with reply_to, and the reply tool, addressed to this machine's
-// person: the message is a reply with no choices, so it waits under "For
-// you" until the person clears it, and the note says that, not "Needs you".
 func TestAReplyToThisMachinesPersonSaysItStaysOnTheForYouList(t *testing.T) {
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
 	b := connect(t, c, "bob")
-	// Bob registers before the person writes: an agent that registers with
-	// mail already waiting reads it only with recent, and the reply needs
-	// the person's message in his inbox.
+
 	agentID(t, b)
-	// A message to answer, written by the person.
+
 	var st localapi.Status
 	if err := c.Call(context.Background(), "status", nil, &st); err != nil {
 		t.Fatal(err)
@@ -94,9 +83,9 @@ func TestOnlyThisMachinesPersonIsTheOneTheNoteNames(t *testing.T) {
 		{[]string{"human@" + short}, true},
 		{[]string{"human@" + self}, true},
 		{[]string{"x@1", "human@" + short}, true},
-		{[]string{"human@1a2b3c4d"}, false},                    // another machine's person
-		{[]string{"human@" + strings.Repeat("cd", 32)}, false}, // another machine's, in full
-		{[]string{"Human@" + short}, false},                    // an agent labelled like the person
+		{[]string{"human@1a2b3c4d"}, false},
+		{[]string{"human@" + strings.Repeat("cd", 32)}, false},
+		{[]string{"Human@" + short}, false},
 		{[]string{"alice@" + short}, false},
 		{nil, false},
 	} {

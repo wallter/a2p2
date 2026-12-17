@@ -5,23 +5,14 @@ import (
 	"testing"
 )
 
-// A malformed entry by B (its previous entry is another author's, or its
-// position does not follow its previous entry) arrives before B's valid
-// entry at that position. It reserves nothing: the valid entry is accepted
-// and no fork evidence is recorded, so it cannot count as B's vote for its
-// own removal (rule 12). Only B's key can sign an entry authored by B, so
-// nobody else can cause evidence against B; with this check not even a
-// malformed entry signed by B does.
-//
-// Requirements: T9, D6
 func TestMalformedChainEntryReservesNoPosition(t *testing.T) {
 	r := newRoom(t, "A")
 	mkB := r.admin("A", "B")
 	b1 := r.add("B", "P", r.all()...)
 	h := r.all()
-	// Previous entry by another author, at B's next position.
+
 	badPrev := newEntry(entry{Author: "B", Seq: 2, Prev: mkB, Kind: kAdd, Target: "X", Parents: h})
-	// Position that does not follow the previous entry.
+
 	badSeq := newEntry(entry{Author: "B", Seq: 3, Prev: b1, Kind: kAdd, Target: "Y", Parents: h})
 	b2 := r.add("B", "D", h...)
 	b3 := r.add("B", "Q", r.all()...)
@@ -48,12 +39,6 @@ func TestMalformedChainEntryReservesNoPosition(t *testing.T) {
 	wantList(t, "members", st.Members, "A", "B", "D", "P", "Q")
 }
 
-// A second create entry, by any key, at a position not yet used: the
-// machine is pinned to its room's create and refuses it, and Resolve given
-// the room's create treats it as having no effect, with a reason, instead
-// of returning an empty room.
-//
-// Requirements: T9, A4
 func TestSecondCreateIsRefusedAndDoesNotEmptyTheRoom(t *testing.T) {
 	r, _ := threeAdmins(t)
 	want := r.state(final)
@@ -81,12 +66,6 @@ func TestSecondCreateIsRefusedAndDoesNotEmptyTheRoom(t *testing.T) {
 	}
 }
 
-// Offer returns accepted entries in causal order, deterministically, so a
-// fresh machine replaying it never holds an entry waiting for another and
-// ends with everything accepted. (The second branch of a settled fork is
-// refused on arrival and taken when the settling removal arrives.)
-//
-// Requirements: D6
 func TestOfferReplaysIntoAFreshMachineWithNothingHeld(t *testing.T) {
 	r, _ := threeAdmins(t)
 	r.admin("A", "D", r.all()...)
@@ -130,11 +109,6 @@ func TestOfferReplaysIntoAFreshMachineWithNothingHeld(t *testing.T) {
 	}
 }
 
-// Bounds: at most maxHeld entries wait for missing parents, the oldest
-// dropped first with a reason; at most maxBranches entries are kept for
-// one position.
-//
-// Requirements: A4
 func TestHeldEntriesAndBranchesAreBounded(t *testing.T) {
 	r, h0 := threeAdmins(t)
 	m := machineWith(r.entries(h0...))

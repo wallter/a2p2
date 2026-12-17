@@ -1,12 +1,5 @@
 package node
 
-// Tests of the step 5a third round (a re-review by another model family,
-// kept in the project's working notes, not in this repository, and the
-// coordinator's rulings): seen only after a
-// clean round, release and expiry, the detail budget, cuts by stream,
-// progress, refusal state, validation, permission before expiry, Admitted
-// after apply.
-
 import (
 	"context"
 	"crypto/sha256"
@@ -22,7 +15,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// pairWithClocks is pairWithHistory with a clock each.
 func pairWithClocks(t *testing.T) (a, b *pnode, net *memNet, room string, aclock, bclock *time.Time) {
 	t.Helper()
 	aclock, bclock = lclock(), lclock()
@@ -38,11 +30,6 @@ func pairWithClocks(t *testing.T) (a, b *pnode, net *memNet, room string, aclock
 	return a, b, net, room, aclock, bclock
 }
 
-// ---- item 1: seen only after a clean round ----
-
-// [N1, 4.3 step 3] A record dated more than 24 h ahead of the requester is
-// refused; the round was not clean, so no seen is kept, and the record is
-// taken once the requester's clock allows it.
 func TestAFutureRecordLeavesNoSeenAndIsTakenOnceTheClockAllows(t *testing.T) {
 	a, b, _, room, aclock, bclock := pairWithClocks(t)
 	*aclock = aclock.Add(30 * time.Hour)
@@ -63,7 +50,6 @@ func TestAFutureRecordLeavesNoSeenAndIsTakenOnceTheClockAllows(t *testing.T) {
 	}
 }
 
-// [4.3 step 3] seen is kept for the room's generation and at most an hour.
 func TestSeenLastsAnHourAndOneGeneration(t *testing.T) {
 	a, n, _, room := newcomerPair(t)
 	n.mustPull(room, a, PullOpts{})
@@ -82,11 +68,6 @@ func TestSeenLastsAnHourAndOneGeneration(t *testing.T) {
 	}
 }
 
-// ---- item 2: release and expiry ----
-
-// [RM2, 4.4 step 10] Text chosen for a page that passes its retention time
-// between build and release, with nothing written meanwhile, does not go
-// out: the response is built again.
 func TestTextThatExpiresBetweenBuildAndReleaseIsNotSent(t *testing.T) {
 	a, b, net, room := pairWithHistory(t)
 	id := a.send(room, "alice", "nearly thirty days old")
@@ -101,11 +82,6 @@ func TestTextThatExpiresBetweenBuildAndReleaseIsNotSent(t *testing.T) {
 	}
 }
 
-// ---- item 3: the detail budget ----
-
-// epochAuthors admits, on a, an author per count holding that many
-// streams of one record each, gives a their records, and returns their ids
-// by author.
 func epochAuthors(t *testing.T, a *pnode, room string, counts ...int) [][]string {
 	t.Helper()
 	var keys []*core.PrivateKey
@@ -122,7 +98,7 @@ func epochAuthors(t *testing.T, a *pnode, room string, counts ...int) [][]string
 		for j := 0; j < n; j++ {
 			f := core.RecordFields{Room: room, Epoch: fmt.Sprintf("%016x", 1+j), Seq: 1, Kind: core.KindMessage,
 				Agent: "agent", Text: "x", Created: *a.clock}
-			if j > 0 { // each stream links the last: one head, as a restarting machine leaves
+			if j > 0 {
 				f.Links = []core.Link{{Epoch: fmt.Sprintf("%016x", j), Seq: 1, ID: prev}}
 			}
 			r, err := core.NewRecord(keys[i], f)
@@ -143,13 +119,9 @@ func epochAuthors(t *testing.T, a *pnode, room string, counts ...int) [][]string
 	return out
 }
 
-// [4.3 step 5] Sixteen authors whose server detail together exceeds the
-// response limit: the response carries the detail that fits, first, and
-// the requester asks for the rest again; an author whose server detail
-// alone cannot fit is counted too_large and skipped.
 func TestServerDetailThatDoesNotFitIsAskedAgainAndTooLargeIsSkipped(t *testing.T) {
 	a, b, net, room := pairWithHistory(t)
-	counts := []int{700} // its detail alone, about 45 bytes a stream, is over the limit
+	counts := []int{700}
 	for i := 0; i < 16; i++ {
 		counts = append(counts, 10)
 	}
@@ -161,7 +133,7 @@ func TestServerDetailThatDoesNotFitIsAskedAgainAndTooLargeIsSkipped(t *testing.T
 	}
 	b.pull(room, a.lnode)
 	defer func(v int) { maxResponseBytes = v }(maxResponseBytes)
-	maxResponseBytes = 24 << 10 // a record is about 6 KB (D75): a page of one fits beside the detail
+	maxResponseBytes = 24 << 10
 	defer func(v int) { pullMaxRequests = v }(pullMaxRequests)
 	pullMaxRequests = 1000
 	l := capture(net)
@@ -179,7 +151,7 @@ func TestServerDetailThatDoesNotFitIsAskedAgainAndTooLargeIsSkipped(t *testing.T
 			t.Fatalf("not all taken: %+v", st)
 		}
 	}
-	if _, ok := b.held(room, big[0]); ok || st.TooLarge == 0 { // counted in each round that skips it
+	if _, ok := b.held(room, big[0]); ok || st.TooLarge == 0 {
 		t.Fatalf("the oversized author: %+v", st)
 	}
 	short := false
@@ -193,16 +165,11 @@ func TestServerDetailThatDoesNotFitIsAskedAgainAndTooLargeIsSkipped(t *testing.T
 	}
 }
 
-// [4.3 step 5] As above, with the detail starting in the middle of the
-// authors (where an exchange cut by its cap stopped): every chunk asked
-// for is in sorted order, as the server answers, so after a cut answer
-// the next request asks for exactly the authors left out, none is counted
-// too large, and every record is taken.
 func TestAfterARotatedStartACutDetailAnswerAsksAgainForExactlyTheAuthorsLeftOut(t *testing.T) {
 	a, b, net, room := pairWithHistory(t)
 	counts := make([]int, 16)
 	for i := range counts {
-		counts[i] = 12 // twelve streams each: fifteen of their detail together is over half the limit
+		counts[i] = 12
 	}
 	byAuthor := epochAuthors(t, a, room, counts...)
 	var authors []string
@@ -211,13 +178,13 @@ func TestAfterARotatedStartACutDetailAnswerAsksAgainForExactlyTheAuthorsLeftOut(
 		authors = append(authors, derive(seed[:]).NodeID())
 	}
 	slices.Sort(authors)
-	b.x.budget = newPullBudget(1e6, 1e6) // the cut geometry, not the requester's pacing (pull_bench_test.go)
+	b.x.budget = newPullBudget(1e6, 1e6)
 	b.pull(room, a.lnode)
 	defer func(v int) { maxResponseBytes = v }(maxResponseBytes)
-	maxResponseBytes = 15 << 10 // fifteen authors' detail is over half it, a record 6.8 KB: one page record beside the cut detail
+	maxResponseBytes = 15 << 10
 	defer func(v int) { pullMaxRequests = v }(pullMaxRequests)
 	pullMaxRequests = 1000
-	b.x.setResume(room, a.id, authors[15]) // a cut exchange stopped here
+	b.x.setResume(room, a.id, authors[15])
 	l := capture(net)
 	st, err := b.pullFrom(room, a, PullOpts{})
 	if err != nil {
@@ -252,7 +219,7 @@ func TestAfterARotatedStartACutDetailAnswerAsksAgainForExactlyTheAuthorsLeftOut(
 				t.Fatalf("the answer left out %s, one of the first %d in sorted order", k, len(answered))
 			}
 		}
-		// Next: the pages of those answered, or those left out.
+
 		next := slices.Sorted(maps.Keys(l.reqs[i+1].Detail))
 		if l.reqs[i+1].Detail != nil && !slices.Equal(next, keys[:len(answered)]) && !slices.Equal(next, keys[len(answered):]) {
 			t.Fatalf("after a cut answer to %d authors (%d answered) the next request asks for %v", len(keys), len(answered), next)
@@ -263,10 +230,6 @@ func TestAfterARotatedStartACutDetailAnswerAsksAgainForExactlyTheAuthorsLeftOut(
 	}
 }
 
-// ---- item 4: cuts ----
-
-// [R4, 4.3 step 4] One author's first stream is blocked by a record dated
-// too far ahead; its second stream is fetched to the end, a record a page.
 func TestABlockedStreamDoesNotHoldBackTheSameAuthorsOtherStream(t *testing.T) {
 	a, b, _, room, aclock, _ := pairWithClocks(t)
 	seed := sha256.Sum256([]byte("fix3 two streams"))
@@ -292,7 +255,7 @@ func TestABlockedStreamDoesNotHoldBackTheSameAuthorsOtherStream(t *testing.T) {
 		return v.ID()
 	}
 	e1 := write("0000000000000001", 1, "", start)
-	write("0000000000000001", 2, e1, start.Add(30*time.Hour)) // more than 24 h ahead of b
+	write("0000000000000001", 2, e1, start.Add(30*time.Hour))
 	var later []string
 	prev := ""
 	for i := int64(1); i <= 3; i++ {
@@ -314,11 +277,9 @@ func TestABlockedStreamDoesNotHoldBackTheSameAuthorsOtherStream(t *testing.T) {
 	}
 }
 
-// [4.3 step 4] Fork evidence a peer cannot list in extra goes at most once
-// in an exchange, each way, and is not progress.
 func TestEvidenceAPeerCannotListGoesOnceAndIsNotProgress(t *testing.T) {
 	a, b, net, room := pairWithHistory(t)
-	add := a.r.rooms[room].mach.Offer()[1].ID() // b's admission
+	add := a.r.rooms[room].mach.Offer()[1].ID()
 	var forks [][]byte
 	for i := 0; i < 3; i++ {
 		forks = append(forks, signFork(t, a.lnode, room, add, junkNode(i)))
@@ -336,7 +297,7 @@ func TestEvidenceAPeerCannotListGoesOnceAndIsNotProgress(t *testing.T) {
 	a.register("alice")
 	for i := 0; i < 3; i++ {
 		if i > 0 {
-			a.send(room, "alice", "a continuation") // so the exchange has several requests
+			a.send(room, "alice", "a continuation")
 		}
 		l := capture(net)
 		st := b.mustPull(room, a, PullOpts{})
@@ -365,14 +326,10 @@ func TestEvidenceAPeerCannotListGoesOnceAndIsNotProgress(t *testing.T) {
 	}
 }
 
-// ---- item 5: progress and quiet ----
-
-// [4.3 step 4] An offer the server refuses is not progress: the exchange
-// ends after the round it went in.
 func TestARefusedOfferIsNotProgress(t *testing.T) {
 	a, b, _, room, _, bclock := pairWithClocks(t)
 	b.mustPull(room, a, PullOpts{})
-	*bclock = bclock.Add(30 * time.Hour) // b's records are more than 24 h ahead of a
+	*bclock = bclock.Add(30 * time.Hour)
 	id := b.send(room, "bob", "from the future")
 	st := b.mustPull(room, a, PullOpts{Offer: true})
 	if _, ok := a.held(room, id); ok || st.Offered != 1 {
@@ -383,18 +340,16 @@ func TestARefusedOfferIsNotProgress(t *testing.T) {
 	}
 }
 
-// [4.3 step 4] Log entries the server holds already are not progress.
 func TestDuplicateLogEntriesAreNotProgress(t *testing.T) {
 	a, b, _, room := pairWithHistory(t)
 	b.mustPull(room, a, PullOpts{})
-	forgetLog(t, b, room, a.id) // b no longer knows what a holds of the log
+	forgetLog(t, b, room, a.id)
 	st := b.mustPull(room, a, PullOpts{})
 	if st.Rounds != 1 {
 		t.Fatalf("entries a held already counted as progress: %+v", st)
 	}
 }
 
-// forgetLog deletes what n observed of peer's log.
 func forgetLog(t *testing.T, n *pnode, room, peer string) {
 	t.Helper()
 	if _, err := n.st.Exchange(context.Background(), room, 0, func(tx *store.Tx) error {
@@ -404,9 +359,6 @@ func forgetLog(t *testing.T, n *pnode, room, peer string) {
 	}
 }
 
-// [4.3 step 3] A server restored from an old copy lacks a record its
-// observation said it held: the round that stored nothing but showed that
-// in the detail is followed by one more round carrying the offer.
 func TestARoundThatFirstLearnsUsableDetailIsFollowedByOneOffer(t *testing.T) {
 	a, b, _, room := pairWithHistory(t)
 	b.mustPull(room, a, PullOpts{})
@@ -414,7 +366,7 @@ func TestARoundThatFirstLearnsUsableDetailIsFollowedByOneOffer(t *testing.T) {
 	old := snapshot(t, b)
 	id := a.send(room, "alice", "lost by b's restore")
 	b.mustPull(room, a, PullOpts{})
-	a.mustPull(room, b, PullOpts{}) // a observes that b holds it
+	a.mustPull(room, b, PullOpts{})
 	restoreFrom(t, b, old)
 	st := a.mustPull(room, b, PullOpts{Offer: true})
 	if _, ok := b.held(room, id); !ok {
@@ -422,12 +374,6 @@ func TestARoundThatFirstLearnsUsableDetailIsFollowedByOneOffer(t *testing.T) {
 	}
 }
 
-// ---- item 6: refusal state ----
-
-// [4.4] A 403 to a continuing request is handled as one to an opening:
-// the observed log of the peer is forgotten; the one resend carries the
-// accepted log from the start with the whole budget and no offer; after
-// the second refusal neither entries nor offers go to that peer.
 func TestEveryNotMemberRefusalForgetsTheLogAndMutesEntriesAndOffers(t *testing.T) {
 	a, b, net, room := pairWithHistory(t)
 	for i := 0; i < 24; i++ {
@@ -463,7 +409,7 @@ func TestEveryNotMemberRefusalForgetsTheLogAndMutesEntriesAndOffers(t *testing.T
 		whole += len(e.Wire()) + 1
 	}
 	defer func(v int) { maxRequestBytes = v }(maxRequestBytes)
-	maxRequestBytes = whole + 3*wireMargin // the log fits once, not in half the budget
+	maxRequestBytes = whole + 3*wireMargin
 	n0 := len(net.heard)
 	if _, err := b.pullFrom(room, a, PullOpts{Offer: true}); !isNotMember(err) {
 		t.Fatalf("resend: %v", err)
@@ -482,7 +428,6 @@ func TestEveryNotMemberRefusalForgetsTheLogAndMutesEntriesAndOffers(t *testing.T
 	}
 }
 
-// observedOf is what n observed of peer's log.
 func observedOf(t *testing.T, n *pnode, room, peer string) (*store.PeerLog, []store.Observation) {
 	t.Helper()
 	var obs []store.Observation
@@ -496,10 +441,6 @@ func observedOf(t *testing.T, n *pnode, room, peer string) (*store.PeerLog, []st
 	return l, obs
 }
 
-// ---- item 7: validation ----
-
-// [4.3 step 5] A page record whose author is not in the request's detail
-// is refused before anything of the response is applied.
 func TestAPageRecordOfAnAuthorNotAskedIsRefusedBeforeAnythingIsApplied(t *testing.T) {
 	a, b, net, room := pairWithHistory(t)
 	b.send(room, "bob", "b's own")
@@ -536,7 +477,6 @@ func TestAPageRecordOfAnAuthorNotAskedIsRefusedBeforeAnythingIsApplied(t *testin
 	}
 }
 
-// [R4] A record that is not the next of its stream is not stored.
 func TestARecordThatIsNotNextIsNotStored(t *testing.T) {
 	a, b, net, room := pairWithHistory(t)
 	a.send(room, "alice", "one")
@@ -555,7 +495,7 @@ func TestARecordThatIsNotNextIsNotStored(t *testing.T) {
 	if _, ok := b.held(room, two); ok {
 		t.Fatal("a record that is not the next of its stream was stored")
 	}
-	// The control: untampered, the same record comes in.
+
 	net.tamper = nil
 	b.mustPull(room, a, PullOpts{})
 	if _, ok := b.held(room, two); !ok {
@@ -563,8 +503,6 @@ func TestARecordThatIsNotNextIsNotStored(t *testing.T) {
 	}
 }
 
-// [R5] A known position a peer reported is a hint: the same peer's later
-// report lowers it, and the gap goes.
 func TestAKnownPositionIsLoweredByTheSamePeersLaterReport(t *testing.T) {
 	a, b, _, room := pairWithHistory(t)
 	b.send(room, "bob", "one")
@@ -599,7 +537,7 @@ func TestAKnownPositionIsLoweredByTheSamePeersLaterReport(t *testing.T) {
 		})
 		return known > 0
 	}
-	report(9) // unsupported: b holds one
+	report(9)
 	if !gap() {
 		t.Fatal("no gap noted")
 	}
@@ -609,11 +547,6 @@ func TestAKnownPositionIsLoweredByTheSamePeersLaterReport(t *testing.T) {
 	}
 }
 
-// ---- item 8: permission before expiry ----
-
-// [R8, 4.3] A header past retention received before the frontier that
-// covers it resolves: once it resolves and puts it before the reader's
-// start, the reader is told "before you joined" (nothing), not "expired".
 func TestAnOldHeaderBeforeTheFrontierReadsAsBeforeYouJoined(t *testing.T) {
 	clock := lclock()
 	a := newLNode(t, "a", clock)
@@ -644,10 +577,6 @@ func TestAnOldHeaderBeforeTheFrontierReadsAsBeforeYouJoined(t *testing.T) {
 	}
 }
 
-// ---- item 9: Admitted after apply ----
-
-// [R5] An author admitted by the opening answer's log is asked for in the
-// same round: its record arrives in the first round, the second is same.
 func TestAnAuthorAdmittedByTheOpeningAnswerIsAskedInTheSameRound(t *testing.T) {
 	a, b, _, room := pairWithHistory(t)
 	b.mustPull(room, a, PullOpts{})

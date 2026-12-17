@@ -2,20 +2,6 @@
 
 package node
 
-// The cost of serving and making pull requests as a room's history grows,
-// in process, without Docker (scripts/bench.sh does not run it; run it
-// with go test -tags bench -run TestBenchPullHistory ./internal/node/).
-// Two machines a and b hold one room of N records by A authors (synthetic
-// keys admitted to the room, one stream each); b pulls from a over the
-// in-memory network. Every request is replayed against a's Exchange.Serve
-// directly, so what is timed is the server's own work (steps 4 to 10 of
-// PROTOCOL 4.4) including its store transactions and their fsync.
-//
-// Environment: A2P2_BENCH_SIZES (default 1000,10000,50000,100000),
-// A2P2_BENCH_AUTHORS (default 5,50), A2P2_BENCH_REPS (default 20),
-// A2P2_BENCH_PROFILE (a directory: CPU, mutex and block profiles of the
-// largest case are written there).
-
 import (
 	"context"
 	"encoding/json"
@@ -50,14 +36,12 @@ func benchInts(name string, def []int) []int {
 	return out
 }
 
-// cpuNow is the process's user and system CPU time.
 func cpuNow() time.Duration {
 	var ru syscall.Rusage
 	_ = syscall.Getrusage(syscall.RUSAGE_SELF, &ru)
 	return time.Duration(ru.Utime.Nano() + ru.Stime.Nano())
 }
 
-// cost is CPU and wall time per operation.
 type cost struct{ cpu, wall time.Duration }
 
 func (c cost) String() string {
@@ -73,7 +57,6 @@ func measure(n int, f func()) cost {
 	return cost{(cpuNow() - c0) / time.Duration(n), time.Since(t0) / time.Duration(n)}
 }
 
-// timedLink is a transport that counts the time spent inside the server.
 type timedLink struct {
 	PullTransport
 	ns atomic.Int64
@@ -88,7 +71,6 @@ func (l *timedLink) Pull(ctx context.Context, peer string, q *PullRequest) (*Pul
 	return resp, err
 }
 
-// wireRequest is q as the server's endpoint decodes it.
 func wireRequest(t testing.TB, q *PullRequest) *PullRequest {
 	b, err := json.Marshal(q)
 	if err != nil {
@@ -128,7 +110,7 @@ func benchPullHistory(t *testing.T, total, na, reps int, profDir string) {
 	b := newPNode(t, net, "b", newLNode(t, "b", clock))
 	link := &timedLink{PullTransport: net.link(b.id)}
 	b.x.t = link
-	b.x.budget = newPullBudget(1e6, 1e6) // the server's cost, not the requester's pacing
+	b.x.budget = newPullBudget(1e6, 1e6)
 	room := a.create("team")
 	a.change(room, Change{Kind: core.EntryAdd, Target: b.id, Name: "bee", History: true})
 	b.pin(room, a.lnode)
@@ -137,7 +119,7 @@ func benchPullHistory(t *testing.T, total, na, reps int, profDir string) {
 		a.change(room, Change{Kind: core.EntryAdd, Target: id, Name: fmt.Sprintf("w%02d", i), History: true})
 	}
 	b.pull(room, a.lnode)
-	// The history: round-robin over the authors, dated in the last day.
+
 	catch := min(5000, total/2)
 	start := clock.Add(-24 * time.Hour)
 	var recs []*core.VerifiedRecord
@@ -154,7 +136,6 @@ func benchPullHistory(t *testing.T, total, na, reps int, profDir string) {
 	}
 	report := func(what string, c cost) { t.Logf("%-28s %s", what, c) }
 
-	// Catch-up: b takes the last records from a, page by page.
 	link.ns.Store(0)
 	link.n.Store(0)
 	c0, w0 := cpuNow(), time.Now()
@@ -174,7 +155,6 @@ func benchPullHistory(t *testing.T, total, na, reps int, profDir string) {
 		stopProf = startProfiles(t, profDir)
 	}
 
-	// Server: an idle opening (same).
 	idle, err := b.x.prepare(ctx, room, a.id, gen, nil, "", false, PullOpts{}, nil, &carried{sent: map[string]bool{}}, nil, false)
 	if err != nil {
 		t.Fatal(err)
@@ -193,7 +173,6 @@ func benchPullHistory(t *testing.T, total, na, reps int, profDir string) {
 	}))
 	report("exchange idle (b pulls a)", measure(reps, func() { b.mustPull(room, a, PullOpts{}) }))
 
-	// Server: an opening after one new record of author 0 at a.
 	benchFill(t, a.lnode, room, []*core.VerifiedRecord{au.next(t, room, 0, *clock)})
 	open, err := b.x.prepare(ctx, room, a.id, gen, nil, "", false, PullOpts{}, nil, &carried{sent: map[string]bool{}}, nil, false)
 	if err != nil {
@@ -208,13 +187,13 @@ func benchPullHistory(t *testing.T, total, na, reps int, profDir string) {
 		}
 		digests = resp
 	}))
-	// Server: the detail request for that author, answered with its page.
+
 	det, err := b.x.prepare(ctx, room, a.id, gen, []string{au.ids[0]}, digests.Sum, false, PullOpts{}, nil, &carried{sent: map[string]bool{}}, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	qDet := wireRequest(t, det.req)
-	forget := func() { // as the opening that comes before each continuation does
+	forget := func() {
 		a.x.mu.Lock()
 		delete(a.x.pages, [2]string{room, b.id})
 		a.x.mu.Unlock()
@@ -226,8 +205,7 @@ func benchPullHistory(t *testing.T, total, na, reps int, profDir string) {
 			t.Fatalf("detail: %d records %v", len(resp.Page), err)
 		}
 	}))
-	// Server: a page of a catch-up, for a requester behind by catch in
-	// author 0's stream.
+
 	qCatch := wireRequest(t, det.req)
 	d := qCatch.Detail[au.ids[0]]
 	d[0].C = max(0, d[0].C-int64(catch/na))
@@ -241,8 +219,6 @@ func benchPullHistory(t *testing.T, total, na, reps int, profDir string) {
 	}))
 	b.mustPull(room, a, PullOpts{})
 
-	// Requester: a whole exchange for one new record (three requests),
-	// split into the server's part and the rest.
 	var inServer, reqs time.Duration
 	c := measure(reps, func() {
 		benchFill(t, a.lnode, room, []*core.VerifiedRecord{au.next(t, room, 1%na, *clock)})
@@ -259,8 +235,6 @@ func benchPullHistory(t *testing.T, total, na, reps int, profDir string) {
 	t.Logf("  %.1f requests each; %.2f ms wall inside the server per exchange, %.2f ms outside",
 		float64(reqs)/float64(reps), float64(inServer/time.Duration(reps))/1e6, float64(c.wall-inServer/time.Duration(reps))/1e6)
 
-	// Concurrency: four peers' idle openings served at once, against local
-	// writes, for the mutex and block profiles.
 	var wg sync.WaitGroup
 	stop := make(chan struct{})
 	served2 := atomic.Int64{}
@@ -276,7 +250,7 @@ func benchPullHistory(t *testing.T, total, na, reps int, profDir string) {
 				default:
 				}
 				if _, err := a.x.Serve(ctx, b.id, qIdle); err != nil {
-					// a write in between makes it digests: still served
+
 					_ = err
 				}
 				served2.Add(1)

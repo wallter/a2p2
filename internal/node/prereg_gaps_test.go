@@ -8,9 +8,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// [R7, D73] send names only this machine's labels that never registered
-// here: a label on another machine of the room, never registered there or
-// here, is not named, so the note says nothing of another machine's labels.
 func TestSendNeverNamesALabelOfAnotherMachine(t *testing.T) {
 	ctx := context.Background()
 	other, victim, s, room, agent := sharedRoom(t, "ops")
@@ -25,9 +22,6 @@ func TestSendNeverNamesALabelOfAnotherMachine(t *testing.T) {
 	}
 }
 
-// [U3, D73] A brief sent before its agent registered, at level none: the
-// agent's recent history marks it skipped, and not the room-wide post
-// from before its time; Skipped lists it.
 func TestABriefSentBeforeRegisteringIsMarkedSkippedInHistoryAtLevelNone(t *testing.T) {
 	e := newSurf(t)
 	ctx := context.Background()

@@ -16,8 +16,6 @@ import (
 
 const mRoom = "r_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-// rig is one machine over a store in a temporary directory, with a clock
-// the test moves and counter randomness.
 type rig struct {
 	t    testing.TB
 	path string
@@ -55,7 +53,6 @@ func (r *rig) open() {
 	})
 }
 
-// restart is a daemon start over the same database [R2].
 func (r *rig) restart() {
 	r.st.Close()
 	r.open()
@@ -92,8 +89,6 @@ func (r *rig) to(agents ...string) []core.Addressee {
 	return out
 }
 
-// inbox lists agent's inbox as the inbox tool does: with a receipt of each
-// entry, which Seen requires.
 func (r *rig) inbox(agent string) []Entry {
 	r.t.Helper()
 	v, err := r.m.Inbox(context.Background(), mRoom, agent)
@@ -115,7 +110,6 @@ func (r *rig) seen(agent string, es []Entry) {
 	}
 }
 
-// confirm calls Seen and returns its per-entry results.
 func (r *rig) confirm(agent string, es []Entry) []SeenResult {
 	r.t.Helper()
 	var reads []store.Read
@@ -129,8 +123,6 @@ func (r *rig) confirm(agent string, es []Entry) []SeenResult {
 	return res
 }
 
-// putOwn stores a record signed by this machine's key, as a received copy
-// of it would be (a peer may hold records this machine wrote and lost).
 func (r *rig) putOwn(f core.RecordFields) *core.VerifiedRecord {
 	r.t.Helper()
 	return r.put(r.key, f)
@@ -218,9 +210,6 @@ func wantKinds(t *testing.T, es []Entry, want ...string) {
 	}
 }
 
-// [R2, R4] Every daemon start writes a new stream whose first record links
-// every head of this machine's history held; a start from a restored older
-// database links only what it holds, and positions are never reused.
 func TestEveryStartWritesANewStreamLinkedToEveryHeadHeld(t *testing.T) {
 	r := newRig(t)
 	a := r.send("alice", Draft{})
@@ -240,8 +229,6 @@ func TestEveryStartWritesANewStreamLinkedToEveryHeadHeld(t *testing.T) {
 		t.Fatalf("second stream: %+v", fc)
 	}
 
-	// Restore the copy taken before c: the next start links b again, in a
-	// third stream, and nothing forks.
 	c2, err := r.record(c).Record.Verified(testKeys)
 	if err != nil {
 		t.Fatal(err)
@@ -255,7 +242,6 @@ func TestEveryStartWritesANewStreamLinkedToEveryHeadHeld(t *testing.T) {
 		t.Fatalf("stream after restore: %+v", fd)
 	}
 
-	// Two streams that each follow b: a new start links both heads.
 	if out, err := r.st.PutRecord(context.Background(), c2, store.PutOpts{Now: r.now, MayRead: true}); err != nil || out != store.OutcomeStored {
 		t.Fatalf("the lost stream comes back from a copy: %s %v", out, err)
 	}
@@ -266,8 +252,6 @@ func TestEveryStartWritesANewStreamLinkedToEveryHeadHeld(t *testing.T) {
 	}
 }
 
-// D10, [R7] A reply goes to its parent's author unless addressees are named
-// or it is sent to everyone; parent and thread are filled in.
 func TestReplyGoesToTheParentsAuthorUnlessAddresseesAreNamed(t *testing.T) {
 	r := newRig(t)
 	root := r.send("alice", Draft{To: r.to("bob")})
@@ -293,9 +277,6 @@ func TestReplyGoesToTheParentsAuthorUnlessAddresseesAreNamed(t *testing.T) {
 	}
 }
 
-// [R7] Only an addressee, or anyone but the author of a room-wide post that
-// asked, may report handled, and only after a read showed it the text (an
-// inbox listing is enough, D-reading); a second report returns the first.
 func TestHandledOnlyByAnAddresseeAfterItWasShownTheText(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
@@ -332,8 +313,6 @@ func TestHandledOnlyByAnAddresseeAfterItWasShownTheText(t *testing.T) {
 	}
 }
 
-// [R7] Replace and withdraw are only of this machine's own messages (any
-// agent here, T2); a replace's version is one above the winning version.
 func TestReplaceAndWithdrawOnlyOfThisMachinesOwnMessages(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
@@ -372,9 +351,6 @@ func TestReplaceAndWithdrawOnlyOfThisMachinesOwnMessages(t *testing.T) {
 	}
 }
 
-// [R7] The inbox shows the winning text; notices of a replace or withdraw go
-// only to agents who saw the original; a message withdrawn before it was
-// shown is never shown.
 func TestNoticesGoOnlyToAgentsWhoSawTheOriginal(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
@@ -401,10 +377,6 @@ func TestNoticesGoOnlyToAgentsWhoSawTheOriginal(t *testing.T) {
 	wantKinds(t, r.inbox("alice"))
 }
 
-// [R6] A message that expired before an agent was shown it is an expired
-// notice, once. Expiry is decided at read time and made durable by Prune,
-// which a read asks for and Seen runs first: a clock set back afterwards
-// does not bring the text back.
 func TestTextThatExpiredBeforeItWasShownIsAnExpiredNoticeEvenAfterTheClockGoesBack(t *testing.T) {
 	r := newRig(t)
 	m := r.send("alice", Draft{})
@@ -414,7 +386,7 @@ func TestTextThatExpiredBeforeItWasShownIsAnExpiredNoticeEvenAfterTheClockGoesBa
 	if es[0].Key != "x:"+m || r.record(m).Reason != store.ReasonLive || !r.m.PruneDue() {
 		t.Fatalf("read-time expiry: key %s reason %s due %v", es[0].Key, r.record(m).Reason, r.m.PruneDue())
 	}
-	r.seen("bob", es) // runs the due Prune first
+	r.seen("bob", es)
 	if h := r.record(m); h.Reason != store.ReasonExpired || h.Record.Body() != nil || r.m.PruneDue() {
 		t.Fatalf("after Seen: reason %s", h.Reason)
 	}
@@ -427,7 +399,6 @@ func TestTextThatExpiredBeforeItWasShownIsAnExpiredNoticeEvenAfterTheClockGoesBa
 	}
 	wantKinds(t, th, "expired:")
 
-	// Shown expired, then the daemon's own Prune, then the clock goes back.
 	n := r.send("alice", Draft{Text: "later"})
 	r.now = r.now.Add(store.Retention + time.Hour)
 	wantKinds(t, r.inbox("dave"), "expired:", "expired:")
@@ -441,9 +412,6 @@ func TestTextThatExpiredBeforeItWasShownIsAnExpiredNoticeEvenAfterTheClockGoesBa
 	wantKinds(t, r.inbox("dave"), "expired:", "expired:")
 }
 
-// [R7], D4: Only Seen moves the cursor. A daemon that stops between showing
-// entries and their confirmation shows them again; a partial Seen confirms
-// exactly what it names.
 func TestCrashBetweenShowAndSeenShowsTheEntriesAgain(t *testing.T) {
 	r := newRig(t)
 	r.send("alice", Draft{Text: "one"})
@@ -459,10 +427,6 @@ func TestCrashBetweenShowAndSeenShowsTheEntriesAgain(t *testing.T) {
 	wantKinds(t, r.inbox("bob"), "message:two")
 }
 
-// [R7], review blocker 2: Seen accepts a key and version only if Inbox
-// would show exactly that entry now. A replacement that arrived after the
-// listing makes the old version refused, the rest are applied, and the
-// newer text is then shown as the message.
 func TestSeenOfAVersionNoLongerShownIsRefusedAndTheRestApplied(t *testing.T) {
 	r := newRig(t)
 	m := r.send("alice", Draft{Text: "v0"})
@@ -479,12 +443,6 @@ func TestSeenOfAVersionNoLongerShownIsRefusedAndTheRestApplied(t *testing.T) {
 	wantKinds(t, r.inbox("bob"), "message:v1")
 }
 
-// Review blocker 2: Seen refuses what Inbox would not show this agent now
-// (a made-up key, another agent's message, a notice of something never
-// shown), and a refused confirmation does not let the agent report
-// handled. Since D-reading an entry needs a receipt: one Inbox would show
-// is refused until a listing showed it, and then only at the version
-// listed.
 func TestSeenRefusesEntriesInboxWouldNotShowAndHandledStaysTiedToShownText(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
@@ -518,9 +476,6 @@ func TestSeenRefusesEntriesInboxWouldNotShowAndHandledStaysTiedToShownText(t *te
 	}
 }
 
-// [R7] A notice confirmed in a listing taken before the machine was
-// restored to a copy that lacks the replace is refused: Inbox no longer
-// shows it, so it does not count as having seen the message.
 func TestConfirmationOfAnEntryLostToARestoreIsRefused(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
@@ -545,9 +500,6 @@ func TestConfirmationOfAnEntryLostToARestoreIsRefused(t *testing.T) {
 	wantKinds(t, r.inbox("bob"), "message:v0")
 }
 
-// [R7], review should-fix 3: a replace's version is one above the highest
-// version of the message held, text or not, so a replacement written after
-// the winning one expired still supersedes it.
 func TestReplaceWrittenAfterTheWinningReplacementExpiredTakesTheNextVersion(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
@@ -573,9 +525,6 @@ func TestReplaceWrittenAfterTheWinningReplacementExpiredTakesTheNextVersion(t *t
 	wantKinds(t, r.inbox("bob"), "replaced:v2")
 }
 
-// Review should-fix 5: the version, heads and position are chosen inside
-// the store's write transaction, so two writers over one database (two
-// Machines, as two processes would be) never share a version or position.
 func TestTwoWritersOverOneDatabaseNeverShareAVersion(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
@@ -589,9 +538,7 @@ func TestTwoWritersOverOneDatabaseNeverShareAVersion(t *testing.T) {
 	done := make(chan Sent)
 	first := NewMachine(r.st, r.key, MachineOpts{Now: func() time.Time { return r.now }, Rand: func(b []byte) {
 		b[0] = 0x66
-		// Inside the first writer's transaction: start the second writer
-		// and give it time to read before this one commits, as it could
-		// if the decision were taken outside the transaction.
+
 		go func() {
 			s, err := other.Replace(ctx, mRoom, "bob", m, "from other")
 			if err != nil {
@@ -612,8 +559,6 @@ func TestTwoWritersOverOneDatabaseNeverShareAVersion(t *testing.T) {
 	}
 }
 
-// Review should-fix 6: Inbox is a read-only transaction and does not wait
-// for another connection holding the write lock.
 func TestInboxRunsWhileAnotherWriterHoldsTheLock(t *testing.T) {
 	r := newRig(t)
 	r.send("alice", Draft{})
@@ -637,9 +582,6 @@ func TestInboxRunsWhileAnotherWriterHoldsTheLock(t *testing.T) {
 	}
 }
 
-// D1, review should-fix 4: an agent registered after messages were written
-// starts at the current end and sees only what comes after; an agent never
-// registered is refused.
 func TestAgentRegisteredLaterSeesOnlyWhatComesAfter(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
@@ -655,9 +597,6 @@ func TestAgentRegisteredLaterSeesOnlyWhatComesAfter(t *testing.T) {
 	wantKinds(t, r.inbox("bob"), "message:before", "message:after")
 }
 
-// Review should-fix 1: a handled report counts only when its reference
-// checks out: one by an agent that may not report (a room-wide post that
-// did not ask) is bad_reference and hides nothing from that agent.
 func TestInvalidHandledReportDoesNotHideTheMessage(t *testing.T) {
 	r := newRig(t)
 	m := r.send("alice", Draft{Text: "for all"})
@@ -666,7 +605,7 @@ func TestInvalidHandledReportDoesNotHideTheMessage(t *testing.T) {
 		t.Fatalf("effect %s", e)
 	}
 	wantKinds(t, r.inbox("carol"), "message:for all")
-	// A withdraw of a replace is bad_reference and announces nothing.
+
 	wantKinds(t, r.read("bob"), "message:for all")
 	rep, err := r.m.Replace(context.Background(), mRoom, "alice", m, "v1")
 	if err != nil {
@@ -680,9 +619,6 @@ func TestInvalidHandledReportDoesNotHideTheMessage(t *testing.T) {
 	wantKinds(t, r.inbox("bob"))
 }
 
-// Review should-fix 2: Thread and Branch follow only replies whose parent
-// and thread check out, need a message at the root, and leave out a
-// message whose newest text is still on its way, as Inbox waits for it.
 func TestThreadAndBranchFollowOnlyValidRepliesAndWaitLikeInbox(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
@@ -733,8 +669,6 @@ func TestThreadAndBranchFollowOnlyValidRepliesAndWaitLikeInbox(t *testing.T) {
 	}
 }
 
-// [R7], G3: the thread view lists the held messages of a thread, the branch
-// view follows parent down; neither marks anything seen.
 func TestThreadAndBranchViewsMarkNothing(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
@@ -766,11 +700,9 @@ func TestThreadAndBranchViewsMarkNothing(t *testing.T) {
 	if th[1].ParentState != ParentWithdrawn {
 		t.Fatalf("parent state %s", th[1].ParentState)
 	}
-	wantKinds(t, r.inbox("dave"), "message:root") // replies go to their parents' authors
+	wantKinds(t, r.inbox("dave"), "message:root")
 }
 
-// [R4] A write refused before it is stored (blank text) leaves no gap: the
-// next write is the next position.
 func TestRefusedWriteLeavesNoGapInTheStream(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()

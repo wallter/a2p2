@@ -15,27 +15,25 @@ func TestAnIdleInboxKeepsItsLookUntilAWrite(t *testing.T) {
 	e.read(bob)
 	looks := e.looks()
 	a := e.arm(bob, "")
-	// Cross a fallback tick after a peer observation. This advances the
-	// general store version but cannot change an empty inbox.
+
 	room := e.s.LocalRoom()
 	if _, err := e.st.Exchange(context.Background(), room, 0, func(tx *store.Tx) error {
 		return tx.ObserveLog(room, "peer", time.Now(), store.PeerLog{})
 	}); err != nil {
 		t.Fatal(err)
 	}
-	// A returning harness and a CLI refresh only change agent metadata.
+
 	e.agent("bob")
 	if _, err := e.s.Register(t.Context(), CLIHarness, "alice", t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	// A real message advances the store's inbox version, but only
-	// Carol's fallback check should see it.
+
 	e.send(SendInput{Agent: alice, Text: "private", To: []string{carol}})
 	time.Sleep(1100 * time.Millisecond)
 	if n := looks.Load(); n != 1 {
 		t.Fatalf("idle inbox walked %d times, want once", n)
 	}
-	// A change without a room wake must still be caught on the next tick.
+
 	if err := e.st.SetLevel(t.Context(), "bob", room, func(*store.Reader) (store.LevelPlan, error) {
 		return store.LevelPlan{Level: store.LevelAddressed}, nil
 	}); err != nil {
@@ -105,8 +103,6 @@ func TestReportedAndFilteredMailDoesNotPollTheBacklog(t *testing.T) {
 		t.Fatalf("got %d walks for two idle waits, want two", n)
 	}
 
-	// Eviction has no database write or wake. The next tick must
-	// report the still-unread message again.
 	e.s.reported.mu.Lock()
 	e.s.reported.dropOldest(true, false, "")
 	e.s.reported.mu.Unlock()
@@ -122,7 +118,6 @@ func TestReportedAndFilteredMailDoesNotPollTheBacklog(t *testing.T) {
 	onlyEntry(t, filtered.result(t), next.ID)
 }
 
-// Requirements: U4
 func TestUnrelatedDirectMailDoesNotRescanAnIdleInbox(t *testing.T) {
 	e := newSurf(t)
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
@@ -156,7 +151,6 @@ func TestUnrelatedDirectMailDoesNotRescanAnIdleInbox(t *testing.T) {
 	onlyEntry(t, waiting.result(t), m.ID)
 }
 
-// Requirements: U4
 func TestDirectMailMarkedEveryoneStillOnlyReachesItsAddressee(t *testing.T) {
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")

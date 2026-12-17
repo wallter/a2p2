@@ -15,7 +15,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Requirements: I5
 func TestStartupWaitExtendsOnlyWhileTheDaemonAnswers(t *testing.T) {
 	busy := &localapi.Error{Code: node.ErrorUnavailable, Retryable: true}
 	for _, tc := range []struct {
@@ -51,7 +50,6 @@ func TestStartupWaitExtendsOnlyWhileTheDaemonAnswers(t *testing.T) {
 	}
 }
 
-// Requirements: I5
 func TestServiceAndFallbackShareOneStartupDeadline(t *testing.T) {
 	home := t.TempDir()
 	old := startDaemon
@@ -80,7 +78,6 @@ func TestServiceAndFallbackShareOneStartupDeadline(t *testing.T) {
 	}
 }
 
-// Requirements: I5
 func TestSlowStartupStillHonorsCancellationAndSchemaRefusal(t *testing.T) {
 	for _, reason := range []error{store.ErrOldSchema, store.ErrNewSchema, context.Canceled} {
 		synctest.Test(t, func(t *testing.T) {
@@ -103,8 +100,6 @@ func TestSlowStartupStillHonorsCancellationAndSchemaRefusal(t *testing.T) {
 	}
 }
 
-// Hold a real daemon between opening the socket and publishing the API.
-// Requirements: I5
 func TestConnectDoesNotSpawnWhileTheDaemonIsStarting(t *testing.T) {
 	home, err := os.MkdirTemp(sockTemp(), "a2p2")
 	if err != nil {

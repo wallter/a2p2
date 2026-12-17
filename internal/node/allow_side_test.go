@@ -10,8 +10,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// allowSide is a machine with its surfaces, networking as its store
-// records it, and a count of what it dialled.
 type allowSide struct {
 	*lnode
 	jn    *joinNet
@@ -35,8 +33,6 @@ func newAllowSide(t *testing.T, name string, clock *time.Time, jn *joinNet) *all
 	return a
 }
 
-// surface opens the surfaces as a run of the daemon does: with the
-// networking decided last.
 func (a *allowSide) surface() {
 	a.t.Helper()
 	ctx := context.Background()
@@ -59,7 +55,6 @@ func (a *allowSide) surface() {
 	a.jn.serve(a.lnode)
 }
 
-// again is a restart of the daemon, with its first look at the permissions.
 func (a *allowSide) again() {
 	a.t.Helper()
 	a.restart()
@@ -93,7 +88,6 @@ func (a *allowSide) give(ask AllowAsk) AllowanceView {
 	return v
 }
 
-// netOn turns networking on under the permission and applies it.
 func (a *allowSide) netOn() Network {
 	a.t.Helper()
 	n, err := a.s.AllowedNet(context.Background(), "claude-a2p2", Network{})
@@ -152,15 +146,12 @@ func wantRefusal(t *testing.T, what string, err error, code, text string) {
 	}
 }
 
-// allowPair is two machines, networking off, with a room on a.
 func allowPair(t *testing.T) (clock *time.Time, jn *joinNet, a, b *allowSide, room string) {
 	clock, jn = lclock(), newJoinNet()
 	a, b = newAllowSide(t, "a", clock, jn), newAllowSide(t, "b", clock, jn)
 	return clock, jn, a, b, a.create("gpu")
 }
 
-// ready gives both permissions, for days with both ids, and turns
-// networking on with them.
 func ready(t *testing.T, a, b *allowSide, room string) (pa, pb AllowanceView) {
 	t.Helper()
 	pa = a.give(AllowAsk{Room: room, Machines: []string{b.id}, Lasts: 3 * 24 * time.Hour})
@@ -174,7 +165,6 @@ func (a *allowSide) allowedJoin(token string) (JoinOutcome, error) {
 	return a.s.AllowedJoin(context.Background(), "codex-b", token, time.Minute)
 }
 
-// hook sets testHook for the rest of the test.
 func hook(t *testing.T, at string, fn func() error) {
 	t.Helper()
 	testHook = func(p string) error {

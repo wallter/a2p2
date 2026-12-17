@@ -10,7 +10,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// Requirements: L1
 func TestHolderDelayCapsTheOriginalDownloadAndTheNextOneTogether(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b, room, shas, _ := slowFile(t, "later")
@@ -41,7 +40,6 @@ func TestHolderDelayCapsTheOriginalDownloadAndTheNextOneTogether(t *testing.T) {
 	})
 }
 
-// Requirements: L1
 func TestBusyHereTakesPriorityOverASkippedHolderAndAFailure(t *testing.T) {
 	b, room, shas, _ := slowFile(t, "order")
 	peer, msg := b.authorOf(t), b.msgOf(t, room, shas[0])

@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// snapshots lists the download snapshots under e's home: temporary files
-// directly in blobs/.
 func (e *env) snapshots(t *testing.T) []string {
 	t.Helper()
 	ents, err := os.ReadDir(filepath.Join(e.st.FileRoot(), "blobs"))
@@ -24,10 +22,6 @@ func (e *env) snapshots(t *testing.T) []string {
 	return out
 }
 
-// F2: a download's snapshot is written under the home with a temporary
-// file's name, never in the system's temporary directory; a normal
-// download removes it when it ends, and one a crash left behind is gone
-// after the next start.
 func TestADownloadSnapshotLeftByACrashIsGoneAfterAStart(t *testing.T) {
 	e, alice := setupFiles(t)
 	t.Cleanup(func() { fileHook = func(string, string) {} })
@@ -57,7 +51,7 @@ func TestADownloadSnapshotLeftByACrashIsGoneAfterAStart(t *testing.T) {
 	if left := e.snapshots(t); len(left) != 0 {
 		t.Errorf("a normal download left its snapshot: %v", left)
 	}
-	// A crash between the snapshot's creation and its removal leaves it.
+
 	f, err := e.s.SnapshotFile()
 	if err != nil {
 		t.Fatal(err)
@@ -69,7 +63,7 @@ func TestADownloadSnapshotLeftByACrashIsGoneAfterAStart(t *testing.T) {
 	if left := e.snapshots(t); len(left) != 1 {
 		t.Fatalf("the snapshot a crash left: %v", left)
 	}
-	if err := e.st.ReconcileFiles(e.ctx); err != nil { // what a start does with files
+	if err := e.st.ReconcileFiles(e.ctx); err != nil {
 		t.Fatal(err)
 	}
 	if left := e.snapshots(t); len(left) != 0 {

@@ -7,11 +7,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// The words of the two diagnoses: an inspecting proxy names the address
-// and the issuer and what to do; a blocked local network says a VPN or
-// firewall on this machine; other results keep their advice.
-//
-// Requirements: N2
 func TestNetCheckAdviceForAnInspectingProxyAndABlockedLocalNetwork(t *testing.T) {
 	proxy := addrCheckOut{Addrs: []node.AddrCheck{{Addr: "203.0.113.9:7423", Result: node.ProbeIntercepted, MS: 217,
 		Issuer: `Example Corp CA`, Detail: node.InterceptedDetail("Example Corp CA")}}}
@@ -29,7 +24,7 @@ func TestNetCheckAdviceForAnInspectingProxyAndABlockedLocalNetwork(t *testing.T)
 	if line := addrLine(proxy.Addrs[0]); !strings.Contains(line, `intercepted in 217 ms: the certificate there claims the issuer "Example Corp CA"; it is not the other machine's own`) {
 		t.Errorf("line %q", line)
 	}
-	// An issuer that arrives with a control character is written out.
+
 	proxy.Addrs[0].Issuer = "Evil\x1b[2J"
 	if got := addrAdvice(proxy); strings.Contains(got, "\x1b") || !strings.Contains(got, `Evil\u{1b}[2J`) {
 		t.Errorf("issuer reached the advice raw: %q", got)

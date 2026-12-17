@@ -9,11 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// A stop that arrives while the daemon is applying a networking decision is
-// not lost: the daemon exits. (Found when a test stopped a daemon right
-// after `net on` and waited for ever.)
-//
-// Requirements: D6
 func TestStopRightAfterANetworkingDecisionStillStopsTheDaemon(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		m := newMachine(t, "racer")

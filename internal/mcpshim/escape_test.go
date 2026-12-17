@@ -7,12 +7,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// E3 of the second security review (2026-11-25): the text of a tool
-// result reached the model as sent, terminal escapes, overrides and tag
-// characters (text nobody sees) included. Message text is now escaped by
-// node.EscapeDisplayText, so every such character is written \u{...} and
-// nothing is dropped; honest text (lines, emoji, Persian) reads as
-// written. The first lines inbox peek gives are escaped too.
 func TestToolResultsEscapeWhatHidesTextAndKeepHonestText(t *testing.T) {
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")

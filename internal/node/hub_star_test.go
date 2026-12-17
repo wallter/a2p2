@@ -1,11 +1,5 @@
 package node
 
-// A hub room (docs/DESIGN.md section 4): one always-on member listens, and
-// every laptop connects out only and cannot reach any other laptop. The
-// star suite runs the whole exchange on the fake clock with the schedulers,
-// the files and the joins, and shows that each feature of a room works
-// through the hub alone, and that no laptop ever tries another.
-
 import (
 	"bytes"
 	"context"
@@ -22,7 +16,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// star is one room of hubs and laptops. Only a hub takes connections.
 type star struct {
 	t     *testing.T
 	net   *recNet
@@ -32,26 +25,14 @@ type star struct {
 	laps  []*snode
 	files map[*snode]*Files
 	room  string
-	// removed is when a laptop was removed from the room: what it sends
-	// after is not the star's to answer for (with no member left that it
-	// can dial, a scheduler tries every member, as it always has).
+
 	removed map[string]time.Time
 }
 
-// seen is the time a feature has to reach every machine: the budget and
-// the hub's wake-ups bound it far below this (the star of four spokes, a
-// worst delay of a few hundred ms), so it fails only a stall.
 const starSeen = 5 * time.Second
 
-// newStar makes hubs named hub, hub2 and laptops l1, l2 ..., all in one
-// room that the first hub made, admitted with history. Each machine's
-// address book holds the hubs' addresses and nothing else, as an invite
-// and the hubs' own words would leave it, and a laptop takes no
-// connection.
 func newStar(t *testing.T, nHubs, nLaps int) *star { return newStarJitter(t, nHubs, nLaps, 0.5) }
 
-// newStarJitter is newStar with the schedulers' jitter fixed at j in
-// [0, 1): 0.5 is none, near 1 the longest back-off.
 func newStarJitter(t *testing.T, nHubs, nLaps int, j float64) *star {
 	t.Helper()
 	net := newRecNet()
@@ -106,7 +87,7 @@ func newStarJitter(t *testing.T, nHubs, nLaps int, j float64) *star {
 		go func() { defer wg.Done(); f.Run(ctx, time.Minute) }()
 	}
 	t.Cleanup(func() { cancel(); wg.Wait() })
-	net.run(t, time.Minute) // start pulls done
+	net.run(t, time.Minute)
 	return s
 }
 
@@ -123,8 +104,6 @@ func (s *star) isLaptop(id string) bool {
 	return false
 }
 
-// until runs fake time in steps until ok, and fails if it is not true
-// within bound; it returns how long it took.
 func (s *star) until(what string, bound time.Duration, ok func() bool) time.Duration {
 	s.t.Helper()
 	start := s.net.clock.Now()
@@ -137,15 +116,11 @@ func (s *star) until(what string, bound time.Duration, ok func() bool) time.Dura
 	return s.net.clock.Now().Sub(start)
 }
 
-// everyoneHolds waits until each of ns holds record id, all within bound
-// of the call.
 func (s *star) everyoneHolds(what, id string, bound time.Duration, ns ...*snode) {
 	s.t.Helper()
 	s.eachShows(what, bound, ns, func(n *snode) bool { return n.holds(s.room, id) })
 }
 
-// eachShows waits until ok is true of each of ns, all within bound of the
-// call: one deadline for the operation, not one for each machine.
 func (s *star) eachShows(what string, bound time.Duration, ns []*snode, ok func(n *snode) bool) {
 	s.t.Helper()
 	start := s.net.clock.Now()
@@ -166,8 +141,6 @@ func (s *star) eachShows(what string, bound time.Duration, ns []*snode, ok func(
 	}
 }
 
-// text is the text n shows for the message id in the thread of root, and
-// whether it shows the message at all.
 func (s *star) text(n *snode, root, id string) (text string, edited, shown bool) {
 	s.t.Helper()
 	es, err := n.m.Thread(context.Background(), s.room, root)
@@ -182,7 +155,6 @@ func (s *star) text(n *snode, root, id string) (text string, edited, shown bool)
 	return "", false, false
 }
 
-// everyoneShows waits until each of ns shows text for id in root's thread.
 func (s *star) everyoneShows(root, id, text string, edited bool, ns ...*snode) {
 	s.t.Helper()
 	s.eachShows(fmt.Sprintf("%q shown", text), starSeen, ns, func(n *snode) bool {
@@ -191,7 +163,6 @@ func (s *star) everyoneShows(root, id, text string, edited bool, ns ...*snode) {
 	})
 }
 
-// state is n's member list of the room: members and admins.
 func (s *star) state(n *snode) (members, admins []string) {
 	s.t.Helper()
 	st, err := n.r.State(s.room)
@@ -201,9 +172,6 @@ func (s *star) state(n *snode) (members, admins []string) {
 	return st.Members, st.Admins
 }
 
-// noLaptopDialledAnother fails if any laptop sent a request, tried a file
-// route or dialled a join address of a laptop, whether or not it was
-// answered: each is logged before the network answers.
 func (s *star) noLaptopDialledAnother() {
 	s.t.Helper()
 	for _, q := range s.net.sent() {
@@ -238,7 +206,6 @@ func (s *star) noLaptopDialledAnother() {
 	s.jn.mu.Unlock()
 }
 
-// starJoins is the join transport: only the hubs' addresses answer.
 type starJoins struct {
 	mu      sync.Mutex
 	at      map[string]*snode
@@ -280,7 +247,6 @@ func (l starJoinLink) Join(ctx context.Context, addrs []string, check func(strin
 	return JoinReply{}, errUnreachable
 }
 
-// proposeAndConfirm has n's person propose a change and confirm it.
 func (s *star) proposeAndConfirm(n *snode, c Change) store.Request {
 	s.t.Helper()
 	ctx := context.Background()
@@ -294,7 +260,6 @@ func (s *star) proposeAndConfirm(n *snode, c Change) store.Request {
 	return q
 }
 
-// The hub's person makes the first laptop an admin: one admin may.
 func (s *star) hubPromotes(l *snode) {
 	s.t.Helper()
 	s.proposeAndConfirm(s.hubs[0], Change{Kind: core.EntryAdmin, Target: l.id, Name: l.name, History: true})
@@ -311,12 +276,6 @@ func (s *star) everyoneHoldsAdmin(l *snode) {
 	}
 }
 
-// Every user-visible feature of a room works with one machine that takes
-// connections and laptops that cannot reach each other (N4): the hub
-// carries every record, log entry, file and join, and no laptop dials
-// another.
-//
-// Requirements: N1, D2, T3, T9, L1
 func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 	run := func(name string, nLaps int, f func(t *testing.T, s *star)) {
 		t.Run(name, func(t *testing.T) {
@@ -420,7 +379,7 @@ func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 	run("removal", 3, func(t *testing.T, s *star) {
 		l1, l2, l3 := s.laps[0], s.laps[1], s.laps[2]
 		s.hubPromotes(l1)
-		// A laptop admin removes a member; the hub stops serving it.
+
 		s.proposeAndConfirm(l1, Change{Kind: core.EntryRemove, Target: l3.id})
 		s.removed[l3.id] = s.net.clock.Now()
 		for _, n := range []*snode{s.hubs[0], l1, l2} {
@@ -431,7 +390,7 @@ func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 		}
 		after := l3.send(s.room, "from a removed machine")
 		s.net.run(t, 30*time.Second)
-		// Asked outright, the hub refuses the removed laptop and keeps nothing of it.
+
 		_, err := l3.x.Pull(context.Background(), s.room, s.hubs[0].id, PullOpts{Offer: true})
 		var perr *PullError
 		if !errors.As(err, &perr) || perr.Status != 403 || perr.Code != CodeNotMember {
@@ -448,8 +407,7 @@ func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 	run("promotion with two laptop admins", 3, func(t *testing.T, s *star) {
 		l1, l2, l3 := s.laps[0], s.laps[1], s.laps[2]
 		ctx := context.Background()
-		// asked is the request to second the promotion of target that
-		// reaches n by pull.
+
 		asked := func(n *snode, target string) store.Request {
 			var q store.Request
 			s.until(n.name+" is asked to second the promotion", starSeen, func() bool {
@@ -467,8 +425,7 @@ func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 			return q
 		}
 		s.hubPromotes(l1)
-		// The second laptop's entry waits for a second admin: the hub signs
-		// it, and the first laptop admin seconds it when the entry reaches it.
+
 		s.proposeAndConfirm(s.hubs[0], Change{Kind: core.EntryAdmin, Target: l2.id})
 		if c, err := l1.r.Confirm(ctx, asked(l1, l2.id).ID, true, ConfirmOpts{}); err != nil || c.State != store.RequestApproved {
 			t.Fatalf("l1 seconds: %+v %v", c, err)
@@ -481,8 +438,7 @@ func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 			}
 			return true
 		})
-		// A third promotion needs two admins, and the two that sign it are
-		// laptops: l1 proposes, l2 seconds, the hub only carries the entries.
+
 		s.proposeAndConfirm(l1, Change{Kind: core.EntryAdmin, Target: l3.id})
 		q := asked(l2, l3.id)
 		s.net.run(t, 30*time.Second)
@@ -510,8 +466,7 @@ func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 		if err := l3.r.Leave(ctx, s.room); err != nil {
 			t.Fatal(err)
 		}
-		// The hub's person invites; a laptop could not (it advertises no
-		// address). The laptop's person accepts and the hub's confirms.
+
 		inv, err := hub.r.Invite(ctx, s.room, RoleMember, true, []string{s.addr(hub)})
 		if err != nil {
 			t.Fatal(err)
@@ -524,8 +479,7 @@ func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 		if o, err := client.JoinAccept(ctx, inv.Token, previewOf(j, inv.Token), 0); err != nil || o.State != JoinStateAccepted {
 			t.Fatalf("accept: %+v %v", o, err)
 		}
-		// Force scheduler cleanup while the laptop is still out of the room.
-		// Admission must restore the hub address even in this ordering.
+
 		l3.x.keepBook()
 		qs, err := hub.r.Requests(ctx)
 		if err != nil || len(qs) != 1 || qs[0].Node != l3.id {
@@ -545,16 +499,11 @@ func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 	})
 }
 
-// With two hubs, the loss of one changes nothing a laptop can see: every
-// laptop's messages still reach every other, through the hub left, within
-// a back-off or two (N4, D6).
-//
-// Requirements: N1, D6
 func TestWithTwoHubsLosingOneKeepsEveryLaptopDelivering(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s := newStar(t, 2, 3)
 		hub, other := s.hubs[0], s.hubs[1]
-		// Both hubs carry the room while both are up.
+
 		id := s.laps[0].send(s.room, "before the loss")
 		s.everyoneHolds("a message before the loss", id, starSeen, s.all()...)
 		s.net.memNet.mu.Lock()
@@ -575,7 +524,7 @@ func TestWithTwoHubsLosingOneKeepsEveryLaptopDelivering(t *testing.T) {
 			}
 		}
 		t.Logf("worst delay to every machine with one of two hubs lost: %v", worst)
-		// The lost hub returns and catches up from the one that stayed.
+
 		s.net.memNet.mu.Lock()
 		s.net.down[hub.id] = false
 		s.net.memNet.mu.Unlock()
@@ -588,13 +537,6 @@ func TestWithTwoHubsLosingOneKeepsEveryLaptopDelivering(t *testing.T) {
 	})
 }
 
-// A hub that is down for half an hour leaves every laptop's writes on the
-// laptop (D1); once it is up again they all arrive, within the back-off
-// ceiling of the machine that retried it last: 5 minutes, and 20 % more
-// where the jitter is at its longest (PROTOCOL 4.6). The fake clock runs
-// the schedulers, so the half hour passes in milliseconds.
-//
-// Requirements: D1, D6
 func TestAfterAHubOutageEverythingSentMeanwhileArrivesWithinTheBackOffCeiling(t *testing.T) {
 	for _, c := range []struct {
 		name   string
@@ -620,7 +562,7 @@ func TestAfterAHubOutageEverythingSentMeanwhileArrivesWithinTheBackOffCeiling(t 
 					}
 					s.net.run(t, 10*time.Minute)
 				}
-				// Nothing crossed while the hub was down.
+
 				for i, id := range ids {
 					for _, n := range s.laps {
 						if n != writers[i] && n.holds(s.room, id) {

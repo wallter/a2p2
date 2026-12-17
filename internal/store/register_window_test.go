@@ -11,9 +11,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// D73: a registration reads the messages among the newest
-// RegisterWindow records by a seek on the rowid, the order this machine
-// stored its records in, never by a scan of the table.
 func TestTheNewestRecordsAreReadBySeekingOnTheRowid(t *testing.T) {
 	s, _ := openTest(t)
 	plan := queryPlan(t, s, sqlNewestMessages)
@@ -29,12 +26,6 @@ func TestTheNewestRecordsAreReadBySeekingOnTheRowid(t *testing.T) {
 	}
 }
 
-// [U3] Each stream's cursor moves to just before its own first brief: 16
-// streams of 20 records, the brief of stream i at position i+2, all to
-// the same four agents. A cursor moved by another stream's brief would
-// start after its own (hiding it) or before it; each agent's registration
-// visits the streams in another order, so a seed that is not tied to its
-// stream fails here.
 func TestEachStreamsCursorStartsJustBeforeItsOwnFirstBrief(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -73,10 +64,6 @@ func TestEachStreamsCursorStartsJustBeforeItsOwnFirstBrief(t *testing.T) {
 	}
 }
 
-// bulkStream fills stream (a, epoch e1) from seq from to to with copies of
-// the stored row of tmpl, and with the header of brief at seq at, in one
-// statement: a history far larger than the window, without signing each
-// record. A registration reads only the stream columns and the header.
 func bulkStream(t *testing.T, s *Store, tmpl, brief string, from, to, at int64) {
 	t.Helper()
 	_, err := s.db.Exec(`WITH RECURSIVE c(n) AS (SELECT ? UNION ALL SELECT n + 1 FROM c WHERE n < ?)
@@ -92,11 +79,6 @@ func bulkStream(t *testing.T, s *Store, tmpl, brief string, from, to, at int64) 
 	}
 }
 
-// [U3] With 100,000 records held and briefs at positions 10 and 95,000, a
-// registration decodes at most RegisterWindow headers: the brief at 10,
-// outside the window, is not unread for its agent, whose cursor starts at
-// the end as before D73; the brief inside it is, for its own agent; and
-// nothing else held changes.
 func TestRegisteringReadsOnlyTheNewestRecordsWhateverTheHistory(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()

@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// realPathOf resolves the directories of p, as the writers do for a
-// symlinked temporary directory (macOS's /var).
 func realPathOf(p string) string {
 	if d, err := filepath.EvalSymlinks(filepath.Dir(p)); err == nil {
 		return filepath.Join(d, filepath.Base(p))
@@ -17,7 +15,6 @@ func realPathOf(p string) string {
 	return p
 }
 
-// target is the file a2p2 edits for a harness, other than the CLI's own.
 func target(t *testing.T, name string, o Options) string {
 	if _, ok := adapters[name]; ok {
 		return adapterPath(t, name, o)
@@ -25,8 +22,6 @@ func target(t *testing.T, name string, o Options) string {
 	return hookPath(name, o)
 }
 
-// guardSetup is a home with the harness's own file present (Pi's skill is
-// a2p2's, so it starts missing) and a fake harness CLI.
 func guardSetup(t *testing.T, name string) Options {
 	o, _ := setup(t)
 	o.Run = fakeCLI(o.HomeDir)
@@ -38,7 +33,6 @@ func guardSetup(t *testing.T, name string) Options {
 	return o
 }
 
-// onCheckOf calls f the first time a guarded write checks path.
 func onCheckOf(t *testing.T, path string, f func()) (checked func() int) {
 	n := 0
 	beforeCheck = func(p string) {
@@ -55,11 +49,6 @@ func onCheckOf(t *testing.T, path string, f func()) (checked func() int) {
 
 const theirs = "{\"theirs\": true}\n"
 
-// J1: every file a2p2 edits for a harness, the hook files and the three
-// adapters' files, is read again just before the rename. An edit another
-// program makes after a2p2 read the file is kept, install refuses with a
-// message that names the file, and the backup a2p2 made for that write is
-// taken back. Before, only Codex's config.toml was compared.
 func TestAnEditMadeJustBeforeInstallWritesIsKeptForEveryHarness(t *testing.T) {
 	for _, name := range Names {
 		t.Run(name, func(t *testing.T) {
@@ -67,9 +56,7 @@ func TestAnEditMadeJustBeforeInstallWritesIsKeptForEveryHarness(t *testing.T) {
 			p := target(t, name, o)
 			onCheckOf(t, p, func() { writeFile(t, p, theirs) })
 			_, err := Install(name, o)
-			// A hook file is written at its resolved path (hookFile.realPath),
-			// so the message may name it so: /private/var for /var on macOS,
-			// and on Windows the long name for a short one (RUNNER~1).
+
 			named := strings.Contains(err.Error(), p) || strings.Contains(err.Error(), realPathOf(p))
 			if !errors.Is(err, errChanged) || !named || !strings.Contains(err.Error(), "left it as it is") {
 				t.Fatalf("install: %v", err)
@@ -86,7 +73,6 @@ func TestAnEditMadeJustBeforeInstallWritesIsKeptForEveryHarness(t *testing.T) {
 	}
 }
 
-// J1: the same for uninstall, which writes or removes the file.
 func TestAnEditMadeJustBeforeUninstallWritesIsKeptForEveryHarness(t *testing.T) {
 	for _, name := range Names {
 		t.Run(name, func(t *testing.T) {
@@ -106,9 +92,6 @@ func TestAnEditMadeJustBeforeUninstallWritesIsKeptForEveryHarness(t *testing.T) 
 	}
 }
 
-// J1, the honest case: with nothing else editing the files, every install
-// and uninstall writes, and each write to the harness's file was compared
-// just before its rename.
 func TestEveryConfigWriteIsComparedJustBeforeItsRename(t *testing.T) {
 	for _, name := range Names {
 		t.Run(name, func(t *testing.T) {
@@ -136,8 +119,6 @@ func TestEveryConfigWriteIsComparedJustBeforeItsRename(t *testing.T) {
 	}
 }
 
-// J1: putting back the person's own entry named a2p2 in a file the
-// harness CLI owns is guarded too.
 func TestPuttingBackTheEntryKeepsAnEditMadeJustBefore(t *testing.T) {
 	for _, name := range []string{"claude", "codex"} {
 		t.Run(name, func(t *testing.T) {
@@ -168,8 +149,6 @@ func TestPuttingBackTheEntryKeepsAnEditMadeJustBefore(t *testing.T) {
 	}
 }
 
-// J2: for every harness, an install and its dry run write nothing that
-// approves a tool, and the reports say so.
 func TestNoHarnessIsApprovedAnyToolByDefault(t *testing.T) {
 	for _, name := range Names {
 		t.Run(name, func(t *testing.T) {
@@ -188,7 +167,7 @@ func TestNoHarnessIsApprovedAnyToolByDefault(t *testing.T) {
 				}
 				for p, v := range tree(t, o.HomeDir) {
 					if strings.HasSuffix(p, newSuffix) {
-						continue // lists the directories install made, named after this test
+						continue
 					}
 					for _, w := range []string{"approv", "allow", "permission", "trust"} {
 						if strings.Contains(strings.ToLower(v), w) {
@@ -201,8 +180,6 @@ func TestNoHarnessIsApprovedAnyToolByDefault(t *testing.T) {
 	}
 }
 
-// I3. A fresh install may write the harness integration and its ownership
-// marker. The portable skill, watcher and team recipes stay in the repo.
 func TestInstallLeavesOptionalGuidanceOut(t *testing.T) {
 	for _, name := range Names {
 		t.Run(name, func(t *testing.T) {

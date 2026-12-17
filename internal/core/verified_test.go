@@ -5,9 +5,6 @@ import (
 	"testing"
 )
 
-// TestVerifiedTypesNeedAGoodSignature: a record or entry whose same-length
-// signature has one corrupt byte parses but cannot become verified.
-// Requirements: D8, T3
 func TestVerifiedTypesNeedAGoodSignature(t *testing.T) {
 	r := testMessage(t)
 	if v, err := r.Verified(testKeys()); err != nil || v.ID() != r.ID() || v.Author() != nodeA {
@@ -41,9 +38,6 @@ func TestVerifiedTypesNeedAGoodSignature(t *testing.T) {
 	}
 }
 
-// TestZeroVerifiedValuesHoldNothing: a zero or nil VerifiedRecord or
-// VerifiedEntry gives no id, author or bytes that could pass for real ones.
-// Requirements: D8, T1
 func TestZeroVerifiedValuesHoldNothing(t *testing.T) {
 	for _, v := range []*VerifiedRecord{{}, nil, (&VerifiedRecord{}).WithoutBody()} {
 		f := v.Fields()
@@ -59,9 +53,6 @@ func TestZeroVerifiedValuesHoldNothing(t *testing.T) {
 	}
 }
 
-// TestVerifiedAccessorsReturnCopies: changing what a verified value hands
-// out does not change the value, which still verifies.
-// Requirements: D8
 func TestVerifiedAccessorsReturnCopies(t *testing.T) {
 	r := testMessage(t)
 	v, err := r.Verified(testKeys())

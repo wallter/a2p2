@@ -1,13 +1,5 @@
 package node
 
-// The serving half of "caught up" (DESIGN section 3): a machine that
-// serves a pull request from a current member, identified by its
-// connection, whose every advertised log head is accepted here once the
-// request's entries are applied, has caught up with that member's log.
-// Without it a restarted hub, which can dial nobody when every other
-// member connects out only, refused every approval for the rest of its
-// run.
-
 import (
 	"context"
 	"encoding/base64"
@@ -20,10 +12,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// restartedHub is a star on memnet, as newStar lays it out: the hub h
-// takes connections, the laptops l1 and l2 connect out only. Both
-// laptops hold the room's log; then h restarts and its person proposes
-// a change, q.
 func restartedHub(t *testing.T) (h, l1, l2 *pnode, net *memNet, room string, q store.Request) {
 	t.Helper()
 	clock := lclock()
@@ -43,7 +31,7 @@ func restartedHub(t *testing.T) (h, l1, l2 *pnode, net *memNet, room string, q s
 	if h.pulled(room) {
 		t.Fatal("caught up straight after a restart: the test shows nothing")
 	}
-	// The hub cannot catch up by pulling: no laptop takes a connection.
+
 	for _, l := range []*pnode{l1, l2} {
 		if _, err := h.pullFrom(room, l, PullOpts{}); !errors.Is(err, errUnreachable) {
 			t.Fatalf("the hub pulled from %s: %v, want unreachable", l.name, err)
@@ -53,8 +41,6 @@ func restartedHub(t *testing.T) (h, l1, l2 *pnode, net *memNet, room string, q s
 	return h, l1, l2, net, room, q
 }
 
-// confirmRefused fails unless n's Confirm of id refuses with
-// not_caught_up and signs nothing.
 func confirmRefused(t *testing.T, n *pnode, id, when string) {
 	t.Helper()
 	signs := n.r.signs
@@ -66,8 +52,6 @@ func confirmRefused(t *testing.T, n *pnode, id, when string) {
 	}
 }
 
-// flipSig is the entry wire w with one bit of its signature changed: it
-// decodes and parses, and fails only its signature check.
 func flipSig(t *testing.T, w json.RawMessage) json.RawMessage {
 	t.Helper()
 	var e struct {
@@ -102,11 +86,6 @@ func (p *pnode) roomOf(id string) string {
 	return q.Room
 }
 
-// A restarted hub that can dial none of its members catches up when a
-// member pulls
-// from it, and approves without the override.
-//
-// Requirements: T9
 func TestARestartedHubWhoseMembersOnlyDialOutCanApproveAfterAMemberPullsFromIt(t *testing.T) {
 	h, l1, _, _, room, q := restartedHub(t)
 	confirmRefused(t, h, q.ID, "before any member pulled")
@@ -122,10 +101,6 @@ func TestARestartedHubWhoseMembersOnlyDialOutCanApproveAfterAMemberPullsFromIt(t
 	}
 }
 
-// Before any member pulls from it, a restarted hub that cannot dial
-// anyone still needs the explicit override, which is recorded.
-//
-// Requirements: T9
 func TestBeforeAnyMemberPullsARestartedHubStillNeedsTheOverride(t *testing.T) {
 	h, _, _, _, room, q := restartedHub(t)
 	confirmRefused(t, h, q.ID, "with no member pulled")
@@ -141,17 +116,10 @@ func TestBeforeAnyMemberPullsARestartedHubStillNeedsTheOverride(t *testing.T) {
 	}
 }
 
-// A member's pull request that names log heads it does not hand over, or
-// whose entries are refused, or that names heads nobody holds, unlocks
-// nothing on a restored admin that lacks them; the pull that hands them
-// over does.
-//
-// Requirements: T9
 func TestAPullThatAdvertisesHeadsItDoesNotHandOverDoesNotUnlockSigning(t *testing.T) {
 	a, b, net, room, q := restoredAdmin(t)
-	carried := 0 // entries the tampered requests carried
-	// b believes a holds the add of c (a held it when b last pulled), so
-	// its request names that head and need not carry it.
+	carried := 0
+
 	withheld := func(_, to string, r *PullRequest) {
 		if to == a.id {
 			carried += len(r.Log.Entries)
@@ -171,7 +139,7 @@ func TestAPullThatAdvertisesHeadsItDoesNotHandOverDoesNotUnlockSigning(t *testin
 			r.Log.Heads, r.Log.Entries = []string{strings.Repeat("ab", 32)}, nil
 		}
 	}
-	// One head held here and one not: every head must be held, not one.
+
 	oneHeld := func(_, to string, r *PullRequest) {
 		if to == a.id {
 			r.Log.Heads, r.Log.Entries = []string{a.r.rooms[room].createID, strings.Repeat("cd", 32)}, nil
@@ -198,22 +166,16 @@ func TestAPullThatAdvertisesHeadsItDoesNotHandOverDoesNotUnlockSigning(t *testin
 	}
 }
 
-// A pull from a key that is not a member, from a member removed here, or
-// a pull refused before it is applied, unlocks nothing, even when every
-// head it names is held here; the member's own pull then does.
-//
-// Requirements: T9
 func TestAPullFromANonMemberOrARefusedPullDoesNotUnlockSigning(t *testing.T) {
 	h, l1, l2, net, room, q := restartedHub(t)
-	// A stranger holding the room's create entry: its one head is held.
+
 	x := newPNode(t, net, "x", newLNode(t, "x", lclock()))
 	x.pin(room, h.lnode)
 	if _, err := x.pullFrom(room, h, PullOpts{}); !isNotMember(err) {
 		t.Fatalf("a stranger's pull: %v, want not_member", err)
 	}
 	confirmRefused(t, h, q.ID, "after a stranger's pull")
-	// l2 removed here (with the override) and not told: every head it
-	// names is still held here.
+
 	rm := h.propose(room, Change{Kind: core.EntryRemove, Target: l2.id, Name: "l2"})
 	if cf, err := h.r.Confirm(context.Background(), rm.ID, true, ConfirmOpts{NotCaughtUpOK: true}); err != nil || cf.State != store.RequestApproved {
 		t.Fatalf("the removal: %+v %v", cf, err)
@@ -222,15 +184,14 @@ func TestAPullFromANonMemberOrARefusedPullDoesNotUnlockSigning(t *testing.T) {
 		t.Fatalf("a removed member's pull: %v, want not_member", err)
 	}
 	confirmRefused(t, h, q.ID, "after a removed member's pull")
-	// A member's request refused as malformed is not applied.
+
 	net.tamperReq = func(_, _ string, r *PullRequest) { r.V = 0 }
 	if _, err := l1.pullFrom(room, h, PullOpts{}); err == nil {
 		t.Fatal("the malformed request was served")
 	}
 	confirmRefused(t, h, q.ID, "after a refused pull")
 	net.tamperReq = nil
-	// l3, a member that stays one (so the room keeps two), added (with the override) and
-	// handed the log.
+
 	l3 := newPNode(t, net, "l3", newLNode(t, "l3", lclock()))
 	net.noInbound[l3.id] = true
 	add := h.propose(room, Change{Kind: core.EntryAdd, Target: l3.id, Name: "l3", History: true})
@@ -238,8 +199,7 @@ func TestAPullFromANonMemberOrARefusedPullDoesNotUnlockSigning(t *testing.T) {
 		t.Fatalf("adding l3: %+v %v", cf, err)
 	}
 	l3.pin(room, h.lnode)
-	// A member's pull applied, then refused where its response is
-	// released: the member was removed meanwhile.
+
 	h.x.atRelease = func(_, p string, _ *PullRequest) {
 		if p != l1.id {
 			return
@@ -260,11 +220,6 @@ func TestAPullFromANonMemberOrARefusedPullDoesNotUnlockSigning(t *testing.T) {
 	}
 }
 
-// A head list as long as MaxLogHeads may have been cut there (logHeads),
-// leaving out a head not held here: it unlocks nothing, from either side,
-// even when every head it names is held.
-//
-// Requirements: T9
 func TestAHeadListCutAtTheLimitDoesNotUnlockSigning(t *testing.T) {
 	h, l1, _, _, room, _ := restartedHub(t)
 	ctx := context.Background()

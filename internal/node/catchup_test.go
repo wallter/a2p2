@@ -1,10 +1,5 @@
 package node
 
-// Step 5b fix round, items 3 and 4: a room counts as caught up only after
-// an exchange in which every log head the peer advertised is accepted
-// here, or a completed join; Confirm refuses to sign before that unless
-// the person explicitly accepts the risk.
-
 import (
 	"context"
 	"errors"
@@ -16,8 +11,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// restoredAdmin is a (admin, restored to before it added c), b (holding
-// the add of c) and a pending request on a.
 func restoredAdmin(t *testing.T) (a, b *pnode, net *memNet, room string, q store.Request) {
 	t.Helper()
 	clock := lclock()
@@ -40,9 +33,6 @@ func restoredAdmin(t *testing.T) (a, b *pnode, net *memNet, room string, q store
 
 func notCaughtUp(err error) bool { return errors.Is(err, ErrNotCaughtUp) }
 
-// [item 3] A peer that advertises newer log heads but hands over no
-// entries ends the exchange without error, and unlocks nothing; the real
-// catch-up does.
 func TestAnExchangeWhoseAdvertisedHeadsAreNotAcceptedDoesNotUnlockSigning(t *testing.T) {
 	a, b, net, room, q := restoredAdmin(t)
 	net.tamper = func(_, _ string, resp *PullResponse) { resp.Log.Entries, resp.Log.More = nil, false }
@@ -60,7 +50,6 @@ func TestAnExchangeWhoseAdvertisedHeadsAreNotAcceptedDoesNotUnlockSigning(t *tes
 	}
 }
 
-// [item 3] Entries handed over through Receive never unlock signing.
 func TestReceiveAloneNeverUnlocksSigning(t *testing.T) {
 	a, b, _, room, q := restoredAdmin(t)
 	ws, err := b.r.Offer(room)
@@ -75,8 +64,6 @@ func TestReceiveAloneNeverUnlocksSigning(t *testing.T) {
 	}
 }
 
-// [item 3] A join unlocks signing only once it completes with every head
-// of its last page accepted.
 func TestAJoinUnlocksSigningOnlyWhenItCompletes(t *testing.T) {
 	clock := lclock()
 	jn := newJoinNet()
@@ -105,9 +92,6 @@ func TestAJoinUnlocksSigningOnlyWhenItCompletes(t *testing.T) {
 	}
 }
 
-// [item 4] An admin that cannot catch up (every other member gone) can
-// still sign, but only with the explicit override, which is recorded with
-// the request; a rejoin approval, which signs nothing, is not gated.
 func TestConfirmBeforeCatchingUpNeedsTheExplicitOverrideAndRecordsIt(t *testing.T) {
 	a, _, _, room, q := restoredAdmin(t)
 	ctx := context.Background()
@@ -128,7 +112,6 @@ func TestConfirmBeforeCatchingUpNeedsTheExplicitOverrideAndRecordsIt(t *testing.
 	_ = room
 }
 
-// [item 4] Approving a rejoin signs nothing and is not gated.
 func TestARejoinApprovalIsNotGatedOnCatchingUp(t *testing.T) {
 	clock := lclock()
 	jn := newJoinNet()
@@ -139,7 +122,7 @@ func TestARejoinApprovalIsNotGatedOnCatchingUp(t *testing.T) {
 	room := a.create("team")
 	a.change(room, Change{Kind: core.EntryAdd, Target: other.id, Name: "oh", History: true})
 	a.change(room, Change{Kind: core.EntryAdd, Target: b.id, Name: "bee", History: true})
-	a.restart() // not caught up now
+	a.restart()
 	j := b.joiner(jn)
 	tok := a.invite(room, RoleMember, true)
 	b.preview(j, tok)
@@ -153,12 +136,6 @@ func TestARejoinApprovalIsNotGatedOnCatchingUp(t *testing.T) {
 	}
 }
 
-// A restarted machine whose log is ahead of the peer it pulls from: the
-// exchange gives the peer the entries it lacks, every head the peer names
-// is accepted here, and the machine is caught up after one pull from a
-// member that was behind it.
-//
-// Requirements: T9
 func TestARestartedMachineAheadOfItsPeerIsCaughtUpAfterOnePull(t *testing.T) {
 	clock := lclock()
 	net := newMemNet()
@@ -173,7 +150,7 @@ func TestARestartedMachineAheadOfItsPeerIsCaughtUpAfterOnePull(t *testing.T) {
 	d.pin(room, a.lnode)
 	d.pull(room, a.lnode)
 	a.change(room, Change{Kind: core.EntryAdd, Target: junkNode(7), Name: "later", History: true})
-	b.mustPull(room, a, PullOpts{}) // b holds the later add; d does not
+	b.mustPull(room, a, PullOpts{})
 	b.restartP()
 	if b.pulled(room) {
 		t.Fatal("caught up straight after a restart: the test shows nothing")

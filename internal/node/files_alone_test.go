@@ -12,7 +12,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// waitingSends is how many sends with files wait for n's person.
 func (n *fnode) waitingSends() int {
 	n.t.Helper()
 	qs, err := n.st.Requests(context.Background(), "", store.RequestPending)
@@ -22,7 +21,6 @@ func (n *fnode) waitingSends() int {
 	return len(qs)
 }
 
-// ask is RequestSend of one file by alice, replacing the message replaces.
 func (n *fnode) ask(room, replaces, path string) FileSendResult {
 	n.t.Helper()
 	n.tick()
@@ -33,9 +31,6 @@ func (n *fnode) ask(room, replaces, path string) FileSendResult {
 	return r
 }
 
-// Requirements: L1, P3 (D102): an agent's file goes out as its messages do,
-// a replacement too, the other computer gets the bytes, and nothing waits
-// for the person. Where the person wants to be asked, it waits again.
 func TestAnAgentsFileGoesOutAsAMessageDoesUnlessThePersonWantsToBeAsked(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -51,8 +46,7 @@ func TestAnAgentsFileGoesOutAsAMessageDoesUnlessThePersonWantsToBeAsked(t *testi
 	if r, err := b.fetch(room, "agent-b", core.SHA384Hex([]byte("the report"))); err != nil || r.State != FetchHere {
 		t.Fatalf("fetch: %+v %v", r, err)
 	}
-	// a replacement answers with the id of the message, which every other
-	// call takes, not with its own record's
+
 	for _, text := range []string{"the second report", "the third report"} {
 		r := a.ask(room, res.Message, writeSource(t, "report2.txt", text))
 		if r.State != RequestSent || r.Message != res.Message {
@@ -69,8 +63,6 @@ func TestAnAgentsFileGoesOutAsAMessageDoesUnlessThePersonWantsToBeAsked(t *testi
 	}
 }
 
-// A person who wants to be asked while a send is being published is asked:
-// the setting is read in the transaction that writes the message.
 func TestAskingFirstSetWhileAFileIsBeingPublishedStopsIt(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
@@ -88,9 +80,6 @@ func TestAskingFirstSetWhileAFileIsBeingPublishedStopsIt(t *testing.T) {
 	}
 }
 
-// A file that looks as if it held a secret waits for the person, by its
-// name, the directory it is in or, copied elsewhere, what it starts with;
-// the request says why, and the person's approval still sends it.
 func TestAFileThatLooksLikeASecretWaitsForThePerson(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
@@ -104,7 +93,7 @@ func TestAFileThatLooksLikeASecretWaitsForThePerson(t *testing.T) {
 	if err := os.WriteFile(inSSH, []byte("Host x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// a link that says what it is, to a name that does not
+
 	link := filepath.Join(t.TempDir(), ".env")
 	if err := os.Symlink(writeSource(t, "runtime.conf", "PASSWORD=x"), link); err != nil {
 		t.Fatal(err)
@@ -134,9 +123,6 @@ func TestAFileThatLooksLikeASecretWaitsForThePerson(t *testing.T) {
 	}
 }
 
-// What agents sent with nobody asked is listed for the person until they
-// have seen it; what they approved themselves is not, and the sender's
-// inbox does not repeat what the send answered.
 func TestWhatWentOutAloneIsListedUntilThePersonHasSeenIt(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
@@ -158,8 +144,6 @@ func TestWhatWentOutAloneIsListedUntilThePersonHasSeenIt(t *testing.T) {
 	}
 }
 
-// The same bytes under a plain name and under the name of a secret are
-// staged once, and the secret's name still counts.
 func TestASecretListedAfterItsOwnCopyStillWaits(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
@@ -171,8 +155,6 @@ func TestASecretListedAfterItsOwnCopyStillWaits(t *testing.T) {
 	}
 }
 
-// The person may decide a send while it is being published: the answer is
-// what they decided, not that it waits.
 func TestASendDeclinedWhileItIsPublishedSaysSo(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
@@ -195,8 +177,6 @@ func TestASendDeclinedWhileItIsPublishedSaysSo(t *testing.T) {
 	}
 }
 
-// A decided send keeps no copy of the message's text, which a withdrawal or
-// the expiry of the message would miss, and goes itself after the retention.
 func TestADecidedSendKeepsNoTextAndGoesAfterTheRetention(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
@@ -245,8 +225,6 @@ func TestSentAloneFillsThePageAfterDismissal(t *testing.T) {
 	}
 }
 
-// A hard-linked file has another path on disk that cannot be checked against
-// secret path rules, so it must wait for the person rather than go out alone.
 func TestAHardLinkedFileWaitsForThePersonInsteadOfGoingOutAlone(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
@@ -273,9 +251,6 @@ func TestAHardLinkedFileWaitsForThePersonInsteadOfGoingOutAlone(t *testing.T) {
 	}
 }
 
-// Expanded secret screening catches *.env, AI-harness/cloud credential files,
-// tokens past the first 4 KiB, case-insensitive PEM headers, a2p2 identity
-// copies, and multi-file secret sends without flagging short prose mentions.
 func TestExpandedSecretScreeningCatchesCredentialsTokensAndMultipleSecrets(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
@@ -293,9 +268,9 @@ func TestExpandedSecretScreeningCatchesCredentialsTokensAndMultipleSecrets(t *te
 		}
 		return p
 	}
-	pad := strings.Repeat("# harmless header comment\n", 400) // ~10 KiB (> old 4 KiB window)
-	pad300k := strings.Repeat("a", 300<<10) + "\n"            // 300 KiB (> 256 KiB)
-	boundaryPad := strings.Repeat("b", secretChunk-10) + " "  // token straddles exact 64 KiB chunk edge
+	pad := strings.Repeat("# harmless header comment\n", 400)
+	pad300k := strings.Repeat("a", 300<<10) + "\n"
+	boundaryPad := strings.Repeat("b", secretChunk-10) + " "
 	cases := []struct {
 		name string
 		path string
@@ -327,7 +302,6 @@ func TestExpandedSecretScreeningCatchesCredentialsTokensAndMultipleSecrets(t *te
 		}
 	}
 
-	// Multiple secret files in one send must list both in the warning.
 	r, err := a.askSend(room, writeSource(t, ".env", "A=1"), writeSource(t, "id_rsa", "B=2"))
 	if err != nil || r.State != "waiting" {
 		t.Fatalf("multi-secret send: %+v %v", r, err)
@@ -341,7 +315,6 @@ func TestExpandedSecretScreeningCatchesCredentialsTokensAndMultipleSecrets(t *te
 		t.Fatalf("multi-secret warning missed a file: %q %v", v.Warning, err)
 	}
 
-	// Harmless docs mentioning token prefixes without real token lengths still go out alone.
 	doc := writeSource(t, "readme.md", "Rotate ghp_ tokens, sk-ant- keys, and AKIA prefixes regularly.")
 	if r := a.ask(room, "", doc); r.State != RequestSent {
 		t.Fatalf("harmless doc waited: %+v", r)

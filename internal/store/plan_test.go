@@ -12,8 +12,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// queryPlan returns the detail lines of EXPLAIN QUERY PLAN for q, with
-// every parameter bound to NULL.
 func queryPlan(t *testing.T, s *Store, q string) []string {
 	t.Helper()
 	rows, err := s.db.Query(`EXPLAIN QUERY PLAN `+q, make([]any, strings.Count(q, "?"))...)
@@ -36,25 +34,10 @@ func queryPlan(t *testing.T, s *Store, q string) []string {
 	return out
 }
 
-// recordsStep matches a plan step over the records table, under its name
-// or the alias t the withdraw guard uses: "SCAN records ..." or "SEARCH t
-// USING [COVERING] INDEX name (room=? AND ...)".
 var recordsStep = regexp.MustCompile(`^(SCAN|SEARCH) (records|t)\b.*?(?:\((.*)\))?$`)
 
-// step is one expected plan step over records: the table or alias, and the
-// key column its index constraint must name.
 type step struct{ table, key string }
 
-// M7 (perf 2026-11-25): the lookups made for every stored record (its
-// dependants, whether it was withdrawn, what a withdraw drops) and for
-// every message an inbox shows (what refers to it), and the reply and
-// thread views, seek on the column they look up, so their cost is the
-// number of matching records and not the size of the room's history.
-// Before, each read every record of the room: the planner, which has no
-// statistics, took the index of (room) that matched an ORDER BY or a
-// (room, kind) index over the index of the looked-up key. Every step over
-// records, including the withdraw guard's subquery, must be a SEARCH whose
-// constraint names the key.
 func TestPerRecordLookupsSeekOnTheirKeyNotOnTheWholeRoom(t *testing.T) {
 	s, _ := openTest(t)
 	sel := `SELECT ` + heldCols + ` FROM records `
@@ -104,8 +87,6 @@ func TestPerRecordLookupsSeekOnTheirKeyNotOnTheWholeRoom(t *testing.T) {
 	}
 }
 
-// The lookups return what they did when they read the room in SQL order:
-// the same records in the order of their positions (author, epoch, seq).
 func TestRefParentAndThreadLookupsKeepThePositionOrder(t *testing.T) {
 	s, _ := openTest(t)
 	keys := []string{"c", "a", "b"}
@@ -113,8 +94,7 @@ func TestRefParentAndThreadLookupsKeepThePositionOrder(t *testing.T) {
 	wantOutcome(t, put(t, s, root, t0), OutcomeStored)
 	reply := mk(t, testKey("b"), core.RecordFields{Epoch: "00000000000000f1", Parent: root.ID(), Thread: root.ID(), Text: "r"})
 	wantOutcome(t, put(t, s, reply, t0), OutcomeStored)
-	// Three authors, two epochs each, several positions: handled records
-	// naming root, replies to root and to the reply, all in root's thread.
+
 	for _, k := range keys {
 		for _, ep := range []string{"00000000000000e2", "00000000000000e1"} {
 			prev := ""
@@ -193,8 +173,6 @@ func TestRefParentAndThreadLookupsKeepThePositionOrder(t *testing.T) {
 	}
 }
 
-// Pruning rooms with undecided permissions and listing missing text
-// must not scan all the signed stubs retained after expiry.
 func TestPruningAndMissingTextSeekTheExpiryIndex(t *testing.T) {
 	s, _ := openTest(t)
 	for _, q := range []string{sqlExpireLive, sqlMissingPairs, sqlMissingBetween} {
@@ -214,8 +192,6 @@ func TestPlainUnreadSeeksEachKeyAndReference(t *testing.T) {
 	}
 }
 
-// Reading order breaks ties by seq and id. Reply recipients use stream
-// position at equal timestamps, including the epoch before seq.
 func TestThreadKeysPreserveBothOrdersAcrossStreams(t *testing.T) {
 	s, _ := openTest(t)
 	root := mk(t, testKey("root"), core.RecordFields{Agent: "root"})
@@ -275,8 +251,7 @@ func TestThreadKeysPreserveBothOrdersAcrossStreams(t *testing.T) {
 		if rd.RecordsRead() != before {
 			t.Error("decoded whole records in a key-only lookup")
 		}
-		// History walks the same signed places in reverse. Check a
-		// bounded page before every boundary, including identical times.
+
 		p = Place{}
 		for end := len(ordered); end >= 0; end-- {
 			var page []ReadRecord
@@ -306,8 +281,6 @@ func TestThreadKeysPreserveBothOrdersAcrossStreams(t *testing.T) {
 	}
 }
 
-// An older reply can connect a newer descendant. An author who was
-// never admitted cannot, even when the descendant is local.
 func TestBranchKeysFollowAdmittedParentsBeforeSeeking(t *testing.T) {
 	s, _ := openTest(t)
 	root := mk(t, testKey("root"), core.RecordFields{Created: t0})
@@ -403,7 +376,7 @@ func TestMessagePrefixLimitAppliesPerHeldRoom(t *testing.T) {
 	check := func(crowded bool) {
 		t.Helper()
 		if err := s.View(ctx, func(rd *Reader) error {
-			// An empty range prefix includes every message in this fixture.
+
 			matches, hit, err := rd.MessageIDs(ctx, "", 2)
 			if err != nil || hit != crowded || !hit && len(matches) != 2 {
 				t.Fatalf("matches %v crowded %v: %v", matches, hit, err)

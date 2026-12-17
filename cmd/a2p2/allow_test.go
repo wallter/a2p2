@@ -1,8 +1,5 @@
 package main
 
-// D98: a2p2 allow is the person's act, and what an agent may do without a
-// terminal once it was given.
-
 import (
 	"context"
 	"errors"
@@ -18,7 +15,6 @@ import (
 
 var otherID = strings.Repeat("ab", 32)
 
-// given counts the permissions d holds and those open.
 func (d *daemonForCLI) given(t *testing.T) (all, open int) {
 	t.Helper()
 	vs, err := d.s.Allowances(context.Background())
@@ -33,8 +29,6 @@ func (d *daemonForCLI) given(t *testing.T) (all, open int) {
 	return len(vs), open
 }
 
-// Nothing is allowed, stopped or dismissed unless a person types yes at a
-// terminal outside an agent's shell, and --person is no way round.
 func TestAllowIsRefusedInAnAgentsShellAwayFromATerminalAndWithPerson(t *testing.T) {
 	d := newDaemonForCLI(t)
 	setup := []string{"setup", "--room", "team"}
@@ -62,9 +56,6 @@ func TestAllowIsRefusedInAnAgentsShellAwayFromATerminalAndWithPerson(t *testing.
 	}
 }
 
-// What is shown before the yes: this computer's full id, the address, the
-// room, the number of computers and the end; then the list, stop and
-// dismiss.
 func TestAllowSetupShowsWhatItAllowsAndStopSaysWhatStays(t *testing.T) {
 	inShell(t, nil)
 	d := newDaemonForCLI(t)
@@ -115,13 +106,10 @@ func TestAllowSetupShowsWhatItAllowsAndStopSaysWhatStays(t *testing.T) {
 		}
 	}
 	if _, shown, err := d.run(t, true, "yes\n", "allow", "setup", "--join"); err == nil || !strings.Contains(shown, st.Node) {
-		t.Fatalf("a join without --from: %q %v", shown, err) // refused, but the other computer's command needs this id
+		t.Fatalf("a join without --from: %q %v", shown, err)
 	}
 }
 
-// An agent that is refused is told what is needed — a person at a
-// terminal, running the command it names — and never the command that
-// would let the agent decide it (a2p2 allow); nothing is decided.
 func TestAllowRefusedAgentIsNotShownTheCommand(t *testing.T) {
 	inShell(t, map[string]string{"CLAUDECODE": "1"})
 	d := newDaemonForCLI(t)
@@ -137,9 +125,6 @@ func TestAllowRefusedAgentIsNotShownTheCommand(t *testing.T) {
 	}
 }
 
-// With the permission the same commands work for an agent: net on takes
-// only the terms shown, and an invite is a member's whatever flags it was
-// asked with. A person at a terminal still makes an ordinary one.
 func TestAllowAgentCommandsWorkUnderThePermission(t *testing.T) {
 	inShell(t, nil)
 	d := newDaemonForCLISurface(t, nil, localapi.Info{Version: "t"}, func(_ *node.Rooms, o *node.SurfaceOpts) {
@@ -177,11 +162,10 @@ func TestAllowAgentCommandsWorkUnderThePermission(t *testing.T) {
 	}
 }
 
-// Under a permission a2p2 join reads the invite from standard input only.
 func TestAllowJoinTakesTheInviteFromStandardInputOnly(t *testing.T) {
 	inShell(t, nil)
 	d := newDaemonForCLISurface(t, nil, localapi.Info{Version: "t"}, func(r *node.Rooms, o *node.SurfaceOpts) {
-		o.Joiner = node.NewJoiner(r, nil, node.JoinerOpts{Name: "m"}) // a dial would panic
+		o.Joiner = node.NewJoiner(r, nil, node.JoinerOpts{Name: "m"})
 	})
 	if _, _, err := d.run(t, true, "yes\n", "allow", "setup", "--join", "--from", otherID); err != nil {
 		t.Fatal(err)
@@ -208,9 +192,6 @@ func TestAllowJoinTakesTheInviteFromStandardInputOnly(t *testing.T) {
 	}
 }
 
-// A daemon of this API from before permissions has no allow calls: an
-// agent's ordinary invite goes on as it did, and a refusal under an open
-// permission does not.
 func TestAllowMissingFromAnOlderDaemonIsNoPermission(t *testing.T) {
 	if !notAllowed(&localapi.Error{Msg: "no such local API call", Code: node.ErrorInvalid, Unknown: true}) {
 		t.Fatal("an older daemon's answer stops the ordinary command")

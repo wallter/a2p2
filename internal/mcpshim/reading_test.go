@@ -7,10 +7,6 @@ import (
 	"testing"
 )
 
-// The reading round through the tools, across two daemons (D-reading):
-// a worker that joins after a kickoff reads it with recent and reports it
-// handled; an agent at level none reads what it skipped page by page.
-
 func entryIDs(t *testing.T, s string) []string {
 	t.Helper()
 	var out []string
@@ -20,10 +16,6 @@ func entryIDs(t *testing.T, s string) []string {
 	return out
 }
 
-// [D5, U3, T3] A machine added with history: its worker registered after a
-// kickoff that asked for handled reports reads it through recent (marked
-// as asking) and reports it handled. Added without history, the worker
-// cannot read the kickoff's text and may not report it.
 func TestWorkerThatJoinsAfterAKickoffReadsItWithRecentAndReportsItHandled(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts daemons")
@@ -58,10 +50,6 @@ func TestWorkerThatJoinsAfterAKickoffReadsItWithRecentAndReportsItHandled(t *tes
 	}
 }
 
-// [U1, U3] An agent at level none on a machine added without history
-// reads, page by page with before, everything addressed to it that its
-// level kept out; recent marks those entries skipped; reading them moves
-// nothing into the inbox, and each may then be reported handled.
 func TestAgentAtNoneReadsWhatItSkippedPageByPageThroughTheTool(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts daemons")

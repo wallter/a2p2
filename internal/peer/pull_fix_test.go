@@ -1,7 +1,5 @@
 package peer
 
-// Step 5b fix round over real TLS: items 7, 8, 9 and 10.
-
 import (
 	"context"
 	"encoding/json"
@@ -15,15 +13,12 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// set changes *p to v for the test.
 func set[T any](t *testing.T, p *T, v T) {
 	old := *p
 	*p = v
 	t.Cleanup(func() { *p = old })
 }
 
-// stubPull answers every pull request with a bare same; a request with
-// no wait_ms first waits for release.
 type stubPull struct {
 	countH
 	release chan struct{}
@@ -70,8 +65,6 @@ func wantPullError(t *testing.T, what string, status int, body []byte, h map[str
 	}
 }
 
-// [item 9] A peer over its rate is refused before its body is read or
-// decoded: a 429, not a 400 for the body.
 func TestOverTLSARequesterOverItsRateIsRefusedBeforeItsBodyIsRead(t *testing.T) {
 	set(t, &pullRateBurst, 1)
 	set(t, &pullRatePerSec, 0.001)
@@ -86,8 +79,6 @@ func TestOverTLSARequesterOverItsRateIsRefusedBeforeItsBodyIsRead(t *testing.T) 
 	wantPullError(t, "second", st, body, h, node.CodeRateLimited)
 }
 
-// [item 9] A waiting pull that does not enter a hold counts against the
-// concurrency limit like any other request.
 func TestOverTLSAWaitingPullCountsAgainstTheConcurrencyLimitUntilItIsHeld(t *testing.T) {
 	set(t, &pullConcurrent, 1)
 	a, b := newPM(t, "alice", false), newPM(t, "bob", false)
@@ -95,7 +86,7 @@ func TestOverTLSAWaitingPullCountsAgainstTheConcurrencyLimitUntilItIsHeld(t *tes
 	a.addr = serve(t, a.id, h, nil)
 	busy := make(chan int, 1)
 	go func() { st, _, _ := rawPost(t, b.id, a, openingJSON(0), -1); busy <- st }()
-	<-h.entered // the first is in progress at the server
+	<-h.entered
 	st, body, hd := rawPost(t, b.id, a, openingJSON(1000), -1)
 	close(h.release)
 	if st != 429 {
@@ -107,8 +98,6 @@ func TestOverTLSAWaitingPullCountsAgainstTheConcurrencyLimitUntilItIsHeld(t *tes
 	}
 }
 
-// [item 9] A waiting pull gives up its slot once it is held: beside it,
-// with one slot, a short request from the same peer is served.
 func TestOverTLSAHeldPullGivesUpItsConcurrencySlot(t *testing.T) {
 	set(t, &pullConcurrent, 1)
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
@@ -127,8 +116,6 @@ func TestOverTLSAHeldPullGivesUpItsConcurrencySlot(t *testing.T) {
 	}
 }
 
-// [item 9] The outer guard's refusal of a pull request is the pull error:
-// JSON with Retry-After.
 func TestOverTLSTheGuardRefusesAPullRequestWithThePullError(t *testing.T) {
 	set(t, &rateBurst, 1)
 	set(t, &ratePerSec, 0.001)
@@ -141,8 +128,6 @@ func TestOverTLSTheGuardRefusesAPullRequestWithThePullError(t *testing.T) {
 	wantPullError(t, "guard", st, body, h, node.CodeRateLimited)
 }
 
-// [item 8] When the listener shuts down, a held request is released at
-// once, not at the end of the grace period.
 func TestOverTLSShuttingDownReleasesAHeldPullAtOnce(t *testing.T) {
 	a, b := newPM(t, "alice", false), newPM(t, "bob", false)
 	a.h = &pullH{}
@@ -182,12 +167,8 @@ func TestOverTLSShuttingDownReleasesAHeldPullAtOnce(t *testing.T) {
 	}
 }
 
-// [item 7] An address that accepts and then stalls costs one attempt:
-// the next one starts at the next address.
 func TestOverTLSAStalledFirstAddressGivesTheNextAttemptToTheSecond(t *testing.T) {
-	// The second attempt's whole pull, handshake included, must fit; the
-	// stalled handshake must outlast the first pull, or that pull moves on
-	// to the second address itself and nothing is shown.
+
 	set(t, &pullTimeout, atLeast(300*time.Millisecond, 20, linkTime(t)))
 	set(t, &pullTLSTimeout, max(pullTLSTimeout, 2*pullTimeout))
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
@@ -203,11 +184,11 @@ func TestOverTLSAStalledFirstAddressGivesTheNextAttemptToTheSecond(t *testing.T)
 			if err != nil {
 				return
 			}
-			t.Cleanup(func() { c.Close() }) // accepted, never answered
+			t.Cleanup(func() { c.Close() })
 		}
 	}()
 	b.book.Replace(a.node(), []string{stall.Addr().String(), a.addr}, time.Now())
-	b.book.Worked(a.node(), stall.Addr().String()) // it once completed a handshake, and now stalls
+	b.book.Worked(a.node(), stall.Addr().String())
 	if got := b.book.Addrs(a.node()); got[0] != stall.Addr().String() {
 		t.Fatalf("addresses: %v", got)
 	}
@@ -219,8 +200,6 @@ func TestOverTLSAStalledFirstAddressGivesTheNextAttemptToTheSecond(t *testing.T)
 	}
 }
 
-// [item 10] Dials to addresses that never completed a pinned handshake
-// share one budget (2 a second, burst 8) across every peer.
 func TestOverTLSDialsToUnverifiedAddressesShareOneBudget(t *testing.T) {
 	var accepted atomic.Int64
 	b := newPM(t, "bob", false)

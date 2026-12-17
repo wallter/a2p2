@@ -5,16 +5,13 @@ import (
 	"testing"
 )
 
-// Corrections found by comparing the implementation with the model.
-
-// Requirements: D9
 func TestReplaceAfterTheWinningReplacementExpiredNeverReusesItsVersion(t *testing.T) {
 	w := room("A", "B")
 	m := send(t, w, "A", "B", "v0")
 	pull(t, w, "B", "A")
 	read(t, w, "B")
 	w.SetSkew("A", -20*Day)
-	r1 := must(w.Replace("A", "a", m, "R1")) // dated 20 days back: expires first
+	r1 := must(w.Replace("A", "a", m, "R1"))
 	w.SetSkew("A", 0)
 	pull(t, w, "B", "A")
 	wantTexts(t, read(t, w, "B"), "replaced:R1")
@@ -31,7 +28,6 @@ func TestReplaceAfterTheWinningReplacementExpiredNeverReusesItsVersion(t *testin
 	wantTexts(t, read(t, w, "B"), "replaced:R2")
 }
 
-// Requirements: D9, D8
 func TestWithdrawNamingAReplaceRatherThanAMessageHasNoEffect(t *testing.T) {
 	w := room("A", "B")
 	m := send(t, w, "A", "B", "v0")
@@ -39,7 +35,7 @@ func TestWithdrawNamingAReplaceRatherThanAMessageHasNoEffect(t *testing.T) {
 	if _, err := w.Withdraw("A", "a", r1); !errors.Is(err, ErrNotAllow) {
 		t.Fatalf("writer allowed a withdraw of a replace: %v", err)
 	}
-	// Another implementation writes one anyway: it is stored and passed on.
+
 	x := w.write(w.Machine("A"), &Record{Kind: Withdraw, Agent: "a", Ref: r1}, "")
 	pull(t, w, "B", "A")
 	for _, id := range []RecordID{m, r1} {
@@ -55,7 +51,6 @@ func TestWithdrawNamingAReplaceRatherThanAMessageHasNoEffect(t *testing.T) {
 	wantTexts(t, read(t, w, "B"), "shown:R1")
 }
 
-// Requirements: D5
 func TestRoomWidePostAskingForHandledCannotNameAddressees(t *testing.T) {
 	w := room("A", "B")
 	_, err := w.Send("A", "a", Msg{Body: "x", Everyone: true, AskHandled: true, To: []Addr{at("B")}})
@@ -64,7 +59,6 @@ func TestRoomWidePostAskingForHandledCannotNameAddressees(t *testing.T) {
 	}
 }
 
-// Requirements: D9
 func TestMessageOrReplaceWithEmptyTextIsRefusedAtTheWriter(t *testing.T) {
 	w := room("A", "B")
 	if _, err := w.Send("A", "a", Msg{Body: "", To: []Addr{at("B")}}); !errors.Is(err, ErrNotAllow) {

@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-// copyDB copies a closed SQLite database and its WAL, as a backup would.
 func copyDB(t testing.TB, src, dst string) {
 	t.Helper()
 	for _, suf := range []string{"", "-wal"} {

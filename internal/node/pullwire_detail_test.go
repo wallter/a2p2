@@ -7,12 +7,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// A stranger's pull whose detail holds about 250,000 positions in nb and
-// as many in w, as a 4 MiB body can, is checked in linear time: refused
-// or accepted well inside a second, and a w that is not a subset of nb,
-// or not ascending, is still refused.
-//
-// Requirements: N1
 func TestAHugeDetailListIsCheckedInLinearTime(t *testing.T) {
 	const n = 250000
 	nb := make([]int64, n)
@@ -42,7 +36,7 @@ func TestAHugeDetailListIsCheckedInLinearTime(t *testing.T) {
 	}
 	timed("w half of nb", d(nb, evens), false)
 	notSub := append([]int64(nil), w...)
-	notSub[n-1] = n + 2 // in range of c, not in nb? nb ends at n+1
+	notSub[n-1] = n + 2
 	timed("w not a subset", d(nb, notSub), true)
 	unordered := append([]int64(nil), w...)
 	unordered[0], unordered[n-1] = unordered[n-1], unordered[0]

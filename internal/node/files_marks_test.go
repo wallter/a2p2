@@ -12,13 +12,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// TestTheSendWithFilesCardWritesSharedIDsInFullAndMarksEachAgent (D65,
-// group H's open point): from a stored request to the card's text, the
-// asking agent and an addressee of this machine are written with the
-// full key when another known machine shares this machine's short id,
-// and each carries the mark decided from the full key; an agent of
-// another machine keeps its short id and no mark.
-// Requirements: L1, P3
 func TestTheSendWithFilesCardWritesSharedIDsInFullAndMarksEachAgent(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -58,14 +51,6 @@ func TestTheSendWithFilesCardWritesSharedIDsInFullAndMarksEachAgent(t *testing.T
 	}
 }
 
-// Ruling 5 review: the text of a send with files names agents by short
-// id unless another known machine shares it, so a member joining between
-// the check of the text shown and the decision can change it. A decline
-// is decided under the lock that membership changes take, and an
-// approval checks inside the transaction that publishes that the members
-// its text was built from have not changed: made with the old text,
-// either decides nothing, and the request stays waiting.
-// Requirements: L1, P3
 func TestASendWithFilesWhoseTextChangedAfterTheCheckIsNotDecided(t *testing.T) {
 	ctx := context.Background()
 	ns := filesNet(t, "a", "b")
@@ -89,7 +74,7 @@ func TestASendWithFilesWhoseTextChangedAfterTheCheckIsNotDecided(t *testing.T) {
 	}
 	for _, approve := range []bool{true, false} {
 		testHook = func(point string) error {
-			if point == "confirm:send" { // a machine sharing b's short id is now known
+			if point == "confirm:send" {
 				st := a.state(room)
 				if !slices.Contains(st.Members, twin) {
 					st.Members = append(st.Members, twin)
@@ -106,7 +91,7 @@ func TestASendWithFilesWhoseTextChangedAfterTheCheckIsNotDecided(t *testing.T) {
 		if q, err := a.st.GetRequest(ctx, res.Request); err != nil || q.State != store.RequestPending {
 			t.Fatalf("approve %v: decided anyway: %+v %v", approve, q, err)
 		}
-		// as it was: the next attempt changes the text again
+
 		a.r.mu.Lock()
 		st := a.state(room)
 		st.Members = slices.DeleteFunc(st.Members, func(m string) bool { return m == twin })
@@ -115,10 +100,6 @@ func TestASendWithFilesWhoseTextChangedAfterTheCheckIsNotDecided(t *testing.T) {
 	}
 }
 
-// Ruling on review 2: an approval of a send with files while a prune is
-// due (a read found expired text) completes, and publishes once: no lock
-// the prune takes is held through the write. A decline likewise.
-// Requirements: L1, P3
 func TestASendWithFilesIsDecidedWhileAPruneIsDue(t *testing.T) {
 	ctx := context.Background()
 	for _, approve := range []bool{true, false} {
@@ -159,10 +140,6 @@ func TestASendWithFilesIsDecidedWhileAPruneIsDue(t *testing.T) {
 	}
 }
 
-// Ruling on review 2: a send with files whose room is left between the
-// check of the text shown and the decision is not decided: not_found,
-// for an approval and a decline.
-// Requirements: P3
 func TestASendWithFilesWhoseRoomIsLeftDuringTheDecisionIsNotFound(t *testing.T) {
 	ctx := context.Background()
 	for _, approve := range []bool{true, false} {
@@ -180,7 +157,7 @@ func TestASendWithFilesWhoseRoomIsLeftDuringTheDecisionIsNotFound(t *testing.T) 
 		if err != nil || len(vs) != 1 {
 			t.Fatalf("%+v %v", vs, err)
 		}
-		point := "confirm:checked" // a decline takes mu after it
+		point := "confirm:checked"
 		if approve {
 			point = "confirm:send"
 		}

@@ -12,8 +12,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// refusals counts the 429s a machine's pull client gets, in all (n) and
-// those for requests in flight (concurrent; the rest are for the rate).
 type refusals struct {
 	node.PullTransport
 	n, concurrent atomic.Int64
@@ -31,7 +29,6 @@ func (c *refusals) Pull(ctx context.Context, peer string, q *node.PullRequest) (
 	return resp, err
 }
 
-// counted gives p an exchange whose client counts the 429s it gets.
 func counted(p *pm) *refusals {
 	c := &refusals{PullTransport: p.cl}
 	var addrs []string
@@ -45,13 +42,6 @@ func counted(p *pm) *refusals {
 	return c
 }
 
-// Two listening machines over TLS on loopback, each writing every 50 ms
-// for a minute of real time, through the listener's real limiter (20 a
-// second per peer, burst 40): the requester's budget (15 a second, burst
-// 30, a 25 % margin) keeps every request under it, so neither gets a single 429, and
-// every message arrives.
-//
-// Requirements: D2, P5
 func TestOverTLSAnHonestPairWritingEvery50MsForAMinuteDrawsNo429(t *testing.T) {
 	a, b := newPM(t, "alice", true), newPM(t, "bob", true)
 	ca, cb := counted(a), counted(b)
@@ -81,18 +71,6 @@ func TestOverTLSAnHonestPairWritingEvery50MsForAMinuteDrawsNo429(t *testing.T) {
 	}
 }
 
-// Twelve rooms shared by an outbound-only machine and the listening one it
-// pulls from, all scheduled at once, the listener writing in every room at
-// the same moment every 500 ms for 15 s (each write releases the twelve
-// waiting pulls together, and they are asked again together) and the
-// outbound one every 300 ms: over TLS through the real listener, whose
-// limits are 20 a second and 4 requests in flight per peer, counting a
-// waiting pull until it is held. A waiting pull keeps one of the
-// requester's 3 slots until it is answered or a second has passed, so no
-// request is refused 429, for the rate or for requests in flight, and
-// every message arrives.
-//
-// Requirements: D2, P5, N1
 func TestOverTLSManyRoomsWithOnePeerStartingAndWritingTogetherDrawNo429(t *testing.T) {
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	cb := counted(b)
@@ -142,11 +120,6 @@ func TestOverTLSManyRoomsWithOnePeerStartingAndWritingTogetherDrawNo429(t *testi
 	}
 }
 
-// A request that tries a dead address first and then the live one pays a
-// token for each attempt: what the requester was charged is every request
-// the listener got, and the one attempt at the dead address.
-//
-// Requirements: N1
 func TestOverTLSEachAddressAPullTriesIsChargedToThePeersBudget(t *testing.T) {
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	room := group(t, a, b)

@@ -1,9 +1,5 @@
 package node
 
-// Tests for the findings of the step 4a review (an independent review by
-// another model family, kept in the project's working notes, not in this
-// repository).
-
 import (
 	"context"
 	"errors"
@@ -17,7 +13,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// twoAdmins is a room created by a with b made admin, both holding the log.
 func twoAdmins(t *testing.T) (a, b *lnode, room string) {
 	t.Helper()
 	clock := lclock()
@@ -38,14 +33,6 @@ func logRows(t *testing.T, n *lnode, room string) []store.LogRow {
 	return rows
 }
 
-// A batch that fails at any point before its commit leaves memory and the
-// store exactly as they were, and a retry of the same batch acts as a
-// first attempt: the vote is decided and the second admin's request
-// raised. A cancelled context does not evict the room. A failure
-// after the commit leaves memory equal to the store and is not reported
-// as a failure (step 5a review).
-//
-// Requirements: DESIGN section 5; review blocker 2
 func TestIngressFailureLeavesTheRoomAsItWasAndARetryActsAsTheFirst(t *testing.T) {
 	for _, point := range []string{"ingest:requests", "ingest:apply", "cancelled", "ingest:committed"} {
 		t.Run(point, func(t *testing.T) {
@@ -70,12 +57,11 @@ func TestIngressFailureLeavesTheRoomAsItWasAndARetryActsAsTheFirst(t *testing.T)
 			_, err := b.r.Receive(ctx, room, 0, w)
 			testHook = nil
 			if point == "ingest:committed" {
-				// Step 5a review: a failure after the commit is not
-				// reported as a failure of what was committed.
+
 				if err != nil {
 					t.Fatalf("committed batch reported as failed: %v", err)
 				}
-				// Committed: memory is the store, and a restart agrees.
+
 				after := b.state(room)
 				b.restart()
 				sameState(t, "after commit", after, b.state(room))
@@ -111,13 +97,6 @@ func TestIngressFailureLeavesTheRoomAsItWasAndARetryActsAsTheFirst(t *testing.T)
 	}
 }
 
-// A request records exactly what is approved. If the room changed so that
-// signing would now do something else (the member to promote was removed,
-// so signing would admit it; the machine to admit as an admin was added,
-// so signing would only promote it and drop the history choice), it is
-// refused with the reason and nothing is signed.
-//
-// Requirements: P3; review blocker 3
 func TestConfirmRefusesARequestWhoseActionWouldNowBeDifferent(t *testing.T) {
 	a, b, room := twoAdmins(t)
 	c, d := newLNode(t, "c", a.clock), newLNode(t, "d", a.clock)
@@ -148,7 +127,7 @@ func TestConfirmRefusesARequestWhoseActionWouldNowBeDifferent(t *testing.T) {
 	if a.r.signs != signs {
 		t.Fatal("a changed request was signed")
 	}
-	// A request raised to second another admin's entry records its action too.
+
 	e := newLNode(t, "e", a.clock)
 	a.change(room, Change{Kind: core.EntryAdd, Target: e.id, Name: "eee"})
 	a.change(room, Change{Kind: core.EntryAdmin, Target: e.id})
@@ -159,10 +138,6 @@ func TestConfirmRefusesARequestWhoseActionWouldNowBeDifferent(t *testing.T) {
 	}
 }
 
-// Decisions on one request are serialised: two approvals and a decline at
-// once sign at most once, and exactly one decision is recorded.
-//
-// Requirements: P3; review should-fix 3
 func TestConcurrentDecisionsOnOneRequestSignAtMostOnce(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		clock := lclock()
@@ -191,11 +166,6 @@ func TestConcurrentDecisionsOnOneRequestSignAtMostOnce(t *testing.T) {
 	}
 }
 
-// A restart judges the dependants of an entry found invalid as before:
-// an entry whose previous entry is another author's is invalid, and so is
-// a later child of it, whether or not the machine restarted in between.
-//
-// Requirements: DESIGN section 5 (replay is deterministic); members rule M11; review should-fix 1
 func TestRestartJudgesDependantsOfAnInvalidEntryAsBefore(t *testing.T) {
 	a, b, room := twoAdmins(t)
 	adminB := ""
@@ -213,7 +183,7 @@ func TestRestartJudgesDependantsOfAnInvalidEntryAsBefore(t *testing.T) {
 		}
 		return e
 	}
-	x := sign(core.EntryFields{Seq: 2, Prev: adminB, Parents: []string{adminB}}) // prev is a's entry
+	x := sign(core.EntryFields{Seq: 2, Prev: adminB, Parents: []string{adminB}})
 	y := sign(core.EntryFields{Seq: 3, Prev: x.ID(), Parents: []string{x.ID()}})
 	obs := newLNode(t, "obs", a.clock)
 	obs.pin(room, a)
@@ -236,12 +206,6 @@ func TestRestartJudgesDependantsOfAnInvalidEntryAsBefore(t *testing.T) {
 	}
 }
 
-// A frontier head not held yet makes that author's text undecided: the
-// record is stored without text as missing, the reader waits at it and
-// Seen does not move past it; once the head arrives the text is readable
-// and, repaired, shown.
-//
-// Requirements: RM2, R7; review should-fix 2
 func TestUndecidedHistoryKeepsTheReaderWaitingUntilTheHeadArrives(t *testing.T) {
 	a, b, room := twoAdmins(t)
 	a.register("alice")
@@ -249,7 +213,7 @@ func TestUndecidedHistoryKeepsTheReaderWaitingUntilTheHeadArrives(t *testing.T) 
 	for _, r := range a.records(room) {
 		b.take(r)
 	}
-	// A blank restore of a's key writes a stream that links nothing.
+
 	a2 := newLNodeAs(t, "a2", "a", a.clock)
 	a2.pin(room, a)
 	a2.register("alice")
@@ -278,8 +242,7 @@ func TestUndecidedHistoryKeepsTheReaderWaitingUntilTheHeadArrives(t *testing.T) 
 		t.Fatalf("undecided text: %+v", h)
 	}
 	v, err := e.m.Inbox(context.Background(), room, "erin")
-	// Nothing is shown and nothing waits until the head arrives: erin's
-	// cursors start at it (U3; step 5a, which the delivery model decided).
+
 	if err != nil || len(v.Entries) != 0 || len(v.Waiting) != 0 {
 		t.Fatalf("erin before the head: %+v %v", v, err)
 	}
@@ -316,9 +279,6 @@ func cursors(t *testing.T, n *lnode, agent, room string) []store.Cursor {
 	return cs
 }
 
-// shrinkAdmitted runs the members example where Admitted shrinks: a adds
-// and removes c while b, having seen neither, adds and removes c. It
-// returns c's message, held by a and confirmed there by alice first.
 func shrinkAdmitted(t *testing.T) (a *lnode, room, msg string) {
 	t.Helper()
 	a, b, room := twoAdmins(t)
@@ -392,11 +352,6 @@ func TestSurfaceThreadKeepsHiddenReplyDistinctFromMissing(t *testing.T) {
 	}
 }
 
-// A reader that confirmed text whose author left Admitted gets one
-// confirmable "voided" notice; Branch no longer shows the text; the
-// record is kept.
-//
-// Requirements: RM1; members rule M13; review should-fix 4
 func TestVoidedAuthorsTextLeavesBranchAndItsReadersAreTold(t *testing.T) {
 	a, room, msg := shrinkAdmitted(t)
 	if br, err := a.m.Branch(context.Background(), room, msg); err != nil || len(br) != 0 {
@@ -417,11 +372,6 @@ func TestVoidedAuthorsTextLeavesBranchAndItsReadersAreTold(t *testing.T) {
 	}
 }
 
-// The notice is confirmed through the Surface too, which every client uses:
-// its key names the message, as an expired notice's does. Refused there, it
-// came back at every read.
-//
-// Requirements: RM1; members rule M13
 func TestAVoidedNoticeIsConfirmedThroughTheSurface(t *testing.T) {
 	ctx := context.Background()
 	a, room, msg := shrinkAdmitted(t)
@@ -433,7 +383,7 @@ func TestAVoidedNoticeIsConfirmedThroughTheSurface(t *testing.T) {
 	if len(es) != 1 || es[0].Kind != EntryVoided || es[0].ID != msg {
 		t.Fatalf("inbox: %+v, want one voided notice of %s", es, msg)
 	}
-	// No call breaks on the key in place of a message id.
+
 	me := "alice@" + short(a.id)
 	for _, key := range []string{"v:" + msg, "x:" + msg} {
 		if got, err := s.Thread(ctx, me, key, ""); err != nil || len(got) != 0 {
@@ -452,11 +402,6 @@ func TestAVoidedNoticeIsConfirmedThroughTheSurface(t *testing.T) {
 	}
 }
 
-// A newly admitted machine's agents start exactly at the admitter's
-// positions, with history or without; history decides only whether
-// earlier text is readable [R8].
-//
-// Requirements: R8, T3; review should-fix 5
 func TestNewcomersAgentsStartAtTheAdmittersPositionsWithOrWithoutHistory(t *testing.T) {
 	for _, history := range []bool{false, true} {
 		t.Run(map[bool]string{false: "without", true: "with"}[history], func(t *testing.T) {
@@ -492,11 +437,6 @@ func TestNewcomersAgentsStartAtTheAdmittersPositionsWithOrWithoutHistory(t *test
 	}
 }
 
-// Bounds and cost: a batch that changes nothing writes nothing; arrival
-// positions are unique; pending requests and refused dependants are
-// capped, fork evidence kept.
-//
-// Requirements: review should-fix 6
 func TestBoundsAndBatchesThatChangeNothing(t *testing.T) {
 	a, b, room := twoAdmins(t)
 	testHook = func(p string) error {
@@ -527,7 +467,6 @@ func TestBoundsAndBatchesThatChangeNothing(t *testing.T) {
 		t.Fatalf("over the request cap: %v", err)
 	}
 
-	// A fork, then more dependants of its refused branch than are kept.
 	d := newLNode(t, "d", a.clock)
 	addD := a.change(room, Change{Kind: core.EntryAdd, Target: d.id, Name: "dee"})
 	fork := signFork(t, a, room, addD.Entry, b.id)
@@ -581,12 +520,6 @@ func coreID(t *testing.T, wire []byte) string {
 	return e.ID()
 }
 
-// A removed machine may still write locally; its own reader marks those
-// records as from a removed author. Streams of one author past the 16
-// heads a grant carries are refused when received, so a grant is still
-// signed with the 16 that were stored.
-//
-// Requirements: RM1, PROTOCOL section 3; review notes
 func TestRemovedMachineMarksItsOwnRecordsAndStreamsOverTheHeadLimitAreRefused(t *testing.T) {
 	a, _, room := twoAdmins(t)
 	c := newLNode(t, "c", a.clock)
@@ -602,7 +535,6 @@ func TestRemovedMachineMarksItsOwnRecordsAndStreamsOverTheHeadLimitAreRefused(t 
 		t.Fatalf("own reader: %+v", es)
 	}
 
-	// b's key restored blank 17 times: 17 streams that link nothing.
 	var outs []store.Outcome
 	for i := 0; i <= maxHeadsPerAuthor; i++ {
 		x := newLNodeAs(t, "b"+string(rune('a'+i)), "b", a.clock)

@@ -9,8 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// texts lists the entries' texts in alphabetical order: messages written in
-// the same millisecond are ordered by id.
 func texts(es []Entry) string {
 	var out []string
 	for _, e := range es {
@@ -38,13 +36,12 @@ func (e *surfEnv) skipped(agent string) []Entry {
 	return es
 }
 
-// Requirements: U1, D10
 func TestAgentAtAddressedSeesWhatIsAddressedToItAndRepliesInItsThreadsButNotRoomWidePosts(t *testing.T) {
 	e := newSurf(t)
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
 	e.level(bob, "", store.LevelAddressed)
 	e.send(SendInput{Agent: alice, Text: "room-wide"})
-	e.send(SendInput{Agent: alice, Text: "asks", AskHandled: true}) // asks for reports, marked for nobody
+	e.send(SendInput{Agent: alice, Text: "asks", AskHandled: true})
 	e.send(SendInput{Agent: alice, Text: "@everyone for everyone"})
 	e.send(SendInput{Agent: alice, Text: "to bob", To: []string{bob}})
 	e.send(SendInput{Agent: alice, Text: "to carol", To: []string{carol}})
@@ -55,7 +52,7 @@ func TestAgentAtAddressedSeesWhatIsAddressedToItAndRepliesInItsThreadsButNotRoom
 	if got := texts(e.read(bob)); got != "@everyone for everyone, alice adds, carol answers, to bob" {
 		t.Fatalf("bob at addressed was shown %q", got)
 	}
-	// Another agent on the same machine, at the default level, is unaffected.
+
 	if got := texts(e.read(carol)); got != "@everyone for everyone, alice adds, alice to the room, asks, bob asks, room-wide, to carol" {
 		t.Fatalf("carol at the default level was shown %q", got)
 	}
@@ -64,7 +61,6 @@ func TestAgentAtAddressedSeesWhatIsAddressedToItAndRepliesInItsThreadsButNotRoom
 	}
 }
 
-// Requirements: U1, U3
 func TestAgentAtNoneIsShownNothingUntilItAsks(t *testing.T) {
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -74,18 +70,17 @@ func TestAgentAtNoneIsShownNothingUntilItAsks(t *testing.T) {
 	if got := e.read(bob); len(got) != 0 {
 		t.Fatalf("bob at none was shown %q", texts(got))
 	}
-	for i := 0; i < 2; i++ { // asking twice: asking marks nothing
+	for i := 0; i < 2; i++ {
 		if got := texts(e.skipped(bob)); got != "@everyone for everyone, to bob" {
 			t.Fatalf("bob asked and got %q", got)
 		}
 	}
-	// Skipped showed the text: bob may report it handled (D-reading).
+
 	if _, err := e.s.Ack(context.Background(), bob, e.skipped(bob)[0].ID, ""); err != nil {
 		t.Fatalf("handled refused for a message skipped showed: %v", err)
 	}
 }
 
-// Requirements: U2, U3
 func TestRaisingTheLevelShowsWhatWasSkippedWithoutMarkingItSeenAndTheInboxContinuesFromNow(t *testing.T) {
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -106,13 +101,12 @@ func TestRaisingTheLevelShowsWhatWasSkippedWithoutMarkingItSeenAndTheInboxContin
 	if got := e.read(bob); len(got) != 0 {
 		t.Fatalf("reading what was skipped put %q in the inbox", texts(got))
 	}
-	// Skipped messages stay readable, the newest limit of them.
+
 	if es, err := e.s.Skipped(context.Background(), bob, LocalLabel, "", 1); err != nil || len(es) != 1 {
 		t.Fatalf("skipped limit 1 = %q, %v", texts(es), err)
 	}
 }
 
-// Requirements: U4
 func TestCountsAndFirstLinesFollowTheLevelAndMarkNothing(t *testing.T) {
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -133,7 +127,6 @@ func TestCountsAndFirstLinesFollowTheLevelAndMarkNothing(t *testing.T) {
 	}
 }
 
-// Requirements: U1, U2, D1
 func TestLevelsAndSkipsSurviveARestart(t *testing.T) {
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -144,7 +137,7 @@ func TestLevelsAndSkipsSurviveARestart(t *testing.T) {
 	if ls := e.level(bob, "", ""); ls[0].Level != store.LevelAll {
 		t.Fatalf("levels = %+v", ls)
 	}
-	// Right after the first restart, at all: the skip survived.
+
 	if got := texts(e.skipped(bob)); got != "one" {
 		t.Fatalf("skipped after the first restart %q", got)
 	}
@@ -169,8 +162,6 @@ func TestLevelsAndSkipsSurviveARestart(t *testing.T) {
 	}
 }
 
-// Requirements: U1, U2. One agent with opposite levels in two rooms: each
-// room follows its own level, and changing one leaves the other as it was.
 func TestOneAgentsLevelsInTwoRoomsAreIndependent(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
@@ -214,8 +205,6 @@ func TestOneAgentsLevelsInTwoRoomsAreIndependent(t *testing.T) {
 	}
 }
 
-// Requirements: U1, U2, U3. The person is not an agent with a level, and an
-// agent registered later has skipped nothing from before its time.
 func TestThePersonHasNoLevelAndALaterAgentSkippedNothingBeforeItsTime(t *testing.T) {
 	e := newSurf(t)
 	alice := e.agent("alice")

@@ -14,13 +14,10 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// D118: the mark of a2p2 wait.
-
 func testWaitItem(key, version string) waitItem {
 	return waitItem{entryPosition{record: key}, version}
 }
 
-// Mark tests supply items in final inbox order, without a room walk.
 func (cur *reportedSet) freshOf(items []waitItem) waitReport {
 	count := len(items)
 	if cur != nil {
@@ -33,7 +30,6 @@ func (cur *reportedSet) freshOf(items []waitItem) waitReport {
 	return cur.report(items, count)
 }
 
-// lookCommit is a marked look followed by its commit, as the CLI does after printing.
 func (e *surfEnv) lookCommit(agent string, o InboxOpts) InboxView {
 	e.t.Helper()
 	v := e.look(agent, o)
@@ -71,13 +67,13 @@ func TestALookAdvancesNothingUntilItsCommitSoALostAnswerReportsTheMailAgain(t *t
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	e.send(SendInput{Agent: alice, Text: "one", To: []string{bob}})
-	for i := 0; i < 3; i++ { // answers lost: never committed
+	for i := 0; i < 3; i++ {
 		if v := e.look(bob, InboxOpts{Mark: true}); v.Unread != 1 {
 			t.Fatalf("look %d: %d", i, v.Unread)
 		}
 	}
 	v := e.look(bob, InboxOpts{Mark: true})
-	for range 2 { // The second call retries a lost commit reply.
+	for range 2 {
 		if ok, err := e.s.CommitMark(bob, v.Mark); err != nil || !ok {
 			t.Fatalf("current mark confirmed=%v: %v", ok, err)
 		}
@@ -85,7 +81,7 @@ func TestALookAdvancesNothingUntilItsCommitSoALostAnswerReportsTheMailAgain(t *t
 	if v := e.look(bob, InboxOpts{Mark: true}); v.Unread != 0 {
 		t.Fatalf("after the commit: %d", v.Unread)
 	}
-	// Another agent cannot commit for bob, and an unknown token changes nothing.
+
 	carol := e.agent("carol")
 	if ok, err := e.s.CommitMark(carol, v.Mark); err != nil || ok {
 		t.Fatalf("foreign retry confirmed=%v: %v", ok, err)
@@ -201,7 +197,7 @@ func TestABacklogPastTheBoundStaysQuietWithoutConfirmationAndNewMailWakesIt(t *t
 	if v := e.lookCommit(bob, InboxOpts{Mark: true}); v.Unread != 4 {
 		t.Fatalf("first: %d", v.Unread)
 	}
-	for i := 0; i < 5; i++ { // re-armed again and again with nothing confirmed
+	for i := 0; i < 5; i++ {
 		if v := e.lookCommit(bob, InboxOpts{Mark: true}); v.Unread != 0 {
 			t.Fatalf("re-arm %d spun on the same backlog: %d", i, v.Unread)
 		}
@@ -223,12 +219,12 @@ func TestAnIncompleteLookKeepsWhatWasReportedAndACompleteOneForgetsWhatIsNoLonge
 		}
 	}
 	commit([]waitItem{a, b}, true)
-	// A stream is blocked: the look reached only c; b must stay suppressed.
+
 	commit([]waitItem{c}, false)
 	if fresh := e.s.reported.current("k").freshOf([]waitItem{a, b, c}); fresh.count != 0 {
 		t.Fatalf("the blocked stream's mail would be reported again: %+v", fresh)
 	}
-	commit([]waitItem{c}, true) // a and b were read
+	commit([]waitItem{c}, true)
 	if fresh := e.s.reported.current("k").freshOf([]waitItem{a, b, c}); fresh.count != 2 {
 		t.Fatalf("a read message was kept: %+v", fresh)
 	}
@@ -256,9 +252,9 @@ func TestCommitsOutOfOrderNeitherLoseNorRepeatMail(t *testing.T) {
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	e.send(SendInput{Agent: alice, Text: "one", To: []string{bob}})
-	a := e.look(bob, InboxOpts{Mark: true}) // A sees message 1 and pauses
+	a := e.look(bob, InboxOpts{Mark: true})
 	e.send(SendInput{Agent: alice, Text: "two", To: []string{bob}})
-	e.lookCommit(bob, InboxOpts{Mark: true}) // B reports 1 and 2 and commits
+	e.lookCommit(bob, InboxOpts{Mark: true})
 	if ok, err := e.s.CommitMark(bob, a.Mark); err != nil || ok {
 		t.Fatalf("superseded mark confirmed=%v: %v", ok, err)
 	}
@@ -267,7 +263,6 @@ func TestCommitsOutOfOrderNeitherLoseNorRepeatMail(t *testing.T) {
 	}
 }
 
-// commitPrepared prepares a report of es for key as label "bob" and commits it.
 func commitPrepared(e *surfEnv, agent, key string, es []waitItem) {
 	label, _ := e.s.label(agent)
 	report := e.s.reported.current(key).freshOf(es)
@@ -282,11 +277,11 @@ func TestAStaleTokenDoesNotOverwriteAKeyEvictedAndRecreated(t *testing.T) {
 	bob := e.agent("bob")
 	label, _ := e.s.label(bob)
 	a, b := testWaitItem("a", "1"), testWaitItem("b", "1")
-	stale := e.s.prepare(label, "k", []waitItem{a}, e.s.reported.current("k").freshOf([]waitItem{a}), true) // made while k is absent
+	stale := e.s.prepare(label, "k", []waitItem{a}, e.s.reported.current("k").freshOf([]waitItem{a}), true)
 	for i := 0; i < MaxReportedMarks+1; i++ {
 		commitPrepared(e, bob, "other"+strings.Repeat("x", i%7)+string(rune('A'+i%26))+time.Duration(i).String(), []waitItem{a})
 	}
-	commitPrepared(e, bob, "k", []waitItem{a, b}) // k recreated
+	commitPrepared(e, bob, "k", []waitItem{a, b})
 	e.s.CommitMark(bob, stale)
 	if fresh := e.s.reported.current("k").freshOf([]waitItem{a, b}); fresh.count != 0 {
 		t.Fatalf("the stale commit overwrote the recreated mark: %d fresh", fresh.count)
@@ -343,7 +338,7 @@ func TestAPreparedReportNeverEvictsTheMarkItWasPreparedAgainstAndTheCapHoldsAtOn
 	for _, k := range []string{"k1", "k2", "k3"} {
 		commitPrepared(e, bob, k, three(k))
 	}
-	// A new message for the oldest mark: its pending look would pass the cap.
+
 	more := append(three("k1"), testWaitItem("new", "v"))
 	report := e.s.reported.current("k1").freshOf(more)
 	tok := e.s.prepare(label, "k1", more, report, true)
@@ -375,7 +370,6 @@ func waitBacklog(size int) []waitItem {
 	return es
 }
 
-// Signal waits fingerprint every delivered batch, even below the mark cap.
 func BenchmarkWaitFingerprint(b *testing.B) {
 	for _, size := range []int{1, 16, 1024, 16384} {
 		b.Run(fmt.Sprint(size), func(b *testing.B) {
@@ -388,8 +382,6 @@ func BenchmarkWaitFingerprint(b *testing.B) {
 	}
 }
 
-// BenchmarkWaitRearm measures mark lookup once the database
-// has returned a backlog that the watcher already reported.
 func BenchmarkWaitRearm(b *testing.B) {
 	var s Surface
 	es := waitBacklog(1024)
@@ -403,9 +395,6 @@ func BenchmarkWaitRearm(b *testing.B) {
 	}
 }
 
-// BenchmarkWaitChanged includes building a pending mark after a previously
-// reported backlog changes. Editing the oldest message exercises the case
-// where the newest message in the inbox is not the newest fresh message.
 func BenchmarkWaitChanged(b *testing.B) {
 	for _, size := range []int{1, 4, maxUnindexedVersions, maxUnindexedVersions + 1, 1024, 16384} {
 		b.Run(fmt.Sprint(size), func(b *testing.B) {
@@ -449,10 +438,8 @@ func TestWaitIndexRetainsEditsOnlyWhileScanIsIncomplete(t *testing.T) {
 	}
 }
 
-// Compare with a full list before truncating. Shuffle delivery order,
-// change versions and alternate complete and interrupted scans.
 func TestWaitReportMatchesFullList(t *testing.T) {
-	// Exercise list-only marks, and transitions to and from indexed marks.
+
 	for _, limit := range []int{7, 16} {
 		t.Run(fmt.Sprint(limit), func(t *testing.T) {
 			old := MaxReportedKeys
@@ -511,8 +498,7 @@ func checkWaitReportAgainstList(t *testing.T) {
 		if !slices.Equal(next.order, prior) || cap(next.order) != len(prior) {
 			t.Fatalf("step %d: got %v cap %d, want %v", step, next.order, cap(next.order), prior)
 		}
-		// Check the index directly. A replay in the same order can
-		// bypass it, and a partial scan can retain several versions.
+
 		for i, id := range prior {
 			if pos := next.find(id); pos != i {
 				t.Fatalf("step %d: %v at %d, want %d", step, id, pos, i)
@@ -528,8 +514,6 @@ func checkWaitReportAgainstList(t *testing.T) {
 	}
 }
 
-// A watcher can outlive the daemon. Its last batch must still match
-// after an upgrade, including the separators and the order of edits.
 func TestWaitFingerprintEncoding(t *testing.T) {
 	entries := []waitItem{testWaitItem("one", "original"), testWaitItem("two", "edited")}
 	for n, encoded := range []string{"", "one\x00original\x01", "one\x00original\x01two\x00edited\x01"} {
@@ -540,8 +524,6 @@ func TestWaitFingerprintEncoding(t *testing.T) {
 	}
 }
 
-// An interrupted scan retains older marks from streams it could not
-// reach. Adding c evicts a, even though the visible pair fits the limit.
 func TestWaitDoesNotRepeatUnchangedPartialBacklog(t *testing.T) {
 	old := MaxReportedKeys
 	MaxReportedKeys = 2
@@ -576,16 +558,13 @@ func TestWaitDoesNotRepeatUnchangedPartialBacklog(t *testing.T) {
 		t.Fatalf("unchanged partial scan reported %d messages again", r.count)
 	}
 	c.version = "edited"
-	// The edit breaks the fingerprint match. Both the evicted a and the
-	// new version of c are fresh against the retained index.
+
 	edited := []waitItem{a, c}
 	if r := scan(edited); r.count != 2 || r.nextSet(edited, true).order[1] != reportedID(&c) {
 		t.Fatal("missed the edit")
 	}
 }
 
-// A second CLI can finish its handoff while this one walks the room.
-// Its commit must suppress the message before the second adapter runs.
 func TestMarkedWaitObservesCommitDuringScan(t *testing.T) {
 	e := newSurf(t)
 	a, b := e.agent("alice"), e.agent("bob")
@@ -603,8 +582,6 @@ func TestMarkedWaitObservesCommitDuringScan(t *testing.T) {
 	}
 }
 
-// Compare the marked view with a full inbox across rooms. After an edit
-// the newest fresh message can be older than all the other matches.
 func TestMarkedWaitMatchesFullInboxAcrossRoomsAndEdits(t *testing.T) {
 	e := newSurf(t)
 	ctx := t.Context()
@@ -742,8 +719,6 @@ func TestSignalBatchTracksAllMatchingVersions(t *testing.T) {
 	}
 }
 
-// Confirm the first page after the watcher has read both messages, but
-// before it starts sleeping. The second message must beat the short wait.
 func TestGroupRechecksWhenPriorPageIsConfirmed(t *testing.T) {
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -837,8 +812,6 @@ func checkGroupedConfirmations(t *testing.T, prior *reportedSet) {
 	}
 }
 
-// Confirm pages from another call. A partial confirmation still leaves
-// overlap. The empty filtered follow-up lets the watcher look again.
 func TestGroupedWaitRechecksUntilOverlapClears(t *testing.T) {
 	e := newSurf(t)
 	a, b := e.agent("alice"), e.agent("bob")
@@ -912,8 +885,6 @@ func TestCanceledGroupingRemovesConfirmationListener(t *testing.T) {
 	}
 }
 
-// Ack can clear the last overlapping message before the watcher begins
-// its pause. The CLI and MCP need not supply the current version.
 func TestGroupedWaitRechecksAfterHandlingEdit(t *testing.T) {
 	e := newSurf(t)
 	a, b := e.agent("alice"), e.agent("bob")
@@ -979,9 +950,6 @@ func TestOnlyNewHandlingOfReportedVersionInterruptsGrouping(t *testing.T) {
 	}
 }
 
-// A quiet watcher needs only the inbox wake. Restore the confirmation
-// listener before scanning the arrival, even if the reader is faster
-// than the watcher can enter its grouping pause.
 func TestGroupedWaitDropsIdleListenerAndRearmsBeforeScan(t *testing.T) {
 	e := newSurf(t)
 	a, b := e.agent("alice"), e.agent("bob")
@@ -1040,8 +1008,7 @@ func TestWaitSharesReportsWhenSenderLabelAlreadyCoversMachine(t *testing.T) {
 	check(2, true, alice, "alice", carol)
 	check(0, false, carol, "alice")
 	check(0, true, "alice", carol, alice)
-	// A machine-specific wait remains distinct even if the label
-	// currently has just one sender. Other machines may join later.
+
 	check(2, true, alice, carol)
 	e.send(SendInput{Agent: alice, Text: "ready: three", To: []string{bob}})
 	check(1, false, "alice", carol)

@@ -12,12 +12,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Tests for the findings of the review of the attachments mechanism
-// (fix-files-a): each fails without its fix.
-
-// TestAResponseInProgressStopsWhenItsTextExpiresByTheClock (finding 1):
-// nothing is committed, only the clock moves; the next read is refused.
-// Requirements: L1, T5
 func TestAResponseInProgressStopsWhenItsTextExpiresByTheClock(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -38,9 +32,6 @@ func TestAResponseInProgressStopsWhenItsTextExpiresByTheClock(t *testing.T) {
 	}
 }
 
-// TestAnUploadInProgressStopsWhenTheWantEnds (finding 1, PUT): the
-// upload's body is checked before every read, not only between chunks.
-// Requirements: L1, T5
 func TestAnUploadInProgressStopsWhenTheWantEnds(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -48,7 +39,7 @@ func TestAnUploadInProgressStopsWhenTheWantEnds(t *testing.T) {
 	room := fileRoom(t, a, b)
 	msg, _ := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", "upload me"))
 	a.pullAll(room, b)
-	b.tickFiles() // b wants the list from a
+	b.tickFiles()
 	var w store.FileWant
 	_ = b.st.View(context.Background(), func(rd *store.Reader) (err error) {
 		ws, err := rd.FileWants(room)
@@ -58,7 +49,7 @@ func TestAnUploadInProgressStopsWhenTheWantEnds(t *testing.T) {
 		return err
 	})
 	man := a.manifestBytes(room, msg)
-	// the want ends (here: it is dropped) after the upload's headers were checked
+
 	body := &hookReader{data: man, before: func() { _ = b.st.DropWant(context.Background(), room, msg, w.SHA384) }}
 	if _, err := b.f.ServePut(context.Background(), a.id, FilePut{Room: room, Msg: msg, SHA384: w.SHA384,
 		Length: int64(len(man)), Total: int64(len(man))}, body); err != ErrNotHeldFile {
@@ -69,7 +60,6 @@ func TestAnUploadInProgressStopsWhenTheWantEnds(t *testing.T) {
 	}
 }
 
-// hookReader runs before once, at its first read.
 type hookReader struct {
 	data   []byte
 	before func()
@@ -99,10 +89,6 @@ func (n *fnode) manifestBytes(room, msg string) []byte {
 	return out
 }
 
-// TestARefusalOfAMessageThePeerMayNotReadLooksUpNoAttachment (finding 7):
-// for a member without history, a known message with files and an unknown
-// one are refused before any attachment row is read.
-// Requirements: L1, T3
 func TestARefusalOfAMessageThePeerMayNotReadLooksUpNoAttachment(t *testing.T) {
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
@@ -120,8 +106,6 @@ func TestARefusalOfAMessageThePeerMayNotReadLooksUpNoAttachment(t *testing.T) {
 	}
 }
 
-// TestAnApprovalAfterTheRequestExpiredPublishesNothing (finding 9).
-// Requirements: L1, P3
 func TestAnApprovalAfterTheRequestExpiredPublishesNothing(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -131,7 +115,7 @@ func TestAnApprovalAfterTheRequestExpiredPublishesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	*a.clock = a.clock.Add(core.StagingLife + time.Minute) // no sweep has run
+	*a.clock = a.clock.Add(core.StagingLife + time.Minute)
 	c, err := a.f.ApproveSend(context.Background(), res.Request, res.Terms)
 	if err != nil || c.State == store.RequestApproved {
 		t.Fatalf("%+v %v", c, err)
@@ -141,8 +125,6 @@ func TestAnApprovalAfterTheRequestExpiredPublishesNothing(t *testing.T) {
 	}
 }
 
-// TestAStagedSendOverTheBudgetIsRefusedBeforeAByteIsCopied (finding 9).
-// Requirements: L1
 func TestAStagedSendOverTheBudgetIsRefusedBeforeAByteIsCopied(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -151,17 +133,13 @@ func TestAStagedSendOverTheBudgetIsRefusedBeforeAByteIsCopied(t *testing.T) {
 	_, err := a.f.RequestSend(context.Background(), FileSend{Draft: Draft{Room: room, Agent: "alice", Text: "big"},
 		Files: []string{writeSource(t, "x.txt", "more than ten bytes")}})
 	var ue *UserError
-	// D107: the code is the one a staging refusal has always carried
-	// through a surface (invalid_request); the words say the reason and
-	// how much of how much is used.
+
 	if !errors.As(err, &ue) || ue.CodeOf() != ErrorInvalid ||
 		!strings.Contains(ue.Msg, "not enough space for files") || !strings.Contains(ue.Msg, "19 bytes") {
 		t.Fatalf("over the budget: %v", err)
 	}
 }
 
-// TestFileTransfersShareOneCapAcrossBothDirections (finding 10).
-// Requirements: L1
 func TestFileTransfersShareOneCapAcrossBothDirections(t *testing.T) {
 	tr := newTransfers(core.FileTransfers)
 	for i := 0; i < core.FileTransfers; i++ {

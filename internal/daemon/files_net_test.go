@@ -12,28 +12,14 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// These run real daemons over pinned mutual TLS on loopback, with real
-// pull holds and the daemon's own file tick (a minute), for the three
-// rows of DESIGN 12 where a machine only dials out. The in-memory network
-// drives pulls and ticks by hand, so it cannot see that a list or a want
-// waits for the next tick or for a held pull to time out; these give each
-// step a deadline well under a minute.
-
-// fileDeadline is how long a list or a file may take to arrive. The file
-// tick is a minute and a held pull lasts up to a minute, so code that
-// waits for either misses it.
 const fileDeadline = 25 * time.Second
 
-// newOutbound starts a machine that only dials out from its first start.
 func newOutbound(t *testing.T, name string) *machine {
 	m := newMachineWith(t, name, nil)
 	m.setNet(node.NetworkOutbound)
 	return m
 }
 
-// sendFile has agent on m send text to room with one file holding data,
-// approved with the terms the person was shown, and returns the message
-// id and the file's sha256.
 func sendFile(t *testing.T, m *machine, agent, room, name, data string) (string, string) {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), name)
@@ -47,7 +33,6 @@ func sendFile(t *testing.T, m *machine, agent, room, name, data string) (string,
 	return w.Message, core.SHA384Hex([]byte(data))
 }
 
-// within retries cond until it holds or d passes.
 func within(t *testing.T, d time.Duration, what string, cond func() bool) {
 	t.Helper()
 	for deadline := time.Now().Add(d); !cond(); {
@@ -58,9 +43,6 @@ func within(t *testing.T, d time.Duration, what string, cond func() bool) {
 	}
 }
 
-// listArrives waits for reader's history to show msg with its one file
-// listed, then has agent (shown it by that view) fetch it, waiting as the
-// CLI does, and checks the copy holds exactly data.
 func listArrives(t *testing.T, reader *machine, agent, room, msg, sha, data string) {
 	t.Helper()
 	start := time.Now()
@@ -80,11 +62,6 @@ func listArrives(t *testing.T, reader *machine, agent, room, msg, sha, data stri
 	}
 }
 
-// Row "author only dials out, reader listens": the reader cannot dial the
-// author, so the list and then the file travel as wants in its answers to
-// the author's pulls and come back as uploads.
-//
-// Requirements: L1, N1
 func TestAListenerGetsTheListAndTheFileFromAnAuthorThatOnlyDialsOut(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts daemons")
@@ -99,10 +76,6 @@ func TestAListenerGetsTheListAndTheFileFromAnAuthorThatOnlyDialsOut(t *testing.T
 	listArrives(t, a, ann, room, msg, sha, data)
 }
 
-// Row "author listens, reader only dials out": the reader fetches the list
-// and the file from the author after the pull that brought the header.
-//
-// Requirements: L1, N1
 func TestAReaderThatOnlyDialsOutGetsTheListAndTheFileFromAListeningAuthor(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts daemons")
@@ -117,11 +90,6 @@ func TestAReaderThatOnlyDialsOutGetsTheListAndTheFileFromAListeningAuthor(t *tes
 	listArrives(t, b, bea, room, msg, sha, data)
 }
 
-// Row "author and reader both only dial out, one member listens": the
-// listener gets the list as a reader itself and carries the file; the
-// reader gets both from it.
-//
-// Requirements: L1, N1
 func TestTwoMachinesThatOnlyDialOutShareAFileThroughTheMemberThatListensAndCarries(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts daemons")

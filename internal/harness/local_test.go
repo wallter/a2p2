@@ -10,8 +10,6 @@ import (
 	"testing"
 )
 
-// The harnesses whose configuration file a2p2 edits itself: OpenCode,
-// Hermes Agent and Pi (config.go).
 var fileNames = Names[len(hookNames):]
 
 func adapterPath(t *testing.T, name string, o Options) string {
@@ -54,8 +52,6 @@ display:
 `
 )
 
-// seedFile fills a home with the user's own configuration for a harness,
-// next to (or in) the file a2p2 edits.
 func seedFile(t *testing.T, name string, o Options) {
 	t.Helper()
 	switch name {
@@ -69,10 +65,6 @@ func seedFile(t *testing.T, name string, o Options) {
 	}
 }
 
-// I2 for the three file adapters: after two installs and an uninstall,
-// every file and directory of the home is as it was, whether the home was
-// empty or held the user's own configuration. For OpenCode the harness
-// itself adds "$schema" to a config file in between, as 1.18.30 does.
 func TestFileAdapterUninstallLeavesTheWholeHomeAsItWasBeforeInstall(t *testing.T) {
 	for _, name := range fileNames {
 		for _, seeded := range []bool{false, true} {
@@ -116,9 +108,6 @@ func TestFileAdapterUninstallLeavesTheWholeHomeAsItWasBeforeInstall(t *testing.T
 	}
 }
 
-// OpenCode: install sets exactly mcp.a2p2 in opencode.json and keeps every
-// other key; the user's opencode.jsonc is never written; a file that is
-// not plain JSON is refused untouched; a stale entry is replaced.
 func TestOpenCodeInstallSetsOnlyItsOwnServer(t *testing.T) {
 	o, _ := setup(t)
 	seedFile(t, "opencode", o)
@@ -157,9 +146,6 @@ func TestOpenCodeInstallSetsOnlyItsOwnServer(t *testing.T) {
 	}
 }
 
-// Hermes: the a2p2 entry goes under the existing block-style mcp_servers
-// with that block's indentation, a stale one is replaced, everything else
-// keeps its bytes, and layouts a2p2 cannot edit as text are refused.
 func TestHermesInstallEditsOnlyItsEntryInConfigYAML(t *testing.T) {
 	o, _ := setup(t)
 	p := adapterPath(t, "hermes", o)
@@ -175,7 +161,7 @@ func TestHermesInstallEditsOnlyItsEntryInConfigYAML(t *testing.T) {
 	if ok, cmd, err := hermesFind(o); !ok || cmd != "/opt/a2p2" || err != nil {
 		t.Fatalf("find: %v %q %v", ok, cmd, err)
 	}
-	// Hermes rewrote the file in its own style, with an old binary.
+
 	stale := "model:\n  default: x\nmcp_servers:\n  a2p2:\n    command: /old/a2p2\n    args:\n    - mcp\n  github:\n    command: npx\n"
 	writeFile(t, p, stale)
 	if _, err := Install("hermes", o); err != nil {
@@ -231,8 +217,6 @@ func TestHermesInstallEditsOnlyItsEntryInConfigYAML(t *testing.T) {
 	}
 }
 
-// Pi: the skill names the binary and the CLI commands, a SKILL.md a2p2 did
-// not write is refused, and nothing else is written.
 func TestPiInstallWritesOnlyItsSkill(t *testing.T) {
 	o, _ := setup(t)
 	o.Binary = "/opt/my tools/a2p2"
@@ -294,9 +278,6 @@ func TestFileAdapterDryRunAndMissingCLI(t *testing.T) {
 	}
 }
 
-// Doctor reports each of the three as not connected, connected, or
-// pointing at another binary; for OpenCode it also reads an entry the
-// user put in opencode.jsonc, comments and trailing commas included.
 func TestDoctorChecksTheFileAdapters(t *testing.T) {
 	o, _ := setup(t)
 	o.LookPath = func(f string) (string, error) {
@@ -350,7 +331,6 @@ func TestDoctorChecksTheFileAdapters(t *testing.T) {
 	}
 }
 
-// Requirements: I1
 func TestDoctorRequiresACommandInFileRegistrations(t *testing.T) {
 	for _, tc := range []struct{ name, body string }{
 		{"opencode", `{"mcp":{"a2p2":{"type":"local","command":[]}}}`},
@@ -375,7 +355,6 @@ func TestDoctorRequiresACommandInFileRegistrations(t *testing.T) {
 	}
 }
 
-// Requirements: I1
 func TestDoctorChecksMCPLaunchWithoutRunningIt(t *testing.T) {
 	for _, tc := range []struct{ name, body, want string }{
 		{"claude", `{"mcpServers":{"a2p2":{"args":["mcp"]}}}`, "command"},

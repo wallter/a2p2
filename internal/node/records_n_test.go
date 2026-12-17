@@ -1,10 +1,5 @@
 package node
 
-// Tests of the records group of the 2026-11-25 security review: a
-// replaced message is marked edited in the node's views (F30), a handled
-// report or a reply is tied to the text the agent was shown (F67), and
-// receipts are kept only for the room generation the read saw (F70).
-
 import (
 	"context"
 	"errors"
@@ -26,9 +21,6 @@ func editedOf(t *testing.T, what string, es []Entry, id string) bool {
 	return false
 }
 
-// F30: the author replaced a question after it was answered, and thread,
-// branch and history showed the new text above the answer as if it was
-// the text answered, with nothing to tell them apart.
 func TestThreadBranchAndHistoryMarkAMessageReplacedAfterItsReply(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
@@ -56,10 +48,6 @@ func TestThreadBranchAndHistoryMarkAMessageReplacedAfterItsReply(t *testing.T) {
 	}
 }
 
-// [D109] A replace returns the id the message keeps — the one readers see
-// and later commands name — not the replacing record's id; a new message's
-// is its own. --replaces and --reply-to take the id readers see; the
-// replacing record's id is refused (it is not a message).
 func TestAReplaceReturnsTheIdTheMessageKeepsReadersSee(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
@@ -72,34 +60,32 @@ func TestAReplaceReturnsTheIdTheMessageKeepsReadersSee(t *testing.T) {
 	if s.Message != m.ID || s.ID == m.ID {
 		t.Fatalf("replace: kept %s, record %s, want kept %s", s.Message, s.ID, m.ID)
 	}
-	// readers see the original's id
+
 	hist, err := e.s.History(ctx, "", "", "", 0)
 	if err != nil || len(hist) != 1 || hist[0].ID != m.ID || hist[0].Record == s.ID {
 		t.Fatalf("history: %+v %v", hist, err)
 	}
-	// --reply-to takes the id readers see, the original's
+
 	r := e.send(SendInput{Agent: alice, Text: "reply", ReplyTo: m.ID})
 	th, err := e.s.Thread(ctx, alice, m.ID, "")
 	if err != nil || len(th) != 2 || th[1].ID != r.ID || th[1].Parent != m.ID {
 		t.Fatalf("reply to the message id: thread %+v %v", th, err)
 	}
-	// ... not the replacing record's: it is not a message
+
 	if _, err := e.s.Send(ctx, SendInput{Agent: alice, Text: "no", ReplyTo: s.ID}); !errors.Is(err, ErrNotHeld) {
 		t.Fatalf("reply to the record id: %v", err)
 	}
-	// a further replace names the message, by the id it keeps
+
 	s2 := e.send(SendInput{Agent: alice, Text: "v3", Replaces: m.ID})
 	if s2.Message != m.ID {
 		t.Fatalf("a further replace: kept %s, want %s", s2.Message, m.ID)
 	}
-	// ... and not by a replacing record's id
+
 	if _, err := e.s.Send(ctx, SendInput{Agent: alice, Text: "no", Replaces: s.ID}); !errors.Is(err, ErrNotAllowed) {
 		t.Fatalf("replace of the record id: %v", err)
 	}
 }
 
-// The honest case: a message never replaced is not marked, in the inbox
-// or in its thread, and a replaced one shown fresh in an inbox is.
 func TestAMessageNeverReplacedIsNotMarkedEditedAndOneShownFreshAfterAReplacementIs(t *testing.T) {
 	r := newRig(t)
 	plain := r.send("alice", Draft{To: r.to("bob"), Text: "plain"})
@@ -118,10 +104,6 @@ func TestAMessageNeverReplacedIsNotMarkedEditedAndOneShownFreshAfterAReplacement
 	}
 }
 
-// F67: bob was shown "May I delete the staging database?"; its author
-// then replaced it with "...the production database?". Bob's handled
-// report and his reply to the version shown went through, so they read
-// as answers to text he never saw.
 func TestAHandledReportOrReplyToAVersionReplacedSinceTheReadIsRefused(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
@@ -138,7 +120,7 @@ func TestAHandledReportOrReplyToAVersionReplacedSinceTheReadIsRefused(t *testing
 	if !errors.Is(err, ErrReplyTextChanged) {
 		t.Fatalf("reply to the version shown before the replacement: %v, want %v", err, ErrReplyTextChanged)
 	}
-	// Confirmed from the inbox, then replaced: the same.
+
 	q2 := r.send("alice", Draft{To: r.to("bob"), Text: "May I read the logs?"})
 	r.read("bob")
 	r.tick()
@@ -150,9 +132,6 @@ func TestAHandledReportOrReplyToAVersionReplacedSinceTheReadIsRefused(t *testing
 	}
 }
 
-// The honest case: once the new text is shown, the report and the reply
-// go through. (A reply without a version is checked as Handled is since
-// the second review: records_n2_test.go.)
 func TestAHandledReportOrReplyAfterTheNewTextIsShownGoesThrough(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
@@ -173,7 +152,7 @@ func TestAHandledReportOrReplyAfterTheNewTextIsShownGoesThrough(t *testing.T) {
 	if _, err := r.m.Send(ctx, Draft{Room: mRoom, Agent: "bob", Text: "yes", ReplyTo: q, ReplyVersion: v1.ID}); err != nil {
 		t.Fatalf("reply to the version shown: %v", err)
 	}
-	// A message never replaced: handled after a read, as before.
+
 	m := r.send("alice", Draft{To: r.to("bob"), Text: "plain"})
 	r.inbox("bob")
 	if _, err := r.m.Handled(ctx, mRoom, "bob", m, ""); err != nil {
@@ -181,10 +160,6 @@ func TestAHandledReportOrReplyAfterTheNewTextIsShownGoesThrough(t *testing.T) {
 	}
 }
 
-// F70: the receipts of an inbox read are written after it, in their own
-// transaction. Entries carry the room's generation the read saw, and a
-// receipt is written only while the room is still at it, so a read from
-// before a leave and a rejoin cannot let Seen confirm in the new one.
 func TestReceiptsOfAReadAreKeptOnlyForTheGenerationItSaw(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
@@ -194,14 +169,14 @@ func TestReceiptsOfAReadAreKeptOnlyForTheGenerationItSaw(t *testing.T) {
 		t.Fatalf("inbox %+v %v: want one entry with its generation", v.Entries, err)
 	}
 	stale := append([]Entry(nil), v.Entries...)
-	stale[0].gen++ // as if the room was left and joined again since the read
+	stale[0].gen++
 	if err := r.m.Showed(ctx, mRoom, "bob", stale, true); err != nil {
 		t.Fatal(err)
 	}
 	if res := r.confirm("bob", v.Entries); res[0].Confirmed || res[0].Reason != SeenNotShown {
 		t.Fatalf("seen after receipts of another generation: %+v, want %s", res[0], SeenNotShown)
 	}
-	// The honest case: the read's own generation keeps its receipts.
+
 	if err := r.m.Showed(ctx, mRoom, "bob", v.Entries, true); err != nil {
 		t.Fatal(err)
 	}
@@ -210,11 +185,6 @@ func TestReceiptsOfAReadAreKeptOnlyForTheGenerationItSaw(t *testing.T) {
 	}
 }
 
-// F67: a replacement whose header arrived without its text made the inbox
-// and the thread wait, yet a handled report or a reply naming the old
-// version went through, as answers to text that was already replaced.
-// Both wait like the views, and go through once the text is repaired and
-// shown.
 func TestAHandledReportOrReplyWaitsForAReplacementWhoseTextIsMissingUntilItIsRepairedAndShown(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
@@ -238,7 +208,7 @@ func TestAHandledReportOrReplyWaitsForAReplacementWhoseTextIsMissingUntilItIsRep
 	if _, err := r.m.Send(ctx, Draft{Room: mRoom, Agent: "bob", Text: "yes", ReplyTo: q, ReplyVersion: shown[0].Version}); !errors.Is(err, ErrReplyTextPending) {
 		t.Fatalf("reply while the replacement's text is missing: %v, want %v", err, ErrReplyTextPending)
 	}
-	// The text arrives: still refused until a read shows it.
+
 	full, err := rec.Verified(testKeys)
 	if err != nil {
 		t.Fatal(err)
@@ -261,10 +231,6 @@ func TestAHandledReportOrReplyWaitsForAReplacementWhoseTextIsMissingUntilItIsRep
 	}
 }
 
-// F67: once the first text expired, the check was skipped, although the
-// inbox still showed the live replacement, so a handled report went
-// through for a reader shown only the first text. A withdrawn message,
-// and an expired one never replaced, are reported as before.
 func TestAHandledReportOfAnExpiredMessageNeedsItsLiveReplacementShown(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
@@ -279,7 +245,7 @@ func TestAHandledReportOfAnExpiredMessageNeedsItsLiveReplacementShown(t *testing
 	if _, err := r.m.Withdraw(ctx, mRoom, "alice", gone); err != nil {
 		t.Fatal(err)
 	}
-	r.now = r.now.Add(2 * time.Hour) // the first texts expire, the replacement is live
+	r.now = r.now.Add(2 * time.Hour)
 	if _, err := r.m.Handled(ctx, mRoom, "bob", q, ""); !errors.Is(err, ErrAckTextChanged) {
 		t.Fatalf("handled with only the expired text shown: %v, want %v", err, ErrAckTextChanged)
 	}
@@ -294,10 +260,6 @@ func TestAHandledReportOfAnExpiredMessageNeedsItsLiveReplacementShown(t *testing
 		t.Fatalf("handled once the replacement was shown: %v", err)
 	}
 
-	// A reader that listed the message without confirming it, or read it
-	// in its thread, is shown only the expired notice by every view: the
-	// inbox shows the replace notice only after a confirmed read. The
-	// version is then not checked, or no read could clear the refusal.
 	r = newRig(t)
 	q = r.send("alice", Draft{To: r.to("bob"), Text: "v0"})
 	r.inbox("bob")

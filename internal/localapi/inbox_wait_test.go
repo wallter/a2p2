@@ -10,9 +10,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// D117 through the local API: the new request fields, the unchanged answer
-// keys, and listening in status and on the agent board.
-
 func TestInboxRequestFiltersAndKeepsTheAnswerKeys(t *testing.T) {
 	a, _ := newPair(t)
 	alice := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "alice", Cwd: "/w/a"}).ID
@@ -43,8 +40,7 @@ func TestInboxRequestFiltersAndKeepsTheAnswerKeys(t *testing.T) {
 		}
 	}
 	userError(t, a.c, "inbox_wait", InboxReq{Agent: bob, After: "0123456789abcdef0123456789abcdef"})
-	// The plain route takes none of the options, so an older daemon that
-	// lacks inbox_wait cannot be mistaken for one that applies them.
+
 	userError(t, a.c, "inbox", InboxReq{Agent: bob, First: []string{"DONE"}})
 }
 

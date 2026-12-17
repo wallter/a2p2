@@ -9,8 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
-// D108: in the local room, which holds only this machine's agents, a plain
-// label means this machine's agent, held until it registers.
 func TestABareLabelInTheLocalRoomMeansThisMachinesAgentNotYetRegistered(t *testing.T) {
 	p := surfacetest.NewPair(t)
 	ctx := t.Context()
@@ -27,7 +25,6 @@ func TestABareLabelInTheLocalRoomMeansThisMachinesAgentNotYetRegistered(t *testi
 	}
 }
 
-// The same agent written both ways in one send counts once.
 func TestTheSameLocalAgentWrittenBothWaysCountsOnce(t *testing.T) {
 	p := surfacetest.NewPair(t)
 	ctx := t.Context()
@@ -41,8 +38,6 @@ func TestTheSameLocalAgentWrittenBothWaysCountsOnce(t *testing.T) {
 	}
 }
 
-// A shared room with one member is not the local room: an unknown bare
-// label is still refused there.
 func TestASharedRoomWithOnlyThisMachineStillRefusesAnUnknownBareLabel(t *testing.T) {
 	p := surfacetest.NewPair(t)
 	ctx := t.Context()
@@ -60,8 +55,6 @@ func TestASharedRoomWithOnlyThisMachineStillRefusesAnUnknownBareLabel(t *testing
 	}
 }
 
-// A label of 57 to 64 bytes registers shortened (core.CleanLabel), so it
-// keeps the resolution it had: it is not taken as written.
 func TestLabelsThatRegisterUnderAnotherFormKeepTheirResolutionInTheLocalRoom(t *testing.T) {
 	p := surfacetest.NewPair(t)
 	ctx := t.Context()

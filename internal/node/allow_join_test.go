@@ -9,12 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Two machines with networking off are connected by what agents do after
-// the two permissions, with no call a person makes: the room side listens
-// on the address shown, the joining side on none, the invite of a room of
-// one is for a member, and exactly one entry, an add, is signed.
-//
-// Requirements: P3
 func TestAllowSetupConnectsTwoMachinesWithNobodyPresent(t *testing.T) {
 	_, _, a, b, room := allowPair(t)
 	pa, pb := ready(t, a, b, room)
@@ -54,9 +48,6 @@ func TestAllowSetupConnectsTwoMachinesWithNobodyPresent(t *testing.T) {
 	}
 }
 
-// Test 1 of the review: a stranger opens a valid invite first. It is
-// refused as with a wrong secret, the invite stays unbound and the place
-// free, the refusal is recorded with its id, and the named machine joins.
 func TestAllowStrangerOpeningTheInviteFirstCannotUseItUp(t *testing.T) {
 	clock, jn, a, b, room := allowPair(t)
 	pa, _ := ready(t, a, b, room)
@@ -79,8 +70,6 @@ func TestAllowStrangerOpeningTheInviteFirstCannotUseItUp(t *testing.T) {
 	wantNodes(t, "members", a.state(room).Members, a.id, b.id)
 }
 
-// The daemon, not only the command, refuses a permission for longer than
-// an hour without the id, and one that was not shown as it is given.
 func TestAllowLongerThanAnHourNeedsTheIDInTheDaemon(t *testing.T) {
 	_, _, a, b, room := allowPair(t)
 	ctx := context.Background()
@@ -103,9 +92,6 @@ func TestAllowLongerThanAnHourNeedsTheIDInTheDaemon(t *testing.T) {
 	}
 }
 
-// Test 2 of the review: an invite of another admin is refused before
-// anything is dialled, and one of the right admin for an admin, with
-// history, before it is accepted. The place stays free.
 func TestAllowJoinRefusesAnotherAdminsInviteBeforeDialling(t *testing.T) {
 	clock, jn, a, b, room := allowPair(t)
 	_, pb := ready(t, a, b, room)
@@ -129,9 +115,6 @@ func TestAllowJoinRefusesAnotherAdminsInviteBeforeDialling(t *testing.T) {
 	}
 }
 
-// Test 3 of the review, its second half: an admin invite, an ordinary one
-// (made before the permission as well as after) and a rejoin wait for the
-// person although a permission is open, and leave the place free.
 func TestAllowLeavesOtherJoinsToThePerson(t *testing.T) {
 	clock, jn, a, b, room := allowPair(t)
 	ctx := context.Background()

@@ -16,7 +16,7 @@ func TestTraceReportsCurrentTextAfterAnEditExpires(t *testing.T) {
 	e.restart()
 	a, b := e.agent("alice"), e.agent("bob")
 	msg := e.send(SendInput{Agent: a, Text: "original", To: []string{b}})
-	// An earlier clock on the edit makes it expire before the original.
+
 	now = now.Add(-time.Hour)
 	e.send(SendInput{Agent: a, Replaces: msg.ID, Text: "edited"})
 	now = now.Add(store.Retention + time.Minute)
@@ -143,8 +143,6 @@ func TestTraceDecodesOnlyTargetAndReferences(t *testing.T) {
 	check(2)
 }
 
-// Keep the target fixed while 128 other author epochs share its room.
-// All records are signed and stored before the timed lookups.
 func BenchmarkTraceManyStreams(b *testing.B) {
 	e := newSurf(b)
 	m := e.send(SendInput{Agent: e.agent("alice"), Text: "original"})
@@ -181,8 +179,6 @@ func BenchmarkTraceText(b *testing.B) {
 	}
 }
 
-// A4, L1. A text-only original does not rule out a later attachment.
-// Trace must follow the winning version, even when the file is still held.
 func TestTraceFollowsAttachmentsAddedAndRemovedByEdits(t *testing.T) {
 	ctx := t.Context()
 	ns := filesNet(t, "a", "b")
@@ -212,7 +208,7 @@ func TestTraceFollowsAttachmentsAddedAndRemovedByEdits(t *testing.T) {
 	if r := a.ask(room, msg, writeSource(t, "report.txt", "done")); r.State != RequestSent || r.Message != msg {
 		t.Fatalf("attach: %+v", r)
 	}
-	// A trace with attachments must still read the peer's copy report.
+
 	b := ns[1]
 	b.pullAll(room, a)
 	a.pullAll(room, b)
@@ -258,8 +254,6 @@ func BenchmarkTraceRecipients(b *testing.B) {
 	}
 }
 
-// A first read of an edited message uses the original key. Later
-// replacement notices have their own keys. Only the winning version counts.
 func TestTraceFollowsEditReceipts(t *testing.T) {
 	e := newSurf(t)
 	author, reader := e.agent("author"), e.agent("reader")

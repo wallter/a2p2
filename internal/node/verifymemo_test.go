@@ -7,12 +7,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// An offer built from a stale summary gives the peer records it already
-// holds, here its own: they are placed as held without a second full
-// signature check (D85). A copy with a changed signature is still checked
-// and refused (core, TestARecordWithAChangedSignatureIsRefusedAfterItsGoodCopyVerified).
-// Counts, not time.
-// Requirements: PROTOCOL section 2 G1, D85
 func TestRecordsOfferedBackToTheirAuthorAreNotCheckedInFullAgain(t *testing.T) {
 	clock := lclock()
 	net := newMemNet()
@@ -41,7 +35,7 @@ func TestRecordsOfferedBackToTheirAuthorAreNotCheckedInFullAgain(t *testing.T) {
 	if st.Offered != n {
 		t.Fatalf("c should offer a its own %d records on a stale summary: %+v", n, st)
 	}
-	// Without the memo a checks each of the n in full.
+
 	if c1-c0 != 0 || r1-r0 < n {
 		t.Fatalf("the offer back cost %d full checks and %d remembered, want none and at least %d", c1-c0, r1-r0, n)
 	}

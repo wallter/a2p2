@@ -1,10 +1,5 @@
 package node
 
-// D65 after the second review: the marks of where an author is reach
-// every surface that shows a message, an author or a handling report, and
-// a replaced message is shown under one label everywhere. These tests go
-// from records stored by another machine to what Surface returns.
-
 import (
 	"context"
 	"strings"
@@ -14,9 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// replacedBy has other's human send to victim's agent, the agent read it,
-// then editor (an agent of other, or human itself) replace it; it returns
-// the replaced notice and the thread entry of the message.
 func replacedBy(t *testing.T, editor string) (other, victim *lnode, notice, thread Entry) {
 	t.Helper()
 	ctx := context.Background()
@@ -66,11 +58,6 @@ func replacedBy(t *testing.T, editor string) (other, victim *lnode, notice, thre
 	return other, victim, notice, thread
 }
 
-// Any agent of the author's machine may replace a message (T2). Its
-// notice used to carry the editor's label and edited false, while the
-// thread showed the original label marked edited and did not name the
-// editor. Both now show the message's own label, marked edited, not
-// written here, and name the editor in ChangedBy.
 func TestAReplacementByAnotherAgentOfTheAuthorsMachineKeepsTheMessagesLabel(t *testing.T) {
 	other, _, notice, thread := replacedBy(t, "bot")
 	want := "human@" + short(other.id)
@@ -91,8 +78,6 @@ func TestAReplacementByAnotherAgentOfTheAuthorsMachineKeepsTheMessagesLabel(t *t
 	}
 }
 
-// The honest case: the author replaces its own message; the notice and
-// the thread agree as before, and the new text is shown as written.
 func TestAReplacementByItsAuthorIsShownAsEditedUnderItsLabel(t *testing.T) {
 	other, _, notice, thread := replacedBy(t, "human")
 	want := "human@" + short(other.id)
@@ -102,11 +87,6 @@ func TestAReplacementByItsAuthorIsShownAsEditedUnderItsLabel(t *testing.T) {
 	}
 }
 
-// trace used to write handlers with the short id only and say nothing of
-// the author. It now writes the author and each handler as entries do,
-// marked from the full key: another machine's human is not here, this
-// machine's agent is, and a short id another known machine shares is
-// written in full and marked.
 func TestTraceMarksTheAuthorAndEachHandlerFromTheFullKey(t *testing.T) {
 	ctx := context.Background()
 	other, victim, s, room, agent := sharedRoom(t, "team")
@@ -136,8 +116,6 @@ func TestTraceMarksTheAuthorAndEachHandlerFromTheFullKey(t *testing.T) {
 		t.Fatalf("trace handled %+v", tr.Handled)
 	}
 
-	// Another key with this machine's short id joins the member list:
-	// the handler is now written with the full key, and marked.
 	twin := victim.id[:8] + strings.Repeat("0", len(victim.id)-8)
 	st := victim.state(room)
 	st.Members = append(st.Members, twin)
@@ -154,8 +132,6 @@ func TestTraceMarksTheAuthorAndEachHandlerFromTheFullKey(t *testing.T) {
 	}
 }
 
-// The unread summary a hook reads says which senders are this machine,
-// from the full key: another machine's human is not among them.
 func TestUnreadSaysWhichSendersAreThisMachine(t *testing.T) {
 	ctx := context.Background()
 	other, victim, s, room, agent := sharedRoom(t, "team")
@@ -176,9 +152,6 @@ func TestUnreadSaysWhichSendersAreThisMachine(t *testing.T) {
 	}
 }
 
-// A question alert says where its author is. A question from human on
-// another machine is marked as that machine's person; one from an agent
-// of another machine carries no mark (the honest case, unchanged).
 func TestAQuestionAlertMarksAHumanOnAnotherMachine(t *testing.T) {
 	ctx := context.Background()
 	other, victim, s, room, _ := sharedRoom(t, "team")

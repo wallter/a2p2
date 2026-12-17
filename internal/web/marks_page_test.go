@@ -11,12 +11,6 @@ import (
 	"testing"
 )
 
-// Follow-ups of D65 and D62 on the page: authorMarks (static/app.js), the
-// words drawn beside a message's author, mark a human on another machine
-// as that machine's person and never as this machine's, mark what this
-// machine wrote, and mark a replaced text as edited. The function is run
-// as it is in app.js, in node; the stream and question cards draw its
-// words as plain text in the existing "mark" spans.
 func TestThePageMarksAnotherMachinesPersonThisMachineAndEdits(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("not run on Windows: the harness has not been tried there")
@@ -74,7 +68,7 @@ func TestThePageMarksAnotherMachinesPersonThisMachineAndEdits(t *testing.T) {
 		if g := got[2*i]; !slices.Equal(g, c.want) {
 			t.Errorf("%+v: marks %q, want %q", c.e, g, c.want)
 		}
-		// The card names the machine separately. Keep every other mark.
+
 		wantCard := c.want
 		if len(wantCard) > 0 && wantCard[0] == "this machine" {
 			wantCard = wantCard[1:]
@@ -83,8 +77,7 @@ func TestThePageMarksAnotherMachinesPersonThisMachineAndEdits(t *testing.T) {
 			t.Errorf("%+v: card marks %q, want %q", c.e, g, wantCard)
 		}
 	}
-	// The stream, the question cards (edited included) and the notices
-	// draw the marks.
+
 	for _, use := range []string{`for (const k of authorMarks(m)) meta.append(el("span", "mark", k));`, `const marks = authorMarks(m, false);`,
 		`for (const k of authorMarks(n)) line.append(" ", el("span", "mark", k));`} {
 		if !regexp.MustCompile(regexp.QuoteMeta(use)).Match(src) {

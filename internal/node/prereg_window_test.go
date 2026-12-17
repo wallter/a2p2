@@ -1,10 +1,5 @@
 package node
 
-// D73: a registration looks only at the newest store.RegisterWindow
-// records this machine holds, so the late agent's first reads are bounded
-// by the same window; a brief whose text is not here holds back only its
-// own stream, and one whose text expired is a notice that blocks nothing.
-
 import (
 	"context"
 	"crypto/sha256"
@@ -21,8 +16,6 @@ func preregPeer() *core.PrivateKey {
 	return derive(seed[:])
 }
 
-// chain puts records of peer's stream e1 from seq from to to, each with
-// the fields f gives it, and returns the id of the last.
 func (r *rig) chain(peer *core.PrivateKey, prev string, from, to int64, f func(n int64) core.RecordFields) string {
 	r.t.Helper()
 	for n := from; n <= to; n++ {
@@ -36,10 +29,6 @@ func (r *rig) chain(peer *core.PrivateKey, prev string, from, to int64, f func(n
 	return prev
 }
 
-// [U3, A2] A late agent whose brief is the oldest record of the window,
-// with the whole window after it room-wide history: its first inbox, a
-// level change and Skipped each decode about RegisterWindow records, not
-// the history before, and show only the brief.
 func TestALateAgentsFirstReadsDecodeAtMostTheRegistrationWindow(t *testing.T) {
 	if testing.Short() {
 		t.Skip("puts store.RegisterWindow records")
@@ -48,9 +37,7 @@ func TestALateAgentsFirstReadsDecodeAtMostTheRegistrationWindow(t *testing.T) {
 	ctx := context.Background()
 	peer := preregPeer()
 	n := int64(store.RegisterWindow)
-	// The first records go in for real, the brief among them; the rest of
-	// the window is bulk-filled (benchBulkFill): the test reads what the
-	// window decodes to, not the signatures of the rows behind it.
+
 	prev := r.chain(peer, "", 1, 2, func(i int64) core.RecordFields {
 		if i == 2 {
 			return core.RecordFields{Text: "brief", To: r.to("w1")}
@@ -100,12 +87,6 @@ func TestALateAgentsFirstReadsDecodeAtMostTheRegistrationWindow(t *testing.T) {
 	})
 }
 
-// [R7, D2] A brief whose text this machine does not hold yet, at the
-// position where the late agent's time begins in its author's stream,
-// holds back that stream alone, exactly as a missing text does after
-// registration: what other authors wrote is read now; the author's later
-// messages wait behind the brief and come with it when its text arrives.
-// The model agrees (TestABriefWhoseTextIsNotHereYetHoldsBackOnlyItsAuthorsStream).
 func TestABriefWhoseTextIsNotHereYetHoldsBackOnlyItsOwnStream(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()

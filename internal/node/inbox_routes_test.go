@@ -10,8 +10,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Each reader follows the same stream. Only its last message is for this
-// reader. Measure a repeated inbox walk, without moving the seen cursor.
 func BenchmarkInboxDirectGap(b *testing.B) {
 	for _, gap := range []int{0, 200, 1400, 4200} {
 		b.Run(fmt.Sprint(gap), func(b *testing.B) {
@@ -67,8 +65,7 @@ func TestWarmInboxSkipsOnlyOtherRecipients(t *testing.T) {
 	if warm := read(); !reflect.DeepEqual(cold, warm) || kept.Load() > walkBatch+2 {
 		t.Fatalf("warm walk decoded %d records and returned %v", kept.Load(), warm)
 	}
-	// A warm walk alone cannot grant a receipt, and the next listing
-	// must still load the winning version in its own transaction.
+
 	res, err := e.s.Seen(t.Context(), reader, []store.Read{{Key: cold[0].Key, Version: cold[0].Version}})
 	if err != nil || len(res) != 1 || res[0].Confirmed {
 		t.Fatalf("unlisted confirmation: %v %v", res, err)
@@ -133,8 +130,6 @@ func TestInboxRoutesRespectLinksGenerationsAndEviction(t *testing.T) {
 	}
 }
 
-// Cycle through rooms with separate streams. Each operation reads one room
-// after the reader has visited all rooms in that group.
 func BenchmarkInboxAcrossRooms(b *testing.B) {
 	e := newSurf(b)
 	sender, reader, other := e.agent("alice"), e.agent("reader"), e.agent("other")
@@ -171,8 +166,6 @@ func BenchmarkInboxAcrossRooms(b *testing.B) {
 	}
 }
 
-// Two rooms can use the same stream coordinates. No room should displace
-// another room's hints while there is capacity for both.
 func TestInboxRoutesShareCapacityAcrossRooms(t *testing.T) {
 	var c inboxRoutes
 	k := streamKey{"author", "epoch"}
@@ -194,8 +187,7 @@ func TestInboxRoutesShareCapacityAcrossRooms(t *testing.T) {
 			t.Fatalf("missing or incorrect destination for %s", v.room)
 		}
 	}
-	// The next insertion reuses a page. Its unwritten second position
-	// must be unknown, whichever page was chosen.
+
 	add(len(c.pages), 1)
 	if len(c.index) != len(c.pages) || c.skip(v, k, 1, "other") != 1 || c.skip(v, k, 2, "other") != 0 {
 		t.Fatal("overflow grew the index or retained the previous room's hint")
@@ -207,7 +199,6 @@ func TestInboxRoutesShareCapacityAcrossRooms(t *testing.T) {
 	}
 }
 
-// A matching checksum must leave the actual addressee check to the reader.
 func TestInboxRoutesReadBothLabelsOnChecksumCollision(t *testing.T) {
 	const a, b = "re25a812c48cf6247", "re1d1a330c1d4be3c"
 	if routeLabel(a) != routeLabel(b) || routeLabel(a) == 0 {
@@ -215,7 +206,7 @@ func TestInboxRoutesReadBothLabelsOnChecksumCollision(t *testing.T) {
 	}
 	e := newSurf(t)
 	sender, first, second := e.agent("sender"), e.agent(a), e.agent(b)
-	// The first stream record is always loaded separately.
+
 	e.send(SendInput{Agent: sender, To: []string{e.agent("other")}, Text: "start"})
 	msg := e.send(SendInput{Agent: sender, To: []string{first}, Text: "only for the first reader"})
 	onlyEntry(t, e.inbox(first), msg.ID)

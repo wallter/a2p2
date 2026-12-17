@@ -21,7 +21,6 @@ func TestLocalAPIBoundsSlowRequestBodyAndAllowsLongWait(t *testing.T) {
 	srv := httptest.NewServer(Handler(a.s, Info{Version: "t"}))
 	defer srv.Close()
 
-	// Raw TCP connection sending headers + partial JSON body and stalling.
 	c, err := net.Dial("tcp", srv.Listener.Addr().String())
 	if err != nil {
 		t.Fatal(err)
@@ -42,8 +41,6 @@ func TestLocalAPIBoundsSlowRequestBodyAndAllowsLongWait(t *testing.T) {
 		t.Fatalf("stalled body response: %d %q", resp.StatusCode, string(body))
 	}
 
-	// A normal call whose handler waits longer than localReadTimeout must succeed
-	// because the read deadline is cleared immediately after JSON decode.
 	reg := call[RegisterResp](t, a.c, "register", RegisterReq{Harness: "cli", Label: "waiter"})
 	start := time.Now()
 	var in InboxResp

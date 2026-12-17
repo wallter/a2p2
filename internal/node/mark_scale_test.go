@@ -7,9 +7,6 @@ import (
 	"testing"
 )
 
-// A broadcast reaches distinct watchers. A fast adapter accepts before
-// the next report, a slow adapter after every watcher has a token.
-// Requirements: A1
 func TestBroadcastReportsSurvive1400Watchers(t *testing.T) {
 	for _, timing := range []string{"immediate", "delayed"} {
 		t.Run(timing, func(t *testing.T) {
@@ -56,8 +53,6 @@ func TestBroadcastReportsSurvive1400Watchers(t *testing.T) {
 	}
 }
 
-// BenchmarkWaitMarkFanout measures just the report cache, once per
-// watcher. Each round replaces every watcher's committed version.
 func BenchmarkWaitMarkFanout(b *testing.B) {
 	for _, n := range []int{14, 100, 1400} {
 		b.Run(strconv.Itoa(n), func(b *testing.B) {
@@ -86,7 +81,6 @@ func BenchmarkWaitMarkFanout(b *testing.B) {
 	}
 }
 
-// Requirements: A1
 func TestWaitMarkIDCountTracksReplacementStaleCommitsAndEviction(t *testing.T) {
 	s := newSurf(t).s
 	agent := "bob@" + s.m.ID
@@ -135,8 +129,6 @@ func TestWaitMarkIDCountTracksReplacementStaleCommitsAndEviction(t *testing.T) {
 		commit(prepare("large"+strconv.Itoa(i), MaxReportedKeys), true)
 	}
 
-	// Fill the committed cache from independent waits. Once every
-	// large set is evicted, each remaining mark must hold one ID.
 	var wg sync.WaitGroup
 	for worker := range 16 {
 		wg.Go(func() {
@@ -156,9 +148,6 @@ func TestWaitMarkIDCountTracksReplacementStaleCommitsAndEviction(t *testing.T) {
 	}
 }
 
-// BenchmarkWaitMarkPressure times only the eviction work under the lock.
-// One new report arrives at a full cache. The oldest 1,400 reports each
-// hold one ID. Newer backlogs fill the remaining budget.
 func BenchmarkWaitMarkPressure(b *testing.B) {
 	const small = 1400
 	ids := make([]reportedKV, MaxReportedKeys)
@@ -190,7 +179,6 @@ func BenchmarkWaitMarkPressure(b *testing.B) {
 	}
 }
 
-// Requirements: A1
 func TestBulkEvictionPreservesBaseAndOrdersPendingWithCommitted(t *testing.T) {
 	old := MaxReportedTotal
 	MaxReportedTotal = 8
@@ -232,8 +220,6 @@ func TestBulkEvictionPreservesBaseAndOrdersPendingWithCommitted(t *testing.T) {
 		t.Fatalf("retained %d IDs after replacement, want 7", r.ids)
 	}
 
-	// With this artificially small budget, even the base and its
-	// replacement alone cannot coexist. Keep the committed base.
 	commit(prepare("base", 1))
 	for i := range 5 {
 		prepare("extra"+strconv.Itoa(i), 1)

@@ -1,10 +1,5 @@
 package members
 
-// The resolver as it was before it was rewritten for speed (integer
-// indices and bitsets), kept as a test-only oracle: the rewrite must give
-// the same state, effects included, on every history the tests build.
-// It is the rule text in its most direct form.
-
 import (
 	"crypto/sha512"
 	"encoding/hex"
@@ -17,9 +12,6 @@ func (r ruleSet) refResolveRoom(root string, entries []entry) State {
 	return r.refResolveShared(entries, map[string]*State{}, root)
 }
 
-// refResolveShared is Resolve with a cache of the states of causally closed
-// subsets. The state of such a subset depends only on its own entries, so
-// the exhaustive tests share one cache across calls to save time.
 func (r ruleSet) refResolveShared(entries []entry, memo map[string]*State, root string) State {
 	effects := map[string]Effect{}
 	valid := validate(entries, effects, root, r.idOf)
@@ -36,15 +28,11 @@ func (r ruleSet) refResolveShared(entries []entry, memo map[string]*State, root 
 	return out
 }
 
-// refForkEntry is one entry at a position where its author signed more than
-// one entry, and whether its author was an admin in its past.
 type refForkEntry struct {
 	id    string
 	admin bool
 }
 
-// refQualifies reports whether the picked entries of one position are fork
-// evidence: two or more, at least one signed by an admin.
 func refQualifies(fs []refForkEntry, pick func(string) bool) bool {
 	n, admin := 0, false
 	for _, f := range fs {
@@ -56,8 +44,6 @@ func refQualifies(fs []refForkEntry, pick func(string) bool) bool {
 	return n >= 2 && admin
 }
 
-// forkSeen reports whether the entries pick selects hold fork evidence for
-// key ek (author and period) at some position.
 func (rs *refResolver) forkSeen(ek string, pick func(string) bool) bool {
 	for _, fs := range rs.forks[ek] {
 		if refQualifies(fs, pick) {
@@ -68,10 +54,10 @@ func (rs *refResolver) forkSeen(ek string, pick func(string) bool) bool {
 }
 
 type refResolver struct {
-	forks map[string]map[int64][]refForkEntry // of the set being resolved
+	forks map[string]map[int64][]refForkEntry
 	rules ruleSet
 	e     map[string]entry
-	anc   map[string]map[string]bool // strict ancestors of each entry
+	anc   map[string]map[string]bool
 	memo  map[string]*State
 }
 
@@ -90,9 +76,6 @@ func (rs *refResolver) ancestors(id string) map[string]bool {
 	return a
 }
 
-// refQuorum reports whether votes come from enough distinct admins. Each vote
-// carries the threshold its author saw; the lowest one applies, so a vote
-// made while its author was the only admin stands alone.
 func refQuorum(rs *refResolver, votes []string, thr map[string]int) bool {
 	if len(votes) == 0 {
 		return false
@@ -108,9 +91,6 @@ func refQuorum(rs *refResolver, votes []string, thr map[string]int) bool {
 	return len(authors) >= need
 }
 
-// refEvQuorum is refQuorum for a removal's votes, counting the target's fork
-// evidence as its vote when withEvidence is set. At least one real vote is
-// needed: evidence alone never removes anyone.
 func refEvQuorum(rs *refResolver, ev *refRemovalEvent, votes []string, thr map[string]int, withEvidence bool) bool {
 	if len(votes) == 0 {
 		return false
@@ -129,24 +109,16 @@ func refEvQuorum(rs *refResolver, ev *refRemovalEvent, votes []string, thr map[s
 	return len(authors) >= need
 }
 
-// refRemovalEvent is one removal that took effect: a single entry for a
-// machine that is not an admin, or the matching votes that removed an
-// admin. An entry has seen the event once it has seen enough of its votes
-// to complete it, so a late extra vote changes nothing.
 type refRemovalEvent struct {
-	key    string // stable: the same in every set that contains the event
+	key    string
 	target string
 	admin  bool
 	votes  []string
-	kept   map[string]bool // the target's entries that stand: those a voter had seen
-	// forkKey names the target and the period this removal ends: fork
-	// evidence by the target in that period counts as its own vote, from
-	// any entry whose past holds it.
+	kept   map[string]bool
+
 	forkKey string
 }
 
-// resolve computes the state of a causally closed set of valid entries. It
-// calls itself on the causal past of each entry, which is always smaller.
 func (rs *refResolver) resolve(ids []string) *State {
 	key := strings.Join(ids, ",")
 	if s, ok := rs.memo[key]; ok {
@@ -172,8 +144,6 @@ func (rs *refResolver) resolve(ids []string) *State {
 	root := rs.e[order[0]]
 	st.Effects[root.ID] = Effect{Applied: true}
 
-	// Step 1. Judge each entry against what its author had seen: was the
-	// author an admin, and did the change make sense there?
 	prefix := map[string]*State{}
 	thr := map[string]int{}
 	authed := map[string]bool{}
@@ -200,11 +170,7 @@ func (rs *refResolver) resolve(ids []string) *State {
 			authed[id] = true
 		}
 	}
-	// Fork evidence: two different entries by one key at one position, in
-	// one period of its membership, at least one signed while it was an
-	// admin. It counts as that admin's vote for its own removal in that
-	// period (rule 12). Whether an entry has seen it is a property of the
-	// entry's own past: does that past hold such two entries.
+
 	forks := map[string]map[int64][]refForkEntry{}
 	for _, id := range order[1:] {
 		e := rs.e[id]
@@ -227,8 +193,7 @@ func (rs *refResolver) resolve(ids []string) *State {
 	saved := rs.forks
 	rs.forks = forks
 	defer func() { rs.forks = saved }()
-	// forkFrom is the first position at which the whole set holds evidence
-	// against a key in a period, 0 if none.
+
 	forkFrom := func(ek string) int64 {
 		var first int64
 		for q, fs := range forks[ek] {
@@ -247,11 +212,6 @@ func (rs *refResolver) resolve(ids []string) *State {
 	}
 	votesFor := func(kind entryKind, target string) []string { return byChange[string(kind)+"\x00"+target] }
 
-	// Step 2. Removals. A removal counts if its author was an admin in what
-	// it had seen; removals are never cancelled by later knowledge. Removing
-	// an admin needs the threshold; so does removing a machine that was
-	// made an admin concurrently, otherwise a key that had not seen the
-	// promotion could remove the new admin alone.
 	applied := map[string]bool{}
 	removals := map[string][]*refRemovalEvent{}
 	byKey := map[string]*refRemovalEvent{}
@@ -260,24 +220,13 @@ func (rs *refResolver) resolve(ids []string) *State {
 		byKey[ev.key] = ev
 		for _, v := range ev.votes {
 			applied[v] = true
-			// A removal seen in an entry's past as a plain member's may
-			// count here as an admin's, when a concurrent promotion of the
-			// target is in this set: the vote finds its event either way.
+
 			if _, ok := byKey[v]; !ok {
 				byKey[v] = ev
 			}
 		}
 	}
-	// A removal signed by a forked key at or after its fork, in the period
-	// of the fork, has no effect once another admin has voted to remove
-	// that key, unless some such vote had seen it take effect: the fork and
-	// that vote remove the key (rule 12), and, as in rule 9, what no
-	// remover had seen take effect does not stand.
-	//
-	// A removal of a forked key by an author whose admin role, in what it
-	// had seen, rests on admin grants that key signed alone from the fork
-	// on (without them and everything that had seen them it is not an
-	// admin) has no effect.
+
 	branchBound := map[string]bool{}
 	againstForker := map[string][]string{}
 	for _, id := range order[1:] {
@@ -350,15 +299,7 @@ func (rs *refResolver) resolve(ids []string) *State {
 			}
 			continue
 		}
-		// Which of the target's entries stand: those that some remover had
-		// seen take effect. So a removal, once complete, is closed: a later
-		// vote had seen the entries it voided as void, and a concurrent
-		// extra vote can only add to what stands. A grant vote still
-		// waiting for a second admin in a remover's view does not stand
-		// through that remover. An addition revived this way is one the
-		// voter could have made itself. Where the entries that stand
-		// include two at one position (a fork), neither branch from that
-		// position on stands.
+
 		atSeq := map[int64]string{}
 		forkFrom := int64(0)
 		for _, v := range vs {
@@ -384,27 +325,13 @@ func (rs *refResolver) resolve(ids []string) *State {
 		addEvent(ev)
 	}
 
-	// Step 3. Forks: two different entries by one author at one position,
-	// signed while it was an admin (a fork by a key that was not an admin
-	// signs nothing with effect, so it changes nothing).
-	// A fork belongs to the period of membership in which it was signed: an
-	// entry that has seen a removal of its author that the fork had not
-	// seen is past the fork.
-	forkAt := map[string]int64{} // author and period: first forked position
+	forkAt := map[string]int64{}
 	for ek := range forks {
 		if q := forkFrom(ek); q > 0 {
 			forkAt[ek] = q
 		}
 	}
 
-	// Step 4. Grants (add, make admin), in causal order. A grant has effect
-	// only if its author's admin role itself had effect, some remover had
-	// seen it in every removal of its author, and its author has not forked
-	// at or before it without a removal settling the fork.
-	//
-	// A grant by a removed admin has no effect if, for some removal of that
-	// admin, no remover had seen it and it had not seen the removal. A
-	// later removal whose removers have seen it does not revive it.
 	eligible := map[string]bool{}
 	for _, id := range order[1:] {
 		e := rs.e[id]
@@ -436,10 +363,6 @@ func (rs *refResolver) resolve(ids []string) *State {
 		}
 	}
 
-	// Step 5. The result. A machine is a member if some grant of it had
-	// seen every removal of it that took effect: a removal beats a
-	// concurrent add, and an add made with knowledge of the removal
-	// re-admits.
 	seesAll := func(id, target string) bool {
 		for _, ev := range removals[target] {
 			if !rs.seesEvent(id, ev, thr) {
@@ -488,7 +411,7 @@ func (rs *refResolver) resolve(ids []string) *State {
 		case applied[id]:
 			st.Effects[id] = Effect{Applied: true}
 		case !eligible[id]:
-			// reason already recorded
+
 		case !rs.seesEarlierRemovals(id, removals[e.Target], thr):
 			st.Effects[id] = Effect{Reason: ReasonRemovalWins}
 		case e.Kind == kAdmin && !rs.grantReached(id, votesFor(kAdmin, e.Target), eligible, removals[e.Target], thr):
@@ -528,11 +451,6 @@ func (rs *refResolver) resolve(ids []string) *State {
 	return st
 }
 
-// seesEvent reports whether entry id had seen enough of a removal's votes
-// to complete it.
-// restsOnFork reports whether the author of removal id is an admin in
-// what it had seen only through admin grants its target signed alone at or
-// after position q in period ek, and everything that had seen them.
 func (rs *refResolver) restsOnFork(id, ek string, q int64, thr map[string]int, authed map[string]bool) bool {
 	e := rs.e[id]
 	dropped := func(x string) bool {
@@ -566,8 +484,6 @@ func (rs *refResolver) seesEvent(id string, ev *refRemovalEvent, thr map[string]
 	return refEvQuorum(rs, ev, seen, thr, rs.forkSeen(ev.forkKey, func(x string) bool { return rs.anc[id][x] }))
 }
 
-// laterThan reports whether a removal happened after entry id: enough of
-// its votes had seen id to complete it.
 func (rs *refResolver) laterThan(ev *refRemovalEvent, id string, thr map[string]int) bool {
 	var after []string
 	for _, v := range ev.votes {
@@ -581,9 +497,6 @@ func (rs *refResolver) laterThan(ev *refRemovalEvent, id string, thr map[string]
 	return refEvQuorum(rs, ev, after, thr, rs.forkSeen(ev.forkKey, func(x string) bool { return rs.anc[x][id] }))
 }
 
-// grantReached reports whether admin vote v, with the other eligible votes
-// made after seeing the same removals of the target, reached the
-// threshold. A promotion later undone by a removal still had an effect.
 func (rs *refResolver) grantReached(v string, votes []string, eligible map[string]bool, removals []*refRemovalEvent, thr map[string]int) bool {
 	seen := func(id string) string {
 		var out []string
@@ -603,9 +516,6 @@ func (rs *refResolver) grantReached(v string, votes []string, eligible map[strin
 	return refQuorum(rs, group, thr)
 }
 
-// seesEarlierRemovals reports whether entry id had seen every removal that
-// is not itself later than id. A grant undone by a later removal still had
-// an effect; one beaten by a concurrent removal did not.
 func (rs *refResolver) seesEarlierRemovals(id string, removals []*refRemovalEvent, thr map[string]int) bool {
 	for _, ev := range removals {
 		if !rs.seesEvent(id, ev, thr) && !rs.laterThan(ev, id, thr) {
@@ -615,10 +525,6 @@ func (rs *refResolver) seesEarlierRemovals(id string, removals []*refRemovalEven
 	return true
 }
 
-// genuine reports whether u's admin role, as entry id saw it, rests on
-// grants that themselves had effect. Only removals of u that had taken
-// effect in what id had seen matter here: a removal still waiting for a
-// second admin when id was signed does not reach back and void id.
 func (rs *refResolver) genuine(u, id string, root entry, past *State, byKey map[string]*refRemovalEvent, eligible map[string]bool, thr map[string]int, votesFor func(entryKind, string) []string) bool {
 	var seen []*refRemovalEvent
 	if s := past.removedBy[u]; s != "" {
@@ -645,8 +551,6 @@ func (rs *refResolver) genuine(u, id string, root entry, past *State, byKey map[
 	return refQuorum(rs, gs, thr)
 }
 
-// matchesReference reports whether the resolver and the reference give the
-// same state for es, under rules r, effects and periods included.
 func matchesReference(r ruleSet, es []entry) bool {
 	root := rootOf(es)
 	a, b := r.resolveRoom(root, es), r.refResolveRoom(root, es)

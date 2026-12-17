@@ -15,8 +15,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// A person sends this machine's fingerprint to the other admin: one line,
-// in groups of four as confirm shows a joiner's.
 func TestStatusFingerprintPrintsTheFullNodeIDAloneInGroupsOfFour(t *testing.T) {
 	d := newDaemonForCLI(t)
 	out, _, err := d.run(t, false, "", "status", "--fingerprint")
@@ -43,9 +41,6 @@ func TestStatusFingerprintWithJSONPrintsOnlyTheNodeAndTheFingerprint(t *testing.
 	}
 }
 
-// After a decision, net on shows what it did to the network, not a whole
-// status (machine, requests, files, rooms): it prints printNetwork, which
-// status prints first among its own lines.
 func TestNetOnPrintsOnlyTheNetworkLinesAfterTheDecision(t *testing.T) {
 	var out bytes.Buffer
 	st := localapi.Status{Node: "ab", Name: "m", Network: localapi.Network{State: "outbound", Request: "q1"},
@@ -60,14 +55,12 @@ func TestNetOnPrintsOnlyTheNetworkLinesAfterTheDecision(t *testing.T) {
 
 var idRE = regexp.MustCompile(`[0-9a-f]{8,}`)
 
-// trace --wait returns as soon as a handled report arrives, and prints the
-// trace without it when the time is out.
 func TestTraceWaitReturnsWhenTheMessageIsHandledAndOtherwiseWhenTimeIsUp(t *testing.T) {
 	d := newDaemonForCLI(t)
 	if _, _, err := d.run(t, true, "", "room", "create", "r"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob"); err != nil { // registers bob
+	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob"); err != nil {
 		t.Fatal(err)
 	}
 	out, _, err := d.run(t, false, "", "send", "--as", "alice", "--room", "r", "--ask-handled", "hello")
@@ -88,7 +81,7 @@ func TestTraceWaitReturnsWhenTheMessageIsHandledAndOtherwiseWhenTimeIsUp(t *test
 		t.Fatalf("no sender in %q", out)
 	}
 	shortNode := m[1]
-	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob"); err != nil { // bob reads it first
+	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob"); err != nil {
 		t.Fatal(err)
 	}
 	ack := make(chan error, 1)
@@ -107,8 +100,6 @@ func TestTraceWaitReturnsWhenTheMessageIsHandledAndOtherwiseWhenTimeIsUp(t *test
 	}
 }
 
-// A copy report from a machine not in the first answer is news, even when
-// the number of reports stays the same; one fewer is not.
 func TestTraceWaitCountsANewReportingMachineAsNewsAndAMissingOneAsNot(t *testing.T) {
 	cp := func(n string) localapi.Copy { return localapi.Copy{Node: n} }
 	base := map[string]bool{"a": true}
@@ -137,8 +128,6 @@ func (call traceCall) CallRaw(ctx context.Context, name string, req, resp any) (
 	return call(ctx, req.(localapi.IDReq).ID, resp.(*localapi.TraceResp))
 }
 
-// Check the production clock with a late copy, a stalled final call and
-// a cancelled caller. The text and JSON paths must use the same answer.
 func TestTraceWaitKeepsLastCompleteSnapshot(t *testing.T) {
 	refused := errors.New("trace refused")
 	for _, tc := range []struct {

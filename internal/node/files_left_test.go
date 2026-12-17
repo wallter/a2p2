@@ -6,11 +6,6 @@ import (
 	"testing"
 )
 
-// A room left while an agent's fetch downloads: the re-check after the
-// download finds no list, and the fetch ends with an answer instead of
-// dereferencing a list it never obtained (F1 of the fifth review).
-//
-// Requirements: L1
 func TestARoomLeftDuringAFetchEndsTheFetchWithAnAnswer(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]

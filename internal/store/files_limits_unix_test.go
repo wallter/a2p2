@@ -14,12 +14,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// TestAWithdrawnBlobWhoseRemovalFailsStillCounts: a withdrawn file's blob
-// is queued by the sweep; its removal fails (the directory is read-only,
-// as a file held open is on Windows). While its file is on disk its bytes
-// count against the room's and the machine's budget; once a later run
-// removes it they stop counting.
-// Requirements: F7, F10
 func TestAWithdrawnBlobWhoseRemovalFailsStillCounts(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("permissions do not bind root")
@@ -63,13 +57,6 @@ func TestAWithdrawnBlobWhoseRemovalFailsStillCounts(t *testing.T) {
 	}
 }
 
-// TestARemovedBlobThatComesBackAndCannotBeRemovedIsChargedAgain: where a
-// directory cannot be synced (Windows, taken here by dirSyncDurable), a
-// failed publication's blobs are removed and marked unlinked. A power loss
-// puts their files back; at the next start their removal fails (the
-// directory is read-only). Their rows are charged again and retried by
-// the next ordinary run, which removes them, and then they stop counting.
-// Requirements: F7, F10
 func TestARemovedBlobThatComesBackAndCannotBeRemovedIsChargedAgain(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("permissions do not bind root")
@@ -104,7 +91,7 @@ func TestARemovedBlobThatComesBackAndCannotBeRemovedIsChargedAgain(t *testing.T)
 	if len(paths) != 2 {
 		t.Fatalf("%d blob removals marked unlinked, want 2", len(paths))
 	}
-	for _, p := range paths { // the power loss undid the removals
+	for _, p := range paths {
 		if err := os.WriteFile(s.abs(p), make([]byte, 1), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -113,7 +100,7 @@ func TestARemovedBlobThatComesBackAndCannotBeRemovedIsChargedAgain(t *testing.T)
 	if err := os.Chmod(dir, 0o500); err != nil {
 		t.Fatal(err)
 	}
-	err = s.ReconcileFiles(ctx) // the start: each removal fails
+	err = s.ReconcileFiles(ctx)
 	if cerr := os.Chmod(dir, 0o700); cerr != nil {
 		t.Fatal(cerr)
 	}
@@ -128,7 +115,7 @@ func TestARemovedBlobThatComesBackAndCannotBeRemovedIsChargedAgain(t *testing.T)
 	if r, m := usageOf(t, s); r != r0+back || m != m0+back {
 		t.Errorf("after the start: usage %d, %d, want %d, %d: bytes on disk are not charged", r, m, r0+back, m0+back)
 	}
-	s.RunTrash(ctx) // an ordinary run retries them, and now succeeds
+	s.RunTrash(ctx)
 	for _, p := range paths {
 		if exists(s.abs(p)) {
 			t.Errorf("%s was not retried by the next run", p)
@@ -139,8 +126,6 @@ func TestARemovedBlobThatComesBackAndCannotBeRemovedIsChargedAgain(t *testing.T)
 	}
 }
 
-// lockDir makes dir read-only, as a file held open is on Windows; unlock
-// (also run at cleanup) makes it writable again.
 func lockDir(t *testing.T, dir string) (unlock func()) {
 	t.Helper()
 	if err := os.Chmod(dir, 0o500); err != nil {
@@ -159,11 +144,6 @@ func lockDir(t *testing.T, dir string) (unlock func()) {
 	return unlock
 }
 
-// TestAPartWhoseRemovalFailsStillCounts: a download that is dropped has its
-// part queued with the size it counted; while the file stays on disk
-// (the directory is read-only, as a file held open is on Windows) its bytes
-// still count against both budgets, and stop once a later run removes it.
-// Requirements: F7, F10
 func TestAPartWhoseRemovalFailsStillCounts(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("permissions do not bind root")
@@ -202,10 +182,6 @@ func TestAPartWhoseRemovalFailsStillCounts(t *testing.T) {
 	}
 }
 
-// TestAStagedSendWhoseRemovalFailsStillCounts: a declined send's staging
-// directory is queued with the bytes it held; while a failed removal keeps
-// it on disk they count, and they stop once a later run removes it.
-// Requirements: F6, F7
 func TestAStagedSendWhoseRemovalFailsStillCounts(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("permissions do not bind root")
@@ -238,10 +214,6 @@ func TestAStagedSendWhoseRemovalFailsStillCounts(t *testing.T) {
 	}
 }
 
-// TestACopyWhoseRemovalFailsStillCounts: a withdrawn file's copy is queued
-// with its size; while a failed removal keeps it on disk it counts, as it
-// did while handed to the agent, and stops once a later run removes it.
-// Requirements: F7, F10
 func TestACopyWhoseRemovalFailsStillCounts(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("permissions do not bind root")
@@ -278,11 +250,6 @@ func TestACopyWhoseRemovalFailsStillCounts(t *testing.T) {
 	}
 }
 
-// TestAPartDroppedAgainAfterAFailedRemovalKeepsItsCharge: a part dropped
-// while its file cannot be removed is queued with its size; dropping it
-// again (a transfer's cleanup that finds no live row) must not queue it at
-// zero and free the budget while the file is still on disk.
-// Requirements: F7
 func TestAPartDroppedAgainAfterAFailedRemovalKeepsItsCharge(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("permissions do not bind root")
@@ -314,12 +281,6 @@ func TestAPartDroppedAgainAfterAFailedRemovalKeepsItsCharge(t *testing.T) {
 	}
 }
 
-// TestAnUnnamedBlobAndPartTheStartCannotRemoveAreQueuedAndCounted: a start
-// removes a blob and a part no row names; where the directory is read-only
-// the removal fails and the files are queued with their size and room, so
-// they count against the room's and the machine's budget and the next run
-// removes them once it can (D87, issue 7).
-// Requirements: F7, F10
 func TestAnUnnamedBlobAndPartTheStartCannotRemoveAreQueuedAndCounted(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("permissions do not bind root")

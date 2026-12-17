@@ -11,10 +11,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// The product round (what five agents tripped over): ack says why it
-// refused, a write says whom it addressed and in which room by label,
-// human is an addressee, and status lists the agents seen writing.
-
 func TestSurfaceAckRefusalsSayWhyAndTheRuleIsUnchanged(t *testing.T) {
 	e := newSurf(t)
 	ctx := context.Background()
@@ -34,7 +30,7 @@ func TestSurfaceAckRefusalsSayWhyAndTheRuleIsUnchanged(t *testing.T) {
 			t.Errorf("%s acks %s: %v, want %q", c.agent, c.id, err, c.want)
 		}
 	}
-	// A thread read showed bob the text: it counts (D-reading).
+
 	if _, err := e.s.Thread(ctx, bob, direct.ID, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -46,11 +42,11 @@ func TestSurfaceAckRefusalsSayWhyAndTheRuleIsUnchanged(t *testing.T) {
 	if _, err := e.s.Ack(ctx, bob, asked.ID, ""); err != nil {
 		t.Fatalf("a post that asked, once shown: %v", err)
 	}
-	// A second report by the same agent succeeds and names the first.
+
 	if again, err := e.s.Ack(ctx, bob, direct.ID, ""); err != nil || !again.Already || again.ID != h.ID {
 		t.Fatalf("second ack: %+v %v", again, err)
 	}
-	// The machine-level refusals still count as ErrNotAllowed.
+
 	if _, err := e.s.m.Handled(ctx, e.s.LocalRoom(), "alice", asked.ID, ""); !errors.Is(err, ErrNotAllowed) {
 		t.Fatalf("machine refusal: %v", err)
 	}
@@ -115,8 +111,6 @@ func TestSurfaceStatusListsTheAgentsSeenWritingInEachRoom(t *testing.T) {
 	}
 }
 
-// The reply tool's default addressees stop at the addressee limit; the
-// parent's author is always among them and the result counts the rest.
 func TestSurfaceThreadReplyAddresseesAreCappedWithTheParentsAuthorKept(t *testing.T) {
 	e := newSurf(t)
 	lead := e.agent("lead")
@@ -131,7 +125,7 @@ func TestSurfaceThreadReplyAddresseesAreCappedWithTheParentsAuthorKept(t *testin
 	}
 	me := e.agent("me")
 	r := e.send(SendInput{Agent: me, Text: "to all of you", ReplyTo: first.ID, Thread: true})
-	if len(r.To) != core.MaxTo || r.ToOmitted != 4 { // 35 writers and the lead, less 32
+	if len(r.To) != core.MaxTo || r.ToOmitted != 4 {
 		t.Fatalf("%d addressed, %d left out", len(r.To), r.ToOmitted)
 	}
 	if !slices.ContainsFunc(r.To, func(a core.Addressee) bool { return AgentID(a) == e.s.agentID("w00", e.s.m.ID) }) {
@@ -142,7 +136,6 @@ func TestSurfaceThreadReplyAddresseesAreCappedWithTheParentsAuthorKept(t *testin
 	}
 }
 
-// Requirements: A3
 func TestConsoleSkipsWriterHistoryButKeepsTheLocalDirectory(t *testing.T) {
 	e := newSurf(t)
 	alice := e.agent("alice")

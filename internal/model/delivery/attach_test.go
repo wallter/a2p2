@@ -8,12 +8,6 @@ import (
 	"testing"
 )
 
-// Attachment rules F1 to F11 (attach.go; FINDINGS.md "Attachments"). Every
-// test names its requirements: L1, with N1, U4, D7, D9, T3, T5 and P3.
-
-// sendFile puts data at path on from's disk, asks to send it with text
-// (room-wide when to is empty) and has the person approve. It returns the
-// message and the file's hash.
 func sendFile(t *testing.T, w *World, from, to MachineID, text, path, data string) (RecordID, string) {
 	t.Helper()
 	w.PutLocalFile(from, path, data)
@@ -25,14 +19,11 @@ func sendFile(t *testing.T, w *World, from, to MachineID, text, path, data strin
 	return must(w.Decide(from, n, true)), hashBody(data)
 }
 
-// shownTo has m's agent read its inbox and confirm it.
 func shownTo(t *testing.T, w *World, m MachineID) []Entry {
 	t.Helper()
 	return read(t, w, m)
 }
 
-// showThread has m's agent look at msg's thread, which shows it the
-// current version without touching its inbox.
 func showThread(t *testing.T, w *World, m MachineID, msg RecordID) {
 	t.Helper()
 	if err := w.Showed(m, ag(m), w.Thread(m, msg)); err != nil {
@@ -57,14 +48,12 @@ func manifestHash(w *World, m MachineID, msg RecordID) string {
 	return w.Machine(m).get(msg).rec.Manifest
 }
 
-// outboundOnly makes machines take no connections.
 func outboundOnly(w *World, ids ...MachineID) {
 	for _, id := range ids {
 		w.Machine(id).NoInbound = true
 	}
 }
 
-// F6, F10. Requirements: L1, P3
 func TestAFileIsSentOnlyAfterAPersonApprovesTheBytesStagedWhenTheAgentAsked(t *testing.T) {
 	w := room("A", "B")
 	w.PutLocalFile("A", "report.txt", "draft one")
@@ -75,8 +64,7 @@ func TestAFileIsSentOnlyAfterAPersonApprovesTheBytesStagedWhenTheAgentAsked(t *t
 	if r := pull(t, w, "B", "A"); r.Stored != 0 {
 		t.Fatalf("something was written before the person decided: %+v", r)
 	}
-	// The agent changes the file while the person thinks: what was staged
-	// and shown to the person is what is sent; the source is not read again.
+
 	w.PutLocalFile("A", "report.txt", "draft two, with secrets")
 	m := must(w.Decide("A", n, true))
 	if w.Staged("A") {
@@ -95,7 +83,6 @@ func TestAFileIsSentOnlyAfterAPersonApprovesTheBytesStagedWhenTheAgentAsked(t *t
 		t.Fatalf("B got %q", b)
 	}
 
-	// Declined: nothing is ever written, and staging is gone from disk.
 	n2 := must(w.SendFiles("A", "a", Msg{Body: "and this"}, "report.txt"))
 	if !w.Staged("A") {
 		t.Fatal("not staged")
@@ -114,7 +101,6 @@ func TestAFileIsSentOnlyAfterAPersonApprovesTheBytesStagedWhenTheAgentAsked(t *t
 	}
 }
 
-// F6, F11. Requirements: L1, P3
 func TestAStagedSendExpiresAfterADayAndASelfVoidDropsIt(t *testing.T) {
 	w := room("A", "B", "C")
 	w.PutLocalFile("C", "x", "xxx")
@@ -141,7 +127,6 @@ func TestAStagedSendExpiresAfterADayAndASelfVoidDropsIt(t *testing.T) {
 	}
 }
 
-// F1, F4, F5. Requirements: L1, U4
 func TestAReaderGetsTheListAtOnceAndTheBytesOnlyWhenItsAgentAsks(t *testing.T) {
 	w := room("A", "B")
 	m, h := sendFile(t, w, "A", "B", "logs", "build.log", "line 1\nline 2\n")
@@ -173,16 +158,14 @@ func TestAReaderGetsTheListAtOnceAndTheBytesOnlyWhenItsAgentAsks(t *testing.T) {
 	}
 }
 
-// F5: before the list arrives, the reader is told the message has files.
-// Requirements: L1, U4
 func TestAReaderIsToldAMessageHasFilesBeforeTheirListArrives(t *testing.T) {
 	w := room("A", "B")
-	outboundOnly(w, "A", "B") // nobody can dial anybody: text by offer, no list
+	outboundOnly(w, "A", "B")
 	m, h := sendFile(t, w, "A", "B", "see list", "l.txt", "l")
 	w.Machine("A").NoInbound = false
 	pull(t, w, "B", "A")
 	w.Machine("A").NoInbound = true
-	// The list came with that pull; take it away to see the pending state.
+
 	delete(w.Machine("B").st.files.held, manifestHash(w, "B", m))
 	es := shownTo(t, w, "B")
 	if len(es) != 1 || !es[0].FilesPending || es[0].Files != nil || es[0].Text != "see list" {
@@ -191,7 +174,6 @@ func TestAReaderIsToldAMessageHasFilesBeforeTheirListArrives(t *testing.T) {
 	wantState(t, w, "B", m, h, FileListPending)
 }
 
-// F3. Requirements: L1
 func TestAMemberServingWrongBytesIsRefusedAndAnHonestHolderStillServes(t *testing.T) {
 	w := room("A", "B", "C")
 	m, h := sendFile(t, w, "A", "", "all of you", "a.bin", "0123456789")
@@ -202,7 +184,7 @@ func TestAMemberServingWrongBytesIsRefusedAndAnHonestHolderStillServes(t *testin
 	must(fetch(w, "B", m, h, "A"))
 	w.TamperFiles(func(s MachineID, _, data string) string {
 		if s == "B" {
-			return "0123456780" // same size, one byte changed
+			return "0123456780"
 		}
 		return data
 	})
@@ -228,7 +210,6 @@ func TestAMemberServingWrongBytesIsRefusedAndAnHonestHolderStillServes(t *testin
 	}
 }
 
-// F3. Requirements: L1
 func TestAResumedFetchContinuesFromAnotherHolderAndChecksTheWhole(t *testing.T) {
 	w := room("A", "B", "C")
 	m, h := sendFile(t, w, "A", "", "big one", "big.bin", "abcdefghijklmnop")
@@ -253,7 +234,6 @@ func TestAResumedFetchContinuesFromAnotherHolderAndChecksTheWhole(t *testing.T) 
 	}
 }
 
-// F5: the limit of lazy fetching. Requirements: L1, U4
 func TestAFileWhoseOnlyHolderIsGoneIsUnavailableAndTheReaderIsToldSo(t *testing.T) {
 	w := room("A", "B", "C")
 	w.SetFileMode("C", FilesOff)
@@ -278,8 +258,6 @@ func TestAFileWhoseOnlyHolderIsGoneIsUnavailableAndTheReaderIsToldSo(t *testing.
 	}
 }
 
-// F9 Keep: a machine its person set to keep files fetches them all and
-// serves them after the author is gone. Requirements: L1, D2
 func TestAMachineSetToKeepFilesServesThemAfterTheAuthorIsGone(t *testing.T) {
 	w := room("A", "B", "K")
 	w.SetFileMode("K", Keep)
@@ -300,13 +278,12 @@ func TestAMachineSetToKeepFilesServesThemAfterTheAuthorIsGone(t *testing.T) {
 	}
 }
 
-// F9: the owner's room. Requirements: L1, N1
 func TestInARoomWithOneListenerAFileFromAnOutboundOnlyAuthorReachesAnOutboundOnlyReader(t *testing.T) {
 	w := room("A", "S", "R")
 	outboundOnly(w, "A", "R")
 	m, h := sendFile(t, w, "A", "R", "from the laptop", "diff.patch", "--- a\n+++ b\n")
 	pull(t, w, "A", "S")
-	must(w.Pull("A", "S", PullOpt{Offer: true})) // the text reaches S by offer; S wants the list, A uploads it
+	must(w.Pull("A", "S", PullOpt{Offer: true}))
 	if _, known := w.ManifestOf("S", m); !known {
 		t.Fatal("S did not get the list from the outbound-only author")
 	}
@@ -322,7 +299,7 @@ func TestInARoomWithOneListenerAFileFromAnOutboundOnlyAuthorReachesAnOutboundOnl
 		t.Fatalf("S should carry the file: %v", err)
 	}
 	wantState(t, w, "R", m, h, FileComing)
-	pull(t, w, "A", "S") // S's answer wants the file; A uploads it over its own connection
+	pull(t, w, "A", "S")
 	if r := must(fetch(w, "R", m, h, "S")); !r.Complete {
 		t.Fatalf("R after the upload: %+v", r)
 	}
@@ -336,8 +313,6 @@ func TestInARoomWithOneListenerAFileFromAnOutboundOnlyAuthorReachesAnOutboundOnl
 	}
 }
 
-// F9: a reader that takes connections gets the file by upload when the
-// author next pulls from it. Requirements: L1, N1
 func TestAReaderThatListensGetsAFileFromAnOutboundOnlyAuthorByUpload(t *testing.T) {
 	w := room("A", "B")
 	outboundOnly(w, "A")
@@ -355,7 +330,6 @@ func TestAReaderThatListensGetsAFileFromAnOutboundOnlyAuthorByUpload(t *testing.
 	}
 }
 
-// F9 negative: carry off. Requirements: L1, N1
 func TestWithCarryOffTheListenerAnswersNotHeldAndTheFileStaysUnavailable(t *testing.T) {
 	w := room("A", "S", "R")
 	outboundOnly(w, "A", "R")
@@ -375,11 +349,10 @@ func TestWithCarryOffTheListenerAnswersNotHeldAndTheFileStaysUnavailable(t *test
 	wantState(t, w, "R", m, h, FileUnavailable)
 }
 
-// F9, F7 negative: over budget. Requirements: L1, N1
 func TestAListenerOverItsBudgetDoesNotCarryAFile(t *testing.T) {
 	w := room("A", "S", "R")
 	outboundOnly(w, "A", "R")
-	w.SetFileBudget("S", 150) // room for the list, not for the file
+	w.SetFileBudget("S", 150)
 	m, h := sendFile(t, w, "A", "R", "big", "big", string(make([]byte, 200)))
 	pull(t, w, "A", "S")
 	must(w.Pull("A", "S", PullOpt{Offer: true}))
@@ -394,15 +367,12 @@ func TestAListenerOverItsBudgetDoesNotCarryAFile(t *testing.T) {
 	}
 }
 
-// F2, F9 negative: a listener that may not read the text neither gets the
-// list nor carries the file, so the outbound-only pair has no path.
-// Requirements: L1, N1, T3
 func TestAListenerThatMayNotReadTheTextNeitherCarriesNorReceivesTheFile(t *testing.T) {
 	w := room("A", "R")
 	outboundOnly(w, "A", "R")
 	m, h := sendFile(t, w, "A", "R", "before S", "s.txt", "secret")
 	w.Machine("A").NoInbound = false
-	pull(t, w, "R", "A") // R has it all
+	pull(t, w, "R", "A")
 	w.Machine("A").NoInbound = true
 	must(w.Admit("S", "R", false, "s"))
 	pull(t, w, "A", "S")
@@ -411,7 +381,7 @@ func TestAListenerThatMayNotReadTheTextNeitherCarriesNorReceivesTheFile(t *testi
 	if _, known := w.ManifestOf("S", m); known || w.HoldsAnyOf("S", manifestHash(w, "S", m)) {
 		t.Fatal("a listener without history got the list")
 	}
-	// R asks S as if S could help: S neither serves nor carries.
+
 	if _, err := w.fetch(w.Machine("R"), m, h, "S", FetchOpt{}); !errors.Is(err, ErrNotHeldFile) {
 		t.Fatalf("%v", err)
 	}
@@ -420,7 +390,6 @@ func TestAListenerThatMayNotReadTheTextNeitherCarriesNorReceivesTheFile(t *testi
 	}
 }
 
-// F9: a receiver takes only uploads it asked for. Requirements: L1
 func TestAnUploadNobodyAskedForIsRefused(t *testing.T) {
 	w := room("A", "B")
 	m, h := sendFile(t, w, "A", "B", "x", "x", "xyz")
@@ -431,7 +400,6 @@ func TestAnUploadNobodyAskedForIsRefused(t *testing.T) {
 	}
 }
 
-// F1, F10: withdrawal. Requirements: L1, D9
 func TestWithdrawDeletesAFileItsListAndAnyPartOrCopyOnEveryMachineThatLearnsOfIt(t *testing.T) {
 	w := room("A", "B", "C")
 	m, h := sendFile(t, w, "A", "", "oops", "secret.env", "TOKEN=abc123")
@@ -461,8 +429,6 @@ func TestWithdrawDeletesAFileItsListAndAnyPartOrCopyOnEveryMachineThatLearnsOfIt
 	}
 }
 
-// F2: every request is checked, so a withdraw between two parts stops the
-// rest. Requirements: L1, D9
 func TestAWithdrawBetweenTwoPartsOfAFetchStopsTheRest(t *testing.T) {
 	w := room("A", "B", "C")
 	m, h := sendFile(t, w, "A", "", "large", "x.bin", "0123456789abcdef")
@@ -473,7 +439,7 @@ func TestAWithdrawBetweenTwoPartsOfAFetchStopsTheRest(t *testing.T) {
 	must(fetch(w, "B", m, h, "A"))
 	must(w.Fetch("C", "c", m, h, "B", FetchOpt{Max: 6}))
 	must(w.Withdraw("A", "a", m))
-	pull(t, w, "B", "A") // B learns; C does not yet
+	pull(t, w, "B", "A")
 	if _, err := fetch(w, "C", m, h, "B"); !errors.Is(err, ErrNotHeldFile) {
 		t.Fatalf("the rest after B learned of the withdraw: %v", err)
 	}
@@ -483,7 +449,6 @@ func TestAWithdrawBetweenTwoPartsOfAFetchStopsTheRest(t *testing.T) {
 	}
 }
 
-// F8: nothing is carried forward silently. Requirements: L1, D9, P3
 func TestAReplacementListsOnlyTheFilesItsWriterListsAgain(t *testing.T) {
 	w := room("A", "B")
 	m, h := sendFile(t, w, "A", "B", "v0", "a.txt", "aaa")
@@ -491,7 +456,6 @@ func TestAReplacementListsOnlyTheFilesItsWriterListsAgain(t *testing.T) {
 	shownTo(t, w, "B")
 	must(fetch(w, "B", m, h, "A"))
 
-	// Keeping a file means listing it again, and a person confirms.
 	n := must(w.ReplaceWithFiles("A", "a", m, "v1, same file", "sha384:"+h))
 	must(w.Decide("A", n, true))
 	pull(t, w, "B", "A")
@@ -501,7 +465,6 @@ func TestAReplacementListsOnlyTheFilesItsWriterListsAgain(t *testing.T) {
 	}
 	wantState(t, w, "B", m, h, FileHere)
 
-	// A plain replacement drops the files, and their list.
 	must(w.Replace("A", "a", m, "v2, no files"))
 	pull(t, w, "B", "A")
 	if fi := wantState(t, w, "B", m, h, FileGone); fi.Why != Live {
@@ -515,8 +478,6 @@ func TestAReplacementListsOnlyTheFilesItsWriterListsAgain(t *testing.T) {
 	}
 }
 
-// F4: an agent fetches only files of a version it was shown.
-// Requirements: L1, D9
 func TestAnAgentMayNotFetchAFileOfAReplacementItWasNotShown(t *testing.T) {
 	w := room("A", "B")
 	m, _ := sendFile(t, w, "A", "B", "v0", "a.txt", "aaa")
@@ -533,7 +494,6 @@ func TestAnAgentMayNotFetchAFileOfAReplacementItWasNotShown(t *testing.T) {
 	must(fetch(w, "B", m, hashBody("bbb"), "A"))
 }
 
-// F1: expiry by each holder's clock, never undone. Requirements: L1, D7
 func TestAFileExpiresWithItsTextByEachHoldersClock(t *testing.T) {
 	w := room("A", "B")
 	m, h := sendFile(t, w, "A", "B", "monthly", "m.csv", "1,2,3")
@@ -551,7 +511,7 @@ func TestAFileExpiresWithItsTextByEachHoldersClock(t *testing.T) {
 	if !w.HoldsAnyOf("A", h) {
 		t.Fatal("A's clock is not past 30 days")
 	}
-	w.SetSkew("B", 0) // the clock goes back: expired stays expired
+	w.SetSkew("B", 0)
 	if _, err := fetch(w, "B", m, h, "A"); !errors.Is(err, ErrFileGone) && !errors.Is(err, ErrNotAllow) {
 		t.Fatalf("fetch after expiry with the clock set back: %v", err)
 	}
@@ -561,8 +521,6 @@ func TestAFileExpiresWithItsTextByEachHoldersClock(t *testing.T) {
 	}
 }
 
-// F2, F1: the list and the bytes are behind the text's permission.
-// Requirements: L1, T3
 func TestANewcomerWithoutHistoryGetsNeitherTheListNorTheBytesOfAnEarlierFile(t *testing.T) {
 	w := room("A", "B")
 	m, h := sendFile(t, w, "A", "", "before D", "old.txt", "old")
@@ -592,9 +550,6 @@ func TestANewcomerWithoutHistoryGetsNeitherTheListNorTheBytesOfAnEarlierFile(t *
 	}
 }
 
-// F2, defence in depth: even a member that learned a hash elsewhere
-// cannot have it served by listing it in a message of its own.
-// Requirements: L1, T3
 func TestANewReferenceToAKnownHashDoesNotWidenWhoIsServed(t *testing.T) {
 	w := room("A", "B")
 	m1, h := sendFile(t, w, "A", "", "before D", "payroll.csv", "alice,100")
@@ -603,7 +558,7 @@ func TestANewReferenceToAKnownHashDoesNotWidenWhoIsServed(t *testing.T) {
 	must(fetch(w, "B", m1, h, "A"))
 	must(w.Admit("D", "B", false, "d"))
 	pull(t, w, "D", "B")
-	// D writes a message whose manifest lists the hash, without the bytes.
+
 	man := encodeManifest("d-salt", []FileRef{{Name: "x", Size: len("alice,100"), Hash: h}})
 	m2 := must(w.send("D", "d", Msg{Body: "mine"}, hashBody(man)))
 	w.anyFiles = true
@@ -626,7 +581,6 @@ func TestANewReferenceToAKnownHashDoesNotWidenWhoIsServed(t *testing.T) {
 	}
 }
 
-// F2. Requirements: L1, T5
 func TestARemovedMachineIsNotServedAFile(t *testing.T) {
 	w := room("A", "B", "C")
 	m, h := sendFile(t, w, "A", "", "all", "f.txt", "data")
@@ -641,7 +595,7 @@ func TestARemovedMachineIsNotServedAFile(t *testing.T) {
 	pull(t, w, "B", "A")
 	shownTo(t, w, "B")
 	must(fetch(w, "B", m, h, "A"))
-	if r := must(fetch(w, "C", m, h, "B")); !r.Complete { // removal is not instant, as for text
+	if r := must(fetch(w, "C", m, h, "B")); !r.Complete {
 		t.Fatalf("stale member: %+v", r)
 	}
 	must(w.Learn("B"))
@@ -650,7 +604,6 @@ func TestARemovedMachineIsNotServedAFile(t *testing.T) {
 	}
 }
 
-// F7. Requirements: L1
 func TestAFetchOverTheRoomsBudgetIsRefusedBeforeAnythingMoves(t *testing.T) {
 	w := room("A", "B")
 	m1, h1 := sendFile(t, w, "A", "B", "one", "1.bin", "123456")
@@ -670,12 +623,10 @@ func TestAFetchOverTheRoomsBudgetIsRefusedBeforeAnythingMoves(t *testing.T) {
 	}
 }
 
-// F12, F7: a manifest that breaks a rule (here an impossible size) is
-// invalid for good, and nothing is scheduled for it. Requirements: L1
 func TestAManifestThatMatchesItsHashButIsInvalidIsInvalidForGoodAndNothingIsFetched(t *testing.T) {
 	w := room("A", "B", "C")
 	h := hashBody("x")
-	man := encodeManifest("s", []FileRef{{Name: "huge", Size: MaxFileSize + 1, Hash: h}}) // an impossible size
+	man := encodeManifest("s", []FileRef{{Name: "huge", Size: MaxFileSize + 1, Hash: h}})
 	m := must(w.send("A", "a", Msg{Body: "huge"}, hashBody(man)))
 	w.anyFiles = true
 	w.Machine("A").commitBlob(hashBody(man), man, m)
@@ -700,14 +651,12 @@ func TestAManifestThatMatchesItsHashButIsInvalidIsInvalidForGoodAndNothingIsFetc
 	}
 }
 
-// F12: a missing manifest is asked for a bounded number of times, then
-// reported unavailable until someone asks again. Requirements: L1, U4
 func TestAManifestThatDoesNotArriveIsUnavailableAfterBoundedTriesUntilAskedAgain(t *testing.T) {
 	w := room("A", "B")
 	m, h := sendFile(t, w, "A", "B", "x", "x", "xyz")
 	man := manifestHash(w, "A", m)
 	a := w.Machine("A").st.files
-	delete(a.held, man) // A lost its list
+	delete(a.held, man)
 	delete(a.disk, blobPath(man))
 	for i := 0; i < ListTries; i++ {
 		pull(t, w, "B", "A")
@@ -721,8 +670,6 @@ func TestAManifestThatDoesNotArriveIsUnavailableAfterBoundedTriesUntilAskedAgain
 	wantState(t, w, "B", m, h, FileListPending)
 }
 
-// F1: a voided author's records go, and their files with them.
-// Requirements: L1, T5
 func TestAVoidedAuthorsFilesAreDeleted(t *testing.T) {
 	w := room("A", "B", "C")
 	m, h := sendFile(t, w, "C", "", "from C", "c.txt", "ccc")
@@ -737,15 +684,13 @@ func TestAVoidedAuthorsFilesAreDeleted(t *testing.T) {
 	}
 }
 
-// F1: a narrower grant learned later drops the files it hides, as it
-// drops their text (gap G7: silently). Requirements: L1, T3
 func TestANarrowerGrantLearnedLaterDropsTheFilesItHides(t *testing.T) {
 	w := room("A", "B")
 	m, h := sendFile(t, w, "A", "", "early", "e.txt", "eee")
 	pull(t, w, "B", "A")
 	must(w.Admit("D", "A", true, "d"))
 	pull(t, w, "D", "A")
-	showThread(t, w, "D", m) // D's inbox starts after its admission (U3)
+	showThread(t, w, "D", m)
 	must(fetch(w, "D", m, h, "A"))
 	must(w.Grant("D", "B", false))
 	if w.HoldsAnyOf("D", h) || w.HoldsAnyOf("D", manifestHash(w, "D", m)) {
@@ -753,8 +698,6 @@ func TestANarrowerGrantLearnedLaterDropsTheFilesItHides(t *testing.T) {
 	}
 }
 
-// F10: a crash after a file is written and before its row.
-// Requirements: L1, D9
 func TestACrashBetweenWritingAFileAndItsRowLeavesNothingAfterTheRestart(t *testing.T) {
 	w := room("A", "B")
 	m, h := sendFile(t, w, "A", "B", "x", "x", "xyz")
@@ -774,8 +717,6 @@ func TestACrashBetweenWritingAFileAndItsRowLeavesNothingAfterTheRestart(t *testi
 	}
 }
 
-// F10: a crash after a deletion is committed and before the file goes.
-// Requirements: L1, D9
 func TestACrashBetweenDroppingAFileAndDeletingItCompletesTheDeletionAtTheRestart(t *testing.T) {
 	w := room("A", "B")
 	m, h := sendFile(t, w, "A", "B", "x", "x", "xyz")
@@ -795,13 +736,12 @@ func TestACrashBetweenDroppingAFileAndDeletingItCompletesTheDeletionAtTheRestart
 	}
 }
 
-// F9: a want goes only to the message's author. Requirements: L1, N1, T3
 func TestAWantGoesOnlyToTheMessagesAuthorNeverToAnotherHolder(t *testing.T) {
 	w := room("A", "B", "C")
 	m, h := sendFile(t, w, "A", "", "for all", "f.txt", "ffff")
 	pull(t, w, "C", "A")
 	shownTo(t, w, "C")
-	must(fetch(w, "C", m, h, "A")) // C holds it
+	must(fetch(w, "C", m, h, "A"))
 	w.SetFileMode("B", FilesOff)
 	pull(t, w, "B", "A")
 	shownTo(t, w, "B")
@@ -820,8 +760,6 @@ func TestAWantGoesOnlyToTheMessagesAuthorNeverToAnotherHolder(t *testing.T) {
 	}
 }
 
-// F9: the receiver takes an upload only from the author, against a want
-// it issued for that version. Requirements: L1, N1
 func TestAnUploadFromAMachineThatIsNotTheAuthorIsRefused(t *testing.T) {
 	w := room("A", "B", "C")
 	outboundOnly(w, "A")
@@ -846,8 +784,6 @@ func TestAnUploadFromAMachineThatIsNotTheAuthorIsRefused(t *testing.T) {
 	}
 }
 
-// F9: a want the author does not answer lapses, and the reader is told.
-// Requirements: L1, N1
 func TestAWantTheAuthorDoesNotAnswerLapsesAndTheReaderIsToldUnavailable(t *testing.T) {
 	w := room("A", "B")
 	outboundOnly(w, "A")
@@ -857,14 +793,13 @@ func TestAWantTheAuthorDoesNotAnswerLapsesAndTheReaderIsToldUnavailable(t *testi
 	shownTo(t, w, "B")
 	fetch(w, "B", m, h, "A")
 	wantState(t, w, "B", m, h, FileComing)
-	w.TamperFiles(func(MachineID, string, string) string { return "xyZ" }) // every upload is wrong
+	w.TamperFiles(func(MachineID, string, string) string { return "xyZ" })
 	for i := 0; i < WantTries; i++ {
 		pull(t, w, "A", "B")
 	}
 	wantState(t, w, "B", m, h, FileUnavailable)
 	w.TamperFiles(nil)
 
-	// A carry job lapses the same way; the listener then answers "gave up".
 	w2 := room("A", "S", "R")
 	outboundOnly(w2, "A", "R")
 	m2, h2 := sendFile(t, w2, "A", "R", "y", "y", "yyy")
@@ -884,10 +819,6 @@ func TestAWantTheAuthorDoesNotAnswerLapsesAndTheReaderIsToldUnavailable(t *testi
 	}
 }
 
-// F10: an edit that keeps a file ends the carry job for the version it
-// was for, and the part an upload left under it goes too: no want is left
-// to count it against the author's share or to finish it.
-// Requirements: L1
 func TestAnEditDropsThePartOfACarryJobForTheVersionItReplaced(t *testing.T) {
 	w := room("A", "S", "R")
 	outboundOnly(w, "A", "R")
@@ -904,18 +835,16 @@ func TestAnEditDropsThePartOfACarryJobForTheVersionItReplaced(t *testing.T) {
 	if !f.wanting(k) {
 		t.Fatal("no carry job")
 	}
-	f.partial[k] = &partHeld{data: "y", size: 3} // one byte of an upload
+	f.partial[k] = &partHeld{data: "y", size: 3}
 	f.disk[partPath(k)] = true
 	n := must(w.ReplaceWithFiles("A", ag("A"), m, "y, edited", "sha384:"+h))
 	must(w.Decide("A", n, true))
-	must(w.Pull("A", "S", PullOpt{Offer: true})) // A dials out; S takes the edit
+	must(w.Pull("A", "S", PullOpt{Offer: true}))
 	if f.wanting(k) || f.partial[k] != nil {
 		t.Fatalf("after the edit: want %v part %v", f.wanting(k), f.partial[k] != nil)
 	}
 }
 
-// F10: a send whose bytes are not durably stored is not published.
-// Requirements: L1, D9
 func TestACrashBeforeASendsBytesAreStoredPublishesNothing(t *testing.T) {
 	w := room("A", "B")
 	w.PutLocalFile("A", "f", "abc")
@@ -931,19 +860,17 @@ func TestACrashBeforeASendsBytesAreStoredPublishesNothing(t *testing.T) {
 	if len(w.Machine("A").st.files.held) != 0 || w.Machine("A").st.files.disk[blobPath(hashBody("abc"))] {
 		t.Fatal("bytes or rows of an unpublished send remain")
 	}
-	m := must(w.Decide("A", n, true)) // still waiting, still staged
+	m := must(w.Decide("A", n, true))
 	pull(t, w, "B", "A")
 	shownTo(t, w, "B")
 	must(fetch(w, "B", m, hashBody("abc"), "A"))
 }
 
-// F10: a queued deletion never removes bytes a live row names.
-// Requirements: L1, D9
 func TestAQueuedDeletionNeverRemovesBytesALiveRowNames(t *testing.T) {
 	w := room("A", "B")
 	m, h := sendFile(t, w, "A", "B", "x", "x", "xyz")
 	f := w.Machine("A").st.files
-	f.queue = append(f.queue, blobPath(h)) // a deletion decided earlier, for another message
+	f.queue = append(f.queue, blobPath(h))
 	f.flush()
 	if !f.disk[blobPath(h)] || f.held[h] == nil {
 		t.Fatal("the queue removed bytes a live row names")
@@ -958,8 +885,6 @@ func TestAQueuedDeletionNeverRemovesBytesALiveRowNames(t *testing.T) {
 	must(fetch(w, "B", m, h, "A"))
 }
 
-// F10: a crash while writing an agent's copy leaves no temporary file.
-// Requirements: L1, D9
 func TestACrashWhileWritingAnAgentsCopyLeavesNoTemporaryFile(t *testing.T) {
 	w := room("A", "B")
 	m, h := sendFile(t, w, "A", "B", "x", "x", "xyz")
@@ -981,13 +906,11 @@ func TestACrashWhileWritingAnAgentsCopyLeavesNoTemporaryFile(t *testing.T) {
 	}
 }
 
-// F8, S3: keeping a file in a replacement fails if what it replaces
-// changed before approval, and staging goes. Requirements: L1, D9, P3
 func TestKeepingAFileFailsIfTheReplacedVersionChangesBeforeApproval(t *testing.T) {
 	w := room("A", "B")
 	m, h := sendFile(t, w, "A", "B", "v0", "a.txt", "aaa")
 	n := must(w.ReplaceWithFiles("A", "a", m, "v1", "sha384:"+h))
-	must(w.Replace("A", "a", m, "v1 without files")) // the file is no longer listed
+	must(w.Replace("A", "a", m, "v1 without files"))
 	if w.Staged("A") || w.Waiting(n) {
 		t.Fatal("staging outlives the version it was asked against")
 	}
@@ -1002,8 +925,6 @@ func TestKeepingAFileFailsIfTheReplacedVersionChangesBeforeApproval(t *testing.T
 	}
 }
 
-// F1, S3: bytes kept while a replacement's manifest is pending never
-// outlive the old version's expiry. Requirements: L1, D7
 func TestBytesKeptForAPendingReplacementEndWithTheOldVersionsExpiry(t *testing.T) {
 	w := room("A", "B")
 	m, h := sendFile(t, w, "A", "B", "v0", "a.txt", "aaa")
@@ -1015,7 +936,7 @@ func TestBytesKeptForAPendingReplacementEndWithTheOldVersionsExpiry(t *testing.T
 	must(w.Decide("A", n, true))
 	a := w.Machine("A")
 	v1 := a.winner(a.get(m)).rec.Manifest
-	delete(a.st.files.held, v1) // A lost the new list: B gets the header and not the list
+	delete(a.st.files.held, v1)
 	delete(a.st.files.disk, blobPath(v1))
 	pull(t, w, "B", "A")
 	if _, known := w.ManifestOf("B", m); known {
@@ -1025,19 +946,12 @@ func TestBytesKeptForAPendingReplacementEndWithTheOldVersionsExpiry(t *testing.T
 		t.Fatal("the pending replacement dropped a file it may still list")
 	}
 	w.Sleep("A")
-	w.Advance(10*Day + Hour) // v0 is past 30 days on B; v1 is not
+	w.Advance(10*Day + Hour)
 	if w.HoldsAnyOf("B", h) {
 		t.Fatal("bytes kept for a pending replacement outlived the old version")
 	}
 }
 
-// F1 to F10 on random schedules. After every step: every held file
-// matches its hash and is kept for a message that lets the machine keep
-// it and, by the true grants, read it; no machine that holds the withdraw
-// holds the bytes; the disk is what the rows say (except right after an
-// injected crash, until the restart). Every transfer went to a machine the
-// sender saw as a member, that the true grants let read the version, and
-// that could keep it. Requirements: L1, N1, D7, D9, T3, T5
 func TestRandomSchedulesWithFilesKeepTheAttachmentRules(t *testing.T) {
 	runs, steps := 400, 100
 	if testing.Short() {
@@ -1128,7 +1042,7 @@ func fileSchedule(seed int64, steps int) (fileStats, error) {
 					if rng.Intn(3) == 0 {
 						opt.Max = 4
 					}
-					if r, err := w.Fetch(a, ag(a), s.msg, s.hash, from, opt); err == nil && r.Complete { // fetched now, or carried or kept here before
+					if r, err := w.Fetch(a, ag(a), s.msg, s.hash, from, opt); err == nil && r.Complete {
 						st.complete++
 					} else if err != nil {
 						st.refused++
@@ -1234,7 +1148,7 @@ func checkFiles(w *World) error {
 	for _, id := range ids {
 		m := w.machines[id]
 		if m.Gone || !m.Awake {
-			continue // a sleeping machine checks its clock when it wakes, as for text
+			continue
 		}
 		f := m.st.files
 		for hash, x := range f.held {

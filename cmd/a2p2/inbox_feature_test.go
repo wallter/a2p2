@@ -11,11 +11,9 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// fakeInbox is a daemon that answers status with features and inbox with
-// the next step; it counts inbox calls.
 type fakeInbox struct {
-	features [][]string // one per status call
-	inboxErr []error    // one per inbox call; then an empty answer
+	features [][]string
+	inboxErr []error
 	statuses int
 	brief    int
 	inboxes  int
@@ -79,8 +77,6 @@ func TestAnUnfilteredInboxNeedsNoFeature(t *testing.T) {
 
 func timeSeconds(n int64) time.Duration { return time.Duration(n) * time.Second }
 
-// A daemon that predates the options has no inbox_wait route: a filtered
-// call that meets its 404 is refused, never retried unfiltered.
 type oldDaemon struct{ routes []string }
 
 func (f *oldDaemon) CallRaw(_ context.Context, name string, _ any, resp any) ([]byte, error) {

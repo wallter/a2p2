@@ -12,25 +12,17 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Tests of how a waiting Inbox is woken (wake.go: inboxWaiter, touchWrite).
-// Each asserts on the wake channel itself: after a write has
-// returned, the waiter registered for the look is closed or it is not.
-// touchWrite runs before the write returns, so this needs no timing.
-
 type inboxResult struct {
 	v   InboxView
 	err error
 	at  time.Time
 }
 
-// armedInbox is a waiting Surface.Inbox call and the waiter registered for
-// its current look.
 type armedInbox struct {
 	x  *inboxWaiter
 	ch <-chan inboxResult
 }
 
-// woken reports whether the waiter was closed, at once.
 func (a *armedInbox) woken() bool { return isClosed(a.x) }
 
 func isClosed(x *inboxWaiter) bool {
@@ -42,7 +34,6 @@ func isClosed(x *inboxWaiter) bool {
 	}
 }
 
-// findWaiter observes registrations without racing the first inbox read.
 func (w *roomWakes) findWaiter(label string, prev *inboxWaiter, ready bool) *inboxWaiter {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -57,8 +48,6 @@ func (w *roomWakes) findWaiter(label string, prev *inboxWaiter, ready bool) *inb
 	return nil
 }
 
-// waiterAfter returns agent's inbox waiter once it is registered and its
-// look has given it levels (it waits), other than prev.
 func (e *surfEnv) waiterAfter(agent string, prev *inboxWaiter) *inboxWaiter {
 	e.t.Helper()
 	label, err := e.s.label(agent)
@@ -77,8 +66,6 @@ func (e *surfEnv) waiterAfter(agent string, prev *inboxWaiter) *inboxWaiter {
 	return nil
 }
 
-// arm starts agent's Inbox of room ("" every room) waiting a minute and
-// returns it once it waits. The call is ended when the test ends.
 func (e *surfEnv) arm(agent, room string) *armedInbox {
 	e.t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -93,7 +80,6 @@ func (e *surfEnv) arm(agent, room string) *armedInbox {
 	return &armedInbox{x: e.waiterAfter(agent, nil), ch: out}
 }
 
-// result is the call's result, which must come (it was woken with entries).
 func (a *armedInbox) result(t *testing.T) []Entry {
 	t.Helper()
 	select {
@@ -108,7 +94,6 @@ func (a *armedInbox) result(t *testing.T) []Entry {
 	return nil
 }
 
-// looks counts the looks the surface's Inbox takes from now.
 func (e *surfEnv) looks() *atomic.Int64 {
 	var n atomic.Int64
 	e.s.scanned = func(int, time.Time) { n.Add(1) }
@@ -122,9 +107,6 @@ func onlyEntry(t *testing.T, es []Entry, id string) {
 	}
 }
 
-// [wake] A record that cannot show a waiting inbox anything does not wake
-// it: messages addressed to another agent, the waiter's own messages and
-// another agent's handled report. A message to it then wakes it at once.
 func TestAWaitingInboxIsNotWokenByTrafficItCannotSee(t *testing.T) {
 	e := newSurf(t)
 	ctx := context.Background()
@@ -132,9 +114,7 @@ func TestAWaitingInboxIsNotWokenByTrafficItCannotSee(t *testing.T) {
 	q := e.send(SendInput{Agent: alice, Text: "for carol", To: []string{carol}})
 	e.read(carol)
 	looks := e.looks()
-	// A waiting inbox can also look again after a write (the
-	// fallback poll in waitUntil), which on a busy machine can fall inside this
-	// test. That look is not a wake, so it is counted apart.
+
 	var fallbacks atomic.Int64
 	e.s.fallback = func(string, time.Time) { fallbacks.Add(1) }
 	woke := e.s.m.wakes.inboxWoken()
@@ -152,18 +132,11 @@ func TestAWaitingInboxIsNotWokenByTrafficItCannotSee(t *testing.T) {
 	if n := e.s.m.wakes.inboxWoken() - woke; n != 0 {
 		t.Fatalf("%d waiters woken by traffic bob cannot see", n)
 	}
-	// Every look after the first is preceded by its fallback hook when no wake
-	// came, so reading the looks first keeps this independent of timing.
+
 	if n := looks.Load(); n-1 > fallbacks.Load() {
 		t.Fatalf("bob's inbox looked %d times with %d fallback looks: a look that no wake or fallback explains", n, fallbacks.Load())
 	}
-	// A fallback look during the traffic above ends the waiter armed first
-	// and registers a new one (Surface.Inbox loops), so the wake is counted
-	// rather than read from the first waiter. Every fallback look calls its
-	// hook before it looks again, so once the call has returned, a round in
-	// which neither count moved is a message that woke nothing. A round in
-	// which only a fallback look found the message tells nothing and is
-	// repeated with a new message; a wake that never comes fails every one.
+
 	for round := 0; ; round++ {
 		a.x = e.waiterAfter(bob, nil)
 		w0, f0 := e.s.m.wakes.inboxWoken(), fallbacks.Load()
@@ -183,8 +156,6 @@ func TestAWaitingInboxIsNotWokenByTrafficItCannotSee(t *testing.T) {
 	}
 }
 
-// [wake] At level addressed a room-wide post does not wake the waiter; a
-// post marked for everyone does, and so does a room-wide post at level all.
 func TestAWaitingInboxAtLevelAddressedIsWokenOnlyByWhatTheLevelLetsIn(t *testing.T) {
 	e := newSurf(t)
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
@@ -202,9 +173,6 @@ func TestAWaitingInboxAtLevelAddressedIsWokenOnlyByWhatTheLevelLetsIn(t *testing
 	onlyEntry(t, b.result(t), marked.ID)
 }
 
-// [wake] A level raised from addressed to all while the inbox waits wakes
-// it at once (touchInbox), and the next room-wide post wakes it too. The
-// post held before the change stays out (skipped, U3), as without waiting.
 func TestALevelChangedFromAddressedToAllWhileWaitingTakesEffectAtOnce(t *testing.T) {
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -218,7 +186,7 @@ func TestALevelChangedFromAddressedToAllWhileWaitingTakesEffectAtOnce(t *testing
 	if !a.woken() {
 		t.Fatal("the level change did not wake bob's waiting inbox")
 	}
-	again := e.waiterAfter(bob, a.x) // the look at the new level found nothing
+	again := e.waiterAfter(bob, a.x)
 	after := e.send(SendInput{Agent: alice, Text: "after the change"})
 	if !isClosed(again) {
 		t.Fatal("a room-wide post at the new level did not wake bob")
@@ -229,7 +197,6 @@ func TestALevelChangedFromAddressedToAllWhileWaitingTakesEffectAtOnce(t *testing
 	}
 }
 
-// [wake] A level change wakes only that agent's waiters.
 func TestALevelChangeWakesOnlyThatAgentsWaitingInbox(t *testing.T) {
 	e := newSurf(t)
 	bob, carol := e.agent("bob"), e.agent("carol")
@@ -240,8 +207,6 @@ func TestALevelChangeWakesOnlyThatAgentsWaitingInbox(t *testing.T) {
 	}
 }
 
-// [wake] A replacement of a message the waiter confirmed wakes it with the
-// replaced notice; a withdrawal with the withdrawn notice.
 func TestAWaitingInboxIsWokenByAReplacementAndAWithdrawal(t *testing.T) {
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -266,9 +231,6 @@ func TestAWaitingInboxIsWokenByAReplacementAndAWithdrawal(t *testing.T) {
 	}
 }
 
-// [wake] A handled report wakes its writer's waiting inbox, whose earlier
-// entry it can change, and no one else's: not the asker's, which sees the
-// report in the thread, and not a bystander's.
 func TestAHandledReportWakesItsWriterAndNoOneElse(t *testing.T) {
 	e := newSurf(t)
 	ctx := context.Background()
@@ -285,9 +247,6 @@ func TestAHandledReportWakesItsWriterAndNoOneElse(t *testing.T) {
 	}
 }
 
-// [wake] A reply to the thread at level addressed wakes the waiters that
-// posted in the thread (the reply addresses them), not another waiter at
-// level addressed.
 func TestAThreadReplyWakesAWaiterAtLevelAddressedThatPostedInTheThread(t *testing.T) {
 	e := newSurf(t)
 	alice, bob, carol, dave := e.agent("alice"), e.agent("bob"), e.agent("carol"), e.agent("dave")
@@ -305,9 +264,6 @@ func TestAThreadReplyWakesAWaiterAtLevelAddressedThatPostedInTheThread(t *testin
 	onlyEntry(t, b.result(t), r.ID)
 }
 
-// [wake] A message to the person wakes the person's waiting mailbox and
-// not an agent's; a post by the person wakes the agents it can show
-// something to and not the person's own mailbox.
 func TestAMessageToThePersonWakesTheHumanMailboxOnly(t *testing.T) {
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -326,9 +282,6 @@ func TestAMessageToThePersonWakesTheHumanMailboxOnly(t *testing.T) {
 	onlyEntry(t, b.result(t), p.ID)
 }
 
-// [wake] An inbox waiting on one named room is woken by a write it can see
-// there and not by one in another room; an inbox waiting on every room is
-// woken by a write in a second room, and by a room created while it waits.
 func TestAWaitingInboxOfOneRoomOrEveryRoomIsWokenByTheRightRoom(t *testing.T) {
 	e := newSurf(t)
 	ctx := context.Background()
@@ -337,8 +290,8 @@ func TestAWaitingInboxOfOneRoomOrEveryRoomIsWokenByTheRightRoom(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := e.arm(bob, team.ID) // bob waits on team only
-	c := e.arm(carol, "")    // carol on every room
+	b := e.arm(bob, team.ID)
+	c := e.arm(carol, "")
 	e.send(SendInput{Agent: alice, Text: "local, to bob", To: []string{bob}})
 	if b.woken() || c.woken() {
 		t.Fatalf("a local message to bob: bob (on team) woken %v, carol woken %v", b.woken(), c.woken())
@@ -363,8 +316,6 @@ func TestAWaitingInboxOfOneRoomOrEveryRoomIsWokenByTheRightRoom(t *testing.T) {
 	}
 }
 
-// [wake] An agent that registers while others wait is not shown to them,
-// and a message to it reaches it and wakes none of them.
 func TestAnAgentRegisteredWhileOthersWaitGetsItsMessagesAndWakesNoOne(t *testing.T) {
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -382,16 +333,12 @@ func TestAnAgentRegisteredWhileOthersWaitGetsItsMessagesAndWakesNoOne(t *testing
 	}
 }
 
-// [wake] No lost wake-up at the worst moment: a write is committed after
-// the look has read the room and before the waiter knows the level the
-// look read. The waiter registered before the look, so the write closes
-// it; with the level not yet known, a write it may not show wakes it too.
 func TestAMessageCommittedBetweenTheLookAndTheWaitWakesTheInbox(t *testing.T) {
 	e := newSurf(t)
 	ctx := context.Background()
 	alice, bob := e.agent("alice"), e.agent("bob")
 	label, _ := e.s.label(bob)
-	// waiterOf is bob's waiter, registered and not yet given levels.
+
 	waiterOf := func() *inboxWaiter { return e.s.m.wakes.findWaiter(label, nil, false) }
 	for _, c := range []struct {
 		name  string
@@ -406,7 +353,7 @@ func TestAMessageCommittedBetweenTheLookAndTheWaitWakesTheInbox(t *testing.T) {
 		var once sync.Once
 		var id string
 		e.s.scanned = func(int, time.Time) {
-			once.Do(func() { // the first look's transactions are over
+			once.Do(func() {
 				x := waiterOf()
 				if x == nil || x.levels != nil {
 					t.Errorf("%s: bob's waiter is %+v at the end of the look", c.name, x)
@@ -440,10 +387,6 @@ func TestAMessageCommittedBetweenTheLookAndTheWaitWakesTheInbox(t *testing.T) {
 	}
 }
 
-// [wake] A level change racing a send never leaves a waiting inbox to the
-// fallback look: whichever commits first, the waiter is woken, and when a
-// plain look made after both shows the post, the call returns it with no
-// fallback look after both returned. Run with the race detector.
 func TestALevelChangeRacingASendNeverLeavesTheWaiterOnTheFallback(t *testing.T) {
 	e := newSurf(t)
 	ctx := context.Background()
@@ -465,8 +408,7 @@ func TestALevelChangeRacingASendNeverLeavesTheWaiterOnTheFallback(t *testing.T) 
 		a := e.arm(bob, "")
 		var wg sync.WaitGroup
 		wg.Add(2)
-		// Either may go first: half the rounds give the send a head start
-		// of up to 2 ms, the other half the level change.
+
 		lag := time.Duration(i/2%5) * 500 * time.Microsecond
 		go func() {
 			defer wg.Done()
@@ -496,7 +438,7 @@ func TestALevelChangeRacingASendNeverLeavesTheWaiterOnTheFallback(t *testing.T) 
 			t.Fatal(err)
 		}
 		if len(want.Entries) == 0 {
-			continue // the post came first and stays out (U3)
+			continue
 		}
 		shown++
 		es := a.result(t)
@@ -514,13 +456,6 @@ func TestALevelChangeRacingASendNeverLeavesTheWaiterOnTheFallback(t *testing.T) 
 	t.Logf("the post was shown in %d of 30 rounds", shown)
 }
 
-// [wake] No lost wake-up under concurrent senders and waiters: every
-// message reaches its addressee, each waiter loops inbox (waiting) and
-// seen, and no waiter's wait ends unwoken (by the fallback look or at its
-// deadline) after a message it is later shown was sent: such a wait was
-// waiting when the message committed, and should have been woken. The
-// send's return is the reference, so no allowance for timing. Run with
-// the race detector.
 func TestNoLostWakeUpWithManyConcurrentSendersAndWaiters(t *testing.T) {
 	e := newSurf(t)
 	ctx := context.Background()
@@ -528,7 +463,7 @@ func TestNoLostWakeUpWithManyConcurrentSendersAndWaiters(t *testing.T) {
 	ws := make([]string, waiters)
 	for i := range ws {
 		ws[i] = e.agent(fmt.Sprintf("w%d", i))
-		if i%3 == 0 { // some at level addressed: messages to them still wake them
+		if i%3 == 0 {
 			e.level(ws[i], "", store.LevelAddressed)
 		}
 	}
@@ -539,9 +474,9 @@ func TestNoLostWakeUpWithManyConcurrentSendersAndWaiters(t *testing.T) {
 	want := make([]atomic.Int64, waiters)
 	got := make([]atomic.Int64, waiters)
 	var late atomic.Int64
-	// sentAt is when each send returned: its wake was done by then.
+
 	var sentAt sync.Map
-	// unwoken is, per waiter, when each wait ended with no wake.
+
 	var umu sync.Mutex
 	unwoken := map[string][]time.Time{}
 	e.s.fallback = func(label string, at time.Time) {
@@ -570,7 +505,7 @@ func TestNoLostWakeUpWithManyConcurrentSendersAndWaiters(t *testing.T) {
 					return
 				}
 				if len(v.Entries) == 0 {
-					continue // the deadline, which ends a wait by the timer: counted as a fallback
+					continue
 				}
 				umu.Lock()
 				ends := unwoken[label]
@@ -610,7 +545,7 @@ func TestNoLostWakeUpWithManyConcurrentSendersAndWaiters(t *testing.T) {
 					return
 				}
 				sentAt.Store(m.ID, time.Now())
-				if j%5 == 0 { // room-wide traffic too: it wakes only waiters at level all
+				if j%5 == 0 {
 					for i := range ws {
 						if i%3 != 0 {
 							want[i].Add(1)
@@ -648,8 +583,6 @@ func TestNoLostWakeUpWithManyConcurrentSendersAndWaiters(t *testing.T) {
 	}
 }
 
-// Measure dispatch with unrelated waits already registered. A hit includes
-// rearming the single recipient. Neither case includes a database read.
 func BenchmarkDirectInboxWake(b *testing.B) {
 	for _, n := range []int{1, 200, 1400} {
 		for _, hit := range []bool{false, true} {
@@ -675,10 +608,6 @@ func BenchmarkDirectInboxWake(b *testing.B) {
 	}
 }
 
-// One hundred live Inbox calls share a room. A direct message must not
-// wake the other 99, which must all receive the following broadcast.
-//
-// Requirements: A1
 func TestDirectThenBroadcastWithOneHundredWaitingInboxes(t *testing.T) {
 	e := newSurf(t)
 	sender := e.agent("sender")
@@ -707,8 +636,6 @@ func TestDirectThenBroadcastWithOneHundredWaitingInboxes(t *testing.T) {
 	}
 }
 
-// A thread watch can be registered in two rooms. Canceling a session
-// must unlink it from every list without disturbing adjacent sessions.
 func TestInboxGroupsKeepOtherSessionsAndThreadWatches(t *testing.T) {
 	var w roomWakes
 	watch := &threadWatch{room: "second", thread: "root"}
@@ -741,10 +668,6 @@ func TestInboxGroupsKeepOtherSessionsAndThreadWatches(t *testing.T) {
 	}
 }
 
-// A reply addressed elsewhere wakes only the matching root. Each
-// watch also covers ordinary mail in a different room.
-//
-// Requirements: A1
 func TestThreadWakeSelectsTheRootAndTheInboxIndependently(t *testing.T) {
 	var w roomWakes
 	const n = 1400
@@ -780,8 +703,6 @@ func TestThreadWakeSelectsTheRootAndTheInboxIndependently(t *testing.T) {
 	}
 }
 
-// An immediate read cannot use a wake. A waiting read must register before
-// its first scan even when it finds mail and returns on that scan.
 func TestOnlyWaitingReadsRegisterBeforeScanning(t *testing.T) {
 	e := newSurf(t)
 	sender, reader := e.agent("sender"), e.agent("reader")
@@ -825,8 +746,6 @@ func BenchmarkImmediateInbox(b *testing.B) {
 	}
 }
 
-// Keep the room indexes populated to isolate the cost of adding and
-// removing one wait alongside other readers.
 func BenchmarkInboxRegistration(b *testing.B) {
 	for _, tc := range []struct {
 		name  string

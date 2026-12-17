@@ -14,12 +14,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// "Mark all handled without replying" on the page's "Needs you" list: the
-// button beside "Questions" handles the messages
-// drawn at the press, by the same path as the single button, and nothing
-// else. The page's script runs in node against the real handler
-// (testdata/page_harness.js, needsScenario).
-
 type needsSpec struct {
 	BadReceipt string `json:"badReceipt,omitempty"`
 	Draft      string `json:"draft,omitempty"`
@@ -27,17 +21,14 @@ type needsSpec struct {
 	FailID     string `json:"failId,omitempty"`
 	Pause      bool   `json:"pause,omitempty"`
 	Keys       string `json:"keys,omitempty"`
-	// FailSend: the held reply is refused by the daemon. ReleaseOnPause: it
-	// ends while the press waits at its first report. Retry: the retry
-	// button of the first message left with one is pressed.
+
 	FailSend       bool `json:"failSend,omitempty"`
 	ReleaseOnPause bool `json:"releaseOnPause,omitempty"`
 	Retry          bool `json:"retry,omitempty"`
-	// FailTimes: the report of FailID fails this many times (default 1), like
-	// a dropped connection; RefuseID: the daemon refuses it for good.
+
 	FailTimes int    `json:"failTimes,omitempty"`
 	RefuseID  string `json:"refuseId,omitempty"`
-	// LoseSeen changes the first Seen response. StaleRetry reports another version.
+
 	OldState           bool   `json:"oldState,omitempty"`
 	PauseSeen          bool   `json:"pauseSeen,omitempty"`
 	LoseSeen           string `json:"loseSeen,omitempty"`
@@ -91,11 +82,6 @@ type needsResult struct {
 	} `json:"needs"`
 }
 
-// runHarness has the page's script (static/app.js) run in node against the
-// real handler with spec (as NEEDS_SPEC) over room, and returns the harness's
-// last output line. onPause, when the spec pauses, runs while the press is
-// held. It needs node on PATH; without it the test is skipped, unless
-// A2P2_REQUIRE_NODE is set.
 func runHarness(t *testing.T, e *env, spec any, onPause func()) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -146,9 +132,6 @@ func runHarness(t *testing.T, e *env, spec any, onPause func()) string {
 	return last
 }
 
-// needsRun has the page press the button over the room's questions and
-// returns what it drew. onPause, when the spec pauses, runs while the first
-// handled report is held.
 func needsRun(t *testing.T, e *env, spec needsSpec, onPause func()) needsResult {
 	t.Helper()
 	var got needsResult
@@ -161,8 +144,6 @@ func needsRun(t *testing.T, e *env, spec needsSpec, onPause func()) needsResult 
 	return got
 }
 
-// needsEnv is a machine with an agent alice and the person's list holding
-// three messages addressed to the person, and a request to approve.
 func needsEnv(t *testing.T) (*env, string) {
 	t.Helper()
 	e, alice := setupFiles(t)
@@ -275,9 +256,7 @@ func TestMarkAllHandledOneFailureNamesTheMessageKeepsItAfterARefreshAndCanBeRetr
 	e, _ := needsEnv(t)
 	qs := e.questions(t)
 	got := needsRun(t, e, needsSpec{FailID: qs[1].ID, Retry: true}, nil)
-	// The report of the middle one is refused by the daemon (after its text
-	// was confirmed seen, so it has left the list); the other two are still
-	// reported.
+
 	if len(got.Needs.Acks) != 3 {
 		t.Errorf("tried %v, want all three", got.acked())
 	}
@@ -318,7 +297,7 @@ func TestMarkAllHandledOnAPausedBatchLeavesAnEditedQuestionAndALateOne(t *testin
 	}
 	for _, a := range got.Needs.Acks {
 		if a.ID == qs[1].ID && a.Version == qs[1].Version {
-			// A report of the old version is sent only to be refused; the edited text must not count as handled.
+
 			t.Logf("the page sent the old version's report; the daemon refuses it")
 		}
 	}
@@ -435,7 +414,7 @@ func TestMarkAllHandledARefusedForGoodReportIsSaidOnceAndNotOffered(t *testing.T
 	if len(got.Needs.RetryRows) != 0 || len(got.Needs.AfterRefresh.Retries) != 0 {
 		t.Errorf("a refusal that cannot pass is offered again: %q", got.Needs.RetryRows)
 	}
-	// A retry of a version the daemon will refuse is dropped when it is.
+
 	e, _ = needsEnv(t)
 	qs = e.questions(t)
 	got = needsRun(t, e, needsSpec{FailID: qs[1].ID, Retry: true, StaleRetry: true}, nil)
@@ -454,7 +433,6 @@ func TestMarkAllHandledARetryThatFailsAgainStaysAndSaysSo(t *testing.T) {
 	}
 }
 
-// Requirements: A3, D5
 func TestMarkAllHandledOldStateCannotDropAFailedReport(t *testing.T) {
 	e, _ := needsEnv(t)
 	first := e.questions(t)[0]
@@ -464,7 +442,6 @@ func TestMarkAllHandledOldStateCannotDropAFailedReport(t *testing.T) {
 	}
 }
 
-// Requirements: A3, D5
 func TestMarkAllHandledIncompleteSeenKeepsAUsableRetry(t *testing.T) {
 	for _, how := range []string{"truncated", "missing ok"} {
 		t.Run(how, func(t *testing.T) {
@@ -479,7 +456,6 @@ func TestMarkAllHandledIncompleteSeenKeepsAUsableRetry(t *testing.T) {
 	}
 }
 
-// Requirements: A3, D5
 func TestMarkAllHandledNoRetryOrReportWhileSeenWaits(t *testing.T) {
 	e, _ := needsEnv(t)
 	n := needsRun(t, e, needsSpec{PauseSeen: true}, nil).Needs

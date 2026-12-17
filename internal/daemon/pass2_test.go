@@ -1,9 +1,5 @@
 package daemon
 
-// Tests of the second surfaces pass: a networking decision is applied by
-// the daemon itself, a bind failure leaves a working daemon that says so,
-// and the page binds only to a literal loopback address.
-
 import (
 	"context"
 	"errors"
@@ -18,7 +14,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// freePort returns a loopback address nothing listens on now.
 func freePort(t *testing.T) string {
 	t.Helper()
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -39,8 +34,6 @@ func accepts(addr string) bool {
 	return true
 }
 
-// The net call records the decision and the daemon applies it at once,
-// with real binds: nobody calls stop or starts the daemon again.
 func TestANetworkingDecisionIsAppliedByTheDaemonItself(t *testing.T) {
 	m := newMachineOpts(t, "solo", nil, true)
 	addr := freePort(t)
@@ -62,9 +55,6 @@ func TestANetworkingDecisionIsAppliedByTheDaemonItself(t *testing.T) {
 	}
 }
 
-// An address that cannot be bound: the daemon keeps serving its socket
-// and page, status says "on" with the applied state and the reason, an
-// alert says so, and net off (or a new net on) still works.
 func TestAnAddressThatCannotBeBoundLeavesAWorkingDaemonThatSaysSo(t *testing.T) {
 	m := newMachineOpts(t, "solo", nil, true)
 	busy, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -95,7 +85,7 @@ func TestAnAddressThatCannotBeBoundLeavesAWorkingDaemonThatSaysSo(t *testing.T) 
 		t.Fatalf("on once the port is free: %+v", st.Network)
 	}
 	eventually(t, "the listener to accept", func() bool { return accepts(addr) })
-	// And a daemon that starts with the address taken starts all the same.
+
 	m.stop()
 	again, err := net.Listen("tcp4", addr)
 	if err != nil {
@@ -118,7 +108,7 @@ func TestThePageListensOnlyOnALiteralLoopbackAddress(t *testing.T) {
 			t.Errorf("%q: %v", addr, err)
 		}
 	}
-	// The daemon refuses before it binds anything: the address stays free.
+
 	addr := freePort(t)
 	_, port, _ := net.SplitHostPort(addr)
 	home, err := os.MkdirTemp(sockTemp(), "a2p2")

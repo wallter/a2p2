@@ -6,8 +6,6 @@ import (
 	"time"
 )
 
-// Registering never moves last-active backward and rewrites it only when it
-// is older than the interval; it returns the stored value.
 func TestRegistrationKeepsALaterLastActiveAndReturnsTheStoredOne(t *testing.T) {
 	s, err := Open(t.TempDir() + "/a2p2.db")
 	if err != nil {
@@ -36,8 +34,7 @@ func TestRegistrationKeepsALaterLastActiveAndReturnsTheStoredOne(t *testing.T) {
 	if v := got(t0.Add(2 * time.Minute)); !v.Equal(t0.Add(2 * time.Minute)) {
 		t.Fatalf("after the interval: %v", v)
 	}
-	// A call that names the agent records its last-active time (D77), once
-	// per interval; an unknown id changes nothing.
+
 	later := t0.Add(10 * time.Minute)
 	if err := s.MarkActive(ctx, "x@1", later, time.Minute); err != nil {
 		t.Fatal(err)

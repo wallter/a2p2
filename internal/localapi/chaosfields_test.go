@@ -9,13 +9,6 @@ import (
 	"testing"
 )
 
-// The chaos checker (scripts/chaos/chaos.py) compares what each member
-// holds by the entry fields that are the same on every machine
-// (ENTRY_SHARED) and leaves out those that describe the reading machine
-// (ENTRY_LOCAL). A field added to Entry and placed in neither list would
-// stop a chaos run, which is not part of make check; this test says so
-// first. A field in both, or a list naming a field Entry no longer has,
-// fails too.
 func TestChaosCheckerKnowsEveryEntryField(t *testing.T) {
 	src, err := os.ReadFile("../../scripts/chaos/chaos.py")
 	if err != nil {
@@ -60,7 +53,7 @@ func TestChaosCheckerKnowsEveryEntryField(t *testing.T) {
 			}
 		}
 	}
-	// The checker compares files without each file's state here.
+
 	if _, ok := reflect.TypeOf(EntryFile{}).FieldByName("State"); !ok {
 		problems = append(problems, "EntryFile has no State, which chaos.py's record_key leaves out")
 	}

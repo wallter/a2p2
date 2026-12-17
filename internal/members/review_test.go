@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// salted is a model id function other than the model hash, so that the
-// same history gets ids in a different order.
 func salted(salt string) func(entry) string {
 	return func(e entry) string {
 		sum := sha512.Sum384([]byte(salt + e.hash()))
@@ -17,8 +15,6 @@ func salted(salt string) func(entry) string {
 	}
 }
 
-// renamed rebuilds es under id function id: the same history, other ids.
-// It returns the entries and the old-to-new id map.
 func renamed(es []entry, id func(entry) string) ([]entry, map[string]string) {
 	anc := ancestorsOf(es)
 	order := append([]entry(nil), es...)
@@ -40,8 +36,6 @@ func renamed(es []entry, id func(entry) string) ([]entry, map[string]string) {
 	return out, m
 }
 
-// sameUpToRenaming compares two states of one history under two id
-// functions, mapping a's entry ids through m.
 func sameUpToRenaming(a, b State, m map[string]string) bool {
 	if !reflect.DeepEqual(a.Members, b.Members) || !reflect.DeepEqual(a.Admins, b.Admins) || !reflect.DeepEqual(a.Admitted, b.Admitted) {
 		return false
@@ -68,9 +62,6 @@ func sameUpToRenaming(a, b State, m map[string]string) bool {
 	return true
 }
 
-// checkRenaming resolves es under the model hash and under other id
-// functions (salted hashes, three unless salts are given) and reports
-// whether the results agree up to renaming.
 func checkRenaming(es []entry, salts ...string) bool {
 	if len(salts) == 0 {
 		salts = []string{"1", "2", "3"}
@@ -89,15 +80,6 @@ func checkRenaming(es []entry, salts ...string) bool {
 	return true
 }
 
-// Review blocker 1: B signs three entries at one position. A removes B
-// having seen one branch, then adds B back with a frontier having seen the
-// removal and two branches; C adds B back with history having seen all
-// three. Whether an entry has seen fork evidence against B is a property
-// of its own past (two different entries by B at one position), so both
-// re-adds have seen the removal and the more restrictive applies, whatever
-// the ids.
-//
-// Requirements: T9, D6, RM2
 func TestForkEvidenceSeenDoesNotDependOnIDOrder(t *testing.T) {
 	r, h0 := threeAdmins(t)
 	lastB := r.last["B"]
@@ -118,14 +100,6 @@ func TestForkEvidenceSeenDoesNotDependOnIDOrder(t *testing.T) {
 	}
 }
 
-// Review blocker 2: entries released when a fork settles go through the
-// same chain and position checks as new ones. B forks; C signs an add
-// having seen B's second branch, so a machine that kept B's first branch
-// refuses it. When A and C remove B, it is released and C's position is
-// reserved: C's restored backup signing another entry at that position is
-// then a fork.
-//
-// Requirements: T9, D6
 func TestEntriesReleasedBySettlementReserveTheirPositions(t *testing.T) {
 	r, h0 := threeAdmins(t)
 	lastB := r.last["B"]
@@ -158,10 +132,6 @@ func TestEntriesReleasedBySettlementReserveTheirPositions(t *testing.T) {
 	}
 }
 
-// Review should-fix: an entry whose previous entry is a refused entry by
-// another author is invalid at once, not passed on as a refused dependant.
-//
-// Requirements: A4
 func TestPrevIsCheckedAgainstRefusedEntries(t *testing.T) {
 	r, h0 := threeAdmins(t)
 	lastB := r.last["B"]
@@ -182,12 +152,6 @@ func TestPrevIsCheckedAgainstRefusedEntries(t *testing.T) {
 	}
 }
 
-// Review should-fix: two competing entries (one key, one position) wait
-// for a missing parent, arriving X then Y; when the parent arrives X wins.
-// A machine replaying what this one offers, or the same arrival batches,
-// picks the same winner, and Receive reports every entry it touched.
-//
-// Requirements: D6
 func TestReplayOfHeldCompetingEntriesPicksTheSameWinner(t *testing.T) {
 	for _, swap := range []bool{false, true} {
 		r, h0 := threeAdmins(t)
@@ -203,7 +167,7 @@ func TestReplayOfHeldCompetingEntriesPicksTheSameWinner(t *testing.T) {
 		var log []Result
 		log = append(log, m.receive(r.byID[first])...)
 		log = append(log, m.receive(r.byID[second])...)
-		// What it offers while both wait, replayed elsewhere.
+
 		replay := machineWith(r.entries(h0...))
 		replay.receive(m.offer()...)
 		log = append(log, m.receive(r.byID[p])...)

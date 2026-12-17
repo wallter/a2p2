@@ -31,7 +31,6 @@ func BenchmarkInboxWindow(b *testing.B) {
 	}
 }
 
-// Compare with the full walk before any filtering, room merging or sizing.
 func TestInboxWindowMatchesFullRead(t *testing.T) {
 	e := newSurf(t)
 	ctx := t.Context()
@@ -113,8 +112,6 @@ func TestInboxWindowKeepsOldestAndAllMachineKeys(t *testing.T) {
 	}
 }
 
-// A person switches between a busy room and a quiet one. The sidebar
-// always counts the backlog, but only the selected room needs message details.
 func BenchmarkPageInboxBacklog(b *testing.B) {
 	e := newSurf(b)
 	a := e.agent("alice")
@@ -221,7 +218,6 @@ func TestConsoleWindowCountsOffRoomMachineKeys(t *testing.T) {
 	}
 }
 
-// Include the room walk's selection and ordering work, without store I/O.
 func BenchmarkMarkedWindow(b *testing.B) {
 	for _, n := range []int{512, MaxReportedKeys + 1} {
 		es := make([]Entry, n)
@@ -306,7 +302,7 @@ func TestMarkedDrainAfterOverflow(t *testing.T) {
 	if cap(w.counted) >= len(prior.order) {
 		t.Fatalf("one retained match reserved %d items", cap(w.counted))
 	}
-	// The evicted message might still appear later in the walk.
+
 	for _, item := range items[:last] {
 		w.track(item)
 	}
@@ -323,8 +319,6 @@ func TestMarkedDrainAfterOverflow(t *testing.T) {
 	}
 }
 
-// BenchmarkMarkedDrain includes a quiet suffix, new mail after catch-up,
-// and a full backlog in both scan orders. Measure just the signal path.
 func BenchmarkMarkedDrain(b *testing.B) {
 	items := make([]waitItem, MaxReportedKeys+1)
 	for i := range items {
@@ -373,14 +367,11 @@ func BenchmarkMarkedDrain(b *testing.B) {
 	}
 }
 
-// A late item can be the first match visited across rooms. Its position
-// in the prior mark can size the slice but must never restrict the scan.
 func TestMarkedDrainKeepsEarlierMatchesAndEdits(t *testing.T) {
 	items := make([]waitItem, 128)
 	for i := range items {
 		id := fmt.Sprintf("%03d", i)
-		// Same timestamp, author and sequence after a restore. Only the
-		// signed record ID breaks the tie.
+
 		items[i] = testWaitItem(id, id)
 	}
 	last := len(items) - 1
@@ -409,8 +400,7 @@ func TestMarkedDrainKeepsEarlierMatchesAndEdits(t *testing.T) {
 }
 
 func TestMarkedDrainChecksVersionsAcrossGaps(t *testing.T) {
-	// Exercise both the small list and the indexed mark. Message 4 is
-	// already read and message 5 has changed since the previous report.
+
 	for _, size := range []int{8, 128} {
 		items := waitBacklog(size)
 		prior := waitReport{count: size}.nextSet(items, true)
@@ -434,8 +424,7 @@ func TestMarkedDrainWithLeadingEditAndLateArrival(t *testing.T) {
 	items := waitBacklog(32)
 	prior := waitReport{count: len(items)}.nextSet(items, true)
 	items[8].version = "edited"
-	// The last old item first puts the next guess beyond the mark.
-	// Starting with the edit instead gives no initial offset.
+
 	for _, start := range []int{31, 8} {
 		w := inboxWindow{prior: prior}
 		w.track(items[start])
@@ -454,8 +443,6 @@ func TestMarkedDrainWithLeadingEditAndLateArrival(t *testing.T) {
 	}
 }
 
-// A reader has confirmed the older half and one new message arrives.
-// Include rebuilding the committed set, which must forget drained IDs.
 func BenchmarkMarkedDrainCommit(b *testing.B) {
 	items := waitBacklog(MaxReportedKeys + 1)
 	n := len(items) - 1

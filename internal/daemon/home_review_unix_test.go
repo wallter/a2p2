@@ -15,7 +15,6 @@ import (
 	"github.com/wallter/a2p2/internal/localapi"
 )
 
-// fakeDir is a directory's mode and owner, as Lstat would give them.
 type fakeDir struct {
 	mode     os.FileMode
 	uid, gid uint32
@@ -28,13 +27,6 @@ func (f fakeDir) ModTime() time.Time { return time.Time{} }
 func (f fakeDir) IsDir() bool        { return true }
 func (f fakeDir) Sys() any           { return &syscall.Stat_t{Uid: f.uid, Gid: f.gid} }
 
-// GPT, second review: a directory above the home that its group can write
-// stopped a stock macOS account (group staff) from starting. The rule is
-// now: refused where another user can replace the home (another owner,
-// others' write without the sticky bit, a group this user is not in);
-// warned about where only a group this user is in can (a2p2 cannot tell
-// whether anyone else is in it); silent for this user's own private group
-// and for a sticky directory.
 func TestADirectoryAboveTheHomeIsRefusedOnlyWhereAnotherUserCanReplaceIt(t *testing.T) {
 	const me, mine, team, other = 501, 20, 30, 40
 	for _, tc := range []struct {
@@ -62,13 +54,6 @@ func TestADirectoryAboveTheHomeIsRefusedOnlyWhereAnotherUserCanReplaceIt(t *test
 	}
 }
 
-// Verifier, third review: a directory above the home counts only if
-// another user can reach it. Under a directory of this user's or root's
-// that gives others no search bit (~/Documents on macOS is 0700), a 0777
-// directory cannot be changed by anyone but this user and root, and the
-// home under it starts with no refusal and no warning. Each class of user
-// is followed on its own: a group's members pass a directory of that group
-// by its group bit, everyone else by its other bit.
 func TestADirectoryAboveTheHomeCountsOnlyIfAnotherUserCanReachIt(t *testing.T) {
 	const me, mine, team, other = 501, 20, 30, 40
 	open := step{perm: 0o755, gid: mine}
@@ -98,10 +83,6 @@ func TestADirectoryAboveTheHomeCountsOnlyIfAnotherUserCanReachIt(t *testing.T) {
 	}
 }
 
-// The same on real directories: a 0700 directory of this user's, a 0777
-// directory with no sticky bit in it, and a home there. It starts with no
-// warning, and keeps working with the 0777 directory sticky. Once others
-// can search the 0700 directory, the home is refused.
 func TestAHomeUnderASharedDirectoryNoOtherUserCanReachStarts(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("as root every directory is root's")
@@ -140,20 +121,13 @@ func TestAHomeUnderASharedDirectoryNoOtherUserCanReachStarts(t *testing.T) {
 	}
 }
 
-// GPT, second review: the database of an existing home must
-// stay reachable whatever a directory above it allows. Under a directory
-// its group can change (staff on macOS), the daemon starts on the existing
-// home and its messages, and status says why it warns. Under one every
-// user can change, it refuses to start, naming the directory and the
-// chmod, and changes nothing: after the chmod the same database opens
-// with its messages.
 func TestAnExistingHomeUnderAGroupWritableDirectoryStillStarts(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("as root every directory is root's")
 	}
 	old := privateGroup
 	t.Cleanup(func() { privateGroup = old })
-	privateGroup = func() bool { return false } // a shared primary group, as staff on macOS
+	privateGroup = func() bool { return false }
 
 	m := newMachineWith(t, "a", nil)
 	room := call[localapi.Room](m, "room/create", localapi.RoomReq{Room: "team"}).ID

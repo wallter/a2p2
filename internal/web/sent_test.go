@@ -11,9 +11,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// The page lists the files agents sent with nobody asked until the person
-// has seen them, and sets per room whether they are asked first; both only
-// with the page's exact Origin (D102).
 func TestThePageListsFilesSentAloneAndSetsWhetherItAsksFirst(t *testing.T) {
 	e, alice := setupFiles(t)
 	p := filepath.Join(t.TempDir(), "log.txt")

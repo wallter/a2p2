@@ -22,7 +22,6 @@ const (
 	procTCP6Head = "  sl  local_address                         remote_address                        st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
 )
 
-// tcpLine and tcp6Line are lines as Linux writes them.
 func tcpLine(local, remote, st, uid string) string {
 	return "   0: " + local + " " + remote + " " + st + " 00000000:00000000 00:00000000 00000000  " + uid + "        0 31337 1 0000000000000000 20 4 30 10 -1\n"
 }
@@ -31,14 +30,9 @@ func tcp6Line(local, remote, st, uid string) string {
 	return "   0: " + local + " " + remote + " " + st + " 00000000:00000000 00:00000000 00000000  " + uid + "        0 31338 1 0000000000000000 20 4 30 10 -1\n"
 }
 
-// F14, third review: the client's socket of a page connection is found by
-// its whole four-tuple, local address and port and remote address and
-// port, never by the ports alone. Loopback on Linux is all of 127.0.0.0/8,
-// so another user can hold a socket on 127.0.0.2 with the same ports as
-// the person's browser; that line must be passed over in either order.
 func TestThePeerOfAPageConnectionIsFoundByItsFullFourTuple(t *testing.T) {
-	v4c := netip.MustParseAddrPort("127.0.0.1:54321") // D431
-	v4s := netip.MustParseAddrPort("127.0.0.1:7422")  // 1CFE
+	v4c := netip.MustParseAddrPort("127.0.0.1:54321")
+	v4s := netip.MustParseAddrPort("127.0.0.1:7422")
 	v6c := netip.MustParseAddrPort("[::1]:54321")
 	v6s := netip.MustParseAddrPort("[::1]:7422")
 	const (
@@ -111,10 +105,6 @@ func TestThePeerOfAPageConnectionIsFoundByItsFullFourTuple(t *testing.T) {
 	}
 }
 
-// The user is known only from exactly one match across tcp and tcp6; no
-// match, two, a table that cannot be read or does not parse leave it not
-// known, which lets the code alone decide (D67). A missing tcp6 (IPv6 off)
-// is no problem.
 func TestAPeerLookupWithNoSingleMatchIsNotKnown(t *testing.T) {
 	c := netip.MustParseAddrPort("127.0.0.1:54321")
 	s := netip.MustParseAddrPort("127.0.0.1:7422")
@@ -152,10 +142,6 @@ func TestAPeerLookupWithNoSingleMatchIsNotKnown(t *testing.T) {
 	}
 }
 
-// On Linux, the client of a real loopback connection is found as this
-// user, by the kernel's own text, while another socket on 127.0.0.2 holds
-// the same two ports; by the ports alone the two would both match.
-// Elsewhere the user is not known and the code alone decides.
 func TestTheClientOfARealLoopbackConnectionIsThisUser(t *testing.T) {
 	var uid int
 	var known, tuple bool
@@ -179,15 +165,13 @@ func TestTheClientOfARealLoopbackConnectionIsThisUser(t *testing.T) {
 	client := http.DefaultClient
 	if runtime.GOOS == "linux" {
 		port := netip.MustParseAddrPort(srv.Listener.Addr().String()).Port()
-		// The decoy: a listener on 127.0.0.2 at the server's port, and a
-		// connection to it from 127.0.0.2, whose source port the real
-		// connection then uses from 127.0.0.1.
+
 		ln, err := net.Listen("tcp", netip.AddrPortFrom(netip.MustParseAddr("127.0.0.2"), port).String())
 		if err != nil {
 			t.Skipf("no 127.0.0.2 here: %v", err)
 		}
 		defer ln.Close()
-		// Bound before it connects, so its port is held by address.
+
 		dd := &net.Dialer{LocalAddr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 2)}}
 		var conn net.Conn
 		for try := 1; conn == nil; try++ {
@@ -197,8 +181,7 @@ func TestTheClientOfARealLoopbackConnectionIsThisUser(t *testing.T) {
 			}
 			defer decoy.Close()
 			from := net.TCPAddrFromAddrPort(netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), netip.MustParseAddrPort(decoy.LocalAddr().String()).Port()))
-			// An older connection may still hold that port on 127.0.0.1:
-			// take the next decoy then.
+
 			conn, err = (&net.Dialer{LocalAddr: from}).Dial("tcp", srv.Listener.Addr().String())
 			if err != nil && (try == 20 || !errors.Is(err, syscall.EADDRINUSE)) {
 				t.Fatal(err)

@@ -17,18 +17,10 @@ import (
 	"time"
 )
 
-// Golden vectors, PROTOCOL section 9. Regenerate after a deliberate
-// format change with:
-//
-//	go test ./internal/core -run TestGoldenVectors -update
 var update = flag.Bool("update", false, "rewrite testdata/vectors")
 
 const vectorDir = "testdata/vectors"
 
-// Fixed test keys: composite keys from fixed seeds, so node ids and ids
-// never change. Signatures are randomized (hedged ML-DSA, ECDSA); the
-// golden test fixes the random source with cryptotest.SetGlobalRandom so
-// that they are reproducible too.
 var (
 	keyA  = testKey("a2p2 test key A")
 	keyB  = testKey("a2p2 test key B")
@@ -54,8 +46,6 @@ func testKey(seed string) *PrivateKey {
 
 func nodeOf(k *PrivateKey) string { return k.NodeID() }
 
-// testKeys is the key lookup of the vectors: the keys of A, B and C, as
-// the room's log would give them.
 func testKeys() Keys {
 	ks := KeySet{}
 	for _, k := range []*PrivateKey{keyA, keyB, keyC} {
@@ -64,11 +54,8 @@ func testKeys() Keys {
 	return ks.Lookup
 }
 
-// fakeID is a well-formed id for references the vectors do not need to hold.
 func fakeID(s string) string { return HashHex([]byte(s))[:IDHexLen] }
 
-// vector is one file under testdata/vectors. Room is the room of the request
-// the wire object arrived in (R1); Create is the room's pinned create id (C1).
 type vector struct {
 	Type   string `json:"type"`
 	Note   string `json:"note"`
@@ -77,12 +64,9 @@ type vector struct {
 	Wire   string `json:"wire"`
 	ID     string `json:"id,omitempty"`
 	Code   string `json:"code,omitempty"`
-	Check  string `json:"check,omitempty"` // the check that fails, PROTOCOL sections 2 and 3
+	Check  string `json:"check,omitempty"`
 }
 
-// outcome runs the stateless receive checks in the order of PROTOCOL
-// sections 2 and 3, doing the caller's part (R1, A1, C1) as a node will. It
-// returns the id, or the code and check of the first failure.
 func outcome(v vector) (id, code, check string) {
 	admitted := map[string]bool{nodeA: true, nodeB: true, nodeC: true}
 	wire := []byte(v.Wire)
@@ -135,7 +119,6 @@ func outcome(v vector) (id, code, check string) {
 	return "", "unknown vector type", ""
 }
 
-// manifestCheck names the rule of PROTOCOL 10.2 a manifest broke.
 func manifestCheck(err error) string {
 	switch {
 	case errors.Is(err, ErrManifestJSON):
@@ -168,15 +151,12 @@ func wireOf(s, h, b string) string {
 
 func b64(b []byte) string { return base64.StdEncoding.EncodeToString(b) }
 
-// flipAt returns a copy of b with one bit of byte i changed.
 func flipAt(b []byte, i int) []byte {
 	c := bytes.Clone(b)
 	c[i] ^= 1
 	return c
 }
 
-// edit replaces old with new in header exactly once, or panics: a vector
-// that silently stopped testing anything would be worse than none.
 func edit(header []byte, old, new string) []byte {
 	if strings.Count(string(header), old) != 1 {
 		panic(fmt.Sprintf("vector edit: %q not found once", old))
@@ -184,7 +164,6 @@ func edit(header []byte, old, new string) []byte {
 	return []byte(strings.Replace(string(header), old, new, 1))
 }
 
-// insert adds a member at the start of a header object.
 func insert(header []byte, member string) []byte {
 	return append([]byte("{"+member+","), header[1:]...)
 }
@@ -205,8 +184,6 @@ func mustEntry(k *PrivateKey, f EntryFields) *Entry {
 	return e
 }
 
-// messageHeader is a seq-2 message header by A with the given body, written
-// by hand so a vector can carry a body NewRecord would refuse.
 func messageHeader(prev string, body []byte) []byte {
 	return fmt.Appendf(nil, `{"v":3,"room":%q,"author":%q,"epoch":%q,"seq":2,"prev":%q,"kind":"message","agent":"claude","created":"2026-11-23T12:00:00.000Z","body":%q,"size":%d}`,
 		vRoom, nodeA, vEpoch, prev, HashHex(body), len(body))
@@ -217,13 +194,11 @@ type namedVector struct {
 	v    vector
 }
 
-// buildVectors derives every vector from the fixed keys and inputs. want is
-// the intended outcome: "" for valid, else the refusal code.
 func buildVectors() []namedVector {
 	var out []namedVector
 	add := func(name, typ, note, want, wire string) {
 		v := vector{Type: typ, Note: note, Room: vRoom, Wire: wire, Code: want}
-		if want != "" { // the note of a failing vector starts with its check id
+		if want != "" {
 			v.Check = strings.FieldsFunc(note, func(r rune) bool { return r == ':' || r == ',' })[0]
 		}
 		out = append(out, namedVector{name, v})
@@ -237,7 +212,7 @@ func buildVectors() []namedVector {
 
 	msg := base
 	msg.Seq, msg.Prev, msg.Kind = 2, r1.ID(), KindMessage
-	msg.To = []Addressee{{nodeB, "codex"}, {nodeA, "reviewer"}} // sorted by NewRecord
+	msg.To = []Addressee{{nodeB, "codex"}, {nodeA, "reviewer"}}
 	msg.Parent, msg.Thread = fakeID("parent"), fakeID("thread")
 	msg.Text, msg.Choices = "Which one?", []string{"left", "right"}
 	rm := mustRecord(keyA, msg)
@@ -296,9 +271,6 @@ func buildVectors() []namedVector {
 	reordered = append(reordered, '}')
 	rec("record-key-order", "record-replace's fields in another order: a different id, still valid", "", signWire(keyA, reordered, rr.Body()))
 
-	// Attachments (PROTOCOL 10.1, 10.2): a message and a replacement with
-	// the files field, a files field where it does not belong (stored, read
-	// as no files), and manifests.
 	man := []byte(`{"v":1,"salt":"000102030405060708090a0b0c0d0e0f","files":[{"name":"build.log","size":14,"sha384":"` +
 		SHA384Hex([]byte("build log text")) + `","type":"text/plain"}]}`)
 	mf := base
@@ -329,7 +301,6 @@ func buildVectors() []namedVector {
 	mfst("manifest-too-big", "M3: a size over 268,435,456", "invalid_manifest",
 		[]byte(`{"v":1,"salt":"000102030405060708090a0b0c0d0e0f","files":[{"name":"a","size":268435457,"sha384":"`+SHA384Hex([]byte("x"))+`"}]}`))
 
-	// Entries: one per kind, by A, in one chain.
 	ent := func(name, note, want string, e *Entry) { add(name, "entry", note, want, string(e.Wire())) }
 	ec := mustEntry(keyA, EntryFields{Room: vRoom, Seq: 1, Kind: EntryCreate, Label: "design review", Created: vCreated})
 	ent("entry-create", "create: seq 1, label", "", ec)
@@ -362,14 +333,12 @@ func buildVectors() []namedVector {
 		Target: nodeC, TargetKey: keyC.Public(), Created: vCreated})
 	ent("entry-unknown-key", "G1: a remove by a machine whose key the log does not carry", CodeUnknownKey, eu)
 
-	// Refusals. Each changes one thing in record-message (or another valid
-	// record) and re-signs, so only the check named fails.
 	h, s, b := b64(rm.Header()), b64(rm.Sig()), b64(rm.Body())
 	sign := func(header []byte) string { return signWire(keyA, header, rm.Body()) }
 
 	rec("bad-wire-extra-key", "S1: a key other than h, s, b", CodeBadWire, strings.TrimSuffix(wireOf(s, h, b), "}")+`,"x":"y"}`)
 	rec("bad-base64-unpadded", "S2: signature without its = padding", CodeBadBase64, wireOf(strings.TrimRight(s, "="), h, b))
-	padded := []byte(s) // 4,723 bytes: two pad characters, four pad bits in the last data character
+	padded := []byte(s)
 	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 	padded[len(padded)-3] = alphabet[strings.IndexByte(alphabet, padded[len(padded)-3])|1]
 	rec("bad-base64-pad-bits", "S2: non-zero pad bits", CodeBadBase64, wireOf(string(padded), h, b))
@@ -443,7 +412,7 @@ func buildVectors() []namedVector {
 		wireOf(b64(flipAt(rm.Sig(), SignatureSize-1)), h, b))
 	rec("bad-signature-mldsa-half", "G1: record-message with its P-384 half intact and its ML-DSA-87 half changed", CodeBadSignature,
 		wireOf(b64(flipAt(rm.Sig(), 100)), h, b))
-	other := mustRecord(keyA, ask) // the same header signed again: another valid signature
+	other := mustRecord(keyA, ask)
 	mixed := append(other.Sig()[:MLDSASignatureSize:MLDSASignatureSize], ra.Sig()[MLDSASignatureSize:]...)
 	rec("record-signature-halves-mixed", "G1: record-message-everyone-ask's ML-DSA-87 half from one signing, P-384 half from another: each half valid alone", "",
 		wireOf(b64(mixed), b64(ra.Header()), b64(ra.Body())))
@@ -467,12 +436,8 @@ func encodeVector(v vector) []byte {
 	return buf.Bytes()
 }
 
-// TestGoldenVectors re-derives every vector from the fixed key and inputs,
-// checks it gives its intended outcome, and compares it with the committed
-// file byte for byte.
-// Requirements: D8, I5, P4
 func TestGoldenVectors(t *testing.T) {
-	cryptotest.SetGlobalRandom(t, 3) // reproducible signatures
+	cryptotest.SetGlobalRandom(t, 3)
 	vs := buildVectors()
 	if *update {
 		if err := os.RemoveAll(vectorDir); err != nil {
@@ -513,9 +478,6 @@ func TestGoldenVectors(t *testing.T) {
 	}
 }
 
-// TestVectorFilesGiveTheirStatedOutcome decodes the committed files alone,
-// as another implementation would, without the generator.
-// Requirements: D8, I5
 func TestVectorFilesGiveTheirStatedOutcome(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join(vectorDir, "*.json"))
 	if err != nil || len(files) == 0 {
@@ -539,10 +501,6 @@ func TestVectorFilesGiveTheirStatedOutcome(t *testing.T) {
 	}
 }
 
-// TestEveryReceiveCheckHasAFailingVector: each syntax check S1 to S9 and
-// each stateless check V1, R1, A1, G1, C1 has at least one vector that fails
-// at that check, as reported by the decoder, not only with its code.
-// Requirements: P4
 func TestEveryReceiveCheckHasAFailingVector(t *testing.T) {
 	checks := map[string]bool{}
 	for _, nv := range buildVectors() {

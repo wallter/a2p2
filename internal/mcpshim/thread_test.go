@@ -14,7 +14,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// netDaemon is a daemon with networking on, listening on a loopback port.
 type netDaemon struct {
 	*testDaemon
 	node string
@@ -39,8 +38,7 @@ func newNetDaemon(t *testing.T, name string) *netDaemon {
 	var st localapi.Status
 	d.call("status", nil, &st)
 	d.node = st.Node
-	// The daemon applies a networking decision by itself: wait until the
-	// decision it reports is this one and it is no longer being applied.
+
 	var res localapi.NetResp
 	d.call("net", localapi.NetReq{State: node.NetworkOn, Listen: addr}, &res)
 	until(t, "the daemon to apply networking on", func() bool {
@@ -52,14 +50,11 @@ func newNetDaemon(t *testing.T, name string) *netDaemon {
 	return d
 }
 
-// pairDaemons makes room on a and takes b into it.
 func pairDaemons(t *testing.T, room string) (*netDaemon, *netDaemon) {
 	t.Helper()
 	return pairDaemonsWith(t, room, false, nil)
 }
 
-// pairDaemonsWith makes room on a, runs before on a, and takes b into it,
-// with or without earlier history.
 func pairDaemonsWith(t *testing.T, room string, history bool, before func(a *netDaemon)) (*netDaemon, *netDaemon) {
 	t.Helper()
 	a, b := newNetDaemon(t, "alpha"), newNetDaemon(t, "beta")
@@ -103,7 +98,6 @@ func until(t *testing.T, what string, cond func() bool) {
 	}
 }
 
-// waitFor reads cs's inbox until a message with text arrives.
 func waitFor(t *testing.T, cs *mcp.ClientSession, text string) localapi.Entry {
 	t.Helper()
 	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); {
@@ -117,9 +111,6 @@ func waitFor(t *testing.T, cs *mcp.ClientSession, text string) localapi.Entry {
 	return localapi.Entry{}
 }
 
-// Item 6, second form: by default the reply tool addresses the author
-// answered and everyone who has posted in the thread, so three agents on
-// two machines each reach the other two; an explicit to narrows it.
 func TestReplyReachesEveryoneWhoPostedInTheThreadAcrossMachines(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts daemons")
@@ -134,7 +125,7 @@ func TestReplyReachesEveryoneWhoPostedInTheThreadAcrossMachines(t *testing.T) {
 
 	r := parse(t, ok(t, bob, "reply", map[string]any{"id": kick, "text": "bob finds"}))
 	if !slices.Equal(r.To, []string{leadID}) {
-		t.Fatalf("first reply = %+v", r) // only the lead has posted so far
+		t.Fatalf("first reply = %+v", r)
 	}
 	waitFor(t, lead, "bob finds")
 
@@ -152,7 +143,6 @@ func TestReplyReachesEveryoneWhoPostedInTheThreadAcrossMachines(t *testing.T) {
 	waitFor(t, bob, "lead wraps up")
 	waitFor(t, carol, "lead wraps up")
 
-	// An explicit to narrows it.
 	r = parse(t, ok(t, bob, "reply", map[string]any{"id": kick, "text": "just lead", "to": []string{leadID}}))
 	if !slices.Equal(r.To, []string{leadID}) {
 		t.Fatalf("narrowed = %+v", r)
@@ -163,8 +153,6 @@ func TestReplyReachesEveryoneWhoPostedInTheThreadAcrossMachines(t *testing.T) {
 	}
 }
 
-// A record written with reply_to and no to (send, or the CLI's send
-// --reply-to) keeps its meaning: the parent's author only.
 func TestSendWithReplyToAndNoToStillAddressesOnlyTheParentsAuthor(t *testing.T) {
 	c := startDaemon(t)
 	a, b, k := connect(t, c, "alice"), connect(t, c, "bob"), connect(t, c, "carol")
@@ -194,6 +182,6 @@ func TestSendWithReplyToAndNoToStillAddressesOnlyTheParentsAuthor(t *testing.T) 
 	var sr localapi.SendResp
 	if err := c.Call(context.Background(), "send", localapi.SendReq{Agent: alice, Text: "cli", ReplyTo: kick}, &sr); err != nil ||
 		len(sr.To) != 1 || !strings.HasPrefix(sr.To[0], "alice@") {
-		t.Fatalf("local send reply_to = %+v %v", sr, err) // the author answering itself: as before
+		t.Fatalf("local send reply_to = %+v %v", sr, err)
 	}
 }

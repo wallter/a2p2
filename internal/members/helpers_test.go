@@ -6,9 +6,6 @@ import (
 	"testing"
 )
 
-// room builds histories for scenario tests. Entries are created with the
-// author's next sequence number and previous entry filled in, and with the
-// parents the test names ("what the author had seen").
 type room struct {
 	t    testing.TB
 	byID map[string]entry
@@ -31,8 +28,6 @@ func (r *room) put(e entry) string {
 	return e.ID
 }
 
-// next signs the author's next entry, having seen parents (plus its own
-// previous entry, which is always added).
 func (r *room) next(author string, kind entryKind, target string, parents ...string) string {
 	e := entry{Author: author, Kind: kind, Target: target, Seq: 1}
 	if p, ok := r.last[author]; ok {
@@ -76,7 +71,6 @@ func (r *room) closure(ids []string) map[string]bool {
 	return out
 }
 
-// all returns every entry id so far: "the author had seen everything".
 func (r *room) all() []string {
 	ids := make([]string, 0, len(r.byID))
 	for id := range r.byID {
@@ -146,8 +140,6 @@ func wantApplied(t testing.TB, st State, id string) {
 	}
 }
 
-// threeAdmins builds the usual start: A creates, makes B an admin alone
-// (it is the only admin), then A and B make C an admin. P is a member.
 func threeAdmins(t testing.TB) (*room, []string) {
 	r := newRoom(t, "A")
 	r.admin("A", "B")

@@ -7,10 +7,8 @@ import (
 	"time"
 )
 
-// storePaths is the file each test store was opened at, for reopening.
 var storePaths = map[*Store]string{}
 
-// reopen opens s's file again, as a restart does.
 func reopen(t *testing.T, s *Store) *Store {
 	t.Helper()
 	s2, err := Open(storePaths[s])
@@ -21,8 +19,6 @@ func reopen(t *testing.T, s *Store) *Store {
 	return s2
 }
 
-// logStore is openTest with a log room made in it, for the tests that
-// need one.
 func logStore(t *testing.T) (*Store, context.Context) {
 	t.Helper()
 	s, path := openTest(t)
@@ -34,12 +30,9 @@ func logStore(t *testing.T) (*Store, context.Context) {
 	return s, ctx
 }
 
-// testInvite is the nth test invite: a distinct secret hash and secret,
-// issued in logRoom, a member, valid half an hour.
 func testInvite(n int) Invite {
 	return Invite{SecretHash: fmt.Sprintf("%064x", n), Secret: fmt.Sprintf("%032x", n+1), Room: logRoom, Role: "member",
 		Created: t0, Expires: t0.Add(30 * time.Minute)}
 }
 
-// at is a clock fixed at when.
 func at(when time.Time) func() time.Time { return func() time.Time { return when } }

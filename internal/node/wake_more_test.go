@@ -9,26 +9,18 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Wakes for changes other than a record written here: each test asserts on
-// the wake channel after the change has returned (wake_inbox_test.go).
-
-// [wake] A receipt that lets a message through the level wakes the other
-// session of the same agent. Session A reads at level all and has not yet
-// written its receipt; the level goes to none, and session B looks, sees
-// nothing and waits; A's receipt then commits, the message is listed, so
-// the level no longer keeps it out (keptOut), and B is woken at once.
 func TestAReceiptThatRestoresVisibilityWakesTheAgentsOtherSession(t *testing.T) {
 	e := newSurf(t)
 	ctx := context.Background()
 	alice, bob := e.agent("alice"), e.agent("bob")
 	label, _ := e.s.label(bob)
 	m := e.send(SendInput{Agent: alice, Text: "room-wide"})
-	a, err := e.s.m.Inbox(ctx, m.Room, label) // session A's look: no receipt yet
+	a, err := e.s.m.Inbox(ctx, m.Room, label)
 	if err != nil || len(a.Entries) != 1 {
 		t.Fatalf("session A: %+v %v", a, err)
 	}
 	e.level(bob, "", store.LevelNone)
-	b := e.arm(bob, "") // session B waits: the level keeps the post out
+	b := e.arm(bob, "")
 	if err := e.s.m.Showed(ctx, m.Room, label, a.Entries, true); err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +28,7 @@ func TestAReceiptThatRestoresVisibilityWakesTheAgentsOtherSession(t *testing.T) 
 		t.Fatal("session A's receipt did not wake session B")
 	}
 	onlyEntry(t, b.result(t), m.ID)
-	// A receipt of another agent wakes no one of bob's.
+
 	carol := e.agent("carol")
 	clabel, _ := e.s.label(carol)
 	n := e.send(SendInput{Agent: alice, Text: "@everyone second"})
@@ -54,17 +46,12 @@ func TestAReceiptThatRestoresVisibilityWakesTheAgentsOtherSession(t *testing.T) 
 	}
 }
 
-// fileWaiter registers a waiting inbox of agent in room on n's machine and
-// returns it once it knows its level, as Surface.Inbox does.
 func fileWaiter(n *fnode, agent, room string) *inboxWaiter {
 	x := n.r.m.wakes.waitInbox(agent, room, nil)
 	n.r.m.wakes.setLevels(x, map[string]string{room: store.LevelAll})
 	return x
 }
 
-// [wake] A send with files that the person declines, or whose approval
-// comes too late and declines it, wakes its writer's waiting inbox, which
-// lists the decision (requestEntries).
 func TestADeclinedOrExpiredSendWithFilesWakesTheWaitingInbox(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
@@ -88,7 +75,7 @@ func TestADeclinedOrExpiredSendWithFilesWakesTheWaitingInbox(t *testing.T) {
 	}
 	a.r.m.wakes.doneInbox(x)
 	res = stage("too late")
-	*a.clock = a.clock.Add(core.StagingLife + time.Minute) // no sweep has run
+	*a.clock = a.clock.Add(core.StagingLife + time.Minute)
 	x = fileWaiter(a, "alice", room)
 	if c, err := a.f.ApproveSend(ctx, res.Request, res.Terms); err != nil || c.State != store.RequestDeclined {
 		t.Fatalf("late approval: %+v %v", c, err)
@@ -99,9 +86,6 @@ func TestADeclinedOrExpiredSendWithFilesWakesTheWaitingInbox(t *testing.T) {
 	a.r.m.wakes.doneInbox(x)
 }
 
-// [wake] A sweep that declines an expired staged send (the pass after a
-// pull, a fetch, or the periodic one: all go through Files.sweep) wakes
-// the room's waiting inboxes; a sweep that changes nothing wakes none.
 func TestASweepThatDecidesAStagedSendWakesTheWaitingInbox(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
@@ -120,7 +104,7 @@ func TestASweepThatDecidesAStagedSendWakesTheWaitingInbox(t *testing.T) {
 		t.Fatal("a sweep that changed nothing woke the waiting inbox")
 	}
 	*a.clock = a.clock.Add(core.StagingLife + time.Minute)
-	a.f.sweepRoom(ctx, room) // as after a pull (Exchange.Pull)
+	a.f.sweepRoom(ctx, room)
 	if !isClosed(x) {
 		t.Fatal("a sweep that declined an expired send did not wake the waiting inbox")
 	}
@@ -130,9 +114,6 @@ func TestASweepThatDecidesAStagedSendWakesTheWaitingInbox(t *testing.T) {
 	}
 }
 
-// [wake] A room set aside while the daemon runs (a replay that no longer
-// agrees with what is stored, Rooms.restore) wakes its waiting inboxes,
-// which then no longer read it.
 func TestARoomSetAsideAtRunTimeWakesItsWaitingInboxes(t *testing.T) {
 	e := newSurf(t)
 	ctx := context.Background()
@@ -145,7 +126,7 @@ func TestARoomSetAsideAtRunTimeWakesItsWaitingInboxes(t *testing.T) {
 	r := e.s.r
 	r.mu.Lock()
 	rl := r.rooms[team.ID]
-	for id, row := range rl.state { // what is stored no longer matches a replay
+	for id, row := range rl.state {
 		row.State = "not a state"
 		rl.state[id] = row
 		break
@@ -181,8 +162,6 @@ func TestRepeatedListingsKeepFilteredWaitAsleep(t *testing.T) {
 	onlyEntry(t, waiting.result(t), next.ID)
 }
 
-// A subscription racing a write may land on either side of it. The
-// channel and counter must agree about which side.
 func TestRoomSubscriptionPairsTheWakeWithItsChangeCounter(t *testing.T) {
 	var w roomWakes
 	for i := range uint64(1000) {

@@ -13,10 +13,9 @@ import (
 const (
 	testRoom   = "r_0123456789abcdef0123456789abcdef"
 	testRoom2  = "r_fedcba9876543210fedcba9876543210"
-	testRecord = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff" // a record id, A's head
+	testRecord = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
 )
 
-// signer signs real core entries with a test key.
 type signer struct {
 	t    *testing.T
 	key  *core.PrivateKey
@@ -25,9 +24,7 @@ type signer struct {
 	last string
 }
 
-// testKeys holds the public key of every signer made, as a room's log
-// would carry them.
-var testKeys sync.Map // node id -> *core.PublicKey
+var testKeys sync.Map
 
 func keyOf(node string) *core.PublicKey {
 	if k, ok := testKeys.Load(node); ok {
@@ -47,8 +44,6 @@ func newSigner(t *testing.T, n byte) *signer {
 	return &signer{t: t, key: key, id: key.NodeID()}
 }
 
-// sign signs the signer's next entry; at reuses a position (a restored
-// backup) when at > 0, continuing from prev.
 func (s *signer) sign(kind core.EntryKind, target string, f core.EntryFields, parents ...*core.VerifiedEntry) *core.VerifiedEntry {
 	if f.Room == "" {
 		f.Room = testRoom
@@ -105,9 +100,6 @@ func sortedNodes(ss ...*signer) []string {
 	return sortedKeys(m)
 }
 
-// bootstrap: A creates the room; adds B with history and makes it an
-// admin alone (A is the only admin); adds C with a frontier, then A and B
-// make C an admin with two votes.
 func bootstrap(t *testing.T) (a, b, c *signer, log []*core.VerifiedEntry, mkC1 *core.VerifiedEntry) {
 	a, b, c = newSigner(t, 1), newSigner(t, 2), newSigner(t, 3)
 	add := func(e *core.VerifiedEntry) *core.VerifiedEntry { log = append(log, e); return e }
@@ -135,12 +127,6 @@ func machineOf(t *testing.T, log []*core.VerifiedEntry, order ...int) *Machine {
 	return m
 }
 
-// The bootstrap sequence with real signed entries: the creator makes the
-// second machine an admin alone, the third needs both admins. Machine and
-// ResolveRoom agree, in any arrival order, and the permissions come from
-// the grants' history and from fields.
-//
-// Requirements: T3, T9, RM2
 func TestSignedBootstrapMakesThreeAdmins(t *testing.T) {
 	a, b, c, log, mkC1 := bootstrap(t)
 	st := mustResolve(t, log[0].ID(), log)
@@ -159,7 +145,7 @@ func TestSignedBootstrapMakesThreeAdmins(t *testing.T) {
 	if p := st.Permissions[c.id]; p.All || !reflect.DeepEqual(p.From, map[string][]string{a.id: {testRecord}}) {
 		t.Fatalf("permission of C: %+v", p)
 	}
-	// One vote for C is not enough.
+
 	half := mustResolve(t, log[0].ID(), log[:5])
 	if got := half.Effects[mkC1.ID()].Reason; got != ReasonNeedsSecond || len(half.Admins) != 2 {
 		t.Fatalf("one vote: %q, admins %v", got, half.Admins)
@@ -175,9 +161,6 @@ func TestSignedBootstrapMakesThreeAdmins(t *testing.T) {
 	}
 }
 
-// A removal with real signed entries: A and B remove C.
-//
-// Requirements: T9
 func TestSignedRemovalByTwoAdmins(t *testing.T) {
 	a, b, c, log, _ := bootstrap(t)
 	head := log[len(log)-1]
@@ -199,13 +182,6 @@ func TestSignedRemovalByTwoAdmins(t *testing.T) {
 	}
 }
 
-// A fork with real signed entries, settled by the other admin (rule 12):
-// A and B are admins; B adds P, then adds D, and B restored from a backup
-// adds E at the same position. Machines that saw different branches first
-// disagree until A, on its machine, removes B naming only what it
-// accepted; then both agree, and the branch A had accepted stands.
-//
-// Requirements: T9, D6
 func TestSignedForkInTwoAdminRoomIsSettledByTheOtherAdmin(t *testing.T) {
 	a, b := newSigner(t, 1), newSigner(t, 2)
 	p, d, e := newSigner(t, 4), newSigner(t, 5), newSigner(t, 6)
@@ -244,10 +220,6 @@ func TestSignedForkInTwoAdminRoomIsSettledByTheOtherAdmin(t *testing.T) {
 	}
 }
 
-// A model entry (or any entry not made from a core entry) has no signed
-// id, so the daemon's machine refuses it.
-//
-// Requirements: A4
 func TestDaemonMachineRefusesEntriesWithoutASignedID(t *testing.T) {
 	_, _, _, log, _ := bootstrap(t)
 	m := machineOf(t, log)
@@ -268,11 +240,6 @@ func mustResolve(t *testing.T, root string, es []*core.VerifiedEntry) State {
 	return st
 }
 
-// The permission consumer: C may read A's records after its head, not the
-// head or what precedes it, and a head it cannot relate hides everything
-// by that author.
-//
-// Requirements: RM2
 func TestPermissionHidesAtOrBeforeTheHeadAndFailsClosed(t *testing.T) {
 	a, _, c, log, _ := bootstrap(t)
 	p := mustResolve(t, log[0].ID(), log).Permissions[c.id]
@@ -298,13 +265,6 @@ func TestPermissionHidesAtOrBeforeTheHeadAndFailsClosed(t *testing.T) {
 	}
 }
 
-// The package checks what it relies on: an entry signed for another room
-// is refused with a reason, an empty pin is an error, a nil or zero
-// verified entry is refused, an entry whose signature does not verify
-// cannot become one, and entries parsed from the wire and verified resolve
-// as built.
-//
-// Requirements: A4, D6
 func TestSignedIngressChecksRoomPinAndSignature(t *testing.T) {
 	a, b, _, log, _ := bootstrap(t)
 	create := log[0]
@@ -332,8 +292,7 @@ func TestSignedIngressChecksRoomPinAndSignature(t *testing.T) {
 			t.Fatal("NewMachine took a nil or zero entry")
 		}
 	}
-	// An entry whose signature does not verify has no VerifiedEntry, and
-	// every exported entry path takes only that type.
+
 	good := b.sign(core.EntryAdd, newSigner(t, 8).id, core.EntryFields{}, log[len(log)-1])
 	sig := append([]byte(nil), good.Sig()...)
 	sig[0] ^= 1
@@ -344,7 +303,7 @@ func TestSignedIngressChecksRoomPinAndSignature(t *testing.T) {
 	if v, err := bad.Verified(keyOf); err == nil || v != nil {
 		t.Fatal("a corrupted signature verified")
 	}
-	// From the wire.
+
 	var parsed []*core.VerifiedEntry
 	for _, e := range log {
 		p, err := core.ParseEntry(e.Wire())
@@ -362,9 +321,6 @@ func TestSignedIngressChecksRoomPinAndSignature(t *testing.T) {
 	}
 }
 
-// Sequence numbers are int64 end to end.
-//
-// Requirements: A4
 func TestSequenceNumbersKeepSixtyFourBits(t *testing.T) {
 	a, _, _, log, _ := bootstrap(t)
 	big := a.sign(core.EntryAdd, newSigner(t, 7).id, core.EntryFields{Seq: 1 << 31, Prev: testRecord}, log[len(log)-1])
@@ -377,11 +333,6 @@ func TestSequenceNumbersKeepSixtyFourBits(t *testing.T) {
 	}
 }
 
-// No exported entry path takes an unverified *core.Entry: the functions'
-// types are fixed here at compile time, and every exported method of
-// Machine is checked for a *core.Entry parameter.
-//
-// Requirements: A4
 func TestOnlyVerifiedEntriesReachTheMachine(t *testing.T) {
 	var (
 		_ func(*core.VerifiedEntry) (*Machine, error)        = NewMachine

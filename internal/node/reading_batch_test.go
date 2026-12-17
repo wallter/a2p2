@@ -9,8 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// A gap near the cursor must not decode a whole stream on every wait.
-// Repair must still expose every following position in order.
 func TestInboxStopsReadingAheadAtMissingText(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
@@ -72,8 +70,6 @@ func TestInboxStopsReadingAheadAtMissingText(t *testing.T) {
 	}
 }
 
-// A read beyond the cursor, a replacement and a handled report must all
-// survive the batch lookup. Other agents still get their own view.
 func TestInboxBatchKeepsPerAgentReadsAndReferences(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
@@ -93,8 +89,6 @@ func TestInboxBatchKeepsPerAgentReadsAndReferences(t *testing.T) {
 	wantKinds(t, r.inbox("carol"), "message:first", "message:confirmed", "message:edited", "message:handled", "message:a", "message:b", "message:c", "message:d")
 }
 
-// A peer page needs the exact signed bytes even if an inbox walk has
-// already cached the same position in this transaction.
 func TestPeerPageAfterLocalWalkKeepsOriginalBytes(t *testing.T) {
 	r := newRig(t)
 	peer := preregPeer()

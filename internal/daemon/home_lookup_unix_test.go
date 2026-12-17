@@ -8,12 +8,6 @@ import (
 	"testing"
 )
 
-// Every command that talks to the daemon checks the directories above its
-// home. Whether this user's primary group is private to it is asked of
-// the directory service (about 1.4 ms on macOS), and the answer matters
-// only for a directory of that group that the group can write; it is
-// asked then, once per walk. Each reachable group-writable ancestor
-// still gives its own warning.
 func TestTheHomeCheckAsksForTheUsersGroupOnlyWhenADirectoryNeedsIt(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("as root every directory is root's")
@@ -21,7 +15,7 @@ func TestTheHomeCheckAsksForTheUsersGroupOnlyWhenADirectoryNeedsIt(t *testing.T)
 	old := privateGroup
 	t.Cleanup(func() { privateGroup = old })
 	asked := 0
-	privateGroup = func() bool { asked++; return false } // a shared primary group, as staff on macOS
+	privateGroup = func() bool { asked++; return false }
 
 	parent, err := os.MkdirTemp(sockTemp(), "a2p2g")
 	if err != nil {

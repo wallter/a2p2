@@ -15,7 +15,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// pageState is GET /api/state of the page at host with session.
 func pageState(t *testing.T, host, session string) int {
 	t.Helper()
 	req, _ := http.NewRequest("GET", "http://"+host+"/api/state", nil)
@@ -28,11 +27,6 @@ func pageState(t *testing.T, host, session string) int {
 	return res.StatusCode
 }
 
-// F14: the address the ui call gives (and a2p2 ui opens, so xdg-open and
-// the browser carry it in their arguments) holds only a one-time code: each
-// call gives a new one, and the code is no session. A session lasts the
-// daemon process, across a networking decision applied in place, and
-// ends with the process.
 func TestThePagesAddressCarriesOnlyAOneTimeCode(t *testing.T) {
 	m := newMachineWith(t, "a", nil)
 	links := map[string]bool{}
@@ -54,7 +48,7 @@ func TestThePagesAddressCarriesOnlyAOneTimeCode(t *testing.T) {
 	if pageState(t, host, session) != 200 {
 		t.Fatal("the session is refused")
 	}
-	m.setNet(node.NetworkOn) // a run started again in place
+	m.setNet(node.NetworkOn)
 	if pageState(t, host, session) != 200 {
 		t.Fatal("a networking decision signed the page out")
 	}
@@ -66,9 +60,6 @@ func TestThePagesAddressCarriesOnlyAOneTimeCode(t *testing.T) {
 	}
 }
 
-// F47: when the page's address is taken (another local user may be
-// listening there), the daemon serves on another port, says so in its
-// log, and status gives the port it serves on.
 func TestATakenPageAddressIsSaidInTheLog(t *testing.T) {
 	taken, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -90,15 +81,13 @@ func TestATakenPageAddressIsSaidInTheLog(t *testing.T) {
 	}
 }
 
-// F19: a running daemon keeps its log to about logMax: a log already
-// larger at the start is moved to daemon.log.1, its last logMax bytes.
 func TestARunningDaemonRotatesItsLog(t *testing.T) {
 	m := newMachineWith(t, "a", func(home string) {
 		if err := os.WriteFile(logPath(home), []byte(strings.Repeat("x", logMax+1)), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	})
-	// The archive is renamed into place before the log is cut, so wait for both.
+
 	eventually(t, "the log to be rotated", func() bool {
 		fi, err := os.Stat(logPath(m.home) + ".1")
 		cur, cerr := os.Stat(logPath(m.home))
@@ -106,9 +95,6 @@ func TestARunningDaemonRotatesItsLog(t *testing.T) {
 	})
 }
 
-// F14: the page's server bounds how long a request may take to arrive,
-// body included, so a local program cannot hold a connection open by
-// sending its body slowly (a trade of a code, or any other POST).
 func TestThePageClosesARequestWhoseBodyIsSentSlowly(t *testing.T) {
 	prev := uiReadTimeout
 	uiReadTimeout = 300 * time.Millisecond
@@ -126,7 +112,7 @@ func TestThePageClosesARequestWhoseBodyIsSentSlowly(t *testing.T) {
 	}
 	_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
 	start := time.Now()
-	_, err = io.Copy(io.Discard, c) // returns when the server closes the connection
+	_, err = io.Copy(io.Discard, c)
 	if err != nil || time.Since(start) > 5*time.Second {
 		t.Fatalf("the connection was held open: %v after %v", err, time.Since(start))
 	}

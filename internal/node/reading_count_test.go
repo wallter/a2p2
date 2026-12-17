@@ -10,7 +10,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// A busy thread with a long first line shared by every reply.
 func BenchmarkUnreadThread(b *testing.B) {
 	e := newSurf(b)
 	reader, a := e.agent("reader"), e.agent("alice")
@@ -73,7 +72,7 @@ func BenchmarkUnreadThread(b *testing.B) {
 			}
 		}
 	})
-	// No receipt, so the same backlog is measured on every iteration.
+
 	b.Run("seen", func(b *testing.B) {
 		reads := []store.Read{{Key: root.ID, Version: root.ID}}
 		for b.Loop() {
@@ -172,8 +171,6 @@ func TestUnreadIncludesWritersBeyondPreviewLimit(t *testing.T) {
 	}
 }
 
-// Compare the streaming selection against a round-by-round read including
-// uneven backlogs, empty rooms and more rooms than available lines.
 func TestPeekRoundsFollowUnreadRoomOrder(t *testing.T) {
 	for _, sizes := range [][]int{{}, {0}, {1, 0, 3, 12, 5}, {20, 20, 20}, {3, 1, 0, 2, 1, 5, 1, 1, 1, 1, 1, 2}} {
 		var p previewLines
@@ -233,7 +230,6 @@ func TestCaughtUpInboxSkipsStreamHeadsUntilAnEdit(t *testing.T) {
 	}
 }
 
-// Only an exhausted, unchanged subscription can skip room metadata.
 func TestInboxDefersMetadataUntilNeeded(t *testing.T) {
 	e := newSurf(t)
 	const label = "reader"
@@ -283,7 +279,6 @@ func TestCaughtUpInboxStillReportsGap(t *testing.T) {
 	}
 }
 
-// Measure a session start, a hook and a watcher rearming across quiet rooms.
 func BenchmarkIdleRooms(b *testing.B) {
 	e := newSurf(b)
 	reader := e.agent("reader")
@@ -354,7 +349,6 @@ func BenchmarkCaughtUpInbox(b *testing.B) {
 	}
 }
 
-// BenchmarkOnePending measures the fallback when a new message arrives.
 func BenchmarkOnePending(b *testing.B) {
 	e := newSurf(b)
 	reader := e.agent("reader")
@@ -368,7 +362,6 @@ func BenchmarkOnePending(b *testing.B) {
 	}
 }
 
-// A pending file request must not count as a decision for its sender.
 func BenchmarkPendingRequest(b *testing.B) {
 	e := newSurf(b)
 	reader := e.agent("reader")

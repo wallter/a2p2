@@ -1,48 +1,5 @@
 package node
 
-// The differential test over the real exchange: the harness of
-// differential_test.go with a room log on every machine and pulls made by
-// Exchange over the in-memory transport, compared with the delivery model
-// after every step: every inbox, wait, thread and branch view, every held
-// record and its reason, and every copy report.
-//
-// How the two sides are kept in step:
-//
-//   - Membership. The model's changes travel out of band (Learn); the real
-//     log travels in pulls. One machine, the room's creator and only admin,
-//     signs every change, and only while it knows every change made, so the
-//     changes every machine knows are a prefix of the model's list on both
-//     sides. A real pull carries the log both ways; the model is told the
-//     same: the server learns what the requester knows before the request
-//     (unless the requester is not a member in its view and the entries
-//     would not make it one), and the requester learns what the server
-//     knows between the request and its release (Hold, Learn, Release).
-//   - Rounds. One real exchange runs rounds until a round makes no
-//     progress; the model's counterpart is one Pull per real round, then
-//     more while a pull stores something. A real round is a model pull
-//     (an offer against the last observation, a page against the current
-//     summary); with a limit of one, a real round pages on while a page was
-//     cut and a model pull does not, so the model takes more pulls. Both
-//     stop at the same state, and the copy reports' dates are the same.
-//   - A lost response drops the first reply to a detail request. Only
-//     its author list goes into the model, which derives the records
-//     independently. If the requester had applied the first response
-//     (its log entries), the model's requester learns those changes too,
-//     before its one pull, as the real one did before asking for the page.
-//     The model's pull offers only if the real requests before the lost
-//     one did, and with a limit of one its page may be larger than the
-//     real one (one record): the real page must then be part of it.
-//   - An observation made only through a lost exchange (the responses
-//     applied before the lost one) has no model counterpart: an offer
-//     built on it is left out of the pull, and counted.
-//   - A pull whose server knows of its own removal while the requester does
-//     not is skipped (and counted): the requester learns it from the first
-//     response and stops, so the server has seen only digests, while the
-//     model's server has seen the whole summary (see the final report).
-//   - Copy reports and known positions carry the observer's clock; the
-//     model's carry the true time. The harness keeps each machine's clock
-//     settings and compares the model's time read on that clock.
-
 import (
 	"context"
 	"errors"
@@ -63,17 +20,15 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Operations of the real exchange (opMore and after).
 const (
-	opSleep    opKind = opMore + iota // machine stops; nothing is lost
-	opWake                            // and starts again (not a restart)
-	opAdmit                           // the admin admits machine (n: 1 with history)
-	opRemove                          // the admin removes machine; only it knows until the log travels
-	opWithhold                        // machine (a server) leaves out msgs[target] when serving
-	opLearn                           // machine is handed the admin's log directly (the model's Learn)
+	opSleep opKind = opMore + iota
+	opWake
+	opAdmit
+	opRemove
+	opWithhold
+	opLearn
 )
 
-// Pull flags in op.n.
 const (
 	pullOffer = 1 << iota
 	pullLimit1
@@ -82,8 +37,6 @@ const (
 
 func deepModel() bool { return os.Getenv("A2P2_MODEL_DEEP") == "1" }
 
-// modelSeed is the seed of a random differential test: def, unless
-// A2P2_MODEL_SEED names another (a seed sweep, `make model-sweep`).
 func modelSeed(t testing.TB, def uint64) uint64 {
 	v := os.Getenv("A2P2_MODEL_SEED")
 	if v == "" {
@@ -132,55 +85,41 @@ func (o op) moreString() string {
 	return "?"
 }
 
-// pxChange is one model change, as the harness tracks it.
 type pxChange struct {
 	add     bool
 	machine delivery.MachineID
 }
 
-// pxCounts are shared by a harness and its clones.
 type pxCounts struct {
 	pulls, failed, lost, removedServer, modelPulls, requests, copies, texts, repaired, undecided, uncompared, same int
 	offerDropped, seenSame, seenSkipped, reoffered, resent, resolved, unreachable                                  int
 }
 
-// pxState is the real exchange's side of the harness.
 type pxState struct {
 	net       *memNet
 	admin     delivery.MachineID
 	keys      map[delivery.MachineID]*core.PrivateKey
-	later     map[delivery.MachineID][]string // agents of machines admitted later
-	create    []byte                          // the room's create entry
+	later     map[delivery.MachineID][]string
+	create    []byte
 	changes   []pxChange
-	known     map[delivery.MachineID]int // how many changes each machine knows (a prefix)
+	known     map[delivery.MachineID]int
 	asleep    map[delivery.MachineID]bool
 	noInbound map[delivery.MachineID]bool
 	withhold  map[delivery.MachineID]map[string]bool
-	skews     map[delivery.MachineID][]skewChange // each machine's clock settings, in order
-	// partial: observer, peer whose last exchange was cut after the
-	// observer saw only the peer's digests (see sameCopies).
+	skews     map[delivery.MachineID][]skewChange
+
 	partial map[[2]delivery.MachineID]bool
-	// lostAfter: requester, server of a pull that applied responses before
-	// the lost one.
+
 	lostAfter map[[2]delivery.MachineID]bool
-	// gapsUnknown: machines that served a request from a server that knew
-	// of its own removal; see knownGaps.
+
 	gapsUnknown   map[delivery.MachineID]bool
 	c             *pxCounts
 	detailAuthors map[delivery.MachineID]bool
-	offers        int // records offered by the requests up to a lost response
-	// pageSubset: the last pull's page was lost after offers over several
-	// requests; see pullRest.
+	offers        int
+
 	pageSubset bool
 }
 
-// knownGaps is the model's waiting list mw of a machine that served, after
-// its own removal, a requester that stopped after the first response: the
-// model's server saw the requester's whole summary, the real one its
-// digests only, so it does not know how far streams that differ go (4.3
-// item 4). Such a machine is never again a member, so this lasts. Gap
-// waits the model shows and the implementation does not, or with another
-// known position, are left out and counted; everything else is compared.
 func (p *pxState) knownGaps(h *harness, mw, iw []string) []string {
 	stream := func(w string) string { return strings.SplitN(w, " known=", 2)[0] }
 	got := map[string]bool{}
@@ -194,7 +133,7 @@ func (p *pxState) knownGaps(h *harness, mw, iw []string) []string {
 		if strings.Contains(w, " gap ") && !slices.Contains(iw, w) {
 			p.c.uncompared++
 			if got[stream(w)] {
-				// Same stream and have: take the implementation's line.
+
 				for _, x := range iw {
 					if stream(x) == stream(w) {
 						out = append(out, x)
@@ -209,11 +148,8 @@ func (p *pxState) knownGaps(h *harness, mw, iw []string) []string {
 	return out
 }
 
-// skewChange is a machine's clock set to skew at true time at.
 type skewChange struct{ at, skew delivery.Time }
 
-// skewAt is machine m's skew at true time t: what it read its clock as
-// then is t plus this. A clock is never set and read in the same hour.
 func (h *harness) skewAt(m delivery.MachineID, t delivery.Time) delivery.Time {
 	if h.px == nil {
 		return 0
@@ -229,7 +165,7 @@ func (h *harness) skewAt(m delivery.MachineID, t delivery.Time) delivery.Time {
 
 type pxBackup struct {
 	known            int
-	partial, lostAft map[delivery.MachineID]bool // peers
+	partial, lostAft map[delivery.MachineID]bool
 }
 
 func (p *pxState) clone() *pxState {
@@ -282,7 +218,6 @@ func (p *pxState) restore(m delivery.MachineID, b *pxBackup) {
 	}
 }
 
-// open gives s its room log and exchange (a daemon start).
 func (p *pxState) open(h *harness, s *sim) {
 	r, err := OpenRooms(context.Background(), s.m)
 	if err != nil {
@@ -295,8 +230,6 @@ func (p *pxState) open(h *harness, s *sim) {
 	p.net.attach(s.m.ID, s.x)
 }
 
-// skip says whether o, on a machine that is asleep or not yet admitted,
-// does nothing on either side.
 func (p *pxState) skip(h *harness, o op) bool {
 	switch o.kind {
 	case opAdvance, opPull, opWake, opAdmit:
@@ -305,7 +238,6 @@ func (p *pxState) skip(h *harness, o op) bool {
 	return p.asleep[o.machine] || h.sims[o.machine] == nil
 }
 
-// members is the membership a machine knowing the first k changes sees.
 func (p *pxState) members(k int) map[delivery.MachineID]bool {
 	out := map[delivery.MachineID]bool{}
 	for _, c := range p.changes[:k] {
@@ -314,10 +246,6 @@ func (p *pxState) members(k int) map[delivery.MachineID]bool {
 	return out
 }
 
-// newPullHarness is newHarness with a room log: the first machine (by
-// name) creates the room and admits the other founders with history; later
-// machines exist only once admitted. Keys sort as names do, for every
-// machine, so stream order is the same on both sides.
 func newPullHarness(t testing.TB, founders, later map[delivery.MachineID][]string) *harness {
 	h := &harness{t: t, w: delivery.NewWorld(), sims: map[delivery.MachineID]*sim{},
 		label: map[string]string{}, pair: map[delivery.RecordID]string{}, implPair: map[string]delivery.RecordID{},
@@ -370,7 +298,6 @@ func newPullHarness(t testing.TB, founders, later map[delivery.MachineID][]strin
 	return h
 }
 
-// addSim starts the implementation side of machine n with agents.
 func (h *harness) addSim(n delivery.MachineID, agents []string) *sim {
 	s := &sim{name: n, key: h.px.keys[n], path: filepath.Join(h.t.TempDir(), "a2p2.db")}
 	st, err := store.OpenTest(s.path)
@@ -391,19 +318,16 @@ func (h *harness) addSim(n delivery.MachineID, agents []string) *sim {
 	return s
 }
 
-// change has the admin sign one change.
 func (h *harness) change(c Change) {
 	h.t.Helper()
 	r := h.sims[h.px.admin].r
-	// The model has no "pull before signing" rule (DESIGN 3, not
-	// modelled): the admin's log is in step with the schedule's, so it
-	// counts as pulled even after a crash or restore.
+
 	r.mu.Lock()
 	if rl := r.rooms[diffRoom]; rl != nil {
 		rl.pulled = true
 	}
 	r.mu.Unlock()
-	q, err := proposeAnyKnown(r, context.Background(), diffRoom, c) // admits without the join exchange: test only
+	q, err := proposeAnyKnown(r, context.Background(), diffRoom, c)
 	if err != nil {
 		h.fail("propose %+v: %v", c, err)
 	}
@@ -413,7 +337,6 @@ func (h *harness) change(c Change) {
 	}
 }
 
-// handLog gives machines the admin's whole log directly (the join, step 4b).
 func (h *harness) handLog(to ...delivery.MachineID) {
 	ws, err := h.sims[h.px.admin].r.Offer(diffRoom)
 	if err != nil {
@@ -429,7 +352,6 @@ func (h *harness) handLog(to ...delivery.MachineID) {
 	}
 }
 
-// learnTo has the model's machine m learn changes until it knows k.
 func (p *pxState) learnTo(h *harness, m delivery.MachineID, k int) {
 	for p.known[m] < k {
 		if ok, err := h.w.Learn(m); err != nil || !ok {
@@ -458,7 +380,7 @@ func (p *pxState) do(h *harness, o op) {
 			return
 		}
 		history := o.n == 1
-		// lateAgent registers only by opRegister, after the admission.
+
 		agents = slices.DeleteFunc(slices.Clone(agents), func(a string) bool { return a == lateAgent })
 		if _, err := h.w.Grant(o.machine, p.admin, history, agents...); err != nil {
 			h.fail("model grant: %v", err)
@@ -505,8 +427,6 @@ func (p *pxState) do(h *harness, o op) {
 	}
 }
 
-// pull runs one real exchange and its model counterpart, and checks they
-// agree on whether it was refused.
 func (p *pxState) pull(h *harness, o op) {
 	h.t.Helper()
 	pm, sm := o.machine, o.server
@@ -544,10 +464,7 @@ func (p *pxState) pull(h *harness, o op) {
 		offers = 0
 		p.detailAuthors = nil
 		if opt.LostReply {
-			// The response that carries the page is lost: the first to a
-			// continuing request. The requester has applied the opening's log
-			// entries and digests, no page. With nothing differing nothing
-			// is lost (the exchange is then compared as a whole).
+
 			lost := false
 			p.net.lose = func(_, _ string, q *PullRequest, resp *PullResponse) bool {
 				if !lost {
@@ -577,15 +494,9 @@ func (p *pxState) pull(h *harness, o op) {
 		return st, err
 	}
 	var textTo, textFrom []delivery.RecordID
-	// The requester's observation of the server may be older than the
-	// model's (made as server, of authors whose digests did not differ; see
-	// sameCopies), or newer. An offer built on either may offer again what
-	// the server held already; see sameTexts.
+
 	state := func(x store.Held) string { return fmt.Sprintf("%s/%v", x.Reason, x.Record.Body() != nil) }
-	// So may a real offer cut by a limit of one: the round sends the rest
-	// of its one offer, built on the observation the round began with
-	// (4.3), where each model pull builds a new offer on the summary the
-	// last one returned.
+
 	var heldBefore map[string]string
 	if p.lostAfter[[2]delivery.MachineID{pm, sm}] || opt.Offer && opt.Limit == 1 {
 		heldBefore = map[string]string{}
@@ -601,9 +512,7 @@ func (p *pxState) pull(h *harness, o op) {
 			impl  []string
 		}{{"pages", textTo, p.net.pageText}, {"offers", textFrom, p.net.offerText}} {
 			want, got := map[string]bool{}, map[string]bool{}
-			// With the requester's observation older on one side, either
-			// side may offer what the server held already and the offer
-			// left as it was (a wasted copy): only those are left out.
+
 			after := map[string]store.Held{}
 			if c.what == "offers" && heldBefore != nil {
 				after = h.all(ss)
@@ -630,7 +539,7 @@ func (p *pxState) pull(h *harness, o op) {
 			}
 			a, b := slices.Sorted(maps.Keys(want)), slices.Sorted(maps.Keys(got))
 			if c.what == "pages" && p.pageSubset && len(b) <= 1 && (len(b) == 0 || want[b[0]]) {
-				p.c.uncompared += len(a) - len(b) // text the model's larger page carried
+				p.c.uncompared += len(a) - len(b)
 				a = b
 			}
 			if !slices.Equal(a, b) {
@@ -645,15 +554,12 @@ func (p *pxState) pull(h *harness, o op) {
 			h.fail("%s: model %v, implementation %v", what, merr, ierr)
 		}
 		if st.Responses > 0 {
-			// Refused part way (seed 24: a server restored to before it
-			// knew of the requester's removal answered a request before it
-			// refused one). The requester observed the server from that
-			// answer; the model's refused pull observed nothing.
+
 			p.lostAfter[[2]delivery.MachineID{pm, sm}] = true
 		}
 		p.c.failed++
 	}
-	// Who can talk to whom, decided before either side acts.
+
 	if p.asleep[pm] || p.asleep[sm] {
 		_, merr := h.w.Pull(pm, sm, opt)
 		fails("pull with a machine asleep", merr)
@@ -665,8 +571,7 @@ func (p *pxState) pull(h *harness, o op) {
 		fails("pull from a machine the puller does not see as a member, or that takes no connections", merr)
 		return
 	}
-	// The server takes the requester's log entries if the requester is a
-	// member in its view, or if they make it one (T4).
+
 	ks2 := ks
 	if kp > ks && (p.members(ks)[pm] || p.members(kp)[pm]) {
 		ks2 = kp
@@ -679,18 +584,13 @@ func (p *pxState) pull(h *harness, o op) {
 	}
 	kp2 := max(kp, ks2)
 	if !p.members(kp2)[sm] && opt.Offer {
-		// Model gap: the model's server that knows of its own removal takes
-		// offered text; the implementation keeps headers only (not a member
-		// here, access.go). Such pulls run without the offer.
+
 		opt.Offer = false
 		p.c.offerDropped++
 		h.log[len(h.log)-1] += " (offer left out: the server knows of its own removal)"
 	}
 	if opt.Offer && p.lostAfter[[2]delivery.MachineID{pm, sm}] && !h.w.Observed(pm, sm) {
-		// The requester's only observation of the server came from the
-		// responses it applied before a lost one; the model's lost pull
-		// gives it none, so the model offers nothing where the real
-		// requester offers on those digests. Such pulls run without it.
+
 		opt.Offer = false
 		p.c.offerDropped++
 		h.log[len(h.log)-1] += " (offer left out: observed only through a lost exchange)"
@@ -700,11 +600,8 @@ func (p *pxState) pull(h *harness, o op) {
 	p.learnTo(h, sm, ks2)
 	switch {
 	case !p.members(kp2)[sm]:
-		// The server knows of its own removal, the requester does not: the
-		// server serves, the requester applies the first response's log
-		// entries, learns of the removal and takes nothing more. Each has
-		// seen only the other's digests.
-		opt.LostReply = false // the response that matters is the first: not lost here
+
+		opt.LostReply = false
 		st, err := real()
 		if !errors.Is(err, ErrPeerNotMember) || st.Responses != 1 || st.Entries != 1 {
 			h.fail("implementation pull from a server that knows of its own removal: %+v %v", st, err)
@@ -732,7 +629,6 @@ func (p *pxState) pull(h *harness, o op) {
 	h.prune(ss)
 }
 
-// sumOfSim is s's sum of the room now.
 func sumOfSim(h *harness, s *sim) string {
 	h.t.Helper()
 	rl, err := s.r.room(diffRoom)
@@ -750,45 +646,32 @@ func sumOfSim(h *harness, s *sim) string {
 	return sum
 }
 
-// pullRest maps a pull between members onto the model: the real exchange
-// first; then, with its page-carrying response lost, one lost model pull;
-// answered same to seen, nothing; otherwise model pulls repeated while
-// they store something, at least as many as the real rounds.
 func (p *pxState) pullRest(h *harness, pm, sm delivery.MachineID, kp2 int, opt delivery.PullOpt,
 	real func() (PullStats, error), textTo, textFrom *[]delivery.RecordID) {
 	h.t.Helper()
 	st, err := real()
 	requesterOlder := false
 	if isNotMember(err) {
-		// The requester's entries began where it last saw the server's log,
-		// which the server no longer has (it, or the requester, was
-		// restored): refused before anything was done. The next attempt
-		// carries the whole log (4.5), as the model's one pull does.
+
 		p.c.resent++
 		st, err = real()
 	}
 	switch {
 	case opt.LostReply && errors.Is(err, errLost):
-		// The model's one request offers what the real requests up to the
-		// lost one offered, counted on the wire.
+
 		mopt := opt
 		mopt.DetailAuthors = p.detailAuthors
 		if p.offers == 0 {
-			// The real requests up to the lost one offered nothing: an
-			// offer built on an empty observation waits for the peer's
-			// detail, which came in the lost response (4.3 step 3).
+
 			mopt.Offer = false
 		}
 		if opt.Limit > 0 {
 			mopt.Limit = max(p.offers, 1)
-			// The model's one limit bounds its page too, the real page
-			// limit is one: the real page is then one of the model's.
+
 			p.pageSubset = mopt.Limit > 1
 		}
 		if st.Responses > 0 {
-			// The real requester applied the opening's log entries before
-			// the request whose page was lost, and asked for the authors
-			// they admit: the model's requester learns them first too.
+
 			p.learnTo(h, pm, kp2)
 			p.lostAfter[[2]delivery.MachineID{pm, sm}] = true
 		}
@@ -798,28 +681,21 @@ func (p *pxState) pullRest(h *harness, pm, sm delivery.MachineID, kp2 int, opt d
 		}
 		*textTo, *textFrom = r.TextTo, r.TextFrom
 		p.c.modelPulls++
-		// The server's partial observation is comparable. Preserve
-		// any older exclusion until a complete exchange refreshes it.
+
 		p.c.lost++
 		return
 	case err != nil:
 		h.fail("implementation pull: %+v %v", st, err)
 	case st.SeenSame == 1 && st.Requests == 1 && sumOfSim(h, h.sims[pm]) != sumOfSim(h, h.sims[sm]):
-		// Answered same to seen: nothing changed on either side since a
-		// round that stored nothing, and neither records an observation.
-		// The model's pull would store nothing either, only observe again:
-		// it is not run.
+
 		p.c.seenSkipped++
 		return
 	case st.SeenSame == 1 && st.Requests == 1:
-		// Answered same to its sum, though it carried seen too: the server
-		// recorded the observation, the requester (which cannot tell which
-		// matched) only the log.
+
 		requesterOlder = true
 	}
-	opt.LostReply = false // nothing differed: nothing was lost
-	// A real round is a model pull; the model goes on while a pull
-	// stores something, as a real exchange does.
+	opt.LostReply = false
+
 	for i := 0; ; i++ {
 		if i == 64 {
 			h.fail("model pulls do not end")
@@ -843,9 +719,7 @@ func (p *pxState) pullRest(h *harness, pm, sm delivery.MachineID, kp2 int, opt d
 		delete(p.partial, k)
 		delete(p.lostAfter, k)
 	}
-	// The server knows what the requester holds of the authors whose
-	// digests differed (their detail); of the rest it learns only from
-	// a same at the end (4.3). The model's server observes it all.
+
 	if !st.Closed {
 		p.lostAfter[[2]delivery.MachineID{sm, pm}] = true
 	}
@@ -854,21 +728,13 @@ func (p *pxState) pullRest(h *harness, pm, sm delivery.MachineID, kp2 int, opt d
 	}
 }
 
-// sameCopies compares machine n's copy reports of record x with the
-// model's: the same peers, learned at the same time.
 func (p *pxState) sameCopies(h *harness, n delivery.MachineID, x written, model []delivery.Report) {
 	h.t.Helper()
 	s := h.sims[n]
-	// After an exchange cut once the observer had the peer's digests only,
-	// the observer does not know the peer's detail of an author whose digest
-	// changed (4.3 item 4) until they next exchange; the model's peer had
-	// the whole summary. Only those reports are left out.
+
 	unknown := func(peer delivery.MachineID) bool {
 		if p.lostAfter[[2]delivery.MachineID{n, peer}] {
-			// The requester can apply an opening before a lost page.
-			// In an exchange without a closing same, the server can
-			// also have less detail than a full model pull. Wait for
-			// a complete exchange before comparing that pair again.
+
 			return true
 		}
 		if !p.partial[[2]delivery.MachineID{n, peer}] {
@@ -918,10 +784,6 @@ func (p *pxState) sameCopies(h *harness, n delivery.MachineID, x written, model 
 	}
 }
 
-// ---- schedules ----
-
-// pullAlphabet is the exhaustive search's operations over founders M and
-// P and the later machine N.
 func pullAlphabet() []op {
 	return []op{
 		{kind: opSend, machine: "M", agent: "alice", to: "bob"},
@@ -954,11 +816,6 @@ func pullMachines() (founders, later map[delivery.MachineID][]string) {
 		map[delivery.MachineID][]string{"N": {"nina"}}
 }
 
-// randomPullOps is usually one operation of randomPullOp; now and then the
-// sequence in which only the server knows of its own removal: the admin
-// removes x, x is handed the log (members refuse its pulls, so it learns
-// of its removal only out of band), and a member that does not know yet
-// pulls from x.
 func randomPullOps(r *rand.Rand, h *harness, agents map[delivery.MachineID][]string) []op {
 	if r.IntN(10) == 0 {
 		var cand []delivery.MachineID
@@ -978,8 +835,6 @@ func randomPullOps(r *rand.Rand, h *harness, agents map[delivery.MachineID][]str
 	return []op{randomPullOp(r, h, agents)}
 }
 
-// randomPullOp draws one operation over the machines h has (admitting
-// one it has not yet, now and then).
 func randomPullOp(r *rand.Rand, h *harness, agents map[delivery.MachineID][]string) op {
 	var names, absent []delivery.MachineID
 	for _, n := range slices.Sorted(maps.Keys(agents)) {
@@ -1033,12 +888,6 @@ func (p *pxState) report(t testing.TB, what string, d time.Duration, n int, h *c
 	}
 }
 
-// settle ends a schedule (the model is not consulted after it): every
-// machine awake, reachable and withholding nothing, every member pulls
-// from every other it sees as a member until a pass stores nothing. Then
-// every record held pending a permission decision must have been decided,
-// unless no member that serves the machine holds the head its frontier
-// names (its head cannot arrive).
 func (p *pxState) settle(h *harness) {
 	h.t.Helper()
 	ctx := context.Background()
@@ -1059,8 +908,7 @@ func (p *pxState) settle(h *harness) {
 		})
 		return x, ok
 	}
-	// pending is, per machine still a member, the records held pending a
-	// permission decision, with the heads their frontier names.
+
 	pending := func() map[[2]string][]string {
 		out := map[[2]string][]string{}
 		for _, n := range names {
@@ -1074,7 +922,7 @@ func (p *pxState) settle(h *harness) {
 			}
 			perm, member := rl.st.Permissions[s.m.ID]
 			if !member {
-				continue // removed: its frontier is kept, nothing more arrives
+				continue
 			}
 			for _, w := range h.writes {
 				held, ok := holds(s, w.impl)
@@ -1102,10 +950,7 @@ func (p *pxState) settle(h *harness) {
 	}
 	before := pending()
 	p.net.noInbound, p.net.down, p.net.lose = map[string]bool{}, map[string]bool{}, nil
-	// Every member serves honestly from here: a head only a withholding
-	// member holds cannot arrive while it withholds (G4, and REQUIREMENTS
-	// section 6: a member could withhold one), so the check below would
-	// count it reachable when it is not.
+
 	clear(p.withhold)
 	for pass := 0; pass < 8; pass++ {
 		stored := 0
@@ -1132,9 +977,7 @@ func (p *pxState) settle(h *harness) {
 		}
 	}
 	for k, heads := range after {
-		// A head can arrive only from a member that serves this machine:
-		// one that sees it as a member (a removed machine that has not
-		// learned of its removal is refused and told nothing, T5).
+
 		reachable := false
 		self := h.sims[delivery.MachineID(k[0])].m.ID
 		for _, head := range heads {
@@ -1154,16 +997,6 @@ func (p *pxState) settle(h *harness) {
 	}
 }
 
-// [R3, R4, R5, RM1, RM2, RM3, D2, D3, D4, D5, T3, T5, N1] Every sequence of
-// operations to a small depth over two founders and a machine admitted
-// later, through the real exchange over the in-memory transport: sends,
-// replies, withdraws, handled reports, reading; pulls both ways, with and
-// without offers, with a page and offer limit of one and with the response
-// lost; admitting the newcomer with and without history; removing a
-// founder (only the admin knows until the log travels); a restart, a
-// backup and a restore from it, sleep and wake, a clock set back and a
-// 30-day jump. Every view, held record and copy report agrees with the
-// model after every step.
 func TestRealExchangeAgreesWithTheDeliveryModelOnEveryShortSchedule(t *testing.T) {
 	if testing.Short() {
 		t.Skip("exhaustive differential schedules")
@@ -1185,15 +1018,14 @@ func TestRealExchangeAgreesWithTheDeliveryModelOnEveryShortSchedule(t *testing.T
 	case deepModel():
 		depth = 3
 	case raceDetector:
-		// The race detector makes a state cost about 70 ms: keep the
-		// operations that exercise the exchange (time budget, DESIGN rule).
+
 		alpha = slices.DeleteFunc(alpha, func(o op) bool {
 			switch o.kind {
 			case opReply, opWithdraw, opSeenAll, opHandled, opBackup, opCrash, opSleep, opWake, opSkew, opAdvance:
 				return true
 			}
 			if o.kind == opSend && o.machine == "P" {
-				return true // the prefix wrote on both machines
+				return true
 			}
 			return o.kind == opPull && o.machine == "P" && o.server == "N" || o.kind == opAdmit && o.n == 1
 		})
@@ -1206,21 +1038,11 @@ func TestRealExchangeAgreesWithTheDeliveryModelOnEveryShortSchedule(t *testing.T
 	}
 }
 
-// [R3, R4, R5, RM1, RM2, RM3, D2 to D7, T3, T5, N1] Random schedules with a
-// fixed seed over three founders and two machines admitted later, through
-// the real exchange: everything the exhaustive search does, plus replaces,
-// partial reads, clocks up to 10 hours apart, a server withholding a
-// record, and more machines and steps. A2P2_MODEL_SEED names another seed
-// (`make model-sweep`); other seeds that once disagreed are in
-// pull_seeds_test.go.
 func TestRealExchangeAgreesWithTheDeliveryModelOnRandomSchedules(t *testing.T) {
 	runs, steps := randomPullSize()
 	runRandomPulls(t, modelSeed(t, 20261124), runs, steps)
 }
 
-// randomPullSize is the number of runs and steps of a random schedule of
-// the real exchange: 6 of 40, fewer under the race detector or -short, 300
-// of 60 with A2P2_MODEL_DEEP=1.
 func randomPullSize() (runs, steps int) {
 	runs, steps = 6, 40
 	if raceDetector {
@@ -1235,8 +1057,6 @@ func randomPullSize() (runs, steps int) {
 	return runs, steps
 }
 
-// runRandomPulls runs random schedules from seed through the real exchange,
-// comparing with the model after every step, and settles each run.
 func runRandomPulls(t *testing.T, seed uint64, runs, steps int) {
 	start := time.Now()
 	founders := map[delivery.MachineID][]string{"M": {"alice", "bob"}, "P": {"pat"}, "Q": {"quinn"}}
@@ -1288,11 +1108,6 @@ func runRandomPulls(t *testing.T, seed uint64, runs, steps int) {
 	}
 }
 
-// [D10] The reduced scenarios of a disagreement the deep random schedules
-// found: a machine holds a reply but not its parent (the server withheld
-// it), or holds the parent only as a header (added without history). The
-// branch under the parent lists the reply with the parent marked missing,
-// as the model does; compare() checks every branch view after each step.
 func TestRealExchangeAgreesWithTheDeliveryModelOnTheBranchUnderAnUnheldParent(t *testing.T) {
 	founders, later := pullMachines()
 	for name, ops := range map[string][]op{
@@ -1331,7 +1146,6 @@ func TestRealExchangeAgreesWithTheDeliveryModelOnTheBranchUnderAnUnheldParent(t 
 	}
 }
 
-// hasText says whether record id (implementation) is of a kind with text.
 func (h *harness) hasText(id string) bool {
 	for _, w := range h.writes {
 		if w.impl == id {
@@ -1341,12 +1155,6 @@ func (h *harness) hasText(id string) bool {
 	return false
 }
 
-// undecided says whether record x on machine n, not_admitted in the model
-// and missing here, is so only because this machine does not hold a head of
-// its admission frontier yet: a head is named by id, so until it arrives
-// the machine cannot tell whether the record is before it, and holds it
-// without text, undecided (access.go). The model knows positions. When the
-// head arrives the record becomes not_admitted, and is compared again.
 func (p *pxState) undecided(h *harness, n delivery.MachineID, x written, model, impl string) bool {
 	if model != store.ReasonNotAdmitted || impl != store.ReasonMissing {
 		return false
@@ -1361,8 +1169,7 @@ func (p *pxState) undecided(h *harness, n delivery.MachineID, x written, model, 
 	var acc store.TextAccess
 	if err := s.st.View(context.Background(), func(rd *store.Reader) error {
 		if !member {
-			// Removed: the frontier it had when removed still holds the
-			// author back (Rooms.setFrontier).
+
 			u, err := s.m.undecided(rd)
 			if u[[2]string{diffRoom, held.Record.Author()}] {
 				acc = store.TextUndecided
@@ -1382,9 +1189,7 @@ func (p *pxState) undecided(h *harness, n delivery.MachineID, x written, model, 
 	if acc != store.TextUndecided {
 		return false
 	}
-	// Pending, independently of the model: no text held, no agent's cursor
-	// at or past it (its stream is held back, roomView.unseeded); it is
-	// compared with the model again once the head arrives.
+
 	if held.Record.Body() != nil {
 		h.fail("%s: %s pending a permission decision holds text", n, h.id(x.impl))
 	}

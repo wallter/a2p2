@@ -8,10 +8,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// The daemon accepts any loopback address for the page ("ui": "127.0.0.2:..."),
-// so the handler must answer at that address, and still refuse a name other
-// than localhost (a rebinding page sends a name) and an address that is not
-// loopback.
 func TestThePageAnswersAtAnyLoopbackAddressButNotAtANameOrAnOutsideAddress(t *testing.T) {
 	e := setup(t)
 	for host, want := range map[string]int{
@@ -24,10 +20,6 @@ func TestThePageAnswersAtAnyLoopbackAddressButNotAtANameOrAnOutsideAddress(t *te
 	}
 }
 
-// A room-wide question with choices, which did not ask for handled reports,
-// is listed for the person. Answering it sends the reply and confirms it
-// seen; the page then asks for the handled report, which must not fail the
-// whole answer.
 func TestAnAnswerToARoomWideQuestionWithChoicesAndNoHandledRequestSucceeds(t *testing.T) {
 	e := setup(t)
 	alice := e.agent(t, "alice")
@@ -50,8 +42,6 @@ func TestAnAnswerToARoomWideQuestionWithChoicesAndNoHandledRequestSucceeds(t *te
 	}
 }
 
-// The exception is for a question listed for the person: an ordinary
-// room-wide post that asked for no report still refuses one.
 func TestAHandledReportOnAnOrdinaryRoomWidePostIsStillRefused(t *testing.T) {
 	e := setup(t)
 	alice := e.agent(t, "alice")

@@ -11,8 +11,6 @@ import (
 	"github.com/wallter/a2p2/internal/localapi"
 )
 
-// runTop is the top-level run, as main calls it, for commands that need no
-// daemon: what it wrote to stderr, and its error.
 func runTop(t *testing.T, name string, args ...string) (string, error) {
 	t.Helper()
 	old := os.Stderr
@@ -28,7 +26,6 @@ func runTop(t *testing.T, name string, args ...string) (string, error) {
 	return serr, err
 }
 
-// F16: ack takes no note, and says so, and where to say something.
 func TestAckWithANoteSaysAckTakesNoneAndPointsToSend(t *testing.T) {
 	d := newDaemonForCLI(t)
 	_, _, err := d.run(t, false, "", "ack", "--as", "w", "abcd1234", "thanks, done")
@@ -50,8 +47,6 @@ func TestAckWithANoteSaysAckTakesNoneAndPointsToSend(t *testing.T) {
 	}
 }
 
-// F8: -h of a subcommand gives its arguments and a line of purpose before
-// the flags, and install names the harnesses.
 func TestSubcommandHelpListsArgumentsPurposeAndHarnesses(t *testing.T) {
 	for _, c := range []struct{ args, want []string }{
 		{[]string{"send", "-h"}, []string{"a2p2 send [flags] TEXT", "Post a message", "Flags:", "-reply-to"}},
@@ -73,7 +68,6 @@ func TestSubcommandHelpListsArgumentsPurposeAndHarnesses(t *testing.T) {
 	}
 }
 
-// F8: a command named like an MCP tool points to the CLI's way.
 func TestUnknownCommandsNamedLikeMCPToolsPointToTheCLIEquivalent(t *testing.T) {
 	for name, want := range map[string]string{
 		"whoami": "a2p2 status", "ask_human": "send --to human@MACHINE", "reply": "send --reply-to ID", "peers": "a2p2 room list ROOM",
@@ -88,9 +82,6 @@ func TestUnknownCommandsNamedLikeMCPToolsPointToTheCLIEquivalent(t *testing.T) {
 	}
 }
 
-// F4: a label that registered a moment ago and finds its inbox empty while
-// the room holds mail from before is told so, and where that mail is. A
-// label with mail, or one registered long ago, hears nothing.
 func TestNewLabelsFirstEmptyInboxSaysEarlierMessagesExist(t *testing.T) {
 	d := newDaemonForCLI(t)
 	for _, text := range []string{"one", "two"} {
@@ -102,11 +93,11 @@ func TestNewLabelsFirstEmptyInboxSaysEarlierMessagesExist(t *testing.T) {
 	if err != nil || !strings.Contains(out, "no unread messages") || !strings.Contains(out, "bob is new here; 2 earlier messages are in a2p2 history --room team.") {
 		t.Fatalf("bob's first inbox: %q %v", out, err)
 	}
-	// A room with nothing in it says nothing.
+
 	if out, _, err := d.run(t, false, "", "inbox", "--as", "carol", "--room", "local"); err != nil || strings.Contains(out, "new here") {
 		t.Fatalf("empty room: %q %v", out, err)
 	}
-	// Mail for bob: the inbox lists it and adds no note.
+
 	if _, _, err := d.run(t, false, "", "send", "--as", "alice", "--room", "team", "--to", "everyone", "three"); err != nil {
 		t.Fatal(err)
 	}
@@ -115,8 +106,6 @@ func TestNewLabelsFirstEmptyInboxSaysEarlierMessagesExist(t *testing.T) {
 	}
 }
 
-// F4, D109: a new label's first empty inbox without --room names the room
-// holding the earlier messages, as a2p2 history --room shows it.
 func TestNewLabelsFirstEmptyInboxWithoutRoomNamesTheRoomHoldingThem(t *testing.T) {
 	d := newDaemonForCLI(t)
 	for _, text := range []string{"one", "two", "three"} {
@@ -130,12 +119,9 @@ func TestNewLabelsFirstEmptyInboxWithoutRoomNamesTheRoomHoldingThem(t *testing.T
 	}
 }
 
-// F3: trace names each addressee and says whether its label is known on
-// this machine and whether the daemon has its Seen. Another machine's agent
-// gets no read state.
 func TestTraceNamesRecipientsKnownHereAndReadForLocalOnes(t *testing.T) {
 	d := newDaemonForCLI(t)
-	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob"); err != nil { // registers bob
+	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob"); err != nil {
 		t.Fatal(err)
 	}
 	out, _, err := d.run(t, false, "", "send", "--as", "alice", "--room", "local", "--to", "everyone", "probe")
@@ -144,7 +130,7 @@ func TestTraceNamesRecipientsKnownHereAndReadForLocalOnes(t *testing.T) {
 	}
 	m := regexp.MustCompile(`alice@([0-9a-f]{8})`).FindStringSubmatch(out + out)
 	if m == nil {
-		// the send note does not name the sender: read it from the trace
+
 		id := idRE.FindString(out)
 		tr, _, _ := d.run(t, false, "", "trace", id)
 		m = regexp.MustCompile(`alice@([0-9a-f]{8})`).FindStringSubmatch(tr)

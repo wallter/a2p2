@@ -5,13 +5,6 @@ import (
 	"testing"
 )
 
-// Requirements: D5, D7. F67 in the model: a handled report of a message
-// whose first text expired while a replacement is live needs the
-// replacement shown, but only from an agent that confirmed text of it,
-// since only its inbox shows the replace notice. An agent that only
-// listed the message, or read its thread, is shown the expired notice by
-// every view, and its report goes through as before (node
-// TestAHandledReportOfAnExpiredMessageNeedsItsLiveReplacementShown).
 func TestAHandledReportOfAnExpiredMessageWithALiveReplacementNeedsItShownOnlyAfterAConfirmedRead(t *testing.T) {
 	w := levelRoom()
 	read := post(w, Msg{Body: "v0", To: []Addr{{"A", "a"}}})
@@ -23,7 +16,7 @@ func TestAHandledReportOfAnExpiredMessageWithALiveReplacementNeedsItShownOnlyAft
 	must(w.Replace("B", "x", read, "v1"))
 	must(w.Replace("B", "x", listed, "w1"))
 	pull(t, w, "A", "B")
-	w.Advance(3 * Hour) // the first texts expire, the replacements are live
+	w.Advance(3 * Hour)
 
 	if _, err := w.Handle("A", "a", read); !errors.Is(err, ErrNotAllow) {
 		t.Fatalf("handled with only the expired text confirmed: %v, want not allowed", err)

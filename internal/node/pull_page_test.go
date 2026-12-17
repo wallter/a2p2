@@ -12,12 +12,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// A page or offer reads at most limit+1 records of each stream, not the
-// rest of the stream (buildPage). On random requester details (positions,
-// wanted text), records already sent and limits, over authors whose
-// streams link back across restarts, the page cut at a limit is the start
-// of the page built with no limit, and it says it is cut exactly when that
-// one is longer: the same records in the same order.
 func TestAPageCutAtItsLimitIsTheStartOfTheWholePage(t *testing.T) {
 	ctx := context.Background()
 	clock := lclock()
@@ -47,7 +41,7 @@ func TestAPageCutAtItsLimitIsTheStartOfTheWholePage(t *testing.T) {
 			w.pull(room, a.lnode)
 		}
 	}
-	for _, w := range ws { // streams in any order: until each is placed after what it links to
+	for _, w := range ws {
 		rs := w.records(room)
 		for pass := 0; len(rs) > 0 && pass < 10; pass++ {
 			var later []*core.VerifiedRecord
@@ -85,7 +79,7 @@ func TestAPageCutAtItsLimitIsTheStartOfTheWholePage(t *testing.T) {
 			want := map[string][]store.StreamDetail{}
 			for _, s := range v.streams {
 				if rng.Intn(4) == 0 {
-					continue // holds nothing of it
+					continue
 				}
 				c := rng.Int63n(s.Contig + 1)
 				d := store.StreamDetail{E: s.Epoch, C: c}
@@ -107,11 +101,11 @@ func TestAPageCutAtItsLimitIsTheStartOfTheWholePage(t *testing.T) {
 			}
 			limit := 1 + rng.Intn(12)
 			take := authors
-			if rng.Intn(2) == 0 { // one author: one stream may fill the page alone
+			if rng.Intn(2) == 0 {
 				i := rng.Intn(len(authors))
 				take = authors[i : i+1]
 			}
-			// Each in a view of its own: what one read loaded must not help the other.
+
 			w := a.m.newView(v.rd, room, v.now)
 			if err := w.load(); err != nil {
 				return err
@@ -136,7 +130,7 @@ func TestAPageCutAtItsLimitIsTheStartOfTheWholePage(t *testing.T) {
 			if cut {
 				cuts++
 			}
-			v = a.m.newView(v.rd, room, v.now) // a fresh view each time
+			v = a.m.newView(v.rd, room, v.now)
 			if err := v.load(); err != nil {
 				return err
 			}
@@ -152,12 +146,6 @@ func TestAPageCutAtItsLimitIsTheStartOfTheWholePage(t *testing.T) {
 	}
 }
 
-// A machine admitted without history decides the text of each record it
-// receives with only the record and the streams it holds: no view of the
-// room is read when the permission is all or nothing (textAccess). Text
-// written before the frontier in an earlier stream of the author, which
-// the frontier's stream links back to, is still held without text, and
-// text after it with text.
 func TestTextBeforeTheFrontierInAnEarlierStreamIsHeldWithoutTextByAMachineAdmittedWithoutHistory(t *testing.T) {
 	clock := lclock()
 	a := newLNode(t, "a", clock)
@@ -214,18 +202,9 @@ func TestTextBeforeTheFrontierInAnEarlierStreamIsHeldWithoutTextByAMachineAdmitt
 	}
 }
 
-// A page reads on the order of its limit from each stream, whatever the
-// stream's length: a catch-up from position 1 (whose first record the
-// loaded view already holds), text wanted far down the stream, and many
-// records already sent in the exchange (skip). Counted in records read
-// from the store, not only in what the page holds. The stream past its
-// first record is bulk-filled (benchBulkFill): the bound is what the test
-// reads, not the signatures of the rows it reads. The gate runs it under
-// -race at 5,000 records, the bound far below that; go test without -race
-// runs 100,000.
 func TestACatchUpPageOfALongRecordStreamReadsOnTheOrderOfItsLimit(t *testing.T) {
 	n := 100000
-	if testing.Short() || raceDetector { // the bound, 2*(limit+1), is far below 5,000
+	if testing.Short() || raceDetector {
 		n = 5000
 	}
 	clock := lclock()
@@ -244,7 +223,7 @@ func TestACatchUpPageOfALongRecordStreamReadsOnTheOrderOfItsLimit(t *testing.T) 
 	for _, c := range []struct {
 		name  string
 		want  store.StreamDetail
-		skip  int // the first records past C sent already
+		skip  int
 		bound int
 	}{
 		{"from position 1", store.StreamDetail{E: epoch}, 0, 2 * (limit + 1)},

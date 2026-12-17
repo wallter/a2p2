@@ -13,10 +13,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// Tests for the known limits of attachments: each fails without its fix.
-
-// stagedSend raises a pending send request in testRoom with one staged
-// file, created at created, and returns what its approval publishes.
 func stagedSend(t *testing.T, s *Store, id, body string, created time.Time) SendFiles {
 	t.Helper()
 	src := filepath.Join(t.TempDir(), "f.txt")
@@ -36,7 +32,6 @@ func stagedSend(t *testing.T, s *Store, id, body string, created time.Time) Send
 	return SendFiles{Request: id, Room: testRoom, Manifest: []byte(`{"the":"manifest"}`), Files: []StagedFile{f}}
 }
 
-// usageOf is the room's and the machine's file usage.
 func usageOf(t *testing.T, s *Store) (int64, int64) {
 	t.Helper()
 	var r, m int64
@@ -49,7 +44,6 @@ func usageOf(t *testing.T, s *Store) (int64, int64) {
 	return r, m
 }
 
-// roomBlobs lists the files in testRoom's blob directory.
 func roomBlobs(t *testing.T, s *Store) []string {
 	t.Helper()
 	ents, err := os.ReadDir(s.abs("blobs/" + testRoom))
@@ -63,17 +57,12 @@ func roomBlobs(t *testing.T, s *Store) []string {
 	return out
 }
 
-// TestARequestThatExpiresWhileItsBytesArePlacedIsRefusedByThePublication
-// (B6, F3): the request is live when its bytes start to be put in place
-// and past its life when the publishing transaction reads the clock; the
-// transaction refuses, the blobs written go, and nothing more counts.
-// Requirements: L1, F7
 func TestARequestThatExpiresWhileItsBytesArePlacedIsRefusedByThePublication(t *testing.T) {
 	s, _ := openTest(t)
 	sf := stagedSend(t, s, "q_"+strings.Repeat("6", 32), "copied while the clock runs out", t0)
 	r0, m0 := usageOf(t, s)
 	reads := 0
-	sf.Clock = func() time.Time { // live before the copy, expired after it
+	sf.Clock = func() time.Time {
 		reads++
 		if reads == 1 {
 			return t0
@@ -96,28 +85,20 @@ func TestARequestThatExpiresWhileItsBytesArePlacedIsRefusedByThePublication(t *t
 	}
 }
 
-// TestAStartLeavesAndCountsNearMissesOfTheNamesA2p2Generates (F4): an
-// orphan staging directory holds a file number and a temporary file
-// exactly as a2p2 names them, beside names that only resemble a temporary
-// file's (wrong length, upper case, wrong prefix, an extra suffix) and a
-// directory. A start removes only the two; every near miss and the inner
-// directory stay, and each is counted, with the staging directory kept
-// for them.
-// Requirements: F10
 func TestAStartLeavesAndCountsNearMissesOfTheNamesA2p2Generates(t *testing.T) {
 	s, _ := openTest(t)
 	dir := s.abs(stageDirRel("q_" + strings.Repeat("7", 32)))
 	hex24 := strings.Repeat("0123456789abcdef", 2)[:24]
 	ours := []string{"0", tmpPrefix + hex24}
 	near := []string{
-		tmpPrefix + hex24[:23],                     // too short
-		tmpPrefix + hex24 + "f",                    // too long
-		tmpPrefix + "FEDCBA9876543210FEDCBA98",     // upper case (not ours folded: some file systems ignore case)
-		".a2p2-tmq-" + hex24,                       // another prefix
-		"a2p2-tmp-" + hex24,                        // the prefix without its dot
-		tmpPrefix + hex24 + ".bak",                 // an extra suffix
-		tmpPrefix + hex24[:22] + "g0",              // not hexadecimal
-		strings.TrimSuffix(tmpPrefix, "-") + hex24, // the prefix cut short
+		tmpPrefix + hex24[:23],
+		tmpPrefix + hex24 + "f",
+		tmpPrefix + "FEDCBA9876543210FEDCBA98",
+		".a2p2-tmq-" + hex24,
+		"a2p2-tmp-" + hex24,
+		tmpPrefix + hex24 + ".bak",
+		tmpPrefix + hex24[:22] + "g0",
+		strings.TrimSuffix(tmpPrefix, "-") + hex24,
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "kept-dir"), 0o700); err != nil {
 		t.Fatal(err)
@@ -143,26 +124,19 @@ func TestAStartLeavesAndCountsNearMissesOfTheNamesA2p2Generates(t *testing.T) {
 			t.Errorf("a start removed %q, a name a2p2 does not generate", n)
 		}
 	}
-	// each near miss, the inner directory, and the staging directory kept
+
 	if got, want := s.UnknownFiles(), int64(len(near)+2); got != want {
 		t.Errorf("unknown files = %d, want %d", got, want)
 	}
 }
 
-// TestBlobsRemovedWhereADirectoryCannotBeSyncedStopCountingAtOnce: a
-// publication fails after its bytes are placed. Where a removal is not
-// known durable until a start (Windows, taken here by dirSyncDurable), the
-// blobs it wrote are removed and their queue entries stay, marked
-// unlinked; their bytes stop counting against the room's and the
-// machine's budget at once, without waiting for a start.
-// Requirements: F7, F10
 func TestBlobsRemovedWhereADirectoryCannotBeSyncedStopCountingAtOnce(t *testing.T) {
 	for _, durable := range []bool{true, false} {
 		was := dirSyncDurable
 		dirSyncDurable = durable
 		s, _ := openTest(t)
 		sf := stagedSend(t, s, "q_"+strings.Repeat("3", 32), "bytes put in place, then undone", t0)
-		r0, m0 := usageOf(t, s) // the request's staged bytes: it still waits
+		r0, m0 := usageOf(t, s)
 		_, err := s.WriteWithFiles(context.Background(), t0, sf, core.Manifest{}, func(*Reader) (*core.VerifiedRecord, error) {
 			return nil, errors.New("the record cannot be built (test)")
 		})
@@ -186,8 +160,6 @@ func TestBlobsRemovedWhereADirectoryCannotBeSyncedStopCountingAtOnce(t *testing.
 	}
 }
 
-// TestFileStatusAcrossRooms checks both budget paths against known charges.
-// The same bytes in different rooms, and equal charges in one room, each count.
 func TestFileStatusAcrossRooms(t *testing.T) {
 	s, _ := openTest(t)
 	_, err := s.db.Exec(`

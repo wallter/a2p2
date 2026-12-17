@@ -5,10 +5,6 @@ import (
 	"testing"
 )
 
-// The schedules from the independent review (by another model family, kept
-// in the project's working notes, not in this repository), one test each.
-
-// Review 1. Requirements: D2, D5, D6, T3
 func TestReportHeldOnlyByANoHistoryNewcomerSurvivesTheLossOfItsAuthor(t *testing.T) {
 	w := room("A", "C")
 	m1 := send(t, w, "A", "C", "m1")
@@ -33,37 +29,34 @@ func TestReportHeldOnlyByANoHistoryNewcomerSurvivesTheLossOfItsAuthor(t *testing
 	if w.Machine("A").get(c2) == nil {
 		t.Fatal("A never got c2 from N")
 	}
-	// c1's text is gone with C's disk. A is told it is waiting for it, then,
-	// once it would have expired, that it expired; then it sees c2.
+
 	v := must(w.Inbox("A", "a"))
 	if len(v.Entries) != 0 || len(v.Waiting) == 0 {
 		t.Fatalf("A shown %s, waiting %+v", texts(v.Entries), v.Waiting)
 	}
-	w.Advance(29 * Day) // c1 is 31 days old, c2 29
+	w.Advance(29 * Day)
 	wantTexts(t, read(t, w, "A"), "expired: shown:c2 after N")
 }
 
-// Review 2. Requirements: D4
 func TestRestoredAuthorThatCatchesUpBeforeWritingKeepsItsOrder(t *testing.T) {
 	w := room("A", "B", "C")
 	empty := w.Backup("A")
 	send(t, w, "A", "C", "m1")
 	pull(t, w, "B", "A")
 	w.Restore("A", empty)
-	pull(t, w, "A", "B") // A gets m1 back before writing
+	pull(t, w, "A", "B")
 	send(t, w, "A", "C", "m2")
 	pull(t, w, "C", "A")
 	wantTexts(t, read(t, w, "C"), "shown:m1 shown:m2")
 }
 
-// Review 3. Requirements: D7, D8, D9
 func TestRelayThatStripsTextAndClaimsWithdrawalCannotLoseIt(t *testing.T) {
 	w := room("A", "B", "C")
 	send(t, w, "A", "C", "keep")
 	pull(t, w, "B", "A")
 	w.tamper = func(srv MachineID, it wire) wire {
 		if srv == "B" {
-			it.body, it.hasBody = "", false // and, in words, "withdrawn"
+			it.body, it.hasBody = "", false
 		}
 		return it
 	}
@@ -77,7 +70,6 @@ func TestRelayThatStripsTextAndClaimsWithdrawalCannotLoseIt(t *testing.T) {
 	wantTexts(t, read(t, w, "C"), "shown:keep")
 }
 
-// Review 4. Requirements: D2, D6
 func TestARefusedStreamDoesNotStarveOthersUnderAPageLimit(t *testing.T) {
 	w := room("A", "Z", "B", "C")
 	a1 := send(t, w, "A", "C", "a1")
@@ -94,7 +86,6 @@ func TestARefusedStreamDoesNotStarveOthersUnderAPageLimit(t *testing.T) {
 	wantTexts(t, read(t, w, "C"), "shown:z1")
 }
 
-// Review 5a. Requirements: D9
 func TestWithdrawDropsTheTextOfReplacementsToo(t *testing.T) {
 	w := room("A", "C")
 	m := send(t, w, "A", "C", "v1")
@@ -109,7 +100,6 @@ func TestWithdrawDropsTheTextOfReplacementsToo(t *testing.T) {
 	}
 }
 
-// Review 5b. Requirements: D7
 func TestThreadAndBranchDoNotShowTextPastItsThirtyDays(t *testing.T) {
 	w := room("A", "C")
 	root := must(w.Send("A", "a", Msg{Body: "old"}))
@@ -122,24 +112,20 @@ func TestThreadAndBranchDoNotShowTextPastItsThirtyDays(t *testing.T) {
 	}
 }
 
-// Review 5c. Requirements: D9
 func TestNewestReplacementIsByTheAuthorsHistoryNotItsClock(t *testing.T) {
 	w := room("A", "C")
 	m := send(t, w, "A", "C", "v1")
 	w.Advance(Day)
 	must(w.Replace("A", "a", m, "v2"))
 	w.Crash("A")
-	w.SetSkew("A", -2*Day) // A's clock is set back
+	w.SetSkew("A", -2*Day)
 	must(w.Replace("A", "a", m, "v3"))
 	pull(t, w, "C", "A")
 	wantTexts(t, read(t, w, "C"), "shown:v3")
 }
 
-// Review 7. The rejected alternative: keep one stream across ordinary
-// restarts, detecting a restore by a head file kept outside the database.
-// Requirements: D3
 func TestHeadFileOutsideTheBackupSavesStreamsButFailsWhenRestoredWithIt(t *testing.T) {
-	// Ordinary restarts: one stream.
+
 	w := room("A", "B")
 	w.persistHeads = true
 	for i := 0; i < 3; i++ {
@@ -149,7 +135,7 @@ func TestHeadFileOutsideTheBackupSavesStreamsButFailsWhenRestoredWithIt(t *testi
 	if n := len(w.Machine("A").st.contig); n != 1 {
 		t.Fatalf("%d streams after 3 restarts, want 1", n)
 	}
-	// Database restored alone: the head file disagrees, so a new stream.
+
 	bk := w.Backup("A")
 	send(t, w, "A", "B", "y")
 	pull(t, w, "B", "A")
@@ -159,9 +145,7 @@ func TestHeadFileOutsideTheBackupSavesStreamsButFailsWhenRestoredWithIt(t *testi
 	if w.Machine("B").get(n) == nil {
 		t.Fatal("database-only restore lost the new message")
 	}
-	// Database and head file restored together (a whole-disk restore): the
-	// restart looks ordinary, a position is reused, and B drops the new
-	// message silently.
+
 	bk = w.Backup("A")
 	send(t, w, "A", "B", "z")
 	pull(t, w, "B", "A")

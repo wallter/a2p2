@@ -18,9 +18,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// withHeldPeer answers the local API's status with one more machine, for
-// which held addresses are reported (as a daemon whose book loaded them
-// does: TestAStoredAddressTheRuleRefusesIsShownAsHeldInStatus).
 func withHeldPeer(p localapi.Peer) func(http.Handler) http.Handler {
 	return func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -42,9 +39,6 @@ func withHeldPeer(p localapi.Peer) func(http.Handler) http.Handler {
 	}
 }
 
-// D71, from the local API to the terminal: the held addresses the local
-// API reports for a machine are printed by status, under that machine,
-// and by doctor, on that machine's line, with why and what to do.
 func TestStatusAndDoctorPrintTheHeldAddressesTheLocalAPIReports(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("state directory modes are a Unix rule")

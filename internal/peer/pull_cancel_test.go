@@ -14,7 +14,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// Let the pull handler set its normal waiting deadline in memory.
 type pullRecorder struct{ *httptest.ResponseRecorder }
 
 func (pullRecorder) SetWriteDeadline(time.Time) error { return nil }
@@ -32,8 +31,6 @@ func (answer pullAnswer) Serve(ctx context.Context, _ string, _ *node.PullReques
 	return answer(ctx)
 }
 
-// A requester may abandon a wait while a pull is held, being rebuilt
-// or ready to write. Only an active requester can receive a refusal.
 func TestAbandonedPullIsLoggedSeparatelyFromAnUnavailableServer(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

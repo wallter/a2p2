@@ -11,19 +11,12 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// Tests for the findings of the review of the attachments mechanism
-// (fix-files-a): each fails without its fix.
-
-// TestACopyIsNotPublishedWhenItsPermissionEndsWhileItIsWritten (finding 3):
-// the permission asked again at publication says no: no file at the name,
-// no temporary file, the row not written.
-// Requirements: L1, T5
 func TestACopyIsNotPublishedWhenItsPermissionEndsWhileItIsWritten(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
 	tf := newTestFiles(t, s, 1, "", "revoked copy")
 	receive(t, s, tf.msg.ID(), tf.sha, tf.data, nil)
-	// the gate says yes when the name is reserved and no at publication
+
 	calls := 0
 	gate := func() Gate {
 		return func(*Reader) (bool, error) { calls++; return calls == 1, nil }
@@ -44,11 +37,6 @@ func TestACopyIsNotPublishedWhenItsPermissionEndsWhileItIsWritten(t *testing.T) 
 	}
 }
 
-// TestAStartDropsEveryPartSoATransferCutByACrashStartsFromZero (finding 6,
-// B5): parts recorded complete but not promoted, with or without their
-// file (a crash after the rename), or short, are all gone after a start,
-// row and file, so the next transfer starts from 0 and can complete.
-// Requirements: L1
 func TestAStartDropsEveryPartSoATransferCutByACrashStartsFromZero(t *testing.T) {
 	s, path := openTest(t)
 	ctx := context.Background()
@@ -61,7 +49,7 @@ func TestAStartDropsEveryPartSoATransferCutByACrashStartsFromZero(t *testing.T) 
 		if err != nil {
 			t.Fatal(err)
 		}
-		if i > 0 { // the bytes are on disk
+		if i > 0 {
 			f, err := s.OpenPart(p, 0)
 			if err != nil {
 				t.Fatal(err)
@@ -73,7 +61,7 @@ func TestAStartDropsEveryPartSoATransferCutByACrashStartsFromZero(t *testing.T) 
 			f.Write(x.data[:n])
 			f.Close()
 		}
-		// the row says complete (or, for the short one, more than is there)
+
 		if err := s.PartHave(ctx, p, int64(len(x.data))); err != nil {
 			t.Fatal(err)
 		}
@@ -97,11 +85,9 @@ func TestAStartDropsEveryPartSoATransferCutByACrashStartsFromZero(t *testing.T) 
 			t.Fatalf("a part file survived the start: %s", p)
 		}
 	}
-	receive(t, s, other.msg.ID(), other.sha, other.data, nil) // from zero, to the end
+	receive(t, s, other.msg.ID(), other.sha, other.data, nil)
 }
 
-// TestAWithdrawnListDoesNotSeedAnotherRecordsList (finding 8).
-// Requirements: L1, T5
 func TestAWithdrawnListDoesNotSeedAnotherRecordsList(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -132,9 +118,6 @@ func TestAWithdrawnListDoesNotSeedAnotherRecordsList(t *testing.T) {
 	}
 }
 
-// TestStagingReservesTheBudgetBeforeCopying (finding 9): two requests
-// being staged at once cannot together pass the budget.
-// Requirements: L1
 func TestStagingReservesTheBudgetBeforeCopying(t *testing.T) {
 	s, _ := openTest(t)
 	s.SetFileBudgets(100, 0)

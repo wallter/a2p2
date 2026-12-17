@@ -226,8 +226,8 @@ func TestPackageImportDAG(t *testing.T) {
 func checkCryptoAndRNG(files []parsedFile, checkAllowlist bool) []string {
 	var errs []string
 	nonCryptoRandAllow := map[string]bool{
-		"internal/node/sched.go":        true, // non-security poll backoff jitter
-		"internal/node/inbox_routes.go": true, // non-security route cache eviction
+		"internal/node/sched.go":        true,
+		"internal/node/inbox_routes.go": true,
 	}
 	usedAllow := map[string]bool{}
 	for _, pf := range files {
@@ -352,8 +352,7 @@ func bad() { _, _ = http.Get("https://example.com"); _ = http.DefaultClient }`),
 
 func checkStoreExportedTransactions(files []parsedFile, checkAllowlist bool) []string {
 	var errs []string
-	// Exported *Store methods allowed to invoke s.db.Exec/Begin directly:
-	// lifecycle/maintenance methods plus MarkActive (single atomic UPDATE).
+
 	directDBAllow := map[string]bool{
 		"Close":      true,
 		"Scrub":      true,
@@ -434,11 +433,11 @@ func (s *Store) BadWrite() { s.db.Exec("DELETE FROM rooms") }`),
 
 func checkPeerJSONDecoding(files []parsedFile, checkAllowlist bool) []string {
 	var errs []string
-	// Per-function allowlist for bounded diagnostic/rate-hint decoders in internal/peer.
+
 	allowFuncs := map[string]bool{
-		"internal/peer/join.go:joinOp":   true, // peeks op field on already-bounded join body
-		"internal/peer/files.go:GetFile": true, // decodes 256-byte io.LimitReader response body
-		"internal/peer/files.go:PutFile": true, // decodes 256-byte io.LimitReader response body
+		"internal/peer/join.go:joinOp":   true,
+		"internal/peer/files.go:GetFile": true,
+		"internal/peer/files.go:PutFile": true,
 	}
 	usedAllow := map[string]bool{}
 	for _, pf := range files {

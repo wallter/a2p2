@@ -1,11 +1,5 @@
 package node
 
-// The requester's budget alone (budget.go): admission is a slot, then a
-// token; nothing is charged for a request that never went out; a bucket in
-// use is never dropped; past the cap, peers share one overflow bucket; and
-// requests are admitted in the order asked. In synctest bubbles: time is
-// fake and synctest.Wait tells when every goroutine is blocked.
-
 import (
 	"context"
 	"errors"
@@ -16,8 +10,6 @@ import (
 	"time"
 )
 
-// state is a bucket's tokens (refilled to now), slots in use and tokens
-// taken and kept.
 func (b *pullBudget) state(peer string) (tokens float64, slots int, taken int64) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -37,7 +29,6 @@ func (b *pullBudget) users(peer string) int {
 	return 0
 }
 
-// admitting starts an admission and returns its outcome when it ends.
 func admitting(b *pullBudget, ctx context.Context, peer string, stop <-chan struct{}) <-chan admission {
 	ch := make(chan admission, 1)
 	go func() {
@@ -60,17 +51,11 @@ func wantState(t *testing.T, b *pullBudget, peer string, tokens float64, slots i
 	}
 }
 
-// Cancelled while waiting for a slot, while waiting for its token (by the
-// context or by stop), or after admission and before it is sent: every
-// time the token goes back, the slot is free, and nothing is counted
-// taken; a sent request keeps its token and frees its slot once.
-//
-// Requirements: N1
 func TestABudgetChargesNothingForARequestCancelledAtAnyPoint(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b := newPullBudget(PullBudgetRate, PullBudgetBurst)
 		bg := context.Background()
-		// Hold the 3 slots.
+
 		var held []*pullTicket
 		for range PullBudgetSlots {
 			tk, err := b.admit(bg, "p", nil)
@@ -81,13 +66,12 @@ func TestABudgetChargesNothingForARequestCancelledAtAnyPoint(t *testing.T) {
 		}
 		wantState(t, b, "p", PullBudgetBurst-3, 3, 3)
 
-		// 1. Waiting for a slot: cancelled by ctx, and by stop.
 		ctx, cancel := context.WithCancel(bg)
 		c1 := admitting(b, ctx, "p", nil)
 		stop := make(chan struct{})
 		c2 := admitting(b, bg, "p", stop)
 		synctest.Wait()
-		wantState(t, b, "p", PullBudgetBurst-3, 3, 3) // queued for a slot: no token
+		wantState(t, b, "p", PullBudgetBurst-3, 3, 3)
 		cancel()
 		close(stop)
 		if r := <-c1; !errors.Is(r.err, context.Canceled) {
@@ -98,16 +82,13 @@ func TestABudgetChargesNothingForARequestCancelledAtAnyPoint(t *testing.T) {
 		}
 		wantState(t, b, "p", PullBudgetBurst-3, 3, 3)
 
-		// 2. A request sent and answered keeps its token, its slot freed;
-		// done twice frees it once.
 		held[0].done()
 		held[0].done()
 		wantState(t, b, "p", PullBudgetBurst-3, 2, 3)
-		held[1].cancel() // 3. admitted, never sent: token and slot back
+		held[1].cancel()
 		wantState(t, b, "p", PullBudgetBurst-2, 1, 2)
 		held[2].done()
 
-		// 4. Waiting for a token (the bucket empty): by ctx, then by stop.
 		for range int(PullBudgetBurst) - 2 {
 			tk, err := b.admit(bg, "p", nil)
 			if err != nil {
@@ -138,7 +119,6 @@ func TestABudgetChargesNothingForARequestCancelledAtAnyPoint(t *testing.T) {
 			t.Fatalf("users %d after every admission ended", u)
 		}
 
-		// 5. The bucket refills: one token after 1/rate.
 		time.Sleep(tokenGap)
 		tk, err := b.admit(bg, "p", nil)
 		if err != nil {
@@ -149,12 +129,6 @@ func TestABudgetChargesNothingForARequestCancelledAtAnyPoint(t *testing.T) {
 	})
 }
 
-// Requests queued behind the 3 slots hold no token while they wait, so
-// when the slots free after a long stall they do not leave together: in
-// any minute at most burst + 60·rate are admitted, and at most 3 are in
-// flight at once.
-//
-// Requirements: N1
 func TestRequestsQueuedForASlotHoldNoTokenAndCannotLeaveTogether(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b := newPullBudget(PullBudgetRate, PullBudgetBurst)
@@ -180,7 +154,7 @@ func TestRequestsQueuedForASlotHoldNoTokenAndCannotLeaveTogether(t *testing.T) {
 					s := stall
 					mu.Unlock()
 					if s {
-						time.Sleep(10 * time.Second) // the peer hangs
+						time.Sleep(10 * time.Second)
 					} else {
 						time.Sleep(time.Duration(i%7) * time.Millisecond)
 					}
@@ -205,8 +179,7 @@ func TestRequestsQueuedForASlotHoldNoTokenAndCannotLeaveTogether(t *testing.T) {
 			}
 			worst = max(worst, n)
 		}
-		// In any second, at most burst + rate (before, the requests queued
-		// through the stall had paid for 180 tokens and left at once).
+
 		burst := 0
 		for i := range at {
 			n := 0
@@ -232,10 +205,6 @@ func TestRequestsQueuedForASlotHoldNoTokenAndCannotLeaveTogether(t *testing.T) {
 	})
 }
 
-// A waiting pull keeps its slot until it is admitted (answered) or
-// pullAdmitAfter has passed, whichever is first.
-//
-// Requirements: N1
 func TestAWaitingPullsSlotIsFreedAfterTheAdmissionIntervalOrItsAnswer(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b := newPullBudget(PullBudgetRate, PullBudgetBurst)
@@ -249,13 +218,13 @@ func TestAWaitingPullsSlotIsFreedAfterTheAdmissionIntervalOrItsAnswer(t *testing
 		if _, s, _ := b.state("p"); s != 0 {
 			t.Fatalf("slots %d after the admission interval", s)
 		}
-		tk.done() // answered later: nothing freed twice
+		tk.done()
 		if _, s, _ := b.state("p"); s != 0 {
 			t.Fatalf("slots %d", s)
 		}
 		tk2, _ := b.admit(bg, "p", nil)
 		tk2.admitAfter(pullAdmitAfter)
-		tk2.done() // answered first
+		tk2.done()
 		time.Sleep(2 * pullAdmitAfter)
 		if _, s, _ := b.state("p"); s != 0 {
 			t.Fatalf("slots %d", s)
@@ -263,12 +232,6 @@ func TestAWaitingPullsSlotIsFreedAfterTheAdmissionIntervalOrItsAnswer(t *testing
 	})
 }
 
-// With pullBudgetKeys buckets in use (slots held), a new peer neither
-// drops one of them nor gets a fresh bucket of its own: peers past the cap
-// share one overflow bucket, its 3 slots and its tokens. Once a bucket is
-// full and unused it makes room for a new peer.
-//
-// Requirements: N1
 func TestABucketInUseIsNeverDroppedAndPeersPastTheCapShareOne(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b := newPullBudget(PullBudgetRate, PullBudgetBurst)
@@ -281,7 +244,7 @@ func TestABucketInUseIsNeverDroppedAndPeersPastTheCapShareOne(t *testing.T) {
 			}
 			held = append(held, tk)
 		}
-		time.Sleep(time.Hour) // every bucket full of tokens again, its slot still held
+		time.Sleep(time.Hour)
 		var over []*pullTicket
 		for i := range PullBudgetSlots {
 			tk, err := b.admit(bg, fmt.Sprintf("q%d", i), nil)
@@ -298,8 +261,7 @@ func TestABucketInUseIsNeverDroppedAndPeersPastTheCapShareOne(t *testing.T) {
 				t.Fatalf("p%04d dropped, or its slot lost, while in use", i)
 			}
 		}
-		// A fourth peer past the cap waits: the overflow bucket's 3 slots
-		// are held by the other three.
+
 		ctx, cancel := context.WithCancel(bg)
 		c := admitting(b, ctx, "q9", nil)
 		synctest.Wait()
@@ -313,7 +275,7 @@ func TestABucketInUseIsNeverDroppedAndPeersPastTheCapShareOne(t *testing.T) {
 		if b.overflow.taken != int64(PullBudgetSlots) {
 			t.Fatalf("overflow taken %d", b.overflow.taken)
 		}
-		// One bucket ends its use and is full: a new peer takes its place.
+
 		held[7].done()
 		tk, err := b.admit(bg, "r", nil)
 		if err != nil {
@@ -332,13 +294,6 @@ func TestABucketInUseIsNeverDroppedAndPeersPastTheCapShareOne(t *testing.T) {
 	})
 }
 
-// Bounded unfairness: one room keeps the peer's slots and tokens busy
-// (16 requests always queued); a quiet room's request, asked later, is
-// admitted after at most the requests queued before it, and waits at most
-// what they cost (about 17 tokens at 15 a second), not for the busy room
-// to stop.
-//
-// Requirements: N1
 func TestAQuietRoomsRequestGetsItsTurnWhileABusyRoomIsPaced(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b := newPullBudget(PullBudgetRate, PullBudgetBurst)
@@ -361,7 +316,7 @@ func TestAQuietRoomsRequestGetsItsTurnWhileABusyRoomIsPaced(t *testing.T) {
 				}
 			})
 		}
-		time.Sleep(10 * time.Second) // the bucket long empty: every request paced
+		time.Sleep(10 * time.Second)
 		mu.Lock()
 		before := busy
 		mu.Unlock()

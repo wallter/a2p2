@@ -28,8 +28,6 @@ func wakeAdapter(t *testing.T, body string) string {
 	return path
 }
 
-// D120. The first process fails. A new wait must still see the original
-// mail, and a successful retry must silence further reports of it.
 func TestWaitCommitsOnlyAfterAdapterAccepts(t *testing.T) {
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
@@ -95,9 +93,6 @@ func TestWakeAdapterDeadline(t *testing.T) {
 	}
 }
 
-// A successful adapter has already queued the prompt. Retry the same
-// commit on a dropped or stalled connection, never the adapter. If both attempts
-// fail the watcher must stop instead of immediately waking again.
 func TestWaitStopsWatcherWhenAcceptedWakeCannotBeRecorded(t *testing.T) {
 	for _, tc := range []struct {
 		name             string
@@ -120,15 +115,14 @@ func TestWaitStopsWatcherWhenAcceptedWakeCannotBeRecorded(t *testing.T) {
 							h.ServeHTTP(httptest.NewRecorder(), r)
 						}
 						if tc.stall {
-							// A fully read request lets net/http notice the client's
-							// disconnect even while the handler holds the reply.
+
 							if !tc.lostReply {
 								_, _ = io.Copy(io.Discard, r.Body)
 							}
 							select {
 							case <-r.Context().Done():
 							case <-time.After(4 * time.Second):
-								// Bound the test handler even if the transport misses cancellation.
+
 							}
 						}
 						panic(http.ErrAbortHandler)
@@ -178,8 +172,6 @@ func TestWaitDoesNotWakeWithoutAReportToken(t *testing.T) {
 	}
 }
 
-// A daemon that restarted between the look and the commit no longer
-// knows the token. Exercise the real commit handler with an unknown mark.
 func TestWaitStopsAfterDaemonForgetsAcceptedWake(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -239,7 +231,7 @@ echo accepted >> "$0.log"`)}
 	if err := w.accept(ctx, d.cl, bob.ID, p); err == nil || w.batch != "" {
 		t.Fatal("remembered a failed handoff")
 	}
-	// Commit is idempotent. The second pass must skip the adapter.
+
 	for range 2 {
 		if err := w.accept(ctx, d.cl, bob.ID, p); err != nil {
 			t.Fatal(err)
@@ -250,7 +242,7 @@ echo accepted >> "$0.log"`)}
 	if err := w.accept(ctx, d.cl, bob.ID, bad); exitCode(err) != 2 || !strings.Contains(err.Error(), "duplicate wake skipped") {
 		t.Fatalf("missing commit on replay: %v", err)
 	}
-	p.Batch = "" // Legacy daemon. Each positive report requires handoff.
+	p.Batch = ""
 	for range 2 {
 		if err := w.accept(ctx, d.cl, bob.ID, p); err != nil {
 			t.Fatal(err)
@@ -272,12 +264,10 @@ echo accepted >> "$0.log"`)}
 	}
 }
 
-// Requirements: A1
 func TestWatchStopsWhenAdapterDiesAfterQueuing(t *testing.T) {
 	checkUncertainWake(t, `kill -TERM "$$"`, "--watch")
 }
 
-// Requirements: A1
 func TestWatchStopsWhenAdapterReportsUncertainDelivery(t *testing.T) {
 	t.Run("watch", func(t *testing.T) { checkUncertainWake(t, "exit 2", "--watch") })
 	t.Run("once", func(t *testing.T) { checkUncertainWake(t, "exit 2") })
@@ -288,8 +278,7 @@ func checkUncertainWake(t *testing.T, finish string, flags ...string) {
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	d.mailBob(t, "alice", "private body")
-	// Stop a broken watcher on the second attempt. The log must
-	// contain just the first handoff.
+
 	path := wakeAdapter(t, `
 if [ -f "$0.log" ]; then
   echo again >> "$0.log"

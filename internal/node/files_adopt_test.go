@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// servedBy reads, chunk by chunk, what n serves peer for sha of msg (""
-// when refused).
 func servedBy(t *testing.T, n *fnode, peer, room, msg, sha string) string {
 	t.Helper()
 	var out []byte
@@ -30,11 +28,6 @@ func servedBy(t *testing.T, n *fnode, peer, room, msg, sha string) string {
 	}
 }
 
-// Requirements: F3, F10. K2: bytes are never adopted unverified. A wrong
-// regular file is planted at the blob's path before a download is made
-// live: the verified part replaces it, and what is copied for the agent
-// and served to a member are the verified bytes. At a start, a held blob
-// whose content no longer hashes to its name is removed, not served.
 func TestAFilePlantedAtTheBlobPathIsNeverTakenForTheBlob(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -57,7 +50,7 @@ func TestAFilePlantedAtTheBlobPathIsNeverTakenForTheBlob(t *testing.T) {
 		}
 		return nil
 	}
-	t.Cleanup(func() { testHook = nil }) // after the test: a lease's watcher may still read it
+	t.Cleanup(func() { testHook = nil })
 	r, err := b.fetch(room, "agent-b", sha)
 	if err != nil || r.State != FetchHere {
 		t.Fatalf("fetch %+v %v", r, err)
@@ -68,7 +61,7 @@ func TestAFilePlantedAtTheBlobPathIsNeverTakenForTheBlob(t *testing.T) {
 	if got := servedBy(t, b, a.id, room, msg, sha); got != data {
 		t.Fatalf("served %q", got)
 	}
-	// a held blob changed on disk is caught by the next start
+
 	if err := os.WriteFile(blob, []byte("changed while stopped"), 0o600); err != nil {
 		t.Fatal(err)
 	}

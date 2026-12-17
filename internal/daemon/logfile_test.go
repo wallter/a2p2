@@ -10,16 +10,10 @@ import (
 	"time"
 )
 
-// F19: another machine can make the daemon log (each refused request is a
-// line), and the log used to grow without end. Past its size it is moved
-// to daemon.log.1, which replaces the one before and holds only the last
-// logMax bytes, so at most two files of about that size are kept; the
-// daemon's handle, which appends, goes on writing at the start of the
-// emptied file.
 func TestTheDaemonLogIsRotatedBySizeAndOneOldFileKept(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "daemon.log")
-	w, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600) // as Connect opens it
+	w, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,14 +53,12 @@ func TestTheDaemonLogIsRotatedBySizeAndOneOldFileKept(t *testing.T) {
 	if len(ents) != 2 {
 		t.Fatalf("files kept: %v", ents)
 	}
-	// Windows has no Unix modes (Go reports 0666 for any writable file);
-	// the archive takes its directory's access control list there.
+
 	if fi, _ := os.Stat(path + ".1"); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Fatalf("daemon.log.1 mode %o", fi.Mode().Perm())
 	}
 }
 
-// The honest case: a log within its size, or none, is left alone.
 func TestADaemonLogWithinItsSizeIsLeftAlone(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "daemon.log")
@@ -87,7 +79,6 @@ func TestADaemonLogWithinItsSizeIsLeftAlone(t *testing.T) {
 	}
 }
 
-// keepLog checks again while the daemon runs, not only at its start.
 func TestKeepLogRotatesWhileRunning(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "daemon.log")
 	ctx, cancel := context.WithCancel(context.Background())
@@ -102,12 +93,6 @@ func TestKeepLogRotatesWhileRunning(t *testing.T) {
 	<-done
 }
 
-// F19: when daemon.log.1 cannot be written (a full disk, say), the log is
-// emptied all the same, so a remote party that makes the daemon log cannot
-// fill the disk. The archive is made to fail in two ways: a directory in
-// the way of daemon.log.1, which no system renames a file over (this runs
-// on Windows too), and, on Unix, a directory the daemon may not create
-// files in.
 func TestALogThatCannotBeArchivedIsStillEmptied(t *testing.T) {
 	for _, c := range []struct {
 		name  string

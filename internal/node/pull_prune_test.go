@@ -8,11 +8,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// A summary that counts live text expired by the clock asks for the
-// pruning pass, as reading that text did when every summary loaded the
-// room's view: an idle opening now reads no record, only the store's
-// summary. Pruned as asked, the text stays without text when the clock is
-// then set back to before its expiry.
 func TestASummaryThatCountsTextPastRetentionAsksForPruningAndTheClockGoingBackDoesNotReviveIt(t *testing.T) {
 	ctx := context.Background()
 	clock := lclock()
@@ -42,7 +37,7 @@ func TestASummaryThatCountsTextPastRetentionAsksForPruningAndTheClockGoingBackDo
 	if d.X != 1 || !a.m.PruneDue() {
 		t.Fatalf("past retention: detail %+v, pruning due %v", d, a.m.PruneDue())
 	}
-	if err := a.m.pruneIfDue(ctx); err != nil { // as the daemon does
+	if err := a.m.pruneIfDue(ctx); err != nil {
 		t.Fatal(err)
 	}
 	*clock = clock.Add(-2 * 24 * time.Hour)

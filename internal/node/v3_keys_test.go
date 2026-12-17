@@ -14,13 +14,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// A batch never keeps an entry whose author's key the log it leaves would
-// not carry. Here the only entry carrying n's key is n's create entry of
-// another room, refused wrong_room in the same batch as an add n signed in
-// this room. The add is deferred (dropped, unknown_key), not kept; the
-// room reopens available, and once n's grant arrives the add is accepted.
-//
-// Requirements: G1; DESIGN section 5 (a start decides the stored log as before)
 func TestAnEntryWhoseOnlyKeySourceIsRefusedInItsBatchIsDeferredAndTheRoomReopens(t *testing.T) {
 	ctx := context.Background()
 	clock := lclock()
@@ -59,7 +52,7 @@ func TestAnEntryWhoseOnlyKeySourceIsRefusedInItsBatchIsDeferredAndTheRoomReopens
 	if obs.r.isQuarantined(room) || obs.r.rooms[room] == nil {
 		t.Fatal("the room was set aside on reopening")
 	}
-	obs.pull(room, a) // n's grant, carrying its key
+	obs.pull(room, a)
 	res, err = obs.r.Receive(ctx, room, 0, add)
 	if err != nil || res[0].Disposition != members.Accepted {
 		t.Fatalf("the add once its key is held: %+v %v", res, err)
@@ -70,9 +63,6 @@ func TestAnEntryWhoseOnlyKeySourceIsRefusedInItsBatchIsDeferredAndTheRoomReopens
 	}
 }
 
-// keylessSetup: obs holds a's room before n's grant; it returns n's add
-// in the room (its key only in that grant) and n's create entry of
-// another room (carrying n's key, wrong_room here).
 func keylessSetup(t *testing.T) (a, obs *lnode, room string, add, carrier []byte) {
 	t.Helper()
 	clock := lclock()
@@ -94,12 +84,6 @@ func keylessSetup(t *testing.T) (a, obs *lnode, room string, add, carrier []byte
 	return a, obs, room, add, n.r.rooms[other].ents[n.r.rooms[other].createID].Wire()
 }
 
-// A small batch (as a stranger's request may carry) whose only fresh
-// entry has no key anywhere, its carrier refused on arrival, is answered
-// without deciding anything: no replay of the room under the rooms lock,
-// the room's machine untouched, nothing written.
-//
-// Requirements: G1; F3
 func TestABatchOfOnlyKeylessEntriesIsRefusedWithoutAReplay(t *testing.T) {
 	_, obs, room, add, carrier := keylessSetup(t)
 	mach, changes := obs.r.rooms[room].mach, obs.st.Changes()
@@ -115,12 +99,6 @@ func TestABatchOfOnlyKeylessEntriesIsRefusedWithoutAReplay(t *testing.T) {
 	}
 }
 
-// A stored held grant carries the only copy of n's key, and n's entry
-// waiting for it is stored too. A later batch evicts the grant (the held
-// bound drops the oldest); the entry it carried the key for leaves with it
-// (dropped, unknown_key), so the room reopens available.
-//
-// Requirements: G1; DESIGN section 5 (a start decides the stored log as before)
 func TestEvictingTheStoredCarrierOfAnAuthorsOnlyKeyDropsItsEntryAndTheRoomReopens(t *testing.T) {
 	ctx := context.Background()
 	clock := lclock()
@@ -138,10 +116,10 @@ func TestEvictingTheStoredCarrierOfAnAuthorsOnlyKeyDropsItsEntryAndTheRoomReopen
 		return e
 	}
 	missing := func(i int) string { return fmt.Sprintf("%064x", 0xfeed0000+i) }
-	// a's grant of n waits for an entry obs never got: held, stored.
+
 	grant := sign(a.key, core.EntryFields{Seq: 2, Prev: missing(0), Parents: []string{missing(0)},
 		Kind: core.EntryAdmin, Target: n.id, TargetKey: n.key.Public(), Name: "enn", History: true})
-	// n's add waits for the grant: held, stored, its key only in the grant.
+
 	add := sign(n.key, core.EntryFields{Seq: 1, Parents: []string{grant.ID()}, Kind: core.EntryAdd,
 		Target: junkNode(1), TargetKey: derive([]byte("junk node 1")).Public(), Name: "j", History: true})
 	for _, w := range [][]byte{grant.Wire(), add.Wire()} {
@@ -150,10 +128,7 @@ func TestEvictingTheStoredCarrierOfAnAuthorsOnlyKeyDropsItsEntryAndTheRoomReopen
 			t.Fatalf("held: %+v %v", res, err)
 		}
 	}
-	// More held entries by a, until the held bytes (header and signature
-	// of each) are just past the bound of 4 MiB: the oldest, the grant, is
-	// dropped, and nothing else (a's entries are smaller than the grant,
-	// which carries a key).
+
 	held := 0
 	for _, e := range []*core.Entry{grant, add} {
 		v, err := e.Verified(core.KeySet{a.key.Public().NodeID(): a.key.Public(), n.id: n.key.Public()}.Lookup)
@@ -192,8 +167,6 @@ func TestEvictingTheStoredCarrierOfAnAuthorsOnlyKeyDropsItsEntryAndTheRoomReopen
 	}
 }
 
-// newAuthorRoom: a admits c, then n; n pins and pulls, registers and
-// sends one message, which a takes. c has not heard of n.
 func newAuthorRoom(t *testing.T) (a, c, n *pnode, room string) {
 	clock := lclock()
 	net := newMemNet()
@@ -213,7 +186,6 @@ func newAuthorRoom(t *testing.T) (a, c, n *pnode, room string) {
 	return a, c, n, room
 }
 
-// grantOf is the wire of the entry of room, as a holds it, that admits n.
 func grantOf(t *testing.T, a *pnode, room, n string) json.RawMessage {
 	t.Helper()
 	for _, v := range a.r.rooms[room].ents {
@@ -225,7 +197,6 @@ func grantOf(t *testing.T, a *pnode, room, n string) json.RawMessage {
 	return nil
 }
 
-// firstRecordWire is the wire of n's first record of room.
 func firstRecordWire(t *testing.T, n *pnode, room string) json.RawMessage {
 	t.Helper()
 	for _, v := range n.records(room) {
@@ -237,13 +208,6 @@ func firstRecordWire(t *testing.T, n *pnode, room string) json.RawMessage {
 	return nil
 }
 
-// A new author's grant and first record arriving in one response are
-// committed together, on the page that carries them: the record verifies
-// under the key the staged grant carries. A requester asks detail only of
-// authors it admits, so the request and response are built here, with n
-// in both details, checked by checkResponse, then applied.
-//
-// Requirements: G1; R4
 func TestANewAuthorsGrantAndFirstRecordInOneResponseCommitOnTheFirstPull(t *testing.T) {
 	a, c, n, room := newAuthorRoom(t)
 	grant, gid := grantOf(t, a, room, n.id), ""
@@ -252,8 +216,7 @@ func TestANewAuthorsGrantAndFirstRecordInOneResponseCommitOnTheFirstPull(t *test
 			gid = id
 		}
 	}
-	// The request asks detail of n (c holds nothing of it), and the
-	// response gives n's detail with its page, as checkResponse requires.
+
 	own, err := n.x.ownSummary(context.Background(), room, n.r.rooms[room].gen)
 	if err != nil {
 		t.Fatal(err)
@@ -278,11 +241,6 @@ func TestANewAuthorsGrantAndFirstRecordInOneResponseCommitOnTheFirstPull(t *test
 	}
 }
 
-// A new author's grant and first record arriving in one offer are
-// committed together when the offer is served: the record verifies under
-// the key the staged grant carries.
-//
-// Requirements: G1; R3
 func TestANewAuthorsGrantAndFirstRecordInOneOfferCommitOnTheFirstExchange(t *testing.T) {
 	a, c, n, room := newAuthorRoom(t)
 	grant := grantOf(t, a, room, n.id)
@@ -303,10 +261,6 @@ func TestANewAuthorsGrantAndFirstRecordInOneOfferCommitOnTheFirstExchange(t *tes
 	}
 }
 
-// strangerEntry is an add in room signed by a machine the room's log has
-// not heard of, and that machine's create entry of another room: sent
-// together, the create carries the key (so the add verifies) but is
-// refused wrong_room, so the add is keyless.
 func strangerEntry(t *testing.T, room string, clock *time.Time, parent string) (add, carrier []byte) {
 	t.Helper()
 	z := derive([]byte("keyless stranger"))
@@ -323,11 +277,6 @@ func strangerEntry(t *testing.T, room string, clock *time.Time, parent string) (
 	return e.Wire(), c.Wire()
 }
 
-// A member's request carries a log batch of only keyless entries and a
-// valid record offer: served through Exchange.Serve, the offer commits
-// and the room log is unchanged.
-//
-// Requirements: G1; D2
 func TestAMembersOfferCommitsBesideAnAllKeylessLogBatch(t *testing.T) {
 	a, _, n, room := newAuthorRoom(t)
 	rows := a.logRows(room)
@@ -361,11 +310,6 @@ func TestAMembersOfferCommitsBesideAnAllKeylessLogBatch(t *testing.T) {
 	}
 }
 
-// A batch of one keyless entry and one valid membership entry: the valid
-// one is decided and kept, the keyless one is reported unknown_key and
-// not kept.
-//
-// Requirements: G1
 func TestAKeylessEntryBesideAValidOneLeavesTheValidOneCommitted(t *testing.T) {
 	clock := lclock()
 	a, obs := newLNode(t, "a", clock), newLNode(t, "obs", clock)

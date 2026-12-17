@@ -22,15 +22,13 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// daemonForCLI is one machine with attachments behind a real local API,
-// for commands run as a person would run them.
 type daemonForCLI struct {
-	brokenOut bool // run: every write to stdout fails
+	brokenOut bool
 	s         *node.Surface
 	rooms     *node.Rooms
 	cl        *localapi.Client
-	home      string // set when the daemon has a home of its own (wholeDaemon)
-	// sock, h and srv let a test stop and start the local API (restart).
+	home      string
+
 	sock string
 	h    http.Handler
 	srv  *http.Server
@@ -43,24 +41,18 @@ func newDaemonForCLI(t *testing.T) *daemonForCLI {
 	return newDaemonForCLIWith(t, nil)
 }
 
-// newDaemonForCLIWith is newDaemonForCLI with wrap around the local API's
-// handler.
 func newDaemonForCLIWith(t *testing.T, wrap func(http.Handler) http.Handler) *daemonForCLI {
 	t.Helper()
 	return newDaemonForCLIInfo(t, wrap, localapi.Info{Version: "t"})
 }
 
-// cliTestNetwork is the networking state the next test daemon applies.
 var cliTestNetwork node.Network
 
-// newDaemonForCLIInfo is newDaemonForCLIWith whose local API reports info.
 func newDaemonForCLIInfo(t *testing.T, wrap func(http.Handler) http.Handler, info localapi.Info) *daemonForCLI {
 	t.Helper()
 	return newDaemonForCLISurface(t, wrap, info, nil)
 }
 
-// newDaemonForCLISurface is newDaemonForCLIInfo whose surface options
-// opts changes (with the machine's rooms, for a joiner).
 func newDaemonForCLISurface(t *testing.T, wrap func(http.Handler) http.Handler, info localapi.Info,
 	opts func(*node.Rooms, *node.SurfaceOpts)) *daemonForCLI {
 	t.Helper()
@@ -113,8 +105,6 @@ func newDaemonForCLISurface(t *testing.T, wrap func(http.Handler) http.Handler, 
 	return d
 }
 
-// run runs one command against d with stdin answering asks, at a
-// terminal or not, and returns what it wrote to stdout and stderr.
 func (d *daemonForCLI) run(t *testing.T, atTerminal bool, answers string, name string, args ...string) (string, string, error) {
 	t.Helper()
 	if d.home != "" {
@@ -126,7 +116,7 @@ func (d *daemonForCLI) run(t *testing.T, atTerminal bool, answers string, name s
 	stdin, stdinEnded = bufio.NewReader(strings.NewReader(answers)), false
 	ro, wo, _ := os.Pipe()
 	if d.brokenOut {
-		ro.Close() // every write to stdout fails
+		ro.Close()
 	}
 	re, we, _ := os.Pipe()
 	os.Stdout, os.Stderr = wo, we
@@ -191,8 +181,6 @@ func (d *daemonForCLI) mode(t *testing.T) string {
 	return v.Mode
 }
 
-// Finding 1: changing a room's files setting is a person's decision,
-// asked at a terminal; reading it needs none.
 func TestRoomFilesChangesTheSettingOnlyAtATerminalAfterAYes(t *testing.T) {
 	d := newDaemonForCLI(t)
 	if out, _, err := d.run(t, false, "", "room", "files", "team"); err != nil || !strings.Contains(out, "files carry") {
@@ -218,15 +206,12 @@ func TestRoomFilesChangesTheSettingOnlyAtATerminalAfterAYes(t *testing.T) {
 	}
 }
 
-// Finding 2 and 9: a2p2 send --file answers with the request alone and
-// a relative path is sent as an absolute one; a path that cannot be
-// staged is refused with the reason it cannot (D107).
 func TestSendWithAFilePrintsTheRequestAloneAndSendsAnAbsolutePath(t *testing.T) {
 	d := newDaemonForCLI(t)
 	if _, err := d.s.AskBeforeFiles(context.Background(), "team", true); err != nil {
 		t.Fatal(err)
 	}
-	dir, err := filepath.EvalSymlinks(t.TempDir()) // the daemon shows the path resolved
+	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,10 +232,6 @@ func TestSendWithAFilePrintsTheRequestAloneAndSendsAnAbsolutePath(t *testing.T) 
 	}
 }
 
-// Findings 5 and 9: the approval of a replacement, rendered by a2p2
-// confirm from a real request, shows the recipients it keeps, the version
-// it replaces and every line of the new text escaped, and the approval
-// carries the terms shown.
 func TestConfirmRendersAReplacementWithItsRecipientsVersionAndWholeText(t *testing.T) {
 	d := newDaemonForCLI(t)
 	if _, err := d.s.AskBeforeFiles(context.Background(), "team", true); err != nil {
@@ -308,8 +289,6 @@ func TestConfirmRendersAReplacementWithItsRecipientsVersionAndWholeText(t *testi
 	}
 }
 
-// A send that waits because a file looks like a secret says so where the
-// person decides it, and one that does not look so goes out (D102).
 func TestConfirmSaysWhichFileLooksLikeASecret(t *testing.T) {
 	d := newDaemonForCLI(t)
 	dir := t.TempDir()
@@ -329,10 +308,6 @@ func TestConfirmSaysWhichFileLooksLikeASecret(t *testing.T) {
 	}
 }
 
-// [D109] a2p2 search TEXT finds the messages whose text holds TEXT, a
-// case-insensitive substring, newest last as history prints, in every room
-// without --room; a2p2 history TEXT is the same read. Nothing is marked
-// seen, and an empty answer names what was searched.
 func TestSearchFindsTheWordInEveryRoomAndHistoryDoesTheSame(t *testing.T) {
 	d := newDaemonForCLI(t)
 	for _, text := range []string{"the Unicorn report", "a plain note"} {
@@ -355,8 +330,6 @@ func TestSearchFindsTheWordInEveryRoomAndHistoryDoesTheSame(t *testing.T) {
 	}
 }
 
-// [D109] fetch waits up to 30 seconds by default for bytes still coming;
-// --wait 0 requests no repeat checks.
 func TestFetchRequestsDefaultAndZeroWait(t *testing.T) {
 	var (
 		mu    sync.Mutex
@@ -390,10 +363,6 @@ func TestFetchRequestsDefaultAndZeroWait(t *testing.T) {
 	}
 }
 
-// [D109] a fetch of a file no message shown to the acting agent lists
-// says what to do: read the message first, or name the agent that did
-// with --as. The daemon's sentence gains that way on the command line;
-// agent tools read it as it is.
 func TestFetchRefusalNamesTheAgentAndTheAsWay(t *testing.T) {
 	d := newDaemonForCLI(t)
 	sha := strings.Repeat("ab", 48)
@@ -405,9 +374,6 @@ func TestFetchRefusalNamesTheAgentAndTheAsWay(t *testing.T) {
 	}
 }
 
-// [D109] a2p2 send --replaces prints the id the message keeps and readers
-// see, the original's, not the replacing record's; --json keeps both with
-// clear names: id is the record's, message the message's.
 func TestSendReplacesPrintsTheIdTheMessageKeeps(t *testing.T) {
 	d := newDaemonForCLI(t)
 	if _, _, err := d.run(t, true, "", "send", "--room", "team", "v1"); err != nil {
@@ -436,9 +402,6 @@ func TestSendReplacesPrintsTheIdTheMessageKeeps(t *testing.T) {
 	}
 }
 
-// [D109] A send --file with no text says a file goes with a message's
-// text, in the command's own form, and does not repeat the --to or --room
-// typed.
 func TestSendWithAFileAndNoTextSaysAFileGoesWithAMessagesText(t *testing.T) {
 	d := newDaemonForCLI(t)
 	p := filepath.Join(t.TempDir(), "notes.txt")
@@ -454,7 +417,6 @@ func TestSendWithAFileAndNoTextSaysAFileGoesWithAMessagesText(t *testing.T) {
 	}
 }
 
-// A --file send to an unregistered local label prints the same held line as a text send.
 func TestSendWithAFileToUnregisteredLabelPrintsHeldLine(t *testing.T) {
 	d := newDaemonForCLI(t)
 	p := filepath.Join(t.TempDir(), "notes.txt")
@@ -470,7 +432,6 @@ func TestSendWithAFileToUnregisteredLabelPrintsHeldLine(t *testing.T) {
 	}
 }
 
-// The first write committed but the script never received the id (D90).
 func TestCLISendClientRefRecoversLostOutput(t *testing.T) {
 	d := newDaemonForCLI(t)
 	args := []string{"--as", "builder", "--to", "reviewer", "--client-ref", "build-42"}

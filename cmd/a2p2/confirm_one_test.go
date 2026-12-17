@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// confirm asks at once when one request waits and a person is at the
-// terminal; with two, or with nobody there, it only lists them.
 func TestConfirmAsksAtOnceAboutASingleRequest(t *testing.T) {
 	d := newDaemonForCLI(t)
 	if _, err := d.s.AskBeforeFiles(t.Context(), "team", true); err != nil {
@@ -31,7 +29,7 @@ func TestConfirmAsksAtOnceAboutASingleRequest(t *testing.T) {
 		}
 	}
 	send()
-	for _, at := range []bool{false, true} { // listed without a person; a person's no decides nothing
+	for _, at := range []bool{false, true} {
 		out, serr, err := d.run(t, at, "no\n", "confirm")
 		if asked := strings.Contains(serr, "Type yes"); asked != at || (err != nil) != at || at && out != "" {
 			t.Fatalf("at a terminal %v: out %q, stderr %q, err %v", at, out, serr, err)

@@ -8,9 +8,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Requirements: L1. A room-wide message with a file that a thread or
-// history view showed an agent may have its file fetched; the view does
-// not let the agent report the message handled.
 func TestAnAgentShownAFileInAThreadViewMayFetchItButNotReportItHandled(t *testing.T) {
 	ctx := context.Background()
 	ns := filesNet(t, "a", "b")
@@ -41,10 +38,6 @@ func TestAnAgentShownAFileInAThreadViewMayFetchItButNotReportItHandled(t *testin
 	}
 }
 
-// Requirements: L1. On a reader's machine, not the author's: a room-wide
-// message with a file shown only by history, or only by the skipped view
-// (the agent's level kept it out of its inbox), may have its file
-// fetched; before any view showed it, the fetch is refused.
 func TestOnAReadersMachineAFileShownInHistoryOrSkippedMayBeFetched(t *testing.T) {
 	ctx := context.Background()
 	for _, view := range []string{"history", "skipped"} {
@@ -91,9 +84,6 @@ func TestOnAReadersMachineAFileShownInHistoryOrSkippedMayBeFetched(t *testing.T)
 	}
 }
 
-// Requirements: L1, D109. A fetch of a file no message shown to the agent
-// lists refuses with what to do: read the message first, and the agent it
-// spoke to is named. A withdrawn or expired message lists none.
 func TestFetchOfAFileNoMessageShownListsNamesTheAgentAndWhatToDo(t *testing.T) {
 	ctx := context.Background()
 	ns := filesNet(t, "a", "b")
@@ -118,9 +108,6 @@ func TestFetchOfAFileNoMessageShownListsNamesTheAgentAndWhatToDo(t *testing.T) {
 	}
 }
 
-// Requirements: L1. An agent that read a message in its inbox and
-// confirmed it (the receipt is replaced by the read) is told a file of it
-// is gone, and why, after the author withdraws it.
 func TestAFetchAfterAWithdrawOfAMessageTheAgentConfirmedSaysGone(t *testing.T) {
 	ctx := context.Background()
 	ns := filesNet(t, "a", "b")

@@ -14,17 +14,13 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// fileDiff runs one schedule of attachment steps on the model
-// (internal/model/delivery, attach.go) and on three machines over the
-// in-memory network, and compares after every step what each machine
-// holds: the file's bytes and the agent's copy [F1, F2, F4, F5].
 type fileDiff struct {
 	t                *testing.T
 	w                *delivery.World
 	ns               map[delivery.MachineID]*fnode
 	room             string
-	mMsg             delivery.RecordID // the model's message
-	nMsg             string            // the node's
+	mMsg             delivery.RecordID
+	nMsg             string
 	mHash            string
 	nHash            string
 	gone             bool
@@ -56,7 +52,7 @@ func newFileDiff(t *testing.T) *fileDiff {
 	for _, n := range diffNames {
 		d.ns[n].register("agent-" + string(n))
 	}
-	// the message with a file, on both
+
 	data := "differential bytes"
 	d.w.PutLocalFile("A", "f.txt", data)
 	k, err := d.w.SendFiles("A", "agent-A", delivery.Msg{Body: "with a file"}, "f.txt")
@@ -72,8 +68,6 @@ func newFileDiff(t *testing.T) *fileDiff {
 	return d
 }
 
-// event is one change that can land between a fetch's start and its
-// bytes: the author's withdraw, the removal of C, or the text's expiry.
 func (d *fileDiff) event(kind string) {
 	ctx := context.Background()
 	d.log = append(d.log, kind)
@@ -100,8 +94,6 @@ func (d *fileDiff) event(kind string) {
 	}
 }
 
-// fetch is x's agent reading, then fetching from the author; with during
-// set, that event lands inside the fetch, at its first decision.
 func (d *fileDiff) fetch(x delivery.MachineID, during string) {
 	ag := "agent-" + string(x)
 	if v, err := d.w.Inbox(x, ag); err == nil {
@@ -116,7 +108,7 @@ func (d *fileDiff) fetch(x delivery.MachineID, during string) {
 		testHook = func(p string) error {
 			if p == "files:view" && !fired {
 				fired = true
-				d.event(during) // the model's event before its fetch, as here
+				d.event(during)
 			}
 			return nil
 		}
@@ -139,7 +131,7 @@ func (d *fileDiff) step(r *rand.Rand) {
 	x := diffNames[r.Intn(3)]
 	y := diffNames[r.Intn(3)]
 	switch op := r.Intn(7); {
-	case op <= 1 && x != y: // x pulls from y; the list follows the pull
+	case op <= 1 && x != y:
 		d.log = append(d.log, fmt.Sprintf("%s pulls %s", x, y))
 		_, _ = d.w.Pull(x, y, delivery.PullOpt{Offer: true})
 		_, _ = d.ns[x].pullFrom(d.room, d.ns[y].pnode, PullOpts{Offer: true})
@@ -148,7 +140,7 @@ func (d *fileDiff) step(r *rand.Rand) {
 		d.ns[x].tickFiles()
 	case op == 2 && x != "A":
 		d.fetch(x, "")
-	case op == 3 && x != "A" && !d.gone && !d.removed && !d.expired: // a transfer interleaved with a change
+	case op == 3 && x != "A" && !d.gone && !d.removed && !d.expired:
 		d.fetch(x, []string{"A withdraws", "A removes C", "the text expires"}[r.Intn(3)])
 	case op == 4 && !d.gone && r.Intn(3) == 0:
 		d.event("A withdraws")
@@ -159,18 +151,13 @@ func (d *fileDiff) step(r *rand.Rand) {
 	default:
 		return
 	}
-	for _, n := range diffNames { // each machine's sweep and deletion queue, as its timer runs them
+	for _, n := range diffNames {
 		d.ns[n].f.sweepRoom(context.Background(), d.room)
 		d.ns[n].st.RunTrash(context.Background())
 	}
 	d.compare()
 }
 
-// compare checks, on every machine, that the bytes held are the model's
-// and that what would be served hashes to the file (from the blob), that
-// the agent's copy holds exactly those bytes, and that the machines that
-// received the file during the schedule (from the transfer events of the
-// network, GETs answered with bytes and uploads accepted) are the model's.
 func (d *fileDiff) compare() {
 	for _, n := range diffNames {
 		fn := d.ns[n]
@@ -222,7 +209,7 @@ func (d *fileDiff) compare() {
 	}
 	fn := d.ns["A"].fn
 	for _, ev := range append(append([][3]string(nil), fn.served...), fn.puts...) {
-		if ev[2] == d.nHash { // [server or sender, receiver, sha]
+		if ev[2] == d.nHash {
 			node[byID[ev[1]]] = true
 		}
 	}
@@ -231,13 +218,6 @@ func (d *fileDiff) compare() {
 	}
 }
 
-// TestImplementationAgreesWithTheModelOnAttachmentSchedules: random
-// schedules of pulls, reads with fetches, a withdraw, the removal of a
-// member and the text's expiry, some landing inside a fetch, the same on
-// the model and on machines over memory: after every step they hold the
-// same bytes and copies (compared by their content), and the same
-// machines received the file.
-// Requirements: L1
 func TestImplementationAgreesWithTheModelOnAttachmentSchedules(t *testing.T) {
 	seeds := 24
 	if testing.Short() {

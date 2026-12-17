@@ -8,40 +8,35 @@ import (
 	"testing"
 )
 
-// The property checks. A harness runs a schedule of operations on up to
-// four machines (A, B, C, and D once someone admits it) and, after every
-// step, checks the properties against its own record of what happened,
-// kept apart from the model's state.
-
 type opKind uint8
 
 const (
-	opSendTo opKind = iota // a addresses the agent on b
+	opSendTo opKind = iota
 	opSendAll
-	opPull // a pulls from b
+	opPull
 	opPullLimit1
 	opPullLost
-	opToggle // sleep a if awake, else wake it
+	opToggle
 	opCrash
 	opRead
-	opPartialRead // a's agents confirm only the first half of what they are shown
-	opPeekCrash   // a's agents are shown their inbox, then a crashes before they confirm
+	opPartialRead
+	opPeekCrash
 	opHandle
 	opAdvance
-	opSkew // a's clock moves to the next value in skewSteps, forwards or back
+	opSkew
 	opBackup
 	opRestore
 	opWithdraw
 	opReplace
 	opDiskLost
-	opWithhold // a starts leaving its newest held record by another author out
-	opAdmit    // a admits D (or grants D again); without history if b is 0
-	opOffer    // a pulls from b, offering what it thinks b lacks
-	opHold     // a's request to b is held by b
-	opRelease  // the held response is sent
-	opRemove   // b removes a; only b knows at first
-	opVoid     // b finds a's admission never counted; only b knows at first
-	opLearn    // a learns the oldest membership change it has not
+	opWithhold
+	opAdmit
+	opOffer
+	opHold
+	opRelease
+	opRemove
+	opVoid
+	opLearn
 )
 
 var opNames = [...]string{"sendTo", "sendAll", "pull", "pull1", "pullLost", "toggle", "crash",
@@ -49,7 +44,6 @@ var opNames = [...]string{"sendTo", "sendAll", "pull", "pull1", "pullLost", "tog
 	"withdraw", "replace", "diskLost", "withhold", "admit", "offer", "hold", "release",
 	"remove", "void", "learn"}
 
-// pair says whether an operation names two machines.
 func pair(k opKind) bool {
 	switch k {
 	case opSendTo, opPull, opPullLimit1, opPullLost, opOffer, opHold, opRemove, opVoid:
@@ -83,8 +77,8 @@ type agentLog struct {
 	keys      map[string]bool
 	lastSeq   map[StreamID]int
 	lastWrite map[MachineID]int
-	confirmed map[MachineID][]RecordID // per author, records confirmed, for the late check
-	shown     []RecordID               // messages delivered, for opHandle
+	confirmed map[MachineID][]RecordID
+	shown     []RecordID
 }
 
 func newLog() *agentLog {
@@ -116,19 +110,19 @@ type hsnap struct {
 
 type harness struct {
 	w       *World
-	ids     [4]MachineID // "" for a slot not (yet) in the room
+	ids     [4]MachineID
 	advance Time
 	skewAt  map[MachineID]int
 
 	writeIdx  map[RecordID]int
-	recs      map[RecordID]*Record // every record written, for the true author history
-	restored  map[MachineID]bool   // author was ever restored from backup
+	recs      map[RecordID]*Record
+	restored  map[MachineID]bool
 	logs      map[MachineID]map[string]*agentLog
-	should    map[MachineID]map[RecordID]bool // records the machine must hold (Q5, D2)
+	should    map[MachineID]map[RecordID]bool
 	history   map[MachineID]map[RecordID]map[int]bool
 	snaps     map[MachineID]*hsnap
 	handledBy map[string]bool
-	outSlot   int // the slot whose machine cannot accept connections, or -1
+	outSlot   int
 	err       error
 }
 
@@ -152,18 +146,16 @@ func newHarness(skews [3]Time, advance Time, outSlot int) *harness {
 	return h
 }
 
-// exchanged checks one pull's text against the views of the two ends.
 func (h *harness) exchanged(p, s MachineID, r PullResult) {
 	w := h.w
-	// Q13: no text reaches a machine from a server that knows it was removed.
+
 	if len(r.TextTo) > 0 && !w.members[p] && w.knows(s, p) {
 		h.fail("Q13: %s sent text to %s, which it knows was removed", s, p)
 	}
 	if len(r.TextFrom) > 0 && !w.members[s] && w.knows(p, s) {
 		h.fail("Q13: %s offered text to %s, which it knows was removed", p, s)
 	}
-	// Q14: text before a no-history admission never reaches the machine from
-	// one that knows its permission, in a response or in an offer.
+
 	for _, id := range r.TextTo {
 		if w.knows(s, p) && !mayRead(w.admission[p], h.recs[id]) {
 			h.fail("Q14: %s gave %s text from before its admission", s, p)
@@ -176,7 +168,6 @@ func (h *harness) exchanged(p, s MachineID, r PullResult) {
 	}
 }
 
-// completePull extends a's should-set by b's, for records a takes.
 func (h *harness) completePull(a, b MachineID) {
 	if len(h.w.Machine(b).withhold) != 0 {
 		return
@@ -210,8 +201,6 @@ func (h *harness) wrote(m MachineID, id RecordID) {
 	h.should[m][id] = true
 }
 
-// follows reports whether r comes after x in their author's true history,
-// computed from the records as written.
 func (h *harness) follows(r *Record, x RecordID) bool {
 	seen := map[RecordID]bool{}
 	todo := []*Record{r}
@@ -231,9 +220,6 @@ func (h *harness) follows(r *Record, x RecordID) bool {
 	return false
 }
 
-// wantLate is the promise, in one sentence: a record is marked late exactly
-// when the agent has already confirmed (or was shown earlier in the same
-// listing) a record of the same author that it does not follow.
 func (h *harness) wantLate(l *agentLog, r *Record) bool {
 	for _, x := range l.confirmed[r.Author] {
 		if !h.follows(r, x) {
@@ -268,8 +254,6 @@ func (h *harness) newestOwnMessage(m *Machine) RecordID {
 	return best.ID
 }
 
-// step applies one operation. Operations that do not apply (a pull from a
-// sleeping machine, say) do nothing, as they would in life.
 func (h *harness) step(o op) {
 	w := h.w
 	w.Tick++
@@ -353,8 +337,7 @@ func (h *harness) step(o op) {
 				before[g] = v.Entries
 			}
 			w.Crash(a)
-			// Nothing was confirmed, so everything shown is shown again, the
-			// same way.
+
 			for _, g := range ma.agents {
 				v, _ := w.Inbox(a, g)
 				if fmt.Sprint(keysLate(v.Entries)) != fmt.Sprint(keysLate(before[g])) {
@@ -414,7 +397,7 @@ func (h *harness) step(o op) {
 		}
 	case opDiskLost:
 		if !w.members[a] {
-			break // only a member is re-added
+			break
 		}
 		n := w.DiskLost(a)
 		w.Machine(n).NoInbound = o.a == h.outSlot
@@ -433,7 +416,7 @@ func (h *harness) step(o op) {
 		}
 	case opAdmit:
 		if h.ids[3] != "" {
-			_, _ = w.Grant(h.ids[3], a, o.b != 0) // a second grant
+			_, _ = w.Grant(h.ids[3], a, o.b != 0)
 			break
 		}
 		if _, err := w.Grant("D", a, o.b != 0, "d"); err == nil {
@@ -455,8 +438,6 @@ func keysLate(es []Entry) []string {
 	return out
 }
 
-// checkShown is Q10: a message withdrawn before an agent was shown it, or
-// whose text the machine may not read, is never shown.
 func (h *harness) checkShown(m *Machine, a string, e Entry) {
 	if e.Kind != Shown {
 		return
@@ -466,8 +447,6 @@ func (h *harness) checkShown(m *Machine, a string, e Entry) {
 	}
 }
 
-// read shows every agent on id its inbox, checks Q1, Q2 and Q10 on what it
-// confirms, and confirms all of it (or the first half).
 func (h *harness) read(id MachineID, half bool) {
 	m := h.w.Machine(id)
 	if !m.Awake || m.Gone {
@@ -526,7 +505,6 @@ func (h *harness) read(id MachineID, half bool) {
 	}
 }
 
-// record notes which bodies every machine holds after this tick, for Q7.
 func (h *harness) record() {
 	for id, m := range h.w.machines {
 		if m.Gone {
@@ -559,8 +537,7 @@ func (h *harness) check() {
 		if m.Gone {
 			continue
 		}
-		// R1: a machine holds records only by authors that are or were
-		// members in its view.
+
 		for _, x := range m.st.recs {
 			if x.rec.Author != id && !m.st.view.ever[x.rec.Author] {
 				h.fail("R1: %s holds a record by %s, never a member in its view", id, x.rec.Author)
@@ -569,8 +546,7 @@ func (h *harness) check() {
 	}
 	for _, id := range w.Members() {
 		m := w.Machine(id)
-		// Q8: every machine holds a gap-free prefix of every stream, closed
-		// under links.
+
 		n := 0
 		for s, c := range m.st.contig {
 			for k := 1; k <= c; k++ {
@@ -591,38 +567,32 @@ func (h *harness) check() {
 			h.fail("Q8: %s holds %d records outside its prefixes", id, len(m.st.recs)-n)
 		}
 		for rid, x := range m.st.recs {
-			// Q11: a body is absent only for a reason this machine can check,
-			// or is marked missing (and so repairable).
+
 			if m.Awake && !m.reasonHolds(x, w.Now) {
 				h.fail("Q11: %s holds %s as %v without evidence", id, rid, x.dropped)
 			}
-			// Q9 and Q10: no text past 30 days by the holder's clock, none
-			// that was withdrawn, none it may not read.
+
 			if x.dropped == Live && m.Awake && m.textGone(x.rec, w.Now) != Live {
 				h.fail("Q9/Q10: %s keeps text of %s that is %v", id, rid, m.textGone(x.rec, w.Now))
 			}
 		}
-		// Q5 and D2: a time-ordered chain of complete pulls carries every record.
+
 		for rid := range h.should[id] {
 			if m.st.recs[rid] == nil && m.st.view.ever[h.recs[rid].Author] {
 				h.fail("Q5: %s lacks %s, carried to it by a chain of complete pulls", id, rid)
 			}
 		}
-		// Q7: every copy report was true of the state it described (the end
-		// of the operation before the report was made).
+
 		for peer, ob := range m.st.obs {
 			for rid, x := range m.st.recs {
-				// A response's summary is taken after the server stored the
-				// offer, so it may describe the end of the operation itself.
+
 				tick := ob.when(x.rec.Pos().Stream.Author).Tick
 				if ob.Have.HoldsBody(x.rec.Pos()) && !h.history[peer][rid][tick-1] && !h.history[peer][rid][tick] {
 					h.fail("Q7: %s says %s held %s at tick %d; it did not", id, peer, rid, tick)
 				}
 			}
 		}
-		// Q6: every position an agent's cursor has passed that was for it was
-		// shown, told expired, withdrawn before it was shown, before the
-		// agent's time, or handled by it.
+
 		for _, a := range m.agents {
 			g := m.st.agents[a]
 			l := h.logs[id][a]
@@ -646,8 +616,6 @@ func (h *harness) check() {
 	}
 }
 
-// readableSomewhere reports whether a member holds r's text and may give it
-// to machine to.
 func (h *harness) readableSomewhere(r *Record, to MachineID) bool {
 	for _, o := range h.w.Members() {
 		if x := h.w.Machine(o).get(r.ID); x != nil && x.dropped == Live && mayRead(h.w.admission[to], r) {
@@ -699,14 +667,10 @@ func (h *harness) readAll() {
 	}
 }
 
-// boundedProgress is Q12 at rest: with a page limit of one, no new sends
-// and withholding left in place, repeated pulls between every pair make
-// progress (every slot is stored) until the server has nothing left that
-// it would send.
 func (h *harness) boundedProgress() {
 	w := h.w
 	members := w.Members()
-	// At least two rounds: an offer needs a summary from an earlier contact.
+
 	for moved, rounds := true, 0; moved || rounds < 2; rounds++ {
 		if rounds > 200 {
 			h.fail("Q12: limited pulls did not settle")
@@ -727,8 +691,7 @@ func (h *harness) boundedProgress() {
 					h.fail("Q12: %s from %s: %+v under a page limit", p, s, r)
 				}
 				h.exchanged(p, s, r)
-				// A refused offer was built on a stale summary; the response
-				// refreshed it, so try again.
+
 				moved = moved || r.Stored > 0 || r.Offered > 0
 				h.record()
 			}
@@ -748,10 +711,6 @@ func (h *harness) boundedProgress() {
 	}
 }
 
-// quiesce wakes everyone; first checks bounded-page progress with
-// withholding still in place; then clears it, has every machine pull from
-// every other until nothing moves, has every agent read, and checks Q3 and
-// Q4. Then it lets 33 days pass and checks that nothing is left waiting.
 func (h *harness) quiesce() {
 	w := h.w
 	w.pending = nil
@@ -802,8 +761,7 @@ func (h *harness) quiesce() {
 				}
 			}
 			for _, gp := range v.Waiting {
-				// A link may wait only behind text of the same author that no
-				// member holds; that wait ends when the text would expire.
+
 				if gp.Link && !lostText[gp.Stream.Author] {
 					h.fail("Q3: %s waits forever on the link of %v", id, gp.Stream)
 				}
@@ -813,8 +771,7 @@ func (h *harness) quiesce() {
 			}
 		}
 	}
-	// Q13 at rest: once every member knows, a machine that is no longer a
-	// member gets nothing and gives nothing.
+
 	for _, x := range w.order {
 		if w.members[x] || w.Machine(x).Gone {
 			continue
@@ -828,8 +785,7 @@ func (h *harness) quiesce() {
 			}
 		}
 	}
-	// Text lost with every copy leaves a reader waiting until it would have
-	// expired; after that, nothing may be left.
+
 	w.Advance(33 * Day)
 	h.readAll()
 	for _, id := range w.Members() {
@@ -860,7 +816,6 @@ func runSchedule(skews [3]Time, adv Time, ops []op, outSlot int) error {
 	return nil
 }
 
-// alphabet is every operation on machines 0..n-1.
 func alphabet(n int) []op {
 	var ops []op
 	for a := 0; a < n; a++ {
@@ -883,24 +838,21 @@ func alphabet(n int) []op {
 
 func deep() bool { return os.Getenv("A2P2_MODEL_DEEP") == "1" }
 
-// seeds are short prefixes the exhaustive search starts from, so that small
-// depths reach interesting states.
 var seeds = [][]op{
 	nil,
 	{{opSendTo, 0, 2}, {opBackup, 0, 0}, {opSendTo, 0, 2}, {opPull, 1, 0}},
 	{{opSendTo, 0, 2}, {opPull, 2, 0}, {opRead, 2, 0}, {opBackup, 2, 0}},
 	{{opSendTo, 0, 2}, {opPull, 2, 0}, {opAdmit, 2, 0}, {opSendTo, 2, 0}, {opPull, 3, 2}},
-	// D admitted by C without history, told to A; A then removed by B.
+
 	{{opSendTo, 0, 2}, {opPull, 1, 0}, {opAdmit, 2, 0}, {opLearn, 0, 0}, {opOffer, 3, 2}, {opRemove, 0, 1}},
 }
 
-// Requirements: D2, D3, D4, D5, D6, D7, D9, U3, R1-R3 (Q1-Q15 over every schedule to a small depth)
 func TestEverySmallScheduleKeepsTheDeliveryProperties(t *testing.T) {
 	full := alphabet(4)
 	for a := 0; a < 4; a++ {
 		full = append(full, op{k: opDiskLost, a: a})
 	}
-	var member []op // the membership, offer and held-response operations
+	var member []op
 	for _, o := range full {
 		if o.k >= opOffer {
 			member = append(member, o)
@@ -932,11 +884,11 @@ func TestEverySmallScheduleKeepsTheDeliveryProperties(t *testing.T) {
 			case deep():
 				levels = [][]op{full, full}
 			case i == 3:
-				levels = [][]op{full, member} // the full product is in the deep run
+				levels = [][]op{full, member}
 			}
 			t.Run(fmt.Sprint(i), func(t *testing.T) {
 				t.Parallel()
-				if len(levels) == 3 { // split the largest searches by first step
+				if len(levels) == 3 {
 					rec(t, s, nil, -1)
 					for k, o := range levels[0] {
 						prefix := append(append([]op(nil), s...), o)
@@ -955,7 +907,6 @@ func TestEverySmallScheduleKeepsTheDeliveryProperties(t *testing.T) {
 	t.Logf("%d schedules, alphabet %d (%d membership)", count.Load(), len(full), len(member))
 }
 
-// Requirements: D2, D3, D4, D5, D6, D7, D9, U3 (Q1-Q11 over long random schedules)
 func TestRandomSchedulesKeepTheDeliveryProperties(t *testing.T) {
 	runs, steps := 1000, 40
 	if deep() {
@@ -986,7 +937,7 @@ func TestRandomSchedulesKeepTheDeliveryProperties(t *testing.T) {
 	for run := 0; run < runs; run++ {
 		out := -1
 		if run%2 == 1 {
-			out = 2 // C only ever pulls
+			out = 2
 		}
 		var skews [3]Time
 		for i := range skews {
@@ -1004,7 +955,6 @@ func TestRandomSchedulesKeepTheDeliveryProperties(t *testing.T) {
 	}
 }
 
-// shrink removes operations from a failing schedule while it still fails.
 func shrink(skews [3]Time, adv Time, ops []op, out int) []op {
 	for again := true; again; {
 		again = false

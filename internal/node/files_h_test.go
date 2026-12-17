@@ -1,9 +1,5 @@
 package node
 
-// Security group H, files: what may be staged (F33, F40, F23), what
-// staging tells an agent (F35), what the person is told (F36) and what one
-// author can reserve on a carrier (F10).
-
 import (
 	"context"
 	"database/sql"
@@ -23,10 +19,6 @@ func (n *fnode) askSend(room string, paths ...string) (FileSendResult, error) {
 	return n.f.RequestSend(context.Background(), FileSend{Draft: Draft{Room: room, Agent: "alice", Text: "see"}, Files: paths})
 }
 
-// TestAnAgentCannotAttachTheMachineKeyOrTheDatabase (F33, F40): a send
-// naming a file of the home, or a hard link to one, is refused with the
-// one refusal of staging, and nothing is staged or raised.
-// Requirements: L1, P3
 func TestAnAgentCannotAttachTheMachineKeyOrTheDatabase(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -53,18 +45,12 @@ func TestAnAgentCannotAttachTheMachineKeyOrTheDatabase(t *testing.T) {
 	if n := stagingLeft(t, a); n != 0 {
 		t.Fatalf("%d staged", n)
 	}
-	// an honest file still goes
+
 	if _, err := a.askSend(room, writeSource(t, "report.txt", "honest bytes")); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// TestStagingAnswersTheSameWhetherTwoFilesAreEqualOrNotWhenRequestsAreFull
-// (F35): with the room's requests full, a send is refused before any path
-// is touched, so equal files, different files and a missing file get the
-// same answer. Below that, equal files are listed once instead of being
-// refused, so the answer does not say they are equal.
-// Requirements: L1, P3
 func TestStagingAnswersTheSameWhetherTwoFilesAreEqualOrNotWhenRequestsAreFull(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -100,10 +86,6 @@ func TestStagingAnswersTheSameWhetherTwoFilesAreEqualOrNotWhenRequestsAreFull(t 
 	}
 }
 
-// TestASendOfAFileWithSeveralLinksSaysSoInTheRequest (F36): the path
-// shown is the name opened; a hard link has no other name, so the person
-// is told the file has several.
-// Requirements: L1, P3
 func TestASendOfAFileWithSeveralLinksSaysSoInTheRequest(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -128,18 +110,12 @@ func TestASendOfAFileWithSeveralLinksSaysSoInTheRequest(t *testing.T) {
 	}
 }
 
-// carryRoom is a room where a, the author, takes no connections and b
-// listens and carries; b has a's list of msg.
 func carryRoom(t *testing.T, a, b *fnode, more ...*fnode) string {
 	t.Helper()
 	a.net.noInbound[a.id] = true
 	return fileRoom(t, a, b, more...)
 }
 
-// TestAnAuthorCannotMakeACarrierReserveItsOwnFile (F10): a request for
-// a file from its own author starts no carry job on a member that lacks
-// it, so it reserves nothing; another member's request still does.
-// Requirements: L1
 func TestAnAuthorCannotMakeACarrierReserveItsOwnFile(t *testing.T) {
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
@@ -148,7 +124,7 @@ func TestAnAuthorCannotMakeACarrierReserveItsOwnFile(t *testing.T) {
 	sha := res.Files[0].SHA384
 	a.pullAll(room, b)
 	b.tickFiles()
-	a.pullAll(room, b) // b has the list
+	a.pullAll(room, b)
 	ctx := context.Background()
 	before := usage(t, b, room)
 	if _, err := b.f.ServeGet(ctx, a.id, FileGet{Room: room, Msg: msg, SHA384: sha}); !errors.Is(err, ErrNotHeldFile) {
@@ -175,11 +151,6 @@ func usage(t *testing.T, n *fnode, room string) int64 {
 	return u
 }
 
-// TestOneAuthorsUnansweredWantsDoNotStopThisMachinesOwnSendsWithFiles
-// (F10): an author that never uploads, with a member asking for its
-// files, makes a carrier reserve at most a quarter of the room budget, so
-// the carrier's own sends with files still fit.
-// Requirements: L1
 func TestOneAuthorsUnansweredWantsDoNotStopThisMachinesOwnSendsWithFiles(t *testing.T) {
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
@@ -210,18 +181,11 @@ func TestOneAuthorsUnansweredWantsDoNotStopThisMachinesOwnSendsWithFiles(t *test
 	}
 }
 
-// TestAnAuthorCannotHoldACarriersBudgetWithOneByteOfEachFile (F10): an
-// author that uploads one byte of each file it was asked for still has
-// the rest of each file counted in its share, so one byte does not open a
-// second carry job; and the part goes when its want lapses, so the room
-// budget is free again a day later.
-// Requirements: L1
 func TestAnAuthorCannotHoldACarriersBudgetWithOneByteOfEachFile(t *testing.T) {
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
 	room := carryRoom(t, a, b, c)
-	// The manifest of four files, which b holds too, is about 600 bytes with
-	// SHA-384 names (D75), so the room budget is 2200, not 2000.
+
 	b.st.SetFileBudgets(2200, 20000)
 	var paths []string
 	for i := 0; i < 4; i++ {
@@ -252,7 +216,7 @@ func TestAnAuthorCannotHoldACarriersBudgetWithOneByteOfEachFile(t *testing.T) {
 			Files: []string{writeSource(t, "mine.bin", strings.Repeat("m", 1500))}})
 		return err
 	}
-	// the manifest and 450 held of 2200: 1500 more does not fit while the part lives
+
 	if err := own(); err == nil {
 		t.Fatal("a send over the budget was taken while the part held its size")
 	}
@@ -263,9 +227,6 @@ func TestAnAuthorCannotHoldACarriersBudgetWithOneByteOfEachFile(t *testing.T) {
 	}
 }
 
-// fourFilesCarried sets up a carrier b with a room budget of 2000 that
-// has one carry job for a's four 450-byte files, each with one byte
-// uploaded where a want allowed it. It returns the message and the files.
 func fourFilesCarried(t *testing.T) (a, b, c *fnode, room, msg string, res FileSendResult) {
 	t.Helper()
 	ns := filesNet(t, "a", "b", "c")
@@ -283,9 +244,6 @@ func fourFilesCarried(t *testing.T) (a, b, c *fnode, room, msg string, res FileS
 	return a, b, c, room, msg, res
 }
 
-// carryOneByte asks b, as c, for each file it does not yet carry, and
-// uploads one byte, as a, against each carry job that starts. It returns
-// how many started.
 func carryOneByte(t *testing.T, a, b, c *fnode, room, msg string, res FileSendResult) int {
 	t.Helper()
 	ctx := context.Background()
@@ -306,13 +264,6 @@ func carryOneByte(t *testing.T, a, b, c *fnode, room, msg string, res FileSendRe
 	return n
 }
 
-// TestAnEditDoesNotLeaveACarriersPartHoldingItsBudget (F10): an author
-// that uploads one byte against a carry job and then edits its message,
-// keeping every file, does not leave the part behind: the want goes with
-// the version it was for, and so does its part. Editing again and again
-// opens no more than one carry job at a time, and the carrier's own send
-// still fits.
-// Requirements: L1
 func TestAnEditDoesNotLeaveACarriersPartHoldingItsBudget(t *testing.T) {
 	a, b, c, room, msg, res := fourFilesCarried(t)
 	ctx := context.Background()
@@ -346,11 +297,6 @@ func TestAnEditDoesNotLeaveACarriersPartHoldingItsBudget(t *testing.T) {
 	}
 }
 
-// TestAPartAnOlderBinaryLeftUnderALapsedWantGoes (F10, compatibility): a
-// want lapsed while an upload had left a part. The
-// sweep drops that part, so the carrier's share is free again;
-// a part reserved after the lapse (a fetch in progress) stays.
-// Requirements: L1, I5
 func TestAPartAnOlderBinaryLeftUnderALapsedWantGoes(t *testing.T) {
 	a, b, c, room, msg, res := fourFilesCarried(t)
 	before := usage(t, b, room)
@@ -365,7 +311,7 @@ func TestAPartAnOlderBinaryLeftUnderALapsedWantGoes(t *testing.T) {
 			other = f
 		}
 	}
-	// lapsed, with the part an upload left: lapsed_at set, the part left
+
 	lapsed := b.clock.Add(time.Minute)
 	db, err := sql.Open("sqlite", store.FileURI(b.path)+"?_pragma=busy_timeout(5000)")
 	if err != nil {
@@ -376,7 +322,7 @@ func TestAPartAnOlderBinaryLeftUnderALapsedWantGoes(t *testing.T) {
 		lapsed.UnixMilli(), room, msg, held.SHA384); err != nil {
 		t.Fatal(err)
 	}
-	// a fetch in progress for another file under a lapsed want: reserved later
+
 	if _, err := db.Exec(`INSERT INTO file_wants (room, msg, version, sha256, author, size, at, lapsed_at) VALUES (?,?,?,?,?,?,?,?)`,
 		room, msg, msg, other.SHA384, a.id, other.Size, b.clock.UnixMilli(), lapsed.UnixMilli()); err != nil {
 		t.Fatal(err)
@@ -398,12 +344,6 @@ func TestAPartAnOlderBinaryLeftUnderALapsedWantGoes(t *testing.T) {
 	}
 }
 
-// TestLiveWantsAnOlderBinaryIssuedOverTheAuthorsShareStillWorkAndLapse
-// (F10, compatibility): wants of one author for a message that is here,
-// issued past the share when there was no cap, are kept: a member's ask
-// is answered "not yet", the author can still upload against them, and
-// they lapse after their life as before; only a new carry job waits.
-// Requirements: L1, I5
 func TestLiveWantsAnOlderBinaryIssuedOverTheAuthorsShareStillWorkAndLapse(t *testing.T) {
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
@@ -418,8 +358,8 @@ func TestLiveWantsAnOlderBinaryIssuedOverTheAuthorsShareStillWorkAndLapse(t *tes
 	b.tickFiles()
 	a.pullAll(room, b)
 	ctx := context.Background()
-	before := usage(t, b, room)       // the manifest
-	for _, f := range res.Files[:3] { // 1350 bytes for one author: over its quarter
+	before := usage(t, b, room)
+	for _, f := range res.Files[:3] {
 		if ok, err := b.st.IssueWant(ctx, store.FileWant{Room: room, Msg: msg, Version: msg, SHA384: f.SHA384,
 			Author: a.id, Size: f.Size, At: *b.clock}); err != nil || !ok {
 			t.Fatalf("an older binary's want: %v %v", ok, err)
@@ -453,18 +393,12 @@ func TestLiveWantsAnOlderBinaryIssuedOverTheAuthorsShareStillWorkAndLapse(t *tes
 	}
 }
 
-// TestARequestStagedFromTheMachineKeyBeforeTheFixIsNotPublished (F33,
-// compatibility): a pending request an older binary staged from one of
-// a2p2's own files (here the bytes of the machine key) fails at approval
-// with a reason, and nothing is sent; an honest pending request is still
-// approved.
-// Requirements: L1, P3
 func TestARequestStagedFromTheMachineKeyBeforeTheFixIsNotPublished(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
 	ctx := context.Background()
-	// staged as an older binary would have: the bytes left as they were
+
 	bad, err := a.askSend(room, writeSource(t, "key-copy.bin", "the machine key"))
 	if err != nil {
 		t.Fatal(err)
@@ -485,11 +419,6 @@ func TestARequestStagedFromTheMachineKeyBeforeTheFixIsNotPublished(t *testing.T)
 	}
 }
 
-// TestARequestQueueThatFillsWhileFilesAreStagedGetsTheOneRefusal (F35):
-// the queue was not full when the send began, and filled while its files
-// were read; the send then gets the one refusal that says so, whether its
-// two files were equal or not, and leaves nothing staged.
-// Requirements: L1, P3
 func TestARequestQueueThatFillsWhileFilesAreStagedGetsTheOneRefusal(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -507,7 +436,7 @@ func TestARequestQueueThatFillsWhileFilesAreStagedGetsTheOneRefusal(t *testing.T
 		defer func() { inHook = false }()
 		for ; filled < MaxPendingRequests; filled++ {
 			if _, err := a.askSend(room, writeSource(t, "f"+strconv.Itoa(filled), "filler "+strconv.Itoa(filled))); err != nil {
-				break // full
+				break
 			}
 		}
 		return nil
@@ -523,7 +452,7 @@ func TestARequestQueueThatFillsWhileFilesAreStagedGetsTheOneRefusal(t *testing.T
 		}
 		answers = append(answers, ue.Code+" "+ue.Msg)
 		testHook = nil
-		// one request less, so that the next send starts below the limit
+
 		qs, err := a.st.Requests(context.Background(), room, store.RequestPending)
 		if err != nil || len(qs) != MaxPendingRequests {
 			t.Fatalf("requests %d %v", len(qs), err)
@@ -544,16 +473,12 @@ func TestARequestQueueThatFillsWhileFilesAreStagedGetsTheOneRefusal(t *testing.T
 	if answers[0] != answers[1] {
 		t.Fatalf("answers differ: %q", answers)
 	}
-	// the last decline leaves one place: only the waiting requests' staging is left
+
 	if n := stagingLeft(t, a); n != MaxPendingRequests-1 {
 		t.Fatalf("%d staged, want only the %d requests'", n, MaxPendingRequests-1)
 	}
 }
 
-// TestAtMostStagingAtOnceSendsStageFilesAtTheSameTime (F35): sends past
-// the bound wait before they open any file, and one whose caller gives up
-// meanwhile opens nothing.
-// Requirements: L1
 func TestAtMostStagingAtOnceSendsStageFilesAtTheSameTime(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -572,7 +497,7 @@ func TestAtMostStagingAtOnceSendsStageFilesAtTheSameTime(t *testing.T) {
 	for i := 0; i < StagingAtOnce; i++ {
 		p := writeSource(t, "f"+strconv.Itoa(i), "bytes "+strconv.Itoa(i))
 		go func() { _, err := a.askSend(room, p); done <- err }()
-		<-in // one at a time into the hook: the test's random source is not shared safely
+		<-in
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

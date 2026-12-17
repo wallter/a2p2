@@ -24,16 +24,14 @@ func TestWindowsNewHomeIsCreatedWithOnlyThisUserInItsAccessControlList(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Owned by the user and one entry, for the user: SDDL may write the
-	// user as a constant (LA for the built-in Administrator), so the
-	// owner and the trustee are compared resolved.
+
 	o, dacl, _, err := splitSDDL(sddl)
 	es := aces(dacl)
 	if err != nil || !strings.HasPrefix(dacl, "P") || len(es) != 1 || resolveSID(o) != user ||
 		resolveSID(es[0][strings.LastIndexByte(es[0], ';')+1:]) != user {
 		t.Fatalf("home security descriptor %s (user %s)", sddl, user)
 	}
-	// A file created inside inherits it.
+
 	if err := os.WriteFile(filepath.Join(home, "f"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}

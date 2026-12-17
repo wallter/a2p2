@@ -18,8 +18,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// withOutboundStatus answers the local API's status with the network
-// outbound only and no addresses listening.
 func withOutboundStatus() func(http.Handler) http.Handler {
 	return func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -43,7 +41,6 @@ func withOutboundStatus() func(http.Handler) http.Handler {
 	}
 }
 
-// doctor says an outbound-only machine is outbound only, not off.
 func TestDoctorSaysAnOutboundOnlyMachineIsOutboundOnly(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("state directory modes are a Unix rule")

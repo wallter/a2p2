@@ -17,7 +17,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// dbH is a machine's peer handler with the dial-back.
 type dbH struct {
 	*pullH
 	db *node.DialBackServer
@@ -29,19 +28,16 @@ func (h dbH) DialBack(ctx context.Context, from, source string, q *node.DialBack
 	return h.db.DialBack(ctx, from, source, q)
 }
 
-// dialBackPair is a room of a and b, both listening; a also answers
-// dial-backs on a second listener, which b knows a by.
 func dialBackPair(t *testing.T) (a, b *pm) {
 	t.Helper()
 	a, b = newPM(t, "a", true), newPM(t, "b", true)
 	group(t, a, b)
 	addr := serve(t, a.id, dbH{a.h, loopbackDialBack(a)}, nil)
-	b.book.Keep(func(n string) bool { return n != a.node() }) // only the dial-back listener
+	b.book.Keep(func(n string) bool { return n != a.node() })
 	b.book.Replace(a.node(), []string{addr}, time.Now())
 	return a, b
 }
 
-// silent accepts TCP connections and never answers.
 func silent(t *testing.T) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -72,7 +68,6 @@ func silent(t *testing.T) string {
 	return ln.Addr().String()
 }
 
-// closedPort is an address on which nothing listens.
 func closedPort(t *testing.T) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -84,14 +79,9 @@ func closedPort(t *testing.T) string {
 	return addr
 }
 
-// Over real TLS on loopback: the responder reaches the asker's own
-// listener, and not an address where another key, nothing, or a silent
-// listener is; the other key's machine gets a handshake and no request.
-//
-// Requirements: N1
 func TestDialBackOverTLSReachesOnlyTheAskersOwnKey(t *testing.T) {
 	a, b := dialBackPair(t)
-	other := newPM(t, "x", true) // listens under another key; not in the room
+	other := newPM(t, "x", true)
 	defer func(d time.Duration) { node.DialBackTimeout = d }(node.DialBackTimeout)
 	node.DialBackTimeout = time.Second
 	asked := []string{other.addr, b.addr, closedPort(t), silent(t)}
@@ -117,11 +107,6 @@ func TestDialBackOverTLSReachesOnlyTheAskersOwnKey(t *testing.T) {
 	}
 }
 
-// Over HTTP: a machine that shares no room is refused 403 and nothing is
-// dialled; the sixth request of one peer within minutes is refused 429
-// with Retry-After; a machine without the route answers 404.
-//
-// Requirements: N1
 func TestDialBackOverTLSRefusesNonMembersLimitsRateAndOldMachinesSay404(t *testing.T) {
 	a, b := dialBackPair(t)
 	stranger := newPM(t, "s", true)
@@ -139,7 +124,7 @@ func TestDialBackOverTLSRefusesNonMembersLimitsRateAndOldMachinesSay404(t *testi
 	if !errors.As(err, &pe) || pe.Status != 429 || pe.Code != node.CodeRateLimited || pe.RetryAfter < time.Minute {
 		t.Fatalf("over the limit: %v", err)
 	}
-	// a's ordinary listener has no dial-back handler: as an older machine.
+
 	b.book.Keep(func(n string) bool { return n != a.node() })
 	b.book.Replace(a.node(), []string{a.addr}, time.Now())
 	_, err = b.cl.DialBack(bg, a.node(), []string{b.addr})
@@ -148,13 +133,9 @@ func TestDialBackOverTLSRefusesNonMembersLimitsRateAndOldMachinesSay404(t *testi
 	}
 }
 
-// Each outcome of a probe over real sockets: reached, wrong key, refused,
-// timed out, and something that is not an a2p2 machine.
-//
-// Requirements: N2
 func TestProbeOutcomesOverRealSockets(t *testing.T) {
 	defer func(d time.Duration) { probeTLSTimeout = d }(probeTLSTimeout)
-	probeTLSTimeout = 2 * time.Second // a real handshake under -race on a loaded machine fits; the silent case waits all of it
+	probeTLSTimeout = 2 * time.Second
 	a := newPM(t, "a", true)
 	p := NewProber(newID(t))
 	https := httptest.NewTLSServer(nil)
@@ -181,7 +162,7 @@ func TestProbeOutcomesOverRealSockets(t *testing.T) {
 	if n := a.h.calls.Load() + a.h.pulls.Load(); n != 0 {
 		t.Fatalf("probes made %d requests", n)
 	}
-	// A throwaway key presents itself, not this machine.
+
 	tp, err := NewThrowawayProber()
 	if err != nil {
 		t.Fatal(err)
@@ -191,10 +172,6 @@ func TestProbeOutcomesOverRealSockets(t *testing.T) {
 	}
 }
 
-// The asker's whole path over TLS: a Reacher asks the member it can reach,
-// and the answer is yes; with b's listener gone, no.
-//
-// Requirements: N1
 func TestReachOverTLSIsYesThenNoWhenTheListenerGoes(t *testing.T) {
 	a, b := dialBackPair(t)
 	defer func(d time.Duration) { node.DialBackTimeout = d }(node.DialBackTimeout)
@@ -211,19 +188,12 @@ func TestReachOverTLSIsYesThenNoWhenTheListenerGoes(t *testing.T) {
 	}
 }
 
-// An advertised address counts as reached over TLS only where the
-// asker's own key answers. An address that is neither the asker's source
-// address nor in the responder's book for it is not even dialled; once
-// the book holds it (the asker advertised it), it is. Over IPv6 loopback,
-// where there is one.
-//
-// Requirements: N2
 func TestOverTLSAnAddressCountsAsReachedOnlyWhereTheAskersKeyAnswersAndIPv6Works(t *testing.T) {
 	a, b := dialBackPair(t)
 	defer func(d time.Duration) { node.DialBackTimeout = d }(node.DialBackTimeout)
-	// Each probe is a whole link setup, three of them at once.
+
 	node.DialBackTimeout = atLeast(time.Second, 20, linkTime(t))
-	second := serve(t, b.id, b.h, nil) // b's key on another port, as a port forwarded by hand
+	second := serve(t, b.id, b.h, nil)
 	other := newPM(t, "x", true)
 	addrs := []string{second, other.addr}
 	v6 := ""
@@ -242,15 +212,14 @@ func TestOverTLSAnAddressCountsAsReachedOnlyWhereTheAskersKeyAnswersAndIPv6Works
 	if !slices.Equal(got.Reached, []string{second}) {
 		t.Fatalf("reached %v, want only %s", got.Reached, second)
 	}
-	// Two ports of the source address are dialled; the third is not.
+
 	if !slices.Equal(got.NotTried, []string{b.addr}) {
 		t.Fatalf("not tried %v, want %s past the second port", got.NotTried, b.addr)
 	}
 	if v6 == "" {
 		return
 	}
-	// b reaches a only over IPv4: its IPv6 address is not checked, and the
-	// check says why.
+
 	if !slices.Contains(got.NotChecked, "not checked: no member reachable over IPv6") {
 		t.Fatalf("not checked %v", got.NotChecked)
 	}
@@ -269,12 +238,6 @@ func TestOverTLSAnAddressCountsAsReachedOnlyWhereTheAskersKeyAnswersAndIPv6Works
 	}
 }
 
-// What the other side of a probe receives, measured: the HOST:PORT and
-// --invite forms present a throwaway certificate, never this machine's;
-// a server whose certificate names another key than the invite's never
-// receives one at all; and no HTTP request follows any handshake.
-//
-// Requirements: N2
 func TestAProbeShowsOnlyAThrowawayCertificateAndNoneToAWrongKey(t *testing.T) {
 	srvID := newID(t)
 	cert, err := selfSigned(srvID)
@@ -333,9 +296,7 @@ func TestAProbeShowsOnlyAThrowawayCertificateAndNoneToAWrongKey(t *testing.T) {
 		!strings.Contains(got.Detail, "certificate key mismatch") {
 		t.Fatalf("wrong key: %+v", got)
 	}
-	// The server sees the client's certificate after the client's handshake
-	// has returned: wait for the one it is to see, then a moment for any
-	// request or second certificate that must not come.
+
 	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		mu.Lock()
 		n := len(shown)
@@ -355,9 +316,6 @@ func TestAProbeShowsOnlyAThrowawayCertificateAndNoneToAWrongKey(t *testing.T) {
 	}
 }
 
-// loopbackDialBack is a's dial-back server, allowed to dial an asker's
-// loopback source address: these tests run on one computer, and the rule
-// refuses loopback on another machine's word (D71).
 func loopbackDialBack(a *pm) *node.DialBackServer {
 	s := node.NewDialBackServer(a.r, NewProber(a.id))
 	s.LoopbackForTests = true

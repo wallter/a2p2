@@ -9,8 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// shownText is the text requests shows for request id, as a surface that
-// showed it sends back with the decision.
 func shownText(t *testing.T, c *Client, id string) string {
 	t.Helper()
 	for _, q := range call[RequestsResp](t, c, "requests", Empty{}).Requests {
@@ -22,8 +20,6 @@ func shownText(t *testing.T, c *Client, id string) string {
 	return ""
 }
 
-// joinRequestOn has b ask to join a new room on a and returns the request
-// a's person decides.
 func joinRequestOn(t *testing.T, a, b *machine) Request {
 	t.Helper()
 	room := call[Room](t, a.c, "room/create", RoomReq{Room: "team"})
@@ -37,10 +33,6 @@ func joinRequestOn(t *testing.T, a, b *machine) Request {
 	return qs.Requests[0]
 }
 
-// E4 of the second security review (2026-11-25): confirm with the text a
-// person was shown (a2p2 confirm sends it) decides nothing when the
-// request no longer reads that way, whether it approves or declines, as
-// the page's confirm; with the text as it is, it decides.
 func TestConfirmWithTheTextShownRefusesARequestWhoseTextChanged(t *testing.T) {
 	ctx := context.Background()
 	a, b := newPair(t)
@@ -61,10 +53,6 @@ func TestConfirmWithTheTextShownRefusesARequestWhoseTextChanged(t *testing.T) {
 	}
 }
 
-// Ruling 5 of the 2026-12-08 cleanup: every surface decides as the page
-// always did. Through the local API a decision without the text shown, an
-// approval or a decline, decides nothing (invalid_request); an id that is
-// not waiting, unknown or decided already (a retry), is not_found.
 func TestConfirmWithoutTheTextShownOrOfARequestNotWaitingDecidesNothing(t *testing.T) {
 	ctx := context.Background()
 	a, b := newPair(t)

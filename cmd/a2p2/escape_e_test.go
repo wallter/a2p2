@@ -9,9 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// F45 (security review 2026-11-25): a seconding request's name was written
-// by the other admin, and confirm says so instead of "the machine chose
-// its own name".
 func TestConfirmSaysTheOtherAdminChoseTheNameOfASecondingRequest(t *testing.T) {
 	for from, want := range map[string]string{
 		node.NameFromAdmin:   "The admin who signed the first entry chose this name.",
@@ -28,10 +25,6 @@ func TestConfirmSaysTheOtherAdminChoseTheNameOfASecondingRequest(t *testing.T) {
 	}
 }
 
-// F2: the join preview names the room by the label its creator chose, on
-// another machine. It is escaped as the text of a request is
-// (node.EscapeDisplay), so a label cannot clear the line or reorder the
-// terms; an ordinary label is shown as it is.
 func TestTheJoinPreviewEscapesTheRoomLabel(t *testing.T) {
 	pv := localapi.PreviewResp{Room: localapi.JoinRoom{ID: "r_1", Label: "\r\x1b[2K\u202eops\U000E0061\nok"}, Role: "member",
 		Admin: "0123456789abcdef", Expires: "2026-11-25T12:00:00Z"}

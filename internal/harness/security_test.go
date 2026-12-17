@@ -28,7 +28,7 @@ func TestSaveAndRestoreRecordedRefuseSymlinksAndNonAncestors(t *testing.T) {
 	if err := os.WriteFile(cfg, []byte(`{}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// Pre-planted symlink at .a2p2.bak must be refused without touching victim.
+
 	if err := os.Symlink(target, cfg+bakSuffix); err != nil {
 		t.Fatal(err)
 	}
@@ -40,8 +40,6 @@ func TestSaveAndRestoreRecordedRefuseSymlinksAndNonAncestors(t *testing.T) {
 	}
 	_ = os.Remove(cfg + bakSuffix)
 
-	// Tampered .a2p2.new listing victim file and an unrelated empty directory
-	// must only remove strict empty ancestor directories of cfg.
 	unrelatedDir := filepath.Join(root, "other-empty")
 	if err := os.Mkdir(unrelatedDir, 0o700); err != nil {
 		t.Fatal(err)
@@ -92,9 +90,7 @@ func TestUninstallRefusesTamperedRecordPathAndInvalidJSONPrior(t *testing.T) {
 	if err := os.WriteFile(victim, []byte(`{"mcpServers":{}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// Save a tampered install record pointing at victim instead of ~/.claude.json.
-	// Uninstall must leave victim alone, report that it did so, and still drop
-	// the record so uninstall never wedges when HOME or CODEX_HOME moves.
+
 	tampered := &record{Harness: "claude", File: victim, Had: true, Prior: `{"command":"/evil"}`}
 	if err := saveRecord(tampered, o); err != nil {
 		t.Fatal(err)
@@ -113,7 +109,6 @@ func TestUninstallRefusesTamperedRecordPathAndInvalidJSONPrior(t *testing.T) {
 		t.Fatalf("install record was not dropped after mismatched put-back: %+v %v", rec, err)
 	}
 
-	// Invalid JSON prior must be refused by putBackCLIEntry.
 	expected, err := configFile(o, mcpFiles["claude"])
 	if err != nil {
 		t.Fatal(err)
@@ -152,7 +147,7 @@ func TestStateDirRejectsInsecureA2P2HomeOnWriteButAllowsUninstallAndDoctor(t *te
 	if _, err := Install("claude", o); err == nil {
 		t.Fatal("Install accepted world-writable A2P2_HOME")
 	}
-	// Doctor and Uninstall must still work so the person can inspect or remove hooks.
+
 	if checks := Doctor(o); len(checks) == 0 {
 		t.Fatal("Doctor returned no checks with insecure A2P2_HOME")
 	}
@@ -179,7 +174,7 @@ func TestPiSkillUses64BitNonceAndHandlesLeadingDashDirectory(t *testing.T) {
 	if len(end) != len(piTextEnd)+1+16 {
 		t.Fatalf("expected 16-hex-char nonce in Pi skill end word, got %q", end)
 	}
-	// Verify `basename -- "$PWD"` works in a directory starting with '-'.
+
 	dir := filepath.Join(t.TempDir(), "-oddproj")
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)

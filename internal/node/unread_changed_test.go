@@ -1,12 +1,5 @@
 package node_test
 
-// D65 after the third review: unread (the hook's notice and MCP peek)
-// named every entry's sender by the message's author and dropped
-// ChangedBy and edited, so a local agent's replacement of the person's
-// message was summed up as the person's. From stored records to
-// Surface.Unread, the sender named is the writer of what is shown, and
-// each first line carries the author, the editor and edited.
-
 import (
 	"context"
 	"slices"
@@ -63,10 +56,6 @@ func TestUnreadNamesTheWriterOfAReplacementAndMarksIt(t *testing.T) {
 	}
 }
 
-// A question alert names the asker with its mark and, when another agent
-// of its machine wrote the text shown, that agent with its own mark: an
-// agent's question replaced by the person on this machine says the person
-// changed it.
 func TestAQuestionAlertNamesTheEditorWithItsMark(t *testing.T) {
 	ctx := context.Background()
 	p := surfacetest.NewPair(t)
@@ -91,9 +80,6 @@ func TestAQuestionAlertNamesTheEditorWithItsMark(t *testing.T) {
 	t.Fatalf("no question alert in %+v", as)
 }
 
-// The person's questions leave out the person's own messages: the
-// person's inbox never holds them, so a local agent's replacement of one,
-// addressed to the person, is not offered to the person as a question.
 func TestALocalAgentsReplacementOfThePersonsMessageIsNotAQuestion(t *testing.T) {
 	ctx := context.Background()
 	p := surfacetest.NewPair(t)

@@ -12,11 +12,6 @@ import (
 	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
-// D65 after the second review, from records stored by another machine to
-// what the CLI prints: inbox (a replaced notice), history and trace carry
-// the marks decided from the full key, a replaced message has one label
-// and [edited] everywhere, and text that imitates a mark only ever
-// appears on an indented body line.
 func TestTheCLIPrintsTheMarksOfStoredRecordsAndNeverLetsTextStandForOne(t *testing.T) {
 	ctx := context.Background()
 	m := surfacetest.NewMarked(t)
@@ -45,7 +40,7 @@ func TestTheCLIPrintsTheMarksOfStoredRecordsAndNeverLetsTextStandForOne(t *testi
 	head := regexp.MustCompile(`^\S.*?\d\d:\d\d(?::\d\d)?  (\S+)(.*)$`)
 	for _, l := range strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n") {
 		if strings.HasPrefix(l, "    ") {
-			continue // a body, choices, files or id line
+			continue
 		}
 		g := head.FindStringSubmatch(l)
 		if g == nil {
@@ -67,7 +62,6 @@ func TestTheCLIPrintsTheMarksOfStoredRecordsAndNeverLetsTextStandForOne(t *testi
 		}
 	}
 
-	// trace: the author with its mark, and a handler of this machine.
 	reader := m.Reader
 	ask := m.Far.Send(t, node.SendInput{Agent: m.Far.S.HumanID(), Room: m.Room, Text: Imitation(), To: []string{reader}})
 	m.Deliver(t)
@@ -94,11 +88,8 @@ func TestTheCLIPrintsTheMarksOfStoredRecordsAndNeverLetsTextStandForOne(t *testi
 	}
 }
 
-// Imitation is the text the scenario's messages carry.
 func Imitation() string { return surfacetest.Imitation }
 
-// The CLI writes a shared short id's mark once per entry and in trace,
-// and the honest entry carries none.
 func TestTheCLIMarksAnIDWrittenInFull(t *testing.T) {
 	full := strings.Repeat("1a", 32)
 	var out bytes.Buffer
@@ -123,11 +114,6 @@ func TestTheCLIMarksAnIDWrittenInFull(t *testing.T) {
 	}
 }
 
-// D65 after the third review: a question's body that imitates a whole
-// asker line, mark included, cannot be told for one in a2p2 alerts. From
-// a question stored by another machine's agent to what the CLI prints,
-// the one line at the asker's depth is the real asker's, and the forged
-// line sits deeper, as a body line.
 func TestTheCLIQuestionAlertKeepsABodyThatImitatesAnAskerLineBelowIt(t *testing.T) {
 	ctx := context.Background()
 	p := surfacetest.NewPair(t)
@@ -160,10 +146,6 @@ func TestTheCLIQuestionAlertKeepsABodyThatImitatesAnAskerLineBelowIt(t *testing.
 	}
 }
 
-// D65 after the third review: [changed by] carries the editor's mark when
-// it is labelled human, so the person's replacement of a local agent's
-// message reads as the person's, and a local agent's replacement of the
-// person's message names that agent without a person mark.
 func TestTheCLIMarksWhoChangedAMessageOnThisMachine(t *testing.T) {
 	ctx := context.Background()
 	for c, want := range map[surfacetest.Change]func(x *surfacetest.Changed) string{

@@ -12,7 +12,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// notHeld refuses every file request, as for a file it does not hold.
 type notHeld struct{}
 
 func (notHeld) ServeGet(context.Context, string, node.FileGet) (*node.FileServe, error) {
@@ -23,10 +22,6 @@ func (notHeld) ServePut(context.Context, string, node.FilePut, io.Reader) (int64
 	return 0, node.ErrNotHeldFile
 }
 
-// TestFileRequestsDoNotSpendThePullExchangesAdmission (B7): a burst of
-// file requests past the bucket's size, with no time passing, leaves the
-// same machine's pull admitted; the file route refuses past its own bucket.
-// Requirements: L1
 func TestFileRequestsDoNotSpendThePullExchangesAdmission(t *testing.T) {
 	lim := newLimiter()
 	at := time.Now()
@@ -35,7 +30,7 @@ func TestFileRequestsDoNotSpendThePullExchangesAdmission(t *testing.T) {
 	mux.Handle(pathFileV3, fileRoute(notHeld{}))
 	mux.HandleFunc("POST "+pathPullV3, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	h := guard(limiters{member: lim, stranger: newLimiter()}, mux, nil)
-	lc := testConn(t, poolMember, func(string) bool { return true }) // a member's proven connection
+	lc := testConn(t, poolMember, func(string) bool { return true })
 	do := func(method, path string) int {
 		r := httptest.NewRequest(method, path, nil)
 		r = r.WithContext(context.WithValue(r.Context(), connKey{}, lc))

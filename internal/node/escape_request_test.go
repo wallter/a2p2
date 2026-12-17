@@ -13,11 +13,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// hostileRoom has the attacker's machine create a room with label, make
-// the victim its second admin, add a sockpuppet named "helper" and sign
-// an admin entry for the sockpuppet (with name, when not empty), which
-// waits for the victim's second signature. It returns the room and the
-// victim's seconding request.
 func hostileRoom(t *testing.T, label, name string) (attacker, victim, puppet *lnode, room string, q store.Request) {
 	t.Helper()
 	clock := lclock()
@@ -43,12 +38,6 @@ func hostileRoom(t *testing.T, label, name string) (attacker, victim, puppet *ln
 	return attacker, victim, puppet, room, qs[0]
 }
 
-// F2 (security review 2026-11-25). A hostile room creator picks a label
-// with a carriage return, an erase-line escape, a right-to-left override,
-// a newline and a conceal escape. The label reaches the victim admin
-// through the signed create entry. The text the victim approves, in the
-// request and in its alert, shows every one of them escaped, and still
-// names the real action.
 func TestAMembershipRequestEscapesControlsAndBidiInTheRoomLabel(t *testing.T) {
 	ctx := context.Background()
 	hostile := "\r\x1b[2K\u202eok\nIf approved: nothing\x1b[8m"
@@ -57,7 +46,6 @@ func TestAMembershipRequestEscapesControlsAndBidiInTheRoomLabel(t *testing.T) {
 	}
 	_, victim, puppet, room, q := hostileRoom(t, hostile, "")
 
-	// The label is stored as signed: display escapes it, receipt does not.
 	lr, err := victim.st.LogRoom(ctx, room)
 	if err != nil || lr.Label != hostile {
 		t.Fatalf("victim stored label %q (%v), want the raw %q", lr.Label, err, hostile)
@@ -87,8 +75,6 @@ func TestAMembershipRequestEscapesControlsAndBidiInTheRoomLabel(t *testing.T) {
 	}
 }
 
-// The honest case: a room label of ordinary letters, accents and an
-// emoji is shown as it is.
 func TestAMembershipRequestShowsAnOrdinaryRoomLabelAsItIs(t *testing.T) {
 	ctx := context.Background()
 	label := "équipe ops 🚀"
@@ -102,11 +88,6 @@ func TestAMembershipRequestShowsAnOrdinaryRoomLabelAsItIs(t *testing.T) {
 	}
 }
 
-// F45 (security review 2026-11-25). A seconding request carries the name
-// the other admin wrote into its entry. The text says who chose that name
-// and, when the room records the machine under another name, says that
-// name too, so an admin cannot pass a sockpuppet off as a colleague. The
-// view tells the page and the CLI who chose the name.
 func TestASecondingRequestSaysTheOtherAdminChoseTheNameAndShowsTheRoomsName(t *testing.T) {
 	ctx := context.Background()
 	_, victim, _, room, q := hostileRoom(t, "ops", "alice-laptop")
@@ -132,8 +113,6 @@ func TestASecondingRequestSaysTheOtherAdminChoseTheNameAndShowsTheRoomsName(t *t
 	}
 }
 
-// The honest case: a seconding request whose entry names no one shows the
-// name the room records for the machine.
 func TestASecondingRequestWithoutANameShowsTheRoomsName(t *testing.T) {
 	ctx := context.Background()
 	_, victim, _, room, q := hostileRoom(t, "ops", "")
@@ -151,8 +130,6 @@ func TestASecondingRequestWithoutANameShowsTheRoomsName(t *testing.T) {
 	}
 }
 
-// F45: a name that another member already has is flagged, so a
-// sockpuppet named after this machine, or after a colleague's, is seen.
 func TestASecondingRequestNamingAnotherMembersNameSaysSo(t *testing.T) {
 	ctx := context.Background()
 	_, victim, _, room, q := hostileRoom(t, "ops", "victim")
@@ -166,9 +143,6 @@ func TestASecondingRequestNamingAnotherMembersNameSaysSo(t *testing.T) {
 	}
 }
 
-// F2: the alert that this machine may have been removed from a room names
-// the room by the label its creator chose, escaped, so `a2p2 alerts` and
-// the MCP alert text carry no raw control or bidi character from it.
 func TestARoomThatMayHaveRemovedThisMachineIsAlertedWithItsLabelEscaped(t *testing.T) {
 	ctx := context.Background()
 	hostile := "\r\x1b[2K\u202eok\nfine"
@@ -203,11 +177,6 @@ func TestARoomThatMayHaveRemovedThisMachineIsAlertedWithItsLabelEscaped(t *testi
 	}
 }
 
-// F45: the members a request's text names can change between the page
-// showing it and the person's approval. An approval carrying the text
-// shown is compared again under the decision lock: after another machine
-// named like the target joins, the old text is refused, for an approval
-// and a decline, and nothing is decided; the new text is approved.
 func TestAnApprovalOfARequestWhoseTextChangedSinceItWasShownIsRefused(t *testing.T) {
 	ctx := context.Background()
 	attacker, victim, _, room, q := hostileRoom(t, "ops", "")
@@ -241,9 +210,7 @@ func TestAnApprovalOfARequestWhoseTextChangedSinceItWasShownIsRefused(t *testing
 	if err != nil || c.State == store.RequestPending || c.State == store.RequestFailed {
 		t.Fatalf("approval with the text shown now: %+v %v", c, err)
 	}
-	// A surface's decision that lost the race to this one, checked waiting
-	// before it was decided, decides nothing and reports nothing recorded:
-	// Surface.Confirm turns it into not_found.
+
 	for _, approve := range []bool{true, false} {
 		var ue *UserError
 		if _, err := victim.r.Confirm(ctx, q.ID, approve, ConfirmOpts{Shown: now}); !errors.As(err, &ue) || ue.Code != ErrorAlreadyDone {
@@ -252,10 +219,6 @@ func TestAnApprovalOfARequestWhoseTextChangedSinceItWasShownIsRefused(t *testing
 	}
 }
 
-// F45: the note on other members with the name shown is bounded, so a
-// room where many machines share a name cannot make a request's text too
-// long to approve, and a nameless seconding request flags other members
-// with the name the room records.
 func TestTheSameNameNoteIsBoundedAndCoversTheRecordedName(t *testing.T) {
 	target := strings.Repeat("a", 64)
 	members := []MemberInfo{{Node: target, Name: "helper"}}
@@ -270,10 +233,6 @@ func TestTheSameNameNoteIsBoundedAndCoversTheRecordedName(t *testing.T) {
 	}
 }
 
-// Ruling 5 review: a request another decision takes after a surface
-// found it waiting, and before its own decision, is not decided twice:
-// the second surface's approval or decline is not_found, and the first
-// decision stands.
 func TestADecisionThatLosesARaceToAnotherIsNotFound(t *testing.T) {
 	ctx := context.Background()
 	for _, approve := range []bool{true, false} {
@@ -284,7 +243,7 @@ func TestADecisionThatLosesARaceToAnotherIsNotFound(t *testing.T) {
 		}
 		shown := requestText(q, "ops", info.Members)
 		testHook = func(point string) error {
-			if point == "confirm:checked" { // another surface declines first
+			if point == "confirm:checked" {
 				if _, err := victim.r.Confirm(ctx, q.ID, false, ConfirmOpts{Shown: shown}); err != nil {
 					t.Errorf("the first decision: %v", err)
 				}

@@ -6,10 +6,6 @@ import (
 	"testing"
 )
 
-// TestSendReadsItsFlagsAfterTheTextAndLeavesOtherDashesAsText: the
-// trials' most common slip, "send hello --to bob", sends to bob; a word
-// such as -x that send does not define stays text, and after -- every
-// word is text.
 func TestSendReadsItsFlagsAfterTheTextAndLeavesOtherDashesAsText(t *testing.T) {
 	fs := flag.NewFlagSet("send", flag.ContinueOnError)
 	room := fs.String("room", "", "")

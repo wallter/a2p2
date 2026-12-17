@@ -18,13 +18,6 @@ import (
 	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
-// D65 after the second review, from records stored by another machine to
-// what the page draws: app.js runs unchanged in node (testdata/
-// page_harness.js) against the real handler. Each message and the
-// replaced notice carry the marks decided from the full key, each in its
-// own element; the notice of a message another agent of its author's
-// machine replaced names the message's own label and says edited, as the
-// message does; and text that imitates a mark is drawn only in a body.
 func TestThePageDrawsTheMarksOfStoredRecordsOnMessagesAndNotices(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("not run on Windows: the harness has not been tried there")
@@ -94,10 +87,6 @@ func TestThePageDrawsTheMarksOfStoredRecordsOnMessagesAndNotices(t *testing.T) {
 	}
 }
 
-// The page's trace dialog writes the author and each handler with their
-// marks from the full key: human of another machine is another machine's
-// person, an agent of this machine is this machine. It used to write the
-// handler's short id alone and no author.
 func TestThePageTraceMarksTheAuthorAndTheHandler(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("not run on Windows: the harness has not been tried there")
@@ -166,10 +155,6 @@ func TestThePageTraceMarksTheAuthorAndTheHandler(t *testing.T) {
 	}
 }
 
-// D65 after the third review: changed_by is drawn with its own mark when
-// it is labelled human, so the person's replacement of a local agent's
-// message reads as the person's and a local agent's replacement of the
-// person's message does not.
 func TestThePageMarksWhoChangedAMessageOnThisMachine(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("not run on Windows: the harness has not been tried there")
@@ -241,7 +226,6 @@ func TestTraceDialogShowsFileObservations(t *testing.T) {
 	checkTraceDialog(t, e, q.Room, msg, "notes.txt", shaOf("sample"), peer, "not yet")
 }
 
-// Requirements: A4
 func TestTraceDialogShowsOnlyConflictsAtTheMessagePosition(t *testing.T) {
 	e := setup(t)
 	room, err := e.s.CreateRoom(e.ctx, "team")
@@ -251,7 +235,7 @@ func TestTraceDialogShowsOnlyConflictsAtTheMessagePosition(t *testing.T) {
 	key := derive(append([]byte{e.seed}, make([]byte, 31)...))
 	keys := core.KeySet{}
 	keys.Add(key.Public())
-	// The 24-hour room alert has already expired.
+
 	now := time.Now().Add(-node.RecordForkAlertFor - time.Hour).UTC().Truncate(time.Millisecond)
 	put := func(epoch, prev, text string, want store.Outcome) string {
 		t.Helper()

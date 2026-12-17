@@ -13,9 +13,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// toNote is what the line below the message box (#to-note) and the Send
-// button said; Room names the room the harness switched to (roomChange), and
-// To the value of the "To" select at the capture.
 type toNote struct {
 	Note   string `json:"note"`
 	Button string `json:"button"`
@@ -24,19 +21,6 @@ type toNote struct {
 	Room   string `json:"room,omitempty"`
 }
 
-// TestPageScriptDrawsTheSidebarInNode runs static/app.js, unchanged, in Node
-// against the real handler, with a small stand-in for the DOM
-// (testdata/page_harness.js), and requires that the first refresh finishes
-// without an error and that the sidebar lists every room. A second part
-// drives a recipient chosen from the author list across a poll that no
-// longer holds that author's messages, and checks the line below the message
-// box and the Send button: who is told with nobody chosen, with one agent
-// chosen, again after going back to everyone, after a room change (the
-// choice does not carry over) and while a reply is written.
-//
-// It needs node on PATH. Without it the test is skipped, unless
-// A2P2_REQUIRE_NODE is set (make web-js sets it, and prints its own skip
-// line when node is missing).
 func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("not run on Windows: the harness has not been tried there (node paths and the Windows job are untested)")
@@ -50,7 +34,7 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 	}
 	e := setup(t)
 	alice := e.agent(t, "alice")
-	// Two rooms with one label: the sidebar must tell them apart.
+
 	ids := []string{}
 	for i := 0; i < 2; i++ {
 		r, err := e.s.CreateRoom(e.ctx, "team")
@@ -162,8 +146,6 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 		t.Errorf("the stream does not show alice's message: %q", got.Stream)
 	}
 
-	// A recipient chosen before a poll that no longer holds their messages
-	// stays the recipient: the message is not sent to the whole room.
 	sc := got.Scenario
 	if sc.Author != "alice@"+st.Status.Node {
 		t.Fatalf("the recipient list has no author to choose: %q", got.ToOptions)
@@ -180,8 +162,7 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 	if len(sc.RefusedPosts) != 0 || sc.RefusedErr == "" {
 		t.Errorf("a draft whose recipient is lost must be refused with a reason: posts %v, error %q", sc.RefusedPosts, sc.RefusedErr)
 	}
-	// Two submits before the first request ends send once, and the box is
-	// cleared; text typed while a send is pending is not erased.
+
 	if len(sc.DoublePosts) != 1 || sc.DoubleLeft != "" {
 		t.Errorf("two quick submits: posts %v, text left %q; want one post and an empty box", sc.DoublePosts, sc.DoubleLeft)
 	}
@@ -189,8 +170,6 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 		t.Errorf("typing during a send: posts %v, text left %q; want one post and the typed text kept", sc.DraftPosts, sc.DraftLeft)
 	}
 
-	// The line below the message box and the Send button say who is told,
-	// and follow the choice, the room and the reply.
 	const everyoneRest = ". Start with @everyone to include agents set to Addressed."
 	team0 := "Posting in team (" + ids[0] + ")" + everyoneRest
 	if sc.EveryoneNote.Note != team0 || sc.EveryoneNote.Button != "Post to room" || sc.EveryoneNote.Label != "" {

@@ -10,8 +10,6 @@ import (
 	"testing"
 )
 
-// runWhere runs this test binary, standing in for a2p2, in dir with env,
-// and returns the working directory and A2P2_HOME the process got.
 func runWhere(t *testing.T, dir string, env []string) (wd, home string) {
 	t.Helper()
 	c := exec.Command(os.Args[0], "-test.run=^TestHelperReportsWhereItRuns$")
@@ -27,12 +25,6 @@ func runWhere(t *testing.T, dir string, env []string) (wd, home string) {
 	return wd, home
 }
 
-// [D72] The daemon a command starts, with an absolute home (the default),
-// works in its home, not in the directory of the command that started it,
-// so that it holds no one's directory (a temporary worktree, a mount) for
-// as long as it runs; A2P2_HOME is passed as given. A relative home names
-// a place from the caller's directory, so its command is as before: no
-// working directory set and the same environment, no path rewritten.
 func TestAnAutoStartedDaemonWorksInItsHome(t *testing.T) {
 	home := t.TempDir()
 	cmd := daemonCmd(os.Args[0], home)
@@ -61,8 +53,6 @@ func TestAnAutoStartedDaemonWorksInItsHome(t *testing.T) {
 	}
 }
 
-// TestHelperReportsWhereItRuns is the process runWhere starts: it prints
-// its working directory and A2P2_HOME, and is a no-op otherwise.
 func TestHelperReportsWhereItRuns(t *testing.T) {
 	if os.Getenv("A2P2_TEST_HELPER") != "where" {
 		return

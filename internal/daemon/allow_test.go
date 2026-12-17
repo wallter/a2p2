@@ -11,9 +11,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// allow gives a permission as a2p2 allow setup does: offered, shown, given.
-// It also returns the offer's expiry, which the permission itself no
-// longer carries.
 func (m *machine) allow(req localapi.AllowReq) (localapi.Permission, string) {
 	m.t.Helper()
 	req.Listen = m.ln.ln.Addr().String()
@@ -22,7 +19,6 @@ func (m *machine) allow(req localapi.AllowReq) (localapi.Permission, string) {
 	return call[localapi.Permission](m, "allow/setup", req), o.Expires
 }
 
-// allowedNet turns networking on as an agent does, and waits for it.
 func (m *machine) allowedNet(want string) {
 	m.t.Helper()
 	res := call[localapi.NetResp](m, "allow/net", localapi.AllowNetReq{By: "claude-" + m.node[:4]})
@@ -41,7 +37,6 @@ func (m *machine) applied(state string) {
 	})
 }
 
-// refusedCall is the refusal of a call that must not succeed.
 func refusedCall(t *testing.T, m *machine, name string, req any) string {
 	t.Helper()
 	var out map[string]any
@@ -52,13 +47,6 @@ func refusedCall(t *testing.T, m *machine, name string, req any) string {
 	return err.Error()
 }
 
-// Two real daemons, networking off. A person gives one permission on each
-// and leaves; an agent on each does the rest over the socket, with the
-// room side restarted between the invite and the join. The room is
-// shared, text crosses, and status, the page and the log say who was let
-// in and by what, until it is dismissed on the page.
-//
-// Requirements: P3
 func TestAllowTwoDaemonsAreConnectedWithNobodyPresent(t *testing.T) {
 	log := captureLog(t)
 	a, b, c := newMachineWith(t, "a", nil), newMachineWith(t, "b", nil), newMachine(t, "c")
@@ -70,7 +58,6 @@ func TestAllowTwoDaemonsAreConnectedWithNobodyPresent(t *testing.T) {
 	pa, _ := a.allow(localapi.AllowReq{Room: "gpu", Machines: []string{b.node}, Seconds: threeDays})
 	pb, _ := b.allow(localapi.AllowReq{Join: true, Machines: []string{node.Fingerprint(a.node)}, Seconds: threeDays})
 
-	// Nobody is present from here on.
 	a.allowedNet(node.NetworkOn)
 	b.allowedNet(node.NetworkOutbound)
 	inv := call[localapi.InviteResp](a, "allow/invite", localapi.AllowInviteReq{By: "claude-gpu", Room: "gpu"})
@@ -121,8 +108,6 @@ func TestAllowTwoDaemonsAreConnectedWithNobodyPresent(t *testing.T) {
 	}
 }
 
-// The daemon applies by itself what the end of an unused permission does
-// to networking, and then refuses what the permission covered.
 func TestAllowStoppedUnusedClosesThePortAgain(t *testing.T) {
 	a := newMachineWith(t, "a", nil)
 	call[localapi.Room](a, "room/create", localapi.RoomReq{Room: "gpu"})
@@ -141,8 +126,6 @@ func TestAllowStoppedUnusedClosesThePortAgain(t *testing.T) {
 	}
 }
 
-// A daemon started long after the end of an unused permission does not
-// open, not even for a moment, the port that permission had opened.
 func TestAllowStartAfterTheEndOpensNoPort(t *testing.T) {
 	log := captureLog(t)
 	a := newMachineWith(t, "a", nil)

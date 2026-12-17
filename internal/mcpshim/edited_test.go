@@ -5,9 +5,6 @@ import (
 	"testing"
 )
 
-// D62 follow-up: a message whose author replaced its text after it was
-// read is marked edited where an agent reads it again (here its thread),
-// and a message never replaced carries no mark.
 func TestAMessageReplacedAfterItWasReadIsMarkedEditedInTheThread(t *testing.T) {
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")

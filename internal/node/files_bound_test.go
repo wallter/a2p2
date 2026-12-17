@@ -9,14 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Tests for the second review of the attachments mechanism (fix-files-a2),
-// ruling B1: a manifest is bound to the reference it was verified for.
-
-// TestACopiedCommitmentGetsNoListNoWantAndNoBytes (B1): a member admitted
-// without history copies a hidden header's commitment into a message of
-// its own. No machine takes the earlier message's list for it, sends it a
-// want naming the hidden files, or serves it the bytes.
-// Requirements: L1, T3
 func TestACopiedCommitmentGetsNoListNoWantAndNoBytes(t *testing.T) {
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
@@ -28,19 +20,18 @@ func TestACopiedCommitmentGetsNoListNoWantAndNoBytes(t *testing.T) {
 	m1, res := a.sendFiles(room, "alice", "before c", writeSource(t, "secret.txt", "hidden from c"))
 	hidden := res.Files[0].SHA384
 	b.pullAll(room, a)
-	b.tickFiles() // b has m1's list and, keeping, its bytes
+	b.tickFiles()
 	if !listHere(t, b, room, m1) {
 		t.Fatal("b has no list for m1")
 	}
 	h := b.manifestOf(room, m1)
 
-	// c joins without history, cannot be dialled, and copies m1's commitment
 	a.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "c"})
 	a.net.noInbound[c.id] = true
 	c.pin(room, a.lnode)
 	c.pull(room, a.lnode)
 	c.register("agent-c")
-	b.pullAll(room, a) // b learns c is a member
+	b.pullAll(room, a)
 	c.tick()
 	s, err := c.m.write(ctx, room, "agent-c", func(v *roomView, f *core.RecordFields) error {
 		f.Kind, f.Text, f.Files = core.KindMessage, "mine", h
@@ -50,14 +41,14 @@ func TestACopiedCommitmentGetsNoListNoWantAndNoBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	m2 := s.ID
-	var wants [][2]string // (to, hash) of every want sent
+	var wants [][2]string
 	a.net.tamper = func(from, to string, resp *PullResponse) {
 		for _, w := range resp.Want {
 			wants = append(wants, [2]string{to, w.H})
 		}
 	}
-	c.pullAll(room, b) // a summary
-	c.pullAll(room, b) // the offer brings m2 to b
+	c.pullAll(room, b)
+	c.pullAll(room, b)
 	for i := 0; i < 3; i++ {
 		b.tickFiles()
 		a.tickFiles()
@@ -93,7 +84,7 @@ func TestACopiedCommitmentGetsNoListNoWantAndNoBytes(t *testing.T) {
 			t.Fatalf("c was served %s by %s", sv[2][:8], sv[0][:8])
 		}
 	}
-	// and b wants nothing of c but m2's own manifest
+
 	_ = b.st.View(ctx, func(rd *store.Reader) error {
 		ws, err := rd.FileWants(room)
 		for _, w := range ws {

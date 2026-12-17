@@ -12,11 +12,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// draftDone (files_meta.go) promises: "a withdrawal or the expiry of the
-// message must leave no copy" of the text in a decided send's draft.
-// DecideSend and sendLive take the text out when they decide a send. The
-// sweep that expires a send nobody confirmed decides it too, so it must
-// leave no copy either.
 func TestAnExpiredSendLeavesNoCopyOfItsText(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -44,7 +39,6 @@ func TestAnExpiredSendLeavesNoCopyOfItsText(t *testing.T) {
 		t.Fatalf("text while the send waits: %q", got)
 	}
 
-	// Nobody confirms it: once StagingLife is over the sweep decides it.
 	if _, err := s.SweepFiles(ctx, testRoom, nodeOf(fileKey), t0.Add(core.StagingLife+time.Hour)); err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +47,7 @@ func TestAnExpiredSendLeavesNoCopyOfItsText(t *testing.T) {
 	} else if q.State != RequestDeclined || q.Reason != ReasonSendExpired {
 		t.Fatalf("after the sweep: state %q reason %q", q.State, q.Reason)
 	}
-	// The send is decided, so its text must be gone: no copy left behind.
+
 	if got := draftText(t, s, id); got != "" {
 		t.Fatalf("the expired send's draft still holds the text %q", got)
 	}

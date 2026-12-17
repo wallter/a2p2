@@ -12,11 +12,6 @@ import (
 	"testing"
 )
 
-// [store] A database under a directory whose name holds a character that
-// an SQLite URI gives a meaning ('#', '?', '%') or a space is that file:
-// written, closed, reopened and read back there, and no other file is
-// made beside the directory. (Before the path was escaped, "a#b/a2p2.db"
-// opened a database file named "a" next to the directory.)
 func TestAStoreUnderADirectoryNamedWithURICharactersIsOpenedAtItsPath(t *testing.T) {
 	ctx := context.Background()
 	for _, name := range []string{"a#b", "a?b", "a b", "a%23b", "a%b", "a?_txlock=deferred#c", "é:ü&x=1", "é ü&x=1"} {
@@ -71,8 +66,6 @@ func TestAStoreUnderADirectoryNamedWithURICharactersIsOpenedAtItsPath(t *testing
 	}
 }
 
-// [store] The URI given to SQLite: the path escaped, an absolute one with
-// an empty authority (even one that starts "//"), a relative one relative.
 func TestTheDatabaseURIEscapesThePath(t *testing.T) {
 	for in, want := range map[string]string{
 		"/home/a#b/a2p2.db": "file:///home/a%23b/a2p2.db",
@@ -86,11 +79,6 @@ func TestTheDatabaseURIEscapesThePath(t *testing.T) {
 	}
 }
 
-// [store] The URI of a Windows path: a drive takes the documented form
-// file:///C:/dir/file, and a UNC path \\server\share\... keeps its two
-// leading slashes after the empty authority, file:////server/share/...,
-// which SQLite's Windows layer passes on as //server/share/..., a UNC path
-// to GetFullPathNameW. Only Windows reads these paths so.
 func TestTheDatabaseURIOfAWindowsPath(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("drive letters and UNC paths are Windows paths")
@@ -110,15 +98,11 @@ func TestTheDatabaseURIOfAWindowsPath(t *testing.T) {
 	}
 }
 
-// [store] A home whose database 0.2.3 put elsewhere (its path cut at the
-// '#') is not opened as a new, empty node: Open refuses, naming both
-// paths, and creates nothing; once the file is moved, it opens with its
-// data.
 func TestADatabaseThatAnOlderVersionPutBesideTheHomeIsNotHiddenByANewOne(t *testing.T) {
 	ctx := context.Background()
 	parent := t.TempDir()
 	old := filepath.Join(parent, "a")
-	st, err := Open(old) // where 0.2.3 opened parent/a#b/a2p2.db
+	st, err := Open(old)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +115,7 @@ func TestADatabaseThatAnOlderVersionPutBesideTheHomeIsNotHiddenByANewOne(t *test
 		t.Fatal(err)
 	}
 	path := filepath.Join(home, "a2p2.db")
-	// The refusal quotes each path (%q), which doubles a Windows backslash.
+
 	if _, err := Open(path); err == nil || !strings.Contains(err.Error(), strconv.Quote(old)) || !strings.Contains(err.Error(), strconv.Quote(path)) {
 		t.Fatalf("open: %v", err)
 	}
@@ -153,7 +137,6 @@ func TestADatabaseThatAnOlderVersionPutBesideTheHomeIsNotHiddenByANewOne(t *test
 	}
 }
 
-// [store] What 0.2.3 opened for a path: SQLite's reading of it unescaped.
 func TestTheMisplacedPathIsSQLitesReadingOfThePathUnescaped(t *testing.T) {
 	for in, want := range map[string]string{
 		"/x/a#b/a2p2.db":   "/x/a",
@@ -169,9 +152,6 @@ func TestTheMisplacedPathIsSQLitesReadingOfThePathUnescaped(t *testing.T) {
 	}
 }
 
-// [store] Only an a2p2 database at the misplaced path stops the open: not
-// another program's SQLite database there, nor a link to one; a link to
-// an a2p2 database does, and so does one at the path cut at a %00.
 func TestOnlyAnA2P2DatabaseAtTheMisplacedPathStopsTheOpen(t *testing.T) {
 	ctx := context.Background()
 	unrelated := func(t *testing.T, path string) {
@@ -193,7 +173,7 @@ func TestOnlyAnA2P2DatabaseAtTheMisplacedPathStopsTheOpen(t *testing.T) {
 	}
 	for _, c := range []struct {
 		name, home string
-		make       func(t *testing.T, parent string) // what is at parent/a
+		make       func(t *testing.T, parent string)
 		refused    bool
 	}{
 		{"another program's SQLite database", "a#b", func(t *testing.T, p string) { unrelated(t, filepath.Join(p, "a")) }, false},
@@ -248,8 +228,6 @@ func TestOnlyAnA2P2DatabaseAtTheMisplacedPathStopsTheOpen(t *testing.T) {
 	}
 }
 
-// [store] A relative path (A2P2_HOME set to one) opens the file relative to
-// the working directory, as before.
 func TestAStoreAtARelativePathIsOpenedThere(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)

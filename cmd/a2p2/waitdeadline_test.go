@@ -13,7 +13,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// The fake clock runs the wait, the client's timeout and the retry timer.
 type inboxCall func(context.Context, time.Duration) error
 
 func (call inboxCall) CallRaw(ctx context.Context, _ string, req, resp any) ([]byte, error) {
@@ -25,7 +24,6 @@ func (call inboxCall) CallRaw(ctx context.Context, _ string, req, resp any) ([]b
 	return []byte(`{"entries":[],"waiting":[],"earlier":1}`), nil
 }
 
-// Requirements: A1
 func TestInboxWaitDeadline(t *testing.T) {
 	const wait = node.MaxWait + time.Second
 	away := errors.New("disconnected")
@@ -65,7 +63,7 @@ func TestInboxWaitDeadline(t *testing.T) {
 				})
 				if scenario == "cancel" {
 					go func() {
-						synctest.Wait() // the call failed and the retry timer is pending
+						synctest.Wait()
 						cancel()
 					}()
 				}
@@ -94,7 +92,6 @@ func TestInboxWaitDeadline(t *testing.T) {
 	}
 }
 
-// Requirements: A1
 func TestInboxHungCallHasItsOwnDeadline(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		start := time.Now()
@@ -166,7 +163,6 @@ func TestWatchMailCancellationInterruptsPauses(t *testing.T) {
 	}
 }
 
-// Requirements: A1
 func TestWatchMailGroupsOnlySustainedUnreadBursts(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		steps := []struct {
@@ -178,12 +174,12 @@ func TestWatchMailGroupsOnlySustainedUnreadBursts(t *testing.T) {
 			{0, false, 0, nil},
 			{2, true, 0, nil},
 			{6, true, 0, nil},
-			{14, true, 0, nil},  // capped
-			{22, false, 0, nil}, // reader caught up or older daemon
-			{24, true, 2, nil},  // a slower wait resets the pause too
+			{14, true, 0, nil},
+			{22, false, 0, nil},
+			{24, true, 2, nil},
 			{28, true, 0, nil},
 			{32, false, 1, errWaitRanOut},
-			{33, true, 0, nil}, // legacy CLI pause resets after a one-second timeout
+			{33, true, 0, nil},
 			{35, true, 0, errors.New("adapter failed")},
 			{40, true, 0, nil},
 			{42, false, 0, &localapi.Error{Code: node.ErrorNotFound, Msg: "stop"}},
@@ -210,8 +206,6 @@ func TestWatchMailGroupsOnlySustainedUnreadBursts(t *testing.T) {
 	})
 }
 
-// Both calls block until their deadline, including the retry after the
-// backoff. Process startup and adapter execution precede this clock.
 type stalledMarkCommit struct {
 	calls int
 	first time.Duration
@@ -230,7 +224,6 @@ func (s *stalledMarkCommit) CallRaw(ctx context.Context, name string, req, _ any
 	return nil, ctx.Err()
 }
 
-// Requirements: A1
 func TestMarkCommitAttemptsShareOneDeadline(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		start := time.Now()
@@ -242,7 +235,6 @@ func TestMarkCommitAttemptsShareOneDeadline(t *testing.T) {
 	})
 }
 
-// Requirements: A1
 func TestWatchRearmsWithinGroupingWindow(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		d := wakeDelivery{groupWake: true}
@@ -257,7 +249,7 @@ func TestWatchRearmsWithinGroupingWindow(t *testing.T) {
 				if left := time.Until(d.groupUntil); left != 2*time.Second {
 					t.Fatalf("initial window %s", left)
 				}
-				return nil // reader already caught up
+				return nil
 			case 3, 4:
 				want := time.Duration(2*(calls-2)) * time.Second
 				if left := time.Until(d.groupUntil); left != want || d.idleStart() != d.groupUntil {
@@ -270,7 +262,7 @@ func TestWatchRearmsWithinGroupingWindow(t *testing.T) {
 				if left := time.Until(d.groupUntil); left != 8*time.Second {
 					t.Fatalf("counted grouping time as idle: %s", left)
 				}
-				return nil // disjoint delivery interrupts the longest window
+				return nil
 			case 6:
 				if left := time.Until(d.groupUntil); left != 2*time.Second {
 					t.Fatalf("caught-up reader kept a long window: %s", left)
@@ -298,7 +290,6 @@ func (p groupProbe) CallRaw(_ context.Context, _ string, req, resp any) ([]byte,
 	return []byte("{}"), nil
 }
 
-// Requirements: A1
 func TestGroupWindowAcrossInboxTurns(t *testing.T) {
 	for _, modern := range []bool{false, true} {
 		synctest.Test(t, func(t *testing.T) {
@@ -324,9 +315,6 @@ func TestGroupWindowAcrossInboxTurns(t *testing.T) {
 	}
 }
 
-// Requirements: A1
-// One message every five seconds. The reader leaves the whole burst
-// unread, so each handoff after the first overlaps its predecessor.
 func TestWatchGroupsPacedUnreadMail(t *testing.T) {
 	for _, tc := range []struct {
 		group bool
@@ -360,7 +348,7 @@ func TestWatchGroupsPacedUnreadMail(t *testing.T) {
 				at := int(time.Since(start) / time.Second)
 				wakes = append(wakes, at)
 				d.overlap = next > 0
-				// This report includes every arrival through the handoff.
+
 				next = (at/5 + 1) * 5
 				return nil
 			})
@@ -371,8 +359,6 @@ func TestWatchGroupsPacedUnreadMail(t *testing.T) {
 	}
 }
 
-// Requirements: A1
-// Short timeouts must not restart the idle clock or extend the window.
 func TestWatchCountsIdleAcrossShortTimeouts(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		d := wakeDelivery{groupWake: true}
@@ -416,7 +402,6 @@ func (f inboxDeadlineCall) CallRaw(ctx context.Context, _ string, req, resp any)
 	return f(ctx, req.(localapi.InboxReq), resp.(*localapi.InboxResp))
 }
 
-// Requirements: U2, A1
 func TestLevelChangeSurvivesAStalledFinalPoll(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		const levels = `[{"level":"addressed","future":1}]`
@@ -446,7 +431,6 @@ func TestLevelChangeSurvivesAStalledFinalPoll(t *testing.T) {
 	})
 }
 
-// Requirements: A1
 func TestThreadWaitKeepsBaselineAtDeadline(t *testing.T) {
 	for _, scenario := range []string{"slow baseline", "stalled follow-up", "idle", "outage"} {
 		t.Run(scenario, func(t *testing.T) {

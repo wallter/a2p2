@@ -13,9 +13,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// peers lists at most maxLocalAgents of this machine's agents, none that
-// finished a while ago, and counts the rest; a send to a quiet machine
-// says so in its note.
 func TestPeersCapsRecentAgentsAndASendsNoteNamesAQuietMachine(t *testing.T) {
 	now := time.Now()
 	var st localapi.Status
@@ -68,7 +65,6 @@ func TestPeersCapsRecentAgentsAndASendsNoteNamesAQuietMachine(t *testing.T) {
 	}
 }
 
-// An older API 2 daemon ignores local_agent and returns full status.
 func TestPeersFindsOneOlderLocalAgentBeyondTheRoster(t *testing.T) {
 	now := time.Now()
 	st := localapi.Status{Node: strings.Repeat("a", 64), IDShared: true}
@@ -114,7 +110,6 @@ func TestPeersFindsOneOlderLocalAgentBeyondTheRoster(t *testing.T) {
 	t.Logf("roster %d bytes, lookup %d bytes", len(all), len(found))
 }
 
-// Requirements: A1
 func TestPeersCountsOlderAgentsAndDaemonOmissions(t *testing.T) {
 	c := fakeDaemon(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v2/register" {

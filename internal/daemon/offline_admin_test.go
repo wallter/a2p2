@@ -8,9 +8,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// Requirements: T4
-// The creator is the only admin in this room. A member that missed an
-// admission must be able to learn it and exchange mail while the creator is offline.
 func TestMembersCatchUpAndExchangeMailWithAllAdminsOffline(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts daemons")
@@ -19,7 +16,7 @@ func TestMembersCatchUpAndExchangeMailWithAllAdminsOffline(t *testing.T) {
 	b, c := newMachine(t, "beta"), newMachine(t, "gamma")
 	room := call[localapi.Room](admin, "room/create", localapi.RoomReq{Room: "team"}).ID
 	bea, cid := b.agent("bea"), c.agent("cid")
-	// Resume each join at startup so setup need not wait for the periodic poll.
+
 	member := localapi.InviteReq{Role: node.RoleMember}
 	join(t, admin, b, room, member, true)
 	join(t, admin, c, room, member, true)
@@ -32,9 +29,7 @@ func TestMembersCatchUpAndExchangeMailWithAllAdminsOffline(t *testing.T) {
 		}
 		return rs[0]
 	}
-	// A peer cannot supply another machine's loopback address (D71).
-	// An accepted invite to a different room gives beta a direct route to
-	// gamma without giving either machine admin rights in team.
+
 	route := call[localapi.Room](c, "room/create", localapi.RoomReq{Room: "other"}).ID
 	join(t, c, b, route, member, true)
 	eventually(t, "beta to learn gamma's admission", func() bool { return len(roster(b).Members) == 3 })
@@ -46,13 +41,12 @@ func TestMembersCatchUpAndExchangeMailWithAllAdminsOffline(t *testing.T) {
 		return len(r.Members) == 4 && slices.ContainsFunc(r.Members, func(x localapi.Member) bool { return x.Node == d.node })
 	}
 	eventually(t, "gamma to learn delta's admission", func() bool { return knowsDelta(c) })
-	// Only gamma can supply the missing signed membership entry.
+
 	admin.stop()
 	d.stop()
 	b.start()
 	eventually(t, "beta to learn delta's admission from gamma", func() bool { return knowsDelta(b) })
 
-	// The separate room must not grant any power over team.
 	for _, op := range []struct {
 		route string
 		req   any

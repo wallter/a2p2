@@ -110,7 +110,7 @@ func TestRegistrationCommitsProfileAndInboxTogether(t *testing.T) {
 	if s.Changes() != before+1 || s.InboxChanges() != before+1 {
 		t.Fatal("first registration must commit once and invalidate inboxes")
 	}
-	// A refresh must neither seed cursors again nor change the inbox version.
+
 	a.Cwd = "second"
 	if _, fresh, err := s.RegisterWith(ctx, "n", a, t0.Add(time.Second), false, fail); err != nil || fresh {
 		t.Fatalf("refresh fresh=%t: %v", fresh, err)

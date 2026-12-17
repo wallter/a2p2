@@ -11,13 +11,6 @@ import (
 	"unicode/utf8"
 )
 
-// Each fuzz case feeds three inputs: a raw wire object; a header (plus body)
-// signed with the test key, so mutations reach the checks behind the
-// signature; and fields for NewRecord or NewEntry, whose output must always
-// be accepted and verify.
-//
-//	go test ./internal/core -run '^$' -fuzz '^FuzzParseRecord$' -fuzztime 60s
-
 func vectorSeeds(typ string) (wires, headers, bodies [][]byte) {
 	for _, nv := range buildVectors() {
 		if nv.v.Type != typ {
@@ -32,8 +25,6 @@ func vectorSeeds(typ string) (wires, headers, bodies [][]byte) {
 	return
 }
 
-// independentParts decodes a wire object with encoding/json and
-// encoding/base64, not with the code under test.
 func independentParts(t *testing.T, wire []byte) (h, s, b []byte) {
 	var m map[string]string
 	if err := json.Unmarshal(wire, &m); err != nil {
@@ -54,10 +45,6 @@ func independentID(domain string, h []byte) string {
 	return hex.EncodeToString(sum[:32])
 }
 
-// FuzzParseRecord: no input panics; whatever is accepted holds exactly the
-// input's parts, has the id of section 0, round-trips unchanged and
-// verifies when signed by its author; whatever NewRecord makes verifies.
-// Requirements: D8, D3
 func FuzzParseRecord(f *testing.F) {
 	w, h, b := vectorSeeds("record")
 	for i := range w {
@@ -128,8 +115,6 @@ func checkRecord(t *testing.T, wire []byte, signedByA bool) {
 	}
 }
 
-// FuzzParseEntry: the same properties for log entries.
-// Requirements: T3, D3
 func FuzzParseEntry(f *testing.F) {
 	w, h, _ := vectorSeeds("entry")
 	for i := range w {

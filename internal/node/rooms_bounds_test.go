@@ -11,8 +11,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// signedEntryBy is c's entry at position seq after prev, naming parents (and
-// prev), that would add n's machine again: it has no effect.
 func signedEntryBy(t *testing.T, c, n *lnode, room string, seq int64, prev string, parents []string, name string) *core.Entry {
 	t.Helper()
 	ps := slices.Clone(parents)
@@ -36,8 +34,6 @@ func receiveOne(t *testing.T, n *lnode, room string, e *core.Entry) EntryResult 
 	return res[0]
 }
 
-// floodHeldOn has c sign n entries at its first position, each naming
-// only missing, and gives them to a; each waits.
 func floodHeldOn(t *testing.T, a, c *lnode, room, missing string, n int) {
 	t.Helper()
 	for i := 0; i < n; i++ {
@@ -47,8 +43,6 @@ func floodHeldOn(t *testing.T, a, c *lnode, room, missing string, n int) {
 	}
 }
 
-// checkKept fails unless a's log of room has want rows in each state and
-// no others, and the room is not set aside.
 func checkKept(t *testing.T, a *lnode, room, when string, want map[string]int) {
 	t.Helper()
 	rows, total := rowsByState(t, a, room), 0
@@ -68,13 +62,6 @@ func checkKept(t *testing.T, a *lnode, room, when string, want map[string]int) {
 	}
 }
 
-// A member never named in an admin grant signs more than MaxInvalidKept
-// entries at its first position, each naming an entry the machine does
-// not hold yet, so all wait. When that entry arrives they all turn
-// invalid in its batch, and the room keeps MaxInvalidKept of them, the
-// rest leaving the log in the same commit; a restart decides the same.
-//
-// Requirements: T9, A4
 func TestHeldEntriesReleasedAsInvalidKeepToTheBound(t *testing.T) {
 	a, b, room := twoAdmins(t)
 	c, d := newLNode(t, "c", a.clock), newLNode(t, "d", a.clock)
@@ -98,13 +85,6 @@ func TestHeldEntriesReleasedAsInvalidKeepToTheBound(t *testing.T) {
 	}
 }
 
-// overBounds counts the rows a batch moves into a bounded class, for
-// both bounds: of rows that waited and now turn invalid or refused as
-// dependants, it returns the latest beyond the bound. (A machine does not
-// release an entry waiting for one it refuses, so the daemon tests reach
-// only the invalid bound this way.)
-//
-// Requirements: T9, A4
 func TestOverBoundsCountsRowsTheBatchMovesIntoABound(t *testing.T) {
 	for _, c := range []struct {
 		name  string

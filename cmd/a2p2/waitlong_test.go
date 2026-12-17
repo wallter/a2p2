@@ -14,10 +14,6 @@ func shortTurns(t *testing.T, turn, retry, retryFor time.Duration) {
 	t.Cleanup(func() { inboxTurn, waitRetry, waitRetryFor = a, b, c })
 }
 
-// A wait longer than one call to the daemon ends when a message arrives,
-// not at the end of a call, and --peek leaves it unread.
-//
-// Requirements: A1
 func TestInboxWaitsOverManyCallsAndEndsWhenAMessageArrives(t *testing.T) {
 	shortTurns(t, 100*time.Millisecond, 10*time.Millisecond, time.Second)
 	d := inboxSteps(t, func(x inboxStep) bool {
@@ -27,7 +23,7 @@ func TestInboxWaitsOverManyCallsAndEndsWhenAMessageArrives(t *testing.T) {
 		return false
 	})
 	start := time.Now()
-	for range 2 { // the second finds it still unread
+	for range 2 {
 		out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--wait", "3600")
 		if err != nil || !strings.Contains(out, "wake up") {
 			t.Fatalf("%q %v", out, err)
@@ -41,10 +37,6 @@ func TestInboxWaitsOverManyCallsAndEndsWhenAMessageArrives(t *testing.T) {
 	}
 }
 
-// A daemon that is away for a moment, as in an upgrade, does not end a long
-// wait; one that stays away does, with its error.
-//
-// Requirements: A1
 func TestALongWaitOutlivesARestartOfTheDaemonButNotItsEnd(t *testing.T) {
 	shortTurns(t, 100*time.Millisecond, 20*time.Millisecond, 500*time.Millisecond)
 	d := inboxSteps(t, func(x inboxStep) bool {
@@ -62,9 +54,6 @@ func TestALongWaitOutlivesARestartOfTheDaemonButNotItsEnd(t *testing.T) {
 	}
 }
 
-// [D109] An inbox --wait that ends without a message says it waited that
-// long, and a read without --wait says nothing of waiting. The wait that
-// ran out exits 3 (D117); the read that found nothing still exits 0.
 func TestInboxWaitEndingWithoutAMessageSaysHowLongItWaited(t *testing.T) {
 	shortTurns(t, 10*time.Millisecond, 5*time.Millisecond, time.Second)
 	d := inboxSteps(t, func(inboxStep) bool { return false })

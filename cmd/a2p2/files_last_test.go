@@ -10,9 +10,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// L2 (fix-files-a4): confirm shows the replacement of a reply sent
-// explicitly to everyone as a send to everyone in the room with its
-// member count, never to the parent's author, and approves those terms.
 func TestConfirmShowsTheReplacementOfABroadcastReplyAsABroadcast(t *testing.T) {
 	d := newDaemonForCLI(t)
 	if _, err := d.s.AskBeforeFiles(context.Background(), "team", true); err != nil {

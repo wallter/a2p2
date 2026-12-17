@@ -11,9 +11,6 @@ import (
 	"unicode/utf8"
 )
 
-// The letters the text rules let a right-to-left mark stand between are
-// letters of Go's Unicode tables and of the right-to-left scripts, so the
-// mark between two of them changes no ordering.
 func TestRightToLeftLettersAreLettersOfRightToLeftScripts(t *testing.T) {
 	prev := rune(-1)
 	for _, rg := range rtlLetterRanges {
@@ -29,8 +26,6 @@ func TestRightToLeftLettersAreLettersOfRightToLeftScripts(t *testing.T) {
 	}
 }
 
-// unescape reads back what the helpers write: \u{hex} is that code point
-// and \x{hh} that byte; anything else is itself.
 func unescape(s string) string {
 	var b strings.Builder
 	for i := 0; i < len(s); {
@@ -53,8 +48,6 @@ func unescape(s string) string {
 	return b.String()
 }
 
-// keptInvisible reports whether r is a character of the table that the
-// text rules may keep where it stands.
 func keptInvisible(r rune) bool {
 	switch {
 	case r == 0x200b, r == 0x200c, r == 0x200d, r == 0x200f, r == 0x061c, r == 0xfe0e, r == 0xfe0f,
@@ -64,10 +57,6 @@ func keptInvisible(r rune) bool {
 	return false
 }
 
-// What the helpers write is valid UTF-8, holds only the hidden
-// characters the text rules may keep, and reads back as the string given
-// (message text with each CRLF as one line break): no two strings are
-// shown alike, a literal escape among them.
 func FuzzEscapeDisplay(f *testing.F) {
 	seeds := []string{"", "ok", "\x1b[2K\u202e\n", "👨\u200d💻\ufe0f\ufe0f", "\xff\xed\xa0\x80", "a\U000E0041\u200d",
 		"\\u{202e}", "\\\\u{", "a\r\nb", "🏴" + tagged("gbeng"), "葛\U000E0100", "של\u200fום"}
@@ -111,10 +100,6 @@ func FuzzEscapeDisplay(f *testing.F) {
 	})
 }
 
-// escapeCase is one row of testdata/escape_cases.json, the table of test
-// strings that the page's tests (internal/web) share: what EscapeDisplay
-// (line), EscapeDisplayText (text) and EscapeChoice (choice) write for
-// in, and the LabelKey of in (label), where the row says.
 type escapeCase struct {
 	Name   string  `json:"name"`
 	In     string  `json:"in"`
@@ -137,12 +122,6 @@ func escapeCases(t *testing.T) []escapeCase {
 	return cs
 }
 
-// E1 and E2 of the second security review (2026-11-25): honest emoji,
-// joining scripts, right-to-left marks and Thai word breaks between
-// letters, the flags of England, Scotland and Wales, Japanese variation
-// sequences and CRLF line ends are shown as written, in labels and file
-// names too; a mark, space or tag anywhere else is escaped; a literal
-// escape is shown apart from an escaped character.
 func TestEscapeCasesShowHonestTextAsWrittenAndEveryEscapeApart(t *testing.T) {
 	cs := escapeCases(t)
 	if len(cs) < 30 {
@@ -162,12 +141,6 @@ func TestEscapeCasesShowHonestTextAsWrittenAndEveryEscapeApart(t *testing.T) {
 	}
 }
 
-// E2 of the third review (2026-11-25): two labels compared as drawn
-// collapsed only ASCII blanks, so a no-break space, an ideographic space
-// or another Unicode space let two labels draw alike and get no ids. Every
-// white space character and blank braille now count as a space; a
-// character that is escaped is not blank, and an honest label keeps its
-// key. The page's drawnLabel gives the table's keys too (internal/web).
 func TestLabelKeyCountsEveryUnicodeSpaceAsASpace(t *testing.T) {
 	n := 0
 	for _, c := range escapeCases(t) {
@@ -189,8 +162,6 @@ func TestLabelKeyCountsEveryUnicodeSpaceAsASpace(t *testing.T) {
 	}
 }
 
-// E2: a literal escape typed into a label no longer reads as the
-// character it names.
 func TestALiteralEscapeIsNotShownAsTheCharacterItNames(t *testing.T) {
 	real, typed := EscapeDisplay("ops\u202e"), EscapeDisplay(EscapeDisplay("ops\u202e"))
 	if real == typed {
@@ -201,12 +172,6 @@ func TestALiteralEscapeIsNotShownAsTheCharacterItNames(t *testing.T) {
 	}
 }
 
-// E3: the question alert was built raw from the asker's text, so a
-// terminal escape in a question reached a2p2 alerts and the hooks as
-// sent. It is escaped as message text now; an honest question reads as
-// written.
-// E2: a remote string in a sentence a person approves is isolated, and a
-// terminal finds the pieces again.
 func TestIsolatedFindsThePiecesIsolateWrote(t *testing.T) {
 	text := "add machine 0123 (" + Isolate("bob") + ") to room " + Isolate("שלום, team") + " (r_1)"
 	got := Isolated(text)
@@ -220,7 +185,7 @@ func TestIsolatedFindsThePiecesIsolateWrote(t *testing.T) {
 	if got := Isolated("a" + string(isoOpen) + "b"); !slices.Equal(got, []Part{{"a", false}, {"b", true}}) {
 		t.Errorf("an open isolate: %+v", got)
 	}
-	// An escaped string holds no isolate, so the pieces are Isolate's.
+
 	if e := EscapeDisplay("x" + string(isoOpen) + "y" + string(isoClose) + "z"); strings.ContainsAny(e, string(isoOpen)+string(isoClose)) {
 		t.Errorf("EscapeDisplay kept an isolate: %q", e)
 	}

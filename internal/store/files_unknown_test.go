@@ -8,12 +8,6 @@ import (
 	"testing"
 )
 
-// TestAStartRemovesOnlyFilesWithNamesA2p2Generates: K3. Files under
-// blobs/ whose names a2p2 does not generate (a note in a room's
-// directory, one at the top, one in a directory under .staging that is
-// not a request's) survive a start and are counted; a blob-named file no
-// row names and a part still go.
-// Requirements: F10
 func TestAStartRemovesOnlyFilesWithNamesA2p2Generates(t *testing.T) {
 	s, _ := openTest(t)
 	base := filepath.Join(s.FileRoot(), "blobs")
@@ -53,10 +47,6 @@ func TestAStartRemovesOnlyFilesWithNamesA2p2Generates(t *testing.T) {
 	}
 }
 
-// TestUnknownFilesAreCountedWithTheirTotalSize: files under blobs/ with a
-// name a2p2 does not generate are left alone and counted, with the sum of
-// their sizes (D87), so a person knows how much there is to clean up.
-// Requirements: F10
 func TestUnknownFilesAreCountedWithTheirTotalSize(t *testing.T) {
 	s, _ := openTest(t)
 	base := filepath.Join(s.FileRoot(), "blobs")

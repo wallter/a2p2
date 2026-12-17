@@ -9,7 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Give the room older streams unrelated to the target message.
 func seedOtherStreams(t testing.TB, e *surfEnv, count int) {
 	t.Helper()
 	now := time.Now().Add(-time.Minute)

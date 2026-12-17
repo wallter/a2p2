@@ -12,7 +12,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// signedBy makes a verified record of k in room.
 func signedBy(t *testing.T, k *core.PrivateKey, f core.RecordFields) *core.VerifiedRecord {
 	t.Helper()
 	f.Kind, f.Agent, f.Text = core.KindMessage, "agent", "x"
@@ -27,8 +26,6 @@ func signedBy(t *testing.T, k *core.PrivateKey, f core.RecordFields) *core.Verif
 	return v
 }
 
-// placeUnbounded stores recs on n as a machine that held them from before
-// the bound (a home of schema 25) or took them in one page with their merge.
 func placeUnbounded(t *testing.T, n *lnode, recs ...*core.VerifiedRecord) {
 	t.Helper()
 	_, err := n.st.Exchange(context.Background(), recs[0].Fields().Room, 0, func(tx *store.Tx) error {
@@ -47,8 +44,6 @@ func placeUnbounded(t *testing.T, n *lnode, recs ...*core.VerifiedRecord) {
 	}
 }
 
-// mergeScene is a writer's 17 branches that link nothing, and a merge that
-// links all of them, with two later messages of the merged stream.
 type mergeScene struct {
 	k        *core.PrivateKey
 	branches []*core.VerifiedRecord
@@ -56,9 +51,6 @@ type mergeScene struct {
 	later    []string
 }
 
-// newMergeScene admits a writer on a (seeded by name), gives src the whole
-// scene (the 17th branch as it held it before the bound) and dst the first
-// dstHolds branches.
 func newMergeScene(t *testing.T, a, src, dst *pnode, room, name string, dstHolds int) mergeScene {
 	t.Helper()
 	seed := sha256.Sum256([]byte(name))
@@ -67,7 +59,7 @@ func newMergeScene(t *testing.T, a, src, dst *pnode, room, name string, dstHolds
 	src.pull(room, a.lnode)
 	dst.pull(room, a.lnode)
 	var links []core.Link
-	for i := 0; i <= store.MaxHeadsPerAuthor; i++ { // 17 branches that link nothing
+	for i := 0; i <= store.MaxHeadsPerAuthor; i++ {
 		v := signedBy(t, sc.k, core.RecordFields{Room: room, Epoch: fmt.Sprintf("%016x", 0x100+i), Seq: 1, Created: *a.clock})
 		sc.branches = append(sc.branches, v)
 		links = append(links, core.Link{Epoch: v.Fields().Epoch, Seq: 1, ID: v.ID()})
@@ -99,8 +91,6 @@ func newMergeScene(t *testing.T, a, src, dst *pnode, room, name string, dstHolds
 	return sc
 }
 
-// wantScene fails unless n holds the 17th branch, the merge and what
-// followed, and no author of the scene is over the bound.
 func (sc mergeScene) wantScene(t *testing.T, n *pnode, room string) {
 	t.Helper()
 	for _, id := range append([]string{sc.merge.ID(), sc.branches[store.MaxHeadsPerAuthor].ID()}, sc.later...) {
@@ -117,11 +107,6 @@ func (sc mergeScene) wantScene(t *testing.T, n *pnode, room string) {
 	}
 }
 
-// A receiver that holds 16 heads of a writer refuses a 17th branch, but a
-// merge that links the branch comes in the same page: the page is kept as
-// a whole, the receiver ends with one head, and what the merged stream
-// writes later is delivered. Pages of two records cut the sender's records
-// between branches and merge; a round that begins again puts them together.
 func TestAMergeThatLinksARefusedBranchIsPlacedWithItInOnePage(t *testing.T) {
 	a, b, _, room := pairWithHistory(t)
 	sc := newMergeScene(t, a, a, b, room, "merge of refused branch", 8)
@@ -137,8 +122,6 @@ func TestAMergeThatLinksARefusedBranchIsPlacedWithItInOnePage(t *testing.T) {
 	sc.wantScene(t, b, room)
 }
 
-// The same in an offer: the server applies the branch and its merge from
-// the offer of the machine that pulls from it.
 func TestAMergeThatLinksARefusedBranchIsPlacedWithItInAnOffer(t *testing.T) {
 	a, b, _, room := pairWithHistory(t)
 	sc := newMergeScene(t, a, b, a, room, "merge of refused branch in an offer", store.MaxHeadsPerAuthor)
@@ -153,9 +136,6 @@ func TestAMergeThatLinksARefusedBranchIsPlacedWithItInAnOffer(t *testing.T) {
 	sc.wantScene(t, a, room)
 }
 
-// An author that a home from before the bound already holds over it does
-// not decide for the others: another author's branch and merge in one page
-// are kept.
 func TestAnAuthorOverTheBoundBeforeDoesNotBlockAnotherAuthorsMerge(t *testing.T) {
 	a, b, _, room := pairWithHistory(t)
 	sc := newMergeScene(t, a, a, b, room, "merge beside a legacy author", store.MaxHeadsPerAuthor)
@@ -174,8 +154,6 @@ func TestAnAuthorOverTheBoundBeforeDoesNotBlockAnotherAuthorsMerge(t *testing.T)
 	sc.wantScene(t, b, room)
 }
 
-// With no merge in the page, the 17th branch is still refused when the
-// page is placed as a whole.
 func TestABranchWithoutItsMergeIsStillRefusedInAPage(t *testing.T) {
 	a, b, _, room := pairWithHistory(t)
 	seed := sha256.Sum256([]byte("branch without merge"))
@@ -206,13 +184,10 @@ func TestABranchWithoutItsMergeIsStillRefusedInAPage(t *testing.T) {
 	}
 }
 
-// A home of schema 25 can hold more heads of one author than the bound:
-// the local writer still links them all, up to its own limit, and says
-// what to do when it cannot, keeping the intended audience.
 func TestAHomeWithManyOwnHeadsStillReportsTheLinkLimit(t *testing.T) {
 	for _, tc := range []struct {
 		heads int
-		long  bool // a recipient list that fills the header
+		long  bool
 		want  string
 	}{{100, true, "header"}, {101, false, "branches"}} {
 		r := newRig(t)
@@ -260,8 +235,6 @@ func TestAHomeWithManyOwnHeadsStillReportsTheLinkLimit(t *testing.T) {
 	}
 }
 
-// A grant cannot name more than 16 heads of one author. A home that holds
-// more (from before the bound) says which machine, and signs nothing.
 func TestAGrantOverTheHeadLimitOfAHomeFromBeforeTheBoundNamesTheAuthor(t *testing.T) {
 	a, _, room := twoAdmins(t)
 	c := newLNode(t, "c", a.clock)

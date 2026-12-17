@@ -1,8 +1,5 @@
 package node
 
-// Tests of the second surfaces pass: questions in alerts, a replaced
-// question, and when text missing for a day is an alert.
-
 import (
 	"context"
 	"slices"
@@ -27,17 +24,15 @@ func TestAlertsListQuestionsWaitingForThePerson(t *testing.T) {
 	}
 }
 
-// A message asks when it carries choices or is not a reply; every other
-// message listed for the person is a reply to read and clear (D101).
 func TestAsksTellsTheAsksFromTheReplies(t *testing.T) {
 	for _, tc := range []struct {
 		e    Entry
 		want bool
 	}{
-		{Entry{Choices: []string{"yes"}}, true},                // choices, no parent
-		{Entry{}, true},                                        // no choices, no parent
-		{Entry{Choices: []string{"yes"}, Parent: "m_1"}, true}, // choices, and a parent
-		{Entry{Parent: "m_1"}, false},                          // a reply: a parent, no choices
+		{Entry{Choices: []string{"yes"}}, true},
+		{Entry{}, true},
+		{Entry{Choices: []string{"yes"}, Parent: "m_1"}, true},
+		{Entry{Parent: "m_1"}, false},
 	} {
 		if got := Asks(tc.e); got != tc.want {
 			t.Errorf("Asks(%+v) = %v, want %v", tc.e, got, tc.want)
@@ -45,9 +40,6 @@ func TestAsksTellsTheAsksFromTheReplies(t *testing.T) {
 	}
 }
 
-// A reply addressed to the person is listed for them (Questions is not
-// changed), but it is not a question: no alert is written for it, while
-// the message that asks beside it is.
 func TestAlertsDoNotListAReplyToThePersonAsAQuestion(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
@@ -75,8 +67,6 @@ func TestAlertsDoNotListAReplyToThePersonAsAQuestion(t *testing.T) {
 	}
 }
 
-// The person's answer closes the question (D109). An answer to the text before a replacement leaves the new text a
-// question, and an agent's reply closes nothing for the person.
 func TestThePersonsAnswerClosesTheQuestion(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
@@ -102,8 +92,7 @@ func TestThePersonsAnswerClosesTheQuestion(t *testing.T) {
 	if qs := open(); len(qs) != 1 || qs[0].ID != other {
 		t.Fatalf("after the answer: %+v", qs)
 	}
-	// the author replaces the question after the answer was written and
-	// before the answer closes it: the new text stays a question
+
 	r = e.send(SendInput{Agent: human, ReplyTo: other, Text: "b"})
 	e.send(SendInput{Agent: alice, Replaces: other, Text: "Which one now?"})
 	e.s.Answered(ctx, human, other, r.ReplyVersion)
@@ -113,8 +102,6 @@ func TestThePersonsAnswerClosesTheQuestion(t *testing.T) {
 	}
 }
 
-// A question the person had read, then replaced by its author, is a
-// question again: its replacement is listed with the new text.
 func TestAReplacementOfAQuestionIsAQuestion(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
@@ -158,9 +145,6 @@ func recordOf(t *testing.T, n *lnode, room, id string) *core.VerifiedRecord {
 	return nil
 }
 
-// Text that is undecided here (a head of this machine's admission
-// frontier is not held yet) is not reported missing, however long it
-// waits: whether it may be held at all is not known.
 func TestNoMissingAlertForTextWhoseReadabilityIsUndecided(t *testing.T) {
 	a, b, room := twoAdmins(t)
 	a.register("alice")
@@ -189,9 +173,6 @@ func TestNoMissingAlertForTextWhoseReadabilityIsUndecided(t *testing.T) {
 	}
 }
 
-// Text from before this machine's reading start (its admission frontier,
-// with history or without) is not alerted; text after it is, until it
-// passes retention by this machine's clock, even before a prune marks it.
 func TestNoMissingAlertBeforeTheReadersStartOrPastRetention(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -228,9 +209,6 @@ func TestATooLongMessageSaysSoInPlainWords(t *testing.T) {
 	}
 }
 
-// A room whose every other member has refused this machine as not a
-// member for ten minutes is shown as perhaps removed; one member still
-// answering, a shorter time, or the local room, is not.
 func TestARoomEveryOtherMemberKeepsRefusingMayHaveRemovedThisMachine(t *testing.T) {
 	e := newSurf(t)
 	now := time.Now()

@@ -8,13 +8,10 @@ import (
 	"time"
 )
 
-// A caller that leaves during a read or a write ends it with its own
-// cancellation, which callers know, not with the database's word for a
-// transaction that was rolled back under it.
 func TestATransactionEndedByItsCallerReportsTheCancellation(t *testing.T) {
 	s, _ := openTest(t)
 	defer s.Close()
-	// query until the rollback that follows the cancellation has happened
+
 	ended := func(tx *sql.Tx, cancel func()) error {
 		cancel()
 		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {

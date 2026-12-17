@@ -14,7 +14,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// askFirst has the person asked before agents send files into room.
 func askFirst(t *testing.T, c *localapi.Client, room string) {
 	t.Helper()
 	ask := true
@@ -23,9 +22,6 @@ func askFirst(t *testing.T, c *localapi.Client, room string) {
 	}
 }
 
-// L1: a send with files goes out as a message does, and the answer is the
-// message's id, as for a send without files; nothing more is told about it
-// in the sender's inbox (D102).
 func TestASendWithFilesGoesOutAtOnceAndAnswersWithItsMessage(t *testing.T) {
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
@@ -48,10 +44,6 @@ func TestASendWithFilesGoesOutAtOnceAndAnswersWithItsMessage(t *testing.T) {
 	}
 }
 
-// L1, P3: where the person wants to be asked, send with files only raises
-// a request, which no tool can approve; after the person approves, a reader's inbox lists the file and
-// inbox fetch returns its state and a path, never its bytes; the agent
-// that asked is told it was sent; a replacement without files says so.
 func TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes(t *testing.T) {
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
@@ -74,14 +66,14 @@ func TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes(t *testing.
 		!strings.Contains(w.Note, "nothing is sent until then") {
 		t.Fatalf("send with files = %s", out)
 	}
-	// the agent learns the request, not the size or hash of what was staged
+
 	if strings.Contains(out, sha) || strings.Contains(out, "size") || strings.Contains(out, "build.log") {
 		t.Fatalf("send with files told the agent about the file: %s", out)
 	}
 	if s := ok(t, b, "inbox", nil); !isEmpty(t, s) {
 		t.Fatalf("a file was sent before the person approved: %s", s)
 	}
-	// the person, on this machine
+
 	var qs localapi.RequestsResp
 	if err := c.Call(context.Background(), "requests", localapi.Empty{}, &qs); err != nil || len(qs.Requests) != 1 {
 		t.Fatalf("requests: %+v %v", qs, err)
@@ -90,8 +82,7 @@ func TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes(t *testing.
 	if err := c.Call(context.Background(), "confirm", localapi.ConfirmReq{ID: w.Request, Approve: true, Terms: qs.Requests[0].Terms, Text: qs.Requests[0].Text}, &cr); err != nil || cr.Effect == "" {
 		t.Fatalf("confirm: %+v %v", cr, err)
 	}
-	// Counts and previews leave the full message unread and the file
-	// metadata for the full read. File contents require a separate fetch.
+
 	counts := ok(t, b, "whoami", nil)
 	peek := ok(t, b, "inbox", map[string]any{"peek": true, "max_bytes": 1000})
 	rooms := parseLevels(t, counts).Rooms
@@ -130,7 +121,7 @@ func TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes(t *testing.
 	if got, err := os.ReadFile(f.Path); err != nil || string(got) != body {
 		t.Fatalf("copy at %s: %q %v", f.Path, got, err)
 	}
-	// The local API's fetch names the message by the short id inbox showed.
+
 	var fr localapi.FetchResp
 	if err := c.Call(context.Background(), "fetch", localapi.FetchReq{Agent: agentID(t, b), SHA384: sha, Message: node.ShortID(cr.Effect)}, &fr); err != nil ||
 		fr.State != node.FetchHere || fr.Message != cr.Effect {
@@ -152,8 +143,6 @@ func TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes(t *testing.
 	}
 }
 
-// A send with files that goes out immediately to an unregistered local label
-// reports that it is held for that label in note, matching text sends.
 func TestSendWithFilesNotesUnregisteredAddressee(t *testing.T) {
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
@@ -172,7 +161,7 @@ func TestSendWithFilesNotesUnregisteredAddressee(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &sent); err != nil || sent.Message == "" {
 		t.Fatalf("parse sent: %v %s", err, out)
 	}
-	// Replacing that message with files does not re-emit "Held for" (matching Surface.Send).
+
 	out2 := ok(t, a, "send", map[string]any{"text": "here v2", "replaces": sent.Message, "files": []string{p}})
 	if !strings.Contains(out2, `"state":"sent"`) || strings.Contains(out2, "Held for") {
 		t.Fatalf("replace with files = %s", out2)
@@ -205,7 +194,7 @@ func TestFileDecisionsCountUntilTheSenderConfirms(t *testing.T) {
 			t.Errorf("preview %s, want %d %s", text, want, state)
 		}
 	}
-	check(0, "") // Before the first request in this room.
+	check(0, "")
 	for _, approve := range []bool{false, true} {
 		var req struct {
 			Request string `json:"request"`
@@ -246,7 +235,6 @@ func TestFileDecisionsCountUntilTheSenderConfirms(t *testing.T) {
 	}
 }
 
-// Requirements: L1
 func TestFetchDisplaysMachineIDsWithoutStatus(t *testing.T) {
 	key := strings.Repeat("ab", 32)
 	for _, tc := range []struct {
@@ -280,8 +268,6 @@ func TestFetchDisplaysMachineIDsWithoutStatus(t *testing.T) {
 	}
 }
 
-// A handoff with evidence uses send, not reply. Omit room deliberately:
-// the brief selects a non-local room, and only its author is addressed.
 func TestFileHandoffReopensInTheBriefsRoomWithoutReportingHandled(t *testing.T) {
 	c := startDaemon(t)
 	createRoom(t, c, "team")
@@ -332,8 +318,6 @@ func TestFileHandoffReopensInTheBriefsRoomWithoutReportingHandled(t *testing.T) 
 	}
 }
 
-// A pending transfer can involve a relay. The client cannot promise
-// delivery from the author or infer that every incomplete copy is active.
 func TestFetchAdviceForMissingCopies(t *testing.T) {
 	for state, want := range map[string]string{
 		node.FetchComing:      "Waiting for a copy",

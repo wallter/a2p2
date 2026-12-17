@@ -17,12 +17,11 @@ type surfEnv struct {
 	key  *core.PrivateKey
 	st   *store.Store
 	s    *Surface
-	// net, tr and addrs configure the next open: the networking state, a
-	// join transport (nil: no joiner) and this machine's addresses.
+
 	net   Network
 	tr    JoinTransport
 	addrs []string
-	now   func() time.Time // nil: the real clock
+	now   func() time.Time
 }
 
 func newSurf(t testing.TB) *surfEnv {
@@ -192,7 +191,7 @@ func TestSurfaceSendInboxSeenReplyAckThreadHistoryTrace(t *testing.T) {
 	if es := e.inbox(bob); len(es) != 0 {
 		t.Fatalf("seen did not confirm: %+v", es)
 	}
-	// A reply goes to the parent's author, in the parent's room.
+
 	r := e.send(SendInput{Agent: bob, Text: "answer", ReplyTo: q.ID})
 	es = e.read(alice)
 	if len(es) != 1 || es[0].ID != r.ID || es[0].Parent != q.ID || es[0].Thread != q.ID || es[0].ParentState != ParentHere {
@@ -298,8 +297,7 @@ func TestSurfaceUnreadCountsAndFirstLinesNeverMarkSeen(t *testing.T) {
 func TestSurfaceInboxWaitReturnsWhenAMessageArrives(t *testing.T) {
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
-	// A readiness barrier: send only once the read waits. The wake, not the
-	// one-second fallback poll, must end the wait.
+
 	waiting := make(chan struct{}, 1)
 	e.s.waiting = func() {
 		select {

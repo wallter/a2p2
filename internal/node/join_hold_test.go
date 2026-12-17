@@ -9,9 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// One join at a time per invite, and a caller for another invite never
-// waits behind it; a caller waiting for a busy invite stops when its
-// context ends, and resuming skips the busy invite.
 func TestJoinsAreSerialisedPerInviteAndAWaitingCallerIsCancellable(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -26,7 +23,7 @@ func TestJoinsAreSerialisedPerInviteAndAWaitingCallerIsCancellable(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A long accept of invite 1 is in progress: it holds that invite.
+
 	release, ok, err := j.hold(context.Background(), secretHash(tok.Secret), false)
 	if err != nil || !ok {
 		t.Fatal(err)

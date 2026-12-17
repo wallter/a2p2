@@ -9,8 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// The statements the split lookups replaced (D56), which these tests take
-// as the definition of the right result.
 const (
 	whereByParent = `WHERE room = ? AND parent = ? AND +kind = 'message'`
 	oldDependants = `WHERE room = ? AND effect = ? AND (ref = ? OR parent = ?)`
@@ -25,8 +23,6 @@ func heldIDs(hs []Held) []string {
 	return out
 }
 
-// sameOnce fails unless got lists the ids of want, in want's order, and
-// none twice.
 func sameOnce(t *testing.T, name string, got, want []Held) {
 	t.Helper()
 	g, w := heldIDs(got), heldIDs(want)
@@ -49,12 +45,6 @@ func execTest(t *testing.T, s *Store, q string, args ...any) {
 	}
 }
 
-// The second lookup of each pair leaves out in SQL what the first
-// matched, so the rows read are the old statement's whatever the headers
-// say: a row at the root id that is not a message is never decoded (here
-// its stored header is broken), a row whose stored ref and parent are both
-// the target is a dependant once, and a root whose stored thread is its own
-// id is listed once.
 func TestSplitLookupsReadTheOldRowsOnceWhateverTheStoredColumnsSay(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -65,12 +55,11 @@ func TestSplitLookupsReadTheOldRowsOnceWhateverTheStoredColumnsSay(t *testing.T)
 	for _, r := range []*core.VerifiedRecord{root, h, reply} {
 		wantOutcome(t, put(t, s, r, t0), OutcomeStored)
 	}
-	// A message whose parent is not held waits as unresolved.
+
 	missing := mk(t, testKey("b"), core.RecordFields{Text: "not yet here"})
 	dep := mk(t, a, core.RecordFields{Epoch: "00000000000000e2", Parent: missing.ID(), Thread: missing.ID(), Text: "d"})
 	wantOutcome(t, put(t, s, dep, t0), OutcomeStored)
 
-	// Stored columns that disagree with the headers.
 	execTest(t, s, `UPDATE records SET hdr = x'00' WHERE room = ? AND id = ?`, testRoom, h.ID())
 	execTest(t, s, `UPDATE records SET thread = ? WHERE room = ? AND id = ?`, h.ID(), testRoom, reply.ID())
 	execTest(t, s, `UPDATE records SET ref = parent WHERE room = ? AND id = ?`, testRoom, dep.ID())
@@ -107,7 +96,6 @@ func TestSplitLookupsReadTheOldRowsOnceWhateverTheStoredColumnsSay(t *testing.T)
 		t.Fatal(err)
 	}
 
-	// A root whose stored thread is its own id.
 	execTest(t, s, `UPDATE records SET thread = id WHERE room = ? AND id = ?`, testRoom, root.ID())
 	execTest(t, s, `UPDATE records SET thread = ? WHERE room = ? AND id = ?`, root.ID(), testRoom, reply.ID())
 	err = s.View(ctx, func(rd *Reader) error {
@@ -128,16 +116,13 @@ func TestSplitLookupsReadTheOldRowsOnceWhateverTheStoredColumnsSay(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The dependant is resolved once its parent arrives, as before.
+
 	wantOutcome(t, put(t, s, missing, t0), OutcomeStored)
 	if e := held(t, s, dep.ID()).Effect; e != EffectOK {
 		t.Fatalf("dependant effect %s, want ok", e)
 	}
 }
 
-// A replacement and a withdraw by the same author that name a handled
-// record, not a message, are bad references, and the withdraw drops
-// nothing: the guard keeps the replacement's text.
 func TestAReplacementAndAWithdrawOfAHandledRecordDropNoText(t *testing.T) {
 	s, _ := openTest(t)
 	a := testKey("a")
@@ -158,7 +143,6 @@ func TestAReplacementAndAWithdrawOfAHandledRecordDropNoText(t *testing.T) {
 	wantReason(t, s, rep.ID(), ReasonLive)
 }
 
-// rowOf is a stored row's reason, effect and text, read without decoding.
 func rowOf(t *testing.T, s *Store, room, id string) [3]string {
 	t.Helper()
 	var reason, effect string
@@ -170,15 +154,10 @@ func rowOf(t *testing.T, s *Store, room, id string) [3]string {
 	return [3]string{reason, effect, string(body)}
 }
 
-// Records of another room that name the same id are neither read nor
-// changed: a withdraw there does not withdraw the message here, the
-// message's arrival here resolves nothing there, and a withdraw here drops
-// no replacement there.
 func TestLookupsByRefParentAndThreadStayInTheirRoom(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
-	// other holds a replacement and a reply naming m; third a withdraw of
-	// it by the same author.
+
 	other, third := "r_ffeeddccbbaa99887766554433221100", "r_00ffeeddccbbaa998877665544332211"
 	for _, r := range []string{other, third} {
 		if err := s.AddRoom(ctx, r, "other", "", t0); err != nil {
@@ -201,7 +180,7 @@ func TestLookupsByRefParentAndThreadStayInTheirRoom(t *testing.T) {
 		t.Fatalf("other room before: %v", before)
 	}
 	wantOutcome(t, put(t, s, m, t0), OutcomeStored)
-	wantReason(t, s, m.ID(), ReasonLive) // the third room's withdraw does not count here
+	wantReason(t, s, m.ID(), ReasonLive)
 	err := s.View(ctx, func(rd *Reader) error {
 		for name, f := range map[string]func() ([]Held, error){
 			"dependants": func() ([]Held, error) { return dependants(rd, testRoom, m.ID()) },
@@ -234,8 +213,6 @@ func TestLookupsByRefParentAndThreadStayInTheirRoom(t *testing.T) {
 	}
 }
 
-// Compare the local fields with full stored records without reordering
-// ReadRefs, whose order is checked independently against SQLite.
 func (rd *Reader) ByRef(room, id string) ([]Held, error) {
 	rows, err := rd.ReadRefs(room, id)
 	if err != nil {
@@ -253,8 +230,6 @@ func (rd *Reader) ByParent(room, id string) ([]Held, error) {
 	return rd.checkLocal(room, rows, nil)
 }
 
-// Adapt ReadThread to the ordered wire comparisons by fetching
-// each returned ID independently and checking the local decoder and ref flag.
 func (rd *Reader) ByThread(room, root string) ([]Held, error) {
 	var rows []ReadRecord
 	refs := make(map[string]bool)

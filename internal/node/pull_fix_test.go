@@ -1,11 +1,5 @@
 package node
 
-// Tests of the step 5a fix round (an independent review by another model
-// family, kept in the project's working notes, not in this repository, and
-// the coordinator's rulings): release rebuilds, a restored server's
-// catch-up, wire budgets, convergence, response validation, observation
-// order, the textless floor, forked streams and the short first request.
-
 import (
 	"context"
 	"crypto/sha256"
@@ -37,8 +31,6 @@ func pairWithHistory(t *testing.T) (a, b *pnode, net *memNet, room string) {
 	return a, b, net, room
 }
 
-// onDetail runs fn once, at release, the first time a response carrying a
-// page (to a detail request) from x to peer is released.
 func onDetail(x *Exchange, peer string, fn func(room string)) *int {
 	n := 0
 	x.atRelease = func(room, p string, q *PullRequest) {
@@ -50,10 +42,6 @@ func onDetail(x *Exchange, peer string, fn func(room string)) *int {
 	return &n
 }
 
-// ---- item 1: release rebuilds ----
-
-// [RM2] A message withdrawn after the page was built and before it is
-// released does not go out with text: the response is built again.
 func TestAMessageWithdrawnBetweenBuildAndReleaseIsNotSent(t *testing.T) {
 	a, b, net, room := pairWithHistory(t)
 	id := a.send(room, "alice", "secret")
@@ -74,8 +62,6 @@ func TestAMessageWithdrawnBetweenBuildAndReleaseIsNotSent(t *testing.T) {
 	}
 }
 
-// [RM1, M13] An author voided (out of Admitted) after the page was built
-// and before it is released: none of its records go out.
 func TestAnAuthorVoidedBetweenBuildAndReleaseIsNotSent(t *testing.T) {
 	al, bl, room := twoAdmins(t)
 	net := newMemNet()
@@ -117,10 +103,6 @@ func TestAnAuthorVoidedBetweenBuildAndReleaseIsNotSent(t *testing.T) {
 	}
 }
 
-// [RM2] The server leaves the room and joins it again between build and
-// release: nothing built in the old generation is released. Joined again
-// from its creation only, b is no member of the new generation, and
-// membership is checked first (step 5b fix, item 9): not_member.
 func TestALeaveAndRejoinBetweenBuildAndReleaseReleasesNothingOfTheOldGeneration(t *testing.T) {
 	a, b, _, room := pairWithHistory(t)
 	id := a.send(room, "alice", "x")
@@ -143,22 +125,10 @@ func TestALeaveAndRejoinBetweenBuildAndReleaseReleasesNothingOfTheOldGeneration(
 	}
 }
 
-// ---- item 2: a restored server and a requester's admission ----
-
-// junkNode is a valid node id that no machine holds: the id of a key made
-// for it, so that an add naming it can carry its key (S7).
 func junkNode(i int) string {
 	return derive([]byte(fmt.Sprintf("junk node %d", i))).NodeID()
 }
 
-// [T4, 4.5; stated limit] A server that knows the room only as it was
-// before a peer's admission, more than 256 entries ago (restored from an
-// old copy, or asleep), refuses that peer: its entries do not make it a
-// member in one batch. Each refusal goes back to the caller, one request
-// each: the first attempt, then the whole log once (cut at 256 entries),
-// then openings with no entries while nothing changes. The server catches
-// up by pulling the log, in several log.more pages, from a member it
-// knows; the peer's next attempt succeeds.
 func TestARestoredServerPagesTheLogFromAMemberThenServesANewPeer(t *testing.T) {
 	clock := lclock()
 	net := newMemNet()
@@ -169,7 +139,7 @@ func TestARestoredServerPagesTheLogFromAMemberThenServesANewPeer(t *testing.T) {
 	a.change(room, Change{Kind: core.EntryAdd, Target: s.id, Name: "ess", History: true})
 	s.pin(room, a.lnode)
 	s.pull(room, a.lnode)
-	for i := 0; i < 140; i++ { // 280 entries s does not know
+	for i := 0; i < 140; i++ {
 		a.change(room, Change{Kind: core.EntryAdd, Target: junkNode(i), Name: "j", History: true})
 		a.change(room, Change{Kind: core.EntryRemove, Target: junkNode(i)})
 	}
@@ -202,11 +172,6 @@ func TestARestoredServerPagesTheLogFromAMemberThenServesANewPeer(t *testing.T) {
 	n.mustPull(room, s, PullOpts{})
 }
 
-// ---- item 3: wire budgets ----
-
-// [N1] With a small response limit, log entries are cut by bytes as well
-// as count and continued with log.more; every response fits; the logs
-// converge.
 func TestALogBatchIsCutByBytesAndContinued(t *testing.T) {
 	a, b, net, room := pairWithHistory(t)
 	for i := 0; i < 30; i++ {
@@ -231,12 +196,9 @@ func TestALogBatchIsCutByBytesAndContinued(t *testing.T) {
 	}
 }
 
-// [N1; 4.3 item 4] An author whose detail alone cannot fit in a request is
-// left out of the detail requests and counted as too_large; the exchange
-// does not fail.
 func TestAnAuthorWhoseDetailCannotFitIsSkippedAsTooLarge(t *testing.T) {
 	a, b, _, room := pairWithHistory(t)
-	for i := 0; i < 12; i++ { // a stream per start
+	for i := 0; i < 12; i++ {
 		a.send(room, "alice", "x")
 		a.restartP()
 	}
@@ -250,19 +212,13 @@ func TestAnAuthorWhoseDetailCannotFitIsSkippedAsTooLarge(t *testing.T) {
 	}
 }
 
-// ---- item 4: cuts and convergence ----
-
-// [R4, N1] A stream whose next record is refused (dated too far ahead)
-// does not hold back the other streams of the same detail chunk: they are
-// fetched to the end, a page at a time.
 func TestABlockedStreamDoesNotHoldBackTheOthersInItsChunk(t *testing.T) {
 	clock, bclock := lclock(), lclock()
 	net := newMemNet()
 	a := newPNode(t, net, "a", newLNode(t, "a", clock))
 	b := newPNode(t, net, "b", newLNode(t, "b", bclock))
 	room := a.create("team")
-	// The blocked author sorts before a, so its stream comes first in
-	// every page.
+
 	name := ""
 	for i := 0; name == ""; i++ {
 		seed := sha256.Sum256([]byte(fmt.Sprintf("rooms test c%d", i)))
@@ -283,7 +239,7 @@ func TestABlockedStreamDoesNotHoldBackTheOthersInItsChunk(t *testing.T) {
 	for i := 0; i < 4; i++ {
 		ids = append(ids, a.send(room, "alice", "now"))
 	}
-	*clock = clock.Add(30 * time.Hour) // more than 24 h ahead of b
+	*clock = clock.Add(30 * time.Hour)
 	ahead.register("carol")
 	ahead.send(room, "carol", "from the future")
 	for _, r := range ahead.records(room) {
@@ -303,14 +259,12 @@ func TestABlockedStreamDoesNotHoldBackTheOthersInItsChunk(t *testing.T) {
 	}
 }
 
-// [N1] A peer that changes on every round reaches the round cap: counted,
-// not an error.
 func TestReachingTheRoundCapIsCountedNotAnError(t *testing.T) {
 	a, b, net, room := pairWithHistory(t)
 	a.send(room, "alice", "0")
 	net.tamper = func(_, _ string, r *PullResponse) {
 		if r.Detail != nil {
-			a.send(room, "alice", "more") // after the response was built
+			a.send(room, "alice", "more")
 		}
 	}
 	st, err := b.pullFrom(room, a, PullOpts{})
@@ -319,8 +273,6 @@ func TestReachingTheRoundCapIsCountedNotAnError(t *testing.T) {
 	}
 }
 
-// [N1] A response that says more was cut, but whose continuation brings
-// nothing new, ends the exchange quietly, counted as stalled.
 func TestAContinuationThatDoesNotAdvanceEndsQuietly(t *testing.T) {
 	a, b, net, room := pairWithHistory(t)
 	a.send(room, "alice", "x")
@@ -337,10 +289,6 @@ func TestAContinuationThatDoesNotAdvanceEndsQuietly(t *testing.T) {
 	}
 }
 
-// ---- item 5: response validation ----
-
-// [R5, N1] A response that does not fit its request is refused before
-// anything of it is applied.
 func TestAResponseThatDoesNotFitItsRequestIsRefusedBeforeAnythingIsApplied(t *testing.T) {
 	cases := map[string]func(q *PullRequest, r *PullResponse){
 		"page without detail asked": func(q *PullRequest, r *PullResponse) {
@@ -403,9 +351,6 @@ func TestAResponseThatDoesNotFitItsRequestIsRefusedBeforeAnythingIsApplied(t *te
 	}
 }
 
-// [R5] Known positions are written to stream rows only for authors this
-// machine admits: a requester's detail for an author it invents leaves
-// nothing behind.
 func TestKnownPositionsAreNotedOnlyForAdmittedAuthors(t *testing.T) {
 	a, b, _, room := pairWithHistory(t)
 	fake := junkNode(7)
@@ -429,9 +374,6 @@ func TestKnownPositionsAreNotedOnlyForAdmittedAuthors(t *testing.T) {
 	}
 }
 
-// [R5] A record refused is not stored, in a page (on the requester) and
-// in an offer (on the server), and an entry that does not verify admits
-// nobody.
 func TestRefusedRecordsAreNotStoredOnBothPaths(t *testing.T) {
 	a, b, net, room := pairWithHistory(t)
 	a.send(room, "alice", "x")
@@ -440,14 +382,13 @@ func TestRefusedRecordsAreNotStoredOnBothPaths(t *testing.T) {
 	a.mustPull(room, b, PullOpts{})
 	x2 := a.send(room, "alice", "x2")
 	y2 := b.send(room, "bob", "y2")
-	stripped := 0 // records and entries whose signature the tamper spoiled
+	stripped := 0
 	strip := func(ws []json.RawMessage) {
 		stripped += len(ws)
 		for i, w := range ws {
 			var m map[string]any
 			_ = json.Unmarshal(w, &m)
-			// The same signature with one character changed: well formed, and
-			// it does not verify.
+
 			sig := []byte(m["s"].(string))
 			if sig[0] == 'A' {
 				sig[0] = 'B'
@@ -479,7 +420,7 @@ func TestRefusedRecordsAreNotStoredOnBothPaths(t *testing.T) {
 	if stripped == before {
 		t.Fatal("the offer carried no record to spoil")
 	}
-	// The control: the same record, not spoiled, comes in a page of the same pull.
+
 	if _, ok := b.held(room, x2); !ok {
 		t.Fatal("an untampered page of the same pull did not store the record")
 	}
@@ -500,11 +441,6 @@ func (l *tamperLink) Pull(ctx context.Context, peer string, q *PullRequest) (*Pu
 	return l.PullTransport.Pull(ctx, peer, &c)
 }
 
-// ---- item 7: frontier seeding ----
-
-// [U3, R8] An agent's cursor for an author is seeded only once every head
-// the admission names for that author is held; until then the author's
-// streams are held back.
 func TestACursorIsSeededOnlyWhenEveryHeadTheAdmissionNamesIsHeld(t *testing.T) {
 	a, b, room := twoAdmins(t)
 	c := newLNode(t, "c", a.clock)
@@ -522,7 +458,7 @@ func TestACursorIsSeededOnlyWhenEveryHeadTheAdmissionNamesIsHeld(t *testing.T) {
 	a.take(recs[c1])
 	b.take(recs[c1])
 	b.take(recs[c2])
-	// Two admissions of n, concurrent: a names c1 as c's head, b names c2.
+
 	n := newLNode(t, "n", a.clock)
 	a.change(room, Change{Kind: core.EntryAdd, Target: n.id, Name: "en"})
 	b.change(room, Change{Kind: core.EntryAdd, Target: n.id, Name: "en"})
@@ -555,10 +491,6 @@ func TestACursorIsSeededOnlyWhenEveryHeadTheAdmissionNamesIsHeld(t *testing.T) {
 	}
 }
 
-// ---- item 8: observation order ----
-
-// [R5] A response to a request built earlier, applied after one built
-// later, does not replace the later observation.
 func TestAnOlderObservationNeverReplacesALaterOne(t *testing.T) {
 	a, b, _, room := pairWithHistory(t)
 	ctx := context.Background()
@@ -598,11 +530,6 @@ func TestAnOlderObservationNeverReplacesALaterOne(t *testing.T) {
 	}
 }
 
-// ---- item 10: the textless floor ----
-
-// [N1; 4.3] A stream's detail carries the floor x: positions at or below
-// it hold no text and are not wanted; nb and w list only what is above.
-// The digest line includes x.
 func TestStreamDetailCarriesTheTextlessFloor(t *testing.T) {
 	d := streamDetail("e", 9, 0, []int64{1, 2, 3, 5, 7}, []int64{7})
 	if d.X != 3 || !slices.Equal(d.NB, []int64{5, 7}) || !slices.Equal(d.W, []int64{7}) {
@@ -614,7 +541,7 @@ func TestStreamDetailCarriesTheTextlessFloor(t *testing.T) {
 	if w := streamDetail("e", 4, 0, []int64{1, 2}, []int64{1}); w.X != 0 || !slices.Equal(w.NB, []int64{1, 2}) {
 		t.Fatalf("wanted first: %+v", w)
 	}
-	// The store gives a run of positions from 1 as a floor: the same details.
+
 	for _, c := range []struct {
 		floor        int64
 		noBody, want []int64
@@ -645,13 +572,6 @@ func TestStreamDetailCarriesTheTextlessFloor(t *testing.T) {
 	}
 }
 
-// ---- item 11: forked streams (known gap) ----
-
-// Known gap (stated limit, step 5a fix item 11): two records by one
-// author at one position, which only a faulty or dishonest author machine
-// writes (a restore starts a new stream), look equal in digests: two
-// holders of different branches see equal summaries, exchange nothing,
-// and each reports the other as holding its own record.
 func TestKnownGapForkedStreamsLookEqualAndGiveAWrongCopyReport(t *testing.T) {
 	clock := lclock()
 	net := newMemNet()
@@ -674,7 +594,7 @@ func TestKnownGapForkedStreamsLookEqualAndGiveAWrongCopyReport(t *testing.T) {
 		}
 		b.take(r)
 		f := r.Fields()
-		f.Text = "branch two" // the same position, signed again: a fork
+		f.Text = "branch two"
 		fr, err := core.NewRecord(a1.key, f)
 		if err != nil {
 			t.Fatal(err)
@@ -705,10 +625,6 @@ func TestKnownGapForkedStreamsLookEqualAndGiveAWrongCopyReport(t *testing.T) {
 	}
 }
 
-// ---- second round, B: sum, seen and the digests answer ----
-
-// [R5] A server that answers same wrongly cannot make the requester store
-// or drop anything; at worst it delays it until the next exchange.
 func TestAWrongSameCannotMakeTheRequesterStoreOrDropAnything(t *testing.T) {
 	a, b, net, room := twoSynced(t)
 	id := a.send(room, "alice", "new")
@@ -731,9 +647,6 @@ func TestAWrongSameCannotMakeTheRequesterStoreOrDropAnything(t *testing.T) {
 	}
 }
 
-// newcomerPair is a full member a and n, admitted without history after a
-// wrote: n holds headers where a holds text, so their summaries differ for
-// ever, for a legitimate reason.
 func newcomerPair(t *testing.T) (a, n *pnode, net *memNet, room string) {
 	t.Helper()
 	clock := lclock()
@@ -750,15 +663,10 @@ func newcomerPair(t *testing.T) (a, n *pnode, net *memNet, room string) {
 	return a, n, net, room
 }
 
-// [R5, N1] A newcomer without history and a full member, after one round
-// that stores nothing, exchange only same answers (to seen), in one small
-// request each way, until either side stores something: a new record on
-// the server changes its sum; one on the requester changes the
-// requester's, so it drops seen.
 func TestANewcomerAndAFullMemberAreIdleAfterOneFruitlessRound(t *testing.T) {
 	a, n, net, room := newcomerPair(t)
-	n.mustPull(room, a, PullOpts{}) // takes the headers
-	n.mustPull(room, a, PullOpts{}) // a round that stores nothing
+	n.mustPull(room, a, PullOpts{})
+	n.mustPull(room, a, PullOpts{})
 	a.mustPull(room, n, PullOpts{})
 	for i := 0; i < 2; i++ {
 		for _, c := range [][2]*pnode{{n, a}, {a, n}} {
@@ -787,8 +695,6 @@ func TestANewcomerAndAFullMemberAreIdleAfterOneFruitlessRound(t *testing.T) {
 	}
 }
 
-// [R5] A seen that is stale (the server changed since) gets the digests
-// answer, and the round goes on as without it.
 func TestAStaleSeenGetsTheDigestsAnswer(t *testing.T) {
 	a, n, net, room := newcomerPair(t)
 	n.mustPull(room, a, PullOpts{})
@@ -802,10 +708,6 @@ func TestAStaleSeenGetsTheDigestsAnswer(t *testing.T) {
 	}
 }
 
-// ---- second round, A: a not_member refusal carries nothing ----
-
-// [T4] The 403 to a room not carried here, to a peer never a member and to
-// a removed one are the same bytes.
 func TestTheThreeNotMemberRefusalsAreTheSameBytes(t *testing.T) {
 	a, b, _, room := pairWithHistory(t)
 	c := newLNode(t, "c", a.clock)
@@ -833,7 +735,6 @@ func TestTheThreeNotMemberRefusalsAreTheSameBytes(t *testing.T) {
 	}
 }
 
-// snapshot copies n's store, to put it back later with restoreFrom.
 func snapshot(t *testing.T, n *pnode) string {
 	t.Helper()
 	n.st.Close()
@@ -865,10 +766,6 @@ func restoreFrom(t *testing.T, n *pnode, copyPath string) {
 	n.restartP()
 }
 
-// [T4, 4.5] A server restored to before the requester's admission, with
-// few entries missing: the first request is refused (its entries start
-// where the requester last saw the server), the requester forgets that,
-// and its next attempt, carrying the whole log, makes it a member there.
 func TestAServerRestoredWithFewEntriesMissingIsHealedByOneResend(t *testing.T) {
 	clock := lclock()
 	net := newMemNet()
@@ -887,7 +784,7 @@ func TestAServerRestoredWithFewEntriesMissingIsHealedByOneResend(t *testing.T) {
 	n.pin(room, a.lnode)
 	n.pull(room, a.lnode)
 	s.pull(room, a.lnode)
-	n.mustPull(room, s, PullOpts{}) // n has seen s's log as it is now
+	n.mustPull(room, s, PullOpts{})
 	restoreFrom(t, s, old)
 	_, err := n.pullFrom(room, s, PullOpts{})
 	if !isNotMember(err) {

@@ -1,16 +1,11 @@
 package store
 
-// Tests of the second review of D62: one peer's report cannot erase the
-// gap hint another peer's report set.
-
 import (
 	"fmt"
 	"testing"
 	"time"
 )
 
-// observeAuthor stores peer's whole report of author, its detail and its
-// hints, in one exchange, as node.observe does.
 func observeAuthor(t *testing.T, s *Store, peer, author string, known map[string]int64, at time.Time) {
 	t.Helper()
 	detail := []StreamDetail{}
@@ -21,11 +16,6 @@ func observeAuthor(t *testing.T, s *Store, peer, author string, known map[string
 		map[string]map[string]int64{author: known}, at)
 }
 
-// A hostile peer reported a higher known position on a stream an honest
-// peer had reported, which made it the hint's setter, and then left the
-// stream out of its next report, which deleted the honest peer's hint
-// with it. Its next report now falls back to the honest peer's last
-// report, whether it drops the stream, lowers it, or leaves the author out.
 func TestAPeerThatRaisesAndThenDropsAnotherPeersHintLeavesThatPeersReport(t *testing.T) {
 	s, _ := openTest(t)
 	author, honest, hostile := nodeOf(testKey("a")), nodeOf(testKey("honest")), nodeOf(testKey("hostile"))
@@ -50,16 +40,13 @@ func TestAPeerThatRaisesAndThenDropsAnotherPeersHintLeavesThatPeersReport(t *tes
 	if ss := streamsOf(t, s); len(ss) != 1 || ss[0].Known != 5 {
 		t.Fatalf("after a whole report without the author: %+v, want known 5", ss)
 	}
-	// The honest peer's own report still lowers and drops it.
+
 	observeAuthor(t, s, honest, author, map[string]int64{}, t0.Add(7*time.Minute))
 	if ss := streamsOf(t, s); len(ss) != 0 {
 		t.Fatalf("after the honest peer stopped naming the stream: %+v, want none", ss)
 	}
 }
 
-// The honest case: when no other peer reports the stream, the peer whose
-// report set a hint still lowers it and drops it, as before, and a hint
-// another peer set stays.
 func TestAHintNoOtherPeerReportsIsStillLoweredAndDroppedByItsPeer(t *testing.T) {
 	s, _ := openTest(t)
 	author, p1, p2 := nodeOf(testKey("a")), nodeOf(testKey("p1")), nodeOf(testKey("p2"))

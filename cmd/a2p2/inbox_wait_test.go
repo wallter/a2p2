@@ -13,8 +13,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// D117: inbox --after, --from, --first, --thread with --wait, and exit status 3.
-
 type waitWorld struct {
 	d             *daemonForCLI
 	alice, carol  string
@@ -22,8 +20,6 @@ type waitWorld struct {
 	bobID, rootID string
 }
 
-// world makes a daemon whose step runs before each inbox call, with bob,
-// alice and carol registered on the surface. bob's root message is rootID.
 func world(t *testing.T, step func(w *waitWorld, x inboxStep)) *waitWorld {
 	t.Helper()
 	shortTurns(t, 100*time.Millisecond, 10*time.Millisecond, time.Second)
@@ -176,7 +172,7 @@ func TestPeekWaitAfterSkipsOldUnreadAndEndsOnNewMail(t *testing.T) {
 	if err != nil || !strings.Contains(out, "fresh news") || strings.Contains(out, "stale news") {
 		t.Fatalf("%q %v", out, err)
 	}
-	// Nothing was confirmed: both are still unread.
+
 	out, _, _ = w.d.run(t, false, "", "inbox", "--as", "bob", "--peek")
 	if !strings.Contains(out, "stale news") || !strings.Contains(out, "fresh news") {
 		t.Fatalf("unread: %q", out)
@@ -205,7 +201,7 @@ func TestFromAndFirstWaitDoesNotEndOnAMessageTheyReject(t *testing.T) {
 	if err != nil || !strings.Contains(out, "the right one") || strings.Contains(out, "wrong author") || strings.Contains(out, "still going") {
 		t.Fatalf("%q %v", out, err)
 	}
-	// Filters that match nothing within the wait: exit 3.
+
 	out, _, err = w.d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--wait", "1", "--first", "BLOCKED")
 	if !errors.Is(err, errWaitRanOut) || !strings.Contains(out, "no matching unread messages") {
 		t.Fatalf("%q %v", out, err)
@@ -215,7 +211,7 @@ func TestFromAndFirstWaitDoesNotEndOnAMessageTheyReject(t *testing.T) {
 func TestThreadWaitEndsOnAReplyAndPrintsTheThread(t *testing.T) {
 	w := world(t, func(w *waitWorld, x inboxStep) {
 		if x.n == 2 {
-			w.reply(t, "alice", "the answer", "carol") // not for bob: not unread
+			w.reply(t, "alice", "the answer", "carol")
 		}
 	})
 	out, _, err := w.d.run(t, false, "", "inbox", "--as", "bob", "--thread", w.rootID, "--wait", "30")
@@ -251,7 +247,7 @@ func TestThreadWaitJSONAddsOtherUnreadAndTimesOutWithExitThree(t *testing.T) {
 	if err != nil || json.Unmarshal([]byte(out), &got) != nil || string(got["other_unread"]) != "1" || got["entries"] == nil {
 		t.Fatalf("%q %v", out, err)
 	}
-	// Nothing new now: the thread wait runs out.
+
 	if _, _, err := w.d.run(t, false, "", "inbox", "--as", "carol"); err != nil {
 		t.Fatal(err)
 	}
@@ -270,14 +266,11 @@ func TestThreadWaitAfterStillPrintsTheWholeThread(t *testing.T) {
 	}
 }
 
-// A reply commits during the first blocking call and the daemon restarts
-// before it answers: the retry still measures from the baseline taken
-// before that call, reports the reply and exits 0.
 func TestThreadWaitStillSeesAReplyCommittedWhileTheDaemonRestarted(t *testing.T) {
 	w := world(t, func(w *waitWorld, x inboxStep) {
-		if x.n == 2 { // the first blocking call
+		if x.n == 2 {
 			w.reply(t, "alice", "committed just before the restart", "carol")
-			panic(http.ErrAbortHandler) // its answer never arrives
+			panic(http.ErrAbortHandler)
 		}
 	})
 	out, _, err := w.d.run(t, false, "", "inbox", "--as", "bob", "--thread", w.rootID, "--wait", "3600")
@@ -289,7 +282,7 @@ func TestThreadWaitStillSeesAReplyCommittedWhileTheDaemonRestarted(t *testing.T)
 func TestOldOtherUnreadMailDoesNotEndAThreadWaitAndItTimesOutWithExitThree(t *testing.T) {
 	w := world(t, nil)
 	w.sendTo(t, inboxStep{}, "carol", "waiting before the command", "bob")
-	for range 2 { // every run, not only the first
+	for range 2 {
 		out, _, err := w.d.run(t, false, "", "inbox", "--as", "bob", "--thread", w.rootID, "--wait", "1")
 		if !errors.Is(err, errWaitRanOut) || exitCode(err) != 3 || !strings.Contains(out, "nothing new") {
 			t.Fatalf("%q %v", out, err)
@@ -323,7 +316,6 @@ func TestAReplyEndsAThreadWaitWhileOldUnreadMailExists(t *testing.T) {
 	}
 }
 
-// A thread continuation uses thread order and never advances unread mail.
 func TestImmediateThreadContinuesAfterMessageWithoutConfirmingMail(t *testing.T) {
 	w := world(t, nil)
 	w.reply(t, "alice", "first answer")

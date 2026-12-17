@@ -17,14 +17,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Tests for the fourth review of attachments (fix-files-a4): each fails
-// without its fix.
-
-// TestApprovalForEveryoneBindsTheMemberSetNotItsSize (L2): a send to
-// everyone is approved for the set of members when the agent asked. One
-// member removed and another admitted before approval keeps the count and
-// changes the set: nothing is sent and the request ends terms_changed.
-// Requirements: L1, P3
 func TestApprovalForEveryoneBindsTheMemberSetNotItsSize(t *testing.T) {
 	ns := filesNet(t, "a", "b", "c", "d")
 	a, c, d := ns[0], ns[2], ns[3]
@@ -54,8 +46,6 @@ func TestApprovalForEveryoneBindsTheMemberSetNotItsSize(t *testing.T) {
 	}
 }
 
-// unnamedBlobs lists the files under n's blobs/<room>/ that no row holds,
-// and the room's usage.
 func unnamedBlobs(t *testing.T, n *fnode, room string) ([]string, int64) {
 	t.Helper()
 	ents, err := os.ReadDir(filepath.Join(n.st.FileRoot(), "blobs", room))
@@ -88,11 +78,6 @@ func stagingLeft(t *testing.T, n *fnode) int {
 	return len(ents)
 }
 
-// TestASendWhoseRecordCannotBeWrittenStagesAndCopiesNothing (L3, the
-// review's scenario scaled down): text over the record limit with four
-// files is refused when asked, before a byte is staged, ten times over;
-// nothing is left and nothing counts against the budget.
-// Requirements: L1, F7
 func TestASendWhoseRecordCannotBeWrittenStagesAndCopiesNothing(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
@@ -118,11 +103,6 @@ func TestASendWhoseRecordCannotBeWrittenStagesAndCopiesNothing(t *testing.T) {
 	}
 }
 
-// TestAnApprovalWhoseRecordCannotBeWrittenCopiesNothing (L3): a request
-// already raised whose record cannot be written (staged directly, as a
-// request raised before the rule) fails at approval before any byte is
-// copied into place.
-// Requirements: L1, F7
 func TestAnApprovalWhoseRecordCannotBeWrittenCopiesNothing(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
@@ -174,26 +154,19 @@ func TestAnApprovalWhoseRecordCannotBeWrittenCopiesNothing(t *testing.T) {
 	}
 }
 
-// TestAPublicationThatFailsAfterItsBytesArePlacedLeavesNoBlob (L3): the
-// last of four staged files changes after approval began, so the
-// publication fails after the manifest and three files were put in place;
-// the blobs it wrote go in the same step and nothing counts against the
-// budget, ten times over. (An expired request no longer gets this far: it
-// is refused before a byte is copied [F3].)
-// Requirements: L1, F7
 func TestAPublicationThatFailsAfterItsBytesArePlacedLeavesNoBlob(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
 	room := fileRoom(t, a, ns[1])
 	ctx := context.Background()
-	var last string // the staged path of the request's last file
+	var last string
 	testHook = func(p string) error {
 		if p == "files:publish" {
 			b, err := os.ReadFile(last)
 			if err != nil {
 				return err
 			}
-			_ = os.WriteFile(last, []byte(strings.ToUpper(string(b))), 0o600) // the same size, other bytes
+			_ = os.WriteFile(last, []byte(strings.ToUpper(string(b))), 0o600)
 		}
 		return nil
 	}
@@ -221,11 +194,6 @@ func TestAPublicationThatFailsAfterItsBytesArePlacedLeavesNoBlob(t *testing.T) {
 	}
 }
 
-// TestAReplacementsEligibilityIsDecidedByTheClockInsideThePublication
-// (W3): the replaced version's text is live when approval begins and
-// expires before the publishing transaction reads the clock; nothing is
-// published.
-// Requirements: L1, F8
 func TestAReplacementsEligibilityIsDecidedByTheClockInsideThePublication(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
@@ -243,7 +211,7 @@ func TestAReplacementsEligibilityIsDecidedByTheClockInsideThePublication(t *test
 	var once atomic.Bool
 	testHook = func(p string) error {
 		if p == "files:replaceable" && once.CompareAndSwap(false, true) {
-			*a.clock = a.clock.Add(2 * time.Hour) // the replaced text is past retention
+			*a.clock = a.clock.Add(2 * time.Hour)
 		}
 		return nil
 	}
@@ -257,10 +225,6 @@ func TestAReplacementsEligibilityIsDecidedByTheClockInsideThePublication(t *test
 	}
 }
 
-// TestAWantThatEndsWhileItsAnswerWaitsForTheDatabaseIsNotAdvertised (W4):
-// time passes while choosing the wants waits for its transaction; the
-// clock read inside it ends the want's life.
-// Requirements: F9
 func TestAWantThatEndsWhileItsAnswerWaitsForTheDatabaseIsNotAdvertised(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -286,10 +250,6 @@ func TestAWantThatEndsWhileItsAnswerWaitsForTheDatabaseIsNotAdvertised(t *testin
 	}
 }
 
-// TestAFormerHoldersNotYetDoesNotKeepAFetchComing (W5): C answered "not
-// yet" and was then removed; the author answers not held. The fetch is
-// unavailable, not coming, and C's answer is not shown.
-// Requirements: F9
 func TestAFormerHoldersNotYetDoesNotKeepAFetchComing(t *testing.T) {
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
@@ -320,8 +280,6 @@ func TestAFormerHoldersNotYetDoesNotKeepAFetchComing(t *testing.T) {
 	}
 }
 
-// beforeGet is a file link that runs before, once, ahead of the first GET
-// to peer, and answers that GET not held.
 type beforeGet struct {
 	memFileLink
 	peer   string
@@ -340,11 +298,6 @@ func (l *beforeGet) GetFile(ctx context.Context, peer string, q FileGet) (*FileR
 	return l.memFileLink.GetFile(ctx, peer, q)
 }
 
-// TestAMemberRemovedWhileAnEarlierCandidateIsAskedIsNeverAsked (L1 a): B
-// fetches with the author, then C, as candidates. While the author is
-// being asked, C's removal commits at B; the author answers not held. No
-// request naming the hash reaches C.
-// Requirements: L1, F2
 func TestAMemberRemovedWhileAnEarlierCandidateIsAskedIsNeverAsked(t *testing.T) {
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
@@ -375,11 +328,6 @@ func TestAMemberRemovedWhileAnEarlierCandidateIsAskedIsNeverAsked(t *testing.T) 
 	}
 }
 
-// TestAGetBetweenARemovalsCommitAndItsPublicationIsRefused (L1 b): a GET
-// from B arrives at A after B's removal has committed at A and before A's
-// membership in memory is updated. It is refused: a lease is never taken
-// against membership older than the database.
-// Requirements: L1, T3
 func TestAGetBetweenARemovalsCommitAndItsPublicationIsRefused(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -404,7 +352,7 @@ func TestAGetBetweenARemovalsCommitAndItsPublicationIsRefused(t *testing.T) {
 				fs.Body.Close()
 				out <- got{served: err == nil, err: err}
 			}()
-			time.Sleep(100 * time.Millisecond) // the GET runs in the window
+			time.Sleep(100 * time.Millisecond)
 		}
 		return nil
 	}

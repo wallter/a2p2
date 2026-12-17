@@ -15,12 +15,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// A signed answer read before a leave never pins the room afterwards:
-// the room is pinned and left between the joiner's reading of the answer
-// and its pin, and the pin, which checks the join and the generation in
-// its own write, refuses.
-//
-// Requirements: T3; second review blocker 1
 func TestJoinSignedAnswerReadBeforeALeaveNeverPins(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -35,7 +29,7 @@ func TestJoinSignedAnswerReadBeforeALeaveNeverPins(t *testing.T) {
 	testHook = func(p string) error {
 		if p == "join:pin" {
 			testHook = nil
-			b.pin(room, a) // another path pins it, and the person leaves
+			b.pin(room, a)
 			if err := b.r.Leave(context.Background(), room); err != nil {
 				t.Error(err)
 			}
@@ -49,13 +43,6 @@ func TestJoinSignedAnswerReadBeforeALeaveNeverPins(t *testing.T) {
 	}
 }
 
-// A preview has an identifier over everything it showed; accept carries
-// it, and fails unless it is the preview stored here, which a later
-// preview of an approved invite does not replace. On the wire, an accept
-// whose terms are not what the server last showed that key is revoked,
-// and an accept for an invite never opened is refused.
-//
-// Requirements: T3, P3; second review blocker 2
 func TestJoinAcceptNeedsTheApprovedPreviewIdentifier(t *testing.T) {
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
@@ -73,7 +60,7 @@ func TestJoinAcceptNeedsTheApprovedPreviewIdentifier(t *testing.T) {
 	if p1.ID == "" || p1.ID != previewID(p1) {
 		t.Fatalf("preview id: %+v", p1)
 	}
-	a.change(room, Change{Kind: core.EntryAdmin, Target: b.id}) // what the next preview shows changes
+	a.change(room, Change{Kind: core.EntryAdmin, Target: b.id})
 	p2 := b.preview(j, tok)
 	if p2.ID == p1.ID || p2.Role != RoleAdmin {
 		t.Fatalf("second preview: %+v", p2)
@@ -105,11 +92,6 @@ func TestJoinAcceptNeedsTheApprovedPreviewIdentifier(t *testing.T) {
 	}
 }
 
-// The log is the truth: a promotion that lands between the approval and
-// the joiner's fetch is reported as the role the joiner's own state shows,
-// with a note, not as a failed join.
-//
-// Requirements: T3; second review blocker 3
 func TestJoinReportsTheRoleItsOwnLogShows(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -129,7 +111,6 @@ func TestJoinReportsTheRoleItsOwnLogShows(t *testing.T) {
 	sameState(t, "a and b", a.state(room), b.state(room))
 }
 
-// heldWires signs n entries by a that wait for an entry nobody has.
 func heldWires(t *testing.T, a *lnode, room string, from, n int) [][]byte {
 	t.Helper()
 	var out [][]byte
@@ -145,11 +126,6 @@ func heldWires(t *testing.T, a *lnode, room string, from, n int) [][]byte {
 	return out
 }
 
-// Paging carries a position allocated once per stored entry: an earlier
-// held row evicted between pages skips nothing, every answer's next is
-// the joiner's next after, and the joiner ends with every accepted head.
-//
-// Requirements: T3; second review blocker 4 and note (paging across an eviction)
 func TestJoinPagingContinuesAcrossAnEvictedHeldRow(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -166,8 +142,8 @@ func TestJoinPagingContinuesAcrossAnEvictedHeldRow(t *testing.T) {
 			ws = ws[k:]
 		}
 	}
-	receive(heldWires(t, a, room, 0, 1)) // the oldest held row, early in the log
-	receive(signChain(t, a, room, 300))  // accepted, across the page boundary
+	receive(heldWires(t, a, room, 0, 1))
+	receive(signChain(t, a, room, 300))
 	tok := a.invite(room, RoleMember, false)
 	var nexts, afters []int64
 	var once sync.Once
@@ -177,7 +153,7 @@ func TestJoinPagingContinuesAcrossAnEvictedHeldRow(t *testing.T) {
 			var a2 JoinAnswer
 			_ = jsonDecode(rp.Body, &a2)
 			nexts = append(nexts, a2.Next)
-			once.Do(func() { receive(heldWires(t, a, room, 1, 1024)) }) // evicts the oldest held row
+			once.Do(func() { receive(heldWires(t, a, room, 1, 1024)) })
 		}
 		return rp, nil
 	}})
@@ -211,10 +187,6 @@ func mustID(t *testing.T, w []byte) string {
 	return e.ID()
 }
 
-// Propose refuses to admit a machine that is not a member: admission goes
-// through the invite path. Promoting and removing members are unchanged.
-//
-// Requirements: T3, P3; second review blocker 5
 func TestProposeRefusesAdmissionWithoutAnInvite(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -237,10 +209,6 @@ func TestProposeRefusesAdmissionWithoutAnInvite(t *testing.T) {
 	}
 }
 
-// The clock that judges an invite's expiry is read inside the write, for
-// accept and for approval, not when the handler started.
-//
-// Requirements: T3; second review should-fix 6
 func TestJoinExpiryClockIsReadInsideTheWrite(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -254,7 +222,7 @@ func TestJoinExpiryClockIsReadInsideTheWrite(t *testing.T) {
 		t.Fatalf("open: %d", rp.Status)
 	}
 	terms := previewID(answerToPreview(t, p))
-	// The accept waits for the room; meanwhile the invite expires.
+
 	testHook = func(p string) error {
 		if p == "join:accept" {
 			*clock = clock.Add(JoinInviteTTL)
@@ -281,11 +249,6 @@ func answerToPreview(t *testing.T, a JoinAnswer) Preview {
 	return p
 }
 
-// While a source's budget for polls naming unknown invites is spent, a
-// poll naming an invite not held here is told to wait, and a poll naming
-// one held here is still answered: the lookup comes first.
-//
-// Requirements: T3; second review should-fix 7
 func TestJoinUnknownPollBudgetRefusesOnlyInvitesNotHeld(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -310,11 +273,6 @@ func TestJoinUnknownPollBudgetRefusesOnlyInvitesNotHeld(t *testing.T) {
 	}
 }
 
-// A poll that comes back after the room was left reports the join ended;
-// the request list shows an invite request's deadline; confirming one
-// whose invite expired returns failed with the recorded reason.
-//
-// Requirements: T3; second review should-fix 8
 func TestJoinStaleViewsReportWhatIsRecorded(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -344,7 +302,7 @@ func TestJoinStaleViewsReportWhatIsRecorded(t *testing.T) {
 		t.Fatalf("requests: %+v %v", qs, err)
 	}
 	*clock = clock.Add(JoinInviteTTL)
-	if _, err := a.r.Requests(ctx); err != nil { // records the expiry
+	if _, err := a.r.Requests(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if cf, err := a.r.Confirm(ctx, qs[0].ID, true, ConfirmOpts{}); err != nil || cf.State != store.RequestFailed || cf.Reason != store.ReasonInviteExpired {
@@ -352,10 +310,6 @@ func TestJoinStaleViewsReportWhatIsRecorded(t *testing.T) {
 	}
 }
 
-// Two accepts contend for the last request slot: one is accepted, the
-// other is told the queue is full, with Retry-After.
-//
-// Requirements: T3; second review note (contention for the last slot)
 func TestJoinConcurrentAcceptsForTheLastRequestSlot(t *testing.T) {
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
@@ -391,13 +345,6 @@ func TestJoinConcurrentAcceptsForTheLastRequestSlot(t *testing.T) {
 	}
 }
 
-// Bootstrap with default-role invites, in both confirmation orders: with
-// one admin, two waiting admin joins race; the first confirmed wins, the
-// other fails because the admin count changed, and its fresh invite
-// produces an add and a promotion that the second admin's confirmation
-// completes, giving three admins.
-//
-// Requirements: T3, T9; second review note (both orders)
 func TestJoinBootstrapRaceInBothConfirmationOrders(t *testing.T) {
 	for _, first := range []string{"b", "c"} {
 		t.Run(first+" first", func(t *testing.T) {
@@ -442,7 +389,7 @@ func TestJoinBootstrapRaceInBothConfirmationOrders(t *testing.T) {
 			}
 			a.confirm(q.ID)
 			win.pull(room, a)
-			win.confirm(win.onlyRequest(room).ID) // the second admin's confirmation
+			win.confirm(win.onlyRequest(room).ID)
 			a.pull(room, win)
 			os := lose.resume(jl, time.Minute)
 			if len(os) != 1 || os[0].State != JoinStateSigned {

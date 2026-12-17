@@ -19,8 +19,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// D125. Observe an existing mailbox through the same read as whoami.
-// Neither a human check nor a script should register or touch the agent.
 func TestStatusAgentShowsWaitAndUnreadWithoutActingAsTheAgent(t *testing.T) {
 	var identities, statuses atomic.Int32
 	d := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
@@ -48,7 +46,7 @@ func TestStatusAgentShowsWaitAndUnreadWithoutActingAsTheAgent(t *testing.T) {
 	if _, err := d.s.Send(t.Context(), node.SendInput{Agent: sender.ID, Room: "team", Text: "private message", To: []string{a.ID}}); err != nil {
 		t.Fatal(err)
 	}
-	// Once listed, an entry stays unread even if the level changes.
+
 	if _, err := d.s.Inbox(t.Context(), a.ID, "team", node.InboxOpts{}); err != nil {
 		t.Fatal(err)
 	}
@@ -250,8 +248,6 @@ func TestStatusAgentRejectsAmbiguousLookups(t *testing.T) {
 	}
 }
 
-// Old v2 daemons either lack identity, or ignore label and reject
-// the empty agent ID. Never retry as the observed agent.
 func TestStatusAgentRecognizesOlderDaemonsWithoutHidingOtherRefusals(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
@@ -361,7 +357,6 @@ func TestAgentStatusNeverStartsADaemon(t *testing.T) {
 	}
 }
 
-// A refused output stream can return the same errno as a stopped daemon.
 type refusedStatusOutput struct{}
 
 func (refusedStatusOutput) Write([]byte) (int, error) { return 0, syscall.ECONNREFUSED }

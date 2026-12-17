@@ -5,9 +5,6 @@ import (
 	"testing"
 )
 
-// Membership changes, with each machine acting on its own view.
-
-// learnAll tells every machine every change.
 func learnAll(w *World) {
 	for _, id := range w.order {
 		if w.Machine(id).Gone {
@@ -24,7 +21,6 @@ func holdsText(w *World, m MachineID, id RecordID) bool {
 	return h != nil && h.dropped == Live
 }
 
-// Rule 1. Requirements: T5, D2 (records count by authorship, not by who relays them)
 func TestMessageOfARemovedAuthorReachesAMachineThatNeverMetItMarked(t *testing.T) {
 	w := room("A", "B", "C")
 	m := must(w.Send("A", "a", Msg{Body: "before"}))
@@ -42,14 +38,13 @@ func TestMessageOfARemovedAuthorReachesAMachineThatNeverMetItMarked(t *testing.T
 	}
 }
 
-// Rule 1. Requirements: T5, D6
 func TestWithdrawWrittenBeforeRemovalAndArrivingAfterStillWorks(t *testing.T) {
 	w := room("A", "B", "C")
 	m := send(t, w, "A", "B", "oops")
 	pull(t, w, "B", "A")
 	wantTexts(t, read(t, w, "B"), "shown:oops")
 	must(w.Withdraw("A", "a", m))
-	pull(t, w, "C", "A") // only C has the withdraw
+	pull(t, w, "C", "A")
 	must(0, w.Remove("A", "C"))
 	learnAll(w)
 	pull(t, w, "B", "C")
@@ -62,11 +57,10 @@ func TestWithdrawWrittenBeforeRemovalAndArrivingAfterStillWorks(t *testing.T) {
 	}
 }
 
-// Rule 1. Requirements: T5
 func TestRecordWrittenAfterRemovalReachesNoHonestMemberButARelayedCopyIsKeptMarked(t *testing.T) {
 	w := room("A", "B", "C")
 	must(0, w.Remove("A", "C"))
-	// B has not heard: A is still a member to it.
+
 	after := must(w.Send("A", "a", Msg{Body: "after"}))
 	for _, m := range []MachineID{"C"} {
 		if _, err := w.Pull(m, "A", PullOpt{}); !errors.Is(err, ErrNotAllow) {
@@ -76,8 +70,8 @@ func TestRecordWrittenAfterRemovalReachesNoHonestMemberButARelayedCopyIsKeptMark
 			t.Fatalf("A pulled from %s, which knows: %v", m, err)
 		}
 	}
-	pull(t, w, "B", "A") // B still trusts A
-	pull(t, w, "C", "B") // C trusts B: the record is A's, and A was a member
+	pull(t, w, "B", "A")
+	pull(t, w, "C", "B")
 	if !holdsText(w, "C", after) {
 		t.Fatal("C refused a record relayed by a member")
 	}
@@ -85,7 +79,7 @@ func TestRecordWrittenAfterRemovalReachesNoHonestMemberButARelayedCopyIsKeptMark
 	if len(es) != 1 || !es[0].AuthorRemoved {
 		t.Fatalf("C shown %+v, want it marked author removed", es)
 	}
-	// Once everyone knows, a later record reaches nobody.
+
 	learnAll(w)
 	late := must(w.Send("A", "a", Msg{Body: "later"}))
 	for _, m := range []MachineID{"B", "C"} {
@@ -97,7 +91,6 @@ func TestRecordWrittenAfterRemovalReachesNoHonestMemberButARelayedCopyIsKeptMark
 	}
 }
 
-// Rule 1. Requirements: T1, T3
 func TestVoidedAdmissionHidesAndDropsItsRecordsAndTellsReadersWhoSawThem(t *testing.T) {
 	w := room("A", "B", "C")
 	must(w.Admit("D", "A", true, "d"))
@@ -106,7 +99,7 @@ func TestVoidedAdmissionHidesAndDropsItsRecordsAndTellsReadersWhoSawThem(t *test
 	pull(t, w, "C", "D")
 	wantTexts(t, read(t, w, "B"), "shown:from d")
 	must(0, w.VoidAdmission("D", "A"))
-	// C has not heard yet; A refuses D's records even when a member relays them.
+
 	if r := pull(t, w, "A", "C"); r.Stored != 0 || w.Machine("A").get(m) != nil {
 		t.Fatalf("A stored a voided author's record: %+v", r)
 	}
@@ -125,12 +118,11 @@ func TestVoidedAdmissionHidesAndDropsItsRecordsAndTellsReadersWhoSawThem(t *test
 	}
 }
 
-// Rule 2: the stated limit. Requirements: T5
 func TestStaleViewHandsTextToARemovedMachineUntilTheServerLearns(t *testing.T) {
 	w := room("A", "B", "C")
 	must(0, w.Remove("B", "C"))
 	m1 := send(t, w, "A", "B", "one")
-	r := pull(t, w, "B", "A") // A has not heard
+	r := pull(t, w, "B", "A")
 	if len(r.TextTo) != 1 || !holdsText(w, "B", m1) {
 		t.Fatalf("want the limit shown: A hands B text before it learns, got %+v", r)
 	}
@@ -144,7 +136,6 @@ func TestStaleViewHandsTextToARemovedMachineUntilTheServerLearns(t *testing.T) {
 	}
 }
 
-// Rule 2. Requirements: T5
 func TestHeldResponseIsNotReleasedToAPeerRemovedWhileItWaited(t *testing.T) {
 	w := room("A", "B", "C")
 	m := send(t, w, "A", "B", "waiting")
@@ -159,13 +150,12 @@ func TestHeldResponseIsNotReleasedToAPeerRemovedWhileItWaited(t *testing.T) {
 	}
 }
 
-// Rule 2. Requirements: T3, U3
 func TestNoHistoryNewcomerIsNeverHandedEarlierTextIncludingThroughAnOffer(t *testing.T) {
 	w := room("A", "B", "C")
 	old := send(t, w, "A", "B", "old")
 	pull(t, w, "B", "A")
 	must(w.Admit("D", "A", false, "d"))
-	pull(t, w, "B", "D") // B now has D's summary: nothing
+	pull(t, w, "B", "D")
 	r := must(w.Pull("B", "D", PullOpt{Offer: true}))
 	if r.OfferStored != 1 || len(r.TextFrom) != 0 {
 		t.Fatalf("offer to D: %+v; want the header only", r)
@@ -180,15 +170,13 @@ func TestNoHistoryNewcomerIsNeverHandedEarlierTextIncludingThroughAnOffer(t *tes
 	}
 }
 
-// Rule 2. Requirements: T3
 func TestTwoGrantsThatDifferOnHistoryTheMoreRestrictiveApplies(t *testing.T) {
 	w := room("A", "B", "C")
 	old := must(w.Send("A", "a", Msg{Body: "old"}))
 	pull(t, w, "B", "A")
 	must(w.Grant("D", "A", true, "d"))
 	must(w.Grant("D", "B", false))
-	// A knows only its own grant, with history: it hands the text over, and
-	// D, which knows both, does not keep it.
+
 	r := pull(t, w, "D", "A")
 	if len(r.TextTo) != 1 || holdsText(w, "D", old) {
 		t.Fatalf("D got %+v and kept text %v", r, holdsText(w, "D", old))
@@ -197,21 +185,20 @@ func TestTwoGrantsThatDifferOnHistoryTheMoreRestrictiveApplies(t *testing.T) {
 	if a := w.Machine("A").st.view.adm["D"]; a.History || a.Heads[w.Machine("A").get(old).rec.Stream()] != 1 {
 		t.Fatalf("A's view of D's permission: %+v", a)
 	}
-	w.Machine("D").get(old).dropped = Missing // as if D wanted it again
+	w.Machine("D").get(old).dropped = Missing
 	if r := pull(t, w, "D", "A"); len(r.TextTo) != 0 {
 		t.Fatalf("after learning both grants, A still hands D old text: %+v", r)
 	}
 }
 
-// Rule 3. Requirements: N1, D2
 func TestStaleOfferCostsBytesButNeverCorrectness(t *testing.T) {
 	w := room("A", "B", "C")
 	m := send(t, w, "A", "B", "x")
 	pull(t, w, "C", "A")
-	pull(t, w, "C", "B") // C's picture of B: nothing of A's
+	pull(t, w, "C", "B")
 	pull(t, w, "B", "A")
 	must(w.Withdraw("A", "a", m))
-	pull(t, w, "B", "A") // B now holds m without text, withdrawn
+	pull(t, w, "B", "A")
 	before := len(w.Machine("B").st.recs)
 	r := must(w.Pull("C", "B", PullOpt{Offer: true}))
 	if r.Offered != 1 || r.OfferStored != 0 {
@@ -220,20 +207,19 @@ func TestStaleOfferCostsBytesButNeverCorrectness(t *testing.T) {
 	if len(w.Machine("B").st.recs) != before || holdsText(w, "B", m) {
 		t.Fatal("the stale offer changed B")
 	}
-	// The response refreshed C's picture: the next offer carries nothing.
+
 	if r := must(w.Pull("C", "B", PullOpt{Offer: true})); r.Offered != 0 {
 		t.Fatalf("second offer: %+v", r)
 	}
 }
 
-// Rule 3. Requirements: N1, D2
 func TestOffersDoNotStarveOtherStreamsUnderAPageLimit(t *testing.T) {
 	w := room("A", "B", "C")
 	for i := 0; i < 3; i++ {
 		must(w.Send("A", "a", Msg{Body: "a"}))
 	}
 	pull(t, w, "C", "A")
-	pull(t, w, "C", "B") // stale from here: B is about to get A's records elsewhere
+	pull(t, w, "C", "B")
 	pull(t, w, "B", "A")
 	c := must(w.Send("C", "c", Msg{Body: "c"}))
 	w.Machine("C").NoInbound = true
@@ -245,7 +231,6 @@ func TestOffersDoNotStarveOtherStreamsUnderAPageLimit(t *testing.T) {
 	}
 }
 
-// Rule 3. Requirements: N1, D2
 func TestMachineThatOnlyOpensRequestsStillConverges(t *testing.T) {
 	w := room("A", "B", "C")
 	w.Machine("C").NoInbound = true
@@ -274,14 +259,13 @@ func TestMachineThatOnlyOpensRequestsStillConverges(t *testing.T) {
 	}
 }
 
-// Rule 2. Requirements: T3
 func TestHeldResponseIsCheckedAgainstAPermissionNarrowedWhileItWaited(t *testing.T) {
 	w := room("A", "B", "C")
 	old := must(w.Send("A", "a", Msg{Body: "old"}))
 	pull(t, w, "B", "A")
 	must(w.Admit("D", "C", true, "d"))
 	hd := must(w.Hold("D", "B", PullOpt{}))
-	must(w.Grant("D", "B", false)) // B now holds a grant without history
+	must(w.Grant("D", "B", false))
 	r := must(w.Release(hd))
 	if r.Sent != 1 || len(r.TextTo) != 0 || holdsText(w, "D", old) {
 		t.Fatalf("released %+v; want the header without its text", r)

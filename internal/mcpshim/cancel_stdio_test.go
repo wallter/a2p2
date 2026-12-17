@@ -22,7 +22,6 @@ import (
 	"github.com/wallter/a2p2/internal/localapi"
 )
 
-// wire is the client's log of the messages it read and wrote.
 type wire struct {
 	mu sync.Mutex
 	b  bytes.Buffer
@@ -34,15 +33,12 @@ func (w *wire) Write(p []byte) (int, error) {
 	return w.b.Write(p)
 }
 
-// mark is where the log ends now.
 func (w *wire) mark() int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.b.Len()
 }
 
-// answered says whether, after from, the client wrote a tools/call with
-// wait_seconds and read an answer to that request id.
 func (w *wire) answered(from int) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -70,9 +66,6 @@ func (w *wire) answered(from int) bool {
 	return false
 }
 
-// gatedHome is an a2p2 home whose socket is a proxy to the daemon of
-// home. The first inbox answer that lists an entry is held: the proxy
-// sends on held, and writes the answer only once release is closed.
 func gatedHome(t *testing.T, home string) (gated string, held <-chan struct{}, release chan struct{}) {
 	t.Helper()
 	gated, err := os.MkdirTemp(sockTemp(), "a2p2")
@@ -80,7 +73,7 @@ func gatedHome(t *testing.T, home string) (gated string, held <-chan struct{}, r
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(gated) })
-	// The daemon's local key, if it keeps one, so the shim presents it.
+
 	if key, err := os.ReadFile(filepath.Join(home, "local.key")); err == nil {
 		if err := os.WriteFile(filepath.Join(gated, "local.key"), key, 0o600); err != nil {
 			t.Fatal(err)
@@ -125,14 +118,6 @@ func gatedHome(t *testing.T, home string) (gated string, held <-chan struct{}, r
 	return gated, h, release
 }
 
-// [D3, D76] An inbox call the client cancels after the daemon has
-// produced its page, and before the shim returns it, leaves the page
-// unread, on MCP 2025-11-25 and 2026-07-28. The built shim runs over
-// stdio as a harness launches it, against a proxy that holds the
-// daemon's first non-empty inbox answer until the client has cancelled.
-// From 2026-07-28 the MCP Go SDK (1.9.0) drops the answer to a cancelled
-// call; with 2025-11-25 it is still written, and the client, having
-// cancelled, discards it. The wire is logged and checked for each.
 func TestACancelledInboxCallLeavesItsPageUnreadOnEachRevision(t *testing.T) {
 	bin := buildCLI(t)
 	c, home := startDaemonHome(t)
@@ -162,7 +147,7 @@ func TestACancelledInboxCallLeavesItsPageUnreadOnEachRevision(t *testing.T) {
 			}
 			return res.Content[0].(*mcp.TextContent).Text, nil
 		}
-		if _, err := tool(ctx, map[string]any{"peek": true}); err != nil { // registered
+		if _, err := tool(ctx, map[string]any{"peek": true}); err != nil {
 			t.Fatal(err)
 		}
 		from := w.mark()
@@ -174,15 +159,15 @@ func TestACancelledInboxCallLeavesItsPageUnreadOnEachRevision(t *testing.T) {
 		}()
 		id := bob.send(localapi.SendReq{Text: "for whoever reads it"})
 		select {
-		case <-held: // the daemon has produced a page holding the message
+		case <-held:
 		case <-time.After(15 * time.Second):
 			t.Fatalf("%s: no page was produced", rev)
 		}
 		stop()
 		callErr := <-done
-		time.Sleep(300 * time.Millisecond) // the cancel reaches the shim
+		time.Sleep(300 * time.Millisecond)
 		close(release)
-		time.Sleep(500 * time.Millisecond) // an answer, if any, reaches the log
+		time.Sleep(500 * time.Millisecond)
 		onWire := w.answered(from)
 		if callErr == nil {
 			t.Fatalf("%s: the call was not cancelled", rev)

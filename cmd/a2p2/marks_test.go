@@ -8,9 +8,6 @@ import (
 	"github.com/wallter/a2p2/internal/localapi"
 )
 
-// Follow-ups of D65 and D62 in the CLI: a message from human on another
-// machine is marked as that machine's person and never as this machine's,
-// one written here says so, and a replaced text says [edited].
 func TestTheCLIMarksAnotherMachinesPersonThisMachineAndEdits(t *testing.T) {
 	for _, c := range []struct {
 		name string

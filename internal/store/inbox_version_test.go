@@ -8,7 +8,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// Requirements: U4
 func TestInboxVersionKeepsDirectAndSharedChanges(t *testing.T) {
 	s, _ := openTest(t)
 	a, b := testKey("a"), testKey("b")
@@ -30,7 +29,7 @@ func TestInboxVersionKeepsDirectAndSharedChanges(t *testing.T) {
 	if s.InboxVersion("bob") != s.InboxChanges() || s.InboxVersion("carol") != s.InboxChanges() {
 		t.Fatal("broadcast must invalidate both inboxes")
 	}
-	// A direct message can also resolve a previously stored reply.
+
 	root := mk(t, a, core.RecordFields{Seq: 3, Prev: broadcast.ID(), To: []core.Addressee{bob}})
 	reply := mk(t, b, core.RecordFields{Agent: "bob", Parent: root.ID(), Thread: root.ID()})
 	wantOutcome(t, put(t, s, reply, t0), OutcomeStored)
@@ -41,10 +40,9 @@ func TestInboxVersionKeepsDirectAndSharedChanges(t *testing.T) {
 	}
 }
 
-// Requirements: U4
 func TestInboxVersionCollisionInvalidatesBothLabels(t *testing.T) {
 	s, _ := openTest(t)
-	// Exercise a real collision without depending on a particular hash.
+
 	labels := make(map[*atomic.Int64]string)
 	var x, y string
 	for i := 0; i <= len(s.inboxLabels); i++ {

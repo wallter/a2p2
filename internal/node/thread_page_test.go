@@ -153,7 +153,7 @@ func TestOversizedThreadEntryReportsExactRetryBudget(t *testing.T) {
 		opts := threadBudget(ids[0], after)
 		opts.MaxBytes = MinInboxBytes
 		_, _, err := e.s.ViewPage(t.Context(), reader, opts)
-		// The same 1 KiB reply needs a continuation note only in the first case.
+
 		need := 120 + 150 + 1024
 		if i == 0 {
 			need += 50
@@ -169,8 +169,6 @@ func TestOversizedThreadEntryReportsExactRetryBudget(t *testing.T) {
 	}
 }
 
-// Many replies can point to one question with a long edit history.
-// The reader must check that history before quoting the parent (D62).
 func BenchmarkRepliesToEditedParent(b *testing.B) {
 	e, ids := threadFixture(b, 128)
 	a, reader := e.agent("alice"), e.agent("reader")
@@ -231,8 +229,6 @@ func TestThreadPageRejectsRoomBeforeDisplayingText(t *testing.T) {
 	}
 }
 
-// The last reply has a parent distinct from the root. A continuation
-// needs the anchor's visible version, but never its parent preview.
 func TestThreadContinuationSkipsAnchorParent(t *testing.T) {
 	e, ids := threadFixture(t, 2)
 	last := e.send(SendInput{Agent: e.agent("carol"), ReplyTo: ids[1], Text: "last"})

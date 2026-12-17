@@ -7,7 +7,6 @@ import (
 	"time"
 )
 
-// Keep the visible work fixed as short-lived workers accumulate.
 func BenchmarkProfileReads(b *testing.B) {
 	for _, n := range []int{1, 512} {
 		b.Run(fmt.Sprintf("profiles=%d", n), func(b *testing.B) {
@@ -54,7 +53,6 @@ func BenchmarkProfileReads(b *testing.B) {
 	}
 }
 
-// Requirements: A1
 func TestProfileLookupsPreserveAmbiguityAndFullIDs(t *testing.T) {
 	ctx := t.Context()
 	other, victim, s, room, _ := twinRoom(t)
@@ -79,7 +77,6 @@ func TestProfileLookupsPreserveAmbiguityAndFullIDs(t *testing.T) {
 	}
 }
 
-// Requirements: A1
 func TestListenerHarnessesIncludeOnlyOpenWaitsAndReports(t *testing.T) {
 	e := newSurf(t)
 	for _, label := range []string{"anna", "bea", "cam", "dan"} {

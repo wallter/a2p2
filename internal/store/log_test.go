@@ -20,10 +20,6 @@ func testCreate(t *testing.T) LogRow {
 	return LogRow{ID: e.ID(), Author: e.Author(), Seq: 1, Header: e.Header(), Sig: e.Sig()}
 }
 
-// A log batch is one transaction: a failure after its rows are written
-// leaves no row, no member cache change and no approval behind.
-//
-// Requirements: DESIGN section 5 (one transaction each)
 func TestLogBatchThatFailsLeavesNothingApplied(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -62,7 +58,7 @@ func TestLogBatchThatFailsLeavesNothingApplied(t *testing.T) {
 	if got, _ := s.GetRequest(ctx, q.ID); got.State != RequestApproved || got.Entries != row.ID {
 		t.Fatalf("approval: %+v", got)
 	}
-	// Leaving moves the generation; a batch prepared before is refused.
+
 	if g, err := s.LeaveRoom(ctx, logRoom, t0); err != nil || g != 2 {
 		t.Fatalf("leave: %d %v", g, err)
 	}

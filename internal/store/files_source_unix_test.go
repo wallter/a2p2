@@ -15,13 +15,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// TestASendCannotAttachTheMachineKeyOrDatabaseEvenThroughAHardLink (F33,
-// F40): a2p2's own files are not staged: the machine key, the local key,
-// the database and its journal by name, through a symbolic link or a hard
-// link elsewhere (to a file directly in the home or a nested blob), and
-// anything else under the home but agents' copies.
-// An agent's copy under files/ may be sent on, and so may any other file.
-// Requirements: L1, P3
 func TestASendCannotAttachTheMachineKeyOrDatabaseEvenThroughAHardLink(t *testing.T) {
 	s, dbPath := openTest(t)
 	home := filepath.Dir(dbPath)
@@ -49,7 +42,7 @@ func TestASendCannotAttachTheMachineKeyOrDatabaseEvenThroughAHardLink(t *testing
 	if err := os.Link(filepath.Join(home, "identity.key"), hard); err != nil {
 		t.Fatal(err)
 	}
-	hardBlob := filepath.Join(elsewhere, "data.bin") // a nested file of the home
+	hardBlob := filepath.Join(elsewhere, "data.bin")
 	if err := os.Link(blob, hardBlob); err != nil {
 		t.Fatal(err)
 	}
@@ -83,19 +76,12 @@ func TestASendCannotAttachTheMachineKeyOrDatabaseEvenThroughAHardLink(t *testing
 	}
 }
 
-// TestAPathUnderAnAutomountOrDevicePointIsRefusedBeforeAnyIO (F23 on
-// Unix, audit-files 5): /dev, /proc, /sys, /net and, on macOS, the other
-// automount points are refused by name; so is a link that leads there,
-// before the system looks at its target. The one exception (D107): the
-// ordinary files in memory under /dev/shm, and the directories on the way
-// to them, go like any other path.
-// Requirements: L1, P3
 func TestAPathUnderAnAutomountOrDevicePointIsRefusedBeforeAnyIO(t *testing.T) {
 	cases := map[string]bool{
 		"/net/evil.example/s/log.txt": true, "/NET/evil.example/x": true, "/net": true, "/dev/fd/3": true,
 		"/proc/self/fd/3": true, "/sys/kernel/x": true, "//dev/null": true, "/tmp/../dev/zero": true,
 		"/network2/a.txt": false, "/devices/a.txt": false, "/tmp/a.txt": false,
-		// D107: /dev/shm and the directories on the way to it
+
 		"/dev": false, "/dev/shm": false, "/dev/shm/x": false, "/DEV/SHM/x": false,
 		"/dev/shmfoo/x": true, "/dev/shm../x": true, "/dev/null": true, "/dev/shm/../dev/null": true,
 	}
@@ -134,12 +120,6 @@ func TestAPathUnderAnAutomountOrDevicePointIsRefusedBeforeAnyIO(t *testing.T) {
 	}
 }
 
-// TestStagingNeverFollowsALinkAtTheLastComponentWhenItOpens (PROTOCOL
-// 10.11): links are read and checked one by one, and the file staged is
-// the one that was checked. A link is followed by its checked target, and
-// a link or another file put at the last component after its check is
-// refused, through the whole of StageFile.
-// Requirements: L1, P3
 func TestStagingNeverFollowsALinkAtTheLastComponentWhenItOpens(t *testing.T) {
 	s, _ := openTest(t)
 	dir := t.TempDir()
@@ -189,16 +169,6 @@ func TestStagingNeverFollowsALinkAtTheLastComponentWhenItOpens(t *testing.T) {
 	}
 }
 
-// TestALinkSwappedInAfterTheLookIsNeverOpened (D63, after the second
-// review): a link put in place of the last component, or of a directory
-// on the way, after its look is refused by the open itself and its target
-// is never opened, whether the link is relative (it stays inside the
-// directory looked in, and inside "/" for any path) or absolute. Each
-// target is unreadable to its owner (mode 0), so an open of it would fail
-// with a permission error instead of the swap refusal; os.Root, used
-// before, followed the relative link and opened the target before its
-// identity check.
-// Requirements: L1, P3
 func TestALinkSwappedInAfterTheLookIsNeverOpened(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root opens a file of mode 0, so an open of the target is not visible")
@@ -263,8 +233,7 @@ func TestALinkSwappedInAfterTheLookIsNeverOpened(t *testing.T) {
 			t.Errorf("%s swapped in for %s: %v, want the swap refused before its target is opened", c.target, swapped, err)
 		}
 	}
-	// the honest case: a link that was there when it was looked at is read,
-	// checked and followed by its target, as before
+
 	plain := filepath.Join(dir, "plain.txt")
 	if err := os.WriteFile(plain, []byte("plain"), 0o600); err != nil {
 		t.Fatal(err)
@@ -278,11 +247,6 @@ func TestALinkSwappedInAfterTheLookIsNeverOpened(t *testing.T) {
 	}
 }
 
-// TestADirectorySwappedOnTheWayAfterItsCheckIsRefused (F23, F37): each
-// component is looked up in the directory opened before it, so a
-// directory replaced by a link after its check, to another directory or
-// to an automount point, is refused and never followed.
-// Requirements: L1, P3
 func TestADirectorySwappedOnTheWayAfterItsCheckIsRefused(t *testing.T) {
 	s, _ := openTest(t)
 	base := t.TempDir()
@@ -297,9 +261,7 @@ func TestADirectorySwappedOnTheWayAfterItsCheckIsRefused(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(sibling, "f.txt"), []byte("sibling"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// a relative link stays in the directory checked and is followed by
-	// the lookup, so the identity check refuses it; an absolute one is
-	// never followed by a lookup at all
+
 	for i, target := range []string{"sibling", elsewhere, "/net/evil.example/s"} {
 		sub := filepath.Join(base, "sub"+strings.Repeat("x", i))
 		if err := os.Mkdir(sub, 0o700); err != nil {
@@ -328,12 +290,6 @@ func TestADirectorySwappedOnTheWayAfterItsCheckIsRefused(t *testing.T) {
 	}
 }
 
-// TestAFileWithSeveralNamesIsRefusedWhenAFileOfTheHomeCannotBeCompared
-// (F33; D63, after the second review): a file with several names is
-// compared with every file of the home; one whose identity cannot be read
-// refuses the send instead of being skipped. One removed since the home
-// was listed is no longer a name of anything and is skipped.
-// Requirements: L1, P3
 func TestAFileWithSeveralNamesIsRefusedWhenAFileOfTheHomeCannotBeCompared(t *testing.T) {
 	s, _ := openTest(t)
 	dir := t.TempDir()
@@ -355,9 +311,6 @@ func TestAFileWithSeveralNamesIsRefusedWhenAFileOfTheHomeCannotBeCompared(t *tes
 	}
 }
 
-// TestAFileWithSeveralNamesIsStagedWithItsLinkCount (F36): the count goes
-// with the staged file so that the person is told.
-// Requirements: L1, P3
 func TestAFileWithSeveralNamesIsStagedWithItsLinkCount(t *testing.T) {
 	s, _ := openTest(t)
 	dir := t.TempDir()

@@ -18,10 +18,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// lnode is one in-process machine with the room log: its own key, store
-// and Rooms, a clock shared with the other test machines, and
-// deterministic randomness. Machines hand each other entries by calling
-// the ingress function directly.
 type lnode struct {
 	t     *testing.T
 	name  string
@@ -40,8 +36,6 @@ func newLNode(t *testing.T, name string, clock *time.Time) *lnode {
 	return newLNodeAs(t, name, name, clock)
 }
 
-// newLNodeAs is a machine named name holding the key of keyName: a second
-// copy of one machine, to compare a run with a restart against one without.
 func newLNodeAs(t *testing.T, name, keyName string, clock *time.Time) *lnode {
 	t.Helper()
 	seed := sha256.Sum256([]byte("rooms test " + keyName))
@@ -64,7 +58,7 @@ func (n *lnode) open() {
 		Now: func() time.Time { return *n.clock },
 		Rand: func(b []byte) {
 			var c [8]byte
-			binary.BigEndian.PutUint64(c[:], n.n.Add(1)) // sends run at the same time
+			binary.BigEndian.PutUint64(c[:], n.n.Add(1))
 			s := sha256.Sum256(append([]byte(n.name), c[:]...))
 			copy(b, s[:])
 		},
@@ -90,8 +84,6 @@ func (n *lnode) create(label string) string {
 	return room
 }
 
-// pin starts holding room's log on n from from's create entry (what the
-// join preview will hand over, step 4b).
 func (n *lnode) pin(room string, from *lnode) {
 	n.t.Helper()
 	rl := from.r.rooms[room]
@@ -100,7 +92,6 @@ func (n *lnode) pin(room string, from *lnode) {
 	}
 }
 
-// pull hands n everything from offers about room, in one batch.
 func (n *lnode) pull(room string, from *lnode) []EntryResult {
 	n.t.Helper()
 	ws, err := from.r.Offer(room)
@@ -111,8 +102,7 @@ func (n *lnode) pull(room string, from *lnode) []EntryResult {
 	if err != nil {
 		n.t.Fatal(err)
 	}
-	// As an exchange with from would: caught up if every head from has
-	// accepted is accepted here (maySign).
+
 	from.r.mu.Lock()
 	heads := acceptedHeads(from.r.rooms[room])
 	from.r.mu.Unlock()
@@ -123,7 +113,7 @@ func (n *lnode) pull(room string, from *lnode) []EntryResult {
 func (n *lnode) propose(room string, c Change) store.Request {
 	n.t.Helper()
 	n.tick()
-	q, err := proposeAnyKnown(n.r, context.Background(), room, c) // admits without the join exchange: test only
+	q, err := proposeAnyKnown(n.r, context.Background(), room, c)
 	if err != nil {
 		n.t.Fatalf("%s propose %+v: %v", n.name, c, err)
 	}
@@ -143,7 +133,6 @@ func (n *lnode) confirm(id string) Confirmation {
 	return c
 }
 
-// change proposes and confirms in one go.
 func (n *lnode) change(room string, c Change) Confirmation {
 	n.t.Helper()
 	return n.confirm(n.propose(room, c).ID)
@@ -175,8 +164,6 @@ func (n *lnode) send(room, agent, text string) string {
 	return s.ID
 }
 
-// records returns every record n holds of room, by author, stream and
-// position, as a holder would hand them on.
 func (n *lnode) records(room string) []*core.VerifiedRecord {
 	n.t.Helper()
 	var out []*core.VerifiedRecord
@@ -232,7 +219,7 @@ func (n *lnode) held(room, id string) (store.Held, bool) {
 func (n *lnode) inbox(room, agent string) []Entry {
 	n.t.Helper()
 	v, err := n.m.Inbox(context.Background(), room, agent)
-	if err == nil { // as the inbox tool lists it: with receipts
+	if err == nil {
 		err = n.m.Showed(context.Background(), room, agent, v.Entries, true)
 	}
 	if err != nil {
@@ -273,7 +260,6 @@ func lclock() *time.Time {
 	return &c
 }
 
-// permutations calls fn with every order of xs.
 func permutations(xs [][]byte, fn func([][]byte)) {
 	var rec func(int)
 	rec = func(k int) {
@@ -290,15 +276,6 @@ func permutations(xs [][]byte, fn func([][]byte)) {
 	rec(0)
 }
 
-// The first three machines of a room become its admins (DESIGN section
-// 7, T9 default): the second by one admin entry confirmed on the creator;
-// the third added by one admin, then made admin by matching entries from
-// both, the second raised on the other admin by the first's entry. Three
-// in-process machines hand each other entries through the ingress
-// function; a fourth receives the room's entries one at a time in every
-// order and reaches the same state.
-//
-// Requirements: T9, P3, A4; members rules M3, M4, M11
 func TestBootstrapFirstThreeMachinesBecomeAdminsWithBothAdminsConfirmingTheThird(t *testing.T) {
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
@@ -312,7 +289,6 @@ func TestBootstrapFirstThreeMachinesBecomeAdminsWithBothAdminsConfirmingTheThird
 		t.Fatalf("limits with one admin: %v", info.Limits)
 	}
 
-	// Second machine: one admin entry, confirmed on the only admin.
 	if got := a.change(room, Change{Kind: core.EntryAdmin, Target: b.id, Name: "bee", History: true}); got.Effect != EffectApplied {
 		t.Fatalf("second admin: %+v", got)
 	}
@@ -324,11 +300,10 @@ func TestBootstrapFirstThreeMachinesBecomeAdminsWithBothAdminsConfirmingTheThird
 		t.Fatalf("limits with two admins: %v", info.Limits)
 	}
 
-	// Third machine: added at once by one admin...
 	if got := a.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "sea", History: true}); got.Effect != EffectApplied {
 		t.Fatalf("add c: %+v", got)
 	}
-	// ...then made admin: the first admin's entry waits for a second.
+
 	first := a.change(room, Change{Kind: core.EntryAdmin, Target: c.id})
 	if first.Effect != EffectPending || first.Reason != members.ReasonNeedsSecond {
 		t.Fatalf("first admin entry for c: %+v", first)
@@ -361,11 +336,6 @@ func TestBootstrapFirstThreeMachinesBecomeAdminsWithBothAdminsConfirmingTheThird
 		t.Fatalf("c's view: %+v", info)
 	}
 
-	// Every order of arrival, one entry at a time, then the log asked for
-	// again, gives the same state. (Wire version 3: an entry whose author's
-	// key no earlier entry gave is refused unknown_key where v2 held it, so
-	// an order that brings a signer before its key needs the second look
-	// the protocol gives it, PROTOCOL section 3, G1; nothing else may differ.)
 	ws, _ := a.r.Offer(room)
 	want := a.state(room)
 	orders := 0
@@ -388,9 +358,6 @@ func TestBootstrapFirstThreeMachinesBecomeAdminsWithBothAdminsConfirmingTheThird
 	}
 }
 
-// Declining signs nothing; a request is decided once.
-//
-// Requirements: P3
 func TestDecliningARequestSignsNothing(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -413,10 +380,6 @@ func TestDecliningARequestSignsNothing(t *testing.T) {
 	}
 }
 
-// One admin removes a member [M3]; the removed machine's records stay and
-// are shown marked author_removed [RM1].
-//
-// Requirements: T5; RM1; members rule M3
 func TestRemovalOfAMemberByOneAdminKeepsItsRecordsMarked(t *testing.T) {
 	clock := lclock()
 	a, c := newLNode(t, "a", clock), newLNode(t, "c", clock)
@@ -442,7 +405,7 @@ func TestRemovalOfAMemberByOneAdminKeepsItsRecordsMarked(t *testing.T) {
 	if es := a.inbox(room, "alice"); len(es) != 1 || !es[0].AuthorRemoved || es[0].Text != "hello from c" {
 		t.Fatalf("after removal: %+v", es)
 	}
-	// A record it writes later is still stored (it was admitted), marked.
+
 	later := c.send(room, "carol", "after removal")
 	for _, r := range c.records(room) {
 		if r.ID() == later {
@@ -456,9 +419,6 @@ func TestRemovalOfAMemberByOneAdminKeepsItsRecordsMarked(t *testing.T) {
 	}
 }
 
-// signFork signs, with n's key, a second entry at the position of n's
-// entry id, as a restored backup would: same position and parents, another
-// target.
 func signFork(t *testing.T, n *lnode, room, id, target string) []byte {
 	t.Helper()
 	f := n.r.rooms[room].ents[id].Fields()
@@ -474,12 +434,6 @@ func signFork(t *testing.T, n *lnode, room, id, target string) []byte {
 	return e.Wire()
 }
 
-// An admin's key signs two entries at one position (a restored backup).
-// The other admin's machine keeps the first, refuses the second as
-// evidence and alerts; one removal by the other admin settles it, and the
-// branch it had accepted stands.
-//
-// Requirements: T9; members rules M11, M12
 func TestForkInTwoAdminRoomIsSettledByTheOtherAdminsRemoval(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -502,7 +456,7 @@ func TestForkInTwoAdminRoomIsSettledByTheOtherAdminsRemoval(t *testing.T) {
 	if alerts, _ := b.r.Alerts(context.Background()); len(alerts) != 1 || alerts[0].Kind != AlertFork {
 		t.Fatalf("fork alert: %+v", alerts)
 	}
-	// One removal by the other admin completes it: the fork is a's vote.
+
 	if got := b.change(room, Change{Kind: core.EntryRemove, Target: a.id}); got.Effect != EffectApplied {
 		t.Fatalf("settling removal: %+v", got)
 	}
@@ -516,7 +470,7 @@ func TestForkInTwoAdminRoomIsSettledByTheOtherAdminsRemoval(t *testing.T) {
 	if alerts, _ := b.r.Alerts(context.Background()); len(alerts) != 0 {
 		t.Fatalf("alerts after settling: %+v", alerts)
 	}
-	// Machines that hear of it later reach the same state, in either order.
+
 	for _, src := range []*lnode{b, a} {
 		x := newLNode(t, "x", clock)
 		x.pin(room, a)
@@ -529,16 +483,10 @@ func TestForkInTwoAdminRoomIsSettledByTheOtherAdminsRemoval(t *testing.T) {
 	}
 }
 
-// The membership machine is rebuilt on start by replaying the stored log
-// in arrival batches: held entries, fork evidence and requests come back
-// as they were, and what follows a restart is decided as it would have
-// been without one.
-//
-// Requirements: DESIGN section 5; members rule M11
 func TestRestartReplaysTheLogToTheSameStateAndDecidesLaterEntriesTheSame(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
-	ctl := newLNodeAs(t, "ctl", "b", clock) // b's key, never restarted
+	ctl := newLNodeAs(t, "ctl", "b", clock)
 	d, e, f := newLNode(t, "d", clock), newLNode(t, "e", clock), newLNode(t, "f", clock)
 	room := a.create("team")
 	a.change(room, Change{Kind: core.EntryAdmin, Target: b.id, Name: "bee", History: true})
@@ -550,8 +498,7 @@ func TestRestartReplaysTheLogToTheSameStateAndDecidesLaterEntriesTheSame(t *test
 	addF := a.change(room, Change{Kind: core.EntryAdd, Target: f.id, Name: "eff"})
 	wireOf := func(id string) []byte { return a.r.rooms[room].ents[id].Wire() }
 	fork := signFork(t, a, room, addD.Entry, e.id)
-	// The same arrivals on b and on the control: addF before addD (held),
-	// then addD, then the fork, then a change b's person must second.
+
 	steps := [][][]byte{{wireOf(addF.Entry)}, {wireOf(addD.Entry), fork}}
 	for _, n := range []*lnode{b, ctl} {
 		for _, s := range steps[:1] {
@@ -586,9 +533,7 @@ func TestRestartReplaysTheLogToTheSameStateAndDecidesLaterEntriesTheSame(t *test
 	if len(afterInfo.Forks) != 1 || !afterInfo.Forks[0].Open || len(afterInfo.Requests) != 1 {
 		t.Fatalf("after restart: %+v", afterInfo)
 	}
-	// Settling after the restart: same as the control machine. The
-	// restarted b has to have caught up with the room's log before it
-	// signs (maySign); this stands in for that pull.
+
 	b.r.rooms[room].pulled = true
 	for _, n := range []*lnode{b, ctl} {
 		n.change(room, Change{Kind: core.EntryRemove, Target: a.id})
@@ -602,10 +547,6 @@ func TestRestartReplaysTheLogToTheSameStateAndDecidesLaterEntriesTheSame(t *test
 	sameState(t, "after settling and restart", got, b.state(room))
 }
 
-// A request is revalidated when the person confirms it: if the state
-// changed underneath it, it fails with the reason and nothing is signed.
-//
-// Requirements: P3, A4
 func TestRequestConfirmedAfterTheStateChangedUnderneathItIsRefusedWithAReason(t *testing.T) {
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
@@ -629,8 +570,6 @@ func TestRequestConfirmedAfterTheStateChangedUnderneathItIsRefusedWithAReason(t 
 		t.Fatalf("stored request: %+v %v", stored, err)
 	}
 
-	// No longer an admin: a's request to remove c fails once b has removed
-	// a, whose key signed a fork.
 	d := newLNode(t, "d", clock)
 	q2 := a.propose(room, Change{Kind: core.EntryRemove, Target: c.id})
 	addD := a.change(room, Change{Kind: core.EntryAdd, Target: d.id, Name: "dee"})
@@ -649,11 +588,6 @@ func TestRequestConfirmedAfterTheStateChangedUnderneathItIsRefusedWithAReason(t 
 	}
 }
 
-// Leaving is local: the room's data is deleted, its generation moves on,
-// and a response prepared under the old generation is not applied, even
-// after joining again.
-//
-// Requirements: DESIGN section 7 (leaving), section 4 (requester)
 func TestLeaveThenALateResponseIsNotApplied(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -671,7 +605,7 @@ func TestLeaveThenALateResponseIsNotApplied(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ws, _ := a.r.Offer(room) // the late response
+	ws, _ := a.r.Offer(room)
 	if err := b.r.Leave(context.Background(), room); err != nil {
 		t.Fatal(err)
 	}
@@ -684,7 +618,7 @@ func TestLeaveThenALateResponseIsNotApplied(t *testing.T) {
 	if _, err := b.r.ReceiveRecord(context.Background(), gen, recs[0]); !errors.Is(err, ErrNoRoom) {
 		t.Fatalf("late record after leaving: %v", err)
 	}
-	// Joining again: a new generation; the old response still does not apply.
+
 	b.pin(room, a)
 	gen2, _ := b.r.Gen(room)
 	if gen2 <= gen {
@@ -702,16 +636,12 @@ func TestLeaveThenALateResponseIsNotApplied(t *testing.T) {
 	if st := b.state(room); len(st.Effects) != 1 {
 		t.Fatalf("late response applied: %+v", st)
 	}
-	// The store refuses it too, inside its own transaction.
+
 	if _, err := b.st.ApplyLog(context.Background(), store.LogBatch{Room: room, Gen: gen}); !errors.Is(err, store.ErrStaleGeneration) {
 		t.Fatalf("store: %v", err)
 	}
 }
 
-// Entries are checked at ingress before the membership machine: the room
-// (R1), the pinned create (C1), the signature (G1) and the strict decoding.
-//
-// Requirements: PROTOCOL section 3 checks R1, C1, G1, S1
 func TestIngressRefusesWrongRoomSecondCreateAndBadSignature(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -722,7 +652,7 @@ func TestIngressRefusesWrongRoomSecondCreateAndBadSignature(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// An add for this room by b, carrying the signature of another entry.
+
 	add, err := core.NewEntry(b.key, core.EntryFields{Room: room, Seq: 1, Kind: core.EntryAdd, Target: b.id, TargetKey: testKeys(b.id), Name: "bee",
 		Parents: []string{a.r.rooms[room].createID}, Created: *clock})
 	if err != nil {
@@ -745,20 +675,12 @@ func TestIngressRefusesWrongRoomSecondCreateAndBadSignature(t *testing.T) {
 	}
 }
 
-// Records follow membership [RM1, RM2]: a record whose author was never
-// admitted is not stored; an author that leaves Admitted (it can shrink,
-// [M13]) has its records hidden, not deleted, and shown again when it is
-// admitted again; a machine admitted without history holds earlier text
-// only as headers and its agents start at the admission frontier.
-//
-// Requirements: T3, T5; RM1, RM2; members rules M13, M14
 func TestRecordsFollowMembership(t *testing.T) {
 	clock := lclock()
 	a, b, c, d := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock), newLNode(t, "d", clock)
 	room := a.create("team")
 	a.register("alice")
 
-	// Never admitted: not stored.
 	d.pin(room, a)
 	d.register("dave")
 	stray := d.send(room, "dave", "not a member")
@@ -771,8 +693,6 @@ func TestRecordsFollowMembership(t *testing.T) {
 		t.Fatal("stored a record of a machine never admitted")
 	}
 
-	// Admitted shrinks: a adds then removes c while b, having seen
-	// neither, adds and removes c (members TestAdmittedCanShrinkWhenMoreEntriesArrive).
 	a.change(room, Change{Kind: core.EntryAdmin, Target: b.id, Name: "bee", History: true})
 	b.pin(room, a)
 	b.pull(room, a)
@@ -805,7 +725,6 @@ func TestRecordsFollowMembership(t *testing.T) {
 		t.Fatalf("readmitted author's record: %+v", es)
 	}
 
-	// Without history: e is admitted with a's heads as its frontier.
 	e := newLNode(t, "e", clock)
 	m1 := a.send(room, "alice", "before e one")
 	m2 := a.send(room, "alice", "before e two")
@@ -845,7 +764,6 @@ func TestRecordsFollowMembership(t *testing.T) {
 		t.Fatalf("erin's cursors: %+v", cs)
 	}
 
-	// With history: earlier text is held.
 	g := newLNode(t, "g", clock)
 	a.change(room, Change{Kind: core.EntryAdd, Target: g.id, Name: "gee", History: true})
 	g.pin(room, a)

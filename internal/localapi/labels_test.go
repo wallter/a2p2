@@ -10,9 +10,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Two sessions of one harness in one directory, one with a name: the hook
-// of each finds its own agent when it sends its session's name (issue 9);
-// with no name it finds the most recently registered, as before.
 func TestHookWithSessionNameFindsItsOwnAgentWhenTwoSessionsShareADirectory(t *testing.T) {
 	a, _ := newPair(t)
 	plain := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Cwd: "/w/shared"}).ID
@@ -33,7 +30,7 @@ func TestHookWithSessionNameFindsItsOwnAgentWhenTwoSessionsShareADirectory(t *te
 	if u := got("nobody"); u.Agent != "" {
 		t.Fatalf("a label no agent has must match nobody, got %+v", u)
 	}
-	// A hook with no name follows the most recently registered session.
+
 	if u := got(""); u.Agent != named {
 		t.Fatalf("hook with no name = %+v, want the most recent, %s", u, named)
 	}
@@ -50,8 +47,6 @@ func lastActive(t *testing.T, m *machine, id string) time.Time {
 	return time.Time{}
 }
 
-// waitActive polls until the agent's last-active time is after t: the
-// write is made in the background.
 func waitActive(t *testing.T, m *machine, id string, after time.Time) time.Time {
 	t.Helper()
 	for i := 0; i < 200; i++ {
@@ -64,10 +59,6 @@ func waitActive(t *testing.T, m *machine, id string, after time.Time) time.Time 
 	return time.Time{}
 }
 
-// A call that names an agent records its last-active time, at most once a
-// minute, whether it writes the agent's id with the short or the full
-// machine key; a call that names nobody, or a route that does not exist,
-// records nothing (D77).
 func TestACallNamingAnAgentRecordsLastActiveOncePerMinute(t *testing.T) {
 	a, _ := newPair(t)
 	id := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "w", Cwd: "/w/w"}).ID
@@ -93,14 +84,13 @@ func TestACallNamingAnAgentRecordsLastActiveOncePerMinute(t *testing.T) {
 	second := waitActive(t, a, id, first)
 
 	a.ahead(2 * time.Minute)
-	call[Unread](t, a.c, "unread", UnreadReq{Harness: "test", Cwd: "/w/w"}) // a hook names no agent id
+	call[Unread](t, a.c, "unread", UnreadReq{Harness: "test", Cwd: "/w/w"})
 	time.Sleep(100 * time.Millisecond)
 	if v := lastActive(t, a, id); !v.Equal(second) {
 		t.Fatalf("a hook call moved last active: %v then %v", second, v)
 	}
 }
 
-// Looking up a label must not count as activity by its owner (D125).
 func TestIdentityByLabelLeavesLastActiveAlone(t *testing.T) {
 	a, _ := newPair(t)
 	id := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "reader"}).ID
@@ -117,9 +107,6 @@ func TestIdentityByLabelLeavesLastActiveAlone(t *testing.T) {
 	userError(t, a.c, "identity", IdentityReq{Label: "reader", Agent: id})
 }
 
-// Another connection holds the database's write lock: a call from an agent
-// whose last-active time is fresh does not wait for it, and one whose time
-// is stale still returns its answer.
 func TestActivityTrackingNeverWaitsForTheWriteLockOnAFreshRead(t *testing.T) {
 	a, _ := newPair(t)
 	id := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "w", Cwd: "/w/w"}).ID
@@ -158,11 +145,7 @@ func TestActivityTrackingNeverWaitsForTheWriteLockOnAFreshRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	locked = false
-	// The stale read's own background write may or may not have landed by
-	// now: it can take the lock the moment it is released. So the check
-	// moves the clock past the window again and asks for a time no earlier
-	// write can have: a later call makes the write that could not be made.
-	// A call that finds a write still in flight is skipped, so it asks again.
+
 	a.ahead(2 * time.Minute)
 	floor := time.Now().Add(time.Duration(a.skew.Load())).Add(-time.Minute)
 	for i := 0; ; i++ {
@@ -177,9 +160,6 @@ func TestActivityTrackingNeverWaitsForTheWriteLockOnAFreshRead(t *testing.T) {
 	}
 }
 
-// A CLI call acting as the same label registers it again each time: two
-// registrations inside the window leave last active where it was, a third
-// after the window moves it, and register returns what is stored.
 func TestTwoRegistrationsInsideTheWindowLeaveLastActiveAndRegisterReturnsTheStoredValue(t *testing.T) {
 	a, _ := newPair(t)
 	r1 := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "w", Cwd: "/w/w"})
@@ -198,10 +178,6 @@ func TestTwoRegistrationsInsideTheWindowLeaveLastActiveAndRegisterReturnsTheStor
 	}
 }
 
-// A send says whether this machine is the room's only member, so the
-// agent's note does not claim that other machines fetch the message:
-// true in the local room and in a new room, false once a second machine
-// has been admitted.
 func TestASendSaysWhenThisMachineIsTheOnlyMemberOfTheRoom(t *testing.T) {
 	a, b := newPair(t)
 	alice := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "alice", Cwd: "/w/alice"}).ID

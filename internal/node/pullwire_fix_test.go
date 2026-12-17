@@ -1,8 +1,5 @@
 package node
 
-// Step 5b fix round, item 11: the wire is checked at every level before
-// anything binds.
-
 import (
 	"fmt"
 	"strings"
@@ -25,9 +22,6 @@ func detailBody(stream string, extra string) string {
 		wRoom, wSum, wNode, stream, wHead, extra)
 }
 
-// [item 11] Requests refused for what encoding/json would let bind or
-// pass: a nested key in another case, a non-integer token, an empty nb or
-// w, a repeated w, and wait_ms or peers on a continuing request.
 func TestPullRequestsAreCheckedAtEveryLevel(t *testing.T) {
 	good := []string{
 		openingBody(""),
@@ -61,8 +55,6 @@ func TestPullRequestsAreCheckedAtEveryLevel(t *testing.T) {
 	}
 }
 
-// [item 11] Responses: log heads required, peers only when asked and
-// well formed, nested keys exact.
 func TestPullResponsesAreCheckedAgainstTheirRequest(t *testing.T) {
 	q := &PullRequest{V: PullVersion, Room: wRoom, Sum: wSum, Log: PullLog{Heads: []string{wHead}}}
 	asked := *q

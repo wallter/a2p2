@@ -1,8 +1,5 @@
 package node
 
-// The two-level summary (PROTOCOL 4.3) on the wire, and the sizes of
-// requests and responses in a large room.
-
 import (
 	"context"
 	"crypto/sha256"
@@ -16,7 +13,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// exchangeLog captures every request and response on net.
 type exchangeLog struct {
 	reqs  []*PullRequest
 	resps []*PullResponse
@@ -31,8 +27,6 @@ func capture(net *memNet) *exchangeLog {
 	return l
 }
 
-// twoSynced returns a and b in one room with history, each with an agent,
-// after a message from a has reached b and b has pulled once more.
 func twoSynced(t *testing.T) (a, b *pnode, net *memNet, room string) {
 	clock := lclock()
 	net = newMemNet()
@@ -49,8 +43,6 @@ func twoSynced(t *testing.T) (a, b *pnode, net *memNet, room string) {
 	return a, b, net, room
 }
 
-// [R5, N1] Equal summaries cost one small request each way: the opening
-// carries the sum only, the answer is same with the log heads.
 func TestPullWithEqualSummariesSendsNothing(t *testing.T) {
 	a, b, net, room := twoSynced(t)
 	l := capture(net)
@@ -72,10 +64,6 @@ func TestPullWithEqualSummariesSendsNothing(t *testing.T) {
 		net.reqBytes[len(net.reqBytes)-1], net.respBytes[len(net.respBytes)-1])
 }
 
-// [R5] One author differs: the opening is answered with the server's
-// digests and sum, the requester finds the author whose digest differs,
-// the continuing request carries its detail only (snap: the server's sum)
-// and the page answers it.
 func TestPullDetailRoundAsksOnlyForTheAuthorsThatDiffer(t *testing.T) {
 	a, b, net, room := twoSynced(t)
 	m := a.send(room, "alice", "again")
@@ -99,8 +87,6 @@ func TestPullDetailRoundAsksOnlyForTheAuthorsThatDiffer(t *testing.T) {
 	}
 }
 
-// [R5] Twenty authors differ: the detail goes in requests of at most 16
-// authors, every author asked once, and everything arrives.
 func TestPullWithMoreThanSixteenDifferingAuthorsSplitsTheDetail(t *testing.T) {
 	clock := lclock()
 	net := newMemNet()
@@ -138,8 +124,7 @@ func TestPullWithMoreThanSixteenDifferingAuthorsSplitsTheDetail(t *testing.T) {
 			}
 		}
 	}
-	// The round that learned of the 20 from the log asks for each once,
-	// in two requests.
+
 	for _, w := range ws {
 		if asked[w] != 1 {
 			t.Fatalf("author %.8s asked %d times; detail requests %v", w, asked[w], sizes)
@@ -153,11 +138,6 @@ func TestPullWithMoreThanSixteenDifferingAuthorsSplitsTheDetail(t *testing.T) {
 	}
 }
 
-// [R5] The server's records are refused by the puller every time (a relay
-// altering text): the digests go on differing, and the exchange ends after
-// the round that changed nothing instead of running to its bound. A round
-// with a refusal keeps no seen, so the next exchange tries again, again
-// in one round.
 func TestPullRoundThatCannotMakeProgressEnds(t *testing.T) {
 	a, b, net, room := twoSynced(t)
 	a.send(room, "alice", "again")
@@ -180,9 +160,6 @@ func TestPullRoundThatCannotMakeProgressEnds(t *testing.T) {
 	}
 }
 
-// Sizes of a 64-machine room after 30 days in which every machine
-// restarted daily and wrote once after each start: 64 authors with 30
-// streams each. Printed for an idle pull and for one new message.
 func TestPullSizesInASixtyFourMachineRoomAfterThirtyDaysOfDailyRestarts(t *testing.T) {
 	if os.Getenv("A2P2_MODEL_DEEP") != "1" {
 		t.Skip("measurement (26 s); run with A2P2_MODEL_DEEP=1")
@@ -253,7 +230,7 @@ func TestPullSizesInASixtyFourMachineRoomAfterThirtyDaysOfDailyRestarts(t *testi
 	last[7] = write(authors[7], 30, last[7])
 	a.take(last[7])
 	report("64 machines, 1920 streams, one new message", PullOpts{Offer: true})
-	// Fifteen days later: the text of half the streams has expired.
+
 	*clock = clock.Add(15 * 24 * time.Hour)
 	for _, n := range []*pnode{a, b} {
 		if err := n.m.Prune(context.Background()); err != nil {
@@ -266,9 +243,6 @@ func TestPullSizesInASixtyFourMachineRoomAfterThirtyDaysOfDailyRestarts(t *testi
 	report("64 machines, 1920 streams, half fully expired, one new message", PullOpts{Offer: true})
 }
 
-// [R4] Streams begun by restarts link back to the stream before: a page
-// carries each linked record before the first record linking to it, so one
-// round stores everything.
 func TestPullPageCarriesLinkedStreamsInOrder(t *testing.T) {
 	a, b, _, room := twoSynced(t)
 	for i := 0; i < 4; i++ {
@@ -284,11 +258,9 @@ func TestPullPageCarriesLinkedStreamsInOrder(t *testing.T) {
 	}
 }
 
-// An outbound-only writer can learn its peer has the new record in the
-// answer to the offer itself. Both observations must include that record.
 func TestMatchingOfferClosesInOneRequest(t *testing.T) {
 	a, b, net, room := twoSynced(t)
-	// Another path delivered the first record without telling b.
+
 	first := b.send(room, "bob", "starting")
 	for _, r := range b.records(room) {
 		if r.ID() == first {
@@ -319,8 +291,7 @@ func TestMatchingOfferClosesInOneRequest(t *testing.T) {
 func TestOfferWithConcurrentWriteNeedsDigests(t *testing.T) {
 	a, b, net, room := twoSynced(t)
 	var left string
-	// The offer matches at commit. Change the server after it builds
-	// the answer so release must recheck the match.
+
 	a.x.atRelease = func(_, _ string, _ *PullRequest) {
 		a.x.atRelease = nil
 		left = a.send(room, "alice", "left")
@@ -339,8 +310,6 @@ func TestOfferWithConcurrentWriteNeedsDigests(t *testing.T) {
 	}
 }
 
-// A matching hash cannot stand in for the digests in these exchanges.
-// Use an actual offer so the server stores a record in every case.
 func TestStoredOfferKeepsDigestsUnlessComplete(t *testing.T) {
 	for _, kind := range []string{"wait", "seen", "cut", "log", "missing-log", "refused"} {
 		t.Run(kind, func(t *testing.T) {
@@ -381,8 +350,6 @@ func TestStoredOfferKeepsDigestsUnlessComplete(t *testing.T) {
 	}
 }
 
-// BenchmarkPullOpening measures the requester’s checks and observation
-// rows before storage. Half the authors have no records.
 func BenchmarkPullOpening(b *testing.B) {
 	for _, size := range []int{4, 64, MaxPullAuthors} {
 		b.Run(fmt.Sprint(size), func(b *testing.B) {
@@ -412,8 +379,6 @@ func BenchmarkPullOpening(b *testing.B) {
 	}
 }
 
-// A peer can list authors in any order. Its missing digest means it
-// holds nothing, even if the requester holds records by that author.
 func TestPullOpeningUsesOnlySharedAuthorsWithDifferentDigests(t *testing.T) {
 	id := func(i int) string { return fmt.Sprintf("%064x", i) }
 	local := []store.StreamDetail{{E: "local", C: 1}}
@@ -460,8 +425,6 @@ func TestPullOpeningUsesOnlySharedAuthorsWithDifferentDigests(t *testing.T) {
 	}
 }
 
-// The relay lost just the second record. The next two reach it before
-// the missing predecessor, then follow that predecessor in the retry.
 func TestRestoredPeerGetsTheWholeOfferedSuffixOnceInOrder(t *testing.T) {
 	for _, capAt := range []int{0, 1, 2, 3} {
 		t.Run(fmt.Sprintf("cut_after_%d", capAt), func(t *testing.T) {

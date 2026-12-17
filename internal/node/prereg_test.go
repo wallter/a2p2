@@ -1,9 +1,5 @@
 package node
 
-// D73: a message addressed to an agent before the agent first
-// registers is unread for it when it does; room-wide history from before
-// is not.
-
 import (
 	"context"
 	"crypto/sha256"
@@ -18,11 +14,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// [R7, U3] A lead briefs workers before their sessions exist. Each worker's
-// first inbox holds the briefs addressed to it, those to several
-// addressees included, and none of the room-wide history from before it
-// registered; what follows is read as usual, across a restart, and
-// registering again changes nothing.
 func TestABriefSentBeforeTheWorkerRegistersIsUnreadWhenItDoesButRoomWideHistoryIsNot(t *testing.T) {
 	r := newRig(t)
 	r.send("alice", Draft{Text: "room-wide before"})
@@ -41,10 +32,6 @@ func TestABriefSentBeforeTheWorkerRegistersIsUnreadWhenItDoesButRoomWideHistoryI
 	wantKinds(t, r.inbox("w2"), "message:for w2", "message:for both")
 }
 
-// [R7] A brief replaced before the worker registers is shown once, with its
-// newest text, as edited; one withdrawn before is not shown at all. After
-// the worker read the brief, a replacement or a withdraw is a notice, as
-// for any agent.
 func TestABriefReplacedBeforeTheWorkerRegistersShowsItsNewTextAndOneWithdrawnShowsNothing(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
@@ -72,10 +59,6 @@ func TestABriefReplacedBeforeTheWorkerRegistersShowsItsNewTextAndOneWithdrawnSho
 	wantKinds(t, r.read("w1"), "withdrawn:")
 }
 
-// [R6, R7, D7] A brief whose text expired before the worker registered is
-// shown as expired, not dropped in silence, and holds back nothing: what
-// its author wrote after it, before and after the registration, is read
-// in the same listing as for any agent.
 func TestABriefWhoseTextExpiredBeforeTheWorkerRegisteredIsShownAsExpired(t *testing.T) {
 	r := newRig(t)
 	id := r.send("alice", Draft{Text: "old brief", To: r.to("w1")})
@@ -95,9 +78,6 @@ func TestABriefWhoseTextExpiredBeforeTheWorkerRegisteredIsShownAsExpired(t *test
 	wantKinds(t, r.inbox("w1"))
 }
 
-// [R7, D10] A reply addressed to a worker that registers later, in a
-// thread whose room-wide root it never saw: the reply alone is unread,
-// with its parent named and held.
 func TestAReplyAddressedToANewWorkerInAThreadItNeverSawIsUnreadWithItsParentHere(t *testing.T) {
 	r := newRig(t)
 	root := r.send("alice", Draft{Text: "plan"})
@@ -110,9 +90,6 @@ func TestAReplyAddressedToANewWorkerInAThreadItNeverSawIsUnreadWithItsParentHere
 	}
 }
 
-// [U1, U3] At level addressed a new worker's brief is in its inbox; at
-// none it is not, and Skipped lists it even after a confirmation moved
-// the cursor past it, and after the level is raised again.
 func TestANewWorkerAtAddressedReadsItsBriefAndAtNoneFindsItInSkipped(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
@@ -144,9 +121,6 @@ func TestANewWorkerAtAddressedReadsItsBriefAndAtNoneFindsItInSkipped(t *testing.
 	wantKinds(t, skipped(), "message:brief 2")
 }
 
-// [R7, T2] A brief another machine wrote to an agent of this machine counts
-// like one written here; a message to the same label on another machine
-// is not this agent's.
 func TestABriefFromAnotherMachineCountsAndOneToTheSameLabelElsewhereDoesNot(t *testing.T) {
 	r := newRig(t)
 	seed := sha256.Sum256([]byte("prereg peer"))
@@ -160,9 +134,6 @@ func TestABriefFromAnotherMachineCountsAndOneToTheSameLabelElsewhereDoesNot(t *t
 	wantKinds(t, r.read("w1"), "message:remote brief")
 }
 
-// [R2, R7] A restore to a backup from before the worker registered takes
-// the registration back; registering again shows the briefs the restored
-// store holds, once more unread.
 func TestAWorkerWhoseRegistrationARestoreTookBackReadsItsBriefsWhenItRegistersAgain(t *testing.T) {
 	r := newRig(t)
 	r.send("alice", Draft{Text: "brief", To: r.to("w1")})
@@ -183,9 +154,6 @@ func TestAWorkerWhoseRegistrationARestoreTookBackReadsItsBriefsWhenItRegistersAg
 	wantKinds(t, r.inbox("w1"), "message:brief")
 }
 
-// [R7, A2] A flood of briefs to a label that has not registered is paged
-// like any inbox: one read returns at most the limit, says how many more
-// there are, and pages through them in order.
 func TestAFloodOfBriefsToAFutureLabelIsPagedLikeAnyInbox(t *testing.T) {
 	e := newSurf(t)
 	ctx := context.Background()
@@ -211,9 +179,6 @@ func TestAFloodOfBriefsToAFutureLabelIsPagedLikeAnyInbox(t *testing.T) {
 	}
 }
 
-// [R7] send names the addressees on this machine that have not registered
-// yet, and no other: not one already registered, not the person, not an
-// agent of another machine (this machine cannot know those).
 func TestSendNamesTheAddresseesOnThisMachineThatHaveNotRegisteredYet(t *testing.T) {
 	e := newSurf(t)
 	lead, w2 := e.agent("lead"), e.agent("w2")

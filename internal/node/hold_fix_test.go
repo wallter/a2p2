@@ -1,9 +1,5 @@
 package node
 
-// Step 5b fix round, items 8, 9 and 12: held answers are built again at
-// release, a shutdown releases them at once, membership comes before a
-// 503, and tests wait on the registration of a hold, not on a sleep.
-
 import (
 	"context"
 	"errors"
@@ -13,8 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// heldPull starts b's waiting pull of room from a and returns once a holds
-// it, with a channel that gets its result.
 func heldPull(t *testing.T, a, b *pnode, room string) <-chan error {
 	t.Helper()
 	registered := a.x.NextHold(room, b.id)
@@ -33,9 +27,6 @@ func heldPull(t *testing.T, a, b *pnode, room string) <-chan error {
 	return done
 }
 
-// [item 8] Text that passes its retention time while an answer is held,
-// with no write meanwhile, is not answered as it was when the hold began:
-// the answer released is built again, as a fresh request would be.
 func TestAHeldAnswerIsBuiltAgainAtReleaseEvenWithNoWrite(t *testing.T) {
 	a, b, net, room := pairWithHistory(t)
 	a.send(room, "alice", "soon gone")
@@ -49,7 +40,7 @@ func TestAHeldAnswerIsBuiltAgainAtReleaseEvenWithNoWrite(t *testing.T) {
 		}
 	}
 	done := heldPull(t, a, b, room)
-	*a.clock = a.clock.Add(store.Retention + time.Minute) // a's copy of the text expires; nothing is written
+	*a.clock = a.clock.Add(store.Retention + time.Minute)
 	close(timeout)
 	if err := <-done; err != nil {
 		t.Fatal(err)
@@ -65,12 +56,10 @@ func TestAHeldAnswerIsBuiltAgainAtReleaseEvenWithNoWrite(t *testing.T) {
 	}
 }
 
-// [item 8] Close releases every held request at once (503) and holds no
-// more: what the daemon calls as it begins to shut down.
 func TestClosingTheExchangeReleasesEveryHeldPullAtOnce(t *testing.T) {
 	a, b, _, room := pairWithHistory(t)
 	b.mustPull(room, a, PullOpts{})
-	a.x.after = func(time.Duration) <-chan time.Time { return nil } // a wait never times out
+	a.x.after = func(time.Duration) <-chan time.Time { return nil }
 	done := heldPull(t, a, b, room)
 	a.x.Close()
 	select {
@@ -89,9 +78,6 @@ func TestClosingTheExchangeReleasesEveryHeldPullAtOnce(t *testing.T) {
 	}
 }
 
-// [item 9] A held request for a room this machine left and joined again,
-// in whose new membership the peer is not, is refused as not a member,
-// not as unavailable.
 func TestAHeldPullForARoomJoinedAgainWithoutThePeerIsRefusedAsNotAMember(t *testing.T) {
 	a, b, net, room := pairWithHistory(t)
 	b.mustPull(room, a, PullOpts{})
@@ -107,7 +93,7 @@ func TestAHeldPullForARoomJoinedAgainWithoutThePeerIsRefusedAsNotAMember(t *test
 	if err := a.r.Leave(context.Background(), room); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.r.PinRoom(context.Background(), ws[0]); err != nil { // only its creation: b is no member
+	if _, err := a.r.PinRoom(context.Background(), ws[0]); err != nil {
 		t.Fatal(err)
 	}
 	_, err = a.x.release(context.Background(), b.id, q, built)
@@ -116,7 +102,6 @@ func TestAHeldPullForARoomJoinedAgainWithoutThePeerIsRefusedAsNotAMember(t *test
 	}
 }
 
-// opening is the last opening request the net carried.
 func opening(t *testing.T, net *memNet) *PullRequest {
 	t.Helper()
 	net.mu.Lock()

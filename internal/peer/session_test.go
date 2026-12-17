@@ -17,8 +17,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// rawLink completes a TLS handshake to addr presenting cert, with no
-// session proof, and returns the connection.
 func rawLink(t *testing.T, addr string, cert tls.Certificate) *tls.Conn {
 	t.Helper()
 	raw, err := net.DialTimeout("tcp", addr, time.Second)
@@ -36,8 +34,6 @@ func rawLink(t *testing.T, addr string, cert tls.Certificate) *tls.Conn {
 	return c
 }
 
-// answer sends hello on c and returns the server's first byte, or -1 if
-// the connection closed first.
 func answer(c *tls.Conn, hello []byte) int {
 	if _, err := c.Write(hello); err != nil {
 		return -1
@@ -49,7 +45,6 @@ func answer(c *tls.Conn, hello []byte) int {
 	return int(b[0])
 }
 
-// serverNode is the node id c's server certificate names.
 func serverNode(t *testing.T, c *tls.Conn) string {
 	t.Helper()
 	k := PeerKey(c.ConnectionState())
@@ -59,21 +54,12 @@ func serverNode(t *testing.T, c *tls.Conn) string {
 	return k.NodeID()
 }
 
-// Someone holding everything ML-DSA of a member (its identity's ML-DSA-87
-// half, and so the TLS key and binding of its certificate, which an
-// ML-DSA break would give) but not its P-384 key completes the TLS
-// handshake as that member and is still refused before any route: its
-// session proof has a good ML-DSA half and no good P-384 half. The first
-// draft's certificate (the identity's ML-DSA half as the TLS key) gets no
-// handshake at all.
-//
-// Requirements: T2, T7; D75
 func TestAPeerHoldingOnlyTheMLDSAHalfCannotPull(t *testing.T) {
 	h := &memberH{}
 	srv := newID(t)
 	addr := serve(t, srv, h, nil)
 	victim := h.add(newID(t))
-	cert, err := victim.linkCert() // the TLS key and binding, as an ML-DSA break would give them
+	cert, err := victim.linkCert()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +68,7 @@ func TestAPeerHoldingOnlyTheMLDSAHalfCannotPull(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	clear(sig[core.MLDSASignatureSize:]) // the P-384 half, which needs the key the attacker lacks
+	clear(sig[core.MLDSASignatureSize:])
 	if got := answer(c, append([]byte{helloVersion}, sig...)); got != helloBadProof {
 		t.Fatalf("a proof with only the ML-DSA half: answer %d, want %d (bad proof)", got, helloBadProof)
 	}
@@ -91,21 +77,17 @@ func TestAPeerHoldingOnlyTheMLDSAHalfCannotPull(t *testing.T) {
 			t.Fatal("the connection served a request after a refused proof")
 		}
 	}
-	// The first draft's certificate: the identity's ML-DSA half as the TLS key.
+
 	if _, err := handshake(t, addr, &tls.Config{MinVersion: tls.VersionTLS13, InsecureSkipVerify: true,
 		Certificates: []tls.Certificate{componentCert(t, victim)}}); err == nil {
 		t.Fatal("a certificate of the identity's ML-DSA half alone completed a handshake")
 	}
-	// The real member, with both halves, is served.
+
 	if code, err := post(keyClient(t, victim), addr, pathPullV3, string(mustBody(t, opening()))); err != nil || code != 200 {
 		t.Fatalf("the member itself: %d %v", code, err)
 	}
 }
 
-// fakeServer serves TLS with cert and answers every session proof with
-// reply(state), then records what the client sends after it until the
-// client closes. after waits (5 s at most) until every connection accepted
-// so far has ended, then returns what was recorded.
 func fakeServer(t *testing.T, cert tls.Certificate, reply func(cs tls.ConnectionState) []byte) (addr string, after func() []byte) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -159,13 +141,6 @@ func fakeServer(t *testing.T, cert tls.Certificate, reply func(cs tls.Connection
 	}
 }
 
-// A server that presents a member's certificate and TLS key but cannot
-// prove the identity (a bad proof, a proof of another session, a refusal
-// or silence) gets the client's session proof and not one byte more: no
-// HTTP request, no room id, no request body. The same client, given the
-// real server, pulls.
-//
-// Requirements: T2; D75
 func TestTheClientSendsNothingBeforeTheServerProvedItsSession(t *testing.T) {
 	member := newID(t)
 	cert, err := member.linkCert()
@@ -213,7 +188,7 @@ func TestTheClientSendsNothingBeforeTheServerProvedItsSession(t *testing.T) {
 			}
 		})
 	}
-	// The same client and the real server.
+
 	h := &countH{}
 	addr := serve(t, member, h, nil)
 	book := node.NewAddrBook()
@@ -228,12 +203,6 @@ func TestTheClientSendsNothingBeforeTheServerProvedItsSession(t *testing.T) {
 	}
 }
 
-// A session proof is good for its own TLS session only: one made for
-// another connection, under the other role, naming another server, or
-// signed by another identity than the certificate's is refused (bad
-// proof), and so is a connection that starts with HTTP instead (bad form).
-//
-// Requirements: T2, T7; D75
 func TestAProofFromAnotherSessionIsRefused(t *testing.T) {
 	h := &countH{}
 	srv := newID(t)
@@ -277,7 +246,7 @@ func TestAProofFromAnotherSessionIsRefused(t *testing.T) {
 	if got := answer(c, []byte("GET / HTTP/1.1\r\nHost: x\r\n\r\n")); got != helloBadForm {
 		t.Errorf("HTTP without a proof: answer %d, want %d (bad form)", got, helloBadForm)
 	}
-	// The first connection's own proof is still good on it.
+
 	if got := answer(first, append([]byte{helloVersion}, old...)); got != helloOK {
 		t.Fatalf("the proof on its own session: answer %d", got)
 	}
@@ -286,11 +255,6 @@ func TestAProofFromAnotherSessionIsRefused(t *testing.T) {
 	}
 }
 
-// The prober reports reached only when the identity proved itself for
-// the session: a server holding a member's certificate and TLS key but
-// not its identity is not reached.
-//
-// Requirements: N2; D75
 func TestAProbeIsReachedOnlyWithTheSessionProof(t *testing.T) {
 	member := newID(t)
 	cert, err := member.linkCert()
@@ -313,8 +277,6 @@ func TestAProbeIsReachedOnlyWithTheSessionProof(t *testing.T) {
 	}
 }
 
-// BenchmarkSessionProof is one side's cost of the session proof: signing
-// its own and verifying the other's (two composite operations).
 func BenchmarkSessionProof(b *testing.B) {
 	id := &Identity{Key: newTestKey()}
 	other := &Identity{Key: newTestKey()}
@@ -330,9 +292,6 @@ func BenchmarkSessionProof(b *testing.B) {
 	}
 }
 
-// BenchmarkNewLink is a new connection to a real server: the TCP connect,
-// the TLS handshake (with the binding checks) and, with "proof", the
-// session proof's round trip; on loopback, so it shows the computation.
 func BenchmarkNewLink(b *testing.B) {
 	srv := &Identity{Key: newTestKey()}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -375,7 +334,6 @@ func BenchmarkNewLink(b *testing.B) {
 	}
 }
 
-// slowH answers pulls as countH does, a little later.
 type slowH struct{ countH }
 
 func (h *slowH) Serve(ctx context.Context, from string, q *node.PullRequest) (*node.PullResponse, error) {
@@ -383,7 +341,6 @@ func (h *slowH) Serve(ctx context.Context, from string, q *node.PullRequest) (*n
 	return h.countH.Serve(ctx, from, q)
 }
 
-// countLn counts the connections a listener accepts.
 type countLn struct {
 	net.Listener
 	n *atomic.Int64
@@ -397,10 +354,6 @@ func (l countLn) Accept() (net.Conn, error) {
 	return c, err
 }
 
-// With the session proof run by the client's own dial, pulls still use
-// HTTP/2: pulls to one peer at once share the one proven connection.
-//
-// Requirements: L1; PROTOCOL 4.6
 func TestPullsAtOnceShareOneProvenConnection(t *testing.T) {
 	var n atomic.Int64
 	srv := newID(t)
@@ -426,12 +379,6 @@ func TestPullsAtOnceShareOneProvenConnection(t *testing.T) {
 	}
 }
 
-// A joiner pinned to the admin's machine sends its join request (and so
-// the invite's secret) only after the server proved its identity: a
-// server with the admin's certificate and TLS key but a bad proof gets
-// the joiner's session proof and no HTTP byte.
-//
-// Requirements: T2; D75
 func TestAJoinerSendsNoSecretBeforeTheServerProvedItsSession(t *testing.T) {
 	admin := newID(t)
 	cert, err := admin.linkCert()
@@ -441,7 +388,7 @@ func TestAJoinerSendsNoSecretBeforeTheServerProvedItsSession(t *testing.T) {
 	joiner := newID(t)
 	addr, after := fakeServer(t, cert, func(cs tls.ConnectionState) []byte {
 		sig, _ := signSession(cs, admin, roleServer, joiner.NodeID())
-		clear(sig[core.MLDSASignatureSize:]) // the ML-DSA half alone
+		clear(sig[core.MLDSASignatureSize:])
 		return append([]byte{helloOK}, sig...)
 	})
 	jc := NewJoinClient(joiner)

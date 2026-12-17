@@ -17,9 +17,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// wholeDaemon runs the daemon itself in a home of its own, for commands that
-// change its networking. It listens for others on loopback only, whatever
-// address was decided.
 func wholeDaemon(t *testing.T) *daemonForCLI {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -27,20 +24,17 @@ func wholeDaemon(t *testing.T) *daemonForCLI {
 		t.Fatal(err)
 	}
 	addr := ln.Addr().String()
-	// Keep the advertised port reserved across startup. Otherwise even
-	// this daemon's own UI can take it before the first net on.
+
 	t.Cleanup(func() { ln.Close() })
 	var claimed atomic.Bool
 	return wholeDaemonListening(t, addr, func(string) (net.Listener, error) {
 		if !claimed.Swap(true) {
 			return ln, nil
 		}
-		return net.Listen("tcp", addr) // a later off/on reopens the port
+		return net.Listen("tcp", addr)
 	})
 }
 
-// wholeDaemonListening is wholeDaemon advertising addr and listening with
-// listen.
 func wholeDaemonListening(t *testing.T, addr string, listen func(string) (net.Listener, error)) *daemonForCLI {
 	t.Helper()
 	dir, err := os.MkdirTemp("/tmp", "a2p2")
@@ -102,8 +96,6 @@ func (d *daemonForCLI) hasRoom(t *testing.T, label string) bool {
 	return n == 1
 }
 
-// One command on a new computer: invite asks once for the networking, makes
-// the room and prints the invite; the second invite asks and makes nothing.
 func TestInviteTurnsNetworkingOnAndMakesTheRoom(t *testing.T) {
 	d := wholeDaemon(t)
 	out, serr, err := d.run(t, true, "yes\n", "invite", "design")
@@ -125,8 +117,6 @@ func TestInviteTurnsNetworkingOnAndMakesTheRoom(t *testing.T) {
 	d.hasRoom(t, "design")
 }
 
-// An agent's shell makes the room too, once networking is on (D109: the
-// permission it looks for first knows no such room).
 func TestInviteFromAnAgentsShellMakesTheRoom(t *testing.T) {
 	d := wholeDaemon(t)
 	if _, _, err := d.run(t, true, "yes\n", "net", "on", "127.0.0.1:0"); err != nil {
@@ -139,8 +129,6 @@ func TestInviteFromAnAgentsShellMakesTheRoom(t *testing.T) {
 	}
 }
 
-// Networking is a person's decision: without the yes, or without a person,
-// invite and join change nothing and leave no room behind.
 func TestInviteAndJoinNeedThePersonForNetworking(t *testing.T) {
 	d := wholeDaemon(t)
 	for _, args := range [][]string{{"invite", "design"}, {"join", someInvite(t)}} {
@@ -156,8 +144,6 @@ func TestInviteAndJoinNeedThePersonForNetworking(t *testing.T) {
 	}
 }
 
-// A machine that only connects out cannot invite; nothing is asked and no
-// room is made that nobody could join.
 func TestInviteOnAnOutboundOnlyMachineMakesNoRoom(t *testing.T) {
 	d := outboundDaemon(t)
 	_, serr, err := d.run(t, true, "yes\n", "invite", "design")
@@ -166,7 +152,6 @@ func TestInviteOnAnOutboundOnlyMachineMakesNoRoom(t *testing.T) {
 	}
 }
 
-// An id that is not here is a mistake, never the name of a new room.
 func TestInviteToAnUnknownIDMakesNoRoom(t *testing.T) {
 	d := wholeDaemon(t)
 	if _, _, err := d.run(t, true, "yes\n", "invite", "r_0123456789abcdef0123456789abcdef"); err == nil {
@@ -177,7 +162,6 @@ func TestInviteToAnUnknownIDMakesNoRoom(t *testing.T) {
 	}
 }
 
-// someInvite is a well-formed invite of a machine that does not exist.
 func someInvite(t *testing.T) string {
 	t.Helper()
 	tok, err := core.EncodeToken(core.Token{Addrs: []string{"127.0.0.1:1"}})
@@ -187,8 +171,6 @@ func someInvite(t *testing.T) string {
 	return tok
 }
 
-// Two new computers connect with invite, join and confirm. On the joining
-// one the yes for networking and the yes for the invite are separate.
 func TestTwoNewComputersConnect(t *testing.T) {
 	a, b := wholeDaemon(t), wholeDaemon(t)
 	out, serr, err := a.run(t, true, "yes\n", "invite", "design")
@@ -218,7 +200,6 @@ func TestTwoNewComputersConnect(t *testing.T) {
 	}
 }
 
-// A paste that is not an invite is refused before anything is asked.
 func TestJoinRefusesABadInviteBeforeNetworking(t *testing.T) {
 	d := wholeDaemon(t)
 	_, serr, err := d.run(t, true, "yes\nyes\n", "join", "K7M2QX")
@@ -227,7 +208,6 @@ func TestJoinRefusesABadInviteBeforeNetworking(t *testing.T) {
 	}
 }
 
-// When this machine cannot listen, nobody could join: no room is made.
 func TestInviteMakesNoRoomWhenThePortIsTaken(t *testing.T) {
 	d := wholeDaemonListening(t, "127.0.0.1:1", func(string) (net.Listener, error) { return nil, errors.New("address already in use") })
 	if out, _, err := d.run(t, true, "yes\n", "invite", "design"); err == nil || out != "" {
@@ -238,7 +218,6 @@ func TestInviteMakesNoRoomWhenThePortIsTaken(t *testing.T) {
 	}
 }
 
-// Invites asked for at the same moment make one room.
 func TestInvitesAtTheSameTimeMakeOneRoom(t *testing.T) {
 	d := wholeDaemon(t)
 	if _, serr, err := d.run(t, true, "yes\n", "invite", "first"); err != nil {
@@ -267,7 +246,6 @@ func TestInvitesAtTheSameTimeMakeOneRoom(t *testing.T) {
 	}
 }
 
-// An unset variable in a launcher must not start the full tool server.
 func TestAnEmptyLeadIsRefused(t *testing.T) {
 	t.Setenv("A2P2_HOME", t.TempDir())
 	if err := run(t.Context(), "mcp", []string{"--lead", ""}); err == nil || !strings.Contains(err.Error(), "--lead is empty") {

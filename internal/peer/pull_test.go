@@ -20,7 +20,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// pullH serves the pull exchange (and counts joins, never expected here).
 type pullH struct {
 	countH
 	x     atomic.Pointer[node.Exchange]
@@ -32,8 +31,6 @@ func (h *pullH) Serve(ctx context.Context, from string, q *node.PullRequest) (*n
 	return h.x.Load().Serve(ctx, from, q)
 }
 
-// pm is one next-version machine with its own store, its pull client and,
-// if it listens, the pull endpoint on a loopback listener.
 type pm struct {
 	t     *testing.T
 	name  string
@@ -49,7 +46,6 @@ type pm struct {
 	agent string
 }
 
-// newPM makes a machine; wrap, if given, wraps its listener.
 func newPM(t *testing.T, name string, listen bool, wrap ...func(net.Listener) net.Listener) *pm {
 	t.Helper()
 	id := newID(t)
@@ -88,7 +84,6 @@ func newPM(t *testing.T, name string, listen bool, wrap ...func(net.Listener) ne
 
 func (p *pm) node() string { return p.id.NodeID() }
 
-// knows tells p where o listens (what an invite or join would).
 func (p *pm) knows(o ...*pm) {
 	for _, x := range o {
 		if x.addr != "" {
@@ -144,9 +139,6 @@ func (p *pm) inboxText(room string) []string {
 	return out
 }
 
-// memJoin carries a join request straight to the admin machine's join
-// server, as the joiner's key: the join exchange has its own tests over
-// TLS (join_test.go); here it only gets machines into a room.
 type memJoin struct {
 	js     *node.JoinServer
 	server string
@@ -160,9 +152,6 @@ func (l memJoin) Join(ctx context.Context, _ []string, check func(string) error,
 	return l.js.Handle(ctx, l.from, l.from.NodeID(), body), nil
 }
 
-// group makes a room on admin and joins the others to it as members with
-// history, each through an invite its person and the admin's approve;
-// then each fetches the log from admin over TLS, so all know all.
 func group(t *testing.T, admin *pm, others ...*pm) string {
 	t.Helper()
 	room, err := admin.r.CreateRoom(bg, "team")
@@ -205,7 +194,6 @@ func group(t *testing.T, admin *pm, others ...*pm) string {
 	return room
 }
 
-// within polls cond every 2 ms until it holds or 10 s pass.
 func within(t *testing.T, what string, cond func() bool) time.Duration {
 	t.Helper()
 	start := time.Now()
@@ -234,12 +222,6 @@ func runSched(t *testing.T, ps ...*pm) {
 	})
 }
 
-// Three machines with their own stores over TLS on loopback, each running
-// the scheduler: a message reaches the other two through waiting pulls
-// released by its arrival, and a reader's handled report comes back to the
-// author's machine.
-//
-// Requirements: D4
 func TestOverTLSAMessageReachesThreeMachinesAndItsHandledReportReturns(t *testing.T) {
 	a, b, c := newPM(t, "alice", true), newPM(t, "bob", true), newPM(t, "carol", true)
 	room := group(t, a, b, c)
@@ -249,8 +231,7 @@ func TestOverTLSAMessageReachesThreeMachinesAndItsHandledReportReturns(t *testin
 	runSched(t, a, b, c)
 	warm := a.send(room, "warm up", false)
 	within(t, "the first message everywhere", func() bool { return b.holds(room, warm) && c.holds(room, warm) })
-	// Measured from the write, once b and c each hold a waiting pull at a
-	// again (after the warm-up released theirs).
+
 	bHeld, cHeld := a.x.NextHold(room, b.node()), a.x.NextHold(room, c.node())
 	_ = a.send(room, "warm up again", false)
 	<-bHeld
@@ -265,7 +246,7 @@ func TestOverTLSAMessageReachesThreeMachinesAndItsHandledReportReturns(t *testin
 		}
 	}
 	v, err := c.m.Inbox(bg, room, c.agent)
-	if err == nil { // listed as the inbox tool lists it: with receipts
+	if err == nil {
 		err = c.m.Showed(bg, room, c.agent, v.Entries, true)
 	}
 	if err != nil {
@@ -287,10 +268,6 @@ func TestOverTLSAMessageReachesThreeMachinesAndItsHandledReportReturns(t *testin
 	t.Logf("the handled report came back in %v", time.Since(start))
 }
 
-// A waiting pull is held while nothing changes and released by an arrival
-// at the server within milliseconds; the requester then takes it.
-//
-// Requirements: D4
 func TestOverTLSAWaitingPullIsReleasedByAnArrival(t *testing.T) {
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	room := group(t, a, b)
@@ -318,9 +295,6 @@ func TestOverTLSAWaitingPullIsReleasedByAnArrival(t *testing.T) {
 	}
 }
 
-// A peer removed while its pull waits gets the 403 and no page.
-//
-// Requirements: T5
 func TestOverTLSAPeerRemovedWhileItsPullWaitsGetsNotMember(t *testing.T) {
 	a, b, c := newPM(t, "alice", true), newPM(t, "bob", false), newPM(t, "carol", false)
 	room := group(t, a, b, c)
@@ -349,16 +323,11 @@ func TestOverTLSAPeerRemovedWhileItsPullWaitsGetsNotMember(t *testing.T) {
 	}
 }
 
-// The requester's TLS pins the server's key: a stranger at the address
-// fails the handshake and is sent no request. A stranger's own request is
-// refused with the one not_member body.
-//
-// Requirements: T1, T2, N2
 func TestOverTLSAStrangersHandshakeFailsAndItsRequestIsRefused(t *testing.T) {
 	a, b, s := newPM(t, "alice", true), newPM(t, "bob", false), newPM(t, "stranger", true)
 	room := group(t, a, b)
 	forget(b.book, a.node())
-	b.book.Replace(a.node(), []string{s.addr}, time.Now()) // a's address now answers with another key
+	b.book.Replace(a.node(), []string{s.addr}, time.Now())
 	_, err := b.pull(room, a, node.PullOpts{})
 	var pe *node.PullError
 	if err == nil || errors.As(err, &pe) || !strings.Contains(err.Error(), "expected node") {
@@ -367,7 +336,7 @@ func TestOverTLSAStrangersHandshakeFailsAndItsRequestIsRefused(t *testing.T) {
 	if n := s.h.pulls.Load(); n != 0 {
 		t.Fatalf("the stranger was sent %d requests", n)
 	}
-	// The stranger asks a for the room with a well-formed request.
+
 	s.knows(a)
 	q := &node.PullRequest{V: node.PullVersion, Room: room, Sum: strings.Repeat("0", 96),
 		Log: node.PullLog{Heads: []string{strings.Repeat("1", 64)}}}
@@ -381,7 +350,6 @@ func TestOverTLSAStrangersHandshakeFailsAndItsRequestIsRefused(t *testing.T) {
 	}
 }
 
-// forget drops what book holds of n.
 func forget(book *node.AddrBook, n string) { book.Keep(func(o string) bool { return o != n }) }
 
 func mustBody(t *testing.T, q *node.PullRequest) []byte {
@@ -393,9 +361,6 @@ func mustBody(t *testing.T, q *node.PullRequest) []byte {
 	return b
 }
 
-// rawPost posts body to to's pull endpoint as from, over HTTP/2 with
-// pinned TLS; size, if not -1, is the Content-Length announced and body is
-// then a lazy reader of that many bytes, counting what was read.
 func rawPost(t *testing.T, from *Identity, to *pm, body []byte, size int64) (int, []byte, http.Header) {
 	t.Helper()
 	tr := linkClient(t, from, true).Transport.(*http.Transport)
@@ -432,10 +397,6 @@ func (zeros) Read(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// A body over the limit gets 413 before it is read: the node never sees
-// it.
-//
-// Requirements: PROTOCOL 4.4 step 2, 4.6
 func TestOverTLSAnOversizedBodyGets413BeforeItIsRead(t *testing.T) {
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	group(t, a, b)
@@ -449,13 +410,6 @@ func TestOverTLSAnOversizedBodyGets413BeforeItIsRead(t *testing.T) {
 	}
 }
 
-// PROTOCOL 4.4 step 2 orders "declared size, then the rate limit for this
-// peer, both before the body is read": a request that declares a body over
-// the limit is refused 413 `too_large` even from a peer over its rate, and
-// spends no token of it. The requester then halves its offer (4.5) instead
-// of waiting out a Retry-After that an oversized request never earns.
-//
-// Requirements: PROTOCOL 4.4 step 2, 4.5
 func TestOverTLSAnOversizedRequestOverItsRateGets413(t *testing.T) {
 	set(t, &pullRateBurst, 1)
 	set(t, &pullRatePerSec, 0.001)
@@ -467,16 +421,13 @@ func TestOverTLSAnOversizedRequestOverItsRateGets413(t *testing.T) {
 		}
 	}
 	oversized("first")
-	// It spent nothing: the one token of the bucket is still there.
+
 	if st, _, _ := rawPost(t, b.id, a, []byte("not json"), -1); st != 400 {
 		t.Fatalf("the request after it: %d", st)
 	}
 	oversized("over the rate")
 }
 
-// Malformed and non-strict JSON (PROTOCOL section 0) get 400.
-//
-// Requirements: PROTOCOL section 0, 4.4 step 3
 func TestOverTLSMalformedOrNonStrictJSONGets400(t *testing.T) {
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	room := group(t, a, b)
@@ -503,14 +454,10 @@ func TestOverTLSMalformedOrNonStrictJSONGets400(t *testing.T) {
 	}
 }
 
-// Count requests in sequence so the concurrent request limit cannot
-// supply the 429. The server copies the refill rate at construction.
-//
-// Requirements: PROTOCOL 4.5, 4.6
 func TestOverTLSTheRateLimitGives429WithRetryAfter(t *testing.T) {
-	set(t, &pullRatePerSec, 0.001) // no whole token returns for 1,000 seconds
+	set(t, &pullRatePerSec, 0.001)
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
-	b.knows(a) // group would already spend tokens on a pull
+	b.knows(a)
 	q := &node.PullRequest{V: node.PullVersion, Room: "r_" + strings.Repeat("ab", 16), Sum: strings.Repeat("0", 96),
 		Log: node.PullLog{Heads: []string{strings.Repeat("1", 64)}}}
 	for i := range 40 {
@@ -526,21 +473,13 @@ func TestOverTLSTheRateLimitGives429WithRetryAfter(t *testing.T) {
 		limited.Code != node.CodeRateLimited || limited.RetryAfter < time.Second {
 		t.Fatalf("request 41: want 429 with Retry-After, got %v", err)
 	}
-	// A new connection from the same machine shares its budget.
+
 	status, rb, hdr := rawPost(t, b.id, a, mustBody(t, q), -1)
 	if status != http.StatusTooManyRequests || hdr.Get("Retry-After") == "" || !strings.HasPrefix(string(rb), `{"error":"rate_limited"`) {
 		t.Fatalf("raw: want 429 with Retry-After, got %d %s %v", status, rb, hdr)
 	}
 }
 
-// N1: a machine with no listener converges with two others through its
-// own requests only: its writes go out as offers. On one computer it
-// learns no address for the third machine (a loopback address is never
-// taken on another machine's word, D71), and reaches it through the
-// machine it joined; a response's peers are covered by
-// TestPeersAreAskedForWhenAnAddressIsMissingOrHourlyAndListedOnlyWhenAsked.
-//
-// Requirements: N1
 func TestOverTLSAMachineWithNoListenerConvergesThroughItsOwnRequests(t *testing.T) {
 	a, c, n := newPM(t, "alice", true), newPM(t, "carol", true), newPM(t, "nomad", false)
 	room := group(t, a, c, n)
@@ -567,10 +506,6 @@ func TestOverTLSAMachineWithNoListenerConvergesThroughItsOwnRequests(t *testing.
 	}
 }
 
-// N2: a peer whose first address is dead is reached on its second, which
-// is then tried first.
-//
-// Requirements: N2
 func TestOverTLSAPeerWithADeadFirstAddressIsReachedOnItsSecond(t *testing.T) {
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	room := group(t, a, b)
@@ -596,7 +531,6 @@ func TestOverTLSAPeerWithADeadFirstAddressIsReachedOnItsSecond(t *testing.T) {
 	}
 }
 
-// countListener counts the connections it accepts.
 type countListener struct {
 	net.Listener
 	n *atomic.Int64
@@ -610,9 +544,6 @@ func (l countListener) Accept() (net.Conn, error) {
 	return c, err
 }
 
-// Waiting pulls of two rooms to one peer share one HTTP/2 connection.
-//
-// Requirements: P5
 func TestOverTLSWaitingPullsToOnePeerShareOneConnection(t *testing.T) {
 	var accepted atomic.Int64
 	a := newPM(t, "alice", false)
@@ -646,21 +577,17 @@ func TestOverTLSWaitingPullsToOnePeerShareOneConnection(t *testing.T) {
 	}
 }
 
-// The server's write deadline for a waiting pull is wait_ms plus the
-// slack: a hold within it is answered, one past it is cut.
-//
-// Requirements: PROTOCOL 4.6
 func TestOverTLSTheWriteDeadlineOfAWaitingPullIsItsWaitPlusTheSlack(t *testing.T) {
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	room := group(t, a, b)
 	old := pullSlack
 	t.Cleanup(func() { pullSlack = old })
-	pullSlack = 2 * time.Second // a held answer is written well inside it
+	pullSlack = 2 * time.Second
 	st, err := b.pull(room, a, node.PullOpts{WaitMS: 100})
 	if err != nil || st.Same != 1 {
 		t.Fatalf("within the deadline: %+v %v", st, err)
 	}
-	pullSlack = -80 * time.Millisecond // the deadline passes 80 ms before the hold ends
+	pullSlack = -80 * time.Millisecond
 	t0 := time.Now()
 	st, err = b.pull(room, a, node.PullOpts{WaitMS: 100})
 	var pe *node.PullError

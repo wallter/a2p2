@@ -18,15 +18,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// M8: fan-in. N workers each send one 200 byte question to one
-// orchestrator and wait, in a waiting inbox, for its answer; the
-// orchestrator waits in its inbox, answers each message in its thread and
-// confirms what it read. Everyone is driven through the localapi client
-// the MCP shim uses. A model's thinking time is not simulated: the
-// orchestrator answers at once, unless A2P2_BENCH_M8_DELAY (a Go duration,
-// default 0) sets a fixed delay before each reply.
-
-// fanDelay is the fixed orchestrator delay per reply from the environment.
 func fanDelay(t testing.TB) time.Duration {
 	s := os.Getenv("A2P2_BENCH_M8_DELAY")
 	if s == "" {
@@ -41,27 +32,24 @@ func fanDelay(t testing.TB) time.Duration {
 
 type fanCfg struct {
 	cs      string
-	n       int           // workers
-	rounds  int           // every worker asks once per round; rounds are synchronised
-	orch    *proc         // the daemon of the orchestrator
-	work    *proc         // the daemon of the workers (the same, or the other machine)
-	rooms   []string      // one room per worker (index i mod len); a single entry is the one room
-	orchIn  string        // the room the orchestrator reads ("" every room)
-	wide    bool          // questions posted room-wide, workers read at level all
-	delay   time.Duration // the orchestrator's delay before each reply
-	limit   time.Duration // give up after this long
-	showRnk bool          // print the p50 of the 1st, 2nd, ... answer of a round
+	n       int
+	rounds  int
+	orch    *proc
+	work    *proc
+	rooms   []string
+	orchIn  string
+	wide    bool
+	delay   time.Duration
+	limit   time.Duration
+	showRnk bool
 }
 
-// batchLat stores a count as a duration of that many milliseconds, so that
-// result prints the count's percentiles.
 func batchLat(l *lat, n int) { l.add(time.Duration(n) * time.Millisecond) }
 
 type fanStats struct {
 	asked, answered int64
 }
 
-// runFanIn runs one configuration and prints its rows.
 func runFanIn(t *testing.T, c fanCfg) fanStats {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), c.limit)
@@ -77,8 +65,7 @@ func runFanIn(t *testing.T, c fanCfg) fanStats {
 	for i := range ids {
 		ids[i] = c.work.agent(fmt.Sprintf("w%d", i))
 		cls[i] = c.work.client()
-		// through the worker's own client, which so opens its connection
-		// before the rounds (200 at once can overrun the listen backlog)
+
 		call[localapi.LevelResp](t, cls[i], "level", localapi.LevelReq{Agent: ids[i], Level: level})
 	}
 	roomOf := func(i int) string { return c.rooms[i%len(c.rooms)] }
@@ -88,7 +75,7 @@ func runFanIn(t *testing.T, c fanCfg) fanStats {
 	var firstErr error
 	fail := func(err error) {
 		if ctx.Err() != nil {
-			return // the limit ended the run: reported as unanswered
+			return
 		}
 		errMu.Lock()
 		if firstErr == nil {
@@ -98,7 +85,6 @@ func runFanIn(t *testing.T, c fanCfg) fanStats {
 		cancel()
 	}
 
-	// the orchestrator
 	odone := make(chan struct{})
 	go func() {
 		defer close(odone)
@@ -128,7 +114,7 @@ func runFanIn(t *testing.T, c fanCfg) fanStats {
 					time.Sleep(c.delay)
 				}
 				r0 := time.Now()
-				// no to: a reply goes to the parent's author
+
 				if err := oc.Call(ctx, "send", localapi.SendReq{Agent: orchID, Text: text(200), ReplyTo: e.ID}, nil); err != nil {
 					fail(fmt.Errorf("orchestrator reply: %w", err))
 					return
@@ -142,7 +128,6 @@ func runFanIn(t *testing.T, c fanCfg) fanStats {
 		}
 	}()
 
-	// the workers
 	var wSend, wInbox, wEntries, wAnswer lat
 	var calls, entries atomic.Int64
 	var asked, answered atomic.Int64
@@ -270,9 +255,6 @@ func runFanIn(t *testing.T, c fanCfg) fanStats {
 	return st
 }
 
-// fanRounds gives about 2,000 questions (800 at N=200, where one answer
-// takes seconds and 2,000 would not fit the limit). A2P2_BENCH_M8_ROUNDS
-// sets the rounds instead (a short run to profile).
 func fanRounds(n int) int {
 	if r, err := strconv.Atoi(os.Getenv("A2P2_BENCH_M8_ROUNDS")); err == nil && r > 0 {
 		return r
@@ -284,37 +266,27 @@ func fanRounds(n int) int {
 	return max((q+n-1)/n, 2)
 }
 
-// fanWant reports whether the one-machine case named by key runs:
-// A2P2_BENCH_M8_CASES is a comma-separated list of keys (empty: all). The
-// keys are N1, N10, N50 and N200 (one room, addressed), wide50 (room-wide,
-// level all), rooms50 (a room per worker) and delay10 (queue shape).
 func fanWant(key string) bool {
 	cs := os.Getenv("A2P2_BENCH_M8_CASES")
 	return cs == "" || slices.Contains(strings.Split(cs, ","), key)
 }
 
-// fanDaemon is the daemon of a one-machine case: a real one from the
-// binary, or with A2P2_BENCH_M8_INPROC set the product's surface and local
-// API in this process (newInproc), so that go test's -cpuprofile,
-// -mutexprofile and -blockprofile see the daemon's side, and the counts of
-// benchHooks are printed after each case.
 func fanDaemon(t *testing.T, name string) (*proc, func(cs string, answered int64)) {
 	if os.Getenv("A2P2_BENCH_M8_INPROC") == "" {
 		return startDaemon(t, name), func(string, int64) {}
 	}
-	x := newInproc(t) // closed at the test's end
+	x := newInproc(t)
 	report := benchHooks(x)
 	return &proc{t: t, c: x.c, sock: x.sock}, report
 }
 
-// One machine: the orchestrator and the workers share one daemon.
 func fanLocal(t *testing.T, name string, rooms int, wide bool, n, rounds int, delay time.Duration, cs string, rank bool) {
 	t.Helper()
 	p, report := fanDaemon(t, name)
 	defer func() { report(cs, int64(n*rounds)) }()
 	var rs []string
 	if rooms == 0 {
-		rs = []string{""} // the room of this machine only
+		rs = []string{""}
 	} else {
 		for i := 0; i < rooms; i++ {
 			rs = append(rs, call[localapi.Room](t, p.c, "room/create", localapi.RoomReq{Room: fmt.Sprintf("room%d", i)}).ID)
@@ -326,8 +298,6 @@ func fanLocal(t *testing.T, name string, rooms int, wide bool, n, rounds int, de
 	p.home = ""
 }
 
-// M8 on one machine. Every configuration starts on a new daemon, so each
-// has a history of 0 to its own questions and answers.
 func TestM8FanIn(t *testing.T) {
 	delay := fanDelay(t)
 	note("M8 fan-in: the orchestrator's thinking time is not simulated: it answers at once, plus A2P2_BENCH_M8_DELAY per reply (here %s); rounds are synchronised: every worker asks, then all wait", delay)
@@ -345,16 +315,13 @@ func TestM8FanIn(t *testing.T) {
 		fanLocal(t, "m8c", 50, false, 50, fanRounds(50), delay,
 			"1 machine, 50 rooms (one per worker), to=orch, orch reads all rooms, N=50, delay="+delay.String(), false)
 	}
-	// the shape of queueing: a 100 ms orchestrator delay, ten workers asking at once
+
 	if fanWant("delay10") {
 		fanLocal(t, "m8d", 0, false, 10, scaled(30, 5), 100*time.Millisecond,
 			"1 machine, 1 room, to=orch, N=10, delay=100ms (queue shape)", true)
 	}
 }
 
-// M8 on two machines, joined as in M5: the orchestrator is on the
-// listening daemon, the workers on the one that connects out only. Each
-// N has two minutes.
 func TestM8FanInTwoMachines(t *testing.T) {
 	delay := fanDelay(t)
 	for _, n := range []int{10, 50} {
@@ -370,7 +337,7 @@ func TestM8FanInTwoMachines(t *testing.T) {
 			b.setNet("outbound", "")
 			room := call[localapi.Room](t, a.c, "room/create", localapi.RoomReq{Room: "bench"}).ID
 			join(t, a, b, room)
-			// one round each way first: streams begin, connections open
+
 			aa, bb := a.agent("warm-a"), b.agent("warm-b")
 			ra := startReader(t, a.client(), aa, room)
 			rb := startReader(t, b.client(), bb, room)

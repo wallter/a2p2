@@ -9,17 +9,8 @@ import (
 	"testing"
 )
 
-// v24home is a home a2p2 made at schema version 24, before the schema
-// started again at 25 (D110), as SQL text: the schema of that version
-// and what it held (a room and a message and the rows beside them). The
-// test builds the .db from it and opens it; no keys are in it.
 const v24home = "testdata/v24home.sql"
 
-// TestAHomeOfVersion24BroughtTo25MatchesANewHomeAndKeepsItsRows: a home
-// made new and a copy of the v24 home brought to 25 hold the same schema
-// — every table and index as the code reads and writes it, and nothing
-// else (D110) — and the v24 copy keeps its rows, the rooms and the
-// message.
 func TestAHomeOfVersion24BroughtTo25MatchesANewHomeAndKeepsItsRows(t *testing.T) {
 	fresh, err := Open(filepath.Join(t.TempDir(), "a2p2.db"))
 	if err != nil {
@@ -39,8 +30,7 @@ func TestAHomeOfVersion24BroughtTo25MatchesANewHomeAndKeepsItsRows(t *testing.T)
 	if _, err := db.Exec(string(text)); err != nil {
 		t.Fatalf("build the home of version 24: %v", err)
 	}
-	// a file send that expired under version 24 kept its text; one still
-	// waiting keeps it
+
 	for _, r := range []struct{ id, state string }{{"r_expired", "declined"}, {"r_waiting", "pending"}} {
 		if _, err := db.Exec(`INSERT INTO requests (id, kind, room, node, name, role, action, history, seconds, created_at, state, draft)
 			VALUES (?, 'send_files', 'r', 'n', '', '', '', 0, '', 1, ?, '{"text":"secret plan","files":[]}')`, r.id, r.state); err != nil {
@@ -80,8 +70,7 @@ func TestAHomeOfVersion24BroughtTo25MatchesANewHomeAndKeepsItsRows(t *testing.T)
 			t.Fatalf("index_list of %s differs:\n new: %v\n 24:  %v", tbl, a, b)
 		}
 	}
-	// The v24 copy keeps its rows: the two rooms and the message in the
-	// local one, as the home of version 24 held them.
+
 	var ids []string
 	rows, err := migrated.db.Query(`SELECT id FROM rooms ORDER BY id`)
 	if err != nil {
@@ -105,11 +94,6 @@ func TestAHomeOfVersion24BroughtTo25MatchesANewHomeAndKeepsItsRows(t *testing.T)
 	}
 }
 
-// schemaOf is every table and index of s as its CREATE text, by name.
-// Whitespace is dropped from the text: it carries no meaning in a CREATE
-// statement (no default in a schema holds a space), and a table SQLite
-// re-wrote when a step added and dropped its columns is spaced apart
-// from the same schema made in one step.
 func schemaOf(t *testing.T, s *Store) map[string]string {
 	t.Helper()
 	rows, err := s.db.Query(`SELECT name, sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name`)
@@ -131,7 +115,6 @@ func schemaOf(t *testing.T, s *Store) map[string]string {
 	return out
 }
 
-// tablesOf lists the tables of s, by name.
 func tablesOf(t *testing.T, s *Store) []string {
 	t.Helper()
 	rows, err := s.db.Query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
@@ -153,7 +136,6 @@ func tablesOf(t *testing.T, s *Store) []string {
 	return out
 }
 
-// pragmaRows is the rows of one PRAGMA, every value as a string.
 func pragmaRows(t *testing.T, s *Store, pragma string) []string {
 	t.Helper()
 	rows, err := s.db.Query(pragma)

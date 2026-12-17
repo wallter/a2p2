@@ -14,14 +14,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// TestADaemonOfAPI2RefusesAProgramOfAnotherVersionButStillStops: a call
-// an a2p2 binary of another API version makes (POST /v1/<name> or /v3/...)
-// is answered 400 with code version_mismatch and the sentence that says to
-// run a2p2 stop; GET /version gives the build; an unknown /v2 call is not
-// taken for a version mismatch; and the client's stop, a normal versioned
-// call, stops a daemon that reports another build — how an upgrade stops
-// the old daemon (D91, D111).
-// Requirements: A1
 func TestADaemonOfAPI2RefusesAProgramOfAnotherVersionButStillStops(t *testing.T) {
 	a, _ := newPair(t)
 	stops := make(chan struct{}, 4)
@@ -68,10 +60,7 @@ func TestADaemonOfAPI2RefusesAProgramOfAnotherVersionButStillStops(t *testing.T)
 	if err := c.Call(context.Background(), "no/such", Empty{}, nil); !errors.As(err, &unknown) || !unknown.Unknown {
 		t.Fatalf("the client does not tell a call the daemon lacks: %v", err)
 	}
-	// The client's stop is a normal versioned call like every other, so a
-	// client of one build stops a daemon that reports another build. That
-	// is how an upgrade works here: a2p2 stop (the new binary) stops the
-	// running daemon (the old build), then the binary is replaced.
+
 	prev := Program
 	Program = "a-new-build"
 	t.Cleanup(func() { Program = prev })
@@ -81,7 +70,6 @@ func TestADaemonOfAPI2RefusesAProgramOfAnotherVersionButStillStops(t *testing.T)
 	stopped("the client's stop")
 }
 
-// Exercise the probe without any versioned status or room routes.
 type versionReply struct {
 	code int
 	body string
@@ -117,8 +105,6 @@ func TestDaemonVersionRequiresOneUsableReply(t *testing.T) {
 	}
 }
 
-// TestVersionAdvertisesOnlyBuildAndLocalCapabilities checks that upgrade
-// tooling sees the same features as status without a machine or room ID.
 func TestVersionAdvertisesOnlyBuildAndLocalCapabilities(t *testing.T) {
 	a, _ := newPair(t)
 	st, err := a.c.BriefStatus(t.Context())

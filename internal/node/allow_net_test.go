@@ -7,9 +7,6 @@ import (
 	"time"
 )
 
-// Networking turned on under a permission that ends unused goes back to
-// off, not while a join under it waits, and not once the person decided
-// about networking; used, it stays on.
 func TestAllowNetworkingGoesBackToOffWhenUnused(t *testing.T) {
 	ctx := context.Background()
 	netOf := func(a *allowSide) string {
@@ -58,9 +55,6 @@ func TestAllowNetworkingGoesBackToOffWhenUnused(t *testing.T) {
 	wantRefusal(t, "after the person's net off", err, ErrorNoPermission, "a person must allow this")
 }
 
-// A second permission keeps the networking the first turned on: it stays
-// while the second is open, for its own invite, stays once that was used,
-// and goes back to off when neither was.
 func TestAllowNetworkingStaysWhileAnotherPermissionIsOpen(t *testing.T) {
 	ctx := context.Background()
 	for _, used := range []bool{true, false} {
@@ -69,7 +63,7 @@ func TestAllowNetworkingStaysWhileAnotherPermissionIsOpen(t *testing.T) {
 		b.give(AllowAsk{Join: true, Machines: []string{a.id}})
 		a.netOn()
 		b.netOn()
-		a.give(AllowAsk{Room: room, Machines: []string{b.id}}) // replaces the first, unused
+		a.give(AllowAsk{Room: room, Machines: []string{b.id}})
 		a.settle()
 		if n, _ := LoadNetwork(ctx, a.st); n.State != NetworkOn {
 			t.Fatal("networking was turned off under an open permission")

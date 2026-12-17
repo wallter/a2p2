@@ -11,8 +11,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// The mailbox and history views must all select the same room,
-// even when two stored labels match and the caller passes a display tag.
 func TestRoomSelectionAcrossMailboxViews(t *testing.T) {
 	e := newSurf(t)
 	ctx := t.Context()
@@ -123,8 +121,6 @@ func TestRoomSelectionAcrossMailboxViews(t *testing.T) {
 	}
 }
 
-// Each room supplies an oldest-first list. Compare paging across rooms
-// with sorting the full union, including a boundary in another room.
 func TestSkippedRoomPagesMatchSortedUnion(t *testing.T) {
 	e := newSurf(t)
 	ctx := t.Context()
@@ -141,7 +137,7 @@ func TestSkippedRoomPagesMatchSortedUnion(t *testing.T) {
 	}
 	reader, writer := e.agent("reader"), e.agent("writer")
 	e.level(reader, "", store.LevelNone)
-	// Each busy room contributes more than three pages.
+
 	for i := range 39 {
 		e.send(SendInput{Agent: writer, Room: rooms[i%len(rooms)], Text: fmt.Sprint(i)})
 	}
@@ -259,8 +255,6 @@ func BenchmarkSkippedPage(b *testing.B) {
 	}
 }
 
-// A restart opens a second stream. Its timestamps interleave with the
-// first stream, so neither scan order nor edit time determines a page.
 func TestSkippedPagesUseOriginalPositionAcrossEdits(t *testing.T) {
 	e := newSurf(t)
 	base := time.Now().Add(-time.Minute)

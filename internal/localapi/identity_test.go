@@ -12,9 +12,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Group G (security review 2026-11-25): an entry says whether this
-// machine wrote it, always, and writes in full the ids whose short id
-// another known machine shares. Status marks such members and peers.
 func TestEntriesSayWhetherThisMachineWroteThemAndWriteASharedShortIDInFull(t *testing.T) {
 	self := strings.Repeat("1a", 32)
 	twin := self[:8] + strings.Repeat("0", 56)
@@ -42,11 +39,6 @@ func TestEntriesSayWhetherThisMachineWroteThemAndWriteASharedShortIDInFull(t *te
 	}
 }
 
-// Two real machine keys with one short id, joined in a room: room/list
-// and status mark both on each machine, the person's id is written with
-// the full key, a targeted send returns the full id, and the full id is
-// accepted back as this machine's agent. The seeds were found by a
-// birthday search (node's surface_twin_test.go uses the same pair).
 func TestTwoMachinesSharingAShortIDAreMarkedThroughTheLocalAPI(t *testing.T) {
 	sa, sb := sha256.Sum256([]byte("rooms test twin-111341")), sha256.Sum256([]byte("rooms test twin-23537"))
 	a, b := newPairSeeds(t, sa[:], sb[:])
@@ -93,9 +85,6 @@ func TestTwoMachinesSharingAShortIDAreMarkedThroughTheLocalAPI(t *testing.T) {
 		t.Fatalf("the person's inbox by the full key: %+v", in.Entries)
 	}
 
-	// The joiner pulls a message to the room. Its first line in unread
-	// is from a key that shares the joiner's short id: not from this
-	// machine, and marked.
 	bob := call[store.Agent](t, b.c, "register", RegisterReq{Harness: "test", Label: "bob", Cwd: "/w/bob"}).ID
 	call[SendResp](t, a.c, "send", SendReq{Agent: alice, Room: room.ID, Text: "all of you"})
 	pullFrom(t, b, a, room.ID)
@@ -105,8 +94,6 @@ func TestTwoMachinesSharingAShortIDAreMarkedThroughTheLocalAPI(t *testing.T) {
 	}
 }
 
-// pullNet hands a pull request to the exchange of the machine it names,
-// as from, the way pinned TLS would.
 type pullNet struct {
 	from  string
 	serve map[string]*node.Exchange
@@ -116,7 +103,6 @@ func (n pullNet) Pull(ctx context.Context, peer string, q *node.PullRequest) (*n
 	return n.serve[peer].Serve(ctx, n.from, q)
 }
 
-// pullFrom has to pull room once from the machine from.
 func pullFrom(t *testing.T, to, from *machine, room string) {
 	t.Helper()
 	ex := map[string]*node.Exchange{}

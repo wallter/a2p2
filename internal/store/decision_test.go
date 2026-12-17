@@ -7,8 +7,6 @@ import (
 	"time"
 )
 
-// The latest networking decision is the one recorded last, whatever the
-// clock said (it went back between them) and whatever the ids sort to.
 func TestTheLatestDecisionIsTheOneCommittedLast(t *testing.T) {
 	ctx := context.Background()
 	s, err := Open(filepath.Join(t.TempDir(), "a2p2.db"))

@@ -7,9 +7,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// The page's snapshot carries what each local agent is doing (D116): a
-// message preview only when the request asks, a metric never reported as
-// null and not 0.
 func TestStateCarriesAgentStatusWithLastOnlyForPreviews(t *testing.T) {
 	e := setup(t)
 	e.agent(t, "alice")

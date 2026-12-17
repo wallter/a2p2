@@ -7,12 +7,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// The scheduler may reach a peer it has never observed even when both
-// machines have the complete log through other members. Exercise the
-// encoded requests, including the case of equal record summaries but
-// different membership.
-//
-// Requirements: N1, T4
 func TestFirstContactComparesHeadsBeforeSendingTheLog(t *testing.T) {
 	opts := PullOpts{headsFirst: true, Offer: true, WaitMS: MaxWaitMS}
 	t.Run("equal", func(t *testing.T) {

@@ -21,17 +21,11 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// inspector is a TLS listener that answers as an inspecting proxy does: the
-// subject of the leaf is the listener's own 64-hex key, the issuer is the
-// proxy's CA.
 type inspector struct {
 	addr string
-	node string // the key named by the leaf's CN
+	node string
 }
 
-// startInspector serves a certificate issued by a CA named issuer. chain:
-// send the CA certificate after the leaf (two certificates); otherwise the
-// leaf alone.
 func startInspector(t *testing.T, issuer string, chain bool) inspector {
 	t.Helper()
 	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -95,12 +89,6 @@ func serveProbeCert(t *testing.T, cert tls.Certificate) string {
 	return ln.Addr().String()
 }
 
-// An Ed25519 certificate is refused whatever it names: a2p2's machines
-// carry ML-DSA-87 keys only. One whose common name is a machine key but
-// whose key is of another kind is refused like any other foreign
-// certificate, and the probes reach nothing with it.
-//
-// Requirements: T7, N2
 func TestAnEd25519CertificateIsRefusedWhateverItNames(t *testing.T) {
 	pub, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -136,12 +124,6 @@ func TestAnEd25519CertificateIsRefusedWhateverItNames(t *testing.T) {
 	}
 }
 
-// A network that inspects TLS re-signs the listener's certificate: the leaf
-// keeps the listener's CN, a CA of the network issued it, and the chain has
-// two certificates or one. Both are reported as intercepted, with the
-// issuer's name, not as "not an a2p2 machine".
-//
-// Requirements: N2
 func TestProbeOfAnInspectedConnectionIsInterceptedWithItsIssuer(t *testing.T) {
 	p := NewProber(newID(t))
 	for _, c := range []struct {
@@ -162,12 +144,6 @@ func TestProbeOfAnInspectedConnectionIsInterceptedWithItsIssuer(t *testing.T) {
 	}
 }
 
-// The issuer's name is the other side's text: it is cut, and a quote, a
-// line or paragraph separator, a bidirectional mark, a line break and an
-// escape each become "?", so nothing in it can change what is read around it
-// or the terminal.
-//
-// Requirements: N2
 func TestAnInterceptedIssuerNameIsBoundedAndOnlyPlainCharactersSurvive(t *testing.T) {
 	in := startInspector(t, "Evil\" \u2028\u2029\u202e\n\x1b[2J CA (R&D) "+strings.Repeat("x", 300), true)
 	got := NewProber(newID(t)).Probe(bg, in.node, in.addr)
@@ -185,10 +161,6 @@ func TestAnInterceptedIssuerNameIsBoundedAndOnlyPlainCharactersSurvive(t *testin
 	}
 }
 
-// A join meets the same condition: the error says what it is, in the same
-// words as the check, not "want exactly one certificate".
-//
-// Requirements: N2
 func TestAJoinThroughAnInspectingProxySaysSo(t *testing.T) {
 	in := startInspector(t, "Example Corp Inspection CA", true)
 	_, err := NewJoinClient(newID(t)).Join(bg, []string{in.addr}, func(string) error { return nil }, []byte("{}"))
@@ -199,11 +171,6 @@ func TestAJoinThroughAnInspectingProxySaysSo(t *testing.T) {
 	}
 }
 
-// What is not an inspector keeps its answer: a web server with a CA-issued
-// certificate that names no machine key, a plain TCP listener, a real a2p2
-// machine, and an a2p2 machine under another key.
-//
-// Requirements: N2
 func TestProbeKeepsItsOtherAnswersNextToIntercepted(t *testing.T) {
 	a := newPM(t, "a", true)
 	p := NewProber(newID(t))
@@ -219,14 +186,12 @@ func TestProbeKeepsItsOtherAnswersNextToIntercepted(t *testing.T) {
 	if got := p.Probe(bg, a.node(), plain); got.Result != node.ProbeTimeout {
 		t.Fatalf("plain TCP that never answers: %+v", got)
 	}
-	// A TLS server whose leaf names no machine key is not a2p2 at all.
+
 	if err := certNodeOfWebServer(t); err == nil || errors.As(err, new(*Intercepted)) {
 		t.Fatalf("a certificate naming no key: %v", err)
 	}
 }
 
-// certNodeOfWebServer is certNode's answer for a CA-issued two-certificate
-// chain whose leaf has an ordinary host name as subject.
 func certNodeOfWebServer(t *testing.T) error {
 	t.Helper()
 	caKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -248,12 +213,6 @@ func certNodeOfWebServer(t *testing.T) error {
 	return err
 }
 
-// "No route to host" at an address inside a subnet attached to this
-// machine means the system has the route and refuses it (a VPN client or
-// a firewall); at any other address, or with another error, it is the
-// ordinary unreachable.
-//
-// Requirements: N2
 func TestNoRouteToAnAttachedSubnetIsAVPNOrFirewallBlock(t *testing.T) {
 	nets := []netip.Prefix{netip.MustParsePrefix("192.168.1.0/24"), netip.MustParsePrefix("fe80::/64"),
 		netip.MustParsePrefix("0.0.0.0/0")}
@@ -287,17 +246,12 @@ func TestNoRouteToAnAttachedSubnetIsAVPNOrFirewallBlock(t *testing.T) {
 	}
 }
 
-// An interface address with no mask, a mask that is not a plain prefix, a
-// prefix length of 0 or a link-local subnet never becomes an attached
-// subnet; an ordinary one does, masked.
-//
-// Requirements: N2
 func TestAnInterfaceAddressWithoutAPlainMaskIsNotAnAttachedSubnet(t *testing.T) {
 	ip4 := net.ParseIP("192.168.1.10")
 	for _, c := range []struct {
 		name string
 		a    net.Addr
-		want string // "" none
+		want string
 	}{
 		{"a /24", &net.IPNet{IP: ip4, Mask: net.CIDRMask(24, 32)}, "192.168.1.0/24"},
 		{"a /24 in a 16-byte mask", &net.IPNet{IP: ip4.To16(), Mask: net.CIDRMask(120, 128)}, "192.168.1.0/24"},
@@ -315,10 +269,6 @@ func TestAnInterfaceAddressWithoutAPlainMaskIsNotAnAttachedSubnet(t *testing.T) 
 	}
 }
 
-// TestWhatIsAcceptedDidNotChangeAndOnlyAReSignedLeafIsCalledIntercepted pins
-// the two halves apart: ownCert alone decides acceptance, and a refusal is
-// named Intercepted only for a leaf that names a machine's key yet was
-// re-signed. A proxy's leaf usually holds the proxy's own key, not Ed25519.
 func TestWhatIsAcceptedDidNotChangeAndOnlyAReSignedLeafIsCalledIntercepted(t *testing.T) {
 	machine := newID(t)
 	id := machine.NodeID()

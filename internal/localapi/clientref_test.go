@@ -11,11 +11,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// TestSendClientRefThroughTheLocalAPI: over the socket, a send repeated
-// with its client_ref answers the first id with "already": true; the same
-// key with other text is invalid_request; a send with files takes no key;
-// status lists send_client_ref (D90).
-// Requirements: D3, A1
 func TestSendClientRefThroughTheLocalAPI(t *testing.T) {
 	a, _ := newPair(t)
 	bot := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "bot"}).ID

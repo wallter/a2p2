@@ -9,11 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// A short id (its first 12 hex characters, as the CLI and the tools show
-// it) works wherever a message id is taken: reply_to, replaces, ack,
-// thread and its after, history's before, skipped's before and trace, in
-// either case. A full id still works, and a prefix shorter than 12 is
-// refused.
 func TestAShortIDPrefixResolvesWhereverAMessageIDIsTaken(t *testing.T) {
 	e := newSurf(t)
 	ctx := context.Background()
@@ -63,11 +58,6 @@ func TestAShortIDPrefixResolvesWhereverAMessageIDIsTaken(t *testing.T) {
 	}
 }
 
-// Two messages whose ids start alike are not told apart by that start: a
-// prefix both start with is refused, and the refusal names neither; a
-// longer prefix resolves. Inbox marks both IDsFull, so text shows their ids
-// in full, which resolve. (The short length is lowered so that two ids
-// share one without hashing 2^48 headers.)
 func TestAnAmbiguousIDPrefixIsRefusedWithoutNamingTheMessages(t *testing.T) {
 	shortLen = 2
 	defer func() { shortLen = ShortIDLen }()
@@ -93,8 +83,7 @@ func TestAnAmbiguousIDPrefixIsRefusedWithoutNamingTheMessages(t *testing.T) {
 	if _, err := e.s.Trace(ctx, a[:2]); !isUser(err) {
 		t.Fatalf("trace of an ambiguous prefix: %v", err)
 	}
-	// A collision can take more than one inbox page. Read one preview's
-	// worth at a time so both IDs must also appear in the preview checks.
+
 	var listed []string
 	for {
 		u, err := e.s.Unread(ctx, bob, "", true)
@@ -124,8 +113,7 @@ func TestAnAmbiguousIDPrefixIsRefusedWithoutNamingTheMessages(t *testing.T) {
 	if !slices.Equal(listed, []string{a, b}) {
 		t.Fatalf("inbox showed %v, want %s and %s", listed, a, b)
 	}
-	// An id not held here (an unheld parent) whose short id a held message
-	// has: its short id would lead to that message, so it is shown in full.
+
 	unheld := []Entry{{ID: a[:2] + strings.Repeat("0", 62)}, {ID: "ff" + strings.Repeat("0", 62)}}
 	if a[:2] == "ff" {
 		unheld[1].ID = "fe" + strings.Repeat("0", 62)
@@ -142,9 +130,6 @@ func TestAnAmbiguousIDPrefixIsRefusedWithoutNamingTheMessages(t *testing.T) {
 	}
 }
 
-// A prefix resolves only among the rooms this machine holds now: a
-// message of a room it left is not found by its short id, as by its full
-// one.
 func TestAnIDPrefixFromARoomTheCallerCannotSeeIsNotResolved(t *testing.T) {
 	e := newSurf(t)
 	ctx := context.Background()
@@ -177,9 +162,6 @@ func TestAnIDPrefixFromARoomTheCallerCannotSeeIsNotResolved(t *testing.T) {
 	}
 }
 
-// A reply carries the first words of the message it answers (ParentLine),
-// its newest text, when the parent's text is here; not when the parent
-// was withdrawn.
 func TestAReplyShowsTheStartOfTheMessageItAnswers(t *testing.T) {
 	e := newSurf(t)
 	ctx := context.Background()
@@ -196,8 +178,7 @@ func TestAReplyShowsTheStartOfTheMessageItAnswers(t *testing.T) {
 	if got[q1.ID] != "QUESTION: should the retry use the scheduler clock..." || got[q2.ID] != "May I rename waitFor?" {
 		t.Fatalf("parent lines %q", got)
 	}
-	// Edited after the answer: no words, since the answer may be to the
-	// first text and must not read as agreeing to the new one (D62).
+
 	if _, err := e.s.Send(ctx, SendInput{Agent: alice, Text: "QUESTION: may I delete the logs?", Replaces: q1.ID}); err != nil {
 		t.Fatal(err)
 	}

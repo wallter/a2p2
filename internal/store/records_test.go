@@ -57,7 +57,6 @@ func openDurableTest(t *testing.T) (*Store, string) {
 	return s, path
 }
 
-// mk signs a record; zero fields get test defaults.
 func mk(t *testing.T, k *core.PrivateKey, f core.RecordFields) *core.VerifiedRecord {
 	t.Helper()
 	if f.Room == "" {
@@ -133,7 +132,6 @@ func wantReason(t *testing.T, s *Store, id, reason string) {
 	}
 }
 
-// dump is everything the readers return, for comparing two states.
 type dump struct {
 	Streams []string
 	Records []string
@@ -175,9 +173,6 @@ func snapshot(t *testing.T, s *Store, agent string) dump {
 	return d
 }
 
-// [R4] A machine stores only the next position of a stream, with matching
-// prev; a different record at a held position is a fork; the same record
-// again changes nothing.
 func TestRecordIsStoredOnlyAtTheNextPositionOfItsStream(t *testing.T) {
 	s, _ := openTest(t)
 	a := testKey("a")
@@ -206,8 +201,6 @@ func TestRecordIsStoredOnlyAtTheNextPositionOfItsStream(t *testing.T) {
 	}
 }
 
-// [R2, R4] A stream's first record is stored only when every record it
-// links to is held, matched by epoch, seq and id.
 func TestFirstRecordOfAStreamIsStoredOnlyWhenItsLinksAreHeld(t *testing.T) {
 	s, _ := openTest(t)
 	a := testKey("a")
@@ -223,8 +216,6 @@ func TestFirstRecordOfAStreamIsStoredOnlyWhenItsLinksAreHeld(t *testing.T) {
 	wantOutcome(t, put(t, s, n1, t0), OutcomeStored)
 }
 
-// [R6] A header held without its text is "missing"; a body repairs it only
-// when this machine may read it; without permission it is not_admitted.
 func TestHeaderWithoutTextIsMissingAndRepairedOnlyWhenPermitted(t *testing.T) {
 	s, _ := openTest(t)
 	a := testKey("a")
@@ -254,8 +245,6 @@ func TestHeaderWithoutTextIsMissingAndRepairedOnlyWhenPermitted(t *testing.T) {
 	wantReason(t, s, m2.ID(), ReasonNotAdmitted)
 }
 
-// [R7] A withdraw drops the text of its message and of the author's
-// replacements, held before or arriving after it, and of nothing else.
 func TestWithdrawDropsTheTextOfTheMessageAndOfItsReplacements(t *testing.T) {
 	s, _ := openTest(t)
 	a, b := testKey("a"), testKey("b")
@@ -268,7 +257,7 @@ func TestWithdrawDropsTheTextOfTheMessageAndOfItsReplacements(t *testing.T) {
 	for _, r := range []*core.VerifiedRecord{m, r1, other, foreign} {
 		wantOutcome(t, put(t, s, r, t0), OutcomeStored)
 	}
-	wantReason(t, s, m.ID(), ReasonLive) // a withdraw by another author does nothing
+	wantReason(t, s, m.ID(), ReasonLive)
 	if e := held(t, s, foreign.ID()).Effect; e != EffectBadReference {
 		t.Fatalf("foreign withdraw effect %s", e)
 	}
@@ -280,8 +269,6 @@ func TestWithdrawDropsTheTextOfTheMessageAndOfItsReplacements(t *testing.T) {
 	wantReason(t, s, other.ID(), ReasonLive)
 }
 
-// [R7] A withdraw stored before its message (from another stream) means the
-// message is stored without text, and the withdraw's reference resolves.
 func TestWithdrawStoredBeforeItsMessageDropsTheTextOnArrival(t *testing.T) {
 	s, _ := openTest(t)
 	a := testKey("a")
@@ -298,9 +285,6 @@ func TestWithdrawStoredBeforeItsMessageDropsTheTextOnArrival(t *testing.T) {
 	}
 }
 
-// [R6] Text expires 30 days after created by this machine's clock, is
-// recorded, and stays expired when the clock goes back or the text is
-// offered again.
 func TestExpiredTextStaysExpiredWhenTheClockGoesBackOrTextIsOfferedAgain(t *testing.T) {
 	s, _ := openTest(t)
 	a := testKey("a")
@@ -320,18 +304,15 @@ func TestExpiredTextStaysExpiredWhenTheClockGoesBackOrTextIsOfferedAgain(t *test
 	wantOutcome(t, put(t, s, m, t0), OutcomeHeld)
 	wantReason(t, s, m.ID(), ReasonExpired)
 
-	// Stored after its 30 days: expired at once, text not kept.
 	late := mk(t, a, core.RecordFields{Seq: 2, Prev: m.ID(), Text: "late"})
 	wantOutcome(t, put(t, s, late, t0.Add(Retention)), OutcomeStored)
 	wantReason(t, s, late.ID(), ReasonExpired)
 
-	// A withdraw still turns expired into withdrawn, as in the model.
 	w := mk(t, a, core.RecordFields{Seq: 3, Prev: late.ID(), Kind: core.KindWithdraw, Ref: m.ID()})
 	wantOutcome(t, put(t, s, w, t0), OutcomeStored)
 	wantReason(t, s, m.ID(), ReasonWithdrawn)
 }
 
-// PROTOCOL P1: a record dated more than 24 hours ahead is not stored.
 func TestRecordDatedMoreThanADayAheadIsNotStoredYet(t *testing.T) {
 	s, _ := openTest(t)
 	m := mk(t, testKey("a"), core.RecordFields{Created: t0.Add(futureSlack + time.Millisecond)})
@@ -339,7 +320,6 @@ func TestRecordDatedMoreThanADayAheadIsNotStoredYet(t *testing.T) {
 	wantOutcome(t, put(t, s, m, t0.Add(time.Millisecond)), OutcomeStored)
 }
 
-// [R4] Records of a room this machine does not hold are refused.
 func TestRecordOfAnUnknownRoomIsRefused(t *testing.T) {
 	s, _ := openTest(t)
 	m := mk(t, testKey("a"), core.RecordFields{Room: "r_ffffffffffffffffffffffffffffffff"})
@@ -348,9 +328,6 @@ func TestRecordOfAnUnknownRoomIsRefused(t *testing.T) {
 	}
 }
 
-// [R7] References resolve against held records of the room, now or when
-// the target arrives: a reply's thread must match its parent's; a handled
-// needs an addressee; a replace needs the same author.
 func TestReferencesResolveWhenTheirTargetArrives(t *testing.T) {
 	s, _ := openTest(t)
 	a, b := testKey("a"), testKey("b")
@@ -379,11 +356,10 @@ func TestReferencesResolveWhenTheirTargetArrives(t *testing.T) {
 			t.Errorf("effect %s, want %s", got, e)
 		}
 	}
-	// The other author's replace changes nothing about the message's text.
+
 	wantReason(t, s, root.ID(), ReasonLive)
 }
 
-// [R7] The readers: a stream from a position, by ref, by parent, by thread.
 func TestReadersReturnRecordsByStreamRefParentAndThread(t *testing.T) {
 	s, _ := openTest(t)
 	a := testKey("a")
@@ -444,9 +420,6 @@ func TestReadersReturnRecordsByStreamRefParentAndThread(t *testing.T) {
 	}
 }
 
-// [R7] Seen writes exactly the reads, heads and cursors its plan returns,
-// in one transaction; the plan sees the state before them; a later Seen
-// moves the cursor and replaces heads per author.
 func TestSeenAppliesItsPlansReadsHeadsAndCursors(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -488,9 +461,6 @@ func TestSeenAppliesItsPlansReadsHeadsAndCursors(t *testing.T) {
 	}
 }
 
-// AGENTS.md "every store method is one transaction": a failure between any
-// two statements of PutRecord or Seen, or a cancelled context, leaves the
-// database exactly as it was.
 func TestFailureBetweenStatementsLeavesNoHalfAppliedWrite(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -553,8 +523,6 @@ func TestFailureBetweenStatementsLeavesNoHalfAppliedWrite(t *testing.T) {
 	wantReason(t, s, m.ID(), ReasonWithdrawn)
 }
 
-// D1, [R6, R7]: reopening the database gives the same answers from every
-// reader.
 func TestReopeningTheDatabaseGivesTheSameAnswers(t *testing.T) {
 	s, path := openTest(t)
 	ctx := context.Background()
@@ -591,9 +559,6 @@ func TestReopeningTheDatabaseGivesTheSameAnswers(t *testing.T) {
 	}
 }
 
-// D8, review blocker 1: only a verified record can be stored; a nil or
-// empty one is refused, by PutRecord and by Write, and a record whose
-// signature fails cannot become verified.
 func TestOnlyAVerifiedRecordCanBeStored(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -621,8 +586,6 @@ func TestOnlyAVerifiedRecordCanBeStored(t *testing.T) {
 	}
 }
 
-// [R4] Write runs its build step inside the transaction and stores what it
-// returns; a record that is not placed, or a failing build, writes nothing.
 func TestWriteStoresWhatItsBuildStepReturnsOrNothing(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -652,8 +615,6 @@ func TestWriteStoresWhatItsBuildStepReturnsOrNothing(t *testing.T) {
 	}
 }
 
-// Review note: fork evidence is kept, verified header and signature, at
-// most MaxForksPerPosition per position; the held record is unchanged.
 func TestForkEvidenceIsKeptUpToTheLimitPerPosition(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -666,7 +627,7 @@ func TestForkEvidenceIsKeptUpToTheLimitPerPosition(t *testing.T) {
 		forks = append(forks, f)
 		wantOutcome(t, put(t, s, f, t0), OutcomeFork)
 	}
-	wantOutcome(t, put(t, s, forks[0], t0), OutcomeFork) // again: still one copy
+	wantOutcome(t, put(t, s, forks[0], t0), OutcomeFork)
 	var got []Fork
 	if err := s.View(ctx, func(rd *Reader) (err error) {
 		got, err = rd.Forks(testRoom, nodeOf(a), "00000000000000e1", 1)
@@ -689,8 +650,6 @@ func TestForkEvidenceIsKeptUpToTheLimitPerPosition(t *testing.T) {
 	wantReason(t, s, m1.ID(), ReasonLive)
 }
 
-// Review note, step 5: a stream can be known before anything of it is
-// held (contig 0), is listed, and its first record is then stored.
 func TestStreamKnownBeforeItsFirstRecordIsListedAndThenFilled(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -719,9 +678,6 @@ func TestStreamKnownBeforeItsFirstRecordIsListedAndThenFilled(t *testing.T) {
 	}
 }
 
-// Review should-fix 1: dependants are resolved when any target arrives, so
-// a withdraw naming a replace is bad_reference once the replace is held,
-// and drops no text.
 func TestReferenceToARecordOfTheWrongKindBecomesBadWhenItArrives(t *testing.T) {
 	s, _ := openTest(t)
 	a := testKey("a")
@@ -739,9 +695,6 @@ func TestReferenceToARecordOfTheWrongKindBecomesBadWhenItArrives(t *testing.T) {
 	wantReason(t, s, rep.ID(), ReasonLive)
 }
 
-// Review should-fix 6: the pruning pass uses the partial index and reads
-// of one message use the reads index; a view is a read-only transaction
-// that runs while another connection holds the write lock.
 func TestExpiryAndConfirmationLookupsUseIndexesAndViewsDoNotWrite(t *testing.T) {
 	s, path := openTest(t)
 	ctx := context.Background()
@@ -792,9 +745,6 @@ func TestExpiryAndConfirmationLookupsUseIndexesAndViewsDoNotWrite(t *testing.T) 
 	}
 }
 
-// D1, review should-fix 4: registering an agent starts its cursors at the
-// current end of every stream of every room, once, in one transaction; a
-// room added later starts registered agents at its current end too.
 func TestRegisteringAnAgentStartsItsCursorsAtTheCurrentEnd(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -825,11 +775,6 @@ func TestRegisteringAnAgentStartsItsCursorsAtTheCurrentEnd(t *testing.T) {
 	}
 }
 
-// D73: registering starts a cursor just before the first message
-// held that is addressed to the new agent on this machine, with Early
-// there and Start at the current end; a message to the same label on
-// another machine, a room-wide one and one to another label move nothing.
-// Seen keeps Early, and a cursor Seen adds later has none of its own.
 func TestRegisteringStartsACursorJustBeforeTheFirstMessageAddressedToTheAgent(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -867,8 +812,6 @@ func TestRegisteringStartsACursorJustBeforeTheFirstMessageAddressedToTheAgent(t 
 	}
 }
 
-// A4: fork evidence of a record stream is counted per position, so status
-// can say it exists without listing each stored header.
 func TestForkPositionsCountsPositionsNotRecordsAndOnlyOfTheRoom(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -896,7 +839,7 @@ func TestForkPositionsCountsPositionsNotRecordsAndOnlyOfTheRoom(t *testing.T) {
 	if n := count(testRoom); n != 0 {
 		t.Fatalf("%d fork positions before any fork", n)
 	}
-	// two forks at position 1 are one position; one at 2 makes two
+
 	wantOutcome(t, put(t, s, mk(t, a, core.RecordFields{Text: "fork a"}), t0), OutcomeFork)
 	wantOutcome(t, put(t, s, mk(t, a, core.RecordFields{Text: "fork b"}), t0), OutcomeFork)
 	wantOutcome(t, put(t, s, mk(t, a, core.RecordFields{Seq: 2, Prev: m1.ID(), Text: "fork c"}), t0), OutcomeFork)
@@ -908,8 +851,6 @@ func TestForkPositionsCountsPositionsNotRecordsAndOnlyOfTheRoom(t *testing.T) {
 	}
 }
 
-// Adjacent pages can split records created in the same millisecond.
-// Moving the retention window past the cursor still excludes older rows.
 func TestMissingBetweenPagesByDateThenIDWithinTheWindow(t *testing.T) {
 	s, _ := openTest(t)
 	end := t0.Add(time.Hour)
@@ -966,8 +907,6 @@ func TestPlainUnreadExcludesBothKindsOfReceipt(t *testing.T) {
 	}
 }
 
-// The batch scanner borrows driver buffers. Each record must own its
-// parts after the next row, closing the query and leaving the transaction.
 func TestBatchRecordsOwnTheirBytesAfterScan(t *testing.T) {
 	s, _ := openTest(t)
 	k := testKey("batch")
@@ -1005,7 +944,6 @@ func TestBatchRecordsOwnTheirBytesAfterScan(t *testing.T) {
 	}
 }
 
-// Requirements: A4
 func TestRecentConflictsBoundedWithinRoom(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -1030,7 +968,7 @@ func TestRecentConflictsBoundedWithinRoom(t *testing.T) {
 			t.Fatalf("conflict %d: %+v", i, c)
 		}
 	}
-	// P6: the next position is empty and the previous id differs.
+
 	bad := mk(t, k, core.RecordFields{Seq: 21, Prev: ids[0], Text: "wrong predecessor"})
 	wantOutcome(t, put(t, s, bad, t0.Add(time.Second)), OutcomeFork)
 	got, more, err = s.RecentConflicts(ctx, testRoom)
@@ -1110,7 +1048,7 @@ func TestCaughtUpRequiresEveryPositionAndVisibleAuthor(t *testing.T) {
 	check("")
 	exec(`INSERT INTO room_members(room,node,member,admin,admitted,name) VALUES(?,'remote',0,0,1,'peer')`)
 	check(LevelAddressed)
-	// Bob has a level and a cursor but no registration of his own.
+
 	if _, err := read("bob"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("another reader's registration admitted bob: %v", err)
 	}

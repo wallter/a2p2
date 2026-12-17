@@ -1,18 +1,11 @@
 package store
 
-// The review of D71 (F9): a stream hint expires by the age of the reports
-// that could still hold it up.
-
 import (
 	"context"
 	"testing"
 	"time"
 )
 
-// Two members that both went silent cannot keep a hint alive by passing
-// it between them. When the hint of one goes, it is handed only to
-// another report observed lately; the other silent member's day-old
-// detail does not take it over, at this pass or the next.
 func TestTwoSilentMembersCannotPassAHintBetweenThem(t *testing.T) {
 	s, _ := openTest(t)
 	author := nodeOf(testKey("a"))
@@ -30,8 +23,6 @@ func TestTwoSilentMembersCannotPassAHintBetweenThem(t *testing.T) {
 	}
 }
 
-// The honest case: a silent member's hint is handed to a member observed
-// lately that reports the stream, at that member's position.
 func TestASilentMembersHintGoesToAMemberObservedLately(t *testing.T) {
 	s, _ := openTest(t)
 	author := nodeOf(testKey("a"))
@@ -47,8 +38,6 @@ func TestASilentMembersHintGoesToAMemberObservedLately(t *testing.T) {
 	t.Fatalf("the hint was not handed to the live member: %+v", streamsOf(t, s))
 }
 
-// A fresh observation of a member's log alone does not hold up its
-// day-old stream detail: the hint goes.
 func TestAFreshLogOnlyObservationDoesNotKeepADayOldHint(t *testing.T) {
 	s, _ := openTest(t)
 	author := nodeOf(testKey("a"))

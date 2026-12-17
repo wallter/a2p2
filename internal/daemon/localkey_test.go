@@ -11,8 +11,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// runKeyed runs a daemon on a new home that requires the local key, as on
-// Windows, and returns the home and a function that stops it.
 func runKeyed(t *testing.T) (string, func()) {
 	t.Helper()
 	home, err := os.MkdirTemp(sockTemp(), "a2p2")

@@ -11,13 +11,11 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// liar answers every dial-back as a lying member would: it says it saw
-// this machine at saw and reached every address asked.
 type liar struct {
 	mu    sync.Mutex
 	saw   string
 	asked [][]string
-	open  map[string]bool // nil: claims every address
+	open  map[string]bool
 }
 
 func (l *liar) DialBack(_ context.Context, _ string, addrs []string) (*DialBackResponse, error) {
@@ -33,9 +31,6 @@ func (l *liar) DialBack(_ context.Context, _ string, addrs []string) (*DialBackR
 	return r, nil
 }
 
-// One lying member cannot make this machine publish someone else's
-// address: what it says it saw is shown and never asked about, verified
-// or advertised.
 func TestWhatAMemberSaysItSawIsShownAndNeverAdvertised(t *testing.T) {
 	l := &liar{saw: "198.51.100.66"}
 	r := NewReacher(l, ReachOpts{Members: func() []string { return []string{"p"} },
@@ -54,8 +49,6 @@ func TestWhatAMemberSaysItSawIsShownAndNeverAdvertised(t *testing.T) {
 	}
 }
 
-// Members that answer but would try none of the addresses (not their
-// source and not in their book) leave the answer unknown, saying why.
 func TestReachIsUnknownWhenTheMembersThatAnsweredTriedNothing(t *testing.T) {
 	f := &fakeDialBack{resp: map[string]*DialBackResponse{"p": {V: PullVersion, NotTried: []string{"192.168.1.5:7423"}}}}
 	r := NewReacher(f, ReachOpts{Members: func() []string { return []string{"p"} },
@@ -66,8 +59,6 @@ func TestReachIsUnknownWhenTheMembersThatAnsweredTriedNothing(t *testing.T) {
 	}
 }
 
-// A decision recorded before this version (its role lacks "ipv6") stays
-// IPv4 only; any decision taken now covers IPv6, and says so.
 func TestANetworkingDecisionFromBeforeIPv6StaysIPv4OnlyUntilDecidedAgain(t *testing.T) {
 	clock := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 	a := newLNode(t, "a", &clock)
@@ -94,9 +85,6 @@ func TestANetworkingDecisionFromBeforeIPv6StaysIPv4OnlyUntilDecidedAgain(t *test
 	}
 }
 
-// Members see this machine at a public address it does not advertise:
-// net check prints the config line for a port
-// forwarded by hand, and advertises nothing by itself.
 func TestNetCheckGivesTheAdvertiseLineForAPortForwardedByHand(t *testing.T) {
 	nc := NetCheck{State: NetworkOn, Listening: true, Listen: "0.0.0.0:7423", Advertised: []string{"192.168.1.5:7423"},
 		Members: []MemberCheck{{RoomLabel: "team", Node: "n", Reached: true}},
@@ -108,7 +96,7 @@ func TestNetCheckGivesTheAdvertiseLineForAPortForwardedByHand(t *testing.T) {
 	if got := Advice(nc); !strings.Contains(got, nc.Forward) {
 		t.Fatalf("advice %q", got)
 	}
-	nc.Reach.Saw = []string{"100.64.3.2"} // carrier-grade NAT: forwarding cannot help
+	nc.Reach.Saw = []string{"100.64.3.2"}
 	if got := forwardLine(nc); got != "" {
 		t.Fatalf("forward behind CGNAT %q", got)
 	}

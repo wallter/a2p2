@@ -35,7 +35,6 @@ func newID(t *testing.T) *Identity {
 	return &Identity{Key: newTestKey()}
 }
 
-// serve runs Serve on a loopback listener (optionally wrapped) until the test ends.
 func serve(t *testing.T, id *Identity, h Handler, wrap func(net.Listener) net.Listener) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -58,10 +57,6 @@ func serve(t *testing.T, id *Identity, h Handler, wrap func(net.Listener) net.Li
 	return addr
 }
 
-// ---- a fake handler that counts calls ----
-
-// countH answers every pull with a bare same and every join with 200 {},
-// counting the calls and remembering who the transport said made them.
 type countH struct {
 	calls atomic.Int64
 	from  atomic.Value
@@ -83,16 +78,10 @@ func (h *countH) Handle(_ context.Context, key *core.PublicKey, _ string, _ []by
 	return node.JoinReply{Status: http.StatusOK, Body: []byte(`{}`)}
 }
 
-// opening is a well-formed opening pull request for tRoom.
 func opening() *node.PullRequest {
 	return &node.PullRequest{V: node.PullVersion, Room: tRoom, Sum: strings.Repeat("0", 96), Log: node.PullLog{Heads: []string{tHead}}}
 }
 
-// The requester pins the server's key: a server holding another key gets
-// a handshake and no request. With the right key, malformed addresses are
-// skipped, and the server sees the requester's key from TLS.
-//
-// Requirements: T2
 func TestPinningRefusesWrongServerKey(t *testing.T) {
 	h := &countH{}
 	y := newID(t)
@@ -118,10 +107,6 @@ func TestPinningRefusesWrongServerKey(t *testing.T) {
 	}
 }
 
-// The requester's node id is the key of its TLS certificate, whatever it
-// sends: two keys posting the same bytes are seen as themselves.
-//
-// Requirements: T2
 func TestFromNodeComesFromTLS(t *testing.T) {
 	h := &countH{}
 	addr := serve(t, newID(t), h, nil)
@@ -136,8 +121,6 @@ func TestFromNodeComesFromTLS(t *testing.T) {
 		}
 	}
 }
-
-// ---- raw clients with chosen certificates ----
 
 func certFor(t *testing.T, pub, priv any, cn string) tls.Certificate {
 	t.Helper()
@@ -164,10 +147,8 @@ func post(c *http.Client, addr, path, body string) (int, error) {
 	return resp.StatusCode, nil
 }
 
-// Requirements: T7
 func TestServerRejectsBadClientCerts(t *testing.T) {
-	// Sixteen refusals from one address are the failed-handshake budget;
-	// this test is about the refusals, not that budget.
+
 	set(t, &failBurst, 1000.0)
 	h := &countH{}
 	addr := serve(t, newID(t), h, nil)
@@ -202,9 +183,6 @@ func TestServerRejectsBadClientCerts(t *testing.T) {
 	}
 }
 
-// Only POST to the two v2 routes is served; the v0.2 routes are gone.
-//
-// Requirements: T8
 func TestServerRefusesOversizeAndBadRoutes(t *testing.T) {
 	h := &countH{}
 	addr := serve(t, newID(t), h, nil)
@@ -231,8 +209,6 @@ func TestServerRefusesOversizeAndBadRoutes(t *testing.T) {
 		t.Fatal("handler called for a refused request")
 	}
 }
-
-// ---- wire privacy ----
 
 type recLn struct {
 	net.Listener
@@ -262,10 +238,6 @@ func (c recConn) Read(b []byte) (int, error) {
 }
 func (c recConn) Write(b []byte) (int, error) { c.l.record(b); return c.Conn.Write(b) }
 
-// A message pulled over the wire is not visible in it: neither its text,
-// its room id nor the exchange's field names.
-//
-// Requirements: T7
 func TestWireIsEncrypted(t *testing.T) {
 	rec := &recLn{}
 	a := newPM(t, "alice", true, func(ln net.Listener) net.Listener { rec.Listener = ln; return rec })
@@ -288,8 +260,6 @@ func TestWireIsEncrypted(t *testing.T) {
 		}
 	}
 }
-
-// ---- identity ----
 
 func TestLoadIdentity(t *testing.T) {
 	dir := t.TempDir()
@@ -321,7 +291,6 @@ func TestLoadIdentity(t *testing.T) {
 	}
 }
 
-// Requirements: T2
 func TestCertIsNodeID(t *testing.T) {
 	id := newID(t)
 	c, err := selfSigned(id)
@@ -333,8 +302,6 @@ func TestCertIsNodeID(t *testing.T) {
 	}
 }
 
-// Connections that never finish a handshake hold at most maxPendingConns
-// slots; once they close, requests are served again.
 func TestConnectionLimit(t *testing.T) {
 	set(t, &maxPendingConns, 3)
 	h := &countH{}
@@ -345,7 +312,7 @@ func TestConnectionLimit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		idle = append(idle, c) // never handshakes: holds a slot until the server times it out
+		idle = append(idle, c)
 	}
 	nid := newID(t)
 	c := keyClient(t, nid)
@@ -368,8 +335,6 @@ func TestConnectionLimit(t *testing.T) {
 	}
 }
 
-// A peer over its rate is refused, recovers as its bucket refills, and
-// another peer's bucket is its own.
 func TestRateLimitTripsAndRecovers(t *testing.T) {
 	addr := serve(t, newID(t), &countH{}, nil)
 	client := func() *http.Client {
@@ -384,7 +349,7 @@ func TestRateLimitTripsAndRecovers(t *testing.T) {
 	if !tripped {
 		t.Fatal("burst never hit the rate limit")
 	}
-	time.Sleep(200 * time.Millisecond) // a few tokens at 20 a second
+	time.Sleep(200 * time.Millisecond)
 	if code, err := post(c, addr, pathPullV3, body); err != nil || code != 200 {
 		t.Fatalf("did not recover: %d %v", code, err)
 	}

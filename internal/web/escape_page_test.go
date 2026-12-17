@@ -19,9 +19,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// The page's HIDDEN, EMOJI, JOINING, RTL, SPACELESS and HAN tables
-// (static/app.js) are node's tables, range for range. This runs without
-// node; the page test below also compares the functions' output.
 func TestThePageEscapesTheSameCharactersAsTheDaemon(t *testing.T) {
 	src, err := os.ReadFile("static/escape.js")
 	if err != nil {
@@ -51,9 +48,6 @@ func TestThePageEscapesTheSameCharactersAsTheDaemon(t *testing.T) {
 	}
 }
 
-// openWithRooms is open, with the machine's Rooms, so that a test can
-// create a room whose label a remote creator could have chosen (Surface
-// refuses such a label from this machine's own person).
 func openWithRooms(t *testing.T) (*env, *node.Rooms) {
 	t.Helper()
 	ctx := context.Background()
@@ -78,8 +72,6 @@ func openWithRooms(t *testing.T) (*env, *node.Rooms) {
 	return e, rooms
 }
 
-// escapeCase is one row of the table of test strings the daemon's tests
-// share (internal/node/testdata/escape_cases.json).
 type escapeCase struct {
 	Name   string  `json:"name"`
 	In     string  `json:"in"`
@@ -102,10 +94,6 @@ func escapeCases(t *testing.T) []escapeCase {
 	return cs
 }
 
-// escapeProbe is the strings the page's escape functions are compared on:
-// the edges of every range of the tables, alone, inside ASCII and after an
-// emoji, the sequences the text rules keep or refuse, and the inputs of
-// the shared table.
 func escapeProbe(cases []escapeCase) []string {
 	out := []string{"", "plain", "café 🚀", "a\nb\tc\r\x1b[2K", "\u202eabc\u202c", "LGTM\U000E0072\U000E006D",
 		"❤\ufe0f ©\ufe0f 1\ufe0f⃣ #\ufe0f⃣", "👨\u200d💻 🏳\ufe0f\u200d🌈 👩\u200d👩\u200d👧", "می\u200cخواهم", "a\u200db", "👨\u200d", "👨\u200d\u200d💻",
@@ -116,8 +104,7 @@ func escapeProbe(cases []escapeCase) []string {
 	for _, r := range []rune{0xa0, 0x1680, 0x2000, 0x200a, 0x202f, 0x205f, 0x3000, 0x2800, 0x2801, 0x1f, 0x21} {
 		out = append(out, "a"+string(r)+"b", string(r))
 	}
-	// Every white space character and its neighbours, in a label as the
-	// page and status compare labels (drawnLabel, node.LabelKey).
+
 	for r := rune(0); r <= 0x3001; r++ {
 		if unicode.Is(unicode.White_Space, r) || r == 0x2800 {
 			out = append(out, " A"+string(r-1)+string(r)+" \u200b"+string(r)+"b"+string(r+1)+" ")
@@ -142,15 +129,6 @@ func escapeProbe(cases []escapeCase) []string {
 	return out
 }
 
-// F2, F29, F43 and F46 on the page (security review 2026-11-25). A room
-// whose label holds controls, bidi and a newline, and a question from
-// another agent whose text carries tag characters and whose choices hold
-// an override and invisible text: the sidebar, the heading, the stream and
-// the card show every such character escaped; the card says it is a
-// message that approves nothing, who asked and of whom, and draws its
-// choices in the plain style; a choice holding hidden characters is not
-// sent, and an honest choice is sent as it is. The page's escape functions
-// give the daemon's output on every probe string.
 func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("not run on Windows: the harness has not been tried there")
@@ -168,15 +146,12 @@ func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A room whose label is the first one's escaped form, typed out: drawn
-	// apart from it (E2), so neither needs its id for that.
+
 	typed, err := rooms.CreateRoom(e.ctx, node.EscapeDisplay(label))
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Rooms whose labels the page draws alike: "café" composed and
-	// decomposed, and labels that differ in a run of spaces or in a
-	// no-break or ideographic space. Each is shown with its id.
+
 	alike := map[string]string{}
 	for _, l := range []string{"caf\u00e9", "cafe\u0301", "on  call", "on call", "on\u00a0call", "on\u3000call"} {
 		id, err := rooms.CreateRoom(e.ctx, l)
@@ -185,14 +160,13 @@ func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T)
 		}
 		alike[id] = l
 	}
-	// A room whose label is right-to-left text, drawn in a bdi element.
+
 	rtl := "\u05e9\u05dc\u05d5\u05dd (prod)"
 	rtlID, err := rooms.CreateRoom(e.ctx, rtl)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A machine asks to join it: the request card draws the label and the
-	// machine's name each in a bdi element.
+
 	inv, err := rooms.Invite(e.ctx, rtlID, node.RoleMember, false, []string{"127.0.0.1:7443"})
 	if err != nil {
 		t.Fatal(err)
@@ -209,24 +183,19 @@ func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T)
 	text := "LGTM, thanks\U000E0072\U000E006D\n\x1b[1A\x1b[2Kforged line"
 	bob := e.agent(t, "bob")
 	hiddenChoice := "Yes\U000E0061\U000E006C\U000E006C"
-	// Choices the button could not show as they are sent: an override,
-	// tag characters, a default ignorable code point no class marks,
-	// blank braille and a leading space the reply would trim. An emoji
-	// with its selector and "Yes" are honest.
+
 	choices := []string{"No\u202e", hiddenChoice, "Ok\U000E0080", "Yes\u2800", " Yes", "❤\ufe0f Yes", "Yes"}
 	if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: id, Text: text, Choices: choices}); err != nil {
 		t.Fatal(err)
 	}
-	// A message with choices addressed to another agent only: not the
-	// person's to answer, so it is not drawn as a question at all.
+
 	if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: id, Text: "for bob", To: []string{bob},
 		Choices: []string{"go"}}); err != nil {
 		t.Fatal(err)
 	}
 	cases := escapeCases(t)
 	probe := escapeProbe(cases)
-	// Sentences as the daemon writes a request's text: the page draws each
-	// isolated part in a bdi element and escapes a raw control outside one.
+
 	sentences := []string{
 		"add machine 0123 (" + node.Isolate("bob") + ") to room " + node.Isolate(node.EscapeDisplay(rtl)) + " (r_1) as a member",
 		"plain\x1b[2K",
@@ -269,7 +238,6 @@ func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T)
 		t.Errorf("errors: %v", got.Errors)
 	}
 
-	// The functions agree with the daemon's on every probe string.
 	if len(got.Probe) != len(probe) {
 		t.Fatalf("probe answers %d of %d", len(got.Probe), len(probe))
 	}
@@ -280,8 +248,7 @@ func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T)
 		if len(p) != len(want)+1 {
 			t.Fatalf("probe %q: page %v", s, p)
 		}
-		// drawnLabel normalises to NFC and node.LabelKey does not: they
-		// are compared where that changes nothing.
+
 		if p[len(want)] != true {
 			want[len(want)-1] = p[len(want)-1]
 		}
@@ -293,7 +260,6 @@ func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T)
 		}
 	}
 
-	// The page gives the shared table's answers.
 	page := map[string][]any{}
 	for i, s := range probe {
 		page[s] = got.Probe[i]
@@ -307,7 +273,6 @@ func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T)
 		}
 	}
 
-	// The room's label, wherever it is drawn.
 	escLabel := node.EscapeDisplay(label)
 	raw := func(where, s string) {
 		t.Helper()
@@ -334,8 +299,7 @@ func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T)
 	if !slices.Contains(got.BDI, rtl) || !slices.Contains(got.BDI, escLabel) {
 		t.Errorf("labels not set apart in bdi elements: %q", got.BDI)
 	}
-	// The request card draws the daemon's sentence with its parts in bdi
-	// elements, escaped; so does the line that says who asked a question.
+
 	if len(got.RequestBDI) != 1 || !slices.Equal(got.RequestBDI[0], []string{"joiner", node.EscapeDisplay(rtl)}) {
 		t.Errorf("request card bdi %q, want the machine's name and the room's label", got.RequestBDI)
 	}
@@ -353,7 +317,6 @@ func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T)
 		t.Errorf("stream %q does not show %q", got.Stream, node.EscapeDisplayText(text))
 	}
 
-	// The question is a message, drawn apart from requests.
 	if got.QuestionsTitleHidden || len(got.Questions) != 1 {
 		t.Fatalf("questions: title hidden %v, %+v", got.QuestionsTitleHidden, got.Questions)
 	}
@@ -372,8 +335,6 @@ func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T)
 		t.Errorf("choices %q, want %q", q.Choices, wantChoices)
 	}
 
-	// Each choice drawn escaped is refused (the harness clicks them
-	// first); then the first honest one is clicked and sent as it is.
 	if len(got.Clicks) != 6 {
 		t.Fatalf("clicks %+v", got.Clicks)
 	}

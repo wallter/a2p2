@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// levelRoom is machine A with agents a and b, and machine B with agent x.
 func levelRoom() *World {
 	w := NewWorld()
 	w.AddMachine("A", "a", "b")
@@ -13,8 +12,6 @@ func levelRoom() *World {
 	return w
 }
 
-// post sends from x on B an hour after the last step, so that created
-// times order the messages.
 func post(w *World, msg Msg) RecordID {
 	w.Advance(Hour)
 	return must(w.Send("B", "x", msg))
@@ -29,7 +26,6 @@ func readAs(t *testing.T, w *World, m MachineID, agent string) []Entry {
 	return v.Entries
 }
 
-// Requirements: U1
 func TestAddressedLevelShowsWhatIsAddressedAndPostsMarkedForEveryone(t *testing.T) {
 	w := levelRoom()
 	if err := w.SetLevel("A", "a", Addressed); err != nil {
@@ -46,12 +42,11 @@ func TestAddressedLevelShowsWhatIsAddressedAndPostsMarkedForEveryone(t *testing.
 	post(w, Msg{Body: "reply to all", Parent: root, Everyone: true})
 	pull(t, w, "A", "B")
 	wantTexts(t, readAs(t, w, "A", "a"), "shown:@everyone marked shown:to a shown:reply to a")
-	// Another agent on the same machine is unaffected.
+
 	wantTexts(t, readAs(t, w, "A", "b"), "shown:a asks shown:room-wide shown:@everyone marked shown:asks only shown:reply to all")
 	wantTexts(t, w.Skipped("A", "a"), "shown:room-wide shown:asks only shown:reply to all")
 }
 
-// Requirements: U1, U3
 func TestNoneLevelShowsNothingUntilTheAgentAsks(t *testing.T) {
 	w := levelRoom()
 	if err := w.SetLevel("A", "a", None); err != nil {
@@ -62,10 +57,9 @@ func TestNoneLevelShowsNothingUntilTheAgentAsks(t *testing.T) {
 	pull(t, w, "A", "B")
 	wantTexts(t, readAs(t, w, "A", "a"), "")
 	wantTexts(t, w.Skipped("A", "a"), "shown:to a shown:@Everyone: marked")
-	wantTexts(t, w.Skipped("A", "a"), "shown:to a shown:@Everyone: marked") // asking marks nothing
+	wantTexts(t, w.Skipped("A", "a"), "shown:to a shown:@Everyone: marked")
 }
 
-// Requirements: U2, U3
 func TestRaisingTheLevelKeepsWhatWasSkippedOutOfTheInboxAndReadableApart(t *testing.T) {
 	w := levelRoom()
 	if err := w.SetLevel("A", "a", Addressed); err != nil {
@@ -73,7 +67,7 @@ func TestRaisingTheLevelKeepsWhatWasSkippedOutOfTheInboxAndReadableApart(t *test
 	}
 	post(w, Msg{Body: "one"})
 	pull(t, w, "A", "B")
-	readAs(t, w, "A", "a") // the cursor moves past "one"
+	readAs(t, w, "A", "a")
 	post(w, Msg{Body: "two"})
 	pull(t, w, "A", "B")
 	if err := w.SetLevel("A", "a", All); err != nil {
@@ -83,8 +77,7 @@ func TestRaisingTheLevelKeepsWhatWasSkippedOutOfTheInboxAndReadableApart(t *test
 	pull(t, w, "A", "B")
 	wantTexts(t, readAs(t, w, "A", "a"), "shown:three")
 	wantTexts(t, w.Skipped("A", "a"), "shown:one shown:two")
-	// Lowering again: nothing new is marked, the current level keeps the
-	// room-wide posts out, and raising once more shows nothing old.
+
 	if err := w.SetLevel("A", "a", None); err != nil {
 		t.Fatal(err)
 	}
@@ -97,10 +90,6 @@ func TestRaisingTheLevelKeepsWhatWasSkippedOutOfTheInboxAndReadableApart(t *test
 	wantTexts(t, w.Skipped("A", "a"), "shown:one shown:two shown:four")
 }
 
-// Requirements: U1, U3, D3. Random level changes by one agent: whatever
-// the changes, every message for it is either shown in its inbox once or
-// listed as skipped, never both; another agent at the default level sees
-// exactly what an agent that never had levels sees.
 func TestRandomLevelChangesNeitherLoseNorRepeatAMessage(t *testing.T) {
 	r := rand.New(rand.NewPCG(20261124, 1))
 	for run := 0; run < 200; run++ {
@@ -163,11 +152,6 @@ func TestRandomLevelChangesNeitherLoseNorRepeatAMessage(t *testing.T) {
 	}
 }
 
-// Requirements: R7, U3. An agent registered after a brief was sent to it,
-// from this machine or another, reads the brief; room-wide history from
-// before, and a message to the same label on another machine, it does
-// not. At level none the brief is in Skipped. Registering again changes
-// nothing.
 func TestAgentRegisteredLaterReadsWhatWasAddressedToItButNotTheRoomsHistory(t *testing.T) {
 	w := levelRoom()
 	post(w, Msg{Body: "room-wide"})
@@ -198,11 +182,6 @@ func TestAgentRegisteredLaterReadsWhatWasAddressedToItButNotTheRoomsHistory(t *t
 	wantTexts(t, readAs(t, w, "A", "w"), "shown:after")
 }
 
-// Requirements: R7, D2. A brief whose text this machine does not hold yet
-// sits where the late agent's time begins in its author's stream: it holds
-// back that stream alone, as a missing text does after registration. What
-// another author wrote is read now; the author's later message waits and
-// comes with the brief when its text arrives.
 func TestABriefWhoseTextIsNotHereYetHoldsBackOnlyItsAuthorsStream(t *testing.T) {
 	w := levelRoom()
 	post(w, Msg{Body: "history"})
@@ -242,10 +221,6 @@ func TestABriefWhoseTextIsNotHereYetHoldsBackOnlyItsAuthorsStream(t *testing.T) 
 	wantTexts(t, readAs(t, w, "A", "w"), "shown:brief shown:remote after")
 }
 
-// Requirements: U3. A registration looks only at the newest
-// RegisterWindow records the machine holds: a brief older than that is
-// not unread for the agent that registers; one at the oldest position of
-// the window is.
 func TestABriefOlderThanTheNewestRecordsIsNotUnreadForALateAgent(t *testing.T) {
 	if testing.Short() {
 		t.Skip("sends RegisterWindow messages")

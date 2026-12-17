@@ -13,10 +13,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Sources are grouped as the limits count them: an IPv4 address, IPv4
-// mapped into IPv6 as that address, and IPv6 by its /64.
-//
-// Requirements: T3; PROTOCOL 5.3
 func TestSourceGroupKeysIPv4ByAddressAndIPv6BySlash64(t *testing.T) {
 	for in, want := range map[string]string{
 		"198.51.100.7:4000":          "198.51.100.7",
@@ -34,11 +30,6 @@ func TestSourceGroupKeysIPv4ByAddressAndIPv6BySlash64(t *testing.T) {
 	}
 }
 
-// One IPv6 /64 that spends its budget of polls naming unknown invites
-// refuses only itself: a joiner from another source that resumes by the
-// invite's hash is still answered.
-//
-// Requirements: T3; PROTOCOL 5.3
 func TestUnknownHashPollsFromOneSlash64DoNotRefuseOtherJoiners(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -65,8 +56,7 @@ func TestUnknownHashPollsFromOneSlash64DoNotRefuseOtherJoiners(t *testing.T) {
 			t.Fatalf("an honest resume by hash from %s: %d %s", src, rp.Status, rp.Body)
 		}
 	}
-	// An honest resume is charged nothing: one source resumes more often
-	// than the budget of polls naming unknown invites.
+
 	for i := 0; i <= unknownPolls; i++ {
 		if rp := learnHandle(s, ctx, b, "198.51.100.10:7423", poll); rp.Status != http.StatusAccepted {
 			t.Fatalf("resume %d by hash: %d", i, rp.Status)
@@ -74,11 +64,6 @@ func TestUnknownHashPollsFromOneSlash64DoNotRefuseOtherJoiners(t *testing.T) {
 	}
 }
 
-// A joiner that resumes by the invite's hash from a /64 whose budget for
-// unknown invites is spent is still answered: its invite is looked up
-// before that budget is charged.
-//
-// Requirements: T3; PROTOCOL 5.3
 func TestAResumeByHashFromASlash64ThatSpentItsUnknownBudgetIsAnswered(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -100,11 +85,6 @@ func TestAResumeByHashFromASlash64ThatSpentItsUnknownBudgetIsAnswered(t *testing
 	}
 }
 
-// Polls naming unknown invites that arrive together from one source are
-// charged under one lock: no more of them are answered bad_secret than
-// the budget, and the rest are told to wait.
-//
-// Requirements: T3; PROTOCOL 5.3
 func TestUnknownHashPollsInFlightTogetherSpendNoMoreThanTheBudget(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -118,7 +98,7 @@ func TestUnknownHashPollsInFlightTogetherSpendNoMoreThanTheBudget(t *testing.T) 
 		if lookups.Add(1) == n {
 			once.Do(func() { close(arrived) })
 		}
-		select { // hold every lookup until all are in flight, or a moment
+		select {
 		case <-arrived:
 		case <-time.After(300 * time.Millisecond):
 		}
@@ -141,11 +121,6 @@ func TestUnknownHashPollsInFlightTogetherSpendNoMoreThanTheBudget(t *testing.T) 
 	}
 }
 
-// An accept that the admin machine answers 429, because the joiner's key
-// spent its requests of the minute, is sent again after the delay the
-// answer states, and the join goes on.
-//
-// Requirements: T3; PROTOCOL 5.3
 func TestAnAcceptAnswered429IsSentAgainAfterTheStatedDelay(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -160,7 +135,7 @@ func TestAnAcceptAnswered429IsSentAgainAfterTheStatedDelay(t *testing.T) {
 	s := jn.srv[a.r]
 	jn.mu.Unlock()
 	open := []byte(`{"v":3,"op":"open","name":"b",` + cred(mustToken(t, tok), b.id) + `}`)
-	for i := 1; i < OpensPerMinute; i++ { // the preview spent one
+	for i := 1; i < OpensPerMinute; i++ {
 		if rp := learnHandle(s, ctx, b, "src-b", open); rp.Status != http.StatusOK {
 			t.Fatalf("open %d: %d %s", i, rp.Status, rp.Body)
 		}

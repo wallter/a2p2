@@ -1,9 +1,5 @@
 package node
 
-// Named scenarios of the pull exchange. Those built on newPullHarness are
-// compared with the delivery model after every step, as the differential
-// test is; the explicit checks at the end say what the scenario is about.
-
 import (
 	"bytes"
 	"context"
@@ -33,8 +29,6 @@ func threeFounders() map[delivery.MachineID][]string {
 	return map[delivery.MachineID][]string{"M": {"alice"}, "P": {"pat"}, "Q": {"quinn"}}
 }
 
-// heldText is the text machine m holds of the record written i-th (h.writes),
-// and whether it holds the record at all.
 func heldText(h *harness, m delivery.MachineID, i int) (string, bool) {
 	h.t.Helper()
 	got, ok := h.all(h.sims[m])[h.writes[i].impl]
@@ -60,8 +54,6 @@ func pullOp(m, s delivery.MachineID, flags int) op {
 	return op{kind: opPull, machine: m, server: s, n: flags}
 }
 
-// D7. The reader missed both messages and can reach only the relay
-// when it returns. A later direct pull must continue past the notices.
 func TestReaderAwayThirtyOneDaysGetsExpiredNoticesThroughRelayThenContinues(t *testing.T) {
 	author, relay, net, room := pairWithHistory(t)
 	reader := newPNode(t, net, "c", newLNode(t, "c", author.clock))
@@ -116,9 +108,6 @@ func TestReaderAwayThirtyOneDaysGetsExpiredNoticesThroughRelayThenContinues(t *t
 	checkStubs()
 }
 
-// [R3, R5, D4] The author P and the reader Q are never awake together; M
-// relays by pulling. Q reads P's question and reports it handled; the
-// report comes back to P the same way.
 func TestRelayCarriesAMessageAndItsHandledReportBetweenAnAuthorAndAReaderNeverAwakeTogether(t *testing.T) {
 	h := runPull(t, threeFounders(), nil,
 		sleep("Q"),
@@ -146,9 +135,6 @@ func TestRelayCarriesAMessageAndItsHandledReportBetweenAnAuthorAndAReaderNeverAw
 	}
 }
 
-// [R3, R5] P and Q are never awake together and the relay M never pulls:
-// each of them offers its messages to M while pulling, and takes the
-// other's.
 func TestTwoMachinesNeverAwakeTogetherExchangeMessagesThroughOffersToARelay(t *testing.T) {
 	h := runPull(t, threeFounders(), nil,
 		sleep("Q"),
@@ -170,9 +156,6 @@ func TestTwoMachinesNeverAwakeTogetherExchangeMessagesThroughOffersToARelay(t *t
 	}
 }
 
-// [R4, D2] A source that leaves out a record stops the stream there for
-// the puller (gap-free); the puller then takes the rest, past the hole,
-// from another source.
 func TestSwitchingSourcesPastAHoleFillsTheStream(t *testing.T) {
 	sendM := op{kind: opSend, machine: "M", agent: "alice"}
 	h := runPull(t, threeFounders(), nil,
@@ -197,8 +180,6 @@ func TestSwitchingSourcesPastAHoleFillsTheStream(t *testing.T) {
 	}
 }
 
-// [R3] Q takes no connections: pulls from it fail on both sides, yet its
-// own pulls, with offers, carry its messages out and bring others in.
 func TestAMachineThatOnlyOpensRequestsConverges(t *testing.T) {
 	h := newPullHarness(t, threeFounders(), nil)
 	t.Cleanup(func() { h.close() })
@@ -206,7 +187,7 @@ func TestAMachineThatOnlyOpensRequestsConverges(t *testing.T) {
 	h.w.Machine("Q").NoInbound = true
 	for _, o := range []op{
 		op{kind: opSend, machine: "Q", agent: "quinn"},
-		pullOp("M", "Q", 0), // refused on both sides
+		pullOp("M", "Q", 0),
 		op{kind: opSend, machine: "M", agent: "alice"},
 		pullOp("Q", "M", pullOffer),
 		op{kind: opSend, machine: "P", agent: "pat"},
@@ -227,8 +208,6 @@ func TestAMachineThatOnlyOpensRequestsConverges(t *testing.T) {
 	}
 }
 
-// [RM1, RM2] A removed machine's pull is refused by a server that knows of
-// the removal (both sides), and it is given nothing.
 func TestARemovedMachineIsRefused(t *testing.T) {
 	h := runPull(t, threeFounders(), nil,
 		op{kind: opRemove, machine: "P"},
@@ -248,9 +227,6 @@ func TestARemovedMachineIsRefused(t *testing.T) {
 	}
 }
 
-// [RM2] The server removes the requester between building the response
-// and releasing it (where step 5b holds responses): nothing is released,
-// in the model as in the implementation.
 func TestAHeldResponseIsNotReleasedToAPeerRemovedWhileItWaited(t *testing.T) {
 	w := delivery.NewWorld()
 	w.AddMachine("A", "alice")
@@ -280,7 +256,7 @@ func TestAHeldResponseIsNotReleasedToAPeerRemovedWhileItWaited(t *testing.T) {
 	id := a.send(room, "alice", "x")
 	released := 0
 	a.x.atRelease = func(r, peer string, q *PullRequest) {
-		if peer == b.id && q.Detail != nil && released == 0 { // a data page is built
+		if peer == b.id && q.Detail != nil && released == 0 {
 			released++
 			a.change(r, Change{Kind: core.EntryRemove, Target: b.id})
 		}
@@ -295,9 +271,6 @@ func TestAHeldResponseIsNotReleasedToAPeerRemovedWhileItWaited(t *testing.T) {
 	}
 }
 
-// [RM2, N1] N is admitted without history after M and P wrote: no page
-// and no offer carries text written before, though N holds the headers;
-// what is written after reaches it with text.
 func TestANewcomerWithoutHistoryIsNeverGivenEarlierTextIncludingThroughAnOffer(t *testing.T) {
 	later := map[delivery.MachineID][]string{"N": {"nina"}}
 	h := runPull(t, threeFounders(), later,
@@ -305,9 +278,9 @@ func TestANewcomerWithoutHistoryIsNeverGivenEarlierTextIncludingThroughAnOffer(t
 		op{kind: opSend, machine: "P", agent: "pat"},
 		pullOp("M", "P", 0),
 		op{kind: opAdmit, machine: "N", n: 0},
-		pullOp("P", "M", 0), // P learns of N's admission
+		pullOp("P", "M", 0),
 		pullOp("N", "M", 0),
-		pullOp("P", "N", pullOffer), // P offers what N lacks
+		pullOp("P", "N", pullOffer),
 		pullOp("N", "P", pullOffer),
 	)
 	ns := h.sims["N"]
@@ -321,8 +294,7 @@ func TestANewcomerWithoutHistoryIsNeverGivenEarlierTextIncludingThroughAnOffer(t
 			t.Fatalf("N holds earlier text: %+v", got)
 		}
 	}
-	// A write makes a new harness; close the last one, whose databases
-	// Windows cannot remove while they are open.
+
 	t.Cleanup(func() { h.close() })
 	h = h.apply(op{kind: opSend, machine: "P", agent: "pat"})
 	h.px.net.pageText, h.px.net.offerText = nil, nil
@@ -340,9 +312,6 @@ func TestANewcomerWithoutHistoryIsNeverGivenEarlierTextIncludingThroughAnOffer(t
 	}
 }
 
-// [R4, R6] A relay that alters text has the record refused (the body does
-// not match its signed hash) and the refusal counted; one that strips text
-// leaves the record held without it, and an honest source repairs it.
 func TestARelayThatAltersOrStripsTextIsNotBelieved(t *testing.T) {
 	clock := lclock()
 	net := newMemNet()
@@ -371,8 +340,8 @@ func TestARelayThatAltersOrStripsTextIsNotBelieved(t *testing.T) {
 			if err != nil || r.Body() == nil {
 				continue
 			}
-			var body []byte // stripped
-			if alter {      // the same size, one letter changed
+			var body []byte
+			if alter {
 				body = bytes.Replace(r.Body(), []byte("one"), []byte("onf"), 1)
 			}
 			resp.Page[i] = wireOf(r.Header(), r.Sig(), body)
@@ -386,8 +355,7 @@ func TestARelayThatAltersOrStripsTextIsNotBelieved(t *testing.T) {
 		t.Fatalf("an altered record was stored: %+v", st)
 	}
 	alter = false
-	// The pull stored nothing, so b remembers the relay's sum as seen and
-	// would be answered same until something changes: as after a change.
+
 	b.x.setSeen([2]string{room, relay.id}, nil)
 	b.mustPull(room, relay, PullOpts{})
 	if h, ok := b.held(room, m1); !ok || h.Reason != store.ReasonMissing {
@@ -405,8 +373,6 @@ func TestARelayThatAltersOrStripsTextIsNotBelieved(t *testing.T) {
 	}
 }
 
-// wireOf is a record's wire form, {"h","s","b"} in base64, built by hand so
-// that a body need not match.
 func wireOf(h, sig, body []byte) []byte {
 	m := map[string]string{"h": base64.StdEncoding.EncodeToString(h), "s": base64.StdEncoding.EncodeToString(sig)}
 	if len(body) > 0 {

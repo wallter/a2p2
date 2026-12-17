@@ -9,12 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
-// D65 after the second review, from records stored by another machine to
-// what a model reads: the replaced notice of a message that another agent
-// of its author's machine edited carries the message's own label, edited
-// and the person of another machine, as the thread does; recent marks
-// each author from the full key; and text that imitates the marks stays
-// in text, never in from_this_machine or person.
 func TestWhatAModelReadsCarriesTheMarksOfStoredRecords(t *testing.T) {
 	m := surfacetest.NewMarked(t)
 	cs := connect(t, m.Here.C, "reader")
@@ -54,7 +48,7 @@ func TestWhatAModelReadsCarriesTheMarksOfStoredRecords(t *testing.T) {
 	if len(th) != 1 || th[0].From != far || th[0].ChangedBy != by || !th[0].Edited || th[0].Person != localapi.PersonOther || th[0].Text != in[0].Text {
 		t.Fatalf("thread %+v, notice %+v", th, in)
 	}
-	want := map[string][2]any{ // by the ids as the tools show them
+	want := map[string][2]any{
 		node.ShortID(m.FarPerson):  {false, localapi.PersonOther},
 		node.ShortID(m.FarBot):     {false, ""},
 		node.ShortID(m.HereAgent):  {true, ""},
@@ -75,10 +69,6 @@ func TestWhatAModelReadsCarriesTheMarksOfStoredRecords(t *testing.T) {
 	}
 }
 
-// D65 after the third review: peek's first lines gave only the message's
-// author, so a local agent's text in the person's message read as the
-// person's. From stored records to the peek result, each line carries the
-// author, the editor with its person field, and edited.
 func TestPeekCarriesTheEditorAndEditedOfAReplacement(t *testing.T) {
 	type line struct {
 		ID              string `json:"id"`

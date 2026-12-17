@@ -8,12 +8,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// TestWriteRefStoresTheRecordAndItsKeyTogetherOrNeither: a send key is
-// written in the record's transaction (D90). When storing the key fails
-// after the record was placed, neither stays, and the retry stores exactly
-// one record with its key; a repeat then returns that record as Prior
-// and runs no build.
-// Requirements: D1, D3
 func TestWriteRefStoresTheRecordAndItsKeyTogetherOrNeither(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()

@@ -5,10 +5,6 @@ import (
 	"testing"
 )
 
-// D62: the reply tool names no version, so the daemon binds it to the
-// text the agent was last shown. A reply to a message replaced since the
-// agent's read is refused as not_shown, and nothing is reported handled;
-// once a read shows the new text, the reply goes through and reports it.
 func TestTheReplyToolToTextReplacedSinceTheReadIsRefusedUntilTheNewTextIsShown(t *testing.T) {
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")

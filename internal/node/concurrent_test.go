@@ -8,11 +8,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// Several local sessions on two machines write at once; a third machine
-// that pulls from both holds every message once, each author's stream
-// gap-free and in order (ported from v0.2's TestConcurrentSenders).
-//
-// Requirements: D3, D4
 func TestConcurrentWritersOnTwoMachinesReachAThirdOnceAndInOrder(t *testing.T) {
 	clock := lclock()
 	net := newMemNet()
@@ -30,7 +25,7 @@ func TestConcurrentWritersOnTwoMachinesReachAThirdOnceAndInOrder(t *testing.T) {
 	var wg sync.WaitGroup
 	for _, p := range []*pnode{a, b} {
 		p.register("w")
-		for w := 0; w < 4; w++ { // several local sessions per machine
+		for w := 0; w < 4; w++ {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
@@ -61,7 +56,7 @@ func TestConcurrentWritersOnTwoMachinesReachAThirdOnceAndInOrder(t *testing.T) {
 	}
 	ids := map[string]bool{}
 	last := map[string]int64{}
-	for _, r := range c.records(room) { // by author, stream and position
+	for _, r := range c.records(room) {
 		f := r.Fields()
 		if ids[r.ID()] {
 			t.Fatalf("record %s held twice", r.ID())

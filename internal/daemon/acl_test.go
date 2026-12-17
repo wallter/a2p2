@@ -5,10 +5,6 @@ import (
 	"testing"
 )
 
-// The Windows home check reads the home's security descriptor as text, so
-// it is tested here on every system; sys_windows_test.go checks real
-// directories on Windows.
-
 const (
 	me    = "S-1-5-21-1111111111-2222222222-3333333333-1001"
 	other = "S-1-5-21-1111111111-2222222222-3333333333-1002"
@@ -18,23 +14,18 @@ func TestWindowsHomeCreatedByA2p2IsAcceptedAsPrivate(t *testing.T) {
 	if err := checkSDDL(homeSDDL(me), me, []string{me}, `C:\h`, nil); err != nil {
 		t.Fatal(err)
 	}
-	// What a user profile directory usually inherits: SYSTEM,
-	// Administrators and the user, plus a conditional entry for the user.
+
 	inherited := "O:" + me + "D:AI(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;" + me + ")" +
 		"(XA;OICIID;FA;;;" + me + ";(@User.x == 1))(D;OICI;FA;;;WD)(A;OICIIO;FA;;;CO)"
 	if err := checkSDDL(inherited, me, []string{me}, `C:\h`, nil); err != nil {
 		t.Fatal(err)
 	}
-	// An elevated administrator's default owner may be Administrators.
+
 	if err := checkSDDL("O:BA"+"D:P(A;OICI;FA;;;"+me+")", me, []string{me, "BA"}, `C:\h`, nil); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// The first Windows run: the runner's account is the machine's built-in
-// Administrator (RID 500), which SDDL writes as LA, as owner and as the
-// trustee of its own entries. Compared as written, the home looked owned
-// by another user; compared resolved it is the user's own.
 func TestWindowsHomeOfTheBuiltInAdministratorWrittenAsLAIsItsOwn(t *testing.T) {
 	admin := "S-1-5-21-1111111111-2222222222-3333333333-500"
 	sid := func(s string) string {
@@ -56,8 +47,7 @@ func TestWindowsHomeOfTheBuiltInAdministratorWrittenAsLAIsItsOwn(t *testing.T) {
 			t.Fatalf("%s: %v", sddl, err)
 		}
 	}
-	// Resolving takes nothing away: another account written as a constant
-	// (LG, the built-in Guest) is still another user.
+
 	sid2 := func(s string) string {
 		if s == "LG" {
 			return "S-1-5-21-1111111111-2222222222-3333333333-501"

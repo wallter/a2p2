@@ -14,10 +14,6 @@ func testManifest(t *testing.T, files ...FileRef) []byte {
 	return b
 }
 
-// TestARecordWithFilesCarriesOnlyTheManifestHash: the files field is the
-// manifest's SHA-384 and nothing else, costs 107 header bytes, and parses
-// back into Fields; a writer refuses it on another kind.
-// Requirements: L1, T3
 func TestARecordWithFilesCarriesOnlyTheManifestHash(t *testing.T) {
 	man := testManifest(t, FileRef{Name: "build.log", Size: 14, SHA384: SHA384Hex([]byte("build log text")), Type: "text/plain"})
 	f := RecordFields{Room: vRoom, Epoch: vEpoch, Seq: 1, Kind: KindMessage, Agent: "claude", Created: vCreated, Text: "log"}
@@ -48,9 +44,6 @@ func TestARecordWithFilesCarriesOnlyTheManifestHash(t *testing.T) {
 	}
 }
 
-// TestAMalformedFilesFieldIsStoredAndReadAsNoFiles: as 0.1.0 does, the
-// record is valid with the field kept in its bytes and id; it has no files.
-// Requirements: L1, D27
 func TestAMalformedFilesFieldIsStoredAndReadAsNoFiles(t *testing.T) {
 	f := RecordFields{Room: vRoom, Epoch: vEpoch, Seq: 1, Kind: KindMessage, Agent: "claude", Created: vCreated, Text: "log"}
 	r := mustRecord(keyA, f)
@@ -69,8 +62,6 @@ func TestAMalformedFilesFieldIsStoredAndReadAsNoFiles(t *testing.T) {
 	}
 }
 
-// TestManifestRules: strict parsing of PROTOCOL 10.2.
-// Requirements: L1
 func TestManifestRules(t *testing.T) {
 	ok := FileRef{Name: "a.txt", Size: 1, SHA384: SHA384Hex([]byte("a"))}
 	b := testManifest(t, ok)
@@ -113,9 +104,6 @@ func TestManifestRules(t *testing.T) {
 	}
 }
 
-// TestAnOffsetPastItsDigitsIsRefusedBeforeArithmetic: offsets are digits
-// only, at most 15, so no arithmetic on them can overflow.
-// Requirements: L1
 func TestAnOffsetPastItsDigitsIsRefusedBeforeArithmetic(t *testing.T) {
 	for _, s := range []string{"", "-1", "+1", "01", "1e3", " 1", "1234567890123456", "99999999999999999999"} {
 		if _, ok := ParseOffset(s); ok {

@@ -1,13 +1,5 @@
 package node
 
-// The requester's budget and batching (budget.go, sched.go): a machine
-// that only connects out delivers its own changes as offers in its own
-// pulls, which return at once, and must not be backed off for it; a
-// request that carries an offer is never abandoned for a newer change;
-// every request to a peer takes a token of its bucket, so no peer, honest
-// or not, gets more than budgetCeiling requests in a minute. In a synctest
-// bubble, as the other scheduler tests; recNet.oneWay delays both legs.
-
 import (
 	"context"
 	"crypto/sha256"
@@ -25,17 +17,10 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// budgetCeiling is the most requests one peer can get from this machine
-// in any minute: the burst, then the rate.
 const budgetCeiling = int(PullBudgetBurst + 60*PullBudgetRate)
 
-// tokenGap is how long a request waits at most for its token once the
-// burst is spent.
 var tokenGap = time.Duration(math.Ceil(float64(time.Second) / PullBudgetRate))
 
-// outboundPair is a listening machine a and an outbound-only machine b
-// sharing a room, both scheduled, each leg of a request taking oneWay; a
-// cannot reach b.
 func outboundPair(t *testing.T, oneWay time.Duration) (net *recNet, a, b *snode, room string) {
 	t.Helper()
 	net = newRecNet()
@@ -46,12 +31,10 @@ func outboundPair(t *testing.T, oneWay time.Duration) (net *recNet, a, b *snode,
 	net.noInbound[b.id] = true
 	net.memNet.mu.Unlock()
 	schedule(t, net, a, b)
-	net.run(t, time.Minute) // start pulls done; a has backed off b
+	net.run(t, time.Minute)
 	return net, a, b, room
 }
 
-// sendEvery has b send n messages, every gap of fake time, and fails
-// unless each is held at a within bound of its send.
 func sendEvery(t *testing.T, net *recNet, a, b *snode, room string, n int, gap, bound time.Duration) {
 	t.Helper()
 	for i := range n {
@@ -64,7 +47,6 @@ func sendEvery(t *testing.T, net *recNet, a, b *snode, room string, n int, gap, 
 	}
 }
 
-// awaitAt fails unless a holds record id within bound of at.
 func awaitAt(t *testing.T, net *recNet, a *snode, room, id string, at time.Time, bound time.Duration, what string) {
 	t.Helper()
 	for !a.holds(room, id) {
@@ -75,8 +57,6 @@ func awaitAt(t *testing.T, net *recNet, a *snode, room, id string, at time.Time,
 	}
 }
 
-// requests counts the requests from one machine to another sent in
-// [from, to), continuations included, and those with an offer.
 func requests(log []sent, src, dst string, from, to time.Time) (n, offers int) {
 	for _, s := range log {
 		if s.from == src && s.to == dst && !s.at.Before(from) && s.at.Before(to) {
@@ -89,14 +69,11 @@ func requests(log []sent, src, dst string, from, to time.Time) (n, offers int) {
 	return n, offers
 }
 
-// pending is messages sent and not yet seen at their reader.
 type pending struct {
 	id string
 	at time.Time
 }
 
-// arrived removes from ps those r holds, failing if one took longer than
-// bound, and returns the rest and the longest delay seen.
 func arrived(t *testing.T, net *recNet, r *snode, room string, ps []pending, bound time.Duration, worst time.Duration) ([]pending, time.Duration) {
 	t.Helper()
 	now := net.clock.Now()
@@ -115,18 +92,6 @@ func arrived(t *testing.T, net *recNet, r *snode, room string, ps []pending, bou
 	return out, worst
 }
 
-// Every message of an outbound-only machine reaches the machine it pulls
-// from at once: at human pace (one every 2 s), past a whole wait, and one
-// after a quiet hour, within 50 ms; with no delay and with 50 ms each way.
-// A write abandons the waiting pull, which carries nothing, and its offer
-// goes at once; one made while an offer is on the way goes in the next
-// request, once that answer is back. In a burst 5 ms apart the budget's
-// burst is spent in the first few writes (each costs the abandoned wait,
-// the offer and the closing request), and then a request waits up to
-// tokenGap for its token: a write waits at most for the closing request
-// of the exchange under way and its own offer, 2·tokenGap and 50 ms.
-//
-// Requirements: D2, N1
 func TestAnOutboundOnlyMachinesMessagesReachTheListenerAtOnceAtAnyPace(t *testing.T) {
 	for _, c := range []struct {
 		name       string
@@ -137,10 +102,9 @@ func TestAnOutboundOnlyMachinesMessagesReachTheListenerAtOnceAtAnyPace(t *testin
 		{"burst 5 ms apart", 0, 50, 5 * time.Millisecond, 2*tokenGap + 50*time.Millisecond},
 		{"human pace, every 2 s", 0, 30, 2 * time.Second, 50 * time.Millisecond},
 		{"one every 70 s, past a whole wait", 0, 5, 70 * time.Second, 50 * time.Millisecond},
-		// the offer's first leg
+
 		{"human pace, 50 ms each way", 50 * time.Millisecond, 30, 2 * time.Second, 60 * time.Millisecond},
-		// writes faster than an exchange: at most the round trip of the
-		// request on the way, and the first leg of the next
+
 		{"burst 20 ms apart, 50 ms each way", 50 * time.Millisecond, 50, 20 * time.Millisecond, 3*50*time.Millisecond + 20*time.Millisecond},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -154,18 +118,6 @@ func TestAnOutboundOnlyMachinesMessagesReachTheListenerAtOnceAtAnyPace(t *testin
 	}
 }
 
-// On a slow link, 1 s or 3 s each way, with writes every 200 ms or every
-// 2 s for a minute: every message arrives while the writes go on, within three legs and a gap of its send (the request on the way
-// when it was written, then the first leg of the next, which carries it),
-// and b's requests stay within the budget. A request with an offer is
-// never abandoned for a newer write; before the budget, each write
-// abandoned the offer on the way, and nothing arrived until writes
-// stopped. b's requests stay far below the budget here (about 30 a
-// minute), so the minute exercises delivery, not the bucket: the budget's
-// sustained regimes are pinned by TestAnHonestPair..., by
-// TestRoomsSharingAPeerShareItsBudget and by TestAHostilePeer....
-//
-// Requirements: D2, N1
 func TestOnASlowLinkEveryMessageArrivesWhileWritesContinue(t *testing.T) {
 	for _, oneWay := range []time.Duration{time.Second, 3 * time.Second} {
 		for _, gap := range []time.Duration{200 * time.Millisecond, 2 * time.Second} {
@@ -199,13 +151,6 @@ func TestOnASlowLinkEveryMessageArrivesWhileWritesContinue(t *testing.T) {
 	}
 }
 
-// A burst of 2,000 messages written 1 ms apart by an outbound-only
-// machine, 5 ms each way, arrives within 2 s of the last write in a few
-// dozen requests: writes made while a request is on the way go together in
-// the next (at most 512 records an offer). Before, each write abandoned
-// the request on the way.
-//
-// Requirements: D2, N1
 func TestABurstOfTwoThousandMessagesArrivesInAFewExchanges(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		net, a, b, room := outboundPair(t, 5*time.Millisecond)
@@ -227,18 +172,6 @@ func TestABurstOfTwoThousandMessagesArrivesInAFewExchanges(t *testing.T) {
 	})
 }
 
-// Two listening machines each writing every 50 ms — 20 writes a second,
-// past the pull budget's rate, so offers wait on tokens — for a five
-// second window, 5 ms each way: every message reaches the other
-// within 1 s, and neither sends the other more than the budget over the
-// window, the burst plus the rate for its seconds (105 requests; the
-// listener's limit is twice that), the count landing at the ceiling both
-// ways. Before, about 3,600 a minute. The sustained minute regime of a
-// room is pinned by TestRoomsSharingAPeerShareItsBudget, and a minute of
-// this pair in real time over TLS by
-// TestOverTLSAnHonestPairWritingEvery50MsForAMinuteDrawsNo429.
-//
-// Requirements: D2, P5
 func TestAnHonestPairWritingEvery50MsStaysWithinTheBudgetAndDeliversEverything(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
@@ -273,12 +206,6 @@ func TestAnHonestPairWritingEvery50MsStaysWithinTheBudgetAndDeliversEverything(t
 	})
 }
 
-// Two machines that both listen, writing in turn every 2 s as a
-// conversation does: each write reaches the other at once. Each side's own
-// offers must not back it off, or both are backed off together and a write
-// has no path until one back-off ends.
-//
-// Requirements: D2
 func TestTwoListeningMachinesTakingTurnsEveryTwoSecondsReachEachOtherAtOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
@@ -296,11 +223,6 @@ func TestTwoListeningMachinesTakingTurnsEveryTwoSecondsReachEachOtherAtOnce(t *t
 	})
 }
 
-// Three members, b only connecting out: with c offline, b's messages every
-// 2 s reach a at once; with c listening and writing too, b's reach a and
-// c, and c's reach b, at once.
-//
-// Requirements: D2, N1
 func TestInAThreeMemberRoomAnOutboundOnlyMachinesMessagesArriveAtOnce(t *testing.T) {
 	setup := func(t *testing.T) (*recNet, *snode, *snode, *snode, string) {
 		net := newRecNet()
@@ -344,12 +266,6 @@ func TestInAThreeMemberRoomAnOutboundOnlyMachinesMessagesArriveAtOnce(t *testing
 	})
 }
 
-// A write made while the peer is backed off goes at the end of the
-// back-off, exactly: 1 s after a failed request (jitter fixed at its
-// middle), and the Retry-After of a 429; and then the next writes go at
-// once again.
-//
-// Requirements: D2, P5
 func TestAWriteDuringABackOffGoesWhenItEndsAndTheNextAtOnce(t *testing.T) {
 	for _, c := range []struct {
 		name  string
@@ -394,17 +310,11 @@ func TestAWriteDuringABackOffGoesWhenItEndsAndTheNextAtOnce(t *testing.T) {
 	}
 }
 
-// An outbound-only admin changes the room's membership several times in
-// a minute, and messages follow: every log entry and message reaches the
-// listener at once. Its offer is of log entries, which the exchange gives
-// as it gives records.
-//
-// Requirements: D2, N1
 func TestAnOutboundOnlyAdminsMembershipChangesReachTheListenerAtOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		b, a := newSNode(t, "b", net), newSNode(t, "a", net)
-		room := sgroup(t, b, a) // b created it: the admin
+		room := sgroup(t, b, a)
 		net.memNet.mu.Lock()
 		net.noInbound[b.id] = true
 		net.memNet.mu.Unlock()
@@ -439,14 +349,6 @@ func TestAnOutboundOnlyAdminsMembershipChangesReachTheListenerAtOnce(t *testing.
 	})
 }
 
-// hostile is a run of honest a against peer h, which answers as mode
-// says, each leg taking 50 ms. With warm, a quiet minute first (with
-// heldFirst h holds waits through it, as an honest peer does, and stops
-// after); then a minute in which the room changes every gap (gap 0: not at
-// all), from a's writes or, with byOther, from those of a member c that a
-// pulls. tamper, if set, rewrites h's answers to a. It returns a's
-// requests to h in that minute, all a's requests to h, and the tokens a
-// took for h.
 type hostile struct {
 	gap                      time.Duration
 	byOther, warm, heldFirst bool
@@ -470,7 +372,7 @@ func (c hostile) run(t *testing.T) (minute, all int, tokens int64) {
 		}
 		var honest atomic.Bool
 		honest.Store(c.heldFirst)
-		h.x.after = func(d time.Duration) <-chan time.Time { // h's waits end at once
+		h.x.after = func(d time.Duration) <-chan time.Time {
 			if honest.Load() {
 				return time.After(d)
 			}
@@ -509,8 +411,6 @@ func (c hostile) run(t *testing.T) (minute, all int, tokens int64) {
 	return minute, all, tokens
 }
 
-// check fails unless the minute stayed within ceiling and every request
-// that went to h took exactly one token, kept.
 func (c hostile) check(t *testing.T, ceiling int) {
 	t.Helper()
 	minute, all, tokens := c.run(t)
@@ -523,37 +423,6 @@ func (c hostile) check(t *testing.T, ceiling int) {
 	}
 }
 
-// A hostile peer gets no more than the budget: at most budgetCeiling
-// requests in the minute, every one with a token, kept. Each leg takes
-// 50 ms here, so an exchange's requests go one a round trip and this
-// machine sends 530 to 680 in the minute, under the budget's rate: what
-// these cases pin is that no answer pattern gets a request past the
-// bucket (every request one token, kept) or the ceiling. The bucket spent
-// and then living on its refill for a minute is pinned by
-// TestRoomsSharingAPeerShareItsBudget, which ends at the ceiling; the
-// honest pair ends at the ceiling over its five second window, both ways
-// (TestAnHonestPairWritingEvery50MsStaysWithinTheBudgetAndDeliversEverything).
-//
-//   - A peer that answers every wait at once (it stores every offer), the
-//     room changing every 50 ms from this machine's writes, from those of
-//     another member (colluding with the peer: a third-member writer,
-//     whose records reach this machine by its pulls from that member), or
-//     from this machine's after a quiet minute: every exchange carries an
-//     offer and the budget bounds them. With the room quiet, its waits
-//     back off as before the budget: at most 10 in the minute. Before,
-//     over 1,100 in a minute.
-//   - A peer that held this machine's waits for a minute and then answers
-//     every wait at once, the room changing every 50 ms from this machine
-//     or another member: its earlier holds earn nothing.
-//   - A peer whose every answer reports progress (new log heads and log
-//     more in each, never same), the room changing every 50 ms and quiet:
-//     each exchange ends at pullMaxRequests at most and the next pays for
-//     its requests.
-//   - A peer that always says more: each answer of digests carries a new
-//     digest of the author offered and log more, as if it kept storing;
-//     the room changing every 50 ms.
-//
-// Requirements: P5, D6
 func TestAHostilePeerGetsNoMoreThanTheBudget(t *testing.T) {
 	var k atomic.Int64
 	progress := func(resp *PullResponse) {
@@ -600,11 +469,6 @@ func TestAHostilePeerGetsNoMoreThanTheBudget(t *testing.T) {
 	}
 }
 
-// After a refusal as not a member, an outbound-only admin's next request
-// sends its whole log, knowing nothing of the peer's (PROTOCOL 4.4): the
-// entry is delivered in that exchange, which counts the entries it gave.
-//
-// Requirements: D2
 func TestAfterARefusalAWholeLogResentDeliversTheNewEntry(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
@@ -638,16 +502,10 @@ func TestAfterARefusalAWholeLogResentDeliversTheNewEntry(t *testing.T) {
 	})
 }
 
-// A peer that keeps answering with log more and new log heads, never
-// taking the entries it is given: the exchange gives each entry once and
-// ends within pullMaxRequests. Before, 1,000 requests in one exchange (the
-// limit of this test's transport).
-//
-// Requirements: P5
 func TestAPeerThatKeepsAnsweringWithNewHeadsDoesNotHoldAnExchangeInALoop(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
-		net.limit = 1000 // a loop stalls here instead of running for ever
+		net.limit = 1000
 		b, a := newSNode(t, "b", net), newSNode(t, "a", net)
 		room := sgroup(t, b, a)
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
@@ -665,7 +523,7 @@ func TestAPeerThatKeepsAnsweringWithNewHeadsDoesNotHoldAnExchangeInALoop(t *test
 		k := 0
 		net.memNet.mu.Lock()
 		net.tamper = func(_, _ string, resp *PullResponse) {
-			if resp.Same { // never same: an answer of digests that differ
+			if resp.Same {
 				resp.Same, resp.Authors, resp.Digests = false, []string{b.id}, map[string]string{}
 				resp.Sum = sumOf(resp.Digests)
 			}
@@ -687,15 +545,10 @@ func TestAPeerThatKeepsAnsweringWithNewHeadsDoesNotHoldAnExchangeInALoop(t *test
 	})
 }
 
-// A peer that keeps answering an exchange that offered a record with log
-// more and a new digest of the record's author, as if it stored something
-// each time: the exchange ends within pullMaxRequests.
-//
-// Requirements: P5
 func TestAPeerWhoseDigestsKeepChangingAfterAnOfferDoesNotHoldAnExchangeInALoop(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
-		net.limit = 1000 // a loop stalls here instead of running for ever
+		net.limit = 1000
 		b, a := newSNode(t, "b", net), newSNode(t, "a", net)
 		room := sgroup(t, b, a)
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
@@ -708,7 +561,7 @@ func TestAPeerWhoseDigestsKeepChangingAfterAnOfferDoesNotHoldAnExchangeInALoop(t
 		net.memNet.mu.Lock()
 		net.tamper = func(_, _ string, resp *PullResponse) {
 			if resp.Detail != nil || resp.Page != nil || resp.More {
-				return // a continuation's answer: as it is
+				return
 			}
 			k++
 			sum := sha512.Sum384(fmt.Appendf(nil, "digest %d", k))
@@ -730,18 +583,6 @@ func TestAPeerWhoseDigestsKeepChangingAfterAnOfferDoesNotHoldAnExchangeInALoop(t
 	})
 }
 
-// Rooms and anchors that share a peer share its bucket: a machine in
-// four rooms with one peer, each room writing every 200 ms, sends that
-// peer at most budgetCeiling requests in the minute, and every room's
-// messages still arrive within 2 s. A lone write between two listening
-// machines costs 4 or 5 requests (TestALoneMessageCosts...), so one room
-// writing every 200 ms alone asks for more than the budget's rate, and
-// four for several times it: the shared bucket is spent in the first
-// seconds and the minute lives on its refill (the count lands at the
-// ceiling), and a bucket per room would let through far more than
-// budgetCeiling.
-//
-// Requirements: P5
 func TestRoomsSharingAPeerShareItsBudget(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
@@ -773,12 +614,6 @@ func TestRoomsSharingAPeerShareItsBudget(t *testing.T) {
 	})
 }
 
-// Eight rooms with one peer start together and then write every 50 ms,
-// 20 ms each way: at most PullBudgetSlots requests that do not wait are in
-// flight to the peer at once, below the listener's 4, and every message
-// still arrives within 2 s. Before, every room's exchange went at once.
-//
-// Requirements: P5
 func TestRoomsStartingTogetherKeepFewerRequestsInFlightThanTheListenerAllows(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
@@ -812,14 +647,6 @@ func TestRoomsStartingTogetherKeepFewerRequestsInFlightThanTheListenerAllows(t *
 	})
 }
 
-// An outbound-only machine writes a backlog larger than one exchange can
-// carry (its offers cut to 2 records a request, 300 records: some 150
-// requests against the cap of pullMaxRequests) and then nothing more. The
-// exchange that ends Capped does not count the writes as offered, the
-// next follows at once, and every record arrives. Before, the next
-// exchange offered nothing and the rest waited for a later write.
-//
-// Requirements: D2, N1
 func TestABacklogLargerThanOneExchangeArrivesWithNoLaterWrite(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
@@ -848,11 +675,6 @@ func TestABacklogLargerThanOneExchangeArrivesWithNoLaterWrite(t *testing.T) {
 	})
 }
 
-// The detail of an exchange that ended Capped starts, in the next one, at
-// the author it was taking, and wraps round: an early author that differs
-// for ever cannot keep later ones from their turn.
-//
-// Requirements: N1
 func TestTheNextExchangeTakesDetailFromWhereACappedOneStopped(t *testing.T) {
 	x := &Exchange{resume: map[[2]string]string{}}
 	differ := []string{"a1", "b2", "c3", "d4"}
@@ -874,17 +696,6 @@ func TestTheNextExchangeTakesDetailFromWhereACappedOneStopped(t *testing.T) {
 	check("after a round that ended", differ, differ, nil)
 }
 
-// A star: one listening hub and four outbound-only spokes in one room,
-// 5 ms each way, each spoke writing every 500 ms (staggered) for a minute,
-// 8 messages a second in the room. Every message reaches every machine,
-// a spoke's through the hub, and no spoke sends the hub more than the
-// budget (budgetCeiling in the minute). The spokes run near the ceiling:
-// each pays for the messages it receives (the released wait and the page)
-// as well as those it sends; the budget, not the listener's limit, paces
-// them, and delivery goes on by batching. The worst spoke-to-spoke delay
-// is logged; a bound of 5 s fails only a stall.
-//
-// Requirements: D2, N1
 func TestAStarOfFourOutboundOnlySpokesDeliversEverythingWithinTheBudget(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
@@ -925,7 +736,7 @@ func TestAStarOfFourOutboundOnlySpokesDeliversEverythingWithinTheBudget(t *testi
 			}
 			ps = rest
 		}
-		step := 125 * time.Millisecond // one spoke writes each step, each every 500 ms
+		step := 125 * time.Millisecond
 		for i := 0; net.clock.Now().Sub(start) < time.Minute; i++ {
 			w := spokes[i%len(spokes)]
 			id := w.send(room, "spoke")
@@ -954,12 +765,6 @@ func TestAStarOfFourOutboundOnlySpokesDeliversEverythingWithinTheBudget(t *testi
 	})
 }
 
-// A restart starts with full buckets: the budget is in memory, so a
-// restarted daemon (a new Exchange) may send a peer its burst at once even
-// if the last run had just spent it. That is the boundary of the stated
-// bound: at most burst + 60·rate in any minute of one run of the daemon.
-//
-// Requirements: N1
 func TestARestartStartsTheBudgetFull(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
@@ -988,18 +793,6 @@ func TestARestartStartsTheBudgetFull(t *testing.T) {
 	})
 }
 
-// A peer that says it holds nothing of this machine's records and changes
-// its digest after every offer, in a quiet room: this machine has 80
-// records and offers 1 a request, so one exchange's offer is cut by the
-// cap of pullMaxRequests. After one local write, the run of cut exchanges
-// goes on only while each offers records no earlier one of the run had
-// offered; then the peer, which still claims nothing, is backed off. The
-// requests a minute fall as the back-off grows: at most 250 in the first
-// minute after the write (the run offers each record once, about 2
-// exchanges), and at most 100 in the four minutes after. Before, about 600
-// a minute, still at five minutes.
-//
-// Requirements: N1, P5
 func TestAPeerThatClaimsToHoldNothingAfterEveryOfferIsBackedOffAfterOneWrite(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
@@ -1017,7 +810,7 @@ func TestAPeerThatClaimsToHoldNothingAfterEveryOfferIsBackedOffAfterOneWrite(t *
 				return
 			}
 			if resp.Detail != nil {
-				resp.Detail = map[string][]store.StreamDetail{b.id: {}} // holds nothing of b
+				resp.Detail = map[string][]store.StreamDetail{b.id: {}}
 				resp.Page, resp.More = nil, false
 				return
 			}
@@ -1029,7 +822,7 @@ func TestAPeerThatClaimsToHoldNothingAfterEveryOfferIsBackedOffAfterOneWrite(t *
 		}
 		net.memNet.mu.Unlock()
 		schedule(t, net, a, b)
-		net.run(t, 2*time.Minute) // the first offers of the history, then quiet
+		net.run(t, 2*time.Minute)
 		b.send(room, "one write")
 		start := net.clock.Now()
 		var per, offers []int

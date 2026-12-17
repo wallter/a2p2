@@ -11,11 +11,6 @@ import (
 	"testing"
 )
 
-// TestAHomeBelowVersion24IsRefused: a database whose schema version is
-// above 0 and below 24 (D110), with the application id wire version 3
-// sets, is refused with ErrOldSchema, whose text says to move the home
-// aside, and the file is byte for byte what it was (D89).
-// Requirements: I5, AGENTS.md rule 5
 func TestAHomeBelowVersion24IsRefused(t *testing.T) {
 	for _, v := range []int{1, 12, 17, 20, 23} {
 		path := filepath.Join(t.TempDir(), "a2p2.db")
@@ -23,7 +18,7 @@ func TestAHomeBelowVersion24IsRefused(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if v == 20 { // v0.7.0 left a WAL-mode database after a clean stop.
+		if v == 20 {
 			if _, err := db.Exec("PRAGMA journal_mode=WAL"); err != nil {
 				t.Fatal(err)
 			}
@@ -61,9 +56,6 @@ func TestAHomeBelowVersion24IsRefused(t *testing.T) {
 	}
 }
 
-// TestAFreshHomeIsAtTheBaselineAndReopens: a new database is made from
-// the baseline and the steps after it, at the latest version, and opening
-// it again changes nothing (D89).
 func TestAFreshHomeIsAtTheBaselineAndReopens(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "a2p2.db")
 	for i := 0; i < 2; i++ {
@@ -83,7 +75,6 @@ func TestAFreshHomeIsAtTheBaselineAndReopens(t *testing.T) {
 	}
 }
 
-// A newer committed schema may be visible only in the write-ahead log.
 func TestSchemaCheckReadsMigrationPastOldHeader(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "a2p2.db")
 	db, err := sql.Open("sqlite", fileURI(path))

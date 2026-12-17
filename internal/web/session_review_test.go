@@ -12,7 +12,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// pageRun is what the page harness reports after opening a room.
 type pageRun struct {
 	AppHidden      bool     `json:"appHidden"`
 	AuthfailHidden bool     `json:"authfailHidden"`
@@ -35,13 +34,6 @@ func runPage(t *testing.T, nodeBin, url, code, room string) pageRun {
 	return got
 }
 
-// F47, second review: between two states the page reads a history, a
-// thread or a file without a fresh state first. Another listener on the
-// port that answers only those (the daemon gone between two polls) must
-// not get its text drawn: every answer carries the session's run, and an
-// answer without it signs the page out, which also forgets the session in
-// the tab's storage, so a reload does not send it. The honest page draws
-// the room and keeps its session.
 func TestAPageDrawsNoHistoryFromAnotherListenerBetweenStates(t *testing.T) {
 	nodeBin := needNode(t)
 	for _, forged := range []bool{false, true} {
@@ -60,7 +52,7 @@ func TestAPageDrawsNoHistoryFromAnotherListenerBetweenStates(t *testing.T) {
 				real.ServeHTTP(w, r)
 				return
 			}
-			// The squatter: the daemon's own answer, rewritten, without its headers.
+
 			rec := httptest.NewRecorder()
 			real.ServeHTTP(rec, r)
 			w.Header().Set("Content-Type", "application/json")
@@ -77,17 +69,11 @@ func TestAPageDrawsNoHistoryFromAnotherListenerBetweenStates(t *testing.T) {
 	}
 }
 
-// F14, second review: where the system says which user is at the other
-// end of the connection (Linux), a link's code traded by another user is
-// refused before it is looked at, so the person's browser still trades it
-// afterwards. The person's own trade works, and so do one where the user
-// is not known and one by root.
 func TestALinkTradedByAnotherUserIsRefusedAndStaysGood(t *testing.T) {
 	e := setup(t)
 	old := peerOf
 	t.Cleanup(func() { peerOf = old })
-	// Another user: neither this one nor root. Not Getuid()+1, which is 0
-	// on Windows, where Getuid is -1.
+
 	other := 1000
 	if other == os.Getuid() {
 		other++
@@ -111,9 +97,6 @@ func TestALinkTradedByAnotherUserIsRefusedAndStaysGood(t *testing.T) {
 	}
 }
 
-// Second review: every status call makes a code, and the CLI's connect,
-// the MCP shim and hooks call status, so a code printed with --print is
-// not pushed out by a few hundred calls made before it is opened.
 func TestALinkCodeOutlivesTheStatusCallsOfABusyMachine(t *testing.T) {
 	ss := NewSessions()
 	code := ss.Code()

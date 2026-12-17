@@ -6,13 +6,6 @@ import (
 	"testing"
 )
 
-// The join proof's bytes (PROTOCOL 5.2): a vector computed outside Go
-// with Python's hmac over the spelled-out message, the example token's
-// secret and admin fingerprint (5.1) and a joiner id of 31 zero bytes
-// and a one. A proof is bound to the joiner, to the admin and to the
-// secret: changing any of them gives another proof.
-//
-// Requirements: T3
 func TestJoinProofVectorAndBinding(t *testing.T) {
 	var secret [TokenSecretBytes]byte
 	b, _ := hex.DecodeString("9e79a293708ab158c435626815ee52c4")

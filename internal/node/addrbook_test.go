@@ -1,7 +1,5 @@
 package node
 
-// Step 5b fix round, items 7 and 10: the address book.
-
 import (
 	"context"
 	"fmt"
@@ -25,8 +23,6 @@ func addrsN(prefix string, n int) []string {
 	return out
 }
 
-// A link URL a saved join still holds from before D114 is not an address:
-// it takes none of a peer's places, so a ninth address still fits.
 func TestALinkURLTakesNoPlaceOfAPeersAddresses(t *testing.T) {
 	b := NewAddrBook()
 	b.Learn(wNode, append(addrsN("self", 6), "https://a2p2.example/l", "http://a2p2.example/m"), bookT0)
@@ -37,8 +33,6 @@ func TestALinkURLTakesNoPlaceOfAPeersAddresses(t *testing.T) {
 	}
 }
 
-// [item 10] What a node says about itself takes a slot before what a
-// third party says; third parties never push it out; at most 8.
 func TestAnAddressANodeGivesForItselfTakesASlotBeforeOneHeardFromAThirdParty(t *testing.T) {
 	b := NewAddrBook()
 	b.Learn(wNode, addrsN("gossip", 8), bookT0)
@@ -53,9 +47,6 @@ func TestAnAddressANodeGivesForItselfTakesASlotBeforeOneHeardFromAThirdParty(t *
 	}
 }
 
-// [items 7, 10] A failure moves an address behind the others (the next
-// attempt starts at the next one); a pinned handshake marks it good and
-// first; one failing for 24 hours and at least 5 attempts is dropped.
 func TestAFailingAddressGoesLastAndIsDroppedAfterADayAndFiveAttempts(t *testing.T) {
 	b := NewAddrBook()
 	b.Replace(wNode, []string{"one:1", "two:2"}, bookT0)
@@ -79,8 +70,6 @@ func TestAFailingAddressGoesLastAndIsDroppedAfterADayAndFiveAttempts(t *testing.
 	}
 }
 
-// [item 10] Addresses survive a restart, for nodes that are members of a
-// room this machine is in only.
 func TestAddressesOfMembersSurviveARestart(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "a2p2.db")
@@ -121,10 +110,6 @@ func TestAddressesOfMembersSurviveARestart(t *testing.T) {
 	}
 }
 
-// [item 10] An opening request asks for the room's peers when this
-// machine lacks an address for some other current member, and otherwise
-// at most once an hour per peer; peers come back only when asked, in a
-// same answer as in a digests one.
 func TestPeersAreAskedForWhenAnAddressIsMissingOrHourlyAndListedOnlyWhenAsked(t *testing.T) {
 	clock := lclock()
 	net := newMemNet()
@@ -142,9 +127,9 @@ func TestPeersAreAskedForWhenAnAddressIsMissingOrHourlyAndListedOnlyWhenAsked(t 
 	for _, p := range []*pnode{b, c} {
 		p.pin(room, a.lnode)
 		p.pull(room, a.lnode)
-		p.mustPull(room, a, PullOpts{}) // a learns each one's own address
+		p.mustPull(room, a, PullOpts{})
 	}
-	var listed []bool // per response to b: peers listed
+	var listed []bool
 	net.tamper = func(from, _ string, resp *PullResponse) {
 		if from == b.id {
 			listed = append(listed, resp.Peers != nil)
@@ -161,7 +146,7 @@ func TestPeersAreAskedForWhenAnAddressIsMissingOrHourlyAndListedOnlyWhenAsked(t 
 		}
 		return out
 	}
-	b.opts.Book.Keep(func(n string) bool { return n == a.id }) // b knows where a is, not c
+	b.opts.Book.Keep(func(n string) bool { return n == a.id })
 	mark, listed := len(asked()), []bool(nil)
 	b.mustPull(room, a, PullOpts{})
 	if got := b.opts.Book.Addrs(c.id); len(got) != 1 || got[0] != "c.example:7443" {
@@ -183,10 +168,6 @@ func TestPeersAreAskedForWhenAnAddressIsMissingOrHourlyAndListedOnlyWhenAsked(t 
 	}
 }
 
-// A machine's own new list replaces what it said of itself before (a
-// mapped address it no longer advertises is dropped); what a third party
-// passed on stays; an empty list changes nothing, so a listener that
-// briefly advertised nothing is still found where it was.
 func TestAMachinesOwnNewListReplacesItsOldOneAndAnEmptyListChangesNothing(t *testing.T) {
 	b := NewAddrBook()
 	b.Replace("n", []string{"198.51.100.7:40001", "192.168.1.5:7423"}, bookT0)
@@ -202,7 +183,6 @@ func TestAMachinesOwnNewListReplacesItsOldOneAndAnEmptyListChangesNothing(t *tes
 	}
 }
 
-// Requirements: T3
 func TestDelayedRemovalPreservesReadmittedAddress(t *testing.T) {
 	ctx := t.Context()
 	st, err := store.Open(filepath.Join(t.TempDir(), "book.db"))
@@ -215,7 +195,7 @@ func TestDelayedRemovalPreservesReadmittedAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.Learn(wNode, []string{"old:1"}, bookT0)
-	// Force the scheduler's disk write to trail admission on another goroutine.
+
 	gone := b.removeNonmembers(func(string) bool { return false })
 	if len(gone) != 1 {
 		t.Fatal(gone)

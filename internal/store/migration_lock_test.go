@@ -12,7 +12,7 @@ func schemaDigest(sql string) string {
 }
 
 func TestShippedSchemaBaselineAndMigrationsAreImmutable(t *testing.T) {
-	// Expected SHA-384 digests of shipped schema SQL (baseline v25, step 24->25, step 25->26).
+
 	const wantBaseline = "f998435a6ac319721f21fc40418d719518bf5b819fe52378f6ca4f8981967660d5acb2b612abc38de591d383fecabb04"
 	wantSteps := []struct {
 		name   string
@@ -36,7 +36,7 @@ func TestShippedSchemaBaselineAndMigrationsAreImmutable(t *testing.T) {
 				w.name, got, w.digest, w.name)
 		}
 	}
-	// Prove the digest check catches a single-byte mutation.
+
 	if schemaDigest(baseline+" ") == schemaDigest(baseline) {
 		t.Fatal("schemaDigest failed to distinguish mutated SQL")
 	}

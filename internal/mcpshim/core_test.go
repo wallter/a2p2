@@ -12,7 +12,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// refusal parses a tool error: one JSON object with exactly the three fields.
 func refusal(t *testing.T, cs *mcp.ClientSession, tool string, args map[string]any) localapi.Refusal {
 	t.Helper()
 	s, isErr := call(t, cs, tool, args)
@@ -24,9 +23,6 @@ func refusal(t *testing.T, cs *mcp.ClientSession, tool string, args map[string]a
 	return r
 }
 
-// C2: a tool error is one JSON object {"error","code","retryable"}, with the
-// daemon's code, the shim's own for bad input, and unavailable when the
-// daemon cannot be reached.
 func TestToolErrorsAreOneObjectWithACodeAndRetryable(t *testing.T) {
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
@@ -64,8 +60,6 @@ func TestToolErrorsAreOneObjectWithACodeAndRetryable(t *testing.T) {
 	}
 }
 
-// Item 4: tool results carry '<', '>' and '&' as written, never escaped, and
-// still as JSON strings (the text is never markup and forges no structure).
 func TestToolResultsDoNotEscapeHTML(t *testing.T) {
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
@@ -85,11 +79,6 @@ func TestToolResultsDoNotEscapeHTML(t *testing.T) {
 	}
 }
 
-// C7: wait_seconds is at most 30 in the tool (and says so in its schema);
-// a wait over the cap is taken as the cap (D107, tested in
-// TestInboxWaitsOverTheCapTakeTheCapSaysNothing), a negative wait is
-// refused; a wait that ends with nothing says it waited; a cancelled wait
-// marks nothing, and the next read still shows what arrived.
 func TestInboxWaitIsCappedSaysWhenItEndedEmptyAndACancelledWaitMarksNothing(t *testing.T) {
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
@@ -120,7 +109,7 @@ func TestInboxWaitIsCappedSaysWhenItEndedEmptyAndACancelledWaitMarksNothing(t *t
 	if out := ok(t, b, "inbox", nil); strings.Contains(out, "waited") {
 		t.Fatalf("no wait asked, yet %s", out)
 	}
-	// Cancel a waiting call, then let mail arrive: nothing is marked seen.
+
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
@@ -135,15 +124,12 @@ func TestInboxWaitIsCappedSaysWhenItEndedEmptyAndACancelledWaitMarksNothing(t *t
 		t.Fatal("the cancelled call did not end")
 	}
 	ok(t, a, "send", map[string]any{"text": "after the cancel"})
-	time.Sleep(300 * time.Millisecond) // a wait left running would have taken it by now
+	time.Sleep(300 * time.Millisecond)
 	if es := parseEntries(t, ok(t, b, "inbox", nil)); len(es) != 1 || es[0].Text != "after the cancel" {
 		t.Fatalf("after a cancelled wait: %+v", es)
 	}
 }
 
-// C6: each tool's annotations, chosen honestly: whoami and peers only read;
-// inbox marks seen, so it writes; send can rewrite or withdraw (replaces),
-// so it is destructive; the others only add; a repeated ack changes nothing.
 func TestToolAnnotationsSayWhatEachToolChanges(t *testing.T) {
 	cs := connect(t, startDaemon(t), "a")
 	res, err := cs.ListTools(context.Background(), nil)
@@ -166,16 +152,13 @@ func TestToolAnnotationsSayWhatEachToolChanges(t *testing.T) {
 		if an.ReadOnlyHint != w.readOnly || an.IdempotentHint != w.idempotent {
 			t.Errorf("%s: %+v, want %+v", tl.Name, an, w)
 		}
-		// A writer states destructiveHint explicitly (its default is true).
+
 		if !w.readOnly && (an.DestructiveHint == nil || *an.DestructiveHint != w.destructive) {
 			t.Errorf("%s: destructiveHint %v, want %v", tl.Name, an.DestructiveHint, w.destructive)
 		}
 	}
 }
 
-// C4: inbox with thread and after (a message id in that thread) returns
-// only what follows it, so re-reading a thread does not repeat it; it
-// marks nothing, and an id outside the thread is refused as not_found.
 func TestThreadReadAfterAMessageReturnsOnlyWhatFollows(t *testing.T) {
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
@@ -205,8 +188,7 @@ func TestThreadReadAfterAMessageReturnsOnlyWhatFollows(t *testing.T) {
 	if r := refusal(t, b, "inbox", map[string]any{"after": r1}); r.Code != node.ErrorInvalid {
 		t.Fatalf("after without thread: %+v", r)
 	}
-	// Nothing was marked seen by any of it: bob still has root, elsewhere
-	// and alice's reply unread.
+
 	if es := parseEntries(t, ok(t, b, "inbox", nil)); len(es) != 3 {
 		t.Fatalf("unread after thread reads: %+v", es)
 	}

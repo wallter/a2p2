@@ -131,7 +131,7 @@ func TestViewBudgetKeepsUnreadAndRefusesAnOversizeMessage(t *testing.T) {
 
 func TestOlderDaemonCannotSilentlyIgnoreViewBudget(t *testing.T) {
 	_, home := startDaemonHome(t)
-	// Empty room. Simulate an API v2 daemon without view_page.
+
 	c := proxy(t, daemon.SockPath(home), func(path string, body []byte) []byte {
 		if path == "/v2/history" || path == "/v2/thread" {
 			t.Errorf("retried without the budget on %s", path)
@@ -171,8 +171,6 @@ func TestEmptyViewAndRefusedPeekKeepLabelAvailable(t *testing.T) {
 	ok(t, a, "whoami", map[string]any{"name": "ready-reader"})
 }
 
-// A count over the MCP limit is capped before byte sizing. At the exact
-// encoded size all 50 fit. One byte less must keep the newest suffix.
 func TestRecentCountAndByteBoundaries(t *testing.T) {
 	c := startDaemon(t)
 	a := connect(t, c, "alice")

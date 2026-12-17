@@ -1,8 +1,5 @@
 package node
 
-// Tests of setup permissions (D98) for what the review of the code found:
-// answers that come late, and tokens and logs that say something else.
-
 import (
 	"context"
 	"errors"
@@ -14,8 +11,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// waitingJoin has b accept an invite of a, under both permissions, which a
-// does not sign yet; now signs it.
 func waitingJoin(t *testing.T, a, b *allowSide, room string) (tok string, now func()) {
 	t.Helper()
 	hook(t, "allow:sign", func() error { return errors.New("not now") })
@@ -31,9 +26,6 @@ func waitingJoin(t *testing.T, a, b *allowSide, room string) (tok string, now fu
 	}
 }
 
-// The room side signs while the joining machine is away, which comes back
-// after the invite and its permission ended: it keeps its outbound
-// networking, learns that it was let in, and then stays on.
 func TestAllowJoinSignedWhileAwayIsFollowedAfterItsInviteExpired(t *testing.T) {
 	ctx := context.Background()
 	clock, _, a, b, room := allowPair(t)
@@ -58,8 +50,6 @@ func TestAllowJoinSignedWhileAwayIsFollowedAfterItsInviteExpired(t *testing.T) {
 	}
 }
 
-// Once the admin machine says that nobody was let in, networking that only
-// that join kept on goes back to off.
 func TestAllowNetworkingGoesOffOnceALateJoinIsRefused(t *testing.T) {
 	ctx := context.Background()
 	clock, _, a, b, room := allowPair(t)
@@ -77,8 +67,6 @@ func TestAllowNetworkingGoesOffOnceALateJoinIsRefused(t *testing.T) {
 	}
 }
 
-// A token with the secret of the join in progress but another machine's
-// fingerprint is not that invite: nobody is dialled.
 func TestAllowResumedJoinNamingAnotherMachineDialsNobody(t *testing.T) {
 	clock, jn, a, b, room := allowPair(t)
 	ready(t, a, b, room)
@@ -99,8 +87,6 @@ func TestAllowResumedJoinNamingAnotherMachineDialsNobody(t *testing.T) {
 	}
 }
 
-// The preview said ordinary member, and the signed log says admin: the
-// joining machine does not hold the room, and the place stays free.
 func TestAllowJoinRefusesALogThatGivesMoreThanThePreview(t *testing.T) {
 	ctx := context.Background()
 	_, _, a, b, room := allowPair(t)
@@ -120,8 +106,6 @@ func TestAllowJoinRefusesALogThatGivesMoreThanThePreview(t *testing.T) {
 	}
 }
 
-// The same when the daemon stopped after it had applied that log and before
-// it judged it: the next run drops the room as well.
 func TestAllowRoomThatGaveMoreIsDroppedAfterARestartToo(t *testing.T) {
 	ctx := context.Background()
 	_, _, a, b, room := allowPair(t)
@@ -143,8 +127,6 @@ func TestAllowRoomThatGaveMoreIsDroppedAfterARestartToo(t *testing.T) {
 	}
 }
 
-// The daemon's own polling finished the join between two questions of the
-// agent, which used the permission up: the agent is told that it joined.
 func TestAllowAgentIsToldOfAJoinThatEndedMeanwhile(t *testing.T) {
 	_, _, a, b, room := allowPair(t)
 	_, pb := ready(t, a, b, room)
@@ -159,8 +141,6 @@ func TestAllowAgentIsToldOfAJoinThatEndedMeanwhile(t *testing.T) {
 	}
 }
 
-// The admin's person declines: the joining side's record says so, again
-// after it was dismissed, and the place stays free.
 func TestAllowDeclinedJoinIsInTheRecord(t *testing.T) {
 	ctx := context.Background()
 	_, _, a, b, room := allowPair(t)
@@ -180,8 +160,6 @@ func TestAllowDeclinedJoinIsInTheRecord(t *testing.T) {
 	}
 }
 
-// Networking that one permission turned on stays while a join under
-// another has no outcome, after both ended.
 func TestAllowNetworkingStaysForAJoinUnderAnotherPermission(t *testing.T) {
 	ctx := context.Background()
 	clock, _, a, b, room := allowPair(t)
@@ -198,9 +176,6 @@ func TestAllowNetworkingStaysForAJoinUnderAnotherPermission(t *testing.T) {
 	}
 }
 
-// The person joined the same room by another invite while a join under a
-// permission had no answer yet: of the two, the one that comes late can
-// never complete, so it ends, and nothing waits for it.
 func TestAllowJoinOvertakenByAnotherOfTheSameRoomEnds(t *testing.T) {
 	ctx := context.Background()
 	_, jn, a, b, room := allowPair(t)
@@ -220,8 +195,6 @@ func TestAllowJoinOvertakenByAnotherOfTheSameRoomEnds(t *testing.T) {
 	wantNodes(t, "members as b holds them", b.state(room).Members, a.id, b.id)
 }
 
-// The accept never reached the admin, and the permission ended: asked
-// again, the agent's accept is not sent a second time.
 func TestAllowLostAcceptIsNotSentAgainAfterTheEnd(t *testing.T) {
 	ctx := context.Background()
 	clock, _, a, b, room := allowPair(t)
@@ -235,7 +208,7 @@ func TestAllowLostAcceptIsNotSentAgainAfterTheEnd(t *testing.T) {
 		t.Fatalf("the accept was not lost: %+v", o)
 	}
 	testHook = nil
-	*clock = clock.Add(6 * time.Minute) // the invite and a's permission are still good
+	*clock = clock.Add(6 * time.Minute)
 	_, err := b.allowedJoin(tok)
 	wantRefusal(t, "asked again", err, ErrorNotAllowed, store.EndedTime)
 	if qs, _ := a.r.Requests(ctx); len(qs) != 0 {
@@ -243,8 +216,6 @@ func TestAllowLostAcceptIsNotSentAgainAfterTheEnd(t *testing.T) {
 	}
 }
 
-// The run that pinned the room was cut off before it knew it held it: the
-// join is not over, and the next start completes it.
 func TestAllowJoinCutOffAfterItsPinCompletesAtTheNextStart(t *testing.T) {
 	ctx := context.Background()
 	_, _, a, b, room := allowPair(t)
@@ -268,30 +239,23 @@ func TestAllowJoinCutOffAfterItsPinCompletesAtTheNextStart(t *testing.T) {
 	wantNodes(t, "members as b holds them", b.state(room).Members, a.id, b.id)
 }
 
-// The person leaves the room while a join under a permission is under way:
-// the agent that asks again is told that it was refused, with the reason,
-// not an outcome without a state.
 func TestAllowAgentIsToldOfAJoinWhoseRoomWasLeft(t *testing.T) {
 	ctx := context.Background()
 	_, _, a, b, room := allowPair(t)
 	ready(t, a, b, room)
 	tok, sign := waitingJoin(t, a, b, room)
-	sign() // a signs; b's join is still accepted, its room not yet held
-	// b reads the signed log and pins the room, then the run is cut off
-	// before it ends the join: the join waits, the room is held here.
+	sign()
+
 	hook(t, "join:verify", func() error { return errors.New("cut off") })
 	if _, err := b.s.j.Resume(ctx, 0); err == nil {
 		t.Fatal("the run was not cut off")
 	}
 	testHook = nil
-	// The person leaves the room while the join is in progress: the store
-	// records the join left, and b's permission to join is not a room
-	// permission, so it stays open.
+
 	if err := b.r.Leave(ctx, room); err != nil {
 		t.Fatal(err)
 	}
-	// The agent asks again with the same invite: it is told how the join
-	// ended, not an outcome with no state.
+
 	o, err := b.s.AllowedJoin(ctx, "codex-b", tok, 0)
 	if err != nil {
 		t.Fatalf("the join asked again: %v", err)

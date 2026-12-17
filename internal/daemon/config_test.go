@@ -12,15 +12,11 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// SaveConfig writes c as home/config.json, for tests.
 func SaveConfig(home string, c Config) error {
 	b, _ := json.MarshalIndent(c, "", "  ")
 	return os.WriteFile(filepath.Join(home, "config.json"), append(b, '\n'), 0o600)
 }
 
-// A key config.json holds that a2p2 does not read is warned about, not
-// ignored silently: every unknown one, naming the key, says it is
-// ignored, and the keys a2p2 reads draw nothing.
 func TestAnUnknownConfigKeyIsWarnedAbout(t *testing.T) {
 	home := t.TempDir()
 	body := `{"name":"a","UI":"127.0.0.1:0","advertise":["192.0.2.1:7423"],"listen":"0.0.0.0:7423","colour":"red"}`

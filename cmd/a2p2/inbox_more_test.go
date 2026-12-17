@@ -6,11 +6,9 @@ import (
 	"testing"
 )
 
-// [U4] a2p2 inbox applies no byte budget (D70) and, when its limit leaves
-// messages out, says how many are still unread; the next call reads them.
 func TestInboxSaysHowManyMoreAreUnreadWhenItsLimitLeftSomeOut(t *testing.T) {
 	d := newDaemonForCLI(t)
-	if _, _, err := d.run(t, false, "", "inbox", "--as", "reader", "--room", "team"); err != nil { // registers it
+	if _, _, err := d.run(t, false, "", "inbox", "--as", "reader", "--room", "team"); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 5; i++ {

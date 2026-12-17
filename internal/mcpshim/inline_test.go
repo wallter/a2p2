@@ -16,11 +16,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Under Claude Code the inbox result is capped at the harness's token
-// limit, read as bytes, less a margin (D74): a result no larger in bytes
-// than the limit cannot pass it at any text, as measured.
-
-// capped is an inbox result with its note.
 type capped struct {
 	page
 	Note string `json:"note"`
@@ -39,9 +34,6 @@ func readCapped(t *testing.T, cs *mcp.ClientSession, args map[string]any) (cappe
 	return p, s
 }
 
-// claudeSession is an MCP session started as Claude Code starts the server
-// (--harness claude), with limit as MAX_MCP_OUTPUT_TOKENS ("" leaves it
-// unset).
 func claudeSession(t *testing.T, c *localapi.Client, label, limit string) *mcp.ClientSession {
 	t.Helper()
 	t.Setenv(envClaudeLimit, limit)
@@ -50,10 +42,6 @@ func claudeSession(t *testing.T, c *localapi.Client, label, limit string) *mcp.C
 	return cs
 }
 
-// [U4, D74] The cap follows the limit Claude Code reads: 25,000 tokens
-// unset, the variable when it is a positive integer, never above the
-// ceiling or below the floor; anything else is ignored, and any other
-// harness has none.
 func TestTheInlineCapFollowsClaudeCodesOutputLimit(t *testing.T) {
 	for _, c := range []struct {
 		harness, env string
@@ -98,20 +86,12 @@ func TestTheInlineCapFollowsClaudeCodesOutputLimit(t *testing.T) {
 			t.Errorf("%s %q: cap %d floored %v, want %d %v", c.harness, c.env, cap, floored, c.cap, c.floored)
 		}
 	}
-	// The widest entry the validators admit, without its text, is within
-	// 1,000 bytes of the ceiling less (localapi's
-	// TestAnEntryAtItsLargestBesidesItsTextFitsTheCeiling), so with the
-	// note that it is over the cap it still fits the ceiling.
+
 	if n := noteBytes(overNote); n >= 1000 {
 		t.Fatalf("the over-the-cap note takes %d bytes", n)
 	}
 }
 
-// [U4, D74] Under Claude Code with the limit unset, the default stays
-// 18,000 and a larger max_bytes is read at 24,000 with one note saying
-// so; with the limit at 8,000 the default is the cap, 7,000, with no note,
-// and a request above it is read at it with its note. What each page
-// returns is marked seen and the rest stays unread.
 func TestUnderClaudeCodeARequestAboveTheCapIsReadAtTheCapAndALowCapLowersTheDefault(t *testing.T) {
 	for _, c := range []struct {
 		env          string
@@ -147,7 +127,7 @@ func TestUnderClaudeCodeARequestAboveTheCapIsReadAtTheCapAndALowCapLowersTheDefa
 					t.Fatalf("max_bytes %d: more %d, unread %d, want %d", max, p.More, unread(t, a), left)
 				}
 			}
-			// At the cap exactly, or below it, no note.
+
 			if p, s := readCapped(t, a, map[string]any{"max_bytes": c.cap}); len(s) > c.cap || p.Note != "" {
 				t.Fatalf("at the cap: %d bytes, note %q", len(s), p.Note)
 			}
@@ -155,12 +135,6 @@ func TestUnderClaudeCodeARequestAboveTheCapIsReadAtTheCapAndALowCapLowersTheDefa
 	}
 }
 
-// [U4, D74] At caps near the floor and above it, with and without a
-// request above the cap, the budget sent is never under 512 and a note is
-// added only when the result with it fits the cap: every result is within
-// the cap as rendered, but one holding a single entry whose fields alone
-// pass it (no text, within 32,000), and every entry is read once. Below
-// the floor (a limit of 700) the cap is 512, with no note on top.
 func TestUnderClaudeCodeNoNoteTakesAResultOverTheCapNearTheFloor(t *testing.T) {
 	for _, c := range []struct {
 		env string
@@ -206,16 +180,8 @@ func TestUnderClaudeCodeNoNoteTakesAResultOverTheCapNearTheFloor(t *testing.T) {
 	}
 }
 
-// hiddenText renders to about 9 bytes of result for each of its n
-// characters: zero width spaces, each written \\u{200b}.
 func hiddenText(n int) string { return strings.Repeat("\u200b", n) }
 
-// [U4, D74] An entry that fits the ceiling but not the cap is never stuck.
-// With the limit unset (cap 24,000), 3,000 zero width spaces render to
-// about 27 KB. The default read is refused naming the cap. Asking above
-// the cap returns the cut entry directly. With the limit at 8,000
-// (cap 7,000), a 5 KB text of control characters, quotes and backslashes
-// renders to over 18 KB, and the default read, at the cap, returns it cut.
 func TestUnderClaudeCodeAnEntryThatFitsTheCeilingButNotTheCapComesCutAtTheCap(t *testing.T) {
 	cl := startDaemon(t)
 	bob := newWriter(t, cl, "bob")
@@ -247,7 +213,7 @@ func TestUnderClaudeCodeAnEntryThatFitsTheCeilingButNotTheCapComesCutAtTheCap(t 
 	}
 	p, s = readCapped(t, b, nil)
 	for len(p.Messages) > 0 && p.Messages[0].ID != id {
-		p, s = readCapped(t, b, nil) // what was sent before carol registered is not hers
+		p, s = readCapped(t, b, nil)
 	}
 	if len(s) > 7000 || len(p.Messages) != 1 || p.Messages[0].TextCut == "" || p.Seen == "" {
 		t.Fatalf("control text at a cap of 7,000: %d bytes: %+v", len(s), p)
@@ -255,9 +221,6 @@ func TestUnderClaudeCodeAnEntryThatFitsTheCeilingButNotTheCapComesCutAtTheCap(t 
 	t.Logf("control text: %d bytes sent, %d rendered; result %d", len(ctrl), len(shown), len(s))
 }
 
-// controlText is about 5 KB of control characters, quotes and
-// backslashes, as long as a send takes: the text that grows most when
-// shown.
 func controlText() string {
 	var b strings.Builder
 	for i := 0; ; i++ {
@@ -270,16 +233,8 @@ func controlText() string {
 	}
 }
 
-// core16K is the largest text a send takes, JSON-escaped.
 const core16K = 16384
 
-// [U4, D74] An entry whose fields besides its text pass the cap is still
-// delivered: it comes alone, without its text, with text_cut and a note
-// that the result is larger than the harness shows inline, and is marked
-// seen. No other result exceeds the cap: at a limit of 2,500 (cap 1,500),
-// a backlog of ordinary messages and one addressed to 32 long labels is
-// read whole, every result within the cap but the one holding that entry
-// alone, every entry once, and unread is more after each page.
 func TestUnderClaudeCodeAnEntryWhoseFieldsPassTheCapIsStillDeliveredAlone(t *testing.T) {
 	cl := startDaemon(t)
 	bob := newWriter(t, cl, "bob")
@@ -312,7 +267,7 @@ func TestUnderClaudeCodeAnEntryWhoseFieldsPassTheCapIsStillDeliveredAlone(t *tes
 			if json.Unmarshal([]byte(s), &ref); ref.Code != node.ErrorTooLarge {
 				t.Fatalf("refusal %s", s)
 			}
-			// An entry too large for the budget asked: ask with what it names.
+
 			s = ok(t, a, "inbox", map[string]any{"max_bytes": 1500})
 		}
 		var p capped
@@ -341,8 +296,6 @@ func TestUnderClaudeCodeAnEntryWhoseFieldsPassTheCapIsStillDeliveredAlone(t *tes
 	}
 }
 
-// [U4, D74] At the 512-byte floor the short recovery hint fits even when
-// the daemon cannot include text. No over-limit warning is needed.
 func TestUnderClaudeCodeBelowTheFloorEveryEntryIsStillDelivered(t *testing.T) {
 	cl := startDaemon(t)
 	bob := newWriter(t, cl, "bob")
@@ -360,10 +313,6 @@ func TestUnderClaudeCodeBelowTheFloorEveryEntryIsStillDelivered(t *testing.T) {
 	}
 }
 
-// [U4, D74] The worst text one can send, at random budgets, the default
-// and above the cap: under Claude Code with the limit unset, every result
-// is at most 24,000 bytes as rendered, escapes included; every entry is
-// read once, in order; only what a result returned is marked seen.
 func TestUnderClaudeCodeNoResultOfTheWorstTextExceedsTheCapInBytes(t *testing.T) {
 	cl := startDaemon(t)
 	bob := newWriter(t, cl, "bob")
@@ -423,9 +372,6 @@ func TestUnderClaudeCodeNoResultOfTheWorstTextExceedsTheCapInBytes(t *testing.T)
 	t.Logf("largest result %d bytes", maxSeen)
 }
 
-// [U4, D74] Another harness, or none named, keeps today's sizes whatever
-// MAX_MCP_OUTPUT_TOKENS says: the default page of 18,000 and the ceiling's
-// note at 32,000.
 func TestAnotherHarnessKeepsTodaysSizesWhateverTheClaudeCodeLimit(t *testing.T) {
 	for _, h := range []string{"codex", "mcp"} {
 		t.Run(h, func(t *testing.T) {
@@ -449,8 +395,6 @@ func TestAnotherHarnessKeepsTodaysSizesWhateverTheClaudeCodeLimit(t *testing.T) 
 	}
 }
 
-// [U4, D74] Errors repeat at most a short start of a caller's input: an
-// unknown room named with 40 KB comes back in a few hundred bytes.
 func TestAnInboxErrorDoesNotEchoALongInputWhole(t *testing.T) {
 	cl := startDaemon(t)
 	a := claudeSession(t, cl, "alice", "")
@@ -462,11 +406,6 @@ func TestAnInboxErrorDoesNotEchoALongInputWhole(t *testing.T) {
 	}
 }
 
-// [U2, U4, D74] Under Claude Code, a read that sets a level in eight
-// rooms and waits: its empty page fits the cap and the level is set; an
-// entry that arrives during the wait fits the cap alone but not beside the
-// list of rooms. It comes whole, without the list, and the result stays
-// within the cap, with a note only if that fits.
 func TestUnderClaudeCodeAnEntryArrivingDuringALevelReadsWaitComesWhole(t *testing.T) {
 	cl := startDaemon(t)
 	for i := 0; i < 8; i++ {
@@ -476,15 +415,7 @@ func TestUnderClaudeCodeAnEntryArrivingDuringALevelReadsWaitComesWhole(t *testin
 	a := claudeSession(t, cl, "alice", "2500")
 	alice := agentID(t, a)
 	text := strings.Repeat("v", 700)
-	// Send only once the call has passed its first look. A fixed sleep
-	// was wrong: on a loaded machine the call could take longer than the
-	// sleep to reach the daemon, the entry was then there at the first
-	// look, and that read is refused (too_large) as it should be, so the
-	// test failed without a bug. The daemon writes the level only after
-	// the first look, just before it waits (node.Surface.Inbox), so
-	// the level showing in status proves the call has looked once and
-	// gone on to wait; an entry from then on takes the wait's path. The
-	// bound makes a broken build fail instead of hang.
+
 	done := make(chan string, 1)
 	go func() {
 		deadline := time.Now().Add(10 * time.Second)

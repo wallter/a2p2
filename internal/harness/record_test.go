@@ -10,8 +10,6 @@ import (
 	"testing"
 )
 
-// userEntry puts the person's own server named a2p2 where each harness
-// keeps it, and returns a check that it is there again, unchanged.
 func userEntry(t *testing.T, name string, o Options) (check func() bool) {
 	t.Helper()
 	switch name {
@@ -55,11 +53,6 @@ func userEntry(t *testing.T, name string, o Options) (check func() bool) {
 	return nil
 }
 
-// I2, blocker D: install over the person's own entry named a2p2 records
-// it in a2p2's state; uninstall puts it back, keeps the person's later
-// unrelated edits, and removes the record. The backup of a file that has
-// changed since is kept. For all five harnesses that register a server
-// (Pi's skill is never installed over a file a2p2 did not write).
 func TestUninstallPutsBackTheEntryNamedA2P2ThatInstallReplaced(t *testing.T) {
 	for _, name := range []string{"claude", "codex", "agy", "opencode", "hermes"} {
 		for _, edited := range []bool{false, true} {
@@ -73,8 +66,8 @@ func TestUninstallPutsBackTheEntryNamedA2P2ThatInstallReplaced(t *testing.T) {
 			if back() {
 				t.Fatalf("%s: install did not replace the entry", name)
 			}
-			Install(name, o) // a second install keeps the first record
-			if edited {      // the person adds a server of their own afterwards
+			Install(name, o)
+			if edited {
 				switch name {
 				case "claude", "agy":
 					p := filepath.Join(append([]string{o.HomeDir}, mcpFiles[name]...)...)
@@ -132,15 +125,13 @@ func TestUninstallPutsBackTheEntryNamedA2P2ThatInstallReplaced(t *testing.T) {
 	}
 }
 
-// Blocker D: uninstall without an install record removes nothing, runs
-// no harness CLI, and says so, for all six harnesses.
 func TestUninstallWithoutARecordRemovesNothing(t *testing.T) {
 	for _, name := range Names {
 		o, r := setup(t)
 		if name != "pi" {
 			userEntry(t, name, o)
 		} else {
-			writeFile(t, adapterPath(t, name, o), PiSkill("/opt/a2p2", piTextEnd+"_0123abcd")) // an older a2p2's skill
+			writeFile(t, adapterPath(t, name, o), PiSkill("/opt/a2p2", piTextEnd+"_0123abcd"))
 		}
 		if _, ok := adapters[name]; !ok {
 			writeFile(t, hookPath(name, o), `{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"/opt/a2p2 hook --harness `+name+` --event UserPromptSubmit"}]}]}}`)
@@ -156,15 +147,12 @@ func TestUninstallWithoutARecordRemovesNothing(t *testing.T) {
 	}
 }
 
-// Blocker D (Hermes): every layout either gets a correct edit, which
-// parses back with a2p2's entry and every original line, and uninstall
-// returns the exact bytes; or is refused with nothing written.
 func TestHermesEditNeverTurnsAValidFileIntoAnInvalidOne(t *testing.T) {
 	for _, c := range []struct {
 		body string
 		ok   bool
 	}{
-		{"mcp_servers:", true}, // no final newline
+		{"mcp_servers:", true},
 		{"model: x", true},
 		{"mcp_servers: # note\n", true},
 		{"mcp_servers: {} # empty\n", true},
@@ -175,7 +163,7 @@ func TestHermesEditNeverTurnsAValidFileIntoAnInvalidOne(t *testing.T) {
 		{"---\nmodel: x\n", true},
 		{"mcp_servers:\n  other:\n    command: o\ndisplay:\n  skin: dark", true},
 		{"", true},
-		{"model:\r\n  a: 1\nb: 2\r\n", false}, // mixed line endings
+		{"model:\r\n  a: 1\nb: 2\r\n", false},
 		{"mcp_servers: {github: {command: npx}}\n", false},
 		{"mcp_servers:\n\tgithub: x\n", false},
 		{"- a\n- b\n", false},
@@ -224,10 +212,6 @@ func TestHermesEditNeverTurnsAValidFileIntoAnInvalidOne(t *testing.T) {
 	}
 }
 
-// Blocker D (OpenCode, Pi): a file a2p2 cannot edit exactly is refused and
-// left as it was: opencode.json with comments or trailing commas (JSONC),
-// a non-object, an "mcp" that is not an object; a SKILL.md a2p2 did not
-// write. opencode.jsonc is never edited.
 func TestOpenCodeAndPiRefuseWhatTheyCannotEditExactly(t *testing.T) {
 	for _, c := range []struct{ name, body string }{
 		{"opencode", "{\n  // mine\n  \"theme\": \"x\",\n}\n"},
@@ -261,8 +245,6 @@ func TestOpenCodeAndPiRefuseWhatTheyCannotEditExactly(t *testing.T) {
 	}
 }
 
-// skipWithoutSymlinks skips a test on a Windows account that may not make
-// symbolic links (that needs Developer Mode or an administrator).
 func skipWithoutSymlinks(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS != "windows" {
@@ -274,9 +256,6 @@ func skipWithoutSymlinks(t *testing.T) {
 	}
 }
 
-// Should-fix D: a dangling symlink at any config path a2p2 would write is
-// refused before anything is written or run; a symlink to an existing
-// file is followed, and the link stays. Same rule for all six.
 func TestConfigSymlinksAreFollowedAndDanglingOnesRefused(t *testing.T) {
 	skipWithoutSymlinks(t)
 	for _, name := range Names {
@@ -324,7 +303,7 @@ func TestConfigSymlinksAreFollowedAndDanglingOnesRefused(t *testing.T) {
 			t.Fatalf("%s: link replaced by uninstall", name)
 		}
 	}
-	// Codex's config.toml, which a2p2 also edits.
+
 	o, _ := setup(t)
 	cfg, _ := codexConfig(o)
 	os.MkdirAll(filepath.Dir(cfg), 0o755)

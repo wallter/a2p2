@@ -20,10 +20,10 @@ func TestAdvertisedAddressesAreIPv4AndGlobalIPv6WithoutLinkLocalOrNeedlessTempor
 		a("192.168.1.5", "en0", false, false),
 		a("169.254.3.4", "en0", false, false),
 		a("fe80::1", "en0", false, false),
-		a("2001:db8:1::5", "en0", false, false),   // stable
-		a("2001:db8:1::abcd", "en0", true, false), // temporary beside a stable one: left out
-		a("2001:db8:1::dead", "en0", false, true), // deprecated: left out
-		a("2001:db8:2::77", "en1", true, false),   // temporary, and en1 has no stable one: kept
+		a("2001:db8:1::5", "en0", false, false),
+		a("2001:db8:1::abcd", "en0", true, false),
+		a("2001:db8:1::dead", "en0", false, true),
+		a("2001:db8:2::77", "en1", true, false),
 		a("fd12:3456:789a::5", "en0", false, false),
 	}, 7423)
 	want := []string{"192.168.1.5:7423", "[2001:db8:1::5]:7423", "[2001:db8:2::77]:7423", "[fd12:3456:789a::5]:7423"}
@@ -35,8 +35,8 @@ func TestAdvertisedAddressesAreIPv4AndGlobalIPv6WithoutLinkLocalOrNeedlessTempor
 func TestAUniqueLocalAddressIsDialledOnlyFromTheSameSite(t *testing.T) {
 	usable := usableFrom([]ifAddr{{IP: netip.MustParseAddr("fd12:3456:789a:1::5")}})
 	for addr, want := range map[string]bool{
-		"[fd12:3456:789a:2::9]:7423": true,  // same /48
-		"[fd99:1::9]:7423":           false, // another site
+		"[fd12:3456:789a:2::9]:7423": true,
+		"[fd99:1::9]:7423":           false,
 		"[2001:db8::9]:7423":         true,
 		"192.0.2.4:7423":             true,
 		"host.example:7423":          true,
@@ -50,10 +50,8 @@ func TestAUniqueLocalAddressIsDialledOnlyFromTheSameSite(t *testing.T) {
 	}
 }
 
-// The peer listener on an unspecified host takes connections over IPv4
-// and IPv6 on one socket.
 func TestThePeerListenerOnAnUnspecifiedHostTakesIPv4AndIPv6(t *testing.T) {
-	ln, err := net.Listen("tcp", "0.0.0.0:0") // as the daemon listens
+	ln, err := net.Listen("tcp", "0.0.0.0:0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,8 +82,6 @@ func TestThePeerListenerOnAnUnspecifiedHostTakesIPv4AndIPv6(t *testing.T) {
 	}
 }
 
-// An "advertise" entry the listener cannot serve under the recorded
-// decision is not advertised, and is returned with why for net check.
 func TestAConfiguredIPv6AddressIsNotAdvertisedUnderAnIPv4OnlyDecision(t *testing.T) {
 	ln, err := net.Listen("tcp", "0.0.0.0:0")
 	if err != nil {
@@ -103,9 +99,6 @@ func TestAConfiguredIPv6AddressIsNotAdvertisedUnderAnIPv4OnlyDecision(t *testing
 	}
 }
 
-// An "advertise" entry that is not host:port, such as a link URL from
-// before D114, is not advertised: an invite would refuse it after a new
-// room was made for it.
 func TestAnAdvertiseEntryThatIsNotHostPortIsNotAdvertised(t *testing.T) {
 	ln, err := net.Listen("tcp", "0.0.0.0:0")
 	if err != nil {

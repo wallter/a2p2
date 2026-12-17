@@ -6,7 +6,6 @@ import (
 	"github.com/wallter/a2p2/internal/model/delivery"
 )
 
-// Requirements: U1. The "@everyone" mark is the delivery model's rule.
 func TestMarkedForEveryoneMatchesTheDeliveryModel(t *testing.T) {
 	for _, text := range []string{
 		"@everyone", "@everyone please read", "@EVERYONE: stop", "@Everyone, hi", "@everyone\nnext",

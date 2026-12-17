@@ -10,8 +10,6 @@ import (
 	"testing"
 )
 
-// A person who types --wait 604801 is told about --wait and seconds, not about
-// the local API's wait_ms field, and nothing is registered or sent first.
 func TestWaitOutOfRangeIsReportedInTheFlagsTerms(t *testing.T) {
 	d := newDaemonForCLI(t)
 	for _, args := range [][]string{{"inbox", "--as", "w", "--wait", "604801"}, {"inbox", "--as", "w", "--wait", "-1"}} {
@@ -32,12 +30,11 @@ func TestWaitOutOfRangeIsReportedInTheFlagsTerms(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
-	if _, _, err := d.run(t, false, "", "inbox", "--as", "w", "--peek", "--wait", "1", "--limit", "1"); err != nil && !errors.Is(err, errWaitRanOut) { // nothing came: status 3
+	if _, _, err := d.run(t, false, "", "inbox", "--as", "w", "--peek", "--wait", "1", "--limit", "1"); err != nil && !errors.Is(err, errWaitRanOut) {
 		t.Fatalf("a wait in range is allowed: %v", err)
 	}
 }
 
-// A negative --limit or -n names the flag typed, not "limit".
 func TestNegativeCountsNameTheFlagTyped(t *testing.T) {
 	d := newDaemonForCLI(t)
 	if _, _, err := d.run(t, false, "", "inbox", "--as", "w", "--limit", "-3"); err == nil || !strings.Contains(err.Error(), "--limit must not be negative") {
@@ -48,11 +45,6 @@ func TestNegativeCountsNameTheFlagTyped(t *testing.T) {
 	}
 }
 
-// In a harness's shell (CLAUDECODE set, as in make e2e HARNESS=claude), a
-// command given --as acts as that label and prints no notice. The notice
-// appears only for a command with neither --as nor --person, and then names
-// the label that command acts as. The e2e script once ran history without
-// --as among commands that had it, which looked like a notice for --as.
 func TestAgentShellNoticeNamesTheLabelActuallyUsedAndOnlyWithoutAs(t *testing.T) {
 	d := newDaemonForCLI(t)
 	dir := filepath.Join(t.TempDir(), "agent-proj")

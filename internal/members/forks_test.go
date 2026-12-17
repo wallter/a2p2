@@ -6,17 +6,12 @@ import (
 	"testing"
 )
 
-// fork signs an entry by author at seq, continuing from prev, as a stolen
-// key or a restored backup would: a second entry at a position the author
-// has already used.
 func (r *room) fork(author string, seq int64, prev string, kind entryKind, target string, parents ...string) string {
 	e := newEntry(entry{Author: author, Seq: seq, Prev: prev, Kind: kind, Target: target, Parents: uniq(append(parents, prev))})
 	r.byID[e.ID] = e
 	return e.ID
 }
 
-// machineWith returns a machine for the room of the create entry in es
-// (the test room's create if es has none), having received es.
 func machineWith(es []entry) *Machine {
 	root := newEntry(entry{Author: "A", Seq: 1, Kind: kCreate})
 	for _, e := range es {
@@ -34,13 +29,6 @@ func sameState(a, b State) bool {
 	return reflect.DeepEqual(a.Members, b.Members) && reflect.DeepEqual(a.Admins, b.Admins) && reflect.DeepEqual(a.Admitted, b.Admitted) && reflect.DeepEqual(a.Permissions, b.Permissions) && reflect.DeepEqual(a.Effects, b.Effects)
 }
 
-// Attack 2: the creator's key is stolen and the thief forks from the room's
-// first entry, building another history (make X an admin, then remove
-// everyone). Every machine that holds the honest entry at that position
-// refuses the fork and keeps evidence; a machine admitted honestly
-// afterwards receives the honest prefix from its admitter first.
-//
-// Requirements: T9, T5
 func TestStolenCreatorKeyForkFromFirstEntryIsRefusedByEveryMember(t *testing.T) {
 	r, h0 := threeAdmins(t)
 	honest := r.entries(h0...)
@@ -61,15 +49,14 @@ func TestStolenCreatorKeyForkFromFirstEntryIsRefusedByEveryMember(t *testing.T) 
 		}
 		machines = append(machines, m)
 	}
-	// B admits D; D's machine receives what B offers, honest entries first.
+
 	addD := r.add("B", "D", h0...)
 	machines[0].receive(r.byID[addD])
 	d := machineWith(machines[0].offer())
 	if st := d.State(); !st.members["D"] || st.admins["X"] {
 		t.Fatalf("new member fooled: admins %v members %v", st.Admins, st.Members)
 	}
-	// Only a machine holding nothing but the create entry can be fooled,
-	// and no member is in that position.
+
 	lone := machineWith([]entry{r.byID[r.root]})
 	lone.receive(forged...)
 	if !lone.State().admins["X"] {
@@ -77,15 +64,6 @@ func TestStolenCreatorKeyForkFromFirstEntryIsRefusedByEveryMember(t *testing.T) 
 	}
 }
 
-// Attack 2, later position: the creator added D, then made B an admin. D
-// was offline and has only its own admission when the thief forks the
-// creator's chain at the next position, where the creator was still the
-// only admin. D is fooled and then refuses the honest history. B's and C's
-// roles rest on the creator's entries from that position on, so their
-// removal of A takes effect on every machine holding the room but does not
-// settle the fork: D stays on the other branch and rejoins under a new key.
-//
-// Requirements: T9, T5
 func TestForkInsideSoleAdminPeriodFoolsOnlyMachinesMissingThatEntry(t *testing.T) {
 	r := newRoom(t, "A")
 	addD := r.add("A", "D")
@@ -121,14 +99,6 @@ func TestForkInsideSoleAdminPeriodFoolsOnlyMachinesMissingThatEntry(t *testing.T
 	wantReason(t, final.resolve(r.entries()), rb, ReasonForkBranch)
 }
 
-// Attack 6 and sol's third counterexample: B is restored from an old
-// backup and signs a second entry at a position it had already used (no
-// malice). Machines that saw different branches first disagree; when A and
-// C remove B, each having seen a different branch, neither branch stands
-// from the fork point on, both grants lose effect, and every machine
-// agrees.
-//
-// Requirements: T9, D6
 func TestBackupRestoreForkIsSettledByRemovalOfTheForkingAdmin(t *testing.T) {
 	r, h0 := threeAdmins(t)
 	lastB := r.last["B"]
@@ -158,13 +128,6 @@ func TestBackupRestoreForkIsSettledByRemovalOfTheForkingAdmin(t *testing.T) {
 	wantReason(t, s1, addE, ReasonAfterCut)
 }
 
-// C7 and known gap 1, closed by rule 12: in a room of two admins, B is
-// restored from a backup and signs a second entry at a position it had
-// used. Machines that saw different branches first disagree until A, holding
-// both branches, removes B: the fork counts as B's own vote, so A's vote
-// completes the removal and every machine reaches the same state.
-//
-// Requirements: T9, D6
 func TestForkInTwoAdminRoomIsSettledByTheOtherAdminAlone(t *testing.T) {
 	r, h1, addD, addE := twoAdminFork(t)
 	p1, p2 := machineWith(r.entries(h1...)), machineWith(r.entries(h1...))
@@ -186,8 +149,6 @@ func TestForkInTwoAdminRoomIsSettledByTheOtherAdminAlone(t *testing.T) {
 	wantApplied(t, s1, ra)
 }
 
-// twoAdminFork builds A and B as admins, B's add of P, then B's add of D
-// and, at the same position from a restored backup, B's add of E.
 func twoAdminFork(t *testing.T) (r *room, h1 []string, addD, addE string) {
 	r = newRoom(t, "A")
 	r.admin("A", "B")
@@ -198,11 +159,6 @@ func twoAdminFork(t *testing.T) (r *room, h1 []string, addD, addE string) {
 	return r, h1, addD, addE
 }
 
-// Rule 12, what stands: when a single remover settles a fork, the branch it
-// had seen take effect stands and the other branch does not; a remover
-// that had seen both sees neither take effect, so neither stands.
-//
-// Requirements: T9, D6
 func TestForkSettledByOneRemoverKeepsTheBranchItHadSeen(t *testing.T) {
 	r, h1, addD, addE := twoAdminFork(t)
 	ra := r.remove("A", "B", append(h1, addD)...)
@@ -220,17 +176,12 @@ func TestForkSettledByOneRemoverKeepsTheBranchItHadSeen(t *testing.T) {
 	wantList(t, "members", st.Members, "A", "P")
 }
 
-// Rule 12 needs two different entries signed by one key at one position.
-// Entries by different keys at the same position, or one entry offered
-// twice, are not a fork, and A's vote to remove B still needs a second.
-//
-// Requirements: T9
 func TestForkEvidenceNeedsTwoEntriesByOneKeyAtOnePosition(t *testing.T) {
 	r := newRoom(t, "A")
 	r.admin("A", "B")
-	addP := r.add("B", "P", r.all()...) // B#1
-	addQ := r.add("A", "Q", r.all()...) // A#3
-	r.add("B", "D", r.all()...)         // B#2, as A#2 is
+	addP := r.add("B", "P", r.all()...)
+	addQ := r.add("A", "Q", r.all()...)
+	r.add("B", "D", r.all()...)
 	ra := r.remove("A", "B", r.all()...)
 	es := r.entries(r.all()...)
 	es = append(es, r.byID[addP], r.byID[addQ], r.byID[ra])
@@ -239,13 +190,6 @@ func TestForkEvidenceNeedsTwoEntriesByOneKeyAtOnePosition(t *testing.T) {
 	wantList(t, "admins", st.Admins, "A", "B")
 }
 
-// Rule 12 counts only forks by an admin. M is a member that one admin
-// voted to make an admin, a vote still waiting for a second admin, so M
-// is not an admin anywhere but has seen a grant naming it. Its fork
-// changes nothing: both entries are taken at once (machine rule 5) and
-// an admin's entry that had seen one of them applies on every machine.
-//
-// Requirements: T9, D6
 func TestForkByMemberWhoIsNotAnAdminChangesNothing(t *testing.T) {
 	r := newRoom(t, "A")
 	r.admin("A", "B")
@@ -266,12 +210,6 @@ func TestForkByMemberWhoIsNotAnAdminChangesNothing(t *testing.T) {
 	wantReason(t, s1, m1, ReasonNotAdmin)
 }
 
-// Machine rule 4 asks what the first entry had seen, not what the machine
-// holds: the machine holds a grant naming K, still waiting for a second
-// admin, but K's first entry names parents that do not lead to it, so it
-// is invalid.
-//
-// Requirements: T9, A4
 func TestAFirstEntryThatHadNotSeenTheGrantNamingItsKeyIsInvalid(t *testing.T) {
 	r := newRoom(t, "A")
 	r.admin("A", "B")
@@ -287,11 +225,6 @@ func TestAFirstEntryThatHadNotSeenTheGrantNamingItsKeyIsInvalid(t *testing.T) {
 	wantReason(t, m.State(), g, ReasonNeedsSecond)
 }
 
-// The grant need not be a direct parent: K's first entry names only
-// another admin's entry that had seen the grant, and it is accepted
-// while the promotion still waits for a second admin. It has no effect.
-//
-// Requirements: T9, A4
 func TestAFirstEntryThatSawTheGrantThroughAnAncestorIsAccepted(t *testing.T) {
 	r := newRoom(t, "A")
 	r.admin("A", "B")
@@ -309,12 +242,6 @@ func TestAFirstEntryThatSawTheGrantThroughAnAncestorIsAccepted(t *testing.T) {
 	wantReason(t, st, k1, ReasonNotAdmin)
 }
 
-// A key never named in an admin grant, and not the room's creator, can
-// sign nothing with effect: its first entry is invalid (machine rule 4),
-// and so is every entry continuing or depending on it, on every machine
-// whatever the order. The room still works.
-//
-// Requirements: T9, A4
 func TestEntriesOfAKeyNeverMadeAnAdminAreInvalid(t *testing.T) {
 	r := newRoom(t, "A")
 	r.admin("A", "B")
@@ -341,11 +268,6 @@ func TestEntriesOfAKeyNeverMadeAnAdminAreInvalid(t *testing.T) {
 	}
 }
 
-// A fork is settled for good by the removal of its author: once the
-// forking admin is added back and made an admin again, its new grants
-// count, although they continue a chain that once forked.
-//
-// Requirements: T9, D6
 func TestReadmittedAdminAfterSettledForkCanGrantAgain(t *testing.T) {
 	r, h0 := threeAdmins(t)
 	lastB := r.last["B"]
@@ -363,17 +285,6 @@ func TestReadmittedAdminAfterSettledForkCanGrantAgain(t *testing.T) {
 	wantList(t, "members", st.Members, "A", "B", "C", "F", "P")
 }
 
-// Found by the deep fork search: A, the only admin, added B, removed it,
-// then made it an admin again; A and B made C an admin. A's restored
-// backup re-signs A's second position, making B an admin there, and B
-// votes to remove A. B's role rests on A's entries from that position on,
-// so its vote does not pair with the fork evidence: the fork stays open,
-// and on machines holding the room C's promotion stands and B's removal of
-// A waits for a second admin. (Before that rule B settled the fork, and
-// B's earlier removal, which C's promotion had seen as a member's removal,
-// counted as an admin's because the backup's grant was concurrent with it.)
-//
-// Requirements: T9, D6
 func TestForkTurningAnEarlierRemovalIntoAnAdminRemovalKeepsLaterGrants(t *testing.T) {
 	r := newRoom(t, "A")
 	e1 := r.add("A", "B")
@@ -391,15 +302,6 @@ func TestForkTurningAnEarlierRemovalIntoAnAdminRemovalKeepsLaterGrants(t *testin
 	wantList(t, "admins", st.Admins, "A", "B", "C")
 }
 
-// Limit (known gap 4, removal form), found by the deep seeded search: B
-// forked and A and C removed it. B, not yet knowing, votes to remove D;
-// the vote has no effect (rule 12). A stolen A key seconds it, claiming not
-// to have seen C's vote, then votes again to remove B having seen B's vote
-// take effect: D is removed. As in gap 4 the same entries arise honestly
-// (A seconded B's vote in good faith, then removed B), so no rule can
-// refuse it; it needs B's signature from before its removal.
-//
-// Requirements: T9, D6
 func TestStolenKeyCanSecondAForkingKeysVoidedRemovalAndThenJoinTheRemoval(t *testing.T) {
 	r, _ := threeAdmins(t)
 	r.admin("A", "D", r.all()...)
@@ -429,17 +331,6 @@ func holds(m *Machine, ids ...string) bool {
 	return true
 }
 
-// Two independent forks: B and C, both admins of four, each sign a second
-// entry at a position they had used. One open fork does not hold back the
-// other's settlement: once a removal of B arrives, every machine takes
-// both of B's branches and the removal whatever the state of C's fork, and
-// then likewise for C, in either order. Each remover had not yet received
-// the other fork. (A removal that names one branch of the other, still
-// open fork waits on machines holding that fork's other branch, like every
-// entry depending on a refused one, and is taken once that fork settles:
-// TestSettlingRemovalThatNamesAnotherOpenForkWaitsForIt.)
-//
-// Requirements: T9, D6
 func TestOneOpenForkDoesNotHoldBackSettlingAnother(t *testing.T) {
 	for _, bFirst := range []bool{true, false} {
 		r, _ := threeAdmins(t)
@@ -493,12 +384,6 @@ func TestOneOpenForkDoesNotHoldBackSettlingAnother(t *testing.T) {
 	}
 }
 
-// The rule the design states: an admin signs a settling removal naming as
-// parents only entries it has accepted, never the branch it refused. Then
-// the branch it had accepted stands and the other does not. A signer that
-// names both branches sees neither take effect, so neither stands.
-//
-// Requirements: T9, D6
 func TestSettlingRemovalNamesOnlyAcceptedEntries(t *testing.T) {
 	r, h1, addD, addE := twoAdminFork(t)
 	a := machineWith(r.entries(h1...))
@@ -526,12 +411,6 @@ func TestSettlingRemovalNamesOnlyAcceptedEntries(t *testing.T) {
 	wantList(t, "members", st.Members, "A", "P")
 }
 
-// A removal of B signed by A, which had accepted B's first branch and C's
-// first branch, names C's first branch as a parent. A machine that holds
-// C's other branch refuses it until C's fork is settled, then takes both
-// forks; every machine ends in the same state.
-//
-// Requirements: T9, D6
 func TestSettlingRemovalThatNamesAnotherOpenForkWaitsForIt(t *testing.T) {
 	r, _ := threeAdmins(t)
 	r.admin("A", "D", r.all()...)
@@ -561,10 +440,6 @@ func TestSettlingRemovalThatNamesAnotherOpenForkWaitsForIt(t *testing.T) {
 	wantList(t, "admins", p1.State().Admins, "A", "D")
 }
 
-// soleAdminFork builds the room of threeAdmins (or, with two, A and B as
-// admins, B's add of P and A's add of Q), then A's second entry at its
-// position 2, where A was the only admin: a grant of admin to X. Every
-// other admin's role rests on A's entries from position 2 on.
 func soleAdminFork(t *testing.T, admins int) (r *room, honest []string, f string) {
 	if admins == 3 {
 		r, honest = threeAdmins(t)
@@ -579,9 +454,6 @@ func soleAdminFork(t *testing.T, admins int) (r *room, honest []string, f string
 	return r, honest, f
 }
 
-// agreeFromRoom gives machines that hold the room's honest entries the
-// other entries in 40 shuffled orders, checks they all reach the same
-// state, the resolution of the entries they accept, and returns it.
 func agreeFromRoom(t *testing.T, r *room, honest []string, rest ...string) State {
 	t.Helper()
 	rng := rand.New(rand.NewSource(7))
@@ -606,9 +478,6 @@ func agreeFromRoom(t *testing.T, r *room, honest []string, rest ...string) State
 	return want
 }
 
-// wantStillRefused checks that a machine holding the room's honest
-// entries, having received the others, still refuses the competing entry
-// f as a fork: the votes took effect or wait, but nothing settled it.
 func wantStillRefused(t *testing.T, r *room, honest []string, f string, rest ...string) {
 	t.Helper()
 	m := machineWith(r.entries(honest...))
@@ -623,14 +492,6 @@ func wantStillRefused(t *testing.T, r *room, honest []string, f string, rest ...
 	}
 }
 
-// Rule 12 with a removal vote whose author's admin role rests on the
-// forking key's entries at or after the fork: A signed two entries at the
-// position where it was the only admin, and X, made an admin by the second,
-// votes to remove A. The vote counts only within that branch: it is not
-// a vote with the fork evidence, so A is not removed, the fork is not
-// settled, and machines holding the room keep its admins.
-//
-// Requirements: T9, D6
 func TestAVoteWhoseRoleRestsOnAForkedBranchDoesNotPairWithTheEvidence(t *testing.T) {
 	for _, n := range []int{2, 3} {
 		r, honest, f := soleAdminFork(t, n)
@@ -644,12 +505,6 @@ func TestAVoteWhoseRoleRestsOnAForkedBranchDoesNotPairWithTheEvidence(t *testing
 	}
 }
 
-// The same with an admin of the room voting to remove A: B's role also
-// rests on A's entries from the fork on, so its vote does not pair with
-// the fork evidence either, and the votes of the two branches do not
-// combine. B's removal waits for a second admin; nobody loses a role.
-//
-// Requirements: T9, D6
 func TestRemovalVotesRestingOnDifferentBranchesDoNotCombine(t *testing.T) {
 	for _, n := range []int{2, 3} {
 		r, honest, f := soleAdminFork(t, n)
@@ -667,12 +522,6 @@ func TestRemovalVotesRestingOnDifferentBranchesDoNotCombine(t *testing.T) {
 	}
 }
 
-// Two admins whose roles rest on A's first branch remove A: on every
-// machine holding the room A is removed, B and C stay admins and the
-// members of that branch stay members. X never becomes an admin, and the
-// fork stays open: those votes do not settle it.
-//
-// Requirements: T9, D6
 func TestTwoAdminsOnOneBranchRemoveTheForkingKey(t *testing.T) {
 	r, honest, f := soleAdminFork(t, 3)
 	rx := r.next("X", kRemove, "A", f)
@@ -689,13 +538,6 @@ func TestTwoAdminsOnOneBranchRemoveTheForkingKey(t *testing.T) {
 	}
 }
 
-// A branch with admins of its own: on A's second branch, A makes X an
-// admin, then A and X make Y an admin, and X and Y vote to remove A. They
-// are two admins, but both roles rest on that branch, and the room's
-// admins rest on the other; neither pair settles the fork, machines
-// holding the room keep its admins, and B and C can still remove A there.
-//
-// Requirements: T9, D6
 func TestAForkedBranchWithAdminsOfItsOwnDoesNotSettleTheFork(t *testing.T) {
 	r, honest, f := soleAdminFork(t, 3)
 	fy := r.fork("A", 3, f, kAdmin, "Y", f)
@@ -715,11 +557,6 @@ func TestAForkedBranchWithAdminsOfItsOwnDoesNotSettleTheFork(t *testing.T) {
 	wantList(t, "members", st.Members, "B", "C", "P")
 }
 
-// The rule is narrow: when A forks after B and C were made admins, their
-// roles do not rest on the fork, and one of them settles it with the
-// evidence as before (rule 12).
-//
-// Requirements: T9, D6
 func TestAForkAfterTheOtherAdminsWereNamedIsSettledByOneOfThem(t *testing.T) {
 	r, honest := threeAdmins(t)
 	lastA := r.last["A"]
@@ -732,13 +569,6 @@ func TestAForkAfterTheOtherAdminsWereNamedIsSettledByOneOfThem(t *testing.T) {
 	wantList(t, "members", st.Members, "B", "C", "D", "P")
 }
 
-// Found by the deep fork search: the rule binds only roles resting on
-// grants the forking key signed alone. A and B made C an admin, A and C
-// removed B, and B signs a second entry at its first position. C's role
-// needed B's grant, but also A's, so C's vote with A's still removes B and
-// C stays an admin.
-//
-// Requirements: T9, D6
 func TestARoleThatAlsoNeededAnotherAdminsGrantIsNotBoundToTheFork(t *testing.T) {
 	r := newRoom(t, "A")
 	e1 := r.admin("A", "B")
@@ -754,12 +584,6 @@ func TestARoleThatAlsoNeededAnotherAdminsGrantIsNotBoundToTheFork(t *testing.T) 
 	wantList(t, "admins (whole set)", final.resolve(r.entries()).Admins, "A", "C")
 }
 
-// Found by the deep fork search: B and C removed A, then A's key signs a
-// second entry at its position 2, where it had made B an admin as the only
-// admin. Both votes rest on that grant, so the fork is never settled; every
-// machine holding the room refuses it and keeps A removed.
-//
-// Requirements: T9, D6
 func TestAForkSignedAfterTheKeysRemovalLeavesTheRemovalInPlace(t *testing.T) {
 	r := newRoom(t, "A")
 	e1 := r.admin("A", "B")

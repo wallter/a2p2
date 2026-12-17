@@ -11,10 +11,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// Tests of the second review of D62 on the page: an answer and a handled
-// report are tied to the question text the page drew, and the page's
-// background state requests keep no receipt of text it may not draw.
-
 func (e *env) questions(t *testing.T) []localapi.Entry {
 	t.Helper()
 	return e.state(t).Questions
@@ -29,11 +25,6 @@ func (e *env) seenOK(t *testing.T, q localapi.Entry) bool {
 	return strings.Contains(string(b), `"ok":true`)
 }
 
-// The page drew a question, then its author replaced it. A reply naming
-// the text drawn, and a handled report after the state request every
-// change makes first (which used to keep a receipt of the new text the
-// page had not drawn), went through as answers to text the person never
-// saw. Both are refused until the page draws the new text.
 func TestThePageCannotAnswerOrReportHandledAQuestionReplacedAfterItWasDrawn(t *testing.T) {
 	e := setup(t)
 	alice := e.agent(t, "alice")
@@ -52,7 +43,7 @@ func TestThePageCannotAnswerOrReportHandledAQuestionReplacedAfterItWasDrawn(t *t
 	if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Replaces: q.ID, Text: "May I delete the production database?"}); err != nil {
 		t.Fatal(err)
 	}
-	e.questions(t) // the page's state request before a change; nothing redrawn
+	e.questions(t)
 	if c, b := e.do(t, "POST", "/api/send", map[string]any{"text": "yes", "reply_to": q.ID, "reply_version": drawn.Version}, nil); c != 400 ||
 		!strings.Contains(string(b), "new text since you were shown it") {
 		t.Fatalf("reply to the text drawn before the replacement: %d %s", c, b)
@@ -61,7 +52,7 @@ func TestThePageCannotAnswerOrReportHandledAQuestionReplacedAfterItWasDrawn(t *t
 		!strings.Contains(string(b), "new text since you were shown it") {
 		t.Fatalf("handled report of the text drawn before the replacement: %d %s", c, b)
 	}
-	// The page draws the new text: then both go through.
+
 	qs = e.questions(t)
 	if len(qs) != 1 || qs[0].Version == drawn.Version {
 		t.Fatalf("questions after the replacement %+v", qs)
@@ -77,11 +68,6 @@ func TestThePageCannotAnswerOrReportHandledAQuestionReplacedAfterItWasDrawn(t *t
 	}
 }
 
-// The page's state request, which it makes in the background and before
-// each change, kept a receipt of every unread entry and question it
-// returned, so a handled report by the person from another surface (the
-// CLI's ack) went through for text the page never drew. Only a seen of
-// what the page drew keeps a receipt now.
 func TestThePagesStateRequestKeepsNoReceiptOfWhatItReturns(t *testing.T) {
 	e := setup(t)
 	alice := e.agent(t, "alice")
@@ -96,8 +82,7 @@ func TestThePagesStateRequestKeepsNoReceiptOfWhatItReturns(t *testing.T) {
 	if _, err := e.s.Ack(e.ctx, e.s.HumanID(), q.ID, ""); err == nil || err.Error() != node.ErrAckNotShown.Error() {
 		t.Fatalf("ack after only the page's state request: %v, want %v", err, node.ErrAckNotShown)
 	}
-	// A seen of an entry the inbox does not list at that version keeps
-	// nothing either.
+
 	stale := qs[0]
 	stale.Version = "0000"
 	if e.seenOK(t, stale) {
@@ -106,8 +91,7 @@ func TestThePagesStateRequestKeepsNoReceiptOfWhatItReturns(t *testing.T) {
 	if _, err := e.s.Ack(e.ctx, e.s.HumanID(), q.ID, ""); err == nil || err.Error() != node.ErrAckNotShown.Error() {
 		t.Fatalf("ack after a seen of another version: %v, want %v", err, node.ErrAckNotShown)
 	}
-	// The honest case: the page draws it and confirms it; the report goes
-	// through, from the page with the version drawn or from the CLI.
+
 	if !e.seenOK(t, qs[0]) {
 		t.Fatal("seen of the question drawn was refused")
 	}
@@ -116,8 +100,6 @@ func TestThePagesStateRequestKeepsNoReceiptOfWhatItReturns(t *testing.T) {
 	}
 }
 
-// The page sends the version it drew with each answer and report: the
-// question card's reply and dismissal, and the stream's reply.
 func TestThePageSendsTheVersionItDrewWithEachAnswerAndReport(t *testing.T) {
 	src, err := os.ReadFile("static/app.js")
 	if err != nil {
@@ -137,8 +119,6 @@ func TestThePageSendsTheVersionItDrewWithEachAnswerAndReport(t *testing.T) {
 	}
 }
 
-// A question can be outside the unread page. It still appears in the
-// question list and alerts, and only entries the page can draw can be seen.
 func TestPageKeepsQuestionsBeyondTheUnreadLimit(t *testing.T) {
 	e := setup(t)
 	alice := e.agent(t, "alice")
@@ -177,8 +157,6 @@ func TestPageKeepsQuestionsBeyondTheUnreadLimit(t *testing.T) {
 	}
 }
 
-// Questions and replies have dedicated lists. Even a full page of them
-// must leave ordinary room mail visible and independently confirmable.
 func TestPageReservesUnreadForRoomMail(t *testing.T) {
 	e := setup(t)
 	alice := e.agent(t, "alice")

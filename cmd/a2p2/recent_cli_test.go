@@ -13,7 +13,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// answer answers one call with v; every other call goes to the daemon.
 func answer(path string, v any) func(http.Handler) http.Handler {
 	return func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -26,8 +25,6 @@ func answer(path string, v any) func(http.Handler) http.Handler {
 	}
 }
 
-// status leaves out agents not seen for a while and counts them; --json
-// keeps every one.
 func TestStatusLeavesOutFinishedAgentsAndJSONKeepsThem(t *testing.T) {
 	now := time.Now()
 	st := localapi.Status{Agents: []store.Agent{{ID: "busy@0a0a0a0a", Harness: "claude", LastSeen: now}}}
@@ -47,7 +44,6 @@ func TestStatusLeavesOutFinishedAgentsAndJSONKeepsThem(t *testing.T) {
 	}
 }
 
-// status caps recent agents in text output and collapses identical seen/active times.
 func TestStatusCapsRecentAgentsAndDeduplicatesTimestamps(t *testing.T) {
 	now := time.Now().Truncate(time.Minute)
 	st := localapi.Status{}
@@ -76,8 +72,6 @@ func TestStatusCapsRecentAgentsAndDeduplicatesTimestamps(t *testing.T) {
 	}
 }
 
-// joinTokenTextLabeled prints plain labels cleanly (no \u2068 escapes),
-// escapes control/bidi characters once, and isolates RTL labels on their own line.
 func TestJoinTokenTextLabeledFormatsAndIsolatesRoomLabels(t *testing.T) {
 	base := localapi.AcceptResp{State: "signed", Room: "r_abc", Role: "member"}
 	if got := joinTokenTextLabeled(base, "design-review"); got != `joined room "design-review" (r_abc) as member.` || strings.Contains(got, `\u`) {
@@ -91,7 +85,6 @@ func TestJoinTokenTextLabeledFormatsAndIsolatesRoomLabels(t *testing.T) {
 	}
 }
 
-// send says on stderr, not stdout, which machines have gone quiet.
 func TestSendSaysOnStderrWhichMachineIsQuiet(t *testing.T) {
 	d := newDaemonForCLIWith(t, answer("/v2/send", localapi.SendResp{ID: "m1", To: []string{"bob@2b802b12"},
 		Quiet: []localapi.QuietMachine{{Machine: "2b802b12", LastHeard: "2026-11-28T19:51:23.719Z"}}}))

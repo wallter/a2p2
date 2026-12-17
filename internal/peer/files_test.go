@@ -16,7 +16,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// fileH serves the pull exchange and the file route.
 type fileH struct {
 	*pullH
 	f atomic.Pointer[node.Files]
@@ -30,8 +29,6 @@ func (h *fileH) ServePut(ctx context.Context, from string, q node.FilePut, body 
 	return h.f.Load().ServePut(ctx, from, q, body)
 }
 
-// newFPM is a pm with attachments; chunk 8 bytes, so a file takes several
-// responses.
 func newFPM(t *testing.T, name string, listen bool) (*pm, *node.Files) {
 	t.Helper()
 	p := newPM(t, name, false)
@@ -83,10 +80,6 @@ func showAll(t *testing.T, p *pm, room string) {
 	}
 }
 
-// TestTheFileRouteServesAndResumesOverPinnedTLS: the list and the bytes
-// come by GET over the pull connection, 8 bytes a response, each range
-// continuing the last, and the copy holds exactly the author's bytes.
-// Requirements: L1, T3
 func TestTheFileRouteServesAndResumesOverPinnedTLS(t *testing.T) {
 	a, af := newFPM(t, "alice", true)
 	b, bf := newFPM(t, "bob", true)
@@ -106,16 +99,13 @@ func TestTheFileRouteServesAndResumesOverPinnedTLS(t *testing.T) {
 	}
 }
 
-// TestAnAuthorThatTakesNoConnectionsUploadsWhatItsPullAnswerWants: the
-// listener's answer carries the want; the author PUTs the bytes.
-// Requirements: L1, N1
 func TestAnAuthorThatTakesNoConnectionsUploadsWhatItsPullAnswerWants(t *testing.T) {
 	b, bf := newFPM(t, "bob", true)
 	a, af := newFPM(t, "alice", false)
 	room := group(t, b, a)
 	msg, sha := sendFile(t, a, af, room, "w.bin", "behind a wall, uploaded")
 	a.mustPull(room, b, node.PullOpts{Offer: true})
-	bf.Tick(bg) // the author cannot be dialled: a want of the list
+	bf.Tick(bg)
 	a.mustPull(room, b, node.PullOpts{})
 	af.Wait()
 	showAll(t, b, room)
@@ -131,7 +121,6 @@ func TestAnAuthorThatTakesNoConnectionsUploadsWhatItsPullAnswerWants(t *testing.
 	}
 }
 
-// rawFile sends one request on the file route as from, over pinned TLS.
 func rawFile(t *testing.T, from *Identity, to *pm, method, path, rng string) (int, string, []byte) {
 	t.Helper()
 	tr := linkClient(t, from, true).Transport.(*http.Transport)
@@ -152,12 +141,6 @@ func rawFile(t *testing.T, from *Identity, to *pm, method, path, rng string) (in
 	return resp.StatusCode, resp.Header.Get("Content-Type"), b
 }
 
-// TestEveryNotHeldAnswerOnTheWireIsTheSameBytes: an
-// unknown hash, an unknown message, a file of a message the peer may not
-// read and a malformed path all get one status, type and body, decided
-// before any file is opened; HEAD is not served and a range of 16 digits
-// is refused before arithmetic.
-// Requirements: L1, T3
 func TestEveryNotHeldAnswerOnTheWireIsTheSameBytes(t *testing.T) {
 	a, af := newFPM(t, "alice", true)
 	b, _ := newFPM(t, "bob", true)
@@ -199,8 +182,6 @@ func TestEveryNotHeldAnswerOnTheWireIsTheSameBytes(t *testing.T) {
 	}
 }
 
-// TestAnOffsetPastTheSizeIsRefusedBeforeArithmetic, the parser half.
-// Requirements: L1, T3
 func TestTheRangeParsersTakeOnlyDigitsWithinBounds(t *testing.T) {
 	for h, ok := range map[string]bool{"": true, "bytes=0-": true, "bytes=15-": true, "bytes=-5": false, "bytes=1-2": false,
 		"bytes=+1-": false, "bytes=01-": false, "bytes=" + strings.Repeat("9", 16) + "-": false, "items=1-": false} {

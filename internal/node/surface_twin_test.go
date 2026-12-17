@@ -1,11 +1,5 @@
 package node
 
-// Group G (D65): two machines whose keys differ but whose
-// short ids (the first 8 hex characters) are the same. The key names
-// below were found by a birthday search over newLNodeAs seeds; both keys
-// sign real records here, so these tests exercise every read path with a
-// colliding author, not a made-up member.
-
 import (
 	"context"
 	"testing"
@@ -14,10 +8,8 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-const twinA, twinB = "twin-111341", "twin-23537" // both short id 5341807a
+const twinA, twinB = "twin-111341", "twin-23537"
 
-// twinRoom is sharedRoom with other and victim holding keys of the same
-// short id.
 func twinRoom(t *testing.T) (other, victim *lnode, s *Surface, room, agent string) {
 	t.Helper()
 	ctx := context.Background()
@@ -43,12 +35,6 @@ func twinRoom(t *testing.T) (other, victim *lnode, s *Surface, room, agent strin
 	return other, victim, s, room, a.ID
 }
 
-// A member machine whose key shares this machine's short id posts as
-// human and as bot, and asks this machine's person a question. Every read
-// path says the author is not this machine (by the full key), marks the
-// entry and writes the author with its full key; this machine's own posts
-// are written with its full key too. Comparing short ids would call the
-// other machine's human this machine's person.
 func TestAnAuthorSharingThisMachinesShortIDIsNeverShownAsWrittenHere(t *testing.T) {
 	ctx := context.Background()
 	other, victim, s, room, agent := twinRoom(t)
@@ -60,9 +46,7 @@ func TestAnAuthorSharingThisMachinesShortIDIsNeverShownAsWrittenHere(t *testing.
 		To: []core.Addressee{{Node: victim.id, Agent: HumanLabel}}}); err != nil {
 		t.Fatal(err)
 	}
-	// The other machine's human asks too. Its id is human@5341807a, the
-	// same text as this machine's person's short id: comparing ids, not
-	// keys, would take it for this machine's person and hide the question.
+
 	other.tick()
 	if _, err := other.m.Send(ctx, Draft{Room: room, Agent: HumanLabel, Text: "ship it?",
 		To: []core.Addressee{{Node: victim.id, Agent: HumanLabel}}}); err != nil {
@@ -136,7 +120,6 @@ func TestAnAuthorSharingThisMachinesShortIDIsNeverShownAsWrittenHere(t *testing.
 		}
 	}
 
-	// unread, then skipped once the agent's level in the room is none.
 	u, err := s.Unread(ctx, agent, "", true)
 	if err != nil {
 		t.Fatal(err)
@@ -162,8 +145,6 @@ func TestAnAuthorSharingThisMachinesShortIDIsNeverShownAsWrittenHere(t *testing.
 	check("skipped", sk)
 }
 
-// The ids an agent is given in full can be given back: this machine's
-// agent and its person by the full key.
 func TestAnAgentIDWithThisMachinesFullKeyIsAccepted(t *testing.T) {
 	ctx := context.Background()
 	_, victim, s, _, agent := twinRoom(t)
@@ -190,7 +171,6 @@ func TestAnAgentIDWithThisMachinesFullKeyIsAccepted(t *testing.T) {
 	}
 }
 
-// Requirements: L1
 func TestFetchChecksSourceAndHolderAgainstAllKnownMachines(t *testing.T) {
 	other, _, s, _, _ := twinRoom(t)
 	r := FetchResult{From: other.id, Holders: []FetchHolder{{Node: other.id}, {Node: "0123456789abcdef"}}}

@@ -1,11 +1,5 @@
 package node
 
-// Group A of the 2026-11-25 security review: requests and replay. One
-// hostile admin cannot fill another machine's request queue (F1), a stored
-// log loads under stricter receipt rules and reworded reasons (F71), one
-// room whose log does not replay is set aside while the others open, and
-// leaving a room does not run its file deletions under the rooms lock (F68).
-
 import (
 	"bytes"
 	"context"
@@ -25,8 +19,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// threeAdmins is a room with admins a, b and c, as the review's proof
-// builds it.
 func threeAdmins(t *testing.T) (a, b, c *lnode, room string) {
 	t.Helper()
 	clock := lclock()
@@ -51,8 +43,6 @@ var (
 	fakeNodes = map[int]string{}
 )
 
-// fakeNode is the id of a made-up machine, number i: the id of a key
-// made for it, so that an entry adding it can carry its key (S7).
 func fakeNode(i int) string {
 	fakeMu.Lock()
 	defer fakeMu.Unlock()
@@ -64,8 +54,6 @@ func fakeNode(i int) string {
 	return id
 }
 
-// flood has b sign n lone admin entries for made-up machines, each waiting
-// for a second admin, and returns them in the order signed.
 func flood(t *testing.T, b *lnode, room string, from, n int) []string {
 	t.Helper()
 	var out []string
@@ -79,8 +67,6 @@ func flood(t *testing.T, b *lnode, room string, from, n int) []string {
 	return out
 }
 
-// raisedFor reports whether n holds a request, in any state, that seconds
-// entry.
 func raisedFor(t *testing.T, n *lnode, room, entry string) bool {
 	t.Helper()
 	qs, err := n.st.Requests(context.Background(), room, "")
@@ -95,12 +81,6 @@ func raisedFor(t *testing.T, n *lnode, room, entry string) bool {
 	return false
 }
 
-// The review's proof (TestAuditHostileAdminFloodBlocksItsRemoval), turned
-// round: b signs more waiting admin entries than any queue holds; a still
-// proposes b's removal, and the removal is raised on c at once, without
-// declines or a restart, so the other two remove b.
-//
-// Requirements: T9, P3; security review F1
 func TestHostileAdminFloodingSecondRequestsCannotBlockItsRemoval(t *testing.T) {
 	ctx := context.Background()
 	a, b, c, room := threeAdmins(t)
@@ -111,7 +91,6 @@ func TestHostileAdminFloodingSecondRequestsCannotBlockItsRemoval(t *testing.T) {
 		t.Fatalf("pending after the flood: a=%d c=%d, want %d each", na, nc, soloLimit)
 	}
 
-	// a proposes b's removal with b's requests still waiting.
 	a.tick()
 	q, err := proposeAnyKnown(a.r, ctx, room, Change{Kind: core.EntryRemove, Target: b.id})
 	if err != nil {
@@ -122,7 +101,6 @@ func TestHostileAdminFloodingSecondRequestsCannotBlockItsRemoval(t *testing.T) {
 		t.Fatalf("remove(b) on a: %+v", rm)
 	}
 
-	// It reaches c, whose queue holds b's requests: it is raised.
 	c.pull(room, a)
 	if !raisedFor(t, c, room, rm.Entry) {
 		t.Fatal("remove(b) was not raised on c")
@@ -146,12 +124,6 @@ func TestHostileAdminFloodingSecondRequestsCannotBlockItsRemoval(t *testing.T) {
 	}
 }
 
-// A flooder's waiting entries are raised a few at a time: as c's person
-// declines one, the next is raised at once, and a restart raises none
-// twice. b's entries never take more than soloLimit places: a keeps the
-// places of its own budget.
-//
-// Requirements: P3; security review F1 (raise retries)
 func TestAFloodersWaitingEntriesAreRaisedAFewAtATimeAsThePersonDecides(t *testing.T) {
 	ctx := context.Background()
 	_, b, c, room := threeAdmins(t)
@@ -194,11 +166,6 @@ func TestAFloodersWaitingEntriesAreRaisedAFewAtATimeAsThePersonDecides(t *testin
 	}
 }
 
-// A waiting entry with no request (an older version skipped it while its
-// queue was full, or a place was freed without a raise) is raised when the
-// daemon starts.
-//
-// Requirements: P3; security review F1 (raise at load)
 func TestAWaitingEntryLeftUnraisedIsRaisedAtStart(t *testing.T) {
 	ctx := context.Background()
 	_, b, c, room := threeAdmins(t)
@@ -208,7 +175,7 @@ func TestAWaitingEntryLeftUnraisedIsRaisedAtStart(t *testing.T) {
 	if len(qs) != soloLimit {
 		t.Fatalf("pending: %d", len(qs))
 	}
-	// Decided in the store alone: no raise follows.
+
 	if err := c.st.DecideRequest(ctx, qs[0].ID, store.RequestDeclined, "", *c.clock); err != nil {
 		t.Fatal(err)
 	}
@@ -221,23 +188,14 @@ func TestAWaitingEntryLeftUnraisedIsRaisedAtStart(t *testing.T) {
 	}
 }
 
-// soloLimit is what one admin's waiting entries can hold on c in
-// threeAdmins when the third admin has none: the room-wide budget less
-// the places kept for the other admin's own budget.
 const soloLimit = MaxRaisedRequests - MaxRaisedPerSigner
 
-// A pending removal of an admin takes no place in the room-wide budget:
-// with 31 ordinary requests and b's removal of a pending on c, a's
-// ordinary entry still gets the last place, and c's approval seconds it.
-//
-// Requirements: T9, P3; security review F1 (removals in their own allowance)
 func TestAPendingRemovalOfAnAdminTakesNoPlaceFromOtherRequests(t *testing.T) {
 	ctx := context.Background()
 	a, b, c, room := threeAdmins(t)
 	ids := flood(t, b, room, 0, MaxRaisedRequests)
 	c.pull(room, b)
-	// Fill c's queue to one short of the budget, as an older version
-	// could leave it.
+
 	for i, id := range ids {
 		if len(c.requests(room)) >= MaxRaisedRequests-1 {
 			break
@@ -276,10 +234,6 @@ func TestAPendingRemovalOfAnAdminTakesNoPlaceFromOtherRequests(t *testing.T) {
 	}
 }
 
-// An honest admin's fifth waiting entry is raised when the room has
-// spare places, and the approval seconds it.
-//
-// Requirements: M4, P3; security review F1 (own budget binds only under contention)
 func TestAnHonestAdminsFifthEntryIsRaisedWhenTheRoomHasSparePlaces(t *testing.T) {
 	_, b, c, room := threeAdmins(t)
 	ids := flood(t, b, room, 0, MaxRaisedPerSigner+2)
@@ -299,11 +253,6 @@ func TestAnHonestAdminsFifthEntryIsRaisedWhenTheRoomHasSparePlaces(t *testing.T)
 	}
 }
 
-// Under contention each admin keeps its own places: b's flood takes the
-// spare places, a's first MaxRaisedPerSigner entries are still raised,
-// and its next one waits for a place.
-//
-// Requirements: T9, P3; security review F1 (own budget under contention)
 func TestUnderContentionEachAdminKeepsThePlacesOfItsOwnBudget(t *testing.T) {
 	a, b, c, room := threeAdmins(t)
 	flood(t, b, room, 0, 40)
@@ -323,10 +272,6 @@ func TestUnderContentionEachAdminKeepsThePlacesOfItsOwnBudget(t *testing.T) {
 	}
 }
 
-// Requests raised to second another admin's entries do not count against
-// the person's own sends with files.
-//
-// Requirements: P3; security review F1 (sibling: the send budget)
 func TestSecondingRequestsDoNotFillTheSendWithFilesBudget(t *testing.T) {
 	ctx := context.Background()
 	_, b, c, room := threeAdmins(t)
@@ -346,7 +291,6 @@ func TestSecondingRequestsDoNotFillTheSendWithFilesBudget(t *testing.T) {
 	}
 }
 
-// editLog runs fn over n's database with n closed, then opens n again.
 func editLog(t *testing.T, n *lnode, fn func(db *sql.DB)) {
 	t.Helper()
 	n.st.Close()
@@ -372,11 +316,6 @@ func exec(t *testing.T, db *sql.DB, q string, args ...any) {
 	}
 }
 
-// An entry stored when the rules were laxer than today's (here a name
-// that today's receipt rule refuses) still loads: stored entries are
-// checked for form and signature only.
-//
-// Requirements: DESIGN section 5 (replay); security review F71
 func TestAnEntryStoredBeforeAStricterRuleDoesNotStopTheDaemon(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -408,11 +347,6 @@ func TestAnEntryStoredBeforeAStricterRuleDoesNotStopTheDaemon(t *testing.T) {
 	wantNodes(t, "members of the other room", a.state(other).Members, a.id)
 }
 
-// A stored reason in other words than this version's (a reworded reason)
-// does not stop the start, and the stored text is left as it is, so the
-// version that wrote it still opens the database.
-//
-// Requirements: DESIGN section 5 (replay); security review F71
 func TestReplayAfterAReasonIsRewordedStillStarts(t *testing.T) {
 	ctx := context.Background()
 	clock := lclock()
@@ -435,7 +369,7 @@ func TestReplayAfterAReasonIsRewordedStillStarts(t *testing.T) {
 			t.Fatalf("stored reason rewritten: %q", row.Reason)
 		}
 	}
-	// The room still changes as usual (b is gone for good: no catch-up).
+
 	q := a.propose(room, Change{Kind: core.EntryRemove, Target: b.id})
 	if c, err := a.r.Confirm(ctx, q.ID, true, ConfirmOpts{NotCaughtUpOK: true}); err != nil || c.State != store.RequestApproved {
 		t.Fatalf("remove b: %+v %v", c, err)
@@ -443,12 +377,6 @@ func TestReplayAfterAReasonIsRewordedStillStarts(t *testing.T) {
 	wantNodes(t, "members", a.state(room).Members, a.id)
 }
 
-// A room whose stored log replays to another disposition, or whose
-// stored entry no longer verifies, is set aside: the daemon starts, the
-// other rooms open and change, the set-aside room is not served and
-// nothing of it is deleted. Leaving it works.
-//
-// Requirements: DESIGN section 5 (replay); security review F71
 func TestARoomWhoseLogDoesNotReplayIsSetAsideAndTheOthersOpen(t *testing.T) {
 	ctx := context.Background()
 	clock := lclock()
@@ -497,10 +425,10 @@ func TestARoomWhoseLogDoesNotReplayIsSetAsideAndTheOthersOpen(t *testing.T) {
 	if err != nil || len(after) != len(before) {
 		t.Fatalf("log of a set-aside room: %d rows, was %d (%v)", len(after), len(before), err)
 	}
-	// The good room opens and changes.
+
 	a.change(good, Change{Kind: core.EntryAdd, Target: b.id, Name: "bee"})
 	wantNodes(t, "good members", a.state(good).Members, a.id, b.id)
-	// A restart sets it aside again; leaving it clears it.
+
 	a.restart()
 	if len(a.r.Quarantined()) != 2 {
 		t.Fatal("not set aside after a restart")
@@ -517,10 +445,6 @@ func TestARoomWhoseLogDoesNotReplayIsSetAsideAndTheOthersOpen(t *testing.T) {
 	}
 }
 
-// A local room set aside does not stop the surface opening, and status
-// lists the rooms set aside.
-//
-// Requirements: security review F71 (visible in status)
 func TestStatusListsARoomSetAside(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
@@ -553,13 +477,6 @@ func TestStatusListsARoomSetAside(t *testing.T) {
 	}
 }
 
-// Leaving a room runs its file deletions only after the rooms lock is
-// released, so a room with many files does not stall the other rooms;
-// the deletions still run before Leave returns, and none stays queued.
-// (Other file work still waits for them: they hold the store's file
-// lock.)
-//
-// Requirements: DESIGN section 7 (leave); security review F68
 func TestLeavingARoomDoesNotHoldTheRoomsLockWhileItsFilesAreDeleted(t *testing.T) {
 	ctx := context.Background()
 	ns := filesNet(t, "a", "b")
@@ -595,9 +512,7 @@ func TestLeavingARoomDoesNotHoldTheRoomsLockWhileItsFilesAreDeleted(t *testing.T
 		t.Fatal(err)
 	}
 	defer db.Close()
-	// Where a directory cannot be synced (Windows) a removal that was done
-	// stays in the queue, marked unlinked, until a start sees the path gone
-	// (store/files_windows.go); only a removal not yet done is a failure.
+
 	var n, done int
 	if err := db.QueryRow(`SELECT count(*), coalesce(sum(unlinked), 0) FROM file_trash`).Scan(&n, &done); err != nil {
 		t.Fatal(err)
@@ -624,7 +539,6 @@ func TestLeavingARoomDoesNotHoldTheRoomsLockWhileItsFilesAreDeleted(t *testing.T
 	}
 }
 
-// pendingFor is n's pending request that seconds entry, if any.
 func pendingFor(n *lnode, room, entry string) (store.Request, bool) {
 	for _, q := range n.requests(room) {
 		if q.Seconds == entry {
@@ -634,12 +548,6 @@ func pendingFor(n *lnode, room, entry string) (store.Request, bool) {
 	return store.Request{}, false
 }
 
-// The honest admin's budgets on the other machine are full (soloLimit
-// of its entries wait there): its removal of an admin is still raised. A
-// second removal of the same admin by the same signer is not raised past
-// the budget.
-//
-// Requirements: T9, P3; security review F1 (removal past the per-signer budget)
 func TestARemovalOfAnAdminIsRaisedPastAFullPerSignerBudget(t *testing.T) {
 	ctx := context.Background()
 	a, b, c, room := threeAdmins(t)
@@ -668,18 +576,12 @@ func TestARemovalOfAnAdminIsRaisedPastAFullPerSignerBudget(t *testing.T) {
 	}
 }
 
-// The room-wide budget holds: with 32 seconding requests pending (all
-// left by one flooding admin), another admin's ordinary
-// waiting entry is not raised, but its removal of the flooder is.
-//
-// Requirements: T9, P3; security review F1 (room-wide budget, inherited rows)
 func TestTheRoomWideSecondingBudgetHoldsAndARemovalPassesIt(t *testing.T) {
 	ctx := context.Background()
 	a, b, c, room := threeAdmins(t)
 	ids := flood(t, b, room, 0, MaxRaisedRequests+4)
 	c.pull(room, b)
-	// Fill c's queue with requests for b's other waiting entries, as an
-	// older version raised them.
+
 	for i, id := range ids {
 		if raisedFor(t, c, room, id) {
 			continue
@@ -713,12 +615,6 @@ func TestTheRoomWideSecondingBudgetHoldsAndARemovalPassesIt(t *testing.T) {
 	}
 }
 
-// A pending seconding request whose entry no longer waits (another admin
-// seconded it) is closed as failed, and its place is free again. Here
-// the entry made fakeNode(0) an admin, whose own budget keeps the place,
-// so b, past its own budget, gets no more places.
-//
-// Requirements: P3; security review F1 (stale requests)
 func TestASecondingRequestWhoseEntryNoLongerWaitsIsClosed(t *testing.T) {
 	a, b, c, room := threeAdmins(t)
 	ids := flood(t, b, room, 0, soloLimit+2)
@@ -748,14 +644,10 @@ func TestASecondingRequestWhoseEntryNoLongerWaitsIsClosed(t *testing.T) {
 	}
 }
 
-// Entries that arrive in one batch are raised in the order they arrived,
-// not by id.
-//
-// Requirements: P3; security review F1 (arrival order)
 func TestEntriesOfOneBatchAreRaisedInArrivalOrder(t *testing.T) {
 	_, b, c, room := threeAdmins(t)
 	ids := flood(t, b, room, 0, soloLimit+8)
-	c.pull(room, b) // one batch
+	c.pull(room, b)
 	for i, id := range ids {
 		if _, ok := pendingFor(c, room, id); ok != (i < soloLimit) {
 			t.Fatalf("entry %d of the batch raised: %v; pending: %d", i, ok, len(c.requests(room)))
@@ -763,11 +655,6 @@ func TestEntriesOfOneBatchAreRaisedInArrivalOrder(t *testing.T) {
 	}
 }
 
-// A raise that fails after a decision, or at start, does not stop the
-// daemon, and the room's next pull, even one that brings nothing new,
-// raises what was left.
-//
-// Requirements: P3; security review F1 (retry)
 func TestAFailedRaiseIsRetriedAtTheNextPull(t *testing.T) {
 	ctx := context.Background()
 	_, b, c, room := threeAdmins(t)
@@ -788,11 +675,11 @@ func TestAFailedRaiseIsRetriedAtTheNextPull(t *testing.T) {
 	if n := len(c.requests(room)); n != soloLimit-1 {
 		t.Fatalf("pending after the failed raise: %d", n)
 	}
-	c.pull(room, b) // nothing new
+	c.pull(room, b)
 	if n := len(c.requests(room)); n != soloLimit {
 		t.Fatalf("pending after the next pull: %d", n)
 	}
-	// At start: the raise fails and the daemon opens all the same.
+
 	if err := c.st.DecideRequest(ctx, c.requests(room)[0].ID, store.RequestDeclined, "", *c.clock); err != nil {
 		t.Fatal(err)
 	}
@@ -808,12 +695,6 @@ func TestAFailedRaiseIsRetriedAtTheNextPull(t *testing.T) {
 	}
 }
 
-// The person's own budget is checked where the request is stored, so a
-// request that passed prepare cannot take the room past it; and a removal
-// of an admin passes it once per target, so agents' sends with files
-// cannot stop the person proposing one.
-//
-// Requirements: P3; security review F1 (own budget)
 func TestTheOwnBudgetIsCheckedOnInsertAndARemovalOfAnAdminPassesIt(t *testing.T) {
 	ctx := context.Background()
 	a, b, _, room := threeAdmins(t)
@@ -840,8 +721,6 @@ func TestTheOwnBudgetIsCheckedOnInsertAndARemovalOfAnAdminPassesIt(t *testing.T)
 	}
 }
 
-// quarantineBad sets room aside on n by zeroing its create entry's
-// signature, and reopens n.
 func quarantineBad(t *testing.T, n *lnode, room string) {
 	t.Helper()
 	create := n.r.rooms[room].createID
@@ -853,11 +732,6 @@ func quarantineBad(t *testing.T, n *lnode, room string) {
 	}
 }
 
-// Nothing can be written to a room set aside: a send, replace, withdraw
-// or handled report is refused with the reason and stores no record, and
-// what the room held survives restarts.
-//
-// Requirements: security review F71 (set aside: not changed)
 func TestAWriteToARoomSetAsideIsRefusedAndStoresNothing(t *testing.T) {
 	ctx := context.Background()
 	clock := lclock()
@@ -892,10 +766,6 @@ func TestAWriteToARoomSetAsideIsRefusedAndStoresNothing(t *testing.T) {
 	}
 }
 
-// A send with files to a room set aside is refused before anything is
-// staged.
-//
-// Requirements: security review F71 (set aside: not changed)
 func TestASendWithFilesToARoomSetAsideIsRefused(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]

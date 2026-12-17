@@ -9,10 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// Through the tools: inbox shows 12-character ids, and a reply names the
-// message it answers by its short id (parent) and first words (re), so an
-// agent with several questions open can match each ruling to its
-// question. reply and ack take the short id as shown.
 func TestAnInboxReplyNamesTheMessageItAnswersByShortIDAndFirstWords(t *testing.T) {
 	c := startDaemon(t)
 	w := connect(t, c, "worker")
@@ -74,8 +70,6 @@ func TestAnInboxReplyNamesTheMessageItAnswersByShortIDAndFirstWords(t *testing.T
 	}
 }
 
-// Each page must stand on its own, including a continuation that starts
-// with more answers to a question on the previous page.
 func TestSiblingRepliesShareOnePreviewPerMCPPage(t *testing.T) {
 	c := startDaemon(t)
 	w := connect(t, c, "reader")
@@ -121,8 +115,6 @@ func TestSiblingRepliesShareOnePreviewPerMCPPage(t *testing.T) {
 	read(map[string]any{"thread": parent}, 4)
 	recent := read(map[string]any{"recent": 5, "max_bytes": 4096}, 4)
 
-	// Check backward paging directly. A second pass by the shim must
-	// not hide a daemon that measures or returns duplicate previews.
 	full, err := jsonOut(recent)
 	if err != nil {
 		t.Fatal(err)
@@ -179,8 +171,7 @@ func TestUnreadBudgetCountsOneParentPreviewPerPage(t *testing.T) {
 		id := lead.send(localapi.SendReq{Text: "done", ReplyTo: parent, To: []string{reader}})
 		ids = append(ids, id)
 	}
-	// Measure four replies with one preview, including the daemon's
-	// reserves for the confirmation count, continuation and token.
+
 	var all localapi.InboxResp
 	q := localapi.InboxReq{Agent: reader, Room: "local", Limit: len(ids)}
 	if err := c.Call(t.Context(), "inbox", q, &all); err != nil || len(all.Entries) != len(ids) {

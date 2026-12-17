@@ -15,8 +15,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// hookLink is joinLink with faults: before may stop a request before it
-// is delivered; after may replace what the server answered.
 type hookLink struct {
 	joinLink
 	before func(q JoinRequest) error
@@ -47,12 +45,6 @@ func (n *lnode) hookedJoiner(jn *joinNet, l hookLink) *Joiner {
 
 var errJoinLost = errors.New("connection lost")
 
-// An invite used once cannot be used again, and a leave ends a join in
-// progress: a preview made before the leave cannot be accepted after it,
-// an approval that lands after the leave pins nothing, and the old token
-// is refused on this machine.
-//
-// Requirements: T3; review blocker 1
 func TestJoinOldInviteCannotUndoALeave(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -93,13 +85,6 @@ func TestJoinOldInviteCannotUndoALeave(t *testing.T) {
 	}
 }
 
-// The joiner records the approved preview before the accept leaves: if
-// the accept's answer is lost and the joiner restarts, it resumes polling;
-// if it crashed after recording and before sending, a poll finds the
-// invite only previewed and the person accepts again, on the recorded
-// terms, without previewing.
-//
-// Requirements: T3; review blocker 2 and should-fix 9
 func TestJoinAcceptAnswerLostOrCrashBeforeSendingResumes(t *testing.T) {
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
@@ -148,11 +133,6 @@ func TestJoinAcceptAnswerLostOrCrashBeforeSendingResumes(t *testing.T) {
 	}
 }
 
-// A member's preview shows the role and history it has and that nothing
-// will change; if a promotion changes them after the preview, the accept
-// is refused, and after the accept, the approval fails.
-//
-// Requirements: T3, P3; review blocker 3
 func TestJoinRejoinWhoseTermsChangedIsRefused(t *testing.T) {
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
@@ -161,7 +141,7 @@ func TestJoinRejoinWhoseTermsChangedIsRefused(t *testing.T) {
 	room := a.create("team")
 	ctx := context.Background()
 	joinRoom(t, jn, a, b, room, RoleMember, false)
-	room2 := a.create("other") // one admin in each, so a alone promotes
+	room2 := a.create("other")
 	joinRoom(t, jn, a, c, room2, RoleMember, false)
 	if err := b.r.Leave(ctx, room); err != nil {
 		t.Fatal(err)
@@ -170,7 +150,6 @@ func TestJoinRejoinWhoseTermsChangedIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// b: the promotion lands between the preview and the accept.
 	tok := a.invite(room, RoleAdmin, true)
 	jb := b.joiner(jn)
 	p := b.preview(jb, tok)
@@ -185,7 +164,6 @@ func TestJoinRejoinWhoseTermsChangedIsRefused(t *testing.T) {
 		t.Fatalf("requests: %+v", qs)
 	}
 
-	// c: the promotion lands between the accept and the approval.
 	tok = a.invite(room2, RoleMember, false)
 	jc := c.joiner(jn)
 	c.preview(jc, tok)
@@ -201,12 +179,6 @@ func TestJoinRejoinWhoseTermsChangedIsRefused(t *testing.T) {
 	wantOutcome(t, c.resume(jc, time.Minute), JoinStateRefused, CodeRevoked)
 }
 
-// Poll pages the stored log in arrival order: an entry stored while the
-// joiner is between pages comes after every index already served, and the
-// joiner ends with exactly the entries the admin holds, even when it
-// crashes between pages and starts again.
-//
-// Requirements: T3; review blocker 4 and should-fix 9
 func TestJoinPagesInArrivalOrderAcrossAConcurrentEntryAndACrash(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -224,7 +196,7 @@ func TestJoinPagesInArrivalOrderAcrossAConcurrentEntryAndACrash(t *testing.T) {
 	j := b.hookedJoiner(jn, hookLink{after: func(q JoinRequest, rp JoinReply) (JoinReply, error) {
 		if q.Op == JoinPoll && q.After == 0 && rp.Status == http.StatusOK {
 			once.Do(func() {
-				// Between the pages: a signs another change, and b crashes.
+
 				a.change(room, Change{Kind: core.EntryAdd, Target: fakeNode(999), Name: "late"})
 				cancel()
 			})
@@ -259,11 +231,6 @@ func TestJoinPagesInArrivalOrderAcrossAConcurrentEntryAndACrash(t *testing.T) {
 	sameState(t, "a and b", a.state(room), b.state(room))
 }
 
-// Expiry is checked where invites change: an approval whose writing lands
-// after the invite expired fails and stores nothing; two accepts at once
-// raise one request and both are answered accepted.
-//
-// Requirements: T3; review should-fix 5
 func TestJoinExpiryAtWriteTimeAndConcurrentAccepts(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -306,8 +273,6 @@ func TestJoinExpiryAtWriteTimeAndConcurrentAccepts(t *testing.T) {
 	}
 }
 
-// openForAccept opens tok on s as n and returns the accept body for the
-// preview it was shown.
 func openForAccept(t *testing.T, s *JoinServer, n *lnode, tok core.Token) string {
 	t.Helper()
 	rp := learnHandle(s, context.Background(), n, "s0", []byte(fmt.Sprintf(`{"v":3,"op":"open",%s,"name":%q}`,
@@ -325,11 +290,6 @@ func jsonHas(body []byte, code string) bool {
 	return json.Unmarshal(body, &a) == nil && a.Error == code
 }
 
-// An admit-and-promote request records how many admins the room had; if
-// that changes before a person approves, the request fails instead of
-// signing entries for the wrong quorum.
-//
-// Requirements: T3, T9; review should-fix 6
 func TestJoinRequestFailsWhenTheAdminCountChanged(t *testing.T) {
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
@@ -364,11 +324,6 @@ func TestJoinRequestFailsWhenTheAdminCountChanged(t *testing.T) {
 	}
 }
 
-// Credentials are looked up before anything is written: polls from one
-// source naming invites not held here share one budget; a full queue is 503
-// with Retry-After; a server's refusal text is shown only as a known code.
-//
-// Requirements: T3; review should-fix 7, 8, 9
 func TestJoinUnknownPollsFullQueueAndRefusalText(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -415,10 +370,6 @@ func (f fakeJoin) Join(_ context.Context, _ []string, check func(string) error, 
 	return f.rp, nil
 }
 
-// A request whose invite has expired is not shown in room info or alerts,
-// and showing them records nothing.
-//
-// Requirements: T3; review should-fix 9
 func TestJoinRequestWithAnExpiredInviteIsNotShown(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -446,7 +397,6 @@ func TestJoinRequestWithAnExpiredInviteIsNotShown(t *testing.T) {
 	}
 }
 
-// Requirements: A3
 func TestRoomListDropsRequestsForARoomLeftDuringRefresh(t *testing.T) {
 	ctx := t.Context()
 	clock := lclock()

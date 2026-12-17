@@ -10,16 +10,8 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// PROTOCOL 07: inbox's `waiting` lists the streams the inbox is still
-// fetching, one Wait each ("only how many there are is read"), and the MCP
-// inbox tool renders that count as streams_still_fetching. A brief whose
-// text this machine does not hold holds back its author's stream alone
-// (node: TestABriefWhoseTextIsNotHereYetHoldsBackOnlyItsOwnStream), so a
-// stream is still fetching here and the read must say so.
 func TestInboxSaysHowManyStreamsAreStillFetching(t *testing.T) {
-	// The seeds are newPair's, so b's machine key can be derived here: the
-	// records below are of b's stream, and b is a member of the room, as a
-	// member whose text a pull has not brought yet is.
+
 	seedA := append([]byte{1}, make([]byte, 31)...)
 	seedB := append([]byte{2}, make([]byte, 31)...)
 	a, b := newPairSeeds(t, seedA, seedB)
@@ -57,8 +49,7 @@ func TestInboxSaysHowManyStreamsAreStillFetching(t *testing.T) {
 		}
 		return r
 	}
-	// One full record, then the brief addressed to w1 as a header with no
-	// text, then one more full record: the stream waits at the brief.
+
 	first := put(newRec(core.RecordFields{Room: room.ID, Epoch: "00000000000000f1", Seq: 1,
 		Kind: core.KindMessage, Agent: "bob", Created: now, Text: "history"}), true)
 	brief := newRec(core.RecordFields{Room: room.ID, Epoch: "00000000000000f1", Seq: 2,
@@ -68,11 +59,8 @@ func TestInboxSaysHowManyStreamsAreStillFetching(t *testing.T) {
 	put(newRec(core.RecordFields{Room: room.ID, Epoch: "00000000000000f1", Seq: 3,
 		Prev: header, Kind: core.KindMessage, Agent: "bob", Created: now, Text: "after"}), true)
 
-	// w1 registers after the records, so the addressed brief rewinds its
-	// cursor to just before it (store.RegisterWith, D73).
 	w1 := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "w1", Cwd: "/w/w1"}).ID
 
-	// The surface itself sees the stream waiting; the read must say so.
 	v, err := a.s.Inbox(ctx, w1, "", node.InboxOpts{})
 	if err != nil {
 		t.Fatal(err)

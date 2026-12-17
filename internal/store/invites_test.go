@@ -10,14 +10,6 @@ import (
 
 var memberTerms = Terms{Role: "member"}
 
-// An invite moves issued, previewed (bound to the first key, with the
-// terms shown), accepted (with its request, in one transaction, only on
-// the terms shown), and is signed by the approval of that request; past
-// its expiry an undecided invite expires and its pending request fails,
-// while a signed or declined one is never touched. Leaving the room
-// deletes its invites.
-//
-// Requirements: T3; PROTOCOL 5.3, 8
 func TestInviteStatesAndExpiry(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -57,7 +49,6 @@ func TestInviteStatesAndExpiry(t *testing.T) {
 		t.Fatalf("open after expiry: %v", err)
 	}
 
-	// h3 declined, h4 signed, before the expiry.
 	for i, h := range []string{h3, h4} {
 		key := nodeOf(testKey(h[:1]))
 		if _, err := s.OpenInvite(ctx, h, key, nil, "m", nil, memberTerms, func() time.Time { return t0 }, nil); err != nil {
@@ -76,7 +67,7 @@ func TestInviteStatesAndExpiry(t *testing.T) {
 		}
 	}
 	if n, err := s.ExpireInvites(ctx, exp.Add(time.Hour)); err != nil || n != 1 {
-		t.Fatalf("expire: %d %v", n, err) // h1 only: h2 expired already
+		t.Fatalf("expire: %d %v", n, err)
 	}
 	got, _ := s.GetInvite(ctx, h1)
 	if got.State != InviteExpired || got.RequestState != RequestFailed || got.RequestReason != ReasonInviteExpired {
@@ -96,10 +87,6 @@ func TestInviteStatesAndExpiry(t *testing.T) {
 	}
 }
 
-// An approval written after its invite's expiry fails in the transaction
-// that would store it; nothing is approved.
-//
-// Requirements: T3; review should-fix (expiry checked at mutation time)
 func TestApprovalWrittenAfterTheInviteExpiredFails(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -126,11 +113,6 @@ func TestApprovalWrittenAfterTheInviteExpiredFails(t *testing.T) {
 	}
 }
 
-// The joiner's record of an approved join is written once and never
-// overwritten; leaving the room marks a join in progress left, in the
-// leave's transaction, and the record stays so the invite is used once.
-//
-// Requirements: T3; review blockers 1 and 2
 func TestJoinRecordIsKeptAndLeavingEndsAJoinInProgress(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -157,10 +139,6 @@ func TestJoinRecordIsKeptAndLeavingEndsAJoinInProgress(t *testing.T) {
 	}
 }
 
-// Every stored log row gets an arrival position allocated once: a row
-// deleted later frees nothing, and a later row's position is larger.
-//
-// Requirements: T3; second review blocker 4
 func TestLogArrivalPositionsAreNeverReused(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -193,11 +171,6 @@ func TestLogArrivalPositionsAreNeverReused(t *testing.T) {
 	}
 }
 
-// A join's pin checks, in its own write, that the join is still accepted
-// and the room's generation is the one recorded at the preview; a leave or
-// another pin in between refuses it.
-//
-// Requirements: T3; second review blocker 1
 func TestJoinLogRoomChecksTheJoinAndTheGenerationInItsWrite(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -206,7 +179,7 @@ func TestJoinLogRoomChecksTheJoinAndTheGenerationInItsWrite(t *testing.T) {
 	if _, _, err := s.AddJoin(ctx, j); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CreateLogRoom(ctx, logRoom, "team", root, nil, t0); err != nil { // pinned by another path
+	if _, err := s.CreateLogRoom(ctx, logRoom, "team", root, nil, t0); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.JoinLogRoom(ctx, j.Invite, 0, "team", root, nil, t0); !errors.Is(err, ErrStaleGeneration) {
@@ -218,7 +191,7 @@ func TestJoinLogRoomChecksTheJoinAndTheGenerationInItsWrite(t *testing.T) {
 	if _, err := s.JoinLogRoom(ctx, j.Invite, 0, "team", root, nil, t0); !errors.Is(err, ErrStaleGeneration) {
 		t.Fatalf("pin after a leave: %v", err)
 	}
-	j2 := Join{Invite: strings.Repeat("8", 64), Room: logRoom, Role: "member", Gen: 2, Created: t0} // left: a new generation
+	j2 := Join{Invite: strings.Repeat("8", 64), Room: logRoom, Role: "member", Gen: 2, Created: t0}
 	if _, _, err := s.AddJoin(ctx, j2); err != nil {
 		t.Fatal(err)
 	}
@@ -231,9 +204,6 @@ func TestJoinLogRoomChecksTheJoinAndTheGenerationInItsWrite(t *testing.T) {
 	}
 }
 
-// An approval's clock is read inside its transaction.
-//
-// Requirements: T3; second review should-fix 6
 func TestApprovalClockIsReadInsideTheWrite(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -262,15 +232,6 @@ func TestApprovalClockIsReadInsideTheWrite(t *testing.T) {
 	}
 }
 
-// The invite secret is kept only while the invite can be opened, and the
-// joiner's key is kept with the invite (D78): the open that binds stores
-// the key, the accept stores it again and clears the secret in the same
-// transaction, so the key survives a reopen of the store; a revoked or
-// expired invite has no secret, and the sweep clears the secret of one
-// past its expiry that nothing touched, expiring it in the same
-// transaction.
-//
-// Requirements: T3, D6
 func TestInviteSecretIsKeptOnlyWhileLiveAndTheJoinersKeySurvivesAReopen(t *testing.T) {
 	s, path := openTest(t)
 	ctx := context.Background()
@@ -316,8 +277,7 @@ func TestInviteSecretIsKeptOnlyWhileLiveAndTheJoinersKeySurvivesAReopen(t *testi
 	if n, err := s.SweepInviteSecrets(ctx, exp); err != nil || n != 1 {
 		t.Fatalf("sweep at expiry: %d %v", n, err)
 	}
-	// The sweep expires what it clears, in the same transaction: an
-	// invite without its secret can no longer be opened or accepted.
+
 	if inv, _ := s.GetInvite(ctx, h3); inv.Secret != "" || inv.State != InviteExpired {
 		t.Fatalf("after the sweep: %+v", inv)
 	}
@@ -326,13 +286,12 @@ func TestInviteSecretIsKeptOnlyWhileLiveAndTheJoinersKeySurvivesAReopen(t *testi
 	}
 }
 
-// Requirements: T3
 func TestEmptyJoinScanHonorsCancellationAndRestart(t *testing.T) {
 	s, ctx := logStore(t)
 	if got, err := s.Joins(ctx, JoinAccepted); err != nil || len(got) != 0 {
 		t.Fatalf("initial: %v %v", got, err)
 	}
-	// Hold the only connection. A repeat scan must not need SQLite.
+
 	conn, err := s.db.Conn(ctx)
 	if err != nil {
 		t.Fatal(err)

@@ -15,7 +15,6 @@ import (
 
 var fileKey = testKey("files")
 
-// testFiles is a message with one file whose manifest commits to it.
 type testFiles struct {
 	man     []byte
 	m       core.Manifest
@@ -40,8 +39,6 @@ func newTestFiles(t *testing.T, s *Store, seq int64, prev string, data string) t
 	return tf
 }
 
-// receive puts bytes for msg as a download would: reserve, write, count,
-// commit.
 func receive(t *testing.T, s *Store, msg, sha string, data []byte, items *core.Manifest) {
 	t.Helper()
 	ctx := context.Background()
@@ -71,11 +68,6 @@ func receive(t *testing.T, s *Store, msg, sha string, data []byte, items *core.M
 
 func exists(p string) bool { _, err := os.Lstat(p); return err == nil }
 
-// TestAStartRemovesTemporaryFilesAndFilesWithoutRows (PROTOCOL 10.11):
-// a start finishes the queue and removes temporary files, blobs and parts
-// no row names, staging no pending request names and copies still being
-// written; what rows name stays.
-// Requirements: L1
 func TestAStartRemovesTemporaryFilesAndFilesWithoutRows(t *testing.T) {
 	s, path := openTest(t)
 	ctx := context.Background()
@@ -84,11 +76,11 @@ func TestAStartRemovesTemporaryFilesAndFilesWithoutRows(t *testing.T) {
 	root := s.FileRoot()
 	stray := []string{
 		filepath.Join(root, "blobs", testRoom, strings.Repeat("e", 96)),
-		filepath.Join(root, "blobs", testRoom, tmpName()), // exactly a name a2p2 generates (F4)
+		filepath.Join(root, "blobs", testRoom, tmpName()),
 		filepath.Join(root, "blobs", testRoom, "part", strings.Repeat("1", 64), strings.Repeat("f", 96)),
 		filepath.Join(root, "blobs", ".staging", "q_"+strings.Repeat("2", 32), "0"),
 	}
-	// under files/ only what a row proves is a2p2's goes (finding 4)
+
 	notOurs := []string{filepath.Join(root, "files", testRoom, tmpPrefix+"y"), filepath.Join(root, "files", testRoom, "b.txt")}
 	for _, p := range append(stray, notOurs...) {
 		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
@@ -98,8 +90,7 @@ func TestAStartRemovesTemporaryFilesAndFilesWithoutRows(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// a copy that crashed between its link and its commit: the row names
-	// its temporary file, and the final name is the same file
+
 	writing := func(agent, name, tmp string) FileCopy {
 		c := FileCopy{Room: testRoom, Msg: tf.msg.ID(), SHA384: tf.sha, Agent: agent, Path: copyRel(testRoom, name), Size: int64(len(tf.data))}
 		if _, err := s.db.Exec(`INSERT INTO file_copies (room, msg, sha256, agent, path, state, size, tmp) VALUES (?,?,?,?,?,'writing',?,?)`,
@@ -117,7 +108,7 @@ func TestAStartRemovesTemporaryFilesAndFilesWithoutRows(t *testing.T) {
 	if err := os.Link(tmpAbs, s.CopyPath(c.Path)); err != nil {
 		t.Fatal(err)
 	}
-	// another copy being written whose name a person's file took meanwhile
+
 	c2 := writing("bob", "c.txt", tmpPrefix+"other")
 	if err := os.WriteFile(s.CopyPath(c2.Path), nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -150,9 +141,6 @@ func TestAStartRemovesTemporaryFilesAndFilesWithoutRows(t *testing.T) {
 	}
 }
 
-// TestACrashBetweenWritingAFileAndItsRowLeavesNothingAfterTheRestart:
-// bytes renamed into place with no row (the crash between) go at the start.
-// Requirements: L1
 func TestACrashBetweenWritingAFileAndItsRowLeavesNothingAfterTheRestart(t *testing.T) {
 	s, _ := openTest(t)
 	tf := newTestFiles(t, s, 1, "", "crash bytes")
@@ -171,16 +159,12 @@ func TestACrashBetweenWritingAFileAndItsRowLeavesNothingAfterTheRestart(t *testi
 	}
 }
 
-// TestACrashBetweenDroppingAFileAndDeletingItCompletesTheDeletionAtTheRestart:
-// the transaction that drops the row queues the path; a crash before the
-// queue runs leaves the file, and the start deletes it.
-// Requirements: L1
 func TestACrashBetweenDroppingAFileAndDeletingItCompletesTheDeletionAtTheRestart(t *testing.T) {
 	s, path := openTest(t)
 	ctx := context.Background()
 	tf := newTestFiles(t, s, 1, "", "dropped bytes")
 	receive(t, s, tf.msg.ID(), tf.sha, tf.data, nil)
-	// what a sweep's transaction does, without the queue's run after it
+
 	if err := s.tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.Exec(`DELETE FROM file_for WHERE room = ?`, testRoom); err != nil {
 			return err
@@ -210,9 +194,6 @@ func TestACrashBetweenDroppingAFileAndDeletingItCompletesTheDeletionAtTheRestart
 	}
 }
 
-// TestAQueuedDeletionNeverRemovesBytesALiveRowNames: bytes dropped for one
-// message and acquired again for another before the queue runs stay.
-// Requirements: L1
 func TestAQueuedDeletionNeverRemovesBytesALiveRowNames(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -238,9 +219,6 @@ func TestAQueuedDeletionNeverRemovesBytesALiveRowNames(t *testing.T) {
 	}
 }
 
-// TestAFetchedNameCannotLeaveTheRoomsDirectoryOrOverwrite: a copy's name
-// is one element under files/<room>/, sanitised, never over a file.
-// Requirements: L1, T3
 func TestAFetchedNameCannotLeaveTheRoomsDirectoryOrOverwrite(t *testing.T) {
 	for in, want := range map[string]string{
 		"../../etc/passwd": ".._.._etc_passwd", "..": "file", " . ": "file", "CON.txt": "_CON.txt",
@@ -282,7 +260,7 @@ func TestAFetchedNameCannotLeaveTheRoomsDirectoryOrOverwrite(t *testing.T) {
 	if b, _ := os.ReadFile(s.CopyPath(c.Path)); string(b) != string(tf.data) {
 		t.Fatalf("copy holds %q", b)
 	}
-	// a name that appears while the copy is written is never replaced
+
 	appeared := filepath.Join(dir, "b.txt")
 	_, err = s.PublishCopy(ctx, CopyReq{Room: testRoom, Msg: tf.msg.ID(), SHA384: tf.sha, Agent: "bob", Name: "b.txt",
 		Size: int64(len(tf.data))}, nil, func() bool {
@@ -299,9 +277,6 @@ func TestAFetchedNameCannotLeaveTheRoomsDirectoryOrOverwrite(t *testing.T) {
 	}
 }
 
-// TestAFetchOverTheRoomsBudgetIsRefusedBeforeAnythingMoves: the part is
-// reserved at its declared size, and one that does not fit is refused.
-// Requirements: L1
 func TestAFetchOverTheRoomsBudgetIsRefusedBeforeAnythingMoves(t *testing.T) {
 	s, _ := openTest(t)
 	s.SetFileBudgets(20, 0)
@@ -319,10 +294,6 @@ func TestAFetchOverTheRoomsBudgetIsRefusedBeforeAnythingMoves(t *testing.T) {
 	}
 }
 
-// TestWithdrawDeletesAFileItsListAndAnyPartOrCopyOnEveryMachineThatLearnsOfIt,
-// store half: after a withdraw, the sweep drops the bytes, the list, the
-// part and the copy, and deletes their files.
-// Requirements: L1, T5
 func TestWithdrawDropsTheFilesOfTheMessageInTheSweep(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -358,11 +329,6 @@ func TestWithdrawDropsTheFilesOfTheMessageInTheSweep(t *testing.T) {
 	}
 }
 
-// TestADeletionRemovesOnlyTheCopyItPublishedNeverAByteIdenticalFileAtItsName
-// (B4): an agent replaces its copy with another file holding the same
-// bytes; the withdraw's deletion leaves that file alone, since it is not
-// the file a2p2 linked there.
-// Requirements: L1, T5
 func TestADeletionRemovesOnlyTheCopyItPublishedNeverAByteIdenticalFileAtItsName(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -378,7 +344,7 @@ func TestADeletionRemovesOnlyTheCopyItPublishedNeverAByteIdenticalFileAtItsName(
 	if err := os.Remove(p); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(p, tf.data, 0o600); err != nil { // same name, size and bytes; another file
+	if err := os.WriteFile(p, tf.data, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	wd := mk(t, fileKey, core.RecordFields{Seq: 2, Prev: tf.msg.ID(), Kind: core.KindWithdraw, Ref: tf.msg.ID()})
@@ -390,9 +356,7 @@ func TestADeletionRemovesOnlyTheCopyItPublishedNeverAByteIdenticalFileAtItsName(
 	if b, err := os.ReadFile(p); err != nil || string(b) != string(tf.data) {
 		t.Fatalf("a file a2p2 did not publish was removed: %q %v", b, err)
 	}
-	// Where a directory cannot be synced (Windows) a2p2's own removals stay
-	// queued, marked unlinked, until a start finds their paths gone [W6];
-	// the entry of the file a2p2 did not publish is finished at once.
+
 	var n int
 	if err := s.db.QueryRow(`SELECT count(*) FROM file_trash WHERE unlinked = 0`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("queue entries neither finished nor unlinked: %d %v", n, err)
@@ -408,11 +372,6 @@ func TestADeletionRemovesOnlyTheCopyItPublishedNeverAByteIdenticalFileAtItsName(
 	}
 }
 
-// TestAnUnchangedCopyIsHandedOutAgainAndAnEditedOneGetsANewOne (B3, D109):
-// a re-fetch of the same file hands out the agent's earlier copy when it
-// is still there unchanged, so no "name (2)" is written; a copy the agent
-// edited is not handed out again, and a new one is written beside it.
-// Requirements: L1
 func TestAnUnchangedCopyIsHandedOutAgainAndAnEditedOneGetsANewOne(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -437,11 +396,11 @@ func TestAnUnchangedCopyIsHandedOutAgainAndAnEditedOneGetsANewOne(t *testing.T) 
 	if b, _ := os.ReadFile(s.CopyPath(c2.Path)); string(b) != string(tf.data) {
 		t.Fatalf("the new copy holds %q", b)
 	}
-	// the edited copy is no longer the file a2p2 wrote: it stays, its row goes
+
 	if b, _ := os.ReadFile(s.CopyPath(c1.Path)); string(b) != "edited by the agent" {
 		t.Fatalf("the edited earlier copy holds %q", b)
 	}
-	// an unchanged earlier copy is handed out again: no new file, no " (2)"
+
 	c3, err := s.PublishCopy(ctx, q, nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -451,8 +410,6 @@ func TestAnUnchangedCopyIsHandedOutAgainAndAnEditedOneGetsANewOne(t *testing.T) 
 	}
 }
 
-// TestAFileExpiresWithItsTextByEachHoldersClock, store half.
-// Requirements: L1, T5
 func TestAFileExpiresWithItsTextInTheSweep(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
@@ -473,9 +430,6 @@ func TestAFileExpiresWithItsTextInTheSweep(t *testing.T) {
 	}
 }
 
-// TestACopyWithItsTimeSetBackIsNotHandedOutAgain (B3, D109): an agent that
-// rewrites its copy and sets the modification time back gets a new copy,
-// not its edit: the bytes are read again before a copy is handed out.
 func TestACopyWithItsTimeSetBackIsNotHandedOutAgain(t *testing.T) {
 	s, _ := openTest(t)
 	tf := newTestFiles(t, s, 1, "", "copied twice")

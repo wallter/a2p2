@@ -10,14 +10,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// Tests for the fourth review of attachments (fix-files-a4): each fails
-// without its fix.
-
-// TestAStartRemovesOnlyTheFilesA2p2GeneratesFromAnOrphanStagingDirectory
-// (W2): a staging directory no pending request names loses its numbered
-// files; a file with another name stays, is counted, and so the directory
-// stays. One holding only a2p2's files goes.
-// Requirements: F10
 func TestAStartRemovesOnlyTheFilesA2p2GeneratesFromAnOrphanStagingDirectory(t *testing.T) {
 	s, _ := openTest(t)
 	mixed := s.abs(stageDirRel("q_" + strings.Repeat("1", 32)))
@@ -39,17 +31,11 @@ func TestAStartRemovesOnlyTheFilesA2p2GeneratesFromAnOrphanStagingDirectory(t *t
 	if !exists(filepath.Join(mixed, "notes.txt")) {
 		t.Fatal("a start removed a file a2p2 did not name, with its staging directory")
 	}
-	if n := s.UnknownFiles(); n != 2 { // notes.txt and the directory kept for it
+	if n := s.UnknownFiles(); n != 2 {
 		t.Errorf("unknown files = %d, want 2", n)
 	}
 }
 
-// TestARemovalNotKnownDurableLeavesTheQueueWhenAStartFindsItGone (W6):
-// where a directory cannot be synced (Windows), a removal stays queued,
-// marked unlinked, and a start that finds the path gone finishes it; an
-// entry whose path holds a file that is provably not a2p2's is finished
-// at once, on every system. The queue never keeps an entry for ever.
-// Requirements: F10
 func TestARemovalNotKnownDurableLeavesTheQueueWhenAStartFindsItGone(t *testing.T) {
 	for _, durable := range []bool{true, false} {
 		was := dirSyncDurable
@@ -68,7 +54,7 @@ func TestARemovalNotKnownDurableLeavesTheQueueWhenAStartFindsItGone(t *testing.T
 		if err := os.Remove(p); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(p, tf.data, 0o600); err != nil { // not the file a2p2 published
+		if err := os.WriteFile(p, tf.data, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		wd := mk(t, fileKey, core.RecordFields{Seq: 2, Prev: tf.msg.ID(), Kind: core.KindWithdraw, Ref: tf.msg.ID()})

@@ -17,8 +17,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// rawHiding are characters that must never reach the terminal raw from
-// another machine: ESC, CR, a right-to-left override and a tag.
 var rawHiding = []string{"\x1b", "\r", "\u202e", "\U000E0061"}
 
 func holdsRaw(t *testing.T, what, s string) {
@@ -30,11 +28,6 @@ func holdsRaw(t *testing.T, what, s string) {
 	}
 }
 
-// E3 of the second security review (2026-11-25): an entry's author,
-// addressees, text, choices and reason come from other machines, and
-// printEntry wrote them raw to the terminal, where ESC sequences move the
-// cursor and erase lines. Each is now escaped; honest text (an emoji
-// sequence, Persian, a CRLF line end) is shown as written.
 func TestPrintEntryEscapesWhatAnotherMachineWrote(t *testing.T) {
 	var out bytes.Buffer
 	printEntry(&out, localapi.Entry{ID: "m1", Kind: "message", Created: "2026-11-25T12:00:00Z",
@@ -51,10 +44,6 @@ func TestPrintEntryEscapesWhatAnotherMachineWrote(t *testing.T) {
 	}
 }
 
-// E3: the question alert's text was built raw from the asker's label and
-// text (surface.go); the daemon now escapes it, and printAlert keeps each
-// of its lines indented; a body's later lines sit deeper than the
-// asker's line (D65).
 func TestPrintAlertIndentsEveryLineOfAQuestion(t *testing.T) {
 	var out bytes.Buffer
 	printAlert(&out, localapi.Alert{Kind: node.AlertQuestion, ID: "m1", Room: "r_1", Text: "bot@1a2b3c4d asks: Ship?\nReally"})
@@ -63,10 +52,6 @@ func TestPrintAlertIndentsEveryLineOfAQuestion(t *testing.T) {
 	}
 }
 
-// E2: a room label of right-to-left text sits in the sentence a person
-// approves. A terminal that orders text by direction could move it, and
-// the words and punctuation around it, so confirm shows it on its own
-// line and a reference in the sentence. An ordinary label stays inline.
 func TestApprovalTextShowsARightToLeftLabelOnItsOwnLine(t *testing.T) {
 	label := "שלום (prod)"
 	q := localapi.Request{ID: "q_1", Text: "add machine 0123 (" + node.Isolate("bob") + ") to room " + node.Isolate(label) + " (r_1) as a member"}
@@ -86,7 +71,6 @@ func TestApprovalTextShowsARightToLeftLabelOnItsOwnLine(t *testing.T) {
 	}
 }
 
-// E2: the join preview isolates the label the same way.
 func TestTheJoinPreviewShowsARightToLeftLabelOnItsOwnLine(t *testing.T) {
 	pv := localapi.PreviewResp{Room: localapi.JoinRoom{ID: "r_1", Label: "فريق"}, Role: "member",
 		Admin: "0123456789abcdef", Expires: "2026-11-25T12:00:00Z"}
@@ -96,8 +80,6 @@ func TestTheJoinPreviewShowsARightToLeftLabelOnItsOwnLine(t *testing.T) {
 	}
 }
 
-// E3: the room list and status name rooms by labels their creators chose,
-// perhaps on other machines; both print them escaped.
 func TestRoomListAndStatusEscapeARoomLabelFromAnotherMachine(t *testing.T) {
 	d := newDaemonForCLI(t)
 	hostile := "ops\x1b[2K\u202e\U000E0061"
@@ -116,12 +98,6 @@ func TestRoomListAndStatusEscapeARoomLabelFromAnotherMachine(t *testing.T) {
 	}
 }
 
-// E2 in status: two remote labels that differ only in a character the
-// text rules keep raw and that does not show (a ZWSP between Thai
-// letters, an RLM between Hebrew letters), in case or in a run of spaces
-// print alike, so each is listed with its room's id. So do labels that
-// differ in a no-break, ideographic or em space (third review). A label
-// unlike the others is listed without one.
 func TestStatusShowsTheIdsOfRoomsWhoseLabelsPrintAlike(t *testing.T) {
 	d := newDaemonForCLI(t)
 	ids := map[string]string{}
@@ -148,8 +124,6 @@ func TestStatusShowsTheIdsOfRoomsWhoseLabelsPrintAlike(t *testing.T) {
 	}
 }
 
-// E3: --json stays data: the label as stored, escaped by JSON's rules
-// only.
 func TestRoomListJSONKeepsTheLabelAsStored(t *testing.T) {
 	d := newDaemonForCLI(t)
 	hostile := "ops\u202e🚀"
@@ -173,9 +147,6 @@ func TestRoomListJSONKeepsTheLabelAsStored(t *testing.T) {
 	}
 }
 
-// confirmBodies records the bodies of confirm calls and, with stale set,
-// rewrites the text a decision carries, as if the request had changed
-// after it was shown.
 type confirmBodies struct {
 	mu     sync.Mutex
 	bodies []localapi.ConfirmReq
@@ -202,10 +173,6 @@ func (cb *confirmBodies) wrap(h http.Handler) http.Handler {
 	})
 }
 
-// E4 of the second security review (2026-11-25): a2p2 confirm decided by
-// id only. It now sends the request's text as it showed it, so the daemon
-// refuses a decision on a request that no longer reads that way, as the
-// page's confirm does; and with the text unchanged, it decides.
 func TestConfirmSendsTheTextItShowedAndDecidesNothingWhenItChanged(t *testing.T) {
 	cb := &confirmBodies{stale: true}
 	d := newDaemonForCLIWith(t, cb.wrap)
@@ -256,9 +223,6 @@ func TestConfirmSendsTheTextItShowedAndDecidesNothingWhenItChanged(t *testing.T)
 	}
 }
 
-// E3: net check names each member by the room's label and the machine's
-// name, which other machines chose, and its advice names rooms by label;
-// all are printed escaped.
 func TestNetCheckEscapesRoomLabelsAndMachineNames(t *testing.T) {
 	var out bytes.Buffer
 	printNetCheck(&out, node.NetCheck{State: node.NetworkOutbound, Members: []node.MemberCheck{{Room: "r_1",
@@ -273,7 +237,6 @@ func TestNetCheckEscapesRoomLabelsAndMachineNames(t *testing.T) {
 	}
 }
 
-// stdoutOf runs f with os.Stdout captured and returns what it printed.
 func stdoutOf(t *testing.T, f func()) string {
 	t.Helper()
 	old := os.Stdout
@@ -290,8 +253,6 @@ func stdoutOf(t *testing.T, f func()) string {
 	return <-done
 }
 
-// noForgedLine fails when a line of out starts with "forged": a line
-// break inside a remote string started a line of its own.
 func noForgedLine(t *testing.T, what, out string) {
 	t.Helper()
 	for _, l := range strings.Split(out, "\n") {
@@ -301,12 +262,6 @@ func noForgedLine(t *testing.T, what, out string) {
 	}
 }
 
-// E3 of the third review (2026-11-25): a member's addresses come from
-// the address book, which keeps any string of up to 255 bytes another
-// member sends, and a probe's detail can quote one; members' dial-back
-// errors, what they saw and the router's answers reach the check too.
-// net check printed all of them raw. Each is escaped as one line now; an
-// honest address reads as written, and --json keeps the data.
 func TestNetCheckEscapesMemberAddressesDetailsAndEveryRemoteString(t *testing.T) {
 	hostile := "203.0.113.9:1\x1b[2K\u202e\nforged line"
 	nc := node.NetCheck{State: node.NetworkOn, Fault: "listen\x1b[1A", Advertised: []string{"198.51.100.1:7423\x1b[2K"},
@@ -334,9 +289,6 @@ func TestNetCheckEscapesMemberAddressesDetailsAndEveryRemoteString(t *testing.T)
 		}
 	}
 
-	// The HOST:PORT form, through the command: the address and the
-	// probe's error that quotes it are escaped; --json keeps them. The
-	// address does not answer, so the check fails (exit 1) after printing.
 	arg := "bad\x1b[2K\u202e.invalid:1"
 	out, err := cli(t, "net", "check", arg)
 	if err == nil || !strings.Contains(err.Error(), "did not answer as an a2p2 machine") {
@@ -356,10 +308,6 @@ func TestNetCheckEscapesMemberAddressesDetailsAndEveryRemoteString(t *testing.T)
 	}
 }
 
-// E3: other print sites that show text from other machines: the terms
-// of a send with files (the author of the parent), a fetch's reason and
-// the members' answers, and the last line of an error. An honest key and
-// time stamp read as before.
 func TestOtherPrintSitesEscapeWhatAnotherMachineWrote(t *testing.T) {
 	var out bytes.Buffer
 	printSendTerms(&out, localapi.Request{Agent: "alice@01234567", RoomLabel: "ops", Room: "r_1",

@@ -13,7 +13,6 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// summaryPair is Summary and summaryScan of room in one transaction.
 func summaryPair(rd *Reader, room string, now time.Time) (cached, scanned []StreamHeld, err error) {
 	if cached, err = rd.Summary(room, now); err != nil {
 		return nil, nil, err
@@ -26,7 +25,7 @@ func sameSummary(a, b []StreamHeld) bool {
 	norm := func(xs []StreamHeld) []StreamHeld {
 		out := make([]StreamHeld, len(xs))
 		for i, x := range xs {
-			if x.Floor > 0 { // the same positions, listed
+			if x.Floor > 0 {
 				all := make([]int64, 0, int(x.Floor)+len(x.NoBody))
 				for n := int64(1); n <= x.Floor; n++ {
 					all = append(all, n)
@@ -46,22 +45,6 @@ func sameSummary(a, b []StreamHeld) bool {
 	return reflect.DeepEqual(norm(a), norm(b))
 }
 
-// The summary a pull reads (Reader.Summary) keeps the records without
-// live text in memory, updated by the writes themselves. On random
-// schedules of every kind of write that changes what a summary says
-// (records stored with text, as headers, not admitted, undecided or
-// already past retention; repairs; withdraws; replacements; pruning, with
-// and without undecided pairs kept; access re-decided by a log batch; a
-// room left and joined again; transactions rolled back; a summary read inside a write
-// transaction before it commits; the clock passing retention with nothing
-// pruned; the store reopened; a second record at a held position; a hint
-// of a stream not held), the summary equals a fresh read of the records
-// table after every step, read now and 31 days later.
-//
-// Not generated here: observations of peers; membership replay and the
-// settling of a log fork; real frontier changes (access is re-decided by
-// a fixed rule); file sends and sweeps; a room set aside; a commit that
-// fails. Cancellation is in summary_race_test.go.
 func TestSummaryCacheEqualsAReadOfTheRoomAfterEveryKindOfWrite(t *testing.T) {
 	for seed := int64(1); seed <= 12; seed++ {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) { summaryCacheSchedule(t, seed, 400) })
@@ -87,8 +70,8 @@ func summaryCacheSchedule(t *testing.T, seed int64, steps int) {
 	}
 	last := map[sk]*core.VerifiedRecord{}
 	seq := map[sk]int64{}
-	msgs := map[sk][]*core.VerifiedRecord{} // messages, for withdraws and replacements
-	var headers []*core.VerifiedRecord      // stored without text: repairable
+	msgs := map[sk][]*core.VerifiedRecord{}
+	var headers []*core.VerifiedRecord
 	now := t0
 	next := func(r string, k, e int, f core.RecordFields) *core.VerifiedRecord {
 		key := sk{r, k, e}
@@ -273,14 +256,14 @@ func summaryCacheSchedule(t *testing.T, seed int64, steps int) {
 				t.Fatalf("seed %d step %d: %v", seed, step, err)
 			}
 		case op == 15 && seq[key] > 0:
-			// A second record at a held position: evidence only.
+
 			what = "fork"
 			v := mk(t, keys[k], core.RecordFields{Room: r, Epoch: epochs[e], Seq: 1, Text: fmt.Sprint("f", step), Created: now})
 			if _, err := s.PutRecord(ctx, v, PutOpts{Now: now, MayRead: true}); err != nil && !errors.Is(err, ErrNotFound) {
 				t.Fatal(err)
 			}
 		case op == 16:
-			// A peer's hint of a stream not held here (contig 0).
+
 			what = "hint"
 			if err := s.NoteKnown(ctx, r, nodeOf(keys[k]), "00000000000000e9", int64(1+rng.Intn(9)), now); err != nil {
 				t.Fatal(err)
@@ -295,7 +278,7 @@ func summaryCacheSchedule(t *testing.T, seed int64, steps int) {
 			}
 			left[room2] = true
 		case op == 14 && left[room2] && rng.Intn(2) == 0:
-			// Joined again: the same records arrive anew, from the start.
+
 			what = "join again"
 			ent, err := core.NewEntry(testKey("creator"), core.EntryFields{Room: room2, Seq: 1, Kind: core.EntryCreate,
 				Label: "two", Created: t0})
@@ -314,8 +297,7 @@ func summaryCacheSchedule(t *testing.T, seed int64, steps int) {
 					delete(msgs, key)
 				}
 			}
-			// What it held before comes back with its text (the old
-			// positions); a fresh stream writes on.
+
 			for k := range keys {
 				for e := range epochs {
 					key := sk{room2, k, e}
@@ -342,7 +324,7 @@ func summaryCacheSchedule(t *testing.T, seed int64, steps int) {
 		}
 		check(step, what)
 	}
-	// The cache was used: some stream had positions without text.
+
 	nb := 0
 	if err := s.View(ctx, func(rd *Reader) error {
 		ss, err := rd.Summary(testRoom, now)
@@ -355,9 +337,6 @@ func summaryCacheSchedule(t *testing.T, seed int64, steps int) {
 	}
 }
 
-// The reads of the summary seek: the expiry index for live text past
-// retention, never the room's history (TestPerRecordLookupsSeekOnTheirKeyNotOnTheWholeRoom
-// checks the per-record lookups the same way).
 func TestSummaryReadsOnlyTheExpiryIndexAndTheStreams(t *testing.T) {
 	s, _ := openTest(t)
 	for _, c := range []struct{ name, q, want string }{

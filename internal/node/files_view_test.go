@@ -14,11 +14,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Tests for rulings B2 and B3 of the second review (fix-files-a2):
-// permission is decided under one view and held by the transfer; bytes go
-// live only if the rule holds in the transaction that publishes them.
-
-// wantOf returns n's one want in room.
 func wantOf(t *testing.T, n *fnode, room string) store.FileWant {
 	t.Helper()
 	var w store.FileWant
@@ -33,17 +28,13 @@ func wantOf(t *testing.T, n *fnode, room string) store.FileWant {
 	return w
 }
 
-// TestARemovalCommittedBetweenTheMembershipAndTheRowsIsSeen (B2): a
-// removal that commits after the membership was read and before the rows
-// are makes the decision read both again; the removed machine is refused.
-// Requirements: L1, T3
 func TestARemovalCommittedBetweenTheMembershipAndTheRowsIsSeen(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
 	msg, res := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", "members only, decided once"))
 	b.pullAll(room, a)
-	// the second view is the one the response's lease is granted under
+
 	removed, views := false, 0
 	testHook = func(p string) error {
 		if p == "files:view" {
@@ -65,10 +56,6 @@ func TestARemovalCommittedBetweenTheMembershipAndTheRowsIsSeen(t *testing.T) {
 	}
 }
 
-// TestAnUndecidedGrantIsARefusal (B2): while this machine's own permission
-// for an author is undecided (a head of its frontier not held), it neither
-// keeps nor serves that author's files, though the record reads as live.
-// Requirements: L1, T3
 func TestAnUndecidedGrantIsARefusal(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -111,10 +98,6 @@ func TestAnUndecidedGrantIsARefusal(t *testing.T) {
 	}
 }
 
-// TestAResponseBlockedOnTheNetworkIsCutWhenItsPermissionEnds (B2): the
-// reader stops reading; the withdraw ends the response's Done without
-// another read, which the transport turns into a cut write.
-// Requirements: L1, T5
 func TestAResponseBlockedOnTheNetworkIsCutWhenItsPermissionEnds(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -140,10 +123,6 @@ func TestAResponseBlockedOnTheNetworkIsCutWhenItsPermissionEnds(t *testing.T) {
 	}
 }
 
-// TestAnUploadBlockedOnTheNetworkIsCutWhenTheWantEnds (B2): the uploader
-// stops sending mid-body; the end of the want closes the body, and
-// nothing is kept.
-// Requirements: L1, T5
 func TestAnUploadBlockedOnTheNetworkIsCutWhenTheWantEnds(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -151,7 +130,7 @@ func TestAnUploadBlockedOnTheNetworkIsCutWhenTheWantEnds(t *testing.T) {
 	room := fileRoom(t, a, b)
 	msg, _ := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", "upload me, slowly"))
 	a.pullAll(room, b)
-	b.tickFiles() // b wants the list from a
+	b.tickFiles()
 	w := wantOf(t, b, room)
 	man := a.manifestBytes(room, msg)
 	body := &stallingReader{blockingReader: blockingReader{data: man[:5], done: make(chan struct{})}, stalled: make(chan struct{})}
@@ -161,7 +140,7 @@ func TestAnUploadBlockedOnTheNetworkIsCutWhenTheWantEnds(t *testing.T) {
 			Length: int64(len(man)), Total: int64(len(man))}, body)
 		done <- err
 	}()
-	// the five bytes are read, then the body blocks
+
 	select {
 	case <-body.stalled:
 	case <-time.After(5 * time.Second):
@@ -184,10 +163,6 @@ func TestAnUploadBlockedOnTheNetworkIsCutWhenTheWantEnds(t *testing.T) {
 	}
 }
 
-// TestTheDatabaseIsFreeWhileATransferWaitsOnTheNetwork (B7): an upload
-// whose body has stalled holds no transaction; reads and writes of the
-// store go on.
-// Requirements: L1
 func TestTheDatabaseIsFreeWhileATransferWaitsOnTheNetwork(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -226,8 +201,6 @@ func TestTheDatabaseIsFreeWhileATransferWaitsOnTheNetwork(t *testing.T) {
 	}
 }
 
-// stallingReader is a blockingReader that says when a read found no bytes
-// left and blocked.
 type stallingReader struct {
 	blockingReader
 	stalled chan struct{}
@@ -251,10 +224,6 @@ func (n *fnode) hasPart(room, msg, sha string) bool {
 	return ok
 }
 
-// TestAnUploadWhoseWantEndsJustBeforeItGoesLiveIsNotPromoted (B3): every
-// byte arrived and matched; the want ends before the publishing
-// transaction; the bytes do not go live and the part goes.
-// Requirements: L1, T3
 func TestAnUploadWhoseWantEndsJustBeforeItGoesLiveIsNotPromoted(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -285,11 +254,6 @@ func TestAnUploadWhoseWantEndsJustBeforeItGoesLiveIsNotPromoted(t *testing.T) {
 	}
 }
 
-// TestTheTermsNameTheRecipientsTheMessageIsReallySentTo (S1): an implicit
-// reply's terms name the parent's author, not everyone; a send to
-// everyone whose room gained a member between the terms and publication
-// sends nothing and ends terms_changed.
-// Requirements: L1, P3
 func TestTheTermsNameTheRecipientsTheMessageIsReallySentTo(t *testing.T) {
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
@@ -326,10 +290,6 @@ func TestTheTermsNameTheRecipientsTheMessageIsReallySentTo(t *testing.T) {
 	}
 }
 
-// TestAPromotionReadsTheClockInsideItsTransaction (S4): the want's life
-// ends while the promotion waits for its transaction; the clock is read
-// inside it, so the upload is not made live.
-// Requirements: L1, F9
 func TestAPromotionReadsTheClockInsideItsTransaction(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -357,9 +317,6 @@ func TestAPromotionReadsTheClockInsideItsTransaction(t *testing.T) {
 	}
 }
 
-// TestAFetchAfterTheAgentEditedItsCopyGetsVerifiedBytes (B3): a copy is
-// never handed out again; a second fetch writes and checks a new one.
-// Requirements: L1
 func TestAFetchAfterTheAgentEditedItsCopyGetsVerifiedBytes(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -387,12 +344,6 @@ func TestAFetchAfterTheAgentEditedItsCopyGetsVerifiedBytes(t *testing.T) {
 	}
 }
 
-// TestARequestThatExpiresWhileItsFilesArePutInPlaceIsNotPublished (B6):
-// the request is live when approved and past its life when its files are
-// to be put in place; the store reads the clock before copying and
-// refuses (the transaction's own check is
-// TestARequestThatExpiresWhileItsBytesArePlacedIsRefusedByThePublication).
-// Requirements: L1, P3
 func TestARequestThatExpiresWhileItsFilesArePutInPlaceIsNotPublished(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
@@ -419,11 +370,6 @@ func TestARequestThatExpiresWhileItsFilesArePutInPlaceIsNotPublished(t *testing.
 	}
 }
 
-// TestAnApprovalOfStagingChangedAfterItWasShownPublishesNothing
-// (fix-files-b 3): the staged copy is changed (same size) after the
-// person was shown its digest; approval copies and hashes it, finds
-// another digest and publishes nothing.
-// Requirements: L1, P3
 func TestAnApprovalOfStagingChangedAfterItWasShownPublishesNothing(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
@@ -433,7 +379,7 @@ func TestAnApprovalOfStagingChangedAfterItWasShownPublishesNothing(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// after the digests were checked again, before the bytes are put in place
+
 	staged := filepath.Join(a.st.FileRoot(), "blobs", ".staging", res.Request, "0")
 	testHook = func(p string) error {
 		if p == "files:publish" {
@@ -454,10 +400,6 @@ func TestAnApprovalOfStagingChangedAfterItWasShownPublishesNothing(t *testing.T)
 	}
 }
 
-// TestOnTheAuthorsMachineOnlyTheSendingAgentMayFetchWithoutBeingShown
-// (fix-files-b 6): the agent that sent the message fetches its file; a
-// second agent on the same machine must be shown the message first.
-// Requirements: L1, D7
 func TestOnTheAuthorsMachineOnlyTheSendingAgentMayFetchWithoutBeingShown(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
@@ -471,7 +413,7 @@ func TestOnTheAuthorsMachineOnlyTheSendingAgentMayFetchWithoutBeingShown(t *test
 	if _, err := a.fetch(room, "carol", sha); err == nil {
 		t.Fatal("another agent on the author's machine fetched a file it was not shown")
 	}
-	// carol is shown it in a thread view, as the thread tool does
+
 	es, err := a.m.Thread(context.Background(), room, msg)
 	if err == nil {
 		err = a.m.Showed(context.Background(), room, "carol", es, false)
@@ -484,10 +426,6 @@ func TestOnTheAuthorsMachineOnlyTheSendingAgentMayFetchWithoutBeingShown(t *test
 	}
 }
 
-// TestTheExemptionFromShownIsForTheWriterOfTheVersionFetched (S2): when
-// another agent on the author's machine wrote the winning version, that
-// agent fetches unshown and the message's first sender does not.
-// Requirements: L1, D7
 func TestTheExemptionFromShownIsForTheWriterOfTheVersionFetched(t *testing.T) {
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
@@ -512,11 +450,6 @@ func TestTheExemptionFromShownIsForTheWriterOfTheVersionFetched(t *testing.T) {
 	}
 }
 
-// TestTheApprovedTermsCoverEveryEffectiveTermAndAStaleDigestIsRefused
-// (fix-files-b 5): changing the thread parent, the version replaced, the
-// member count of "everyone" or the text changes the digest; approval
-// with a digest that is not the request's current one sends nothing.
-// Requirements: L1, P3
 func TestTheApprovedTermsCoverEveryEffectiveTermAndAStaleDigestIsRefused(t *testing.T) {
 	base := store.SendDraft{Agent: "alice", Text: "line one\nline two", Everyone: true, Members: 3,
 		Files: []store.DraftFile{{StagedFile: store.StagedFile{SHA384: strings.Repeat("a", 96), Size: 4}, Path: "/x"}}}
@@ -554,10 +487,6 @@ func TestTheApprovedTermsCoverEveryEffectiveTermAndAStaleDigestIsRefused(t *test
 	}
 }
 
-// TestTwoTransfersOfTheSameFileNeverWriteTheSamePart (finding 2): while one
-// transfer holds (room, message, hash), a download and an upload of the
-// same file are refused, whoever their peer.
-// Requirements: L1, T3
 func TestTwoTransfersOfTheSameFileNeverWriteTheSamePart(t *testing.T) {
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
@@ -568,7 +497,7 @@ func TestTwoTransfersOfTheSameFileNeverWriteTheSamePart(t *testing.T) {
 	b.tickFiles()
 	w := wantOf(t, b, room)
 	man := a.manifestBytes(room, msg)
-	unlock, ok := b.f.writer(room, msg, w.SHA384) // a transfer in progress
+	unlock, ok := b.f.writer(room, msg, w.SHA384)
 	if !ok {
 		t.Fatal("no writer")
 	}

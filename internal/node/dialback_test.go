@@ -13,12 +13,10 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
-// fakeNet is where keys listen, as the responder's handshaker sees it:
-// address to key. It records every handshake asked of it.
 type fakeNet struct {
 	mu    sync.Mutex
 	at    map[string]string
-	tries [][2]string // addr, key expected
+	tries [][2]string
 	block chan struct{}
 }
 
@@ -43,8 +41,6 @@ func (f *fakeNet) tried() [][2]string {
 	return slices.Clone(f.tries)
 }
 
-// dialBackRoom is a room of a and b (c is not in it), with a answering
-// dial-backs over fn.
 func dialBackRoom(t *testing.T) (a, b, c *lnode, fn *fakeNet, srv *DialBackServer) {
 	clock := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 	a, b, c = newLNode(t, "a", &clock), newLNode(t, "b", &clock), newLNode(t, "c", &clock)
@@ -52,17 +48,12 @@ func dialBackRoom(t *testing.T) (a, b, c *lnode, fn *fakeNet, srv *DialBackServe
 	a.change(room, Change{Kind: core.EntryAdd, Target: b.id, Name: "bee", History: true})
 	fn = &fakeNet{at: map[string]string{}}
 	old := DialBackTimeout
-	// Long enough that an answer with every address reached (the fake
-	// handshake is instant) comes well before it on a loaded machine;
-	// answers with an address not reached wait all of it.
+
 	DialBackTimeout = 300 * time.Millisecond
 	t.Cleanup(func() { DialBackTimeout = old })
 	return a, b, c, fn, NewDialBackServer(a.r, fn)
 }
 
-// memDialBack carries a dial-back as the HTTP route does: encoded,
-// decoded strictly on both sides, the asker's key and source address as
-// the transport saw them.
 type memDialBack struct {
 	srv    *DialBackServer
 	from   string
@@ -86,7 +77,7 @@ func (m memDialBack) DialBack(ctx context.Context, peer string, addrs []string) 
 func TestDialBackReachesOnlyTheAskersOwnKeyAndReportsTheSourceSeen(t *testing.T) {
 	_, b, c, fn, srv := dialBackRoom(t)
 	fn.at["203.0.113.9:7423"] = b.id
-	fn.at["203.0.113.9:7424"] = c.id // another machine behind the same address: c answers there
+	fn.at["203.0.113.9:7424"] = c.id
 	got, err := memDialBack{srv, b.id, "203.0.113.9:50123"}.DialBack(context.Background(), "",
 		[]string{"203.0.113.9:7423", "203.0.113.9:7424"})
 	if err != nil {
@@ -106,9 +97,6 @@ func TestDialBackReachesOnlyTheAskersOwnKeyAndReportsTheSourceSeen(t *testing.T)
 	}
 }
 
-// The responder dials only the IP address the request came from, on at
-// most two of the ports asked; every other address, a third party's or
-// one the asker advertised, is answered as not tried, at once.
 func TestADialBackDialsOnlyTheSourceAddressOnAtMostTwoPorts(t *testing.T) {
 	_, b, _, fn, srv := dialBackRoom(t)
 	asked := []string{"192.0.2.50:22", "203.0.113.9:7423", "198.51.100.2:7423", "203.0.113.9:40001", "203.0.113.9:22"}
@@ -128,7 +116,7 @@ func TestADialBackDialsOnlyTheSourceAddressOnAtMostTwoPorts(t *testing.T) {
 	if !slices.Equal(dialled, []string{"203.0.113.9:40001", "203.0.113.9:7423"}) {
 		t.Fatalf("dialled %v", dialled)
 	}
-	// Only other addresses: nothing dialled, and no reason to wait.
+
 	if got, err := (memDialBack{srv, b.id, "203.0.113.9:50123"}).DialBack(context.Background(), "",
 		[]string{"192.0.2.50:22"}); err != nil || !slices.Equal(got.NotTried, []string{"192.0.2.50:22"}) {
 		t.Fatalf("other address only: %+v %v", got, err)
@@ -136,15 +124,12 @@ func TestADialBackDialsOnlyTheSourceAddressOnAtMostTwoPorts(t *testing.T) {
 	if d := time.Since(start); d > 10*DialBackTimeout {
 		t.Fatalf("took %s", d)
 	}
-	// The same endpoint twice, once written as IPv4-mapped IPv6, is a repeat.
+
 	if _, perr := DecodeDialBackRequest([]byte(`{"v":3,"addrs":["198.51.100.2:7423","[::ffff:198.51.100.2]:7423"]}`)); perr == nil {
 		t.Fatal("accepted a repeat written two ways")
 	}
 }
 
-// How long the answer takes tells nothing of a third party: an answer in
-// which any address was not reached comes at the deadline, however fast
-// that address refused.
 func TestDialBackAnswersAtTheDeadlineUnlessEveryAddressWasReached(t *testing.T) {
 	_, b, _, fn, srv := dialBackRoom(t)
 	fn.at["203.0.113.9:7423"] = b.id
@@ -167,10 +152,6 @@ func TestDialBackAnswersAtTheDeadlineUnlessEveryAddressWasReached(t *testing.T) 
 	}
 }
 
-// What a member says it saw is an IP address literal or nothing: control
-// characters, names, zones and ports are refused before anything stores
-// or prints it; not-tried and reached addresses must be ones asked, and
-// not both.
 func TestADialBackAnswerSaysOnlyAPlainIPAddressSeen(t *testing.T) {
 	asked := []string{"192.0.2.1:1", "192.0.2.1:2"}
 	for _, body := range []string{
@@ -209,14 +190,14 @@ func TestDialBackRequestsAreStrictAndNameNoHosts(t *testing.T) {
 	nine := `"198.51.100.1:1","198.51.100.1:2","198.51.100.1:3","198.51.100.1:4","198.51.100.1:5",` +
 		`"198.51.100.1:6","198.51.100.1:7","198.51.100.1:8","198.51.100.1:9"`
 	for _, body := range []string{
-		`{"v":3,"addrs":["example.com:7423"]}`, // a name: the responder never looks one up
+		`{"v":3,"addrs":["example.com:7423"]}`,
 		`{"v":3,"addrs":["[fe80::1%en0]:7423"]}`,
 		`{"v":3,"addrs":["198.51.100.1:0"]}`,
 		`{"v":3,"addrs":["198.51.100.1:07423"]}`,
 		`{"v":3,"addrs":["198.51.100.1:7423","198.51.100.1:7423"]}`,
 		`{"v":3,"addrs":[` + nine + `]}`,
 		`{"v":3,"addrs":[]}`,
-		`{"v":2,"addrs":["198.51.100.1:7423"]}`, // the version before this one
+		`{"v":2,"addrs":["198.51.100.1:7423"]}`,
 		`{"v":3,"addrs":["198.51.100.1:7423"],"v":3}`,
 		`{"v":3,"Addrs":["198.51.100.1:7423"]}`,
 		`{"v":3,"addrs":null}`,
@@ -229,7 +210,7 @@ func TestDialBackRequestsAreStrictAndNameNoHosts(t *testing.T) {
 		len(q.Addrs) != 2 {
 		t.Fatalf("refused a good request: %v", perr)
 	}
-	// A response may only name addresses that were asked.
+
 	if _, err := DecodeDialBackResponse([]byte(`{"v":3,"reached":["192.0.2.1:1"]}`), []string{"192.0.2.1:2"}); err == nil {
 		t.Fatal("accepted a reached address that was not asked")
 	}
@@ -246,10 +227,7 @@ func TestDialBackNeverDialsLoopbackOrSpecialAddressesForARemoteAsker(t *testing.
 	if tr := fn.tried(); len(tr) != 0 {
 		t.Fatalf("dialled %v for a remote asker", tr)
 	}
-	// An asker whose request came over loopback is not dialled on loopback
-	// either (D71): behind a tunnel or a reverse proxy on this machine
-	// every asker comes over loopback. Nor is a port below 1024 other than
-	// 443 of the asker's own source address.
+
 	fn.at["127.0.0.1:7423"] = b.id
 	resp, perr := srv.DialBack(context.Background(), b.id, "127.0.0.1:50000",
 		&DialBackRequest{V: PullVersion, Addrs: []string{"127.0.0.1:7423"}})
@@ -267,7 +245,7 @@ func TestDialBackNeverDialsLoopbackOrSpecialAddressesForARemoteAsker(t *testing.
 func TestDialBackIsRateLimitedPerPeerAndForTheWholeMachine(t *testing.T) {
 	a, b, _, fn, srv := dialBackRoom(t)
 	d := newLNode(t, "d", a.clock)
-	room := a.r.OtherMembers() // just b so far
+	room := a.r.OtherMembers()
 	if !slices.Equal(room, []string{b.id}) {
 		t.Fatalf("other members %v", room)
 	}
@@ -279,7 +257,7 @@ func TestDialBackIsRateLimitedPerPeerAndForTheWholeMachine(t *testing.T) {
 	}
 	defer func(v float64) { dialBackAllBurst = v }(dialBackAllBurst)
 	dialBackAllBurst = 6
-	fn.at["203.0.113.9:7423"] = b.id // b's own answers come at once, not at the deadline
+	fn.at["203.0.113.9:7423"] = b.id
 	ask := func(from string) *PullError {
 		_, perr := srv.DialBack(context.Background(), from, "203.0.113.9:1",
 			&DialBackRequest{V: PullVersion, Addrs: []string{"203.0.113.9:7423"}})
@@ -294,7 +272,7 @@ func TestDialBackIsRateLimitedPerPeerAndForTheWholeMachine(t *testing.T) {
 	if perr == nil || perr.Status != 429 || perr.RetryAfter < 9*time.Minute {
 		t.Fatalf("b's fifth request: %+v", perr)
 	}
-	// b over its own limit spent nothing of the machine's: d gets the two left.
+
 	for i := range 2 {
 		if perr := ask(d.id); perr != nil {
 			t.Fatalf("d's request %d: %v", i+1, perr)
@@ -306,7 +284,7 @@ func TestDialBackIsRateLimitedPerPeerAndForTheWholeMachine(t *testing.T) {
 	if n := len(fn.tried()); n != 6 {
 		t.Fatalf("dialled %d times for 6 requests allowed", n)
 	}
-	// Ten minutes give b one more, and the machine one more.
+
 	*a.clock = a.clock.Add(dialBackPeerEvery)
 	if perr := ask(b.id); perr != nil {
 		t.Fatalf("after ten minutes: %v", perr)
@@ -315,10 +293,9 @@ func TestDialBackIsRateLimitedPerPeerAndForTheWholeMachine(t *testing.T) {
 
 func TestDialBackServesAtMostFourRequestsAtOnce(t *testing.T) {
 	a, b, _, fn, srv := dialBackRoom(t)
-	DialBackTimeout = 10 * time.Second // the four stay in flight until released
+	DialBackTimeout = 10 * time.Second
 	fn.block = make(chan struct{})
-	// Reached once released, so the four answer at once instead of at
-	// the deadline: the test waits for nothing but the release.
+
 	fn.at["203.0.113.9:7423"] = b.id
 	var wg sync.WaitGroup
 	for range dialBackConcurrent {
@@ -334,7 +311,7 @@ func TestDialBackServesAtMostFourRequestsAtOnce(t *testing.T) {
 			t.Fatal("requests did not start")
 		}
 	}
-	*a.clock = a.clock.Add(time.Hour) // tokens are not what stops the next one
+	*a.clock = a.clock.Add(time.Hour)
 	_, perr := srv.DialBack(context.Background(), b.id, "203.0.113.9:1",
 		&DialBackRequest{V: PullVersion, Addrs: []string{"203.0.113.9:7423"}})
 	close(fn.block)
@@ -344,7 +321,6 @@ func TestDialBackServesAtMostFourRequestsAtOnce(t *testing.T) {
 	}
 }
 
-// fakeDialBack answers per peer: a response or an error; it counts asks.
 type fakeDialBack struct {
 	mu    sync.Mutex
 	resp  map[string]*DialBackResponse
@@ -373,13 +349,13 @@ func TestReachIsYesNoOrUnknownFromTheAnswersAndAsksAPeerAtMostHourly(t *testing.
 	if got := r.Get(); got.State != ReachUnknown {
 		t.Fatalf("before any check: %+v", got)
 	}
-	// Nobody answers: unknown, with why.
+
 	f.err["p1"], f.err["p2"] = pullErr(404, CodeUnavailable, ""), errors.New("refused")
 	if got := r.Check(context.Background(), []string{"p1", "p2"}, false); got.State != ReachUnknown ||
 		!strings.Contains(got.Why, "without the dial-back") {
 		t.Fatalf("no answers: %+v", got)
 	}
-	// Within the hour, an automatic check asks nobody again.
+
 	f.err = map[string]error{}
 	f.resp["p1"] = &DialBackResponse{V: PullVersion, Reached: []string{"198.51.100.2:7423"}, Saw: "203.0.113.9"}
 	asked := len(f.asked)
@@ -387,19 +363,19 @@ func TestReachIsYesNoOrUnknownFromTheAnswersAndAsksAPeerAtMostHourly(t *testing.
 	if len(f.asked) != asked {
 		t.Fatalf("asked again within the hour: %v", f.asked[asked:])
 	}
-	// A person's check asks at once: yes.
+
 	got := r.Check(context.Background(), []string{"p1", "p2"}, true)
 	if got.State != ReachYes || got.Checked == "" || !slices.Equal(got.Reached, []string{"198.51.100.2:7423"}) ||
 		!slices.Equal(got.Saw, []string{"203.0.113.9"}) {
 		t.Fatalf("reached: %+v", got)
 	}
-	// A later check nobody answers does not take back what is known.
+
 	now = now.Add(ReachEvery)
 	f.err["p1"], f.err["p2"] = errors.New("down"), errors.New("down")
 	if got := r.Check(context.Background(), []string{"p1", "p2"}, false); got.State != ReachYes {
 		t.Fatalf("an unanswered check replaced yes: %+v", got)
 	}
-	// Members that answer and reach nothing: no, both of them having tried.
+
 	now = now.Add(ReachEvery)
 	f.err = map[string]error{}
 	f.resp = map[string]*DialBackResponse{}
@@ -449,7 +425,7 @@ func TestNetCheckTriesEachMemberAndAsksThoseReachedToDialBack(t *testing.T) {
 			}
 		}
 	}
-	// Only the member reached was asked, and its answer is the status's.
+
 	if !slices.Equal(f.asked, []string{b.id}) || nc.Reach.State != ReachYes || s.ReachNow().State != ReachYes {
 		t.Fatalf("asked %v, reach %+v", f.asked, nc.Reach)
 	}
@@ -476,8 +452,6 @@ func TestNetCheckWithNetworkingOffTriesNothing(t *testing.T) {
 	}
 }
 
-// fakeProber answers "node addr" with a result; a missing pair is a test
-// failure, recorded by adding the key.
 type fakeProber map[string]string
 
 func (f fakeProber) Probe(_ context.Context, node, addr string) AddrCheck {
@@ -515,8 +489,6 @@ func TestNetCheckAdviceSaysWhatToDoInEachSituation(t *testing.T) {
 	}
 }
 
-// Every machine sees the same room and can reach all its other members.
-// A shared lowest-ID preference would send 29 checks to a single peer.
 func TestAutomaticDialBackSpreadsChecksAcrossThirtyMembers(t *testing.T) {
 	book := NewAddrBook()
 	addrs := []string{"192.0.2.1:7423", "[2001:db8::1]:7423"}
@@ -561,8 +533,7 @@ func TestDialBackPrefersVerifiedAddressesInTheRequestedFamily(t *testing.T) {
 	}
 	book.Worked("a", v4)
 	book.Worked("d", v6)
-	// d's verified IPv4 address failed. Its preferred IPv4 address
-	// is now unverified, so d must stay behind c for that family.
+
 	book.Worked("d", v4)
 	book.Failed("d", v4, time.Now())
 	r := NewReacher(&fakeDialBack{}, ReachOpts{Self: "b", Book: book})

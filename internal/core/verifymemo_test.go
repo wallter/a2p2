@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// checkedBy runs f and returns how many signatures it checked in full and
-// how many the memo answered.
 func checkedBy(f func()) (checked, remembered int64) {
 	c0, r0 := VerifyCounts()
 	f()
@@ -14,11 +12,6 @@ func checkedBy(f func()) (checked, remembered int64) {
 	return c1 - c0, r1 - r0
 }
 
-// A signature that verified once is answered from the memo when the same
-// bytes come again under the same key and domain (D85); changing any one
-// of key, domain, message or signature is checked in full, and a failure
-// is never remembered, however often it is asked.
-// Requirements: PROTOCOL section 2 G1, D85
 func TestASignatureVerifiedOnceIsRememberedOnlyForTheSameBytes(t *testing.T) {
 	msg := []byte("a header the memo test signs " + t.Name())
 	sig, err := keyA.Sign("a2p2 record v3", msg)
@@ -72,10 +65,6 @@ func TestASignatureVerifiedOnceIsRememberedOnlyForTheSameBytes(t *testing.T) {
 	}
 }
 
-// Signatures of other domains (session proofs, certificate bindings, link
-// and join signatures) are never remembered: a stranger's valid signature
-// takes no place in the memo.
-// Requirements: D85
 func TestOnlyRecordAndEntrySignaturesAreRemembered(t *testing.T) {
 	msg := []byte("a session the memo test signs " + t.Name())
 	sig, err := keyA.Sign("a2p2 session v3", msg)
@@ -94,9 +83,6 @@ func TestOnlyRecordAndEntrySignaturesAreRemembered(t *testing.T) {
 	}
 }
 
-// A record whose header verified once and then comes with its signature
-// changed is still refused: the memo holds the exact bytes, not the id.
-// Requirements: PROTOCOL section 2 G1, D85
 func TestARecordWithAChangedSignatureIsRefusedAfterItsGoodCopyVerified(t *testing.T) {
 	r := mustRecord(keyA, RecordFields{Room: vRoom, Epoch: vEpoch, Seq: 1, Kind: KindMessage, Agent: "claude", Created: vCreated, Text: "memo"})
 	for range 2 {
@@ -118,8 +104,6 @@ func TestARecordWithAChangedSignatureIsRefusedAfterItsGoodCopyVerified(t *testin
 	}
 }
 
-// The memo is bounded: past two generations the oldest keys are dropped
-// and checked in full again.
 func TestTheSignatureMemoIsBounded(t *testing.T) {
 	var first memoKey
 	first[0] = 1

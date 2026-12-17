@@ -5,11 +5,6 @@ import (
 	"testing"
 )
 
-// streamCost runs 64 machines for 30 days: each restarts once a day and
-// writes one message; each pulls from a hub and the hub from each. It returns
-// the streams held by the hub and the size of one full summary, at 14 bytes
-// per stream (author index, epoch, contiguous position) plus 4 per position
-// without a body.
 func streamCost(persist bool) (streams, bytes int) {
 	w := NewWorld()
 	w.persistHeads = persist
@@ -45,7 +40,6 @@ func streamCost(persist bool) (streams, bytes int) {
 	return len(s), bytes
 }
 
-// Requirements: P5 (cost of one stream per start, measured)
 func TestStreamCostForSixtyFourMachinesOverThirtyDays(t *testing.T) {
 	if !deep() {
 		t.Skip("measurement; run with A2P2_MODEL_DEEP=1")

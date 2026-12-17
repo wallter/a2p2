@@ -19,9 +19,6 @@ func TestAQuestionAlertEscapesTheAskersText(t *testing.T) {
 	}
 }
 
-// E2: a room label and the names in the text a person approves are
-// isolated, so right-to-left text in them cannot reorder the words and
-// punctuation around them; the same in a send with files.
 func TestARightToLeftLabelIsIsolatedInTheTextAPersonApproves(t *testing.T) {
 	label := "שלום (prod)"
 	got := requestText(store.Request{Kind: "add", Action: ActionAdmit, Room: "r_1", Node: "0123", Name: "bob"}, label, nil)

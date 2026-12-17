@@ -20,11 +20,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// joinNet is the in-memory transport of the join exchange: machines serve
-// at an address, the joiner's check sees the serving machine's key before
-// the body is handed over, and the server is given the joiner's node id.
-// It counts the bodies each address received and keeps every request as
-// the server got it.
 type joinNet struct {
 	mu     sync.Mutex
 	at     map[string]*lnode
@@ -32,7 +27,7 @@ type joinNet struct {
 	bodies map[string]int
 	down   map[string]bool
 	heard  []JoinRequest
-	raw    [][]byte // every body, as sent
+	raw    [][]byte
 }
 
 func newJoinNet() *joinNet {
@@ -84,7 +79,6 @@ func (l joinLink) Join(ctx context.Context, addrs []string, check func(string) e
 	return JoinReply{}, errUnreachable
 }
 
-// joiner is n's Joiner over jn; its sleeps move the shared clock.
 func (n *lnode) joiner(jn *joinNet) *Joiner {
 	return NewJoiner(n.r, joinLink{jn, n}, JoinerOpts{Name: n.name, Addrs: []string{addrOf(n)},
 		Sleep: func(ctx context.Context, d time.Duration) error {
@@ -93,11 +87,6 @@ func (n *lnode) joiner(jn *joinNet) *Joiner {
 		}})
 }
 
-// invite makes an invite to room. An empty role is the role these join
-// tests were written for, from before D113 made every invite a member's:
-// an admin while the room has fewer than three members, else a member.
-// What an invite with no role gives is tested by
-// TestAnInviteWithNoRoleMakesAMember.
 func (n *lnode) invite(room, role string, history bool) string {
 	n.t.Helper()
 	if role == "" {
@@ -122,9 +111,6 @@ func (n *lnode) preview(j *Joiner, token string) Preview {
 	return p
 }
 
-// previewOf is the identifier of the preview j holds for token, as the
-// local surface passes back what its person approved: the latest preview
-// in memory, or the one a recorded join was approved on.
 func previewOf(j *Joiner, token string) string {
 	tok, err := core.DecodeToken(token)
 	if err != nil {
@@ -161,7 +147,6 @@ func (n *lnode) resume(j *Joiner, wait time.Duration) []JoinOutcome {
 	return os
 }
 
-// onlyRequest is the one pending request on n, for room.
 func (n *lnode) onlyRequest(room string) store.Request {
 	n.t.Helper()
 	qs, err := n.r.Requests(context.Background())
@@ -181,8 +166,6 @@ func wantOutcome(t *testing.T, got []JoinOutcome, state, reason string) {
 	}
 }
 
-// joinRoom runs the whole exchange: b previews and accepts a's invite, a's
-// person approves, b follows to the end.
 func joinRoom(t *testing.T, jn *joinNet, a, b *lnode, room, role string, history bool) {
 	t.Helper()
 	j := b.joiner(jn)
@@ -195,12 +178,6 @@ func joinRoom(t *testing.T, jn *joinNet, a, b *lnode, room, role string, history
 	wantOutcome(t, b.resume(j, time.Minute), JoinStateSigned, "")
 }
 
-// The preview shows the room, role, history and admin; the invite binds to
-// the joiner's key; nothing is signed and the joiner holds nothing until a
-// person on the admin machine confirms the request its accept raised; an
-// accept repeated is a no-op; afterwards the joiner holds the room's log.
-//
-// Requirements: T3, P3
 func TestJoinPreviewShowsTheRoomAndNothingIsSignedUntilTheAdminsPersonConfirms(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -214,7 +191,7 @@ func TestJoinPreviewShowsTheRoomAndNothingIsSignedUntilTheAdminsPersonConfirms(t
 	want := Preview{State: JoinStatePreviewed, Room: room, Label: "team", Create: rl.createID, Role: RoleMember,
 		History: true, Admin: a.id, Expires: clock.Add(JoinInviteTTL)}
 	want.ID = previewID(want)
-	want.AdminName = "a" // display only: not part of the id
+	want.AdminName = "a"
 	if p != want {
 		t.Fatalf("preview:\n%+v\nwant\n%+v", p, want)
 	}
@@ -231,7 +208,7 @@ func TestJoinPreviewShowsTheRoomAndNothingIsSignedUntilTheAdminsPersonConfirms(t
 	if a.r.signs != 0 || b.r.rooms[room] != nil {
 		t.Fatal("something was signed or held before the admin's person confirmed")
 	}
-	// The accept repeated, after a fresh preview, raises nothing more.
+
 	if p := b.preview(j, tok); p.State != JoinStateAccepted {
 		t.Fatalf("second preview: %+v", p)
 	}
@@ -249,9 +226,7 @@ func TestJoinPreviewShowsTheRoomAndNothingIsSignedUntilTheAdminsPersonConfirms(t
 	if js, _ := b.st.Joins(context.Background(), store.JoinSigned); len(js) != 1 || js[0].Room != room {
 		t.Fatalf("join record: %+v", js)
 	}
-	// Nothing of the secret is stored on the joiner, only its hash; the
-	// admin kept it only until the accept (D78), and once the store's
-	// log is checkpointed it is in neither file.
+
 	sec := mustToken(t, tok).Secret
 	for _, n := range []*lnode{a, b} {
 		if err := n.st.Scrub(context.Background()); err != nil {
@@ -276,10 +251,6 @@ func mustToken(t *testing.T, s string) core.Token {
 	return tok
 }
 
-// A person on the admin machine declines: nothing is signed and the joiner
-// is told declined.
-//
-// Requirements: T3, P3
 func TestJoinDeclinedByTheAdminsPersonIsRefusedOnTheJoiner(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -307,11 +278,6 @@ func isRefused(err error, code string) bool {
 	return errors.As(err, &r) && r.Code == code
 }
 
-// An invite expires 30 minutes after it was made unless signed: an
-// unopened one is refused as expired, and a request raised by an accept
-// fails on confirmation and leaves the list; the joiner is told expired.
-//
-// Requirements: T3
 func TestJoinExpiresBeforeSigning(t *testing.T) {
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
@@ -341,7 +307,6 @@ func TestJoinExpiresBeforeSigning(t *testing.T) {
 		t.Fatal("an expired invite signed something")
 	}
 
-	// Expiry with the request still waiting: listing the requests expires it.
 	tok = a.invite(room, "", false)
 	j = b.joiner(jn)
 	b.preview(j, tok)
@@ -352,10 +317,6 @@ func TestJoinExpiresBeforeSigning(t *testing.T) {
 	}
 }
 
-// The secret works for one key only: a second key that presents it is
-// refused bad_secret, before and after the first key's join is signed.
-//
-// Requirements: T3
 func TestJoinSecretPresentedByASecondKeyIsRefused(t *testing.T) {
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
@@ -374,7 +335,7 @@ func TestJoinSecretPresentedByASecondKeyIsRefused(t *testing.T) {
 	if _, err := jc.JoinPreview(context.Background(), tok); !isRefused(err, CodeBadSecret) {
 		t.Fatalf("second key after signing: %v", err)
 	}
-	// Nor can it poll by the invite's hash.
+
 	body, _ := json.Marshal(JoinRequest{V: JoinVersion, Op: JoinPoll, Invite: secretHash(mustToken(t, tok).Secret)})
 	if rp := learnHandle(NewJoinServer(a.r), context.Background(), c, "x", body); rp.Status != 403 || !strings.Contains(string(rp.Body), CodeBadSecret) {
 		t.Fatalf("poll by another key: %d", rp.Status)
@@ -382,8 +343,6 @@ func TestJoinSecretPresentedByASecondKeyIsRefused(t *testing.T) {
 	wantNodes(t, "members", a.state(room).Members, a.id, b.id)
 }
 
-// signChain signs n entries by a, each adding a machine that does not
-// exist, as one chain after a's latest accepted entry.
 func signChain(t *testing.T, a *lnode, room string, n int) [][]byte {
 	t.Helper()
 	rl := a.r.rooms[room]
@@ -402,10 +361,6 @@ func signChain(t *testing.T, a *lnode, room string, n int) [][]byte {
 	return out
 }
 
-// Poll pages the accepted log 256 entries at a time, in causal order, and
-// the joiner ends with exactly the admin's log.
-//
-// Requirements: T3
 func TestJoinPollPagesALogLongerThan256Entries(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -423,7 +378,7 @@ func TestJoinPollPagesALogLongerThan256Entries(t *testing.T) {
 			pages = append(pages, q.After)
 		}
 	}
-	// one poll while accepted, then pages from 0 and from 256
+
 	if !slices.Equal(pages[len(pages)-2:], []int64{0, 256}) {
 		t.Fatalf("poll offsets: %v", pages)
 	}
@@ -435,10 +390,6 @@ func TestJoinPollPagesALogLongerThan256Entries(t *testing.T) {
 	sameState(t, "a and b", a.state(room), b.state(room))
 }
 
-// A joiner removed after its join was signed, before it fetched the log,
-// is told removed.
-//
-// Requirements: T3, T5
 func TestJoinerRemovedLaterIsToldRemoved(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -457,15 +408,11 @@ func TestJoinerRemovedLaterIsToldRemoved(t *testing.T) {
 	}
 }
 
-// A wrong server key stops the joiner before the secret leaves the
-// machine: the server at the address saw no request body.
-//
-// Requirements: T3, T7
 func TestJoinWrongServerKeyStopsTheJoinerBeforeTheSecretLeaves(t *testing.T) {
 	clock := lclock()
 	a, b, m := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "m", clock)
 	jn := newJoinNet()
-	jn.serveAt(addrOf(a), m) // another machine answers at the invite's address
+	jn.serveAt(addrOf(a), m)
 	room := a.create("team")
 	tok := a.invite(room, "", false)
 	_, err := b.joiner(jn).JoinPreview(context.Background(), tok)
@@ -480,11 +427,6 @@ func TestJoinWrongServerKeyStopsTheJoinerBeforeTheSecretLeaves(t *testing.T) {
 	}
 }
 
-// A restart of either side, in each state, resumes: a preview survives the
-// admin's restart; an accepted join survives both; a signed join is
-// fetched after both restart.
-//
-// Requirements: T3, P3
 func TestJoinRestartOfEitherSideInEveryStateResumes(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -494,7 +436,7 @@ func TestJoinRestartOfEitherSideInEveryStateResumes(t *testing.T) {
 	tok := a.invite(room, "", true)
 	j := b.joiner(jn)
 	b.preview(j, tok)
-	b.restart() // the secret was only in memory: the person previews again
+	b.restart()
 	j = b.joiner(jn)
 	if _, err := j.JoinAccept(context.Background(), tok, previewOf(j, tok), 0); err == nil {
 		t.Fatal("accepted without a preview in this run")
@@ -527,11 +469,6 @@ func TestJoinRestartOfEitherSideInEveryStateResumes(t *testing.T) {
 	sameState(t, "after b restarts", a.state(room), b.state(room))
 }
 
-// A machine that left a room locally and is still a member joins again
-// with a fresh invite: preview, accept and a person's confirmation, and no
-// new grant is signed.
-//
-// Requirements: T3, P3
 func TestJoinAgainAfterLeavingLocallySignsNoNewGrant(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -563,11 +500,6 @@ func TestJoinAgainAfterLeavingLocallySignsNoNewGrant(t *testing.T) {
 	sameState(t, "after joining again", a.state(room), b.state(room))
 }
 
-// A machine restored to a copy in which it knows no current member (the
-// admin it knew was removed, the members now were added after the copy)
-// catches up by joining again through a member it did not know.
-//
-// Requirements: T3, T9; REQUIREMENTS section 6 (restore from backup)
 func TestJoinRestoredMachineThatKnowsNoCurrentMemberCatchesUp(t *testing.T) {
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
@@ -575,15 +507,15 @@ func TestJoinRestoredMachineThatKnowsNoCurrentMemberCatchesUp(t *testing.T) {
 	jn.serve(a)
 	jn.serve(c)
 	room := a.create("team")
-	joinRoom(t, jn, a, b, room, "", false) // second machine: admin
+	joinRoom(t, jn, a, b, room, "", false)
 	snap := filepath.Join(t.TempDir(), "b-copy.db")
 	b.st.Close()
 	copyDB(t, b.path, snap)
 	b.open()
 
-	joinRoom(t, jn, a, c, room, "", false) // third: added, and promoted by a
+	joinRoom(t, jn, a, c, room, "", false)
 	b.pull(room, a)
-	b.confirm(b.onlyRequest(room).ID) // b seconds c's promotion
+	b.confirm(b.onlyRequest(room).ID)
 	a.pull(room, b)
 	c.pull(room, b)
 	wantNodes(t, "admins", c.state(room).Admins, a.id, b.id, c.id)
@@ -612,14 +544,6 @@ func TestJoinRestoredMachineThatKnowsNoCurrentMemberCatchesUp(t *testing.T) {
 	sameState(t, "restored b caught up", c.state(room), b.state(room))
 }
 
-// Bootstrap from nothing over the join exchange: three machines reach
-// three admins with exactly the confirmations DESIGN section 7 lists
-// (the second: its admin and itself; the third: the admitting admin, the
-// other admin seconding, and itself) and no others; then fourth machines
-// join as plain members, with and without history, and their agents'
-// inboxes start at the admitting admin's position.
-//
-// Requirements: T3, T9, P3, R8; members rules M3, M4
 func TestJoinBootstrapThreeMachinesFromNothingThenAFourthAsAMember(t *testing.T) {
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
@@ -636,12 +560,11 @@ func TestJoinBootstrapThreeMachinesFromNothingThenAFourthAsAMember(t *testing.T)
 		t.Helper()
 		j := n.joiner(jn)
 		n.preview(j, tok)
-		confirmed[n.name]++ // the person on the joiner confirms the preview
+		confirmed[n.name]++
 		n.accept(j, tok, 0)
 		return j
 	}
 
-	// Second machine: one admin entry, confirmed on the admin and the joiner.
 	jb := accept(b, a, a.invite(room, "", false))
 	if got := approve(a); len(got.Entries) != 1 || got.Effect != EffectApplied {
 		t.Fatalf("second machine: %+v", got)
@@ -649,8 +572,6 @@ func TestJoinBootstrapThreeMachinesFromNothingThenAFourthAsAMember(t *testing.T)
 	wantOutcome(t, b.resume(jb, time.Minute), JoinStateSigned, "")
 	wantNodes(t, "admins", b.state(room).Admins, a.id, b.id)
 
-	// Third: the add and a's admin entry under one confirmation; it is a
-	// member at once and its promotion waits for b.
 	tok := a.invite(room, "", false)
 	jc := c.joiner(jn)
 	if p := c.preview(jc, tok); p.Role != RoleAdmin {
@@ -689,7 +610,6 @@ func TestJoinBootstrapThreeMachinesFromNothingThenAFourthAsAMember(t *testing.T)
 		t.Fatalf("signs: a %d, b %d, c %d", a.r.signs, b.r.signs, c.r.signs)
 	}
 
-	// Fourth machines: plain members by default, with and without history.
 	a.register("alice")
 	m1 := a.send(room, "alice", "before")
 	for _, history := range []bool{true, false} {
@@ -721,11 +641,6 @@ func TestJoinBootstrapThreeMachinesFromNothingThenAFourthAsAMember(t *testing.T)
 	}
 }
 
-// Join requests are strict JSON with the fields each operation takes, and
-// a key that presented a valid proof is limited to 10 requests a minute,
-// whatever its source address (the peer layer limits each address).
-//
-// Requirements: T3; PROTOCOL sections 0 and 5.3
 func TestJoinRequestsAreStrictAndOpensAreRateLimited(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -751,7 +666,7 @@ func TestJoinRequestsAreStrictAndOpensAreRateLimited(t *testing.T) {
 		{"proof on poll", `{"v":3,"op":"poll",` + cr + `}`},
 		{"trailing data", `{"v":3,"op":"open",` + cr + `,"name":"b"} x`},
 	} {
-		// The case's name only: bodies carry the proof and never go in output.
+
 		if rp := learnHandle(s, ctx, b, "src", []byte(c.body)); rp.Status != http.StatusBadRequest {
 			t.Fatalf("%s: %d", c.name, rp.Status)
 		}
@@ -778,11 +693,6 @@ func TestJoinRequestsAreStrictAndOpensAreRateLimited(t *testing.T) {
 	}
 }
 
-// A request whose revalidation fails when a person approves it (here the
-// joiner was added meanwhile by another path) signs nothing, and the
-// joiner is told revoked.
-//
-// Requirements: T3, P3
 func TestJoinWhoseRequestFailsRevalidationIsRevoked(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -806,12 +716,6 @@ func TestJoinWhoseRequestFailsRevalidationIsRevoked(t *testing.T) {
 	wantOutcome(t, b.resume(j, time.Minute), JoinStateRefused, CodeRevoked)
 }
 
-// An invite with no role makes a member, however few machines the room has
-// (D113): an admin is a key that can change the room, and two admins can
-// never remove each other, so being one is asked for with --admin. The
-// joiner is admitted as a member and the creator stays the only admin.
-//
-// Requirements: T9
 func TestAnInviteWithNoRoleMakesAMember(t *testing.T) {
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)

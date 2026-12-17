@@ -1,9 +1,5 @@
 package node
 
-// A pull's answer from a peer removed while it was on the way, and one
-// whose pages remove the peer and then admit it again (T4 on the pull
-// path, Exchange.apply).
-
 import (
 	"context"
 	"errors"
@@ -18,7 +14,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// change has admin sign and approve one change of room.
 func change(t *testing.T, admin *snode, room string, c Change) {
 	t.Helper()
 	ctx := context.Background()
@@ -31,11 +26,6 @@ func change(t *testing.T, admin *snode, room string, c Change) {
 	}
 }
 
-// fillers puts n filler adds — as change would have made them, junk nodes
-// with history — on admin's stream after its latest accepted entry and
-// keeps them in one batch: the room's log grows by n entries, but the
-// room is resolved and written once, not once per entry. A test that
-// pages a long log shows the paging, not how each filler got there.
 func fillers(t *testing.T, admin *snode, room string, n int) {
 	t.Helper()
 	admin.r.mu.Lock()
@@ -71,7 +61,6 @@ func fillers(t *testing.T, admin *snode, room string, n int) {
 	}
 }
 
-// offerOf is admin's whole log of room, as wires.
 func offerOf(t *testing.T, admin *snode, room string) [][]byte {
 	t.Helper()
 	ws, err := admin.r.Offer(room)
@@ -81,12 +70,6 @@ func offerOf(t *testing.T, admin *snode, room string) [][]byte {
 	return ws
 }
 
-// A peer removed while its answer is on the way: the answer carries a log
-// entry this machine lacks, signed after the removal, and none of it is
-// stored; the pull ends as "not a member" and the room's state here is as
-// the removal left it.
-//
-// Requirements: T4
 func TestAPullsAnswerFromAPeerRemovedWhileItWasOnTheWayStoresNothing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx := context.Background()
@@ -110,7 +93,7 @@ func TestAPullsAnswerFromAPeerRemovedWhileItWasOnTheWayStoresNothing(t *testing.
 				if len(resp.Log.Entries) == 0 {
 					t.Error("the answer carries no log entries: the test shows nothing")
 				}
-				// the removal reaches b from z while a's answer is on the way
+
 				if _, err := b.r.Receive(ctx, room, 0, removal...); err != nil {
 					t.Error(err)
 				}
@@ -138,13 +121,6 @@ func TestAPullsAnswerFromAPeerRemovedWhileItWasOnTheWayStoresNothing(t *testing.
 	})
 }
 
-// The log this machine lacks removes the peer it pulls from and, more than
-// a page later, admits it again. The first page removes it (it was a
-// member before those entries), the exchange goes on for the log's more,
-// and the page that admits it again is taken, as T4 allows: the whole log
-// arrives in one exchange, with the peer's records.
-//
-// Requirements: T4
 func TestAPullWhoseLogRemovesThePeerAndAPageLaterAdmitsItAgainTakesTheWholeLog(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx := context.Background()
@@ -183,12 +159,6 @@ func TestAPullWhoseLogRemovesThePeerAndAPageLaterAdmitsItAgainTakesTheWholeLog(t
 	})
 }
 
-// As above, but no later page admits the peer again: the page that removes
-// it is taken (it was a member before those entries), the next one, from
-// a peer that is no longer a member here, is not, and the pull ends as
-// "not a member".
-//
-// Requirements: T4
 func TestAPullWhoseLogRemovesThePeerTakesNothingAfterThePageThatRemovesIt(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx := context.Background()
@@ -216,8 +186,6 @@ func TestAPullWhoseLogRemovesThePeerTakesNothingAfterThePageThatRemovesIt(t *tes
 	})
 }
 
-// requestsFrom records every request from src that reaches a server, as the
-// server got it.
 func requestsFrom(net *recNet, src string) func() []PullRequest {
 	var mu sync.Mutex
 	var qs []PullRequest
@@ -238,30 +206,10 @@ func requestsFrom(net *recNet, src string) func() []PullRequest {
 	}
 }
 
-// The log this machine lacks removes the peer, then a whole page of other
-// entries (the intervening page), then admits it again. The page that
-// removes it is taken; the request after it, to a peer no longer a member,
-// carries only the read: the sum of an empty summary and this machine's
-// log heads and extra, with no seen, addresses, peers, log entries, detail
-// or offer, although this machine has an address and a record the peer
-// lacks. The intervening page, from a non-member, is not taken, so the
-// re-admission is not reached through it; the pull ends "not a member".
-// The rest of the log then comes from another member, and the next pull
-// from the peer, a member again, takes its record.
-//
-// A page holds as many log entries as fit the response limit beside the
-// room's summary, digests and heads and a kilobyte of margin. The limit
-// is lowered here so a page is a dozen wires — a filler wire is about
-// 11.7 KB (D75) — and the log three pages long, so what is shown is the
-// paging itself, not its scale at the default page size. The slack the
-// limit leaves beyond the dozen wires is under a page's worth, so the
-// page is a dozen entries whatever the response's own bytes weigh.
-//
-// Requirements: T4, T5
 func TestARemovedPeerIsSentOnlyTheReadAndAnInterveningPageIsNotTaken(t *testing.T) {
 	const pageEntries = 12
 	defer func(v int) { maxResponseBytes = v }(maxResponseBytes)
-	maxResponseBytes = wireMargin + pageEntries*11708 + 6*1024 // 12 wires beside the answer's own bytes, under a page of slack
+	maxResponseBytes = wireMargin + pageEntries*11708 + 6*1024
 	synctest.Test(t, func(t *testing.T) {
 		ctx := context.Background()
 		net := newRecNet()
@@ -273,10 +221,7 @@ func TestARemovedPeerIsSentOnlyTheReadAndAnInterveningPageIsNotTaken(t *testing.
 		}
 		before := len(offerOf(t, z, room))
 		change(t, z, room, Change{Kind: core.EntryRemove, Target: a.id})
-		// Three pages less one: the first carries the removal and eleven
-		// fillers, the next a whole page of them, and the re-admission
-		// falls a page past that, so no page the removed peer answers
-		// with carries it.
+
 		fillers(t, z, room, 3*pageEntries-1)
 		change(t, z, room, Change{Kind: core.EntryAdd, Target: a.id, Name: "again", History: true})
 		whole := offerOf(t, z, room)
@@ -312,7 +257,7 @@ func TestARemovedPeerIsSentOnlyTheReadAndAnInterveningPageIsNotTaken(t *testing.
 		if st, _ := b.r.State(room); slices.Contains(st.Members, a.id) {
 			t.Fatal("a is a member at b through a page it sent as a non-member")
 		}
-		for range 4 { // the rest of the log from z, a page at a time
+		for range 4 {
 			if _, err := b.x.Pull(ctx, room, z.id, PullOpts{}); err != nil {
 				t.Fatal(err)
 			}
@@ -329,11 +274,6 @@ func TestARemovedPeerIsSentOnlyTheReadAndAnInterveningPageIsNotTaken(t *testing.
 	})
 }
 
-// A request waiting for a slot of the peer's budget when the peer is
-// removed here is never sent: membership is checked when it is prepared,
-// after the slot and the token, and the token goes back.
-//
-// Requirements: T5, N1
 func TestARequestQueuedWhenItsPeerIsRemovedIsNeverSent(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx := context.Background()

@@ -10,8 +10,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// junk opens a connection to addr, sends bytes that are no TLS
-// handshake and waits for the server to close it.
 func junk(t *testing.T, addr string) {
 	t.Helper()
 	c, err := net.DialTimeout("tcp", addr, time.Second)
@@ -24,11 +22,6 @@ func junk(t *testing.T, addr string) {
 	_, _ = c.Read(make([]byte, 1024))
 }
 
-// A source that fails handshakes over and over spends its budget and is
-// then closed before any TLS work, while another source, and a member
-// behind the same kind of address, still connect.
-//
-// Requirements: N1; PROTOCOL 4.6
 func TestFailedHandshakesFromOneSourceAreThrottledAndAnotherSourceStillConnects(t *testing.T) {
 	start := time.Now()
 	var shift atomic.Int64
@@ -51,17 +44,12 @@ func TestFailedHandshakesFromOneSourceAreThrottledAndAnotherSourceStillConnects(
 	if !served(t, other, id) {
 		t.Fatal("another source was refused because of the first one's failures")
 	}
-	shift.Add(int64(5 * time.Second)) // the bucket refills
+	shift.Add(int64(5 * time.Second))
 	if !served(t, bad, id) {
 		t.Fatal("the source was still refused after its budget refilled")
 	}
 }
 
-// Connections that complete are never charged: many of them from one
-// address, as machines behind one corporate NAT make, pass a budget of
-// two failures.
-//
-// Requirements: N1; PROTOCOL 4.6
 func TestSuccessfulConnectionsAreNeverThrottled(t *testing.T) {
 	set(t, &failClock, func() time.Time { return time.Unix(1e9, 0) })
 	set(t, &failBurst, 2.0)
@@ -78,8 +66,6 @@ func TestSuccessfulConnectionsAreNeverThrottled(t *testing.T) {
 	}
 }
 
-// charges counts the charges the listener has made, through its test
-// hook, so a test probes only once the server's accounting is done.
 func charges(t *testing.T) *atomic.Int64 {
 	t.Helper()
 	var n atomic.Int64
@@ -87,10 +73,6 @@ func charges(t *testing.T) *atomic.Int64 {
 	return &n
 }
 
-// closedAfter waits until the server has made want charges, then makes
-// exactly one probe, and says whether the server closed it before any TLS
-// work: a connection it serves waits for a hello and is still open when
-// the read times out.
 func closedAfter(t *testing.T, n *atomic.Int64, want int64, addr string) bool {
 	t.Helper()
 	for end := time.Now().Add(5 * time.Second); n.Load() < want; time.Sleep(10 * time.Millisecond) {
@@ -106,12 +88,6 @@ func closedAfter(t *testing.T, n *atomic.Int64, want int64, addr string) bool {
 	return !open(c)
 }
 
-// Several sources fail enough handshakes to empty the global budget: a
-// source never seen is then closed at once, a source a member's handshake
-// completed from still connects, and the stranger connects again once
-// one token has refilled.
-//
-// Requirements: N1; PROTOCOL 4.6
 func TestAnEmptyGlobalFailureBudgetClosesUnfamiliarSourcesButNotKnownMembers(t *testing.T) {
 	start := time.Now()
 	var shift atomic.Int64
@@ -127,26 +103,19 @@ func TestAnEmptyGlobalFailureBudgetClosesUnfamiliarSourcesButNotKnownMembers(t *
 	for _, a := range addrs[:3] {
 		junk(t, a)
 	}
-	junk(t, addrs[3]) // a known source fails at zero: the balance is not overdrawn
+	junk(t, addrs[3])
 	if !closedAfter(t, n, 4, addrs[4]) {
 		t.Fatal("a source never seen was not closed with the global budget spent")
 	}
 	if !served(t, addrs[3], id) {
 		t.Fatal("a source a member connected from was refused with the global budget spent")
 	}
-	shift.Add(int64(1100 * time.Millisecond)) // one token refilled, none owed
+	shift.Add(int64(1100 * time.Millisecond))
 	if !served(t, addrs[4], id) {
 		t.Fatal("the unfamiliar source was still refused after a token refilled")
 	}
 }
 
-// Failures spend the budgets of an IPv6 /64, its /56 and its /48, the
-// larger two at two and four times the burst. When the table is full a
-// bucket holding debt is kept, so it cannot be refreshed by more
-// failures, and a known member's own /64 is not held to the /56's budget
-// that a neighbour spent.
-//
-// Requirements: N1; PROTOCOL 4.6
 func TestAPartlySpentIPv6BucketSurvivesAFullTableAndKnownMembersSkipTheAggregates(t *testing.T) {
 	start := time.Now()
 	set(t, &failClock, func() time.Time { return start })
@@ -161,7 +130,7 @@ func TestAPartlySpentIPv6BucketSurvivesAFullTableAndKnownMembersSkipTheAggregate
 	for i := 0; i < 3; i++ {
 		l.failed(conn(known))
 	}
-	l.failed(conn(neighbour)) // the table is full: eviction runs
+	l.failed(conn(neighbour))
 	g56 := conn(known).srcs[1].key
 	if b := l.failSrc[g56]; b == nil || b.tokens != 4 {
 		t.Fatalf("the /56 bucket after four failures = %+v, want 4 of 8 tokens kept", b)
@@ -178,10 +147,6 @@ func TestAPartlySpentIPv6BucketSurvivesAFullTableAndKnownMembersSkipTheAggregate
 	}
 }
 
-// A client that completes TLS but fails the session proof is charged: the
-// next connection from its address is closed before any TLS work.
-//
-// Requirements: N1; PROTOCOL 4.6
 func TestAFailedSessionProofIsChargedAndTheNextAttemptNeverReachesTLS(t *testing.T) {
 	set(t, &failClock, time.Now)
 	set(t, &failBurst, 1.0)
@@ -210,10 +175,6 @@ func TestAFailedSessionProofIsChargedAndTheNextAttemptNeverReachesTLS(t *testing
 	}
 }
 
-// A handshake that proves the key of a machine in no room here is charged
-// like a failure, also when it completes: strangers cannot loop them.
-//
-// Requirements: N1; PROTOCOL 4.6
 func TestStrangerHandshakesAreChargedToTheSourceBudget(t *testing.T) {
 	set(t, &failClock, time.Now)
 	set(t, &failBurst, 2.0)

@@ -11,11 +11,10 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// Requirements: A1
 func TestWhoamiSaysHowToWaitForMailPerHarness(t *testing.T) {
 	c := startDaemon(t)
 	for _, h := range []string{"claude", "codex", "agy", "opencode", "hermes", "pi", ""} {
-		cs := connectAs(t, c, h, "api work") // registered as api-work
+		cs := connectAs(t, c, h, "api work")
 		var who map[string]any
 		if err := json.Unmarshal([]byte(ok(t, cs, "whoami", nil)), &who); err != nil {
 			t.Fatal(err)
@@ -59,8 +58,6 @@ func TestWhoamiSaysHowToWaitForMailPerHarness(t *testing.T) {
 	}
 }
 
-// A filtered wait can be open while the agent has unread mail. Its
-// presence says nothing about another label, or the adapter's reach.
 func TestWhoamiReflectsOnlyThisAgentsOpenWait(t *testing.T) {
 	c := startDaemon(t)
 	createRoom(t, c, "team")
@@ -120,8 +117,6 @@ func TestWhoamiReflectsOnlyThisAgentsOpenWait(t *testing.T) {
 	}
 }
 
-// A filtered wait in a quiet room does not explain unread mail in
-// another room. Older daemons may only report the listening flag.
 func TestWakeHintChecksUnreadAndFiltersInTheSameRoom(t *testing.T) {
 	st := node.AgentIdentity{Listening: true, Rooms: []node.IdentityRoom{
 		{Wait: "filtered"}, {Wait: "unfiltered", Unread: 2}, {Unread: 1},
@@ -138,7 +133,6 @@ func TestWakeHintChecksUnreadAndFiltersInTheSameRoom(t *testing.T) {
 	}
 }
 
-// A successful notification consumes the wake, not the unread mail.
 func TestWhoamiPromptsForPreviouslyReportedUnreadMail(t *testing.T) {
 	c := startDaemon(t)
 	createRoom(t, c, "team")

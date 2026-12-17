@@ -9,7 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Requirements: T3
 func TestIdleResumeLeavesDroppedAddressesOut(t *testing.T) {
 	ctx := t.Context()
 	clock := lclock()
@@ -35,7 +34,7 @@ func TestIdleResumeLeavesDroppedAddressesOut(t *testing.T) {
 		t.Fatalf("accept: %+v %v", o, err)
 	}
 	exchange := &Exchange{r: b.r, book: s.book}
-	exchange.keepBook() // the scheduler has not seen membership yet
+	exchange.keepBook()
 	wantOutcome(t, resume(), JoinStateAccepted, "")
 	if s.book.canDial(a.id) {
 		t.Fatal("pending poll restored a nonmember")

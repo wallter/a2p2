@@ -10,9 +10,6 @@ import (
 	"testing"
 )
 
-// The node id is the first 32 bytes of SHA-384 over the domain, a zero
-// byte and both public keys, worked out here apart from NodeID.
-// Requirements: PROTOCOL section 0, D75
 func TestANodeIdIsTheHashOfBothPublicKeys(t *testing.T) {
 	pub := keyA.Public()
 	ml, ec := pub.MLDSABytes(), pub.P384Bytes()
@@ -25,7 +22,7 @@ func TestANodeIdIsTheHashOfBothPublicKeys(t *testing.T) {
 	if keyA.NodeID() != want || pub.NodeID() != want || !ValidNode(want) {
 		t.Fatalf("node id %s, want %s", keyA.NodeID(), want)
 	}
-	// Either half alone changes the id.
+
 	other := keyB.Public()
 	if keyA.NodeID() == nodeIDOf(append(append([]byte(nil), ml...), other.P384Bytes()...)) {
 		t.Fatal("the P-384 half is not bound")
@@ -35,7 +32,6 @@ func TestANodeIdIsTheHashOfBothPublicKeys(t *testing.T) {
 	}
 }
 
-// A stored private key gives back the same key and node id.
 func TestAPrivateKeyRoundTripsThroughItsBytes(t *testing.T) {
 	k, err := GenerateKey()
 	if err != nil {
@@ -61,8 +57,6 @@ func TestAPrivateKeyRoundTripsThroughItsBytes(t *testing.T) {
 	}
 }
 
-// Both halves are checked and both must hold (D75, owner decision 1).
-// Requirements: PROTOCOL section 2 G1
 func TestARecordWithAGoodMLDSAHalfAndABadP384HalfIsRefused(t *testing.T) {
 	r := mustRecord(keyA, RecordFields{Room: vRoom, Epoch: vEpoch, Seq: 1, Kind: KindMessage, Agent: "claude", Created: vCreated, Text: "hi"})
 	if err := r.VerifySignature(testKeys()); err != nil {
@@ -82,7 +76,7 @@ func TestARecordWithAGoodMLDSAHalfAndABadP384HalfIsRefused(t *testing.T) {
 			t.Errorf("a bad %s in the P-384 half passed", name)
 		}
 	}
-	// A P-384 half of zeros, and of r and s equal to the curve order.
+
 	zeros := append(sig[:MLDSASignatureSize:MLDSASignatureSize], make([]byte, P384SignatureSize)...)
 	n := keyA.ec.Curve.Params().N
 	order := append(sig[:MLDSASignatureSize:MLDSASignatureSize], append(n.FillBytes(make([]byte, 48)), n.FillBytes(make([]byte, 48))...)...)
@@ -108,7 +102,7 @@ func TestARecordWithABadMLDSAHalfAndAGoodP384HalfIsRefused(t *testing.T) {
 	if RefusalCode(bad.VerifySignature(testKeys())) != CodeBadSignature {
 		t.Fatal("a bad ML-DSA half passed")
 	}
-	// An ML-DSA half made under another domain (an entry's) is refused.
+
 	other, err := keyA.sign(entryDomain, r.Header())
 	if err != nil {
 		t.Fatal(err)
@@ -120,9 +114,6 @@ func TestARecordWithABadMLDSAHalfAndAGoodP384HalfIsRefused(t *testing.T) {
 	}
 }
 
-// A key is used for a node only if it hashes to that node id: in an
-// entry, and when a lookup hands back another node's key.
-// Requirements: PROTOCOL sections 2 and 3, D75
 func TestAKeyThatDoesNotHashToItsNodeIdIsRefused(t *testing.T) {
 	ec := mustEntry(keyA, EntryFields{Room: vRoom, Seq: 1, Kind: EntryCreate, Label: "x", Created: vCreated})
 	ea := mustEntry(keyA, EntryFields{Room: vRoom, Seq: 2, Prev: ec.ID(), Parents: []string{ec.ID()}, Kind: EntryAdd,
@@ -134,12 +125,12 @@ func TestAKeyThatDoesNotHashToItsNodeIdIsRefused(t *testing.T) {
 	if _, err := ParseEntry([]byte(signWireIn(entryDomain, keyA, h, nil))); RefusalCode(err) != CodeBadField {
 		t.Fatalf("add with another key: %v", err)
 	}
-	// A create whose key is not its author's.
+
 	hc := bytes.Replace(ec.Header(), []byte(b64(keyA.Public().Bytes())), []byte(b64(keyB.Public().Bytes())), 1)
 	if _, err := ParseEntry([]byte(signWireIn(entryDomain, keyA, hc, nil))); RefusalCode(err) != CodeBadField {
 		t.Fatalf("create with another key: %v", err)
 	}
-	// A lookup that answers with B's key for A.
+
 	r := mustRecord(keyA, RecordFields{Room: vRoom, Epoch: vEpoch, Seq: 1, Kind: KindMessage, Agent: "claude", Created: vCreated, Text: "hi"})
 	liar := func(string) *PublicKey { return keyB.Public() }
 	if RefusalCode(r.VerifySignature(liar)) != CodeBadSignature {
@@ -147,8 +138,6 @@ func TestAKeyThatDoesNotHashToItsNodeIdIsRefused(t *testing.T) {
 	}
 }
 
-// A record or entry whose author's key no one gave is refused
-// unknown_key, not bad_signature.
 func TestASignatureByAnUnknownKeyIsRefusedUnknownKey(t *testing.T) {
 	r := mustRecord(keyA, RecordFields{Room: vRoom, Epoch: vEpoch, Seq: 1, Kind: KindMessage, Agent: "claude", Created: vCreated, Text: "hi"})
 	if RefusalCode(r.VerifySignature(KeySet{}.Lookup)) != CodeUnknownKey || RefusalCode(r.VerifySignature(nil)) != CodeUnknownKey {
@@ -157,15 +146,13 @@ func TestASignatureByAnUnknownKeyIsRefusedUnknownKey(t *testing.T) {
 	if _, err := r.Verified(nil); RefusalCode(err) != CodeUnknownKey {
 		t.Fatal("Verified with no keys")
 	}
-	// A create entry needs no lookup: it carries its own key.
+
 	ec := mustEntry(keyA, EntryFields{Room: vRoom, Seq: 1, Kind: EntryCreate, Label: "x", Created: vCreated})
 	if _, err := ec.Verified(nil); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 }
 
-// The message the two halves sign is RFC 10073's M' for
-// MLDSA87-ECDSA-P384-SHA512, with the a2p2 domain as its context.
 func TestTheCompositeMessageIsTheRFC10073Representative(t *testing.T) {
 	m := compositeMessage("a2p2 record v3", []byte("abc"))
 	prefix, _ := hex.DecodeString("436F6D706F73697465416C676F726974686D5369676E61747572657332303235")
@@ -205,10 +192,6 @@ func BenchmarkParsePublicKey(b *testing.B) {
 	}
 }
 
-// r and s are range-checked (1 ≤ r, s < n) before ECDSA verification, so
-// a P-384 half outside the group is refused by a2p2 itself, whatever the
-// library would do with it.
-// Requirements: PROTOCOL section 2 G1
 func TestAP384ScalarOutsideOneToNIsOutOfRange(t *testing.T) {
 	n := p384N
 	for name, c := range map[string]struct {

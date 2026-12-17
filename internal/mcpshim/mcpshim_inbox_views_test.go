@@ -8,8 +8,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// [D76] inbox answers one view per call; options a view would ignore are
-// refused rather than dropped, and a refusal keeps the call's seen token.
 func TestInboxRefusesConflictingViewsAndIgnoredOptions(t *testing.T) {
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
@@ -48,13 +46,12 @@ func TestInboxRefusesConflictingViewsAndIgnoredOptions(t *testing.T) {
 			t.Errorf("%s: err=%v %s", name, isErr, s)
 		}
 	}
-	// None of the refusals used up the token.
+
 	if q, _ := readHeld(t, a, p.Seen); q.Confirmed != 1 {
 		t.Fatalf("the token after refused calls: %+v", q)
 	}
 }
 
-// The combinations that were valid stay valid.
 func TestInboxValidViewCombinationsStillWork(t *testing.T) {
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
@@ -81,8 +78,6 @@ func TestInboxValidViewCombinationsStillWork(t *testing.T) {
 
 func localapiSend(text string) localapi.SendReq { return localapi.SendReq{Text: text} }
 
-// A thread ID determines its room. Refuse a second selector before
-// consuming a token or applying a level to the supplied room.
 func TestThreadRoomConflictPreservesPageAndLevel(t *testing.T) {
 	c := startDaemon(t)
 	reader := connect(t, c, "reader")

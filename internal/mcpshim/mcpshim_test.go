@@ -26,24 +26,18 @@ import (
 
 var update = flag.Bool("update", false, "refresh testdata/tools.json and the protocol JSON block")
 
-// startDaemon runs a real daemon in a temporary home (networking off) and
-// returns a client for its socket. The socket path stays short.
 func startDaemon(t *testing.T) *localapi.Client {
 	t.Helper()
 	c, _ := startDaemonHome(t)
 	return c
 }
 
-// startDaemonHome is startDaemon that also returns the home; it waits for
-// the daemon's readiness barrier, not for a poll to succeed.
 func startDaemonHome(t *testing.T) (*localapi.Client, string) {
 	t.Helper()
 	d := newTestDaemon(t, "testbox")
 	return d.c, d.home
 }
 
-// testDaemon keeps one disposable home and client across restarts.
-// Networking is off unless newNetDaemon explicitly enables it.
 type testDaemon struct {
 	t      *testing.T
 	home   string
@@ -112,13 +106,11 @@ func (d *testDaemon) restart() {
 	d.start()
 }
 
-// connect returns an MCP client session for a new agent with the given label.
 func connect(t *testing.T, c *localapi.Client, label string) *mcp.ClientSession {
 	t.Helper()
 	return serveTest(t, newShim(c, "test", label, "/work/"+label).server("v0"))
 }
 
-// connectStarted uses the same early registration as the stdio launcher.
 func connectStarted(t *testing.T, c *localapi.Client, label, lead string) *mcp.ClientSession {
 	t.Helper()
 	sh := newShim(c, "test", label, "/work/"+label)
@@ -141,14 +133,8 @@ func serveTest(t *testing.T, srv *mcp.Server) *mcp.ClientSession {
 	return cs
 }
 
-// lastSeen is, by session, the seen token of its last inbox result not
-// yet passed back (D76).
 var lastSeen sync.Map
 
-// call calls tool as a model that reads every result to its end would:
-// an inbox call carries the seen of the session's last inbox result, so
-// that page is confirmed. A test that passes "seen" itself ("" for none)
-// handles its tokens: call neither adds one nor keeps the result's.
 func call(t *testing.T, cs *mcp.ClientSession, tool string, args map[string]any) (string, bool) {
 	t.Helper()
 	_, given := args["seen"]
@@ -189,7 +175,6 @@ func ok(t *testing.T, cs *mcp.ClientSession, tool string, args map[string]any) s
 	return s
 }
 
-// result is the JSON object every tool returns.
 type result struct {
 	ID            string           `json:"id"`
 	Room          string           `json:"room"`
@@ -246,8 +231,6 @@ func agentID(t *testing.T, cs *mcp.ClientSession) string {
 
 const toolProtocol = "../../docs/protocol/06a-golden-file.md"
 
-// Only replace a single fenced JSON array. Refuse to overwrite prose if
-// someone moves a fence or adds a second example.
 func withToolBlock(doc, tools []byte) ([]byte, error) {
 	fence := []byte("\n```json\n")
 	prefix, rest, ok := bytes.Cut(doc, fence)
@@ -279,8 +262,6 @@ func TestToolBlockPreservesProtocolProse(t *testing.T) {
 	}
 }
 
-// rawTransport records the results a client reads, as the server wrote
-// them: the SDK's own decoding would write default hints back.
 type rawTransport struct {
 	mcp.Transport
 	mu      sync.Mutex
@@ -307,7 +288,6 @@ func (c rawConn) Read(ctx context.Context) (jsonrpc.Message, error) {
 	return m, err
 }
 
-// toolsOnTheWire lists the tools and returns them as the server sent them.
 func toolsOnTheWire(t *testing.T, c *localapi.Client, harness string) []map[string]any {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -382,8 +362,6 @@ func TestToolsGolden(t *testing.T) {
 	}
 }
 
-// A2 uses compact bytes divided by four, rounded up. Exercise the
-// actual descriptions, including Claude's longer wait_seconds value.
 func TestToolDefinitionsFitTheTokenBudget(t *testing.T) {
 	t.Setenv(envClaudeToolTimeout, "")
 	c := startDaemon(t)
@@ -399,9 +377,6 @@ func TestToolDefinitionsFitTheTokenBudget(t *testing.T) {
 	}
 }
 
-// The initialize result carries the server instructions, at most 300
-// bytes, with the key phrases, and PROTOCOL section 6 quotes the same text.
-// server/discover is not checked here.
 func TestServerInstructions(t *testing.T) {
 	cs := connect(t, startDaemon(t), "alice")
 	got := cs.InitializeResult().Instructions
@@ -445,7 +420,7 @@ func TestSendInboxReplyAckThroughTheDaemon(t *testing.T) {
 	if s := ok(t, b, "inbox", nil); !isEmpty(t, s) {
 		t.Fatalf("second read: %s", s)
 	}
-	// reply: room, thread and recipient filled in, and the original handled
+
 	out = ok(t, b, "reply", map[string]any{"id": id, "text": "pong"})
 	if r := parse(t, out); !strings.HasPrefix(r.HandledReport, "sent") || len(r.To) != 1 || r.To[0] != alice ||
 		r.RoomLabel != "local" {
@@ -460,7 +435,7 @@ func TestSendInboxReplyAckThroughTheDaemon(t *testing.T) {
 	if err := c.Call(context.Background(), "trace", localapi.IDReq{ID: id}, &tr); err != nil || len(tr.Handled) != 1 || tr.Handled[0].Agent != bob {
 		t.Fatalf("trace = %+v %v", tr, err)
 	}
-	// ack: only an addressee who was shown the text
+
 	ok(t, a, "ack", map[string]any{"id": rid})
 	if _, isErr := call(t, b, "ack", map[string]any{"id": rid}); !isErr {
 		t.Fatal("the author of a reply acknowledged it")
@@ -468,7 +443,7 @@ func TestSendInboxReplyAckThroughTheDaemon(t *testing.T) {
 	if _, isErr := call(t, a, "ack", map[string]any{"id": strings.Repeat("0", 32)}); !isErr {
 		t.Fatal("ack of unknown id should fail")
 	}
-	// thread view marks nothing
+
 	ok(t, a, "send", map[string]any{"text": "unread one"})
 	th := parseEntries(t, ok(t, b, "inbox", map[string]any{"thread": id}))
 	if len(th) != 2 {
@@ -477,7 +452,7 @@ func TestSendInboxReplyAckThroughTheDaemon(t *testing.T) {
 	if es := parseEntries(t, ok(t, b, "inbox", nil)); len(es) != 1 || es[0].Text != "unread one" {
 		t.Fatalf("thread marked something seen: %+v", es)
 	}
-	// replace and withdraw
+
 	ok(t, a, "send", map[string]any{"replaces": id, "text": "hello again"})
 	if es := parseEntries(t, ok(t, b, "inbox", nil)); len(es) != 1 || es[0].Kind != "replaced" || es[0].Text != "hello again" {
 		t.Fatalf("replaced = %+v", es)
@@ -544,7 +519,7 @@ func TestToolErrors(t *testing.T) {
 	if _, isErr := call(t, a, "send", map[string]any{"text": "x", "to": []string{"bob@ffffffff"}}); !isErr {
 		t.Fatal("unknown addressee accepted")
 	}
-	// daemon gone: tool error, no crash
+
 	dead := newShim(localapi.NewClient("/nonexistent.sock"), "h", "l", "").server("v")
 	ct, st := mcp.NewInMemoryTransports()
 	go dead.Run(context.Background(), st)
@@ -618,7 +593,6 @@ func TestPeersAndWhoami(t *testing.T) {
 	}
 }
 
-// Every tool's result is one JSON object (errors are plain text).
 func TestEveryToolResultIsAJSONObject(t *testing.T) {
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
@@ -646,8 +620,6 @@ func TestEveryToolResultIsAJSONObject(t *testing.T) {
 	}
 }
 
-// Item 1 of the product round: ack refusals say why, in terms an agent can
-// act on, and the rule (D5) is unchanged.
 func TestAckRefusalsSayWhy(t *testing.T) {
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
@@ -669,7 +641,7 @@ func TestAckRefusalsSayWhy(t *testing.T) {
 			t.Errorf("ack %s: %v %q, want %q", x.id, isErr, s, x.reason)
 		}
 	}
-	// Reading the thread showed the text: it counts (D-reading).
+
 	parseEntries(t, ok(t, b, "inbox", map[string]any{"thread": direct}))
 	first := parse(t, ok(t, b, "ack", map[string]any{"id": direct}))
 	var again struct {
@@ -683,8 +655,6 @@ func TestAckRefusalsSayWhy(t *testing.T) {
 	_ = alice
 }
 
-// Addition (a): ack after reply is not an error. reply already reported the
-// original handled; the agent's ack then succeeds and names that report.
 func TestAckAfterReplySucceedsAndSaysItWasAlreadyReported(t *testing.T) {
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
@@ -706,15 +676,12 @@ func TestAckAfterReplySucceedsAndSaysItWasAlreadyReported(t *testing.T) {
 	if r2 := parse(t, ok(t, b, "reply", map[string]any{"id": id, "text": "and more"})); !strings.HasPrefix(r2.HandledReport, "sent before") {
 		t.Fatalf("second reply = %+v", r2)
 	}
-	// The other refusals stay refusals.
+
 	if _, isErr := call(t, a, "ack", map[string]any{"id": id}); !isErr {
 		t.Fatal("the author's ack was accepted")
 	}
 }
 
-// Item 2: reply says whom it addressed, the room by label and whether a
-// handled report went; it can name recipients (D10 "unless the sender
-// says otherwise").
 func TestReplySaysWhatItDidAndCanNameRecipients(t *testing.T) {
 	c := startDaemon(t)
 	a, b, k := connect(t, c, "alice"), connect(t, c, "bob"), connect(t, c, "carol")
@@ -740,9 +707,6 @@ func TestReplySaysWhatItDidAndCanNameRecipients(t *testing.T) {
 	}
 }
 
-// Item 5: human is an addressee: the person at this machine.
-// Results are compact: an inbox entry repeats no field and carries no
-// default; the shim still confirms the exact entry and version shown.
 func TestInboxEntriesAreCompact(t *testing.T) {
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
@@ -763,7 +727,7 @@ func TestInboxEntriesAreCompact(t *testing.T) {
 			t.Errorf("entry has %s: %s", k, out)
 		}
 	}
-	if strings.Count(out, id) != 1 || strings.Contains(out, "\n ") || len(out) > 452 { // 400 at v2; +32 for v3 ids, +20 for the seen token (D76)
+	if strings.Count(out, id) != 1 || strings.Contains(out, "\n ") || len(out) > 452 {
 		t.Errorf("%d bytes: %s", len(out), out)
 	}
 	t.Logf("one entry: %d bytes", len(out))
@@ -772,7 +736,6 @@ func TestInboxEntriesAreCompact(t *testing.T) {
 	}
 }
 
-// A newcomer reads what came before it with recent, which marks nothing.
 func TestInboxRecentShowsTheRoomsLastMessagesAndMarksNothing(t *testing.T) {
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
@@ -796,7 +759,7 @@ func TestInboxRecentShowsTheRoomsLastMessagesAndMarksNothing(t *testing.T) {
 	if es := parseEntries(t, ok(t, b, "inbox", nil)); len(es) != 1 || es[0].Text != "four" {
 		t.Fatalf("recent marked something seen: %+v", es)
 	}
-	// D107: recent over its cap is taken as the cap, not refused.
+
 	for i := range maxRecent {
 		ok(t, a, "send", map[string]any{"text": fmt.Sprintf("more %d", i)})
 	}
@@ -816,8 +779,6 @@ func TestHumanIsAnAddressee(t *testing.T) {
 	}
 }
 
-// peers lists each local agent with the time a call last named it (D77),
-// and a session that only calls peers has one.
 func TestPeersShowsEachLocalAgentsLastActive(t *testing.T) {
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
@@ -838,11 +799,10 @@ func TestPeersShowsEachLocalAgentsLastActive(t *testing.T) {
 	}
 }
 
-// D117: peers marks a local agent listening while an inbox wait is open for it.
 func TestPeersMarksALocalAgentListeningWhileItsInboxWaitIsOpen(t *testing.T) {
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
-	ok(t, a, "peers", nil) // registers the session
+	ok(t, a, "peers", nil)
 	var st localapi.Status
 	if err := c.Call(context.Background(), "status", nil, &st); err != nil {
 		t.Fatal(err)
@@ -888,7 +848,6 @@ func TestPeersMarksALocalAgentListeningWhileItsInboxWaitIsOpen(t *testing.T) {
 	}
 }
 
-// Hints nested inside a schema or metadata are ordinary user-defined keys.
 func TestToolListOmitsOnlyDefaultHints(t *testing.T) {
 	const input = `{
 		"_meta":{"readOnlyHint":false},"nextCursor":"more",
@@ -913,7 +872,7 @@ func TestToolListOmitsOnlyDefaultHints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Compare decoded objects so field ordering is irrelevant.
+
 	var expected, actual map[string]any
 	if err := json.Unmarshal(before, &expected); err != nil {
 		t.Fatal(err)

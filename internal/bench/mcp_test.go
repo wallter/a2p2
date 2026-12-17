@@ -16,8 +16,6 @@ import (
 	"github.com/wallter/a2p2/internal/localapi"
 )
 
-// shim is one real `a2p2 mcp` process, driven over its stdin and stdout
-// as a harness drives it.
 type shim struct {
 	cs *mcp.ClientSession
 }
@@ -55,8 +53,6 @@ func (s *shim) tool(name string, args map[string]any) (string, error) {
 	return out, nil
 }
 
-// M4: send and inbox through the real MCP shim process, on new daemons
-// every m1Chunk sends of each phase, as M1, so the history matches M1's.
 func TestM4MCPShim(t *testing.T) {
 	n := scaled(3000, 300)
 	var a m4acc
@@ -79,14 +75,14 @@ func m4Chunk(t *testing.T, n int, a *m4acc) {
 	p := startDaemon(t, "m4")
 	defer func() { p.stop(); p.home = "" }()
 	sa, sb := startShim(t, p, "alice"), startShim(t, p, "bob")
-	bob := p.agent("bob") // the same label the shim registered: its id
-	// warm
+	bob := p.agent("bob")
+
 	for i := 0; i < 20; i++ {
 		if _, err := sa.tool("send", map[string]any{"text": "warm"}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	// send through the shim, serial
+
 	start := time.Now()
 	for i := 0; i < n; i++ {
 		t0 := time.Now()
@@ -96,7 +92,7 @@ func m4Chunk(t *testing.T, n int, a *m4acc) {
 		a.send.add(time.Since(t0))
 	}
 	a.sendEl += time.Since(start)
-	// the cheapest tool: whoami (register is cached; level and unread)
+
 	start = time.Now()
 	for i := 0; i < n/3; i++ {
 		t0 := time.Now()
@@ -106,8 +102,7 @@ func m4Chunk(t *testing.T, n int, a *m4acc) {
 		a.who.add(time.Since(t0))
 	}
 	a.whoEl += time.Since(start)
-	// send to visible: alice's send tool, bob's waiting inbox tool (which
-	// also confirms seen inside the same tool call)
+
 	type vis struct {
 		ids []string
 		at  time.Time
@@ -117,7 +112,7 @@ func m4Chunk(t *testing.T, n int, a *m4acc) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		seen := "" // D76: the page is confirmed by passing its seen back
+		seen := ""
 		for {
 			select {
 			case <-stop:

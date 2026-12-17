@@ -1,11 +1,5 @@
 package web
 
-// "For you": a reply to the person (a message with a parent and no
-// choices) is drawn apart from the messages that ask, and clearing it does
-// what "Mark handled without replying" does for a question (D101). The
-// page's script runs in node against the real handler
-// (testdata/page_harness.js, foryouScenario).
-
 import (
 	"encoding/json"
 	"slices"
@@ -18,11 +12,10 @@ import (
 
 type foryouSpec struct {
 	Foryou bool `json:"foryou"`
-	// Clear presses "Clear all". Pause holds the first handled report, so
-	// the test can send another reply while the press is under way.
+
 	Clear bool `json:"clear,omitempty"`
 	Pause bool `json:"pause,omitempty"`
-	// See foryouScenario and fetch in page_harness.js.
+
 	Twice         bool   `json:"twice,omitempty"`
 	Row           string `json:"row,omitempty"`
 	Retry         bool   `json:"retry,omitempty"`
@@ -59,9 +52,6 @@ type foryouResult struct {
 	} `json:"foryou"`
 }
 
-// foryouRun runs the page over the room and returns what its "For you"
-// list shows. onPause, when the spec pauses, runs while the first handled
-// report is held.
 func foryouRun(t *testing.T, e *env, spec foryouSpec, onPause func()) foryouResult {
 	t.Helper()
 	spec.Foryou = true
@@ -90,17 +80,11 @@ func asksReplies(t *testing.T, e *env) asksRepliesState {
 	return st
 }
 
-// replies lists the page's "replies", its "For you" list, as the daemon
-// gives them.
 func (e *env) replies(t *testing.T) []localapi.Entry {
 	t.Helper()
 	return asksReplies(t, e).Replies
 }
 
-// foryouEnv is a machine with an agent alice, a question addressed to the
-// person, two replies addressed to the person (answers to the person's own
-// message, with no choices), and a request to approve. It returns the
-// machine, alice, and the message the replies answer.
 func foryouEnv(t *testing.T) (*env, string, string) {
 	t.Helper()
 	e, alice := setupFiles(t)
@@ -120,8 +104,6 @@ func foryouEnv(t *testing.T) (*env, string, string) {
 	return e, alice, h.ID
 }
 
-// The state keeps the messages that ask and the person's replies apart,
-// and both keys are arrays even when nothing waits.
 func TestStateKeepsTheAsksAndTheRepliesApart(t *testing.T) {
 	e := setup(t)
 	alice := e.agent(t, "alice")
@@ -161,9 +143,6 @@ func TestStateKeepsTheAsksAndTheRepliesApart(t *testing.T) {
 	}
 }
 
-// A reply to the person waits under "For you", newest first, with who and
-// where as a question card draws it and its text shown as text; it is not
-// one of the messages that ask.
 func TestAReplyToThePersonIsDrawnUnderForYouAndNotAsAQuestionCard(t *testing.T) {
 	e, _, _ := foryouEnv(t)
 	if qs := e.questions(t); len(qs) != 1 || qs[0].Text != "Ship it?" {
@@ -188,9 +167,6 @@ func TestAReplyToThePersonIsDrawnUnderForYouAndNotAsAQuestionCard(t *testing.T) 
 	}
 }
 
-// "Clear all" confirms the replies drawn at the press seen and reports
-// them handled, by the path a question's own button takes, and decides no
-// request and touches no question.
 func TestClearAllForYouHandlesTheDrawnRepliesAndNoQuestion(t *testing.T) {
 	e, _, _ := foryouEnv(t)
 	rs := e.replies(t)
@@ -238,8 +214,6 @@ func TestClearAllForYouHandlesTheDrawnRepliesAndNoQuestion(t *testing.T) {
 	}
 }
 
-// A reply that arrives while the press is under way is not drawn at the
-// press, so it is not cleared and stays listed.
 func TestClearAllForYouLeavesAReplyThatArrivesAfterThePress(t *testing.T) {
 	e, alice, parent := foryouEnv(t)
 	n := foryouRun(t, e, foryouSpec{Clear: true, Pause: true}, func() {
@@ -262,13 +236,10 @@ func TestClearAllForYouLeavesAReplyThatArrivesAfterThePress(t *testing.T) {
 	}
 }
 
-// A reply that changes while the press is under way is left: one with a new
-// version, and one that became a question at the same version (its parent
-// arrived and does not fit).
 func TestClearAllForYouLeavesAReplyThatChangesAfterThePress(t *testing.T) {
 	for _, asks := range []bool{false, true} {
 		e, alice, _ := foryouEnv(t)
-		rs := e.replies(t) // oldest first; the page clears the newest first
+		rs := e.replies(t)
 		later := rs[0]
 		spec := foryouSpec{Clear: true, Pause: true, RefreshPaused: true}
 		if asks {
@@ -293,7 +264,6 @@ func TestClearAllForYouLeavesAReplyThatChangesAfterThePress(t *testing.T) {
 	}
 }
 
-// A second press before the first ends starts no second batch.
 func TestClearAllForYouPressedTwiceRunsOnce(t *testing.T) {
 	e, _, _ := foryouEnv(t)
 	n := foryouRun(t, e, foryouSpec{Clear: true, Twice: true}, nil).Foryou
@@ -302,8 +272,6 @@ func TestClearAllForYouPressedTwiceRunsOnce(t *testing.T) {
 	}
 }
 
-// One row's Clear whose report is lost keeps a retry for the version drawn,
-// and touches no other reply.
 func TestClearOfOneReplyIsRetriedForTheVersionDrawn(t *testing.T) {
 	e, _, _ := foryouEnv(t)
 	rs := e.replies(t)
@@ -319,8 +287,6 @@ func TestClearOfOneReplyIsRetriedForTheVersionDrawn(t *testing.T) {
 	}
 }
 
-// Show opens the reply's thread, and what is held around the reply when the
-// thread's first message is not here yet.
 func TestShowOpensTheReplyWithAndWithoutItsThread(t *testing.T) {
 	for _, missing := range []bool{false, true} {
 		e, _, parent := foryouEnv(t)

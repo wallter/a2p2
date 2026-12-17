@@ -10,7 +10,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// Requirements: A1
 func TestBriefStatusMatchesFullWithoutReadingStore(t *testing.T) {
 	a, _ := newPair(t)
 	ctx := t.Context()
@@ -19,7 +18,7 @@ func TestBriefStatusMatchesFullWithoutReadingStore(t *testing.T) {
 	if err != nil || len(full.Rooms) == 0 {
 		t.Fatalf("full status: %+v, %v", full, err)
 	}
-	// Older API 2 daemons ignore the new request field.
+
 	var legacy BriefStatus
 	if err := json.Unmarshal(raw, &legacy); err != nil {
 		t.Fatal(err)
@@ -39,8 +38,6 @@ func TestBriefStatusMatchesFullWithoutReadingStore(t *testing.T) {
 	t.Logf("full %d bytes, brief %d bytes", len(raw), len(reply))
 }
 
-// Measure the daemon connection check over its socket, including the
-// response body read. The client does not decode either reply.
 func BenchmarkStatusProbe(b *testing.B) {
 	a, _ := newPair(b)
 	ctx := b.Context()
@@ -65,7 +62,6 @@ func BenchmarkStatusProbe(b *testing.B) {
 	}
 }
 
-// Requirements: A1
 func TestPeerStatusMatchesRecentAgents(t *testing.T) {
 	a, _ := newPair(t)
 	ctx := t.Context()
@@ -118,7 +114,6 @@ func BenchmarkPeerStatus(b *testing.B) {
 	}
 }
 
-// Requirements: A1
 func TestRegistrationFeaturesAreOptInAndMatchStatus(t *testing.T) {
 	a, _ := newPair(t)
 	ctx := t.Context()
@@ -137,7 +132,6 @@ func TestRegistrationFeaturesAreOptInAndMatchStatus(t *testing.T) {
 	}
 }
 
-// Requirements: I1
 func TestStatusSamplesOpenFilesOnlyOnRequest(t *testing.T) {
 	a, _ := newPair(t)
 	plain := call[map[string]json.RawMessage](t, a.c, "status", StatusReq{})

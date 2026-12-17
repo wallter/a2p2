@@ -2,9 +2,6 @@ package main
 
 import "testing"
 
-// TestARefusalsCommandLineCannotCarryShellSyntax: the command line a
-// refusal asks the person to run is pasted into a shell, and its words can
-// come from the caller, so each word that is not plain is single-quoted.
 func TestARefusalsCommandLineCannotCarryShellSyntax(t *testing.T) {
 	for _, c := range []struct {
 		words []string

@@ -10,7 +10,6 @@ import (
 	"github.com/wallter/a2p2/internal/localapi"
 )
 
-// These events stop before the daemon call, isolating hook input costs.
 func BenchmarkHookInput(b *testing.B) {
 	const wake = `{"cwd":"/work/proj","prompt":"` + WakePrompt + `"}`
 	const item = `{"kind":"text","index":123,"value":"some harness metadata"}`

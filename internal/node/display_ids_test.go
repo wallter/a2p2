@@ -9,8 +9,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// A room published since the caller listed rooms can make a short ID
-// ambiguous, even when the display only lists the local room.
 func TestDisplayIDsFollowPublishedMembership(t *testing.T) {
 	other, self, s, room, _ := twinRoom(t)
 	ctx := t.Context()
@@ -19,7 +17,7 @@ func TestDisplayIDsFollowPublishedMembership(t *testing.T) {
 	if len(held) != 1 || held[0].ID != s.local || !x.shared[self.id] || !x.shared[other.id] {
 		t.Fatalf("older list: %v, shared %v", held, x.shared)
 	}
-	// A former writer can share the prefix of both current members.
+
 	third := short(self.id) + strings.Repeat("0", len(self.id)-8)
 	extra := []string{third, "keep"}
 	all, err := s.ids(ctx, extra[:1])

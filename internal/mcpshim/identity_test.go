@@ -1,9 +1,5 @@
 package mcpshim
 
-// Group G of the security review (2026-11-25): what an agent reads says
-// which messages this machine wrote, which "human" is this machine's
-// person and which room is the local one (D65).
-
 import (
 	"context"
 	"encoding/json"
@@ -15,10 +11,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// A member machine posts as human@<its id> and as Human@<its id>. The
-// entries a model reads carry from_this_machine false and person
-// "another machine's person, not yours"; only human written here is
-// "yours". The field is never left out, even when false.
 func TestAHumanOnAnotherMachineIsMarkedAsAnotherMachinesPerson(t *testing.T) {
 	local := "r_" + strings.Repeat("a", 32)
 	es := []localapi.Entry{
@@ -61,10 +53,6 @@ func TestAHumanOnAnotherMachineIsMarkedAsAnotherMachinesPerson(t *testing.T) {
 	}
 }
 
-// The honest case on one machine: messages between local agents, in
-// inbox, a thread, recent and peek, say from_this_machine true; the
-// local room is marked local; ask_human names the exact id the answer
-// comes from, and that answer is marked as this machine's person.
 func TestMessagesOnThisMachineAreMarkedAndAskHumanNamesTheExactAnswerID(t *testing.T) {
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
@@ -112,8 +100,7 @@ func TestMessagesOnThisMachineAreMarkedAndAskHumanNamesTheExactAnswerID(t *testi
 	if err := c.Call(ctx, "status", nil, &st); err != nil {
 		t.Fatal(err)
 	}
-	// answer_from is the person by the full key: it stays the same
-	// whatever machine joins a room later.
+
 	if r.AnswerFrom != "human@"+st.Node || !r.Local || !strings.Contains(out, "reply to "+idOf(t, out)) {
 		t.Fatalf("ask_human = %s, human %s", out, st.Human)
 	}
@@ -134,9 +121,6 @@ func TestMessagesOnThisMachineAreMarkedAndAskHumanNamesTheExactAnswerID(t *testi
 	}
 }
 
-// F42. a2p2 mcp never acts as the person: a server started with the
-// harness name human, in any case, refuses every tool call and Run
-// refuses to start.
 func TestAnMCPServerRefusesThePersonsHarness(t *testing.T) {
 	c := startDaemon(t)
 	for _, h := range []string{"human", "Human"} {
@@ -145,7 +129,7 @@ func TestAnMCPServerRefusesThePersonsHarness(t *testing.T) {
 			t.Errorf("harness %q: whoami %v %s", h, isErr, s)
 		}
 		ctx, cancel := context.WithCancel(context.Background())
-		cancel() // so that a Run that did start returns at once
+		cancel()
 		if err := Run(ctx, c, localapi.BriefStatus{}, h, "", "/w", "", "v0"); err == nil || !strings.Contains(err.Error(), "reserved for the person") {
 			t.Errorf("harness %q: Run: %v", h, err)
 		}
@@ -161,7 +145,6 @@ func TestAnMCPServerRefusesThePersonsHarness(t *testing.T) {
 	}
 }
 
-// connectAs is connect with a harness name of its own.
 func connectAs(t *testing.T, c *localapi.Client, harness, label string) *mcp.ClientSession {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -175,9 +158,6 @@ func connectAs(t *testing.T, c *localapi.Client, harness, label string) *mcp.Cli
 	return cs
 }
 
-// F44. A remote machine can pick any name. peers then shows every
-// machine of a shared name with "#" and its id, this machine included,
-// so a name alone never stands for this machine or a colleague.
 func TestPeersMarksAMachineNameAnotherMachineAlsoUses(t *testing.T) {
 	self, twin, other := strings.Repeat("1a", 32), strings.Repeat("9f", 32), strings.Repeat("3c", 32)
 	st := localapi.Status{Node: self, Name: "tyler-mbp", Rooms: []localapi.Room{{ID: "r_x", Members: []localapi.Member{
@@ -200,8 +180,6 @@ func TestPeersMarksAMachineNameAnotherMachineAlsoUses(t *testing.T) {
 	}
 }
 
-// A room labelled local on another machine is shown with its id in
-// whoami and peers, and only the local room says local.
 func TestWhoamiAndPeersShowOnlyTheLocalRoomAsLocal(t *testing.T) {
 	local, shared := "r_"+strings.Repeat("a", 32), "r_"+strings.Repeat("b", 32)
 	got := shownLabels(localapi.Status{Local: local, Rooms: []localapi.Room{{ID: local, Label: "local"}, {ID: shared, Label: "local"}}})
@@ -213,11 +191,6 @@ func TestWhoamiAndPeersShowOnlyTheLocalRoomAsLocal(t *testing.T) {
 	}
 }
 
-// An author whose key shares this machine's short id: the message as a
-// model reads it is written with the full key, marked id_shared, not from
-// this machine, and its human is another machine's person. The node
-// tests (surface_twin_test.go) show the daemon fills these fields in from
-// two real keys of one short id.
 func TestAnAuthorSharingAShortIDIsMarkedInWhatAModelReads(t *testing.T) {
 	twin := "5341807a" + strings.Repeat("0", 56)
 	out, err := jsonOut(localapi.ToolView([]localapi.Entry{{ID: "1", Room: "r_b", RoomLabel: "team", From: "human@" + twin, FromNode: twin, IDShared: true}}, ""))
@@ -228,8 +201,7 @@ func TestAnAuthorSharingAShortIDIsMarkedInWhatAModelReads(t *testing.T) {
 	if !strings.Contains(out, want) {
 		t.Fatalf("got %s, want %s", out, want)
 	}
-	// peek: a line from another machine's human, and one from a twin
-	// key, keep what the daemon decided.
+
 	pl, err := jsonOut(peekLines([]localapi.FirstLine{
 		{ID: "2", Room: "r_b", From: "human@9f9f9f9f", Line: "yes"},
 		{ID: "3", Room: "r_b", From: "bot@" + twin, IDShared: true, Line: "go"},
@@ -249,10 +221,6 @@ func TestAnAuthorSharingAShortIDIsMarkedInWhatAModelReads(t *testing.T) {
 	}
 }
 
-// F44, compared as drawn: a machine with no name is shown by its id, and
-// another machine named as that id is marked with its own id, so it
-// cannot pass as the unnamed one. A local agent's id and a writer's id
-// are written with the full key when status marks it shared.
 func TestAMachineNamedAsAnotherMachinesIDIsMarked(t *testing.T) {
 	self, other := strings.Repeat("1a", 32), strings.Repeat("9f", 32)
 	st := localapi.Status{Node: self, Rooms: []localapi.Room{{ID: "r_x", Members: []localapi.Member{

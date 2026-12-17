@@ -8,11 +8,6 @@ import (
 	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
-// A machine chooses its own name, so a name after the @ never routes a
-// message (review of D109): bot@m8 is refused, and the refusal lists the
-// room's machines by name and id, so the id meant can be copied. An id
-// that is no member's, full or short, gets the same list; ids still reach
-// their machines.
 func TestAMachineNameAfterTheAtIsRefusedWithTheRoomsMachinesByNameAndID(t *testing.T) {
 	p := surfacetest.NewPair(t)
 	ctx := t.Context()
