@@ -305,7 +305,12 @@ func eventually(t testing.TB, what string, cond func() bool) {
 
 func join(t testing.TB, a, j *proc, room string) {
 	t.Helper()
-	tok := call[localapi.InviteResp](t, a.c, "room/invite", localapi.InviteReq{Room: room})
+	joinRole(t, a, j, room, "")
+}
+
+func joinRole(t testing.TB, a, j *proc, room, role string) {
+	t.Helper()
+	tok := call[localapi.InviteResp](t, a.c, "room/invite", localapi.InviteReq{Room: room, Role: role})
 	pv := call[localapi.PreviewResp](t, j.c, "room/join", localapi.JoinReq{Token: tok.Token})
 	if pv.Preview == "" {
 		t.Fatalf("preview = %+v", pv)
@@ -332,7 +337,10 @@ func join(t testing.TB, a, j *proc, room string) {
 	eventually(t, "the joiner to hold the room", func() bool {
 		var rl localapi.RoomsResp
 		err := j.c.Call(context.Background(), "room/list", localapi.RoomListReq{Room: room}, &rl)
-		return err == nil && len(rl.Rooms) == 1 && slices.ContainsFunc(rl.Rooms[0].Members, func(m localapi.Member) bool { return m.Node == j.node })
+		if err != nil || len(rl.Rooms) != 1 || !slices.ContainsFunc(rl.Rooms[0].Members, func(m localapi.Member) bool { return m.Node == j.node }) {
+			return false
+		}
+		return role != node.RoleAdmin || slices.Contains(rl.Rooms[0].Admins, j.node)
 	})
 }
 

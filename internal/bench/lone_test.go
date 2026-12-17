@@ -47,10 +47,11 @@ func TestM9LoneMessage(t *testing.T) {
 			b.setNet("outbound", "")
 		}
 		room := call[localapi.Room](t, a.c, "room/create", localapi.RoomReq{Room: "bench"}).ID
-		join(t, a, b, room)
 		if bAddr != "" {
-
+			joinRole(t, a, b, room, node.RoleAdmin)
 			join(t, b, a, room)
+		} else {
+			join(t, a, b, room)
 		}
 		aa, bb := a.agent("ann"), b.agent("bea")
 		ac, bc := a.client(), b.client()
