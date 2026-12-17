@@ -795,7 +795,27 @@ async function checkConcurrentDownloads() {
       const action = $("compose").querySelector("button[type=submit]");
       return { note: $("to-note").textContent, button: action.textContent, label: action.getAttribute("aria-label") };
     };
-    if (author) {
+    if (spec && spec.history) {
+      const steps = [];
+      const snap = (tag) => {
+        const first = inPage("all().find(m => m.id)");
+        return { tag, oldest: first ? first.text : "", count: inPage("all().length"), olderHidden: $("older").hidden };
+      };
+      steps.push(snap("init"));
+      for (let k = 1; k <= (spec.clicks || 10); k++) {
+        if ($("older").hidden) break;
+        $("older").dispatch("click");
+        await idle("older click " + k);
+        steps.push(snap("click-" + k));
+        inPage("refresh()");
+        await idle("poll after click " + k);
+        steps.push(snap("poll-" + k));
+      }
+      inPage("refresh()");
+      await idle("final poll");
+      steps.push(snap("final-poll"));
+      out.historySteps = steps;
+    } else if (author) {
       // Nobody chosen: everyone in the room is told.
       out.scenario.everyoneNote = toState();
       // While a reply is written: the page sends the reply without

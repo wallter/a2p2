@@ -2,7 +2,7 @@
 
 const $ = (id) => document.getElementById(id);
 
-const S = { st: null, counts: {}, unread: [], questions: [], replies: [], sent: [], waiting: 0, alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, reply: null, sigs: {}, toSig: "", gen: 0, shown: null, outcome: "", risky: new Set(), qShown: new Map(), qDrawn: new Map(), fyShown: new Map(), fyDrawn: new Map(), raw: new Set(), bodies: new Map(), retries: [], notesShown: new Map(), boundary: "", toChosen: "" };
+const S = { st: null, counts: {}, unread: [], questions: [], replies: [], sent: [], waiting: 0, alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, done: false, reply: null, sigs: {}, toSig: "", gen: 0, shown: null, outcome: "", risky: new Set(), qShown: new Map(), qDrawn: new Map(), fyShown: new Map(), fyDrawn: new Map(), raw: new Set(), bodies: new Map(), retries: [], notesShown: new Map(), boundary: "", toChosen: "" };
 
 let token = "", run = "", code = "", signedOut = "", verified = false;
 const NOT_CONNECTED = "Not connected to this machine's a2p2 daemon, so nothing was sent. The page retries on its own.";
@@ -1307,7 +1307,7 @@ function switchTo(id) {
   ta.value = draft ? draft.text : "";
   $("err").textContent = "";
   toggleSearch(false);
-  S.gen++; S.room = id; S.shown = null; S.msgs = []; S.older = []; S.notes = []; S.more = true; S.reply = null; S.toSig = "";
+  S.gen++; S.room = id; S.shown = null; S.msgs = []; S.older = []; S.notes = []; S.more = true; S.done = false; S.reply = null; S.toSig = "";
   renderFailedSend();
   S.sigs.s = "";
   $("msgs").replaceChildren();
@@ -1409,13 +1409,21 @@ async function refresh(force) {
       if (gen !== S.gen) { again = true; return; }
       const page = h.entries || [];
 
-      let older = [], more = page.length >= 100;
-      if (more && S.older.length) {
-        const want = Math.min(S.older.length, 400);
-        const o = await loadHistory(rid, "&before=" + encodeURIComponent(page[0].id), want);
-        if (gen !== S.gen) { again = true; return; }
-        older = o.entries || [];
-        more = older.length < want ? false : S.more;
+      if (S.boundary && page.length && page[0].id !== S.boundary) S.done = false;
+      let older = [], more = !S.done && page.length >= 100;
+      if (page.length >= 100 && S.older.length) {
+        let need = S.older.length, cursor = page[0].id;
+        while (need > 0) {
+          const want = Math.min(need, 500);
+          const o = await loadHistory(rid, "&before=" + encodeURIComponent(cursor), want);
+          if (gen !== S.gen) { again = true; return; }
+          const chunk = o.entries || [];
+          older = chunk.concat(older);
+          if (chunk.length < want) { S.done = true; more = false; break; }
+          cursor = chunk[0].id;
+          need -= chunk.length;
+        }
+        if (!S.done) more = S.more;
       }
       S.more = more;
       S.msgs = page;
@@ -1517,7 +1525,7 @@ $("older").addEventListener("click", async () => {
 
     if (gen !== S.gen || boundary !== S.boundary || first !== all().find((m) => m.id)) return;
     S.older = page.concat(S.older);
-    if (page.length < 100) S.more = false;
+    if (page.length < 100) { S.more = false; S.done = true; }
     renderStream(true);
   } catch (e) { $("err").textContent = e.message; }
 });
