@@ -6,7 +6,6 @@ package node
 import (
 	"context"
 	"errors"
-	"net/http"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -86,14 +85,14 @@ func recordPreview(rec store.Join) Preview {
 // answerPreview reads an open's answer.
 func answerPreview(rp JoinReply, a JoinAnswer, server string) (Preview, error) {
 	switch {
-	case rp.Status == http.StatusTooManyRequests:
+	case rp.Status == joinStatusTooManyRequests:
 		return Preview{}, codedErr(ErrorRateLimited, "the admin machine is limiting invites; try again in %s", rp.RetryAfter.Round(time.Second))
-	case rp.Status == http.StatusForbidden:
+	case rp.Status == joinStatusForbidden:
 		return Preview{}, &JoinRefused{Code: a.Error}
-	case rp.Status == http.StatusAccepted && a.State == JoinStateAccepted,
-		rp.Status == http.StatusOK && a.State == JoinStateSigned:
+	case rp.Status == joinStatusAccepted && a.State == JoinStateAccepted,
+		rp.Status == joinStatusOK && a.State == JoinStateSigned:
 		return Preview{State: a.State}, nil
-	case rp.Status != http.StatusOK || a.State != JoinStatePreviewed || !validJoinRoom(a.Room):
+	case rp.Status != joinStatusOK || a.State != JoinStatePreviewed || !validJoinRoom(a.Room):
 		return Preview{}, errors.New("join: unexpected answer from the admin machine")
 	}
 	exp, err := time.Parse(timeLayout, a.Expires)

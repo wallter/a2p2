@@ -8,11 +8,19 @@ import (
 	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
-	"net/http"
 	"strconv"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+)
+
+const (
+	joinStatusOK                 = 200
+	joinStatusAccepted           = 202
+	joinStatusBadRequest         = 400
+	joinStatusForbidden          = 403
+	joinStatusTooManyRequests    = 429
+	joinStatusServiceUnavailable = 503
 )
 
 // ---- the wire ----
@@ -112,11 +120,11 @@ func joinReply(status int, a JoinAnswer) JoinReply {
 }
 
 func joinRefusal(code string) JoinReply {
-	return joinReply(http.StatusForbidden, JoinAnswer{Error: code})
+	return joinReply(joinStatusForbidden, JoinAnswer{Error: code})
 }
 
 func badJoin(detail string) JoinReply {
-	return joinReply(http.StatusBadRequest, JoinAnswer{Error: CodeBadRequest + ": " + detail})
+	return joinReply(joinStatusBadRequest, JoinAnswer{Error: CodeBadRequest + ": " + detail})
 }
 
 // decodeJoinRequest checks a request body: strict JSON (PROTOCOL

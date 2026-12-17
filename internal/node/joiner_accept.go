@@ -6,7 +6,6 @@ package node
 import (
 	"context"
 	"errors"
-	"net/http"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -102,7 +101,7 @@ func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait tim
 		if err != nil {
 			return JoinOutcome{}, err // the record stays; JoinAccept again, or Resume, finds out
 		}
-		if rp.Status != http.StatusTooManyRequests && rp.Status != http.StatusServiceUnavailable {
+		if rp.Status != joinStatusTooManyRequests && rp.Status != joinStatusServiceUnavailable {
 			break
 		}
 		// Limited or busy: the accept was not taken. Wait as the admin
@@ -116,10 +115,10 @@ func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait tim
 		}
 	}
 	switch {
-	case rp.Status == http.StatusForbidden:
+	case rp.Status == joinStatusForbidden:
 		j.forget(h)
 		return j.end(ctx, rec, refusedOutcome(rec.Room, a.Error))
-	case rp.Status == http.StatusAccepted, rp.Status == http.StatusOK && a.State == JoinStateSigned:
+	case rp.Status == joinStatusAccepted, rp.Status == joinStatusOK && a.State == JoinStateSigned:
 	default:
 		return JoinOutcome{}, errors.New("join: unexpected answer from the admin machine")
 	}

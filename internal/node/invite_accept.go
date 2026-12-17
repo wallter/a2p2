@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"net/http"
 	"slices"
 	"sort"
 	"time"
@@ -93,7 +92,7 @@ func (s *JoinServer) accept(ctx context.Context, h string, key *core.PublicKey, 
 	var ue *UserError
 	switch {
 	case errors.As(err, &ue) && ue.Msg == ReasonTooMany:
-		return limited(http.StatusServiceUnavailable, CodeUnavailable, queueFullRetry), nil
+		return limited(joinStatusServiceUnavailable, CodeUnavailable, queueFullRetry), nil
 	case errors.As(err, &ue):
 		return revoke(ue.Msg)
 	case err != nil:
@@ -103,7 +102,7 @@ func (s *JoinServer) accept(ctx context.Context, h string, key *core.PublicKey, 
 	switch {
 	case errors.Is(err, store.ErrTooManyPending):
 		// Filled meanwhile, by a send with files (prepared's budget).
-		return limited(http.StatusServiceUnavailable, CodeUnavailable, queueFullRetry), nil
+		return limited(joinStatusServiceUnavailable, CodeUnavailable, queueFullRetry), nil
 	case errors.Is(err, store.ErrInviteExpired):
 		return joinRefusal(CodeExpired), nil
 	case errors.Is(err, store.ErrInviteTerms):
@@ -124,7 +123,7 @@ func (s *JoinServer) accept(ctx context.Context, h string, key *core.PublicKey, 
 			slog.Warn("join not approved by its setup permission; it waits for a person", "room", rl.id, "request", req.ID, "err", err)
 		}
 	}
-	return joinReply(http.StatusAccepted, JoinAnswer{State: JoinStateAccepted, RetryMS: JoinRetry.Milliseconds()}), nil
+	return joinReply(joinStatusAccepted, JoinAnswer{State: JoinStateAccepted, RetryMS: JoinRetry.Milliseconds()}), nil
 }
 
 // withRequest is inv as the accept that raised request id left it.
@@ -185,7 +184,7 @@ func (s *JoinServer) signedLocked(inv store.Invite, from string, after int64) Jo
 	if !a.More {
 		a.Heads = acceptedHeads(rl)
 	}
-	return joinReply(http.StatusOK, a)
+	return joinReply(joinStatusOK, a)
 }
 
 // arrivalOrder is rl's kept entries by arrival position.

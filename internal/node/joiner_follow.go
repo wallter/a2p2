@@ -6,7 +6,6 @@ package node
 import (
 	"context"
 	"errors"
-	"net/http"
 	"slices"
 	"time"
 
@@ -179,11 +178,11 @@ func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.D
 			return JoinOutcome{}, ctx.Err()
 		case err != nil:
 			pause = delay // unreachable or a bad answer: try again later
-		case rp.Status == http.StatusForbidden:
+		case rp.Status == joinStatusForbidden:
 			return j.end(ctx, jn, refusedOutcome(jn.Room, a.Error))
-		case rp.Status == http.StatusTooManyRequests, rp.Status == http.StatusServiceUnavailable:
+		case rp.Status == joinStatusTooManyRequests, rp.Status == joinStatusServiceUnavailable:
 			pause = max(rp.RetryAfter, time.Second)
-		case rp.Status == http.StatusOK && a.State == JoinStatePreviewed:
+		case rp.Status == joinStatusOK && a.State == JoinStatePreviewed:
 			// The accept never arrived (lost before it was sent, or its
 			// request was lost): the person must accept again.
 			p, err := answerPreview(rp, a, jn.Admin)
@@ -191,12 +190,12 @@ func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.D
 				return j.end(ctx, jn, JoinOutcome{State: JoinStateRefused, Room: jn.Room, Reason: ErrTermsChanged.Msg})
 			}
 			return JoinOutcome{State: JoinStatePreviewed, Room: jn.Room, Reason: ReasonNotAccepted}, nil
-		case rp.Status == http.StatusAccepted:
+		case rp.Status == joinStatusAccepted:
 			if a.RetryMS > 0 && time.Duration(a.RetryMS)*time.Millisecond > delay {
 				delay = min(time.Duration(a.RetryMS)*time.Millisecond, JoinRetryMax)
 			}
 			pause = delay
-		case rp.Status == http.StatusOK && a.State == JoinStateSigned:
+		case rp.Status == joinStatusOK && a.State == JoinStateSigned:
 			// A page marked more is read at once, past wait: the answer
 			// has bounds of its own over all runs (ReasonJoinTooLong).
 			if pg.from.IsZero() {

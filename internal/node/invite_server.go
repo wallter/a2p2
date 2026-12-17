@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
-	"net/http"
 	"slices"
 	"sync"
 	"time"
@@ -128,7 +127,7 @@ func (s *JoinServer) Handle(ctx context.Context, key *core.PublicKey, source str
 	now, group := s.r.m.now(), SourceGroup(source)
 	rp, err := s.serve(ctx, key, group, q, now)
 	if err != nil {
-		return limited(http.StatusServiceUnavailable, CodeUnavailable, JoinRetry)
+		return limited(joinStatusServiceUnavailable, CodeUnavailable, JoinRetry)
 	}
 	return rp
 }
@@ -169,7 +168,7 @@ func (s *JoinServer) serve(ctx context.Context, key *core.PublicKey, group strin
 	inv, err := s.getInvite(ctx, h)
 	switch {
 	case errors.Is(err, store.ErrNotFound) && q.Op == JoinPoll && !s.takeUnknown(group, now):
-		return limited(http.StatusTooManyRequests, CodeRateLimited, time.Minute), nil
+		return limited(joinStatusTooManyRequests, CodeRateLimited, time.Minute), nil
 	case errors.Is(err, store.ErrNotFound):
 		return joinRefusal(CodeBadSecret), nil
 	case err != nil:
@@ -189,7 +188,7 @@ func (s *JoinServer) serve(ctx context.Context, key *core.PublicKey, group strin
 		// The key presented a valid proof: only such keys enter this
 		// table (the peer layer limits every request by source address).
 		if ok, wait := s.allow(from, now); !ok {
-			return limited(http.StatusTooManyRequests, CodeRateLimited, wait), nil
+			return limited(joinStatusTooManyRequests, CodeRateLimited, wait), nil
 		}
 	}
 	if inv.Undecided() && !now.Before(inv.Expires) {
@@ -225,7 +224,7 @@ func (s *JoinServer) phase(inv store.Invite, from string, after int64) JoinReply
 	case JoinStateSigned:
 		return s.signed(inv, from, after)
 	case JoinStateAccepted:
-		return joinReply(http.StatusAccepted, JoinAnswer{State: JoinStateAccepted, RetryMS: JoinRetry.Milliseconds()})
+		return joinReply(joinStatusAccepted, JoinAnswer{State: JoinStateAccepted, RetryMS: JoinRetry.Milliseconds()})
 	case CodeExpired, CodeDeclined, CodeRevoked:
 		return joinRefusal(p)
 	}
@@ -313,7 +312,7 @@ func (s *JoinServer) preview(inv store.Invite, t store.Terms) JoinReply {
 	if rl == nil {
 		return joinRefusal(CodeRevoked)
 	}
-	return joinReply(http.StatusOK, JoinAnswer{State: JoinStatePreviewed,
+	return joinReply(joinStatusOK, JoinAnswer{State: JoinStatePreviewed,
 		Room: &JoinRoom{ID: rl.id, Label: rl.label, Create: rl.createID},
 		Role: t.Role, History: t.History, Member: t.Member, Admin: r.m.ID, AdminName: name, Expires: joinTime(inv.Expires)})
 }
