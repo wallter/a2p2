@@ -1,6 +1,5 @@
 "use strict";
-// Local view controls. This file has no access to the network or session storage.
-// Icons use fixed paths only. Labels, keys and peer text never become SVG.
+
 const paths = {
   listen: "M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M8 8a6 6 0 0 0 0 8m8-8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14",
   hash: "M10 3 6 21M18 3l-4 18M4 9h17M3 15h17",
@@ -32,8 +31,6 @@ function icon(name) {
   return svg;
 }
 
-// Original pixel silhouettes. Their colors and shapes help scanning but
-// never substitute for the visible address or local origin marks.
 const sprites = [
   "M5 3h2v3h10V3h2v3h-2v2h3v3h2v7h-3v-4h-2v5h-4v-2h-2v2H7v-5H5v4H2v-7h2V8h3V6H5z M7 10v3h3v-3z M14 10v3h3v-3z",
   "M7 3h10v2h3v4h2v8h-2v3h-3v-3h-3v3h-4v-3H7v3H4v-3H2V9h2V5h3z M6 9v5h4V9z M14 9v5h4V9z",
@@ -42,8 +39,7 @@ const sprites = [
   "M2 5h3v3h3V5h8v3h3V5h3v7h-3v4h2v4h-4v-3H7v3H3v-4h2v-4H2z M7 10v3h3v-3z M14 10v3h3v-3z",
   "M9 2h6v3h3v3h3v10h-3v3h-3v-4H9v4H6v-3H3V8h3V5h3z M7 8v5h3V8z M14 8v5h3V8z",
 ];
-// These small emblems describe label families, never verified identities.
-// The suffix still contributes to color, even for two agents of one family.
+
 const emblems = new Map([
   ["codex", "M2 5H22V19H2ZM5 7V17H19V7ZM7 8H9V10H11V14H9V16H7V14H9V10H7ZM12 14H17V16H12Z"],
   ["claude", "M10 2H14V7L18 3L21 6L17 10H22V14H17L21 18L18 21L14 17V22H10V17L6 21L3 18L7 14H2V10H7L3 6L6 3L10 7Z"],
@@ -104,8 +100,7 @@ function listeningMark(compact = false) {
 }
 function renderDirectory() {
   $("room-count").textContent = rooms().length;
-  // Compare once before sorting or visiting the row elements. Do not cache
-  // preview text in a signature, even while the panel is open.
+
   const snapshot = [...activity.values()].some(s => s.last) ? null : JSON.stringify([S.st.agents, S.st.levels,
     S.st.name, S.st.node, rooms().map(r => [r.id, r.label]), [...activity.values()],
     Math.floor(Date.now() / 60000)]);
@@ -138,7 +133,7 @@ function renderDirectory() {
     const tag = el("span", "age", state);
     tag.dataset.state = state;
     button.replaceChildren(avatar(id, "local"), iso(label), tag);
-    // Opening and closing a wait should never add a line to the roster.
+
     if (listening) {
       if (state === "Unknown") tag.replaceChildren(listeningMark());
       else tag.append(listeningMark(true));
@@ -192,9 +187,7 @@ function agentMetrics(s) {
   }
   return box;
 }
-// Keep search highlights out of the message DOM so copy, selection and
-// inline formatting survive navigation. Map offsets within a single block
-// because innerText inserts separators between paragraphs and table cells.
+
 function matchRange(row, query) {
   if (!document.createTreeWalker) return null;
   for (const block of row.querySelectorAll(".from, .body:not(.md), .body.md :is(p, li, pre, td, th, .md-info, .md-h)")) {
@@ -202,8 +195,7 @@ function matchRange(row, query) {
     let start = folded.indexOf(query);
     if (start < 0 || text !== block.innerText) continue;
     let end = start + query.length;
-    // Lowercasing can expand a character (İ). Map folded offsets back
-    // to whole original characters only when the lengths differ.
+
     if (folded.length !== text.length) {
       let offset = 0, lower = 0;
       const first = start;
@@ -246,8 +238,6 @@ function revealMatch(row, range) {
   }
 }
 
-// Search the rendered messages without filtering the stream or changing
-// receipts. Keep the same result when a refresh appends another match.
 let selectedMatch = null;
 function findMessages(step = 0, reveal = false) {
   if ($("search").hidden) return;
@@ -258,7 +248,7 @@ function findMessages(step = 0, reveal = false) {
     row.classList.remove("hit");
     if (query && [".from", ".body"].some(s => {
       const part = row.querySelector(s);
-      // innerText keeps adjacent paragraphs and table cells separate.
+
       return (part.innerText ?? part.textContent).toLowerCase().includes(query);
     })) hits.push(row);
   }
@@ -286,8 +276,7 @@ function toggleSearch(open) {
   $("search").hidden = !open;
   if (open) $("query").focus();
 }
-// A narrow layout can put the entire stream behind navigation or below
-// pending work. Recheck after the asynchronous session check as well.
+
 function streamViewport() {
   if (document.hidden || $("info").open || $("trace").open || $("app").classList.contains("nav-open")) return null;
   const rect = $("stream").getBoundingClientRect();
@@ -302,7 +291,7 @@ function entryVisible(m, bounds) {
   const row = entryRow(m);
   if (!row) return false;
   const rect = row.getBoundingClientRect();
-  // Allow tall messages without counting a sliver at either edge.
+
   const overlap = Math.min(rect.bottom, bounds.bottom) - Math.max(rect.top, bounds.top);
   return rect.height > 0 && overlap >= Math.min(24, rect.height);
 }
@@ -344,7 +333,7 @@ function initWorkspace() {
     "room-tab":"hash", "machines-tab":"machine", "agents-tab":"agents",
     prev:"up", next:"down", details:"details", machine:"sliders", latest:"down",
   })) $(id).append(icon(name));
-  // Desktop only. Leave the room, message nodes and mobile navigation intact.
+
   const focusMode = $("focus-mode");
   focusMode.addEventListener("click", () => {
     const on = focusMode.getAttribute("aria-pressed") !== "true";

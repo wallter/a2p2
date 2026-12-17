@@ -1,23 +1,12 @@
 "use strict";
-// All peer-supplied text is rendered with textContent only; never markup.
+
 const $ = (id) => document.getElementById(id);
-// qShown maps question keys to the versions drawn on their cards.
+
 const S = { st: null, counts: {}, unread: [], questions: [], replies: [], sent: [], waiting: 0, alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, reply: null, sigs: {}, toSig: "", gen: 0, shown: null, outcome: "", risky: new Set(), qShown: new Map(), qDrawn: new Map(), fyShown: new Map(), fyDrawn: new Map(), raw: new Set(), bodies: new Map(), retries: [], notesShown: new Map(), boundary: "", toChosen: "" };
-// Sign-in (PROTOCOL 7). The address a2p2 ui opens carries a one-time code
-// (#c=...), which works once and for 30 seconds; the page trades it for a
-// session, kept in this tab only. run is a random value the daemon keeps
-// with that session alone and puts in each state the session reads: a
-// state with any other run signs the page out, since after the daemon
-// stops another local user may answer on its port.
-// verified is true only while the last state named that run; any
-// failed or foreign state clears it. A call other than the state is made
-// only while verified, and a POST or a download first asks for a fresh
-// state and goes out only if that state names the run, so what the person
-// types goes to another listener only if it took the port in the moment
-// between that check and the call. signedOut stops every call.
+
 let token = "", run = "", code = "", signedOut = "", verified = false;
 const NOT_CONNECTED = "Not connected to this machine's a2p2 daemon, so nothing was sent. The page retries on its own.";
-try { token = sessionStorage.getItem("a2p2.session") || ""; run = sessionStorage.getItem("a2p2.run") || ""; } catch (e) { /* storage blocked */ }
+try { token = sessionStorage.getItem("a2p2.session") || ""; run = sessionStorage.getItem("a2p2.run") || ""; } catch (e) {  }
 if (location.hash.length > 1) {
   const h = decodeURIComponent(location.hash.slice(1));
   if (h.startsWith("c=")) code = h.slice(2);
@@ -38,7 +27,7 @@ function btn(label, cls, fn, title) {
   return b;
 }
 const fp = (id) => String(id || "").slice(0, 8);
-// sizeText is cmd/a2p2 sizeText: bytes, with a rounded size above 1 KiB.
+
 function sizeText(n) {
   n = Number(n) || 0;
   if (n < 1024) return n + " bytes";
@@ -76,12 +65,11 @@ async function api(path, body, stillCurrent) {
   try {
     const r = await fetch(path, opt);
     let j = null;
-    try { j = await r.json(); } catch (e) { /* non-JSON */ }
+    try { j = await r.json(); } catch (e) {  }
     if (r.status === 401) { showAuthFail(); throw new Error("unauthorized"); }
     if (!fromRun(r)) throw new Error(signedOut || "request failed (" + r.status + ")");
     if (!r.ok) throw Object.assign(new Error((j && j.error) || "request failed (" + r.status + ")"), { status: r.status });
-    // Both the composer and question cards need a complete send receipt
-    // before discarding text or reporting a question handled.
+
     if (path === "/api/send" && (!j || !body?.room || j.room !== body.room ||
         typeof j.id !== "string" || !/^[0-9a-f]{64}$/.test(j.id))) {
       throw new Error("Missing or mismatched send receipt.");
@@ -93,26 +81,19 @@ async function api(path, body, stillCurrent) {
     if (isState) verified = true;
     return j;
   } catch (e) {
-    if (isState) verified = false; // any failed state: unverified until one names the run again
+    if (isState) verified = false;
     throw e;
   }
 }
-// checkRun throws unless the last state came from this page's daemon
-// process. For a POST or a download (post true) it first verifies the run
-// without loading the entire dashboard. Nothing is sent when it throws.
+
 async function checkRun(post) {
   if (post) {
-    try { await api("/api/state?check=1"); } catch (e) { /* verified is false now */ }
+    try { await api("/api/state?check=1"); } catch (e) {  }
   }
   if (signedOut) throw new Error(signedOut);
   if (!verified) throw new Error(NOT_CONNECTED);
 }
-// fromRun reports whether an answer came from this page's daemon process:
-// the daemon gives every answer to a session the session's run in the
-// A2P2-Run header, which another listener on the port does not know.
-// Nothing in an answer without it is drawn. A success without it, or any
-// answer with another run, signs the page out; a failure without it (a 503
-// between two runs of the daemon) is only a failure.
+
 function fromRun(r) {
   const h = r.headers.get("A2P2-Run");
   if (h && h === run) return true;
@@ -120,40 +101,30 @@ function fromRun(r) {
   showAuthFail("This page belongs to an earlier run of the a2p2 daemon, or something else answers on its port.");
   return false;
 }
-// showAuthFail signs the page out: no further call is made, and the tab
-// forgets its session, so a reload does not send it again.
+
 function showAuthFail(why) {
   signedOut = "signed out";
   clearPreviews();
   if ($("info").open) $("info").close();
   if ($("trace").open) $("trace").close();
   token = "";
-  try { sessionStorage.removeItem("a2p2.session"); sessionStorage.removeItem("a2p2.run"); } catch (e) { /* storage blocked */ }
+  try { sessionStorage.removeItem("a2p2.session"); sessionStorage.removeItem("a2p2.run"); } catch (e) {  }
   if (why) $("authwhy").textContent = why;
   $("connection").hidden = true; $("app").hidden = true; $("authfail").hidden = false;
 }
-// trade swaps the link's code for a session.
+
 async function trade() {
   const r = await fetch("/api/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
   let j = null;
-  try { j = await r.json(); } catch (e) { /* non-JSON */ }
+  try { j = await r.json(); } catch (e) {  }
   if (!r.ok || !j || !j.session) { token = ""; showAuthFail((j && j.error) || "This link did not work (" + r.status + ")."); return; }
   token = j.session; run = j.run || "";
-  try { sessionStorage.setItem("a2p2.session", token); sessionStorage.setItem("a2p2.run", run); } catch (e) { /* ignore */ }
+  try { sessionStorage.setItem("a2p2.session", token); sessionStorage.setItem("a2p2.run", run); } catch (e) {  }
 }
 
 const rooms = () => (S.st && S.st.rooms) || [];
 const room = () => rooms().find((r) => r.id === S.room) || null;
-// roomLabel is how the page names a room: its label, which the room's
-// creator chose and may be on another machine, escaped; with its id when
-// another room's label could be drawn the same. Labels are compared as
-// drawn: escaped, in Unicode normal form C (so "café" composed and
-// decomposed match), without the joiners, marks and selectors the text
-// rules keep, with each run of blank characters as one space and
-// trimmed, and without case. Blank is every Unicode white space character
-// (a no-break space, an ideographic space and the other spaces among
-// them) and U+2800, blank braille, as in node.LabelKey. So "Ops" and
-// "ops", "a  b" and "a b", or "a\u3000b" and "a b" get their ids.
+
 const KEPT_INVISIBLE = /[\u200b\u200c\u200d\u200f\u061c\ufe0e\ufe0f\u{e0100}-\u{e01ef}]/gu;
 const LABEL_BLANK = /[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u2800\u3000]+/gu;
 const drawnLabel = (l) => escapeDisplay(l).normalize("NFC").replace(KEPT_INVISIBLE, "")
@@ -165,21 +136,18 @@ function roomParts(id) {
   const same = entries.some((other) => other.id !== id && drawnLabel(other.label) === drawnLabel(r.label));
   return [escapeDisplay(r.label), same ? " (" + escapeDisplay(id) + ")" : ""];
 }
-// roomLabel is that name as one string, for an attribute; isolate
-// characters set the label apart from the words around it.
+
 const roomLabel = (id) => { const [l, idText] = roomParts(id); return "\u2068" + l + "\u2069" + idText; };
-// roomNode is that name drawn in a sentence: the label in a bdi element.
+
 const roomNode = (id) => { const [l, idText] = roomParts(id); return [iso(l), idText]; };
-// machineName is how the page names a machine of a room: the name that
-// room records for it, escaped, with its short id; never a name another
-// room gave it.
+
 function machineName(node, roomId) {
   if (S.st && node === S.st.node) return "this machine";
   const r = rooms().find((r) => r.id === roomId);
   const m = ((r && r.members) || []).find((m) => m.node === node);
   return m && m.name ? escapeDisplay(m.name) + " " + fp(node) : "machine " + fp(node);
 }
-// Badges count ordinary mail only: questions and replies have their own sections.
+
 const unreadFor = (id) => S.unread.filter((m) => m.room === id);
 const all = () => S.older.concat(S.msgs);
 
@@ -189,7 +157,6 @@ const NETWORK_WORDS = {
   on: "on (accepts incoming connections)",
 };
 
-// ---- sidebar ----
 function renderSide() {
   const ul = $("rooms");
   const choices = rooms().map((r) => [r.id, roomParts(r.id), S.counts[r.id] || 0,
@@ -221,7 +188,7 @@ function renderSide() {
 }
 function renderDetails() {
   const box = $("members");
-  // Keep focus and text selection in the details dialog between polls.
+
   const {name, node, listen: addresses, network, reach, files, peers} = S.st;
   const detailsSig = JSON.stringify([room(), name, node, addresses, network, reach, files, peers,
     rooms().map(r => [r.id, r.label]), Math.floor(Date.now() / 60000)]);
@@ -237,13 +204,13 @@ function renderDetails() {
     box.append(el("h2", "", "Members of ", ...roomNode(r.id)));
     for (const m of r.members || []) {
       const adm = m.admin || (r.admins || []).includes(m.node);
-      // A machine with no name (a room's creator, seen from elsewhere) shows its short id once.
+
       const shared = (r.members || []).length > 1;
       box.append(el("div", "mem", m.name ? escapeDisplay(m.name) : fp(m.node), m.name ? " " : null, m.name ? el("span", "muted", fp(m.node)) : null,
         " ", adm && shared ? el("span", "mark adm", "admin") : null));
     }
     for (const p of r.pending || []) box.append(el("div", "sub", "pending " + p.kind + " " + p.state + (p.reason ? ": " + p.reason : "")));
-    if (r.limits && r.limits.length && r.id !== S.st.local) { // the local room is never shared
+    if (r.limits && r.limits.length && r.id !== S.st.local) {
       const details = el("details", "", el("summary", "", "Room limits"), ...r.limits.map((l) => el("p", "sub", l)));
       details.open = !!keepOpen;
       box.append(details);
@@ -278,7 +245,7 @@ function renderAgents(agents) {
   const {levels} = S.st;
   $("preview-setting").hidden = !activity.size;
   if (!activity.size && $("previews").checked) clearPreviews();
-  // Build the lookup once, even for machines with many past workers.
+
   const labels = new Map(rooms().map(r => [r.id, r.label]));
   const byAgent = new Map();
   for (const l of levels || []) {
@@ -296,7 +263,7 @@ function renderAgents(agents) {
     const prior = old.get(a.id);
     old.delete(a.id);
     const age = ago(recent(a));
-    // A busy agent should not interrupt selection in another agent's text.
+
     const sig = JSON.stringify([name, age, a.harness, words, status && {...status, last: status.last?.at}]);
     const preview = status?.last?.text ? escapeText(status.last.text) : "";
     if (prior && prior.agentSignature === sig && (prior.querySelector(".preview-text")?.textContent || "") === preview) {
@@ -318,9 +285,6 @@ function renderAgents(agents) {
   filterAgents();
 }
 
-// The room's files setting (PROTOCOL 10.6, room/files): a person's
-// decision. It is drawn again only when it changes, and not while its
-// control has focus, so a poll does not take the choice away.
 const FILE_MODES = {
   off: "off: does not fetch a file it lacks for a member who asks",
   carry: "carry: fetches a file a member asks it for from the author and holds it while the text lives (the default)",
@@ -367,8 +331,6 @@ async function setRoomFiles(rid, mode, ask) {
   await refresh(true);
 }
 
-// ---- needs you ----
-// Use the daemon's action, never a name or phrase in the displayed terms.
 function approvalLabel(r) {
   if (r.kind === "send_files") return "Approve send with files";
   switch (r.action) {
@@ -380,12 +342,10 @@ function approvalLabel(r) {
 }
 
 function requestCard(r, row) {
-  // These are the exact terms compared by the daemon when the person decides.
-  // The daemon escaped every remote string in the text; escaping it again
-  // changes nothing and keeps a page served by an older daemon safe.
+
   const c = el("div", "qcard", el("div", "sub", "Request " + fp(r.id)), el("div", "txt", ...isolated(r.text)));
   const due = r.deadline && !String(r.deadline).startsWith("0001") ? (fmt(r.deadline) || r.deadline) : "";
-  if (r.warning) c.append(el("div", "warnline", "Warning: ", ...isolated(r.warning))); // escaped and isolated by the daemon, as r.text
+  if (r.warning) c.append(el("div", "warnline", "Warning: ", ...isolated(r.warning)));
   if (r.kind === "send_files") {
     c.append(sendTerms(r));
     if (due) c.append(el("div", "sub", "Expires " + due + ", declined unless approved"));
@@ -397,18 +357,14 @@ function requestCard(r, row) {
   c.decisionRow = row;
   return c;
 }
-// NAME_NOTES say who chose a request's name (node.NameFrom*), in the
-// words of a2p2 confirm (cmd/a2p2 nameNote).
+
 const NAME_NOTES = {
   machine: "The machine chose its own name. Check its fingerprint.",
   admin: "The admin who signed the first entry chose this name. Check the fingerprint against the room's members.",
   here: "The name was given on this machine. Check the fingerprint.",
   "": "Check the machine's fingerprint, not its name.",
 };
-// sendTerms shows every term of a send with files, as a2p2 confirm does
-// (cmd/a2p2 printSendTerms). The daemon has escaped controls and
-// bidirectional characters in paths, names and lines; the room's label is
-// escaped here the same way.
+
 function sendTerms(r) {
   const t = el("dl", "terms");
   const row = (k, ...v) => t.append(el("dt", "", k), el("dd", "", ...v));
@@ -422,15 +378,14 @@ function sendTerms(r) {
   if (r.replaces) row("replaces", r.replaces.id + ": \"" + r.replaces.line + "\"",
     ...(r.replaces.version ? [el("div", "sub", "its version " + r.replaces.version)] : []),
     el("div", "sub", "the replacement keeps its recipients and has only the files listed here"));
-  // the whole text, each line escaped by the daemon; shown as text, never markup
+
   row("text", el("pre", "body", r.body || r.text_line || ""));
   (r.files || []).forEach((f, i) => row("file " + (i + 1), el("div", "path", f.path),
     el("div", "sub", f.name + ", " + sizeText(f.size) + ", sha384 " + f.sha384 + (f.kept ? ", kept from the message replaced" : ""))));
   row("terms", r.terms || "");
   return t;
 }
-// Keep unchanged decisions mounted across polls. A change to any term
-// replaces the whole card and its handlers, including a second approval.
+
 const pendingDecisions = new Map();
 function renderRequests() {
   const box = $("requests");
@@ -457,15 +412,14 @@ function renderRequests() {
       if (b.disabled !== pending) b.disabled = pending;
     }
   });
-  // Moving a card can blur its button. Never transfer focus to new terms.
+
   if (focused && focused !== document.activeElement && box.contains(focused)) focused.focus({ preventScroll: true });
 }
 
 function decisionRow(r) {
   const row = el("div", "row");
   if (S.risky.has(r.id)) {
-    // The first approval answered not_caught_up: name the risk and take a
-    // second, explicit approval (sent as not_caught_up_ok).
+
     row.append(el("div", "warnline", NOT_CAUGHT_UP),
       btn("Approve anyway, I accept this risk", "pri", () => decide(r, true, row, true), r.text),
       btn("Decline request", "", () => decide(r, false, row)));
@@ -502,7 +456,7 @@ function renderNeeds() {
   $("questions-note").hidden = !qs.length;
   $("mark-all").hidden = qs.length < 2;
   const box = $("questions");
-  // Keep a draft and its focused control when unrelated alerts or mail arrive.
+
   const existing = new Map(Array.from(box.children, (card) => [card.dataset.key, card]));
   S.qShown = new Map();
   S.qDrawn = new Map();
@@ -522,16 +476,11 @@ function renderNeeds() {
     const error = el("div", "question-error");
     error.setAttribute("role", "alert");
     const answer = (t) => t.trim() && sendAnswer(m, t.trim(), error);
-    // As the message box: Enter sends, Shift+Enter breaks the line, and Enter
-    // that confirms an IME composition does neither. The box grows with its
-    // text up to its CSS max-height, then scrolls.
+
     input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); answer(input.value); } });
     input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = input.scrollHeight + "px"; });
     const row = el("div", "row");
-    // A choice is the asker's text, sent as the person's own reply: it is
-    // drawn escaped, in the plain style (never as an approval button), and
-    // one holding characters that do not show is not sent; the person
-    // types the reply instead.
+
     for (const c of m.choices || []) {
       row.append(btn(escapeChoice(c), "choice", () => choiceHidden(c)
         ? showQuestionError(m, error, HIDDEN_CHOICE) : answer(c)));
@@ -547,13 +496,10 @@ function renderNeeds() {
   }
   for (const obsolete of existing.values()) obsolete.remove();
 }
-// askedBy names who asked a question and of whom: the agent, its machine
-// and the room, and whether it was asked of everyone in the room.
-// A message addressed only to other agents is not the person's to answer
-// and is never among the questions (node.Surface.Questions).
+
 const askedBy = (m) => [...sentBy(m), (m.to || []).includes(S.st.human) ? ", asked of you" : ", asked of everyone in the room"];
 function sentBy(m) {
-  const marks = authorMarks(m, false); // The machine is named below.
+  const marks = authorMarks(m, false);
   marks.push(...removedMark(m));
   return [iso(escapeDisplay(m.from)), marks.length ? " (" + marks.join(", ") + ")" : "", " on ",
     iso(machineName(m.from_node, m.room)), " in ", ...roomNode(m.room)];
@@ -562,7 +508,7 @@ const ASK_NOTE = "Choosing an answer sends it as your reply and approves nothing
 const HIDDEN_CHOICE = "This choice holds characters that do not show, that change how text reads, or blanks that " +
   "would not be sent as shown (written \\u{...}). " +
   "It was not sent. Type your reply instead.";
-// NOT_CAUGHT_UP is shown before the second approval (node.NotCaughtUpWarning).
+
 const NOT_CAUGHT_UP = "This machine has not checked the room's log with another member since it started. " +
   "If it was restored from a backup, approving now can damage the room's admin record (two different entries " +
   "signed at one position, a fork). Approve again only if every other member is gone or you are sure this " +
@@ -572,8 +518,7 @@ async function decide(r, approve, row, notCaughtUpOK) {
   pendingDecisions.set(r.id, Infinity);
   for (const b of row.querySelectorAll("button")) b.disabled = true;
   try {
-    // terms: the digest the card showed; the daemon refuses an approval of a
-    // send with files whose terms are not the request's current ones
+
     const o = await api("/api/confirm", { id: r.id, approve, text: r.text, terms: r.terms || "", not_caught_up_ok: !!notCaughtUpOK });
     if (o.reason === "not_caught_up") {
       S.risky.add(r.id);
@@ -583,13 +528,11 @@ async function decide(r, approve, row, notCaughtUpOK) {
       S.outcome = "Request " + fp(r.id) + ": " + o.state + (o.reason ? " (" + o.reason + ")" : "");
     }
   } catch (e) { S.outcome = "Request " + fp(r.id) + " failed: " + e.message; }
-  // A poll started before this answer can still list the old request.
+
   pendingDecisions.set(r.id, stateRequest);
   refresh(true);
 }
-// confirmSeen confirms exactly the key and version given and returns the set
-// of keys the server confirmed; a refused entry stays unread. Only entries
-// drawn are sent: the daemon keeps a receipt of no other (web.go, drawn).
+
 async function confirmSeen(entries, stillCurrent) {
   const ok = new Set();
   if (!entries.length) return ok;
@@ -607,7 +550,7 @@ async function confirmSeen(entries, stillCurrent) {
     if (typeof x?.ok !== "boolean" || !asked.delete(x.key)) throw unknown;
     if (x.ok) ok.add(x.key);
   }
-  // A poll can deliver a replacement while an explicit action is pending.
+
   const versions = new Map(entries.map(m => [m.key, m.version]));
   const keep = m => !ok.has(m.key) || versions.get(m.key) !== m.version;
   S.unread = S.unread.filter(m => {
@@ -619,14 +562,10 @@ async function confirmSeen(entries, stillCurrent) {
   S.replies = S.replies.filter(keep);
   return ok;
 }
-// A question is confirmed only for the version the card showed, a reply
-// under "For you" only for the version its row showed. Each looks at its own
-// list: a reply can become a question at the same version, when its parent
-// arrives and does not fit.
+
 const questionOnScreen = (m) => S.qShown.get(m.key) === m.version;
 const replyOnScreen = (m) => S.fyShown.get(m.key) === m.version;
-// Seen may commit even if its answer is lost. Keep a retry until the
-// report succeeds, is refused, or a fresh state lists the question.
+
 let stateRequest = 0;
 const dropRetry = (r) => { S.retries = S.retries.filter((x) => x !== r); };
 async function reportHandled(r, needsSeen) {
@@ -665,10 +604,9 @@ async function finishQuestion(m, onScreen = questionOnScreen) {
   S.sigs.n = "";
   refresh(true);
 }
-// answering holds the keys of the questions being answered or dismissed: a
-// second click or Enter before the first ends does nothing.
+
 const answering = new Set();
-// A server refusal is definitive. A network or server failure can follow a commit.
+
 const refused = e => e.status >= 400 && e.status < 500;
 async function sendAnswer(m, text, error) {
   if (answering.has(m.key)) return;
@@ -693,8 +631,7 @@ async function dismissQuestion(m, error) {
     showQuestionError(m, error, e.message);
   } finally { answering.delete(m.key); }
 }
-// questionName is a message as the outcome line names it: who wrote it and
-// its first words, escaped.
+
 function questionName(m) {
   const cs = Array.from(m.text || "");
   return escapeDisplay(m.from) + ' "' + escapeDisplay(cs.slice(0, 40).join("")) + (cs.length > 40 ? "..." : "") + '"';
@@ -709,13 +646,7 @@ async function retryAck(r) {
   }
   refresh(true);
 }
-// dismissAll handles, as the single button does, the questions drawn at the
-// press and no other: not one that arrives or changes afterwards, not one
-// whose reply is under way, and not one with a draft typed in its card.
-// Those two are taken at the press and looked at again before each card,
-// since an earlier card can take long. Requests and alerts are not touched.
-// Each failure is named in the outcome line (who, first words) and shown as
-// a single one is, and the others are still handled.
+
 async function dismissAll() {
   const drawn = [];
   for (const card of $("questions").children) {
@@ -746,17 +677,12 @@ async function dismissAll() {
 }
 $("mark-all").addEventListener("click", dismissAll);
 function showQuestionError(m, error, message) {
-  // A partial success may remove the card on the next poll.
+
   if (error.isConnected && S.questions.some((q) => q.key === m.key && q.version === m.version)) error.textContent = message;
   else S.outcome = message;
   refresh(true);
 }
 
-// ---- for you ----
-// A reply to the person (a message with a parent and no choices, node.Asks)
-// is not a question: it waits here to be read and cleared, apart from what
-// asks. Clearing does what "Mark handled without replying" does for a
-// question: the same functions, the same retry.
 function renderForYou() {
   const rs = S.replies;
   $("foryou").hidden = !rs.length;
@@ -768,7 +694,7 @@ function renderForYou() {
   box.replaceChildren();
   S.fyShown = new Map();
   S.fyDrawn = new Map();
-  // Newest first.
+
   for (const m of rs.slice().reverse()) {
     S.fyShown.set(m.key, m.version);
     S.fyDrawn.set(m.key, m);
@@ -782,8 +708,7 @@ function renderForYou() {
     box.append(row);
   }
 }
-// clearReply clears one reply: the same confirmed seen and handled report
-// as a question's "Mark handled without replying", for the version drawn.
+
 async function clearReply(m) {
   if (answering.has(m.key)) return;
   answering.add(m.key);
@@ -798,11 +723,7 @@ async function clearReply(m) {
     answering.delete(m.key);
   }
 }
-// clearAllForYou clears, as a single Clear does, the replies drawn at the
-// press and no other: never a question, a request or an alert, and not a
-// reply that arrives or changes afterwards. Each failure is named in the
-// outcome line and the others are still cleared.
-// A second press before the first ends does nothing.
+
 async function clearAllForYou() {
   if ($("foryou-clear").disabled) return;
   $("foryou-clear").disabled = true;
@@ -817,7 +738,7 @@ async function clearDrawnReplies() {
   let handled = 0, changed = 0;
   const failures = [];
   for (const m of drawn) {
-    if (answering.has(m.key)) continue; // a Clear is already under way for it
+    if (answering.has(m.key)) continue;
     if (!replyOnScreen(m)) { changed++; continue; }
     answering.add(m.key);
     try { await finishQuestion(m, replyOnScreen); handled++; } catch (e) { failures.push({ m, message: e.message }); }
@@ -830,15 +751,9 @@ async function clearDrawnReplies() {
   S.sigs.n = "";
   refresh(true);
 }
-// The button is inside the list: only replies the person can see are cleared.
+
 $("foryou-clear").addEventListener("click", clearAllForYou);
 
-// ---- stream ----
-// authorMarks are the page's words for where a message's author is, from
-// from_this_machine, which the daemon sets by the full machine key (D65),
-// and whether its text is a replacement (edited, D62). Any member machine
-// can post as human, so a human on another machine is never drawn as
-// this machine's person.
 const removedMark = (m) => m.author_removed ? ["removed machine"] : [];
 function authorMarks(m, showLocal = true) {
   const from = String(m.from || "");
@@ -851,7 +766,7 @@ function authorMarks(m, showLocal = true) {
   else if (from && m.from_this_machine && showLocal) out.push("this machine");
   if (m.id_shared) out.push("id written in full: short id shared");
   if (m.edited) out.push("edited");
-  // changed_by is an agent of the author's machine (node.ChangedWords)
+
   if (m.changed_by) {
     const c = String(m.changed_by).split("@")[0];
     const who = c.toLowerCase() !== "human" ? "" : !m.from_this_machine ? ", another machine's person, not you"
@@ -860,12 +775,9 @@ function authorMarks(m, showLocal = true) {
   }
   return out;
 }
-// noteLine draws a notice (a replacement, a withdrawal, an expiry) with
-// the same marks as the message, each in its own element, and a
-// replacement's text in its own body element, so text can never stand
-// where a mark is drawn.
+
 function noteLine(n) {
-  // from is the message's author; a mark names another agent of its machine that made the change
+
   const what = { replaced: ": new text of message ", withdrawn: ": withdrawn, message ", expired: ": the text expired of message " }[n.kind] || " " + n.kind + " ";
   const line = el("div", "noteline", el("span", "from", escapeDisplay(n.from || "")));
   for (const k of authorMarks(n)) line.append(" ", el("span", "mark", k));
@@ -885,7 +797,7 @@ function entryMeta(m) {
   if (m.ask_handled) meta.append(el("span", "mark", "asks for handled reports"));
   return meta;
 }
-// ---- files on a message ----
+
 const FILE_STATES = {
   here: "on this machine", not_fetched: "not fetched yet", partial: "partially received",
   coming: "waiting for a copy", unavailable: "no copy available",
@@ -897,28 +809,24 @@ const FETCH_STATES = {
   too_large: "file exceeds a room or machine storage budget.",
   changed: "this machine's copy changed.",
 };
-// fileNotes: what the last download of a file answered, keyed message and
-// sha384, so a redraw keeps it.
+
 const fileNotes = new Map();
 const pendingFiles = new Set();
 function syncFileRow(row) {
   const key = row.dataset.file;
   const busy = pendingFiles.has(key);
   const action = row.querySelector("button");
-  // Native disabled drops keyboard focus. The pendingFiles guard in
-  // download rejects repeated activation from every view.
+
   if (action) action.setAttribute("aria-disabled", String(busy));
   row.querySelector(".file-note").textContent = busy ? "Getting the file…" : fileNotes.get(key) || "";
 }
-// One attachment can appear in the stream, a question and a thread.
-// Update visible rows in place without reloading a thread to show progress.
+
 function syncFileViews(key) {
   for (const row of document.body.querySelectorAll("li.file-row")) {
     if (row.dataset.file === key) syncFileRow(row);
   }
 }
-// Capture immediately before a synchronous redraw, so a user who moved
-// to another control while the request ran keeps their new focus.
+
 function focusedFile(box) {
   const active = document.activeElement;
   return active && box.contains(active) && active.parentNode?.dataset?.file;
@@ -960,9 +868,7 @@ function filesOf(m, redraw) {
   if (m.files_note) box.append(el("li", "sub", "Files: " + m.files_note));
   return box;
 }
-// download asks for one file as the person. The page cannot send its token
-// with a plain link, so it fetches the bytes with the token and saves them
-// through a blob URL and the download attribute; nothing is opened.
+
 async function download(m, f, redraw) {
   const key = m.id + "/" + f.sha384;
   if (pendingFiles.has(key)) return;
@@ -978,7 +884,7 @@ async function download(m, f, redraw) {
     const ct = r.headers.get("Content-Type") || "";
     if (!r.ok || !ct.startsWith("application/octet-stream")) {
       let j = null;
-      try { j = await r.json(); } catch (e) { /* non-JSON */ }
+      try { j = await r.json(); } catch (e) {  }
       const state = j && j.state;
       fileNotes.set(key, state ? "Not saved: " + (FETCH_STATES[state] || state) + (j.reason ? " (" + j.reason + ")" : "")
         : "Not saved: " + ((j && j.error) || "request failed (" + r.status + ")"));
@@ -1006,13 +912,6 @@ async function download(m, f, redraw) {
   refresh(true);
 }
 
-// messageBody draws a message's text: the escaped text (escapeText) shown as
-// markdown (markdown.js), or as written (plain, pre-wrap) when the person
-// chose that. The choice is kept per view (S.raw holds "view:key": the
-// stream, a thread and a question card redraw on their own, so each link
-// says what its own click does); it is a display choice, nothing is sent or
-// confirmed by it. The reply and the daemon always use the raw text. It
-// returns the body element and the link that toggles it in place.
 function messageBody(m, text, cls, view) {
   const escaped = escapeText(text), id = view + ":" + m.key;
   const body = el("div", cls);
@@ -1034,8 +933,7 @@ function messageBody(m, text, cls, view) {
   draw();
   return { body, link };
 }
-// A version fixes the text, but the marks, parent and file availability
-// can change independently. Compare those too, without copying the body.
+
 function rowSignature({text, ...entry}) {
   return JSON.stringify(entry);
 }
@@ -1044,7 +942,7 @@ function actionKey(e) {
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
   if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
   const bar = e.currentTarget, buttons = Array.from(bar.children);
-  // Wide screens put Reply at the right edge. Follow the visible order.
+
   if (getComputedStyle(bar).flexDirection === "row-reverse") buttons.reverse();
   const step = e.key === "ArrowLeft" ? -1 : 1;
   const next = (buttons.indexOf(e.target) + step + buttons.length) % buttons.length;
@@ -1069,8 +967,7 @@ function messageRow(m, b) {
   actions.setAttribute("role", "toolbar");
   actions.setAttribute("aria-label", "Message from " + escapeDisplay(m.from) + " at " + fmt(m.created) + ", " + fp(m.id));
   actions.setAttribute("aria-describedby", "action-help");
-  // Keep the choice with the cached message version, even when a
-  // changed mark or attachment requires new buttons.
+
   function selectAction(target) {
     if (target.parentNode !== actions) return;
     b.action = target;
@@ -1086,8 +983,6 @@ function messageRow(m, b) {
   return row;
 }
 
-// Notices stay in S.notes until the room is left, so they remain visible
-// after being confirmed.
 function renderStream(force) {
   const list = all().filter((m) => m.text);
   const notes = S.notes;
@@ -1121,8 +1016,7 @@ function renderStream(force) {
     rows.push(row);
     S.notesShown.set(n.key + "@" + n.version, row);
   }
-  // Preserve selection, focus and horizontal code scroll on an ordinary
-  // arrival, even when the oldest message falls off the front of the page.
+
   const keep = new Set(rows);
   for (const child of Array.from(box.children)) if (!keep.has(child)) child.remove();
   for (const [i, row] of rows.entries()) {
@@ -1147,9 +1041,7 @@ function updateCompose() {
   b.disabled = !ready || pending;
   b.setAttribute("aria-busy", String(pending));
 }
-// An explicit choice overrides the reply author, just as it does on
-// submit. Keep the address in the note and the button's accessible name
-// so a long machine ID never forces the action onto a separate row.
+
 function renderToNote() {
   const sel = $("to"), b = $("compose").querySelector("button[type=submit]"), note = $("to-note");
   const recipient = sel.value ? sel.options[sel.selectedIndex].textContent : S.reply && escapeDisplay(S.reply.from);
@@ -1166,7 +1058,7 @@ function renderToNote() {
   }
   b.append(icon("send"));
 }
-// node.MaybeRemovedText
+
 const REMOVED = "this machine may have been removed from this room; ask an admin";
 function renderHead() {
   const r = room();
@@ -1190,15 +1082,14 @@ function renderHead() {
   note.hidden = !(r && r.may_be_removed);
   if (note.textContent !== REMOVED) note.textContent = REMOVED;
   updateCompose();
-  // Store a full machine key in each option. The short name is only a
-  // display label and can become ambiguous while a draft is parked.
+
   const senders = new Map();
   for (const m of all()) {
     if (!m.from || m.from === S.st.human || !m.from_node) continue;
     const address = m.from.split("@")[0] + "@" + m.from_node;
     senders.set(address, m.from);
   }
-  // Registered local agents are addressable even before they write here.
+
   if (r && r.id === S.st.local) {
     for (const a of S.st.agents || []) {
       if (!a.label || a.label === "human") continue;
@@ -1236,7 +1127,6 @@ function setReply(m, focus = true) {
   if (focus) $("text").focus();
 }
 
-// ---- dialogs ----
 function showDialog(...kids) {
   kids[0].id = "dialog-title";
   $("tracebody").replaceChildren(...kids);
@@ -1245,7 +1135,7 @@ function showDialog(...kids) {
   else $("traceclose").focus();
 }
 function traceRecipient(r) {
-  // Remote machines do not share read state. A copy is not a receipt.
+
   const state = !r.this_machine ? "Read status stays on the other machine"
     : r.known_here === false ? "No agent registered with this name"
     : r.edit_read === true ? "Latest edit confirmed"
@@ -1271,9 +1161,6 @@ function traceFile(f) {
     el("span", "sub", sizeText(f.size), " · ", FILE_STATES[f.state] || escapeDisplay(f.state))), details);
 }
 
-// Each opening owns a distinct heading, even when the same message is
-// reopened. A late response or a file refresh must never reopen a dialog
-// or replace another one. Keep Close mounted and focused while loading.
 function loadDialog(title, path, render, failure, fallback) {
   const heading = el("h2", "", title);
   const status = el("span", "sub");
@@ -1300,7 +1187,7 @@ function loadDialog(title, path, render, failure, fallback) {
       const data = await api(path, undefined, current);
       if (!current()) return;
       const focus = focusedFile(box);
-      // Match expanded file details by digest, independent of file order.
+
       const open = new Set();
       for (const d of box.querySelectorAll("details")) {
         if (d.open && d.dataset.part) open.add(d.dataset.part);
@@ -1341,7 +1228,7 @@ function openTrace(id) {
     ht.append(el("tr", "", ...["Agent", "When"].map((h) => el("th", "", h))));
     const who = (a) => [el("span", "from", escapeDisplay(a.agent || a.from)), ...authorMarks({ ...a, from: a.agent || a.from }).flatMap((k) => [" ", el("span", "mark", k)])];
     for (const h of t.handled || []) ht.append(el("tr", "", el("td", "", ...who(h)), el("td", "", fmt(h.at))));
-    // The same words as a2p2 trace (cmd/a2p2, textWords and copyReportWords).
+
     const textState = {
       live: "available on this machine", missing: "waiting for a copy",
       not_admitted: "outside this machine's permitted room history",
@@ -1363,9 +1250,7 @@ function openTrace(id) {
     ];
   }, "Could not open message trace");
 }
-// openThread shows the thread of message id. When this machine does not hold
-// it (a reply can arrive before the thread's first message), it shows what is
-// held around message held instead.
+
 function openThread(id, held) {
   return loadDialog("Thread " + fp(id), "/api/thread?id=" + encodeURIComponent(id), (t, reload) => {
     const kids = [];
@@ -1379,15 +1264,11 @@ function openThread(id, held) {
   }, "Could not open thread", held && held !== id ? () => openThread(held) : null);
 }
 
-// ---- data flow ----
 const loadHistory = (rid, extra, limit) => api("/api/history?room=" + encodeURIComponent(rid) + "&limit=" + (limit || 100) + (extra || ""));
-// Never transfer a draft to another audience. Keep typed text in this
-// page only, keyed by full room id. For replies keep the original version
-// for the daemon to check, without holding a copy of the original text.
+
 const drafts = new Map();
-const sending = new Set(); // At most one pending submission per room.
-// Keep only the latest unconfirmed attempt per room, independently of the
-// editable draft. A lost response can mean the message already arrived.
+const sending = new Set();
+
 const failedSends = new Map();
 function renderFailedSend() {
   const panel = $("failed-send"), failed = failedSends.get(S.room);
@@ -1451,10 +1332,7 @@ async function openRoom(id) {
   $("stream").scrollTop = $("stream").scrollHeight;
 }
 let busy = false, again = false;
-// What happened with nobody asked, each until the person has seen it: the
-// setup permissions (D98), which come back when something new happens under
-// them, and the files agents here sent (D102). The page gives and ends no
-// permission: a2p2 allow at a terminal does, and a2p2 status shows open ones.
+
 function renderPermissions() {
   const ps = (S.st.permissions || []).filter((p) => p.new), sent = S.sent;
   const sig = JSON.stringify([ps, sent]);
@@ -1514,10 +1392,7 @@ async function refresh(force) {
     }
     S.st = d.status; S.unread = d.unread || []; S.waiting = d.waiting || 0; S.alerts = d.alerts || []; S.requests = d.requests || [];
     S.questions = d.questions || []; S.replies = d.replies || []; S.sent = d.sent || [];
-    // Only a request started after the last attempt tells us whether
-    // the card is back or a newer version has replaced it. A message
-    // still listed — a question card or a For you row — is its own
-    // retry; one that has left the list keeps the retry row.
+
     const listed = (m) => S.questions.some((q) => q.id === m.id) || S.replies.some((q) => q.id === m.id);
     S.retries = S.retries.filter((r) => r.busy || request <= r.after || !listed(r.m));
     $("app").hidden = false; $("authfail").hidden = true;
@@ -1531,10 +1406,9 @@ async function refresh(force) {
     renderForYou();
     if (rid) {
       const h = await loadHistory(rid);
-      if (gen !== S.gen) { again = true; return; } // room changed while loading: drop it
+      if (gen !== S.gen) { again = true; return; }
       const page = h.entries || [];
-      // Cached older pages are fetched again from the newest page's
-      // boundary, so text replaced, withdrawn or expired since leaves them.
+
       let older = [], more = page.length >= 100;
       if (more && S.older.length) {
         const want = Math.min(S.older.length, 400);
@@ -1548,8 +1422,7 @@ async function refresh(force) {
       S.older = older;
       S.boundary = page.length ? page[0].id : "";
       S.shown = rid;
-      // Ordinary mail of this room: notices are kept for display, and
-      // everything is confirmed only as rendered. Questions are never here.
+
       const ord = unreadFor(rid);
       for (const n of ord) {
         if (n.kind === "message") continue;
@@ -1598,15 +1471,14 @@ $("unread").addEventListener("click", () => {
     row.scrollIntoView({ block: "start" });
     return;
   }
-  // The inbox can reach beyond loaded history. Show only its exact
-  // version and require an explicit receipt instead of paging backwards.
+
   let content;
   if (m.kind === "message") {
     const meta = entryMeta(m), b = messageBody(m, m.text, "body", "unread");
     meta.append(b.link);
     content = el("div", "thr", meta, b.body, filesOf(m));
   } else {
-    // A notice can arrive in state while history is still loading.
+
     content = noteLine(m);
   }
   const status = el("p", "sub");
@@ -1642,7 +1514,7 @@ $("older").addEventListener("click", async () => {
   const gen = S.gen, rid = S.room, boundary = S.boundary;
   try {
     const page = ((await loadHistory(rid, "&before=" + encodeURIComponent(first.id))).entries) || [];
-    // Dropped if the room or the newest page's boundary changed meanwhile.
+
     if (gen !== S.gen || boundary !== S.boundary || first !== all().find((m) => m.id)) return;
     S.older = page.concat(S.older);
     if (page.length < 100) S.more = false;
@@ -1653,17 +1525,17 @@ $("traceclose").addEventListener("click", () => $("trace").close());
 
 async function submit() {
   const ta = $("text"), draft = ta.value, text = draft.trim();
-  // Send to the room whose history is on screen, and only if it is the selected one.
+
   if (sending.has(S.room) || !text || !S.room || S.shown !== S.room) return;
   const dest = S.shown, to = $("to").value, reply = S.reply;
   const body = { room: dest, text };
-  // Never send room-wide a message the person addressed to someone.
+
   if (to !== S.toChosen) {
     $("err").textContent = "The recipient you chose is no longer in the list. Choose who it is for again; nothing was sent.";
     return;
   }
   if (to) body.to = [to];
-  // reply_version: the text the stream drew; the daemon refuses if it changed since
+
   if (S.reply) { body.reply_to = S.reply.id; body.reply_version = S.reply.version || ""; }
   $("err").textContent = "";
   $("send-status").textContent = "";
@@ -1689,8 +1561,7 @@ async function submit() {
     if (S.room === dest) updateCompose();
   }
   try {
-    // Clear the box only if it still holds what was sent: text typed while
-    // the send was pending is the next message.
+
     const unchanged = (value, recipient, parent) => value === draft && recipient === to &&
       parent?.id === reply?.id && parent?.version === reply?.version;
     const failed = failedSends.get(dest);
@@ -1724,7 +1595,7 @@ $("text").addEventListener("keydown", (e) => {
 initWorkspace();
 (async () => {
   if (code) {
-    busy = true; // a refresh waits for the trade
+    busy = true;
     try { await trade(); } catch (e) { token = ""; showAuthFail("This link did not work: " + e.message); } finally { busy = false; }
   }
   if (!token) { showAuthFail(); return; }
