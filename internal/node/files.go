@@ -379,7 +379,9 @@ func (f *Files) receive(peer, room, msg, sha string, total, offset, length int64
 	if serr := w.Sync(); err == nil {
 		err = ofStore(serr)
 	}
-	w.Close()
+	if cerr := w.Close(); err == nil {
+		err = ofStore(cerr)
+	}
 	if err != nil {
 		switch {
 		case l.ctx.Err() != nil:
