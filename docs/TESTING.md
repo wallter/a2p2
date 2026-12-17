@@ -1522,10 +1522,11 @@ containers through kills, pauses and network splits (see
   search on the key. The pull summary no longer reads the room's records
   (`internal/store/summary.go`); its cost by history is measured, not
   gated, by `go test -tags bench -run TestBenchPullHistory ./internal/node/`.
-  `TestPruningAndMissingTextSeekTheExpiryIndex` checks the pruning and
-  missing-text plans. `TestMissingBetweenPagesByDateThenIDWithinTheWindow`
-  checks the cursor when dates tie. Missing-text searches skip expired
-  history but may visit every live or missing record in the date range.
+  `TestPruningAndMissingTextSeekTheirIndexes` checks that pruning and
+  `sqlMissingPairs` seek `records_expiry` and that `sqlMissingBetween` uses
+  the `records_missing` partial covering index with no temp B-tree (D156).
+  `TestMissingBetweenPagesByDateThenIDWithinTheWindow` checks the cursor when
+  dates tie. Missing-text searches skip both live and expired history.
   Run `go test ./internal/node -run '^$' -bench '^BenchmarkPullOpening$' -benchmem`
   to measure opening response checks, observation rows and selection of
   differing authors for 4, 64 and 1,024 authors. Half have records.
@@ -1572,22 +1573,8 @@ containers through kills, pauses and network splits (see
 | A name without its machine: one agent here or on another machine, two, none | Reaches the one and says whom; with two or none nothing is sent | `TestANameWithoutItsMachineReachesTheOneAgentThatHasIt`, `TestSendToANameWithoutItsMachine` |
 | A holder sends a few bytes and then holds the connection | The download is cut and that holder's answer is `slow`, not `failed` | `TestADownloadCutForBeingSlowIsCountedSlow` |
 | A send with files expires without an answer | Its text is taken out of the stored request at once, as when a person declines it | `TestAnExpiredSendLeavesNoCopyOfItsText` |
-| A hook reports for a label that is not registered here, or for the person | Dropped with no error; nothing is kept | `TestAgentStatusReportForAnUnknownLabelIsDroppedWithoutError` |
-| A report carries a state that is not one of the five | Refused as a user error | `TestAgentStatusRefusesABadState` |
-| A report leaves out fields the entry has | The kept values stay; a metric never reported is null, not 0 | `TestAgentStatusAbsentFieldsKeepTheirValues`, `TestAgentStatusAMetricIsNullUntilReportedNotZero` |
-| A new session id for the same label | Doing, context, usage and last reset | `TestAgentStatusANewSessionResetsDoingContextUsageAndLast` |
-| An agent leaves working, or only a metric is reported | Doing is cleared; only a state report moves state_at | `TestAgentStatusLeavingWorkingClearsDoing`, `TestAgentStatusOnlyAStateReportMovesStateAt` |
-| A working agent makes no state report for status_stale | Served as unknown with state_at kept; a metric report does not keep it alive; other states never go stale | `TestAgentStatusAWorkingAgentWithNoStateReportIsServedUnknown`, `TestAgentStatusOnlyWorkingGoesStale`, `TestAgentStatusTheStaleTimeIsConfigurable` |
-| An ended agent is not heard from for a day | Its entry is dropped | `TestAgentStatusAnEndedEntryIsDroppedAfterADay` |
-| A long or hostile doing or last | Cut on a rune boundary to 120 and 2,000 characters and escaped for display; last served only with previews | `TestAgentStatusDoingAndLastAreCappedOnARuneBoundary`, `TestAgentStatusDoingIsEscapedForDisplay`, `TestAgentStatusLastIsServedOnlyForPreviews` |
-| Many hooks report and the page lists at once | No data race | `TestAgentStatusConcurrentReportsAreRaceFree` |
-| A hook reports and the CLI lists over the socket | The report round-trips; `last` only with previews; an unregistered label or the person is not an error; a bad state is a user error; the list is `[]`, never null | `TestAgentStatusReportAndListRoundTrip`, `TestAgentStatusReportForAnUnregisteredLabelIsNotAnError`, `TestAgentStatusListIsAnEmptyArrayNotNull` |
-| The page polls `/api/state` with and without `?previews=1` | `agent_status` is always an array; `last` only with previews; an unreported metric is null, not 0 | `TestStateCarriesAgentStatusWithLastOnlyForPreviews`, `TestStateHasAnEmptyAgentStatusWhenNoneReported` |
-| config.json sets `status_stale` | A positive duration is used, unset is 10 minutes, anything else refuses to load, naming the key | `TestStatusStaleIsADurationWithADefaultAndIsChecked` |
-| A networking change opens a new Surface | The agent status board is the daemon's, so entries survive | `TestAgentStatusTheBoardSurvivesANewSurface` |
-| A late report from a replaced session, or the first named session after unnamed reports | The late report is dropped; the first named session resets doing, context, usage and last | `TestAgentStatusADelayedReportFromASupersededSessionIsDropped`, `TestAgentStatusOnlyTheLastFewSupersededSessionsAreRemembered`, `TestAgentStatusTheFirstNamedSessionAfterSessionlessReportsResetsTheSessionFields` |
-| A metric-only first report | State unknown and `state_at` null | `TestAgentStatusAMetricOnlyFirstReportLeavesStateAtNull` |
-| Many labels with huge session ids and texts | At most 256 entries (the oldest seen dropped) and a bounded preview list | `TestAgentStatusEntriesAndTheFullPreviewListStayBounded` |
-| An empty or null `status_stale` | config.json is refused naming the key; only an omitted key is the default | `TestStatusStaleIsADurationWithADefaultAndIsChecked` |
-| The reporting agent is looked up | By its id, one query | `TestAgentByIDIsOneAgentOrNone` |
-| A program checks what the daemon can do | `status.features` holds `agent_status` | `TestSendClientRefThroughTheLocalAPI` (features check) |
+| A networking change opens a new Surface | The listening tracker is the daemon's, so open waits survive (D157) | `TestWaitBoardSurvivesANewSurface` |
+| The console polls `/api/state` while an agent has an open inbox wait | `status.agents[].listening` carries the listening mark without a separate `agent_status` payload (D157) | `TestStateReportsListeningAgentsInStatus` |
+| config.json retains a retired `status_stale` key | Loads with a warning instead of failing startup (D157) | `TestRemovedStatusStaleKeyWarnsWithoutFailingStartup` |
+| The console loads older history and polls at 100, 101, 550, 600 and 1,000 messages | Loaded older history stays preserved across polls and the `Older` button never flickers once hidden | `TestOlderHistoryPreservesLoadedMessagesAcrossPolls` |
+| Structural, migration, security and DOM invariants across packages | Pure-stdlib AST checks enforce package layering, ban `store.OpenTest` in production code, pin migration SHA-384 digests, require web CSRF/headers, and scan every static JS/HTML file for unsafe DOM sinks | `internal/archtest` |

@@ -3019,7 +3019,8 @@ rows).
 Add `records_missing ON records(created, id, room) WHERE reason = 'missing'`
 (migration 26 to 27). `MissingBetween` becomes a covering index seek with no
 temp B-tree (`~0.02 ms`), normal live inserts pay zero index maintenance cost,
-and empty index overhead is one 4 KiB page. The wire format is unchanged.
+and empty index overhead is one 4 KiB page. The wire format is unchanged; an
+older daemon refuses a v27 home with exit 5 (`docs/design/05-storage.md`).
 
 <a id="d157"></a>
 ## D157. Fold dormant AgentBoard activity reporting into listening tracker
@@ -3038,5 +3039,6 @@ Fold `AgentBoard` down to its live `listening` tracker (`openWait`,
 `Listening`, `waitSnapshot`, surviving surface restarts), remove the
 `agent_status` and `agent_status/list` local-API routes, `FeatureAgentStatus`,
 and `status_stale`, and have the console render listening badges directly from
-`status.agents[].listening`. `a2p2 status --agent --listening`, `whoami`
-per-room wait scopes (D124), and console listening marks are preserved.
+`status.agents[].listening`. A leftover `status_stale` key in `config.json`
+logs a warning instead of failing startup. `a2p2 status --agent --listening`,
+`whoami` per-room wait scopes (D124), and console listening marks are preserved.

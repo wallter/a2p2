@@ -264,23 +264,14 @@ activity without the working directories used for local hook routing.
 The recipient picker uses the local directory and the displayed messages.
 Only full status and peer discovery scan room history for writers.
 
-**What each local agent is doing (D116).** The harness hooks report an
-agent's state (`agent_status`); the daemon keeps one entry per registered
-agent of this machine in memory, never stored, replicated or logged, and
-serves them by `agent_status/list` and as the `agent_status` array of the
-page's `/api/state`, a full replacement each poll. An entry has state
-(working, idle, waiting, ended or unknown) with `state_at`, `doing`, `model`,
-`context`, `usage`, `last` and `seen_at`; a value never reported is null,
-and `last` is served only when the request asks for previews
-(`previews` / `?previews=1`). A report names only what it knows: a field
-left out keeps its value; a new session id resets doing, context, usage and
-last; leaving working clears doing; only a state report moves `state_at`; a
-working agent with no state report for `status_stale` (config.json, default
-10m) is served unknown; `listening` is true while an inbox wait is open for the agent (D117); an ended one is dropped after a day. A report for
-an unregistered label or for the person is dropped without an error.
-The board takes one snapshot of reports and open waits. After releasing
-the lock, it looks up harnesses for listeners without reports in one
-query and sorts the combined list by label.
+**Which local agents are listening (D157).** The daemon tracks open inbox waits
+per registered local agent in memory, never stored, replicated or logged, and
+keeps that tracker across Surface restarts (D117, D157). While an agent has at
+least one inbox wait open, `status.agents[].listening` and `peers` report
+`listening: true`; the console renders listening marks directly from
+`status.agents` without an extra store query or separate activity board. The
+earlier dormant `agent_status` / `agent_status/list` routes and `status_stale`
+config key from D116 were folded away in D157.
 
 **What a reply answers.** An entry whose parent's text this machine holds
 and may show carries `parent_line`: the first words of the parent's text
