@@ -3,8 +3,8 @@ package store
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
-	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 )
@@ -166,15 +166,31 @@ func TestTheHeadStepOfAHomeWithTenThousandStreamsIsOnePass(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Close()
-	start := time.Now()
 	s2, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s2.Close()
-	t.Logf("the step took %v", time.Since(start))
-	if d := time.Since(start); d > 2*time.Second {
-		t.Fatalf("the step took %v", d)
+	// One pass: the links are grouped once and each stream is found by its
+	// key. A wall-clock bound would fail under the race detector, which
+	// slows the pure-Go SQLite many times over.
+	rows, err := s2.db.Query("EXPLAIN QUERY PLAN " + headsStep[strings.Index(headsStep, "WITH"):])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var plan []string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		plan = append(plan, detail)
+	}
+	rows.Close()
+	joined := strings.Join(plan, "; ")
+	if !strings.Contains(joined, "MATERIALIZE") || !strings.Contains(joined, "SEARCH streams USING") || strings.Contains(joined, "CORRELATED") {
+		t.Fatalf("the step is not one pass: %s", joined)
 	}
 	var linked int
 	if err := s2.db.QueryRow(`SELECT count(*) FROM streams WHERE linked = 1`).Scan(&linked); err != nil || linked != n-1 {
