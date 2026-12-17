@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
 )
 
@@ -176,8 +177,7 @@ func scrub(err error) string {
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	reply := &replyWriter{w: w, code: code}
-	enc := json.NewEncoder(reply)
-	enc.SetEscapeHTML(false)
+	enc := core.NewJSONEncoder(reply)
 	if err := enc.Encode(v); err != nil && reply.code != 0 {
 		// Marshaling failed before any bytes were written.
 		if code == http.StatusOK {

@@ -17,6 +17,8 @@ import (
 	"reflect"
 	"runtime"
 	"strings"
+
+	"github.com/wallter/a2p2/internal/core"
 )
 
 // Names lists supported harnesses: first those registered through their own
@@ -307,12 +309,7 @@ func (h *hookFile) encode() ([]byte, error) {
 			h.doc["hooks"], _ = json.Marshal(h.evs)
 		}
 	}
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	err := enc.Encode(h.doc)
-	return buf.Bytes(), err
+	return core.MarshalJSONIndentNoEscape(h.doc)
 }
 
 // Before a2p2 first changes a hook file it records what was there, beside

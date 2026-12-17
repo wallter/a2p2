@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -228,11 +229,7 @@ func sizeText(n int64) string {
 }
 
 // Match the local API's spelling of <, > and & in both CLI JSON formats.
-func newJSONEncoder(w io.Writer) *json.Encoder {
-	enc := json.NewEncoder(w)
-	enc.SetEscapeHTML(false)
-	return enc
-}
+func newJSONEncoder(w io.Writer) *json.Encoder { return core.NewJSONEncoder(w) }
 
 func writeJSON(w io.Writer, v any) error {
 	enc := newJSONEncoder(w)

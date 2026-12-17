@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+
+	"github.com/wallter/a2p2/internal/core"
 )
 
 // --- OpenCode ---
@@ -61,12 +63,8 @@ func jsonDoc(b []byte, path string) (map[string]json.RawMessage, error) {
 }
 
 func encodeJSON(v any) []byte {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	_ = enc.Encode(v)
-	return buf.Bytes()
+	b, _ := core.MarshalJSONIndentNoEscape(v)
+	return b
 }
 
 func opencodeEntry(o Options) json.RawMessage {

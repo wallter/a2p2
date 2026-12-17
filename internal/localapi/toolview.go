@@ -1,13 +1,13 @@
 package localapi
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
 )
 
@@ -122,9 +122,7 @@ func ToolJSON(v any) (string, error) {
 }
 
 func encodeToolJSON(w io.Writer, v any) error {
-	enc := json.NewEncoder(w)
-	enc.SetEscapeHTML(false)
-	return enc.Encode(v)
+	return core.NewJSONEncoder(w).Encode(v)
 }
 
 type byteCount int
@@ -455,8 +453,7 @@ func fitEntries(es []node.Entry, budget int, local string, page ToolInbox, kind 
 		return 1, 0
 	}
 	size := byteCount(first)
-	enc := json.NewEncoder(&size)
-	enc.SetEscapeHTML(false) // match encodeToolJSON
+	enc := core.NewJSONEncoder(&size)
 	start := page.Rooms[0]
 	seen := map[string]string{start.Room: start.Label}
 	var shown previews
