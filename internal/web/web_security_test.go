@@ -3,27 +3,33 @@ package web
 import (
 	"bytes"
 	"net/http"
+	"os"
+	"regexp"
 	"testing"
 )
 
 func TestEveryMutatingAPIRouteRejectsCrossOriginAndSetsHeaders(t *testing.T) {
-	e := setup(t)
-	routes := []string{
-		"/api/send",
-		"/api/seen",
-		"/api/ack",
-		"/api/confirm",
-		"/api/permission/dismiss",
-		"/api/sent/seen",
-		"/api/room-files",
+	src, err := os.ReadFile("web.go")
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, route := range routes {
+	re := regexp.MustCompile(`mux\.HandleFunc\("POST (/api/[^"]+)"`)
+	matches := re.FindAllSubmatch(src, -1)
+	if len(matches) < 7 {
+		t.Fatalf("expected at least 7 POST /api/* routes in web.go, found %d", len(matches))
+	}
+
+	e := setup(t)
+	for _, m := range matches {
+		route := string(m[1])
 		t.Run("cross-origin "+route, func(t *testing.T) {
 			req, err := http.NewRequest(http.MethodPost, e.srv.URL+route, bytes.NewReader([]byte(`{}`)))
 			if err != nil {
 				t.Fatal(err)
 			}
-			req.Header.Set("Authorization", "Bearer "+tok)
+			if route != "/api/session" {
+				req.Header.Set("Authorization", "Bearer "+tok)
+			}
 			req.Header.Set("Origin", "https://evil.example")
 			req.Header.Set("Content-Type", "application/json")
 			resp, err := e.srv.Client().Do(req)
@@ -32,7 +38,7 @@ func TestEveryMutatingAPIRouteRejectsCrossOriginAndSetsHeaders(t *testing.T) {
 			}
 			resp.Body.Close()
 			if resp.StatusCode != http.StatusForbidden {
-				t.Fatalf("[ARCH: web-origin-guard] POST %s with cross-origin Origin returned %d, want 403. Why: mutating loopback API routes must enforce exact-Origin CSRF protection. Fix: route through sv.api(...) / origin check.", route, resp.StatusCode)
+				t.Fatalf("[ARCH: web-origin-guard] POST %s with cross-origin Origin returned %d, want 403. Why: mutating loopback API routes must enforce exact-Origin CSRF protection. Fix: ensure Handler wraps mux in sv.guard and rejects foreign Origin.", route, resp.StatusCode)
 			}
 			for _, hdr := range [][2]string{
 				{"X-Content-Type-Options", "nosniff"},
@@ -47,6 +53,9 @@ func TestEveryMutatingAPIRouteRejectsCrossOriginAndSetsHeaders(t *testing.T) {
 				t.Errorf("[ARCH: web-sec-headers] POST %s missing Content-Security-Policy header", route)
 			}
 		})
+		if route == "/api/session" {
+			continue
+		}
 		t.Run("missing-bearer "+route, func(t *testing.T) {
 			req, err := http.NewRequest(http.MethodPost, e.srv.URL+route, bytes.NewReader([]byte(`{}`)))
 			if err != nil {

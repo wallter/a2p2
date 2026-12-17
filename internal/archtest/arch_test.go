@@ -12,10 +12,25 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
 )
+
+func goBinary() string {
+	if g := os.Getenv("GO"); g != "" {
+		return g
+	}
+	if r := runtime.GOROOT(); r != "" {
+		if p := filepath.Join(r, "bin", "go"); p != "" {
+			if _, err := os.Stat(p); err == nil {
+				return p
+			}
+		}
+	}
+	return "go"
+}
 
 const modulePath = "github.com/wallter/a2p2"
 
@@ -171,7 +186,7 @@ func checkImportDAG(pkgs []listPkg) []string {
 
 func TestPackageImportDAG(t *testing.T) {
 	root := repoRoot(t)
-	cmd := exec.Command("go", "list", "-deps", "-json", "./cmd/...", "./internal/...")
+	cmd := exec.Command(goBinary(), "list", "-deps", "-json", "./cmd/...", "./internal/...")
 	cmd.Dir = root
 	out, err := cmd.Output()
 	if err != nil {
@@ -202,13 +217,13 @@ func TestPackageImportDAG(t *testing.T) {
 	}
 }
 
-func checkCryptoAndRNG(files []parsedFile) []string {
+func checkCryptoAndRNG(files []parsedFile, checkAllowlist bool) []string {
 	var errs []string
 	nonCryptoRandAllow := map[string]bool{
-		"internal/peer/ilink_choose.go": true, // non-security peer selection jitter
 		"internal/node/sched.go":        true, // non-security poll backoff jitter
 		"internal/node/inbox_routes.go": true, // non-security route cache eviction
 	}
+	usedAllow := map[string]bool{}
 	for _, pf := range files {
 		hasLegacyComment := false
 		for _, cg := range pf.file.Comments {
@@ -226,10 +241,14 @@ func checkCryptoAndRNG(files []parsedFile) []string {
 					"[ARCH: legacy-crypto] %s:%d imports %q without '// a2p2:legacy-crypto: <reason>'. Why: wire v3 (D75) retired Ed25519 and SHA-256 in favor of ML-DSA-87 + P-384 and SHA-384. Fix: use internal/core keys/hashes, or add '// a2p2:legacy-crypto: <reason>' if reading legacy state.",
 					pf.rel, pos.Line, path))
 			}
-			if (path == "math/rand" || path == "math/rand/v2") && !nonCryptoRandAllow[pf.rel] && !strings.HasPrefix(pf.rel, "internal/bench/") && !strings.HasPrefix(pf.rel, "internal/model/") {
-				errs = append(errs, fmt.Sprintf(
-					"[ARCH: crypto-rng] %s:%d imports %q. Why: security-sensitive paths must use crypto/rand. Fix: switch to crypto/rand, or add this file to nonCryptoRandAllow if used solely for non-security jitter.",
-					pf.rel, pos.Line, path))
+			if path == "math/rand" || path == "math/rand/v2" {
+				if nonCryptoRandAllow[pf.rel] {
+					usedAllow[pf.rel] = true
+				} else if !strings.HasPrefix(pf.rel, "internal/bench/") && !strings.HasPrefix(pf.rel, "internal/model/") {
+					errs = append(errs, fmt.Sprintf(
+						"[ARCH: crypto-rng] %s:%d imports %q. Why: security-sensitive paths must use crypto/rand. Fix: switch to crypto/rand, or add this file to nonCryptoRandAllow if used solely for non-security jitter.",
+						pf.rel, pos.Line, path))
+				}
 			}
 		}
 		if pf.rel != "internal/core/keys.go" {
@@ -252,12 +271,19 @@ func checkCryptoAndRNG(files []parsedFile) []string {
 			})
 		}
 	}
+	if checkAllowlist {
+		for k := range nonCryptoRandAllow {
+			if !usedAllow[k] {
+				errs = append(errs, fmt.Sprintf("[ARCH: stale-allowlist] nonCryptoRandAllow entry %q no longer matches any math/rand import. Fix: remove it from internal/archtest/arch_test.go.", k))
+			}
+		}
+	}
 	return errs
 }
 
 func TestCryptoAndRNGHygiene(t *testing.T) {
 	files := walkProdGo(t, repoRoot(t), "cmd", "internal")
-	for _, msg := range checkCryptoAndRNG(files) {
+	for _, msg := range checkCryptoAndRNG(files, true) {
 		t.Error(msg)
 	}
 
@@ -269,7 +295,7 @@ import (
 	"crypto/ecdsa"
 )
 func bad() { _ = sha256.New(); _ = rand.Int(); ecdsa.VerifyASN1(nil, nil, nil) }`),
-	})
+	}, false)
 	if len(neg) != 3 {
 		t.Fatalf("negative crypto check expected 3 violations, got %d: %v", len(neg), neg)
 	}
@@ -318,7 +344,7 @@ func bad() { _, _ = http.Get("https://example.com"); _ = http.DefaultClient }`),
 	}
 }
 
-func checkStoreExportedTransactions(files []parsedFile) []string {
+func checkStoreExportedTransactions(files []parsedFile, checkAllowlist bool) []string {
 	var errs []string
 	// Exported *Store methods allowed to invoke s.db.Exec/Begin directly:
 	// lifecycle/maintenance methods plus MarkActive (single atomic UPDATE).
@@ -329,6 +355,7 @@ func checkStoreExportedTransactions(files []parsedFile) []string {
 		"MarkActive": true,
 		"View":       true,
 	}
+	seenMethods := map[string]bool{}
 	for _, pf := range files {
 		if !strings.HasPrefix(pf.rel, "internal/store/") {
 			continue
@@ -338,7 +365,11 @@ func checkStoreExportedTransactions(files []parsedFile) []string {
 			if !ok || fn.Recv == nil || len(fn.Recv.List) == 0 || !fn.Name.IsExported() || fn.Body == nil {
 				continue
 			}
-			if !isStoreReceiver(fn.Recv.List[0].Type) || directDBAllow[fn.Name.Name] {
+			if !isStoreReceiver(fn.Recv.List[0].Type) {
+				continue
+			}
+			seenMethods[fn.Name.Name] = true
+			if directDBAllow[fn.Name.Name] {
 				continue
 			}
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
@@ -363,6 +394,13 @@ func checkStoreExportedTransactions(files []parsedFile) []string {
 			})
 		}
 	}
+	if checkAllowlist {
+		for m := range directDBAllow {
+			if !seenMethods[m] {
+				errs = append(errs, fmt.Sprintf("[ARCH: stale-allowlist] directDBAllow entry (*Store).%s no longer exists. Fix: remove it from internal/archtest/arch_test.go.", m))
+			}
+		}
+	}
 	return errs
 }
 
@@ -376,60 +414,80 @@ func isStoreReceiver(expr ast.Expr) bool {
 
 func TestStoreExportedMethodsUseTransactions(t *testing.T) {
 	files := walkProdGo(t, repoRoot(t), "internal/store")
-	for _, msg := range checkStoreExportedTransactions(files) {
+	for _, msg := range checkStoreExportedTransactions(files, true) {
 		t.Error(msg)
 	}
 	neg := checkStoreExportedTransactions([]parsedFile{
 		parseSnippet(t, "internal/store/bad.go", `package store
 func (s *Store) BadWrite() { s.db.Exec("DELETE FROM rooms") }`),
-	})
+	}, false)
 	if len(neg) != 1 {
 		t.Fatalf("negative store-tx check expected 1 violation, got %d: %v", len(neg), neg)
 	}
 }
 
-func checkPeerJSONDecoding(files []parsedFile) []string {
+func checkPeerJSONDecoding(files []parsedFile, checkAllowlist bool) []string {
 	var errs []string
-	// Allowlisted error-body / diagnostic decoders that already wrap resp.Body in LimitReader or bounded byte slices.
-	allow := map[string]bool{
-		"internal/peer/join.go":  true, // bounded join error decode on read-limited body
-		"internal/peer/files.go": true, // bounded 256-byte error JSON decode via io.LimitReader
+	// Per-function allowlist for bounded diagnostic/rate-hint decoders in internal/peer.
+	allowFuncs := map[string]bool{
+		"internal/peer/join.go:joinOp":   true, // peeks op field on already-bounded join body
+		"internal/peer/files.go:GetFile": true, // decodes 256-byte io.LimitReader response body
+		"internal/peer/files.go:PutFile": true, // decodes 256-byte io.LimitReader response body
 	}
+	usedAllow := map[string]bool{}
 	for _, pf := range files {
-		if !strings.HasPrefix(pf.rel, "internal/peer/") || allow[pf.rel] {
+		if !strings.HasPrefix(pf.rel, "internal/peer/") {
 			continue
 		}
-		ast.Inspect(pf.file, func(n ast.Node) bool {
-			call, ok := n.(*ast.CallExpr)
-			if !ok {
+		for _, decl := range pf.file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			key := pf.rel + ":" + fn.Name.Name
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				sel, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				if id, ok := sel.X.(*ast.Ident); ok && id.Name == "json" && (sel.Sel.Name == "Unmarshal" || sel.Sel.Name == "NewDecoder") {
+					if allowFuncs[key] {
+						usedAllow[key] = true
+						return true
+					}
+					pos := pf.fset.Position(call.Pos())
+					errs = append(errs, fmt.Sprintf(
+						"[ARCH: peer-strict-json] %s:%d (%s) calls json.%s in internal/peer. Why: untrusted peer JSON must be size-bounded and decoded through strict wire validators in internal/core or internal/node. Fix: delegate wire decoding to internal/node or explicitly allowlist a bounded function.",
+						pf.rel, pos.Line, fn.Name.Name, sel.Sel.Name))
+				}
 				return true
+			})
+		}
+	}
+	if checkAllowlist {
+		for k := range allowFuncs {
+			if !usedAllow[k] {
+				errs = append(errs, fmt.Sprintf("[ARCH: stale-allowlist] peer JSON allowlist entry %q no longer matches any json decode. Fix: remove it from internal/archtest/arch_test.go.", k))
 			}
-			sel, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok {
-				return true
-			}
-			if id, ok := sel.X.(*ast.Ident); ok && id.Name == "json" && (sel.Sel.Name == "Unmarshal" || sel.Sel.Name == "NewDecoder") {
-				pos := pf.fset.Position(call.Pos())
-				errs = append(errs, fmt.Sprintf(
-					"[ARCH: peer-strict-json] %s:%d calls json.%s in internal/peer. Why: untrusted peer JSON must be size-bounded and decoded through strict wire validators in internal/core or internal/node. Fix: delegate wire decoding to internal/node or explicitly allowlist bounded error-body decoding.",
-					pf.rel, pos.Line, sel.Sel.Name))
-			}
-			return true
-		})
+		}
 	}
 	return errs
 }
 
 func TestPeerJSONDecodingIsBounded(t *testing.T) {
 	files := walkProdGo(t, repoRoot(t), "internal/peer")
-	for _, msg := range checkPeerJSONDecoding(files) {
+	for _, msg := range checkPeerJSONDecoding(files, true) {
 		t.Error(msg)
 	}
 	neg := checkPeerJSONDecoding([]parsedFile{
-		parseSnippet(t, "internal/peer/pull.go", `package peer
+		parseSnippet(t, "internal/peer/join.go", `package peer
 import "encoding/json"
 func bad(b []byte) { var x any; _ = json.Unmarshal(b, &x) }`),
-	})
+	}, false)
 	if len(neg) != 1 {
 		t.Fatalf("negative peer-json check expected 1 violation, got %d: %v", len(neg), neg)
 	}
@@ -514,8 +572,10 @@ func checkPrivateFilePerms(files []parsedFile) []string {
 			var maxPerm uint64
 			var kind string
 			switch {
-			case id.Name == "os" && sel.Sel.Name == "MkdirAll" && len(call.Args) == 2:
-				modeArg, maxPerm, kind = call.Args[1], 0o700, "os.MkdirAll"
+			case id.Name == "os" && (sel.Sel.Name == "MkdirAll" || sel.Sel.Name == "Mkdir") && len(call.Args) == 2:
+				modeArg, maxPerm, kind = call.Args[1], 0o700, "os."+sel.Sel.Name
+			case id.Name == "os" && sel.Sel.Name == "Chmod" && len(call.Args) == 2:
+				modeArg, maxPerm, kind = call.Args[1], 0o700, "os.Chmod"
 			case id.Name == "os" && sel.Sel.Name == "WriteFile" && len(call.Args) == 3:
 				modeArg, maxPerm, kind = call.Args[2], 0o600, "os.WriteFile"
 			case (id.Name == "os" || id.Name == "root") && sel.Sel.Name == "OpenFile" && len(call.Args) == 3:

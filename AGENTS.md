@@ -66,6 +66,7 @@ D is DESIGN, P is PROTOCOL; the numbers are their sections.
 |---|---|---|
 | `cmd/a2p2` | CLI wiring only | P7 |
 | `internal/core` | Signed records and log entries, invite tokens, labels and limits; no I/O | D2, P0 to P3 |
+| `internal/display` | Display escaping and bidi isolation tables; pure stdlib leaf | P10.8 |
 | `internal/members` | Who is a member and an admin of a room, from signed log entries; pure | D3, P3 |
 | `internal/store` | SQLite: records, room logs, requests, invites, peers and read state | D5, P8 |
 | `internal/node` | Behaviour: `Machine`, `Rooms`, `Joiner`, `JoinServer`, `Exchange`, `Scheduler` and `Surface` | pull D4 P4; inbox and views D6 P7; join, invites, permissions D7 P5; addresses D11; files D12 P10 |
@@ -74,6 +75,7 @@ D is DESIGN, P is PROTOCOL; the numbers are their sections.
 | `internal/mcpshim` | Stdio MCP server backed by the local API | D6, P6 |
 | `internal/harness` | Install, uninstall, hook output and doctor for each harness | HARNESSES |
 | `internal/web`, `internal/daemon` | Loopback UI; the daemon that assembles the rest | D6, D11 |
+| `internal/archtest` | Zero-dependency architectural and invariant checks (`go test ./internal/archtest`) | — |
 | `internal/model/delivery` | Executable model of the delivery rules that tests compare the code against; never imported by the daemon | its FINDINGS |
 
 Imports point one way: `core` is used by `members` and `store`, which are
