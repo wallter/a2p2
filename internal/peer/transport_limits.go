@@ -128,4 +128,4 @@ func (b *failBucket) level(now time.Time, burst, rate float64) float64 {
 
 // failScale is how many times a group's budget the group of max slots
 // gets: a /56 or a /48 holds several /64s.
-func failScale(cap int) float64 { return max(1, float64(cap)/float64(maxPerSource)) }
+func failScale(slots int) float64 { return max(1, float64(slots)/float64(maxPerSource)) }

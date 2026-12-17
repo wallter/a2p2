@@ -156,7 +156,8 @@ func (s *Store) PublishCopy(ctx context.Context, q CopyReq, gate func() Gate, li
 		olds, err := queryAll(tx, `SELECT path, size, ident FROM file_copies WHERE room = ? AND msg = ? AND sha256 = ? AND agent = ?
 			AND state = 'done' AND path != ?`, func(rows *sql.Rows) (trashRow, error) {
 			var t trashRow
-			return t, rows.Scan(&t.path, &t.size, &t.ident)
+			err := rows.Scan(&t.path, &t.size, &t.ident)
+			return t, err
 		}, c.Room, c.Msg, c.SHA384, c.Agent, c.Path)
 		if err != nil {
 			return err

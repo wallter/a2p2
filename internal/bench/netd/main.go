@@ -1,7 +1,7 @@
 //go:build bench
 
 // Command a2p2-netd is the a2p2 daemon of the network benchmark
-// (scripts/bench-net): exactly `a2p2 daemon` (daemon.Run on $A2P2_HOME),
+// (scripts/bench-net): exactly `a2p2 daemon` (daemon.RunWith on $A2P2_HOME),
 // except that its JSON log is at level Debug, so that every request a
 // listener serves is logged with its route and status ("peer request",
 // internal/peer/transport.go). The benchmark counts pull requests and 429

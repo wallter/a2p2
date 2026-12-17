@@ -28,4 +28,12 @@ func TestDraftFileJSONGoldenFlatFormat(t *testing.T) {
 	if out != in {
 		t.Fatalf("Unmarshal(DraftFile) = %+v, want %+v", out, in)
 	}
+	const legacy = `{"n":0,"sha384":"ab","size":1,"name":"x.txt"}`
+	var old DraftFile
+	if err := json.Unmarshal([]byte(legacy), &old); err != nil {
+		t.Fatal(err)
+	}
+	if old.SHA384 != "ab" || old.Size != 1 || old.Name != "x.txt" || old.Kept || old.Links != 0 {
+		t.Fatalf("legacy decode = %+v", old)
+	}
 }

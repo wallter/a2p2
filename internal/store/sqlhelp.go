@@ -48,6 +48,7 @@ func queryAllCtx[T any](ctx context.Context, q sqlCtxQuerier, query string, scan
 func queryStrings(q sqlQuerier, query string, args ...any) ([]string, error) {
 	return queryAll(q, query, func(rows *sql.Rows) (string, error) {
 		var s string
-		return s, rows.Scan(&s)
+		err := rows.Scan(&s)
+		return s, err
 	}, args...)
 }

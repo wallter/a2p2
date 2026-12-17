@@ -198,11 +198,6 @@ func (r *Rooms) OnlyReached(room, node string) bool {
 // are no longer members (tidy), besides when the rooms held change.
 const tidyEvery = 10 * time.Minute
 
-// tidy drops what the exchange keeps, in memory and in the store, of
-// peers that are not members of a room held here: the per-peer maps, and
-// the peer's observed reports and the stream hints only its reports keep
-// (F9); a room no longer held loses all of it. Hints of a member not
-// observed within hintLife go too: its next report sets them again.
 func pruneKeys[K comparable, V any](m map[K]V, keep func(K) bool) {
 	for k := range m {
 		if !keep(k) {
@@ -211,6 +206,11 @@ func pruneKeys[K comparable, V any](m map[K]V, keep func(K) bool) {
 	}
 }
 
+// tidy drops what the exchange keeps, in memory and in the store, of
+// peers that are not members of a room held here: the per-peer maps, and
+// the peer's observed reports and the stream hints only its reports keep
+// (F9); a room no longer held loses all of it. Hints of a member not
+// observed within hintLife go too: its next report sets them again.
 func (x *Exchange) tidy(ctx context.Context) {
 	r := x.r
 	r.mu.Lock()

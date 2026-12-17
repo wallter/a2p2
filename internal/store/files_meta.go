@@ -335,7 +335,8 @@ func leaveFiles(tx *sql.Tx, room string, now time.Time) error {
 	} {
 		ts, err := queryAll(tx, q.sql, func(rows *sql.Rows) (trashRow, error) {
 			var t trashRow
-			return t, rows.Scan(&t.msg, &t.sha, &t.size, &t.path, &t.ident)
+			err := rows.Scan(&t.msg, &t.sha, &t.size, &t.path, &t.ident)
+			return t, err
 		}, room)
 		if err != nil {
 			return err

@@ -114,7 +114,8 @@ func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside bool) (int, err
 			}
 			cps, err := queryAll(tx, `SELECT path, size, ident FROM file_copies WHERE room = ? AND msg = ? AND sha256 = ?`, func(rows *sql.Rows) (cp, error) {
 				var c cp
-				return c, rows.Scan(&c.path, &c.size, &c.ident)
+				err := rows.Scan(&c.path, &c.size, &c.ident)
+				return c, err
 			}, room, d.k.msg, d.k.sha)
 			if err != nil {
 				return 0, err
@@ -205,7 +206,8 @@ func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside bool) (int, err
 	ls, err := queryAll(tx, `SELECT l.record, l.state, s.manifest FROM file_lists l JOIN file_sets s
 		ON s.room = l.room AND s.record = l.record WHERE l.room = ?`, func(rows *sql.Rows) (lrow, error) {
 		var l lrow
-		return l, rows.Scan(&l.record, &l.state, &l.manifest)
+		err := rows.Scan(&l.record, &l.state, &l.manifest)
+		return l, err
 	}, room)
 	if err != nil {
 		return 0, err

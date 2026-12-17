@@ -29,7 +29,8 @@ func (s *Store) ReconcileFiles(ctx context.Context) error {
 	if err := s.tx(ctx, func(tx *sql.Tx) error {
 		ps, err := queryAll(tx, `SELECT room, msg, sha256 FROM file_parts`, func(rows *sql.Rows) (FilePart, error) {
 			var p FilePart
-			return p, rows.Scan(&p.Room, &p.Msg, &p.SHA384)
+			err := rows.Scan(&p.Room, &p.Msg, &p.SHA384)
+			return p, err
 		})
 		if err != nil {
 			return err
