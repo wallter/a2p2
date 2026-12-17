@@ -1,0 +1,612 @@
+package archtest
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+const modulePath = "github.com/wallter/a2p2"
+
+func repoRoot(t *testing.T) string {
+	t.Helper()
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			t.Fatal("could not locate go.mod from " + dir)
+		}
+		dir = parent
+	}
+}
+
+type parsedFile struct {
+	rel  string
+	src  []byte
+	fset *token.FileSet
+	file *ast.File
+}
+
+func walkProdGo(t *testing.T, root string, dirs ...string) []parsedFile {
+	t.Helper()
+	var out []parsedFile
+	for _, sub := range dirs {
+		base := filepath.Join(root, sub)
+		err := filepath.WalkDir(base, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() {
+				name := d.Name()
+				if name == "testdata" || name == ".git" || name == "bridges" {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			rel, err := filepath.Rel(root, path)
+			if err != nil {
+				return err
+			}
+			rel = filepath.ToSlash(rel)
+			src, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			fset := token.NewFileSet()
+			f, err := parser.ParseFile(fset, rel, src, parser.ParseComments)
+			if err != nil {
+				return err
+			}
+			out = append(out, parsedFile{rel: rel, src: src, fset: fset, file: f})
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("walk %s: %v", sub, err)
+		}
+	}
+	return out
+}
+
+func parseSnippet(t *testing.T, rel, src string) parsedFile {
+	t.Helper()
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, rel, []byte(src), parser.ParseComments)
+	if err != nil {
+		t.Fatalf("parse snippet %s: %v", rel, err)
+	}
+	return parsedFile{rel: rel, src: []byte(src), fset: fset, file: f}
+}
+
+type listPkg struct {
+	ImportPath string   `json:"ImportPath"`
+	Imports    []string `json:"Imports"`
+	Deps       []string `json:"Deps"`
+}
+
+func checkImportDAG(pkgs []listPkg) []string {
+	var errs []string
+	for _, p := range pkgs {
+		if !strings.HasPrefix(p.ImportPath, modulePath+"/") {
+			continue
+		}
+		rel := strings.TrimPrefix(p.ImportPath, modulePath+"/")
+		if strings.HasPrefix(rel, "internal/bench") || strings.HasPrefix(rel, "internal/surfacetest") || strings.HasPrefix(rel, "internal/archtest") {
+			continue
+		}
+		for _, imp := range p.Imports {
+			if rel == "internal/core" {
+				if strings.HasPrefix(imp, modulePath+"/") {
+					errs = append(errs, fmt.Sprintf(
+						"[ARCH: layer-dag] %s imports %s. Why: internal/core is the pure leaf package with zero internal dependencies. Fix: keep shared primitives in internal/core or move the caller up a layer.",
+						rel, imp))
+				}
+				switch imp {
+				case "os", "net/http", "database/sql", "os/exec":
+					errs = append(errs, fmt.Sprintf(
+						"[ARCH: core-pure] %s imports %q. Why: internal/core performs no I/O (AGENTS.md). Fix: pass bytes or io.Reader into internal/core and perform I/O in internal/store, internal/peer, or internal/daemon.",
+						rel, imp))
+				}
+			}
+			if rel == "internal/members" && strings.HasPrefix(imp, modulePath+"/") && imp != modulePath+"/internal/core" {
+				errs = append(errs, fmt.Sprintf(
+					"[ARCH: layer-dag] %s imports %s. Why: internal/members is pure and may only import internal/core (AGENTS.md). Fix: invert the dependency or pass inputs via value types.",
+					rel, imp))
+			}
+			if rel == "internal/store" && strings.HasPrefix(imp, modulePath+"/") && imp != modulePath+"/internal/core" {
+				errs = append(errs, fmt.Sprintf(
+					"[ARCH: layer-dag] %s imports %s. Why: internal/store may only depend on internal/core (AGENTS.md). Fix: keep protocol/node behavior in internal/node.",
+					rel, imp))
+			}
+			if rel == "internal/node" {
+				switch {
+				case imp == "net/http", imp == "crypto/tls",
+					strings.HasPrefix(imp, "github.com/modelcontextprotocol/"),
+					imp == modulePath+"/internal/peer",
+					imp == modulePath+"/internal/localapi",
+					imp == modulePath+"/internal/mcpshim",
+					imp == modulePath+"/internal/web",
+					imp == modulePath+"/internal/daemon",
+					imp == modulePath+"/internal/harness":
+					errs = append(errs, fmt.Sprintf(
+						"[ARCH: node-transport-isolation] %s imports %s. Why: internal/node must know nothing about HTTP, TLS, MCP, or outer layers (AGENTS.md). Fix: communicate through PullTransport/JoinTransport or domain status constants.",
+						rel, imp))
+				}
+			}
+			if !strings.HasPrefix(rel, "internal/model/") && imp == modulePath+"/internal/model/delivery" {
+				errs = append(errs, fmt.Sprintf(
+					"[ARCH: model-test-only] %s imports internal/model/delivery. Why: the executable delivery model is for test comparison only and must never be linked into the daemon (AGENTS.md). Fix: remove the import from production code.",
+					rel))
+			}
+		}
+	}
+	return errs
+}
+
+func TestPackageImportDAG(t *testing.T) {
+	root := repoRoot(t)
+	cmd := exec.Command("go", "list", "-deps", "-json", "./cmd/...", "./internal/...")
+	cmd.Dir = root
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("go list -deps -json: %v", err)
+	}
+	var pkgs []listPkg
+	dec := json.NewDecoder(bytes.NewReader(out))
+	for {
+		var p listPkg
+		if err := dec.Decode(&p); err == io.EOF {
+			break
+		} else if err != nil {
+			t.Fatalf("decode go list json: %v", err)
+		}
+		pkgs = append(pkgs, p)
+	}
+	for _, msg := range checkImportDAG(pkgs) {
+		t.Error(msg)
+	}
+
+	neg := checkImportDAG([]listPkg{
+		{ImportPath: modulePath + "/internal/node", Imports: []string{"net/http"}},
+		{ImportPath: modulePath + "/internal/core", Imports: []string{"os"}},
+		{ImportPath: modulePath + "/internal/daemon", Imports: []string{modulePath + "/internal/model/delivery"}},
+	})
+	if len(neg) != 3 {
+		t.Fatalf("negative DAG check expected 3 violations, got %d: %v", len(neg), neg)
+	}
+}
+
+func checkCryptoAndRNG(files []parsedFile) []string {
+	var errs []string
+	nonCryptoRandAllow := map[string]bool{
+		"internal/peer/ilink_choose.go": true, // non-security peer selection jitter
+		"internal/node/sched.go":        true, // non-security poll backoff jitter
+		"internal/node/inbox_routes.go": true, // non-security route cache eviction
+	}
+	for _, pf := range files {
+		hasLegacyComment := false
+		for _, cg := range pf.file.Comments {
+			for _, c := range cg.List {
+				if strings.HasPrefix(c.Text, "// a2p2:legacy-crypto: ") && len(strings.TrimSpace(strings.TrimPrefix(c.Text, "// a2p2:legacy-crypto: "))) > 0 {
+					hasLegacyComment = true
+				}
+			}
+		}
+		for _, imp := range pf.file.Imports {
+			path, _ := strconv.Unquote(imp.Path.Value)
+			pos := pf.fset.Position(imp.Pos())
+			if (path == "crypto/ed25519" || path == "crypto/sha256") && !hasLegacyComment {
+				errs = append(errs, fmt.Sprintf(
+					"[ARCH: legacy-crypto] %s:%d imports %q without '// a2p2:legacy-crypto: <reason>'. Why: wire v3 (D75) retired Ed25519 and SHA-256 in favor of ML-DSA-87 + P-384 and SHA-384. Fix: use internal/core keys/hashes, or add '// a2p2:legacy-crypto: <reason>' if reading legacy state.",
+					pf.rel, pos.Line, path))
+			}
+			if (path == "math/rand" || path == "math/rand/v2") && !nonCryptoRandAllow[pf.rel] && !strings.HasPrefix(pf.rel, "internal/bench/") && !strings.HasPrefix(pf.rel, "internal/model/") {
+				errs = append(errs, fmt.Sprintf(
+					"[ARCH: crypto-rng] %s:%d imports %q. Why: security-sensitive paths must use crypto/rand. Fix: switch to crypto/rand, or add this file to nonCryptoRandAllow if used solely for non-security jitter.",
+					pf.rel, pos.Line, path))
+			}
+		}
+		if pf.rel != "internal/core/keys.go" {
+			ast.Inspect(pf.file, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				sel, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				if id, ok := sel.X.(*ast.Ident); ok && (id.Name == "ecdsa" || id.Name == "mldsa") && strings.HasPrefix(sel.Sel.Name, "Verify") {
+					pos := pf.fset.Position(call.Pos())
+					errs = append(errs, fmt.Sprintf(
+						"[ARCH: composite-verify] %s:%d calls %s.%s directly. Why: single-half verification breaks composite ML-DSA-87 + P-384 signatures. Fix: call (*core.PublicKey).Verify instead.",
+						pf.rel, pos.Line, id.Name, sel.Sel.Name))
+				}
+				return true
+			})
+		}
+	}
+	return errs
+}
+
+func TestCryptoAndRNGHygiene(t *testing.T) {
+	files := walkProdGo(t, repoRoot(t), "cmd", "internal")
+	for _, msg := range checkCryptoAndRNG(files) {
+		t.Error(msg)
+	}
+
+	neg := checkCryptoAndRNG([]parsedFile{
+		parseSnippet(t, "internal/peer/bad.go", `package peer
+import (
+	"crypto/sha256"
+	"math/rand/v2"
+	"crypto/ecdsa"
+)
+func bad() { _ = sha256.New(); _ = rand.Int(); ecdsa.VerifyASN1(nil, nil, nil) }`),
+	})
+	if len(neg) != 3 {
+		t.Fatalf("negative crypto check expected 3 violations, got %d: %v", len(neg), neg)
+	}
+}
+
+func checkNoDefaultHTTPClient(files []parsedFile) []string {
+	var errs []string
+	for _, pf := range files {
+		if strings.HasPrefix(pf.rel, "internal/bench/") {
+			continue
+		}
+		ast.Inspect(pf.file, func(n ast.Node) bool {
+			sel, ok := n.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			id, ok := sel.X.(*ast.Ident)
+			if !ok || id.Name != "http" {
+				return true
+			}
+			switch sel.Sel.Name {
+			case "DefaultClient", "DefaultTransport", "Get", "Post", "PostForm", "Head":
+				pos := pf.fset.Position(sel.Pos())
+				errs = append(errs, fmt.Sprintf(
+					"[ARCH: bounded-http-client] %s:%d uses http.%s. Why: default net/http clients omit mandatory timeouts, TLS pinning, and redirect limits. Fix: construct an explicit *http.Client with timeouts and CheckRedirect.",
+					pf.rel, pos.Line, sel.Sel.Name))
+			}
+			return true
+		})
+	}
+	return errs
+}
+
+func TestNoDefaultHTTPClient(t *testing.T) {
+	files := walkProdGo(t, repoRoot(t), "cmd", "internal")
+	for _, msg := range checkNoDefaultHTTPClient(files) {
+		t.Error(msg)
+	}
+	neg := checkNoDefaultHTTPClient([]parsedFile{
+		parseSnippet(t, "internal/peer/bad.go", `package peer
+import "net/http"
+func bad() { _, _ = http.Get("https://example.com"); _ = http.DefaultClient }`),
+	})
+	if len(neg) != 2 {
+		t.Fatalf("negative default HTTP check expected 2 violations, got %d: %v", len(neg), neg)
+	}
+}
+
+func checkStoreExportedTransactions(files []parsedFile) []string {
+	var errs []string
+	// Exported *Store methods allowed to invoke s.db.Exec/Begin directly:
+	// lifecycle/maintenance methods plus MarkActive (single atomic UPDATE).
+	directDBAllow := map[string]bool{
+		"Close":      true,
+		"Scrub":      true,
+		"Check":      true,
+		"MarkActive": true,
+		"View":       true,
+	}
+	for _, pf := range files {
+		if !strings.HasPrefix(pf.rel, "internal/store/") {
+			continue
+		}
+		for _, decl := range pf.file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Recv == nil || len(fn.Recv.List) == 0 || !fn.Name.IsExported() || fn.Body == nil {
+				continue
+			}
+			if !isStoreReceiver(fn.Recv.List[0].Type) || directDBAllow[fn.Name.Name] {
+				continue
+			}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				sel, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				switch sel.Sel.Name {
+				case "Exec", "ExecContext", "Begin", "BeginTx":
+					if inner, ok := sel.X.(*ast.SelectorExpr); ok && inner.Sel.Name == "db" {
+						pos := pf.fset.Position(call.Pos())
+						errs = append(errs, fmt.Sprintf(
+							"[ARCH: store-one-tx] %s:%d (*Store).%s calls s.db.%s directly. Why: every exported Store mutation must run inside one transaction (AGENTS.md). Fix: wrap in s.tx(ctx, ...) or s.gated(ctx, ...).",
+							pf.rel, pos.Line, fn.Name.Name, sel.Sel.Name))
+					}
+				}
+				return true
+			})
+		}
+	}
+	return errs
+}
+
+func isStoreReceiver(expr ast.Expr) bool {
+	if star, ok := expr.(*ast.StarExpr); ok {
+		expr = star.X
+	}
+	id, ok := expr.(*ast.Ident)
+	return ok && id.Name == "Store"
+}
+
+func TestStoreExportedMethodsUseTransactions(t *testing.T) {
+	files := walkProdGo(t, repoRoot(t), "internal/store")
+	for _, msg := range checkStoreExportedTransactions(files) {
+		t.Error(msg)
+	}
+	neg := checkStoreExportedTransactions([]parsedFile{
+		parseSnippet(t, "internal/store/bad.go", `package store
+func (s *Store) BadWrite() { s.db.Exec("DELETE FROM rooms") }`),
+	})
+	if len(neg) != 1 {
+		t.Fatalf("negative store-tx check expected 1 violation, got %d: %v", len(neg), neg)
+	}
+}
+
+func checkPeerJSONDecoding(files []parsedFile) []string {
+	var errs []string
+	// Allowlisted error-body / diagnostic decoders that already wrap resp.Body in LimitReader or bounded byte slices.
+	allow := map[string]bool{
+		"internal/peer/join.go":  true, // bounded join error decode on read-limited body
+		"internal/peer/files.go": true, // bounded 256-byte error JSON decode via io.LimitReader
+	}
+	for _, pf := range files {
+		if !strings.HasPrefix(pf.rel, "internal/peer/") || allow[pf.rel] {
+			continue
+		}
+		ast.Inspect(pf.file, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			if id, ok := sel.X.(*ast.Ident); ok && id.Name == "json" && (sel.Sel.Name == "Unmarshal" || sel.Sel.Name == "NewDecoder") {
+				pos := pf.fset.Position(call.Pos())
+				errs = append(errs, fmt.Sprintf(
+					"[ARCH: peer-strict-json] %s:%d calls json.%s in internal/peer. Why: untrusted peer JSON must be size-bounded and decoded through strict wire validators in internal/core or internal/node. Fix: delegate wire decoding to internal/node or explicitly allowlist bounded error-body decoding.",
+					pf.rel, pos.Line, sel.Sel.Name))
+			}
+			return true
+		})
+	}
+	return errs
+}
+
+func TestPeerJSONDecodingIsBounded(t *testing.T) {
+	files := walkProdGo(t, repoRoot(t), "internal/peer")
+	for _, msg := range checkPeerJSONDecoding(files) {
+		t.Error(msg)
+	}
+	neg := checkPeerJSONDecoding([]parsedFile{
+		parseSnippet(t, "internal/peer/pull.go", `package peer
+import "encoding/json"
+func bad(b []byte) { var x any; _ = json.Unmarshal(b, &x) }`),
+	})
+	if len(neg) != 1 {
+		t.Fatalf("negative peer-json check expected 1 violation, got %d: %v", len(neg), neg)
+	}
+}
+
+func checkHTTPServerReadHeaderTimeout(files []parsedFile) []string {
+	var errs []string
+	for _, pf := range files {
+		if strings.HasPrefix(pf.rel, "internal/surfacetest/") || strings.HasPrefix(pf.rel, "internal/bench/") {
+			continue
+		}
+		ast.Inspect(pf.file, func(n ast.Node) bool {
+			comp, ok := n.(*ast.CompositeLit)
+			if !ok {
+				return true
+			}
+			sel, ok := comp.Type.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			id, ok := sel.X.(*ast.Ident)
+			if !ok || id.Name != "http" || sel.Sel.Name != "Server" {
+				return true
+			}
+			hasTimeout := false
+			for _, elt := range comp.Elts {
+				kv, ok := elt.(*ast.KeyValueExpr)
+				if !ok {
+					continue
+				}
+				if k, ok := kv.Key.(*ast.Ident); ok && k.Name == "ReadHeaderTimeout" {
+					hasTimeout = true
+				}
+			}
+			if !hasTimeout {
+				pos := pf.fset.Position(comp.Pos())
+				errs = append(errs, fmt.Sprintf(
+					"[ARCH: http-read-header-timeout] %s:%d constructs http.Server without ReadHeaderTimeout. Why: missing ReadHeaderTimeout exposes listeners to slowloris header stalls. Fix: set ReadHeaderTimeout explicitly on &http.Server{}.",
+					pf.rel, pos.Line))
+			}
+			return true
+		})
+	}
+	return errs
+}
+
+func TestHTTPServersSetReadHeaderTimeout(t *testing.T) {
+	files := walkProdGo(t, repoRoot(t), "cmd", "internal")
+	for _, msg := range checkHTTPServerReadHeaderTimeout(files) {
+		t.Error(msg)
+	}
+	neg := checkHTTPServerReadHeaderTimeout([]parsedFile{
+		parseSnippet(t, "internal/daemon/bad.go", `package daemon
+import "net/http"
+func bad() *http.Server { return &http.Server{Addr: ":0"} }`),
+	})
+	if len(neg) != 1 {
+		t.Fatalf("negative http.Server check expected 1 violation, got %d: %v", len(neg), neg)
+	}
+}
+
+func checkPrivateFilePerms(files []parsedFile) []string {
+	var errs []string
+	for _, pf := range files {
+		if strings.HasPrefix(pf.rel, "internal/bench/") {
+			continue
+		}
+		ast.Inspect(pf.file, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			id, ok := sel.X.(*ast.Ident)
+			if !ok {
+				return true
+			}
+			var modeArg ast.Expr
+			var maxPerm uint64
+			var kind string
+			switch {
+			case id.Name == "os" && sel.Sel.Name == "MkdirAll" && len(call.Args) == 2:
+				modeArg, maxPerm, kind = call.Args[1], 0o700, "os.MkdirAll"
+			case id.Name == "os" && sel.Sel.Name == "WriteFile" && len(call.Args) == 3:
+				modeArg, maxPerm, kind = call.Args[2], 0o600, "os.WriteFile"
+			case (id.Name == "os" || id.Name == "root") && sel.Sel.Name == "OpenFile" && len(call.Args) == 3:
+				modeArg, maxPerm, kind = call.Args[2], 0o600, id.Name+".OpenFile"
+			default:
+				return true
+			}
+			lit, ok := modeArg.(*ast.BasicLit)
+			if !ok || lit.Kind != token.INT {
+				return true
+			}
+			v, err := strconv.ParseUint(lit.Value, 0, 32)
+			if err != nil {
+				return true
+			}
+			if v&^maxPerm != 0 {
+				pos := pf.fset.Position(call.Pos())
+				errs = append(errs, fmt.Sprintf(
+					"[ARCH: private-perms] %s:%d calls %s with mode %#o (wider than %#o). Why: a2p2 home directories, keys, databases, and staged files must be owner-only. Fix: tighten the permission mode to %#o.",
+					pf.rel, pos.Line, kind, v, maxPerm, maxPerm))
+			}
+			return true
+		})
+	}
+	return errs
+}
+
+func TestPrivateFilePermissions(t *testing.T) {
+	files := walkProdGo(t, repoRoot(t), "cmd", "internal")
+	for _, msg := range checkPrivateFilePerms(files) {
+		t.Error(msg)
+	}
+	neg := checkPrivateFilePerms([]parsedFile{
+		parseSnippet(t, "internal/daemon/bad.go", `package daemon
+import "os"
+func bad() { _ = os.MkdirAll("/tmp/x", 0o755); _ = os.WriteFile("/tmp/y", nil, 0o644) }`),
+	})
+	if len(neg) != 2 {
+		t.Fatalf("negative perms check expected 2 violations, got %d: %v", len(neg), neg)
+	}
+}
+
+func checkNoStdoutOrStdlibLog(files []parsedFile) []string {
+	var errs []string
+	for _, pf := range files {
+		if !strings.HasPrefix(pf.rel, "internal/") || strings.HasPrefix(pf.rel, "internal/bench/") {
+			continue
+		}
+		for _, imp := range pf.file.Imports {
+			if p, _ := strconv.Unquote(imp.Path.Value); p == "log" {
+				pos := pf.fset.Position(imp.Pos())
+				errs = append(errs, fmt.Sprintf(
+					"[ARCH: mcp-stdout-isolation] %s:%d imports stdlib \"log\". Why: a2p2 mcp owns stdout and structured logs route through log/slog to stderr (AGENTS.md). Fix: use log/slog instead.",
+					pf.rel, pos.Line))
+			}
+		}
+		ast.Inspect(pf.file, func(n ast.Node) bool {
+			sel, ok := n.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			id, ok := sel.X.(*ast.Ident)
+			if !ok {
+				return true
+			}
+			if id.Name == "os" && sel.Sel.Name == "Stdout" {
+				pos := pf.fset.Position(sel.Pos())
+				errs = append(errs, fmt.Sprintf(
+					"[ARCH: mcp-stdout-isolation] %s:%d references os.Stdout. Why: a2p2 mcp and a2p2 hook own stdout for protocol frames (AGENTS.md). Fix: log via slog (stderr) or accept an explicit io.Writer.",
+					pf.rel, pos.Line))
+			}
+			if id.Name == "fmt" && (sel.Sel.Name == "Print" || sel.Sel.Name == "Printf" || sel.Sel.Name == "Println") {
+				pos := pf.fset.Position(sel.Pos())
+				errs = append(errs, fmt.Sprintf(
+					"[ARCH: mcp-stdout-isolation] %s:%d calls fmt.%s. Why: writing directly to stdout corrupts MCP JSON-RPC framing (AGENTS.md). Fix: log via slog or write to an injected io.Writer.",
+					pf.rel, pos.Line, sel.Sel.Name))
+			}
+			return true
+		})
+	}
+	return errs
+}
+
+func TestInternalPackagesDoNotWriteStdoutOrStdlibLog(t *testing.T) {
+	files := walkProdGo(t, repoRoot(t), "internal")
+	for _, msg := range checkNoStdoutOrStdlibLog(files) {
+		t.Error(msg)
+	}
+	neg := checkNoStdoutOrStdlibLog([]parsedFile{
+		parseSnippet(t, "internal/node/bad.go", `package node
+import (
+	"fmt"
+	"log"
+	"os"
+)
+func bad() { _ = os.Stdout; fmt.Println("hi"); log.Println("hi") }`),
+	})
+	if len(neg) != 3 {
+		t.Fatalf("negative stdout/log check expected 3 violations, got %d: %v", len(neg), neg)
+	}
+}
