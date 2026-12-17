@@ -48,6 +48,7 @@ func TestM9LoneMessage(t *testing.T) {
 		}
 		room := call[localapi.Room](t, a.c, "room/create", localapi.RoomReq{Room: "bench"}).ID
 		if bAddr != "" {
+			// WHY: B must be an admin to issue a return invite so A learns B's trusted loopback address for bidirectional dial-back.
 			joinRole(t, a, b, room, node.RoleAdmin)
 			join(t, b, a, room)
 		} else {
