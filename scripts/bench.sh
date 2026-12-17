@@ -14,20 +14,13 @@ Measures a2p2 on this computer and prints one table per run:
   M3 ping-pong between two labels
   M4 the same through the real `a2p2 mcp` process (JSON-RPC over pipes)
   M5 two daemons joined over 127.0.0.1 (pinned TLS); B connects out only
-  M8 fan-in: N workers each ask one orchestrator and wait for the answer
-     (N = 1, 10, 50, 200; room-wide at level all; 50 rooms; two daemons with
-     a two minute limit; a 100 ms orchestrator delay). The orchestrator's
-     thinking time is not simulated; A2P2_BENCH_M8_DELAY=100ms (a Go
-     duration, default 0) adds a fixed delay per reply to the one-machine
-     and two-machine cases. Alone: scripts/bench.sh --only M8 --runs 2
   M7 scale: 1, 10 and 100 rooms; 100, 10,000 and 100,000 messages held
-  M8 fan-in: N workers ask one orchestrator and wait for its answer
-     (A2P2_BENCH_M8_DELAY: a delay per reply; A2P2_BENCH_M8_CASES: only
-     these one-machine cases, e.g. N50,N200 (also N1, N10, wide50, rooms50,
-     delay10); A2P2_BENCH_M8_ROUNDS: rounds per case; A2P2_BENCH_M8_INPROC=1:
-     the daemon's surface in the test process, so that go test's
-     -cpuprofile, -mutexprofile and -blockprofile see it, and each case
-     prints its inbox looks and store transactions per question)
+  M8 fan-in: N workers each ask one orchestrator and wait for its answer
+     (N = 1, 10, 50, 200; room-wide at level all; 50 rooms; two daemons with
+     a two minute limit; A2P2_BENCH_M8_DELAY: delay per reply;
+     A2P2_BENCH_M8_CASES: e.g. N50,N200; A2P2_BENCH_M8_ROUNDS: rounds per
+     case; A2P2_BENCH_M8_INPROC=1: in-process surface for Go profiles).
+     Alone: scripts/bench.sh --only M8 --runs 2
   M9 a lone addressed message between two daemons on loopback, the reader
      waiting, 700 ms apart (the budget full): A listening and B outbound,
      then both listening, each way; ping-pong, 1 s apart; then through
@@ -73,7 +66,12 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 cd "$here" || exit 2
 GO=${GO:-go}
 out=${BENCH_OUT:-$(mktemp -d /tmp/a2p2bench.XXXXXX)} || exit 2
+if [ -d "$out" ] && [ -n "$(ls -A "$out" 2>/dev/null)" ]; then
+  echo "bench: BENCH_OUT ($out) is not empty; pass a fresh directory" >&2
+  exit 2
+fi
 mkdir -p "$out" || exit 2
+runtmp=$(mktemp -d /tmp/a2p2r.XXXXXX) || exit 2
 unset A2P2_HOME A2P2_NAME
 
 make --no-print-directory build >/dev/null || exit 1
@@ -96,16 +94,29 @@ echo "go       $($GO version | cut -d' ' -f3-)"
 echo "binary   $($BIN version)"
 echo "results  $out"
 
+run_pat="^TestM"
+if [ -n "$only" ]; then
+  if printf '%s\n' "$only" | grep -qE '^M?[0-9]+(\|M?[0-9]+)*$'; then
+    nums=$(printf '%s' "$only" | sed 's/M//g')
+    run_pat="^TestM(${nums})([A-Z]|\$)"
+  else
+    run_pat="^TestM?(${only})"
+  fi
+fi
+
 status=0
 i=1
 while [ "$i" -le "$runs" ]; do
   echo
   echo "== run $i: load (real daemons from bin/a2p2)"
-  A2P2_BENCH_BIN=$BIN A2P2_BENCH_OUT=$out/load-$i.tsv A2P2_BENCH_QUICK=$quick \
-    $GO test -tags bench -count=1 -timeout 90m -run "^TestM?(${only:-M})" -v ./internal/bench > "$out/load-$i.log" 2>&1 || status=1
+  A2P2_BENCH_BIN=$BIN A2P2_BENCH_TMP=$runtmp A2P2_BENCH_OUT=$out/load-$i.tsv A2P2_BENCH_QUICK=$quick \
+    $GO test -tags bench -count=1 -timeout 90m -run "$run_pat" -v ./internal/bench > "$out/load-$i.log" 2>&1 || status=1
   grep -E '^(RESULT|NOTE|--- FAIL|FAIL)' "$out/load-$i.log" | sed 's/^RESULT  //; s/^NOTE    /  note: /'
   if grep -q 'no tests to run' "$out/load-$i.log"; then
     echo "bench: --only '$only' matches no load test" >&2
+    status=1
+  elif [ ! -s "$out/load-$i.tsv" ]; then
+    echo "bench: expected non-empty $out/load-$i.tsv" >&2
     status=1
   fi
   if [ -z "$only" ]; then
@@ -134,5 +145,9 @@ if [ -z "$only" ]; then
   $GO tool pprof -top -cum -nodecount=35 "$out/bench.test" "$out/send.cpu" > "$out/profile-top.txt" 2>/dev/null
   echo "  (top by cumulative time: $out/profile-top.txt)"
 fi
-ls -d /tmp/a2p2x.* 2>/dev/null && { echo "bench: a daemon home above was left behind" >&2; status=1; }
+if ! rmdir "$runtmp" 2>/dev/null; then
+  ls -la "$runtmp" >&2
+  echo "bench: daemon home(s) above were left behind under $runtmp" >&2
+  status=1
+fi
 exit $status

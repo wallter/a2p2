@@ -55,9 +55,16 @@ func result(t testing.TB, what, cs string, l *lat, elapsed time.Duration, unit s
 	fmt.Printf("RESULT  %-22s %-34s n=%-6s p50=%-8s p95=%-8s p99=%-8s max=%-9s %s %s\n", row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7], row[8])
 	if out := os.Getenv("A2P2_BENCH_OUT"); out != "" {
 		f, err := os.OpenFile(out, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-		if err == nil {
-			fmt.Fprintln(f, strings.Join(row, "\t"))
-			f.Close()
+		if err != nil {
+			panic("bench: open A2P2_BENCH_OUT: " + err.Error())
+		}
+		_, werr := fmt.Fprintln(f, strings.Join(row, "\t"))
+		cerr := f.Close()
+		if werr != nil {
+			panic("bench: write A2P2_BENCH_OUT: " + werr.Error())
+		}
+		if cerr != nil {
+			panic("bench: close A2P2_BENCH_OUT: " + cerr.Error())
 		}
 	}
 }
@@ -67,9 +74,16 @@ func note(format string, a ...any) {
 	fmt.Println("NOTE    " + s)
 	if out := os.Getenv("A2P2_BENCH_OUT"); out != "" {
 		f, err := os.OpenFile(out, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-		if err == nil {
-			fmt.Fprintln(f, "#\t"+s)
-			f.Close()
+		if err != nil {
+			panic("bench: open A2P2_BENCH_OUT: " + err.Error())
+		}
+		_, werr := fmt.Fprintln(f, "#\t"+s)
+		cerr := f.Close()
+		if werr != nil {
+			panic("bench: write A2P2_BENCH_OUT: " + werr.Error())
+		}
+		if cerr != nil {
+			panic("bench: close A2P2_BENCH_OUT: " + cerr.Error())
 		}
 	}
 }
@@ -105,7 +119,11 @@ func binary(t testing.TB) string {
 
 func tmpHome(t testing.TB) string {
 	t.Helper()
-	home, err := os.MkdirTemp("/tmp", "a2p2x.")
+	base := os.Getenv("A2P2_BENCH_TMP")
+	if base == "" {
+		base = "/tmp"
+	}
+	home, err := os.MkdirTemp(base, "x.")
 	if err != nil {
 		t.Fatal(err)
 	}
