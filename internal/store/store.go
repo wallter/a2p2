@@ -77,6 +77,7 @@ type Store struct {
 	// texts.mu (the summary cache, summary.go) is a leaf too, taken inside
 	// a transaction; a transaction that wrote records holds it across its
 	// commit, which waits for nothing but the disk.
+	// INVARIANT [K4]: Lock order: Rooms.mu -> Machine.mu -> fileMu|stageMu (never both) -> DB tx -> leaf locks (smu, fmu, Files.mu, resMu, texts.mu; never wait while held).
 	root   string
 	fileMu sync.Mutex
 	// unknownFiles counts what the last start left under blobs/ because
@@ -435,6 +436,7 @@ func readSchema(path string) (int, error) {
 	if err != nil || string(head[:16]) != "SQLite format 3\x00" {
 		return 0, nil
 	}
+	// WHY: SQLite header offsets 60:64=user_version, 68:72=application_id, 18:20=WAL format (2,2).
 	v := int(int32(binary.BigEndian.Uint32(head[60:64])))
 	app := binary.BigEndian.Uint32(head[68:72])
 	// A read-only SQLite connection can create an empty WAL. Without a

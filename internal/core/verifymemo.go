@@ -19,6 +19,7 @@ package core
 // never remembered. It is bounded: two generations of verifyMemoSize keys,
 // the older dropped when the newer fills.
 
+// SECURITY: memoize only successful record/entry verifications keyed by SHA-384(domain, pubkey, msg, sig) so any 1-bit change misses; failures never cached.
 import (
 	"crypto/sha512"
 	"encoding/binary"

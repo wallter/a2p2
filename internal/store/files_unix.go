@@ -42,8 +42,7 @@ func fileIdent(f *os.File) (string, error) {
 	if !ok {
 		return "", errors.New("files: no file identity on this system")
 	}
-	// the modification time too: a file system may give a new file the
-	// number of one just removed, and linking or unlinking leaves it as is
+	// WHY: include mtime with (dev, ino) because filesystems reuse inodes after unlink.
 	return fmt.Sprintf("%x:%x:%x", uint64(sys.Dev), uint64(sys.Ino), st.ModTime().UnixNano()), nil
 }
 

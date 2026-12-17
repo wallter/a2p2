@@ -34,6 +34,7 @@ const (
 // TestTheLinkNegotiatesAES256AndTheHybridKEM fails if a Go release stops
 // honouring the override.
 //
+// WHY: crypto/tls has no TLS 1.3 cipher-suite setting (go.dev/issue/67401); override to AES-256-GCM, verified by checkLink + TestTheLinkNegotiatesAES256AndTheHybridKEM.
 //go:linkname defaultCipherSuitesTLS13 crypto/tls.defaultCipherSuitesTLS13
 var defaultCipherSuitesTLS13 []uint16
 

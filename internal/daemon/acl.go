@@ -36,6 +36,7 @@ func homeSDDL(user string) string {
 // built-in Administrator (RID 500) and BA for the Administrators group,
 // even when one of them is the current user. Every SID is compared
 // resolved; sid nil leaves them as written (tests).
+// WHY: resolve Windows SDDL two-letter aliases (LA/BA) via sid() so current-user ownership matches; nil sid keeps raw strings in tests.
 func checkSDDL(sddl, user string, owners []string, home string, sid func(string) string) error {
 	if sid == nil {
 		sid = func(s string) string { return s }

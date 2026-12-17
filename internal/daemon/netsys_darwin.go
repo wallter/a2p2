@@ -18,6 +18,7 @@ import (
 // The SIOCGIFAFLAG_IN6 ioctl (netinet6/in6_var.h): an in6_ifreq of 288
 // bytes, the interface name in the first 16 and a sockaddr_in6 after it;
 // the answer's flags overwrite the sockaddr's first four bytes.
+// WHY: SIOCGIFAFLAG_IN6 (0xc1206949) uses 288-byte in6_ifreq with flags at bytes 16:20; avoids x/net/route dependency.
 const (
 	siocgifaflagIn6  = 0xc1206949
 	in6IfreqSize     = 288
