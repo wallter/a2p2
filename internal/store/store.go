@@ -27,7 +27,10 @@ const oldestVersion = 24
 var migrations = []string{
 	dropDeadStep,
 	headsStep,
+	missingStep,
 }
+
+const missingStep = `CREATE INDEX IF NOT EXISTS records_missing ON records(created, id, room) WHERE reason = 'missing';`
 
 type Store struct {
 	db *sql.DB

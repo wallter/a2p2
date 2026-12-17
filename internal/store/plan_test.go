@@ -175,11 +175,15 @@ func TestRefParentAndThreadLookupsKeepThePositionOrder(t *testing.T) {
 
 func TestPruningAndMissingTextSeekTheExpiryIndex(t *testing.T) {
 	s, _ := openTest(t)
-	for _, q := range []string{sqlExpireLive, sqlMissingPairs, sqlMissingBetween} {
+	for _, q := range []string{sqlExpireLive, sqlMissingPairs} {
 		plan := strings.Join(queryPlan(t, s, q), "; ")
 		if !strings.Contains(plan, "SEARCH records USING INDEX records_expiry (created") || strings.Contains(plan, "SCAN records") {
 			t.Errorf("%s: want a date range in records_expiry, got %s", q, plan)
 		}
+	}
+	plan := strings.Join(queryPlan(t, s, sqlMissingBetween), "; ")
+	if !strings.Contains(plan, "SEARCH records USING COVERING INDEX records_missing (created") || strings.Contains(plan, "TEMP B-TREE") || strings.Contains(plan, "SCAN records") {
+		t.Errorf("sqlMissingBetween: want covering seek on records_missing without TEMP B-TREE, got %s", plan)
 	}
 }
 

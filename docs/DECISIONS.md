@@ -169,6 +169,7 @@ archive.
 | D153 | Let an MCP caller retry a text send across sessions | 2026-12-16 | current | [here](#d153) |
 | D154 | Harden local listener bounds, full-file secret screening, and fail-closed public-check | 2026-12-16 | current | [here](#d154) |
 | D155 | Bound the heads one author may hold in a room | 2026-12-16 | current | [here](#d155) |
+| D156 | Partial covering index for missing-text alert scans | 2026-12-17 | current | [here](#d156) |
 
 ## Entries in full
 
@@ -3001,3 +3002,20 @@ dropping or folding heads when over the limit (the same leak, or a
 signature that cannot say what it must). A home that already holds more
 than 16 heads of an author keeps the signing error; the bound applies to
 what is received from now on.
+
+<a id="d156"></a>
+## D156. Partial covering index for missing-text alert scans
+
+*2026-12-17 · status: current*
+
+`Store.MissingBetween` runs on every console `/api/state` poll (`PageStatus`)
+and every `Alerts` evaluation. On healthy homes with zero missing records,
+`records_expiry` covers both `'live'` and `'missing'` rows, forcing SQLite to
+walk every live record in the 30-day retention window and probe table overflow
+pages on the single-connection store pool (`15–164 ms` at `12k–100k` realistic
+rows).
+
+Add `records_missing ON records(created, id, room) WHERE reason = 'missing'`
+(migration 26 to 27). `MissingBetween` becomes a covering index seek with no
+temp B-tree (`~0.02 ms`), normal live inserts pay zero index maintenance cost,
+and empty index overhead is one 4 KiB page. The wire format is unchanged.
