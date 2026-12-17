@@ -312,8 +312,11 @@ there is no server.
   split into branches. Ordinary restarts do not add branches. The first
   write after a restart must link all known ends of that machine’s history
   in the room. It can link at most 100, fewer if the header fills up.
-  An admin cannot sign an admission with more than 16 ends for any one
-  machine. Let the restored machine catch up before writing again.
+  A machine does not store a record that would give another machine's
+  history in a room a seventeenth end (`MaxHeadsPerAuthor`), so an
+  admission can always name every end; the record waits, and so does what
+  follows it in that branch, until the machine's own later write links the
+  ends. Let the restored machine catch up before writing again.
 - **Clocks matter a little.** Where two machines' clocks differ, a message
   can expire on one earlier than on the other, by up to the difference.
 - **"Without earlier history" is drawn where the adding machine stood.** A

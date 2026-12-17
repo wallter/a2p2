@@ -7,7 +7,10 @@ are `message`, `handled`, `withdraw` and `replace` (delivery FINDINGS,
 
 - To store a record, the receiver checks PROTOCOL 2, the stream's next
   position and its matching `prev`. For a stream's first record it must
-  hold every link by room, author, epoch, sequence and id [R4]. The receiver
+  hold every link by room, author, epoch, sequence and id [R4]. A record that would
+  leave its author with more than 16 heads in the room is not stored
+  (`too_many_heads`, PROTOCOL P7b): an admission can always name every head
+  (`streams.linked` keeps the count cheap, D154). The receiver
   refuses a second record at a held position as a fork. It repairs text
   for a held header only when the machine still wants and may read it.
 - After a restart, the first write in each room starts a stream linking

@@ -118,9 +118,13 @@ func epochAuthors(t *testing.T, a *pnode, room string, counts ...int) [][]string
 	}
 	out := make([][]string, len(counts))
 	for i, n := range counts {
+		var prev string
 		for j := 0; j < n; j++ {
 			f := core.RecordFields{Room: room, Epoch: fmt.Sprintf("%016x", 1+j), Seq: 1, Kind: core.KindMessage,
 				Agent: "agent", Text: "x", Created: *a.clock}
+			if j > 0 { // each stream links the last: one head, as a restarting machine leaves
+				f.Links = []core.Link{{Epoch: fmt.Sprintf("%016x", j), Seq: 1, ID: prev}}
+			}
 			r, err := core.NewRecord(keys[i], f)
 			if err != nil {
 				t.Fatal(err)
@@ -132,6 +136,7 @@ func epochAuthors(t *testing.T, a *pnode, room string, counts ...int) [][]string
 			if out := a.take(v); out != store.OutcomeStored {
 				t.Fatalf("take: %s", out)
 			}
+			prev = v.ID()
 			out[i] = append(out[i], v.ID())
 		}
 	}

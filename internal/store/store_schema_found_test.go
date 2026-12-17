@@ -36,13 +36,13 @@ func TestADatabaseWithAnotherProgramsApplicationIdIsMadeAnA2P2HomeAndOpensAgain(
 	}
 	var v int
 	first.db.QueryRow(`PRAGMA user_version`).Scan(&v)
-	if v != baselineVersion {
-		t.Fatalf("after the first Open the home is at version %d, want %d", v, baselineVersion)
+	if v != latestVersion() {
+		t.Fatalf("after the first Open the home is at version %d, want %d", v, latestVersion())
 	}
 	first.Close()
 	second, err := Open(path)
 	if err != nil {
-		t.Fatalf("the second Open refused the home this version made at version %d: %v", baselineVersion, err)
+		t.Fatalf("the second Open refused the home this version made at version %d: %v", latestVersion(), err)
 	}
 	second.Close()
 }

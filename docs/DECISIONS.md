@@ -168,6 +168,7 @@ archive.
 | D152 | Give unread messages the full requested budget up to the cap | 2026-12-16 | current | [here](#d152) |
 | D153 | Let an MCP caller retry a text send across sessions | 2026-12-16 | current | [here](#d153) |
 | D154 | Harden local listener bounds, full-file secret screening, and fail-closed public-check | 2026-12-16 | current | [here](#d154) |
+| D154 | Bound the heads one author may hold in a room | 2026-12-16 | current | [here](#d154) |
 
 ## Entries in full
 
@@ -2951,3 +2952,29 @@ schema:
 - **Fail-closed release history check:** Add `A2P2_REQUIRE_PRIVATE_PATTERNS=1`
   to `scripts/public-check.sh` so a maintainer or release pipeline can require
   an active private-patterns file instead of skipping when absent.
+## D154. Bound the heads one author may hold in a room (2026-12-16)
+
+An admission carries the signer's heads per author, at most 16 for each
+author (PROTOCOL 3). Any member could publish 17 first records with no
+links, each in its own stream, and every admission then failed, with or
+without history, for as long as the room kept the author, removed or not.
+
+Bound the cause, not the signer. A receiver does not store a record that
+would leave its author with more than 16 heads in the room
+(`store.MaxHeadsPerAuthor`, outcome `too_many_heads`, PROTOCOL P7b). A new
+first record counts one head less for each head it links at its end; the
+next record of a stream that a later stream linked at its end counts one,
+as that stream is a head again. An author that links what it holds, as an
+honest writer does, never meets the bound. The wire is unchanged.
+
+Add `streams.linked`, the highest position of a stream that a first record
+of the same author links (migration 25 to 26, filled from the headers
+held), so the count is one indexed query and not a scan of every header.
+
+Declined: leaving removed authors out of `from` (a removed author's
+earlier records would become readable by a machine admitted without
+history, and a member would still block admissions until removed), and
+dropping or folding heads when over the limit (the same leak, or a
+signature that cannot say what it must). A home that already holds more
+than 16 heads of an author keeps the signing error; the bound applies to
+what is received from now on.

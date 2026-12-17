@@ -80,29 +80,6 @@ func TestRestartLinksLateTailAndRestoredBranch(t *testing.T) {
 
 // Independent restores can exhaust either the first header's byte
 // budget or its link count. Neither failure should suggest a broadcast.
-func TestRestartLimitExplainsHistoryWithoutSuggestingBroadcast(t *testing.T) {
-	r := newRig(t)
-	for i := 1; i <= 101; i++ {
-		r.putOwn(core.RecordFields{Epoch: fmt.Sprintf("%016x", i+1000), Kind: core.KindMessage, Agent: "alice", Text: "restored"})
-		if i < 100 {
-			continue
-		}
-		want := "branches"
-		to := r.to("bob")
-		if i == 100 {
-			want = "header"
-			for j := 1; j < core.MaxTo; j++ {
-				to = append(to, core.Addressee{Node: r.m.ID, Agent: fmt.Sprintf("agent-%02d", j)})
-			}
-		}
-		_, err := r.m.Send(t.Context(), Draft{Room: mRoom, Agent: "alice", Text: "personal", To: to})
-		var refusal *UserError
-		if !errors.As(err, &refusal) || refusal.CodeOf() != ErrorTooLarge || !strings.Contains(err.Error(), "history") || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "everyone") {
-			t.Errorf("%d heads: %v", i, err)
-		}
-	}
-}
-
 func TestOversizedHeaderKeepsTheIntendedAudience(t *testing.T) {
 	r := newRig(t)
 	first := r.send("alice", Draft{})

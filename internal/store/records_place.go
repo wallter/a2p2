@@ -128,6 +128,14 @@ func place(tx *sql.Tx, r *core.VerifiedRecord, o PutOpts) (Outcome, error) {
 		}
 	}
 
+	grown, err := headsGrow(tx, f, r.Author(), contig) // P7b
+	if err != nil {
+		return "", err
+	}
+	if grown {
+		return OutcomeTooManyHeads, nil
+	}
+
 	// P8.
 	reason, err := reasonFor(rd, r.ID(), r.Author(), f, o, r.Body() != nil)
 	if err != nil {
@@ -161,6 +169,9 @@ func place(tx *sql.Tx, r *core.VerifiedRecord, o PutOpts) (Outcome, error) {
 	if _, err := tx.Exec(`INSERT INTO streams (room, author, epoch, contig) VALUES (?,?,?,?)
 		ON CONFLICT (room, author, epoch) DO UPDATE SET contig = excluded.contig`,
 		f.Room, r.Author(), f.Epoch, f.Seq); err != nil {
+		return "", err
+	}
+	if err := noteLinks(tx, f, r.Author()); err != nil {
 		return "", err
 	}
 	if err := hook("put:stream"); err != nil {

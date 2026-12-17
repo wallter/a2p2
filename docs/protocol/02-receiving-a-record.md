@@ -39,7 +39,16 @@ first failure gives the code and prevents storing the record.
 | P5 | `seq` ≠ contiguous + 1 | nothing: `not_next` |
 | P6 | `prev` ≠ id held at `seq − 1` | `fork` |
 | P7 | a link (room, author, epoch, seq, id) not held | nothing: `link_missing` |
+| P7b | storing it would leave the author with more than 16 heads in the room (streams with a held record that no first record of the same author links at their last held position) | nothing: `too_many_heads` |
 | P8 | otherwise | stored [R4]; text kept or dropped per [R6] |
+
+P7b is a rule of the receiver and nothing a sender can see or tell apart
+from `link_missing`: the wire is unchanged. It bounds what a grant's `from`
+can have to carry (PROTOCOL 3): a first record that links the heads it
+follows never adds one, so an author that links what it holds never meets
+it. A record refused here is not stored and is offered again on every pull,
+like one whose links are missing; the author's later records of that
+stream wait behind it as `not_next`.
 
 References are resolved after storing, and again whenever a target
 arrives: `ref` must be a `message` of the same room (for `withdraw` and

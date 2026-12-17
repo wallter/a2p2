@@ -582,12 +582,13 @@ func coreID(t *testing.T, wire []byte) string {
 }
 
 // A removed machine may still write locally; its own reader marks those
-// records as from a removed author. A grant that would need more than 16
-// heads of one author is refused, naming the author.
+// records as from a removed author. Streams of one author past the 16
+// heads a grant carries are refused when received, so a grant is still
+// signed with the 16 that were stored.
 //
 // Requirements: RM1, PROTOCOL section 3; review notes
-func TestRemovedMachineMarksItsOwnRecordsAndGrantsOverTheHeadLimitAreRefused(t *testing.T) {
-	a, b, room := twoAdmins(t)
+func TestRemovedMachineMarksItsOwnRecordsAndStreamsOverTheHeadLimitAreRefused(t *testing.T) {
+	a, _, room := twoAdmins(t)
 	c := newLNode(t, "c", a.clock)
 	a.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "sea"})
 	c.pin(room, a)
@@ -602,23 +603,22 @@ func TestRemovedMachineMarksItsOwnRecordsAndGrantsOverTheHeadLimitAreRefused(t *
 	}
 
 	// b's key restored blank 17 times: 17 streams that link nothing.
+	var outs []store.Outcome
 	for i := 0; i <= maxHeadsPerAuthor; i++ {
 		x := newLNodeAs(t, "b"+string(rune('a'+i)), "b", a.clock)
 		x.pin(room, a)
 		x.register("bob")
 		x.send(room, "bob", "hi")
 		for _, r := range x.records(room) {
-			a.take(r)
+			outs = append(outs, a.take(r))
 		}
+	}
+	if last := outs[len(outs)-1]; last != store.OutcomeTooManyHeads {
+		t.Fatalf("the 17th stream: %s", last)
 	}
 	e := newLNode(t, "e", a.clock)
 	q := a.propose(room, Change{Kind: core.EntryAdd, Target: e.id, Name: "eee"})
-	signs := a.r.signs
-	_, err := a.r.Confirm(context.Background(), q.ID, true, ConfirmOpts{})
-	if err == nil || !strings.Contains(err.Error(), short(b.id)) {
-		t.Fatalf("over the head limit: %v", err)
-	}
-	if a.r.signs != signs {
-		t.Fatal("signed a grant over the head limit")
+	if _, err := a.r.Confirm(context.Background(), q.ID, true, ConfirmOpts{}); err != nil {
+		t.Fatalf("a grant with %d heads of one author: %v", maxHeadsPerAuthor, err)
 	}
 }

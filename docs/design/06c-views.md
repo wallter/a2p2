@@ -348,7 +348,8 @@ position, stays out of the message trace.
 The reasons a log entry has no effect (every `members.Resolve` reason,
 including a fork refused) and the entries waiting for a second admin show
 in `room list` and the page. A record refused on receipt (does not
-verify, not the next position, fork, author never admitted, dated ahead)
+verify, not the next position, fork, author never admitted, dated ahead, a
+17th head of one author)
 is not stored (it is no longer counted per peer: the `refusals` table is
 never written, D89), and the second record of a forked stream is kept in the
 `forks` table. Fork evidence of a

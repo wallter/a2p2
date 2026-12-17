@@ -59,13 +59,14 @@ const MaxForksPerPosition = 3
 type Outcome string
 
 const (
-	OutcomeStored      Outcome = "stored"       // P8: the next position of its stream [R4]
-	OutcomeRepaired    Outcome = "repaired"     // P2: text for a header held without it
-	OutcomeHeld        Outcome = "held"         // P3: the same record again: nothing to do
-	OutcomeFork        Outcome = "fork"         // P4, P6: a different record at a held position; kept as evidence
-	OutcomeNotNext     Outcome = "not_next"     // P5: not the next position of its stream
-	OutcomeLinkMissing Outcome = "link_missing" // P7: a first record whose links are not all held
-	OutcomeFuture      Outcome = "future"       // P1: dated more than 24 h ahead
+	OutcomeStored       Outcome = "stored"         // P8: the next position of its stream [R4]
+	OutcomeRepaired     Outcome = "repaired"       // P2: text for a header held without it
+	OutcomeHeld         Outcome = "held"           // P3: the same record again: nothing to do
+	OutcomeFork         Outcome = "fork"           // P4, P6: a different record at a held position; kept as evidence
+	OutcomeNotNext      Outcome = "not_next"       // P5: not the next position of its stream
+	OutcomeLinkMissing  Outcome = "link_missing"   // P7: a first record whose links are not all held
+	OutcomeTooManyHeads Outcome = "too_many_heads" // P7b: the author would have more than MaxHeadsPerAuthor heads
+	OutcomeFuture       Outcome = "future"         // P1: dated more than 24 h ahead
 )
 
 // ErrUnverified is returned for a nil or empty verified record.

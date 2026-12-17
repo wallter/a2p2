@@ -42,7 +42,9 @@ is where the new machine's agents start reading; `history` decides only
 whether text at or before it is readable. On an `admin` whose target was
 already a member in the signer's view, `history` and `from` are ignored:
 promotion does not change a permission. A grant that would need more than
-16 heads for one author is refused by the writer, naming the author. Entry
+16 heads for one author is refused by the writer, naming the author; a receiver does not store a
+record that would give an author a 17th head (receiving a record, P7b), so a
+grant does not meet the limit. Entry
 header ≤ 81,920 bytes (v2: 16,384), so every grant the counts allow fits:
 the largest, an `admin` with 64 parents, `from` at 64 authors of 16 heads
 (73,025 bytes), the `key` (3,590), `seq` 2^53−1 and a 64-byte `name`, is

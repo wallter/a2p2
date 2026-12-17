@@ -1579,7 +1579,7 @@ github.com/wallter/a2p2/internal/node	TestRefusedRecordsAreNotStoredOnBothPaths	
 github.com/wallter/a2p2/internal/node	TestRefusedWriteLeavesNoGapInTheStream	0.13
 github.com/wallter/a2p2/internal/node	TestRelayCarriesAMessageAndItsHandledReportBetweenAnAuthorAndAReaderNeverAwakeTogether	1.50
 github.com/wallter/a2p2/internal/node	TestRemovalOfAMemberByOneAdminKeepsItsRecordsMarked	0.31
-github.com/wallter/a2p2/internal/node	TestRemovedMachineMarksItsOwnRecordsAndGrantsOverTheHeadLimitAreRefused	2.42
+github.com/wallter/a2p2/internal/node	TestRemovedMachineMarksItsOwnRecordsAndStreamsOverTheHeadLimitAreRefused	2.42
 github.com/wallter/a2p2/internal/node	TestRemovingTheOnlyMemberReachedLatelyIsWarnedOf	0.59
 github.com/wallter/a2p2/internal/node	TestRepeatedListingsKeepFilteredWaitAsleep	0.22
 github.com/wallter/a2p2/internal/node	TestReplaceAndWithdrawOnlyOfThisMachinesOwnMessages	0.20
@@ -1593,7 +1593,6 @@ github.com/wallter/a2p2/internal/node	TestRequestsQueuedForASlotHoldNoTokenAndCa
 github.com/wallter/a2p2/internal/node	TestRequestsWithEntriesFromKeysThatAreNotMembersAreCappedInFlight	0.31
 github.com/wallter/a2p2/internal/node	TestRequestsWithEntriesFromKeysThatAreNotMembersShareOneBudgetAndLeaveNothing	2.85
 github.com/wallter/a2p2/internal/node	TestRestartJudgesDependantsOfAnInvalidEntryAsBefore	0.41
-github.com/wallter/a2p2/internal/node	TestRestartLimitExplainsHistoryWithoutSuggestingBroadcast	1.57
 github.com/wallter/a2p2/internal/node	TestRestartLinksLateTailAndRestoredBranch	0.67
 github.com/wallter/a2p2/internal/node	TestRestartReplaysTheLogToTheSameStateAndDecidesLaterEntriesTheSame	0.86
 github.com/wallter/a2p2/internal/node	TestRestoredPeerGetsTheWholeOfferedSuffixOnceInOrder	2.85

@@ -66,8 +66,8 @@ func TestAHomeOfVersion24BroughtTo25MatchesANewHomeAndKeepsItsRows(t *testing.T)
 	}
 
 	var v int
-	if err := migrated.db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil || v != baselineVersion {
-		t.Fatalf("version after the step: %d %v, want %d", v, err, baselineVersion)
+	if err := migrated.db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil || v != latestVersion() {
+		t.Fatalf("version after the step: %d %v, want %d", v, err, latestVersion())
 	}
 	if a, b := schemaOf(t, fresh), schemaOf(t, migrated); fmt.Sprint(a) != fmt.Sprint(b) {
 		t.Fatalf("schemas differ:\n new: %v\n 24:  %v", a, b)

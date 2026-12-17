@@ -40,6 +40,7 @@ const oldestVersion = 24
 // home from version oldestVersion+i to oldestVersion+i+1. Append only.
 var migrations = []string{
 	dropDeadStep, // 24
+	headsStep,    // 25
 }
 
 // Store wraps the database. Safe for concurrent use.
