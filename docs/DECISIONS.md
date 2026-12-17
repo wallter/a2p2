@@ -168,7 +168,6 @@ archive.
 | D152 | Give unread messages the full requested budget up to the cap | 2026-12-16 | current | [here](#d152) |
 | D153 | Let an MCP caller retry a text send across sessions | 2026-12-16 | current | [here](#d153) |
 | D154 | Harden local listener bounds, full-file secret screening, and fail-closed public-check | 2026-12-16 | current | [here](#d154) |
-| D154 | Bound the heads one author may hold in a room | 2026-12-16 | current | [here](#d154) |
 | D155 | Bound the heads one author may hold in a room | 2026-12-16 | current | [here](#d155) |
 
 ## Entries in full
@@ -2953,7 +2952,7 @@ schema:
 - **Fail-closed release history check:** Add `A2P2_REQUIRE_PRIVATE_PATTERNS=1`
   to `scripts/public-check.sh` so a maintainer or release pipeline can require
   an active private-patterns file instead of skipping when absent.
-## D154. Bound the heads one author may hold in a room (2026-12-16)
+
 <a id="d155"></a>
 ## D155. Bound the heads one author may hold in a room (2026-12-16)
 
