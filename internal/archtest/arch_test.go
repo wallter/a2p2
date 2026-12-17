@@ -565,12 +565,68 @@ func bad() *http.Server { return &http.Server{Addr: ":0"} }`),
 	}
 }
 
+func packageConsts(files []parsedFile) map[string]map[string]uint64 {
+	byDir := map[string]map[string]uint64{}
+	for _, pf := range files {
+		dir := filepath.ToSlash(filepath.Dir(pf.rel))
+		consts := byDir[dir]
+		if consts == nil {
+			consts = map[string]uint64{}
+			byDir[dir] = consts
+		}
+		for _, decl := range pf.file.Decls {
+			gd, ok := decl.(*ast.GenDecl)
+			if !ok || gd.Tok != token.CONST {
+				continue
+			}
+			for _, spec := range gd.Specs {
+				vs, ok := spec.(*ast.ValueSpec)
+				if !ok || len(vs.Names) == 0 || len(vs.Values) != 1 {
+					continue
+				}
+				lit, ok := vs.Values[0].(*ast.BasicLit)
+				if !ok || lit.Kind != token.INT {
+					continue
+				}
+				v, err := strconv.ParseUint(lit.Value, 0, 32)
+				if err != nil {
+					continue
+				}
+				for _, name := range vs.Names {
+					consts[name.Name] = v
+				}
+			}
+		}
+	}
+	return byDir
+}
+
+func modeValue(expr ast.Expr, consts map[string]uint64) (uint64, bool) {
+	switch e := expr.(type) {
+	case *ast.BasicLit:
+		if e.Kind != token.INT {
+			return 0, false
+		}
+		v, err := strconv.ParseUint(e.Value, 0, 32)
+		if err != nil {
+			return 0, false
+		}
+		return v, true
+	case *ast.Ident:
+		v, ok := consts[e.Name]
+		return v, ok
+	}
+	return 0, false
+}
+
 func checkPrivateFilePerms(files []parsedFile) []string {
 	var errs []string
+	constsByDir := packageConsts(files)
 	for _, pf := range files {
 		if strings.HasPrefix(pf.rel, "internal/bench/") {
 			continue
 		}
+		consts := constsByDir[filepath.ToSlash(filepath.Dir(pf.rel))]
 		ast.Inspect(pf.file, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
 			if !ok {
@@ -599,12 +655,8 @@ func checkPrivateFilePerms(files []parsedFile) []string {
 			default:
 				return true
 			}
-			lit, ok := modeArg.(*ast.BasicLit)
-			if !ok || lit.Kind != token.INT {
-				return true
-			}
-			v, err := strconv.ParseUint(lit.Value, 0, 32)
-			if err != nil {
+			v, ok := modeValue(modeArg, consts)
+			if !ok {
 				return true
 			}
 			if v&^maxPerm != 0 {
@@ -631,6 +683,29 @@ func bad() { _ = os.MkdirAll("/tmp/x", 0o755); _ = os.WriteFile("/tmp/y", nil, 0
 	})
 	if len(neg) != 2 {
 		t.Fatalf("negative perms check expected 2 violations, got %d: %v", len(neg), neg)
+	}
+
+	consts := checkPrivateFilePerms([]parsedFile{
+		parseSnippet(t, "internal/daemon/perms.go", `package daemon
+import "os"
+const (
+	dirPerm              = 0o755
+	filePerm os.FileMode = 0o644
+	tightDir             = 0o700
+)
+func localOnly() {
+	const localWide = 0o755
+	_ = localWide
+}`),
+		parseSnippet(t, "internal/daemon/bad.go", `package daemon
+import "os"
+func bad() { _ = os.MkdirAll("/tmp/x", dirPerm); _ = os.WriteFile("/tmp/y", nil, filePerm); _ = os.MkdirAll("/tmp/z", tightDir); _ = os.MkdirAll("/tmp/w", localWide) }`),
+		parseSnippet(t, "internal/node/other.go", `package node
+import "os"
+func other(dirPerm os.FileMode) { _ = os.MkdirAll("/tmp/cross", dirPerm) }`),
+	})
+	if len(consts) != 2 {
+		t.Fatalf("named-const perms check expected 2 violations, got %d: %v", len(consts), consts)
 	}
 }
 
