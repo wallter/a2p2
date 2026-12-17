@@ -562,10 +562,18 @@ func Uninstall(name string, o Options) (string, error) {
 		}
 	}
 	if rec.Had {
-		mcp = append(mcp, p+"put back the entry named a2p2 that install replaced, in "+rec.File)
-		if !o.DryRun {
-			if err := putBackCLIEntry(name, rec); err != nil {
-				return strings.Join(append(rep, mcp...), "\n"), err
+		expected, err := configFile(o, mcpFiles[name])
+		if err != nil {
+			return strings.Join(append(rep, mcp...), "\n"), err
+		}
+		if filepath.Clean(rec.File) != filepath.Clean(expected) {
+			mcp = append(mcp, "left "+rec.File+" alone (expected "+expected+"); put back the prior entry yourself if needed")
+		} else {
+			mcp = append(mcp, p+"put back the entry named a2p2 that install replaced, in "+rec.File)
+			if !o.DryRun {
+				if err := putBackCLIEntry(name, rec); err != nil {
+					return strings.Join(append(rep, mcp...), "\n"), err
+				}
 			}
 		}
 	}

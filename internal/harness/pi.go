@@ -53,7 +53,7 @@ func piAdd(b []byte, o Options) ([]byte, error) {
 	}
 	end := piEnd(b)
 	if end == "" {
-		var r [4]byte
+		var r [8]byte
 		if _, err := rand.Read(r[:]); err != nil {
 			return nil, err
 		}
@@ -68,7 +68,7 @@ func piAdd(b []byte, o Options) ([]byte, error) {
 // that line.
 const piTextEnd = "A2P2_TEXT_END"
 
-var piEndRE = regexp.MustCompile(`<<'(` + piTextEnd + `_[0-9a-f]{8})'`)
+var piEndRE = regexp.MustCompile(`<<'(` + piTextEnd + `_[0-9a-f]{8,16})'`)
 
 // piEnd returns the end word of a skill that a2p2 wrote, or "" for none.
 func piEnd(b []byte) string {
@@ -90,7 +90,7 @@ func piEnd(b []byte) string {
 // in it; inside double quotes bash would run $(...) and backticks.
 func PiSkill(bin, end string) string {
 	a := quote(bin)
-	as := `--as "pi-$(basename "$PWD")"`
+	as := `--as "pi-$(basename -- "$PWD")"`
 	return `---
 name: a2p2
 description: Use the a2p2 CLI in Pi to check agent mail, send a message, reply in a thread or report a message handled.

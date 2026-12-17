@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/wallter/a2p2/internal/daemon"
 )
 
 // An install record is kept in a2p2's own state directory
@@ -23,28 +25,36 @@ type record struct {
 	Prior   string `json:"prior,omitempty"` // that entry: JSON for JSON files, the lines of its table or block otherwise
 }
 
-func (o Options) stateDir() (string, error) {
+func (o Options) stateDir(checkHome bool) (string, error) {
 	if o.StateDir != "" {
 		return o.StateDir, nil
 	}
+	var root string
 	if h := os.Getenv("A2P2_HOME"); h != "" {
-		return filepath.Join(h, "installs"), nil
+		root = h
+	} else {
+		home, err := o.home()
+		if err != nil {
+			return "", err
+		}
+		root = filepath.Join(home, ".a2p2")
 	}
-	home, err := o.home()
-	if err != nil {
-		return "", err
+	if checkHome {
+		if err := daemon.CheckHome(root); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
 	}
-	return filepath.Join(home, ".a2p2", "installs"), nil
+	return filepath.Join(root, "installs"), nil
 }
 
-func recordPath(name string, o Options) (string, error) {
-	d, err := o.stateDir()
+func recordPath(name string, o Options, checkHome bool) (string, error) {
+	d, err := o.stateDir(checkHome)
 	return filepath.Join(d, name+".json"), err
 }
 
 // loadRecord returns the harness's install record, or nil when there is none.
 func loadRecord(name string, o Options) (*record, error) {
-	p, err := recordPath(name, o)
+	p, err := recordPath(name, o, false)
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +73,7 @@ func loadRecord(name string, o Options) (*record, error) {
 }
 
 func saveRecord(r *record, o Options) error {
-	p, err := recordPath(r.Harness, o)
+	p, err := recordPath(r.Harness, o, true)
 	if err != nil {
 		return err
 	}
@@ -75,7 +85,7 @@ func saveRecord(r *record, o Options) error {
 }
 
 func dropRecord(name string, o Options) error {
-	p, err := recordPath(name, o)
+	p, err := recordPath(name, o, false)
 	if err != nil {
 		return err
 	}
@@ -87,7 +97,7 @@ func dropRecord(name string, o Options) error {
 }
 
 func noRecord(name string, o Options) string {
-	p, _ := recordPath(name, o)
+	p, _ := recordPath(name, o, false)
 	return "no install record at " + p + ": a2p2 did not install into " + name +
 		" from this state directory, so it removed nothing. Remove an entry named a2p2 yourself if it is a2p2's"
 }
@@ -110,12 +120,19 @@ func cliEntry(name string, o Options) (path string, had bool, prior string, err 
 		_, table := codexTables(string(b))
 		return path, table != "", table, nil
 	}
+	if len(bytes.TrimSpace(b)) == 0 {
+		return path, false, "", nil
+	}
 	var doc map[string]json.RawMessage
 	if json.Unmarshal(b, &doc) != nil {
 		return path, false, "", fmt.Errorf("%s is not a JSON object; a2p2 will not install over it", path)
 	}
 	var servers map[string]json.RawMessage
-	_ = json.Unmarshal(doc["mcpServers"], &servers)
+	if raw := bytes.TrimSpace(doc["mcpServers"]); len(raw) > 0 && !bytes.Equal(raw, []byte("null")) {
+		if err := json.Unmarshal(raw, &servers); err != nil {
+			return path, false, "", fmt.Errorf("%s has a non-object mcpServers; a2p2 will not install over it", path)
+		}
+	}
 	if e, ok := servers["a2p2"]; ok {
 		return path, true, string(e), nil
 	}
@@ -163,6 +180,9 @@ func putBackCLIEntry(name string, r *record) error {
 		}
 		return writeGuarded(r.File, []byte(rest+r.Prior), b, ok)
 	}
+	if !json.Valid([]byte(r.Prior)) {
+		return fmt.Errorf("install record for %s has invalid JSON prior entry; refusing to modify %s", name, r.File)
+	}
 	doc := map[string]json.RawMessage{}
 	if ok && len(bytes.TrimSpace(b)) > 0 {
 		if err := json.Unmarshal(b, &doc); err != nil {
@@ -170,9 +190,17 @@ func putBackCLIEntry(name string, r *record) error {
 		}
 	}
 	servers := map[string]json.RawMessage{}
-	_ = json.Unmarshal(doc["mcpServers"], &servers)
+	if raw := bytes.TrimSpace(doc["mcpServers"]); len(raw) > 0 && !bytes.Equal(raw, []byte("null")) {
+		if err := json.Unmarshal(raw, &servers); err != nil {
+			return fmt.Errorf("%s has a non-object mcpServers; put this back as mcpServers.a2p2 yourself: %s", r.File, r.Prior)
+		}
+	}
 	servers["a2p2"] = json.RawMessage(r.Prior)
-	doc["mcpServers"], _ = json.Marshal(servers)
+	encoded, err := json.Marshal(servers)
+	if err != nil {
+		return fmt.Errorf("could not encode mcpServers for %s: %w", r.File, err)
+	}
+	doc["mcpServers"] = encoded
 	if !ok {
 		if err := os.MkdirAll(filepath.Dir(r.File), 0o700); err != nil {
 			return err

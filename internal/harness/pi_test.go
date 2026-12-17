@@ -49,7 +49,7 @@ func TestPiSkillSendsTextThroughQuotedHeredoc(t *testing.T) {
 		if strings.Contains(first, " status ") {
 			continue
 		}
-		if !strings.Contains(first, `--as "pi-$(basename "$PWD")"`) {
+		if !strings.Contains(first, `--as "pi-$(basename -- "$PWD")"`) {
 			t.Errorf("a command without the label written out: %q", first)
 		}
 		if strings.Contains(first, " send ") {

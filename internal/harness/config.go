@@ -215,16 +215,100 @@ func (c *Check) checkLaunch(command, binary string, err error, success string) {
 	}
 }
 
+// writeExclusiveNoSymlink creates path with mode 0600, failing if anything
+// (including a regular file or dangling symlink) already exists there.
+func writeExclusiveNoSymlink(path string, b []byte) error {
+	if _, err := os.Lstat(path); err == nil {
+		return fmt.Errorf("%s already exists; refusing to overwrite", path)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, werr := f.Write(b)
+	cerr := f.Close()
+	if werr != nil {
+		_ = os.Remove(path)
+		return werr
+	}
+	if cerr != nil {
+		_ = os.Remove(path)
+		return cerr
+	}
+	return nil
+}
+
+// readRegularNoSymlink reads path only if it is a regular file (never a symlink).
+func readRegularNoSymlink(path string) ([]byte, error) {
+	st, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if st.Mode()&os.ModeSymlink != 0 {
+		return nil, fmt.Errorf("%s is a symlink; refusing to follow", path)
+	}
+	if !st.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", path)
+	}
+	return os.ReadFile(path)
+}
+
+// isStrictAncestorDir reports whether candidate is a strict parent directory
+// of filePath (and not the filesystem root).
+func isStrictAncestorDir(filePath, candidate string) bool {
+	if candidate == "" {
+		return false
+	}
+	cand := filepath.Clean(candidate)
+	cur := filepath.Dir(filepath.Clean(filePath))
+	for {
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return false
+		}
+		if cur == cand {
+			return true
+		}
+		cur = parent
+	}
+}
+
 // saveRecorded writes b to path in a guarded write (see writeGuarded): only
 // if the file still holds orig, or is still missing when existed is false.
 // When record is set and a2p2 has not changed this file before, it first
 // keeps the original (bakSuffix) or notes that a2p2 created the file and
-// which directories (newSuffix); a refused write takes those back.
+// which directories (newSuffix); a failed write takes those back.
 func saveRecorded(path string, existed bool, orig, b []byte, record bool) error {
-	_, bakErr := os.Stat(path + bakSuffix)
-	_, newErr := os.Stat(path + newSuffix)
+	bakInfo, bakErr := os.Lstat(path + bakSuffix)
+	if bakErr != nil && !errors.Is(bakErr, os.ErrNotExist) {
+		return bakErr
+	}
+	if bakErr == nil && bakInfo.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("%s is a symlink; refusing to use it as a backup", path+bakSuffix)
+	}
+	newInfo, newErr := os.Lstat(path + newSuffix)
+	if newErr != nil && !errors.Is(newErr, os.ErrNotExist) {
+		return newErr
+	}
+	if newErr == nil && newInfo.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("%s is a symlink; refusing to use it as a marker", path+newSuffix)
+	}
 	first := record && errors.Is(bakErr, os.ErrNotExist) && errors.Is(newErr, os.ErrNotExist)
 	var made []string // directories this write creates, deepest first
+	cleanup := func() {
+		if !first {
+			return
+		}
+		_ = os.Remove(path + bakSuffix)
+		_ = os.Remove(path + newSuffix)
+		for _, d := range made {
+			if st, err := os.Lstat(d); err == nil && st.IsDir() {
+				_ = os.Remove(d) // only if empty
+			}
+		}
+	}
 	if first && !existed {
 		for d := filepath.Dir(path); ; d = filepath.Dir(d) {
 			if _, err := os.Stat(d); err == nil || d == filepath.Dir(d) {
@@ -235,25 +319,23 @@ func saveRecorded(path string, existed bool, orig, b []byte, record bool) error 
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			return err
 		}
-		if err := os.WriteFile(path+newSuffix, []byte(strings.Join(made, "\n")), 0o600); err != nil {
+		if err := writeExclusiveNoSymlink(path+newSuffix, []byte(strings.Join(made, "\n"))); err != nil {
+			cleanup()
 			return err
 		}
 	}
 	if first && existed {
-		if err := os.WriteFile(path+bakSuffix, orig, 0o600); err != nil {
+		if err := writeExclusiveNoSymlink(path+bakSuffix, orig); err != nil {
 			return err
 		}
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		cleanup()
 		return err
 	}
 	err := writeGuarded(path, b, orig, existed)
-	if errors.Is(err, errChanged) && first {
-		_ = os.Remove(path + bakSuffix)
-		_ = os.Remove(path + newSuffix)
-		for _, d := range made {
-			_ = os.Remove(d) // only if empty
-		}
+	if err != nil && first {
+		cleanup()
 	}
 	return err
 }
@@ -266,7 +348,7 @@ func saveRecorded(path string, existed bool, orig, b []byte, record bool) error 
 // onDisk, for the guarded writes. It returns report lines.
 func restoreRecorded(path string, cur, disk []byte, onDisk, empty bool, eq func(a, b []byte) bool, dry bool) ([]string, error) {
 	var rep []string
-	orig, err := os.ReadFile(path + bakSuffix)
+	orig, err := readRegularNoSymlink(path + bakSuffix)
 	switch {
 	case err == nil:
 		if !eq(orig, cur) {
@@ -291,25 +373,28 @@ func restoreRecorded(path string, cur, disk []byte, onDisk, empty bool, eq func(
 	case !errors.Is(err, os.ErrNotExist):
 		return nil, err
 	}
-	made, err := os.ReadFile(path + newSuffix)
+	made, err := readRegularNoSymlink(path + newSuffix)
 	switch {
 	case err == nil:
+		if empty {
+			rep = append(rep, prefixed(dry, "remove "+path+", which a2p2 created"))
+			if !dry && onDisk {
+				if err := removeGuarded(path, disk); err != nil && !errors.Is(err, os.ErrNotExist) {
+					return nil, err
+				}
+			}
+		}
 		if !dry {
 			if err := os.Remove(path + newSuffix); err != nil {
 				return nil, err
 			}
-		}
-		if empty {
-			rep = append(rep, prefixed(dry, "remove "+path+", which a2p2 created"))
-			if !dry {
-				if onDisk {
-					if err := removeGuarded(path, disk); err != nil && !errors.Is(err, os.ErrNotExist) {
-						return nil, err
-					}
-				}
-				// Deepest first; a directory that holds anything else stays.
+			if empty {
+				// Deepest first; only strict empty ancestor directories of path are removed.
 				for _, d := range strings.Split(string(made), "\n") {
-					if d != "" {
+					if !isStrictAncestorDir(path, d) {
+						continue
+					}
+					if st, err := os.Lstat(d); err == nil && st.IsDir() {
 						_ = os.Remove(d)
 					}
 				}
