@@ -1,3 +1,4 @@
+// INVARIANT: Attachment retention rules F1 keep, F2 serve, F9 carry, F10 durable (FINDINGS.md); keep earlier-version files while a replacement manifest is unknown.
 package delivery
 
 import (

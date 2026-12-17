@@ -64,6 +64,7 @@ func (m *Machine) Offer() []*core.VerifiedEntry {
 	return out
 }
 
+// INVARIANT: pure function of the entry set (no arrival order, clock, or I/O); every machine gets the same State, and Machine.State() == ResolveRoom(accepted).
 func ResolveRoom(root string, es []*core.VerifiedEntry) (State, error) {
 	if root == "" {
 		return State{}, errors.New("members: ResolveRoom needs the room's create id")

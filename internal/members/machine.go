@@ -6,6 +6,7 @@ import (
 	"strconv"
 )
 
+// INVARIANT [M11]: the only arrival-order-dependent layer; first branch seen is kept, a fork is kept as evidence; rules 1-5 in docs/design/03-room-log.md.
 type Machine struct {
 	rules    ruleSet
 	root     entry

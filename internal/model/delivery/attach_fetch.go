@@ -1,3 +1,4 @@
+// INVARIANT: Attachment fetch and upload rules F3, F4, F9 (FINDINGS.md).
 package delivery
 
 import (

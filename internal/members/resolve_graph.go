@@ -237,6 +237,7 @@ func (g *graph) votesFor(in bitset, kind entryKind, t int) []int {
 
 func (g *graph) quorum(votes []int) bool { return g.evQuorum(nil, votes, false) }
 
+// INVARIANT [M12]: fork evidence counts as the target's own removal vote; evidence alone never removes anyone.
 func (g *graph) evQuorum(ev *removalEvent, votes []int, withEvidence bool) bool {
 	if len(votes) == 0 {
 		return false
@@ -281,6 +282,7 @@ func (g *graph) forkSeen(ek string, pick func(int) bool) bool {
 	return false
 }
 
+// INVARIANT [M12]: a removal vote whose author's admin role rests on grants the forking key signed alone at or after the fork counts only within its branch.
 func (g *graph) restsOnFork(i int, q int64) bool {
 	key := [2]int64{int64(i), q}
 	if b, ok := g.bound[key]; ok {

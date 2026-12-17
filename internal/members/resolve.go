@@ -61,6 +61,7 @@ type Permission struct {
 	Grants []string
 }
 
+// SECURITY: a head the caller cannot relate hides everything by that author (fail closed).
 func (p Permission) Hidden(author, rec string, atOrBefore func(head, rec string) (yes, known bool)) bool {
 	if p.All {
 		return false

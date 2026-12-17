@@ -1,3 +1,4 @@
+// INVARIANT: Attachment rules F1-F11 (FINDINGS.md "Attachments") as executable model code.
 package delivery
 
 import (

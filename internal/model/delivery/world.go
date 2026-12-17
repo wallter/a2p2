@@ -1,3 +1,4 @@
+// INVARIANT: Executable model of the delivery rules; never imported by the daemon. Rules in plain words: FINDINGS.md.
 package delivery
 
 import (
