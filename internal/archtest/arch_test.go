@@ -135,6 +135,12 @@ func checkImportDAG(pkgs []listPkg) []string {
 						"[ARCH: layer-dag] %s imports %s. Why: internal/display is a pure stdlib leaf package with zero internal dependencies. Fix: keep display escaping independent of internal packages.",
 						rel, imp))
 				}
+				switch imp {
+				case "os", "net", "net/http", "database/sql", "os/exec":
+					errs = append(errs, fmt.Sprintf(
+						"[ARCH: display-pure] %s imports %q. Why: internal/display is pure text escaping with no I/O. Fix: remove I/O imports from internal/display.",
+						rel, imp))
+				}
 			}
 			if rel == "internal/core" {
 				if strings.HasPrefix(imp, modulePath+"/") {

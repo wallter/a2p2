@@ -13,7 +13,7 @@ func TestEveryMutatingAPIRouteRejectsCrossOriginAndSetsHeaders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	re := regexp.MustCompile(`mux\.HandleFunc\("POST (/api/[^"]+)"`)
+	re := regexp.MustCompile(`mux\.(?:HandleFunc|Handle)\("POST (/api/[^"]+)"`)
 	matches := re.FindAllSubmatch(src, -1)
 	if len(matches) < 7 {
 		t.Fatalf("expected at least 7 POST /api/* routes in web.go, found %d", len(matches))

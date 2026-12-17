@@ -31,7 +31,7 @@ func TestThePageEscapesTheSameCharactersAsTheDaemon(t *testing.T) {
 		"RTL_LETTERS": node.RTLLetterRanges(), "SPACELESS": node.SpacelessRanges(), "HAN": node.HanRanges()} {
 		m := regexp.MustCompile(`(?s)const ` + name + ` = \[(.*?)\];`).FindSubmatch(src)
 		if m == nil {
-			t.Fatalf("app.js has no %s table", name)
+			t.Fatalf("escape.js has no %s table", name)
 		}
 		var got [][2]rune
 		for _, p := range regexp.MustCompile(`\[0x([0-9a-f]+), 0x([0-9a-f]+)\]`).FindAllSubmatch(m[1], -1) {
@@ -40,12 +40,12 @@ func TestThePageEscapesTheSameCharactersAsTheDaemon(t *testing.T) {
 			got = append(got, [2]rune{rune(lo), rune(hi)})
 		}
 		if len(got) != len(want) {
-			t.Errorf("app.js %s has %d ranges, node %d: %x", name, len(got), len(want), got)
+			t.Errorf("escape.js %s has %d ranges, display %d: %x", name, len(got), len(want), got)
 			continue
 		}
 		for i := range want {
 			if got[i] != want[i] {
-				t.Errorf("%s range %d: app.js %x, node %x", name, i, got[i], want[i])
+				t.Errorf("%s range %d: escape.js %x, display %x", name, i, got[i], want[i])
 			}
 		}
 	}
