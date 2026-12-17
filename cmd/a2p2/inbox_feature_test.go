@@ -43,7 +43,7 @@ func (f *fakeInbox) CallRaw(_ context.Context, name string, req any, resp any) (
 
 func TestFilteredInboxIsRefusedByADaemonWithoutTheFeatureAndSendsNothing(t *testing.T) {
 	for _, q := range []localapi.InboxReq{{After: "x"}, {From: []string{"a"}}, {First: []string{"DONE"}}, {Thread: "t"}} {
-		f := &fakeInbox{features: [][]string{{localapi.FeatureAgentStatus}}}
+		f := &fakeInbox{features: [][]string{{localapi.FeatureSendClientRef}}}
 		for _, wait := range []int64{0, 1} {
 			_, _, err := readInbox(context.Background(), f, q, 0+timeSeconds(wait))
 			if err == nil || !strings.Contains(err.Error(), "restart it") || f.inboxes != 0 {
@@ -56,7 +56,7 @@ func TestFilteredInboxIsRefusedByADaemonWithoutTheFeatureAndSendsNothing(t *test
 func TestFeatureIsCheckedAgainAfterAnOutage(t *testing.T) {
 	shortTurns(t, 50*time.Millisecond, time.Millisecond, 5*time.Second)
 	f := &fakeInbox{
-		features: [][]string{{localapi.FeatureInboxFilters}, {localapi.FeatureAgentStatus}},
+		features: [][]string{{localapi.FeatureInboxFilters}, {localapi.FeatureSendClientRef}},
 		inboxErr: []error{&localapi.Error{Msg: "gone", Code: node.ErrorUnavailable, Retryable: true}},
 	}
 	_, _, err := readInbox(context.Background(), f, localapi.InboxReq{First: []string{"DONE"}}, timeSeconds(3600))

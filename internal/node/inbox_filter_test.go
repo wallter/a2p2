@@ -244,13 +244,8 @@ func TestListeningShowsInTheStatusAndTheAgentBoard(t *testing.T) {
 	if !got["bob"] || got["alice"] {
 		t.Fatalf("status agents: %v", got)
 	}
-	if err := e.s.ReportAgentStatus(context.Background(), StatusReport{Agent: "bob", State: StateWaiting}); err != nil {
-		t.Fatal(err)
-	}
-	for _, v := range e.s.AgentStatuses(false) {
-		if v.Agent == "bob" && !v.Listening {
-			t.Fatal("the board does not show bob listening")
-		}
+	if !e.s.Listening("bob") || e.s.Listening("alice") {
+		t.Fatal("listening tracker mismatch")
 	}
 }
 
@@ -427,13 +422,7 @@ func TestAnAgentListeningWithoutAnyReportIsOnTheBoardWithStateUnknown(t *testing
 	e := newSurf(t)
 	bob := e.agent("bob")
 	e.armOpts(bob, InboxOpts{})
-	for _, v := range e.s.AgentStatuses(false) {
-		if v.Agent == "bob" {
-			if !v.Listening || v.State != StateUnknown || v.Harness != "test" {
-				t.Fatalf("%+v", v)
-			}
-			return
-		}
+	if !e.s.Listening("bob") {
+		t.Fatal("bob is not marked listening")
 	}
-	t.Fatal("bob is not on the board")
 }

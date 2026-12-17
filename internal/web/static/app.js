@@ -104,7 +104,6 @@ function fromRun(r) {
 
 function showAuthFail(why) {
   signedOut = "signed out";
-  clearPreviews();
   if ($("info").open) $("info").close();
   if ($("trace").open) $("trace").close();
   token = "";
@@ -243,9 +242,6 @@ function renderDetails() {
 }
 function renderAgents(agents) {
   const {levels} = S.st;
-  $("preview-setting").hidden = !activity.size;
-  if (!activity.size && $("previews").checked) clearPreviews();
-
   const labels = new Map(rooms().map(r => [r.id, r.label]));
   const byAgent = new Map();
   for (const l of levels || []) {
@@ -259,14 +255,13 @@ function renderAgents(agents) {
     const person = a.label === "human";
     const words = byAgent.get(a.id) || [];
     const name = escapeDisplay(a.label || a.id);
-    const status = !person && activity.get(a.label);
+    const listening = !person && a.listening === true;
     const prior = old.get(a.id);
     old.delete(a.id);
     const age = ago(recent(a));
 
-    const sig = JSON.stringify([name, age, a.harness, words, status && {...status, last: status.last?.at}]);
-    const preview = status?.last?.text ? escapeText(status.last.text) : "";
-    if (prior && prior.agentSignature === sig && (prior.querySelector(".preview-text")?.textContent || "") === preview) {
+    const sig = JSON.stringify([name, age, a.harness, words, listening]);
+    if (prior && prior.agentSignature === sig) {
       if (list.children[index] !== prior) list.insertBefore(prior, list.children[index]);
       index++;
       continue;
@@ -276,7 +271,7 @@ function renderAgents(agents) {
         person ? null : el("div", "sub", "level " + (words.length ? words.join(", ") + "; other rooms: all" : "all in every room"))));
     row.agentSignature = sig;
     row.dataset.id = a.id;
-    if (status) row.children[1].append(agentMetrics(status));
+    if (listening) row.children[1].append(listeningMark());
     row.dataset.label = name.toLowerCase();
     if (prior) prior.remove();
     list.insertBefore(row, list.children[index++] || null);
@@ -1371,19 +1366,14 @@ async function dismissPermission(p, card) {
 async function refresh(force) {
   if (busy) { if (force) again = true; return; }
   busy = true;
-  let gotState = false;
   try {
     const request = ++stateRequest;
-    const generation = previewGeneration;
-    const previews = wantsPreviews();
     const requested = S.gen;
-    let path = previews ? "/api/state?previews=1" : "/api/state";
-    if (S.room) path += (previews ? "&" : "?") + "room=" + encodeURIComponent(S.room);
+    let path = "/api/state";
+    if (S.room) path += "?room=" + encodeURIComponent(S.room);
     const d = await api(path);
     if (requested !== S.gen) { again = true; return; }
     S.counts = d.unread_counts || {};
-    gotState = true;
-    updateActivity(d.agent_status, previews && generation === previewGeneration && wantsPreviews());
     for (const [id, after] of pendingDecisions) {
       if (request > after) {
         pendingDecisions.delete(id);
@@ -1455,7 +1445,6 @@ async function refresh(force) {
     $("machine-state").textContent = "Connected";
   } catch (e) {
     if (e.message !== "unauthorized" && !signedOut) {
-      if (!gotState) updateActivity([], false);
       if (S.st) renderDirectory();
       $("machine-state").textContent = "Reconnecting";
       const status = $("connection");

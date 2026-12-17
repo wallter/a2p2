@@ -332,8 +332,6 @@ dialog td, dialog th { text-align: left; border-bottom: 1px solid var(--line); p
 #panels { position: sticky; top: 2.1rem; background: var(--panel); padding-block: .6rem; margin-top: 0; }
 #agent-filter { width: 100%; font-size: 1rem; margin-bottom: .6rem; }
 .agent { display: flex; align-items: center; gap: .75rem; padding-block: .75rem; border-bottom: 1px solid var(--line); }
-#preview-setting { display: flex; align-items: center; gap: .45rem; font-size: .83rem; margin-bottom: .6rem; }
-#previews { accent-color: var(--accent); }
 .agent > div { min-width: 0; flex: 1; }
 .agent .avatar { align-self: flex-start; }
 .metrics { margin-top: .5rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .2rem; font-size: .85rem; font-variant-numeric: tabular-nums; }

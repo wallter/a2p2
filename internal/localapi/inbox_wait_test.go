@@ -47,23 +47,16 @@ func TestInboxRequestFiltersAndKeepsTheAnswerKeys(t *testing.T) {
 func TestStatusAndTheAgentBoardShowAnAgentListeningWhileItsWaitIsOpen(t *testing.T) {
 	a, _ := newPair(t)
 	bob := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "bob", Cwd: "/w/b"}).ID
-	if err := a.c.ReportAgentStatus(context.Background(), AgentStatusReq{Agent: "bob", State: "waiting"}); err != nil {
-		t.Fatal(err)
-	}
-	listening := func() (status, board bool) {
+	listening := func() bool {
 		st := call[Status](t, a.c, "status", StatusReq{})
 		for _, x := range st.Agents {
 			if x.Label == "bob" {
-				status = x.Listening
+				return x.Listening
 			}
 		}
-		vs, err := a.c.AgentStatuses(context.Background(), false)
-		if err != nil || len(vs) != 1 {
-			t.Fatalf("%+v %v", vs, err)
-		}
-		return status, vs[0].Listening
+		return false
 	}
-	if s, b := listening(); s || b {
+	if listening() {
 		t.Fatal("listening before any wait")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -74,7 +67,7 @@ func TestStatusAndTheAgentBoardShowAnAgentListeningWhileItsWaitIsOpen(t *testing
 	}()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		if s, b := listening(); s && b {
+		if listening() {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -88,7 +81,7 @@ func TestStatusAndTheAgentBoardShowAnAgentListeningWhileItsWaitIsOpen(t *testing
 	cancel()
 	<-done
 	for {
-		if s, b := listening(); !s && !b {
+		if !listening() {
 			return
 		}
 		if time.Now().After(deadline) {

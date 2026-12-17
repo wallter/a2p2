@@ -13,8 +13,6 @@ import (
 
 const FeatureSendClientRef = "send_client_ref"
 
-const FeatureAgentStatus = "agent_status"
-
 const FeatureInboxFilters = "inbox_filters"
 
 const FeatureWaitMark = "wait_mark"

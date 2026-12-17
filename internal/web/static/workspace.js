@@ -66,32 +66,8 @@ function avatar(id, kind) {
 }
 
 const recent = a => Math.max(+new Date(a.last_active || 0), +new Date(a.last_seen || 0));
-const activity = new Map();
-let previewGeneration = 0;
-const wantsPreviews = () => $("info").open && !$("agents-panel").hidden && $("previews").checked;
-function updateActivity(reports, allowPreview) {
-  activity.clear();
-  for (const report of reports || []) {
-    const {last, ...status} = report;
-    if (allowPreview && last) status.last = last;
-    activity.set(report.agent, status);
-  }
-}
-function clearPreviews() {
-  previewGeneration++;
-  $("previews").checked = false;
-  for (const status of activity.values()) delete status.last;
-  for (const preview of Array.from($("agent-list").querySelectorAll(".preview"))) preview.remove();
-}
-const stateNames = new Map([["working", "Working"], ["waiting", "Waiting"], ["idle", "Idle"], ["ended", "Ended"]]);
-const stateName = s => stateNames.get(s.state) || "Unknown";
-const doing = s => s.state === "working" && s.doing ? escapeDisplay(s.doing) : "";
 function orderedAgents() {
-  const rank = s => s?.state === "waiting" ? 0 : s?.state === "working" ? 1 : 2;
-  return (S.st.agents || []).slice().sort((a, b) => {
-    const x = activity.get(a.label), y = activity.get(b.label);
-    return rank(x) - rank(y) || (y?.seen_at || recent(b)) - (x?.seen_at || recent(a));
-  });
+  return (S.st.agents || []).slice().sort((a, b) => (b.listening ? 1 : 0) - (a.listening ? 1 : 0) || recent(b) - recent(a));
 }
 function listeningMark(compact = false) {
   const mark = el("span", "listening", icon("listen"), el("span", compact ? "sr" : "", "Listening"));
@@ -101,44 +77,33 @@ function listeningMark(compact = false) {
 function renderDirectory() {
   $("room-count").textContent = rooms().length;
 
-  const snapshot = [...activity.values()].some(s => s.last) ? null : JSON.stringify([S.st.agents, S.st.levels,
-    S.st.name, S.st.node, rooms().map(r => [r.id, r.label]), [...activity.values()],
+  const snapshot = JSON.stringify([S.st.agents, S.st.levels, S.st.name, S.st.node, rooms().map(r => [r.id, r.label]),
     Math.floor(Date.now() / 60000)]);
-  if (snapshot && snapshot === S.sigs.agents) return;
+  if (snapshot === S.sigs.agents) return;
   S.sigs.agents = snapshot;
   const ordered = orderedAgents();
   renderAgents(ordered);
   const agents = ordered.filter(a => a.label !== "human");
-  const waiting = agents.filter(a => activity.get(a.label)?.state === "waiting").length;
-  const rows = agents.slice(0, 8).map(a => {
-    const s = activity.get(a.label);
-    return [a.id, escapeDisplay(a.label || a.id), s ? stateName(s) : ago(recent(a)), s ? doing(s) : "", s?.listening === true];
-  });
-  const sig = JSON.stringify([rows, waiting, agents.length, S.st.name, S.st.node]);
+  const rows = agents.slice(0, 8).map(a => [a.id, escapeDisplay(a.label || a.id), ago(recent(a)), a.listening === true]);
+  const sig = JSON.stringify([rows, agents.length, S.st.name, S.st.node]);
   if (sig === S.sigs.directory) return;
   S.sigs.directory = sig;
   $("machine-name").textContent = escapeDisplay(S.st.name || fp(S.st.node));
-  $("agent-count").textContent = waiting ? waiting + " waiting" : agents.length;
-  $("agent-count").classList.toggle("attention", !!waiting);
+  $("agent-count").textContent = agents.length;
+  $("agent-count").classList.remove("attention");
   $("roster").hidden = !rows.length;
   const list = $("agents");
   const focused = list.contains(document.activeElement) ? document.activeElement.dataset.agent : null;
   const old = new Map(Array.from(list.children, li => [li.firstChild.dataset.agent, li]));
-  rows.forEach(([id, label, state, task, listening], index) => {
+  rows.forEach(([id, label, age, listening], index) => {
     const li = old.get(id) || el("li", "", btn("", "worker", () => openDetails("agents-tab", label)));
     old.delete(id);
     const button = li.firstChild;
     button.dataset.agent = id;
     button.setAttribute("aria-haspopup", "dialog");
-    const tag = el("span", "age", state);
-    tag.dataset.state = state;
+    const tag = el("span", "age", age);
     button.replaceChildren(avatar(id, "local"), iso(label), tag);
-
-    if (listening) {
-      if (state === "Unknown") tag.replaceChildren(listeningMark());
-      else tag.append(listeningMark(true));
-    }
-    if (task) button.append(el("span", "task", task));
+    if (listening) tag.replaceChildren(listeningMark());
     if (list.children[index] !== li) list.insertBefore(li, list.children[index] || null);
   });
   for (const li of old.values()) li.remove();
@@ -148,44 +113,6 @@ function renderDirectory() {
     const item = Array.from(list.children).find(li => li.firstChild.dataset.agent === focused);
     (item?.firstChild || $("all-agents")).focus({preventScroll:true});
   }
-}
-
-const numberOf = n => Number.isFinite(n) ? n.toLocaleString() : "—";
-const sampleTime = t => t ? " · " + fmt(t) : "";
-function agentMetrics(s) {
-  const box = el("div", "metrics");
-  const state = el("span", "state", stateName(s));
-  state.dataset.state = stateName(s);
-  box.append(el("div", "metric-head", state, el("span", "", s.model ? escapeDisplay(s.model) : "Model unknown"),
-    s.state_at ? el("span", "sub", "last reported " + fmt(s.state_at)) : null));
-  if (s.listening === true) box.append(listeningMark());
-  if (doing(s)) box.append(el("div", "doing", doing(s)));
-  const c = s.context;
-  if (Number.isFinite(c?.used) && c.used >= 0 && Number.isFinite(c.limit) && c.limit > 0) {
-    const percent = Math.round(100 * c.used / c.limit);
-    const meter = el("meter", "");
-    meter.max = c.limit;
-    meter.high = .85 * c.limit;
-    meter.optimum = 0;
-    meter.value = c.used;
-    meter.setAttribute("aria-label", "Context used");
-    box.append(el("div", "context", "Context " + percent + "%", meter,
-      el("span", "sub", numberOf(c.used) + " / " + numberOf(c.limit) + sampleTime(c.at))));
-  } else box.append(el("div", "sub", "Context unknown"));
-  const u = s.usage;
-  if (u?.scope === "session") {
-    const cost = Number.isFinite(u.cost_usd) ? "$" + u.cost_usd.toFixed(2) : "—";
-    const usage = [];
-    if (Number.isFinite(u.input)) usage.push(numberOf(u.input) + " in");
-    if (Number.isFinite(u.output)) usage.push(numberOf(u.output) + " out");
-    if (Number.isFinite(u.cost_usd)) usage.push(cost + " est.");
-    if (usage.length) box.append(el("div", "sub", "Session · " + usage.join(" · ") + sampleTime(u.at)));
-  }
-  if (s.last?.text && wantsPreviews()) {
-    box.append(el("div", "preview", el("strong", "", "Last message" + sampleTime(s.last.at)),
-      el("p", "preview-text", escapeText(s.last.text))));
-  }
-  return box;
 }
 
 function matchRange(row, query) {
@@ -319,7 +246,6 @@ function openDetails(panel, label = "") {
   $("info").showModal();
 }
 function selectPanel(id) {
-  if (id !== "agents-tab") clearPreviews();
   for (const tab of $("panels").children) {
     const active = tab.id === id;
     tab.setAttribute("aria-pressed", String(active));
@@ -364,11 +290,6 @@ function initWorkspace() {
   for (const [id, panel] of [["machine", "machines-tab"], ["details", "room-tab"], ["all-agents", "agents-tab"]]) {
     $(id).addEventListener("click", () => openDetails(panel));
   }
-  $("info").addEventListener("close", clearPreviews);
-  $("previews").addEventListener("change", () => {
-    if (!wantsPreviews()) clearPreviews();
-    else refresh(true);
-  });
   $("close-info").addEventListener("click", () => $("info").close());
   $("find").addEventListener("click", () => toggleSearch($("search").hidden));
   $("close-find").addEventListener("click", () => { toggleSearch(false); $("find").focus(); });

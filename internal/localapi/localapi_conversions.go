@@ -187,7 +187,7 @@ func PreviewOf(p node.Preview) PreviewResp {
 }
 
 func features() []string {
-	return []string{FeatureSendClientRef, FeatureAgentStatus, FeatureInboxFilters, FeatureWaitMark, FeatureSeenNext, FeatureGroupWake}
+	return []string{FeatureSendClientRef, FeatureInboxFilters, FeatureWaitMark, FeatureSeenNext, FeatureGroupWake}
 }
 
 func StatusOf(st node.StatusView, listen []string, info Info) Status {

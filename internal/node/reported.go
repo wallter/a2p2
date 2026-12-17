@@ -400,3 +400,13 @@ func waitPreview(n Entry) Entry {
 	n.TextCut = 0
 	return n
 }
+
+func capRunes(s string, n int) string {
+	for i := range s {
+		if n == 0 {
+			return s[:i]
+		}
+		n--
+	}
+	return s
+}

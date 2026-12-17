@@ -87,21 +87,3 @@ func (rd *Reader) HasProfile(id string) (bool, error) {
 	err := rd.tx.QueryRow("SELECT EXISTS (SELECT 1 FROM agents WHERE id = ?)", id).Scan(&found)
 	return found, err
 }
-
-func (s *Store) AgentHarnesses(ctx context.Context, ids []string) (map[string]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT label,harness FROM agents
-		WHERE id IN (SELECT value FROM json_each(?))`, jsonText(ids))
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := make(map[string]string, len(ids))
-	for rows.Next() {
-		var label, harness string
-		if err := rows.Scan(&label, &harness); err != nil {
-			return nil, err
-		}
-		out[label] = harness
-	}
-	return out, rows.Err()
-}

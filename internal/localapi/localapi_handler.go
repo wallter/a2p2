@@ -389,7 +389,6 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		}
 		return out, err
 	})
-	handleAgentStatus(mux, s)
 	handle(mux, "status", func(ctx context.Context, r StatusReq) (any, error) {
 		if r.OpenFiles && (r.Brief || r.PeersOnly || r.LocalAgent != "") {
 			return nil, userErr("open_files requires full status")

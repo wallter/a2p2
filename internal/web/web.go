@@ -240,7 +240,6 @@ func (sv *server) state(r *http.Request) (any, error) {
 	}
 	out["questions"], out["replies"] = asked, replies
 
-	out["agent_status"] = sv.s.AgentStatuses(query.Get("previews") == "1")
 	if out["sent"], err = sv.sentAlone(ctx); err != nil {
 		return nil, err
 	}

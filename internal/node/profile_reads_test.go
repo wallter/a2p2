@@ -43,9 +43,8 @@ func BenchmarkProfileReads(b *testing.B) {
 			})
 			b.Run("listener", func(b *testing.B) {
 				for b.Loop() {
-					v := e.s.AgentStatuses(false)
-					if len(v) != 1 || v[0].Harness != "test" {
-						b.Fatalf("board: %+v", v)
+					if !e.s.Listening("reader") {
+						b.Fatal("reader not listening")
 					}
 				}
 			})
@@ -84,20 +83,29 @@ func TestListenerHarnessesIncludeOnlyOpenWaitsAndReports(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := e.s.ReportAgentStatus(t.Context(), StatusReport{Agent: "bea", State: StateWorking}); err != nil {
-		t.Fatal(err)
-	}
 	for _, label := range []string{"cam", "bea", "anna", "anna"} {
 		defer e.s.board.openWait(label, waitScope{})()
 	}
-	got := e.s.AgentStatuses(false)
-	if len(got) != 3 {
-		t.Fatalf("board: %+v", got)
+	st, err := e.s.Status(t.Context())
+	if err != nil {
+		t.Fatal(err)
 	}
-	for i, label := range []string{"anna", "bea", "cam"} {
-		v := got[i]
-		if v.Agent != label || v.Harness != "via-"+label || !v.Listening || (v.State == StateWorking) != (label == "bea") {
-			t.Fatalf("board: %+v", got)
+	got := map[string]struct {
+		harness   string
+		listening bool
+	}{}
+	for _, a := range st.Agents {
+		got[a.Label] = struct {
+			harness   string
+			listening bool
+		}{a.Harness, a.Listening}
+	}
+	for _, label := range []string{"anna", "bea", "cam"} {
+		if !got[label].listening || got[label].harness != "via-"+label {
+			t.Fatalf("%s: %+v", label, got[label])
 		}
+	}
+	if got["dan"].listening {
+		t.Fatalf("dan should not be listening: %+v", got["dan"])
 	}
 }

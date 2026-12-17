@@ -129,7 +129,7 @@ archive.
 | D113 | An invite makes a member; a lost admin is left behind with a new room | 2026-12-13 | current | [here](#d113) |
 | D114 | The inspectable link, the peer-dial proxy and the relay labels removed | 2026-12-13 | current | [here](#d114) |
 | D115 | `whoami` takes an optional `name` for unpinned sessions, and tool definitions are tightened | 2026-12-13 | current | [here](#d115) |
-| D116 | The daemon keeps what each local agent is doing, in memory only | 2026-12-13 | current | [here](#d116) |
+| D116 | The daemon keeps what each local agent is doing, in memory only | 2026-12-13 | superseded by [D157](#d157) | [here](#d116) |
 | D117 | `inbox` can wait for what matters: `--after`, `--from`, `--first`, a thread wait, exit status 3 and a `listening` flag | 2026-12-13 | current | [here](#d117) |
 | D118 | `a2p2 wait`: waiting for mail is one command that survives daemon restarts and never reports the same mail twice | 2026-12-13 | current | [here](#d118) |
 | D119 | Optional byte budgets for MCP history, threads and previews | 2026-12-14 | current | [here](#d119) |
@@ -170,6 +170,7 @@ archive.
 | D154 | Harden local listener bounds, full-file secret screening, and fail-closed public-check | 2026-12-16 | current | [here](#d154) |
 | D155 | Bound the heads one author may hold in a room | 2026-12-16 | current | [here](#d155) |
 | D156 | Partial covering index for missing-text alert scans | 2026-12-17 | current | [here](#d156) |
+| D157 | Fold dormant AgentBoard activity reporting into listening tracker | 2026-12-17 | current | [here](#d157) |
 
 ## Entries in full
 
@@ -3019,3 +3020,23 @@ Add `records_missing ON records(created, id, room) WHERE reason = 'missing'`
 (migration 26 to 27). `MissingBetween` becomes a covering index seek with no
 temp B-tree (`~0.02 ms`), normal live inserts pay zero index maintenance cost,
 and empty index overhead is one 4 KiB page. The wire format is unchanged.
+
+<a id="d157"></a>
+## D157. Fold dormant AgentBoard activity reporting into listening tracker
+
+*2026-12-17 · status: current (supersedes [D116](#d116))*
+
+No harness hook or adapter ever implemented the `POST /v2/agent_status`
+reporter designed in D116. In production the report half of `AgentBoard`
+(`StatusReport`, `AgentStatuses`, `localapi/agentstatus.go`, `status_stale`,
+and the console's `activity`/`previews`/`agentMetrics` cards) carried only
+synthetic `{state: "unknown", listening: true}` rows at the cost of an extra
+SQLite `AgentHarnesses` read on every `/api/state` poll and ~1,000 lines across
+five packages.
+
+Fold `AgentBoard` down to its live `listening` tracker (`openWait`,
+`Listening`, `waitSnapshot`, surviving surface restarts), remove the
+`agent_status` and `agent_status/list` local-API routes, `FeatureAgentStatus`,
+and `status_stale`, and have the console render listening badges directly from
+`status.agents[].listening`. `a2p2 status --agent --listening`, `whoami`
+per-room wait scopes (D124), and console listening marks are preserved.

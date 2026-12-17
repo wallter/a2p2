@@ -1,69 +1,63 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/node"
 )
 
-func TestStateCarriesAgentStatusWithLastOnlyForPreviews(t *testing.T) {
+func TestStateReportsListeningAgentsInStatus(t *testing.T) {
 	e := setup(t)
-	e.agent(t, "alice")
-	e.agent(t, "quiet")
-	used, text := int64(42), "all done"
-	if err := e.s.ReportAgentStatus(e.ctx, node.StatusReport{Agent: "alice", Session: "s", State: node.StateIdle,
-		Context: &node.ContextReport{Used: &used}, Last: &text}); err != nil {
+	alice, err := e.s.Register(e.ctx, "test", "alice", "")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.s.ReportAgentStatus(e.ctx, node.StatusReport{Agent: "quiet", State: node.StateWorking}); err != nil {
+	if _, err := e.s.Register(e.ctx, "test", "quiet", ""); err != nil {
 		t.Fatal(err)
 	}
-	get := func(path string) []map[string]any {
-		t.Helper()
-		c, b := e.do(t, "GET", path, nil, nil)
+	waitCtx, cancel := context.WithCancel(e.ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = e.s.Inbox(waitCtx, alice.ID, "", node.InboxOpts{Wait: 10 * time.Second})
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		c, b := e.do(t, "GET", "/api/state", nil, nil)
 		var st struct {
-			AgentStatus []map[string]any `json:"agent_status"`
+			Status struct {
+				Agents []struct {
+					Label     string `json:"label"`
+					Listening bool   `json:"listening"`
+				} `json:"agents"`
+			} `json:"status"`
 		}
-		if c != 200 || json.Unmarshal(b, &st) != nil || st.AgentStatus == nil {
-			t.Fatalf("%s: %d %s", path, c, b)
+		if c != 200 || json.Unmarshal(b, &st) != nil {
+			t.Fatalf("/api/state: %d %s", c, b)
 		}
-		return st.AgentStatus
-	}
-	for _, path := range []string{"/api/state", "/api/state?previews=0"} {
-		for _, a := range get(path) {
-			if _, ok := a["last"]; ok {
-				t.Fatalf("%s served last: %v", path, a)
+		var aliceListening, quietListening bool
+		for _, a := range st.Status.Agents {
+			switch a.Label {
+			case "alice":
+				aliceListening = a.Listening
+			case "quiet":
+				quietListening = a.Listening
 			}
 		}
-	}
-	as := get("/api/state?previews=1")
-	if len(as) != 2 || as[0]["agent"] != "alice" || as[1]["agent"] != "quiet" {
-		t.Fatalf("%v", as)
-	}
-	if l, _ := as[0]["last"].(map[string]any); l["text"] != text {
-		t.Fatalf("last %v", as[0]["last"])
-	}
-	ctx, _ := as[0]["context"].(map[string]any)
-	if ctx["used"] != float64(42) || ctx["limit"] != nil {
-		t.Fatalf("context %v: an unreported limit is null", ctx)
-	}
-	q := as[1]
-	for _, k := range []string{"context", "usage", "model", "doing"} {
-		if v, ok := q[k]; !ok || v != nil {
-			t.Fatalf("%s = %v (present %v), want null", k, v, ok)
+		if aliceListening && !quietListening {
+			return
 		}
-	}
-	if q["state"] != "working" || q["harness"] != "test" {
-		t.Fatalf("%v", q)
-	}
-}
-
-func TestStateHasAnEmptyAgentStatusWhenNoneReported(t *testing.T) {
-	e := setup(t)
-	_, b := e.do(t, "GET", "/api/state", nil, nil)
-	var st map[string]json.RawMessage
-	if json.Unmarshal(b, &st) != nil || string(st["agent_status"]) != "[]" {
-		t.Fatalf("agent_status = %s", st["agent_status"])
+		if time.Now().After(deadline) {
+			t.Fatalf("alice listening=%v quiet listening=%v", aliceListening, quietListening)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
