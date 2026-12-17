@@ -25,35 +25,188 @@ import (
 // tell also after it was copied elsewhere. It stops mistakes, not an agent
 // that means harm: that one can change the bytes, or send them as text.
 var (
-	secretDirs = []string{".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".password-store", "gcloud"}
-	// .env and every name that starts so is one too.
-	secretNames = []string{".netrc", "_netrc", ".npmrc", ".pypirc", ".pgpass", ".git-credentials", "credentials", "credentials.json",
-		"id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"}
-	secretEnds = []string{".pem", ".key", ".p12", ".pfx", ".kdbx", ".keystore", ".jks", ".ppk"}
-	secretText = [][]byte{[]byte("PRIVATE KEY-----"), []byte("PRIVATE KEY BLOCK-----"), []byte("AGE-SECRET-KEY-"), []byte("PuTTY-User-Key-File-")}
+	secretDirs = []string{".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".password-store", "gcloud", ".pki", ".vault"}
+	// .env, names starting or ending with .env, and terraform.tfstate* are matched too.
+	secretNames = []string{".netrc", "_netrc", ".npmrc", ".pypirc", ".pgpass", ".my.cnf", ".s3cfg", ".boto",
+		".git-credentials", ".vault-token", ".credentials.json", "credentials", "credentials.json",
+		"auth.json", "oauth_creds.json", "application_default_credentials.json", "kubeconfig",
+		"id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "id_ed25519_sk", "id_ecdsa_sk", "identity.key",
+		".bash_history", ".zsh_history", ".python_history", ".node_repl_history", ".psql_history", ".mysql_history",
+		".claude.json"}
+	secretPaths = []string{"/.config/gh/hosts.yml", "/.a2p2/identity", "/.a2p2/daemon.token", "/.a2p2/state.db", "/.a2p2/a2p2.db"}
+	secretEnds  = []string{".pem", ".key", ".p12", ".pfx", ".kdbx", ".keystore", ".jks", ".ppk", ".pkcs12", ".ovpn"}
+	// Case-insensitive markers checked on a lowercased copy of head.
+	secretTextLower = [][]byte{
+		[]byte("private key-----"),
+		[]byte("private key block-----"),
+		[]byte("age-secret-key-"),
+		[]byte("putty-user-key-file-"),
+		[]byte("a2p2 identity v"),
+	}
+	// High-confidence structured token prefixes (prefix + minimum trailing token chars).
+	secretTokens = []struct {
+		prefix []byte
+		minLen int
+		kind   tokenCharClass
+	}{
+		{[]byte("AKIA"), 16, tokenUpperAlnum},
+		{[]byte("ASIA"), 16, tokenUpperAlnum},
+		{[]byte("ghp_"), 20, tokenWord},
+		{[]byte("gho_"), 20, tokenWord},
+		{[]byte("ghu_"), 20, tokenWord},
+		{[]byte("ghs_"), 20, tokenWord},
+		{[]byte("ghr_"), 20, tokenWord},
+		{[]byte("github_pat_"), 20, tokenWord},
+		{[]byte("xoxb-"), 10, tokenDashAlnum},
+		{[]byte("xoxp-"), 10, tokenDashAlnum},
+		{[]byte("xoxa-"), 10, tokenDashAlnum},
+		{[]byte("xoxr-"), 10, tokenDashAlnum},
+		{[]byte("sk-ant-"), 20, tokenDashWord},
+		{[]byte("sk-proj-"), 20, tokenDashWord},
+		{[]byte("sk-live-"), 20, tokenDashWord},
+		{[]byte("sk-svcacct-"), 20, tokenDashWord},
+		{[]byte("AIza"), 35, tokenDashWord},
+		{[]byte("glpat-"), 20, tokenDashWord},
+		{[]byte("npm_"), 30, tokenAlnum},
+	}
 )
 
-// secretHead is how much of a file's start is looked at for secretText.
-const secretHead = 4 << 10
+type tokenCharClass uint8
 
-// looksSecret reports whether the file at path, which starts with head,
-// looks as if it held a secret.
-func looksSecret(path string, head []byte) bool {
+const (
+	tokenUpperAlnum tokenCharClass = iota
+	tokenAlnum
+	tokenWord
+	tokenDashAlnum
+	tokenDashWord
+)
+
+func isTokenChar(b byte, cls tokenCharClass) bool {
+	if b >= '0' && b <= '9' || b >= 'A' && b <= 'Z' {
+		return true
+	}
+	if cls == tokenUpperAlnum {
+		return false
+	}
+	if b >= 'a' && b <= 'z' {
+		return true
+	}
+	switch cls {
+	case tokenWord:
+		return b == '_'
+	case tokenDashAlnum:
+		return b == '-'
+	case tokenDashWord:
+		return b == '_' || b == '-'
+	}
+	return false
+}
+
+func isWordBoundaryBefore(head []byte, idx int) bool {
+	if idx == 0 {
+		return true
+	}
+	b := head[idx-1]
+	return !(b >= '0' && b <= '9' || b >= 'A' && b <= 'Z' || b >= 'a' && b <= 'z' || b == '_')
+}
+
+func looksSecretContent(head []byte) bool {
+	if len(head) == 0 {
+		return false
+	}
+	lower := bytes.ToLower(head)
+	if slices.ContainsFunc(secretTextLower, func(t []byte) bool { return bytes.Contains(lower, t) }) {
+		return true
+	}
+	for _, tok := range secretTokens {
+		off := 0
+		for off < len(head) {
+			i := bytes.Index(head[off:], tok.prefix)
+			if i < 0 {
+				break
+			}
+			pos := off + i
+			start := pos + len(tok.prefix)
+			if isWordBoundaryBefore(head, pos) && start+tok.minLen <= len(head) {
+				ok := true
+				for j := 0; j < tok.minLen; j++ {
+					if !isTokenChar(head[start+j], tok.kind) {
+						ok = false
+						break
+					}
+				}
+				if ok {
+					return true
+				}
+			}
+			off = pos + 1
+		}
+	}
+	return false
+}
+
+// secretChunk and secretOverlap bound the sliding window used to scan a
+// staged file's full content without loading large attachments into memory.
+const (
+	secretChunk   = 64 << 10
+	secretOverlap = 128
+)
+
+// looksSecretPath reports whether path looks as if it named a secret file or
+// lived in a secret directory.
+func looksSecretPath(path string) bool {
 	path = strings.ToLower(filepath.ToSlash(path))
 	dir, name := filepath.ToSlash(filepath.Dir(path)), filepath.Base(path)
-	return strings.HasPrefix(name, ".env") || slices.Contains(secretNames, name) || slices.Contains(secretEnds, filepath.Ext(name)) ||
-		slices.ContainsFunc(strings.Split(dir, "/"), func(d string) bool { return slices.Contains(secretDirs, d) }) ||
-		slices.ContainsFunc(secretText, func(t []byte) bool { return bytes.Contains(head, t) })
+	norm := "/" + strings.TrimPrefix(path, "/")
+	return strings.HasPrefix(name, ".env") || strings.HasSuffix(name, ".env") ||
+		strings.HasPrefix(name, "terraform.tfstate") ||
+		slices.Contains(secretNames, name) || slices.Contains(secretEnds, filepath.Ext(name)) ||
+		slices.ContainsFunc(secretPaths, func(s string) bool { return strings.HasSuffix(norm, s) }) ||
+		slices.ContainsFunc(strings.Split(dir, "/"), func(d string) bool { return slices.Contains(secretDirs, d) })
 }
 
 // secretOf is the name of file n staged for request id if it looks as if it
 // held a secret, or cannot be looked at; "" if not. Both names count: the one
-// asked for and, for a link, the one it led to.
+// asked for and, for a link, the one it led to, followed by a streaming scan
+// of the whole staged file.
 func (f *Files) secretOf(id string, n int, asked, path string) string {
-	head, err := f.m.st.StagedHead(id, n, secretHead)
 	for _, p := range []string{asked, path} {
-		if err != nil || looksSecret(p, head) {
+		if looksSecretPath(p) {
 			return filepath.Base(p)
+		}
+	}
+	hit, err := f.m.st.ScanStaged(id, n, secretChunk, secretOverlap, looksSecretContent)
+	if err != nil || hit {
+		return filepath.Base(asked)
+	}
+	return ""
+}
+
+// addSecretName appends name to a comma-separated list of flagged secret file
+// names without duplicating an existing entry.
+func addSecretName(dst *string, name string) {
+	if name == "" {
+		return
+	}
+	if *dst == "" {
+		*dst = name
+		return
+	}
+	for existing := range strings.SplitSeq(*dst, ", ") {
+		if existing == name {
+			return
+		}
+	}
+	*dst += ", " + name
+}
+
+// hardLinkedFile returns the name of the first newly staged file in d that has
+// more than one name on disk (a hard link), so its other path could not be
+// checked against secret path rules; "" if none.
+func hardLinkedFile(d store.SendDraft) string {
+	for _, df := range d.Files {
+		if !df.Kept && df.Links > 1 {
+			return df.Name
 		}
 	}
 	return ""
@@ -76,7 +229,7 @@ var errLeftToPerson = errors.New("left to the person")
 // of a person's approval, so every check of one still runs. It returns the
 // message's id; on any error nothing was sent and the request waits.
 func (f *Files) sendAlone(ctx context.Context, q store.Request, d store.SendDraft) (string, error) {
-	if d.Secret != "" {
+	if d.Secret != "" || hardLinkedFile(d) != "" {
 		return "", errLeftToPerson
 	}
 	c, err := f.confirmSend(ctx, q, sendApproval{yes: true, alone: d.Agent})

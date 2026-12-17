@@ -181,6 +181,46 @@ func (s *Store) StagedHead(req string, n, max int) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(f, int64(max)))
 }
 
+// ScanStaged streams the whole staged file n of req through match in slices of
+// up to chunkSize new bytes, preserving overlap bytes from the previous chunk
+// so multi-byte patterns straddling chunk boundaries still match. It stops
+// early and returns true as soon as match returns true.
+func (s *Store) ScanStaged(req string, n, chunkSize, overlap int, match func([]byte) bool) (bool, error) {
+	if !validReqID(req) || chunkSize <= 0 || overlap < 0 {
+		return false, ErrBadPath
+	}
+	f, err := os.Open(s.abs(stageRel(req, n)))
+	if err != nil {
+		return false, fileErr("read", err)
+	}
+	defer f.Close()
+	buf := make([]byte, overlap+chunkSize)
+	carry := 0
+	for {
+		nr, rerr := f.Read(buf[carry : carry+chunkSize])
+		if nr > 0 {
+			total := carry + nr
+			if match(buf[:total]) {
+				return true, nil
+			}
+			if overlap > 0 {
+				if total > overlap {
+					copy(buf[:overlap], buf[total-overlap:total])
+					carry = overlap
+				} else {
+					carry = total
+				}
+			}
+		}
+		if rerr == io.EOF {
+			return false, nil
+		}
+		if rerr != nil {
+			return false, fileErr("read", rerr)
+		}
+	}
+}
+
 // ReserveStaging reserves n bytes of the room's and the machine's budget
 // for request req before anything is copied (finding 9): reservations of
 // requests still being staged count with the rows. The reservation ends

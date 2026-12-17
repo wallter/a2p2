@@ -426,6 +426,8 @@ func (s *Surface) describeSend(ctx context.Context, q store.Request, v *RequestV
 	// addressee is everyone, a reply sent to everyone included [L2].
 	if d.Secret != "" {
 		v.Warning = "this waits for you because " + Isolate(EscapeDisplay(d.Secret)) + " looks as if it held a secret, such as a key or a password"
+	} else if linked := hardLinkedFile(d); linked != "" {
+		v.Warning = "this waits for you because " + Isolate(EscapeDisplay(linked)) + " has more than one name on disk, so its other path could not be checked"
 	}
 	sv := &SendView{Everyone: d.Everyone || len(d.To) == 0,
 		Parent: d.Parent, Replaces: d.Replaces, Base: d.Base, TextLine: EscapeDisplay(firstLineOf(d.Text)),

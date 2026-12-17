@@ -395,8 +395,8 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 			}
 			df = store.DraftFile{StagedFile: store.StagedFile{N: i, SHA384: sf.SHA384, Size: sf.Size}, Path: sf.Path, Name: name,
 				Links: sf.Links}
-			if d.Secret == "" {
-				d.Secret = f.secretOf(id, i, p, sf.Path)
+			if sec := f.secretOf(id, i, p, sf.Path); sec != "" {
+				addSecretName(&d.Secret, sec)
 			}
 		}
 		if seen[df.SHA384] {

@@ -244,3 +244,106 @@ func TestSentAloneFillsThePageAfterDismissal(t *testing.T) {
 		}
 	}
 }
+
+// A hard-linked file has another path on disk that cannot be checked against
+// secret path rules, so it must wait for the person rather than go out alone.
+func TestAHardLinkedFileWaitsForThePersonInsteadOfGoingOutAlone(t *testing.T) {
+	ns := filesNet(t, "a", "b")
+	a := ns[0]
+	room := fileRoom(t, a, ns[1])
+	a.askFirst(room, false)
+	p := writeSource(t, "notes.txt", "innocent looking text")
+	if err := os.Link(p, filepath.Join(t.TempDir(), "other.env")); err != nil {
+		t.Fatal(err)
+	}
+	r := a.ask(room, "", p)
+	if r.State != "waiting" || a.waitingSends() != 1 {
+		t.Fatalf("hard-linked file went out alone: %+v", r)
+	}
+	q, err := a.st.GetRequest(context.Background(), r.Request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := (&Surface{m: a.m, r: a.r}).Describe(context.Background(), q)
+	if err != nil || !strings.Contains(v.Warning, "notes.txt") || !strings.Contains(v.Warning, "more than one name on disk") {
+		t.Fatalf("hard-linked warning: %q %v", v.Warning, err)
+	}
+	if c, err := a.f.ApproveSend(context.Background(), r.Request, r.Terms); err != nil || c.State != store.RequestApproved {
+		t.Fatalf("approve hard-linked file: %+v %v", c, err)
+	}
+}
+
+// Expanded secret screening catches *.env, AI-harness/cloud credential files,
+// tokens past the first 4 KiB, case-insensitive PEM headers, a2p2 identity
+// copies, and multi-file secret sends without flagging short prose mentions.
+func TestExpandedSecretScreeningCatchesCredentialsTokensAndMultipleSecrets(t *testing.T) {
+	ns := filesNet(t, "a", "b")
+	a := ns[0]
+	room := fileRoom(t, a, ns[1])
+	a.askFirst(room, false)
+
+	mk := func(rel, body string) string {
+		t.Helper()
+		p := filepath.Join(t.TempDir(), rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	pad := strings.Repeat("# harmless header comment\n", 400) // ~10 KiB (> old 4 KiB window)
+	pad300k := strings.Repeat("a", 300<<10) + "\n"            // 300 KiB (> 256 KiB)
+	boundaryPad := strings.Repeat("b", secretChunk-10) + " "  // token straddles exact 64 KiB chunk edge
+	cases := []struct {
+		name string
+		path string
+	}{
+		{"suffix_env", writeSource(t, "prod.env", "FOO=bar")},
+		{"tfstate", writeSource(t, "terraform.tfstate.backup", "{}")},
+		{"codex_auth", mk(filepath.Join(".codex", "auth.json"), `{"token":"x"}`)},
+		{"gemini_oauth", mk(filepath.Join(".gemini", "oauth_creds.json"), `{"token":"x"}`)},
+		{"claude_creds", mk(filepath.Join(".claude", ".credentials.json"), `{"token":"x"}`)},
+		{"gh_hosts", mk(filepath.Join(".config", "gh", "hosts.yml"), "github.com:\n")},
+		{"bash_history", writeSource(t, ".bash_history", "export SECRET=1\n")},
+		{"sk_key", writeSource(t, "id_ed25519_sk", "key")},
+		{"past_4k_pem_lower", writeSource(t, "dump.txt", pad+"-----begin private key-----\nabc")},
+		{"past_300k_pem", writeSource(t, "big.txt", pad300k+"-----BEGIN OPENSSH PRIVATE KEY-----\nabc")},
+		{"chunk_boundary_token", writeSource(t, "split.txt", boundaryPad+"ghp_0123456789abcdefghij0123456789abcdef\n")},
+		{"a2p2_identity_copy", writeSource(t, "copied.txt", "a2p2 identity v3\nabc")},
+		{"aws_key", writeSource(t, "cfg.txt", "key=AKIAIOSFODNN7EXAMPLE\n")},
+		{"github_pat", writeSource(t, "tok.txt", "token: ghp_0123456789abcdefghij0123456789abcdef")},
+		{"anthropic_key", writeSource(t, "env.txt", "API=sk-ant-api03-0123456789abcdefghij012345")},
+		{"slack_token", writeSource(t, "bot.txt", "xoxb-1234567890-1234567890")},
+	}
+	for _, tc := range cases {
+		r := a.ask(room, "", tc.path)
+		if r.State != "waiting" {
+			t.Fatalf("%s (%s) went out alone: %+v", tc.name, tc.path, r)
+		}
+		if err := a.st.DecideSend(context.Background(), r.Request, store.RequestDeclined, "", a.m.now()); err != nil {
+			t.Fatalf("decline %s: %v", tc.name, err)
+		}
+	}
+
+	// Multiple secret files in one send must list both in the warning.
+	r, err := a.askSend(room, writeSource(t, ".env", "A=1"), writeSource(t, "id_rsa", "B=2"))
+	if err != nil || r.State != "waiting" {
+		t.Fatalf("multi-secret send: %+v %v", r, err)
+	}
+	q, err := a.st.GetRequest(context.Background(), r.Request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := (&Surface{m: a.m, r: a.r}).Describe(context.Background(), q)
+	if err != nil || !strings.Contains(v.Warning, ".env") || !strings.Contains(v.Warning, "id_rsa") {
+		t.Fatalf("multi-secret warning missed a file: %q %v", v.Warning, err)
+	}
+
+	// Harmless docs mentioning token prefixes without real token lengths still go out alone.
+	doc := writeSource(t, "readme.md", "Rotate ghp_ tokens, sk-ant- keys, and AKIA prefixes regularly.")
+	if r := a.ask(room, "", doc); r.State != RequestSent {
+		t.Fatalf("harmless doc waited: %+v", r)
+	}
+}

@@ -156,8 +156,12 @@ against; formats are in
    one still runs. It waits for the person instead when they ticked "ask me
    first" for the room (read again in the transaction that publishes), when
    a file looks as if it held a secret (`looksSecret`: its directory, its
-   name, or the first 4 KiB), or when publishing is refused. The request says
-   which file looked like a secret. What went out alone is on the page until
+   name or suffix such as `*.env` or `terraform.tfstate*`, AI-harness/cloud
+   credential paths, or a full-file streaming scan for case-insensitive key
+   headers and length-checked token prefixes), when a newly staged file has
+   more than one name on disk (a hard link, `Links > 1`, whose other path
+   could not be checked), or when publishing is refused. The request names
+   every flagged file (or the hard-linked file) in its warning. What went out alone is on the page until
    the person has seen it. The rest of this item is the same for both.
    `send` with `files`
    is refused while the room's requests are full, or while any entry is
