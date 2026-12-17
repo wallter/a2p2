@@ -163,7 +163,7 @@ func newHarness(t testing.TB, machines map[delivery.MachineID][]string) *harness
 		n := names[i]
 		h.w.AddMachine(n, slices.DeleteFunc(slices.Clone(machines[n]), func(a string) bool { return a == lateAgent })...)
 		s := &sim{name: n, key: k, path: filepath.Join(t.TempDir(), "a2p2.db")}
-		st, err := store.Open(s.path)
+		st, err := store.OpenTest(s.path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -257,7 +257,7 @@ func (h *harness) clone() *harness {
 	for n, s := range h.sims {
 		cs := &sim{name: n, agents: slices.Clone(s.agents), key: s.key, path: filepath.Join(h.t.TempDir(), "a2p2.db")}
 		copyDB(h.t, s.path, cs.path)
-		st, err := store.Open(cs.path)
+		st, err := store.OpenTest(cs.path)
 		if err != nil {
 			h.t.Fatal(err)
 		}
@@ -1183,7 +1183,7 @@ func (h *harness) reopen(s *sim, from string) {
 	if from != "" {
 		copyDB(h.t, from, s.path)
 	}
-	st, err := store.Open(s.path)
+	st, err := store.OpenTest(s.path)
 	if err != nil {
 		h.t.Fatal(err)
 	}

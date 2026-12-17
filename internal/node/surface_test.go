@@ -36,7 +36,7 @@ func newSurf(t testing.TB) *surfEnv {
 
 func (e *surfEnv) open() {
 	e.t.Helper()
-	st, err := store.Open(e.path)
+	st, err := store.OpenTest(e.path)
 	if err != nil {
 		e.t.Fatal(err)
 	}

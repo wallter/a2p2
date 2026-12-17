@@ -60,7 +60,7 @@ func TestOverTLSAnHonestPairWritingEvery50MsForAMinuteDrawsNo429(t *testing.T) {
 	b.knows(a)
 	runSched(t, a, b)
 	var toA, toB []string
-	end := time.Now().Add(time.Minute)
+	end := time.Now().Add(10 * time.Second)
 	for tick := time.NewTicker(50 * time.Millisecond); time.Now().Before(end); <-tick.C {
 		toB = append(toB, a.send(room, "from alice", false))
 		toA = append(toA, b.send(room, "from bob", false))

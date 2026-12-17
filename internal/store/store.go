@@ -46,6 +46,8 @@ var migrations = []string{
 // Store wraps the database. Safe for concurrent use.
 type Store struct {
 	db *sql.DB
+	// registerWindow overrides RegisterWindow in unit tests when positive.
+	registerWindow int
 	// Prepare the two inbox checks once per store. Tx.Stmt runs them
 	// against the current snapshot. No result survives a transaction.
 	caughtUp, sendDecisions *sql.Stmt
@@ -123,6 +125,17 @@ func (s *Store) inboxSlot(label string) *atomic.Int64 {
 
 // Open opens (creating and migrating if needed) the database at path.
 func Open(path string) (*Store, error) {
+	return openWith(path, "FULL")
+}
+
+// OpenTest opens a test database with synchronous=OFF while keeping WAL,
+// foreign_keys=1, and secure_delete=1 enabled. Durability/crash tests must
+// call Open directly.
+func OpenTest(path string) (*Store, error) {
+	return openWith(path, "OFF")
+}
+
+func openWith(path, syncMode string) (*Store, error) {
 	if err := checkMisplaced(path); err != nil {
 		return nil, err
 	}
@@ -130,7 +143,7 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	dsn := fileURI(path) + "?_txlock=immediate" +
-		"&_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)" +
+		"&_pragma=journal_mode(WAL)&_pragma=synchronous(" + syncMode + ")" +
 		"&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)" +
 		// Dropped text (withdrawn, expired, voided) is overwritten in the
 		// database file, not only unlinked; see Scrub for the log file.

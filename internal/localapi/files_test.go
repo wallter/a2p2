@@ -28,7 +28,7 @@ type filesMachine struct {
 func newFilesMachine(t *testing.T) *filesMachine {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(filepath.Join(t.TempDir(), "a2p2.db"))
+	st, err := store.OpenTest(filepath.Join(t.TempDir(), "a2p2.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

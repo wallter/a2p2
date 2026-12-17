@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -50,12 +51,35 @@ func TestRelayCannotAlterAnySignedField(t *testing.T) {
 			}
 		}
 	}
-	for i := range r.Sig() {
-		s := bytes.Clone(r.Sig())
-		s[i] ^= 0x01
-		if _, err := accepted(encodeWire(r.Header(), s, r.Body())); RefusalCode(err) != CodeBadSignature {
-			t.Fatalf("signature byte %d: got %v", i, err)
-		}
+	workers := runtime.GOMAXPROCS(0)
+	if workers < 1 {
+		workers = 1
+	}
+	sig := r.Sig()
+	var wg sync.WaitGroup
+	errs := make(chan string, workers)
+	for w := range workers {
+		wg.Add(1)
+		go func(start int) {
+			defer wg.Done()
+			for i := start; i < len(sig); i += workers {
+				s := bytes.Clone(sig)
+				s[i] ^= 0x01
+				if _, err := accepted(encodeWire(r.Header(), s, r.Body())); RefusalCode(err) != CodeBadSignature {
+					select {
+					case errs <- fmt.Sprintf("signature byte %d: got %v", i, err):
+					default:
+					}
+					return
+				}
+			}
+		}(w)
+	}
+	wg.Wait()
+	select {
+	case msg := <-errs:
+		t.Fatal(msg)
+	default:
 	}
 	// Re-encoding the same fields differently is also a different signed
 	// message: whitespace added by a relay breaks the signature.

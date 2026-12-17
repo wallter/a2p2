@@ -66,7 +66,7 @@ func testSessions() *Sessions {
 
 func open(t testing.TB, seed byte, peer *env) *env {
 	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "a2p2.db"))
+	st, err := store.OpenTest(filepath.Join(t.TempDir(), "a2p2.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func setup(t *testing.T) *env { return open(t, 1, nil) }
 func setupFiles(t *testing.T) (*env, string) {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(filepath.Join(t.TempDir(), "a2p2.db"))
+	st, err := store.OpenTest(filepath.Join(t.TempDir(), "a2p2.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

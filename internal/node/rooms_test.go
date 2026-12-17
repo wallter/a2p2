@@ -55,7 +55,7 @@ func newLNodeAs(t *testing.T, name, keyName string, clock *time.Time) *lnode {
 
 func (n *lnode) open() {
 	n.t.Helper()
-	st, err := store.Open(n.path)
+	st, err := store.OpenTest(n.path)
 	if err != nil {
 		n.t.Fatal(err)
 	}

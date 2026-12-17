@@ -44,7 +44,7 @@ func newRig(t testing.TB) *rig {
 }
 
 func (r *rig) open() {
-	st, err := store.Open(r.path)
+	st, err := store.OpenTest(r.path)
 	if err != nil {
 		r.t.Fatal(err)
 	}

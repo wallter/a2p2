@@ -373,7 +373,7 @@ func newPullHarness(t testing.TB, founders, later map[delivery.MachineID][]strin
 // addSim starts the implementation side of machine n with agents.
 func (h *harness) addSim(n delivery.MachineID, agents []string) *sim {
 	s := &sim{name: n, key: h.px.keys[n], path: filepath.Join(h.t.TempDir(), "a2p2.db")}
-	st, err := store.Open(s.path)
+	st, err := store.OpenTest(s.path)
 	if err != nil {
 		h.t.Fatal(err)
 	}

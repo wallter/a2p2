@@ -122,8 +122,10 @@ func TestRegisteringReadsOnlyTheNewestRecordsWhateverTheHistory(t *testing.T) {
 			briefs = append(briefs, r.ID())
 		}
 	}
-	const total = 100000
-	bulkStream(t, s, tmpl, briefs[0], 11, total, 95000)
+	s.registerWindow = 500
+	const total = 2000
+	const insideBrief = 1900
+	bulkStream(t, s, tmpl, briefs[0], 11, total, insideBrief)
 	if _, err := s.Register(ctx, self, "carol", t0); err != nil {
 		t.Fatal(err)
 	}
@@ -138,14 +140,14 @@ func TestRegisteringReadsOnlyTheNewestRecordsWhateverTheHistory(t *testing.T) {
 		}
 		t.Logf("registering %s with %d records held took %v", agent, total, time.Since(at))
 	}
-	if !reflect.DeepEqual(decoded, []int{RegisterWindow, RegisterWindow}) {
-		t.Fatalf("decoded %v headers, want %d each", decoded, RegisterWindow)
+	if !reflect.DeepEqual(decoded, []int{s.registerWindow, s.registerWindow}) {
+		t.Fatalf("decoded %v headers, want %d each", decoded, s.registerWindow)
 	}
 	e1 := "00000000000000e1"
 	if got := snapshot(t, s, "dave").Cursors; !reflect.DeepEqual(got, []Cursor{{nodeOf(a), e1, total, total, total}}) {
 		t.Fatalf("dave: %+v", got)
 	}
-	if got := snapshot(t, s, "erin").Cursors; !reflect.DeepEqual(got, []Cursor{{nodeOf(a), e1, total, 94999, 94999}}) {
+	if got := snapshot(t, s, "erin").Cursors; !reflect.DeepEqual(got, []Cursor{{nodeOf(a), e1, total, insideBrief - 1, insideBrief - 1}}) {
 		t.Fatalf("erin: %+v", got)
 	}
 	if after := snapshot(t, s, "carol"); !reflect.DeepEqual(after, before) {

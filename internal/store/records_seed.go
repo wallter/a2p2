@@ -138,7 +138,7 @@ func (s *Store) RegisterWith(ctx context.Context, node string, a Agent, now time
 				return err
 			}
 		}
-		return seedAddressed(tx, node, agent)
+		return seedAddressed(tx, node, agent, s.regWindow())
 	})
 	if err != nil {
 		return Agent{}, false, err
@@ -176,8 +176,15 @@ var seedAddressedHook func(decoded int)
 // is needed. In each stream Early is at least the position just before
 // the oldest record of that stream the window covered, so the first read
 // walks at most the window.
-func seedAddressed(tx *sql.Tx, node, agent string) error {
-	rows, err := tx.Query(sqlNewestMessages, RegisterWindow, string(core.KindMessage))
+func (s *Store) regWindow() int {
+	if s.registerWindow > 0 {
+		return s.registerWindow
+	}
+	return RegisterWindow
+}
+
+func seedAddressed(tx *sql.Tx, node, agent string, window int) error {
+	rows, err := tx.Query(sqlNewestMessages, window, string(core.KindMessage))
 	if err != nil {
 		return err
 	}

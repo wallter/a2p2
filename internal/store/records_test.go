@@ -32,6 +32,20 @@ func nodeOf(k *core.PrivateKey) string {
 func openTest(t *testing.T) (*Store, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "a2p2.db")
+	s, err := OpenTest(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	if err := s.AddRoom(context.Background(), testRoom, "team", "", t0); err != nil {
+		t.Fatal(err)
+	}
+	return s, path
+}
+
+func openDurableTest(t *testing.T) (*Store, string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "a2p2.db")
 	s, err := Open(path)
 	if err != nil {
 		t.Fatal(err)

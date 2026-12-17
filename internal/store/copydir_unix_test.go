@@ -21,7 +21,7 @@ func TestAQueuedDeletionThatFailsIsKeptAndTriedAgain(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("as root a read-only directory does not refuse a removal")
 	}
-	s, _ := openTest(t)
+	s, _ := openDurableTest(t)
 	ctx := context.Background()
 	msg, sha := strings.Repeat("1", 32), strings.Repeat("f", 64)
 	rel := partRel(testRoom, msg, sha)
@@ -61,7 +61,7 @@ func TestAQueuedDeletionThatFailsIsKeptAndTriedAgain(t *testing.T) {
 // sync fails, and drops it once a sync succeeds.
 // Requirements: F10
 func TestARemovalWhoseDirectorySyncFailedStaysQueuedUntilASyncSucceeds(t *testing.T) {
-	s, _ := openTest(t)
+	s, _ := openDurableTest(t)
 	ctx := context.Background()
 	msg, sha := strings.Repeat("2", 32), strings.Repeat("e", 64)
 	rel := partRel(testRoom, msg, sha)
@@ -111,7 +111,7 @@ func TestAnApprovalWhoseBytesCannotBeWrittenFailsWithoutAPath(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("as root a read-only directory does not refuse a write")
 	}
-	s, _ := openTest(t)
+	s, _ := openDurableTest(t)
 	dir := s.abs("blobs/" + testRoom)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
@@ -134,7 +134,7 @@ func TestAnApprovalWhoseBytesCannotBeWrittenFailsWithoutAPath(t *testing.T) {
 func TestACopyIsNeverWrittenThroughALinkInTheFilesDirectory(t *testing.T) {
 	for _, at := range []string{"room", "files"} {
 		t.Run(at, func(t *testing.T) {
-			s, _ := openTest(t)
+			s, _ := openDurableTest(t)
 			ctx := context.Background()
 			tf := newTestFiles(t, s, 1, "", "linked away")
 			receive(t, s, tf.msg.ID(), tf.sha, tf.data, nil)

@@ -17,7 +17,7 @@ import (
 // not in the write-ahead log (checkpoint and truncate). Found by the
 // container fault tests, which grep the files of every member.
 func TestWithdrawnTextIsInNoFileOfTheStoreAfterAScrub(t *testing.T) {
-	s, path := openTest(t)
+	s, path := openDurableTest(t)
 	a := testKey("a")
 	secret := "sentinel-7f3a9c-withdrawn-text-must-not-stay-on-disk"
 	m := mk(t, a, core.RecordFields{Text: secret})
@@ -62,7 +62,7 @@ func storeFilesContain(t *testing.T, dbPath, needle string) bool {
 //
 // Requirements: D9
 func TestScrubReportsAWriteAheadLogThatAReaderKeptFromTruncating(t *testing.T) {
-	s, path := openTest(t)
+	s, path := openDurableTest(t)
 	ctx := context.Background()
 	rd, err := sql.Open("sqlite", fileURI(path))
 	if err != nil {

@@ -70,7 +70,7 @@ func newPairSeeds(t testing.TB, seedA, seedB []byte) (*machine, *machine) {
 		}
 		ctx := context.Background()
 		m.db = filepath.Join(t.TempDir(), "a2p2.db")
-		st, err := store.Open(m.db)
+		st, err := store.OpenTest(m.db)
 		if err != nil {
 			t.Fatal(err)
 		}
