@@ -8,33 +8,52 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-17
+
+v0.9.0 simplifies the codebase (~20,500 net LOC removed), hardens invariants
+with zero-dependency AST architecture checks and 11 native Go fuzz targets,
+eliminates a 30-day table scan on console/alert polls, and fixes console older
+history continuity. The wire version stays at 3, and the database schema
+migrates in place from version 26 to version 27 (`records_missing`). Back up
+your stopped home (`~/.a2p2` or `A2P2_HOME`) before upgrading if you may need
+to roll back: v0.8.1 refuses a schema 27 database (exit 5).
+
 ### Changed
 
-- **`a2p2 room` CLI flags.** `--history`, `--member`, and `--admin` are now
-  registered only on `a2p2 invite`, instead of being advertised on
-  `a2p2 room --help` and silently ignored on `room list`/`create`/`files`/`leave`.
 - **Folded dormant D116 activity reporting into listening tracker (D157).**
   Removed the unused `agent_status` / `agent_status/list` local-API routes,
   `FeatureAgentStatus`, `status_stale` config key (still accepted with a
   non-fatal warning if present), and placeholder console status cards; open
   inbox waits (`listening`, `whoami` wait scopes, and console listening badges)
-  remain intact.
+  remain intact without an extra store query per `/api/state` poll.
 - **Missing-text alert partial covering index (D156, schema v26 → v27).**
-  Added `records_missing` so `PageStatus` and `Alerts` no longer scan 30 days
-  of live records on healthy stores.
+  Added `records_missing ON records(created, id, room) WHERE reason = 'missing'`
+  so `PageStatus` and `Alerts` seek missing rows directly instead of scanning
+  30 days of live records on healthy stores.
+- **`a2p2 room` CLI flags.** `--history`, `--member`, and `--admin` are now
+  registered only on `a2p2 invite`, instead of being advertised on
+  `a2p2 room --help` and silently ignored on `room list`/`create`/`files`/`leave`.
+- **Architecture, fuzzing, and comment cleanup.** Added pure-stdlib
+  `internal/archtest` invariant checks (package layering, `store.OpenTest`
+  production ban, migration SHA-384 lock, web CSRF/headers, and static JS/HTML
+  DOM sink checks), extracted pure-stdlib `internal/display`, unified
+  HTML-unescaped JSON encoding, expanded native Go fuzzing to 11 targets, and
+  stripped redundant non-directive comments while preserving directive and
+  load-bearing `INVARIANT`/`SECURITY` markers.
 
 ### Fixed
 
 - **Console older-history continuity.** Reloading older history on the 2-second
-  poll now preserves every loaded page beyond 400 rows in 500-row chunks and
-  stops the 2-second `"Older"` flicker on exact 100-message histories.
+  poll now preserves every loaded page beyond 400 rows in 500-row chunks, guards
+  in-flight polls against concurrent `"Older"` clicks (`olderGen`), and stops
+  the 2-second `"Older"` flicker on exact 100-message histories.
 - **SQLite row-iterator error checks.** Added `internal/store/sqlhelp.go` and
   fixed six `rows.Next()` loops in `internal/store` that closed rows without
   checking `rows.Err()`.
 - **Benchmark harness selection and isolation.** Anchored numeric `--only`
   selectors in `scripts/bench.sh` (`M1|M2` no longer selects `M10Files`),
-  isolated per-run temporary homes under `/tmp/a2p2r.XXXXXX`, and rejected
-  non-empty `BENCH_OUT` or TSV write failures.
+  isolated per-run temporary homes under `/tmp/a2p2r.XXXXXX` with `EXIT`
+  cleanup, and rejected non-empty `BENCH_OUT` or TSV write failures.
 
 ## [0.8.1] - 2026-12-16
 
@@ -2008,7 +2027,9 @@ The first release, a preview: read the limits and the status in the
 - The full list is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md),
   section 6.
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/wallter/a2p2/compare/v0.8.1...v0.9.0
+[0.8.1]: https://github.com/wallter/a2p2/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/wallter/a2p2/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/wallter/a2p2/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/wallter/a2p2/compare/v0.5.0...v0.6.0
