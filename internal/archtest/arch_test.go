@@ -12,7 +12,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -21,13 +20,6 @@ import (
 func goBinary() string {
 	if g := os.Getenv("GO"); g != "" {
 		return g
-	}
-	if r := runtime.GOROOT(); r != "" {
-		if p := filepath.Join(r, "bin", "go"); p != "" {
-			if _, err := os.Stat(p); err == nil {
-				return p
-			}
-		}
 	}
 	return "go"
 }
@@ -444,13 +436,22 @@ func checkPeerJSONDecoding(files []parsedFile, checkAllowlist bool) []string {
 		if !strings.HasPrefix(pf.rel, "internal/peer/") {
 			continue
 		}
-		for _, decl := range pf.file.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Body == nil {
-				continue
+		jsonAlias := ""
+		for _, imp := range pf.file.Imports {
+			if p, _ := strconv.Unquote(imp.Path.Value); p == "encoding/json" {
+				if imp.Name != nil {
+					jsonAlias = imp.Name.Name
+				} else {
+					jsonAlias = "json"
+				}
 			}
-			key := pf.rel + ":" + fn.Name.Name
-			ast.Inspect(fn.Body, func(n ast.Node) bool {
+		}
+		if jsonAlias == "" || jsonAlias == "_" {
+			continue
+		}
+		inspectBody := func(scope string, node ast.Node) {
+			key := pf.rel + ":" + scope
+			ast.Inspect(node, func(n ast.Node) bool {
 				call, ok := n.(*ast.CallExpr)
 				if !ok {
 					return true
@@ -459,18 +460,28 @@ func checkPeerJSONDecoding(files []parsedFile, checkAllowlist bool) []string {
 				if !ok {
 					return true
 				}
-				if id, ok := sel.X.(*ast.Ident); ok && id.Name == "json" && (sel.Sel.Name == "Unmarshal" || sel.Sel.Name == "NewDecoder") {
+				if id, ok := sel.X.(*ast.Ident); ok && id.Name == jsonAlias && (sel.Sel.Name == "Unmarshal" || sel.Sel.Name == "NewDecoder") {
 					if allowFuncs[key] {
 						usedAllow[key] = true
 						return true
 					}
 					pos := pf.fset.Position(call.Pos())
 					errs = append(errs, fmt.Sprintf(
-						"[ARCH: peer-strict-json] %s:%d (%s) calls json.%s in internal/peer. Why: untrusted peer JSON must be size-bounded and decoded through strict wire validators in internal/core or internal/node. Fix: delegate wire decoding to internal/node or explicitly allowlist a bounded function.",
-						pf.rel, pos.Line, fn.Name.Name, sel.Sel.Name))
+						"[ARCH: peer-strict-json] %s:%d (%s) calls %s.%s in internal/peer. Why: untrusted peer JSON must be size-bounded and decoded through strict wire validators in internal/core or internal/node. Fix: delegate wire decoding to internal/node or explicitly allowlist a bounded function.",
+						pf.rel, pos.Line, scope, jsonAlias, sel.Sel.Name))
 				}
 				return true
 			})
+		}
+		for _, decl := range pf.file.Decls {
+			switch d := decl.(type) {
+			case *ast.FuncDecl:
+				if d.Body != nil {
+					inspectBody(d.Name.Name, d.Body)
+				}
+			case *ast.GenDecl:
+				inspectBody("<init>", d)
+			}
 		}
 	}
 	if checkAllowlist {
@@ -680,5 +691,41 @@ func bad() { _ = os.Stdout; fmt.Println("hi"); log.Println("hi") }`),
 	})
 	if len(neg) != 3 {
 		t.Fatalf("negative stdout/log check expected 3 violations, got %d: %v", len(neg), neg)
+	}
+}
+
+func checkNoOpenTestInProd(files []parsedFile) []string {
+	var errs []string
+	for _, pf := range files {
+		if pf.rel == "internal/store/store.go" || strings.HasPrefix(pf.rel, "internal/surfacetest/") || strings.HasPrefix(pf.rel, "internal/bench/") {
+			continue
+		}
+		ast.Inspect(pf.file, func(n ast.Node) bool {
+			sel, ok := n.(*ast.SelectorExpr)
+			if !ok || sel.Sel.Name != "OpenTest" {
+				return true
+			}
+			pos := pf.fset.Position(sel.Pos())
+			errs = append(errs, fmt.Sprintf(
+				"[ARCH: durable-store-open] %s:%d calls OpenTest in production code. Why: store.OpenTest disables synchronous=FULL and is for non-durability tests only. Fix: call store.Open(path) instead.",
+				pf.rel, pos.Line))
+			return true
+		})
+	}
+	return errs
+}
+
+func TestNoOpenTestInProd(t *testing.T) {
+	files := walkProdGo(t, repoRoot(t), "cmd", "internal")
+	for _, msg := range checkNoOpenTestInProd(files) {
+		t.Error(msg)
+	}
+	neg := checkNoOpenTestInProd([]parsedFile{
+		parseSnippet(t, "internal/daemon/bad.go", `package daemon
+import "github.com/wallter/a2p2/internal/store"
+func bad() { _, _ = store.OpenTest("/tmp/x.db") }`),
+	})
+	if len(neg) != 1 {
+		t.Fatalf("negative OpenTest check expected 1 violation, got %d: %v", len(neg), neg)
 	}
 }

@@ -3,7 +3,7 @@ package core
 import "testing"
 
 func FuzzParseManifestAndKey(f *testing.F) {
-	f.Add([]byte(`{"v":1,"salt":"0123456789abcdef0123456789abcdef","files":[{"name":"a.txt","size":1,"sha384":"` + string(make([]byte, 96)) + `"}]}`))
+	f.Add([]byte(`{"v":1,"salt":"0123456789abcdef0123456789abcdef","files":[{"name":"a.txt","size":1,"sha384":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}]}`))
 	f.Add([]byte(`{}`))
 	f.Add([]byte(`not json`))
 	f.Add([]byte{0x01, 0x02, 0x03})
