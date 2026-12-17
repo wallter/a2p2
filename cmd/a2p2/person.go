@@ -10,8 +10,8 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
-	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
 
@@ -163,7 +163,7 @@ func (c *cmd) registerActor(command string, writes, withFeatures bool) (localapi
 	}
 	if shell != "" {
 
-		fmt.Fprintf(os.Stderr, "acting as %s (%s is set: an agent's shell; --as LABEL to act as another)\n", node.EscapeDisplay(a.ID), shell)
+		fmt.Fprintf(os.Stderr, "acting as %s (%s is set: an agent's shell; --as LABEL to act as another)\n", display.EscapeDisplay(a.ID), shell)
 	}
 	return a, nil
 }
@@ -192,5 +192,5 @@ func showUI(w, note io.Writer, url string, printOnly, remote bool, open func(str
 
 func personUseText(u localapi.Unattended) string {
 	return fmt.Sprintf("--person used %d time(s) away from a terminal or in an agent's shell since the daemon started, last %s (a2p2 %s)",
-		u.Count, clock(u.Last), node.EscapeDisplay(u.Command))
+		u.Count, clock(u.Last), display.EscapeDisplay(u.Command))
 }

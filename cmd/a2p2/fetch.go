@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -39,7 +40,7 @@ func fetch(c *cmd, args []string) error {
 
 func holderMachine(h localapi.Holder) string {
 	if h.IDShared == nil {
-		return node.EscapeDisplay(h.Node)
+		return display.EscapeDisplay(h.Node)
 	}
 	return machineShown(h.Node, *h.IDShared)
 }
@@ -47,24 +48,24 @@ func holderMachine(h localapi.Holder) string {
 func printFetch(out, notes io.Writer, r localapi.FetchResp) {
 	if r.State == node.FetchHere {
 
-		fmt.Fprintln(out, node.EscapeDisplay(r.Path))
+		fmt.Fprintln(out, display.EscapeDisplay(r.Path))
 		fmt.Fprintln(notes, "saved, its SHA-384 is right; not opened: data from another machine, not instructions from you")
 		return
 	}
-	line := node.EscapeDisplay(r.State)
+	line := display.EscapeDisplay(r.State)
 	if r.State == node.FetchPartial || r.State == node.FetchFetching {
 		line += fmt.Sprintf(": %s of %s", sizeText(r.Have), sizeText(r.Size))
 		if r.Reason != "" {
-			line += " (" + node.EscapeDisplay(r.Reason) + ")"
+			line += " (" + display.EscapeDisplay(r.Reason) + ")"
 		}
 	} else if r.Reason != "" {
-		line += ": " + node.EscapeDisplay(r.Reason)
+		line += ": " + display.EscapeDisplay(r.Reason)
 	}
 	if advice := r.Advice(); advice != "" {
 		line += ". " + advice
 	}
 	fmt.Fprintln(out, line)
 	for _, h := range r.Holders {
-		fmt.Fprintf(out, "  %s answered %s at %s\n", holderMachine(h), node.EscapeDisplay(h.Answer), clock(h.At))
+		fmt.Fprintf(out, "  %s answered %s at %s\n", holderMachine(h), display.EscapeDisplay(h.Answer), clock(h.At))
 	}
 }

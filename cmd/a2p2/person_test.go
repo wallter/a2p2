@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/daemon"
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -364,7 +365,7 @@ func TestLeaveAsTheLastAdminWarns(t *testing.T) {
 
 	var out bytes.Buffer
 	leaveWarning(&out, localapi.Room{ID: "r1", Label: "ops\x1b[2K", Admins: []string{other}}, self)
-	if strings.Contains(out.String(), "\x1b") || !strings.Contains(out.String(), node.EscapeDisplay("ops\x1b[2K")) {
+	if strings.Contains(out.String(), "\x1b") || !strings.Contains(out.String(), display.EscapeDisplay("ops\x1b[2K")) {
 		t.Fatalf("label: %q", out.String())
 	}
 }

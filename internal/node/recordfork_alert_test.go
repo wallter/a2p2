@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"github.com/wallter/a2p2/internal/display"
 	"maps"
 	"slices"
 	"strings"
@@ -72,7 +73,7 @@ func TestRecordStreamForkRaisesAlertForADay(t *testing.T) {
 	as := forkAlerts(t, e.s)
 	id := b1.Author()
 	if len(as) != 1 || as[0].Room != room.ID || !strings.Contains(as[0].Text, "("+short(id)+")") ||
-		!strings.Contains(as[0].Text, "at 2 positions in room "+Isolate("team")) || !strings.Contains(as[0].Text, "its key may be stolen") ||
+		!strings.Contains(as[0].Text, "at 2 positions in room "+display.Isolate("team")) || !strings.Contains(as[0].Text, "its key may be stolen") ||
 		strings.Contains(as[0].Text, short(g1.Author())) {
 		t.Fatalf("fork alerts %+v", as)
 	}

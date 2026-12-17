@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"github.com/wallter/a2p2/internal/display"
 	"strings"
 	"testing"
 
@@ -275,10 +276,10 @@ func TestRoomsThatReadAlikeAreShownWithTheirIDs(t *testing.T) {
 		}
 		by := map[string]string{}
 		for id, l := range got {
-			if o, ok := by[LabelKey(l)]; ok {
+			if o, ok := by[display.LabelKey(l)]; ok {
 				t.Errorf("rooms %s and %s are both shown as %q", o, id, l)
 			}
-			by[LabelKey(l)] = id
+			by[display.LabelKey(l)] = id
 		}
 	}
 }

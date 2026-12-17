@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
@@ -234,7 +235,7 @@ func machineName(n, name string, names map[string]map[string]bool, shared bool) 
 	if name == "" {
 		return machineID(n, shared)
 	}
-	if len(names[node.LabelKey(name)]) > 1 {
+	if len(names[display.LabelKey(name)]) > 1 {
 		return line(name, 64) + "#" + machineID(n, shared)
 	}
 	return line(name, 64)
@@ -260,7 +261,7 @@ func machineNames(st localapi.Status) map[string]map[string]bool {
 			if v == "" {
 				continue
 			}
-			k := node.LabelKey(v)
+			k := display.LabelKey(v)
 			if out[k] == nil {
 				out[k] = map[string]bool{}
 			}

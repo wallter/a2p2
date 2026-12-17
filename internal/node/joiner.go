@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"github.com/wallter/a2p2/internal/display"
 	"slices"
 	"sync"
 	"time"
@@ -51,8 +52,8 @@ var (
 const joinTryAgain = MaxJoinEntries / 4
 
 func (r *Rooms) labelChanged(room, held, approved string) string {
-	return "the room is held here as " + Isolate(EscapeDisplay(r.ShownLabel(room, held))) + ", not " +
-		Isolate(EscapeDisplay(r.ShownLabel(room, approved))) + " as the preview showed; the label of a room cannot change"
+	return "the room is held here as " + display.Isolate(display.EscapeDisplay(r.ShownLabel(room, held))) + ", not " +
+		display.Isolate(display.EscapeDisplay(r.ShownLabel(room, approved))) + " as the preview showed; the label of a room cannot change"
 }
 
 const acceptTries = 3

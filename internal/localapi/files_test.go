@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -362,7 +363,7 @@ func TestEscapeDisplayWritesControlsAndBidiAsEscapes(t *testing.T) {
 		"bad\xffbyte":              `bad\x{ff}byte`,
 		"日本語.txt":                  "日本語.txt",
 	} {
-		if got := node.EscapeDisplay(in); got != want {
+		if got := display.EscapeDisplay(in); got != want {
 			t.Errorf("EscapeDisplay(%q) = %q, want %q", in, got, want)
 		}
 	}

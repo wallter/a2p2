@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/wallter/a2p2/internal/display"
 	"strings"
 	"sync"
 	"testing"
@@ -290,7 +291,7 @@ func TestRefusedLegacyJoinNamesARoomLabelledLocalAsItIsShown(t *testing.T) {
 	if len(got) != 1 || got[0].State != JoinStateRefused || !strings.Contains(got[0].Reason, "held here as") {
 		t.Fatalf("outcome %+v", got)
 	}
-	if !strings.Contains(got[0].Reason, Isolate(LocalLabel+"#"+roomTag(room))) {
+	if !strings.Contains(got[0].Reason, display.Isolate(LocalLabel+"#"+roomTag(room))) {
 		t.Fatalf("the reason names the room %q", got[0].Reason)
 	}
 }

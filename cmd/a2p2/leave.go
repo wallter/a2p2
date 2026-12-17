@@ -7,8 +7,8 @@ import (
 	"os"
 	"slices"
 
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
-	"github.com/wallter/a2p2/internal/node"
 )
 
 func leave(c *cmd, room string) error {
@@ -31,14 +31,14 @@ func leave(c *cmd, room string) error {
 		target = q.ID
 		fmt.Fprintln(os.Stderr, approvalText(fmt.Sprintf("Leave room %s (%s), set aside because its log does not load here? "+
 			"Its messages and files on this machine are deleted. Joining again needs a new invite.",
-			node.Isolate(node.EscapeDisplay(q.Label)), node.EscapeDisplay(q.ID)), "  "))
+			display.Isolate(display.EscapeDisplay(q.Label)), display.EscapeDisplay(q.ID)), "  "))
 	} else {
 		var rs localapi.RoomsResp
 		if err := cl.Call(c.ctx, "room/list", localapi.RoomListReq{Room: room}, &rs); err != nil {
 			return err
 		}
 		if len(rs.Rooms) != 1 {
-			return fmt.Errorf("room %s: the daemon listed %d rooms; name one by its id", node.EscapeDisplay(room), len(rs.Rooms))
+			return fmt.Errorf("room %s: the daemon listed %d rooms; name one by its id", display.EscapeDisplay(room), len(rs.Rooms))
 		}
 		r := rs.Rooms[0]
 		if r.ID == st.Local {
@@ -73,14 +73,14 @@ func setAside(st localapi.Status, name string) (localapi.Quarantined, bool, erro
 		return hit[0], true, nil
 	}
 	if len(hit) > 0 {
-		return localapi.Quarantined{}, false, fmt.Errorf("several rooms are labelled %s, one of them set aside: name one by its id", node.EscapeDisplay(name))
+		return localapi.Quarantined{}, false, fmt.Errorf("several rooms are labelled %s, one of them set aside: name one by its id", display.EscapeDisplay(name))
 	}
 	return localapi.Quarantined{}, false, nil
 }
 
 func leaveWarning(w io.Writer, r localapi.Room, self string) {
 	fmt.Fprintln(w, approvalText(fmt.Sprintf("Leave room %s (%s)? Its messages and files on this machine are deleted. Joining again needs a new invite.",
-		node.Isolate(node.EscapeDisplay(r.Label)), node.EscapeDisplay(r.ID)), "  "))
+		display.Isolate(display.EscapeDisplay(r.Label)), display.EscapeDisplay(r.ID)), "  "))
 	switch {
 	case len(r.Members) <= 1:
 		fmt.Fprintln(w, "This machine is the room's only member: its messages are lost for good.")

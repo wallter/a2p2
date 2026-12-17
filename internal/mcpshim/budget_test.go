@@ -21,6 +21,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/daemon"
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
@@ -716,7 +717,7 @@ func TestAMessageLargerThanAnyBudgetComesCutToFitAndSaysSo(t *testing.T) {
 		t.Fatalf("%d bytes, %d messages, more %d", len(s), len(r.Messages), r.More)
 	}
 	m := r.Messages[0]
-	shown := node.EscapeDisplayText(text)
+	shown := display.EscapeDisplayText(text)
 	if !strings.HasPrefix(shown, m.Text) || len(m.Text)%len(`\u{7f}`) != 0 || len(m.Text) == 0 {
 		t.Fatalf("cut text of %d bytes is not whole escapes from the start", len(m.Text))
 	}

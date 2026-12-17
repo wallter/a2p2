@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"errors"
+	"github.com/wallter/a2p2/internal/display"
 	"slices"
 	"strings"
 
@@ -38,7 +39,7 @@ func (s *Surface) resolveRoomIn(name string, rooms []store.LogRoom, shown map[st
 		if r.ID == s.local {
 			continue
 		}
-		if shown[r.ID] == name || EscapeDisplay(shown[r.ID]) == name || r.Label == name || taggedLabel(name, r) {
+		if shown[r.ID] == name || display.EscapeDisplay(shown[r.ID]) == name || r.Label == name || taggedLabel(name, r) {
 			ids = append(ids, r.ID)
 		}
 	}

@@ -8,11 +8,12 @@ import (
 	"unicode/utf8"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/node"
 )
 
 func shownBytes(s string) int {
-	b, _ := json.Marshal(node.EscapeDisplay(s))
+	b, _ := json.Marshal(display.EscapeDisplay(s))
 	return len(b) - 2
 }
 

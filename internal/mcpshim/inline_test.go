@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
@@ -207,7 +208,7 @@ func TestUnderClaudeCodeAnEntryThatFitsTheCeilingButNotTheCapComesCutAtTheCap(t 
 	b := claudeSession(t, cl, "carol", "8000")
 	ctrl := controlText()
 	id := bob.send(localapi.SendReq{Text: ctrl})
-	shown, _ := json.Marshal(node.EscapeDisplayText(ctrl))
+	shown, _ := json.Marshal(display.EscapeDisplayText(ctrl))
 	if len(shown) <= 18000 {
 		t.Fatalf("the control text renders to %d bytes only", len(shown))
 	}

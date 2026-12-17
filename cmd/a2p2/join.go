@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -89,15 +90,15 @@ func joinTokenText(o localapi.AcceptResp) string {
 func joinTokenTextLabeled(o localapi.AcceptResp, label string) string {
 	if o.State == "signed" {
 
-		room := node.EscapeDisplay(o.Room)
+		room := display.EscapeDisplay(o.Room)
 		if label != "" {
-			room = fmt.Sprintf("\"%s\" (%s)", node.Isolate(node.EscapeDisplay(label)), room)
+			room = fmt.Sprintf("\"%s\" (%s)", display.Isolate(display.EscapeDisplay(label)), room)
 		}
 		note := ""
 		if o.Note != "" {
-			note = " " + node.EscapeDisplay(o.Note)
+			note = " " + display.EscapeDisplay(o.Note)
 		}
-		return approvalText(fmt.Sprintf("joined room %s as %s.%s", room, node.EscapeDisplay(o.Role), note), "  ")
+		return approvalText(fmt.Sprintf("joined room %s as %s.%s", room, display.EscapeDisplay(o.Role), note), "  ")
 	}
 	return joinTokenOutcomeText(o)
 }
@@ -106,7 +107,7 @@ func joinTokenOutcomeText(o localapi.AcceptResp) string {
 	if o.State == "accepted" {
 		return joinPendingText
 	}
-	return node.EscapeDisplay(o.State) + ": " + node.EscapeDisplay(o.Reason)
+	return display.EscapeDisplay(o.State) + ": " + display.EscapeDisplay(o.Reason)
 }
 
 const joinPendingText = "Accepted here. Waiting for the admin's approval; the daemon keeps checking. " +
@@ -151,7 +152,7 @@ func previewText(pv localapi.PreviewResp) string {
 		hist = "with earlier history"
 	}
 	return approvalText(fmt.Sprintf("Invite to room \"%s\" (%s), as %s, %s, from admin machine %s; expires %s.",
-		node.Isolate(node.EscapeDisplay(pv.Room.Label)), node.EscapeDisplay(pv.Room.ID), pv.Role, hist, short(pv.Admin), clock(pv.Expires)), "  ")
+		display.Isolate(display.EscapeDisplay(pv.Room.Label)), display.EscapeDisplay(pv.Room.ID), pv.Role, hist, short(pv.Admin), clock(pv.Expires)), "  ")
 }
 
 var joinNow = time.Now

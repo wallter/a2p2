@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
@@ -45,7 +46,7 @@ func roomWith(c *cmd, args []string, invite bool) error {
 				if i > 0 {
 					fmt.Fprintln(out)
 				}
-				fmt.Fprintf(out, "Room %s  %s\n", node.EscapeDisplay(r.Label), r.ID)
+				fmt.Fprintf(out, "Room %s  %s\n", display.EscapeDisplay(r.Label), r.ID)
 				if r.MayBeRemoved {
 					fmt.Fprintln(out, "  "+node.MaybeRemovedText)
 				}
@@ -54,13 +55,13 @@ func roomWith(c *cmd, args []string, invite bool) error {
 					if m.Admin {
 						role = "admin"
 					}
-					fmt.Fprintf(out, "  %s %-16s %s\n", short(m.Node), node.EscapeDisplay(m.Name), role)
+					fmt.Fprintf(out, "  %s %-16s %s\n", short(m.Node), display.EscapeDisplay(m.Name), role)
 				}
 				for _, p := range r.Pending {
-					fmt.Fprintf(out, "  waiting for a second admin: %s %s by %s\n", node.EscapeDisplay(p.Kind), short(p.Target), short(p.Author))
+					fmt.Fprintf(out, "  waiting for a second admin: %s %s by %s\n", display.EscapeDisplay(p.Kind), short(p.Target), short(p.Author))
 				}
 				for _, n := range r.NoEffect {
-					fmt.Fprintf(out, "  no effect: entry %s: %s\n", short(n.Entry), node.EscapeDisplay(n.Reason))
+					fmt.Fprintf(out, "  no effect: entry %s: %s\n", short(n.Entry), display.EscapeDisplay(n.Reason))
 				}
 				for _, f := range r.Forks {
 					state := "settled"
@@ -92,10 +93,10 @@ func roomWith(c *cmd, args []string, invite bool) error {
 		var r localapi.Room
 		return c.call("room/create", localapi.RoomReq{Room: rest[1]}, &r, func(out io.Writer) {
 			if r.Note != "" {
-				fmt.Fprintf(out, "created \"%s\" (%s).\nNote: %s.\n", node.EscapeDisplay(r.Label), r.ID, r.Note)
+				fmt.Fprintf(out, "created \"%s\" (%s).\nNote: %s.\n", display.EscapeDisplay(r.Label), r.ID, r.Note)
 				return
 			}
-			fmt.Fprintf(out, "created \"%s\" (%s). Invite a machine with: a2p2 invite %s\n", node.EscapeDisplay(r.Label), r.ID, node.EscapeDisplay(r.Label))
+			fmt.Fprintf(out, "created \"%s\" (%s). Invite a machine with: a2p2 invite %s\n", display.EscapeDisplay(r.Label), r.ID, display.EscapeDisplay(r.Label))
 		})
 	case rest[0] == "invite" && len(rest) == 2:
 		if *member && *admin {
@@ -120,7 +121,7 @@ func roomWith(c *cmd, args []string, invite bool) error {
 		var inv localapi.InviteResp
 		return c.call("room/invite", req, &inv, func(out io.Writer) {
 			if inv.Made {
-				fmt.Fprintf(os.Stderr, "No room had this name, so it was made: \"%s\" (%s).\n", node.EscapeDisplay(rest[1]), inv.Room)
+				fmt.Fprintf(os.Stderr, "No room had this name, so it was made: \"%s\" (%s).\n", display.EscapeDisplay(rest[1]), inv.Room)
 			}
 			fmt.Fprintln(out, inv.Token)
 			role := "It makes a member (--admin makes an admin)."
@@ -157,7 +158,7 @@ func roomWith(c *cmd, args []string, invite bool) error {
 			} else {
 				req.Mode = what
 			}
-			fmt.Fprintf(os.Stderr, "Room %s: files %s (%s)\n", node.EscapeDisplay(rest[1]), node.EscapeDisplay(what), filesModeWords[what])
+			fmt.Fprintf(os.Stderr, "Room %s: files %s (%s)\n", display.EscapeDisplay(rest[1]), display.EscapeDisplay(what), filesModeWords[what])
 			if !askYes("Change it? Type yes: ") {
 				return errors.New("nothing changed")
 			}

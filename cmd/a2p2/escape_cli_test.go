@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -54,7 +55,7 @@ func TestPrintAlertIndentsEveryLineOfAQuestion(t *testing.T) {
 
 func TestApprovalTextShowsARightToLeftLabelOnItsOwnLine(t *testing.T) {
 	label := "שלום (prod)"
-	q := localapi.Request{ID: "q_1", Text: "add machine 0123 (" + node.Isolate("bob") + ") to room " + node.Isolate(label) + " (r_1) as a member"}
+	q := localapi.Request{ID: "q_1", Text: "add machine 0123 (" + display.Isolate("bob") + ") to room " + display.Isolate(label) + " (r_1) as a member"}
 	var out bytes.Buffer
 	printTerms(&out, q)
 	got := out.String()
@@ -65,7 +66,7 @@ func TestApprovalTextShowsARightToLeftLabelOnItsOwnLine(t *testing.T) {
 		t.Errorf("isolates printed raw: %q", got)
 	}
 	out.Reset()
-	printTerms(&out, localapi.Request{ID: "q_1", Text: "remove machine 0123 from room " + node.Isolate("ops") + " (r_1)"})
+	printTerms(&out, localapi.Request{ID: "q_1", Text: "remove machine 0123 from room " + display.Isolate("ops") + " (r_1)"})
 	if got := out.String(); !strings.Contains(got, "If approved: remove machine 0123 from room ops (r_1)\n") || strings.Contains(got, "[1]") {
 		t.Fatalf("an ordinary label: %q", got)
 	}
@@ -92,7 +93,7 @@ func TestRoomListAndStatusEscapeARoomLabelFromAnotherMachine(t *testing.T) {
 			t.Fatal(err)
 		}
 		holdsRaw(t, args[0], out)
-		if !strings.Contains(out, node.EscapeDisplay(hostile)) || !strings.Contains(out, "team") {
+		if !strings.Contains(out, display.EscapeDisplay(hostile)) || !strings.Contains(out, "team") {
 			t.Errorf("%s: %q", args[0], out)
 		}
 	}
@@ -108,8 +109,8 @@ func TestStatusShowsTheIdsOfRoomsWhoseLabelsPrintAlike(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if node.EscapeDisplay(l) != l {
-			t.Fatalf("%q is escaped as %q: the test needs a label the rules keep", l, node.EscapeDisplay(l))
+		if display.EscapeDisplay(l) != l {
+			t.Fatalf("%q is escaped as %q: the test needs a label the rules keep", l, display.EscapeDisplay(l))
 		}
 		ids[l] = id
 	}
@@ -279,7 +280,7 @@ func TestNetCheckEscapesMemberAddressesDetailsAndEveryRemoteString(t *testing.T)
 	got := rendered.String()
 	holdsRaw(t, "net check", got)
 	noForgedLine(t, "net check", got)
-	esc := node.EscapeDisplay(hostile)
+	esc := display.EscapeDisplay(hostile)
 	for _, want := range []string{"  " + esc + " unreachable in 3 ms: dial tcp " + esc,
 		"203.0.113.10:7423            refused in 4 ms: connect: connection refused", `odd\u{1b}[2K`,
 		`192.0.2.1\u{1b}[2J\u{a}forged saw`,
@@ -295,7 +296,7 @@ func TestNetCheckEscapesMemberAddressesDetailsAndEveryRemoteString(t *testing.T)
 		t.Fatal(err)
 	}
 	holdsRaw(t, "net check HOST:PORT", out)
-	if !strings.Contains(out, node.EscapeDisplay(arg)) {
+	if !strings.Contains(out, display.EscapeDisplay(arg)) {
 		t.Errorf("the address is not shown escaped: %q", out)
 	}
 	out, err = cli(t, "net", "check", "--json", arg)

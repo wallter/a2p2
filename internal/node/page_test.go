@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/wallter/a2p2/internal/display"
 	"math/rand/v2"
 	"strings"
 	"testing"
@@ -172,7 +173,7 @@ func TestAReadThatSetsALevelAndIsRefusedForItsBudgetChangesNothing(t *testing.T)
 func escapedSize(v InboxView) int {
 	n := 300 + len(fmt.Sprint(v.More))
 	for _, e := range v.Entries {
-		b, _ := json.Marshal(EscapeDisplayText(e.Text))
+		b, _ := json.Marshal(display.EscapeDisplayText(e.Text))
 		n += 3 * len(b)
 		if e.TextCut > 0 {
 			n += 150 + len(fmt.Sprint(e.TextCut))
@@ -206,8 +207,8 @@ func TestAnOldestEntryLargerThanAnyBudgetIsCutBetweenCharacters(t *testing.T) {
 	if got := escapedSize(v); got > MaxInboxBytes {
 		t.Fatalf("result %d bytes over %d", got, MaxInboxBytes)
 	}
-	full, _ := json.Marshal(EscapeDisplayText(b.String()))
-	cut, _ := json.Marshal(EscapeDisplayText(c.Text))
+	full, _ := json.Marshal(display.EscapeDisplayText(b.String()))
+	cut, _ := json.Marshal(display.EscapeDisplayText(c.Text))
 	if c.TextCut != 3*(len(full)-len(cut)) {
 		t.Fatalf("text_cut %d, want %d", c.TextCut, 3*(len(full)-len(cut)))
 	}
@@ -494,7 +495,7 @@ func BenchmarkOversizedInboxPage(b *testing.B) {
 				n := pageSize(v)
 				if len(v.Entries) != 0 {
 					text := v.Entries[0].Text
-					n += tc.extra + len(EscapeDisplayText(text)) - len(text)
+					n += tc.extra + len(display.EscapeDisplayText(text)) - len(text)
 				}
 				return n
 			}}

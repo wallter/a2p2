@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/wallter/a2p2/internal/display"
 	"log/slog"
 	"path/filepath"
 	"slices"
@@ -55,9 +56,9 @@ func badFileFrom(msg string, cause error) error {
 func attachWords(path string, fe error) string {
 	var xfe *store.FileError
 	if errors.As(fe, &xfe) {
-		return errorf("cannot attach %s: %s", EscapeDisplay(path), attachReason(xfe))
+		return errorf("cannot attach %s: %s", display.EscapeDisplay(path), attachReason(xfe))
 	}
-	return errorf("cannot attach %s: it could not be opened or read", EscapeDisplay(path))
+	return errorf("cannot attach %s: it could not be opened or read", display.EscapeDisplay(path))
 }
 
 func attachReason(fe *store.FileError) string {
@@ -261,12 +262,12 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 		if src.Size > core.MaxFileSize {
 			if refusal == nil {
 				refusal = &UserError{Code: ErrorInvalid,
-					Msg: errorf("cannot attach %s: it is larger than the limit of %s", EscapeDisplay(p), sizeWords(core.MaxFileSize))}
+					Msg: errorf("cannot attach %s: it is larger than the limit of %s", display.EscapeDisplay(p), sizeWords(core.MaxFileSize))}
 			}
 			continue
 		}
 		if src.Size == 0 && refusal == nil {
-			refusal = &UserError{Code: ErrorInvalid, Msg: errorf("cannot attach %s: it is empty", EscapeDisplay(p))}
+			refusal = &UserError{Code: ErrorInvalid, Msg: errorf("cannot attach %s: it is empty", display.EscapeDisplay(p))}
 		}
 		sizes[i] = src.Size
 		total += src.Size
@@ -330,7 +331,7 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 			switch {
 			case errors.Is(err, store.ErrTooLarge):
 				return fail(&UserError{Code: ErrorInvalid,
-					Msg: errorf("cannot attach %s: it grew while it was staged; ask again", EscapeDisplay(p))})
+					Msg: errorf("cannot attach %s: it grew while it was staged; ask again", display.EscapeDisplay(p))})
 			case err != nil:
 				fe := store.FileErrorOf("read", err)
 				return fail(badFileFrom(attachWords(p, fe), fe))

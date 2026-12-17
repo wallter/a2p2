@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/daemon"
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/mcpshim"
@@ -53,7 +54,7 @@ func main() {
 
 var errUsage = errors.New("usage")
 
-func errorText(err error) string { return node.EscapeDisplay(err.Error()) }
+func errorText(err error) string { return display.EscapeDisplay(err.Error()) }
 
 func usagef(format string, a ...any) error {
 	return fmt.Errorf("%w: %s", errUsage, fmt.Sprintf(format, a...))

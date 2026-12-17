@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -91,7 +92,7 @@ func confirm(c *cmd, args []string) error {
 			fmt.Fprintf(out, " (%s)", r.Effect)
 		}
 		if r.Reason != "" {
-			fmt.Fprintf(out, ": %s", node.EscapeDisplay(r.Reason))
+			fmt.Fprintf(out, ": %s", display.EscapeDisplay(r.Reason))
 		}
 		fmt.Fprintln(out)
 	})

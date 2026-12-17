@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -17,7 +18,7 @@ func historyCommand(room string) string {
 	if room == "" {
 		return "a2p2 history --room ROOM"
 	}
-	return "a2p2 history --room " + node.EscapeDisplay(room)
+	return "a2p2 history --room " + display.EscapeDisplay(room)
 }
 
 func (c *cmd) inboxFilters(from, first *[]string) {
@@ -80,7 +81,7 @@ func inbox(c *cmd, args []string) error {
 		var ls localapi.LevelResp
 		return c.call("level", localapi.LevelReq{Agent: me, Room: *roomName}, &ls, func(out io.Writer) {
 			for _, l := range ls.Levels {
-				fmt.Fprintf(out, "%s\t%s\n", node.EscapeDisplay(l.RoomLabel), l.Level)
+				fmt.Fprintf(out, "%s\t%s\n", display.EscapeDisplay(l.RoomLabel), l.Level)
 			}
 		})
 	}
@@ -107,7 +108,7 @@ func inbox(c *cmd, args []string) error {
 	if !*c.json {
 		buf := bytes.NewBuffer(raw[:0])
 		for _, l := range res.Levels {
-			fmt.Fprintf(buf, "level %s in %s\n", l.Level, node.EscapeDisplay(l.RoomLabel))
+			fmt.Fprintf(buf, "level %s in %s\n", l.Level, display.EscapeDisplay(l.RoomLabel))
 		}
 		if len(res.Entries) == 0 {
 			none := "no unread messages"

@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"github.com/wallter/a2p2/internal/display"
 	"sort"
 	"time"
 
@@ -352,7 +353,7 @@ func (s *Surface) roomAlerts(ctx context.Context, report roomReport) ([]Alert, e
 	}
 	for _, r := range report.rooms {
 		if s.mayBeRemoved(r) {
-			as = append(as, Alert{Kind: AlertRemoved, Room: r.ID, Text: "room " + Isolate(EscapeDisplay(r.Label)) + ": " + MaybeRemovedText})
+			as = append(as, Alert{Kind: AlertRemoved, Room: r.ID, Text: "room " + display.Isolate(display.EscapeDisplay(r.Label)) + ": " + MaybeRemovedText})
 		}
 	}
 	return as, nil
@@ -367,7 +368,7 @@ func (s *Surface) appendAlerts(as []Alert, vs []AllowanceView, f string, qs []En
 		if !Asks(q) {
 			continue
 		}
-		who := EscapeDisplay(q.From)
+		who := display.EscapeDisplay(q.From)
 		if m := AuthorMark(q.From, q.Here); m != "" {
 			who += " [" + m + "]"
 		}
@@ -377,7 +378,7 @@ func (s *Surface) appendAlerts(as []Alert, vs []AllowanceView, f string, qs []En
 		if c := ChangedWords(q.ChangedBy, q.Here); c != "" {
 			who += " [" + c + "]"
 		}
-		as = append(as, Alert{Kind: AlertQuestion, ID: q.ID, Room: q.Room, Since: q.Created, Text: who + " asks: " + EscapeDisplayText(q.Text)})
+		as = append(as, Alert{Kind: AlertQuestion, ID: q.ID, Room: q.Room, Since: q.Created, Text: who + " asks: " + display.EscapeDisplayText(q.Text)})
 	}
 	return as
 }

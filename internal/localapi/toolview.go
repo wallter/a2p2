@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/node"
 )
 
@@ -62,7 +63,7 @@ func QuietText(ms []QuietMachine) string {
 		if t, err := time.Parse(time.RFC3339, m.LastHeard); err == nil {
 			last = "last " + t.UTC().Format("2006-01-02T15:04Z")
 		}
-		names = append(names, node.EscapeDisplay(m.Machine)+" ("+last+")")
+		names = append(names, display.EscapeDisplay(m.Machine)+" ("+last+")")
 	}
 	who := strings.Join(names, ", ")
 	if n := len(ms) - maxQuietNamed; n > 0 {
@@ -108,7 +109,7 @@ func ToolLine(s string, n int) string {
 	if n > 0 {
 		s = Clip(s, n)
 	}
-	return node.EscapeDisplay(s)
+	return display.EscapeDisplay(s)
 }
 
 func ToolLines(ss []string) []string {
@@ -196,7 +197,7 @@ func ToolCut(id string, leftOut int) string {
 	if leftOut <= 0 {
 		return ""
 	}
-	return fmt.Sprintf("cut to fit max_bytes: text is only the start, %d bytes as written here were left out. No result of this tool within max_bytes holds the rest (thread returns it whole, unbounded); a person can read it with: a2p2 inbox --thread %s", leftOut, node.EscapeDisplay(id))
+	return fmt.Sprintf("cut to fit max_bytes: text is only the start, %d bytes as written here were left out. No result of this tool within max_bytes holds the rest (thread returns it whole, unbounded); a person can read it with: a2p2 inbox --thread %s", leftOut, display.EscapeDisplay(id))
 }
 
 func ToolLevels(ls []RoomLevel, local string) ([]ToolLevel, int) {
@@ -221,7 +222,7 @@ func toolEntry(e Entry) ToolEntry {
 		ChangedByPerson: ToolChangedByPerson(e.ChangedBy, e.FromThisMachine),
 		FromThisMachine: e.FromThisMachine, Person: ToolPerson(e.From, e.FromThisMachine), IDShared: e.IDShared, AuthorRemoved: e.AuthorRemoved,
 		To: ToolLines(e.To), AskHandled: e.AskHandled, Skipped: e.Skipped, Parent: id(e.Parent), Thread: id(e.Thread), Re: ToolLine(e.ParentLine, 0), Late: e.Late, Created: e.Created,
-		Text: node.EscapeDisplayText(e.Text), TextCut: ToolCut(id(e.ID), e.TextCut), Choices: ToolLines(e.Choices),
+		Text: display.EscapeDisplayText(e.Text), TextCut: ToolCut(id(e.ID), e.TextCut), Choices: ToolLines(e.Choices),
 		Files: slices.Clone(e.Files), FilesPending: e.FilesPending, FilesNote: e.FilesNote, Request: e.Request, State: e.State, Reason: ToolLine(e.Reason, 0)}
 	for i := range x.Files {
 		x.Files[i].Name = ToolLine(x.Files[i].Name, 128)

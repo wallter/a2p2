@@ -93,7 +93,7 @@ this machine's own room, a machine `machine` (its short id, or its full
 key with `id_shared: true` when another machine known here has the same
 short id) with `machine_name`, an agent `agent`. Only the local room's
 label is shown as `local`; another room whose label reads as `local`, or
-two rooms whose labels read alike (`node.LabelKey`), are shown as
+two rooms whose labels read alike (`display.LabelKey`), are shown as
 `<label>#<first 8 hex of the id>`, then `<label>#<whole id>`, then the
 bare room id, each step repeated until no two rooms read alike (a label
 that reads as another room's id counts too), so no label is shown for

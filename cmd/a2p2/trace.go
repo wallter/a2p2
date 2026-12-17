@@ -7,8 +7,8 @@ import (
 	"io"
 	"time"
 
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
-	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
 
@@ -128,16 +128,16 @@ func printTrace(w io.Writer, t localapi.TraceResp) {
 	}
 	fmt.Fprintf(w, "message  %s\nroom     %s\n", t.ID, t.Room)
 	if t.From != "" {
-		fmt.Fprintf(w, "from     %s%s\n", node.EscapeDisplay(t.From), marks(t.From, t.FromThisMachine, t.IDShared))
+		fmt.Fprintf(w, "from     %s%s\n", display.EscapeDisplay(t.From), marks(t.From, t.FromThisMachine, t.IDShared))
 	}
 	fmt.Fprintf(w, "header   %s\ntext     %s\n", header, reason)
 	for _, r := range t.To {
-		fmt.Fprintf(w, "to       %s%s  %s\n", node.EscapeDisplay(r.Agent), marks(r.Agent, r.FromThisMachine, r.IDShared), recipientWords(r))
+		fmt.Fprintf(w, "to       %s%s  %s\n", display.EscapeDisplay(r.Agent), marks(r.Agent, r.FromThisMachine, r.IDShared), recipientWords(r))
 	}
 	if len(t.ConflictingIDs) > 0 {
 		fmt.Fprintln(w, "conflict  The same key signed different records at the same position. Copy reports cannot tell which record a machine holds.")
 		for _, id := range t.ConflictingIDs {
-			fmt.Fprintf(w, "  refused %s\n", node.EscapeDisplay(id))
+			fmt.Fprintf(w, "  refused %s\n", display.EscapeDisplay(id))
 		}
 	}
 	if len(t.Copies) == 0 {
@@ -158,15 +158,15 @@ func printTrace(w io.Writer, t localapi.TraceResp) {
 		fmt.Fprintln(w, "handled reports (time signed by the agent's machine):")
 	}
 	for _, h := range t.Handled {
-		fmt.Fprintf(w, "  by %s%s at %s\n", node.EscapeDisplay(h.Agent), marks(h.Agent, h.FromThisMachine, h.IDShared), clock(h.At))
+		fmt.Fprintf(w, "  by %s%s at %s\n", display.EscapeDisplay(h.Agent), marks(h.Agent, h.FromThisMachine, h.IDShared), clock(h.At))
 	}
 	if len(t.Files) > 0 {
 		fmt.Fprintln(w, "files (what this machine holds; each member's last answer, as this machine observed it):")
 	}
 	for _, f := range t.Files {
-		fmt.Fprintf(w, "  %s  %s  %s  sha384 %s\n", node.EscapeDisplay(f.Name), sizeText(f.Size), node.EscapeDisplay(f.State), node.EscapeDisplay(f.SHA384))
+		fmt.Fprintf(w, "  %s  %s  %s  sha384 %s\n", display.EscapeDisplay(f.Name), sizeText(f.Size), display.EscapeDisplay(f.State), display.EscapeDisplay(f.SHA384))
 		for _, h := range f.Holders {
-			fmt.Fprintf(w, "    %s answered %s at %s\n", holderMachine(h), node.EscapeDisplay(h.Answer), clock(h.At))
+			fmt.Fprintf(w, "    %s answered %s at %s\n", holderMachine(h), display.EscapeDisplay(h.Answer), clock(h.At))
 		}
 	}
 }

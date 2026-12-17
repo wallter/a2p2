@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/display"
 )
 
 func TestToolResultsEscapeWhatHidesTextAndKeepHonestText(t *testing.T) {
@@ -20,7 +20,7 @@ func TestToolResultsEscapeWhatHidesTextAndKeepHonestText(t *testing.T) {
 	}
 	out := ok(t, b, "inbox", nil)
 	es := parseEntries(t, out)
-	if len(es) != 1 || es[0].Text != node.EscapeDisplayText(text) {
+	if len(es) != 1 || es[0].Text != display.EscapeDisplayText(text) {
 		t.Fatalf("entries = %+v", es)
 	}
 	for _, raw := range []string{"\u202e", "\U000E0072", `\u001b`} {

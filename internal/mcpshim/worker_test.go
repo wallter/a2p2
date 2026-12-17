@@ -10,6 +10,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -175,7 +176,7 @@ func TestWorkerCanAskItsLeadAboutCutMail(t *testing.T) {
 		t.Fatal("missing cut page or token")
 	}
 	hint := p.Messages[0].TextCut
-	full, _ := json.Marshal(node.EscapeDisplayText(text))
+	full, _ := json.Marshal(display.EscapeDisplayText(text))
 	shown, _ := json.Marshal(p.Messages[0].Text)
 	if !strings.HasPrefix(hint, strconv.Itoa(len(full)-len(shown))+" rendered bytes") || !strings.Contains(hint, "send") ||
 		!strings.Contains(hint, "lead") || strings.Contains(hint, "thread") {

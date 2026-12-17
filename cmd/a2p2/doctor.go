@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/wallter/a2p2/internal/daemon"
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
@@ -33,8 +34,8 @@ func noHarnessHint() string {
 func quarantineChecks(st localapi.Status) []harness.Check {
 	var out []harness.Check
 	for _, q := range st.Quarantined {
-		out = append(out, harness.Check{Name: "room " + node.EscapeDisplay(q.Label) + " (" + short(q.ID) + ")",
-			Info: node.QuarantineText + " (" + node.EscapeDisplay(q.Reason) + ")",
+		out = append(out, harness.Check{Name: "room " + display.EscapeDisplay(q.Label) + " (" + short(q.ID) + ")",
+			Info: node.QuarantineText + " (" + display.EscapeDisplay(q.Reason) + ")",
 			Fix:  node.QuarantineFix(q.ID, q.ID == st.Local)})
 	}
 	return out
@@ -63,7 +64,7 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 	add := func(name string, err error, info, fix string) {
 		ch := harness.Check{Name: name, OK: err == nil, Info: info}
 		if err != nil {
-			ch.Info, ch.Fix = node.EscapeDisplay(err.Error()), fix
+			ch.Info, ch.Fix = display.EscapeDisplay(err.Error()), fix
 		}
 		checks = append(checks, ch)
 	}
@@ -72,7 +73,7 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 
 	var warns []harness.Check
 	for _, w := range homeWarnings(c.home) {
-		warns = append(warns, harness.Check{Name: "state directory", OK: true, Info: "warning: " + node.EscapeDisplay(w)})
+		warns = append(warns, harness.Check{Name: "state directory", OK: true, Info: "warning: " + display.EscapeDisplay(w)})
 	}
 	if homeErr != nil {
 
@@ -117,7 +118,7 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 				if h := heldText(p.Held); h != "" {
 					info += "; " + h
 				}
-				add("machine "+node.EscapeDisplay(p.Name)+" ("+machineShown(p.Node, p.IDShared)+")", nil, info, "")
+				add("machine "+display.EscapeDisplay(p.Name)+" ("+machineShown(p.Node, p.IDShared)+")", nil, info, "")
 			}
 		}
 	}

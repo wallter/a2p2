@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
@@ -210,7 +211,7 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, notify bool, d
 		if *c.json {
 			err = newJSONEncoder(os.Stdout).Encode(waitReport{})
 		} else {
-			_, err = fmt.Printf("no new unread messages for %s (waited %d s)\n", node.EscapeDisplay(label), int(asked.Seconds()))
+			_, err = fmt.Printf("no new unread messages for %s (waited %d s)\n", display.EscapeDisplay(label), int(asked.Seconds()))
 		}
 		if err != nil {
 			return err
@@ -232,7 +233,7 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, notify bool, d
 
 	if *c.json {
 		report := waitReport{Unread: n, Newest: &waitNewest{
-			ID: newest.ID, From: node.EscapeDisplay(newest.From), FromThisMachine: newest.FromThisMachine,
+			ID: newest.ID, From: display.EscapeDisplay(newest.From), FromThisMachine: newest.FromThisMachine,
 			Edited: newest.Edited, ChangedBy: newest.ChangedBy, FirstLine: line,
 		}}
 		err := newJSONEncoder(os.Stdout).Encode(report)
@@ -242,7 +243,7 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, notify bool, d
 		return err
 	}
 
-	who := node.EscapeDisplay(newest.From) + authorMark(newest)
+	who := display.EscapeDisplay(newest.From) + authorMark(newest)
 	if newest.Edited {
 		who += " [edited]"
 	}
@@ -250,7 +251,7 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, notify bool, d
 		who += " [" + w + "]"
 	}
 	_, err = io.WriteString(os.Stdout, fmt.Sprintf("%d unread for %s (newest %s from %s: %q); read them with your inbox tool or a2p2 inbox --as %s\n",
-		n, node.EscapeDisplay(label), shownIDOf(newest, newest.ID), who, line, node.EscapeDisplay(label)))
+		n, display.EscapeDisplay(label), shownIDOf(newest, newest.ID), who, line, display.EscapeDisplay(label)))
 	if err == nil {
 		commitMark(cl, me, res.Mark)
 	}
@@ -332,7 +333,7 @@ func waitLine(text string) string {
 	if r := []rune(line); len(r) > waitFirstLine {
 		line = string(r[:waitFirstLine]) + "…"
 	}
-	return node.EscapeDisplay(line)
+	return display.EscapeDisplay(line)
 }
 
 func commitMark(cl rawClient, me, mark string) error {

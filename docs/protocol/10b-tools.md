@@ -33,7 +33,7 @@ and is shown only to the agent that asked. A send that went out at once
 makes no such entry: its answer said so.
 
 What a request shows is escaped by `EscapeDisplay`
-(`internal/node/escape.go`): every control, format, line separator and
+(`internal/display/escape.go`): every control, format, line separator and
 paragraph separator character (Unicode classes Cc, Cf, Zl, Zp), every
 other default ignorable code point and every variation selector, that
 is U+034F, the Hangul fillers, U+17B4 and U+17B5, U+180B to U+180F,

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/wallter/a2p2/internal/display"
 	"net/netip"
 	"slices"
 	"strings"
@@ -334,7 +335,7 @@ func TestRemovingTheOnlyMemberReachedLatelyIsWarnedOf(t *testing.T) {
 	if !strings.Contains(w, Fingerprint(b.id)) || !strings.Contains(w, "bee") || !strings.Contains(w, "only member") {
 		t.Fatalf("removing the only member reached: %q", w)
 	}
-	if !strings.Contains(w, Isolate("bee")) {
+	if !strings.Contains(w, display.Isolate("bee")) {
 		t.Fatalf("the name is not isolated: %q", w)
 	}
 	a.mustPull(room, c, PullOpts{})
@@ -357,11 +358,11 @@ func TestTheOnlyReachedWarningEscapesTheNameOnceAndIsolatesIt(t *testing.T) {
 	if strings.ContainsAny(w, "\x1b\u202e\u200f") || !strings.Contains(w, Fingerprint(wNode)) {
 		t.Fatalf("%q", w)
 	}
-	if !strings.Contains(w, Isolate(EscapeDisplay(name))) || strings.Count(w, "\u2068") != 1 {
+	if !strings.Contains(w, display.Isolate(display.EscapeDisplay(name))) || strings.Count(w, "\u2068") != 1 {
 		t.Fatalf("the name is not escaped once and isolated: %q", w)
 	}
-	parts := Isolated(w)
-	if len(parts) != 3 || !parts[1].Isolated || parts[1].Text != EscapeDisplay(name) {
+	parts := display.Isolated(w)
+	if len(parts) != 3 || !parts[1].Isolated || parts[1].Text != display.EscapeDisplay(name) {
 		t.Fatalf("isolated parts %+v", parts)
 	}
 }

@@ -15,6 +15,7 @@ import (
 	"testing"
 	"unicode"
 
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -24,8 +25,8 @@ func TestThePageEscapesTheSameCharactersAsTheDaemon(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, want := range map[string][][2]rune{"HIDDEN": node.HiddenRanges(), "EMOJI": node.EmojiRanges(), "JOINING": node.JoiningRanges(),
-		"RTL_LETTERS": node.RTLLetterRanges(), "SPACELESS": node.SpacelessRanges(), "HAN": node.HanRanges()} {
+	for name, want := range map[string][][2]rune{"HIDDEN": display.HiddenRanges(), "EMOJI": display.EmojiRanges(), "JOINING": display.JoiningRanges(),
+		"RTL_LETTERS": display.RTLLetterRanges(), "SPACELESS": display.SpacelessRanges(), "HAN": display.HanRanges()} {
 		m := regexp.MustCompile(`(?s)const ` + name + ` = \[(.*?)\];`).FindSubmatch(src)
 		if m == nil {
 			t.Fatalf("escape.js has no %s table", name)
@@ -113,8 +114,8 @@ func escapeProbe(cases []escapeCase) []string {
 	for _, c := range cases {
 		out = append(out, c.In)
 	}
-	tables := append(append(node.HiddenRanges(), node.EmojiRanges()...), node.JoiningRanges()...)
-	tables = append(append(append(tables, node.RTLLetterRanges()...), node.SpacelessRanges()...), node.HanRanges()...)
+	tables := append(append(display.HiddenRanges(), display.EmojiRanges()...), display.JoiningRanges()...)
+	tables = append(append(append(tables, display.RTLLetterRanges()...), display.SpacelessRanges()...), display.HanRanges()...)
 	for _, rg := range tables {
 		for _, r := range []rune{rg[0] - 1, rg[0], rg[1], rg[1] + 1} {
 			if r < 0 || r >= 0xd800 && r <= 0xdfff {
@@ -147,7 +148,7 @@ func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T)
 		t.Fatal(err)
 	}
 
-	typed, err := rooms.CreateRoom(e.ctx, node.EscapeDisplay(label))
+	typed, err := rooms.CreateRoom(e.ctx, display.EscapeDisplay(label))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +198,7 @@ func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T)
 	probe := escapeProbe(cases)
 
 	sentences := []string{
-		"add machine 0123 (" + node.Isolate("bob") + ") to room " + node.Isolate(node.EscapeDisplay(rtl)) + " (r_1) as a member",
+		"add machine 0123 (" + display.Isolate("bob") + ") to room " + display.Isolate(display.EscapeDisplay(rtl)) + " (r_1) as a member",
 		"plain\x1b[2K",
 	}
 	b, err := json.Marshal(map[string]any{"strings": probe, "sentences": sentences})
@@ -243,8 +244,8 @@ func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T)
 	}
 	for i, s := range probe {
 		p := got.Probe[i]
-		want := []any{node.EscapeDisplay(s), node.EscapeDisplayText(s), node.DisplayHidden(s), node.EscapeChoice(s), node.ChoiceHidden(s),
-			node.LabelKey(s)}
+		want := []any{display.EscapeDisplay(s), display.EscapeDisplayText(s), display.DisplayHidden(s), display.EscapeChoice(s), display.ChoiceHidden(s),
+			display.LabelKey(s)}
 		if len(p) != len(want)+1 {
 			t.Fatalf("probe %q: page %v", s, p)
 		}
@@ -273,7 +274,7 @@ func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T)
 		}
 	}
 
-	escLabel := node.EscapeDisplay(label)
+	escLabel := display.EscapeDisplay(label)
 	raw := func(where, s string) {
 		t.Helper()
 		for _, c := range []string{"\u202e", "\x1b", "\U000E0072", "\U000E0061"} {
@@ -288,11 +289,11 @@ func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T)
 	raw("heading", got.Roomhead)
 	raw("stream", got.Stream)
 	if strings.Contains(sidebar, " ("+id+")") || strings.Contains(sidebar, " ("+typed+")") ||
-		!strings.Contains(sidebar, node.EscapeDisplay(escLabel)) {
+		!strings.Contains(sidebar, display.EscapeDisplay(escLabel)) {
 		t.Errorf("a label and its escaped form typed out are not drawn apart: %q", sidebar)
 	}
 	for aid, l := range alike {
-		if !strings.Contains(sidebar, node.EscapeDisplay(l)+" ("+aid+")") {
+		if !strings.Contains(sidebar, display.EscapeDisplay(l)+" ("+aid+")") {
 			t.Errorf("label %q drawn like another is not shown with its id: %q", l, sidebar)
 		}
 	}
@@ -300,10 +301,10 @@ func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T)
 		t.Errorf("labels not set apart in bdi elements: %q", got.BDI)
 	}
 
-	if len(got.RequestBDI) != 1 || !slices.Equal(got.RequestBDI[0], []string{"joiner", node.EscapeDisplay(rtl)}) {
+	if len(got.RequestBDI) != 1 || !slices.Equal(got.RequestBDI[0], []string{"joiner", display.EscapeDisplay(rtl)}) {
 		t.Errorf("request card bdi %q, want the machine's name and the room's label", got.RequestBDI)
 	}
-	if !slices.Equal(got.QuestionBDI, []string{node.EscapeDisplay(alice), "this machine", escLabel}) {
+	if !slices.Equal(got.QuestionBDI, []string{display.EscapeDisplay(alice), "this machine", escLabel}) {
 		t.Errorf("question card bdi %q, want the agent, its machine and the room's label", got.QuestionBDI)
 	}
 	if len(got.Sentences) != 2 || got.Sentences[0].Text != "add machine 0123 (bob) to room "+rtl+" (r_1) as a member" ||
@@ -313,8 +314,8 @@ func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T)
 	if !strings.Contains(sidebar, escLabel) || got.Roomhead != escLabel || !strings.Contains(got.NodeOpen, "Members of "+escLabel) {
 		t.Errorf("label not shown escaped: sidebar %q, heading %q", sidebar, got.Roomhead)
 	}
-	if !strings.Contains(got.Stream, node.EscapeDisplayText(text)) {
-		t.Errorf("stream %q does not show %q", got.Stream, node.EscapeDisplayText(text))
+	if !strings.Contains(got.Stream, display.EscapeDisplayText(text)) {
+		t.Errorf("stream %q does not show %q", got.Stream, display.EscapeDisplayText(text))
 	}
 
 	if got.QuestionsTitleHidden || len(got.Questions) != 1 {
@@ -325,7 +326,7 @@ func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T)
 	if !strings.Contains(q.Cls, "ask") || q.Primary != 0 {
 		t.Errorf("question drawn like a request: class %q, %d primary buttons", q.Cls, q.Primary)
 	}
-	for _, want := range []string{"approves nothing", "on this machine in " + escLabel, "asked of everyone in the room", node.EscapeDisplayText(text)} {
+	for _, want := range []string{"approves nothing", "on this machine in " + escLabel, "asked of everyone in the room", display.EscapeDisplayText(text)} {
 		if !strings.Contains(q.Text, want) {
 			t.Errorf("question card lacks %q: %q", want, q.Text)
 		}

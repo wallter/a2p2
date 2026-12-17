@@ -13,6 +13,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/daemon"
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -136,7 +137,7 @@ func agentListening(c *cmd, target mailboxTarget) error {
 		if a.Listening {
 			state = "inbox wait open"
 		}
-		_, err := fmt.Fprintf(os.Stdout, "%s  %s\n", node.EscapeDisplay(a.ID), state)
+		_, err := fmt.Fprintf(os.Stdout, "%s  %s\n", display.EscapeDisplay(a.ID), state)
 		return err
 	}
 	if st.AgentsOmitted > 0 {
@@ -169,9 +170,9 @@ func agentStatus(c *cmd, target mailboxTarget, out io.Writer) error {
 		return err
 	}
 	w := bufio.NewWriter(out)
-	fmt.Fprintf(w, "agent    %s\n", node.EscapeDisplay(view.Agent))
+	fmt.Fprintf(w, "agent    %s\n", display.EscapeDisplay(view.Agent))
 	if view.Version != "" && view.Version != version {
-		fmt.Fprintf(w, "builds   daemon %s, CLI %s\n", node.EscapeDisplay(view.Version), node.EscapeDisplay(version))
+		fmt.Fprintf(w, "builds   daemon %s, CLI %s\n", display.EscapeDisplay(view.Version), display.EscapeDisplay(version))
 	}
 	scoped := view.HasMarkedWait()
 	for _, r := range view.Rooms {
@@ -191,7 +192,7 @@ func agentStatus(c *cmd, target mailboxTarget, out io.Writer) error {
 		} else if r.SkipsNewMessages() {
 			wait += " (new messages go to skipped)"
 		}
-		fmt.Fprintf(w, "  %-20s level %-9s %d unread  %s\n", node.EscapeDisplay(r.Label), r.Level, r.Unread, wait)
+		fmt.Fprintf(w, "  %-20s level %-9s %d unread  %s\n", display.EscapeDisplay(r.Label), r.Level, r.Unread, wait)
 	}
 	if view.Listening {
 		fmt.Fprintln(w, "An inbox wait is open. It may belong to another session.")
@@ -217,7 +218,7 @@ func agentStatusError(label string, err error) error {
 func status(c *cmd) error {
 	var st localapi.Status
 	return c.call("status", localapi.StatusReq{}, &st, func(out io.Writer) {
-		fmt.Fprintf(out, "machine  %s (%s)  a2p2 %s  pid %d\n", node.EscapeDisplay(st.Name), machineShown(st.Node, st.IDShared), st.Version, st.PID)
+		fmt.Fprintf(out, "machine  %s (%s)  a2p2 %s  pid %d\n", display.EscapeDisplay(st.Name), machineShown(st.Node, st.IDShared), st.Version, st.PID)
 		if _, line := daemonVersionNote(st.Version, version); line != "" {
 			fmt.Fprintln(out, "         "+line)
 		}
@@ -234,7 +235,7 @@ func status(c *cmd) error {
 			fmt.Fprintf(out, "         %d unknown files (%s) under blobs/ in the state directory, left alone: a2p2 did not write them\n", st.Files.Unknown, sizeText(st.Files.UnknownBytes))
 		}
 		if st.UIFault != "" {
-			fmt.Fprintln(out, "ui       off: "+node.EscapeDisplay(st.UIFault))
+			fmt.Fprintln(out, "ui       off: "+display.EscapeDisplay(st.UIFault))
 		} else {
 			fmt.Fprintln(out, "ui       run a2p2 ui to open the local page")
 		}
@@ -242,20 +243,20 @@ func status(c *cmd) error {
 			fmt.Fprintln(out, "person   "+personUseText(*u))
 		}
 		for _, w := range homeWarnings(c.home) {
-			fmt.Fprintln(out, "WARNING  "+node.EscapeDisplay(w))
+			fmt.Fprintln(out, "WARNING  "+display.EscapeDisplay(w))
 		}
 		for _, w := range daemon.ConfigWarnings(c.home) {
-			fmt.Fprintln(out, "WARNING  "+node.EscapeDisplay(w))
+			fmt.Fprintln(out, "WARNING  "+display.EscapeDisplay(w))
 		}
 		fmt.Fprintln(out, "rooms")
 
 		labels := make(map[string]int, len(st.Rooms))
 		for _, r := range st.Rooms {
-			labels[node.LabelKey(r.Label)]++
+			labels[display.LabelKey(r.Label)]++
 		}
 		for _, r := range st.Rooms {
-			name := node.EscapeDisplay(r.Label)
-			if labels[node.LabelKey(r.Label)] > 1 {
+			name := display.EscapeDisplay(r.Label)
+			if labels[display.LabelKey(r.Label)] > 1 {
 				name += " (" + r.ID + ")"
 			}
 			files := ""
@@ -271,8 +272,8 @@ func status(c *cmd) error {
 			}
 		}
 		for _, q := range st.Quarantined {
-			fmt.Fprintf(out, "  %-20s %s\n", node.EscapeDisplay(q.Label)+" ("+q.ID+")", node.QuarantineText)
-			fmt.Fprintln(out, "    why: "+node.EscapeDisplay(q.Reason))
+			fmt.Fprintf(out, "  %-20s %s\n", display.EscapeDisplay(q.Label)+" ("+q.ID+")", node.QuarantineText)
+			fmt.Fprintln(out, "    why: "+display.EscapeDisplay(q.Reason))
 			fmt.Fprintln(out, "    fix: "+node.QuarantineFix(q.ID, q.ID == st.Local))
 		}
 		fmt.Fprintln(out, "agents on this machine")
@@ -328,7 +329,7 @@ func status(c *cmd) error {
 
 					heard = "waits for your a2p2 confirm"
 				}
-				fmt.Fprintf(out, "  %-16s %s  %s  %s\n", node.EscapeDisplay(p.Name), machineShown(p.Node, p.IDShared), escapeAll(p.Addrs, ","), heard)
+				fmt.Fprintf(out, "  %-16s %s  %s  %s\n", display.EscapeDisplay(p.Name), machineShown(p.Node, p.IDShared), escapeAll(p.Addrs, ","), heard)
 				if h := heldText(p.Held); h != "" {
 					fmt.Fprintln(out, "    "+h)
 				}

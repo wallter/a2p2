@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/wallter/a2p2/internal/daemon"
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -16,9 +17,9 @@ import (
 func addressText(addr string) string {
 	host, _, err := net.SplitHostPort(addr)
 	if err == nil && (net.ParseIP(host).IsLoopback() || strings.EqualFold(host, "localhost")) {
-		return node.EscapeDisplay(addr) + " (this machine only)"
+		return display.EscapeDisplay(addr) + " (this machine only)"
 	}
-	return node.EscapeDisplay(addr)
+	return display.EscapeDisplay(addr)
 }
 
 func printNetwork(w io.Writer, st localapi.Status) {
@@ -51,7 +52,7 @@ func printNetwork(w io.Writer, st localapi.Status) {
 		}
 		if st.Reach.Why != "" {
 
-			reach += " (" + node.EscapeDisplay(st.Reach.Why) + ")"
+			reach += " (" + display.EscapeDisplay(st.Reach.Why) + ")"
 		}
 		fmt.Fprintln(w, "         "+reach+"; a2p2 net check explains")
 	}
@@ -160,7 +161,7 @@ func notApplied(n localapi.Network) error {
 		return nil
 	}
 	return fmt.Errorf("the decision is recorded, but this machine is %s: %s. If another program uses that port, choose another: a2p2 net on HOST:PORT",
-		n.Applied, node.EscapeDisplay(n.Reason))
+		n.Applied, display.EscapeDisplay(n.Reason))
 }
 
 func heldText(held []node.HeldAddr) string {
@@ -169,7 +170,7 @@ func heldText(held []node.HeldAddr) string {
 	}
 	parts := make([]string, 0, len(held))
 	for _, h := range held {
-		parts = append(parts, node.EscapeDisplay(h.Addr)+" ("+node.EscapeDisplay(h.Why)+")")
+		parts = append(parts, display.EscapeDisplay(h.Addr)+" ("+display.EscapeDisplay(h.Why)+")")
 	}
 	n := "1 address is"
 	if len(held) > 1 {

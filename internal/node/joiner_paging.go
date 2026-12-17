@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/wallter/a2p2/internal/display"
 	"slices"
 	"time"
 
@@ -120,8 +121,8 @@ func (j *Joiner) apply(ctx context.Context, jn store.Join, pg *paging, a JoinAns
 			}
 
 			if l := e.Fields().Label; l != jn.Label {
-				return "the room's signed create entry labels it " + Isolate(EscapeDisplay(l)) +
-					", not " + Isolate(EscapeDisplay(jn.Label)) + " as the preview showed", nil
+				return "the room's signed create entry labels it " + display.Isolate(display.EscapeDisplay(l)) +
+					", not " + display.Isolate(display.EscapeDisplay(jn.Label)) + " as the preview showed", nil
 			}
 			if why := remoteLabelProblem(jn.Label); why != "" {
 				return "the room cannot be held here: " + why, nil

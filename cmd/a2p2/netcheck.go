@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/peer"
 )
@@ -62,7 +63,7 @@ func netCheck(c *cmd, args []string) error {
 		}
 
 		if len(out.Addrs) == 0 || out.Addrs[0].Result != node.ProbeReached {
-			return fmt.Errorf("%s did not answer as an a2p2 machine", node.EscapeDisplay(rest[0]))
+			return fmt.Errorf("%s did not answer as an a2p2 machine", display.EscapeDisplay(rest[0]))
 		}
 		return nil
 	case len(rest) > 1:
@@ -91,7 +92,7 @@ func addrCheck(c *cmd, addrs []string, want func(string) error, invite bool) (ad
 	for _, r := range out.Addrs {
 		fmt.Fprintln(&reply, addrLine(r))
 		if r.Node != "" {
-			fmt.Fprintln(&reply, "    key", node.EscapeDisplay(node.Fingerprint(r.Node)))
+			fmt.Fprintln(&reply, "    key", display.EscapeDisplay(node.Fingerprint(r.Node)))
 		}
 	}
 	fmt.Fprintln(&reply, out.Advice)
@@ -110,14 +111,14 @@ func addrLine(r node.AddrCheck) string {
 		node.ProbeNotTried:    "not tried",
 	}[r.Result]
 	if what == "" {
-		what = node.EscapeDisplay(r.Result)
+		what = display.EscapeDisplay(r.Result)
 	}
-	s := fmt.Sprintf("  %-28s %s", node.EscapeDisplay(r.Addr), what)
+	s := fmt.Sprintf("  %-28s %s", display.EscapeDisplay(r.Addr), what)
 	if r.Result != node.ProbeNotTried {
 		s += fmt.Sprintf(" in %d ms", r.MS)
 	}
 	if r.Detail != "" && r.Result != node.ProbeReached {
-		s += ": " + node.EscapeDisplay(r.Detail)
+		s += ": " + display.EscapeDisplay(r.Detail)
 	}
 	return s
 }
@@ -131,7 +132,7 @@ func addrAdvice(out addrCheckOut) string {
 		node.ProbeTimeout: 2, node.ProbeUnreachable: 1}
 	for _, r := range out.Addrs {
 		if best == "" || rank[r.Result] > rank[best] {
-			best, addr, top = r.Result, node.EscapeDisplay(r.Addr), r
+			best, addr, top = r.Result, display.EscapeDisplay(r.Addr), r
 		}
 	}
 	switch best {
@@ -168,7 +169,7 @@ func inAgo(s int64) string {
 }
 
 func printNetCheck(out io.Writer, nc node.NetCheck) {
-	esc := node.EscapeDisplay
+	esc := display.EscapeDisplay
 	switch {
 	case nc.State == node.NetworkOn && nc.Listening:
 		fmt.Fprintf(out, "network    on, listening on %s\n", addressText(nc.Listen))

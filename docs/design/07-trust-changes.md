@@ -79,7 +79,7 @@ Nothing of it is on the wire: the entry is signed as for a person.
 
 The joiner pins the label the person approved: a create entry whose
 label is not the preview's is refused, and so is a new room whose label
-reads as `local` (`node.LabelKey`) or holds a character the display
+reads as `local` (`display.LabelKey`) or holds a character the display
 would escape (`DisplayHidden`). Rooms already stored are not checked; one
 labelled `local` that is not this machine's local room is shown as its
 label, `#` and the first 8 hex of its id (`Rooms.ShownLabel`, which
@@ -173,7 +173,7 @@ same tables as the daemon's). Two rooms whose labels may be drawn the
 same (escaped, in Unicode normal form C, with each run of Unicode white
 space or blank braille as one space, without the invisible characters
 the rules keep, and without case) are shown with their ids; `status`
-does the same without NFC (`node.LabelKey`). The CLI's output and the text of MCP tool results
+does the same without NFC (`display.LabelKey`). The CLI's output and the text of MCP tool results
 escape what other machines wrote the same way; `--json` prints the
 stored strings. After that escaping, the page draws the text of a message
 in the stream, in the thread view and in the cards of messages that ask the

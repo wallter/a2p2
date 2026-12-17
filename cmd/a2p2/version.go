@@ -11,8 +11,8 @@ import (
 	"strings"
 
 	"github.com/wallter/a2p2/internal/daemon"
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
-	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
 
@@ -88,9 +88,9 @@ func versionCmd(c *cmd, args []string, w io.Writer) error {
 		if *report.Same {
 			match = "same version"
 		}
-		fmt.Fprintf(&out, "a2p2   %s\ndaemon %s (%s)\n", node.EscapeDisplay(version), node.EscapeDisplay(report.Daemon), match)
+		fmt.Fprintf(&out, "a2p2   %s\ndaemon %s (%s)\n", display.EscapeDisplay(version), display.EscapeDisplay(report.Daemon), match)
 	} else {
-		fmt.Fprintln(&out, "a2p2", node.EscapeDisplay(version))
+		fmt.Fprintln(&out, "a2p2", display.EscapeDisplay(version))
 	}
 	if r := report.Schema; r != nil {
 		fmt.Fprintf(&out, "schema %d (%s, this build supports %d to %d)\n", r.Version, strings.ReplaceAll(r.Status, "_", " "), r.Oldest, r.Latest)
@@ -122,7 +122,7 @@ func daemonVersionNote(daemon, binary string) (cmp int, line string) {
 			}
 		}
 	}
-	head := "The running a2p2 daemon is " + node.EscapeDisplay(daemon) + " and this a2p2 is " + binary
+	head := "The running a2p2 daemon is " + display.EscapeDisplay(daemon) + " and this a2p2 is " + binary
 	switch cmp {
 	case -1:
 		return cmp, head + ": the daemon is older. Run a2p2 stop to start this one."

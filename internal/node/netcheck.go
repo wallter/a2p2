@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/wallter/a2p2/internal/display"
 	"net"
 	"net/netip"
 	"runtime"
@@ -273,7 +274,7 @@ func InterceptedDetail(issuer string) string {
 func InterceptedAdvice(addr, issuer string, short bool) string {
 	s := "The certificate presented at " + addr + " is not the other machine's own"
 	if issuer != "" {
-		s += ": it claims to be issued by \"" + EscapeDisplay(issuer) + "\" (a name anyone can write)"
+		s += ": it claims to be issued by \"" + display.EscapeDisplay(issuer) + "\" (a name anyone can write)"
 	}
 	s += ". Most likely a TLS-inspecting proxy on this network re-signs connections. a2p2 refuses such a " +
 		"connection, because it could not tell the other machine from whatever answers."

@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"errors"
+	"github.com/wallter/a2p2/internal/display"
 	"slices"
 	"strings"
 	"testing"
@@ -35,15 +36,15 @@ func TestTheSendWithFilesCardWritesSharedIDsInFullAndMarksEachAgent(t *testing.T
 	}
 	v := vs[0]
 	for _, want := range []string{
-		"by agent " + Isolate("alice@"+a.id) + " (" + MarkThisMachine + ")",
-		Isolate("agent-b@"+short(b.id)) + ", ",
-		Isolate("human@"+a.id) + " (" + MarkThisPerson + ")",
+		"by agent " + display.Isolate("alice@"+a.id) + " (" + MarkThisMachine + ")",
+		display.Isolate("agent-b@"+short(b.id)) + ", ",
+		display.Isolate("human@"+a.id) + " (" + MarkThisPerson + ")",
 	} {
 		if !strings.Contains(v.Text, want) {
 			t.Errorf("card text %q lacks %q", v.Text, want)
 		}
 	}
-	if strings.Contains(v.Text, Isolate("agent-b@"+short(b.id))+" (") {
+	if strings.Contains(v.Text, display.Isolate("agent-b@"+short(b.id))+" (") {
 		t.Errorf("an agent of another machine is marked: %q", v.Text)
 	}
 	if v.Send.Agent != "alice@"+a.id || len(v.Send.To) != 2 || v.Send.To[1] != "human@"+a.id || v.Send.To[0] != "agent-b@"+short(b.id) {

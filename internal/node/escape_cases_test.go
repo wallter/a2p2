@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"github.com/wallter/a2p2/internal/display"
 	"strings"
 	"testing"
 
@@ -22,12 +23,12 @@ func TestAQuestionAlertEscapesTheAskersText(t *testing.T) {
 func TestARightToLeftLabelIsIsolatedInTheTextAPersonApproves(t *testing.T) {
 	label := "שלום (prod)"
 	got := requestText(store.Request{Kind: "add", Action: ActionAdmit, Room: "r_1", Node: "0123", Name: "bob"}, label, nil)
-	if want := "add machine 0123 (" + Isolate("bob") + ") to room " + Isolate(label) + " (r_1) as a member, without earlier history"; got != want {
+	if want := "add machine 0123 (" + display.Isolate("bob") + ") to room " + display.Isolate(label) + " (r_1) as a member, without earlier history"; got != want {
 		t.Fatalf("request text %q, want %q", got, want)
 	}
 	sv := &SendView{Agent: "alice@01234567", To: []string{"bob@89abcdef"}, Files: []SendFileView{{}}}
-	if got := sendText(sv, label, "r_1", 3); !strings.Contains(got, Isolate("bob@89abcdef")+" in room "+Isolate(label)+" (r_1)") ||
-		!strings.Contains(got, "by agent "+Isolate("alice@01234567")) {
+	if got := sendText(sv, label, "r_1", 3); !strings.Contains(got, display.Isolate("bob@89abcdef")+" in room "+display.Isolate(label)+" (r_1)") ||
+		!strings.Contains(got, "by agent "+display.Isolate("alice@01234567")) {
 		t.Fatalf("send text %q", got)
 	}
 }

@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"github.com/wallter/a2p2/internal/display"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -95,7 +96,7 @@ func ChangedWords(changedBy string, here bool) string {
 	if changedBy == "" {
 		return ""
 	}
-	w := "changed by " + EscapeDisplay(changedBy)
+	w := "changed by " + display.EscapeDisplay(changedBy)
 	if l, _, _ := strings.Cut(changedBy, "@"); IsPerson(l) {
 		w += ", " + AuthorMark(changedBy, here)
 	}
@@ -214,9 +215,9 @@ func ShownLabels(local string, stored map[string]string) map[string]string {
 	out := make(map[string]string, len(stored))
 	idKey := make(map[string]string, len(stored))
 	for id := range stored {
-		idKey[LabelKey(id)] = id
+		idKey[display.LabelKey(id)] = id
 	}
-	lk := LabelKey(LocalLabel)
+	lk := display.LabelKey(LocalLabel)
 	for {
 		for id := range stored {
 			out[id] = shownAt(id)
@@ -226,7 +227,7 @@ func ShownLabels(local string, stored map[string]string) map[string]string {
 		}
 		by := map[string][]string{}
 		for id, l := range out {
-			by[LabelKey(l)] = append(by[LabelKey(l)], id)
+			by[display.LabelKey(l)] = append(by[display.LabelKey(l)], id)
 		}
 		again := false
 		up := func(id string) {
@@ -260,7 +261,7 @@ func (s *Surface) shownLabels(rs []store.LogRoom) map[string]string {
 	return ShownLabels(s.local, stored)
 }
 
-func reservedLocal(label string) bool { return LabelKey(label) == LabelKey(LocalLabel) }
+func reservedLocal(label string) bool { return display.LabelKey(label) == display.LabelKey(LocalLabel) }
 
 func (s *Surface) AgentIDs(ctx context.Context, to []core.Addressee) []string {
 	var extra []string

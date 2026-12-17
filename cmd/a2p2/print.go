@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -16,7 +17,7 @@ func clock(t string) string {
 	if tm, err := time.Parse(time.RFC3339, t); err == nil {
 		return tm.Local().Format("Jan 02 15:04:05")
 	}
-	return node.EscapeDisplay(t)
+	return display.EscapeDisplay(t)
 }
 
 func authorMark(e localapi.Entry) string {
@@ -38,14 +39,14 @@ const idSharedWords = "id written in full: short id shared"
 
 func machineShown(n string, shared bool) string {
 	if shared {
-		return node.EscapeDisplay(n) + " [" + idSharedWords + "]"
+		return display.EscapeDisplay(n) + " [" + idSharedWords + "]"
 	}
 	return short(n)
 }
 
 func printEntry(w io.Writer, e localapi.Entry, as string) {
 	id := func(s string) string { return shownIDOf(e, s) }
-	head := node.EscapeDisplay(e.From) + authorMark(e)
+	head := display.EscapeDisplay(e.From) + authorMark(e)
 	if len(e.To) > 0 {
 		head += " → " + escapeAll(e.To, ", ")
 	}
@@ -62,7 +63,7 @@ func printEntry(w io.Writer, e localapi.Entry, as string) {
 		head += " [" + c + "]"
 	}
 	if e.Parent != "" {
-		head += " (reply to " + node.EscapeDisplay(id(e.Parent))
+		head += " (reply to " + display.EscapeDisplay(id(e.Parent))
 		if e.ParentState != "" && e.ParentState != "here" {
 			head += ", " + e.ParentState
 		}
@@ -82,10 +83,10 @@ func printEntry(w io.Writer, e localapi.Entry, as string) {
 	}
 	fmt.Fprintf(w, "%s  %s\n", clock(e.Created), head)
 	if e.ParentLine != "" {
-		fmt.Fprintf(w, "    re: %s\n", node.EscapeDisplay(e.ParentLine))
+		fmt.Fprintf(w, "    re: %s\n", display.EscapeDisplay(e.ParentLine))
 	}
 	if e.Text != "" {
-		fmt.Fprintf(w, "    %s\n", strings.ReplaceAll(node.EscapeDisplayText(e.Text), "\n", "\n    "))
+		fmt.Fprintf(w, "    %s\n", strings.ReplaceAll(display.EscapeDisplayText(e.Text), "\n", "\n    "))
 	}
 	if len(e.Choices) > 0 {
 		fmt.Fprintf(w, "    choices: %s\n", escapeAll(e.Choices, " | "))
@@ -95,7 +96,7 @@ func printEntry(w io.Writer, e localapi.Entry, as string) {
 		case node.RequestSent:
 			fmt.Fprintf(w, "    your send with files (request %s) was approved and sent\n", e.Request)
 		default:
-			fmt.Fprintf(w, "    your send with files (request %s) was declined: %s; nothing was sent\n", e.Request, node.EscapeDisplay(e.Reason))
+			fmt.Fprintf(w, "    your send with files (request %s) was declined: %s; nothing was sent\n", e.Request, display.EscapeDisplay(e.Reason))
 		}
 	}
 	printFiles(w, e, as)
@@ -128,7 +129,7 @@ func printFiles(w io.Writer, e localapi.Entry, as string) {
 		if state == "" {
 			state = f.State
 		}
-		fmt.Fprintf(w, "    file %s  %s  %s\n         sha384 %s\n", node.EscapeDisplay(f.Name), sizeText(f.Size), state, f.SHA384)
+		fmt.Fprintf(w, "    file %s  %s  %s\n         sha384 %s\n", display.EscapeDisplay(f.Name), sizeText(f.Size), state, f.SHA384)
 	}
 	if e.FilesPending {
 
@@ -142,9 +143,9 @@ func printFiles(w io.Writer, e localapi.Entry, as string) {
 func printNotFetched(w io.Writer, f localapi.EntryFile, as string) {
 	cmd := "a2p2 fetch <the sha384 below>"
 	if as != "" {
-		cmd += " --as " + node.EscapeDisplay(as)
+		cmd += " --as " + display.EscapeDisplay(as)
 	}
-	fmt.Fprintf(w, "    file %s  %s  not fetched: %s\n         sha384 %s\n", node.EscapeDisplay(f.Name), sizeText(f.Size), cmd, f.SHA384)
+	fmt.Fprintf(w, "    file %s  %s  not fetched: %s\n         sha384 %s\n", display.EscapeDisplay(f.Name), sizeText(f.Size), cmd, f.SHA384)
 }
 
 func actingAgent(me string) string {
@@ -158,7 +159,7 @@ func actingAgent(me string) string {
 func escapeAll(ss []string, sep string) string {
 	out := make([]string, len(ss))
 	for i, s := range ss {
-		out[i] = node.EscapeDisplay(s)
+		out[i] = display.EscapeDisplay(s)
 	}
 	return strings.Join(out, sep)
 }
@@ -167,7 +168,7 @@ func short(s string) string {
 	if len(s) > 8 {
 		s = s[:8]
 	}
-	return node.EscapeDisplay(s)
+	return display.EscapeDisplay(s)
 }
 
 func sizeText(n int64) string {

@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"github.com/wallter/a2p2/internal/display"
 	"slices"
 	"strconv"
 	"strings"
@@ -310,14 +311,14 @@ func (report roomReport) recordForkAlerts(now time.Time, ids idForms) []Alert {
 			if now.Sub(fa.Newest) >= RecordForkAlertFor {
 				continue
 			}
-			name := EscapeDisplay(recordedName(info.Members, fa.Author))
+			name := display.EscapeDisplay(recordedName(info.Members, fa.Author))
 			who := "(" + ids.node(fa.Author) + ")"
 			if name != "" {
-				who = Isolate(name) + " " + who
+				who = display.Isolate(name) + " " + who
 			}
 			out = append(out, Alert{Kind: AlertFork, ID: "rf-" + info.ID + "-" + fa.Author, Room: info.ID, Since: fa.Newest,
 				Text: "Machine " + who + " signed conflicting messages at " + positionsText(fa.Positions) + " in room " +
-					Isolate(EscapeDisplay(info.Label)) + " (" + info.ID + "). Ask its person whether they restored it from a backup or " +
+					display.Isolate(display.EscapeDisplay(info.Label)) + " (" + info.ID + "). Ask its person whether they restored it from a backup or " +
 					"copied its a2p2 folder to another computer. If neither, its key may be stolen: remove it from the room."})
 		}
 	}
@@ -407,7 +408,7 @@ func requestText(q store.Request, label string, members []MemberInfo) string {
 		return "networking " + q.Action + ": " + NetworkText(networkOf(q))
 	}
 	m := "machine " + Fingerprint(q.Node) + machineNames(q, members)
-	room := "room " + Isolate(EscapeDisplay(label)) + " (" + q.Room + ")"
+	room := "room " + display.Isolate(display.EscapeDisplay(label)) + " (" + q.Room + ")"
 	hist := map[bool]string{true: "with earlier history", false: "without earlier history"}[q.History]
 	var s string
 	switch q.Action {
@@ -485,12 +486,12 @@ const maxSameName = 3
 
 func machineNames(q store.Request, members []MemberInfo) string {
 	recRaw := recordedName(members, q.Node)
-	name, rec := EscapeDisplay(q.Name), EscapeDisplay(recRaw)
+	name, rec := display.EscapeDisplay(q.Name), display.EscapeDisplay(recRaw)
 	if name != "" {
-		name = Isolate(name)
+		name = display.Isolate(name)
 	}
 	if rec != "" {
-		rec = Isolate(rec)
+		rec = display.Isolate(rec)
 	}
 	var parts []string
 	switch {

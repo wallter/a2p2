@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"github.com/wallter/a2p2/internal/display"
 	"slices"
 	"time"
 
@@ -68,7 +69,7 @@ func (s *Surface) Describe(ctx context.Context, q store.Request) (RequestView, e
 func OnlyReachedWarning(node, name string) string {
 	m := "machine " + Fingerprint(node)
 	if name != "" {
-		m += " (" + Isolate(EscapeDisplay(name)) + ")"
+		m += " (" + display.Isolate(display.EscapeDisplay(name)) + ")"
 	}
 	return m + " is the only member of this room this machine has exchanged with in the last hour. " +
 		"Once it is removed, this machine may reach no other member, and no other member may learn of the " +

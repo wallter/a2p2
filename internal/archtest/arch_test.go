@@ -949,3 +949,138 @@ func (s *Store) Bad(root *os.Root) {
 		t.Fatalf("negative store unsafe-open check expected 6 violations, got %d: %v", len(neg), neg)
 	}
 }
+
+func displayName(f *ast.File) string {
+	for _, imp := range f.Imports {
+		if strings.Trim(imp.Path.Value, `"`) != "github.com/wallter/a2p2/internal/display" {
+			continue
+		}
+		if imp.Name != nil {
+			return imp.Name.Name
+		}
+		return "display"
+	}
+	return ""
+}
+
+func displaySel(e ast.Expr, pkg string) (*ast.SelectorExpr, bool) {
+	sel, ok := e.(*ast.SelectorExpr)
+	if !ok || pkg == "" {
+		return nil, false
+	}
+	id, ok := sel.X.(*ast.Ident)
+	return sel, ok && id.Name == pkg && id.Obj == nil
+}
+
+func isDisplayCall(e ast.Expr, pkg string) bool {
+	call, ok := e.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	if _, ok := displaySel(call.Fun, pkg); !ok {
+		return false
+	}
+	for _, a := range call.Args {
+		if _, ok := a.(*ast.Ident); !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func checkNoDisplayReexport(files []parsedFile) []string {
+	const why = "Why: internal/display is the one home of text escaping; a re-export layer hides the dependency and duplicates its interface."
+	var errs []string
+	for _, pf := range files {
+		if strings.HasPrefix(pf.rel, "internal/display/") {
+			continue
+		}
+		pkg := displayName(pf.file)
+		if pkg == "" || pkg == "_" || pkg == "." {
+			continue
+		}
+		report := func(n ast.Node, what string) {
+			pos := pf.fset.Position(n.Pos())
+			errs = append(errs, fmt.Sprintf("[ARCH: no-display-reexport] %s:%d %s. %s Fix: import internal/display and use it directly.", pf.rel, pos.Line, what, why))
+		}
+		for _, decl := range pf.file.Decls {
+			switch d := decl.(type) {
+			case *ast.GenDecl:
+				for _, spec := range d.Specs {
+					switch sp := spec.(type) {
+					case *ast.TypeSpec:
+						if !sp.Assign.IsValid() || !sp.Name.IsExported() {
+							continue
+						}
+						if sel, ok := displaySel(sp.Type, pkg); ok {
+							report(sp, "aliases display."+sel.Sel.Name+" as "+sp.Name.Name)
+						}
+					case *ast.ValueSpec:
+						for i, name := range sp.Names {
+							if !name.IsExported() || i >= len(sp.Values) {
+								continue
+							}
+							if sel, ok := displaySel(sp.Values[i], pkg); ok {
+								report(name, "binds display."+sel.Sel.Name+" to "+name.Name)
+							}
+						}
+					}
+				}
+			case *ast.FuncDecl:
+				if d.Body == nil || len(d.Body.List) != 1 || !d.Name.IsExported() {
+					continue
+				}
+				forwards := false
+				switch st := d.Body.List[0].(type) {
+				case *ast.ReturnStmt:
+					forwards = len(st.Results) == 1 && isDisplayCall(st.Results[0], pkg)
+				case *ast.ExprStmt:
+					forwards = isDisplayCall(st.X, pkg)
+				}
+				if forwards {
+					report(d, "func "+d.Name.Name+" only forwards to internal/display")
+				}
+			}
+		}
+	}
+	return errs
+}
+
+func TestNoDisplayReexport(t *testing.T) {
+	files := walkProdGo(t, repoRoot(t), "cmd", "internal")
+	for _, msg := range checkNoDisplayReexport(files) {
+		t.Error(msg)
+	}
+	neg := checkNoDisplayReexport([]parsedFile{
+		parseSnippet(t, "internal/node/escape.go", `package node
+import "github.com/wallter/a2p2/internal/display"
+type Part = display.Part
+func Isolate(s string) string { return display.Isolate(s) }
+func Note(s string) { display.EscapeDisplay(s) }
+var Hidden = display.Hidden`),
+		parseSnippet(t, "internal/web/alias.go", `package web
+import d "github.com/wallter/a2p2/internal/display"
+func Isolate(s string) string { return d.Isolate(s) }`),
+	})
+	if len(neg) != 5 {
+		t.Fatalf("negative display re-export check expected 5 violations, got %d: %v", len(neg), neg)
+	}
+	pos := checkNoDisplayReexport([]parsedFile{
+		parseSnippet(t, "internal/node/ok.go", `package node
+import "github.com/wallter/a2p2/internal/display"
+type part = display.Part
+func esc(s string) string { return display.EscapeDisplay(s) }
+func Label(s string) string {
+	if s == "" {
+		return ""
+	}
+	return display.Isolate(s)
+}
+type labeler struct{}
+func (labeler) Isolate(s string) string { return s }
+func Shadow(display labeler, s string) string { return display.Isolate(s) }`),
+	})
+	if len(pos) != 0 {
+		t.Fatalf("positive display re-export check expected 0 violations, got %d: %v", len(pos), pos)
+	}
+}

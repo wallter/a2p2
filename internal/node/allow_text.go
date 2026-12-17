@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/wallter/a2p2/internal/display"
 	"strings"
 	"time"
 
@@ -26,7 +27,7 @@ func offerText(a store.Allowance, label string, net Network) string {
 		b.WriteString("- accept one invite, for one room, as an ordinary member without its earlier messages, only from computer\n")
 		fmt.Fprintf(&b, "    %s\n", a.Machines[0])
 	} else {
-		fmt.Fprintf(&b, "- make invites for room %s (%s), each valid 10 minutes\n", Isolate(EscapeDisplay(label)), a.Room)
+		fmt.Fprintf(&b, "- make invites for room %s (%s), each valid 10 minutes\n", display.Isolate(display.EscapeDisplay(label)), a.Room)
 		fmt.Fprintf(&b, "- let in %d %s, as ordinary members without earlier messages: ", a.Places, computers(a.Places))
 		if len(a.Machines) == 0 {
 			b.WriteString("whichever uses an invite first\n")
@@ -75,7 +76,7 @@ func (s *Surface) allowanceView(ctx context.Context, a store.Allowance) (Allowan
 func allowanceText(a store.Allowance, label string) (title string, lines []string) {
 	what := "permission to accept one invite"
 	if a.Kind == store.AllowRoom {
-		what = fmt.Sprintf("permission to let %d %s into room %s", a.Places, computers(a.Places), Isolate(EscapeDisplay(label)))
+		what = fmt.Sprintf("permission to let %d %s into room %s", a.Places, computers(a.Places), display.Isolate(display.EscapeDisplay(label)))
 	}
 	if a.Open() {
 		title = fmt.Sprintf("%s, open until %s", what, alertTime(a.Expires))
@@ -102,7 +103,7 @@ func allowanceText(a store.Allowance, label string) (title string, lines []strin
 		}
 		name := ""
 		if u.Name != "" {
-			name = Isolate(EscapeDisplay(u.Name)) + ", "
+			name = display.Isolate(display.EscapeDisplay(u.Name)) + ", "
 		}
 		add("%s %s%s at %s, %s", verb, name, u.Node, alertTime(u.At()), allowedBy(a.Created, u.By))
 	}
@@ -113,15 +114,15 @@ func allowanceText(a store.Allowance, label string) (title string, lines []strin
 	case a.NetRequest != "" && a.NetOff != "":
 		add("turned networking on, and off again when it ended unused")
 	case a.NetRequest != "" && a.Net == NetworkOn:
-		add("turned networking on: it listens on %s until you run a2p2 net off", EscapeDisplay(a.Listen))
+		add("turned networking on: it listens on %s until you run a2p2 net off", display.EscapeDisplay(a.Listen))
 	case a.NetRequest != "":
 		add("turned networking on, outbound only, until you run a2p2 net off")
 	}
 	if a.Refusals > 0 {
-		add("times refused: %d, the last because %s", a.Refusals, EscapeDisplay(a.Refusal))
+		add("times refused: %d, the last because %s", a.Refusals, display.EscapeDisplay(a.Refusal))
 	}
 	if a.Label != "" {
-		add("last used by agent %s", EscapeDisplay(a.Label))
+		add("last used by agent %s", display.EscapeDisplay(a.Label))
 	}
 	return title, lines
 }

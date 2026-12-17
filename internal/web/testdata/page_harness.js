@@ -307,7 +307,7 @@ async function escapeScenario(out) {
   const probe = JSON.parse(fs.readFileSync(probePath, "utf8"));
   const fns = ["escapeDisplay", "escapeText", "displayHidden", "escapeChoice", "choiceHidden", "drawnLabel"].map(inPage);
   // and whether the label as escaped is already in NFC, which drawnLabel
-  // normalises to and node.LabelKey does not
+  // normalises to and display.LabelKey does not
   const nfc = (s) => { const e = fns[0](s); return e.normalize("NFC") === e; };
   out.probe = probe.strings.map((s) => fns.map((f) => f(s)).concat([nfc(s)]));
   const isolated = inPage("isolated");

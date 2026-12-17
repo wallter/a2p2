@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/wallter/a2p2/internal/display"
 	"slices"
 	"strings"
 	"sync"
@@ -754,7 +755,7 @@ func TestLegacyRoomLabelledLocalIsShownWithItsIdEverywhere(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, l := range ls {
-		if l.Room != s.local && LabelKey(l.Label) == LocalLabel {
+		if l.Room != s.local && display.LabelKey(l.Label) == LocalLabel {
 			t.Fatalf("levels: %+v", ls)
 		}
 	}
@@ -818,7 +819,7 @@ func TestARoomLabelledLocalFromElsewhereIsShownOneWayEverywhere(t *testing.T) {
 		switch {
 		case r.ID == room && r.Label != want:
 			t.Fatalf("room list labels the room %q, want %q", r.Label, want)
-		case r.ID != s.local && LabelKey(r.Label) == LocalLabel:
+		case r.ID != s.local && display.LabelKey(r.Label) == LocalLabel:
 			t.Fatalf("room list shows %s as local", r.ID)
 		}
 	}

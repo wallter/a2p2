@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/wallter/a2p2/internal/display"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -354,13 +355,13 @@ func (s *Surface) describeSend(ctx context.Context, q store.Request, v *RequestV
 	}
 
 	if d.Secret != "" {
-		v.Warning = "this waits for you because " + Isolate(EscapeDisplay(d.Secret)) + " looks as if it held a secret, such as a key or a password"
+		v.Warning = "this waits for you because " + display.Isolate(display.EscapeDisplay(d.Secret)) + " looks as if it held a secret, such as a key or a password"
 	} else if linked := hardLinkedFile(d); linked != "" {
-		v.Warning = "this waits for you because " + Isolate(EscapeDisplay(linked)) + " has more than one name on disk, so its other path could not be checked"
+		v.Warning = "this waits for you because " + display.Isolate(display.EscapeDisplay(linked)) + " has more than one name on disk, so its other path could not be checked"
 	}
 	sv := &SendView{Everyone: d.Everyone || len(d.To) == 0,
-		Parent: d.Parent, Replaces: d.Replaces, Base: d.Base, TextLine: EscapeDisplay(firstLineOf(d.Text)),
-		Body: EscapeDisplayLines(d.Text), Terms: q.Terms}
+		Parent: d.Parent, Replaces: d.Replaces, Base: d.Base, TextLine: display.EscapeDisplay(firstLineOf(d.Text)),
+		Body: display.EscapeDisplayLines(d.Text), Terms: q.Terms}
 
 	sv.Members = d.Members
 	var parent *core.Addressee
@@ -374,7 +375,7 @@ func (s *Surface) describeSend(ctx context.Context, q store.Request, v *RequestV
 			sv.Parent = h.f.Parent
 			t, _, _, err := rv.currentText(h)
 			if err == nil && t != nil {
-				sv.ReplacesLine = EscapeDisplay(firstLineOf(t.f.Text))
+				sv.ReplacesLine = display.EscapeDisplay(firstLineOf(t.f.Text))
 			}
 			if err != nil {
 				return err
@@ -409,7 +410,7 @@ func (s *Surface) describeSend(ctx context.Context, q store.Request, v *RequestV
 	}
 	var total int64
 	for _, x := range d.Files {
-		f := SendFileView{Path: EscapeDisplay(x.Path), Name: EscapeDisplay(x.Name), Size: x.Size, SHA384: x.SHA384, Type: x.Type, Kept: x.Kept,
+		f := SendFileView{Path: display.EscapeDisplay(x.Path), Name: display.EscapeDisplay(x.Name), Size: x.Size, SHA384: x.SHA384, Type: x.Type, Kept: x.Kept,
 			Links: x.Links}
 		if x.Kept {
 			f.Path = KeptPrefix + x.SHA384
@@ -428,10 +429,10 @@ func sendText(sv *SendView, label, room string, total int64) string {
 		files = "1 file"
 	}
 
-	where := "room " + Isolate(EscapeDisplay(label)) + " (" + room + ")"
+	where := "room " + display.Isolate(display.EscapeDisplay(label)) + " (" + room + ")"
 
 	agent := func(id, mark string) string {
-		out := Isolate(EscapeDisplay(id))
+		out := display.Isolate(display.EscapeDisplay(id))
 		if mark != "" {
 			out += " (" + mark + ")"
 		}

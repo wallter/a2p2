@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"errors"
+	"github.com/wallter/a2p2/internal/display"
 	"maps"
 	"slices"
 	"sort"
@@ -114,7 +115,7 @@ func NewHereNote(label string, earlier int, history string) string {
 	case earlier == 1:
 		many = "1 earlier message is"
 	}
-	return EscapeDisplay(label) + " is new here; " + many + " in " + history + "."
+	return display.EscapeDisplay(label) + " is new here; " + many + " in " + history + "."
 }
 
 func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts) (InboxView, error) {

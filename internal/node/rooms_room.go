@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"github.com/wallter/a2p2/internal/display"
 	"slices"
 	"time"
 
@@ -40,7 +41,7 @@ func remoteLabelProblem(label string) string {
 	if reservedLocal(label) {
 		return "its label reads as " + LocalLabel + ", the name of this machine's own room"
 	}
-	if DisplayHidden(label) {
+	if display.DisplayHidden(label) {
 		return "its label holds a control, direction or invisible character"
 	}
 	return ""

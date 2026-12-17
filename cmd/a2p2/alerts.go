@@ -5,6 +5,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -43,9 +44,9 @@ func printAlert(w io.Writer, a localapi.Alert) {
 
 		switch {
 		case a.Node != "":
-			fmt.Fprintf(w, "Networking\n  %s\n  a2p2 status shows each machine's transport; a2p2 net check tries them now\n", node.EscapeDisplay(a.Text))
+			fmt.Fprintf(w, "Networking\n  %s\n  a2p2 status shows each machine's transport; a2p2 net check tries them now\n", display.EscapeDisplay(a.Text))
 		case a.ID != "":
-			fmt.Fprintf(w, "Networking\n  %s\n  If you did not take this decision, run a2p2 net on --outbound-only (or a2p2 net off) at a terminal\n", node.EscapeDisplay(a.Text))
+			fmt.Fprintf(w, "Networking\n  %s\n  If you did not take this decision, run a2p2 net on --outbound-only (or a2p2 net off) at a terminal\n", display.EscapeDisplay(a.Text))
 		default:
 			fmt.Fprintf(w, "Networking\n  %s\n  Choose another address with a2p2 net on ADDR, or run a2p2 net off\n", a.Text)
 		}

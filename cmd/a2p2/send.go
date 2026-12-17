@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
@@ -195,8 +196,8 @@ func amended(replaces, text string) {
 	switch {
 	case replaces == "":
 	case strings.TrimSpace(text) == "":
-		fmt.Fprintln(os.Stderr, "withdrew "+node.EscapeDisplay(replaces))
+		fmt.Fprintln(os.Stderr, "withdrew "+display.EscapeDisplay(replaces))
 	default:
-		fmt.Fprintln(os.Stderr, "replaced the text of "+node.EscapeDisplay(replaces))
+		fmt.Fprintln(os.Stderr, "replaced the text of "+display.EscapeDisplay(replaces))
 	}
 }

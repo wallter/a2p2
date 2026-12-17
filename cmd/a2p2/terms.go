@@ -5,6 +5,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
@@ -13,8 +14,8 @@ import (
 func approvalText(text, indent string) string {
 	var b, after strings.Builder
 	n := 0
-	for _, p := range node.Isolated(text) {
-		if !p.Isolated || !node.RightToLeft(p.Text) {
+	for _, p := range display.Isolated(text) {
+		if !p.Isolated || !display.RightToLeft(p.Text) {
 			b.WriteString(p.Text)
 			continue
 		}
@@ -56,25 +57,25 @@ func nameNote(q localapi.Request) string {
 
 func printSendTerms(w io.Writer, q localapi.Request) {
 
-	fmt.Fprintf(w, "  agent     %s\n", node.EscapeDisplay(q.Agent))
-	fmt.Fprintf(w, "  room      %s (%s)\n", node.EscapeDisplay(q.RoomLabel), q.Room)
+	fmt.Fprintf(w, "  agent     %s\n", display.EscapeDisplay(q.Agent))
+	fmt.Fprintf(w, "  room      %s (%s)\n", display.EscapeDisplay(q.RoomLabel), q.Room)
 	switch {
 	case len(q.To) == 1 && q.To[0] == node.Everyone:
 		fmt.Fprintf(w, "  to        everyone in the room (%d members)\n", q.Members)
 	case len(q.To) > 0:
 		fmt.Fprintf(w, "  to        %s\n", escapeAll(q.To, ", "))
 	case q.ReplyTo != "" && q.ReplyAuthor != "":
-		fmt.Fprintf(w, "  to        %s, the author of message %s\n", node.EscapeDisplay(q.ReplyAuthor), node.EscapeDisplay(q.ReplyTo))
+		fmt.Fprintf(w, "  to        %s, the author of message %s\n", display.EscapeDisplay(q.ReplyAuthor), display.EscapeDisplay(q.ReplyTo))
 	case q.ReplyTo != "":
-		fmt.Fprintf(w, "  to        the author of message %s\n", node.EscapeDisplay(q.ReplyTo))
+		fmt.Fprintf(w, "  to        the author of message %s\n", display.EscapeDisplay(q.ReplyTo))
 	}
 	if q.ReplyTo != "" {
-		fmt.Fprintf(w, "  reply to  %s\n", node.EscapeDisplay(q.ReplyTo))
+		fmt.Fprintf(w, "  reply to  %s\n", display.EscapeDisplay(q.ReplyTo))
 	}
 	if q.Replaces != nil {
-		fmt.Fprintf(w, "  replaces  %s: \"%s\"\n", node.EscapeDisplay(q.Replaces.ID), q.Replaces.Line)
+		fmt.Fprintf(w, "  replaces  %s: \"%s\"\n", display.EscapeDisplay(q.Replaces.ID), q.Replaces.Line)
 		if q.Replaces.Version != "" {
-			fmt.Fprintf(w, "            its version %s\n", node.EscapeDisplay(q.Replaces.Version))
+			fmt.Fprintf(w, "            its version %s\n", display.EscapeDisplay(q.Replaces.Version))
 		}
 		fmt.Fprintln(w, "            the replacement keeps its recipients and has only the files listed here")
 	}
