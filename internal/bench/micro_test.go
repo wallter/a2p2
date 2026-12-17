@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -190,7 +189,7 @@ func BenchmarkFsync(b *testing.B) {
 					b.Fatal(err)
 				}
 				if how == "fsync" {
-					err = syscall.Fsync(int(f.Fd()))
+					err = fsyncRaw(f)
 				} else {
 					err = f.Sync()
 				}
