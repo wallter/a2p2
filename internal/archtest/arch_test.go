@@ -114,6 +114,13 @@ func checkImportDAG(pkgs []listPkg) []string {
 			continue
 		}
 		for _, imp := range p.Imports {
+			if rel == "internal/display" {
+				if strings.HasPrefix(imp, modulePath+"/") {
+					errs = append(errs, fmt.Sprintf(
+						"[ARCH: layer-dag] %s imports %s. Why: internal/display is a pure stdlib leaf package with zero internal dependencies. Fix: keep display escaping independent of internal packages.",
+						rel, imp))
+				}
+			}
 			if rel == "internal/core" {
 				if strings.HasPrefix(imp, modulePath+"/") {
 					errs = append(errs, fmt.Sprintf(

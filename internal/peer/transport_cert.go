@@ -18,7 +18,7 @@ import (
 	"unicode"
 
 	"github.com/wallter/a2p2/internal/core"
-	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/display"
 )
 
 // ---- certificates ----
@@ -111,7 +111,7 @@ func issuerText(c *x509.Certificate) string {
 	if more {
 		s += "..."
 	}
-	return node.EscapeDisplay(s)
+	return display.EscapeDisplay(s)
 }
 
 // certNode checks that the peer presented exactly one self-signed

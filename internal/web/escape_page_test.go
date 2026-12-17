@@ -91,7 +91,7 @@ type escapeCase struct {
 
 func escapeCases(t *testing.T) []escapeCase {
 	t.Helper()
-	b, err := os.ReadFile("../node/testdata/escape_cases.json")
+	b, err := os.ReadFile("../display/testdata/escape_cases.json")
 	if err != nil {
 		t.Fatal(err)
 	}

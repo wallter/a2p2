@@ -1,4 +1,4 @@
-package node
+package display
 
 import (
 	"testing"
