@@ -49,7 +49,7 @@ type server struct {
 func Handler(s *node.Surface, ss *Sessions) http.Handler {
 	sv := &server{s, ss}
 	mux := http.NewServeMux()
-	for path, file := range map[string]string{"/": "index.html", "/app.js": "app.js", "/workspace.js": "workspace.js", "/mark.svg": "mark.svg", "/markdown.js": "markdown.js", "/style.css": "style.css"} {
+	for path, file := range map[string]string{"/": "index.html", "/escape.js": "escape.js", "/app.js": "app.js", "/workspace.js": "workspace.js", "/mark.svg": "mark.svg", "/markdown.js": "markdown.js", "/style.css": "style.css"} {
 		mux.HandleFunc("GET "+path, sv.static(file))
 	}
 	// No icon: answered empty, so the browser logs no missing file (an

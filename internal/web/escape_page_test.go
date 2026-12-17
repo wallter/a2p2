@@ -23,7 +23,7 @@ import (
 // (static/app.js) are node's tables, range for range. This runs without
 // node; the page test below also compares the functions' output.
 func TestThePageEscapesTheSameCharactersAsTheDaemon(t *testing.T) {
-	src, err := os.ReadFile("static/app.js")
+	src, err := os.ReadFile("static/escape.js")
 	if err != nil {
 		t.Fatal(err)
 	}

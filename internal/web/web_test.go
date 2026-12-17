@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -247,7 +248,7 @@ func (e *env) roomState(t *testing.T, room string) pageState {
 
 func TestStaticAssetsAndHeaders(t *testing.T) {
 	e := setup(t)
-	for _, p := range []string{"/", "/app.js", "/workspace.js", "/mark.svg", "/markdown.js", "/style.css"} {
+	for _, p := range []string{"/", "/escape.js", "/app.js", "/workspace.js", "/mark.svg", "/markdown.js", "/style.css"} {
 		resp, err := http.Get(e.srv.URL + p)
 		if err != nil {
 			t.Fatal(err)
@@ -392,8 +393,23 @@ func TestHostileStringsAreInert(t *testing.T) {
 }
 
 func TestNoUnsafeDOMSinks(t *testing.T) {
-	for _, f := range []string{"static/app.js", "static/workspace.js", "static/index.html"} {
-		b, _ := assets.ReadFile(f)
+	jsFiles, err := fs.Glob(assets, "static/*.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	htmlFiles, err := fs.Glob(assets, "static/*.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := append(jsFiles, htmlFiles...)
+	if len(files) < 5 {
+		t.Fatalf("expected at least 5 static JS/HTML assets, got %v", files)
+	}
+	for _, f := range files {
+		b, err := assets.ReadFile(f)
+		if err != nil {
+			t.Fatalf("read %s: %v", f, err)
+		}
 		s := strings.ToLower(string(b))
 		for _, bad := range []string{"innerhtml", "outerhtml", "insertadjacenthtml", "document.write", "eval(", "new function", " onclick", " onerror", " onload", "javascript:"} {
 			if strings.Contains(s, bad) {
