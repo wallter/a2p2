@@ -104,7 +104,7 @@ func netCmd(c *cmd, args []string) error {
 			return netApplied(c, cl, res)
 		}
 	}
-	if !terminal() {
+	if asAgent() {
 		words := append([]string{"a2p2", "net"}, rest...)
 		if *outbound {
 			words = append(words, "--outbound-only")

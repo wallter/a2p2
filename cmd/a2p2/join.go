@@ -34,7 +34,7 @@ func join(c *cmd, args []string) error {
 	}
 	if token == "" || token == "-" {
 		prompt := ""
-		if terminal() {
+		if !asAgent() {
 			prompt = "Paste the full invite starting with a2p2: "
 		}
 		token = ask(prompt)
@@ -68,7 +68,7 @@ func join(c *cmd, args []string) error {
 	if pv.Member {
 		fmt.Fprintln(os.Stderr, "This machine is a member already: approving fetches the room's log and changes nothing.")
 	}
-	if !terminal() {
+	if asAgent() {
 		return errors.New("only a person can do this, at a terminal; ask yours to run: a2p2 join, and paste the invite " +
 			"(an invite is a secret: pasted, it stays out of the shell's history)")
 	}

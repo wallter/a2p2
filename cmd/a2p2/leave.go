@@ -19,7 +19,7 @@ import (
 // label typed, so a room that appears under that label while the prompt
 // waits is not the one left.
 func leave(c *cmd, room string) error {
-	if !terminal() {
+	if asAgent() {
 		return personNeeded("a2p2", "room", "leave", room)
 	}
 	cl, err := c.client()

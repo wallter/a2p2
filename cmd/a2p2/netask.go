@@ -50,7 +50,7 @@ func needNet(c *cmd, cl *localapi.Client) error {
 	if err := cl.Call(c.ctx, "status", localapi.StatusReq{}, &st); err != nil {
 		return err
 	}
-	if st.Network.State != node.NetworkOff || !terminal() {
+	if st.Network.State != node.NetworkOff || asAgent() {
 		return nil
 	}
 	if err := daemon.CheckHome(c.home); err != nil && !errors.Is(err, os.ErrNotExist) {

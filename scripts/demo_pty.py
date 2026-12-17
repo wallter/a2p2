@@ -15,12 +15,29 @@ import pty
 import select
 import sys
 
+# Harness agent-shell variables (kept in sync with agentShells in
+# cmd/a2p2/person.go by TestDemoPTYClearsEveryAgentShellVar): demo_pty plays
+# the person at a terminal, so agent-shell markers inherited from a developer
+# or CI agent session must be cleared before invoking a2p2.
+AGENT_SHELL_VARS = (
+    "CLAUDECODE",
+    "CLAUDE_CODE_ENTRYPOINT",
+    "CODEX_THREAD_ID",
+    "CODEX_SANDBOX",
+    "GEMINI_CLI",
+    "OPENCODE",
+    "CURSOR_AGENT",
+    "AI_AGENT",
+)
+
 if len(sys.argv) < 3:
     sys.exit("usage: demo_pty.py ANSWER COMMAND [ARG...]")
 answer, cmd = sys.argv[1], sys.argv[2:]
 
 pid, fd = pty.fork()
 if pid == 0:
+    for var in AGENT_SHELL_VARS:
+        os.environ.pop(var, None)
     try:
         os.execvp(cmd[0], cmd)
     except OSError as e:

@@ -21,7 +21,7 @@ func confirm(c *cmd, args []string) error {
 	}
 	var qs localapi.RequestsResp
 	id := c.fs.Arg(0)
-	if id == "" && terminal() && !*c.json {
+	if id == "" && !asAgent() && !*c.json {
 		// One request waits and a person is here: ask about it right away.
 		if err := c.call("requests", localapi.Empty{}, &qs, nil); err != nil {
 			return err
@@ -44,7 +44,7 @@ func confirm(c *cmd, args []string) error {
 			}
 		})
 	}
-	if !terminal() {
+	if asAgent() {
 		words := []string{"a2p2", "confirm", id}
 		if *decline {
 			words = append(words, "--decline")

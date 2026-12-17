@@ -36,9 +36,12 @@ var getenv = os.Getenv
 // run). AI_AGENT is a name other harnesses also set.
 var agentShells = []struct{ env, harness string }{
 	{"CLAUDECODE", "claude"},
+	{"CLAUDE_CODE_ENTRYPOINT", "claude"},
 	{"CODEX_THREAD_ID", "codex"},
 	{"CODEX_SANDBOX", "codex"},
 	{"GEMINI_CLI", "gemini"},
+	{"OPENCODE", "opencode"},
+	{"CURSOR_AGENT", "cursor"},
 	{"AI_AGENT", "agent"},
 }
 

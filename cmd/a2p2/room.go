@@ -149,8 +149,8 @@ func roomWith(c *cmd, args []string, invite bool) error {
 		if len(rest) == 3 {
 			// Changing it is a person's decision: asked at a terminal, as
 			// confirm and net are; reading it needs none.
-			if !terminal() {
-				return errors.New("run this room files command in a terminal to change the setting")
+			if asAgent() {
+				return personNeeded("a2p2", "room", "files", rest[1], rest[2])
 			}
 			what := rest[2]
 			if _, ok := filesModeWords[what]; !ok {

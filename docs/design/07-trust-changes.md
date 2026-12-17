@@ -126,11 +126,14 @@ set on bypassing it can; an OS-separated approver may come later.
 **The CLI and the person's identity.** Without `--as` the CLI acts as
 `human@<own id>`, the id other members and agents take for the person.
 An explicitly empty `--as` is refused. In a shell whose environment shows
-a harness's agent (`CLAUDECODE`, `CODEX_THREAD_ID`, `CODEX_SANDBOX`,
-`GEMINI_CLI`, `AI_AGENT`) it acts as that agent, `<harness>-<directory>`
+a harness's agent (`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_THREAD_ID`,
+`CODEX_SANDBOX`, `GEMINI_CLI`, `OPENCODE`, `CURSOR_AGENT`, `AI_AGENT`) it acts
+as that agent, `<harness>-<directory>`
 as its MCP tools would in the same directory under the default label
 (or under `A2P2_NAME` when the shell has it), and says on stderr which
-id it used. Elsewhere `send`, `ack` and an `inbox` that marks
+id it used. Person-only decisions (`confirm`, `net`, `join`, `room files`,
+`room leave`, `allow`, and `needNet`'s prompt) refuse in an agent's shell even
+when stdin is a pseudo-terminal. Elsewhere `send`, `ack` and an `inbox` that marks
 entries seen act as the person only with stdin or stderr a terminal; `inbox
 --peek`, `--thread`, `history` and `fetch` need no terminal. `a2p2 ui`,
 whose address carries a one-time code that opens the page as the person, is refused in an agent's shell

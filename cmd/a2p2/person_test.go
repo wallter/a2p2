@@ -576,3 +576,84 @@ func TestNetOnListsTheConfiguredAdvertisedAddressesBeforeTheYes(t *testing.T) {
 		t.Fatalf("net on: %q %v", serr, err)
 	}
 }
+
+// An agent running inside a pseudo-terminal still runs in an agent's shell, so
+// person-only decisions (confirm, net, room files, room leave, join, and
+// needNet's prompt) refuse even when stdin is a terminal.
+func TestAgentShellCannotRunPersonOnlyCommandsEvenAtATerminal(t *testing.T) {
+	d := newDaemonForCLI(t)
+	for _, env := range []string{"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_THREAD_ID", "GEMINI_CLI", "OPENCODE", "CURSOR_AGENT", "AI_AGENT"} {
+		inShell(t, map[string]string{env: "1"})
+		for _, args := range [][]string{
+			{"confirm", "req-1"},
+			{"net", "on"},
+			{"net", "on", "--outbound-only"},
+			{"net", "off"},
+			{"room", "files", "team", "keep"},
+			{"room", "leave", "team"},
+		} {
+			_, serr, err := d.run(t, true, "yes\n", args[0], args[1:]...)
+			if err == nil || !strings.Contains(err.Error(), "only a person can do this, at a terminal") {
+				t.Fatalf("%s a2p2 %v at a terminal: err=%v stderr=%q", env, args, err, serr)
+			}
+		}
+		// needNet must not prompt to turn networking on in an agent shell,
+		// even at a terminal; the daemon refuses the invite instead.
+		_, serr, err := d.run(t, true, "yes\n", "room", "invite", "team")
+		if err == nil || strings.Contains(serr, "Turn networking on?") {
+			t.Fatalf("%s room invite prompted for networking: err=%v stderr=%q", env, err, serr)
+		}
+	}
+	// Bare `a2p2 confirm` with one pending request must list rather than prompt
+	// to decide when run in an agent's shell at a terminal.
+	inShell(t, map[string]string{"CLAUDECODE": "1"})
+	dReq := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/v2/requests" {
+				_ = json.NewEncoder(w).Encode(localapi.RequestsResp{Requests: []localapi.Request{{ID: "req-1", Room: "team", Kind: "member"}}})
+				return
+			}
+			if r.URL.Path == "/v2/confirm" {
+				t.Errorf("confirm endpoint called from an agent's shell")
+			}
+			h.ServeHTTP(w, r)
+		})
+	})
+	out, serr, err := dReq.run(t, true, "yes\n", "confirm")
+	if err != nil || !strings.Contains(out, "req-1") || strings.Contains(serr, "Approve request") {
+		t.Fatalf("bare confirm in agent shell at terminal: out=%q serr=%q err=%v", out, serr, err)
+	}
+	// join must preview and refuse accepting in an agent's shell at a terminal.
+	dJoin := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/v2/room/join":
+				_ = json.NewEncoder(w).Encode(localapi.PreviewResp{Preview: "p1", Room: localapi.JoinRoom{ID: "r1", Label: "team"}})
+				return
+			case "/v2/room/accept":
+				t.Errorf("room/accept endpoint called from an agent's shell")
+			}
+			h.ServeHTTP(w, r)
+		})
+	})
+	_, serr, err = dJoin.run(t, true, "yes\n", "join", someInvite(t))
+	if err == nil || !strings.Contains(err.Error(), "only a person can do this, at a terminal") || strings.Contains(serr, "Join on these terms?") {
+		t.Fatalf("join in agent shell at terminal: serr=%q err=%v", serr, err)
+	}
+	if st, err := d.s.Status(context.Background()); err != nil || st.Decided.Request != "" {
+		t.Fatalf("agent shell changed networking state: %+v %v", st.Decided, err)
+	}
+}
+
+func TestDemoPTYClearsEveryAgentShellVar(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "scripts", "demo_pty.py"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	for _, a := range agentShells {
+		if !strings.Contains(src, `"`+a.env+`"`) {
+			t.Errorf("scripts/demo_pty.py does not clear agentShells variable %q", a.env)
+		}
+	}
+}
