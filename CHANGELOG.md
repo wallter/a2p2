@@ -8,6 +8,64 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-16
+
+**Upgrade every machine in each shared room.** v0.8.1 hardens membership
+resolution, per-author head limits, and local security boundaries. The wire
+version stays at 3, and the database schema migrates in place from version 25
+to version 26 (`streams.linked`). Back up your stopped home (`~/.a2p2` or
+`A2P2_HOME`) before upgrading if you may need to roll back: v0.8.0 refuses a
+schema 26 database. If an upgraded room's stored membership log resolves
+differently on replay, the daemon sets that room aside (quarantine); leave it
+and rejoin with a new invite.
+
+### Security & protocol hardening
+
+- **Membership fork-vote resolution.** A removal vote whose role rests on a
+  forked branch counts only within that branch, and a lone-grant scan stops
+  at the vote rather than reaching behind the fork.
+- **Per-author head bound (D155, schema 26).** Receivers refuse records that
+  would leave an author with more than 16 unlinked stream heads in a room
+  (`too_many_heads`, PROTOCOL P7b), matching the 16-head admission frontier
+  limit. A batch carrying a branch and its merge is evaluated together, and
+  `streams.linked` (migrated cleanly from schema 25 to 26) keeps placement
+  checks O(1).
+- **Log signer & held-invalid bounds.** Keys never named in an admin grant
+  can no longer sign kept log entries, and held invalid entries can no longer
+  bypass the 256-invalid bound.
+- **Person-only CLI guard at pseudo-terminals.** `confirm`, `net`, `join`,
+  `room files`, `room leave`, and `needNet`'s prompt now enforce the
+  agent-shell guard even when stdin is a PTY, and `agentShells` recognizes
+  `CLAUDE_CODE_ENTRYPOINT`, `OPENCODE`, and `CURSOR_AGENT`.
+- **Full-file streaming secret screening & hard-link refusal (D154).** Unasked
+  file sends now stream-scan the entire staged file (64 KiB chunks with
+  128-byte overlap) instead of only the first 4 KiB, expand credential,
+  dotenv, Terraform state, case-insensitive key header, and token-prefix
+  detection, list every flagged filename in the request warning, and refuse
+  auto-sending newly staged hard-linked files (`Links > 1`).
+- **Harness installer, backup, and Pi skill hardening.** `.a2p2.bak` and
+  `.a2p2.new` use `Lstat` and `O_CREATE|O_EXCL` (refusing symlinks),
+  uninstall directory cleanup is restricted strictly to empty ancestor
+  directories of the edited config file and keeps `.a2p2.new` until removal
+  succeeds, `A2P2_HOME` permissions are checked on install writes without
+  wedging `uninstall` or `doctor`, mismatched install-record paths skip
+  put-back cleanly, JSON priors are validated, and the Pi skill upgrades to a
+  64-bit heredoc delimiter nonce and `basename -- "$PWD"`.
+- **Local, web, peer, installer, and release hardening (D154).** Cap loopback
+  UI TCP connections (`uiMaxConns = 64`, forwarding `CloseWrite`), set
+  `IdleTimeout` (60 s) and `MaxHeaderBytes` (16 KiB) on local servers, bound
+  local API JSON body reads (`localReadTimeout = 15 s`, `Connection: close`
+  on decode error), bound `/api/file` streaming writes (`5 min` + context
+  cancellation), rate-limit foreign-UID refusal warnings, tighten Web CSP
+  (`object-src`, `base-uri`, `form-action` set to `'none'`), reject setting
+  `mode` and `ask` together on `/api/room-files`, bidi-isolate `SentAlone`
+  labels, disable client TLS session tickets, cap peer HTTP/2 concurrent
+  streams at 64, harden `install.ps1` (explicit TLS 1.2/1.3, `New-PrivateDir`
+  temp directory, UNC/reparse rejection), expand `ci.yml` PR path triggers,
+  add `A2P2_REQUIRE_PRIVATE_PATTERNS=1` fail-closed mode to
+  `scripts/public-check.sh`, and document hardened hub systemd/proxy/backup
+  practices.
+
 ## [0.8.0] - 2026-12-16
 
 **Using v0.7.0? Keep your binary and its entire home before installing.**
