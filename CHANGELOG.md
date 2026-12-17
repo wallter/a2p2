@@ -8,6 +8,18 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Changed
+
+- **`a2p2 room` CLI flags.** `--history`, `--member`, and `--admin` are now
+  registered only on `a2p2 invite`, instead of being advertised on
+  `a2p2 room --help` and silently ignored on `room list`/`create`/`files`/`leave`.
+
+### Fixed
+
+- **SQLite row-iterator error checks.** Added `internal/store/sqlhelp.go` and
+  fixed six `rows.Next()` loops in `internal/store` that closed rows without
+  checking `rows.Err()`.
+
 ## [0.8.1] - 2026-12-16
 
 **Upgrade every machine in each shared room.** v0.8.1 hardens membership
