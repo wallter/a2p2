@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -98,7 +99,7 @@ func (s *Store) WriteWithFiles(ctx context.Context, now time.Time, sf SendFiles,
 		}
 
 		wrote = append(wrote, s.willPut(sf.Room, f.SHA384, f.Size))
-		if err := s.copyApproved(sf.Room, stageRel(sf.Request, f.N), f.SHA384, f.Size); err != nil {
+		if err := s.copyApproved(sf.Room, sf.Request, f.N, f.SHA384, f.Size); err != nil {
 			return failed(err)
 		}
 	}
@@ -214,8 +215,8 @@ func (s *Store) unpublish(ctx context.Context, room string, ps []putPath, now ti
 
 var ErrStagingChanged = &FileError{Op: "read", Code: "changed"}
 
-func (s *Store) copyApproved(room, rel, sha string, size int64) error {
-	in, err := os.OpenFile(s.abs(rel), os.O_RDONLY|oNoFollow, 0)
+func (s *Store) copyApproved(room, req string, idx int, sha string, size int64) error {
+	in, err := s.openStoreLeaf(false, os.O_RDONLY, 0, "blobs", ".staging", req, strconv.Itoa(idx))
 	if err != nil {
 		return ErrStagingChanged
 	}
@@ -248,7 +249,7 @@ func (s *Store) copyApproved(room, rel, sha string, size int64) error {
 
 func (s *Store) putBlob(room, sha string, write func(io.Writer) error) error {
 	dst := s.blobPath(room, sha)
-	if blobVerified(dst, sha, -1) {
+	if s.blobVerified(room, sha, -1) {
 		return nil
 	}
 	tmp := filepath.Join(filepath.Dir(dst), tmpName())

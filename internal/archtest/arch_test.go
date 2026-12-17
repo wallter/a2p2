@@ -828,3 +828,124 @@ func bad() { _, _ = store.OpenTest("/tmp/x.db") }`),
 		t.Fatalf("negative OpenTest check expected 1 violation, got %d: %v", len(neg), neg)
 	}
 }
+
+func hasFlagIdent(expr ast.Expr, names ...string) bool {
+	found := false
+	ast.Inspect(expr, func(n ast.Node) bool {
+		if found {
+			return false
+		}
+		switch v := n.(type) {
+		case *ast.Ident:
+			for _, name := range names {
+				if v.Name == name {
+					found = true
+					return false
+				}
+			}
+		case *ast.SelectorExpr:
+			for _, name := range names {
+				if v.Sel.Name == name {
+					found = true
+					return false
+				}
+			}
+		}
+		return true
+	})
+	return found
+}
+
+func checkStoreNoUnsafeOpen(files []parsedFile, checkAllowlist bool) []string {
+	var errs []string
+	allow := map[string]string{
+		"internal/store/files_unix.go:syncDir":   "fsyncs a verified directory path",
+		"internal/store/store.go:isA2P2Database": "reads the 16-byte SQLite header of a candidate database path",
+		"internal/store/store.go:readSchema":     "reads the 100-byte SQLite header after Lstat regular-file check on the database path",
+		"internal/store/files.go:fileSHA384":     "hashes an existing agent copy path opened with oNoFollow|oNonBlock and regular-file check",
+	}
+	usedAllow := map[string]bool{}
+	for _, pf := range files {
+		if !strings.HasPrefix(pf.rel, "internal/store/") {
+			continue
+		}
+		for _, decl := range pf.file.Decls {
+			fd, ok := decl.(*ast.FuncDecl)
+			if !ok || fd.Body == nil {
+				continue
+			}
+			ast.Inspect(fd.Body, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok || len(call.Args) == 0 {
+					return true
+				}
+				sel, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				id, ok := sel.X.(*ast.Ident)
+				if !ok {
+					return true
+				}
+				if id.Name != "os" {
+					if sel.Sel.Name == "OpenFile" && len(call.Args) >= 2 && hasFlagIdent(call.Args[1], "oNoFollow") {
+						pos := pf.fset.Position(call.Pos())
+						errs = append(errs, fmt.Sprintf(
+							"[ARCH: store-root-nofollow-noop] %s:%d (%s) calls %s.OpenFile with oNoFollow. Why: os.Root.OpenFile retries intra-root symlinks even with O_NOFOLLOW. Fix: call openLeafNoFollow(root, ...) instead.",
+							pf.rel, pos.Line, fd.Name.Name, id.Name))
+					}
+					return true
+				}
+				if sel.Sel.Name != "Open" && sel.Sel.Name != "OpenFile" {
+					return true
+				}
+				if sel.Sel.Name == "OpenFile" && len(call.Args) >= 2 &&
+					hasFlagIdent(call.Args[1], "O_CREATE") && hasFlagIdent(call.Args[1], "O_EXCL") {
+					return true
+				}
+				key := pf.rel + ":" + fd.Name.Name
+				if why, ok := allow[key]; ok && why != "" {
+					usedAllow[key] = true
+					return true
+				}
+				pos := pf.fset.Position(call.Pos())
+				errs = append(errs, fmt.Sprintf(
+					"[ARCH: store-no-unsafe-open] %s:%d (%s) calls os.%s without exclusive create (O_CREATE|O_EXCL). Why: direct path opens follow symlinks (including parent-dir and relative sibling links) or block on FIFOs. Fix: use s.openStoreLeaf(...) or openLeafNoFollow(...).",
+					pf.rel, pos.Line, fd.Name.Name, sel.Sel.Name))
+				return true
+			})
+		}
+	}
+	if checkAllowlist {
+		for k := range allow {
+			if !usedAllow[k] {
+				errs = append(errs, fmt.Sprintf("[ARCH: stale-allowlist] store open allowlist entry %q no longer matches any call. Fix: remove it from internal/archtest/arch_test.go.", k))
+			}
+		}
+	}
+	return errs
+}
+
+func TestStoreDoesNotOpenWithoutNoFollow(t *testing.T) {
+	files := walkProdGo(t, repoRoot(t), "internal/store")
+	for _, msg := range checkStoreNoUnsafeOpen(files, true) {
+		t.Error(msg)
+	}
+	neg := checkStoreNoUnsafeOpen([]parsedFile{
+		parseSnippet(t, "internal/store/bad.go", `package store
+import "os"
+func (s *Store) Bad(root *os.Root) {
+	_, _ = os.Open(s.abs("x"))
+	_, _ = os.Open(s.blobPath("r", "h"))
+	p := s.abs("part")
+	_, _ = os.OpenFile(p, os.O_RDWR|os.O_CREATE, 0o600)
+	_, _ = os.OpenFile(p, os.O_RDONLY|oNoFollow, 0)
+	_, _ = os.OpenFile(p, os.O_RDONLY|os.O_EXCL, 0)
+	_, _ = root.OpenFile("x", os.O_RDONLY|oNoFollow, 0)
+	_, _ = os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+}`),
+	}, false)
+	if len(neg) != 6 {
+		t.Fatalf("negative store unsafe-open check expected 6 violations, got %d: %v", len(neg), neg)
+	}
+}

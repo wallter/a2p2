@@ -103,7 +103,7 @@ func (s *Store) reconcileCopies(ctx context.Context) error {
 			default:
 				id, err := identOf(root, name)
 				switch {
-				case errors.Is(err, fs.ErrNotExist), errors.Is(err, ErrBadPath):
+				case errors.Is(err, fs.ErrNotExist), errors.Is(err, ErrBadPath), errors.Is(err, ErrNotRegular):
 					drop = true
 				case err == nil && id != c.ident:
 					drop = true

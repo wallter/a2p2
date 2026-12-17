@@ -58,11 +58,7 @@ func (s *Store) OpenPart(p FilePart, have int64) (*os.File, error) {
 	if !checkIDs(p.Room, p.Msg, p.SHA384) || have < 0 || have > p.Size {
 		return nil, ErrBadPath
 	}
-	path := s.abs(partRel(p.Room, p.Msg, p.SHA384))
-	if err := s.mkdirSynced(filepath.Dir(path)); err != nil {
-		return nil, err
-	}
-	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+	f, err := s.openStoreLeaf(true, os.O_RDWR|os.O_CREATE, 0o600, "blobs", p.Room, "part", p.Msg, p.SHA384)
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +97,7 @@ func (s *Store) PartBytes(p FilePart, max int64) ([]byte, error) {
 	if !checkIDs(p.Room, p.Msg, p.SHA384) {
 		return nil, ErrBadPath
 	}
-	f, err := os.Open(s.abs(partRel(p.Room, p.Msg, p.SHA384)))
+	f, err := s.openStoreLeaf(false, os.O_RDONLY, 0, "blobs", p.Room, "part", p.Msg, p.SHA384)
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +109,7 @@ func (s *Store) PartSHA384(p FilePart) (string, error) {
 	if !checkIDs(p.Room, p.Msg, p.SHA384) {
 		return "", ErrBadPath
 	}
-	f, err := os.Open(s.abs(partRel(p.Room, p.Msg, p.SHA384)))
+	f, err := s.openStoreLeaf(false, os.O_RDONLY, 0, "blobs", p.Room, "part", p.Msg, p.SHA384)
 	if err != nil {
 		return "", err
 	}
@@ -162,7 +158,7 @@ func (s *Store) CommitPart(ctx context.Context, p FilePart, how string, items *c
 			return ErrNotFound
 		}
 
-		if blobVerified(blob, p.SHA384, p.Size) {
+		if s.blobVerified(p.Room, p.SHA384, p.Size) {
 			if err := os.Remove(part); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return fileErr("write", err)
 			}

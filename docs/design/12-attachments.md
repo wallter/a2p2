@@ -229,6 +229,12 @@ against; formats are in
    in the sender’s inbox until confirmed. An automatic send already
    returned its result. The person can review the 50 newest undismissed
    automatic sends and dismiss them independently.
+
+   Reopening any part, held blob or staged file walks the store root
+   component by component without descending symbolic links and opens the
+   leaf without following links or blocking on non-regular files (such as
+   FIFOs), so a link or FIFO planted in place of a part, blob or staged
+   file goes unread and untouched.
 9. **Bounds and cleanup [F7, F10].** At most 8 files per record, 256 MiB
    per file, 1 GiB of held, partial, staged and copied bytes per room and 4
    GiB per machine. A reference over a limit is refused before anything is

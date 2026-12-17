@@ -96,8 +96,20 @@ func (s *Store) openDir(create bool, parts ...string) (*os.Root, error) {
 	return cur, nil
 }
 
-func blobVerified(path, sha string, size int64) bool {
-	f, err := os.OpenFile(path, os.O_RDONLY|oNoFollow, 0)
+func (s *Store) openStoreLeaf(create bool, flags int, perm fs.FileMode, parts ...string) (*os.File, error) {
+	if len(parts) < 2 {
+		return nil, ErrBadPath
+	}
+	root, err := s.openDir(create, parts[:len(parts)-1]...)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return openLeafNoFollow(root, parts[len(parts)-1], flags, perm)
+}
+
+func (s *Store) blobVerified(room, sha string, size int64) bool {
+	f, err := s.openStoreLeaf(false, os.O_RDONLY, 0, "blobs", room, sha)
 	if err != nil {
 		return false
 	}
@@ -126,7 +138,7 @@ func handleHash(f *os.File, sha string, size int64) (bool, error) {
 }
 
 func rootHash(root *os.Root, name, sha string) (bool, error) {
-	f, err := root.OpenFile(name, os.O_RDONLY|oNoFollow, 0)
+	f, err := openLeafNoFollow(root, name, os.O_RDONLY, 0)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return false, nil

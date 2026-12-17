@@ -3,7 +3,9 @@
 package store
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"strings"
 	"syscall"
@@ -69,4 +71,28 @@ func handlePath(f *os.File) (string, error) {
 		return `\\` + rest, nil
 	}
 	return strings.TrimPrefix(p, `\\?\`), nil
+}
+
+func openLeafNoFollow(root *os.Root, name string, flags int, perm fs.FileMode) (*os.File, error) {
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) {
+		return nil, ErrBadPath
+	}
+	lst, lerr := root.Lstat(name)
+	if lerr == nil {
+		if lst.Mode()&fs.ModeSymlink != 0 || !lst.Mode().IsRegular() {
+			return nil, ErrNotRegular
+		}
+	} else if !errors.Is(lerr, fs.ErrNotExist) {
+		return nil, lerr
+	}
+	f, err := root.OpenFile(name, flags, perm)
+	if err != nil {
+		return nil, err
+	}
+	st, err := f.Stat()
+	if err != nil || !st.Mode().IsRegular() || (lerr == nil && !os.SameFile(st, lst)) {
+		f.Close()
+		return nil, ErrNotRegular
+	}
+	return f, nil
 }

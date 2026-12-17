@@ -5,9 +5,12 @@ package store
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"strings"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 )
 
 var syncDirFails func(dir string) bool
@@ -81,3 +84,47 @@ func linkCount(f *os.File) int {
 }
 
 func linkTarget(t string) string { return t }
+
+func openLeafNoFollow(root *os.Root, name string, flags int, perm fs.FileMode) (*os.File, error) {
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) {
+		return nil, ErrBadPath
+	}
+	dir, err := root.Open(".")
+	if err != nil {
+		return nil, err
+	}
+	defer dir.Close()
+	raw, err := dir.SyscallConn()
+	if err != nil {
+		return nil, err
+	}
+	var fd int
+	var oerr error
+	if cerr := raw.Control(func(dfd uintptr) {
+		for {
+			fd, oerr = unix.Openat(int(dfd), name, flags|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC|unix.O_NOCTTY, uint32(perm))
+			if !errors.Is(oerr, unix.EINTR) {
+				break
+			}
+		}
+	}); cerr != nil {
+		return nil, cerr
+	}
+	if oerr != nil {
+		if errors.Is(oerr, unix.ELOOP) || errors.Is(oerr, unix.EMLINK) {
+			return nil, ErrNotRegular
+		}
+		return nil, &os.PathError{Op: "open", Path: name, Err: oerr}
+	}
+	f := os.NewFile(uintptr(fd), name)
+	st, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	if !st.Mode().IsRegular() {
+		f.Close()
+		return nil, ErrNotRegular
+	}
+	return f, nil
+}

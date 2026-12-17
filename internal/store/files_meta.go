@@ -122,7 +122,7 @@ func (s *Store) OpenBlob(room, sha string) (*os.File, error) {
 	if !validRoomID(room) || !core.ValidSHA384(sha) {
 		return nil, ErrBadPath
 	}
-	f, err := os.Open(s.blobPath(room, sha))
+	f, err := s.openStoreLeaf(false, os.O_RDONLY, 0, "blobs", room, sha)
 	if err != nil || !s.unverifiedHas(room, sha) {
 		return f, err
 	}

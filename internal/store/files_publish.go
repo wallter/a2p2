@@ -193,18 +193,11 @@ func (l *liveReader) Read(p []byte) (int, error) {
 }
 
 func identOf(root *os.Root, name string) (string, error) {
-	f, err := root.OpenFile(name, os.O_RDONLY|oNoFollow, 0)
+	f, err := openLeafNoFollow(root, name, os.O_RDONLY, 0)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		return "", err
-	}
-	if !st.Mode().IsRegular() {
-		return "", ErrBadPath
-	}
 	return fileIdent(f)
 }
 
@@ -228,12 +221,12 @@ func reusableCopy(tx *sql.Tx, root *os.Root, q CopyReq) (string, bool, error) {
 }
 
 func sameCopy(root *os.Root, name, ident string, size int64, sha string) bool {
-	f, err := root.OpenFile(name, os.O_RDONLY|oNoFollow|oNonBlock, 0)
+	f, err := openLeafNoFollow(root, name, os.O_RDONLY, 0)
 	if err != nil {
 		return false
 	}
 	defer f.Close()
-	if st, err := f.Stat(); err != nil || !st.Mode().IsRegular() || st.Size() != size {
+	if st, err := f.Stat(); err != nil || st.Size() != size {
 		return false
 	}
 	if got, err := fileIdent(f); err != nil || got != ident {

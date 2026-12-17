@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -127,12 +128,12 @@ func (s *Store) CheckStaged(req string, n int, sha string, size int64) error {
 	if !validReqID(req) {
 		return ErrBadPath
 	}
-	p := s.abs(stageRel(req, n))
-	st, err := os.Lstat(p)
-	if err != nil || !st.Mode().IsRegular() || st.Size() != size {
+	f, err := s.openStoreLeaf(false, os.O_RDONLY, 0, "blobs", ".staging", req, strconv.Itoa(n))
+	if err != nil {
 		return ErrBadBytes
 	}
-	if got, err := fileSHA384(p); err != nil || got != sha {
+	defer f.Close()
+	if !handleHashes(f, sha, size) {
 		return ErrBadBytes
 	}
 	return nil
@@ -142,7 +143,7 @@ func (s *Store) StagedHead(req string, n, max int) ([]byte, error) {
 	if !validReqID(req) {
 		return nil, ErrBadPath
 	}
-	f, err := os.Open(s.abs(stageRel(req, n)))
+	f, err := s.openStoreLeaf(false, os.O_RDONLY, 0, "blobs", ".staging", req, strconv.Itoa(n))
 	if err != nil {
 		return nil, fileErr("read", err)
 	}
@@ -154,7 +155,7 @@ func (s *Store) ScanStaged(req string, n, chunkSize, overlap int, match func([]b
 	if !validReqID(req) || chunkSize <= 0 || overlap < 0 {
 		return false, ErrBadPath
 	}
-	f, err := os.Open(s.abs(stageRel(req, n)))
+	f, err := s.openStoreLeaf(false, os.O_RDONLY, 0, "blobs", ".staging", req, strconv.Itoa(n))
 	if err != nil {
 		return false, fileErr("read", err)
 	}

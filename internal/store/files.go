@@ -211,11 +211,15 @@ func (s *Store) mkdirSynced(dir string) error {
 }
 
 func fileSHA384(p string) (string, error) {
-	f, err := os.Open(p)
+	f, err := os.OpenFile(p, os.O_RDONLY|oNoFollow|oNonBlock, 0)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
+	st, err := f.Stat()
+	if err != nil || !st.Mode().IsRegular() {
+		return "", ErrNotRegular
+	}
 	h := sha512.New384()
 	if _, err := io.Copy(h, f); err != nil {
 		return "", err
