@@ -169,6 +169,7 @@ archive.
 | D153 | Let an MCP caller retry a text send across sessions | 2026-12-16 | current | [here](#d153) |
 | D154 | Harden local listener bounds, full-file secret screening, and fail-closed public-check | 2026-12-16 | current | [here](#d154) |
 | D154 | Bound the heads one author may hold in a room | 2026-12-16 | current | [here](#d154) |
+| D155 | Bound the heads one author may hold in a room | 2026-12-16 | current | [here](#d155) |
 
 ## Entries in full
 
@@ -2953,6 +2954,8 @@ schema:
   to `scripts/public-check.sh` so a maintainer or release pipeline can require
   an active private-patterns file instead of skipping when absent.
 ## D154. Bound the heads one author may hold in a room (2026-12-16)
+<a id="d155"></a>
+## D155. Bound the heads one author may hold in a room (2026-12-16)
 
 An admission carries the signer's heads per author, at most 16 for each
 author (PROTOCOL 3). Any member could publish 17 first records with no
@@ -2970,6 +2973,14 @@ honest writer does, never meets the bound. The wire is unchanged.
 Add `streams.linked`, the highest position of a stream that a first record
 of the same author links (migration 25 to 26, filled from the headers
 held), so the count is one indexed query and not a scan of every header.
+
+A page carries a branch before the merge that links it. A record
+refused for the bound would make that merge `link_missing` for ever, so
+when a page has one, the page is placed again without the bound inside the
+same transaction (a savepoint) and kept only if no author is over the
+bound once all of it is placed; otherwise it is placed record by record as
+before. A page the sender cuts between a branch and its merge converges
+on the next round, whose page begins from what is now held.
 
 Declined: leaving removed authors out of `from` (a removed author's
 earlier records would become readable by a machine admitted without

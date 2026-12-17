@@ -104,7 +104,7 @@ existing installation, follow the [upgrade steps](#upgrading) below.
 
 **Before switching from v0.7.0 to v0.8.0**, keep the previous
 binary and its entire home. Version 0.7.0 uses database schema 20. v0.8.0
-can upgrade schema 24 and open schema 25. There is no direct migration
+can upgrade schema 24 and open schemas 25 and 26. There is no direct migration
 from 20. To keep reading existing mail, use v0.7.0 with its original home.
 
 On macOS or Linux, run the following in a fresh directory. The subshell

@@ -46,7 +46,7 @@ P7b is a rule of the receiver and nothing a sender can see or tell apart
 from `link_missing`: the wire is unchanged. It bounds what a grant's `from`
 can have to carry (PROTOCOL 3): a first record that links the heads it
 follows never adds one, so an author that links what it holds never meets
-it. A record refused here is not stored and is offered again on every pull,
+it. Records received together in one page or offer are held to it as a whole: if a record of the batch is refused here, the batch is placed again with the bound off and kept only when no author is over it afterwards, so a merge is stored with the branch it links. A record refused here is not stored and is offered again on every pull,
 like one whose links are missing; the author's later records of that
 stream wait behind it as `not_next`.
 

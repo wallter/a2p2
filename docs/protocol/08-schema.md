@@ -1,4 +1,4 @@
-## 8. Schema: version 25
+## 8. Schema: version 26
 
 Use [`version --schema`](07-local-api-and-cli.md) to compare a home
 with the build's migration range before opening it for writes.
@@ -21,13 +21,15 @@ table, `rooms.joined_at`, `registrations.at`, `room_members.addrs` and
 (`TestAHomeOfVersion24BroughtTo25MatchesANewHomeAndKeepsItsRows` in
 `internal/store`).
 
+The step from 25 to 26 added `streams.linked` and filled it from the `links` of the held first records, grouped once by room, author and target epoch. A home that already held more than 16 heads of an author keeps them (`TestAHomeOfVersion25WithManyHeadsKeepsThemThroughTheStep`).
+
 | Table | Columns | Keys |
 |---|---|---|
 | `rooms` | `id`, `label`, `create_id` (pinned), `gen` int, `left_at` (0: held), `arrivals` int, the counter `log.arrival` is drawn from | `id` |
 | `log` | `room`, `id`, `author`, `seq`, `bytes`, `sig`, `state` (`accepted`, `held`, `refused`, `invalid`: kept for replay, never passed on), `reason` (explanation only), `batch` int, `batch_pos` int, `arrival` int | unique (`room`,`id`); unique (`room`,`batch`,`batch_pos`); index (`room`,`author`,`seq`), not unique, so both branches of a fork fit; (`room`,`arrival`) |
 | `room_members` | `room`, `node`, `member`, `admin`, `admitted`, `name`: the member cache of the log, with rows of machines admitted but not members now, which the reading rules need | (`room`,`node`) |
 | `records` | `room`, `id`, `author`, `epoch`, `seq`, `kind`, `ref`, `parent`, `thread`, `agent`, `created`, `hdr`, `sig`, `body` nullable, `reason` (`live`, `expired`, `withdrawn`, `not_admitted`, `missing`), `effect` (`ok`, `bad_reference`, `unresolved`) | unique (`room`,`id`); unique (`room`,`author`,`epoch`,`seq`); (`room`,`ref`); (`room`,`parent`); (`room`,`thread`); (`room`,`kind`,`created`,`author`,`seq`,`id`) |
-| `streams` | `room`, `author`, `epoch`, `contig`, `known`, `known_at`, `known_from` (the peer whose report set `known`; its later report can lower it). A report makes, or takes over from another peer, at most 32 streams per author and peer that hold nothing here, and a stream that holds nothing is deleted when the peer that set `known` stops reporting it, also by leaving its author out of a whole report, unless another peer's last observed detail reports it: then `known` falls back to that report | (`room`,`author`,`epoch`) |
+| `streams` | `room`, `author`, `epoch`, `contig`, `linked` (the highest position of this stream that a first record of the same author links, 0 if none; the stream is a head while `linked` differs from `contig`, D155), `known`, `known_at`, `known_from` (the peer whose report set `known`; its later report can lower it). A report makes, or takes over from another peer, at most 32 streams per author and peer that hold nothing here, and a stream that holds nothing is deleted when the peer that set `known` stops reporting it, also by leaving its author out of a whole report, unless another peer's last observed detail reports it: then `known` falls back to that report | (`room`,`author`,`epoch`) |
 | `observed` | `room`, `peer`, `author`, `digest`, `detail` json, `at`; the row with an empty `author` holds the peer's last log heads and extra | (`room`,`peer`,`author`) |
 | `forks` | `room`, `author`, `epoch`, `seq`, `id`, `hdr`, `sig` (at most 3 refused records per position, as evidence) | (`room`,`id`) |
 | `peer_addrs` | `node`, `addr`, `source` (`self`, `peer`), `seen_at`, `failed_at`, `fails`, `good`; only for members of a room this machine is in | (`node`,`addr`) |

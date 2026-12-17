@@ -23,13 +23,56 @@ import (
 type placed struct {
 	stored, repaired int
 	blocked          map[streamKey]bool
+	tooManyHeads     bool // a record was refused for the bound of heads
 }
 
 // place checks and places each received record wire (PROTOCOL
 // section 2) inside tx under membership st, counting the refused in *refused.
 // keys are those of the log as staged in tx, so a record whose author's
 // grant arrived in the same exchange verifies.
+//
+// Each record is held to the bound of heads one author may have (PROTOCOL
+// P7b). A page carries a branch before the merge that links it, so when a
+// record is refused for the bound, the page is placed again without the
+// bound and kept only if no author is over it once all of it is placed;
+// otherwise it is placed as before, record by record.
 func (r *Rooms) place(tx *store.Tx, rl *roomLog, st members.State, look func(string) *core.VerifiedEntry,
+	keys core.Keys, wires []json.RawMessage, refused *int, now time.Time) (placed, error) {
+	sp, err := tx.Savepoint()
+	if err != nil {
+		return placed{}, err
+	}
+	before := *refused
+	p, err := r.placeEach(tx, rl, st, look, keys, wires, refused, now)
+	if err != nil || !p.tooManyHeads {
+		return p, errors.Join(err, sp.Release())
+	}
+	for _, deferred := range []bool{true, false} {
+		if err := sp.Rollback(); err != nil {
+			return p, err
+		}
+		if sp, err = tx.Savepoint(); err != nil {
+			return p, err
+		}
+		*refused = before
+		tx.DeferHeads(deferred)
+		p, err = r.placeEach(tx, rl, st, look, keys, wires, refused, now)
+		tx.DeferHeads(false)
+		if err != nil {
+			return p, errors.Join(err, sp.Release())
+		}
+		if !deferred {
+			break
+		}
+		over, err := tx.OverHeads(rl.id)
+		if err != nil || !over {
+			return p, errors.Join(err, sp.Release())
+		}
+	}
+	return p, sp.Release()
+}
+
+func (r *Rooms) placeEach(tx *store.Tx, rl *roomLog, st members.State, look func(string) *core.VerifiedEntry,
 	keys core.Keys, wires []json.RawMessage, refused *int, now time.Time) (placed, error) {
 	p := placed{blocked: map[streamKey]bool{}}
 	for _, w := range wires {
@@ -64,6 +107,10 @@ func (r *Rooms) place(tx *store.Tx, rl *roomLog, st members.State, look func(str
 		case store.OutcomeRepaired:
 			p.repaired++
 		case store.OutcomeHeld:
+		case store.OutcomeTooManyHeads:
+			p.tooManyHeads = true
+			*refused++
+			p.blocked[k] = true
 		default: // fork, future, not_next, link_missing
 			*refused++
 			p.blocked[k] = true

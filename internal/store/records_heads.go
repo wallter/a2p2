@@ -6,6 +6,8 @@ package store
 
 import (
 	"database/sql"
+	"errors"
+	"maps"
 
 	"github.com/wallter/a2p2/internal/core"
 )
@@ -25,19 +27,21 @@ const MaxHeadsPerAuthor = 16
 // is the highest position of a stream that a first record of the same
 // author links, so a stream is a head while linked differs from contig.
 func headsGrow(tx *sql.Tx, f core.RecordFields, author string, contig int64) (bool, error) {
+	if ts := stateOf(tx); ts != nil && ts.deferHeads {
+		return false, nil
+	}
 	delta := 0
 	if f.Seq == 1 { // a new stream: a head, less each head it links at its end
 		delta = 1
-		seen := map[string]bool{}
+		top := map[string]int64{} // the highest position linked in each stream
 		for _, l := range f.Links {
-			if seen[l.Epoch] {
-				continue
-			}
-			seen[l.Epoch] = true
+			top[l.Epoch] = max(top[l.Epoch], l.Seq)
+		}
+		for epoch, seq := range top {
 			var c, linked int64
 			err := tx.QueryRow(`SELECT contig, linked FROM streams WHERE room = ? AND author = ? AND epoch = ?`,
-				f.Room, author, l.Epoch).Scan(&c, &linked)
-			if err == nil && l.Seq == c && linked < c {
+				f.Room, author, epoch).Scan(&c, &linked)
+			if err == nil && seq == c && linked < c {
 				delta--
 			} else if err != nil && err != sql.ErrNoRows {
 				return false, err
@@ -76,13 +80,65 @@ func noteLinks(tx *sql.Tx, f core.RecordFields, author string) error {
 }
 
 // headsStep is the step from version 25 to 26: streams.linked, with its
-// value for the records already held, read from the links of each first
-// record.
+// value for the records already held. The links of every first record are
+// grouped once by room, author and target epoch (one pass over the
+// records), then each stream is updated from its group.
 const headsStep = `
 ALTER TABLE streams ADD COLUMN linked INTEGER NOT NULL DEFAULT 0;
-UPDATE streams SET linked = coalesce((
-  SELECT max(j.value ->> 'seq')
+WITH l AS (
+  SELECT r.room AS room, r.author AS author, j.value ->> 'epoch' AS epoch, max(j.value ->> 'seq') AS seq
   FROM records r, json_each(CASE WHEN json_valid(CAST(r.hdr AS TEXT)) THEN CAST(r.hdr AS TEXT) ELSE '{}' END, '$.links') j
-  WHERE r.room = streams.room AND r.author = streams.author AND r.seq = 1
-    AND j.value ->> 'epoch' = streams.epoch), 0);
+  WHERE r.seq = 1
+  GROUP BY 1, 2, 3)
+UPDATE streams SET linked = l.seq FROM l
+  WHERE l.room = streams.room AND l.author = streams.author AND l.epoch = streams.epoch;
 `
+
+// DeferHeads sets whether the transaction places records without the head
+// bound (MaxHeadsPerAuthor), so that a branch and the merge that links it,
+// in one page, are placed together. The caller checks OverHeads before the
+// transaction commits and rolls back to a Savepoint when it is true.
+func (t *Tx) DeferHeads(on bool) { t.state.deferHeads = on }
+
+// OverHeads reports whether any author holds more than MaxHeadsPerAuthor
+// heads in room.
+func (t *Tx) OverHeads(room string) (bool, error) {
+	var x int
+	err := t.read.QueryRow(`SELECT 1 FROM streams WHERE room = ? AND contig > 0 AND linked <> contig
+		GROUP BY author HAVING count(*) > ? LIMIT 1`, room, MaxHeadsPerAuthor).Scan(&x)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// Savepoint is a point inside the exchange's transaction to go back to.
+type Savepoint struct {
+	t     *Tx
+	notes int
+	drop  map[string]bool
+}
+
+// Savepoint marks the transaction's present state.
+func (t *Tx) Savepoint() (*Savepoint, error) {
+	if _, err := t.read.Exec(`SAVEPOINT exchange_heads`); err != nil {
+		return nil, err
+	}
+	return &Savepoint{t: t, notes: len(t.state.notes), drop: maps.Clone(t.state.drop)}, nil
+}
+
+// Release keeps what was written since.
+func (sp *Savepoint) Release() error {
+	_, err := sp.t.read.Exec(`RELEASE exchange_heads`)
+	return err
+}
+
+// Rollback undoes what was written since, and the notes of it.
+func (sp *Savepoint) Rollback() error {
+	if _, err := sp.t.read.Exec(`ROLLBACK TO exchange_heads`); err != nil {
+		return err
+	}
+	sp.t.state.notes = sp.t.state.notes[:sp.notes]
+	sp.t.state.drop = sp.drop
+	return sp.Release()
+}

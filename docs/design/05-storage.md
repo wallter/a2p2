@@ -1,10 +1,10 @@
 ## 5. Storage
 
 **Not modelled: schema** (PROTOCOL 8). A new database is made in one step at
-schema version 25, the baseline, which is exactly the schema the code reads
+schema version 25, the baseline (then step 25 to 26: `streams.linked`), which is exactly the schema the code reads
 and writes, and nothing else (D110). A home at version 24 is brought to 25 in
 one step; changes after the baseline are steps appended to
-`store.migrations`. Wire version 3 refuses at start every
+`store.migrations`. Version 26 adds `streams.linked`, the highest position of a stream that a first record of the same author links; a stream is a head while it differs from `contig`, which keeps the head bound (PROTOCOL P7b, D155) one query. The step fills it from the held headers in one grouped pass. Wire version 3 refuses at start every
 database made before it (and an older home's key), saying to move the home
 aside; so does a database below schema version 24, since the steps that
 would upgrade it are gone (D106). If an older WAL-mode database has

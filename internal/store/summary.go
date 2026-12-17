@@ -78,6 +78,7 @@ type txState struct {
 	write          bool
 	notes          []textNote
 	drop           map[string]bool
+	deferHeads     bool // see Tx.DeferHeads
 }
 
 // summaryHook, when a test sets it, runs at the named points of Summary.

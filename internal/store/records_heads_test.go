@@ -1,8 +1,10 @@
 package store
 
 import (
+	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 )
@@ -104,4 +106,116 @@ func TestTheHeadStepReadsLinksOfHeldFirstRecords(t *testing.T) {
 	if got[headEpoch(1)] != 1 || got[headEpoch(2)] != 0 {
 		t.Fatalf("linked after the step: %v", got)
 	}
+}
+
+// A first record may link an earlier position and the tip of one stream.
+// The tip decides whether the stream stops being a head, whichever of the
+// two links sorts first.
+func TestAMergeLinkingAnEarlierPositionAndTheTipOfOneStreamCoversIt(t *testing.T) {
+	seen := map[bool]bool{} // the earlier position's id sorts first, or not
+	for i := 0; len(seen) < 2 && i < 64; i++ {
+		s, _ := openTest(t)
+		a := testKey("a")
+		e1 := mk(t, a, core.RecordFields{Epoch: headEpoch(0), Text: fmt.Sprint("one ", i)})
+		e2 := mk(t, a, core.RecordFields{Epoch: headEpoch(0), Seq: 2, Prev: e1.ID(), Text: "two"})
+		wantOutcome(t, put(t, s, e1, t0), OutcomeStored)
+		wantOutcome(t, put(t, s, e2, t0), OutcomeStored)
+		for j := 1; j < MaxHeadsPerAuthor; j++ { // 16 heads with the first stream
+			wantOutcome(t, put(t, s, mk(t, a, core.RecordFields{Epoch: headEpoch(j)}), t0), OutcomeStored)
+		}
+		seen[e1.ID() < e2.ID()] = true
+		merge := mk(t, a, core.RecordFields{Epoch: headEpoch(50), Links: []core.Link{
+			{Epoch: headEpoch(0), Seq: 1, ID: e1.ID()}, {Epoch: headEpoch(0), Seq: 2, ID: e2.ID()}}})
+		wantOutcome(t, put(t, s, merge, t0), OutcomeStored)
+	}
+	if len(seen) < 2 {
+		t.Fatalf("both orders of the two links were not reached: %v", seen)
+	}
+}
+
+// The step from 25 reads the links of many first records in one pass.
+func TestTheHeadStepOfAHomeWithTenThousandStreamsIsOnePass(t *testing.T) {
+	s, path := openTest(t)
+	const n = 10000
+	tx, err := s.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < n; i++ {
+		hdr := fmt.Sprintf(`{"seq":1,"links":[{"epoch":"%016x","seq":1,"id":"x"}]}`, i)
+		if i == 0 {
+			hdr = `{"seq":1}`
+		}
+		if _, err := tx.Exec(`INSERT INTO records (room, id, author, epoch, seq, kind, ref, parent, thread, agent, created, hdr, sig, body, reason, effect)
+			VALUES (?,?,?,?,1,'message','','','','',0,?,x'00',NULL,'live','')`,
+			testRoom, fmt.Sprint("id", i), "a", fmt.Sprintf("%016x", i+1), hdr); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(`INSERT INTO streams (room, author, epoch, contig) VALUES (?,?,?,1)`,
+			testRoom, "a", fmt.Sprintf("%016x", i+1)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := tx.Exec(`ALTER TABLE streams DROP COLUMN linked`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(`PRAGMA user_version = 25`); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	start := time.Now()
+	s2, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s2.Close()
+	t.Logf("the step took %v", time.Since(start))
+	if d := time.Since(start); d > 2*time.Second {
+		t.Fatalf("the step took %v", d)
+	}
+	var linked int
+	if err := s2.db.QueryRow(`SELECT count(*) FROM streams WHERE linked = 1`).Scan(&linked); err != nil || linked != n-1 {
+		t.Fatalf("streams linked: %d %v, want %d", linked, err, n-1)
+	}
+}
+
+// A home of schema 25 that holds more heads of one author than the bound
+// (the bound is new at 26) keeps them through the step; they are not
+// dropped, and the new bound refuses only further growth.
+func TestAHomeOfVersion25WithManyHeadsKeepsThemThroughTheStep(t *testing.T) {
+	s, path := openTest(t)
+	a := testKey("a")
+	const heads = 101
+	_, err := s.Exchange(context.Background(), testRoom, 0, func(tx *Tx) error {
+		tx.DeferHeads(true)
+		defer tx.DeferHeads(false)
+		for i := 0; i < heads; i++ {
+			r := mk(t, a, core.RecordFields{Epoch: headEpoch(i)})
+			out, err := tx.PutRecordPlanned(r, 0, func(*Reader) (RecordPlan, error) { return RecordPlan{Now: t0}, nil })
+			if err != nil || out != OutcomeStored {
+				return fmt.Errorf("put: %s %v", out, err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`ALTER TABLE streams DROP COLUMN linked; PRAGMA user_version = 25`); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	s2, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s2.Close()
+	var n int
+	if err := s2.db.QueryRow(`SELECT count(*) FROM streams WHERE contig > 0 AND linked <> contig`).Scan(&n); err != nil || n != heads {
+		t.Fatalf("heads after the step: %d %v, want %d", n, err, heads)
+	}
+	wantOutcome(t, put(t, s2, mk(t, a, core.RecordFields{Epoch: headEpoch(500)}), t0), OutcomeTooManyHeads)
 }
