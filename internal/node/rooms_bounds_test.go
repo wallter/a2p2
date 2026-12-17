@@ -11,9 +11,9 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// signedBy is c's entry at position seq after prev, naming parents (and
+// signedEntryBy is c's entry at position seq after prev, naming parents (and
 // prev), that would add n's machine again: it has no effect.
-func signedBy(t *testing.T, c, n *lnode, room string, seq int64, prev string, parents []string, name string) *core.Entry {
+func signedEntryBy(t *testing.T, c, n *lnode, room string, seq int64, prev string, parents []string, name string) *core.Entry {
 	t.Helper()
 	ps := slices.Clone(parents)
 	if prev != "" && !slices.Contains(ps, prev) {
@@ -41,7 +41,7 @@ func receiveOne(t *testing.T, n *lnode, room string, e *core.Entry) EntryResult 
 func floodHeldOn(t *testing.T, a, c *lnode, room, missing string, n int) {
 	t.Helper()
 	for i := 0; i < n; i++ {
-		if x := receiveOne(t, a, room, signedBy(t, c, a, room, 1, "", []string{missing}, fmt.Sprintf("x%d", i))); x.Disposition != members.Held {
+		if x := receiveOne(t, a, room, signedEntryBy(t, c, a, room, 1, "", []string{missing}, fmt.Sprintf("x%d", i))); x.Disposition != members.Held {
 			t.Fatalf("entry %d: %s %s", i, x.Disposition, x.Reason)
 		}
 	}
