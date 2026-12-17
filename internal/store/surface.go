@@ -57,26 +57,6 @@ func (s *Store) LatestDecision(ctx context.Context, kind string) (Request, bool,
 	return q, err == nil, err
 }
 
-// RecentDecisions are the approved requests of kind recorded last, the
-// latest first, at most n: in the order LatestDecision uses.
-func (s *Store) RecentDecisions(ctx context.Context, kind string, n int) ([]Request, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+requestCols+` FROM requests
-		WHERE kind = ? AND state = ? ORDER BY rowid DESC LIMIT ?`, kind, RequestApproved, n)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []Request
-	for rows.Next() {
-		q, err := scanRequest(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, q)
-	}
-	return out, rows.Err()
-}
-
 // Place is where a message sits in the order readers see: (created,
 // author, seq, id), every field signed (shown.go). Created is the author's
 // clock, so an author can place a message before a reply written after it,

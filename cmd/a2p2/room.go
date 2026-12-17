@@ -23,9 +23,12 @@ func room(c *cmd, args []string) error { return roomWith(c, args, false) }
 // roomWith is a2p2 room, or with invite a2p2 invite, whose arguments are
 // given after "invite".
 func roomWith(c *cmd, args []string, invite bool) error {
-	history := c.fs.Bool("history", false, "invite: the joiner may read earlier history")
-	member := c.fs.Bool("member", false, "invite: as a member")
-	admin := c.fs.Bool("admin", false, "invite: as an admin")
+	var history, member, admin *bool
+	if invite {
+		history = c.fs.Bool("history", false, "invite: the joiner may read earlier history")
+		member = c.fs.Bool("member", false, "invite: as a member")
+		admin = c.fs.Bool("admin", false, "invite: as an admin")
+	}
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil {
 		return errUsage
 	}

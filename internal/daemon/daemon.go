@@ -9,7 +9,6 @@
 package daemon
 
 import (
-	"context"
 	"fmt"
 	"net"
 	"sync"
@@ -43,11 +42,6 @@ type RunOpts struct {
 	Handler func(path string, enter bool)
 	// LocalKey requires the local key (localkey.go) as on Windows.
 	LocalKey bool
-}
-
-// Run is the daemon. It returns when ctx ends or a stop is requested.
-func Run(ctx context.Context, home, version string) error {
-	return RunWith(ctx, home, version, RunOpts{})
 }
 
 // CheckUIAddr accepts only a literal loopback address with a port, such as

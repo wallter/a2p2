@@ -137,9 +137,6 @@ func (s *Surface) SetNetwork(ctx context.Context, n Network) (Network, error) {
 	return n, nil
 }
 
-// Network is the networking state this run applies.
-func (s *Surface) Network() Network { return s.net }
-
 // dials refuses a call that would connect to another machine while
 // networking is off.
 func (s *Surface) dials() error {

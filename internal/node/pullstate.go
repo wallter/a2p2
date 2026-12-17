@@ -203,6 +203,14 @@ const tidyEvery = 10 * time.Minute
 // the peer's observed reports and the stream hints only its reports keep
 // (F9); a room no longer held loses all of it. Hints of a member not
 // observed within hintLife go too: its next report sets them again.
+func pruneKeys[K comparable, V any](m map[K]V, keep func(K) bool) {
+	for k := range m {
+		if !keep(k) {
+			delete(m, k)
+		}
+	}
+}
+
 func (x *Exchange) tidy(ctx context.Context) {
 	r := x.r
 	r.mu.Lock()
@@ -216,57 +224,21 @@ func (x *Exchange) tidy(ctx context.Context) {
 		ms, held := members[k[0]]
 		return held && slices.Contains(ms, k[1])
 	}
+	keepRoom := func(k [2]string) bool {
+		_, held := members[k[0]]
+		return held
+	}
 	x.mu.Lock()
-	for k := range x.heard {
-		if !keep(k) {
-			delete(x.heard, k)
-		}
-	}
-	for k := range x.evidence {
-		if !keep(k) {
-			delete(x.evidence, k)
-		}
-	}
-	for k := range x.pages {
-		if !keep(k) {
-			delete(x.pages, k)
-		}
-	}
-	for k := range x.refused {
-		if !keep(k) {
-			delete(x.refused, k)
-		}
-	}
-	for k := range x.seen {
-		if !keep(k) {
-			delete(x.seen, k)
-		}
-	}
-	for k := range x.resume {
-		if !keep(k) {
-			delete(x.resume, k)
-		}
-	}
-	for k := range x.carries {
-		if !keep(k) {
-			delete(x.carries, k)
-		}
-	}
-	for k := range x.asked {
-		if !keep(k) {
-			delete(x.asked, k)
-		}
-	}
-	for k := range x.lastEx {
-		if !keep(k) {
-			delete(x.lastEx, k)
-		}
-	}
-	for k := range x.latest {
-		if _, held := members[k[0]]; !held {
-			delete(x.latest, k) // the order of observations matters within a generation only
-		}
-	}
+	pruneKeys(x.heard, keep)
+	pruneKeys(x.evidence, keep)
+	pruneKeys(x.pages, keep)
+	pruneKeys(x.refused, keep)
+	pruneKeys(x.seen, keep)
+	pruneKeys(x.resume, keep)
+	pruneKeys(x.carries, keep)
+	pruneKeys(x.asked, keep)
+	pruneKeys(x.lastEx, keep)
+	pruneKeys(x.latest, keepRoom)
 	x.mu.Unlock()
 	now := r.m.now()
 	for _, room := range sortedIDs(members) {

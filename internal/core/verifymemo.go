@@ -90,11 +90,3 @@ func memoAdd(k memoKey) {
 	}
 	verifyMemo.cur[k] = struct{}{}
 }
-
-// ForgetVerified empties the memo, so that the next check of anything is
-// a full one: for benchmarks that price the full check.
-func ForgetVerified() {
-	verifyMemo.mu.Lock()
-	defer verifyMemo.mu.Unlock()
-	verifyMemo.cur, verifyMemo.prev = nil, nil
-}
