@@ -173,7 +173,7 @@ func TestRefParentAndThreadLookupsKeepThePositionOrder(t *testing.T) {
 	}
 }
 
-func TestPruningAndMissingTextSeekTheExpiryIndex(t *testing.T) {
+func TestPruningAndMissingTextSeekTheirIndexes(t *testing.T) {
 	s, _ := openTest(t)
 	for _, q := range []string{sqlExpireLive, sqlMissingPairs} {
 		plan := strings.Join(queryPlan(t, s, q), "; ")

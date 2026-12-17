@@ -76,6 +76,7 @@ func TestOlderHistoryPreservesLoadedMessagesAcrossPolls(t *testing.T) {
 			}
 
 			prevOldest := parseNum(t, res.HistorySteps[0].Oldest)
+			prevHidden := res.HistorySteps[0].OlderHidden
 			for _, st := range res.HistorySteps[1:] {
 				cur := parseNum(t, st.Oldest)
 				if cur > prevOldest {
@@ -84,7 +85,11 @@ func TestOlderHistoryPreservesLoadedMessagesAcrossPolls(t *testing.T) {
 				if st.OlderHidden && cur != 1 {
 					t.Fatalf("step %s hid Older while oldest is msg-%d (want msg-1)", st.Tag, cur)
 				}
+				if prevHidden && !st.OlderHidden {
+					t.Fatalf("step %s re-showed Older after it was hidden (steps=%+v)", st.Tag, res.HistorySteps)
+				}
 				prevOldest = cur
+				prevHidden = st.OlderHidden
 			}
 			last := res.HistorySteps[len(res.HistorySteps)-1]
 			if parseNum(t, last.Oldest) != 1 || last.Count != total || !last.OlderHidden {

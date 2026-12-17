@@ -71,11 +71,12 @@ if [ -d "$out" ] && [ -n "$(ls -A "$out" 2>/dev/null)" ]; then
   exit 2
 fi
 mkdir -p "$out" || exit 2
-runtmp=$(mktemp -d /tmp/a2p2r.XXXXXX) || exit 2
 unset A2P2_HOME A2P2_NAME
 
 make --no-print-directory build >/dev/null || exit 1
 BIN=$here/bin/a2p2
+runtmp=$(mktemp -d /tmp/a2p2r.XXXXXX) || exit 2
+trap '[ -n "${runtmp:-}" ] && rmdir "$runtmp" 2>/dev/null || true' EXIT
 
 echo "== machine"
 case $(uname -s) in
