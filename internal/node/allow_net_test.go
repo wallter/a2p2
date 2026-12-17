@@ -86,8 +86,9 @@ func TestAllowNetworkingStaysWhileAnotherPermissionIsOpen(t *testing.T) {
 func TestAllowNetUsesThePermissionForTheAddressAskedFor(t *testing.T) {
 	ctx := context.Background()
 	_, _, a, _, room := allowPair(t)
-	p1 := a.give(AllowAsk{Room: room, Listen: "0.0.0.0:7423"})
-	p2 := a.give(AllowAsk{Room: room, Listen: "0.0.0.0:7424"})
+	room2 := a.create("ops")
+	p1 := a.give(AllowAsk{Room: room, Listen: "0.0.0.0:7424"})
+	p2 := a.give(AllowAsk{Room: room2, Listen: "0.0.0.0:7423"})
 	got, err := a.s.AllowedNet(ctx, "x", Network{State: NetworkOn, Listen: "0.0.0.0:7424"})
 	if err != nil {
 		t.Fatalf("AllowedNet(7424): %v", err)
@@ -95,11 +96,11 @@ func TestAllowNetUsesThePermissionForTheAddressAskedFor(t *testing.T) {
 	if got.State != NetworkOn || got.Listen != "0.0.0.0:7424" {
 		t.Fatalf("got = %+v, want on at 0.0.0.0:7424", got)
 	}
-	if text := a.text(p2.ID); !strings.Contains(text, "turned networking on") {
-		t.Fatalf("second permission was not recorded as used:\n%s", text)
+	if text := a.text(p1.ID); !strings.Contains(text, "turned networking on") {
+		t.Fatalf("matching older permission was not recorded as used:\n%s", text)
 	}
-	if text := a.text(p1.ID); strings.Contains(text, "turned networking on") {
-		t.Fatalf("first permission should remain unused:\n%s", text)
+	if text := a.text(p2.ID); strings.Contains(text, "turned networking on") {
+		t.Fatalf("newer non-matching permission should remain unused:\n%s", text)
 	}
 	_, err = a.s.AllowedNet(ctx, "x", Network{State: NetworkOn, Listen: "0.0.0.0:9"})
 	wantRefusal(t, "unpermitted address while on", err, ErrorNotAllowed, whyNetTerms)

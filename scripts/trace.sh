@@ -31,10 +31,15 @@ while IFS= read -r line; do
   fi
   case "$status" in met|partly|untested|"not yet") ;; *) echo "trace: $id has unknown status '$status'"; fail=1 ;; esac
 done < <(grep -E '^\| [A-Z][0-9]+ \|' docs/TRACE.md)
+test_refs=$(grep -noE '`(Test|Fuzz|Benchmark)[A-Z][A-Za-z0-9_]*`' docs/TESTING.md) || {
+  rc=$?
+  [ "$rc" -eq 1 ] || exit "$rc"
+}
 while IFS=: read -r lineno tok; do
+  [ -n "$tok" ] || continue
   t=${tok//\`/}
   grep -qx -- "$t" <<< "$tests" || { echo "trace: docs/TESTING.md:$lineno names $t, which does not exist"; fail=1; }
-done < <(grep -noE '`(Test|Fuzz|Benchmark)[A-Z][A-Za-z0-9_]+`' docs/TESTING.md || true)
+done <<< "$test_refs"
 [ "$fail" = 0 ] || exit 1
 total=$(printf '%s\n' "$rows" | wc -l | tr -d ' ')
 printf 'trace: %s requirements;' "$total"

@@ -593,7 +593,7 @@ func packageConsts(files []parsedFile) map[string]map[string]uint64 {
 					continue
 				}
 				for _, name := range vs.Names {
-					consts[name.Name] = v
+					consts[name.Name] |= v
 				}
 			}
 		}
@@ -613,6 +613,24 @@ func modeValue(expr ast.Expr, consts map[string]uint64) (uint64, bool) {
 		}
 		return v, true
 	case *ast.Ident:
+		if e.Obj != nil {
+			if e.Obj.Kind != ast.Con {
+				return 0, false
+			}
+			vs, ok := e.Obj.Decl.(*ast.ValueSpec)
+			if !ok || len(vs.Values) != 1 {
+				return 0, false
+			}
+			lit, ok := vs.Values[0].(*ast.BasicLit)
+			if !ok || lit.Kind != token.INT {
+				return 0, false
+			}
+			v, err := strconv.ParseUint(lit.Value, 0, 32)
+			if err != nil {
+				return 0, false
+			}
+			return v, true
+		}
 		v, ok := consts[e.Name]
 		return v, ok
 	}
@@ -699,13 +717,19 @@ func localOnly() {
 }`),
 		parseSnippet(t, "internal/daemon/bad.go", `package daemon
 import "os"
-func bad() { _ = os.MkdirAll("/tmp/x", dirPerm); _ = os.WriteFile("/tmp/y", nil, filePerm); _ = os.MkdirAll("/tmp/z", tightDir); _ = os.MkdirAll("/tmp/w", localWide) }`),
+func bad() { _ = os.MkdirAll("/tmp/x", dirPerm); _ = os.WriteFile("/tmp/y", nil, filePerm); _ = os.MkdirAll("/tmp/z", tightDir); _ = os.MkdirAll("/tmp/w", localWide) }
+func shadowed() {
+	const tightDir = 0o755
+	_ = os.MkdirAll("/tmp/shadow", tightDir)
+}`),
+		parseSnippet(t, "internal/daemon/perms_other.go", `package daemon
+const dirPerm = 0o700`),
 		parseSnippet(t, "internal/node/other.go", `package node
 import "os"
 func other(dirPerm os.FileMode) { _ = os.MkdirAll("/tmp/cross", dirPerm) }`),
 	})
-	if len(consts) != 2 {
-		t.Fatalf("named-const perms check expected 2 violations, got %d: %v", len(consts), consts)
+	if len(consts) != 3 {
+		t.Fatalf("named-const perms check expected 3 violations, got %d: %v", len(consts), consts)
 	}
 }
 
