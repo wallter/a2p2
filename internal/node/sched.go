@@ -39,6 +39,7 @@ type Scheduler struct {
 	gen     int
 	peers   map[[2]string]*peerState
 	contact map[string]time.Time
+	resets  map[string]time.Time
 	rooms   map[string]*roomSched
 
 	beforeLook func()
@@ -54,7 +55,6 @@ type peerState struct {
 	spins int
 
 	transport bool
-	resetAt   time.Time
 	span      time.Duration
 	pending   bool
 }
@@ -71,7 +71,7 @@ const (
 
 func NewScheduler(x *Exchange, o SchedOpts) *Scheduler {
 	o = o.Filled()
-	return &Scheduler{x: x, o: o, poke: make(chan struct{}), peers: map[[2]string]*peerState{}, contact: map[string]time.Time{}, rooms: map[string]*roomSched{}}
+	return &Scheduler{x: x, o: o, poke: make(chan struct{}), peers: map[[2]string]*peerState{}, contact: map[string]time.Time{}, resets: map[string]time.Time{}, rooms: map[string]*roomSched{}}
 }
 
 func (s *Scheduler) Run(ctx context.Context) {
@@ -95,6 +95,7 @@ func (s *Scheduler) Run(ctx context.Context) {
 			s.beforeLook()
 		}
 		held := s.held()
+		s.prune(s.x.r.OtherMembers())
 		for room, l := range loops {
 			if g, ok := held[room]; !ok || g != l.gen {
 				l.stop()
@@ -408,7 +409,7 @@ func (s *Scheduler) pick(room string, slot int) (string, time.Duration) {
 		if s.active(ps, now) && ps.until.Sub(now) < idle {
 			idle = ps.until.Sub(now)
 		}
-		if due := ps.resetAt.Add(s.o.NetResetFloor).Sub(now); ps.pending && due > 0 && due < idle {
+		if due := s.resets[k[1]].Add(s.o.NetResetFloor).Sub(now); ps.pending && due > 0 && due <= s.o.NetResetFloor && due < idle {
 			idle = due
 		}
 	}
@@ -501,7 +502,9 @@ func (s *Scheduler) failedAt(room, peer string, err error, gen int) {
 	ps.transport = TransportFailure(err)
 	s.setUntil(ps, now, s.backoff(ps.fails))
 	if ps.transport && gen < s.gen {
-		s.resetOrDefer(ps, now)
+		fresh := map[string]bool{}
+		s.resetOrDefer(peer, ps, now, fresh)
+		s.stamp(fresh, now)
 	}
 }
 

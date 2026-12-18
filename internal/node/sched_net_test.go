@@ -424,3 +424,83 @@ func TestAFailureFromAPullStartedBeforeANetworkChangeBacksOffFromTheResetNotFrom
 		}
 	})
 }
+
+func TestTheResetFloorIsPerMachineNotPerRoom(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		net := newRecNet()
+		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
+		s := NewScheduler(a.x, SchedOpts{Now: net.clock.Now, After: net.clock.After, Jitter: func() float64 { return 0.5 }})
+		fail := func(room string) {
+			for range 9 {
+				s.failed(room, b.id, errUnreachable)
+			}
+		}
+		fail("r1")
+		s.NetChanged("network")
+		fail("r2")
+		time.Sleep(5 * time.Second)
+		s.NetChanged("network")
+		if d := s.peers[[2]string{"r2", b.id}].until.Sub(net.clock.Now()); d < time.Minute {
+			t.Fatalf("a second room got a reset inside the machine's floor: back-off %v", d)
+		}
+		time.Sleep(NetResetFloor + time.Second)
+		fail("r1")
+		fail("r2")
+		s.NetChanged("network")
+		for _, r := range []string{"r1", "r2"} {
+			if d := s.peers[[2]string{r, b.id}].until.Sub(net.clock.Now()); d > SchedBackoffMin {
+				t.Fatalf("%s was not reset together with the others: back-off %v", r, d)
+			}
+		}
+	})
+}
+
+func TestAClockSetBackDoesNotHoldBackAResetOrAContact(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		net := newRecNet()
+		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
+		var skew atomic.Int64
+		now := func() time.Time { return time.Now().Add(time.Duration(skew.Load())) }
+		s := NewScheduler(a.x, SchedOpts{Now: now, After: net.clock.After, Jitter: func() float64 { return 0.5 }})
+		for range 3 {
+			s.failed("r", b.id, errUnreachable)
+		}
+		s.NetChanged("network")
+		s.PeerContact(b.id)
+		skew.Store(int64(-time.Hour))
+		for range 3 {
+			s.failed("r", b.id, errUnreachable)
+		}
+		s.NetChanged("network")
+		if d := s.peers[[2]string{"r", b.id}].until.Sub(now()); d > SchedBackoffMin {
+			t.Fatalf("a reset floor measured across a backward step held the reset back: %v", d)
+		}
+		s.failed("r", b.id, errUnreachable)
+		s.PeerContact(b.id)
+		if d := s.peers[[2]string{"r", b.id}].until.Sub(now()); d > SchedBackoffMin {
+			t.Fatalf("a contact silence measured across a backward step held the contact back: %v", d)
+		}
+	})
+}
+
+func TestTheContactAndResetRecordsExpireAndAreForgottenForMachinesThatLeft(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		net := newRecNet()
+		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
+		room := sgroup(t, a, b)
+		s := NewScheduler(a.x, SchedOpts{Now: net.clock.Now, After: net.clock.After, Jitter: func() float64 { return 0.5 }})
+		s.failed(room, b.id, errUnreachable)
+		s.NetChanged("network")
+		s.PeerContact(b.id)
+		s.PeerContact("gone")
+		s.prune([]string{b.id})
+		if _, ok := s.contact["gone"]; ok || len(s.contact) != 1 || len(s.resets) != 1 {
+			t.Fatalf("after a machine left: %v %v", s.contact, s.resets)
+		}
+		time.Sleep(SchedBackoffMax + time.Second)
+		s.eligible(room)
+		if len(s.contact) != 0 || len(s.resets) != 0 {
+			t.Fatalf("records outlived their windows: %v %v", s.contact, s.resets)
+		}
+	})
+}

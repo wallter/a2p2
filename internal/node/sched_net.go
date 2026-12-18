@@ -2,6 +2,7 @@ package node
 
 import (
 	"math/rand/v2"
+	"slices"
 	"time"
 )
 
@@ -45,11 +46,13 @@ func (s *Scheduler) NetChanged(string) {
 	s.mu.Lock()
 	now := s.o.Now()
 	s.gen++
-	for _, ps := range s.peers {
+	fresh := map[string]bool{}
+	for k, ps := range s.peers {
 		if ps.transport && s.active(ps, now) {
-			s.resetOrDefer(ps, now)
+			s.resetOrDefer(k[1], ps, now, fresh)
 		}
 	}
+	s.stamp(fresh, now)
 	s.mu.Unlock()
 	s.wakeSleepers()
 }
@@ -57,6 +60,7 @@ func (s *Scheduler) NetChanged(string) {
 func (s *Scheduler) PeerContact(peer string) {
 	now := s.o.Now()
 	s.mu.Lock()
+	s.sweep(now)
 	prev, seen := s.contact[peer]
 	s.contact[peer] = now
 	if d := now.Sub(prev); seen && d >= 0 && d < s.o.ContactSilence {
@@ -83,11 +87,52 @@ func (s *Scheduler) generation() int {
 	return s.gen
 }
 
-func (s *Scheduler) resetOrDefer(ps *peerState, now time.Time) {
-	if now.Sub(ps.resetAt) >= s.o.NetResetFloor {
+func (s *Scheduler) floorOK(peer string, now time.Time) bool {
+	return elapsed(s.resets[peer], now, s.o.NetResetFloor)
+}
+
+func elapsed(since, now time.Time, d time.Duration) bool {
+	e := now.Sub(since)
+	return e < 0 || e >= d
+}
+
+func (s *Scheduler) resetOrDefer(peer string, ps *peerState, now time.Time, fresh map[string]bool) {
+	if fresh[peer] || s.floorOK(peer, now) {
 		s.reset(ps, now)
+		fresh[peer] = true
 	} else {
 		ps.pending = true
+	}
+}
+
+func (s *Scheduler) stamp(fresh map[string]bool, now time.Time) {
+	for p := range fresh {
+		s.resets[p] = now
+	}
+}
+
+func (s *Scheduler) sweep(now time.Time) {
+	for p, t := range s.contact {
+		if elapsed(t, now, s.o.ContactSilence) {
+			delete(s.contact, p)
+		}
+	}
+	for p, t := range s.resets {
+		if elapsed(t, now, s.o.NetResetFloor) {
+			delete(s.resets, p)
+		}
+	}
+}
+
+func (s *Scheduler) prune(members []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, m := range []map[string]time.Time{s.contact, s.resets} {
+		for p := range m {
+			if !slices.Contains(members, p) {
+				delete(m, p)
+			}
+		}
 	}
 }
 
@@ -98,19 +143,23 @@ func (s *Scheduler) nudge() time.Duration {
 func (s *Scheduler) reset(ps *peerState, now time.Time) {
 	ps.fails = min(ps.fails, 1)
 	s.setUntil(ps, now, s.nudge())
-	ps.resetAt, ps.transport, ps.pending = now, false, false
+	ps.transport, ps.pending = false, false
 }
 
 func (s *Scheduler) applyPending(now time.Time) {
-	for _, ps := range s.peers {
+	s.sweep(now)
+	fresh := map[string]bool{}
+	for k, ps := range s.peers {
 		switch {
 		case !ps.pending:
 		case !ps.transport || !s.active(ps, now):
 			ps.pending = false
-		case now.Sub(ps.resetAt) >= s.o.NetResetFloor:
+		case fresh[k[1]] || s.floorOK(k[1], now):
 			s.reset(ps, now)
+			fresh[k[1]] = true
 		}
 	}
+	s.stamp(fresh, now)
 }
 
 func (s *Scheduler) active(ps *peerState, now time.Time) bool {
