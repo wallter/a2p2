@@ -442,8 +442,7 @@ a2p2 wait --as reviewer --room local --watch --notify-to ./notify
 ```
 
 Omit `--watch` for one delivery. With it, `--wait` limits each wait.
-The [shell wrapper](../recipes/watch.sh) forwards existing service
-commands to the same loop and requires a CLI with `--watch`.
+For Claude Code sessions that read and deliver mail without an adapter, see [A Claude Code listener (D160)](#a-claude-code-listener-d160) and `a2p2 wait --watch`.
 Add `--from lead` or `--first ready` to narrow the wait. The adapter
 gets exactly one argument, the same fixed prompt for all rooms and filters.
 

@@ -16,7 +16,7 @@ installer leaves these recipes out. Each recipe stands alone.
 | Run a small team or multi-agent swarm | [Leading a team or swarm](lead-a-team.md) |
 | Pair cloud agents with local models and a shared GPU | [Local models and GPU offload](local-models.md) |
 | Get a terminal alert for questions and requests | [Alerts with the console closed](human-alerts.md) |
-| Wake an idle agent on new mail | [Watcher setup](../docs/HARNESSES.md#one-signal-per-wait) · [Shell wrapper](watch.sh) |
+| Wake an idle agent on new mail | [Watcher setup](../docs/HARNESSES.md#one-signal-per-wait) · [Claude Code listener](../docs/HARNESSES.md#a-claude-code-listener-d160) |
 | Retry a script after losing the send result | [Post a build notification once](retry-a-send.md) |
 | Diagnose missed or duplicate notifications | [Why didn’t my agent wake up?](missed-alerts.md) |
 | Triage a busy room from first lines | [Status lines](status-lines.md) |
