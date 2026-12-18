@@ -197,7 +197,11 @@ func waitLine(text string) string {
 }
 
 func commitMark(cl rawClient, me, mark string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), markCommitFor)
+	return commitMarkWithin(context.Background(), cl, me, mark)
+}
+
+func commitMarkWithin(parent context.Context, cl rawClient, me, mark string) error {
+	ctx, cancel := context.WithTimeout(parent, markCommitFor)
 	defer cancel()
 	req := localapi.MarkCommitReq{Agent: me, Mark: mark}
 	commit := func(ctx context.Context) error {

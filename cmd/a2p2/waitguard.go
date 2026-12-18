@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
@@ -46,6 +47,9 @@ func (g *versionGuard) check(ctx context.Context) error {
 	defer cancel()
 	v, err := g.cl.DaemonVersion(probe)
 	if err != nil {
+		if g.base != "" {
+			return fmt.Errorf("could not verify the daemon's version: %w", err)
+		}
 		return nil
 	}
 	g.down = false

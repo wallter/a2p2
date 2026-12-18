@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -43,14 +44,15 @@ func (c *cmd) wakeLoop(o wakeOpts) error {
 	var downSince time.Time
 	for {
 		err := c.wakeRound(o, guard)
+		var out *outputError
 		switch {
-		case !o.watch:
+		case !o.watch, errors.As(err, &out), errors.Is(err, errDaemonUpgraded):
 			return err
 		case err == nil, errors.Is(err, errWaitRanOut):
 			downSince = time.Time{}
 		case c.ctx.Err() != nil:
 			return nil
-		case localapi.RefusalOf(err).Code == node.ErrorUnavailable && !errors.Is(err, errDaemonUpgraded):
+		case localapi.RefusalOf(err).Code == node.ErrorUnavailable:
 			if downSince.IsZero() {
 				downSince = time.Now()
 			}
@@ -72,7 +74,7 @@ func (c *cmd) wakeRound(o wakeOpts, guard *versionGuard) error {
 	deadline := time.Now().Add(o.waitFor)
 	var giveUp time.Duration
 	if o.watch {
-		giveUp = waitRetryFor
+		giveUp = waitRetry
 	}
 	registration, cl, err := c.connectWait(deadline, giveUp)
 	if err != nil {
@@ -86,7 +88,7 @@ func (c *cmd) wakeRound(o wakeOpts, guard *versionGuard) error {
 	label := strings.SplitN(me, "@", 2)[0]
 	q := o.q
 	q.Agent = me
-	ride := waitRide{Any: true, Forever: !o.watch, Features: registration.Features}
+	ride := waitRide{Any: true, Forever: !o.watch, NoRetry: o.watch, Features: registration.Features}
 	var res localapi.InboxResp
 	if left := time.Until(deadline); left > 0 {
 		if _, res, err = readInboxRide(c.ctx, guard, q, left, ride); err != nil {
@@ -100,6 +102,9 @@ func (c *cmd) wakeRound(o wakeOpts, guard *versionGuard) error {
 	if o.settle > 0 {
 		if b, err = c.settleBurst(o, guard, cl, q, ride, me, deadline, b); err != nil {
 			return err
+		}
+		if b.unread == 0 {
+			return c.noMail(o, label)
 		}
 	}
 	err = c.report(o, guard, ride, me, label, b)
@@ -127,7 +132,7 @@ func (c *cmd) noMail(o wakeOpts, label string) error {
 		_, err = fmt.Printf("no new unread messages for %s (waited %d s)\n", display.EscapeDisplay(label), int(o.waitFor.Seconds()))
 	}
 	if err != nil {
-		return err
+		return outErr(err)
 	}
 	return errWaitRanOut
 }
@@ -136,10 +141,20 @@ func (c *cmd) settleBurst(o wakeOpts, g *versionGuard, cl *localapi.Client, q lo
 	if !slices.Contains(ride.Features, localapi.FeatureMarkSalt) {
 		return b, errDaemonOlder
 	}
+	by := deadline
+	if floor := time.Now().Add(waitFinalTry); by.Before(floor) {
+		by = floor
+	}
+	outer := c.ctx
+	var cancel context.CancelFunc
+	c.ctx, cancel = context.WithDeadline(outer, by)
+	defer func() { c.ctx = outer; cancel() }()
 	quietQ := q
 	quietQ.MarkSalt = newSalt()
+	defer c.retireSalt(cl, me, quietQ.MarkSalt)
+	var commitErr error
 	for {
-		quiet := min(o.settle, time.Until(deadline))
+		quiet := min(o.settle, time.Until(deadline)-waitFinalTry)
 		if quiet <= 0 {
 			break
 		}
@@ -147,18 +162,35 @@ func (c *cmd) settleBurst(o wakeOpts, g *versionGuard, cl *localapi.Client, q lo
 		if err != nil {
 			return b, c.rideError(err)
 		}
-		if res.Unread <= 0 || commitMark(cl, me, res.Mark) != nil {
+		if res.Unread <= 0 {
+			commitErr = nil
 			break
 		}
+		if commitErr = commitMarkWithin(c.ctx, cl, me, res.Mark); commitErr != nil {
+			select {
+			case <-c.ctx.Done():
+				return b, c.ctx.Err()
+			case <-time.After(min(waitRetry, max(0, time.Until(deadline)))):
+			}
+		}
+	}
+	if commitErr != nil {
+		return b, c.rideError(commitErr)
 	}
 	_, fin, err := readInboxRide(c.ctx, g, q, 0, ride)
 	if err != nil {
 		return b, c.rideError(err)
 	}
 	if fin.Unread <= 0 || fin.Newest == nil {
-		return b, nil
+		return burst{}, nil
 	}
 	return burst{unread: fin.Unread, newest: *fin.Newest, oldest: fin.Oldest, mark: fin.Mark}, nil
+}
+
+func (c *cmd) retireSalt(cl rawClient, me, salt string) {
+	ctx, cancel := context.WithTimeout(context.Background(), markCommitFor)
+	defer cancel()
+	cl.CallRaw(ctx, "inbox_mark_commit", localapi.MarkCommitReq{Agent: me, RetireSalt: salt}, nil)
 }
 
 func newSalt() string {
@@ -173,19 +205,32 @@ func (c *cmd) report(o wakeOpts, g *versionGuard, ride waitRide, me, label strin
 	case o.print:
 		return c.printUnread(o, g, ride, me, label)
 	case o.watch && *c.json:
-		return newJSONEncoder(os.Stdout).Encode(watchLine{
+		return outErr(newJSONEncoder(os.Stdout).Encode(watchLine{
 			ID: b.newest.ID, Room: roomName(b.newest), From: display.EscapeDisplay(b.newest.From),
 			FirstLine: waitLine(b.newest.Text), Count: b.unread, Oldest: age,
-		})
+		}))
 	case *c.json:
 		n := b.newest
-		return newJSONEncoder(os.Stdout).Encode(waitReport{Unread: b.unread, Oldest: age, Newest: &waitNewest{
+		return outErr(newJSONEncoder(os.Stdout).Encode(waitReport{Unread: b.unread, Oldest: age, Newest: &waitNewest{
 			ID: n.ID, From: display.EscapeDisplay(n.From), FromThisMachine: n.FromThisMachine,
 			Edited: n.Edited, ChangedBy: n.ChangedBy, FirstLine: waitLine(n.Text),
-		}})
+		}}))
 	}
 	_, err := fmt.Fprintln(os.Stdout, wakeLine(label, b, age))
-	return err
+	return outErr(err)
+}
+
+type outputError struct{ err error }
+
+func (e *outputError) Error() string { return e.err.Error() }
+
+func (e *outputError) Unwrap() error { return e.err }
+
+func outErr(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &outputError{err}
 }
 
 type watchLine struct {
@@ -230,7 +275,7 @@ func (c *cmd) printUnread(o wakeOpts, g *versionGuard, ride waitRide, me, label 
 	}
 	if *c.json {
 		_, err = os.Stdout.Write(raw)
-		return err
+		return outErr(err)
 	}
 	as := actingAgent(me)
 	buf := new(bytes.Buffer)
@@ -244,7 +289,7 @@ func (c *cmd) printUnread(o wakeOpts, g *versionGuard, ride waitRide, me, label 
 		fmt.Fprintf(buf, "(%d more unread: run a2p2 inbox again)\n", res.More)
 	}
 	if _, err = os.Stdout.Write(buf.Bytes()); err != nil {
-		return err
+		return outErr(err)
 	}
 	if hint := peekHint(res.Entries, me); hint != "" {
 		fmt.Fprintln(os.Stderr, hint)

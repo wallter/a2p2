@@ -3,11 +3,17 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
 )
 
 func (d *daemonForCLI) watching(t *testing.T, args ...string) (*waitRun, context.CancelFunc) {
@@ -384,4 +390,181 @@ func TestAWatchSettleNeverWaitsPastTheRoundDeadline(t *testing.T) {
 	}
 	cancel()
 	r.finished(t)
+}
+
+func TestAWatchWhoseStdoutBreaksExitsOneAtOnceAndLeavesTheMailReportable(t *testing.T) {
+	shortTurns(t, time.Second, 20*time.Millisecond, 30*time.Second)
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	d.brokenOut = true
+	r, _ := d.watching(t, "--wait", "60")
+	d.untilListening(t, "bob")
+	start := time.Now()
+	d.mailBob(t, "alice", "never shown")
+	r.finished(t)
+	if exitStatus(r.err) != 1 || time.Since(start) > 5*time.Second {
+		t.Fatalf("exit %d after %s: %v", exitStatus(r.err), time.Since(start), r.err)
+	}
+	d.brokenOut = false
+	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5")
+	if err != nil || !strings.Contains(out, "never shown") {
+		t.Fatalf("%q %v", out, err)
+	}
+}
+
+func TestOneOutageSpendsOneRetryBudgetWhateverTheRoundLength(t *testing.T) {
+	shortTurns(t, time.Second, 20*time.Millisecond, 1500*time.Millisecond)
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	r, _ := d.watching(t, "--wait", "60")
+	d.untilListening(t, "bob")
+	start := time.Now()
+	d.stopLocalAPI(t)
+	r.finished(t)
+	if exitStatus(r.err) != 2 || time.Since(start) > 2800*time.Millisecond {
+		t.Fatalf("exit %d after %s: %v", exitStatus(r.err), time.Since(start), r.err)
+	}
+}
+
+type flakyDaemon struct {
+	versionDown atomic.Bool
+	version     atomic.Value
+	failCommits atomic.Int32
+	stallFinal  atomic.Bool
+}
+
+func (f *flakyDaemon) wrap(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == localapi.VersionPath:
+			if f.versionDown.Load() {
+				http.Error(w, "down", http.StatusInternalServerError)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			io.WriteString(w, `{"version":"`+f.version.Load().(string)+`","api_prefix":"/v2/"}`)
+			return
+		case r.URL.Path == localapi.Prefix+"inbox_mark_commit" && f.failCommits.Load() > 0:
+			f.failCommits.Add(-1)
+			http.Error(w, `{"error":"busy","code":"unavailable","retryable":true}`, http.StatusServiceUnavailable)
+			return
+		case r.URL.Path == localapi.Prefix+"inbox_mark" && f.stallFinal.Load():
+			body, _ := io.ReadAll(r.Body)
+			var q localapi.InboxReq
+			if json.Unmarshal(body, &q) == nil && q.WaitMS == 0 && q.MarkSalt == "" {
+				select {
+				case <-r.Context().Done():
+				case <-time.After(30 * time.Second):
+				}
+				return
+			}
+			r.Body = io.NopCloser(strings.NewReader(string(body)))
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+func newFlakyDaemon(t *testing.T) (*daemonForCLI, *flakyDaemon) {
+	f := &flakyDaemon{}
+	f.version.Store("t")
+	return newDaemonForCLIWith(t, f.wrap), f
+}
+
+func TestAnAdapterNeverRunsWhileTheReplacementDaemonsVersionCannotBeVerified(t *testing.T) {
+	shortTurns(t, time.Second, 20*time.Millisecond, 5*time.Second)
+	d, f := newFlakyDaemon(t)
+	registerBob(t, d)
+	marker := filepath.Join(t.TempDir(), "ran")
+	adapter := wakeAdapter(t, `touch "`+marker+`"`)
+	r := d.runBackground(t, "wait", "--as", "bob", "--notify-to", adapter, "--wait", "10")
+	d.untilListening(t, "bob")
+	d.stopLocalAPI(t)
+	f.versionDown.Store(true)
+	time.Sleep(100 * time.Millisecond)
+	d.startLocalAPI(t)
+	d.mailBob(t, "alice", "after the restart")
+	time.Sleep(800 * time.Millisecond)
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("the adapter ran before the daemon's version was verified")
+	}
+	f.version.Store("t-next")
+	f.versionDown.Store(false)
+	r.finished(t)
+	if exitStatus(r.err) != exitDaemonUpgraded {
+		t.Fatalf("exit %d: %v", exitStatus(r.err), r.err)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("the adapter ran after an upgrade")
+	}
+}
+
+func TestMailConfirmedWhileSettlingMakesNoWake(t *testing.T) {
+	d := newDaemonForCLI(t)
+	bob, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "2", "--wait", "20")
+	d.untilListening(t, "bob")
+	d.mailBob(t, "alice", "read elsewhere")
+	time.Sleep(600 * time.Millisecond)
+	var page localapi.InboxResp
+	if err := d.cl.Call(t.Context(), "inbox", localapi.InboxReq{Agent: bob.ID}, &page); err != nil || len(page.Entries) != 1 {
+		t.Fatalf("%+v %v", page, err)
+	}
+	if err := d.cl.Call(t.Context(), "seen", localapi.SeenReq{Agent: bob.ID, Entries: page.SeenEntries()}, nil); err != nil {
+		t.Fatal(err)
+	}
+	r.finished(t)
+	if strings.Contains(r.out, "1 unread") || exitCode(r.err) != 3 {
+		t.Fatalf("a confirmed burst woke the wait: %q %v", r.out, r.err)
+	}
+}
+
+func TestASettledBurstIsNotSplitWhenTheQuietMarkCommitFailsAtFirst(t *testing.T) {
+	shortTurns(t, time.Second, 20*time.Millisecond, 5*time.Second)
+	d, f := newFlakyDaemon(t)
+	registerBob(t, d)
+	f.failCommits.Store(2)
+	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "1", "--wait", "20")
+	d.untilListening(t, "bob")
+	d.mailBob(t, "alice", "one")
+	time.Sleep(500 * time.Millisecond)
+	d.mailBob(t, "alice", "two")
+	r.finished(t)
+	if r.err != nil || !strings.Contains(r.out, "2 unread for bob") || strings.Count(r.out, "\n") != 1 {
+		t.Fatalf("%q %v", r.out, r.err)
+	}
+}
+
+func TestAStalledFinalReadIsBoundedByTheRoundDeadline(t *testing.T) {
+	d, f := newFlakyDaemon(t)
+	registerBob(t, d)
+	f.stallFinal.Store(true)
+	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "60", "--wait", "2")
+	d.untilListening(t, "bob")
+	start := time.Now()
+	d.mailBob(t, "alice", "one")
+	r.finished(t)
+	if r.err == nil || r.out != "" || time.Since(start) > 3500*time.Millisecond {
+		t.Fatalf("after %s: %q %v", time.Since(start), r.out, r.err)
+	}
+}
+
+func TestSaltedSettlePoolIsPartOfTheNodeFeatureList(t *testing.T) {
+	d := newDaemonForCLI(t)
+	var st localapi.Status
+	if err := d.cl.Call(t.Context(), "status", localapi.StatusReq{}, &st); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{localapi.FeatureMarkSalt, localapi.FeatureInboxNotFirst} {
+		found := false
+		for _, f := range st.Features {
+			found = found || f == want
+		}
+		if !found {
+			t.Errorf("%s missing from %v", want, st.Features)
+		}
+	}
+	_ = node.MaxSettleMarks
 }

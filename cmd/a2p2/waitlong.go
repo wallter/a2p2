@@ -45,6 +45,7 @@ func readInbox(ctx context.Context, cl rawClient, q localapi.InboxReq, wait time
 
 type waitRide struct {
 	Any, Forever bool
+	NoRetry      bool
 	TextOnly     bool
 	GroupUntil   time.Time
 	Features     []string
@@ -189,7 +190,7 @@ func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait 
 			limit = end
 			continue
 		}
-		if !ride.Any && wait <= node.MaxWait || q.Level != "" || localapi.RefusalOf(err).Code != node.ErrorUnavailable {
+		if ride.NoRetry || !ride.Any && wait <= node.MaxWait || q.Level != "" || localapi.RefusalOf(err).Code != node.ErrorUnavailable {
 			return nil, res, err
 		}
 		recheck = need
