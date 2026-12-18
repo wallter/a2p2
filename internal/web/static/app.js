@@ -240,7 +240,7 @@ function renderDetails() {
       el("div", "sub", p.last_heard ? "heard " + ago(p.last_heard) : "not heard from yet"));
   }
 }
-function renderAgents(agents) {
+function renderAgents(agents, activeIds) {
   const {levels} = S.st;
   const labels = new Map(rooms().map(r => [r.id, r.label]));
   const byAgent = new Map();
@@ -260,7 +260,8 @@ function renderAgents(agents) {
     old.delete(a.id);
     const age = ago(recent(a));
 
-    const sig = JSON.stringify([name, age, a.harness, words, listening]);
+    const active = activeIds.has(a.id);
+    const sig = JSON.stringify([name, age, a.harness, words, listening, active]);
     if (prior && prior.agentSignature === sig) {
       if (list.children[index] !== prior) list.insertBefore(prior, list.children[index]);
       index++;
@@ -269,6 +270,7 @@ function renderAgents(agents) {
     const row = el("div", "agent", avatar(a.id, person ? "self" : "local"),
       el("div", "", el("strong", "", name), " ", el("span", "sub", escapeDisplay(a.harness) + " · " + age),
         person ? null : el("div", "sub", "level " + (words.length ? words.join(", ") + "; other rooms: all" : "all in every room"))));
+    row.activeAgent = active;
     row.agentSignature = sig;
     row.dataset.id = a.id;
     if (listening) row.children[1].append(listeningMark());
@@ -483,7 +485,7 @@ function renderNeeds() {
     row.append(input, btn("Send reply", "", () => answer(input.value)), btn("Mark handled without replying", "link", () => dismissQuestion(m, error)));
     const md = messageBody(m, m.text || "", "txt", "card");
     const card = el("div", "qcard ask", el("div", "sub", ...askedBy(m), " ", md.link), el("div", "sub", ASK_NOTE),
-      md.body, row, error);
+      md.body, md.expand, row, error);
     card.md = md;
     card.dataset.key = m.key;
     card.dataset.version = m.version;
@@ -907,9 +909,25 @@ async function download(m, f, redraw) {
   refresh(true);
 }
 
+const expandedMessages = new Set();
 function messageBody(m, text, cls, view) {
   const escaped = escapeText(text), id = view + ":" + m.key;
   const body = el("div", cls);
+  const expansionKey = view + ":" + m.id;
+  let expand;
+  function showFull(open) {
+    body.classList.toggle("collapsed", !open);
+    expand.textContent = open ? "Show less" : "Show full message";
+    expand.setAttribute("aria-expanded", String(open));
+  }
+  if (text.length > 1500 || text.split(/\r\n?|\n/, 19).length > 18) {
+    expand = btn("", "link expand", () => {
+      if (expandedMessages.has(expansionKey)) expandedMessages.delete(expansionKey);
+      else expandedMessages.add(expansionKey);
+      showFull(expandedMessages.has(expansionKey));
+    });
+    expand.dataset.expandKey = m.key;
+  }
   const link = btn("Show as written", "link", () => {
     if (S.raw.has(id)) S.raw.delete(id); else S.raw.add(id);
     draw();
@@ -918,6 +936,7 @@ function messageBody(m, text, cls, view) {
   const draw = () => {
     const raw = S.raw.has(id);
     body.className = raw ? cls : cls + " md";
+    if (expand) showFull(expandedMessages.has(expansionKey));
     body.replaceChildren(...(raw ? [escaped] : renderMarkdown(escaped)));
     link.textContent = raw ? "Show formatted" : "Show as written";
     if (view === "stream") {
@@ -926,7 +945,7 @@ function messageBody(m, text, cls, view) {
     }
   };
   draw();
-  return { body, link };
+  return { body, link, expand };
 }
 
 function rowSignature({text, ...entry}) {
@@ -973,14 +992,24 @@ function messageRow(m, b) {
   actions.addEventListener("keydown", actionKey);
   const mine = m.from === S.st.human && m.from_this_machine;
   const row = el("div", "msg" + (mine ? " mine" : ""), avatar(m.from, mine ? "self" : m.from_this_machine ? "local" : "remote"),
-    el("div", "content", entryMeta(m), b.body, filesOf(m)), actions);
+    el("div", "content", entryMeta(m), b.body, b.expand, filesOf(m)), actions);
   row.dataset.key = m.key;
   return row;
 }
 
+function forMe(m) {
+  return m.to?.includes(S.st.human) || m.choices?.length || /^@everyone(?:$|[\p{White_Space}\p{P}])/iu.test(m.text);
+}
+function filterStream(enabled) {
+  $("for-me").setAttribute("aria-pressed", String(enabled));
+  renderStream(true);
+}
+$("for-me").addEventListener("click", () => filterStream($("for-me").getAttribute("aria-pressed") !== "true"));
+
 function renderStream(force) {
-  const list = all().filter((m) => m.text);
-  const notes = S.notes;
+  const filtered = $("for-me").getAttribute("aria-pressed") === "true";
+  const list = all().filter(m => m.text && (!filtered || forMe(m)));
+  const notes = filtered ? [] : S.notes;
   const signatures = list.map(rowSignature);
   const sig = JSON.stringify([S.room, S.st.human, signatures, notes.map(rowSignature), S.more, all().length]);
   if (sig === S.sigs.s && !force) return;
@@ -990,17 +1019,20 @@ function renderStream(force) {
   const box = $("msgs");
   const focus = focusedFile(box);
   const active = document.activeElement;
+  const expandKey = box.contains(active) ? active.dataset.expandKey : null;
   let focusedMessage;
   const rows = [], drawn = new Map();
   for (const [i, m] of list.entries()) {
     const k = m.key + "@" + m.version;
     const b = S.bodies.get(k) || messageBody(m, m.text, "body", "stream");
-    if (active && b.action === active) focusedMessage = b;
+    const actionFocused = active && b.action === active;
     if (b.signature !== signatures[i] || b.human !== S.st.human) {
       b.row = messageRow(m, b);
       b.signature = signatures[i];
       b.human = S.st.human;
     }
+    if (actionFocused) focusedMessage = b.action;
+    if (expandKey && expandKey === m.key) focusedMessage = b.expand || b.action;
     drawn.set(k, b);
     rows.push(b.row);
   }
@@ -1019,10 +1051,11 @@ function renderStream(force) {
   }
   restoreFileFocus(box, focus);
   if (focusedMessage && !box.contains(document.activeElement)) {
-    focusedMessage.action.focus({ preventScroll: true });
+    focusedMessage.focus({ preventScroll: true });
   }
   $("older").hidden = !S.more || !S.msgs.length;
-  $("empty").hidden = !S.room || list.length > 0 || notes.length > 0 || all().length > 0;
+  $("no-for-me").hidden = !filtered || list.length > 0;
+  $("empty").hidden = filtered || !S.room || list.length > 0 || notes.length > 0 || all().length > 0;
   $("install-tip").hidden = (S.st.agents || []).some((a) => a.label !== "human");
   findMessages();
   if (atBottom && !selectedMatch && !box.contains(document.activeElement)) sc.scrollTop = sc.scrollHeight;
@@ -1394,7 +1427,7 @@ function openThread(id, held) {
     for (const m of t.entries || []) {
       const meta = entryMeta(m), b = messageBody(m, m.text || m.kind, "body", "thread");
       meta.append(b.link);
-      kids.push(el("div", "thr", meta, b.body, filesOf(m, reload)));
+      kids.push(el("div", "thr", meta, b.body, b.expand, filesOf(m, reload)));
     }
     if (!kids.length) kids.push(el("div", "sub", "Nothing in this thread."));
     return kids;
@@ -1448,6 +1481,8 @@ function switchTo(id) {
   ta.value = draft ? draft.text : "";
   $("err").textContent = "";
   toggleSearch(false);
+  $("for-me").setAttribute("aria-pressed", "false");
+  $("no-for-me").hidden = true;
   S.gen++; S.olderGen++; S.room = id; S.shown = null; S.msgs = []; S.older = []; S.notes = []; S.more = true; S.done = false; S.reply = null; S.toSig = "";
   renderFailedSend();
   S.sigs.s = "";
@@ -1608,6 +1643,7 @@ async function refresh(force) {
 $("unread").addEventListener("click", () => {
   const m = unreadFor(S.room)[0];
   if (!m || S.shown !== S.room) return;
+  if (!entryRow(m) && $("for-me").getAttribute("aria-pressed") === "true") filterStream(false);
   const row = entryRow(m);
   if (row) {
     row.tabIndex = -1;
@@ -1620,7 +1656,7 @@ $("unread").addEventListener("click", () => {
   if (m.kind === "message") {
     const meta = entryMeta(m), b = messageBody(m, m.text, "body", "unread");
     meta.append(b.link);
-    content = el("div", "thr", meta, b.body, filesOf(m));
+    content = el("div", "thr", meta, b.body, b.expand, filesOf(m));
   } else {
 
     content = noteLine(m);

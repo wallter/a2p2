@@ -262,3 +262,11 @@ func TestComposerMentions(t *testing.T) {
 		}
 	}
 }
+
+func TestPageScriptActiveAgentsForMeAndLongMessages(t *testing.T) {
+	page := exec.Command(needNode(t), "testdata/page_harness.js", "static/index.html", "static/app.js", "", "", "feedback")
+	out, err := page.CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "ok" {
+		t.Fatalf("page controls: %v\n%s", err, out)
+	}
+}

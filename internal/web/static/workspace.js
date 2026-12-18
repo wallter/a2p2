@@ -66,6 +66,10 @@ function avatar(id, kind) {
 }
 
 const recent = a => Math.max(+new Date(a.last_active || 0), +new Date(a.last_seen || 0));
+function isActive(a) {
+  const last = recent(a);
+  return a.listening === true || (last > 0 && Date.now() - last <= 24 * 3600 * 1000);
+}
 function orderedAgents() {
   return (S.st.agents || []).slice().sort((a, b) => (b.listening ? 1 : 0) - (a.listening ? 1 : 0) || recent(b) - recent(a));
 }
@@ -77,21 +81,23 @@ function listeningMark(compact = false) {
 function renderDirectory() {
   $("room-count").textContent = rooms().length;
 
-  const snapshot = JSON.stringify([S.st.agents, S.st.levels, S.st.name, S.st.node, rooms().map(r => [r.id, r.label]),
+  const activeIds = new Set((S.st.agents || []).filter(isActive).map(a => a.id));
+  const snapshot = JSON.stringify([[...activeIds], S.st.agents, S.st.levels, S.st.name, S.st.node, rooms().map(r => [r.id, r.label]),
     Math.floor(Date.now() / 60000)]);
   if (snapshot === S.sigs.agents) return;
   S.sigs.agents = snapshot;
   const ordered = orderedAgents();
-  renderAgents(ordered);
+  renderAgents(ordered, activeIds);
   const agents = ordered.filter(a => a.label !== "human");
-  const rows = agents.slice(0, 8).map(a => [a.id, escapeDisplay(a.label || a.id), ago(recent(a)), a.listening === true]);
-  const sig = JSON.stringify([rows, agents.length, S.st.name, S.st.node]);
+  const active = agents.filter(a => activeIds.has(a.id));
+  const rows = active.slice(0, 8).map(a => [a.id, escapeDisplay(a.label || a.id), ago(recent(a)), a.listening === true]);
+  const sig = JSON.stringify([rows, active.length, agents.length, S.st.name, S.st.node]);
   if (sig === S.sigs.directory) return;
   S.sigs.directory = sig;
   $("machine-name").textContent = escapeDisplay(S.st.name || fp(S.st.node));
-  $("agent-count").textContent = agents.length;
+  $("agent-count").textContent = active.length;
   $("agent-count").classList.remove("attention");
-  $("roster").hidden = !rows.length;
+  $("roster").hidden = !agents.length;
   const list = $("agents");
   const focused = list.contains(document.activeElement) ? document.activeElement.dataset.agent : null;
   const old = new Map(Array.from(list.children, li => [li.firstChild.dataset.agent, li]));
@@ -188,7 +194,11 @@ function findMessages(step = 0, reveal = false) {
     hits[i].classList.add("hit");
     const range = matchRange(hits[i], query);
     if (range && highlights && typeof Highlight === "function") highlights.set("found", new Highlight(range));
-    if (reveal) revealMatch(hits[i], range);
+    if (reveal) {
+      const toggle = hits[i].querySelector(".expand");
+      if (toggle?.getAttribute("aria-expanded") === "false") toggle.click();
+      revealMatch(hits[i], range);
+    }
   }
   selectedMatch = hits.length ? hits[i].dataset.key : null;
   $("matches").textContent = !query ? "" : hits.length ? (i + 1) + " of " + hits.length : "No matches";
@@ -234,12 +244,16 @@ function filterAgents() {
   const query = $("agent-filter").value.trim().toLowerCase();
   let shown = 0;
   for (const item of $("agent-list").children) {
-    item.hidden = !item.dataset.label.includes(query);
+    item.hidden = ($("active-only").checked && !item.activeAgent) || !item.dataset.label.includes(query);
     if (!item.hidden) shown++;
   }
   $("no-agents").hidden = shown > 0;
 }
 function openDetails(panel, label = "") {
+  if (panel === "agents-tab" && (!label || Array.from($("agent-list").children).some(
+    row => row.dataset.label === label.toLowerCase() && !row.activeAgent))) {
+    $("active-only").checked = false;
+  }
   $("agent-filter").value = label;
   filterAgents();
   selectPanel(panel);
@@ -286,7 +300,11 @@ function initWorkspace() {
     $("stream").focus({preventScroll:true});
   });
   for (const tab of $("panels").children) tab.addEventListener("click", () => selectPanel(tab.id));
-  $("agent-filter").addEventListener("input", filterAgents);
+  $("active-only").addEventListener("change", filterAgents);
+  $("agent-filter").addEventListener("input", () => {
+    $("active-only").checked = false;
+    filterAgents();
+  });
   for (const [id, panel] of [["machine", "machines-tab"], ["details", "room-tab"], ["all-agents", "agents-tab"]]) {
     $(id).addEventListener("click", () => openDetails(panel));
   }

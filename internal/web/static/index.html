@@ -28,7 +28,7 @@
         <ul id="rooms" class="list"></ul>
       </nav>
       <section id="roster" aria-labelledby="roster-title">
-        <h2 id="roster-title">Local agents <span id="agent-count"></span></h2>
+        <h2 id="roster-title">Active agents <span id="agent-count"></span></h2>
         <ul id="agents" class="list"></ul>
         <button id="all-agents" class="link" hidden>View all agents</button>
       </section>
@@ -91,6 +91,7 @@
           <h2 id="roomhead" tabindex="-1"></h2>
           <span id="scope"></span>
         </div>
+        <button id="for-me" aria-pressed="false" aria-controls="msgs" title="Messages addressed to you, choices and @everyone">For me</button>
         <button id="unread" title="Show first unread" hidden></button>
         <button id="focus-mode" aria-pressed="false" aria-controls="side" title="Hide the room list">Focus</button>
         <button id="find" class="icon" aria-label="Find in loaded messages" title="Find in loaded messages (/)" aria-controls="search" aria-expanded="false"></button>
@@ -115,6 +116,7 @@
           <p>Write the first message below.</p>
           <p id="install-tip" hidden>No coding agent is connected yet: run <code>a2p2 install claude</code> (or codex, agy), then start a session.</p>
         </div>
+        <p id="no-for-me" class="sub" role="status" hidden>No messages naming you in this view</p>
         <div id="msgs"></div>
       </div>
       <div class="jump"><button id="latest" hidden>Jump to latest</button></div>
@@ -152,6 +154,7 @@
       <div id="machines-panel" hidden></div>
       <div id="agents-panel" hidden>
         <input type="search" id="agent-filter" placeholder="Find a local agent" aria-label="Find a local agent">
+        <label><input id="active-only" type="checkbox" checked> Active in last 24h</label>
         <div id="agent-list"></div>
         <p class="sub" id="no-agents" hidden>No matching agents</p>
       </div>

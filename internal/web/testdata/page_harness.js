@@ -77,6 +77,7 @@ class Element {
   removeAttribute(k) { delete this.attrs[k]; }
   addEventListener(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); }
   removeEventListener() {}
+  click() { this.dispatch("click"); }
   focus() {} blur() {} scrollIntoView() {} showModal() { this.open = true; } close() { this.open = false; }
   _all(f, out = []) { for (const c of this.children) if (c.nodeType === 1) { if (f(c)) out.push(c); c._all(f, out); } return out; }
   querySelectorAll(sel) {
@@ -131,6 +132,7 @@ const scripts = [];
       e.attrs[a[1]] = v;
       if (a[1] === "id") { e.id = v; byId.set(v, e); }
       if (a[1] === "class") e.className = v;
+      if (a[1] === "checked") e.checked = true;
       if (a[1] === "hidden") e.hidden = true;
       if (a[1] === "type") e.type = v;
     }
@@ -728,6 +730,114 @@ async function checkConcurrentDownloads() {
   }
 }
 
+async function feedbackScenario() {
+  const assert = require("node:assert/strict");
+  const now = Date.now(), day = 86400000;
+  ctx.now = now;
+  inPage("Date.now = () => now; signedOut = ''");
+  const agent = (label, fields) => ({ label, id: label + "@self", ...fields });
+  const status = { node: "self", human: "human@self", local: "local",
+    rooms: [{ id: "local", label: "Local", members: [] }, { id: "other", label: "Other", members: [] }],
+    agents: [agent("human", { last_seen: now }), agent("idle", { last_seen: now - day - 1 }),
+      agent("never"), agent("waiting", { listening: true }), agent("edge", { last_active: now - day }),
+      ...Array.from({ length: 8 }, (_, i) => agent("new" + i, { last_seen: now - i }))] };
+  const msg = (id, text, fields) => ({ id, key: id, version: "1", kind: "message", room: "local",
+    from: "alice@self", created: now, text, ...fields });
+  const probe = msg("probe", "<img src=x>" + "x".repeat(12000) + "needle");
+  const entries = [probe, msg("other", "@everyoneElse", { to: ["human@remote"] })];
+  ctx.api = async path => {
+    if (path.startsWith("/api/state")) return { status };
+    assert.match(path, /^\/api\/history/);
+    return { entries: entries.slice() };
+  };
+  const poll = async () => {
+    await ctx.refresh(false);
+    assert.ok($("connection").hidden, $("connection").textContent);
+  };
+  await poll();
+  const check = $("active-only"), filter = $("agent-filter");
+  const visible = label => !$("agent-list").children.find(row => row.dataset.label === label).hidden;
+  assert.equal(check.checked, true);
+  assert.equal($("agent-count").textContent, "10");
+  assert.equal($("agents").children.length, 8);
+  assert.equal($("agents").firstChild.firstChild.dataset.agent, "waiting@self");
+  assert.equal($("all-agents").textContent, "View all 12 agents");
+  assert.ok(visible("edge") && !visible("idle") && !visible("never"));
+  ctx.now++;
+  await poll();
+  assert.equal($("agent-count").textContent, "9");
+  assert.ok(!visible("edge"));
+  $("all-agents").dispatch("click");
+  assert.ok(!check.checked && visible("never"));
+  check.checked = true;
+  check.dispatch("change");
+  assert.ok(!visible("idle"));
+  filter.value = "idl";
+  filter.dispatch("input");
+  assert.ok(!check.checked && visible("idle") && !visible("waiting"));
+  $("info").close();
+  check.checked = true;
+  ctx.openDetails("agents-tab", "never");
+  assert.ok(!check.checked && visible("never"));
+  $("info").close();
+
+  status.agents = [agent("idle", { last_seen: now - day - 1 })];
+  await poll();
+  assert.equal($("agent-count").textContent, "0");
+  assert.ok(!$("roster").hidden && !$("all-agents").hidden && !$("agents").children.length);
+  for (const suffix of ["", " ", ":", "_", "。"]) assert.ok(ctx.forMe({ text: "@EVERYONE" + suffix }));
+  for (const suffix of ["é", "+1", "Else"]) assert.ok(!ctx.forMe({ text: "@everyone" + suffix }));
+
+  const toggle = $("for-me"), rows = () => $("msgs").children;
+  const expand = () => rows()[0].querySelector(".expand");
+  assert.equal(expand().textContent, "Show full message");
+  assert.equal(expand().getAttribute("aria-expanded"), "false");
+  assert.ok(rows()[0].querySelector(".body").classList.contains("collapsed"));
+  assert.equal(rows()[0].querySelector(".body").querySelector("img"), null);
+  assert.equal(rows()[1].querySelector(".expand"), null);
+  expand().dispatch("click");
+  assert.equal(expand().textContent, "Show less");
+  const previous = expand();
+  document.activeElement = previous;
+  const focus = Element.prototype.focus;
+  try {
+    Element.prototype.focus = function () { document.activeElement = this; };
+    entries[0] = { ...probe, version: "2", text: probe.text + " edited" };
+    await poll();
+    assert.notEqual(expand(), previous);
+    assert.equal(document.activeElement, expand());
+  } finally {
+    Element.prototype.focus = focus;
+    document.activeElement = null;
+  }
+  assert.equal(expand().getAttribute("aria-expanded"), "true");
+  toggle.dispatch("click");
+  assert.equal(toggle.getAttribute("aria-pressed"), "true");
+  assert.ok(!$("no-for-me").hidden && !rows().length);
+  assert.ok(!ctx.entryRow(entries[0]));
+  entries.push(msg("direct", "hello", { to: [status.human] }), msg("choice", "pick", { choices: ["a", "b"] }),
+    msg("all", "@everyone " + "line\n".repeat(18)));
+  await poll();
+  assert.deepEqual(rows().map(r => r.dataset.key), ["direct", "choice", "all"]);
+  assert.ok($("no-for-me").hidden && rows()[2].querySelector(".expand"));
+  inPage("S.unread = [S.msgs[0]]");
+  $("unread").dispatch("click");
+  assert.equal(toggle.getAttribute("aria-pressed"), "false");
+  assert.equal(rows()[0].tabIndex, -1);
+  assert.equal(expand().getAttribute("aria-expanded"), "true");
+  expand().dispatch("click");
+  assert.equal(expand().getAttribute("aria-expanded"), "false");
+  $("find").dispatch("click");
+  $("query").value = "needle";
+  $("query").dispatch("input");
+  assert.equal($("matches").textContent, "1 of 1");
+  assert.equal(expand().getAttribute("aria-expanded"), "true");
+  toggle.dispatch("click");
+  assert.equal($("matches").textContent, "No matches");
+  ctx.switchTo("other");
+  assert.equal(toggle.getAttribute("aria-pressed"), "false");
+}
+
 async function mentionScenario() {
   const assert = require("node:assert/strict");
   const { state, writers, parent } = JSON.parse(fs.readFileSync(0, "utf8"));
@@ -840,6 +950,11 @@ async function mentionScenario() {
     for (const src of scripts) {
       const file = require("path").join(require("path").dirname(appPath), require("path").basename(src));
       vm.runInContext(fs.readFileSync(file, "utf8"), ctx, { filename: src });
+    }
+    if (roomId === "feedback" && !base) {
+      await feedbackScenario();
+      process.stdout.write("ok", () => process.exit(0));
+      return;
     }
     if (roomId === "mentions" && !base) {
       process.stdout.write(JSON.stringify(await mentionScenario()), () => process.exit(0));
@@ -1158,7 +1273,7 @@ async function mentionScenario() {
     else if (spec && spec.foryou) await foryouScenario(out);
     else if (spec) await needsScenario(out);
   } catch (e) {
-    errors.push("harness: " + e.message);
+    errors.push("harness: " + (roomId === "feedback" ? e.stack : e.message));
   }
   // Exit only once the output is written: a pipe write is asynchronous,
   // and exiting at once cuts a large output short.
