@@ -44,14 +44,10 @@ func (s *Scheduler) NetChanged(string) {
 	s.x.ResetTransport()
 	s.mu.Lock()
 	now := s.o.Now()
+	s.gen++
 	for _, ps := range s.peers {
-		if !ps.transport || !s.active(ps, now) {
-			continue
-		}
-		if now.Sub(ps.resetAt) >= s.o.NetResetFloor {
-			s.reset(ps, now)
-		} else {
-			ps.pending = true
+		if ps.transport && s.active(ps, now) {
+			s.resetOrDefer(ps, now)
 		}
 	}
 	s.mu.Unlock()
@@ -78,6 +74,20 @@ func (s *Scheduler) PeerContact(peer string) {
 	s.mu.Unlock()
 	if any {
 		s.wakeSleepers()
+	}
+}
+
+func (s *Scheduler) generation() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.gen
+}
+
+func (s *Scheduler) resetOrDefer(ps *peerState, now time.Time) {
+	if now.Sub(ps.resetAt) >= s.o.NetResetFloor {
+		s.reset(ps, now)
+	} else {
+		ps.pending = true
 	}
 }
 

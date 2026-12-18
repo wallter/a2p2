@@ -399,3 +399,28 @@ func TestANetCheckThatReachesAPeerEndsItsBackOffAndPromotesTheAddressThatWorked(
 		t.Fatalf("addresses %v: the one that worked is not first", got)
 	}
 }
+
+func TestAFailureFromAPullStartedBeforeANetworkChangeBacksOffFromTheResetNotFromTheOldCount(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		net := newRecNet()
+		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
+		room := sgroup(t, a, b)
+		s := NewScheduler(a.x, SchedOpts{Now: net.clock.Now, After: net.clock.After, Jitter: func() float64 { return 0.5 }})
+		for range 9 {
+			s.failed(room, b.id, errUnreachable)
+		}
+		time.Sleep(SchedBackoffMax + time.Minute)
+		started := s.generation()
+		s.NetChanged("network")
+		s.failedAt(room, b.id, errUnreachable, started)
+		ps := s.peers[[2]string{room, b.id}]
+		if d := ps.until.Sub(net.clock.Now()); ps.fails != 1 || d > SchedBackoffMin {
+			t.Fatalf("a pull that began before the change failed after it: fails %d, back-off %v", ps.fails, d)
+		}
+		time.Sleep(time.Minute)
+		s.failedAt(room, b.id, errUnreachable, s.generation())
+		if ps.fails != 2 {
+			t.Fatalf("a failure after the change did not count: %d", ps.fails)
+		}
+	})
+}

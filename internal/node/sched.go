@@ -36,6 +36,7 @@ type Scheduler struct {
 
 	mu      sync.Mutex
 	poke    chan struct{}
+	gen     int
 	peers   map[[2]string]*peerState
 	contact map[string]time.Time
 	rooms   map[string]*roomSched
@@ -182,8 +183,9 @@ func (s *Scheduler) start(ctx context.Context, room string, gen int64) {
 			return
 		}
 		tried[peer] = true
+		g := s.generation()
 		if _, err := s.x.Pull(ctx, room, peer, PullOpts{headsFirst: true, Offer: true, OfferLimit: s.offerOf(room, peer)}); err != nil {
-			s.failed(room, peer, err)
+			s.failedAt(room, peer, err, g)
 			continue
 		}
 		s.succeeded(room, peer)
@@ -224,6 +226,7 @@ func (s *Scheduler) anchor(ctx context.Context, room string, gen int64, slot int
 		again = false
 		offer := first || seq != offered
 		began := s.o.Now()
+		g := s.generation()
 		st, err := s.x.Pull(ctx, room, peer, PullOpts{headsFirst: true, Offer: offer, OfferLimit: s.offerOf(room, peer),
 			WaitMS: wait.Milliseconds(), Stop: wake})
 		switch {
@@ -262,7 +265,7 @@ func (s *Scheduler) anchor(ctx context.Context, room string, gen int64, slot int
 		case errors.Is(err, ErrStaleGeneration), errors.Is(err, ErrNoRoom), errors.Is(err, ErrPeerNotMember):
 
 		default:
-			s.failed(room, peer, err)
+			s.failedAt(room, peer, err, g)
 			if slot == slotRotating {
 				s.rotate(room)
 			}
@@ -462,9 +465,16 @@ func (s *Scheduler) succeeded(room, peer string) {
 }
 
 func (s *Scheduler) failed(room, peer string, err error) {
+	s.failedAt(room, peer, err, -1)
+}
+
+func (s *Scheduler) failedAt(room, peer string, err error, gen int) {
 	now := s.o.Now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if gen < 0 {
+		gen = s.gen
+	}
 	ps := s.state(room, peer)
 	var pe *PullError
 	errors.As(err, &pe)
@@ -490,6 +500,9 @@ func (s *Scheduler) failed(room, peer string, err error) {
 	ps.fails++
 	ps.transport = TransportFailure(err)
 	s.setUntil(ps, now, s.backoff(ps.fails))
+	if ps.transport && gen < s.gen {
+		s.resetOrDefer(ps, now)
+	}
 }
 
 func (s *Scheduler) backoff(fails int) time.Duration {
