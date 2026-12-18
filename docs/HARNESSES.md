@@ -401,7 +401,7 @@ how many messages the burst held and `oldest` how old the oldest was. The line
 marks nothing seen; read with the inbox tool or `a2p2 inbox --as LABEL`.
 `--settle 30` turns a burst into one line after 30 quiet seconds. Add
 `--not-first FYI` to keep chatter from waking the session. The watcher
-reconnects for two minutes after a daemon restart, then exits 2; it exits 4
+reconnects for two minutes after a daemon restart, then exits 2; it exits 7
 if the daemon came back as another build (re-run with the new binary). Start
 it again when the Monitor expires or ends.
 

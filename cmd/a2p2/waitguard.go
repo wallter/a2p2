@@ -9,7 +9,7 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-const exitDaemonUpgraded = 4
+const exitDaemonUpgraded = 7
 
 var errDaemonUpgraded = &localapi.Error{User: true, Code: node.ErrorVersion, Msg: "the daemon was upgraded; re-run with the new binary"}
 

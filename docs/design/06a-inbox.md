@@ -216,7 +216,7 @@ the wake with an unmarked `inbox` read of the same filters. The daemon only
 adds `not_first` (the reverse of `first`, in the same filter) and `oldest`
 (the creation time of the oldest message a report counted). A reconnect after
 a daemon restart compares `/version` with the first one seen and ends the
-wait with exit 4 when it differs.
+wait with exit 7 when it differs.
 
 **Waiting for what matters (D117).** `a2p2 inbox` can narrow what counts.
 `--after ID` leaves out every message that is not after message ID in the

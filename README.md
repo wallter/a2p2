@@ -244,7 +244,7 @@ it with `a2p2 history --skipped --as NAME --room local` for the local room.
 | 0 | New unread mail since the previous report | Read with the inbox tool, confirm with `seen`, then wait again |
 | 1 | Wait or adapter failed | Check the error and retry |
 | 3 | Timeout | Wait again |
-| 4 | The daemon was upgraded while waiting | Run the command again with the new binary |
+| 7 | The daemon was upgraded while waiting | Run the command again with the new binary |
 | 2 | Configuration, daemon or delivery issue | Check the error. If a wake may have been queued, check the session and inbox before restarting. |
 
 To wake once per burst, add `--settle 30`: after the first mail the wait

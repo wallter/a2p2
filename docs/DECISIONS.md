@@ -3207,12 +3207,12 @@ Changes to `a2p2 wait`, all on the CLI side except two optional fields:
   `--watch` wait now reconnects for at most two minutes (`waitRetryFor`) and
   then exits 2, so a supervisor sees a dead daemon. After a reconnect the CLI
   compares the daemon's `/version` (build and API prefix) with the one it
-  first saw. A change ends the wait with exit 4 and "the daemon was upgraded;
+  first saw. A change ends the wait with exit 7 and "the daemon was upgraded;
   re-run with the new binary".
 
 Exit codes of `wait`: 0 mail, 1 failure, 2 usage error or daemon away, 3
-timeout (one-shot only), 4 the daemon was upgraded. 4 is new and is chosen to
-stay clear of the codes other commands use.
+timeout (one-shot only), 7 the daemon was upgraded. 7 is new and is chosen to
+stay clear of the daemon's schema codes 4 and 5 and the 6 used for a send that is too long.
 
 Not done: a daemon-side settle (`group_ms` serves the adapter signal only), a
 Claude-specific mode, and automatic restart of a stopped daemon by a waiting

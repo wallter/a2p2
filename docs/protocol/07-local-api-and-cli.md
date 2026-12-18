@@ -316,7 +316,7 @@ default.
   unread, never end a wait and belong to the wait-mark key. A daemon that
   lacks feature `inbox_not_first` is refused as an older daemon. Exit codes
   of `wait`: 0 mail, 1 failure, 2 usage error, refused request or daemon away
-  for the whole wait, 3 timeout, 4 the daemon came back as another build or
+  for the whole wait, 3 timeout, 7 the daemon came back as another build or
   API prefix than the wait first saw (`/version`): "the daemon was upgraded;
   re-run with the new binary".
 - `--watch` without `--notify-to` never exits on mail: it prints one line (the
