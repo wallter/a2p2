@@ -18,6 +18,7 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
 )
 
 type recorder struct {
@@ -169,25 +170,9 @@ func TestWhoamiAndInboxSkipMachineStatus(t *testing.T) {
 
 func TestWhoamiTracksTheDisplayedMailboxID(t *testing.T) {
 	_, home := startDaemonHome(t)
-	var shared, legacy atomic.Bool
+	var shared atomic.Bool
 	pc := proxy(t, daemon.SockPath(home), func(_ string, b []byte) []byte { return b },
 		func(path string, status int, b []byte) (int, []byte) {
-			if legacy.Load() {
-				switch path {
-				case "/v2/identity":
-					return 404, []byte(`{"code":"invalid_request","error":"unknown route"}`)
-				case "/v2/status":
-					var st localapi.Status
-					if err := json.Unmarshal(b, &st); err != nil {
-						t.Error(err)
-					}
-					st.IDShared = true
-					for i := range st.Agents {
-						st.Agents[i].Listening = true
-					}
-					b, _ = json.Marshal(st)
-				}
-			}
 			if path == "/v2/identity" && shared.Load() {
 				var v localapi.IdentityResp
 				if err := json.Unmarshal(b, &v); err != nil {
@@ -208,52 +193,27 @@ func TestWhoamiTracksTheDisplayedMailboxID(t *testing.T) {
 		v.Agent != "reader@"+v.Machine || !strings.HasPrefix(v.Agent, shortID) || strings.Contains(v.Wake, "--as reader@") {
 		t.Fatalf("shared prefix: %s", raw)
 	}
-	legacy.Store(true)
-	raw = ok(t, reader, "whoami", nil)
-	if !strings.Contains(raw, `"agent":"`+v.Agent+`"`) || !strings.Contains(raw, `"listening":true`) {
-		t.Fatalf("older daemon: %s", raw)
-	}
-	legacy.Store(false)
 	shared.Store(false)
 	if got := agentID(t, reader); got != shortID {
 		t.Fatalf("after collision cleared: got %q, want %q", got, shortID)
 	}
 }
 
-func TestWhoamiFallsBackOnlyForAnUnknownIdentityRoute(t *testing.T) {
-	c, home := startDaemonHome(t)
-	for range 2 {
-		if err := c.Call(t.Context(), "room/create", localapi.RoomReq{Room: "team"}, nil); err != nil {
-			t.Fatal(err)
+func TestWhoamiOnAnOlderDaemonRefusesToRestart(t *testing.T) {
+	_, home := startDaemonHome(t)
+	pc := proxy(t, daemon.SockPath(home), func(path string, body []byte) []byte {
+		if path == "/v2/status" || path == "/v2/level" || path == "/v2/unread" {
+			t.Errorf("rebuilt the identity from %s", path)
 		}
-	}
-	reader := connectAs(t, c, "codex", "reader")
-	writer := connect(t, c, "writer")
-	id := agentID(t, reader)
-	ok(t, reader, "inbox", map[string]any{"level": "addressed", "peek": true})
-	ok(t, writer, "send", map[string]any{"text": "direct", "to": []string{id}})
-	want := ok(t, reader, "whoami", nil)
-	if !strings.Contains(want, `"different_versions"`) {
-		t.Fatalf("expected different MCP and daemon builds before testing fallback: %s", want)
-	}
-	if strings.Count(want, "team#") != 2 || !strings.Contains(want, `"unread":1`) || !strings.Contains(want, `"level":"addressed"`) {
-		t.Fatal(want)
-	}
-	for _, status := range []int{404, 400, 500} {
-		pc := proxy(t, daemon.SockPath(home), func(path string, body []byte) []byte { return body }, func(path string, code int, body []byte) (int, []byte) {
-			if path == "/v2/identity" {
-				return status, []byte(`{"error":"identity refused","code":"invalid_request"}`)
-			}
-			return code, body
-		})
-		got, isErr := call(t, connectAs(t, pc, "codex", "reader"), "whoami", nil)
-		if status == 404 {
-			if isErr || got != want {
-				t.Fatalf("old daemon: %s, want %s", got, want)
-			}
-		} else if !isErr || !strings.Contains(got, "identity refused") {
-			t.Fatalf("status %d: %s", status, got)
+		return body
+	}, func(path string, code int, body []byte) (int, []byte) {
+		if path == "/v2/identity" {
+			return 404, []byte(`{"error":"no such local API call","code":"invalid_request"}`)
 		}
+		return code, body
+	})
+	if r := refusal(t, connectAs(t, pc, "codex", "reader"), "whoami", nil); r.Code != node.ErrorVersion || !strings.Contains(r.Error, "a2p2 stop") {
+		t.Fatal(r)
 	}
 }
 

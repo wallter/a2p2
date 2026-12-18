@@ -56,8 +56,7 @@ func TestADaemonOfAPI2RefusesAProgramOfAnotherVersionButStillStops(t *testing.T)
 	if st, m := do(http.MethodPost, long, `{}`); st != http.StatusNotFound || m["code"] != node.ErrorInvalid || len(m["error"].(string)) > 100 {
 		t.Fatalf("unknown call: %d %v", st, m)
 	}
-	var unknown *Error
-	if err := c.Call(context.Background(), "no/such", Empty{}, nil); !errors.As(err, &unknown) || !unknown.Unknown {
+	if err := c.Call(context.Background(), "no/such", Empty{}, nil); !IsVersion(err) {
 		t.Fatalf("the client does not tell a call the daemon lacks: %v", err)
 	}
 
@@ -142,6 +141,35 @@ func TestVersionPreservesReportedCapabilities(t *testing.T) {
 		encoded, err := json.Marshal(got)
 		if err != nil || string(encoded) != body {
 			t.Fatalf("reported %s, retained %s, err %v", body, encoded, err)
+		}
+	}
+}
+
+func TestRequireFeaturesRefusesOnceAndNamesWhatIsMissing(t *testing.T) {
+	if err := RequireFeatures(features(), FeatureInboxSnapshot, FeatureWaitMark); err != nil {
+		t.Fatal(err)
+	}
+	err := RequireFeatures([]string{FeatureInboxFilters}, FeatureInboxFilters, FeatureInboxSnapshot, FeatureWaitMark)
+	if !IsVersion(err) || !strings.Contains(err.Error(), FeatureInboxSnapshot+", "+FeatureWaitMark) || strings.Contains(err.Error(), FeatureInboxFilters) || !strings.Contains(err.Error(), "a2p2 stop") {
+		t.Fatalf("refusal: %v", err)
+	}
+	if !IsVersion(RequireFeatures(nil, FeatureGroupWake)) {
+		t.Fatal("no features advertised must refuse")
+	}
+}
+
+func TestInboxQueryNeedsOnlyWhatItUses(t *testing.T) {
+	for _, tc := range []struct {
+		q    InboxReq
+		want []string
+	}{
+		{InboxReq{}, nil},
+		{InboxReq{From: []string{"a"}}, []string{FeatureInboxFilters}},
+		{InboxReq{NotFirst: []string{"a"}}, []string{FeatureInboxFilters, FeatureInboxNotFirst}},
+		{InboxReq{WaitMark: true, Snapshot: true}, []string{FeatureInboxFilters, FeatureWaitMark, FeatureInboxSnapshot}},
+	} {
+		if got := tc.q.Needs(); !slices.Equal(got, tc.want) {
+			t.Errorf("%+v needs %v, want %v", tc.q, got, tc.want)
 		}
 	}
 }

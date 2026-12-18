@@ -146,7 +146,7 @@ func TestOlderDaemonCannotSilentlyIgnoreViewBudget(t *testing.T) {
 	a := connect(t, c, "reader")
 	for _, args := range []map[string]any{{"recent": 1}, {"skipped": true}, {"thread": "0123456789ab"}} {
 		args["max_bytes"] = 512
-		if r := refusal(t, a, "inbox", args); r.Code != node.ErrorInvalid || !strings.Contains(r.Error, "omit max_bytes") {
+		if r := refusal(t, a, "inbox", args); r.Code != node.ErrorVersion || !strings.Contains(r.Error, "a2p2 stop") {
 			t.Fatal(r)
 		}
 	}

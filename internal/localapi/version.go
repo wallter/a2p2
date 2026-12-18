@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/node"
@@ -16,6 +17,8 @@ const (
 
 	VersionPath = "/version"
 )
+
+const UnknownCall = "no such local API call"
 
 var Program = "dev"
 
@@ -36,7 +39,7 @@ func serveVersions(mux *http.ServeMux, version string) {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, Prefix) {
 
-			writeJSON(w, http.StatusNotFound, refusal("no such local API call", node.ErrorInvalid))
+			writeJSON(w, http.StatusNotFound, refusal(UnknownCall, node.ErrorInvalid))
 			return
 		}
 		writeJSON(w, http.StatusBadRequest, refusal(VersionText(version, "older or newer"), node.ErrorVersion))
@@ -83,4 +86,34 @@ func (c *Client) versionError(ctx context.Context) error {
 		daemon.Version = "of another version"
 	}
 	return &Error{Msg: VersionText(daemon.Version, Program), User: true, Code: node.ErrorVersion}
+}
+
+func RequireFeatures(have []string, need ...string) error {
+	var missing []string
+	for _, n := range need {
+		if !slices.Contains(have, n) {
+			missing = append(missing, n)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	return &Error{User: true, Code: node.ErrorVersion, Msg: "the daemon is older than this command and lacks " + strings.Join(missing, ", ") + ": restart it (run a2p2 stop, then the command again)"}
+}
+
+func (r InboxReq) Needs() []string {
+	if !r.Filtered() {
+		return nil
+	}
+	need := []string{FeatureInboxFilters}
+	if len(r.NotFirst) > 0 {
+		need = append(need, FeatureInboxNotFirst)
+	}
+	if r.WaitMark {
+		need = append(need, FeatureWaitMark)
+	}
+	if r.Snapshot {
+		need = append(need, FeatureInboxSnapshot)
+	}
+	return need
 }

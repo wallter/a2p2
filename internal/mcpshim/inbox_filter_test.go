@@ -91,7 +91,7 @@ func TestOlderDaemonCannotIgnoreInboxFilters(t *testing.T) {
 	})
 	a := connect(t, c, "lead")
 	for _, k := range []string{"from", "first"} {
-		if r := refusal(t, a, "inbox", map[string]any{k: []string{"bob"}}); r.Code != node.ErrorInvalid || !strings.Contains(r.Error, "Restart") {
+		if r := refusal(t, a, "inbox", map[string]any{k: []string{"bob"}}); r.Code != node.ErrorVersion || !strings.Contains(r.Error, "a2p2 stop") {
 			t.Fatal(r)
 		}
 	}

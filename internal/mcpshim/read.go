@@ -280,15 +280,10 @@ func (sh *shim) view(ctx context.Context, in inboxIn, confirmed int) (string, er
 func (sh *shim) viewPage(ctx context.Context, in inboxIn) (string, error) {
 	var out inboxOut
 	err := sh.call(ctx, func(agent string) error {
-		err := sh.c.Call(ctx, "view_page", localapi.ViewReq{
+		return sh.c.Call(ctx, "view_page", localapi.ViewReq{
 			Agent: agent, Room: in.Room, Before: in.Before, Limit: in.Recent,
 			Skipped: in.Skipped, Thread: in.Thread, After: in.After, MaxBytes: in.MaxBytes,
 		}, &out)
-		var e *localapi.Error
-		if errors.As(err, &e) && e.Unknown {
-			return &localapi.Error{User: true, Code: node.ErrorInvalid, Msg: "the daemon is older. Restart it or omit max_bytes for this view"}
-		}
-		return err
 	})
 	if err != nil {
 		return "", err
@@ -445,10 +440,6 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 			*res = localapi.InboxResp{}
 			return sh.c.Call(ctx, q.InboxRoute(), q, res)
 		})
-		var e *localapi.Error
-		if q.Filtered() && errors.As(err, &e) && e.Unknown {
-			err = &localapi.Error{User: true, Code: node.ErrorInvalid, Msg: "the daemon is older. Restart it to filter unread mail"}
-		}
 		if err != nil {
 			return "", afterConfirmation(receipt.Confirmed, err)
 		}
