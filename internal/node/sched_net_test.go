@@ -194,7 +194,7 @@ func TestFlappingInterfacesDoNotDialMoreThanTheFloor(t *testing.T) {
 	})
 }
 
-func TestAContactFromAPeerEndsItsTransportBackOffOnceAPerFloor(t *testing.T) {
+func TestAContactAfterASilenceAllowsOneTryAndKeepsTheFailureCount(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b, c := newSNode(t, "a", net), newSNode(t, "b", net), newSNode(t, "c", net)
@@ -207,24 +207,111 @@ func TestAContactFromAPeerEndsItsTransportBackOffOnceAPerFloor(t *testing.T) {
 		cUntil := s.peers[[2]string{room, c.id}].until
 		s.PeerContact(b.id)
 		pb := s.peers[[2]string{room, b.id}]
-		if pb.fails != 1 || pb.until.Sub(net.clock.Now()) > SchedBackoffMin {
-			t.Fatalf("contact did not end the back-off: fails %d, until in %v", pb.fails, pb.until.Sub(net.clock.Now()))
+		if pb.fails != 8 {
+			t.Fatalf("contact lowered the failure count to %d", pb.fails)
+		}
+		if d := pb.until.Sub(net.clock.Now()); d > SchedBackoffMin {
+			t.Fatalf("contact after a silence left the back-off at %v", d)
 		}
 		if !s.peers[[2]string{room, c.id}].until.Equal(cUntil) {
 			t.Fatal("contact from one peer ended another's back-off")
 		}
 		s.failed(room, b.id, errUnreachable)
-		s.failed(room, b.id, errUnreachable)
 		until := pb.until
+		time.Sleep(time.Minute)
 		s.PeerContact(b.id)
 		if !pb.until.Equal(until) {
-			t.Fatal("a second contact inside the floor ended the back-off again")
+			t.Fatal("a second contact within the silence ended the back-off again")
 		}
-		time.Sleep(NetResetFloor + time.Second)
+		time.Sleep(SchedBackoffMax + time.Second)
 		s.failed(room, b.id, errUnreachable)
+		until = pb.until
 		s.PeerContact(b.id)
-		if pb.fails != 1 {
-			t.Fatalf("a contact after the floor did not end the back-off: fails %d", pb.fails)
+		if pb.until.Equal(until) || pb.fails != 10 {
+			t.Fatalf("a contact after another silence did not allow a try: fails %d", pb.fails)
+		}
+	})
+}
+
+func TestAPeerThatKeepsContactingUsButCannotBeDialledIsDialledAtTheNormalBackOffRate(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		net := newRecNet()
+		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
+		sgroup(t, a, b)
+		setDown(net, b.id, true)
+		s := scheduleOne(t, net, a)
+		start := net.clock.Now()
+		for range 13 {
+			s.PeerContact(b.id)
+			net.run(t, 10*time.Second)
+		}
+		n := 0
+		for _, p := range toPeer(net.sent(), b.id) {
+			if p.at.Sub(start) <= 130*time.Second {
+				n++
+			}
+		}
+		if n > 9 {
+			t.Fatalf("%d dials in 130 seconds of contact from a peer, the ordinary back-off makes about 8", n)
+		}
+	})
+}
+
+func TestASignalInsideTheResetFloorIsDelayedNotDropped(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		net := newRecNet()
+		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
+		room := sgroup(t, a, b)
+		s := NewScheduler(a.x, SchedOpts{Now: net.clock.Now, After: net.clock.After, Jitter: func() float64 { return 0.5 }})
+		fail := func() {
+			for range 9 {
+				s.failed(room, b.id, errUnreachable)
+			}
+		}
+		fail()
+		s.NetChanged("wake")
+		fail()
+		time.Sleep(5 * time.Second)
+		s.NetChanged("network")
+		if s.eligible(room) != nil {
+			t.Fatal("the second signal inside the floor acted at once")
+		}
+		if _, idle := s.pick(room, slotStable); idle != NetResetFloor-5*time.Second {
+			t.Fatalf("the scheduler would sleep %v, not until the floor ends", idle)
+		}
+		time.Sleep(NetResetFloor - 5*time.Second)
+		s.eligible(room)
+		time.Sleep(SchedBackoffMin)
+		if got := s.eligible(room); len(got) != 1 {
+			t.Fatalf("the delayed signal never acted: %v", got)
+		}
+	})
+}
+
+func TestADeadlineFarBeyondItsOwnBackOffIsTreatedAsExpiredWhenTheClockGoesBack(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		net := newRecNet()
+		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
+		room := sgroup(t, a, b)
+		var skew atomic.Int64
+		now := func() time.Time { return time.Now().Add(time.Duration(skew.Load())) }
+		s := NewScheduler(a.x, SchedOpts{Now: now, After: net.clock.After, Jitter: func() float64 { return 0.5 }})
+		for range 9 {
+			s.failed(room, b.id, errUnreachable)
+		}
+		if len(s.eligible(room)) != 0 {
+			t.Fatal("not backed off")
+		}
+		skew.Store(int64(-time.Hour))
+		if len(s.eligible(room)) != 1 {
+			t.Fatal("a clock set back an hour froze the peer")
+		}
+		busy := pullErr(429, CodeRateLimited, "")
+		busy.RetryAfter = time.Hour
+		s.failed(room, b.id, busy)
+		skew.Store(int64(-3 * time.Hour))
+		if len(s.eligible(room)) != 1 {
+			t.Fatal("a clock set back three hours froze the peer past its Retry-After")
 		}
 	})
 }

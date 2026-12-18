@@ -26,6 +26,7 @@ type SchedOpts struct {
 	NetSettle      time.Duration
 	NetSignalFloor time.Duration
 	NetResetFloor  time.Duration
+	ContactSilence time.Duration
 	WakeSlack      time.Duration
 }
 
@@ -33,10 +34,11 @@ type Scheduler struct {
 	x *Exchange
 	o SchedOpts
 
-	mu    sync.Mutex
-	poke  chan struct{}
-	peers map[[2]string]*peerState
-	rooms map[string]*roomSched
+	mu      sync.Mutex
+	poke    chan struct{}
+	peers   map[[2]string]*peerState
+	contact map[string]time.Time
+	rooms   map[string]*roomSched
 
 	beforeLook func()
 	beforePull func(room string, slot int)
@@ -52,6 +54,8 @@ type peerState struct {
 
 	transport bool
 	resetAt   time.Time
+	span      time.Duration
+	pending   bool
 }
 
 type roomSched struct {
@@ -66,7 +70,7 @@ const (
 
 func NewScheduler(x *Exchange, o SchedOpts) *Scheduler {
 	o = o.Filled()
-	return &Scheduler{x: x, o: o, poke: make(chan struct{}), peers: map[[2]string]*peerState{}, rooms: map[string]*roomSched{}}
+	return &Scheduler{x: x, o: o, poke: make(chan struct{}), peers: map[[2]string]*peerState{}, contact: map[string]time.Time{}, rooms: map[string]*roomSched{}}
 }
 
 func (s *Scheduler) Run(ctx context.Context) {
@@ -296,6 +300,7 @@ func (s *Scheduler) roomNow(room string) (members, heads []string) {
 func (s *Scheduler) eligibleLocked(room string, members, heads []string) []string {
 	r := s.x.r
 	now := s.o.Now()
+	s.applyPending(now)
 	var out []string
 	for _, p := range members {
 		if p == r.m.ID {
@@ -304,7 +309,7 @@ func (s *Scheduler) eligibleLocked(room string, members, heads []string) []strin
 		if s.x.muted(room, p, heads) {
 			continue
 		}
-		if ps := s.peers[[2]string{room, p}]; ps != nil && now.Before(ps.until) {
+		if ps := s.peers[[2]string{room, p}]; ps != nil && s.active(ps, now) {
 			continue
 		}
 		out = append(out, p)
@@ -394,8 +399,14 @@ func (s *Scheduler) pick(room string, slot int) (string, time.Duration) {
 	idle := s.o.Wait
 	now := s.o.Now()
 	for k, ps := range s.peers {
-		if k[0] == room && ps.until.After(now) && ps.until.Sub(now) < idle {
+		if k[0] != room {
+			continue
+		}
+		if s.active(ps, now) && ps.until.Sub(now) < idle {
 			idle = ps.until.Sub(now)
+		}
+		if due := ps.resetAt.Add(s.o.NetResetFloor).Sub(now); ps.pending && due > 0 && due < idle {
+			idle = due
 		}
 	}
 	return "", idle
@@ -439,14 +450,14 @@ func (s *Scheduler) spun(room, peer string, spun bool) {
 	}
 	ps.spins++
 	ps.transport = false
-	ps.until = now.Add(s.backoff(ps.spins))
+	s.setUntil(ps, now, s.backoff(ps.spins))
 }
 
 func (s *Scheduler) succeeded(room, peer string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ps := s.state(room, peer)
-	ps.fails, ps.until, ps.transport = 0, time.Time{}, false
+	ps.fails, ps.until, ps.transport, ps.pending = 0, time.Time{}, false, false
 	ps.ok++
 }
 
@@ -472,13 +483,13 @@ func (s *Scheduler) failed(room, peer string, err error) {
 		return
 	case pe != nil && (pe.Status == 429 || pe.Status == 503):
 		ps.fails++
-		ps.until = now.Add(max(pe.RetryAfter, SchedBackoffMin))
+		s.setUntil(ps, now, max(pe.RetryAfter, SchedBackoffMin))
 		ps.transport = false
 		return
 	}
 	ps.fails++
 	ps.transport = TransportFailure(err)
-	ps.until = now.Add(s.backoff(ps.fails))
+	s.setUntil(ps, now, s.backoff(ps.fails))
 }
 
 func (s *Scheduler) backoff(fails int) time.Duration {

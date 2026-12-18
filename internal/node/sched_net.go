@@ -11,6 +11,7 @@ const (
 	NetSignalFloor = 10 * time.Second
 	NetResetFloor  = 30 * time.Second
 	WakeSlack      = 15 * time.Second
+	ContactSilence = SchedBackoffMax
 )
 
 func (o SchedOpts) Filled() SchedOpts {
@@ -30,7 +31,7 @@ func (o SchedOpts) Filled() SchedOpts {
 		d time.Duration
 	}{
 		{&o.Wait, SchedWait}, {&o.Probe, SchedProbe}, {&o.NetPoll, NetPoll}, {&o.NetSettle, NetSettle},
-		{&o.NetSignalFloor, NetSignalFloor}, {&o.NetResetFloor, NetResetFloor}, {&o.WakeSlack, WakeSlack},
+		{&o.NetSignalFloor, NetSignalFloor}, {&o.NetResetFloor, NetResetFloor}, {&o.ContactSilence, ContactSilence}, {&o.WakeSlack, WakeSlack},
 	} {
 		if *d.v <= 0 {
 			*d.v = d.d
@@ -41,14 +42,73 @@ func (o SchedOpts) Filled() SchedOpts {
 
 func (s *Scheduler) NetChanged(string) {
 	s.x.ResetTransport()
-	s.release(func(string) bool { return true })
+	s.mu.Lock()
+	now := s.o.Now()
+	for _, ps := range s.peers {
+		if !ps.transport || !s.active(ps, now) {
+			continue
+		}
+		if now.Sub(ps.resetAt) >= s.o.NetResetFloor {
+			s.reset(ps, now)
+		} else {
+			ps.pending = true
+		}
+	}
+	s.mu.Unlock()
 	s.wakeSleepers()
 }
 
 func (s *Scheduler) PeerContact(peer string) {
-	if s.release(func(p string) bool { return p == peer }) {
+	now := s.o.Now()
+	s.mu.Lock()
+	prev, seen := s.contact[peer]
+	s.contact[peer] = now
+	if d := now.Sub(prev); seen && d >= 0 && d < s.o.ContactSilence {
+		s.mu.Unlock()
+		return
+	}
+	any := false
+	for k, ps := range s.peers {
+		if k[1] == peer && ps.transport && s.active(ps, now) {
+			s.setUntil(ps, now, s.nudge())
+			ps.transport = false
+			any = true
+		}
+	}
+	s.mu.Unlock()
+	if any {
 		s.wakeSleepers()
 	}
+}
+
+func (s *Scheduler) nudge() time.Duration {
+	return time.Duration(s.o.Jitter() * float64(SchedBackoffMin))
+}
+
+func (s *Scheduler) reset(ps *peerState, now time.Time) {
+	ps.fails = min(ps.fails, 1)
+	s.setUntil(ps, now, s.nudge())
+	ps.resetAt, ps.transport, ps.pending = now, false, false
+}
+
+func (s *Scheduler) applyPending(now time.Time) {
+	for _, ps := range s.peers {
+		switch {
+		case !ps.pending:
+		case !ps.transport || !s.active(ps, now):
+			ps.pending = false
+		case now.Sub(ps.resetAt) >= s.o.NetResetFloor:
+			s.reset(ps, now)
+		}
+	}
+}
+
+func (s *Scheduler) active(ps *peerState, now time.Time) bool {
+	return now.Before(ps.until) && ps.until.Sub(now) <= ps.span+s.o.WakeSlack
+}
+
+func (s *Scheduler) setUntil(ps *peerState, now time.Time, d time.Duration) {
+	ps.until, ps.span = now.Add(d), d
 }
 
 func (s *Scheduler) pokes() <-chan struct{} {
@@ -62,22 +122,4 @@ func (s *Scheduler) wakeSleepers() {
 	defer s.mu.Unlock()
 	close(s.poke)
 	s.poke = make(chan struct{})
-}
-
-func (s *Scheduler) release(match func(peer string) bool) bool {
-	now := s.o.Now()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	any := false
-	for k, ps := range s.peers {
-		if !ps.transport || !now.Before(ps.until) || !match(k[1]) || now.Sub(ps.resetAt) < s.o.NetResetFloor {
-			continue
-		}
-		ps.fails = min(ps.fails, 1)
-		ps.until = now.Add(time.Duration(s.o.Jitter() * float64(SchedBackoffMin)))
-		ps.resetAt = now
-		ps.transport = false
-		any = true
-	}
-	return any
 }
