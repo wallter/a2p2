@@ -51,3 +51,9 @@ func TestResetPeersDropsTheClientsAndTheNextPullDialsAgain(t *testing.T) {
 	}
 	b.mustPull(room, a, node.PullOpts{})
 }
+
+func TestTheHTTP2PingTimeoutsFitInsideThePullTimeout(t *testing.T) {
+	if pullPingSend+pullPingTimeout >= pullTimeout {
+		t.Fatalf("a dead connection is noticed after %v, not before the pull times out at %v", pullPingSend+pullPingTimeout, pullTimeout)
+	}
+}

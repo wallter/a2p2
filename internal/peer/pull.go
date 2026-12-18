@@ -34,6 +34,8 @@ var (
 	pullConcurrent        = 4
 	pullTLSTimeout        = 5 * time.Second
 	pullIdleTimeout       = 120 * time.Second
+	pullPingSend          = 10 * time.Second
+	pullPingTimeout       = 5 * time.Second
 
 	pullDialRate      = 2.0
 	pullDialBurst     = 8.0
@@ -385,7 +387,7 @@ func (c *PullClient) client(peer string) *http.Client {
 			TLSClientConfig: cfg,
 			IdleConnTimeout: pullIdleTimeout,
 			Protocols:       protos,
-			HTTP2:           &http.HTTP2Config{SendPingTimeout: 30 * time.Second, PingTimeout: 15 * time.Second},
+			HTTP2:           &http.HTTP2Config{SendPingTimeout: pullPingSend, PingTimeout: pullPingTimeout},
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return errors.New("peer: redirects are not followed")
