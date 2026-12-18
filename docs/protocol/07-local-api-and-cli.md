@@ -222,19 +222,19 @@ default.
   request (`wait`: also a daemon unreachable for the whole wait); 6 for text
   whose encoded body (`core.EncodedBodySize`: the text and choices as the
   record encodes them, so escaping counts) is over the 16384 byte limit
-  (`core.MaxBodyBytes`), which `send` checks before asking the daemon and
-  answers with the byte limit, the sizes and a hint to use `--file PATH` or
-  to split it; a daemon `too_large` (for example a recipient list that does
+  (`core.MaxBodyBytes`), which `send` and `reply` check before asking the
+  daemon and answer with the byte limit, the sizes and a hint to use
+  `--file PATH` or to split it; a daemon `too_large` (for example a recipient list that does
   not fit) is an ordinary refusal, 2; 1 for any other failure, including the
   daemon's `internal` server error (any other error answer from the daemon
   is 2, which `wait --watch` relies on to stop). 4 and 5 are `daemon` only.
-- `send --to LABEL@MACHINE` for a label that has never written in that room
-  from that machine adds `not_seen` (agent ids) to the answer; the CLI prints
-  a `warning:` line on stderr naming it and suggesting `a2p2 room list ROOM`
-  and `a2p2 status`, and the MCP send note says the same. The message is
-  sent anyway, so a new agent stays reachable. A label on this machine that
-  never registered keeps its `not_registered` "held for" line, now also
-  printed as a warning.
+- `send` and `reply` with `--to LABEL@MACHINE` for a label that has never
+  written in that room from that machine add `not_seen` (agent ids) to the
+  answer; the CLI prints a `warning:` line on stderr naming it and suggesting
+  `a2p2 room list ROOM` and `a2p2 status`, and the MCP send note says the
+  same. The message is sent anyway, so a new agent stays reachable. A label on
+  this machine that never registered keeps its `not_registered` "held for"
+  line, now also printed as a warning.
 - `seen --as LABEL KEY@VERSION...` (D161) confirms entries that `inbox
   --peek` showed: it sends `seen` with those `entries`, so only the version
   named is confirmed and a newer one stays unread. A bare ID without a

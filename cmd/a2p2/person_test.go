@@ -27,6 +27,10 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	if os.Getenv("A2P2_TEST_EXEC_MAIN") == "1" {
+		main()
+		return
+	}
 
 	base := "/tmp"
 	if runtime.GOOS == "windows" {

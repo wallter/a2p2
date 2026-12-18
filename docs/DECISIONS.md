@@ -2544,6 +2544,9 @@ keep the script as a wrapper. Require the adapter acknowledgement from
 D120. A stdout write alone cannot tell us when a harness accepts a wake.
 Keep single waits for callers with their own scheduling policy. Revisit
 the fixed pauses if measurements across harnesses show a need to tune them.
+Once `a2p2 wait --watch` and the Claude Code listener (D160) replaced the
+shell wrapper, `recipes/watch.sh` and `scripts/watch-test.sh` were removed
+under D106.
 
 <a id="d128"></a>
 ## D128. Find one local agent by label (2026-12-15)

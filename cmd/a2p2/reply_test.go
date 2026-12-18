@@ -548,6 +548,22 @@ func TestReplyMatchesSendOnOverLimitAndRecipientWarnings(t *testing.T) {
 	if _, _, err := d.run(t, false, "", "reply", "--as", "bob", origID, tooLong); exitCode(err) != exitTooLong {
 		t.Fatalf("over-limit arg reply: exit %d for %v", exitCode(err), err)
 	}
+	var sendCalled atomic.Bool
+	dNoSend := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/v2/send" {
+				sendCalled.Store(true)
+			}
+			next.ServeHTTP(w, r)
+		})
+	})
+	quotes := strings.Repeat(`"`, 8192)
+	if _, _, err := dNoSend.run(t, false, "", "reply", "--as", "bob", origID, quotes); exitCode(err) != exitTooLong || !strings.Contains(err.Error(), "once encoded") {
+		t.Fatalf("encoded-overflow reply: exit %d for %v", exitCode(err), err)
+	}
+	if sendCalled.Load() {
+		t.Fatal("encoded-overflow reply contacted /v2/send")
+	}
 	stdinFile := filepath.Join(t.TempDir(), "stdin.txt")
 	if err := os.WriteFile(stdinFile, []byte(tooLong), 0o600); err != nil {
 		t.Fatal(err)
@@ -573,6 +589,46 @@ func TestReplyMatchesSendOnOverLimitAndRecipientWarnings(t *testing.T) {
 	}
 	if !strings.Contains(serr, "warning: held for ghost@"+d.s.MachineID()[:8]) {
 		t.Fatalf("expected warning prefix for unregistered recipient, got %q", serr)
+	}
+
+	att := filepath.Join(t.TempDir(), "note.txt")
+	if err := os.WriteFile(att, []byte("payload\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dFileResp := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/v2/send" {
+				var req localapi.SendReq
+				_ = json.NewDecoder(r.Body).Decode(&req)
+				state := node.RequestSent
+				if strings.Contains(req.Text, "pending") {
+					state = "waiting"
+				}
+				_ = json.NewEncoder(w).Encode(localapi.SendFilesResp{
+					Request:       "q_file",
+					State:         state,
+					Message:       "abcdef0123456789",
+					To:            []string{"ghost@11223344"},
+					NotRegistered: []string{"ghost@11223344"},
+				})
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	})
+	_, fserrSent, err := dFileResp.run(t, false, "", "reply", "--as", "bob", "--to", "ghost@11223344", "--file", att, origID, "sent attachment")
+	if err != nil {
+		t.Fatalf("sent file reply with unregistered recipient: %v", err)
+	}
+	if !strings.Contains(fserrSent, "warning: held for ghost@11223344") {
+		t.Fatalf("expected warning prefix on sent file reply, got %q", fserrSent)
+	}
+	_, fserrPending, err := dFileResp.run(t, false, "", "reply", "--as", "bob", "--to", "ghost@11223344", "--file", att, origID, "pending attachment")
+	if err != nil {
+		t.Fatalf("pending file reply with unregistered recipient: %v", err)
+	}
+	if strings.Contains(fserrPending, "warning: held for") {
+		t.Fatalf("pending file reply should not print held warning before approval, got %q", fserrPending)
 	}
 
 	dNotSeen := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
