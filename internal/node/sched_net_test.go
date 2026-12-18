@@ -504,3 +504,88 @@ func TestTheContactAndResetRecordsExpireAndAreForgottenForMachinesThatLeft(t *te
 		}
 	})
 }
+
+func TestANetCheckThatReachesAPeerBringsItsNextPullForwardAndKeepsTheFailureCount(t *testing.T) {
+	a, b, _, _, _ := dialBackRoom(t)
+	rooms, _ := a.r.List(context.Background())
+	var room string
+	for _, r := range rooms {
+		if r.Label == "team" {
+			room = r.ID
+		}
+	}
+	s := NewScheduler(&Exchange{r: a.r}, SchedOpts{Jitter: func() float64 { return 0.5 }})
+	for range 8 {
+		s.failed(room, b.id, errUnreachable)
+	}
+	book := NewAddrBook()
+	book.Replace(b.id, []string{"198.51.100.2:7423"}, *a.clock)
+	sf, err := OpenSurface(context.Background(), a.m, a.r, SurfaceOpts{Name: "a", Book: book,
+		Addrs: func() []string { return nil }, Network: Network{State: NetworkOutbound},
+		Probe:     fakeProber{b.id + " 198.51.100.2:7423": ProbeReached},
+		OnReached: s.PeerContact})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ps := s.peers[[2]string{room, b.id}]
+	before := time.Until(ps.until)
+	if before < time.Minute {
+		t.Fatalf("setup: back-off %v", before)
+	}
+	if _, err := sf.NetCheck(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Until(ps.until); d > SchedBackoffMin || ps.fails != 8 {
+		t.Fatalf("after a net check that reached the peer: back-off %v, fails %d", d, ps.fails)
+	}
+}
+
+type holeLink struct {
+	PullTransport
+	hang *atomic.Bool
+	hung *atomic.Int32
+	kill chan struct{}
+}
+
+func (l *holeLink) Pull(ctx context.Context, peer string, q *PullRequest) (*PullResponse, error) {
+	if l.hang.Load() {
+		l.hung.Add(1)
+		select {
+		case <-l.kill:
+		case <-ctx.Done():
+		}
+		return nil, errUnreachable
+	}
+	return l.PullTransport.Pull(ctx, peer, q)
+}
+
+func TestAPullHungOnADeadPathAcrossANetworkChangeDeliversARecordWithinSecondsOfTheNetworkReturning(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		net := newRecNet()
+		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
+		room := sgroup(t, a, b)
+		var hang atomic.Bool
+		var hung atomic.Int32
+		kill := make(chan struct{})
+		a.x.t = &holeLink{net.link(a.id), &hang, &hung, kill}
+		setDown(net, b.id, true)
+		s := scheduleOne(t, net, a)
+		net.run(t, 10*time.Minute)
+		hang.Store(true)
+		for i := 0; i < 10 && hung.Load() == 0; i++ {
+			net.run(t, time.Minute)
+		}
+		if hung.Load() == 0 {
+			t.Fatal("no pull was in flight on the dead path")
+		}
+		hang.Store(false)
+		setDown(net, b.id, false)
+		s.NetChanged("network")
+		id := b.send(room, "after the network returned")
+		close(kill)
+		net.run(t, 5*time.Second)
+		if !a.holds(room, id) {
+			t.Fatal("the record was not delivered within 5 seconds of the network returning")
+		}
+	})
+}
