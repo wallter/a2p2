@@ -182,18 +182,28 @@ var errWaitRanOut = errors.New("the wait ran out")
 
 func exitCode(err error) int {
 	var le *localapi.Error
+	var tl *tooLongError
 	switch {
 	case err == nil:
 		return 0
 	case errors.Is(err, errWaitRanOut):
 		return exitWaitRanOut
-	case errors.As(err, &le) || errors.Is(err, errUsage):
+	case errors.As(err, &tl):
+		return exitTooLong
+	case errors.As(err, &le) && le.Code == node.ErrorInternal:
+		return 1
+	case errors.As(err, &le):
+		return 2
+	case errors.Is(err, errUsage):
 		return 2
 	}
 	return 1
 }
 
-const exitWaitRanOut = 3
+const (
+	exitWaitRanOut = 3
+	exitTooLong    = 6
+)
 
 func (c *cmd) threadWait(cl *localapi.Client, q localapi.InboxReq, wait time.Duration, as string, features []string) error {
 

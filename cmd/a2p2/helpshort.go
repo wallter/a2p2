@@ -62,6 +62,7 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   to include agents at level addressed.
                                   Named recipients can already report completion with ack.
                                   Use --ask-handled only for room-wide posts.
+                                  Text whose encoded body is over 16384 bytes exits 6 and says its size: use --file or split it.
                                   Use --replaces ID "" to withdraw. Blank stdin never withdraws.
                                   --choice TEXT (repeatable) offers answers: a question.
                                   --client-ref KEY lets a script retry the same text send within 30 days.

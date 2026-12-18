@@ -71,7 +71,7 @@ func send(c *cmd, args []string) error {
 		}
 
 		if len(b) > core.MaxBodyBytes {
-			return usagef("input exceeds %d bytes. Shorten it or split it into several messages", core.MaxBodyBytes)
+			return &tooLongError{size: len(b), atLeast: true}
 		}
 		explicitBlank = explicitBlank && len(b) == 0
 		text = strings.TrimRight(string(b), "\n")
@@ -79,6 +79,9 @@ func send(c *cmd, args []string) error {
 
 	if !utf8.ValidString(text) || slices.ContainsFunc(choices, func(s string) bool { return !utf8.ValidString(s) }) {
 		return flagError("message text and choices must be valid UTF-8")
+	}
+	if size := core.EncodedBodySize(text, choices); size > core.MaxBodyBytes {
+		return &tooLongError{size: size, text: len(text)}
 	}
 	if strings.TrimSpace(text) == "" {
 		if len(files) > 0 {

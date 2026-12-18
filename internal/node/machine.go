@@ -68,8 +68,8 @@ func writeErr(err error) error {
 	}
 	switch {
 	case r.Code == core.CodeTooLarge && r.Field == "body":
-		return codedErr(ErrorTooLarge, "the message is too long: its text and choices may take about 16 KB (%d bytes). "+
-			"Shorten it, or split it into several messages", core.MaxBodyBytes)
+		return codedErr(ErrorTooLarge, "the message is too long: its text and choices may take at most %d bytes together. "+
+			"Shorten it, split it into several messages, or send the text as a file", core.MaxBodyBytes)
 	case r.Code == core.CodeTooManyHeads && r.Field == "links":
 		return codedErr(ErrorTooLarge, "too many branches of this machine's history in this room to start a new stream. Ask the room admin for help after a restore")
 	case r.Code == core.CodeTooManyHeads:

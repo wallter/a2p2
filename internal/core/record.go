@@ -112,10 +112,7 @@ func NewRecord(key *PrivateKey, f RecordFields) (*Record, error) {
 	}
 	var body []byte
 	if f.Kind == KindMessage || f.Kind == KindReplace {
-		var bw jwriter
-		bw.str("text", f.Text)
-		bw.strs("choices", f.Choices)
-		body = bw.end()
+		body = encodeBody(f.Text, f.Choices)
 	}
 
 	to := slices.Clone(f.To)

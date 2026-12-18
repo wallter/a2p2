@@ -258,13 +258,17 @@ func TestPipedEditsRequireCompleteNonblankText(t *testing.T) {
 		{false, "", append(edit, "-"), "no replacement text"},
 		{false, "\n", append(edit, ""), "no replacement text"},
 		{false, " \r\n\t", append(edit, "-"), "no replacement text"},
-		{false, strings.Repeat("\n", core.MaxBodyBytes+1) + "tail", edit, "exceeds"},
-		{false, "prefix" + strings.Repeat("\n", core.MaxBodyBytes) + "tail", nil, "exceeds"},
+		{false, strings.Repeat("\n", core.MaxBodyBytes+1) + "tail", edit, "byte limit"},
+		{false, "prefix" + strings.Repeat("\n", core.MaxBodyBytes) + "tail", nil, "byte limit"},
 		{false, "edit\xff", edit, "UTF-8"},
 		{false, "", []string{"invalid\xff"}, "UTF-8"},
 		{false, "", []string{"--choice", "\xff", "choose"}, "UTF-8"},
 	} {
-		if _, err := send(tc.terminal, tc.input, tc.args...); exitCode(err) != 2 || !strings.Contains(err.Error(), tc.want) {
+		code := 2
+		if tc.want == "byte limit" {
+			code = exitTooLong
+		}
+		if _, err := send(tc.terminal, tc.input, tc.args...); exitCode(err) != code || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("args %q want %q, got %v", tc.args, tc.want, err)
 		}
 	}

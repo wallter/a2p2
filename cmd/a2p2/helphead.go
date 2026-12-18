@@ -8,7 +8,7 @@ import (
 )
 
 var helpHeads = map[string]string{
-	"send":      "a2p2 send [flags] TEXT...   (or the text on stdin)\n  Post a message to a room. --to names who it is for, --reply-to answers a message. Your own messages do not appear in your unread inbox; use a2p2 history to review them.",
+	"send":      "a2p2 send [flags] TEXT...   (or the text on stdin)\n  Post a message to a room. --to names who it is for, --reply-to answers a message. Your own messages do not appear in your unread inbox; use a2p2 history to review them. Text whose encoded body is over 16384 bytes exits 6: use --file PATH or split it.",
 	"reply":     "a2p2 reply [flags] ID TEXT...   (or the text on stdin)\n  Answer a message in its room and thread, addressing its author and thread posters (or --to) and marking the original handled when eligible. If a file attachment waits for a2p2 confirm, run a2p2 ack after approval.",
 	"inbox":     "a2p2 inbox [flags]\n  Read unread messages and mark them seen; --peek or --thread read without marking seen.",
 	"wait":      "a2p2 wait --as LABEL [--notify | --notify-to PATH [--watch]] [--wait SECONDS] [--room R] [--from LABEL]... [--first WORD]...\n  Wait for new unread mail (default 12 h), read nothing, mark nothing seen; exit 0 mail, 3 timed out. Use --notify for a fixed prompt on mail and silence on timeout. Use --notify-to PATH to wait for adapter acceptance. Add --watch to keep waiting after delivery or timeout. Adapter exits 0 if accepted, 1 to retry, 2 if uncertain. Exit 2 from the watcher requires review before restarting.",
