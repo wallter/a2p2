@@ -66,7 +66,7 @@ func (b *AddrBook) Failed(node, addr string, at time.Time) {
 		a.Failed = at
 	}
 	e.addrs = slices.Delete(e.addrs, i, i+1)
-	if !(a.Fails >= addrDropFails && at.Sub(a.Failed) >= addrDropAfter) {
+	if len(e.addrs) == 0 || !(a.Fails >= addrDropFails && at.Sub(a.Failed) >= addrDropAfter) {
 		e.addrs = append(e.addrs, a)
 	}
 	order(e.addrs)
