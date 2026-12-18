@@ -3079,7 +3079,22 @@ ordinary rate; a net check that reaches an address also promotes it ahead of
 one that did not answer. A deadline further away than its own length plus
 the wake slack counts as expired, so setting the clock back cannot freeze a
 peer. A peer's last address is never dropped for failing, and the HTTP/2 ping
-that notices a dead connection now takes 15 s, not 45 s. Back-off deadlines are
+that notices a dead connection now takes 15 s, not 45 s.
+
+Only errors the pull client marks as dial, handshake, timeout or connection
+failures count as transport failures (`node.TransportError`); a refused
+address, the dial budget, no usable address and a malformed 200 body do not.
+The scheduler counts network changes, and a transport failure from a pull
+that began before the latest change is handled by the reset rule, not by a
+fresh back-off. The reset floor is kept per machine and resets every room
+state of that machine together; a negative elapsed time (clock set back)
+counts as passed; contact and reset records expire with their window and are
+dropped for machines that left. The fingerprint holds the sorted set of
+distinct route results, probed in address order, so a member's changed
+advertisement alone changes nothing. The pull client keeps clients it retired
+on a signal so that closing it still closes their connections. The watcher
+checks for a wake at every sample, bounds settling to five rounds and sends a
+pending signal whatever the debounce is doing. Back-off deadlines are
 compared by wall time so time spent suspended counts. The constants are
 fields of `node.SchedOpts`; there is no config key and no wire change.
 
