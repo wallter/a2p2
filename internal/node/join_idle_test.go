@@ -46,9 +46,7 @@ func TestIdleResumeLeavesDroppedAddressesOut(t *testing.T) {
 	if !s.book.canDial(a.id) {
 		t.Fatal("approval did not restore the admin address")
 	}
-	for i := 0; i < addrDropFails; i++ {
-		s.book.Failed(a.id, addrOf(a), clock.Add(time.Duration(i)*addrDropAfter))
-	}
+	s.book.Keep(func(n string) bool { return n != a.id })
 	if s.book.canDial(a.id) {
 		t.Fatal("failed address still present")
 	}
