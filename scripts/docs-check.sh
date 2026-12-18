@@ -26,23 +26,31 @@ bad() { echo "docs-check: $*" >&2; fail=1; }
 readme=README.md llms=llms.txt skill=skills/a2p2/SKILL.md
 fetch='curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/main/install.sh -o install.sh'
 flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
-for f in "$readme" "$llms" "$skill"; do
+for f in "$readme" "$llms"; do
   text=$(flat "$f")
   has() { grep -qE -- "$1" <<< "$text"; }
   has "$(printf '%s' "$fetch" | sed 's/[.]/\\./g')" || bad "$f: the installer download line differs from: $fetch"
   has '(^|[^a-z])sh install\.sh' || bad "$f: no sh install.sh line"
-  has 'read it with `cat`|`cat install\.sh`' || bad "$f: does not say to read the installer with cat"
+  has 'read it with `cat`|read with `cat`|`cat install\.sh`|cat install\.sh' || bad "$f: does not say to read the installer with cat"
+done
+for f in "$readme" "$llms" "$skill"; do
+  text=$(flat "$f")
+  has() { grep -qE -- "$1" <<< "$text"; }
   has 'covers downloading and installing the binary' || bad "$f: the consent sentence (\"covers downloading and installing the binary\") is missing"
   has '[Nn]ever run `a2p2 net on`, `a2p2 join`' || bad "$f: an agent is not told never to run a2p2 net on, a2p2 join or a2p2 confirm"
 done
+has_llms_ptr() { grep -qE 'llms\.txt' "$1"; }
+has_llms_ptr "$readme" || bad "$readme: does not point agents to llms.txt"
+has_llms_ptr "$skill" || bad "$skill: does not point agents to llms.txt"
 floor() { flat "$1" | { grep -oE 'a2p2 v[0-9]+\.[0-9]+\.[0-9]+`? or later' || true; } | head -n 1 | { grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' || true; }; }
+latest=$(grep -oE '^## \[[0-9]+\.[0-9]+\.[0-9]+\]' CHANGELOG.md | head -n 1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || true)
 fr=$(floor "$readme"); fl=$(floor "$llms")
 [ -n "$fr" ] && [ "$fr" = "$fl" ] || bad "the version floor differs: README '$fr', llms.txt '$fl'"
+[ -z "$latest" ] || [ "$fl" = "v$latest" ] || bad "version floor '$fl' lags CHANGELOG.md latest 'v$latest'"
 harnesses() { flat "$1" | grep -oE '`claude`[^.]*`pi`' | head -n 1 | tr -d '`,()' | tr ' ' '\n' | { grep -E '^(claude|codex|agy|opencode|hermes|pi)$' || true; } | sort | tr '\n' ' '; }
-hr=$(harnesses "$readme"); hl=$(harnesses "$llms")
+hr=$(harnesses "$readme"); hl=$(harnesses "$llms"); hs=$(harnesses "$skill")
 [ -n "$hr" ] && [ "$hr" = "$hl" ] || bad "the harness lists differ: README '$hr', llms.txt '$hl'"
-[ "$fr" = "$(floor "$skill")" ] || bad "$skill: expected version floor $fr"
-[ "$hr" = "$(harnesses "$skill")" ] || bad "$skill: harness list differs from README"
+[ "$hr" = "$hs" ] || bad "$skill: harness list differs from README ('$hs' vs '$hr')"
 grep -qE '^#.*less install\.sh|less install\.sh' install.sh README.md llms.txt docs/INSTALL.md skills/a2p2/SKILL.md 2>/dev/null \
   && bad "something still says \`less install.sh\`: it waits for a terminal and hangs an agent's shell"
 for f in install.sh "$readme" "$llms" docs/INSTALL.md skills/a2p2/SKILL.md; do

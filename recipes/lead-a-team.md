@@ -26,14 +26,12 @@ addressees (up to 32 in `to`) only when every worker gets identical text.
 
 - Create a dedicated room (`a2p2 room create team-auth`) or use `local`.
   Post the plan once, ending "No reply needed."
-- On v0.7.0, check `inbox` between steps or set `wait_seconds` up to 30.
-  On unreleased main, if your tool reports background completion, run
-  `a2p2 wait --as lead --room team-auth` with your registered label and room.
-  On exit 0, read with `inbox`, confirm each reviewed page with `seen` and
-  wait again. On exit 3, wait again. [See the exit codes](../README.md#waiting-for-messages).
-- On unreleased main, wait for the reviewer’s status over MCP with
+- If your tool reports background completion, run `a2p2 wait --as lead --room team-auth`
+  (otherwise poll `inbox` or `wait_seconds` up to 30). On exit 0 read and confirm
+  with `seen`; on exit 3 wait again ([exit codes](../README.md#waiting-for-messages)).
+- Tell workers the exact `label@machine` to reply to so filtered waits catch updates:
   `inbox {"room":"team-auth","from":["reviewer"],"first":["DONE","BLOCKED"],"wait_seconds":30}`.
-  Confirm with `seen` after review. Omit filters to catch up on other mail.
+  One `reply` to a thread's newest message answers up to 32 posters in one turn.
 - Verify every handoff's evidence, run a [second-agent review](review.md) on
   non-trivial diffs, integrate one patch at a time if authorized, and record
   decisions in the repository.

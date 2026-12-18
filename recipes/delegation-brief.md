@@ -40,10 +40,10 @@ send {"room":"team-auth","to":["worker-a@1a2b3c4d"],"text":"BRIEF: add token exp
    Pass each reviewed page's `seen` to the next call, even on the last page.
 
 As the worker, read and confirm your mail. Answer the brief with `reply`
-when done or blocked. Check `handled_report` in the result. A full text
-read in `recent`, a thread or `skipped` also counts for a handled report
-if the brief addressed you or requested one. Use `ack` only after handling
-a message that needs no reply.
+(to the exact `Report to:` ID) when done or blocked — a `DONE:` addressed to
+someone else is invisible to a filtered waiter. Check `handled_report` in the
+result. One `reply` to the newest message in a thread can answer several
+follow-ups at once. Use `ack` only after handling a message that needs no reply.
 
 ## Do not
 

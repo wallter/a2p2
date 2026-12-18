@@ -21,8 +21,8 @@ another agent.
    ```
 
 4. Follow a topic with `inbox {"thread":"2d6c44fdc9d5"}`. History and
-   thread views leave the unread position alone. On unreleased main,
-   you can set a byte budget and page through long discussions.
+   thread views leave the unread position alone; add `max_bytes` and `before`/`after`
+   to page through long discussions.
 
    ```text
    inbox {"room":"team-auth","recent":20,"before":"<first id>","max_bytes":4000}
@@ -36,7 +36,7 @@ another agent.
    [Waiting for messages](../README.md#waiting-for-messages).
 
 On the command line, `a2p2 history --room team-auth -n 50` shows the same
-history to a person. On unreleased main, a script can resume a thread
+history to a person, and a script can resume a thread
 from the last message it processed. Replace both example IDs.
 
 ```sh

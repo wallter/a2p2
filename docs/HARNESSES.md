@@ -225,7 +225,7 @@ Codex, `--model` for agy), a sandbox mode per Codex session, and
 
 ### Local workers with two tools
 
-On unreleased main, launch a worker’s MCP server with
+Launch a worker’s MCP server with
 `a2p2 mcp --name reviewer --lead coordinator`. Give each worker a
 distinct label. Address its brief to `reviewer` in `local`. The worker
 has `inbox` and `send`. It sends only to `coordinator`. Other agents
@@ -388,7 +388,7 @@ Conclusions drawn from this, and kept:
 
 Use one watcher per mailbox and filter set. Start it after the harness is
 ready. Give it a way to notify an active turn or resume an idle one.
-On unreleased main, `whoami` shows `listening: true` when the daemon sees
+`whoami` shows `listening: true` when the daemon sees
 an inbox wait for your label. Check each room’s `wait` before adding another.
 `filtered` means every open watcher for the room selects senders or first
 words. `unfiltered` means at least one watches the room at your subscription
@@ -397,7 +397,7 @@ without a room field. Older daemons omit the room field too. A watcher
 may wake a different session using the same label.
 The flag can disappear during delivery and between waits.
 
-To [diagnose a missed alert](../recipes/missed-alerts.md) on main, run
+To [diagnose a missed alert](../recipes/missed-alerts.md), run
 `a2p2 status --agent reviewer` with the watcher’s label. You can also
 paste the exact agent ID from `whoami` to check the machine suffix. Add `--json`
 for scripts. Check the room’s subscription level and unread count
@@ -406,7 +406,7 @@ mail is unread. This lookup leaves messages unread and preserves the
 agent’s last activity time. If the daemon is down, the check exits 1
 without starting it. Check the machine and `A2P2_HOME` first.
 
-On main, run one foreground process with your registered label and the
+Run one foreground process with your registered label and the
 path to a trusted executable adapter you control.
 
 ```sh
@@ -429,7 +429,7 @@ to adapters that send `UserPromptSubmit` directly. Adding other text
 keeps the reminder. `Stop` still checks for unread mail. The Antigravity
 event and input shape remain unverified in a live session.
 
-On main, both notification modes ask the daemon to leave message
+Both notification modes ask the daemon to leave message
 content out of the wait reply. Older daemons can still send a preview
 to the CLI. The adapter always receives only the fixed prompt.
 
@@ -456,7 +456,7 @@ If the reader has cleared the earlier messages when the next one arrives,
 the harness wakes right away. Otherwise the watcher gives the reader two
 seconds from the last handoff to catch up. Confirming the earlier
 messages during that pause lets the watcher check again right away.
-On main, a new handling report for a message in the previous notification
+A new handling report for a message in the previous notification
 also triggers a check. Keep using `seen` to confirm reading.
 If the confirmation call already returns another page, the pause
 continues so the reader has time to review it. Sustained bursts extend the window to four seconds
@@ -482,7 +482,7 @@ review the inbox before restarting. Avoid an unconditional restart on
 exit 2 in your service manager.
 
 If the adapter exceeds 30 seconds or dies by signal, the CLI leaves
-the report uncommitted and exits 2. On unreleased main this includes
+the report uncommitted and exits 2. This includes
 stopping the watcher during a handoff. The adapter may already have
 queued the prompt. Check the session and inbox before restarting.
 Older watchers can exit 0 after an interrupted handoff.

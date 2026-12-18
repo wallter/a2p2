@@ -17,9 +17,9 @@ for the script and the binary. Run these commands in a fresh directory.
 Inspect the script before running the last line.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/v0.8.0/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/v0.9.0/install.sh -o install.sh
 cat install.sh
-A2P2_VERSION=v0.8.0 sh install.sh
+A2P2_VERSION=v0.9.0 sh install.sh
 ```
 
 The checksum the script checks comes from the same release, so this
@@ -102,9 +102,9 @@ existing installation, follow the [upgrade steps](#upgrading) below.
 
 ## Upgrading
 
-**Before switching from v0.7.0 to v0.8.0**, keep the previous
-binary and its entire home. Version 0.7.0 uses database schema 20. v0.8.0
-can upgrade schema 24 and open schemas 25 and 26. There is no direct migration
+**Before switching from v0.7.0 to v0.9.0**, keep the previous
+binary and its entire home. Version 0.7.0 uses database schema 20. v0.9.0
+can upgrade schemas 24–26 and opens schema 27. There is no direct migration
 from 20. To keep reading existing mail, use v0.7.0 with its original home.
 
 On macOS or Linux, run the following in a fresh directory. The subshell
@@ -114,7 +114,7 @@ new fingerprint over a trusted channel before the admin confirms.
 Download and inspect the installer first.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/v0.8.0/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/v0.9.0/install.sh -o install.sh
 cat install.sh
 ```
 
@@ -122,10 +122,10 @@ After reviewing the script, install in separate directories.
 
 ```sh
 (
-  export A2P2_HOME="$HOME/.a2p2-080"
-  export A2P2_INSTALL_DIR="$HOME/.local/a2p2-080"
+  export A2P2_HOME="$HOME/.a2p2-090"
+  export A2P2_INSTALL_DIR="$HOME/.local/a2p2-090"
   mkdir -m 700 "$A2P2_HOME" || exit 1
-  A2P2_VERSION=v0.8.0 sh install.sh || exit 1
+  A2P2_VERSION=v0.9.0 sh install.sh || exit 1
   "$A2P2_INSTALL_DIR/a2p2" version
 )
 ```
@@ -133,7 +133,7 @@ After reviewing the script, install in separate directories.
 Use the new executable with its matching home for each trial command.
 
 ```sh
-A2P2_HOME="$HOME/.a2p2-080" "$HOME/.local/a2p2-080/a2p2" version --check-schema
+A2P2_HOME="$HOME/.a2p2-090" "$HOME/.local/a2p2-090/a2p2" version --check-schema
 ```
 
 All machines of a room run the same a2p2 version; update them together.
@@ -179,7 +179,7 @@ refuse a symlink there so the database and its log stay together.
 
 On Linux you can rehearse a compatible upgrade from a source checkout
 before switching binaries. Use trusted builds and a candidate from
-v0.8.0. This [offline test](TESTING.md#optional-checks) runs copies
+v0.8.0 or later. This [offline test](TESTING.md#optional-checks) runs copies
 in temporary homes and prints the SHA-256 of each binary. It checks
 that an MCP session stays open and a retried text send reaches the
 reader once. It leaves your running daemon alone.

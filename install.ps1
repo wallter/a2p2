@@ -1,4 +1,4 @@
-# Install the a2p2 binary from a GitHub release (Windows PowerShell 5.1 or later).
+﻿# Install the a2p2 binary from a GitHub release (Windows PowerShell 5.1 or later).
 # Offline rehearsal: scripts/install-test.ps1 (both PowerShell editions).
 # It downloads a2p2_windows_<arch>.exe and SHA256SUMS from one release, checks
 # the SHA-256, and only then copies the file to the install directory.
@@ -266,7 +266,7 @@ function Main {
   if (($env:Path -split ';') -notcontains $dir) {
     Write-Host "$dir is not on your PATH. Add this directory to your PATH."
   }
-  Write-Host 'Next: connect a harness with  a2p2 install claude  (or codex, opencode, hermes, pi),'
-  Write-Host 'then run  a2p2 doctor'
+  Write-Host 'Next: run  a2p2.exe doctor  (automated  a2p2 install  is macOS/Linux only;'
+  Write-Host 'configure MCP manually on Windows — see docs/INSTALL.md#on-windows).'
 }
 Main

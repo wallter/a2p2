@@ -8,6 +8,25 @@ the local send call and stops when the waiting inbox returns the message.
 The reader confirms each page. The test repeats with the inbox filtered
 to the local room.
 
+## Wire v3 local overhead (v0.9.0)
+
+Measured on one Linux amd64 host (`i5-13600K`, NVMe `ext4`, Go 1.27.4,
+commit `2e2c96e`). Local Unix-socket messaging uses no transport encryption
+(`ML-KEM-1024 + P-384` mTLS runs only between machines), while every stored
+record is signed with `ML-DSA-87 + P-384`, verified after signing before
+storage (D85), and committed with SQLite WAL `synchronous=FULL`:
+
+| Operation | Median / mean (uncontended NVMe `ext4`) | Notes |
+| --- | ---: | --- |
+| `CompositeSign` (`ML-DSA-87 + P-384`) | 0.569 ms | 76% `ML-DSA-87`, 24% `P-384` |
+| `CompositeVerify` (uncached, first check) | 0.571 ms | 70% `P-384`, 28% `ML-DSA-87` |
+| `CompositeVerify` (remembered, D85 memo hit) | 0.0086 ms | `0 allocs/op` |
+| Local daemon `send` (200 B, serial) | 3.44 ms | 277 sends/s (~1.18 ms sign+verify, ~0.5–0.9 ms WAL `fsync`, socket/JSON) |
+| Local daemon `send -> visible` (200 B) | 4.68–4.90 ms | Local room 4.68 ms; all rooms 4.90 ms |
+| Local daemon `inbox` (empty) | 0.59 ms | Read-only |
+| Local daemon `ack` (handled record) | 3.73 ms | Signed durable record |
+| 8-pair concurrent swarm (`send+inbox+seen+ack`) | 94.4 cycles/s | 400 full 4-step cycles in 4.24 s |
+
 ## Results for v0.7.0
 
 Three runs on one Linux amd64 host with an Intel Core i5-13600K and

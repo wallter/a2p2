@@ -12,12 +12,10 @@ send {"room":"team","to":["worker-a@1a2b3c4d"],"text":"failing test log","files"
 
 - `files` takes up to 8 absolute paths, each up to 256 MiB (storage caps:
   1 GiB per room, 4 GiB per computer). Bytes are copied when you call `send`.
-- **Unreleased main** sends files immediately by default. Suspected
-  secrets pause with `"state":"waiting"` for a person's `a2p2 confirm`. Run
+- Files send immediately by default. Suspected secrets pause with
+  `"state":"waiting"` for a person's `a2p2 confirm`. Run
   `a2p2 room files team ask` to require confirmation for every attachment
   in that room (`a2p2 room files team send` returns to default).
-- **v0.7.0** returns `"state":"waiting"` for every send with `files`
-  until a person inspects the path, size and SHA-384 and runs `a2p2 confirm`.
 - You cannot approve your own waiting request; tell your user if it is
   urgent. `inbox` later shows `"kind":"request"` with `"state":"sent"` (its
   `id` is the message) or `"state":"declined"` with a reason.
@@ -54,5 +52,5 @@ a2p2 fetch SHA384 --as worker-a --room team --json
 ## Replacing a message with files
 
 A replacement keeps only the files it lists. Keep an earlier file as
-`"sha384:<hex>"`; omitting `files` drops them all. Under "ask" (or v0.7.0),
+`"sha384:<hex>"`; omitting `files` drops them all. Under `"ask"`,
 a replacement with files waits for `a2p2 confirm` like a new send.

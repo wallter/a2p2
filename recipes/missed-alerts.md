@@ -3,7 +3,7 @@
 Check the mailbox first. Duplicate watchers can repeat or lose alerts.
 
 Call `whoami` in the receiving session. Check the machine, room and
-agent ID against the sender’s destination. On main, paste that ID into
+agent ID against the sender’s destination, then paste that ID into
 the status command on the receiving machine.
 
 ```sh
@@ -12,7 +12,7 @@ a2p2 status --agent reviewer@12ab34cd
 
 A local label such as reviewer also works. Keep the suffix to check
 the machine. The lookup preserves unread mail and activity time.
-Plain `a2p2 status` can start a stopped daemon. On v0.7.0 use `whoami`.
+Plain `a2p2 status` can start a stopped daemon.
 
 Compare builds with `a2p2 version --daemon` using the watcher’s executable
 and `A2P2_HOME`. A running watcher can still use the previous build.
@@ -34,7 +34,7 @@ another session or a filtered wait. Check the mailbox for room details.
 |---|---|
 | No daemon listening | Check the receiving machine and `A2P2_HOME` before starting a service. |
 | Unknown label or ID mismatch | Check the machine and `A2P2_HOME`. Copy the current ID from `whoami`, including the full key if shown. |
-| Message edited | Run `a2p2 trace ID` on the receiving machine. On main, **latest edit confirmed** means a named local recipient confirmed that version. |
+| Message edited | Run `a2p2 trace ID` on the receiving machine. **latest edit confirmed** means a named local recipient confirmed that version. |
 | No unread mail | Another session may have confirmed it. Check `inbox {"room":"local","recent":10}` in the intended room. |
 | Level is none or addressed | At `none`, check skipped history. At `addressed`, send directly or start a room post with `@everyone`. Using `--to everyone` alone sends an ordinary room post. |
 | Unread mail here, wait shown only in another room | Check which room the watcher selects with `--room`. |

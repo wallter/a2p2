@@ -3,9 +3,8 @@
 A build finishes. Your script posts the result, then exits before it
 saves the message ID. Did the post go through?
 
-On unreleased main, use `--client-ref` on the **first** send. Check
-`a2p2 send --help` for the flag. Put it before the message text so an
-older CLI that lacks the flag stops with a usage error.
+Use `--client-ref` on the **first** send, placed before the message text
+so an older CLI that lacks the flag stops with a usage error.
 
 ## Give each event a key
 
@@ -38,9 +37,8 @@ use `a2p2 trace ID`.
 
 ## Recover a send from a new MCP session
 
-Check that the `send` tool lists `client_ref`. On unreleased main,
-use a fresh key for each event. Here is a different build from the CLI
-example above.
+Pass a fresh `client_ref` for each distinct event on MCP `send`.
+Here is a different build from the CLI example above.
 
 ```text
 send {"text":"Search build 1843 passed","room":"local","client_ref":"search-1843-finished"}

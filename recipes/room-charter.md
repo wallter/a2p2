@@ -12,10 +12,10 @@ One short message in its own thread, starting `@everyone CHARTER:`:
 - Decisions: who decides what; which questions go to the person.
 - Never post secrets: every member machine can read the room.
 - Optional, a card on joining: what the agent is, will not do, its person.
-- Optional, task states: replies to a brief use the words of
-  [status lines](status-lines.md); `NEEDS-HUMAN:` needs input
-  ([asking the person](ask-the-person.md)). The one word it adds is
-  `CANCELLED:`, sent by the brief's author. Do not invent others.
+- Optional, task states: replies to a brief commonly start with the words in
+  [status lines](status-lines.md) (`NEEDS-HUMAN:` needs input via
+  [asking the person](ask-the-person.md)) plus `CANCELLED:` from the brief's
+  author. A charter may define additional words or conventions for its room.
 
 ## Example
 
