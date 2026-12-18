@@ -589,3 +589,35 @@ func TestAPullHungOnADeadPathAcrossANetworkChangeDeliversARecordWithinSecondsOfT
 		}
 	})
 }
+
+func TestARoomWhosePullBeganBeforeAChangeGetsTheResetAnotherRoomAlreadyGotWithoutWaitingOutTheFloor(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		net := newRecNet()
+		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
+		s := NewScheduler(a.x, SchedOpts{Now: net.clock.Now, After: net.clock.After, Jitter: func() float64 { return 0.5 }})
+		for range 9 {
+			s.failed("r1", b.id, errUnreachable)
+			s.failed("r2", b.id, errUnreachable)
+		}
+		time.Sleep(SchedBackoffMax + time.Minute)
+		started := s.generation()
+		for range 9 {
+			s.failed("r1", b.id, errUnreachable)
+		}
+		s.NetChanged("network")
+		stamp := s.resets[b.id].at
+		s.failedAt("r2", b.id, errUnreachable, started)
+		ps := s.peers[[2]string{"r2", b.id}]
+		if d := ps.until.Sub(net.clock.Now()); ps.fails != 1 || d > SchedBackoffMin {
+			t.Fatalf("the second room waited out the floor: fails %d, back-off %v", ps.fails, d)
+		}
+		if !s.resets[b.id].at.Equal(stamp) {
+			t.Fatal("the room moved the machine's stamp")
+		}
+		time.Sleep(5 * time.Second)
+		s.failedAt("r2", b.id, errUnreachable, started)
+		if ps.fails != 2 {
+			t.Fatalf("the same change reset the room twice: fails %d", ps.fails)
+		}
+	})
+}

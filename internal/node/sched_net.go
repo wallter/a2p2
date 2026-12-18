@@ -87,8 +87,13 @@ func (s *Scheduler) generation() int {
 	return s.gen
 }
 
+type resetRec struct {
+	at  time.Time
+	gen int
+}
+
 func (s *Scheduler) floorOK(peer string, now time.Time) bool {
-	return elapsed(s.resets[peer], now, s.o.NetResetFloor)
+	return elapsed(s.resets[peer].at, now, s.o.NetResetFloor)
 }
 
 func elapsed(since, now time.Time, d time.Duration) bool {
@@ -107,7 +112,7 @@ func (s *Scheduler) resetOrDefer(peer string, ps *peerState, now time.Time, fres
 
 func (s *Scheduler) stamp(fresh map[string]bool, now time.Time) {
 	for p := range fresh {
-		s.resets[p] = now
+		s.resets[p] = resetRec{at: now, gen: s.gen}
 	}
 }
 
@@ -117,8 +122,8 @@ func (s *Scheduler) sweep(now time.Time) {
 			delete(s.contact, p)
 		}
 	}
-	for p, t := range s.resets {
-		if elapsed(t, now, s.o.NetResetFloor) {
+	for p, r := range s.resets {
+		if elapsed(r.at, now, s.o.NetResetFloor) {
 			delete(s.resets, p)
 		}
 	}
@@ -127,11 +132,14 @@ func (s *Scheduler) sweep(now time.Time) {
 func (s *Scheduler) prune(members []string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, m := range []map[string]time.Time{s.contact, s.resets} {
-		for p := range m {
-			if !slices.Contains(members, p) {
-				delete(m, p)
-			}
+	for p := range s.contact {
+		if !slices.Contains(members, p) {
+			delete(s.contact, p)
+		}
+	}
+	for p := range s.resets {
+		if !slices.Contains(members, p) {
+			delete(s.resets, p)
 		}
 	}
 }
@@ -143,7 +151,7 @@ func (s *Scheduler) nudge() time.Duration {
 func (s *Scheduler) reset(ps *peerState, now time.Time) {
 	ps.fails = min(ps.fails, 1)
 	s.setUntil(ps, now, s.nudge())
-	ps.transport, ps.pending = false, false
+	ps.transport, ps.pending, ps.resetGen = false, false, s.gen+1
 }
 
 func (s *Scheduler) applyPending(now time.Time) {
