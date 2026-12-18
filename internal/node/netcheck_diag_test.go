@@ -26,7 +26,7 @@ func TestMemberNetCheckClosesWithTheInterceptedAndOnLinkAdvice(t *testing.T) {
 		want string
 	}{
 		{"intercepted", AddrCheck{Result: ProbeIntercepted, Issuer: "Example Corp CA", Detail: InterceptedDetail("Example Corp CA")},
-			"No member could be reached. " + InterceptedAdvice(addr, "Example Corp CA", true)},
+			"No member could be reached. " + InterceptedAdvice(addr, "Example Corp CA", true, true)},
 		{"on a network this machine is attached to", AddrCheck{Result: ProbeUnreachable, OnLink: true, Detail: "connect: no route to host"},
 			"No member could be reached. " + OnLinkAdvice},
 		{"unreachable elsewhere", AddrCheck{Result: ProbeUnreachable, Detail: "connect: no route to host"},
@@ -50,9 +50,9 @@ func TestMemberNetCheckClosesWithTheInterceptedAndOnLinkAdvice(t *testing.T) {
 			}
 		})
 	}
-	if !strings.Contains(InterceptedAdvice(addr, "X", true), `"X" (a name anyone can write)`) ||
-		strings.Contains(InterceptedAdvice(addr, "X", true), "Options") ||
-		!strings.Contains(InterceptedAdvice(addr, "X", false), "exempt from inspection") {
+	if !strings.Contains(InterceptedAdvice(addr, "X", true, true), `"X" (a name anyone can write)`) ||
+		strings.Contains(InterceptedAdvice(addr, "X", true, true), "Options") ||
+		!strings.Contains(InterceptedAdvice(addr, "X", true, false), "exempt from inspection") {
 		t.Fatal("the short and the full advice differ by the options only")
 	}
 }

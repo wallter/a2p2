@@ -13,7 +13,7 @@ func TestStatusNamesTheAddressThePeerAndTheClaimedIssuerOfARefusedCertificate(t 
 	far := strings.Repeat("cd", 32)
 	bad, good := "203.0.113.7:7423", "198.51.100.2:7423"
 	peers := []localapi.Peer{{Node: far, Name: "far", Addrs: []string{bad, good},
-		Mismatches: []node.AddrMismatch{{Addr: bad, Issuer: "Example Corp CA", At: time.Now()}}}}
+		Mismatches: []node.AddrMismatch{{Addr: bad, Kind: node.MismatchForeign, Issuer: "Example Corp CA", At: time.Now()}}}}
 	out := statusWithPeers(t, peers)
 	for _, want := range []string{"The address " + bad + " presented a certificate", "pinned identity of far",
 		`claims the issuer "Example Corp CA"`, "possible cause", "a2p2 net check tries each"} {
@@ -30,7 +30,7 @@ func TestStatusEscapesAndCapsAHostileClaimedIssuer(t *testing.T) {
 	far := strings.Repeat("cd", 32)
 	hostile := "Evil\x1b[2J\u202e\n" + strings.Repeat("x", 300)
 	out := statusWithPeers(t, []localapi.Peer{{Node: far, Name: "far", Addrs: []string{"203.0.113.7:7423"},
-		Mismatches: []node.AddrMismatch{{Addr: "203.0.113.7:7423", Issuer: hostile, At: time.Now()}}}})
+		Mismatches: []node.AddrMismatch{{Addr: "203.0.113.7:7423", Kind: node.MismatchForeign, Issuer: hostile, At: time.Now()}}}})
 	if strings.ContainsAny(out, "\x1b\u202e") || strings.Contains(out, strings.Repeat("x", 100)) {
 		t.Errorf("hostile issuer reached the output raw or uncapped:\n%s", out)
 	}

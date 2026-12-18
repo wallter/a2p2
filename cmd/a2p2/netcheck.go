@@ -148,7 +148,7 @@ func addrAdvice(out addrCheckOut) string {
 	case node.ProbeNotA2P2:
 		return "Something answers at " + addr + ", but it is not an a2p2 machine: check the port."
 	case node.ProbeIntercepted:
-		return node.InterceptedAdvice(addr, top.Issuer, false)
+		return node.InterceptedAdvice(addr, top.Issuer, out.Invite, false)
 	case node.ProbeRefused:
 		return "Nothing listens at " + addr + ": the other machine may have networking off or listen on another port."
 	case node.ProbeTimeout:

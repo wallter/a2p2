@@ -22,12 +22,33 @@ func TestAPullRefusedForAForeignCertificateRecordsTheAddressAndItsClaimedIssuer(
 	if len(got) != 1 || got[0].Addr != in.addr || got[0].Issuer != "Example Corp Inspection CA" {
 		t.Fatalf("%+v", got)
 	}
+	if got[0].Kind != node.MismatchForeign {
+		t.Fatalf("kind %q", got[0].Kind)
+	}
 	book.Learn(y.NodeID(), []string{good}, time.Now())
-	_, _ = cl.Pull(bg, y.NodeID(), opening())
-	for _, m := range book.Mismatches(y.NodeID(), time.Now()) {
-		if m.Addr == good {
-			t.Fatalf("the good address is marked: %+v", m)
-		}
+	if _, err := cl.Pull(bg, y.NodeID(), opening()); err != nil {
+		t.Fatalf("the good address did not carry the pull: %v", err)
+	}
+	got = book.Mismatches(y.NodeID(), time.Now())
+	if len(got) != 1 || got[0].Addr != in.addr {
+		t.Fatalf("the bad address must remain the only mismatch: %+v", got)
+	}
+}
+
+func TestAPullThatMeetsAnotherA2p2MachineRecordsItWithoutAnIssuer(t *testing.T) {
+	other := newID(t)
+	addr := serve(t, other, &countH{}, nil)
+	want := newID(t).NodeID()
+	book := node.NewAddrBook()
+	cl := NewPullClient(newID(t), book)
+	t.Cleanup(cl.Close)
+	book.Replace(want, []string{addr}, time.Now())
+	if _, err := cl.Pull(bg, want, opening()); err == nil {
+		t.Fatal("pulled from another machine")
+	}
+	got := book.Mismatches(want, time.Now())
+	if len(got) != 1 || got[0].Addr != addr || got[0].Kind != node.MismatchOtherMachine || got[0].Issuer != "" {
+		t.Fatalf("%+v", got)
 	}
 }
 
@@ -38,7 +59,7 @@ func TestAPullThatWorksForgetsTheMismatchOfThatAddress(t *testing.T) {
 	cl := NewPullClient(newID(t), book)
 	t.Cleanup(cl.Close)
 	book.Replace(y.NodeID(), []string{good}, time.Now())
-	book.Mismatch(y.NodeID(), good, "Old CA", time.Now())
+	book.Mismatch(y.NodeID(), good, node.MismatchForeign, "Old CA", time.Now())
 	if _, err := cl.Pull(bg, y.NodeID(), opening()); err != nil {
 		t.Fatal(err)
 	}

@@ -31,13 +31,15 @@ func (b *AddrBook) Dial(node string) []DialAddr {
 
 func (b *AddrBook) Worked(node, addr string) {
 	b.mu.Lock()
-	b.forgetMismatch(node, addr)
 	e := b.m[node]
 	if e == nil {
 		b.mu.Unlock()
 		return
 	}
 	i := slices.IndexFunc(e.addrs, func(a store.PeerAddr) bool { return a.Addr == addr })
+	if i >= 0 {
+		e.addrs[i].MismatchKind, e.addrs[i].MismatchIssuer, e.addrs[i].MismatchAt = "", "", time.Time{}
+	}
 	if i < 0 || i == 0 && e.addrs[0].Good && e.addrs[0].Fails == 0 {
 		b.mu.Unlock()
 		return

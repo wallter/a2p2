@@ -207,7 +207,7 @@ hourly limit. It answers `{"state","listening","listen"?,"fault"?,
 key; the server has not proved it holds that key), `intercepted` (otherwise, more
 than one certificate, or a leaf with another kind of key or not signed by
 its own key, with a machine's key as subject: not the other machine's own
-certificate, most likely a TLS-inspecting proxy; the address carries
+certificate; a TLS-inspecting proxy is one possible cause; the address carries
 `issuer`, the name the certificate claims, cut and reduced to plain
 characters, never verified), `not_a2p2`, `unreachable` (the
 address carries `on_link` when the error was "no route to host" within

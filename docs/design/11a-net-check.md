@@ -40,15 +40,25 @@ that direct use is impossible. Bare `a2p2 net check` ends with the same sentence
 a short form without the options, when no member could be reached and a
 member's address was intercepted. A join or a pull that meets the same
 condition fails with the same substance. A pull also remembers it at once,
-in memory only, per peer and address: the time and the claimed issuer, kept
-by the address book (`AddrBook.Mismatch`), shown by `a2p2 status` (text and
-`--json`, `mismatches` of each peer, from `PeerView.Mismatches`) as "The
-address A presented a certificate that does not match the pinned identity of
-PEER. Its certificate claims the issuer "I" (a name anyone can write). a2p2
-refused the connection. A TLS-inspecting proxy is one possible cause. Other
-addresses of this peer may still work: a2p2 net check tries each." It is
-forgotten when that address next answers a pull and ignored after
-`node.QuietAfter`; other addresses of the peer are not marked. A server whose certificate does
+in memory only, on the peer's existing bounded address entry in the address
+book (`AddrBook.Mismatch`; nothing is kept for an address or peer no longer
+in the book, and a replaced or evicted address takes its record with it): the
+time and the claimed issuer. `a2p2 status` shows it (text and `--json`,
+`mismatches` of each peer, from `PeerView.Mismatches`) as "The address A
+presented a certificate that does not match the pinned identity of PEER. Its
+certificate claims the issuer "I" (a name anyone can write). a2p2 refused the
+connection. A TLS-inspecting proxy is one possible cause. Other addresses of
+this peer may still work: a2p2 net check tries each." An address that
+presents a valid certificate of another a2p2 machine is recorded too, with
+other words and no mention of inspection: "The address A answered as a
+different a2p2 machine than PEER. It may now belong to someone else, and
+a2p2 refused it." The record is forgotten when that address next works
+(`AddrBook.Worked`: a pull that answers, or a `net check` that completes a
+verified handshake and session proof, which is enough) and ignored after
+`node.QuietAfter`; other addresses of the peer are not marked. The unpinned
+`a2p2 net check HOST:PORT` has no expected key, so its advice says the
+certificate "is not an a2p2 machine's own" and does not speak of a pinned
+identity; only the member check and `--invite` do. A server whose certificate does
 not name a machine's key (a web server on the wrong port) and a plain TCP
 answer stay "not an a2p2 machine". When the dial fails with "no route to
 host" (`EHOSTUNREACH`; `WSAEHOSTUNREACH` on Windows) within 250 ms, at an

@@ -277,34 +277,44 @@ func InterceptedDetail(issuer string) string {
 	return "the certificate there claims the issuer \"" + issuer + "\"; it is not the other machine's own"
 }
 
-// MaxIssuerRunes bounds the claimed issuer shown to a person.
 const MaxIssuerRunes = 64
 
-func mismatchBase(addr, peer, issuer string) string {
-	who := "the machine it was meant to reach"
-	if peer != "" {
-		who = display.EscapeDisplay(peer)
+func issuerClause(issuer string) string {
+	if issuer == "" {
+		return ""
 	}
-	s := "The address " + display.EscapeDisplay(addr) + " presented a certificate that does not match the pinned identity of " + who + "."
-	if issuer != "" {
-		r := []rune(issuer)
-		if len(r) > MaxIssuerRunes {
-			issuer = string(r[:MaxIssuerRunes]) + "..."
-		}
-		s += " Its certificate claims the issuer \"" + display.EscapeDisplay(issuer) + "\" (a name anyone can write)."
+	r := []rune(issuer)
+	if len(r) > MaxIssuerRunes {
+		issuer = string(r[:MaxIssuerRunes]) + "..."
 	}
-	return s + " a2p2 refused the connection. A TLS-inspecting proxy is one possible cause."
+	return " Its certificate claims the issuer \"" + display.EscapeDisplay(issuer) + "\" (a name anyone can write)."
 }
 
-// MismatchText is what status says about an address whose certificate was
-// refused. The issuer is untrusted text: it is cut and escaped here.
-func MismatchText(addr, peer, issuer string) string {
-	return mismatchBase(addr, peer, issuer) +
-		" Other addresses of this peer may still work: a2p2 net check tries each."
+func foreignBase(addr, peer, issuer string, pinned bool) string {
+	s := "The address " + display.EscapeDisplay(addr) + " presented a certificate that "
+	switch {
+	case !pinned:
+		s += "is not an a2p2 machine's own."
+	case peer == "":
+		s += "does not match the pinned identity of the machine it was meant to reach."
+	default:
+		s += "does not match the pinned identity of " + display.EscapeDisplay(peer) + "."
+	}
+	return s + issuerClause(issuer) + " a2p2 refused the connection. A TLS-inspecting proxy is one possible cause."
 }
 
-func InterceptedAdvice(addr, issuer string, short bool) string {
-	s := mismatchBase(addr, "", issuer)
+const otherPeersMayWork = " Other addresses of this peer may still work: a2p2 net check tries each."
+
+func MismatchText(m AddrMismatch, peer string) string {
+	if m.Kind == MismatchOtherMachine {
+		return "The address " + display.EscapeDisplay(m.Addr) + " answered as a different a2p2 machine than " +
+			display.EscapeDisplay(peer) + ". It may now belong to someone else, and a2p2 refused it." + otherPeersMayWork
+	}
+	return foreignBase(m.Addr, peer, m.Issuer, true) + otherPeersMayWork
+}
+
+func InterceptedAdvice(addr, issuer string, pinned, short bool) string {
+	s := foreignBase(addr, "", issuer, pinned)
 	if short {
 		return s
 	}
@@ -382,7 +392,7 @@ func Advice(nc NetCheck) string {
 			int(InboundFor/time.Minute))
 	case len(reached) == 0 && firstAddr(nc, ProbeIntercepted, false) != nil:
 		a := firstAddr(nc, ProbeIntercepted, false)
-		return "No member could be reached. " + InterceptedAdvice(a.Addr, a.Issuer, true)
+		return "No member could be reached. " + InterceptedAdvice(a.Addr, a.Issuer, true, true)
 	case len(reached) == 0 && firstAddr(nc, ProbeUnreachable, true) != nil:
 		return "No member could be reached. " + OnLinkAdviceFor(runtime.GOOS)
 	case len(reached) == 0:

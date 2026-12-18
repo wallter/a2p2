@@ -6,7 +6,6 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"math"
@@ -376,7 +375,7 @@ func (c *PullClient) client(peer string) *http.Client {
 			return err
 		}
 		if got != peer {
-			return fmt.Errorf("peer: expected node %s, server is %s", core.ShortNode(peer), core.ShortNode(got))
+			return &OtherMachine{Want: peer, Got: got}
 		}
 		return nil
 	})
@@ -529,8 +528,12 @@ func (c *PullClient) Pull(ctx context.Context, peer string, req *node.PullReques
 		resp, err := hc.Do(hr)
 		if err != nil {
 			var icpt *Intercepted
-			if errors.As(err, &icpt) {
-				c.book.Mismatch(peer, addr, icpt.Issuer, time.Now())
+			var other *OtherMachine
+			switch {
+			case errors.As(err, &icpt):
+				c.book.Mismatch(peer, addr, node.MismatchForeign, icpt.Issuer, time.Now())
+			case errors.As(err, &other):
+				c.book.Mismatch(peer, addr, node.MismatchOtherMachine, "", time.Now())
 			}
 			err = markDoError(err)
 			lastErr = err

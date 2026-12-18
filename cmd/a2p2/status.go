@@ -338,7 +338,7 @@ func status(c *cmd) error {
 					who = machineShown(p.Node, p.IDShared)
 				}
 				for _, m := range p.Mismatches {
-					fmt.Fprintln(out, "    "+node.MismatchText(m.Addr, who, m.Issuer))
+					fmt.Fprintln(out, "    "+node.MismatchText(m, who))
 				}
 			}
 		}

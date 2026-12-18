@@ -42,6 +42,7 @@ type machine struct {
 	c     *Client
 	human string
 	st    *store.Store
+	book  *node.AddrBook
 	rooms *node.Rooms
 	db    string
 	skew  atomic.Int64
@@ -78,9 +79,10 @@ func newPairSeeds(t testing.TB, seedA, seedB []byte) (*machine, *machine) {
 			t.Fatal(err)
 		}
 		m.rooms = rooms
+		m.book = node.NewAddrBook()
 		m.js = node.NewJoinServer(rooms)
 		j := node.NewJoiner(rooms, joinNet{from: mach.ID, key: key.Public(), server: &peer.js, admin: &peer.id}, node.JoinerOpts{Name: "m" + string('0'+seed)})
-		m.s, err = node.OpenSurface(ctx, mach, rooms, node.SurfaceOpts{Name: "m", Joiner: j, Book: node.NewAddrBook(),
+		m.s, err = node.OpenSurface(ctx, mach, rooms, node.SurfaceOpts{Name: "m", Joiner: j, Book: m.book,
 			Addrs: func() []string { return []string{"127.0.0.1:7443"} }, Network: node.Network{State: node.NetworkOn, Listen: "127.0.0.1:7443"}})
 		if err != nil {
 			t.Fatal(err)

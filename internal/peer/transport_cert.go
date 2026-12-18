@@ -53,6 +53,14 @@ func selfSigned(id *Identity) (tls.Certificate, error) {
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: tlsKey}, nil
 }
 
+type OtherMachine struct {
+	Want, Got string
+}
+
+func (e *OtherMachine) Error() string {
+	return fmt.Sprintf("peer: expected node %s, server is %s", core.ShortNode(e.Want), core.ShortNode(e.Got))
+}
+
 type Intercepted struct {
 	Issuer string
 }

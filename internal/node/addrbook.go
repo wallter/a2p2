@@ -21,8 +21,6 @@ type AddrBook struct {
 	mu     sync.Mutex
 	m      map[string]*bookEntry
 	st     *store.Store
-
-	mismatches map[string]map[string]AddrMismatch
 }
 
 type bookEntry struct {

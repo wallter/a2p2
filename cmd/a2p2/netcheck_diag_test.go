@@ -11,14 +11,22 @@ func TestNetCheckAdviceForAnInspectingProxyAndABlockedLocalNetwork(t *testing.T)
 	proxy := addrCheckOut{Addrs: []node.AddrCheck{{Addr: "203.0.113.9:7423", Result: node.ProbeIntercepted, MS: 217,
 		Issuer: `Example Corp CA`, Detail: node.InterceptedDetail("Example Corp CA")}}}
 	proxy.Advice = addrAdvice(proxy)
-	for _, want := range []string{`The address 203.0.113.9:7423 presented a certificate that does not match the pinned identity of ` +
-		`the machine it was meant to reach. Its certificate claims the issuer "Example Corp CA" (a name anyone can write). ` +
+	for _, want := range []string{`The address 203.0.113.9:7423 presented a certificate that is not an a2p2 machine's own. ` +
+		`Its certificate claims the issuer "Example Corp CA" (a name anyone can write). ` +
 		`a2p2 refused the connection. A TLS-inspecting proxy is one possible cause.`,
 		"exempt from inspection", "another network"} {
 		if !strings.Contains(proxy.Advice, want) {
 			t.Errorf("advice %q lacks %q", proxy.Advice, want)
 		}
 	}
+	if strings.Contains(proxy.Advice, "pinned") {
+		t.Errorf("the unpinned form claims a pin: %q", proxy.Advice)
+	}
+	proxy.Invite = true
+	if got := addrAdvice(proxy); !strings.Contains(got, "does not match the pinned identity of the machine it was meant to reach") {
+		t.Errorf("the invite form: %q", got)
+	}
+	proxy.Invite = false
 	if strings.Contains(proxy.Advice, "check the port") {
 		t.Errorf("advice sends the reader to the port: %q", proxy.Advice)
 	}

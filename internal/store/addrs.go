@@ -17,6 +17,9 @@ type PeerAddr struct {
 	Failed             time.Time
 	Fails              int
 	Good               bool
+
+	MismatchKind, MismatchIssuer string
+	MismatchAt                   time.Time
 }
 
 func (s *Store) PeerAddrs(ctx context.Context) ([]PeerAddr, error) {
