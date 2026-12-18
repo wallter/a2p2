@@ -301,6 +301,15 @@ func (c *PullClient) Close() {
 	c.retired = nil
 }
 
+var errRedirect = errors.New("peer: redirects are not followed")
+
+func markDoError(err error) error {
+	if errors.Is(err, errRedirect) {
+		return err
+	}
+	return node.AsTransport(err)
+}
+
 func (c *PullClient) ResetPeers() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -402,7 +411,7 @@ func (c *PullClient) client(peer string) *http.Client {
 			HTTP2:           &http.HTTP2Config{SendPingTimeout: pullPingSend, PingTimeout: pullPingTimeout},
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return errors.New("peer: redirects are not followed")
+			return errRedirect
 		},
 	}
 	c.clients[peer] = hc
@@ -488,7 +497,7 @@ func (c *PullClient) Pull(ctx context.Context, peer string, req *node.PullReques
 		hr.Header.Set("Content-Type", "application/json")
 		resp, err := hc.Do(hr)
 		if err != nil {
-			err = node.AsTransport(err)
+			err = markDoError(err)
 			lastErr = err
 			if caller.Err() != nil {
 				break
@@ -512,6 +521,10 @@ func (c *PullClient) Pull(ctx context.Context, peer string, req *node.PullReques
 
 func readPull(resp *http.Response) (*node.PullResponse, error) {
 	defer resp.Body.Close()
+	var retry time.Duration
+	if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s > 0 && s <= 3600 {
+		retry = time.Duration(s) * time.Second
+	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxPullResp+1))
 	if err != nil {
 		return nil, node.AsTransport(err)
@@ -521,10 +534,6 @@ func readPull(resp *http.Response) (*node.PullResponse, error) {
 	}
 	if resp.StatusCode == http.StatusOK {
 		return node.DecodePullResponse(b)
-	}
-	var retry time.Duration
-	if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s > 0 && s <= 3600 {
-		retry = time.Duration(s) * time.Second
 	}
 	return nil, node.DecodePullError(resp.StatusCode, b, retry)
 }
