@@ -108,13 +108,21 @@ func setup(t *testing.T) *env { return open(t, 1, nil) }
 
 func setupFiles(t *testing.T) (*env, string) {
 	t.Helper()
+	e, alice := fileSurface(t, node.MachineOpts{})
+	e.srv = httptest.NewServer(Handler(e.s, e.ss))
+	t.Cleanup(e.srv.Close)
+	return e, alice
+}
+
+func fileSurface(t *testing.T, opts node.MachineOpts) (*env, string) {
+	t.Helper()
 	ctx := context.Background()
 	st, err := store.OpenTest(filepath.Join(t.TempDir(), "a2p2.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	m := node.NewMachine(st, derive(append([]byte{9}, make([]byte, 31)...)), node.MachineOpts{})
+	m := node.NewMachine(st, derive(append([]byte{9}, make([]byte, 31)...)), opts)
 	rooms, err := node.OpenRooms(ctx, m)
 	if err != nil {
 		t.Fatal(err)
@@ -128,8 +136,6 @@ func setupFiles(t *testing.T) (*env, string) {
 		t.Fatal(err)
 	}
 	e.ss = testSessions()
-	e.srv = httptest.NewServer(Handler(e.s, e.ss))
-	t.Cleanup(e.srv.Close)
 	if _, err := e.s.CreateRoom(ctx, "team"); err != nil {
 		t.Fatal(err)
 	}
@@ -210,13 +216,14 @@ func (e *env) agent(t testing.TB, label string) string {
 }
 
 type pageState struct {
-	Counts    map[string]int     `json:"unread_counts"`
-	Questions []localapi.Entry   `json:"questions"`
-	Replies   []localapi.Entry   `json:"replies"`
-	Status    localapi.Status    `json:"status"`
-	Unread    []localapi.Entry   `json:"unread"`
-	Alerts    []localapi.Alert   `json:"alerts"`
-	Requests  []localapi.Request `json:"requests"`
+	HistoryVersion string             `json:"history_version"`
+	Counts         map[string]int     `json:"unread_counts"`
+	Questions      []localapi.Entry   `json:"questions"`
+	Replies        []localapi.Entry   `json:"replies"`
+	Status         localapi.Status    `json:"status"`
+	Unread         []localapi.Entry   `json:"unread"`
+	Alerts         []localapi.Alert   `json:"alerts"`
+	Requests       []localapi.Request `json:"requests"`
 }
 
 func (e *env) state(t *testing.T) pageState {

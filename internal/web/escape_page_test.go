@@ -21,6 +21,7 @@ import (
 )
 
 func TestThePageEscapesTheSameCharactersAsTheDaemon(t *testing.T) {
+	t.Parallel()
 	src, err := os.ReadFile("static/escape.js")
 	if err != nil {
 		t.Fatal(err)
@@ -131,6 +132,7 @@ func escapeProbe(cases []escapeCase) []string {
 }
 
 func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("not run on Windows: the harness has not been tried there")
 	}

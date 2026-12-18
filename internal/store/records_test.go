@@ -291,6 +291,12 @@ func TestExpiredTextStaysExpiredWhenTheClockGoesBackOrTextIsOfferedAgain(t *test
 	m := mk(t, a, core.RecordFields{Text: "old"})
 	wantOutcome(t, put(t, s, m, t0), OutcomeStored)
 	ctx := context.Background()
+	if got, err := s.LatestExpiredCreation(ctx, t0.Add(Retention-time.Millisecond)); err != nil || got != 0 {
+		t.Fatalf("early history expiry: %d, %v", got, err)
+	}
+	if got, err := s.LatestExpiredCreation(ctx, t0.Add(Retention)); err != nil || got != ms(t0) {
+		t.Fatalf("history expiry before pruning: %d, %v", got, err)
+	}
 	if n, err := s.ExpireText(ctx, t0.Add(Retention-time.Millisecond), nil); err != nil || n != 0 {
 		t.Fatalf("expired %d early, %v", n, err)
 	}

@@ -125,9 +125,11 @@ func (s *Surface) PeerStatus(ctx context.Context) (StatusView, error) {
 }
 
 type PageStatusView struct {
-	Status   StatusView
-	Alerts   []Alert
-	Requests []RequestView
+	HistoryVersion int64
+	ExpiredThrough int64
+	Status         StatusView
+	Alerts         []Alert
+	Requests       []RequestView
 }
 
 func (s *Surface) PageStatus(ctx context.Context, questions []Entry) (PageStatusView, error) {
@@ -155,7 +157,12 @@ func (s *Surface) PageStatus(ctx context.Context, questions []Entry) (PageStatus
 	if err != nil {
 		return PageStatusView{}, err
 	}
-	return PageStatusView{Status: st, Alerts: s.appendAlerts(alerts, st.Allowances, st.Fault, questions), Requests: requests}, nil
+	version := s.m.st.InboxChanges()
+	expired, err := s.m.st.LatestExpiredCreation(ctx, s.m.now())
+	if err != nil {
+		return PageStatusView{}, err
+	}
+	return PageStatusView{HistoryVersion: version, ExpiredThrough: expired, Status: st, Alerts: s.appendAlerts(alerts, st.Allowances, st.Fault, questions), Requests: requests}, nil
 }
 
 type statusMode uint8

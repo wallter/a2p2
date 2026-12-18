@@ -169,6 +169,7 @@ func mdSetup(t *testing.T) (*env, string) {
 }
 
 func TestMarkdownDrawsTheSubsetAsElementsAndNothingElse(t *testing.T) {
+	t.Parallel()
 	e, thread := mdSetup(t)
 	got := mdRun(t, e, []string{
 		"# One\n###### Six\n####### seven",
@@ -273,6 +274,7 @@ func TestMarkdownDrawsTheSubsetAsElementsAndNothingElse(t *testing.T) {
 }
 
 func TestMarkdownListsKeepTheNumbersAsTyped(t *testing.T) {
+	t.Parallel()
 	e, thread := mdSetup(t)
 	tr := mdRun(t, e, []string{"3. delete it\n1. keep it\n- other\n  7. nested\n  - dash", "007. bond\n99999999999. large"}, nil, thread).MD.Trees
 	var got []string
@@ -325,6 +327,7 @@ func TestMarkdownOnHostileInputIsFastAndBounded(t *testing.T) {
 }
 
 func TestMarkdownPageShowsMessagesAsMarkdownAndNeverARequestOrAChoice(t *testing.T) {
+	t.Parallel()
 	e, thread := mdSetup(t)
 	got := mdRun(t, e, nil, nil, thread)
 	p := got.Page
@@ -373,6 +376,7 @@ func TestMarkdownPageShowsMessagesAsMarkdownAndNeverARequestOrAChoice(t *testing
 }
 
 func TestMarkdownRendersAnUnchangedMessageOnlyOnce(t *testing.T) {
+	t.Parallel()
 	e, thread := mdSetup(t)
 	got := mdRun(t, e, nil, nil, thread)
 	if got.MD.RendersOnRedraw != 0 {
@@ -381,6 +385,7 @@ func TestMarkdownRendersAnUnchangedMessageOnlyOnce(t *testing.T) {
 }
 
 func TestMarkdownScriptHasNoWayToMakeMarkupOrALink(t *testing.T) {
+	t.Parallel()
 	src, err := os.ReadFile("static/markdown.js")
 	if err != nil {
 		t.Fatal(err)
@@ -402,6 +407,7 @@ func TestMarkdownScriptHasNoWayToMakeMarkupOrALink(t *testing.T) {
 }
 
 func TestMarkdownShownAsWrittenKeepsEveryNewlineAndSpace(t *testing.T) {
+	t.Parallel()
 	e, thread := mdSetup(t)
 	p := mdRun(t, e, nil, nil, thread).Page
 
@@ -417,6 +423,7 @@ func TestMarkdownShownAsWrittenKeepsEveryNewlineAndSpace(t *testing.T) {
 }
 
 func TestEveryMarkdownClassHasAStyle(t *testing.T) {
+	t.Parallel()
 	js, err := os.ReadFile("static/markdown.js")
 	if err != nil {
 		t.Fatal(err)
@@ -437,6 +444,7 @@ func TestEveryMarkdownClassHasAStyle(t *testing.T) {
 }
 
 func TestMarkdownEachViewKeepsItsOwnShowAsWrittenChoice(t *testing.T) {
+	t.Parallel()
 	e, thread := mdSetup(t)
 	p := mdRun(t, e, nil, nil, thread).Page
 
@@ -473,6 +481,7 @@ func (n mdNode) drawn() string {
 }
 
 func TestMarkdownFencesAreClosedOnlyByTheirOwnLine(t *testing.T) {
+	t.Parallel()
 	e, thread := mdSetup(t)
 	got := mdRun(t, e, []string{
 		"```js\nfoo\n```x\nbar\n```",
@@ -521,6 +530,7 @@ func TestMarkdownFencesAreClosedOnlyByTheirOwnLine(t *testing.T) {
 }
 
 func TestMarkdownLinkUrlKeepsBalancedParenthesesOrShowsAsTyped(t *testing.T) {
+	t.Parallel()
 	e, thread := mdSetup(t)
 	got := mdRun(t, e, []string{
 		"[manual](https://example.com/a_(b)) rest",
@@ -542,6 +552,7 @@ func TestMarkdownLinkUrlKeepsBalancedParenthesesOrShowsAsTyped(t *testing.T) {
 }
 
 func TestMarkdownOnceTheBudgetIsSpentTheRestShowsAsTyped(t *testing.T) {
+	t.Parallel()
 	e, thread := mdSetup(t)
 	in := strings.Repeat("[", 16*1024) + "\n\n# Heading\n\n- item\n\n```\ncode\n```"
 	got := mdRun(t, e, []string{in}, nil, thread)
@@ -611,6 +622,7 @@ func mdGenerated(n int) []string {
 }
 
 func TestMarkdownNeverLosesACharacterTheSenderTypedThatIsNotAMark(t *testing.T) {
+	t.Parallel()
 	e, thread := mdSetup(t)
 	inputs := []string{
 		"# Title\n\n1. one\n2. two\n10. ten\n- a\n  - b\n  3. c",
@@ -640,6 +652,7 @@ func TestMarkdownNeverLosesACharacterTheSenderTypedThatIsNotAMark(t *testing.T) 
 }
 
 func TestMarkdownDrawsPunctuationInsideAPlainLineExactlyAsTyped(t *testing.T) {
+	t.Parallel()
 	e, thread := mdSetup(t)
 	rng := rand.New(rand.NewSource(11))
 	pieces := []string{"word", "(b)", "[y]", "p|q", "m:", "5", ">", "3", "-", "#", "a.b", "1.", "x_y", "(", ")", "]", "[", "|", ":", "--", "->", "=>", "&amp;", "<i>", "\\", "~", "é"}
@@ -661,6 +674,7 @@ func TestMarkdownDrawsPunctuationInsideAPlainLineExactlyAsTyped(t *testing.T) {
 }
 
 func TestMarkdownAnUnclosedFenceAndTheRestOfItsBlockShowAsTyped(t *testing.T) {
+	t.Parallel()
 	e, thread := mdSetup(t)
 	in := "before\n\n```py\n**not bold** `not code` [a](b)\n- not a list\n# not a heading"
 	got := mdRun(t, e, []string{in, "> ```\n> **x** `y`"}, nil, thread)
@@ -679,6 +693,7 @@ func TestMarkdownAnUnclosedFenceAndTheRestOfItsBlockShowAsTyped(t *testing.T) {
 }
 
 func TestMarkdownLinkUrlWithAnyBlankShowsAsTyped(t *testing.T) {
+	t.Parallel()
 	e, thread := mdSetup(t)
 	got := mdRun(t, e, []string{"[m](http://x/a\u00a0b) t", "[m](http://x/a\u2003b) t", "[m](http://x/a\u3000b) t"}, nil, thread)
 	for i, tr := range got.MD.Trees {
@@ -689,6 +704,7 @@ func TestMarkdownLinkUrlWithAnyBlankShowsAsTyped(t *testing.T) {
 }
 
 func TestMarkdownBudgetSpentInAListATableOrAQuoteTheRemainingLinesShowAsTyped(t *testing.T) {
+	t.Parallel()
 	e, thread := mdSetup(t)
 	long := strings.Repeat("[", 16*1024)
 	got := mdRun(t, e, []string{

@@ -407,6 +407,16 @@ horizontal scrolling to the reader. A focused message control pauses automatic
 scrolling. The console pauses periodic polling in hidden tabs and refreshes
 on return. Appearance starts with the system preference.
 
+The page still reads state on each poll. Its history version combines the
+store-wide inbox change counter with the latest creation time of live or
+missing records past retention, found through the expiry index. This catches
+clock expiry before pruning. A history read records shown text without
+advancing the counter. For the same room and version the page reuses the
+latest and older pages, still checking visibility for receipts. Opening a
+room, loading older messages or refreshing after a change reads history
+with the usual shown-text receipts. Without a version every poll reads
+history. The page remembers a version only after all requested pages load.
+
 For an automatic receipt, the same version of the message or notice must
 be visible at the poll and again just before submission. At least 24 CSS
 pixels of the row (or the entire row if shorter) must be inside both the

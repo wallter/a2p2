@@ -258,6 +258,13 @@ const win = {
     }
     // missThread: this machine does not hold the first message of this thread.
     if (spec && spec.missThread && path === "/api/thread?id=" + spec.missThread) return tracked(fetch(new URL("/api/thread?id=" + "f".repeat(64), base), o));
+    if (dropHistory && path.startsWith("/api/state?room=")) {
+      return tracked(fetch(new URL(path, base), o).then(async r => {
+        const h = new Headers(r.headers);
+        h.delete("content-length");
+        return new Response(JSON.stringify({ ...await r.json(), history_version: "empty" }), { status: r.status, headers: h });
+      }));
+    }
     // The daemon's own answer, emptied: its headers (the run) are kept.
     if (dropHistory && path.startsWith("/api/history")) {
       return tracked(fetch(new URL(path, base), o).then((r) => {
@@ -730,6 +737,48 @@ async function checkConcurrentDownloads() {
   }
 }
 
+async function historyScenario() {
+  const assert = require("node:assert/strict");
+  inPage("signedOut = ''");
+  const rooms = ["local", "other"].map(id => ({ id, label: id, members: [] }));
+  const status = { node: "self", human: "human@self", local: "local", rooms, agents: [] };
+  const message = id => ({ id, key: id, version: id, kind: "message", room: "local",
+    from: "alice@self", created: Date.now(), text: id });
+  const entries = Array.from({ length: 100 }, (_, n) => message("msg-" + n));
+  let version = 0, older = message("earlier");
+  const calls = [];
+  ctx.api = async path => {
+    if (path.startsWith("/api/state")) return { status, history_version: version };
+    assert.match(path, /^\/api\/history/);
+    const q = new URL(path, "http://localhost").searchParams;
+    calls.push(q.get("before") || q.get("room"));
+    return { entries: q.has("before") ? [older] : entries.slice() };
+  };
+  async function poll(...expected) {
+    await ctx.refresh(false);
+    assert.ok($("connection").hidden, $("connection").textContent);
+    assert.deepEqual(calls.splice(0), expected);
+  }
+  await poll("local");
+  $("older").dispatch("click");
+  await idle("loading older history");
+  assert.deepEqual(calls.splice(0), ["msg-0"]);
+  await poll();
+  await poll();
+  version++;
+  entries[99] = message("new arrival");
+  older = message("edited earlier");
+  await poll("local", "msg-0");
+  assert.match($("msgs").textContent, /new arrival/);
+  assert.match($("msgs").textContent, /edited earlier/);
+  await poll();
+  ctx.switchTo("other");
+  await poll("other");
+  version = undefined;
+  await poll("other");
+  await poll("other");
+}
+
 async function feedbackScenario() {
   const assert = require("node:assert/strict");
   const now = Date.now(), day = 86400000;
@@ -969,8 +1018,8 @@ async function mentionScenario() {
       const file = require("path").join(require("path").dirname(appPath), require("path").basename(src));
       vm.runInContext(fs.readFileSync(file, "utf8"), ctx, { filename: src });
     }
-    if (roomId === "feedback" && !base) {
-      await feedbackScenario();
+    if ((roomId === "feedback" || roomId === "history") && !base) {
+      if (roomId === "history") await historyScenario(); else await feedbackScenario();
       process.stdout.write("ok", () => process.exit(0));
       return;
     }
@@ -1291,7 +1340,7 @@ async function mentionScenario() {
     else if (spec && spec.foryou) await foryouScenario(out);
     else if (spec) await needsScenario(out);
   } catch (e) {
-    errors.push("harness: " + (roomId === "feedback" ? e.stack : e.message));
+    errors.push("harness: " + (!base ? e.stack : e.message));
   }
   // Exit only once the output is written: a pipe write is asynchronous,
   // and exiting at once cuts a large output short.

@@ -2,7 +2,7 @@
 
 const $ = (id) => document.getElementById(id);
 
-const S = { st: null, counts: {}, unread: [], questions: [], replies: [], sent: [], waiting: 0, alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, done: false, reply: null, sigs: {}, toSig: "", gen: 0, olderGen: 0, shown: null, outcome: "", risky: new Set(), qShown: new Map(), qDrawn: new Map(), fyShown: new Map(), fyDrawn: new Map(), raw: new Set(), bodies: new Map(), retries: [], notesShown: new Map(), boundary: "", toChosen: "" };
+const S = { st: null, counts: {}, unread: [], questions: [], replies: [], sent: [], waiting: 0, alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, done: false, reply: null, sigs: {}, toSig: "", gen: 0, olderGen: 0, shown: null, historyVersion: null, outcome: "", risky: new Set(), qShown: new Map(), qDrawn: new Map(), fyShown: new Map(), fyDrawn: new Map(), raw: new Set(), bodies: new Map(), retries: [], notesShown: new Map(), boundary: "", toChosen: "" };
 
 let token = "", run = "", code = "", signedOut = "", verified = false;
 const NOT_CONNECTED = "Not connected to this machine's a2p2 daemon, so nothing was sent. The page retries on its own.";
@@ -1576,32 +1576,35 @@ async function refresh(force) {
     renderNeeds();
     renderForYou();
     if (rid) {
-      const h = await loadHistory(rid);
-      if (gen !== S.gen || olderGen !== S.olderGen) { again = true; return; }
-      const page = h.entries || [];
+      if (S.shown !== rid || d.history_version == null || S.historyVersion !== d.history_version) {
+        const h = await loadHistory(rid);
+        if (gen !== S.gen || olderGen !== S.olderGen) { again = true; return; }
+        const page = h.entries || [];
 
-      if (S.boundary && page.length && page[0].id !== S.boundary) S.done = false;
-      let older = [], more = !S.done && page.length >= 100;
-      // INVARIANT: refresh loaded older history in MaxHistory (500) chunks; bail if S.olderGen advanced.
-      if (page.length >= 100 && S.older.length) {
-        let need = S.older.length, cursor = page[0].id;
-        while (need > 0) {
-          const want = Math.min(need, 500);
-          const o = await loadHistory(rid, "&before=" + encodeURIComponent(cursor), want);
-          if (gen !== S.gen || olderGen !== S.olderGen) { again = true; return; }
-          const chunk = o.entries || [];
-          older = chunk.concat(older);
-          if (chunk.length < want) { S.done = true; more = false; break; }
-          cursor = chunk[0].id;
-          need -= chunk.length;
+        if (S.boundary && page.length && page[0].id !== S.boundary) S.done = false;
+        let older = [], more = !S.done && page.length >= 100;
+        // INVARIANT: refresh loaded older history in MaxHistory (500) chunks; bail if S.olderGen advanced.
+        if (page.length >= 100 && S.older.length) {
+          let need = S.older.length, cursor = page[0].id;
+          while (need > 0) {
+            const want = Math.min(need, 500);
+            const o = await loadHistory(rid, "&before=" + encodeURIComponent(cursor), want);
+            if (gen !== S.gen || olderGen !== S.olderGen) { again = true; return; }
+            const chunk = o.entries || [];
+            older = chunk.concat(older);
+            if (chunk.length < want) { S.done = true; more = false; break; }
+            cursor = chunk[0].id;
+            need -= chunk.length;
+          }
+          if (!S.done) more = S.more;
         }
-        if (!S.done) more = S.more;
+        S.more = more;
+        S.msgs = page;
+        S.older = older;
+        S.boundary = page.length ? page[0].id : "";
+        S.shown = rid;
+        S.historyVersion = d.history_version;
       }
-      S.more = more;
-      S.msgs = page;
-      S.older = older;
-      S.boundary = page.length ? page[0].id : "";
-      S.shown = rid;
 
       const ord = unreadFor(rid);
       for (const n of ord) {

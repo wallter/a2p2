@@ -9,6 +9,13 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 )
 
+func (s *Store) LatestExpiredCreation(ctx context.Context, now time.Time) (int64, error) {
+	var created int64
+	err := s.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(created), 0) FROM records
+		WHERE reason IN ('live', 'missing') AND created <= ?`, ms(now.Add(-Retention))).Scan(&created)
+	return created, err
+}
+
 const RequestNetwork = "network"
 
 func (s *Store) RecordDecision(ctx context.Context, q Request) error {

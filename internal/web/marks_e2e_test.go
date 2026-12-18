@@ -19,6 +19,7 @@ import (
 )
 
 func TestThePageDrawsTheMarksOfStoredRecordsOnMessagesAndNotices(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("not run on Windows: the harness has not been tried there")
 	}
@@ -88,6 +89,7 @@ func TestThePageDrawsTheMarksOfStoredRecordsOnMessagesAndNotices(t *testing.T) {
 }
 
 func TestThePageTraceMarksTheAuthorAndTheHandler(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("not run on Windows: the harness has not been tried there")
 	}
@@ -156,6 +158,7 @@ func TestThePageTraceMarksTheAuthorAndTheHandler(t *testing.T) {
 }
 
 func TestThePageMarksWhoChangedAMessageOnThisMachine(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("not run on Windows: the harness has not been tried there")
 	}
@@ -216,6 +219,7 @@ func TestThePageMarksWhoChangedAMessageOnThisMachine(t *testing.T) {
 }
 
 func TestTraceDialogShowsFileObservations(t *testing.T) {
+	t.Parallel()
 	e, alice := setupFiles(t)
 	q := e.sendFile(t, alice, "notes.txt", "sample")
 	msg := e.approve(t, q)
@@ -227,6 +231,7 @@ func TestTraceDialogShowsFileObservations(t *testing.T) {
 }
 
 func TestTraceDialogShowsOnlyConflictsAtTheMessagePosition(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	room, err := e.s.CreateRoom(e.ctx, "team")
 	if err != nil {

@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
@@ -24,6 +25,7 @@ type toNote struct {
 }
 
 func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("not run on Windows: the harness has not been tried there (node paths and the Windows job are untested)")
 	}
@@ -205,6 +207,7 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 }
 
 func TestComposerMentions(t *testing.T) {
+	t.Parallel()
 	st, err := store.OpenTest(filepath.Join(t.TempDir(), "mentions.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -264,9 +267,113 @@ func TestComposerMentions(t *testing.T) {
 }
 
 func TestPageScriptActiveAgentsForMeAndLongMessages(t *testing.T) {
+	t.Parallel()
 	page := exec.Command(needNode(t), "testdata/page_harness.js", "static/index.html", "static/app.js", "", "", "feedback")
 	out, err := page.CombinedOutput()
 	if err != nil || strings.TrimSpace(string(out)) != "ok" {
 		t.Fatalf("page controls: %v\n%s", err, out)
+	}
+}
+
+func TestPageScriptHistoryVersionAndReceipts(t *testing.T) {
+	t.Parallel()
+	now := time.Now().Truncate(time.Millisecond)
+	e, alice := fileSurface(t, node.MachineOpts{Now: func() time.Time { return now }})
+	st, room := e.st, e.s.LocalRoom()
+	handler := Handler(e.s, e.ss)
+	get := func(path string, out any) {
+		t.Helper()
+		r := httptest.NewRequest("GET", "http://localhost/api/"+path+"?room="+room, nil)
+		r.Header.Set("Authorization", "Bearer "+tok)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), out) != nil {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body)
+		}
+	}
+	version := func() string {
+		var state pageState
+		get("state", &state)
+		return state.HistoryVersion
+	}
+	last := version()
+	if last == "" {
+		t.Fatal("missing history version")
+	}
+	refresh := func(want string) {
+		t.Helper()
+		next := version()
+		if next == last {
+			t.Fatalf("unchanged history version %q after %q", last, want)
+		}
+		last = next
+		var history struct{ Entries []struct{ Text string } }
+		get("history", &history)
+		if want == "" && len(history.Entries) != 0 || want != "" && (len(history.Entries) != 1 || history.Entries[0].Text != want) {
+			t.Fatalf("history after %q: %+v", want, history)
+		}
+		writes := st.Changes()
+		for range 3 {
+			if version() != last || st.Changes() != writes {
+				t.Fatal("idle poll invalidated history or wrote to the store")
+			}
+		}
+	}
+	m, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Text: "first", To: []string{e.s.HumanID()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refresh("first")
+	if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Replaces: m.ID, Text: "edited"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.Ack(e.ctx, e.s.HumanID(), m.ID, ""); err == nil || err.Error() != node.ErrAckTextChanged.Error() {
+		t.Fatalf("ack before showing the edit: %v", err)
+	}
+	refresh("edited")
+	if _, err := e.s.Ack(e.ctx, e.s.HumanID(), m.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	last = version()
+	if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Replaces: m.ID}); err != nil {
+		t.Fatal(err)
+	}
+	refresh("")
+
+	path := filepath.Join(t.TempDir(), "sample.txt")
+	if err := os.WriteFile(path, []byte("data"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.AskBeforeFiles(e.ctx, room, false); err != nil {
+		t.Fatal(err)
+	}
+	last = version()
+	file, err := e.s.SendFiles(e.ctx, node.SendInput{Agent: alice, Room: room, Text: "attachment"}, []string{path})
+	if err != nil || file.Message == "" {
+		t.Fatalf("send file: %+v %v", file, err)
+	}
+	refresh("attachment")
+	if err := st.NoteFileObs(e.ctx, room, file.Message, shaOf("data"), strings.Repeat("ab", 32), store.AnswerNotYet, now); err != nil {
+		t.Fatal(err)
+	}
+	refresh("attachment")
+	if res, err := e.s.Fetch(e.ctx, e.s.HumanID(), room, shaOf("data"), file.Message, 0); err != nil || res.State != node.FetchHere {
+		t.Fatalf("fetch after history: %+v %v", res, err)
+	}
+	last = version()
+	writes := st.Changes()
+	now = now.Add(store.Retention)
+	refresh("")
+	if st.Changes() != writes {
+		t.Fatal("expiry test unexpectedly wrote to the store")
+	}
+}
+
+func TestPageScriptSkipsIdleHistory(t *testing.T) {
+	t.Parallel()
+	page := exec.Command(needNode(t), "testdata/page_harness.js", "static/index.html", "static/app.js", "", "", "history")
+	out, err := page.CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "ok" {
+		t.Fatalf("history polling: %v\n%s", err, out)
 	}
 }

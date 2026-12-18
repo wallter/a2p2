@@ -165,6 +165,7 @@ func (r needsResult) acked() []string {
 }
 
 func TestMarkAllHandledHandlesExactlyTheMessagesDrawnAndNeverARequest(t *testing.T) {
+	t.Parallel()
 	e, _ := needsEnv(t)
 	qs := e.questions(t)
 	if len(qs) != 3 {
@@ -204,6 +205,7 @@ func TestMarkAllHandledHandlesExactlyTheMessagesDrawnAndNeverARequest(t *testing
 }
 
 func TestMarkAllHandledLeavesAMessageThatArrivesAfterThePress(t *testing.T) {
+	t.Parallel()
 	e, alice := needsEnv(t)
 	got := needsRun(t, e, needsSpec{Pause: true}, func() {
 		if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: "late question", To: []string{e.s.HumanID()}}); err != nil {
@@ -222,6 +224,7 @@ func TestMarkAllHandledLeavesAMessageThatArrivesAfterThePress(t *testing.T) {
 }
 
 func TestMarkAllHandledKeepsADraftReplyAndSaysSo(t *testing.T) {
+	t.Parallel()
 	e, _ := needsEnv(t)
 	got := needsRun(t, e, needsSpec{Draft: "second question"}, nil)
 	if len(got.Needs.Acks) != 2 {
@@ -236,6 +239,7 @@ func TestMarkAllHandledKeepsADraftReplyAndSaysSo(t *testing.T) {
 }
 
 func TestMarkAllHandledLeavesAMessageWhoseReplyIsInProgress(t *testing.T) {
+	t.Parallel()
 	e, _ := needsEnv(t)
 	got := needsRun(t, e, needsSpec{Replying: "third question"}, nil)
 	if got.Needs.AcksBeforeRelese != 2 {
@@ -253,6 +257,7 @@ func TestMarkAllHandledLeavesAMessageWhoseReplyIsInProgress(t *testing.T) {
 }
 
 func TestMarkAllHandledOneFailureNamesTheMessageKeepsItAfterARefreshAndCanBeRetried(t *testing.T) {
+	t.Parallel()
 	e, _ := needsEnv(t)
 	qs := e.questions(t)
 	got := needsRun(t, e, needsSpec{FailID: qs[1].ID, Retry: true}, nil)
@@ -278,6 +283,7 @@ func TestMarkAllHandledOneFailureNamesTheMessageKeepsItAfterARefreshAndCanBeRetr
 }
 
 func TestMarkAllHandledOnAPausedBatchLeavesAnEditedQuestionAndALateOne(t *testing.T) {
+	t.Parallel()
 	e, alice := needsEnv(t)
 	qs := e.questions(t)
 	got := needsRun(t, e, needsSpec{Pause: true}, func() {
@@ -307,6 +313,7 @@ func TestMarkAllHandledOnAPausedBatchLeavesAnEditedQuestionAndALateOne(t *testin
 }
 
 func TestMarkAllHandledLeavesACardWhoseReplyFailsBeforeItsTurn(t *testing.T) {
+	t.Parallel()
 	e, _ := needsEnv(t)
 	got := needsRun(t, e, needsSpec{Replying: "third question", Pause: true, ReleaseOnPause: true, FailSend: true}, nil)
 	if len(got.Needs.Acks) != 2 {
@@ -322,6 +329,7 @@ func TestMarkAllHandledLeavesACardWhoseReplyFailsBeforeItsTurn(t *testing.T) {
 }
 
 func TestTheReplyBoxOfAQuestionCardIsATextareaThatEnterSendsAndShiftEnterBreaks(t *testing.T) {
+	t.Parallel()
 	e, _ := needsEnv(t)
 	got := needsRun(t, e, needsSpec{Keys: "first question"}, nil)
 	k := got.Needs.Keys
@@ -340,6 +348,7 @@ func TestTheReplyBoxOfAQuestionCardIsATextareaThatEnterSendsAndShiftEnterBreaks(
 }
 
 func TestQuestionWaitsForAMatchingSendReceipt(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"truncated", "missing", "short", "invalid", "uppercase", "room", "refused"} {
 		t.Run(mode, func(t *testing.T) {
 			e, _ := needsEnv(t)
@@ -364,6 +373,7 @@ func TestQuestionWaitsForAMatchingSendReceipt(t *testing.T) {
 }
 
 func TestMarkAllHandledSeenCommittedButItsAnswerLostKeepsARetry(t *testing.T) {
+	t.Parallel()
 	e, _ := needsEnv(t)
 	qs := e.questions(t)
 	got := needsRun(t, e, needsSpec{LoseSeen: "after", Retry: true}, nil)
@@ -377,6 +387,7 @@ func TestMarkAllHandledSeenCommittedButItsAnswerLostKeepsARetry(t *testing.T) {
 }
 
 func TestMarkAllHandledSeenLostBeforeTheDaemonGotItLeavesTheCardAsTheRetry(t *testing.T) {
+	t.Parallel()
 	e, _ := needsEnv(t)
 	got := needsRun(t, e, needsSpec{LoseSeen: "before"}, nil)
 	n := got.Needs
@@ -389,6 +400,7 @@ func TestMarkAllHandledSeenLostBeforeTheDaemonGotItLeavesTheCardAsTheRetry(t *te
 }
 
 func TestMarkAllHandledARetryIsDroppedWhenTheQuestionWasEditedMeanwhile(t *testing.T) {
+	t.Parallel()
 	e, alice := needsEnv(t)
 	qs := e.questions(t)
 	got := needsRun(t, e, needsSpec{FailID: qs[1].ID, PauseBeforeRefresh: true}, func() {
@@ -405,6 +417,7 @@ func TestMarkAllHandledARetryIsDroppedWhenTheQuestionWasEditedMeanwhile(t *testi
 }
 
 func TestMarkAllHandledARefusedForGoodReportIsSaidOnceAndNotOffered(t *testing.T) {
+	t.Parallel()
 	e, _ := needsEnv(t)
 	qs := e.questions(t)
 	got := needsRun(t, e, needsSpec{RefuseID: qs[1].ID}, nil)
@@ -424,6 +437,7 @@ func TestMarkAllHandledARefusedForGoodReportIsSaidOnceAndNotOffered(t *testing.T
 }
 
 func TestMarkAllHandledARetryThatFailsAgainStaysAndSaysSo(t *testing.T) {
+	t.Parallel()
 	e, _ := needsEnv(t)
 	qs := e.questions(t)
 	got := needsRun(t, e, needsSpec{FailID: qs[1].ID, FailTimes: 2, Retry: true}, nil)
@@ -434,6 +448,7 @@ func TestMarkAllHandledARetryThatFailsAgainStaysAndSaysSo(t *testing.T) {
 }
 
 func TestMarkAllHandledOldStateCannotDropAFailedReport(t *testing.T) {
+	t.Parallel()
 	e, _ := needsEnv(t)
 	first := e.questions(t)[0]
 	n := needsRun(t, e, needsSpec{OldState: true, FailID: first.ID, Retry: true}, nil).Needs
@@ -443,6 +458,7 @@ func TestMarkAllHandledOldStateCannotDropAFailedReport(t *testing.T) {
 }
 
 func TestMarkAllHandledIncompleteSeenKeepsAUsableRetry(t *testing.T) {
+	t.Parallel()
 	for _, how := range []string{"truncated", "missing ok"} {
 		t.Run(how, func(t *testing.T) {
 			e, _ := needsEnv(t)
@@ -457,6 +473,7 @@ func TestMarkAllHandledIncompleteSeenKeepsAUsableRetry(t *testing.T) {
 }
 
 func TestMarkAllHandledNoRetryOrReportWhileSeenWaits(t *testing.T) {
+	t.Parallel()
 	e, _ := needsEnv(t)
 	n := needsRun(t, e, needsSpec{PauseSeen: true}, nil).Needs
 	if n.DuringSeen == nil || n.DuringSeen.Rows != 0 || n.DuringSeen.Acks != 0 || len(n.Acks) != 3 {
