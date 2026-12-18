@@ -89,12 +89,17 @@ Talking (as the person at a terminal, or --as <label> for a script)
   a2p2 inbox --after ID [--from LABEL] [--first WORD]
                                   Only messages after message ID, from that author (LABEL or LABEL@MACHINE),
                                   or opening with that word (DONE or DONE:); each repeatable. Others stay unread.
-  a2p2 wait --as LABEL [--notify | --notify-to PATH [--watch]] [--wait SECONDS] [--room R] [--from LABEL] [--first WORD]
+                                  --not-first WORD (repeatable) is the reverse: leave out mail opening with WORD.
+  a2p2 wait --as LABEL [--print] [--settle SECONDS] [--notify | --notify-to PATH] [--watch] [--wait SECONDS] [--room R] [--from LABEL] [--first WORD] [--not-first WORD]
                                   Wait up to 12 h by default for unreported mail, including edits.
-                                  Mail stays unread. Exit 0 on mail or 3 on timeout. Run again to keep waiting.
+                                  Mail stays unread. Exit 0 on mail, 3 on timeout, 4 if the daemon was upgraded meanwhile.
+                                  The line names how old the oldest unread message is. --not-first WORD skips mail opening with WORD.
+                                  --print shows the unread messages (nothing marked seen) and the IDs for a2p2 seen.
+                                  --settle S waits for S quiet seconds after the first mail, so a burst is one wake.
                                   --notify prints a fixed inbox prompt on mail and nothing on timeout.
                                   --notify-to PATH gives the prompt to your adapter. Adapter exits 0 if accepted, 1 to retry, 2 if uncertain.
                                   Add --watch to repeat after delivery or timeout until interrupted.
+                                  --watch alone never exits on mail: one line per mail or burst (--json: one object each).
   a2p2 inbox --level all|addressed|none [--room R] --as LABEL
                                   Set the level in one room or, without --room, every room. Then read.
                                   addressed includes messages naming the agent and room posts starting with @everyone.

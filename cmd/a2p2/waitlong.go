@@ -279,7 +279,7 @@ func ended(q localapi.InboxReq, p localapi.InboxResp) bool {
 }
 
 func supportsQuery(features []string, q localapi.InboxReq) bool {
-	return slices.Contains(features, localapi.FeatureInboxFilters) && (!q.WaitMark || slices.Contains(features, localapi.FeatureWaitMark))
+	return slices.Contains(features, localapi.FeatureInboxFilters) && (len(q.NotFirst) == 0 || slices.Contains(features, localapi.FeatureInboxNotFirst)) && (!q.WaitMark || slices.Contains(features, localapi.FeatureWaitMark))
 }
 
 func requireQueryFeatures(ctx context.Context, cl rawClient, q localapi.InboxReq, deadline time.Time) error {
@@ -295,7 +295,7 @@ func requireQueryFeatures(ctx context.Context, cl rawClient, q localapi.InboxReq
 	return nil
 }
 
-var errDaemonOlder = &localapi.Error{User: true, Msg: "the daemon is older: restart it (run a2p2 stop, then the command again); it would ignore --after, --from, --first, --thread or the wait mark and show unfiltered or already reported mail"}
+var errDaemonOlder = &localapi.Error{User: true, Msg: "the daemon is older: restart it (run a2p2 stop, then the command again); it would ignore --after, --from, --first, --not-first, --thread or the wait mark and show unfiltered or already reported mail"}
 
 func minTime(a, b time.Time) time.Time {
 	if a.Before(b) {

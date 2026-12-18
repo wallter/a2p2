@@ -24,6 +24,8 @@ import (
 
 type daemonForCLI struct {
 	brokenOut bool
+	ctx       context.Context
+	stream    chan string
 	s         *node.Surface
 	rooms     *node.Rooms
 	cl        *localapi.Client
@@ -121,9 +123,27 @@ func (d *daemonForCLI) run(t *testing.T, atTerminal bool, answers string, name s
 	re, we, _ := os.Pipe()
 	os.Stdout, os.Stderr = wo, we
 	outc, errc := make(chan string), make(chan string)
-	go func() { b, _ := io.ReadAll(ro); outc <- string(b) }()
+	go func() {
+		var all strings.Builder
+		rd := bufio.NewReader(ro)
+		for {
+			line, err := rd.ReadString('\n')
+			all.WriteString(line)
+			if line != "" && d.stream != nil {
+				d.stream <- line
+			}
+			if err != nil {
+				break
+			}
+		}
+		outc <- all.String()
+	}()
 	go func() { b, _ := io.ReadAll(re); errc <- string(b) }()
-	c := newCmd(context.Background(), name)
+	base := d.ctx
+	if base == nil {
+		base = context.Background()
+	}
+	c := newCmd(base, name)
 	c.fs.SetOutput(io.Discard)
 	c.cl = d.cl
 	var err error

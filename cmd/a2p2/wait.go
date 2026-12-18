@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -24,11 +23,15 @@ const (
 	waitDefault = 43200
 
 	waitFirstLine = 60
+
+	waitSettleMax = 300
 )
 
 func waitCmd(c *cmd, args []string) error {
 	notify := c.fs.Bool("notify", false, "print only a fixed inbox prompt on new mail, silent on timeout")
-	watch := c.fs.Bool("watch", false, "keep waiting after delivery or timeout (requires --notify-to)")
+	watch := c.fs.Bool("watch", false, "keep waiting: with --notify-to repeat the adapter, else print one line per new mail (or settled burst) and never exit on mail")
+	printMail := c.fs.Bool("print", false, "on mail, print the unread messages as inbox --peek does and exit 0, marking nothing seen")
+	settle := c.fs.Int("settle", 0, "after the first mail keep waiting until this many seconds pass with no more mail, so a burst is one wake (0 to 300)")
 	var adapter string
 	c.fs.Func("notify-to", "run the adapter at `PATH` with the fixed prompt (0 accepted, 1 retryable, 2 uncertain)", func(path string) error {
 		if dir, _ := filepath.Split(path); dir == "" || adapter != "" {
@@ -41,23 +44,18 @@ func waitCmd(c *cmd, args []string) error {
 		return nil
 	})
 	roomName := c.scopeFlag("room", "only this room")
-	wait := c.fs.Int("wait", waitDefault, "wait up to this many seconds (at most 604800, 7 days)")
-	var from, first []string
+	wait := c.fs.Int("wait", waitDefault, "wait up to this many seconds (at most 604800, 7 days); with --watch, per round")
+	var from, first, notFirst []string
 	c.inboxFilters(&from, &first)
+	c.notFirstFilter(&notFirst)
 	if err := c.fs.Parse(args); err != nil {
 		return errUsage
 	}
-	if *watch && adapter == "" {
-		return flagError("--watch requires --notify-to PATH")
-	}
-	if adapter != "" && (*notify || *c.json) {
-		return flagError("--notify-to cannot be combined with --notify or --json")
-	}
-	if *notify && *c.json {
-		return flagError("--notify and --json cannot be combined")
+	if err := checkWaitFlags(c, *watch, *notify, *printMail, adapter != "", *settle); err != nil {
+		return err
 	}
 	if c.fs.NArg() > 0 {
-		return usagef("a2p2 wait --as LABEL [--notify | --notify-to PATH [--watch]] [--wait SECONDS] [--room R] [--from LABEL] [--first WORD]: takes no arguments")
+		return usagef("a2p2 wait --as LABEL [--print] [--settle SECONDS] [--notify | --notify-to PATH] [--watch] [--wait SECONDS] [--room R] [--from LABEL] [--first WORD] [--not-first WORD]: takes no arguments")
 	}
 	waitFor, err := inboxWait(*wait)
 	if err != nil {
@@ -69,11 +67,13 @@ func waitCmd(c *cmd, args []string) error {
 	if *c.as == "" {
 		return usagef("a2p2 wait needs --as LABEL: the mailbox it waits for")
 	}
-	q := localapi.InboxReq{Room: *roomName, From: from, First: first, WaitMark: true, SignalOnly: *notify || adapter != ""}
+	q := localapi.InboxReq{Room: *roomName, From: from, First: first, NotFirst: notFirst, WaitMark: true, SignalOnly: *notify || adapter != ""}
+	if !*notify && adapter == "" {
+		return c.wakeLoop(wakeOpts{q: q, waitFor: waitFor, print: *printMail, watch: *watch, settle: time.Duration(*settle) * time.Second})
+	}
 	delivery := wakeDelivery{path: adapter}
-	once := func() error { return waitOnce(c, q, waitFor, *notify, &delivery) }
+	once := func() error { return waitOnce(c, q, waitFor, &delivery) }
 	if *watch {
-
 		ctx, stop := signal.NotifyContext(c.ctx, syscall.SIGHUP)
 		defer stop()
 		c.ctx = ctx
@@ -82,18 +82,35 @@ func waitCmd(c *cmd, args []string) error {
 	return once()
 }
 
-func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, notify bool, delivery *wakeDelivery) error {
+func checkWaitFlags(c *cmd, watch, notify, printMail, adapter bool, settle int) error {
+	switch {
+	case adapter && (notify || *c.json):
+		return flagError("--notify-to cannot be combined with --notify or --json")
+	case notify && *c.json:
+		return flagError("--notify and --json cannot be combined")
+	case watch && notify:
+		return flagError("--watch takes --notify-to PATH or prints lines; --notify is for one wait")
+	case printMail && (watch || notify || adapter):
+		return flagError("--print cannot be combined with --watch, --notify or --notify-to")
+	case settle < 0 || settle > waitSettleMax:
+		return flagError(fmt.Sprintf("--settle takes 0 to %d seconds", waitSettleMax))
+	case settle > 0 && (notify || adapter):
+		return flagError("--settle cannot be combined with --notify or --notify-to")
+	}
+	return nil
+}
 
-	deadline := delivery.idleStart().Add(waitFor)
-	asked := waitFor
+func (c *cmd) connectWait(deadline time.Time, giveUp time.Duration) (localapi.RegisterResp, *localapi.Client, error) {
 	var registration localapi.RegisterResp
 	var cl *localapi.Client
+	retryEnd := deadline
+	if giveUp > 0 {
+		retryEnd = minTime(deadline, time.Now().Add(giveUp))
+	}
 	outer := c.ctx
 	var cancel context.CancelFunc
-	c.ctx, cancel = context.WithDeadline(outer, deadline)
-	whole := c.ctx
-	err := retryUntil(whole, deadline, func() (err error) {
-
+	c.ctx, cancel = context.WithDeadline(outer, retryEnd)
+	err := retryUntil(c.ctx, retryEnd, func() (err error) {
 		c.registerFor = registerTry
 		if registration, err = c.registerActor("wait", false, true); err == nil {
 			cl, err = c.client()
@@ -104,12 +121,20 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, notify bool, d
 	c.ctx, c.registerFor = outer, 0
 	if err != nil {
 		if outer.Err() != nil {
-			return outer.Err()
+			return registration, nil, outer.Err()
 		}
-		return startupError(err)
+		return registration, nil, startupError(err)
+	}
+	return registration, cl, nil
+}
+
+func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, delivery *wakeDelivery) error {
+	deadline := delivery.idleStart().Add(waitFor)
+	registration, cl, err := c.connectWait(deadline, 0)
+	if err != nil {
+		return err
 	}
 	me := registration.ID
-	label := strings.SplitN(me, "@", 2)[0]
 	var res localapi.InboxResp
 	if waitFor = time.Until(deadline); waitFor > 0 {
 		q.Agent = me
@@ -124,61 +149,21 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, notify bool, d
 		}
 	}
 	if res.Unread <= 0 {
-		if notify || delivery.path != "" {
-			return errWaitRanOut
-		}
-		if *c.json {
-			err = newJSONEncoder(os.Stdout).Encode(waitReport{})
-		} else {
-			_, err = fmt.Printf("no new unread messages for %s (waited %d s)\n", display.EscapeDisplay(label), int(asked.Seconds()))
-		}
-		if err != nil {
-			return err
-		}
 		return errWaitRanOut
 	}
 	if delivery.path != "" {
 		return delivery.accept(c.ctx, cl, me, res)
 	}
-	if notify {
-		if _, err := fmt.Fprintln(os.Stdout, harness.WakePrompt); err != nil {
-			return err
-		}
-		commitMark(cl, me, res.Mark)
-		return nil
-	}
-	newest, n := *res.Newest, res.Unread
-	line := waitLine(newest.Text)
-
-	if *c.json {
-		report := waitReport{Unread: n, Newest: &waitNewest{
-			ID: newest.ID, From: display.EscapeDisplay(newest.From), FromThisMachine: newest.FromThisMachine,
-			Edited: newest.Edited, ChangedBy: newest.ChangedBy, FirstLine: line,
-		}}
-		err := newJSONEncoder(os.Stdout).Encode(report)
-		if err == nil {
-			commitMark(cl, me, res.Mark)
-		}
+	if _, err := fmt.Fprintln(os.Stdout, harness.WakePrompt); err != nil {
 		return err
 	}
-
-	who := display.EscapeDisplay(newest.From) + authorMark(newest)
-	if newest.Edited {
-		who += " [edited]"
-	}
-	if w := node.ChangedWords(newest.ChangedBy, newest.FromThisMachine); w != "" {
-		who += " [" + w + "]"
-	}
-	_, err = io.WriteString(os.Stdout, fmt.Sprintf("%d unread for %s (newest %s from %s: %q); read them with your inbox tool or a2p2 inbox --as %s\n",
-		n, display.EscapeDisplay(label), shownIDOf(newest, newest.ID), who, line, display.EscapeDisplay(label)))
-	if err == nil {
-		commitMark(cl, me, res.Mark)
-	}
-	return err
+	commitMark(cl, me, res.Mark)
+	return nil
 }
 
 type waitReport struct {
 	Unread int         `json:"unread"`
+	Oldest string      `json:"oldest,omitempty"`
 	Newest *waitNewest `json:"newest"`
 }
 

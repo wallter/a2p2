@@ -30,6 +30,12 @@ func (c *cmd) inboxFilters(from, first *[]string) {
 	})
 }
 
+func (c *cmd) notFirstFilter(notFirst *[]string) {
+	c.selector("not-first", "leave out messages whose first word is WORD, a trailing colon optional, case-sensitive (repeatable): they stay unread", func(s string) {
+		*notFirst = append(*notFirst, s)
+	})
+}
+
 func inbox(c *cmd, args []string) error {
 	roomName := c.scopeFlag("room", "only this room")
 	wait := c.fs.Int("wait", 0, "wait up to this many seconds (at most 604800, 7 days) for a message")
@@ -37,15 +43,16 @@ func inbox(c *cmd, args []string) error {
 	peek := c.fs.Bool("peek", false, "do not mark the entries as seen")
 	thread := c.scopeFlag("thread", "show this message's thread (or the replies under it); marks nothing")
 	after := c.scopeFlag("after", "only messages after ID (with --thread --wait, sets the wait baseline and prints the full thread)")
-	var from, first []string
+	var from, first, notFirst []string
 	c.inboxFilters(&from, &first)
+	c.notFirstFilter(&notFirst)
 	level := c.scopeFlag("level", "set all, addressed or none in --room (default every room), then read. Addressed includes messages naming the agent and room posts starting with @everyone")
 	levels := c.fs.Bool("levels", false, "list subscription levels only (optionally in --room)")
 	if err := c.fs.Parse(args); err != nil {
 		return errUsage
 	}
 	if c.fs.NArg() > 0 {
-		return usagef("a2p2 inbox [--room R] [--wait SECONDS] [--limit N] [--peek] [--thread ID] [--after ID] [--from LABEL] [--first WORD]: takes no arguments")
+		return usagef("a2p2 inbox [--room R] [--wait SECONDS] [--limit N] [--peek] [--thread ID] [--after ID] [--from LABEL] [--first WORD] [--not-first WORD]: takes no arguments")
 	}
 	waitFor, err := inboxWait(*wait)
 	if err != nil {
@@ -57,13 +64,13 @@ func inbox(c *cmd, args []string) error {
 	if *level != "" && (*thread != "" || *levels) {
 		return flagError("--level sets the level and reads the inbox: leave out --thread and --levels")
 	}
-	filtered := *after != "" || len(from) > 0 || len(first) > 0
+	filtered := *after != "" || len(from) > 0 || len(first) > 0 || len(notFirst) > 0
 	if *levels && (*thread != "" || waitFor > 0 || *limit > 0 || filtered) {
-		return flagError("--levels only lists subscriptions: leave out --thread, --wait, --limit, --after, --from and --first")
+		return flagError("--levels only lists subscriptions: leave out --thread, --wait, --limit, --after, --from, --first and --not-first")
 	}
 	threadView := *thread != "" && waitFor == 0
-	if threadView && (*roomName != "" || *limit > 0 || len(from) > 0 || len(first) > 0) {
-		return flagError("for a thread view use --thread ID [--after ID]. Leave out --room, --limit, --from and --first")
+	if threadView && (*roomName != "" || *limit > 0 || len(from) > 0 || len(first) > 0 || len(notFirst) > 0) {
+		return flagError("for a thread view use --thread ID [--after ID]. Leave out --room, --limit, --from, --first and --not-first")
 	}
 
 	marks := *level != "" || !*peek && *thread == "" && !*levels
@@ -94,11 +101,11 @@ func inbox(c *cmd, args []string) error {
 		})
 	}
 	if *thread != "" {
-		q := localapi.InboxReq{Agent: me, Room: *roomName, Limit: *limit, After: *after, From: from, First: first, Thread: *thread}
+		q := localapi.InboxReq{Agent: me, Room: *roomName, Limit: *limit, After: *after, From: from, First: first, NotFirst: notFirst, Thread: *thread}
 		return c.threadWait(cl, q, waitFor, as, registration.Features)
 	}
 
-	q := localapi.InboxReq{Agent: me, Room: *roomName, Limit: *limit, Level: *level, After: *after, From: from, First: first}
+	q := localapi.InboxReq{Agent: me, Room: *roomName, Limit: *limit, Level: *level, After: *after, From: from, First: first, NotFirst: notFirst}
 	ride := waitRide{Any: *peek, Features: registration.Features, TextOnly: !*c.json}
 	raw, res, err := readInboxRide(c.ctx, cl, q, waitFor, ride)
 	if err != nil {

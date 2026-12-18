@@ -47,7 +47,7 @@ func main() {
 			os.Exit(daemon.ExitNewSchema)
 		}
 	}
-	if code := exitCode(err); code != 0 {
+	if code := exitStatus(err); code != 0 {
 		os.Exit(code)
 	}
 }
