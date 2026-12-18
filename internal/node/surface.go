@@ -40,6 +40,8 @@ type SurfaceOpts struct {
 
 	OnNetwork func(Network)
 
+	OnReached func(node string)
+
 	NotMember func(room string) map[string]time.Time
 
 	Probe Prober
@@ -57,22 +59,23 @@ const MaybeRemovedAfter = 10 * time.Minute
 const MaybeRemovedText = "this machine may have been removed from this room; ask an admin"
 
 type Surface struct {
-	m       *Machine
-	act     activeMarks
-	r       *Rooms
-	j       *Joiner
-	book    *AddrBook
-	name    string
-	addrs   func() []string
-	local   string
-	net     Network
-	fault   func() string
-	onNet   func(Network)
-	notMb   func(room string) map[string]time.Time
-	probe   Prober
-	reach   *Reacher
-	resolve Resolver
-	notAdv  []string
+	m         *Machine
+	act       activeMarks
+	r         *Rooms
+	j         *Joiner
+	book      *AddrBook
+	name      string
+	addrs     func() []string
+	local     string
+	net       Network
+	fault     func() string
+	onNet     func(Network)
+	onReached func(node string)
+	notMb     func(room string) map[string]time.Time
+	probe     Prober
+	reach     *Reacher
+	resolve   Resolver
+	notAdv    []string
 
 	board *AgentBoard
 
@@ -89,7 +92,7 @@ type Surface struct {
 
 func OpenSurface(ctx context.Context, m *Machine, r *Rooms, o SurfaceOpts) (*Surface, error) {
 	s := &Surface{m: m, r: r, j: o.Joiner, book: o.Book, name: o.Name, addrs: o.Addrs, local: localRoomID(m.ID),
-		net: o.Network, fault: o.NetworkFault, onNet: o.OnNetwork, notMb: o.NotMember,
+		net: o.Network, fault: o.NetworkFault, onNet: o.OnNetwork, onReached: o.OnReached, notMb: o.NotMember,
 		probe: o.Probe, reach: o.Reach, resolve: o.Resolve, notAdv: o.NotAdvertised,
 		board: o.AgentStatus}
 	if s.board == nil {

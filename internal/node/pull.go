@@ -64,7 +64,17 @@ type Exchange struct {
 	closing  sync.Once
 
 	atRelease func(room, peer string, q *PullRequest)
+
+	OnContact func(peer string)
 	withhold  func(id string) bool
+}
+
+type peerResetter interface{ ResetPeers() }
+
+func (x *Exchange) ResetTransport() {
+	if t, ok := x.t.(peerResetter); ok {
+		t.ResetPeers()
+	}
 }
 
 func NewExchange(r *Rooms, t PullTransport, o ExchangeOpts) *Exchange {

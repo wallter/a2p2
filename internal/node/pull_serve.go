@@ -75,6 +75,11 @@ func (x *Exchange) Serve(ctx context.Context, peer string, q *PullRequest) (*Pul
 	if err != nil {
 		return nil, err
 	}
+	if x.OnContact != nil {
+		if _, member := x.r.memberOf(q.Room, peer); member {
+			x.OnContact(peer)
+		}
+	}
 	if q.WaitMS > 0 && b.resp.Same && (x.files == nil || !x.files.wantsDue(ctx, q.Room, peer)) {
 
 		if b, err = x.hold(ctx, peer, q, b); err != nil {

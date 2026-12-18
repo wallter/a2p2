@@ -173,6 +173,9 @@ func (s *Surface) NetCheck(ctx context.Context) (NetCheck, error) {
 				if r, ok := results[key{m.Node, a}]; ok {
 					m.Addrs = append(m.Addrs, r)
 					m.Reached = m.Reached || r.Result == ProbeReached
+					if r.Result == ProbeReached {
+						s.book.Worked(m.Node, a)
+					}
 					if f := AddrFamily(a); r.Result == ProbeReached && f != "" && !slices.Contains(byFamily[f], m.Node) {
 						byFamily[f] = append(byFamily[f], m.Node)
 					}
@@ -181,6 +184,9 @@ func (s *Surface) NetCheck(ctx context.Context) (NetCheck, error) {
 		}
 		if m.Reached && !slices.Contains(reached, m.Node) {
 			reached = append(reached, m.Node)
+			if s.onReached != nil {
+				s.onReached(m.Node)
+			}
 		}
 	}
 	if nc.Listening && s.reach != nil && len(reached) > 0 {

@@ -3,7 +3,6 @@ package node
 import (
 	"context"
 	"errors"
-	"math/rand/v2"
 	"slices"
 	"sync"
 	"time"
@@ -22,6 +21,12 @@ type SchedOpts struct {
 	Jitter func() float64
 	Wait   time.Duration
 	Probe  time.Duration
+
+	NetPoll        time.Duration
+	NetSettle      time.Duration
+	NetSignalFloor time.Duration
+	NetResetFloor  time.Duration
+	WakeSlack      time.Duration
 }
 
 type Scheduler struct {
@@ -29,6 +34,7 @@ type Scheduler struct {
 	o SchedOpts
 
 	mu    sync.Mutex
+	poke  chan struct{}
 	peers map[[2]string]*peerState
 	rooms map[string]*roomSched
 
@@ -59,22 +65,8 @@ const (
 )
 
 func NewScheduler(x *Exchange, o SchedOpts) *Scheduler {
-	if o.Now == nil {
-		o.Now = time.Now
-	}
-	if o.After == nil {
-		o.After = time.After
-	}
-	if o.Jitter == nil {
-		o.Jitter = rand.Float64
-	}
-	if o.Wait <= 0 {
-		o.Wait = SchedWait
-	}
-	if o.Probe <= 0 {
-		o.Probe = SchedProbe
-	}
-	return &Scheduler{x: x, o: o, peers: map[[2]string]*peerState{}, rooms: map[string]*roomSched{}}
+	o = o.Filled()
+	return &Scheduler{x: x, o: o, poke: make(chan struct{}), peers: map[[2]string]*peerState{}, rooms: map[string]*roomSched{}}
 }
 
 func (s *Scheduler) Run(ctx context.Context) {
@@ -203,12 +195,13 @@ func (s *Scheduler) anchor(ctx context.Context, room string, gen int64, slot int
 	for ctx.Err() == nil {
 
 		wake, seq := s.x.r.m.wakes.sub(room)
+		poked := s.pokes()
 		if g, err := s.x.r.Gen(room); err != nil || g != gen {
 			return
 		}
 		peer, idle := s.pick(room, slot)
 		if peer == "" {
-			s.sleep(ctx, wake, idle)
+			s.sleep(ctx, wake, poked, idle)
 			continue
 		}
 		if s.beforePull != nil {
@@ -273,10 +266,11 @@ func (s *Scheduler) anchor(ctx context.Context, room string, gen int64, slot int
 	}
 }
 
-func (s *Scheduler) sleep(ctx context.Context, wake <-chan struct{}, d time.Duration) {
+func (s *Scheduler) sleep(ctx context.Context, wake, poked <-chan struct{}, d time.Duration) {
 	select {
 	case <-s.o.After(d):
 	case <-wake:
+	case <-poked:
 	case <-ctx.Done():
 	}
 }
