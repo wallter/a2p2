@@ -104,8 +104,13 @@ func replyCmd(c *cmd, args []string) error {
 		}
 		out := replyFilesResp{SendFilesResp: w}
 		var ackAlready bool
-		if w.State == node.RequestSent {
+		switch w.State {
+		case node.RequestSent:
 			out.Handled, out.HandledReport, ackAlready = replyAck(c.ctx, cl, me, id)
+		case node.RequestDeclined:
+			out.HandledReport = "not sent: file request was declined"
+		default:
+			out.HandledReport = "not sent: file request awaits approval; after a2p2 confirm " + w.Request + ", run " + ackCmdHint(me, id)
 		}
 		if *c.json {
 			return writeJSON(os.Stdout, out)
@@ -125,8 +130,8 @@ func replyCmd(c *cmd, args []string) error {
 			if len(w.Quiet) > 0 {
 				fmt.Fprintln(os.Stderr, localapi.QuietText(w.Quiet))
 			}
-			printReplyHandled(os.Stderr, out.Handled, out.HandledReport, ackAlready)
 		}
+		printReplyHandled(os.Stderr, out.Handled, out.HandledReport, ackAlready)
 		return nil
 	}
 
@@ -136,7 +141,11 @@ func replyCmd(c *cmd, args []string) error {
 	}
 	out := replyResp{SendResp: m}
 	var ackAlready bool
-	out.Handled, out.HandledReport, ackAlready = replyAck(c.ctx, cl, me, id)
+	if m.Already {
+		out.HandledReport = "not sent: original reply was already sent; run " + ackCmdHint(me, id) + " if the original still needs a handled report"
+	} else {
+		out.Handled, out.HandledReport, ackAlready = replyAck(c.ctx, cl, me, id)
+	}
 	if *c.json {
 		return writeJSON(os.Stdout, out)
 	}
@@ -168,30 +177,37 @@ func replyCmd(c *cmd, args []string) error {
 	return nil
 }
 
+func ackCmdHint(agent, id string) string {
+	if label := actingAgent(agent); label != "" {
+		return "a2p2 ack --as " + label + " " + id
+	}
+	return "a2p2 ack " + id
+}
+
 func replyAck(ctx context.Context, cl *localapi.Client, agent, id string) (handled, report string, already bool) {
 	var r localapi.AckResp
 	err := cl.Call(ctx, "ack", localapi.AckReq{Agent: agent, ID: id}, &r)
 	var ue *localapi.Error
 	switch {
 	case err == nil && r.Already:
-		return node.ShortID(r.Handled), "sent before: the original was already marked handled", true
+		return r.Handled, "sent before: the original was already marked handled", true
 	case err == nil:
-		return node.ShortID(r.Handled), "sent: the original is marked handled", false
+		return r.Handled, "sent: the original is marked handled", false
 	case errors.As(err, &ue) && ue.User && ue.Code == node.ErrorNotAllowed && ue.Msg == node.ErrAckNotAddressed.Error():
 		return "", "not sent: room post did not ask for handled reports", false
 	case errors.As(err, &ue) && ue.User:
 		return "", "not sent: " + ue.Msg, false
 	default:
-		return "", "not sent: the daemon failed; run a2p2 ack " + id + " to try again", false
+		return "", "unknown: the daemon did not confirm the handled report; run " + ackCmdHint(agent, id) + " to check or retry", false
 	}
 }
 
 func printReplyHandled(w io.Writer, handled, report string, already bool) {
 	switch {
 	case handled != "" && already:
-		fmt.Fprintln(w, "already reported handled, report "+handled)
+		fmt.Fprintln(w, "already reported handled, report "+node.ShortID(handled))
 	case handled != "":
-		fmt.Fprintln(w, "handled, report "+handled)
+		fmt.Fprintln(w, "handled, report "+node.ShortID(handled))
 	case report != "":
 		fmt.Fprintln(w, "handled report "+display.EscapeDisplay(report))
 	}

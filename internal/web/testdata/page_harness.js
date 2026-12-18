@@ -745,8 +745,14 @@ async function feedbackScenario() {
     from: "alice@self", created: now, text, ...fields });
   const probe = msg("probe", "<img src=x>" + "x".repeat(12000) + "needle");
   const entries = [probe, msg("other", "@everyoneElse", { to: ["human@remote"] })];
-  ctx.api = async path => {
-    if (path.startsWith("/api/state")) return { status };
+  let unread = [];
+  const seenCalls = [];
+  ctx.api = async (path, body) => {
+    if (path.startsWith("/api/state")) return { status, unread: unread.slice() };
+    if (path === "/api/seen") {
+      seenCalls.push(body);
+      return { results: (body.entries || []).map(e => ({ key: e.key, ok: true })) };
+    }
     assert.match(path, /^\/api\/history/);
     return { entries: entries.slice() };
   };
@@ -817,8 +823,20 @@ async function feedbackScenario() {
   assert.ok(!ctx.entryRow(entries[0]));
   entries.push(msg("direct", "hello", { to: [status.human] }), msg("choice", "pick", { choices: ["a", "b"] }),
     msg("all", "@everyone " + "line\n".repeat(18)));
-  await poll();
+  unread = [entries[1], entries[2]];
+  $("stream").clientHeight = 500;
+  $("stream").getBoundingClientRect = () => ({ top: 0, bottom: 500, height: 500 });
+  const oldRect = Element.prototype.getBoundingClientRect;
+  Element.prototype.getBoundingClientRect = () => ({ top: 20, bottom: 60, height: 40 });
+  try {
+    await poll();
+  } finally {
+    Element.prototype.getBoundingClientRect = oldRect;
+    unread = [];
+  }
   assert.deepEqual(rows().map(r => r.dataset.key), ["direct", "choice", "all"]);
+  assert.equal(seenCalls.length, 1);
+  assert.equal(JSON.stringify(seenCalls[0].entries), JSON.stringify([{ key: "direct", version: "1" }]));
   assert.ok($("no-for-me").hidden && rows()[2].querySelector(".expand"));
   inPage("S.unread = [S.msgs[0]]");
   $("unread").dispatch("click");

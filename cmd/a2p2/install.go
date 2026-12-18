@@ -37,8 +37,12 @@ func runInstall(c *cmd, name string, args []string, fn func(string, harness.Opti
 	}
 	report, err := fn(target, o)
 	if err != nil {
-		if !*c.json {
-			_ = printReport(os.Stdout, report)
+		if report != "" {
+			if *c.json {
+				_ = writeJSON(os.Stdout, installReport{Action: name, Harness: target, DryRun: o.DryRun, Report: report})
+			} else {
+				_ = printReport(os.Stdout, report)
+			}
 		}
 		return err
 	}

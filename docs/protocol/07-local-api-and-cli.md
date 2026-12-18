@@ -180,6 +180,11 @@ Room and membership resolution happens during the subsequent read.
 there are is read.
 
 The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
+CLI `history` and `search` without `--as LABEL`, `--person`, or `--skipped`
+pass an empty `agent` so read-only lookups do not register stray labels; they
+create no shown-text receipt, so a subsequent `ack` or `fetch` returns
+`not_shown` unless the agent passed `--as LABEL` (or `--person`) or read via
+`inbox`.
 
 On `wait`, `inbox`, `send`, `history`, `search` and `fetch`, an explicit
 `--room` needs a nonblank value. The same applies to `inbox --thread`,

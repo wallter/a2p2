@@ -4,14 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
 )
 
 func TestReplySendsToThreadAndMarksOriginalHandled(t *testing.T) {
@@ -118,8 +121,8 @@ func TestReplyJSONAndRoomPostWithoutAskHandled(t *testing.T) {
 	if err := json.Unmarshal([]byte(jout2), &resp2); err != nil {
 		t.Fatalf("invalid json %q: %v", jout2, err)
 	}
-	if resp2.ID == "" || resp2.Handled == "" || !strings.Contains(resp2.HandledReport, "marked handled") {
-		t.Fatalf("unexpected direct reply json: %+v", resp2)
+	if resp2.ID == "" || len(resp2.Handled) != 64 || !strings.Contains(resp2.HandledReport, "marked handled") {
+		t.Fatalf("unexpected direct reply json (want full 64-char handled id): %+v", resp2)
 	}
 }
 
@@ -270,5 +273,259 @@ func TestInstallDryRunJSONWritesStructuredJSON(t *testing.T) {
 	}
 	if got.Action != "install" || got.Harness != "claude" || !got.DryRun || !strings.Contains(got.Report, "A2P2_NAME") {
 		t.Fatalf("unexpected install json: %+v", got)
+	}
+}
+
+func TestInstallJSONPreservesReportOnPartialFailure(t *testing.T) {
+	oldExec := executablePath
+	executablePath = func() (string, error) { return "/opt/bin/a2p2", nil }
+	t.Cleanup(func() { executablePath = oldExec })
+
+	oldOut := os.Stdout
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stdout = w
+	c := newCmd(context.Background(), "install")
+	runErr := runInstall(c, "install", []string{"claude", "--json"}, func(string, harness.Options) (string, error) {
+		return "register MCP server: claude mcp add a2p2", errors.New("hook write failed")
+	})
+	_ = w.Close()
+	os.Stdout = oldOut
+	var buf strings.Builder
+	b := make([]byte, 4096)
+	for {
+		n, rerr := r.Read(b)
+		if n > 0 {
+			buf.Write(b[:n])
+		}
+		if rerr != nil {
+			break
+		}
+	}
+	_ = r.Close()
+	if runErr == nil || !strings.Contains(runErr.Error(), "hook write failed") {
+		t.Fatalf("expected failing error preserved, got %v", runErr)
+	}
+	var got installReport
+	if err := json.Unmarshal([]byte(buf.String()), &got); err != nil {
+		t.Fatalf("expected structured json on partial failure, got %q: %v", buf.String(), err)
+	}
+	if got.Action != "install" || got.Harness != "claude" || !strings.Contains(got.Report, "register MCP server") {
+		t.Fatalf("unexpected partial-failure json: %+v", got)
+	}
+}
+
+func TestReplyClientRefRetryDoesNotAckNewerVersion(t *testing.T) {
+	var dropSendOnce atomic.Bool
+	d := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/v2/send" && dropSendOnce.Swap(false) {
+				next.ServeHTTP(discardResponseWriter{header: make(http.Header)}, r)
+				http.Error(w, `{"error":"connection lost","code":"internal"}`, http.StatusInternalServerError)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	})
+	if _, err := d.s.Register(t.Context(), "test", "bob", "/w/bob"); err != nil {
+		t.Fatal(err)
+	}
+
+	out1, _, err := d.run(t, false, "", "send", "--as", "alice", "--room", "team", "--to", "bob", "task one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id1 := strings.TrimSpace(out1)
+	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--room", "team"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := d.run(t, false, "", "reply", "--as", "bob", "--client-ref", "k-once", id1, "done one"); err != nil {
+		t.Fatal(err)
+	}
+	if _, serr, err := d.run(t, false, "", "reply", "--as", "bob", "--client-ref", "k-once", id1, "done one"); err != nil || !strings.Contains(serr, "already sent") {
+		t.Fatalf("idempotent retry: serr=%q err=%v", serr, err)
+	}
+	trOut1, _, err := d.run(t, false, "", "trace", id1, "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tr1 localapi.TraceResp
+	if err := json.Unmarshal([]byte(trOut1), &tr1); err != nil {
+		t.Fatal(err)
+	}
+	if len(tr1.Handled) != 1 {
+		t.Fatalf("expected exactly 1 handled report after retry, got %+v", tr1.Handled)
+	}
+
+	out2, _, err := d.run(t, false, "", "send", "--as", "alice", "--room", "team", "--to", "bob", "task v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id2 := strings.TrimSpace(out2)
+	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--room", "team"); err != nil {
+		t.Fatal(err)
+	}
+	dropSendOnce.Store(true)
+	if _, _, err := d.run(t, false, "", "reply", "--as", "bob", "--client-ref", "k-edit", id2, "answering v1"); err == nil {
+		t.Fatal("expected first attempt to fail after committed send")
+	}
+	if _, _, err := d.run(t, false, "", "send", "--as", "alice", "--room", "team", "--replaces", id2, "task v2 changed"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--room", "team"); err != nil {
+		t.Fatal(err)
+	}
+	jout, _, err := d.run(t, false, "", "reply", "--as", "bob", "--client-ref", "k-edit", "--json", id2, "answering v1")
+	if err != nil {
+		t.Fatalf("retry after edit: %v", err)
+	}
+	var resp replyResp
+	if err := json.Unmarshal([]byte(jout), &resp); err != nil {
+		t.Fatalf("retry json %q: %v", jout, err)
+	}
+	if !resp.Already || resp.Handled != "" || !strings.Contains(resp.HandledReport, "a2p2 ack --as bob ") {
+		t.Fatalf("expected Already retry to skip ack and point to ack --as bob, got %+v", resp)
+	}
+	trOut2, _, err := d.run(t, false, "", "trace", id2, "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tr2 localapi.TraceResp
+	if err := json.Unmarshal([]byte(trOut2), &tr2); err != nil {
+		t.Fatal(err)
+	}
+	if len(tr2.Handled) != 0 {
+		t.Fatalf("keyed retry wrongly marked edited v2 handled: %+v", tr2.Handled)
+	}
+	histOut, _, err := d.run(t, false, "", "history", "--room", "team", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hist localapi.Entries
+	if err := json.Unmarshal([]byte(histOut), &hist); err != nil {
+		t.Fatal(err)
+	}
+	replies := 0
+	for _, e := range hist.Entries {
+		if e.Text == "answering v1" {
+			replies++
+		}
+	}
+	if replies != 1 {
+		t.Fatalf("expected exactly 1 reply after retry, got %d", replies)
+	}
+}
+
+type discardResponseWriter struct{ header http.Header }
+
+func (d discardResponseWriter) Header() http.Header        { return d.header }
+func (d discardResponseWriter) Write(p []byte) (int, error) { return len(p), nil }
+func (d discardResponseWriter) WriteHeader(int)             {}
+
+func TestReplyWithFilePendingApprovalAndDeclined(t *testing.T) {
+	d := newDaemonForCLI(t)
+	if _, err := d.s.Register(t.Context(), "test", "bob", "/w/bob"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := d.run(t, true, "yes\n", "room", "files", "team", "ask"); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := d.run(t, false, "", "send", "--as", "alice", "--room", "team", "--to", "bob", "send report")
+	if err != nil {
+		t.Fatal(err)
+	}
+	origID := strings.TrimSpace(out)
+	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--room", "team"); err != nil {
+		t.Fatal(err)
+	}
+	f := filepath.Join(t.TempDir(), "report.txt")
+	if err := os.WriteFile(f, []byte("clean report\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	sout, serr, err := d.run(t, false, "", "reply", "--as", "bob", "--file", f, origID, "here is the report")
+	if err != nil {
+		t.Fatalf("file reply text: %v", err)
+	}
+	if !strings.Contains(sout, "a2p2 confirm ") || !strings.Contains(serr, "a2p2 ack --as bob "+origID) {
+		t.Fatalf("pending file reply missing confirm/ack guidance: out=%q serr=%q", sout, serr)
+	}
+
+	jout, _, err := d.run(t, false, "", "reply", "--as", "bob", "--file", f, "--json", origID, "here is the report json")
+	if err != nil {
+		t.Fatalf("file reply json: %v", err)
+	}
+	var pending replyFilesResp
+	if err := json.Unmarshal([]byte(jout), &pending); err != nil {
+		t.Fatalf("pending json %q: %v", jout, err)
+	}
+	if pending.State == node.RequestSent || pending.Handled != "" || !strings.Contains(pending.HandledReport, "a2p2 ack --as bob "+origID) {
+		t.Fatalf("pending file reply json missing ack hint: %+v", pending)
+	}
+
+	dDecline := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/v2/send" {
+				_ = json.NewEncoder(w).Encode(localapi.SendFilesResp{Request: "q_dec", State: node.RequestDeclined})
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	})
+	djout, _, err := dDecline.run(t, false, "", "reply", "--as", "bob", "--file", f, "--json", origID, "declined file")
+	if err != nil {
+		t.Fatalf("declined file reply: %v", err)
+	}
+	var declined replyFilesResp
+	if err := json.Unmarshal([]byte(djout), &declined); err != nil {
+		t.Fatal(err)
+	}
+	if declined.State != node.RequestDeclined || declined.Handled != "" || !strings.Contains(declined.HandledReport, "declined") {
+		t.Fatalf("declined file reply json: %+v", declined)
+	}
+}
+
+func TestReplyAckUncertainReportsUnknownWithAsFlag(t *testing.T) {
+	d := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/v2/ack" {
+				http.Error(w, `{"error":"broken pipe","code":"internal"}`, http.StatusInternalServerError)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	})
+	if _, err := d.s.Register(t.Context(), "test", "bob", "/w/bob"); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := d.run(t, false, "", "send", "--as", "alice", "--room", "team", "--to", "bob", "ping")
+	if err != nil {
+		t.Fatal(err)
+	}
+	origID := strings.TrimSpace(out)
+	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--room", "team"); err != nil {
+		t.Fatal(err)
+	}
+
+	_, serr, err := d.run(t, false, "", "reply", "--as", "bob", origID, "pong")
+	if err != nil {
+		t.Fatalf("reply text on ack failure: %v", err)
+	}
+	if !strings.Contains(serr, "unknown") || strings.Contains(serr, "not sent") || !strings.Contains(serr, "a2p2 ack --as bob "+origID) {
+		t.Fatalf("expected unknown + --as bob in stderr, got %q", serr)
+	}
+
+	jout, _, err := d.run(t, false, "", "reply", "--as", "bob", "--json", origID, "pong json")
+	if err != nil {
+		t.Fatalf("reply json on ack failure: %v", err)
+	}
+	var resp replyResp
+	if err := json.Unmarshal([]byte(jout), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(resp.HandledReport, "unknown") || strings.Contains(resp.HandledReport, "not sent") || !strings.Contains(resp.HandledReport, "a2p2 ack --as bob "+origID) {
+		t.Fatalf("expected unknown + --as bob in json, got %+v", resp)
 	}
 }

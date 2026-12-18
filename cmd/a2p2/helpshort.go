@@ -71,7 +71,8 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   Your own messages never appear in your own unread inbox; check a2p2 history.
   a2p2 reply [--to AGENT]... [--file PATH]... [--client-ref KEY] ID TEXT...
                                   Reply to message ID in its room, addressing its author and thread posters
-                                  (or --to) and marking the original handled when eligible.
+                                  (or --to) and marking the original handled when eligible (if a file
+                                  attachment waits for confirm, run a2p2 ack after approval).
   a2p2 fetch SHA384 [--room R] [--message ID] [--wait SECONDS]
                                   copy a verified file of a message you were shown; never opened.
                                   Default wait is 30 seconds. --wait 0 allows one second for a download.
@@ -101,11 +102,12 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   List subscription levels without reading or waiting for mail.
   a2p2 history [TEXT] [--room R] [-n 50] [--before ID] [--skipped --as LABEL]
                                   At most 500 messages per call. --skipped lists what that agent's level kept
-                                  out of its inbox. With TEXT, the messages whose text holds it, as a2p2 search.
+                                  out of its inbox. Without --as or --person, no shown-text receipt is kept
+                                  for ack or fetch. With TEXT, the messages whose text holds it, as a2p2 search.
   a2p2 search TEXT [--room R] [-n N]
                                   the newest messages (at most 500) whose text holds TEXT, a
                                   case-insensitive substring; every room without --room.
-                                  Nothing is marked seen.
+                                  Nothing is marked seen; pass --as or --person to keep shown-text receipts.
   a2p2 ack ID                     report that you handled a message you read in inbox
   a2p2 trace ID [--wait SECONDS]  show which machines reported a copy and who handled it;
                                   --wait returns on the next new report (at most 120 seconds)
@@ -164,7 +166,7 @@ This machine
                                   on this machine, and read what is sent to it; never files
   a2p2 hook --harness NAME --event EVENT     unread notice (launched by harness hooks)
 
-IDs: message IDs take a 12-to-64-hex-character prefix; machine IDs take 8 or 64 hex characters.
+IDs: message IDs take a 12-to-64-hex-character prefix; machine IDs take 8 to 64 hex characters.
 Most commands accept --json. State lives in $A2P2_HOME (default ~/.a2p2).
 Docs and source: https://github.com/wallter/a2p2
 `
