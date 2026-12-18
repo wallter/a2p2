@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
-	"github.com/wallter/a2p2/internal/node"
 )
 
 func (d *daemonForCLI) watching(t *testing.T, args ...string) (*waitRun, context.CancelFunc) {
@@ -427,7 +426,7 @@ func TestOneOutageSpendsOneRetryBudgetWhateverTheRoundLength(t *testing.T) {
 type flakyDaemon struct {
 	versionDown atomic.Bool
 	version     atomic.Value
-	failCommits atomic.Int32
+	failPeeks   atomic.Bool
 	stallFinal  atomic.Bool
 }
 
@@ -442,14 +441,13 @@ func (f *flakyDaemon) wrap(h http.Handler) http.Handler {
 			w.Header().Set("Content-Type", "application/json")
 			io.WriteString(w, `{"version":"`+f.version.Load().(string)+`","api_prefix":"/v2/"}`)
 			return
-		case r.URL.Path == localapi.Prefix+"inbox_mark_commit" && f.failCommits.Load() > 0:
-			f.failCommits.Add(-1)
+		case r.URL.Path == localapi.Prefix+"inbox" && f.failPeeks.Load():
 			http.Error(w, `{"error":"busy","code":"unavailable","retryable":true}`, http.StatusServiceUnavailable)
 			return
 		case r.URL.Path == localapi.Prefix+"inbox_mark" && f.stallFinal.Load():
 			body, _ := io.ReadAll(r.Body)
 			var q localapi.InboxReq
-			if json.Unmarshal(body, &q) == nil && q.WaitMS == 0 && q.MarkSalt == "" {
+			if json.Unmarshal(body, &q) == nil && q.WaitMS == 0 {
 				select {
 				case <-r.Context().Done():
 				case <-time.After(30 * time.Second):
@@ -491,19 +489,48 @@ func TestMailConfirmedWhileSettlingMakesNoWake(t *testing.T) {
 	}
 }
 
-func TestASettledBurstIsNotSplitWhenTheQuietMarkCommitFailsAtFirst(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, 5*time.Second)
+func TestMailArrivingInTheLastMomentsOfTheRoundJoinsTheBurst(t *testing.T) {
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "60", "--wait", "2")
+	d.untilListening(t, "bob")
+	d.mailBob(t, "alice", "early")
+	time.Sleep(1700 * time.Millisecond)
+	d.mailBob(t, "alice", "late")
+	r.finished(t)
+	if r.err != nil || !strings.Contains(r.out, "2 unread for bob") {
+		t.Fatalf("%q %v", r.out, r.err)
+	}
+}
+
+func TestAnOutageOfOnlyTheSettlePeekReachesTheOutageClock(t *testing.T) {
+	shortTurns(t, time.Second, 20*time.Millisecond, 1500*time.Millisecond)
 	d, f := newFlakyDaemon(t)
 	registerBob(t, d)
-	f.failCommits.Store(2)
-	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "1", "--wait", "20")
+	f.failPeeks.Store(true)
+	r, _ := d.watching(t, "--settle", "1", "--wait", "60")
 	d.untilListening(t, "bob")
+	start := time.Now()
 	d.mailBob(t, "alice", "one")
-	time.Sleep(500 * time.Millisecond)
-	d.mailBob(t, "alice", "two")
 	r.finished(t)
-	if r.err != nil || !strings.Contains(r.out, "2 unread for bob") || strings.Count(r.out, "\n") != 1 {
-		t.Fatalf("%q %v", r.out, r.err)
+	if exitStatus(r.err) != 2 || time.Since(start) > 4*time.Second {
+		t.Fatalf("exit %d after %s: %v", exitStatus(r.err), time.Since(start), r.err)
+	}
+}
+
+func TestAnOutageOfOnlyTheVersionProbeEndsAWatchWithExitTwo(t *testing.T) {
+	shortTurns(t, time.Second, 20*time.Millisecond, 1500*time.Millisecond)
+	d, f := newFlakyDaemon(t)
+	registerBob(t, d)
+	r, _ := d.watching(t, "--wait", "60")
+	d.untilListening(t, "bob")
+	start := time.Now()
+	d.stopLocalAPI(t)
+	f.versionDown.Store(true)
+	d.startLocalAPI(t)
+	r.finished(t)
+	if exitStatus(r.err) != 2 || time.Since(start) > 4*time.Second {
+		t.Fatalf("exit %d after %s: %v", exitStatus(r.err), time.Since(start), r.err)
 	}
 }
 
@@ -521,13 +548,13 @@ func TestAStalledFinalReadIsBoundedByTheRoundDeadline(t *testing.T) {
 	}
 }
 
-func TestSaltedSettlePoolIsPartOfTheNodeFeatureList(t *testing.T) {
+func TestTheNotFirstFeatureIsAnnounced(t *testing.T) {
 	d := newDaemonForCLI(t)
 	var st localapi.Status
 	if err := d.cl.Call(t.Context(), "status", localapi.StatusReq{}, &st); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{localapi.FeatureMarkSalt, localapi.FeatureInboxNotFirst} {
+	for _, want := range []string{localapi.FeatureInboxNotFirst} {
 		found := false
 		for _, f := range st.Features {
 			found = found || f == want
@@ -536,5 +563,19 @@ func TestSaltedSettlePoolIsPartOfTheNodeFeatureList(t *testing.T) {
 			t.Errorf("%s missing from %v", want, st.Features)
 		}
 	}
-	_ = node.MaxSettleMarks
+}
+
+func TestEachNewMessageRestartsTheQuietWindow(t *testing.T) {
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "1", "--wait", "30")
+	d.untilListening(t, "bob")
+	for _, text := range []string{"one", "two", "three"} {
+		d.mailBob(t, "alice", text)
+		time.Sleep(700 * time.Millisecond)
+	}
+	r.finished(t)
+	if r.err != nil || !strings.Contains(r.out, "3 unread for bob") || strings.Count(r.out, "\n") != 1 {
+		t.Fatalf("%q %v", r.out, r.err)
+	}
 }

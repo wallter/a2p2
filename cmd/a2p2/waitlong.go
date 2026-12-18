@@ -280,7 +280,7 @@ func ended(q localapi.InboxReq, p localapi.InboxResp) bool {
 }
 
 func supportsQuery(features []string, q localapi.InboxReq) bool {
-	return slices.Contains(features, localapi.FeatureInboxFilters) && (len(q.NotFirst) == 0 || slices.Contains(features, localapi.FeatureInboxNotFirst)) && (!q.WaitMark || slices.Contains(features, localapi.FeatureWaitMark)) && (q.MarkSalt == "" || slices.Contains(features, localapi.FeatureMarkSalt))
+	return slices.Contains(features, localapi.FeatureInboxFilters) && (len(q.NotFirst) == 0 || slices.Contains(features, localapi.FeatureInboxNotFirst)) && (!q.WaitMark || slices.Contains(features, localapi.FeatureWaitMark))
 }
 
 func requireQueryFeatures(ctx context.Context, cl rawClient, q localapi.InboxReq, deadline time.Time) error {

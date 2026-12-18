@@ -928,7 +928,7 @@ func TestOnlyNewHandlingOfReportedVersionInterruptsGrouping(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	key := reportedKey("bob", "", filter, "")
+	key := reportedKey("bob", "", filter)
 	ch, stop := e.s.reported.watchConfirmations("bob", key)
 	defer stop()
 	e.inbox(b)

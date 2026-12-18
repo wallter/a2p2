@@ -146,8 +146,6 @@ type (
 
 		WaitMark bool `json:"wait_mark,omitempty"`
 
-		MarkSalt string `json:"mark_salt,omitempty"`
-
 		SignalOnly bool  `json:"signal_only,omitempty"`
 		GroupMS    int64 `json:"group_ms,omitempty"`
 	}
@@ -248,9 +246,7 @@ type (
 
 	MarkCommitReq struct {
 		Agent string `json:"agent"`
-		Mark  string `json:"mark,omitempty"`
-
-		RetireSalt string `json:"retire_salt,omitempty"`
+		Mark  string `json:"mark"`
 	}
 
 	MarkCommitResp struct {

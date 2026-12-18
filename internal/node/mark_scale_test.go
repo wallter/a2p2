@@ -28,7 +28,7 @@ func TestBroadcastReportsSurvive1400Watchers(t *testing.T) {
 			}
 			for i := range all {
 				label := "agent-" + strconv.Itoa(i)
-				key := reportedKey(label, "local", inboxFilter{}, "")
+				key := reportedKey(label, "local", inboxFilter{})
 				report := s.reported.current(key).freshOf(items)
 				token := s.prepare(label, key, items, report, true)
 				all[i] = watcher{label + "@" + s.m.ID, key, token}
@@ -62,7 +62,7 @@ func BenchmarkWaitMarkFanout(b *testing.B) {
 			agents := make([]string, n)
 			for i := range n {
 				labels[i] = "agent-" + strconv.Itoa(i)
-				keys[i] = reportedKey(labels[i], "local", inboxFilter{}, "")
+				keys[i] = reportedKey(labels[i], "local", inboxFilter{})
 				agents[i] = labels[i] + "@" + s.m.ID
 			}
 			i := 0

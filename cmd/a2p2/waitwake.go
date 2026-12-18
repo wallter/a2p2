@@ -3,8 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -17,6 +15,12 @@ import (
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+)
+
+const (
+	settlePollMax = time.Second
+
+	settleReserve = 100 * time.Millisecond
 )
 
 type wakeOpts struct {
@@ -100,7 +104,7 @@ func (c *cmd) wakeRound(o wakeOpts, guard *versionGuard) error {
 	}
 	b := burst{unread: res.Unread, newest: *res.Newest, oldest: res.Oldest, mark: res.Mark}
 	if o.settle > 0 {
-		if b, err = c.settleBurst(o, guard, cl, q, ride, me, deadline, b); err != nil {
+		if b, err = c.settleBurst(o, guard, q, ride, me, deadline, b); err != nil {
 			return err
 		}
 		if b.unread == 0 {
@@ -137,10 +141,7 @@ func (c *cmd) noMail(o wakeOpts, label string) error {
 	return errWaitRanOut
 }
 
-func (c *cmd) settleBurst(o wakeOpts, g *versionGuard, cl *localapi.Client, q localapi.InboxReq, ride waitRide, me string, deadline time.Time, b burst) (burst, error) {
-	if !slices.Contains(ride.Features, localapi.FeatureMarkSalt) {
-		return b, errDaemonOlder
-	}
+func (c *cmd) settleBurst(o wakeOpts, g *versionGuard, q localapi.InboxReq, ride waitRide, me string, deadline time.Time, b burst) (burst, error) {
 	by := deadline
 	if floor := time.Now().Add(waitFinalTry); by.Before(floor) {
 		by = floor
@@ -149,33 +150,30 @@ func (c *cmd) settleBurst(o wakeOpts, g *versionGuard, cl *localapi.Client, q lo
 	var cancel context.CancelFunc
 	c.ctx, cancel = context.WithDeadline(outer, by)
 	defer func() { c.ctx = outer; cancel() }()
-	quietQ := q
-	quietQ.MarkSalt = newSalt()
-	defer c.retireSalt(cl, me, quietQ.MarkSalt)
-	var commitErr error
-	for {
-		quiet := min(o.settle, time.Until(deadline)-waitFinalTry)
-		if quiet <= 0 {
-			break
-		}
-		_, res, err := readInboxRide(c.ctx, g, quietQ, quiet, ride)
-		if err != nil {
-			return b, c.rideError(err)
-		}
-		if res.Unread <= 0 {
-			commitErr = nil
-			break
-		}
-		if commitErr = commitMarkWithin(c.ctx, cl, me, res.Mark); commitErr != nil {
-			select {
-			case <-c.ctx.Done():
-				return b, c.ctx.Err()
-			case <-time.After(min(waitRetry, max(0, time.Until(deadline)))):
-			}
-		}
+	peek := localapi.InboxReq{Agent: me, Room: q.Room, From: q.From, First: q.First, NotFirst: q.NotFirst, Limit: node.MaxInboxLimit}
+	digest, err := c.unreadDigest(g, peek, ride)
+	if err != nil {
+		return b, err
 	}
-	if commitErr != nil {
-		return b, c.rideError(commitErr)
+	changed := time.Now()
+	every := min(settlePollMax, o.settle/4)
+	for time.Since(changed) < o.settle {
+		pause := min(every, o.settle-time.Since(changed), time.Until(deadline)-settleReserve)
+		if pause <= 0 {
+			break
+		}
+		select {
+		case <-c.ctx.Done():
+			return b, c.ctx.Err()
+		case <-time.After(pause):
+		}
+		next, err := c.unreadDigest(g, peek, ride)
+		if err != nil {
+			return b, err
+		}
+		if next != digest {
+			digest, changed = next, time.Now()
+		}
 	}
 	_, fin, err := readInboxRide(c.ctx, g, q, 0, ride)
 	if err != nil {
@@ -187,16 +185,20 @@ func (c *cmd) settleBurst(o wakeOpts, g *versionGuard, cl *localapi.Client, q lo
 	return burst{unread: fin.Unread, newest: *fin.Newest, oldest: fin.Oldest, mark: fin.Mark}, nil
 }
 
-func (c *cmd) retireSalt(cl rawClient, me, salt string) {
-	ctx, cancel := context.WithTimeout(context.Background(), markCommitFor)
-	defer cancel()
-	cl.CallRaw(ctx, "inbox_mark_commit", localapi.MarkCommitReq{Agent: me, RetireSalt: salt}, nil)
-}
-
-func newSalt() string {
-	var raw [8]byte
-	rand.Read(raw[:])
-	return hex.EncodeToString(raw[:])
+func (c *cmd) unreadDigest(g *versionGuard, peek localapi.InboxReq, ride waitRide) (string, error) {
+	if err := g.check(c.ctx); err != nil {
+		return "", err
+	}
+	_, res, err := readInboxRide(c.ctx, g, peek, 0, ride)
+	if err != nil {
+		return "", c.rideError(err)
+	}
+	keys := make([]string, 0, len(res.Entries)+1)
+	for _, e := range res.Entries {
+		keys = append(keys, e.Key+"@"+e.Version)
+	}
+	slices.Sort(keys)
+	return fmt.Sprintf("%d\n%s", res.More, strings.Join(keys, "\n")), nil
 }
 
 func (c *cmd) report(o wakeOpts, g *versionGuard, ride waitRide, me, label string, b burst) error {

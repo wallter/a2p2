@@ -138,8 +138,8 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	}
 
 	handle(mux, "inbox", func(ctx context.Context, r InboxReq) (InboxResp, error) {
-		if r.WaitMark || r.SignalOnly || r.GroupMS != 0 || r.MarkSalt != "" {
-			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "wait_mark, mark_salt, signal_only and group_ms require inbox_mark"}
+		if r.WaitMark || r.SignalOnly || r.GroupMS != 0 {
+			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "wait_mark, signal_only and group_ms require inbox_mark"}
 		}
 		if r.Filtered() {
 			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "after, from, first and thread go to inbox_wait"}
@@ -147,8 +147,8 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		return inbox(ctx, r)
 	})
 	handle(mux, "inbox_wait", func(ctx context.Context, r InboxReq) (InboxResp, error) {
-		if r.WaitMark || r.SignalOnly || r.GroupMS != 0 || r.MarkSalt != "" {
-			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "wait_mark, mark_salt, signal_only and group_ms require inbox_mark"}
+		if r.WaitMark || r.SignalOnly || r.GroupMS != 0 {
+			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "wait_mark, signal_only and group_ms require inbox_mark"}
 		}
 		return inbox(ctx, r)
 	})
@@ -165,7 +165,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			return MarkResp{}, err
 		}
 		o := node.InboxOpts{Limit: r.Limit, Wait: wait, MaxBytes: r.MaxBytes, Level: r.Level, Ceiling: r.Ceiling, After: r.After,
-			From: r.From, First: r.First, NotFirst: r.NotFirst, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: true, MarkSalt: r.MarkSalt, SignalOnly: r.SignalOnly, Group: time.Duration(r.GroupMS) * time.Millisecond}
+			From: r.From, First: r.First, NotFirst: r.NotFirst, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: true, SignalOnly: r.SignalOnly, Group: time.Duration(r.GroupMS) * time.Millisecond}
 		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
 		out := MarkResp{Unread: v.Unread, Mark: v.Mark, SignalOnly: r.SignalOnly, Batch: v.Batch, Overlap: v.Overlap, Oldest: Time(v.Oldest)}
 		if v.Newest != nil {
@@ -175,9 +175,6 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		return out, err
 	})
 	handle(mux, "inbox_mark_commit", func(ctx context.Context, r MarkCommitReq) (MarkCommitResp, error) {
-		if r.RetireSalt != "" {
-			return MarkCommitResp{}, s.RetireSettle(r.Agent, r.RetireSalt)
-		}
 		ok, err := s.CommitMark(r.Agent, r.Mark)
 		return MarkCommitResp{Unconfirmed: !ok}, err
 	})

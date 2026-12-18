@@ -41,8 +41,6 @@ type InboxOpts struct {
 
 	Mark bool
 
-	MarkSalt string
-
 	SignalOnly bool
 
 	Group time.Duration

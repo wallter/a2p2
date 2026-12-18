@@ -18,8 +18,6 @@ const FeatureInboxFilters = "inbox_filters"
 
 const FeatureInboxNotFirst = "inbox_not_first"
 
-const FeatureMarkSalt = "wait_mark_salt"
-
 const FeatureWaitMark = "wait_mark"
 
 const FeatureGroupWake = "group_wake"
