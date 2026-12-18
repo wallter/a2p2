@@ -310,8 +310,10 @@ default.
   committed as usual. `--settle S` (0 to 300; not with `--notify` or
   `--notify-to`) keeps waiting until S seconds pass with no further mail (or
   the round's `--wait` deadline, also with `--watch`), polling under a
-  `mark_salt` (request field, at most 256 bytes, needs `wait_mark`, feature
-  `wait_mark_salt`; it only separates the report key), then prints one line
+  `mark_salt` (request field, at most 256 bytes; refused on `inbox` and
+  `inbox_wait` and without `wait_mark`; feature `wait_mark_salt`; it only
+  separates the report key, kept in a pool of 64 apart from plain reports, and
+  `inbox_mark_commit {"agent","retire_salt"}` forgets one), then prints one line
   from a plain marked read, and commits that report after the write. `--not-first WORD` (`wait` and
   `inbox`; `not_first` in the request, at most 16 values like `first`) leaves
   out messages whose first word is WORD, matched like `first`; they stay

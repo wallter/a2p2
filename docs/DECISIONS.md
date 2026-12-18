@@ -3210,7 +3210,10 @@ Changes to `a2p2 wait`, all on the CLI side except two optional fields:
   stays unread and never wakes. It is part of the wait-mark key.
 - Reconnection: a one-shot wait already reconnected until its deadline. A
   `--watch` wait now reconnects for at most two minutes (`waitRetryFor`,
-  counted across quiet rounds) and then exits 2, so a supervisor sees a dead daemon. After a reconnect the CLI
+  counted across quiet rounds) and then exits 2, so a supervisor sees a dead daemon. The clock starts at the
+  first failed daemon call and clears when a round succeeds; an output error
+  exits 1 at once; once a version is known, a failed version probe blocks
+  further reads. After a reconnect the CLI
   compares the daemon's `/version` (build and API prefix) with the one it
   first saw, in every wait mode including `--notify` and `--notify-to`. A change ends the wait with exit 7 and "the daemon was upgraded;
   re-run with the new binary".
