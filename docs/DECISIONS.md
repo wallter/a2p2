@@ -3193,7 +3193,9 @@ Changes to `a2p2 wait`, all on the CLI side except two optional fields:
   seconds pass without new mail or the round's deadline does, then prints one
   line for the burst. Quiet is detected with waits under a random `mark_salt`
   (feature `wait_mark_salt`), which keeps their reports apart from the plain
-  wait's. The line then comes from one more plain read, so count, newest and
+  wait's, in a separate pool of at most 64 keys (`MaxSettleMarks`) that can
+  never evict a plain report, retired with `inbox_mark_commit` `retire_salt`
+  when the round ends. The line then comes from one more plain read, so count, newest and
   oldest are the daemon's, and its report is committed only after the line is
   written (D118): a failed write or a kill leaves the burst to the next wait.
 - The wake line and `--json` carry the age of the oldest unreported matching
