@@ -278,7 +278,7 @@ type PullClient struct {
 
 	mu      sync.Mutex
 	clients map[string]*http.Client
-	retired []*http.Client
+	uses    map[*http.Client]*clientUse
 }
 
 var _ node.PullTransport = (*PullClient)(nil)
@@ -286,7 +286,12 @@ var _ node.PullTransport = (*PullClient)(nil)
 func NewPullClient(id *Identity, book *node.AddrBook) *PullClient {
 	cert, err := id.linkCert()
 	return &PullClient{id: id, cert: cert, err: err, book: book, dials: newPullLimiter(pullDialRate, pullDialBurst),
-		peerDials: newPullLimiter(pullPeerDialRate, pullPeerDialBurst), clients: map[string]*http.Client{}}
+		peerDials: newPullLimiter(pullPeerDialRate, pullPeerDialBurst), clients: map[string]*http.Client{}, uses: map[*http.Client]*clientUse{}}
+}
+
+type clientUse struct {
+	active  int
+	retired bool
 }
 
 func (c *PullClient) Close() {
@@ -295,10 +300,33 @@ func (c *PullClient) Close() {
 	for _, hc := range c.clients {
 		hc.CloseIdleConnections()
 	}
-	for _, hc := range c.retired {
+	for hc, u := range c.uses {
+		u.retired = true
 		hc.CloseIdleConnections()
 	}
-	c.retired = nil
+}
+
+func (c *PullClient) acquire(peer string) (*http.Client, func()) {
+	hc := c.client(peer)
+	c.mu.Lock()
+	u := c.uses[hc]
+	if u == nil {
+		u = &clientUse{}
+		c.uses[hc] = u
+	}
+	u.active++
+	c.mu.Unlock()
+	return hc, func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		u.active--
+		if u.retired {
+			hc.CloseIdleConnections()
+		}
+		if u.active == 0 && (u.retired || c.clients[peer] != hc) {
+			delete(c.uses, hc)
+		}
+	}
 }
 
 var errRedirect = errors.New("peer: redirects are not followed")
@@ -313,16 +341,16 @@ func markDoError(err error) error {
 func (c *PullClient) ResetPeers() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	for _, hc := range c.retired {
-		hc.CloseIdleConnections()
-	}
 	for k, hc := range c.clients {
 		hc.CloseIdleConnections()
-		c.retired = append(c.retired, hc)
+		c.retire(hc)
 		delete(c.clients, k)
 	}
-	if over := len(c.retired) - maxRetired; over > 0 {
-		c.retired = c.retired[over:]
+}
+
+func (c *PullClient) retire(hc *http.Client) {
+	if u := c.uses[hc]; u != nil {
+		u.retired = true
 	}
 }
 
@@ -335,6 +363,7 @@ func (c *PullClient) client(peer string) *http.Client {
 	if len(c.clients) >= maxClients {
 		for k, hc := range c.clients {
 			hc.CloseIdleConnections()
+			c.retire(hc)
 			delete(c.clients, k)
 			break
 		}
@@ -471,7 +500,8 @@ func (c *PullClient) Pull(ctx context.Context, peer string, req *node.PullReques
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(req.WaitMS)*time.Millisecond+pullTimeout)
 	defer cancel()
-	hc := c.client(peer)
+	hc, release := c.acquire(peer)
+	defer release()
 	errNoAddr := errors.New("peer: no usable address")
 	lastErr := errNoAddr
 	refused, tried := false, false

@@ -3,6 +3,7 @@ package peer
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"testing"
 	"time"
@@ -104,23 +105,66 @@ func TestOverTLSADeadAddressIsATransportFailure(t *testing.T) {
 	}
 }
 
-func TestAClientRetiredByResetPeersIsStillClosedByCloseAndTheListIsBounded(t *testing.T) {
+func closeWatchingProxy(t *testing.T, to string) (addr string, closed <-chan struct{}) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	gone := make(chan struct{}, 8)
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			d, err := net.Dial("tcp", to)
+			if err != nil {
+				c.Close()
+				continue
+			}
+			t.Cleanup(func() { c.Close(); d.Close() })
+			go io.Copy(c, d)
+			go func() {
+				io.Copy(d, c)
+				d.Close()
+				gone <- struct{}{}
+			}()
+		}
+	}()
+	return ln.Addr().String(), gone
+}
+
+func TestAConnectionOfAClientRetiredWhileItsPullWasInFlightIsClosedWhenThePullReturns(t *testing.T) {
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	room := group(t, a, b)
-	b.mustPull(room, a, node.PullOpts{})
+	proxy, closed := closeWatchingProxy(t, a.addr)
+	b.book.Replace(a.node(), []string{proxy}, time.Now())
+	b.book.Worked(a.node(), proxy)
+	done := make(chan error, 1)
+	go func() {
+		_, err := b.pull(room, a, node.PullOpts{WaitMS: 1500})
+		done <- err
+	}()
+	time.Sleep(400 * time.Millisecond)
 	b.cl.ResetPeers()
-	if len(b.cl.retired) != 1 {
-		t.Fatalf("%d retired clients", len(b.cl.retired))
+	select {
+	case <-closed:
+		t.Fatal("the connection of the pull in flight was closed under it")
+	case <-time.After(300 * time.Millisecond):
 	}
-	b.cl.Close()
-	if len(b.cl.retired) != 0 {
-		t.Fatal("Close left a retired client for the garbage collector to find")
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
-	for range maxRetired + 10 {
-		b.cl.client(a.node())
-		b.cl.ResetPeers()
+	select {
+	case <-closed:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the server never saw the retired client's connection close")
 	}
-	if len(b.cl.retired) > maxRetired {
-		t.Fatalf("%d retired clients kept", len(b.cl.retired))
+	b.cl.mu.Lock()
+	defer b.cl.mu.Unlock()
+	if len(b.cl.uses) != 0 {
+		t.Fatalf("%d clients still tracked after their last pull returned", len(b.cl.uses))
 	}
 }

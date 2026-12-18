@@ -15,7 +15,6 @@ var (
 	dialTimeout    = 3 * time.Second
 	requestTimeout = 15 * time.Second
 	maxClients     = 256
-	maxRetired     = 4 * maxClients
 
 	maxConns         = 256
 	maxPerKey        = 16
