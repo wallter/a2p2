@@ -173,9 +173,30 @@ func BenchmarkSignRecord(b *testing.B) {
 	}
 }
 
+func forgetVerified() {
+	verifyMemo.mu.Lock()
+	verifyMemo.cur, verifyMemo.prev = nil, nil
+	verifyMemo.mu.Unlock()
+}
+
 func BenchmarkVerifyRecord(b *testing.B) {
 	r := mustRecord(keyA, RecordFields{Room: vRoom, Epoch: vEpoch, Seq: 1, Kind: KindMessage, Agent: "claude", Created: vCreated, Text: "a short message"})
 	keys := testKeys()
+	b.Cleanup(forgetVerified)
+	for b.Loop() {
+		forgetVerified()
+		if err := r.VerifySignature(keys); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkVerifyRememberedRecord(b *testing.B) {
+	r := mustRecord(keyA, RecordFields{Room: vRoom, Epoch: vEpoch, Seq: 1, Kind: KindMessage, Agent: "claude", Created: vCreated, Text: "a short message"})
+	keys := testKeys()
+	if err := r.VerifySignature(keys); err != nil {
+		b.Fatal(err)
+	}
 	for b.Loop() {
 		if err := r.VerifySignature(keys); err != nil {
 			b.Fatal(err)
