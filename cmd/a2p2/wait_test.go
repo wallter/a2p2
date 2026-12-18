@@ -631,7 +631,7 @@ func TestInboxMarkAnswersExactlyUnreadAndNewest(t *testing.T) {
 	q := localapi.InboxReq{Agent: bob.ID, WaitMark: true}
 	raw, err := d.cl.CallRaw(t.Context(), q.InboxRoute(), q, nil)
 	var fields map[string]json.RawMessage
-	if err != nil || json.Unmarshal(raw, &fields) != nil || len(fields) != 3 || fields["mark"] == nil || fields["unread"] == nil || fields["newest"] == nil || !strings.Contains(string(fields["newest"]), last) {
+	if err != nil || json.Unmarshal(raw, &fields) != nil || len(fields) != 4 || fields["oldest"] == nil || fields["mark"] == nil || fields["unread"] == nil || fields["newest"] == nil || !strings.Contains(string(fields["newest"]), last) {
 		t.Fatalf("%s %v", raw, err)
 	}
 }

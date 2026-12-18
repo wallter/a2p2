@@ -103,9 +103,15 @@ func reportedKey(label, room string, f inboxFilter) string {
 		from = append(from, x.label+"@"+x.node)
 	}
 	first := slices.Clone(f.first)
+	notFirst := slices.Clone(f.notFirst)
 	slices.Sort(from)
 	slices.Sort(first)
-	b, _ := json.Marshal([]any{label, room, slices.Compact(from), slices.Compact(first)})
+	slices.Sort(notFirst)
+	key := []any{label, room, slices.Compact(from), slices.Compact(first)}
+	if len(notFirst) > 0 {
+		key = append(key, slices.Compact(notFirst))
+	}
+	b, _ := json.Marshal(key)
 	return string(b)
 }
 

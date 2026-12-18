@@ -132,6 +132,8 @@ type InboxView struct {
 
 	Mark string
 
+	Oldest time.Time
+
 	Batch string
 
 	Overlap bool

@@ -16,7 +16,7 @@ import (
 
 func (s *Surface) Inbox(ctx context.Context, agent, room string, o InboxOpts) (InboxView, error) {
 	v, err := s.inboxRead(ctx, agent, room, o)
-	if err == nil && len(v.Entries) == 0 && v.More == 0 && o.Level == "" && o.After == "" && !o.Mark && len(o.From) == 0 && len(o.First) == 0 && o.Thread == "" {
+	if err == nil && len(v.Entries) == 0 && v.More == 0 && o.Level == "" && o.After == "" && !o.Mark && len(o.From) == 0 && len(o.First) == 0 && len(o.NotFirst) == 0 && o.Thread == "" {
 		v.Earlier, v.EarlierRooms = s.earlierMessages(ctx, agent, room)
 	}
 	return v, err
@@ -162,7 +162,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		var scope waitScope
 		if o.Mark {
 			scope = waitScope{room, waitUnfiltered}
-			if len(f.from) > 0 || len(f.first) > 0 {
+			if len(f.from) > 0 || len(f.first) > 0 || len(f.notFirst) > 0 {
 				scope.kind = waitFiltered
 			}
 		}
@@ -310,6 +310,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 						v.Overlap = len(w.counted) > report.count
 					}
 					v.Unread = report.count
+					v.Oldest = w.oldest
 					v.Mark = s.prepare(label, mk, w.counted, report, len(v.Waiting) == 0)
 				}
 				return v, err

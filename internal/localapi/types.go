@@ -133,10 +133,12 @@ type (
 
 		Ceiling int `json:"ceiling,omitempty"`
 
-		After  string   `json:"after,omitempty"`
-		From   []string `json:"from,omitempty"`
-		First  []string `json:"first,omitempty"`
-		Thread string   `json:"thread,omitempty"`
+		After string   `json:"after,omitempty"`
+		From  []string `json:"from,omitempty"`
+		First []string `json:"first,omitempty"`
+
+		NotFirst []string `json:"not_first,omitempty"`
+		Thread   string   `json:"thread,omitempty"`
 
 		ThreadAfter string `json:"thread_after,omitempty"`
 
@@ -215,6 +217,7 @@ type (
 		Newest        *Entry      `json:"newest,omitempty"`
 		Unread        int         `json:"unread,omitempty"`
 		Mark          string      `json:"mark,omitempty"`
+		Oldest        string      `json:"oldest,omitempty"`
 		Levels        []RoomLevel `json:"levels,omitempty"`
 
 		Earlier int `json:"earlier,omitempty"`
@@ -238,6 +241,7 @@ type (
 		Overlap    bool   `json:"overlap,omitempty"`
 		Newest     *Entry `json:"newest"`
 		Mark       string `json:"mark,omitempty"`
+		Oldest     string `json:"oldest,omitempty"`
 	}
 
 	MarkCommitReq struct {
@@ -724,7 +728,7 @@ type (
 )
 
 func (r InboxReq) Filtered() bool {
-	return r.After != "" || len(r.From) > 0 || len(r.First) > 0 || r.Thread != "" || r.ThreadAfter != "" || r.OtherAfter != "" || r.WaitMark
+	return r.After != "" || len(r.From) > 0 || len(r.First) > 0 || len(r.NotFirst) > 0 || r.Thread != "" || r.ThreadAfter != "" || r.OtherAfter != "" || r.WaitMark
 }
 
 func (r InboxReq) InboxRoute() string {

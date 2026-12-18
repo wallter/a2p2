@@ -3,6 +3,7 @@ package node
 import (
 	"slices"
 	"sort"
+	"time"
 )
 
 type inboxWindow struct {
@@ -18,6 +19,7 @@ type inboxWindow struct {
 	priorOffset int
 	counted     []waitItem
 	candidates  int
+	oldest      time.Time
 }
 
 type pageWindow struct {
@@ -59,6 +61,9 @@ func (w *inboxWindow) add(es []Entry, e Entry) []Entry {
 	if w.filter.mark {
 		if !w.track(waitItem{e.position(), e.Version}) {
 			return es
+		}
+		if !e.Created.IsZero() && (w.oldest.IsZero() || e.Created.Before(w.oldest)) {
+			w.oldest = e.Created
 		}
 		return keepNewest(es, e)
 	}

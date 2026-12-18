@@ -24,6 +24,7 @@ type inboxFilter struct {
 	after      *Entry
 	from       []fromSel
 	first      []string
+	notFirst   []string
 	signalOnly bool
 	mark       bool
 }
@@ -31,7 +32,7 @@ type inboxFilter struct {
 type fromSel struct{ label, node string }
 
 func (f inboxFilter) active() bool {
-	return f.mark || f.after != nil || len(f.from) > 0 || len(f.first) > 0
+	return f.mark || f.after != nil || len(f.from) > 0 || len(f.first) > 0 || len(f.notFirst) > 0
 }
 
 func (o InboxOpts) checkFilters() error {
@@ -47,7 +48,10 @@ func (o InboxOpts) checkFilters() error {
 	if o.Mark && (o.Level != "" || o.Thread != "" || o.ThreadAfter != "" || o.OtherAfter != "") {
 		return userErr("wait_mark takes no level and no thread")
 	}
-	return CheckInboxFilters(o.From, o.First)
+	if err := CheckInboxFilters(o.From, o.First); err != nil {
+		return err
+	}
+	return checkFilterList("not_first", o.NotFirst)
 }
 
 func CheckInboxFilters(from, first []string) error {
@@ -78,7 +82,7 @@ func (s *Surface) filter(ctx context.Context, o InboxOpts, room string) (inboxFi
 	if err := o.checkFilters(); err != nil {
 		return inboxFilter{}, err
 	}
-	f := inboxFilter{first: normalFirst(o.First)}
+	f := inboxFilter{first: normalFirst(o.First), notFirst: normalFirst(o.NotFirst)}
 	var members []string
 	for _, n := range o.From {
 		l, m, ok := strings.Cut(n, "@")
@@ -187,17 +191,23 @@ func (f inboxFilter) matchesMessage(from, node, text string) bool {
 	if len(f.from) > 0 && !fromMatches(from, node, f.from) {
 		return false
 	}
-	if len(f.first) > 0 {
-		w := ""
-		for word := range strings.FieldsSeq(text) {
-			w = strings.TrimSuffix(word, ":")
-			break
+	if len(f.first) > 0 || len(f.notFirst) > 0 {
+		w := firstWord(text)
+		if len(f.first) > 0 && (w == "" || !slices.Contains(f.first, w)) {
+			return false
 		}
-		if w == "" || !slices.Contains(f.first, w) {
+		if w != "" && slices.Contains(f.notFirst, w) {
 			return false
 		}
 	}
 	return true
+}
+
+func firstWord(text string) string {
+	for word := range strings.FieldsSeq(text) {
+		return strings.TrimSuffix(word, ":")
+	}
+	return ""
 }
 
 func fromMatches(from, node string, names []fromSel) bool {
