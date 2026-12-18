@@ -353,27 +353,18 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		return nil
 
 	case "install", "uninstall":
-		target, o, err := installArgs(c.fs, name, args)
-		if err != nil {
-			return err
-		}
-		if o.Binary, err = os.Executable(); err != nil {
-			return err
-		}
 		fn := harness.Install
 		if name == "uninstall" {
 			fn = harness.Uninstall
 		}
-		report, err := fn(target, o)
-		if writeErr := printReport(os.Stdout, report); err == nil {
-			return writeErr
-		}
-		return err
+		return runInstall(c, name, args, fn)
 
 	case "doctor":
 		return doctor(c, args)
 	case "send":
 		return send(c, args)
+	case "reply":
+		return replyCmd(c, args)
 	case "fetch":
 		return fetch(c, args)
 	case "inbox":

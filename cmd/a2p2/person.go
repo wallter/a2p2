@@ -141,6 +141,13 @@ func (c *cmd) who(command string, writes bool) (string, error) {
 	return a.ID, err
 }
 
+func (c *cmd) optionalWho(command string, required bool) (string, error) {
+	if required || c.asSet() || *c.person {
+		return c.who(command, false)
+	}
+	return "", nil
+}
+
 func (c *cmd) registerActor(command string, writes, withFeatures bool) (localapi.RegisterResp, error) {
 	var a localapi.RegisterResp
 	req, shell, err := c.actor(command, writes)

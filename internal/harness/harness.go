@@ -427,6 +427,9 @@ func installHooked(name string, o Options) (string, error) {
 	if name == "codex" {
 		rep = append(rep, "Codex requires trusting new hooks: open the Codex TUI and approve them with /hooks")
 	}
+	if name == "claude" {
+		rep = append(rep, "Running multiple Claude Code sessions in one directory? Set a distinct A2P2_NAME in each session's environment so mailboxes and hooks stay separate.")
+	}
 	return strings.Join(rep, "\n"), nil
 }
 

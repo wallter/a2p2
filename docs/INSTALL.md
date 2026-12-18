@@ -152,6 +152,9 @@ starts and no migration runs during the check. The installer checks only
 the home selected by `A2P2_HOME` or its default. A legacy release such
 as v0.7.0 ignores the flag. The installer warns and continues without a
 schema check. Verify compatibility yourself before using a legacy release.
+Development builds tagged `v0.7.0-N` after D110 may already use schema 25;
+run `bin/a2p2 version --schema` against your home before upgrading from a
+development build.
 
 To see the schema number even when it is unsupported, run the candidate binary
 against the home you plan to use. Repeat on each member machine.

@@ -3,13 +3,15 @@ package main
 import (
 	"fmt"
 	"io"
+	"os"
 
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
 )
 
 func history(c *cmd, args []string) error {
 	roomName := c.scopeFlag("room", "room label or id (default: local)")
-	n := c.fs.Int("n", 50, "how many messages")
+	n := c.fs.Int("n", 50, fmt.Sprintf("how many messages (max %d)", node.MaxHistory))
 	before := c.scopeFlag("before", "only messages before this message id")
 	skipped := c.fs.Bool("skipped", false, "only what the acting agent's level kept out of its inbox (every room unless --room)")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil {
@@ -30,12 +32,19 @@ func history(c *cmd, args []string) error {
 		return usagef("a2p2 history TEXT does not combine with --skipped: search reads what a read shows")
 	}
 
-	me, err := c.who("history", false)
+	me, err := c.optionalWho("history", *skipped)
 	if err != nil {
 		return err
 	}
+	warnHistoryLimit(*n)
 	req := localapi.HistoryReq{Agent: me, Room: *roomName, Limit: *n, Before: *before, Skipped: *skipped, Match: word}
 	return showHistory(c, req, word != "")
+}
+
+func warnHistoryLimit(n int) {
+	if n > node.MaxHistory {
+		fmt.Fprintf(os.Stderr, "note: -n %d exceeds the %d-message limit; showing at most %d\n", n, node.MaxHistory, node.MaxHistory)
+	}
 }
 
 func showHistory(c *cmd, req localapi.HistoryReq, searching bool) error {

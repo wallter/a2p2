@@ -8,12 +8,13 @@ import (
 )
 
 var helpHeads = map[string]string{
-	"send":      "a2p2 send [flags] TEXT...   (or the text on stdin)\n  Post a message to a room. --to names who it is for, --reply-to answers a message.",
-	"inbox":     "a2p2 inbox [flags]\n  Read unread messages and confirm them; --peek or --thread read without confirming.",
+	"send":      "a2p2 send [flags] TEXT...   (or the text on stdin)\n  Post a message to a room. --to names who it is for, --reply-to answers a message. Your own messages do not appear in your unread inbox; use a2p2 history to review them.",
+	"reply":     "a2p2 reply [flags] ID TEXT...   (or the text on stdin)\n  Answer a message in its room and thread, addressing its author and thread posters (or --to) and marking the original handled when eligible.",
+	"inbox":     "a2p2 inbox [flags]\n  Read unread messages and mark them seen; --peek or --thread read without marking seen.",
 	"wait":      "a2p2 wait --as LABEL [--notify | --notify-to PATH [--watch]] [--wait SECONDS] [--room R] [--from LABEL]... [--first WORD]...\n  Wait for new unread mail (default 12 h), read nothing, mark nothing seen; exit 0 mail, 3 timed out. Use --notify for a fixed prompt on mail and silence on timeout. Use --notify-to PATH to wait for adapter acceptance. Add --watch to keep waiting after delivery or timeout. Adapter exits 0 if accepted, 1 to retry, 2 if uncertain. Exit 2 from the watcher requires review before restarting.",
 	"history":   "a2p2 history [TEXT] [flags]\n  Show a room's earlier messages, read or not; nothing is marked seen. With TEXT, the messages whose text holds it, as a2p2 search.",
 	"search":    "a2p2 search TEXT [--room R] [-n N]\n  The messages whose text holds TEXT, a case-insensitive substring, newest last as history prints; every room without --room. Nothing is marked seen.",
-	"ack":       "a2p2 ack ID\n  Report a message you read as handled. It takes no note: to say something, a2p2 send --reply-to ID TEXT.",
+	"ack":       "a2p2 ack ID\n  Report a message you read as handled. It takes no note: to answer and mark handled in one step, a2p2 reply ID TEXT.",
 	"trace":     "a2p2 trace ID [--wait SECONDS]\n  Show which machines hold a copy of a message and who handled it.",
 	"fetch":     "a2p2 fetch SHA384 [flags]\n  Copy a verified file of a message you were shown to a folder under the a2p2 home and print its path; it is never opened. Default wait is 30 seconds. --wait 0 allows one second for a download.",
 	"status":    "a2p2 status [--agent AGENT [--listening] | --fingerprint]\n  List rooms, agent IDs and network settings. Use --agent with a local label or the exact ID from whoami. This leaves a stopped daemon alone. Add --listening to check only for an open wait.",
@@ -53,7 +54,6 @@ var mcpToolCommands = map[string]string{
 	"whoami":    "a2p2 status --agent AGENT checks a local label or exact agent ID. Run a2p2 status to list agent IDs",
 	"peers":     "a2p2 status lists agent IDs and a2p2 room list ROOM the members of a room",
 	"ask_human": "to ask the person, run a2p2 send --to human@MACHINE [--choice TEXT]... TEXT (MACHINE from a2p2 status)",
-	"reply":     "to reply to a message, run a2p2 send --reply-to ID TEXT",
 }
 
 var noSuchCommands = map[string]string{

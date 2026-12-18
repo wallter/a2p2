@@ -4,17 +4,48 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/harness"
 )
 
+var executablePath = os.Executable
+
+type installReport struct {
+	Action  string `json:"action"`
+	Harness string `json:"harness"`
+	DryRun  bool   `json:"dry_run"`
+	Report  string `json:"report"`
+}
+
 func installArgs(fs *flag.FlagSet, name string, args []string) (string, harness.Options, error) {
 	dry := fs.Bool("dry-run", false, "show what would change")
 	if err := fs.Parse(permute(fs, args)); err != nil || fs.NArg() != 1 {
-		return "", harness.Options{}, usagef("a2p2 %s <%s> [--dry-run]", name, strings.Join(harness.Names, "|"))
+		return "", harness.Options{}, usagef("a2p2 %s <%s> [--dry-run] [--json]", name, strings.Join(harness.Names, "|"))
 	}
 	return fs.Arg(0), harness.Options{DryRun: *dry}, nil
+}
+
+func runInstall(c *cmd, name string, args []string, fn func(string, harness.Options) (string, error)) error {
+	target, o, err := installArgs(c.fs, name, args)
+	if err != nil {
+		return err
+	}
+	if o.Binary, err = executablePath(); err != nil {
+		return err
+	}
+	report, err := fn(target, o)
+	if err != nil {
+		if !*c.json {
+			_ = printReport(os.Stdout, report)
+		}
+		return err
+	}
+	if *c.json {
+		return writeJSON(os.Stdout, installReport{Action: name, Harness: target, DryRun: o.DryRun, Report: report})
+	}
+	return printReport(os.Stdout, report)
 }
 
 func printReport(w io.Writer, report string) error {

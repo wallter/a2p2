@@ -50,6 +50,7 @@ func TestAckWithANoteSaysAckTakesNoneAndPointsToSend(t *testing.T) {
 func TestSubcommandHelpListsArgumentsPurposeAndHarnesses(t *testing.T) {
 	for _, c := range []struct{ args, want []string }{
 		{[]string{"send", "-h"}, []string{"a2p2 send [flags] TEXT", "Post a message", "Flags:", "-reply-to"}},
+		{[]string{"reply", "-h"}, []string{"a2p2 reply [flags] ID TEXT", "marking the original handled", "Flags:", "-to"}},
 		{[]string{"install", "-h"}, []string{"Harnesses: claude, codex, agy, opencode, hermes, pi.", "-dry-run"}},
 		{[]string{"uninstall", "-h"}, []string{"Remove what install added", "Harnesses: claude"}},
 		{[]string{"trace", "-h"}, []string{"a2p2 trace ID", "-wait"}},
@@ -70,7 +71,7 @@ func TestSubcommandHelpListsArgumentsPurposeAndHarnesses(t *testing.T) {
 
 func TestUnknownCommandsNamedLikeMCPToolsPointToTheCLIEquivalent(t *testing.T) {
 	for name, want := range map[string]string{
-		"whoami": "a2p2 status", "ask_human": "send --to human@MACHINE", "reply": "send --reply-to ID", "peers": "a2p2 room list ROOM",
+		"whoami": "a2p2 status", "ask_human": "send --to human@MACHINE", "peers": "a2p2 room list ROOM",
 	} {
 		_, err := runTop(t, name)
 		if err == nil || !strings.Contains(err.Error(), want) {

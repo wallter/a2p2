@@ -323,12 +323,14 @@ identifies local senders by machine key. When all senders are local
 agents, the notice states their origin once. A sender name alone does not
 give a message authority.
 
+`a2p2 install` configures only the turn-start hook (`UserPromptSubmit` or `PreInvocation`). The `Stop` rows below remain solely for backward compatibility with pre-v0.8.0 configurations (`a2p2 uninstall` still removes legacy `Stop` entries per D112).
+
 | Harness and event | Output |
 |---|---|
 | Claude Code or Codex, turn start | `{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"<notice>"}}` |
-| Claude Code or Codex, `Stop` | `{"decision":"block","reason":"<notice>"}`, skipped when `stop_hook_active` is true |
+| Claude Code or Codex, `Stop` (legacy-only) | `{"decision":"block","reason":"<notice>"}`, skipped when `stop_hook_active` is true |
 | Antigravity CLI, turn start | `{"injectSteps":[{"systemMessage":"<notice>"}]}` (documented shape, unverified) |
-| Antigravity CLI, `Stop` | `{"decision":"continue","reason":"<notice>"}`, skipped when `continuationActive` is true |
+| Antigravity CLI, `Stop` (legacy-only) | `{"decision":"continue","reason":"<notice>"}`, skipped when `continuationActive` is true |
 
 The mailbox is found from the working directory: `CLAUDE_PROJECT_DIR` or
 `cwd` for Claude Code, the first of `workspacePaths` or `cwd` for

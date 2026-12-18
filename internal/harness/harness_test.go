@@ -108,6 +108,9 @@ func TestInstallFresh(t *testing.T) {
 		if name == "codex" && !strings.Contains(rep, "/hooks") {
 			t.Errorf("codex report lacks trust note: %s", rep)
 		}
+		if name == "claude" && !strings.Contains(rep, "A2P2_NAME") {
+			t.Errorf("claude report lacks A2P2_NAME guidance: %s", rep)
+		}
 		if len(r.calls) != 2 || !strings.HasPrefix(r.calls[0], name+" mcp remove a2p2") || !strings.Contains(r.calls[1], "-- /opt/a2p2 mcp --harness "+name) {
 			t.Errorf("%s calls = %q", name, r.calls)
 		}

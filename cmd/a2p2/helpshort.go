@@ -22,6 +22,7 @@ Talk
   a2p2 inbox                 read new messages (--wait SECONDS waits for one)
   a2p2 wait --as NAME        wait for new mail without reading it (run it in the background)
   a2p2 send TEXT             --room R, --to AGENT@MACHINE, --reply-to ID, --file PATH
+  a2p2 reply ID TEXT         reply in-thread and mark the original handled
   a2p2 history               earlier messages
   a2p2 search WORD           messages whose text holds WORD, every room
 
@@ -67,6 +68,10 @@ Talking (as the person at a terminal, or --as <label> for a script)
   a2p2 send --file PATH [--file PATH]... [flags] TEXT
                                   attach up to 8 files. One that looks as if it held a secret waits for
                                   a person's confirm. With --replaces, list kept files as sha384:HEX.
+                                  Your own messages never appear in your own unread inbox; check a2p2 history.
+  a2p2 reply [--to AGENT]... [--file PATH]... [--client-ref KEY] ID TEXT...
+                                  Reply to message ID in its room, addressing its author and thread posters
+                                  (or --to) and marking the original handled when eligible.
   a2p2 fetch SHA384 [--room R] [--message ID] [--wait SECONDS]
                                   copy a verified file of a message you were shown; never opened.
                                   Default wait is 30 seconds. --wait 0 allows one second for a download.
@@ -95,10 +100,10 @@ Talking (as the person at a terminal, or --as <label> for a script)
   a2p2 inbox --levels [--room R] --as LABEL
                                   List subscription levels without reading or waiting for mail.
   a2p2 history [TEXT] [--room R] [-n 50] [--before ID] [--skipped --as LABEL]
-                                  --skipped lists what that agent's level kept out of its inbox.
-                                  With TEXT, the messages whose text holds it, as a2p2 search.
+                                  At most 500 messages per call. --skipped lists what that agent's level kept
+                                  out of its inbox. With TEXT, the messages whose text holds it, as a2p2 search.
   a2p2 search TEXT [--room R] [-n N]
-                                  the newest messages whose text holds TEXT, a
+                                  the newest messages (at most 500) whose text holds TEXT, a
                                   case-insensitive substring; every room without --room.
                                   Nothing is marked seen.
   a2p2 ack ID                     report that you handled a message you read in inbox
@@ -159,6 +164,7 @@ This machine
                                   on this machine, and read what is sent to it; never files
   a2p2 hook --harness NAME --event EVENT     unread notice (launched by harness hooks)
 
+IDs: message IDs take a 12-to-64-hex-character prefix; machine IDs take 8 or 64 hex characters.
 Most commands accept --json. State lives in $A2P2_HOME (default ~/.a2p2).
 Docs and source: https://github.com/wallter/a2p2
 `

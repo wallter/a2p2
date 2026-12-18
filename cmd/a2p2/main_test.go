@@ -327,11 +327,11 @@ func TestUIPrintIsAFlagOfUIOnly(t *testing.T) {
 	}
 }
 
-func TestReplyIsNotACommandButTheErrorPointsAtSendReplyTo(t *testing.T) {
+func TestMCPToolNameIsNotACommandButPointsAtTheCLIEquivalent(t *testing.T) {
 	t.Setenv("A2P2_HOME", t.TempDir())
-	err := run(context.Background(), "reply", []string{"abc", "hi"})
-	if !errors.Is(err, errUsage) || !strings.Contains(err.Error(), "send --reply-to") {
-		t.Fatalf("a2p2 reply: %v", err)
+	err := run(context.Background(), "ask_human", []string{"hi"})
+	if !errors.Is(err, errUsage) || !strings.Contains(err.Error(), "send --to human@MACHINE") {
+		t.Fatalf("a2p2 ask_human: %v", err)
 	}
 	if err := run(context.Background(), "nosuchcommand", nil); !strings.Contains(err.Error(), "run a2p2 help") {
 		t.Fatalf("a2p2 nosuchcommand: %v", err)

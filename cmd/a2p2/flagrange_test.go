@@ -63,8 +63,8 @@ func TestAgentShellNoticeNamesTheLabelActuallyUsedAndOnlyWithoutAs(t *testing.T)
 			t.Fatalf("%v: %q %v", args, serr, err)
 		}
 	}
-	_, serr, err := d.run(t, false, "", "history", "--room", "team")
+	_, serr, err := d.run(t, false, "", "inbox", "--peek", "--room", "team")
 	if err != nil || !strings.Contains(serr, "acting as claude-agent-proj@") || strings.Contains(serr, "tester") {
-		t.Fatalf("history with neither flag: %q %v", serr, err)
+		t.Fatalf("inbox with neither flag: %q %v", serr, err)
 	}
 }

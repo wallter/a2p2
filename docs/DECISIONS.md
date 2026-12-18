@@ -172,6 +172,7 @@ archive.
 | D156 | Partial covering index for missing-text alert scans | 2026-12-17 | current | [here](#d156) |
 | D157 | Fold dormant AgentBoard activity reporting into listening tracker | 2026-12-17 | current | [here](#d157) |
 | D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
+| D162 | First-class `a2p2 reply` CLI verb and anonymous `history`/`search` reads | 2026-12-18 | current | [here](#d162) |
 
 ## Entries in full
 
@@ -3116,3 +3117,32 @@ Revisit when: per-connection local address tracking is needed to end a pull
 in flight sooner; the floors prove
 too short or too long; or a platform notification API is worth its
 dependency.
+
+<a id="d162"></a>
+
+## D162. First-class `a2p2 reply` CLI verb and anonymous `history`/`search` reads (2026-12-18)
+
+What it does. Adds `a2p2 reply [--to AGENT]... [--file PATH]... [--client-ref KEY] ID TEXT`
+on the command line so CLI users and scripts have the same one-step reply flow
+as the MCP `reply` tool: it posts with `Thread: true` (resolving the room from
+`ID`, addressing the author and thread posters by full `label@machine` ID
+including remote peers, or honoring `--to` overrides) and follows up with
+`ack` on the original message, reporting the handled status without failing if
+the original is an unaddressed room post. Zero daemon, node, store, or wire
+changes were required.
+
+Separately, `a2p2 history` and `a2p2 search` without `--as`, `--person`, or
+`--skipped` now pass an empty `Agent` to the daemon instead of registering the
+caller's shell directory as a new agent label (`claude-<dir>`, `codex-<dir>`),
+preventing read-only CLI lookups from polluting the local agent roster.
+
+Why. Real-world team usage hit two sharp CLI paper cuts: (1) agents and scripts
+using the CLI repeatedly tried `a2p2 reply ID TEXT` (matching MCP `reply`) or
+forgot the second `a2p2 ack ID` step after `a2p2 send --reply-to`, and
+(2) running `a2p2 search` or `a2p2 history` inside an agent's shell silently
+registered dozens of one-off labels in SQLite even though `Surface.History`
+already supported anonymous reads.
+
+Revisit when: `reply` needs flags beyond `--to`, `--file`, and `--client-ref`,
+or an anonymous `history`/`search` reader needs automatic `shown` tracking for
+a subsequent `fetch` without passing `--as`.
