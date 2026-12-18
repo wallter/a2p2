@@ -527,6 +527,9 @@ func readPull(resp *http.Response) (*node.PullResponse, error) {
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxPullResp+1))
 	if err != nil {
+		if resp.StatusCode != http.StatusOK {
+			return nil, node.DecodePullError(resp.StatusCode, nil, retry)
+		}
 		return nil, node.AsTransport(err)
 	}
 	if int64(len(b)) > maxPullResp {

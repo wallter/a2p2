@@ -2,8 +2,11 @@ package peer
 
 import (
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -24,3 +27,26 @@ func TestARedirectRefusalIsNotATransportFailure(t *testing.T) {
 	}
 }
 
+func TestAnErrorStatusWhoseBodyBreaksKeepsItsStatusAndRetryAfter(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "120")
+		w.Header().Set("Content-Length", "200")
+		w.WriteHeader(http.StatusTooManyRequests)
+		w.Write([]byte("{"))
+		w.(http.Flusher).Flush()
+		panic(http.ErrAbortHandler)
+	}))
+	t.Cleanup(srv.Close)
+	resp, err := http.Get(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = readPull(resp)
+	var pe *node.PullError
+	if !errors.As(err, &pe) || pe.Status != http.StatusTooManyRequests || pe.RetryAfter != 120*time.Second {
+		t.Fatalf("%#v", err)
+	}
+	if node.TransportFailure(err) {
+		t.Fatal("a 429 with a broken body was a transport failure")
+	}
+}
