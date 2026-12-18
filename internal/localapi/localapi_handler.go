@@ -165,7 +165,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			return MarkResp{}, err
 		}
 		o := node.InboxOpts{Limit: r.Limit, Wait: wait, MaxBytes: r.MaxBytes, Level: r.Level, Ceiling: r.Ceiling, After: r.After,
-			From: r.From, First: r.First, NotFirst: r.NotFirst, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: true, SignalOnly: r.SignalOnly, Group: time.Duration(r.GroupMS) * time.Millisecond}
+			From: r.From, First: r.First, NotFirst: r.NotFirst, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: true, MarkSalt: r.MarkSalt, SignalOnly: r.SignalOnly, Group: time.Duration(r.GroupMS) * time.Millisecond}
 		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
 		out := MarkResp{Unread: v.Unread, Mark: v.Mark, SignalOnly: r.SignalOnly, Batch: v.Batch, Overlap: v.Overlap, Oldest: Time(v.Oldest)}
 		if v.Newest != nil {

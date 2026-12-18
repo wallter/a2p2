@@ -146,6 +146,8 @@ type (
 
 		WaitMark bool `json:"wait_mark,omitempty"`
 
+		MarkSalt string `json:"mark_salt,omitempty"`
+
 		SignalOnly bool  `json:"signal_only,omitempty"`
 		GroupMS    int64 `json:"group_ms,omitempty"`
 	}

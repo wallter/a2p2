@@ -151,7 +151,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 	if o.Mark {
 		f.mark = true
 		f.signalOnly = o.SignalOnly
-		mk = reportedKey(label, room, f)
+		mk = reportedKey(label, room, f, o.MarkSalt)
 	}
 	watch, err := s.watchThread(ctx, agent, label, o, f)
 	if err != nil {

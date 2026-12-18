@@ -97,7 +97,7 @@ type pendingMark struct {
 
 type reportedKV struct{ k, v string }
 
-func reportedKey(label, room string, f inboxFilter) string {
+func reportedKey(label, room string, f inboxFilter, salt string) string {
 	var from []string
 	for _, x := range f.from {
 		from = append(from, x.label+"@"+x.node)
@@ -110,6 +110,9 @@ func reportedKey(label, room string, f inboxFilter) string {
 	key := []any{label, room, slices.Compact(from), slices.Compact(first)}
 	if len(notFirst) > 0 {
 		key = append(key, slices.Compact(notFirst))
+	}
+	if salt != "" {
+		key = append(key, salt)
 	}
 	b, _ := json.Marshal(key)
 	return string(b)

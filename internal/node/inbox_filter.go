@@ -42,6 +42,9 @@ func (o InboxOpts) checkFilters() error {
 	if o.SignalOnly && !o.Mark {
 		return userErr("signal_only requires wait_mark")
 	}
+	if o.MarkSalt != "" && (!o.Mark || len(o.MarkSalt) > MaxInboxFilterBytes) {
+		return userErr("mark_salt needs wait_mark and is at most %d bytes", MaxInboxFilterBytes)
+	}
 	if o.Mark && (o.After != "" || o.MaxBytes != 0 || o.Ceiling != 0 || o.Limit != 0) {
 		return userErr("wait_mark takes no after, limit, max_bytes or ceiling: it answers a count and the newest message")
 	}
