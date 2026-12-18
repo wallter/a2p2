@@ -347,28 +347,13 @@ func TestRateLimiterFullOfStrangersStillServesMembers(t *testing.T) {
 type alertBlockConn struct {
 	net.Conn
 	release chan struct{}
+	armed   *atomic.Bool
 	closed  atomic.Bool
-	read    atomic.Int64
-	wrote   atomic.Bool
-	hello   atomic.Bool
-}
-
-func (c *alertBlockConn) Read(b []byte) (int, error) {
-	n, err := c.Conn.Read(b)
-	if c.wrote.Load() {
-		c.read.Add(int64(n))
-	}
-	return n, err
 }
 
 func (c *alertBlockConn) Write(b []byte) (int, error) {
-	switch {
-	case c.read.Load() < helloSize:
-		c.wrote.Store(true)
-	case c.hello.Load():
+	if c.armed.Load() {
 		<-c.release
-	case len(b) >= helloSize:
-		c.hello.Store(true)
 	}
 	return c.Conn.Write(b)
 }
@@ -381,6 +366,7 @@ func (c *alertBlockConn) Close() error {
 type alertBlockLn struct {
 	net.Listener
 	release chan struct{}
+	armed   *atomic.Bool
 	conns   chan *alertBlockConn
 }
 
@@ -389,9 +375,19 @@ func (l *alertBlockLn) Accept() (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	b := &alertBlockConn{Conn: c, release: l.release}
+	b := &alertBlockConn{Conn: c, release: l.release, armed: l.armed}
 	l.conns <- b
 	return b, nil
+}
+
+type armOnLookupH struct {
+	memberH
+	armed *atomic.Bool
+}
+
+func (h *armOnLookupH) SharesRoom(n string) bool {
+	h.armed.Store(true)
+	return h.memberH.SharesRoom(n)
 }
 
 func TestARefusedConnectionIsClosedWithoutWritingAnAlert(t *testing.T) {
@@ -400,10 +396,11 @@ func TestARefusedConnectionIsClosedWithoutWritingAnAlert(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ln := &alertBlockLn{Listener: raw, release: make(chan struct{}), conns: make(chan *alertBlockConn, 4)}
+	armed := new(atomic.Bool)
+	ln := &alertBlockLn{Listener: raw, release: make(chan struct{}), armed: armed, conns: make(chan *alertBlockConn, 4)}
 	ctx, cancel := context.WithCancel(bg)
 	done := make(chan error, 1)
-	go func() { done <- Serve(ctx, ln, newID(t), &memberH{}) }()
+	go func() { done <- Serve(ctx, ln, newID(t), &armOnLookupH{armed: armed}) }()
 	t.Cleanup(func() {
 		close(ln.release)
 		cancel()
