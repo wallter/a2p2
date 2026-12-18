@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -826,6 +827,51 @@ func bad() { _, _ = store.OpenTest("/tmp/x.db") }`),
 	})
 	if len(neg) != 1 {
 		t.Fatalf("negative OpenTest check expected 1 violation, got %d: %v", len(neg), neg)
+	}
+}
+
+var vacuumWord = regexp.MustCompile(`(?i)(^|;)\s*vacuum\b`)
+
+func checkNoVacuum(files []parsedFile) []string {
+	var errs []string
+	for _, pf := range files {
+		ast.Inspect(pf.file, func(n ast.Node) bool {
+			lit, ok := n.(*ast.BasicLit)
+			if !ok || lit.Kind != token.STRING {
+				return true
+			}
+			s, err := strconv.Unquote(lit.Value)
+			if err != nil || !vacuumWord.MatchString(s) {
+				return true
+			}
+			pos := pf.fset.Position(lit.Pos())
+			errs = append(errs, fmt.Sprintf(
+				"[ARCH: no-vacuum] %s:%d has a string literal with the SQL keyword VACUUM. Why: records has an implicit rowid, and the newest-records window in records_seed.go depends on rowid staying in arrival order; VACUUM may renumber it. Fix: do not compact the database; if space must be reclaimed, design it in DECISIONS.md first.",
+				pf.rel, pos.Line))
+			return true
+		})
+	}
+	return errs
+}
+
+func TestNoVacuum(t *testing.T) {
+	files := walkProdGo(t, repoRoot(t), "cmd", "internal")
+	for _, msg := range checkNoVacuum(files) {
+		t.Error(msg)
+	}
+	neg := checkNoVacuum([]parsedFile{
+		parseSnippet(t, "internal/store/bad.go", `package store
+func bad(db interface{ Exec(string, ...any) }) { db.Exec("VACUUM"); db.Exec(`+"`"+`vacuum into ?`+"`"+`, "x") }`),
+	})
+	if len(neg) != 2 {
+		t.Fatalf("negative VACUUM check expected 2 violations, got %d: %v", len(neg), neg)
+	}
+	pos := checkNoVacuum([]parsedFile{
+		parseSnippet(t, "internal/store/ok.go", `package store
+func ok(db interface{ Exec(string, ...any) }) { db.Exec("PRAGMA auto_vacuum = INCREMENTAL"); _ = errors.New("never run VACUUM here") }`),
+	})
+	if len(pos) != 0 {
+		t.Fatalf("positive VACUUM check expected 0 violations, got %d: %v", len(pos), pos)
 	}
 }
 
