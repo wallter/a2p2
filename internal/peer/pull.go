@@ -451,10 +451,14 @@ func (c *PullClient) Pull(ctx context.Context, peer string, req *node.PullReques
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(req.WaitMS)*time.Millisecond+pullTimeout)
 	defer cancel()
 	hc := c.client(peer)
-	lastErr := errors.New("peer: no usable address")
-	tried := false
+	errNoAddr := errors.New("peer: no usable address")
+	lastErr := errNoAddr
+	refused, tried := false, false
 	for _, addr := range c.book.Addrs(peer) {
 		if !c.dialled(peer, addr) {
+			if _, why := c.book.Rule(peer, addr); why != "" {
+				refused = true
+			}
 			continue
 		}
 
@@ -472,6 +476,7 @@ func (c *PullClient) Pull(ctx context.Context, peer string, req *node.PullReques
 		hr.Header.Set("Content-Type", "application/json")
 		resp, err := hc.Do(hr)
 		if err != nil {
+			err = node.AsTransport(err)
 			lastErr = err
 			if caller.Err() != nil {
 				break
@@ -487,6 +492,9 @@ func (c *PullClient) Pull(ctx context.Context, peer string, req *node.PullReques
 		c.book.Worked(peer, addr)
 		return readPull(resp)
 	}
+	if refused && lastErr == errNoAddr {
+		return nil, node.ErrAddrRefused
+	}
 	return nil, lastErr
 }
 
@@ -494,7 +502,7 @@ func readPull(resp *http.Response) (*node.PullResponse, error) {
 	defer resp.Body.Close()
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxPullResp+1))
 	if err != nil {
-		return nil, err
+		return nil, node.AsTransport(err)
 	}
 	if int64(len(b)) > maxPullResp {
 		return nil, errors.New("peer: pull response too large")

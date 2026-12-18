@@ -27,7 +27,7 @@ type memNet struct {
 	pageText, offerText []string
 }
 
-var errUnreachable = errors.New("peer unreachable")
+var errUnreachable = &TransportError{Err: errors.New("peer unreachable")}
 var errLost = errors.New("response lost")
 
 func newMemNet() *memNet {

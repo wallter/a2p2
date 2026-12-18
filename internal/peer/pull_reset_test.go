@@ -1,11 +1,14 @@
 package peer
 
 import (
+	"context"
+	"errors"
 	"net"
 	"testing"
 	"time"
 
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/store"
 )
 
 func TestOverTLSWithTwoAddressesBlockingTheFirstMovesTheSamePullToTheSecondWithinOneDialAndOneTLSTimeout(t *testing.T) {
@@ -55,5 +58,48 @@ func TestResetPeersDropsTheClientsAndTheNextPullDialsAgain(t *testing.T) {
 func TestTheHTTP2PingTimeoutsFitInsideThePullTimeout(t *testing.T) {
 	if pullPingSend+pullPingTimeout >= pullTimeout {
 		t.Fatalf("a dead connection is noticed after %v, not before the pull times out at %v", pullPingSend+pullPingTimeout, pullTimeout)
+	}
+}
+
+func TestOverTLSAPeerWhoseOnlyAddressTheRuleRefusesGetsTheRefusalNotATransportFailure(t *testing.T) {
+	ctx := context.Background()
+	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
+	room := group(t, a, b)
+	other := newID(t).NodeID()
+	st, err := store.Open(t.TempDir() + "/a2p2.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.SetPeerAddrs(ctx, other, []store.PeerAddr{{Node: other, Addr: "127.0.0.1:9", Source: store.AddrPeer, Seen: time.Now()}}); err != nil {
+		t.Fatal(err)
+	}
+	book, err := node.LoadAddrBook(ctx, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cl := NewPullClient(b.id, book)
+	t.Cleanup(cl.Close)
+	_, err = cl.Pull(ctx, other, &node.PullRequest{V: node.PullVersion, Room: room})
+	if !errors.Is(err, node.ErrAddrRefused) || node.TransportFailure(err) {
+		t.Fatalf("%v (transport %v)", err, node.TransportFailure(err))
+	}
+}
+
+func TestOverTLSADeadAddressIsATransportFailure(t *testing.T) {
+	set(t, &pullTLSTimeout, 300*time.Millisecond)
+	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
+	room := group(t, a, b)
+	closed, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := closed.Addr().String()
+	closed.Close()
+	other := newID(t).NodeID()
+	b.book.Replace(other, []string{addr}, time.Now())
+	_, err = b.cl.Pull(context.Background(), other, &node.PullRequest{V: node.PullVersion, Room: room})
+	if err == nil || !node.TransportFailure(err) {
+		t.Fatalf("%v", err)
 	}
 }
