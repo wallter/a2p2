@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net"
+	"net/netip"
 	"os"
 	"strings"
 	"sync"
@@ -154,7 +155,9 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	}
 	if netw.State != node.NetworkOff {
 		start(func() { sched.Run(ctx) })
-		start(func() { newNetWatch(node.SchedOpts{}, sched.NetChanged).run(ctx) })
+		start(func() {
+			newNetWatch(node.SchedOpts{}, sched.NetChanged, func() []netip.AddrPort { return memberTargets(rooms, book) }).run(ctx)
+		})
 		start(func() { resumeJoins(ctx, surf) })
 		start(func() { files.Run(ctx, time.Minute) })
 	}

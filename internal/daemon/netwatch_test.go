@@ -2,7 +2,10 @@ package daemon
 
 import (
 	"context"
+	"fmt"
+	"net/netip"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,7 +27,7 @@ func watch(t *testing.T, horizon time.Duration, script func(el time.Duration) (f
 	w := newNetWatch(node.SchedOpts{}, func(reason string) {
 		r.sigs = append(r.sigs, reason)
 		r.at = append(r.at, r.elapsed)
-	})
+	}, nil)
 	w.snap = func() string { fp, _ := script(r.elapsed); return fp }
 	w.now = func() time.Time { _, skew := script(r.elapsed); return base.Add(r.elapsed + skew) }
 	w.after = func(d time.Duration) <-chan time.Time {
@@ -116,5 +119,79 @@ func TestAClockJumpOfHoursIsAWakeAndASmallJitterIsNot(t *testing.T) {
 	}
 	if r.at[0] < 60*time.Second || r.at[0] > 60*time.Second+node.NetPoll {
 		t.Fatalf("wake reported at %v", r.at[0])
+	}
+}
+
+func TestLinkLocalAddressesTemporaryOnesAndMacOSPeerToPeerInterfacesDoNotCountAsAChange(t *testing.T) {
+	for _, c := range []struct {
+		a    ifAddr
+		want bool
+	}{
+		{ifAddr{IP: netip.MustParseAddr("192.168.1.5"), Iface: "en0"}, true},
+		{ifAddr{IP: netip.MustParseAddr("100.64.0.5"), Iface: "utun4"}, true},
+		{ifAddr{IP: netip.MustParseAddr("169.254.10.1"), Iface: "en0"}, false},
+		{ifAddr{IP: netip.MustParseAddr("fe80::1"), Iface: "en0"}, false},
+		{ifAddr{IP: netip.MustParseAddr("2001:db8::1"), Iface: "en0", Temporary: true}, false},
+		{ifAddr{IP: netip.MustParseAddr("2001:db8::2"), Iface: "awdl0"}, false},
+		{ifAddr{IP: netip.MustParseAddr("10.0.0.2"), Iface: "llw0"}, false},
+	} {
+		if got := churnless(c.a); got != c.want {
+			t.Errorf("%+v: %v, want %v", c.a, got, c.want)
+		}
+	}
+}
+
+func TestARouteProbeThatFailsIsAStateNotAnError(t *testing.T) {
+	var targets []netip.AddrPort
+	for i := range 20 {
+		targets = append(targets, netip.MustParseAddrPort(fmt.Sprintf("198.51.100.%d:7423", i+1)))
+	}
+	targets = append(targets, netip.MustParseAddrPort("198.51.100.1:9999"), netip.MustParseAddrPort("127.0.0.1:7423"))
+	probed := map[netip.Addr]int{}
+	route := func(t netip.AddrPort) string {
+		probed[t.Addr()]++
+		return "via 192.168.1.5"
+	}
+	up := fingerprint(targets, route)
+	if len(probed) != routeProbeCap {
+		t.Fatalf("%d addresses probed, the cap is %d", len(probed), routeProbeCap)
+	}
+	for ip, n := range probed {
+		if n != 1 || ip.IsLoopback() {
+			t.Fatalf("%v probed %d times", ip, n)
+		}
+	}
+	down := fingerprint(targets, func(netip.AddrPort) string { return "error network is unreachable" })
+	if up == down {
+		t.Fatal("a route that stopped working did not change the fingerprint")
+	}
+	if again := fingerprint(targets, func(netip.AddrPort) string { return "via 192.168.1.5" }); again != up {
+		t.Fatal("the same routes gave another fingerprint")
+	}
+}
+
+func TestProbingARouteSendsNothingAndNamesTheLocalAddressOrTheError(t *testing.T) {
+	got := probeRoute(netip.MustParseAddrPort("127.0.0.1:9"))
+	if !strings.HasPrefix(got, "via 127.0.0.1") {
+		t.Fatalf("route to loopback: %q", got)
+	}
+}
+
+func TestANetworkSignalInsideTheFloorAfterAWakeIsDelayedNotDropped(t *testing.T) {
+	r := watch(t, 2*time.Minute, func(el time.Duration) (string, time.Duration) {
+		skew := time.Duration(0)
+		if el >= 20*time.Second {
+			skew = 8 * time.Hour
+		}
+		if el >= 22*time.Second {
+			return "vpn", skew
+		}
+		return "lan", skew
+	})
+	if !slices.Equal(r.sigs, []string{"wake", "network"}) {
+		t.Fatalf("signals %v", r.sigs)
+	}
+	if g := r.at[1] - r.at[0]; g < node.NetSignalFloor || g > node.NetSignalFloor+node.NetPoll {
+		t.Fatalf("the second signal came %v after the first, the floor is %v", g, node.NetSignalFloor)
 	}
 }
