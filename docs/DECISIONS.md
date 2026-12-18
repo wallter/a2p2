@@ -3183,21 +3183,22 @@ and a daemon restart ended about a dozen waits at once. Claude Code's Monitor
 tool wakes the session once per stdout line of a command that keeps running,
 which the one-shot `a2p2 wait` could not use (`--watch` needed an adapter).
 
-Changes to `a2p2 wait`, all on the CLI side except two optional fields:
+Changes to `a2p2 wait`, all on the CLI side except `not_first` and the optional `oldest`:
 
 - `--print` prints the unread messages as `inbox --peek` does (honoring
   `--json`, `--room`, `--from`, `--first`, `--not-first`) with the same
   versioned `a2p2 seen` command on stderr. It marks nothing seen. The wait mark is committed
   as for any wait, so a re-armed wait does not report the same mail again.
-- `--settle S` (0 to 300): after the first mail the CLI keeps waiting until S
-  seconds pass without new mail or the round's deadline does, then prints one
-  line for the burst. Quiet is detected with waits under a random `mark_salt`
-  (feature `wait_mark_salt`), which keeps their reports apart from the plain
-  wait's, in a separate pool of at most 64 keys (`MaxSettleMarks`) that can
-  never evict a plain report, retired with `inbox_mark_commit` `retire_salt`
-  when the round ends. The line then comes from one more plain read, so count, newest and
-  oldest are the daemon's, and its report is committed only after the line is
-  written (D118): a failed write or a kill leaves the burst to the next wait.
+- `--settle S` (0 to 300): after the first mail the CLI holds that report
+  uncommitted and peeks (an unmarked read of the same filters) about every
+  min(1 s, S/4), building a digest of the unread `key@version` pairs. It stops
+  when the digest has been unchanged for S seconds, or 100 ms before the
+  round's deadline, so mail arriving in the last moments joins the burst. The
+  digest is the whole unread set, so an older message that arrives late counts
+  too, and mail confirmed meanwhile changes it. One more plain marked read then
+  gives count, newest and oldest; if it is empty nothing is printed, and its
+  report is committed only after the line is written (D118): a failed write
+  or a kill leaves the burst to the next wait. No daemon change is needed.
 - The wake line and `--json` carry the age of the oldest unreported matching
   message (`oldest 2d 3h`), from the new optional `oldest` field of the
   `inbox_mark` answer (creation time of the oldest counted message).
@@ -3210,7 +3211,8 @@ Changes to `a2p2 wait`, all on the CLI side except two optional fields:
   stays unread and never wakes. It is part of the wait-mark key.
 - Reconnection: a one-shot wait already reconnected until its deadline. A
   `--watch` wait now reconnects for at most two minutes (`waitRetryFor`,
-  counted across quiet rounds) and then exits 2, so a supervisor sees a dead daemon. The clock starts at the
+  counted across quiet rounds) and then exits 2, so a supervisor sees a dead daemon. A failed version probe is
+  such an outage too (an `unavailable` error that keeps its cause). The clock starts at the
   first failed daemon call and clears when a round succeeds; an output error
   exits 1 at once; once a version is known, a failed version probe blocks
   further reads. After a reconnect the CLI
