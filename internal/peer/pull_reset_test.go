@@ -103,3 +103,24 @@ func TestOverTLSADeadAddressIsATransportFailure(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+func TestAClientRetiredByResetPeersIsStillClosedByCloseAndTheListIsBounded(t *testing.T) {
+	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
+	room := group(t, a, b)
+	b.mustPull(room, a, node.PullOpts{})
+	b.cl.ResetPeers()
+	if len(b.cl.retired) != 1 {
+		t.Fatalf("%d retired clients", len(b.cl.retired))
+	}
+	b.cl.Close()
+	if len(b.cl.retired) != 0 {
+		t.Fatal("Close left a retired client for the garbage collector to find")
+	}
+	for range maxRetired + 10 {
+		b.cl.client(a.node())
+		b.cl.ResetPeers()
+	}
+	if len(b.cl.retired) > maxRetired {
+		t.Fatalf("%d retired clients kept", len(b.cl.retired))
+	}
+}

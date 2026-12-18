@@ -278,6 +278,7 @@ type PullClient struct {
 
 	mu      sync.Mutex
 	clients map[string]*http.Client
+	retired []*http.Client
 }
 
 var _ node.PullTransport = (*PullClient)(nil)
@@ -294,14 +295,25 @@ func (c *PullClient) Close() {
 	for _, hc := range c.clients {
 		hc.CloseIdleConnections()
 	}
+	for _, hc := range c.retired {
+		hc.CloseIdleConnections()
+	}
+	c.retired = nil
 }
 
 func (c *PullClient) ResetPeers() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	for _, hc := range c.retired {
+		hc.CloseIdleConnections()
+	}
 	for k, hc := range c.clients {
 		hc.CloseIdleConnections()
+		c.retired = append(c.retired, hc)
 		delete(c.clients, k)
+	}
+	if over := len(c.retired) - maxRetired; over > 0 {
+		c.retired = c.retired[over:]
 	}
 }
 
