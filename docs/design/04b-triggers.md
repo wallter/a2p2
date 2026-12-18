@@ -121,15 +121,21 @@ minutes.
 **Network changes and wake.** A back-off that came from a failed dial
 (a transport failure: refused, timed out, failed handshake, wrong key) ends
 when the network is different or the machine has slept, not when its timer
-runs out. The daemon polls the interface addresses every 5 s
-(`node.NetPoll`) and the wall clock; an address set that holds for 2 s
+runs out. The daemon polls the interface addresses (not link-local or
+temporary ones, nor awdl0 and llw0), the local address the system would use
+to reach each of up to 16 member addresses (a connected UDP socket, nothing
+sent) every 5 s (`node.NetPoll`), and the wall clock; a set that holds for 2 s
 (`NetSettle`) is a change, a clock jump above the poll plus 15 s
 (`WakeSlack`) is a wake, and at most one signal in 10 s (`NetSignalFloor`)
 reaches `Scheduler.NetChanged`. It sets such a peer's failure count to at
 most 1 and its next attempt about a second away, once per peer in 30 s
-(`NetResetFloor`), and the pull client drops its connections. Contact from
-a member (a served pull, or a net check that reached it) does the same for
-that peer. 403, 413, 429, 503, Retry-After waits, spins, refused addresses
+(`NetResetFloor`), and the pull client drops its connections. A signal inside a floor waits for the floor to end. Contact from a
+member (a served pull, or a net check that reached it) after five minutes of
+silence from it allows one try at once and keeps the failure count. A
+deadline further away than its own length plus the slack counts as expired,
+so setting the clock back cannot freeze a peer. A peer's last address is
+never dropped for failing, and a dead HTTP/2 connection is noticed after
+15 s. 403, 413, 429, 503, Retry-After waits, spins, refused addresses
 and the dial budgets are left as they are, and back-off deadlines are
 compared by wall time so suspended time counts. Nothing selects a route or
 works around a VPN (D158). The constants are `SchedOpts` fields.

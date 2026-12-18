@@ -3057,8 +3057,11 @@ path is back, and the back-off clock (monotonic) does not advance while the
 machine sleeps. With one address per peer, delivery then waited minutes for
 nothing.
 
-What it does. The daemon polls the set of interface addresses every 5 s
-(`node.NetPoll`) and compares the wall clock between polls. A change that
+What it does. The daemon polls the set of interface addresses (leaving out link-local
+and temporary addresses and the awdl0 and llw0 interfaces) and, for each of
+up to 16 literal member addresses, the local address the system would use to
+reach it (a connected UDP socket that sends nothing), every 5 s
+(`node.NetPoll`), and compares the wall clock between polls. A change that
 holds for 2 s (`NetSettle`) is a network change; a wall-clock jump larger
 than the poll plus 15 s (`WakeSlack`) is a wake. At most one signal in 10 s
 (`NetSignalFloor`) reaches `Scheduler.NetChanged`. For each peer whose
@@ -3067,10 +3070,16 @@ refused or timed out dial, a failed handshake or a wrong key, not a pull
 error, a refused address or the dial budget) it lowers the failure count to
 at most 1 and sets the next attempt a second or less away, at most once per
 peer in 30 s (`NetResetFloor`). The pull client closes its idle
-connections on the signal so the next pull dials again. Contact from a
-member (an authenticated pull served, or a net check that reaches it) ends
-that peer's back-off the same way, and a net check that reaches an address
-promotes it ahead of one that did not answer. Back-off deadlines are
+connections on the signal so the next pull dials again. A signal inside a
+floor waits for the floor to end and is not dropped. Contact from a member
+(an authenticated pull served, or a net check that reaches it) after five
+minutes of silence from it allows one try at once and keeps the failure
+count, so a peer that contacts us but cannot be dialled is dialled at the
+ordinary rate; a net check that reaches an address also promotes it ahead of
+one that did not answer. A deadline further away than its own length plus
+the wake slack counts as expired, so setting the clock back cannot freeze a
+peer. A peer's last address is never dropped for failing, and the HTTP/2 ping
+that notices a dead connection now takes 15 s, not 45 s. Back-off deadlines are
 compared by wall time so time spent suspended counts. The constants are
 fields of `node.SchedOpts`; there is no config key and no wire change.
 
@@ -3082,8 +3091,7 @@ budgets keep their timing. A peer that stays unreachable behind a full-tunnel
 VPN costs one failed dial in 30 s. A second advertised address (an overlay)
 is how a path stays open meanwhile (recipes/overlay-network.md).
 
-Revisit when: a per-peer route probe is needed to see a VPN that changes
-routes but no address; the HTTP/2 ping timeouts or per-connection local
-address tracking are needed to end a pull in flight sooner; the floors prove
+Revisit when: per-connection local address tracking is needed to end a pull
+in flight sooner; the floors prove
 too short or too long; or a platform notification API is worth its
 dependency.
