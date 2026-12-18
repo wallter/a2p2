@@ -30,16 +30,25 @@ other machine's own: the result is `intercepted`. The line shows the
 issuer the certificate claims. That name is whatever the other end wrote,
 so it is cut to 64 characters, every character other than a letter, a
 digit, a space and `.-_,()&'/@:+` is shown as `?`, and the text is shown
-as claimed, never as verified. The advice says the certificate is not the
-other machine's own, that it most likely comes from a TLS-inspecting proxy
-on this network that re-signs connections, that a2p2 refuses such a
-connection because it could not tell the other machine from whatever
-answers, and offers: use a2p2 between machines inside the network, ask
-whether the destination can be exempt from inspection, or connect from
-another network. Bare `a2p2 net check` ends with the same sentences, in
+as claimed, never as verified. The advice says the address presented a
+certificate that does not match the pinned identity of the machine it was
+meant to reach, names the claimed issuer, says a2p2 refused the connection
+and that a TLS-inspecting proxy is one possible cause, and offers: use a2p2
+between machines inside the network, ask whether the destination can be
+exempt from inspection, or connect from another network. It does not say
+that direct use is impossible. Bare `a2p2 net check` ends with the same sentences, in
 a short form without the options, when no member could be reached and a
 member's address was intercepted. A join or a pull that meets the same
-condition fails with the same substance. A server whose certificate does
+condition fails with the same substance. A pull also remembers it at once,
+in memory only, per peer and address: the time and the claimed issuer, kept
+by the address book (`AddrBook.Mismatch`), shown by `a2p2 status` (text and
+`--json`, `mismatches` of each peer, from `PeerView.Mismatches`) as "The
+address A presented a certificate that does not match the pinned identity of
+PEER. Its certificate claims the issuer "I" (a name anyone can write). a2p2
+refused the connection. A TLS-inspecting proxy is one possible cause. Other
+addresses of this peer may still work: a2p2 net check tries each." It is
+forgotten when that address next answers a pull and ignored after
+`node.QuietAfter`; other addresses of the peer are not marked. A server whose certificate does
 not name a machine's key (a web server on the wrong port) and a plain TCP
 answer stay "not an a2p2 machine". When the dial fails with "no route to
 host" (`EHOSTUNREACH`; `WSAEHOSTUNREACH` on Windows) within 250 ms, at an

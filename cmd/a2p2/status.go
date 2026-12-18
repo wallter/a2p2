@@ -333,6 +333,13 @@ func status(c *cmd) error {
 				if h := heldText(p.Held); h != "" {
 					fmt.Fprintln(out, "    "+h)
 				}
+				who := p.Name
+				if who == "" {
+					who = machineShown(p.Node, p.IDShared)
+				}
+				for _, m := range p.Mismatches {
+					fmt.Fprintln(out, "    "+node.MismatchText(m.Addr, who, m.Issuer))
+				}
 			}
 		}
 	})

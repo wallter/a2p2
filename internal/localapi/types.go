@@ -647,8 +647,10 @@ type (
 		IDShared bool     `json:"id_shared,omitempty"`
 		Addrs    []string `json:"addrs,omitempty"`
 
-		Held      []node.HeldAddr `json:"held,omitempty"`
-		LastHeard string          `json:"last_heard,omitempty"`
+		Held []node.HeldAddr `json:"held,omitempty"`
+
+		Mismatches []node.AddrMismatch `json:"mismatches,omitempty"`
+		LastHeard  string              `json:"last_heard,omitempty"`
 
 		Joined string `json:"joined,omitempty"`
 

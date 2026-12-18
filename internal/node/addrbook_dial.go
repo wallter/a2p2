@@ -31,6 +31,7 @@ func (b *AddrBook) Dial(node string) []DialAddr {
 
 func (b *AddrBook) Worked(node, addr string) {
 	b.mu.Lock()
+	b.forgetMismatch(node, addr)
 	e := b.m[node]
 	if e == nil {
 		b.mu.Unlock()

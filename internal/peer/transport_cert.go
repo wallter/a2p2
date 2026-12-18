@@ -16,6 +16,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/display"
+	"github.com/wallter/a2p2/internal/node"
 )
 
 func selfSigned(id *Identity) (tls.Certificate, error) {
@@ -61,11 +62,11 @@ func (e *Intercepted) Error() string {
 	if e.Issuer != "" {
 		s += ": it claims the issuer \"" + e.Issuer + "\" (a name anyone can write)"
 	}
-	return s + "; most likely a TLS-inspecting proxy re-signs the connection; a2p2 refuses it, because it could " +
-		"not tell the other machine from whatever answers"
+	return s + "; a2p2 refuses it, because it could not tell the other machine from whatever answers" +
+		" (a TLS-inspecting proxy is one possible cause)"
 }
 
-const maxIssuerRunes = 64
+const maxIssuerRunes = node.MaxIssuerRunes
 
 func issuerText(c *x509.Certificate) string {
 	s := c.Issuer.CommonName

@@ -246,7 +246,8 @@ whole of it (`--json` keeps the whole status). Status says of each other
 machine when it last heard from it, and of one it has not heard from
 for an hour, "not answering since TIME; a2p2 net check tries it now"
 (the plain check, which tries members' addresses under the rules for
-them, D71); one whose join waits for this machine's person waits for
+them, D71); under a machine, one line for each address that lately
+presented a certificate that is not the machine's own (design 11a); one whose join waits for this machine's person waits for
 the confirm, "waits for your a2p2 confirm"; one whose join this
 machine's person confirmed in the last 10 minutes, by this machine's
 clock, and that it has not heard from yet says "joined TIME, not heard

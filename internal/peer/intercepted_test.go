@@ -166,7 +166,7 @@ func TestAJoinThroughAnInspectingProxySaysSo(t *testing.T) {
 	_, err := NewJoinClient(newID(t)).Join(bg, []string{in.addr}, func(string) error { return nil }, []byte("{}"))
 	var ic *Intercepted
 	if !errors.As(err, &ic) || ic.Issuer != "Example Corp Inspection CA" ||
-		!strings.Contains(err.Error(), "claims the issuer") || !strings.Contains(err.Error(), "most likely a TLS-inspecting proxy") || strings.Contains(err.Error(), "exactly one") {
+		!strings.Contains(err.Error(), "claims the issuer") || !strings.Contains(err.Error(), "is one possible cause") || strings.Contains(err.Error(), "exactly one") {
 		t.Fatalf("%v", err)
 	}
 }

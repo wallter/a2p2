@@ -18,6 +18,8 @@ type PeerView struct {
 
 	Held []HeldAddr
 
+	Mismatches []AddrMismatch
+
 	LastHeard time.Time
 
 	Joined time.Time
@@ -313,6 +315,7 @@ func (s *Surface) peers(ctx context.Context, rooms []RoomInfo, peersOnly bool) (
 					}
 					if !peersOnly && s.book != nil {
 						p.Addrs, p.Held = s.book.Addrs(m.Node), s.book.Held(m.Node)
+						p.Mismatches = s.book.Mismatches(m.Node, s.m.now())
 					}
 					byNode[m.Node] = p
 					order = append(order, m.Node)

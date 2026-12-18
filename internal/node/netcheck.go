@@ -277,13 +277,34 @@ func InterceptedDetail(issuer string) string {
 	return "the certificate there claims the issuer \"" + issuer + "\"; it is not the other machine's own"
 }
 
-func InterceptedAdvice(addr, issuer string, short bool) string {
-	s := "The certificate presented at " + addr + " is not the other machine's own"
-	if issuer != "" {
-		s += ": it claims to be issued by \"" + display.EscapeDisplay(issuer) + "\" (a name anyone can write)"
+// MaxIssuerRunes bounds the claimed issuer shown to a person.
+const MaxIssuerRunes = 64
+
+func mismatchBase(addr, peer, issuer string) string {
+	who := "the machine it was meant to reach"
+	if peer != "" {
+		who = display.EscapeDisplay(peer)
 	}
-	s += ". Most likely a TLS-inspecting proxy on this network re-signs connections. a2p2 refuses such a " +
-		"connection, because it could not tell the other machine from whatever answers."
+	s := "The address " + display.EscapeDisplay(addr) + " presented a certificate that does not match the pinned identity of " + who + "."
+	if issuer != "" {
+		r := []rune(issuer)
+		if len(r) > MaxIssuerRunes {
+			issuer = string(r[:MaxIssuerRunes]) + "..."
+		}
+		s += " Its certificate claims the issuer \"" + display.EscapeDisplay(issuer) + "\" (a name anyone can write)."
+	}
+	return s + " a2p2 refused the connection. A TLS-inspecting proxy is one possible cause."
+}
+
+// MismatchText is what status says about an address whose certificate was
+// refused. The issuer is untrusted text: it is cut and escaped here.
+func MismatchText(addr, peer, issuer string) string {
+	return mismatchBase(addr, peer, issuer) +
+		" Other addresses of this peer may still work: a2p2 net check tries each."
+}
+
+func InterceptedAdvice(addr, issuer string, short bool) string {
+	s := mismatchBase(addr, "", issuer)
 	if short {
 		return s
 	}

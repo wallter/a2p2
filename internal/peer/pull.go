@@ -528,6 +528,10 @@ func (c *PullClient) Pull(ctx context.Context, peer string, req *node.PullReques
 		hr.Header.Set("Content-Type", "application/json")
 		resp, err := hc.Do(hr)
 		if err != nil {
+			var icpt *Intercepted
+			if errors.As(err, &icpt) {
+				c.book.Mismatch(peer, addr, icpt.Issuer, time.Now())
+			}
 			err = markDoError(err)
 			lastErr = err
 			if caller.Err() != nil {
