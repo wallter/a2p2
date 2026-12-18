@@ -1,7 +1,6 @@
 package node
 
 import (
-	"hash/fnv"
 	"math/rand/v2"
 	"sync"
 
@@ -30,9 +29,12 @@ type routePage struct {
 const routeBlock = 64
 
 func routeLabel(agent string) uint32 {
-	h := fnv.New32a()
-	h.Write([]byte(agent))
-	return h.Sum32()
+	var h uint32 = 2166136261
+	for i := range len(agent) {
+		h ^= uint32(agent[i])
+		h *= 16777619
+	}
+	return h
 }
 
 func (c *inboxRoutes) page(v *roomView, k streamKey, n int64, create bool) *routePage {

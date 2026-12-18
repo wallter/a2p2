@@ -118,7 +118,7 @@ func (s *Store) RegisterWith(ctx context.Context, node string, a Agent, now time
 
 const RegisterWindow = 10000
 
-const sqlNewestMessages = `SELECT room, author, epoch, seq, hdr, sig FROM records
+const sqlNewestMessages = `SELECT room, author, epoch, seq, hdr, octet_length(sig) FROM records
 	WHERE rowid > (SELECT max(rowid) FROM records) - ? AND kind = ?`
 
 var seedAddressedHook func(decoded int)
@@ -139,21 +139,23 @@ func seedAddressed(tx *sql.Tx, node, agent string, window int) error {
 	first := map[key]int64{}
 	want := core.Addressee{Node: node, Agent: agent}
 	decoded := 0
+	var decoder core.StoredRecordDecoder
+	var hdr sql.RawBytes
+	var sigLen int
 	for rows.Next() {
 		var k key
 		var seq int64
-		var hdr, sig []byte
-		if err := rows.Scan(&k.room, &k.author, &k.epoch, &seq, &hdr, &sig); err != nil {
+		if err := rows.Scan(&k.room, &k.author, &k.epoch, &seq, &hdr, &sigLen); err != nil {
 			rows.Close()
 			return err
 		}
 		decoded++
-		r, err := core.RecordFromParts(hdr, sig, nil)
+		fields, _, _, err := decoder.Decode(hdr, sigLen, nil)
 		if err != nil {
 			rows.Close()
 			return fmt.Errorf("stored record does not parse: %w", err)
 		}
-		if !slices.Contains(r.Fields().To, want) {
+		if !slices.Contains(fields.To, want) {
 			continue
 		}
 		if n, ok := first[k]; !ok || seq < n {

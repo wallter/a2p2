@@ -2,6 +2,7 @@ package node
 
 import (
 	"fmt"
+	"hash/fnv"
 	"strings"
 	"testing"
 
@@ -24,6 +25,15 @@ func TestDisplayIDsFollowPublishedMembership(t *testing.T) {
 	if err != nil || len(all.shared) != 3 || !all.shared[third] || extra[1] != "keep" {
 		t.Fatalf("former writer: %v, %v, input %v", all.shared, err, extra)
 	}
+	cached, err := s.SharedIDs(ctx)
+	if err != nil || len(cached) != 2 || cached[third] || !cached[self.id] || !cached[other.id] {
+		t.Fatalf("after extra lookup: %v, %v", cached, err)
+	}
+	delete(cached, other.id)
+	again, err := s.SharedIDs(ctx)
+	if err != nil || !again[other.id] {
+		t.Fatalf("caller mutation polluted cache: %v, %v", again, err)
+	}
 	if err := s.Leave(ctx, room); err != nil {
 		t.Fatal(err)
 	}
@@ -34,6 +44,16 @@ func TestDisplayIDsFollowPublishedMembership(t *testing.T) {
 	after, held := s.r.displayIDs(list, []string{other.id})
 	if len(held) != 1 || held[0].ID != s.local || !after.shared[self.id] || !after.shared[other.id] {
 		t.Fatalf("former correspondent: %v, shared %v", held, after.shared)
+	}
+}
+
+func TestRouteLabelMatchesFNV32a(t *testing.T) {
+	for _, s := range []string{"", "a", "alice", "claude-a2p2", "human", strings.Repeat("agent-01_", 12)} {
+		h := fnv.New32a()
+		_, _ = h.Write([]byte(s))
+		if got, want := routeLabel(s), h.Sum32(); got != want {
+			t.Fatalf("routeLabel(%q) = %#x, want %#x", s, got, want)
+		}
 	}
 }
 

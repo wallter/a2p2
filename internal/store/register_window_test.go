@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
+	"database/sql"
 	"fmt"
 	"reflect"
 	"strings"
@@ -111,7 +113,7 @@ func TestRegisteringReadsOnlyTheNewestRecordsWhateverTheHistory(t *testing.T) {
 	if _, err := s.Register(ctx, self, "carol", t0); err != nil {
 		t.Fatal(err)
 	}
-	before := snapshot(t, s, "carol")
+	before := agentSnapshot(t, s, "carol")
 	var decoded []int
 	seedAddressedHook = func(n int) { decoded = append(decoded, n) }
 	defer func() { seedAddressedHook = nil }()
@@ -126,13 +128,68 @@ func TestRegisteringReadsOnlyTheNewestRecordsWhateverTheHistory(t *testing.T) {
 		t.Fatalf("decoded %v headers, want %d each", decoded, s.registerWindow)
 	}
 	e1 := "00000000000000e1"
-	if got := snapshot(t, s, "dave").Cursors; !reflect.DeepEqual(got, []Cursor{{nodeOf(a), e1, total, total, total}}) {
+	if got := agentSnapshot(t, s, "dave").Cursors; !reflect.DeepEqual(got, []Cursor{{nodeOf(a), e1, total, total, total}}) {
 		t.Fatalf("dave: %+v", got)
 	}
-	if got := snapshot(t, s, "erin").Cursors; !reflect.DeepEqual(got, []Cursor{{nodeOf(a), e1, total, insideBrief - 1, insideBrief - 1}}) {
+	if got := agentSnapshot(t, s, "erin").Cursors; !reflect.DeepEqual(got, []Cursor{{nodeOf(a), e1, total, insideBrief - 1, insideBrief - 1}}) {
 		t.Fatalf("erin: %+v", got)
 	}
-	if after := snapshot(t, s, "carol"); !reflect.DeepEqual(after, before) {
+	if after := agentSnapshot(t, s, "carol"); !reflect.DeepEqual(after, before) {
 		t.Fatalf("carol's state changed:\n%+v\n%+v", before, after)
 	}
+}
+
+type agentDump struct {
+	Streams      []string
+	RecordDigest [32]byte
+	Cursors      []Cursor
+	Reads        []Read
+	Heads        map[string][]string
+}
+
+func agentSnapshot(t *testing.T, s *Store, agent string) agentDump {
+	t.Helper()
+	var d agentDump
+	err := s.View(context.Background(), func(rd *Reader) error {
+		ss, err := rd.Streams(testRoom)
+		if err != nil {
+			return err
+		}
+		for _, st := range ss {
+			d.Streams = append(d.Streams, fmt.Sprintf("%s.%s:%d:%s", st.Author[:8], st.Epoch, st.Contig, st.First.Record.ID()))
+		}
+		rows, err := rd.tx.Query(`SELECT id, reason, effect, body FROM records WHERE room = ? ORDER BY author, epoch, seq, id`, testRoom)
+		if err != nil {
+			return err
+		}
+		h := sha256.New()
+		var id, reason, effect string
+		var body sql.RawBytes
+		for rows.Next() {
+			if err := rows.Scan(&id, &reason, &effect, &body); err != nil {
+				rows.Close()
+				return err
+			}
+			fmt.Fprintf(h, "%s\x00%s\x00%s\x00%d\x00", id, reason, effect, len(body))
+			_, _ = h.Write(body)
+			_, _ = h.Write([]byte{0})
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		copy(d.RecordDigest[:], h.Sum(nil))
+		if d.Cursors, err = rd.Cursors(agent, testRoom); err != nil {
+			return err
+		}
+		if d.Reads, err = rd.Reads(agent, testRoom); err != nil {
+			return err
+		}
+		d.Heads, err = rd.ReadHeads(agent, testRoom)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
 }

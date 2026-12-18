@@ -39,6 +39,8 @@ func (r *Rooms) setState(room string, st *members.State) {
 	} else {
 		r.states[room] = *st
 	}
+	r.idCacheReady = false
+	r.idCache = nil
 	r.stateVer.Add(1)
 }
 

@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"github.com/wallter/a2p2/internal/display"
+	"maps"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -71,13 +72,27 @@ func (r *Rooms) displayIDs(rooms []store.LogRoom, extra []string) (idForms, []st
 			held = append(held, room)
 		}
 	}
-
+	if len(extra) == 0 && r.idCacheReady {
+		shared := r.idCache
+		r.smu.Unlock()
+		return idForms{shared: shared}, held
+	}
+	ver := r.stateVer.Load()
 	groups := make([][]string, 0, len(r.states))
 	for _, st := range r.states {
 		groups = append(groups, st.Members)
 	}
 	r.smu.Unlock()
-	return idForms{shared: sharedShort(r.m.ID, extra, groups...)}, held
+	shared := sharedShort(r.m.ID, extra, groups...)
+	if len(extra) == 0 {
+		r.smu.Lock()
+		if r.stateVer.Load() == ver {
+			r.idCache = shared
+			r.idCacheReady = true
+		}
+		r.smu.Unlock()
+	}
+	return idForms{shared: shared}, held
 }
 
 func fromLabel(e Entry) string {
@@ -161,7 +176,7 @@ func (s *Surface) markWith(x idForms, es []Entry) []Entry {
 
 func (s *Surface) SharedIDs(ctx context.Context) (map[string]bool, error) {
 	x, err := s.ids(ctx, nil)
-	return x.shared, err
+	return maps.Clone(x.shared), err
 }
 
 func IsPerson(label string) bool { return strings.EqualFold(label, HumanLabel) }

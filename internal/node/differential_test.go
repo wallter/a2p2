@@ -1465,57 +1465,94 @@ func TestImplementationAgreesWithTheDeliveryModelOnRandomSchedules(t *testing.T)
 	lr := rand.New(rand.NewPCG(s2, 11))
 	rr := rand.New(rand.NewPCG(s2, 17))
 	pr := rand.New(rand.NewPCG(s2, 19))
-	c := &counts{}
-	total := 0
+	type sched struct {
+		name     string
+		machines map[delivery.MachineID][]string
+		ops      []op
+	}
+	var scheds []sched
+	singleAgents := []string{"alice", "bob", "carol", lateAgent}
 	for i := 0; i < runs; i++ {
-		agents := []string{"alice", "bob", "carol", lateAgent}
-		h := newHarness(t, map[delivery.MachineID][]string{"M": agents})
-		h.c = c
-		for j := 0; j < steps && !h.stopped; j++ {
-			h = h.apply(randomOp(r, "M", agents, nil, []int{0, 0, -40 * 24, 2 * 24}, true))
-			total++
-			if o, ok := levelOp(lr, "M", agents); ok {
-				h = h.apply(o)
+		var ops []op
+		for j := 0; j < steps; j++ {
+			ops = append(ops, randomOp(r, "M", singleAgents, nil, []int{0, 0, -40 * 24, 2 * 24}, true))
+			if o, ok := levelOp(lr, "M", singleAgents); ok {
+				ops = append(ops, o)
 			}
-			if o, ok := readOp(rr, "M", agents); ok {
-				h = h.apply(o)
+			if o, ok := readOp(rr, "M", singleAgents); ok {
+				ops = append(ops, o)
 			}
-			if o, ok := pageOp(pr, "M", agents); ok {
-				h = h.apply(o)
+			if o, ok := pageOp(pr, "M", singleAgents); ok {
+				ops = append(ops, o)
 			}
 		}
-		h.close()
+		scheds = append(scheds, sched{
+			name:     fmt.Sprintf("single_%d", i),
+			machines: map[delivery.MachineID][]string{"M": singleAgents},
+			ops:      ops,
+		})
 	}
-	single := time.Since(start)
-	multiStart := time.Now()
 	machines := map[delivery.MachineID][]string{"M": {"alice", "bob", lateAgent}, "P": {"pat", lateAgent}, "Q": {"quinn"}}
 	names := []delivery.MachineID{"M", "P", "Q"}
 	for i := 0; i < runs; i++ {
-		h := newHarness(t, machines)
-		h.c = c
-		for j := 0; j < steps && !h.stopped; j++ {
+		var ops []op
+		for j := 0; j < steps; j++ {
 			m := names[r.IntN(len(names))]
 			peers := slices.DeleteFunc(slices.Clone(names), func(x delivery.MachineID) bool { return x == m })
-			h = h.apply(randomOp(r, m, machines[m], peers, []int{0, -10, 10}, true))
-			total++
+			ops = append(ops, randomOp(r, m, machines[m], peers, []int{0, -10, 10}, true))
 			if o, ok := levelOp(lr, m, machines[m]); ok {
-				h = h.apply(o)
+				ops = append(ops, o)
 			}
 			if o, ok := readOp(rr, m, machines[m]); ok {
-				h = h.apply(o)
+				ops = append(ops, o)
 			}
 			if o, ok := pageOp(pr, m, machines[m]); ok {
-				h = h.apply(o)
+				ops = append(ops, o)
 			}
 		}
-		h.close()
+		scheds = append(scheds, sched{
+			name:     fmt.Sprintf("multi_%d", i),
+			machines: machines,
+			ops:      ops,
+		})
 	}
-	t.Logf("%d single-machine and %d three-machine runs, %d steps: %v and %v; %d writes retried for id order, %d runs stopped; %d records injected, %d headers placed without text, %d texts repaired; on three machines %d late registrations and %d sends to another machine's agent",
-		runs, runs, total, single.Round(time.Millisecond), time.Since(multiStart).Round(time.Millisecond),
+	results := make([]counts, len(scheds))
+	total := 0
+	for _, sc := range scheds {
+		total += len(sc.ops)
+	}
+	t.Run("schedules", func(t *testing.T) {
+		for i, sc := range scheds {
+			t.Run(sc.name, func(t *testing.T) {
+				t.Parallel()
+				h := newHarness(t, sc.machines)
+				defer func() { h.close() }()
+				for _, o := range sc.ops {
+					if h.stopped {
+						break
+					}
+					h = h.apply(o)
+				}
+				results[i] = *h.c
+				if h.c.stopped > 0 {
+					t.Errorf("%d runs stopped at an id-order tie", h.c.stopped)
+				}
+			})
+		}
+	})
+	var c counts
+	for _, rc := range results {
+		c.retries += rc.retries
+		c.stopped += rc.stopped
+		c.injected += rc.injected
+		c.missing += rc.missing
+		c.repaired += rc.repaired
+		c.lateRegs += rc.lateRegs
+		c.remoteBriefs += rc.remoteBriefs
+	}
+	t.Logf("%d single-machine and %d three-machine runs, %d steps in %v; %d writes retried for id order, %d runs stopped; %d records injected, %d headers placed without text, %d texts repaired; on three machines %d late registrations and %d sends to another machine's agent",
+		runs, runs, total, time.Since(start).Round(time.Millisecond),
 		c.retries, c.stopped, c.injected, c.missing, c.repaired, c.lateRegs, c.remoteBriefs)
-	if c.stopped > 0 {
-		t.Errorf("%d runs stopped at an id-order tie", c.stopped)
-	}
 }
 
 func TestImplementationAgreesWithTheDeliveryModelOnBodyRepairAcrossMachines(t *testing.T) {

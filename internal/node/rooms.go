@@ -66,8 +66,10 @@ type Rooms struct {
 	fmu    sync.Mutex
 	fronts map[string]readFront
 
-	smu    sync.Mutex
-	states map[string]members.State
+	smu          sync.Mutex
+	states       map[string]members.State
+	idCacheReady bool
+	idCache      map[string]bool
 
 	pubs map[string]*publication
 

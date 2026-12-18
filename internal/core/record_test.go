@@ -38,22 +38,39 @@ func TestRelayCannotAlterAnySignedField(t *testing.T) {
 	if _, err := accepted(r.Wire()); err != nil {
 		t.Fatalf("original refused: %v", err)
 	}
-	for i := range r.Header() {
-		for _, mask := range []byte{0x01, 0x02, 0x20, 0x80} {
-			h := bytes.Clone(r.Header())
-			h[i] ^= mask
-			if _, err := accepted(encodeWire(h, r.Sig(), r.Body())); err == nil {
-				t.Fatalf("header byte %d ^ %#x accepted", i, mask)
-			}
-		}
-	}
 	workers := runtime.GOMAXPROCS(0)
 	if workers < 1 {
 		workers = 1
 	}
-	sig := r.Sig()
+	hdr := r.Header()
 	var wg sync.WaitGroup
 	errs := make(chan string, workers)
+	for w := range workers {
+		wg.Add(1)
+		go func(start int) {
+			defer wg.Done()
+			for i := start; i < len(hdr); i += workers {
+				for _, mask := range []byte{0x01, 0x02, 0x20, 0x80} {
+					h := bytes.Clone(hdr)
+					h[i] ^= mask
+					if _, err := accepted(encodeWire(h, r.Sig(), r.Body())); err == nil {
+						select {
+						case errs <- fmt.Sprintf("header byte %d ^ %#x accepted", i, mask):
+						default:
+						}
+						return
+					}
+				}
+			}
+		}(w)
+	}
+	wg.Wait()
+	select {
+	case msg := <-errs:
+		t.Fatal(msg)
+	default:
+	}
+	sig := r.Sig()
 	for w := range workers {
 		wg.Add(1)
 		go func(start int) {
