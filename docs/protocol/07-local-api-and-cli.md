@@ -305,12 +305,14 @@ default.
   message; absent from older daemons). `--print` (not with `--watch`,
   `--notify` or `--notify-to`) prints, instead of the wake line, the unread
   messages that pass the filters as `inbox --peek` prints them (`--json`: its
-  page), then `nothing was marked seen; confirm with: a2p2 seen [--as LABEL]
-  ID...` in text mode, and marks nothing seen; the wait's own report is
+  page), with the same `a2p2 seen` command on stderr in text mode, and marks
+  nothing seen; the wait's own report is
   committed as usual. `--settle S` (0 to 300; not with `--notify` or
-  `--notify-to`) commits each report and keeps waiting until S seconds pass
-  with no further mail (or the `--wait` deadline), then prints one line with
-  the summed count and the newest message. `--not-first WORD` (`wait` and
+  `--notify-to`) keeps waiting until S seconds pass with no further mail (or
+  the round's `--wait` deadline, also with `--watch`), polling under a
+  `mark_salt` (request field, at most 256 bytes, needs `wait_mark`, feature
+  `wait_mark_salt`; it only separates the report key), then prints one line
+  from a plain marked read, and commits that report after the write. `--not-first WORD` (`wait` and
   `inbox`; `not_first` in the request, at most 16 values like `first`) leaves
   out messages whose first word is WORD, matched like `first`; they stay
   unread, never end a wait and belong to the wait-mark key. A daemon that

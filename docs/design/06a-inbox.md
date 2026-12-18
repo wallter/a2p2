@@ -208,9 +208,10 @@ without a change, a lost connection or a shutdown reply (`unavailable`)
 allows up to two minutes of retries. Other refusals end the wait.
 
 **Waking once per burst (D160).** `a2p2 wait` is a CLI loop over the marked
-wait of D118. `--settle S` commits the report of the first wake and waits
-again for S seconds, repeating while mail keeps arriving, so a burst is one
-wake with the summed count; `--watch` alone repeats that wake forever and
+wait of D118. `--settle S` polls for S quiet seconds under a salted report key
+(so nothing of the plain report is committed), then takes the plain report
+for count, newest and oldest and commits it after the line is written, so a
+burst is one wake; `--watch` alone repeats that wake forever and
 prints one line each (a timed-out round re-arms silently); `--print` follows
 the wake with an unmarked `inbox` read of the same filters. The daemon only
 adds `not_first` (the reverse of `first`, in the same filter) and `oldest`

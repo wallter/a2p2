@@ -3186,13 +3186,16 @@ which the one-shot `a2p2 wait` could not use (`--watch` needed an adapter).
 Changes to `a2p2 wait`, all on the CLI side except two optional fields:
 
 - `--print` prints the unread messages as `inbox --peek` does (honoring
-  `--json`, `--room`, `--from`, `--first`, `--not-first`) and the IDs to
-  confirm with `a2p2 seen`. It marks nothing seen. The wait mark is committed
+  `--json`, `--room`, `--from`, `--first`, `--not-first`) with the same
+  versioned `a2p2 seen` command on stderr. It marks nothing seen. The wait mark is committed
   as for any wait, so a re-armed wait does not report the same mail again.
-- `--settle S` (0 to 300): after the first mail the CLI commits the report,
-  then keeps waiting until S seconds pass without new mail or the deadline
-  does, and prints one line for the burst with the summed count and the newest
-  message. Done in the CLI so it works on every daemon with `wait_mark`.
+- `--settle S` (0 to 300): after the first mail the CLI keeps waiting until S
+  seconds pass without new mail or the round's deadline does, then prints one
+  line for the burst. Quiet is detected with waits under a random `mark_salt`
+  (feature `wait_mark_salt`), which keeps their reports apart from the plain
+  wait's. The line then comes from one more plain read, so count, newest and
+  oldest are the daemon's, and its report is committed only after the line is
+  written (D118): a failed write or a kill leaves the burst to the next wait.
 - The wake line and `--json` carry the age of the oldest unreported matching
   message (`oldest 2d 3h`), from the new optional `oldest` field of the
   `inbox_mark` answer (creation time of the oldest counted message).
@@ -3204,10 +3207,10 @@ Changes to `a2p2 wait`, all on the CLI side except two optional fields:
   `inbox_not_first`): the reverse of `--first`, same matching. Excluded mail
   stays unread and never wakes. It is part of the wait-mark key.
 - Reconnection: a one-shot wait already reconnected until its deadline. A
-  `--watch` wait now reconnects for at most two minutes (`waitRetryFor`) and
-  then exits 2, so a supervisor sees a dead daemon. After a reconnect the CLI
+  `--watch` wait now reconnects for at most two minutes (`waitRetryFor`,
+  counted across quiet rounds) and then exits 2, so a supervisor sees a dead daemon. After a reconnect the CLI
   compares the daemon's `/version` (build and API prefix) with the one it
-  first saw. A change ends the wait with exit 7 and "the daemon was upgraded;
+  first saw, in every wait mode including `--notify` and `--notify-to`. A change ends the wait with exit 7 and "the daemon was upgraded;
   re-run with the new binary".
 
 Exit codes of `wait`: 0 mail, 1 failure, 2 usage error or daemon away, 3
