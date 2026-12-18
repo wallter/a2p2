@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -432,11 +433,42 @@ type flakyDaemon struct {
 	peeks       atomic.Int32
 	failVersion atomic.Int32
 	stallFinal  atomic.Bool
+	stallProbes atomic.Int32
+	swapTo      atomic.Value
+	noSnapshot  atomic.Bool
 }
 
 func (f *flakyDaemon) wrap(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
+		case f.noSnapshot.Load() && (r.URL.Path == localapi.Prefix+"register" || r.URL.Path == localapi.Prefix+"status"):
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, r)
+			var m map[string]any
+			if json.Unmarshal(rec.Body.Bytes(), &m) != nil {
+				http.Error(w, "bad", http.StatusInternalServerError)
+				return
+			}
+			var kept []any
+			feats, _ := m["features"].([]any)
+			for _, x := range feats {
+				if x != localapi.FeatureInboxSnapshot {
+					kept = append(kept, x)
+				}
+			}
+			m["features"] = kept
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(m)
+			return
+		case r.URL.Path == localapi.VersionPath && f.stallProbes.Add(-1) >= 0:
+			select {
+			case <-r.Context().Done():
+			case <-time.After(30 * time.Second):
+			}
+			if v, ok := f.swapTo.Load().(string); ok {
+				f.version.Store(v)
+			}
+			return
 		case r.URL.Path == localapi.VersionPath:
 			if f.versionDown.Load() || f.failVersion.Add(-1) >= 0 {
 				http.Error(w, "down", http.StatusInternalServerError)
@@ -666,5 +698,71 @@ func TestASnapshotReadRefusesWhatWouldMarkOrThread(t *testing.T) {
 	}
 	if err := d.cl.Call(t.Context(), "inbox_mark", localapi.InboxReq{Agent: bob.ID, Snapshot: true, WaitMark: true}, nil); err == nil {
 		t.Error("accepted a marked snapshot")
+	}
+}
+
+func TestAVersionProbeStalledThroughTheSettleCutoffPrintsAndCommitsNothing(t *testing.T) {
+	d, f := newFlakyDaemon(t)
+	registerBob(t, d)
+	f.stallProbes.Store(-1000000)
+	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "60", "--wait", "2")
+	d.untilListening(t, "bob")
+	d.mailBob(t, "alice", "one")
+	for i := 0; i < 200 && f.peeks.Load() < 1; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	f.stallProbes.Store(1000000)
+	r.finished(t)
+	if r.err == nil || r.out != "" {
+		t.Fatalf("out %q err %v", r.out, r.err)
+	}
+	f.stallProbes.Store(-1000000)
+	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5")
+	if err != nil || !strings.Contains(out, "1 unread for bob") {
+		t.Fatalf("the mail was lost: %q %v", out, err)
+	}
+}
+
+func TestAVersionProbeStalledThroughTheSettleCutoffThenAnotherBuildExitsSeven(t *testing.T) {
+	d, f := newFlakyDaemon(t)
+	registerBob(t, d)
+	f.stallProbes.Store(-1000000)
+	f.swapTo.Store("other")
+	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "60", "--wait", "2")
+	d.untilListening(t, "bob")
+	d.mailBob(t, "alice", "one")
+	for i := 0; i < 200 && f.peeks.Load() < 1; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	f.stallProbes.Store(1)
+	r.finished(t)
+	if exitStatus(r.err) != exitDaemonUpgraded || r.out != "" {
+		t.Fatalf("exit %d out %q err %v", exitStatus(r.err), r.out, r.err)
+	}
+}
+
+func TestSettleRefusesBeforeAnyPeekWhenTheDaemonLacksSnapshotReads(t *testing.T) {
+	d, f := newFlakyDaemon(t)
+	f.noSnapshot.Store(true)
+	registerBob(t, d)
+	d.mailBob(t, "alice", "one")
+	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--settle", "1", "--wait", "5")
+	if err == nil || out != "" || !strings.Contains(err.Error(), "--settle needs") || f.peeks.Load() != 0 {
+		t.Fatalf("out %q err %v peeks %d", out, err, f.peeks.Load())
+	}
+}
+
+func TestAFinalReadAfterAStalledPeekEndsAtTheRoundDeadline(t *testing.T) {
+	d, f := newFlakyDaemon(t)
+	registerBob(t, d)
+	f.stallPeekAt.Store(2)
+	f.stallFinal.Store(true)
+	start := time.Now()
+	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "60", "--wait", "2")
+	d.untilListening(t, "bob")
+	d.mailBob(t, "alice", "one")
+	r.finished(t)
+	if took := time.Since(start); r.err == nil || took > 2300*time.Millisecond {
+		t.Fatalf("after %s: %q %v", took, r.out, r.err)
 	}
 }

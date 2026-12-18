@@ -216,7 +216,7 @@ oldest and commits it after the line is written, so a
 burst is one wake; `--watch` alone repeats that wake forever and
 prints one line each (a timed-out round re-arms silently); `--print` follows
 the wake with an unmarked `inbox` read of the same filters. The daemon only
-adds `not_first` (the reverse of `first`, in the same filter) and `oldest`
+adds `not_first` (the reverse of `first`, in the same filter), `snapshot` (an unread listing that records no shown receipt) and `oldest`
 (the creation time of the oldest message a report counted). A reconnect after
 a daemon restart compares `/version` with the first one seen and ends the
 wait with exit 7 when it differs.

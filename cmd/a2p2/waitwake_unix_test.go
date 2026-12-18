@@ -74,3 +74,23 @@ func TestOneFailedVersionProbeBeforeDeliveryDoesNotEndAnAdapterWatch(t *testing.
 		t.Fatalf("deliveries: %d", runs())
 	}
 }
+
+func TestAPersistentVersionProbeFailureLeavesTheAdapterIdleAndExitsTwo(t *testing.T) {
+	shortTurns(t, time.Second, 20*time.Millisecond, time.Second)
+	d, f := newFlakyDaemon(t)
+	registerBob(t, d)
+	marker := filepath.Join(t.TempDir(), "ran")
+	adapter := wakeAdapter(t, `echo ran >> "`+marker+`"`)
+	r, _ := d.watching(t, "--notify-to", adapter, "--wait", "1")
+	d.untilListening(t, "bob")
+	f.versionDown.Store(true)
+	time.Sleep(1200 * time.Millisecond)
+	d.mailBob(t, "alice", "one")
+	r.finished(t)
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("the adapter ran")
+	}
+	if exitStatus(r.err) != 2 {
+		t.Fatalf("exit %d: %v", exitStatus(r.err), r.err)
+	}
+}

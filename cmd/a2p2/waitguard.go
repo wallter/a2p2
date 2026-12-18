@@ -47,6 +47,7 @@ func (g *versionGuard) check(ctx context.Context) error {
 	v, err := g.cl.DaemonVersion(probe)
 	if err != nil {
 		if g.base != "" {
+			g.down = true
 			return &localapi.Error{Msg: "could not verify the daemon's version: " + err.Error(), Code: node.ErrorUnavailable, Retryable: true, Cause: err}
 		}
 		return nil

@@ -136,10 +136,7 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, delivery *wake
 		return err
 	}
 	delivery.guard.cl = cl
-	if err := delivery.guard.check(c.ctx); err != nil {
-		if delivery.watching && !errors.Is(err, errDaemonUpgraded) {
-			return errors.New(err.Error())
-		}
+	if err := delivery.verified(c.ctx); err != nil {
 		return err
 	}
 	me := registration.ID

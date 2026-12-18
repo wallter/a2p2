@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -11,6 +12,24 @@ import (
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
+
+func (d *wakeDelivery) verified(ctx context.Context) error {
+	first := time.Now()
+	for {
+		err := d.guard.check(ctx)
+		if err == nil || !d.watching || errors.Is(err, errDaemonUpgraded) || ctx.Err() != nil {
+			return err
+		}
+		if time.Since(first) >= waitRetryFor {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(waitRetry):
+		}
+	}
+}
 
 func (d *wakeDelivery) watchMail(ctx context.Context, once func() error) error {
 	const normal, longest = 2 * time.Second, 8 * time.Second

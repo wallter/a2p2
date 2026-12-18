@@ -143,11 +143,15 @@ func (c *cmd) noMail(o wakeOpts, label string) error {
 
 func (c *cmd) settleBurst(o wakeOpts, g *versionGuard, q localapi.InboxReq, ride waitRide, me string, deadline time.Time, b burst) (burst, error) {
 	peek := localapi.InboxReq{Agent: me, Room: q.Room, From: q.From, First: q.First, NotFirst: q.NotFirst, Limit: node.MaxInboxLimit, Snapshot: true}
+	if !slices.Contains(ride.Features, localapi.FeatureInboxSnapshot) {
+		return b, errDaemonNoSnapshot
+	}
+	started := time.Now()
 	peekBy := deadline.Add(-settleReserve)
 	peekCtx, cancel := context.WithDeadline(c.ctx, peekBy)
 	defer cancel()
 	digest, err := c.unreadDigest(peekCtx, o, g, peek, ride, peekBy)
-	if err != nil && !c.peekCutOff(peekCtx) {
+	if err != nil && !c.peekCutOff(peekCtx, err) {
 		return b, err
 	}
 	changed := time.Now()
@@ -164,7 +168,7 @@ func (c *cmd) settleBurst(o wakeOpts, g *versionGuard, q localapi.InboxReq, ride
 		}
 		var next string
 		if next, err = c.unreadDigest(peekCtx, o, g, peek, ride, peekBy); err != nil {
-			if !c.peekCutOff(peekCtx) {
+			if !c.peekCutOff(peekCtx, err) {
 				return b, err
 			}
 			break
@@ -174,8 +178,8 @@ func (c *cmd) settleBurst(o wakeOpts, g *versionGuard, q localapi.InboxReq, ride
 		}
 	}
 	by := deadline
-	if floor := time.Now().Add(waitFinalTry); by.Before(floor) {
-		by = floor
+	if !deadline.After(started) {
+		by = started.Add(waitFinalTry)
 	}
 	outer := c.ctx
 	var stop context.CancelFunc
@@ -191,8 +195,10 @@ func (c *cmd) settleBurst(o wakeOpts, g *versionGuard, q localapi.InboxReq, ride
 	return burst{unread: fin.Unread, newest: *fin.Newest, oldest: fin.Oldest, mark: fin.Mark}, nil
 }
 
-func (c *cmd) peekCutOff(peekCtx context.Context) bool {
-	return peekCtx.Err() != nil && c.ctx.Err() == nil
+var errDaemonNoSnapshot = &localapi.Error{User: true, Msg: "the daemon is older: restart it (run a2p2 stop, then the command again); --settle needs a read that records nothing shown"}
+
+func (c *cmd) peekCutOff(peekCtx context.Context, err error) bool {
+	return peekCtx.Err() != nil && c.ctx.Err() == nil && !errors.Is(err, errDaemonUpgraded)
 }
 
 func (c *cmd) unreadDigest(ctx context.Context, o wakeOpts, g *versionGuard, peek localapi.InboxReq, ride waitRide, until time.Time) (string, error) {
