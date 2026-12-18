@@ -242,3 +242,42 @@ func TestAClockSetBackDoesNotHoldASignalBehindTheFloor(t *testing.T) {
 		t.Fatalf("signals %v at %v", r.sigs, r.at)
 	}
 }
+
+func TestAMemberAdvertisingAnotherAddressDoesNotChangeTheFingerprintButANewRouteDoes(t *testing.T) {
+	via := func(netip.AddrPort) string { return "via 192.168.1.5" }
+	one := []netip.AddrPort{netip.MustParseAddrPort("198.51.100.1:7423"), netip.MustParseAddrPort("198.51.100.2:7423")}
+	other := []netip.AddrPort{netip.MustParseAddrPort("198.51.100.2:7423"), netip.MustParseAddrPort("198.51.100.9:7423"), netip.MustParseAddrPort("198.51.100.1:7423")}
+	if fingerprint(one, via) != fingerprint(other, via) {
+		t.Fatal("a member's new advertised address changed the fingerprint")
+	}
+	if fingerprint(one, via) != fingerprint(slices.Clone(one[1:]), via) {
+		t.Fatal("one fewer destination with the same route changed the fingerprint")
+	}
+	tunnel := func(t netip.AddrPort) string {
+		if t.Addr().String() == "198.51.100.1" {
+			return "via 100.64.0.7"
+		}
+		return "via 192.168.1.5"
+	}
+	if fingerprint(one, via) == fingerprint(one, tunnel) {
+		t.Fatal("a route that moved to a tunnel did not change the fingerprint")
+	}
+}
+
+func TestTheProbeSetIsChosenInAddressOrderNotInTheOrderTheBookGaveThem(t *testing.T) {
+	var targets []netip.AddrPort
+	for i := range 20 {
+		targets = append(targets, netip.MustParseAddrPort(fmt.Sprintf("198.51.100.%d:7423", i+1)))
+	}
+	probed := func(ts []netip.AddrPort) []string {
+		var got []string
+		fingerprint(ts, func(t netip.AddrPort) string { got = append(got, t.Addr().String()); return "via x" })
+		slices.Sort(got)
+		return got
+	}
+	rev := slices.Clone(targets)
+	slices.Reverse(rev)
+	if !slices.Equal(probed(targets), probed(rev)) {
+		t.Fatal("the probed destinations depend on the book's order")
+	}
+}

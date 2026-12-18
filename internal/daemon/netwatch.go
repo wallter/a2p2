@@ -51,15 +51,27 @@ func ifaceFingerprint() string {
 }
 
 func fingerprint(targets []netip.AddrPort, route func(netip.AddrPort) string) string {
-	var lines []string
-	seen := map[netip.Addr]bool{}
+	byIP := map[netip.Addr]netip.AddrPort{}
 	for _, t := range targets {
 		ip := t.Addr().Unmap()
-		if seen[ip] || ip.IsLoopback() || ip.IsUnspecified() || len(seen) >= routeProbeCap {
-			continue
+		if !ip.IsLoopback() && !ip.IsUnspecified() {
+			if old, ok := byIP[ip]; !ok || t.Port() < old.Port() {
+				byIP[ip] = t
+			}
 		}
-		seen[ip] = true
-		lines = append(lines, "route "+ip.String()+" "+route(t))
+	}
+	ips := make([]netip.Addr, 0, len(byIP))
+	for ip := range byIP {
+		ips = append(ips, ip)
+	}
+	slices.SortFunc(ips, netip.Addr.Compare)
+	results := map[string]bool{}
+	for _, ip := range ips[:min(len(ips), routeProbeCap)] {
+		results[route(byIP[ip])] = true
+	}
+	var lines []string
+	for r := range results {
+		lines = append(lines, "route "+r)
 	}
 	slices.Sort(lines)
 	return ifaceFingerprint() + "\n" + strings.Join(lines, "\n")
