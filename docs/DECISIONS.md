@@ -3183,22 +3183,28 @@ and a daemon restart ended about a dozen waits at once. Claude Code's Monitor
 tool wakes the session once per stdout line of a command that keeps running,
 which the one-shot `a2p2 wait` could not use (`--watch` needed an adapter).
 
-Changes to `a2p2 wait`, all on the CLI side except `not_first` and the optional `oldest`:
+Changes to `a2p2 wait`, all on the CLI side except `not_first`, `snapshot` and the optional `oldest`:
 
 - `--print` prints the unread messages as `inbox --peek` does (honoring
   `--json`, `--room`, `--from`, `--first`, `--not-first`) with the same
   versioned `a2p2 seen` command on stderr. It marks nothing seen. The wait mark is committed
   as for any wait, so a re-armed wait does not report the same mail again.
 - `--settle S` (0 to 300): after the first mail the CLI holds that report
-  uncommitted and peeks (an unmarked read of the same filters) about every
-  min(1 s, S/4), building a digest of the unread `key@version` pairs. It stops
+  uncommitted and peeks about every min(1 s, S/4) with a `snapshot` read
+  (feature `inbox_snapshot`: an unread listing that records no shown receipt,
+  because an ordinary inbox read does, and the sender could then withdraw text
+  the reader never saw; refused with wait_mark, level, thread and budgets), building a digest of the unread `key@version` pairs. It stops
   when the digest has been unchanged for S seconds, or 100 ms before the
   round's deadline, so mail arriving in the last moments joins the burst. The
   digest is the whole unread set, so an older message that arrives late counts
   too, and mail confirmed meanwhile changes it. One more plain marked read then
   gives count, newest and oldest; if it is empty nothing is printed, and its
   report is committed only after the line is written (D118): a failed write
-  or a kill leaves the burst to the next wait. No daemon change is needed.
+  or a kill leaves the burst to the next wait. A stalled peek is abandoned at
+  the round deadline less 100 ms and the final read still runs; a one-shot wait
+  retries a failed peek within the round. Known limit: the digest covers the
+  first 200 entries, so an edit beyond that page is seen only by the final
+  read, which costs at most one extra wake for a backlog over 200.
 - The wake line and `--json` carry the age of the oldest unreported matching
   message (`oldest 2d 3h`), from the new optional `oldest` field of the
   `inbox_mark` answer (creation time of the oldest counted message).

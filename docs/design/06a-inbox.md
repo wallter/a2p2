@@ -209,7 +209,7 @@ allows up to two minutes of retries. Other refusals end the wait.
 
 **Waking once per burst (D160).** `a2p2 wait` is a CLI loop over the marked
 wait of D118. `--settle S` holds the first report uncommitted and peeks
-(an unmarked read of the same filters) about every second, comparing a digest
+(a `snapshot` read: the unread listing without shown receipts) about every second, comparing a digest
 of the unread key and version pairs; when it has not changed for S seconds, or
 the round's deadline is near, it takes the plain report for count, newest and
 oldest and commits it after the line is written, so a
