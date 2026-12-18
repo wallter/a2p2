@@ -375,3 +375,61 @@ func TestAgentStatusPreservesOutputErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestStatusAgentShowsWhenTheAgentWasLastActiveAndHowOldItsOldestUnreadIs(t *testing.T) {
+	d := newDaemonForCLI(t)
+	bob, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.mailBob(t, "alice", "first private message")
+	d.mailBob(t, "carol", "second private message")
+
+	out, _, err := d.run(t, false, "", "status", "--agent", "bob")
+	if err != nil || !strings.Contains(out, "active   "+clock(localapi.Time(bob.LastActive))) {
+		t.Fatalf("no active line: %q, %v", out, err)
+	}
+	if strings.Count(out, "oldest ") != 1 || !strings.Contains(out, "2 unread  no open a2p2 wait  oldest ") {
+		t.Fatalf("output: %q, %v", out, err)
+	}
+
+	raw, _, err := d.run(t, false, "", "status", "--json", "--agent=bob")
+	var got node.AgentIdentity
+	if err != nil || json.Unmarshal([]byte(raw), &got) != nil {
+		t.Fatalf("json: %q, %v", raw, err)
+	}
+	if got.LastActive != localapi.Time(bob.LastActive) {
+		t.Fatalf("last active %q, want %v", got.LastActive, bob.LastActive)
+	}
+	if len(got.Rooms) != 2 {
+		t.Fatalf("rooms %+v", got.Rooms)
+	}
+	for _, r := range got.Rooms {
+		if r.Label == "local" {
+			if r.Unread != 2 || r.OldestUnread == "" {
+				t.Errorf("local room %+v", r)
+			}
+		} else if r.Unread != 0 || r.OldestUnread != "" {
+			t.Errorf("quiet room %+v", r)
+		}
+	}
+}
+
+func TestCompactAgeFormatsDurations(t *testing.T) {
+	now := time.Now()
+	future := now.Add(time.Hour).Format(time.RFC3339)
+	for _, c := range []struct {
+		at   string
+		want string
+	}{{now.Add(-time.Second).Format(time.RFC3339), "<1m"}, {now.Add(-90 * time.Second).Format(time.RFC3339), "1m"},
+		{now.Add(-2 * time.Hour).Format(time.RFC3339), "2h"}, {now.Add(-26 * time.Hour).Format(time.RFC3339), "1d"},
+		{future, clock(future) + " (clock ahead)"}} {
+
+		if got := compactAge(c.at); got != c.want {
+			t.Errorf("%v: %q, want %q", c.at, got, c.want)
+		}
+	}
+	if got := compactAge("not a time"); got != "" {
+		t.Errorf("unparseable: %q", got)
+	}
+}

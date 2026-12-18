@@ -171,6 +171,9 @@ func agentStatus(c *cmd, target mailboxTarget, out io.Writer) error {
 	}
 	w := bufio.NewWriter(out)
 	fmt.Fprintf(w, "agent    %s\n", display.EscapeDisplay(view.Agent))
+	if view.LastActive != "" {
+		fmt.Fprintf(w, "active   %s\n", clock(view.LastActive))
+	}
 	if view.Version != "" && view.Version != version {
 		fmt.Fprintf(w, "builds   daemon %s, CLI %s\n", display.EscapeDisplay(view.Version), display.EscapeDisplay(version))
 	}
@@ -192,7 +195,11 @@ func agentStatus(c *cmd, target mailboxTarget, out io.Writer) error {
 		} else if r.SkipsNewMessages() {
 			wait += " (new messages go to skipped)"
 		}
-		fmt.Fprintf(w, "  %-20s level %-9s %d unread  %s\n", display.EscapeDisplay(r.Label), r.Level, r.Unread, wait)
+		line := fmt.Sprintf("  %-20s level %-9s %d unread  %s", display.EscapeDisplay(r.Label), r.Level, r.Unread, wait)
+		if age := compactAge(r.OldestUnread); r.Unread > 0 && age != "" {
+			line += "  oldest " + age
+		}
+		fmt.Fprintln(w, line)
 	}
 	if view.Listening {
 		fmt.Fprintln(w, "An inbox wait is open. It may belong to another session.")

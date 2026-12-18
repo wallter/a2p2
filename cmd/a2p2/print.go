@@ -183,6 +183,26 @@ func sizeText(n int64) string {
 	return fmt.Sprintf("%.1f %s (%d bytes)", v, units[u], n)
 }
 
+func compactAge(t string) string {
+	tm, err := time.Parse(time.RFC3339, t)
+	if err != nil {
+		return ""
+	}
+	d := time.Since(tm)
+	switch {
+	case d < 0:
+		return clock(t) + " (clock ahead)"
+	case d < time.Minute:
+		return "<1m"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh", int(d.Hours()))
+	default:
+		return fmt.Sprintf("%dd", int(d.Hours()/24))
+	}
+}
+
 func newJSONEncoder(w io.Writer) *json.Encoder { return core.NewJSONEncoder(w) }
 
 func writeJSON(w io.Writer, v any) error {

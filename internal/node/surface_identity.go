@@ -2,28 +2,31 @@ package node
 
 import (
 	"context"
+	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
 )
 
 type AgentIdentity struct {
-	Agent     string         `json:"agent"`
-	Node      string         `json:"node"`
-	Name      string         `json:"name"`
-	Human     string         `json:"human"`
-	Local     string         `json:"local"`
-	IDShared  bool           `json:"id_shared,omitempty"`
-	Listening bool           `json:"listening,omitempty"`
-	Rooms     []IdentityRoom `json:"rooms"`
+	Agent      string         `json:"agent"`
+	Node       string         `json:"node"`
+	Name       string         `json:"name"`
+	Human      string         `json:"human"`
+	Local      string         `json:"local"`
+	IDShared   bool           `json:"id_shared,omitempty"`
+	Listening  bool           `json:"listening,omitempty"`
+	LastActive string         `json:"last_active,omitempty"`
+	Rooms      []IdentityRoom `json:"rooms"`
 }
 
 type IdentityRoom struct {
-	ID     string `json:"id"`
-	Label  string `json:"label"`
-	Level  string `json:"level"`
-	Unread int    `json:"unread"`
-	Wait   string `json:"wait,omitempty"`
+	ID           string `json:"id"`
+	Label        string `json:"label"`
+	Level        string `json:"level"`
+	Unread       int    `json:"unread"`
+	Wait         string `json:"wait,omitempty"`
+	OldestUnread string `json:"oldest_unread,omitempty"`
 }
 
 func (a AgentIdentity) HasMarkedWait() bool {
@@ -87,12 +90,24 @@ func (s *Surface) Identity(ctx context.Context, agent string) (AgentIdentity, er
 	out := AgentIdentity{Agent: ids.agent(label, s.m.ID), Node: s.m.ID, Name: s.name, Human: ids.agent(HumanLabel, s.m.ID),
 		Local: s.local, IDShared: ids.shared[s.m.ID],
 		Rooms: make([]IdentityRoom, 0, len(rs))}
+	a, found, err := s.m.st.AgentByID(ctx, s.agentID(label, s.m.ID))
+	if err != nil {
+		return AgentIdentity{}, err
+	}
+	if found && !a.LastActive.IsZero() {
+		out.LastActive = a.LastActive.UTC().Format(timeFormat)
+	}
 	for _, r := range rs {
-		count, level, err := s.m.summarizeInbox(ctx, r.ID, label, nil)
+		var oldest time.Time
+		count, level, err := s.m.summarizeInbox(ctx, r.ID, label, nil, &oldest)
 		if err != nil {
 			return AgentIdentity{}, s.notRegistered(label, err)
 		}
-		out.Rooms = append(out.Rooms, IdentityRoom{ID: r.ID, Label: r.Label, Level: level, Unread: count})
+		room := IdentityRoom{ID: r.ID, Label: r.Label, Level: level, Unread: count}
+		if count > 0 && !oldest.IsZero() {
+			room.OldestUnread = oldest.UTC().Format(timeFormat)
+		}
+		out.Rooms = append(out.Rooms, room)
 	}
 	out.Listening = s.board.waitSnapshot(label, out.Rooms)
 	return out, nil
@@ -116,7 +131,14 @@ func (b *AgentBoard) waitSnapshot(label string, rooms []IdentityRoom) bool {
 	return true
 }
 
-func (m *Machine) summarizeInbox(ctx context.Context, room, agent string, visit func(Entry)) (count int, level string, err error) {
+func (m *Machine) summarizeInbox(ctx context.Context, room, agent string, visit func(Entry), oldest *time.Time) (count int, level string, err error) {
+	oldestAt := time.Time{}
+	keep := func(t time.Time) {
+		if oldest == nil || t.IsZero() || (!oldestAt.IsZero() && !t.Before(oldestAt)) {
+			return
+		}
+		oldestAt = t
+	}
 	err = m.readView(ctx, room, func(v *roomView) error {
 		g, err := v.inboxAgent(agent, "", (*roomView).loadMembers)
 		if err != nil {
@@ -124,6 +146,7 @@ func (m *Machine) summarizeInbox(ctx context.Context, room, agent string, visit 
 		}
 		level = g.level
 		_, _, err = v.walk(g, agent, func(i inboxItem) error {
+			keep(i.h.f.Created)
 			if visit != nil {
 				e, err := v.header(i)
 				if err != nil {
@@ -138,11 +161,15 @@ func (m *Machine) summarizeInbox(ctx context.Context, room, agent string, visit 
 			return err
 		}
 		return v.requestEntries(agent, func(e Entry) {
+			keep(e.Created)
 			if visit != nil {
 				visit(e)
 			}
 			count++
 		})
 	})
+	if oldest != nil {
+		*oldest = oldestAt
+	}
 	return
 }

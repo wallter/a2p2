@@ -2,11 +2,14 @@ package node
 
 import (
 	"context"
+	"encoding/json"
 	"github.com/wallter/a2p2/internal/display"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/store"
 )
 
 func sharedRoom(t *testing.T, label string) (other, victim *lnode, s *Surface, room, agent string) {
@@ -430,4 +433,101 @@ func TestIdentityReportsWidestOpenWaitPerRoom(t *testing.T) {
 	check(true, "", "")
 	plain()
 	check(false, "", "")
+}
+
+func TestIdentityReportsTheOldestUnreadMessageAndTheStoredLastActive(t *testing.T) {
+	ctx := context.Background()
+	base := time.Date(2026, 4, 1, 9, 0, 0, 0, time.UTC)
+	e := newSurf(t)
+	now := base
+	e.now = func() time.Time { return now }
+	e.restart()
+	alice := e.agent("alice")
+	bob := e.agent("bob")
+	now = base.Add(time.Minute)
+	e.send(SendInput{Agent: alice, Text: "first"})
+	now = base.Add(9 * time.Minute)
+	e.send(SendInput{Agent: alice, Text: "second"})
+
+	oldestOf := func(who AgentIdentity) string {
+		t.Helper()
+		if len(who.Rooms) != 1 {
+			t.Fatalf("rooms %+v", who.Rooms)
+		}
+		return who.Rooms[0].OldestUnread
+	}
+	who, err := e.s.IdentityByLabel(ctx, "bob")
+	if err != nil || who.Agent != bob || who.Rooms[0].Unread != 2 {
+		t.Fatalf("identity: %+v %v", who, err)
+	}
+	if got, want := oldestOf(who), base.Add(time.Minute).Format(timeFormat); got != want {
+		t.Fatalf("oldest unread %q, want %q", got, want)
+	}
+	stored, found, err := e.st.AgentByID(ctx, e.s.agentID("bob", e.s.m.ID))
+	if err != nil || !found || stored.LastActive.IsZero() {
+		t.Fatalf("stored agent %+v %v %v", stored, found, err)
+	}
+	if got, want := who.LastActive, stored.LastActive.UTC().Format(timeFormat); got != want {
+		t.Fatalf("last active %q, want %q", got, want)
+	}
+	if again, err := e.s.IdentityByLabel(ctx, "bob"); err != nil || again.LastActive != who.LastActive {
+		t.Fatalf("a read moved last active: %+v %v", again, err)
+	}
+	if after, _, err := e.st.AgentByID(ctx, e.s.agentID("bob", e.s.m.ID)); err != nil || !after.LastActive.Equal(stored.LastActive) {
+		t.Fatalf("a read moved the stored last active to %v: %v", after.LastActive, err)
+	}
+
+	now = base.Add(30 * time.Minute)
+	carol := e.agent("carol")
+	c, found, err := e.st.AgentByID(ctx, e.s.agentID("carol", e.s.m.ID))
+	if err != nil || !found || c.LastActive.IsZero() {
+		t.Fatalf("carol stored %+v %v %v", c, found, err)
+	}
+	if cw, err := e.s.IdentityByLabel(ctx, "carol"); err != nil || cw.Agent != carol || cw.LastActive != c.LastActive.UTC().Format(timeFormat) {
+		t.Fatalf("carol identity %+v %v", cw, err)
+	}
+
+	e.read(bob)
+	if read, err := e.s.IdentityByLabel(ctx, "bob"); err != nil || read.Rooms[0].Unread != 0 || oldestOf(read) != "" {
+		t.Fatalf("after reading: %+v %v", read, err)
+	}
+	now = base.Add(2 * time.Hour)
+	e.send(SendInput{Agent: alice, Text: "third"})
+	if again, err := e.s.IdentityByLabel(ctx, "bob"); err != nil || again.Rooms[0].Unread != 1 ||
+		oldestOf(again) != base.Add(2*time.Hour).Format(timeFormat) {
+		t.Fatalf("one new message: %+v %v", again, err)
+	}
+
+	e.read(bob)
+	decidedAt := base.Add(3 * time.Hour)
+	qID := "q_" + strings.Repeat("a", 32)
+	draft, err := json.Marshal(store.SendDraft{Agent: "bob", Text: "file"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.CreateSendRequest(ctx, store.Request{
+		ID: qID, Kind: store.RequestSendFiles, Room: e.s.local,
+		State: store.RequestPending, Draft: string(draft), Created: decidedAt.Add(-time.Minute),
+	}, nil, MaxPendingRequests); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.DecideSend(ctx, qID, store.RequestDeclined, "declined", decidedAt); err != nil {
+		t.Fatal(err)
+	}
+	now = base.Add(4 * time.Hour)
+	e.send(SendInput{Agent: alice, Text: "fourth"})
+	withDec, err := e.s.IdentityByLabel(ctx, "bob")
+	if err != nil || withDec.Rooms[0].Unread != 2 || oldestOf(withDec) != decidedAt.Format(timeFormat) {
+		t.Fatalf("older file decline should set oldest_unread: %+v %v", withDec, err)
+	}
+	if _, err := e.s.Inbox(ctx, bob, e.s.local, InboxOpts{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.Seen(ctx, bob, []store.Read{{Key: qID}}); err != nil {
+		t.Fatal(err)
+	}
+	afterDec, err := e.s.IdentityByLabel(ctx, "bob")
+	if err != nil || afterDec.Rooms[0].Unread != 1 || oldestOf(afterDec) != base.Add(4*time.Hour).Format(timeFormat) {
+		t.Fatalf("after confirming decision, oldest_unread should advance to message: %+v %v", afterDec, err)
+	}
 }

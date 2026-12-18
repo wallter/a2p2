@@ -227,7 +227,11 @@ The activity tracker sees no acting agent. Only lookup errors can
 indicate an absent daemon. A failed write of the resulting JSON or text
 reports the output error directly.
 The daemon looks up the registered mailbox and returns the same view
-as for the agent itself, including its resolved ID. An older daemon
+as for the agent itself, including its resolved ID, its stored `last_active`
+timestamp (omitted when zero, and never updated by label inspection), and each
+room's `oldest_unread` timestamp (the earliest creation time of unread messages
+or decision time of unconfirmed file-send outcomes in that room, omitted when
+unread is zero). An older daemon
 may reject the call. The CLI never falls back to registering the label.
 
 For `--listening` (D136), the CLI uses the same two-second, no-start
