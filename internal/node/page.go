@@ -41,6 +41,8 @@ type InboxOpts struct {
 
 	Mark bool
 
+	Snapshot bool
+
 	SignalOnly bool
 
 	Group time.Duration

@@ -142,23 +142,18 @@ func (c *cmd) noMail(o wakeOpts, label string) error {
 }
 
 func (c *cmd) settleBurst(o wakeOpts, g *versionGuard, q localapi.InboxReq, ride waitRide, me string, deadline time.Time, b burst) (burst, error) {
-	by := deadline
-	if floor := time.Now().Add(waitFinalTry); by.Before(floor) {
-		by = floor
-	}
-	outer := c.ctx
-	var cancel context.CancelFunc
-	c.ctx, cancel = context.WithDeadline(outer, by)
-	defer func() { c.ctx = outer; cancel() }()
-	peek := localapi.InboxReq{Agent: me, Room: q.Room, From: q.From, First: q.First, NotFirst: q.NotFirst, Limit: node.MaxInboxLimit}
-	digest, err := c.unreadDigest(g, peek, ride)
-	if err != nil {
+	peek := localapi.InboxReq{Agent: me, Room: q.Room, From: q.From, First: q.First, NotFirst: q.NotFirst, Limit: node.MaxInboxLimit, Snapshot: true}
+	peekBy := deadline.Add(-settleReserve)
+	peekCtx, cancel := context.WithDeadline(c.ctx, peekBy)
+	defer cancel()
+	digest, err := c.unreadDigest(peekCtx, o, g, peek, ride, peekBy)
+	if err != nil && !c.peekCutOff(peekCtx) {
 		return b, err
 	}
 	changed := time.Now()
 	every := min(settlePollMax, o.settle/4)
-	for time.Since(changed) < o.settle {
-		pause := min(every, o.settle-time.Since(changed), time.Until(deadline)-settleReserve)
+	for err == nil && time.Since(changed) < o.settle {
+		pause := min(every, o.settle-time.Since(changed), time.Until(peekBy))
 		if pause <= 0 {
 			break
 		}
@@ -167,14 +162,25 @@ func (c *cmd) settleBurst(o wakeOpts, g *versionGuard, q localapi.InboxReq, ride
 			return b, c.ctx.Err()
 		case <-time.After(pause):
 		}
-		next, err := c.unreadDigest(g, peek, ride)
-		if err != nil {
-			return b, err
+		var next string
+		if next, err = c.unreadDigest(peekCtx, o, g, peek, ride, peekBy); err != nil {
+			if !c.peekCutOff(peekCtx) {
+				return b, err
+			}
+			break
 		}
 		if next != digest {
 			digest, changed = next, time.Now()
 		}
 	}
+	by := deadline
+	if floor := time.Now().Add(waitFinalTry); by.Before(floor) {
+		by = floor
+	}
+	outer := c.ctx
+	var stop context.CancelFunc
+	c.ctx, stop = context.WithDeadline(outer, by)
+	defer func() { c.ctx = outer; stop() }()
 	_, fin, err := readInboxRide(c.ctx, g, q, 0, ride)
 	if err != nil {
 		return b, c.rideError(err)
@@ -185,11 +191,33 @@ func (c *cmd) settleBurst(o wakeOpts, g *versionGuard, q localapi.InboxReq, ride
 	return burst{unread: fin.Unread, newest: *fin.Newest, oldest: fin.Oldest, mark: fin.Mark}, nil
 }
 
-func (c *cmd) unreadDigest(g *versionGuard, peek localapi.InboxReq, ride waitRide) (string, error) {
-	if err := g.check(c.ctx); err != nil {
+func (c *cmd) peekCutOff(peekCtx context.Context) bool {
+	return peekCtx.Err() != nil && c.ctx.Err() == nil
+}
+
+func (c *cmd) unreadDigest(ctx context.Context, o wakeOpts, g *versionGuard, peek localapi.InboxReq, ride waitRide, until time.Time) (string, error) {
+	for {
+		digest, err := c.peekOnce(ctx, g, peek, ride)
+		if err == nil || o.watch || ctx.Err() != nil || localapi.RefusalOf(err).Code != node.ErrorUnavailable || errors.Is(err, errDaemonUpgraded) {
+			return digest, err
+		}
+		wait := min(waitRetry, time.Until(until))
+		if wait <= 0 {
+			return "", err
+		}
+		select {
+		case <-ctx.Done():
+			return "", err
+		case <-time.After(wait):
+		}
+	}
+}
+
+func (c *cmd) peekOnce(ctx context.Context, g *versionGuard, peek localapi.InboxReq, ride waitRide) (string, error) {
+	if err := g.check(ctx); err != nil {
 		return "", err
 	}
-	_, res, err := readInboxRide(c.ctx, g, peek, 0, ride)
+	_, res, err := readInboxRide(ctx, g, peek, 0, ride)
 	if err != nil {
 		return "", c.rideError(err)
 	}

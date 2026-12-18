@@ -74,6 +74,7 @@ func waitCmd(c *cmd, args []string) error {
 	delivery := wakeDelivery{path: adapter}
 	once := func() error { return waitOnce(c, q, waitFor, &delivery) }
 	if *watch {
+		delivery.watching = true
 		ctx, stop := signal.NotifyContext(c.ctx, syscall.SIGHUP)
 		defer stop()
 		c.ctx = ctx
@@ -136,6 +137,9 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, delivery *wake
 	}
 	delivery.guard.cl = cl
 	if err := delivery.guard.check(c.ctx); err != nil {
+		if delivery.watching && !errors.Is(err, errDaemonUpgraded) {
+			return errors.New(err.Error())
+		}
 		return err
 	}
 	me := registration.ID

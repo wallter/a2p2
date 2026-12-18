@@ -5,6 +5,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -34,5 +35,42 @@ func TestAnAdapterNeverRunsWhileTheReplacementDaemonsVersionCannotBeVerified(t *
 	}
 	if _, err := os.Stat(marker); err == nil {
 		t.Fatal("the adapter ran after an upgrade")
+	}
+}
+
+func TestOneFailedVersionProbeBeforeDeliveryDoesNotEndAnAdapterWatch(t *testing.T) {
+	d, f := newFlakyDaemon(t)
+	registerBob(t, d)
+	marker := filepath.Join(t.TempDir(), "ran")
+	adapter := wakeAdapter(t, `echo ran >> "`+marker+`"`)
+	r, cancel := d.watching(t, "--notify-to", adapter, "--wait", "30")
+	d.untilListening(t, "bob")
+	f.failVersion.Store(1)
+	d.mailBob(t, "alice", "first")
+	runs := func() int {
+		b, _ := os.ReadFile(marker)
+		return len(strings.Fields(string(b)))
+	}
+	for i := 0; i < 400 && runs() < 1; i++ {
+		time.Sleep(25 * time.Millisecond)
+	}
+	if runs() != 1 {
+		t.Fatalf("first delivery: %d", runs())
+	}
+	time.Sleep(3 * time.Second)
+	select {
+	case <-r.done:
+		t.Fatalf("the watch ended on one failed probe: %v", r.err)
+	default:
+	}
+	d.untilListening(t, "bob")
+	d.mailBob(t, "alice", "second")
+	for i := 0; i < 600 && runs() < 2; i++ {
+		time.Sleep(25 * time.Millisecond)
+	}
+	cancel()
+	r.finished(t)
+	if runs() != 2 {
+		t.Fatalf("deliveries: %d", runs())
 	}
 }

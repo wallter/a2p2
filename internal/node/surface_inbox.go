@@ -318,7 +318,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 			if err == nil {
 				v, err = s.pageOf(ctx, o, v, limit, set != nil)
 			}
-			if err == nil && watch == nil {
+			if err == nil && watch == nil && !o.Snapshot {
 				err = s.showed(ctx, label, withoutRequests(v.Entries), true)
 			}
 			if err == nil && watch != nil {

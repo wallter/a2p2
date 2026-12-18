@@ -146,6 +146,8 @@ type (
 
 		WaitMark bool `json:"wait_mark,omitempty"`
 
+		Snapshot bool `json:"snapshot,omitempty"`
+
 		SignalOnly bool  `json:"signal_only,omitempty"`
 		GroupMS    int64 `json:"group_ms,omitempty"`
 	}
@@ -728,7 +730,7 @@ type (
 )
 
 func (r InboxReq) Filtered() bool {
-	return r.After != "" || len(r.From) > 0 || len(r.First) > 0 || len(r.NotFirst) > 0 || r.Thread != "" || r.ThreadAfter != "" || r.OtherAfter != "" || r.WaitMark
+	return r.After != "" || len(r.From) > 0 || len(r.First) > 0 || len(r.NotFirst) > 0 || r.Snapshot || r.Thread != "" || r.ThreadAfter != "" || r.OtherAfter != "" || r.WaitMark
 }
 
 func (r InboxReq) InboxRoute() string {

@@ -84,6 +84,7 @@ type wakeDelivery struct {
 	groupWake    bool
 	groupUntil   time.Time
 	guard        versionGuard
+	watching     bool
 }
 
 func (d *wakeDelivery) idleStart() time.Time {

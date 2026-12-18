@@ -427,6 +427,10 @@ type flakyDaemon struct {
 	versionDown atomic.Bool
 	version     atomic.Value
 	failPeeks   atomic.Bool
+	failPeekN   atomic.Int32
+	stallPeekAt atomic.Int32
+	peeks       atomic.Int32
+	failVersion atomic.Int32
 	stallFinal  atomic.Bool
 }
 
@@ -434,16 +438,31 @@ func (f *flakyDaemon) wrap(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == localapi.VersionPath:
-			if f.versionDown.Load() {
+			if f.versionDown.Load() || f.failVersion.Add(-1) >= 0 {
 				http.Error(w, "down", http.StatusInternalServerError)
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
 			io.WriteString(w, `{"version":"`+f.version.Load().(string)+`","api_prefix":"/v2/"}`)
 			return
-		case r.URL.Path == localapi.Prefix+"inbox" && f.failPeeks.Load():
-			http.Error(w, `{"error":"busy","code":"unavailable","retryable":true}`, http.StatusServiceUnavailable)
-			return
+		case r.URL.Path == localapi.Prefix+"inbox" || r.URL.Path == localapi.Prefix+"inbox_wait":
+			body, _ := io.ReadAll(r.Body)
+			r.Body = io.NopCloser(strings.NewReader(string(body)))
+			var q localapi.InboxReq
+			if json.Unmarshal(body, &q) == nil && q.Snapshot {
+				n := f.peeks.Add(1)
+				if f.failPeeks.Load() || f.failPeekN.Add(-1) >= 0 {
+					http.Error(w, `{"error":"busy","code":"unavailable","retryable":true}`, http.StatusServiceUnavailable)
+					return
+				}
+				if at := f.stallPeekAt.Load(); at > 0 && n >= at {
+					select {
+					case <-r.Context().Done():
+					case <-time.After(30 * time.Second):
+					}
+					return
+				}
+			}
 		case r.URL.Path == localapi.Prefix+"inbox_mark" && f.stallFinal.Load():
 			body, _ := io.ReadAll(r.Body)
 			var q localapi.InboxReq
@@ -577,5 +596,75 @@ func TestEachNewMessageRestartsTheQuietWindow(t *testing.T) {
 	r.finished(t)
 	if r.err != nil || !strings.Contains(r.out, "3 unread for bob") || strings.Count(r.out, "\n") != 1 {
 		t.Fatalf("%q %v", r.out, r.err)
+	}
+}
+
+func TestAOneShotSettleRetriesOneFailedPeekAndPrintsTheWholeBurstOnce(t *testing.T) {
+	shortTurns(t, time.Second, 20*time.Millisecond, 5*time.Second)
+	d, f := newFlakyDaemon(t)
+	registerBob(t, d)
+	f.failPeekN.Store(1)
+	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "1", "--wait", "20")
+	d.untilListening(t, "bob")
+	d.mailBob(t, "alice", "one")
+	time.Sleep(400 * time.Millisecond)
+	d.mailBob(t, "alice", "two")
+	r.finished(t)
+	if r.err != nil || !strings.Contains(r.out, "2 unread for bob") || strings.Count(r.out, "\n") != 1 {
+		t.Fatalf("%q %v", r.out, r.err)
+	}
+}
+
+func TestAStalledLastPeekDoesNotCostTheFinalRead(t *testing.T) {
+	d, f := newFlakyDaemon(t)
+	registerBob(t, d)
+	f.stallPeekAt.Store(3)
+	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "60", "--wait", "3")
+	d.untilListening(t, "bob")
+	start := time.Now()
+	d.mailBob(t, "alice", "one")
+	r.finished(t)
+	if r.err != nil || !strings.Contains(r.out, "1 unread for bob") || time.Since(start) > 5*time.Second {
+		t.Fatalf("after %s: %q %v", time.Since(start), r.out, r.err)
+	}
+}
+
+func TestSettlingLeavesNoShownReceipt(t *testing.T) {
+	d := newDaemonForCLI(t)
+	bob, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.mailBob(t, "alice", "never displayed")
+	if out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--settle", "1", "--wait", "10"); err != nil || !strings.Contains(out, "1 unread for bob") {
+		t.Fatalf("%q %v", out, err)
+	}
+	var page localapi.InboxResp
+	if err := d.cl.Call(t.Context(), "inbox_wait", localapi.InboxReq{Agent: bob.ID, Snapshot: true}, &page); err != nil || len(page.Entries) != 1 {
+		t.Fatalf("%+v %v", page, err)
+	}
+	var seen localapi.SeenResp
+	entries := []localapi.SeenEntry{{Key: page.Entries[0].Key, Version: page.Entries[0].Version}}
+	if err := d.cl.Call(t.Context(), "seen", localapi.SeenReq{Agent: bob.ID, Entries: entries}, &seen); err != nil {
+		t.Fatal(err)
+	}
+	if len(seen.Results) != 1 || seen.Results[0].OK || seen.Results[0].Reason != "not_shown" {
+		t.Fatalf("a message nobody displayed counts as shown: %+v", seen)
+	}
+}
+
+func TestASnapshotReadRefusesWhatWouldMarkOrThread(t *testing.T) {
+	d := newDaemonForCLI(t)
+	bob, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []localapi.InboxReq{{Agent: bob.ID, Snapshot: true, Level: "all"}, {Agent: bob.ID, Snapshot: true, MaxBytes: 1024}, {Agent: bob.ID, Snapshot: true, Thread: "x"}} {
+		if err := d.cl.Call(t.Context(), "inbox_wait", q, nil); err == nil {
+			t.Errorf("accepted %+v", q)
+		}
+	}
+	if err := d.cl.Call(t.Context(), "inbox_mark", localapi.InboxReq{Agent: bob.ID, Snapshot: true, WaitMark: true}, nil); err == nil {
+		t.Error("accepted a marked snapshot")
 	}
 }

@@ -39,6 +39,9 @@ func (o InboxOpts) checkFilters() error {
 	if o.Level != "" && (o.Thread != "" || o.ThreadAfter != "" || o.OtherAfter != "") {
 		return userErr("level sets a level and reads: leave out thread")
 	}
+	if o.Snapshot && (o.Mark || o.Level != "" || o.Thread != "" || o.ThreadAfter != "" || o.OtherAfter != "" || o.MaxBytes != 0 || o.Ceiling != 0) {
+		return userErr("snapshot takes no wait_mark, level, thread, max_bytes or ceiling: it lists unread mail and records nothing shown")
+	}
 	if o.SignalOnly && !o.Mark {
 		return userErr("signal_only requires wait_mark")
 	}
