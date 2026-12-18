@@ -47,7 +47,10 @@ func sameSummary(a, b []StreamHeld) bool {
 
 func TestSummaryCacheEqualsAReadOfTheRoomAfterEveryKindOfWrite(t *testing.T) {
 	for seed := int64(1); seed <= 12; seed++ {
-		t.Run(fmt.Sprint(seed), func(t *testing.T) { summaryCacheSchedule(t, seed, 400) })
+		t.Run(fmt.Sprint(seed), func(t *testing.T) {
+			t.Parallel()
+			summaryCacheSchedule(t, seed, 400)
+		})
 	}
 }
 
@@ -315,7 +318,7 @@ func summaryCacheSchedule(t *testing.T, seed int64, steps int) {
 			what = "reopen"
 			s.Close()
 			var err error
-			if s, err = Open(path); err != nil {
+			if s, err = OpenTest(path); err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { s.Close() })

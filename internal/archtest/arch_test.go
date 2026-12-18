@@ -875,6 +875,293 @@ func ok(db interface{ Exec(string, ...any) }) { db.Exec("PRAGMA auto_vacuum = IN
 	}
 }
 
+func firstCallPos(fset *token.FileSet, body *ast.BlockStmt, match func(*ast.CallExpr) bool) token.Pos {
+	var first token.Pos
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch n.(type) {
+		case *ast.DeferStmt, *ast.GoStmt:
+			return false
+		}
+		ce, ok := n.(*ast.CallExpr)
+		if !ok || !match(ce) {
+			return true
+		}
+		if !first.IsValid() || ce.Pos() < first {
+			first = ce.Pos()
+		}
+		return true
+	})
+	return first
+}
+
+func callNameMatches(ce *ast.CallExpr, name string) bool {
+	switch fn := ce.Fun.(type) {
+	case *ast.Ident:
+		return fn.Name == name
+	case *ast.SelectorExpr:
+		return fn.Sel.Name == name
+	}
+	return false
+}
+
+func selectorCallMatches(ce *ast.CallExpr, pkg, fn string) bool {
+	sel, ok := ce.Fun.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != fn {
+		return false
+	}
+	id, ok := sel.X.(*ast.Ident)
+	return ok && id.Name == pkg
+}
+
+func checkStoreSyncsBlobsBeforeRows(files []parsedFile) []string {
+	type rule struct {
+		file, fn, before, after string
+		matchBefore, matchAfter func(*ast.CallExpr) bool
+	}
+	rules := []rule{
+		{"internal/store/files_send.go", "putBlob", ".Sync()", "os.Rename",
+			func(ce *ast.CallExpr) bool { return callNameMatches(ce, "Sync") },
+			func(ce *ast.CallExpr) bool { return selectorCallMatches(ce, "os", "Rename") }},
+		{"internal/store/files_send.go", "copyApproved", ".Sync()", "os.Rename",
+			func(ce *ast.CallExpr) bool { return callNameMatches(ce, "Sync") },
+			func(ce *ast.CallExpr) bool { return selectorCallMatches(ce, "os", "Rename") }},
+		{"internal/store/files_send.go", "WriteWithFiles", "syncDir", "s.tx",
+			func(ce *ast.CallExpr) bool { return callNameMatches(ce, "syncDir") },
+			func(ce *ast.CallExpr) bool { return selectorCallMatches(ce, "s", "tx") }},
+		{"internal/store/files_part.go", "CommitPart", "syncDir", "holdTx",
+			func(ce *ast.CallExpr) bool { return callNameMatches(ce, "syncDir") },
+			func(ce *ast.CallExpr) bool { return callNameMatches(ce, "holdTx") }},
+	}
+	var errs []string
+	for _, r := range rules {
+		for _, pf := range files {
+			if pf.rel != r.file {
+				continue
+			}
+			for _, decl := range pf.file.Decls {
+				fd, ok := decl.(*ast.FuncDecl)
+				if !ok || fd.Name.Name != r.fn || fd.Body == nil {
+					continue
+				}
+				pBefore := firstCallPos(pf.fset, fd.Body, r.matchBefore)
+				pAfter := firstCallPos(pf.fset, fd.Body, r.matchAfter)
+				if !pBefore.IsValid() || !pAfter.IsValid() || pBefore >= pAfter {
+					pos := pf.fset.Position(fd.Pos())
+					errs = append(errs, fmt.Sprintf(
+						"[ARCH: blob-sync-before-row] %s:%d %s must call %s before %s. Why: blob bytes must be durable before any database row references them (especially on macOS where SQLite commit does not flush drive write caches for separate files). Fix: keep %s strictly before %s.",
+						pf.rel, pos.Line, r.fn, r.before, r.after, r.before, r.after))
+				}
+			}
+		}
+	}
+	return errs
+}
+
+func TestStoreSyncsBlobsBeforeRows(t *testing.T) {
+	files := walkProdGo(t, repoRoot(t), "internal/store")
+	for _, msg := range checkStoreSyncsBlobsBeforeRows(files) {
+		t.Error(msg)
+	}
+	neg := checkStoreSyncsBlobsBeforeRows([]parsedFile{
+		parseSnippet(t, "internal/store/files_send.go", `package store
+import "os"
+type Store struct{}
+func (s *Store) putBlob(f interface{ Sync() error }) { defer f.Sync(); _ = os.Rename("a", "b") }
+func (s *Store) copyApproved(f interface{ Sync() error }) { go f.Sync(); _ = os.Rename("a", "b") }
+func (s *Store) WriteWithFiles() { s.tx(); syncDir("d") }`),
+	})
+	if len(neg) != 3 {
+		t.Fatalf("negative blob-sync check expected 3 violations, got %d: %v", len(neg), neg)
+	}
+}
+
+func hasFieldLock(node ast.Node, field string) token.Pos {
+	return hasFieldCall(node, field, "Lock")
+}
+
+func hasFieldCall(node ast.Node, field, method string) token.Pos {
+	var found token.Pos
+	ast.Inspect(node, func(n ast.Node) bool {
+		if found.IsValid() {
+			return false
+		}
+		ce, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		sel, ok := ce.Fun.(*ast.SelectorExpr)
+		if !ok || sel.Sel.Name != method {
+			return true
+		}
+		inner, ok := sel.X.(*ast.SelectorExpr)
+		if ok && inner.Sel.Name == field {
+			found = ce.Pos()
+			return false
+		}
+		return true
+	})
+	return found
+}
+
+func hasOverlapLocks(body *ast.BlockStmt) bool {
+	held := map[string]bool{}
+	deferred := map[string]bool{}
+	overlap := false
+	var walk func([]ast.Stmt)
+	walk = func(stmts []ast.Stmt) {
+		for _, st := range stmts {
+			if overlap {
+				return
+			}
+			if ds, ok := st.(*ast.DeferStmt); ok {
+				for _, field := range []string{"fileMu", "stageMu"} {
+					if hasFieldCall(ds.Call, field, "Unlock").IsValid() {
+						deferred[field] = true
+					}
+				}
+				continue
+			}
+			for _, field := range []string{"fileMu", "stageMu"} {
+				if hasFieldCall(st, field, "Unlock").IsValid() {
+					held[field] = false
+				}
+				if hasFieldCall(st, field, "Lock").IsValid() {
+					held[field] = true
+					if held["fileMu"] && held["stageMu"] {
+						overlap = true
+						return
+					}
+				}
+			}
+			ast.Inspect(st, func(n ast.Node) bool {
+				if n == st {
+					return true
+				}
+				if blk, ok := n.(*ast.BlockStmt); ok {
+					savedHeld := map[string]bool{"fileMu": held["fileMu"], "stageMu": held["stageMu"]}
+					walk(blk.List)
+					if !deferred["fileMu"] && !held["fileMu"] {
+						savedHeld["fileMu"] = false
+					}
+					if !deferred["stageMu"] && !held["stageMu"] {
+						savedHeld["stageMu"] = false
+					}
+					held = savedHeld
+					return false
+				}
+				return true
+			})
+		}
+	}
+	walk(body.List)
+	return overlap
+}
+
+func localFuncLits(body *ast.BlockStmt) map[string]*ast.FuncLit {
+	lits := map[string]*ast.FuncLit{}
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.AssignStmt:
+			for i := 0; i < len(x.Lhs) && i < len(x.Rhs); i++ {
+				id, ok1 := x.Lhs[i].(*ast.Ident)
+				fl, ok2 := x.Rhs[i].(*ast.FuncLit)
+				if ok1 && ok2 {
+					lits[id.Name] = fl
+				}
+			}
+		case *ast.ValueSpec:
+			for i := 0; i < len(x.Names) && i < len(x.Values); i++ {
+				if fl, ok := x.Values[i].(*ast.FuncLit); ok {
+					lits[x.Names[i].Name] = fl
+				}
+			}
+		}
+		return true
+	})
+	return lits
+}
+
+func checkStoreLockOrder(files []parsedFile) []string {
+	var errs []string
+	for _, pf := range files {
+		if !strings.HasPrefix(pf.rel, "internal/store/") {
+			continue
+		}
+		for _, decl := range pf.file.Decls {
+			fd, ok := decl.(*ast.FuncDecl)
+			if !ok || fd.Body == nil {
+				continue
+			}
+			if hasOverlapLocks(fd.Body) {
+				pos := pf.fset.Position(fd.Pos())
+				errs = append(errs, fmt.Sprintf(
+					"[ARCH: store-lock-order] %s:%d %s acquires both fileMu and stageMu without releasing the first. Why: INVARIANT [K4] forbids holding fileMu and stageMu together to prevent deadlocks. Fix: release the first lock before taking the second.",
+					pf.rel, pos.Line, fd.Name.Name))
+			}
+			lits := localFuncLits(fd.Body)
+			ast.Inspect(fd.Body, func(n ast.Node) bool {
+				ce, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				sel, ok := ce.Fun.(*ast.SelectorExpr)
+				if !ok || (sel.Sel.Name != "tx" && sel.Sel.Name != "View" && sel.Sel.Name != "gated") {
+					return true
+				}
+				for _, arg := range ce.Args {
+					var fl *ast.FuncLit
+					switch a := arg.(type) {
+					case *ast.FuncLit:
+						fl = a
+					case *ast.Ident:
+						fl = lits[a.Name]
+					}
+					if fl == nil {
+						continue
+					}
+					for _, lock := range []string{"fileMu", "stageMu"} {
+						if lp := hasFieldLock(fl.Body, lock); lp.IsValid() {
+							pos := pf.fset.Position(lp)
+							errs = append(errs, fmt.Sprintf(
+								"[ARCH: store-lock-order] %s:%d acquires %s inside %s closure. Why: INVARIANT [K4] requires fileMu/stageMu strictly outside DB transactions. Fix: take %s before calling %s.",
+								pf.rel, pos.Line, lock, sel.Sel.Name, lock, sel.Sel.Name))
+						}
+					}
+				}
+				return true
+			})
+		}
+	}
+	return errs
+}
+
+func TestStoreLockOrder(t *testing.T) {
+	files := walkProdGo(t, repoRoot(t), "internal/store")
+	for _, msg := range checkStoreLockOrder(files) {
+		t.Error(msg)
+	}
+	neg := checkStoreLockOrder([]parsedFile{
+		parseSnippet(t, "internal/store/bad.go", `package store
+type mu struct{ Lock, Unlock func() }
+type Store struct{ fileMu, stageMu mu }
+func (s *Store) both() { s.fileMu.Lock(); defer s.fileMu.Unlock(); s.stageMu.Lock() }
+func (s *Store) insideTx() { s.tx(func() { s.fileMu.Lock() }) }
+func (s *Store) namedCallback() { fn := func() { s.stageMu.Lock() }; s.tx(fn) }`),
+	})
+	if len(neg) != 3 {
+		t.Fatalf("negative store-lock-order check expected 3 violations, got %d: %v", len(neg), neg)
+	}
+	pos := checkStoreLockOrder([]parsedFile{
+		parseSnippet(t, "internal/store/ok.go", `package store
+type mu struct{ Lock, Unlock func() }
+type Store struct{ fileMu, stageMu mu }
+func (s *Store) sequential() { s.fileMu.Lock(); s.fileMu.Unlock(); s.stageMu.Lock(); s.stageMu.Unlock() }`),
+	})
+	if len(pos) != 0 {
+		t.Fatalf("positive sequential store-lock-order check expected 0 violations, got %d: %v", len(pos), pos)
+	}
+}
+
 func hasFlagIdent(expr ast.Expr, names ...string) bool {
 	found := false
 	ast.Inspect(expr, func(n ast.Node) bool {

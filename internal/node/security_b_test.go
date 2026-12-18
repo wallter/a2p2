@@ -572,3 +572,42 @@ func TestAListenerOfSixtyFourMembersOnALANKeepsAndListsEveryMembersAddress(t *te
 		t.Fatalf("%d of 64 members listed", len(ps))
 	}
 }
+
+func TestGivenAddressesStayInMemoryAcrossRestart(t *testing.T) {
+	ctx := context.Background()
+	dbPath := t.TempDir() + "/a2p2.db"
+	st, err := store.OpenTest(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := LoadAddrBook(ctx, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Learn(wNode, []string{"127.0.0.1:7423"}, bookT0)
+	if given, why := b.Rule(wNode, "127.0.0.1:7423"); !given || why != "" {
+		t.Fatalf("before restart: given=%v why=%q", given, why)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	st2, err := store.OpenTest(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st2.Close()
+	b2, err := LoadAddrBook(ctx, st2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(b2.Addrs(wNode), "127.0.0.1:7423") {
+		t.Fatalf("after restart: address vanished from book: %v", b2.Addrs(wNode))
+	}
+	given, why := b2.Rule(wNode, "127.0.0.1:7423")
+	if given || why == "" {
+		t.Fatalf("after restart: given=%v why=%q, want in-memory only", given, why)
+	}
+	if _, err := DialTargets(ctx, "127.0.0.1:7423", given, nil); !errors.Is(err, ErrAddrRefused) {
+		t.Fatalf("DialTargets after restart: %v", err)
+	}
+}

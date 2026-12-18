@@ -108,6 +108,28 @@ func TestReaderAwayThirtyOneDaysGetsExpiredNoticesThroughRelayThenContinues(t *t
 	checkStubs()
 }
 
+func TestRemovedMachinesRecordPulledFromThirdMachineIsAcceptedAndMarked(t *testing.T) {
+	a, relay, net, room := pairWithHistory(t)
+	c := newPNode(t, net, "c", newLNode(t, "c", a.clock))
+	a.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "c", History: true})
+	c.pin(room, a.lnode)
+	c.mustPull(room, a, PullOpts{})
+	relay.mustPull(room, a, PullOpts{})
+	a.register("alice")
+	c.register("charlie")
+
+	msgID := c.send(room, "charlie", "before removal")
+	relay.mustPull(room, c, PullOpts{})
+	a.change(room, Change{Kind: core.EntryRemove, Target: c.id})
+	relay.mustPull(room, a, PullOpts{})
+	a.mustPull(room, relay, PullOpts{})
+
+	es := a.inbox(room, "alice")
+	if len(es) != 1 || es[0].ID != msgID || !es[0].AuthorRemoved || es[0].Text != "before removal" {
+		t.Fatalf("removed author's relayed record = %+v", es)
+	}
+}
+
 func TestRelayCarriesAMessageAndItsHandledReportBetweenAnAuthorAndAReaderNeverAwakeTogether(t *testing.T) {
 	h := runPull(t, threeFounders(), nil,
 		sleep("Q"),

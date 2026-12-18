@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -144,5 +145,59 @@ func TestACopyIsNeverWrittenThroughALinkInTheFilesDirectory(t *testing.T) {
 				return nil
 			})
 		})
+	}
+}
+
+func TestBlobRowsAreNotCommittedIfDirectorySyncFails(t *testing.T) {
+	s, _ := openDurableTest(t)
+	ctx := context.Background()
+	tf := newTestFiles(t, s, 1, "", "sync fails")
+	p, err := s.ReservePart(ctx, testRoom, tf.msg.ID(), tf.sha, int64(len(tf.data)), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := s.OpenPart(p, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Write(tf.data); err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PartHave(ctx, p, int64(len(tf.data))); err != nil {
+		t.Fatal(err)
+	}
+	blobDir := s.abs("blobs/" + testRoom)
+	var fired atomic.Bool
+	syncDirFails = func(dir string) bool {
+		if dir == blobDir {
+			fired.Store(true)
+			return true
+		}
+		return false
+	}
+	defer func() { syncDirFails = nil }()
+	if err := s.CommitPart(ctx, p, HowReceived, nil, t0, nil); err == nil {
+		t.Fatal("CommitPart succeeded despite blob directory sync failure")
+	}
+	if !fired.Load() {
+		t.Fatal("syncDirFails hook did not fire for blob directory")
+	}
+	var nf, nfor int
+	if err := s.db.QueryRow(`SELECT count(*) FROM files WHERE room = ? AND sha256 = ?`, testRoom, tf.sha).Scan(&nf); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.db.QueryRow(`SELECT count(*) FROM file_for WHERE room = ? AND sha256 = ?`, testRoom, tf.sha).Scan(&nfor); err != nil {
+		t.Fatal(err)
+	}
+	if nf != 0 || nfor != 0 {
+		t.Fatalf("committed rows after failed directory sync: files=%d file_for=%d", nf, nfor)
 	}
 }

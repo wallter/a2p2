@@ -412,6 +412,44 @@ func TestTextThatExpiredBeforeItWasShownIsAnExpiredNoticeEvenAfterTheClockGoesBa
 	wantKinds(t, r.inbox("dave"), "expired:", "expired:")
 }
 
+func TestPruningPreservesReadMarksAndNeverReopensReadMail(t *testing.T) {
+	r := newRig(t)
+	m := r.send("alice", Draft{Text: "read before expiry"})
+	es := r.inbox("bob")
+	wantKinds(t, es, "message:read before expiry")
+	r.seen("bob", es)
+	wantKinds(t, r.inbox("bob"))
+
+	checkRead := func(when string) {
+		t.Helper()
+		var ok bool
+		if err := r.st.View(context.Background(), func(rd *store.Reader) error {
+			var err error
+			_, ok, err = rd.Read("bob", mRoom, m)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if !ok {
+			t.Fatalf("%s: read mark for %s was deleted", when, m)
+		}
+	}
+	checkRead("before prune")
+
+	r.now = r.now.Add(store.Retention + time.Hour)
+	if err := r.m.Prune(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if h := r.record(m); h.Reason != store.ReasonExpired || h.Record.Body() != nil {
+		t.Fatalf("expected pruned expired stub, got reason=%s body=%v", h.Reason, h.Record.Body() != nil)
+	}
+	checkRead("after prune")
+	wantKinds(t, r.inbox("bob"))
+	r.restart()
+	checkRead("after restart")
+	wantKinds(t, r.inbox("bob"))
+}
+
 func TestCrashBetweenShowAndSeenShowsTheEntriesAgain(t *testing.T) {
 	r := newRig(t)
 	r.send("alice", Draft{Text: "one"})

@@ -75,6 +75,29 @@ func TestAFreshHomeIsAtTheBaselineAndReopens(t *testing.T) {
 	}
 }
 
+func TestOpenEnablesFullSyncAndOpenTestDisablesIt(t *testing.T) {
+	p1 := filepath.Join(t.TempDir(), "durable.db")
+	s1, err := Open(p1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s1.Close()
+	var sync1 int
+	if err := s1.db.QueryRow(`PRAGMA synchronous`).Scan(&sync1); err != nil || sync1 != 2 {
+		t.Fatalf("Open PRAGMA synchronous = %d (%v), want 2 (FULL)", sync1, err)
+	}
+	p2 := filepath.Join(t.TempDir(), "fast.db")
+	s2, err := OpenTest(p2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s2.Close()
+	var sync2 int
+	if err := s2.db.QueryRow(`PRAGMA synchronous`).Scan(&sync2); err != nil || sync2 != 0 {
+		t.Fatalf("OpenTest PRAGMA synchronous = %d (%v), want 0 (OFF)", sync2, err)
+	}
+}
+
 func TestSchemaCheckReadsMigrationPastOldHeader(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "a2p2.db")
 	db, err := sql.Open("sqlite", fileURI(path))
