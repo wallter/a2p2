@@ -3170,3 +3170,50 @@ confirmed` and left unread, and the command exits 1; an answer without one
 result per entry exits nonzero. No new table, token store or wire change.
 
 Revisit when: scripts need to confirm a page as a whole (a token).
+<a id="d160"></a>
+## D160. Wait that wakes once per burst, prints, and outlives a restart
+
+*2026-12-18 · status: current (extends [D118](#d118), [D120](#d120))*
+
+A field report of 2026-12-18 said that every wake costs a model turn, an
+inbox read and a re-arm. Bursts cause many wakes; a one-shot wait re-armed in
+a script can end silently and leave a session without a waiter for hours;
+and a daemon restart ended about a dozen waits at once. Claude Code's Monitor
+tool wakes the session once per stdout line of a command that keeps running,
+which the one-shot `a2p2 wait` could not use (`--watch` needed an adapter).
+
+Changes to `a2p2 wait`, all on the CLI side except two optional fields:
+
+- `--print` prints the unread messages as `inbox --peek` does (honoring
+  `--json`, `--room`, `--from`, `--first`, `--not-first`) and the IDs to
+  confirm with `a2p2 seen`. It marks nothing seen. The wait mark is committed
+  as for any wait, so a re-armed wait does not report the same mail again.
+- `--settle S` (0 to 300): after the first mail the CLI commits the report,
+  then keeps waiting until S seconds pass without new mail or the deadline
+  does, and prints one line for the burst with the summed count and the newest
+  message. Done in the CLI so it works on every daemon with `wait_mark`.
+- The wake line and `--json` carry the age of the oldest unreported matching
+  message (`oldest 2d 3h`), from the new optional `oldest` field of the
+  `inbox_mark` answer (creation time of the oldest counted message).
+- `--watch` without `--notify-to` never exits on mail: one line per mail or
+  settled burst on stdout, with `--json` `{id, room, from, first_line, count,
+  oldest}`; a timed-out round re-arms silently. A closed stdout ends it with
+  exit 1. `--notify-to --watch` is unchanged.
+- `--not-first WORD` on `wait` and `inbox` (wire field `not_first`, feature
+  `inbox_not_first`): the reverse of `--first`, same matching. Excluded mail
+  stays unread and never wakes. It is part of the wait-mark key.
+- Reconnection: a one-shot wait already reconnected until its deadline. A
+  `--watch` wait now reconnects for at most two minutes (`waitRetryFor`) and
+  then exits 2, so a supervisor sees a dead daemon. After a reconnect the CLI
+  compares the daemon's `/version` (build and API prefix) with the one it
+  first saw. A change ends the wait with exit 4 and "the daemon was upgraded;
+  re-run with the new binary".
+
+Exit codes of `wait`: 0 mail, 1 failure, 2 usage error or daemon away, 3
+timeout (one-shot only), 4 the daemon was upgraded. 4 is new and is chosen to
+stay clear of the codes other commands use.
+
+Not done: a daemon-side settle (`group_ms` serves the adapter signal only), a
+Claude-specific mode, and automatic restart of a stopped daemon by a waiting
+command. Revisit when: Monitor-driven sessions show that a settle default
+helps; or `a2p2 seen` gains tokens that `--print` should print instead of IDs.

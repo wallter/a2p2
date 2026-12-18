@@ -207,6 +207,17 @@ A lost answer to that change ends the command. For later reads and reads
 without a change, a lost connection or a shutdown reply (`unavailable`)
 allows up to two minutes of retries. Other refusals end the wait.
 
+**Waking once per burst (D160).** `a2p2 wait` is a CLI loop over the marked
+wait of D118. `--settle S` commits the report of the first wake and waits
+again for S seconds, repeating while mail keeps arriving, so a burst is one
+wake with the summed count; `--watch` alone repeats that wake forever and
+prints one line each (a timed-out round re-arms silently); `--print` follows
+the wake with an unmarked `inbox` read of the same filters. The daemon only
+adds `not_first` (the reverse of `first`, in the same filter) and `oldest`
+(the creation time of the oldest message a report counted). A reconnect after
+a daemon restart compares `/version` with the first one seen and ends the
+wait with exit 4 when it differs.
+
 **Waiting for what matters (D117).** `a2p2 inbox` can narrow what counts.
 `--after ID` leaves out every message that is not after message ID in the
 order the inbox lists in (created time, machine, position); the earlier

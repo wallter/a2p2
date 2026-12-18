@@ -386,6 +386,32 @@ Conclusions drawn from this, and kept:
 - A mailbox is one per harness and project directory (D18); hooks and MCP
   servers are not matched by process tree.
 
+## A Claude Code listener (D160)
+
+Claude Code's Monitor tool starts a long-running command and wakes the session
+once for every line it prints. A watcher that never exits and prints one line
+per mail is the best fit:
+
+```sh
+a2p2 wait --as LABEL --watch --json --settle 30
+```
+
+Each line is `{"id","room","from","first_line","count","oldest"}`: `count` is
+how many messages the burst held and `oldest` how old the oldest was. The line
+marks nothing seen; read with the inbox tool or `a2p2 inbox --as LABEL`.
+`--settle 30` turns a burst into one line after 30 quiet seconds. Add
+`--not-first FYI` to keep chatter from waking the session. The watcher
+reconnects for two minutes after a daemon restart, then exits 2; it exits 4
+if the daemon came back as another build (re-run with the new binary). Start
+it again when the Monitor expires or ends.
+
+Fallback where Monitor is not available: a background one-shot
+`a2p2 wait --as LABEL` (optionally `--print --settle 30`), re-armed after each
+exit, as described above. Exit 3 means only that the time ran out.
+
+Verified only by tests so far. No real Claude Code session has run this
+recipe end to end; record the Claude Code version here after one does.
+
 ## One signal per wait
 
 Use one watcher per mailbox and filter set. Start it after the harness is

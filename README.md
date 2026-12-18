@@ -244,7 +244,17 @@ it with `a2p2 history --skipped --as NAME --room local` for the local room.
 | 0 | New unread mail since the previous report | Read with the inbox tool, confirm with `seen`, then wait again |
 | 1 | Wait or adapter failed | Check the error and retry |
 | 3 | Timeout | Wait again |
+| 4 | The daemon was upgraded while waiting | Run the command again with the new binary |
 | 2 | Configuration, daemon or delivery issue | Check the error. If a wake may have been queued, check the session and inbox before restarting. |
+
+To wake once per burst, add `--settle 30`: after the first mail the wait
+keeps going until 30 quiet seconds pass and prints one line (up to 300).
+The line names how old the oldest unread message is. `--print` shows the
+unread messages instead and the IDs to confirm with `a2p2 seen`; it marks
+nothing seen. `--not-first FYI` (also on `inbox`) leaves out mail whose first
+word is `FYI`; it stays unread. `--watch` without `--notify-to` never exits on
+mail and prints one line per mail or burst, for a tool such as Claude Code's
+Monitor that wakes on each line (see [harness notes](docs/HARNESSES.md)).
 
 For scripts, `wait --json` prints one JSON object on exit 0 or 3.
 On timeout it prints `{"unread":0,"newest":null}`. Previously reported
