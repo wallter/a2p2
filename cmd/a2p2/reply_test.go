@@ -420,7 +420,7 @@ func TestReplyClientRefRetryDoesNotAckNewerVersion(t *testing.T) {
 
 type discardResponseWriter struct{ header http.Header }
 
-func (d discardResponseWriter) Header() http.Header        { return d.header }
+func (d discardResponseWriter) Header() http.Header         { return d.header }
 func (d discardResponseWriter) Write(p []byte) (int, error) { return len(p), nil }
 func (d discardResponseWriter) WriteHeader(int)             {}
 

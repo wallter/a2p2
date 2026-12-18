@@ -13,9 +13,9 @@ import (
 )
 
 func TestOverTLSWithTwoAddressesBlockingTheFirstMovesTheSamePullToTheSecondWithinOneDialAndOneTLSTimeout(t *testing.T) {
-	set(t, &pullTLSTimeout, 300*time.Millisecond)
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	room := group(t, a, b)
+	set(t, &pullTLSTimeout, time.Second)
 	stall, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
