@@ -195,3 +195,50 @@ func TestANetworkSignalInsideTheFloorAfterAWakeIsDelayedNotDropped(t *testing.T)
 		t.Fatalf("the second signal came %v after the first, the floor is %v", g, node.NetSignalFloor)
 	}
 }
+
+func TestAWakeDuringSettlingIsNotLost(t *testing.T) {
+	r := watch(t, 2*time.Minute, func(el time.Duration) (string, time.Duration) {
+		skew := time.Duration(0)
+		if el >= 31*time.Second {
+			skew = 8 * time.Hour
+		}
+		if el >= 30*time.Second {
+			return string(rune('a' + int(el/time.Second)%2)), skew
+		}
+		return "lan", skew
+	})
+	if !slices.Contains(r.sigs, "wake") {
+		t.Fatalf("signals %v", r.sigs)
+	}
+}
+
+func TestAFlappingFingerprintCannotHoldASignalBackForeverAndSettlingIsBounded(t *testing.T) {
+	r := watch(t, 2*time.Minute, func(el time.Duration) (string, time.Duration) {
+		if el >= 12*time.Second {
+			return fmt.Sprint(el / time.Second), 0
+		}
+		return "lan", 0
+	})
+	if len(r.sigs) == 0 || r.at[0] > 12*time.Second+node.NetPoll+6*node.NetSettle {
+		t.Fatalf("signals %v at %v", r.sigs, r.at)
+	}
+}
+
+func TestAClockSetBackDoesNotHoldASignalBehindTheFloor(t *testing.T) {
+	r := watch(t, 3*time.Minute, func(el time.Duration) (string, time.Duration) {
+		skew := time.Duration(0)
+		if el >= 31*time.Second {
+			skew = -time.Hour
+		}
+		if el >= 40*time.Second {
+			return "vpn", skew
+		}
+		if el >= 20*time.Second {
+			return "wifi", 0
+		}
+		return "lan", 0
+	})
+	if len(r.sigs) < 2 || r.at[len(r.at)-1] > 60*time.Second {
+		t.Fatalf("signals %v at %v", r.sigs, r.at)
+	}
+}

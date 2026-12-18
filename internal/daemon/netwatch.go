@@ -81,54 +81,67 @@ func probeRoute(t netip.AddrPort) string {
 	return "via"
 }
 
+const netSettleRounds = 5
+
+type watchState struct {
+	stable        string
+	last, lastOut time.Time
+	want          string
+}
+
 func (w netWatch) run(ctx context.Context) {
-	stable := w.snap()
-	last := w.now().Round(0)
-	var lastOut time.Time
-	want := ""
+	st := &watchState{stable: w.snap(), last: w.now().Round(0)}
 	for {
-		select {
-		case <-w.after(w.poll):
-		case <-ctx.Done():
+		if !w.wait(ctx, w.poll) {
 			return
 		}
-		t := w.now().Round(0)
-		if t.Sub(last) > w.poll+w.slack {
-			want = "wake"
+		fp := w.observe(st, w.poll)
+		if fp == st.stable {
+			continue
 		}
-		if fp := w.snap(); fp != stable {
-			fp, ok := w.settled(ctx, fp)
-			if !ok {
+		for range netSettleRounds {
+			if !w.wait(ctx, w.settle) {
 				return
 			}
-			if fp != stable {
-				stable = fp
-				if want == "" {
-					want = "network"
-				}
+			next := w.observe(st, w.settle)
+			if next == fp {
+				break
 			}
-			t = w.now().Round(0)
+			fp = next
 		}
-		last = t
-		if want != "" && (lastOut.IsZero() || t.Sub(lastOut) >= w.floor) {
-			w.out(want)
-			lastOut, want = t, ""
+		if fp != st.stable {
+			st.stable = fp
+			if st.want == "" {
+				st.want = "network"
+			}
+			w.flush(st, st.last)
 		}
 	}
 }
 
-func (w netWatch) settled(ctx context.Context, fp string) (string, bool) {
-	for {
-		select {
-		case <-w.after(w.settle):
-		case <-ctx.Done():
-			return "", false
-		}
-		next := w.snap()
-		if next == fp {
-			return fp, true
-		}
-		fp = next
+func (w netWatch) wait(ctx context.Context, d time.Duration) bool {
+	select {
+	case <-w.after(d):
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func (w netWatch) observe(st *watchState, waited time.Duration) string {
+	t := w.now().Round(0)
+	if t.Sub(st.last) > waited+w.slack {
+		st.want = "wake"
+	}
+	st.last = t
+	w.flush(st, t)
+	return w.snap()
+}
+
+func (w netWatch) flush(st *watchState, t time.Time) {
+	if e := t.Sub(st.lastOut); st.want != "" && (st.lastOut.IsZero() || e < 0 || e >= w.floor) {
+		w.out(st.want)
+		st.lastOut, st.want = t, ""
 	}
 }
 
