@@ -46,7 +46,7 @@ left out of the list (section 10.7).
       "destructiveHint": false,
       "idempotentHint": true
     },
-    "description": "Mark task done without replying (direct or ask_handled only; use inbox seen to confirm reads).",
+    "description": "Mark task done without replying (direct or ask_handled; use inbox seen to confirm reads).",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -65,7 +65,7 @@ left out of the list (section 10.7).
     "annotations": {
       "destructiveHint": false
     },
-    "description": "Ask local person (reply arrives in inbox or skipped). Grants no permission.",
+    "description": "Ask local person (reply arrives in inbox or skipped). Grants no permission. Never assume yes.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -97,7 +97,7 @@ left out of the list (section 10.7).
     "annotations": {
       "destructiveHint": false
     },
-    "description": "Read unread mail. Confirm each page with seen, even the last. Answer with reply. Wait on unread or fetch. wait_seconds max 30.",
+    "description": "Read unread mail; pass each page's seen, even the last. To answer, use reply. Wait on unread/fetch. wait_seconds max 30.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -140,7 +140,7 @@ left out of the list (section 10.7).
           "type": "integer"
         },
         "max_bytes": {
-          "description": "512-32000 (unread default 18000). Omit with fetch or view+seen/level.",
+          "description": "512-32000 (default 18000). Omit with fetch or view+seen/level.",
           "type": "integer"
         },
         "peek": {
@@ -198,7 +198,7 @@ left out of the list (section 10.7).
     "annotations": {
       "destructiveHint": false
     },
-    "description": "Answer in thread (author + up to 32 posters, or set to). Marks handled if allowed. One reply to newest answers thread.",
+    "description": "Reply in thread (author + up to 32 posters, or set to); marks handled if allowed. One reply to the newest answers several messages.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -230,7 +230,7 @@ left out of the list (section 10.7).
     "annotations": {
       "destructiveHint": true
     },
-    "description": "Post up to 16 KiB. to takes several names; start room posts with @everyone for addressed readers. Use reply to answer.",
+    "description": "Post up to 16 KiB. Start room posts with @everyone for addressed readers. Use reply to answer.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -239,11 +239,11 @@ left out of the list (section 10.7).
           "type": "boolean"
         },
         "client_ref": {
-          "description": "Unique key for safe text retry within 30d (no files).",
+          "description": "Unique key for safe text retry within 30d.",
           "type": "string"
         },
         "files": {
-          "description": "Absolute paths (relist kept files as sha384:hex on replace).",
+          "description": "Absolute paths; relist kept files as sha384:hex on replace.",
           "items": {
             "type": "string"
           },
@@ -268,7 +268,7 @@ left out of the list (section 10.7).
           "type": "string"
         },
         "to": {
-          "description": "Names, name@machine, human, or [\"everyone\"].",
+          "description": "Names, name@machine, human, or [\"everyone\"]. Omit: room (or parent author).",
           "items": {
             "type": "string"
           },

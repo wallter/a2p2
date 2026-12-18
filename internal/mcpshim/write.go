@@ -17,13 +17,13 @@ import (
 
 type sendIn struct {
 	Text       string   `json:"text"`
-	ClientRef  string   `json:"client_ref,omitempty" jsonschema:"Unique key for safe text retry within 30d (no files)."`
+	ClientRef  string   `json:"client_ref,omitempty" jsonschema:"Unique key for safe text retry within 30d."`
 	Room       string   `json:"room,omitempty" jsonschema:"label/ID, default local"`
-	To         []string `json:"to,omitempty" jsonschema:"Names, name@machine, human, or [\"everyone\"]."`
+	To         []string `json:"to,omitempty" jsonschema:"Names, name@machine, human, or [\"everyone\"]. Omit: room (or parent author)."`
 	ReplyTo    string   `json:"reply_to,omitempty" jsonschema:"parent ID sets room"`
 	AskHandled bool     `json:"ask_handled,omitempty" jsonschema:"request acks, room-wide only"`
 	Replaces   string   `json:"replaces,omitempty" jsonschema:"Your message ID. Withdraw with text=\"\"."`
-	Files      []string `json:"files,omitempty" jsonschema:"Absolute paths (relist kept files as sha384:hex on replace)."`
+	Files      []string `json:"files,omitempty" jsonschema:"Absolute paths; relist kept files as sha384:hex on replace."`
 }
 
 func post[T localapi.SendResp | localapi.SendFilesResp](ctx context.Context, sh *shim, req localapi.SendReq) (T, error) {
@@ -91,11 +91,11 @@ type sent struct {
 }
 
 const (
-	noteForTo       = "Queued for recipients."
-	noteForEveryone = "Queued for room."
+	noteForTo       = "Queued for recipients; they see it on their next inbox."
+	noteForEveryone = "Queued for room; readers see it on their next inbox."
 	noteFetch       = " Peers fetch it."
-	noteReplaced    = "Updated for readers."
-	noteWithdrew    = "Withdrawn for readers."
+	noteReplaced    = "Updated; readers see it on their next inbox."
+	noteWithdrew    = "Withdrawn; readers see it on their next inbox."
 )
 
 func sentOf(m localapi.SendResp, local string) sent {
@@ -266,7 +266,7 @@ func (sh *shim) reply(ctx context.Context, in replyIn) (string, error) {
 		out.HandledReport = "sent before: the original was already marked handled"
 	case err == nil:
 		out.HandledReport = "sent: the original is marked handled"
-	case errors.As(err, &ue) && ue.User && strings.Contains(ue.Msg, "did not ask for handled reports"):
+	case errors.As(err, &ue) && ue.User && ue.Code == node.ErrorNotAllowed && ue.Msg == node.ErrAckNotAddressed.Error():
 		out.HandledReport = "not sent: room post did not ask for handled reports"
 	case errors.As(err, &ue) && ue.User:
 		out.HandledReport = "not sent: " + ue.Msg
