@@ -139,9 +139,12 @@ never dropped for failing, and a dead HTTP/2 connection is noticed after
 transport failures; a failure from a pull begun before the latest network
 change uses the reset rule. The reset floor is per machine, and a clock set
 back counts the floor as passed. The watcher checks for a wake at every
-sample, settles for at most five rounds, and the fingerprint holds the set
-of distinct route results, so a member's new advertised address changes
-nothing. 403, 413, 429, 503, Retry-After waits, spins, refused addresses
+sample, settles for at most five rounds, and the watcher compares the route
+result of each probed address with its last one (new addresses are baselines),
+so a member's new advertised address changes nothing. A room whose pull began
+before a change takes the reset another room already got from it, once. A
+client retired while a pull uses it has its idle connections closed when that
+pull returns. 403, 413, 429, 503, Retry-After waits, spins, refused addresses
 and the dial budgets are left as they are, and back-off deadlines are
 compared by wall time so suspended time counts. Nothing selects a route or
 works around a VPN (D158). The constants are `SchedOpts` fields.

@@ -3089,10 +3089,16 @@ that began before the latest change is handled by the reset rule, not by a
 fresh back-off. The reset floor is kept per machine and resets every room
 state of that machine together; a negative elapsed time (clock set back)
 counts as passed; contact and reset records expire with their window and are
-dropped for machines that left. The fingerprint holds the sorted set of
-distinct route results, probed in address order, so a member's changed
-advertisement alone changes nothing. The pull client keeps clients it retired
-on a signal so that closing it still closes their connections. The watcher
+dropped for machines that left. The watcher keeps the last route result per
+probed address, probed in address order: a change in an address present in
+both samples is a signal, a new address is a baseline and one that vanished is
+ignored, so a member's changed advertisement alone changes nothing while a
+peer that becomes reachable does. A room whose failing pull began before a
+change takes the reset its machine's other room already got from that change,
+once, without moving the floor's stamp. A refused redirect and an error status
+whose body breaks are not transport failures (the status and Retry-After are
+kept). The pull client tracks clients retired on a signal while a pull still
+uses them and closes their idle connections when that pull returns. The watcher
 checks for a wake at every sample, bounds settling to five rounds and sends a
 pending signal whatever the debounce is doing. Back-off deadlines are
 compared by wall time so time spent suspended counts. The constants are
