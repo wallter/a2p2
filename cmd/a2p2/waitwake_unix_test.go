@@ -94,3 +94,37 @@ func TestAPersistentVersionProbeFailureLeavesTheAdapterIdleAndExitsTwo(t *testin
 		t.Fatalf("exit %d: %v", exitStatus(r.err), r.err)
 	}
 }
+
+func TestInterruptingAnIdleAdapterWatchDuringVerificationStopsCleanly(t *testing.T) {
+	shortTurns(t, time.Second, 300*time.Millisecond, time.Minute)
+	d, f := newFlakyDaemon(t)
+	registerBob(t, d)
+	marker := filepath.Join(t.TempDir(), "ran")
+	adapter := wakeAdapter(t, `echo ran >> "`+marker+`"`)
+	r, cancel := d.watching(t, "--notify-to", adapter, "--wait", "1")
+	d.untilListening(t, "bob")
+	f.versionDown.Store(true)
+	time.Sleep(1500 * time.Millisecond)
+	cancel()
+	r.finished(t)
+	if r.err != nil {
+		t.Fatalf("exit %d: %v", exitStatus(r.err), r.err)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("the adapter ran")
+	}
+}
+
+func TestAnAdapterWatchVerificationEndsAtItsOneDeadline(t *testing.T) {
+	shortTurns(t, time.Second, 700*time.Millisecond, time.Second)
+	d, f := newFlakyDaemon(t)
+	registerBob(t, d)
+	r, _ := d.watching(t, "--notify-to", wakeAdapter(t, "true"), "--wait", "1")
+	d.untilListening(t, "bob")
+	f.versionDown.Store(true)
+	start := time.Now()
+	r.finished(t)
+	if took := time.Since(start); exitStatus(r.err) != 2 || took > 2200*time.Millisecond {
+		t.Fatalf("exit %d after %s: %v", exitStatus(r.err), took, r.err)
+	}
+}

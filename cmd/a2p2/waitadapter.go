@@ -14,17 +14,18 @@ import (
 )
 
 func (d *wakeDelivery) verified(ctx context.Context) error {
-	first := time.Now()
+	if !d.watching {
+		return d.guard.check(ctx)
+	}
+	bound, cancel := context.WithTimeout(ctx, waitRetryFor)
+	defer cancel()
 	for {
-		err := d.guard.check(ctx)
-		if err == nil || !d.watching || errors.Is(err, errDaemonUpgraded) || ctx.Err() != nil {
-			return err
-		}
-		if time.Since(first) >= waitRetryFor {
+		err := d.guard.check(bound)
+		if err == nil || errors.Is(err, errDaemonUpgraded) || bound.Err() != nil {
 			return err
 		}
 		select {
-		case <-ctx.Done():
+		case <-bound.Done():
 			return err
 		case <-time.After(waitRetry):
 		}

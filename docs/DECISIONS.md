@@ -3204,7 +3204,7 @@ Changes to `a2p2 wait`, all on the CLI side except `not_first`, `snapshot` and t
   the round deadline less 100 ms and the final read still runs; a one-shot wait
   retries a failed peek within the round. Known limit: the digest covers the
   first 200 entries, so an edit beyond that page is seen only by the final
-  read, which costs at most one extra wake for a backlog over 200.
+  read, which costs at most one extra wake for a backlog over 200. The final read ends at the round deadline; when settling starts at or after it, the read may overrun by at most 500 ms rather than end a one-shot wait with mail in hand.
 - The wake line and `--json` carry the age of the oldest unreported matching
   message (`oldest 2d 3h`), from the new optional `oldest` field of the
   `inbox_mark` answer (creation time of the oldest counted message).

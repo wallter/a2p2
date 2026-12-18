@@ -461,12 +461,12 @@ func (f *flakyDaemon) wrap(h http.Handler) http.Handler {
 			json.NewEncoder(w).Encode(m)
 			return
 		case r.URL.Path == localapi.VersionPath && f.stallProbes.Add(-1) >= 0:
+			if v, ok := f.swapTo.Load().(string); ok {
+				f.version.Store(v)
+			}
 			select {
 			case <-r.Context().Done():
 			case <-time.After(30 * time.Second):
-			}
-			if v, ok := f.swapTo.Load().(string); ok {
-				f.version.Store(v)
 			}
 			return
 		case r.URL.Path == localapi.VersionPath:
