@@ -212,7 +212,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 	}
 	for {
 		if watchGroup && stop == nil && time.Now().Before(groupUntil) {
-			confirmed, stop = s.reported.watchConfirmations(label, mk)
+			confirmed, stop = s.marksOf(mk).watchConfirmations(label, mk)
 		}
 		var x *inboxWaiter
 		var before int64
@@ -227,13 +227,13 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		if watch == nil {
 			w = newInboxWindow(f, limit)
 			if mk != "" {
-				w.prior = s.reported.current(mk)
+				w.prior = s.marksOf(mk).current(mk)
 			}
 		}
 		v, err := s.inbox(ctx, label, room, "", w)
 
 		if err == nil && mk != "" && len(w.counted) > 0 {
-			if now := s.reported.current(mk); now != w.prior {
+			if now := s.marksOf(mk).current(mk); now != w.prior {
 				w = newInboxWindow(f, limit)
 				w.prior = now
 				v, err = s.inbox(ctx, label, room, "", w)
@@ -340,7 +340,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		ok := waitUntil(ctx, x.ch, deadline, func() bool {
 			return watch == nil && len(v.Waiting) == 0 &&
 				before == s.m.st.InboxVersion(label) && v.expiry.stable(s.m.now()) &&
-				(!checkMark || s.reported.current(mk) == report.prior)
+				(!checkMark || s.marksOf(mk).current(mk) == report.prior)
 		})
 		ended := time.Now()
 		s.m.wakes.doneInbox(x)

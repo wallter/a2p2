@@ -138,8 +138,8 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	}
 
 	handle(mux, "inbox", func(ctx context.Context, r InboxReq) (InboxResp, error) {
-		if r.WaitMark || r.SignalOnly || r.GroupMS != 0 {
-			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "wait_mark, signal_only and group_ms require inbox_mark"}
+		if r.WaitMark || r.SignalOnly || r.GroupMS != 0 || r.MarkSalt != "" {
+			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "wait_mark, mark_salt, signal_only and group_ms require inbox_mark"}
 		}
 		if r.Filtered() {
 			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "after, from, first and thread go to inbox_wait"}
@@ -147,8 +147,8 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		return inbox(ctx, r)
 	})
 	handle(mux, "inbox_wait", func(ctx context.Context, r InboxReq) (InboxResp, error) {
-		if r.WaitMark || r.SignalOnly || r.GroupMS != 0 {
-			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "wait_mark, signal_only and group_ms require inbox_mark"}
+		if r.WaitMark || r.SignalOnly || r.GroupMS != 0 || r.MarkSalt != "" {
+			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "wait_mark, mark_salt, signal_only and group_ms require inbox_mark"}
 		}
 		return inbox(ctx, r)
 	})
@@ -175,6 +175,9 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		return out, err
 	})
 	handle(mux, "inbox_mark_commit", func(ctx context.Context, r MarkCommitReq) (MarkCommitResp, error) {
+		if r.RetireSalt != "" {
+			return MarkCommitResp{}, s.RetireSettle(r.Agent, r.RetireSalt)
+		}
 		ok, err := s.CommitMark(r.Agent, r.Mark)
 		return MarkCommitResp{Unconfirmed: !ok}, err
 	})

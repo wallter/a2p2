@@ -80,6 +80,7 @@ type Surface struct {
 	board *AgentBoard
 
 	reported reportedMarks
+	settled  reportedMarks
 
 	waiting func()
 
@@ -95,6 +96,7 @@ func OpenSurface(ctx context.Context, m *Machine, r *Rooms, o SurfaceOpts) (*Sur
 		net: o.Network, fault: o.NetworkFault, onNet: o.OnNetwork, onReached: o.OnReached, notMb: o.NotMember,
 		probe: o.Probe, reach: o.Reach, resolve: o.Resolve, notAdv: o.NotAdvertised,
 		board: o.AgentStatus}
+	s.settled.limit = MaxSettleMarks
 	if s.board == nil {
 		s.board = NewAgentBoard()
 	}

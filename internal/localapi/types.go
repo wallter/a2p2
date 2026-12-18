@@ -248,7 +248,9 @@ type (
 
 	MarkCommitReq struct {
 		Agent string `json:"agent"`
-		Mark  string `json:"mark"`
+		Mark  string `json:"mark,omitempty"`
+
+		RetireSalt string `json:"retire_salt,omitempty"`
 	}
 
 	MarkCommitResp struct {

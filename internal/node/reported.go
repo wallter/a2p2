@@ -21,6 +21,10 @@ const (
 
 	MaxPendingMarks = MaxReportedMarks
 
+	MaxSettleMarks = 64
+
+	saltedPrefix = "settle:"
+
 	NewestLineRunes = 64
 )
 
@@ -35,6 +39,21 @@ type reportedMarks struct {
 	groups  map[string]map[chan struct{}]string
 	tick    uint64
 	ids     int
+	limit   int
+}
+
+func (r *reportedMarks) keyCap() int {
+	if r.limit > 0 {
+		return r.limit
+	}
+	return MaxReportedMarks
+}
+
+func (s *Surface) marksOf(key string) *reportedMarks {
+	if strings.HasPrefix(key, saltedPrefix) {
+		return &s.settled
+	}
+	return &s.reported
 }
 
 func (r *reportedMarks) watchConfirmations(label, key string) (<-chan struct{}, func()) {
@@ -115,6 +134,9 @@ func reportedKey(label, room string, f inboxFilter, salt string) string {
 		key = append(key, salt)
 	}
 	b, _ := json.Marshal(key)
+	if salt != "" {
+		return saltedPrefix + string(b)
+	}
 	return string(b)
 }
 
@@ -259,23 +281,24 @@ func (s *Surface) prepare(label, key string, counted []waitItem, r waitReport, c
 	var raw [8]byte
 	rand.Read(raw[:])
 	token := hex.EncodeToString(raw[:])
-	s.reported.mu.Lock()
-	defer s.reported.mu.Unlock()
-	if s.reported.pending == nil {
-		s.reported.pending = map[string]pendingMark{}
+	marks := s.marksOf(key)
+	marks.mu.Lock()
+	defer marks.mu.Unlock()
+	if marks.pending == nil {
+		marks.pending = map[string]pendingMark{}
 	}
-	s.reported.tick++
+	marks.tick++
 	var gen uint64
 	if r.prior != nil {
 		gen = r.prior.at
 	}
-	for s.reported.pending[token].set != nil {
+	for marks.pending[token].set != nil {
 		rand.Read(raw[:])
 		token = hex.EncodeToString(raw[:])
 	}
-	s.reported.ids += len(set.order)
-	s.reported.pending[token] = pendingMark{label, key, gen, set, s.reported.tick}
-	s.reported.trim(key)
+	marks.ids += len(set.order)
+	marks.pending[token] = pendingMark{label, key, gen, set, marks.tick}
+	marks.trim(key)
 	return token
 }
 
@@ -287,47 +310,81 @@ func (s *Surface) CommitMark(agent, token string) (bool, error) {
 	if token == "" {
 		return false, nil
 	}
-	s.reported.mu.Lock()
-	defer s.reported.mu.Unlock()
-	p, ok := s.reported.pending[token]
-	if !ok {
+	for _, marks := range []*reportedMarks{&s.reported, &s.settled} {
+		if committed, found := marks.commit(label, token); found {
+			return committed, nil
+		}
+	}
+	return false, nil
+}
 
-		for _, cur := range s.reported.m {
+func (r *reportedMarks) commit(label, token string) (committed, found bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	p, ok := r.pending[token]
+	if !ok {
+		for _, cur := range r.m {
 			if cur.token == token && cur.label == label {
-				return true, nil
+				return true, true
 			}
 		}
-		return false, nil
+		return false, false
 	}
 	if p.label != label {
-		return false, nil
+		return false, true
 	}
-	delete(s.reported.pending, token)
-	now := s.reported.m[p.key]
+	delete(r.pending, token)
+	now := r.m[p.key]
 	if (now == nil && p.gen != 0) || (now != nil && now.at != p.gen) {
-		s.reported.ids -= len(p.set.order)
-		return false, nil
+		r.ids -= len(p.set.order)
+		return false, true
 	}
-
 	if now != nil {
-		s.reported.ids -= len(now.order)
+		r.ids -= len(now.order)
 	}
-	if s.reported.m == nil {
-		s.reported.m = map[string]*reportedSet{}
+	if r.m == nil {
+		r.m = map[string]*reportedSet{}
 	}
-	s.reported.tick++
-	p.set.at = s.reported.tick
+	r.tick++
+	p.set.at = r.tick
 	p.set.label, p.set.token = label, token
-	s.reported.m[p.key] = p.set
-	s.reported.trim("")
-	return true, nil
+	r.m[p.key] = p.set
+	r.trim("")
+	return true, true
+}
+
+func (s *Surface) RetireSettle(agent, salt string) error {
+	label, err := s.label(agent)
+	if err != nil {
+		return err
+	}
+	if salt == "" {
+		return nil
+	}
+	suffix := `"` + salt + `"]`
+	r := &s.settled
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for k, set := range r.m {
+		if set.label == label && strings.HasSuffix(k, suffix) {
+			r.ids -= len(set.order)
+			delete(r.m, k)
+		}
+	}
+	for t, p := range r.pending {
+		if p.label == label && strings.HasSuffix(p.key, suffix) {
+			r.ids -= len(p.set.order)
+			delete(r.pending, t)
+		}
+	}
+	return nil
 }
 
 func (r *reportedMarks) trim(keep string) {
-	for len(r.m) > MaxReportedMarks {
+	for len(r.m) > r.keyCap() {
 		r.dropOldest(true, false, "")
 	}
-	for len(r.pending) > MaxPendingMarks {
+	for len(r.pending) > r.keyCap() {
 		r.dropOldest(false, true, "")
 	}
 
