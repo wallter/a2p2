@@ -195,6 +195,7 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 	if err == nil && !sent.Already {
 		sent.ToOmitted = omitted
 		sent.NotRegistered = s.unregisteredHere(ctx, sent.To)
+		sent.NotSeen = s.notSeenThere(ctx, sent.Room, sent.To)
 		sent.Quiet = s.quietMachines(ctx, sent.Room, sent.To)
 	}
 	return s.labelled(ctx, sent, err)

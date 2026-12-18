@@ -51,6 +51,8 @@ type Sent struct {
 
 	NotRegistered []core.Addressee
 
+	NotSeen []core.Addressee
+
 	Quiet []QuietMachine
 }
 

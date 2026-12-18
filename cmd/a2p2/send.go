@@ -109,7 +109,7 @@ func send(c *cmd, args []string) error {
 			}
 			if w.State == node.RequestSent {
 				if line := notRegisteredLine(w.NotRegistered); line != "" {
-					fmt.Fprintln(os.Stderr, line)
+					fmt.Fprintln(os.Stderr, "warning: "+line)
 				}
 				if len(w.Quiet) > 0 {
 					fmt.Fprintln(os.Stderr, localapi.QuietText(w.Quiet))
@@ -139,7 +139,10 @@ func send(c *cmd, args []string) error {
 			fmt.Fprintln(os.Stderr, "to "+escapeAll(m.To, ", "))
 		}
 		if line := notRegisteredLine(m.NotRegistered); line != "" {
-			fmt.Fprintln(os.Stderr, line)
+			fmt.Fprintln(os.Stderr, "warning: "+line)
+		}
+		if len(m.NotSeen) > 0 {
+			fmt.Fprintln(os.Stderr, localapi.NotSeenText(m.NotSeen))
 		}
 		if len(m.Quiet) > 0 {
 			fmt.Fprintln(os.Stderr, localapi.QuietText(m.Quiet))

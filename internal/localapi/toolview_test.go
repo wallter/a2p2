@@ -249,3 +249,12 @@ func TestFitInboxMatchesEveryPrefix(t *testing.T) {
 		}
 	}
 }
+
+func TestTheNotSeenWarningNamesTheAgentsAndWhereToLook(t *testing.T) {
+	got := NotSeenText([]string{"w1@aaaa", "w2@bbbb"})
+	for _, want := range []string{"warning:", "w1@aaaa, w2@bbbb", "sent anyway", "a2p2 room list ROOM", "a2p2 status"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %q", want, got)
+		}
+	}
+}

@@ -82,6 +82,9 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		if len(m.NotRegistered) > 0 {
 			out.NotRegistered = s.AgentIDs(ctx, m.NotRegistered)
 		}
+		if len(m.NotSeen) > 0 {
+			out.NotSeen = s.AgentIDs(ctx, m.NotSeen)
+		}
 		out.Quiet = quietMachinesOf(m.To, out.To, m.Quiet)
 		return out, nil
 	})

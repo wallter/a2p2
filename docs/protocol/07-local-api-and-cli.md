@@ -221,6 +221,13 @@ default.
   matched (the output is printed first); 2 for a usage error or a refused
   request (`wait`: also a daemon unreachable for the whole wait); 1 for any
   other failure.
+- `send --to LABEL@MACHINE` for a label that has never written in that room
+  from that machine adds `not_seen` (agent ids) to the answer; the CLI prints
+  a `warning:` line on stderr naming it and suggesting `a2p2 room list ROOM`
+  and `a2p2 status`, and the MCP send note says the same. The message is
+  sent anyway, so a new agent stays reachable. A label on this machine that
+  never registered keeps its `not_registered` "held for" line, now also
+  printed as a warning.
 - `seen --as LABEL KEY@VERSION...` (D161) confirms entries that `inbox
   --peek` showed: it sends `seen` with those `entries`, so only the version
   named is confirmed and a newer one stays unread. A bare ID without a

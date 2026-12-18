@@ -115,6 +115,9 @@ func sentOf(m localapi.SendResp, local string) sent {
 	if len(m.NotRegistered) > 0 {
 		s.Note += " " + noteHeld(lines(m.NotRegistered))
 	}
+	if len(m.NotSeen) > 0 {
+		s.Note += " " + localapi.NotSeenText(lines(m.NotSeen)) + "."
+	}
 	if len(m.Quiet) > 0 {
 		s.Note += " " + localapi.QuietText(m.Quiet) + "."
 	}

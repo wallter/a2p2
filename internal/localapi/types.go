@@ -104,6 +104,8 @@ type (
 
 		NotRegistered []string `json:"not_registered,omitempty"`
 
+		NotSeen []string `json:"not_seen,omitempty"`
+
 		OnlyMachine bool `json:"only_machine,omitempty"`
 
 		Already bool `json:"already,omitempty"`
