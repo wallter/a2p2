@@ -89,14 +89,21 @@ func TestAgeTextNamesDaysAndHoursOrHoursAndMinutes(t *testing.T) {
 func TestPrintShowsTheUnreadMessagesAndLeavesThemUnread(t *testing.T) {
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
-	id := d.mailBob(t, "alice", "please look at this")
-	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--print", "--wait", "5")
-	if err != nil || !strings.Contains(out, "please look at this") || !strings.Contains(out, "confirm with: a2p2 seen --as bob "+id[:12]) {
-		t.Fatalf("%q %v", out, err)
+	d.mailBob(t, "alice", "please look at this")
+	out, serr, err := d.run(t, false, "", "wait", "--as", "bob", "--print", "--wait", "5")
+	if err != nil || !strings.Contains(out, "please look at this") || !strings.Contains(serr, "confirm with: a2p2 seen --as bob ") {
+		t.Fatalf("%q %q %v", out, serr, err)
 	}
-	out, _, err = d.run(t, false, "", "inbox", "--as", "bob")
+	out, _, err = d.run(t, false, "", "inbox", "--as", "bob", "--peek")
 	if err != nil || !strings.Contains(out, "please look at this") {
 		t.Fatalf("the print marked the message seen: %q %v", out, err)
+	}
+	args := strings.Fields(serr[strings.Index(serr, "a2p2 seen ")+len("a2p2 "):])
+	if _, _, err := d.run(t, false, "", "seen", args[1:]...); err != nil {
+		t.Fatalf("the printed command failed: %v", err)
+	}
+	if out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek"); err != nil || strings.Contains(out, "please look at this") {
+		t.Fatalf("the printed command did not confirm the message: %q %v", out, err)
 	}
 }
 
@@ -273,4 +280,108 @@ func TestAWatchStartedWhileTheDaemonIsDownGivesUpWithExitTwoAfterTheRetryLimit(t
 	if exitStatus(r.err) != 2 {
 		t.Fatalf("exit %d: %v", exitStatus(r.err), r.err)
 	}
+}
+
+func TestAFailedWriteAfterSettlingLeavesTheBufferedMailForTheNextWait(t *testing.T) {
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	d.mailBob(t, "alice", "buffered one")
+	d.mailBob(t, "alice", "buffered two")
+	d.brokenOut = true
+	if _, _, err := d.run(t, false, "", "wait", "--as", "bob", "--settle", "1", "--wait", "10"); exitCode(err) != 1 {
+		t.Fatalf("failed write: want exit 1, got %v", err)
+	}
+	d.brokenOut = false
+	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5")
+	if err != nil || !strings.Contains(out, "2 unread for bob") {
+		t.Fatalf("%q %v", out, err)
+	}
+}
+
+func TestAWatchWithShortRoundsStillReconnectsAcrossTheRoundBoundary(t *testing.T) {
+	shortTurns(t, time.Second, 20*time.Millisecond, 10*time.Second)
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	r, cancel := d.watching(t, "--wait", "1")
+	d.untilListening(t, "bob")
+	d.stopLocalAPI(t)
+	time.Sleep(2500 * time.Millisecond)
+	d.startLocalAPI(t)
+	d.untilListening(t, "bob")
+	d.mailBob(t, "alice", "after a long outage")
+	if l := d.nextLine(t); !strings.Contains(l, "after a long outage") {
+		t.Fatalf("%q", l)
+	}
+	cancel()
+	r.finished(t)
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+}
+
+func TestAnUpgradeAfterTheFirstSettleBatchExitsWithTheUpgradeCodeAndPrintsNothing(t *testing.T) {
+	shortTurns(t, time.Second, 20*time.Millisecond, 5*time.Second)
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "5", "--wait", "30")
+	d.untilListening(t, "bob")
+	d.mailBob(t, "alice", "first batch")
+	time.Sleep(700 * time.Millisecond)
+	d.stopLocalAPI(t)
+	time.Sleep(200 * time.Millisecond)
+	d.h = localapi.Handler(d.s, localapi.Info{Version: "t-next"})
+	d.startLocalAPI(t)
+	r.finished(t)
+	if exitStatus(r.err) != exitDaemonUpgraded || r.out != "" {
+		t.Fatalf("exit %d: %v, printed %q", exitStatus(r.err), r.err, r.out)
+	}
+}
+
+func TestANotifyWaitExitsWithTheUpgradeCodeInsteadOfPrintingThePrompt(t *testing.T) {
+	shortTurns(t, time.Second, 20*time.Millisecond, 5*time.Second)
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	r := d.runBackground(t, "wait", "--as", "bob", "--notify", "--wait", "5")
+	d.untilListening(t, "bob")
+	d.stopLocalAPI(t)
+	time.Sleep(200 * time.Millisecond)
+	d.h = localapi.Handler(d.s, localapi.Info{Version: "t-next"})
+	d.startLocalAPI(t)
+	d.mailBob(t, "alice", "after the upgrade")
+	r.finished(t)
+	if exitStatus(r.err) != exitDaemonUpgraded || r.out != "" {
+		t.Fatalf("exit %d: %v, printed %q", exitStatus(r.err), r.err, r.out)
+	}
+}
+
+func TestASettledBurstNamesTheOldestAgeAndTheNewestMessageWhateverOrderItArrivedIn(t *testing.T) {
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "1", "--wait", "30", "--json")
+	d.untilListening(t, "bob")
+	d.mailBob(t, "alice", "fresh one")
+	time.Sleep(300 * time.Millisecond)
+	cliClockBehind.Store(int64(51 * time.Hour))
+	t.Cleanup(func() { cliClockBehind.Store(0) })
+	d.mailBob(t, "carol", "two days old")
+	cliClockBehind.Store(0)
+	r.finished(t)
+	var rep waitReport
+	if err := json.Unmarshal([]byte(r.out), &rep); err != nil || rep.Unread != 2 || rep.Oldest != "2d 3h" || rep.Newest == nil || rep.Newest.FirstLine != "fresh one" {
+		t.Fatalf("%q %v", r.out, err)
+	}
+}
+
+func TestAWatchSettleNeverWaitsPastTheRoundDeadline(t *testing.T) {
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	r, cancel := d.watching(t, "--settle", "60", "--wait", "2")
+	d.untilListening(t, "bob")
+	start := time.Now()
+	d.mailBob(t, "alice", "early")
+	if l := d.nextLine(t); !strings.Contains(l, "1 unread for bob") || time.Since(start) > 6*time.Second {
+		t.Fatalf("%q after %s", l, time.Since(start))
+	}
+	cancel()
+	r.finished(t)
 }

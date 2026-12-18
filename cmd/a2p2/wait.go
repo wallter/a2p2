@@ -134,13 +134,17 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, delivery *wake
 	if err != nil {
 		return err
 	}
+	delivery.guard.cl = cl
+	if err := delivery.guard.check(c.ctx); err != nil {
+		return err
+	}
 	me := registration.ID
 	var res localapi.InboxResp
 	if waitFor = time.Until(deadline); waitFor > 0 {
 		q.Agent = me
 		delivery.groupWake = slices.Contains(registration.Features, localapi.FeatureGroupWake)
 		ride := waitRide{Any: true, Forever: true, Features: registration.Features, GroupUntil: delivery.groupUntil}
-		if _, res, err = readInboxRide(c.ctx, cl, q, waitFor, ride); err != nil {
+		if _, res, err = readInboxRide(c.ctx, &delivery.guard, q, waitFor, ride); err != nil {
 			if c.ctx.Err() == nil && localapi.RefusalOf(err).Code == node.ErrorUnavailable && !errors.As(err, new(*localapi.Error)) {
 
 				return &localapi.Error{Msg: "the daemon could not be reached for the rest of the wait: " + err.Error(), Code: node.ErrorUnavailable, Retryable: true}

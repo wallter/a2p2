@@ -15,7 +15,9 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
@@ -50,6 +52,8 @@ func newDaemonForCLIWith(t *testing.T, wrap func(http.Handler) http.Handler) *da
 
 var cliTestNetwork node.Network
 
+var cliClockBehind atomic.Int64
+
 func newDaemonForCLIInfo(t *testing.T, wrap func(http.Handler) http.Handler, info localapi.Info) *daemonForCLI {
 	t.Helper()
 	return newDaemonForCLISurface(t, wrap, info, nil)
@@ -64,7 +68,7 @@ func newDaemonForCLISurface(t *testing.T, wrap func(http.Handler) http.Handler, 
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	m := node.NewMachine(st, derive(append([]byte{5}, make([]byte, 31)...)), node.MachineOpts{})
+	m := node.NewMachine(st, derive(append([]byte{5}, make([]byte, 31)...)), node.MachineOpts{Now: func() time.Time { return time.Now().Add(-time.Duration(cliClockBehind.Load())) }})
 	rooms, err := node.OpenRooms(ctx, m)
 	if err != nil {
 		t.Fatal(err)

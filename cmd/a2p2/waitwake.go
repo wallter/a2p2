@@ -2,10 +2,13 @@ package main
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -37,14 +40,28 @@ func (c *cmd) wakeLoop(o wakeOpts) error {
 		defer stop()
 		c.ctx = ctx
 	}
+	var downSince time.Time
 	for {
 		err := c.wakeRound(o, guard)
 		switch {
 		case !o.watch:
 			return err
 		case err == nil, errors.Is(err, errWaitRanOut):
+			downSince = time.Time{}
 		case c.ctx.Err() != nil:
 			return nil
+		case localapi.RefusalOf(err).Code == node.ErrorUnavailable && !errors.Is(err, errDaemonUpgraded):
+			if downSince.IsZero() {
+				downSince = time.Now()
+			}
+			if time.Since(downSince) >= waitRetryFor {
+				return err
+			}
+			select {
+			case <-c.ctx.Done():
+				return nil
+			case <-time.After(waitRetry):
+			}
 		default:
 			return err
 		}
@@ -81,7 +98,9 @@ func (c *cmd) wakeRound(o wakeOpts, guard *versionGuard) error {
 	}
 	b := burst{unread: res.Unread, newest: *res.Newest, oldest: res.Oldest, mark: res.Mark}
 	if o.settle > 0 {
-		b = c.settleBurst(o, guard, cl, q, ride, me, deadline, b)
+		if b, err = c.settleBurst(o, guard, cl, q, ride, me, deadline, b); err != nil {
+			return err
+		}
 	}
 	err = c.report(o, guard, ride, me, label, b)
 	if err == nil {
@@ -113,22 +132,39 @@ func (c *cmd) noMail(o wakeOpts, label string) error {
 	return errWaitRanOut
 }
 
-func (c *cmd) settleBurst(o wakeOpts, g *versionGuard, cl *localapi.Client, q localapi.InboxReq, ride waitRide, me string, deadline time.Time, b burst) burst {
-	for {
-		quiet := o.settle
-		if !o.watch {
-			quiet = min(quiet, time.Until(deadline))
-		}
-		if quiet <= 0 || commitMark(cl, me, b.mark) != nil {
-			return b
-		}
-		_, res, err := readInboxRide(c.ctx, g, q, quiet, ride)
-		if err != nil || res.Unread <= 0 || res.Newest == nil {
-			return b
-		}
-		b.unread += res.Unread
-		b.newest, b.mark = *res.Newest, res.Mark
+func (c *cmd) settleBurst(o wakeOpts, g *versionGuard, cl *localapi.Client, q localapi.InboxReq, ride waitRide, me string, deadline time.Time, b burst) (burst, error) {
+	if !slices.Contains(ride.Features, localapi.FeatureMarkSalt) {
+		return b, errDaemonOlder
 	}
+	quietQ := q
+	quietQ.MarkSalt = newSalt()
+	for {
+		quiet := min(o.settle, time.Until(deadline))
+		if quiet <= 0 {
+			break
+		}
+		_, res, err := readInboxRide(c.ctx, g, quietQ, quiet, ride)
+		if err != nil {
+			return b, c.rideError(err)
+		}
+		if res.Unread <= 0 || commitMark(cl, me, res.Mark) != nil {
+			break
+		}
+	}
+	_, fin, err := readInboxRide(c.ctx, g, q, 0, ride)
+	if err != nil {
+		return b, c.rideError(err)
+	}
+	if fin.Unread <= 0 || fin.Newest == nil {
+		return b, nil
+	}
+	return burst{unread: fin.Unread, newest: *fin.Newest, oldest: fin.Oldest, mark: fin.Mark}, nil
+}
+
+func newSalt() string {
+	var raw [8]byte
+	rand.Read(raw[:])
+	return hex.EncodeToString(raw[:])
 }
 
 func (c *cmd) report(o wakeOpts, g *versionGuard, ride waitRide, me, label string, b burst) error {
@@ -198,10 +234,8 @@ func (c *cmd) printUnread(o wakeOpts, g *versionGuard, ride waitRide, me, label 
 	}
 	as := actingAgent(me)
 	buf := new(bytes.Buffer)
-	var ids []string
 	for _, e := range res.Entries {
 		printEntry(buf, e, as)
-		ids = append(ids, display.EscapeDisplay(entryID(e)))
 	}
 	if len(res.Entries) == 0 {
 		buf.WriteString("no matching unread messages\n")
@@ -209,13 +243,11 @@ func (c *cmd) printUnread(o wakeOpts, g *versionGuard, ride waitRide, me, label 
 	if res.More > 0 {
 		fmt.Fprintf(buf, "(%d more unread: run a2p2 inbox again)\n", res.More)
 	}
-	if len(ids) > 0 {
-		who := ""
-		if as != "" {
-			who = " --as " + display.EscapeDisplay(as)
-		}
-		fmt.Fprintf(buf, "nothing was marked seen; confirm with: a2p2 seen%s %s\n", who, strings.Join(ids, " "))
+	if _, err = os.Stdout.Write(buf.Bytes()); err != nil {
+		return err
 	}
-	_, err = os.Stdout.Write(buf.Bytes())
-	return err
+	if hint := peekHint(res.Entries, me); hint != "" {
+		fmt.Fprintln(os.Stderr, hint)
+	}
+	return nil
 }

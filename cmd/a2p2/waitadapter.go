@@ -83,6 +83,7 @@ type wakeDelivery struct {
 	overlap      bool
 	groupWake    bool
 	groupUntil   time.Time
+	guard        versionGuard
 }
 
 func (d *wakeDelivery) idleStart() time.Time {
