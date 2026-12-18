@@ -331,7 +331,7 @@ func (c *PullClient) client(peer string) *http.Client {
 		_, perr := netip.ParseAddrPort(addr)
 		name := perr != nil
 		if name && !c.charge(peer) {
-			return nil, errDialBudget
+			return nil, node.ErrDialBudget
 		}
 		targets, err := node.DialTargets(ctx, addr, given, c.Resolve)
 		if err != nil {
@@ -342,7 +342,7 @@ func (c *PullClient) client(peer string) *http.Client {
 			free := (name && i == 0) || c.verified(peer, t)
 			if !free && !c.charge(peer) {
 				if last == nil {
-					last = errDialBudget
+					last = node.ErrDialBudget
 				}
 				return nil, last
 			}
@@ -401,8 +401,6 @@ func (c *PullClient) dialled(peer, addr string) bool {
 	}
 	return true
 }
-
-var errDialBudget = errors.New("peer: dial budget for unverified addresses spent")
 
 func (c *PullClient) charge(peer string) bool {
 	if ok, _ := c.peerDials.take(peer); !ok {
@@ -467,7 +465,7 @@ func (c *PullClient) Pull(ctx context.Context, peer string, req *node.PullReques
 			if caller.Err() != nil {
 				break
 			}
-			if !errors.Is(err, errDialBudget) {
+			if !errors.Is(err, node.ErrDialBudget) {
 				c.book.Failed(peer, addr, time.Now())
 			}
 			if ctx.Err() != nil {

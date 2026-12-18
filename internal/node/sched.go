@@ -43,6 +43,9 @@ type peerState struct {
 	until time.Time
 	offer int
 	spins int
+
+	transport bool
+	resetAt   time.Time
 }
 
 type roomSched struct {
@@ -441,6 +444,7 @@ func (s *Scheduler) spun(room, peer string, spun bool) {
 		return
 	}
 	ps.spins++
+	ps.transport = false
 	ps.until = now.Add(s.backoff(ps.spins))
 }
 
@@ -448,7 +452,7 @@ func (s *Scheduler) succeeded(room, peer string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ps := s.state(room, peer)
-	ps.fails, ps.until = 0, time.Time{}
+	ps.fails, ps.until, ps.transport = 0, time.Time{}, false
 	ps.ok++
 }
 
@@ -463,19 +467,23 @@ func (s *Scheduler) failed(room, peer string, err error) {
 	case pe != nil && pe.Status == 403:
 
 		ps.fails++
+		ps.transport = false
 		return
 	case pe != nil && pe.Status == 413 && ps.offer != 1:
 		if ps.offer == 0 {
 			ps.offer = s.x.offerLimit
 		}
 		ps.offer = max(1, ps.offer/2)
+		ps.transport = false
 		return
 	case pe != nil && (pe.Status == 429 || pe.Status == 503):
 		ps.fails++
 		ps.until = now.Add(max(pe.RetryAfter, SchedBackoffMin))
+		ps.transport = false
 		return
 	}
 	ps.fails++
+	ps.transport = TransportFailure(err)
 	ps.until = now.Add(s.backoff(ps.fails))
 }
 

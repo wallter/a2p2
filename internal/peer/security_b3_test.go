@@ -208,7 +208,7 @@ func TestAVerifiedNameIsChargedToTheDialBudgets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cl.client(peer).Do(req); !errors.Is(err, errDialBudget) {
+	if _, err := cl.client(peer).Do(req); !errors.Is(err, node.ErrDialBudget) {
 		t.Fatalf("a verified name with the budget spent: %v", err)
 	}
 	if lookups != 0 {
