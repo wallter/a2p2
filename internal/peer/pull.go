@@ -320,10 +320,11 @@ func (c *PullClient) acquire(peer string) (*http.Client, func()) {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		u.active--
-		if u.retired {
+		gone := u.retired || c.clients[peer] != hc
+		if gone {
 			hc.CloseIdleConnections()
 		}
-		if u.active == 0 && (u.retired || c.clients[peer] != hc) {
+		if u.active == 0 && gone {
 			delete(c.uses, hc)
 		}
 	}
