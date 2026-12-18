@@ -112,6 +112,9 @@ func handle[Req, Resp any](mux *route, name string, fn func(context.Context, Req
 		switch {
 		case errors.As(err, &ue):
 			writeJSON(w, http.StatusBadRequest, refusal(ue.Msg, ue.CodeOf()))
+		case err != nil && r.Context().Err() != nil:
+			slog.Debug("local api: the request ended before its answer", "call", name, "cause", context.Cause(r.Context()))
+			writeJSON(w, http.StatusServiceUnavailable, refusal(DaemonStoppedText, node.ErrorUnavailable))
 		case errors.Is(err, context.Canceled):
 
 			writeJSON(w, http.StatusServiceUnavailable, refusal(DaemonStoppedText, node.ErrorUnavailable))

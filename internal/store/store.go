@@ -475,11 +475,15 @@ func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 }
 
 func endedBy(ctx context.Context, err error) error {
-	if errors.Is(err, sql.ErrTxDone) && ctx.Err() != nil {
+	if err != nil && ctx.Err() != nil && (errors.Is(err, sql.ErrTxDone) || isRowsClosed(err)) {
 		return ctx.Err()
 	}
 	return err
 }
+
+const rowsClosedText = "sql: Rows are closed"
+
+func isRowsClosed(err error) bool { return err.Error() == rowsClosedText }
 
 var txHook func(write bool, began time.Time)
 

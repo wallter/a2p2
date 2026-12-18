@@ -174,7 +174,7 @@ inbox call (`TestASendSaysWhenThisMachineIsTheOnlyMemberOfTheRoom`,
 A call that waits (`inbox`, `alerts`, `fetch`, and the rest) which the daemon
 stopping or restarting cuts short is answered 503 `unavailable` ("the a2p2
 daemon stopped while waiting; run the command again"), never as an internal
-error (`TestAWaitCutShortByTheDaemonStoppingSaysSoAndCanBeRepeated`). A flag a
+error (`TestAWaitCutShortByTheDaemonStoppingSaysSoAndCanBeRepeated`), and neither is a request whose client hung up: whatever error its read ends with (including `sql: Rows are closed`, which the store turns into the context error) is logged at debug level without the error text, never as an internal error (`TestAnInboxWaitWhoseClientHangsUpIsNotLoggedAsAnInternalError`). A flag a
 command does not have is answered by one line naming it and pointing to
 `a2p2 NAME -h`, not by Go's list of every flag
 (`TestAnUnknownFlagIsAnsweredInOneLineNamingIt`); `-h` lists the flags of the
