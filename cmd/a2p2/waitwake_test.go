@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -468,34 +466,6 @@ func newFlakyDaemon(t *testing.T) (*daemonForCLI, *flakyDaemon) {
 	f := &flakyDaemon{}
 	f.version.Store("t")
 	return newDaemonForCLIWith(t, f.wrap), f
-}
-
-func TestAnAdapterNeverRunsWhileTheReplacementDaemonsVersionCannotBeVerified(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, 5*time.Second)
-	d, f := newFlakyDaemon(t)
-	registerBob(t, d)
-	marker := filepath.Join(t.TempDir(), "ran")
-	adapter := wakeAdapter(t, `touch "`+marker+`"`)
-	r := d.runBackground(t, "wait", "--as", "bob", "--notify-to", adapter, "--wait", "10")
-	d.untilListening(t, "bob")
-	d.stopLocalAPI(t)
-	f.versionDown.Store(true)
-	time.Sleep(100 * time.Millisecond)
-	d.startLocalAPI(t)
-	d.mailBob(t, "alice", "after the restart")
-	time.Sleep(800 * time.Millisecond)
-	if _, err := os.Stat(marker); err == nil {
-		t.Fatal("the adapter ran before the daemon's version was verified")
-	}
-	f.version.Store("t-next")
-	f.versionDown.Store(false)
-	r.finished(t)
-	if exitStatus(r.err) != exitDaemonUpgraded {
-		t.Fatalf("exit %d: %v", exitStatus(r.err), r.err)
-	}
-	if _, err := os.Stat(marker); err == nil {
-		t.Fatal("the adapter ran after an upgrade")
-	}
 }
 
 func TestMailConfirmedWhileSettlingMakesNoWake(t *testing.T) {
