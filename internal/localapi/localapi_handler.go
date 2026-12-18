@@ -181,6 +181,9 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		return Entries{entriesOf(es)}, err
 	})
 	handle(mux, "seen", func(ctx context.Context, r SeenReq) (SeenResp, error) {
+		if len(r.Entries) > node.MaxInboxLimit {
+			return SeenResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: fmt.Sprintf("seen takes at most %d entries in one call", node.MaxInboxLimit)}
+		}
 		if q := r.Next; q != nil {
 			if q.Agent != r.Agent || q.WaitMS != 0 || q.Level != "" || q.WaitMark || q.SignalOnly || q.GroupMS != 0 || q.After != "" || q.Thread != "" || q.ThreadAfter != "" || q.OtherAfter != "" {
 				return SeenResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "seen next requires an immediate unread page for the same agent"}
@@ -227,7 +230,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			return SeenResp{}, err
 		}
 		for _, x := range res {
-			out.Results = append(out.Results, SeenResult{Key: x.Key, OK: x.Confirmed})
+			out.Results = append(out.Results, SeenResult{Key: x.Key, OK: x.Confirmed, Reason: x.Reason})
 		}
 		return out, nil
 	})

@@ -173,6 +173,7 @@ archive.
 | D157 | Fold dormant AgentBoard activity reporting into listening tracker | 2026-12-17 | current | [here](#d157) |
 | D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
 | D162 | First-class `a2p2 reply` CLI verb and anonymous `history`/`search` reads | 2026-12-18 | current | [here](#d162) |
+| D161 | `a2p2 seen KEY@VERSION...` confirms what a peek showed | 2026-12-18 | current | [here](#d161) |
 
 ## Entries in full
 
@@ -3146,3 +3147,26 @@ already supported anonymous reads.
 Revisit when: `reply` needs flags beyond `--to`, `--file`, and `--client-ref`,
 or an anonymous `history`/`search` reader needs automatic `shown` tracking for
 a subsequent `fetch` without passing `--as`.
+<a id="d161"></a>
+## D161. `a2p2 seen KEY@VERSION...` confirms what a peek showed
+
+*2026-12-18 · status: current*
+
+A script that read with `a2p2 inbox --peek`, showed the text to a person or
+a model and then confirmed had no way to confirm from the shell: the MCP
+`seen` token lives in the shim's memory, and the plain `inbox` marks entries
+seen when it prints them. A script whose printed output was dropped therefore
+lost the mail (it was marked seen before anyone saw it) or, to be safe, never
+confirmed it.
+
+What it does. `a2p2 seen [--as LABEL] KEY@VERSION...` sends the `seen`
+request with those entries, the key and version that `inbox --peek` printed
+(JSON fields, or the command its text output prints on stderr), through the
+same `Seen` the MCP token uses. Only the version the caller was shown is
+confirmed: a first review found that confirming by ID alone could mark a
+newer, unshown edit read when another peek had replaced the receipt, so a
+bare ID is refused. An entry that is not what was shown is reported `not
+confirmed` and left unread, and the command exits 1; an answer without one
+result per entry exits nonzero. No new table, token store or wire change.
+
+Revisit when: scripts need to confirm a page as a whole (a token).

@@ -221,6 +221,18 @@ default.
   matched (the output is printed first); 2 for a usage error or a refused
   request (`wait`: also a daemon unreachable for the whole wait); 1 for any
   other failure.
+- `seen --as LABEL KEY@VERSION...` (D161) confirms entries that `inbox
+  --peek` showed: it sends `seen` with those `entries`, so only the version
+  named is confirmed and a newer one stays unread. A bare ID without a
+  version is a usage error (2). The results come in input order, a result
+  with `ok` false carries `reason` (`not_shown` or `version_changed`), and
+  the CLI prints one line per entry and exits 1 if any was not confirmed, or
+  nonzero with a request to restart the daemon if the answer does not hold
+  one result per entry. A call takes at most 200 entries (`invalid_request`).
+  `inbox --peek --json` carries each entry's `key` and `version`; in text
+  mode the command is printed on stderr with `--as LABEL` (`--person` for the
+  person) and leaves out entries `seen` cannot confirm, or prints nothing if
+  none remain.
 - `wait --as LABEL [--notify | --notify-to PATH [--watch]] [--wait S] [--room R] [--from LABEL]... [--first WORD]...`
   (D118) ends with status 0 when LABEL has unread messages passing the
   filters whose versions the same wait has yet to report (the

@@ -389,6 +389,8 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		return alerts(c, args)
 	case "ack":
 		return ack(c, args)
+	case "seen":
+		return seenCmd(c, args)
 	case "ui":
 		return uiCmd(c, args)
 	case "allow":

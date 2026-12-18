@@ -262,8 +262,9 @@ type (
 		Next    *InboxReq   `json:"next,omitempty"`
 	}
 	SeenResult struct {
-		Key string `json:"key"`
-		OK  bool   `json:"ok"`
+		Key    string `json:"key"`
+		OK     bool   `json:"ok"`
+		Reason string `json:"reason,omitempty"`
 	}
 	SeenResp struct {
 		Results   []SeenResult `json:"results"`

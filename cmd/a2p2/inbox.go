@@ -152,10 +152,30 @@ func inbox(c *cmd, args []string) error {
 		return nil
 	}
 	if *peek {
+		if hint := peekHint(res.Entries, me); hint != "" && !*c.json {
+			fmt.Fprintln(os.Stderr, hint)
+		}
 		return nil
 	}
 	seen := localapi.SeenReq{Agent: me, Entries: res.SeenEntries()}
 	return cl.Call(c.ctx, "seen", seen, nil)
+}
+
+func peekHint(es []localapi.Entry, me string) string {
+	var args []string
+	for _, e := range es {
+		if e.Version != "" && !strings.HasPrefix(e.Key, "q_") {
+			args = append(args, e.Key+"@"+e.Version)
+		}
+	}
+	if len(args) == 0 {
+		return ""
+	}
+	who := "--person"
+	if l := actingAgent(me); l != "" {
+		who = "--as " + l
+	}
+	return "peeked, nothing marked seen. After you have shown them, confirm with: a2p2 seen " + who + " " + strings.Join(args, " ")
 }
 
 var errWaitRanOut = errors.New("the wait ran out")

@@ -70,6 +70,13 @@ when a walk cycles through more than 256 blocks. Eviction or restart
 costs another read. The index holds no bodies, receipts, versions,
 expiry decisions or levels.
 
+**Confirming from a shell (D161).** `a2p2 inbox --peek` leaves a receipt of
+what it showed, with each entry's key and version in its JSON and in the
+command its text prints; `a2p2 seen --as LABEL KEY@VERSION...` confirms
+exactly those versions through the same `Seen` as the MCP token and refuses
+one that is not what was shown, so a script that shows the text first and
+confirms afterwards loses no mail, and an edit made in between stays unread.
+
 **Finding the last brief again (D77).** An agent that restarts under its
 label reads `recent` on the inbox tool, or `a2p2 history --as LABEL`: the
 room's last messages, read or not, each shown with its addressees, marking

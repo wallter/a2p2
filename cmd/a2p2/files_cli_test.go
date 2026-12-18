@@ -146,6 +146,8 @@ func (d *daemonForCLI) run(t *testing.T, atTerminal bool, answers string, name s
 		err = ack(c, args)
 	case "reply":
 		err = replyCmd(c, args)
+	case "seen":
+		err = seenCmd(c, args)
 	case "history":
 		err = history(c, args)
 	case "search":

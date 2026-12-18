@@ -15,6 +15,7 @@ var helpHeads = map[string]string{
 	"history":   "a2p2 history [TEXT] [flags]\n  Show a room's earlier messages, read or not; nothing is marked seen. Without --as or --person, no shown-text receipt is recorded (pass --as LABEL to ack or fetch afterwards). With TEXT, the messages whose text holds it, as a2p2 search.",
 	"search":    "a2p2 search TEXT [--room R] [-n N]\n  The messages whose text holds TEXT, a case-insensitive substring, newest last as history prints; every room without --room. Nothing is marked seen; pass --as LABEL or --person to record shown-text receipts for ack or fetch.",
 	"ack":       "a2p2 ack ID\n  Report a message you read as handled. It takes no note: to answer and mark handled in one step, a2p2 reply ID TEXT.",
+	"seen":      "a2p2 seen [--as LABEL] KEY@VERSION...\n  Confirm entries that a2p2 inbox --peek showed you (its text output prints the command): exactly the versions shown, nothing else.",
 	"trace":     "a2p2 trace ID [--wait SECONDS]\n  Show which machines hold a copy of a message and who handled it.",
 	"fetch":     "a2p2 fetch SHA384 [flags]\n  Copy a verified file of a message you were shown to a folder under the a2p2 home and print its path; it is never opened. Default wait is 30 seconds. --wait 0 allows one second for a download.",
 	"status":    "a2p2 status [--agent AGENT [--listening] | --fingerprint]\n  List rooms, agent IDs and network settings. Use --agent with a local label or the exact ID from whoami. This leaves a stopped daemon alone. Add --listening to check only for an open wait.",
