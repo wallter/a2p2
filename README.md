@@ -250,7 +250,7 @@ it with `a2p2 history --skipped --as NAME --room local` for the local room.
 To wake once per burst, add `--settle 30`: after the first mail the wait
 keeps going until 30 quiet seconds pass and prints one line (up to 300).
 The line names how old the oldest unread message is. `--print` shows the
-unread messages instead and the IDs to confirm with `a2p2 seen`; it marks
+unread messages instead, with their IDs for confirming later; it marks
 nothing seen. `--not-first FYI` (also on `inbox`) leaves out mail whose first
 word is `FYI`; it stays unread. `--watch` without `--notify-to` never exits on
 mail and prints one line per mail or burst, for a tool such as Claude Code's
