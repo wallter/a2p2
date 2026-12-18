@@ -118,6 +118,22 @@ Up to 0.2.3 every offer exchange was a spin, so a machine sending more
 often than about once a minute backed itself off from its peer, up to 5
 minutes.
 
+**Network changes and wake.** A back-off that came from a failed dial
+(a transport failure: refused, timed out, failed handshake, wrong key) ends
+when the network is different or the machine has slept, not when its timer
+runs out. The daemon polls the interface addresses every 5 s
+(`node.NetPoll`) and the wall clock; an address set that holds for 2 s
+(`NetSettle`) is a change, a clock jump above the poll plus 15 s
+(`WakeSlack`) is a wake, and at most one signal in 10 s (`NetSignalFloor`)
+reaches `Scheduler.NetChanged`. It sets such a peer's failure count to at
+most 1 and its next attempt about a second away, once per peer in 30 s
+(`NetResetFloor`), and the pull client drops its connections. Contact from
+a member (a served pull, or a net check that reached it) does the same for
+that peer. 403, 413, 429, 503, Retry-After waits, spins, refused addresses
+and the dial budgets are left as they are, and back-off deadlines are
+compared by wall time so suspended time counts. Nothing selects a route or
+works around a VPN (D158). The constants are `SchedOpts` fields.
+
 **Cost.** At human pace a message costs about 3 requests on each side's
 link (the released wait, the offer or page, and the closing request), and
 a question and its answer about 4 a round. The budget makes no message

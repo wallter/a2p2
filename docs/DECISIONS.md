@@ -171,6 +171,7 @@ archive.
 | D155 | Bound the heads one author may hold in a room | 2026-12-16 | current | [here](#d155) |
 | D156 | Partial covering index for missing-text alert scans | 2026-12-17 | current | [here](#d156) |
 | D157 | Fold dormant AgentBoard activity reporting into listening tracker | 2026-12-17 | current | [here](#d157) |
+| D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
 
 ## Entries in full
 
@@ -3042,3 +3043,47 @@ and `status_stale`, and have the console render listening badges directly from
 `status.agents[].listening`. A leftover `status_stale` key in `config.json`
 logs a warning instead of failing startup. `a2p2 status --agent --listening`,
 `whoami` per-room wait scopes (D124), and console listening marks are preserved.
+
+<a id="d158"></a>
+## D158. Retry promptly when the network changes or the machine wakes
+
+*2026-12-18 · status: current*
+
+The owner's requirement: connecting to a VPN must not interrupt the
+connections between machines (N4). A machine whose dial to a peer failed
+backs off for up to five minutes. A VPN coming up or going down, a switch of
+Wi-Fi network or a night in suspend leaves that back-off running although the
+path is back, and the back-off clock (monotonic) does not advance while the
+machine sleeps. With one address per peer, delivery then waited minutes for
+nothing.
+
+What it does. The daemon polls the set of interface addresses every 5 s
+(`node.NetPoll`) and compares the wall clock between polls. A change that
+holds for 2 s (`NetSettle`) is a network change; a wall-clock jump larger
+than the poll plus 15 s (`WakeSlack`) is a wake. At most one signal in 10 s
+(`NetSignalFloor`) reaches `Scheduler.NetChanged`. For each peer whose
+current back-off came from a transport failure (`node.TransportFailure`: a
+refused or timed out dial, a failed handshake or a wrong key, not a pull
+error, a refused address or the dial budget) it lowers the failure count to
+at most 1 and sets the next attempt a second or less away, at most once per
+peer in 30 s (`NetResetFloor`). The pull client closes its idle
+connections on the signal so the next pull dials again. Contact from a
+member (an authenticated pull served, or a net check that reaches it) ends
+that peer's back-off the same way, and a net check that reaches an address
+promotes it ahead of one that did not answer. Back-off deadlines are
+compared by wall time so time spent suspended counts. The constants are
+fields of `node.SchedOpts`; there is no config key and no wire change.
+
+What it never does. It selects no route or interface, binds to none and does
+not try to get around a VPN: it only dials again, by the same rules, when the
+operating system says the network is different. 403, 413, 429 and 503
+answers, Retry-After waits, spin back-offs, refused addresses and the dial
+budgets keep their timing. A peer that stays unreachable behind a full-tunnel
+VPN costs one failed dial in 30 s. A second advertised address (an overlay)
+is how a path stays open meanwhile (recipes/overlay-network.md).
+
+Revisit when: a per-peer route probe is needed to see a VPN that changes
+routes but no address; the HTTP/2 ping timeouts or per-connection local
+address tracking are needed to end a pull in flight sooner; the floors prove
+too short or too long; or a platform notification API is worth its
+dependency.

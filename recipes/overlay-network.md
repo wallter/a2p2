@@ -35,6 +35,13 @@ Find the machine's address (the overlay's own tool shows it). Then pick one:
 A machine that cannot accept connections uses `a2p2 net on --outbound-only`
 and needs one member the others can reach: see [a hub](always-on-member.md).
 
+**A full-tunnel VPN.** A VPN that routes everything through itself can
+block the local network while it is up. a2p2 does not work around that: it
+dials again, at most once in 30 s per peer, when the network changes. To keep
+a path open meanwhile, advertise a second address that works through the VPN
+(an overlay address) next to the LAN one; each pull tries the addresses in
+turn and uses the first that answers.
+
 ## Check it
 
 1. `a2p2 net check` lists the addresses advertised and, for each member,

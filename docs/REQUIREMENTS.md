@@ -195,6 +195,10 @@ there is no server.
   tried; a machine's identity is its key, not where it is.
 - **N3 No discovery or relay service** is required. Overlay networks are the
   user's choice and work unchanged.
+- **N4 After the network changes or the machine wakes, delivery resumes
+  within seconds.** A VPN coming up or down, a change of network or a
+  night asleep ends a back-off that came from a failed dial; refusals and
+  limits keep their timing, and a flapping link cannot cause a dial storm.
 
 ### Surfaces
 
