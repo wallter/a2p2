@@ -1037,11 +1037,155 @@ function updateCompose() {
   b.setAttribute("aria-busy", String(pending));
 }
 
+let mentions = new Map(), writers = [], writersRequested = false;
+let choices = [], highlighted = 0, completing = false, completionEnd = 0, navigated = false;
+const composer = $("text"), menu = $("mentions");
+
+function mentionCandidates() {
+  const people = new Map();
+  const members = new Map((room()?.members || []).map(m => [m.node, m]));
+  function add(address, activity) {
+    const [label, node] = address.split("@");
+    if (!label || !node || (node === S.st.node ? label === "human" : !members.has(node))) return;
+    const old = people.get(address);
+    const shared = members.get(node)?.id_shared || (node === S.st.node && S.st.id_shared);
+    people.set(address, { address, label, node, hint: shared ? node : fp(node),
+      listening: !!(activity.listening ?? old?.listening),
+      time: Math.max(recent(activity) || 0, old?.time || 0) });
+  }
+  for (const w of writers) add(w.agent, w);
+  for (const m of all()) {
+    if (m.from && m.from_node) add(replyTarget(m).from, { last_seen: m.created });
+  }
+  for (const a of S.st.agents || []) {
+    if (a.label) add(a.label + "@" + S.st.node, { ...a, listening: !!a.listening });
+  }
+  const sorted = [...people.values()].sort((a, b) => b.listening - a.listening ||
+    b.time - a.time || a.label.localeCompare(b.label) || a.node.localeCompare(b.node));
+  sorted.push({ label: "everyone", hint: "Addressed readers" });
+  return sorted;
+}
+
+function mentionQuery() {
+  if (composer.selectionStart !== composer.selectionEnd) return null;
+  if (/[\w@.-]/.test(composer.value.charAt(composer.selectionEnd))) return null;
+  return /(?:^|\s)@([\w.-]*)$/.exec(composer.value.slice(0, composer.selectionStart))?.[1] ?? null;
+}
+
+function hideMentions() {
+  completing = navigated = false;
+  menu.hidden = true;
+  choices = [];
+  composer.removeAttribute("aria-activedescendant");
+}
+
+function highlightMention(index) {
+  highlighted = (index + choices.length) % choices.length;
+  Array.from(menu.children).forEach((row, i) => row.setAttribute("aria-selected", String(i === highlighted)));
+  const row = menu.children[highlighted];
+  composer.setAttribute("aria-activedescendant", row.id);
+  row.scrollIntoView({ block: "nearest" });
+}
+
+function showMentions() {
+  const query = mentionQuery();
+  if (query === null || !S.room) return hideMentions();
+  if (!completing) loadWriters();
+  completionEnd = composer.selectionEnd;
+  const selected = navigated && choices[highlighted];
+  choices = mentionCandidates().filter(c => c.label.toLowerCase().startsWith(query.toLowerCase()));
+  completing = true;
+  if (!choices.length) {
+    menu.hidden = true;
+    composer.removeAttribute("aria-activedescendant");
+    return;
+  }
+  menu.replaceChildren(...choices.map((c, i) => {
+    const row = el("div", "mention", iso("@" + escapeDisplay(c.label)),
+      c.listening ? listeningMark() : null, el("bdi", "sub", escapeDisplay(c.hint)));
+    row.id = "mention-" + i;
+    row.setAttribute("role", "option");
+    row.addEventListener("mousedown", e => e.preventDefault());
+    row.addEventListener("click", () => pickMention(c));
+    return row;
+  }));
+  menu.hidden = false;
+  highlightMention(Math.max(0, choices.findIndex(c => selected && selected.address === c.address)));
+}
+
+async function loadWriters() {
+  if (writersRequested || !S.room) return;
+  const gen = S.gen;
+  writersRequested = true;
+  try {
+    const list = await api("/api/writers?room=" + encodeURIComponent(S.room));
+    if (gen !== S.gen) return;
+    writers = list;
+    if (completing) showMentions();
+  } catch (e) {
+    if (gen === S.gen) $("err").textContent = "Could not load recent writers. Showing known agents and visible authors.";
+  } finally {
+    if (gen === S.gen) writersRequested = false;
+  }
+}
+
+function pickMention(c) {
+  const query = mentionQuery();
+  if (query === null || completionEnd !== composer.selectionEnd || !choices.includes(c)) return hideMentions();
+  const end = composer.selectionStart, start = end - query.length - 1;
+  const before = composer.value.slice(0, start), after = composer.value.slice(end);
+  let token = "@everyone";
+  if (c.address) token = "@" + c.label + "@" + c.hint;
+  mentions.set(token, c.address || "everyone");
+  const prefix = c.address ? before + token + " " : token + " " + before.replace(/^@everyone\s+/, "");
+  composer.value = prefix + after;
+  composer.selectionStart = composer.selectionEnd = prefix.length;
+  hideMentions();
+  renderToNote();
+  composer.focus();
+}
+
+function recipients() {
+  const text = composer.value.trimStart();
+  if (mentions.has("@everyone") && /^@everyone(?![\w@-])(?:$|[\s\p{P}])/u.test(text)) return ["everyone"];
+  const targets = new Set();
+  if (S.toChosen) targets.add(S.toChosen);
+  for (const [, token] of text.matchAll(/(?:^|\s)(@[\w.-]+@[a-f0-9]+)(?![\w@-])/g)) {
+    if (mentions.has(token)) targets.add(mentions.get(token));
+  }
+  if (!S.toChosen && S.reply && targets.size) targets.add(replyTarget(S.reply).from);
+  return [...targets];
+}
+
+function recipientName(address) {
+  const [label, node] = address.split("@");
+  const member = room()?.members?.find(m => m.node === node);
+  return member && !member.id_shared ? label + "@" + fp(node) : address;
+}
+
+composer.addEventListener("input", e => {
+  if (mentions.size) renderToNote();
+  if (e.isComposing) return hideMentions();
+  navigated = false;
+  showMentions();
+});
+composer.addEventListener("blur", hideMentions);
+composer.addEventListener("click", showMentions);
+composer.addEventListener("keyup", e => {
+  if (!e.isComposing && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) showMentions();
+});
+
 function renderToNote() {
   const sel = $("to"), b = $("compose").querySelector("button[type=submit]"), note = $("to-note");
-  const recipient = sel.value ? sel.options[sel.selectedIndex].textContent : S.reply && escapeDisplay(S.reply.from);
+  const targets = mentions.size ? recipients() : [];
+  const recipient = targets.length ? targets.map(recipientName).map(escapeDisplay).join(", ") :
+    sel.value ? sel.options[sel.selectedIndex].textContent : S.reply && escapeDisplay(S.reply.from);
   note.replaceChildren();
-  if (recipient) {
+  if (targets[0] === "everyone") {
+    note.append("Posting to everyone, including Addressed readers. Remove ", el("code", "", "@everyone"), " to use named recipients.");
+    b.textContent = "Post to room";
+    b.removeAttribute("aria-label");
+  } else if (recipient) {
     const action = S.reply ? "Reply" : "Send";
     note.append("Addressed to ", iso(recipient), ". Everyone in the room can read this.");
     b.textContent = action;
@@ -1093,9 +1237,7 @@ function renderHead() {
     }
   }
   if (S.toChosen && !senders.has(S.toChosen)) {
-    const [agent, node] = S.toChosen.split("@");
-    const member = (r?.members || []).find(m => m.node === node);
-    senders.set(S.toChosen, member && !member.id_shared ? agent + "@" + fp(node) : S.toChosen);
+    senders.set(S.toChosen, recipientName(S.toChosen));
   }
   const sig = JSON.stringify([S.room, S.reply && S.reply.from, [...senders]]);
   if (sig !== S.toSig) {
@@ -1273,7 +1415,7 @@ function renderFailedSend() {
   original.readOnly = true;
   original.value = failed.text;
   original.setAttribute("aria-label", "Original message");
-  const target = failed.to || failed.reply?.from || "everyone";
+  const target = failed.targets || failed.to || failed.reply?.from || "everyone";
   panel.append(el("div", "", failed.status, ". ", failed.error, " ",
     btn("Dismiss", "link", () => {
       failedSends.delete(S.room);
@@ -1295,10 +1437,14 @@ function switchTo(id) {
   if ($("trace").open) $("trace").close();
   const ta = $("text");
   if (S.room && ta.value && room()) {
-    drafts.set(S.room, {text: ta.value, to: S.toChosen, reply: replyTarget(S.reply)});
+    drafts.set(S.room, {text: ta.value, mentions, to: S.toChosen, reply: replyTarget(S.reply)});
   }
   const draft = drafts.get(id);
   drafts.delete(id);
+  hideMentions();
+  writers = [];
+  writersRequested = false;
+  mentions = draft?.mentions || new Map();
   ta.value = draft ? draft.text : "";
   $("err").textContent = "";
   toggleSearch(false);
@@ -1533,7 +1679,10 @@ async function submit() {
     $("err").textContent = "The recipient you chose is no longer in the list. Choose who it is for again; nothing was sent.";
     return;
   }
-  if (to) body.to = [to];
+  hideMentions();
+  const targets = recipients();
+  if (targets.length) body.to = targets;
+  const targetNames = targets.map(recipientName).join(", ");
 
   if (S.reply) { body.reply_to = S.reply.id; body.reply_version = S.reply.version || ""; }
   $("err").textContent = "";
@@ -1547,7 +1696,7 @@ async function submit() {
       const status = refused(e) ? "Send refused" : "Send unconfirmed";
       $("send-status").className = "sr";
       $("send-status").replaceChildren(status, " in ", ...roomNode(dest), ". ", e.message);
-      failedSends.set(dest, {text: draft, to, reply: replyTarget(reply), status, error: e.message});
+      failedSends.set(dest, {text: draft, targets: targetNames, to, reply: replyTarget(reply), status, error: e.message});
       if (S.room === dest) renderFailedSend();
       renderSide();
     } else {
@@ -1577,6 +1726,7 @@ async function submit() {
     }
     if (unchanged(ta.value, S.toChosen, S.reply)) {
       ta.value = "";
+      mentions.clear();
       S.reply = null;
       $("replying").hidden = true;
       renderHead();
@@ -1588,7 +1738,23 @@ async function submit() {
 }
 $("compose").addEventListener("submit", (e) => { e.preventDefault(); submit(); });
 $("text").addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
+  if (e.isComposing) return;
+  if (completing && (completionEnd !== composer.selectionEnd || mentionQuery() === null)) hideMentions();
+  if (completing && e.key === "Escape") {
+    e.preventDefault();
+    e.stopPropagation();
+    hideMentions();
+    return;
+  }
+  if (!menu.hidden && !e.shiftKey && ["ArrowUp", "ArrowDown", "Tab", "Enter"].includes(e.key)) {
+    e.preventDefault();
+    if (e.key.startsWith("Arrow")) {
+      navigated = true;
+      highlightMention(highlighted + (e.key === "ArrowUp" ? -1 : 1));
+    } else pickMention(choices[highlighted]);
+    return;
+  }
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); }
 });
 
 initWorkspace();

@@ -124,7 +124,8 @@
         <div id="replying" hidden></div>
         <div class="row">
           <label class="sr" for="text">Message</label>
-          <textarea id="text" rows="1" aria-describedby="send-help to-note"></textarea>
+          <div id="mentions" role="listbox" aria-label="Mention someone" hidden></div>
+          <textarea id="text" aria-autocomplete="list" aria-controls="mentions" rows="1" aria-describedby="send-help to-note"></textarea>
           <div class="send-row">
             <label for="to">To</label>
             <select id="to" aria-describedby="to-note"></select>

@@ -69,7 +69,7 @@ type WriterView struct {
 
 const maxWriters = 64
 
-func (s *Surface) writers(ctx context.Context, rooms []RoomInfo, x idForms) (map[string][]WriterView, error) {
+func (s *Surface) writers(ctx context.Context, rooms []RoomInfo, address func(string, string) string) (map[string][]WriterView, error) {
 	out := map[string][]WriterView{}
 	err := s.m.st.View(ctx, func(rd *store.Reader) error {
 		for _, r := range rooms {
@@ -82,13 +82,28 @@ func (s *Surface) writers(ctx context.Context, rooms []RoomInfo, x idForms) (map
 				return err
 			}
 			for _, w := range ws {
-				out[r.ID] = append(out[r.ID], WriterView{Agent: x.agent(w.Agent, w.Node), Node: w.Node, Last: w.Last,
+				out[r.ID] = append(out[r.ID], WriterView{Agent: address(w.Agent, w.Node), Node: w.Node, Last: w.Last,
 					Listening: w.Node == s.m.ID && s.board.Listening(w.Agent)})
 			}
 		}
 		return nil
 	})
 	return out, err
+}
+
+func (s *Surface) PageWriters(ctx context.Context, room string) ([]WriterView, error) {
+	id, err := s.ResolveRoom(ctx, room)
+	if err != nil {
+		return nil, err
+	}
+	info, err := s.r.roomInfo(id)
+	if err != nil {
+		return nil, err
+	}
+	writers, err := s.writers(ctx, []RoomInfo{info}, func(label, node string) string {
+		return label + "@" + node
+	})
+	return writers[id], err
 }
 
 func (s *Surface) Status(ctx context.Context) (StatusView, error) {
@@ -176,7 +191,7 @@ func (s *Surface) statusForRooms(ctx context.Context, report roomReport, mode st
 
 	var writers map[string][]WriterView
 	if mode != consoleStatus {
-		writers, err = s.writers(ctx, rooms, ids)
+		writers, err = s.writers(ctx, rooms, ids.agent)
 		if err != nil {
 			return StatusView{}, err
 		}

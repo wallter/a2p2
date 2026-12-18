@@ -728,6 +728,110 @@ async function checkConcurrentDownloads() {
   }
 }
 
+async function mentionScenario() {
+  const assert = require("node:assert/strict");
+  const { state, writers, parent } = JSON.parse(fs.readFileSync(0, "utf8"));
+  const st = state.status, node = st.node, remote = "12345678abcdef";
+  assert.equal(writers.length, 1);
+  assert.equal(writers[0].agent, "alice@" + node);
+  writers[0].last_seen = "2025-02-02";
+  writers.push({ agent: "alice@" + remote, last_seen: "2025-02-03" });
+  st.rooms.find(r => r.id === st.local).members.push({ node: remote });
+  for (const a of st.agents) {
+    a.listening = a.label === "zed";
+    a.last_seen = "2025-01-01";
+    a.last_active = a.label === "bob" ? "2025-02-02" : "";
+  }
+  st.agents.push({ label: "<img src=x>", last_seen: "2024-01-01" });
+  ctx.fixture = st;
+  inPage("S.st = fixture; S.room = S.shown = S.st.local; signedOut = ''; renderHead()");
+  const sends = [];
+  ctx.refresh = async () => {};
+  ctx.api = async (path, body) => {
+    if (path.startsWith("/api/writers?")) return writers;
+    assert.equal(path, "/api/send");
+    sends.push(body);
+  };
+  const ta = $("text"), menu = $("mentions"), to = $("to");
+  const input = value => {
+    ta.value = value;
+    ta.selectionStart = ta.selectionEnd = value.length;
+    ta.dispatch("input");
+  };
+  const key = key => ta.dispatch("keydown", { key });
+  const send = async expected => {
+    await ctx.submit();
+    assert.deepEqual(Array.from(sends.at(-1).to), expected);
+    assert.equal(ta.value, "");
+  };
+  const alice = "alice@" + node, bob = "bob@" + node;
+  input("mail@");
+  assert.ok(menu.hidden);
+  input("@");
+  await idle("writers");
+  assert.deepEqual(menu.children.map(r => r.firstChild.textContent),
+    ["@zed", "@alice", "@alice", "@bob", "@<img src=x>", "@everyone"]);
+  assert.match(menu.firstChild.textContent, /Listening/);
+  assert.equal(menu.querySelector("img"), null);
+  assert.match(menu.children[1].textContent, /12345678/);
+  key("ArrowUp");
+  assert.equal(menu.children.at(-1).getAttribute("aria-selected"), "true");
+  key("Escape");
+  assert.ok(menu.hidden);
+  input("@alice");
+  ta.selectionStart = ta.selectionEnd = 3;
+  ta.dispatch("keyup", { key: "ArrowLeft" });
+  assert.ok(menu.hidden);
+  input("@AL");
+  assert.equal(menu.children.length, 2);
+  key("Tab");
+  assert.deepEqual(Array.from(ctx.recipients()), ["alice@" + remote]);
+  input("@AL");
+  key("ArrowDown");
+  key("Enter");
+  assert.equal(sends.length, 0);
+  assert.equal(ta.value, "@alice@" + node.slice(0, 8) + " ");
+  const original = ta.value;
+  input(original.trim() + "-");
+  assert.match($("to-note").textContent, /Posting in/);
+  input(original);
+  ctx.switchTo("other");
+  assert.deepEqual(Array.from(ctx.recipients()), []);
+  ctx.switchTo(st.local);
+  inPage("S.shown = S.room");
+  assert.equal(ta.value, original);
+  await send([alice]);
+  to.value = alice;
+  to.dispatch("change");
+  input("Hi @al");
+  await idle("writers after room switch");
+  menu.children[1].dispatch("click");
+  const first = ta.value;
+  input(first + "@bo");
+  key("Tab");
+  await send([alice, bob]);
+  to.value = "";
+  to.dispatch("change");
+  input("@bo");
+  key("Enter");
+  const second = ta.value;
+  input(second + "@ze");
+  key("Tab");
+  input(second);
+  ctx.setReply({ id: parent, from: alice, from_node: node });
+  await send([bob, alice]);
+  assert.equal(sends.at(-1).reply_to, parent);
+  ctx.setReply({ id: parent, from: alice, from_node: node });
+  to.value = bob;
+  to.dispatch("change");
+  input("news @eve");
+  menu.firstChild.dispatch("click");
+  assert.equal(ta.value, "@everyone news ");
+  assert.match($("to-note").textContent, /Posting to everyone/);
+  await send(["everyone"]);
+  return sends;
+}
+
 (async () => {
   const out = { errors, scenario: {} };
   try {
@@ -736,6 +840,10 @@ async function checkConcurrentDownloads() {
     for (const src of scripts) {
       const file = require("path").join(require("path").dirname(appPath), require("path").basename(src));
       vm.runInContext(fs.readFileSync(file, "utf8"), ctx, { filename: src });
+    }
+    if (roomId === "mentions" && !base) {
+      process.stdout.write(JSON.stringify(await mentionScenario()), () => process.exit(0));
+      return;
     }
     await idle("the first refresh");
     out.connectionHidden = $("connection").hidden;

@@ -75,6 +75,14 @@ func (e *env) restart(t *testing.T) *env { return openOn(t, e.st, e.seed, e.peer
 
 func openOn(t testing.TB, st *store.Store, seed byte, peer *env) *env {
 	t.Helper()
+	e := surfaceEnv(t, st, seed, peer)
+	e.srv = httptest.NewServer(Handler(e.s, e.ss))
+	t.Cleanup(e.srv.Close)
+	return e
+}
+
+func surfaceEnv(t testing.TB, st *store.Store, seed byte, peer *env) *env {
+	t.Helper()
 	ctx := context.Background()
 	k := derive(append([]byte{seed}, make([]byte, 31)...))
 	m := node.NewMachine(st, k, node.MachineOpts{})
@@ -93,8 +101,6 @@ func openOn(t testing.TB, st *store.Store, seed byte, peer *env) *env {
 		t.Fatal(err)
 	}
 	e.ss = testSessions()
-	e.srv = httptest.NewServer(Handler(e.s, e.ss))
-	t.Cleanup(e.srv.Close)
 	return e
 }
 

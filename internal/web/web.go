@@ -46,6 +46,7 @@ func Handler(s *node.Surface, ss *Sessions) http.Handler {
 	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	mux.HandleFunc("POST /api/session", sv.session)
 	mux.HandleFunc("GET /api/state", sv.api(sv.state))
+	mux.HandleFunc("GET /api/writers", sv.api(sv.writers))
 	mux.HandleFunc("GET /api/history", sv.api(sv.history))
 	mux.HandleFunc("GET /api/thread", sv.api(sv.thread))
 	mux.HandleFunc("GET /api/trace", sv.api(sv.trace))
@@ -242,6 +243,18 @@ func (sv *server) state(r *http.Request) (any, error) {
 
 	if out["sent"], err = sv.sentAlone(ctx); err != nil {
 		return nil, err
+	}
+	return out, nil
+}
+
+func (sv *server) writers(r *http.Request) (any, error) {
+	ws, err := sv.s.PageWriters(r.Context(), r.URL.Query().Get("room"))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]localapi.Writer, 0, len(ws))
+	for _, w := range ws {
+		out = append(out, localapi.Writer{Agent: w.Agent, LastSeen: localapi.Time(w.Last), Listening: w.Listening})
 	}
 	return out, nil
 }

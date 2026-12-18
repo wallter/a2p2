@@ -2,8 +2,10 @@ package web
 
 import (
 	"encoding/json"
+	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
@@ -199,5 +201,64 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 	if sc.RoomChange.Room != ids[1] || sc.RoomChange.To != "" ||
 		sc.RoomChange.Note != "Posting in team ("+ids[1]+")"+everyoneRest || sc.RoomChange.Button != "Post to room" || sc.RoomChange.Label != "" {
 		t.Errorf("after changing the room: %+v; the choice must not carry over and the line must name the new room", sc.RoomChange)
+	}
+}
+
+func TestComposerMentions(t *testing.T) {
+	st, err := store.OpenTest(filepath.Join(t.TempDir(), "mentions.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	e := surfaceEnv(t, st, 1, nil)
+	alice := e.agent(t, "alice")
+	bob := e.agent(t, "bob")
+	zed := e.agent(t, "zed")
+	for _, agent := range []string{alice, bob, zed} {
+		if _, err := e.s.Levels(e.ctx, agent, "local", store.LevelAddressed); err != nil {
+			t.Fatal(err)
+		}
+	}
+	parent, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Text: "Hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sv := server{e.s, e.ss}
+	state, err := sv.state(httptest.NewRequest("GET", "/api/state", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writers, err := sv.writers(httptest.NewRequest("GET", "/api/writers?room="+e.s.LocalRoom(), nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	input, err := json.Marshal(map[string]any{"state": state, "writers": writers, "parent": parent.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin, err := exec.LookPath("node")
+	if err != nil {
+		if os.Getenv("A2P2_REQUIRE_NODE") != "" {
+			t.Fatal(err)
+		}
+		t.Skip(err)
+	}
+	cmd := exec.Command(bin, "testdata/page_harness.js", "static/index.html", "static/app.js", "", "", "mentions")
+	cmd.Stdin = strings.NewReader(string(input))
+	out, err := cmd.CombinedOutput()
+	var posts []json.RawMessage
+	if err != nil || json.Unmarshal(out, &posts) != nil || len(posts) != 4 {
+		t.Fatalf("composer: %v %s", err, out)
+	}
+	for _, post := range posts {
+		if _, err := sv.send(httptest.NewRequest("POST", "/api/send", strings.NewReader(string(post)))); err != nil {
+			t.Fatalf("send %s: %v", post, err)
+		}
+	}
+	for agent, want := range map[string]int{alice: 4, bob: 3, zed: 1} {
+		in, err := e.s.Inbox(e.ctx, agent, "", node.InboxOpts{})
+		if err != nil || len(in.Entries) != want {
+			t.Fatalf("inbox %s: %v %+v", agent, err, in)
+		}
 	}
 }
