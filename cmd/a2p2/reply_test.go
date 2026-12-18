@@ -529,3 +529,70 @@ func TestReplyAckUncertainReportsUnknownWithAsFlag(t *testing.T) {
 		t.Fatalf("expected unknown + --as bob in json, got %+v", resp)
 	}
 }
+
+func TestReplyMatchesSendOnOverLimitAndRecipientWarnings(t *testing.T) {
+	d := newDaemonForCLI(t)
+	if _, err := d.s.Register(t.Context(), "test", "bob", "/w/bob"); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := d.run(t, false, "", "send", "--as", "alice", "--room", "team", "--to", "bob", "task")
+	if err != nil {
+		t.Fatal(err)
+	}
+	origID := strings.TrimSpace(out)
+	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--room", "team"); err != nil {
+		t.Fatal(err)
+	}
+
+	tooLong := strings.Repeat("x", 16385)
+	if _, _, err := d.run(t, false, "", "reply", "--as", "bob", origID, tooLong); exitCode(err) != exitTooLong {
+		t.Fatalf("over-limit arg reply: exit %d for %v", exitCode(err), err)
+	}
+	stdinFile := filepath.Join(t.TempDir(), "stdin.txt")
+	if err := os.WriteFile(stdinFile, []byte(tooLong), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fIn, err := os.Open(stdinFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldStdin := os.Stdin
+	os.Stdin = fIn
+	t.Cleanup(func() { os.Stdin = oldStdin; fIn.Close() })
+	_, _, err = d.run(t, false, "", "reply", "--as", "bob", origID)
+	os.Stdin = oldStdin
+	fIn.Close()
+	if exitCode(err) != exitTooLong {
+		t.Fatalf("over-limit stdin reply: exit %d for %v", exitCode(err), err)
+	}
+
+	ghostLocal := "ghost@" + d.s.MachineID()
+	_, serr, err := d.run(t, false, "", "reply", "--as", "bob", "--to", ghostLocal, origID, "hi ghost")
+	if err != nil {
+		t.Fatalf("reply to unregistered local label: %v", err)
+	}
+	if !strings.Contains(serr, "warning: held for ghost@"+d.s.MachineID()[:8]) {
+		t.Fatalf("expected warning prefix for unregistered recipient, got %q", serr)
+	}
+
+	dNotSeen := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/v2/send" {
+				_ = json.NewEncoder(w).Encode(localapi.SendResp{
+					ID:      "abcdef0123456789",
+					To:      []string{"ghost@11223344"},
+					NotSeen: []string{"ghost@11223344"},
+				})
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	})
+	_, nserr, err := dNotSeen.run(t, false, "", "reply", "--as", "bob", "--to", "ghost@11223344", origID, "hi remote ghost")
+	if err != nil {
+		t.Fatalf("reply with not_seen: %v", err)
+	}
+	if !strings.Contains(nserr, "warning:") || !strings.Contains(nserr, "ghost@11223344") {
+		t.Fatalf("expected not_seen warning on reply stderr, got %q", nserr)
+	}
+}

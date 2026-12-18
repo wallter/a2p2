@@ -6,12 +6,9 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
-	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
@@ -59,27 +56,12 @@ func replyCmd(c *cmd, args []string) error {
 	if id == "" || id == "-" {
 		return usagef("a2p2 reply [flags] ID TEXT (or text on stdin): give the message ID first")
 	}
-	for i, p := range files {
-		abs, err := filepath.Abs(p)
-		if err != nil {
-			return err
-		}
-		files[i] = abs
+	if err := resolveSendFiles(files, false); err != nil {
+		return err
 	}
-
-	text := strings.Join(c.fs.Args()[1:], " ")
-	if text == "-" || (text == "" && !terminal()) {
-		b, err := io.ReadAll(io.LimitReader(os.Stdin, core.MaxBodyBytes+1))
-		if err != nil {
-			return err
-		}
-		if len(b) > core.MaxBodyBytes {
-			return usagef("input exceeds %d bytes. Shorten it, split it into several messages, or send it with --file PATH", core.MaxBodyBytes)
-		}
-		text = strings.TrimRight(string(b), "\n")
-	}
-	if !utf8.ValidString(text) {
-		return flagError("message text must be valid UTF-8")
+	text, _, err := readSendText(strings.Join(c.fs.Args()[1:], " "), nil, false)
+	if err != nil {
+		return err
 	}
 	if strings.TrimSpace(text) == "" {
 		if len(files) > 0 {
@@ -120,17 +102,7 @@ func replyCmd(c *cmd, args []string) error {
 		if sout.err != nil {
 			return sout.err
 		}
-		if bareName(to) {
-			fmt.Fprintln(os.Stderr, "to "+escapeAll(w.To, ", "))
-		}
-		if w.State == node.RequestSent {
-			if line := notRegisteredLine(w.NotRegistered); line != "" {
-				fmt.Fprintln(os.Stderr, line)
-			}
-			if len(w.Quiet) > 0 {
-				fmt.Fprintln(os.Stderr, localapi.QuietText(w.Quiet))
-			}
-		}
+		printSendFilesNotices(to, w)
 		printReplyHandled(os.Stderr, out.Handled, out.HandledReport, ackAlready)
 		return nil
 	}
@@ -149,11 +121,7 @@ func replyCmd(c *cmd, args []string) error {
 	if *c.json {
 		return writeJSON(os.Stdout, out)
 	}
-	sentID := m.Message
-	if sentID == "" {
-		sentID = m.ID
-	}
-	if _, err := fmt.Fprintln(os.Stdout, node.ShortID(sentID)); err != nil {
+	if _, err := fmt.Fprintln(os.Stdout, node.ShortID(sentMessageID(m.Message, m.ID))); err != nil {
 		return err
 	}
 	if m.Already {
@@ -161,18 +129,7 @@ func replyCmd(c *cmd, args []string) error {
 		printReplyHandled(os.Stderr, out.Handled, out.HandledReport, ackAlready)
 		return nil
 	}
-	if bareName(to) {
-		fmt.Fprintln(os.Stderr, "to "+escapeAll(m.To, ", "))
-	}
-	if m.ToOmitted > 0 {
-		fmt.Fprintf(os.Stderr, "addressed to at most %d agents: %d who posted in the thread were left out\n", len(m.To), m.ToOmitted)
-	}
-	if line := notRegisteredLine(m.NotRegistered); line != "" {
-		fmt.Fprintln(os.Stderr, line)
-	}
-	if len(m.Quiet) > 0 {
-		fmt.Fprintln(os.Stderr, localapi.QuietText(m.Quiet))
-	}
+	printSendNotices(to, m)
 	printReplyHandled(os.Stderr, out.Handled, out.HandledReport, ackAlready)
 	return nil
 }

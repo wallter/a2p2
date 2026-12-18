@@ -51,37 +51,14 @@ func send(c *cmd, args []string) error {
 	case *askHandled && !everyone && (len(to) > 0 || *replyTo != ""):
 		return flagError("for an addressed message, omit --ask-handled. Recipients can already report completion with a2p2 ack ID")
 	}
-	for i, p := range files {
-		if strings.HasPrefix(p, node.KeptPrefix) {
-			continue
-		}
-		abs, err := filepath.Abs(p)
-		if err != nil {
-			return err
-		}
-		files[i] = abs
+	if err := resolveSendFiles(files, true); err != nil {
+		return err
 	}
-	text := strings.Join(c.fs.Args(), " ")
-
-	explicitBlank := c.fs.NArg() == 1 && strings.TrimSpace(text) == ""
-	if text == "-" || (text == "" && !terminal()) {
-		b, err := io.ReadAll(io.LimitReader(os.Stdin, core.MaxBodyBytes+1))
-		if err != nil {
-			return err
-		}
-
-		if len(b) > core.MaxBodyBytes {
-			return &tooLongError{size: len(b), atLeast: true}
-		}
-		explicitBlank = explicitBlank && len(b) == 0
-		text = strings.TrimRight(string(b), "\n")
-	}
-
-	if !utf8.ValidString(text) || slices.ContainsFunc(choices, func(s string) bool { return !utf8.ValidString(s) }) {
-		return flagError("message text and choices must be valid UTF-8")
-	}
-	if size := core.EncodedBodySize(text, choices); size > core.MaxBodyBytes {
-		return &tooLongError{size: size, text: len(text)}
+	rawText := strings.Join(c.fs.Args(), " ")
+	explicitBlank := c.fs.NArg() == 1 && strings.TrimSpace(rawText) == ""
+	text, explicitBlank, err := readSendText(rawText, choices, explicitBlank)
+	if err != nil {
+		return err
 	}
 	if strings.TrimSpace(text) == "" {
 		if len(files) > 0 {
@@ -107,50 +84,100 @@ func send(c *cmd, args []string) error {
 			if w.State == node.RequestSent {
 				amended(*replaces, text)
 			}
-			if bareName(to) {
-				fmt.Fprintln(os.Stderr, "to "+escapeAll(w.To, ", "))
-			}
-			if w.State == node.RequestSent {
-				if line := notRegisteredLine(w.NotRegistered); line != "" {
-					fmt.Fprintln(os.Stderr, "warning: "+line)
-				}
-				if len(w.Quiet) > 0 {
-					fmt.Fprintln(os.Stderr, localapi.QuietText(w.Quiet))
-				}
-			}
+			printSendFilesNotices(to, w)
 		})
 	}
 	var m localapi.SendResp
 	return c.call("send", req, &m, func(out io.Writer) {
-
-		id := m.Message
-		if id == "" {
-			id = m.ID
-		}
+		id := sentMessageID(m.Message, m.ID)
 		fmt.Fprintln(out, node.ShortID(id))
 		if m.Already {
-
 			fmt.Fprintln(os.Stderr, "already sent")
 			return
 		}
 		amended(*replaces, text)
 		if len(choices) > 0 && toThePerson(to) {
-
 			fmt.Fprintln(os.Stderr, "the person answers in a2p2 ui, or in their own terminal (not an agent's shell): a2p2 send --reply-to "+node.ShortID(id)+" <choice>")
 		}
-		if bareName(to) {
-			fmt.Fprintln(os.Stderr, "to "+escapeAll(m.To, ", "))
+		printSendNotices(to, m)
+	})
+}
+
+func resolveSendFiles(files []string, allowKept bool) error {
+	for i, p := range files {
+		if allowKept && strings.HasPrefix(p, node.KeptPrefix) {
+			continue
 		}
-		if line := notRegisteredLine(m.NotRegistered); line != "" {
+		abs, err := filepath.Abs(p)
+		if err != nil {
+			return err
+		}
+		files[i] = abs
+	}
+	return nil
+}
+
+func readSendText(text string, choices []string, explicitBlank bool) (string, bool, error) {
+	if text == "-" || (text == "" && !terminal()) {
+		b, err := io.ReadAll(io.LimitReader(os.Stdin, core.MaxBodyBytes+1))
+		if err != nil {
+			return "", false, err
+		}
+		if len(b) > core.MaxBodyBytes {
+			return "", false, &tooLongError{size: len(b), atLeast: true}
+		}
+		explicitBlank = explicitBlank && len(b) == 0
+		text = strings.TrimRight(string(b), "\n")
+	}
+	if !utf8.ValidString(text) || slices.ContainsFunc(choices, func(s string) bool { return !utf8.ValidString(s) }) {
+		if len(choices) > 0 {
+			return "", false, flagError("message text and choices must be valid UTF-8")
+		}
+		return "", false, flagError("message text must be valid UTF-8")
+	}
+	if size := core.EncodedBodySize(text, choices); size > core.MaxBodyBytes {
+		return "", false, &tooLongError{size: size, text: len(text)}
+	}
+	return text, explicitBlank, nil
+}
+
+func sentMessageID(msg, id string) string {
+	if msg != "" {
+		return msg
+	}
+	return id
+}
+
+func printSendFilesNotices(to []string, w localapi.SendFilesResp) {
+	if bareName(to) {
+		fmt.Fprintln(os.Stderr, "to "+escapeAll(w.To, ", "))
+	}
+	if w.State == node.RequestSent {
+		if line := notRegisteredLine(w.NotRegistered); line != "" {
 			fmt.Fprintln(os.Stderr, "warning: "+line)
 		}
-		if len(m.NotSeen) > 0 {
-			fmt.Fprintln(os.Stderr, localapi.NotSeenText(m.NotSeen))
+		if len(w.Quiet) > 0 {
+			fmt.Fprintln(os.Stderr, localapi.QuietText(w.Quiet))
 		}
-		if len(m.Quiet) > 0 {
-			fmt.Fprintln(os.Stderr, localapi.QuietText(m.Quiet))
-		}
-	})
+	}
+}
+
+func printSendNotices(to []string, m localapi.SendResp) {
+	if bareName(to) {
+		fmt.Fprintln(os.Stderr, "to "+escapeAll(m.To, ", "))
+	}
+	if m.ToOmitted > 0 {
+		fmt.Fprintf(os.Stderr, "addressed to at most %d agents: %d who posted in the thread were left out\n", len(m.To), m.ToOmitted)
+	}
+	if line := notRegisteredLine(m.NotRegistered); line != "" {
+		fmt.Fprintln(os.Stderr, "warning: "+line)
+	}
+	if len(m.NotSeen) > 0 {
+		fmt.Fprintln(os.Stderr, localapi.NotSeenText(m.NotSeen))
+	}
+	if len(m.Quiet) > 0 {
+		fmt.Fprintln(os.Stderr, localapi.QuietText(m.Quiet))
+	}
 }
 
 func bareName(to []string) bool {
