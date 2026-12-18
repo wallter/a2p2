@@ -96,6 +96,8 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	if o.Exchange != nil {
 		o.Exchange(x)
 	}
+	sched := node.NewScheduler(x, node.SchedOpts{})
+	x.OnContact = sched.PeerContact
 	joiner := node.NewJoiner(rooms, jc, node.JoinerOpts{Name: r.cfg.Name, Addrs: addrs})
 	if peerLn != nil {
 		reach = node.NewReacher(pulls, node.ReachOpts{Self: m.ID, Members: rooms.OtherMembers, Book: book,
@@ -103,7 +105,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	}
 	surf, err := node.OpenSurface(parent, m, rooms, node.SurfaceOpts{Name: r.cfg.Name, Joiner: joiner, Book: book,
 		Addrs: func() []string { return addrs }, Network: netw, NetworkFault: r.getFault, NotMember: x.NotMemberSince,
-		Probe: prober, Reach: reach, NotAdvertised: dropped, AgentStatus: r.board,
+		Probe: prober, Reach: reach, NotAdvertised: dropped, AgentStatus: r.board, OnReached: sched.PeerContact,
 		OnNetwork: func(node.Network) {
 			select {
 			case r.restart <- struct{}{}:
@@ -151,7 +153,8 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		})
 	}
 	if netw.State != node.NetworkOff {
-		start(func() { node.NewScheduler(x, node.SchedOpts{}).Run(ctx) })
+		start(func() { sched.Run(ctx) })
+		start(func() { newNetWatch(node.SchedOpts{}, sched.NetChanged).run(ctx) })
 		start(func() { resumeJoins(ctx, surf) })
 		start(func() { files.Run(ctx, time.Minute) })
 	}

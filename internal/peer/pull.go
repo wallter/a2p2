@@ -294,6 +294,15 @@ func (c *PullClient) Close() {
 	}
 }
 
+func (c *PullClient) ResetPeers() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for k, hc := range c.clients {
+		hc.CloseIdleConnections()
+		delete(c.clients, k)
+	}
+}
+
 func (c *PullClient) client(peer string) *http.Client {
 	c.mu.Lock()
 	defer c.mu.Unlock()
