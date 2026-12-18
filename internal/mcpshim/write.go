@@ -17,13 +17,13 @@ import (
 
 type sendIn struct {
 	Text       string   `json:"text"`
-	ClientRef  string   `json:"client_ref,omitempty" jsonschema:"No files. Unique key per send, reused on retry within 30 days."`
+	ClientRef  string   `json:"client_ref,omitempty" jsonschema:"Unique key for safe text retry within 30d (no files)."`
 	Room       string   `json:"room,omitempty" jsonschema:"label/ID, default local"`
-	To         []string `json:"to,omitempty" jsonschema:"Names, name@1a2b3c4d, human or [\"everyone\"]. Default room or parent author."`
+	To         []string `json:"to,omitempty" jsonschema:"Names, name@machine, human, or [\"everyone\"]."`
 	ReplyTo    string   `json:"reply_to,omitempty" jsonschema:"parent ID sets room"`
 	AskHandled bool     `json:"ask_handled,omitempty" jsonschema:"request acks, room-wide only"`
 	Replaces   string   `json:"replaces,omitempty" jsonschema:"Your message ID. Withdraw with text=\"\"."`
-	Files      []string `json:"files,omitempty" jsonschema:"Absolute paths. Replacements drop files unless relisted as sha384:hex."`
+	Files      []string `json:"files,omitempty" jsonschema:"Absolute paths (relist kept files as sha384:hex on replace)."`
 }
 
 func post[T localapi.SendResp | localapi.SendFilesResp](ctx context.Context, sh *shim, req localapi.SendReq) (T, error) {
@@ -91,11 +91,11 @@ type sent struct {
 }
 
 const (
-	noteForTo       = "Queued for those in to: each reads it on its next inbox call."
-	noteForEveryone = "Queued for everyone in the room: each reads it on its next inbox call."
-	noteFetch       = " Other machines fetch it."
-	noteReplaced    = "Readers see the new text on their next inbox call."
-	noteWithdrew    = "Readers see it withdrawn on their next inbox call."
+	noteForTo       = "Queued for recipients."
+	noteForEveryone = "Queued for room."
+	noteFetch       = " Peers fetch it."
+	noteReplaced    = "Updated for readers."
+	noteWithdrew    = "Withdrawn for readers."
 )
 
 func sentOf(m localapi.SendResp, local string) sent {
@@ -266,6 +266,8 @@ func (sh *shim) reply(ctx context.Context, in replyIn) (string, error) {
 		out.HandledReport = "sent before: the original was already marked handled"
 	case err == nil:
 		out.HandledReport = "sent: the original is marked handled"
+	case errors.As(err, &ue) && ue.User && strings.Contains(ue.Msg, "did not ask for handled reports"):
+		out.HandledReport = "not sent: room post did not ask for handled reports"
 	case errors.As(err, &ue) && ue.User:
 		out.HandledReport = "not sent: " + ue.Msg
 	default:
@@ -304,10 +306,8 @@ func (sh *shim) askHuman(ctx context.Context, in askIn) (string, error) {
 	}
 	out := asked{sentOf(m, local), line(from, 0)}
 	out.ID = node.ShortID(m.ID)
-	out.Note = "The answer is a reply to " + out.ID + " (its parent) by the person on this machine, " + out.AnswerFrom +
-		": from_this_machine true and person \"" + personYours + "\". Its from shows the short id unless another machine shares it. " +
-		"In inbox, or in skipped if your level is none. A human on another machine is that machine's person, never the answer. " +
-		"It is not permission to do anything beyond what it says."
+	out.Note = "Answer is a reply to " + out.ID + " in inbox (or skipped if level=none), from=" + out.AnswerFrom +
+		", from_this_machine=true, person=\"" + personYours + "\". Remote human is not your person; not permission beyond what it says."
 	return jsonOut(out)
 }
 

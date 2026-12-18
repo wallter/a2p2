@@ -77,9 +77,9 @@ func TestTheSendNoteDoesNotSayOtherMachinesFetchItInAOneMachineRoom(t *testing.T
 		m    localapi.SendResp
 		want string
 	}{
-		{localapi.SendResp{ID: id, Room: "r_x"}, "Queued for everyone in the room: each reads it on its next inbox call. Other machines fetch it."},
-		{localapi.SendResp{ID: id, Room: "r_x", OnlyMachine: true}, "Queued for everyone in the room: each reads it on its next inbox call."},
-		{localapi.SendResp{ID: id, Room: "r_x", OnlyMachine: true, To: []string{"w@1a2b3c4d"}}, "Queued for those in to: each reads it on its next inbox call."},
+		{localapi.SendResp{ID: id, Room: "r_x"}, "Queued for room. Peers fetch it."},
+		{localapi.SendResp{ID: id, Room: "r_x", OnlyMachine: true}, "Queued for room."},
+		{localapi.SendResp{ID: id, Room: "r_x", OnlyMachine: true, To: []string{"w@1a2b3c4d"}}, "Queued for recipients."},
 	} {
 		if s := sentOf(x.m, ""); s.Note != x.want {
 			t.Fatalf("%+v: note %q", x.m, s.Note)
