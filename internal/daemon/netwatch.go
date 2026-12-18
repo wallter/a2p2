@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/netip"
 	"slices"
@@ -15,7 +16,7 @@ import (
 )
 
 type netWatch struct {
-	snap  func() string
+	snap  func() netSnap
 	now   func() time.Time
 	after func(time.Duration) <-chan time.Time
 	out   func(reason string)
@@ -29,7 +30,7 @@ var ignoredIfaces = []string{"awdl0", "llw0"}
 
 func newNetWatch(o node.SchedOpts, out func(string), targets func() []netip.AddrPort) netWatch {
 	o = o.Filled()
-	snap := func() string { return fingerprint(targets(), probeRoute) }
+	snap := func() netSnap { return fingerprint(targets(), probeRoute) }
 	return netWatch{snap: snap, now: time.Now, after: o.After, out: out,
 		poll: o.NetPoll, settle: o.NetSettle, floor: o.NetSignalFloor, slack: o.WakeSlack}
 }
@@ -50,7 +51,28 @@ func ifaceFingerprint() string {
 	return strings.Join(lines, "\n")
 }
 
-func fingerprint(targets []netip.AddrPort, route func(netip.AddrPort) string) string {
+type netSnap struct {
+	ifaces string
+	routes map[netip.Addr]string
+}
+
+func (a netSnap) equal(b netSnap) bool {
+	return a.ifaces == b.ifaces && maps.Equal(a.routes, b.routes)
+}
+
+func (a netSnap) changedFrom(old netSnap) bool {
+	if a.ifaces != old.ifaces {
+		return true
+	}
+	for ip, r := range a.routes {
+		if was, ok := old.routes[ip]; ok && was != r {
+			return true
+		}
+	}
+	return false
+}
+
+func fingerprint(targets []netip.AddrPort, route func(netip.AddrPort) string) netSnap {
 	byIP := map[netip.Addr]netip.AddrPort{}
 	for _, t := range targets {
 		ip := t.Addr().Unmap()
@@ -65,16 +87,11 @@ func fingerprint(targets []netip.AddrPort, route func(netip.AddrPort) string) st
 		ips = append(ips, ip)
 	}
 	slices.SortFunc(ips, netip.Addr.Compare)
-	results := map[string]bool{}
+	routes := map[netip.Addr]string{}
 	for _, ip := range ips[:min(len(ips), routeProbeCap)] {
-		results[route(byIP[ip])] = true
+		routes[ip] = route(byIP[ip])
 	}
-	var lines []string
-	for r := range results {
-		lines = append(lines, "route "+r)
-	}
-	slices.Sort(lines)
-	return ifaceFingerprint() + "\n" + strings.Join(lines, "\n")
+	return netSnap{ifaces: ifaceFingerprint(), routes: routes}
 }
 
 func probeRoute(t netip.AddrPort) string {
@@ -96,7 +113,7 @@ func probeRoute(t netip.AddrPort) string {
 const netSettleRounds = 5
 
 type watchState struct {
-	stable        string
+	stable        netSnap
 	last, lastOut time.Time
 	want          string
 }
@@ -108,7 +125,8 @@ func (w netWatch) run(ctx context.Context) {
 			return
 		}
 		fp := w.observe(st, w.poll)
-		if fp == st.stable {
+		if !fp.changedFrom(st.stable) {
+			st.stable = fp
 			continue
 		}
 		for range netSettleRounds {
@@ -116,18 +134,18 @@ func (w netWatch) run(ctx context.Context) {
 				return
 			}
 			next := w.observe(st, w.settle)
-			if next == fp {
+			if next.equal(fp) {
 				break
 			}
 			fp = next
 		}
-		if fp != st.stable {
-			st.stable = fp
+		if fp.changedFrom(st.stable) {
 			if st.want == "" {
 				st.want = "network"
 			}
-			w.flush(st, st.last)
 		}
+		st.stable = fp
+		w.flush(st, st.last)
 	}
 }
 
@@ -140,7 +158,7 @@ func (w netWatch) wait(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-func (w netWatch) observe(st *watchState, waited time.Duration) string {
+func (w netWatch) observe(st *watchState, waited time.Duration) netSnap {
 	t := w.now().Round(0)
 	if t.Sub(st.last) > waited+w.slack {
 		st.want = "wake"

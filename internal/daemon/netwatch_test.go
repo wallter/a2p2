@@ -28,7 +28,7 @@ func watch(t *testing.T, horizon time.Duration, script func(el time.Duration) (f
 		r.sigs = append(r.sigs, reason)
 		r.at = append(r.at, r.elapsed)
 	}, nil)
-	w.snap = func() string { fp, _ := script(r.elapsed); return fp }
+	w.snap = func() netSnap { fp, _ := script(r.elapsed); return netSnap{ifaces: fp} }
 	w.now = func() time.Time { _, skew := script(r.elapsed); return base.Add(r.elapsed + skew) }
 	w.after = func(d time.Duration) <-chan time.Time {
 		r.elapsed += d
@@ -162,10 +162,10 @@ func TestARouteProbeThatFailsIsAStateNotAnError(t *testing.T) {
 		}
 	}
 	down := fingerprint(targets, func(netip.AddrPort) string { return "error network is unreachable" })
-	if up == down {
+	if !down.changedFrom(up) {
 		t.Fatal("a route that stopped working did not change the fingerprint")
 	}
-	if again := fingerprint(targets, func(netip.AddrPort) string { return "via 192.168.1.5" }); again != up {
+	if again := fingerprint(targets, func(netip.AddrPort) string { return "via 192.168.1.5" }); !again.equal(up) {
 		t.Fatal("the same routes gave another fingerprint")
 	}
 }
@@ -243,24 +243,39 @@ func TestAClockSetBackDoesNotHoldASignalBehindTheFloor(t *testing.T) {
 	}
 }
 
-func TestAMemberAdvertisingAnotherAddressDoesNotChangeTheFingerprintButANewRouteDoes(t *testing.T) {
-	via := func(netip.AddrPort) string { return "via 192.168.1.5" }
-	one := []netip.AddrPort{netip.MustParseAddrPort("198.51.100.1:7423"), netip.MustParseAddrPort("198.51.100.2:7423")}
-	other := []netip.AddrPort{netip.MustParseAddrPort("198.51.100.2:7423"), netip.MustParseAddrPort("198.51.100.9:7423"), netip.MustParseAddrPort("198.51.100.1:7423")}
-	if fingerprint(one, via) != fingerprint(other, via) {
-		t.Fatal("a member's new advertised address changed the fingerprint")
+func TestAMemberAdvertisingAnotherAddressOnAnotherExistingRouteDoesNotSignalButAPeerRecoveringDoes(t *testing.T) {
+	lan, tun := "via 192.168.1.5", "via 100.64.0.7"
+	routeOf := func(m map[string]string) func(netip.AddrPort) string {
+		return func(t netip.AddrPort) string { return m[t.Addr().String()] }
 	}
-	if fingerprint(one, via) != fingerprint(slices.Clone(one[1:]), via) {
-		t.Fatal("one fewer destination with the same route changed the fingerprint")
-	}
-	tunnel := func(t netip.AddrPort) string {
-		if t.Addr().String() == "198.51.100.1" {
-			return "via 100.64.0.7"
+	targets := func(ips ...string) []netip.AddrPort {
+		var out []netip.AddrPort
+		for _, ip := range ips {
+			out = append(out, netip.MustParseAddrPort(ip+":7423"))
 		}
-		return "via 192.168.1.5"
+		return out
 	}
-	if fingerprint(one, via) == fingerprint(one, tunnel) {
-		t.Fatal("a route that moved to a tunnel did not change the fingerprint")
+	known := map[string]string{"198.51.100.1": lan, "198.51.100.2": tun}
+	before := fingerprint(targets("198.51.100.1", "198.51.100.2"), routeOf(known))
+	added := map[string]string{"198.51.100.1": lan, "198.51.100.2": tun, "198.51.100.9": tun}
+	after := fingerprint(targets("198.51.100.1", "198.51.100.2", "198.51.100.9"), routeOf(added))
+	if after.changedFrom(before) {
+		t.Fatal("an address another member advertised on an existing route gave a signal")
+	}
+	gone := fingerprint(targets("198.51.100.2"), routeOf(known))
+	if gone.changedFrom(before) {
+		t.Fatal("a destination that vanished gave a signal")
+	}
+	down := map[string]string{"198.51.100.1": "error network is unreachable", "198.51.100.2": lan, "198.51.100.3": "error network is unreachable"}
+	was := fingerprint(targets("198.51.100.1", "198.51.100.2", "198.51.100.3"), routeOf(down))
+	down["198.51.100.1"] = lan
+	now := fingerprint(targets("198.51.100.1", "198.51.100.2", "198.51.100.3"), routeOf(down))
+	if !now.changedFrom(was) {
+		t.Fatal("one peer recovering while the set of results stayed the same gave no signal")
+	}
+	moved := map[string]string{"198.51.100.1": tun, "198.51.100.2": tun}
+	if !fingerprint(targets("198.51.100.1", "198.51.100.2"), routeOf(moved)).changedFrom(before) {
+		t.Fatal("a route that moved to a tunnel gave no signal")
 	}
 }
 
