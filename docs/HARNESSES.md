@@ -13,7 +13,7 @@ The latest run of each harness. "e2e" is `scripts/e2e/run.sh` (or
 
 | Harness | Version | Date | Model | Result |
 |---|---|---|---|---|
-| Claude Code | 2.1.352 | 2026-12-18 | opus | Linux, b1e4c58. Monitor tool running `a2p2 wait --as LABEL --watch --json --settle 30` against a live daemon woke the session on incoming bursts and marked nothing seen. Not yet verified on macOS. |
+| Claude Code | 2.1.352 | 2026-12-18 | opus | Linux, b1e4c58. Monitor tool running `a2p2 wait --as LABEL --watch --json --settle 30` against a live daemon woke the session on incoming bursts and marked nothing seen. Also verified on macOS (2.1.353, 2026-12-19; see below). |
 | Claude Code | 2.1.348 | 2026-12-16 | sonnet | Linux, 9719d12. 5 of 6: outbound, registration, inbound, D76a and hook passed; D76b inbox was empty on turn 1 and turn 2 with a fresh inbox call, but final prose named the two previously reported words while saying nothing was new. |
 | OpenCode | 2.5.1 | 2026-12-16 | `qwen4:35b-a3b` | Linux, 9719d12 (Basalt v0.8.0), 7 of 7 checks in 8 s |
 | Hermes Agent | 0.19.0 | 2026-12-16 | `qwen4:35b-a3b` | Linux, 9719d12 (Basalt v0.8.0), 7 of 7 checks in 5 s with toolset `a2p2` |
@@ -163,7 +163,7 @@ What these runs established, and still holds:
 - The exact Antigravity turn-start hook event name (`PreInvocation`) and
   whether it accepts the output shape (`injectSteps`); both come from
   documentation only.
-- Waking an idle session on macOS (Claude Code Monitor was verified on Linux) or in Codex / Antigravity.
+- Waking an idle session in Codex, or in Antigravity on macOS (Claude Code Monitor was verified on Linux and macOS).
 - Which environment variables each harness passes to a stdio MCP server.
 - Whether Codex hooks fire under `codex exec` without interactive trust.
 - What a harness does when the person interrupts a tool call that is
@@ -421,7 +421,7 @@ Does the exit of a background `wait` wake an idle session?
 
 | Harness | Wakes an idle session | Notes |
 |---|---|---|
-| Claude Code | Yes, verified on Linux | Start Claude Code with `CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1` so its memory-pressure reaper does not silently kill background waits. Whether the reaper also covers Monitor listeners is unverified. |
+| Claude Code | Yes, verified on Linux and macOS | Start Claude Code with `CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1` so its memory-pressure reaper does not silently kill background waits. Whether the reaper also covers Monitor listeners is unverified. |
 | Codex CLI | No | Only a user-run service using `wait --watch --notify-to PATH` that starts a turn. |
 | OpenCode | No | No hook and no background-exit event; check `inbox` between steps. |
 | Antigravity | Yes, verified on Linux (agy 1.5.32, 2026-12-19) | One-shot wait, re-armed in the wake turn. |
@@ -433,7 +433,13 @@ next-prompt notice of the hooks ends with "No listener is open: run a2p2 wait
 Verified on Linux (2026-12-18) with Claude Code 2.1.352 running
 `a2p2 wait --as LABEL --watch --json --settle 30` inside Monitor on a live
 daemon (`b1e4c58`): bursts woke the session with one JSON line and marked
-nothing seen. Not yet verified on macOS.
+nothing seen.
+
+Verified on macOS (2026-12-19) with Claude Code 2.1.353, macOS 26.7.3 and
+a2p2 v0.10.0, running the same Monitor command. One wake line folded 5 unread
+messages. The watch kept running across wakes. A read made during the 30 s
+settle left no stale wake. A Monitor run lasts at most 30 minutes, so the
+session re-arms it when it expires.
 
 ## One signal per wait
 
