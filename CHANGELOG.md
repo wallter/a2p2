@@ -43,7 +43,8 @@ local API features take effect.
   printing one compact JSON or text line per burst for line-driven listeners
   such as Claude Code Monitor, live-verified on Linux with Claude Code 2.1.352),
   `--not-first WORD` (also on `inbox`), `oldest` unread timestamps, and exit
-  code `7` when the daemon is upgraded while waiting.
+  code `7` when the daemon is upgraded while waiting. Settle reads record no
+  shown receipts.
 - **CLI `inbox --max-bytes` and repeatable `--room` (D164).** `a2p2 inbox` now
   accepts `--max-bytes N` (`0` or `512`–`32000`) with truncation hints, and both
   `a2p2 wait` and `a2p2 inbox` accept repeatable `--room R` (up to 64 rooms,
@@ -74,17 +75,18 @@ local API features take effect.
 
 ### Fixed
 
-- **Network-change, VPN, and sleep/wake recovery.** The daemon now watches
-  route changes to member addresses and system clock jumps/wakes, drops stale
-  connections, ends transport back-offs promptly on network recovery or peer
-  contact, separates transport failures from refusals/local limits, and retains
-  a peer's last address across outages.
+- **Network-change, VPN, and sleep/wake recovery (D158).** The daemon now
+  watches route changes to member addresses and system clock jumps/wakes, drops
+  stale connections, ends transport back-offs promptly on network recovery or
+  peer contact, separates transport failures from refusals/local limits, and
+  retains a peer's last address across outages.
 - **Refused-certificate diagnosis.** When a peer address presents a certificate
   for another a2p2 machine or unexpected key, `a2p2` records the refusal on the
   bounded address entry and reports the mismatch immediately.
-- **Cancelled-read reporting and hot-path speed.** Cancelled local reads now
-  report the context error and log client hangups at debug level; optimized
-  `seedAddressed`, `displayIDs` caching, and `routeLabel` allocation overhead.
+- **Cancelled-read reporting and hot-path speed.** Cancelled local reads that
+  previously logged `"sql: Rows are closed"` at `ERROR` now report the context
+  error and log client hangups at debug level; optimized `seedAddressed`,
+  `displayIDs` caching, and `routeLabel` allocation overhead.
 
 ### Security & hardening
 
@@ -92,6 +94,13 @@ local API features take effect.
   operations now open through the store root without following symlinks, backed
   by new `internal/archtest` invariants (including banning `VACUUM` in
   production SQL and guarding silent-failure invariants).
+
+### Known
+
+- macOS VPN and lid-close recovery (`D158` / N4) are not yet tested on real
+  hardware.
+- The Claude Code Monitor listener (`a2p2 wait --watch --json`) is verified on
+  Linux only; macOS live verification is still pending.
 
 ## [0.9.0] - 2026-12-17
 
