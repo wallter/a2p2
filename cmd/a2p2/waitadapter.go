@@ -49,24 +49,16 @@ func (d *wakeDelivery) watchMail(ctx context.Context, once func() error) error {
 		case 0:
 			failures = 0
 
-			idleLimit := normal
-			if d.groupWake {
-				idleLimit = longest
-			}
-			if d.overlap && time.Since(started) < idleLimit {
+			if d.overlap && time.Since(started) < longest {
 				pause = min(longest, max(normal, 2*pause))
 			} else {
 				pause = normal
 			}
-			if d.groupWake {
-				d.groupUntil = time.Now().Add(pause)
-				continue
-			}
-			d.groupUntil = time.Time{}
-			delay = pause
+			d.groupUntil = time.Now().Add(pause)
+			continue
 		case exitWaitRanOut:
 
-			if !d.groupWake || d.groupUntil.IsZero() || time.Since(d.groupUntil) >= longest {
+			if d.groupUntil.IsZero() || time.Since(d.groupUntil) >= longest {
 				d.groupUntil = time.Time{}
 				pause = 0
 			}
@@ -101,7 +93,6 @@ type wakeDelivery struct {
 	path         string
 	agent, batch string
 	overlap      bool
-	groupWake    bool
 	groupUntil   time.Time
 	guard        versionGuard
 	watching     bool

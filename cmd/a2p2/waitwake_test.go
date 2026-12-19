@@ -747,7 +747,7 @@ func TestSettleRefusesBeforeAnyPeekWhenTheDaemonLacksSnapshotReads(t *testing.T)
 	registerBob(t, d)
 	d.mailBob(t, "alice", "one")
 	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--settle", "1", "--wait", "5")
-	if err == nil || out != "" || !strings.Contains(err.Error(), "--settle needs") || f.peeks.Load() != 0 {
+	if !localapi.IsVersion(err) || out != "" || !strings.Contains(err.Error(), "inbox_snapshot") || !strings.Contains(err.Error(), "a2p2 stop") || f.peeks.Load() != 0 {
 		t.Fatalf("out %q err %v peeks %d", out, err, f.peeks.Load())
 	}
 }

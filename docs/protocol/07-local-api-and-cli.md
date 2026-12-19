@@ -21,11 +21,14 @@ CLI and the MCP server check the other way too (a daemon of API 1 answers
 naming both builds. A build of the same API version is not refused. An
 unknown call under `/v2/` is a 404 with code `invalid_request`.
 
-A client about to read with filters or wait for a thread or notification
-can include `"with_features":true` in `register` (D135). The agent fields
-stay at the top level. The optional `features` array matches
-`status.features`. An empty list advertises no additions. If absent,
-request brief status. Recheck after connection loss.
+`register` always returns the `features` array next to the agent fields, as
+`status.features` lists them (D163). A client that needs a feature checks
+for that one with one shared helper. If the daemon lacks it, the client
+refuses with a single error (code `version_mismatch`) that names the missing
+feature and says to run `a2p2 stop` and start again. No client reads a
+different way instead, and none asks `status` again after a connection
+loss. An unknown call under `/v2/` is turned into the same restart
+refusal by the client.
 
 For `send`, omit unused options. An omitted room defaults to local for a
 new post. A reply or edit can inherit its room from the message ID.
@@ -316,7 +319,7 @@ default.
   `inbox`; `not_first` in the request, at most 16 values like `first`) leaves
   out messages whose first word is WORD, matched like `first`; they stay
   unread, never end a wait and belong to the wait-mark key. A daemon that
-  lacks feature `inbox_not_first` is refused as an older daemon. Exit codes
+  lacks feature `inbox_not_first` is refused (D163). Exit codes
   of `wait`: 0 mail, 1 failure, 2 usage error, refused request or daemon away
   for the whole wait, 3 timeout, 7 the daemon came back as another build or
   API prefix than the wait first saw (`/version`): "the daemon was upgraded;

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
 	"strings"
 	"time"
 
@@ -109,12 +108,10 @@ func agentListening(c *cmd, target mailboxTarget) error {
 		return err
 	}
 
-	supported := st.Agents != nil
 	if st.Node != "" {
-		supported = slices.Contains(st.Features, localapi.FeatureInboxFilters)
-	}
-	if !supported {
-		return &localapi.Error{User: true, Code: node.ErrorVersion, Msg: "the running daemon does not report open waits"}
+		if err := localapi.RequireFeatures(st.Features, localapi.FeatureInboxFilters); err != nil {
+			return err
+		}
 	}
 	for _, a := range st.Agents {
 		if a.Label != label {

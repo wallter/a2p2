@@ -242,9 +242,10 @@ never move it. The wait is decided by a bounded look (an indexed query with the 
 it, over a few columns of at most 64 records newer than the baseline,
 skipping authors the thread view hides); a candidate whose text is missing
 does not end it, and the options travel on their own route, `inbox_wait`.
-The CLI prints the thread view returned by that same call. The CLI checks the daemon's `inbox_filters` feature before
-it sends any of this, and again after an outage, so that an older daemon is
-never read as "no filter". A `--wait` that ran
+The CLI prints the thread view returned by that same call. The CLI checks the features the query needs, once, before it sends
+any of this, and refuses with the restart error when one is missing (D163).
+The options go to `inbox_wait` so that a daemon without the route answers
+404 and is never read as "no filter". A `--wait` that ran
 out with nothing that matched exits with status 3; a read without `--wait`
 that finds nothing exits 0. While an inbox wait is open, from the CLI or
 the MCP `wait_seconds`, the daemon counts the agent as listening, in
@@ -317,8 +318,7 @@ up to eight seconds (D137). Reset to two seconds after a replay, a
 delivery without overlap, or a gap of at least eight seconds beyond
 the window. Short timeouts rearm immediately and count toward the same
 eight seconds. An expired window adds no delay to the next wait.
-For older daemons that require a CLI sleep, reset on timeout or after
-two seconds beyond the window. A launch failure or nonzero adapter
+A launch failure or nonzero adapter
 exit other than 2 retries from the inbox after five seconds. A timeout
 or signal during handoff (D142) or adapter exit 2 (D144) leaves
 acceptance unknown. This includes a watcher stop that interrupts a running

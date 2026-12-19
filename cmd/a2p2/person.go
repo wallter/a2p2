@@ -137,7 +137,7 @@ func uiCmd(c *cmd, args []string) error {
 var openURL = openBrowser
 
 func (c *cmd) who(command string, writes bool) (string, error) {
-	a, err := c.registerActor(command, writes, false)
+	a, err := c.registerActor(command, writes)
 	return a.ID, err
 }
 
@@ -148,7 +148,7 @@ func (c *cmd) optionalWho(command string, required bool) (string, error) {
 	return "", nil
 }
 
-func (c *cmd) registerActor(command string, writes, withFeatures bool) (localapi.RegisterResp, error) {
+func (c *cmd) registerActor(command string, writes bool) (localapi.RegisterResp, error) {
 	var a localapi.RegisterResp
 	req, shell, err := c.actor(command, writes)
 	if err != nil {
@@ -158,7 +158,6 @@ func (c *cmd) registerActor(command string, writes, withFeatures bool) (localapi
 	if err != nil {
 		return a, err
 	}
-	req.WithFeatures = withFeatures
 	ctx := c.ctx
 	if c.registerFor > 0 {
 		var stop context.CancelFunc

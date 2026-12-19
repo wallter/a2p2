@@ -143,8 +143,8 @@ func (c *cmd) noMail(o wakeOpts, label string) error {
 
 func (c *cmd) settleBurst(o wakeOpts, g *versionGuard, q localapi.InboxReq, ride waitRide, me string, deadline time.Time, b burst) (burst, error) {
 	peek := localapi.InboxReq{Agent: me, Room: q.Room, From: q.From, First: q.First, NotFirst: q.NotFirst, Limit: node.MaxInboxLimit, Snapshot: true}
-	if !slices.Contains(ride.Features, localapi.FeatureInboxSnapshot) {
-		return b, errDaemonNoSnapshot
+	if err := localapi.RequireFeatures(ride.Features, localapi.FeatureInboxSnapshot); err != nil {
+		return b, err
 	}
 	started := time.Now()
 	peekBy := deadline.Add(-settleReserve)
@@ -194,8 +194,6 @@ func (c *cmd) settleBurst(o wakeOpts, g *versionGuard, q localapi.InboxReq, ride
 	}
 	return burst{unread: fin.Unread, newest: *fin.Newest, oldest: fin.Oldest, mark: fin.Mark}, nil
 }
-
-var errDaemonNoSnapshot = &localapi.Error{User: true, Msg: "the daemon is older: restart it (run a2p2 stop, then the command again); --settle needs a read that records nothing shown"}
 
 func (c *cmd) peekCutOff(peekCtx context.Context, err error) bool {
 	return peekCtx.Err() != nil && c.ctx.Err() == nil && !errors.Is(err, errDaemonUpgraded)

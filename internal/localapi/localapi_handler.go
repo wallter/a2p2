@@ -35,11 +35,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			info.Uses.add(command, time.Now())
 			slog.Warn("acting as the person with --person, away from a terminal or in an agent's shell", "command", command, "agent", a.ID)
 		}
-		out := RegisterResp{Agent: a}
-		if err == nil && r.WithFeatures {
-			out.Features = features()
-		}
-		return out, err
+		return RegisterResp{Agent: a, Features: features()}, err
 	})
 	handle(mux, "send", func(ctx context.Context, r incomingSend) (any, error) {
 		in, err := r.input()

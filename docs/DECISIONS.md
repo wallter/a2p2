@@ -172,6 +172,7 @@ archive.
 | D156 | Partial covering index for missing-text alert scans | 2026-12-17 | current | [here](#d156) |
 | D157 | Fold dormant AgentBoard activity reporting into listening tracker | 2026-12-17 | current | [here](#d157) |
 | D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
+| D163 | The CLI and shim stop working around older daemons | 2026-12-18 | current | [here](#d163) |
 | D162 | First-class `a2p2 reply` CLI verb and anonymous `history`/`search` reads | 2026-12-18 | current | [here](#d162) |
 | D161 | `a2p2 seen KEY@VERSION...` confirms what a peek showed | 2026-12-18 | current | [here](#d161) |
 | D160 | Wait that wakes once per burst, prints, and outlives a restart | 2026-12-18 | current | [here](#d160) |
@@ -3122,6 +3123,34 @@ Revisit when: per-connection local address tracking is needed to end a pull
 in flight sooner; the floors prove
 too short or too long; or a platform notification API is worth its
 dependency.
+
+<a id="d163"></a>
+
+## D163. The CLI and shim stop working around older daemons (2026-12-18)
+
+Supersedes the fallback parts of D134, D135 and D137. D106 already gave up
+older versions, yet the clients still carried code for them: a `status` probe
+before and after every outage, a client-side sleep for a daemon without
+`group_wake`, a rebuild of `identity` from three other calls, and notes and
+reply-shape checks that guessed at a daemon's age.
+
+- **One check.** A client that needs a feature checks for that one with
+  `localapi.RequireFeatures`. A missing one is one refusal, code
+  `version_mismatch`, naming the feature and saying to run `a2p2 stop`.
+  `register` always returns the feature list, so there is no second request.
+- **No silent fallback.** No client reads another way when a feature is
+  missing. In particular `--settle` needs `inbox_snapshot` and makes no read
+  at all without it, so its snapshot read can never become an ordinary inbox
+  read that records messages as shown.
+- **Unknown calls.** The client turns a 404 "no such local API call" into the
+  same restart refusal.
+- **Kept.** The daemon still advertises its features. The `inbox`,
+  `inbox_wait` and `inbox_mark` routes stay apart: the shim does not check
+  features, and an older daemon answers 404 on `inbox_wait` instead of
+  ignoring filters and marking mail seen. The wait's version guard and exit 7
+  are unchanged.
+
+**Revisit if** the machines of a room can no longer be updated together.
 
 <a id="d162"></a>
 

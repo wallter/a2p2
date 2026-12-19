@@ -97,8 +97,7 @@ the daemon is measuring it.
 for activity as usual and asks for a single registered label. The daemon
 looks it up by ID, checks whether to expand the machine ID and adds the
 open wait flag. It leaves the target's registration and mailbox alone.
-The shim selects the exact label even on an older daemon that returned
-full status. It skips the age and roster limits for this lookup.
+The shim selects the exact label. It skips the age and roster limits for this lookup.
 
 **Filtered unread mail (D122).** The shim checks filter bounds and
 view conflicts before confirming a previous page. It sends `from`

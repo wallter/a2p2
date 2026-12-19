@@ -74,7 +74,7 @@ func inbox(c *cmd, args []string) error {
 	}
 
 	marks := *level != "" || !*peek && *thread == "" && !*levels
-	registration, err := c.registerActor("inbox", marks, !threadView && (filtered || *thread != ""))
+	registration, err := c.registerActor("inbox", marks)
 	if err != nil {
 		return err
 	}

@@ -67,7 +67,7 @@ func TestInboxWaitDeadline(t *testing.T) {
 						cancel()
 					}()
 				}
-				raw, res, err := readInbox(ctx, call, localapi.InboxReq{}, wait)
+				raw, res, err := readInboxRide(ctx, call, localapi.InboxReq{}, wait, waitRide{})
 				elapsed := time.Since(start)
 				switch scenario {
 				case "empty":
@@ -106,11 +106,18 @@ func TestInboxHungCallHasItsOwnDeadline(t *testing.T) {
 			}
 			return &localapi.Error{Code: node.ErrorVersion}
 		})
-		_, _, err := readInbox(ctx, call, localapi.InboxReq{}, time.Hour)
+		_, _, err := readInboxRide(ctx, call, localapi.InboxReq{}, time.Hour, waitRide{})
 		if elapsed := time.Since(start); !localapi.IsVersion(err) || calls != 2 || elapsed != inboxTurn+waitMargin+waitRetry {
 			t.Fatalf("%d calls in %s, last error %v", calls, elapsed, err)
 		}
 	})
+}
+
+func idleUntilWindow(ctx context.Context, d *wakeDelivery) {
+	select {
+	case <-ctx.Done():
+	case <-time.After(time.Until(d.idleStart())):
+	}
 }
 
 func TestWatchMailRearmsAndBoundsRetries(t *testing.T) {
@@ -129,7 +136,9 @@ func TestWatchMailRearmsAndBoundsRetries(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				start, calls := time.Now(), 0
-				err := new(wakeDelivery).watchMail(t.Context(), func() error {
+				d := new(wakeDelivery)
+				err := d.watchMail(t.Context(), func() error {
+					idleUntilWindow(t.Context(), d)
 					if calls >= len(tc.results) {
 						t.Fatal("unexpected redelivery")
 					}
@@ -148,62 +157,24 @@ func TestWatchMailRearmsAndBoundsRetries(t *testing.T) {
 }
 
 func TestWatchMailCancellationInterruptsPauses(t *testing.T) {
-	for _, result := range []error{nil, errors.New("adapter failed")} {
+	for _, tc := range []struct {
+		result    error
+		wantCalls int
+	}{{nil, 2}, {errors.New("adapter failed"), 1}} {
+		result, wantCalls := tc.result, tc.wantCalls
 		synctest.Test(t, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			start := time.Now()
 			time.AfterFunc(time.Second, cancel)
 			calls := 0
-			err := new(wakeDelivery).watchMail(ctx, func() error { calls++; return result })
-			if err != nil || calls != 1 || time.Since(start) != time.Second {
+			d := new(wakeDelivery)
+			err := d.watchMail(ctx, func() error { idleUntilWindow(ctx, d); calls++; return result })
+			if err != nil || calls != wantCalls || time.Since(start) != time.Second {
 				t.Fatalf("calls %d, elapsed %s: %v", calls, time.Since(start), err)
 			}
 		})
 	}
-}
-
-func TestWatchMailGroupsOnlySustainedUnreadBursts(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		steps := []struct {
-			at      int
-			overlap bool
-			work    int
-			result  error
-		}{
-			{0, false, 0, nil},
-			{2, true, 0, nil},
-			{6, true, 0, nil},
-			{14, true, 0, nil},
-			{22, false, 0, nil},
-			{24, true, 2, nil},
-			{28, true, 0, nil},
-			{32, false, 1, errWaitRanOut},
-			{33, true, 0, nil},
-			{35, true, 0, errors.New("adapter failed")},
-			{40, true, 0, nil},
-			{42, false, 0, &localapi.Error{Code: node.ErrorNotFound, Msg: "stop"}},
-		}
-		var d wakeDelivery
-		start := time.Now()
-		calls := 0
-		err := d.watchMail(t.Context(), func() error {
-			if calls >= len(steps) {
-				t.Fatal("unexpected wake")
-			}
-			step := steps[calls]
-			if elapsed := time.Since(start); elapsed != time.Duration(step.at)*time.Second {
-				t.Fatalf("call %d at %s, want %ds", calls, elapsed, step.at)
-			}
-			d.overlap = step.overlap
-			time.Sleep(time.Duration(step.work) * time.Second)
-			calls++
-			return step.result
-		})
-		if calls != len(steps) || exitCode(err) != 2 {
-			t.Fatalf("calls %d: %v", calls, err)
-		}
-	})
 }
 
 type stalledMarkCommit struct {
@@ -237,7 +208,7 @@ func TestMarkCommitAttemptsShareOneDeadline(t *testing.T) {
 
 func TestWatchRearmsWithinGroupingWindow(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		d := wakeDelivery{groupWake: true}
+		d := wakeDelivery{}
 		calls := 0
 		stop := &localapi.Error{Code: node.ErrorNotFound, Msg: "stop"}
 		err := d.watchMail(t.Context(), func() error {
@@ -291,42 +262,43 @@ func (p groupProbe) CallRaw(_ context.Context, _ string, req, resp any) ([]byte,
 }
 
 func TestGroupWindowAcrossInboxTurns(t *testing.T) {
-	for _, modern := range []bool{false, true} {
-		synctest.Test(t, func(t *testing.T) {
-			start := time.Now()
-			ride := waitRide{Any: true, Forever: true, GroupUntil: start.Add(4 * time.Second), Features: []string{localapi.FeatureInboxFilters, localapi.FeatureWaitMark}}
-			if modern {
-				ride.Features = append(ride.Features, localapi.FeatureGroupWake)
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		ride := waitRide{Any: true, Forever: true, GroupUntil: start.Add(4 * time.Second), Features: []string{localapi.FeatureInboxFilters, localapi.FeatureWaitMark, localapi.FeatureGroupWake}}
+		calls := 0
+		probe := groupProbe(func(q localapi.InboxReq) {
+			calls++
+			left := max(int64(0), time.Until(ride.GroupUntil).Milliseconds())
+			if q.GroupMS != left {
+				t.Fatalf("group %d, remaining %d", q.GroupMS, left)
 			}
-			calls := 0
-			probe := groupProbe(func(q localapi.InboxReq) {
-				calls++
-				left := max(int64(0), time.Until(ride.GroupUntil).Milliseconds())
-				if q.GroupMS != left || !modern && left > 0 {
-					t.Fatalf("modern %t: group %d, remaining %d", modern, q.GroupMS, left)
-				}
-				time.Sleep(time.Second)
-			})
-			_, _, err := readInboxRide(t.Context(), probe, localapi.InboxReq{WaitMark: true, SignalOnly: true}, 5*time.Second, ride)
-			if err != nil || modern && calls != 5 || !modern && calls != 1 {
-				t.Fatalf("modern %t: %d calls: %v", modern, calls, err)
-			}
+			time.Sleep(time.Second)
 		})
+		_, _, err := readInboxRide(t.Context(), probe, localapi.InboxReq{WaitMark: true, SignalOnly: true}, 5*time.Second, ride)
+		if err != nil || calls != 5 {
+			t.Fatalf("%d calls: %v", calls, err)
+		}
+	})
+}
+
+func TestAGroupWindowNeedsTheGroupWakeFeatureAndSendsNothingWithout(t *testing.T) {
+	ride := waitRide{Any: true, Forever: true, GroupUntil: time.Now().Add(4 * time.Second), Features: []string{localapi.FeatureInboxFilters, localapi.FeatureWaitMark}}
+	probe := groupProbe(func(localapi.InboxReq) { t.Error("read without group wake") })
+	if _, _, err := readInboxRide(t.Context(), probe, localapi.InboxReq{WaitMark: true, SignalOnly: true}, 5*time.Second, ride); !localapi.IsVersion(err) {
+		t.Fatal(err)
 	}
 }
 
 func TestWatchGroupsPacedUnreadMail(t *testing.T) {
 	for _, tc := range []struct {
-		group bool
 		short bool
 		want  []int
 	}{
-		{false, false, []int{0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60}},
-		{true, true, []int{0, 5, 10, 18, 26, 34, 42, 50, 58, 66}},
-		{true, false, []int{0, 5, 10, 18, 26, 34, 42, 50, 58, 66}},
+		{true, []int{0, 5, 10, 18, 26, 34, 42, 50, 58, 66}},
+		{false, []int{0, 5, 10, 18, 26, 34, 42, 50, 58, 66}},
 	} {
 		synctest.Test(t, func(t *testing.T) {
-			d := wakeDelivery{groupWake: tc.group}
+			d := wakeDelivery{}
 			start := time.Now()
 			stop := &localapi.Error{Code: node.ErrorNotFound, Msg: "stop"}
 			var wakes []int
@@ -353,7 +325,7 @@ func TestWatchGroupsPacedUnreadMail(t *testing.T) {
 				return nil
 			})
 			if err != stop || !slices.Equal(wakes, tc.want) {
-				t.Fatalf("group=%v short=%v wake times %v, want %v: %v", tc.group, tc.short, wakes, tc.want, err)
+				t.Fatalf("short=%v wake times %v, want %v: %v", tc.short, wakes, tc.want, err)
 			}
 		})
 	}
@@ -361,7 +333,7 @@ func TestWatchGroupsPacedUnreadMail(t *testing.T) {
 
 func TestWatchCountsIdleAcrossShortTimeouts(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		d := wakeDelivery{groupWake: true}
+		d := wakeDelivery{}
 		start := time.Now()
 		stop := &localapi.Error{Code: node.ErrorNotFound, Msg: "stop"}
 		calls := 0

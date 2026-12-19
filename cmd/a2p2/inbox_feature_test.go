@@ -8,95 +8,60 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
-	"github.com/wallter/a2p2/internal/node"
 )
 
-type fakeInbox struct {
-	features [][]string
-	inboxErr []error
-	statuses int
-	brief    int
-	inboxes  int
+type routeRecorder struct{ routes []string }
+
+func (f *routeRecorder) CallRaw(_ context.Context, name string, _ any, resp any) ([]byte, error) {
+	f.routes = append(f.routes, name)
+	b := []byte(`{"entries":[],"waiting":[]}`)
+	return b, json.Unmarshal(b, resp)
 }
 
-func (f *fakeInbox) CallRaw(_ context.Context, name string, req any, resp any) ([]byte, error) {
-	switch name {
-	case "status":
-		fs := f.features[min(f.statuses, len(f.features)-1)]
-		f.statuses++
-		if q, ok := req.(localapi.StatusReq); ok && q.Brief {
-			f.brief++
-		}
-		b, _ := json.Marshal(localapi.Status{Features: fs})
-		return b, json.Unmarshal(b, resp)
-	case "inbox", "inbox_wait":
-		i := f.inboxes
-		f.inboxes++
-		if i < len(f.inboxErr) && f.inboxErr[i] != nil {
-			return nil, f.inboxErr[i]
-		}
-		b := []byte(`{"entries":[],"waiting":[]}`)
-		return b, json.Unmarshal(b, resp)
-	}
-	panic(name)
-}
-
-func TestFilteredInboxIsRefusedByADaemonWithoutTheFeatureAndSendsNothing(t *testing.T) {
-	for _, q := range []localapi.InboxReq{{After: "x"}, {From: []string{"a"}}, {First: []string{"DONE"}}, {Thread: "t"}} {
-		f := &fakeInbox{features: [][]string{{localapi.FeatureSendClientRef}}}
-		for _, wait := range []int64{0, 1} {
-			_, _, err := readInbox(context.Background(), f, q, 0+timeSeconds(wait))
-			if err == nil || !strings.Contains(err.Error(), "restart it") || f.inboxes != 0 {
-				t.Fatalf("%+v wait %d: %v, inbox calls %d", q, wait, err, f.inboxes)
+func TestAQueryNeedingAFeatureTheDaemonLacksIsRefusedOnceAndReadsNothing(t *testing.T) {
+	for _, tc := range []struct {
+		q        localapi.InboxReq
+		features []string
+	}{
+		{localapi.InboxReq{After: "x"}, nil},
+		{localapi.InboxReq{From: []string{"a"}}, []string{localapi.FeatureSendClientRef}},
+		{localapi.InboxReq{First: []string{"DONE"}}, nil},
+		{localapi.InboxReq{Thread: "t"}, nil},
+		{localapi.InboxReq{NotFirst: []string{"x"}}, []string{localapi.FeatureInboxFilters}},
+		{localapi.InboxReq{WaitMark: true}, []string{localapi.FeatureInboxFilters}},
+		{localapi.InboxReq{Snapshot: true}, []string{localapi.FeatureInboxFilters, localapi.FeatureWaitMark}},
+	} {
+		for _, wait := range []time.Duration{0, time.Second} {
+			f := &routeRecorder{}
+			_, _, err := readInboxRide(t.Context(), f, tc.q, wait, waitRide{Features: tc.features})
+			if !localapi.IsVersion(err) || !strings.Contains(err.Error(), "a2p2 stop") || len(f.routes) != 0 {
+				t.Fatalf("%+v wait %s: %v, calls %v", tc.q, wait, err, f.routes)
 			}
 		}
 	}
 }
 
-func TestFeatureIsCheckedAgainAfterAnOutage(t *testing.T) {
-	shortTurns(t, 50*time.Millisecond, time.Millisecond, 5*time.Second)
-	f := &fakeInbox{
-		features: [][]string{{localapi.FeatureInboxFilters}, {localapi.FeatureSendClientRef}},
-		inboxErr: []error{&localapi.Error{Msg: "gone", Code: node.ErrorUnavailable, Retryable: true}},
-	}
-	_, _, err := readInbox(context.Background(), f, localapi.InboxReq{First: []string{"DONE"}}, timeSeconds(3600))
-	if f.statuses != 2 || f.brief != 2 {
-		t.Fatalf("expected two brief checks across the outage, got %d brief of %d", f.brief, f.statuses)
-	}
-	if err == nil || !strings.Contains(err.Error(), "restart it") || f.inboxes != 1 {
-		t.Fatalf("%v, inbox calls %d", err, f.inboxes)
-	}
-}
-
 func TestAnUnfilteredInboxNeedsNoFeature(t *testing.T) {
-	f := &fakeInbox{features: [][]string{nil}}
-	if _, _, err := readInbox(context.Background(), f, localapi.InboxReq{}, 0); err != nil || f.statuses != 0 {
-		t.Fatalf("%v %d", err, f.statuses)
-	}
-}
-
-func timeSeconds(n int64) time.Duration { return time.Duration(n) * time.Second }
-
-type oldDaemon struct{ routes []string }
-
-func (f *oldDaemon) CallRaw(_ context.Context, name string, _ any, resp any) ([]byte, error) {
-	f.routes = append(f.routes, name)
-	if name == "status" {
-		b, _ := json.Marshal(localapi.Status{Features: []string{localapi.FeatureInboxFilters}})
-		return b, json.Unmarshal(b, resp)
-	}
-	return nil, &localapi.Error{Msg: "no such call", Unknown: true}
-}
-
-func TestAFilteredReadGoesToInboxWaitAndAnOlderDaemonsRefusalIsNotRetried(t *testing.T) {
-	f := &oldDaemon{}
-	_, _, err := readInbox(context.Background(), f, localapi.InboxReq{First: []string{"DONE"}}, 0)
-	if err == nil || !strings.Contains(err.Error(), "restart it") || f.routes[len(f.routes)-1] != "inbox_wait" {
+	f := &routeRecorder{}
+	if _, _, err := readInboxRide(t.Context(), f, localapi.InboxReq{}, 0, waitRide{}); err != nil || len(f.routes) != 1 {
 		t.Fatalf("%v %v", err, f.routes)
 	}
-	f = &oldDaemon{}
-	readInbox(context.Background(), f, localapi.InboxReq{}, 0)
-	if f.routes[len(f.routes)-1] != "inbox" {
-		t.Fatalf("a plain read keeps its route: %v", f.routes)
+}
+
+func TestFilteredAndMarkedReadsKeepTheirOwnRoutes(t *testing.T) {
+	features := []string{localapi.FeatureInboxFilters, localapi.FeatureWaitMark, localapi.FeatureInboxSnapshot}
+	for _, tc := range []struct {
+		q     localapi.InboxReq
+		route string
+	}{
+		{localapi.InboxReq{}, "inbox"},
+		{localapi.InboxReq{First: []string{"DONE"}}, "inbox_wait"},
+		{localapi.InboxReq{WaitMark: true}, "inbox_mark"},
+	} {
+		f := &routeRecorder{}
+		readInboxRide(t.Context(), f, tc.q, 0, waitRide{Features: features})
+		if len(f.routes) != 1 || f.routes[0] != tc.route {
+			t.Fatalf("%+v went to %v, want %s", tc.q, f.routes, tc.route)
+		}
 	}
 }

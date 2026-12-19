@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -39,10 +38,6 @@ type rawClient interface {
 	CallRaw(context.Context, string, any, any) ([]byte, error)
 }
 
-func readInbox(ctx context.Context, cl rawClient, q localapi.InboxReq, wait time.Duration) ([]byte, localapi.InboxResp, error) {
-	return readInboxRide(ctx, cl, q, wait, waitRide{})
-}
-
 type waitRide struct {
 	Any, Forever bool
 	NoRetry      bool
@@ -53,17 +48,14 @@ type waitRide struct {
 
 func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait time.Duration, ride waitRide) ([]byte, localapi.InboxResp, error) {
 	need := q.Filtered()
-
-	if need && ride.Features != nil && !supportsQuery(ride.Features, q) {
-		return nil, localapi.InboxResp{}, errDaemonOlder
+	required := q.Needs()
+	if !ride.GroupUntil.IsZero() {
+		required = append(required, localapi.FeatureGroupWake)
 	}
-	recheck := need && ride.Features == nil
+	if err := localapi.RequireFeatures(ride.Features, required...); err != nil {
+		return nil, localapi.InboxResp{}, err
+	}
 	if wait == 0 {
-		if recheck {
-			if err := requireQueryFeatures(ctx, cl, q, time.Now().Add(waitMargin)); err != nil {
-				return nil, localapi.InboxResp{}, err
-			}
-		}
 		return inboxPage(ctx, cl, q, 0, time.Now().Add(waitMargin))
 	}
 
@@ -74,31 +66,10 @@ func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait 
 	if baseline {
 
 		var err error
-
-		probeEnd := end
-		if !ride.Forever {
-			probeEnd = minTime(end, time.Now().Add(waitRetryFor))
+		raw, res, err = inboxPage(ctx, cl, q, 0, minTime(end, time.Now().Add(waitMargin)))
+		if err != nil && ride.Any && unreachable(err) {
+			err = &localapi.Error{Msg: "interrupted while starting the thread wait, so the baseline is unknown: run the command again", Code: node.ErrorUnavailable, Retryable: true}
 		}
-		probe := func() error {
-			return requireQueryFeatures(ctx, cl, q, minTime(probeEnd, time.Now().Add(waitMargin)))
-		}
-		if recheck && ride.Any {
-			err = retryUntil(ctx, probeEnd, probe)
-			if err != nil && ctx.Err() == nil && unreachable(err) && !errors.As(err, new(*localapi.Error)) {
-
-				err = &localapi.Error{Msg: "the daemon could not be reached for the rest of the wait: " + err.Error(), Code: node.ErrorUnavailable, Retryable: true, Cause: err}
-			}
-		} else if recheck {
-			err = probe()
-		}
-		if err == nil {
-
-			raw, res, err = inboxPage(ctx, cl, q, 0, minTime(end, time.Now().Add(waitMargin)))
-			if err != nil && ride.Any && unreachable(err) {
-				err = &localapi.Error{Msg: "interrupted while starting the thread wait, so the baseline is unknown: run the command again", Code: node.ErrorUnavailable, Retryable: true}
-			}
-		}
-		recheck = false
 		if err != nil || res.ThreadNew || res.OtherNew {
 			return raw, res, err
 		}
@@ -117,51 +88,27 @@ func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait 
 		limit = minTime(end, time.Now().Add(waitRetryFor))
 	}
 	for time.Now().Before(limit) {
-		var body []byte
-		var page localapi.InboxResp
-		var err error
+		left := time.Until(limit)
+		turn := min(inboxTurn, left)
+		switch {
+		case q.Level != "" && (wait > node.MaxWait || ride.Any):
+			turn = 0
+		case turn == left && (!polled || last != nil):
 
-		if !ride.GroupUntil.IsZero() && (recheck || !slices.Contains(ride.Features, localapi.FeatureGroupWake)) {
-			if left := time.Until(minTime(limit, ride.GroupUntil)); left > 0 {
-				select {
-				case <-ctx.Done():
-					return nil, res, ctx.Err()
-				case <-time.After(left):
-				}
+			turn -= min(waitMargin, left/2)
+		case turn < time.Millisecond:
+
+			select {
+			case <-ctx.Done():
+				return nil, res, ctx.Err()
+			case <-time.After(left):
 			}
-			ride.GroupUntil = time.Time{}
-			q.GroupMS = 0
+			continue
 		}
-
-		if recheck {
-			if err = requireQueryFeatures(ctx, cl, q, minTime(limit, time.Now().Add(waitMargin))); err == nil {
-				recheck = false
-
-			}
+		if !ride.GroupUntil.IsZero() {
+			q.GroupMS = max(0, time.Until(ride.GroupUntil).Milliseconds())
 		}
-		if err == nil {
-			left := time.Until(limit)
-			turn := min(inboxTurn, left)
-			switch {
-			case q.Level != "" && (wait > node.MaxWait || ride.Any):
-				turn = 0
-			case turn == left && (!polled || last != nil):
-
-				turn -= min(waitMargin, left/2)
-			case turn < time.Millisecond:
-
-				select {
-				case <-ctx.Done():
-					return nil, res, ctx.Err()
-				case <-time.After(left):
-				}
-				continue
-			}
-			if !ride.GroupUntil.IsZero() {
-				q.GroupMS = max(0, time.Until(ride.GroupUntil).Milliseconds())
-			}
-			body, page, err = inboxPage(ctx, cl, q, turn, limit)
-		}
+		body, page, err := inboxPage(ctx, cl, q, turn, limit)
 		if ctx.Err() != nil {
 			return nil, res, ctx.Err()
 		}
@@ -193,7 +140,6 @@ func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait 
 		if ride.NoRetry || !ride.Any && wait <= node.MaxWait || q.Level != "" || localapi.RefusalOf(err).Code != node.ErrorUnavailable {
 			return nil, res, err
 		}
-		recheck = need
 		if last == nil && !ride.Forever {
 			if until := time.Now().Add(waitRetryFor); until.Before(end) {
 				limit = until
@@ -255,16 +201,8 @@ func inboxPage(ctx context.Context, cl rawClient, q localapi.InboxReq, turn time
 	defer cancel()
 	var page localapi.InboxResp
 	raw, err := cl.CallRaw(call, q.InboxRoute(), q, &page)
-	var le *localapi.Error
-	if q.Filtered() && errors.As(err, &le) && le.Unknown {
-		err = errDaemonOlder
-	}
-	if err == nil && q.WaitMark && page.Unread > 0 {
-
-		signal := q.SignalOnly && page.SignalOnly
-		if page.Mark == "" || page.Newest == nil && !signal {
-			err = errDaemonOlder
-		}
+	if err == nil && q.WaitMark && page.Unread > 0 && page.Mark == "" {
+		err = &localapi.Error{User: true, Code: node.ErrorVersion, Msg: "the daemon reported unread mail without a report token: restart it (run a2p2 stop, then the command again)"}
 	}
 	return raw, page, err
 }
@@ -278,25 +216,6 @@ func ended(q localapi.InboxReq, p localapi.InboxResp) bool {
 	}
 	return len(p.Entries) != 0
 }
-
-func supportsQuery(features []string, q localapi.InboxReq) bool {
-	return slices.Contains(features, localapi.FeatureInboxFilters) && (len(q.NotFirst) == 0 || slices.Contains(features, localapi.FeatureInboxNotFirst)) && (!q.WaitMark || slices.Contains(features, localapi.FeatureWaitMark)) && (!q.Snapshot || slices.Contains(features, localapi.FeatureInboxSnapshot))
-}
-
-func requireQueryFeatures(ctx context.Context, cl rawClient, q localapi.InboxReq, deadline time.Time) error {
-	call, cancel := context.WithDeadline(ctx, deadline)
-	defer cancel()
-	var st localapi.BriefStatus
-	if _, err := cl.CallRaw(call, "status", localapi.StatusReq{Brief: true}, &st); err != nil {
-		return err
-	}
-	if !supportsQuery(st.Features, q) {
-		return errDaemonOlder
-	}
-	return nil
-}
-
-var errDaemonOlder = &localapi.Error{User: true, Msg: "the daemon is older: restart it (run a2p2 stop, then the command again); it would ignore --after, --from, --first, --not-first, --thread or the wait mark and show unfiltered or already reported mail"}
 
 func minTime(a, b time.Time) time.Time {
 	if a.Before(b) {

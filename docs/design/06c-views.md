@@ -252,12 +252,11 @@ a switch to a potentially older binary.
 the `ui` call makes a one-time code, so a status an agent runs into its
 transcript holds none.
 
-Connection checks, fallback inbox feature checks and local ID lookups request
+Connection checks and local ID lookups request
 `status` with `brief:true`. The daemon returns the full machine ID,
 local room ID and API feature list from memory. This checks that the
 local API responds. It says nothing about the health of the store.
-Older API 2 daemons ignore the flag and return the same fields in full
-status. Clients still check features again after a connection loss.
+Features come once from `register`; a client never asks again (D163).
 
 **Console refresh.** Each poll reads pending requests once with their
 invite deadlines. The cards keep creation order across rooms. Status

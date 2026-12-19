@@ -8,7 +8,6 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -113,7 +112,7 @@ func (c *cmd) connectWait(deadline time.Time, giveUp time.Duration) (localapi.Re
 	c.ctx, cancel = context.WithDeadline(outer, retryEnd)
 	err := retryUntil(c.ctx, retryEnd, func() (err error) {
 		c.registerFor = registerTry
-		if registration, err = c.registerActor("wait", false, true); err == nil {
+		if registration, err = c.registerActor("wait", false); err == nil {
 			cl, err = c.client()
 		}
 		return err
@@ -146,7 +145,6 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, delivery *wake
 	var res localapi.InboxResp
 	if waitFor = time.Until(deadline); waitFor > 0 {
 		q.Agent = me
-		delivery.groupWake = slices.Contains(registration.Features, localapi.FeatureGroupWake)
 		ride := waitRide{Any: true, Forever: true, Features: registration.Features, GroupUntil: delivery.groupUntil}
 		if _, res, err = readInboxRide(c.ctx, &delivery.guard, q, waitFor, ride); err != nil {
 			if c.ctx.Err() == nil && localapi.RefusalOf(err).Code == node.ErrorUnavailable && !errors.As(err, new(*localapi.Error)) {

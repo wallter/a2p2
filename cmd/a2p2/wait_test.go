@@ -326,71 +326,6 @@ func TestWaitExitsTwoWhenTheDaemonStaysAwayForTheWholeWait(t *testing.T) {
 	}
 }
 
-type markDaemon struct{ routes []string }
-
-func (f *markDaemon) CallRaw(_ context.Context, name string, _ any, resp any) ([]byte, error) {
-	f.routes = append(f.routes, name)
-	if name == "status" {
-		b, _ := json.Marshal(localapi.Status{Features: []string{localapi.FeatureInboxFilters, localapi.FeatureWaitMark}})
-		return b, json.Unmarshal(b, resp)
-	}
-	return nil, &localapi.Error{Msg: "no such call", Unknown: true}
-}
-
-type answersWithoutNewest struct{ markDaemon }
-
-func (f *answersWithoutNewest) CallRaw(ctx context.Context, name string, q any, resp any) ([]byte, error) {
-	if name == "status" {
-		return f.markDaemon.CallRaw(ctx, name, q, resp)
-	}
-	f.routes = append(f.routes, name)
-	b := []byte(`{"entries":[],"waiting":[],"unread":1}`)
-	return b, json.Unmarshal(b, resp)
-}
-
-func TestWaitIsRefusedByAnOlderDaemon(t *testing.T) {
-	ride := waitRide{Any: true, Forever: true}
-
-	for _, features := range [][]string{{}, {localapi.FeatureWaitMark}, {localapi.FeatureInboxFilters}} {
-		f := &markDaemon{}
-		_, _, err := readInboxRide(t.Context(), f, localapi.InboxReq{WaitMark: true}, time.Second, waitRide{Features: features})
-		if err != errDaemonOlder || len(f.routes) != 0 {
-			t.Fatalf("features %v: routes %v, err %v", features, f.routes, err)
-		}
-	}
-
-	f := &fakeInbox{features: [][]string{{localapi.FeatureInboxFilters}}}
-	if _, _, err := readInboxRide(context.Background(), f, localapi.InboxReq{WaitMark: true}, 5*time.Second, ride); err == nil || !strings.Contains(err.Error(), "the daemon is older: restart it") || f.inboxes != 0 {
-		t.Fatalf("%v, inbox calls %d", err, f.inboxes)
-	}
-
-	m := &markDaemon{}
-	if _, _, err := readInboxRide(context.Background(), m, localapi.InboxReq{WaitMark: true}, 5*time.Second, ride); err == nil || !strings.Contains(err.Error(), "restart it") ||
-		m.routes[len(m.routes)-1] != "inbox_mark" {
-		t.Fatalf("404: %v %v", err, m.routes)
-	}
-
-	w := &answersWithoutNewest{}
-	if _, _, err := readInboxRide(context.Background(), w, localapi.InboxReq{WaitMark: true}, 5*time.Second, ride); err == nil || !strings.Contains(err.Error(), "restart it") {
-		t.Fatalf("no newest: %v", err)
-	}
-}
-
-type stalledStatus struct{}
-
-func (stalledStatus) CallRaw(ctx context.Context, _ string, _ any, _ any) ([]byte, error) {
-	<-ctx.Done()
-	return nil, ctx.Err()
-}
-
-func TestTheFeatureProbeEndsWithTheWait(t *testing.T) {
-	start := time.Now()
-	readInboxRide(context.Background(), stalledStatus{}, localapi.InboxReq{WaitMark: true}, 300*time.Millisecond, waitRide{Any: true, Forever: true})
-	if took := time.Since(start); took > 2*time.Second {
-		t.Fatalf("the probe outlived the wait: %s", took)
-	}
-}
-
 func TestAOneSecondWaitSeesABriefOutageAndReportsMailAfterRecovery(t *testing.T) {
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
@@ -743,40 +678,6 @@ func TestAFailedWriteToStdoutCommitsNothingSoTheNextWaitStillReportsTheMessage(t
 	}
 }
 
-func TestAThreadWaitWhoseFeatureProbeFindsTheDaemonGoneExitsTwo(t *testing.T) {
-	var gone atomic.Bool
-	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if gone.Load() && strings.HasSuffix(r.URL.Path, "/status") {
-				panic(http.ErrAbortHandler)
-			}
-			if strings.HasSuffix(r.URL.Path, "/register") {
-				defer gone.Store(true)
-				registerWithoutFeatures(h, w, r)
-				return
-			}
-			h.ServeHTTP(w, r)
-		})
-	})
-	registerBob(t, d)
-	gone.Store(false)
-	root := d.mailBob(t, "alice", "root")
-	gone.Store(true)
-	_, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--thread", root, "--wait", "2")
-	if exitCode(err) != 2 {
-		t.Fatalf("exit %d: %v", exitCode(err), err)
-	}
-}
-
-func TestAPeekThreadWaitWithAStalledStatusEndsAtTheRetryCapWithExitTwo(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, 300*time.Millisecond)
-	start := time.Now()
-	_, _, err := readInboxRide(context.Background(), stalledStatus{}, localapi.InboxReq{Thread: "x"}, time.Hour, waitRide{Any: true})
-	if exitCode(err) != 2 || time.Since(start) > 5*time.Second {
-		t.Fatalf("after %s: %v", time.Since(start), err)
-	}
-}
-
 func TestARegistrationAttemptThatStallsIsRetriedWithinTheWait(t *testing.T) {
 	old := registerTry
 	registerTry = 300 * time.Millisecond
@@ -828,15 +729,6 @@ func TestAWaitGivesConnectTheWholeDeadlineNotTheRegistrationTimeout(t *testing.T
 	err := waitCmd(c, []string{"--as", "bob", "--wait", "60"})
 	if err != nil || left < 30*time.Second {
 		t.Fatalf("connect had %s: %v", left, err)
-	}
-}
-
-func TestAFilteredPeekWaitWithAStalledFirstProbeEndsAtTheRetryCapWithExitTwo(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, 300*time.Millisecond)
-	start := time.Now()
-	_, _, err := readInboxRide(context.Background(), stalledStatus{}, localapi.InboxReq{From: []string{"alice"}}, time.Hour, waitRide{Any: true})
-	if exitCode(err) != 2 || time.Since(start) > 5*time.Second {
-		t.Fatalf("after %s: exit %d %v", time.Since(start), exitCode(err), err)
 	}
 }
 
@@ -937,83 +829,6 @@ func TestSignalWaitOmitsContentAndSharesPreviewMark(t *testing.T) {
 	raw, signal, err = inboxPage(ctx, d.cl, q, 0, time.Now().Add(time.Second))
 	if err != nil || !signal.Overlap || signal.Unread != 1 || signal.Newest != nil || strings.Contains(string(raw), "follow-up") {
 		t.Fatalf("overlapping signal %s: %v", raw, err)
-	}
-}
-
-func TestSignalWaitRequiresAgreementAndToken(t *testing.T) {
-	for _, tc := range []struct {
-		request bool
-		body    string
-		ok      bool
-	}{
-		{true, `{"unread":1,"mark":"a","newest":{"text":"older daemon"}}`, true},
-		{true, `{"unread":1,"mark":"a"}`, false},
-		{true, `{"unread":1,"signal_only":true}`, false},
-		{false, `{"unread":1,"mark":"a","signal_only":true}`, false},
-	} {
-		d := newDaemonForCLIWith(t, func(_ http.Handler) http.Handler {
-			return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				io.WriteString(w, tc.body)
-			})
-		})
-		q := localapi.InboxReq{WaitMark: true, SignalOnly: tc.request}
-		if _, _, err := inboxPage(t.Context(), d.cl, q, 0, time.Now().Add(time.Second)); (err == nil) != tc.ok {
-			t.Fatalf("signal_only=%t, reply %s: %v", tc.request, tc.body, err)
-		}
-	}
-}
-
-func registerWithoutFeatures(h http.Handler, w http.ResponseWriter, r *http.Request) {
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, r)
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(rec.Body.Bytes(), &fields); err != nil {
-		panic(err)
-	}
-	delete(fields, "features")
-	w.WriteHeader(rec.Code)
-	json.NewEncoder(w).Encode(fields)
-}
-
-func TestWaitUsesRegistrationFeaturesUntilAnOutage(t *testing.T) {
-	for _, mode := range []string{"current", "legacy", "outage", "filtered"} {
-		t.Run(mode, func(t *testing.T) {
-			shortTurns(t, time.Second, time.Millisecond, 5*time.Second)
-			var probes, marks atomic.Int32
-			d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
-				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					switch r.URL.Path {
-					case localapi.Prefix + "register":
-						if mode == "legacy" {
-							registerWithoutFeatures(h, w, r)
-							return
-						}
-					case localapi.Prefix + "status":
-						probes.Add(1)
-					case localapi.Prefix + "inbox_mark":
-						if marks.Add(1) == 1 && mode == "outage" {
-							panic(http.ErrAbortHandler)
-						}
-					}
-					h.ServeHTTP(w, r)
-				})
-			})
-			registerBob(t, d)
-			d.mailBob(t, "alice", "READY now")
-			args := []string{"wait", "--as", "bob", "--notify", "--first", "READY", "--wait", "3"}
-			if mode == "filtered" {
-				args = []string{"inbox", "--as", "bob", "--first", "READY", "--peek"}
-			}
-			probes.Store(0)
-			out, _, err := d.run(t, false, "", args[0], args[1:]...)
-			want := int32(0)
-			if mode == "legacy" || mode == "outage" {
-				want = 1
-			}
-			if err != nil || out == "" || probes.Load() != want {
-				t.Fatalf("status calls %d, want %d, output %q, err %v", probes.Load(), want, out, err)
-			}
-		})
 	}
 }
 

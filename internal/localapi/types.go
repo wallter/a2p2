@@ -11,8 +11,7 @@ type (
 		Label   string `json:"label,omitempty"`
 		Cwd     string `json:"cwd,omitempty"`
 
-		Unattended   string `json:"unattended,omitempty"`
-		WithFeatures bool   `json:"with_features,omitempty"`
+		Unattended string `json:"unattended,omitempty"`
 	}
 	RegisterResp struct {
 		store.Agent
