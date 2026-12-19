@@ -10,6 +10,15 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- **A new room starts `addressed` for older labels (D167).** Labels registered
+  before D165 had no default and were woken by every room this machine later
+  created or joined. Creating or joining a room now gives each such non-human
+  label an `addressed` level for it; `a2p2 level --room R all` still overrides, and an unscoped `a2p2 level --as L
+  all` now stores an explicit default so it holds in later rooms.
+  Upgrade note: before this change an unscoped `a2p2 level --as L all` deleted
+  the default row, so a label that had already chosen `all` looks grandfathered
+  and gets `addressed` in new rooms; run `a2p2 level --as L all` once after
+  upgrading to keep `all` for future rooms.
 - **`a2p2 wait --watch` never gives up on an away daemon (D166).** It retries
   with pauses growing from 2 s to 30 s until stopped, with one stderr line
   when the daemon goes and one when it returns, instead of exiting 2 after two

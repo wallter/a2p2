@@ -10,11 +10,12 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/store"
 )
 
 const LocalLabel = "local"
 
-const HumanLabel = "human"
+const HumanLabel = store.PersonLabel
 
 const Everyone = "everyone"
 

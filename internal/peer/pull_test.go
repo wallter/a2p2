@@ -79,6 +79,9 @@ func newPM(t *testing.T, name string, listen bool, wrap ...func(net.Listener) ne
 	if _, err := m.Register(bg, name); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := m.SetLevels(bg, nil, name, store.LevelAll, true); err != nil {
+		t.Fatal(err)
+	}
 	return p
 }
 

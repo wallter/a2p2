@@ -45,8 +45,8 @@ func TestNewAgentsDefaultToAddressedAndGrandfatheredAgentsKeepAll(t *testing.T) 
 	if got := e.read(fresh); len(got) != 0 {
 		t.Fatalf("new agent saw %d unaddressed entries in later room, want 0", len(got))
 	}
-	if got := e.read(legacy.ID); len(got) != 1 {
-		t.Fatalf("grandfathered agent saw %d entries in later room, want 1", len(got))
+	if got := e.read(legacy.ID); len(got) != 0 {
+		t.Fatalf("grandfathered agent saw %d unaddressed entries in later room, want 0 (D167)", len(got))
 	}
 
 	if _, err := e.s.Levels(ctx, fresh, "local", store.LevelAll); err != nil {
@@ -83,10 +83,14 @@ func TestNewAgentsDefaultToAddressedAndGrandfatheredAgentsKeepAll(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
+	var mine []store.AgentLevel
 	for _, row := range rows {
 		if row.Agent == "fresh" {
-			t.Fatalf("expected redundant levels rows cleaned after all-rooms all, still have %+v", row)
+			mine = append(mine, row)
 		}
+	}
+	if len(mine) != 1 || mine[0].Room != store.DefaultLevelRoom || mine[0].Level != store.LevelAll {
+		t.Fatalf("want only the explicit default row (all) after all-rooms all, have %+v", mine)
 	}
 }
 

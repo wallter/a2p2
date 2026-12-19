@@ -65,6 +65,9 @@ func createLogRoom(tx *sql.Tx, id, label string, root LogRow, members []RoomMemb
 	if _, err := insertLog(tx, id, root); err != nil {
 		return 0, err
 	}
+	if err := addressNewRoom(tx, id); err != nil {
+		return 0, err
+	}
 	return gen, replaceMembers(tx, id, members)
 }
 

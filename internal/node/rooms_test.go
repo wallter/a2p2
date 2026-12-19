@@ -152,6 +152,9 @@ func (n *lnode) register(agent string) {
 	if _, err := n.m.Register(context.Background(), agent); err != nil {
 		n.t.Fatal(err)
 	}
+	if _, err := n.m.SetLevels(context.Background(), nil, agent, store.LevelAll, true); err != nil {
+		n.t.Fatal(err)
+	}
 }
 
 func (n *lnode) send(room, agent, text string) string {

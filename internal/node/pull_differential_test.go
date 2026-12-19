@@ -310,6 +310,9 @@ func (h *harness) addSim(n delivery.MachineID, agents []string) *sim {
 		if _, err := s.m.Register(context.Background(), a); err != nil {
 			h.t.Fatal(err)
 		}
+		if _, err := s.m.SetLevels(context.Background(), nil, a, store.LevelAll, true); err != nil {
+			h.t.Fatal(err)
+		}
 		s.agents = append(s.agents, a)
 	}
 	h.nodes[s.m.ID] = n

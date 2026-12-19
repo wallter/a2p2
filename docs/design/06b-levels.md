@@ -6,7 +6,10 @@ it follows the room: `all` (every message for it), `addressed` (messages whose
 everyone) or `none` (no message reaches its inbox). Newly registered non-human
 agents start with an agent-wide default row `(agent, '', 'addressed')`, while
 `human` and grandfathered pre-existing registrations with no default row fall
-back to `all`. Level lookup checks the per-room override `(agent, room)`, then
+back to `all`, except that a room this machine creates or joins later starts
+`addressed` for each such non-human label, written in the transaction that
+inserts the room and never over an existing per-room row (D167). An unscoped `all` is kept as an explicit default row, so it also holds in
+rooms created later. Level lookup checks the per-room override `(agent, room)`, then
 the agent-wide default `(agent, '')`, then legacy `all`; an all-room change
 commits every room's skip plan and the updated default row in one transaction.
 The level is local reading state, like cursors: it lives in the agent's own

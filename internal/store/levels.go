@@ -101,15 +101,9 @@ func (s *Store) SetLevels(ctx context.Context, agent string, rooms []string, set
 		var def string
 		if setDefault {
 			def = defaultLevel
-			if defaultLevel == LevelAll {
-				if _, err := tx.Exec(`DELETE FROM levels WHERE agent = ? AND room = ''`, agent); err != nil {
-					return err
-				}
-			} else {
-				if _, err := tx.Exec(`INSERT INTO levels (agent, room, level) VALUES (?,?,?)
-					ON CONFLICT (agent, room) DO UPDATE SET level = excluded.level`, agent, DefaultLevelRoom, defaultLevel); err != nil {
-					return err
-				}
+			if _, err := tx.Exec(`INSERT INTO levels (agent, room, level) VALUES (?,?,?)
+				ON CONFLICT (agent, room) DO UPDATE SET level = excluded.level`, agent, DefaultLevelRoom, defaultLevel); err != nil {
+				return err
 			}
 			if _, err := tx.Exec(`DELETE FROM levels WHERE agent = ? AND room <> '' AND level = ?`, agent, defaultLevel); err != nil {
 				return err

@@ -174,6 +174,7 @@ archive.
 | D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
+| D167 | A room this machine creates or joins starts `addressed` for grandfathered non-person labels (amends D165) | 2026-12-19 | current | [here](#d167) |
 | D166 | A `--watch` wait never gives up on a daemon that is away; default `--wait` is 7 days; the hook says when no listener is open | 2026-12-19 | current | [here](#d166) |
 | D163 | The CLI and shim stop working around older daemons | 2026-12-18 | current | [here](#d163) |
 | D162 | First-class `a2p2 reply` CLI verb and anonymous `history`/`search` reads | 2026-12-18 | current | [here](#d162) |
@@ -3126,6 +3127,37 @@ Revisit when: per-connection local address tracking is needed to end a pull
 in flight sooner; the floors prove
 too short or too long; or a platform notification API is worth its
 dependency.
+
+<a id="d167"></a>
+
+## D167. A new room starts `addressed` for grandfathered labels (2026-12-19)
+
+Amends D165. D165 left labels registered before it with no default row, so
+they fall back to `all` and every room this machine later created or joined
+woke them for every room-wide post.
+
+- **Rule.** In the transaction that first inserts a room row, or re-creates
+  one this machine had left (`createLogRoom`, used by creating a room and by
+  joining through an invite), the store inserts `(label, room, 'addressed')`
+  into `levels` for every registered label that has no default row
+  (`room = ''`) and is not the person (`human`, any case). It is
+  `INSERT OR IGNORE`, so an existing per-room row is never overwritten. Leaving
+  a room deletes its level rows, so a rejoin writes them again.
+- **Untouched.** Labels with a default row keep what that row says, the person
+  stays `all`, rooms held before keep `all` for grandfathered labels, and
+  labels registered later are covered by D165.
+- **Overriding.** `a2p2 level --as L --room R all` still sets the room to `all`
+  (the row is deleted, which falls back to `all`). An unscoped
+  `a2p2 level --as L all` now stores an explicit `(L, '', 'all')` default row
+  instead of deleting the default, so the choice survives later rooms. A
+  default row of `all` is otherwise equivalent to none.
+- **Upgrade.** Before this, an unscoped `a2p2 level --as L all` deleted the
+  default row, so a label that had chosen `all` looks grandfathered. It must
+  run `a2p2 level --as L all` once after upgrading to keep `all` in new rooms.
+- **No schema change.** The existing `levels` table is used.
+
+Revisit when: grandfathered labels are migrated in bulk, which would make this
+rule unnecessary.
 
 <a id="d166"></a>
 
