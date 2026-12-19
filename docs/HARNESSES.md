@@ -362,8 +362,8 @@ Conclusions drawn from this, and kept:
 - Waking an idle session is not portable, so it stays out of the core.
 - Waking a busy one needs no new mechanism where the harness runs shell
   commands in the background and tells the model when one exits: a lead
-  starts `a2p2 wait --as LABEL` that way (default 43200 s, which is the one
-  number the docs use), and it exits 0 when mail newer than what an earlier
+  starts `a2p2 wait --as LABEL` that way (default 604800 s, the longest a
+  wait can be), and it exits 0 when mail newer than what an earlier
   wait reported is unread for it, 3 when the time ran out, 2 for a usage
   error or a daemon away for the whole wait (D118; recipe
   [leading a team](../recipes/lead-a-team.md)). Claude Code 2.1.339's
@@ -373,11 +373,16 @@ Conclusions drawn from this, and kept:
 - Waking an idle one works the same way in Claude Code 2.1.346 (2026-12-12):
   the end of a background command started a new turn while the session was
   idle, several times in one day. `whoami` names the command there (D99).
-- Antigravity (`agy`) is a gap: no waking mechanism was found, and whether
-  its shell tool reports a background command's exit to the model is not
-  verified. `whoami` gives it a conditional hint (run `a2p2 wait` if the shell
-  tells you when a background command ends, else call `inbox` between steps); it once improvised `a2p2 inbox >/dev/null` to "advance",
-  which marks unread mail seen and loses it (D118).
+- Antigravity (`agy`) wakes on the exit of a background task: verified on
+  Linux with agy 1.5.32 (2026-12-19), twice in a row. A one-shot
+  `a2p2 wait --as LABEL --wait N` started through its `run_command` as a
+  background task exited 0 on mail, the task-completion notification woke the
+  idle session, the agent read the inbox and re-armed in that turn, and the
+  second message woke it again. Use the one-shot wait and re-arm in the wake
+  turn; `--watch` never exits on mail, so it does not wake an exit-driven
+  harness. `whoami` still gives a conditional hint; one agent once improvised
+  `a2p2 inbox >/dev/null` to "advance", which marks unread mail seen and
+  loses it (D118).
 - See [wait exit codes](../README.md#waiting-for-messages).
   Piping the command through `head` hides them. Untried for waking: the
   `asyncRewake` hook and `codex queue --resume`. OpenCode, Hermes and Pi have
@@ -403,13 +408,27 @@ marks nothing seen; read with the inbox tool or `a2p2 inbox --as LABEL`.
 `--settle 30` turns a burst into one line after 30 quiet seconds. Repeat
 `--room` to watch selected rooms (`--room origin --room local`), and add
 `--not-first FYI` to keep chatter from waking the session. The watcher
-reconnects for two minutes after a daemon restart, then exits 2; it exits 7
-if the daemon came back as another build (re-run with the new binary). Start
-it again when the Monitor expires or ends.
+keeps retrying while the daemon is away (pauses of 2 s growing to 30 s, one
+stderr line when it goes and one when it returns) and never exits 2 for an
+outage; it exits 7 if the daemon came back as another build (re-run with the
+new binary). Start it again when the Monitor expires or ends.
 
 Fallback where Monitor is not available: a background one-shot
 `a2p2 wait --as LABEL` (optionally `--print --settle 30`), re-armed after each
-exit, as described above. Exit 3 means only that the time ran out.
+exit, as described above. The default wait is 7 days, so exit 3 is rare.
+
+Does the exit of a background `wait` wake an idle session?
+
+| Harness | Wakes an idle session | Notes |
+|---|---|---|
+| Claude Code | Yes, verified on Linux | Start Claude Code with `CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1` so its memory-pressure reaper does not silently kill background waits. Whether the reaper also covers Monitor listeners is unverified. |
+| Codex CLI | No | Only a user-run service using `wait --watch --notify-to PATH` that starts a turn. |
+| OpenCode | No | No hook and no background-exit event; check `inbox` between steps. |
+| Antigravity | Yes, verified on Linux (agy 1.5.32, 2026-12-19) | One-shot wait, re-armed in the wake turn. |
+
+When unread mail is waiting and no listener is open for the label, the
+next-prompt notice of the hooks ends with "No listener is open: run a2p2 wait
+--as LABEL in the background." so the agent re-arms at its next turn.
 
 Verified on Linux (2026-12-18) with Claude Code 2.1.352 running
 `a2p2 wait --as LABEL --watch --json --settle 30` inside Monitor on a live

@@ -8,6 +8,18 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Changed
+
+- **`a2p2 wait --watch` never gives up on an away daemon (D166).** It retries
+  with pauses growing from 2 s to 30 s until stopped, with one stderr line
+  when the daemon goes and one when it returns, instead of exiting 2 after two
+  minutes. Exit 7 on an upgraded daemon and exit 2 on usage errors are
+  unchanged.
+- The default `--wait` is 604800 seconds (7 days), the most it takes.
+- The next-prompt hook notice adds "No listener is open: run a2p2 wait --as
+  LABEL in the background." when unread mail waits and no wait is open
+  (`unread` answers `no_listener`).
+
 ## [0.10.0] - 2026-12-18
 
 v0.10.0 brings quieter default mailboxes (`addressed` for new non-human labels,

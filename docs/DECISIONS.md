@@ -174,6 +174,7 @@ archive.
 | D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
+| D166 | A `--watch` wait never gives up on a daemon that is away; default `--wait` is 7 days; the hook says when no listener is open | 2026-12-19 | current | [here](#d166) |
 | D163 | The CLI and shim stop working around older daemons | 2026-12-18 | current | [here](#d163) |
 | D162 | First-class `a2p2 reply` CLI verb and anonymous `history`/`search` reads | 2026-12-18 | current | [here](#d162) |
 | D161 | `a2p2 seen KEY@VERSION...` confirms what a peek showed | 2026-12-18 | current | [here](#d161) |
@@ -3125,6 +3126,37 @@ Revisit when: per-connection local address tracking is needed to end a pull
 in flight sooner; the floors prove
 too short or too long; or a platform notification API is worth its
 dependency.
+
+<a id="d166"></a>
+
+## D166. Watchers outlive daemon outages, the default wait is 7 days, the hook names a missing listener (2026-12-19)
+
+Reverses the two-minute give-up of `--watch` in D160. A listener that exits 2
+after a daemon restart or a load spike longer than two minutes is the least
+reliable form of the command, and nothing re-arms it: agents then miss mail
+while the status says nothing is listening.
+
+- **Watch retries until stopped.** Both `wait --watch` forms (printing lines,
+  and `--notify-to`) retry a daemon that is down or whose version cannot be
+  probed, with pauses of `waitRetry` (2 s) doubling to `waitRetryCap` (30 s).
+  One stderr line says the daemon went away and one that it is back. Exit 7
+  (another build came back) and exit 2 (usage or refused request) are
+  unchanged; SIGHUP and interrupt still end it with 0. The adapter's
+  version verification no longer has its own bound for the same reason. Kept:
+  `waitRetryFor` (two minutes) still bounds the first calls of a filtered
+  `inbox --peek --wait`, which is a different command with a human behind it.
+- **Default `--wait` is 604800 s** (`inboxWaitMax`), so a one-shot rarely
+  ends in exit 3 and the docs teach one command with no timeout branch.
+- **Hook notice.** `unread` answers `no_listener: true` when `count` is above 0
+  and the daemon has no open wait for the label (the board of D157). The hook
+  then appends "No listener is open: run a2p2 wait --as LABEL in the
+  background." The field is additive and ignored by older daemons, so it needs
+  no feature flag (D163 only covers calls a client cannot do without). The hook
+  makes no extra call.
+
+Not done: a supervisor subcommand, a "last listened" timestamp, and counting
+only marked waits as listening. Revisit when: lapses are still common after
+this, or the listening flag misleads because of short `wait_seconds` calls.
 
 <a id="d164"></a>
 

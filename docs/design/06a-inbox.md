@@ -292,7 +292,8 @@ The oldest eligible set goes first. Preparing a report protects the
 committed mark it used while enforcing the shared limit. The wait marks
 nothing seen and counts as listening. The CLI (`readInboxRide`) reconnects
 to a daemon that stops or restarts, for the whole wait, and `inbox --peek
---wait` shares that code (for up to two minutes away); `wait` prints one
+--wait` shares that code (for up to two minutes away); `wait --watch` never gives up on an
+away daemon (D166); `wait` prints one
 line, exit 0, or exit 3 when the time ran out. Both outcomes use the
 same JSON fields with `--json`. An expired wait has zero new reports
 and a null newest message. The README's "Waiting for

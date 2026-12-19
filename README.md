@@ -227,8 +227,8 @@ A script can wait with `a2p2 inbox --as NAME --peek --wait 30`.
 After reading, run `a2p2 wait --as NAME` in
 the background if your harness reports command completion. Claude Code
 can start a turn this way. Codex needs a separate watcher service to
-wake an idle session. For Antigravity, check completion support first.
-In OpenCode, Hermes and Pi, check the inbox between steps.
+wake an idle session.
+Antigravity wakes the same way. In OpenCode, Hermes and Pi, check the inbox between steps.
 See [harness notes](docs/HARNESSES.md).
 
 Without a room filter, the wait covers every room the label follows.
@@ -251,7 +251,7 @@ for the local room.
 | 1 | Wait or adapter failed | Check the error and retry |
 | 3 | Timeout | Wait again |
 | 7 | The daemon was upgraded while waiting | Run the command again with the new binary |
-| 2 | Configuration, daemon or delivery issue | Check the error. If a wake may have been queued, check the session and inbox before restarting. |
+| 2 | Usage, configuration or delivery issue (a `--watch` never exits 2 for a daemon that is away) | Check the error. If a wake may have been queued, check the session and inbox before restarting. |
 
 To wake once per burst, add `--settle 30`: after the first mail the wait
 keeps going until 30 quiet seconds pass and prints one line (up to 300).
@@ -275,7 +275,7 @@ was already reported. Waiting leaves mail unread and reconnects after
 daemon restarts.
 It counts as `listening` even with filters. Use `--room`, repeatable
 `--from LABEL` or `--first WORD`, and `--json` for scripts. The default
-`--wait` is 43200 seconds (12 hours), up to 604800. The daemon keeps
+`--wait` is 604800 seconds (7 days), the most it takes. The daemon keeps
 a bounded record of reports in memory, so a restart or eviction can
 repeat an old unread notice. With a current daemon, a running
 `--watch` skips a second prompt for the exact same unread messages

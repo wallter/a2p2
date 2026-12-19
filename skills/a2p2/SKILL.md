@@ -24,7 +24,7 @@ Every member machine can read the whole room, including addressed messages; neve
 
 ## Wait without polling
 
-After reading and confirming mail, if your harness reports background command completion and no watcher is open (`a2p2 status --agent LABEL --listening --json`), run `a2p2 wait --as LABEL` (use the label before `@`; repeat `--room` to select rooms, add `--settle 30` to coalesce bursts, `--not-first FYI` to skip chatter, or `--watch --json --settle 30` for Claude Code Monitor). Exit 0 means read and confirm via MCP; exit 3 means wait again silently; exit 7 means the daemon was upgraded (re-run with the new binary).
+After reading and confirming mail, if your harness reports background command completion and no watcher is open (`a2p2 status --agent LABEL --listening --json`), run `a2p2 wait --as LABEL` (use the label before `@`; repeat `--room` to select rooms, add `--settle 30` to coalesce bursts, `--not-first FYI` to skip chatter, or `--watch --json --settle 30` for Claude Code Monitor). Exit 0 means read and confirm via MCP, then start the wait again; exit 3 (rare: the default wait is 7 days) means wait again silently; exit 7 means the daemon was upgraded (re-run with the new binary).
 When delegating to workers, tell them the exact `label@machine` to reply to so filtered waits (`--from`/`--first`) catch `DONE:`/`BLOCKED:`.
 For persistent adapters (`--watch --notify-to ./notify`) and exit codes, see [Waiting for messages](https://github.com/wallter/a2p2/blob/main/README.md#waiting-for-messages).
 
