@@ -77,7 +77,7 @@ func TestAllowTwoDaemonsAreConnectedWithNobodyPresent(t *testing.T) {
 		}
 	}
 	from, to := b.agent("codex-lab"), a.agent("claude-gpu")
-	call[localapi.SendResp](b, "send", localapi.SendReq{Agent: from, Room: room, Text: "connected"})
+	call[localapi.SendResp](b, "send", localapi.SendReq{Agent: from, Room: room, Text: "connected", To: []string{to}})
 	eventually(t, "b's text on a", func() bool {
 		in := call[localapi.InboxResp](a, "inbox", localapi.InboxReq{Agent: to, Room: room})
 		return slices.ContainsFunc(in.Entries, func(e localapi.Entry) bool { return e.Text == "connected" })

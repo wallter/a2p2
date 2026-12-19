@@ -31,7 +31,7 @@ func TestRoomSelectionAcrossMailboxViews(t *testing.T) {
 		t.Fatal(all)
 	}
 	for _, room := range all {
-		if room.Level != store.LevelAll {
+		if room.Level != store.LevelAddressed {
 			t.Fatalf("ambiguous selection changed %v", room)
 		}
 	}
@@ -60,7 +60,7 @@ func TestRoomSelectionAcrossMailboxViews(t *testing.T) {
 	if es, err := e.s.Search(ctx, reader, tag(first.ID), "review", "", 5); err != nil || len(es) != 1 || es[0].Room != first.ID || es[0].RoomLabel != tag(first.ID) {
 		t.Fatalf("tagged search: %+v %v", es, err)
 	}
-	e.send(SendInput{Agent: writer, Text: "review local"})
+	e.send(SendInput{Agent: writer, Text: "review local", To: []string{reader}})
 	for _, name := range []string{"", LocalLabel, e.s.local, first.ID, tag(first.ID)} {
 		wantID, wantLabel := e.s.local, LocalLabel
 		if name == first.ID || name == tag(first.ID) {

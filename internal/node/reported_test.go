@@ -586,6 +586,7 @@ func TestMarkedWaitMatchesFullInboxAcrossRoomsAndEdits(t *testing.T) {
 	e := newSurf(t)
 	ctx := t.Context()
 	a, editor, b := e.agent("alice"), e.agent("editor"), e.agent("bob")
+	e.level(b, "", store.LevelAll)
 	room, err := e.s.CreateRoom(ctx, "team")
 	if err != nil {
 		t.Fatal(err)

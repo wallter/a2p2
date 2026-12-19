@@ -235,6 +235,7 @@ func TestInboxDefersMetadataUntilNeeded(t *testing.T) {
 	e := newSurf(t)
 	const label = "reader"
 	reader, writer := e.agent(label), e.agent("writer")
+	e.level(reader, "", store.LevelAll)
 	check := func(level string, want bool) {
 		t.Helper()
 		loaded := false
@@ -263,6 +264,7 @@ func TestCaughtUpInboxStillReportsGap(t *testing.T) {
 	e := newSurf(t)
 	ctx, room := t.Context(), e.s.LocalRoom()
 	reader := e.agent("reader")
+	e.level(reader, "", store.LevelAll)
 	seedOtherStreams(t, e, 1)
 	if got := e.read(reader); len(got) != 1 {
 		t.Fatal(got)

@@ -160,6 +160,7 @@ func TestAWaitingInboxAtLevelAddressedIsWokenOnlyByWhatTheLevelLetsIn(t *testing
 	e := newSurf(t)
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
 	e.level(bob, "", store.LevelAddressed)
+	e.level(carol, "", store.LevelAll)
 	b, c := e.arm(bob, ""), e.arm(carol, "")
 	plain := e.send(SendInput{Agent: alice, Text: "room-wide, not marked"})
 	if b.woken() || !c.woken() {
@@ -235,6 +236,8 @@ func TestAHandledReportWakesItsWriterAndNoOneElse(t *testing.T) {
 	e := newSurf(t)
 	ctx := context.Background()
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
+	e.level(bob, "", store.LevelAll)
+	e.level(carol, "", store.LevelAll)
 	q := e.send(SendInput{Agent: alice, Text: "who handles this?", AskHandled: true})
 	e.read(bob)
 	e.read(carol)
@@ -465,6 +468,8 @@ func TestNoLostWakeUpWithManyConcurrentSendersAndWaiters(t *testing.T) {
 		ws[i] = e.agent(fmt.Sprintf("w%d", i))
 		if i%3 == 0 {
 			e.level(ws[i], "", store.LevelAddressed)
+		} else {
+			e.level(ws[i], "", store.LevelAll)
 		}
 	}
 	ss := make([]string, senders)
@@ -614,6 +619,7 @@ func TestDirectThenBroadcastWithOneHundredWaitingInboxes(t *testing.T) {
 	var agents [100]string
 	for i := range agents {
 		agents[i] = e.agent(fmt.Sprintf("reader%d", i))
+		e.level(agents[i], "", store.LevelAll)
 	}
 	var waiting [len(agents)]*armedInbox
 	for i, agent := range agents {

@@ -397,6 +397,9 @@ func hookEnv(t *testing.T) (c *localapi.Client, send func(), unread func() int) 
 		if err != nil {
 			t.Fatal(err)
 		}
+		if _, err := s.Levels(ctx, a.ID, "", store.LevelAll); err != nil {
+			t.Fatal(err)
+		}
 		if h == "codex" {
 			codex = a.ID
 		}

@@ -112,6 +112,7 @@ func TestPeekForOneRoomTakesItsFirstLinesBeforeTheCap(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
+	e.level(bob, "", store.LevelAll)
 	if _, err := e.s.CreateRoom(ctx, "team"); err != nil {
 		t.Fatal(err)
 	}

@@ -158,7 +158,7 @@ func TestLevelsAndSkipsSurviveARestart(t *testing.T) {
 		t.Fatalf("skipped %q", got)
 	}
 	ls, err := e.s.AgentLevels(context.Background())
-	if err != nil || len(ls) != 1 || ls[0].Agent != bob || ls[0].Level != store.LevelAddressed {
+	if err != nil || !slices.ContainsFunc(ls, func(l store.AgentLevel) bool { return l.Agent == bob && l.Level == store.LevelAddressed }) {
 		t.Fatalf("agent levels = %+v, %v", ls, err)
 	}
 }

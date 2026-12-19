@@ -33,6 +33,7 @@ func seedOtherStreams(t testing.TB, e *surfEnv, count int) {
 func TestIndexedViewsSkipUnrelatedStreams(t *testing.T) {
 	e := newSurf(t)
 	reader := e.agent("reader")
+	e.level(reader, "", store.LevelAll)
 	msg := e.send(SendInput{Agent: e.agent("alice"), Text: "target"})
 	seedOtherStreams(t, e, 8)
 	ctx := t.Context()
@@ -67,11 +68,9 @@ func TestIndexedViewsSkipUnrelatedStreams(t *testing.T) {
 		t.Fatal("unknown room returned a subscription")
 	}
 	levels, err := e.s.Levels(ctx, reader, "", "")
-	if err != nil || len(levels) != 1 || levels[0].Level != store.LevelAddressed || kept != 0 {
+	if err != nil || len(levels) != 1 || levels[0].Level != store.LevelAll || kept != 0 {
 		t.Errorf("levels decoded %d records, want none: %+v %v", kept, levels, err)
 	}
-	e.level(reader, "", store.LevelAll)
-	kept = 0
 	es, err = e.s.Skipped(ctx, reader, "", msg.ID, 1)
 	if err != nil || len(es) != 0 || kept > 1 {
 		t.Errorf("empty skipped page with anchor decoded %d records: %v %v", kept, es, err)

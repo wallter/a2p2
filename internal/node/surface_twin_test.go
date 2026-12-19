@@ -52,6 +52,9 @@ func TestAnAuthorSharingThisMachinesShortIDIsNeverShownAsWrittenHere(t *testing.
 		To: []core.Addressee{{Node: victim.id, Agent: HumanLabel}}}); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.Levels(ctx, agent, "", store.LevelAll); err != nil {
+		t.Fatal(err)
+	}
 	deliver(victim, other, room)
 	victim.tick()
 	if _, err := s.Send(ctx, SendInput{Agent: agent, Room: room, Text: "mine"}); err != nil {

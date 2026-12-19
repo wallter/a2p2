@@ -91,6 +91,8 @@ func TestAlertSubscriptionWakesOnAnyRoom(t *testing.T) {
 func TestReportedAndFilteredMailDoesNotPollTheBacklog(t *testing.T) {
 	e := newSurf(t)
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
+	e.level(bob, "", store.LevelAll)
+	e.level(carol, "", store.LevelAll)
 	old := e.send(SendInput{Agent: alice, Text: "old"})
 	if v := e.lookCommit(bob, InboxOpts{Mark: true}); v.Unread != 1 {
 		t.Fatal("expected one message before rearming")

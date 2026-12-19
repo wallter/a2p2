@@ -409,13 +409,13 @@ func TestTwoDaemonsOnLoopbackPairSendReplyAckAndTrace(t *testing.T) {
 	})
 
 	a.stop()
-	m2 := call[localapi.SendResp](b, "send", localapi.SendReq{Agent: bea, Room: room, Text: "while you were away"})
+	m2 := call[localapi.SendResp](b, "send", localapi.SendReq{Agent: bea, Room: room, Text: "while you were away", To: []string{ann}})
 	a.start()
 	es = inboxWait(a, ann)
 	if len(es) != 1 || es[0].ID != m2.ID {
 		t.Fatalf("after restart = %+v", es)
 	}
-	m3 := call[localapi.SendResp](a, "send", localapi.SendReq{Agent: ann, Room: room, Text: "back"})
+	m3 := call[localapi.SendResp](a, "send", localapi.SendReq{Agent: ann, Room: room, Text: "back", To: []string{bea}})
 	if es = inboxWait(b, bea); len(es) != 1 || es[0].ID != m3.ID {
 		t.Fatalf("after restart, other way = %+v", es)
 	}
@@ -430,11 +430,13 @@ func TestMachineAddedWithoutHistorySeesNoEarlierTextThroughAnySurface(t *testing
 	ann := a.agent("ann")
 	join(t, a, b, room, localapi.InviteReq{History: true}, false)
 	bea := b.agent("bea")
+	call[localapi.LevelResp](b, "level", localapi.LevelReq{Agent: bea, Level: store.LevelAll})
 	before := call[localapi.SendResp](a, "send", localapi.SendReq{Agent: ann, Room: room, Text: "SECRET-BEFORE", To: []string{"everyone"}})
 	if es := inboxWait(b, bea); len(es) != 1 || es[0].Text != "SECRET-BEFORE" {
 		t.Fatalf("member with history: %+v", es)
 	}
 	cid := c.agent("cid")
+	call[localapi.LevelResp](c, "level", localapi.LevelReq{Agent: cid, Level: store.LevelAll})
 	join(t, a, c, room, localapi.InviteReq{Role: node.RoleMember}, false)
 	after := call[localapi.SendResp](a, "send", localapi.SendReq{Agent: ann, Room: room, Text: "after you joined"})
 	es := inboxWait(c, cid)
