@@ -383,8 +383,7 @@ func hookEnv(t *testing.T) (c *localapi.Client, send func(), unread func() int) 
 		t.Fatal(err)
 	}
 	hookNode = m.ID
-	dir, _ := os.MkdirTemp(surfacetest.SockTemp(), "a2p2")
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	dir := surfacetest.TempDir(t, "a2p2")
 	sock := filepath.Join(dir, "s")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
