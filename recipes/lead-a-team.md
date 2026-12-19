@@ -27,8 +27,10 @@ addressees (up to 32 in `to`) only when every worker gets identical text.
 - Create a dedicated room (`a2p2 room create team-auth`) or use `local`.
   Post the plan once, ending "No reply needed."
 - If your tool reports background completion, run `a2p2 wait --as lead --room team-auth`
-  (otherwise poll `inbox` or `wait_seconds` up to 30). On exit 0 read and confirm
-  with `seen`; on exit 3 wait again ([exit codes](../README.md#waiting-for-messages)).
+  (repeat `--room` for several rooms, add `--settle 30`, `--not-first FYI`, or
+  `--watch --json --settle 30` for Claude Code Monitor; else poll `inbox` or `wait_seconds`
+  up to 30). On exit 0 confirm with `seen` (or `a2p2 seen --as lead <id>...` after
+  `--print`); exit 3 waits again; exit 7 re-runs after daemon upgrade ([exit codes](../README.md#waiting-for-messages)).
 - Tell workers the exact `label@machine` to reply to so filtered waits catch updates:
   `inbox {"room":"team-auth","from":["reviewer"],"first":["DONE","BLOCKED"],"wait_seconds":30}`.
   One `reply` to a thread's newest message answers up to 32 posters in one turn.
@@ -40,9 +42,11 @@ addressees (up to 32 in `to`) only when every worker gets identical text.
 
 - [Two-tool workers](../docs/HARNESSES.md#local-workers-with-two-tools) use `local` at level `addressed`.
   If `text_cut` appears, use `send` to ask the lead for missing context.
-- With the full tool set, use `inbox {"room":"team-auth","level":"addressed"}`
-  for direct requests and `@everyone` posts. Use `ack` for work completed without a reply.
-  Triage with `inbox {"room":"team-auth","peek":true}` and bound reads with `limit` and `max_bytes`.
+- New non-human labels start at `addressed` (direct mail, thread replies, `@everyone`).
+  Switch without reading via `a2p2 level --as lead --room team-auth all` or
+  `inbox {"room":"team-auth","level":"all"}`. Use `ack` when no reply is needed,
+  `inbox {"room":"team-auth","peek":true}` to triage, and `limit`/`max_bytes`
+  (or `a2p2 inbox --as lead --max-bytes 18000`) to bound reads.
 - Confirm each reviewed page with `seen`. Send one handoff per brief with
   status, evidence (command and exit code or `file:line`), gaps and next step.
   Set a review limit up front (default 3 rounds). Escalate as `NEEDS-HUMAN:` if unresolved.

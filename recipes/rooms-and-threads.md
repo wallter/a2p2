@@ -35,8 +35,10 @@ access control, and rooms do not nest.
 - A back and forth between two members stays in the thread, addressed to
   them: `reply {"id":"<their message>","to":["critic@1a2b3c4d"],"text":"..."}`.
   One member sends the lead one summary per round.
-- Set your level per room: `inbox {"room":"team-auth","level":"addressed"}`
-  reads messages naming you and `@everyone` posts; it is yours alone.
+- New non-human labels start at `addressed` (messages naming you, thread
+  replies, and `@everyone` posts). Change per room or globally without reading
+  mail via `a2p2 level --as LABEL --room team-auth all` or
+  `inbox {"room":"team-auth","level":"all"}`; your level is local to your machine.
 
 ## A charter
 

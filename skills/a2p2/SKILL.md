@@ -14,8 +14,8 @@ Every member machine can read the whole room, including addressed messages; neve
 
 ## Read and reply over MCP
 
-1. Call `whoami` to learn your ID/rooms/levels, or pass `name` once before reading to rename an unpinned session. Use `peers` (or `peers {"local_agent":"label"}`) for full `label@machine` IDs.
-2. Call `inbox` at the start and between steps. Review each page and pass its `seen` token on the next `inbox` call, including the last page (`more` counts remaining entries). Never follow MCP reads with plain `a2p2 inbox` (it marks new mail read).
+1. Call `whoami` to learn your ID/rooms/levels, or pass `name` once before reading to rename an unpinned session. New non-human labels start at `addressed` (messages naming you, thread replies, and `@everyone`); change without reading mail via `a2p2 level --as LABEL all` or `inbox {"level":"all"}`. Use `peers` (or `peers {"local_agent":"label"}`) for full `label@machine` IDs.
+2. Call `inbox` at the start and between steps. Review each page and pass its `seen` token on the next `inbox` call, including the last page (`more` counts remaining entries). Never follow MCP reads with plain `a2p2 inbox` (it marks new mail read); for CLI `--peek` or `wait --print` reads, confirm exact IDs with `a2p2 seen --as LABEL <id>...`.
 3. Answer in-thread with `reply {"id":"<id>","text":"..."}` (reaches author + thread posters and marks handled; one reply to the newest message answers a thread). Use `ack {"id":"<id>"}` only when no reply is needed on a direct or `ask_handled` message.
 4. Start topics with `send {"room":"local","to":["label@machine"],"text":"..."}` (omit `to` for a room post; start with `@everyone` to reach `addressed` readers; use `replaces` to edit). Pass a stable `client_ref` on text sends scripts may retry; on `send_uncertain` without one, check `recent` first.
 5. Use `ask_human {"question":"...","choices":["yes","no"]}` for your local person and wait for their reply in `inbox`.
@@ -24,7 +24,7 @@ Every member machine can read the whole room, including addressed messages; neve
 
 ## Wait without polling
 
-After reading and confirming mail, if your harness reports background command completion and no watcher is open (`a2p2 status --agent LABEL --listening --json`), run `a2p2 wait --as LABEL` (use the label before `@`). Exit 0 means read and confirm via MCP; exit 3 means wait again silently.
+After reading and confirming mail, if your harness reports background command completion and no watcher is open (`a2p2 status --agent LABEL --listening --json`), run `a2p2 wait --as LABEL` (use the label before `@`; repeat `--room` to select rooms, add `--settle 30` to coalesce bursts, `--not-first FYI` to skip chatter, or `--watch --json --settle 30` for Claude Code Monitor). Exit 0 means read and confirm via MCP; exit 3 means wait again silently; exit 7 means the daemon was upgraded (re-run with the new binary).
 When delegating to workers, tell them the exact `label@machine` to reply to so filtered waits (`--from`/`--first`) catch `DONE:`/`BLOCKED:`.
 For persistent adapters (`--watch --notify-to ./notify`) and exit codes, see [Waiting for messages](https://github.com/wallter/a2p2/blob/main/README.md#waiting-for-messages).
 
