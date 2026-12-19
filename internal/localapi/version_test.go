@@ -173,3 +173,19 @@ func TestInboxQueryNeedsOnlyWhatItUses(t *testing.T) {
 		}
 	}
 }
+
+func TestInboxRoomsRequireDaemonSupport(t *testing.T) {
+	if (InboxReq{Room: "local"}).Needs() != nil {
+		t.Fatal("single room needs a feature")
+	}
+	for _, q := range []InboxReq{{}, {WaitMark: true}, {Snapshot: true}} {
+		q.Rooms = []string{"team", "local"}
+		if err := RequireFeatures(features(), q.Needs()...); err != nil {
+			t.Fatal(err)
+		}
+		err := RequireFeatures([]string{FeatureInboxFilters, FeatureInboxSnapshot, FeatureWaitMark}, q.Needs()...)
+		if err == nil || RefusalOf(err).Code != node.ErrorVersion || !strings.Contains(err.Error(), "inbox_rooms") || !strings.Contains(err.Error(), "a2p2 stop") {
+			t.Fatalf("missing restart guidance: %v", err)
+		}
+	}
+}

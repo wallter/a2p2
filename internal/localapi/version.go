@@ -110,6 +110,9 @@ func (r InboxReq) Needs() []string {
 		return nil
 	}
 	need := []string{FeatureInboxFilters}
+	if len(r.Rooms) > 0 {
+		need = append(need, FeatureInboxRooms)
+	}
 	if len(r.NotFirst) > 0 {
 		need = append(need, FeatureInboxNotFirst)
 	}

@@ -259,6 +259,8 @@ Rows marked "model" include tests of the rules in `internal/members` or
 
 | Fault | What happens | Test |
 |---|---|---|
+| Mail arrives outside a repeated `--room` selection | Only selected rooms wake the wait or contribute to the inbox page and snapshot | `TestInboxRoomsAndWaitShareOneSelection`, `TestInboxMaxBytesPagesSelectedRooms` |
+| A daemon lacks `inbox_rooms` | Multiple rooms require a restart before reading | `TestInboxRoomsRequireDaemonSupport` |
 | A burst of mail arrives within `wait --settle` | One wake line with the summed count, after the quiet window; the settle never runs past `--wait` | `TestABurstOfMailWithinTheSettleWindowIsOneWake`, `TestSettleNeverWaitsPastTheDeadline` |
 | `wait --print` wakes on mail | The unread messages are printed with the peek's `a2p2 seen` command, which confirms them; nothing is marked seen; `--json` and the filters apply | `TestPrintShowsTheUnreadMessagesAndLeavesThemUnread`, `TestPrintHonoursJSONAndTheFilters` |
 | The wake line cannot be written after a settled burst | The report is not committed: a fresh wait reports the burst | `TestAFailedWriteAfterSettlingLeavesTheBufferedMailForTheNextWait` |

@@ -42,7 +42,7 @@ func waitCmd(c *cmd, args []string) error {
 		adapter = path
 		return nil
 	})
-	roomName := c.scopeFlag("room", "only this room")
+	rooms := c.inboxRooms()
 	wait := c.fs.Int("wait", waitDefault, "wait up to this many seconds (at most 604800, 7 days); with --watch, per round")
 	var from, first, notFirst []string
 	c.inboxFilters(&from, &first)
@@ -54,7 +54,7 @@ func waitCmd(c *cmd, args []string) error {
 		return err
 	}
 	if c.fs.NArg() > 0 {
-		return usagef("a2p2 wait --as LABEL [--print] [--settle SECONDS] [--notify | --notify-to PATH] [--watch] [--wait SECONDS] [--room R] [--from LABEL] [--first WORD] [--not-first WORD]: takes no arguments")
+		return usagef("a2p2 wait --as LABEL [--print] [--settle SECONDS] [--notify | --notify-to PATH] [--watch] [--wait SECONDS] [--room R]... [--from LABEL] [--first WORD] [--not-first WORD]: takes no arguments")
 	}
 	waitFor, err := inboxWait(*wait)
 	if err != nil {
@@ -66,7 +66,8 @@ func waitCmd(c *cmd, args []string) error {
 	if *c.as == "" {
 		return usagef("a2p2 wait needs --as LABEL: the mailbox it waits for")
 	}
-	q := localapi.InboxReq{Room: *roomName, From: from, First: first, NotFirst: notFirst, WaitMark: true, SignalOnly: *notify || adapter != ""}
+	room, names := rooms.scope()
+	q := localapi.InboxReq{Room: room, Rooms: names, From: from, First: first, NotFirst: notFirst, WaitMark: true, SignalOnly: *notify || adapter != ""}
 	if !*notify && adapter == "" {
 		return c.wakeLoop(wakeOpts{q: q, waitFor: waitFor, print: *printMail, watch: *watch, settle: time.Duration(*settle) * time.Second})
 	}

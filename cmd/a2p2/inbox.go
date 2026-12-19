@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -36,9 +37,27 @@ func (c *cmd) notFirstFilter(notFirst *[]string) {
 	})
 }
 
+func (c *cmd) inboxRooms() *multi {
+	var rooms multi
+	c.selector("room", "check this room (repeatable, default every room)", func(name string) {
+		if !slices.Contains(rooms, name) {
+			rooms.Set(name)
+		}
+	})
+	return &rooms
+}
+
+func (rooms multi) scope() (string, []string) {
+	if len(rooms) == 1 {
+		return rooms[0], nil
+	}
+	return "", rooms
+}
+
 func inbox(c *cmd, args []string) error {
-	roomName := c.scopeFlag("room", "only this room")
+	rooms := c.inboxRooms()
 	wait := c.fs.Int("wait", 0, "wait up to this many seconds (at most 604800, 7 days) for a message")
+	maxBytes := c.fs.Int("max-bytes", 0, "inbox page budget in bytes (0 for default)")
 	limit := c.fs.Int("limit", 0, "at most this many entries")
 	peek := c.fs.Bool("peek", false, "do not mark the entries as seen")
 	thread := c.scopeFlag("thread", "show this message's thread (or the replies under it); marks nothing")
@@ -52,7 +71,7 @@ func inbox(c *cmd, args []string) error {
 		return errUsage
 	}
 	if c.fs.NArg() > 0 {
-		return usagef("a2p2 inbox [--room R] [--wait SECONDS] [--limit N] [--peek] [--thread ID] [--after ID] [--from LABEL] [--first WORD] [--not-first WORD]: takes no arguments")
+		return usagef("a2p2 inbox [--room R]... [--wait SECONDS] [--limit N] [--max-bytes N] [--peek] [--thread ID] [--after ID] [--from LABEL] [--first WORD] [--not-first WORD]: takes no arguments")
 	}
 	waitFor, err := inboxWait(*wait)
 	if err != nil {
@@ -60,6 +79,18 @@ func inbox(c *cmd, args []string) error {
 	}
 	if err := notNegative("--limit", *limit); err != nil {
 		return err
+	}
+	roomName, names := rooms.scope()
+	if len(names) > 0 && (*thread != "" || *level != "" || *levels) {
+		return flagError("use at most one --room with --thread, --level or --levels")
+	}
+	if *maxBytes != 0 {
+		if *maxBytes < node.MinInboxBytes || *maxBytes > node.MaxInboxBytes {
+			return flagError(fmt.Sprintf("--max-bytes takes 0 or %d to %d", node.MinInboxBytes, node.MaxInboxBytes))
+		}
+		if *levels || *thread != "" {
+			return flagError("--max-bytes cannot be combined with --levels or --thread")
+		}
 	}
 	if *level != "" && (*thread != "" || *levels) {
 		return flagError("--level sets the level and reads the inbox: leave out --thread and --levels")
@@ -69,7 +100,7 @@ func inbox(c *cmd, args []string) error {
 		return flagError("--levels only lists subscriptions: leave out --thread, --wait, --limit, --after, --from, --first and --not-first")
 	}
 	threadView := *thread != "" && waitFor == 0
-	if threadView && (*roomName != "" || *limit > 0 || len(from) > 0 || len(first) > 0 || len(notFirst) > 0) {
+	if threadView && (roomName != "" || *limit > 0 || len(from) > 0 || len(first) > 0 || len(notFirst) > 0) {
 		return flagError("for a thread view use --thread ID [--after ID]. Leave out --room, --limit, --from, --first and --not-first")
 	}
 
@@ -86,7 +117,7 @@ func inbox(c *cmd, args []string) error {
 	}
 	if *levels {
 		var ls localapi.LevelResp
-		return c.call("level", localapi.LevelReq{Agent: me, Room: *roomName}, &ls, func(out io.Writer) {
+		return c.call("level", localapi.LevelReq{Agent: me, Room: roomName}, &ls, func(out io.Writer) {
 			for _, l := range ls.Levels {
 				fmt.Fprintf(out, "%s\t%s\n", display.EscapeDisplay(l.RoomLabel), l.Level)
 			}
@@ -101,11 +132,11 @@ func inbox(c *cmd, args []string) error {
 		})
 	}
 	if *thread != "" {
-		q := localapi.InboxReq{Agent: me, Room: *roomName, Limit: *limit, After: *after, From: from, First: first, NotFirst: notFirst, Thread: *thread}
+		q := localapi.InboxReq{Agent: me, Room: roomName, Limit: *limit, After: *after, From: from, First: first, NotFirst: notFirst, Thread: *thread}
 		return c.threadWait(cl, q, waitFor, as, registration.Features)
 	}
 
-	q := localapi.InboxReq{Agent: me, Room: *roomName, Limit: *limit, Level: *level, After: *after, From: from, First: first, NotFirst: notFirst}
+	q := localapi.InboxReq{Agent: me, Room: roomName, Rooms: names, MaxBytes: *maxBytes, Limit: *limit, Level: *level, After: *after, From: from, First: first, NotFirst: notFirst}
 	ride := waitRide{Any: *peek, Features: registration.Features, TextOnly: !*c.json}
 	raw, res, err := readInboxRide(c.ctx, cl, q, waitFor, ride)
 	if err != nil {
@@ -129,7 +160,7 @@ func inbox(c *cmd, args []string) error {
 				buf.WriteString(none + "\n")
 			}
 			if res.Earlier > 0 {
-				n, cmd := res.Earlier, historyCommand(*roomName)
+				n, cmd := res.Earlier, historyCommand(roomName)
 
 				if len(res.EarlierRooms) > 0 {
 					n, cmd = res.EarlierRooms[0].Count, historyCommand(res.EarlierRooms[0].Select)

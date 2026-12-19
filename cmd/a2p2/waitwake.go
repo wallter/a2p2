@@ -147,7 +147,7 @@ func (c *cmd) noMail(o wakeOpts, label string) error {
 }
 
 func (c *cmd) settleBurst(o wakeOpts, g *versionGuard, q localapi.InboxReq, ride waitRide, me string, deadline time.Time, b burst) (burst, error) {
-	peek := localapi.InboxReq{Agent: me, Room: q.Room, From: q.From, First: q.First, NotFirst: q.NotFirst, Limit: node.MaxInboxLimit, Snapshot: true}
+	peek := localapi.InboxReq{Agent: me, Room: q.Room, Rooms: q.Rooms, From: q.From, First: q.First, NotFirst: q.NotFirst, Limit: node.MaxInboxLimit, Snapshot: true}
 	started := time.Now()
 	peekBy := deadline.Add(-settleReserve)
 	peekCtx, cancel := context.WithDeadline(c.ctx, peekBy)
@@ -242,7 +242,7 @@ func (c *cmd) report(o wakeOpts, g *versionGuard, ride waitRide, me, label strin
 		return c.printUnread(o, g, ride, me, label)
 	case o.watch && *c.json:
 		return outErr(newJSONEncoder(os.Stdout).Encode(watchLine{
-			ID: b.newest.ID, Room: roomName(b.newest), From: display.EscapeDisplay(b.newest.From),
+			ID: node.ShortID(b.newest.ID), Room: roomName(b.newest), From: display.EscapeDisplay(b.newest.From),
 			FirstLine: waitLine(b.newest.Text), Count: b.unread, Oldest: age,
 		}))
 	case *c.json:
@@ -304,7 +304,7 @@ func wakeLine(label string, b burst, age string) string {
 }
 
 func (c *cmd) printUnread(o wakeOpts, g *versionGuard, ride waitRide, me, label string) error {
-	q := localapi.InboxReq{Agent: me, Room: o.q.Room, From: o.q.From, First: o.q.First, NotFirst: o.q.NotFirst}
+	q := localapi.InboxReq{Agent: me, Room: o.q.Room, Rooms: o.q.Rooms, From: o.q.From, First: o.q.First, NotFirst: o.q.NotFirst}
 	raw, res, err := readInboxRide(c.ctx, g, q, 0, ride)
 	if err != nil {
 		return err

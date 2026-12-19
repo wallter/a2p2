@@ -77,7 +77,9 @@ Talking (as the person at a terminal, or --as <label> for a script)
   a2p2 fetch SHA384 [--room R] [--message ID] [--wait SECONDS]
                                   copy a verified file of a message you were shown; never opened.
                                   Default wait is 30 seconds. --wait 0 allows one second for a download.
-  a2p2 inbox [--room R] [--wait SECONDS] [--limit N] [--peek]
+  a2p2 inbox [--room R]... [--wait SECONDS] [--limit N] [--max-bytes N] [--peek]
+                                  Repeat --room for several rooms or omit it for every room.
+                                  --max-bytes budgets the page (512 to 32000, 0 for default).
                                   Read unread messages. Use --peek to leave them unread.
                                   An empty wait exits 3. Without --wait, finding nothing exits 0.
   a2p2 inbox --thread ID [--after ID]
@@ -90,7 +92,8 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   Only messages after message ID, from that author (LABEL or LABEL@MACHINE),
                                   or opening with that word (DONE or DONE:); each repeatable. Others stay unread.
                                   --not-first WORD (repeatable) is the reverse: leave out mail opening with WORD.
-  a2p2 wait --as LABEL [--print] [--settle SECONDS] [--notify | --notify-to PATH] [--watch] [--wait SECONDS] [--room R] [--from LABEL] [--first WORD] [--not-first WORD]
+  a2p2 wait --as LABEL [--print] [--settle SECONDS] [--notify | --notify-to PATH] [--watch] [--wait SECONDS] [--room R]... [--from LABEL] [--first WORD] [--not-first WORD]
+                                  Repeat --room for several rooms or omit it for every room.
                                   Wait up to 12 h by default for unreported mail, including edits.
                                   Mail stays unread. Exit 0 on mail, 3 on timeout, 7 if the daemon was upgraded meanwhile.
                                   The line names how old the oldest unread message is. --not-first WORD skips mail opening with WORD.
@@ -99,7 +102,7 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   --notify prints a fixed inbox prompt on mail and nothing on timeout.
                                   --notify-to PATH gives the prompt to your adapter. Adapter exits 0 if accepted, 1 to retry, 2 if uncertain.
                                   Add --watch to repeat after delivery or timeout until interrupted.
-                                  --watch alone never exits on mail: one line per mail or burst (--json: one object each).
+                                  --watch alone never exits on mail: one line per mail or burst (--json: one object each with a 12-character id).
   a2p2 inbox --level all|addressed|none [--room R] --as LABEL
                                   Set the level in one room or, without --room, every room. Then read.
                                   addressed includes messages naming the agent and room posts starting with @everyone.

@@ -15,6 +15,7 @@ const (
 const NeedSlack = 32
 
 type InboxOpts struct {
+	Rooms []string
 	Limit int
 
 	Wait time.Duration

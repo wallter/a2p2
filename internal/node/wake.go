@@ -29,9 +29,10 @@ type inboxSlot struct {
 	room, group string
 	prev, next  *inboxSlot
 	also        *inboxSlot
+	extraRoom   bool
 }
 
-func (s *inboxSlot) primary() bool { return s == &s.mail }
+func (s *inboxSlot) primary() bool { return s == &s.mail || s.extraRoom }
 
 func threadGroup(root string) string { return "\x00" + root }
 
@@ -203,13 +204,18 @@ func (w *roomWakes) removeInbox(x *inboxWaiter) {
 	}
 }
 
-func (w *roomWakes) waitInbox(agent, room string, watch *threadWatch) *inboxWaiter {
-	if room == "" {
+func (w *roomWakes) waitInbox(agent, room string, watch *threadWatch, rooms ...string) *inboxWaiter {
+	if len(rooms) > 0 {
+		room = rooms[0]
+	} else if room == "" {
 		room = everyRoom
 	}
 	var x *inboxWaiter
 	if watch == nil {
 		x = new(inboxWaiter)
+		for i := 1; i < len(rooms); i++ {
+			x.mail.also = &inboxSlot{inboxWaiter: x, room: rooms[i], extraRoom: true, group: agent, also: x.mail.also}
+		}
 	} else {
 
 		t := new(struct {

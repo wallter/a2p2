@@ -109,7 +109,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		return out
 	}
 	inboxOpts := func(r InboxReq) node.InboxOpts {
-		o := node.InboxOpts{Limit: r.Limit, MaxBytes: r.MaxBytes, Level: r.Level, Ceiling: r.Ceiling,
+		o := node.InboxOpts{Rooms: r.Rooms, Limit: r.Limit, MaxBytes: r.MaxBytes, Level: r.Level, Ceiling: r.Ceiling,
 			After: r.After, From: r.From, First: r.First, NotFirst: r.NotFirst, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: r.WaitMark, Snapshot: r.Snapshot}
 		if r.MaxBytes != 0 {
 			local := s.LocalRoom()
@@ -138,7 +138,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "wait_mark, signal_only and group_ms require inbox_mark"}
 		}
 		if r.Filtered() {
-			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "after, from, first and thread go to inbox_wait"}
+			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "rooms, after, from, first and thread go to inbox_wait"}
 		}
 		return inbox(ctx, r)
 	})
@@ -160,7 +160,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		if err != nil {
 			return MarkResp{}, err
 		}
-		o := node.InboxOpts{Limit: r.Limit, Wait: wait, MaxBytes: r.MaxBytes, Level: r.Level, Ceiling: r.Ceiling, After: r.After,
+		o := node.InboxOpts{Rooms: r.Rooms, Limit: r.Limit, Wait: wait, MaxBytes: r.MaxBytes, Level: r.Level, Ceiling: r.Ceiling, After: r.After,
 			From: r.From, First: r.First, NotFirst: r.NotFirst, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: true, Snapshot: r.Snapshot, SignalOnly: r.SignalOnly, Group: time.Duration(r.GroupMS) * time.Millisecond}
 		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
 		out := MarkResp{Unread: v.Unread, Mark: v.Mark, SignalOnly: r.SignalOnly, Batch: v.Batch, Overlap: v.Overlap, Oldest: Time(v.Oldest)}
@@ -184,7 +184,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			return SeenResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: fmt.Sprintf("seen takes at most %d entries in one call", node.MaxInboxLimit)}
 		}
 		if q := r.Next; q != nil {
-			if q.Agent != r.Agent || q.WaitMS != 0 || q.Level != "" || q.WaitMark || q.SignalOnly || q.GroupMS != 0 || q.After != "" || q.Thread != "" || q.ThreadAfter != "" || q.OtherAfter != "" {
+			if len(q.Rooms) > 0 || q.Agent != r.Agent || q.WaitMS != 0 || q.Level != "" || q.WaitMark || q.SignalOnly || q.GroupMS != 0 || q.After != "" || q.Thread != "" || q.ThreadAfter != "" || q.OtherAfter != "" {
 				return SeenResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "seen next requires an immediate unread page for the same agent"}
 			}
 			if q.Limit < 0 {

@@ -21,6 +21,7 @@ const (
 )
 
 type inboxFilter struct {
+	rooms      []string
 	after      *Entry
 	from       []fromSel
 	first      []string
@@ -36,6 +37,9 @@ func (f inboxFilter) active() bool {
 }
 
 func (o InboxOpts) checkFilters() error {
+	if len(o.Rooms) > 0 && (o.Level != "" || o.Thread != "") {
+		return userErr("rooms cannot be combined with level or thread")
+	}
 	if o.Level != "" && (o.Thread != "" || o.ThreadAfter != "" || o.OtherAfter != "") {
 		return userErr("level sets a level and reads: leave out thread")
 	}
@@ -85,7 +89,7 @@ func (s *Surface) filter(ctx context.Context, o InboxOpts, room string) (inboxFi
 	if err := o.checkFilters(); err != nil {
 		return inboxFilter{}, err
 	}
-	f := inboxFilter{first: normalFirst(o.First), notFirst: normalFirst(o.NotFirst)}
+	f := inboxFilter{rooms: o.Rooms, first: normalFirst(o.First), notFirst: normalFirst(o.NotFirst)}
 	var members []string
 	for _, n := range o.From {
 		l, m, ok := strings.Cut(n, "@")
@@ -95,7 +99,7 @@ func (s *Surface) filter(ctx context.Context, o InboxOpts, room string) (inboxFi
 		}
 		if members == nil {
 			var err error
-			members, err = s.machinesOf(ctx, room)
+			members, err = s.machinesOf(ctx, room, o.Rooms)
 			if err != nil {
 				return f, err
 			}
@@ -124,13 +128,16 @@ func (s *Surface) filter(ctx context.Context, o InboxOpts, room string) (inboxFi
 	return f, err
 }
 
-func (s *Surface) machinesOf(ctx context.Context, room string) ([]string, error) {
+func (s *Surface) machinesOf(ctx context.Context, room string, rooms []string) ([]string, error) {
 	rs, err := s.readRooms(ctx, room)
 	if err != nil {
 		return nil, err
 	}
 	var out []string
 	for _, r := range rs {
+		if !includesRoom(rooms, r.ID) {
+			continue
+		}
 		st, err := s.r.State(r.ID)
 		if err != nil {
 			continue

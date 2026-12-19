@@ -120,10 +120,11 @@ type (
 
 type (
 	InboxReq struct {
-		Agent  string `json:"agent"`
-		Room   string `json:"room,omitempty"`
-		Limit  int    `json:"limit,omitempty"`
-		WaitMS int64  `json:"wait_ms,omitempty"`
+		Agent  string   `json:"agent"`
+		Room   string   `json:"room,omitempty"`
+		Rooms  []string `json:"rooms,omitzero"`
+		Limit  int      `json:"limit,omitempty"`
+		WaitMS int64    `json:"wait_ms,omitempty"`
 
 		MaxBytes int    `json:"max_bytes,omitempty"`
 		Level    string `json:"level,omitempty"`
@@ -729,7 +730,7 @@ type (
 )
 
 func (r InboxReq) Filtered() bool {
-	return r.After != "" || len(r.From) > 0 || len(r.First) > 0 || len(r.NotFirst) > 0 || r.Snapshot || r.Thread != "" || r.ThreadAfter != "" || r.OtherAfter != "" || r.WaitMark
+	return len(r.Rooms) > 0 || r.After != "" || len(r.From) > 0 || len(r.First) > 0 || len(r.NotFirst) > 0 || r.Snapshot || r.Thread != "" || r.ThreadAfter != "" || r.OtherAfter != "" || r.WaitMark
 }
 
 func (r InboxReq) InboxRoute() string {

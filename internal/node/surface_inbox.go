@@ -15,9 +15,31 @@ import (
 )
 
 func (s *Surface) Inbox(ctx context.Context, agent, room string, o InboxOpts) (InboxView, error) {
+	if len(o.Rooms) > 0 {
+		if room != "" {
+			return InboxView{}, userErr("give room or rooms, not both")
+		}
+		rs, err := s.readRooms(ctx, "")
+		if err != nil {
+			return InboxView{}, err
+		}
+		shown := s.shownLabels(rs)
+		ids := make([]string, len(o.Rooms))
+		for i, name := range o.Rooms {
+			if strings.TrimSpace(name) == "" {
+				return InboxView{}, userErr("room cannot be blank")
+			}
+			ids[i], err = s.resolveRoomIn(name, rs, shown)
+			if err != nil {
+				return InboxView{}, err
+			}
+		}
+		slices.Sort(ids)
+		o.Rooms = slices.Compact(ids)
+	}
 	v, err := s.inboxRead(ctx, agent, room, o)
 	if err == nil && len(v.Entries) == 0 && v.More == 0 && o.Level == "" && o.After == "" && !o.Mark && len(o.From) == 0 && len(o.First) == 0 && len(o.NotFirst) == 0 && o.Thread == "" {
-		v.Earlier, v.EarlierRooms = s.earlierMessages(ctx, agent, room)
+		v.Earlier, v.EarlierRooms = s.earlierMessages(ctx, agent, room, o.Rooms...)
 	}
 	return v, err
 }
@@ -28,7 +50,15 @@ const MaxEarlier = 50
 
 const maxEarlierRooms = 3
 
-func (s *Surface) earlierMessages(ctx context.Context, agent, room string) (int, []EarlierRoom) {
+func includesRoom(rooms []string, id string) bool {
+	if len(rooms) == 0 {
+		return true
+	}
+	_, ok := slices.BinarySearch(rooms, id)
+	return ok
+}
+
+func (s *Surface) earlierMessages(ctx context.Context, agent, room string, rooms ...string) (int, []EarlierRoom) {
 	label, err := s.label(agent)
 	if err != nil {
 		return 0, nil
@@ -57,6 +87,9 @@ func (s *Surface) earlierMessages(ctx context.Context, agent, room string) (int,
 	var counts []held
 	n := 0
 	for _, r := range rs {
+		if !includesRoom(rooms, r.ID) {
+			continue
+		}
 		if c := s.earlierIn(ctx, r.ID, first); c > 0 {
 			counts = append(counts, held{shown[r.ID], r.ID, c})
 			n += c
@@ -151,7 +184,11 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 	if o.Mark {
 		f.mark = true
 		f.signalOnly = o.SignalOnly
-		mk = reportedKey(label, room, f)
+		keyRoom := room
+		if len(o.Rooms) > 0 {
+			keyRoom = strings.Join(o.Rooms, ",")
+		}
+		mk = reportedKey(label, keyRoom, f)
 	}
 	watch, err := s.watchThread(ctx, agent, label, o, f)
 	if err != nil {
@@ -166,7 +203,14 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 				scope.kind = waitFiltered
 			}
 		}
-		defer s.board.openWait(label, scope)()
+		if o.Mark && len(o.Rooms) > 0 {
+			for _, id := range o.Rooms {
+				scope.room = id
+				defer s.board.openWait(label, scope)()
+			}
+		} else {
+			defer s.board.openWait(label, scope)()
+		}
 	}
 	var set []RoomLevel
 	if o.Level != "" {
@@ -218,7 +262,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		var before int64
 		if wait > 0 {
 
-			x = s.m.wakes.waitInbox(label, room, watch)
+			x = s.m.wakes.waitInbox(label, room, watch, o.Rooms...)
 			if watch == nil {
 				before = s.m.st.InboxVersion(label)
 			}
@@ -370,7 +414,16 @@ func (s *Surface) inbox(ctx context.Context, label, room, level string, w *inbox
 	if err != nil {
 		return InboxView{}, err
 	}
-	out, err := s.rawInbox(ctx, label, rs, level, w)
+	selected := rs
+	if w != nil && len(w.filter.rooms) > 0 {
+		selected = make([]store.LogRoom, 0, len(w.filter.rooms))
+		for _, r := range rs {
+			if includesRoom(w.filter.rooms, r.ID) {
+				selected = append(selected, r)
+			}
+		}
+	}
+	out, err := s.rawInbox(ctx, label, selected, level, w)
 	if err != nil {
 		return InboxView{}, err
 	}

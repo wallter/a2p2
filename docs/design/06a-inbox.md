@@ -199,6 +199,14 @@ growing the page. Earlier entries can still displace it, including those
 from rooms visited later. All authors and recipients participate in the
 short ID check. A marked wait selects the newest fresh match separately.
 
+**Room selection.** On `inbox` and `wait`, repeat `--room` to check several
+rooms or omit it to check every room. The daemon resolves all names before
+reading, rejects unknown rooms and uses the sorted distinct IDs for the
+wait key. Only selected rooms contribute entries, counts and earlier
+history hints. One page budget covers the merged entries. Snapshots and
+`wait --print` use the same selection. Multiple rooms cannot be combined
+with thread or subscription commands.
+
 **A long CLI wait (D99).** `a2p2 inbox --wait` accepts up to 7 days.
 Registration starts the daemon if needed. The wait never starts one.
 Above 120 seconds the CLI repeats calls of at most 120 seconds. It sends
@@ -477,7 +485,7 @@ level lets it in (an addressee, or anyone at level `all`, or anyone at
 writer, the only inbox it changes.
 
 Each room indexes waits by agent. An inbox wait stores its main
-registration inline. Only thread watches need more registrations.
+registration inline. Each additional selected room gets another registration.
 A thread watch also registers under
 its root ID in the thread's room. A local reply wakes watches of that
 root even when the inbox is muted or the reply is addressed to another

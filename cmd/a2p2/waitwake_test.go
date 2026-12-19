@@ -129,9 +129,9 @@ func TestWatchPrintsOneLinePerMessageAndKeepsRunningThroughQuietRounds(t *testin
 	r, cancel := d.watching(t, "--json", "--wait", "1")
 	d.untilListening(t, "bob")
 	time.Sleep(1500 * time.Millisecond)
-	d.mailBob(t, "alice", "first thing")
+	id := d.mailBob(t, "alice", "first thing")
 	var line watchLine
-	if err := json.Unmarshal([]byte(d.nextLine(t)), &line); err != nil || line.Count != 1 || line.FirstLine != "first thing" || line.From == "" || line.Room == "" || line.ID == "" || line.Oldest == "" {
+	if err := json.Unmarshal([]byte(d.nextLine(t)), &line); err != nil || line.Count != 1 || line.FirstLine != "first thing" || line.From == "" || line.Room == "" || line.ID != id[:12] || line.Oldest == "" {
 		t.Fatalf("%+v %v", line, err)
 	}
 	d.untilListening(t, "bob")
