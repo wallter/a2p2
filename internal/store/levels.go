@@ -57,19 +57,37 @@ func (rd *Reader) Skips(agent, room string) (map[string]bool, error) {
 }
 
 func (s *Store) SetLevel(ctx context.Context, agent, room string, plan func(*Reader) (LevelPlan, error)) error {
-	return s.SetLevels(ctx, agent, []string{room}, false, "", func(rd *Reader, _ string) (LevelPlan, error) {
+	_, err := s.SetLevels(ctx, agent, []string{room}, false, "", func(rd *Reader, _ string) (LevelPlan, error) {
 		return plan(rd)
 	})
+	return err
 }
 
-func (s *Store) SetLevels(ctx context.Context, agent string, rooms []string, setDefault bool, defaultLevel string, plan func(*Reader, string) (LevelPlan, error)) error {
+func (s *Store) SetLevels(ctx context.Context, agent string, rooms []string, setDefault bool, defaultLevel string, plan func(*Reader, string) (LevelPlan, error)) ([]LogRoom, error) {
 	if setDefault && !ValidLevel(defaultLevel) {
-		return errors.New("store: not a level: " + defaultLevel)
+		return nil, errors.New("store: not a level: " + defaultLevel)
 	}
-	return s.tx(ctx, func(tx *sql.Tx) error {
+	var committed []LogRoom
+	err := s.tx(ctx, func(tx *sql.Tx) error {
 		rd := &Reader{tx: tx}
-		plans := make([]LevelPlan, len(rooms))
-		for i, room := range rooms {
+		target := rooms
+		if setDefault {
+			var err error
+			committed, err = rd.LogRooms()
+			if err != nil {
+				return err
+			}
+			target = make([]string, len(committed))
+			for i, r := range committed {
+				target[i] = r.ID
+			}
+		}
+		plans := make([]LevelPlan, len(target))
+		for i, room := range target {
+			if plan == nil {
+				plans[i] = LevelPlan{Level: defaultLevel}
+				continue
+			}
 			p, err := plan(rd, room)
 			if err != nil {
 				return err
@@ -106,7 +124,7 @@ func (s *Store) SetLevels(ctx context.Context, agent string, rooms []string, set
 				return err
 			}
 		}
-		for i, room := range rooms {
+		for i, room := range target {
 			p := plans[i]
 			for _, m := range p.Skip {
 				if _, err := tx.Exec(`INSERT INTO skips (agent, room, msg) VALUES (?,?,?) ON CONFLICT DO NOTHING`,
@@ -127,6 +145,10 @@ func (s *Store) SetLevels(ctx context.Context, agent string, rooms []string, set
 		}
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return committed, nil
 }
 
 func (s *Store) Levels(ctx context.Context) ([]AgentLevel, error) {

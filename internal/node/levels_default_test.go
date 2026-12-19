@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 
@@ -190,5 +191,97 @@ func TestAllRoomLevelChangeCommitsAtomicallyUnderConcurrencyAndCancellation(t *t
 		if !inInbox && !inSkipped {
 			t.Fatalf("iter %d direct message %s lost (level=%s)", iter, directID, want)
 		}
+	}
+}
+
+func TestSetLevelsRollsBackOnSecondRoomPlanFailure(t *testing.T) {
+	ctx := context.Background()
+	e := newSurf(t)
+	team, err := e.s.CreateRoom(ctx, "team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sender, bob := e.agent("sender"), e.agent("bob")
+	msg := e.send(SendInput{Agent: sender, Text: "room chatter"})
+
+	if _, err := e.s.Levels(ctx, bob, LocalLabel, store.LevelNone); err != nil {
+		t.Fatal(err)
+	}
+	boom := errors.New("injected second room failure")
+	seenRooms := 0
+	_, err = e.s.m.st.SetLevels(ctx, "bob", nil, true, store.LevelAll, func(rd *store.Reader, room string) (store.LevelPlan, error) {
+		seenRooms++
+		if seenRooms == 1 {
+			return store.LevelPlan{Level: store.LevelAll, Skip: []string{msg.ID}}, nil
+		}
+		return store.LevelPlan{}, boom
+	})
+	if !errors.Is(err, boom) {
+		t.Fatalf("got err %v, want %v", err, boom)
+	}
+
+	lv, err := e.s.Levels(ctx, bob, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	byRoom := map[string]string{}
+	for _, r := range lv {
+		byRoom[r.Room] = r.Level
+	}
+	if byRoom[e.s.local] != store.LevelNone || byRoom[team.ID] != store.LevelAddressed {
+		t.Fatalf("levels mutated after rollback: %+v", lv)
+	}
+	after, err := e.s.CreateRoom(ctx, "after-rollback")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lv, err = e.s.Levels(ctx, bob, after.ID, "")
+	if err != nil || len(lv) != 1 || lv[0].Level != store.LevelAddressed {
+		t.Fatalf("default level mutated after rollback: %+v %v", lv, err)
+	}
+	if err := e.s.m.st.View(ctx, func(rd *store.Reader) error {
+		sk, err := rd.Skips("bob", e.s.local)
+		if err != nil {
+			return err
+		}
+		if sk[msg.ID] {
+			t.Fatalf("skip for %s persisted after rollback", msg.ID)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAllRoomLevelChangeIncludesRoomCreatedBeforeCommit(t *testing.T) {
+	ctx := context.Background()
+	e := newSurf(t)
+	sender, bob := e.agent("sender"), e.agent("bob")
+
+	team, err := e.s.CreateRoom(ctx, "team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	post := e.send(SendInput{Agent: sender, Room: team.ID, Text: "plain post before all"})
+
+	ls, err := e.s.Levels(ctx, bob, "", store.LevelAll)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, r := range ls {
+		if r.Room == team.ID && r.Level == store.LevelAll {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("all-room change missed new room %s: %+v", team.ID, ls)
+	}
+	if got := e.read(bob); len(got) != 0 {
+		t.Fatalf("plain post leaked into live inbox after raising level: %+v", got)
+	}
+	sk, err := e.s.Skipped(ctx, bob, team.ID, "", 10)
+	if err != nil || len(sk) != 1 || sk[0].ID != post.ID {
+		t.Fatalf("expected plain post in skipped history, got %+v %v", sk, err)
 	}
 }

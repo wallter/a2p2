@@ -20,6 +20,8 @@ const FeatureInboxNotFirst = "inbox_not_first"
 
 const FeatureInboxRooms = "inbox_rooms"
 
+const FeatureDefaultLevel = "default_level"
+
 const FeatureInboxSnapshot = "inbox_snapshot"
 
 const FeatureWaitMark = "wait_mark"

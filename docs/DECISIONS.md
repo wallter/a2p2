@@ -3165,10 +3165,14 @@ and waking idle agents.
 - **Changing without reading.** `a2p2 level --as LABEL [--room R] [addressed|all|none]`
   reads or sets the agent's level over the existing `level` local API call
   without reading messages or marking anything seen. Setting a level without
-  `--room` also updates the agent's default for future rooms.
+  `--room` selects all held rooms, builds their skip plans, and updates the
+  agent's future-room default in one SQLite transaction. The daemon advertises
+  feature `default_level` (D163), and unscoped `a2p2 level` refuses older
+  daemons without it instead of silently leaving future rooms at `all`.
 - **Visibility.** MCP `whoami` and empty `inbox` results tell the agent its
   current non-`all` levels and how to switch to `all`, so a new agent is never
-  silently deaf to room-wide posts it expects.
+  silently deaf to room-wide posts it expects. Repeated identical empty polls
+  stay compact (`{"messages":[]}`).
 
 Revisit when: a multi-room team needs a distinct default on cross-machine rooms
 (for example `none` until opted in) or a bulk migration command for older homes.

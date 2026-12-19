@@ -6,12 +6,10 @@ import (
 	"errors"
 )
 
-func (s *Store) LogRooms(ctx context.Context) ([]LogRoom, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, label, create_id, gen, left_at FROM rooms
-		WHERE create_id != '' AND left_at = 0 ORDER BY id`)
-	if err != nil {
-		return nil, err
-	}
+const logRoomsQuery = `SELECT id, label, create_id, gen, left_at FROM rooms
+	WHERE create_id != '' AND left_at = 0 ORDER BY id`
+
+func scanLogRooms(rows *sql.Rows) ([]LogRoom, error) {
 	defer rows.Close()
 	var out []LogRoom
 	for rows.Next() {
@@ -24,6 +22,22 @@ func (s *Store) LogRooms(ctx context.Context) ([]LogRoom, error) {
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+func (s *Store) LogRooms(ctx context.Context) ([]LogRoom, error) {
+	rows, err := s.db.QueryContext(ctx, logRoomsQuery)
+	if err != nil {
+		return nil, err
+	}
+	return scanLogRooms(rows)
+}
+
+func (rd *Reader) LogRooms() ([]LogRoom, error) {
+	rows, err := rd.tx.Query(logRoomsQuery)
+	if err != nil {
+		return nil, err
+	}
+	return scanLogRooms(rows)
 }
 
 func (s *Store) LogRoom(ctx context.Context, id string) (LogRoom, error) {

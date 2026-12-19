@@ -133,4 +133,22 @@ func TestNewMCPAgentDefaultsToAddressedAndWhoamiExplainsIt(t *testing.T) {
 	if got := parseLevels(t, ok(t, carol, "inbox", nil)); len(got.Messages) != 1 || got.Messages[0].Text != "now visible to carol" {
 		t.Fatalf("after switching to all: %+v", got)
 	}
+
+	dave := connect(t, c2, "dave")
+	ok(t, dave, "peers", nil)
+	ok(t, sender, "send", map[string]any{"text": "post after dave joined"})
+	firstEmpty := ok(t, dave, "inbox", nil)
+	if !strings.Contains(firstEmpty, "dave is new here;") {
+		t.Fatalf("expected earlier history tip first: %s", firstEmpty)
+	}
+	secondEmpty := ok(t, dave, "inbox", nil)
+	var second struct {
+		Note string `json:"note"`
+	}
+	if err := json.Unmarshal([]byte(secondEmpty), &second); err != nil || !strings.Contains(second.Note, "addressed") || !strings.Contains(second.Note, `inbox {"level":"all"}`) {
+		t.Fatalf("expected fallthrough to level filter hint after earlier tip: %s (%v)", secondEmpty, err)
+	}
+	if thirdEmpty := ok(t, dave, "inbox", nil); thirdEmpty != `{"messages":[]}` {
+		t.Fatalf("expected compact empty inbox after both tips shown, got: %s", thirdEmpty)
+	}
 }

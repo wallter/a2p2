@@ -26,12 +26,17 @@ func levelCmd(c *cmd, args []string) error {
 			return flagError("level is all, addressed or none")
 		}
 	}
-	me, err := c.who("level", level != "")
+	actor, err := c.registerActor("level", level != "")
 	if err != nil {
 		return err
 	}
+	if level != "" && *roomName == "" {
+		if err := localapi.RequireFeatures(actor.Features, localapi.FeatureDefaultLevel); err != nil {
+			return err
+		}
+	}
 	var ls localapi.LevelResp
-	return c.call("level", localapi.LevelReq{Agent: me, Room: *roomName, Level: level}, &ls, func(out io.Writer) {
+	return c.call("level", localapi.LevelReq{Agent: actor.ID, Room: *roomName, Level: level}, &ls, func(out io.Writer) {
 		for _, l := range ls.Levels {
 			fmt.Fprintf(out, "%s\t%s\n", display.EscapeDisplay(l.RoomLabel), l.Level)
 		}

@@ -40,6 +40,7 @@ func TestAgentAtAddressedSeesWhatIsAddressedToItAndRepliesInItsThreadsButNotRoom
 	e := newSurf(t)
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
 	e.level(bob, "", store.LevelAddressed)
+	e.level(carol, "", store.LevelAll)
 	e.send(SendInput{Agent: alice, Text: "room-wide"})
 	e.send(SendInput{Agent: alice, Text: "asks", AskHandled: true})
 	e.send(SendInput{Agent: alice, Text: "@everyone for everyone"})

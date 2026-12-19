@@ -2,6 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,7 +18,7 @@ func TestNewNonHumanLabelsDefaultToAddressedWhileHumanAndExistingStayAll(t *test
 	if _, err := d.s.Register(t.Context(), "test", "legacy", "/w/legacy"); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.st.SetLevels(t.Context(), "legacy", nil, true, store.LevelAll, nil); err != nil {
+	if _, err := d.st.SetLevels(t.Context(), "legacy", nil, true, store.LevelAll, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -100,5 +103,39 @@ func TestLevelCommandReadsAndSetsWithoutMarkingMailSeenAndCoversFutureRooms(t *t
 	}
 	if _, _, err := d.run(t, true, "", "level", "--person", "addressed"); err == nil {
 		t.Fatal("expected human level refusal")
+	}
+}
+
+func TestLevelCommandRefusesOlderDaemonWithoutDefaultLevelFeature(t *testing.T) {
+	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != localapi.Prefix+"register" {
+				h.ServeHTTP(w, r)
+				return
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, r)
+			var resp localapi.RegisterResp
+			if err := json.Unmarshal(rec.Body.Bytes(), &resp); err == nil {
+				resp.Features = slices.DeleteFunc(resp.Features, func(f string) bool {
+					return f == localapi.FeatureDefaultLevel
+				})
+				body, _ := json.Marshal(resp)
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(rec.Code)
+				_, _ = w.Write(body)
+				return
+			}
+			w.WriteHeader(rec.Code)
+			_, _ = w.Write(rec.Body.Bytes())
+		})
+	})
+
+	if _, _, err := d.run(t, false, "", "level", "--as", "worker", "none"); err == nil || !localapi.IsVersion(err) || !strings.Contains(err.Error(), localapi.FeatureDefaultLevel) {
+		t.Fatalf("expected version_mismatch naming %s, got %v", localapi.FeatureDefaultLevel, err)
+	}
+	out, _, err := d.run(t, false, "", "level", "--as", "worker", "--room", "local", "none")
+	if err != nil || !strings.Contains(out, "local\tnone") {
+		t.Fatalf("scoped level on older daemon should still work: %q %v", out, err)
 	}
 }

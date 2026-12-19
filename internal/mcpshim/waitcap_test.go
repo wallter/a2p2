@@ -103,7 +103,7 @@ func TestMCPInboxOfANewLabelSaysEarlierMessagesExist(t *testing.T) {
 	a := connect(t, c, "alice")
 	agentID(t, a)
 	ok(t, a, "send", map[string]any{"text": "before bob"})
-	b := connect(t, c, "bob")
+	b := connectAll(t, c, "bob")
 	agentID(t, b)
 	out := ok(t, b, "inbox", nil)
 	var page inboxOut

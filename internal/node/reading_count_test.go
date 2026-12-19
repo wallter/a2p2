@@ -199,6 +199,7 @@ func TestPeekRoundsFollowUnreadRoomOrder(t *testing.T) {
 func TestCaughtUpInboxSkipsStreamHeadsUntilAnEdit(t *testing.T) {
 	e := newSurf(t)
 	reader, writer := e.agent("reader"), e.agent("alice")
+	e.level(reader, "", store.LevelAll)
 	msg := e.send(SendInput{Agent: writer, Text: "draft"})
 	seedOtherStreams(t, e, 8)
 	if got := e.read(reader); len(got) != 9 {

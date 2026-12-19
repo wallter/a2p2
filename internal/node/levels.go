@@ -119,22 +119,23 @@ func (m *Machine) Level(ctx context.Context, room, agent string) (string, error)
 }
 
 func (m *Machine) SetLevel(ctx context.Context, room, agent, level string) error {
-	return m.SetLevels(ctx, []string{room}, agent, level, false)
+	_, err := m.SetLevels(ctx, []string{room}, agent, level, false)
+	return err
 }
 
-func (m *Machine) SetLevels(ctx context.Context, rooms []string, agent, level string, setDefault bool) error {
+func (m *Machine) SetLevels(ctx context.Context, rooms []string, agent, level string, setDefault bool) ([]store.LogRoom, error) {
 	if !store.ValidLevel(level) {
-		return userErr("level is all, addressed or none")
+		return nil, userErr("level is all, addressed or none")
 	}
 	if err := checkAgent(agent); err != nil {
-		return err
+		return nil, err
 	}
 	if err := m.pruneIfDue(ctx); err != nil {
-		return err
+		return nil, err
 	}
 	now := m.now()
 	var expiredByClock bool
-	err := m.st.SetLevels(ctx, agent, rooms, setDefault, level, func(rd *store.Reader, room string) (store.LevelPlan, error) {
+	committed, err := m.st.SetLevels(ctx, agent, rooms, setDefault, level, func(rd *store.Reader, room string) (store.LevelPlan, error) {
 		v := m.newView(rd, room, now)
 		defer func() { expiredByClock = expiredByClock || v.expiry.clockOnly }()
 		if err := v.load(); err != nil {
@@ -157,11 +158,17 @@ func (m *Machine) SetLevels(ctx context.Context, rooms []string, agent, level st
 		m.pruneDue.Store(true)
 	}
 	if err == nil {
-		for _, room := range rooms {
-			m.wakes.touchInbox(room, agent)
+		if setDefault {
+			for _, r := range committed {
+				m.wakes.touchInbox(r.ID, agent)
+			}
+		} else {
+			for _, room := range rooms {
+				m.wakes.touchInbox(room, agent)
+			}
 		}
 	}
-	return err
+	return committed, err
 }
 
 func (m *Machine) Skipped(ctx context.Context, room, agent string) ([]Entry, error) {

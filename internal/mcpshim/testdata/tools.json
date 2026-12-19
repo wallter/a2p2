@@ -91,7 +91,7 @@
           ]
         },
         "level": {
-          "description": "all|addressed|none (default addressed; all rooms unless room set)",
+          "description": "set all|addressed|none (omit to keep; new agents start addressed)",
           "type": "string"
         },
         "limit": {

@@ -31,7 +31,7 @@ type inboxIn struct {
 	After       string   `json:"after,omitempty"`
 	Before      string   `json:"before,omitempty" jsonschema:"oldest ID from recent/skipped"`
 	Recent      int      `json:"recent,omitempty" jsonschema:"1-50 messages"`
-	Level       string   `json:"level,omitempty" jsonschema:"all|addressed|none (default addressed; all rooms unless room set)"`
+	Level       string   `json:"level,omitempty" jsonschema:"set all|addressed|none (omit to keep; new agents start addressed)"`
 	Peek        bool     `json:"peek,omitempty" jsonschema:"counts + first lines"`
 	Skipped     bool     `json:"skipped,omitempty" jsonschema:"filtered by level"`
 	Fetch       string   `json:"fetch,omitempty" jsonschema:"file SHA384"`
@@ -475,12 +475,10 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 		note = unknownSeenNote
 	}
 	earlier := in.worker == nil && note == "" && res.Earlier > 0 && len(res.Entries) == 0
-	filtered := in.worker == nil && note == "" && !earlier && len(res.Entries) == 0 && len(res.Filtered) > 0
+	var earlierText string
 	if earlier {
-
 		label, _, _ := strings.Cut(q.Agent, "@")
 		n, room := res.Earlier, in.Room
-
 		if len(res.EarlierRooms) > 0 {
 			n, room = res.EarlierRooms[0].Count, res.EarlierRooms[0].Select
 		}
@@ -492,17 +490,31 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 			}
 			history = "inbox " + args
 		}
-		note = node.NewHereNote(label, n, history)
-	} else if filtered {
-		note = levelFilterNote(res.Filtered, in.Room)
+		earlierText = node.NewHereNote(label, n, history)
+	}
+	filtered := false
+	if earlier && !sh.hasEarlier(earlierText) {
+		note = earlierText
+	} else {
+		earlier = false
+		if in.worker == nil && note == "" && len(res.Entries) == 0 && len(res.Filtered) > 0 {
+			ft := levelFilterNote(res.Filtered, in.Room)
+			if !sh.hasFiltered(ft) {
+				note = ft
+				filtered = true
+			}
+		}
 	}
 
 	out.Note = note
 	s, err := pageJSON(out)
 	if err != nil || len(s) <= bound {
-		if err == nil && ((earlier && sh.repeatEarlier(note)) || (filtered && sh.repeatFiltered(note))) {
-			out.Note = ""
-			return pageJSON(out)
+		if err == nil {
+			if earlier {
+				sh.markEarlier(note)
+			} else if filtered {
+				sh.markFiltered(note)
+			}
 		}
 		return s, err
 	}
@@ -731,24 +743,28 @@ func (sh *shim) confirm(ctx context.Context, tok string, next *localapi.InboxReq
 	return res, true, nil
 }
 
-func (sh *shim) repeatEarlier(note string) bool {
+func (sh *shim) hasEarlier(note string) bool {
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
-	if sh.lastEarlier == note {
-		return true
-	}
-	sh.lastEarlier = note
-	return false
+	return sh.lastEarlier == note
 }
 
-func (sh *shim) repeatFiltered(note string) bool {
+func (sh *shim) markEarlier(note string) {
+	sh.mu.Lock()
+	sh.lastEarlier = note
+	sh.mu.Unlock()
+}
+
+func (sh *shim) hasFiltered(note string) bool {
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
-	if sh.lastFiltered == note {
-		return true
-	}
+	return sh.lastFiltered == note
+}
+
+func (sh *shim) markFiltered(note string) {
+	sh.mu.Lock()
 	sh.lastFiltered = note
-	return false
+	sh.mu.Unlock()
 }
 
 func levelFilterNote(filtered []localapi.RoomLevel, room string) string {
