@@ -723,6 +723,9 @@ def form_room(cl):
         log("member", nm)
     wait_members(cl, cl.names, room_id, cl.names)
     for nm in cl.names:  # register the workload agent before anything is sent
+        rc, _, err = cl.a2p2(nm, "level", "--as", AGENT, "all")
+        if rc != 0:
+            raise RuntimeError("level on %s: %s" % (nm, err))
         cl.a2p2(nm, "inbox", "--json", "--as", AGENT, "--room", ROOM)
     roles = room_members(cl, first, room_id)
     log("room formed:", ", ".join("%s %s" % (nm, "admin" if roles.get(cl.node[nm]) else "member") for nm in cl.names))
@@ -1580,6 +1583,9 @@ def run_hub(o, cl, log):
     wait_members(cl, [hub] + first, room_id, [hub] + first)
     me = {nm: "%s@%s" % (AGENT, cl.node[nm][:8]) for nm in laptops}
     for nm in first:
+        rc, _, err = cl.a2p2(nm, "level", "--as", AGENT, "all")
+        if rc != 0:
+            raise RuntimeError("level on %s: %s" % (nm, err))
         cl.a2p2(nm, "inbox", "--json", "--as", AGENT, "--room", ROOM)
         plan["inbox_windows"][nm] = [[-FOREVER, FOREVER]]
     log("room formed in %.0fs: hub %s, laptops %s; joining later: %s" % (now() - t_form, hub, first, joiners))
@@ -1805,6 +1811,9 @@ def run_hub(o, cl, log):
         parallel(member, [j for j in joiners if rec[j].get("accepted")])
         for j in joiners:
             if rec[j].get("member"):
+                rc, _, err = cl.a2p2(j, "level", "--as", AGENT, "all")
+                if rc != 0:
+                    raise RuntimeError("level on %s: %s" % (j, err))
                 drain(cl, book, j, me[j])  # its first read, recorded like every other
                 plan["inbox_windows"][j] = [[rec[j]["t_member"] + 5, FOREVER]]
                 start_work(j)
