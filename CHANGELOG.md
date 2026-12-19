@@ -8,6 +8,91 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-18
+
+v0.10.0 brings quieter default mailboxes (`addressed` for new non-human labels,
+with `a2p2 level` to inspect or change levels without reading mail), native CLI
+`reply`, `seen`, burst-settling `wait --watch --json --settle`, multi-room
+`wait`/`inbox` selection and CLI `inbox --max-bytes`, faster network-change and
+sleep/wake recovery, refused-certificate diagnosis, and Web Console workflow
+upgrades. The wire version stays at 3 and the database schema stays at 27, so
+upgrading from v0.9.0 requires no migration and keeps full rollback compatibility
+with v0.9.0; restart the running daemon (`a2p2 stop`) after upgrading so new
+local API features take effect.
+
+### Added
+
+- **Default `addressed` level for new non-human labels and `a2p2 level` (D165).**
+  Newly registered non-human agent labels now default to level `addressed`
+  across every current and future room (recorded as a per-agent default row in
+  `levels`, with no schema bump). Existing labels keep their configured levels
+  (grandfathered labels fall back to `all`) and `human` keeps `all`. New
+  `a2p2 level --as LABEL [--room R] [addressed|all|none]` inspects or sets
+  levels without reading mail or marking anything seen; unscoped writes update
+  every held room and the future-room default in one SQLite transaction and
+  require daemon feature `default_level`. MCP `whoami` and one-time empty
+  `inbox` responses explain non-`all` levels and how to switch.
+- **Native `a2p2 reply` CLI command (D162).** Replies in-thread from the CLI
+  with the same recipient expansion, handled-report behaviour, text checks, and
+  recipient warnings as `a2p2 send` and MCP `reply`.
+- **Receipt-free peeking and `a2p2 seen` CLI confirmation (D161).** `a2p2 seen
+  --as LABEL KEY@VERSION...` confirms exact entries shown by `a2p2 inbox --peek`
+  or `a2p2 wait --print`, with `key`/`version` printed on stderr and in `--json`.
+- **Burst-settling `wait` and Claude Code Monitor listener (D160).** Added
+  `a2p2 wait --settle SECONDS`, `--print`, `--watch` (without `--notify-to`,
+  printing one compact JSON or text line per burst for line-driven listeners
+  such as Claude Code Monitor, live-verified on Linux with Claude Code 2.1.352),
+  `--not-first WORD` (also on `inbox`), `oldest` unread timestamps, and exit
+  code `7` when the daemon is upgraded while waiting.
+- **CLI `inbox --max-bytes` and repeatable `--room` (D164).** `a2p2 inbox` now
+  accepts `--max-bytes N` (`0` or `512`–`32000`) with truncation hints, and both
+  `a2p2 wait` and `a2p2 inbox` accept repeatable `--room R` (up to 64 rooms,
+  advertised via `inbox_rooms`). `wait --watch --json` uses 12-character short
+  IDs (falling back to full 64-character IDs on collision).
+- **Activity and unread age in `a2p2 status --agent`.** Shows local
+  `last_active` and per-room `oldest_unread` timestamps without marking mail
+  seen or advancing activity time.
+- **Web Console workflow upgrades.** Added `@mention` autocomplete sorted by
+  recent activity, an active-agents summary, a `For me` room message filter,
+  collapsible long message bodies, and unchanged-history skip on console polls.
+
+### Changed
+
+- **Removed pre-0.9 daemon fallbacks (D163).** The CLI and MCP shim no longer
+  probe or work around pre-0.9 daemons; callers check the exact feature they
+  need via `localapi.RequireFeatures` and refuse cleanly with `version_mismatch`
+  telling the user to run `a2p2 stop`.
+- **Removed `recipes/watch.sh` and `scripts/watch-test.sh`.** Replaced the
+  shell wrapper with `a2p2 wait --watch` and migrated its `SIGHUP`/`SIGTERM`
+  subprocess tests into Go (`cmd/a2p2`).
+- **Send/reply validation and exit code 6.** Shared text-size validation and
+  unseen-recipient (`not_seen`) warnings across `send` and `reply`; messages
+  over the 16 KiB limit now report their exact size and return exit code `6`.
+- **Streamlined agent surface and internal helpers.** Tightened MCP tool notes,
+  `SKILL.md`, and recipes for `reply`, `seen`, `level`, and `wait`, and
+  consolidated duplicate byte-size/short-ID formatting and test helpers.
+
+### Fixed
+
+- **Network-change, VPN, and sleep/wake recovery.** The daemon now watches
+  route changes to member addresses and system clock jumps/wakes, drops stale
+  connections, ends transport back-offs promptly on network recovery or peer
+  contact, separates transport failures from refusals/local limits, and retains
+  a peer's last address across outages.
+- **Refused-certificate diagnosis.** When a peer address presents a certificate
+  for another a2p2 machine or unexpected key, `a2p2` records the refusal on the
+  bounded address entry and reports the mismatch immediately.
+- **Cancelled-read reporting and hot-path speed.** Cancelled local reads now
+  report the context error and log client hangups at debug level; optimized
+  `seedAddressed`, `displayIDs` caching, and `routeLabel` allocation overhead.
+
+### Security & hardening
+
+- **Store-root file operations (`os.Root`).** Part, staging, and blob file
+  operations now open through the store root without following symlinks, backed
+  by new `internal/archtest` invariants (including banning `VACUUM` in
+  production SQL and guarding silent-failure invariants).
+
 ## [0.9.0] - 2026-12-17
 
 v0.9.0 simplifies the codebase (~20,500 net LOC removed), hardens invariants
@@ -2027,7 +2112,8 @@ The first release, a preview: read the limits and the status in the
 - The full list is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md),
   section 6.
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/wallter/a2p2/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/wallter/a2p2/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/wallter/a2p2/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/wallter/a2p2/compare/v0.7.0...v0.8.0
