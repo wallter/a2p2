@@ -71,6 +71,7 @@ func Hook(ctx context.Context, c *localapi.Client, name, event string, stdin io.
 	if err := c.Call(ctx, "unread", localapi.UnreadReq{Harness: name, Label: os.Getenv("A2P2_NAME"), Cwd: cwd}, &u); err != nil || u.Count == 0 || u.Agent == "" {
 		return nil
 	}
+	u.NoListener = u.NoListener && name != "codex"
 	notice := notice(u)
 	var out any
 	switch {
@@ -106,7 +107,7 @@ func notice(u localapi.Unread) string {
 		whose = "Only messages marked (" + node.MarkThisPerson + ") use the local user's label."
 	}
 	text := "[a2p2] " + strings.Join(parts, " and ") + ". Check inbox. " + whose
-	if label, _, _ := strings.Cut(u.Agent, "@"); u.NoListener && label != "" {
+	if label, _, _ := strings.Cut(u.Agent, "@"); u.NoListener && u.Count > u.FileDecisions && label != "" {
 		text += " No listener is open: run a2p2 wait --as " + label + " in the background."
 	}
 	return text

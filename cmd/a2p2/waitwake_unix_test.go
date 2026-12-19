@@ -126,3 +126,35 @@ func TestInterruptingAnIdleAdapterWatchDuringVerificationStopsCleanly(t *testing
 		t.Fatal("the adapter ran")
 	}
 }
+
+func TestAnAdapterWatchStartedWhileTheDaemonIsDownSurvivesRoundsAndRunsTheAdapterOnceAfterRecovery(t *testing.T) {
+	shortTurns(t, time.Second, 20*time.Millisecond, 300*time.Millisecond)
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	marker := filepath.Join(t.TempDir(), "ran")
+	adapter := wakeAdapter(t, `echo ran >> "`+marker+`"`)
+	d.stopLocalAPI(t)
+	r, cancel := d.watching(t, "--notify-to", adapter, "--wait", "1")
+	time.Sleep(2500 * time.Millisecond)
+	select {
+	case <-r.done:
+		t.Fatalf("the adapter watch ended during the outage: exit %d: %v", exitStatus(r.err), r.err)
+	default:
+	}
+	d.startLocalAPI(t)
+	d.untilListening(t, "bob")
+	d.mailBob(t, "alice", "after the outage")
+	for i := 0; i < 400; i++ {
+		if _, err := os.Stat(marker); err == nil {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	time.Sleep(300 * time.Millisecond)
+	cancel()
+	r.finished(t)
+	b, err := os.ReadFile(marker)
+	if err != nil || strings.Count(string(b), "ran") != 1 {
+		t.Fatalf("adapter runs %q %v", b, err)
+	}
+}

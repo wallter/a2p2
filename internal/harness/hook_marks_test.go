@@ -224,3 +224,10 @@ func TestTheHookNoticeNamesTheListenerCommandOnlyWhenUnreadMailHasNoListener(t *
 		t.Fatalf("notice = %q", got)
 	}
 }
+
+func TestTheListenerHintNeedsMessagesNotOnlyFileDecisions(t *testing.T) {
+	u := localapi.Unread{Agent: "bob@1a2b3c4d", Count: 2, FileDecisions: 2, NoListener: true, FromHere: []string{}}
+	if got := notice(u); strings.Contains(got, "No listener") {
+		t.Fatalf("hint for file decisions only: %q", got)
+	}
+}

@@ -933,7 +933,7 @@ func TestWaitStartupPreservesRefusalsAndClassifiesOutages(t *testing.T) {
 			t.Errorf("startup changed %v into %v", err, got)
 		}
 	}
-	err := startupError(errors.New("connection failed"))
+	err := startupError(&net.OpError{Op: "dial", Err: errors.New("connection failed")})
 	var le *localapi.Error
 	if !errors.As(err, &le) || le.Code != node.ErrorUnavailable || !le.Retryable {
 		t.Fatalf("startup failure: %v", err)

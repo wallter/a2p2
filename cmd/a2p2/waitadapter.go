@@ -17,14 +17,13 @@ func (d *wakeDelivery) verified(ctx context.Context) error {
 	if !d.watching {
 		return d.guard.check(ctx)
 	}
-	var down outage
 	for {
 		err := d.guard.check(ctx)
 		if err == nil {
-			down.recovered()
+			d.down.recovered()
 			return nil
 		}
-		if errors.Is(err, errDaemonUpgraded) || ctx.Err() != nil || !down.pause(ctx, err) {
+		if errors.Is(err, errDaemonUpgraded) || ctx.Err() != nil || !d.down.pause(ctx, err) {
 			return err
 		}
 	}
@@ -43,9 +42,17 @@ func (d *wakeDelivery) watchMail(ctx context.Context, once func() error) error {
 		}
 		err := once()
 		var delay time.Duration
+		var away *outageError
+		if errors.As(err, &away) {
+			if !d.down.pause(ctx, away.err) {
+				return nil
+			}
+			continue
+		}
 		switch exitCode(err) {
 		case 0:
 			failures = 0
+			d.down.settled()
 
 			if d.overlap && time.Since(started) < longest {
 				pause = min(longest, max(normal, 2*pause))
@@ -55,6 +62,7 @@ func (d *wakeDelivery) watchMail(ctx context.Context, once func() error) error {
 			d.groupUntil = time.Now().Add(pause)
 			continue
 		case exitWaitRanOut:
+			d.down.settled()
 
 			if d.groupUntil.IsZero() || time.Since(d.groupUntil) >= longest {
 				d.groupUntil = time.Time{}
@@ -94,6 +102,7 @@ type wakeDelivery struct {
 	groupUntil   time.Time
 	guard        versionGuard
 	watching     bool
+	down         outage
 }
 
 func (d *wakeDelivery) idleStart() time.Time {
@@ -149,4 +158,17 @@ func deliverWake(parent context.Context, path string, timeout time.Duration) err
 		return fmt.Errorf("wake adapter failed: %w", err)
 	}
 	return nil
+}
+
+type outageError struct{ err error }
+
+func (e *outageError) Error() string { return e.err.Error() }
+
+func (e *outageError) Unwrap() error { return e.err }
+
+func (d *wakeDelivery) transient(c *cmd, err error) error {
+	if d.watching && c.ctx.Err() == nil && localapi.RefusalOf(err).Code == node.ErrorUnavailable && !errors.Is(err, errDaemonUpgraded) {
+		return &outageError{err}
+	}
+	return err
 }

@@ -353,7 +353,7 @@ default.
   Without it, a timeout resets the schedule. An error, replay or delivery
   without overlap always resets the schedule.
   It retries status 1 after five seconds and exits 1 on the fifth
-  consecutive failure. Status 2 stops the loop immediately. Interrupting
+  consecutive failure. Status 2 for a refusal, a usage error or uncertain delivery stops the loop immediately; a daemon that is away or cannot be version-probed before delivery is retried with the capped backoff of D166 and never ends it. Interrupting
   an idle wait or pause stops it with exit 0. Interrupting a running
   adapter before it confirms delivery stops the watcher with exit 2.
 - `confirm [<id>] [--decline]` lists requests without an id.

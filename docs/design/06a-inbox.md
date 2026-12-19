@@ -449,6 +449,12 @@ always runs and stops each stream at its first unconfirmed item.
 Errors from either walk abort the transaction. A read error beyond
 both walks can surface later when a listing reaches that record.
 
+The hook notice adds "No listener is open: run a2p2 wait --as LABEL in the
+background." when the `unread` answer carries `no_listener` (D166): at least
+one unread message, not only file decisions, and no open wait for the label
+(any scope, per label). The Codex hook leaves it out because a background exit
+does not wake a Codex session.
+
 Hook summaries use the same walk and writer attribution. They collect
 distinct writers in order across all unread entries, even after the ten
 optional first lines are full. An all-room preview takes one line per

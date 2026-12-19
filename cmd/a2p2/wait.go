@@ -133,7 +133,7 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, delivery *wake
 	deadline := delivery.idleStart().Add(waitFor)
 	registration, cl, err := c.connectWait(deadline, 0)
 	if err != nil {
-		return err
+		return delivery.transient(c, err)
 	}
 	delivery.guard.cl = cl
 	if err := delivery.verified(c.ctx); err != nil {
@@ -150,9 +150,9 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, delivery *wake
 		if _, res, err = readInboxRide(c.ctx, &delivery.guard, q, waitFor, ride); err != nil {
 			if c.ctx.Err() == nil && localapi.RefusalOf(err).Code == node.ErrorUnavailable && !errors.As(err, new(*localapi.Error)) {
 
-				return &localapi.Error{Msg: "the daemon could not be reached for the rest of the wait: " + err.Error(), Code: node.ErrorUnavailable, Retryable: true}
+				err = &localapi.Error{Msg: "the daemon could not be reached for the rest of the wait: " + err.Error(), Code: node.ErrorUnavailable, Retryable: true}
 			}
-			return err
+			return delivery.transient(c, err)
 		}
 	}
 	if res.Unread <= 0 {
@@ -187,6 +187,9 @@ func startupError(err error) error {
 	var le *localapi.Error
 	if errors.As(err, &le) || errors.Is(err, errUsage) || errors.Is(err, errNoTerminal) {
 		return err
+	}
+	if !unreachable(err) {
+		return &localapi.Error{Msg: err.Error(), User: true}
 	}
 	return &localapi.Error{Msg: err.Error(), Code: node.ErrorUnavailable, Retryable: true}
 }

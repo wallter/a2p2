@@ -53,6 +53,7 @@ func (c *cmd) wakeLoop(o wakeOpts) error {
 		case !o.watch, errors.As(err, &out), errors.Is(err, errDaemonUpgraded):
 			return err
 		case err == nil, errors.Is(err, errWaitRanOut):
+			down.settled()
 		case c.ctx.Err() != nil:
 			return nil
 		case localapi.RefusalOf(err).Code == node.ErrorUnavailable:

@@ -30,8 +30,10 @@ func (o *outage) recovered() {
 	if o.down {
 		fmt.Fprintln(os.Stderr, "a2p2: the daemon is back")
 	}
-	*o = outage{}
+	o.down = false
 }
+
+func (o *outage) settled() { *o = outage{} }
 
 func outageDelay(retries int) time.Duration {
 	d := waitRetry

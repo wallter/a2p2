@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
 )
 
 func (d *daemonForCLI) watching(t *testing.T, args ...string) (*waitRun, context.CancelFunc) {
@@ -840,5 +842,15 @@ func TestAFinalReadAfterAStalledPeekEndsAtTheRoundDeadline(t *testing.T) {
 	r.finished(t)
 	if took := time.Since(start); r.err == nil || took > 2300*time.Millisecond {
 		t.Fatalf("after %s: %q %v", took, r.out, r.err)
+	}
+}
+
+func TestAStartupFailureThatIsNotAnOutageIsNotRetried(t *testing.T) {
+	err := startupError(errors.New("a2p2 home is not a directory"))
+	if localapi.RefusalOf(err).Code == node.ErrorUnavailable || exitStatus(err) != 2 {
+		t.Fatalf("exit %d: %+v", exitStatus(err), err)
+	}
+	if err := startupError(errors.New("daemon not reachable")); localapi.RefusalOf(err).Code != node.ErrorUnavailable {
+		t.Fatalf("an unreachable daemon is an outage: %+v", err)
 	}
 }
