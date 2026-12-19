@@ -172,6 +172,7 @@ archive.
 | D156 | Partial covering index for missing-text alert scans | 2026-12-17 | current | [here](#d156) |
 | D157 | Fold dormant AgentBoard activity reporting into listening tracker | 2026-12-17 | current | [here](#d157) |
 | D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
+| D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D163 | The CLI and shim stop working around older daemons | 2026-12-18 | current | [here](#d163) |
 | D162 | First-class `a2p2 reply` CLI verb and anonymous `history`/`search` reads | 2026-12-18 | current | [here](#d162) |
 | D161 | `a2p2 seen KEY@VERSION...` confirms what a peek showed | 2026-12-18 | current | [here](#d161) |
@@ -3123,6 +3124,30 @@ Revisit when: per-connection local address tracking is needed to end a pull
 in flight sooner; the floors prove
 too short or too long; or a platform notification API is worth its
 dependency.
+
+<a id="d164"></a>
+
+## D164. Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` (2026-12-18)
+
+A caller watching a subset of rooms previously had to omit `--room` (watching
+every room) or run one watcher process per room.
+
+- **Local API and feature gate.** `InboxReq` keeps `room` for single-room calls
+  and adds `rooms` (`[]string`, routed to `inbox_wait`) when more than one room
+  is selected, gated by daemon feature `inbox_rooms` (D163) and guarded by
+  `versionGuard` during long waits so an older replacement daemon can never
+  silently widen the scope and mark outside mail seen.
+- **Bounds and exclusions.** Selectors are deduplicated before resolution and
+  capped at 64 rooms (`MaxInboxRooms`). Multiple rooms cannot be combined with
+  `--level` or `--thread`, and `inbox --max-bytes N` applies one shared budget
+  across the selected rooms in global oldest-first order (with a text-mode
+  truncation notice pointing to `a2p2 inbox --thread` when `text_cut > 0`).
+- **Watcher output.** `wait --watch --json` prints collision-safe display IDs
+  (`shownIDOf`: 12 hex characters normally, full 64 hex when prefixes collide),
+  matching `inbox`, `reply` and `seen`.
+
+Revisit when: MCP `inbox` also needs multi-room selection, or a team needs more
+than 64 selected rooms in one waiter.
 
 <a id="d163"></a>
 
