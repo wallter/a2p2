@@ -147,7 +147,7 @@ func TestACancelledInboxCallLeavesItsPageUnreadOnEachRevision(t *testing.T) {
 			}
 			return res.Content[0].(*mcp.TextContent).Text, nil
 		}
-		if _, err := tool(ctx, map[string]any{"peek": true}); err != nil {
+		if _, err := tool(ctx, map[string]any{"peek": true, "level": "all"}); err != nil {
 			t.Fatal(err)
 		}
 		from := w.mark()

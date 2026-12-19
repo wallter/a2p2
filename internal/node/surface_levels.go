@@ -57,6 +57,11 @@ func (s *Surface) Levels(ctx context.Context, agent, room, level string) ([]Room
 		}
 		out = append(out, RoomLevel{Room: r.ID, Label: r.Label, Level: l})
 	}
+	if level != "" && room == "" {
+		if err := s.m.st.SetDefaultLevel(ctx, label, level); err != nil {
+			return nil, err
+		}
+	}
 	return out, nil
 }
 

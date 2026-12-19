@@ -46,7 +46,7 @@ func ids(p heldPage) []string {
 
 func TestAnInboxPageTheModelNeverReceivedIsShownAgain(t *testing.T) {
 	c := startDaemon(t)
-	a := connect(t, c, "alice")
+	a := connectAll(t, c, "alice")
 	agentID(t, a)
 	bob := newWriter(t, c, "bob")
 	sent := []string{bob.send(localapi.SendReq{Text: "one"}), bob.send(localapi.SendReq{Text: "two"})}
@@ -70,7 +70,7 @@ func TestAnInboxPageTheModelNeverReceivedIsShownAgain(t *testing.T) {
 
 func TestAConfirmedPageIsNotShownTwice(t *testing.T) {
 	c := startDaemon(t)
-	a := connect(t, c, "alice")
+	a := connectAll(t, c, "alice")
 	agentID(t, a)
 	bob := newWriter(t, c, "bob")
 	first := bob.send(localapi.SendReq{Text: "one"})
@@ -112,7 +112,7 @@ func TestAConfirmedPageIsNotShownTwice(t *testing.T) {
 
 func TestTheSeenTokenEndsTheResult(t *testing.T) {
 	c := startDaemon(t)
-	a := connect(t, c, "alice")
+	a := connectAll(t, c, "alice")
 	agentID(t, a)
 	bob := newWriter(t, c, "bob")
 	bob.send(localapi.SendReq{Text: strings.Repeat("x", 500)})
@@ -124,7 +124,7 @@ func TestTheSeenTokenEndsTheResult(t *testing.T) {
 
 func TestAPageShownAgainDoesNotRepeatAHandledReport(t *testing.T) {
 	c := startDaemon(t)
-	a := connect(t, c, "alice")
+	a := connectAll(t, c, "alice")
 	alice := agentID(t, a)
 	bob := newWriter(t, c, "bob")
 	id := bob.send(localapi.SendReq{Text: "do this", To: []string{alice}})
@@ -145,7 +145,7 @@ func TestAPageShownAgainDoesNotRepeatAHandledReport(t *testing.T) {
 
 func TestTwoSessionsOfOneLabelEachSeeAPageUntilOneConfirmsIt(t *testing.T) {
 	c := startDaemon(t)
-	a1, a2 := connect(t, c, "alice"), connect(t, c, "alice")
+	a1, a2 := connectAll(t, c, "alice"), connect(t, c, "alice")
 	agentID(t, a1)
 	agentID(t, a2)
 	bob := newWriter(t, c, "bob")
@@ -166,7 +166,7 @@ func TestTwoSessionsOfOneLabelEachSeeAPageUntilOneConfirmsIt(t *testing.T) {
 func TestATokenSurvivesADaemonRestartButNotAServerRestart(t *testing.T) {
 	d := newTestDaemon(t, "testbox")
 	c := d.c
-	a := connect(t, c, "alice")
+	a := connectAll(t, c, "alice")
 	agentID(t, a)
 	bob := newWriter(t, c, "bob")
 	id := bob.send(localapi.SendReq{Text: "before the restart"})
@@ -185,7 +185,7 @@ func TestATokenSurvivesADaemonRestartButNotAServerRestart(t *testing.T) {
 
 func TestTheNinthUnconfirmedPageForgetsTheFirstToken(t *testing.T) {
 	c := startDaemon(t)
-	a := connect(t, c, "alice")
+	a := connectAll(t, c, "alice")
 	agentID(t, a)
 	bob := newWriter(t, c, "bob")
 	id := bob.send(localapi.SendReq{Text: "one"})
@@ -216,7 +216,7 @@ func TestTheNinthUnconfirmedPageForgetsTheFirstToken(t *testing.T) {
 
 func TestARefusedCallKeepsItsSeenToken(t *testing.T) {
 	c := startDaemon(t)
-	a := connect(t, c, "alice")
+	a := connectAll(t, c, "alice")
 	agentID(t, a)
 	bob := newWriter(t, c, "bob")
 	bob.send(localapi.SendReq{Text: "one"})
@@ -237,7 +237,7 @@ func TestARefusedCallKeepsItsSeenToken(t *testing.T) {
 
 func TestRepeatedPageNotesRespectMaxBytes(t *testing.T) {
 	c := startDaemon(t)
-	a := connect(t, c, "alice")
+	a := connectAll(t, c, "alice")
 	agentID(t, a)
 	bob := newWriter(t, c, "bob")
 	bob.send(localapi.SendReq{Text: "reviewed"})
@@ -348,6 +348,7 @@ func BenchmarkPendingPages(b *testing.B) {
 
 func TestConfirmationDuringPendingPageEviction(t *testing.T) {
 	c, home := startDaemonHome(t)
+	setLevelAll(t, c, "test", "reader")
 	sh := &shim{id: newWriter(t, c, "reader").id}
 	newWriter(t, c, "writer").send(localapi.SendReq{Text: "first"})
 	sh.c = proxy(t, daemon.SockPath(home), func(_ string, body []byte) []byte {

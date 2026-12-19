@@ -78,7 +78,7 @@ func TestStatusAgentShowsWaitAndUnreadWithoutActingAsTheAgent(t *testing.T) {
 	<-done
 	raw, _, err := d.run(t, false, "", "status", "--json", "--agent=bob")
 	var got node.AgentIdentity
-	if err != nil || json.Unmarshal([]byte(raw), &got) != nil || got.Listening || len(got.Rooms) != 2 || got.Rooms[0].Unread != 1 || got.Rooms[0].Wait != "" || got.Rooms[0].Level != "all" || strings.Contains(raw, "private message") || !strings.Contains(raw, a.ID) || identities.Load() != 3 {
+	if err != nil || json.Unmarshal([]byte(raw), &got) != nil || got.Listening || len(got.Rooms) != 2 || got.Rooms[0].Unread != 1 || got.Rooms[0].Wait != "" || got.Rooms[0].Level != "addressed" || strings.Contains(raw, "private message") || !strings.Contains(raw, a.ID) || identities.Load() != 3 {
 		t.Fatalf("json: %q, calls %d, %v", raw, identities.Load(), err)
 	}
 	for _, args := range [][]string{{"--agent", "missing"}, {"--agent", "missing", "--listening"}} {

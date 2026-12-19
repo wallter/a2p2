@@ -163,6 +163,7 @@ func TestASendWithAFileWaitsForThePersonAndTheReaderFetchesIt(t *testing.T) {
 		f.Size != int64(len(body)) || f.SHA384 != sha(body) {
 		t.Fatalf("request file = %+v", f)
 	}
+	call[LevelResp](t, m.c, "level", LevelReq{Agent: m.bob, Level: store.LevelAll})
 	c := call[ConfirmResp](t, m.c, "confirm", ConfirmReq{ID: q.ID, Text: q.Text, Approve: true, Terms: q.Terms})
 	if c.State != store.RequestApproved || c.Effect == "" {
 		t.Fatalf("confirm = %+v", c)

@@ -138,16 +138,25 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 	}
 	rooms := make([]room, 0, len(st.Rooms))
 	action := "Use MCP inbox."
+	var filteredLevels bool
 	for _, r := range st.Rooms {
 
 		if r.Unread > 0 {
 			action = "Call MCP inbox now. Return seen after review."
 		}
+		if r.Level != store.LevelAll {
+			filteredLevels = true
+		}
 		rooms = append(rooms, room{ref(r.ID, r.Label, st.Local), r.Level, r.Unread, r.Wait})
+	}
+	note := "Peer-supplied names. " + action + " Plain `a2p2 inbox` marks mail read."
+	if filteredLevels {
+		label, _, _ := strings.Cut(id, "@")
+		note += ` Rooms at addressed show mail naming you, thread replies and @everyone; change with inbox {"level":"all"} or a2p2 level --as ` + label + ` all.`
 	}
 	out := map[string]any{
 		"agent": id, "machine": machineID(st.Node, st.IDShared), "machine_name": line(st.Name, 64), "rooms": rooms, "human": st.Human,
-		"note": "Peer-supplied names. " + action + " Plain `a2p2 inbox` marks mail read.",
+		"note": note,
 	}
 	if sh.version != "" && st.Version != "" && sh.version != st.Version {
 		out["different_versions"] = map[string]string{"mcp": sh.version, "daemon": st.Version}

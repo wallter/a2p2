@@ -118,6 +118,9 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   case-insensitive substring; every room without --room.
                                   Nothing is marked seen; pass --as or --person to keep shown-text receipts.
   a2p2 seen KEY@VERSION...         confirm entries that inbox --peek showed you
+  a2p2 level --as LABEL [--room R] [addressed|all|none]
+                                  show or set subscription level without reading mail or marking anything seen;
+                                  new agent labels default to addressed (people stay all)
   a2p2 ack ID                     report that you handled a message you read in inbox
   a2p2 trace ID [--wait SECONDS]  show which machines reported a copy and who handled it;
                                   --wait returns on the next new report (at most 120 seconds)

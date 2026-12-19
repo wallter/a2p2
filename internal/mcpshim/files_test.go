@@ -24,7 +24,7 @@ func askFirst(t *testing.T, c *localapi.Client, room string) {
 
 func TestASendWithFilesGoesOutAtOnceAndAnswersWithItsMessage(t *testing.T) {
 	c := startDaemon(t)
-	a, b := connect(t, c, "alice"), connect(t, c, "bob")
+	a, b := connect(t, c, "alice"), connectAll(t, c, "bob")
 	agentID(t, b)
 	file := filepath.Join(t.TempDir(), "build.log")
 	if err := os.WriteFile(file, []byte("built"), 0o600); err != nil {
@@ -46,7 +46,7 @@ func TestASendWithFilesGoesOutAtOnceAndAnswersWithItsMessage(t *testing.T) {
 
 func TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes(t *testing.T) {
 	c := startDaemon(t)
-	a, b := connect(t, c, "alice"), connect(t, c, "bob")
+	a, b := connect(t, c, "alice"), connectAll(t, c, "bob")
 	agentID(t, b)
 	askFirst(t, c, "local")
 	body := "secret build output 12345"

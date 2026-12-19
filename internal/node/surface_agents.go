@@ -30,7 +30,11 @@ func (s *Surface) Register(ctx context.Context, harness, label, cwd string) (sto
 	if !core.ValidLabel(label) {
 		return store.Agent{}, userErr("bad agent label %q", label)
 	}
-	a, _, err := s.m.register(ctx, store.Agent{ID: s.agentID(label, s.m.ID), Label: label, Harness: harness, Cwd: cwd})
+	def := store.LevelAddressed
+	if IsPerson(label) {
+		def = store.LevelAll
+	}
+	a, _, err := s.m.register(ctx, store.Agent{ID: s.agentID(label, s.m.ID), Label: label, Harness: harness, Cwd: cwd}, def)
 	if err != nil {
 		return store.Agent{}, err
 	}

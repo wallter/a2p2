@@ -10,7 +10,7 @@ import (
 
 func TestInboxRefusesConflictingViewsAndIgnoredOptions(t *testing.T) {
 	c := startDaemon(t)
-	a := connect(t, c, "alice")
+	a := connectAll(t, c, "alice")
 	agentID(t, a)
 	bob := newWriter(t, c, "bob")
 	bob.send(localapiSend("one"))
@@ -80,7 +80,7 @@ func localapiSend(text string) localapi.SendReq { return localapi.SendReq{Text: 
 
 func TestThreadRoomConflictPreservesPageAndLevel(t *testing.T) {
 	c := startDaemon(t)
-	reader := connect(t, c, "reader")
+	reader := connectAll(t, c, "reader")
 	agentID(t, reader)
 	writer := newWriter(t, c, "writer")
 	id := writer.send(localapiSend("review this"))

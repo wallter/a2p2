@@ -212,6 +212,9 @@ func NewMarked(t *testing.T) *Marked {
 	bot := m.Far.Agent(t, "bot")
 	local := m.Here.Agent(t, "local")
 	m.Reader = m.Here.Agent(t, "reader")
+	if _, err := m.Here.S.Levels(ctx, m.Reader, "", store.LevelAll); err != nil {
+		t.Fatal(err)
+	}
 	m.FarPerson = m.Far.Send(t, node.SendInput{Agent: m.Far.S.HumanID(), Room: m.Room, Text: Imitation})
 	m.FarBot = m.Far.Send(t, node.SendInput{Agent: bot, Room: m.Room, Text: Imitation})
 	m.Deliver(t)
@@ -256,6 +259,11 @@ func NewChanged(t *testing.T, c Change) *Changed {
 	local := x.Here.Agent(t, "local")
 	bot := x.Far.Agent(t, "bot")
 	x.Fresh, x.Old = x.Here.Agent(t, "fresh"), x.Here.Agent(t, "old")
+	for _, a := range []string{x.Fresh, x.Old} {
+		if _, err := x.Here.S.Levels(ctx, a, "", store.LevelAll); err != nil {
+			t.Fatal(err)
+		}
+	}
 	human := x.Here.S.HumanID()
 	on, author, editor := x.Here, human, local
 	switch c {

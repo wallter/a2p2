@@ -173,6 +173,7 @@ archive.
 | D157 | Fold dormant AgentBoard activity reporting into listening tracker | 2026-12-17 | current | [here](#d157) |
 | D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
+| D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
 | D163 | The CLI and shim stop working around older daemons | 2026-12-18 | current | [here](#d163) |
 | D162 | First-class `a2p2 reply` CLI verb and anonymous `history`/`search` reads | 2026-12-18 | current | [here](#d162) |
 | D161 | `a2p2 seen KEY@VERSION...` confirms what a peek showed | 2026-12-18 | current | [here](#d161) |
@@ -3148,6 +3149,29 @@ every room) or run one watcher process per room.
 
 Revisit when: MCP `inbox` also needs multi-room selection, or a team needs more
 than 64 selected rooms in one waiter.
+<a id="d165"></a>
+
+## D165. New agent labels default to `addressed` and `a2p2 level` sets level without reading (2026-12-18)
+
+Measured room traffic showed most registered agent labels reading every
+room-wide post despite being named in under a fifth of them, wasting context
+and waking idle agents.
+
+- **Default level.** A newly registered non-person label starts at level
+  `addressed` in every current and future room (recorded as a per-agent default
+  row `room = ''` in the existing `levels` table, with no schema bump). The
+  person (`human`) keeps level `all`, and previously registered labels keep
+  their existing grandfathered levels.
+- **Changing without reading.** `a2p2 level --as LABEL [--room R] [addressed|all|none]`
+  reads or sets the agent's level over the existing `level` local API call
+  without reading messages or marking anything seen. Setting a level without
+  `--room` also updates the agent's default for future rooms.
+- **Visibility.** MCP `whoami` and empty `inbox` results tell the agent its
+  current non-`all` levels and how to switch to `all`, so a new agent is never
+  silently deaf to room-wide posts it expects.
+
+Revisit when: a multi-room team needs a distinct default on cross-machine rooms
+(for example `none` until opted in) or a bulk migration command for older homes.
 
 <a id="d163"></a>
 

@@ -120,7 +120,7 @@ func TestABacklogLargerThanTheBudgetIsReadInPagesWithNothingLostOrRepeated(t *te
 	c := startDaemon(t)
 	createRoom(t, c, "team")
 	bob := newWriter(t, c, "bob")
-	a := connect(t, c, "alice")
+	a := connectAll(t, c, "alice")
 	alice := agentID(t, a)
 	r := rand.New(rand.NewPCG(70, 1))
 	for _, max := range []int{node.MinInboxBytes * 3, 2500, 9000, node.DefaultInboxBytes, node.MaxInboxBytes} {
@@ -183,7 +183,7 @@ func TestABacklogLargerThanTheBudgetIsReadInPagesWithNothingLostOrRepeated(t *te
 func TestTheInboxResultNeverExceedsMaxBytes(t *testing.T) {
 	c := startDaemon(t)
 	bob := newWriter(t, c, "bob")
-	a := connect(t, c, "alice")
+	a := connectAll(t, c, "alice")
 	agentID(t, a)
 	r := rand.New(rand.NewPCG(70, 2))
 	for i := 0; i < 80; i++ {
@@ -215,7 +215,7 @@ func TestTheInboxResultNeverExceedsMaxBytes(t *testing.T) {
 func TestAnOldestMessageTooLargeForTheBudgetIsRefusedWithTheSizeItNeeds(t *testing.T) {
 	c := startDaemon(t)
 	bob := newWriter(t, c, "bob")
-	a := connect(t, c, "alice")
+	a := connectAll(t, c, "alice")
 	agentID(t, a)
 	big := bob.send(localapi.SendReq{Text: strings.Repeat("abcdefgh ", 1000)})
 	small := bob.send(localapi.SendReq{Text: "after the big one"})
@@ -259,7 +259,7 @@ func TestAnOldestMessageTooLargeForTheBudgetIsRefusedWithTheSizeItNeeds(t *testi
 func TestLimitAndMaxBytesTogetherWhicheverBindsFirst(t *testing.T) {
 	c := startDaemon(t)
 	bob := newWriter(t, c, "bob")
-	a := connect(t, c, "alice")
+	a := connectAll(t, c, "alice")
 	agentID(t, a)
 	for i := 0; i < 30; i++ {
 		bob.send(localapi.SendReq{Text: fmt.Sprintf("m%02d %s", i, strings.Repeat("x", 300))})
@@ -282,7 +282,7 @@ func TestLimitAndMaxBytesTogetherWhicheverBindsFirst(t *testing.T) {
 func TestTheDefaultBudgetAppliesWhenMaxBytesIsAbsent(t *testing.T) {
 	c := startDaemon(t)
 	bob := newWriter(t, c, "bob")
-	a := connect(t, c, "alice")
+	a := connectAll(t, c, "alice")
 	agentID(t, a)
 	for i := 0; i < 60; i++ {
 		bob.send(localapi.SendReq{Text: strings.Repeat("y", 1000)})
@@ -308,7 +308,7 @@ func TestMaxBytesIsCheckedAndCountsTheLevelsOfTheSameCall(t *testing.T) {
 		createRoom(t, c, fmt.Sprint("room", i))
 	}
 	bob := newWriter(t, c, "bob")
-	a := connect(t, c, "alice")
+	a := connectAll(t, c, "alice")
 	agentID(t, a)
 	for _, args := range []map[string]any{
 		{"max_bytes": 511}, {"max_bytes": 1}, {"max_bytes": -1},
@@ -336,7 +336,7 @@ func TestMaxBytesIsCheckedAndCountsTheLevelsOfTheSameCall(t *testing.T) {
 func TestTwoSessionsOfOneLabelPagingAtOnceLoseNothing(t *testing.T) {
 	c := startDaemon(t)
 	bob := newWriter(t, c, "bob")
-	a1, a2 := connect(t, c, "alice"), connect(t, c, "alice")
+	a1, a2 := connectAll(t, c, "alice"), connect(t, c, "alice")
 	if agentID(t, a1) != agentID(t, a2) {
 		t.Fatal("two sessions of one label are not one agent")
 	}
@@ -384,7 +384,7 @@ func TestTwoSessionsOfOneLabelPagingAtOnceLoseNothing(t *testing.T) {
 func TestAMessageReplacedOrWithdrawnBetweenPagesIsShownAsItIsNow(t *testing.T) {
 	c := startDaemon(t)
 	bob := newWriter(t, c, "bob")
-	a := connect(t, c, "alice")
+	a := connectAll(t, c, "alice")
 	agentID(t, a)
 	var ids []string
 	for i := 0; i < 12; i++ {
@@ -491,7 +491,7 @@ func TestTheBudgetCoversTheLevelsOfTheSameCallAndARefusedReadSetsNothing(t *test
 	for i := 0; i < 24; i++ {
 		createRoom(t, c, fmt.Sprintf("room%02d", i))
 	}
-	a := connect(t, c, "alice")
+	a := connectAll(t, c, "alice")
 	agentID(t, a)
 	ref := refusal(t, a, "inbox", map[string]any{"level": "none", "max_bytes": node.MinInboxBytes})
 	if ref.Code != node.ErrorTooLarge || !strings.Contains(ref.Error, "25 rooms") || !strings.Contains(ref.Error, "a call of its own") || !strings.Contains(ref.Error, "the level is unchanged") {
@@ -530,7 +530,7 @@ func TestTheBudgetCoversTheLevelsOfTheSameCallAndARefusedReadSetsNothing(t *test
 
 func TestMoreCountsEveryEntryTheReadLeavesUnread(t *testing.T) {
 	c, home := startDaemonHome(t)
-	a := connect(t, c, "alice")
+	a := connectAll(t, c, "alice")
 	agentID(t, a)
 
 	file := filepath.Join(t.TempDir(), "f.txt")
@@ -625,7 +625,7 @@ func measured(t *testing.T, s string, held int) int {
 
 func TestEntriesWithEveryMarkFitMaxBytesToTheByte(t *testing.T) {
 	c := startDaemon(t)
-	readers := []*mcp.ClientSession{connect(t, c, "alice"), connect(t, c, "carol"), connect(t, c, "erin")}
+	readers := []*mcp.ClientSession{connectAll(t, c, "alice"), connectAll(t, c, "carol"), connectAll(t, c, "erin")}
 	for _, r := range readers {
 		agentID(t, r)
 	}
@@ -699,7 +699,7 @@ func TestCutHintsFitDaemonAllowance(t *testing.T) {
 func TestAMessageLargerThanAnyBudgetComesCutToFitAndSaysSo(t *testing.T) {
 	c := startDaemon(t)
 	bob := newWriter(t, c, "bob")
-	a := connect(t, c, "alice")
+	a := connectAll(t, c, "alice")
 	agentID(t, a)
 	text := strings.Repeat("\x7f", 16372)
 	id := bob.send(localapi.SendReq{Text: text})
@@ -750,7 +750,7 @@ func TestAMessageLargerThanAnyBudgetComesCutToFitAndSaysSo(t *testing.T) {
 func TestARequestAboveTheCeilingIsReadAtTheCeilingAndSaysSo(t *testing.T) {
 	c := startDaemon(t)
 	bob := newWriter(t, c, "bob")
-	a := connect(t, c, "alice")
+	a := connectAll(t, c, "alice")
 	agentID(t, a)
 	for i := 0; i < 50; i++ {
 		bob.send(localapi.SendReq{Text: fmt.Sprintf("m%02d %s", i, strings.Repeat("y", 1000))})
@@ -795,7 +795,7 @@ func TestPeekSharesFirstLinesAcrossRoomsBeforeTrimming(t *testing.T) {
 	c := startDaemon(t)
 	createRoom(t, c, "team")
 	bob := newWriter(t, c, "bob")
-	a := connect(t, c, "alice")
+	a := connectAll(t, c, "alice")
 	agentID(t, a)
 	for i := range 12 {
 		bob.send(localapi.SendReq{Text: fmt.Sprintf("local %d %s", i, strings.Repeat("界", 64))})

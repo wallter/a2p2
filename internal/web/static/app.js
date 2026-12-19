@@ -244,7 +244,12 @@ function renderAgents(agents, activeIds) {
   const {levels} = S.st;
   const labels = new Map(rooms().map(r => [r.id, r.label]));
   const byAgent = new Map();
+  const defByAgent = new Map();
   for (const l of levels || []) {
+    if (!l.room) {
+      defByAgent.set(l.agent, l.level);
+      continue;
+    }
     if (!byAgent.has(l.agent)) byAgent.set(l.agent, []);
     byAgent.get(l.agent).push(escapeDisplay(labels.get(l.room) || l.room) + ": " + l.level);
   }
@@ -254,6 +259,7 @@ function renderAgents(agents, activeIds) {
   for (const a of agents) {
     const person = a.label === "human";
     const words = byAgent.get(a.id) || [];
+    const def = defByAgent.get(a.id) || "all";
     const name = escapeDisplay(a.label || a.id);
     const listening = !person && a.listening === true;
     const prior = old.get(a.id);
@@ -261,7 +267,7 @@ function renderAgents(agents, activeIds) {
     const age = ago(recent(a));
 
     const active = activeIds.has(a.id);
-    const sig = JSON.stringify([name, age, a.harness, words, listening, active]);
+    const sig = JSON.stringify([name, age, a.harness, words, def, listening, active]);
     if (prior && prior.agentSignature === sig) {
       if (list.children[index] !== prior) list.insertBefore(prior, list.children[index]);
       index++;
@@ -269,7 +275,7 @@ function renderAgents(agents, activeIds) {
     }
     const row = el("div", "agent", avatar(a.id, person ? "self" : "local"),
       el("div", "", el("strong", "", name), " ", el("span", "sub", escapeDisplay(a.harness) + " · " + age),
-        person ? null : el("div", "sub", "level " + (words.length ? words.join(", ") + "; other rooms: all" : "all in every room"))));
+        person ? null : el("div", "sub", "level " + (words.length ? words.join(", ") + "; other rooms: " + def : def + " in every room"))));
     row.activeAgent = active;
     row.agentSignature = sig;
     row.dataset.id = a.id;

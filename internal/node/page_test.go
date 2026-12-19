@@ -60,6 +60,11 @@ func TestAPageCutByItsBudgetKeepsNoReceiptOfTheRest(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
+	for _, id := range []string{alice, carol} {
+		if _, err := e.s.Levels(ctx, id, "", store.LevelAll); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for i := 0; i < 10; i++ {
 		e.send(SendInput{Agent: bob, Text: fmt.Sprintf("m%d %s", i, strings.Repeat("x", 300))})
 	}
@@ -117,6 +122,9 @@ func TestAReadThatSetsALevelAndIsRefusedForItsBudgetChangesNothing(t *testing.T)
 	ctx := context.Background()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
+	if _, err := e.s.Levels(ctx, alice, "", store.LevelAll); err != nil {
+		t.Fatal(err)
+	}
 	to := []string{alice}
 	big := e.send(SendInput{Agent: bob, To: to, Text: strings.Repeat("b", 2000)})
 	e.send(SendInput{Agent: bob, Text: "room-wide, not marked"})
@@ -186,6 +194,9 @@ func TestAnOldestEntryLargerThanAnyBudgetIsCutBetweenCharacters(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
+	if _, err := e.s.Levels(ctx, alice, "", store.LevelAll); err != nil {
+		t.Fatal(err)
+	}
 	var b strings.Builder
 	for b.Len() < 16000 {
 		b.WriteString("é\x7f😀\u200bx")
@@ -231,6 +242,9 @@ func TestMessagesThatExpireBetweenPagesComeAsExpiredInTheNextPages(t *testing.T)
 	e.now = func() time.Time { return at }
 	e.restart()
 	alice, bob := e.agent("alice"), e.agent("bob")
+	if _, err := e.s.Levels(ctx, alice, "", store.LevelAll); err != nil {
+		t.Fatal(err)
+	}
 	sent := map[string]bool{}
 	for i := 0; i < 6; i++ {
 		sent[e.send(SendInput{Agent: bob, Text: fmt.Sprintf("m%d %s", i, strings.Repeat("x", 300))}).ID] = true
@@ -333,11 +347,11 @@ func TestLevelsThatLeaveNoRoomForTheFirstEntrySayToSetTheLevelAlone(t *testing.T
 		}
 		return n
 	}
-	_, err := e.s.Inbox(ctx, alice, "", InboxOpts{Level: store.LevelAddressed, MaxBytes: MaxInboxBytes, Size: size})
+	_, err := e.s.Inbox(ctx, alice, "", InboxOpts{Level: store.LevelAll, MaxBytes: MaxInboxBytes, Size: size})
 	if msg := refusedFor(t, err); !strings.Contains(msg, "a call of its own") || !strings.Contains(msg, "the level is unchanged") {
 		t.Fatalf("refusal %q", msg)
 	}
-	if ls, err := e.s.Levels(ctx, alice, "", ""); err != nil || ls[0].Level != store.LevelAll {
+	if ls, err := e.s.Levels(ctx, alice, "", ""); err != nil || ls[0].Level != store.LevelAddressed {
 		t.Fatalf("level after a refused read: %+v %v", ls, err)
 	}
 	v, err := e.s.Inbox(ctx, alice, "", InboxOpts{MaxBytes: MaxInboxBytes, Size: size})
@@ -350,6 +364,9 @@ func TestAnOldestEntryLargerThanTheReadersCeilingIsCutAtIt(t *testing.T) {
 	ctx := context.Background()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
+	if _, err := e.s.Levels(ctx, alice, "", store.LevelAll); err != nil {
+		t.Fatal(err)
+	}
 	text := strings.Repeat("\u200b", 1000)
 	sent := e.send(SendInput{Agent: bob, Text: text})
 	e.send(SendInput{Agent: bob, Text: "after it"})
@@ -380,6 +397,9 @@ func TestAnEntryWhoseFieldsPassTheReadersCeilingComesAloneWithoutItsText(t *test
 	ctx := context.Background()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
+	if _, err := e.s.Levels(ctx, alice, "", store.LevelAll); err != nil {
+		t.Fatal(err)
+	}
 	sent := e.send(SendInput{Agent: bob, Text: "its fields are wide"})
 	e.send(SendInput{Agent: bob, Text: "after it"})
 

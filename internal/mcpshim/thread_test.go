@@ -116,7 +116,7 @@ func TestReplyReachesEveryoneWhoPostedInTheThreadAcrossMachines(t *testing.T) {
 		t.Skip("starts daemons")
 	}
 	a, b := pairDaemons(t, "team")
-	lead, bob, carol := connect(t, a.c, "lead"), connect(t, b.c, "bob"), connect(t, b.c, "carol")
+	lead, bob, carol := connect(t, a.c, "lead"), connectAll(t, b.c, "bob"), connectAll(t, b.c, "carol")
 	leadID, bobID, carolID := agentID(t, lead), agentID(t, bob), agentID(t, carol)
 
 	kick := idOf(t, ok(t, lead, "send", map[string]any{"text": "kickoff", "room": "team"}))

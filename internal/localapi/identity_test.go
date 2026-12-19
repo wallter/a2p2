@@ -86,7 +86,7 @@ func TestTwoMachinesSharingAShortIDAreMarkedThroughTheLocalAPI(t *testing.T) {
 	}
 
 	bob := call[store.Agent](t, b.c, "register", RegisterReq{Harness: "test", Label: "bob", Cwd: "/w/bob"}).ID
-	call[SendResp](t, a.c, "send", SendReq{Agent: alice, Room: room.ID, Text: "all of you"})
+	call[SendResp](t, a.c, "send", SendReq{Agent: alice, Room: room.ID, Text: "@everyone all of you"})
 	pullFrom(t, b, a, room.ID)
 	u := call[Unread](t, b.c, "unread", UnreadReq{Agent: bob, Room: room.ID, Lines: true})
 	if len(u.First) != 1 || u.First[0].FromThisMachine || !u.First[0].IDShared || u.First[0].From != "alice@"+a.id {

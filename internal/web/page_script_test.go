@@ -134,7 +134,7 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 	if same != 2 {
 		t.Errorf("rooms with one label should show their ids: %q", got.Rooms)
 	}
-	if !strings.Contains(got.Node, "alice") || !strings.Contains(got.Node, "level local: addressed; other rooms: all") {
+	if !strings.Contains(got.Node, "alice") || !strings.Contains(got.Node, "level addressed in every room") {
 		t.Errorf("the agent list is missing alice: %q", got.Node)
 	}
 	if got.Roomhead != "team ("+ids[0]+")" {

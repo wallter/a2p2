@@ -155,7 +155,7 @@ func TestOlderDaemonCannotSilentlyIgnoreViewBudget(t *testing.T) {
 func TestEmptyViewAndRefusedPeekKeepLabelAvailable(t *testing.T) {
 	c := startDaemon(t)
 	a := connectUnpinned(t, c, "agy", "/work/empty")
-	agentID(t, a)
+	aid := agentID(t, a)
 	p, _ := readPage(t, a, map[string]any{"recent": 1, "max_bytes": 512})
 	if len(p.Messages) != 0 || p.Seen != "" {
 		t.Fatal(p)
@@ -163,7 +163,7 @@ func TestEmptyViewAndRefusedPeekKeepLabelAvailable(t *testing.T) {
 	bob := newWriter(t, c, "bob")
 	for _, room := range []string{"alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel"} {
 		createRoom(t, c, room)
-		bob.send(localapi.SendReq{Room: room, Text: "update"})
+		bob.send(localapi.SendReq{Room: room, Text: "update", To: []string{aid}})
 	}
 	if r := refusal(t, a, "inbox", map[string]any{"peek": true, "max_bytes": 512}); r.Code != node.ErrorTooLarge {
 		t.Fatal(r)

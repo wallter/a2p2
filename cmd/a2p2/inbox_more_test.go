@@ -12,7 +12,7 @@ func TestInboxSaysHowManyMoreAreUnreadWhenItsLimitLeftSomeOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 0; i < 5; i++ {
-		if _, _, err := d.run(t, false, "", "send", "--as", "bot", "--room", "team", fmt.Sprint("note ", i)); err != nil {
+		if _, _, err := d.run(t, false, "", "send", "--as", "bot", "--room", "team", "--to", "reader", fmt.Sprint("note ", i)); err != nil {
 			t.Fatal(err)
 		}
 	}

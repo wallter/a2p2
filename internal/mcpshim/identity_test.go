@@ -55,7 +55,7 @@ func TestAHumanOnAnotherMachineIsMarkedAsAnotherMachinesPerson(t *testing.T) {
 
 func TestMessagesOnThisMachineAreMarkedAndAskHumanNamesTheExactAnswerID(t *testing.T) {
 	c := startDaemon(t)
-	a, b := connect(t, c, "alice"), connect(t, c, "bob")
+	a, b := connect(t, c, "alice"), connectAll(t, c, "bob")
 	agentID(t, a)
 	agentID(t, b)
 	id := idOf(t, ok(t, a, "send", map[string]any{"text": "hi"}))

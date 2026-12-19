@@ -30,7 +30,7 @@ type inboxIn struct {
 	After       string   `json:"after,omitempty"`
 	Before      string   `json:"before,omitempty" jsonschema:"oldest ID from recent/skipped"`
 	Recent      int      `json:"recent,omitempty" jsonschema:"1-50 messages"`
-	Level       string   `json:"level,omitempty" jsonschema:"all|addressed|none (all rooms unless room set)"`
+	Level       string   `json:"level,omitempty" jsonschema:"all|addressed|none (default addressed; all rooms unless room set)"`
 	Peek        bool     `json:"peek,omitempty" jsonschema:"counts + first lines"`
 	Skipped     bool     `json:"skipped,omitempty" jsonschema:"filtered by level"`
 	Fetch       string   `json:"fetch,omitempty" jsonschema:"file SHA384"`

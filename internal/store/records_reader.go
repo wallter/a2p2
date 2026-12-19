@@ -257,7 +257,7 @@ const caughtUp = `SELECT CASE WHEN NOT EXISTS (
   s.contig > coalesce(c.pos, 0) OR s.known > s.contig OR
   (s.author != ? AND NOT EXISTS (
    SELECT 1 FROM room_members m WHERE m.room = s.room AND m.node = s.author AND m.admitted = 1))
- )) THEN coalesce((SELECT level FROM levels WHERE agent = r.agent AND room = ?), 'all')
+ )) THEN coalesce((SELECT level FROM levels WHERE agent = r.agent AND room = ?), (SELECT level FROM levels WHERE agent = r.agent AND room = ''), 'all')
  ELSE '' END
  FROM registrations r WHERE r.agent = ?`
 

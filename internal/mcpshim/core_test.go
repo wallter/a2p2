@@ -62,7 +62,7 @@ func TestToolErrorsAreOneObjectWithACodeAndRetryable(t *testing.T) {
 
 func TestToolResultsDoNotEscapeHTML(t *testing.T) {
 	c := startDaemon(t)
-	a, b := connect(t, c, "alice"), connect(t, c, "bob")
+	a, b := connect(t, c, "alice"), connectAll(t, c, "bob")
 	agentID(t, a)
 	agentID(t, b)
 	text := `a < b && c > d </script>`
@@ -81,7 +81,7 @@ func TestToolResultsDoNotEscapeHTML(t *testing.T) {
 
 func TestInboxWaitIsCappedSaysWhenItEndedEmptyAndACancelledWaitMarksNothing(t *testing.T) {
 	c := startDaemon(t)
-	a, b := connect(t, c, "alice"), connect(t, c, "bob")
+	a, b := connect(t, c, "alice"), connectAll(t, c, "bob")
 	agentID(t, a)
 	agentID(t, b)
 	res, err := b.ListTools(context.Background(), nil)
@@ -161,7 +161,7 @@ func TestToolAnnotationsSayWhatEachToolChanges(t *testing.T) {
 
 func TestThreadReadAfterAMessageReturnsOnlyWhatFollows(t *testing.T) {
 	c := startDaemon(t)
-	a, b := connect(t, c, "alice"), connect(t, c, "bob")
+	a, b := connect(t, c, "alice"), connectAll(t, c, "bob")
 	agentID(t, a)
 	agentID(t, b)
 	root := idOf(t, ok(t, a, "send", map[string]any{"text": "root"}))

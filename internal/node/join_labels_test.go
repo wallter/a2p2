@@ -724,6 +724,9 @@ func TestLegacyRoomLabelledLocalIsShownWithItsIdEverywhere(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.Levels(ctx, ag.ID, "", store.LevelAll); err != nil {
+		t.Fatal(err)
+	}
 	y.register("yan")
 	y.send(room, "yan", "from the other machine")
 	b.mustPull(room, y, PullOpts{})
@@ -804,6 +807,9 @@ func TestARoomLabelledLocalFromElsewhereIsShownOneWayEverywhere(t *testing.T) {
 	}
 	ag, err := s.Register(ctx, "test", "bob", "/work/bob")
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Levels(ctx, ag.ID, "", store.LevelAll); err != nil {
 		t.Fatal(err)
 	}
 	y.register("yan")

@@ -10,6 +10,8 @@ const (
 	LevelAll       = "all"
 	LevelAddressed = "addressed"
 	LevelNone      = "none"
+
+	DefaultLevelRoom = ""
 )
 
 func ValidLevel(l string) bool { return l == LevelAll || l == LevelAddressed || l == LevelNone }
@@ -28,6 +30,9 @@ type LevelPlan struct {
 func (rd *Reader) Level(agent, room string) (string, error) {
 	var l string
 	err := rd.tx.QueryRow(`SELECT level FROM levels WHERE agent = ? AND room = ?`, agent, room).Scan(&l)
+	if errors.Is(err, sql.ErrNoRows) && room != DefaultLevelRoom {
+		err = rd.tx.QueryRow(`SELECT level FROM levels WHERE agent = ? AND room = ''`, agent).Scan(&l)
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return LevelAll, nil
 	}
@@ -67,12 +72,42 @@ func (s *Store) SetLevel(ctx context.Context, agent, room string, plan func(*Rea
 				return err
 			}
 		}
-		if p.Level == LevelAll {
+		var def string
+		err = tx.QueryRow(`SELECT level FROM levels WHERE agent = ? AND room = ''`, agent).Scan(&def)
+		if errors.Is(err, sql.ErrNoRows) {
+			def = LevelAll
+			err = nil
+		}
+		if err != nil {
+			return err
+		}
+		if p.Level == def {
 			_, err = tx.Exec(`DELETE FROM levels WHERE agent = ? AND room = ?`, agent, room)
 			return err
 		}
 		_, err = tx.Exec(`INSERT INTO levels (agent, room, level) VALUES (?,?,?)
 			ON CONFLICT (agent, room) DO UPDATE SET level = excluded.level`, agent, room, p.Level)
+		return err
+	})
+}
+
+func (s *Store) SetDefaultLevel(ctx context.Context, agent, level string) error {
+	if !ValidLevel(level) {
+		return errors.New("store: not a level: " + level)
+	}
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		stateOf(tx).inboxLabel = agent
+		if level == LevelAll {
+			if _, err := tx.Exec(`DELETE FROM levels WHERE agent = ? AND room = ''`, agent); err != nil {
+				return err
+			}
+		} else {
+			if _, err := tx.Exec(`INSERT INTO levels (agent, room, level) VALUES (?,?,?)
+				ON CONFLICT (agent, room) DO UPDATE SET level = excluded.level`, agent, DefaultLevelRoom, level); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(`DELETE FROM levels WHERE agent = ? AND room <> '' AND level = ?`, agent, level)
 		return err
 	})
 }

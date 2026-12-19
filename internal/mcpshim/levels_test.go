@@ -2,6 +2,7 @@ package mcpshim
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -70,5 +71,42 @@ func TestAnAgentControlsItsLevelAndReadsCheaplyThroughTheTools(t *testing.T) {
 	}
 	if out, isErr := call(t, b, "inbox", map[string]any{"level": "some"}); !isErr {
 		t.Fatalf("a level that is not one was accepted: %s", out)
+	}
+}
+
+func TestNewMCPAgentDefaultsToAddressedAndWhoamiExplainsIt(t *testing.T) {
+	c := startDaemon(t)
+	a, b := connect(t, c, "alice"), connect(t, c, "bob")
+	agentID(t, a)
+	bob := agentID(t, b)
+	raw := ok(t, b, "whoami", nil)
+	var who struct {
+		Note  string `json:"note"`
+		Rooms []struct {
+			Room  string `json:"room_label"`
+			Level string `json:"level"`
+		} `json:"rooms"`
+	}
+	if err := json.Unmarshal([]byte(raw), &who); err != nil {
+		t.Fatal(err)
+	}
+	if len(who.Rooms) != 1 || who.Rooms[0].Level != "addressed" {
+		t.Fatalf("new agent default level: %s", raw)
+	}
+	if !strings.Contains(who.Note, `inbox {"level":"all"}`) || !strings.Contains(who.Note, "a2p2 level --as bob all") {
+		t.Fatalf("whoami note missing level hint: %s", raw)
+	}
+	ok(t, a, "send", map[string]any{"text": "room chatter"})
+	direct := ok(t, a, "send", map[string]any{"text": "for bob", "to": []string{bob}})
+	if got := parseLevels(t, ok(t, b, "inbox", nil)); len(got.Messages) != 1 || got.Messages[0].Text != "for bob" {
+		t.Fatalf("default addressed inbox: %+v (direct=%s)", got, direct)
+	}
+	if sk := parseLevels(t, ok(t, b, "inbox", map[string]any{"skipped": true})); len(sk.Messages) != 1 || sk.Messages[0].Text != "room chatter" {
+		t.Fatalf("skipped room chatter: %+v", sk)
+	}
+	ok(t, b, "inbox", map[string]any{"level": "all"})
+	afterAll := ok(t, b, "whoami", nil)
+	if strings.Contains(afterAll, "Rooms at addressed") {
+		t.Fatalf("whoami kept addressed hint after switching to all: %s", afterAll)
 	}
 }

@@ -465,6 +465,11 @@ default.
   level (`--as`; not the person's) and then reads at it, as the MCP `inbox`
   with `level` does: it prints the rooms set, then the messages, and marks
   them seen unless `--peek`. `inbox --levels [--room R]` only prints levels.
+- `level --as LABEL [--room R] [addressed|all|none]` (D165) shows or sets the
+  acting agent's level without reading messages or marking anything seen, using
+  the existing `level` local API call. Newly registered non-person labels start
+  at `addressed` (people stay `all`; existing labels are grandfathered); setting
+  a level without `--room` also updates the agent's default for future rooms.
   It refuses `--level`, `--thread`, message filters and positive values of
   `--wait` or `--limit` with exit 2 before contacting the daemon.
   `history --skipped [--as LABEL]` lists what that agent's

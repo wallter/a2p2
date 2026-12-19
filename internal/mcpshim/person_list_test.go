@@ -34,7 +34,7 @@ func TestSendToThisMachinesPersonSaysItStaysOnTheNeedsYouList(t *testing.T) {
 func TestAReplyToThisMachinesPersonSaysItStaysOnTheForYouList(t *testing.T) {
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
-	b := connect(t, c, "bob")
+	b := connectAll(t, c, "bob")
 
 	agentID(t, b)
 

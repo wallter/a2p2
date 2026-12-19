@@ -13,7 +13,7 @@ import (
 
 func TestInboxFiltersPageAndConfirmOnlyMatches(t *testing.T) {
 	c := startDaemon(t)
-	a := connect(t, c, "lead")
+	a := connectAll(t, c, "lead")
 	agentID(t, a)
 	b, d := newWriter(t, c, "bob"), newWriter(t, c, "dev")
 	wrongSender := d.send(localapi.SendReq{Text: "DONE: other task", AskHandled: true})
@@ -53,7 +53,7 @@ func TestInboxFiltersPageAndConfirmOnlyMatches(t *testing.T) {
 
 func TestInvalidInboxFiltersKeepSeenToken(t *testing.T) {
 	c := startDaemon(t)
-	a := connect(t, c, "lead")
+	a := connectAll(t, c, "lead")
 	agentID(t, a)
 	b := newWriter(t, c, "bob")
 	id := b.send(localapi.SendReq{Text: "hello"})
@@ -99,7 +99,7 @@ func TestOlderDaemonCannotIgnoreInboxFilters(t *testing.T) {
 
 func TestFilteredInboxWaitLeavesOtherMailUnread(t *testing.T) {
 	c := startDaemon(t)
-	a := connect(t, c, "lead")
+	a := connectAll(t, c, "lead")
 	agentID(t, a)
 	b := newWriter(t, c, "bob")
 	id := b.send(localapi.SendReq{Text: "NOTE: progress"})

@@ -569,7 +569,7 @@ func TestPageRendersOneAgentsOppositeLevelsInTwoRoomsFromItsState(t *testing.T) 
 		t.Fatal(err)
 	}
 	for _, use := range []string{"S.st = d.status", "byAgent.get(a.id)", "byAgent.get(l.agent).push",
-		`escapeDisplay(labels.get(l.room) || l.room) + ": " + l.level`, `"; other rooms: all" : "all in every room"`, "rooms().map(r => [r.id, r.label])"} {
+		`escapeDisplay(labels.get(l.room) || l.room) + ": " + l.level`, `"; other rooms: " + def : def + " in every room"`, "rooms().map(r => [r.id, r.label])"} {
 		if !strings.Contains(string(js), use) {
 			t.Fatalf("app.js no longer renders levels with %q: update this test", use)
 		}
@@ -597,31 +597,36 @@ func TestPageRendersOneAgentsOppositeLevelsInTwoRoomsFromItsState(t *testing.T) 
 			return id
 		}
 		var words []string
+		def := store.LevelAll
 		for _, l := range d.Status.Levels {
 			if l.Agent == bob {
+				if l.Room == "" {
+					def = l.Level
+					continue
+				}
 				words = append(words, label(l.Room)+": "+l.Level)
 			}
 		}
 		if len(words) == 0 {
-			return "level all in every room"
+			return "level " + def + " in every room"
 		}
 
 		sort.Strings(words)
-		return "level " + strings.Join(words, ", ") + "; other rooms: all"
+		return "level " + strings.Join(words, ", ") + "; other rooms: " + def
 	}
 	if _, err := e.s.Levels(e.ctx, bob, "local", store.LevelNone); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.s.Levels(e.ctx, bob, "team", store.LevelAddressed); err != nil {
+	if _, err := e.s.Levels(e.ctx, bob, "team", store.LevelAll); err != nil {
 		t.Fatal(err)
 	}
-	if got := render(); got != "level local: none, team: addressed; other rooms: all" {
+	if got := render(); got != "level local: none, team: all; other rooms: addressed" {
 		t.Fatalf("page shows %q", got)
 	}
-	if _, err := e.s.Levels(e.ctx, bob, "local", store.LevelAll); err != nil {
+	if _, err := e.s.Levels(e.ctx, bob, "local", store.LevelAddressed); err != nil {
 		t.Fatal(err)
 	}
-	if got := render(); got != "level team: addressed; other rooms: all" {
+	if got := render(); got != "level team: all; other rooms: addressed" {
 		t.Fatalf("after one change the page shows %q", got)
 	}
 }
@@ -637,7 +642,13 @@ func TestPageShowsAgentLevelsAndThePersonReadsEverything(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := e.state(t)
-	if len(st.Status.Levels) != 1 || st.Status.Levels[0].Agent != bob || st.Status.Levels[0].Level != store.LevelNone {
+	var bobLocal string
+	for _, l := range st.Status.Levels {
+		if l.Agent == bob && l.Room == e.s.LocalRoom() {
+			bobLocal = l.Level
+		}
+	}
+	if bobLocal != store.LevelNone {
 		t.Fatalf("levels on the page: %+v", st.Status.Levels)
 	}
 	if len(st.Unread) != 1 || st.Unread[0].Text != "room-wide" {

@@ -37,6 +37,12 @@ func BenchmarkInboxDirectGap(b *testing.B) {
 func TestWarmInboxSkipsOnlyOtherRecipients(t *testing.T) {
 	e := newSurf(t)
 	sender, reader, other := e.agent("sender"), e.agent("reader"), e.agent("other")
+	if _, err := e.s.Levels(t.Context(), reader, "", store.LevelAll); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.Levels(t.Context(), other, "", store.LevelAll); err != nil {
+		t.Fatal(err)
+	}
 	var middle string
 	for i := range 5 * walkBatch {
 		id := e.send(SendInput{Agent: sender, To: []string{other}, Text: "elsewhere"}).ID

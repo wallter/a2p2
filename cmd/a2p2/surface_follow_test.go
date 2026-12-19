@@ -99,7 +99,7 @@ func TestNewLabelsFirstEmptyInboxSaysEarlierMessagesExist(t *testing.T) {
 		t.Fatalf("empty room: %q %v", out, err)
 	}
 
-	if _, _, err := d.run(t, false, "", "send", "--as", "alice", "--room", "team", "--to", "everyone", "three"); err != nil {
+	if _, _, err := d.run(t, false, "", "send", "--as", "alice", "--room", "team", "--to", "everyone", "@everyone three"); err != nil {
 		t.Fatal(err)
 	}
 	if out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--room", "team"); err != nil || strings.Contains(out, "new here") {

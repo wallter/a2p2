@@ -133,7 +133,7 @@ left out of the list (section 10.7).
           ]
         },
         "level": {
-          "description": "all|addressed|none (all rooms unless room set)",
+          "description": "all|addressed|none (default addressed; all rooms unless room set)",
           "type": "string"
         },
         "limit": {

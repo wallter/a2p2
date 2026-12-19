@@ -219,6 +219,7 @@ func TestWhoamiOnAnOlderDaemonRefusesToRestart(t *testing.T) {
 
 func TestQuietInboxSkipsStatusAndKeepsConfirmation(t *testing.T) {
 	direct, home := startDaemonHome(t)
+	setLevelAll(t, direct, "test", "reader")
 	c, rec := record(t, daemon.SockPath(home))
 	reader := connect(t, c, "reader")
 	first := ok(t, reader, "inbox", nil)
@@ -279,6 +280,7 @@ func TestQuietInboxSkipsStatusAndKeepsConfirmation(t *testing.T) {
 
 func TestImmediateConfirmationReturnsNextPageInOneCall(t *testing.T) {
 	direct, home := startDaemonHome(t)
+	setLevelAll(t, direct, "test", "reader")
 	c, rec := record(t, daemon.SockPath(home))
 	reader := connect(t, c, "reader")
 	agentID(t, reader)
@@ -325,6 +327,7 @@ func TestNextPageFallbackAndRetry(t *testing.T) {
 				}
 				return status, b
 			})
+			setLevelAll(t, direct, "test", "reader")
 			reader := connect(t, c, "reader")
 			agentID(t, reader)
 			writer := newWriter(t, direct, "writer")
@@ -500,7 +503,7 @@ func TestWorkerReusesOnlyCompleteReadinessIDs(t *testing.T) {
 
 func TestOversizedNextPageKeepsPreviousConfirmation(t *testing.T) {
 	c := startDaemon(t)
-	reader := connect(t, c, "reader")
+	reader := connectAll(t, c, "reader")
 	agentID(t, reader)
 	writer := newWriter(t, c, "writer")
 	writer.send(localapi.SendReq{Text: "first"})
@@ -537,7 +540,7 @@ func TestOversizedNextPageKeepsPreviousConfirmation(t *testing.T) {
 
 func TestInboxReportsConfirmationBeforeARefusedRead(t *testing.T) {
 	c := startDaemon(t)
-	reader := connect(t, c, "reader")
+	reader := connectAll(t, c, "reader")
 	agentID(t, reader)
 	writer := newWriter(t, c, "writer")
 	for _, args := range []map[string]any{
@@ -568,6 +571,7 @@ func TestInboxReportsConfirmationBeforeARefusedRead(t *testing.T) {
 
 func TestMalformedInboxSelectorsPreservePageAndLevel(t *testing.T) {
 	direct, home := startDaemonHome(t)
+	setLevelAll(t, direct, "test", "reader")
 	c, rec := record(t, daemon.SockPath(home))
 	reader := connect(t, c, "reader")
 	agentID(t, reader)

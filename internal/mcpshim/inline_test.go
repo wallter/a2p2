@@ -38,6 +38,7 @@ func readCapped(t *testing.T, cs *mcp.ClientSession, args map[string]any) (cappe
 func claudeSession(t *testing.T, c *localapi.Client, label, limit string) *mcp.ClientSession {
 	t.Helper()
 	t.Setenv(envClaudeLimit, limit)
+	setLevelAll(t, c, harnessClaude, label)
 	cs := connectAs(t, c, harnessClaude, label)
 	agentID(t, cs)
 	return cs
@@ -379,6 +380,7 @@ func TestAnotherHarnessKeepsTodaysSizesWhateverTheClaudeCodeLimit(t *testing.T) 
 			cl := startDaemon(t)
 			bob := newWriter(t, cl, "bob")
 			t.Setenv(envClaudeLimit, "2000")
+			setLevelAll(t, cl, h, "alice")
 			a := connectAs(t, cl, h, "alice")
 			agentID(t, a)
 			for i := 0; i < 80; i++ {

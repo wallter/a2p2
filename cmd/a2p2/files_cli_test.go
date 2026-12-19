@@ -172,6 +172,8 @@ func (d *daemonForCLI) run(t *testing.T, atTerminal bool, answers string, name s
 		err = replyCmd(c, args)
 	case "seen":
 		err = seenCmd(c, args)
+	case "level":
+		err = levelCmd(c, args)
 	case "history":
 		err = history(c, args)
 	case "search":

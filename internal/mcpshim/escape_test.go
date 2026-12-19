@@ -9,7 +9,7 @@ import (
 
 func TestToolResultsEscapeWhatHidesTextAndKeepHonestText(t *testing.T) {
 	c := startDaemon(t)
-	a, b := connect(t, c, "alice"), connect(t, c, "bob")
+	a, b := connect(t, c, "alice"), connectAll(t, c, "bob")
 	agentID(t, a)
 	agentID(t, b)
 	text := "LGTM\U000E0072\U000E006D \x1b[2K\u202eok\nline two ❤\ufe0f تیم\u200cما"
