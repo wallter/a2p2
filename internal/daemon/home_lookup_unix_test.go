@@ -3,6 +3,7 @@
 package daemon
 
 import (
+	"github.com/wallter/a2p2/internal/surfacetest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -17,7 +18,7 @@ func TestTheHomeCheckAsksForTheUsersGroupOnlyWhenADirectoryNeedsIt(t *testing.T)
 	asked := 0
 	privateGroup = func() bool { asked++; return false }
 
-	parent, err := os.MkdirTemp(sockTemp(), "a2p2g")
+	parent, err := os.MkdirTemp(surfacetest.SockTemp(), "a2p2g")
 	if err != nil {
 		t.Fatal(err)
 	}

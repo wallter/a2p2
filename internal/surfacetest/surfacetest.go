@@ -85,15 +85,7 @@ func start(t *testing.T, seed byte, admin **Machine) *Machine {
 	if x.S, err = node.OpenSurface(ctx, m, rooms, opts); err != nil {
 		t.Fatal(err)
 	}
-	tmp := "/tmp"
-	if runtime.GOOS == "windows" {
-		tmp = os.TempDir()
-	}
-	dir, err := os.MkdirTemp(tmp, "a2p2")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	dir := TempDir(t, "a2p2")
 	l, err := net.Listen("unix", filepath.Join(dir, "s"))
 	if err != nil {
 		t.Fatal(err)
@@ -103,6 +95,23 @@ func start(t *testing.T, seed byte, admin **Machine) *Machine {
 	t.Cleanup(func() { srv.Close() })
 	x.C = localapi.NewClient(filepath.Join(dir, "s"))
 	return x
+}
+
+func SockTemp() string {
+	if runtime.GOOS == "windows" {
+		return os.TempDir()
+	}
+	return "/tmp"
+}
+
+func TempDir(t testing.TB, prefix string) string {
+	t.Helper()
+	dir, err := os.MkdirTemp(SockTemp(), prefix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	return dir
 }
 
 func NewPair(t *testing.T) *Pair {

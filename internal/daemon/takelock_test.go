@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 func TestWaitingDaemonTakesOverWhenTheOtherEnds(t *testing.T) {
@@ -155,7 +156,7 @@ func TestWaitingDaemonToldToEndTakesNoFreeLock(t *testing.T) {
 }
 
 func TestConnectReportsUnsupportedSchemaFromChild(t *testing.T) {
-	home, err := os.MkdirTemp(sockTemp(), "a2p2")
+	home, err := os.MkdirTemp(surfacetest.SockTemp(), "a2p2")
 	if err != nil {
 		t.Fatal(err)
 	}

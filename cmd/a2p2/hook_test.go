@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -16,6 +15,7 @@ import (
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 func hookInput(t *testing.T, prompt string) *os.File {
@@ -36,15 +36,7 @@ func hookInput(t *testing.T, prompt string) *os.File {
 
 func hookHome(t *testing.T) string {
 	t.Helper()
-	base := "/tmp"
-	if runtime.GOOS == "windows" {
-		base = os.TempDir()
-	}
-	dir, err := os.MkdirTemp(base, "a2p2")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	dir := surfacetest.TempDir(t, "a2p2")
 	home := filepath.Join(dir, "h")
 	if err := daemon.PrepareHome(home); err != nil {
 		t.Fatal(err)

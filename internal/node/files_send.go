@@ -97,18 +97,7 @@ func noSpaceErr(err error) error {
 }
 
 func sizeWords(n int64) string {
-	units := []string{"KiB", "MiB", "GiB"}
-	if n < 1024 {
-		return strconv.FormatInt(n, 10) + " bytes"
-	}
-	v, u := float64(n)/1024, 0
-	for v >= 1024 && u < len(units)-1 {
-		v, u = v/1024, u+1
-	}
-	if v == float64(int64(v)) {
-		return fmt.Sprintf("%d %s", int64(v), units[u])
-	}
-	return fmt.Sprintf("%.1f %s", v, units[u])
+	return display.FormatBytes(n)
 }
 
 func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, error) {

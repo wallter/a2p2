@@ -32,7 +32,7 @@ func newFilesMachine(t *testing.T) *filesMachine {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	key := derive(append([]byte{7}, make([]byte, 31)...))
+	key := core.DeriveKey(append([]byte{7}, make([]byte, 31)...))
 	mach := node.NewMachine(st, key, node.MachineOpts{})
 	rooms, err := node.OpenRooms(ctx, mach)
 	if err != nil {

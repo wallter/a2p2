@@ -17,14 +17,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 func TestMain(m *testing.M) {
 
-	home, err := os.MkdirTemp(sockTemp(), "a2p2t")
+	home, err := os.MkdirTemp(surfacetest.SockTemp(), "a2p2t")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -371,7 +373,7 @@ func hookEnv(t *testing.T) (c *localapi.Client, send func(), unread func() int) 
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	m := node.NewMachine(st, derive(make([]byte, 32)), node.MachineOpts{})
+	m := node.NewMachine(st, core.DeriveKey(make([]byte, 32)), node.MachineOpts{})
 	rooms, err := node.OpenRooms(ctx, m)
 	if err != nil {
 		t.Fatal(err)
@@ -381,7 +383,7 @@ func hookEnv(t *testing.T) (c *localapi.Client, send func(), unread func() int) 
 		t.Fatal(err)
 	}
 	hookNode = m.ID
-	dir, _ := os.MkdirTemp(sockTemp(), "a2p2")
+	dir, _ := os.MkdirTemp(surfacetest.SockTemp(), "a2p2")
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	sock := filepath.Join(dir, "s")
 	ln, err := net.Listen("unix", sock)

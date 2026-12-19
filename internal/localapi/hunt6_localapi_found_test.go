@@ -15,7 +15,7 @@ func TestInboxSaysHowManyStreamsAreStillFetching(t *testing.T) {
 	seedA := append([]byte{1}, make([]byte, 31)...)
 	seedB := append([]byte{2}, make([]byte, 31)...)
 	a, b := newPairSeeds(t, seedA, seedB)
-	keyB := derive(seedB)
+	keyB := core.DeriveKey(seedB)
 	ctx := context.Background()
 
 	room := call[Room](t, a.c, "room/create", RoomReq{Room: "team"})

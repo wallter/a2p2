@@ -24,6 +24,7 @@ import (
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 func TestMain(m *testing.M) {
@@ -32,11 +33,7 @@ func TestMain(m *testing.M) {
 		return
 	}
 
-	base := "/tmp"
-	if runtime.GOOS == "windows" {
-		base = os.TempDir()
-	}
-	home, err := os.MkdirTemp(base, "a2p2t")
+	home, err := os.MkdirTemp(surfacetest.SockTemp(), "a2p2t")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

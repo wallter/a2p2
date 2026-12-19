@@ -15,6 +15,7 @@ import (
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 func wholeDaemon(t *testing.T) *daemonForCLI {
@@ -37,7 +38,7 @@ func wholeDaemon(t *testing.T) *daemonForCLI {
 
 func wholeDaemonListening(t *testing.T, addr string, listen func(string) (net.Listener, error)) *daemonForCLI {
 	t.Helper()
-	dir, err := os.MkdirTemp("/tmp", "a2p2")
+	dir, err := os.MkdirTemp(surfacetest.SockTemp(), "a2p2")
 	if err != nil {
 		t.Fatal(err)
 	}

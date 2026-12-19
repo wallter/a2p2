@@ -237,7 +237,7 @@ func TestTraceDialogShowsOnlyConflictsAtTheMessagePosition(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	key := derive(append([]byte{e.seed}, make([]byte, 31)...))
+	key := core.DeriveKey(append([]byte{e.seed}, make([]byte, 31)...))
 	keys := core.KeySet{}
 	keys.Add(key.Public())
 

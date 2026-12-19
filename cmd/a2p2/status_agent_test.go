@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -17,6 +16,7 @@ import (
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 func TestStatusAgentShowsWaitAndUnreadWithoutActingAsTheAgent(t *testing.T) {
@@ -324,15 +324,7 @@ func TestAgentStatusNeverStartsADaemon(t *testing.T) {
 		t.Fatal("unexpected startup")
 		return nil, nil
 	}
-	base := "/tmp"
-	if runtime.GOOS == "windows" {
-		base = os.TempDir()
-	}
-	dir, err := os.MkdirTemp(base, "a2p2")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	dir := surfacetest.TempDir(t, "a2p2")
 	home := filepath.Join(dir, "absent")
 	d := &daemonForCLI{home: home}
 	check := func() {

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 func TestStopWaitsForTheDaemonToExitAndSaysWhenItDidNot(t *testing.T) {
@@ -72,7 +73,7 @@ func stopLine(t *testing.T) (string, string, error) {
 }
 
 func TestStopReachesADaemonWhoseSocketOpensAMomentLater(t *testing.T) {
-	dir, err := os.MkdirTemp("/tmp", "a2p2")
+	dir, err := os.MkdirTemp(surfacetest.SockTemp(), "a2p2")
 	if err != nil {
 		t.Fatal(err)
 	}

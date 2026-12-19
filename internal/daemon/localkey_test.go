@@ -9,11 +9,12 @@ import (
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 func runKeyed(t *testing.T) (string, func()) {
 	t.Helper()
-	home, err := os.MkdirTemp(sockTemp(), "a2p2")
+	home, err := os.MkdirTemp(surfacetest.SockTemp(), "a2p2")
 	if err != nil {
 		t.Fatal(err)
 	}

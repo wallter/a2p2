@@ -19,6 +19,7 @@ import (
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 type recorder struct {
@@ -29,7 +30,7 @@ type recorder struct {
 
 func record(t *testing.T, real string) (*localapi.Client, *recorder) {
 	t.Helper()
-	dir, err := os.MkdirTemp(sockTemp(), "a2p2")
+	dir, err := os.MkdirTemp(surfacetest.SockTemp(), "a2p2")
 	if err != nil {
 		t.Fatal(err)
 	}

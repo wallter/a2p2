@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
@@ -222,7 +223,7 @@ func TestWaitMarksNothingSeen(t *testing.T) {
 func (d *daemonForCLI) restartDaemon(t *testing.T) {
 	t.Helper()
 	d.stopLocalAPI(t)
-	m := node.NewMachine(d.st, derive(append([]byte{5}, make([]byte, 31)...)), node.MachineOpts{})
+	m := node.NewMachine(d.st, core.DeriveKey(append([]byte{5}, make([]byte, 31)...)), node.MachineOpts{})
 	rooms, err := node.OpenRooms(t.Context(), m)
 	if err != nil {
 		t.Fatal(err)

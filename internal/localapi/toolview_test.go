@@ -66,7 +66,7 @@ func longestName() string {
 }
 
 func TestAnEntryAtItsLargestBesidesItsTextFitsTheCeiling(t *testing.T) {
-	key := derive(make([]byte, 32))
+	key := core.DeriveKey(make([]byte, 32))
 	full := key.NodeID()
 	label := strings.Repeat("a", core.MaxLabel)
 	if !core.ValidLabel(label) {

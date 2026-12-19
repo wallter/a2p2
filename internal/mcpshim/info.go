@@ -184,18 +184,11 @@ const (
 	maxListed      = 64
 )
 
-func short(n string) string {
-	if len(n) > 8 {
-		return n[:8]
-	}
-	return n
-}
-
 func machineID(n string, shared bool) string {
 	if shared {
 		return n
 	}
-	return short(n)
+	return core.ShortNode(n)
 }
 
 func machineName(n, name string, names map[string]map[string]bool, shared bool) string {

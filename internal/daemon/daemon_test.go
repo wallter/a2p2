@@ -25,6 +25,7 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/peer"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/surfacetest"
 	_ "modernc.org/sqlite"
 )
 
@@ -134,7 +135,7 @@ func newMachineWith(t *testing.T, name string, prepare func(home string)) *machi
 
 func newMachineOpts(t *testing.T, name string, prepare func(home string), realBind bool) *machine {
 	t.Helper()
-	home, err := os.MkdirTemp(sockTemp(), "a2p2")
+	home, err := os.MkdirTemp(surfacetest.SockTemp(), "a2p2")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -508,7 +509,7 @@ PRAGMA user_version = 1;`)
 func TestAHomeWithAnOldDatabaseIsRefusedAtTheStartAndLeftAsItWas(t *testing.T) {
 	for name, withKey := range map[string]bool{"database only": false, "database and a version 3 key": true} {
 		t.Run(name, func(t *testing.T) {
-			home, err := os.MkdirTemp(sockTemp(), "a2p2")
+			home, err := os.MkdirTemp(surfacetest.SockTemp(), "a2p2")
 			if err != nil {
 				t.Fatal(err)
 			}

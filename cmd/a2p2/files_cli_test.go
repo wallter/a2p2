@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -19,9 +18,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 type daemonForCLI struct {
@@ -68,7 +69,7 @@ func newDaemonForCLISurface(t *testing.T, wrap func(http.Handler) http.Handler, 
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	m := node.NewMachine(st, derive(append([]byte{5}, make([]byte, 31)...)), node.MachineOpts{Now: func() time.Time { return time.Now().Add(-time.Duration(cliClockBehind.Load())) }})
+	m := node.NewMachine(st, core.DeriveKey(append([]byte{5}, make([]byte, 31)...)), node.MachineOpts{Now: func() time.Time { return time.Now().Add(-time.Duration(cliClockBehind.Load())) }})
 	rooms, err := node.OpenRooms(ctx, m)
 	if err != nil {
 		t.Fatal(err)
@@ -84,15 +85,7 @@ func newDaemonForCLISurface(t *testing.T, wrap func(http.Handler) http.Handler, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	base := "/tmp"
-	if runtime.GOOS == "windows" {
-		base = os.TempDir()
-	}
-	dir, err := os.MkdirTemp(base, "a2p2")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	dir := surfacetest.TempDir(t, "a2p2")
 	l, err := net.Listen("unix", filepath.Join(dir, "s"))
 	if err != nil {
 		t.Fatal(err)

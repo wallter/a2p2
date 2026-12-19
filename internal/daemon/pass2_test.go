@@ -12,6 +12,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 func freePort(t *testing.T) string {
@@ -111,7 +112,7 @@ func TestThePageListensOnlyOnALiteralLoopbackAddress(t *testing.T) {
 
 	addr := freePort(t)
 	_, port, _ := net.SplitHostPort(addr)
-	home, err := os.MkdirTemp(sockTemp(), "a2p2")
+	home, err := os.MkdirTemp(surfacetest.SockTemp(), "a2p2")
 	if err != nil {
 		t.Fatal(err)
 	}

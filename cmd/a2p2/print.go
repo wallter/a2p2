@@ -168,22 +168,11 @@ func escapeAll(ss []string, sep string) string {
 }
 
 func short(s string) string {
-	if len(s) > 8 {
-		s = s[:8]
-	}
-	return display.EscapeDisplay(s)
+	return display.EscapeDisplay(core.ShortNode(s))
 }
 
 func sizeText(n int64) string {
-	units := []string{"KiB", "MiB", "GiB"}
-	if n < 1024 {
-		return fmt.Sprintf("%d bytes", n)
-	}
-	v, u := float64(n)/1024, 0
-	for v >= 1024 && u < len(units)-1 {
-		v, u = v/1024, u+1
-	}
-	return fmt.Sprintf("%.1f %s (%d bytes)", v, units[u], n)
+	return display.FormatBytesDetailed(n)
 }
 
 func compactAge(t string) string {

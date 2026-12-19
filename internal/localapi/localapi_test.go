@@ -70,7 +70,7 @@ func newPairSeeds(t testing.TB, seedA, seedB []byte) (*machine, *machine) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { st.Close() })
-		key := derive(keySeed)
+		key := core.DeriveKey(keySeed)
 		mach := node.NewMachine(st, key, node.MachineOpts{Now: func() time.Time { return time.Now().Add(time.Duration(m.skew.Load())) }})
 		m.st = st
 		m.id = mach.ID
@@ -324,7 +324,7 @@ func TestConfirmBeforeCatchingUpAnswersNotCaughtUpAndSignsOnlyWithTheOverride(t 
 		t.Fatalf("admitting b: %+v", cf)
 	}
 
-	mach := node.NewMachine(a.st, derive(append([]byte{1}, make([]byte, 31)...)), node.MachineOpts{})
+	mach := node.NewMachine(a.st, core.DeriveKey(append([]byte{1}, make([]byte, 31)...)), node.MachineOpts{})
 	rooms, err := node.OpenRooms(ctx, mach)
 	if err != nil {
 		t.Fatal(err)

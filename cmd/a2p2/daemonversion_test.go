@@ -17,6 +17,7 @@ import (
 	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 func TestDaemonVersionNoteSaysOlderNewerOrDifferent(t *testing.T) {
@@ -140,15 +141,7 @@ func TestVersionNeverStartsADaemon(t *testing.T) {
 		return nil, nil
 	}
 	t.Cleanup(func() { connectDaemon = daemon.Connect })
-	base := "/tmp"
-	if runtime.GOOS == "windows" {
-		base = os.TempDir()
-	}
-	dir, err := os.MkdirTemp(base, "a2p2")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	dir := surfacetest.TempDir(t, "a2p2")
 	home := dir + "/missing"
 	for _, tc := range []struct {
 		args []string

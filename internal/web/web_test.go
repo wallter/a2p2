@@ -84,7 +84,7 @@ func openOn(t testing.TB, st *store.Store, seed byte, peer *env) *env {
 func surfaceEnv(t testing.TB, st *store.Store, seed byte, peer *env) *env {
 	t.Helper()
 	ctx := context.Background()
-	k := derive(append([]byte{seed}, make([]byte, 31)...))
+	k := core.DeriveKey(append([]byte{seed}, make([]byte, 31)...))
 	m := node.NewMachine(st, k, node.MachineOpts{})
 	rooms, err := node.OpenRooms(ctx, m)
 	if err != nil {
@@ -122,7 +122,7 @@ func fileSurface(t *testing.T, opts node.MachineOpts) (*env, string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	m := node.NewMachine(st, derive(append([]byte{9}, make([]byte, 31)...)), opts)
+	m := node.NewMachine(st, core.DeriveKey(append([]byte{9}, make([]byte, 31)...)), opts)
 	rooms, err := node.OpenRooms(ctx, m)
 	if err != nil {
 		t.Fatal(err)

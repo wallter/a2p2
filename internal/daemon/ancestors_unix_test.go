@@ -3,6 +3,7 @@
 package daemon
 
 import (
+	"github.com/wallter/a2p2/internal/surfacetest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -164,7 +165,7 @@ func TestAHomeReachedThroughALinkIntoASharedDirectoryIsRefused(t *testing.T) {
 
 func reachableTemp(t *testing.T) string {
 	t.Helper()
-	dir, err := os.MkdirTemp(sockTemp(), "a2p2r")
+	dir, err := os.MkdirTemp(surfacetest.SockTemp(), "a2p2r")
 	if err != nil {
 		t.Fatal(err)
 	}

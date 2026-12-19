@@ -15,6 +15,7 @@ import (
 	"testing"
 	"unicode"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
@@ -58,7 +59,7 @@ func openWithRooms(t *testing.T) (*env, *node.Rooms) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	m := node.NewMachine(st, derive(append([]byte{1}, make([]byte, 31)...)), node.MachineOpts{})
+	m := node.NewMachine(st, core.DeriveKey(append([]byte{1}, make([]byte, 31)...)), node.MachineOpts{})
 	rooms, err := node.OpenRooms(ctx, m)
 	if err != nil {
 		t.Fatal(err)

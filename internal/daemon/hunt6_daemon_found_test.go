@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"github.com/wallter/a2p2/internal/surfacetest"
 	"net"
 	"os"
 	"sync"
@@ -10,7 +11,7 @@ import (
 )
 
 func TestStopDuringTheFirstStart(t *testing.T) {
-	home, err := os.MkdirTemp(sockTemp(), "a2p2")
+	home, err := os.MkdirTemp(surfacetest.SockTemp(), "a2p2")
 	if err != nil {
 		t.Fatal(err)
 	}

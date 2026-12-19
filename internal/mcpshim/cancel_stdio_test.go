@@ -20,6 +20,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 type wire struct {
@@ -68,7 +69,7 @@ func (w *wire) answered(from int) bool {
 
 func gatedHome(t *testing.T, home string) (gated string, held <-chan struct{}, release chan struct{}) {
 	t.Helper()
-	gated, err := os.MkdirTemp(sockTemp(), "a2p2")
+	gated, err := os.MkdirTemp(surfacetest.SockTemp(), "a2p2")
 	if err != nil {
 		t.Fatal(err)
 	}

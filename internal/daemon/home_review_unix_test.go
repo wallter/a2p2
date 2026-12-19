@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 type fakeDir struct {
@@ -134,7 +135,7 @@ func TestAnExistingHomeUnderAGroupWritableDirectoryStillStarts(t *testing.T) {
 	call[localapi.SendResp](m, "send", localapi.SendReq{Agent: m.agent("ann"), Room: room, Text: "written before the upgrade"})
 	m.stop()
 
-	parent, err := os.MkdirTemp(sockTemp(), "a2p2g")
+	parent, err := os.MkdirTemp(surfacetest.SockTemp(), "a2p2g")
 	if err != nil {
 		t.Fatal(err)
 	}

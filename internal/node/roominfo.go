@@ -552,9 +552,4 @@ func Fingerprint(node string) string {
 	return b.String()
 }
 
-func short(node string) string {
-	if len(node) > 8 {
-		return node[:8]
-	}
-	return node
-}
+func short(node string) string { return core.ShortNode(node) }
