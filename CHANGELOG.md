@@ -15,10 +15,9 @@ with `a2p2 level` to inspect or change levels without reading mail), native CLI
 `reply`, `seen`, burst-settling `wait --watch --json --settle`, multi-room
 `wait`/`inbox` selection and CLI `inbox --max-bytes`, faster network-change and
 sleep/wake recovery, refused-certificate diagnosis, and Web Console workflow
-upgrades. The wire version stays at 3 and the database schema stays at 27, so
-upgrading from v0.9.0 requires no migration and keeps full rollback compatibility
-with v0.9.0; restart the running daemon (`a2p2 stop`) after upgrading so new
-local API features take effect.
+upgrades. The wire version stays at 3 and the database schema is unchanged
+(27); downgrading to v0.9.0 is not tested. Restart the running daemon
+(`a2p2 stop`) after upgrading so new local API features take effect.
 
 ### Added
 
@@ -35,7 +34,7 @@ local API features take effect.
 - **Native `a2p2 reply` CLI command (D162).** Replies in-thread from the CLI
   with the same recipient expansion, handled-report behaviour, text checks, and
   recipient warnings as `a2p2 send` and MCP `reply`.
-- **Receipt-free peeking and `a2p2 seen` CLI confirmation (D161).** `a2p2 seen
+- **Peek, then confirm: `a2p2 seen` (D161).** `a2p2 seen
   --as LABEL KEY@VERSION...` confirms exact entries shown by `a2p2 inbox --peek`
   or `a2p2 wait --print`, with `key`/`version` printed on stderr and in `--json`.
 - **Burst-settling `wait` and Claude Code Monitor listener (D160).** Added
