@@ -17,17 +17,15 @@ func (d *wakeDelivery) verified(ctx context.Context) error {
 	if !d.watching {
 		return d.guard.check(ctx)
 	}
-	bound, cancel := context.WithTimeout(ctx, waitRetryFor)
-	defer cancel()
+	var down outage
 	for {
-		err := d.guard.check(bound)
-		if err == nil || errors.Is(err, errDaemonUpgraded) || bound.Err() != nil {
-			return err
+		err := d.guard.check(ctx)
+		if err == nil {
+			down.recovered()
+			return nil
 		}
-		select {
-		case <-bound.Done():
+		if errors.Is(err, errDaemonUpgraded) || ctx.Err() != nil || !down.pause(ctx, err) {
 			return err
-		case <-time.After(waitRetry):
 		}
 	}
 }

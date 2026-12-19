@@ -1,0 +1,45 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"time"
+)
+
+type outage struct {
+	down    bool
+	retries int
+}
+
+func (o *outage) pause(ctx context.Context, cause error) bool {
+	if !o.down {
+		o.down = true
+		fmt.Fprintf(os.Stderr, "a2p2: the daemon is not answering (%s); retrying until it is back\n", errorText(cause))
+	}
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(outageDelay(o.retries)):
+		o.retries++
+		return true
+	}
+}
+
+func (o *outage) recovered() {
+	if o.down {
+		fmt.Fprintln(os.Stderr, "a2p2: the daemon is back")
+	}
+	*o = outage{}
+}
+
+func outageDelay(retries int) time.Duration {
+	d := waitRetry
+	for range retries {
+		if d >= waitRetryCap {
+			break
+		}
+		d *= 2
+	}
+	return min(d, waitRetryCap)
+}

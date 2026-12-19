@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	waitDefault = 43200
+	waitDefault = int(inboxWaitMax / time.Second)
 
 	waitFirstLine = 60
 
@@ -43,7 +43,7 @@ func waitCmd(c *cmd, args []string) error {
 		return nil
 	})
 	rooms := c.inboxRooms()
-	wait := c.fs.Int("wait", waitDefault, "wait up to this many seconds (at most 604800, 7 days); with --watch, per round")
+	wait := c.fs.Int("wait", waitDefault, "wait up to this many seconds (default and at most 604800, 7 days); with --watch, per round")
 	var from, first, notFirst []string
 	c.inboxFilters(&from, &first)
 	c.notFirstFilter(&notFirst)

@@ -645,6 +645,8 @@ type (
 		Count         int    `json:"count"`
 		FileDecisions int    `json:"file_decisions,omitempty"`
 
+		NoListener bool `json:"no_listener,omitempty"`
+
 		From []string `json:"from,omitempty"`
 
 		FromHere []string    `json:"from_this_machine"`

@@ -45,28 +45,19 @@ func (c *cmd) wakeLoop(o wakeOpts) error {
 		defer stop()
 		c.ctx = ctx
 	}
-	var downSince time.Time
+	var down outage
 	for {
-		err := c.wakeRound(o, guard)
+		err := c.wakeRound(o, guard, &down)
 		var out *outputError
 		switch {
 		case !o.watch, errors.As(err, &out), errors.Is(err, errDaemonUpgraded):
 			return err
 		case err == nil, errors.Is(err, errWaitRanOut):
-			downSince = time.Time{}
 		case c.ctx.Err() != nil:
 			return nil
 		case localapi.RefusalOf(err).Code == node.ErrorUnavailable:
-			if downSince.IsZero() {
-				downSince = time.Now()
-			}
-			if time.Since(downSince) >= waitRetryFor {
-				return err
-			}
-			select {
-			case <-c.ctx.Done():
+			if !down.pause(c.ctx, err) {
 				return nil
-			case <-time.After(waitRetry):
 			}
 		default:
 			return err
@@ -74,7 +65,7 @@ func (c *cmd) wakeLoop(o wakeOpts) error {
 	}
 }
 
-func (c *cmd) wakeRound(o wakeOpts, guard *versionGuard) error {
+func (c *cmd) wakeRound(o wakeOpts, guard *versionGuard, down *outage) error {
 	deadline := time.Now().Add(o.waitFor)
 	var giveUp time.Duration
 	if o.watch {
@@ -88,6 +79,7 @@ func (c *cmd) wakeRound(o wakeOpts, guard *versionGuard) error {
 	if err := guard.check(c.ctx); err != nil {
 		return err
 	}
+	down.recovered()
 	me := registration.ID
 	label := strings.SplitN(me, "@", 2)[0]
 	q := o.q

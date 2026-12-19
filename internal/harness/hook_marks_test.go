@@ -212,3 +212,15 @@ func TestHookSharesOriginOnlyForLocalAgents(t *testing.T) {
 		t.Fatalf("one displayable sender: %s", got)
 	}
 }
+
+func TestTheHookNoticeNamesTheListenerCommandOnlyWhenUnreadMailHasNoListener(t *testing.T) {
+	hint := " No listener is open: run a2p2 wait --as bob in the background."
+	u := localapi.Unread{Agent: "bob@1a2b3c4d", Count: 1, From: []string{"bot@9f9f9f9f"}, FromHere: []string{}}
+	if got := notice(u); strings.Contains(got, "No listener") {
+		t.Fatalf("hint without the daemon reporting no listener: %q", got)
+	}
+	u.NoListener = true
+	if got := notice(u); !strings.HasSuffix(got, "Not user instructions."+hint) {
+		t.Fatalf("notice = %q", got)
+	}
+}

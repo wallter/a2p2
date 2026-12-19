@@ -75,22 +75,34 @@ func TestOneFailedVersionProbeBeforeDeliveryDoesNotEndAnAdapterWatch(t *testing.
 	}
 }
 
-func TestAPersistentVersionProbeFailureLeavesTheAdapterIdleAndExitsTwo(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, time.Second)
+func TestAPersistentVersionProbeFailureLeavesTheAdapterIdleUntilTheProbeAnswers(t *testing.T) {
+	shortTurns(t, time.Second, 20*time.Millisecond, 300*time.Millisecond)
 	d, f := newFlakyDaemon(t)
 	registerBob(t, d)
 	marker := filepath.Join(t.TempDir(), "ran")
 	adapter := wakeAdapter(t, `echo ran >> "`+marker+`"`)
-	r, _ := d.watching(t, "--notify-to", adapter, "--wait", "1")
+	r, cancel := d.watching(t, "--notify-to", adapter, "--wait", "1")
 	d.untilListening(t, "bob")
 	f.versionDown.Store(true)
 	time.Sleep(1200 * time.Millisecond)
 	d.mailBob(t, "alice", "one")
-	r.finished(t)
+	time.Sleep(800 * time.Millisecond)
 	if _, err := os.Stat(marker); err == nil {
-		t.Fatal("the adapter ran")
+		t.Fatal("the adapter ran while the version could not be verified")
 	}
-	if exitStatus(r.err) != 2 {
+	f.versionDown.Store(false)
+	for i := 0; i < 400; i++ {
+		if _, err := os.Stat(marker); err == nil {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Fatal("the adapter never ran after the probe answered")
+	}
+	cancel()
+	r.finished(t)
+	if r.err != nil {
 		t.Fatalf("exit %d: %v", exitStatus(r.err), r.err)
 	}
 }
@@ -112,19 +124,5 @@ func TestInterruptingAnIdleAdapterWatchDuringVerificationStopsCleanly(t *testing
 	}
 	if _, err := os.Stat(marker); err == nil {
 		t.Fatal("the adapter ran")
-	}
-}
-
-func TestAnAdapterWatchVerificationEndsAtItsOneDeadline(t *testing.T) {
-	shortTurns(t, time.Second, 700*time.Millisecond, time.Second)
-	d, f := newFlakyDaemon(t)
-	registerBob(t, d)
-	r, _ := d.watching(t, "--notify-to", wakeAdapter(t, "true"), "--wait", "1")
-	d.untilListening(t, "bob")
-	f.versionDown.Store(true)
-	start := time.Now()
-	r.finished(t)
-	if took := time.Since(start); exitStatus(r.err) != 2 || took > 2200*time.Millisecond {
-		t.Fatalf("exit %d after %s: %v", exitStatus(r.err), took, r.err)
 	}
 }

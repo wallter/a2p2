@@ -23,6 +23,7 @@ var (
 	waitRetry    = 2 * time.Second
 	registerTry  = 5 * time.Second
 	waitRetryFor = 2 * time.Minute
+	waitRetryCap = 30 * time.Second
 )
 
 func inboxWait(sec int) (time.Duration, error) {

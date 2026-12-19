@@ -105,7 +105,11 @@ func notice(u localapi.Unread) string {
 	if yours {
 		whose = "Only messages marked (" + node.MarkThisPerson + ") use the local user's label."
 	}
-	return "[a2p2] " + strings.Join(parts, " and ") + ". Check inbox. " + whose
+	text := "[a2p2] " + strings.Join(parts, " and ") + ". Check inbox. " + whose
+	if label, _, _ := strings.Cut(u.Agent, "@"); u.NoListener && label != "" {
+		text += " No listener is open: run a2p2 wait --as " + label + " in the background."
+	}
+	return text
 }
 
 func noticeSenders(u localapi.Unread) (string, bool) {

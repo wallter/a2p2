@@ -222,16 +222,29 @@ func TestAWatchReconnectsAfterADaemonRestartAndKeepsPrintingLines(t *testing.T) 
 	}
 }
 
-func TestAWatchGivesUpWithExitTwoWhenTheDaemonStaysAwayPastTheRetryLimit(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, 400*time.Millisecond)
+func TestAWatchSurvivesADaemonOutageLongerThanTheOldRetryBudgetAndResumesDelivering(t *testing.T) {
+	shortTurns(t, time.Second, 20*time.Millisecond, 300*time.Millisecond)
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
-	r, _ := d.watching(t, "--wait", "60")
+	r, cancel := d.watching(t, "--wait", "60")
 	d.untilListening(t, "bob")
 	d.stopLocalAPI(t)
+	time.Sleep(1200 * time.Millisecond)
+	select {
+	case <-r.done:
+		t.Fatalf("the watch ended during the outage: exit %d: %v", exitStatus(r.err), r.err)
+	default:
+	}
+	d.startLocalAPI(t)
+	d.untilListening(t, "bob")
+	d.mailBob(t, "alice", "after the long outage")
+	if l := d.nextLine(t); !strings.Contains(l, "after the long outage") {
+		t.Fatalf("%q", l)
+	}
+	cancel()
 	r.finished(t)
-	if exitStatus(r.err) != 2 {
-		t.Fatalf("exit %d: %v", exitStatus(r.err), r.err)
+	if r.err != nil {
+		t.Fatal(r.err)
 	}
 }
 
@@ -274,14 +287,38 @@ func TestAWaitThatMeetsTheSameDaemonVersionAfterARestartKeepsWaiting(t *testing.
 	}
 }
 
-func TestAWatchStartedWhileTheDaemonIsDownGivesUpWithExitTwoAfterTheRetryLimit(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, 400*time.Millisecond)
+func TestAWatchStartedWhileTheDaemonIsDownWaitsForItAndDelivers(t *testing.T) {
+	shortTurns(t, time.Second, 20*time.Millisecond, 300*time.Millisecond)
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	d.stopLocalAPI(t)
-	r, _ := d.watching(t, "--wait", "60")
+	r, cancel := d.watching(t, "--wait", "60")
+	time.Sleep(1200 * time.Millisecond)
+	d.startLocalAPI(t)
+	d.untilListening(t, "bob")
+	d.mailBob(t, "alice", "after the late start")
+	if l := d.nextLine(t); !strings.Contains(l, "after the late start") {
+		t.Fatalf("%q", l)
+	}
+	cancel()
 	r.finished(t)
-	if exitStatus(r.err) != 2 {
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+}
+
+func TestAWatchStillExitsWithTheUpgradeCodeWhenTheDaemonReturnsNewAfterALongOutage(t *testing.T) {
+	shortTurns(t, time.Second, 20*time.Millisecond, 300*time.Millisecond)
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	r, _ := d.watching(t, "--wait", "60")
+	d.untilListening(t, "bob")
+	d.stopLocalAPI(t)
+	time.Sleep(1200 * time.Millisecond)
+	d.h = localapi.Handler(d.s, localapi.Info{Version: "t-next"})
+	d.startLocalAPI(t)
+	r.finished(t)
+	if exitStatus(r.err) != exitDaemonUpgraded {
 		t.Fatalf("exit %d: %v", exitStatus(r.err), r.err)
 	}
 }
@@ -407,20 +444,6 @@ func TestAWatchWhoseStdoutBreaksExitsOneAtOnceAndLeavesTheMailReportable(t *test
 	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5")
 	if err != nil || !strings.Contains(out, "never shown") {
 		t.Fatalf("%q %v", out, err)
-	}
-}
-
-func TestOneOutageSpendsOneRetryBudgetWhateverTheRoundLength(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, 1500*time.Millisecond)
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	r, _ := d.watching(t, "--wait", "60")
-	d.untilListening(t, "bob")
-	start := time.Now()
-	d.stopLocalAPI(t)
-	r.finished(t)
-	if exitStatus(r.err) != 2 || time.Since(start) > 2800*time.Millisecond {
-		t.Fatalf("exit %d after %s: %v", exitStatus(r.err), time.Since(start), r.err)
 	}
 }
 
@@ -558,34 +581,73 @@ func TestMailArrivingInTheLastMomentsOfTheRoundJoinsTheBurst(t *testing.T) {
 	}
 }
 
-func TestAnOutageOfOnlyTheSettlePeekReachesTheOutageClock(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, 1500*time.Millisecond)
+func TestAnOutageOfOnlyTheSettlePeekDoesNotEndAWatch(t *testing.T) {
+	shortTurns(t, time.Second, 20*time.Millisecond, 300*time.Millisecond)
 	d, f := newFlakyDaemon(t)
 	registerBob(t, d)
 	f.failPeeks.Store(true)
-	r, _ := d.watching(t, "--settle", "1", "--wait", "60")
+	r, cancel := d.watching(t, "--settle", "1", "--wait", "60")
 	d.untilListening(t, "bob")
-	start := time.Now()
 	d.mailBob(t, "alice", "one")
+	time.Sleep(1200 * time.Millisecond)
+	f.failPeeks.Store(false)
+	if l := d.nextLine(t); !strings.Contains(l, "one") {
+		t.Fatalf("%q", l)
+	}
+	cancel()
 	r.finished(t)
-	if exitStatus(r.err) != 2 || time.Since(start) > 4*time.Second {
-		t.Fatalf("exit %d after %s: %v", exitStatus(r.err), time.Since(start), r.err)
+	if r.err != nil {
+		t.Fatal(r.err)
 	}
 }
 
-func TestAnOutageOfOnlyTheVersionProbeEndsAWatchWithExitTwo(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, 1500*time.Millisecond)
+func TestAnOutageOfOnlyTheVersionProbeDoesNotEndAWatch(t *testing.T) {
+	shortTurns(t, time.Second, 20*time.Millisecond, 300*time.Millisecond)
 	d, f := newFlakyDaemon(t)
 	registerBob(t, d)
-	r, _ := d.watching(t, "--wait", "60")
+	r, cancel := d.watching(t, "--wait", "60")
 	d.untilListening(t, "bob")
-	start := time.Now()
 	d.stopLocalAPI(t)
 	f.versionDown.Store(true)
 	d.startLocalAPI(t)
+	time.Sleep(1200 * time.Millisecond)
+	f.versionDown.Store(false)
+	d.untilListening(t, "bob")
+	d.mailBob(t, "alice", "after the probe came back")
+	if l := d.nextLine(t); !strings.Contains(l, "after the probe came back") {
+		t.Fatalf("%q", l)
+	}
+	cancel()
 	r.finished(t)
-	if exitStatus(r.err) != 2 || time.Since(start) > 4*time.Second {
-		t.Fatalf("exit %d after %s: %v", exitStatus(r.err), time.Since(start), r.err)
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+}
+
+func TestTheOutageBackoffGrowsFromTheRetryPauseAndStopsAtItsCap(t *testing.T) {
+	a, b := waitRetry, waitRetryCap
+	waitRetry, waitRetryCap = 2*time.Second, 30*time.Second
+	t.Cleanup(func() { waitRetry, waitRetryCap = a, b })
+	want := []time.Duration{2, 4, 8, 16, 30, 30, 30}
+	for i, w := range want {
+		if got := outageDelay(i); got != w*time.Second {
+			t.Fatalf("retry %d: %s, want %s", i, got, w*time.Second)
+		}
+	}
+	if got := outageDelay(1 << 20); got != 30*time.Second {
+		t.Fatalf("a long outage waits %s", got)
+	}
+}
+
+func TestTheDefaultWaitIsTheLongestAWaitCanBe(t *testing.T) {
+	if time.Duration(waitDefault)*time.Second != inboxWaitMax {
+		t.Fatalf("default %d s, max %s", waitDefault, inboxWaitMax)
+	}
+	if _, err := inboxWait(waitDefault); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := inboxWait(waitDefault + 1); err == nil {
+		t.Fatal("more than the default was accepted")
 	}
 }
 
