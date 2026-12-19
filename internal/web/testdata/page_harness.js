@@ -36,7 +36,10 @@ class Element {
     this.classList = { add: k => flags.add(k), remove: k => flags.delete(k),
       toggle: (k, on) => on ? flags.add(k) : flags.delete(k), contains: k => flags.has(k) };
   }
-  getBoundingClientRect() { return {top: 0, bottom: 100, height: 100}; }
+  getBoundingClientRect() {
+    if (spec && spec.offscreen && this.id !== "stream") return {top: 5000, bottom: 5100, height: 100};
+    return {top: 0, bottom: 100, height: 100};
+  }
   get value() { return this._value; }
   set value(v) { this._value = v; }
   _adopt(k) {
@@ -235,6 +238,15 @@ const win = {
       if (spec.badReceipt === "room") receipt.room = "r_" + "0".repeat(32);
       const body = spec.badReceipt === "truncated" ? '{"id":' : JSON.stringify(receipt);
       return new Response(body, { status: r.status, headers: { "A2P2-Run": r.headers.get("A2P2-Run") } });
+    }
+    if (spec && path === "/api/seen" && spec.failSeenAt && calls.filter((c) => c.path === "/api/seen").length === spec.failSeenAt) {
+      const run = (await tracked(fetch(new URL("/api/state", base), { headers: o.headers }))).headers.get("A2P2-Run");
+      return new Response(JSON.stringify({ error: "disk full" }), { status: 500, headers: { "A2P2-Run": run } });
+    }
+    if (spec && path === "/api/seen" && spec.refuseSeen) {
+      const results = JSON.parse(o.body).entries.map((x) => ({ key: x.key, ok: false }));
+      const run = (await tracked(fetch(new URL("/api/state", base), { headers: o.headers }))).headers.get("A2P2-Run");
+      return new Response(JSON.stringify({ results }), { status: 200, headers: { "A2P2-Run": run } });
     }
     if (spec && path === "/api/seen" && spec.loseSeen && !seenLost) {
       seenLost = true;
@@ -497,6 +509,26 @@ async function foryouScenario(out) {
   await idle("a refresh after the press");
   n.after = { title: $("foryou-title").textContent, hidden: $("foryou").hidden, rows: rows().length, texts: rows().map((r) => r.textContent),
     questions: $("questions").children.map((c) => c.textContent), outcome: $("outcome").textContent };
+}
+
+// readRoomScenario reports the "Mark room read" button of the open room,
+// presses it, and reports the calls the press made and what the page then
+// shows. spec.failSeenAt makes that call to /api/seen (counted from 1) fail, and
+// spec.refuseSeen answers every call to it with no key confirmed.
+async function readRoomScenario(out) {
+  const b = $("read-room");
+  const n = out.readRoom = { hiddenBefore: b.hidden, headBefore: $("unread").textContent, seenBefore: calls.filter((c) => c.path === "/api/seen").length };
+  if (b.hidden) return;
+  calls.length = 0;
+  b.dispatch("click");
+  b.dispatch("click");
+  n.disabledWhileRunning = b.disabled;
+  await idle("mark room read");
+  n.seen = calls.filter((c) => c.path === "/api/seen").map((c) => c.body.entries.length);
+  n.outcome = $("outcome").textContent;
+  n.hiddenAfter = b.hidden;
+  n.headAfter = $("unread").textContent;
+  n.disabledAfter = b.disabled;
 }
 
 // markdownScenario (spec.md: {inputs, hostile}): the tree markdown.js builds
@@ -1337,6 +1369,7 @@ async function mentionScenario() {
     }
     if (probePath) await escapeScenario(out);
     if (spec && spec.md) await markdownScenario(out);
+    else if (spec && spec.readRoom) await readRoomScenario(out);
     else if (spec && spec.foryou) await foryouScenario(out);
     else if (spec) await needsScenario(out);
   } catch (e) {

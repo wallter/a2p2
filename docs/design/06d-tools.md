@@ -435,6 +435,18 @@ focuses the first unread row by key and version. When a message is outside loade
 the inbox version in a dialog. Closing it leaves the message unread.
 Mark read confirms only the displayed version and sends no handled report.
 
+Mark room read, beside the header count, confirms every ordinary unread entry
+of the selected room in rounds. The state lists at most 200 entries, the oldest
+first, and the page draws only the newest history page, so most unread mail
+of a large backlog is never on screen. Each round reads the room's state, sends the listed keys and
+versions in one confirmation and repeats while the room's count is above zero. It stops when a round confirms nothing, when
+the room changes, when a call fails, or after 50 rounds, and the Needs you
+panel's status line says how many were marked read, why it stopped and how
+many are still unread. The button is disabled while it runs and sends no
+handled report. After a poll in which at least one listed entry was confirmed
+from the screen, the page polls again while the room still has unread mail,
+so the next listed entries are checked for visibility.
+
 Each dashboard refresh reads the person’s inbox once. The daemon counts
 ordinary mail in every room and returns up to 200 ordinary entries from
 the selected room, oldest first. Questions, replies and question alerts

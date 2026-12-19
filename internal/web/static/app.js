@@ -1243,8 +1243,10 @@ function renderHead() {
   const jump = $("unread");
   const unread = r && S.shown === S.room ? S.counts[r.id] || 0 : 0;
   jump.hidden = !unread;
+  $("read-room").hidden = !unread;
   if (unread) {
     jump.disabled = !S.unread.length;
+    $("read-room").disabled = readingRoom || !S.unread.length;
     jump.textContent = unread + " unread";
     jump.setAttribute("aria-label", jump.textContent + ". Show first unread");
   }
@@ -1622,12 +1624,12 @@ async function refresh(force) {
       const bounds = ord.length && streamViewport();
       const mine = bounds ? ord.filter(m => entryVisible(m, bounds)) : [];
       if (mine.length) {
-        await confirmSeen(mine, () => {
+        const ok = await confirmSeen(mine, () => {
           const current = gen === S.gen && streamViewport();
           return current && mine.every(m => entryVisible(m, current));
         });
         if (gen !== S.gen) { again = true; return; }
-        if (!S.unread.length && S.counts[rid]) again = true;
+        if (ok.size && S.counts[rid]) again = true;
       }
     }
     renderSide(); renderRoomFiles(); renderHead();
@@ -1649,6 +1651,53 @@ async function refresh(force) {
     if (again) { again = false; refresh(true); }
   }
 }
+const READ_ROOM_MAX_ROUNDS = 50;
+const ROOM_CHANGED = "the room was changed";
+let readingRoom = false;
+async function markRoomRead() {
+  const rid = S.room, gen = S.gen;
+  if (!rid || readingRoom) return;
+  readingRoom = true;
+  $("read-room").disabled = true;
+  const here = () => S.room === rid && S.gen === gen;
+  const read = async () => {
+    const d = await api("/api/state?room=" + encodeURIComponent(rid), undefined, here);
+    if (d === skipped || !here()) throw new Error(ROOM_CHANGED);
+    S.counts = d.unread_counts || {};
+    S.unread = d.unread || [];
+  };
+  let marked = 0, stop = "", fresh = false;
+  try {
+    let round = 0;
+    for (; round < READ_ROOM_MAX_ROUNDS; round++) {
+      await read();
+      fresh = true;
+      const batch = unreadFor(rid);
+      if (!batch.length || !S.counts[rid]) break;
+      const ok = await confirmSeen(batch, here);
+      fresh = false;
+      if (!here()) throw new Error(ROOM_CHANGED);
+      marked += ok.size;
+      if (!ok.size) { stop = "the daemon confirmed none of the next " + batch.length; break; }
+    }
+    if (round === READ_ROOM_MAX_ROUNDS) stop = "the limit of " + round + " rounds was reached";
+  } catch (e) {
+    stop = e.message;
+  }
+  let left = null;
+  try {
+    if (!fresh && stop !== ROOM_CHANGED) await read();
+    left = S.counts[rid] || 0;
+  } catch (e) {
+    if (!stop) stop = e.message;
+  }
+  readingRoom = false;
+  S.outcome = marked + " marked read." + (stop ? " Stopped: " + stop + "." : "") +
+    (left === null ? " The number still unread is not known." : left ? " " + left + " still unread." : "");
+  S.sigs.n = "";
+  refresh(true);
+}
+$("read-room").addEventListener("click", markRoomRead);
 $("unread").addEventListener("click", () => {
   const m = unreadFor(S.room)[0];
   if (!m || S.shown !== S.room) return;
