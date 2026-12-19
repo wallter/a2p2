@@ -201,8 +201,11 @@ func inboxPage(ctx context.Context, cl rawClient, q localapi.InboxReq, turn time
 	defer cancel()
 	var page localapi.InboxResp
 	raw, err := cl.CallRaw(call, q.InboxRoute(), q, &page)
-	if err == nil && q.WaitMark && page.Unread > 0 && page.Mark == "" {
-		err = &localapi.Error{User: true, Code: node.ErrorVersion, Msg: "the daemon reported unread mail without a report token: restart it (run a2p2 stop, then the command again)"}
+	if err == nil && q.WaitMark && page.Unread > 0 {
+		signal := q.SignalOnly && page.SignalOnly
+		if page.Mark == "" || page.Newest == nil && !signal {
+			err = &localapi.Error{User: true, Code: node.ErrorVersion, Msg: "the daemon reported unread mail without a report token or preview: restart it (run a2p2 stop, then the command again)"}
+		}
 	}
 	return raw, page, err
 }

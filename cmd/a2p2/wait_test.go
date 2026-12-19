@@ -832,6 +832,29 @@ func TestSignalWaitOmitsContentAndSharesPreviewMark(t *testing.T) {
 	}
 }
 
+func TestSignalWaitRequiresAgreementAndToken(t *testing.T) {
+	for _, tc := range []struct {
+		request bool
+		body    string
+		ok      bool
+	}{
+		{true, `{"unread":1,"mark":"a","newest":{"text":"older daemon"}}`, true},
+		{true, `{"unread":1,"mark":"a"}`, false},
+		{true, `{"unread":1,"signal_only":true}`, false},
+		{false, `{"unread":1,"mark":"a","signal_only":true}`, false},
+	} {
+		d := newDaemonForCLIWith(t, func(_ http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				io.WriteString(w, tc.body)
+			})
+		})
+		q := localapi.InboxReq{WaitMark: true, SignalOnly: tc.request}
+		if _, _, err := inboxPage(t.Context(), d.cl, q, 0, time.Now().Add(time.Second)); (err == nil) != tc.ok {
+			t.Fatalf("signal_only=%t, reply %s: %v", tc.request, tc.body, err)
+		}
+	}
+}
+
 func TestThreadRegistrationSkipsProbeAndNeverRepeatsLostBaseline(t *testing.T) {
 	var probes, baselines atomic.Int32
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {

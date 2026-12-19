@@ -93,6 +93,11 @@ func (c *cmd) wakeRound(o wakeOpts, guard *versionGuard) error {
 	q := o.q
 	q.Agent = me
 	ride := waitRide{Any: true, Forever: !o.watch, NoRetry: o.watch, Features: registration.Features}
+	if o.settle > 0 {
+		if err := localapi.RequireFeatures(ride.Features, localapi.FeatureInboxSnapshot); err != nil {
+			return err
+		}
+	}
 	var res localapi.InboxResp
 	if left := time.Until(deadline); left > 0 {
 		if _, res, err = readInboxRide(c.ctx, guard, q, left, ride); err != nil {
@@ -143,9 +148,6 @@ func (c *cmd) noMail(o wakeOpts, label string) error {
 
 func (c *cmd) settleBurst(o wakeOpts, g *versionGuard, q localapi.InboxReq, ride waitRide, me string, deadline time.Time, b burst) (burst, error) {
 	peek := localapi.InboxReq{Agent: me, Room: q.Room, From: q.From, First: q.First, NotFirst: q.NotFirst, Limit: node.MaxInboxLimit, Snapshot: true}
-	if err := localapi.RequireFeatures(ride.Features, localapi.FeatureInboxSnapshot); err != nil {
-		return b, err
-	}
 	started := time.Now()
 	peekBy := deadline.Add(-settleReserve)
 	peekCtx, cancel := context.WithDeadline(c.ctx, peekBy)

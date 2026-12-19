@@ -136,8 +136,8 @@ After registration, `whoami` makes one `identity` call. The daemon resolves dupl
 rooms set aside. It checks each remaining inbox once for both the reading
 level and count, skipping the stream walk when the reader has caught up.
 Different rooms can reflect different instants. The shim keeps the machine key and local room ID so the next inbox can
-identify local messages without requesting machine status. An older
-v2 daemon that lacks the route still serves the three original calls.
+identify local messages without requesting machine status. A daemon
+that lacks the route is refused with the restart error (D163).
 If the daemon reports `not_registered`, the shim registers again and
 retries identity once. Other errors reach the caller.
 

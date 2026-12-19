@@ -752,6 +752,16 @@ func TestSettleRefusesBeforeAnyPeekWhenTheDaemonLacksSnapshotReads(t *testing.T)
 	}
 }
 
+func TestQuietSettleOnADaemonWithoutSnapshotReadsRefusesBeforeAnyRead(t *testing.T) {
+	d, f := newFlakyDaemon(t)
+	f.noSnapshot.Store(true)
+	registerBob(t, d)
+	_, _, err := d.run(t, false, "", "wait", "--as", "bob", "--settle", "1", "--wait", "2")
+	if !localapi.IsVersion(err) || !strings.Contains(err.Error(), "inbox_snapshot") || f.peeks.Load() != 0 {
+		t.Fatalf("err %v peeks %d", err, f.peeks.Load())
+	}
+}
+
 func TestAFinalReadAfterAStalledPeekEndsAtTheRoundDeadline(t *testing.T) {
 	d, f := newFlakyDaemon(t)
 	registerBob(t, d)

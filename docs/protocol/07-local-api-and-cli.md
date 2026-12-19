@@ -331,9 +331,9 @@ default.
   away (then exit 2), exits 1 when stdout fails and 0 when interrupted. With
   `--notify-to`, `--watch` repeats the same wait with a fresh
   deadline immediately after a timeout. After success it starts a
-  two-second grouping window. On daemons with `group_wake` it waits
-  immediately, recomputing the remaining window on every call. Otherwise
-  the CLI sleeps for that window. The idle budget starts at the end of
+  two-second grouping window. It waits
+  immediately, recomputing the remaining window on every call; a daemon
+  without `group_wake` is refused (D163). The idle budget starts at the end of
   the window, even for `--wait 1`. A follow-up that reports overlap for
   the same agent doubles the window up to eight seconds if it commits
   less than eight seconds after the window ends (two seconds without

@@ -98,7 +98,11 @@ func RequireFeatures(have []string, need ...string) error {
 	if len(missing) == 0 {
 		return nil
 	}
-	return &Error{User: true, Code: node.ErrorVersion, Msg: "the daemon is older than this command and lacks " + strings.Join(missing, ", ") + ": restart it (run a2p2 stop, then the command again)"}
+	return restartError(strings.Join(missing, ", "))
+}
+
+func restartError(lacks string) error {
+	return &Error{User: true, Code: node.ErrorVersion, Msg: "the daemon is older than this command and lacks " + lacks + ": restart it (run a2p2 stop, then the command again)"}
 }
 
 func (r InboxReq) Needs() []string {
