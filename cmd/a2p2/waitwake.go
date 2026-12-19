@@ -241,10 +241,7 @@ func (c *cmd) report(o wakeOpts, g *versionGuard, ride waitRide, me, label strin
 	case o.print:
 		return c.printUnread(o, g, ride, me, label)
 	case o.watch && *c.json:
-		return outErr(newJSONEncoder(os.Stdout).Encode(watchLine{
-			ID: node.ShortID(b.newest.ID), Room: roomName(b.newest), From: display.EscapeDisplay(b.newest.From),
-			FirstLine: waitLine(b.newest.Text), Count: b.unread, Oldest: age,
-		}))
+		return outErr(newJSONEncoder(os.Stdout).Encode(b.watchLine(age)))
 	case *c.json:
 		n := b.newest
 		return outErr(newJSONEncoder(os.Stdout).Encode(waitReport{Unread: b.unread, Oldest: age, Newest: &waitNewest{
@@ -276,6 +273,13 @@ type watchLine struct {
 	FirstLine string `json:"first_line"`
 	Count     int    `json:"count"`
 	Oldest    string `json:"oldest,omitempty"`
+}
+
+func (b burst) watchLine(age string) watchLine {
+	return watchLine{
+		ID: entryID(b.newest), Room: roomName(b.newest), From: display.EscapeDisplay(b.newest.From),
+		FirstLine: waitLine(b.newest.Text), Count: b.unread, Oldest: age,
+	}
 }
 
 func roomName(e localapi.Entry) string {

@@ -425,6 +425,7 @@ func TestOneOutageSpendsOneRetryBudgetWhateverTheRoundLength(t *testing.T) {
 }
 
 type flakyDaemon struct {
+	onSnapshot  func(string, localapi.InboxReq)
 	versionDown atomic.Bool
 	version     atomic.Value
 	failPeeks   atomic.Bool
@@ -482,6 +483,9 @@ func (f *flakyDaemon) wrap(h http.Handler) http.Handler {
 			r.Body = io.NopCloser(strings.NewReader(string(body)))
 			var q localapi.InboxReq
 			if json.Unmarshal(body, &q) == nil && q.Snapshot {
+				if f.onSnapshot != nil {
+					f.onSnapshot(r.URL.Path, q)
+				}
 				n := f.peeks.Add(1)
 				if f.failPeeks.Load() || f.failPeekN.Add(-1) >= 0 {
 					http.Error(w, `{"error":"busy","code":"unavailable","retryable":true}`, http.StatusServiceUnavailable)

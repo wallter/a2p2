@@ -138,7 +138,15 @@ func inbox(c *cmd, args []string) error {
 
 	q := localapi.InboxReq{Agent: me, Room: roomName, Rooms: names, MaxBytes: *maxBytes, Limit: *limit, Level: *level, After: *after, From: from, First: first, NotFirst: notFirst}
 	ride := waitRide{Any: *peek, Features: registration.Features, TextOnly: !*c.json}
-	raw, res, err := readInboxRide(c.ctx, cl, q, waitFor, ride)
+	var reader rawClient = cl
+	if len(q.Rooms) > 0 && waitFor > 0 {
+		guard := &versionGuard{cl: cl}
+		if err := guard.check(c.ctx); err != nil {
+			return err
+		}
+		reader = guard
+	}
+	raw, res, err := readInboxRide(c.ctx, reader, q, waitFor, ride)
 	if err != nil {
 		return err
 	}

@@ -88,6 +88,9 @@ func printEntry(w io.Writer, e localapi.Entry, as string) {
 	if e.Text != "" {
 		fmt.Fprintf(w, "    %s\n", strings.ReplaceAll(display.EscapeDisplayText(e.Text), "\n", "\n    "))
 	}
+	if e.TextCut > 0 {
+		fmt.Fprintf(w, "    (truncated, %d bytes omitted from the tool rendering. Read the full thread with a2p2 inbox --thread %s)\n", e.TextCut, id(e.ID))
+	}
 	if len(e.Choices) > 0 {
 		fmt.Fprintf(w, "    choices: %s\n", escapeAll(e.Choices, " | "))
 	}

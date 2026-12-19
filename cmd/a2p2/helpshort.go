@@ -102,7 +102,7 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   --notify prints a fixed inbox prompt on mail and nothing on timeout.
                                   --notify-to PATH gives the prompt to your adapter. Adapter exits 0 if accepted, 1 to retry, 2 if uncertain.
                                   Add --watch to repeat after delivery or timeout until interrupted.
-                                  --watch alone never exits on mail: one line per mail or burst (--json: one object each with a 12-character id).
+                                  --watch alone never exits on mail: one line per mail or burst (--json: one object each with a 12-character id or the full id on collision).
   a2p2 inbox --level all|addressed|none [--room R] --as LABEL
                                   Set the level in one room or, without --room, every room. Then read.
                                   addressed includes messages naming the agent and room posts starting with @everyone.

@@ -198,14 +198,20 @@ that sort after its last entry count toward the remaining total without
 growing the page. Earlier entries can still displace it, including those
 from rooms visited later. All authors and recipients participate in the
 short ID check. A marked wait selects the newest fresh match separately.
+Watcher JSON uses the first 12 hex characters of its ID unless `ids_full`
+requires all 64. For a truncated inbox entry the CLI prints the omitted
+byte count and an `a2p2 inbox --thread` command to read the full text.
 
 **Room selection.** On `inbox` and `wait`, repeat `--room` to check several
-rooms or omit it to check every room. The daemon resolves all names before
-reading, rejects unknown rooms and uses the sorted distinct IDs for the
+rooms or omit it to check every room. The daemon accepts up to 64 nonblank selectors
+per `rooms` array. It resolves each distinct name once before reading,
+rejects unknown rooms and uses the sorted distinct IDs for the
 wait key. Only selected rooms contribute entries, counts and earlier
 history hints. One page budget covers the merged entries. Snapshots and
 `wait --print` use the same selection. Multiple rooms cannot be combined
-with thread or subscription commands.
+with thread or subscription commands. A multi-room inbox wait checks the
+daemon version before waiting and again after an outage. A changed
+version ends the wait before the CLI retries the read.
 
 **A long CLI wait (D99).** `a2p2 inbox --wait` accepts up to 7 days.
 Registration starts the daemon if needed. The wait never starts one.

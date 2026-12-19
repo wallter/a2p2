@@ -259,7 +259,11 @@ Rows marked "model" include tests of the rules in `internal/members` or
 
 | Fault | What happens | Test |
 |---|---|---|
-| Mail arrives outside a repeated `--room` selection | Only selected rooms wake the wait or contribute to the inbox page and snapshot | `TestInboxRoomsAndWaitShareOneSelection`, `TestInboxMaxBytesPagesSelectedRooms` |
+| Mail arrives outside a repeated `--room` selection | Only selected rooms wake the wait or contribute to the inbox page and snapshot | `TestInboxRoomsAndWaitShareOneSelection`, `TestInboxMaxBytesPagesSelectedRooms`, `TestWaitPrintAndSettleKeepSelectedRooms` |
+| A multi-room inbox wait reconnects to another daemon version | The CLI refuses to retry the read | `TestInboxRoomsRefuseReplacementDuringWait` |
+| A room selection repeats names, includes blanks or exceeds 64 values | The daemon removes duplicates and rejects blank or excessive input before resolution | `TestInboxRoomSelectorsBeforeResolution` |
+| A message exceeds the inbox rendering budget | CLI text names the omitted bytes and the thread command | `TestInboxMaxBytesReportsTruncatedText` |
+| A watched message has a shared ID prefix | JSON uses the full ID for collisions and 12 characters otherwise | `TestWatchJSONUsesFullIDForCollisions` |
 | A daemon lacks `inbox_rooms` | Multiple rooms require a restart before reading | `TestInboxRoomsRequireDaemonSupport` |
 | A burst of mail arrives within `wait --settle` | One wake line with the summed count, after the quiet window; the settle never runs past `--wait` | `TestABurstOfMailWithinTheSettleWindowIsOneWake`, `TestSettleNeverWaitsPastTheDeadline` |
 | `wait --print` wakes on mail | The unread messages are printed with the peek's `a2p2 seen` command, which confirms them; nothing is marked seen; `--json` and the filters apply | `TestPrintShowsTheUnreadMessagesAndLeavesThemUnread`, `TestPrintHonoursJSONAndTheFilters` |

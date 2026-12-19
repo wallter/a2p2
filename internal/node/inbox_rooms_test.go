@@ -78,3 +78,18 @@ func TestInboxRoomsAndWaitShareOneSelection(t *testing.T) {
 		t.Fatal("accepted room and rooms")
 	}
 }
+
+func TestInboxRoomSelectorsBeforeResolution(t *testing.T) {
+	names, err := inboxRoomNames([]string{"team", "local", "team"})
+	if err != nil || !slices.Equal(names, []string{"local", "team"}) {
+		t.Fatalf("names %v, error %v", names, err)
+	}
+	e := newSurf(t)
+	bob := e.agent("bob")
+	for _, rooms := range [][]string{{"unknown", ""}, {" "}, slices.Repeat([]string{"unknown"}, MaxInboxRooms+1)} {
+		_, err := e.s.Inbox(t.Context(), bob, "", InboxOpts{Rooms: rooms})
+		if u, ok := err.(*UserError); !ok || u.Code != ErrorInvalid {
+			t.Fatalf("rooms %v: %v", rooms, err)
+		}
+	}
+}

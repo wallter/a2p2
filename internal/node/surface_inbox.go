@@ -19,16 +19,16 @@ func (s *Surface) Inbox(ctx context.Context, agent, room string, o InboxOpts) (I
 		if room != "" {
 			return InboxView{}, userErr("give room or rooms, not both")
 		}
+		ids, err := inboxRoomNames(o.Rooms)
+		if err != nil {
+			return InboxView{}, err
+		}
 		rs, err := s.readRooms(ctx, "")
 		if err != nil {
 			return InboxView{}, err
 		}
 		shown := s.shownLabels(rs)
-		ids := make([]string, len(o.Rooms))
-		for i, name := range o.Rooms {
-			if strings.TrimSpace(name) == "" {
-				return InboxView{}, userErr("room cannot be blank")
-			}
+		for i, name := range ids {
 			ids[i], err = s.resolveRoomIn(name, rs, shown)
 			if err != nil {
 				return InboxView{}, err

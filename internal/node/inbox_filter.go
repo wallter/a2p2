@@ -10,6 +10,8 @@ import (
 )
 
 const (
+	MaxInboxRooms = 64
+
 	MaxInboxFilters = 16
 
 	MaxInboxFilterBytes = 256
@@ -59,6 +61,20 @@ func (o InboxOpts) checkFilters() error {
 		return err
 	}
 	return checkFilterList("not_first", o.NotFirst)
+}
+
+func inboxRoomNames(rooms []string) ([]string, error) {
+	if len(rooms) > MaxInboxRooms {
+		return nil, codedErr(ErrorInvalid, "rooms takes at most %d values", MaxInboxRooms)
+	}
+	for _, name := range rooms {
+		if strings.TrimSpace(name) == "" {
+			return nil, codedErr(ErrorInvalid, "room cannot be blank")
+		}
+	}
+	names := slices.Clone(rooms)
+	slices.Sort(names)
+	return slices.Compact(names), nil
 }
 
 func CheckInboxFilters(from, first []string) error {
