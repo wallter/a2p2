@@ -105,7 +105,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		return RoomFilesOf(v), err
 	})
 	respOf := func(v node.InboxView) InboxResp {
-		out := InboxResp{Entries: entriesOf(v.Entries), Waiting: make([]Wait, node.Streams(v.Waiting)), More: v.More, Earlier: v.Earlier, EarlierRooms: earlierRoomsOf(v.EarlierRooms), Levels: roomLevelsOf(v.LevelsSet), ThreadNew: v.ThreadNew, ThreadHead: v.ThreadHead, OtherNew: v.OtherNew, OtherHead: v.OtherHead, ThreadEntries: entriesOf(v.ThreadEntries)}
+		out := InboxResp{Entries: entriesOf(v.Entries), Waiting: make([]Wait, node.Streams(v.Waiting)), More: v.More, Earlier: v.Earlier, EarlierRooms: earlierRoomsOf(v.EarlierRooms), Levels: roomLevelsOf(v.LevelsSet), Filtered: roomLevelsOf(v.Filtered), ThreadNew: v.ThreadNew, ThreadHead: v.ThreadHead, OtherNew: v.OtherNew, OtherHead: v.OtherHead, ThreadEntries: entriesOf(v.ThreadEntries)}
 		return out
 	}
 	inboxOpts := func(r InboxReq) node.InboxOpts {

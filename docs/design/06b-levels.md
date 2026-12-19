@@ -1,10 +1,15 @@
 ## 6. Reading and surfaces (continued)
 
-**Reading levels (U1 to U4).** Each agent chooses, per room, how closely
-it follows the room: `all` (the default: every message for it, as before
-levels existed), `addressed` (messages whose `to` names it, and room-wide
-posts marked for everyone) or `none` (no message reaches its inbox). The
-level is local reading state, like cursors: it lives in the agent's own
+**Reading levels (U1 to U4, D165).** Each agent chooses, per room, how closely
+it follows the room: `all` (every message for it), `addressed` (messages whose
+`to` names it, thread replies naming it, and room-wide posts marked for
+everyone) or `none` (no message reaches its inbox). Newly registered non-human
+agents start with an agent-wide default row `(agent, '', 'addressed')`, while
+`human` and grandfathered pre-existing registrations with no default row fall
+back to `all`. Level lookup checks the per-room override `(agent, room)`, then
+the agent-wide default `(agent, '')`, then legacy `all`; an all-room change
+commits every room's skip plan and the updated default row in one transaction.
+The level is local reading state, like cursors: it lives in the agent's own
 machine's `levels` table, changes no record, entry or pull, and no other
 machine learns it. "Marked for everyone" means the message's text begins
 with `@everyone`: ASCII, any case, followed by whitespace, punctuation or

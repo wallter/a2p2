@@ -178,7 +178,7 @@ func TestSearchFindsTheMessagesWhoseTextHoldsTheWordAndMarksNothingSeen(t *testi
 	first := e.send(SendInput{Agent: alice, Text: "the Unicorn report", Room: "team", To: []string{bob}}).ID
 	_ = e.send(SendInput{Agent: alice, Text: "a plain note", Room: "team", To: []string{bob}}).ID
 	second := e.send(SendInput{Agent: alice, Text: "another UNICORN again", Room: "team", To: []string{bob}}).ID
-	third := e.send(SendInput{Agent: alice, Text: "Unicorn in the local room"}).ID
+	third := e.send(SendInput{Agent: alice, Text: "Unicorn in the local room", To: []string{bob}}).ID
 	if got := e.inbox(bob); len(got) != 4 {
 		t.Fatalf("bob's inbox = %+v", got)
 	}

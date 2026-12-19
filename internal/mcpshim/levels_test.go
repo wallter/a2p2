@@ -109,4 +109,28 @@ func TestNewMCPAgentDefaultsToAddressedAndWhoamiExplainsIt(t *testing.T) {
 	if strings.Contains(afterAll, "Rooms at addressed") {
 		t.Fatalf("whoami kept addressed hint after switching to all: %s", afterAll)
 	}
+
+	c2 := startDaemon(t)
+	sender, carol := connect(t, c2, "sender"), connect(t, c2, "carol")
+	ok(t, carol, "peers", nil)
+	ok(t, sender, "send", map[string]any{"text": "unmarked post for room"})
+	emptyRaw := ok(t, carol, "inbox", nil)
+	var empty struct {
+		Messages []any  `json:"messages"`
+		Note     string `json:"note"`
+	}
+	if err := json.Unmarshal([]byte(emptyRaw), &empty); err != nil {
+		t.Fatal(err)
+	}
+	if len(empty.Messages) != 0 || !strings.Contains(empty.Note, "local") || !strings.Contains(empty.Note, "addressed") || !strings.Contains(empty.Note, `inbox {"level":"all"}`) {
+		t.Fatalf("plain empty inbox without whoami did not explain level: %s", emptyRaw)
+	}
+	if second := ok(t, carol, "inbox", nil); second != `{"messages":[]}` {
+		t.Fatalf("repeated quiet empty inbox should stay compact, got: %s", second)
+	}
+	ok(t, carol, "inbox", map[string]any{"level": "all"})
+	ok(t, sender, "send", map[string]any{"text": "now visible to carol"})
+	if got := parseLevels(t, ok(t, carol, "inbox", nil)); len(got.Messages) != 1 || got.Messages[0].Text != "now visible to carol" {
+		t.Fatalf("after switching to all: %+v", got)
+	}
 }

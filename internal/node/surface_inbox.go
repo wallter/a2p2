@@ -40,6 +40,7 @@ func (s *Surface) Inbox(ctx context.Context, agent, room string, o InboxOpts) (I
 	v, err := s.inboxRead(ctx, agent, room, o)
 	if err == nil && len(v.Entries) == 0 && v.More == 0 && o.Level == "" && o.After == "" && !o.Mark && len(o.From) == 0 && len(o.First) == 0 && len(o.NotFirst) == 0 && o.Thread == "" {
 		v.Earlier, v.EarlierRooms = s.earlierMessages(ctx, agent, room, o.Rooms...)
+		v.Filtered = s.filteredLevels(ctx, v.levels)
 	}
 	return v, err
 }
@@ -49,6 +50,42 @@ const NewLabelWindow = 10 * time.Minute
 const MaxEarlier = 50
 
 const maxEarlierRooms = 3
+
+func (s *Surface) filteredLevels(ctx context.Context, levels map[string]string) []RoomLevel {
+	has := false
+	for _, l := range levels {
+		if l != "" && l != store.LevelAll {
+			has = true
+			break
+		}
+	}
+	if !has {
+		return nil
+	}
+	rs, err := s.readRooms(ctx, "")
+	if err != nil {
+		return nil
+	}
+	shown := s.shownLabels(rs)
+	out := make([]RoomLevel, 0, len(levels))
+	for _, r := range rs {
+		l, ok := levels[r.ID]
+		if !ok || l == "" || l == store.LevelAll {
+			continue
+		}
+		out = append(out, RoomLevel{Room: r.ID, Label: shown[r.ID], Level: l})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if (out[i].Room == s.local) != (out[j].Room == s.local) {
+			return out[i].Room == s.local
+		}
+		if out[i].Label != out[j].Label {
+			return out[i].Label < out[j].Label
+		}
+		return out[i].Room < out[j].Room
+	})
+	return out
+}
 
 func includesRoom(rooms []string, id string) bool {
 	if len(rooms) == 0 {

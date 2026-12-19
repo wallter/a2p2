@@ -15,7 +15,7 @@ func TestNewNonHumanLabelsDefaultToAddressedWhileHumanAndExistingStayAll(t *test
 	if _, err := d.s.Register(t.Context(), "test", "legacy", "/w/legacy"); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.st.SetDefaultLevel(t.Context(), "legacy", store.LevelAll); err != nil {
+	if err := d.st.SetLevels(t.Context(), "legacy", nil, true, store.LevelAll, nil); err != nil {
 		t.Fatal(err)
 	}
 

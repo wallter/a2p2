@@ -9,12 +9,14 @@ import (
 	"testing"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/store"
 )
 
 func TestSurfaceAckRefusalsSayWhyAndTheRuleIsUnchanged(t *testing.T) {
 	e := newSurf(t)
 	ctx := context.Background()
 	alice, bob := e.agent("alice"), e.agent("bob")
+	e.level(bob, "", store.LevelAll)
 	direct := e.send(SendInput{Agent: alice, Text: "for bob", To: []string{bob}})
 	plain := e.send(SendInput{Agent: alice, Text: "for all"})
 	asked := e.send(SendInput{Agent: alice, Text: "asked", AskHandled: true})
@@ -55,6 +57,7 @@ func TestSurfaceAckRefusalsSayWhyAndTheRuleIsUnchanged(t *testing.T) {
 func TestSurfaceWriteSaysWhomItAddressedAndTheRoomLabel(t *testing.T) {
 	e := newSurf(t)
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
+	e.level(carol, "", store.LevelAll)
 	q := e.send(SendInput{Agent: alice, Text: "kickoff"})
 	if q.Label != LocalLabel || len(q.To) != 0 {
 		t.Fatalf("post = %+v", q)

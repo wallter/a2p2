@@ -119,6 +119,10 @@ func (m *Machine) Level(ctx context.Context, room, agent string) (string, error)
 }
 
 func (m *Machine) SetLevel(ctx context.Context, room, agent, level string) error {
+	return m.SetLevels(ctx, []string{room}, agent, level, false)
+}
+
+func (m *Machine) SetLevels(ctx context.Context, rooms []string, agent, level string, setDefault bool) error {
 	if !store.ValidLevel(level) {
 		return userErr("level is all, addressed or none")
 	}
@@ -130,9 +134,9 @@ func (m *Machine) SetLevel(ctx context.Context, room, agent, level string) error
 	}
 	now := m.now()
 	var expiredByClock bool
-	err := m.st.SetLevel(ctx, agent, room, func(rd *store.Reader) (store.LevelPlan, error) {
+	err := m.st.SetLevels(ctx, agent, rooms, setDefault, level, func(rd *store.Reader, room string) (store.LevelPlan, error) {
 		v := m.newView(rd, room, now)
-		defer func() { expiredByClock = v.expiry.clockOnly }()
+		defer func() { expiredByClock = expiredByClock || v.expiry.clockOnly }()
 		if err := v.load(); err != nil {
 			return store.LevelPlan{}, err
 		}
@@ -153,8 +157,9 @@ func (m *Machine) SetLevel(ctx context.Context, room, agent, level string) error
 		m.pruneDue.Store(true)
 	}
 	if err == nil {
-
-		m.wakes.touchInbox(room, agent)
+		for _, room := range rooms {
+			m.wakes.touchInbox(room, agent)
+		}
 	}
 	return err
 }

@@ -221,6 +221,7 @@ type (
 		Mark          string      `json:"mark,omitempty"`
 		Oldest        string      `json:"oldest,omitempty"`
 		Levels        []RoomLevel `json:"levels,omitempty"`
+		Filtered      []RoomLevel `json:"filtered,omitempty"`
 
 		Earlier int `json:"earlier,omitempty"`
 

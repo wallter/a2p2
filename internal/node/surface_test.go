@@ -232,6 +232,7 @@ func TestSurfaceSendInboxSeenReplyAckThreadHistoryTrace(t *testing.T) {
 func TestSurfaceReplacesAndWithdraws(t *testing.T) {
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
+	e.level(bob, "", store.LevelAll)
 	m := e.send(SendInput{Agent: alice, Text: "v1"})
 	e.read(bob)
 	e.send(SendInput{Agent: alice, Replaces: m.ID, Text: "v2"})
@@ -277,6 +278,7 @@ func TestSurfaceUnreadCountsAndFirstLinesNeverMarkSeen(t *testing.T) {
 	e := newSurf(t)
 	ctx := context.Background()
 	alice, bob := e.agent("alice"), e.agent("bob")
+	e.level(bob, "", store.LevelAll)
 	e.send(SendInput{Agent: alice, Text: "line one\nline two"})
 	e.send(SendInput{Agent: alice, Text: strings.Repeat("y", 200)})
 	for range 3 {
@@ -297,6 +299,7 @@ func TestSurfaceUnreadCountsAndFirstLinesNeverMarkSeen(t *testing.T) {
 func TestSurfaceInboxWaitReturnsWhenAMessageArrives(t *testing.T) {
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
+	e.level(bob, "", store.LevelAll)
 
 	waiting := make(chan struct{}, 1)
 	e.s.waiting = func() {
@@ -331,6 +334,7 @@ func TestSurfaceSeenConfirmsOnlyWhatTheInboxShowsNow(t *testing.T) {
 	e := newSurf(t)
 	ctx := context.Background()
 	alice, bob := e.agent("alice"), e.agent("bob")
+	e.level(bob, "", store.LevelAll)
 	m := e.send(SendInput{Agent: alice, Text: "v1"})
 	es := e.inbox(bob)
 	e.send(SendInput{Agent: alice, Replaces: m.ID, Text: "v2"})

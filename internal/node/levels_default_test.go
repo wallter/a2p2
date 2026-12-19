@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"sync"
 	"testing"
 
 	"github.com/wallter/a2p2/internal/store"
@@ -84,6 +85,110 @@ func TestNewAgentsDefaultToAddressedAndGrandfatheredAgentsKeepAll(t *testing.T) 
 	for _, row := range rows {
 		if row.Agent == "fresh" {
 			t.Fatalf("expected redundant levels rows cleaned after all-rooms all, still have %+v", row)
+		}
+	}
+}
+
+func TestAllRoomLevelChangeCommitsAtomicallyUnderConcurrencyAndCancellation(t *testing.T) {
+	ctx := context.Background()
+	e := newSurf(t)
+	if _, err := e.s.CreateRoom(ctx, "team"); err != nil {
+		t.Fatal(err)
+	}
+	sender, bob := e.agent("sender"), e.agent("bob")
+
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := e.s.Levels(cancelled, bob, "", store.LevelAll); err == nil {
+		t.Fatal("cancelled all-room level change succeeded")
+	}
+	afterCancel, err := e.s.CreateRoom(ctx, "after-cancel")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lv, err := e.s.Levels(ctx, bob, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range lv {
+		if r.Level != store.LevelAddressed {
+			t.Fatalf("cancelled change partially committed %+v (afterCancel=%s)", lv, afterCancel.ID)
+		}
+	}
+
+	for iter := range 12 {
+		if _, err := e.s.Levels(ctx, bob, "", store.LevelAddressed); err != nil {
+			t.Fatal(err)
+		}
+		var wg sync.WaitGroup
+		var directID string
+		wg.Add(3)
+		go func() {
+			defer wg.Done()
+			if _, err := e.s.Levels(ctx, bob, "", store.LevelNone); err != nil {
+				t.Errorf("iter %d none: %v", iter, err)
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			directID = e.send(SendInput{Agent: sender, Text: "direct", To: []string{bob}}).ID
+		}()
+		go func() {
+			defer wg.Done()
+			if _, err := e.s.Levels(ctx, bob, "", store.LevelAll); err != nil {
+				t.Errorf("iter %d all: %v", iter, err)
+			}
+		}()
+		wg.Wait()
+
+		lv, err := e.s.Levels(ctx, bob, "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := lv[0].Level
+		for _, r := range lv[1:] {
+			if r.Level != want {
+				t.Fatalf("iter %d split room levels after concurrent all-room change: %+v", iter, lv)
+			}
+		}
+		rows, err := e.s.m.st.Levels(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		def := store.LevelAll
+		for _, row := range rows {
+			if row.Agent == "bob" && row.Room == store.DefaultLevelRoom {
+				def = row.Level
+			}
+			if row.Agent == "bob" && row.Room != store.DefaultLevelRoom {
+				t.Fatalf("iter %d leftover per-room override %+v alongside all-room %s", iter, row, want)
+			}
+		}
+		if def != want {
+			t.Fatalf("iter %d default level %q disagrees with room levels %q", iter, def, want)
+		}
+		in := e.read(bob)
+		sk, err := e.s.Skipped(ctx, bob, LocalLabel, "", 50)
+		if err != nil {
+			t.Fatal(err)
+		}
+		inInbox := false
+		for _, m := range in {
+			if m.ID == directID {
+				inInbox = true
+			}
+		}
+		inSkipped := false
+		for _, m := range sk {
+			if m.ID == directID {
+				inSkipped = true
+			}
+		}
+		if inInbox && inSkipped {
+			t.Fatalf("iter %d direct message %s both in inbox and skipped", iter, directID)
+		}
+		if !inInbox && !inSkipped {
+			t.Fatalf("iter %d direct message %s lost (level=%s)", iter, directID, want)
 		}
 	}
 }

@@ -38,6 +38,7 @@ func TestSeenAcrossRoomsKeepsRequestOrderAndChecksVersions(t *testing.T) {
 	e := newSurf(t)
 	ctx := t.Context()
 	a, b := e.agent("alice"), e.agent("bob")
+	e.level(b, "", store.LevelAll)
 	if _, err := e.s.CreateRoom(ctx, "team"); err != nil {
 		t.Fatal(err)
 	}

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
@@ -327,6 +328,11 @@ func (sh *shim) setLevel(ctx context.Context, room, level string) ([]localapi.Ro
 	if ls.Levels == nil {
 		ls.Levels = []localapi.RoomLevel{}
 	}
+	if err == nil {
+		sh.mu.Lock()
+		sh.lastFiltered = ""
+		sh.mu.Unlock()
+	}
 	return ls.Levels, err
 }
 
@@ -469,6 +475,7 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 		note = unknownSeenNote
 	}
 	earlier := in.worker == nil && note == "" && res.Earlier > 0 && len(res.Entries) == 0
+	filtered := in.worker == nil && note == "" && !earlier && len(res.Entries) == 0 && len(res.Filtered) > 0
 	if earlier {
 
 		label, _, _ := strings.Cut(q.Agent, "@")
@@ -486,12 +493,14 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 			history = "inbox " + args
 		}
 		note = node.NewHereNote(label, n, history)
+	} else if filtered {
+		note = levelFilterNote(res.Filtered, in.Room)
 	}
 
 	out.Note = note
 	s, err := pageJSON(out)
 	if err != nil || len(s) <= bound {
-		if err == nil && earlier && sh.repeatEarlier(note) {
+		if err == nil && ((earlier && sh.repeatEarlier(note)) || (filtered && sh.repeatFiltered(note))) {
 			out.Note = ""
 			return pageJSON(out)
 		}
@@ -730,4 +739,59 @@ func (sh *shim) repeatEarlier(note string) bool {
 	}
 	sh.lastEarlier = note
 	return false
+}
+
+func (sh *shim) repeatFiltered(note string) bool {
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	if sh.lastFiltered == note {
+		return true
+	}
+	sh.lastFiltered = note
+	return false
+}
+
+func levelFilterNote(filtered []localapi.RoomLevel, room string) string {
+	const maxListed = 3
+	same := filtered[0].Level
+	for _, r := range filtered[1:] {
+		if r.Level != same {
+			same = ""
+			break
+		}
+	}
+	var names []string
+	for _, r := range filtered[:min(len(filtered), maxListed)] {
+		label := display.EscapeDisplay(r.RoomLabel)
+		if label == "" {
+			label = r.Room
+		}
+		if same == "" {
+			names = append(names, label+" ("+r.Level+")")
+		} else {
+			names = append(names, label)
+		}
+	}
+	if extra := len(filtered) - len(names); extra > 0 {
+		names = append(names, fmt.Sprintf("+%d more", extra))
+	}
+	cmd := `inbox {"level":"all"}`
+	if room != "" {
+		if args, err := jsonOut(inboxIn{Room: room, Level: store.LevelAll}); err == nil {
+			cmd = "inbox " + args
+		}
+	}
+	joined := strings.Join(names, ", ")
+	verb := "is"
+	if len(filtered) > 1 {
+		verb = "are"
+	}
+	switch same {
+	case store.LevelAddressed:
+		return fmt.Sprintf("%s %s at level addressed (mail naming you, thread replies and @everyone); switch with %s.", joined, verb, cmd)
+	case store.LevelNone:
+		return fmt.Sprintf("%s %s at level none (new mail skipped); switch with %s.", joined, verb, cmd)
+	default:
+		return fmt.Sprintf("Rooms with filtered levels (%s); switch with %s.", joined, cmd)
+	}
 }

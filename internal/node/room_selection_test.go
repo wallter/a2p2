@@ -324,6 +324,7 @@ func BenchmarkHistoryRoomSelection(b *testing.B) {
 func BenchmarkSkippedAtDefaultLevel(b *testing.B) {
 	e := newSurf(b)
 	reader, writer := e.agent("reader"), e.agent("writer")
+	e.level(reader, "", store.LevelAll)
 	for i := range 256 {
 		e.send(SendInput{Agent: writer, Text: fmt.Sprint(i)})
 	}
@@ -339,6 +340,7 @@ func BenchmarkSkippedAtDefaultLevel(b *testing.B) {
 func TestSkippedAtDefaultLevelAvoidsStreamWalk(t *testing.T) {
 	e := newSurf(t)
 	reader, writer := e.agent("reader"), e.agent("writer")
+	e.level(reader, "", store.LevelAll)
 	for i := range 32 {
 		e.send(SendInput{Agent: writer, Text: fmt.Sprint(i)})
 	}

@@ -45,22 +45,25 @@ func (s *Surface) Levels(ctx context.Context, agent, room, level string) ([]Room
 		return nil, err
 	}
 	out := make([]RoomLevel, 0, len(rs))
-	for _, r := range rs {
-		if level != "" {
-			if err := s.m.SetLevel(ctx, r.ID, label, level); err != nil {
-				return nil, s.notRegistered(label, err)
-			}
+	if level != "" {
+		ids := make([]string, len(rs))
+		for i, r := range rs {
+			ids[i] = r.ID
 		}
+		if err := s.m.SetLevels(ctx, ids, label, level, room == ""); err != nil {
+			return nil, s.notRegistered(label, err)
+		}
+		for _, r := range rs {
+			out = append(out, RoomLevel{Room: r.ID, Label: r.Label, Level: level})
+		}
+		return out, nil
+	}
+	for _, r := range rs {
 		l, err := s.m.Level(ctx, r.ID, label)
 		if err != nil {
 			return nil, s.notRegistered(label, err)
 		}
 		out = append(out, RoomLevel{Room: r.ID, Label: r.Label, Level: l})
-	}
-	if level != "" && room == "" {
-		if err := s.m.st.SetDefaultLevel(ctx, label, level); err != nil {
-			return nil, err
-		}
 	}
 	return out, nil
 }

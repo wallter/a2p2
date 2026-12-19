@@ -64,6 +64,7 @@ type shim struct {
 	readMessages bool
 	activeInbox  int
 	lastEarlier  string
+	lastFiltered string
 
 	selfMu      sync.Mutex
 	local, node string

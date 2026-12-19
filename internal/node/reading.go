@@ -117,6 +117,8 @@ type InboxView struct {
 
 	LevelsSet []RoomLevel
 
+	Filtered []RoomLevel
+
 	ThreadNew bool
 
 	ThreadHead string

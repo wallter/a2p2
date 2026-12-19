@@ -135,6 +135,9 @@ func TestTraceMarksTheAuthorAndEachHandlerFromTheFullKey(t *testing.T) {
 func TestUnreadSaysWhichSendersAreThisMachine(t *testing.T) {
 	ctx := context.Background()
 	other, victim, s, room, agent := sharedRoom(t, "team")
+	if _, err := s.Levels(ctx, agent, "", store.LevelAll); err != nil {
+		t.Fatal(err)
+	}
 	other.register("human")
 	other.send(room, "human", "from far")
 	deliver(victim, other, room)

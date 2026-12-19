@@ -57,58 +57,75 @@ func (rd *Reader) Skips(agent, room string) (map[string]bool, error) {
 }
 
 func (s *Store) SetLevel(ctx context.Context, agent, room string, plan func(*Reader) (LevelPlan, error)) error {
-	return s.tx(ctx, func(tx *sql.Tx) error {
-		p, err := plan(&Reader{tx: tx})
-		if err != nil {
-			return err
-		}
-		if !ValidLevel(p.Level) {
-			return errors.New("store: not a level: " + p.Level)
-		}
-		stateOf(tx).inboxLabel = agent
-		for _, m := range p.Skip {
-			if _, err := tx.Exec(`INSERT INTO skips (agent, room, msg) VALUES (?,?,?) ON CONFLICT DO NOTHING`,
-				agent, room, m); err != nil {
-				return err
-			}
-		}
-		var def string
-		err = tx.QueryRow(`SELECT level FROM levels WHERE agent = ? AND room = ''`, agent).Scan(&def)
-		if errors.Is(err, sql.ErrNoRows) {
-			def = LevelAll
-			err = nil
-		}
-		if err != nil {
-			return err
-		}
-		if p.Level == def {
-			_, err = tx.Exec(`DELETE FROM levels WHERE agent = ? AND room = ?`, agent, room)
-			return err
-		}
-		_, err = tx.Exec(`INSERT INTO levels (agent, room, level) VALUES (?,?,?)
-			ON CONFLICT (agent, room) DO UPDATE SET level = excluded.level`, agent, room, p.Level)
-		return err
+	return s.SetLevels(ctx, agent, []string{room}, false, "", func(rd *Reader, _ string) (LevelPlan, error) {
+		return plan(rd)
 	})
 }
 
-func (s *Store) SetDefaultLevel(ctx context.Context, agent, level string) error {
-	if !ValidLevel(level) {
-		return errors.New("store: not a level: " + level)
+func (s *Store) SetLevels(ctx context.Context, agent string, rooms []string, setDefault bool, defaultLevel string, plan func(*Reader, string) (LevelPlan, error)) error {
+	if setDefault && !ValidLevel(defaultLevel) {
+		return errors.New("store: not a level: " + defaultLevel)
 	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
+		rd := &Reader{tx: tx}
+		plans := make([]LevelPlan, len(rooms))
+		for i, room := range rooms {
+			p, err := plan(rd, room)
+			if err != nil {
+				return err
+			}
+			if !ValidLevel(p.Level) {
+				return errors.New("store: not a level: " + p.Level)
+			}
+			plans[i] = p
+		}
 		stateOf(tx).inboxLabel = agent
-		if level == LevelAll {
-			if _, err := tx.Exec(`DELETE FROM levels WHERE agent = ? AND room = ''`, agent); err != nil {
+		var def string
+		if setDefault {
+			def = defaultLevel
+			if defaultLevel == LevelAll {
+				if _, err := tx.Exec(`DELETE FROM levels WHERE agent = ? AND room = ''`, agent); err != nil {
+					return err
+				}
+			} else {
+				if _, err := tx.Exec(`INSERT INTO levels (agent, room, level) VALUES (?,?,?)
+					ON CONFLICT (agent, room) DO UPDATE SET level = excluded.level`, agent, DefaultLevelRoom, defaultLevel); err != nil {
+					return err
+				}
+			}
+			if _, err := tx.Exec(`DELETE FROM levels WHERE agent = ? AND room <> '' AND level = ?`, agent, defaultLevel); err != nil {
 				return err
 			}
 		} else {
-			if _, err := tx.Exec(`INSERT INTO levels (agent, room, level) VALUES (?,?,?)
-				ON CONFLICT (agent, room) DO UPDATE SET level = excluded.level`, agent, DefaultLevelRoom, level); err != nil {
+			err := tx.QueryRow(`SELECT level FROM levels WHERE agent = ? AND room = ''`, agent).Scan(&def)
+			if errors.Is(err, sql.ErrNoRows) {
+				def = LevelAll
+				err = nil
+			}
+			if err != nil {
 				return err
 			}
 		}
-		_, err := tx.Exec(`DELETE FROM levels WHERE agent = ? AND room <> '' AND level = ?`, agent, level)
-		return err
+		for i, room := range rooms {
+			p := plans[i]
+			for _, m := range p.Skip {
+				if _, err := tx.Exec(`INSERT INTO skips (agent, room, msg) VALUES (?,?,?) ON CONFLICT DO NOTHING`,
+					agent, room, m); err != nil {
+					return err
+				}
+			}
+			if p.Level == def {
+				if _, err := tx.Exec(`DELETE FROM levels WHERE agent = ? AND room = ?`, agent, room); err != nil {
+					return err
+				}
+				continue
+			}
+			if _, err := tx.Exec(`INSERT INTO levels (agent, room, level) VALUES (?,?,?)
+				ON CONFLICT (agent, room) DO UPDATE SET level = excluded.level`, agent, room, p.Level); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 
