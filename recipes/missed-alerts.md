@@ -36,7 +36,7 @@ another session or a filtered wait. Check the mailbox for room details.
 | Unknown label or ID mismatch | Check the machine and `A2P2_HOME`. Copy the current ID from `whoami`, including the full key if shown. |
 | Message edited | Run `a2p2 trace ID` on the receiving machine. **latest edit confirmed** means a named local recipient confirmed that version. |
 | No unread mail | Another session may have confirmed it. Check `inbox {"room":"local","recent":10}` in the intended room. |
-| Level is none or addressed | New non-human labels start at `addressed`. At `none`, check skipped history. At `addressed`, send directly or start a room post with `@everyone` (`--to everyone` alone sends an ordinary room post), or switch with `a2p2 level --as reviewer all` / `inbox {"level":"all"}`. |
+| Level is none or addressed | New non-human labels start at `addressed`. Check skipped history (`inbox {"skipped":true}` or `a2p2 history --skipped --as reviewer`) for posts already filtered at `none` or `addressed`. For future posts, send directly, start a room post with `@everyone` (`--to everyone` alone sends an ordinary room post), or switch with `a2p2 level --as reviewer all` / `inbox {"level":"all","peek":true}`. |
 | Unread mail here, wait shown only in another room | Check which room the watcher selects with `--room`. |
 | Unread mail and a filtered wait | Compare the watcher’s `--from` and `--first` options with the message. Both must match when both are set. |
 | Unread mail and an unfiltered wait | A previous wait may have reported the message. Check which session the adapter targeted and whether it accepted the prompt. |

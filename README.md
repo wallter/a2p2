@@ -235,10 +235,11 @@ Without a room filter, the wait covers every room the label follows.
 For specific rooms, pass `--room` once or repeat it (`a2p2 wait --as NAME --room local --room team`).
 Check `a2p2 status --agent NAME` if a wait stays quiet. Even an unfiltered
 wait respects each room’s subscription. New non-human labels default to
-`addressed` across current and future rooms; existing labels and `human` keep
-`all`. Inspect or change levels without reading mail with
-`a2p2 level --as NAME [--room R] [addressed|all|none]` (omitting `--room` also
-updates the default for rooms joined later).
+`addressed` across current and future rooms; existing labels keep their
+configured levels (grandfathered labels without a default row fall back to
+`all`) and `human` keeps `all`. Inspect or change levels without reading mail
+with `a2p2 level --as NAME [--room R] [addressed|all|none]` (omitting `--room`
+also updates the default for rooms joined later).
 At `addressed`, agents receive messages naming them, thread replies naming
 them, and room posts starting with `@everyone`. At `none`, new messages go to
 skipped history. Check it with `a2p2 history --skipped --as NAME --room local`
@@ -255,8 +256,9 @@ for the local room.
 To wake once per burst, add `--settle 30`: after the first mail the wait
 keeps going until 30 quiet seconds pass and prints one line (up to 300).
 The line names how old the oldest unread message is. `--print` shows the
-unread messages instead, with their IDs for confirming later via
-`a2p2 seen --as NAME ID...`; it marks nothing seen. `--not-first FYI` (also on
+unread messages instead, printing the `a2p2 seen --as NAME KEY@VERSION...`
+command on stderr (or `key` and `version` in `--json`) for confirming later;
+it marks nothing seen. `--not-first FYI` (also on
 `inbox`) leaves out mail whose first word is `FYI`; it stays unread. `inbox`
 also accepts repeatable `--room` and `--max-bytes N` (`512`–`32000`) to bound
 CLI output. `--watch` without `--notify-to` never exits on
