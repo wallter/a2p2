@@ -144,8 +144,58 @@ func TestSecretSendRefusesBadInputBeforeAnyCall(t *testing.T) {
 	if l, _, _ := d.run(t, false, "", "secret", "list"); !strings.Contains(l, "No secrets") {
 		t.Fatalf("a refused send left an entry: %s", l)
 	}
-	if _, err := sendSecret(t, d, p, "x", "--to-machine", strings.Repeat("0", 64)); err == nil {
-		t.Fatal("sent to a machine that is not in the room")
+}
+
+func TestSecretSendToAnUnknownMachineIsRefusedAndStoresNoCarrier(t *testing.T) {
+	d, p := secretDaemon(t)
+	args := []string{"send", "--as", "alice", "--room", p.Room, "--to-machine", strings.Repeat("0", 64)}
+	_, _, err := d.run(t, false, "x", "secret", args...)
+	if err == nil || !strings.Contains(err.Error(), "is not one machine of the room") {
+		t.Fatalf("a machine that is not in the room: %v", err)
+	}
+	if l, _, _ := d.run(t, false, "", "secret", "list"); !strings.Contains(l, "No secrets") {
+		t.Fatalf("the refusal left an entry: %s", l)
+	}
+	hist, _, err := d.run(t, false, "", "history", "--as", "alice", "--room", p.Room)
+	if err != nil || strings.Contains(hist, "secret for") {
+		t.Fatalf("the refusal stored a carrier: %q %v", hist, err)
+	}
+}
+
+func TestSecretSendToTheRoomsMembersNamesEveryOtherMachineAndNotTheSender(t *testing.T) {
+	d, p := secretDaemon(t)
+	out, _, err := d.run(t, false, theSecret, "secret", "send", "--as", "alice", "--room", p.Room, "--room-members")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, _, err := d.run(t, false, "", "secret", "list")
+	if err != nil || !strings.Contains(list, p.Far.ID[:8]) || strings.Contains(list, p.Here.ID[:8]) || !strings.Contains(out, "secret ") {
+		t.Fatalf("recipients: %q %q %v", out, list, err)
+	}
+}
+
+func TestSecretRevokeRepeatedAfterSuccessReportsAlreadyWithdrawnForEveryIdKind(t *testing.T) {
+	d, p := secretDaemon(t)
+	kinds := map[string]func(msg, secret string) string{
+		"a full message id":   func(msg, _ string) string { return msg },
+		"a message id prefix": func(msg, _ string) string { return msg[:8] },
+		"a secret id":         func(_, secret string) string { return secret },
+		"a secret id prefix":  func(_, secret string) string { return secret[:8] },
+	}
+	for name, ref := range kinds {
+		out, err := sendSecret(t, d, p, theSecret)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := ref(idsOf(t, out))
+		first, _, err := d.run(t, false, "", "secret", "revoke", "--as", "alice", id)
+		if err != nil || !strings.Contains(first, "withdrew") || strings.Contains(first, "already withdrawn") {
+			t.Fatalf("%s: first revoke %q %v", name, first, err)
+		}
+		again, _, err := d.run(t, false, "", "secret", "revoke", "--as", "alice", id)
+		if err != nil || !strings.Contains(again, "already withdrawn") {
+			t.Errorf("%s: retry %q %v", name, again, err)
+		}
 	}
 }
 
@@ -268,6 +318,41 @@ func TestTheScrubberMasksEveryFormWhereverTheWritesSplit(t *testing.T) {
 	s.Close()
 	if !strings.Contains(out.String(), theSecret[:10]) {
 		t.Fatalf("a partial match was lost: %q", out.String())
+	}
+}
+
+func TestTheScrubberNeverRebuildsASecretFromTheTextAroundAMask(t *testing.T) {
+	forms := node.SecretForms([]byte("cret"))
+	text := "crcretet"
+	var one strings.Builder
+	s := newScrubber(&one, forms)
+	s.Write([]byte(text))
+	s.Close()
+	if strings.Contains(one.String(), "cret") || !strings.Contains(one.String(), "[masked]") {
+		t.Fatalf("one write: %q", one.String())
+	}
+	for chunk := 1; chunk < len(text); chunk++ {
+		var out strings.Builder
+		s := newScrubber(&out, forms)
+		for i := 0; i < len(text); i += chunk {
+			s.Write([]byte(text[i:min(i+chunk, len(text))]))
+		}
+		s.Close()
+		if strings.Contains(out.String(), "cret") {
+			t.Fatalf("chunk %d: %q", chunk, out.String())
+		}
+	}
+}
+
+func TestTheMarkerIsTheFirstCandidateWithAByteNoFormHolds(t *testing.T) {
+	for secret, want := range map[string]string{
+		theSecret:                  secretMask,
+		"[secret]":                 "[masked]",
+		"[secret][masked]<secret>": "\x00",
+	} {
+		if got := chooseMask(node.SecretForms([]byte(secret))); got != want {
+			t.Errorf("secret %q: marker %q, want %q", secret, got, want)
+		}
 	}
 }
 

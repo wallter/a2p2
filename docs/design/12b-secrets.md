@@ -171,7 +171,7 @@ Invariants S1 to S5 are in the
      environment, stdin attached, and masks the secret in the child's stdout and
      stderr. The masked forms are the bytes, standard base64 (padded and not),
      URL-safe base64 (padded and not) and the query- and path-escaped forms; each is replaced by
-     `[secret]`, longest form first. The scrubber writes at once every byte that
+     the marker, longest form first. The marker is the first of `[secret]`, `[masked]`, `<secret>` and NUL that holds a byte no masked form holds and holds no form whole, so no output spanning a marker can spell a form. The scrubber writes at once every byte that
      cannot begin a masked form and holds back only the longest tail that is a
      proper prefix of some form, until more output arrives or the child ends,
      so a secret split across writes is still caught and a prompt without a

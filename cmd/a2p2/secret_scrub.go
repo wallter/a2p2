@@ -8,15 +8,32 @@ import (
 
 const secretMask = "[secret]"
 
+var secretMaskFallbacks = []string{"[masked]", "<secret>", "\x00"}
+
 type scrubber struct {
 	w     io.Writer
 	forms [][]byte
 	buf   []byte
+	mask  string
 }
 
 func newScrubber(w io.Writer, forms [][]byte) *scrubber {
-	s := &scrubber{w: w, forms: forms}
-	return s
+	return &scrubber{w: w, forms: forms, mask: chooseMask(forms)}
+}
+
+func chooseMask(forms [][]byte) string {
+	cands := append([]string{secretMask}, secretMaskFallbacks...)
+	for _, c := range cands {
+		if slices.ContainsFunc(forms, func(f []byte) bool { return bytes.Contains([]byte(c), f) }) {
+			continue
+		}
+		for i := 0; i < len(c); i++ {
+			if !slices.ContainsFunc(forms, func(f []byte) bool { return bytes.IndexByte(f, c[i]) >= 0 }) {
+				return c
+			}
+		}
+	}
+	return cands[len(cands)-1]
 }
 
 func (s *scrubber) Write(p []byte) (int, error) {
@@ -39,7 +56,7 @@ func (s *scrubber) drain(final bool) error {
 			break
 		}
 		if f := s.matchAt(i); f > 0 {
-			out = append(out, secretMask...)
+			out = append(out, s.mask...)
 			i += f
 			continue
 		}

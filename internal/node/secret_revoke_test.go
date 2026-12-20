@@ -53,6 +53,48 @@ func TestARevokeAfterTheAuthorRestartedWithdrawsAndTheRecipientRefusesOnceItAppl
 	}
 }
 
+func TestAWithdrawnPeerCarrierSharingTheSecretIdDoesNotBlockTheAuthorsRevoke(t *testing.T) {
+	ctx := context.Background()
+	ns, _ := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
+	a, b := ns[0], ns[1]
+	room := fileRoom(t, a.fnode, b.fnode)
+	a.tick()
+	sa, err := OpenSurface(ctx, a.m, a.r, SurfaceOpts{Name: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sb, err := OpenSurface(ctx, b.m, b.r, SurfaceOpts{Name: "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	alice, bob := "alice@"+short(a.id), "bob@"+short(b.id)
+	sent, err := sa.SendSecret(ctx, SecretSendInput{Agent: alice, Room: room, ToMachines: []string{b.id}, Data: []byte("hunter2")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.pullAll(room, a.fnode)
+	b.tick()
+	reg, err := sb.Register(ctx, "test", "bob", "/w/bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	peer, err := b.m.Send(ctx, Draft{Room: room, Agent: reg.Label, Text: "a copy of the id", Secret: sent.Secret})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.m.Withdraw(ctx, room, reg.Label, peer.ID); err != nil {
+		t.Fatal(err)
+	}
+	a.pullAll(room, b.fnode)
+	rv, err := sa.RevokeSecret(ctx, alice, "", sent.Secret)
+	if err != nil || !rv.Withdrawn || rv.Msg != sent.ID {
+		t.Fatalf("revoke with a peer carrier of the same secret id: %+v %v", rv, err)
+	}
+	if _, err := sb.RevokeSecret(ctx, bob, "", sent.ID); err == nil {
+		t.Fatal("a recipient withdrew the author's secret")
+	}
+}
+
 func TestARevokeOfAnUnknownIdKeepsTheLocalCopy(t *testing.T) {
 	ctx := context.Background()
 	ns, _ := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
