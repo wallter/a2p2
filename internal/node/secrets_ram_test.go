@@ -31,10 +31,10 @@ func TestASecretIsNotServedOrTakenAfterItsExpiryEvenIfNothingSweeps(t *testing.T
 	if err := s.Hold(secretK, "A", []string{"B"}, []byte("pw"), time.Minute, secretT0); err != nil {
 		t.Fatal(err)
 	}
-	if b, ok := s.Serve(secretK, "B", secretT0.Add(time.Minute-1)); !ok || string(b) != "pw" {
+	if b, _, ok := s.Serve(secretK, "B", secretT0.Add(time.Minute-1)); !ok || string(b) != "pw" {
 		t.Fatalf("before expiry: %q %v", b, ok)
 	}
-	if _, ok := s.Serve(secretK, "B", secretT0.Add(time.Minute)); ok {
+	if _, _, ok := s.Serve(secretK, "B", secretT0.Add(time.Minute)); ok {
 		t.Fatal("served at expiry")
 	}
 	if _, ok := s.Take(secretK, secretT0.Add(time.Minute)); ok {
@@ -55,18 +55,18 @@ func TestASecretIsNotServedOrTakenAfterItsExpiryEvenIfNothingSweeps(t *testing.T
 func TestOnlyAListedMachineIsServedAndOnlyByTheAuthor(t *testing.T) {
 	s := newSecretRAM()
 	_ = s.Hold(secretK, "A", []string{"B"}, []byte("pw"), time.Minute, secretT0)
-	if _, ok := s.Serve(secretK, "C", secretT0); ok {
+	if _, _, ok := s.Serve(secretK, "C", secretT0); ok {
 		t.Fatal("served an unlisted machine")
 	}
-	if _, ok := s.Serve(secretKey{"r_room", "m1", "other"}, "B", secretT0); ok {
+	if _, _, ok := s.Serve(secretKey{"r_room", "m1", "other"}, "B", secretT0); ok {
 		t.Fatal("served an unknown id")
 	}
 	r := newSecretRAM()
 	_ = r.Admit(secretK, "A", []byte("pw"), time.Minute, secretT0)
-	if _, ok := r.Serve(secretK, "B", secretT0); ok {
+	if _, _, ok := r.Serve(secretK, "B", secretT0); ok {
 		t.Fatal("a recipient served a secret")
 	}
-	if _, ok := s.Serve(secretK, "B", secretT0); !ok {
+	if _, _, ok := s.Serve(secretK, "B", secretT0); !ok {
 		t.Fatal("not served")
 	}
 	ev := s.List(secretT0)[0].Events
@@ -88,7 +88,7 @@ func TestInvalidatingAMessageRefusesEveryUseAtOnceAndZeroesTheBytes(t *testing.T
 		if !bytes.Equal(stored, make([]byte, 2)) {
 			t.Fatalf("%s: bytes not zeroed: %q", role, stored)
 		}
-		if _, ok := s.Serve(secretK, "B", secretT0); ok {
+		if _, _, ok := s.Serve(secretK, "B", secretT0); ok {
 			t.Fatalf("%s: served", role)
 		}
 		if _, ok := s.Take(secretK, secretT0); ok {
@@ -189,7 +189,7 @@ func TestTheBytesReturnedAreCopiesAndTheCallersBytesAreNotKept(t *testing.T) {
 	in[0] = 'X'
 	got, _ := s.Take(secretK, secretT0)
 	got[1] = 'Y'
-	srv, _ := s.Serve(secretK, "B", secretT0)
+	srv, _, _ := s.Serve(secretK, "B", secretT0)
 	srv[0] = 'Z'
 	if again, _ := s.Take(secretK, secretT0); string(again) != "pw" {
 		t.Fatalf("store changed: %q", again)

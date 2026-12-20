@@ -141,7 +141,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	if peerLn != nil {
 		js := node.NewJoinServer(rooms)
 		js.SetName(r.cfg.Name)
-		h = filesPeerHandler{peerHandler{JoinServer: js, rooms: rooms, x: x, g: g, db: node.NewDialBackServer(rooms, prober), reach: reach}, files}
+		h = filesPeerHandler{peerHandler{JoinServer: js, rooms: rooms, x: x, g: g, db: node.NewDialBackServer(rooms, prober), reach: reach}, files, node.NewSecretServer(rooms)}
 	}
 	if peerLn != nil {
 		ln := peerLn

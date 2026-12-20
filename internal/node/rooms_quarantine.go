@@ -37,6 +37,7 @@ func faultf(format string, a ...any) error { return &loadFault{fmt.Sprintf(forma
 func OpenRooms(ctx context.Context, m *Machine) (*Rooms, error) {
 	r := &Rooms{m: m, rooms: map[string]*roomLog{}, fronts: map[string]readFront{}}
 	m.fronts = r.frontiers
+	m.rooms = r
 	m.locked = func(fn func() error) error {
 		r.mu.Lock()
 		defer r.mu.Unlock()

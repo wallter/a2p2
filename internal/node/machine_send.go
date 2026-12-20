@@ -28,6 +28,8 @@ type Draft struct {
 	AskHandled bool
 
 	Key *store.ClientRef
+
+	Secret string
 }
 
 type Sent struct {
@@ -64,6 +66,9 @@ type QuietMachine struct {
 }
 
 func (m *Machine) Send(ctx context.Context, d Draft) (Sent, error) {
+	if d.Secret != "" && !m.secretsOn {
+		return Sent{}, userErr("secrets are off on this machine")
+	}
 	if d.Everyone && len(d.To) > 0 {
 		return Sent{}, userErr("a post to everyone names no addressees")
 	}
@@ -78,6 +83,7 @@ func sendDecide(d Draft, to *[]core.Addressee, replied *string) func(v *roomView
 	return func(v *roomView, f *core.RecordFields) error {
 		f.Kind, f.Text, f.Choices, f.AskHandled = core.KindMessage, d.Text, d.Choices, d.AskHandled
 		f.To = slices.Clone(d.To)
+		f.Secret = d.Secret
 		if d.ReplyTo != "" {
 			p, err := v.get(d.ReplyTo)
 			if err != nil {

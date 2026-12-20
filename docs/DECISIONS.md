@@ -3190,6 +3190,11 @@ only make sense together; each step of the work is named below.
 - **Step 1 (this entry's first change).** The decision, the config key,
   the header field and the in-memory store with its tests, not yet used by
   any route or command.
+- **Step 2.** The route, its handler and the client (`peer.SecretClient`),
+  not yet called by anything: [PROTOCOL 10d](protocol/10d-secrets.md). A
+  `GET` or `PUT` that the answering machine may not serve is one `404
+  not_held`; `GET` of an unknown room or by a non-member is `403`. A `PUT` is
+  admitted only once the carrying message is stored, so the author retries.
 
 Revisit when: relaying through members is wanted, a secret larger than 64 KiB
 is needed, or the same-user boundary stops being acceptable.

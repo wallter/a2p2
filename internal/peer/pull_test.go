@@ -48,13 +48,18 @@ type pm struct {
 
 func newPM(t *testing.T, name string, listen bool, wrap ...func(net.Listener) net.Listener) *pm {
 	t.Helper()
+	return newPMOpts(t, name, listen, node.MachineOpts{}, wrap...)
+}
+
+func newPMOpts(t *testing.T, name string, listen bool, o node.MachineOpts, wrap ...func(net.Listener) net.Listener) *pm {
+	t.Helper()
 	id := newID(t)
 	st, err := store.Open(filepath.Join(t.TempDir(), "a2p2.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	m := node.NewMachine(st, id.Key, node.MachineOpts{})
+	m := node.NewMachine(st, id.Key, o)
 	r, err := node.OpenRooms(bg, m)
 	if err != nil {
 		t.Fatal(err)

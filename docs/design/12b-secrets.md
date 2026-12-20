@@ -1,8 +1,9 @@
 ## 12b. Secrets
 
 How a secret moves from one machine to another through a room without being
-written into the log (D169). Groundwork only: the routes, the delivery and
-the commands come in later steps and are described in D169 until then.
+written into the log (D169). Built so far: the store and the route
+(section 4; [PROTOCOL 10d](../protocol/10d-secrets.md)). The delivery and the
+commands come in later steps and are described in D169 until then.
 Invariants S1 to S5 are in the
 [delivery findings](../../internal/model/delivery/FINDINGS.md#secrets-planned-d169).
 
@@ -41,3 +42,15 @@ Invariants S1 to S5 are in the
    - `Invalidate` zeroes and removes every secret of a message and leaves a
      tombstone for the longest possible lifetime.
    - `List` returns metadata only.
+4. **The route** (`internal/peer/secrets.go`, `internal/node/secrets_serve.go`).
+   `GET` and `PUT /p/v3/secret/<room>/<msg>/<secret>` over the pinned mutual
+   TLS, with a limiter of its own. `node.SecretServer` decides from the store:
+   the carrying message must be held, a live `message` with that `secret`
+   header, not withdrawn or replaced; a `GET` is answered only by its author
+   to a listed member (`403` for a non-member), a `PUT` is admitted only from
+   the author of the carrying message. Every other refusal is the same `404
+   not_held`, so a machine learns nothing about what is held. A secret that
+   is never asked for is not read from the store. `node.SecretTransport`
+   (`peer.SecretClient`) is the client side, mapping `404`, `403` and
+   `429`/`503` to `ErrSecretNotHeld`, `ErrSecretNotMember` and
+   `SecretRetryError`; nothing calls it yet.

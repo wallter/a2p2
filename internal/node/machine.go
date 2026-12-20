@@ -199,6 +199,7 @@ type Machine struct {
 
 	secretsOn bool
 	secrets   *secretRAM
+	rooms     *Rooms
 
 	mu sync.Mutex
 

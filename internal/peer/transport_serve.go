@@ -28,6 +28,9 @@ func Serve(ctx context.Context, ln net.Listener, id *Identity, h Handler) error 
 	if fh, ok := h.(FileHandler); ok {
 		mux.Handle(pathFileV3, fileRoute(fh))
 	}
+	if sh, ok := h.(SecretHandler); ok {
+		mux.Handle(pathSecretV3, secretRoute(sh))
+	}
 	protos := new(http.Protocols)
 	protos.SetHTTP1(true)
 	protos.SetHTTP2(true)

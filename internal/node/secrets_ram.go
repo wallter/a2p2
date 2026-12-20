@@ -96,15 +96,26 @@ func (s *secretRAM) dropLocked(k secretKey, e *secretEntry) {
 	delete(s.entries, k)
 }
 
-func (s *secretRAM) Serve(k secretKey, machine string, now time.Time) ([]byte, bool) {
+func (s *secretRAM) Serve(k secretKey, machine string, now time.Time) ([]byte, time.Duration, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	e := s.liveLocked(k, now)
 	if e == nil || e.role != secretAuthor || !slices.Contains(e.allowed, machine) {
-		return nil, false
+		return nil, 0, false
 	}
 	e.log(secretGetServed, machine, now)
-	return bytes.Clone(e.data), true
+	return bytes.Clone(e.data), e.expires.Sub(now), true
+}
+
+func (s *secretRAM) Holds(room, msg string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k := range s.entries {
+		if k.Room == room && k.Msg == msg {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *secretRAM) Take(k secretKey, now time.Time) ([]byte, bool) {
