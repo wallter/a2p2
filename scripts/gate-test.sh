@@ -56,7 +56,6 @@ check_run() {
     [ "$(cat "$tmp/observed")" = "$2" ] || bad "$1: expected RACE and PKGS of $2"
 }
 check_run check '1 ./...'
-check_run test-timings '1 ./...'
 check_run test '1 ./internal/web'
 check_run quick '0 ./internal/web'
 

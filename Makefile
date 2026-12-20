@@ -9,21 +9,13 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 build:            ## build bin/a2p2
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd/a2p2
 
-# The race tests with -count=1 -timeout 30m. Packages whose tests take 20
-# seconds or more by scripts/test-timings.tsv run as SHARDS processes of
-# one compiled test binary (scripts/gotest.sh; docs/TESTING.md). SHARDS
-# defaults to the number of CPUs, at most 12.
-.PHONY: test-timings
-test:             ## unit, property and integration tests with the race detector, slow packages sharded [SHARDS=n]
+# The race tests with -count=1 -timeout 30m (scripts/gotest.sh; docs/TESTING.md).
+.PHONY: quick
+test:             ## unit, property and integration tests with the race detector
 	GO=$(GO) RACE=1 scripts/gotest.sh
 
-# Without the race detector more shards fit: most tests wait, not compute.
-.PHONY: quick
 quick:            ## the same tests without the race detector, for a look while changing code; make check before a merge
-	GO=$(GO) RACE=0 SHARDS=$${SHARDS:-24} scripts/gotest.sh
-
-test-timings:     ## run the tests and rewrite scripts/test-timings.tsv, by which the shards are balanced
-	GO=$(GO) RACE=1 PKGS=./... TIMINGS_OUT=scripts/test-timings.tsv scripts/gotest.sh
+	GO=$(GO) RACE=0 scripts/gotest.sh
 
 fmt:              ## fail if any file is not gofmt-clean
 	@out=$$(gofmt -l cmd internal); [ -z "$$out" ] || { echo "gofmt needed:"; echo "$$out"; exit 1; }
@@ -84,7 +76,6 @@ public-check:     ## scan every commit's patch, paths and message in origin/main
 pipeline-test: export MAKE := $(MAKE)
 pipeline-test:    ## gate budgets, chaos verdicts and network benchmark counts without Docker
 	scripts/gate-test.sh
-	scripts/gotest-test.sh
 	python3 scripts/chaos/test_chaos.py
 	python3 scripts/bench-net/test_bench_net.py
 
@@ -166,10 +157,9 @@ release:          ## checked binaries a2p2_<os>_<arch> (.exe on Windows) and SHA
 # build caches live in named volumes so a second run is quick.
 .PHONY: check-linux prerelease
 GO_IMAGE ?= golang:$(shell awk '/^go /{print $$2}' go.mod)
-LINUX_SHARDS ?= 8
-check-linux:      ## go vet and the race tests on Linux in a container, sharded as make test (needs Docker)
+check-linux:      ## go vet and the race tests on Linux in a container (needs Docker)
 	docker run --rm -v "$(CURDIR)":/src:ro -v a2p2-gomod:/go/pkg/mod -v a2p2-gocache:/root/.cache/go-build \
-	  -e SHARDS=$(LINUX_SHARDS) -w /work $(GO_IMAGE) sh -c 'tar -C /src --exclude=./bin --exclude=./dist --exclude=./.chaos --exclude=./.prerelease --exclude=./.a2p2-dev --exclude=./.claude --exclude=./.git -cf - . | tar -C /work --no-same-owner -xf - && go vet ./... && scripts/gotest.sh'
+	  -w /work $(GO_IMAGE) sh -c 'tar -C /src --exclude=./bin --exclude=./dist --exclude=./.chaos --exclude=./.prerelease --exclude=./.a2p2-dev --exclude=./.claude --exclude=./.git -cf - . | tar -C /work --no-same-owner -xf - && go vet ./... && scripts/gotest.sh'
 
 # check, lint, vuln, check-linux and chaos at the same time, each to its
 # own log in .prerelease/; on a pass on a clean tree it writes

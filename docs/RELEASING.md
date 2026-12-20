@@ -53,11 +53,11 @@ refused. It uses temporary homes and leaves the local service running.
 
 | Gate | Where | What |
 |---|---|---|
-| `make check` | locally, before every push | fmt, vet, the Windows build gate, licences, the requirement register, the recipes check, the race tests, all at the same time; the slow test packages run as shards ([TESTING.md](TESTING.md#how-make-check-and-make-test-run)) |
+| `make check` | locally, before every push | fmt, vet, the Windows build gate, licences, the requirement register, the recipes check, the race tests, all at the same time ([TESTING.md](TESTING.md#how-make-check-and-make-test-run)) |
 | `make prerelease` | locally, before every tag | `make public-check`, `make check`, `make lint`, `make vuln`, the same tests on Linux in a container (`make check-linux`), and two chaos runs at their default length: the mesh (`make chaos`) and the hub deployment (`make chaos TOPOLOGY=hub`: one listening hub, laptops that only dial out), real daemons killed and partitioned in containers. All run at the same time, each to its own log in `.prerelease/` and each within a wall-time budget past which it is stopped and fails ([TESTING.md](TESTING.md#the-release-run) says what each proves and costs). When every step passed on a clean tree it writes `.prerelease/stamp` with the commit and the time |
 | `make public-check` | locally, before a push or tag (also run by `make prerelease` and `make tag`) | scans every commit's patch, changed file paths, and commit message in a range (default `origin/main..HEAD`; `make tag` scans since the previous `v*` tag) against an untracked local regex list (`$A2P2_PRIVATE_PATTERNS`, default `~/.config/a2p2/private-patterns.txt`). Exits non-zero naming only the commit and hit kind (`patch`, `path`, or `message`), never the matched text; skips with a note if the patterns file is absent unless `A2P2_REQUIRE_PRIVATE_PATTERNS=1` is set (which fails closed) |
 | `make e2e-local`, `make e2e HARNESS=...` | locally, by hand, before a minor release | real harnesses; these spend model tokens or need local models |
-| CI on GitHub | pull requests that touch code, and on request | one Linux job: `make check` (two shards on the two-core runner) and `make lint`. A run by hand chooses with `what`: `linux` (the default), `installer`, `windows` or `all`. The last three exercise the offline installer in Windows PowerShell and PowerShell Core. The `installer` run stops there. The full Windows job runs `go build`, `go vet` and `go test` on `windows-latest` without the deep `internal/node` schedules, with full output only for a failing package and every skipped test listed |
+| CI on GitHub | pull requests that touch code, and on request | one Linux job: `make check` and `make lint`. A run by hand chooses with `what`: `linux` (the default), `installer`, `windows` or `all`. The last three exercise the offline installer in Windows PowerShell and PowerShell Core. The `installer` run stops there. The full Windows job runs `go build`, `go vet` and `go test` on `windows-latest` without the deep `internal/node` schedules, with full output only for a failing package and every skipped test listed |
 | Release workflow on GitHub | a pushed `v*` tag | A build job with a read-only token: `go vet`, the changelog section exists, `make licences`, build, the binary reports the tag, the notices and the SBOM. Then a publish job that holds the write scopes and runs no repository code: the files match `SHA256SUMS`, attest, publish. It does not repeat the tests: they ran in `make prerelease` on the same commit, and `make tag` refuses a commit without that stamp |
 
 Nothing runs on GitHub for a push to `main`. macOS is covered by local
@@ -68,8 +68,7 @@ The [CI workflow](../.github/workflows/ci.yml) is one Linux job. It runs
 on a pull request that changes Go code, `go.mod`, `go.sum`, the
 Makefile, `scripts/`, the workflows or test data, and when started by
 hand. It runs `make check` and `make lint`. Nothing runs on a push to
-`main`, and no job runs on macOS. `make check` runs there with
-`SHARDS=2` for the runner's two cores.
+`main`, and no job runs on macOS.
 
 `make release` inspects each binary before writing `SHA256SUMS`.
 [`checkbuild`](../scripts/checkbuild/main.go) compares the Go package,

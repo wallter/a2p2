@@ -10,7 +10,7 @@ for the Go suite without the race detector or run a single scenario below.
 | Check a guarantee | Look up its ID in the [requirement register](TRACE.md), then check the [test gaps](#test-gaps). |
 | Choose where to add a test | See [coverage by package](#what-the-suite-covers) and [acceptance tests](#acceptance). |
 | Try a real exchange locally | Run `make demo-test` or use [two homes on one computer](#two-homes-on-one-computer). |
-| Investigate a failed check | See [parallel steps and test shards](#how-make-check-and-make-test-run), [CI](#ci) and [the release run](#the-release-run). |
+| Investigate a failed check | See [parallel steps and test runs](#how-make-check-and-make-test-run), [CI](#ci) and [the release run](#the-release-run). |
 | Test beyond the default suite | See [chaos runs](#chaos-runs-of-real-daemons), [optional checks](#optional-checks) and [real harness results](HARNESSES.md). |
 
 ## Run one scenario
@@ -48,20 +48,14 @@ formatting, `go vet`, Windows builds and vetting, cryptographic imports,
 dependency licences and the allow-list, the requirement register, recipes,
 docs, the page script, installer, release scripts, demo and race tests.
 The `pipeline-test` step checks [time budgets](../scripts/gate-test.sh),
-[test timing updates](../scripts/gotest-test.sh),
 [chaos hub verdicts](../scripts/chaos/test_chaos.py) and
 [network benchmark counts](../scripts/bench-net/test_bench_net.py)
 with synthetic inputs, without Docker.
 
-`make check` and `make test-timings` run the whole Go suite with the
-race detector even when the shell exports `PKGS` or `RACE=0`. Use
-`make test PKGS=./internal/web` for a single package with race detection
-or `make quick` for a run without it.
-
-Run `make test-timings` after adding slow tests to rebalance the shards.
-It replaces `scripts/test-timings.tsv` only after the tests pass and
-the complete timing file is ready. If a test or the export fails, the
-command exits with an error and keeps the previous file.
+`make check` runs the whole Go suite with the race detector even when
+the shell exports `PKGS` or `RACE=0`. Use `make test PKGS=./internal/web`
+for a single package with race detection or `make quick` for a run
+without it.
 
 The runner prints one line per step as it ends,
 with its time, then the full log of every step that failed, and exits
@@ -72,23 +66,24 @@ not `ok`, and the last line then reads, for example,
 that when `node` is not on PATH. Only that exact line counts, and a
 non-zero exit is a failure whatever the log says.
 
-`make test` (`scripts/gotest.sh`) runs every test once with
-`-race -count=1 -timeout 30m`. For the full node package, run
-`make test PKGS=./internal/node`. A plain `go test -race ./internal/node`
-can exceed Go's default 10-minute timeout even when individual tests
-finish quickly. The [test runner](../scripts/gotest.sh) splits slow
-packages across processes and checks that every listed test ran once.
+`make test` ([`scripts/gotest.sh`](../scripts/gotest.sh)) runs every test
+once with `-race -count=1 -timeout 30m` and
+`-gcflags='modernc.org/...=-d=checkptr=0'`. Under `-race`, Go enables
+`checkptr` pointer-discipline checks; the pure-Go C-to-Go SQLite driver
+(`modernc.org/sqlite` and `modernc.org/libc`) spends roughly 35–40% of
+race-test CPU in those checks. Scoped `-gcflags` disables `checkptr` only
+for third-party `modernc.org` packages while keeping full `-race` and
+default `checkptr=1` enabled across every `a2p2` package.
 
-Tests of a sharded package must not share anything between processes.
-Checked on 2026-11-24 for the six packages sharded then (`internal/node`,
-`internal/daemon`, `internal/mcpshim`, `internal/peer`,
-`internal/members`, `internal/model/delivery`): every listener binds
-port 0, every directory comes from `t.TempDir()` or `os.MkdirTemp`, the
-fixed addresses in tests (`127.0.0.1:7423`, `127.0.0.1:7422`) are
-strings that are parsed or shown, never bound, and package-level
-variables that tests change (limits, timeouts) live in one process and
-are never written to disk. Test data under `testdata/` is only written
-with `-update`. No test needed a change.
+Tests within each package run in parallel via `t.Parallel()` with
+per-instance hooks and a shared read-only schema fixture in
+`internal/node`, so plain `go test -race ./internal/node` and
+`go test -race ./...` saturate available cores without external test
+sharding. Tests that mutate process-wide state (such as `t.Setenv`,
+`os.Stdout`/`os.Stderr`, or package-level timeout variables) omit
+`t.Parallel()`. Every listener binds port 0, every directory comes from
+`t.TempDir()` or `os.MkdirTemp`, and test data under `testdata/` is only
+written with `-update`.
 
 Running the steps together loads the machine more than running them one
 after another did, which exposes timing races. Two tests failed that way
