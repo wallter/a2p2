@@ -124,19 +124,6 @@ func checkWants(ws []PullWant) bool {
 	return true
 }
 
-func (f *Files) answerWants(room, peer string, ws []PullWant) {
-	if len(ws) == 0 {
-		return
-	}
-	f.background(func() {
-		ctx, cancel := context.WithTimeout(f.base, 10*time.Minute)
-		defer cancel()
-		for _, w := range ws {
-			_ = f.upload(ctx, room, peer, w)
-		}
-	})
-}
-
 func (f *Files) background(fn func()) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -164,7 +151,7 @@ func (f *Files) Close() {
 
 func (f *Files) Wait() { f.wg.Wait() }
 
-func (f *Files) upload(ctx context.Context, room, peer string, w PullWant) error {
+func (f *Files) upload(ctx context.Context, room, peer string, w PullWant, taken func() bool) error {
 	c, err := f.check(ctx, room, w.M, w.H, peer)
 	if err != nil {
 		return err
@@ -172,11 +159,17 @@ func (f *Files) upload(ctx context.Context, room, peer string, w PullWant) error
 	if !c.servable() || !c.selfAuth || c.mf.Winner.ID != w.V {
 		return nil
 	}
+	_ = f.m.hookAt("upload:take")
 	release, err := f.tr.take(peer, dirOut)
 	if err != nil {
 		return err
 	}
 	defer release()
+	if !taken() {
+		return errStaleWant
+	}
+	ctx, cancel := context.WithTimeout(f.base, f.uploadLife)
+	defer cancel()
 	l, err := f.grant(ctx, room, f.uploadRule(w.M, w.H, peer, w.V))
 	if err != nil {
 		return nil

@@ -127,7 +127,11 @@ Each want is a row (`file_wants`) bound to message, version and hash. A
 file's want reserves its size in the budget when issued; it lapses after
 24 hours or after 3 answers to the author's pulls without the bytes, and
 then frees the reservation. The author uploads each entry it still holds
-for that message and version (10.5) and skips the rest silently.
+for that message and version (10.5) and skips the rest silently. It may
+also drop a want without uploading: when its queue of wants is full (16 per
+peer, 32 in all), or when the want has waited a minute for a transfer slot.
+It sends nothing for a dropped want; the receiver advertises the want again
+after the minute (the repeat above) while it still wants the file.
 
 0.1.0 accepts and ignores `want`: its strict pull decoders take unknown
 top-level fields in both the request and the response (run against

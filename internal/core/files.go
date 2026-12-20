@@ -27,6 +27,8 @@ const (
 	FileMinRate       = 64 << 10
 	MaxDownloads      = 64
 	BusyTries         = 30
+	UploadQueuePeer   = MaxWants
+	UploadQueueAll    = 4 * FileTransfers
 	saltBytes         = 16
 )
 
@@ -41,6 +43,7 @@ const (
 	HolderDelayMax  = time.Hour
 	BusyLong        = 30 * time.Second
 	WantRepeat      = time.Minute
+	UploadLife      = 10 * time.Minute
 	ListRetryFirst  = time.Minute
 	ListRetrySoon   = 5 * time.Second
 	ListRetryMax    = time.Hour

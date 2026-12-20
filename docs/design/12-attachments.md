@@ -116,7 +116,14 @@ against; formats are in
    version and the hash, reserves its size, and lapses after a day or
    three answers without the bytes; the receiver takes an upload only
    from the author against a want it issued, and checks before reading
-   the body. In a room where laptops only dial out and one member
+   the body. The author answers the wants of a pull from one queue per peer, one
+   worker at a time, so an answer that finds the slot taken waits for it
+   (not past the repeat time of a want, after which the receiver asks again;
+   a repeat of a want still waiting renews its wait);
+   a want queued or running, by message, version and hash, is not queued
+   twice, and wants beyond 16 queued per peer or 32 queued in
+   all are dropped, expired ones first. The queue is bounded and every entry expires after the repeat time, so a member that sends wants for files that cannot be served holds places only briefly; the wants are checked when they reach the front, not when they arrive. The
+   transfer deadline of 10 minutes starts when the slot is taken. In a room where laptops only dial out and one member
    listens, that member is the path: asked by a permitted peer for a file
    it may keep but lacks, it answers "not yet", starts one carry job (a
    want to the author), and holds the file within its budget while the

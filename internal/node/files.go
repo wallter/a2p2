@@ -53,6 +53,12 @@ type Files struct {
 
 	writing map[[3]string]bool
 
+	upq        map[string]*upQueue
+	upKnown    map[[5]string]*upItem
+	upNow      func() time.Time
+	upPending  int
+	uploadLife time.Duration
+
 	base context.Context
 	stop context.CancelFunc
 
@@ -84,7 +90,7 @@ type FilesOpts struct {
 }
 
 func NewFiles(r *Rooms, t FileTransport, o FilesOpts) *Files {
-	f := &Files{m: r.m, r: r, t: t, tr: newTransfers(core.FileTransfers), writing: map[[3]string]bool{}, pulls: map[[3]string]*pulling{}, soonDue: map[string]bool{}, busyRetry: core.BusyRetry, life: core.DownloadLife, later: map[string]time.Time{},
+	f := &Files{m: r.m, r: r, t: t, tr: newTransfers(core.FileTransfers), writing: map[[3]string]bool{}, upq: map[string]*upQueue{}, upKnown: map[[5]string]*upItem{}, upNow: time.Now, uploadLife: core.UploadLife, pulls: map[[3]string]*pulling{}, soonDue: map[string]bool{}, busyRetry: core.BusyRetry, life: core.DownloadLife, later: map[string]time.Time{},
 		chunk: o.Chunk, limits: o.Limits, soon: make(chan string, 64), tried: map[string]bool{},
 		staging: make(chan struct{}, StagingAtOnce)}
 	f.base, f.stop = context.WithCancel(context.Background())
