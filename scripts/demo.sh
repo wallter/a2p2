@@ -245,7 +245,9 @@ show beta "status --json    (only the node field is shown)"
 NODE=$(a2 beta status --json 2>/dev/null | sed -n 's/^{"node":"\([0-9a-f]*\)".*/\1/p')
 [ -n "$NODE" ] || die "no node value from beta"
 echo "  beta's node: $(group "$NODE")"
-do_ alpha 8 confirm
+show alpha "confirm"
+poll alpha '^Request q_' 20 confirm || { emit "$OUT"; die "no request from beta on alpha"; }
+emit "$OUT" 8
 QID=$(printf '%s\n' "$OUT" | sed -n 's/^Request \(q_[0-9a-f]*\).*/\1/p' | head -n 1)
 SEEN=$(printf '%s\n' "$OUT" | sed -n 's/.*add machine \([0-9a-f ]*[0-9a-f]\) (.*/\1/p' | head -n 1 | tr -d ' ')
 [ -n "$QID" ] && [ -n "$SEEN" ] || die "no request from beta on alpha"

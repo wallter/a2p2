@@ -64,8 +64,8 @@ features take effect.
 
 ### Fixed
 
-- Web Console "Mark room read" now marks unread rooms in rounds of 200 entries
-  instead of stopping after the first batch.
+- Web Console "Mark room read" button marks an entire room read in rounds of
+  200 entries instead of only confirming currently rendered rows.
 - Daemon local Unix socket setup (`listenLocal`) now sets mode `0600` without
   mutating the process-wide `umask`, and relative homes starting with `@` are
   prefixed with `./` on Linux so they bind a filesystem socket rather than an
