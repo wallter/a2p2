@@ -54,10 +54,14 @@ var (
 		{[]byte("sk-ant-"), 20, tokenDashWord},
 		{[]byte("sk-proj-"), 20, tokenDashWord},
 		{[]byte("sk-live-"), 20, tokenDashWord},
+		{[]byte("sk_live_"), 20, tokenWord},
+		{[]byte("sk_test_"), 20, tokenWord},
+		{[]byte("rk_live_"), 20, tokenWord},
 		{[]byte("sk-svcacct-"), 20, tokenDashWord},
 		{[]byte("AIza"), 35, tokenDashWord},
 		{[]byte("glpat-"), 20, tokenDashWord},
 		{[]byte("npm_"), 30, tokenAlnum},
+		{[]byte("AGE-SECRET-KEY-1"), 50, tokenUpperAlnum},
 	}
 )
 
@@ -108,6 +112,10 @@ func looksSecretContent(head []byte) bool {
 	if slices.ContainsFunc(secretTextLower, func(t []byte) bool { return bytes.Contains(lower, t) }) {
 		return true
 	}
+	return hasSecretToken(head)
+}
+
+func hasSecretToken(head []byte) bool {
 	for _, tok := range secretTokens {
 		off := 0
 		for off < len(head) {

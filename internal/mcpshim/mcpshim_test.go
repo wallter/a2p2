@@ -929,3 +929,22 @@ func BenchmarkToolListWire(b *testing.B) {
 		}
 	}
 }
+
+func TestASecretLookingSendThroughMCPIsRefusedUntilAllowed(t *testing.T) {
+	c := startDaemon(t)
+	a, b := connect(t, c, "alice"), connect(t, c, "bob")
+	bob := agentID(t, b)
+	text := "key ghp_" + strings.Repeat("a1B2", 9)
+
+	out, isErr := call(t, a, "send", map[string]any{"text": text, "to": []string{bob}})
+	if !isErr || !strings.Contains(out, "secret_in_plaintext") || strings.Contains(out, "ghp_") {
+		t.Fatalf("send = %q, error %v", out, isErr)
+	}
+	if s := ok(t, b, "inbox", nil); !isEmpty(t, s) {
+		t.Fatalf("a refused send reached the inbox: %s", s)
+	}
+	ok(t, a, "send", map[string]any{"text": text, "to": []string{bob}, "allow_secret": true})
+	if es := parseEntries(t, ok(t, b, "inbox", nil)); len(es) != 1 || es[0].Text != text {
+		t.Fatalf("inbox = %+v", es)
+	}
+}

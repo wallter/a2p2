@@ -20,6 +20,7 @@ import (
 func send(c *cmd, args []string) error {
 	roomName := c.scopeFlag("room", "room label or id (default: local)")
 	replyTo := c.scopeFlag("reply-to", "message id this replies to")
+	allowSecret := c.fs.Bool("allow-secret", false, "send text the secret check refused (a false positive only)")
 	askHandled := c.fs.Bool("ask-handled", false, "request handling reports for a room-wide post only")
 	replaces := c.scopeFlag("replaces", `edit your message. To withdraw, pass an explicit empty argument ""`)
 	var clientRef string
@@ -76,7 +77,7 @@ func send(c *cmd, args []string) error {
 		return err
 	}
 	req := localapi.SendReq{Agent: me, Room: *roomName, Text: text, To: to, ReplyTo: *replyTo, AskHandled: *askHandled,
-		Replaces: *replaces, Files: files, Choices: choices, ClientRef: clientRef}
+		Replaces: *replaces, Files: files, Choices: choices, ClientRef: clientRef, AllowSecret: *allowSecret}
 	if len(files) > 0 {
 		var w localapi.SendFilesResp
 		return c.call("send", req, &w, func(out io.Writer) {

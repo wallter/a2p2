@@ -234,12 +234,15 @@ left out of the list (section 10.7).
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "allow_secret": {
+          "type": "boolean"
+        },
         "ask_handled": {
           "description": "request acks, room-wide only",
           "type": "boolean"
         },
         "client_ref": {
-          "description": "Unique key for safe text retry within 30d.",
+          "description": "Key for safe text retry, 30d.",
           "type": "string"
         },
         "files": {

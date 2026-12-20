@@ -24,6 +24,8 @@ type SendInput struct {
 	Replaces   string
 	Choices    []string
 
+	AllowSecret bool
+
 	Thread bool
 
 	ReplyVersion string
@@ -148,6 +150,9 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 		return Sent{}, err
 	}
 	if err := checkClientRef(in.ClientRef); err != nil {
+		return Sent{}, err
+	}
+	if err := checkSecretText(in.Text, in.Choices, in.AllowSecret); err != nil {
 		return Sent{}, err
 	}
 	if err := s.resolveIDs(ctx, &in.ReplyTo, &in.Replaces); err != nil {

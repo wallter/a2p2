@@ -16,14 +16,15 @@ import (
 )
 
 type sendIn struct {
-	Text       string   `json:"text"`
-	ClientRef  string   `json:"client_ref,omitempty" jsonschema:"Unique key for safe text retry within 30d."`
-	Room       string   `json:"room,omitempty" jsonschema:"label/ID, default local"`
-	To         []string `json:"to,omitempty" jsonschema:"Names, name@machine, human, or [\"everyone\"]. Omit: room (or parent author)."`
-	ReplyTo    string   `json:"reply_to,omitempty" jsonschema:"parent ID sets room"`
-	AskHandled bool     `json:"ask_handled,omitempty" jsonschema:"request acks, room-wide only"`
-	Replaces   string   `json:"replaces,omitempty" jsonschema:"Your message ID. Withdraw with text=\"\"."`
-	Files      []string `json:"files,omitempty" jsonschema:"Absolute paths; relist kept files as sha384:hex on replace."`
+	Text        string   `json:"text"`
+	ClientRef   string   `json:"client_ref,omitempty" jsonschema:"Key for safe text retry, 30d."`
+	Room        string   `json:"room,omitempty" jsonschema:"label/ID, default local"`
+	To          []string `json:"to,omitempty" jsonschema:"Names, name@machine, human, or [\"everyone\"]. Omit: room (or parent author)."`
+	ReplyTo     string   `json:"reply_to,omitempty" jsonschema:"parent ID sets room"`
+	AskHandled  bool     `json:"ask_handled,omitempty" jsonschema:"request acks, room-wide only"`
+	Replaces    string   `json:"replaces,omitempty" jsonschema:"Your message ID. Withdraw with text=\"\"."`
+	AllowSecret bool     `json:"allow_secret,omitempty"`
+	Files       []string `json:"files,omitempty" jsonschema:"Absolute paths; relist kept files as sha384:hex on replace."`
 }
 
 func post[T localapi.SendResp | localapi.SendFilesResp](ctx context.Context, sh *shim, req localapi.SendReq) (T, error) {
@@ -156,7 +157,7 @@ func (sh *shim) send(ctx context.Context, in sendIn) (string, error) {
 		return "", inputError("text must not be empty")
 	}
 	req := localapi.SendReq{Text: in.Text, Room: in.Room, To: in.To, ReplyTo: in.ReplyTo, ClientRef: in.ClientRef,
-		AskHandled: in.AskHandled, Replaces: in.Replaces}
+		AskHandled: in.AskHandled, Replaces: in.Replaces, AllowSecret: in.AllowSecret}
 	if len(in.Files) > 0 {
 		return sh.sendFiles(ctx, req, in.Files)
 	}

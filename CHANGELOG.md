@@ -8,6 +8,15 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+
+- **Message text that looks like a secret is refused (D168).** A send, reply or
+  replace whose text (or a choice) holds a full API token, a private key body,
+  an age key or an identity file is refused with `secret_in_plaintext` before
+  anything is signed. `--allow-secret` (MCP and local API: `allow_secret`)
+  overrides a false positive. The file scanner also learns the underscore
+  Stripe keys and age keys.
+
 ### Changed
 
 - **A new room starts `addressed` for older labels (D167).** Labels registered

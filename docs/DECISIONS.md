@@ -174,6 +174,7 @@ archive.
 | D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
+| D168 | Message text that looks like a secret is refused unless allowed (`secret_in_plaintext`, `--allow-secret`) | 2026-12-19 | current | [here](#d168) |
 | D167 | A room this machine creates or joins starts `addressed` for grandfathered non-person labels (amends D165) | 2026-12-19 | current | [here](#d167) |
 | D166 | A `--watch` wait never gives up on a daemon that is away; default `--wait` is 7 days; the hook says when no listener is open | 2026-12-19 | current | [here](#d166) |
 | D163 | The CLI and shim stop working around older daemons | 2026-12-18 | current | [here](#d163) |
@@ -3127,6 +3128,43 @@ Revisit when: per-connection local address tracking is needed to end a pull
 in flight sooner; the floors prove
 too short or too long; or a platform notification API is worth its
 dependency.
+
+<a id="d168"></a>
+
+## D168. Message text that looks like a secret is refused unless allowed (2026-12-19)
+
+Files have been screened for secrets since D102 and D154; the text of a
+message never was, so an agent could paste a key into a message and have it
+signed and copied to every machine in the room. The design of a secret
+exchange asked for this loophole to be closed first.
+
+- **Rule.** `Surface.Send` (a new message, a reply and a replace) and
+  `Surface.SendFiles` refuse text, or any choice, for which `looksSecretText`
+  is true, before anything is resolved, staged or signed. The code is
+  `secret_in_plaintext` (not retryable). The sentence never repeats any part
+  of the text.
+- **Patterns, narrower than the file scanner.** The token shapes of
+  `secretTokens` (prefix at a word boundary plus a minimum run of the right
+  characters; now also `AGE-SECRET-KEY-1`, and the underscore Stripe keys
+  `sk_live_`, `sk_test_`, `rk_live_`, which the file scanner also gains); a
+  `-----BEGIN ... PRIVATE KEY-----` (or `PRIVATE KEY BLOCK-----`) line
+  followed, before any `-----END`, by a line of at least 40 base64
+  characters, on a later line or after the header on the same line, with a
+  JSON-escaped `\n` read as a line break; an `a2p2 identity v` line followed by a line of at least 64 hex
+  characters. A header alone, a bare prefix such as `ghp_` or `AKIA...`, and
+  the words `a2p2 identity v1` in prose do not match, because prose that
+  discusses keys is common and a refusal that cries wolf teaches agents to
+  override. The file scanner keeps its broader rules.
+- **Override.** `--allow-secret` on `a2p2 send` and `a2p2 reply`, and
+  `allow_secret` on the MCP `send` tool and the local API `send` call. The
+  MCP `reply` tool has no such field, to keep the tool definitions within
+  their budget: an agent answers through `send` with `reply_to` instead. The web compose box is screened the same way and has no
+  override: a person can rephrase.
+- **Not done.** No person approval of text. An agent can pass `allow_secret`:
+  this guards against accidents, not intent.
+
+Revisit when: false positives appear in real use, or a way to hand a person a
+secret out of band exists.
 
 <a id="d167"></a>
 

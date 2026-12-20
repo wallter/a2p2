@@ -32,30 +32,33 @@ const (
 	ErrorVersion = "version_mismatch"
 
 	ErrorSendUncertain = "send_uncertain"
+
+	ErrorSecretInPlaintext = "secret_in_plaintext"
 )
 
 var errorRetryable = map[string]bool{
-	ErrorInvalid:       false,
-	ErrorNotFound:      false,
-	ErrorNotAllowed:    false,
-	ErrorNotShown:      false,
-	ErrorAlreadyDone:   false,
-	ErrorNotRegistered: true,
-	ErrorTooLarge:      false,
-	ErrorNetworkingOff: false,
-	ErrorNotCaughtUp:   false,
-	ErrorTermsChanged:  false,
-	ErrorRateLimited:   true,
-	ErrorUnavailable:   true,
-	ErrorNoPermission:  false,
-	ErrorInternal:      true,
-	ErrorVersion:       false,
-	ErrorSendUncertain: false,
+	ErrorInvalid:           false,
+	ErrorNotFound:          false,
+	ErrorNotAllowed:        false,
+	ErrorNotShown:          false,
+	ErrorAlreadyDone:       false,
+	ErrorNotRegistered:     true,
+	ErrorTooLarge:          false,
+	ErrorNetworkingOff:     false,
+	ErrorNotCaughtUp:       false,
+	ErrorTermsChanged:      false,
+	ErrorRateLimited:       true,
+	ErrorUnavailable:       true,
+	ErrorNoPermission:      false,
+	ErrorInternal:          true,
+	ErrorVersion:           false,
+	ErrorSendUncertain:     false,
+	ErrorSecretInPlaintext: false,
 }
 
 var ErrorCodes = []string{ErrorInvalid, ErrorNotFound, ErrorNotAllowed, ErrorNotShown, ErrorAlreadyDone,
 	ErrorNotRegistered, ErrorTooLarge, ErrorNetworkingOff, ErrorNotCaughtUp, ErrorTermsChanged, ErrorRateLimited, ErrorUnavailable,
-	ErrorInternal, ErrorVersion, ErrorNoPermission, ErrorSendUncertain}
+	ErrorInternal, ErrorVersion, ErrorNoPermission, ErrorSendUncertain, ErrorSecretInPlaintext}
 
 func Retryable(code string) bool { return errorRetryable[code] }
 

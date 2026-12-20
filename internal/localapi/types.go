@@ -28,6 +28,8 @@ type (
 		Replaces   string   `json:"replaces,omitempty"`
 		Choices    []string `json:"choices,omitempty"`
 
+		AllowSecret bool `json:"allow_secret,omitempty"`
+
 		Thread bool `json:"thread,omitempty"`
 
 		ReplyVersion string `json:"reply_version,omitempty"`

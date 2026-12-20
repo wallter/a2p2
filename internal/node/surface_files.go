@@ -34,6 +34,9 @@ type FileSent struct {
 }
 
 func (s *Surface) SendFiles(ctx context.Context, in SendInput, files []string) (FileSent, error) {
+	if err := checkSecretText(in.Text, in.Choices, in.AllowSecret); err != nil {
+		return FileSent{}, err
+	}
 	if err := CheckReplyOptions(in.ReplyTo, in.ReplyVersion, in.Thread, true); err != nil {
 		return FileSent{}, err
 	}

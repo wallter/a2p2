@@ -4,8 +4,12 @@
 synopsis between `a2p2 help COMMAND` and `a2p2 COMMAND --help`. The latter
 adds the flags and writes to stderr so help stays out of harness output.
 
-MCP tools stay seven (PROTOCOL 6): `send` with `reply_to`, `ask_handled`
-and `replaces`; `inbox` with `thread`, `after`, `before`, `recent`,
+MCP tools stay seven (PROTOCOL 6): `send` with `reply_to`, `ask_handled`,
+`replaces` and `allow_secret` (text that looks like a secret is refused as
+`secret_in_plaintext` unless it is set, D168; `reply` has no such field, so
+an agent overriding a false positive in an answer uses `send` with
+`reply_to`, which addresses the parent's author and reports nothing
+handled); `inbox` with `thread`, `after`, `before`, `recent`,
 `from`, `first`, `level`, `peek`, `skipped`, `wait_seconds` and `max_bytes`; `reply` and `ack` taking `id`; `peers` showing each room's
 machines and the agents seen writing there; `ask_human` sending to `human`.
 Each tool carries annotations: `whoami` and `peers` are read-only; `send`
