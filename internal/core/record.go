@@ -44,6 +44,8 @@ type RecordFields struct {
 
 	Files string
 
+	Secret string
+
 	Text    string
 	Choices []string
 }
@@ -109,6 +111,8 @@ func NewRecord(key *PrivateKey, f RecordFields) (*Record, error) {
 		return nil, refuseWrite(CodeBadField, "to")
 	case f.Files != "" && (f.Kind != KindMessage && f.Kind != KindReplace || !isHash(f.Files)):
 		return nil, refuseWrite(CodeBadField, "files")
+	case f.Secret != "" && (f.Kind != KindMessage || !isSecretID(f.Secret)):
+		return nil, refuseWrite(CodeBadField, "secret")
 	}
 	var body []byte
 	if f.Kind == KindMessage || f.Kind == KindReplace {
@@ -170,6 +174,7 @@ func NewRecord(key *PrivateKey, f RecordFields) (*Record, error) {
 	w.str("body", HashHex(body))
 	w.int("size", int64(len(body)))
 	w.str("files", f.Files)
+	w.str("secret", f.Secret)
 	header := w.end()
 	switch {
 	case f.Seq == 1 && len(header) > maxFirstHeader:
@@ -271,7 +276,7 @@ func firstRecord(h []byte) bool {
 func recordFields(top jvalue, has map[string]bool) (*Record, *Refusal) {
 	r := &Record{}
 	f := &r.f
-	var files *jvalue
+	var files, secret *jvalue
 	for i, m := range top.obj {
 		k, v := m.key, m.val
 		ok := true
@@ -330,6 +335,9 @@ func recordFields(top jvalue, has map[string]bool) (*Record, *Refusal) {
 			}
 			if k == "files" {
 				files = &top.obj[i].val
+			}
+			if k == "secret" {
+				secret = &top.obj[i].val
 			}
 			continue
 		}
@@ -401,6 +409,9 @@ func recordFields(top jvalue, has map[string]bool) (*Record, *Refusal) {
 		if (f.Kind == KindMessage || f.Kind == KindReplace) && files.kind == jString && isHash(files.str) {
 			f.Files = files.str
 		}
+	}
+	if secret != nil && f.Kind == KindMessage && secret.kind == jString && isSecretID(secret.str) {
+		f.Secret = secret.str
 	}
 	return r, nil
 }

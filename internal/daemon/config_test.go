@@ -51,3 +51,33 @@ func TestRemovedStatusStaleKeyWarnsWithoutFailingStartup(t *testing.T) {
 		t.Fatalf("expected warning for removed status_stale key, got %q", w)
 	}
 }
+
+func TestTheSecretsKeyAcceptsOffAndOnAndRefusesAnythingElse(t *testing.T) {
+	for body, want := range map[string]bool{`{}`: false, `{"secrets":""}`: false, `{"secrets":"off"}`: false, `{"secrets":"on"}`: true} {
+		home := t.TempDir()
+		if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		c, err := LoadConfig(home)
+		if err != nil || c.SecretsEnabled() != want {
+			t.Fatalf("%s: %+v %v", body, c, err)
+		}
+		if w := ConfigWarnings(home); len(w) != 0 {
+			t.Fatalf("%s: warnings %q", body, w)
+		}
+	}
+	for _, v := range []string{`"yes"`, `"ON"`, `true`, `null`} {
+		home := t.TempDir()
+		if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(`{"secrets":`+v+`}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadConfig(home); err == nil || !strings.Contains(err.Error(), "secrets") {
+			t.Fatalf("%s: %v", v, err)
+		}
+	}
+	home := t.TempDir()
+	_ = os.WriteFile(filepath.Join(home, "config.json"), []byte(`{"secrets":"maybe"}`), 0o600)
+	if _, err := LoadConfig(home); err == nil || !strings.Contains(err.Error(), `use "off" or "on"`) {
+		t.Fatalf("message: %v", err)
+	}
+}

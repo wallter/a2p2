@@ -20,7 +20,7 @@ import (
 func (r *run) serve(parent context.Context, ready func()) (again bool, err error) {
 	st, o := r.st, r.o
 
-	m := node.NewMachine(st, r.id.Key, node.MachineOpts{})
+	m := node.NewMachine(st, r.id.Key, node.MachineOpts{Secrets: r.cfg.SecretsEnabled()})
 	rooms, err := node.OpenRooms(parent, m)
 	if err != nil {
 		return false, err

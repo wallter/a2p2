@@ -16,7 +16,15 @@ type Config struct {
 	Name      string   `json:"name,omitempty"`
 	Advertise []string `json:"advertise,omitempty"`
 	UI        string   `json:"ui,omitempty"`
+	Secrets   string   `json:"secrets,omitempty"`
 }
+
+const (
+	SecretsOff = "off"
+	SecretsOn  = "on"
+)
+
+func (c Config) SecretsEnabled() bool { return c.Secrets == SecretsOn }
 
 const (
 	DefaultUI     = "127.0.0.1:7422"
@@ -83,6 +91,14 @@ func loadConfig(home string) (Config, []string, error) {
 	}
 	var keys map[string]json.RawMessage
 	_ = json.Unmarshal(b, &keys)
+	if string(keys["secrets"]) == "null" {
+		return c, nil, fmt.Errorf("config.json: secrets is null; use %q or %q", SecretsOff, SecretsOn)
+	}
+	switch c.Secrets {
+	case "", SecretsOff, SecretsOn:
+	default:
+		return c, nil, fmt.Errorf("config.json: secrets is %s; use %q or %q", strconv.Quote(c.Secrets), SecretsOff, SecretsOn)
+	}
 
 	known := map[string]bool{}
 	for _, f := range reflect.VisibleFields(reflect.TypeFor[Config]()) {

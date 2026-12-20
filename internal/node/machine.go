@@ -182,6 +182,8 @@ func confirmedText(v *roomView, agent, msg string) (bool, error) {
 type MachineOpts struct {
 	Now  func() time.Time
 	Rand func([]byte)
+
+	Secrets bool
 }
 
 type Machine struct {
@@ -194,6 +196,9 @@ type Machine struct {
 	key  *core.PrivateKey
 	now  func() time.Time
 	rand func([]byte)
+
+	secretsOn bool
+	secrets   *secretRAM
 
 	mu sync.Mutex
 
@@ -278,12 +283,15 @@ func headsMissing(rd *store.Reader, room, author string, heads []string) (bool, 
 
 func NewMachine(st *store.Store, key *core.PrivateKey, o MachineOpts) *Machine {
 	m := &Machine{ID: key.NodeID(), st: st, key: key,
-		now: o.Now, rand: o.Rand, out: map[string]string{}}
+		now: o.Now, rand: o.Rand, out: map[string]string{}, secretsOn: o.Secrets}
 	if m.now == nil {
 		m.now = time.Now
 	}
 	if m.rand == nil {
 		m.rand = func(b []byte) { _, _ = rand.Read(b) }
+	}
+	if o.Secrets {
+		m.secrets = newSecretRAM()
 	}
 	return m
 }

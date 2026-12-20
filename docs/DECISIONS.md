@@ -174,6 +174,7 @@ archive.
 | D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
+| D169 | Secrets move machine to machine in RAM, never in a record (`secrets` config key, header field `secret`) | 2026-12-19 | current | [here](#d169) |
 | D168 | Message text that looks like a secret is refused unless allowed (`secret_in_plaintext`, `--allow-secret`) | 2026-12-19 | current | [here](#d168) |
 | D167 | A room this machine creates or joins starts `addressed` for grandfathered non-person labels (amends D165) | 2026-12-19 | current | [here](#d167) |
 | D166 | A `--watch` wait never gives up on a daemon that is away; default `--wait` is 7 days; the hook says when no listener is open | 2026-12-19 | current | [here](#d166) |
@@ -3128,6 +3129,70 @@ Revisit when: per-connection local address tracking is needed to end a pull
 in flight sooner; the floors prove
 too short or too long; or a platform notification API is worth its
 dependency.
+
+<a id="d169"></a>
+
+## D169. Secrets move machine to machine in RAM, never in a record (2026-12-19)
+
+The owner asked for a way to hand a secret (a token, a key file) from one
+machine to another through a room without it being signed into the log and
+copied to every member, which D168 now forbids in text. One entry precedes
+the config key, the header field, the routes and the commands because they
+only make sense together; each step of the work is named below.
+
+- **What a secret is.** An ordinary signed room message whose record header
+  carries an optional top-level field `secret`: 32 lowercase hex characters,
+  the secret's id. The bytes are never in the record, the body, a manifest or
+  SQLite (the schema stays 27). Only a `message` can carry the field; on any
+  other kind, or when malformed, readers ignore it and still accept the record
+  (as for `files`, D27), so machines never disagree about the room.
+- **RAM only.** The author's daemon holds the bytes in memory, at most 64 KiB
+  each and 1 MiB in all, with a local expiry (default 30 minutes, at most 24
+  hours). A recipient holds a copy in memory until its own non-renewable local
+  expiry (the remaining time the author states, capped, counted from receipt),
+  or until it learns that the carrying message was withdrawn or replaced. A
+  restart drops every secret. Bytes handed out are always copies; withdrawing
+  zeroes the stored bytes and leaves a tombstone, so a late delivery cannot
+  bring the secret back. An expiring secret leaves one too, so expiry cannot
+  be renewed by a repeat delivery. Tombstones fail closed: none is evicted,
+  and while 1,024 are held no new secret is accepted until some end. A secret
+  has at most 64 recipients. The store exists only when `secrets` is `on`.
+- **Machine config key `secrets`** in `config.json`: `off` (default, also
+  empty or absent) or `on`; any other value, `null` included, stops the daemon with an error.
+  Set by the person by editing the file; it applies to all rooms and is read
+  at daemon start. With `off` the daemon refuses to keep or use a secret
+  (the route answers 404, nothing is retained). No capability is advertised in
+  the pull exchange.
+- **Routes (step 2).** `GET` and `PUT /p/v3/secret/<room>/<msg>/<secret>` over
+  the existing pinned mutual TLS. The peer key is the identity: the author
+  serves a GET only to a machine listed as a recipient at send time, and a PUT
+  is accepted only from the author of the carrying record.
+- **Delivery (step 3).** Eager both ways: the author PUTs to each listed
+  recipient when it reaches it, and a recipient that sees the header GETs from
+  the author when it reaches it. Both are idempotent.
+- **Commands (step 4).** `a2p2 secret send --room R --to-machine M ... < file`,
+  `a2p2 secret exec ID --env VAR -- cmd` (reads only local RAM), `a2p2 secret
+  list` (metadata, never bytes) and `a2p2 secret revoke` (withdraws the
+  carrying message). CLI only; no MCP tool and no button in the page.
+- **Revoking is withdrawing the carrying message.** Machines that learn of
+  the withdrawal drop the secret. There is no instantaneous distributed
+  revocation: a machine that has not yet pulled the withdrawal keeps it until
+  its expiry.
+- **Honest limits.** Another process of the same operating-system user can
+  read a daemon's memory or its socket; `exec` is not a sandbox, the command
+  can do anything with the value; swap, core dumps and crash dumps can
+  expose RAM; an author restart drops secrets not yet delivered; delivery
+  needs a direct path in one direction and overlapping uptime of both
+  machines. Relaying through other members, with the bytes sealed to the
+  recipient (HPKE), is deferred.
+- **Cut.** A pull capability flag, a `room_secrets` table, `stage`, `read`
+  and fd handoff, an admin revoke, notices to the person, and an MCP tool.
+- **Step 1 (this entry's first change).** The decision, the config key,
+  the header field and the in-memory store with its tests, not yet used by
+  any route or command.
+
+Revisit when: relaying through members is wanted, a secret larger than 64 KiB
+is needed, or the same-user boundary stops being acceptable.
 
 <a id="d168"></a>
 

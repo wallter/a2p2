@@ -182,6 +182,25 @@ reference on receipt (0.1.0 and 0.2 would store different records); bytes
 in the database or in pull pages; fetching every file at once (U4, disk),
 except where a person sets Keep.
 
+## Secrets (planned, D169)
+
+Not in the executable model yet: dispatch of the eager delivery arrives with
+the routes. The store's rules, which the model must keep, and the tests that
+hold them so far (`internal/node/secrets_ram_test.go`):
+
+- S1 Expiry is checked on every use, not by a sweep: a secret at or past its
+  local expiry is never served or taken. (`TestASecretIsNotServedOrTakenAfterItsExpiryEvenIfNothingSweeps`)
+- S2 Served only by the author, only to a machine listed when it was sent.
+  (`TestOnlyAListedMachineIsServedAndOnlyByTheAuthor`)
+- S3 Memory is bounded and exact: the held bytes never exceed the budget and
+  equal the sum of the entries; a live secret is never evicted.
+  (`TestTheBudgetRefusesWithoutEvictingALiveSecretAndFreesOnExpiry`, `TestRandomOperationsKeepTheBudgetExactAndNeverResurrectOrExtend`)
+- S4 Withdrawing or replacing the carrying message ends every use at once and
+  zeroes the bytes. (`TestInvalidatingAMessageRefusesEveryUseAtOnceAndZeroesTheBytes`)
+- S5 A secret is never resurrected and its expiry never extended by a repeat
+  or late delivery. (`TestRepeatingAnAdmitNeverExtendsTheExpiryOrCountsTwice`,
+  `TestAnInvalidatedSecretNeverReturnsButItsTombstoneEndsWithTheMaximumLifetime`)
+
 ## Membership
 
 Machines apply changes (grant, remove, void) when told, in order; a grant

@@ -10,6 +10,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **Groundwork for secrets handed machine to machine (D169), not usable yet.**
+  A `secrets` setting in `config.json` (`off` by default, or `on`), an optional
+  `secret` header field on messages, and an in-memory store with no route or
+  command using it.
 - **Message text that looks like a secret is refused (D168).** A send, reply or
   replace whose text (or a choice) holds a full API token, a private key body,
   an age key or an identity file is refused with `secret_in_plaintext` before
