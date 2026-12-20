@@ -20,24 +20,24 @@ var errNoView = errors.New("files: no consistent view of the room could be read"
 
 type rule func(v *roomView, st members.State) (ok bool, until time.Time, err error)
 
-func (f *Files) within(ctx context.Context, room string, now time.Time, fn func(v *roomView, st members.State, seen int64) error) error {
+func (r *Rooms) within(ctx context.Context, room string, now time.Time, fn func(v *roomView, st members.State, seen int64) error) error {
 	for tries := 0; tries < maxViewTries; {
-		seen, st, pub, err := f.membership(ctx, room)
+		seen, st, pub, err := r.membership(ctx, room)
 		if err != nil {
 			return err
 		}
-		_ = f.m.hookAt("files:view")
+		_ = r.m.hookAt("files:view")
 		stale := false
-		err = f.m.st.View(ctx, func(rd *store.Reader) error {
+		err = r.m.st.View(ctx, func(rd *store.Reader) error {
 
-			if f.m.st.Changes() != seen || f.r.published(room) != pub {
+			if r.m.st.Changes() != seen || r.published(room) != pub {
 				stale = true
 				return nil
 			}
-			v := f.m.newView(rd, room, now)
+			v := r.m.newView(rd, room, now)
 			defer func() {
 				if v.expiry.clockOnly {
-					f.m.pruneDue.Store(true)
+					r.m.pruneDue.Store(true)
 				}
 			}()
 			if err := v.load(); err != nil {
@@ -53,11 +53,11 @@ func (f *Files) within(ctx context.Context, room string, now time.Time, fn func(
 	return errNoView
 }
 
-func (f *Files) membership(ctx context.Context, room string) (seen int64, st members.State, pub int64, err error) {
+func (r *Rooms) membership(ctx context.Context, room string) (seen int64, st members.State, pub int64, err error) {
 	for {
-		seen = f.m.st.Changes()
+		seen = r.m.st.Changes()
 		var wait <-chan struct{}
-		st, pub, wait, err = f.r.stateAt(room)
+		st, pub, wait, err = r.stateAt(room)
 		if wait == nil {
 			return seen, st, pub, err
 		}
@@ -67,6 +67,14 @@ func (f *Files) membership(ctx context.Context, room string) (seen int64, st mem
 			return 0, members.State{}, 0, ctx.Err()
 		}
 	}
+}
+
+func (f *Files) within(ctx context.Context, room string, now time.Time, fn func(v *roomView, st members.State, seen int64) error) error {
+	return f.r.within(ctx, room, now, fn)
+}
+
+func (f *Files) membership(ctx context.Context, room string) (seen int64, st members.State, pub int64, err error) {
+	return f.r.membership(ctx, room)
 }
 
 func (f *Files) ask(ctx context.Context, room string, now time.Time, r rule) (ok bool, until time.Time, seen int64, err error) {
