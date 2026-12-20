@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/netip"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -14,7 +15,13 @@ import (
 
 var uiReadTimeout = 30 * time.Second
 
-func sockPath(home string) string { return filepath.Join(home, "sock") }
+func sockPath(home string) string {
+	p := filepath.Join(home, "sock")
+	if strings.HasPrefix(p, "@") {
+		return "." + string(filepath.Separator) + p
+	}
+	return p
+}
 
 func newToken() (string, error) {
 	var raw [24]byte

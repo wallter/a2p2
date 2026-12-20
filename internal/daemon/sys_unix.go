@@ -241,7 +241,13 @@ func startDetached(cmd *exec.Cmd) (*exec.Cmd, error) {
 }
 
 func listenLocal(sock string) (net.Listener, error) {
-	old := umask(0o177)
-	defer umask(old)
-	return net.Listen("unix", sock)
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.Chmod(sock, 0o600); err != nil {
+		ln.Close()
+		return nil, err
+	}
+	return ln, nil
 }
