@@ -94,6 +94,14 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	if err := files.Start(parent); err != nil {
 		return false, err
 	}
+	var secrets *node.Secrets
+	if r.cfg.SecretsEnabled() {
+		var secretTransport node.SecretTransport
+		if netw.State != node.NetworkOff {
+			secretTransport = peer.NewSecretClient(pulls)
+		}
+		secrets = node.NewSecrets(rooms, secretTransport)
+	}
 	if o.Exchange != nil {
 		o.Exchange(x)
 	}
@@ -136,6 +144,9 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		g.close()
 		wg.Wait()
 		files.Close()
+		if secrets != nil {
+			secrets.Close()
+		}
 	}()
 	var h filesPeerHandler
 	if peerLn != nil {
@@ -160,6 +171,9 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		})
 		start(func() { resumeJoins(ctx, surf) })
 		start(func() { files.Run(ctx, time.Minute) })
+	}
+	if secrets != nil {
+		start(func() { secrets.Run(ctx, node.SecretsInterval) })
 	}
 	if reach != nil {
 		start(func() { reach.Run(ctx) })

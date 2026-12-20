@@ -67,6 +67,7 @@ type secretInfo struct {
 	Author  string
 	Allowed []string
 	Expires time.Time
+	Held    time.Time
 	Events  []secretEvent
 }
 
@@ -76,5 +77,6 @@ type secretEntry struct {
 	allowed []string
 	data    []byte
 	expires time.Time
+	held    time.Time
 	events  []secretEvent
 }

@@ -3181,7 +3181,8 @@ only make sense together; each step of the work is named below.
 - **Honest limits.** Another process of the same operating-system user can
   read a daemon's memory or its socket; `exec` is not a sandbox, the command
   can do anything with the value; swap, core dumps and crash dumps can
-  expose RAM; an author restart drops secrets not yet delivered; delivery
+  expose RAM; an author restart drops secrets not yet delivered; turning networking off
+  or restarting the daemon drops every secret held; delivery
   needs a direct path in one direction and overlapping uptime of both
   machines. Relaying through other members, with the bytes sealed to the
   recipient (HPKE), is deferred.
@@ -3195,6 +3196,36 @@ only make sense together; each step of the work is named below.
   `GET` or `PUT` that the answering machine may not serve is one `404
   not_held`; `GET` of an unknown room or by a non-member is `403`. A `PUT` is
   admitted only once the carrying message is stored, so the author retries.
+- **Step 3.** `node.Secrets`, run by the daemon only when `secrets` is `on`:
+  one tick every 15 seconds, and a wake for a room after a hold or after a
+  pull stores, repairs or applies entries. It pushes held secrets (PUT) to
+  each listed member not yet acknowledged and fetches (GET) from the author of
+  every live carrying message of the last 24 hours it does not hold. The
+  fetch set comes from what is applied: a pull that stores or repairs a
+  carrying message hands it to `Secrets` once committed, and one store read
+  per room at start fills it after a restart; a wake reads no store and there
+  is no periodic full pass. It holds only fetches in progress; finished keys
+  go to a small bounded set so a repair does not restart them. The decoder is
+  the record decoder with no page limit (no schema change). The tick zeroes any held
+  copy whose carrier is withdrawn, replaced, gone from the store or whose
+  room was left, and sweeps expired entries. A worker checks the carrier and
+  the recipient's membership again right before it sends or admits. A push
+  retries with a backoff of 5 seconds doubling to 2 minutes; a fetch from 10
+  seconds to 10 minutes; a retry-after answer is waited for in full when
+  longer; a not-member answer to a push stops it. Four transfers at once, one
+  per secret and machine and direction. A fetch that gets `not_held` three
+  times in a row (`secretFetchMaxNotHeld`) stops: once step 4 holds the bytes
+  before the carrying message is visible, `not_held` is permanent (not
+  listed, expired, withdrawn, author restarted, secrets off) apart from a tiny
+  race just after the send. Any other outcome resets the count; a not-member
+  answer (the author may not have learned of the member yet) keeps backing off
+  until 24 hours after the message. The fetch set holds at most 1,024
+  entries (a newcomer beyond that evicts the oldest; more live unheld
+  secrets than that addressed to one machine in 24 hours are not all
+  fetched). An author entry whose carrier is not yet stored is
+  kept for one minute; a dead carrier is dropped from the fetch set at once and
+  not fetched. A freed transfer slot wakes its room. Limit: a push that passed its last membership check before a
+  removal committed may still complete.
 
 Revisit when: relaying through members is wanted, a secret larger than 64 KiB
 is needed, or the same-user boundary stops being acceptable.

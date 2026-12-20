@@ -199,7 +199,10 @@ type Machine struct {
 
 	secretsOn bool
 	secrets   *secretRAM
-	rooms     *Rooms
+
+	secretWake  func(room string)
+	secretFound func(room string, cs []store.SecretCarrier)
+	rooms       *Rooms
 
 	mu sync.Mutex
 

@@ -182,11 +182,23 @@ reference on receipt (0.1.0 and 0.2 would store different records); bytes
 in the database or in pull pages; fetching every file at once (U4, disk),
 except where a person sets Keep.
 
-## Secrets (planned, D169)
+## Secrets (D169)
 
-Not in the executable model yet: dispatch of the eager delivery arrives with
-the routes. The store's rules, which the model must keep, and the tests that
-hold them so far (`internal/node/secrets_ram_test.go`):
+`secrets.go` is a small stand-alone model (not part of `World`) of one secret
+among an author and other machines: push (queued, delivered later), fetch,
+withdrawal, member removal, restart of a machine, partition and time.
+`TestSecretsNeverBreakTheFiveRulesUnderRandomSchedules` runs 2,000 random
+schedules and checks after every step that nothing is readable by an unlisted
+machine, after its own local expiry, or after the machine applied the
+withdrawal or removal, that a recipient's local expiry is exactly receipt plus
+the remaining time the author stated when it sent (so a delayed push expires
+later than the author's own expiry by the transit time, as in the code), that a
+duplicate never extends it, and that the budget holds. It is not compared with the implementation: the code is
+held to the same rules by the tests named below and by the memnet tests in
+`internal/node/secrets_deliver_test.go`. Not modelled: clock skew between
+machines, retry timing, and replacement (it is a withdrawal here).
+
+The store's rules, and the tests that hold them (`internal/node/secrets_ram_test.go`):
 
 - S1 Expiry is checked on every use, not by a sweep: a secret at or past its
   local expiry is never served or taken. (`TestASecretIsNotServedOrTakenAfterItsExpiryEvenIfNothingSweeps`)

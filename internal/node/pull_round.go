@@ -97,6 +97,7 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 		}
 		if a.stored+a.repaired > 0 {
 			x.r.m.wakes.touch(room)
+			x.r.m.secretsFound(room, a.carriers)
 		}
 		st.Responses++
 		st.Stored += a.stored

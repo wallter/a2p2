@@ -72,7 +72,7 @@ func (s *secretRAM) addLocked(k secretKey, role secretRole, author string, allow
 	case s.used+len(data) > secretRAMBudget:
 		return errSecretBudget
 	}
-	s.entries[k] = &secretEntry{role: role, author: author, allowed: allowed, data: bytes.Clone(data), expires: now.Add(ttl)}
+	s.entries[k] = &secretEntry{role: role, author: author, allowed: allowed, data: bytes.Clone(data), expires: now.Add(ttl), held: now}
 	s.used += len(data)
 	return nil
 }
@@ -189,11 +189,19 @@ func (s *secretRAM) List(now time.Time) []secretInfo {
 	out := make([]secretInfo, 0, len(s.entries))
 	for k, e := range s.entries {
 		out = append(out, secretInfo{Key: k, Role: e.role, Author: e.author, Allowed: slices.Clone(e.allowed),
-			Expires: e.expires, Events: slices.Clone(e.events)})
+			Expires: e.expires, Held: e.held, Events: slices.Clone(e.events)})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		a, b := out[i].Key, out[j].Key
 		return a.Room+"\x00"+a.Msg+"\x00"+a.ID < b.Room+"\x00"+b.Msg+"\x00"+b.ID
 	})
 	return out
+}
+
+func (s *secretRAM) Withdrawn(room, msg string, now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sweepLocked(now)
+	_, dead := s.tombs[secretMsg{room, msg}]
+	return dead
 }

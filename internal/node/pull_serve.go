@@ -145,6 +145,7 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 	member := false
 	var sv served
 	var stored bool
+	var found []store.SecretCarrier
 	commit := func(ctx context.Context, b *store.LogBatch, st members.State, look func(string) *core.VerifiedEntry, keys core.Keys) (int64, error) {
 		member = slices.Contains(st.Members, peer)
 		if !member && !wasMember {
@@ -172,6 +173,7 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 				return err
 			}
 			stored = n > 0 || pl.stored+pl.repaired > 0
+			found = pl.carriers
 
 			complete := len(q.Offer) > 0 && !q.OfferMore && refused == 0 &&
 				len(q.Log.Entries) == 0 && q.WaitMS == 0 && q.Seen == ""
@@ -213,6 +215,8 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 	}
 	if stored {
 		r.m.wakes.touch(rl.id)
+		r.m.secretsFound(rl.id, found)
+		r.m.wakeSecrets(rl.id)
 		if x.files != nil {
 			x.files.Soon(rl.id)
 		}

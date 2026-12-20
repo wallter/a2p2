@@ -84,6 +84,11 @@ func (x *Exchange) Pull(ctx context.Context, room, peer string, o PullOpts) (Pul
 
 	run := x.carried(room, peer, gen)
 	defer func() { x.carry(room, peer, run, st.Capped) }()
+	defer func() {
+		if st.Stored+st.Repaired+st.Entries > 0 {
+			x.r.m.wakeSecrets(room)
+		}
+	}()
 	if x.files != nil {
 
 		defer func() {
