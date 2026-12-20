@@ -9,6 +9,7 @@ import (
 )
 
 func TestConcurrentWritersOnTwoMachinesReachAThirdOnceAndInOrder(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	net := newMemNet()
 	a := newPNode(t, net, "a", newLNode(t, "a", clock))

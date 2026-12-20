@@ -12,6 +12,7 @@ import (
 )
 
 func TestACopyIsNotPublishedWhenItsPermissionEndsWhileItIsWritten(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	tf := newTestFiles(t, s, 1, "", "revoked copy")
@@ -38,6 +39,7 @@ func TestACopyIsNotPublishedWhenItsPermissionEndsWhileItIsWritten(t *testing.T) 
 }
 
 func TestAStartDropsEveryPartSoATransferCutByACrashStartsFromZero(t *testing.T) {
+	t.Parallel()
 	s, path := openTest(t)
 	ctx := context.Background()
 	tf := newTestFiles(t, s, 1, "", "a part of a file")
@@ -89,6 +91,7 @@ func TestAStartDropsEveryPartSoATransferCutByACrashStartsFromZero(t *testing.T) 
 }
 
 func TestAWithdrawnListDoesNotSeedAnotherRecordsList(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	tf := newTestFiles(t, s, 1, "", "listed once")
@@ -119,6 +122,7 @@ func TestAWithdrawnListDoesNotSeedAnotherRecordsList(t *testing.T) {
 }
 
 func TestStagingReservesTheBudgetBeforeCopying(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	s.SetFileBudgets(100, 0)
 	ctx := context.Background()

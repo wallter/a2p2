@@ -129,6 +129,7 @@ func TestOverTLSTheGuardRefusesAPullRequestWithThePullError(t *testing.T) {
 }
 
 func TestOverTLSShuttingDownReleasesAHeldPullAtOnce(t *testing.T) {
+	t.Parallel()
 	a, b := newPM(t, "alice", false), newPM(t, "bob", false)
 	a.h = &pullH{}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")

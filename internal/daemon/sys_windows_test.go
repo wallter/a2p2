@@ -12,6 +12,7 @@ import (
 )
 
 func TestWindowsNewHomeIsCreatedWithOnlyThisUserInItsAccessControlList(t *testing.T) {
+	t.Parallel()
 	home := filepath.Join(t.TempDir(), "h")
 	if err := PrepareHome(home); err != nil {
 		t.Fatal(err)
@@ -45,6 +46,7 @@ func TestWindowsNewHomeIsCreatedWithOnlyThisUserInItsAccessControlList(t *testin
 }
 
 func TestWindowsHomeEveryoneCanOpenIsRefused(t *testing.T) {
+	t.Parallel()
 	home := filepath.Join(t.TempDir(), "open")
 	sddl, _ := syscall.UTF16PtrFromString("D:P(A;OICI;FA;;;WD)")
 	var sd uintptr
@@ -64,6 +66,7 @@ func TestWindowsHomeEveryoneCanOpenIsRefused(t *testing.T) {
 }
 
 func TestWindowsSecondLockOnTheHomeFails(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "lock")
 	a, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
@@ -88,6 +91,7 @@ func TestWindowsSecondLockOnTheHomeFails(t *testing.T) {
 }
 
 func TestWindowsSocketPathTooLongIsRefusedWithAReason(t *testing.T) {
+	t.Parallel()
 	_, err := listenLocal(`C:\` + strings.Repeat("a", 120) + `\sock`)
 	if err == nil || !strings.Contains(err.Error(), "A2P2_HOME") {
 		t.Fatal(err)

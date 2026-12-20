@@ -117,6 +117,7 @@ func vectorOf(name, tok string) tokenVector {
 }
 
 func TestTokenVectors(t *testing.T) {
+	t.Parallel()
 	gen := tokenVectors(t)
 	if *update {
 		_ = os.RemoveAll(tokenDir)
@@ -161,6 +162,7 @@ func equalVector(a, b tokenVector) bool {
 const protocolExample = "a2p2:KSWT-54VG-HARN-HH1N-C9M1-BVJJ-RG88-Z3MN-VR9J-9VFZ-RQP1-ADMA-BM39-E0ZZ-Q1BE-JYQ8-8W1Q-PAFW-0DQA-Z0@203.0.113.7:7443,[2001:db8::7]:7443"
 
 func TestTokenProtocolExampleDecodesToItsBytes(t *testing.T) {
+	t.Parallel()
 	tok, err := DecodeToken(protocolExample)
 	if err != nil {
 		t.Fatal(err)
@@ -176,6 +178,7 @@ func TestTokenProtocolExampleDecodesToItsBytes(t *testing.T) {
 }
 
 func TestTokenRefusalsAndFolding(t *testing.T) {
+	t.Parallel()
 	gen := tokenVectors(t)
 	want := map[string]string{
 		"bad-prefix": "prefix", "bad-char-u": "chars", "bad-char-symbol": "chars",

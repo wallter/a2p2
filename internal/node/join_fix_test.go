@@ -46,6 +46,7 @@ func (n *lnode) hookedJoiner(jn *joinNet, l hookLink) *Joiner {
 var errJoinLost = errors.New("connection lost")
 
 func TestJoinOldInviteCannotUndoALeave(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -86,6 +87,7 @@ func TestJoinOldInviteCannotUndoALeave(t *testing.T) {
 }
 
 func TestJoinAcceptAnswerLostOrCrashBeforeSendingResumes(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
 	jn := newJoinNet()
@@ -134,6 +136,7 @@ func TestJoinAcceptAnswerLostOrCrashBeforeSendingResumes(t *testing.T) {
 }
 
 func TestJoinRejoinWhoseTermsChangedIsRefused(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
 	jn := newJoinNet()
@@ -180,6 +183,7 @@ func TestJoinRejoinWhoseTermsChangedIsRefused(t *testing.T) {
 }
 
 func TestJoinPagesInArrivalOrderAcrossAConcurrentEntryAndACrash(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -232,6 +236,7 @@ func TestJoinPagesInArrivalOrderAcrossAConcurrentEntryAndACrash(t *testing.T) {
 }
 
 func TestJoinExpiryAtWriteTimeAndConcurrentAccepts(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	room := a.create("team")
@@ -253,14 +258,14 @@ func TestJoinExpiryAtWriteTimeAndConcurrentAccepts(t *testing.T) {
 		t.Fatalf("concurrent accepts: %v, requests %d", codes, len(a.requests(room)))
 	}
 	q := a.onlyRequest(room)
-	testHook = func(p string) error {
+	a.m.testHook = func(p string) error {
 		if p == "ingest:apply" {
 			*clock = clock.Add(JoinInviteTTL)
 		}
 		return nil
 	}
 	cf, err := a.r.Confirm(ctx, q.ID, true, ConfirmOpts{})
-	testHook = nil
+	a.m.testHook = nil
 	if err != nil || cf.State != store.RequestFailed || cf.Reason != store.ReasonInviteExpired {
 		t.Fatalf("approval after expiry: %+v %v", cf, err)
 	}
@@ -291,6 +296,7 @@ func jsonHas(body []byte, code string) bool {
 }
 
 func TestJoinRequestFailsWhenTheAdminCountChanged(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
 	jn := newJoinNet()
@@ -325,6 +331,7 @@ func TestJoinRequestFailsWhenTheAdminCountChanged(t *testing.T) {
 }
 
 func TestJoinUnknownPollsFullQueueAndRefusalText(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	room := a.create("team")
@@ -371,6 +378,7 @@ func (f fakeJoin) Join(_ context.Context, _ []string, check func(string) error, 
 }
 
 func TestJoinRequestWithAnExpiredInviteIsNotShown(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -398,6 +406,7 @@ func TestJoinRequestWithAnExpiredInviteIsNotShown(t *testing.T) {
 }
 
 func TestRoomListDropsRequestsForARoomLeftDuringRefresh(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)

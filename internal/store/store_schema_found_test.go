@@ -7,6 +7,7 @@ import (
 )
 
 func TestADatabaseWithAnotherProgramsApplicationIdIsMadeAnA2P2HomeAndOpensAgain(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "a2p2.db")
 	db, err := sql.Open("sqlite", fileURI(path))
 	if err != nil {
@@ -37,6 +38,7 @@ func TestADatabaseWithAnotherProgramsApplicationIdIsMadeAnA2P2HomeAndOpensAgain(
 }
 
 func TestAnotherProgramsDatabaseThatCannotBeMadeAHomeIsLeftAsItWas(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "a2p2.db")
 	db, err := sql.Open("sqlite", fileURI(path))
 	if err != nil {

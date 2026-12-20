@@ -45,6 +45,7 @@ func claudeSession(t *testing.T, c *localapi.Client, label, limit string) *mcp.C
 }
 
 func TestTheInlineCapFollowsClaudeCodesOutputLimit(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		harness, env string
 		cap          int

@@ -31,6 +31,7 @@ func notCaughtUp(sent *[]localapi.ConfirmReq) func(localapi.ConfirmReq) (localap
 }
 
 func TestConfirmNotCaughtUpShowsTheRiskAndNeedsASecondYes(t *testing.T) {
+	t.Parallel()
 	var sent []localapi.ConfirmReq
 	var warn bytes.Buffer
 	r, _, err := decide(notCaughtUp(&sent), func(string) bool { return true }, &warn, localapi.ConfirmReq{ID: "q", Approve: true})
@@ -43,6 +44,7 @@ func TestConfirmNotCaughtUpShowsTheRiskAndNeedsASecondYes(t *testing.T) {
 }
 
 func TestConfirmNotCaughtUpWithoutASecondYesDecidesNothing(t *testing.T) {
+	t.Parallel()
 	var sent []localapi.ConfirmReq
 	var warn bytes.Buffer
 	if _, _, err := decide(notCaughtUp(&sent), func(string) bool { return false }, &warn, localapi.ConfirmReq{ID: "q", Approve: true}); err == nil || len(sent) != 1 {
@@ -58,6 +60,7 @@ func TestConfirmNotCaughtUpWithoutASecondYesDecidesNothing(t *testing.T) {
 }
 
 func TestConfirmShowsExactTermsOnceAndInviteDeadline(t *testing.T) {
+	t.Parallel()
 	q := localapi.Request{
 		ID: "q_1", Name: "laptop", NameFrom: node.NameFromMachine, Deadline: "2026-11-24T12:35:00Z",
 		Text: "add machine 0123 4567 (laptop) to room team (r_1) as an admin, without earlier history",
@@ -73,6 +76,7 @@ func TestConfirmShowsExactTermsOnceAndInviteDeadline(t *testing.T) {
 }
 
 func TestAlertsPointAtTheCommandForRequestsAndQuestions(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	printAlert(&out, localapi.Alert{Kind: node.AlertRequest, ID: "q_1", Room: "r_1", Text: "add machine 0123"})
 	printAlert(&out, localapi.Alert{Kind: node.AlertQuestion, ID: "m1", Room: "r_1", Text: "bot@1a2b3c4d asks: Ship?"})
@@ -87,6 +91,7 @@ func TestAlertsPointAtTheCommandForRequestsAndQuestions(t *testing.T) {
 }
 
 func TestTraceSaysWhatACopyReportIsInPlainWords(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	printTrace(&out, localapi.TraceResp{ID: "m1", Room: "r_1", Saved: true, Reason: store.ReasonLive,
 		Copies: []localapi.Copy{{Node: "0123456789abcdef", At: "2026-11-24T12:00:00Z", Member: true}}})
@@ -105,6 +110,7 @@ func TestTraceSaysWhatACopyReportIsInPlainWords(t *testing.T) {
 }
 
 func TestCLIErrorsSayWhatToDoWithoutRuleCodes(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"bad invite token: bad_base64 (S2): token":         "Paste the whole invite",
 		"no such request":                                  "a2p2 confirm to list them",
@@ -118,6 +124,7 @@ func TestCLIErrorsSayWhatToDoWithoutRuleCodes(t *testing.T) {
 }
 
 func TestAckAlreadyReportedSaysSoAndNamesTheFirstReport(t *testing.T) {
+	t.Parallel()
 	if got := ackText(localapi.AckResp{Handled: "h1"}); got != "handled, report h1" {
 		t.Fatalf("first ack: %q", got)
 	}
@@ -127,6 +134,7 @@ func TestAckAlreadyReportedSaysSoAndNamesTheFirstReport(t *testing.T) {
 }
 
 func TestJSONOutputWritesAngleBracketsAndAmpersandsAsWritten(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	if err := writeJSON(&out, map[string]string{"info": "<a> & b"}); err != nil {
 		t.Fatal(err)
@@ -137,6 +145,7 @@ func TestJSONOutputWritesAngleBracketsAndAmpersandsAsWritten(t *testing.T) {
 }
 
 func TestInstallReportsEndWithANewline(t *testing.T) {
+	t.Parallel()
 	for _, in := range []string{"register MCP server", "one\ntwo", "done\n"} {
 		var out bytes.Buffer
 		printReport(&out, in)
@@ -261,6 +270,7 @@ func TestTrailingFlagCannotConsumeTheSeparator(t *testing.T) {
 }
 
 func TestUIPrintOnlyPrintsTheAddressAndOpensNothing(t *testing.T) {
+	t.Parallel()
 	const url = "http://127.0.0.1:7777/#c=0123abcd"
 	for _, tc := range []struct {
 		printOnly bool
@@ -284,6 +294,7 @@ func TestUIPrintOnlyPrintsTheAddressAndOpensNothing(t *testing.T) {
 }
 
 func TestUISaysWhenTheBrowserCouldNotBeOpened(t *testing.T) {
+	t.Parallel()
 	const url = "http://127.0.0.1:7777/#c=0123abcd"
 	var out, note bytes.Buffer
 	err := showUI(&out, &note, url, false, false, func(string) error { return errors.New("xdg-open: exit status 3") })
@@ -509,6 +520,7 @@ func TestTerminalRefusalsNameTheCommandThePersonRuns(t *testing.T) {
 }
 
 func TestFailedOutputDoesNotClaimToShowAReportOrOpenThePage(t *testing.T) {
+	t.Parallel()
 	if err := printReport(refusedStatusOutput{}, "done"); exitCode(err) != 1 {
 		t.Fatalf("install report: %v", err)
 	}

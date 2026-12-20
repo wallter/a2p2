@@ -6,6 +6,7 @@ import (
 )
 
 func TestReadOnlyViewsNeverMarkSeen(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	alice, err := e.s.Register(ctx, "test", "alice", "")

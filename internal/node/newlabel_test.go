@@ -9,6 +9,7 @@ import (
 )
 
 func TestInboxTellsANewLabelHowManyEarlierMessagesTheRoomHolds(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	now := time.Now()
 	e.now = func() time.Time { return now }
@@ -40,6 +41,7 @@ func TestInboxTellsANewLabelHowManyEarlierMessagesTheRoomHolds(t *testing.T) {
 }
 
 func TestANewLabelThatConfirmedItsMessagesGetsNoNewHereHint(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	now := time.Now()
 	e.now = func() time.Time { return now }
@@ -60,6 +62,7 @@ func TestANewLabelThatConfirmedItsMessagesGetsNoNewHereHint(t *testing.T) {
 }
 
 func TestNewHereNoteSaysHowManyAndWhere(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		n    int
 		want string
@@ -75,6 +78,7 @@ func TestNewHereNoteSaysHowManyAndWhere(t *testing.T) {
 }
 
 func TestEarlierRoomsNameWhereTheEarlierMessagesAre(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := context.Background()
 	now := time.Now().Truncate(time.Millisecond)
@@ -132,6 +136,7 @@ func TestEarlierRoomsNameWhereTheEarlierMessagesAre(t *testing.T) {
 }
 
 func TestEarlierCountResumesAtEditsAndHonorsExpiry(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	now := time.Now().Truncate(time.Millisecond)
 	e.now = func() time.Time { return now }
@@ -143,8 +148,8 @@ func TestEarlierCountResumesAtEditsAndHonorsExpiry(t *testing.T) {
 	check := func(want int, walk bool) {
 		t.Helper()
 		kept := 0
-		keepHook = func() { kept++ }
-		defer func() { keepHook = nil }()
+		e.s.m.keepHook = func() { kept++ }
+		defer func() { e.s.m.keepHook = nil }()
 		got := e.s.earlierIn(t.Context(), room, first)
 		if got != want || (kept > 0) != walk {
 			t.Fatalf("earlier = %d, decoded %d records, want %d and history walk %v", got, kept, want, walk)

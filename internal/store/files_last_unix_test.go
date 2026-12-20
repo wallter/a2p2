@@ -11,6 +11,7 @@ import (
 )
 
 func TestAHeldBlobAStartCouldNotExamineIsNotServedUntilVerified(t *testing.T) {
+	t.Parallel()
 	if os.Getuid() == 0 {
 		t.Skip("permissions do not bind root")
 	}

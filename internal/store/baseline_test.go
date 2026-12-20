@@ -12,6 +12,7 @@ import (
 )
 
 func TestAHomeBelowVersion24IsRefused(t *testing.T) {
+	t.Parallel()
 	for _, v := range []int{1, 12, 17, 20, 23} {
 		path := filepath.Join(t.TempDir(), "a2p2.db")
 		db, err := sql.Open("sqlite", fileURI(path))
@@ -57,6 +58,7 @@ func TestAHomeBelowVersion24IsRefused(t *testing.T) {
 }
 
 func TestAFreshHomeIsAtTheBaselineAndReopens(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "a2p2.db")
 	for i := 0; i < 2; i++ {
 		s, err := Open(path)
@@ -76,6 +78,7 @@ func TestAFreshHomeIsAtTheBaselineAndReopens(t *testing.T) {
 }
 
 func TestOpenEnablesFullSyncAndOpenTestDisablesIt(t *testing.T) {
+	t.Parallel()
 	p1 := filepath.Join(t.TempDir(), "durable.db")
 	s1, err := Open(p1)
 	if err != nil {
@@ -99,6 +102,7 @@ func TestOpenEnablesFullSyncAndOpenTestDisablesIt(t *testing.T) {
 }
 
 func TestSchemaCheckReadsMigrationPastOldHeader(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "a2p2.db")
 	db, err := sql.Open("sqlite", fileURI(path))
 	if err != nil {
@@ -128,6 +132,7 @@ func TestSchemaCheckReadsMigrationPastOldHeader(t *testing.T) {
 }
 
 func TestInspectSchemaNeverMigratesOrCreatesALog(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		v      int
 		status string
@@ -173,6 +178,7 @@ func TestInspectSchemaNeverMigratesOrCreatesALog(t *testing.T) {
 }
 
 func TestInspectSchemaRefusesUnknownDatabase(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "a2p2.db")
 	db, err := sql.Open("sqlite", fileURI(path))
 	if err != nil {
@@ -195,6 +201,7 @@ func TestInspectSchemaRefusesUnknownDatabase(t *testing.T) {
 }
 
 func TestInspectAndOpenRefuseDatabaseSymlink(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "a2p2.db")
 	target := filepath.Join(dir, "other.db")

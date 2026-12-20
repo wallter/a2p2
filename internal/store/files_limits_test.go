@@ -58,6 +58,7 @@ func roomBlobs(t *testing.T, s *Store) []string {
 }
 
 func TestARequestThatExpiresWhileItsBytesArePlacedIsRefusedByThePublication(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	sf := stagedSend(t, s, "q_"+strings.Repeat("6", 32), "copied while the clock runs out", t0)
 	r0, m0 := usageOf(t, s)
@@ -86,6 +87,7 @@ func TestARequestThatExpiresWhileItsBytesArePlacedIsRefusedByThePublication(t *t
 }
 
 func TestAStartLeavesAndCountsNearMissesOfTheNamesA2p2Generates(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	dir := s.abs(stageDirRel("q_" + strings.Repeat("7", 32)))
 	hex24 := strings.Repeat("0123456789abcdef", 2)[:24]
@@ -161,6 +163,7 @@ func TestBlobsRemovedWhereADirectoryCannotBeSyncedStopCountingAtOnce(t *testing.
 }
 
 func TestFileStatusAcrossRooms(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	_, err := s.db.Exec(`
 		INSERT INTO room_files VALUES ('a','keep',0,1), ('empty','off',0,0);

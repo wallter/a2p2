@@ -87,6 +87,7 @@ func (p *pnode) roomOf(id string) string {
 }
 
 func TestARestartedHubWhoseMembersOnlyDialOutCanApproveAfterAMemberPullsFromIt(t *testing.T) {
+	t.Parallel()
 	h, l1, _, _, room, q := restartedHub(t)
 	confirmRefused(t, h, q.ID, "before any member pulled")
 	l1.mustPull(room, h, PullOpts{})
@@ -102,6 +103,7 @@ func TestARestartedHubWhoseMembersOnlyDialOutCanApproveAfterAMemberPullsFromIt(t
 }
 
 func TestBeforeAnyMemberPullsARestartedHubStillNeedsTheOverride(t *testing.T) {
+	t.Parallel()
 	h, _, _, _, room, q := restartedHub(t)
 	confirmRefused(t, h, q.ID, "with no member pulled")
 	cf, err := h.r.Confirm(context.Background(), q.ID, true, ConfirmOpts{NotCaughtUpOK: true})
@@ -117,6 +119,7 @@ func TestBeforeAnyMemberPullsARestartedHubStillNeedsTheOverride(t *testing.T) {
 }
 
 func TestAPullThatAdvertisesHeadsItDoesNotHandOverDoesNotUnlockSigning(t *testing.T) {
+	t.Parallel()
 	a, b, net, room, q := restoredAdmin(t)
 	carried := 0
 
@@ -167,6 +170,7 @@ func TestAPullThatAdvertisesHeadsItDoesNotHandOverDoesNotUnlockSigning(t *testin
 }
 
 func TestAPullFromANonMemberOrARefusedPullDoesNotUnlockSigning(t *testing.T) {
+	t.Parallel()
 	h, l1, l2, net, room, q := restartedHub(t)
 
 	x := newPNode(t, net, "x", newLNode(t, "x", lclock()))
@@ -221,6 +225,7 @@ func TestAPullFromANonMemberOrARefusedPullDoesNotUnlockSigning(t *testing.T) {
 }
 
 func TestAHeadListCutAtTheLimitDoesNotUnlockSigning(t *testing.T) {
+	t.Parallel()
 	h, l1, _, _, room, _ := restartedHub(t)
 	ctx := context.Background()
 	for i := range MaxLogHeads {

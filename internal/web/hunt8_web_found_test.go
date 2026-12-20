@@ -8,6 +8,7 @@ import (
 )
 
 func TestAReplacedRoomWideQuestionWithChoicesDoesNotFailTheAnswer(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	alice := e.agent(t, "alice")
 	q, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Text: "which one?", Choices: []string{"red", "blue"}})

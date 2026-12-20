@@ -13,6 +13,7 @@ import (
 )
 
 func TestAnApprovalOfAnExpiredSendCopiesNoBlob(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
 	room := fileRoom(t, a, ns[1])

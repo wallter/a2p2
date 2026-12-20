@@ -153,6 +153,7 @@ func TestDialBackAnswersAtTheDeadlineUnlessEveryAddressWasReached(t *testing.T) 
 }
 
 func TestADialBackAnswerSaysOnlyAPlainIPAddressSeen(t *testing.T) {
+	t.Parallel()
 	asked := []string{"192.0.2.1:1", "192.0.2.1:2"}
 	for _, body := range []string{
 		`{"v":3,"saw":"\u001b[31m203.0.113.9"}`,
@@ -187,6 +188,7 @@ func TestDialBackIsRefusedToAMachineThatSharesNoRoomAndDialsNothing(t *testing.T
 }
 
 func TestDialBackRequestsAreStrictAndNameNoHosts(t *testing.T) {
+	t.Parallel()
 	nine := `"198.51.100.1:1","198.51.100.1:2","198.51.100.1:3","198.51.100.1:4","198.51.100.1:5",` +
 		`"198.51.100.1:6","198.51.100.1:7","198.51.100.1:8","198.51.100.1:9"`
 	for _, body := range []string{
@@ -342,6 +344,7 @@ func (f *fakeDialBack) DialBack(_ context.Context, peer string, addrs []string) 
 }
 
 func TestReachIsYesNoOrUnknownFromTheAnswersAndAsksAPeerAtMostHourly(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 	f := &fakeDialBack{resp: map[string]*DialBackResponse{}, err: map[string]error{}}
 	r := NewReacher(f, ReachOpts{Members: func() []string { return []string{"p1", "p2"} },
@@ -463,6 +466,7 @@ func (f fakeProber) Probe(_ context.Context, node, addr string) AddrCheck {
 }
 
 func TestNetCheckAdviceSaysWhatToDoInEachSituation(t *testing.T) {
+	t.Parallel()
 	m := func(room string, reached bool) MemberCheck {
 		return MemberCheck{Room: "r_" + room, RoomLabel: room, Node: room + "-node", Reached: reached}
 	}
@@ -490,6 +494,7 @@ func TestNetCheckAdviceSaysWhatToDoInEachSituation(t *testing.T) {
 }
 
 func TestAutomaticDialBackSpreadsChecksAcrossThirtyMembers(t *testing.T) {
+	t.Parallel()
 	book := NewAddrBook()
 	addrs := []string{"192.0.2.1:7423", "[2001:db8::1]:7423"}
 	var members []string
@@ -526,6 +531,7 @@ func TestAutomaticDialBackSpreadsChecksAcrossThirtyMembers(t *testing.T) {
 }
 
 func TestDialBackPrefersVerifiedAddressesInTheRequestedFamily(t *testing.T) {
+	t.Parallel()
 	book := NewAddrBook()
 	const v4, v6 = "192.0.2.1:7423", "[2001:db8::1]:7423"
 	for _, p := range []string{"a", "b", "c", "d"} {

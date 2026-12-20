@@ -3,7 +3,6 @@ package node
 import (
 	"context"
 	"github.com/wallter/a2p2/internal/core"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -28,7 +27,7 @@ func newSurf(t testing.TB) *surfEnv {
 	t.Helper()
 	seed := make([]byte, 32)
 	seed[0] = 7
-	e := &surfEnv{t: t, path: filepath.Join(t.TempDir(), "a2p2.db"), key: derive(seed)}
+	e := &surfEnv{t: t, path: fixturePath(t), key: derive(seed)}
 	e.open()
 	return e
 }
@@ -122,6 +121,7 @@ func isUser(err error) bool {
 }
 
 func TestSurfaceLocalRoomIsCreatedOnceAndOnlyThisMachineIsInIt(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := context.Background()
 	local := e.s.LocalRoom()
@@ -152,6 +152,7 @@ func TestSurfaceLocalRoomIsCreatedOnceAndOnlyThisMachineIsInIt(t *testing.T) {
 }
 
 func TestSurfaceResolvesRoomsByLabelAndRefusesAmbiguousLabels(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := context.Background()
 	a, err := e.s.CreateRoom(ctx, "team")
@@ -177,6 +178,7 @@ func TestSurfaceResolvesRoomsByLabelAndRefusesAmbiguousLabels(t *testing.T) {
 }
 
 func TestSurfaceSendInboxSeenReplyAckThreadHistoryTrace(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := context.Background()
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -230,6 +232,7 @@ func TestSurfaceSendInboxSeenReplyAckThreadHistoryTrace(t *testing.T) {
 }
 
 func TestSurfaceReplacesAndWithdraws(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	e.level(bob, "", store.LevelAll)
@@ -251,6 +254,7 @@ func TestSurfaceReplacesAndWithdraws(t *testing.T) {
 }
 
 func TestSurfaceRefusesForeignAgentsAndUnknownAddressees(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := context.Background()
 	alice := e.agent("alice")
@@ -275,6 +279,7 @@ func TestSurfaceRefusesForeignAgentsAndUnknownAddressees(t *testing.T) {
 }
 
 func TestSurfaceUnreadCountsAndFirstLinesNeverMarkSeen(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := context.Background()
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -297,6 +302,7 @@ func TestSurfaceUnreadCountsAndFirstLinesNeverMarkSeen(t *testing.T) {
 }
 
 func TestSurfaceInboxWaitReturnsWhenAMessageArrives(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	e.level(bob, "", store.LevelAll)
@@ -331,6 +337,7 @@ func TestSurfaceInboxWaitReturnsWhenAMessageArrives(t *testing.T) {
 }
 
 func TestSurfaceSeenConfirmsOnlyWhatTheInboxShowsNow(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := context.Background()
 	alice, bob := e.agent("alice"), e.agent("bob")

@@ -11,6 +11,7 @@ const (
 )
 
 func TestWindowsHomeCreatedByA2p2IsAcceptedAsPrivate(t *testing.T) {
+	t.Parallel()
 	if err := checkSDDL(homeSDDL(me), me, []string{me}, `C:\h`, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -27,6 +28,7 @@ func TestWindowsHomeCreatedByA2p2IsAcceptedAsPrivate(t *testing.T) {
 }
 
 func TestWindowsHomeOfTheBuiltInAdministratorWrittenAsLAIsItsOwn(t *testing.T) {
+	t.Parallel()
 	admin := "S-1-5-21-1111111111-2222222222-3333333333-500"
 	sid := func(s string) string {
 		switch s {
@@ -65,6 +67,7 @@ func TestWindowsHomeOfTheBuiltInAdministratorWrittenAsLAIsItsOwn(t *testing.T) {
 }
 
 func TestWindowsHomeOthersCanOpenIsRefused(t *testing.T) {
+	t.Parallel()
 	for name, sddl := range map[string]string{
 		"everyone":            "O:" + me + "D:(A;OICI;FA;;;WD)",
 		"users":               "O:" + me + "D:AI(A;OICIID;FA;;;" + me + ")(A;OICIID;0x1200a9;;;BU)",
@@ -82,6 +85,7 @@ func TestWindowsHomeOthersCanOpenIsRefused(t *testing.T) {
 }
 
 func TestWindowsHomeOwnedByAnotherUserIsRefused(t *testing.T) {
+	t.Parallel()
 	err := checkSDDL("O:"+other+"D:P(A;OICI;FA;;;"+me+")", me, []string{me, ""}, `C:\h`, nil)
 	if err == nil || !strings.Contains(err.Error(), "owned by another user") {
 		t.Fatal(err)

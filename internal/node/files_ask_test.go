@@ -9,6 +9,7 @@ import (
 )
 
 func TestAFetchIsNeverSentToAMemberThatMayNotReadTheMessage(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
 	room := fileRoom(t, a, b)
@@ -47,6 +48,7 @@ func TestAFetchIsNeverSentToAMemberThatMayNotReadTheMessage(t *testing.T) {
 }
 
 func TestAWantPastItsLifeIsNotAdvertisedBeforeTheSweep(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	a.net.noInbound[a.id] = true

@@ -83,6 +83,7 @@ func opening() *node.PullRequest {
 }
 
 func TestPinningRefusesWrongServerKey(t *testing.T) {
+	t.Parallel()
 	h := &countH{}
 	y := newID(t)
 	addr := serve(t, y, h, nil)
@@ -108,6 +109,7 @@ func TestPinningRefusesWrongServerKey(t *testing.T) {
 }
 
 func TestFromNodeComesFromTLS(t *testing.T) {
+	t.Parallel()
 	h := &countH{}
 	addr := serve(t, newID(t), h, nil)
 	for i := 0; i < 2; i++ {
@@ -184,6 +186,7 @@ func TestServerRejectsBadClientCerts(t *testing.T) {
 }
 
 func TestServerRefusesOversizeAndBadRoutes(t *testing.T) {
+	t.Parallel()
 	h := &countH{}
 	addr := serve(t, newID(t), h, nil)
 	nid := newID(t)
@@ -262,6 +265,7 @@ func TestWireIsEncrypted(t *testing.T) {
 }
 
 func TestLoadIdentity(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	a, err := LoadIdentity(dir)
 	if err != nil {
@@ -292,6 +296,7 @@ func TestLoadIdentity(t *testing.T) {
 }
 
 func TestCertIsNodeID(t *testing.T) {
+	t.Parallel()
 	id := newID(t)
 	c, err := selfSigned(id)
 	if err != nil {
@@ -336,6 +341,7 @@ func TestConnectionLimit(t *testing.T) {
 }
 
 func TestRateLimitTripsAndRecovers(t *testing.T) {
+	t.Parallel()
 	addr := serve(t, newID(t), &countH{}, nil)
 	client := func() *http.Client {
 		return keyClient(t, newID(t))

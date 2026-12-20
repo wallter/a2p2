@@ -30,6 +30,7 @@ func holdsRaw(t *testing.T, what, s string) {
 }
 
 func TestPrintEntryEscapesWhatAnotherMachineWrote(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	printEntry(&out, localapi.Entry{ID: "m1", Kind: "message", Created: "2026-11-25T12:00:00Z",
 		From: "bot\x1b[2J@1a2b3c4d", To: []string{"you\u202e@1a2b3c4d"},
@@ -46,6 +47,7 @@ func TestPrintEntryEscapesWhatAnotherMachineWrote(t *testing.T) {
 }
 
 func TestPrintAlertIndentsEveryLineOfAQuestion(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	printAlert(&out, localapi.Alert{Kind: node.AlertQuestion, ID: "m1", Room: "r_1", Text: "bot@1a2b3c4d asks: Ship?\nReally"})
 	if got := out.String(); !strings.Contains(got, "  bot@1a2b3c4d asks: Ship?\n    Really\n") {
@@ -54,6 +56,7 @@ func TestPrintAlertIndentsEveryLineOfAQuestion(t *testing.T) {
 }
 
 func TestApprovalTextShowsARightToLeftLabelOnItsOwnLine(t *testing.T) {
+	t.Parallel()
 	label := "שלום (prod)"
 	q := localapi.Request{ID: "q_1", Text: "add machine 0123 (" + display.Isolate("bob") + ") to room " + display.Isolate(label) + " (r_1) as a member"}
 	var out bytes.Buffer
@@ -73,6 +76,7 @@ func TestApprovalTextShowsARightToLeftLabelOnItsOwnLine(t *testing.T) {
 }
 
 func TestTheJoinPreviewShowsARightToLeftLabelOnItsOwnLine(t *testing.T) {
+	t.Parallel()
 	pv := localapi.PreviewResp{Room: localapi.JoinRoom{ID: "r_1", Label: "فريق"}, Role: "member",
 		Admin: "0123456789abcdef", Expires: "2026-11-25T12:00:00Z"}
 	got := previewText(pv)
@@ -225,6 +229,7 @@ func TestConfirmSendsTheTextItShowedAndDecidesNothingWhenItChanged(t *testing.T)
 }
 
 func TestNetCheckEscapesRoomLabelsAndMachineNames(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	printNetCheck(&out, node.NetCheck{State: node.NetworkOutbound, Members: []node.MemberCheck{{Room: "r_1",
 		RoomLabel: "ops\x1b[2K", Node: "0123456789abcdef", Name: "box\x1b]0;x\x07"}},
@@ -310,6 +315,7 @@ func TestNetCheckEscapesMemberAddressesDetailsAndEveryRemoteString(t *testing.T)
 }
 
 func TestOtherPrintSitesEscapeWhatAnotherMachineWrote(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	printSendTerms(&out, localapi.Request{Agent: "alice@01234567", RoomLabel: "ops", Room: "r_1",
 		ReplyTo: "m1\x1b[2K", ReplyAuthor: "bob\x1b[2J\u202e@89abcdef", Body: "hi", Terms: "t"})

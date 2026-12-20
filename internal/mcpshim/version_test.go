@@ -31,6 +31,7 @@ func fakeDaemon(t *testing.T, h http.Handler) *localapi.Client {
 }
 
 func TestShimRefusesOlderDaemon(t *testing.T) {
+	t.Parallel()
 	older := http.NewServeMux()
 	newer := http.NewServeMux()
 	newer.HandleFunc("GET /version", func(w http.ResponseWriter, _ *http.Request) {

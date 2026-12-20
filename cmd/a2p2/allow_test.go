@@ -193,6 +193,7 @@ func TestAllowJoinTakesTheInviteFromStandardInputOnly(t *testing.T) {
 }
 
 func TestAllowMissingFromAnOlderDaemonIsNoPermission(t *testing.T) {
+	t.Parallel()
 	if !notAllowed(&localapi.Error{Msg: "no such local API call", Code: node.ErrorInvalid, Unknown: true}) {
 		t.Fatal("an older daemon's answer stops the ordinary command")
 	}

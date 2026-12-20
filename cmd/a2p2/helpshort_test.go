@@ -11,6 +11,7 @@ const (
 )
 
 func TestHelpStartsShortAndNamesTheRest(t *testing.T) {
+	t.Parallel()
 	s := helpFor(nil)
 	if n := strings.Count(s, "\n"); n > shortHelpLines || len(s) > shortHelpBytes {
 		t.Errorf("the short help has %d lines and %d bytes", n, len(s))
@@ -27,6 +28,7 @@ func TestHelpStartsShortAndNamesTheRest(t *testing.T) {
 }
 
 func TestTheShortHelpNamesOnlyRealCommands(t *testing.T) {
+	t.Parallel()
 	for _, l := range strings.Split(shortUsage, "\n") {
 		if f := strings.Fields(l); strings.HasPrefix(l, "  a2p2 ") && !strings.Contains(usage, "a2p2 "+f[1]) {
 			t.Errorf("a2p2 %s is not in the full help", f[1])
@@ -35,6 +37,7 @@ func TestTheShortHelpNamesOnlyRealCommands(t *testing.T) {
 }
 
 func TestHelpAllDescribesWhatSendAndAskDoForRoomFiles(t *testing.T) {
+	t.Parallel()
 	for _, w := range []string{
 		"send: this machine's agents send files into the room as they send",
 		"messages; a file that looks like a secret asks you first; ask: you",

@@ -15,6 +15,7 @@ import (
 )
 
 func TestAQueuedDeletionThatFailsIsKeptAndTriedAgain(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() == 0 {
 		t.Skip("as root a read-only directory does not refuse a removal")
 	}
@@ -95,6 +96,7 @@ func TestARemovalWhoseDirectorySyncFailedStaysQueuedUntilASyncSucceeds(t *testin
 }
 
 func TestAnApprovalWhoseBytesCannotBeWrittenFailsWithoutAPath(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() == 0 {
 		t.Skip("as root a read-only directory does not refuse a write")
 	}
@@ -115,6 +117,7 @@ func TestAnApprovalWhoseBytesCannotBeWrittenFailsWithoutAPath(t *testing.T) {
 }
 
 func TestACopyIsNeverWrittenThroughALinkInTheFilesDirectory(t *testing.T) {
+	t.Parallel()
 	for _, at := range []string{"room", "files"} {
 		t.Run(at, func(t *testing.T) {
 			s, _ := openDurableTest(t)

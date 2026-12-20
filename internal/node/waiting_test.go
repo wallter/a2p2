@@ -9,6 +9,7 @@ import (
 )
 
 func TestASecondWaitingPullFromOnePeerReleasesTheFirst(t *testing.T) {
+	t.Parallel()
 	a, b, _, room := pairWithHistory(t)
 	b.mustPull(room, a, PullOpts{})
 	a.x.after = func(time.Duration) <-chan time.Time { return nil }
@@ -38,6 +39,7 @@ func TestASecondWaitingPullFromOnePeerReleasesTheFirst(t *testing.T) {
 }
 
 func TestAWriteInOneRoomWakesOnlyThatRoomsWaitingPulls(t *testing.T) {
+	t.Parallel()
 	var w roomWakes
 	r1, r2 := w.wait("r1"), w.wait("r2")
 	w.touch("r2")

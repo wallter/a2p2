@@ -31,6 +31,7 @@ func tcp6Line(local, remote, st, uid string) string {
 }
 
 func TestThePeerOfAPageConnectionIsFoundByItsFullFourTuple(t *testing.T) {
+	t.Parallel()
 	v4c := netip.MustParseAddrPort("127.0.0.1:54321")
 	v4s := netip.MustParseAddrPort("127.0.0.1:7422")
 	v6c := netip.MustParseAddrPort("[::1]:54321")
@@ -106,6 +107,7 @@ func TestThePeerOfAPageConnectionIsFoundByItsFullFourTuple(t *testing.T) {
 }
 
 func TestAPeerLookupWithNoSingleMatchIsNotKnown(t *testing.T) {
+	t.Parallel()
 	c := netip.MustParseAddrPort("127.0.0.1:54321")
 	s := netip.MustParseAddrPort("127.0.0.1:7422")
 	dir := t.TempDir()
@@ -143,6 +145,7 @@ func TestAPeerLookupWithNoSingleMatchIsNotKnown(t *testing.T) {
 }
 
 func TestTheClientOfARealLoopbackConnectionIsThisUser(t *testing.T) {
+	t.Parallel()
 	var uid int
 	var known, tuple bool
 	var byPorts, byTuple int

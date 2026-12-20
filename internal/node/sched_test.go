@@ -243,6 +243,7 @@ func from(log []sent, id string) []sent {
 }
 
 func TestSchedulerStartsWithShortPullsOfEveryRoomFromTwoMembers(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b, c, d := newSNode(t, "a", net), newSNode(t, "b", net), newSNode(t, "c", net), newSNode(t, "d", net)
@@ -275,6 +276,7 @@ func TestSchedulerStartsWithShortPullsOfEveryRoomFromTwoMembers(t *testing.T) {
 }
 
 func TestSchedulerRotatesTheSecondAnchorThroughEveryMemberPastAFailure(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a := newSNode(t, "a", net)
@@ -327,6 +329,7 @@ func TestSchedulerRotatesTheSecondAnchorThroughEveryMemberPastAFailure(t *testin
 }
 
 func TestSchedulerBacksOffASleepingPeerAndStartsAgainWhenItAnswers(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
@@ -369,6 +372,7 @@ func TestSchedulerBacksOffASleepingPeerAndStartsAgainWhenItAnswers(t *testing.T)
 }
 
 func TestALocalWriteReissuesTheWaitingPullsAtOnceWithAnOffer(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b, c := newSNode(t, "a", net), newSNode(t, "b", net), newSNode(t, "c", net)
@@ -395,6 +399,7 @@ func TestALocalWriteReissuesTheWaitingPullsAtOnceWithAnOffer(t *testing.T) {
 }
 
 func TestNoPullsAtAllForARoomThisMachineHasLeft(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
@@ -417,6 +422,7 @@ func TestNoPullsAtAllForARoomThisMachineHasLeft(t *testing.T) {
 }
 
 func TestAnIdleRoomCostsAFewRequestsPerMachinePerMinute(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b, c := newSNode(t, "a", net), newSNode(t, "b", net), newSNode(t, "c", net)
@@ -434,6 +440,7 @@ func TestAnIdleRoomCostsAFewRequestsPerMachinePerMinute(t *testing.T) {
 }
 
 func TestARestoredDaemonSignsNothingForARoomUntilItHasPulledItsLog(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	net := newMemNet()
 	a := newPNode(t, net, "a", newLNode(t, "a", clock))
@@ -464,6 +471,7 @@ func TestARestoredDaemonSignsNothingForARoomUntilItHasPulledItsLog(t *testing.T)
 }
 
 func TestTheSchedulerFollowsEachRefusalAsItsStatusSays(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b, c := newSNode(t, "a", net), newSNode(t, "b", net), newSNode(t, "c", net)

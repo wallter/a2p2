@@ -422,7 +422,7 @@ func (f *Files) receive(peer, room, msg, sha string, total, offset, length int64
 		items = &m
 	}
 
-	_ = hookAt("files:commit")
+	_ = f.m.hookAt("files:commit")
 	if err := f.m.st.CommitPart(ctx, p, store.HowReceived, items, now, f.gate(room, publish)); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return 0, ErrFileGone

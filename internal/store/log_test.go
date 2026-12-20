@@ -21,6 +21,7 @@ func testCreate(t *testing.T) LogRow {
 }
 
 func TestLogBatchThatFailsLeavesNothingApplied(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	root := testCreate(t)
@@ -35,14 +36,14 @@ func TestLogBatchThatFailsLeavesNothingApplied(t *testing.T) {
 	row := root
 	row.ID, row.State = "00000000000000000000000000000001", LogAccepted
 	b := LogBatch{Room: logRoom, Gen: gen, New: []LogRow{row}, Members: []RoomMember{}, Complete: q.ID, Entries: row.ID, Now: t0}
-	testHook = func(p string) error {
+	s.testHook = func(p string) error {
 		if p == "log:access" {
 			return errors.New("injected")
 		}
 		return nil
 	}
 	_, err = s.ApplyLog(ctx, b)
-	testHook = nil
+	s.testHook = nil
 	if err == nil {
 		t.Fatal("injected failure not returned")
 	}

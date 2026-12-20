@@ -293,6 +293,7 @@ func TestMarkdownListsKeepTheNumbersAsTyped(t *testing.T) {
 }
 
 func TestMarkdownOnHostileInputIsFastAndBounded(t *testing.T) {
+	t.Parallel()
 	e, thread := mdSetup(t)
 	const n = 16 * 1024
 	hostile := []string{

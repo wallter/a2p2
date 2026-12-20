@@ -16,6 +16,7 @@ import (
 )
 
 func TestWatchProcessExitsCleanlyOnSIGHUPAndStopsAdapterOnSIGTERM(t *testing.T) {
+	t.Parallel()
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)

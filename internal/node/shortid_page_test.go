@@ -43,6 +43,7 @@ func BenchmarkShortIDs(b *testing.B) {
 }
 
 func TestShortIDPageChecksEveryBatchAndReference(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	a := e.agent("alice")
 	root := e.send(SendInput{Agent: a, Text: "root"})
@@ -118,6 +119,7 @@ func TestShortIDsConflictAcrossRoomsUntilLeave(t *testing.T) {
 }
 
 func TestShortIDOfHiddenAuthorIsNotResolvedButPreventsShortening(t *testing.T) {
+	t.Parallel()
 	a, _, id := shrinkAdmitted(t)
 	ctx := t.Context()
 	s, err := OpenSurface(ctx, a.m, a.r, SurfaceOpts{Name: "a"})

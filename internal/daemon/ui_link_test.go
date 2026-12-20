@@ -28,6 +28,7 @@ func pageState(t *testing.T, host, session string) int {
 }
 
 func TestThePagesAddressCarriesOnlyAOneTimeCode(t *testing.T) {
+	t.Parallel()
 	m := newMachineWith(t, "a", nil)
 	links := map[string]bool{}
 	for i := 0; i < 3; i++ {
@@ -82,6 +83,7 @@ func TestATakenPageAddressIsSaidInTheLog(t *testing.T) {
 }
 
 func TestARunningDaemonRotatesItsLog(t *testing.T) {
+	t.Parallel()
 	m := newMachineWith(t, "a", func(home string) {
 		if err := os.WriteFile(logPath(home), []byte(strings.Repeat("x", logMax+1)), 0o600); err != nil {
 			t.Fatal(err)

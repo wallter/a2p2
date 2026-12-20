@@ -70,7 +70,8 @@ func openWithRooms(t *testing.T) (*env, *node.Rooms) {
 		t.Fatal(err)
 	}
 	e.ss = testSessions()
-	e.srv = httptest.NewServer(Handler(e.s, e.ss))
+	e.web = &server{s: e.s, ss: e.ss}
+	e.srv = httptest.NewServer(e.web.handler())
 	t.Cleanup(e.srv.Close)
 	return e, rooms
 }

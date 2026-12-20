@@ -355,6 +355,7 @@ func (l countLn) Accept() (net.Conn, error) {
 }
 
 func TestPullsAtOnceShareOneProvenConnection(t *testing.T) {
+	t.Parallel()
 	var n atomic.Int64
 	srv := newID(t)
 	addr := serve(t, srv, &slowH{}, func(ln net.Listener) net.Listener { return countLn{ln, &n} })

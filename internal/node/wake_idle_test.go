@@ -9,6 +9,7 @@ import (
 )
 
 func TestAnIdleInboxKeepsItsLookUntilAWrite(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
 	e.send(SendInput{Agent: alice, Text: "already read"})
@@ -48,6 +49,7 @@ func TestAnIdleInboxKeepsItsLookUntilAWrite(t *testing.T) {
 }
 
 func TestEmptyWalkExpiresAtTheFirstClockBoundary(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	now := time.Now().UTC().Truncate(time.Second)
 	e.s.m.now = func() time.Time { return now }
@@ -70,6 +72,7 @@ func TestEmptyWalkExpiresAtTheFirstClockBoundary(t *testing.T) {
 }
 
 func TestAlertSubscriptionWakesOnAnyRoom(t *testing.T) {
+	t.Parallel()
 	var w roomWakes
 	for _, room := range []string{"first", "second", roomSet} {
 		c := w.wait(everyRoom)
@@ -89,6 +92,7 @@ func TestAlertSubscriptionWakesOnAnyRoom(t *testing.T) {
 }
 
 func TestReportedAndFilteredMailDoesNotPollTheBacklog(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
 	e.level(bob, "", store.LevelAll)
@@ -121,6 +125,7 @@ func TestReportedAndFilteredMailDoesNotPollTheBacklog(t *testing.T) {
 }
 
 func TestUnrelatedDirectMailDoesNotRescanAnIdleInbox(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
 	e.send(SendInput{Agent: alice, Text: "warm", To: []string{bob}})
@@ -154,6 +159,7 @@ func TestUnrelatedDirectMailDoesNotRescanAnIdleInbox(t *testing.T) {
 }
 
 func TestDirectMailMarkedEveryoneStillOnlyReachesItsAddressee(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	all, addressed, person := e.agent("all-mail"), e.agent("addressed"), e.s.HumanID()

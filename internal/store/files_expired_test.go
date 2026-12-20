@@ -13,6 +13,7 @@ import (
 )
 
 func TestAnExpiredSendLeavesNoCopyOfItsText(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	id := "q_" + strings.Repeat("a", 32)

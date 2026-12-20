@@ -58,6 +58,7 @@ func TestMemberNetCheckClosesWithTheInterceptedAndOnLinkAdvice(t *testing.T) {
 }
 
 func TestOnLinkPermissionAdviceOnlyOnMacOS(t *testing.T) {
+	t.Parallel()
 	got := OnLinkAdviceFor("darwin")
 	if !strings.HasPrefix(got, OnLinkAdvice) ||
 		!strings.Contains(got, "System Settings > Privacy & Security > Local Network") ||

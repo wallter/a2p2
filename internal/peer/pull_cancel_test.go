@@ -94,6 +94,7 @@ func TestAbandonedPullIsLoggedSeparatelyFromAnUnavailableServer(t *testing.T) {
 }
 
 func TestStatusWriterKeepsImplicitOK(t *testing.T) {
+	t.Parallel()
 	sw := &statusWriter{ResponseWriter: httptest.NewRecorder()}
 	if _, err := sw.Write([]byte("answer")); err != nil {
 		t.Fatal(err)

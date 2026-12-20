@@ -7,6 +7,7 @@ import (
 )
 
 func TestSendReadsItsFlagsAfterTheTextAndLeavesOtherDashesAsText(t *testing.T) {
+	t.Parallel()
 	fs := flag.NewFlagSet("send", flag.ContinueOnError)
 	room := fs.String("room", "", "")
 	ask := fs.Bool("ask-handled", false, "")

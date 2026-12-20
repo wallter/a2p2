@@ -21,6 +21,7 @@ func noteOf(t *testing.T, out string) string {
 }
 
 func TestSendToThisMachinesPersonSaysItStaysOnTheNeedsYouList(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
 	b := connect(t, c, "bob")
@@ -32,6 +33,7 @@ func TestSendToThisMachinesPersonSaysItStaysOnTheNeedsYouList(t *testing.T) {
 }
 
 func TestAReplyToThisMachinesPersonSaysItStaysOnTheForYouList(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
 	b := connectAll(t, c, "bob")
@@ -59,6 +61,7 @@ func TestAReplyToThisMachinesPersonSaysItStaysOnTheForYouList(t *testing.T) {
 }
 
 func TestSendNotToThisMachinesPersonDoesNotSayItStaysOnTheNeedsYouList(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
 	bob := agentID(t, connect(t, c, "bob"))
@@ -74,6 +77,7 @@ func TestSendNotToThisMachinesPersonDoesNotSayItStaysOnTheNeedsYouList(t *testin
 }
 
 func TestOnlyThisMachinesPersonIsTheOneTheNoteNames(t *testing.T) {
+	t.Parallel()
 	self := strings.Repeat("ab", 32)
 	short := self[:8]
 	for _, x := range []struct {

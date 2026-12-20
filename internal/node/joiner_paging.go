@@ -55,12 +55,12 @@ func (pg *paging) keep(wires [][]byte, ids []string) int {
 	return n
 }
 
-func (pg *paging) over() bool {
+func (j *Joiner) overLimit(pg *paging) bool {
 	size := 0
 	for _, w := range pg.pending {
 		size += len(w)
 	}
-	return len(pg.pending) > maxJoinPending || size > maxJoinPendingBytes
+	return len(pg.pending) > j.pendingLimit || size > j.pendingBytes
 }
 
 func pageProblem(pg *paging, a JoinAnswer) string {
@@ -127,7 +127,7 @@ func (j *Joiner) apply(ctx context.Context, jn store.Join, pg *paging, a JoinAns
 			if why := remoteLabelProblem(jn.Label); why != "" {
 				return "the room cannot be held here: " + why, nil
 			}
-			if err := hookAt("join:pin"); err != nil {
+			if err := j.r.m.hookAt("join:pin"); err != nil {
 				return "", err
 			}
 			gen, err := j.r.pinJoin(ctx, wires[0], jn.Invite, jn.Gen)
@@ -152,14 +152,14 @@ func (j *Joiner) apply(ctx context.Context, jn store.Join, pg *paging, a JoinAns
 		if errors.Is(err, errServerNotMember) {
 			pg.keep(lack, ids)
 			pg.fresh = 0
-			if !a.More || pg.over() {
+			if !a.More || j.overLimit(pg) {
 				return ReasonJoinServerNotMember, nil
 			}
 			err = nil
 		}
 	} else {
 		pg.keep(lack, ids)
-		over := pg.over()
+		over := j.overLimit(pg)
 		if !a.More || over || pg.fresh >= joinTryAgain {
 			_, err = j.r.receiveJoin(ctx, jn, pg.gen, book, pg.held, pg.pending...)
 			switch {

@@ -10,6 +10,7 @@ import (
 )
 
 func TestRealExchangeNewcomerWhoseFrontierHeadIsWithheldDecidesOnceItArrives(t *testing.T) {
+	t.Parallel()
 	founders, later := pullMachines()
 	h := newPullHarness(t, founders, later)
 	defer func() { h.close() }()
@@ -40,6 +41,7 @@ func TestRealExchangeNewcomerWhoseFrontierHeadIsWithheldDecidesOnceItArrives(t *
 }
 
 func TestRealExchangeOfferCutByALimitOfOneMayOfferTheServerWhatItHolds(t *testing.T) {
+	t.Parallel()
 	founders := map[delivery.MachineID][]string{"M": {"alice", "bob"}, "P": {"pat"}, "Q": {"quinn"}}
 	h := newPullHarness(t, founders, nil)
 	defer func() { h.close() }()
@@ -66,6 +68,7 @@ func TestRealExchangeOfferCutByALimitOfOneMayOfferTheServerWhatItHolds(t *testin
 }
 
 func TestRealExchangeAgreesWithTheDeliveryModelOnTheReducedSeedScenarios(t *testing.T) {
+	t.Parallel()
 	for name, ops := range map[string][]op{
 
 		"removed machine not told waits for no head": {
@@ -142,6 +145,7 @@ func TestRealExchangeAgreesWithTheDeliveryModelOnTheReducedSeedScenarios(t *test
 }
 
 func TestRealExchangeRepairsOutOfOrderOfferAfterRestore(t *testing.T) {
+	t.Parallel()
 	ops := []op{
 		{kind: opAdmit, machine: "O", n: 1},
 		{kind: opSend, machine: "O", agent: "otto", to: "otto"},
@@ -175,6 +179,7 @@ func TestRealExchangeRepairsOutOfOrderOfferAfterRestore(t *testing.T) {
 }
 
 func TestRealExchangeLostReplyOnlyReportsRequestedAuthors(t *testing.T) {
+	t.Parallel()
 	ops := []op{
 		{kind: opSend, machine: "Q", agent: "quinn"},
 		{kind: opAdmit, machine: "O"},
@@ -192,6 +197,7 @@ func TestRealExchangeLostReplyOnlyReportsRequestedAuthors(t *testing.T) {
 }
 
 func TestRealExchangeAgreesWithTheDeliveryModelAtSeedsThatOnceDisagreed(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("random differential schedules at extra seeds")
 	}
@@ -207,6 +213,7 @@ func TestRealExchangeAgreesWithTheDeliveryModelAtSeedsThatOnceDisagreed(t *testi
 }
 
 func TestRealExchangeLateAgentRegisteredBeforeItsFrontierArrivesReadsItsBrief(t *testing.T) {
+	t.Parallel()
 	founders, _ := pullMachines()
 	h := newPullHarness(t, founders, map[delivery.MachineID][]string{"N": {"nina", lateAgent}})
 	defer func() { h.close() }()

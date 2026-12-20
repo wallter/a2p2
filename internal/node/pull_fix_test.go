@@ -43,6 +43,7 @@ func onDetail(x *Exchange, peer string, fn func(room string)) *int {
 }
 
 func TestAMessageWithdrawnBetweenBuildAndReleaseIsNotSent(t *testing.T) {
+	t.Parallel()
 	a, b, net, room := pairWithHistory(t)
 	id := a.send(room, "alice", "secret")
 	fired := onDetail(a.x, b.id, func(room string) {
@@ -63,6 +64,7 @@ func TestAMessageWithdrawnBetweenBuildAndReleaseIsNotSent(t *testing.T) {
 }
 
 func TestAnAuthorVoidedBetweenBuildAndReleaseIsNotSent(t *testing.T) {
+	t.Parallel()
 	al, bl, room := twoAdmins(t)
 	net := newMemNet()
 	a := newPNode(t, net, "a", al)
@@ -104,6 +106,7 @@ func TestAnAuthorVoidedBetweenBuildAndReleaseIsNotSent(t *testing.T) {
 }
 
 func TestALeaveAndRejoinBetweenBuildAndReleaseReleasesNothingOfTheOldGeneration(t *testing.T) {
+	t.Parallel()
 	a, b, _, room := pairWithHistory(t)
 	id := a.send(room, "alice", "x")
 	create := a.r.rooms[room].ents[a.r.rooms[room].createID].Wire()
@@ -130,6 +133,7 @@ func junkNode(i int) string {
 }
 
 func TestARestoredServerPagesTheLogFromAMemberThenServesANewPeer(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	net := newMemNet()
 	a := newPNode(t, net, "a", newLNode(t, "a", clock))
@@ -173,12 +177,14 @@ func TestARestoredServerPagesTheLogFromAMemberThenServesANewPeer(t *testing.T) {
 }
 
 func TestALogBatchIsCutByBytesAndContinued(t *testing.T) {
+	t.Parallel()
 	a, b, net, room := pairWithHistory(t)
 	for i := 0; i < 30; i++ {
 		a.change(room, Change{Kind: core.EntryAdd, Target: junkNode(i), Name: "j", History: true})
 	}
-	defer func(v int) { maxResponseBytes = v }(maxResponseBytes)
-	maxResponseBytes = 64 << 10
+	maxResponseBytes := 64 << 10
+	a.x.maxResponseBytes = maxResponseBytes
+	b.x.maxResponseBytes = maxResponseBytes
 	l := capture(net)
 	b.mustPull(room, a, PullOpts{})
 	cut := false
@@ -213,6 +219,7 @@ func TestAnAuthorWhoseDetailCannotFitIsSkippedAsTooLarge(t *testing.T) {
 }
 
 func TestABlockedStreamDoesNotHoldBackTheOthersInItsChunk(t *testing.T) {
+	t.Parallel()
 	clock, bclock := lclock(), lclock()
 	net := newMemNet()
 	a := newPNode(t, net, "a", newLNode(t, "a", clock))
@@ -260,6 +267,7 @@ func TestABlockedStreamDoesNotHoldBackTheOthersInItsChunk(t *testing.T) {
 }
 
 func TestReachingTheRoundCapIsCountedNotAnError(t *testing.T) {
+	t.Parallel()
 	a, b, net, room := pairWithHistory(t)
 	a.send(room, "alice", "0")
 	net.tamper = func(_, _ string, r *PullResponse) {
@@ -274,6 +282,7 @@ func TestReachingTheRoundCapIsCountedNotAnError(t *testing.T) {
 }
 
 func TestAContinuationThatDoesNotAdvanceEndsQuietly(t *testing.T) {
+	t.Parallel()
 	a, b, net, room := pairWithHistory(t)
 	a.send(room, "alice", "x")
 	b.mustPull(room, a, PullOpts{})
@@ -290,6 +299,7 @@ func TestAContinuationThatDoesNotAdvanceEndsQuietly(t *testing.T) {
 }
 
 func TestAResponseThatDoesNotFitItsRequestIsRefusedBeforeAnythingIsApplied(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(q *PullRequest, r *PullResponse){
 		"page without detail asked": func(q *PullRequest, r *PullResponse) {
 			if q.Detail == nil {
@@ -329,7 +339,7 @@ func TestAResponseThatDoesNotFitItsRequestIsRefusedBeforeAnythingIsApplied(t *te
 			if q.Detail != nil {
 				r.Peers = nil
 				r.Log.Extra = nil
-				big := strings.Repeat("a", maxResponseBytes)
+				big := strings.Repeat("a", MaxResponseBytes)
 				r.Page = append(r.Page, json.RawMessage(`"`+big+`"`))
 			}
 		},
@@ -352,6 +362,7 @@ func TestAResponseThatDoesNotFitItsRequestIsRefusedBeforeAnythingIsApplied(t *te
 }
 
 func TestKnownPositionsAreNotedOnlyForAdmittedAuthors(t *testing.T) {
+	t.Parallel()
 	a, b, _, room := pairWithHistory(t)
 	fake := junkNode(7)
 	d := []store.StreamDetail{{E: "0123456789abcdef", C: 9}}
@@ -375,6 +386,7 @@ func TestKnownPositionsAreNotedOnlyForAdmittedAuthors(t *testing.T) {
 }
 
 func TestRefusedRecordsAreNotStoredOnBothPaths(t *testing.T) {
+	t.Parallel()
 	a, b, net, room := pairWithHistory(t)
 	a.send(room, "alice", "x")
 	b.send(room, "bob", "y")
@@ -442,6 +454,7 @@ func (l *tamperLink) Pull(ctx context.Context, peer string, q *PullRequest) (*Pu
 }
 
 func TestACursorIsSeededOnlyWhenEveryHeadTheAdmissionNamesIsHeld(t *testing.T) {
+	t.Parallel()
 	a, b, room := twoAdmins(t)
 	c := newLNode(t, "c", a.clock)
 	a.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "sea", History: true})
@@ -492,6 +505,7 @@ func TestACursorIsSeededOnlyWhenEveryHeadTheAdmissionNamesIsHeld(t *testing.T) {
 }
 
 func TestAnOlderObservationNeverReplacesALaterOne(t *testing.T) {
+	t.Parallel()
 	a, b, _, room := pairWithHistory(t)
 	ctx := context.Background()
 	gen, _ := b.r.Gen(room)
@@ -531,6 +545,7 @@ func TestAnOlderObservationNeverReplacesALaterOne(t *testing.T) {
 }
 
 func TestStreamDetailCarriesTheTextlessFloor(t *testing.T) {
+	t.Parallel()
 	d := streamDetail("e", 9, 0, []int64{1, 2, 3, 5, 7}, []int64{7})
 	if d.X != 3 || !slices.Equal(d.NB, []int64{5, 7}) || !slices.Equal(d.W, []int64{7}) {
 		t.Fatalf("detail: %+v", d)
@@ -573,6 +588,7 @@ func TestStreamDetailCarriesTheTextlessFloor(t *testing.T) {
 }
 
 func TestKnownGapForkedStreamsLookEqualAndGiveAWrongCopyReport(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	net := newMemNet()
 	a1 := newLNode(t, "a", clock)
@@ -626,6 +642,7 @@ func TestKnownGapForkedStreamsLookEqualAndGiveAWrongCopyReport(t *testing.T) {
 }
 
 func TestAWrongSameCannotMakeTheRequesterStoreOrDropAnything(t *testing.T) {
+	t.Parallel()
 	a, b, net, room := twoSynced(t)
 	id := a.send(room, "alice", "new")
 	before := len(b.records(room))
@@ -664,6 +681,7 @@ func newcomerPair(t *testing.T) (a, n *pnode, net *memNet, room string) {
 }
 
 func TestANewcomerAndAFullMemberAreIdleAfterOneFruitlessRound(t *testing.T) {
+	t.Parallel()
 	a, n, net, room := newcomerPair(t)
 	n.mustPull(room, a, PullOpts{})
 	n.mustPull(room, a, PullOpts{})
@@ -696,6 +714,7 @@ func TestANewcomerAndAFullMemberAreIdleAfterOneFruitlessRound(t *testing.T) {
 }
 
 func TestAStaleSeenGetsTheDigestsAnswer(t *testing.T) {
+	t.Parallel()
 	a, n, net, room := newcomerPair(t)
 	n.mustPull(room, a, PullOpts{})
 	n.mustPull(room, a, PullOpts{})
@@ -709,6 +728,7 @@ func TestAStaleSeenGetsTheDigestsAnswer(t *testing.T) {
 }
 
 func TestTheThreeNotMemberRefusalsAreTheSameBytes(t *testing.T) {
+	t.Parallel()
 	a, b, _, room := pairWithHistory(t)
 	c := newLNode(t, "c", a.clock)
 	ctx := context.Background()
@@ -767,6 +787,7 @@ func restoreFrom(t *testing.T, n *pnode, copyPath string) {
 }
 
 func TestAServerRestoredWithFewEntriesMissingIsHealedByOneResend(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	net := newMemNet()
 	a := newPNode(t, net, "a", newLNode(t, "a", clock))

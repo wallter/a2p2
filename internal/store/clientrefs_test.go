@@ -9,6 +9,7 @@ import (
 )
 
 func TestWriteRefStoresTheRecordAndItsKeyTogetherOrNeither(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	m1 := mk(t, testKey("a"), core.RecordFields{})

@@ -39,6 +39,7 @@ var recordsStep = regexp.MustCompile(`^(SCAN|SEARCH) (records|t)\b.*?(?:\((.*)\)
 type step struct{ table, key string }
 
 func TestPerRecordLookupsSeekOnTheirKeyNotOnTheWholeRoom(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	sel := `SELECT ` + heldCols + ` FROM records `
 
@@ -88,6 +89,7 @@ func TestPerRecordLookupsSeekOnTheirKeyNotOnTheWholeRoom(t *testing.T) {
 }
 
 func TestRefParentAndThreadLookupsKeepThePositionOrder(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	keys := []string{"c", "a", "b"}
 	root := mk(t, testKey("a"), core.RecordFields{Epoch: "00000000000000f1", Text: "root"})
@@ -174,6 +176,7 @@ func TestRefParentAndThreadLookupsKeepThePositionOrder(t *testing.T) {
 }
 
 func TestPruningAndMissingTextSeekTheirIndexes(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	for _, q := range []string{sqlExpireLive, sqlMissingPairs} {
 		plan := strings.Join(queryPlan(t, s, q), "; ")
@@ -188,6 +191,7 @@ func TestPruningAndMissingTextSeekTheirIndexes(t *testing.T) {
 }
 
 func TestPlainUnreadSeeksEachKeyAndReference(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	plan := strings.Join(queryPlan(t, s, plainUnreadSQL(32)), "; ")
 	t.Log(plan)
@@ -197,6 +201,7 @@ func TestPlainUnreadSeeksEachKeyAndReference(t *testing.T) {
 }
 
 func TestThreadKeysPreserveBothOrdersAcrossStreams(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	root := mk(t, testKey("root"), core.RecordFields{Agent: "root"})
 	wantOutcome(t, put(t, s, root, t0), OutcomeStored)
@@ -286,6 +291,7 @@ func TestThreadKeysPreserveBothOrdersAcrossStreams(t *testing.T) {
 }
 
 func TestBranchKeysFollowAdmittedParentsBeforeSeeking(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	root := mk(t, testKey("root"), core.RecordFields{Created: t0})
 	mid := mk(t, testKey("mid"), core.RecordFields{Created: t0.Add(-time.Second), Thread: root.ID(), Parent: root.ID()})
@@ -321,6 +327,7 @@ func TestBranchKeysFollowAdmittedParentsBeforeSeeking(t *testing.T) {
 }
 
 func TestRecordRoomsUsesRoomAndRecordKeys(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	for _, n := range []int{1, 200, 256} {
 		plan := strings.Join(queryPlan(t, s, recordRoomsSQL(n)), "; ")
@@ -332,6 +339,7 @@ func TestRecordRoomsUsesRoomAndRecordKeys(t *testing.T) {
 }
 
 func TestRecordRoomsOnlyReturnsHeldLogRooms(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	r := mk(t, testKey("writer"), core.RecordFields{})
 	wantOutcome(t, put(t, s, r, t0), OutcomeStored)
@@ -354,6 +362,7 @@ func TestRecordRoomsOnlyReturnsHeldLogRooms(t *testing.T) {
 }
 
 func TestMessagePrefixesSeekByRoomAndIDRange(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	for _, q := range []string{messageIDsSQL, conflictingIDsSQL(1), conflictingIDsSQL(256)} {
 		plan := strings.Join(queryPlan(t, s, q), "; ")
@@ -365,6 +374,7 @@ func TestMessagePrefixesSeekByRoomAndIDRange(t *testing.T) {
 }
 
 func TestMessagePrefixLimitAppliesPerHeldRoom(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := t.Context()
 	room := "r_11223344556677889900aabbccddeeff"
@@ -396,6 +406,7 @@ func TestMessagePrefixLimitAppliesPerHeldRoom(t *testing.T) {
 }
 
 func TestRecipientReadsSeeksRegistrationsAndReadKeys(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	for _, n := range []int{1, core.MaxTo} {
 		plan := strings.Join(queryPlan(t, s, recipientReadsSQL(n)), "; ")
@@ -407,6 +418,7 @@ func TestRecipientReadsSeeksRegistrationsAndReadKeys(t *testing.T) {
 }
 
 func TestCaughtUpSeeksWithinRoomAndAgent(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	plan := strings.Join(queryPlan(t, s, caughtUp), "; ")
 	for _, want := range []string{

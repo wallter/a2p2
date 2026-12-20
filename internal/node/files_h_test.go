@@ -20,6 +20,7 @@ func (n *fnode) askSend(room string, paths ...string) (FileSendResult, error) {
 }
 
 func TestAnAgentCannotAttachTheMachineKeyOrTheDatabase(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -52,6 +53,7 @@ func TestAnAgentCannotAttachTheMachineKeyOrTheDatabase(t *testing.T) {
 }
 
 func TestStagingAnswersTheSameWhetherTwoFilesAreEqualOrNotWhenRequestsAreFull(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -87,6 +89,7 @@ func TestStagingAnswersTheSameWhetherTwoFilesAreEqualOrNotWhenRequestsAreFull(t 
 }
 
 func TestASendOfAFileWithSeveralLinksSaysSoInTheRequest(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -117,6 +120,7 @@ func carryRoom(t *testing.T, a, b *fnode, more ...*fnode) string {
 }
 
 func TestAnAuthorCannotMakeACarrierReserveItsOwnFile(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
 	room := carryRoom(t, a, b, c)
@@ -152,6 +156,7 @@ func usage(t *testing.T, n *fnode, room string) int64 {
 }
 
 func TestOneAuthorsUnansweredWantsDoNotStopThisMachinesOwnSendsWithFiles(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
 	room := carryRoom(t, a, b, c)
@@ -182,6 +187,7 @@ func TestOneAuthorsUnansweredWantsDoNotStopThisMachinesOwnSendsWithFiles(t *test
 }
 
 func TestAnAuthorCannotHoldACarriersBudgetWithOneByteOfEachFile(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
 	room := carryRoom(t, a, b, c)
@@ -265,6 +271,7 @@ func carryOneByte(t *testing.T, a, b, c *fnode, room, msg string, res FileSendRe
 }
 
 func TestAnEditDoesNotLeaveACarriersPartHoldingItsBudget(t *testing.T) {
+	t.Parallel()
 	a, b, c, room, msg, res := fourFilesCarried(t)
 	ctx := context.Background()
 	var kept []string
@@ -298,6 +305,7 @@ func TestAnEditDoesNotLeaveACarriersPartHoldingItsBudget(t *testing.T) {
 }
 
 func TestAPartAnOlderBinaryLeftUnderALapsedWantGoes(t *testing.T) {
+	t.Parallel()
 	a, b, c, room, msg, res := fourFilesCarried(t)
 	before := usage(t, b, room)
 	if n := carryOneByte(t, a, b, c, room, msg, res); n != 1 {
@@ -345,6 +353,7 @@ func TestAPartAnOlderBinaryLeftUnderALapsedWantGoes(t *testing.T) {
 }
 
 func TestLiveWantsAnOlderBinaryIssuedOverTheAuthorsShareStillWorkAndLapse(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
 	room := carryRoom(t, a, b, c)
@@ -394,6 +403,7 @@ func TestLiveWantsAnOlderBinaryIssuedOverTheAuthorsShareStillWorkAndLapse(t *tes
 }
 
 func TestARequestStagedFromTheMachineKeyBeforeTheFixIsNotPublished(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -420,6 +430,7 @@ func TestARequestStagedFromTheMachineKeyBeforeTheFixIsNotPublished(t *testing.T)
 }
 
 func TestARequestQueueThatFillsWhileFilesAreStagedGetsTheOneRefusal(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -428,7 +439,7 @@ func TestARequestQueueThatFillsWhileFilesAreStagedGetsTheOneRefusal(t *testing.T
 	other := writeSource(t, "guess2.txt", "9999")
 	filled := 0
 	inHook := false
-	testHook = func(p string) error {
+	a.m.testHook = func(p string) error {
 		if p != "files:staged" || inHook {
 			return nil
 		}
@@ -441,7 +452,7 @@ func TestARequestQueueThatFillsWhileFilesAreStagedGetsTheOneRefusal(t *testing.T
 		}
 		return nil
 	}
-	t.Cleanup(func() { testHook = nil })
+	t.Cleanup(func() { a.m.testHook = nil })
 	var answers []string
 	for _, paths := range [][]string{{secret, same}, {secret, other}} {
 		_, err := a.askSend(room, paths...)
@@ -451,7 +462,7 @@ func TestARequestQueueThatFillsWhileFilesAreStagedGetsTheOneRefusal(t *testing.T
 			t.Fatalf("%v: %v", paths, err)
 		}
 		answers = append(answers, ue.Code+" "+ue.Msg)
-		testHook = nil
+		a.m.testHook = nil
 
 		qs, err := a.st.Requests(context.Background(), room, store.RequestPending)
 		if err != nil || len(qs) != MaxPendingRequests {
@@ -461,7 +472,7 @@ func TestARequestQueueThatFillsWhileFilesAreStagedGetsTheOneRefusal(t *testing.T
 			t.Fatal(err)
 		}
 		filled = MaxPendingRequests - 1
-		testHook = func(p string) error {
+		a.m.testHook = func(p string) error {
 			if p == "files:staged" && !inHook {
 				inHook = true
 				defer func() { inHook = false }()
@@ -480,19 +491,20 @@ func TestARequestQueueThatFillsWhileFilesAreStagedGetsTheOneRefusal(t *testing.T
 }
 
 func TestAtMostStagingAtOnceSendsStageFilesAtTheSameTime(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
 	in := make(chan struct{}, StagingAtOnce)
 	release := make(chan struct{})
-	testHook = func(p string) error {
+	a.m.testHook = func(p string) error {
 		if p == "files:staged" {
 			in <- struct{}{}
 			<-release
 		}
 		return nil
 	}
-	t.Cleanup(func() { testHook = nil })
+	t.Cleanup(func() { a.m.testHook = nil })
 	done := make(chan error, StagingAtOnce)
 	for i := 0; i < StagingAtOnce; i++ {
 		p := writeSource(t, "f"+strconv.Itoa(i), "bytes "+strconv.Itoa(i))

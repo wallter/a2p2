@@ -11,6 +11,7 @@ import (
 )
 
 func TestALeadBriefsAWorkerBeforeItsSessionStartsAndTheWorkerReadsItFirst(t *testing.T) {
+	t.Parallel()
 	for _, spelling := range []string{"bare", "with machine"} {
 		t.Run(spelling, func(t *testing.T) {
 			briefWorkerFirst(t, spelling == "bare")
@@ -54,6 +55,7 @@ func briefWorkerFirst(t *testing.T, bare bool) {
 }
 
 func TestTheLargestSendResultWithTheNotRegisteredNoteStaysSmall(t *testing.T) {
+	t.Parallel()
 	var ids []string
 	var quiet []localapi.QuietMachine
 	for i := 0; i < core.MaxTo; i++ {
@@ -72,6 +74,7 @@ func TestTheLargestSendResultWithTheNotRegisteredNoteStaysSmall(t *testing.T) {
 }
 
 func TestTheSendNoteDoesNotSayOtherMachinesFetchItInAOneMachineRoom(t *testing.T) {
+	t.Parallel()
 	id := strings.Repeat("a", 32)
 	for _, x := range []struct {
 		m    localapi.SendResp

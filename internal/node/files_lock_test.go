@@ -8,10 +8,11 @@ import (
 )
 
 func TestAPromotionAndALeaveAtTheSameTimeBothFinish(t *testing.T) {
+	t.Parallel()
 
 	var mu sync.Mutex
 	var at func()
-	testHook = func(p string) error {
+	onGate := func(p string) error {
 		mu.Lock()
 		f := at
 		if p == "files:gate" {
@@ -23,10 +24,11 @@ func TestAPromotionAndALeaveAtTheSameTimeBothFinish(t *testing.T) {
 		}
 		return nil
 	}
-	t.Cleanup(func() { testHook = nil })
+
 	for i := range 8 {
 		ns := filesNet(t, "a", "b")
 		a, b := ns[0], ns[1]
+		b.m.testHook = onGate
 		a.net.noInbound[a.id] = true
 		room := fileRoom(t, a, b)
 		other := b.create("other")

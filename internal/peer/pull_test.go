@@ -272,6 +272,7 @@ func TestOverTLSAMessageReachesThreeMachinesAndItsHandledReportReturns(t *testin
 }
 
 func TestOverTLSAWaitingPullIsReleasedByAnArrival(t *testing.T) {
+	t.Parallel()
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	room := group(t, a, b)
 	got := make(chan error, 1)
@@ -299,6 +300,7 @@ func TestOverTLSAWaitingPullIsReleasedByAnArrival(t *testing.T) {
 }
 
 func TestOverTLSAPeerRemovedWhileItsPullWaitsGetsNotMember(t *testing.T) {
+	t.Parallel()
 	a, b, c := newPM(t, "alice", true), newPM(t, "bob", false), newPM(t, "carol", false)
 	room := group(t, a, b, c)
 	got := make(chan error, 1)
@@ -327,6 +329,7 @@ func TestOverTLSAPeerRemovedWhileItsPullWaitsGetsNotMember(t *testing.T) {
 }
 
 func TestOverTLSAStrangersHandshakeFailsAndItsRequestIsRefused(t *testing.T) {
+	t.Parallel()
 	a, b, s := newPM(t, "alice", true), newPM(t, "bob", false), newPM(t, "stranger", true)
 	room := group(t, a, b)
 	forget(b.book, a.node())
@@ -401,6 +404,7 @@ func (zeros) Read(p []byte) (int, error) {
 }
 
 func TestOverTLSAnOversizedBodyGets413BeforeItIsRead(t *testing.T) {
+	t.Parallel()
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	group(t, a, b)
 	before := a.h.pulls.Load()
@@ -432,6 +436,7 @@ func TestOverTLSAnOversizedRequestOverItsRateGets413(t *testing.T) {
 }
 
 func TestOverTLSMalformedOrNonStrictJSONGets400(t *testing.T) {
+	t.Parallel()
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	room := group(t, a, b)
 	sum, head := strings.Repeat("0", 96), strings.Repeat("1", 64)
@@ -484,6 +489,7 @@ func TestOverTLSTheRateLimitGives429WithRetryAfter(t *testing.T) {
 }
 
 func TestOverTLSAMachineWithNoListenerConvergesThroughItsOwnRequests(t *testing.T) {
+	t.Parallel()
 	a, c, n := newPM(t, "alice", true), newPM(t, "carol", true), newPM(t, "nomad", false)
 	room := group(t, a, c, n)
 	if got := n.book.Addrs(c.node()); len(got) != 0 {
@@ -510,6 +516,7 @@ func TestOverTLSAMachineWithNoListenerConvergesThroughItsOwnRequests(t *testing.
 }
 
 func TestOverTLSAPeerWithADeadFirstAddressIsReachedOnItsSecond(t *testing.T) {
+	t.Parallel()
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	room := group(t, a, b)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -548,6 +555,7 @@ func (l countListener) Accept() (net.Conn, error) {
 }
 
 func TestOverTLSWaitingPullsToOnePeerShareOneConnection(t *testing.T) {
+	t.Parallel()
 	var accepted atomic.Int64
 	a := newPM(t, "alice", false)
 	a.h = &pullH{}

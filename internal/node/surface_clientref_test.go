@@ -20,6 +20,7 @@ func (e *surfEnv) messages(agent string) int {
 }
 
 func TestSendClientRefRetryPostsOnce(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	a := e.agent("bot")
 	in := SendInput{Agent: a, Text: "hello", ClientRef: "slack:T1:C1:1.0:answer"}
@@ -75,6 +76,7 @@ func TestSendClientRefRetryPostsOnce(t *testing.T) {
 }
 
 func TestSendClientRefWithOtherTextIsRefused(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	a, b := e.agent("bot"), e.agent("other")
 	first := e.send(SendInput{Agent: a, Text: "hello", ClientRef: "k"})
@@ -109,6 +111,7 @@ func TestSendClientRefWithOtherTextIsRefused(t *testing.T) {
 }
 
 func TestSendClientRefConcurrentDuplicatePostsOnce(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	a := e.agent("bot")
 	const n = 8
@@ -139,6 +142,7 @@ func TestSendClientRefConcurrentDuplicatePostsOnce(t *testing.T) {
 }
 
 func TestSendClientRefSurvivesRestartAndExpires(t *testing.T) {
+	t.Parallel()
 	at := time.Now()
 	e := newSurf(t)
 	e.now = func() time.Time { return at }
@@ -167,6 +171,7 @@ func TestSendClientRefSurvivesRestartAndExpires(t *testing.T) {
 }
 
 func TestSendClientRefInARoomLeftSinceIsRefused(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	a := e.agent("bot")
 	ctx := context.Background()

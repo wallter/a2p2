@@ -10,6 +10,7 @@ import (
 )
 
 func TestAnInboxReplyNamesTheMessageItAnswersByShortIDAndFirstWords(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	w := connect(t, c, "worker")
 	worker := agentID(t, w)
@@ -71,6 +72,7 @@ func TestAnInboxReplyNamesTheMessageItAnswersByShortIDAndFirstWords(t *testing.T
 }
 
 func TestSiblingRepliesShareOnePreviewPerMCPPage(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	w := connect(t, c, "reader")
 	reader := agentID(t, w)
@@ -139,6 +141,7 @@ func TestSiblingRepliesShareOnePreviewPerMCPPage(t *testing.T) {
 }
 
 func TestPreviewCompactionMatchesRoomParentAndText(t *testing.T) {
+	t.Parallel()
 	out := inboxOut{Notice: localapi.ToolNotice, Messages: []localapi.ToolEntry{
 		{Room: "a", Parent: "one", Re: "same"},
 		{Room: "b", Parent: "one", Re: "same"},
@@ -161,6 +164,7 @@ func TestPreviewCompactionMatchesRoomParentAndText(t *testing.T) {
 }
 
 func TestUnreadBudgetCountsOneParentPreviewPerPage(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	lead := newWriter(t, c, "lead")
 	parent := lead.send(localapi.SendReq{Text: strings.Repeat("界", 55)})

@@ -10,6 +10,7 @@ import (
 )
 
 func TestTraceReportsCurrentTextAfterAnEditExpires(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	now := time.Now().UTC().Truncate(time.Second)
 	e.now = func() time.Time { return now }
@@ -33,6 +34,7 @@ func TestTraceReportsCurrentTextAfterAnEditExpires(t *testing.T) {
 }
 
 func TestTraceDistinguishesWithdrawnAndExpiredText(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	now := time.Now().UTC().Truncate(time.Second)
 	e.now = func() time.Time { return now }
@@ -58,6 +60,7 @@ func TestTraceDistinguishesWithdrawnAndExpiredText(t *testing.T) {
 }
 
 func TestTraceWaitsForMissingEdit(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	m := e.send(SendInput{Agent: e.agent("alice"), Text: "original"})
 	now := time.Now()
@@ -91,6 +94,7 @@ func TestTraceWaitsForMissingEdit(t *testing.T) {
 }
 
 func TestTraceKeepsOriginalExpiryWithANewerEdit(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	now := time.Now().UTC().Truncate(time.Second)
 	e.now = func() time.Time { return now }
@@ -113,6 +117,7 @@ func TestTraceKeepsOriginalExpiryWithANewerEdit(t *testing.T) {
 }
 
 func TestTraceKeepsHiddenAuthorsOutByFullID(t *testing.T) {
+	t.Parallel()
 	a, _, id := shrinkAdmitted(t)
 	s, err := OpenSurface(t.Context(), a.m, a.r, SurfaceOpts{Name: "a"})
 	if err != nil {
@@ -124,6 +129,7 @@ func TestTraceKeepsHiddenAuthorsOutByFullID(t *testing.T) {
 }
 
 func TestTraceDecodesOnlyTargetAndReferences(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	agent := e.agent("alice")
 	e.send(SendInput{Agent: agent, Text: "unrelated stream head"})
@@ -131,8 +137,8 @@ func TestTraceDecodesOnlyTargetAndReferences(t *testing.T) {
 	check := func(want int) {
 		t.Helper()
 		kept := 0
-		keepHook = func() { kept++ }
-		defer func() { keepHook = nil }()
+		e.s.m.keepHook = func() { kept++ }
+		defer func() { e.s.m.keepHook = nil }()
 		tr, err := e.s.Trace(t.Context(), msg.ID)
 		if err != nil || tr.Reason != store.ReasonLive || kept != want {
 			t.Fatalf("trace decoded %d records, want %d: %+v, %v", kept, want, tr, err)
@@ -180,6 +186,7 @@ func BenchmarkTraceText(b *testing.B) {
 }
 
 func TestTraceFollowsAttachmentsAddedAndRemovedByEdits(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
@@ -255,6 +262,7 @@ func BenchmarkTraceRecipients(b *testing.B) {
 }
 
 func TestTraceFollowsEditReceipts(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	author, reader := e.agent("author"), e.agent("reader")
 	msg := e.send(SendInput{Agent: author, To: []string{reader}, Text: "one"})

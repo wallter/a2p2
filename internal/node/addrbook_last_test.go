@@ -10,6 +10,7 @@ import (
 )
 
 func TestAPeersLastAddressIsNeverDroppedHoweverLongItFails(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "a2p2.db")
 	st, err := store.Open(path)

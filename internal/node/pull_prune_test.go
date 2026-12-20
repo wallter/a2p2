@@ -9,6 +9,7 @@ import (
 )
 
 func TestASummaryThatCountsTextPastRetentionAsksForPruningAndTheClockGoingBackDoesNotReviveIt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	clock := lclock()
 	a := newLNode(t, "a", clock)

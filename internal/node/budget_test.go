@@ -52,6 +52,7 @@ func wantState(t *testing.T, b *pullBudget, peer string, tokens float64, slots i
 }
 
 func TestABudgetChargesNothingForARequestCancelledAtAnyPoint(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		b := newPullBudget(PullBudgetRate, PullBudgetBurst)
 		bg := context.Background()
@@ -130,6 +131,7 @@ func TestABudgetChargesNothingForARequestCancelledAtAnyPoint(t *testing.T) {
 }
 
 func TestRequestsQueuedForASlotHoldNoTokenAndCannotLeaveTogether(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		b := newPullBudget(PullBudgetRate, PullBudgetBurst)
 		bg := context.Background()
@@ -206,6 +208,7 @@ func TestRequestsQueuedForASlotHoldNoTokenAndCannotLeaveTogether(t *testing.T) {
 }
 
 func TestAWaitingPullsSlotIsFreedAfterTheAdmissionIntervalOrItsAnswer(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		b := newPullBudget(PullBudgetRate, PullBudgetBurst)
 		bg := context.Background()
@@ -233,6 +236,7 @@ func TestAWaitingPullsSlotIsFreedAfterTheAdmissionIntervalOrItsAnswer(t *testing
 }
 
 func TestABucketInUseIsNeverDroppedAndPeersPastTheCapShareOne(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		b := newPullBudget(PullBudgetRate, PullBudgetBurst)
 		bg := context.Background()
@@ -295,6 +299,7 @@ func TestABucketInUseIsNeverDroppedAndPeersPastTheCapShareOne(t *testing.T) {
 }
 
 func TestAQuietRoomsRequestGetsItsTurnWhileABusyRoomIsPaced(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		b := newPullBudget(PullBudgetRate, PullBudgetBurst)
 		ctx, cancel := context.WithCancel(context.Background())

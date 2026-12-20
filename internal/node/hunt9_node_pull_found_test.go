@@ -22,8 +22,7 @@ func TestACutExchangeStillCountsAsCaughtUp(t *testing.T) {
 	if b.pulled(room) {
 		t.Fatal("caught up straight after a restart: the test shows nothing")
 	}
-	defer func(v int) { pullMaxRequests = v }(pullMaxRequests)
-	pullMaxRequests = 1
+	b.x.maxRequests = 1
 	st := b.mustPull(room, a, PullOpts{})
 	if !st.Capped {
 		t.Fatalf("the exchange was not cut by the request cap: %+v", st)

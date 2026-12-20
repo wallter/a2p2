@@ -10,6 +10,7 @@ import (
 )
 
 func TestTraceSaysReadForAnExpiredNoticeConfirmed(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := context.Background()
 	at := time.Now().Truncate(time.Millisecond)
@@ -43,6 +44,7 @@ func TestTraceSaysReadForAnExpiredNoticeConfirmed(t *testing.T) {
 }
 
 func TestAReplacedQuestionKeepsItsChoices(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")

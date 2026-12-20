@@ -29,6 +29,7 @@ func runPromptly(t *testing.T, name string, fn func() error) {
 }
 
 func TestAPlantedFIFOAtPartBlobOrStagingFailsPromptlyWithoutBlocking(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	sha := core.SHA384Hex([]byte("fifo"))
 	msg := mk(t, fileKey, core.RecordFields{Text: "fifo"}).ID()

@@ -18,6 +18,7 @@ func requested(log []sent, from string) map[string]bool {
 }
 
 func TestTheRotatingAnchorSkipsMembersWithNoAddressAndTakesOneThatGainsOne(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a := newSNode(t, "a", net)

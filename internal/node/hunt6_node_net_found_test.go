@@ -54,6 +54,7 @@ func TestNetCheckNamesTheRoomWithNoMemberReachedWhenTwoRoomsShareAName(t *testin
 }
 
 func TestAStreamWaitingForTextAndAGapCountsOnce(t *testing.T) {
+	t.Parallel()
 	ws := []Wait{
 		{Room: "r1", Author: "a", Epoch: "e", Reason: WaitText},
 		{Room: "r1", Author: "a", Epoch: "e", Reason: "gap"},

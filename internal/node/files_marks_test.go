@@ -14,6 +14,7 @@ import (
 )
 
 func TestTheSendWithFilesCardWritesSharedIDsInFullAndMarksEachAgent(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -53,6 +54,7 @@ func TestTheSendWithFilesCardWritesSharedIDsInFullAndMarksEachAgent(t *testing.T
 }
 
 func TestASendWithFilesWhoseTextChangedAfterTheCheckIsNotDecided(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -74,7 +76,7 @@ func TestASendWithFilesWhoseTextChangedAfterTheCheckIsNotDecided(t *testing.T) {
 		twin = b.id[:8] + strings.Repeat("1", len(b.id)-8)
 	}
 	for _, approve := range []bool{true, false} {
-		testHook = func(point string) error {
+		a.m.testHook = func(point string) error {
 			if point == "confirm:send" {
 				st := a.state(room)
 				if !slices.Contains(st.Members, twin) {
@@ -85,7 +87,7 @@ func TestASendWithFilesWhoseTextChangedAfterTheCheckIsNotDecided(t *testing.T) {
 			return nil
 		}
 		_, err := s.Confirm(ctx, res.Request, approve, false, vs[0].Send.Terms, shown)
-		testHook = nil
+		a.m.testHook = nil
 		if err == nil || err.Error() != RequestChangedText {
 			t.Fatalf("approve %v with the text before the join: %v", approve, err)
 		}
@@ -102,6 +104,7 @@ func TestASendWithFilesWhoseTextChangedAfterTheCheckIsNotDecided(t *testing.T) {
 }
 
 func TestASendWithFilesIsDecidedWhileAPruneIsDue(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, approve := range []bool{true, false} {
 		ns := filesNet(t, "a", "b")
@@ -142,6 +145,7 @@ func TestASendWithFilesIsDecidedWhileAPruneIsDue(t *testing.T) {
 }
 
 func TestASendWithFilesWhoseRoomIsLeftDuringTheDecisionIsNotFound(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, approve := range []bool{true, false} {
 		ns := filesNet(t, "a", "b")
@@ -162,7 +166,7 @@ func TestASendWithFilesWhoseRoomIsLeftDuringTheDecisionIsNotFound(t *testing.T) 
 		if approve {
 			point = "confirm:send"
 		}
-		testHook = func(at string) error {
+		a.m.testHook = func(at string) error {
 			if at == point {
 				if err := a.r.Leave(ctx, room); err != nil {
 					t.Errorf("leave: %v", err)
@@ -171,7 +175,7 @@ func TestASendWithFilesWhoseRoomIsLeftDuringTheDecisionIsNotFound(t *testing.T) 
 			return nil
 		}
 		_, err = s.Confirm(ctx, res.Request, approve, false, vs[0].Send.Terms, vs[0].Text)
-		testHook = nil
+		a.m.testHook = nil
 		var ue *UserError
 		if !errors.As(err, &ue) || ue.Code != ErrorNotFound {
 			t.Fatalf("approve %v after the room was left: %v", approve, err)

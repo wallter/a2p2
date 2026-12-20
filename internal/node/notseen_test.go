@@ -9,6 +9,7 @@ import (
 )
 
 func TestSendToALabelNeverSeenOnItsMachineWarnsAndStillSends(t *testing.T) {
+	t.Parallel()
 	a, b, s, room, agent, _ := quietRig(t)
 	to := func(label string) SendInput {
 		return SendInput{Agent: agent, Room: room, Text: "brief", To: []string{label + "@" + short(a.id)}}

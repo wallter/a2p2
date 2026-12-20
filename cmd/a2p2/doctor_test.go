@@ -58,6 +58,7 @@ func TestDoctorOnAFreshMachineSaysHowToConnectAHarness(t *testing.T) {
 }
 
 func TestDoctorHintListsTheHarnessesInstallAccepts(t *testing.T) {
+	t.Parallel()
 	h := noHarnessHint()
 	for _, n := range harness.Names {
 		if !strings.Contains(h, n) {
@@ -77,12 +78,14 @@ func TestDoctorDoesNotPointAtTheLogWhenTheStateDirectoryFailed(t *testing.T) {
 }
 
 func TestHelpEndsWithTheDocsLine(t *testing.T) {
+	t.Parallel()
 	if !strings.HasSuffix(usage, "\nDocs and source: https://github.com/wallter/a2p2\n") {
 		t.Fatalf("help ends with %q", usage[len(usage)-80:])
 	}
 }
 
 func TestDoctorGivesARoomSetAsideAFixThatWorks(t *testing.T) {
+	t.Parallel()
 	local, other := strings.Repeat("a", 64), strings.Repeat("b", 64)
 	st := localapi.Status{Local: local, Quarantined: []localapi.Quarantined{
 		{ID: local, Label: "local", Reason: "stored entry x does not verify"},
@@ -105,6 +108,7 @@ func TestDoctorGivesARoomSetAsideAFixThatWorks(t *testing.T) {
 }
 
 func TestDoctorOpenFilesWarnsWithoutFailing(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		f    localapi.OpenFiles

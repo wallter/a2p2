@@ -11,6 +11,7 @@ import (
 )
 
 func TestStopDuringTheFirstStart(t *testing.T) {
+	t.Parallel()
 	home, err := os.MkdirTemp(surfacetest.SockTemp(), "a2p2")
 	if err != nil {
 		t.Fatal(err)

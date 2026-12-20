@@ -7,6 +7,7 @@ import (
 )
 
 func TestJoinProofVectorAndBinding(t *testing.T) {
+	t.Parallel()
 	var secret [TokenSecretBytes]byte
 	b, _ := hex.DecodeString("9e79a293708ab158c435626815ee52c4")
 	copy(secret[:], b)

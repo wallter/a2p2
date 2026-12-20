@@ -38,6 +38,7 @@ func (n *snode) rejoin(room string, from *snode) {
 }
 
 func TestARoomLeftAndJoinedAgainBeforeTheSchedulerLooksIsPulledAgain(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
@@ -73,6 +74,7 @@ func TestARoomLeftAndJoinedAgainBeforeTheSchedulerLooksIsPulledAgain(t *testing.
 }
 
 func TestAWriteBetweenTheLookAndTheWaitIsOfferedAtOnce(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
@@ -112,6 +114,7 @@ func TestAWriteBetweenTheLookAndTheWaitIsOfferedAtOnce(t *testing.T) {
 }
 
 func TestAMutedPeerThatCatchesUpIsTriedAgainWhenItsRequestShowsNewHeads(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
@@ -150,6 +153,7 @@ func TestAMutedPeerThatCatchesUpIsTriedAgainWhenItsRequestShowsNewHeads(t *testi
 }
 
 func TestAPeerThatAnswersEveryWaitAtOnceIsBackedOff(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		net.limit = 200

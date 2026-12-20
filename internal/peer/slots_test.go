@@ -545,6 +545,7 @@ func atClock(l *sourceLimit) *time.Time {
 }
 
 func TestOneIPv6Slash64CannotRefuseOtherJoiners(t *testing.T) {
+	t.Parallel()
 	l := newSourceLimit()
 	atClock(l)
 	admitted := 0
@@ -564,6 +565,7 @@ func TestOneIPv6Slash64CannotRefuseOtherJoiners(t *testing.T) {
 }
 
 func TestOneAddressOfASharedSlash64KeepsItsOwnJoinBudget(t *testing.T) {
+	t.Parallel()
 	l := newSourceLimit()
 	atClock(l)
 	count := func(src string, poll bool, n int) int {

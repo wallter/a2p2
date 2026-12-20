@@ -142,6 +142,7 @@ func TestAStartRemovesTemporaryFilesAndFilesWithoutRows(t *testing.T) {
 }
 
 func TestACrashBetweenWritingAFileAndItsRowLeavesNothingAfterTheRestart(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	tf := newTestFiles(t, s, 1, "", "crash bytes")
 	blob := s.blobPath(testRoom, tf.sha)
@@ -160,6 +161,7 @@ func TestACrashBetweenWritingAFileAndItsRowLeavesNothingAfterTheRestart(t *testi
 }
 
 func TestACrashBetweenDroppingAFileAndDeletingItCompletesTheDeletionAtTheRestart(t *testing.T) {
+	t.Parallel()
 	s, path := openTest(t)
 	ctx := context.Background()
 	tf := newTestFiles(t, s, 1, "", "dropped bytes")
@@ -195,6 +197,7 @@ func TestACrashBetweenDroppingAFileAndDeletingItCompletesTheDeletionAtTheRestart
 }
 
 func TestAQueuedDeletionNeverRemovesBytesALiveRowNames(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	tf := newTestFiles(t, s, 1, "", "shared bytes")
@@ -220,6 +223,7 @@ func TestAQueuedDeletionNeverRemovesBytesALiveRowNames(t *testing.T) {
 }
 
 func TestAFetchedNameCannotLeaveTheRoomsDirectoryOrOverwrite(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"../../etc/passwd": ".._.._etc_passwd", "..": "file", " . ": "file", "CON.txt": "_CON.txt",
 		"a\u202eb.exe": "a_b.exe", "ok (1)+x.tar.gz": "ok (1)+x.tar.gz", "nul": "_nul",
@@ -278,6 +282,7 @@ func TestAFetchedNameCannotLeaveTheRoomsDirectoryOrOverwrite(t *testing.T) {
 }
 
 func TestAFetchOverTheRoomsBudgetIsRefusedBeforeAnythingMoves(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	s.SetFileBudgets(20, 0)
 	ctx := context.Background()
@@ -295,6 +300,7 @@ func TestAFetchOverTheRoomsBudgetIsRefusedBeforeAnythingMoves(t *testing.T) {
 }
 
 func TestWithdrawDropsTheFilesOfTheMessageInTheSweep(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	tf := newTestFiles(t, s, 1, "", "withdrawn bytes")
@@ -330,6 +336,7 @@ func TestWithdrawDropsTheFilesOfTheMessageInTheSweep(t *testing.T) {
 }
 
 func TestADeletionRemovesOnlyTheCopyItPublishedNeverAByteIdenticalFileAtItsName(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	tf := newTestFiles(t, s, 1, "", "the same bytes")
@@ -373,6 +380,7 @@ func TestADeletionRemovesOnlyTheCopyItPublishedNeverAByteIdenticalFileAtItsName(
 }
 
 func TestAnUnchangedCopyIsHandedOutAgainAndAnEditedOneGetsANewOne(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	tf := newTestFiles(t, s, 1, "", "copied twice")
@@ -411,6 +419,7 @@ func TestAnUnchangedCopyIsHandedOutAgainAndAnEditedOneGetsANewOne(t *testing.T) 
 }
 
 func TestAFileExpiresWithItsTextInTheSweep(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	tf := newTestFiles(t, s, 1, "", "old bytes")
@@ -431,6 +440,7 @@ func TestAFileExpiresWithItsTextInTheSweep(t *testing.T) {
 }
 
 func TestACopyWithItsTimeSetBackIsNotHandedOutAgain(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	tf := newTestFiles(t, s, 1, "", "copied twice")
 	receive(t, s, tf.msg.ID(), tf.sha, tf.data, nil)

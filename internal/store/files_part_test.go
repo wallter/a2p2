@@ -22,6 +22,7 @@ func mustSymlink(t *testing.T, target, link string) {
 }
 
 func TestAPlantedSymlinkAtAPartPathIsRejectedAndTheCanaryUntouched(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	canary := filepath.Join(t.TempDir(), "canary")
 	orig := []byte("the canary that must not be read or truncated")
@@ -74,6 +75,7 @@ func TestAPlantedSymlinkAtAPartPathIsRejectedAndTheCanaryUntouched(t *testing.T)
 }
 
 func TestAPlantedSymlinkDirComponentAboveAPartIsRejected(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	sha := core.SHA384Hex([]byte("x"))
 	msg := mk(t, fileKey, core.RecordFields{Text: "dir"}).ID()
@@ -106,6 +108,7 @@ func TestAPlantedSymlinkDirComponentAboveAPartIsRejected(t *testing.T) {
 }
 
 func TestAPlantedSymlinkAtABlobPathIsRejectedAndTheCanaryUntouched(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	canary := filepath.Join(t.TempDir(), "blob-canary")
 	orig := []byte("outside blob canary")
@@ -139,6 +142,7 @@ func TestAPlantedSymlinkAtABlobPathIsRejectedAndTheCanaryUntouched(t *testing.T)
 }
 
 func TestAPlantedSymlinkInStagingIsRejectedWithoutReadingTarget(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	req := "q_" + strings.Repeat("a", 32)
 	payload := []byte("secret-target-bytes")
@@ -195,6 +199,7 @@ func TestAPlantedSymlinkInStagingIsRejectedWithoutReadingTarget(t *testing.T) {
 }
 
 func TestARegularPartStillRoundTripsThroughTheSymlinkSafeOpens(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	data := []byte("regular part bytes")
@@ -224,6 +229,7 @@ func TestARegularPartStillRoundTripsThroughTheSymlinkSafeOpens(t *testing.T) {
 }
 
 func TestACopyReplacedByADirectoryOrLinkIsDroppedAtStart(t *testing.T) {
+	t.Parallel()
 	s, dbPath := openTest(t)
 	ctx := context.Background()
 	tf := newTestFiles(t, s, 1, "", "copy bytes for start sweep")

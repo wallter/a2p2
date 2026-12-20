@@ -8,6 +8,7 @@ import (
 )
 
 func TestBroadcastReportsSurvive1400Watchers(t *testing.T) {
+	t.Parallel()
 	for _, timing := range []string{"immediate", "delayed"} {
 		t.Run(timing, func(t *testing.T) {
 			delay := timing == "delayed"
@@ -82,6 +83,7 @@ func BenchmarkWaitMarkFanout(b *testing.B) {
 }
 
 func TestWaitMarkIDCountTracksReplacementStaleCommitsAndEviction(t *testing.T) {
+	t.Parallel()
 	s := newSurf(t).s
 	agent := "bob@" + s.m.ID
 	check := func() {

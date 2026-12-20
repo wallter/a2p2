@@ -14,6 +14,7 @@ import (
 )
 
 func TestPeersCapsRecentAgentsAndASendsNoteNamesAQuietMachine(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	var st localapi.Status
 	st.Local = "r_local"
@@ -66,6 +67,7 @@ func TestPeersCapsRecentAgentsAndASendsNoteNamesAQuietMachine(t *testing.T) {
 }
 
 func TestPeersFindsOneOlderLocalAgentBeyondTheRoster(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	st := localapi.Status{Node: strings.Repeat("a", 64), IDShared: true}
 	for i := range maxLocalAgents + 1 {
@@ -111,6 +113,7 @@ func TestPeersFindsOneOlderLocalAgentBeyondTheRoster(t *testing.T) {
 }
 
 func TestPeersCountsOlderAgentsAndDaemonOmissions(t *testing.T) {
+	t.Parallel()
 	c := fakeDaemon(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v2/register" {
 			_ = json.NewEncoder(w).Encode(store.Agent{ID: "alice@aaaaaaaa"})

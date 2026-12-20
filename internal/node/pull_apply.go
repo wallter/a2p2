@@ -201,7 +201,7 @@ func observe(tx *store.Tx, room, peer string, st members.State, rows []store.Obs
 	return nil
 }
 
-func checkResponse(resp *PullResponse, q *PullRequest) error {
+func checkResponse(resp *PullResponse, q *PullRequest, maxResponseBytes int) error {
 	bad := func(what string) error { return fmt.Errorf("pull: bad response: %s", what) }
 	if resp == nil || resp.V != PullVersion {
 		return bad("v")
@@ -232,7 +232,7 @@ func checkResponse(resp *PullResponse, q *PullRequest) error {
 			len(resp.Log.Entries) > 0 || resp.Log.More):
 			return bad("same with more than the log heads")
 		case resp.Same:
-			return checkSize(resp, bad)
+			return checkSize(resp, bad, maxResponseBytes)
 		case len(resp.Authors) < 1 || len(resp.Authors) > MaxPullAuthors:
 			return bad("authors")
 		}
@@ -251,7 +251,7 @@ func checkResponse(resp *PullResponse, q *PullRequest) error {
 		if resp.Sum != sumOf(resp.Digests) {
 			return bad("sum")
 		}
-		return checkSize(resp, bad)
+		return checkSize(resp, bad, maxResponseBytes)
 	}
 	if resp.Same || resp.Authors != nil || resp.Digests != nil || resp.Sum != "" {
 		return bad("detail form")
@@ -273,10 +273,10 @@ func checkResponse(resp *PullResponse, q *PullRequest) error {
 			}
 		}
 	}
-	return checkSize(resp, bad)
+	return checkSize(resp, bad, maxResponseBytes)
 }
 
-func checkSize(resp *PullResponse, bad func(string) error) error {
+func checkSize(resp *PullResponse, bad func(string) error, maxResponseBytes int) error {
 	if jsonSize(resp) > maxResponseBytes {
 		return bad("size")
 	}

@@ -81,6 +81,7 @@ func showAll(t *testing.T, p *pm, room string) {
 }
 
 func TestTheFileRouteServesAndResumesOverPinnedTLS(t *testing.T) {
+	t.Parallel()
 	a, af := newFPM(t, "alice", true)
 	b, bf := newFPM(t, "bob", true)
 	room := group(t, a, b)
@@ -100,6 +101,7 @@ func TestTheFileRouteServesAndResumesOverPinnedTLS(t *testing.T) {
 }
 
 func TestAnAuthorThatTakesNoConnectionsUploadsWhatItsPullAnswerWants(t *testing.T) {
+	t.Parallel()
 	b, bf := newFPM(t, "bob", true)
 	a, af := newFPM(t, "alice", false)
 	room := group(t, b, a)
@@ -142,6 +144,7 @@ func rawFile(t *testing.T, from *Identity, to *pm, method, path, rng string) (in
 }
 
 func TestEveryNotHeldAnswerOnTheWireIsTheSameBytes(t *testing.T) {
+	t.Parallel()
 	a, af := newFPM(t, "alice", true)
 	b, _ := newFPM(t, "bob", true)
 	room := group(t, a, b)
@@ -183,6 +186,7 @@ func TestEveryNotHeldAnswerOnTheWireIsTheSameBytes(t *testing.T) {
 }
 
 func TestTheRangeParsersTakeOnlyDigitsWithinBounds(t *testing.T) {
+	t.Parallel()
 	for h, ok := range map[string]bool{"": true, "bytes=0-": true, "bytes=15-": true, "bytes=-5": false, "bytes=1-2": false,
 		"bytes=+1-": false, "bytes=01-": false, "bytes=" + strings.Repeat("9", 16) + "-": false, "items=1-": false} {
 		if _, got := rangeStart(h); got != ok {

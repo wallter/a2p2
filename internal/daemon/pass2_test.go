@@ -36,6 +36,7 @@ func accepts(addr string) bool {
 }
 
 func TestANetworkingDecisionIsAppliedByTheDaemonItself(t *testing.T) {
+	t.Parallel()
 	m := newMachineOpts(t, "solo", nil, true)
 	addr := freePort(t)
 	pid := call[localapi.Status](m, "status", localapi.Empty{}).PID
@@ -57,6 +58,7 @@ func TestANetworkingDecisionIsAppliedByTheDaemonItself(t *testing.T) {
 }
 
 func TestAnAddressThatCannotBeBoundLeavesAWorkingDaemonThatSaysSo(t *testing.T) {
+	t.Parallel()
 	m := newMachineOpts(t, "solo", nil, true)
 	busy, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -100,6 +102,7 @@ func TestAnAddressThatCannotBeBoundLeavesAWorkingDaemonThatSaysSo(t *testing.T) 
 }
 
 func TestThePageListensOnlyOnALiteralLoopbackAddress(t *testing.T) {
+	t.Parallel()
 	for addr, ok := range map[string]bool{
 		"127.0.0.1:7422": true, "[::1]:0": true, "127.0.0.1:0": true,
 		"0.0.0.0:7422": false, "localhost:7422": false, "example.com:7422": false, "[::]:7422": false,

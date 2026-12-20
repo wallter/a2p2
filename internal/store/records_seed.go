@@ -118,7 +118,7 @@ func (s *Store) RegisterWithLevel(ctx context.Context, node string, a Agent, now
 				return err
 			}
 		}
-		return seedAddressed(tx, node, agent, s.regWindow())
+		return s.seedAddressed(tx, node, agent, s.regWindow())
 	})
 	if err != nil {
 		return Agent{}, false, err
@@ -131,8 +131,6 @@ const RegisterWindow = 10000
 const sqlNewestMessages = `SELECT room, author, epoch, seq, hdr, octet_length(sig) FROM records
 	WHERE rowid > (SELECT max(rowid) FROM records) - ? AND kind = ?`
 
-var seedAddressedHook func(decoded int)
-
 func (s *Store) regWindow() int {
 	if s.registerWindow > 0 {
 		return s.registerWindow
@@ -140,7 +138,7 @@ func (s *Store) regWindow() int {
 	return RegisterWindow
 }
 
-func seedAddressed(tx *sql.Tx, node, agent string, window int) error {
+func (s *Store) seedAddressed(tx *sql.Tx, node, agent string, window int) error {
 	rows, err := tx.Query(sqlNewestMessages, window, string(core.KindMessage))
 	if err != nil {
 		return err
@@ -176,8 +174,8 @@ func seedAddressed(tx *sql.Tx, node, agent string, window int) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	if seedAddressedHook != nil {
-		seedAddressedHook(decoded)
+	if s.seedAddressedHook != nil {
+		s.seedAddressedHook(decoded)
 	}
 	for k, n := range first {
 

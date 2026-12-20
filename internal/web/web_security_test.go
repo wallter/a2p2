@@ -9,6 +9,7 @@ import (
 )
 
 func TestEveryMutatingAPIRouteRejectsCrossOriginAndSetsHeaders(t *testing.T) {
+	t.Parallel()
 	src, err := os.ReadFile("web.go")
 	if err != nil {
 		t.Fatal(err)

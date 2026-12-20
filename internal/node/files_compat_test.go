@@ -18,6 +18,7 @@ var (
 )
 
 func TestAnOldVersionPullerIgnoresWant(t *testing.T) {
+	t.Parallel()
 	resp := PullResponse{V: PullVersion, Same: true, Log: PullLog{Heads: []string{strings.Repeat("a", 32)}},
 		Want: []PullWant{{M: strings.Repeat("1", 64), V: strings.Repeat("2", 64), H: strings.Repeat("3", 96)}}}
 	b, err := json.Marshal(resp)
@@ -46,6 +47,7 @@ func TestAnOldVersionPullerIgnoresWant(t *testing.T) {
 }
 
 func TestWantsFitInsideTheAnswerSizeLimit(t *testing.T) {
+	t.Parallel()
 	ws := make([]PullWant, core.MaxWants)
 	for i := range ws {
 		ws[i] = PullWant{M: strings.Repeat("f", 64), V: strings.Repeat("f", 64), H: strings.Repeat("f", 96)}
@@ -60,6 +62,7 @@ func TestWantsFitInsideTheAnswerSizeLimit(t *testing.T) {
 }
 
 func TestARecordWithFilesIsStoredAndRelayedByteForByteByAnOldVersionNode(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	net := newMemNet()
 	fn := newMemFiles(net)

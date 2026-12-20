@@ -10,6 +10,7 @@ import (
 )
 
 func TestStateReportsListeningAgentsInStatus(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	alice, err := e.s.Register(e.ctx, "test", "alice", "")
 	if err != nil {

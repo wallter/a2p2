@@ -36,6 +36,7 @@ func twinRoom(t *testing.T) (other, victim *lnode, s *Surface, room, agent strin
 }
 
 func TestAnAuthorSharingThisMachinesShortIDIsNeverShownAsWrittenHere(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	other, victim, s, room, agent := twinRoom(t)
 	other.register(HumanLabel)
@@ -149,6 +150,7 @@ func TestAnAuthorSharingThisMachinesShortIDIsNeverShownAsWrittenHere(t *testing.
 }
 
 func TestAnAgentIDWithThisMachinesFullKeyIsAccepted(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, victim, s, _, agent := twinRoom(t)
 	sv, err := s.Status(ctx)
@@ -175,6 +177,7 @@ func TestAnAgentIDWithThisMachinesFullKeyIsAccepted(t *testing.T) {
 }
 
 func TestFetchChecksSourceAndHolderAgainstAllKnownMachines(t *testing.T) {
+	t.Parallel()
 	other, _, s, _, _ := twinRoom(t)
 	r := FetchResult{From: other.id, Holders: []FetchHolder{{Node: other.id}, {Node: "0123456789abcdef"}}}
 	s.markFetchIDs(t.Context(), &r)

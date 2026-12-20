@@ -102,6 +102,7 @@ func TestRelayCannotAlterAnySignedField(t *testing.T) {
 }
 
 func TestRelayMayDropTextAndTheHeaderStillVerifies(t *testing.T) {
+	t.Parallel()
 	r := testMessage(t)
 	got, err := accepted(r.WithoutBody().Wire())
 	if err != nil {
@@ -116,6 +117,7 @@ func TestRelayMayDropTextAndTheHeaderStillVerifies(t *testing.T) {
 }
 
 func TestBodyThatDoesNotMatchItsHashOrSizeIsRefused(t *testing.T) {
+	t.Parallel()
 	r := testMessage(t)
 	for i := range r.Body() {
 		b := bytes.Clone(r.Body())
@@ -132,6 +134,7 @@ func TestBodyThatDoesNotMatchItsHashOrSizeIsRefused(t *testing.T) {
 }
 
 func TestMessageRefusesEmptyChoiceListsAndEmptyChoices(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ body, want string }{
 		{`{"text":"pick"}`, ""},
 		{`{"text":"pick","choices":["y"]}`, ""},
@@ -147,6 +150,7 @@ func TestMessageRefusesEmptyChoiceListsAndEmptyChoices(t *testing.T) {
 }
 
 func TestDuplicateJSONKeysAreRefusedAtEveryDepth(t *testing.T) {
+	t.Parallel()
 	r := testMessage(t)
 	other := `"room":"r_ffeeddccbbaa99887766554433221100"`
 	for name, h := range map[string][]byte{
@@ -170,6 +174,7 @@ func TestDuplicateJSONKeysAreRefusedAtEveryDepth(t *testing.T) {
 }
 
 func TestStrictJSON(t *testing.T) {
+	t.Parallel()
 	ok := []string{` {"a" : [1, "x", {"b": true}] } `, `{"a":"😀"}`, `{"a":"\u0000"}`, `{"A":1,"a":2}`, `"x"`, `-0.5e+3`}
 	for _, s := range ok {
 		if _, err := parseStrict([]byte(s)); err != nil {
@@ -207,6 +212,7 @@ func TestStrictJSON(t *testing.T) {
 }
 
 func TestIntegersAndTimesHaveOneSpelling(t *testing.T) {
+	t.Parallel()
 	for s, want := range map[string]bool{"0": true, "1": true, "9007199254740991": true, "9007199254740992": false,
 		"-1": false, "-0": false, "1.0": false, "1e0": false, "10000000000000000000": false} {
 		if _, ok := (jvalue{kind: jNumber, str: s}).integer(); ok != want {
@@ -223,6 +229,7 @@ func TestIntegersAndTimesHaveOneSpelling(t *testing.T) {
 }
 
 func TestBase64HasOneSpelling(t *testing.T) {
+	t.Parallel()
 	for s, want := range map[string]bool{"": true, "AA==": true, "AAA=": true, "AAAA": true, "AB==": false, "AA": false,
 		"AA=": false, "A===": false, "AA==AA==": false, "AA\n==": false, "AA\r\n==": false, " AA==": false, "AA-_": false} {
 		if _, ok := decodeBase64([]byte(s)); ok != want {
@@ -232,6 +239,7 @@ func TestBase64HasOneSpelling(t *testing.T) {
 }
 
 func TestHeaderLimitDependsOnSeq(t *testing.T) {
+	t.Parallel()
 	first, err := NewRecord(keyA, RecordFields{Room: vRoom, Epoch: vEpoch, Seq: 1, Kind: KindHandled,
 		Ref: fakeID("r"), Agent: "claude", Created: vCreated})
 	if err != nil {
@@ -256,6 +264,7 @@ func TestHeaderLimitDependsOnSeq(t *testing.T) {
 }
 
 func TestWriterRefusesTooManyHeads(t *testing.T) {
+	t.Parallel()
 	links := make([]Link, maxLinks+1)
 	for i := range links {
 		links[i] = Link{Epoch: vEpoch, Seq: int64(i + 1), ID: fakeID(fmt.Sprint(i))}
@@ -272,6 +281,7 @@ func TestWriterRefusesTooManyHeads(t *testing.T) {
 }
 
 func TestRecordFieldsPerKindAndSeq(t *testing.T) {
+	t.Parallel()
 	base := RecordFields{Room: vRoom, Epoch: vEpoch, Seq: 2, Prev: fakeID("p"), Agent: "claude", Created: vCreated}
 	many := make([]Addressee, maxTo+1)
 	for i := range many {
@@ -336,6 +346,7 @@ func TestRecordFieldsPerKindAndSeq(t *testing.T) {
 }
 
 func TestUnknownFieldsOnlyAtTopLevel(t *testing.T) {
+	t.Parallel()
 	r := testMessage(t)
 	for name, c := range map[string]struct {
 		h    []byte
@@ -378,6 +389,7 @@ func TestUnknownFieldsOnlyAtTopLevel(t *testing.T) {
 }
 
 func TestRecordAndEntryCannotBeTakenForEachOther(t *testing.T) {
+	t.Parallel()
 	e, err := NewEntry(keyA, EntryFields{Room: vRoom, Seq: 1, Kind: EntryCreate, Label: "x", Created: vCreated})
 	if err != nil {
 		t.Fatal(err)
@@ -403,6 +415,7 @@ func TestRecordAndEntryCannotBeTakenForEachOther(t *testing.T) {
 }
 
 func TestEntryFieldsPerKind(t *testing.T) {
+	t.Parallel()
 	base := EntryFields{Room: vRoom, Seq: 2, Prev: fakeID("prev"), Parents: []string{fakeID("prev")}, Target: nodeB, TargetKey: keyB.Public(), Created: vCreated}
 	heads := make([]string, maxFromHeads+1)
 	for i := range heads {
@@ -480,6 +493,7 @@ func manyIDs(n int, must string) []string {
 }
 
 func TestRefusalsNeverContainBodiesOrValues(t *testing.T) {
+	t.Parallel()
 	r := testMessage(t)
 	cases := [][]byte{
 		[]byte(signWire(keyA, messageHeader(fakeID("p"), []byte(`{"text":"secret","secretkey":"secret"}`)), []byte(`{"text":"secret","secretkey":"secret"}`))),
@@ -503,6 +517,7 @@ func TestRefusalsNeverContainBodiesOrValues(t *testing.T) {
 }
 
 func TestWhitespaceAroundTheWireObjectIsAccepted(t *testing.T) {
+	t.Parallel()
 	r := testMessage(t)
 	pad := strings.Repeat(" ", 33793)
 	if _, err := accepted([]byte(pad + string(r.Wire()) + "\n\t")); err != nil {
@@ -518,6 +533,7 @@ func TestWhitespaceAroundTheWireObjectIsAccepted(t *testing.T) {
 }
 
 func TestEmptyBodyKeyFollowsS8(t *testing.T) {
+	t.Parallel()
 	h, err := NewRecord(keyA, RecordFields{Room: vRoom, Epoch: vEpoch, Seq: 1, Kind: KindHandled, Ref: fakeID("r"), Agent: "claude", Created: vCreated})
 	if err != nil {
 		t.Fatal(err)
@@ -569,6 +585,7 @@ func allocBytes(f func()) uint64 {
 }
 
 func TestVerifiedFieldsCannotBeChanged(t *testing.T) {
+	t.Parallel()
 	r := testMessage(t)
 	f := r.Fields()
 	f.Room, f.To[0].Node, f.Choices[0] = "r_ffeeddccbbaa99887766554433221100", nodeC, "changed"
@@ -595,6 +612,7 @@ func TestVerifiedFieldsCannotBeChanged(t *testing.T) {
 }
 
 func TestStoredPartsGiveTheSameRecord(t *testing.T) {
+	t.Parallel()
 	r := testMessage(t)
 	got, err := RecordFromParts(r.Header(), r.Sig(), r.Body())
 	if err != nil || got.ID() != r.ID() || !bytes.Equal(got.Wire(), r.Wire()) {
@@ -617,6 +635,7 @@ func TestStoredPartsGiveTheSameRecord(t *testing.T) {
 }
 
 func TestWritersRefuseRatherThanDrop(t *testing.T) {
+	t.Parallel()
 	to := make([]Addressee, maxTo)
 	for i := range to {
 		to[i] = Addressee{nodeOf(testKey(fmt.Sprint(i))), strings.Repeat("a", 63) + fmt.Sprint(i%10)}
@@ -656,6 +675,7 @@ func TestWritersRefuseRatherThanDrop(t *testing.T) {
 }
 
 func TestStoredRecordFieldsMatchFullDecode(t *testing.T) {
+	t.Parallel()
 	var decoder StoredRecordDecoder
 	r := testMessage(t)
 	h, s, b := r.Header(), r.Sig(), r.Body()
@@ -691,6 +711,7 @@ func TestStoredRecordFieldsMatchFullDecode(t *testing.T) {
 }
 
 func TestStrictStringsKeepPlainRunsAroundEscapes(t *testing.T) {
+	t.Parallel()
 	for raw, want := range map[string]string{
 		`"plain 🌙"`:                           "plain 🌙",
 		`"\nfirst\tsecond\uD83C\uDF19 end\\"`: "\nfirst\tsecond🌙 end\\",
@@ -706,6 +727,7 @@ func TestStrictStringsKeepPlainRunsAroundEscapes(t *testing.T) {
 }
 
 func TestStoredRecordDecoderReusesOnlyScratch(t *testing.T) {
+	t.Parallel()
 	r := testMessage(t)
 	var d StoredRecordDecoder
 	wide := insert(r.Header(), `"more":{"agent":"nested","ref":1},"a":1,"b":2,"c":3,"d":4`)

@@ -105,7 +105,7 @@ func (d *fileDiff) fetch(x delivery.MachineID, during string) {
 	fired := during == ""
 	if !fired {
 		d.log = append(d.log, fmt.Sprintf("%s fetches, and during it:", x))
-		testHook = func(p string) error {
+		d.ns[x].m.testHook = func(p string) error {
 			if p == "files:view" && !fired {
 				fired = true
 				d.event(during)
@@ -116,7 +116,7 @@ func (d *fileDiff) fetch(x delivery.MachineID, during string) {
 		d.log = append(d.log, fmt.Sprintf("%s reads and fetches", x))
 	}
 	nr, nerr := d.ns[x].fetch(d.room, ag, d.nHash)
-	testHook = nil
+	d.ns[x].m.testHook = nil
 	if !fired {
 		d.event(during)
 	}
@@ -219,12 +219,14 @@ func (d *fileDiff) compare() {
 }
 
 func TestImplementationAgreesWithTheModelOnAttachmentSchedules(t *testing.T) {
+	t.Parallel()
 	seeds := 24
 	if testing.Short() {
 		seeds = 6
 	}
 	for seed := 0; seed < seeds; seed++ {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
+			t.Parallel()
 			d := newFileDiff(t)
 			r := rand.New(rand.NewSource(int64(seed)))
 			for i := 0; i < 14; i++ {

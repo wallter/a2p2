@@ -53,6 +53,7 @@ func BenchmarkReadingPage(b *testing.B) {
 }
 
 func TestReadingPagePreservesReceiptsAcrossBatches(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := t.Context()
 	rows := make([]Shown, 2*readingBatch+1)

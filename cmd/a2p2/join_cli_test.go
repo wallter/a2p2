@@ -12,6 +12,7 @@ import (
 )
 
 func TestJoinPendingTextSaysHowToSeeTheOutcome(t *testing.T) {
+	t.Parallel()
 	got := joinTokenOutcomeText(localapi.AcceptResp{State: "accepted"})
 	if !strings.Contains(got, "`a2p2 room list` shows the room once it is approved") ||
 		!strings.Contains(got, "run this join again, without --no-wait, to wait here") {

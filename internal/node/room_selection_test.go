@@ -12,6 +12,7 @@ import (
 )
 
 func TestRoomSelectionAcrossMailboxViews(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := t.Context()
 	first, err := e.s.CreateRoom(ctx, "ops")
@@ -122,6 +123,7 @@ func TestRoomSelectionAcrossMailboxViews(t *testing.T) {
 }
 
 func TestSkippedRoomPagesMatchSortedUnion(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := t.Context()
 	rooms := []string{e.s.local}
@@ -256,6 +258,7 @@ func BenchmarkSkippedPage(b *testing.B) {
 }
 
 func TestSkippedPagesUseOriginalPositionAcrossEdits(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	base := time.Now().Add(-time.Minute)
 	now := base
@@ -338,6 +341,7 @@ func BenchmarkSkippedAtDefaultLevel(b *testing.B) {
 }
 
 func TestSkippedAtDefaultLevelAvoidsStreamWalk(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	reader, writer := e.agent("reader"), e.agent("writer")
 	e.level(reader, "", store.LevelAll)
@@ -345,8 +349,8 @@ func TestSkippedAtDefaultLevelAvoidsStreamWalk(t *testing.T) {
 		e.send(SendInput{Agent: writer, Text: fmt.Sprint(i)})
 	}
 	kept := 0
-	keepHook = func() { kept++ }
-	defer func() { keepHook = nil }()
+	e.s.m.keepHook = func() { kept++ }
+	defer func() { e.s.m.keepHook = nil }()
 	es, err := e.s.Skipped(t.Context(), reader, LocalLabel, "", 10)
 	if err != nil || len(es) != 0 || kept != 0 {
 		t.Fatalf("got %d entries, read %d records, err=%v", len(es), kept, err)
@@ -354,6 +358,7 @@ func TestSkippedAtDefaultLevelAvoidsStreamWalk(t *testing.T) {
 }
 
 func TestSkippedBudgetAcrossRoomsAfterLevelChange(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := t.Context()
 	team, err := e.s.CreateRoom(ctx, "team")

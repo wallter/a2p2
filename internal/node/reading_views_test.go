@@ -31,6 +31,7 @@ func seedOtherStreams(t testing.TB, e *surfEnv, count int) {
 }
 
 func TestIndexedViewsSkipUnrelatedStreams(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	reader := e.agent("reader")
 	e.level(reader, "", store.LevelAll)
@@ -42,8 +43,8 @@ func TestIndexedViewsSkipUnrelatedStreams(t *testing.T) {
 		t.Fatal(gen, held, err)
 	}
 	kept := 0
-	keepHook = func() { kept++ }
-	defer func() { keepHook = nil }()
+	e.s.m.keepHook = func() { kept++ }
+	defer func() { e.s.m.keepHook = nil }()
 	check := func(name string, max int, entries []Entry, err error) {
 		t.Helper()
 		if err != nil || len(entries) != 1 || entries[0].ID != msg.ID || entries[0].gen != gen || kept > max {
@@ -78,6 +79,7 @@ func TestIndexedViewsSkipUnrelatedStreams(t *testing.T) {
 }
 
 func TestIndexedHistoryExcludesHiddenAuthors(t *testing.T) {
+	t.Parallel()
 	a, room, _ := shrinkAdmitted(t)
 	ctx := t.Context()
 	s, err := OpenSurface(ctx, a.m, a.r, SurfaceOpts{Name: "a"})

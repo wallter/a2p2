@@ -93,6 +93,7 @@ func arrived(t *testing.T, net *recNet, r *snode, room string, ps []pending, bou
 }
 
 func TestAnOutboundOnlyMachinesMessagesReachTheListenerAtOnceAtAnyPace(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name       string
 		oneWay     time.Duration
@@ -119,6 +120,7 @@ func TestAnOutboundOnlyMachinesMessagesReachTheListenerAtOnceAtAnyPace(t *testin
 }
 
 func TestOnASlowLinkEveryMessageArrivesWhileWritesContinue(t *testing.T) {
+	t.Parallel()
 	for _, oneWay := range []time.Duration{time.Second, 3 * time.Second} {
 		for _, gap := range []time.Duration{200 * time.Millisecond, 2 * time.Second} {
 			t.Run(fmt.Sprintf("%v each way, a write every %v", oneWay, gap), func(t *testing.T) {
@@ -152,6 +154,7 @@ func TestOnASlowLinkEveryMessageArrivesWhileWritesContinue(t *testing.T) {
 }
 
 func TestABurstOfTwoThousandMessagesArrivesInAFewExchanges(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net, a, b, room := outboundPair(t, 5*time.Millisecond)
 		start := net.clock.Now()
@@ -173,6 +176,7 @@ func TestABurstOfTwoThousandMessagesArrivesInAFewExchanges(t *testing.T) {
 }
 
 func TestAnHonestPairWritingEvery50MsStaysWithinTheBudgetAndDeliversEverything(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		net.oneWay = 5 * time.Millisecond
@@ -207,6 +211,7 @@ func TestAnHonestPairWritingEvery50MsStaysWithinTheBudgetAndDeliversEverything(t
 }
 
 func TestTwoListeningMachinesTakingTurnsEveryTwoSecondsReachEachOtherAtOnce(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
@@ -224,6 +229,7 @@ func TestTwoListeningMachinesTakingTurnsEveryTwoSecondsReachEachOtherAtOnce(t *t
 }
 
 func TestInAThreeMemberRoomAnOutboundOnlyMachinesMessagesArriveAtOnce(t *testing.T) {
+	t.Parallel()
 	setup := func(t *testing.T) (*recNet, *snode, *snode, *snode, string) {
 		net := newRecNet()
 		a, b, c := newSNode(t, "a", net), newSNode(t, "b", net), newSNode(t, "c", net)
@@ -267,6 +273,7 @@ func TestInAThreeMemberRoomAnOutboundOnlyMachinesMessagesArriveAtOnce(t *testing
 }
 
 func TestAWriteDuringABackOffGoesWhenItEndsAndTheNextAtOnce(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name  string
 		err   func() error
@@ -311,6 +318,7 @@ func TestAWriteDuringABackOffGoesWhenItEndsAndTheNextAtOnce(t *testing.T) {
 }
 
 func TestAnOutboundOnlyAdminsMembershipChangesReachTheListenerAtOnce(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		b, a := newSNode(t, "b", net), newSNode(t, "a", net)
@@ -424,6 +432,7 @@ func (c hostile) check(t *testing.T, ceiling int) {
 }
 
 func TestAHostilePeerGetsNoMoreThanTheBudget(t *testing.T) {
+	t.Parallel()
 	var k atomic.Int64
 	progress := func(resp *PullResponse) {
 		if resp.Same {
@@ -470,6 +479,7 @@ func TestAHostilePeerGetsNoMoreThanTheBudget(t *testing.T) {
 }
 
 func TestAfterARefusalAWholeLogResentDeliversTheNewEntry(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		b, a := newSNode(t, "b", net), newSNode(t, "a", net)
@@ -503,6 +513,7 @@ func TestAfterARefusalAWholeLogResentDeliversTheNewEntry(t *testing.T) {
 }
 
 func TestAPeerThatKeepsAnsweringWithNewHeadsDoesNotHoldAnExchangeInALoop(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		net.limit = 1000
@@ -546,6 +557,7 @@ func TestAPeerThatKeepsAnsweringWithNewHeadsDoesNotHoldAnExchangeInALoop(t *test
 }
 
 func TestAPeerWhoseDigestsKeepChangingAfterAnOfferDoesNotHoldAnExchangeInALoop(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		net.limit = 1000
@@ -584,6 +596,7 @@ func TestAPeerWhoseDigestsKeepChangingAfterAnOfferDoesNotHoldAnExchangeInALoop(t
 }
 
 func TestRoomsSharingAPeerShareItsBudget(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		net.oneWay = 5 * time.Millisecond
@@ -615,6 +628,7 @@ func TestRoomsSharingAPeerShareItsBudget(t *testing.T) {
 }
 
 func TestRoomsStartingTogetherKeepFewerRequestsInFlightThanTheListenerAllows(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		net.oneWay = 20 * time.Millisecond
@@ -648,6 +662,7 @@ func TestRoomsStartingTogetherKeepFewerRequestsInFlightThanTheListenerAllows(t *
 }
 
 func TestABacklogLargerThanOneExchangeArrivesWithNoLaterWrite(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		net.oneWay = 5 * time.Millisecond
@@ -676,6 +691,7 @@ func TestABacklogLargerThanOneExchangeArrivesWithNoLaterWrite(t *testing.T) {
 }
 
 func TestTheNextExchangeTakesDetailFromWhereACappedOneStopped(t *testing.T) {
+	t.Parallel()
 	x := &Exchange{resume: map[[2]string]string{}}
 	differ := []string{"a1", "b2", "c3", "d4"}
 	check := func(what string, d []string, from, before []string) {
@@ -697,6 +713,7 @@ func TestTheNextExchangeTakesDetailFromWhereACappedOneStopped(t *testing.T) {
 }
 
 func TestAStarOfFourOutboundOnlySpokesDeliversEverythingWithinTheBudget(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		net.oneWay = 5 * time.Millisecond
@@ -766,6 +783,7 @@ func TestAStarOfFourOutboundOnlySpokesDeliversEverythingWithinTheBudget(t *testi
 }
 
 func TestARestartStartsTheBudgetFull(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a := newSNode(t, "a", net)
@@ -794,6 +812,7 @@ func TestARestartStartsTheBudgetFull(t *testing.T) {
 }
 
 func TestAPeerThatClaimsToHoldNothingAfterEveryOfferIsBackedOffAfterOneWrite(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		net.oneWay = 5 * time.Millisecond

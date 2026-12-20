@@ -12,6 +12,7 @@ func schemaDigest(sql string) string {
 }
 
 func TestShippedSchemaBaselineAndMigrationsAreImmutable(t *testing.T) {
+	t.Parallel()
 
 	const wantBaseline = "f998435a6ac319721f21fc40418d719518bf5b819fe52378f6ca4f8981967660d5acb2b612abc38de591d383fecabb04"
 	wantSteps := []struct {

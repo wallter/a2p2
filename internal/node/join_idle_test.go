@@ -10,6 +10,7 @@ import (
 )
 
 func TestIdleResumeLeavesDroppedAddressesOut(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)

@@ -3,15 +3,14 @@ package store
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"testing"
 	"time"
 )
 
-var storePaths = map[*Store]string{}
-
 func reopen(t *testing.T, s *Store) *Store {
 	t.Helper()
-	s2, err := Open(storePaths[s])
+	s2, err := Open(filepath.Join(s.root, "a2p2.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -21,8 +20,7 @@ func reopen(t *testing.T, s *Store) *Store {
 
 func logStore(t *testing.T) (*Store, context.Context) {
 	t.Helper()
-	s, path := openTest(t)
-	storePaths[s] = path
+	s, _ := openTest(t)
 	ctx := context.Background()
 	if _, err := s.CreateLogRoom(ctx, logRoom, "team", testCreate(t), nil, t0); err != nil {
 		t.Fatal(err)

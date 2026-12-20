@@ -32,6 +32,7 @@ func BenchmarkInboxWindow(b *testing.B) {
 }
 
 func TestInboxWindowMatchesFullRead(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := t.Context()
 	a, b, reader := e.agent("alice"), e.agent("ben"), e.agent("reader")
@@ -97,6 +98,7 @@ func TestInboxWindowMatchesFullRead(t *testing.T) {
 }
 
 func TestInboxWindowKeepsOldestAndAllMachineKeys(t *testing.T) {
+	t.Parallel()
 	w := newInboxWindow(inboxFilter{first: []string{"ready"}}, 3)
 	var es []Entry
 	for i := 100; i > 0; i-- {
@@ -140,6 +142,7 @@ func BenchmarkPageInboxBacklog(b *testing.B) {
 }
 
 func TestPageInboxMatchesFullRead(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := t.Context()
 	a := e.agent("alice")
@@ -185,6 +188,7 @@ func TestPageInboxMatchesFullRead(t *testing.T) {
 }
 
 func TestInboxWindowCountsLaterItemsButKeepsEarlierOnesAcrossRooms(t *testing.T) {
+	t.Parallel()
 	w := newInboxWindow(inboxFilter{}, 3)
 	var all []Entry
 	for _, seqs := range [][]int64{{9, 7, 8, 10, 11}, {20, 6, 4, 5}, {12, 1, 3, 2}} {
@@ -204,6 +208,7 @@ func TestInboxWindowCountsLaterItemsButKeepsEarlierOnesAcrossRooms(t *testing.T)
 }
 
 func TestConsoleWindowCountsOffRoomMachineKeys(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	w := newInboxWindow(inboxFilter{}, MaxInboxLimit)
 	w.page = &pageWindow{room: e.s.local, forPerson: e.s.forPerson, counts: make(map[string]int)}
@@ -252,6 +257,7 @@ func BenchmarkMarkedWindow(b *testing.B) {
 }
 
 func TestQuietMarkedWindowKeepsPriorWithoutSorting(t *testing.T) {
+	t.Parallel()
 	a := Entry{Kind: EntryMessage, Key: "a", Record: "a", Seq: 1}
 	b := Entry{Kind: EntryMessage, Key: "b", Record: "b", Seq: 2}
 	items := []waitItem{testWaitItem(a.Key, ""), testWaitItem(b.Key, "")}
@@ -292,6 +298,7 @@ func TestOverflowMarkRecognizesReorderedBacklog(t *testing.T) {
 }
 
 func TestMarkedDrainAfterOverflow(t *testing.T) {
+	t.Parallel()
 	items := waitBacklog(MaxReportedKeys + 1)
 	prior := waitReport{count: len(items)}.nextSet(items, true)
 	w := inboxWindow{prior: prior}
@@ -368,6 +375,7 @@ func BenchmarkMarkedDrain(b *testing.B) {
 }
 
 func TestMarkedDrainKeepsEarlierMatchesAndEdits(t *testing.T) {
+	t.Parallel()
 	items := make([]waitItem, 128)
 	for i := range items {
 		id := fmt.Sprintf("%03d", i)
@@ -400,6 +408,7 @@ func TestMarkedDrainKeepsEarlierMatchesAndEdits(t *testing.T) {
 }
 
 func TestMarkedDrainChecksVersionsAcrossGaps(t *testing.T) {
+	t.Parallel()
 
 	for _, size := range []int{8, 128} {
 		items := waitBacklog(size)
@@ -421,6 +430,7 @@ func TestMarkedDrainChecksVersionsAcrossGaps(t *testing.T) {
 }
 
 func TestMarkedDrainWithLeadingEditAndLateArrival(t *testing.T) {
+	t.Parallel()
 	items := waitBacklog(32)
 	prior := waitReport{count: len(items)}.nextSet(items, true)
 	items[8].version = "edited"

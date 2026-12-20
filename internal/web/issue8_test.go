@@ -9,6 +9,7 @@ import (
 )
 
 func TestThePageAnswersAtAnyLoopbackAddressButNotAtANameOrAnOutsideAddress(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	for host, want := range map[string]int{
 		"127.0.0.2:47410": 200, "127.1.2.3": 200, "[::1]:47410": 200, "localhost:47410": 200,
@@ -21,6 +22,7 @@ func TestThePageAnswersAtAnyLoopbackAddressButNotAtANameOrAnOutsideAddress(t *te
 }
 
 func TestAnAnswerToARoomWideQuestionWithChoicesAndNoHandledRequestSucceeds(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	alice := e.agent(t, "alice")
 	q, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Text: "which one?", Choices: []string{"red", "blue"}})
@@ -43,6 +45,7 @@ func TestAnAnswerToARoomWideQuestionWithChoicesAndNoHandledRequestSucceeds(t *te
 }
 
 func TestAHandledReportOnAnOrdinaryRoomWidePostIsStillRefused(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	alice := e.agent(t, "alice")
 	m, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Text: "fyi"})

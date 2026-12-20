@@ -8,6 +8,7 @@ import (
 )
 
 func TestAnAgentActiveTodayIsRecentThoughItRegisteredLongAgo(t *testing.T) {
+	t.Parallel()
 	now := *lclock()
 	all := []store.Agent{
 		{ID: "old", LastSeen: now.Add(-24 * time.Hour)},

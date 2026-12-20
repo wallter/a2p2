@@ -120,6 +120,7 @@ func gatedHome(t *testing.T, home string) (gated string, held <-chan struct{}, r
 }
 
 func TestACancelledInboxCallLeavesItsPageUnreadOnEachRevision(t *testing.T) {
+	t.Parallel()
 	bin := buildCLI(t)
 	c, home := startDaemonHome(t)
 	bob := newWriter(t, c, "bob")

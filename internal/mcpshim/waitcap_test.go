@@ -11,6 +11,7 @@ import (
 )
 
 func TestInboxWaitCapIsPerHarness(t *testing.T) {
+	t.Parallel()
 	env := func(v string) func(string) string { return func(string) string { return v } }
 	for _, tc := range []struct {
 		harness, timeout string
@@ -34,6 +35,7 @@ func TestInboxWaitCapIsPerHarness(t *testing.T) {
 }
 
 func TestZeroWaitCapStillChecksRequestedWait(t *testing.T) {
+	t.Parallel()
 	in := inboxIn{Peek: true, WaitSeconds: 30}
 	if _, err := in.prepare(0); err == nil || !strings.Contains(err.Error(), "omit wait_seconds") {
 		t.Fatalf("peek with wait: %v", err)
@@ -99,6 +101,7 @@ func TestInboxWaitsOverTheCapTakeTheCapSaysNothing(t *testing.T) {
 }
 
 func TestMCPInboxOfANewLabelSaysEarlierMessagesExist(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
 	agentID(t, a)
@@ -128,6 +131,7 @@ func TestMCPInboxOfANewLabelSaysEarlierMessagesExist(t *testing.T) {
 }
 
 func TestEarlierTipRespectsBudgetAndChanges(t *testing.T) {
+	t.Parallel()
 	var count atomic.Int32
 	count.Store(2)
 	c := fakeDaemon(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

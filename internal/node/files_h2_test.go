@@ -12,21 +12,22 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-func countHooks(t *testing.T) map[string]int {
+func countHooks(t *testing.T, machine *Machine) map[string]int {
 	t.Helper()
 	n := map[string]int{}
-	testHook = func(p string) error { n[p]++; return nil }
-	t.Cleanup(func() { testHook = nil })
+	machine.testHook = func(p string) error { n[p]++; return nil }
+	t.Cleanup(func() { machine.testHook = nil })
 	return n
 }
 
 func TestAnInvalidEntryBesideAPathIsRefusedBeforeAnyPathIsOpened(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
 	secret := writeSource(t, "secret.txt", strings.Repeat("s", 4096))
 	missing := filepath.Join(t.TempDir(), "missing.txt")
-	hits := countHooks(t)
+	hits := countHooks(t, a.m)
 	for _, bad := range []string{KeptPrefix + strings.Repeat("0", 96), KeptPrefix + "not-a-hash", "relative.txt"} {
 		paths := []string{secret, bad}
 		_, err := a.askSend(room, paths...)
@@ -66,6 +67,7 @@ func TestAnInvalidEntryBesideAPathIsRefusedBeforeAnyPathIsOpened(t *testing.T) {
 }
 
 func TestEveryRefusalBeforeCopyingTakesTheSameSteps(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -82,7 +84,7 @@ func TestEveryRefusalBeforeCopyingTakesTheSameSteps(t *testing.T) {
 	f.Close()
 	overBudget := writeSource(t, "over.txt", strings.Repeat("o", 3000))
 	a.st.SetFileBudgets(2000, 20000)
-	hits := countHooks(t)
+	hits := countHooks(t, a.m)
 	var words []string
 	for _, paths := range [][]string{{missing, small}, {big, small}, {overBudget, small}, {small, missing}} {
 		_, err := a.askSend(room, paths...)

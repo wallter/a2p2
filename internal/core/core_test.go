@@ -6,6 +6,7 @@ import (
 )
 
 func TestCleanLabel(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{"A2P2": "A2P2", "my project!": "my-project", "///": "agent", "": "agent"} {
 		if got := CleanLabel(in); got != want || !ValidLabel(got) {
 			t.Errorf("CleanLabel(%q) = %q, want %q", in, got, want)

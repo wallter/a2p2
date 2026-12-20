@@ -82,6 +82,7 @@ func TestWaitNamesTheAgeOfTheOldestUnreadMessage(t *testing.T) {
 }
 
 func TestAgeTextNamesDaysAndHoursOrHoursAndMinutes(t *testing.T) {
+	t.Parallel()
 	for d, want := range map[time.Duration]string{
 		30 * time.Second: "under 1m", 7 * time.Minute: "7m", 5*time.Hour + 12*time.Minute: "5h 12m",
 		51 * time.Hour: "2d 3h", 48 * time.Hour: "2d",
@@ -642,6 +643,7 @@ func TestTheOutageBackoffGrowsFromTheRetryPauseAndStopsAtItsCap(t *testing.T) {
 }
 
 func TestTheDefaultWaitIsTheLongestAWaitCanBe(t *testing.T) {
+	t.Parallel()
 	if time.Duration(waitDefault)*time.Second != inboxWaitMax {
 		t.Fatalf("default %d s, max %s", waitDefault, inboxWaitMax)
 	}
@@ -846,6 +848,7 @@ func TestAFinalReadAfterAStalledPeekEndsAtTheRoundDeadline(t *testing.T) {
 }
 
 func TestAStartupFailureThatIsNotAnOutageIsNotRetried(t *testing.T) {
+	t.Parallel()
 	err := startupError(errors.New("a2p2 home is not a directory"))
 	if localapi.RefusalOf(err).Code == node.ErrorUnavailable || exitStatus(err) != 2 {
 		t.Fatalf("exit %d: %+v", exitStatus(err), err)

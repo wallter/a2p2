@@ -38,6 +38,7 @@ func entryTexts(es []Entry) []string {
 }
 
 func TestALabelRegisteredWhileItsRoomIsSetAsideDoesNotReadTheOldHistoryWhenItOpens(t *testing.T) {
+	t.Parallel()
 	a := newLNode(t, "a", lclock())
 	a.register("alice")
 	room := a.create("bad")
@@ -51,6 +52,7 @@ func TestALabelRegisteredWhileItsRoomIsSetAsideDoesNotReadTheOldHistoryWhenItOpe
 }
 
 func TestALabelRegisteredWhileARoomAdmittedWithoutHistoryIsSetAsideStartsAtTheEnd(t *testing.T) {
+	t.Parallel()
 	a, b, room := twoAdmins(t)
 	a.register("alice")
 	a.send(room, "alice", "before e")

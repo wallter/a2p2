@@ -125,6 +125,7 @@ func TestNetCheckOfAnAddressExitsOneWhenItDidNotAnswerAsAnA2P2Machine(t *testing
 }
 
 func TestPersonHelpKeepsTerminalRule(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{{"-h"}, {"on", "-h"}, {"off", "-h"}, {"check", "-h"}} {
 		c := newCmd(t.Context(), "net")
 		if err := netCmd(c, args); !errors.Is(err, errUsage) || !c.help {

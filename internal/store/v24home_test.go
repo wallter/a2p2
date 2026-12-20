@@ -12,6 +12,7 @@ import (
 const v24home = "testdata/v24home.sql"
 
 func TestAHomeOfVersion24BroughtTo25MatchesANewHomeAndKeepsItsRows(t *testing.T) {
+	t.Parallel()
 	fresh, err := Open(filepath.Join(t.TempDir(), "a2p2.db"))
 	if err != nil {
 		t.Fatal(err)

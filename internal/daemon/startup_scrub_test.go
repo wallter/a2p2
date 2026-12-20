@@ -9,6 +9,7 @@ import (
 )
 
 func TestStartupPassesOverABusyLogButAnyOtherScrubErrorStopsTheStart(t *testing.T) {
+	t.Parallel()
 	if err := startupScrub(nil); err != nil {
 		t.Fatalf("no error: %v", err)
 	}

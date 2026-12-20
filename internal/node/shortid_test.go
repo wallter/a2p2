@@ -10,6 +10,7 @@ import (
 )
 
 func TestAShortIDPrefixResolvesWhereverAMessageIDIsTaken(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := context.Background()
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -131,6 +132,7 @@ func TestAnAmbiguousIDPrefixIsRefusedWithoutNamingTheMessages(t *testing.T) {
 }
 
 func TestAnIDPrefixFromARoomTheCallerCannotSeeIsNotResolved(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := context.Background()
 	alice := e.agent("alice")
@@ -163,6 +165,7 @@ func TestAnIDPrefixFromARoomTheCallerCannotSeeIsNotResolved(t *testing.T) {
 }
 
 func TestAReplyShowsTheStartOfTheMessageItAnswers(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := context.Background()
 	alice, bob := e.agent("alice"), e.agent("bob")

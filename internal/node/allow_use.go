@@ -159,7 +159,7 @@ func (r *Rooms) approveAllowed(ctx context.Context, rl *roomLog, inv store.Invit
 	if why := r.check(rl, q); why != "" {
 		return r.refused(ctx, a.ID, uncovered(why), again)
 	}
-	if err := hookAt("allow:sign"); err != nil {
+	if err := r.m.hookAt("allow:sign"); err != nil {
 		return err
 	}
 	_, why, err := r.signApproved(ctx, rl, q, true, completion{under: &u})

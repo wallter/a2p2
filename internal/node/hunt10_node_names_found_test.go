@@ -10,6 +10,7 @@ import (
 )
 
 func TestTooManyNamesForTheAddresseesSaysSo(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := context.Background()
 

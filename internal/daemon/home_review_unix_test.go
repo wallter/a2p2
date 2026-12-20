@@ -56,6 +56,7 @@ func TestADirectoryAboveTheHomeIsRefusedOnlyWhereAnotherUserCanReplaceIt(t *test
 }
 
 func TestADirectoryAboveTheHomeCountsOnlyIfAnotherUserCanReachIt(t *testing.T) {
+	t.Parallel()
 	const me, mine, team, other = 501, 20, 30, 40
 	open := step{perm: 0o755, gid: mine}
 	for _, tc := range []struct {
@@ -85,6 +86,7 @@ func TestADirectoryAboveTheHomeCountsOnlyIfAnotherUserCanReachIt(t *testing.T) {
 }
 
 func TestAHomeUnderASharedDirectoryNoOtherUserCanReachStarts(t *testing.T) {
+	t.Parallel()
 	if os.Getuid() == 0 {
 		t.Skip("as root every directory is root's")
 	}

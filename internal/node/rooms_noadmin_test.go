@@ -51,6 +51,7 @@ func rowsByState(t *testing.T, a *lnode, room string) map[string]int {
 }
 
 func TestEntriesOfAMemberNeverMadeAnAdminAreRefusedAndBounded(t *testing.T) {
+	t.Parallel()
 	a, _, room := twoAdmins(t)
 	c := newLNode(t, "c", a.clock)
 	a.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "sea"})

@@ -28,6 +28,7 @@ func heldPull(t *testing.T, a, b *pnode, room string) <-chan error {
 }
 
 func TestAHeldAnswerIsBuiltAgainAtReleaseEvenWithNoWrite(t *testing.T) {
+	t.Parallel()
 	a, b, net, room := pairWithHistory(t)
 	a.send(room, "alice", "soon gone")
 	b.mustPull(room, a, PullOpts{})
@@ -57,6 +58,7 @@ func TestAHeldAnswerIsBuiltAgainAtReleaseEvenWithNoWrite(t *testing.T) {
 }
 
 func TestClosingTheExchangeReleasesEveryHeldPullAtOnce(t *testing.T) {
+	t.Parallel()
 	a, b, _, room := pairWithHistory(t)
 	b.mustPull(room, a, PullOpts{})
 	a.x.after = func(time.Duration) <-chan time.Time { return nil }
@@ -79,6 +81,7 @@ func TestClosingTheExchangeReleasesEveryHeldPullAtOnce(t *testing.T) {
 }
 
 func TestAHeldPullForARoomJoinedAgainWithoutThePeerIsRefusedAsNotAMember(t *testing.T) {
+	t.Parallel()
 	a, b, net, room := pairWithHistory(t)
 	b.mustPull(room, a, PullOpts{})
 	ws, err := a.r.Offer(room)

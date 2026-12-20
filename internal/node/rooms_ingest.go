@@ -203,7 +203,7 @@ func (r *Rooms) ingestWith(ctx context.Context, rl *roomLog, gen int64, wires []
 			return out, nil
 		}
 		if err == nil {
-			err = hookAt("ingest:apply")
+			err = r.m.hookAt("ingest:apply")
 			b.Now, b.Clock = r.m.now(), r.m.now
 		}
 		var n int64
@@ -225,13 +225,13 @@ func (r *Rooms) ingestWith(ctx context.Context, rl *roomLog, gen int64, wires []
 			end()
 			return nil, err
 		}
-		_ = hookAt("ingest:publish")
+		_ = r.m.hookAt("ingest:publish")
 		publish(n)
 		end()
 		r.m.wakes.touch(rl.id)
 		fill()
 
-		_ = hookAt("ingest:committed")
+		_ = r.m.hookAt("ingest:committed")
 		return out, nil
 	}
 }

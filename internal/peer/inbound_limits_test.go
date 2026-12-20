@@ -225,6 +225,7 @@ func TestAMemberRemovedAndAddedBackKeepsItsConnection(t *testing.T) {
 }
 
 func TestAStrangersConnectionServesOneRequestAtATime(t *testing.T) {
+	t.Parallel()
 	cert, err := selfSigned(newID(t))
 	if err != nil {
 		t.Fatal(err)

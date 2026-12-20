@@ -6,6 +6,7 @@ import (
 )
 
 func TestDraftFileJSONGoldenFlatFormat(t *testing.T) {
+	t.Parallel()
 	in := DraftFile{
 		StagedFile: StagedFile{N: 1, SHA384: "abcd", Size: 42, Kept: true},
 		Path:       "/tmp/a.txt",

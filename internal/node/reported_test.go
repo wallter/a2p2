@@ -40,6 +40,7 @@ func (e *surfEnv) lookCommit(agent string, o InboxOpts) InboxView {
 }
 
 func TestWaitMarkFiresOnceOnOldMailThenOnlyOnNewerAndMarksNothingSeen(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	m1 := e.send(SendInput{Agent: alice, Text: "one", To: []string{bob}})
@@ -64,6 +65,7 @@ func TestWaitMarkFiresOnceOnOldMailThenOnlyOnNewerAndMarksNothingSeen(t *testing
 }
 
 func TestALookAdvancesNothingUntilItsCommitSoALostAnswerReportsTheMailAgain(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	e.send(SendInput{Agent: alice, Text: "one", To: []string{bob}})
@@ -100,6 +102,7 @@ func TestALookAdvancesNothingUntilItsCommitSoALostAnswerReportsTheMailAgain(t *t
 }
 
 func TestWaitMarkCountsOnlyMailPassingFiltersAndKeepsAMarkPerFilter(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
 	e.send(SendInput{Agent: alice, Text: "DONE: a", To: []string{bob}})
@@ -119,6 +122,7 @@ func TestWaitMarkCountsOnlyMailPassingFiltersAndKeepsAMarkPerFilter(t *testing.T
 }
 
 func TestWaitMarkOfEquivalentFiltersIsShared(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
 	e.send(SendInput{Agent: alice, Text: "a", To: []string{bob}})
@@ -132,6 +136,7 @@ func TestWaitMarkOfEquivalentFiltersIsShared(t *testing.T) {
 }
 
 func TestAFutureDatedMessageInOneRoomDoesNotHideALaterMessageInAnother(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	var skew time.Duration
 	e.now = func() time.Time { return time.Now().Add(skew) }
@@ -154,6 +159,7 @@ func TestAFutureDatedMessageInOneRoomDoesNotHideALaterMessageInAnother(t *testin
 }
 
 func TestAMarkedWaitTakesNoBudgetAndWritesNoReceipt(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	m1 := e.send(SendInput{Agent: alice, Text: "one", To: []string{bob}})
@@ -173,6 +179,7 @@ func TestAMarkedWaitTakesNoBudgetAndWritesNoReceipt(t *testing.T) {
 }
 
 func TestMarkedWaitNamesTheNewestAndCountsAllWithNoEntries(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	var last Sent
@@ -209,6 +216,7 @@ func TestABacklogPastTheBoundStaysQuietWithoutConfirmationAndNewMailWakesIt(t *t
 }
 
 func TestAnIncompleteLookKeepsWhatWasReportedAndACompleteOneForgetsWhatIsNoLongerUnread(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	a, b, c := testWaitItem("a", "1"), testWaitItem("b", "1"), testWaitItem("c", "1")
 	commit := func(counted []waitItem, complete bool) {
@@ -249,6 +257,7 @@ func TestTheStoredSetHoldsOnlyTheBoundedNewestSuffix(t *testing.T) {
 }
 
 func TestCommitsOutOfOrderNeitherLoseNorRepeatMail(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	e.send(SendInput{Agent: alice, Text: "one", To: []string{bob}})
@@ -273,6 +282,7 @@ func commitPrepared(e *surfEnv, agent, key string, es []waitItem) {
 }
 
 func TestAStaleTokenDoesNotOverwriteAKeyEvictedAndRecreated(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	bob := e.agent("bob")
 	label, _ := e.s.label(bob)
@@ -289,6 +299,7 @@ func TestAStaleTokenDoesNotOverwriteAKeyEvictedAndRecreated(t *testing.T) {
 }
 
 func TestACommitAfterManyOthersKeepsItsOwnMark(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	bob := e.agent("bob")
 	label, _ := e.s.label(bob)
@@ -419,6 +430,7 @@ func BenchmarkWaitChanged(b *testing.B) {
 }
 
 func TestWaitIndexRetainsEditsOnlyWhileScanIsIncomplete(t *testing.T) {
+	t.Parallel()
 	items := waitBacklog(maxUnindexedVersions + 1)
 	first := waitReport{count: len(items)}.nextSet(items, true)
 	old := reportedID(&items[0])
@@ -515,6 +527,7 @@ func checkWaitReportAgainstList(t *testing.T) {
 }
 
 func TestWaitFingerprintEncoding(t *testing.T) {
+	t.Parallel()
 	entries := []waitItem{testWaitItem("one", "original"), testWaitItem("two", "edited")}
 	for n, encoded := range []string{"", "one\x00original\x01", "one\x00original\x01two\x00edited\x01"} {
 		sum := sha512.Sum384([]byte(encoded))
@@ -566,6 +579,7 @@ func TestWaitDoesNotRepeatUnchangedPartialBacklog(t *testing.T) {
 }
 
 func TestMarkedWaitObservesCommitDuringScan(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	a, b := e.agent("alice"), e.agent("bob")
 	e.send(SendInput{Agent: a, Text: "once"})
@@ -583,6 +597,7 @@ func TestMarkedWaitObservesCommitDuringScan(t *testing.T) {
 }
 
 func TestMarkedWaitMatchesFullInboxAcrossRoomsAndEdits(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := t.Context()
 	a, editor, b := e.agent("alice"), e.agent("editor"), e.agent("bob")
@@ -646,6 +661,7 @@ func TestMarkedWaitMatchesFullInboxAcrossRoomsAndEdits(t *testing.T) {
 }
 
 func TestSignalWaitWakesOnEditWithoutPreview(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	m := e.send(SendInput{Agent: alice, Text: "READY first", To: []string{bob}})
@@ -668,6 +684,7 @@ func TestSignalWaitWakesOnEditWithoutPreview(t *testing.T) {
 }
 
 func TestSignalWaitMatchesOriginalSenderAndCurrentText(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	a, b, editor := e.agent("alice"), e.agent("bob"), e.agent("editor")
 	m := e.send(SendInput{Agent: a, Text: "draft", To: []string{b}})
@@ -688,6 +705,7 @@ func TestSignalWaitMatchesOriginalSenderAndCurrentText(t *testing.T) {
 }
 
 func TestSignalBatchTracksAllMatchingVersions(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	a, b := e.agent("alice"), e.agent("bob")
 	send := func(text string) { e.send(SendInput{Agent: a, Text: text, To: []string{b}}) }
@@ -721,6 +739,7 @@ func TestSignalBatchTracksAllMatchingVersions(t *testing.T) {
 }
 
 func TestGroupRechecksWhenPriorPageIsConfirmed(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	e.send(SendInput{Agent: alice, To: []string{bob}, Text: "first"})
@@ -747,6 +766,7 @@ func TestGroupRechecksWhenPriorPageIsConfirmed(t *testing.T) {
 }
 
 func TestGroupKeepsPauseWhenSeenNextReturnsMoreMail(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	a, b := e.agent("alice"), e.agent("bob")
 	e.send(SendInput{Agent: a, To: []string{b}, Text: "first"})
@@ -776,6 +796,7 @@ func TestGroupKeepsPauseWhenSeenNextReturnsMoreMail(t *testing.T) {
 }
 
 func TestGroupedConfirmationsMatchAgentFilterAndVersion(t *testing.T) {
+	t.Parallel()
 	for _, size := range []int{1, maxUnindexedVersions + 1} {
 		t.Run(fmt.Sprint(size), func(t *testing.T) {
 			items := waitBacklog(size)
@@ -814,6 +835,7 @@ func checkGroupedConfirmations(t *testing.T, prior *reportedSet) {
 }
 
 func TestGroupedWaitRechecksUntilOverlapClears(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	a, b := e.agent("alice"), e.agent("bob")
 	for _, text := range []string{"first", "second"} {
@@ -870,6 +892,7 @@ func TestGroupedWaitRechecksUntilOverlapClears(t *testing.T) {
 }
 
 func TestCanceledGroupingRemovesConfirmationListener(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	a, b := e.agent("alice"), e.agent("bob")
 	e.send(SendInput{Agent: a, To: []string{b}, Text: "first"})
@@ -887,6 +910,7 @@ func TestCanceledGroupingRemovesConfirmationListener(t *testing.T) {
 }
 
 func TestGroupedWaitRechecksAfterHandlingEdit(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	a, b := e.agent("alice"), e.agent("bob")
 	first := e.send(SendInput{Agent: a, To: []string{b}, Text: "draft"})
@@ -920,6 +944,7 @@ func TestGroupedWaitRechecksAfterHandlingEdit(t *testing.T) {
 }
 
 func TestOnlyNewHandlingOfReportedVersionInterruptsGrouping(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	a, b := e.agent("alice"), e.agent("bob")
 	m := e.send(SendInput{Agent: a, To: []string{b}, Text: "ready"})
@@ -952,6 +977,7 @@ func TestOnlyNewHandlingOfReportedVersionInterruptsGrouping(t *testing.T) {
 }
 
 func TestGroupedWaitDropsIdleListenerAndRearmsBeforeScan(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	a, b := e.agent("alice"), e.agent("bob")
 	e.send(SendInput{Agent: a, To: []string{b}, Text: "first"})
@@ -978,6 +1004,7 @@ func TestGroupedWaitDropsIdleListenerAndRearmsBeforeScan(t *testing.T) {
 }
 
 func TestGroupedPollLeavesOverlapForNextWait(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	a, b := e.agent("alice"), e.agent("bob")
 	e.send(SendInput{Agent: a, To: []string{b}, Text: "first"})
@@ -995,6 +1022,7 @@ func TestGroupedPollLeavesOverlapForNextWait(t *testing.T) {
 }
 
 func TestWaitSharesReportsWhenSenderLabelAlreadyCoversMachine(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
 	e.send(SendInput{Agent: alice, Text: "ready: one", To: []string{bob}})

@@ -238,7 +238,7 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 		if strings.HasPrefix(p, KeptPrefix) {
 			continue
 		}
-		_ = hookAt("files:open")
+		_ = f.m.hookAt("files:open")
 		src, err := f.m.st.OpenSource(p)
 		if err != nil {
 			if refusal == nil {
@@ -288,7 +288,7 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 	if _, err := core.EncodeManifest(draftManifest(pre, strings.Repeat("00", 16))); err != nil && refusal == nil {
 		refusal = badFile("the files break a manifest rule: " + err.Error())
 	}
-	_ = hookAt("files:reserve")
+	_ = f.m.hookAt("files:reserve")
 	switch err := f.m.st.ReserveStaging(ctx, s.Room, id, total); {
 	case refusal != nil:
 		if err == nil {
@@ -349,7 +349,7 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 		d.Files = append(d.Files, df)
 		staged = append(staged, df.StagedFile)
 	}
-	_ = hookAt("files:staged")
+	_ = f.m.hookAt("files:staged")
 	if _, err := core.EncodeManifest(draftManifest(d, strings.Repeat("00", 16))); err != nil {
 		return fail(badFile("the files break a manifest rule: " + err.Error()))
 	}
@@ -603,7 +603,7 @@ func (f *Files) confirmSend(ctx context.Context, q store.Request, how sendApprov
 	sent, err := f.m.writeWith(ctx, q.Room, d.Agent, decideAll, func(ctx context.Context, now time.Time,
 		build func(*store.Reader) (*core.VerifiedRecord, error)) (*core.VerifiedRecord, error) {
 
-		if err := hookAt("files:publish"); err != nil {
+		if err := f.m.hookAt("files:publish"); err != nil {
 			return nil, err
 		}
 		return f.m.st.WriteWithFiles(ctx, now, sf, man, build)
@@ -656,7 +656,7 @@ func (f *Files) publishDecide(room string, d store.SendDraft, msha string) func(
 			if !slices.Equal(to, d.To) {
 				return errTermsChangedMeanwhile
 			}
-			_ = hookAt("files:replaceable")
+			_ = f.m.hookAt("files:replaceable")
 			ok, err := store.StillReplaceable(v.rd, room, f.m.ID, d, f.m.now())
 			if err != nil {
 				return err

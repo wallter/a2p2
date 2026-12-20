@@ -179,6 +179,7 @@ func joinRoom(t *testing.T, jn *joinNet, a, b *lnode, room, role string, history
 }
 
 func TestJoinPreviewShowsTheRoomAndNothingIsSignedUntilTheAdminsPersonConfirms(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -252,6 +253,7 @@ func mustToken(t *testing.T, s string) core.Token {
 }
 
 func TestJoinDeclinedByTheAdminsPersonIsRefusedOnTheJoiner(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -279,6 +281,7 @@ func isRefused(err error, code string) bool {
 }
 
 func TestJoinExpiresBeforeSigning(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
 	jn := newJoinNet()
@@ -318,6 +321,7 @@ func TestJoinExpiresBeforeSigning(t *testing.T) {
 }
 
 func TestJoinSecretPresentedByASecondKeyIsRefused(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
 	jn := newJoinNet()
@@ -362,6 +366,7 @@ func signChain(t *testing.T, a *lnode, room string, n int) [][]byte {
 }
 
 func TestJoinPollPagesALogLongerThan256Entries(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -391,6 +396,7 @@ func TestJoinPollPagesALogLongerThan256Entries(t *testing.T) {
 }
 
 func TestJoinerRemovedLaterIsToldRemoved(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -409,6 +415,7 @@ func TestJoinerRemovedLaterIsToldRemoved(t *testing.T) {
 }
 
 func TestJoinWrongServerKeyStopsTheJoinerBeforeTheSecretLeaves(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b, m := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "m", clock)
 	jn := newJoinNet()
@@ -428,6 +435,7 @@ func TestJoinWrongServerKeyStopsTheJoinerBeforeTheSecretLeaves(t *testing.T) {
 }
 
 func TestJoinRestartOfEitherSideInEveryStateResumes(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -470,6 +478,7 @@ func TestJoinRestartOfEitherSideInEveryStateResumes(t *testing.T) {
 }
 
 func TestJoinAgainAfterLeavingLocallySignsNoNewGrant(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -501,6 +510,7 @@ func TestJoinAgainAfterLeavingLocallySignsNoNewGrant(t *testing.T) {
 }
 
 func TestJoinRestoredMachineThatKnowsNoCurrentMemberCatchesUp(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
 	jn := newJoinNet()
@@ -545,6 +555,7 @@ func TestJoinRestoredMachineThatKnowsNoCurrentMemberCatchesUp(t *testing.T) {
 }
 
 func TestJoinBootstrapThreeMachinesFromNothingThenAFourthAsAMember(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
 	jn := newJoinNet()
@@ -642,6 +653,7 @@ func TestJoinBootstrapThreeMachinesFromNothingThenAFourthAsAMember(t *testing.T)
 }
 
 func TestJoinRequestsAreStrictAndOpensAreRateLimited(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	room := a.create("team")
@@ -694,6 +706,7 @@ func TestJoinRequestsAreStrictAndOpensAreRateLimited(t *testing.T) {
 }
 
 func TestJoinWhoseRequestFailsRevalidationIsRevoked(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -717,6 +730,7 @@ func TestJoinWhoseRequestFailsRevalidationIsRevoked(t *testing.T) {
 }
 
 func TestAnInviteWithNoRoleMakesAMember(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()

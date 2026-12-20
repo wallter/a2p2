@@ -36,6 +36,7 @@ func TestAPullRefusedForAForeignCertificateRecordsTheAddressAndItsClaimedIssuer(
 }
 
 func TestAPullThatMeetsAnotherA2p2MachineRecordsItWithoutAnIssuer(t *testing.T) {
+	t.Parallel()
 	other := newID(t)
 	addr := serve(t, other, &countH{}, nil)
 	want := newID(t).NodeID()
@@ -53,6 +54,7 @@ func TestAPullThatMeetsAnotherA2p2MachineRecordsItWithoutAnIssuer(t *testing.T) 
 }
 
 func TestAPullThatWorksForgetsTheMismatchOfThatAddress(t *testing.T) {
+	t.Parallel()
 	y := newID(t)
 	good := serve(t, y, &countH{}, nil)
 	book := node.NewAddrBook()

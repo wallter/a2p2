@@ -16,14 +16,9 @@ type fanCount struct {
 	writes, writeNS          atomic.Int64
 }
 
-var fanNow atomic.Pointer[fanCount]
-
-func init() {
-	store.BenchOnTx(func(write bool, began time.Time) {
-		c := fanNow.Load()
-		if c == nil {
-			return
-		}
+func benchHooks(x *inproc) func(cs string, questions int64) {
+	c := &fanCount{}
+	store.BenchOnTx(x.st, func(write bool, began time.Time) {
 		d := int64(time.Since(began))
 		if write {
 			c.writes.Add(1)
@@ -33,20 +28,16 @@ func init() {
 			c.readNS.Add(d)
 		}
 	})
-}
-
-func benchHooks(x *inproc) func(cs string, questions int64) {
-	c := &fanCount{}
 	node.BenchOnScan(x.surf, func(rooms int, began time.Time) {
 		c.scans.Add(1)
 		c.scanRooms.Add(int64(rooms))
 		c.scanNS.Add(int64(time.Since(began)))
 	})
-	fanNow.Store(c)
+
 	start := time.Now()
 	return func(cs string, q int64) {
 		el := time.Since(start)
-		fanNow.CompareAndSwap(c, nil)
+		store.BenchOnTx(x.st, nil)
 		if q == 0 {
 			return
 		}

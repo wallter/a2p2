@@ -42,6 +42,7 @@ func TestStatusFingerprintWithJSONPrintsOnlyTheNodeAndTheFingerprint(t *testing.
 }
 
 func TestNetOnPrintsOnlyTheNetworkLinesAfterTheDecision(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	st := localapi.Status{Node: "ab", Name: "m", Network: localapi.Network{State: "outbound", Request: "q1"},
 		Rooms: []localapi.Room{{Label: "r"}}}
@@ -101,6 +102,7 @@ func TestTraceWaitReturnsWhenTheMessageIsHandledAndOtherwiseWhenTimeIsUp(t *test
 }
 
 func TestTraceWaitCountsANewReportingMachineAsNewsAndAMissingOneAsNot(t *testing.T) {
+	t.Parallel()
 	cp := func(n string) localapi.Copy { return localapi.Copy{Node: n} }
 	base := map[string]bool{"a": true}
 	for _, c := range []struct {
@@ -129,6 +131,7 @@ func (call traceCall) CallRaw(ctx context.Context, name string, req, resp any) (
 }
 
 func TestTraceWaitKeepsLastCompleteSnapshot(t *testing.T) {
+	t.Parallel()
 	refused := errors.New("trace refused")
 	for _, tc := range []struct {
 		name    string

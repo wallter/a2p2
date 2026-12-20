@@ -13,6 +13,7 @@ import (
 )
 
 func TestSurfaceAckRefusalsSayWhyAndTheRuleIsUnchanged(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := context.Background()
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -55,6 +56,7 @@ func TestSurfaceAckRefusalsSayWhyAndTheRuleIsUnchanged(t *testing.T) {
 }
 
 func TestSurfaceWriteSaysWhomItAddressedAndTheRoomLabel(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
 	e.level(carol, "", store.LevelAll)
@@ -81,6 +83,7 @@ func TestSurfaceWriteSaysWhomItAddressedAndTheRoomLabel(t *testing.T) {
 }
 
 func TestSurfaceHumanIsThePersonAtThisMachine(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice := e.agent("alice")
 	s := e.send(SendInput{Agent: alice, Text: "look", To: []string{HumanLabel}})
@@ -93,6 +96,7 @@ func TestSurfaceHumanIsThePersonAtThisMachine(t *testing.T) {
 }
 
 func TestSurfaceStatusListsTheAgentsSeenWritingInEachRoom(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := context.Background()
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -115,6 +119,7 @@ func TestSurfaceStatusListsTheAgentsSeenWritingInEachRoom(t *testing.T) {
 }
 
 func TestSurfaceThreadReplyAddresseesAreCappedWithTheParentsAuthorKept(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	lead := e.agent("lead")
 	kick := e.send(SendInput{Agent: lead, Text: "kickoff"})
@@ -140,6 +145,7 @@ func TestSurfaceThreadReplyAddresseesAreCappedWithTheParentsAuthorKept(t *testin
 }
 
 func TestConsoleSkipsWriterHistoryButKeepsTheLocalDirectory(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice := e.agent("alice")
 	e.agent("quiet")

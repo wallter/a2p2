@@ -33,6 +33,11 @@ var migrations = []string{
 const missingStep = `CREATE INDEX IF NOT EXISTS records_missing ON records(created, id, room) WHERE reason = 'missing';`
 
 type Store struct {
+	txHook            atomic.Pointer[func(write bool, began time.Time)]
+	testHook          func(point string) error
+	summaryHook       func(point string)
+	seedAddressedHook func(decoded int)
+
 	db *sql.DB
 
 	registerWindow int
@@ -441,8 +446,8 @@ func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 	if err != nil {
 		return err
 	}
-	if h := txHook; h != nil {
-		defer h(true, time.Now())
+	if h := s.txHook.Load(); h != nil {
+		defer (*h)(true, time.Now())
 	}
 	ts := &txState{s: s, write: true}
 	txStates.Store(tx, ts)
@@ -484,8 +489,6 @@ func endedBy(ctx context.Context, err error) error {
 const rowsClosedText = "sql: Rows are closed"
 
 func isRowsClosed(err error) bool { return err.Error() == rowsClosedText }
-
-var txHook func(write bool, began time.Time)
 
 func ms(t time.Time) int64     { return t.UnixMilli() }
 func fromMS(v int64) time.Time { return time.UnixMilli(v).UTC() }

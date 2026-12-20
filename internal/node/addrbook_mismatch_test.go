@@ -13,6 +13,7 @@ func mismatchBook(addrs ...string) (*AddrBook, string) {
 }
 
 func TestAMismatchIsKeptPerAddressAndAGoodAddressOfTheSamePeerIsNotMarked(t *testing.T) {
+	t.Parallel()
 	b, peer := mismatchBook("203.0.113.7:7423", "198.51.100.2:7423")
 	now := time.Now()
 	b.Mismatch(peer, "203.0.113.7:7423", MismatchForeign, "Example CA", now)
@@ -23,6 +24,7 @@ func TestAMismatchIsKeptPerAddressAndAGoodAddressOfTheSamePeerIsNotMarked(t *tes
 }
 
 func TestAMismatchIsForgottenWhenThatAddressLaterWorks(t *testing.T) {
+	t.Parallel()
 	b, peer := mismatchBook("203.0.113.7:7423", "198.51.100.2:7423")
 	now := time.Now()
 	b.Mismatch(peer, "203.0.113.7:7423", MismatchForeign, "X", now)
@@ -35,6 +37,7 @@ func TestAMismatchIsForgottenWhenThatAddressLaterWorks(t *testing.T) {
 }
 
 func TestAMismatchOfAnAddressAlreadyWorkingFirstIsForgottenToo(t *testing.T) {
+	t.Parallel()
 	b, peer := mismatchBook("203.0.113.7:7423")
 	now := time.Now()
 	b.Worked(peer, "203.0.113.7:7423")
@@ -46,6 +49,7 @@ func TestAMismatchOfAnAddressAlreadyWorkingFirstIsForgottenToo(t *testing.T) {
 }
 
 func TestAMismatchExpiresAfterTheQuietPeriod(t *testing.T) {
+	t.Parallel()
 	b, peer := mismatchBook("203.0.113.7:7423")
 	now := time.Now()
 	b.Mismatch(peer, "203.0.113.7:7423", MismatchForeign, "X", now)
@@ -58,6 +62,7 @@ func TestAMismatchExpiresAfterTheQuietPeriod(t *testing.T) {
 }
 
 func TestAMismatchIsNotKeptForAnAddressOrPeerThatIsNotInTheBook(t *testing.T) {
+	t.Parallel()
 	b, peer := mismatchBook("203.0.113.7:7423")
 	now := time.Now()
 	b.Mismatch(peer, "198.51.100.2:7423", MismatchForeign, "X", now)
@@ -72,6 +77,7 @@ func TestAMismatchIsNotKeptForAnAddressOrPeerThatIsNotInTheBook(t *testing.T) {
 }
 
 func TestAMismatchLeavesWithTheAddressThatIsReplaced(t *testing.T) {
+	t.Parallel()
 	b, peer := mismatchBook("203.0.113.7:7423")
 	now := time.Now()
 	b.Mismatch(peer, "203.0.113.7:7423", MismatchForeign, "X", now)
@@ -83,6 +89,7 @@ func TestAMismatchLeavesWithTheAddressThatIsReplaced(t *testing.T) {
 }
 
 func TestTheMismatchTextEscapesAndCapsTheIssuerAndDoesNotCallItInspected(t *testing.T) {
+	t.Parallel()
 	s := MismatchText(AddrMismatch{Addr: "203.0.113.7:7423", Kind: MismatchForeign,
 		Issuer: "Evil\x1b[2J\u202e" + strings.Repeat("x", 300)}, "far")
 	for _, bad := range []string{"\x1b", "\u202e", strings.Repeat("x", 100)} {
@@ -96,6 +103,7 @@ func TestTheMismatchTextEscapesAndCapsTheIssuerAndDoesNotCallItInspected(t *test
 }
 
 func TestTheTextForAnotherA2p2MachineSaysSoAndDoesNotMentionInspection(t *testing.T) {
+	t.Parallel()
 	s := MismatchText(AddrMismatch{Addr: "203.0.113.7:7423", Kind: MismatchOtherMachine}, "far")
 	for _, want := range []string{"203.0.113.7:7423", "different a2p2 machine than far", "may now belong to someone else", "a2p2 refused it"} {
 		if !strings.Contains(s, want) {
@@ -108,6 +116,7 @@ func TestTheTextForAnotherA2p2MachineSaysSoAndDoesNotMentionInspection(t *testin
 }
 
 func TestTheUnpinnedAdviceDoesNotClaimAPinnedIdentityWasCompared(t *testing.T) {
+	t.Parallel()
 	s := InterceptedAdvice("203.0.113.7:7423", "Example CA", false, false)
 	if strings.Contains(s, "pinned") || !strings.Contains(s, "not an a2p2 machine's own") || !strings.Contains(s, "possible cause") {
 		t.Errorf("%q", s)

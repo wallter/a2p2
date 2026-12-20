@@ -9,6 +9,7 @@ import (
 )
 
 func TestAMachineWhoseJoinWasJustConfirmedCarriesWhenUntilHeardFrom(t *testing.T) {
+	t.Parallel()
 	p := surfacetest.NewAdmittedPair(t)
 	ctx := t.Context()
 	st, err := p.Far.S.Status(ctx)

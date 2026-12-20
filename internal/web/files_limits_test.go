@@ -24,7 +24,6 @@ func (e *env) snapshots(t *testing.T) []string {
 
 func TestADownloadSnapshotLeftByACrashIsGoneAfterAStart(t *testing.T) {
 	e, alice := setupFiles(t)
-	t.Cleanup(func() { fileHook = func(string, string) {} })
 	sys := t.TempDir()
 	t.Setenv("TMPDIR", sys)
 	t.Setenv("TMP", sys)
@@ -33,7 +32,7 @@ func TestADownloadSnapshotLeftByACrashIsGoneAfterAStart(t *testing.T) {
 	msg := e.approve(t, e.sendFile(t, alice, "a.txt", body))
 	e.shown(t)
 	var during []string
-	fileHook = func(stage, _ string) {
+	e.web.fileHook = func(stage, _ string) {
 		if stage == "verified" {
 			during = e.snapshots(t)
 		}

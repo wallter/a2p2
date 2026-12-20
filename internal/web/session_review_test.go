@@ -35,6 +35,7 @@ func runPage(t *testing.T, nodeBin, url, code, room string) pageRun {
 }
 
 func TestAPageDrawsNoHistoryFromAnotherListenerBetweenStates(t *testing.T) {
+	t.Parallel()
 	nodeBin := needNode(t)
 	for _, forged := range []bool{false, true} {
 		e := setup(t)
@@ -98,6 +99,7 @@ func TestALinkTradedByAnotherUserIsRefusedAndStaysGood(t *testing.T) {
 }
 
 func TestALinkCodeOutlivesTheStatusCallsOfABusyMachine(t *testing.T) {
+	t.Parallel()
 	ss := NewSessions()
 	code := ss.Code()
 	for i := 0; i < 500; i++ {

@@ -214,6 +214,7 @@ func certNodeOfWebServer(t *testing.T) error {
 }
 
 func TestNoRouteToAnAttachedSubnetIsAVPNOrFirewallBlock(t *testing.T) {
+	t.Parallel()
 	nets := []netip.Prefix{netip.MustParsePrefix("192.168.1.0/24"), netip.MustParsePrefix("fe80::/64"),
 		netip.MustParsePrefix("0.0.0.0/0")}
 	dial := func(ip string, err error) error {
@@ -247,6 +248,7 @@ func TestNoRouteToAnAttachedSubnetIsAVPNOrFirewallBlock(t *testing.T) {
 }
 
 func TestAnInterfaceAddressWithoutAPlainMaskIsNotAnAttachedSubnet(t *testing.T) {
+	t.Parallel()
 	ip4 := net.ParseIP("192.168.1.10")
 	for _, c := range []struct {
 		name string
@@ -270,6 +272,7 @@ func TestAnInterfaceAddressWithoutAPlainMaskIsNotAnAttachedSubnet(t *testing.T) 
 }
 
 func TestWhatIsAcceptedDidNotChangeAndOnlyAReSignedLeafIsCalledIntercepted(t *testing.T) {
+	t.Parallel()
 	machine := newID(t)
 	id := machine.NodeID()
 	pub := machine.Key.MLDSA().Public()

@@ -10,6 +10,7 @@ import (
 )
 
 func TestUnreadNamesTheWriterOfAReplacementAndMarksIt(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		c    surfacetest.Change
@@ -57,6 +58,7 @@ func TestUnreadNamesTheWriterOfAReplacementAndMarksIt(t *testing.T) {
 }
 
 func TestAQuestionAlertNamesTheEditorWithItsMark(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	p := surfacetest.NewPair(t)
 	local, human := p.Here.Agent(t, "local"), p.Here.S.HumanID()
@@ -81,6 +83,7 @@ func TestAQuestionAlertNamesTheEditorWithItsMark(t *testing.T) {
 }
 
 func TestALocalAgentsReplacementOfThePersonsMessageIsNotAQuestion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	p := surfacetest.NewPair(t)
 	local, human := p.Here.Agent(t, "local"), p.Here.S.HumanID()

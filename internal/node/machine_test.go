@@ -28,7 +28,7 @@ type rig struct {
 
 func newRig(t testing.TB) *rig {
 	seed := sha256.Sum256([]byte("machine test"))
-	r := &rig{t: t, path: filepath.Join(t.TempDir(), "a2p2.db"), key: derive(seed[:]),
+	r := &rig{t: t, path: fixturePath(t), key: derive(seed[:]),
 		now: time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)}
 	r.open()
 	if err := r.st.AddRoom(context.Background(), mRoom, "team", "", r.now); err != nil {
@@ -211,6 +211,7 @@ func wantKinds(t *testing.T, es []Entry, want ...string) {
 }
 
 func TestEveryStartWritesANewStreamLinkedToEveryHeadHeld(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	a := r.send("alice", Draft{})
 	b := r.send("alice", Draft{})
@@ -253,6 +254,7 @@ func TestEveryStartWritesANewStreamLinkedToEveryHeadHeld(t *testing.T) {
 }
 
 func TestReplyGoesToTheParentsAuthorUnlessAddresseesAreNamed(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	root := r.send("alice", Draft{To: r.to("bob")})
 	reply := r.send("bob", Draft{ReplyTo: root})
@@ -278,6 +280,7 @@ func TestReplyGoesToTheParentsAuthorUnlessAddresseesAreNamed(t *testing.T) {
 }
 
 func TestHandledOnlyByAnAddresseeAfterItWasShownTheText(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	direct := r.send("alice", Draft{To: r.to("bob")})
@@ -314,6 +317,7 @@ func TestHandledOnlyByAnAddresseeAfterItWasShownTheText(t *testing.T) {
 }
 
 func TestReplaceAndWithdrawOnlyOfThisMachinesOwnMessages(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	m := r.send("alice", Draft{})
@@ -352,6 +356,7 @@ func TestReplaceAndWithdrawOnlyOfThisMachinesOwnMessages(t *testing.T) {
 }
 
 func TestNoticesGoOnlyToAgentsWhoSawTheOriginal(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	m := r.send("alice", Draft{Text: "v0"})
@@ -378,6 +383,7 @@ func TestNoticesGoOnlyToAgentsWhoSawTheOriginal(t *testing.T) {
 }
 
 func TestTextThatExpiredBeforeItWasShownIsAnExpiredNoticeEvenAfterTheClockGoesBack(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	m := r.send("alice", Draft{})
 	r.now = r.now.Add(store.Retention)
@@ -413,6 +419,7 @@ func TestTextThatExpiredBeforeItWasShownIsAnExpiredNoticeEvenAfterTheClockGoesBa
 }
 
 func TestPruningPreservesReadMarksAndNeverReopensReadMail(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	m := r.send("alice", Draft{Text: "read before expiry"})
 	es := r.inbox("bob")
@@ -451,6 +458,7 @@ func TestPruningPreservesReadMarksAndNeverReopensReadMail(t *testing.T) {
 }
 
 func TestCrashBetweenShowAndSeenShowsTheEntriesAgain(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	r.send("alice", Draft{Text: "one"})
 	r.send("alice", Draft{Text: "two"})
@@ -466,6 +474,7 @@ func TestCrashBetweenShowAndSeenShowsTheEntriesAgain(t *testing.T) {
 }
 
 func TestSeenOfAVersionNoLongerShownIsRefusedAndTheRestApplied(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	m := r.send("alice", Draft{Text: "v0"})
 	n := r.send("alice", Draft{Text: "other"})
@@ -482,6 +491,7 @@ func TestSeenOfAVersionNoLongerShownIsRefusedAndTheRestApplied(t *testing.T) {
 }
 
 func TestSeenRefusesEntriesInboxWouldNotShowAndHandledStaysTiedToShownText(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	m := r.send("alice", Draft{To: r.to("bob")})
@@ -515,6 +525,7 @@ func TestSeenRefusesEntriesInboxWouldNotShowAndHandledStaysTiedToShownText(t *te
 }
 
 func TestConfirmationOfAnEntryLostToARestoreIsRefused(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	m := r.send("alice", Draft{Text: "v0", To: r.to("bob")})
@@ -539,6 +550,7 @@ func TestConfirmationOfAnEntryLostToARestoreIsRefused(t *testing.T) {
 }
 
 func TestReplaceWrittenAfterTheWinningReplacementExpiredTakesTheNextVersion(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	m := r.send("alice", Draft{Text: "v0", To: r.to("bob")})
@@ -564,6 +576,7 @@ func TestReplaceWrittenAfterTheWinningReplacementExpiredTakesTheNextVersion(t *t
 }
 
 func TestTwoWritersOverOneDatabaseNeverShareAVersion(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	m := r.send("alice", Draft{})
@@ -598,6 +611,7 @@ func TestTwoWritersOverOneDatabaseNeverShareAVersion(t *testing.T) {
 }
 
 func TestInboxRunsWhileAnotherWriterHoldsTheLock(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	r.send("alice", Draft{})
 	db, err := sql.Open("sqlite", store.FileURI(r.path)+"?_pragma=busy_timeout(100)")
@@ -621,6 +635,7 @@ func TestInboxRunsWhileAnotherWriterHoldsTheLock(t *testing.T) {
 }
 
 func TestAgentRegisteredLaterSeesOnlyWhatComesAfter(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	r.send("alice", Draft{Text: "before"})
@@ -636,6 +651,7 @@ func TestAgentRegisteredLaterSeesOnlyWhatComesAfter(t *testing.T) {
 }
 
 func TestInvalidHandledReportDoesNotHideTheMessage(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	m := r.send("alice", Draft{Text: "for all"})
 	bad := r.putOwn(core.RecordFields{Epoch: "00000000000000b1", Kind: core.KindHandled, Agent: "carol", Ref: m})
@@ -658,6 +674,7 @@ func TestInvalidHandledReportDoesNotHideTheMessage(t *testing.T) {
 }
 
 func TestThreadAndBranchFollowOnlyValidRepliesAndWaitLikeInbox(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	root := r.send("alice", Draft{Text: "root"})
@@ -708,6 +725,7 @@ func TestThreadAndBranchFollowOnlyValidRepliesAndWaitLikeInbox(t *testing.T) {
 }
 
 func TestThreadAndBranchViewsMarkNothing(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	root := r.send("alice", Draft{Text: "root"})
@@ -742,6 +760,7 @@ func TestThreadAndBranchViewsMarkNothing(t *testing.T) {
 }
 
 func TestRefusedWriteLeavesNoGapInTheStream(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	a := r.send("alice", Draft{})

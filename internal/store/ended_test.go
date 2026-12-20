@@ -9,6 +9,7 @@ import (
 )
 
 func TestATransactionEndedByItsCallerReportsTheCancellation(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	defer s.Close()
 

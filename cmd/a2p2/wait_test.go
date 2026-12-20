@@ -928,6 +928,7 @@ func TestSignalGroupsOnlyWhilePriorMailRemains(t *testing.T) {
 }
 
 func TestWaitStartupPreservesRefusalsAndClassifiesOutages(t *testing.T) {
+	t.Parallel()
 	for _, err := range []error{errNoTerminal, errUsage, &localapi.Error{User: true, Msg: "refused"}} {
 		if got := startupError(err); got != err {
 			t.Errorf("startup changed %v into %v", err, got)
@@ -941,6 +942,7 @@ func TestWaitStartupPreservesRefusalsAndClassifiesOutages(t *testing.T) {
 }
 
 func TestWaitPreviewTruncatesOnlyBeyondRuneLimit(t *testing.T) {
+	t.Parallel()
 	line := strings.Repeat("界", waitFirstLine)
 	if got := waitLine("  " + line + "\nnext"); got != line {
 		t.Errorf("exact limit: %q", got)

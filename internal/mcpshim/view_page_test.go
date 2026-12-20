@@ -12,6 +12,7 @@ import (
 )
 
 func TestViewBudgetPagesWholeMessagesInBothDirections(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"recent", "skipped", "thread"} {
 		t.Run(mode, func(t *testing.T) {
 			c := startDaemon(t)
@@ -130,6 +131,7 @@ func TestViewBudgetKeepsUnreadAndRefusesAnOversizeMessage(t *testing.T) {
 }
 
 func TestOlderDaemonCannotSilentlyIgnoreViewBudget(t *testing.T) {
+	t.Parallel()
 	_, home := startDaemonHome(t)
 
 	c := proxy(t, daemon.SockPath(home), func(path string, body []byte) []byte {
@@ -153,6 +155,7 @@ func TestOlderDaemonCannotSilentlyIgnoreViewBudget(t *testing.T) {
 }
 
 func TestEmptyViewAndRefusedPeekKeepLabelAvailable(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a := connectUnpinned(t, c, "agy", "/work/empty")
 	aid := agentID(t, a)
@@ -172,6 +175,7 @@ func TestEmptyViewAndRefusedPeekKeepLabelAvailable(t *testing.T) {
 }
 
 func TestRecentCountAndByteBoundaries(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
 	agentID(t, a)

@@ -14,6 +14,7 @@ import (
 )
 
 func TestTheNewestRecordsAreReadBySeekingOnTheRowid(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	plan := queryPlan(t, s, sqlNewestMessages)
 	var seek bool
@@ -29,6 +30,7 @@ func TestTheNewestRecordsAreReadBySeekingOnTheRowid(t *testing.T) {
 }
 
 func TestEachStreamsCursorStartsJustBeforeItsOwnFirstBrief(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	self := nodeOf(testKey("self"))
@@ -82,6 +84,7 @@ func bulkStream(t *testing.T, s *Store, tmpl, brief string, from, to, at int64) 
 }
 
 func TestRegisteringReadsOnlyTheNewestRecordsWhateverTheHistory(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	self := nodeOf(testKey("self"))
@@ -115,8 +118,8 @@ func TestRegisteringReadsOnlyTheNewestRecordsWhateverTheHistory(t *testing.T) {
 	}
 	before := agentSnapshot(t, s, "carol")
 	var decoded []int
-	seedAddressedHook = func(n int) { decoded = append(decoded, n) }
-	defer func() { seedAddressedHook = nil }()
+	s.seedAddressedHook = func(n int) { decoded = append(decoded, n) }
+	defer func() { s.seedAddressedHook = nil }()
 	for _, agent := range []string{"dave", "erin"} {
 		at := time.Now()
 		if _, err := s.Register(ctx, self, agent, t0); err != nil {

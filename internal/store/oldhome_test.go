@@ -50,6 +50,7 @@ func tables(t *testing.T, s *Store) []string {
 }
 
 func TestADatabaseFromBeforeVersion3IsRefusedAndLeftAsItWas(t *testing.T) {
+	t.Parallel()
 	v04 := func(t *testing.T) string {
 		path := filepath.Join(t.TempDir(), "a2p2.db")
 		s, err := Open(path)
@@ -93,6 +94,7 @@ func TestADatabaseFromBeforeVersion3IsRefusedAndLeftAsItWas(t *testing.T) {
 }
 
 func TestALegacyDatabaseWhoseVersionIsOnlyInItsWALIsRefusedUnchanged(t *testing.T) {
+	t.Parallel()
 
 	for _, c := range []struct {
 		name    string

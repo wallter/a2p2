@@ -89,6 +89,7 @@ func TestJoinOverTLSBetweenTwoMachines(t *testing.T) {
 }
 
 func TestJoinOverTLSToTheWrongKeySendsNothing(t *testing.T) {
+	t.Parallel()
 	ida, idb, idm := newID(t), newID(t), newID(t)
 	a, b := machine(t, ida), machine(t, idb)
 	h := &joinH{js: node.NewJoinServer(machine(t, idm))}
@@ -111,6 +112,7 @@ func TestJoinOverTLSToTheWrongKeySendsNothing(t *testing.T) {
 }
 
 func TestJoinRouteRefusesOversizeBodies(t *testing.T) {
+	t.Parallel()
 	id := newID(t)
 	h := &joinH{js: node.NewJoinServer(machine(t, id))}
 	addr := serve(t, id, h, nil)
@@ -128,6 +130,7 @@ func TestJoinRouteRefusesOversizeBodies(t *testing.T) {
 }
 
 func TestJoinRouteLimitsEachSourceAddressBeforeReadingTheBody(t *testing.T) {
+	t.Parallel()
 	id := newID(t)
 	h := &joinH{js: node.NewJoinServer(machine(t, id))}
 	addr := serve(t, id, h, nil)
@@ -148,6 +151,7 @@ func TestJoinRouteLimitsEachSourceAddressBeforeReadingTheBody(t *testing.T) {
 }
 
 func TestLimiterRefusesNewKeysRatherThanEvictingLiveOnes(t *testing.T) {
+	t.Parallel()
 	l := newLimiter()
 	now := time.Now()
 	l.now = func() time.Time { return now }

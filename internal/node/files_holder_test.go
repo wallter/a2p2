@@ -11,6 +11,7 @@ import (
 )
 
 func TestHolderDelayCapsTheOriginalDownloadAndTheNextOneTogether(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		b, room, shas, _ := slowFile(t, "later")
 		peer, msg := b.authorOf(t), b.msgOf(t, room, shas[0])
@@ -41,6 +42,7 @@ func TestHolderDelayCapsTheOriginalDownloadAndTheNextOneTogether(t *testing.T) {
 }
 
 func TestBusyHereTakesPriorityOverASkippedHolderAndAFailure(t *testing.T) {
+	t.Parallel()
 	b, room, shas, _ := slowFile(t, "order")
 	peer, msg := b.authorOf(t), b.msgOf(t, room, shas[0])
 	b.f.t = &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*FileReply, error) {

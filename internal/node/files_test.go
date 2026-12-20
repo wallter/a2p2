@@ -62,6 +62,7 @@ func heldFor(t *testing.T, n *fnode, room, sha, msg string) string {
 }
 
 func TestAFileIsSentOnlyAfterAPersonApprovesTheBytesStagedWhenTheAgentAsked(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -98,6 +99,7 @@ func TestAFileIsSentOnlyAfterAPersonApprovesTheBytesStagedWhenTheAgentAsked(t *t
 }
 
 func TestASendWithFilesIsApprovedOnlyWithTheTermsShown(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -128,6 +130,7 @@ func TestASendWithFilesIsApprovedOnlyWithTheTermsShown(t *testing.T) {
 }
 
 func TestADeclinedSendWritesNothingAndRemovesItsStaging(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -148,6 +151,7 @@ func TestADeclinedSendWritesNothingAndRemovesItsStaging(t *testing.T) {
 }
 
 func TestAReaderGetsTheListAtOnceAndTheBytesOnlyWhenItsAgentAsks(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -187,6 +191,7 @@ func TestAReaderGetsTheListAtOnceAndTheBytesOnlyWhenItsAgentAsks(t *testing.T) {
 }
 
 func TestAnAgentMayNotFetchAFileItWasNotShown(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -199,6 +204,7 @@ func TestAnAgentMayNotFetchAFileItWasNotShown(t *testing.T) {
 }
 
 func TestWithdrawDeletesAFileItsListAndAnyPartOrCopyOnEveryMachineThatLearnsOfIt(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -232,6 +238,7 @@ func TestWithdrawDeletesAFileItsListAndAnyPartOrCopyOnEveryMachineThatLearnsOfIt
 }
 
 func TestAReaderThatListensGetsAFileFromAnOutboundOnlyAuthorByUpload(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	a.net.noInbound[a.id] = true
@@ -262,6 +269,7 @@ func TestAReaderThatListensGetsAFileFromAnOutboundOnlyAuthorByUpload(t *testing.
 }
 
 func TestInARoomWithOneListenerAFileFromAnOutboundOnlyAuthorReachesAnOutboundOnlyReader(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
 	a.net.noInbound[a.id] = true
@@ -287,6 +295,7 @@ func TestInARoomWithOneListenerAFileFromAnOutboundOnlyAuthorReachesAnOutboundOnl
 }
 
 func TestWithCarryOffTheListenerAnswersNotHeldAndTheFileStaysUnavailable(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
 	a.net.noInbound[a.id] = true
@@ -313,6 +322,7 @@ func TestWithCarryOffTheListenerAnswersNotHeldAndTheFileStaysUnavailable(t *test
 }
 
 func TestAnUploadNobodyAskedForIsRefused(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -330,6 +340,7 @@ func TestAnUploadNobodyAskedForIsRefused(t *testing.T) {
 }
 
 func TestAnUploadFromAMachineThatIsNotTheAuthorIsRefused(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
 	a.net.noInbound[a.id] = true
@@ -356,6 +367,7 @@ func TestAnUploadFromAMachineThatIsNotTheAuthorIsRefused(t *testing.T) {
 }
 
 func TestAWantGoesOnlyToTheMessagesAuthorNeverToAnotherHolder(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
 	a.net.noInbound[a.id] = true
@@ -382,6 +394,7 @@ func TestAWantGoesOnlyToTheMessagesAuthorNeverToAnotherHolder(t *testing.T) {
 }
 
 func TestEveryNotHeldAnswerIsTheSameBytes(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
 	room := fileRoom(t, a, b, c)
@@ -419,6 +432,7 @@ func (f *Files) carryOffFor(ctx context.Context, room string, srv *Files) error 
 }
 
 func TestARevocationStopsATransferInProgress(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -444,6 +458,7 @@ func TestARevocationStopsATransferInProgress(t *testing.T) {
 }
 
 func TestFileTransfersAreLimitedPerPeerAndInAll(t *testing.T) {
+	t.Parallel()
 	tr := newTransfers(core.FileTransfers)
 	r1, err := tr.take("p0", dirOut)
 	if err != nil {
@@ -503,6 +518,7 @@ func (b *blockingReader) Close() error {
 }
 
 func TestASlowTransferIsCut(t *testing.T) {
+	t.Parallel()
 
 	br := &blockingReader{data: []byte("ab"), done: make(chan struct{})}
 	rr := LimitRate(br, RateLimits{Total: time.Hour, Window: 20 * time.Millisecond, MinRate: 1 << 20})
@@ -529,6 +545,7 @@ func TestASlowTransferIsCut(t *testing.T) {
 }
 
 func TestAnOffsetPastTheSizeIsRefusedBeforeArithmetic(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -544,6 +561,7 @@ func TestAnOffsetPastTheSizeIsRefusedBeforeArithmetic(t *testing.T) {
 }
 
 func TestPullsAreAnsweredWhileFilesTransfer(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -572,6 +590,7 @@ func TestPullsAreAnsweredWhileFilesTransfer(t *testing.T) {
 }
 
 func TestAManifestThatDoesNotArriveIsUnavailableAfterBoundedTries(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -597,6 +616,7 @@ func TestAManifestThatDoesNotArriveIsUnavailableAfterBoundedTries(t *testing.T) 
 }
 
 func TestAnUnavailableFileListArrivesOnceItsAuthorIsBack(t *testing.T) {
+	t.Parallel()
 	for _, outbound := range []bool{false, true} {
 		ns := filesNet(t, "a", "b")
 		a, b := ns[0], ns[1]
@@ -631,6 +651,7 @@ func TestAnUnavailableFileListArrivesOnceItsAuthorIsBack(t *testing.T) {
 }
 
 func TestAManifestThatMatchesItsHashButIsInvalidIsInvalidForGoodAndNothingIsFetched(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -685,6 +706,7 @@ func (n *fnode) sendWithManifest(room, agent, text, msha string, man []byte) str
 }
 
 func TestAFileExpiresWithItsTextByEachHoldersClock(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -704,6 +726,7 @@ func TestAFileExpiresWithItsTextByEachHoldersClock(t *testing.T) {
 }
 
 func TestARemovedMachineIsNotServedAFile(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -718,6 +741,7 @@ func TestARemovedMachineIsNotServedAFile(t *testing.T) {
 }
 
 func TestANewcomerWithoutHistoryGetsNeitherTheListNorTheBytesOfAnEarlierFile(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
 	room := fileRoom(t, a, b)
@@ -742,6 +766,7 @@ func (n *fnode) manifestOf(room, msg string) string {
 }
 
 func TestAReplacementListsOnlyTheFilesItsWriterListsAgain(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -762,6 +787,7 @@ func TestAReplacementListsOnlyTheFilesItsWriterListsAgain(t *testing.T) {
 }
 
 func TestKeepingAFileFailsIfTheReplacedVersionChangesBeforeApproval(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -782,6 +808,7 @@ func TestKeepingAFileFailsIfTheReplacedVersionChangesBeforeApproval(t *testing.T
 }
 
 func TestAnAgentShownAMessageBeforeItsFileListArrivedMayFetchOnceItIsHeld(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)

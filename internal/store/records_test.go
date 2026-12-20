@@ -174,6 +174,7 @@ func snapshot(t *testing.T, s *Store, agent string) dump {
 }
 
 func TestRecordIsStoredOnlyAtTheNextPositionOfItsStream(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	a := testKey("a")
 	m1 := mk(t, a, core.RecordFields{Text: "one"})
@@ -202,6 +203,7 @@ func TestRecordIsStoredOnlyAtTheNextPositionOfItsStream(t *testing.T) {
 }
 
 func TestFirstRecordOfAStreamIsStoredOnlyWhenItsLinksAreHeld(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	a := testKey("a")
 	m1 := mk(t, a, core.RecordFields{})
@@ -217,6 +219,7 @@ func TestFirstRecordOfAStreamIsStoredOnlyWhenItsLinksAreHeld(t *testing.T) {
 }
 
 func TestHeaderWithoutTextIsMissingAndRepairedOnlyWhenPermitted(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	a := testKey("a")
 	m1 := mk(t, a, core.RecordFields{Text: "secret"})
@@ -246,6 +249,7 @@ func TestHeaderWithoutTextIsMissingAndRepairedOnlyWhenPermitted(t *testing.T) {
 }
 
 func TestWithdrawDropsTheTextOfTheMessageAndOfItsReplacements(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	a, b := testKey("a"), testKey("b")
 	m := mk(t, a, core.RecordFields{Text: "v0"})
@@ -270,6 +274,7 @@ func TestWithdrawDropsTheTextOfTheMessageAndOfItsReplacements(t *testing.T) {
 }
 
 func TestWithdrawStoredBeforeItsMessageDropsTheTextOnArrival(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	a := testKey("a")
 	m := mk(t, a, core.RecordFields{Epoch: "00000000000000e1", Text: "gone"})
@@ -286,6 +291,7 @@ func TestWithdrawStoredBeforeItsMessageDropsTheTextOnArrival(t *testing.T) {
 }
 
 func TestExpiredTextStaysExpiredWhenTheClockGoesBackOrTextIsOfferedAgain(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	a := testKey("a")
 	m := mk(t, a, core.RecordFields{Text: "old"})
@@ -320,6 +326,7 @@ func TestExpiredTextStaysExpiredWhenTheClockGoesBackOrTextIsOfferedAgain(t *test
 }
 
 func TestRecordDatedMoreThanADayAheadIsNotStoredYet(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	m := mk(t, testKey("a"), core.RecordFields{Created: t0.Add(futureSlack + time.Millisecond)})
 	wantOutcome(t, put(t, s, m, t0), OutcomeFuture)
@@ -327,6 +334,7 @@ func TestRecordDatedMoreThanADayAheadIsNotStoredYet(t *testing.T) {
 }
 
 func TestRecordOfAnUnknownRoomIsRefused(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	m := mk(t, testKey("a"), core.RecordFields{Room: "r_ffffffffffffffffffffffffffffffff"})
 	if _, err := s.PutRecord(context.Background(), m, PutOpts{Now: t0, MayRead: true}); !errors.Is(err, ErrNotFound) {
@@ -335,6 +343,7 @@ func TestRecordOfAnUnknownRoomIsRefused(t *testing.T) {
 }
 
 func TestReferencesResolveWhenTheirTargetArrives(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	a, b := testKey("a"), testKey("b")
 	bob := core.Addressee{Node: nodeOf(b), Agent: "bob"}
@@ -367,6 +376,7 @@ func TestReferencesResolveWhenTheirTargetArrives(t *testing.T) {
 }
 
 func TestReadersReturnRecordsByStreamRefParentAndThread(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	a := testKey("a")
 	m := mk(t, a, core.RecordFields{})
@@ -427,6 +437,7 @@ func TestReadersReturnRecordsByStreamRefParentAndThread(t *testing.T) {
 }
 
 func TestSeenAppliesItsPlansReadsHeadsAndCursors(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	err := s.Seen(ctx, "bob", testRoom, func(rd *Reader) (SeenPlan, error) {
@@ -468,6 +479,7 @@ func TestSeenAppliesItsPlansReadsHeadsAndCursors(t *testing.T) {
 }
 
 func TestFailureBetweenStatementsLeavesNoHalfAppliedWrite(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	a := testKey("a")
@@ -478,14 +490,14 @@ func TestFailureBetweenStatementsLeavesNoHalfAppliedWrite(t *testing.T) {
 	boom := errors.New("injected failure")
 
 	for _, point := range []string{"put:inserted", "put:stream", "put:withdrawn"} {
-		testHook = func(p string) error {
+		s.testHook = func(p string) error {
 			if p == point {
 				return boom
 			}
 			return nil
 		}
 		_, err := s.PutRecord(ctx, w, PutOpts{Now: t0, MayRead: true})
-		testHook = nil
+		s.testHook = nil
 		if !errors.Is(err, boom) {
 			t.Fatalf("%s: err %v", point, err)
 		}
@@ -498,14 +510,14 @@ func TestFailureBetweenStatementsLeavesNoHalfAppliedWrite(t *testing.T) {
 			Cursors: []Cursor{{"A", "e", 0, 1, 0}}}, nil
 	}
 	for _, point := range []string{"seen:reads", "seen:heads"} {
-		testHook = func(p string) error {
+		s.testHook = func(p string) error {
 			if p == point {
 				return boom
 			}
 			return nil
 		}
 		err := s.Seen(ctx, "bob", testRoom, plan)
-		testHook = nil
+		s.testHook = nil
 		if !errors.Is(err, boom) {
 			t.Fatalf("%s: err %v", point, err)
 		}
@@ -530,6 +542,7 @@ func TestFailureBetweenStatementsLeavesNoHalfAppliedWrite(t *testing.T) {
 }
 
 func TestReopeningTheDatabaseGivesTheSameAnswers(t *testing.T) {
+	t.Parallel()
 	s, path := openTest(t)
 	ctx := context.Background()
 	a := testKey("a")
@@ -566,6 +579,7 @@ func TestReopeningTheDatabaseGivesTheSameAnswers(t *testing.T) {
 }
 
 func TestOnlyAVerifiedRecordCanBeStored(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	good := mk(t, testKey("a"), core.RecordFields{})
@@ -593,6 +607,7 @@ func TestOnlyAVerifiedRecordCanBeStored(t *testing.T) {
 }
 
 func TestWriteStoresWhatItsBuildStepReturnsOrNothing(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	a := testKey("a")
@@ -622,6 +637,7 @@ func TestWriteStoresWhatItsBuildStepReturnsOrNothing(t *testing.T) {
 }
 
 func TestForkEvidenceIsKeptUpToTheLimitPerPosition(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	a := testKey("a")
@@ -657,6 +673,7 @@ func TestForkEvidenceIsKeptUpToTheLimitPerPosition(t *testing.T) {
 }
 
 func TestStreamKnownBeforeItsFirstRecordIsListedAndThenFilled(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	a := testKey("a")
@@ -685,6 +702,7 @@ func TestStreamKnownBeforeItsFirstRecordIsListedAndThenFilled(t *testing.T) {
 }
 
 func TestReferenceToARecordOfTheWrongKindBecomesBadWhenItArrives(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	a := testKey("a")
 	m := mk(t, a, core.RecordFields{Epoch: "00000000000000e1", Text: "v0"})
@@ -702,6 +720,7 @@ func TestReferenceToARecordOfTheWrongKindBecomesBadWhenItArrives(t *testing.T) {
 }
 
 func TestExpiryAndConfirmationLookupsUseIndexesAndViewsDoNotWrite(t *testing.T) {
+	t.Parallel()
 	s, path := openTest(t)
 	ctx := context.Background()
 	plan := func(q string, want string) {
@@ -752,6 +771,7 @@ func TestExpiryAndConfirmationLookupsUseIndexesAndViewsDoNotWrite(t *testing.T) 
 }
 
 func TestRegisteringAnAgentStartsItsCursorsAtTheCurrentEnd(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	a := testKey("a")
@@ -782,6 +802,7 @@ func TestRegisteringAnAgentStartsItsCursorsAtTheCurrentEnd(t *testing.T) {
 }
 
 func TestRegisteringStartsACursorJustBeforeTheFirstMessageAddressedToTheAgent(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	self, other := nodeOf(testKey("self")), nodeOf(testKey("other"))
@@ -819,6 +840,7 @@ func TestRegisteringStartsACursorJustBeforeTheFirstMessageAddressedToTheAgent(t 
 }
 
 func TestForkPositionsCountsPositionsNotRecordsAndOnlyOfTheRoom(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	a := testKey("a")
@@ -858,6 +880,7 @@ func TestForkPositionsCountsPositionsNotRecordsAndOnlyOfTheRoom(t *testing.T) {
 }
 
 func TestMissingBetweenPagesByDateThenIDWithinTheWindow(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	end := t0.Add(time.Hour)
 	add := func(name string, at time.Time) MissingRecord {
@@ -888,6 +911,7 @@ func TestMissingBetweenPagesByDateThenIDWithinTheWindow(t *testing.T) {
 }
 
 func TestPlainUnreadExcludesBothKindsOfReceipt(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	if err := s.Seen(ctx, "bob", testRoom, func(*Reader) (SeenPlan, error) {
@@ -914,6 +938,7 @@ func TestPlainUnreadExcludesBothKindsOfReceipt(t *testing.T) {
 }
 
 func TestBatchRecordsOwnTheirBytesAfterScan(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	k := testKey("batch")
 	var want []*core.VerifiedRecord
@@ -951,6 +976,7 @@ func TestBatchRecordsOwnTheirBytesAfterScan(t *testing.T) {
 }
 
 func TestRecentConflictsBoundedWithinRoom(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	k := testKey("a")
@@ -987,6 +1013,7 @@ func TestRecentConflictsBoundedWithinRoom(t *testing.T) {
 }
 
 func TestReadStreamDropsPartialBatchOnDecodeError(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	k := testKey("batch")
 	first := mk(t, k, core.RecordFields{Text: "first"})
@@ -1007,6 +1034,7 @@ func TestReadStreamDropsPartialBatchOnDecodeError(t *testing.T) {
 }
 
 func TestCaughtUpRequiresEveryPositionAndVisibleAuthor(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	exec := func(q string) {
 		t.Helper()

@@ -9,6 +9,7 @@ import (
 )
 
 func TestCLIInboxShowsShortIDsAndTheStartOfTheMessageAReplyAnswers(t *testing.T) {
+	t.Parallel()
 	id, parent := strings.Repeat("ab", 32), strings.Repeat("cd", 32)
 	e := localapi.Entry{Kind: "message", ID: id, From: "lead@1a2b3c4d", Parent: parent, ParentState: "here",
 		ParentLine: "QUESTION: which clock\u202e?", Created: "2026-12-07T10:00:00Z", Text: "Scheduler clock."}

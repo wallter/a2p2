@@ -8,6 +8,7 @@ import (
 )
 
 func TestAllowNetworkingGoesBackToOffWhenUnused(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	netOf := func(a *allowSide) string {
 		n, err := LoadNetwork(ctx, a.st)
@@ -56,6 +57,7 @@ func TestAllowNetworkingGoesBackToOffWhenUnused(t *testing.T) {
 }
 
 func TestAllowNetworkingStaysWhileAnotherPermissionIsOpen(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, used := range []bool{true, false} {
 		clock, _, a, b, room := allowPair(t)
@@ -84,6 +86,7 @@ func TestAllowNetworkingStaysWhileAnotherPermissionIsOpen(t *testing.T) {
 }
 
 func TestAllowNetUsesThePermissionForTheAddressAskedFor(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, _, a, _, room := allowPair(t)
 	room2 := a.create("ops")

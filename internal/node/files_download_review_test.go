@@ -59,6 +59,7 @@ func (n *fnode) wants(t *testing.T, room string) []store.FileWant {
 }
 
 func TestAnAuthorThatOnlyDialsOutIsAskedThoughTheFetchReturnedBeforeTheOthersAnswered(t *testing.T) {
+	t.Parallel()
 	_, b, c, room, sha := outboundAuthor(t)
 	open := make(chan struct{})
 	b.f.t = &scriptLink{FileTransport: b.f.t, answer: func(ctx context.Context, peer string) (*FileReply, error) {
@@ -89,6 +90,7 @@ func TestAnAuthorThatOnlyDialsOutIsAskedThoughTheFetchReturnedBeforeTheOthersAns
 }
 
 func TestAListIsWantedFromAnAuthorThatOnlyDialsOutWhileAnotherFileMoves(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
 	room := fileRoom(t, a, b, c)
@@ -116,6 +118,7 @@ func TestAListIsWantedFromAnAuthorThatOnlyDialsOutWhileAnotherFileMoves(t *testi
 }
 
 func TestABusyCandidateIsNotHiddenByTheFailureOfALaterOne(t *testing.T) {
+	t.Parallel()
 	_, b, c, room, sha := outboundAuthor(t)
 	release, err := b.f.tr.take("first", dirIn)
 	if err != nil {
@@ -153,6 +156,7 @@ func (n *fnode) msgOf(t *testing.T, room, sha string) string {
 }
 
 func TestABusyHolderIsNotAskedBeforeTheDelayItAskedFor(t *testing.T) {
+	t.Parallel()
 	b, room, shas, _ := slowFile(t, "later")
 	l := &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*FileReply, error) {
 		return &FileReply{Status: 503, RetryAfter: time.Hour}, nil
@@ -168,6 +172,7 @@ func TestABusyHolderIsNotAskedBeforeTheDelayItAskedFor(t *testing.T) {
 }
 
 func TestAHolderThatStaysBusyIsGivenUpAfterBusyTries(t *testing.T) {
+	t.Parallel()
 	b, room, shas, _ := slowFile(t, "never")
 	l := &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*FileReply, error) {
 		return &FileReply{Status: 429}, nil
@@ -180,6 +185,7 @@ func TestAHolderThatStaysBusyIsGivenUpAfterBusyTries(t *testing.T) {
 }
 
 func TestADownloadEndsAtItsLifetimeAndFreesItsPlace(t *testing.T) {
+	t.Parallel()
 	b, room, shas, g := slowFile(t, "held for ever")
 	b.f.life = 200 * time.Millisecond
 	if _, err := b.f.Fetch(context.Background(), FetchOpts{Agent: "agent-b", Room: room, SHA384: shas[0]}); err != nil {
@@ -203,6 +209,7 @@ func TestADownloadEndsAtItsLifetimeAndFreesItsPlace(t *testing.T) {
 }
 
 func TestAStoreFailureDuringADownloadIsNotCalledUnavailable(t *testing.T) {
+	t.Parallel()
 	if err := error(localError{context.DeadlineExceeded}); !isLocal(err) || !errors.Is(err, context.DeadlineExceeded) || isLocal(errHolderBusy) {
 		t.Fatal("local errors are not told apart")
 	}
@@ -223,6 +230,7 @@ func TestAStoreFailureDuringADownloadIsNotCalledUnavailable(t *testing.T) {
 }
 
 func TestAFetchWithoutATransportDialsNobodyAndQueuesAWant(t *testing.T) {
+	t.Parallel()
 	b, room, shas, g := slowFile(t, "networking is off")
 	b.f.t = nil
 	r, err := b.fetch(room, "agent-b", shas[0])
@@ -232,6 +240,7 @@ func TestAFetchWithoutATransportDialsNobodyAndQueuesAWant(t *testing.T) {
 }
 
 func TestAHolderThatAsksForALongPausePartWayEndsTheTransfer(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		after time.Duration
 		want  string
@@ -280,6 +289,7 @@ func (l *offsetLink) GetFile(ctx context.Context, peer string, q FileGet) (*File
 }
 
 func TestATickDoesNotAskAHolderBeforeTheDelayItAskedFor(t *testing.T) {
+	t.Parallel()
 	b, room, shas, _ := slowFile(t, "wanted")
 	l := &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*FileReply, error) {
 		return &FileReply{Status: 503, RetryAfter: time.Hour}, nil
@@ -298,6 +308,7 @@ func TestATickDoesNotAskAHolderBeforeTheDelayItAskedFor(t *testing.T) {
 }
 
 func TestADiskFailureWhileBytesArriveIsNotCalledUnavailable(t *testing.T) {
+	t.Parallel()
 	b, room, shas, g := slowFile(t, "no room on the disk")
 	close(g.open)
 	blocked := b.m.st.CopyPath("blobs/" + room + "/part")
@@ -321,6 +332,7 @@ func TestADiskFailureWhileBytesArriveIsNotCalledUnavailable(t *testing.T) {
 }
 
 func TestAFetchWithNetworkingOffQueuesAWantThoughAMemberSaidNotYet(t *testing.T) {
+	t.Parallel()
 	b, room, shas, _ := slowFile(t, "not yet")
 	msg := b.msgOf(t, room, shas[0])
 	if err := b.m.st.NoteFileObs(context.Background(), room, msg, shas[0], b.authorOf(t), store.AnswerNotYet, b.m.now()); err != nil {
@@ -334,19 +346,20 @@ func TestAFetchWithNetworkingOffQueuesAWantThoughAMemberSaidNotYet(t *testing.T)
 }
 
 func TestADelayAskedOfOneDownloadHoldsForTheNextOneAlreadyUnderWay(t *testing.T) {
+	t.Parallel()
 	b, room, shas, _ := slowFile(t, "one delay")
 	l := &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*FileReply, error) {
 		return &FileReply{Status: 503}, nil
 	}}
 	b.f.t = l
 	author := b.authorOf(t)
-	testHook = func(p string) error {
+	b.m.testHook = func(p string) error {
 		if p == "files:take" {
 			b.f.delay(author, 1000*time.Hour)
 		}
 		return nil
 	}
-	defer func() { testHook = nil }()
+	defer func() { b.m.testHook = nil }()
 	_, err := b.f.getFrom(context.Background(), room, b.msgOf(t, room, shas[0]), shas[0], author)
 	if l.gets.Load() != 0 || !unasked(err) {
 		t.Fatalf("asked %d times: %v", l.gets.Load(), err)
@@ -364,6 +377,7 @@ func TestADelayAskedOfOneDownloadHoldsForTheNextOneAlreadyUnderWay(t *testing.T)
 }
 
 func TestAFailureAfterAHolderThatWasNotAskedIsNotTheAnswer(t *testing.T) {
+	t.Parallel()
 	b, room, shas, _ := slowFile(t, "order")
 	author, msg := b.authorOf(t), b.msgOf(t, room, shas[0])
 	other := strings.Repeat("ab", len(author)/2)
@@ -379,6 +393,7 @@ func TestAFailureAfterAHolderThatWasNotAskedIsNotTheAnswer(t *testing.T) {
 }
 
 func TestAFailedWriteIsToldFromAFailedRead(t *testing.T) {
+	t.Parallel()
 	failing, w := io.Pipe()
 	failing.CloseWithError(errors.New("disk full"))
 	if _, err := io.Copy(localWriter{w}, strings.NewReader("bytes")); !isLocal(err) {
@@ -390,6 +405,7 @@ func TestAFailedWriteIsToldFromAFailedRead(t *testing.T) {
 }
 
 func TestFetchRetriesShareOneDeadline(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name       string
 		wait, wake time.Duration
@@ -450,10 +466,11 @@ func TestFetchRetriesShareOneDeadline(t *testing.T) {
 }
 
 func TestFetchObservesUploadBetweenCheckAndWait(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		a, b, _, room, sha := outboundAuthor(t)
 		uploads := 0
-		hook(t, "files:pending", func() error {
+		hook(t, b.m, "files:pending", func() error {
 			uploads++
 			a.pullAll(room, b)
 			return nil
@@ -469,6 +486,7 @@ func TestFetchObservesUploadBetweenCheckAndWait(t *testing.T) {
 }
 
 func TestFetchIgnoresItsOwnWant(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		_, b, c, room, sha := outboundAuthor(t)
 		c.pullAll(room, b)

@@ -63,6 +63,7 @@ func readRoomRun(t *testing.T, e *env, spec readRoomSpec) readRoomResult {
 }
 
 func TestMarkRoomReadClearsMoreUnreadThanOneListHolds(t *testing.T) {
+	t.Parallel()
 	total := node.MaxInboxLimit + 30
 	e, room := readRoomEnv(t, total)
 	if st := e.roomState(t, room); st.Counts[room] != total || len(st.Unread) != node.MaxInboxLimit {
@@ -93,6 +94,7 @@ func TestMarkRoomReadClearsMoreUnreadThanOneListHolds(t *testing.T) {
 }
 
 func TestMarkRoomReadStopsAndSaysSoWhenARoundFails(t *testing.T) {
+	t.Parallel()
 	e, room := readRoomEnv(t, node.MaxInboxLimit+30)
 	n := readRoomRun(t, e, readRoomSpec{Offscreen: true, FailSeenAt: 2}).ReadRoom
 	if !strings.HasPrefix(n.Outcome, "200 marked read. Stopped: disk full.") || !strings.HasSuffix(n.Outcome, "30 still unread.") {
@@ -107,6 +109,7 @@ func TestMarkRoomReadStopsAndSaysSoWhenARoundFails(t *testing.T) {
 }
 
 func TestMarkRoomReadDoesNotLoopWhenNothingIsConfirmed(t *testing.T) {
+	t.Parallel()
 	e, room := readRoomEnv(t, node.MaxInboxLimit+30)
 	n := readRoomRun(t, e, readRoomSpec{Offscreen: true, RefuseSeen: true}).ReadRoom
 	if !slices.Equal(n.Seen, []int{node.MaxInboxLimit}) {
@@ -121,6 +124,7 @@ func TestMarkRoomReadDoesNotLoopWhenNothingIsConfirmed(t *testing.T) {
 }
 
 func TestMarkRoomReadReportsWhatIsLeftFromTheDaemonWhenAResponseIsLost(t *testing.T) {
+	t.Parallel()
 	e, room := readRoomEnv(t, node.MaxInboxLimit+30)
 	n := readRoomRun(t, e, readRoomSpec{Offscreen: true, LoseSeen: "after"}).ReadRoom
 	if !strings.Contains(n.Outcome, "Stopped: network down.") || !strings.HasSuffix(n.Outcome, "30 still unread.") {

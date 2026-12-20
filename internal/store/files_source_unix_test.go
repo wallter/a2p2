@@ -16,6 +16,7 @@ import (
 )
 
 func TestASendCannotAttachTheMachineKeyOrDatabaseEvenThroughAHardLink(t *testing.T) {
+	t.Parallel()
 	s, dbPath := openTest(t)
 	home := filepath.Dir(dbPath)
 	for _, n := range []string{"identity.key", "local.key"} {
@@ -312,6 +313,7 @@ func TestAFileWithSeveralNamesIsRefusedWhenAFileOfTheHomeCannotBeCompared(t *tes
 }
 
 func TestAFileWithSeveralNamesIsStagedWithItsLinkCount(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	dir := t.TempDir()
 	a := filepath.Join(dir, "a.txt")

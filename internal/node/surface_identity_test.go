@@ -41,6 +41,7 @@ func deliver(victim, other *lnode, room string) {
 }
 
 func TestAHumanOnAnotherMachineIsNeverShownAsWrittenHere(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	other, victim, s, room, agent := sharedRoom(t, "team")
 	if _, err := s.Levels(ctx, agent, "", store.LevelAll); err != nil {
@@ -85,6 +86,7 @@ func TestAHumanOnAnotherMachineIsNeverShownAsWrittenHere(t *testing.T) {
 }
 
 func TestMessagesOfThisMachinesAgentsAreShownAsWrittenHere(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := newSurf(t).s
 	a, _ := s.Register(ctx, "claude", "alice", "")
@@ -110,6 +112,7 @@ func TestMessagesOfThisMachinesAgentsAreShownAsWrittenHere(t *testing.T) {
 }
 
 func TestAMachineSharingThisMachinesShortIDIsShownInFull(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	other, victim, s, room, agent := sharedRoom(t, "team")
 	twin := victim.id[:8] + strings.Repeat("0", len(victim.id)-8)
@@ -183,6 +186,7 @@ func TestAMachineSharingThisMachinesShortIDIsShownInFull(t *testing.T) {
 }
 
 func TestSharedShortIDsAreFoundOnlyForDifferentKeys(t *testing.T) {
+	t.Parallel()
 	a, b, c := "1a2b3c4d"+strings.Repeat("0", 56), "1a2b3c4d"+strings.Repeat("f", 56), "9f9f9f9f"+strings.Repeat("0", 56)
 	got := sharedShort(a, []string{a, c}, []string{b, ""})
 	if !got[a] || !got[b] || got[c] || len(got) != 2 {
@@ -194,6 +198,7 @@ func TestSharedShortIDsAreFoundOnlyForDifferentKeys(t *testing.T) {
 }
 
 func TestARoomCreatedElsewhereLabelledLocalIsNotShownAsLocal(t *testing.T) {
+	t.Parallel()
 	for _, label := range []string{"local", "LOCAL", " local "} {
 		t.Run(label, func(t *testing.T) {
 			ctx := context.Background()
@@ -261,6 +266,7 @@ func TestARoomCreatedElsewhereLabelledLocalIsNotShownAsLocal(t *testing.T) {
 }
 
 func TestRoomsThatReadAlikeAreShownWithTheirIDs(t *testing.T) {
+	t.Parallel()
 	s := newSurf(t).s
 	for _, c := range []struct {
 		stored, want map[string]string
@@ -297,6 +303,7 @@ func TestRoomsThatReadAlikeAreShownWithTheirIDs(t *testing.T) {
 }
 
 func TestARoomNameShownBeforeNeverPicksAnotherRoom(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	other, victim, s, a, _ := sharedRoom(t, "ops")
 	hold := func(label string) string {
@@ -350,6 +357,7 @@ func TestARoomNameShownBeforeNeverPicksAnotherRoom(t *testing.T) {
 }
 
 func TestCreateRoomRefusesTheLocalLabelInAnyCase(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := newSurf(t).s
 	for _, l := range []string{"local", "Local", "LOCAL"} {
@@ -363,6 +371,7 @@ func TestCreateRoomRefusesTheLocalLabelInAnyCase(t *testing.T) {
 }
 
 func TestThePersonsLabelIsReservedInAnyCase(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := newSurf(t).s
 	for _, c := range [][2]string{{"claude", "human"}, {"claude", "Human"}, {"cli", "HUMAN"}, {"human", "Human"}, {"Human", "human"}} {
@@ -379,6 +388,7 @@ func TestThePersonsLabelIsReservedInAnyCase(t *testing.T) {
 }
 
 func TestIdentityOmitsRoomsSetAsideButKeepsTheirLabelsReserved(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	s := e.s
 	ctx := t.Context()
@@ -408,6 +418,7 @@ func TestIdentityOmitsRoomsSetAsideButKeepsTheirLabelsReserved(t *testing.T) {
 }
 
 func TestIdentityReportsWidestOpenWaitPerRoom(t *testing.T) {
+	t.Parallel()
 	_, _, s, room, agent := sharedRoom(t, "team")
 	label, err := s.label(agent)
 	if err != nil {
@@ -445,6 +456,7 @@ func TestIdentityReportsWidestOpenWaitPerRoom(t *testing.T) {
 }
 
 func TestIdentityReportsTheOldestUnreadMessageAndTheStoredLastActive(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	base := time.Date(2026, 4, 1, 9, 0, 0, 0, time.UTC)
 	e := newSurf(t)

@@ -12,6 +12,7 @@ import (
 )
 
 func TestThePageMarksAnotherMachinesPersonThisMachineAndEdits(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("not run on Windows: the harness has not been tried there")
 	}

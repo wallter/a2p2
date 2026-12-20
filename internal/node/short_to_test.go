@@ -12,6 +12,7 @@ import (
 )
 
 func TestANameWithoutItsMachineReachesTheOneAgentThatHasIt(t *testing.T) {
+	t.Parallel()
 	p := surfacetest.NewPair(t)
 	ctx := t.Context()
 	agent := func(m *surfacetest.Machine, label string) string {
@@ -63,6 +64,7 @@ func TestANameWithoutItsMachineReachesTheOneAgentThatHasIt(t *testing.T) {
 }
 
 func TestANameReachesAnAgentThatManyOthersWroteAfter(t *testing.T) {
+	t.Parallel()
 	p := surfacetest.NewPair(t)
 	ctx := t.Context()
 	agent := func(m *surfacetest.Machine, label string) string {

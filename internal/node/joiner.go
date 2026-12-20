@@ -37,7 +37,7 @@ const (
 		"(256 pages, 256 MiB, 15 minutes, or 2 minutes without an entry this machine lacks)"
 )
 
-var (
+const (
 	maxJoinPending      = 4 * MaxJoinEntries
 	maxJoinPendingBytes = 16 << 20
 )
@@ -79,9 +79,10 @@ type JoinerOpts struct {
 }
 
 type Joiner struct {
-	r *Rooms
-	t JoinTransport
-	o JoinerOpts
+	pendingLimit, pendingBytes int
+	r                          *Rooms
+	t                          JoinTransport
+	o                          JoinerOpts
 
 	mu       sync.Mutex
 	previews map[string]*previewed
@@ -136,6 +137,6 @@ func NewJoiner(r *Rooms, t JoinTransport, o JoinerOpts) *Joiner {
 			}
 		}
 	}
-	return &Joiner{r: r, t: t, o: o, previews: map[string]*previewed{},
+	return &Joiner{pendingLimit: maxJoinPending, pendingBytes: maxJoinPendingBytes, r: r, t: t, o: o, previews: map[string]*previewed{},
 		following: map[string]chan struct{}{}, runs: map[string]*paging{}}
 }

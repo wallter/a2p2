@@ -16,7 +16,7 @@ const (
 	pullBudgetKeys = 1024
 )
 
-var pullMaxRequests = 64
+const pullMaxRequests = 64
 
 type pullBudget struct {
 	mu          sync.Mutex

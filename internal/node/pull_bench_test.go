@@ -84,6 +84,7 @@ func wireRequest(t testing.TB, q *PullRequest) *PullRequest {
 }
 
 func TestBenchPullHistory(t *testing.T) {
+	t.Parallel()
 	sizes := benchInts("A2P2_BENCH_SIZES", []int{1000, 10000, 50000, 100000})
 	authors := benchInts("A2P2_BENCH_AUTHORS", []int{5, 50})
 	reps := benchInts("A2P2_BENCH_REPS", []int{20})[0]

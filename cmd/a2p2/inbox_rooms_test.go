@@ -14,6 +14,7 @@ import (
 )
 
 func TestInboxRoomFlagsAndByteBounds(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{
 		{"--max-bytes", "-1"},
 		{"--max-bytes", "511"},
@@ -148,6 +149,7 @@ func TestInboxMaxBytesReportsTruncatedText(t *testing.T) {
 }
 
 func TestWatchJSONUsesFullIDForCollisions(t *testing.T) {
+	t.Parallel()
 	id := strings.Repeat("ab", 32)
 	for _, full := range []bool{false, true} {
 		b := burst{newest: localapi.Entry{ID: id, IDsFull: full}}

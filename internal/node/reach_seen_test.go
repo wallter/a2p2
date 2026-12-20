@@ -32,6 +32,7 @@ func (l *liar) DialBack(_ context.Context, _ string, addrs []string) (*DialBackR
 }
 
 func TestWhatAMemberSaysItSawIsShownAndNeverAdvertised(t *testing.T) {
+	t.Parallel()
 	l := &liar{saw: "198.51.100.66"}
 	r := NewReacher(l, ReachOpts{Members: func() []string { return []string{"p"} },
 		Addrs: func() []string { return []string{"192.168.1.5:7423"} }})
@@ -50,6 +51,7 @@ func TestWhatAMemberSaysItSawIsShownAndNeverAdvertised(t *testing.T) {
 }
 
 func TestReachIsUnknownWhenTheMembersThatAnsweredTriedNothing(t *testing.T) {
+	t.Parallel()
 	f := &fakeDialBack{resp: map[string]*DialBackResponse{"p": {V: PullVersion, NotTried: []string{"192.168.1.5:7423"}}}}
 	r := NewReacher(f, ReachOpts{Members: func() []string { return []string{"p"} },
 		Addrs: func() []string { return []string{"192.168.1.5:7423"} }})
@@ -60,6 +62,7 @@ func TestReachIsUnknownWhenTheMembersThatAnsweredTriedNothing(t *testing.T) {
 }
 
 func TestANetworkingDecisionFromBeforeIPv6StaysIPv4OnlyUntilDecidedAgain(t *testing.T) {
+	t.Parallel()
 	clock := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 	a := newLNode(t, "a", &clock)
 	old := store.Request{ID: "old-decision", Kind: store.RequestNetwork, Action: NetworkOn, Name: "0.0.0.0:7423",
@@ -86,6 +89,7 @@ func TestANetworkingDecisionFromBeforeIPv6StaysIPv4OnlyUntilDecidedAgain(t *test
 }
 
 func TestNetCheckGivesTheAdvertiseLineForAPortForwardedByHand(t *testing.T) {
+	t.Parallel()
 	nc := NetCheck{State: NetworkOn, Listening: true, Listen: "0.0.0.0:7423", Advertised: []string{"192.168.1.5:7423"},
 		Members: []MemberCheck{{RoomLabel: "team", Node: "n", Reached: true}},
 		Reach:   Reach{State: ReachNo, Saw: []string{"192.168.1.9", "203.0.113.9"}}}

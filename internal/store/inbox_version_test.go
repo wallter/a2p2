@@ -9,6 +9,7 @@ import (
 )
 
 func TestInboxVersionKeepsDirectAndSharedChanges(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	a, b := testKey("a"), testKey("b")
 	bob := core.Addressee{Node: nodeOf(b), Agent: "bob"}
@@ -41,6 +42,7 @@ func TestInboxVersionKeepsDirectAndSharedChanges(t *testing.T) {
 }
 
 func TestInboxVersionCollisionInvalidatesBothLabels(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 
 	labels := make(map[*atomic.Int64]string)

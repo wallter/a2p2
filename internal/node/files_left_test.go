@@ -7,6 +7,7 @@ import (
 )
 
 func TestARoomLeftDuringAFetchEndsTheFetchWithAnAnswer(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -15,7 +16,7 @@ func TestARoomLeftDuringAFetchEndsTheFetchWithAnAnswer(t *testing.T) {
 	b.tickFiles()
 	b.inbox(room, "agent-b")
 	var once sync.Once
-	testHook = func(p string) error {
+	b.m.testHook = func(p string) error {
 		if p == "files:downloaded" {
 			once.Do(func() {
 				if err := b.r.Leave(context.Background(), room); err != nil {
@@ -25,7 +26,7 @@ func TestARoomLeftDuringAFetchEndsTheFetchWithAnAnswer(t *testing.T) {
 		}
 		return nil
 	}
-	t.Cleanup(func() { testHook = nil })
+	t.Cleanup(func() { b.m.testHook = nil })
 	r, err := b.fetch(room, "agent-b", res.Files[0].SHA384)
 	if err == nil && r.State == "" {
 		t.Fatalf("the fetch ended without a state or an error: %+v", r)

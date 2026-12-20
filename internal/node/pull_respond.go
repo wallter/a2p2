@@ -56,7 +56,7 @@ func (x *Exchange) respond(ctx context.Context, rl *roomLog, peer string, q *Pul
 				return nil, err
 			}
 		}
-		if answer(rl, q, own, sv.needDigests, x.evidenceFor(rl.id, peer, false)) != answerDigests {
+		if x.answer(rl, q, own, sv.needDigests, x.evidenceFor(rl.id, peer, false)) != answerDigests {
 			resp.Same = true
 			return b, nil
 		}
@@ -65,7 +65,7 @@ func (x *Exchange) respond(ctx context.Context, rl *roomLog, peer string, q *Pul
 			resp.Digests = own.digests
 		}
 		resp.Sum = own.sum()
-		entries(maxResponseBytes - jsonSize(resp) - wireMargin)
+		entries(x.maxResponseBytes - jsonSize(resp) - wireMargin)
 		return b, nil
 	}
 	err := r.m.view(ctx, rl.id, func(v *roomView) error {
@@ -75,7 +75,7 @@ func (x *Exchange) respond(ctx context.Context, rl *roomLog, peer string, q *Pul
 		}
 
 		resp.Detail = map[string][]store.StreamDetail{}
-		budget := maxResponseBytes - jsonSize(resp) - wireMargin
+		budget := x.maxResponseBytes - jsonSize(resp) - wireMargin
 		whole := budget
 		var authors []string
 		for i, a := range sortedIDs(q.Detail) {
@@ -142,14 +142,14 @@ func (x *Exchange) release(ctx context.Context, peer string, q *PullRequest, b *
 				others = append(others, n)
 			}
 		}
-		if ps := x.book.peers(others); len(ps) > 0 && jsonSize(resp)+jsonSize(ps)+wireMargin <= maxResponseBytes {
+		if ps := x.book.peers(others); len(ps) > 0 && jsonSize(resp)+jsonSize(ps)+wireMargin <= x.maxResponseBytes {
 			resp.Peers = ps
 		}
 	}
 	resp.Want = nil
 	if x.files != nil {
 
-		resp.Want = x.files.wantsFor(ctx, rl.id, peer, maxResponseBytes-jsonSize(resp)-wireMargin-16)
+		resp.Want = x.files.wantsFor(ctx, rl.id, peer, x.maxResponseBytes-jsonSize(resp)-wireMargin-16)
 	}
 
 	note := x.evidenceFor(rl.id, peer, true)

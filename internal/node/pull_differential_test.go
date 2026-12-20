@@ -1001,6 +1001,7 @@ func (p *pxState) settle(h *harness) {
 }
 
 func TestRealExchangeAgreesWithTheDeliveryModelOnEveryShortSchedule(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("exhaustive differential schedules")
 	}
@@ -1042,6 +1043,7 @@ func TestRealExchangeAgreesWithTheDeliveryModelOnEveryShortSchedule(t *testing.T
 }
 
 func TestRealExchangeAgreesWithTheDeliveryModelOnRandomSchedules(t *testing.T) {
+	t.Parallel()
 	runs, steps := randomPullSize()
 	runRandomPulls(t, modelSeed(t, 20261124), runs, steps)
 }
@@ -1112,6 +1114,7 @@ func runRandomPulls(t *testing.T, seed uint64, runs, steps int) {
 }
 
 func TestRealExchangeAgreesWithTheDeliveryModelOnTheBranchUnderAnUnheldParent(t *testing.T) {
+	t.Parallel()
 	founders, later := pullMachines()
 	for name, ops := range map[string][]op{
 		"parent withheld": {

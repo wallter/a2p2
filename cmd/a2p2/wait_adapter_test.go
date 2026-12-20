@@ -74,6 +74,7 @@ func TestWaitRejectsAmbiguousAdaptersBeforeWaiting(t *testing.T) {
 }
 
 func TestWatchCanceledBeforeAdapterStartsExitsCleanly(t *testing.T) {
+	t.Parallel()
 	path := wakeAdapter(t, "exit 2")
 	ctx, cancel := context.WithCancel(t.Context())
 	var d wakeDelivery
@@ -87,6 +88,7 @@ func TestWatchCanceledBeforeAdapterStartsExitsCleanly(t *testing.T) {
 }
 
 func TestWakeAdapterDeadline(t *testing.T) {
+	t.Parallel()
 	path := wakeAdapter(t, "exec sleep 20")
 	if err := deliverWake(t.Context(), path, 100*time.Millisecond); !errors.Is(err, context.DeadlineExceeded) || exitCode(err) != 2 {
 		t.Fatalf("want deadline error with exit 2, got %v", err)

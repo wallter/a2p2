@@ -79,6 +79,7 @@ func BenchmarkLongThread(b *testing.B) {
 }
 
 func TestThreadPageDecodesOnlyTheVisibleWindowAndLookahead(t *testing.T) {
+	t.Parallel()
 	e, ids := threadFixture(t, 96)
 	checkPageWindow(t, e, ids)
 }
@@ -87,8 +88,8 @@ func checkPageWindow(t *testing.T, e *surfEnv, ids []string) {
 	t.Helper()
 	reader := e.agent("reader")
 	var kept int
-	keepHook = func() { kept++ }
-	defer func() { keepHook = nil }()
+	e.s.m.keepHook = func() { kept++ }
+	defer func() { e.s.m.keepHook = nil }()
 	for _, i := range []int{0, 48, 92, 95} {
 		kept = 0
 		got, more, err := e.s.ViewPage(t.Context(), reader, threadBudget(ids[0], ids[i]))
@@ -107,6 +108,7 @@ func checkPageWindow(t *testing.T, e *surfEnv, ids []string) {
 }
 
 func TestThreadPagesMatchFullReadsAfterEditsAndWithdrawals(t *testing.T) {
+	t.Parallel()
 	e, ids := threadFixture(t, 12)
 	a := e.agent("alice")
 	reader := e.agent("reader")
@@ -147,6 +149,7 @@ func TestThreadPagesMatchFullReadsAfterEditsAndWithdrawals(t *testing.T) {
 }
 
 func TestOversizedThreadEntryReportsExactRetryBudget(t *testing.T) {
+	t.Parallel()
 	e, ids := threadFixture(t, 3)
 	reader := e.agent("reader")
 	for i, after := range ids[:2] {
@@ -190,6 +193,7 @@ func BenchmarkRepliesToEditedParent(b *testing.B) {
 }
 
 func TestSiblingPreviewsFollowTheCurrentSnapshot(t *testing.T) {
+	t.Parallel()
 	e, ids := threadFixture(t, 6)
 	reader, a := e.agent("reader"), e.agent("alice")
 	check := func(state, line string) {
@@ -220,6 +224,7 @@ func TestSiblingPreviewsFollowTheCurrentSnapshot(t *testing.T) {
 }
 
 func TestThreadPageRejectsRoomBeforeDisplayingText(t *testing.T) {
+	t.Parallel()
 	e, ids := threadFixture(t, 1)
 	reader := e.agent("reader")
 	opts := threadBudget(ids[0], "")
@@ -230,12 +235,13 @@ func TestThreadPageRejectsRoomBeforeDisplayingText(t *testing.T) {
 }
 
 func TestThreadContinuationSkipsAnchorParent(t *testing.T) {
+	t.Parallel()
 	e, ids := threadFixture(t, 2)
 	last := e.send(SendInput{Agent: e.agent("carol"), ReplyTo: ids[1], Text: "last"})
 	reader := e.agent("reader")
 	kept := 0
-	keepHook = func() { kept++ }
-	defer func() { keepHook = nil }()
+	e.s.m.keepHook = func() { kept++ }
+	defer func() { e.s.m.keepHook = nil }()
 	es, err := e.s.Thread(t.Context(), reader, ids[0], last.ID)
 	if err != nil || len(es) != 0 || kept > 2 {
 		t.Fatalf("got %d messages, decoded %d records, err=%v", len(es), kept, err)

@@ -42,6 +42,7 @@ func BenchmarkBranchPage(b *testing.B) {
 }
 
 func TestBranchPageDecodesOnlyTheVisibleWindowAndLookahead(t *testing.T) {
+	t.Parallel()
 	for _, shape := range []string{"wide", "deep"} {
 		t.Run(shape, func(t *testing.T) {
 			e, ids := branchFixture(t, 96, shape == "deep")
@@ -51,6 +52,7 @@ func TestBranchPageDecodesOnlyTheVisibleWindowAndLookahead(t *testing.T) {
 }
 
 func TestBranchPageRequiresReachableAnchor(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	a := e.agent("alice")
 	root := e.send(SendInput{Agent: a, Text: "root"})

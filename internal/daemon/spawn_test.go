@@ -26,6 +26,7 @@ func runWhere(t *testing.T, dir string, env []string) (wd, home string) {
 }
 
 func TestAnAutoStartedDaemonWorksInItsHome(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	cmd := daemonCmd(os.Args[0], home)
 	if cmd.Dir != home || cmd.Args[1] != "daemon" || cmd.Env[len(cmd.Env)-1] != "A2P2_HOME="+home {
@@ -54,6 +55,7 @@ func TestAnAutoStartedDaemonWorksInItsHome(t *testing.T) {
 }
 
 func TestHelperReportsWhereItRuns(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("A2P2_TEST_HELPER") != "where" {
 		return
 	}

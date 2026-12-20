@@ -8,6 +8,7 @@ import (
 )
 
 func TestNetCheckAdviceForAnInspectingProxyAndABlockedLocalNetwork(t *testing.T) {
+	t.Parallel()
 	proxy := addrCheckOut{Addrs: []node.AddrCheck{{Addr: "203.0.113.9:7423", Result: node.ProbeIntercepted, MS: 217,
 		Issuer: `Example Corp CA`, Detail: node.InterceptedDetail("Example Corp CA")}}}
 	proxy.Advice = addrAdvice(proxy)

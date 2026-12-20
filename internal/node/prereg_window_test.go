@@ -30,6 +30,7 @@ func (r *rig) chain(peer *core.PrivateKey, prev string, from, to int64, f func(n
 }
 
 func TestALateAgentsFirstReadsDecodeAtMostTheRegistrationWindow(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("puts store.RegisterWindow records")
 	}
@@ -49,8 +50,8 @@ func TestALateAgentsFirstReadsDecodeAtMostTheRegistrationWindow(t *testing.T) {
 	benchBulkFill(t, r.path, mRoom, third, int(n+1))
 	r.register("w1")
 	var kept atomic.Int64
-	keepHook = func() { kept.Add(1) }
-	defer func() { keepHook = nil }()
+	r.m.keepHook = func() { kept.Add(1) }
+	defer func() { r.m.keepHook = nil }()
 	measure := func(what string, fn func()) {
 		t.Helper()
 		kept.Store(0)
@@ -88,6 +89,7 @@ func TestALateAgentsFirstReadsDecodeAtMostTheRegistrationWindow(t *testing.T) {
 }
 
 func TestABriefWhoseTextIsNotHereYetHoldsBackOnlyItsOwnStream(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	peer := preregPeer()

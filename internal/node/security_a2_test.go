@@ -43,6 +43,7 @@ func keyOf(name string) *core.PrivateKey {
 }
 
 func TestASettledForkWhoseDependantIsDroppedStillReplays(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -124,6 +125,7 @@ func TestASettledForkWhoseDependantIsDroppedStillReplays(t *testing.T) {
 }
 
 func TestAHeldFloodWithoutAForkReplaysAsDecided(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -169,6 +171,7 @@ func TestAHeldFloodWithoutAForkReplaysAsDecided(t *testing.T) {
 }
 
 func TestRandomIngressAlwaysReplays(t *testing.T) {
+	t.Parallel()
 
 	for _, seed := range []uint64{1, 8} {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) { randomIngress(t, seed) })
@@ -275,6 +278,7 @@ func randomIngress(t *testing.T, seed uint64) {
 }
 
 func TestARoomSetAsideKeepsUndecidedTextUndecided(t *testing.T) {
+	t.Parallel()
 	for _, aside := range []bool{false, true} {
 		t.Run(fmt.Sprint("set aside ", aside), func(t *testing.T) {
 			ctx := context.Background()
@@ -320,6 +324,7 @@ func TestARoomSetAsideKeepsUndecidedTextUndecided(t *testing.T) {
 }
 
 func TestSeenAndTheFilesSettingOfARoomSetAsideAreRefused(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	clock := lclock()
 	a := newLNode(t, "a", clock)
@@ -362,6 +367,7 @@ func TestSeenAndTheFilesSettingOfARoomSetAsideAreRefused(t *testing.T) {
 }
 
 func TestTheFileSweepOfARoomSetAsideDropsOnlyWhatRetentionRequires(t *testing.T) {
+	t.Parallel()
 	for _, aside := range []bool{false, true} {
 		t.Run(fmt.Sprint("set aside ", aside), func(t *testing.T) {
 			ctx := context.Background()
@@ -407,6 +413,7 @@ func TestTheFileSweepOfARoomSetAsideDropsOnlyWhatRetentionRequires(t *testing.T)
 }
 
 func TestSeenAcrossRoomsConfirmsTheOthersWhenOneRoomIsSetAside(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	clock := lclock()
 	a := newLNode(t, "a", clock)

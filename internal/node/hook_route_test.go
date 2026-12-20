@@ -34,6 +34,7 @@ func BenchmarkHookRoute(b *testing.B) {
 }
 
 func TestHookRouteSurvivesCLIAndFollowsHarnessMoves(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := t.Context()
 	dir := t.TempDir()

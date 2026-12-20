@@ -10,6 +10,7 @@ import (
 )
 
 func TestAReceiptThatRestoresVisibilityWakesTheAgentsOtherSession(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := context.Background()
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -54,6 +55,7 @@ func fileWaiter(n *fnode, agent, room string) *inboxWaiter {
 }
 
 func TestADeclinedOrExpiredSendWithFilesWakesTheWaitingInbox(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
 	room := fileRoom(t, a, ns[1])
@@ -88,6 +90,7 @@ func TestADeclinedOrExpiredSendWithFilesWakesTheWaitingInbox(t *testing.T) {
 }
 
 func TestASweepThatDecidesAStagedSendWakesTheWaitingInbox(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
 	room := fileRoom(t, a, ns[1])
@@ -116,6 +119,7 @@ func TestASweepThatDecidesAStagedSendWakesTheWaitingInbox(t *testing.T) {
 }
 
 func TestARoomSetAsideAtRunTimeWakesItsWaitingInboxes(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := context.Background()
 	bob := e.agent("bob")
@@ -143,6 +147,7 @@ func TestARoomSetAsideAtRunTimeWakesItsWaitingInboxes(t *testing.T) {
 }
 
 func TestRepeatedListingsKeepFilteredWaitAsleep(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	a, b := e.agent("alice"), e.agent("bob")
 	m := e.send(SendInput{Agent: a, Text: "progress", To: []string{b}})
@@ -164,6 +169,7 @@ func TestRepeatedListingsKeepFilteredWaitAsleep(t *testing.T) {
 }
 
 func TestRoomSubscriptionPairsTheWakeWithItsChangeCounter(t *testing.T) {
+	t.Parallel()
 	var w roomWakes
 	for i := range uint64(1000) {
 		done := make(chan struct{})

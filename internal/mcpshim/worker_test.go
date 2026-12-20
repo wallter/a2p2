@@ -18,6 +18,7 @@ import (
 const workerToolBytes = 1000
 
 func TestAWorkerAndItsLeadTalk(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	lead, other := connect(t, c, "lead"), connect(t, c, "other")
 	ok(t, lead, "whoami", nil)
@@ -62,6 +63,7 @@ func TestAWorkerAndItsLeadTalk(t *testing.T) {
 }
 
 func TestAWorkerReachesOnlyItsLead(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	lead, other := connect(t, c, "lead"), connect(t, c, "other")
 	ok(t, lead, "whoami", nil)
@@ -97,6 +99,7 @@ func TestAWorkerReachesOnlyItsLead(t *testing.T) {
 }
 
 func TestAWorkersToolsAreSmall(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	w := connectStarted(t, c, "worker", "lead")
 	res, err := w.ListTools(t.Context(), nil)
@@ -113,6 +116,7 @@ func TestAWorkersToolsAreSmall(t *testing.T) {
 }
 
 func TestTheLeadIsAnAgentOnThisMachine(t *testing.T) {
+	t.Parallel()
 	sh := newShim(startDaemon(t), "test", "worker", "/w")
 	for _, bad := range []string{"human", "lead@00000000", "a b", "@", "lead@"} {
 		if id, err := sh.leadID(t.Context(), bad); err == nil {
@@ -136,6 +140,7 @@ func TestTheLeadIsAnAgentOnThisMachine(t *testing.T) {
 }
 
 func TestWorkerCanRetryOversizedMailAndReachTheNextPage(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	lead := newWriter(t, c, "lead")
 	lead.send(localapi.SendReq{Text: "earlier room talk"})

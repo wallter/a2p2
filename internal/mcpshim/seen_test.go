@@ -45,6 +45,7 @@ func ids(p heldPage) []string {
 }
 
 func TestAnInboxPageTheModelNeverReceivedIsShownAgain(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a := connectAll(t, c, "alice")
 	agentID(t, a)
@@ -69,6 +70,7 @@ func TestAnInboxPageTheModelNeverReceivedIsShownAgain(t *testing.T) {
 }
 
 func TestAConfirmedPageIsNotShownTwice(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a := connectAll(t, c, "alice")
 	agentID(t, a)
@@ -111,6 +113,7 @@ func TestAConfirmedPageIsNotShownTwice(t *testing.T) {
 }
 
 func TestTheSeenTokenEndsTheResult(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a := connectAll(t, c, "alice")
 	agentID(t, a)
@@ -123,6 +126,7 @@ func TestTheSeenTokenEndsTheResult(t *testing.T) {
 }
 
 func TestAPageShownAgainDoesNotRepeatAHandledReport(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a := connectAll(t, c, "alice")
 	alice := agentID(t, a)
@@ -144,6 +148,7 @@ func TestAPageShownAgainDoesNotRepeatAHandledReport(t *testing.T) {
 }
 
 func TestTwoSessionsOfOneLabelEachSeeAPageUntilOneConfirmsIt(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a1, a2 := connectAll(t, c, "alice"), connect(t, c, "alice")
 	agentID(t, a1)
@@ -164,6 +169,7 @@ func TestTwoSessionsOfOneLabelEachSeeAPageUntilOneConfirmsIt(t *testing.T) {
 }
 
 func TestATokenSurvivesADaemonRestartButNotAServerRestart(t *testing.T) {
+	t.Parallel()
 	d := newTestDaemon(t, "testbox")
 	c := d.c
 	a := connectAll(t, c, "alice")
@@ -184,6 +190,7 @@ func TestATokenSurvivesADaemonRestartButNotAServerRestart(t *testing.T) {
 }
 
 func TestTheNinthUnconfirmedPageForgetsTheFirstToken(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a := connectAll(t, c, "alice")
 	agentID(t, a)
@@ -215,6 +222,7 @@ func TestTheNinthUnconfirmedPageForgetsTheFirstToken(t *testing.T) {
 }
 
 func TestARefusedCallKeepsItsSeenToken(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a := connectAll(t, c, "alice")
 	agentID(t, a)
@@ -236,6 +244,7 @@ func TestARefusedCallKeepsItsSeenToken(t *testing.T) {
 }
 
 func TestRepeatedPageNotesRespectMaxBytes(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a := connectAll(t, c, "alice")
 	agentID(t, a)
@@ -271,6 +280,7 @@ func TestRepeatedPageNotesRespectMaxBytes(t *testing.T) {
 }
 
 func TestConcurrentOffersCountEachVersionOnce(t *testing.T) {
+	t.Parallel()
 	sh := &shim{}
 	page := []localapi.SeenEntry{{Key: "one", Version: "v1"}, {Key: "two", Version: "v1"}}
 	counts := make(chan int, maxPending)
@@ -299,6 +309,7 @@ func TestConcurrentOffersCountEachVersionOnce(t *testing.T) {
 }
 
 func TestPendingPagesCountAcrossEviction(t *testing.T) {
+	t.Parallel()
 	var sh shim
 	a := localapi.SeenEntry{Key: "a", Version: "1"}
 	b := localapi.SeenEntry{Key: "b", Version: "1"}
@@ -347,6 +358,7 @@ func BenchmarkPendingPages(b *testing.B) {
 }
 
 func TestConfirmationDuringPendingPageEviction(t *testing.T) {
+	t.Parallel()
 	c, home := startDaemonHome(t)
 	setLevelAll(t, c, "test", "reader")
 	sh := &shim{id: newWriter(t, c, "reader").id}

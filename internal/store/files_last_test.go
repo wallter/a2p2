@@ -11,6 +11,7 @@ import (
 )
 
 func TestAStartRemovesOnlyTheFilesA2p2GeneratesFromAnOrphanStagingDirectory(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	mixed := s.abs(stageDirRel("q_" + strings.Repeat("1", 32)))
 	only := s.abs(stageDirRel("q_" + strings.Repeat("2", 32)))

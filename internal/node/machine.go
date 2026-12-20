@@ -185,6 +185,9 @@ type MachineOpts struct {
 }
 
 type Machine struct {
+	testHook func(point string) error
+	keepHook func()
+
 	ID string
 
 	st   *store.Store

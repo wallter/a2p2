@@ -25,19 +25,20 @@ type rec struct {
 func (r *rec) stream() streamKey { return streamKey{r.author, r.f.Epoch} }
 
 type roomView struct {
-	routes  *inboxRoutes
-	rd      *store.Reader
-	room    string
-	self    string
-	now     time.Time
-	streams []store.Stream
-	contig  map[streamKey]int64
-	first   map[streamKey]*rec
-	byID    map[string]*rec
-	absent  map[string]bool
-	byPos   map[streamKey]map[int64]*rec
-	byRef   map[string][]*rec
-	expiry  inboxExpiry
+	keepHook func()
+	routes   *inboxRoutes
+	rd       *store.Reader
+	room     string
+	self     string
+	now      time.Time
+	streams  []store.Stream
+	contig   map[streamKey]int64
+	first    map[streamKey]*rec
+	byID     map[string]*rec
+	absent   map[string]bool
+	byPos    map[streamKey]map[int64]*rec
+	byRef    map[string][]*rec
+	expiry   inboxExpiry
 
 	parentLines map[*rec]string
 
@@ -104,7 +105,7 @@ func (m *Machine) newView(rd *store.Reader, room string, now time.Time) *roomVie
 	if m.fronts != nil {
 		front = m.fronts()[room]
 	}
-	return &roomView{routes: &m.routes, rd: rd, room: room, self: m.ID, now: now, front: front, contig: map[streamKey]int64{},
+	return &roomView{keepHook: m.keepHook, routes: &m.routes, rd: rd, room: room, self: m.ID, now: now, front: front, contig: map[streamKey]int64{},
 		first: map[streamKey]*rec{}, byID: map[string]*rec{}, absent: map[string]bool{},
 		byPos: map[streamKey]map[int64]*rec{}, byRef: map[string][]*rec{}}
 }
@@ -216,8 +217,6 @@ func (v *roomView) loadStreams() error {
 	return nil
 }
 
-var keepHook func()
-
 func (v *roomView) keep(h store.Held) *rec {
 	return v.cache(store.ReadRecord{ID: h.Record.ID(), Author: h.Record.Author(), Fields: h.Record.Fields(), Reason: h.Reason, Effect: h.Effect}, h.Record)
 }
@@ -231,8 +230,8 @@ func (v *roomView) cacheMessage(h store.ReadRecord, referenced bool) *rec {
 }
 
 func (v *roomView) cache(h store.ReadRecord, wire *core.Record) *rec {
-	if keepHook != nil {
-		keepHook()
+	if v.keepHook != nil {
+		v.keepHook()
 	}
 	if r := v.byID[h.ID]; r != nil {
 		if wire != nil {

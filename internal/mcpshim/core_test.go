@@ -24,6 +24,7 @@ func refusal(t *testing.T, cs *mcp.ClientSession, tool string, args map[string]a
 }
 
 func TestToolErrorsAreOneObjectWithACodeAndRetryable(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
 	bob := agentID(t, b)
@@ -61,6 +62,7 @@ func TestToolErrorsAreOneObjectWithACodeAndRetryable(t *testing.T) {
 }
 
 func TestToolResultsDoNotEscapeHTML(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connectAll(t, c, "bob")
 	agentID(t, a)
@@ -80,6 +82,7 @@ func TestToolResultsDoNotEscapeHTML(t *testing.T) {
 }
 
 func TestInboxWaitIsCappedSaysWhenItEndedEmptyAndACancelledWaitMarksNothing(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connectAll(t, c, "bob")
 	agentID(t, a)
@@ -131,6 +134,7 @@ func TestInboxWaitIsCappedSaysWhenItEndedEmptyAndACancelledWaitMarksNothing(t *t
 }
 
 func TestToolAnnotationsSayWhatEachToolChanges(t *testing.T) {
+	t.Parallel()
 	cs := connect(t, startDaemon(t), "a")
 	res, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
@@ -160,6 +164,7 @@ func TestToolAnnotationsSayWhatEachToolChanges(t *testing.T) {
 }
 
 func TestThreadReadAfterAMessageReturnsOnlyWhatFollows(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connectAll(t, c, "bob")
 	agentID(t, a)

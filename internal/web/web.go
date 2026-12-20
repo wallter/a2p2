@@ -32,12 +32,16 @@ const maxBody = 64 << 10
 const runHeader = "A2P2-Run"
 
 type server struct {
-	s  *node.Surface
-	ss *Sessions
+	fileHook func(stage, path string)
+	s        *node.Surface
+	ss       *Sessions
 }
 
 func Handler(s *node.Surface, ss *Sessions) http.Handler {
-	sv := &server{s, ss}
+	return (&server{s: s, ss: ss}).handler()
+}
+
+func (sv *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	for path, file := range map[string]string{"/": "index.html", "/escape.js": "escape.js", "/app.js": "app.js", "/workspace.js": "workspace.js", "/mark.svg": "mark.svg", "/markdown.js": "markdown.js", "/style.css": "style.css"} {
 		mux.HandleFunc("GET "+path, sv.static(file))
@@ -483,8 +487,8 @@ func (sv *server) file(w http.ResponseWriter, r *http.Request) error {
 		writeJSON(w, http.StatusConflict, out)
 		return nil
 	}
-	fileHook("fetched", res.Path)
-	snap, n, ok := snapshot(res.Path, res.Size, sha, sv.s.SnapshotFile)
+	sv.fileStage("fetched", res.Path)
+	snap, n, ok := sv.snapshot(res.Path, res.Size, sha, sv.s.SnapshotFile)
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]string{"state": "changed",
 			"error": "this machine's copy of the file is not the file verified; fetch it again"})
@@ -494,7 +498,7 @@ func (sv *server) file(w http.ResponseWriter, r *http.Request) error {
 		snap.Close()
 		os.Remove(snap.Name())
 	}()
-	fileHook("verified", res.Path)
+	sv.fileStage("verified", res.Path)
 	hd := w.Header()
 	hd.Set("Content-Type", "application/octet-stream")
 	hd.Set("Content-Disposition", "attachment; filename*=UTF-8''"+percentName(safeName(res.Name)))
@@ -511,9 +515,13 @@ func (sv *server) file(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-var fileHook = func(stage, path string) {}
+func (sv *server) fileStage(stage, path string) {
+	if sv.fileHook != nil {
+		sv.fileHook(stage, path)
+	}
+}
 
-func snapshot(path string, size int64, sha string, create func() (*os.File, error)) (*os.File, int64, bool) {
+func (sv *server) snapshot(path string, size int64, sha string, create func() (*os.File, error)) (*os.File, int64, bool) {
 	f, err := openFile(path)
 	if err != nil {
 		return nil, 0, false
@@ -522,7 +530,7 @@ func snapshot(path string, size int64, sha string, create func() (*os.File, erro
 	if st, err := f.Stat(); err != nil || !st.Mode().IsRegular() || st.Size() != size {
 		return nil, 0, false
 	}
-	fileHook("opened", path)
+	sv.fileStage("opened", path)
 	tmp, err := create()
 	if err != nil {
 		return nil, 0, false

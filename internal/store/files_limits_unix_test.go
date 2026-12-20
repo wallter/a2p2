@@ -15,6 +15,7 @@ import (
 )
 
 func TestAWithdrawnBlobWhoseRemovalFailsStillCounts(t *testing.T) {
+	t.Parallel()
 	if os.Getuid() == 0 {
 		t.Skip("permissions do not bind root")
 	}
@@ -145,6 +146,7 @@ func lockDir(t *testing.T, dir string) (unlock func()) {
 }
 
 func TestAPartWhoseRemovalFailsStillCounts(t *testing.T) {
+	t.Parallel()
 	if os.Getuid() == 0 {
 		t.Skip("permissions do not bind root")
 	}
@@ -183,6 +185,7 @@ func TestAPartWhoseRemovalFailsStillCounts(t *testing.T) {
 }
 
 func TestAStagedSendWhoseRemovalFailsStillCounts(t *testing.T) {
+	t.Parallel()
 	if os.Getuid() == 0 {
 		t.Skip("permissions do not bind root")
 	}
@@ -215,6 +218,7 @@ func TestAStagedSendWhoseRemovalFailsStillCounts(t *testing.T) {
 }
 
 func TestACopyWhoseRemovalFailsStillCounts(t *testing.T) {
+	t.Parallel()
 	if os.Getuid() == 0 {
 		t.Skip("permissions do not bind root")
 	}
@@ -251,6 +255,7 @@ func TestACopyWhoseRemovalFailsStillCounts(t *testing.T) {
 }
 
 func TestAPartDroppedAgainAfterAFailedRemovalKeepsItsCharge(t *testing.T) {
+	t.Parallel()
 	if os.Getuid() == 0 {
 		t.Skip("permissions do not bind root")
 	}
@@ -282,6 +287,7 @@ func TestAPartDroppedAgainAfterAFailedRemovalKeepsItsCharge(t *testing.T) {
 }
 
 func TestAnUnnamedBlobAndPartTheStartCannotRemoveAreQueuedAndCounted(t *testing.T) {
+	t.Parallel()
 	if os.Getuid() == 0 {
 		t.Skip("permissions do not bind root")
 	}

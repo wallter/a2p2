@@ -7,6 +7,7 @@ import (
 )
 
 func TestADecisionForTheRemovedProxyOrLinkIsOff(t *testing.T) {
+	t.Parallel()
 	for _, role := range []string{"proxy", "link", "link link_only"} {
 		n := networkOf(store.Request{ID: "q1", Kind: store.RequestNetwork, Action: NetworkOutbound, Role: role})
 		if n.State != NetworkOff {

@@ -51,6 +51,7 @@ func TestAnExchangeWhoseAdvertisedHeadsAreNotAcceptedDoesNotUnlockSigning(t *tes
 }
 
 func TestReceiveAloneNeverUnlocksSigning(t *testing.T) {
+	t.Parallel()
 	a, b, _, room, q := restoredAdmin(t)
 	ws, err := b.r.Offer(room)
 	if err != nil {
@@ -65,6 +66,7 @@ func TestReceiveAloneNeverUnlocksSigning(t *testing.T) {
 }
 
 func TestAJoinUnlocksSigningOnlyWhenItCompletes(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	jn := newJoinNet()
 	a := newLNode(t, "a", clock)
@@ -93,6 +95,7 @@ func TestAJoinUnlocksSigningOnlyWhenItCompletes(t *testing.T) {
 }
 
 func TestConfirmBeforeCatchingUpNeedsTheExplicitOverrideAndRecordsIt(t *testing.T) {
+	t.Parallel()
 	a, _, _, room, q := restoredAdmin(t)
 	ctx := context.Background()
 	if _, err := a.r.Confirm(ctx, q.ID, true, ConfirmOpts{}); !notCaughtUp(err) {
@@ -113,6 +116,7 @@ func TestConfirmBeforeCatchingUpNeedsTheExplicitOverrideAndRecordsIt(t *testing.
 }
 
 func TestARejoinApprovalIsNotGatedOnCatchingUp(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	jn := newJoinNet()
 	a := newLNode(t, "a", clock)
@@ -137,6 +141,7 @@ func TestARejoinApprovalIsNotGatedOnCatchingUp(t *testing.T) {
 }
 
 func TestARestartedMachineAheadOfItsPeerIsCaughtUpAfterOnePull(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	net := newMemNet()
 	a := newPNode(t, net, "a", newLNode(t, "a", clock))

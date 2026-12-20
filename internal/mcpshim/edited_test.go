@@ -6,6 +6,7 @@ import (
 )
 
 func TestAMessageReplacedAfterItWasReadIsMarkedEditedInTheThread(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
 	agentID(t, a)

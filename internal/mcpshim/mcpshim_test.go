@@ -263,6 +263,7 @@ func withToolBlock(doc, tools []byte) ([]byte, error) {
 }
 
 func TestToolBlockPreservesProtocolProse(t *testing.T) {
+	t.Parallel()
 	const before = "Example []\n```json\n"
 	const after = "\n```\nEnd.\n"
 	for _, tail := range []string{after, "\n```\n", "\n```"} {
@@ -337,6 +338,7 @@ func toolsOnTheWire(t *testing.T, c *localapi.Client, harness string) []map[stri
 }
 
 func TestToolsGolden(t *testing.T) {
+	t.Parallel()
 	tools := toolsOnTheWire(t, startDaemon(t), "test")
 	var names []string
 	for _, tl := range tools {
@@ -397,6 +399,7 @@ func TestToolDefinitionsFitTheTokenBudget(t *testing.T) {
 }
 
 func TestServerInstructions(t *testing.T) {
+	t.Parallel()
 	cs := connect(t, startDaemon(t), "alice")
 	got := cs.InitializeResult().Instructions
 	if got != Instructions {
@@ -420,6 +423,7 @@ func TestServerInstructions(t *testing.T) {
 }
 
 func TestSendInboxReplyAckThroughTheDaemon(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
 	alice, bob := agentID(t, a), agentID(t, b)
@@ -484,6 +488,7 @@ func TestSendInboxReplyAckThroughTheDaemon(t *testing.T) {
 }
 
 func TestInboxForgedHeadersStayInert(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connectAll(t, c, "bob")
 	agentID(t, a)
@@ -497,6 +502,7 @@ func TestInboxForgedHeadersStayInert(t *testing.T) {
 }
 
 func TestAskHumanArrivesForTheHumanAndTheAnswerIsAReply(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
 	alice := agentID(t, a)
@@ -524,6 +530,7 @@ func TestAskHumanArrivesForTheHumanAndTheAnswerIsAReply(t *testing.T) {
 }
 
 func TestToolErrors(t *testing.T) {
+	t.Parallel()
 	a := connect(t, startDaemon(t), "alice")
 	s, isErr := call(t, a, "send", map[string]any{"text": "x", "room": "nonexistent"})
 	if !isErr || !strings.Contains(s, "nonexistent") || strings.Contains(s, "unavailable") {
@@ -553,6 +560,7 @@ func TestToolErrors(t *testing.T) {
 }
 
 func TestInboxWaitReturnsWhenMailArrives(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connectAll(t, c, "bob")
 	agentID(t, a)
@@ -569,6 +577,7 @@ func TestInboxWaitReturnsWhenMailArrives(t *testing.T) {
 }
 
 func TestPeersAndWhoami(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
 	alice := agentID(t, a)
@@ -613,6 +622,7 @@ func TestPeersAndWhoami(t *testing.T) {
 }
 
 func TestEveryToolResultIsAJSONObject(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
 	bob := agentID(t, b)
@@ -640,6 +650,7 @@ func TestEveryToolResultIsAJSONObject(t *testing.T) {
 }
 
 func TestAckRefusalsSayWhy(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
 	alice, bob := agentID(t, a), agentID(t, b)
@@ -675,6 +686,7 @@ func TestAckRefusalsSayWhy(t *testing.T) {
 }
 
 func TestAckAfterReplySucceedsAndSaysItWasAlreadyReported(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
 	bob := agentID(t, b)
@@ -702,6 +714,7 @@ func TestAckAfterReplySucceedsAndSaysItWasAlreadyReported(t *testing.T) {
 }
 
 func TestReplySaysWhatItDidAndCanNameRecipients(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a, b, k := connect(t, c, "alice"), connect(t, c, "bob"), connectAll(t, c, "carol")
 	alice, bob, carol := agentID(t, a), agentID(t, b), agentID(t, k)
@@ -727,6 +740,7 @@ func TestReplySaysWhatItDidAndCanNameRecipients(t *testing.T) {
 }
 
 func TestInboxEntriesAreCompact(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
 	agentID(t, a)
@@ -756,6 +770,7 @@ func TestInboxEntriesAreCompact(t *testing.T) {
 }
 
 func TestInboxRecentShowsTheRoomsLastMessagesAndMarksNothing(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
 	agentID(t, a)
@@ -788,6 +803,7 @@ func TestInboxRecentShowsTheRoomsLastMessagesAndMarksNothing(t *testing.T) {
 }
 
 func TestHumanIsAnAddressee(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
 	agentID(t, a)
@@ -799,6 +815,7 @@ func TestHumanIsAnAddressee(t *testing.T) {
 }
 
 func TestPeersShowsEachLocalAgentsLastActive(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
 	var p struct {
@@ -819,6 +836,7 @@ func TestPeersShowsEachLocalAgentsLastActive(t *testing.T) {
 }
 
 func TestPeersMarksALocalAgentListeningWhileItsInboxWaitIsOpen(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
 	ok(t, a, "peers", nil)
@@ -868,6 +886,7 @@ func TestPeersMarksALocalAgentListeningWhileItsInboxWaitIsOpen(t *testing.T) {
 }
 
 func TestToolListOmitsOnlyDefaultHints(t *testing.T) {
+	t.Parallel()
 	const input = `{
 		"_meta":{"readOnlyHint":false},"nextCursor":"more",
 		"tools":[

@@ -134,7 +134,7 @@ func place(tx *sql.Tx, r *core.VerifiedRecord, o PutOpts) (Outcome, error) {
 	if reason != ReasonLive {
 		noteText(tx, textNote{f.Room, r.Author(), f.Epoch, r.ID(), reason, f.Seq, ms(f.Created)})
 	}
-	if err := hook("put:inserted"); err != nil {
+	if err := hook(tx, "put:inserted"); err != nil {
 		return "", err
 	}
 	if f.Files != "" && (f.Kind == core.KindMessage || f.Kind == core.KindReplace) {
@@ -150,7 +150,7 @@ func place(tx *sql.Tx, r *core.VerifiedRecord, o PutOpts) (Outcome, error) {
 	if err := noteLinks(tx, f, r.Author()); err != nil {
 		return "", err
 	}
-	if err := hook("put:stream"); err != nil {
+	if err := hook(tx, "put:stream"); err != nil {
 		return "", err
 	}
 	if f.Kind == core.KindWithdraw {
@@ -161,7 +161,7 @@ func place(tx *sql.Tx, r *core.VerifiedRecord, o PutOpts) (Outcome, error) {
 		if err := execNoted(tx, sqlWithdrawReplaces, ReasonWithdrawn, f.Room, f.Ref, r.Author(), f.Room, f.Ref); err != nil {
 			return "", err
 		}
-		if err := hook("put:withdrawn"); err != nil {
+		if err := hook(tx, "put:withdrawn"); err != nil {
 			return "", err
 		}
 	}

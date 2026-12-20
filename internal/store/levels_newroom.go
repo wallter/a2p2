@@ -14,5 +14,5 @@ func addressNewRoom(tx *sql.Tx, room string) error {
 		room, LevelAddressed, strings.ToLower(PersonLabel), DefaultLevelRoom); err != nil {
 		return err
 	}
-	return hook("room:levels")
+	return hook(tx, "room:levels")
 }

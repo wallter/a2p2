@@ -15,6 +15,7 @@ import (
 )
 
 func TestABriefSentBeforeTheWorkerRegistersIsUnreadWhenItDoesButRoomWideHistoryIsNot(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	r.send("alice", Draft{Text: "room-wide before"})
 	r.send("alice", Draft{Text: "brief", To: r.to("w1")})
@@ -33,6 +34,7 @@ func TestABriefSentBeforeTheWorkerRegistersIsUnreadWhenItDoesButRoomWideHistoryI
 }
 
 func TestABriefReplacedBeforeTheWorkerRegistersShowsItsNewTextAndOneWithdrawnShowsNothing(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	a := r.send("alice", Draft{Text: "brief v1", To: r.to("w1")})
@@ -60,6 +62,7 @@ func TestABriefReplacedBeforeTheWorkerRegistersShowsItsNewTextAndOneWithdrawnSho
 }
 
 func TestABriefWhoseTextExpiredBeforeTheWorkerRegisteredIsShownAsExpired(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	id := r.send("alice", Draft{Text: "old brief", To: r.to("w1")})
 	r.now = r.now.Add(store.Retention + time.Hour)
@@ -79,6 +82,7 @@ func TestABriefWhoseTextExpiredBeforeTheWorkerRegisteredIsShownAsExpired(t *test
 }
 
 func TestAReplyAddressedToANewWorkerInAThreadItNeverSawIsUnreadWithItsParentHere(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	root := r.send("alice", Draft{Text: "plan"})
 	r.send("bob", Draft{Text: "w1, take step 2", ReplyTo: root, To: r.to("w1", "alice")})
@@ -91,6 +95,7 @@ func TestAReplyAddressedToANewWorkerInAThreadItNeverSawIsUnreadWithItsParentHere
 }
 
 func TestANewWorkerAtAddressedReadsItsBriefAndAtNoneFindsItInSkipped(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	r.send("alice", Draft{Text: "room-wide"})
@@ -122,6 +127,7 @@ func TestANewWorkerAtAddressedReadsItsBriefAndAtNoneFindsItInSkipped(t *testing.
 }
 
 func TestABriefFromAnotherMachineCountsAndOneToTheSameLabelElsewhereDoesNot(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	seed := sha256.Sum256([]byte("prereg peer"))
 	peer := derive(seed[:])
@@ -135,6 +141,7 @@ func TestABriefFromAnotherMachineCountsAndOneToTheSameLabelElsewhereDoesNot(t *t
 }
 
 func TestAWorkerWhoseRegistrationARestoreTookBackReadsItsBriefsWhenItRegistersAgain(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	r.send("alice", Draft{Text: "brief", To: r.to("w1")})
 	r.st.Close()
@@ -155,6 +162,7 @@ func TestAWorkerWhoseRegistrationARestoreTookBackReadsItsBriefsWhenItRegistersAg
 }
 
 func TestAFloodOfBriefsToAFutureLabelIsPagedLikeAnyInbox(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := context.Background()
 	lead := e.agent("lead")
@@ -180,6 +188,7 @@ func TestAFloodOfBriefsToAFutureLabelIsPagedLikeAnyInbox(t *testing.T) {
 }
 
 func TestSendNamesTheAddresseesOnThisMachineThatHaveNotRegisteredYet(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	lead, w2 := e.agent("lead"), e.agent("w2")
 	w1 := "w1@" + short(e.s.m.ID)

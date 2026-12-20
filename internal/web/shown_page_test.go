@@ -26,6 +26,7 @@ func (e *env) seenOK(t *testing.T, q localapi.Entry) bool {
 }
 
 func TestThePageCannotAnswerOrReportHandledAQuestionReplacedAfterItWasDrawn(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	alice := e.agent(t, "alice")
 	q, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Text: "May I delete the staging database?", To: []string{e.s.HumanID()}})
@@ -69,6 +70,7 @@ func TestThePageCannotAnswerOrReportHandledAQuestionReplacedAfterItWasDrawn(t *t
 }
 
 func TestThePagesStateRequestKeepsNoReceiptOfWhatItReturns(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	alice := e.agent(t, "alice")
 	q, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Text: "deploy?", To: []string{e.s.HumanID()}})
@@ -101,6 +103,7 @@ func TestThePagesStateRequestKeepsNoReceiptOfWhatItReturns(t *testing.T) {
 }
 
 func TestThePageSendsTheVersionItDrewWithEachAnswerAndReport(t *testing.T) {
+	t.Parallel()
 	src, err := os.ReadFile("static/app.js")
 	if err != nil {
 		t.Fatal(err)
@@ -120,6 +123,7 @@ func TestThePageSendsTheVersionItDrewWithEachAnswerAndReport(t *testing.T) {
 }
 
 func TestPageKeepsQuestionsBeyondTheUnreadLimit(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	alice := e.agent(t, "alice")
 	var hidden node.Sent
@@ -158,6 +162,7 @@ func TestPageKeepsQuestionsBeyondTheUnreadLimit(t *testing.T) {
 }
 
 func TestPageReservesUnreadForRoomMail(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	alice := e.agent(t, "alice")
 	parent, err := e.s.Send(e.ctx, node.SendInput{Agent: e.s.HumanID(), Text: "Start here"})
@@ -194,6 +199,7 @@ func TestPageReservesUnreadForRoomMail(t *testing.T) {
 }
 
 func TestConsoleCountsAllRoomsButPagesOnlyTheSelectedRoom(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	alice := e.agent(t, "alice")
 	quiet, err := e.s.CreateRoom(e.ctx, "quiet")

@@ -226,7 +226,7 @@ func TestComposerMentions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sv := server{e.s, e.ss}
+	sv := server{s: e.s, ss: e.ss}
 	state, err := sv.state(httptest.NewRequest("GET", "/api/state", nil))
 	if err != nil {
 		t.Fatal(err)

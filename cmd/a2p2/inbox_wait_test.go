@@ -145,6 +145,7 @@ func TestInboxWithoutWaitThatFindsNothingExitsZero(t *testing.T) {
 }
 
 func TestExitStatusThreeIsOnlyForAWaitThatRanOutAndIsNotTheOthers(t *testing.T) {
+	t.Parallel()
 	for err, want := range map[error]int{nil: 0, errWaitRanOut: 3, errUsage: 2, &localapi.Error{User: true, Msg: "x"}: 2, errors.New("boom"): 1} {
 		if got := exitCode(err); got != want {
 			t.Errorf("%v: %d, want %d", err, got, want)

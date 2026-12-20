@@ -108,6 +108,7 @@ func onlyEntry(t *testing.T, es []Entry, id string) {
 }
 
 func TestAWaitingInboxIsNotWokenByTrafficItCannotSee(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := context.Background()
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
@@ -157,6 +158,7 @@ func TestAWaitingInboxIsNotWokenByTrafficItCannotSee(t *testing.T) {
 }
 
 func TestAWaitingInboxAtLevelAddressedIsWokenOnlyByWhatTheLevelLetsIn(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
 	e.level(bob, "", store.LevelAddressed)
@@ -175,6 +177,7 @@ func TestAWaitingInboxAtLevelAddressedIsWokenOnlyByWhatTheLevelLetsIn(t *testing
 }
 
 func TestALevelChangedFromAddressedToAllWhileWaitingTakesEffectAtOnce(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	e.level(bob, "", store.LevelAddressed)
@@ -199,6 +202,7 @@ func TestALevelChangedFromAddressedToAllWhileWaitingTakesEffectAtOnce(t *testing
 }
 
 func TestALevelChangeWakesOnlyThatAgentsWaitingInbox(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	bob, carol := e.agent("bob"), e.agent("carol")
 	b, c := e.arm(bob, ""), e.arm(carol, "")
@@ -209,6 +213,7 @@ func TestALevelChangeWakesOnlyThatAgentsWaitingInbox(t *testing.T) {
 }
 
 func TestAWaitingInboxIsWokenByAReplacementAndAWithdrawal(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	m := e.send(SendInput{Agent: alice, Text: "v1", To: []string{bob}})
@@ -233,6 +238,7 @@ func TestAWaitingInboxIsWokenByAReplacementAndAWithdrawal(t *testing.T) {
 }
 
 func TestAHandledReportWakesItsWriterAndNoOneElse(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := context.Background()
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
@@ -251,6 +257,7 @@ func TestAHandledReportWakesItsWriterAndNoOneElse(t *testing.T) {
 }
 
 func TestAThreadReplyWakesAWaiterAtLevelAddressedThatPostedInTheThread(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob, carol, dave := e.agent("alice"), e.agent("bob"), e.agent("carol"), e.agent("dave")
 	root := e.send(SendInput{Agent: alice, Text: "root"})
@@ -268,6 +275,7 @@ func TestAThreadReplyWakesAWaiterAtLevelAddressedThatPostedInTheThread(t *testin
 }
 
 func TestAMessageToThePersonWakesTheHumanMailboxOnly(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	h, b := e.arm(e.s.HumanID(), ""), e.arm(bob, "")
@@ -286,6 +294,7 @@ func TestAMessageToThePersonWakesTheHumanMailboxOnly(t *testing.T) {
 }
 
 func TestAWaitingInboxOfOneRoomOrEveryRoomIsWokenByTheRightRoom(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := context.Background()
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
@@ -320,6 +329,7 @@ func TestAWaitingInboxOfOneRoomOrEveryRoomIsWokenByTheRightRoom(t *testing.T) {
 }
 
 func TestAnAgentRegisteredWhileOthersWaitGetsItsMessagesAndWakesNoOne(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	b := e.arm(bob, "")
@@ -337,6 +347,7 @@ func TestAnAgentRegisteredWhileOthersWaitGetsItsMessagesAndWakesNoOne(t *testing
 }
 
 func TestAMessageCommittedBetweenTheLookAndTheWaitWakesTheInbox(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := context.Background()
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -391,6 +402,7 @@ func TestAMessageCommittedBetweenTheLookAndTheWaitWakesTheInbox(t *testing.T) {
 }
 
 func TestALevelChangeRacingASendNeverLeavesTheWaiterOnTheFallback(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := context.Background()
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -460,6 +472,7 @@ func TestALevelChangeRacingASendNeverLeavesTheWaiterOnTheFallback(t *testing.T) 
 }
 
 func TestNoLostWakeUpWithManyConcurrentSendersAndWaiters(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := context.Background()
 	const waiters, senders, each = 12, 6, 25
@@ -614,6 +627,7 @@ func BenchmarkDirectInboxWake(b *testing.B) {
 }
 
 func TestDirectThenBroadcastWithOneHundredWaitingInboxes(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	sender := e.agent("sender")
 	var agents [100]string
@@ -643,6 +657,7 @@ func TestDirectThenBroadcastWithOneHundredWaitingInboxes(t *testing.T) {
 }
 
 func TestInboxGroupsKeepOtherSessionsAndThreadWatches(t *testing.T) {
+	t.Parallel()
 	var w roomWakes
 	watch := &threadWatch{room: "second", thread: "root"}
 	tail := w.waitInbox("a", "first", watch)
@@ -675,6 +690,7 @@ func TestInboxGroupsKeepOtherSessionsAndThreadWatches(t *testing.T) {
 }
 
 func TestThreadWakeSelectsTheRootAndTheInboxIndependently(t *testing.T) {
+	t.Parallel()
 	var w roomWakes
 	const n = 1400
 	var waits [n]*inboxWaiter
@@ -710,6 +726,7 @@ func TestThreadWakeSelectsTheRootAndTheInboxIndependently(t *testing.T) {
 }
 
 func TestOnlyWaitingReadsRegisterBeforeScanning(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	sender, reader := e.agent("sender"), e.agent("reader")
 	root := e.send(SendInput{Agent: sender, Text: "hello", To: []string{reader}})

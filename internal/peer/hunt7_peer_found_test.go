@@ -14,6 +14,7 @@ import (
 )
 
 func TestDialBackChecksMembershipBeforeTheBodySize(t *testing.T) {
+	t.Parallel()
 	a, b := newPM(t, "a", true), newPM(t, "b", true)
 	group(t, a, b)
 	addr := serve(t, a.id, dbH{a.h, loopbackDialBack(a)}, nil)
@@ -71,6 +72,7 @@ func TestDialBackChecksMembershipBeforeTheBodySize(t *testing.T) {
 }
 
 func TestDialBackRefusesAStrangerWithoutReadingTheBody(t *testing.T) {
+	t.Parallel()
 	h := strangerOnly{}
 	r := httptest.NewRequest(http.MethodPost, pathDialBackV3, unreadBody{t})
 	w := httptest.NewRecorder()

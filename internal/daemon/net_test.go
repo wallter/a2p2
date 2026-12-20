@@ -11,6 +11,7 @@ import (
 )
 
 func TestAdvertisedAddressesAreIPv4AndGlobalIPv6WithoutLinkLocalOrNeedlessTemporaries(t *testing.T) {
+	t.Parallel()
 	a := func(ip, iface string, temp, unusable bool) ifAddr {
 		return ifAddr{IP: netip.MustParseAddr(ip), Iface: iface, Temporary: temp, Unusable: unusable}
 	}
@@ -33,6 +34,7 @@ func TestAdvertisedAddressesAreIPv4AndGlobalIPv6WithoutLinkLocalOrNeedlessTempor
 }
 
 func TestAUniqueLocalAddressIsDialledOnlyFromTheSameSite(t *testing.T) {
+	t.Parallel()
 	usable := usableFrom([]ifAddr{{IP: netip.MustParseAddr("fd12:3456:789a:1::5")}})
 	for addr, want := range map[string]bool{
 		"[fd12:3456:789a:2::9]:7423": true,
@@ -51,6 +53,7 @@ func TestAUniqueLocalAddressIsDialledOnlyFromTheSameSite(t *testing.T) {
 }
 
 func TestThePeerListenerOnAnUnspecifiedHostTakesIPv4AndIPv6(t *testing.T) {
+	t.Parallel()
 	ln, err := net.Listen("tcp", "0.0.0.0:0")
 	if err != nil {
 		t.Fatal(err)
@@ -83,6 +86,7 @@ func TestThePeerListenerOnAnUnspecifiedHostTakesIPv4AndIPv6(t *testing.T) {
 }
 
 func TestAConfiguredIPv6AddressIsNotAdvertisedUnderAnIPv4OnlyDecision(t *testing.T) {
+	t.Parallel()
 	ln, err := net.Listen("tcp", "0.0.0.0:0")
 	if err != nil {
 		t.Fatal(err)
@@ -100,6 +104,7 @@ func TestAConfiguredIPv6AddressIsNotAdvertisedUnderAnIPv4OnlyDecision(t *testing
 }
 
 func TestAnAdvertiseEntryThatIsNotHostPortIsNotAdvertised(t *testing.T) {
+	t.Parallel()
 	ln, err := net.Listen("tcp", "0.0.0.0:0")
 	if err != nil {
 		t.Fatal(err)
@@ -114,6 +119,7 @@ func TestAnAdvertiseEntryThatIsNotHostPortIsNotAdvertised(t *testing.T) {
 }
 
 func TestAnIPv4OnlyDecisionAdvertisesNoIPv6(t *testing.T) {
+	t.Parallel()
 	addrs := []ifAddr{{IP: netip.MustParseAddr("192.168.1.5"), Iface: "en0"}, {IP: netip.MustParseAddr("2001:db8:1::5"), Iface: "en0"}}
 	if got := advertisable(addrs, 7423, true); !slices.Equal(got, []string{"192.168.1.5:7423"}) {
 		t.Fatalf("IPv4 only: %v", got)

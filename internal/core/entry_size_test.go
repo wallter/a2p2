@@ -24,6 +24,7 @@ func maxGrant() EntryFields {
 }
 
 func TestAnEntryAtTheMaximumGrantSizeFits(t *testing.T) {
+	t.Parallel()
 	e, err := NewEntry(keyA, maxGrant())
 	if err != nil {
 		t.Fatalf("the largest grant was refused: %v", err)
@@ -46,6 +47,7 @@ func TestAnEntryAtTheMaximumGrantSizeFits(t *testing.T) {
 }
 
 func TestAnEntryOneByteOverTheLimitIsRefused(t *testing.T) {
+	t.Parallel()
 	f := maxGrant()
 	e, err := NewEntry(keyA, f)
 	if err != nil {
@@ -67,6 +69,7 @@ func TestAnEntryOneByteOverTheLimitIsRefused(t *testing.T) {
 }
 
 func TestTheWriterRefusesAnEntryOneByteOverTheLimit(t *testing.T) {
+	t.Parallel()
 	f := EntryFields{Room: vRoom, Seq: 1, Kind: EntryCreate, Created: vCreated, Label: "x"}
 	e, err := NewEntry(keyA, f)
 	if err != nil {

@@ -33,6 +33,7 @@ func (h *inRec) count(n string) int {
 }
 
 func TestOverTLSAStrangersRequestIsNotRecordedAsConnectedIn(t *testing.T) {
+	t.Parallel()
 	a, b := newPM(t, "a", true), newPM(t, "b", true)
 	group(t, a, b)
 	h := &inRec{dbH: dbH{a.h, node.NewDialBackServer(a.r, NewProber(a.id))}, r: a.r, keys: map[string]int{}}
@@ -105,6 +106,7 @@ func (c *counter) none(t *testing.T) bool {
 }
 
 func TestTheNoConnectionHelperFailsAfterOneForbiddenConnection(t *testing.T) {
+	t.Parallel()
 	c := newCounter(t)
 	conn, err := net.Dial("tcp", c.ln.Addr().String())
 	if err != nil {
@@ -120,6 +122,7 @@ func TestTheNoConnectionHelperFailsAfterOneForbiddenConnection(t *testing.T) {
 }
 
 func TestOverTLSAnAddressOnLoopbackFromAnotherMachinesWordIsNeverDialled(t *testing.T) {
+	t.Parallel()
 	a, b := newPM(t, "a", true), newPM(t, "b", true)
 	room := group(t, a, b)
 	probe := newCounter(t)
@@ -192,6 +195,7 @@ func TestOverTLSAMembersOwnLoopbackAddressIsNeverDialledHoweverItConnected(t *te
 }
 
 func TestOverTLSTwoMachinesOnOneComputerWorkThroughTheInvitesAddress(t *testing.T) {
+	t.Parallel()
 	a, b := newPM(t, "a", true), newPM(t, "b", true)
 	room := group(t, a, b)
 	runSched(t, a, b)
@@ -208,6 +212,7 @@ func TestOverTLSTwoMachinesOnOneComputerWorkThroughTheInvitesAddress(t *testing.
 }
 
 func TestOverTLSThreeMachinesOnOneComputerReachEachOtherThroughTheInviter(t *testing.T) {
+	t.Parallel()
 	a, b, c := newPM(t, "a", true), newPM(t, "b", true), newPM(t, "c", true)
 	room := group(t, a, b, c)
 	runSched(t, a, b, c)
@@ -224,6 +229,7 @@ func TestOverTLSThreeMachinesOnOneComputerReachEachOtherThroughTheInviter(t *tes
 }
 
 func TestAFileClientCannotDialAStoredAddressThatThePullsRefuse(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, err := store.Open(t.TempDir() + "/a2p2.db")
 	if err != nil {
@@ -250,6 +256,7 @@ func TestAFileClientCannotDialAStoredAddressThatThePullsRefuse(t *testing.T) {
 }
 
 func TestOverTLSOneMembersUnverifiedAddressesDoNotSpendAnothersDials(t *testing.T) {
+	t.Parallel()
 	cl := NewPullClient(newID(t), node.NewAddrBook())
 	t.Cleanup(cl.Close)
 	spent := 0
@@ -277,6 +284,7 @@ func portOf(ln net.Listener) string {
 }
 
 func TestADialTheMachinesBudgetRefusesCostsTheMemberNothing(t *testing.T) {
+	t.Parallel()
 	book := node.NewAddrBook()
 	peer := newID(t).NodeID()
 	book.Listed(peer, []string{"192.0.2.1:7423"}, time.Now())

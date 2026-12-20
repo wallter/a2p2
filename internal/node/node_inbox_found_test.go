@@ -8,6 +8,7 @@ import (
 )
 
 func TestEarlierCountsEveryMessageBeforeTheLabelRegistered(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ before, after, want int }{{60, 10, MaxEarlier}, {50, 200, 50}, {7, 120, 7}} {
 		t.Run(fmt.Sprintf("%d before, %d after", c.before, c.after), func(t *testing.T) {
 			earlierCase(t, c.before, c.after, c.want)

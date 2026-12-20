@@ -10,6 +10,7 @@ import (
 )
 
 func TestADeletionThatFailedIsCompletedByTheNextIdleTick(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() == 0 {
 		t.Skip("as root a read-only directory does not refuse a removal")
 	}

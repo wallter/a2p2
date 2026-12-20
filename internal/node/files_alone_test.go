@@ -32,6 +32,7 @@ func (n *fnode) ask(room, replaces, path string) FileSendResult {
 }
 
 func TestAnAgentsFileGoesOutAsAMessageDoesUnlessThePersonWantsToBeAsked(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -64,23 +65,25 @@ func TestAnAgentsFileGoesOutAsAMessageDoesUnlessThePersonWantsToBeAsked(t *testi
 }
 
 func TestAskingFirstSetWhileAFileIsBeingPublishedStopsIt(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
 	room := fileRoom(t, a, ns[1])
 	a.askFirst(room, false)
-	testHook = func(p string) error {
+	a.m.testHook = func(p string) error {
 		if p == "files:publish" {
 			a.askFirst(room, true)
 		}
 		return nil
 	}
-	t.Cleanup(func() { testHook = nil })
+	t.Cleanup(func() { a.m.testHook = nil })
 	if r := a.ask(room, "", writeSource(t, "x.txt", "x")); r.State != "waiting" || len(a.records(room)) != 0 || a.waitingSends() != 1 {
 		t.Fatalf("%+v, %d records", r, len(a.records(room)))
 	}
 }
 
 func TestAFileThatLooksLikeASecretWaitsForThePerson(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
 	room := fileRoom(t, a, ns[1])
@@ -124,6 +127,7 @@ func TestAFileThatLooksLikeASecretWaitsForThePerson(t *testing.T) {
 }
 
 func TestWhatWentOutAloneIsListedUntilThePersonHasSeenIt(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
 	room := fileRoom(t, a, ns[1])
@@ -145,6 +149,7 @@ func TestWhatWentOutAloneIsListedUntilThePersonHasSeenIt(t *testing.T) {
 }
 
 func TestASecretListedAfterItsOwnCopyStillWaits(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
 	room := fileRoom(t, a, ns[1])
@@ -156,11 +161,12 @@ func TestASecretListedAfterItsOwnCopyStillWaits(t *testing.T) {
 }
 
 func TestASendDeclinedWhileItIsPublishedSaysSo(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
 	room := fileRoom(t, a, ns[1])
 	a.askFirst(room, false)
-	testHook = func(p string) error {
+	a.m.testHook = func(p string) error {
 		if p != "files:publish" {
 			return nil
 		}
@@ -171,13 +177,14 @@ func TestASendDeclinedWhileItIsPublishedSaysSo(t *testing.T) {
 		}
 		return a.st.DecideSend(context.Background(), qs[0].ID, store.RequestDeclined, "", a.m.now())
 	}
-	t.Cleanup(func() { testHook = nil })
+	t.Cleanup(func() { a.m.testHook = nil })
 	if r := a.ask(room, "", writeSource(t, "x.txt", "x")); r.State != RequestDeclined || r.Message != "" || len(a.records(room)) != 0 {
 		t.Fatalf("%+v", r)
 	}
 }
 
 func TestADecidedSendKeepsNoTextAndGoesAfterTheRetention(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
 	room := fileRoom(t, a, ns[1])
@@ -195,6 +202,7 @@ func TestADecidedSendKeepsNoTextAndGoesAfterTheRetention(t *testing.T) {
 }
 
 func TestSentAloneFillsThePageAfterDismissal(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
 	room := fileRoom(t, a, ns[1])
@@ -226,6 +234,7 @@ func TestSentAloneFillsThePageAfterDismissal(t *testing.T) {
 }
 
 func TestAHardLinkedFileWaitsForThePersonInsteadOfGoingOutAlone(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
 	room := fileRoom(t, a, ns[1])
@@ -252,6 +261,7 @@ func TestAHardLinkedFileWaitsForThePersonInsteadOfGoingOutAlone(t *testing.T) {
 }
 
 func TestExpandedSecretScreeningCatchesCredentialsTokensAndMultipleSecrets(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
 	room := fileRoom(t, a, ns[1])

@@ -12,6 +12,7 @@ import (
 )
 
 func TestAlertsListQuestionsWaitingForThePerson(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	alice := e.agent("alice")
@@ -25,6 +26,7 @@ func TestAlertsListQuestionsWaitingForThePerson(t *testing.T) {
 }
 
 func TestAsksTellsTheAsksFromTheReplies(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		e    Entry
 		want bool
@@ -41,6 +43,7 @@ func TestAsksTellsTheAsksFromTheReplies(t *testing.T) {
 }
 
 func TestAlertsDoNotListAReplyToThePersonAsAQuestion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	alice := e.agent("alice")
@@ -68,6 +71,7 @@ func TestAlertsDoNotListAReplyToThePersonAsAQuestion(t *testing.T) {
 }
 
 func TestThePersonsAnswerClosesTheQuestion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	alice, human := e.agent("alice"), e.s.HumanID()
@@ -103,6 +107,7 @@ func TestThePersonsAnswerClosesTheQuestion(t *testing.T) {
 }
 
 func TestAReplacementOfAQuestionIsAQuestion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	alice := e.agent("alice")
@@ -146,6 +151,7 @@ func recordOf(t *testing.T, n *lnode, room, id string) *core.VerifiedRecord {
 }
 
 func TestNoMissingAlertForTextWhoseReadabilityIsUndecided(t *testing.T) {
+	t.Parallel()
 	a, b, room := twoAdmins(t)
 	a.register("alice")
 	a.send(room, "alice", "u1")
@@ -174,6 +180,7 @@ func TestNoMissingAlertForTextWhoseReadabilityIsUndecided(t *testing.T) {
 }
 
 func TestNoMissingAlertBeforeTheReadersStartOrPastRetention(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	room := a.create("team")
@@ -200,6 +207,7 @@ func TestNoMissingAlertBeforeTheReadersStartOrPastRetention(t *testing.T) {
 }
 
 func TestATooLongMessageSaysSoInPlainWords(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice := e.agent("alice")
 	_, err := e.s.Send(context.Background(), SendInput{Agent: alice, Text: strings.Repeat("x", core.MaxBodyBytes+1)})
@@ -210,6 +218,7 @@ func TestATooLongMessageSaysSoInPlainWords(t *testing.T) {
 }
 
 func TestARoomEveryOtherMemberKeepsRefusingMayHaveRemovedThisMachine(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	now := time.Now()
 	refused := map[string]time.Time{}

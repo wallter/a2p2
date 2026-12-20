@@ -18,6 +18,7 @@ import (
 )
 
 func TestApprovalForEveryoneBindsTheMemberSetNotItsSize(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b", "c", "d")
 	a, c, d := ns[0], ns[2], ns[3]
 	room := fileRoom(t, a, ns[1], c)
@@ -79,6 +80,7 @@ func stagingLeft(t *testing.T, n *fnode) int {
 }
 
 func TestASendWhoseRecordCannotBeWrittenStagesAndCopiesNothing(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
 	room := fileRoom(t, a, ns[1])
@@ -104,6 +106,7 @@ func TestASendWhoseRecordCannotBeWrittenStagesAndCopiesNothing(t *testing.T) {
 }
 
 func TestAnApprovalWhoseRecordCannotBeWrittenCopiesNothing(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
 	room := fileRoom(t, a, ns[1])
@@ -135,13 +138,13 @@ func TestAnApprovalWhoseRecordCannotBeWrittenCopiesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	copied := false
-	testHook = func(p string) error {
+	a.m.testHook = func(p string) error {
 		if p == "files:publish" {
 			copied = true
 		}
 		return nil
 	}
-	t.Cleanup(func() { testHook = nil })
+	t.Cleanup(func() { a.m.testHook = nil })
 	c, err := a.f.ApproveSend(ctx, id, q.Terms)
 	if err != nil || c.State != store.RequestFailed || c.Reason != ReasonSendUnwritable {
 		t.Fatalf("%+v %v", c, err)
@@ -155,12 +158,13 @@ func TestAnApprovalWhoseRecordCannotBeWrittenCopiesNothing(t *testing.T) {
 }
 
 func TestAPublicationThatFailsAfterItsBytesArePlacedLeavesNoBlob(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
 	room := fileRoom(t, a, ns[1])
 	ctx := context.Background()
 	var last string
-	testHook = func(p string) error {
+	a.m.testHook = func(p string) error {
 		if p == "files:publish" {
 			b, err := os.ReadFile(last)
 			if err != nil {
@@ -170,7 +174,7 @@ func TestAPublicationThatFailsAfterItsBytesArePlacedLeavesNoBlob(t *testing.T) {
 		}
 		return nil
 	}
-	t.Cleanup(func() { testHook = nil })
+	t.Cleanup(func() { a.m.testHook = nil })
 	for i := range 10 {
 		a.tick()
 		var paths []string
@@ -195,6 +199,7 @@ func TestAPublicationThatFailsAfterItsBytesArePlacedLeavesNoBlob(t *testing.T) {
 }
 
 func TestAReplacementsEligibilityIsDecidedByTheClockInsideThePublication(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
 	room := fileRoom(t, a, ns[1])
@@ -209,13 +214,13 @@ func TestAReplacementsEligibilityIsDecidedByTheClockInsideThePublication(t *test
 	}
 	before := len(a.records(room))
 	var once atomic.Bool
-	testHook = func(p string) error {
+	a.m.testHook = func(p string) error {
 		if p == "files:replaceable" && once.CompareAndSwap(false, true) {
 			*a.clock = a.clock.Add(2 * time.Hour)
 		}
 		return nil
 	}
-	t.Cleanup(func() { testHook = nil })
+	t.Cleanup(func() { a.m.testHook = nil })
 	c, err := a.f.ApproveSend(ctx, r.Request, r.Terms)
 	if err != nil || c.State != store.RequestFailed || c.Reason != store.ReasonSendReplaced {
 		t.Fatalf("a replacement of expired text: %+v %v", c, err)
@@ -226,6 +231,7 @@ func TestAReplacementsEligibilityIsDecidedByTheClockInsideThePublication(t *test
 }
 
 func TestAWantThatEndsWhileItsAnswerWaitsForTheDatabaseIsNotAdvertised(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	a.net.noInbound[a.id] = true
@@ -238,19 +244,20 @@ func TestAWantThatEndsWhileItsAnswerWaitsForTheDatabaseIsNotAdvertised(t *testin
 	if !w.Lapsed.IsZero() || !w.Sent.IsZero() || !b.clock.Before(w.At.Add(core.WantLife)) {
 		t.Fatalf("not a live want never sent: %+v", w)
 	}
-	testHook = func(p string) error {
+	b.m.testHook = func(p string) error {
 		if p == "files:wants" {
 			*b.clock = w.At.Add(core.WantLife + time.Second)
 		}
 		return nil
 	}
-	t.Cleanup(func() { testHook = nil })
+	t.Cleanup(func() { b.m.testHook = nil })
 	if ws := b.f.wantsFor(ctx, room, a.id, 1<<20); len(ws) != 0 {
 		t.Fatalf("a want past its life by the clock of the transaction was advertised: %+v", ws)
 	}
 }
 
 func TestAFormerHoldersNotYetDoesNotKeepAFetchComing(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
 	room := fileRoom(t, a, b, c)
@@ -299,6 +306,7 @@ func (l *beforeGet) GetFile(ctx context.Context, peer string, q FileGet) (*FileR
 }
 
 func TestAMemberRemovedWhileAnEarlierCandidateIsAskedIsNeverAsked(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
 	room := fileRoom(t, a, b, c)
@@ -329,6 +337,7 @@ func TestAMemberRemovedWhileAnEarlierCandidateIsAskedIsNeverAsked(t *testing.T) 
 }
 
 func TestAGetBetweenARemovalsCommitAndItsPublicationIsRefused(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -340,7 +349,7 @@ func TestAGetBetweenARemovalsCommitAndItsPublicationIsRefused(t *testing.T) {
 	}
 	out := make(chan got, 1)
 	var armed atomic.Bool
-	testHook = func(p string) error {
+	a.m.testHook = func(p string) error {
 		if p == "ingest:publish" && armed.CompareAndSwap(true, false) {
 			go func() {
 				fs, err := a.f.ServeGet(context.Background(), b.id, FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384})
@@ -356,7 +365,7 @@ func TestAGetBetweenARemovalsCommitAndItsPublicationIsRefused(t *testing.T) {
 		}
 		return nil
 	}
-	t.Cleanup(func() { testHook = nil })
+	t.Cleanup(func() { a.m.testHook = nil })
 	armed.Store(true)
 	a.change(room, Change{Kind: core.EntryRemove, Target: b.id})
 	select {

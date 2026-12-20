@@ -78,7 +78,7 @@ func (r *Rooms) receiveJoin(ctx context.Context, jn store.Join, gen int64, book 
 }
 
 func (r *Rooms) receiveJoinLocked(ctx context.Context, room string, gen int64, server string, held bool, wires ...[]byte) ([]EntryResult, error) {
-	if err := hookAt("join:receive"); err != nil {
+	if err := r.m.hookAt("join:receive"); err != nil {
 		return nil, err
 	}
 	rl, err := r.room(room)
@@ -176,7 +176,7 @@ func (r *Rooms) Leave(ctx context.Context, room string) error { return r.leaveAt
 func (r *Rooms) leaveAt(ctx context.Context, room string, gen int64) error {
 	err := r.leave(ctx, room, gen)
 	if err == nil {
-		_ = hookAt("leave:trash")
+		_ = r.m.hookAt("leave:trash")
 		r.m.st.RunTrash(ctx)
 	}
 	return err

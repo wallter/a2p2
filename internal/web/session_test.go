@@ -50,6 +50,7 @@ func (e *env) stateWith(t *testing.T, session string) int {
 }
 
 func TestTheUILinkCarriesAOneTimeCodeThatWorksOnce(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	origin := e.srv.URL
 	link := e.ss.Link("127.0.0.1:7422")
@@ -81,6 +82,7 @@ func TestTheUILinkCarriesAOneTimeCodeThatWorksOnce(t *testing.T) {
 }
 
 func TestEachSessionHasItsOwnRun(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	_, a := e.trade(t, e.ss.Code(), e.srv.URL)
 	_, b := e.trade(t, e.ss.Code(), e.srv.URL)
@@ -106,6 +108,7 @@ func TestEachSessionHasItsOwnRun(t *testing.T) {
 }
 
 func TestALinkCodeIsRefusedAfterItExpires(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	now := time.Now()
 	e.ss.now = func() time.Time { return now }
@@ -158,6 +161,7 @@ func TestALateSecondTradeStillEndsTheFirstTradesSession(t *testing.T) {
 }
 
 func TestConcurrentTradesOfOneCodeLeaveNoSession(t *testing.T) {
+	t.Parallel()
 	ss := NewSessions()
 	code := ss.Code()
 	toks := make(chan string, 16)
@@ -190,6 +194,7 @@ func TestConcurrentTradesOfOneCodeLeaveNoSession(t *testing.T) {
 }
 
 func TestTradingALinkCodeNeedsThePagesExactOrigin(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	code := e.ss.Code()
 	for _, origin := range []string{"", "http://evil.example", "null"} {
@@ -203,6 +208,7 @@ func TestTradingALinkCodeNeedsThePagesExactOrigin(t *testing.T) {
 }
 
 func TestCodesAndSessionsAreBounded(t *testing.T) {
+	t.Parallel()
 	ss := NewSessions()
 	first := ss.Code()
 	for i := 0; i < 3*maxCodes; i++ {
@@ -228,6 +234,7 @@ func TestCodesAndSessionsAreBounded(t *testing.T) {
 }
 
 func TestAPageRefusesStateFromAnotherRun(t *testing.T) {
+	t.Parallel()
 	nodeBin := needNode(t)
 	e := setup(t)
 	other := Handler(e.s, testSessions())
@@ -264,6 +271,7 @@ func TestAPageRefusesStateFromAnotherRun(t *testing.T) {
 }
 
 func TestAPageWhoseListenerChangesMidRunSendsNothingThere(t *testing.T) {
+	t.Parallel()
 	nodeBin := needNode(t)
 	for _, mode := range []string{"unavailable", "another run", "another session"} {
 		t.Run(mode, func(t *testing.T) {
@@ -349,6 +357,7 @@ func TestAPageWhoseListenerChangesMidRunSendsNothingThere(t *testing.T) {
 }
 
 func TestAPageOpenedWithAUsedLinkSaysWhy(t *testing.T) {
+	t.Parallel()
 	nodeBin := needNode(t)
 	e := setup(t)
 	code := e.ss.Code()

@@ -279,6 +279,7 @@ func TestAnEd25519PeerCertificateIsRefused(t *testing.T) {
 }
 
 func TestTheTLSKeyIsNotAComponentOfTheIdentity(t *testing.T) {
+	t.Parallel()
 	id := newID(t)
 	cert, err := id.linkCert()
 	if err != nil {
@@ -305,6 +306,7 @@ func TestTheTLSKeyIsNotAComponentOfTheIdentity(t *testing.T) {
 }
 
 func TestAHomeFromVersion04IsRefusedWithAClearMessage(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "identity.key")
 	old := []byte(strings.Repeat("ab", 32) + "\n")
@@ -337,6 +339,7 @@ func TestAHomeFromVersion04IsRefusedWithAClearMessage(t *testing.T) {
 }
 
 func TestTheIdentityFileHoldsBothHalvesPrivately(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	a, err := LoadIdentity(dir)
 	if err != nil {
@@ -362,6 +365,7 @@ func TestTheIdentityFileHoldsBothHalvesPrivately(t *testing.T) {
 }
 
 func TestTheServerChoosesAES256ForAnIndependentClient(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("builds a helper program")
 	}

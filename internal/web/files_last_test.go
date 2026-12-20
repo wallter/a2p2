@@ -9,6 +9,7 @@ import (
 )
 
 func TestThePageShowsTheReplacementOfABroadcastReplyAsABroadcast(t *testing.T) {
+	t.Parallel()
 	e, alice := setupFiles(t)
 	bob := e.agent(t, "bob")
 	parent, err := e.s.Send(e.ctx, node.SendInput{Agent: bob, Room: "team", Text: "a question"})
@@ -41,6 +42,7 @@ func TestThePageShowsTheReplacementOfABroadcastReplyAsABroadcast(t *testing.T) {
 }
 
 func TestAReplyWithAFileSaysItGoesToTheParentsAuthor(t *testing.T) {
+	t.Parallel()
 	e, alice := setupFiles(t)
 	bob := e.agent(t, "bob")
 	parent, err := e.s.Send(e.ctx, node.SendInput{Agent: bob, Room: "team", Text: "send me the log"})

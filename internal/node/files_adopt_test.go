@@ -29,6 +29,7 @@ func servedBy(t *testing.T, n *fnode, peer, room, msg, sha string) string {
 }
 
 func TestAFilePlantedAtTheBlobPathIsNeverTakenForTheBlob(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -39,7 +40,7 @@ func TestAFilePlantedAtTheBlobPathIsNeverTakenForTheBlob(t *testing.T) {
 	b.tickFiles()
 	b.inbox(room, "agent-b")
 	blob := filepath.Join(b.st.FileRoot(), "blobs", room, sha)
-	testHook = func(p string) error {
+	b.m.testHook = func(p string) error {
 		if p == "files:commit" {
 			if err := os.MkdirAll(filepath.Dir(blob), 0o700); err != nil {
 				t.Error(err)
@@ -50,7 +51,7 @@ func TestAFilePlantedAtTheBlobPathIsNeverTakenForTheBlob(t *testing.T) {
 		}
 		return nil
 	}
-	t.Cleanup(func() { testHook = nil })
+	t.Cleanup(func() { b.m.testHook = nil })
 	r, err := b.fetch(room, "agent-b", sha)
 	if err != nil || r.State != FetchHere {
 		t.Fatalf("fetch %+v %v", r, err)

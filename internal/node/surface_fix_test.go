@@ -48,6 +48,7 @@ func (r *recordingJoins) n() int {
 }
 
 func TestNetworkingIsOffUntilAPersonsDecisionIsRecorded(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	if n, err := LoadNetwork(ctx, e.st); err != nil || n.State != NetworkOff || n.Request != "" {
@@ -94,6 +95,7 @@ func TestNetworkingIsOffUntilAPersonsDecisionIsRecorded(t *testing.T) {
 }
 
 func TestNetworkingOffDialsNothingAndOutboundDials(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	admin := newSurfKey(t, 1, Network{State: NetworkOn, Listen: "127.0.0.1:7423"}, nil, []string{"127.0.0.1:7423"})
 	if _, err := admin.s.CreateRoom(ctx, "team"); err != nil {
@@ -168,6 +170,7 @@ PRAGMA user_version = 1;`)
 }
 
 func TestADatabaseOfV02IsRefusedAtOpen(t *testing.T) {
+	t.Parallel()
 
 	path := loadV02(t)
 	before, err := os.ReadFile(path)
@@ -186,6 +189,7 @@ func TestADatabaseOfV02IsRefusedAtOpen(t *testing.T) {
 }
 
 func TestHistoryPagesInTheOrderWrittenAndABoundaryWithdrawnSinceStillWorks(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	e := newSurf(t)
@@ -246,6 +250,7 @@ func putHeaderOnly(t *testing.T, e *surfEnv, created time.Time) string {
 }
 
 func TestTraceSavedMeansTheHeaderIsHeldAndAnUnknownIDIsAnError(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	e.agent("alice")
@@ -260,6 +265,7 @@ func TestTraceSavedMeansTheHeaderIsHeldAndAnUnknownIDIsAnError(t *testing.T) {
 }
 
 func TestTextMissingForADayIsAnAlert(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	e.agent("alice")
@@ -278,6 +284,7 @@ func TestTextMissingForADayIsAnAlert(t *testing.T) {
 }
 
 func TestRequestTextNamesTheFullFingerprintAndEachTerm(t *testing.T) {
+	t.Parallel()
 	node := strings.Repeat("c8a48e29", 8)
 	fp := Fingerprint(node)
 	if len(strings.Fields(fp)) != 16 || strings.ReplaceAll(fp, " ", "") != node {
@@ -308,6 +315,7 @@ func TestRequestTextNamesTheFullFingerprintAndEachTerm(t *testing.T) {
 }
 
 func TestQuestionsForThePersonAreListedUntilAnsweredWhateverTheBacklog(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	alice := e.agent("alice")
@@ -348,6 +356,7 @@ func TestQuestionsForThePersonAreListedUntilAnsweredWhateverTheBacklog(t *testin
 }
 
 func TestAnOutboundOnlyMachineCannotInviteAndIsToldToUseTheHub(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	o := newSurfKey(t, 4, Network{State: NetworkOutbound}, &recordingJoins{}, nil)
 	if _, err := o.s.CreateRoom(ctx, "mine"); err != nil {
@@ -372,6 +381,7 @@ func TestAnOutboundOnlyMachineCannotInviteAndIsToldToUseTheHub(t *testing.T) {
 }
 
 func TestARoomCreatedOnAnOutboundOnlyMachineSaysNoOneCanJoinYet(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	o := newSurfKey(t, 6, Network{State: NetworkOutbound}, &recordingJoins{}, nil)
 	info, err := o.s.CreateRoom(ctx, "mine")
@@ -385,6 +395,7 @@ func TestARoomCreatedOnAnOutboundOnlyMachineSaysNoOneCanJoinYet(t *testing.T) {
 }
 
 func TestAnInviteAndANewRoomOnAMachineWhoseListenerFailedGetTheOutboundGuidance(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	o := newSurfKey(t, 8, Network{State: NetworkOn, Listen: "127.0.0.1:7423"}, &recordingJoins{}, nil)
 	o.s.fault = func() string { return "address in use" }

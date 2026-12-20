@@ -7,6 +7,7 @@ import (
 )
 
 func TestClockStepBackDoesNotMakeAFutureConnectionCount(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 	r := NewReacher(&fakeDialBack{}, ReachOpts{Now: func() time.Time { return now },
 		Members: func() []string { return []string{"m1"} },

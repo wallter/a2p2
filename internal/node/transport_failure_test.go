@@ -8,6 +8,7 @@ import (
 )
 
 func TestTransportFailureIsFalseForRefusalsAndPullErrors(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		err  error
@@ -43,6 +44,7 @@ func TestTransportFailureIsFalseForRefusalsAndPullErrors(t *testing.T) {
 }
 
 func TestOnlyATransportFailureMarksThePeerStateAsTransport(t *testing.T) {
+	t.Parallel()
 	s := NewScheduler(&Exchange{}, SchedOpts{})
 	for name, c := range map[string]struct {
 		err  error

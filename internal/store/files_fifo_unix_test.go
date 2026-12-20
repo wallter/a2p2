@@ -11,6 +11,7 @@ import (
 )
 
 func TestAFIFOInPlaceOfACopyDoesNotStallARefetch(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	tf := newTestFiles(t, s, 1, "", "copied twice")
 	receive(t, s, tf.msg.ID(), tf.sha, tf.data, nil)

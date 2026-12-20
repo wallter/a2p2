@@ -82,6 +82,7 @@ func raisedFor(t *testing.T, n *lnode, room, entry string) bool {
 }
 
 func TestHostileAdminFloodingSecondRequestsCannotBlockItsRemoval(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, b, c, room := threeAdmins(t)
 	flood(t, b, room, 0, 40)
@@ -125,6 +126,7 @@ func TestHostileAdminFloodingSecondRequestsCannotBlockItsRemoval(t *testing.T) {
 }
 
 func TestAFloodersWaitingEntriesAreRaisedAFewAtATimeAsThePersonDecides(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, b, c, room := threeAdmins(t)
 	flood(t, b, room, 0, soloLimit+6)
@@ -167,6 +169,7 @@ func TestAFloodersWaitingEntriesAreRaisedAFewAtATimeAsThePersonDecides(t *testin
 }
 
 func TestAWaitingEntryLeftUnraisedIsRaisedAtStart(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, b, c, room := threeAdmins(t)
 	flood(t, b, room, 0, soloLimit+2)
@@ -191,6 +194,7 @@ func TestAWaitingEntryLeftUnraisedIsRaisedAtStart(t *testing.T) {
 const soloLimit = MaxRaisedRequests - MaxRaisedPerSigner
 
 func TestAPendingRemovalOfAnAdminTakesNoPlaceFromOtherRequests(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, b, c, room := threeAdmins(t)
 	ids := flood(t, b, room, 0, MaxRaisedRequests)
@@ -235,6 +239,7 @@ func TestAPendingRemovalOfAnAdminTakesNoPlaceFromOtherRequests(t *testing.T) {
 }
 
 func TestAnHonestAdminsFifthEntryIsRaisedWhenTheRoomHasSparePlaces(t *testing.T) {
+	t.Parallel()
 	_, b, c, room := threeAdmins(t)
 	ids := flood(t, b, room, 0, MaxRaisedPerSigner+2)
 	c.pull(room, b)
@@ -254,6 +259,7 @@ func TestAnHonestAdminsFifthEntryIsRaisedWhenTheRoomHasSparePlaces(t *testing.T)
 }
 
 func TestUnderContentionEachAdminKeepsThePlacesOfItsOwnBudget(t *testing.T) {
+	t.Parallel()
 	a, b, c, room := threeAdmins(t)
 	flood(t, b, room, 0, 40)
 	c.pull(room, b)
@@ -273,6 +279,7 @@ func TestUnderContentionEachAdminKeepsThePlacesOfItsOwnBudget(t *testing.T) {
 }
 
 func TestSecondingRequestsDoNotFillTheSendWithFilesBudget(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, b, c, room := threeAdmins(t)
 	flood(t, b, room, 0, 4)
@@ -317,6 +324,7 @@ func exec(t *testing.T, db *sql.DB, q string, args ...any) {
 }
 
 func TestAnEntryStoredBeforeAStricterRuleDoesNotStopTheDaemon(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	room := a.create("team")
@@ -348,6 +356,7 @@ func TestAnEntryStoredBeforeAStricterRuleDoesNotStopTheDaemon(t *testing.T) {
 }
 
 func TestReplayAfterAReasonIsRewordedStillStarts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -378,6 +387,7 @@ func TestReplayAfterAReasonIsRewordedStillStarts(t *testing.T) {
 }
 
 func TestARoomWhoseLogDoesNotReplayIsSetAsideAndTheOthersOpen(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -446,6 +456,7 @@ func TestARoomWhoseLogDoesNotReplayIsSetAsideAndTheOthersOpen(t *testing.T) {
 }
 
 func TestStatusListsARoomSetAside(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	local := e.s.LocalRoom()
@@ -478,6 +489,7 @@ func TestStatusListsARoomSetAside(t *testing.T) {
 }
 
 func TestLeavingARoomDoesNotHoldTheRoomsLockWhileItsFilesAreDeleted(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
@@ -485,7 +497,7 @@ func TestLeavingARoomDoesNotHoldTheRoomsLockWhileItsFilesAreDeleted(t *testing.T
 	a.sendFiles(room, "alice", "with files", writeSource(t, "x.txt", "left with its file"),
 		writeSource(t, "y.txt", "a second file"), writeSource(t, "z.txt", "and a third"))
 	held := make(chan bool, 1)
-	testHook = func(p string) error {
+	a.m.testHook = func(p string) error {
 		if p == "leave:trash" {
 			ok := a.r.mu.TryLock()
 			if ok {
@@ -495,7 +507,7 @@ func TestLeavingARoomDoesNotHoldTheRoomsLockWhileItsFilesAreDeleted(t *testing.T
 		}
 		return nil
 	}
-	t.Cleanup(func() { testHook = nil })
+	t.Cleanup(func() { a.m.testHook = nil })
 	if err := a.r.Leave(ctx, room); err != nil {
 		t.Fatal(err)
 	}
@@ -549,6 +561,7 @@ func pendingFor(n *lnode, room, entry string) (store.Request, bool) {
 }
 
 func TestARemovalOfAnAdminIsRaisedPastAFullPerSignerBudget(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, b, c, room := threeAdmins(t)
 	flood(t, a, room, 0, soloLimit+1)
@@ -577,6 +590,7 @@ func TestARemovalOfAnAdminIsRaisedPastAFullPerSignerBudget(t *testing.T) {
 }
 
 func TestTheRoomWideSecondingBudgetHoldsAndARemovalPassesIt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, b, c, room := threeAdmins(t)
 	ids := flood(t, b, room, 0, MaxRaisedRequests+4)
@@ -616,6 +630,7 @@ func TestTheRoomWideSecondingBudgetHoldsAndARemovalPassesIt(t *testing.T) {
 }
 
 func TestASecondingRequestWhoseEntryNoLongerWaitsIsClosed(t *testing.T) {
+	t.Parallel()
 	a, b, c, room := threeAdmins(t)
 	ids := flood(t, b, room, 0, soloLimit+2)
 	c.pull(room, b)
@@ -645,6 +660,7 @@ func TestASecondingRequestWhoseEntryNoLongerWaitsIsClosed(t *testing.T) {
 }
 
 func TestEntriesOfOneBatchAreRaisedInArrivalOrder(t *testing.T) {
+	t.Parallel()
 	_, b, c, room := threeAdmins(t)
 	ids := flood(t, b, room, 0, soloLimit+8)
 	c.pull(room, b)
@@ -656,6 +672,7 @@ func TestEntriesOfOneBatchAreRaisedInArrivalOrder(t *testing.T) {
 }
 
 func TestAFailedRaiseIsRetriedAtTheNextPull(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, b, c, room := threeAdmins(t)
 	flood(t, b, room, 0, soloLimit+3)
@@ -666,12 +683,12 @@ func TestAFailedRaiseIsRetriedAtTheNextPull(t *testing.T) {
 		}
 		return nil
 	}
-	testHook = fail
-	t.Cleanup(func() { testHook = nil })
+	c.m.testHook = fail
+	t.Cleanup(func() { c.m.testHook = nil })
 	if _, err := c.r.Confirm(ctx, c.requests(room)[0].ID, false, ConfirmOpts{}); err != nil {
 		t.Fatalf("the decline reports the raise's failure: %v", err)
 	}
-	testHook = nil
+	c.m.testHook = nil
 	if n := len(c.requests(room)); n != soloLimit-1 {
 		t.Fatalf("pending after the failed raise: %d", n)
 	}
@@ -683,9 +700,9 @@ func TestAFailedRaiseIsRetriedAtTheNextPull(t *testing.T) {
 	if err := c.st.DecideRequest(ctx, c.requests(room)[0].ID, store.RequestDeclined, "", *c.clock); err != nil {
 		t.Fatal(err)
 	}
-	testHook = fail
+	c.m.testHook = fail
 	c.restart()
-	testHook = nil
+	c.m.testHook = nil
 	if _, err := c.r.State(room); err != nil {
 		t.Fatalf("room after a start whose raise failed: %v", err)
 	}
@@ -696,6 +713,7 @@ func TestAFailedRaiseIsRetriedAtTheNextPull(t *testing.T) {
 }
 
 func TestTheOwnBudgetIsCheckedOnInsertAndARemovalOfAnAdminPassesIt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, b, _, room := threeAdmins(t)
 	for i := 0; i < MaxPendingRequests; i++ {
@@ -733,6 +751,7 @@ func quarantineBad(t *testing.T, n *lnode, room string) {
 }
 
 func TestAWriteToARoomSetAsideIsRefusedAndStoresNothing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	clock := lclock()
 	a := newLNode(t, "a", clock)
@@ -767,6 +786,7 @@ func TestAWriteToARoomSetAsideIsRefusedAndStoresNothing(t *testing.T) {
 }
 
 func TestASendWithFilesToARoomSetAsideIsRefused(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)

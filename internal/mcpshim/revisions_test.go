@@ -35,6 +35,7 @@ func buildCLI(t *testing.T) string {
 }
 
 func TestTheBuiltShimNegotiatesEachSupportedMCPRevision(t *testing.T) {
+	t.Parallel()
 	bin := buildCLI(t)
 	_, home := startDaemonHome(t)
 	want := map[string]string{"2099-01-01": "2026-07-28", "2024-01-01": "2025-11-25"}
@@ -73,6 +74,7 @@ func TestTheBuiltShimNegotiatesEachSupportedMCPRevision(t *testing.T) {
 }
 
 func TestBuiltCLIAndStdioExchangeMailAcrossHarnesses(t *testing.T) {
+	t.Parallel()
 	bin := buildCLI(t)
 	for _, harness := range mcpHarnesses {
 		t.Run(harness, func(t *testing.T) {

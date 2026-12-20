@@ -17,6 +17,7 @@ func entryIDs(t *testing.T, s string) []string {
 }
 
 func TestWorkerThatJoinsAfterAKickoffReadsItWithRecentAndReportsItHandled(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("starts daemons")
 	}
@@ -51,6 +52,7 @@ func TestWorkerThatJoinsAfterAKickoffReadsItWithRecentAndReportsItHandled(t *tes
 }
 
 func TestAgentAtNoneReadsWhatItSkippedPageByPageThroughTheTool(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("starts daemons")
 	}

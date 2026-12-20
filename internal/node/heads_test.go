@@ -49,6 +49,7 @@ func BenchmarkRestartHeads(b *testing.B) {
 }
 
 func TestRestartLinksLateTailAndRestoredBranch(t *testing.T) {
+	t.Parallel()
 	r, tip := restartChain(t, 8)
 	branch := r.putOwn(core.RecordFields{
 		Epoch: "00000000000000f1", Kind: core.KindMessage, Agent: "alice", Text: "branch",
@@ -75,6 +76,7 @@ func TestRestartLinksLateTailAndRestoredBranch(t *testing.T) {
 }
 
 func TestOversizedHeaderKeepsTheIntendedAudience(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	first := r.send("alice", Draft{})
 	var to []core.Addressee
@@ -149,6 +151,7 @@ func BenchmarkRestartFrontier(b *testing.B) {
 }
 
 func TestLateAcrossBranchesAndOutOfOrderConfirmations(t *testing.T) {
+	t.Parallel()
 	r, tail := restartChain(t, 1)
 	start := r.record(tail.ID).Record.Fields().Prev
 	put := func(epoch int, links ...core.Link) core.Link {
@@ -199,6 +202,7 @@ func TestLateAcrossBranchesAndOutOfOrderConfirmations(t *testing.T) {
 }
 
 func TestFrontierCombinesPathsOnlyForCompleteAuthors(t *testing.T) {
+	t.Parallel()
 	r, tail := restartChain(t, 3)
 	start := r.record(tail.ID).Record.Fields().Prev
 	early := core.Link{Epoch: tail.Epoch, Seq: 1, ID: start}

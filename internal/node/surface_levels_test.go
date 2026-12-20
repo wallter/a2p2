@@ -37,6 +37,7 @@ func (e *surfEnv) skipped(agent string) []Entry {
 }
 
 func TestAgentAtAddressedSeesWhatIsAddressedToItAndRepliesInItsThreadsButNotRoomWidePosts(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
 	e.level(bob, "", store.LevelAddressed)
@@ -63,6 +64,7 @@ func TestAgentAtAddressedSeesWhatIsAddressedToItAndRepliesInItsThreadsButNotRoom
 }
 
 func TestAgentAtNoneIsShownNothingUntilItAsks(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	e.level(bob, "", store.LevelNone)
@@ -83,6 +85,7 @@ func TestAgentAtNoneIsShownNothingUntilItAsks(t *testing.T) {
 }
 
 func TestRaisingTheLevelShowsWhatWasSkippedWithoutMarkingItSeenAndTheInboxContinuesFromNow(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	if ls := e.level(bob, "", store.LevelAddressed); len(ls) != 1 || ls[0].Level != store.LevelAddressed || ls[0].Label != LocalLabel {
@@ -109,6 +112,7 @@ func TestRaisingTheLevelShowsWhatWasSkippedWithoutMarkingItSeenAndTheInboxContin
 }
 
 func TestCountsAndFirstLinesFollowTheLevelAndMarkNothing(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	e.level(bob, "", store.LevelAddressed)
@@ -129,6 +133,7 @@ func TestCountsAndFirstLinesFollowTheLevelAndMarkNothing(t *testing.T) {
 }
 
 func TestLevelsAndSkipsSurviveARestart(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	e.level(bob, "", store.LevelNone)
@@ -164,6 +169,7 @@ func TestLevelsAndSkipsSurviveARestart(t *testing.T) {
 }
 
 func TestOneAgentsLevelsInTwoRoomsAreIndependent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -207,6 +213,7 @@ func TestOneAgentsLevelsInTwoRoomsAreIndependent(t *testing.T) {
 }
 
 func TestThePersonHasNoLevelAndALaterAgentSkippedNothingBeforeItsTime(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice := e.agent("alice")
 	human := e.s.HumanID()

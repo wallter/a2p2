@@ -10,6 +10,7 @@ import (
 )
 
 func TestAllowSetupConnectsTwoMachinesWithNobodyPresent(t *testing.T) {
+	t.Parallel()
 	_, _, a, b, room := allowPair(t)
 	pa, pb := ready(t, a, b, room)
 	if n, _ := LoadNetwork(context.Background(), a.st); n.State != NetworkOn || n.Listen != "0.0.0.0:7423" || n.IPv4Only {
@@ -49,6 +50,7 @@ func TestAllowSetupConnectsTwoMachinesWithNobodyPresent(t *testing.T) {
 }
 
 func TestAllowStrangerOpeningTheInviteFirstCannotUseItUp(t *testing.T) {
+	t.Parallel()
 	clock, jn, a, b, room := allowPair(t)
 	pa, _ := ready(t, a, b, room)
 	tok := a.allowedInvite(room)
@@ -71,6 +73,7 @@ func TestAllowStrangerOpeningTheInviteFirstCannotUseItUp(t *testing.T) {
 }
 
 func TestAllowLongerThanAnHourNeedsTheIDInTheDaemon(t *testing.T) {
+	t.Parallel()
 	_, _, a, b, room := allowPair(t)
 	ctx := context.Background()
 	ask := AllowAsk{Room: room, Lasts: 2 * time.Hour, Listen: "0.0.0.0:7423"}
@@ -93,6 +96,7 @@ func TestAllowLongerThanAnHourNeedsTheIDInTheDaemon(t *testing.T) {
 }
 
 func TestAllowJoinRefusesAnotherAdminsInviteBeforeDialling(t *testing.T) {
+	t.Parallel()
 	clock, jn, a, b, room := allowPair(t)
 	_, pb := ready(t, a, b, room)
 	ctx := context.Background()
@@ -116,6 +120,7 @@ func TestAllowJoinRefusesAnotherAdminsInviteBeforeDialling(t *testing.T) {
 }
 
 func TestAllowLeavesOtherJoinsToThePerson(t *testing.T) {
+	t.Parallel()
 	clock, jn, a, b, room := allowPair(t)
 	ctx := context.Background()
 	before := a.invite(room, RoleMember, false)

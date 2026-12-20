@@ -24,8 +24,6 @@ type txState struct {
 	deferHeads     bool
 }
 
-var summaryHook func(point string)
-
 var txStates sync.Map
 
 func stateOf(tx *sql.Tx) *txState {
@@ -258,8 +256,8 @@ func (rd *Reader) roomTextFor(ts *txState, room string) (roomText, error) {
 		if rt, err = loadText(rd.tx, room); err != nil {
 			return nil, err
 		}
-		if summaryHook != nil {
-			summaryHook("summary:loaded")
+		if ts.s.summaryHook != nil {
+			ts.s.summaryHook("summary:loaded")
 		}
 		if len(mine) > 0 {
 			return rt, nil
@@ -285,12 +283,12 @@ func (rd *Reader) roomTextFor(ts *txState, room string) (roomText, error) {
 }
 
 func (rd *Reader) Summary(room string, now time.Time) ([]StreamHeld, error) {
-	if summaryHook != nil {
-		summaryHook("summary:begin")
-	}
 	ts := stateOf(rd.tx)
 	if ts == nil {
 		return rd.summaryScan(room, now)
+	}
+	if ts.s.summaryHook != nil {
+		ts.s.summaryHook("summary:begin")
 	}
 	out, idx, err := rd.heldStreams(room)
 	if err != nil {
@@ -324,8 +322,8 @@ func (rd *Reader) Summary(room string, now time.Time) ([]StreamHeld, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if summaryHook != nil {
-		summaryHook("summary:expiry")
+	if ts.s.summaryHook != nil {
+		ts.s.summaryHook("summary:expiry")
 	}
 	for k, i := range idx {
 		s := &out[i]

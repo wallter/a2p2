@@ -37,9 +37,8 @@ const (
 )
 
 var (
-	maxRequestBytes  = MaxRequestBytes
-	maxResponseBytes = MaxResponseBytes
-	maxLogExtra      = MaxLogExtra
+	maxRequestBytes = MaxRequestBytes
+	maxLogExtra     = MaxLogExtra
 )
 
 type PullRequest struct {

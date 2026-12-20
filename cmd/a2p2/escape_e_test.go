@@ -10,6 +10,7 @@ import (
 )
 
 func TestConfirmSaysTheOtherAdminChoseTheNameOfASecondingRequest(t *testing.T) {
+	t.Parallel()
 	for from, want := range map[string]string{
 		node.NameFromAdmin:   "The admin who signed the first entry chose this name.",
 		node.NameFromMachine: "The machine chose its own name.",
@@ -26,6 +27,7 @@ func TestConfirmSaysTheOtherAdminChoseTheNameOfASecondingRequest(t *testing.T) {
 }
 
 func TestTheJoinPreviewEscapesTheRoomLabel(t *testing.T) {
+	t.Parallel()
 	pv := localapi.PreviewResp{Room: localapi.JoinRoom{ID: "r_1", Label: "\r\x1b[2K\u202eops\U000E0061\nok"}, Role: "member",
 		Admin: "0123456789abcdef", Expires: "2026-11-25T12:00:00Z"}
 	got := previewText(pv)

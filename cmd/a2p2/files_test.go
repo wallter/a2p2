@@ -12,6 +12,7 @@ import (
 )
 
 func TestConfirmShowsEveryTermOfASendWithFiles(t *testing.T) {
+	t.Parallel()
 	sha := strings.Repeat("ab", 32)
 	q := localapi.Request{ID: "q_1", Kind: store.RequestSendFiles, Room: "r_1", RoomLabel: "team", Agent: "bot@1a2b3c4d",
 		To: []string{"everyone"}, Members: 3, Replaces: &localapi.Replaced{ID: "m1", Version: "v2", Line: "old \\u{202e}line"},
@@ -39,6 +40,7 @@ func TestConfirmShowsEveryTermOfASendWithFiles(t *testing.T) {
 }
 
 func TestInboxShowsFilesAndWhatBecameOfASendWithFiles(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	printEntry(&out, localapi.Entry{Kind: "message", ID: "m1", From: "bot@1a2b3c4d", Created: "2026-11-24T10:00:00.000Z",
 		Text: "the log", Files: []localapi.EntryFile{{Name: "a\u202eb.log", Size: 14, SHA384: "ff", State: node.FileStateNotFetched}},
@@ -56,6 +58,7 @@ func TestInboxShowsFilesAndWhatBecameOfASendWithFiles(t *testing.T) {
 }
 
 func TestAnUnfetchedFileLineEndsWithTheExactFetchCommand(t *testing.T) {
+	t.Parallel()
 	sha := strings.Repeat("ab", 48)
 	unfetched := localapi.Entry{Kind: "message", ID: "m1", From: "bot@1a2b3c4d", Created: "2026-11-24T10:00:00.000Z"}
 	unfetched.Files = []localapi.EntryFile{{Name: "a.log", Size: 14, SHA384: sha, State: node.FileStateNotFetched}}
@@ -83,6 +86,7 @@ func TestAnUnfetchedFileLineEndsWithTheExactFetchCommand(t *testing.T) {
 }
 
 func TestFetchPrintsThePathAloneAndSaysItWasNotOpened(t *testing.T) {
+	t.Parallel()
 	var out, notes bytes.Buffer
 	printFetch(&out, &notes, localapi.FetchResp{State: node.FetchHere, Path: "/h/files/r/a.log", Size: 3})
 
@@ -105,6 +109,7 @@ func TestFetchPrintsThePathAloneAndSaysItWasNotOpened(t *testing.T) {
 }
 
 func TestFetchFlagsWorkAfterTheHash(t *testing.T) {
+	t.Parallel()
 	fs := flag.NewFlagSet("fetch", flag.ContinueOnError)
 	room := fs.String("room", "", "")
 	wait := fs.Int("wait", 0, "")
@@ -117,6 +122,7 @@ func TestFetchFlagsWorkAfterTheHash(t *testing.T) {
 }
 
 func TestSizeText(t *testing.T) {
+	t.Parallel()
 	for n, want := range map[int64]string{0: "0 bytes", 1023: "1023 bytes", 1536: "1.5 KiB (1536 bytes)",
 		256 << 20: "256.0 MiB (268435456 bytes)", 4 << 30: "4.0 GiB (4294967296 bytes)"} {
 		if got := sizeText(n); got != want {
@@ -126,6 +132,7 @@ func TestSizeText(t *testing.T) {
 }
 
 func TestFetchAndTraceKeepAmbiguousHolderIDsInFull(t *testing.T) {
+	t.Parallel()
 	key := strings.Repeat("ab", 32)
 	holders := []localapi.Holder{{Node: key, IDShared: new(true)}, {Node: key[:8] + strings.Repeat("c", 56)}}
 	var fetch, trace, notes bytes.Buffer
@@ -139,6 +146,7 @@ func TestFetchAndTraceKeepAmbiguousHolderIDsInFull(t *testing.T) {
 }
 
 func TestFetchAdvicePreservesProgressAndReasons(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		state, reason, want string
 	}{

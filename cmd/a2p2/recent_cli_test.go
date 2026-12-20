@@ -73,6 +73,7 @@ func TestStatusCapsRecentAgentsAndDeduplicatesTimestamps(t *testing.T) {
 }
 
 func TestJoinTokenTextLabeledFormatsAndIsolatesRoomLabels(t *testing.T) {
+	t.Parallel()
 	base := localapi.AcceptResp{State: "signed", Room: "r_abc", Role: "member"}
 	if got := joinTokenTextLabeled(base, "design-review"); got != `joined room "design-review" (r_abc) as member.` || strings.Contains(got, `\u`) {
 		t.Fatalf("plain label = %q", got)

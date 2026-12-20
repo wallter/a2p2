@@ -10,6 +10,7 @@ import (
 )
 
 func TestAllowWhatEndsThePermissionBeforeSigning(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, tc := range []struct {
 		name string
@@ -39,11 +40,11 @@ func TestAllowWhatEndsThePermissionBeforeSigning(t *testing.T) {
 			a.settle()
 			tok := a.allowedInvite(room)
 			*clock = clock.Add(4*time.Minute + 30*time.Second)
-			hook(t, "allow:sign", func() error { tc.do(a, clock); return nil })
+			hook(t, a.m, "allow:sign", func() error { tc.do(a, clock); return nil })
 			if o, err := b.s.AllowedJoin(ctx, "b", tok, 0); err != nil || o.State != JoinStateAccepted && o.State != JoinStateExpired {
 				t.Fatalf("join: %+v %v", o, err)
 			}
-			testHook = nil
+			a.m.testHook = nil
 			a.settle()
 			wantUsed(t, a, pa.ID, 0, tc.why)
 			wantNodes(t, "members", a.state(room).Members, a.id)
@@ -55,10 +56,11 @@ func TestAllowWhatEndsThePermissionBeforeSigning(t *testing.T) {
 }
 
 func TestAllowCrashBetweenAcceptAndSigningIsDecidedAtStart(t *testing.T) {
+	t.Parallel()
 	_, _, a, b, room := allowPair(t)
 	pa, pb := ready(t, a, b, room)
 	tok := a.allowedInvite(room)
-	hook(t, "allow:sign", func() error { return errors.New("crash") })
+	hook(t, a.m, "allow:sign", func() error { return errors.New("crash") })
 	if o, err := b.s.AllowedJoin(context.Background(), "b", tok, 0); err != nil || o.State != JoinStateAccepted {
 		t.Fatalf("join: %+v %v", o, err)
 	}
@@ -66,7 +68,7 @@ func TestAllowCrashBetweenAcceptAndSigningIsDecidedAtStart(t *testing.T) {
 
 	_, err := a.s.AllowedInvite(context.Background(), "x", room)
 	wantRefusal(t, "a second invite", err, ErrorNotAllowed, whyInviteOpen)
-	testHook = nil
+	a.m.testHook = nil
 	a.again()
 	wantUsed(t, a, pa.ID, 1, store.EndedUsed)
 	if o, err := b.allowedJoin(tok); err != nil || o.State != JoinStateSigned {
@@ -80,6 +82,7 @@ func TestAllowCrashBetweenAcceptAndSigningIsDecidedAtStart(t *testing.T) {
 }
 
 func TestAllowEndHoldsAcrossARestartAndAClockChange(t *testing.T) {
+	t.Parallel()
 	for _, move := range []time.Duration{73 * time.Hour, -24 * time.Hour} {
 		clock, _, a, b, room := allowPair(t)
 		pa, _ := ready(t, a, b, room)

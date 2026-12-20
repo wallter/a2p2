@@ -90,6 +90,7 @@ func slowFile(t *testing.T, data ...string) (b *fnode, room string, shas []strin
 }
 
 func TestADownloadOutlivesTheWaitOfTheFetchThatStartedItAndTheNextFetchJoinsIt(t *testing.T) {
+	t.Parallel()
 	data := strings.Repeat("slow", 4)
 	b, room, shas, g := slowFile(t, data)
 	ask := func(agent string, wait time.Duration) FetchResult {
@@ -121,6 +122,7 @@ func TestADownloadOutlivesTheWaitOfTheFetchThatStartedItAndTheNextFetchJoinsIt(t
 }
 
 func TestADownloadOutlivesACallerThatGoesAway(t *testing.T) {
+	t.Parallel()
 	b, room, shas, g := slowFile(t, "gone before the end")
 	ctx, cancel := context.WithCancel(context.Background())
 	gone := make(chan struct{})
@@ -139,6 +141,7 @@ func TestADownloadOutlivesACallerThatGoesAway(t *testing.T) {
 }
 
 func TestASecondFileOfTheSameMachineWaitsForTheFirst(t *testing.T) {
+	t.Parallel()
 	b, room, shas, g := slowFile(t, "the first file", "the second file")
 	for _, sha := range shas {
 		if r, err := b.f.Fetch(context.Background(), FetchOpts{Agent: "agent-b", Room: room, SHA384: sha}); err != nil || r.State != FetchFetching {
@@ -154,6 +157,7 @@ func TestASecondFileOfTheSameMachineWaitsForTheFirst(t *testing.T) {
 }
 
 func TestAHolderBusyPartWayIsAskedAgainForThatPart(t *testing.T) {
+	t.Parallel()
 	b, room, shas, g := slowFile(t, "busy part way")
 	close(g.open)
 	g.busy = 2
@@ -184,6 +188,7 @@ func (l *busyLink) GetFile(context.Context, string, FileGet) (*FileReply, error)
 }
 
 func TestABusyHolderIsAskedAgainAfterAPauseNotAtOnce(t *testing.T) {
+	t.Parallel()
 	b, room, shas, _ := slowFile(t, "not now")
 	l := &busyLink{FileTransport: b.f.t}
 	b.f.t = l
@@ -199,6 +204,7 @@ func TestABusyHolderIsAskedAgainAfterAPauseNotAtOnce(t *testing.T) {
 }
 
 func TestTwoDownloadsFromABusyHolderDoNotWakeEachOther(t *testing.T) {
+	t.Parallel()
 	b, room, shas, _ := slowFile(t, "one", "two")
 	l := &busyLink{FileTransport: b.f.t}
 	b.f.t = l
@@ -215,6 +221,7 @@ func TestTwoDownloadsFromABusyHolderDoNotWakeEachOther(t *testing.T) {
 }
 
 func TestNoDownloadOutlivesTheDaemonsRun(t *testing.T) {
+	t.Parallel()
 	b, room, shas, g := slowFile(t, "cut by net off", "never started")
 	go func() {
 		_, _ = b.f.Fetch(context.Background(), FetchOpts{Agent: "agent-b", Room: room, SHA384: shas[0], Wait: time.Minute})
@@ -235,6 +242,7 @@ func TestNoDownloadOutlivesTheDaemonsRun(t *testing.T) {
 }
 
 func TestAWithdrawEndsADownloadWaitingForItsTurn(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -261,6 +269,7 @@ func TestAWithdrawEndsADownloadWaitingForItsTurn(t *testing.T) {
 }
 
 func TestDownloadsWaitingAreBounded(t *testing.T) {
+	t.Parallel()
 	b, room, shas, g := slowFile(t, "the one in progress", "one too many")
 	ask := func(sha string) (FetchResult, error) {
 		return b.f.Fetch(context.Background(), FetchOpts{Agent: "agent-b", Room: room, SHA384: sha})
@@ -285,6 +294,7 @@ func TestDownloadsWaitingAreBounded(t *testing.T) {
 }
 
 func TestListsWaitingForABusyMachineScheduleOneRetry(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)

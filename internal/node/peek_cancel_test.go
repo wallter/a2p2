@@ -10,6 +10,7 @@ import (
 )
 
 func TestAPeekWaitCancelledAsMailArrivesLeavesTheMailUnreadAndUnshown(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	ctx, cancel := context.WithCancel(context.Background())

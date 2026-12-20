@@ -11,17 +11,17 @@ import (
 )
 
 func TestADownloadWithAFIFOOrALinkInPlaceOfTheCopyIsRefusedWithoutBlocking(t *testing.T) {
+	t.Parallel()
 	e, alice := setupFiles(t)
 	body := "the verified bytes"
 	msg := e.approve(t, e.sendFile(t, alice, "a.txt", body))
-	t.Cleanup(func() { fileHook = func(string, string) {} })
 	e.shown(t)
 	other := writeTemp(t, body)
 	for name, swap := range map[string]func(string) error{
 		"fifo": func(p string) error { return syscall.Mkfifo(p, 0o600) },
 		"link": func(p string) error { return os.Symlink(other, p) },
 	} {
-		fileHook = func(stage, path string) {
+		e.web.fileHook = func(stage, path string) {
 			if stage == "fetched" {
 				if err := os.Remove(path); err != nil {
 					t.Error(err)

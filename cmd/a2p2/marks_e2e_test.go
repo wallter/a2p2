@@ -13,6 +13,7 @@ import (
 )
 
 func TestTheCLIPrintsTheMarksOfStoredRecordsAndNeverLetsTextStandForOne(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	m := surfacetest.NewMarked(t)
 	c := m.Here.C
@@ -115,6 +116,7 @@ func TestTheCLIMarksAnIDWrittenInFull(t *testing.T) {
 }
 
 func TestTheCLIQuestionAlertKeepsABodyThatImitatesAnAskerLineBelowIt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	p := surfacetest.NewPair(t)
 	bot := p.Far.Agent(t, "bot")
@@ -147,6 +149,7 @@ func TestTheCLIQuestionAlertKeepsABodyThatImitatesAnAskerLineBelowIt(t *testing.
 }
 
 func TestTheCLIMarksWhoChangedAMessageOnThisMachine(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for c, want := range map[surfacetest.Change]func(x *surfacetest.Changed) string{
 		surfacetest.PersonByAgent: func(x *surfacetest.Changed) string {

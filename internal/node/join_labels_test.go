@@ -83,6 +83,7 @@ func (n *lnode) logRows(room string) int {
 }
 
 func TestJoinAnswerFromANonMemberCannotWriteIntoAHeldRoom(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b, x := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "x", clock)
 	m, v := newLNode(t, "m", clock), newLNode(t, "v", clock)
@@ -137,6 +138,7 @@ func TestJoinAnswerFromANonMemberCannotWriteIntoAHeldRoom(t *testing.T) {
 }
 
 func TestJoinWithEmptyHeadsDoesNotCountAsCaughtUp(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -168,6 +170,7 @@ func TestJoinWithEmptyHeadsDoesNotCountAsCaughtUp(t *testing.T) {
 }
 
 func TestJoinPreviewOfAHeldRoomWithAnotherLabelIsRefusedAsAChange(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -182,6 +185,7 @@ func TestJoinPreviewOfAHeldRoomWithAnotherLabelIsRefusedAsAChange(t *testing.T) 
 }
 
 func TestJoinWhoseCreateEntryLabelDiffersFromThePreviewIsRefused(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -206,6 +210,7 @@ func TestJoinWhoseCreateEntryLabelDiffersFromThePreviewIsRefused(t *testing.T) {
 }
 
 func TestJoinOfARoomLabelledLocalOrWithControlsIsRefused(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -259,6 +264,7 @@ func TestJoinOfARoomLabelledLocalOrWithControlsIsRefused(t *testing.T) {
 }
 
 func TestStoredRoomLabelledLocalStillOpensAndIsNotShownAsTheLocalRoom(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	clock := lclock()
 	y := newLNode(t, "y", clock)
@@ -371,6 +377,7 @@ func (l *pollLink) signedPages() int {
 }
 
 func TestJoinOfAHeldRoomThroughAnAdminItDoesNotKnowYetAcrossPages(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
 	jn := newJoinNet()
@@ -409,6 +416,7 @@ func TestJoinOfAHeldRoomThroughAnAdminItDoesNotKnowYetAcrossPages(t *testing.T) 
 }
 
 func TestResumedPinnedJoinFromANonMemberCannotWriteAfterJoiningAnotherWay(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b, x := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "x", clock)
 	m, v := newLNode(t, "m", clock), newLNode(t, "v", clock)
@@ -436,14 +444,14 @@ func TestResumedPinnedJoinFromANonMemberCannotWriteAfterJoiningAnotherWay(t *tes
 	v.preview(j, tok1)
 	v.accept(j, tok1, 0)
 	x.confirm(x.onlyRequest(room).ID)
-	testHook = func(p string) error {
+	v.m.testHook = func(p string) error {
 		if p == "ingest:apply" {
 			return errors.New("interrupted")
 		}
 		return nil
 	}
 	_, err := j.Resume(context.Background(), time.Minute)
-	testHook = nil
+	v.m.testHook = nil
 	if err == nil {
 		t.Fatal("the interrupted join did not fail")
 	}
@@ -515,6 +523,7 @@ func legacyJoin(t *testing.T, jn *joinNet, a, b *lnode, room, label string) {
 }
 
 func TestPendingLegacyJoinUnderAnotherLabelIsRefusedAndTheRoomStays(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -541,6 +550,7 @@ func TestPendingLegacyJoinUnderAnotherLabelIsRefusedAndTheRoomStays(t *testing.T
 }
 
 func TestJoinPageThatDoesNotMoveOnIsRefused(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"empty", "same next"} {
 		clock := lclock()
 		a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -623,6 +633,7 @@ func TestJoinPageOverTheLimitsIsRefused(t *testing.T) {
 }
 
 func TestJoinOfAHeldRoomGivesUpWhenWhatItKeepsPassesTheLimit(t *testing.T) {
+	t.Parallel()
 	for _, limit := range []string{"entries", "bytes"} {
 		clock := lclock()
 		a, b, x, v := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "x", clock), newLNode(t, "v", clock)
@@ -652,15 +663,15 @@ func TestJoinOfAHeldRoomGivesUpWhenWhatItKeepsPassesTheLimit(t *testing.T) {
 		v.accept(j, tok, 0)
 		x.confirm(x.onlyRequest(room).ID)
 		signChainAfter(t, x, room, 700)
-		old, oldBytes := maxJoinPending, maxJoinPendingBytes
+
 		if limit == "entries" {
-			maxJoinPending = 300
+			j.pendingLimit = 300
 		} else {
-			maxJoinPendingBytes = 100 << 10
+			j.pendingBytes = 100 << 10
 		}
 		rows := v.logRows(room)
 		got := v.resume(j, time.Minute)
-		maxJoinPending, maxJoinPendingBytes = old, oldBytes
+
 		wantOutcome(t, got, JoinStateRefused, ReasonJoinServerNotMember)
 		if n := link.signedPages(); n > 2 {
 			t.Fatalf("%s: %d signed pages read of 3", limit, n)
@@ -672,6 +683,7 @@ func TestJoinOfAHeldRoomGivesUpWhenWhatItKeepsPassesTheLimit(t *testing.T) {
 }
 
 func TestJoinOfAHeldRoomDoesNotChargeEntriesHeldHere(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
 	jn := newJoinNet()
@@ -696,10 +708,10 @@ func TestJoinOfAHeldRoomDoesNotChargeEntriesHeldHere(t *testing.T) {
 	b.preview(j, tok)
 	b.accept(j, tok, 0)
 	c.confirm(c.onlyRequest(room).ID)
-	old := maxJoinPending
-	maxJoinPending = 100
+
+	j.pendingLimit = 100
 	got := b.resume(j, time.Minute)
-	maxJoinPending = old
+
 	wantOutcome(t, got, JoinStateSigned, "")
 	if !failed {
 		t.Fatal("no poll failed")
@@ -708,6 +720,7 @@ func TestJoinOfAHeldRoomDoesNotChargeEntriesHeldHere(t *testing.T) {
 }
 
 func TestLegacyRoomLabelledLocalIsShownWithItsIdEverywhere(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	clock := lclock()
 	net := newMemNet()
@@ -793,6 +806,7 @@ func TestLegacyRoomLabelledLocalIsShownWithItsIdEverywhere(t *testing.T) {
 }
 
 func TestARoomLabelledLocalFromElsewhereIsShownOneWayEverywhere(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	clock := lclock()
 	net := newMemNet()

@@ -105,11 +105,9 @@ type Fork struct {
 	At     time.Time
 }
 
-var testHook func(point string) error
-
-func hook(point string) error {
-	if testHook != nil {
-		return testHook(point)
+func hook(tx *sql.Tx, point string) error {
+	if ts := stateOf(tx); ts != nil && ts.s.testHook != nil {
+		return ts.s.testHook(point)
 	}
 	return nil
 }
@@ -119,8 +117,8 @@ func (s *Store) View(ctx context.Context, fn func(*Reader) error) error {
 	if err != nil {
 		return err
 	}
-	if h := txHook; h != nil {
-		defer h(false, time.Now())
+	if h := s.txHook.Load(); h != nil {
+		defer (*h)(false, time.Now())
 	}
 	defer tx.Rollback()
 	txStates.Store(tx, &txState{s: s})
@@ -148,7 +146,7 @@ func (s *Store) Seen(ctx context.Context, agent, room string, plan func(*Reader)
 				return err
 			}
 		}
-		if err := hook("seen:reads"); err != nil {
+		if err := hook(tx, "seen:reads"); err != nil {
 			return err
 		}
 		for author, ids := range p.Heads {
@@ -163,7 +161,7 @@ func (s *Store) Seen(ctx context.Context, agent, room string, plan func(*Reader)
 				}
 			}
 		}
-		if err := hook("seen:heads"); err != nil {
+		if err := hook(tx, "seen:heads"); err != nil {
 			return err
 		}
 		for _, c := range p.Cursors {

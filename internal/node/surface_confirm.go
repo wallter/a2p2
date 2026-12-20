@@ -18,7 +18,7 @@ func (s *Surface) Confirm(ctx context.Context, id string, approve, notCaughtUpOK
 	if v.Text != shown {
 		return Confirmation{}, &UserError{Msg: RequestChangedText}
 	}
-	if err := hookAt("confirm:checked"); err != nil {
+	if err := s.m.hookAt("confirm:checked"); err != nil {
 		return Confirmation{}, err
 	}
 	var c Confirmation
@@ -58,7 +58,7 @@ func (s *Surface) decideSendShown(ctx context.Context, id string, approve bool, 
 	if v.Text != shown {
 		return Confirmation{}, &UserError{Msg: RequestChangedText}
 	}
-	if err := hookAt("confirm:send"); err != nil {
+	if err := s.m.hookAt("confirm:send"); err != nil {
 		return Confirmation{}, err
 	}
 	same := func() error {

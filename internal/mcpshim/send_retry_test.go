@@ -18,6 +18,7 @@ import (
 )
 
 func TestMCPDroppedSendResponseDoesNotPostTwice(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name            string
 		files, approval bool
@@ -81,6 +82,7 @@ func TestMCPDroppedSendResponseDoesNotPostTwice(t *testing.T) {
 }
 
 func TestMCPRepliesQuestionsAndEditsRecoverTheOriginalWrite(t *testing.T) {
+	t.Parallel()
 	c, home := startDaemonHome(t)
 	var calls atomic.Int32
 	recovered := make(chan localapi.SendResp, 8)
@@ -124,6 +126,7 @@ func TestMCPRepliesQuestionsAndEditsRecoverTheOriginalWrite(t *testing.T) {
 }
 
 func TestMCPFailedDialIsNotAnUncertainSend(t *testing.T) {
+	t.Parallel()
 	sh := &shim{c: localapi.NewClient(daemon.SockPath(t.TempDir())), harness: "codex", id: "alice"}
 	_, err := post[localapi.SendFilesResp](t.Context(), sh, localapi.SendReq{Files: []string{"file"}})
 	var op *net.OpError
@@ -133,6 +136,7 @@ func TestMCPFailedDialIsNotAnUncertainSend(t *testing.T) {
 }
 
 func TestMCPClientRefRecoversAcrossSessions(t *testing.T) {
+	t.Parallel()
 	c, home := startDaemonHome(t)
 	var sends atomic.Int32
 	p := proxy(t, daemon.SockPath(home), func(_ string, b []byte) []byte { return b }, func(path string, status int, b []byte) (int, []byte) {
@@ -172,6 +176,7 @@ func TestMCPClientRefRecoversAcrossSessions(t *testing.T) {
 }
 
 func TestMCPReplayingAnEditDoesNotUndoANewerEdit(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	author, reader := connect(t, c, "author"), connect(t, c, "reader")
 	id := idOf(t, ok(t, author, "send", map[string]any{"text": "initial", "to": []string{agentID(t, reader)}}))
@@ -196,6 +201,7 @@ func TestMCPReplayingAnEditDoesNotUndoANewerEdit(t *testing.T) {
 }
 
 func TestMCPRecoversWhenDaemonRestartsAfterCommitBeforeReply(t *testing.T) {
+	t.Parallel()
 	d := newTestDaemon(t, "testbox")
 	reader := connect(t, d.c, "reader")
 	to := agentID(t, reader)

@@ -38,6 +38,7 @@ func parseLevels(t *testing.T, s string) levelsResult {
 }
 
 func TestAnAgentControlsItsLevelAndReadsCheaplyThroughTheTools(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
 	agentID(t, a)
@@ -75,6 +76,7 @@ func TestAnAgentControlsItsLevelAndReadsCheaplyThroughTheTools(t *testing.T) {
 }
 
 func TestNewMCPAgentDefaultsToAddressedAndWhoamiExplainsIt(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
 	agentID(t, a)

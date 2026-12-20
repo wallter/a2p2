@@ -12,6 +12,7 @@ import (
 )
 
 func TestThePageListsFilesSentAloneAndSetsWhetherItAsksFirst(t *testing.T) {
+	t.Parallel()
 	e, alice := setupFiles(t)
 	p := filepath.Join(t.TempDir(), "log.txt")
 	if err := os.WriteFile(p, []byte("data"), 0o600); err != nil {

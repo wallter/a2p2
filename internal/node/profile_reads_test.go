@@ -53,6 +53,7 @@ func BenchmarkProfileReads(b *testing.B) {
 }
 
 func TestProfileLookupsPreserveAmbiguityAndFullIDs(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	other, victim, s, room, _ := twinRoom(t)
 	other.register("reviewer")
@@ -77,6 +78,7 @@ func TestProfileLookupsPreserveAmbiguityAndFullIDs(t *testing.T) {
 }
 
 func TestListenerHarnessesIncludeOnlyOpenWaitsAndReports(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	for _, label := range []string{"anna", "bea", "cam", "dan"} {
 		if _, err := e.s.Register(t.Context(), "via-"+label, label, ""); err != nil {

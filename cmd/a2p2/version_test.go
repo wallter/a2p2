@@ -6,6 +6,7 @@ import (
 )
 
 func TestVersionFallsBackToTheModuleVersionWithoutLdflags(t *testing.T) {
+	t.Parallel()
 	info := func(v string) func() (*debug.BuildInfo, bool) {
 		return func() (*debug.BuildInfo, bool) {
 			return &debug.BuildInfo{Main: debug.Module{Path: "github.com/wallter/a2p2", Version: v}}, true
@@ -31,6 +32,7 @@ func TestVersionFallsBackToTheModuleVersionWithoutLdflags(t *testing.T) {
 }
 
 func TestDaemonVersionComparisonIgnoresBuildMetadata(t *testing.T) {
+	t.Parallel()
 	if cmp, note := daemonVersionNote("v0.7.1+local", "v0.7.0"); cmp != 1 {
 		t.Errorf("newer daemon: %q", note)
 	}

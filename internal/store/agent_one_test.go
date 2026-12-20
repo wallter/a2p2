@@ -9,6 +9,7 @@ import (
 )
 
 func TestAgentByIDIsOneAgentOrNone(t *testing.T) {
+	t.Parallel()
 	st, err := Open(filepath.Join(t.TempDir(), "a2p2.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -27,6 +28,7 @@ func TestAgentByIDIsOneAgentOrNone(t *testing.T) {
 }
 
 func TestHookMatchesLiteralDirectoriesAndBreaksTies(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := t.Context()
 	root := string(filepath.Separator)
@@ -59,6 +61,7 @@ func TestHookMatchesLiteralDirectoriesAndBreaksTies(t *testing.T) {
 }
 
 func TestConcurrentCLIRefreshKeepsHarnessRoute(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := t.Context()
 	harness := Agent{ID: "agent@n", Label: "agent", Harness: "codex", Cwd: "old"}
@@ -89,6 +92,7 @@ func TestConcurrentCLIRefreshKeepsHarnessRoute(t *testing.T) {
 }
 
 func TestRegistrationCommitsProfileAndInboxTogether(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := t.Context()
 	a := Agent{ID: "reader@n", Label: "reader", Harness: "codex", Cwd: "first"}

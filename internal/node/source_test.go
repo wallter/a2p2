@@ -14,6 +14,7 @@ import (
 )
 
 func TestSourceGroupKeysIPv4ByAddressAndIPv6BySlash64(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"198.51.100.7:4000":          "198.51.100.7",
 		"198.51.100.7":               "198.51.100.7",
@@ -31,6 +32,7 @@ func TestSourceGroupKeysIPv4ByAddressAndIPv6BySlash64(t *testing.T) {
 }
 
 func TestUnknownHashPollsFromOneSlash64DoNotRefuseOtherJoiners(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -65,6 +67,7 @@ func TestUnknownHashPollsFromOneSlash64DoNotRefuseOtherJoiners(t *testing.T) {
 }
 
 func TestAResumeByHashFromASlash64ThatSpentItsUnknownBudgetIsAnswered(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -86,6 +89,7 @@ func TestAResumeByHashFromASlash64ThatSpentItsUnknownBudgetIsAnswered(t *testing
 }
 
 func TestUnknownHashPollsInFlightTogetherSpendNoMoreThanTheBudget(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	s := NewJoinServer(a.r)
@@ -122,6 +126,7 @@ func TestUnknownHashPollsInFlightTogetherSpendNoMoreThanTheBudget(t *testing.T) 
 }
 
 func TestAnAcceptAnswered429IsSentAgainAfterTheStatedDelay(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()

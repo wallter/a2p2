@@ -551,7 +551,7 @@ func (r *Rooms) raise(ctx context.Context, rl *roomLog, st members.State, look f
 		}
 		cands = append(cands, id)
 	}
-	if err := hookAt("ingest:requests"); err != nil {
+	if err := r.m.hookAt("ingest:requests"); err != nil {
 		return out, err
 	}
 

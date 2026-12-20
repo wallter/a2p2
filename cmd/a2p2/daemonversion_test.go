@@ -21,6 +21,7 @@ import (
 )
 
 func TestDaemonVersionNoteSaysOlderNewerOrDifferent(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		daemon, binary string
 		cmp            int
@@ -100,6 +101,7 @@ func TestStatusAndDoctorSayWhenTheDaemonIsAnotherVersionThanTheBinary(t *testing
 }
 
 func TestSendSaysAMessageToAnUnregisteredLabelIsHeldForIt(t *testing.T) {
+	t.Parallel()
 	one := notRegisteredLine([]string{"a@1"})
 	if one != "held for a@1 until it first uses a2p2 on this machine (its whoami tool, or a2p2 inbox --as LABEL), then unread for it (while among this machine's newest 10000 messages)" {
 		t.Fatalf("one: %q", one)
@@ -214,6 +216,7 @@ func TestVersionComparesRunningDaemon(t *testing.T) {
 }
 
 func TestVersionReportsSchemaWithAndWithoutDaemonVersion(t *testing.T) {
+	t.Parallel()
 	d := wholeDaemon(t)
 	out, err := versionOutput(t, d.home, "--schema")
 	if err != nil || !strings.Contains(out, "(current, this build supports ") || strings.Contains(out, "daemon") {
@@ -233,6 +236,7 @@ func TestVersionReportsSchemaWithAndWithoutDaemonVersion(t *testing.T) {
 }
 
 func TestVersionExplainsSchemaRangeOffline(t *testing.T) {
+	t.Parallel()
 	home := filepath.Join(t.TempDir(), "home")
 	if err := daemon.PrepareHome(home); err != nil {
 		t.Fatal(err)
@@ -287,6 +291,7 @@ func TestVersionExplainsSchemaRangeOffline(t *testing.T) {
 }
 
 func TestVersionCheckSchemaRefusesUnreadableDatabase(t *testing.T) {
+	t.Parallel()
 	home := filepath.Join(t.TempDir(), "state")
 	if err := daemon.PrepareHome(home); err != nil {
 		t.Fatal(err)

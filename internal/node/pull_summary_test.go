@@ -44,6 +44,7 @@ func twoSynced(t *testing.T) (a, b *pnode, net *memNet, room string) {
 }
 
 func TestPullWithEqualSummariesSendsNothing(t *testing.T) {
+	t.Parallel()
 	a, b, net, room := twoSynced(t)
 	l := capture(net)
 	st := b.mustPull(room, a, PullOpts{Offer: true})
@@ -65,6 +66,7 @@ func TestPullWithEqualSummariesSendsNothing(t *testing.T) {
 }
 
 func TestPullDetailRoundAsksOnlyForTheAuthorsThatDiffer(t *testing.T) {
+	t.Parallel()
 	a, b, net, room := twoSynced(t)
 	m := a.send(room, "alice", "again")
 	l := capture(net)
@@ -88,6 +90,7 @@ func TestPullDetailRoundAsksOnlyForTheAuthorsThatDiffer(t *testing.T) {
 }
 
 func TestPullWithMoreThanSixteenDifferingAuthorsSplitsTheDetail(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	net := newMemNet()
 	a := newPNode(t, net, "a", newLNode(t, "a", clock))
@@ -139,6 +142,7 @@ func TestPullWithMoreThanSixteenDifferingAuthorsSplitsTheDetail(t *testing.T) {
 }
 
 func TestPullRoundThatCannotMakeProgressEnds(t *testing.T) {
+	t.Parallel()
 	a, b, net, room := twoSynced(t)
 	a.send(room, "alice", "again")
 	net.tamper = func(_, _ string, resp *PullResponse) {
@@ -161,6 +165,7 @@ func TestPullRoundThatCannotMakeProgressEnds(t *testing.T) {
 }
 
 func TestPullSizesInASixtyFourMachineRoomAfterThirtyDaysOfDailyRestarts(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("A2P2_MODEL_DEEP") != "1" {
 		t.Skip("measurement (26 s); run with A2P2_MODEL_DEEP=1")
 	}
@@ -244,6 +249,7 @@ func TestPullSizesInASixtyFourMachineRoomAfterThirtyDaysOfDailyRestarts(t *testi
 }
 
 func TestPullPageCarriesLinkedStreamsInOrder(t *testing.T) {
+	t.Parallel()
 	a, b, _, room := twoSynced(t)
 	for i := 0; i < 4; i++ {
 		a.restartP()
@@ -259,6 +265,7 @@ func TestPullPageCarriesLinkedStreamsInOrder(t *testing.T) {
 }
 
 func TestMatchingOfferClosesInOneRequest(t *testing.T) {
+	t.Parallel()
 	a, b, net, room := twoSynced(t)
 
 	first := b.send(room, "bob", "starting")
@@ -289,6 +296,7 @@ func TestMatchingOfferClosesInOneRequest(t *testing.T) {
 }
 
 func TestOfferWithConcurrentWriteNeedsDigests(t *testing.T) {
+	t.Parallel()
 	a, b, net, room := twoSynced(t)
 	var left string
 
@@ -311,6 +319,7 @@ func TestOfferWithConcurrentWriteNeedsDigests(t *testing.T) {
 }
 
 func TestStoredOfferKeepsDigestsUnlessComplete(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"wait", "seen", "cut", "log", "missing-log", "refused"} {
 		t.Run(kind, func(t *testing.T) {
 			a, b, net, room := twoSynced(t)
@@ -367,7 +376,7 @@ func BenchmarkPullOpening(b *testing.B) {
 			slices.Reverse(resp.Authors)
 			b.ReportAllocs()
 			for b.Loop() {
-				if err := checkResponse(resp, q); err != nil {
+				if err := checkResponse(resp, q, MaxResponseBytes); err != nil {
 					b.Fatal(err)
 				}
 				rows := openingRows(resp, own, nil)
@@ -380,6 +389,7 @@ func BenchmarkPullOpening(b *testing.B) {
 }
 
 func TestPullOpeningUsesOnlySharedAuthorsWithDifferentDigests(t *testing.T) {
+	t.Parallel()
 	id := func(i int) string { return fmt.Sprintf("%064x", i) }
 	local := []store.StreamDetail{{E: "local", C: 1}}
 	prior := []store.StreamDetail{{E: "prior", C: 2}}
@@ -396,7 +406,7 @@ func TestPullOpeningUsesOnlySharedAuthorsWithDifferentDigests(t *testing.T) {
 		Digests: map[string]string{id(5): digestOf(prior), id(4): d, id(3): d},
 	}
 	resp.Sum = sumOf(resp.Digests)
-	if err := checkResponse(resp, q); err != nil {
+	if err := checkResponse(resp, q, MaxResponseBytes); err != nil {
 		t.Fatal(err)
 	}
 	if got := differingAuthors(own, resp); !slices.Equal(got, []string{id(2), id(4)}) {
@@ -414,13 +424,13 @@ func TestPullOpeningUsesOnlySharedAuthorsWithDifferentDigests(t *testing.T) {
 		t.Fatalf("expected known empty detail for 2 and unknown detail for 4: %+v", rows)
 	}
 	resp.Authors[3] = id(3)
-	if checkResponse(resp, q) == nil {
+	if checkResponse(resp, q, MaxResponseBytes) == nil {
 		t.Fatal("accepted a duplicate author")
 	}
 	resp.Authors[3] = id(2)
 	resp.Digests[id(1)] = d
 	resp.Sum = sumOf(resp.Digests)
-	if checkResponse(resp, q) == nil {
+	if checkResponse(resp, q, MaxResponseBytes) == nil {
 		t.Fatal("accepted a digest for an unlisted author")
 	}
 }
@@ -449,14 +459,13 @@ func checkRestoredSuffix(t *testing.T, capAt int) {
 	first := 0
 	if capAt != 0 {
 		limit := pullMaxRequests
-		defer func() { pullMaxRequests = limit }()
-		pullMaxRequests = capAt
+		a.x.maxRequests = capAt
 		cut := a.mustPull(room, b, opts)
 		if !cut.Capped {
 			t.Fatalf("expected a cut after %d requests: %+v", capAt, cut)
 		}
 		first = cut.Offered
-		pullMaxRequests = limit
+		a.x.maxRequests = limit
 	}
 	stats := a.mustPull(room, b, opts)
 	var offered []string

@@ -10,6 +10,7 @@ import (
 )
 
 func TestACopiedCommitmentGetsNoListNoWantAndNoBytes(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
 	ctx := context.Background()

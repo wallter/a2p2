@@ -108,6 +108,7 @@ func (sc mergeScene) wantScene(t *testing.T, n *pnode, room string) {
 }
 
 func TestAMergeThatLinksARefusedBranchIsPlacedWithItInOnePage(t *testing.T) {
+	t.Parallel()
 	a, b, _, room := pairWithHistory(t)
 	sc := newMergeScene(t, a, a, b, room, "merge of refused branch", 8)
 	a.x.pageLimit = 2
@@ -123,6 +124,7 @@ func TestAMergeThatLinksARefusedBranchIsPlacedWithItInOnePage(t *testing.T) {
 }
 
 func TestAMergeThatLinksARefusedBranchIsPlacedWithItInAnOffer(t *testing.T) {
+	t.Parallel()
 	a, b, _, room := pairWithHistory(t)
 	sc := newMergeScene(t, a, b, a, room, "merge of refused branch in an offer", store.MaxHeadsPerAuthor)
 	for round := 0; round < 4; round++ {
@@ -137,6 +139,7 @@ func TestAMergeThatLinksARefusedBranchIsPlacedWithItInAnOffer(t *testing.T) {
 }
 
 func TestAnAuthorOverTheBoundBeforeDoesNotBlockAnotherAuthorsMerge(t *testing.T) {
+	t.Parallel()
 	a, b, _, room := pairWithHistory(t)
 	sc := newMergeScene(t, a, a, b, room, "merge beside a legacy author", store.MaxHeadsPerAuthor)
 	seed := sha256.Sum256([]byte("legacy author"))
@@ -155,6 +158,7 @@ func TestAnAuthorOverTheBoundBeforeDoesNotBlockAnotherAuthorsMerge(t *testing.T)
 }
 
 func TestABranchWithoutItsMergeIsStillRefusedInAPage(t *testing.T) {
+	t.Parallel()
 	a, b, _, room := pairWithHistory(t)
 	seed := sha256.Sum256([]byte("branch without merge"))
 	k := derive(seed[:])
@@ -185,6 +189,7 @@ func TestABranchWithoutItsMergeIsStillRefusedInAPage(t *testing.T) {
 }
 
 func TestAHomeWithManyOwnHeadsStillReportsTheLinkLimit(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		heads int
 		long  bool
@@ -236,6 +241,7 @@ func TestAHomeWithManyOwnHeadsStillReportsTheLinkLimit(t *testing.T) {
 }
 
 func TestAGrantOverTheHeadLimitOfAHomeFromBeforeTheBoundNamesTheAuthor(t *testing.T) {
+	t.Parallel()
 	a, _, room := twoAdmins(t)
 	c := newLNode(t, "c", a.clock)
 	a.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "sea"})

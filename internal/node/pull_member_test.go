@@ -71,6 +71,7 @@ func offerOf(t *testing.T, admin *snode, room string) [][]byte {
 }
 
 func TestAPullsAnswerFromAPeerRemovedWhileItWasOnTheWayStoresNothing(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		ctx := context.Background()
 		net := newRecNet()
@@ -122,6 +123,7 @@ func TestAPullsAnswerFromAPeerRemovedWhileItWasOnTheWayStoresNothing(t *testing.
 }
 
 func TestAPullWhoseLogRemovesThePeerAndAPageLaterAdmitsItAgainTakesTheWholeLog(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		ctx := context.Background()
 		net := newRecNet()
@@ -160,6 +162,7 @@ func TestAPullWhoseLogRemovesThePeerAndAPageLaterAdmitsItAgainTakesTheWholeLog(t
 }
 
 func TestAPullWhoseLogRemovesThePeerTakesNothingAfterThePageThatRemovesIt(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		ctx := context.Background()
 		net := newRecNet()
@@ -207,13 +210,16 @@ func requestsFrom(net *recNet, src string) func() []PullRequest {
 }
 
 func TestARemovedPeerIsSentOnlyTheReadAndAnInterveningPageIsNotTaken(t *testing.T) {
+	t.Parallel()
 	const pageEntries = 12
-	defer func(v int) { maxResponseBytes = v }(maxResponseBytes)
-	maxResponseBytes = wireMargin + pageEntries*11708 + 6*1024
+	maxResponseBytes := wireMargin + pageEntries*11708 + 6*1024
 	synctest.Test(t, func(t *testing.T) {
 		ctx := context.Background()
 		net := newRecNet()
 		z, a, b := newSNode(t, "z", net), newSNode(t, "a", net), newSNode(t, "b", net)
+		z.x.maxResponseBytes = maxResponseBytes
+		a.x.maxResponseBytes = maxResponseBytes
+		b.x.maxResponseBytes = maxResponseBytes
 		b.x.addrs = []string{"192.0.2.7:4100"}
 		room := sgroup(t, z, a, b)
 		if _, err := b.x.Pull(ctx, room, a.id, PullOpts{}); err != nil {
@@ -275,6 +281,7 @@ func TestARemovedPeerIsSentOnlyTheReadAndAnInterveningPageIsNotTaken(t *testing.
 }
 
 func TestARequestQueuedWhenItsPeerIsRemovedIsNeverSent(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		ctx := context.Background()
 		net := newRecNet()

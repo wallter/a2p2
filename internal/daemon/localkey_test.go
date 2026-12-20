@@ -42,6 +42,7 @@ func runKeyed(t *testing.T) (string, func()) {
 }
 
 func TestLocalAPICallWithoutTheLocalKeyIsRefusedBeforeAnyHandler(t *testing.T) {
+	t.Parallel()
 	home, stop := runKeyed(t)
 	defer stop()
 	ctx := context.Background()
@@ -63,6 +64,7 @@ func TestLocalAPICallWithoutTheLocalKeyIsRefusedBeforeAnyHandler(t *testing.T) {
 }
 
 func TestLocalKeyIsNewAtEachStartAndRemovedAtStop(t *testing.T) {
+	t.Parallel()
 	home, stop := runKeyed(t)
 	first := readLocalKey(home)
 	stop()
@@ -85,6 +87,7 @@ func TestLocalKeyIsNewAtEachStartAndRemovedAtStop(t *testing.T) {
 }
 
 func TestDaemonWithoutTheLocalKeyOptionWritesNoKeyOnUnix(t *testing.T) {
+	t.Parallel()
 	if localKeyRequired {
 		t.Skip("Windows always requires the local key")
 	}

@@ -101,7 +101,7 @@ func (g *cancelRig) cancelledRead(point string, kind int) ([]StreamHeld, error) 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	fired := false
-	summaryHook = func(p string) {
+	g.s.summaryHook = func(p string) {
 		if p != point || fired {
 			return
 		}
@@ -109,7 +109,7 @@ func (g *cancelRig) cancelledRead(point string, kind int) ([]StreamHeld, error) 
 		cancel()
 		g.write(kind)
 	}
-	defer func() { summaryHook = nil }()
+	defer func() { g.s.summaryHook = nil }()
 	var got []StreamHeld
 	err := g.s.View(ctx, func(rd *Reader) (err error) {
 		got, err = rd.Summary(testRoom, t0)
@@ -122,6 +122,7 @@ func (g *cancelRig) cancelledRead(point string, kind int) ([]StreamHeld, error) 
 }
 
 func TestACancelledColdReadDoesNotPublishWhatAWriteCommittedSinceMadeStale(t *testing.T) {
+	t.Parallel()
 	g := newCancelRig(t, 4)
 	g.cold()
 	g.cancelledRead("summary:loaded", 0)
@@ -129,6 +130,7 @@ func TestACancelledColdReadDoesNotPublishWhatAWriteCommittedSinceMadeStale(t *te
 }
 
 func TestAWriteCommittedAfterACancelledReadTookTheCacheDoesNotChangeWhatItReads(t *testing.T) {
+	t.Parallel()
 	for kind := 0; kind < 3; kind++ {
 		t.Run(fmt.Sprint(kind), func(t *testing.T) {
 			g := newCancelRig(t, 4)
@@ -145,6 +147,7 @@ func TestAWriteCommittedAfterACancelledReadTookTheCacheDoesNotChangeWhatItReads(
 }
 
 func TestACancelledSummaryReadNeverLeavesAStaleEntry(t *testing.T) {
+	t.Parallel()
 	for _, point := range []string{"summary:begin", "summary:loaded", "summary:expiry"} {
 		for _, cold := range []bool{true, false} {
 			for kind := 0; kind < 3; kind++ {

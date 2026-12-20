@@ -27,10 +27,10 @@ func lower[T any](t *testing.T, v *T, x T) {
 	t.Cleanup(func() { *v = old })
 }
 
-func countHook(t *testing.T, p string) func() int {
+func countHook(t *testing.T, machine *Machine, p string) func() int {
 	var mu sync.Mutex
 	n := 0
-	testHook = func(at string) error {
+	machine.testHook = func(at string) error {
 		if at == p {
 			mu.Lock()
 			n++
@@ -38,7 +38,7 @@ func countHook(t *testing.T, p string) func() int {
 		}
 		return nil
 	}
-	t.Cleanup(func() { testHook = nil })
+	t.Cleanup(func() { machine.testHook = nil })
 	return func() int {
 		mu.Lock()
 		defer mu.Unlock()
@@ -101,6 +101,7 @@ func TestJoinAnswerThatPagesWithoutEndIsRefusedWithinTheBoundsOfOneJoin(t *testi
 }
 
 func TestJoinOfALongLogOverASlowLinkIsSignedWithinTheBounds(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -184,7 +185,7 @@ func TestJoinThatPagesOneEntryAtATimeFromANonMemberDoesNotCheckEverythingKeptEac
 			v.accept(j, tok, 0)
 			x.confirm(x.onlyRequest(room).ID)
 			rows := v.logRows(room)
-			tries := countHook(t, "join:receive")
+			tries := countHook(t, v.m, "join:receive")
 			got := v.resume(j, time.Minute)
 			want := map[string]string{"new": ReasonJoinServerNotMember, "held": ReasonJoinTooLong}[mode]
 			wantOutcome(t, got, JoinStateRefused, want)
@@ -199,6 +200,7 @@ func TestJoinThatPagesOneEntryAtATimeFromANonMemberDoesNotCheckEverythingKeptEac
 }
 
 func TestJoinWhoseHeadsAreOlderEntriesDoesNotCountAsCaughtUp(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -239,6 +241,7 @@ func TestJoinWhoseHeadsAreOlderEntriesDoesNotCountAsCaughtUp(t *testing.T) {
 }
 
 func TestPendingApprovalTextOfALegacyLocalRoomDoesNotChangeWhenAnotherRoomArrives(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	clock := lclock()
 	net := newMemNet()
@@ -278,6 +281,7 @@ func TestPendingApprovalTextOfALegacyLocalRoomDoesNotChangeWhenAnotherRoomArrive
 }
 
 func TestRefusedLegacyJoinNamesARoomLabelledLocalAsItIsShown(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	y, b := newLNode(t, "y", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()

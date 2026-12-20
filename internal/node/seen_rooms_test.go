@@ -35,6 +35,7 @@ func BenchmarkSeenAcrossRooms(b *testing.B) {
 }
 
 func TestSeenAcrossRoomsKeepsRequestOrderAndChecksVersions(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := t.Context()
 	a, b := e.agent("alice"), e.agent("bob")
@@ -74,6 +75,7 @@ func TestSeenAcrossRoomsKeepsRequestOrderAndChecksVersions(t *testing.T) {
 }
 
 func TestSeenStopsAfterRequestedReceipts(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	a, b := e.agent("alice"), e.agent("bob")
 	for i := range 4 * walkBatch {
@@ -87,12 +89,12 @@ func TestSeenStopsAfterRequestedReceipts(t *testing.T) {
 	second := store.Read{Key: page[1].Key, Version: page[1].Version}
 	wrong := store.Read{Key: first.Key, Version: second.Version}
 	reads := []store.Read{wrong, first, first, second, wrong}
-	defer func() { keepHook = nil }()
+	defer func() { e.s.m.keepHook = nil }()
 	for _, retry := range []bool{false, true} {
 		kept := 0
-		keepHook = func() { kept++ }
+		e.s.m.keepHook = func() { kept++ }
 		res, err := e.s.Seen(t.Context(), b, reads)
-		keepHook = nil
+		e.s.m.keepHook = nil
 		if err != nil || len(res) != len(reads) {
 			t.Fatalf("retry %v: %v %v", retry, res, err)
 		}

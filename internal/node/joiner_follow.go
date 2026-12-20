@@ -200,7 +200,7 @@ func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.D
 				}
 				continue
 			}
-			if err := hookAt("join:verify"); err != nil {
+			if err := j.r.m.hookAt("join:verify"); err != nil {
 				return JoinOutcome{}, err
 			}
 			o, reason := j.verify(jn, pg, a.Heads)

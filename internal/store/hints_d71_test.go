@@ -7,6 +7,7 @@ import (
 )
 
 func TestTwoSilentMembersCannotPassAHintBetweenThem(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	author := nodeOf(testKey("a"))
 	one, two := nodeOf(testKey("one")), nodeOf(testKey("two"))
@@ -24,6 +25,7 @@ func TestTwoSilentMembersCannotPassAHintBetweenThem(t *testing.T) {
 }
 
 func TestASilentMembersHintGoesToAMemberObservedLately(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	author := nodeOf(testKey("a"))
 	silent, live := nodeOf(testKey("silent")), nodeOf(testKey("live"))
@@ -39,6 +41,7 @@ func TestASilentMembersHintGoesToAMemberObservedLately(t *testing.T) {
 }
 
 func TestAFreshLogOnlyObservationDoesNotKeepADayOldHint(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	author := nodeOf(testKey("a"))
 	p := nodeOf(testKey("p"))

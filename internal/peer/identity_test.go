@@ -14,6 +14,7 @@ import (
 )
 
 func TestAPartialIdentityFileDoesNotBlockTheNextStart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	partial := filepath.Join(dir, identityTemp+"123")
 	if err := os.WriteFile(partial, []byte(identityHeader+"\n0123"), 0o600); err != nil {
@@ -47,6 +48,7 @@ func TestAPartialIdentityFileDoesNotBlockTheNextStart(t *testing.T) {
 }
 
 func TestStartsRacingOnANewHomeShareOneIdentity(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	ids := make([]string, 8)
 	var wg sync.WaitGroup

@@ -9,6 +9,7 @@ import (
 )
 
 func TestAStartRemovesOnlyFilesWithNamesA2p2Generates(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	base := filepath.Join(s.FileRoot(), "blobs")
 	sha := "a" + strings.Repeat("0", 95)
@@ -48,6 +49,7 @@ func TestAStartRemovesOnlyFilesWithNamesA2p2Generates(t *testing.T) {
 }
 
 func TestUnknownFilesAreCountedWithTheirTotalSize(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	base := filepath.Join(s.FileRoot(), "blobs")
 	for p, n := range map[string]int{

@@ -44,6 +44,7 @@ func watch(t *testing.T, horizon time.Duration, script func(el time.Duration) (f
 }
 
 func TestAFingerprintChangeIsReportedOnlyAfterItSettles(t *testing.T) {
+	t.Parallel()
 	r := watch(t, time.Minute, func(el time.Duration) (string, time.Duration) {
 		if el >= 12*time.Second {
 			return "vpn", 0
@@ -62,6 +63,7 @@ func TestAFingerprintChangeIsReportedOnlyAfterItSettles(t *testing.T) {
 }
 
 func TestAChangeThatRevertsWhileSettlingIsNotReported(t *testing.T) {
+	t.Parallel()
 	r := watch(t, time.Minute, func(el time.Duration) (string, time.Duration) {
 		if el >= 10*time.Second && el < 11*time.Second+500*time.Millisecond {
 			return "blip", 0
@@ -74,6 +76,7 @@ func TestAChangeThatRevertsWhileSettlingIsNotReported(t *testing.T) {
 }
 
 func TestSeveralChangesInOneSettleWindowAreOneSignal(t *testing.T) {
+	t.Parallel()
 	r := watch(t, time.Minute, func(el time.Duration) (string, time.Duration) {
 		switch {
 		case el < 10*time.Second:
@@ -91,6 +94,7 @@ func TestSeveralChangesInOneSettleWindowAreOneSignal(t *testing.T) {
 }
 
 func TestTwoSignalsAreNeverCloserThanTheFloor(t *testing.T) {
+	t.Parallel()
 	r := watch(t, 10*time.Minute, func(el time.Duration) (string, time.Duration) {
 		return string(rune('a' + int(el/(8*time.Second))%2)), 0
 	})
@@ -105,6 +109,7 @@ func TestTwoSignalsAreNeverCloserThanTheFloor(t *testing.T) {
 }
 
 func TestAClockJumpOfHoursIsAWakeAndASmallJitterIsNot(t *testing.T) {
+	t.Parallel()
 	r := watch(t, 2*time.Minute, func(el time.Duration) (string, time.Duration) {
 		switch {
 		case el >= 60*time.Second:
@@ -123,6 +128,7 @@ func TestAClockJumpOfHoursIsAWakeAndASmallJitterIsNot(t *testing.T) {
 }
 
 func TestLinkLocalAddressesTemporaryOnesAndMacOSPeerToPeerInterfacesDoNotCountAsAChange(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		a    ifAddr
 		want bool
@@ -142,6 +148,7 @@ func TestLinkLocalAddressesTemporaryOnesAndMacOSPeerToPeerInterfacesDoNotCountAs
 }
 
 func TestARouteProbeThatFailsIsAStateNotAnError(t *testing.T) {
+	t.Parallel()
 	var targets []netip.AddrPort
 	for i := range 20 {
 		targets = append(targets, netip.MustParseAddrPort(fmt.Sprintf("198.51.100.%d:7423", i+1)))
@@ -171,6 +178,7 @@ func TestARouteProbeThatFailsIsAStateNotAnError(t *testing.T) {
 }
 
 func TestProbingARouteSendsNothingAndNamesTheLocalAddressOrTheError(t *testing.T) {
+	t.Parallel()
 	got := probeRoute(netip.MustParseAddrPort("127.0.0.1:9"))
 	if !strings.HasPrefix(got, "via 127.0.0.1") {
 		t.Fatalf("route to loopback: %q", got)
@@ -178,6 +186,7 @@ func TestProbingARouteSendsNothingAndNamesTheLocalAddressOrTheError(t *testing.T
 }
 
 func TestANetworkSignalInsideTheFloorAfterAWakeIsDelayedNotDropped(t *testing.T) {
+	t.Parallel()
 	r := watch(t, 2*time.Minute, func(el time.Duration) (string, time.Duration) {
 		skew := time.Duration(0)
 		if el >= 20*time.Second {
@@ -197,6 +206,7 @@ func TestANetworkSignalInsideTheFloorAfterAWakeIsDelayedNotDropped(t *testing.T)
 }
 
 func TestAWakeDuringSettlingIsNotLost(t *testing.T) {
+	t.Parallel()
 	r := watch(t, 2*time.Minute, func(el time.Duration) (string, time.Duration) {
 		skew := time.Duration(0)
 		if el >= 31*time.Second {
@@ -213,6 +223,7 @@ func TestAWakeDuringSettlingIsNotLost(t *testing.T) {
 }
 
 func TestAFlappingFingerprintCannotHoldASignalBackForeverAndSettlingIsBounded(t *testing.T) {
+	t.Parallel()
 	r := watch(t, 2*time.Minute, func(el time.Duration) (string, time.Duration) {
 		if el >= 12*time.Second {
 			return fmt.Sprint(el / time.Second), 0
@@ -225,6 +236,7 @@ func TestAFlappingFingerprintCannotHoldASignalBackForeverAndSettlingIsBounded(t 
 }
 
 func TestAClockSetBackDoesNotHoldASignalBehindTheFloor(t *testing.T) {
+	t.Parallel()
 	r := watch(t, 3*time.Minute, func(el time.Duration) (string, time.Duration) {
 		skew := time.Duration(0)
 		if el >= 31*time.Second {
@@ -244,6 +256,7 @@ func TestAClockSetBackDoesNotHoldASignalBehindTheFloor(t *testing.T) {
 }
 
 func TestAMemberAdvertisingAnotherAddressOnAnotherExistingRouteDoesNotSignalButAPeerRecoveringDoes(t *testing.T) {
+	t.Parallel()
 	lan, tun := "via 192.168.1.5", "via 100.64.0.7"
 	routeOf := func(m map[string]string) func(netip.AddrPort) string {
 		return func(t netip.AddrPort) string { return m[t.Addr().String()] }
@@ -280,6 +293,7 @@ func TestAMemberAdvertisingAnotherAddressOnAnotherExistingRouteDoesNotSignalButA
 }
 
 func TestTheProbeSetIsChosenInAddressOrderNotInTheOrderTheBookGaveThem(t *testing.T) {
+	t.Parallel()
 	var targets []netip.AddrPort
 	for i := range 20 {
 		targets = append(targets, netip.MustParseAddrPort(fmt.Sprintf("198.51.100.%d:7423", i+1)))

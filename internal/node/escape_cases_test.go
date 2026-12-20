@@ -10,6 +10,7 @@ import (
 )
 
 func TestAQuestionAlertEscapesTheAskersText(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	alice := e.agent("alice")
@@ -21,6 +22,7 @@ func TestAQuestionAlertEscapesTheAskersText(t *testing.T) {
 }
 
 func TestARightToLeftLabelIsIsolatedInTheTextAPersonApproves(t *testing.T) {
+	t.Parallel()
 	label := "שלום (prod)"
 	got := requestText(store.Request{Kind: "add", Action: ActionAdmit, Room: "r_1", Node: "0123", Name: "bob"}, label, nil)
 	if want := "add machine 0123 (" + display.Isolate("bob") + ") to room " + display.Isolate(label) + " (r_1) as a member, without earlier history"; got != want {

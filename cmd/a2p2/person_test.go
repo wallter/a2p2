@@ -67,6 +67,7 @@ func TestMain(m *testing.M) {
 }
 
 func TestTheCLITestsNeverResolveTheRealHome(t *testing.T) {
+	t.Parallel()
 	userHome, _ := os.UserHomeDir()
 	if got := newCmd(context.Background(), "status").home; got == filepath.Join(userHome, ".a2p2") {
 		t.Fatalf("CLI tests resolved the default state directory %q", got)
@@ -345,6 +346,7 @@ func TestRoomLeaveNeedsATerminalAndAYes(t *testing.T) {
 }
 
 func TestLeaveAsTheLastAdminWarns(t *testing.T) {
+	t.Parallel()
 	self, other := strings.Repeat("a", 64), strings.Repeat("b", 64)
 	for _, tc := range []struct {
 		r    localapi.Room
@@ -493,6 +495,7 @@ func TestLeaveOfASetAsideRoomUsesItsID(t *testing.T) {
 }
 
 func TestLeavePromptIsolatesARightToLeftLabel(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	leaveWarning(&out, localapi.Room{ID: "r1", Label: "שלום", Admins: []string{"x"}}, "y")
 	first, rest, _ := strings.Cut(out.String(), "\n")
@@ -585,6 +588,7 @@ func TestAgentShellCannotRunPersonOnlyCommandsEvenAtATerminal(t *testing.T) {
 }
 
 func TestDemoPTYClearsEveryAgentShellVar(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile(filepath.Join("..", "..", "scripts", "demo_pty.py"))
 	if err != nil {
 		t.Fatal(err)

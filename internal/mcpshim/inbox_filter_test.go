@@ -12,6 +12,7 @@ import (
 )
 
 func TestInboxFiltersPageAndConfirmOnlyMatches(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a := connectAll(t, c, "lead")
 	agentID(t, a)
@@ -52,6 +53,7 @@ func TestInboxFiltersPageAndConfirmOnlyMatches(t *testing.T) {
 }
 
 func TestInvalidInboxFiltersKeepSeenToken(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a := connectAll(t, c, "lead")
 	agentID(t, a)
@@ -77,6 +79,7 @@ func TestInvalidInboxFiltersKeepSeenToken(t *testing.T) {
 }
 
 func TestOlderDaemonCannotIgnoreInboxFilters(t *testing.T) {
+	t.Parallel()
 	_, home := startDaemonHome(t)
 	c := proxy(t, daemon.SockPath(home), func(path string, body []byte) []byte {
 		if path == "/v2/inbox" {
@@ -98,6 +101,7 @@ func TestOlderDaemonCannotIgnoreInboxFilters(t *testing.T) {
 }
 
 func TestFilteredInboxWaitLeavesOtherMailUnread(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a := connectAll(t, c, "lead")
 	agentID(t, a)

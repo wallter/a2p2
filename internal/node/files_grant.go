@@ -26,7 +26,7 @@ func (f *Files) within(ctx context.Context, room string, now time.Time, fn func(
 		if err != nil {
 			return err
 		}
-		_ = hookAt("files:view")
+		_ = f.m.hookAt("files:view")
 		stale := false
 		err = f.m.st.View(ctx, func(rd *store.Reader) error {
 
@@ -83,7 +83,7 @@ func (f *Files) ask(ctx context.Context, room string, now time.Time, r rule) (ok
 
 func (f *Files) gate(room string, r rule) func() store.Gate {
 	return func() store.Gate {
-		_ = hookAt("files:gate")
+		_ = f.m.hookAt("files:gate")
 		seen, st, pub, serr := f.membership(context.Background(), room)
 		return func(rd *store.Reader) (bool, error) {
 			if serr != nil {
@@ -92,7 +92,7 @@ func (f *Files) gate(room string, r rule) func() store.Gate {
 			if f.m.st.Changes() != seen || f.r.published(room) != pub {
 				return false, store.ErrStale
 			}
-			_ = hookAt("files:gate-tx")
+			_ = f.m.hookAt("files:gate-tx")
 
 			now := f.m.now()
 			v := f.m.newView(rd, room, now)

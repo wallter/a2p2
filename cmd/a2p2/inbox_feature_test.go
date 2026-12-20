@@ -19,6 +19,7 @@ func (f *routeRecorder) CallRaw(_ context.Context, name string, _ any, resp any)
 }
 
 func TestAQueryNeedingAFeatureTheDaemonLacksIsRefusedOnceAndReadsNothing(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		q        localapi.InboxReq
 		features []string
@@ -42,6 +43,7 @@ func TestAQueryNeedingAFeatureTheDaemonLacksIsRefusedOnceAndReadsNothing(t *test
 }
 
 func TestAnUnfilteredInboxNeedsNoFeature(t *testing.T) {
+	t.Parallel()
 	f := &routeRecorder{}
 	if _, _, err := readInboxRide(t.Context(), f, localapi.InboxReq{}, 0, waitRide{}); err != nil || len(f.routes) != 1 {
 		t.Fatalf("%v %v", err, f.routes)
@@ -49,6 +51,7 @@ func TestAnUnfilteredInboxNeedsNoFeature(t *testing.T) {
 }
 
 func TestFilteredAndMarkedReadsKeepTheirOwnRoutes(t *testing.T) {
+	t.Parallel()
 	features := []string{localapi.FeatureInboxFilters, localapi.FeatureWaitMark, localapi.FeatureInboxSnapshot}
 	for _, tc := range []struct {
 		q     localapi.InboxReq

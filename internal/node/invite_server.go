@@ -219,7 +219,7 @@ func (s *JoinServer) open(ctx context.Context, inv store.Invite, key *core.Publi
 	if rl == nil {
 		return joinRefusal(CodeRevoked), nil
 	}
-	if err := hookAt("join:open"); err != nil {
+	if err := s.r.m.hookAt("join:open"); err != nil {
 		return JoinReply{}, err
 	}
 	may := func(a store.Allowance, now time.Time) error { return mayOpen(a, from, now) }

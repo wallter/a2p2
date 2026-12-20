@@ -7,6 +7,7 @@ import (
 )
 
 func TestMarkedForEveryoneMatchesTheDeliveryModel(t *testing.T) {
+	t.Parallel()
 	for _, text := range []string{
 		"@everyone", "@everyone please read", "@EVERYONE: stop", "@Everyone, hi", "@everyone\nnext",
 		"@everyone-wide", "@everyone x", "@everyone。", "@everyones", "@everyone2", "@everyone_x",

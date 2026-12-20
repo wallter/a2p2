@@ -34,6 +34,7 @@ func logRows(t *testing.T, n *lnode, room string) []store.LogRow {
 }
 
 func TestIngressFailureLeavesTheRoomAsItWasAndARetryActsAsTheFirst(t *testing.T) {
+	t.Parallel()
 	for _, point := range []string{"ingest:requests", "ingest:apply", "cancelled", "ingest:committed"} {
 		t.Run(point, func(t *testing.T) {
 			a, b, room := twoAdmins(t)
@@ -47,7 +48,7 @@ func TestIngressFailureLeavesTheRoomAsItWasAndARetryActsAsTheFirst(t *testing.T)
 				cancel()
 				ctx = cctx
 			} else {
-				testHook = func(p string) error {
+				b.m.testHook = func(p string) error {
 					if p == point {
 						return errors.New("injected")
 					}
@@ -55,7 +56,7 @@ func TestIngressFailureLeavesTheRoomAsItWasAndARetryActsAsTheFirst(t *testing.T)
 				}
 			}
 			_, err := b.r.Receive(ctx, room, 0, w)
-			testHook = nil
+			b.m.testHook = nil
 			if point == "ingest:committed" {
 
 				if err != nil {
@@ -98,6 +99,7 @@ func TestIngressFailureLeavesTheRoomAsItWasAndARetryActsAsTheFirst(t *testing.T)
 }
 
 func TestConfirmRefusesARequestWhoseActionWouldNowBeDifferent(t *testing.T) {
+	t.Parallel()
 	a, b, room := twoAdmins(t)
 	c, d := newLNode(t, "c", a.clock), newLNode(t, "d", a.clock)
 	a.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "sea"})
@@ -139,6 +141,7 @@ func TestConfirmRefusesARequestWhoseActionWouldNowBeDifferent(t *testing.T) {
 }
 
 func TestConcurrentDecisionsOnOneRequestSignAtMostOnce(t *testing.T) {
+	t.Parallel()
 	for i := 0; i < 5; i++ {
 		clock := lclock()
 		a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
@@ -167,6 +170,7 @@ func TestConcurrentDecisionsOnOneRequestSignAtMostOnce(t *testing.T) {
 }
 
 func TestRestartJudgesDependantsOfAnInvalidEntryAsBefore(t *testing.T) {
+	t.Parallel()
 	a, b, room := twoAdmins(t)
 	adminB := ""
 	for id, v := range a.r.rooms[room].ents {
@@ -207,6 +211,7 @@ func TestRestartJudgesDependantsOfAnInvalidEntryAsBefore(t *testing.T) {
 }
 
 func TestUndecidedHistoryKeepsTheReaderWaitingUntilTheHeadArrives(t *testing.T) {
+	t.Parallel()
 	a, b, room := twoAdmins(t)
 	a.register("alice")
 	u1 := a.send(room, "alice", "u1")
@@ -313,6 +318,7 @@ func removeConcurrentMember(t *testing.T, a, b, c *lnode, room string) {
 }
 
 func TestSurfaceThreadKeepsHiddenReplyDistinctFromMissing(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	a, b, room := twoAdmins(t)
 	a.register("alice")
@@ -353,6 +359,7 @@ func TestSurfaceThreadKeepsHiddenReplyDistinctFromMissing(t *testing.T) {
 }
 
 func TestVoidedAuthorsTextLeavesBranchAndItsReadersAreTold(t *testing.T) {
+	t.Parallel()
 	a, room, msg := shrinkAdmitted(t)
 	if br, err := a.m.Branch(context.Background(), room, msg); err != nil || len(br) != 0 {
 		t.Fatalf("branch: %+v %v", br, err)
@@ -373,6 +380,7 @@ func TestVoidedAuthorsTextLeavesBranchAndItsReadersAreTold(t *testing.T) {
 }
 
 func TestAVoidedNoticeIsConfirmedThroughTheSurface(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, room, msg := shrinkAdmitted(t)
 	s, err := OpenSurface(ctx, a.m, a.r, SurfaceOpts{Name: "a"})
@@ -403,6 +411,7 @@ func TestAVoidedNoticeIsConfirmedThroughTheSurface(t *testing.T) {
 }
 
 func TestNewcomersAgentsStartAtTheAdmittersPositionsWithOrWithoutHistory(t *testing.T) {
+	t.Parallel()
 	for _, history := range []bool{false, true} {
 		t.Run(map[bool]string{false: "without", true: "with"}[history], func(t *testing.T) {
 			if history && !fromWithHistory {
@@ -438,15 +447,16 @@ func TestNewcomersAgentsStartAtTheAdmittersPositionsWithOrWithoutHistory(t *test
 }
 
 func TestBoundsAndBatchesThatChangeNothing(t *testing.T) {
+	t.Parallel()
 	a, b, room := twoAdmins(t)
-	testHook = func(p string) error {
+	b.m.testHook = func(p string) error {
 		if p == "ingest:apply" {
 			return errors.New("a batch that changes nothing reached the store")
 		}
 		return nil
 	}
 	b.pull(room, a)
-	testHook = nil
+	b.m.testHook = nil
 
 	seen := map[[2]int64]bool{}
 	for _, r := range logRows(t, b, room) {
@@ -521,6 +531,7 @@ func coreID(t *testing.T, wire []byte) string {
 }
 
 func TestRemovedMachineMarksItsOwnRecordsAndStreamsOverTheHeadLimitAreRefused(t *testing.T) {
+	t.Parallel()
 	a, _, room := twoAdmins(t)
 	c := newLNode(t, "c", a.clock)
 	a.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "sea"})

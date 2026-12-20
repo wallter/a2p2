@@ -16,6 +16,7 @@ import (
 )
 
 func TestJoinSignedAnswerReadBeforeALeaveNeverPins(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -26,9 +27,9 @@ func TestJoinSignedAnswerReadBeforeALeaveNeverPins(t *testing.T) {
 	b.preview(j, tok)
 	b.accept(j, tok, 0)
 	a.confirm(a.onlyRequest(room).ID)
-	testHook = func(p string) error {
+	b.m.testHook = func(p string) error {
 		if p == "join:pin" {
-			testHook = nil
+			b.m.testHook = nil
 			b.pin(room, a)
 			if err := b.r.Leave(context.Background(), room); err != nil {
 				t.Error(err)
@@ -36,7 +37,7 @@ func TestJoinSignedAnswerReadBeforeALeaveNeverPins(t *testing.T) {
 		}
 		return nil
 	}
-	defer func() { testHook = nil }()
+	defer func() { b.m.testHook = nil }()
 	wantOutcome(t, b.resume(j, time.Minute), JoinStateRefused, ReasonJoinLeft)
 	if b.r.rooms[room] != nil {
 		t.Fatal("a signed answer read before the leave pinned the room after it")
@@ -44,6 +45,7 @@ func TestJoinSignedAnswerReadBeforeALeaveNeverPins(t *testing.T) {
 }
 
 func TestJoinAcceptNeedsTheApprovedPreviewIdentifier(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
 	jn := newJoinNet()
@@ -93,6 +95,7 @@ func TestJoinAcceptNeedsTheApprovedPreviewIdentifier(t *testing.T) {
 }
 
 func TestJoinReportsTheRoleItsOwnLogShows(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -127,6 +130,7 @@ func heldWires(t *testing.T, a *lnode, room string, from, n int) [][]byte {
 }
 
 func TestJoinPagingContinuesAcrossAnEvictedHeldRow(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -188,6 +192,7 @@ func mustID(t *testing.T, w []byte) string {
 }
 
 func TestProposeRefusesAdmissionWithoutAnInvite(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -210,6 +215,7 @@ func TestProposeRefusesAdmissionWithoutAnInvite(t *testing.T) {
 }
 
 func TestJoinExpiryClockIsReadInsideTheWrite(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	room := a.create("team")
@@ -223,7 +229,7 @@ func TestJoinExpiryClockIsReadInsideTheWrite(t *testing.T) {
 	}
 	terms := previewID(answerToPreview(t, p))
 
-	testHook = func(p string) error {
+	a.m.testHook = func(p string) error {
 		if p == "join:accept" {
 			*clock = clock.Add(JoinInviteTTL)
 		}
@@ -231,7 +237,7 @@ func TestJoinExpiryClockIsReadInsideTheWrite(t *testing.T) {
 	}
 	rp = learnHandle(s, ctx, b, "x", []byte(fmt.Sprintf(`{"v":3,"op":"accept",%s,"name":"b","terms":%q}`,
 		cred(tok, b.id), terms)))
-	testHook = nil
+	a.m.testHook = nil
 	if rp.Status != http.StatusForbidden || !jsonHas(rp.Body, CodeExpired) {
 		t.Fatalf("accept that waited past the expiry: %d", rp.Status)
 	}
@@ -250,6 +256,7 @@ func answerToPreview(t *testing.T, a JoinAnswer) Preview {
 }
 
 func TestJoinUnknownPollBudgetRefusesOnlyInvitesNotHeld(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -274,6 +281,7 @@ func TestJoinUnknownPollBudgetRefusesOnlyInvitesNotHeld(t *testing.T) {
 }
 
 func TestJoinStaleViewsReportWhatIsRecorded(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -311,6 +319,7 @@ func TestJoinStaleViewsReportWhatIsRecorded(t *testing.T) {
 }
 
 func TestJoinConcurrentAcceptsForTheLastRequestSlot(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
 	room := a.create("team")
@@ -346,6 +355,7 @@ func TestJoinConcurrentAcceptsForTheLastRequestSlot(t *testing.T) {
 }
 
 func TestJoinBootstrapRaceInBothConfirmationOrders(t *testing.T) {
+	t.Parallel()
 	for _, first := range []string{"b", "c"} {
 		t.Run(first+" first", func(t *testing.T) {
 			clock := lclock()

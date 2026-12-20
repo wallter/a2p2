@@ -12,6 +12,7 @@ import (
 )
 
 func TestARedirectRefusalIsNotATransportFailure(t *testing.T) {
+	t.Parallel()
 	cl := NewPullClient(newID(t), node.NewAddrBook())
 	t.Cleanup(cl.Close)
 	hc := cl.client(newID(t).NodeID())
@@ -28,6 +29,7 @@ func TestARedirectRefusalIsNotATransportFailure(t *testing.T) {
 }
 
 func TestAnErrorStatusWhoseBodyBreaksKeepsItsStatusAndRetryAfter(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Retry-After", "120")
 		w.Header().Set("Content-Length", "200")

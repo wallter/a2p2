@@ -10,6 +10,7 @@ import (
 )
 
 func TestNewAgentsDefaultToAddressedAndGrandfatheredAgentsKeepAll(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 
@@ -95,6 +96,7 @@ func TestNewAgentsDefaultToAddressedAndGrandfatheredAgentsKeepAll(t *testing.T) 
 }
 
 func TestAllRoomLevelChangeCommitsAtomicallyUnderConcurrencyAndCancellation(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	if _, err := e.s.CreateRoom(ctx, "team"); err != nil {
@@ -199,6 +201,7 @@ func TestAllRoomLevelChangeCommitsAtomicallyUnderConcurrencyAndCancellation(t *t
 }
 
 func TestSetLevelsRollsBackOnSecondRoomPlanFailure(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	team, err := e.s.CreateRoom(ctx, "team")
@@ -258,6 +261,7 @@ func TestSetLevelsRollsBackOnSecondRoomPlanFailure(t *testing.T) {
 }
 
 func TestAllRoomLevelChangeIncludesRoomCreatedBeforeCommit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	sender, bob := e.agent("sender"), e.agent("bob")

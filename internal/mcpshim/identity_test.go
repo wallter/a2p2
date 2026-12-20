@@ -12,6 +12,7 @@ import (
 )
 
 func TestAHumanOnAnotherMachineIsMarkedAsAnotherMachinesPerson(t *testing.T) {
+	t.Parallel()
 	local := "r_" + strings.Repeat("a", 32)
 	es := []localapi.Entry{
 		{ID: "1", Room: "r_b", RoomLabel: "team", From: "human@9f9f9f9f", FromNode: strings.Repeat("9f", 32)},
@@ -54,6 +55,7 @@ func TestAHumanOnAnotherMachineIsMarkedAsAnotherMachinesPerson(t *testing.T) {
 }
 
 func TestMessagesOnThisMachineAreMarkedAndAskHumanNamesTheExactAnswerID(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connectAll(t, c, "bob")
 	agentID(t, a)
@@ -122,6 +124,7 @@ func TestMessagesOnThisMachineAreMarkedAndAskHumanNamesTheExactAnswerID(t *testi
 }
 
 func TestAnMCPServerRefusesThePersonsHarness(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	for _, h := range []string{"human", "Human"} {
 		cs := connectAs(t, c, h, "human")
@@ -159,6 +162,7 @@ func connectAs(t *testing.T, c *localapi.Client, harness, label string) *mcp.Cli
 }
 
 func TestPeersMarksAMachineNameAnotherMachineAlsoUses(t *testing.T) {
+	t.Parallel()
 	self, twin, other := strings.Repeat("1a", 32), strings.Repeat("9f", 32), strings.Repeat("3c", 32)
 	st := localapi.Status{Node: self, Name: "tyler-mbp", Rooms: []localapi.Room{{ID: "r_x", Members: []localapi.Member{
 		{Node: self, Name: "tyler-mbp"}, {Node: twin, Name: "Tyler-MBP"}, {Node: other, Name: "ci"},
@@ -181,6 +185,7 @@ func TestPeersMarksAMachineNameAnotherMachineAlsoUses(t *testing.T) {
 }
 
 func TestWhoamiAndPeersShowOnlyTheLocalRoomAsLocal(t *testing.T) {
+	t.Parallel()
 	local, shared := "r_"+strings.Repeat("a", 32), "r_"+strings.Repeat("b", 32)
 	got := shownLabels(localapi.Status{Local: local, Rooms: []localapi.Room{{ID: local, Label: "local"}, {ID: shared, Label: "local"}}})
 	if got[local] != "local" || got[shared] != "local#bbbbbbbb" {
@@ -192,6 +197,7 @@ func TestWhoamiAndPeersShowOnlyTheLocalRoomAsLocal(t *testing.T) {
 }
 
 func TestAnAuthorSharingAShortIDIsMarkedInWhatAModelReads(t *testing.T) {
+	t.Parallel()
 	twin := "5341807a" + strings.Repeat("0", 56)
 	out, err := jsonOut(localapi.ToolView([]localapi.Entry{{ID: "1", Room: "r_b", RoomLabel: "team", From: "human@" + twin, FromNode: twin, IDShared: true}}, ""))
 	if err != nil {
@@ -222,6 +228,7 @@ func TestAnAuthorSharingAShortIDIsMarkedInWhatAModelReads(t *testing.T) {
 }
 
 func TestAMachineNamedAsAnotherMachinesIDIsMarked(t *testing.T) {
+	t.Parallel()
 	self, other := strings.Repeat("1a", 32), strings.Repeat("9f", 32)
 	st := localapi.Status{Node: self, Rooms: []localapi.Room{{ID: "r_x", Members: []localapi.Member{
 		{Node: self}, {Node: other, Name: self[:8]},

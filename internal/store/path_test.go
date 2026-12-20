@@ -13,6 +13,7 @@ import (
 )
 
 func TestAStoreUnderADirectoryNamedWithURICharactersIsOpenedAtItsPath(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, name := range []string{"a#b", "a?b", "a b", "a%23b", "a%b", "a?_txlock=deferred#c", "é:ü&x=1", "é ü&x=1"} {
 		t.Run(name, func(t *testing.T) {
@@ -67,6 +68,7 @@ func TestAStoreUnderADirectoryNamedWithURICharactersIsOpenedAtItsPath(t *testing
 }
 
 func TestTheDatabaseURIEscapesThePath(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"/home/a#b/a2p2.db": "file:///home/a%23b/a2p2.db",
 		"/x?y/a 1%":         "file:///x%3Fy/a%201%25",
@@ -80,6 +82,7 @@ func TestTheDatabaseURIEscapesThePath(t *testing.T) {
 }
 
 func TestTheDatabaseURIOfAWindowsPath(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "windows" {
 		t.Skip("drive letters and UNC paths are Windows paths")
 	}
@@ -99,6 +102,7 @@ func TestTheDatabaseURIOfAWindowsPath(t *testing.T) {
 }
 
 func TestADatabaseThatAnOlderVersionPutBesideTheHomeIsNotHiddenByANewOne(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	parent := t.TempDir()
 	old := filepath.Join(parent, "a")
@@ -138,6 +142,7 @@ func TestADatabaseThatAnOlderVersionPutBesideTheHomeIsNotHiddenByANewOne(t *test
 }
 
 func TestTheMisplacedPathIsSQLitesReadingOfThePathUnescaped(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"/x/a#b/a2p2.db":   "/x/a",
 		"/x/a?b/a2p2.db":   "/x/a",
@@ -153,6 +158,7 @@ func TestTheMisplacedPathIsSQLitesReadingOfThePathUnescaped(t *testing.T) {
 }
 
 func TestOnlyAnA2P2DatabaseAtTheMisplacedPathStopsTheOpen(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	unrelated := func(t *testing.T, path string) {
 		db, err := sql.Open("sqlite", fileURI(path))

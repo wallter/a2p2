@@ -408,6 +408,7 @@ func TestStatusAgentShowsWhenTheAgentWasLastActiveAndHowOldItsOldestUnreadIs(t *
 }
 
 func TestCompactAgeFormatsDurations(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	future := now.Add(time.Hour).Format(time.RFC3339)
 	for _, c := range []struct {

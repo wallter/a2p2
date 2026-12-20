@@ -118,6 +118,7 @@ func createRoom(t *testing.T, c *localapi.Client, label string) {
 }
 
 func TestABacklogLargerThanTheBudgetIsReadInPagesWithNothingLostOrRepeated(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	createRoom(t, c, "team")
 	bob := newWriter(t, c, "bob")
@@ -182,6 +183,7 @@ func TestABacklogLargerThanTheBudgetIsReadInPagesWithNothingLostOrRepeated(t *te
 }
 
 func TestTheInboxResultNeverExceedsMaxBytes(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	bob := newWriter(t, c, "bob")
 	a := connectAll(t, c, "alice")
@@ -214,6 +216,7 @@ func TestTheInboxResultNeverExceedsMaxBytes(t *testing.T) {
 }
 
 func TestAnOldestMessageTooLargeForTheBudgetIsRefusedWithTheSizeItNeeds(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	bob := newWriter(t, c, "bob")
 	a := connectAll(t, c, "alice")
@@ -258,6 +261,7 @@ func TestAnOldestMessageTooLargeForTheBudgetIsRefusedWithTheSizeItNeeds(t *testi
 }
 
 func TestLimitAndMaxBytesTogetherWhicheverBindsFirst(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	bob := newWriter(t, c, "bob")
 	a := connectAll(t, c, "alice")
@@ -281,6 +285,7 @@ func TestLimitAndMaxBytesTogetherWhicheverBindsFirst(t *testing.T) {
 }
 
 func TestTheDefaultBudgetAppliesWhenMaxBytesIsAbsent(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	bob := newWriter(t, c, "bob")
 	a := connectAll(t, c, "alice")
@@ -304,6 +309,7 @@ func TestTheDefaultBudgetAppliesWhenMaxBytesIsAbsent(t *testing.T) {
 }
 
 func TestMaxBytesIsCheckedAndCountsTheLevelsOfTheSameCall(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	for i := 0; i < 6; i++ {
 		createRoom(t, c, fmt.Sprint("room", i))
@@ -335,6 +341,7 @@ func TestMaxBytesIsCheckedAndCountsTheLevelsOfTheSameCall(t *testing.T) {
 }
 
 func TestTwoSessionsOfOneLabelPagingAtOnceLoseNothing(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	bob := newWriter(t, c, "bob")
 	a1, a2 := connectAll(t, c, "alice"), connect(t, c, "alice")
@@ -383,6 +390,7 @@ func TestTwoSessionsOfOneLabelPagingAtOnceLoseNothing(t *testing.T) {
 }
 
 func TestAMessageReplacedOrWithdrawnBetweenPagesIsShownAsItIsNow(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	bob := newWriter(t, c, "bob")
 	a := connectAll(t, c, "alice")
@@ -488,6 +496,7 @@ func strip(b []byte, keys ...string) []byte {
 }
 
 func TestTheBudgetCoversTheLevelsOfTheSameCallAndARefusedReadSetsNothing(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	for i := 0; i < 24; i++ {
 		createRoom(t, c, fmt.Sprintf("room%02d", i))
@@ -530,6 +539,7 @@ func TestTheBudgetCoversTheLevelsOfTheSameCallAndARefusedReadSetsNothing(t *test
 }
 
 func TestMoreCountsEveryEntryTheReadLeavesUnread(t *testing.T) {
+	t.Parallel()
 	c, home := startDaemonHome(t)
 	a := connectAll(t, c, "alice")
 	agentID(t, a)
@@ -625,6 +635,7 @@ func measured(t *testing.T, s string, held int) int {
 }
 
 func TestEntriesWithEveryMarkFitMaxBytesToTheByte(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	readers := []*mcp.ClientSession{connectAll(t, c, "alice"), connectAll(t, c, "carol"), connectAll(t, c, "erin")}
 	for _, r := range readers {
@@ -685,6 +696,7 @@ func TestEntriesWithEveryMarkFitMaxBytesToTheByte(t *testing.T) {
 }
 
 func TestCutHintsFitDaemonAllowance(t *testing.T) {
+	t.Parallel()
 	for _, n := range []int{node.ShortIDLen, core.IDHexLen} {
 		id := strings.Repeat("a", n)
 		allowance, _ := json.Marshal(localapi.ToolCut(id, 1))
@@ -698,6 +710,7 @@ func TestCutHintsFitDaemonAllowance(t *testing.T) {
 }
 
 func TestAMessageLargerThanAnyBudgetComesCutToFitAndSaysSo(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	bob := newWriter(t, c, "bob")
 	a := connectAll(t, c, "alice")
@@ -749,6 +762,7 @@ func TestAMessageLargerThanAnyBudgetComesCutToFitAndSaysSo(t *testing.T) {
 }
 
 func TestARequestAboveTheCeilingIsReadAtTheCeilingAndSaysSo(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	bob := newWriter(t, c, "bob")
 	a := connectAll(t, c, "alice")
@@ -793,6 +807,7 @@ func TestARequestAboveTheCeilingIsReadAtTheCeilingAndSaysSo(t *testing.T) {
 }
 
 func TestPeekSharesFirstLinesAcrossRoomsBeforeTrimming(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	createRoom(t, c, "team")
 	bob := newWriter(t, c, "bob")
@@ -840,6 +855,7 @@ func TestPeekSharesFirstLinesAcrossRoomsBeforeTrimming(t *testing.T) {
 }
 
 func TestPeekBudgetFitsEveryPrefixExactly(t *testing.T) {
+	t.Parallel()
 	p := peekOut{Notice: notice, Unread: 11, Rooms: []peekRoom{{Unread: 11}}}
 	for i := range 10 {
 		p.First = append(p.First, peekLine{Line: strings.Repeat("界\n\"<&", i+1)})
@@ -863,6 +879,7 @@ func TestPeekBudgetFitsEveryPrefixExactly(t *testing.T) {
 }
 
 func TestMCPDoesNotRetryAnOversizedLocalReply(t *testing.T) {
+	t.Parallel()
 	sh := newShim(startDaemon(t), "test", "reader", "/work/reader")
 	calls := 0
 	err := sh.call(t.Context(), func(string) error {

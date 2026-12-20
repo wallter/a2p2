@@ -277,6 +277,7 @@ func (s *star) everyoneHoldsAdmin(l *snode) {
 }
 
 func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
+	t.Parallel()
 	run := func(name string, nLaps int, f func(t *testing.T, s *star)) {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -500,6 +501,7 @@ func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 }
 
 func TestWithTwoHubsLosingOneKeepsEveryLaptopDelivering(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := newStar(t, 2, 3)
 		hub, other := s.hubs[0], s.hubs[1]
@@ -538,6 +540,7 @@ func TestWithTwoHubsLosingOneKeepsEveryLaptopDelivering(t *testing.T) {
 }
 
 func TestAfterAHubOutageEverythingSentMeanwhileArrivesWithinTheBackOffCeiling(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name   string
 		jitter float64

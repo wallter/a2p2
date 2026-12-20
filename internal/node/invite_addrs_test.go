@@ -7,6 +7,7 @@ import (
 )
 
 func TestAnInviteCopiesAndDeduplicatesTheAdvertisedAddresses(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	e.net = Network{State: NetworkOn, Listen: "127.0.0.1:7423"}
 	lan := "192.168.1.5:7423"

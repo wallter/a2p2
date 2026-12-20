@@ -10,6 +10,7 @@ import (
 )
 
 func TestStopRightAfterANetworkingDecisionStillStopsTheDaemon(t *testing.T) {
+	t.Parallel()
 	for i := 0; i < 5; i++ {
 		m := newMachine(t, "racer")
 		var res localapi.NetResp

@@ -10,6 +10,7 @@ import (
 )
 
 func TestInboxStopsReadingAheadAtMissingText(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	peer := preregPeer()
@@ -71,6 +72,7 @@ func TestInboxStopsReadingAheadAtMissingText(t *testing.T) {
 }
 
 func TestInboxBatchKeepsPerAgentReadsAndReferences(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	for _, text := range []string{"first", "confirmed", "edit", "handled", "a", "b", "c", "d"} {
@@ -90,6 +92,7 @@ func TestInboxBatchKeepsPerAgentReadsAndReferences(t *testing.T) {
 }
 
 func TestPeerPageAfterLocalWalkKeepsOriginalBytes(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	peer := preregPeer()
 	const epoch = "00000000000000f1"
@@ -126,6 +129,7 @@ func TestPeerPageAfterLocalWalkKeepsOriginalBytes(t *testing.T) {
 }
 
 func TestPeerPageAfterLocalEditLookupKeepsOriginalBytes(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	peer := preregPeer()
 	const epoch = "00000000000000f1"

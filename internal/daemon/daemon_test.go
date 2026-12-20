@@ -375,6 +375,7 @@ func inboxWait(m *machine, agent string) []localapi.Entry {
 }
 
 func TestTwoDaemonsOnLoopbackPairSendReplyAckAndTrace(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("starts daemons")
 	}
@@ -423,6 +424,7 @@ func TestTwoDaemonsOnLoopbackPairSendReplyAckAndTrace(t *testing.T) {
 }
 
 func TestMachineAddedWithoutHistorySeesNoEarlierTextThroughAnySurface(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("starts daemons")
 	}
@@ -507,6 +509,7 @@ PRAGMA user_version = 1;`)
 }
 
 func TestAHomeWithAnOldDatabaseIsRefusedAtTheStartAndLeftAsItWas(t *testing.T) {
+	t.Parallel()
 	for name, withKey := range map[string]bool{"database only": false, "database and a version 3 key": true} {
 		t.Run(name, func(t *testing.T) {
 			home, err := os.MkdirTemp(surfacetest.SockTemp(), "a2p2")
@@ -547,6 +550,7 @@ func TestAHomeWithAnOldDatabaseIsRefusedAtTheStartAndLeftAsItWas(t *testing.T) {
 }
 
 func TestDaemonServesOnlyTheNewPath(t *testing.T) {
+	t.Parallel()
 	m := newMachineWith(t, "solo", nil)
 	st := call[localapi.Status](m, "status", localapi.Empty{})
 	if len(st.Rooms) != 1 || st.Rooms[0].Label != "local" || st.Rooms[0].ID == "local" || len(st.Rooms[0].Admins) != 1 || st.Rooms[0].Admins[0] != st.Node {
@@ -558,6 +562,7 @@ func TestDaemonServesOnlyTheNewPath(t *testing.T) {
 }
 
 func TestNetworkingIsOffOnANewHomeAndAConfigListenIsIgnoredWithAWarning(t *testing.T) {
+	t.Parallel()
 	m := newMachineWith(t, "solo", func(home string) {
 		body := `{"name":"solo","ui":"127.0.0.1:0","listen":"127.0.0.1:0"}`
 		if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(body), 0o600); err != nil {
@@ -577,6 +582,7 @@ func TestNetworkingIsOffOnANewHomeAndAConfigListenIsIgnoredWithAWarning(t *testi
 }
 
 func TestNetworkStatesAfterARestart(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("starts daemons")
 	}
@@ -666,6 +672,7 @@ func TestNetworkStatesAfterARestart(t *testing.T) {
 }
 
 func TestStopDuringAWaitingCallEndsItBeforeTheStoreCloses(t *testing.T) {
+	t.Parallel()
 	m := newMachineWith(t, "solo", nil)
 	ann := m.agent("ann")
 	entered, left := make(chan struct{}), make(chan struct{})
@@ -704,6 +711,7 @@ func TestStopDuringAWaitingCallEndsItBeforeTheStoreCloses(t *testing.T) {
 }
 
 func TestPageDecisionNeedsTheExactOriginAndShowsTheFullFingerprint(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("starts daemons")
 	}
@@ -758,6 +766,7 @@ func jsonString(s string) string {
 }
 
 func TestStopReleasesAHeldPullAtOnce(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("starts daemons")
 	}
@@ -785,6 +794,7 @@ func TestStopReleasesAHeldPullAtOnce(t *testing.T) {
 }
 
 func TestAMachineThatDoesNotListenReachesItsPeerAfterARestartFromStoredAddresses(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("starts daemons")
 	}
@@ -824,6 +834,7 @@ func TestAMachineThatDoesNotListenReachesItsPeerAfterARestartFromStoredAddresses
 }
 
 func TestAStoredAddressTheRuleRefusesIsShownAsHeldInStatus(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("starts daemons")
 	}

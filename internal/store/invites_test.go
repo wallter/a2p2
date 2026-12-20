@@ -11,6 +11,7 @@ import (
 var memberTerms = Terms{Role: "member"}
 
 func TestInviteStatesAndExpiry(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	root := testCreate(t)
@@ -88,6 +89,7 @@ func TestInviteStatesAndExpiry(t *testing.T) {
 }
 
 func TestApprovalWrittenAfterTheInviteExpiredFails(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	if _, err := s.CreateLogRoom(ctx, logRoom, "team", testCreate(t), nil, t0); err != nil {
@@ -114,6 +116,7 @@ func TestApprovalWrittenAfterTheInviteExpiredFails(t *testing.T) {
 }
 
 func TestJoinRecordIsKeptAndLeavingEndsAJoinInProgress(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	if _, err := s.CreateLogRoom(ctx, logRoom, "team", testCreate(t), nil, t0); err != nil {
@@ -140,6 +143,7 @@ func TestJoinRecordIsKeptAndLeavingEndsAJoinInProgress(t *testing.T) {
 }
 
 func TestLogArrivalPositionsAreNeverReused(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	root := testCreate(t)
@@ -172,6 +176,7 @@ func TestLogArrivalPositionsAreNeverReused(t *testing.T) {
 }
 
 func TestJoinLogRoomChecksTheJoinAndTheGenerationInItsWrite(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	root := testCreate(t)
@@ -205,6 +210,7 @@ func TestJoinLogRoomChecksTheJoinAndTheGenerationInItsWrite(t *testing.T) {
 }
 
 func TestApprovalClockIsReadInsideTheWrite(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	if _, err := s.CreateLogRoom(ctx, logRoom, "team", testCreate(t), nil, t0); err != nil {
@@ -233,6 +239,7 @@ func TestApprovalClockIsReadInsideTheWrite(t *testing.T) {
 }
 
 func TestInviteSecretIsKeptOnlyWhileLiveAndTheJoinersKeySurvivesAReopen(t *testing.T) {
+	t.Parallel()
 	s, path := openTest(t)
 	ctx := context.Background()
 	if _, err := s.CreateLogRoom(ctx, logRoom, "team", testCreate(t), nil, t0); err != nil {
@@ -287,6 +294,7 @@ func TestInviteSecretIsKeptOnlyWhileLiveAndTheJoinersKeySurvivesAReopen(t *testi
 }
 
 func TestEmptyJoinScanHonorsCancellationAndRestart(t *testing.T) {
+	t.Parallel()
 	s, ctx := logStore(t)
 	if got, err := s.Joins(ctx, JoinAccepted); err != nil || len(got) != 0 {
 		t.Fatalf("initial: %v %v", got, err)

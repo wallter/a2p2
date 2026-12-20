@@ -25,6 +25,7 @@ func (call inboxCall) CallRaw(ctx context.Context, _ string, req, resp any) ([]b
 }
 
 func TestInboxWaitDeadline(t *testing.T) {
+	t.Parallel()
 	const wait = node.MaxWait + time.Second
 	away := errors.New("disconnected")
 	for _, scenario := range []string{"empty", "outage", "hung", "cancel"} {
@@ -93,6 +94,7 @@ func TestInboxWaitDeadline(t *testing.T) {
 }
 
 func TestInboxHungCallHasItsOwnDeadline(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		start := time.Now()
 		ctx, cancel := context.WithTimeout(t.Context(), inboxWaitMax)
@@ -121,6 +123,7 @@ func idleUntilWindow(ctx context.Context, d *wakeDelivery) {
 }
 
 func TestWatchMailRearmsAndBoundsRetries(t *testing.T) {
+	t.Parallel()
 	failed := errors.New("adapter failed")
 	stop := &localapi.Error{Code: node.ErrorNotFound, Msg: "unconfirmed"}
 	for _, tc := range []struct {
@@ -157,6 +160,7 @@ func TestWatchMailRearmsAndBoundsRetries(t *testing.T) {
 }
 
 func TestWatchMailCancellationInterruptsPauses(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		result    error
 		wantCalls int
@@ -196,6 +200,7 @@ func (s *stalledMarkCommit) CallRaw(ctx context.Context, name string, req, _ any
 }
 
 func TestMarkCommitAttemptsShareOneDeadline(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		start := time.Now()
 		client := new(stalledMarkCommit)
@@ -207,6 +212,7 @@ func TestMarkCommitAttemptsShareOneDeadline(t *testing.T) {
 }
 
 func TestWatchRearmsWithinGroupingWindow(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := wakeDelivery{}
 		calls := 0
@@ -262,6 +268,7 @@ func (p groupProbe) CallRaw(_ context.Context, _ string, req, resp any) ([]byte,
 }
 
 func TestGroupWindowAcrossInboxTurns(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		start := time.Now()
 		ride := waitRide{Any: true, Forever: true, GroupUntil: start.Add(4 * time.Second), Features: []string{localapi.FeatureInboxFilters, localapi.FeatureWaitMark, localapi.FeatureGroupWake}}
@@ -282,6 +289,7 @@ func TestGroupWindowAcrossInboxTurns(t *testing.T) {
 }
 
 func TestAGroupWindowNeedsTheGroupWakeFeatureAndSendsNothingWithout(t *testing.T) {
+	t.Parallel()
 	ride := waitRide{Any: true, Forever: true, GroupUntil: time.Now().Add(4 * time.Second), Features: []string{localapi.FeatureInboxFilters, localapi.FeatureWaitMark}}
 	probe := groupProbe(func(localapi.InboxReq) { t.Error("read without group wake") })
 	if _, _, err := readInboxRide(t.Context(), probe, localapi.InboxReq{WaitMark: true, SignalOnly: true}, 5*time.Second, ride); !localapi.IsVersion(err) {
@@ -290,6 +298,7 @@ func TestAGroupWindowNeedsTheGroupWakeFeatureAndSendsNothingWithout(t *testing.T
 }
 
 func TestWatchGroupsPacedUnreadMail(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		short bool
 		want  []int
@@ -332,6 +341,7 @@ func TestWatchGroupsPacedUnreadMail(t *testing.T) {
 }
 
 func TestWatchCountsIdleAcrossShortTimeouts(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := wakeDelivery{}
 		start := time.Now()
@@ -375,6 +385,7 @@ func (f inboxDeadlineCall) CallRaw(ctx context.Context, _ string, req, resp any)
 }
 
 func TestLevelChangeSurvivesAStalledFinalPoll(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		const levels = `[{"level":"addressed","future":1}]`
 		calls := 0
@@ -404,6 +415,7 @@ func TestLevelChangeSurvivesAStalledFinalPoll(t *testing.T) {
 }
 
 func TestThreadWaitKeepsBaselineAtDeadline(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"slow baseline", "stalled follow-up", "idle", "outage"} {
 		t.Run(scenario, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

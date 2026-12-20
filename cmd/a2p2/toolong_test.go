@@ -41,6 +41,7 @@ func TestATextOverTheLimitExitsWithItsOwnCodeAndSaysTheSizes(t *testing.T) {
 }
 
 func TestExitCodesTellARefusalFromAServerFailure(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		err  error
 		want int

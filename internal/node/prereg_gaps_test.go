@@ -9,6 +9,7 @@ import (
 )
 
 func TestSendNeverNamesALabelOfAnotherMachine(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	other, victim, s, room, agent := sharedRoom(t, "ops")
 	sent, err := s.Send(ctx, SendInput{Agent: agent, Room: room, Text: "briefs",
@@ -23,6 +24,7 @@ func TestSendNeverNamesALabelOfAnotherMachine(t *testing.T) {
 }
 
 func TestABriefSentBeforeRegisteringIsMarkedSkippedInHistoryAtLevelNone(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := context.Background()
 	lead := e.agent("lead")

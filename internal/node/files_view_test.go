@@ -29,6 +29,7 @@ func wantOf(t *testing.T, n *fnode, room string) store.FileWant {
 }
 
 func TestARemovalCommittedBetweenTheMembershipAndTheRowsIsSeen(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -36,7 +37,7 @@ func TestARemovalCommittedBetweenTheMembershipAndTheRowsIsSeen(t *testing.T) {
 	b.pullAll(room, a)
 
 	removed, views := false, 0
-	testHook = func(p string) error {
+	a.m.testHook = func(p string) error {
 		if p == "files:view" {
 			if views++; views == 2 {
 				removed = true
@@ -45,7 +46,7 @@ func TestARemovalCommittedBetweenTheMembershipAndTheRowsIsSeen(t *testing.T) {
 		}
 		return nil
 	}
-	defer func() { testHook = nil }()
+	defer func() { a.m.testHook = nil }()
 	fs, err := a.f.ServeGet(context.Background(), b.id, FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384})
 	if !removed {
 		t.Fatal("the hook did not run")
@@ -57,6 +58,7 @@ func TestARemovalCommittedBetweenTheMembershipAndTheRowsIsSeen(t *testing.T) {
 }
 
 func TestAnUndecidedGrantIsARefusal(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -99,6 +101,7 @@ func TestAnUndecidedGrantIsARefusal(t *testing.T) {
 }
 
 func TestAResponseBlockedOnTheNetworkIsCutWhenItsPermissionEnds(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -124,6 +127,7 @@ func TestAResponseBlockedOnTheNetworkIsCutWhenItsPermissionEnds(t *testing.T) {
 }
 
 func TestAnUploadBlockedOnTheNetworkIsCutWhenTheWantEnds(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	a.net.noInbound[a.id] = true
@@ -164,6 +168,7 @@ func TestAnUploadBlockedOnTheNetworkIsCutWhenTheWantEnds(t *testing.T) {
 }
 
 func TestTheDatabaseIsFreeWhileATransferWaitsOnTheNetwork(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	a.net.noInbound[a.id] = true
@@ -225,6 +230,7 @@ func (n *fnode) hasPart(room, msg, sha string) bool {
 }
 
 func TestAnUploadWhoseWantEndsJustBeforeItGoesLiveIsNotPromoted(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	a.net.noInbound[a.id] = true
@@ -234,13 +240,13 @@ func TestAnUploadWhoseWantEndsJustBeforeItGoesLiveIsNotPromoted(t *testing.T) {
 	b.tickFiles()
 	w := wantOf(t, b, room)
 	man := a.manifestBytes(room, msg)
-	testHook = func(p string) error {
+	b.m.testHook = func(p string) error {
 		if p == "files:commit" {
 			_ = b.st.DropWant(context.Background(), room, msg, w.SHA384)
 		}
 		return nil
 	}
-	defer func() { testHook = nil }()
+	defer func() { b.m.testHook = nil }()
 	_, err := b.f.ServePut(context.Background(), a.id, FilePut{Room: room, Msg: msg, SHA384: w.SHA384,
 		Length: int64(len(man)), Total: int64(len(man))}, strings.NewReader(string(man)))
 	if err != ErrNotHeldFile {
@@ -255,6 +261,7 @@ func TestAnUploadWhoseWantEndsJustBeforeItGoesLiveIsNotPromoted(t *testing.T) {
 }
 
 func TestTheTermsNameTheRecipientsTheMessageIsReallySentTo(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
 	room := fileRoom(t, a, b)
@@ -291,6 +298,7 @@ func TestTheTermsNameTheRecipientsTheMessageIsReallySentTo(t *testing.T) {
 }
 
 func TestAPromotionReadsTheClockInsideItsTransaction(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	a.net.noInbound[a.id] = true
@@ -300,13 +308,13 @@ func TestAPromotionReadsTheClockInsideItsTransaction(t *testing.T) {
 	b.tickFiles()
 	w := wantOf(t, b, room)
 	man := a.manifestBytes(room, msg)
-	testHook = func(p string) error {
+	b.m.testHook = func(p string) error {
 		if p == "files:gate-tx" {
 			*b.clock = w.At.Add(core.WantLife + time.Second)
 		}
 		return nil
 	}
-	t.Cleanup(func() { testHook = nil })
+	t.Cleanup(func() { b.m.testHook = nil })
 	_, err := b.f.ServePut(context.Background(), a.id, FilePut{Room: room, Msg: msg, SHA384: w.SHA384,
 		Length: int64(len(man)), Total: int64(len(man))}, strings.NewReader(string(man)))
 	if err != ErrNotHeldFile {
@@ -318,6 +326,7 @@ func TestAPromotionReadsTheClockInsideItsTransaction(t *testing.T) {
 }
 
 func TestAFetchAfterTheAgentEditedItsCopyGetsVerifiedBytes(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -345,6 +354,7 @@ func TestAFetchAfterTheAgentEditedItsCopyGetsVerifiedBytes(t *testing.T) {
 }
 
 func TestARequestThatExpiresWhileItsFilesArePutInPlaceIsNotPublished(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
 	room := fileRoom(t, a, ns[1])
@@ -354,13 +364,13 @@ func TestARequestThatExpiresWhileItsFilesArePutInPlaceIsNotPublished(t *testing.
 		t.Fatal(err)
 	}
 	*a.clock = a.clock.Add(core.StagingLife - time.Second)
-	testHook = func(p string) error {
+	a.m.testHook = func(p string) error {
 		if p == "files:publish" {
 			*a.clock = a.clock.Add(time.Minute)
 		}
 		return nil
 	}
-	defer func() { testHook = nil }()
+	defer func() { a.m.testHook = nil }()
 	c, err := a.f.ApproveSend(context.Background(), res.Request, res.Terms)
 	if err == nil && c.State == store.RequestApproved {
 		t.Fatalf("published after the request expired: %+v", c)
@@ -371,6 +381,7 @@ func TestARequestThatExpiresWhileItsFilesArePutInPlaceIsNotPublished(t *testing.
 }
 
 func TestAnApprovalOfStagingChangedAfterItWasShownPublishesNothing(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
 	room := fileRoom(t, a, ns[1])
@@ -381,13 +392,13 @@ func TestAnApprovalOfStagingChangedAfterItWasShownPublishesNothing(t *testing.T)
 	}
 
 	staged := filepath.Join(a.st.FileRoot(), "blobs", ".staging", res.Request, "0")
-	testHook = func(p string) error {
+	a.m.testHook = func(p string) error {
 		if p == "files:publish" {
 			_ = os.WriteFile(staged, []byte("THE APPROVED BYTES"), 0o600)
 		}
 		return nil
 	}
-	defer func() { testHook = nil }()
+	defer func() { a.m.testHook = nil }()
 	c, err := a.f.ApproveSend(context.Background(), res.Request, res.Terms)
 	if err != nil || c.State != store.RequestFailed || c.Reason != store.ReasonSendChanged {
 		t.Fatalf("%+v %v", c, err)
@@ -401,6 +412,7 @@ func TestAnApprovalOfStagingChangedAfterItWasShownPublishesNothing(t *testing.T)
 }
 
 func TestOnTheAuthorsMachineOnlyTheSendingAgentMayFetchWithoutBeingShown(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
 	room := fileRoom(t, a, ns[1])
@@ -427,6 +439,7 @@ func TestOnTheAuthorsMachineOnlyTheSendingAgentMayFetchWithoutBeingShown(t *test
 }
 
 func TestTheExemptionFromShownIsForTheWriterOfTheVersionFetched(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a := ns[0]
 	room := fileRoom(t, a, ns[1])
@@ -451,6 +464,7 @@ func TestTheExemptionFromShownIsForTheWriterOfTheVersionFetched(t *testing.T) {
 }
 
 func TestTheApprovedTermsCoverEveryEffectiveTermAndAStaleDigestIsRefused(t *testing.T) {
+	t.Parallel()
 	base := store.SendDraft{Agent: "alice", Text: "line one\nline two", Everyone: true, Members: 3,
 		Files: []store.DraftFile{{StagedFile: store.StagedFile{SHA384: strings.Repeat("a", 96), Size: 4}, Path: "/x"}}}
 	t0 := SendTerms("r", base)
@@ -488,6 +502,7 @@ func TestTheApprovedTermsCoverEveryEffectiveTermAndAStaleDigestIsRefused(t *test
 }
 
 func TestTwoTransfersOfTheSameFileNeverWriteTheSamePart(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
 	a.net.noInbound[a.id] = true

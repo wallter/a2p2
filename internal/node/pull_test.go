@@ -45,6 +45,7 @@ func (p *pnode) mustPull(room string, s *pnode, o PullOpts) PullStats {
 }
 
 func TestPullSmoke(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	net := newMemNet()
 	a := newPNode(t, net, "a", newLNode(t, "a", clock))
@@ -71,6 +72,7 @@ func TestPullSmoke(t *testing.T) {
 }
 
 func TestIdlePullKeepsEmptyInboxesCurrent(t *testing.T) {
+	t.Parallel()
 	a, b, _, room, ac, bc := pairWithClocks(t)
 	a.send(room, "alice", "hello")
 	b.mustPull(room, a, PullOpts{})

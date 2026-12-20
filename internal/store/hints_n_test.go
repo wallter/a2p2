@@ -17,6 +17,7 @@ func observeAuthor(t *testing.T, s *Store, peer, author string, known map[string
 }
 
 func TestAPeerThatRaisesAndThenDropsAnotherPeersHintLeavesThatPeersReport(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	author, honest, hostile := nodeOf(testKey("a")), nodeOf(testKey("honest")), nodeOf(testKey("hostile"))
 	const e = "00000000000000e1"
@@ -48,6 +49,7 @@ func TestAPeerThatRaisesAndThenDropsAnotherPeersHintLeavesThatPeersReport(t *tes
 }
 
 func TestAHintNoOtherPeerReportsIsStillLoweredAndDroppedByItsPeer(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	author, p1, p2 := nodeOf(testKey("a")), nodeOf(testKey("p1")), nodeOf(testKey("p2"))
 	const e, f = "00000000000000e1", "00000000000000e2"

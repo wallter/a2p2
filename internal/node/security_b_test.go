@@ -17,6 +17,7 @@ import (
 )
 
 func TestSharesRoomDoesNotWaitForTheRoomsLock(t *testing.T) {
+	t.Parallel()
 	a, b, _, _ := pairWithHistory(t)
 	a.r.mu.Lock()
 	done := make(chan bool, 2)
@@ -49,6 +50,7 @@ func strangerOpening(room string, heads []string) *PullRequest {
 }
 
 func TestPullsFromKeysThatAreNotMembersKeepNoStateAndDoNotWaitForTheRoomsLock(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, b, _, room := pairWithHistory(t)
 	a.opts.Book = NewAddrBook()
@@ -86,6 +88,7 @@ func TestPullsFromKeysThatAreNotMembersKeepNoStateAndDoNotWaitForTheRoomsLock(t 
 }
 
 func TestRequestsWithEntriesFromKeysThatAreNotMembersShareOneBudgetAndLeaveNothing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, _, _, room := pairWithHistory(t)
 	heads, _ := a.r.rooms[room].logHeads()
@@ -134,6 +137,7 @@ func TestRequestsWithEntriesFromKeysThatAreNotMembersShareOneBudgetAndLeaveNothi
 }
 
 func TestAMachineAdmittedByEntriesInItsOwnRequestIsStillServed(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, b, net, room := pairWithHistory(t)
 	c := newPNode(t, net, "c", newLNode(t, "c", a.clock))
@@ -158,6 +162,7 @@ func TestAMachineAdmittedByEntriesInItsOwnRequestIsStillServed(t *testing.T) {
 }
 
 func TestTidyDropsWhatTheExchangeKeptOfAPeerRemovedHere(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, b, net, room := pairWithHistory(t)
 	c := newPNode(t, net, "c", newLNode(t, "c", a.clock))
@@ -224,6 +229,7 @@ func TestTidyDropsWhatTheExchangeKeptOfAPeerRemovedHere(t *testing.T) {
 }
 
 func TestAHintOfAMemberNotHeardFromForADayAgesOut(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, b, _, room := pairWithHistory(t)
 	b.mustPull(room, a, PullOpts{})
@@ -260,6 +266,7 @@ func TestAHintOfAMemberNotHeardFromForADayAgesOut(t *testing.T) {
 }
 
 func TestALaptopMutedByItsOnlyListenerAsksAgainAfterABackOff(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, b, _, room := pairWithHistory(t)
 	b.mustPull(room, a, PullOpts{})
@@ -302,6 +309,7 @@ func TestALaptopMutedByItsOnlyListenerAsksAgainAfterABackOff(t *testing.T) {
 }
 
 func TestRemovingTheOnlyMemberReachedLatelyIsWarnedOf(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, b, net, room := pairWithHistory(t)
 	c := newPNode(t, net, "c", newLNode(t, "c", a.clock))
@@ -353,6 +361,7 @@ func TestRemovingTheOnlyMemberReachedLatelyIsWarnedOf(t *testing.T) {
 }
 
 func TestTheOnlyReachedWarningEscapesTheNameOnceAndIsolatesIt(t *testing.T) {
+	t.Parallel()
 	name := "ok\u200f\u202e\x1b[2K"
 	w := OnlyReachedWarning(wNode, name)
 	if strings.ContainsAny(w, "\x1b\u202e\u200f") || !strings.Contains(w, Fingerprint(wNode)) {
@@ -368,6 +377,7 @@ func TestTheOnlyReachedWarningEscapesTheNameOnceAndIsolatesIt(t *testing.T) {
 }
 
 func TestTheAddressRuleForAddressesFromOtherMachines(t *testing.T) {
+	t.Parallel()
 	ok := []string{
 		"192.168.1.5:7423", "10.0.0.5:7423", "172.16.4.2:7423",
 		"100.101.102.103:7423", "[fd7a:115c:a1e0::1]:7423",
@@ -406,6 +416,7 @@ func TestTheAddressRuleForAddressesFromOtherMachines(t *testing.T) {
 }
 
 func TestAddressesFromOtherMachinesAreFilteredAsTheyReachTheBook(t *testing.T) {
+	t.Parallel()
 	b := NewAddrBook()
 	b.Heard(wNode, []string{"127.0.0.1:22", "192.168.1.5:7423", "evil.example:22", "laptop.ts.net:7423"}, bookT0)
 	if got := b.Addrs(wNode); !slices.Equal(got, []string{"192.168.1.5:7423", "laptop.ts.net:7423"}) {
@@ -440,6 +451,7 @@ func TestAddressesFromOtherMachinesAreFilteredAsTheyReachTheBook(t *testing.T) {
 }
 
 func TestAMembersAddressesAndThePeersItListsAreFilteredInTheExchange(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	net := newMemNet()
 	a := newPNode(t, net, "a", newLNode(t, "a", clock))
@@ -474,6 +486,7 @@ func TestAMembersAddressesAndThePeersItListsAreFilteredInTheExchange(t *testing.
 }
 
 func TestANameFromAnotherMachineIsLookedUpOnceAndOnlyAddressesThatPassAreDialled(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	lookups := 0
 	answer := []netip.Addr{netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("169.254.169.254"),
@@ -500,6 +513,7 @@ func TestANameFromAnotherMachineIsLookedUpOnceAndOnlyAddressesThatPassAreDialled
 }
 
 func TestStoredAddressesTheRuleRefusesLoadAndCountAsAnotherMachinesWord(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, err := store.Open(t.TempDir() + "/a2p2.db")
 	if err != nil {
@@ -561,6 +575,7 @@ func TestStoredAddressesTheRuleRefusesLoadAndCountAsAnotherMachinesWord(t *testi
 }
 
 func TestAListenerOfSixtyFourMembersOnALANKeepsAndListsEveryMembersAddress(t *testing.T) {
+	t.Parallel()
 	b := NewAddrBook()
 	var nodes []string
 	for i := range 64 {
@@ -574,6 +589,7 @@ func TestAListenerOfSixtyFourMembersOnALANKeepsAndListsEveryMembersAddress(t *te
 }
 
 func TestGivenAddressesStayInMemoryAcrossRestart(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	dbPath := t.TempDir() + "/a2p2.db"
 	st, err := store.OpenTest(dbPath)

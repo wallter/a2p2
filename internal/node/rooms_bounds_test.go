@@ -63,6 +63,7 @@ func checkKept(t *testing.T, a *lnode, room, when string, want map[string]int) {
 }
 
 func TestHeldEntriesReleasedAsInvalidKeepToTheBound(t *testing.T) {
+	t.Parallel()
 	a, b, room := twoAdmins(t)
 	c, d := newLNode(t, "c", a.clock), newLNode(t, "d", a.clock)
 	a.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "sea"})
@@ -86,6 +87,7 @@ func TestHeldEntriesReleasedAsInvalidKeepToTheBound(t *testing.T) {
 }
 
 func TestOverBoundsCountsRowsTheBatchMovesIntoABound(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name  string
 		res   members.Result

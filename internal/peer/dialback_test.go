@@ -108,6 +108,7 @@ func TestDialBackOverTLSReachesOnlyTheAskersOwnKey(t *testing.T) {
 }
 
 func TestDialBackOverTLSRefusesNonMembersLimitsRateAndOldMachinesSay404(t *testing.T) {
+	t.Parallel()
 	a, b := dialBackPair(t)
 	stranger := newPM(t, "s", true)
 	stranger.book.Replace(a.node(), b.book.Addrs(a.node()), time.Now())
@@ -239,6 +240,7 @@ func TestOverTLSAnAddressCountsAsReachedOnlyWhereTheAskersKeyAnswersAndIPv6Works
 }
 
 func TestAProbeShowsOnlyAThrowawayCertificateAndNoneToAWrongKey(t *testing.T) {
+	t.Parallel()
 	srvID := newID(t)
 	cert, err := selfSigned(srvID)
 	if err != nil {

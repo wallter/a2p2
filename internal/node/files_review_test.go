@@ -13,6 +13,7 @@ import (
 )
 
 func TestAResponseInProgressStopsWhenItsTextExpiresByTheClock(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -33,6 +34,7 @@ func TestAResponseInProgressStopsWhenItsTextExpiresByTheClock(t *testing.T) {
 }
 
 func TestAnUploadInProgressStopsWhenTheWantEnds(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	a.net.noInbound[a.id] = true
@@ -90,6 +92,7 @@ func (n *fnode) manifestBytes(room, msg string) []byte {
 }
 
 func TestARefusalOfAMessageThePeerMayNotReadLooksUpNoAttachment(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
 	room := fileRoom(t, a, b)
@@ -107,6 +110,7 @@ func TestARefusalOfAMessageThePeerMayNotReadLooksUpNoAttachment(t *testing.T) {
 }
 
 func TestAnApprovalAfterTheRequestExpiredPublishesNothing(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -126,6 +130,7 @@ func TestAnApprovalAfterTheRequestExpiredPublishesNothing(t *testing.T) {
 }
 
 func TestAStagedSendOverTheBudgetIsRefusedBeforeAByteIsCopied(t *testing.T) {
+	t.Parallel()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a, b)
@@ -141,6 +146,7 @@ func TestAStagedSendOverTheBudgetIsRefusedBeforeAByteIsCopied(t *testing.T) {
 }
 
 func TestFileTransfersShareOneCapAcrossBothDirections(t *testing.T) {
+	t.Parallel()
 	tr := newTransfers(core.FileTransfers)
 	for i := 0; i < core.FileTransfers; i++ {
 		dir := dirIn

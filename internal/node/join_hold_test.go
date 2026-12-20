@@ -10,6 +10,7 @@ import (
 )
 
 func TestJoinsAreSerialisedPerInviteAndAWaitingCallerIsCancellable(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()

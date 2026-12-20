@@ -11,6 +11,7 @@ import (
 )
 
 func TestTheDaemonLogIsRotatedBySizeAndOneOldFileKept(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "daemon.log")
 	w, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
@@ -60,6 +61,7 @@ func TestTheDaemonLogIsRotatedBySizeAndOneOldFileKept(t *testing.T) {
 }
 
 func TestADaemonLogWithinItsSizeIsLeftAlone(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "daemon.log")
 	if err := rotateLog(path, 10); err != nil {
@@ -80,6 +82,7 @@ func TestADaemonLogWithinItsSizeIsLeftAlone(t *testing.T) {
 }
 
 func TestKeepLogRotatesWhileRunning(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "daemon.log")
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -94,6 +97,7 @@ func TestKeepLogRotatesWhileRunning(t *testing.T) {
 }
 
 func TestALogThatCannotBeArchivedIsStillEmptied(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name  string
 		block func(t *testing.T, dir, path string)

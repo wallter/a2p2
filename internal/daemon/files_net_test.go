@@ -63,6 +63,7 @@ func listArrives(t *testing.T, reader *machine, agent, room, msg, sha, data stri
 }
 
 func TestAListenerGetsTheListAndTheFileFromAnAuthorThatOnlyDialsOut(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("starts daemons")
 	}
@@ -77,6 +78,7 @@ func TestAListenerGetsTheListAndTheFileFromAnAuthorThatOnlyDialsOut(t *testing.T
 }
 
 func TestAReaderThatOnlyDialsOutGetsTheListAndTheFileFromAListeningAuthor(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("starts daemons")
 	}
@@ -91,6 +93,7 @@ func TestAReaderThatOnlyDialsOutGetsTheListAndTheFileFromAListeningAuthor(t *tes
 }
 
 func TestTwoMachinesThatOnlyDialOutShareAFileThroughTheMemberThatListensAndCarries(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("starts daemons")
 	}

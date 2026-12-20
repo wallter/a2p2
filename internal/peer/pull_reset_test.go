@@ -45,6 +45,7 @@ func TestOverTLSWithTwoAddressesBlockingTheFirstMovesTheSamePullToTheSecondWithi
 }
 
 func TestResetPeersDropsTheClientsAndTheNextPullDialsAgain(t *testing.T) {
+	t.Parallel()
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	room := group(t, a, b)
 	b.mustPull(room, a, node.PullOpts{})
@@ -57,12 +58,14 @@ func TestResetPeersDropsTheClientsAndTheNextPullDialsAgain(t *testing.T) {
 }
 
 func TestTheHTTP2PingTimeoutsFitInsideThePullTimeout(t *testing.T) {
+	t.Parallel()
 	if pullPingSend+pullPingTimeout >= pullTimeout {
 		t.Fatalf("a dead connection is noticed after %v, not before the pull times out at %v", pullPingSend+pullPingTimeout, pullTimeout)
 	}
 }
 
 func TestOverTLSAPeerWhoseOnlyAddressTheRuleRefusesGetsTheRefusalNotATransportFailure(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	room := group(t, a, b)
@@ -137,6 +140,7 @@ func closeWatchingProxy(t *testing.T, to string) (addr string, closed <-chan str
 }
 
 func TestAConnectionOfAClientRetiredWhileItsPullWasInFlightIsClosedWhenThePullReturns(t *testing.T) {
+	t.Parallel()
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	room := group(t, a, b)
 	proxy, closed := closeWatchingProxy(t, a.addr)

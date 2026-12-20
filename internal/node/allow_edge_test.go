@@ -13,20 +13,21 @@ import (
 
 func waitingJoin(t *testing.T, a, b *allowSide, room string) (tok string, now func()) {
 	t.Helper()
-	hook(t, "allow:sign", func() error { return errors.New("not now") })
+	hook(t, a.m, "allow:sign", func() error { return errors.New("not now") })
 	tok = a.allowedInvite(room)
 	if o, err := b.s.AllowedJoin(context.Background(), "codex-b", tok, 0); err != nil || o.State != JoinStateAccepted {
 		t.Fatalf("the join: %+v %v", o, err)
 	}
 	return tok, func() {
 		t.Helper()
-		testHook = nil
+		a.m.testHook = nil
 		a.settle()
 		wantNodes(t, "members", a.state(room).Members, a.id, b.id)
 	}
 }
 
 func TestAllowJoinSignedWhileAwayIsFollowedAfterItsInviteExpired(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	clock, _, a, b, room := allowPair(t)
 	_, pb := ready(t, a, b, room)
@@ -51,6 +52,7 @@ func TestAllowJoinSignedWhileAwayIsFollowedAfterItsInviteExpired(t *testing.T) {
 }
 
 func TestAllowNetworkingGoesOffOnceALateJoinIsRefused(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	clock, _, a, b, room := allowPair(t)
 	ready(t, a, b, room)
@@ -68,6 +70,7 @@ func TestAllowNetworkingGoesOffOnceALateJoinIsRefused(t *testing.T) {
 }
 
 func TestAllowResumedJoinNamingAnotherMachineDialsNobody(t *testing.T) {
+	t.Parallel()
 	clock, jn, a, b, room := allowPair(t)
 	ready(t, a, b, room)
 	tok, _ := waitingJoin(t, a, b, room)
@@ -88,6 +91,7 @@ func TestAllowResumedJoinNamingAnotherMachineDialsNobody(t *testing.T) {
 }
 
 func TestAllowJoinRefusesALogThatGivesMoreThanThePreview(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, _, a, b, room := allowPair(t)
 	_, pb := ready(t, a, b, room)
@@ -107,17 +111,18 @@ func TestAllowJoinRefusesALogThatGivesMoreThanThePreview(t *testing.T) {
 }
 
 func TestAllowRoomThatGaveMoreIsDroppedAfterARestartToo(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, _, a, b, room := allowPair(t)
 	ready(t, a, b, room)
 	_, sign := waitingJoin(t, a, b, room)
 	sign()
 	a.change(room, Change{Kind: core.EntryAdmin, Target: b.id})
-	hook(t, "join:verify", func() error { return errors.New("stopped") })
+	hook(t, b.m, "join:verify", func() error { return errors.New("stopped") })
 	if _, err := b.s.j.Resume(ctx, 0); err == nil || b.r.rooms[room] == nil {
 		t.Fatalf("not stopped with the log applied: %v", err)
 	}
-	testHook = nil
+	b.m.testHook = nil
 	b.again()
 	if _, err := b.s.j.Resume(ctx, 0); err != nil {
 		t.Fatal(err)
@@ -128,6 +133,7 @@ func TestAllowRoomThatGaveMoreIsDroppedAfterARestartToo(t *testing.T) {
 }
 
 func TestAllowAgentIsToldOfAJoinThatEndedMeanwhile(t *testing.T) {
+	t.Parallel()
 	_, _, a, b, room := allowPair(t)
 	_, pb := ready(t, a, b, room)
 	tok, sign := waitingJoin(t, a, b, room)
@@ -142,6 +148,7 @@ func TestAllowAgentIsToldOfAJoinThatEndedMeanwhile(t *testing.T) {
 }
 
 func TestAllowDeclinedJoinIsInTheRecord(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, _, a, b, room := allowPair(t)
 	_, pb := ready(t, a, b, room)
@@ -161,6 +168,7 @@ func TestAllowDeclinedJoinIsInTheRecord(t *testing.T) {
 }
 
 func TestAllowNetworkingStaysForAJoinUnderAnotherPermission(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	clock, _, a, b, room := allowPair(t)
 	a.give(AllowAsk{Room: room, Machines: []string{b.id}})
@@ -177,6 +185,7 @@ func TestAllowNetworkingStaysForAJoinUnderAnotherPermission(t *testing.T) {
 }
 
 func TestAllowJoinOvertakenByAnotherOfTheSameRoomEnds(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, jn, a, b, room := allowPair(t)
 	ready(t, a, b, room)
@@ -196,6 +205,7 @@ func TestAllowJoinOvertakenByAnotherOfTheSameRoomEnds(t *testing.T) {
 }
 
 func TestAllowLostAcceptIsNotSentAgainAfterTheEnd(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	clock, _, a, b, room := allowPair(t)
 	a.give(AllowAsk{Room: room, Machines: []string{b.id}})
@@ -203,11 +213,11 @@ func TestAllowLostAcceptIsNotSentAgainAfterTheEnd(t *testing.T) {
 	a.netOn()
 	b.netOn()
 	tok := a.allowedInvite(room)
-	hook(t, "join:accept", func() error { return errors.New("lost") })
+	hook(t, a.m, "join:accept", func() error { return errors.New("lost") })
 	if o, err := b.allowedJoin(tok); err == nil {
 		t.Fatalf("the accept was not lost: %+v", o)
 	}
-	testHook = nil
+	a.m.testHook = nil
 	*clock = clock.Add(6 * time.Minute)
 	_, err := b.allowedJoin(tok)
 	wantRefusal(t, "asked again", err, ErrorNotAllowed, store.EndedTime)
@@ -217,16 +227,17 @@ func TestAllowLostAcceptIsNotSentAgainAfterTheEnd(t *testing.T) {
 }
 
 func TestAllowJoinCutOffAfterItsPinCompletesAtTheNextStart(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, _, a, b, room := allowPair(t)
 	_, pb := ready(t, a, b, room)
 	_, sign := waitingJoin(t, a, b, room)
 	sign()
-	hook(t, "join:verify", func() error { return errors.New("cut off") })
+	hook(t, b.m, "join:verify", func() error { return errors.New("cut off") })
 	if _, err := b.s.j.Resume(ctx, 0); err == nil {
 		t.Fatal("not cut off")
 	}
-	testHook = nil
+	b.m.testHook = nil
 	delete(b.r.rooms, room)
 	if _, err := b.s.j.Resume(ctx, 0); err != nil {
 		t.Fatal(err)
@@ -240,17 +251,18 @@ func TestAllowJoinCutOffAfterItsPinCompletesAtTheNextStart(t *testing.T) {
 }
 
 func TestAllowAgentIsToldOfAJoinWhoseRoomWasLeft(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, _, a, b, room := allowPair(t)
 	ready(t, a, b, room)
 	tok, sign := waitingJoin(t, a, b, room)
 	sign()
 
-	hook(t, "join:verify", func() error { return errors.New("cut off") })
+	hook(t, b.m, "join:verify", func() error { return errors.New("cut off") })
 	if _, err := b.s.j.Resume(ctx, 0); err == nil {
 		t.Fatal("the run was not cut off")
 	}
-	testHook = nil
+	b.m.testHook = nil
 
 	if err := b.r.Leave(ctx, room); err != nil {
 		t.Fatal(err)

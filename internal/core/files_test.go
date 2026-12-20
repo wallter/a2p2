@@ -15,6 +15,7 @@ func testManifest(t *testing.T, files ...FileRef) []byte {
 }
 
 func TestARecordWithFilesCarriesOnlyTheManifestHash(t *testing.T) {
+	t.Parallel()
 	man := testManifest(t, FileRef{Name: "build.log", Size: 14, SHA384: SHA384Hex([]byte("build log text")), Type: "text/plain"})
 	f := RecordFields{Room: vRoom, Epoch: vEpoch, Seq: 1, Kind: KindMessage, Agent: "claude", Created: vCreated, Text: "log"}
 	plain := mustRecord(keyA, f)
@@ -45,6 +46,7 @@ func TestARecordWithFilesCarriesOnlyTheManifestHash(t *testing.T) {
 }
 
 func TestAMalformedFilesFieldIsStoredAndReadAsNoFiles(t *testing.T) {
+	t.Parallel()
 	f := RecordFields{Room: vRoom, Epoch: vEpoch, Seq: 1, Kind: KindMessage, Agent: "claude", Created: vCreated, Text: "log"}
 	r := mustRecord(keyA, f)
 	for _, v := range []string{`"files":"abc"`, `"files":["x"]`, `"files":1`, `"files":"` + strings.Repeat("A", 96) + `"`} {
@@ -63,6 +65,7 @@ func TestAMalformedFilesFieldIsStoredAndReadAsNoFiles(t *testing.T) {
 }
 
 func TestManifestRules(t *testing.T) {
+	t.Parallel()
 	ok := FileRef{Name: "a.txt", Size: 1, SHA384: SHA384Hex([]byte("a"))}
 	b := testManifest(t, ok)
 	m, err := ParseManifest(b)
@@ -105,6 +108,7 @@ func TestManifestRules(t *testing.T) {
 }
 
 func TestAnOffsetPastItsDigitsIsRefusedBeforeArithmetic(t *testing.T) {
+	t.Parallel()
 	for _, s := range []string{"", "-1", "+1", "01", "1e3", " 1", "1234567890123456", "99999999999999999999"} {
 		if _, ok := ParseOffset(s); ok {
 			t.Errorf("accepted %q", s)

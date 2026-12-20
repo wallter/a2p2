@@ -149,6 +149,7 @@ func TestLongInboxWaitPreservesNewDaemonFields(t *testing.T) {
 }
 
 func TestEmptyLevelChangeKeepsAnExplicitEmptyList(t *testing.T) {
+	t.Parallel()
 	change := inboxLevelChange{Levels: json.RawMessage("[]")}
 	raw, err := change.merge([]byte(`{"entries":[]}`))
 	if err != nil || !bytes.Contains(raw, []byte(`"levels":[]`)) {

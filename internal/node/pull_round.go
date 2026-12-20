@@ -23,7 +23,7 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 	learned := map[string][]store.StreamDetail{}
 	send := func(chunk []string, snap string, first bool) (prepared, *PullResponse, error) {
 
-		if st.Requests >= pullMaxRequests {
+		if st.Requests >= x.maxRequests {
 			return prepared{}, nil, errPullCapped
 		}
 		var stop <-chan struct{}
@@ -76,7 +76,7 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 		if err != nil {
 			return p, nil, err
 		}
-		if err := checkResponse(resp, p.req); err != nil {
+		if err := checkResponse(resp, p.req, x.maxResponseBytes); err != nil {
 			return p, nil, err
 		}
 		return p, resp, nil

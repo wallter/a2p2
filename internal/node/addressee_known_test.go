@@ -9,6 +9,7 @@ import (
 )
 
 func TestSendToANameTheRoomKnowsNoAgentOfSaysWhenAnAgentBecomesKnown(t *testing.T) {
+	t.Parallel()
 	p := surfacetest.NewPair(t)
 	ctx := t.Context()
 	me, err := p.Far.S.Register(ctx, "test", "me", "/w/me")
@@ -23,6 +24,7 @@ func TestSendToANameTheRoomKnowsNoAgentOfSaysWhenAnAgentBecomesKnown(t *testing.
 }
 
 func TestTraceSeparatesLocalAndRemoteRecipientsWithTheSameLabel(t *testing.T) {
+	t.Parallel()
 	p := surfacetest.NewPair(t)
 	ctx := t.Context()
 	here := p.Here.Agent(t, "reader")

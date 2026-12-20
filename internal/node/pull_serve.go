@@ -45,11 +45,11 @@ const (
 	answerSeen
 )
 
-func answer(rl *roomLog, q *PullRequest, own summary, needDigests bool, evidence func(string, bool) bool) int {
+func (x *Exchange) answer(rl *roomLog, q *PullRequest, own summary, needDigests bool, evidence func(string, bool) bool) int {
 	if needDigests {
 		return answerDigests
 	}
-	if es, _, _ := rl.entriesFor(q.Log.Heads, q.Log.Extra, true, maxResponseBytes, evidence); len(es) > 0 {
+	if es, _, _ := rl.entriesFor(q.Log.Heads, q.Log.Extra, true, x.maxResponseBytes, evidence); len(es) > 0 {
 		return answerDigests
 	}
 	switch own.sum() {
@@ -181,7 +181,7 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 			case q.Sum == "":
 
 				err = observe(tx, rl.id, peer, st, detailRows(q.Detail), plog, now, false)
-			case answer(rl, q, own, sv.needDigests, x.evidenceFor(rl.id, peer, false)) == answerSame:
+			case x.answer(rl, q, own, sv.needDigests, x.evidenceFor(rl.id, peer, false)) == answerSame:
 
 				err = observe(tx, rl.id, peer, st, own.rows(), plog, now, true)
 			default:

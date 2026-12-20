@@ -202,7 +202,7 @@ func (f *Files) fetchWaiting(ctx context.Context, o FetchOpts) (FetchResult, err
 		if err != nil || r.State != FetchComing && r.State != FetchPartial || left <= 0 {
 			return r, err
 		}
-		_ = hookAt("files:pending")
+		_ = f.m.hookAt("files:pending")
 		select {
 		case <-wait.wake:
 		case <-time.After(min(fetchPoll, left)):

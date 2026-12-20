@@ -32,6 +32,7 @@ func quietRig(t *testing.T) (a, b *pnode, s *Surface, room, agent string, clock 
 }
 
 func TestSendNamesTheAddresseesMachineThatHasBeenSilentSinceItsLastPull(t *testing.T) {
+	t.Parallel()
 	a, b, s, room, agent, clock := quietRig(t)
 	heard := *clock
 	w1, w2 := "w1@"+short(a.id), "w2@"+short(a.id)
@@ -60,6 +61,7 @@ func TestSendNamesTheAddresseesMachineThatHasBeenSilentSinceItsLastPull(t *testi
 }
 
 func TestAnIdleMemberThatIsUpIsNeverCalledQuiet(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		touch func(a, b *pnode, room string)
@@ -81,6 +83,7 @@ func TestAnIdleMemberThatIsUpIsNeverCalledQuiet(t *testing.T) {
 }
 
 func TestSendToAMachineNeverHeardFromSaysSo(t *testing.T) {
+	t.Parallel()
 	other, _, s, room, agent := sharedRoom(t, "ops")
 	sent, err := s.Send(context.Background(), SendInput{Agent: agent, Room: room, Text: "brief", To: []string{"w1@" + short(other.id)}})
 	if err != nil || len(sent.Quiet) != 1 || sent.Quiet[0].Node != other.id || !sent.Quiet[0].LastHeard.IsZero() {
@@ -89,6 +92,7 @@ func TestSendToAMachineNeverHeardFromSaysSo(t *testing.T) {
 }
 
 func TestRecentAgentsLeavesOutFinishedWorkersAndCountsThem(t *testing.T) {
+	t.Parallel()
 	now := *lclock()
 	var all []store.Agent
 	for i := range 5 {
@@ -113,6 +117,7 @@ func TestRecentAgentsLeavesOutFinishedWorkersAndCountsThem(t *testing.T) {
 }
 
 func TestAMachineHeardFromInAnotherRoomIsNotQuiet(t *testing.T) {
+	t.Parallel()
 	a, b, s, room, agent, clock := quietRig(t)
 	other := a.create("other")
 	a.change(other, Change{Kind: core.EntryAdd, Target: b.id, Name: "bee", History: true})
@@ -126,6 +131,7 @@ func TestAMachineHeardFromInAnotherRoomIsNotQuiet(t *testing.T) {
 }
 
 func TestAMachineRemovedFromTheRoomIsNotCalledQuiet(t *testing.T) {
+	t.Parallel()
 	other, _, s, room, _ := sharedRoom(t, "ops")
 	to := []core.Addressee{{Agent: "w1", Node: other.id}}
 	if q := s.quietMachines(context.Background(), room, to); len(q) != 1 {

@@ -11,6 +11,7 @@ import (
 )
 
 func TestAllowRecordIsShownUntilDismissed(t *testing.T) {
+	t.Parallel()
 	clock, _, a, b, room := allowPair(t)
 	ctx := context.Background()
 	other := a.create("other")

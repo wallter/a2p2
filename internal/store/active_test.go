@@ -7,6 +7,7 @@ import (
 )
 
 func TestRegistrationKeepsALaterLastActiveAndReturnsTheStoredOne(t *testing.T) {
+	t.Parallel()
 	s, err := Open(t.TempDir() + "/a2p2.db")
 	if err != nil {
 		t.Fatal(err)

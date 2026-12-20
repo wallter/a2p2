@@ -29,6 +29,7 @@ func forkAlerts(t *testing.T, s *Surface) []Alert {
 }
 
 func TestRecordStreamForkRaisesAlertForADay(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	now := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
 	e := &surfEnv{t: t, path: t.TempDir() + "/a2p2.db", key: newSurf(t).key, now: func() time.Time { return now }}
@@ -108,6 +109,7 @@ func TestRecordStreamForkRaisesAlertForADay(t *testing.T) {
 }
 
 func TestForkAlertsDistinguishMatchingPrefixesAndKeepRoomCounts(t *testing.T) {
+	t.Parallel()
 	other, victim, s, room, _ := twinRoom(t)
 	ctx := t.Context()
 	now := *victim.clock
@@ -182,6 +184,7 @@ func TestForkAlertsDistinguishMatchingPrefixesAndKeepRoomCounts(t *testing.T) {
 }
 
 func TestForkAlertsCheckMembershipPublishedAfterRoomList(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	room, err := e.s.CreateRoom(t.Context(), "team")
 	if err != nil {

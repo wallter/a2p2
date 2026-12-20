@@ -11,6 +11,7 @@ import (
 )
 
 func TestAReadWhoseContextEndsBetweenNextAndScanReportsTheContextError(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	k := testKey("rc")
 	prev := ""
@@ -45,6 +46,7 @@ func TestAReadWhoseContextEndsBetweenNextAndScanReportsTheContextError(t *testin
 }
 
 func TestARowsClosedErrorWithALiveContextIsNotHidden(t *testing.T) {
+	t.Parallel()
 	err := errors.New(rowsClosedText)
 	if got := endedBy(t.Context(), err); got != err {
 		t.Fatalf("got %v", got)

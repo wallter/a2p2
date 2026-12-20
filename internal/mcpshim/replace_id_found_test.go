@@ -6,6 +6,7 @@ import (
 )
 
 func TestSendReplaceShowsTheIdTheMessageKeeps(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
 	agentID(t, a)

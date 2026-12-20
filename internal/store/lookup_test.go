@@ -46,6 +46,7 @@ func execTest(t *testing.T, s *Store, q string, args ...any) {
 }
 
 func TestSplitLookupsReadTheOldRowsOnceWhateverTheStoredColumnsSay(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	a := testKey("a")
@@ -124,6 +125,7 @@ func TestSplitLookupsReadTheOldRowsOnceWhateverTheStoredColumnsSay(t *testing.T)
 }
 
 func TestAReplacementAndAWithdrawOfAHandledRecordDropNoText(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	a := testKey("a")
 	m := mk(t, a, core.RecordFields{Text: "m"})
@@ -155,6 +157,7 @@ func rowOf(t *testing.T, s *Store, room, id string) [3]string {
 }
 
 func TestLookupsByRefParentAndThreadStayInTheirRoom(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 

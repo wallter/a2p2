@@ -44,6 +44,7 @@ func (n joinNet) Join(ctx context.Context, _ []string, check func(string) error,
 }
 
 type env struct {
+	web  *server
 	srv  *httptest.Server
 	s    *node.Surface
 	js   *node.JoinServer
@@ -76,7 +77,8 @@ func (e *env) restart(t *testing.T) *env { return openOn(t, e.st, e.seed, e.peer
 func openOn(t testing.TB, st *store.Store, seed byte, peer *env) *env {
 	t.Helper()
 	e := surfaceEnv(t, st, seed, peer)
-	e.srv = httptest.NewServer(Handler(e.s, e.ss))
+	e.web = &server{s: e.s, ss: e.ss}
+	e.srv = httptest.NewServer(e.web.handler())
 	t.Cleanup(e.srv.Close)
 	return e
 }
@@ -109,7 +111,8 @@ func setup(t *testing.T) *env { return open(t, 1, nil) }
 func setupFiles(t *testing.T) (*env, string) {
 	t.Helper()
 	e, alice := fileSurface(t, node.MachineOpts{})
-	e.srv = httptest.NewServer(Handler(e.s, e.ss))
+	e.web = &server{s: e.s, ss: e.ss}
+	e.srv = httptest.NewServer(e.web.handler())
 	t.Cleanup(e.srv.Close)
 	return e, alice
 }
@@ -246,6 +249,7 @@ func (e *env) roomState(t *testing.T, room string) pageState {
 }
 
 func TestStaticAssetsAndHeaders(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	for _, p := range []string{"/", "/escape.js", "/app.js", "/workspace.js", "/mark.svg", "/markdown.js", "/style.css"} {
 		resp, err := http.Get(e.srv.URL + p)
@@ -270,6 +274,7 @@ func TestStaticAssetsAndHeaders(t *testing.T) {
 }
 
 func TestAuthHostOrigin(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	if c, _ := e.do(t, "GET", "/api/state", nil, func(r *http.Request) { r.Header.Del("Authorization") }); c != 401 {
 		t.Errorf("no token: %d", c)
@@ -298,6 +303,7 @@ func TestAuthHostOrigin(t *testing.T) {
 }
 
 func TestMutationShape(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	body := map[string]string{"text": "x"}
 	if c, _ := e.do(t, "POST", "/api/send", body, func(r *http.Request) { r.Header.Set("Content-Type", "text/plain") }); c < 400 {
@@ -315,6 +321,7 @@ func TestMutationShape(t *testing.T) {
 }
 
 func TestSendAsHuman(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	bob := e.agent(t, "bob")
 	c, b := e.do(t, "POST", "/api/send", map[string]any{"room": "local", "text": "hello bob", "to": []string{bob}}, nil)
@@ -343,6 +350,7 @@ func TestSendAsHuman(t *testing.T) {
 }
 
 func TestQuestionAnswerFlow(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	alice := e.agent(t, "alice")
 	q, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Text: "deploy?", Choices: []string{"yes", "no"}, To: []string{e.s.HumanID()}})
@@ -374,6 +382,7 @@ func TestQuestionAnswerFlow(t *testing.T) {
 }
 
 func TestHostileStringsAreInert(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	evil := "<img src=x onerror=alert(1)>"
 	_, _ = e.s.Register(e.ctx, "test", evil, "")
@@ -392,6 +401,7 @@ func TestHostileStringsAreInert(t *testing.T) {
 }
 
 func TestNoUnsafeDOMSinks(t *testing.T) {
+	t.Parallel()
 	jsFiles, err := fs.Glob(assets, "static/*.js")
 	if err != nil {
 		t.Fatal(err)
@@ -499,6 +509,7 @@ func TestPageApprovesAndDeclinesRequestsNamingExactlyWhatIsApproved(t *testing.T
 }
 
 func TestPageAsksASecondApprovalBeforeSigningWhenNotCaughtUp(t *testing.T) {
+	t.Parallel()
 	admin := setup(t)
 	room, err := admin.s.CreateRoom(admin.ctx, "team")
 	if err != nil {
@@ -538,6 +549,7 @@ func TestPageAsksASecondApprovalBeforeSigningWhenNotCaughtUp(t *testing.T) {
 }
 
 func TestPageTraceUsesTheCLIWords(t *testing.T) {
+	t.Parallel()
 	b, _ := assets.ReadFile("static/app.js")
 	for _, want := range []string{
 		"machines that reported holding the author's messages up to this one, as this machine observed",
@@ -551,6 +563,7 @@ func TestPageTraceUsesTheCLIWords(t *testing.T) {
 }
 
 func TestTheIconRequestIsAnsweredEmpty(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	code, body := e.do(t, "GET", "/favicon.ico", nil, nil)
 	if code != http.StatusNoContent || len(body) != 0 {
@@ -559,6 +572,7 @@ func TestTheIconRequestIsAnsweredEmpty(t *testing.T) {
 }
 
 func TestPageRendersOneAgentsOppositeLevelsInTwoRoomsFromItsState(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	bob := e.agent(t, "bob")
 	if _, err := e.s.CreateRoom(e.ctx, "team"); err != nil {
@@ -632,6 +646,7 @@ func TestPageRendersOneAgentsOppositeLevelsInTwoRoomsFromItsState(t *testing.T) 
 }
 
 func TestPageShowsAgentLevelsAndThePersonReadsEverything(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	bob := e.agent(t, "bob")
 	alice := e.agent(t, "alice")
@@ -680,6 +695,7 @@ func fileURL(room, msg, sha string) string {
 }
 
 func TestFileRoutesRefuseWithoutTokenWithForeignOriginAndBadHost(t *testing.T) {
+	t.Parallel()
 	e, alice := setupFiles(t)
 	body := "abc"
 	msg := e.approve(t, e.sendFile(t, alice, "a.txt", body))
@@ -714,6 +730,7 @@ func TestFileRoutesRefuseWithoutTokenWithForeignOriginAndBadHost(t *testing.T) {
 }
 
 func TestThePageListsASendWithFilesWithEveryTermAndApprovesIt(t *testing.T) {
+	t.Parallel()
 	e, alice := setupFiles(t)
 	body := "line one\nline two\n"
 	q := e.sendFile(t, alice, "build.log", body)
@@ -749,6 +766,7 @@ func TestThePageListsASendWithFilesWithEveryTermAndApprovesIt(t *testing.T) {
 }
 
 func TestTheFileRouteServesAHereFileAsAnAttachmentWithItsExactBytes(t *testing.T) {
+	t.Parallel()
 	e, alice := setupFiles(t)
 	body := "<html><script>alert(1)</script>\x00\xff"
 	msg := e.approve(t, e.sendFile(t, alice, "résumé page.html", body))
@@ -784,12 +802,11 @@ func TestTheFileRouteServesAHereFileAsAnAttachmentWithItsExactBytes(t *testing.T
 		t.Fatalf("after an earlier copy was changed: %d %q", resp.StatusCode, b)
 	}
 
-	fileHook = func(stage, path string) {
+	e.web.fileHook = func(stage, path string) {
 		if stage == "fetched" {
 			_ = os.WriteFile(path, []byte("tampered"), 0o600)
 		}
 	}
-	t.Cleanup(func() { fileHook = func(string, string) {} })
 	if resp, b := e.get(t, fileURL("team", msg, shaOf(body))); resp.StatusCode != 404 || bytes.Contains(b, []byte("tampered")) ||
 		resp.Header.Get("Content-Type") != "application/json" {
 		t.Fatalf("a changed copy: %d %s", resp.StatusCode, b)
@@ -798,7 +815,6 @@ func TestTheFileRouteServesAHereFileAsAnAttachmentWithItsExactBytes(t *testing.T
 
 func TestADownloadRacedWithAChangeServesOnlyVerifiedBytes(t *testing.T) {
 	e, alice := setupFiles(t)
-	t.Cleanup(func() { fileHook = func(string, string) {} })
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
 	t.Setenv("TMP", tmp)
@@ -808,7 +824,7 @@ func TestADownloadRacedWithAChangeServesOnlyVerifiedBytes(t *testing.T) {
 		evil := strings.ToUpper(body)
 		msg := e.approve(t, e.sendFile(t, alice, stage+".txt", body))
 		e.shown(t)
-		fileHook = func(s, path string) {
+		e.web.fileHook = func(s, path string) {
 			if s != stage {
 				return
 			}
@@ -839,6 +855,7 @@ func TestADownloadRacedWithAChangeServesOnlyVerifiedBytes(t *testing.T) {
 }
 
 func TestTheFileRouteDoesNotServeAFileThatIsNotHere(t *testing.T) {
+	t.Parallel()
 	e, alice := setupFiles(t)
 	body := "old bytes"
 	msg := e.approve(t, e.sendFile(t, alice, "a.txt", body))
@@ -873,6 +890,7 @@ func TestTheFileRouteDoesNotServeAFileThatIsNotHere(t *testing.T) {
 }
 
 func TestThePageApprovesASendWithFilesOnlyWithTheTermsItShowed(t *testing.T) {
+	t.Parallel()
 	e, alice := setupFiles(t)
 	q := e.sendFile(t, alice, "a.txt", "abc")
 	if q.Body != "the log\nmore" {
@@ -890,6 +908,7 @@ func TestThePageApprovesASendWithFilesOnlyWithTheTermsItShowed(t *testing.T) {
 }
 
 func TestThePageReadsAndSetsTheRoomsFilesSetting(t *testing.T) {
+	t.Parallel()
 	e, alice := setupFiles(t)
 	team := func() *localapi.RoomFiles {
 		for _, r := range e.state(t).Status.Rooms {
@@ -924,6 +943,7 @@ func TestThePageReadsAndSetsTheRoomsFilesSetting(t *testing.T) {
 }
 
 func TestADownloadNameIsSanitisedAndPercentEncoded(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"report.txt":             "report.txt",
 		`a"b'c.txt`:              "a_b_c.txt",
@@ -969,6 +989,7 @@ func BenchmarkStateBacklog(b *testing.B) {
 }
 
 func TestConsoleKeepsPendingFilesOutsideSelectedRoom(t *testing.T) {
+	t.Parallel()
 	e, alice := setupFiles(t)
 	ordinary := e.approve(t, e.sendFile(t, alice, "notes.txt", "notes"))
 	path := filepath.Join(t.TempDir(), "question.txt")
@@ -1038,6 +1059,7 @@ func BenchmarkStateRooms(b *testing.B) {
 }
 
 func TestConsoleKeepsRequestOrderAndInviteDeadlinesAcrossRooms(t *testing.T) {
+	t.Parallel()
 	admin := setup(t)
 	a, err := admin.s.CreateRoom(admin.ctx, "alpha")
 	if err != nil {
@@ -1068,6 +1090,7 @@ func TestConsoleKeepsRequestOrderAndInviteDeadlinesAcrossRooms(t *testing.T) {
 }
 
 func TestConsoleOmitsAgentWorkingDirectories(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	dir := t.TempDir()
 	a, err := e.s.Register(e.ctx, "test", "reader", dir)

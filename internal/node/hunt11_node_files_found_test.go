@@ -6,6 +6,7 @@ import (
 )
 
 func TestTheSenderOfAWithdrawnMessageIsAnsweredGone(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	ns := filesNet(t, "a", "b")
 	a, b := ns[0], ns[1]

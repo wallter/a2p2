@@ -19,6 +19,7 @@ func ids(es []Entry) []string {
 }
 
 func TestMessagesOfOneMillisecondKeepTheOrderWrittenInEveryView(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	at := time.Now().Truncate(time.Millisecond)
@@ -49,6 +50,7 @@ func TestMessagesOfOneMillisecondKeepTheOrderWrittenInEveryView(t *testing.T) {
 }
 
 func TestSkippedListsAHeaderWhoseTextNeverArrivedAsExpired(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	e.agent("alice")
 	bob := e.agent("bob")
@@ -65,6 +67,7 @@ func TestSkippedListsAHeaderWhoseTextNeverArrivedAsExpired(t *testing.T) {
 }
 
 func TestSeenNeedsAnInboxReceiptThatSurvivesALevelChange(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -109,6 +112,7 @@ func TestSeenNeedsAnInboxReceiptThatSurvivesALevelChange(t *testing.T) {
 }
 
 func TestPeekForOneRoomTakesItsFirstLinesBeforeTheCap(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -130,6 +134,7 @@ func TestPeekForOneRoomTakesItsFirstLinesBeforeTheCap(t *testing.T) {
 }
 
 func TestSkippedHistoryPagesThroughEverythingALevelKeptOut(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -170,6 +175,7 @@ func TestSkippedHistoryPagesThroughEverythingALevelKeptOut(t *testing.T) {
 }
 
 func TestSearchFindsTheMessagesWhoseTextHoldsTheWordAndMarksNothingSeen(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -207,6 +213,7 @@ func TestSearchFindsTheMessagesWhoseTextHoldsTheWordAndMarksNothingSeen(t *testi
 }
 
 func TestASearchOfEveryRoomMarksShownOnlyWhatItReturns(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -242,6 +249,7 @@ func TestASearchOfEveryRoomMarksShownOnlyWhatItReturns(t *testing.T) {
 }
 
 func TestSearchAndEarlierUseTheSameVisibleHistory(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	now := time.Now().Truncate(time.Millisecond)
 	e.now = func() time.Time { return now }
@@ -331,6 +339,7 @@ func BenchmarkHistoryAcrossRooms(b *testing.B) {
 }
 
 func TestSparseHistorySearchFollowsEditsAcrossBatches(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	now := time.Now().Truncate(time.Millisecond)
 	e.now = func() time.Time { return now }

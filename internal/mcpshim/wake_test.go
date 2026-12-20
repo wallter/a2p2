@@ -12,6 +12,7 @@ import (
 )
 
 func TestWhoamiSaysHowToWaitForMailPerHarness(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	for _, h := range []string{"claude", "codex", "agy", "opencode", "hermes", "pi", ""} {
 		cs := connectAs(t, c, h, "api work")
@@ -59,6 +60,7 @@ func TestWhoamiSaysHowToWaitForMailPerHarness(t *testing.T) {
 }
 
 func TestWhoamiReflectsOnlyThisAgentsOpenWait(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	createRoom(t, c, "team")
 	a := connectAs(t, c, "codex", "reader")
@@ -118,6 +120,7 @@ func TestWhoamiReflectsOnlyThisAgentsOpenWait(t *testing.T) {
 }
 
 func TestWakeHintChecksUnreadAndFiltersInTheSameRoom(t *testing.T) {
+	t.Parallel()
 	st := node.AgentIdentity{Listening: true, Rooms: []node.IdentityRoom{
 		{Wait: "filtered"}, {Wait: "unfiltered", Unread: 2}, {Unread: 1},
 	}}
@@ -134,6 +137,7 @@ func TestWakeHintChecksUnreadAndFiltersInTheSameRoom(t *testing.T) {
 }
 
 func TestWhoamiPromptsForPreviouslyReportedUnreadMail(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	createRoom(t, c, "team")
 	a := connectAs(t, c, "", "reader")
@@ -181,6 +185,7 @@ func TestWhoamiPromptsForPreviouslyReportedUnreadMail(t *testing.T) {
 }
 
 func TestWakeHintChecksRoomOnlyWithEvidenceOfAnotherWait(t *testing.T) {
+	t.Parallel()
 	quiet := node.IdentityRoom{Wait: "unfiltered"}
 	pending := node.IdentityRoom{Unread: 1}
 	filtered := node.IdentityRoom{Unread: 1, Wait: "filtered"}
@@ -215,6 +220,7 @@ func TestWakeHintChecksRoomOnlyWithEvidenceOfAnotherWait(t *testing.T) {
 }
 
 func TestWakeHintDistinguishesSubscriptionFromWaitFilters(t *testing.T) {
+	t.Parallel()
 	muted := node.IdentityRoom{Wait: "unfiltered", Level: "none"}
 	for _, tc := range []struct {
 		room node.IdentityRoom
@@ -244,6 +250,7 @@ func TestWakeHintDistinguishesSubscriptionFromWaitFilters(t *testing.T) {
 }
 
 func TestWhoamiPointsToSkippedBeforeStartingAWaitAtNone(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	createRoom(t, c, "team")
 	a := connectAs(t, c, "codex", "reader")
@@ -265,6 +272,7 @@ func TestWhoamiPointsToSkippedBeforeStartingAWaitAtNone(t *testing.T) {
 }
 
 func TestWakeHintRequiresKnownLevelsBeforeOmittingWait(t *testing.T) {
+	t.Parallel()
 	muted := node.IdentityRoom{Level: "none"}
 	for _, h := range []string{"codex", "agy", "claude"} {
 		for _, rooms := range [][]node.IdentityRoom{nil, {muted, {}}, {{Level: "all"}, muted}} {

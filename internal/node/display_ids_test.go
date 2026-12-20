@@ -11,6 +11,7 @@ import (
 )
 
 func TestDisplayIDsFollowPublishedMembership(t *testing.T) {
+	t.Parallel()
 	other, self, s, room, _ := twinRoom(t)
 	ctx := t.Context()
 	list := []store.LogRoom{{ID: s.local}}
@@ -48,6 +49,7 @@ func TestDisplayIDsFollowPublishedMembership(t *testing.T) {
 }
 
 func TestRouteLabelMatchesFNV32a(t *testing.T) {
+	t.Parallel()
 	for _, s := range []string{"", "a", "alice", "claude-a2p2", "human", strings.Repeat("agent-01_", 12)} {
 		h := fnv.New32a()
 		_, _ = h.Write([]byte(s))

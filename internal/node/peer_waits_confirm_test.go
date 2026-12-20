@@ -8,6 +8,7 @@ import (
 )
 
 func TestStatusShowsAMachineWhoseJoinWaitsForYourConfirm(t *testing.T) {
+	t.Parallel()
 	p := surfacetest.NewPair(t)
 	ctx := t.Context()
 

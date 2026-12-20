@@ -46,6 +46,7 @@ func sameSummary(a, b []StreamHeld) bool {
 }
 
 func TestSummaryCacheEqualsAReadOfTheRoomAfterEveryKindOfWrite(t *testing.T) {
+	t.Parallel()
 	for seed := int64(1); seed <= 12; seed++ {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			t.Parallel()
@@ -341,6 +342,7 @@ func summaryCacheSchedule(t *testing.T, seed int64, steps int) {
 }
 
 func TestSummaryReadsOnlyTheExpiryIndexAndTheStreams(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	for _, c := range []struct{ name, q, want string }{
 		{"live past retention", sqlLiveExpired, "USING INDEX records_expiry (created<?)"},

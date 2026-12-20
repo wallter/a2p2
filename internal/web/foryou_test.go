@@ -105,6 +105,7 @@ func foryouEnv(t *testing.T) (*env, string, string) {
 }
 
 func TestStateKeepsTheAsksAndTheRepliesApart(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	alice := e.agent(t, "alice")
 	h, err := e.s.Send(e.ctx, node.SendInput{Agent: e.s.HumanID(), Room: "local", Text: "status?"})
@@ -144,6 +145,7 @@ func TestStateKeepsTheAsksAndTheRepliesApart(t *testing.T) {
 }
 
 func TestAReplyToThePersonIsDrawnUnderForYouAndNotAsAQuestionCard(t *testing.T) {
+	t.Parallel()
 	e, _, _ := foryouEnv(t)
 	if qs := e.questions(t); len(qs) != 1 || qs[0].Text != "Ship it?" {
 		t.Fatalf("questions %+v, want only the message that asks", qs)
@@ -168,6 +170,7 @@ func TestAReplyToThePersonIsDrawnUnderForYouAndNotAsAQuestionCard(t *testing.T) 
 }
 
 func TestClearAllForYouHandlesTheDrawnRepliesAndNoQuestion(t *testing.T) {
+	t.Parallel()
 	e, _, _ := foryouEnv(t)
 	rs := e.replies(t)
 	if len(rs) != 2 {
@@ -215,6 +218,7 @@ func TestClearAllForYouHandlesTheDrawnRepliesAndNoQuestion(t *testing.T) {
 }
 
 func TestClearAllForYouLeavesAReplyThatArrivesAfterThePress(t *testing.T) {
+	t.Parallel()
 	e, alice, parent := foryouEnv(t)
 	n := foryouRun(t, e, foryouSpec{Clear: true, Pause: true}, func() {
 		if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: "one more thing", ReplyTo: parent, To: []string{e.s.HumanID()}}); err != nil {
@@ -237,6 +241,7 @@ func TestClearAllForYouLeavesAReplyThatArrivesAfterThePress(t *testing.T) {
 }
 
 func TestClearAllForYouLeavesAReplyThatChangesAfterThePress(t *testing.T) {
+	t.Parallel()
 	for _, asks := range []bool{false, true} {
 		e, alice, _ := foryouEnv(t)
 		rs := e.replies(t)
@@ -265,6 +270,7 @@ func TestClearAllForYouLeavesAReplyThatChangesAfterThePress(t *testing.T) {
 }
 
 func TestClearAllForYouPressedTwiceRunsOnce(t *testing.T) {
+	t.Parallel()
 	e, _, _ := foryouEnv(t)
 	n := foryouRun(t, e, foryouSpec{Clear: true, Twice: true}, nil).Foryou
 	if len(n.Acks) != 2 || n.Seen != 2 || !strings.Contains(n.Outcome, "2 of 2 cleared.") {
@@ -273,6 +279,7 @@ func TestClearAllForYouPressedTwiceRunsOnce(t *testing.T) {
 }
 
 func TestClearOfOneReplyIsRetriedForTheVersionDrawn(t *testing.T) {
+	t.Parallel()
 	e, _, _ := foryouEnv(t)
 	rs := e.replies(t)
 	n := foryouRun(t, e, foryouSpec{Row: "Clear", FailID: rs[1].ID, Retry: true}, nil).Foryou
@@ -288,6 +295,7 @@ func TestClearOfOneReplyIsRetriedForTheVersionDrawn(t *testing.T) {
 }
 
 func TestShowOpensTheReplyWithAndWithoutItsThread(t *testing.T) {
+	t.Parallel()
 	for _, missing := range []bool{false, true} {
 		e, _, parent := foryouEnv(t)
 		spec := foryouSpec{Row: "Show"}

@@ -9,6 +9,7 @@ import (
 )
 
 func TestAccessLeavesHandledRecordsMissing(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	a := testKey("a")

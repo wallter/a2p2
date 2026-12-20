@@ -13,6 +13,7 @@ import (
 )
 
 func TestWithdrawnTextIsInNoFileOfTheStoreAfterAScrub(t *testing.T) {
+	t.Parallel()
 	s, path := openDurableTest(t)
 	a := testKey("a")
 	secret := "sentinel-7f3a9c-withdrawn-text-must-not-stay-on-disk"
@@ -51,6 +52,7 @@ func storeFilesContain(t *testing.T, dbPath, needle string) bool {
 }
 
 func TestScrubReportsAWriteAheadLogThatAReaderKeptFromTruncating(t *testing.T) {
+	t.Parallel()
 	s, path := openDurableTest(t)
 	ctx := context.Background()
 	rd, err := sql.Open("sqlite", fileURI(path))

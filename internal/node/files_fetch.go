@@ -31,7 +31,7 @@ func (f *Files) wantsFor(ctx context.Context, room, puller string, room0 int) []
 	}
 
 	clock := func() time.Time { return f.m.now() }
-	_ = hookAt("files:wants")
+	_ = f.m.hookAt("files:wants")
 	ws, err := f.m.st.WantsToSend(ctx, room, puller, clock, max, core.WantRepeat, f.wantFor(room, puller))
 	if err != nil {
 		return nil
@@ -284,7 +284,7 @@ func (f *Files) download(ctx context.Context, room, msg, sha string, holders []s
 var errNoHolder = errors.New("files: no holder served the file")
 
 func (f *Files) getFrom(ctx context.Context, room, msg, sha, peer string) (bool, error) {
-	_ = hookAt("files:take")
+	_ = f.m.hookAt("files:take")
 	release, err := f.tr.take(peer, dirIn)
 	if err != nil {
 		return false, err
@@ -785,7 +785,7 @@ func (f *Files) fetchOne(ctx context.Context, o FetchOpts, room, msg string, c f
 		if ended && wait != nil {
 			wait.wake = f.m.wakes.wait(room)
 		}
-		_ = hookAt("files:downloaded")
+		_ = f.m.hookAt("files:downloaded")
 		if c, err = f.check(ctx, room, msg, o.SHA384, ""); err != nil {
 			return res, err
 		}

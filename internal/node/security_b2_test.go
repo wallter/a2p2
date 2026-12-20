@@ -14,6 +14,7 @@ import (
 )
 
 func TestRequestsWithEntriesFromKeysThatAreNotMembersAreCappedInFlight(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, _, _, room := pairWithHistory(t)
 	heads, _ := a.r.rooms[room].logHeads()
@@ -56,6 +57,7 @@ func TestRequestsWithEntriesFromKeysThatAreNotMembersAreCappedInFlight(t *testin
 }
 
 func TestAFloodFromOneSourceDoesNotKeepOutAMachineItsOwnEntriesAdmit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, b, net, room := pairWithHistory(t)
 	heads, _ := b.r.rooms[room].logHeads()
@@ -89,6 +91,7 @@ func TestAFloodFromOneSourceDoesNotKeepOutAMachineItsOwnEntriesAdmit(t *testing.
 }
 
 func TestAnInvitesAddressesAreDialledAsGivenOnlyOnceTheJoinIsAccepted(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	clock := lclock()
 	jn := newJoinNet()
@@ -177,6 +180,7 @@ func TestNetCheckProbesMembersOnlyWhereThePullsWouldDial(t *testing.T) {
 }
 
 func TestAStrangersEntriesAreChargedPerEntryAndAFullBatchIsAdmitted(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, b, _, room := pairWithHistory(t)
 	heads, _ := b.r.rooms[room].logHeads()
@@ -214,6 +218,7 @@ func TestAStrangersEntriesAreChargedPerEntryAndAFullBatchIsAdmitted(t *testing.T
 }
 
 func TestAStrangersRetryAfterIsTheLongerOfTheSourceAndMachineWaits(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, b, _, room := pairWithHistory(t)
 	heads, _ := b.r.rooms[room].logHeads()
@@ -270,6 +275,7 @@ func TestAStrangersRetryAfterIsTheLongerOfTheSourceAndMachineWaits(t *testing.T)
 }
 
 func TestOneEntryRequestsFromStrangersAreAdmittedAtMostFourASecond(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, b, _, room := pairWithHistory(t)
 	heads, _ := b.r.rooms[room].logHeads()

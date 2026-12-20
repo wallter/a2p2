@@ -37,6 +37,7 @@ func TestAnAuthorCannotHoldMoreHeadsThanAGrantCarries(t *testing.T) {
 }
 
 func TestGrowingLinkedStreamsCannotPassTheHeadBound(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	a := testKey("a")
 	var firsts []*core.VerifiedRecord
@@ -68,6 +69,7 @@ func TestGrowingLinkedStreamsCannotPassTheHeadBound(t *testing.T) {
 }
 
 func TestTheHeadStepReadsLinksOfHeldFirstRecords(t *testing.T) {
+	t.Parallel()
 	s, path := openTest(t)
 	a := testKey("a")
 	m1 := mk(t, a, core.RecordFields{Epoch: headEpoch(1)})
@@ -101,6 +103,7 @@ func TestTheHeadStepReadsLinksOfHeldFirstRecords(t *testing.T) {
 }
 
 func TestAMergeLinkingAnEarlierPositionAndTheTipOfOneStreamCoversIt(t *testing.T) {
+	t.Parallel()
 	seen := map[bool]bool{}
 	for i := 0; len(seen) < 2 && i < 64; i++ {
 		s, _ := openTest(t)
@@ -123,6 +126,7 @@ func TestAMergeLinkingAnEarlierPositionAndTheTipOfOneStreamCoversIt(t *testing.T
 }
 
 func TestTheHeadStepOfAHomeWithTenThousandStreamsIsOnePass(t *testing.T) {
+	t.Parallel()
 	s, path := openTest(t)
 	const n = 10000
 	tx, err := s.db.Begin()
@@ -185,6 +189,7 @@ func TestTheHeadStepOfAHomeWithTenThousandStreamsIsOnePass(t *testing.T) {
 }
 
 func TestAHomeOfVersion25WithManyHeadsKeepsThemThroughTheStep(t *testing.T) {
+	t.Parallel()
 	s, path := openTest(t)
 	a := testKey("a")
 	const heads = 101

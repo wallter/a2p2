@@ -129,7 +129,7 @@ func applyLog(tx *sql.Tx, b LogBatch) (int64, error) {
 			}
 			b.New[i].Arrival = a
 		}
-		if err := hook("log:new"); err != nil {
+		if err := hook(tx, "log:new"); err != nil {
 			return err
 		}
 		for _, r := range b.Changed {
@@ -182,7 +182,7 @@ func applyLog(tx *sql.Tx, b LogBatch) (int64, error) {
 				return err
 			}
 		}
-		if err := hook("log:access"); err != nil {
+		if err := hook(tx, "log:access"); err != nil {
 			return err
 		}
 		if b.Access != nil {

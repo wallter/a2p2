@@ -53,6 +53,7 @@ func pendingUnder(t *testing.T, s *Store, id string, n int) string {
 }
 
 func TestAllowanceTwoJoinsAtOnceForOnePlace(t *testing.T) {
+	t.Parallel()
 	s, ctx := logStore(t)
 	if err := s.AddAllowance(ctx, testAllowance("p")); err != nil {
 		t.Fatal(err)
@@ -91,6 +92,7 @@ func TestAllowanceTwoJoinsAtOnceForOnePlace(t *testing.T) {
 }
 
 func TestAllowanceApprovalThatFailsKeepsThePlace(t *testing.T) {
+	t.Parallel()
 	s, ctx := logStore(t)
 	if err := s.AddAllowance(ctx, testAllowance("p")); err != nil {
 		t.Fatal(err)
@@ -104,7 +106,7 @@ func TestAllowanceApprovalThatFailsKeepsThePlace(t *testing.T) {
 			t.Fatalf("%s: %+v %+v", what, a, q)
 		}
 	}
-	testHook = func(p string) error {
+	s.testHook = func(p string) error {
 		if p == "log:access" {
 			return errRule
 		}
@@ -112,7 +114,7 @@ func TestAllowanceApprovalThatFailsKeepsThePlace(t *testing.T) {
 	}
 	u := under("p", yes)
 	_, err := s.ApplyLog(ctx, LogBatch{Room: logRoom, Complete: id, Clock: u.Clock, Under: &u})
-	testHook = nil
+	s.testHook = nil
 	if !errors.Is(err, errRule) {
 		t.Fatal(err)
 	}
@@ -132,6 +134,7 @@ func TestAllowanceApprovalThatFailsKeepsThePlace(t *testing.T) {
 }
 
 func TestAllowanceActsWriteNothingWhenRefused(t *testing.T) {
+	t.Parallel()
 	s, ctx := logStore(t)
 	join := Allowance{ID: "j", Kind: AllowJoin, Machines: []string{"admin"}, Places: 1, Net: "outbound", Created: t0, Expires: t0.Add(time.Hour)}
 	for _, a := range []Allowance{testAllowance("p0"), join, testAllowance("p")} {
@@ -176,6 +179,7 @@ func TestAllowanceActsWriteNothingWhenRefused(t *testing.T) {
 }
 
 func TestAllowanceJoinTakesItsPlaceWhenItCompletes(t *testing.T) {
+	t.Parallel()
 	s, ctx := logStore(t)
 	a := Allowance{ID: "j", Kind: AllowJoin, Machines: []string{"admin"}, Places: 1, Created: t0, Expires: t0.Add(time.Hour)}
 	if err := s.AddAllowance(ctx, a); err != nil {

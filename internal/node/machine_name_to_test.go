@@ -9,6 +9,7 @@ import (
 )
 
 func TestAMachineNameAfterTheAtIsRefusedWithTheRoomsMachinesByNameAndID(t *testing.T) {
+	t.Parallel()
 	p := surfacetest.NewPair(t)
 	ctx := t.Context()
 	short := func(id string) string { return id[:8] }

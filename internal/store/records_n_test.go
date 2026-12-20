@@ -19,6 +19,7 @@ func putUndecided(t *testing.T, s *Store, r *core.VerifiedRecord, now time.Time)
 }
 
 func TestPruningWithMoreUndecidedPairsThanSQLiteTakesVariablesStillExpiresText(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	a, b, c := testKey("a"), testKey("b"), testKey("c")
@@ -46,6 +47,7 @@ func TestPruningWithMoreUndecidedPairsThanSQLiteTakesVariablesStillExpiresText(t
 }
 
 func TestPruningWithFewOrNoUndecidedPairsExpiresOnlyTextPastRetention(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	a, b := testKey("a"), testKey("b")
@@ -118,6 +120,7 @@ func TestPeerReportOfManyUnknownEpochsKeepsABoundedNumberOfStreamsAndNoneAfterIt
 }
 
 func TestPeerReportOfARealStreamIsKeptAndAHeldStreamStaysWhenNoLongerReported(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	a := testKey("a")
 	author, p1, p2 := nodeOf(a), nodeOf(testKey("p1")), nodeOf(testKey("p2"))
@@ -154,6 +157,7 @@ func TestPeerReportOfARealStreamIsKeptAndAHeldStreamStaysWhenNoLongerReported(t 
 }
 
 func TestStreamRowsHintedBeyondTheBoundBeforeItStillLoadAndAreDroppedWhenNoLongerReported(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	author, peer := nodeOf(testKey("a")), nodeOf(testKey("p"))
@@ -174,6 +178,7 @@ func TestStreamRowsHintedBeyondTheBoundBeforeItStillLoadAndAreDroppedWhenNoLonge
 }
 
 func TestTwoPeersHandingHintsBackAndForthKeepABoundedNumberOfStreams(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	victim := nodeOf(testKey("victim"))
 	seeder, claimer := nodeOf(testKey("seeder")), nodeOf(testKey("claimer"))
@@ -201,6 +206,7 @@ func TestTwoPeersHandingHintsBackAndForthKeepABoundedNumberOfStreams(t *testing.
 }
 
 func TestAHigherReportFromAnotherPeerRaisesAKnownPosition(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	author, p1, p2 := nodeOf(testKey("a")), nodeOf(testKey("p1")), nodeOf(testKey("p2"))
 	noteKnown(t, s, p1, author, map[string]int64{"00000000000000e1": 3}, t0)
@@ -230,6 +236,7 @@ func observeWhole(t *testing.T, s *Store, peer string, rows []Observation, hints
 }
 
 func TestAWholeReportThatLeavesAnAuthorOutDropsThePeersHintsForIt(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	a := testKey("a")
 	author, other, peer, p2 := nodeOf(a), nodeOf(testKey("o")), nodeOf(testKey("p")), nodeOf(testKey("p2"))
@@ -269,6 +276,7 @@ func TestAWholeReportThatLeavesAnAuthorOutDropsThePeersHintsForIt(t *testing.T) 
 }
 
 func TestReceiptsOfAReadAreNotWrittenForARoomLeftMeanwhile(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	if _, err := s.LeaveRoom(ctx, testRoom, t0); err != nil {
@@ -284,6 +292,7 @@ func TestReceiptsOfAReadAreNotWrittenForARoomLeftMeanwhile(t *testing.T) {
 }
 
 func TestReceiptsOfAReadAreWrittenForARoomHeld(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	if err := s.Show(ctx, "alice", testRoom, []Shown{{Key: "k", Version: "v", Msg: "m"}}); err != nil {
@@ -299,6 +308,7 @@ func TestReceiptsOfAReadAreWrittenForARoomHeld(t *testing.T) {
 }
 
 func TestReceiptsOfAReadBeforeALeaveAndARejoinAreNotWritten(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	root := testCreate(t)
@@ -371,6 +381,7 @@ func dropReports(t *testing.T, s *Store, members []string, before time.Time) {
 }
 
 func TestHintsOfAPeerNoLongerAMemberOrSilentGoAndAMembersStay(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	a := testKey("a")
 	author := nodeOf(a)
@@ -406,6 +417,7 @@ func TestHintsOfAPeerNoLongerAMemberOrSilentGoAndAMembersStay(t *testing.T) {
 }
 
 func TestInboxChangesTracksGapHints(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	peer, author := nodeOf(testKey("peer")), nodeOf(testKey("author"))
 	for i, n := range []int64{3, 3, 5, 2, 0} {

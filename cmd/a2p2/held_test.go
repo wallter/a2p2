@@ -8,6 +8,7 @@ import (
 )
 
 func TestStatusSaysHowManyAddressesAreHeldAndNotDialledAndWhy(t *testing.T) {
+	t.Parallel()
 	if heldText(nil) != "" {
 		t.Fatal("a line with nothing held")
 	}

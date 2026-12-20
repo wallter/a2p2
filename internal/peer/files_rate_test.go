@@ -38,6 +38,7 @@ func (s *slowServe) ServePut(context.Context, string, node.FilePut, io.Reader) (
 }
 
 func TestAnOutboundResponseToAReaderBelowTheMinimumRateIsCut(t *testing.T) {
+	t.Parallel()
 	s := &slowServe{size: 64 << 20, closed: make(chan struct{}),
 		limits: node.RateLimits{Total: time.Minute, Window: 300 * time.Millisecond, MinRate: 1 << 20, Now: time.Now}}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")

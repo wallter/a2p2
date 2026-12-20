@@ -183,6 +183,7 @@ func TestTraceNamesRecipientsKnownHereAndReadForLocalOnes(t *testing.T) {
 }
 
 func TestTraceWordsForARecipientOnAnotherMachineGiveNoReadState(t *testing.T) {
+	t.Parallel()
 	var out strings.Builder
 	printTrace(&out, localapi.TraceResp{ID: "m1", To: []localapi.Recipient{{Agent: "far@deadbeef"}}})
 	if !strings.Contains(out.String(), "to       far@deadbeef  on another machine") || strings.Contains(out.String(), "known here") {

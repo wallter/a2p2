@@ -8,6 +8,7 @@ import (
 )
 
 func TestTheLatestDecisionIsTheOneCommittedLast(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, err := Open(filepath.Join(t.TempDir(), "a2p2.db"))
 	if err != nil {

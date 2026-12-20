@@ -129,7 +129,7 @@ func newHarness(t testing.TB, machines map[delivery.MachineID][]string) *harness
 	for i, k := range keys(names) {
 		n := names[i]
 		h.w.AddMachine(n, slices.DeleteFunc(slices.Clone(machines[n]), func(a string) bool { return a == lateAgent })...)
-		s := &sim{name: n, key: k, path: filepath.Join(t.TempDir(), "a2p2.db")}
+		s := &sim{name: n, key: k, path: fixturePath(t)}
 		st, err := store.OpenTest(s.path)
 		if err != nil {
 			t.Fatal(err)
@@ -1423,32 +1423,58 @@ func randomOp(r *rand.Rand, m delivery.MachineID, agents []string, peers []deliv
 }
 
 func TestImplementationAgreesWithTheDeliveryModelOnEveryShortSchedule(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("exhaustive differential schedules")
 	}
 	start := time.Now()
-	h := newHarness(t, map[delivery.MachineID][]string{"M": {"alice", "bob", lateAgent}})
-	for _, o := range []op{
-		{kind: opSend, machine: "M", agent: "alice", to: "bob"},
-		{kind: opSend, machine: "M", agent: "alice", to: lateAgent},
-		{kind: opBackup, machine: "M"},
-	} {
-		h = h.apply(o)
-	}
-	defer h.close()
+	ops := alphabet()
 	depth := 3
 	if raceDetector {
 		depth = 2
 	}
-	n := exhaust(h, alphabet(), depth)
+	type branchRes struct {
+		n, retries, stopped int
+	}
+	results := make([]branchRes, len(ops))
+	t.Run("branches", func(t *testing.T) {
+		for i, first := range ops {
+			t.Run(fmt.Sprintf("op_%02d", i), func(t *testing.T) {
+				t.Parallel()
+				h := newHarness(t, map[delivery.MachineID][]string{"M": {"alice", "bob", lateAgent}})
+				for _, o := range []op{
+					{kind: opSend, machine: "M", agent: "alice", to: "bob"},
+					{kind: opSend, machine: "M", agent: "alice", to: lateAgent},
+					{kind: opBackup, machine: "M"},
+				} {
+					h = h.apply(o)
+				}
+				defer h.close()
+				c := h.clone().apply(first)
+				var n int
+				if !c.stopped {
+					n = exhaust(c, ops, depth-1)
+				}
+				c.close()
+				results[i] = branchRes{n: n, retries: h.c.retries, stopped: h.c.stopped}
+			})
+		}
+	})
+	n, retries, stopped := 1, 0, 0
+	for _, r := range results {
+		n += r.n
+		retries += r.retries
+		stopped += r.stopped
+	}
 	t.Logf("depth %d over %d operations: %d states checked in %v; %d writes retried for id order, %d schedules stopped",
-		depth, len(alphabet()), n, time.Since(start).Round(time.Millisecond), h.c.retries, h.c.stopped)
-	if h.c.stopped > 0 {
-		t.Errorf("%d schedules stopped at an id-order tie", h.c.stopped)
+		depth, len(ops), n, time.Since(start).Round(time.Millisecond), retries, stopped)
+	if stopped > 0 {
+		t.Errorf("%d schedules stopped at an id-order tie", stopped)
 	}
 }
 
 func TestImplementationAgreesWithTheDeliveryModelOnRandomSchedules(t *testing.T) {
+	t.Parallel()
 	start := time.Now()
 	runs, steps := 60, 40
 	if raceDetector {
@@ -1556,6 +1582,7 @@ func TestImplementationAgreesWithTheDeliveryModelOnRandomSchedules(t *testing.T)
 }
 
 func TestImplementationAgreesWithTheDeliveryModelOnBodyRepairAcrossMachines(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, map[delivery.MachineID][]string{"M": {"alice"}, "P": {"pat"}, "Q": {"quinn"}})
 
 	defer func() { h.close() }()

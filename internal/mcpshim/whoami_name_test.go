@@ -29,6 +29,7 @@ func connectUnpinned(t *testing.T, c *localapi.Client, harness, cwd string) *mcp
 }
 
 func TestWhoamiNameAdoptsLabelOnceAndEnforcesGuards(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 
 	u := connectUnpinned(t, c, "agy", "/work/projects")

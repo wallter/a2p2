@@ -45,6 +45,7 @@ func (a *armedInbox) still(t *testing.T) {
 }
 
 func TestInboxAfterLeavesEarlierUnreadUntouchedForAReadAndAPeek(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	m1 := e.send(SendInput{Agent: alice, Text: "one", To: []string{bob}})
@@ -69,6 +70,7 @@ func TestInboxAfterLeavesEarlierUnreadUntouchedForAReadAndAPeek(t *testing.T) {
 }
 
 func TestInboxAfterDoesNotEndAWaitOnOldUnreadMail(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	m1 := e.send(SendInput{Agent: alice, Text: "old", To: []string{bob}})
@@ -79,6 +81,7 @@ func TestInboxAfterDoesNotEndAWaitOnOldUnreadMail(t *testing.T) {
 }
 
 func TestInboxAfterAnUnknownMessageIsAnError(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	bob := e.agent("bob")
 	_, err := e.s.Inbox(context.Background(), bob, "", InboxOpts{After: strings.Repeat("ab", 16)})
@@ -88,6 +91,7 @@ func TestInboxAfterAnUnknownMessageIsAnError(t *testing.T) {
 }
 
 func TestInboxFromAndFirstFilterWhatCountsAndOrTogether(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
 	a1 := e.send(SendInput{Agent: alice, Text: "DONE: a", To: []string{bob}})
@@ -120,6 +124,7 @@ func TestInboxFromAndFirstFilterWhatCountsAndOrTogether(t *testing.T) {
 }
 
 func TestAWaitDoesNotEndOnAMessageTheFiltersReject(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	a, _ := e.armOpts(bob, InboxOpts{First: []string{"DONE:"}, From: []string{"alice"}})
@@ -135,6 +140,7 @@ func TestAWaitDoesNotEndOnAMessageTheFiltersReject(t *testing.T) {
 }
 
 func TestThreadWaitEndsOnAReplyAddressedToAnotherAgent(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
 	root := e.send(SendInput{Agent: bob, Text: "start"})
@@ -153,6 +159,7 @@ func TestThreadWaitEndsOnAReplyAddressedToAnotherAgent(t *testing.T) {
 }
 
 func TestThreadWaitEndsOnOtherUnreadMail(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	root := e.send(SendInput{Agent: bob, Text: "start"})
@@ -170,6 +177,7 @@ func TestThreadWaitEndsOnOtherUnreadMail(t *testing.T) {
 }
 
 func TestThreadWaitIgnoresTheAgentsOwnReplyAndTimesOut(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	bob := e.agent("bob")
 	root := e.send(SendInput{Agent: bob, Text: "start"})
@@ -182,6 +190,7 @@ func TestThreadWaitIgnoresTheAgentsOwnReplyAndTimesOut(t *testing.T) {
 }
 
 func TestThreadWaitAfterCountsAReplyHeldAlready(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
 	root := e.send(SendInput{Agent: bob, Text: "start"})
@@ -196,6 +205,7 @@ func TestThreadWaitAfterCountsAReplyHeldAlready(t *testing.T) {
 }
 
 func TestListeningIsOnWhileAnInboxWaitIsOpenAndOffAfterItIsCancelled(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	e.look(bob, InboxOpts{})
@@ -229,6 +239,7 @@ func TestListeningIsOnWhileAnInboxWaitIsOpenAndOffAfterItIsCancelled(t *testing.
 }
 
 func TestListeningShowsInTheStatusAndTheAgentBoard(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	e.agent("alice")
 	bob := e.agent("bob")
@@ -250,6 +261,7 @@ func TestListeningShowsInTheStatusAndTheAgentBoard(t *testing.T) {
 }
 
 func TestThreadWaitKeepsItsBaselineAcrossCallsWithTheHeadOfTheFirstAnswer(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
 	root := e.send(SendInput{Agent: bob, Text: "start"})
@@ -269,6 +281,7 @@ func TestThreadWaitKeepsItsBaselineAcrossCallsWithTheHeadOfTheFirstAnswer(t *tes
 }
 
 func TestTwoWaitsForOneAgentCountTwiceAndEachEndsItsOwn(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	_, cancelFirst := e.armOpts(bob, InboxOpts{})
@@ -291,6 +304,7 @@ func TestTwoWaitsForOneAgentCountTwiceAndEachEndsItsOwn(t *testing.T) {
 }
 
 func TestMailCountedByAThreadWatchIsRefusedBySeenUntilANormalRead(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	root := e.send(SendInput{Agent: bob, Text: "start"})
@@ -307,6 +321,7 @@ func TestMailCountedByAThreadWatchIsRefusedBySeenUntilANormalRead(t *testing.T) 
 }
 
 func TestUnreadRepliesOfTheWatchedThreadAreNotOtherMail(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	root := e.send(SendInput{Agent: bob, Text: "start"})
@@ -321,6 +336,7 @@ func TestUnreadRepliesOfTheWatchedThreadAreNotOtherMail(t *testing.T) {
 }
 
 func TestTheThreadBaselineIsFixedAtTheStartAndOwnRepliesNeverMoveIt(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	bob := e.agent("bob")
 	e.agent("alice")
@@ -337,6 +353,7 @@ func TestTheThreadBaselineIsFixedAtTheStartAndOwnRepliesNeverMoveIt(t *testing.T
 }
 
 func TestAnEmptyThreadBaselineCountsEveryoneElsesMessage(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
 	root := e.send(SendInput{Agent: bob, Text: "start"})
@@ -347,6 +364,7 @@ func TestAnEmptyThreadBaselineCountsEveryoneElsesMessage(t *testing.T) {
 }
 
 func TestLevelWithAThreadWatchIsRefused(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	root := e.send(SendInput{Agent: bob, Text: "start"})
@@ -361,6 +379,7 @@ func TestLevelWithAThreadWatchIsRefused(t *testing.T) {
 }
 
 func TestAFilteredReadNeverCountsANoticeEvenWithAfterAlone(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	m0 := e.send(SendInput{Agent: alice, Text: "first", To: []string{bob}})
@@ -388,6 +407,7 @@ func TestAFilteredReadNeverCountsANoticeEvenWithAfterAlone(t *testing.T) {
 }
 
 func TestAThreadOfMoreRepliesThanOneLookReadsStillSeparatesItsMailFromOthers(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
 	root := e.send(SendInput{Agent: bob, Text: "start"})
@@ -405,6 +425,7 @@ func TestAThreadOfMoreRepliesThanOneLookReadsStillSeparatesItsMailFromOthers(t *
 }
 
 func TestFromWithAMachineUsesTheRulesOfTo(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
 	m := e.send(SendInput{Agent: alice, Text: "hi", To: []string{bob}})
@@ -419,6 +440,7 @@ func TestFromWithAMachineUsesTheRulesOfTo(t *testing.T) {
 }
 
 func TestAnAgentListeningWithoutAnyReportIsOnTheBoardWithStateUnknown(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	bob := e.agent("bob")
 	e.armOpts(bob, InboxOpts{})

@@ -9,6 +9,7 @@ import (
 )
 
 func TestMembersCatchUpAndExchangeMailWithAllAdminsOffline(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("starts daemons")
 	}

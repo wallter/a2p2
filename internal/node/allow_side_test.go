@@ -165,13 +165,13 @@ func (a *allowSide) allowedJoin(token string) (JoinOutcome, error) {
 	return a.s.AllowedJoin(context.Background(), "codex-b", token, time.Minute)
 }
 
-func hook(t *testing.T, at string, fn func() error) {
+func hook(t *testing.T, machine *Machine, at string, fn func() error) {
 	t.Helper()
-	testHook = func(p string) error {
+	machine.testHook = func(p string) error {
 		if p == at {
 			return fn()
 		}
 		return nil
 	}
-	t.Cleanup(func() { testHook = nil })
+	t.Cleanup(func() { machine.testHook = nil })
 }

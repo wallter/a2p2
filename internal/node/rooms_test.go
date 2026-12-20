@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"sync/atomic"
@@ -41,7 +40,7 @@ func newLNodeAs(t *testing.T, name, keyName string, clock *time.Time) *lnode {
 	seed := sha256.Sum256([]byte("rooms test " + keyName))
 	key := derive(seed[:])
 	n := &lnode{t: t, name: name, key: key, id: key.NodeID(),
-		path: filepath.Join(t.TempDir(), "a2p2.db"), clock: clock}
+		path: fixturePath(t), clock: clock}
 	n.open()
 	t.Cleanup(func() { n.st.Close() })
 	return n
@@ -54,6 +53,7 @@ func (n *lnode) open() {
 		n.t.Fatal(err)
 	}
 	n.st = st
+	old := n.m
 	n.m = NewMachine(st, n.key, MachineOpts{
 		Now: func() time.Time { return *n.clock },
 		Rand: func(b []byte) {
@@ -63,6 +63,9 @@ func (n *lnode) open() {
 			copy(b, s[:])
 		},
 	})
+	if old != nil {
+		n.m.testHook = old.testHook
+	}
 	if n.r, err = OpenRooms(context.Background(), n.m); err != nil {
 		n.t.Fatal(err)
 	}
@@ -280,6 +283,7 @@ func permutations(xs [][]byte, fn func([][]byte)) {
 }
 
 func TestBootstrapFirstThreeMachinesBecomeAdminsWithBothAdminsConfirmingTheThird(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
 	room := a.create("team")
@@ -362,6 +366,7 @@ func TestBootstrapFirstThreeMachinesBecomeAdminsWithBothAdminsConfirmingTheThird
 }
 
 func TestDecliningARequestSignsNothing(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	room := a.create("team")
@@ -384,6 +389,7 @@ func TestDecliningARequestSignsNothing(t *testing.T) {
 }
 
 func TestRemovalOfAMemberByOneAdminKeepsItsRecordsMarked(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, c := newLNode(t, "a", clock), newLNode(t, "c", clock)
 	room := a.create("team")
@@ -438,6 +444,7 @@ func signFork(t *testing.T, n *lnode, room, id, target string) []byte {
 }
 
 func TestForkInTwoAdminRoomIsSettledByTheOtherAdminsRemoval(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	d, e := newLNode(t, "d", clock), newLNode(t, "e", clock)
@@ -487,6 +494,7 @@ func TestForkInTwoAdminRoomIsSettledByTheOtherAdminsRemoval(t *testing.T) {
 }
 
 func TestRestartReplaysTheLogToTheSameStateAndDecidesLaterEntriesTheSame(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	ctl := newLNodeAs(t, "ctl", "b", clock)
@@ -551,6 +559,7 @@ func TestRestartReplaysTheLogToTheSameStateAndDecidesLaterEntriesTheSame(t *test
 }
 
 func TestRequestConfirmedAfterTheStateChangedUnderneathItIsRefusedWithAReason(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
 	room := a.create("team")
@@ -592,6 +601,7 @@ func TestRequestConfirmedAfterTheStateChangedUnderneathItIsRefusedWithAReason(t 
 }
 
 func TestLeaveThenALateResponseIsNotApplied(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	room := a.create("team")
@@ -646,6 +656,7 @@ func TestLeaveThenALateResponseIsNotApplied(t *testing.T) {
 }
 
 func TestIngressRefusesWrongRoomSecondCreateAndBadSignature(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	room := a.create("team")
@@ -679,6 +690,7 @@ func TestIngressRefusesWrongRoomSecondCreateAndBadSignature(t *testing.T) {
 }
 
 func TestRecordsFollowMembership(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b, c, d := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock), newLNode(t, "d", clock)
 	room := a.create("team")

@@ -11,6 +11,7 @@ import (
 )
 
 func TestARoomWhoseLogHoldsForkEvidenceCanBeJoined(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	c, d, e := newLNode(t, "c", clock), newLNode(t, "d", clock), newLNode(t, "e", clock)

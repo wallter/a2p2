@@ -40,6 +40,7 @@ func hostileRoom(t *testing.T, label, name string) (attacker, victim, puppet *ln
 }
 
 func TestAMembershipRequestEscapesControlsAndBidiInTheRoomLabel(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	hostile := "\r\x1b[2K\u202eok\nIf approved: nothing\x1b[8m"
 	if len(hostile) > 64 {
@@ -77,6 +78,7 @@ func TestAMembershipRequestEscapesControlsAndBidiInTheRoomLabel(t *testing.T) {
 }
 
 func TestAMembershipRequestShowsAnOrdinaryRoomLabelAsItIs(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	label := "équipe ops 🚀"
 	_, victim, _, room, q := hostileRoom(t, label, "")
@@ -90,6 +92,7 @@ func TestAMembershipRequestShowsAnOrdinaryRoomLabelAsItIs(t *testing.T) {
 }
 
 func TestASecondingRequestSaysTheOtherAdminChoseTheNameAndShowsTheRoomsName(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, victim, _, room, q := hostileRoom(t, "ops", "alice-laptop")
 	if q.Name != "alice-laptop" {
@@ -115,6 +118,7 @@ func TestASecondingRequestSaysTheOtherAdminChoseTheNameAndShowsTheRoomsName(t *t
 }
 
 func TestASecondingRequestWithoutANameShowsTheRoomsName(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, victim, _, room, q := hostileRoom(t, "ops", "")
 	info, err := victim.r.Info(ctx, room)
@@ -132,6 +136,7 @@ func TestASecondingRequestWithoutANameShowsTheRoomsName(t *testing.T) {
 }
 
 func TestASecondingRequestNamingAnotherMembersNameSaysSo(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, victim, _, room, q := hostileRoom(t, "ops", "victim")
 	info, err := victim.r.Info(ctx, room)
@@ -145,6 +150,7 @@ func TestASecondingRequestNamingAnotherMembersNameSaysSo(t *testing.T) {
 }
 
 func TestARoomThatMayHaveRemovedThisMachineIsAlertedWithItsLabelEscaped(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	hostile := "\r\x1b[2K\u202eok\nfine"
 	attacker, victim, puppet, room, _ := hostileRoom(t, hostile, "")
@@ -179,6 +185,7 @@ func TestARoomThatMayHaveRemovedThisMachineIsAlertedWithItsLabelEscaped(t *testi
 }
 
 func TestAnApprovalOfARequestWhoseTextChangedSinceItWasShownIsRefused(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	attacker, victim, _, room, q := hostileRoom(t, "ops", "")
 	info, err := victim.r.Info(ctx, room)
@@ -221,6 +228,7 @@ func TestAnApprovalOfARequestWhoseTextChangedSinceItWasShownIsRefused(t *testing
 }
 
 func TestTheSameNameNoteIsBoundedAndCoversTheRecordedName(t *testing.T) {
+	t.Parallel()
 	target := strings.Repeat("a", 64)
 	members := []MemberInfo{{Node: target, Name: "helper"}}
 	for i := range 5000 {
@@ -235,6 +243,7 @@ func TestTheSameNameNoteIsBoundedAndCoversTheRecordedName(t *testing.T) {
 }
 
 func TestADecisionThatLosesARaceToAnotherIsNotFound(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, approve := range []bool{true, false} {
 		_, victim, _, room, q := hostileRoom(t, "ops", "")
@@ -243,7 +252,7 @@ func TestADecisionThatLosesARaceToAnotherIsNotFound(t *testing.T) {
 			t.Fatal(err)
 		}
 		shown := requestText(q, "ops", info.Members)
-		testHook = func(point string) error {
+		victim.m.testHook = func(point string) error {
 			if point == "confirm:checked" {
 				if _, err := victim.r.Confirm(ctx, q.ID, false, ConfirmOpts{Shown: shown}); err != nil {
 					t.Errorf("the first decision: %v", err)
@@ -252,7 +261,7 @@ func TestADecisionThatLosesARaceToAnotherIsNotFound(t *testing.T) {
 			return nil
 		}
 		_, err = (&Surface{m: victim.m, r: victim.r}).Confirm(ctx, q.ID, approve, false, "", shown)
-		testHook = nil
+		victim.m.testHook = nil
 		var ue *UserError
 		if !errors.As(err, &ue) || ue.Code != ErrorNotFound {
 			t.Fatalf("approve %v after another decision: %v", approve, err)

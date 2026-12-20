@@ -23,6 +23,7 @@ func askFirst(t *testing.T, c *localapi.Client, room string) {
 }
 
 func TestASendWithFilesGoesOutAtOnceAndAnswersWithItsMessage(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connectAll(t, c, "bob")
 	agentID(t, b)
@@ -45,6 +46,7 @@ func TestASendWithFilesGoesOutAtOnceAndAnswersWithItsMessage(t *testing.T) {
 }
 
 func TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connectAll(t, c, "bob")
 	agentID(t, b)
@@ -144,6 +146,7 @@ func TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes(t *testing.
 }
 
 func TestSendWithFilesNotesUnregisteredAddressee(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
 	agentID(t, a)
@@ -169,6 +172,7 @@ func TestSendWithFilesNotesUnregisteredAddressee(t *testing.T) {
 }
 
 func TestFileDecisionsCountUntilTheSenderConfirms(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
 	agent := agentID(t, a)
@@ -236,6 +240,7 @@ func TestFileDecisionsCountUntilTheSenderConfirms(t *testing.T) {
 }
 
 func TestFetchDisplaysMachineIDsWithoutStatus(t *testing.T) {
+	t.Parallel()
 	key := strings.Repeat("ab", 32)
 	for _, tc := range []struct {
 		name   string
@@ -269,6 +274,7 @@ func TestFetchDisplaysMachineIDsWithoutStatus(t *testing.T) {
 }
 
 func TestFileHandoffReopensInTheBriefsRoomWithoutReportingHandled(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	createRoom(t, c, "team")
 	lead, worker := connect(t, c, "lead"), connect(t, c, "worker")
@@ -319,6 +325,7 @@ func TestFileHandoffReopensInTheBriefsRoomWithoutReportingHandled(t *testing.T) 
 }
 
 func TestFetchAdviceForMissingCopies(t *testing.T) {
+	t.Parallel()
 	for state, want := range map[string]string{
 		node.FetchComing:      "Waiting for a copy",
 		node.FetchPartial:     "Only part",

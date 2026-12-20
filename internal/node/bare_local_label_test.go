@@ -10,6 +10,7 @@ import (
 )
 
 func TestABareLabelInTheLocalRoomMeansThisMachinesAgentNotYetRegistered(t *testing.T) {
+	t.Parallel()
 	p := surfacetest.NewPair(t)
 	ctx := t.Context()
 	me, err := p.Far.S.Register(ctx, "test", "me", "/w/me")
@@ -26,6 +27,7 @@ func TestABareLabelInTheLocalRoomMeansThisMachinesAgentNotYetRegistered(t *testi
 }
 
 func TestTheSameLocalAgentWrittenBothWaysCountsOnce(t *testing.T) {
+	t.Parallel()
 	p := surfacetest.NewPair(t)
 	ctx := t.Context()
 	me, err := p.Far.S.Register(ctx, "test", "me", "/w/me")
@@ -39,6 +41,7 @@ func TestTheSameLocalAgentWrittenBothWaysCountsOnce(t *testing.T) {
 }
 
 func TestASharedRoomWithOnlyThisMachineStillRefusesAnUnknownBareLabel(t *testing.T) {
+	t.Parallel()
 	p := surfacetest.NewPair(t)
 	ctx := t.Context()
 	me, err := p.Far.S.Register(ctx, "test", "me", "/w/me")
@@ -56,6 +59,7 @@ func TestASharedRoomWithOnlyThisMachineStillRefusesAnUnknownBareLabel(t *testing
 }
 
 func TestLabelsThatRegisterUnderAnotherFormKeepTheirResolutionInTheLocalRoom(t *testing.T) {
+	t.Parallel()
 	p := surfacetest.NewPair(t)
 	ctx := t.Context()
 	me, err := p.Far.S.Register(ctx, "test", "me", "/w/me")

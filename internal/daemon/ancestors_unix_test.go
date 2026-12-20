@@ -11,6 +11,7 @@ import (
 )
 
 func TestAHomeUnderADirectoryOthersCanChangeIsRefused(t *testing.T) {
+	t.Parallel()
 	if os.Getuid() == 0 {
 		t.Skip("as root every directory is root's")
 	}
@@ -34,6 +35,7 @@ func TestAHomeUnderADirectoryOthersCanChangeIsRefused(t *testing.T) {
 }
 
 func TestAHomeUnderAStickyOrOwnGroupDirectoryWorks(t *testing.T) {
+	t.Parallel()
 	if os.Getuid() == 0 {
 		t.Skip("as root every directory is root's")
 	}
@@ -177,6 +179,7 @@ func reachableTemp(t *testing.T) string {
 }
 
 func TestALoopOfLinksAboveTheHomeIsRefused(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	if err := os.Symlink(filepath.Join(base, "y"), filepath.Join(base, "x")); err != nil {
 		t.Fatal(err)

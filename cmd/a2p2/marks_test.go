@@ -9,6 +9,7 @@ import (
 )
 
 func TestTheCLIMarksAnotherMachinesPersonThisMachineAndEdits(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name string
 		e    localapi.Entry

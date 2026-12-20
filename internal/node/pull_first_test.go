@@ -8,6 +8,7 @@ import (
 )
 
 func TestFirstContactComparesHeadsBeforeSendingTheLog(t *testing.T) {
+	t.Parallel()
 	opts := PullOpts{headsFirst: true, Offer: true, WaitMS: MaxWaitMS}
 	t.Run("equal", func(t *testing.T) {
 		a, b, net, room := pairWithHistory(t)

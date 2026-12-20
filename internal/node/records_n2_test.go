@@ -39,6 +39,7 @@ func viewEntry(t *testing.T, what string, es []Entry, id string) Entry {
 }
 
 func TestAnExpiredReplacementKeepsTheMessageMarkedEditedAndNeverShowsItsFirstText(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	q := r.send("alice", Draft{To: r.to("bob", "carol"), Text: "deploy A"})
@@ -71,6 +72,7 @@ func TestAnExpiredReplacementKeepsTheMessageMarkedEditedAndNeverShowsItsFirstTex
 }
 
 func TestALiveReplacementAfterAnExpiredOneIsShownAndAnExpiredMessageNeverReplacedIsNotMarked(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	q := r.send("alice", Draft{To: r.to("bob"), Text: "deploy A"})
@@ -104,6 +106,7 @@ func TestALiveReplacementAfterAnExpiredOneIsShownAndAnExpiredMessageNeverReplace
 }
 
 func TestAReplyWithoutAVersionToTextReplacedSinceTheReadIsRefused(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	q := r.send("alice", Draft{To: r.to("bob"), Text: "May I delete the staging database?"})
@@ -128,6 +131,7 @@ func TestAReplyWithoutAVersionToTextReplacedSinceTheReadIsRefused(t *testing.T) 
 }
 
 func TestAReplyWithoutAVersionGoesThroughOnceTheNewTextIsShownOrWhenNothingWasShown(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	q := r.send("alice", Draft{To: r.to("bob", "dave"), Text: "v0"})

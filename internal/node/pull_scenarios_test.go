@@ -55,6 +55,7 @@ func pullOp(m, s delivery.MachineID, flags int) op {
 }
 
 func TestReaderAwayThirtyOneDaysGetsExpiredNoticesThroughRelayThenContinues(t *testing.T) {
+	t.Parallel()
 	author, relay, net, room := pairWithHistory(t)
 	reader := newPNode(t, net, "c", newLNode(t, "c", author.clock))
 	author.change(room, Change{Kind: core.EntryAdd, Target: reader.id, Name: "reader", History: true})
@@ -109,6 +110,7 @@ func TestReaderAwayThirtyOneDaysGetsExpiredNoticesThroughRelayThenContinues(t *t
 }
 
 func TestRemovedMachinesRecordPulledFromThirdMachineIsAcceptedAndMarked(t *testing.T) {
+	t.Parallel()
 	a, relay, net, room := pairWithHistory(t)
 	c := newPNode(t, net, "c", newLNode(t, "c", a.clock))
 	a.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "c", History: true})
@@ -131,6 +133,7 @@ func TestRemovedMachinesRecordPulledFromThirdMachineIsAcceptedAndMarked(t *testi
 }
 
 func TestRelayCarriesAMessageAndItsHandledReportBetweenAnAuthorAndAReaderNeverAwakeTogether(t *testing.T) {
+	t.Parallel()
 	h := runPull(t, threeFounders(), nil,
 		sleep("Q"),
 		op{kind: opSend, machine: "P", agent: "pat", ask: true},
@@ -158,6 +161,7 @@ func TestRelayCarriesAMessageAndItsHandledReportBetweenAnAuthorAndAReaderNeverAw
 }
 
 func TestTwoMachinesNeverAwakeTogetherExchangeMessagesThroughOffersToARelay(t *testing.T) {
+	t.Parallel()
 	h := runPull(t, threeFounders(), nil,
 		sleep("Q"),
 		op{kind: opSend, machine: "P", agent: "pat"},
@@ -179,6 +183,7 @@ func TestTwoMachinesNeverAwakeTogetherExchangeMessagesThroughOffersToARelay(t *t
 }
 
 func TestSwitchingSourcesPastAHoleFillsTheStream(t *testing.T) {
+	t.Parallel()
 	sendM := op{kind: opSend, machine: "M", agent: "alice"}
 	h := runPull(t, threeFounders(), nil,
 		sendM, sendM, sendM,
@@ -203,6 +208,7 @@ func TestSwitchingSourcesPastAHoleFillsTheStream(t *testing.T) {
 }
 
 func TestAMachineThatOnlyOpensRequestsConverges(t *testing.T) {
+	t.Parallel()
 	h := newPullHarness(t, threeFounders(), nil)
 	t.Cleanup(func() { h.close() })
 	h.px.noInbound["Q"] = true
@@ -231,6 +237,7 @@ func TestAMachineThatOnlyOpensRequestsConverges(t *testing.T) {
 }
 
 func TestARemovedMachineIsRefused(t *testing.T) {
+	t.Parallel()
 	h := runPull(t, threeFounders(), nil,
 		op{kind: opRemove, machine: "P"},
 		op{kind: opSend, machine: "M", agent: "alice"},
@@ -250,6 +257,7 @@ func TestARemovedMachineIsRefused(t *testing.T) {
 }
 
 func TestAHeldResponseIsNotReleasedToAPeerRemovedWhileItWaited(t *testing.T) {
+	t.Parallel()
 	w := delivery.NewWorld()
 	w.AddMachine("A", "alice")
 	w.AddMachine("B", "bob")
@@ -294,6 +302,7 @@ func TestAHeldResponseIsNotReleasedToAPeerRemovedWhileItWaited(t *testing.T) {
 }
 
 func TestANewcomerWithoutHistoryIsNeverGivenEarlierTextIncludingThroughAnOffer(t *testing.T) {
+	t.Parallel()
 	later := map[delivery.MachineID][]string{"N": {"nina"}}
 	h := runPull(t, threeFounders(), later,
 		op{kind: opSend, machine: "M", agent: "alice"},
@@ -335,6 +344,7 @@ func TestANewcomerWithoutHistoryIsNeverGivenEarlierTextIncludingThroughAnOffer(t
 }
 
 func TestARelayThatAltersOrStripsTextIsNotBelieved(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	net := newMemNet()
 	a := newPNode(t, net, "a", newLNode(t, "a", clock))

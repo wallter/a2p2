@@ -31,6 +31,7 @@ func pairWithClocks(t *testing.T) (a, b *pnode, net *memNet, room string, aclock
 }
 
 func TestAFutureRecordLeavesNoSeenAndIsTakenOnceTheClockAllows(t *testing.T) {
+	t.Parallel()
 	a, b, _, room, aclock, bclock := pairWithClocks(t)
 	*aclock = aclock.Add(30 * time.Hour)
 	id := a.send(room, "alice", "from the future")
@@ -51,6 +52,7 @@ func TestAFutureRecordLeavesNoSeenAndIsTakenOnceTheClockAllows(t *testing.T) {
 }
 
 func TestSeenLastsAnHourAndOneGeneration(t *testing.T) {
+	t.Parallel()
 	a, n, _, room := newcomerPair(t)
 	n.mustPull(room, a, PullOpts{})
 	n.mustPull(room, a, PullOpts{})
@@ -69,6 +71,7 @@ func TestSeenLastsAnHourAndOneGeneration(t *testing.T) {
 }
 
 func TestTextThatExpiresBetweenBuildAndReleaseIsNotSent(t *testing.T) {
+	t.Parallel()
 	a, b, net, room := pairWithHistory(t)
 	id := a.send(room, "alice", "nearly thirty days old")
 	*a.clock = a.clock.Add(store.Retention - time.Minute)
@@ -120,6 +123,7 @@ func epochAuthors(t *testing.T, a *pnode, room string, counts ...int) [][]string
 }
 
 func TestServerDetailThatDoesNotFitIsAskedAgainAndTooLargeIsSkipped(t *testing.T) {
+	t.Parallel()
 	a, b, net, room := pairWithHistory(t)
 	counts := []int{700}
 	for i := 0; i < 16; i++ {
@@ -132,10 +136,10 @@ func TestServerDetailThatDoesNotFitIsAskedAgainAndTooLargeIsSkipped(t *testing.T
 		ids = append(ids, xs...)
 	}
 	b.pull(room, a.lnode)
-	defer func(v int) { maxResponseBytes = v }(maxResponseBytes)
-	maxResponseBytes = 24 << 10
-	defer func(v int) { pullMaxRequests = v }(pullMaxRequests)
-	pullMaxRequests = 1000
+	maxResponseBytes := 24 << 10
+	a.x.maxResponseBytes = maxResponseBytes
+	b.x.maxResponseBytes = maxResponseBytes
+	b.x.maxRequests = 1000
 	l := capture(net)
 	st, err := b.pullFrom(room, a, PullOpts{})
 	if err != nil {
@@ -166,6 +170,7 @@ func TestServerDetailThatDoesNotFitIsAskedAgainAndTooLargeIsSkipped(t *testing.T
 }
 
 func TestAfterARotatedStartACutDetailAnswerAsksAgainForExactlyTheAuthorsLeftOut(t *testing.T) {
+	t.Parallel()
 	a, b, net, room := pairWithHistory(t)
 	counts := make([]int, 16)
 	for i := range counts {
@@ -180,10 +185,10 @@ func TestAfterARotatedStartACutDetailAnswerAsksAgainForExactlyTheAuthorsLeftOut(
 	slices.Sort(authors)
 	b.x.budget = newPullBudget(1e6, 1e6)
 	b.pull(room, a.lnode)
-	defer func(v int) { maxResponseBytes = v }(maxResponseBytes)
-	maxResponseBytes = 15 << 10
-	defer func(v int) { pullMaxRequests = v }(pullMaxRequests)
-	pullMaxRequests = 1000
+	maxResponseBytes := 15 << 10
+	a.x.maxResponseBytes = maxResponseBytes
+	b.x.maxResponseBytes = maxResponseBytes
+	b.x.maxRequests = 1000
 	b.x.setResume(room, a.id, authors[15])
 	l := capture(net)
 	st, err := b.pullFrom(room, a, PullOpts{})
@@ -231,6 +236,7 @@ func TestAfterARotatedStartACutDetailAnswerAsksAgainForExactlyTheAuthorsLeftOut(
 }
 
 func TestABlockedStreamDoesNotHoldBackTheSameAuthorsOtherStream(t *testing.T) {
+	t.Parallel()
 	a, b, _, room, aclock, _ := pairWithClocks(t)
 	seed := sha256.Sum256([]byte("fix3 two streams"))
 	k := derive(seed[:])
@@ -327,6 +333,7 @@ func TestEvidenceAPeerCannotListGoesOnceAndIsNotProgress(t *testing.T) {
 }
 
 func TestARefusedOfferIsNotProgress(t *testing.T) {
+	t.Parallel()
 	a, b, _, room, _, bclock := pairWithClocks(t)
 	b.mustPull(room, a, PullOpts{})
 	*bclock = bclock.Add(30 * time.Hour)
@@ -341,6 +348,7 @@ func TestARefusedOfferIsNotProgress(t *testing.T) {
 }
 
 func TestDuplicateLogEntriesAreNotProgress(t *testing.T) {
+	t.Parallel()
 	a, b, _, room := pairWithHistory(t)
 	b.mustPull(room, a, PullOpts{})
 	forgetLog(t, b, room, a.id)
@@ -360,6 +368,7 @@ func forgetLog(t *testing.T, n *pnode, room, peer string) {
 }
 
 func TestARoundThatFirstLearnsUsableDetailIsFollowedByOneOffer(t *testing.T) {
+	t.Parallel()
 	a, b, _, room := pairWithHistory(t)
 	b.mustPull(room, a, PullOpts{})
 	a.mustPull(room, b, PullOpts{})
@@ -442,6 +451,7 @@ func observedOf(t *testing.T, n *pnode, room, peer string) (*store.PeerLog, []st
 }
 
 func TestAPageRecordOfAnAuthorNotAskedIsRefusedBeforeAnythingIsApplied(t *testing.T) {
+	t.Parallel()
 	a, b, net, room := pairWithHistory(t)
 	b.send(room, "bob", "b's own")
 	b.mustPull(room, a, PullOpts{})
@@ -478,6 +488,7 @@ func TestAPageRecordOfAnAuthorNotAskedIsRefusedBeforeAnythingIsApplied(t *testin
 }
 
 func TestARecordThatIsNotNextIsNotStored(t *testing.T) {
+	t.Parallel()
 	a, b, net, room := pairWithHistory(t)
 	a.send(room, "alice", "one")
 	two := a.send(room, "alice", "two")
@@ -504,6 +515,7 @@ func TestARecordThatIsNotNextIsNotStored(t *testing.T) {
 }
 
 func TestAKnownPositionIsLoweredByTheSamePeersLaterReport(t *testing.T) {
+	t.Parallel()
 	a, b, _, room := pairWithHistory(t)
 	b.send(room, "bob", "one")
 	a.mustPull(room, b, PullOpts{})
@@ -548,6 +560,7 @@ func TestAKnownPositionIsLoweredByTheSamePeersLaterReport(t *testing.T) {
 }
 
 func TestAnOldHeaderBeforeTheFrontierReadsAsBeforeYouJoined(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a := newLNode(t, "a", clock)
 	room := a.create("team")
@@ -578,6 +591,7 @@ func TestAnOldHeaderBeforeTheFrontierReadsAsBeforeYouJoined(t *testing.T) {
 }
 
 func TestAnAuthorAdmittedByTheOpeningAnswerIsAskedInTheSameRound(t *testing.T) {
+	t.Parallel()
 	a, b, _, room := pairWithHistory(t)
 	b.mustPull(room, a, PullOpts{})
 	c := newLNode(t, "c", a.clock)

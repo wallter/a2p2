@@ -27,7 +27,7 @@ func (s *JoinServer) accept(ctx context.Context, h string, key *core.PublicKey, 
 	r, from := s.r, key.NodeID()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if err := hookAt("join:accept"); err != nil {
+	if err := s.r.m.hookAt("join:accept"); err != nil {
 		return JoinReply{}, err
 	}
 	st := r.m.st

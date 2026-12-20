@@ -27,6 +27,7 @@ func TestInboxSaysHowManyMoreAreUnreadWhenItsLimitLeftSomeOut(t *testing.T) {
 }
 
 func TestHistoryHintEscapesRoomAndShowsPlaceholderWhenAbsent(t *testing.T) {
+	t.Parallel()
 	if got := historyCommand("team\a\n\x1b"); got != `a2p2 history --room team\u{7}\u{a}\u{1b}` {
 		t.Errorf("room hint: %q", got)
 	}

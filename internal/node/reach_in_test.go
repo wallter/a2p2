@@ -13,6 +13,7 @@ import (
 )
 
 func TestAMemberThatConnectedInRecentlyMakesReachYesUntilTheWindowPassesOrItIsRemoved(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 	var mu sync.Mutex
 	members := []string{"m1"}
@@ -45,6 +46,7 @@ func TestAMemberThatConnectedInRecentlyMakesReachYesUntilTheWindowPassesOrItIsRe
 }
 
 func TestNetCheckCountsAMemberThatConnectsInAndBlamesTheNetworkOnlyWhenAKnownAddressFailed(t *testing.T) {
+	t.Parallel()
 	ci := &ConnectIn{Node: "m1", AgoS: 12}
 	nc := NetCheck{State: NetworkOn, Listening: true, Listen: "127.0.0.1:17423",
 		Members: []MemberCheck{{RoomLabel: "demo", Node: "m1", ConnectsIn: ci}},
@@ -63,6 +65,7 @@ func TestNetCheckCountsAMemberThatConnectsInAndBlamesTheNetworkOnlyWhenAKnownAdd
 }
 
 func TestStatusAndNetCheckShowTheSameConnectedInState(t *testing.T) {
+	t.Parallel()
 	clock := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 	a := newLNode(t, "a", &clock)
 	r := NewReacher(&fakeDialBack{}, ReachOpts{Members: func() []string { return []string{"m1"} },
@@ -83,6 +86,7 @@ func TestStatusAndNetCheckShowTheSameConnectedInState(t *testing.T) {
 }
 
 func TestInboundHistoryStaysBoundedWhenTheClockStallsOrStepsBack(t *testing.T) {
+	t.Parallel()
 	now := time.Unix(100, 0)
 	r := NewReacher(&fakeDialBack{}, ReachOpts{Now: func() time.Time { return now }})
 	for i := range maxInbound {

@@ -84,6 +84,7 @@ func record(t *testing.T, real string) (*localapi.Client, *recorder) {
 }
 
 func TestEveryToolMakesOnlyAgentCalls(t *testing.T) {
+	t.Parallel()
 	_, home := startDaemonHome(t)
 	c, rec := record(t, daemon.SockPath(home))
 	a := connect(t, c, "alice")
@@ -156,6 +157,7 @@ func TestEveryToolMakesOnlyAgentCalls(t *testing.T) {
 }
 
 func TestWhoamiAndInboxSkipMachineStatus(t *testing.T) {
+	t.Parallel()
 	_, home := startDaemonHome(t)
 	c, rec := record(t, daemon.SockPath(home))
 	a := connectStarted(t, c, "reader", "")
@@ -170,6 +172,7 @@ func TestWhoamiAndInboxSkipMachineStatus(t *testing.T) {
 }
 
 func TestWhoamiTracksTheDisplayedMailboxID(t *testing.T) {
+	t.Parallel()
 	_, home := startDaemonHome(t)
 	var shared atomic.Bool
 	pc := proxy(t, daemon.SockPath(home), func(_ string, b []byte) []byte { return b },
@@ -201,6 +204,7 @@ func TestWhoamiTracksTheDisplayedMailboxID(t *testing.T) {
 }
 
 func TestWhoamiOnAnOlderDaemonRefusesToRestart(t *testing.T) {
+	t.Parallel()
 	_, home := startDaemonHome(t)
 	pc := proxy(t, daemon.SockPath(home), func(path string, body []byte) []byte {
 		if path == "/v2/status" || path == "/v2/level" || path == "/v2/unread" {
@@ -219,6 +223,7 @@ func TestWhoamiOnAnOlderDaemonRefusesToRestart(t *testing.T) {
 }
 
 func TestQuietInboxSkipsStatusAndKeepsConfirmation(t *testing.T) {
+	t.Parallel()
 	direct, home := startDaemonHome(t)
 	setLevelAll(t, direct, "test", "reader")
 	c, rec := record(t, daemon.SockPath(home))
@@ -280,6 +285,7 @@ func TestQuietInboxSkipsStatusAndKeepsConfirmation(t *testing.T) {
 }
 
 func TestImmediateConfirmationReturnsNextPageInOneCall(t *testing.T) {
+	t.Parallel()
 	direct, home := startDaemonHome(t)
 	setLevelAll(t, direct, "test", "reader")
 	c, rec := record(t, daemon.SockPath(home))
@@ -313,6 +319,7 @@ func TestImmediateConfirmationReturnsNextPageInOneCall(t *testing.T) {
 }
 
 func TestNextPageFallbackAndRetry(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"legacy", "lost reply"} {
 		t.Run(mode, func(t *testing.T) {
 			direct, home := startDaemonHome(t)
@@ -359,6 +366,7 @@ func TestNextPageFallbackAndRetry(t *testing.T) {
 }
 
 func TestWhoamiReportsOnlyKnownVersionDifferences(t *testing.T) {
+	t.Parallel()
 	real, home := startDaemonHome(t)
 	unknown := newShim(real, "test", "unknown", "/work/unknown")
 	if body, err := unknown.whoami(t.Context(), whoamiIn{}); err != nil || strings.Contains(body, `"different_versions"`) {
@@ -409,6 +417,7 @@ func TestWhoamiReportsOnlyKnownVersionDifferences(t *testing.T) {
 }
 
 func TestWorkerRegistersOnceBeforeReading(t *testing.T) {
+	t.Parallel()
 	_, home := startDaemonHome(t)
 	c, rec := record(t, daemon.SockPath(home))
 	w := connectStarted(t, c, "worker", "lead")
@@ -428,6 +437,7 @@ func TestWorkerRegistersOnceBeforeReading(t *testing.T) {
 }
 
 func TestStartupRegistrationRecovery(t *testing.T) {
+	t.Parallel()
 	_, home := startDaemonHome(t)
 	for _, route := range []string{"register", "identity"} {
 		t.Run(route, func(t *testing.T) {
@@ -460,6 +470,7 @@ func TestStartupRegistrationRecovery(t *testing.T) {
 }
 
 func TestWorkerReusesOnlyCompleteReadinessIDs(t *testing.T) {
+	t.Parallel()
 	direct, home := startDaemonHome(t)
 	ready, err := direct.BriefStatus(t.Context())
 	if err != nil {
@@ -503,6 +514,7 @@ func TestWorkerReusesOnlyCompleteReadinessIDs(t *testing.T) {
 }
 
 func TestOversizedNextPageKeepsPreviousConfirmation(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	reader := connectAll(t, c, "reader")
 	agentID(t, reader)
@@ -540,6 +552,7 @@ func TestOversizedNextPageKeepsPreviousConfirmation(t *testing.T) {
 }
 
 func TestInboxReportsConfirmationBeforeARefusedRead(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	reader := connectAll(t, c, "reader")
 	agentID(t, reader)
@@ -571,6 +584,7 @@ func TestInboxReportsConfirmationBeforeARefusedRead(t *testing.T) {
 }
 
 func TestMalformedInboxSelectorsPreservePageAndLevel(t *testing.T) {
+	t.Parallel()
 	direct, home := startDaemonHome(t)
 	setLevelAll(t, direct, "test", "reader")
 	c, rec := record(t, daemon.SockPath(home))
@@ -624,6 +638,7 @@ func TestMalformedInboxSelectorsPreservePageAndLevel(t *testing.T) {
 }
 
 func TestBlankDestinationsCannotPostOrReply(t *testing.T) {
+	t.Parallel()
 	_, home := startDaemonHome(t)
 	c, rec := record(t, daemon.SockPath(home))
 	a := connect(t, c, "alice")

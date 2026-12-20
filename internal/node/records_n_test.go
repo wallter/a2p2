@@ -22,6 +22,7 @@ func editedOf(t *testing.T, what string, es []Entry, id string) bool {
 }
 
 func TestThreadBranchAndHistoryMarkAMessageReplacedAfterItsReply(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -49,6 +50,7 @@ func TestThreadBranchAndHistoryMarkAMessageReplacedAfterItsReply(t *testing.T) {
 }
 
 func TestAReplaceReturnsTheIdTheMessageKeepsReadersSee(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	alice := e.agent("alice")
@@ -87,6 +89,7 @@ func TestAReplaceReturnsTheIdTheMessageKeepsReadersSee(t *testing.T) {
 }
 
 func TestAMessageNeverReplacedIsNotMarkedEditedAndOneShownFreshAfterAReplacementIs(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	plain := r.send("alice", Draft{To: r.to("bob"), Text: "plain"})
 	changed := r.send("alice", Draft{To: r.to("bob"), Text: "v0"})
@@ -105,6 +108,7 @@ func TestAMessageNeverReplacedIsNotMarkedEditedAndOneShownFreshAfterAReplacement
 }
 
 func TestAHandledReportOrReplyToAVersionReplacedSinceTheReadIsRefused(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	q := r.send("alice", Draft{To: r.to("bob"), Text: "May I delete the staging database?"})
@@ -133,6 +137,7 @@ func TestAHandledReportOrReplyToAVersionReplacedSinceTheReadIsRefused(t *testing
 }
 
 func TestAHandledReportOrReplyAfterTheNewTextIsShownGoesThrough(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	q := r.send("alice", Draft{To: r.to("bob"), Text: "v0"})
@@ -161,6 +166,7 @@ func TestAHandledReportOrReplyAfterTheNewTextIsShownGoesThrough(t *testing.T) {
 }
 
 func TestReceiptsOfAReadAreKeptOnlyForTheGenerationItSaw(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	r.send("alice", Draft{To: r.to("bob"), Text: "hi"})
@@ -186,6 +192,7 @@ func TestReceiptsOfAReadAreKeptOnlyForTheGenerationItSaw(t *testing.T) {
 }
 
 func TestAHandledReportOrReplyWaitsForAReplacementWhoseTextIsMissingUntilItIsRepairedAndShown(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	q := r.send("alice", Draft{To: r.to("bob"), Text: "May I read the logs?"})
@@ -232,6 +239,7 @@ func TestAHandledReportOrReplyWaitsForAReplacementWhoseTextIsMissingUntilItIsRep
 }
 
 func TestAHandledReportOfAnExpiredMessageNeedsItsLiveReplacementShown(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	ctx := context.Background()
 	q := r.send("alice", Draft{To: r.to("bob"), Text: "v0"})

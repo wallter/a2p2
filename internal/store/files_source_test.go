@@ -14,6 +14,7 @@ import (
 )
 
 func TestAWindowsPathOfAnyFormButADriveAndPlainNamesIsRefusedByNameBeforeAnyIO(t *testing.T) {
+	t.Parallel()
 	for p, want := range map[string]bool{
 		`\??\UNC\evil.example\s\report.txt`: true, `\??\C:\a.txt`: true, `\\server\share\a.txt`: true,
 		`\\?\C:\a.txt`: true, `\\.\PhysicalDrive0`: true, `//server/share/a.txt`: true, `\/server\a`: true,
@@ -31,6 +32,7 @@ func TestAWindowsPathOfAnyFormButADriveAndPlainNamesIsRefusedByNameBeforeAnyIO(t
 }
 
 func TestOneAuthorsUnansweredWantsReserveAtMostAQuarterOfTheRoomBudget(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	s.SetFileBudgets(400, 4000)
@@ -58,6 +60,7 @@ func TestOneAuthorsUnansweredWantsReserveAtMostAQuarterOfTheRoomBudget(t *testin
 }
 
 func TestWantsAnOlderBinaryReservedOverTheAuthorsShareStillLoadAndLapse(t *testing.T) {
+	t.Parallel()
 	s, path := openTest(t)
 	ctx := context.Background()
 	author := strings.Repeat("a", 64)
@@ -92,6 +95,7 @@ func TestWantsAnOlderBinaryReservedOverTheAuthorsShareStillLoadAndLapse(t *testi
 }
 
 func TestAnAuthorsUnfinishedUploadsStillCountTheirWholeSizeInItsShare(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	s.SetFileBudgets(4000, 40000)
@@ -159,6 +163,7 @@ func TestAnAuthorsUnfinishedUploadsStillCountTheirWholeSizeInItsShare(t *testing
 }
 
 func TestAFileOnADriveLetterMappedToAShareIsStagedAsALocalFile(t *testing.T) {
+	t.Parallel()
 	mapped := func(root string) bool { return root == `Z:\` }
 	for _, c := range []struct {
 		resolved, shown string
@@ -179,6 +184,7 @@ func TestAFileOnADriveLetterMappedToAShareIsStagedAsALocalFile(t *testing.T) {
 }
 
 func TestAStagedFileFromTheHomeIsKnownByItsPathOrItsKeyBytes(t *testing.T) {
+	t.Parallel()
 	s, dbPath := openTest(t)
 	home := filepath.Dir(dbPath)
 	if err := os.WriteFile(filepath.Join(home, "local.key"), []byte("local key bytes"), 0o600); err != nil {

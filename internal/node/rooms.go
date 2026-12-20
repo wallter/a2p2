@@ -44,11 +44,9 @@ type EntryResult struct {
 	Reason      string
 }
 
-var testHook func(point string) error
-
-func hookAt(point string) error {
-	if testHook != nil {
-		return testHook(point)
+func (m *Machine) hookAt(point string) error {
+	if m.testHook != nil {
+		return m.testHook(point)
 	}
 	return nil
 }

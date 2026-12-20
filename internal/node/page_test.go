@@ -15,6 +15,7 @@ import (
 )
 
 func TestFitPageTakesTheLongestPrefixThatFitsAndNeverSkipsTheFirst(t *testing.T) {
+	t.Parallel()
 	r := rand.New(rand.NewPCG(70, 3))
 	for i := 0; i < 5000; i++ {
 		count := r.IntN(40)
@@ -57,6 +58,7 @@ func pageSize(v InboxView) int {
 }
 
 func TestAPageCutByItsBudgetKeepsNoReceiptOfTheRest(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
@@ -119,6 +121,7 @@ func refusedFor(t *testing.T, err error) string {
 }
 
 func TestAReadThatSetsALevelAndIsRefusedForItsBudgetChangesNothing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -191,6 +194,7 @@ func escapedSize(v InboxView) int {
 }
 
 func TestAnOldestEntryLargerThanAnyBudgetIsCutBetweenCharacters(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -236,6 +240,7 @@ func TestAnOldestEntryLargerThanAnyBudgetIsCutBetweenCharacters(t *testing.T) {
 }
 
 func TestMessagesThatExpireBetweenPagesComeAsExpiredInTheNextPages(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	at := time.Now()
@@ -310,6 +315,7 @@ func growingSize(e *surfEnv, extra int) func(InboxView) int {
 }
 
 func TestAWaitThatEndsWithNothingStaysWithinItsBudget(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	alice := e.agent("alice")
@@ -325,6 +331,7 @@ func TestAWaitThatEndsWithNothingStaysWithinItsBudget(t *testing.T) {
 }
 
 func TestAReadThatSetsALevelAndWaitsStaysWithinItsBudget(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	alice := e.agent("alice")
@@ -336,6 +343,7 @@ func TestAReadThatSetsALevelAndWaitsStaysWithinItsBudget(t *testing.T) {
 }
 
 func TestLevelsThatLeaveNoRoomForTheFirstEntrySayToSetTheLevelAlone(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -361,6 +369,7 @@ func TestLevelsThatLeaveNoRoomForTheFirstEntrySayToSetTheLevelAlone(t *testing.T
 }
 
 func TestAnOldestEntryLargerThanTheReadersCeilingIsCutAtIt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -394,6 +403,7 @@ func TestAnOldestEntryLargerThanTheReadersCeilingIsCutAtIt(t *testing.T) {
 }
 
 func TestAnEntryWhoseFieldsPassTheReadersCeilingComesAloneWithoutItsText(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -427,6 +437,7 @@ func TestAnEntryWhoseFieldsPassTheReadersCeilingComesAloneWithoutItsText(t *test
 }
 
 func TestAnEntryArrivingDuringALevelReadsWaitComesWholeWithoutTheLevelList(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	alice, bob := e.agent("alice"), e.agent("bob")
@@ -477,6 +488,7 @@ func TestAnEntryArrivingDuringALevelReadsWaitComesWholeWithoutTheLevelList(t *te
 }
 
 func TestACeilingOutOfRangeIsRefusedAndAnErrorEchoesAShortInput(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 	alice := e.agent("alice")
@@ -531,6 +543,7 @@ func BenchmarkOversizedInboxPage(b *testing.B) {
 }
 
 func TestOversizedPageMeasuresTheFullBodyOnce(t *testing.T) {
+	t.Parallel()
 	for _, text := range []string{strings.Repeat("x", 1024), strings.Repeat("é界🙂a", 103)} {
 
 		const overhead = MinInboxBytes
@@ -566,6 +579,7 @@ func TestOversizedPageMeasuresTheFullBodyOnce(t *testing.T) {
 }
 
 func TestFitPageStopsAtTheLastAvailableEntry(t *testing.T) {
+	t.Parallel()
 	size := func(n int) int { return 100 + n*n }
 	for count := 0; count <= MaxInboxLimit; count++ {
 		for limit := 0; limit <= count; limit++ {
@@ -593,6 +607,7 @@ func TestFitPageStopsAtTheLastAvailableEntry(t *testing.T) {
 }
 
 func TestFitPageChecksEstimatesAgainstMeasuredSizes(t *testing.T) {
+	t.Parallel()
 
 	const count = 200
 

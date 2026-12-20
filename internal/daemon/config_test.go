@@ -15,6 +15,7 @@ func SaveConfig(home string, c Config) error {
 }
 
 func TestAnUnknownConfigKeyIsWarnedAbout(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	body := `{"name":"a","UI":"127.0.0.1:0","advertise":["192.0.2.1:7423"],"listen":"0.0.0.0:7423","colour":"red"}`
 	if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(body), 0o600); err != nil {
@@ -38,6 +39,7 @@ func TestAnUnknownConfigKeyIsWarnedAbout(t *testing.T) {
 }
 
 func TestRemovedStatusStaleKeyWarnsWithoutFailingStartup(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(`{"status_stale":"90s"}`), 0o600); err != nil {
 		t.Fatal(err)

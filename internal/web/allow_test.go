@@ -23,6 +23,7 @@ func (e *env) allowSetup(t *testing.T, room string) node.AllowanceView {
 }
 
 func TestPageDismissesAPermissionOnlyFromItself(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	r, err := e.s.CreateRoom(e.ctx, "team")
 	if err != nil {

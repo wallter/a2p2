@@ -85,6 +85,7 @@ func BenchmarkUnreadThread(b *testing.B) {
 }
 
 func TestUnreadCountTracksEditsAndConfirmations(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	a, b := e.agent("alice"), e.agent("bob")
 	ctx := t.Context()
@@ -126,6 +127,7 @@ func TestUnreadCountTracksEditsAndConfirmations(t *testing.T) {
 }
 
 func TestParentPreviewBoundaries(t *testing.T) {
+	t.Parallel()
 	full := strings.Repeat("界", parentLineRunes)
 	for input, want := range map[string]string{
 		"\n \t\r\n first\u2003second\nthird": "first second",
@@ -142,6 +144,7 @@ func TestParentPreviewBoundaries(t *testing.T) {
 }
 
 func TestUnreadIncludesWritersBeyondPreviewLimit(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	reader, a, b := e.agent("reader"), e.agent("alice"), e.agent("bob")
 	to := []string{reader}
@@ -172,6 +175,7 @@ func TestUnreadIncludesWritersBeyondPreviewLimit(t *testing.T) {
 }
 
 func TestPeekRoundsFollowUnreadRoomOrder(t *testing.T) {
+	t.Parallel()
 	for _, sizes := range [][]int{{}, {0}, {1, 0, 3, 12, 5}, {20, 20, 20}, {3, 1, 0, 2, 1, 5, 1, 1, 1, 1, 1, 2}} {
 		var p previewLines
 		for room, size := range sizes {
@@ -197,6 +201,7 @@ func TestPeekRoundsFollowUnreadRoomOrder(t *testing.T) {
 }
 
 func TestCaughtUpInboxSkipsStreamHeadsUntilAnEdit(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	reader, writer := e.agent("reader"), e.agent("alice")
 	e.level(reader, "", store.LevelAll)
@@ -207,8 +212,8 @@ func TestCaughtUpInboxSkipsStreamHeadsUntilAnEdit(t *testing.T) {
 	}
 	ctx := t.Context()
 	kept := 0
-	keepHook = func() { kept++ }
-	defer func() { keepHook = nil }()
+	e.s.m.keepHook = func() { kept++ }
+	defer func() { e.s.m.keepHook = nil }()
 	who, err := e.s.Identity(ctx, reader)
 	if err != nil || len(who.Rooms) != 1 || who.Rooms[0].Unread != 0 || who.Rooms[0].Level != store.LevelAll {
 		t.Fatal(who, err)
@@ -220,7 +225,7 @@ func TestCaughtUpInboxSkipsStreamHeadsUntilAnEdit(t *testing.T) {
 	if got := e.inbox(reader); len(got) != 0 || kept != 0 {
 		t.Fatalf("caught up: %d entries, %d records decoded", len(got), kept)
 	}
-	keepHook = nil
+	e.s.m.keepHook = nil
 	e.send(SendInput{Agent: writer, Replaces: msg.ID, Text: "final"})
 	who, err = e.s.Identity(ctx, reader)
 	if err != nil || who.Rooms[0].Unread != 1 {
@@ -232,6 +237,7 @@ func TestCaughtUpInboxSkipsStreamHeadsUntilAnEdit(t *testing.T) {
 }
 
 func TestInboxDefersMetadataUntilNeeded(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	const label = "reader"
 	reader, writer := e.agent(label), e.agent("writer")
@@ -261,6 +267,7 @@ func TestInboxDefersMetadataUntilNeeded(t *testing.T) {
 }
 
 func TestCaughtUpInboxStillReportsGap(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx, room := t.Context(), e.s.LocalRoom()
 	reader := e.agent("reader")

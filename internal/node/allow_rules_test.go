@@ -18,6 +18,7 @@ var (
 )
 
 func TestAllowTermsAPersonMayGive(t *testing.T) {
+	t.Parallel()
 	named := []string{ruleOther}
 	for _, tc := range []struct {
 		name string
@@ -67,6 +68,7 @@ func whyNot(t *testing.T, err error) string {
 }
 
 func TestAllowanceOver(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		edit func(*store.Allowance)
@@ -93,6 +95,7 @@ func TestAllowanceOver(t *testing.T) {
 }
 
 func TestAllowApproveOnlyWhatThePermissionCovers(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		edit func(*store.AllowanceFacts, *roomFacts)
@@ -140,6 +143,7 @@ func TestAllowApproveOnlyWhatThePermissionCovers(t *testing.T) {
 }
 
 func TestAllowInviteAndOpenRules(t *testing.T) {
+	t.Parallel()
 	ok := store.AllowanceFacts{Allowance: ruleAllowance(store.AllowRoom), Now: ruleNow, Invite: store.Invite{Room: "r", Role: RoleMember}}
 	for _, tc := range []struct {
 		name string
@@ -177,6 +181,7 @@ func TestAllowInviteAndOpenRules(t *testing.T) {
 }
 
 func TestAllowNetworkOnceAsShownAndOnlyFromWhatWasShown(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		edit func(*store.AllowanceFacts)
@@ -201,6 +206,7 @@ func TestAllowNetworkOnceAsShownAndOnlyFromWhatWasShown(t *testing.T) {
 }
 
 func TestAllowJoinOnlyFromTheNamedAdmin(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		edit func(*store.AllowanceFacts, *Preview)
@@ -224,6 +230,7 @@ func TestAllowJoinOnlyFromTheNamedAdmin(t *testing.T) {
 }
 
 func TestAllowNetworkTakenBackOnlyWhenUnused(t *testing.T) {
+	t.Parallel()
 	ended := func() store.NetworkTaken {
 		a := ruleAllowance(store.AllowRoom)
 		a.Ended, a.Why, a.NetRequest = ruleNow, store.EndedTime, "d2"

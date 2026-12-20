@@ -5,6 +5,7 @@ package store
 import "testing"
 
 func TestRemoteAndDevicePathsAreRefusedByNameBeforeAnyIO(t *testing.T) {
+	t.Parallel()
 	for p, want := range map[string]bool{
 		`\\server\share\a.txt`: true, `\\?\C:\a.txt`: true, `\\.\PhysicalDrive0`: true, `//server/share/a.txt`: true,
 		`C:\tmp\NUL`: true, `C:\tmp\con.txt`: true, `C:\tmp\COM1 .log`: true,

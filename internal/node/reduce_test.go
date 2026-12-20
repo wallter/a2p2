@@ -88,6 +88,7 @@ func replayPull(t *testing.T, ops []op) (msg string) {
 }
 
 func TestReduceAFailingSchedule(t *testing.T) {
+	t.Parallel()
 	file, match := os.Getenv("A2P2_MODEL_REDUCE"), os.Getenv("A2P2_MODEL_MATCH")
 	if file == "" {
 		t.Skip("set A2P2_MODEL_REDUCE to a file of operations a failure logged")

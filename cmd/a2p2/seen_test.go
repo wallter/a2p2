@@ -108,6 +108,7 @@ func TestSeenAgainstADaemonThatAnswersNoResultsFailsAndSaysToRestart(t *testing.
 }
 
 func TestThePeekHintNamesThePersonOrTheLabelAndLeavesOutWhatCannotBeConfirmed(t *testing.T) {
+	t.Parallel()
 	es := []localapi.Entry{{Key: "k1", Version: "2"}, {Key: "q_abc", Version: "1"}}
 	if got := peekHint(es, "human@abcd1234"); !strings.Contains(got, "a2p2 seen --person k1@2") || strings.Contains(got, "q_abc") {
 		t.Errorf("person: %q", got)
@@ -121,6 +122,7 @@ func TestThePeekHintNamesThePersonOrTheLabelAndLeavesOutWhatCannotBeConfirmed(t 
 }
 
 func TestSeenTakesAtMostAsManyEntriesAsAnInboxPage(t *testing.T) {
+	t.Parallel()
 	args := make([]string, 201)
 	for i := range args {
 		args[i] = "k@1"

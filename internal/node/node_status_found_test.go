@@ -10,6 +10,7 @@ import (
 )
 
 func TestStatusWritersOfCurrentMembersSurviveRemovedMachinesFlood(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	room := a.create("team")

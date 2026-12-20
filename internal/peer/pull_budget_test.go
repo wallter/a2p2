@@ -43,6 +43,7 @@ func counted(p *pm) *refusals {
 }
 
 func TestOverTLSAnHonestPairWritingEvery50MsForAMinuteDrawsNo429(t *testing.T) {
+	t.Parallel()
 	a, b := newPM(t, "alice", true), newPM(t, "bob", true)
 	ca, cb := counted(a), counted(b)
 	room := group(t, a, b)
@@ -72,6 +73,7 @@ func TestOverTLSAnHonestPairWritingEvery50MsForAMinuteDrawsNo429(t *testing.T) {
 }
 
 func TestOverTLSManyRoomsWithOnePeerStartingAndWritingTogetherDrawNo429(t *testing.T) {
+	t.Parallel()
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	cb := counted(b)
 	var rooms []string
@@ -121,6 +123,7 @@ func TestOverTLSManyRoomsWithOnePeerStartingAndWritingTogetherDrawNo429(t *testi
 }
 
 func TestOverTLSEachAddressAPullTriesIsChargedToThePeersBudget(t *testing.T) {
+	t.Parallel()
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	room := group(t, a, b)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")

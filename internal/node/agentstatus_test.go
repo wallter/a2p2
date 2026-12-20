@@ -6,6 +6,7 @@ import (
 )
 
 func TestWaitBoardSurvivesANewSurface(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	b := NewAgentBoard()
 	done := b.openWait("alice", waitScope{kind: waitUnfiltered})

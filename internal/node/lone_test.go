@@ -71,6 +71,7 @@ func describe(ss []sent) string {
 }
 
 func TestALoneMessageCostsAFixedNumberOfRequestsAndNoTokenWait(t *testing.T) {
+	t.Parallel()
 	t.Run("pulled by the outbound-only machine", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			net, a, b, room := outboundPair(t, loneLeg)

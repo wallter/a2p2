@@ -3,6 +3,7 @@ package main
 import "testing"
 
 func TestARefusalsCommandLineCannotCarryShellSyntax(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		words []string
 		want  string

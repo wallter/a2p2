@@ -10,6 +10,7 @@ import (
 )
 
 func TestWhatAModelReadsCarriesTheMarksOfStoredRecords(t *testing.T) {
+	t.Parallel()
 	m := surfacetest.NewMarked(t)
 	cs := connect(t, m.Here.C, "reader")
 	far, here := "human@"+m.Far.ID[:8], "human@"+m.Here.ID[:8]
@@ -70,6 +71,7 @@ func TestWhatAModelReadsCarriesTheMarksOfStoredRecords(t *testing.T) {
 }
 
 func TestPeekCarriesTheEditorAndEditedOfAReplacement(t *testing.T) {
+	t.Parallel()
 	type line struct {
 		ID              string `json:"id"`
 		From            string `json:"from"`

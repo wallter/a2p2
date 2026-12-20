@@ -7,6 +7,7 @@ import (
 )
 
 func TestInboxRoomsAndWaitShareOneSelection(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	ctx := t.Context()
 	team, err := e.s.CreateRoom(ctx, "team")
@@ -80,6 +81,7 @@ func TestInboxRoomsAndWaitShareOneSelection(t *testing.T) {
 }
 
 func TestInboxRoomSelectorsBeforeResolution(t *testing.T) {
+	t.Parallel()
 	names, err := inboxRoomNames([]string{"team", "local", "team"})
 	if err != nil || !slices.Equal(names, []string{"local", "team"}) {
 		t.Fatalf("names %v, error %v", names, err)

@@ -23,6 +23,7 @@ func detailBody(stream string, extra string) string {
 }
 
 func TestPullRequestsAreCheckedAtEveryLevel(t *testing.T) {
+	t.Parallel()
 	good := []string{
 		openingBody(""),
 		openingBody(`,"wait_ms":100,"peers":true`),
@@ -56,6 +57,7 @@ func TestPullRequestsAreCheckedAtEveryLevel(t *testing.T) {
 }
 
 func TestPullResponsesAreCheckedAgainstTheirRequest(t *testing.T) {
+	t.Parallel()
 	q := &PullRequest{V: PullVersion, Room: wRoom, Sum: wSum, Log: PullLog{Heads: []string{wHead}}}
 	asked := *q
 	asked.Peers = true
@@ -79,7 +81,7 @@ func TestPullResponsesAreCheckedAgainstTheirRequest(t *testing.T) {
 	for _, c := range cases {
 		resp, err := DecodePullResponse([]byte(c.body))
 		if err == nil {
-			err = checkResponse(resp, c.q)
+			err = checkResponse(resp, c.q, MaxResponseBytes)
 		}
 		if (err == nil) != c.ok {
 			t.Errorf("%s: %v", c.name, err)

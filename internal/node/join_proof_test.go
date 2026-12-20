@@ -17,6 +17,7 @@ import (
 )
 
 func TestJoinAcceptedThenAdminRestartsBeforeApprovalStillSignsTheGrant(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -51,6 +52,7 @@ func TestJoinAcceptedThenAdminRestartsBeforeApprovalStillSignsTheGrant(t *testin
 }
 
 func TestJoinCapturedProofCannotBeReplayedByAnotherKeyAndAWrongSecretIsRefused(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b, c := newLNode(t, "a", clock), newLNode(t, "b", clock), newLNode(t, "c", clock)
 	room := a.create("team")
@@ -108,6 +110,7 @@ func TestJoinCapturedProofCannotBeReplayedByAnotherKeyAndAWrongSecretIsRefused(t
 }
 
 func TestJoinSecretNeverAppearsInAnyRequestBody(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -156,6 +159,7 @@ func TestJoinSecretNeverAppearsInAnyRequestBody(t *testing.T) {
 }
 
 func TestJoinFloodOfRefusedRequestsKeepsNoKeyAndDoesNotEvictAPendingJoiner(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -207,6 +211,7 @@ func TestJoinFloodOfRefusedRequestsKeepsNoKeyAndDoesNotEvictAPendingJoiner(t *te
 }
 
 func TestJoinRecordsTheAdminMachinesNameForStatus(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	jn := newJoinNet()
@@ -247,6 +252,7 @@ func TestJoinRecordsTheAdminMachinesNameForStatus(t *testing.T) {
 }
 
 func TestJoinSweptInviteRaisesNothingAfterTheClockGoesBack(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	room := a.create("team")

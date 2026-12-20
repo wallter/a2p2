@@ -7,6 +7,7 @@ import (
 )
 
 func TestConnLimitListenerCapsAndUnblocksOnClose(t *testing.T) {
+	t.Parallel()
 	rawLn, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

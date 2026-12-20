@@ -35,6 +35,7 @@ func BenchmarkInboxDirectGap(b *testing.B) {
 }
 
 func TestWarmInboxSkipsOnlyOtherRecipients(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	sender, reader, other := e.agent("sender"), e.agent("reader"), e.agent("other")
 	if _, err := e.s.Levels(t.Context(), reader, "", store.LevelAll); err != nil {
@@ -52,8 +53,8 @@ func TestWarmInboxSkipsOnlyOtherRecipients(t *testing.T) {
 	}
 	last := e.send(SendInput{Agent: sender, To: []string{reader}, Text: "draft"})
 	var kept atomic.Int64
-	keepHook = func() { kept.Add(1) }
-	defer func() { keepHook = nil }()
+	e.s.m.keepHook = func() { kept.Add(1) }
+	defer func() { e.s.m.keepHook = nil }()
 	read := func() []Entry {
 		t.Helper()
 		kept.Store(0)
@@ -105,6 +106,7 @@ func TestWarmInboxSkipsOnlyOtherRecipients(t *testing.T) {
 }
 
 func TestInboxRoutesRespectLinksGenerationsAndEviction(t *testing.T) {
+	t.Parallel()
 	var c inboxRoutes
 	k := streamKey{"author", "epoch"}
 	end := int64(len(c.pages)*routeBlock + 1)
@@ -173,6 +175,7 @@ func BenchmarkInboxAcrossRooms(b *testing.B) {
 }
 
 func TestInboxRoutesShareCapacityAcrossRooms(t *testing.T) {
+	t.Parallel()
 	var c inboxRoutes
 	k := streamKey{"author", "epoch"}
 	v := &roomView{gen: 1, contig: map[streamKey]int64{k: 2}}
@@ -206,6 +209,7 @@ func TestInboxRoutesShareCapacityAcrossRooms(t *testing.T) {
 }
 
 func TestInboxRoutesReadBothLabelsOnChecksumCollision(t *testing.T) {
+	t.Parallel()
 	const a, b = "re25a812c48cf6247", "re1d1a330c1d4be3c"
 	if routeLabel(a) != routeLabel(b) || routeLabel(a) == 0 {
 		t.Fatal("expected two labels with the same nonzero checksum")

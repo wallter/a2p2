@@ -15,6 +15,7 @@ import (
 )
 
 func TestAStopDuringANetworkingDecisionEndsTheDaemonWithoutError(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("starts a daemon")
 	}
@@ -87,6 +88,7 @@ func TestAStopDuringANetworkingDecisionEndsTheDaemonWithoutError(t *testing.T) {
 }
 
 func TestWaitStoppedRequiresAnAccessibleLock(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	if WaitStopped(filepath.Join(home, "missing"), 0) {
 		t.Fatal("reported stopped without opening the lock")

@@ -109,6 +109,7 @@ func TestAllowTwoDaemonsAreConnectedWithNobodyPresent(t *testing.T) {
 }
 
 func TestAllowStoppedUnusedClosesThePortAgain(t *testing.T) {
+	t.Parallel()
 	a := newMachineWith(t, "a", nil)
 	call[localapi.Room](a, "room/create", localapi.RoomReq{Room: "gpu"})
 	a.allow(localapi.AllowReq{Room: "gpu"})

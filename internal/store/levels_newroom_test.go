@@ -52,6 +52,7 @@ func createOther(t *testing.T, s *Store) {
 }
 
 func TestAGrandfatheredLabelIsAddressedInANewlyCreatedRoomAndKeepsAllInOlderOnes(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	registerLabels(t, s, "old")
 	createOther(t, s)
@@ -64,6 +65,7 @@ func TestAGrandfatheredLabelIsAddressedInANewlyCreatedRoomAndKeepsAllInOlderOnes
 }
 
 func TestAGrandfatheredLabelIsAddressedInANewlyJoinedRoomAndAgainOnARejoin(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	registerLabels(t, s, "old")
@@ -96,6 +98,7 @@ func TestAGrandfatheredLabelIsAddressedInANewlyJoinedRoomAndAgainOnARejoin(t *te
 }
 
 func TestANewRoomLeavesLabelsWithADefaultRowAndThePersonAlone(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	registerLabels(t, s, "kept", "none", "human", "Human")
 	for _, r := range []AgentLevel{{"kept", "", LevelAll}, {"none", "", LevelNone}} {
@@ -118,6 +121,7 @@ func TestANewRoomLeavesLabelsWithADefaultRowAndThePersonAlone(t *testing.T) {
 }
 
 func TestAnExplicitPerRoomRowIsNotOverwrittenByRoomCreation(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	registerLabels(t, s, "old")
 	if _, err := s.db.Exec(`INSERT INTO levels (agent, room, level) VALUES ('old', ?, 'all')`, logRoom); err != nil {
@@ -130,6 +134,7 @@ func TestAnExplicitPerRoomRowIsNotOverwrittenByRoomCreation(t *testing.T) {
 }
 
 func TestAGrandfatheredLabelCanStillSetANewRoomToAll(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	registerLabels(t, s, "old")
@@ -145,9 +150,10 @@ func TestAGrandfatheredLabelCanStillSetANewRoomToAll(t *testing.T) {
 }
 
 func TestRoomCreationFailureAfterTheLevelRowsRollsBackTheRoomAndTheRows(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	registerLabels(t, s, "old")
-	testHook = func(p string) error {
+	s.testHook = func(p string) error {
 		if p == "room:levels" {
 			return errors.New("injected")
 		}
@@ -155,7 +161,7 @@ func TestRoomCreationFailureAfterTheLevelRowsRollsBackTheRoomAndTheRows(t *testi
 	}
 	row := testCreate(t)
 	_, err := s.CreateLogRoom(context.Background(), logRoom, "team", row, nil, t0)
-	testHook = nil
+	s.testHook = nil
 	if err == nil {
 		t.Fatal("injected failure not returned")
 	}
@@ -169,6 +175,7 @@ func TestRoomCreationFailureAfterTheLevelRowsRollsBackTheRoomAndTheRows(t *testi
 }
 
 func TestAnExplicitAllAcrossRoomsKeepsAllInRoomsCreatedLater(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
 	registerLabels(t, s, "old")

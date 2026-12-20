@@ -13,6 +13,7 @@ import (
 )
 
 func TestAPageCutAtItsLimitIsTheStartOfTheWholePage(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	clock := lclock()
 	net := newMemNet()
@@ -147,6 +148,7 @@ func TestAPageCutAtItsLimitIsTheStartOfTheWholePage(t *testing.T) {
 }
 
 func TestTextBeforeTheFrontierInAnEarlierStreamIsHeldWithoutTextByAMachineAdmittedWithoutHistory(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a := newLNode(t, "a", clock)
 	room := a.create("team")
@@ -203,6 +205,7 @@ func TestTextBeforeTheFrontierInAnEarlierStreamIsHeldWithoutTextByAMachineAdmitt
 }
 
 func TestACatchUpPageOfALongRecordStreamReadsOnTheOrderOfItsLimit(t *testing.T) {
+	t.Parallel()
 	n := 100000
 	if testing.Short() || raceDetector {
 		n = 5000

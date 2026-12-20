@@ -14,6 +14,7 @@ import (
 )
 
 func TestWaitingDaemonTakesOverWhenTheOtherEnds(t *testing.T) {
+	t.Parallel()
 	m := newMachine(t, "lock")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -77,6 +78,7 @@ func TestAClientLeavesTheStartToAWaitingService(t *testing.T) {
 }
 
 func TestWaitingDaemonEndsCleanlyWhenToldTo(t *testing.T) {
+	t.Parallel()
 	m := newMachine(t, "lock")
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -93,6 +95,7 @@ func TestWaitingDaemonEndsCleanlyWhenToldTo(t *testing.T) {
 }
 
 func TestSecondDaemonIsRefusedWithoutWait(t *testing.T) {
+	t.Parallel()
 	m := newMachine(t, "lock")
 	err := RunWith(context.Background(), m.home, "test", RunOpts{})
 	if err == nil || !strings.Contains(err.Error(), "already running") {
@@ -101,6 +104,7 @@ func TestSecondDaemonIsRefusedWithoutWait(t *testing.T) {
 }
 
 func TestWaitingDaemonFollowsAReplacedLockFile(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	old, err := openLock(home)
 	if err != nil {
@@ -138,6 +142,7 @@ func TestWaitingDaemonFollowsAReplacedLockFile(t *testing.T) {
 }
 
 func TestWaitingDaemonReportsALockThatCannotBeTaken(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	if err := os.Mkdir(filepath.Join(home, "lock"), 0o700); err != nil {
 		t.Fatal(err)
@@ -148,6 +153,7 @@ func TestWaitingDaemonReportsALockThatCannotBeTaken(t *testing.T) {
 }
 
 func TestWaitingDaemonToldToEndTakesNoFreeLock(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := takeLock(ctx, t.TempDir(), true); !errors.Is(err, errWaitEnded) {

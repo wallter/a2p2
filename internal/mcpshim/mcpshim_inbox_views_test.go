@@ -9,6 +9,7 @@ import (
 )
 
 func TestInboxRefusesConflictingViewsAndIgnoredOptions(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a := connectAll(t, c, "alice")
 	agentID(t, a)
@@ -53,6 +54,7 @@ func TestInboxRefusesConflictingViewsAndIgnoredOptions(t *testing.T) {
 }
 
 func TestInboxValidViewCombinationsStillWork(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
 	agentID(t, a)

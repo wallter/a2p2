@@ -32,11 +32,12 @@ func historyBudget(n int) ViewOpts {
 }
 
 func TestHistoryBudgetBoundsParentReads(t *testing.T) {
+	t.Parallel()
 	e, reader, replies := historyFixture(t, 50)
 	o := historyBudget(len(replies))
 	kept := 0
-	keepHook = func() { kept++ }
-	defer func() { keepHook = nil }()
+	e.s.m.keepHook = func() { kept++ }
+	defer func() { e.s.m.keepHook = nil }()
 	got, more, err := e.s.ViewPage(t.Context(), reader, o)
 	if err != nil || !more || !slices.Equal(ids(got), replies[47:]) || got[0].ParentLine != "question 47" {
 		t.Fatalf("page %v more=%v err=%v", ids(got), more, err)
@@ -64,6 +65,7 @@ func BenchmarkHistoryViewBudget(b *testing.B) {
 }
 
 func TestHistoryWindowMatchesFullScan(t *testing.T) {
+	t.Parallel()
 	e, reader, replies := historyFixture(t, 12)
 	writer := e.agent("writer")
 	e.send(SendInput{Agent: writer, Replaces: replies[10], Text: "short update"})
@@ -85,6 +87,7 @@ func TestHistoryWindowMatchesFullScan(t *testing.T) {
 }
 
 func TestHistoryWindowKeepsOmittedMachineKeys(t *testing.T) {
+	t.Parallel()
 	other, local, s, room, agent := sharedRoom(t, "team")
 	other.register("bot")
 	other.send(room, "bot", "older")
@@ -110,6 +113,7 @@ func TestHistoryWindowKeepsOmittedMachineKeys(t *testing.T) {
 }
 
 func TestHistoryRetryOmitsHintAfterWithdrawal(t *testing.T) {
+	t.Parallel()
 	e := newSurf(t)
 	reader, writer := e.agent("reader"), e.agent("writer")
 	old := e.send(SendInput{Agent: writer, Text: "older"})

@@ -112,6 +112,7 @@ func waitFor(t *testing.T, cs *mcp.ClientSession, text string) localapi.Entry {
 }
 
 func TestReplyReachesEveryoneWhoPostedInTheThreadAcrossMachines(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("starts daemons")
 	}
@@ -154,6 +155,7 @@ func TestReplyReachesEveryoneWhoPostedInTheThreadAcrossMachines(t *testing.T) {
 }
 
 func TestSendWithReplyToAndNoToStillAddressesOnlyTheParentsAuthor(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a, b, k := connect(t, c, "alice"), connect(t, c, "bob"), connect(t, c, "carol")
 	alice, _, carol := agentID(t, a), agentID(t, b), agentID(t, k)

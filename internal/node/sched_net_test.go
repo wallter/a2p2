@@ -36,6 +36,7 @@ func toPeer(log []sent, to string) []sent {
 }
 
 func TestANetworkChangeEndsATransportBackOffAndThePeerIsDialledWithinSeconds(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
@@ -59,6 +60,7 @@ func TestANetworkChangeEndsATransportBackOffAndThePeerIsDialledWithinSeconds(t *
 }
 
 func TestARefusalBackOffSurvivesANetworkChange(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		err   error
 		early bool
@@ -94,6 +96,7 @@ func TestARefusalBackOffSurvivesANetworkChange(t *testing.T) {
 }
 
 func TestARetryAfterBackOffSurvivesANetworkChange(t *testing.T) {
+	t.Parallel()
 	for name, status := range map[string]int{"429": 429, "503": 503} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -120,6 +123,7 @@ func TestARetryAfterBackOffSurvivesANetworkChange(t *testing.T) {
 }
 
 func TestASpinBackOffSurvivesANetworkChange(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
@@ -139,6 +143,7 @@ func TestASpinBackOffSurvivesANetworkChange(t *testing.T) {
 }
 
 func TestTheSchedulerComparesBackOffDeadlinesByWallTime(t *testing.T) {
+	t.Parallel()
 	s := NewScheduler(&Exchange{}, SchedOpts{})
 	if got := s.o.Now().String(); strings.Contains(got, "m=") {
 		t.Fatalf("a deadline would carry a monotonic reading that stops during suspend: %s", got)
@@ -146,6 +151,7 @@ func TestTheSchedulerComparesBackOffDeadlinesByWallTime(t *testing.T) {
 }
 
 func TestASuspendThatOutlastsABackOffCountsTowardItOnceTheSchedulerWakes(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
@@ -171,6 +177,7 @@ func TestASuspendThatOutlastsABackOffCountsTowardItOnceTheSchedulerWakes(t *test
 }
 
 func TestFlappingInterfacesDoNotDialMoreThanTheFloor(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
@@ -195,6 +202,7 @@ func TestFlappingInterfacesDoNotDialMoreThanTheFloor(t *testing.T) {
 }
 
 func TestAContactAfterASilenceAllowsOneTryAndKeepsTheFailureCount(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b, c := newSNode(t, "a", net), newSNode(t, "b", net), newSNode(t, "c", net)
@@ -234,6 +242,7 @@ func TestAContactAfterASilenceAllowsOneTryAndKeepsTheFailureCount(t *testing.T) 
 }
 
 func TestAPeerThatKeepsContactingUsButCannotBeDialledIsDialledAtTheNormalBackOffRate(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
@@ -258,6 +267,7 @@ func TestAPeerThatKeepsContactingUsButCannotBeDialledIsDialledAtTheNormalBackOff
 }
 
 func TestASignalInsideTheResetFloorIsDelayedNotDropped(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
@@ -289,6 +299,7 @@ func TestASignalInsideTheResetFloorIsDelayedNotDropped(t *testing.T) {
 }
 
 func TestADeadlineFarBeyondItsOwnBackOffIsTreatedAsExpiredWhenTheClockGoesBack(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
@@ -317,6 +328,7 @@ func TestADeadlineFarBeyondItsOwnBackOffIsTreatedAsExpiredWhenTheClockGoesBack(t
 }
 
 func TestAFailedRedialAfterAResetBacksOffFromTwoSecondsNotFiveMinutes(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
@@ -359,6 +371,7 @@ func TestANetworkChangeAsksTheTransportToDropItsIdleConnections(t *testing.T) {
 }
 
 func TestAnAuthenticatedPullFromAMemberReportsContactAndOneFromAStrangerDoesNot(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b, c := newSNode(t, "a", net), newSNode(t, "b", net), newSNode(t, "c", net)
@@ -401,6 +414,7 @@ func TestANetCheckThatReachesAPeerEndsItsBackOffAndPromotesTheAddressThatWorked(
 }
 
 func TestAFailureFromAPullStartedBeforeANetworkChangeBacksOffFromTheResetNotFromTheOldCount(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
@@ -426,6 +440,7 @@ func TestAFailureFromAPullStartedBeforeANetworkChangeBacksOffFromTheResetNotFrom
 }
 
 func TestTheResetFloorIsPerMachineNotPerRoom(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
@@ -456,6 +471,7 @@ func TestTheResetFloorIsPerMachineNotPerRoom(t *testing.T) {
 }
 
 func TestAClockSetBackDoesNotHoldBackAResetOrAContact(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
@@ -484,6 +500,7 @@ func TestAClockSetBackDoesNotHoldBackAResetOrAContact(t *testing.T) {
 }
 
 func TestTheContactAndResetRecordsExpireAndAreForgottenForMachinesThatLeft(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
@@ -560,6 +577,7 @@ func (l *holeLink) Pull(ctx context.Context, peer string, q *PullRequest) (*Pull
 }
 
 func TestAPullHungOnADeadPathAcrossANetworkChangeDeliversARecordWithinSecondsOfTheNetworkReturning(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b := newSNode(t, "a", net), newSNode(t, "b", net)
@@ -591,6 +609,7 @@ func TestAPullHungOnADeadPathAcrossANetworkChangeDeliversARecordWithinSecondsOfT
 }
 
 func TestARoomWhosePullBeganBeforeAChangeGetsTheResetAnotherRoomAlreadyGotWithoutWaitingOutTheFloor(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net := newRecNet()
 		a, b := newSNode(t, "a", net), newSNode(t, "b", net)

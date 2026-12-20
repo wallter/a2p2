@@ -24,6 +24,7 @@ func addrsN(prefix string, n int) []string {
 }
 
 func TestALinkURLTakesNoPlaceOfAPeersAddresses(t *testing.T) {
+	t.Parallel()
 	b := NewAddrBook()
 	b.Learn(wNode, append(addrsN("self", 6), "https://a2p2.example/l", "http://a2p2.example/m"), bookT0)
 	b.Learn(wNode, []string{"ninth:7443"}, bookT0)
@@ -34,6 +35,7 @@ func TestALinkURLTakesNoPlaceOfAPeersAddresses(t *testing.T) {
 }
 
 func TestAnAddressANodeGivesForItselfTakesASlotBeforeOneHeardFromAThirdParty(t *testing.T) {
+	t.Parallel()
 	b := NewAddrBook()
 	b.Learn(wNode, addrsN("gossip", 8), bookT0)
 	b.Replace(wNode, []string{"self:7443"}, bookT0)
@@ -48,6 +50,7 @@ func TestAnAddressANodeGivesForItselfTakesASlotBeforeOneHeardFromAThirdParty(t *
 }
 
 func TestAFailingAddressGoesLastAndIsDroppedAfterADayAndFiveAttempts(t *testing.T) {
+	t.Parallel()
 	b := NewAddrBook()
 	b.Replace(wNode, []string{"one:1", "two:2"}, bookT0)
 	b.Failed(wNode, "one:1", bookT0)
@@ -71,6 +74,7 @@ func TestAFailingAddressGoesLastAndIsDroppedAfterADayAndFiveAttempts(t *testing.
 }
 
 func TestAddressesOfMembersSurviveARestart(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "a2p2.db")
 	st, err := store.Open(path)
@@ -111,6 +115,7 @@ func TestAddressesOfMembersSurviveARestart(t *testing.T) {
 }
 
 func TestPeersAreAskedForWhenAnAddressIsMissingOrHourlyAndListedOnlyWhenAsked(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	net := newMemNet()
 	a := newPNode(t, net, "a", newLNode(t, "a", clock))
@@ -169,6 +174,7 @@ func TestPeersAreAskedForWhenAnAddressIsMissingOrHourlyAndListedOnlyWhenAsked(t 
 }
 
 func TestAMachinesOwnNewListReplacesItsOldOneAndAnEmptyListChangesNothing(t *testing.T) {
+	t.Parallel()
 	b := NewAddrBook()
 	b.Replace("n", []string{"198.51.100.7:40001", "192.168.1.5:7423"}, bookT0)
 	b.Learn("n", []string{"10.0.0.5:7423"}, bookT0)
@@ -184,6 +190,7 @@ func TestAMachinesOwnNewListReplacesItsOldOneAndAnEmptyListChangesNothing(t *tes
 }
 
 func TestDelayedRemovalPreservesReadmittedAddress(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	st, err := store.Open(filepath.Join(t.TempDir(), "book.db"))
 	if err != nil {

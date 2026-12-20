@@ -8,6 +8,7 @@ import (
 )
 
 func TestAHugeDetailListIsCheckedInLinearTime(t *testing.T) {
+	t.Parallel()
 	const n = 250000
 	nb := make([]int64, n)
 	w := make([]int64, n)

@@ -11,6 +11,7 @@ import (
 )
 
 func TestANodeIdIsTheHashOfBothPublicKeys(t *testing.T) {
+	t.Parallel()
 	pub := keyA.Public()
 	ml, ec := pub.MLDSABytes(), pub.P384Bytes()
 	if len(ml) != 2592 || len(ec) != 97 || ec[0] != 4 {
@@ -33,6 +34,7 @@ func TestANodeIdIsTheHashOfBothPublicKeys(t *testing.T) {
 }
 
 func TestAPrivateKeyRoundTripsThroughItsBytes(t *testing.T) {
+	t.Parallel()
 	k, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
@@ -58,6 +60,7 @@ func TestAPrivateKeyRoundTripsThroughItsBytes(t *testing.T) {
 }
 
 func TestARecordWithAGoodMLDSAHalfAndABadP384HalfIsRefused(t *testing.T) {
+	t.Parallel()
 	r := mustRecord(keyA, RecordFields{Room: vRoom, Epoch: vEpoch, Seq: 1, Kind: KindMessage, Agent: "claude", Created: vCreated, Text: "hi"})
 	if err := r.VerifySignature(testKeys()); err != nil {
 		t.Fatal(err)
@@ -89,6 +92,7 @@ func TestARecordWithAGoodMLDSAHalfAndABadP384HalfIsRefused(t *testing.T) {
 }
 
 func TestARecordWithABadMLDSAHalfAndAGoodP384HalfIsRefused(t *testing.T) {
+	t.Parallel()
 	r := mustRecord(keyA, RecordFields{Room: vRoom, Epoch: vEpoch, Seq: 1, Kind: KindMessage, Agent: "claude", Created: vCreated, Text: "hi"})
 	sig := r.Sig()
 	m := compositeMessage(recordDomain, r.Header())
@@ -115,6 +119,7 @@ func TestARecordWithABadMLDSAHalfAndAGoodP384HalfIsRefused(t *testing.T) {
 }
 
 func TestAKeyThatDoesNotHashToItsNodeIdIsRefused(t *testing.T) {
+	t.Parallel()
 	ec := mustEntry(keyA, EntryFields{Room: vRoom, Seq: 1, Kind: EntryCreate, Label: "x", Created: vCreated})
 	ea := mustEntry(keyA, EntryFields{Room: vRoom, Seq: 2, Prev: ec.ID(), Parents: []string{ec.ID()}, Kind: EntryAdd,
 		TargetKey: keyB.Public(), Name: "b", Created: vCreated})
@@ -139,6 +144,7 @@ func TestAKeyThatDoesNotHashToItsNodeIdIsRefused(t *testing.T) {
 }
 
 func TestASignatureByAnUnknownKeyIsRefusedUnknownKey(t *testing.T) {
+	t.Parallel()
 	r := mustRecord(keyA, RecordFields{Room: vRoom, Epoch: vEpoch, Seq: 1, Kind: KindMessage, Agent: "claude", Created: vCreated, Text: "hi"})
 	if RefusalCode(r.VerifySignature(KeySet{}.Lookup)) != CodeUnknownKey || RefusalCode(r.VerifySignature(nil)) != CodeUnknownKey {
 		t.Fatal("unknown key not refused unknown_key")
@@ -154,6 +160,7 @@ func TestASignatureByAnUnknownKeyIsRefusedUnknownKey(t *testing.T) {
 }
 
 func TestTheCompositeMessageIsTheRFC10073Representative(t *testing.T) {
+	t.Parallel()
 	m := compositeMessage("a2p2 record v3", []byte("abc"))
 	prefix, _ := hex.DecodeString("436F6D706F73697465416C676F726974686D5369676E61747572657332303235")
 	ph := sha512.Sum512([]byte("abc"))
@@ -214,6 +221,7 @@ func BenchmarkParsePublicKey(b *testing.B) {
 }
 
 func TestAP384ScalarOutsideOneToNIsOutOfRange(t *testing.T) {
+	t.Parallel()
 	n := p384N
 	for name, c := range map[string]struct {
 		x    *big.Int

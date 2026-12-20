@@ -59,6 +59,7 @@ func replacedBy(t *testing.T, editor string) (other, victim *lnode, notice, thre
 }
 
 func TestAReplacementByAnotherAgentOfTheAuthorsMachineKeepsTheMessagesLabel(t *testing.T) {
+	t.Parallel()
 	other, _, notice, thread := replacedBy(t, "bot")
 	want := "human@" + short(other.id)
 	if notice.From != want || thread.From != want {
@@ -79,6 +80,7 @@ func TestAReplacementByAnotherAgentOfTheAuthorsMachineKeepsTheMessagesLabel(t *t
 }
 
 func TestAReplacementByItsAuthorIsShownAsEditedUnderItsLabel(t *testing.T) {
+	t.Parallel()
 	other, _, notice, thread := replacedBy(t, "human")
 	want := "human@" + short(other.id)
 	if notice.From != want || thread.From != want || !notice.Edited || !thread.Edited || notice.ChangedBy != "" || thread.ChangedBy != "" ||
@@ -88,6 +90,7 @@ func TestAReplacementByItsAuthorIsShownAsEditedUnderItsLabel(t *testing.T) {
 }
 
 func TestTraceMarksTheAuthorAndEachHandlerFromTheFullKey(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	other, victim, s, room, agent := sharedRoom(t, "team")
 	other.register("human")
@@ -133,6 +136,7 @@ func TestTraceMarksTheAuthorAndEachHandlerFromTheFullKey(t *testing.T) {
 }
 
 func TestUnreadSaysWhichSendersAreThisMachine(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	other, victim, s, room, agent := sharedRoom(t, "team")
 	if _, err := s.Levels(ctx, agent, "", store.LevelAll); err != nil {
@@ -156,6 +160,7 @@ func TestUnreadSaysWhichSendersAreThisMachine(t *testing.T) {
 }
 
 func TestAQuestionAlertMarksAHumanOnAnotherMachine(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	other, victim, s, room, _ := sharedRoom(t, "team")
 	other.register("human")
@@ -189,6 +194,7 @@ func TestAQuestionAlertMarksAHumanOnAnotherMachine(t *testing.T) {
 }
 
 func TestAuthorMarkIsDecidedByTheFullKeyAndTheExactLabel(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		from string
 		here bool

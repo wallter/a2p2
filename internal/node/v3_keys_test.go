@@ -15,6 +15,7 @@ import (
 )
 
 func TestAnEntryWhoseOnlyKeySourceIsRefusedInItsBatchIsDeferredAndTheRoomReopens(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	clock := lclock()
 	a, n, obs := newLNode(t, "a", clock), newLNode(t, "n", clock), newLNode(t, "obs", clock)
@@ -85,6 +86,7 @@ func keylessSetup(t *testing.T) (a, obs *lnode, room string, add, carrier []byte
 }
 
 func TestABatchOfOnlyKeylessEntriesIsRefusedWithoutAReplay(t *testing.T) {
+	t.Parallel()
 	_, obs, room, add, carrier := keylessSetup(t)
 	mach, changes := obs.r.rooms[room].mach, obs.st.Changes()
 	res, err := obs.r.Receive(context.Background(), room, 0, carrier, add)
@@ -100,6 +102,7 @@ func TestABatchOfOnlyKeylessEntriesIsRefusedWithoutAReplay(t *testing.T) {
 }
 
 func TestEvictingTheStoredCarrierOfAnAuthorsOnlyKeyDropsItsEntryAndTheRoomReopens(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	clock := lclock()
 	a, n, obs := newLNode(t, "a", clock), newLNode(t, "n", clock), newLNode(t, "obs", clock)
@@ -209,6 +212,7 @@ func firstRecordWire(t *testing.T, n *pnode, room string) json.RawMessage {
 }
 
 func TestANewAuthorsGrantAndFirstRecordInOneResponseCommitOnTheFirstPull(t *testing.T) {
+	t.Parallel()
 	a, c, n, room := newAuthorRoom(t)
 	grant, gid := grantOf(t, a, room, n.id), ""
 	for id, v := range a.r.rooms[room].ents {
@@ -226,7 +230,7 @@ func TestANewAuthorsGrantAndFirstRecordInOneResponseCommitOnTheFirstPull(t *test
 	resp := &PullResponse{V: PullVersion, Log: PullLog{Heads: []string{gid}, Entries: []json.RawMessage{grant}},
 		Detail: map[string][]store.StreamDetail{n.id: own.detailOf(n.id)},
 		Page:   []json.RawMessage{firstRecordWire(t, n, room)}}
-	if err := checkResponse(resp, p.req); err != nil {
+	if err := checkResponse(resp, p.req, MaxResponseBytes); err != nil {
 		t.Fatalf("the fixture is not a response the pull path accepts: %v", err)
 	}
 	got, err := c.x.apply(context.Background(), room, a.id, c.r.rooms[room].gen, p, resp)
@@ -242,6 +246,7 @@ func TestANewAuthorsGrantAndFirstRecordInOneResponseCommitOnTheFirstPull(t *test
 }
 
 func TestANewAuthorsGrantAndFirstRecordInOneOfferCommitOnTheFirstExchange(t *testing.T) {
+	t.Parallel()
 	a, c, n, room := newAuthorRoom(t)
 	grant := grantOf(t, a, room, n.id)
 	var gid string
@@ -278,6 +283,7 @@ func strangerEntry(t *testing.T, room string, clock *time.Time, parent string) (
 }
 
 func TestAMembersOfferCommitsBesideAnAllKeylessLogBatch(t *testing.T) {
+	t.Parallel()
 	a, _, n, room := newAuthorRoom(t)
 	rows := a.logRows(room)
 	gid := ""
@@ -311,6 +317,7 @@ func TestAMembersOfferCommitsBesideAnAllKeylessLogBatch(t *testing.T) {
 }
 
 func TestAKeylessEntryBesideAValidOneLeavesTheValidOneCommitted(t *testing.T) {
+	t.Parallel()
 	clock := lclock()
 	a, obs := newLNode(t, "a", clock), newLNode(t, "obs", clock)
 	room := a.create("team")

@@ -15,6 +15,7 @@ import (
 )
 
 func TestStagingCopiesFromTheHandleItOpenedAndRefusesAFifo(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	dir := t.TempDir()
 	req := "q_" + strings.Repeat("3", 32)
@@ -91,6 +92,7 @@ func TestThePathShownIsTheOpenedFilesNotTheNameAskedFor(t *testing.T) {
 }
 
 func TestAFileErrorNamesItsOperationAndCodeNeverThePath(t *testing.T) {
+	t.Parallel()
 	s, _ := openTest(t)
 	dir := t.TempDir()
 	missing := filepath.Join(dir, "secret-project-name.txt")

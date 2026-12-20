@@ -12,6 +12,7 @@ import (
 )
 
 func TestAllowWaitsForThePersonWhenTheRoomSaysSo(t *testing.T) {
+	t.Parallel()
 	clock, jn, a, b, room := allowPair(t)
 	ctx := context.Background()
 	joinRoom(t, jn, a.lnode, b.lnode, room, RoleMember, false)
@@ -55,6 +56,7 @@ func TestAllowWaitsForThePersonWhenTheRoomSaysSo(t *testing.T) {
 }
 
 func TestAllowEndedByThePersonsOwnActs(t *testing.T) {
+	t.Parallel()
 	clock, jn, a, b, room := allowPair(t)
 	ctx := context.Background()
 	first := a.give(AllowAsk{Room: room})
@@ -62,7 +64,7 @@ func TestAllowEndedByThePersonsOwnActs(t *testing.T) {
 	wantUsed(t, a, first.ID, 0, store.EndedReplaced)
 	a.netOn()
 	tok, j := a.allowedInvite(room), b.joiner(jn)
-	hook(t, "allow:sign", func() error { return errors.New("not now") })
+	hook(t, a.m, "allow:sign", func() error { return errors.New("not now") })
 	b.preview(j, tok)
 	b.accept(j, tok, 0)
 	a.confirm(a.onlyRequest(room).ID)

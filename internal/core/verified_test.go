@@ -6,6 +6,7 @@ import (
 )
 
 func TestVerifiedTypesNeedAGoodSignature(t *testing.T) {
+	t.Parallel()
 	r := testMessage(t)
 	if v, err := r.Verified(testKeys()); err != nil || v.ID() != r.ID() || v.Author() != nodeA {
 		t.Fatalf("good record: %v", err)
@@ -39,6 +40,7 @@ func TestVerifiedTypesNeedAGoodSignature(t *testing.T) {
 }
 
 func TestZeroVerifiedValuesHoldNothing(t *testing.T) {
+	t.Parallel()
 	for _, v := range []*VerifiedRecord{{}, nil, (&VerifiedRecord{}).WithoutBody()} {
 		f := v.Fields()
 		if v.ID() != "" || v.Author() != "" || v.BodyHash() != "" || v.Size() != 0 || v.Header() != nil ||
@@ -54,6 +56,7 @@ func TestZeroVerifiedValuesHoldNothing(t *testing.T) {
 }
 
 func TestVerifiedAccessorsReturnCopies(t *testing.T) {
+	t.Parallel()
 	r := testMessage(t)
 	v, err := r.Verified(testKeys())
 	if err != nil {

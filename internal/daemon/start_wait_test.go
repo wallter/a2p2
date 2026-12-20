@@ -17,6 +17,7 @@ import (
 )
 
 func TestStartupWaitExtendsOnlyWhileTheDaemonAnswers(t *testing.T) {
+	t.Parallel()
 	busy := &localapi.Error{Code: node.ErrorUnavailable, Retryable: true}
 	for _, tc := range []struct {
 		name         string
@@ -80,6 +81,7 @@ func TestServiceAndFallbackShareOneStartupDeadline(t *testing.T) {
 }
 
 func TestSlowStartupStillHonorsCancellationAndSchemaRefusal(t *testing.T) {
+	t.Parallel()
 	for _, reason := range []error{store.ErrOldSchema, store.ErrNewSchema, context.Canceled} {
 		synctest.Test(t, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
