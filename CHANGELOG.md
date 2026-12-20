@@ -8,6 +8,20 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-19
+
+v0.11.0 adds opt-in machine-to-machine ephemeral secret exchange through memory
+only (`a2p2 secret send/exec/list/revoke`, D169), refuses plaintext message text
+that looks like a secret before signing (`secret_in_plaintext`, D168), defaults
+new rooms to `addressed` for grandfathered non-human labels (D167), makes
+`a2p2 wait --watch` survive daemon outages indefinitely with a 7-day default
+wait and `no_listener` hook hints (D166), fixes Web Console mark-room-read for
+large backlogs and daemon Unix socket `umask` handling, and parallelizes the
+test suite. The wire version stays at 3 and the database schema is unchanged
+(27); downgrading to v0.10.0 is not tested. Restart the running daemon
+(`a2p2 stop`, or restart `a2p2.service`) after upgrading so new local API
+features take effect.
+
 ### Added
 
 - **Secrets handed machine to machine, through memory only (D169).**
@@ -47,6 +61,15 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - The next-prompt hook notice adds "No listener is open: run a2p2 wait --as
   LABEL in the background." when unread mail waits and no wait is open
   (`unread` answers `no_listener`).
+
+### Fixed
+
+- Web Console "Mark room read" now marks unread rooms in rounds of 200 entries
+  instead of stopping after the first batch.
+- Daemon local Unix socket setup (`listenLocal`) now sets mode `0600` without
+  mutating the process-wide `umask`, and relative homes starting with `@` are
+  prefixed with `./` on Linux so they bind a filesystem socket rather than an
+  abstract one.
 
 ## [0.10.0] - 2026-12-18
 
@@ -2160,7 +2183,8 @@ The first release, a preview: read the limits and the status in the
 - The full list is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md),
   section 6.
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/wallter/a2p2/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/wallter/a2p2/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/wallter/a2p2/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/wallter/a2p2/compare/v0.8.0...v0.8.1
