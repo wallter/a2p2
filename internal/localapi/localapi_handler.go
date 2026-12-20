@@ -237,6 +237,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		return out, nil
 	})
 	allowRoutes(mux, s)
+	secretRoutes(mux, s)
 	handle(mux, "ack", func(ctx context.Context, r AckReq) (AckResp, error) {
 		h, err := s.Ack(ctx, r.Agent, r.ID, "")
 		return AckResp{Handled: h.ID, Already: h.Already}, err

@@ -36,7 +36,8 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	err := run(ctx, os.Args[1], os.Args[2:])
-	if err != nil && !errors.Is(err, errWaitRanOut) {
+	var ce childExit
+	if err != nil && !errors.Is(err, errWaitRanOut) && !errors.As(err, &ce) {
 		fmt.Fprintln(os.Stderr, "a2p2:", errorText(err))
 	}
 	if os.Args[1] == "daemon" {
@@ -397,6 +398,8 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		return uiCmd(c, args)
 	case "allow":
 		return allowCmd(c, args)
+	case "secret":
+		return secretCmd(c, args)
 	}
 
 	switch name {

@@ -195,7 +195,10 @@ the remaining time the author stated when it sent (so a delayed push expires
 later than the author's own expiry by the transit time, as in the code), that a
 duplicate never extends it, and that the budget holds. It is not compared with the implementation: the code is
 held to the same rules by the tests named below and by the memnet tests in
-`internal/node/secrets_deliver_test.go`. Not modelled: clock skew between
+`internal/node/secrets_deliver_test.go`. The model checks a removed member's admission against global membership
+(a removal is seen by everyone at once), which is stricter than the
+implementation, where a recipient judges by its own local view of the room and
+may keep admitting until it applies the removal. Not modelled: clock skew between
 machines, retry timing, and replacement (it is a withdrawal here).
 
 The store's rules, and the tests that hold them (`internal/node/secrets_ram_test.go`):

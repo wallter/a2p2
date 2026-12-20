@@ -10,12 +10,16 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
-- **Groundwork for secrets handed machine to machine (D169), not usable yet.**
-  A `secrets` setting in `config.json` (`off` by default, or `on`), an optional
-  `secret` header field on messages, an in-memory store, and the peer route
-  `/p/v3/secret/` (`GET` and `PUT`) with its client, and the background
-  delivery in both directions with a sweep that zeroes withdrawn secrets; no
-  command uses them yet.
+- **Secrets handed machine to machine, through memory only (D169).**
+  `a2p2 secret send --room R (--to-machine ID | --room-members) < FILE` gives
+  the bytes to other machines of a room without writing them into the log;
+  `a2p2 secret exec ID --env VAR -- CMD` runs a command with the secret in an
+  environment variable and masks it (and its base64 and URL forms) in the
+  command's output; `a2p2 secret list` shows what is held and delivered, never
+  the bytes; `a2p2 secret revoke ID` withdraws it. Secrets live in RAM, for at
+  most 24 hours (default 30 minutes), and a restart drops them. Off by default:
+  put `"secrets": "on"` in `config.json` and restart the daemon. Not available
+  to MCP tools or the page.
 - **Message text that looks like a secret is refused (D168).** A send, reply or
   replace whose text (or a choice) holds a full API token, a private key body,
   an age key or an identity file is refused with `secret_in_plaintext` before

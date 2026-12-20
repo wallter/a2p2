@@ -1,9 +1,9 @@
 ## 12b. Secrets
 
 How a secret moves from one machine to another through a room without being
-written into the log (D169). Built so far: the store, the route and the delivery
-(sections 4 and 5; [PROTOCOL 10d](../protocol/10d-secrets.md)). The commands
-come in a later step and are described in D169 until then.
+written into the log (D169). Built: the store, the route, the delivery and the
+commands (sections 4 to 6; [PROTOCOL 10d](../protocol/10d-secrets.md) and
+[PROTOCOL 7](../protocol/07-local-api-and-cli.md)).
 Invariants S1 to S5 are in the
 [delivery findings](../../internal/model/delivery/FINDINGS.md#secrets-d169).
 
@@ -58,17 +58,26 @@ Invariants S1 to S5 are in the
    with the transport and run by the daemon only when `secrets` is `on`
    (with networking off the machine is rebuilt without them and holds no secret). It works on a
    tick every `SecretsInterval` (15 seconds) and on a wake for one room, sent
-   after `HoldSecret` and after a pull stores records, either way off the
-   pull's critical path; the transfers run in background goroutines, four at
-   once, at most one per (secret, machine, direction).
+   after the carrying record is stored (section 6) and after a pull stores
+   records. The pending-set insert of discovery runs inline in the apply, after
+   its transaction commits, and is cheap; only the transfers are off the pull's
+   path, in background goroutines, four at once, at most one per (secret,
+   machine, direction).
    - **Push.** For each author entry, each listed machine that is still a
      member and has not acknowledged: `PUT` with the remaining lifetime.
      `not_held` (the recipient lacks the carrying message, has secrets off,
      or cannot be dialled), a refusal or an error back off 5 seconds doubling
      to 2 minutes until the entry expires; a busy answer waits at least its
      retry-after; a not-member answer stops that machine. The acknowledgement
-     is kept in the daemon's memory, so a recipient that restarts and
-     lost its copy fetches it again (below).
+     is kept in the daemon's memory. An acknowledged (secret, machine)
+     becomes due again `secretRepushEvery` (5 minutes) after its
+     acknowledgement, until expiry; a `PUT` is idempotent on the recipient, so
+     a repeat is harmless, and a listening recipient that restarted and lost
+     its copy gets it again even if the author is dial-out only. Only the
+     first acknowledgement is logged as an event. A successful push resets the
+     failure count, so the first failure after many healthy repeats backs off
+     from 5 seconds. A recipient that restarts
+     also fetches again (below).
    - **Discovery comes from what is applied.** `Secrets` keeps in memory
      the set of pending fetches (secret key, author, creation time). When a
      pull response or a served pull stores or repairs a message record whose
@@ -122,3 +131,68 @@ Invariants S1 to S5 are in the
      above the backoff ceiling (the wait is the greater of the two).
    - **Limit.** A push that passed its last membership check before a removal
      committed may still complete.
+6. **Sending, using and revoking** (D169, step 4). The CLI is
+   `a2p2 secret send | exec | list | revoke`; none is an MCP tool or a button
+   of the page. They act as the person at a terminal, or as `--as LABEL`, like
+   `send`. The local calls are `secret_send`, `secret_take`, `secret_list` and
+   `secret_revoke` ([PROTOCOL 7](../protocol/07-local-api-and-cli.md)).
+   - **Hold before publish.** `Machine.Send` takes a `Draft.Hold`
+     (bytes, allowed machines, lifetime; not persisted, not logged). Inside the
+     critical section of the write and inside the store transaction, after the
+     record is built and signed and its id is known, it calls the store's
+     `Hold` with that id, and only then does the transaction commit. No pull can
+     see the record before the bytes are held, so a recipient's `GET` is
+     never answered `not_held` for want of a copy. If the hold is refused (too
+     big, empty, memory or entries full, too many recipients) nothing is
+     stored; if the transaction fails after the hold, the secret is invalidated
+     (a tombstone for an id that was never used). The delivery wake is sent
+     after the commit, so the push finds its carrier at once. Test hook
+     `secret:held` sits between the hold and the commit.
+   - **`send`.** The daemon makes the secret id (16 random bytes, 32 hex). With
+     `--room-members` it snapshots the room's current members other than this
+     machine; with `--to-machine` each machine (full id, or a unique prefix of
+     at least 8 characters) must be a current member and not this machine. At
+     least 1 and at most 64 machines; 1 to 65,536 bytes; a lifetime of at most
+     24 hours (default 30 minutes; the CLI refuses less than 1 ms and the local
+     call takes `ttl_ms` as an integer from 1 to 86,400,000 or absent, checked
+     before it becomes a duration). The text defaults to "secret for N
+     machine(s), expires in T" and passes the D168 guard like any text. A custom `--text` that holds the secret
+     or any masked form of it (the list under `exec`, one shared generator,
+     `node.SecretForms`) is refused, with a message that does not repeat the
+     text, before anything is held. The CLI
+     reads the bytes from stdin, up to the cap plus one byte to refuse a larger
+     input, refuses an empty or terminal stdin, and keeps the bytes exactly
+     (a trailing newline is part of them: use `printf %s` or a file). It prints
+     the message id and the secret id, never the bytes.
+   - **`exec ID --env VAR -- CMD...`.** ID is a message id or a secret id, or a
+     prefix of at least 8 characters; `--room` narrows it. The CLI asks the
+     daemon for the bytes (`secret_take`, which checks validity as every read
+     does), refuses bytes with a NUL, runs CMD with `VAR` added to its
+     environment, stdin attached, and masks the secret in the child's stdout and
+     stderr. The masked forms are the bytes, standard base64 (padded and not),
+     URL-safe base64 (padded and not) and the query- and path-escaped forms; each is replaced by
+     `[secret]`, longest form first. The scrubber writes at once every byte that
+     cannot begin a masked form and holds back only the longest tail that is a
+     proper prefix of some form, until more output arrives or the child ends,
+     so a secret split across writes is still caught and a prompt without a
+     newline appears at once. The child is started with the CLI's context, which
+     SIGINT and SIGTERM cancel: cancelling a2p2 kills the child. The exit code is
+     the child's (1 if it died by a signal); the secret copy is zeroed after the
+     child ends.
+     The value is still in the child's environment and anything it derives
+     (hashes, other encodings, files) is not masked: masking is a safety net
+     for accidental echoes, not a sandbox.
+   - **`list`.** A table: room label, message (short id), role, time left, the
+     allowed machines (short ids) and the delivery events (`put_acked`,
+     `get_served` per machine). Never the bytes.
+   - **`revoke ID`.** Only the author may. ID is a message id or a secret id or
+     prefix, found in the stored carrying messages this machine wrote, not in
+     RAM, so it works after a restart. It withdraws the carrying message first,
+     through the ordinary withdraw path, so other machines drop theirs when they
+     apply it (section 5), and only when that succeeded drops the local copy (if
+     it is still held). If the withdrawal fails the copy stays. A message
+     already withdrawn is reported as such and the revoke succeeds.
+   - Example: `printf %s "$TOKEN" | a2p2 secret send --room ops --room-members --ttl 1h`
+     on one machine, then on another `a2p2 secret exec 3f9a1c2b --env API_TOKEN -- ./deploy.sh`.
+     Turn the feature on first with `"secrets": "on"` in `config.json` and restart
+     the daemon.

@@ -23,6 +23,7 @@ const (
 
 	secretTransfersAtOnce = 4
 	secretAbsentGrace     = time.Minute
+	secretRepushEvery     = 5 * time.Minute
 	secretMaxPending      = 1024
 )
 
@@ -37,6 +38,7 @@ type secretTry struct {
 	notHeld   int
 	notBefore time.Time
 	done      bool
+	acked     bool
 }
 
 type Secrets struct {
@@ -396,14 +398,6 @@ func (s *Secrets) fetchCarried(ctx context.Context, room string) {
 	}
 }
 
-func (s *Secrets) later(j secretJob, at time.Time) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	st := s.tries[j]
-	st.notBefore = at
-	s.tries[j] = st
-}
-
 func (s *Secrets) ready(j secretJob, now time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -458,14 +452,19 @@ func (s *Secrets) put(ctx context.Context, j secretJob, expires time.Time) {
 	}
 	defer clear(data)
 	s.mu.Lock()
-	first := s.tries[j].tries == 0
+	first := s.tries[j].tries == 0 && !s.tries[j].acked
 	s.mu.Unlock()
 	if first {
 		s.m.secrets.Mark(j.key, secretPutAttempted, j.peer, now)
 	}
 	err = s.t.PutSecret(ctx, j.peer, j.key.Room, j.key.Msg, j.key.ID, data, expires.Sub(now))
 	if err == nil {
-		s.m.secrets.Mark(j.key, secretPutAcked, j.peer, s.m.now())
+		s.mu.Lock()
+		seen := s.tries[j].acked
+		s.mu.Unlock()
+		if !seen {
+			s.m.secrets.Mark(j.key, secretPutAcked, j.peer, s.m.now())
+		}
 	}
 	s.finish(j, err, errors.Is(err, ErrSecretNotMember))
 }
@@ -512,6 +511,10 @@ func (s *Secrets) finish(j secretJob, err error, done bool) {
 	st := s.tries[j]
 	st.tries++
 	switch {
+	case err == nil && !j.get:
+		st.tries = 0
+		st.acked = true
+		st.notBefore = s.m.now().Add(secretRepushEvery)
 	case err == nil || done:
 		st.done = true
 		if j.get {

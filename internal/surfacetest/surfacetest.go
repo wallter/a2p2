@@ -55,7 +55,7 @@ func (n pullNet) Pull(ctx context.Context, peer string, q *node.PullRequest) (*n
 	return n.serve[peer].Serve(ctx, n.from, q)
 }
 
-func start(t *testing.T, seed byte, admin **Machine) *Machine {
+func start(t *testing.T, seed byte, admin **Machine, secrets bool) *Machine {
 	t.Helper()
 	ctx := context.Background()
 	st, err := store.Open(filepath.Join(t.TempDir(), "a2p2.db"))
@@ -69,7 +69,7 @@ func start(t *testing.T, seed byte, admin **Machine) *Machine {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := node.NewMachine(st, key, node.MachineOpts{})
+	m := node.NewMachine(st, key, node.MachineOpts{Secrets: secrets})
 	rooms, err := node.OpenRooms(ctx, m)
 	if err != nil {
 		t.Fatal(err)
@@ -123,10 +123,22 @@ func NewPair(t *testing.T) *Pair {
 
 func NewAdmittedPair(t *testing.T) *Pair {
 	t.Helper()
+	return newAdmittedPair(t, false)
+}
+
+func NewSecretPair(t *testing.T) *Pair {
+	t.Helper()
+	p := newAdmittedPair(t, true)
+	p.Deliver(t)
+	return p
+}
+
+func newAdmittedPair(t *testing.T, secrets bool) *Pair {
+	t.Helper()
 	ctx := context.Background()
 	p := &Pair{}
-	p.Far = start(t, 7, nil)
-	p.Here = start(t, 8, &p.Far)
+	p.Far = start(t, 7, nil, secrets)
+	p.Here = start(t, 8, &p.Far, secrets)
 	r, err := p.Far.S.CreateRoom(ctx, "team")
 	if err != nil {
 		t.Fatal(err)

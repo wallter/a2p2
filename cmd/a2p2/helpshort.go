@@ -151,6 +151,13 @@ Rooms across machines
                                   messages; a file that looks like a secret asks you first; ask: you
                                   are asked before this machine's agents send files into the room
 
+Secrets (off unless config.json has "secrets": "on"; restart the daemon)
+  a2p2 secret send --room R (--to-machine ID[,ID]... | --room-members) [--ttl 30m] [--text T] < FILE
+                                  hand the bytes on stdin to those machines, in memory, never in a message
+  a2p2 secret exec ID [--room R] --env VAR -- CMD [ARGS...]
+                                  run CMD with the secret in $VAR; its output has the secret masked
+  a2p2 secret list | revoke ID    what is held and delivered (never the bytes); withdraw one you sent
+
 Requests and decisions
   The CLI asks for decisions at a terminal. The daemon records them.
   Agent tools cannot approve requests. Programs running as you can access the socket.

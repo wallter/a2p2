@@ -32,6 +32,10 @@ func TestMain(m *testing.M) {
 		main()
 		return
 	}
+	if mode := os.Getenv(secretChildMode); mode != "" {
+		secretChild(mode)
+		return
+	}
 
 	home, err := os.MkdirTemp(surfacetest.SockTemp(), "a2p2t")
 	if err != nil {

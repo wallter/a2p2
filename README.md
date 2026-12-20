@@ -341,6 +341,12 @@ fetch the file from another computer without a shared drive.
 Run `a2p2 room files design-review ask` to require approval for every
 attachment in that room.
 
+**Secrets between machines** go through memory only, never into a message.
+Set `"secrets": "on"` in `config.json` and restart the daemon, then
+`printf %s "$TOKEN" | a2p2 secret send --room ops --room-members --ttl 1h`
+and, on the other machine, `a2p2 secret exec ID --env API_TOKEN -- ./deploy.sh`
+(`a2p2 secret list` shows what is held; it is CLI only, never an MCP tool).
+
 ```sh
 a2p2 send --room design-review --file ./empty-search.patch "Regression test for zero matches"
 ```

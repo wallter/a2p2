@@ -3196,6 +3196,21 @@ only make sense together; each step of the work is named below.
   `GET` or `PUT` that the answering machine may not serve is one `404
   not_held`; `GET` of an unknown room or by a non-member is `403`. A `PUT` is
   admitted only once the carrying message is stored, so the author retries.
+- **Step 4 (as built).** `a2p2 secret send | exec | list | revoke` over the
+  local calls `secret_send`, `secret_take`, `secret_list` and `secret_revoke`
+  (no MCP tool). The author holds the bytes inside the write's transaction,
+  after the record id is known and before the commit, so no pull sees the
+  carrier before the bytes are held; a failed write invalidates them; the
+  delivery wake follows the commit. `exec` masks the exact bytes and their
+  base64, URL-safe base64 and escaped forms in the child's output across write
+  boundaries and exits with the child's code, writing at once what cannot begin
+  a masked form, and its child ends when the CLI is cancelled. Revoking finds
+  the carrying message in the store (so it works after an author restart),
+  withdraws it first and drops the copy only after that succeeded; a message
+  already withdrawn is reported and succeeds. A custom text holding the secret
+  or a masked form of it is refused. The lifetime is validated as an integer in
+  range before it becomes a duration. A successful push resets the failure
+  count. Details: [design 12b section 6](design/12b-secrets.md).
 - **Step 3.** `node.Secrets`, run by the daemon only when `secrets` is `on`:
   one tick every 15 seconds, and a wake for a room after a hold or after a
   pull stores, repairs or applies entries. It pushes held secrets (PUT) to
@@ -3224,7 +3239,12 @@ only make sense together; each step of the work is named below.
   secrets than that addressed to one machine in 24 hours are not all
   fetched). An author entry whose carrier is not yet stored is
   kept for one minute; a dead carrier is dropped from the fetch set at once and
-  not fetched. A freed transfer slot wakes its room. Limit: a push that passed its last membership check before a
+  not fetched. A freed transfer slot wakes its room. An acknowledged push becomes due again
+  5 minutes after its acknowledgement (`secretRepushEvery`), until expiry, so a
+  recipient that restarted and lost its copy gets it again from a dial-out-only
+  author; `PUT` is idempotent. The pending-set insert of discovery runs inline
+  in the apply after its commit (cheap); only the transfers are off the pull's
+  path. Limit: a push that passed its last membership check before a
   removal committed may still complete.
 
 Revisit when: relaying through members is wanted, a secret larger than 64 KiB

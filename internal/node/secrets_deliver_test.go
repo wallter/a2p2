@@ -181,10 +181,39 @@ func TestTheAuthorPushesASecretOnceTheRecipientHasTheCarryingMessageAndBacksOffB
 	if !heldBy(b, room, msg, id) || ms.putsOf(a.id, b.id) != 2 {
 		t.Fatalf("after the carrier arrived: puts %d, held %v", ms.putsOf(a.id, b.id), heldBy(b, room, msg, id))
 	}
-	a.advance(time.Hour / 2)
+	a.advance(secretRepushEvery / 2)
 	a.tickSecrets()
 	if ms.putsOf(a.id, b.id) != 2 {
-		t.Fatalf("pushed again after the acknowledgement: %d", ms.putsOf(a.id, b.id))
+		t.Fatalf("pushed again inside the repush interval: %d", ms.putsOf(a.id, b.id))
+	}
+}
+
+func TestARecipientThatLostItsCopyIsPushedAgainAfterTheRepushInterval(t *testing.T) {
+	ns, ms := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
+	a, b := ns[0], ns[1]
+	room := fileRoom(t, a.fnode, b.fnode)
+	msg, id := sendCarrier(t, a, room, []*xnode{b}, "pw", time.Hour)
+	b.pullAll(room, a.fnode)
+	a.tickSecrets()
+	if !heldBy(b, room, msg, id) || ms.putsOf(a.id, b.id) != 1 {
+		t.Fatalf("first push: held %v, puts %d", heldBy(b, room, msg, id), ms.putsOf(a.id, b.id))
+	}
+	b.m.secrets = newSecretRAM()
+	a.advance(secretRepushEvery + time.Second)
+	a.tickSecrets()
+	if !heldBy(b, room, msg, id) || ms.putsOf(a.id, b.id) != 2 {
+		t.Fatalf("after the interval: held %v, puts %d", heldBy(b, room, msg, id), ms.putsOf(a.id, b.id))
+	}
+	ms.mu.Lock()
+	gets := ms.gets[b.id]
+	ms.mu.Unlock()
+	if gets != 0 {
+		t.Fatalf("the recipient asked %d times; the author should have pushed", gets)
+	}
+	a.advance(time.Hour)
+	a.tickSecrets()
+	if ms.putsOf(a.id, b.id) != 2 {
+		t.Fatalf("pushed after the secret expired: %d", ms.putsOf(a.id, b.id))
 	}
 }
 
@@ -515,7 +544,7 @@ func TestARecipientThatRestartsFetchesAgainThroughTheStartupRead(t *testing.T) {
 }
 
 func TestACarrierBehindMoreThanTwoHundredFiftySixLaterMessagesIsStillFetched(t *testing.T) {
-	ns, _ := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
+	ns, ms := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a.fnode, b.fnode)
 	msg, id := sendCarrier(t, a, room, []*xnode{b}, "pw", time.Hour)
@@ -530,10 +559,15 @@ func TestACarrierBehindMoreThanTwoHundredFiftySixLaterMessagesIsStillFetched(t *
 			break
 		}
 	}
-	b.tickSecrets()
-	if !heldBy(b, room, msg, id) {
-		t.Fatal("the old carrier was not fetched")
+	b.s.Close()
+	b.m.secrets = newSecretRAM()
+	b.s = NewSecrets(b.r, memSecretLink{ms, b.id})
+	t.Cleanup(b.s.Close)
+	if heldBy(b, room, msg, id) {
+		t.Fatal("restart kept the secret")
 	}
+	runSecrets(t, b)
+	eventually(t, "the old carrier fetched by the startup read alone", func() bool { return heldBy(b, room, msg, id) })
 }
 
 func TestACarrierWithdrawnBeforeTheRecipientHeldItLeavesNoPendingOrRetryState(t *testing.T) {
