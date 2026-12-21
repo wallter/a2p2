@@ -8,6 +8,42 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.11.4] - 2026-12-21
+
+v0.11.4 is a reliability and lifecycle release. Pending file-send approvals now
+report their creation time and age in the CLI and web console (updating live in
+the browser without resetting controls), expire cleanly at the 24-hour boundary
+so stale staged sends neither clutter pending lists nor consume the per-room
+pending request cap, and still validate confirmation text and terms before
+recording expiry; daemon shutdown drains background agent activity writes and
+log-rotation workers cleanly before closing the store and releasing the home
+lock; and internal route, file-transfer, MCP-read, and timing-test code paths
+are modularized and hardened with `testing/synctest`. The wire version stays at
+3 and the database schema is unchanged (27). Restart the daemon after upgrading.
+
+### Added
+
+- **Approval request creation time and age**: `localapi.Request` exposes
+  `created`, `a2p2 confirm` prints `Staged`/`Requested` age alongside expiry,
+  and the web console's request cards display live-refreshing age text without
+  recreating cards or buttons.
+
+### Fixed
+
+- **File-send expiry boundary**: expired (`>= 24h`) file-send requests are
+  excluded from fresh pending listings and from the 32-pending-request per-room
+  cap before the periodic sweep runs, while late confirmations from earlier
+  views still validate text and approval terms before settling as expired.
+- **Shutdown and activity-write hygiene**: `Surface.MarkActive` coalesces
+  concurrent agent activity updates onto a lifecycle-tracked worker that
+  rechecks the per-agent throttle and drains cleanly before store close; daemon
+  shutdown waits for log-rotation and HTTP server goroutines before releasing
+  the home lock and logs unexpected server errors.
+- **Internal modularity and test determinism**: split large local API route,
+  file-transfer, and MCP read modules, unified shared reply-ack/prefix helpers,
+  and migrated upload-deadline and settle/watch timing tests to
+  `testing/synctest`.
+
 ## [0.11.3] - 2026-12-21
 
 v0.11.3 is a usability and web console release. Sending to a remote agent
@@ -2313,7 +2349,8 @@ The first release, a preview: read the limits and the status in the
 - The full list is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md),
   section 6.
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.11.3...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.11.4...HEAD
+[0.11.4]: https://github.com/wallter/a2p2/compare/v0.11.3...v0.11.4
 [0.11.3]: https://github.com/wallter/a2p2/compare/v0.11.2...v0.11.3
 [0.11.2]: https://github.com/wallter/a2p2/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/wallter/a2p2/compare/v0.11.0...v0.11.1
