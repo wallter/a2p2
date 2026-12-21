@@ -291,6 +291,7 @@ async function exercise(browser, width, height) {
   try {
     const recipient = "r".repeat(56);
     cli("inbox", "--as", recipient, "--peek");
+    cli("level", "--as", "reviewer", "--room", "local", "all");
     send("The **review** is ready.");
     await openConsole(page, cli);
     const stream = page.getByRole("region", { name: "Room history" });
@@ -326,6 +327,7 @@ async function exercise(browser, width, height) {
     // The sidebar counts mail outside the selected room. Only opening
     // that room can issue the ordinary message's receipt.
     cli("room", "create", "quiet");
+    cli("level", "--as", "reviewer", "--room", "quiet", "all");
     const remote = send("--room", "quiet", "Quiet room update");
     const waitingInQuiet = () => json("inbox", "--person", "--room", "quiet", "--peek").entries.some(m => m.id === remote.id);
     const nav = page.getByRole("button", { name: "Rooms and agents" });
@@ -582,13 +584,14 @@ async function exercise(browser, width, height) {
     // A burst should neither move a keyboard reader nor consume unseen mail.
     const reply = stream.locator(".msg").filter({ hasText: draft }).getByRole("button", { name: "Reply" });
     await reply.focus();
+    const burstLoaded = page.waitForResponse(r => new URL(r.url()).pathname === "/api/history");
     send("First update\n\n" + "Another paragraph.\n\n".repeat(80));
     const buried = send("Earlier update");
     send("Long update\n\n" + "Another paragraph.\n\n".repeat(80));
     const tail = send("Last item in burst.");
     const unread = (item = tail) => json("inbox", "--person", "--peek").entries.some(m => m.id === item.id);
     await stream.getByText("Last item in burst.", { exact: true }).waitFor();
-    await page.waitForResponse(r => new URL(r.url()).pathname === "/api/history");
+    await burstLoaded;
     const inView = await reply.evaluate(button => {
       const bounds = button.closest("#stream").getBoundingClientRect();
       const rect = button.getBoundingClientRect();
@@ -600,7 +603,7 @@ async function exercise(browser, width, height) {
     assert.equal(unread(), false, "visible message stayed unread");
     const jump = page.getByRole("button", { name: /Show first unread/ });
     // The first tall message may itself still be unread on a small screen.
-    for (let i = 0; i < 2 && unread(buried); i++) {
+    for (let i = 0; i < 6 && await jump.isVisible(); i++) {
       const previous = await jump.textContent();
       await jump.click();
       await page.waitForFunction(text => {
