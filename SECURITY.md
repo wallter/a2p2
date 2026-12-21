@@ -70,6 +70,12 @@ an invite.
   change starts full buckets. A member that hangs can hold this machine's
   3 slots for it for up to 30 s at a time, delaying other rooms' requests
   to it.
+- An admitted member can also fill your disk up to the stated limits:
+  there is no per-member quota, and its valid messages stay until the
+  30-day prune (D22). It can open record streams, which slow the room and
+  stay after its removal, and send badly signed data, which delays other
+  rooms. The remedy is to admit only people you trust, to remove the
+  member, and to leave the room.
 - Anyone with a valid unused invite can present it. A person on the admin
   machine still approves the joining machine and the terms. Keep invites
   private and verify the joining machine's fingerprint before approval.

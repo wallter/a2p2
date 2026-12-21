@@ -266,7 +266,8 @@ the original as `<file>.a2p2.bak`. What it does today:
 Each hook entry runs `$BIN hook --harness <name> --event <event>` with a
 5-second timeout; for Claude Code and Codex the entry is wrapped as
 `{"hooks":[{"type":"command","command":...,"timeout":5}]}`. Before adding
-the server, `install` runs `<cli> mcp remove a2p2` and ignores a failure.
+the server, `install` runs `<cli> mcp remove a2p2` and ignores a failure;
+for Claude Code the removal names its scope (`--scope user`).
 Codex runs a new hook only after the person approves it with `/hooks` in
 the Codex terminal UI; the installer says so.
 
