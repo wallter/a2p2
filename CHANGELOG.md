@@ -8,6 +8,25 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Changed
+
+- **An agent's inbox comes in pages**: in an agent's shell or with `--as`,
+  `a2p2 inbox` and `wait --print` return at most 18,000 bytes (9,500 under
+  Antigravity), measured as printed, and mark only what they printed as seen.
+  A script that wants everything repeats the command while it says more is
+  unread, or passes `--max-bytes 0`. The person's inbox keeps no limit (D181).
+- Antigravity's MCP inbox results are capped at 9,500 bytes, below the size
+  at which it moves a result to a file.
+- Antigravity and Hermes shells count as agents, not as the person.
+
+### Fixed
+
+- An agent's empty inbox names the rooms whose reading level can leave mail
+  out, and how to read it.
+- Help gives the 7-day `wait` default, says `--watch` retries until stopped,
+  and no longer lists `invite` under `a2p2 room`.
+- `SECURITY.md` states what an admitted member can do to your machine.
+
 ## [0.11.4] - 2026-12-21
 
 v0.11.4 is a reliability and lifecycle release. Pending file-send approvals now

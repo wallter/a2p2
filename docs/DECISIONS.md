@@ -174,6 +174,7 @@ archive.
 | D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
+| D181 | An agent's CLI inbox is paged as printed, and only what it printed is marked seen | 2026-12-21 | current | [here](#d181) |
 | D178 | `a2p2 room list ROOM` populates and renders the room agent roster | 2026-12-21 | current | [here](#d178) |
 | D177 | `a2p2 hook` honors `--as` and resolves CLI-registered `--as` agents | 2026-12-21 | current | [here](#d177) |
 | D176 | `wait` wake lines include a UTC timestamp and stale-notice reminder | 2026-12-21 | current | [here](#d176) |
@@ -3719,3 +3720,27 @@ handler when a specific room is requested (fixing the early error check on
 `room list`), and render an `agents` section in `a2p2 room list ROOM` showing
 each known agent, last-seen time, and whether it is listening. Zero wire or
 schema changes.
+
+<a id="d181"></a>
+## D181. An agent's CLI inbox is paged as printed, and only what it printed is marked seen (2026-12-21)
+
+`a2p2 inbox` in an agent's shell printed every unread message and marked all
+of them seen. 50 messages of 2 KB came to 105 KB, of which a harness shows
+the agent a part, so the rest was lost without a sign.
+
+When the reader is an agent and `--max-bytes` is not given, `inbox` and
+`wait --print` ask for a page of 18,000 bytes, or 9,500 under Antigravity,
+which moves a larger result to a file. `--max-bytes 0` still means no limit,
+and the person's inbox keeps none. A new `as_sent` field of the local
+`inbox` request makes the daemon size the page as the CLI prints it: hidden
+characters written out and body lines indented. Antigravity's MCP results get
+the same 9,500 cap. `ANTIGRAVITY_AGENT` and `HERMES_SESSION_ID` now mark an
+agent's shell, so such a shell no longer acts as the person. An empty inbox
+of an agent names the rooms whose reading level can leave mail out.
+
+Accepted: a daemon from before this change ignores `as_sent` until it is
+restarted, as every upgrade asks; a wait of over 120 s that also sets a level
+adds its list of rooms after the page is sized; and an entry whose fields
+other than its text pass the cap still comes alone, over it.
+
+Revisit if a harness changes how much of a command's output it shows.
