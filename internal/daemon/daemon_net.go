@@ -125,11 +125,11 @@ func newLiveAdvertised(cfg Config, tcp *net.TCPAddr, ipv4Only bool, ifs func() [
 }
 
 func (l *liveAdvertised) get() (addrs, dropped []string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	if l.tcp == nil {
 		return nil, nil
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
 	if !l.valid || l.now().Sub(l.at) >= l.ttl {
 		if len(l.cfg.Advertise) > 0 || l.tcp.IP.IsLoopback() || !l.tcp.IP.IsUnspecified() {
 			l.addrs, l.dropped = advertisedFromAddr(l.cfg, l.tcp, l.ipv4Only, nil, nil)
@@ -140,6 +140,15 @@ func (l *liveAdvertised) get() (addrs, dropped []string) {
 		l.valid = true
 	}
 	return slices.Clone(l.addrs), slices.Clone(l.dropped)
+}
+
+func (l *liveAdvertised) disable() {
+	l.mu.Lock()
+	l.tcp = nil
+	l.addrs = nil
+	l.dropped = nil
+	l.valid = false
+	l.mu.Unlock()
 }
 
 func (l *liveAdvertised) addrsFn() []string {

@@ -210,13 +210,16 @@ func silentListener(t *testing.T) string {
 		t.Fatal(err)
 	}
 	var mu sync.Mutex
+	var closed bool
 	var conns []net.Conn
 	t.Cleanup(func() {
 		ln.Close()
 		mu.Lock()
+		closed = true
 		for _, c := range conns {
 			c.Close()
 		}
+		conns = nil
 		mu.Unlock()
 	})
 	go func() {
@@ -226,6 +229,11 @@ func silentListener(t *testing.T) string {
 				return
 			}
 			mu.Lock()
+			if closed {
+				mu.Unlock()
+				c.Close()
+				continue
+			}
 			conns = append(conns, c)
 			mu.Unlock()
 		}
@@ -307,7 +315,7 @@ func TestJoinSkipsWrongKeyListenerAndSendsItNoBody(t *testing.T) {
 	}
 }
 
-func forwardListener(t *testing.T, target string, delay time.Duration) string {
+func gatedForwardListener(t *testing.T, target string, arrived *atomic.Int32, release <-chan struct{}) string {
 	t.Helper()
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -322,9 +330,8 @@ func forwardListener(t *testing.T, target string, delay time.Duration) string {
 			}
 			go func() {
 				defer in.Close()
-				if delay > 0 {
-					time.Sleep(delay)
-				}
+				arrived.Add(1)
+				<-release
 				out, err := net.DialTimeout("tcp", target, 2*time.Second)
 				if err != nil {
 					return
@@ -349,12 +356,21 @@ func TestJoinWithEightAddressesOfOneMachineSucceeds(t *testing.T) {
 	adminAddr := serve(t, ida, h, nil)
 
 	// Eight distinct addresses all forwarding to the single admin listener.
-	// Delay the first seven slightly so multiple addresses race concurrently against the same listener.
+	// Hold forwarding until all 8 dials have arrived, then release them simultaneously
+	// so all 8 race concurrently into the same listener and concurrent fingerprintCheck.
+	var arrived atomic.Int32
+	release := make(chan struct{})
 	addrs := make([]string, 0, 8)
-	for i := range 7 {
-		addrs = append(addrs, forwardListener(t, adminAddr, time.Duration(300+i*50)*time.Millisecond))
+	for range 8 {
+		addrs = append(addrs, gatedForwardListener(t, adminAddr, &arrived, release))
 	}
-	addrs = append(addrs, forwardListener(t, adminAddr, 0))
+	go func() {
+		deadline := time.Now().Add(4 * time.Second)
+		for arrived.Load() < 8 && time.Now().Before(deadline) {
+			time.Sleep(20 * time.Millisecond)
+		}
+		close(release)
+	}()
 
 	room, err := a.CreateRoom(bg, "team")
 	if err != nil {
@@ -369,6 +385,9 @@ func TestJoinWithEightAddressesOfOneMachineSucceeds(t *testing.T) {
 	if err != nil || p.Room != room || p.Admin != ida.NodeID() {
 		t.Fatalf("preview = %+v, err = %v", p, err)
 	}
+	if got := arrived.Load(); got < 8 {
+		t.Fatalf("expected all 8 addresses to race concurrently, only %d arrived", got)
+	}
 	if o, err := j.JoinAccept(bg, inv.Token, p.ID, 0); err != nil || o.State != node.JoinStateAccepted {
 		t.Fatalf("accept = %+v, err = %v", o, err)
 	}
@@ -382,5 +401,12 @@ func TestJoinWithEightAddressesOfOneMachineSucceeds(t *testing.T) {
 	os, err := j.Resume(bg, time.Minute)
 	if err != nil || len(os) != 1 || os[0].State != node.JoinStateSigned {
 		t.Fatalf("resume = %+v, err = %v", os, err)
+	}
+
+	// Already-cancelled context must return context.Canceled, not "no usable address".
+	canceled, cancel := context.WithCancel(bg)
+	cancel()
+	if _, err := j.JoinPreview(canceled, inv.Token); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled preview err = %v, want context.Canceled", err)
 	}
 }

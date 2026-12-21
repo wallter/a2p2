@@ -62,6 +62,7 @@ func (g *gate) wrap(h http.Handler) http.Handler {
 			defer func() {
 				if !stop() {
 					<-done
+					_ = rc.Flush()
 					_ = rc.SetWriteDeadline(time.Time{})
 				}
 			}()

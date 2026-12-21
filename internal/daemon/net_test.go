@@ -205,6 +205,18 @@ func TestAdvertisedAddressesRankDefaultAndOverlayBeforeBridgesAndReportCut(t *te
 	if !slices.Equal(gotMixed, wantMixed) {
 		t.Fatalf("within-rank order = %v, want %v", gotMixed, wantMixed)
 	}
+
+	// Duplicate IP appearing on a bridge first and an overlay later keeps the better rank.
+	dup := []ifAddr{
+		{IP: netip.MustParseAddr("100.64.1.2"), Iface: "br-dup"},
+		{IP: netip.MustParseAddr("192.168.1.5"), Iface: "eth0"},
+		{IP: netip.MustParseAddr("100.64.1.2"), Iface: "wg0", PointToPoint: true},
+	}
+	gotDup := chooseAdvertisedWith(dup, 7423, nil)
+	wantDup := []string{"100.64.1.2:7423", "192.168.1.5:7423"}
+	if !slices.Equal(gotDup, wantDup) {
+		t.Fatalf("duplicate IP rank = %v, want %v", gotDup, wantDup)
+	}
 }
 
 func TestAdvertisedAddressesRefreshOnInterfaceChange(t *testing.T) {
@@ -421,6 +433,102 @@ func TestListenerRetryRecoversWithoutManualRestart(t *testing.T) {
 	}
 
 	// Confirm a peer connects to the recovered listener end-to-end.
+	room := call[localapi.Room](a, "room/create", localapi.RoomReq{Room: "team"}).ID
+	join(t, a, b, room, localapi.InviteReq{}, false)
+}
+
+type failOnceAcceptListener struct {
+	net.Listener
+	fail chan error
+}
+
+func (l *failOnceAcceptListener) Accept() (net.Conn, error) {
+	if err, ok := <-l.fail; ok {
+		return nil, err
+	}
+	return nil, net.ErrClosed
+}
+
+func TestListenerRetryRecoversAfterRuntimeAcceptError(t *testing.T) {
+	t.Parallel()
+	if testing.Short() {
+		t.Skip("starts daemons")
+	}
+	b := newMachine(t, "beta")
+
+	home, err := os.MkdirTemp(surfacetest.SockTemp(), "a2p2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(home) })
+	if err := SaveConfig(home, Config{Name: "alpha", UI: "127.0.0.1:0"}); err != nil {
+		t.Fatal(err)
+	}
+	s := newStableListener(t)
+	failCh := make(chan error, 1)
+	allowRecover := make(chan struct{})
+	var calls atomic.Int32
+	listen := func(string) (net.Listener, error) {
+		switch calls.Add(1) {
+		case 1:
+			return &failOnceAcceptListener{Listener: s.view(), fail: failCh}, nil
+		default:
+			select {
+			case <-allowRecover:
+				return s.view(), nil
+			default:
+				return nil, errors.New("still recovering")
+			}
+		}
+	}
+
+	a := &machine{t: t, home: home, ln: s}
+	a.done = make(chan error, 1)
+	ready := make(chan struct{})
+	go func() {
+		a.done <- RunWith(context.Background(), a.home, "test", RunOpts{
+			Listen:      listen,
+			Ready:       func() { close(ready) },
+			Exchange:    func(x *node.Exchange) { a.setX(x) },
+			retryBase:   50 * time.Millisecond,
+			retryMax:    200 * time.Millisecond,
+			retryMinGap: 50 * time.Millisecond,
+		})
+	}()
+	select {
+	case <-ready:
+	case err := <-a.done:
+		a.done = nil
+		t.Fatalf("daemon did not start: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("daemon did not start")
+	}
+	t.Cleanup(a.stop)
+	a.c = Client(a.home)
+	a.node = call[localapi.Status](a, "status", localapi.Empty{}).Node
+	st := a.decide(localapi.NetReq{State: node.NetworkOn, Listen: s.ln.Addr().String()})
+	if len(st.Listen) != 1 || st.Network.Reason != "" {
+		t.Fatalf("initial status = %+v listen=%v", st.Network, st.Listen)
+	}
+
+	// Trigger a non-temporary runtime Accept error.
+	failCh <- errors.New("socket broken")
+
+	// Fault must appear AND advertised addresses must stop advertising the dead listener.
+	eventually(t, "dead listener to stop advertising and report fault", func() bool {
+		var cur localapi.Status
+		return a.c.Call(context.Background(), "status", localapi.Empty{}, &cur) == nil &&
+			strings.Contains(cur.Network.Reason, "not listening") && len(cur.Listen) == 0
+	})
+
+	// Allow recovery and verify fault clears and a peer joins end-to-end.
+	close(allowRecover)
+	eventually(t, "listener to recover after runtime accept error", func() bool {
+		var cur localapi.Status
+		return a.c.Call(context.Background(), "status", localapi.Empty{}, &cur) == nil &&
+			cur.Network.State == node.NetworkOn && cur.Network.Applied == "" && cur.Network.Reason == "" && len(cur.Listen) == 1
+	})
+
 	room := call[localapi.Room](a, "room/create", localapi.RoomReq{Room: "team"}).ID
 	join(t, a, b, room, localapi.InviteReq{}, false)
 }

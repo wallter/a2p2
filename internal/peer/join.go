@@ -270,7 +270,7 @@ func (c *JoinClient) dialVerified(ctx context.Context, addr string, check func(s
 	return tc, nil, nil
 }
 
-func (c *JoinClient) raceDial(ctx context.Context, addrs []string, check func(string) error) (*dialResult, error, error, func()) {
+func (c *JoinClient) raceDial(ctx context.Context, addrs []string, check func(string) error) (*dialResult, error, error, func() bool) {
 	raceCtx, raceCancel := context.WithCancel(ctx)
 	results := make(chan dialResult, len(addrs))
 	var wg sync.WaitGroup
@@ -286,17 +286,20 @@ func (c *JoinClient) raceDial(ctx context.Context, addrs []string, check func(st
 		}()
 	}
 	var cleanOnce sync.Once
-	cleanup := func() {
+	var extraProved bool
+	cleanup := func() bool {
 		cleanOnce.Do(func() {
 			raceCancel()
 			wg.Wait()
 			close(results)
 			for res := range results {
 				if res.conn != nil {
+					extraProved = true
 					_ = res.conn.Close()
 				}
 			}
 		})
+		return extraProved
 	}
 
 	var wrongKeyErr, lastErr error
@@ -416,7 +419,7 @@ func (c *JoinClient) postOnConn(ctx context.Context, addr string, conn net.Conn,
 	return rp, nil
 }
 
-func (c *JoinClient) post(ctx context.Context, path string, addrs []string, check func(string) error, body []byte) (node.JoinReply, error) {
+func (c *JoinClient) post(parent context.Context, path string, addrs []string, check func(string) error, body []byte) (node.JoinReply, error) {
 	if c.err != nil {
 		return node.JoinReply{}, c.err
 	}
@@ -430,6 +433,9 @@ func (c *JoinClient) post(ctx context.Context, path string, addrs []string, chec
 	if len(candidates) == 0 {
 		return node.JoinReply{}, errors.New("peer: no usable address")
 	}
+	if err := parent.Err(); err != nil {
+		return node.JoinReply{}, err
+	}
 
 	key := strings.Join(candidates, "\x00")
 	if w := c.getWin(key); w != "" {
@@ -439,7 +445,15 @@ func (c *JoinClient) post(ctx context.Context, path string, addrs []string, chec
 		}
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	// Serialize caller check callbacks so concurrent handshakes cannot race on caller-captured state.
+	var checkMu sync.Mutex
+	safeCheck := func(got string) error {
+		checkMu.Lock()
+		defer checkMu.Unlock()
+		return check(got)
+	}
+
+	ctx, cancel := context.WithTimeout(parent, requestTimeout)
 	defer cancel()
 
 	var provedRightKey bool
@@ -448,7 +462,7 @@ func (c *JoinClient) post(ctx context.Context, path string, addrs []string, chec
 	remaining := candidates
 
 	for len(remaining) > 0 && ctx.Err() == nil {
-		win, raceWrongKey, raceErr, cleanup := c.raceDial(ctx, remaining, check)
+		win, raceWrongKey, raceErr, cleanup := c.raceDial(ctx, remaining, safeCheck)
 		if raceWrongKey != nil && wrongKeyErr == nil {
 			wrongKeyErr = raceWrongKey
 		}
@@ -456,23 +470,41 @@ func (c *JoinClient) post(ctx context.Context, path string, addrs []string, chec
 			lastErr = raceErr
 		}
 		if win == nil {
-			cleanup()
+			if cleanup() {
+				provedRightKey = true
+			}
 			break
 		}
 		provedRightKey = true
-		rp, err := c.postOnConn(ctx, win.addr, win.conn, path, body)
+		reqCtx := ctx
+		var reqCancel context.CancelFunc
+		if len(remaining) > 1 {
+			if dl, ok := ctx.Deadline(); ok {
+				left := time.Until(dl)
+				if budget := max(5*time.Second, left/2); budget < left {
+					reqCtx, reqCancel = context.WithTimeout(ctx, budget)
+				}
+			}
+		}
+		rp, err := c.postOnConn(reqCtx, win.addr, win.conn, path, body)
+		if reqCancel != nil {
+			reqCancel()
+		}
 		cleanup()
 		if err == nil {
 			c.setWin(key, win.addr)
 			return rp, nil
 		}
+		c.clearWin(key, win.addr)
 		if errors.Is(err, errJoinRespTooLarge) {
 			return node.JoinReply{}, err
 		}
-		c.clearWin(key, win.addr)
 		httpErr = err
 		lastErr = err
 		remaining = slices.DeleteFunc(remaining, func(a string) bool { return a == win.addr })
+	}
+	if err := parent.Err(); err != nil {
+		return node.JoinReply{}, err
 	}
 	if provedRightKey && httpErr != nil {
 		return node.JoinReply{}, httpErr

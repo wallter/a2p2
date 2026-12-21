@@ -174,6 +174,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		start(func() {
 			if err := peer.Serve(ctx, ln, r.id, h); err != nil && ctx.Err() == nil {
 				_ = ln.Close()
+				adv.disable()
 				r.setFault("not listening: the listener stopped: " + err.Error())
 				slog.Error("peer listener stopped", "err", err)
 				if listen != nil {

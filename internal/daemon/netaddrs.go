@@ -79,11 +79,13 @@ func chooseAdvertisedWith(addrs []ifAddr, port int, defaults []netip.Addr) []str
 			stable[a.Iface] = true
 		}
 	}
-	type rankBucket struct {
-		v4, v6Global, v6Local []string
+	type candidate struct {
+		hp     string
+		family int // 0=v4, 1=v6Global, 2=v6Local
+		rank   int
 	}
-	var buckets [4]rankBucket
-	seen := map[string]bool{}
+	var cands []candidate
+	byHP := map[string]int{}
 	p := strconv.Itoa(port)
 	for _, a := range addrs {
 		ip := a.IP.Unmap()
@@ -105,18 +107,28 @@ func chooseAdvertisedWith(addrs []ifAddr, port int, defaults []netip.Addr) []str
 			hp = net.JoinHostPort(ip.String(), p)
 			family = 1
 		}
-		if seen[hp] {
+		r := addrRank(a, ip, defaults)
+		if idx, ok := byHP[hp]; ok {
+			if r < cands[idx].rank {
+				cands[idx].rank = r
+			}
 			continue
 		}
-		seen[hp] = true
-		r := addrRank(a, ip, defaults)
-		switch family {
+		byHP[hp] = len(cands)
+		cands = append(cands, candidate{hp: hp, family: family, rank: r})
+	}
+	type rankBucket struct {
+		v4, v6Global, v6Local []string
+	}
+	var buckets [4]rankBucket
+	for _, c := range cands {
+		switch c.family {
 		case 0:
-			buckets[r].v4 = append(buckets[r].v4, hp)
+			buckets[c.rank].v4 = append(buckets[c.rank].v4, c.hp)
 		case 1:
-			buckets[r].v6Global = append(buckets[r].v6Global, hp)
+			buckets[c.rank].v6Global = append(buckets[c.rank].v6Global, c.hp)
 		case 2:
-			buckets[r].v6Local = append(buckets[r].v6Local, hp)
+			buckets[c.rank].v6Local = append(buckets[c.rank].v6Local, c.hp)
 		}
 	}
 	var out []string
