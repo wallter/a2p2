@@ -1,13 +1,23 @@
 package daemon
 
 import (
+	"context"
 	"net"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 func TestAdvertisedAddressesAreIPv4AndGlobalIPv6WithoutLinkLocalOrNeedlessTemporaries(t *testing.T) {
@@ -192,5 +202,149 @@ func TestAdvertisedAddressesRankDefaultAndOverlayBeforeBridgesAndReportCut(t *te
 	wantMixed := []string{"192.168.1.1:7423", "[2001:db8:1::1]:7423", "192.168.1.2:7423", "[fd12:3456:789a::1]:7423"}
 	if !slices.Equal(gotMixed, wantMixed) {
 		t.Fatalf("within-rank order = %v, want %v", gotMixed, wantMixed)
+	}
+}
+
+func TestAdvertisedAddressesRefreshOnInterfaceChange(t *testing.T) {
+	t.Parallel()
+	if testing.Short() {
+		t.Skip("starts daemons")
+	}
+	b := newMachine(t, "beta")
+
+	var mu sync.Mutex
+	curIfs := []ifAddr{{IP: netip.MustParseAddr("192.0.2.10"), Iface: "eth0"}}
+	getIfs := func() []ifAddr {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(curIfs)
+	}
+
+	home, err := os.MkdirTemp(surfacetest.SockTemp(), "a2p2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(home) })
+	if err := SaveConfig(home, Config{Name: "alpha", UI: "127.0.0.1:0"}); err != nil {
+		t.Fatal(err)
+	}
+	unspecLn, err := net.Listen("tcp4", "0.0.0.0:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { unspecLn.Close() })
+	port := strconv.Itoa(unspecLn.Addr().(*net.TCPAddr).Port)
+	oldAddr := "192.0.2.10:" + port
+	newAddr := "192.0.2.20:" + port
+
+	s := &stableListener{ln: unspecLn}
+	go func() {
+		for {
+			c, err := unspecLn.Accept()
+			if err != nil {
+				return
+			}
+			s.mu.Lock()
+			v := s.cur
+			s.mu.Unlock()
+			if v == nil {
+				c.Close()
+				continue
+			}
+			select {
+			case v.ch <- c:
+			case <-v.done:
+				c.Close()
+			}
+		}
+	}()
+
+	a := &machine{t: t, home: home, ln: s}
+	a.done = make(chan error, 1)
+	ready := make(chan struct{})
+	go func() {
+		a.done <- RunWith(context.Background(), a.home, "test", RunOpts{
+			Listen:       func(string) (net.Listener, error) { return s.view(), nil },
+			Ready:        func() { close(ready) },
+			Exchange:     func(x *node.Exchange) { a.setX(x) },
+			localAddrs:   getIfs,
+			defaultAddrs: func() []netip.Addr { return nil },
+			schedOpts: node.SchedOpts{
+				NetPoll:        50 * time.Millisecond,
+				NetSettle:      50 * time.Millisecond,
+				NetSignalFloor: 50 * time.Millisecond,
+			},
+		})
+	}()
+	select {
+	case <-ready:
+	case err := <-a.done:
+		a.done = nil
+		t.Fatalf("daemon did not start: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("daemon did not start")
+	}
+	t.Cleanup(a.stop)
+	a.c = Client(a.home)
+	a.node = call[localapi.Status](a, "status", localapi.Empty{}).Node
+	a.decide(localapi.NetReq{State: node.NetworkOn, Listen: "0.0.0.0:" + port})
+
+	room := call[localapi.Room](b, "room/create", localapi.RoomReq{Room: "team"}).ID
+	join(t, b, a, room, localapi.InviteReq{Role: node.RoleAdmin}, false)
+
+	// Confirm initial invite carries oldAddr.
+	tok1 := call[localapi.InviteResp](a, "room/invite", localapi.InviteReq{Room: room}).Token
+	inv1, err := core.DecodeToken(tok1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(inv1.Addrs, []string{oldAddr}) {
+		t.Fatalf("initial invite addrs = %v, want [%s]", inv1.Addrs, oldAddr)
+	}
+
+	// Change the interface list while the daemon is running.
+	mu.Lock()
+	curIfs = []ifAddr{{IP: netip.MustParseAddr("192.0.2.20"), Iface: "eth0"}}
+	mu.Unlock()
+
+	// Next invite must carry newAddr and not oldAddr.
+	deadline := time.Now().Add(4 * time.Second)
+	var inv2 core.Token
+	for {
+		tok2 := call[localapi.InviteResp](a, "room/invite", localapi.InviteReq{Room: room}).Token
+		inv2, err = core.DecodeToken(tok2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if slices.Equal(inv2.Addrs, []string{newAddr}) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("invite after interface change = %v, want [%s]", inv2.Addrs, newAddr)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+
+	// Next pull must carry newAddr and not oldAddr to peer b.
+	if _, err := a.exchange().Pull(context.Background(), room, b.node, node.PullOpts{}); err != nil {
+		t.Fatalf("pull: %v", err)
+	}
+	db, err := store.Open(filepath.Join(b.home, "a2p2.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := db.PeerAddrs(context.Background())
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, r := range rows {
+		if r.Node == a.node {
+			got = append(got, r.Addr)
+		}
+	}
+	if !slices.Equal(got, []string{newAddr}) {
+		t.Fatalf("peer b learned addrs %v for alpha after pull, want [%s]", got, newAddr)
 	}
 }

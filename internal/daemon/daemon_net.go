@@ -7,7 +7,9 @@ import (
 	"net"
 	"net/netip"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -84,4 +86,74 @@ func advertisedFromAddr(cfg Config, tcp *net.TCPAddr, ipv4Only bool, ifs []ifAdd
 		addrs = addrs[:node.MaxAddrs]
 	}
 	return addrs, dropped
+}
+
+const advertisedTTL = 5 * time.Second
+
+type liveAdvertised struct {
+	cfg      Config
+	tcp      *net.TCPAddr
+	ipv4Only bool
+	ifs      func() []ifAddr
+	defaults func() []netip.Addr
+	ttl      time.Duration
+	now      func() time.Time
+
+	mu      sync.Mutex
+	at      time.Time
+	valid   bool
+	addrs   []string
+	dropped []string
+}
+
+func newLiveAdvertised(cfg Config, tcp *net.TCPAddr, ipv4Only bool, ifs func() []ifAddr, defaults func() []netip.Addr) *liveAdvertised {
+	if ifs == nil {
+		ifs = localAddrs
+	}
+	if defaults == nil {
+		defaults = defaultSourceAddrs
+	}
+	return &liveAdvertised{
+		cfg:      cfg,
+		tcp:      tcp,
+		ipv4Only: ipv4Only,
+		ifs:      ifs,
+		defaults: defaults,
+		ttl:      advertisedTTL,
+		now:      time.Now,
+	}
+}
+
+func (l *liveAdvertised) get() (addrs, dropped []string) {
+	if l.tcp == nil {
+		return nil, nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !l.valid || l.now().Sub(l.at) >= l.ttl {
+		if len(l.cfg.Advertise) > 0 || l.tcp.IP.IsLoopback() || !l.tcp.IP.IsUnspecified() {
+			l.addrs, l.dropped = advertisedFromAddr(l.cfg, l.tcp, l.ipv4Only, nil, nil)
+		} else {
+			l.addrs, l.dropped = advertisedFromAddr(l.cfg, l.tcp, l.ipv4Only, l.ifs(), l.defaults())
+		}
+		l.at = l.now()
+		l.valid = true
+	}
+	return slices.Clone(l.addrs), slices.Clone(l.dropped)
+}
+
+func (l *liveAdvertised) addrsFn() []string {
+	a, _ := l.get()
+	return a
+}
+
+func (l *liveAdvertised) notAdvertisedFn() []string {
+	_, d := l.get()
+	return d
+}
+
+func (l *liveAdvertised) invalidate() {
+	l.mu.Lock()
+	l.valid = false
+	l.mu.Unlock()
 }

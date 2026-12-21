@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/netip"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -30,7 +31,10 @@ type RunOpts struct {
 
 	LocalKey bool
 
-	keepLog func(ctx context.Context, path string, max int64, every time.Duration)
+	keepLog      func(ctx context.Context, path string, max int64, every time.Duration)
+	localAddrs   func() []ifAddr
+	defaultAddrs func() []netip.Addr
+	schedOpts    node.SchedOpts
 }
 
 func CheckUIAddr(addr string) error {

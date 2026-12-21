@@ -29,8 +29,15 @@ const routeProbeCap = 16
 var ignoredIfaces = []string{"awdl0", "llw0"}
 
 func newNetWatch(o node.SchedOpts, out func(string), targets func() []netip.AddrPort) netWatch {
+	return newNetWatchFrom(o, out, targets, localAddrs)
+}
+
+func newNetWatchFrom(o node.SchedOpts, out func(string), targets func() []netip.AddrPort, ifs func() []ifAddr) netWatch {
 	o = o.Filled()
-	snap := func() netSnap { return fingerprint(targets(), probeRoute) }
+	if ifs == nil {
+		ifs = localAddrs
+	}
+	snap := func() netSnap { return fingerprintWith(targets(), probeRoute, ifs) }
 	return netWatch{snap: snap, now: time.Now, after: o.After, out: out,
 		poll: o.NetPoll, settle: o.NetSettle, floor: o.NetSignalFloor, slack: o.WakeSlack}
 }
@@ -39,9 +46,9 @@ func churnless(a ifAddr) bool {
 	return !a.Temporary && !a.IP.IsLinkLocalUnicast() && !slices.Contains(ignoredIfaces, a.Iface)
 }
 
-func ifaceFingerprint() string {
+func ifaceFingerprint(ifs func() []ifAddr) string {
 	var lines []string
-	for _, a := range localAddrs() {
+	for _, a := range ifs() {
 		if !churnless(a) {
 			continue
 		}
@@ -73,6 +80,10 @@ func (a netSnap) changedFrom(old netSnap) bool {
 }
 
 func fingerprint(targets []netip.AddrPort, route func(netip.AddrPort) string) netSnap {
+	return fingerprintWith(targets, route, localAddrs)
+}
+
+func fingerprintWith(targets []netip.AddrPort, route func(netip.AddrPort) string, ifs func() []ifAddr) netSnap {
 	byIP := map[netip.Addr]netip.AddrPort{}
 	for _, t := range targets {
 		ip := t.Addr().Unmap()
@@ -91,7 +102,7 @@ func fingerprint(targets []netip.AddrPort, route func(netip.AddrPort) string) ne
 	for _, ip := range ips[:min(len(ips), routeProbeCap)] {
 		routes[ip] = route(byIP[ip])
 	}
-	return netSnap{ifaces: ifaceFingerprint(), routes: routes}
+	return netSnap{ifaces: ifaceFingerprint(ifs), routes: routes}
 }
 
 func probeRoute(t netip.AddrPort) string {

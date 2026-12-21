@@ -220,18 +220,32 @@ func advertisableWith(addrs []ifAddr, port int, ipv4Only bool, defaults []netip.
 }
 
 func liveUsable() func(addr string) bool {
+	f, _ := liveUsableFrom(localAddrs)
+	return f
+}
+
+func liveUsableFrom(ifs func() []ifAddr) (func(addr string) bool, func()) {
+	if ifs == nil {
+		ifs = localAddrs
+	}
 	var mu sync.Mutex
 	var at time.Time
 	var f func(string) bool
-	return func(addr string) bool {
+	usable := func(addr string) bool {
 		mu.Lock()
 		if f == nil || time.Since(at) > 30*time.Second {
-			f, at = usableFrom(localAddrs()), time.Now()
+			f, at = usableFrom(ifs()), time.Now()
 		}
 		g := f
 		mu.Unlock()
 		return g(addr)
 	}
+	invalidate := func() {
+		mu.Lock()
+		f = nil
+		mu.Unlock()
+	}
+	return usable, invalidate
 }
 
 func usableFrom(local []ifAddr) func(addr string) bool {

@@ -62,16 +62,25 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 			peerLn.Close()
 		}
 	}()
-	addrs, dropped := advertised(r.cfg, peerLn, netw.IPv4Only)
-	if len(dropped) > 0 {
-		slog.Warn("not advertised", "addrs", strings.Join(dropped, "; "))
+	var peerAddr *net.TCPAddr
+	if peerLn != nil {
+		peerAddr, _ = peerLn.Addr().(*net.TCPAddr)
+	}
+	getIfs := o.localAddrs
+	if getIfs == nil {
+		getIfs = localAddrs
+	}
+	adv := newLiveAdvertised(r.cfg, peerAddr, netw.IPv4Only, getIfs, o.defaultAddrs)
+	initAddrs, initDropped := adv.get()
+	if len(initDropped) > 0 {
+		slog.Warn("not advertised", "addrs", strings.Join(initDropped, "; "))
 	}
 
 	book, err := node.LoadAddrBook(parent, st)
 	if err != nil {
 		return false, err
 	}
-	usable := liveUsable()
+	usable, invalidateUsable := liveUsableFrom(getIfs)
 	pulls := peer.NewPullClient(r.id, book)
 	pulls.Usable = usable
 	defer pulls.Close()
@@ -81,7 +90,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 
 	prober := peer.NewProber(r.id)
 	prober.Usable = usable
-	x := node.NewExchange(rooms, pulls, node.ExchangeOpts{Book: book, Addrs: func() []string { return addrs }})
+	x := node.NewExchange(rooms, pulls, node.ExchangeOpts{Book: book, Addrs: adv.addrsFn})
 	var fileTransport node.FileTransport
 	if netw.State != node.NetworkOff {
 		fileTransport = peer.NewFileClient(pulls)
@@ -110,14 +119,14 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	}
 	sched := node.NewScheduler(x, node.SchedOpts{})
 	x.OnContact = sched.PeerContact
-	joiner := node.NewJoiner(rooms, jc, node.JoinerOpts{Name: r.cfg.Name, Addrs: func() []string { return addrs }})
+	joiner := node.NewJoiner(rooms, jc, node.JoinerOpts{Name: r.cfg.Name, Addrs: adv.addrsFn})
 	if peerLn != nil {
 		reach = node.NewReacher(pulls, node.ReachOpts{Self: m.ID, Members: rooms.OtherMembers, Book: book,
-			Addrs: func() []string { return addrs }})
+			Addrs: adv.addrsFn})
 	}
 	surf, err := node.OpenSurface(parent, m, rooms, node.SurfaceOpts{Name: r.cfg.Name, Joiner: joiner, Book: book,
-		Addrs: func() []string { return addrs }, Network: netw, NetworkFault: r.getFault, NotMember: x.NotMemberSince,
-		Probe: prober, Reach: reach, NotAdvertised: func() []string { return dropped }, AgentStatus: r.board, OnReached: sched.PeerContact,
+		Addrs: adv.addrsFn, Network: netw, NetworkFault: r.getFault, NotMember: x.NotMemberSince,
+		Probe: prober, Reach: reach, NotAdvertised: adv.notAdvertisedFn, AgentStatus: r.board, OnReached: sched.PeerContact,
 		OnNetwork: func(node.Network) {
 			select {
 			case r.restart <- struct{}{}:
@@ -169,7 +178,12 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	if netw.State != node.NetworkOff {
 		start(func() { sched.Run(ctx) })
 		start(func() {
-			newNetWatch(node.SchedOpts{}, sched.NetChanged, func() []netip.AddrPort { return memberTargets(rooms, book) }).run(ctx)
+			onNetChange := func(reason string) {
+				adv.invalidate()
+				invalidateUsable()
+				sched.NetChanged(reason)
+			}
+			newNetWatchFrom(o.schedOpts, onNetChange, func() []netip.AddrPort { return memberTargets(rooms, book) }, getIfs).run(ctx)
 		})
 		start(func() { resumeJoins(ctx, surf) })
 	}
@@ -189,7 +203,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		})),
 	})
 	slog.Info("a2p2 daemon started", "node", core.ShortNode(m.ID), "name", r.cfg.Name, "home", r.home,
-		"ui", r.uiAddr, "network", netw.State, "listen", addrs, "fault", r.getFault(), "version", r.version)
+		"ui", r.uiAddr, "network", netw.State, "listen", initAddrs, "fault", r.getFault(), "version", r.version)
 	if ready != nil {
 		ready()
 	}
