@@ -184,6 +184,101 @@ async function findInHistory(browser, width, height) {
   }
 }
 
+async function updates(browser, width, height, axis) {
+  const page = await browser.newPage({ viewport: { width, height } });
+  const host = machine("updates");
+  page.setDefaultTimeout(12000);
+  try {
+    host.cli("send", "--as", "reviewer", "--to", "human", "Ready to review?");
+    const first = host.json("send", "--as", "reviewer", "First update");
+    host.cli("send", "--as", "reviewer", "--reply-to", first.id, "--to", "human", "Review notes attached");
+    host.cli("send", "--as", "reviewer", "Second update");
+
+    // Keep both ordinary messages outside loaded history so scrolling cannot
+    // confirm them. Limit the unread page to one entry to force two rounds.
+    await page.route("**/api/history?*", async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...await response.json(), entries: [] } });
+    });
+    let cleared = false;
+    await page.route("**/api/state*", async route => {
+      const response = await route.fetch();
+      const state = await response.json();
+      if (state.unread) state.unread = state.unread.slice(0, 1);
+      if (cleared) state.questions = [];
+      await route.fulfill({ response, json: state });
+    });
+    await openConsole(page, host.cli);
+    const question = page.locator("#questions").getByText("Ready to review?");
+    const conversation = page.locator("#conversation");
+    const hide = page.getByRole("button", { name: "Hide updates" });
+    const show = page.getByRole("button", { name: "Show updates" });
+    await question.waitFor();
+    const forYou = page.locator("#foryou-title");
+    const reply = page.locator("#foryou-rows").getByText("Review notes attached");
+    await forYou.click();
+    await reply.waitFor();
+    const expanded = await conversation.boundingBox();
+    await hide.click();
+    await show.waitFor();
+    assert.ok(await reply.isHidden());
+    assert.ok(await page.locator("#aside").isHidden());
+    assert.ok((await conversation.boundingBox())[axis] > expanded[axis]);
+
+    await page.reload();
+    await question.waitFor({ state: "attached" });
+    await show.waitFor();
+    assert.ok(await page.locator("#aside").isHidden());
+    await show.click();
+    await question.waitFor();
+    await forYou.click();
+    await reply.waitFor();
+    assert.equal((await conversation.boundingBox())[axis], expanded[axis]);
+    await hide.click();
+
+    let rounds = 0;
+    await page.route("**/api/seen", route => ++rounds === 1
+      ? route.continue() : route.fulfill({ status: 503 }), { times: 2 });
+    await page.getByRole("button", { name: "Mark room read" }).click();
+    const status = conversation.getByRole("status").filter({
+      hasText: "1 marked read. Stopped: request failed (503). 1 still unread.",
+    });
+    await status.waitFor();
+    const box = await status.boundingBox();
+    assert.ok(box.y >= 0 && box.y + box.height <= height, "room read result outside viewport");
+    assert.ok(await page.locator("#aside").isHidden());
+
+    // Simulate another tab clearing the last question before the next poll.
+    await show.focus();
+    cleared = true;
+    await question.waitFor({ state: "detached" });
+    await page.locator("#needs[hidden]").waitFor({ state: "attached" });
+    assert.ok(await show.evaluate(button => button === document.activeElement));
+
+    // Leave an unread message in the new room so its button becomes
+    // enabled only after the previous room's confirmation finishes.
+    host.cli("room", "create", "other");
+    host.cli("send", "--as", "reviewer", "--room", "other", "Other update");
+    const seen = await holdNext(page, "**/api/seen");
+    try {
+      await page.locator("#read-room").click();
+      await seen.pending;
+      const nav = page.getByRole("button", { name: "Rooms and agents" });
+      if (await nav.isVisible()) await nav.click();
+      await page.getByRole("navigation").getByRole("button", { name: /other.*1 unread/i }).click();
+      await page.locator("#roomhead").filter({ hasText: "other" }).waitFor();
+      await page.locator("#read-room:disabled").waitFor();
+    } finally {
+      seen.release();
+    }
+    await page.locator("#read-room:enabled").waitFor();
+    assert.equal(await page.locator("#read-room-status").textContent(), "");
+  } finally {
+    await page.close();
+    host.close();
+  }
+}
+
 async function exercise(browser, width, height) {
   const page = await browser.newPage({ viewport: { width, height }, colorScheme: "dark" });
   const host = machine("console");
@@ -585,6 +680,8 @@ async function main() {
   const browser = await chromium.launch({ channel: "chrome", chromiumSandbox: true });
   try {
     console.log("browser-test: Chrome " + browser.version());
+    await updates(browser, 1440, 900, "width");
+    await updates(browser, 390, 844, "height");
     await findInHistory(browser, 390, 844);
     await findInHistory(browser, 1440, 900);
     await pairing(browser, 1440, 900, "member", false);

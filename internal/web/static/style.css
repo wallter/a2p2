@@ -79,7 +79,7 @@ button.danger { color: var(--bad); border-color: currentColor; }
 .icon { display: inline-grid; place-items: center; background: transparent; color: var(--muted); border: 0; width: 2.4rem; height: 2.4rem; padding: 0; flex: none; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 #stream:focus-visible { outline-offset: -3px; }
-#connection, .notice { padding: .65rem 1rem; background: var(--tint); color: var(--warn); }
+#connection, .notice, #read-room-status:not(:empty) { padding: .65rem 1rem; background: var(--tint); color: var(--warn); }
 #authfail { margin: auto; padding: 2.5rem; width: min(100%, 33rem); }
 #authfail img { margin-bottom: 1rem; }
 #authfail p { margin-top: .75rem; }
@@ -168,7 +168,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-
 @media (max-height: 40rem) { .signal { display: none; } }
 
 /* Conversation navigation */
-.bar { border-bottom: 1px solid var(--line); padding: .7rem clamp(1rem, 2.5vw, 2.4rem); gap: .3rem; }
+.bar { flex-wrap: wrap; border-bottom: 1px solid var(--line); padding: .7rem clamp(1rem, 2.5vw, 2.4rem); gap: .3rem; }
 .room-title { display: flex; align-items: center; gap: .55rem; margin-right: auto; min-width: 0; }
 #room-icon { display: flex; }
 .room-title svg { color: var(--orange); width: 1.65rem; height: 1.65rem; stroke-width: 2; }
@@ -181,6 +181,8 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-
 #msgs > :focus { outline: 2px solid var(--accent); outline-offset: 2px; scroll-margin-top: .5rem; }
 #scope { font-size: .82rem; color: var(--muted); border-left: 1px solid var(--control); padding-left: .9rem; margin-left: .4rem; }
 #details { display: inline-flex; flex-direction: row-reverse; align-items: center; gap: .5rem; font-size: .85rem; margin-left: .4rem; border-color: var(--line); }
+#toggle-updates { font-size: .85rem; padding: .42rem .7rem; border-color: var(--line); }
+#toggle-updates[aria-expanded=false] { color: var(--accent); background: var(--mine); border-color: currentColor; }
 #find[aria-expanded=true] { color: var(--accent); background: var(--mine); }
 #search { display: flex; align-items: center; gap: .25rem; padding: .55rem 1rem; border-bottom: 1px solid var(--line); }
 #query { flex: 1; }
@@ -407,7 +409,6 @@ dialog td, dialog th { text-align: left; border-bottom: 1px solid var(--line); p
   #roomhead { font-size: 1.15rem; }
   #panels svg { display: none; }
   #panels button { font-size: .84rem; padding: .5rem .52rem; }
-  .bar { flex-wrap: wrap; }
   .room-title { min-width: 5rem; }
   .bar, #search { gap: .05rem; padding-inline: .35rem; }
   #search input { font-size: 1rem; }

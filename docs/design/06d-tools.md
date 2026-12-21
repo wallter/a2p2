@@ -444,10 +444,11 @@ of the selected room in rounds. The state lists at most 200 entries, the oldest
 first, and the page draws only the newest history page, so most unread mail
 of a large backlog is never on screen. Each round reads the room's state, sends the listed keys and
 versions in one confirmation and repeats while the room's count is above zero. It stops when a round confirms nothing, when
-the room changes, when a call fails, or after 50 rounds, and the Needs you
-panel's status line says how many were marked read, why it stopped and how
-many are still unread. The button is disabled while it runs and sends no
-handled report. After a poll in which at least one listed entry was confirmed
+the room changes, when a call fails, or after 50 rounds. A status line in the
+conversation reports how many were marked read, why it stopped and how
+many are still unread, even when Updates is collapsed. Switching rooms
+clears the status and discards any late result from the previous room. The button is
+disabled while it runs and sends no handled report. After a poll in which at least one listed entry was confirmed
 from the screen, the page polls again while the room still has unread mail,
 so the next listed entries are checked for visibility.
 
@@ -468,6 +469,13 @@ terms, including the fingerprint and history choice, beside the decision.
 Unrelated updates preserve the focused approval button. If the terms
 change, the page replaces the card. Both buttons stay disabled until a
 poll started after the decision response shows the request is still open.
+
+The conversation toolbar's "Hide updates" collapses both lists in the
+Updates panel (`#aside`), "Needs you" and "For you". The conversation
+gains width on desktop and height on narrow screens. The page saves this
+choice in `localStorage` under `a2p2.updatesCollapsed` for the same origin.
+After a reload, even pending items stay hidden until the reader presses
+"Show updates". The toggle stays available when both lists are empty.
 
 The page's "Needs you" section lists requests, alerts and, under "Questions", the messages that ask this machine's person:
 addressed to them (or room-wide with choices) and either carrying choices
