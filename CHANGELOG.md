@@ -16,6 +16,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   and delete any `listen` key, then restart the daemon (D171).
 - `a2p2 search` is removed; `a2p2 history TEXT` does the same search (D170).
 
+### Changed
+
+- The web console's right-hand updates panel can be collapsed and reopened,
+  and remembers which.
+
 ### Fixed
 
 - A peer that asks for several files at once gets them: uploads are queued,
