@@ -106,7 +106,7 @@ func (c *cmd) wakeRound(o wakeOpts, guard *versionGuard, down *outage) error {
 			return err
 		}
 		if b.unread == 0 {
-			return c.alreadyRead(o, label)
+			return c.alreadyRead(o, guard, ride, me, label)
 		}
 	}
 	err = c.report(o, guard, ride, me, label, b)
@@ -139,17 +139,17 @@ func (c *cmd) noMail(o wakeOpts, label string) error {
 	return errWaitRanOut
 }
 
-func (c *cmd) alreadyRead(o wakeOpts, label string) error {
+func (c *cmd) alreadyRead(o wakeOpts, g *versionGuard, ride waitRide, me, label string) error {
 	if o.watch {
 		return errWaitRanOut
 	}
+	if o.print {
+		return c.printUnread(o, g, ride, me, label)
+	}
 	var err error
-	switch {
-	case *c.json && o.print:
-		err = newJSONEncoder(os.Stdout).Encode(localapi.InboxResp{})
-	case *c.json:
+	if *c.json {
 		err = newJSONEncoder(os.Stdout).Encode(waitReport{AlreadyRead: true})
-	default:
+	} else {
 		_, err = fmt.Printf("mail arrived for %s and none of it is unread now (already read or reported)\n", display.EscapeDisplay(label))
 	}
 	return outErr(err)

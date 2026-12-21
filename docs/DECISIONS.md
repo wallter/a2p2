@@ -174,6 +174,7 @@ archive.
 | D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
+| D170 | A one-shot settled wait whose burst was read meanwhile exits 0 (supersedes one clause of D160) | 2026-12-20 | current | [here](#d170) |
 | D169 | Secrets move machine to machine in RAM, never in a record (`secrets` config key, header field `secret`) | 2026-12-19 | current | [here](#d169) |
 | D168 | Message text that looks like a secret is refused unless allowed (`secret_in_plaintext`, `--allow-secret`) | 2026-12-19 | current | [here](#d168) |
 | D167 | A room this machine creates or joins starts `addressed` for grandfathered non-person labels (amends D165) | 2026-12-19 | current | [here](#d167) |
@@ -3130,6 +3131,25 @@ in flight sooner; the floors prove
 too short or too long; or a platform notification API is worth its
 dependency.
 
+<a id="d170"></a>
+
+## D170. A one-shot settled wait whose burst was read meanwhile exits 0 (2026-12-20)
+
+D160 said that when the final read of `wait --settle` is empty nothing is
+printed. A one-shot wait then ended as "no new unread messages" with exit 3,
+the code for a timeout, although mail had arrived and the same agent (or
+another wait) took it during the window. That sent callers back to waiting.
+
+- A one-shot wait with an empty final read prints that mail arrived and none
+  is unread now, and exits 0. `--json` prints
+  `{"unread":0,"newest":null,"already_read":true}`. With `--print` it prints
+  what an unmarked read of the same filters shows (mail only reported by
+  another wait is still listed), in text or `--json`.
+- `--watch` still re-arms silently; nothing new to report is not an event.
+- Exit 3 now means only that no mail came.
+
+**Revisit if** callers need to tell "read" from "reported by another wait".
+
 <a id="d169"></a>
 
 ## D169. Secrets move machine to machine in RAM, never in a record (2026-12-19)
@@ -3506,7 +3526,7 @@ Changes to `a2p2 wait`, all on the CLI side except `not_first`, `snapshot` and t
   round's deadline, so mail arriving in the last moments joins the burst. The
   digest is the whole unread set, so an older message that arrives late counts
   too, and mail confirmed meanwhile changes it. One more plain marked read then
-  gives count, newest and oldest; if it is empty (read or reported elsewhere during the window) a `--watch` re-arms silently and a one-shot wait prints that mail arrived and none is unread now (`--json`: `{"unread":0,"newest":null,"already_read":true}`; `--print --json`: an empty inbox page) and exits 0, not 3; otherwise its
+  gives count, newest and oldest; if it is empty nothing is printed, and its
   report is committed only after the line is written (D118): a failed write
   or a kill leaves the burst to the next wait. A stalled peek is abandoned at
   the round deadline less 100 ms and the final read still runs; a one-shot wait

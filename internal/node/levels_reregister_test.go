@@ -16,8 +16,6 @@ func TestReRegisteringAnAgentKeepsItsPerRoomAndDefaultLevels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.level(id, "local", store.LevelAll)
-	e.level(id, team.ID, store.LevelNone)
 	e.level(id, "", store.LevelAll)
 	e.level(id, team.ID, store.LevelNone)
 	before := e.level(id, "", "")
@@ -28,7 +26,14 @@ func TestReRegisteringAnAgentKeepsItsPerRoomAndDefaultLevels(t *testing.T) {
 	if _, err := e.s.Register(ctx, "mcp", "wrapped", "/work/other"); err != nil {
 		t.Fatal(err)
 	}
-	after := e.level(id, "", "")
+	later, err := e.s.CreateRoom(ctx, "later")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := e.level(id, later.ID, ""); len(got) != 1 || got[0].Level != store.LevelAll {
+		t.Fatalf("a later room did not start at the kept default: %+v", got)
+	}
+	after := e.level(id, "", "")[:len(before)]
 	if len(after) != len(before) {
 		t.Fatalf("before %+v after %+v", before, after)
 	}

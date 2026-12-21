@@ -864,9 +864,9 @@ func TestSettleReportsMailReadDuringTheWindowInsteadOfTimingOut(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"--print"}, "none of it is unread"},
+		{[]string{"--print"}, "no matching unread messages"},
 		{[]string{"--json"}, `"already_read":true`},
-		{[]string{"--print", "--json"}, `"entries"`},
+		{[]string{"--print", "--json"}, `"entries":[]`},
 	} {
 		peeked := make(chan struct{}, 1)
 		f := &flakyDaemon{onSnapshot: func(string, localapi.InboxReq) {
@@ -902,5 +902,52 @@ func TestSettleReportsMailReadDuringTheWindowInsteadOfTimingOut(t *testing.T) {
 		if r.err != nil || !strings.Contains(r.out, tc.want) || time.Since(start) > 20*time.Second {
 			t.Fatalf("%v: %q %v after %s", tc.args, r.out, r.err, time.Since(start))
 		}
+	}
+}
+
+func TestAWatchedBurstConfirmedWhileSettlingIsSilentAndTheNextOneWakes(t *testing.T) {
+	peeked := make(chan struct{}, 1)
+	f := &flakyDaemon{onSnapshot: func(string, localapi.InboxReq) {
+		select {
+		case peeked <- struct{}{}:
+		default:
+		}
+	}}
+	f.version.Store("t")
+	d := newDaemonForCLIWith(t, f.wrap)
+	bob, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, cancel := d.watching(t, "--settle", "1", "--wait", "30")
+	d.untilListening(t, "bob")
+	d.mailBob(t, "alice", "taken elsewhere")
+	select {
+	case <-peeked:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the watch never began settling")
+	}
+	v, err := d.s.Inbox(t.Context(), bob.ID, "", node.InboxOpts{})
+	if err != nil || len(v.Entries) != 1 {
+		t.Fatalf("%+v %v", v, err)
+	}
+	e := v.Entries[0]
+	if _, err := d.s.Seen(t.Context(), bob.ID, []store.Read{{Key: e.Key, Version: e.Version, Msg: e.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case l := <-d.stream:
+		t.Fatalf("a confirmed burst woke the watch: %q", l)
+	case <-time.After(2500 * time.Millisecond):
+	}
+	d.untilListening(t, "bob")
+	d.mailBob(t, "alice", "second")
+	if l := d.nextLine(t); !strings.Contains(l, "second") {
+		t.Fatalf("%q", l)
+	}
+	cancel()
+	r.finished(t)
+	if r.err != nil {
+		t.Fatal(r.err)
 	}
 }
