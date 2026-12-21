@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/store"
 )
 
 func historyCommand(room string) string {
@@ -199,6 +201,9 @@ func inbox(c *cmd, args []string) error {
 			} else {
 				buf.WriteString(none + "\n")
 			}
+			if len(res.Filtered) > 0 {
+				buf.WriteString(filteredNote(res.Filtered, len(*rooms) > 0, me) + "\n")
+			}
 			if res.Earlier > 0 {
 				n, cmd := res.Earlier, historyCommand(roomName)
 
@@ -261,6 +266,37 @@ func agentPage(q *localapi.InboxReq) {
 	harness, _ := agentShell()
 	n := node.AgentPageBytes(harness)
 	q.MaxBytes, q.Ceiling, q.AsSent = n, n, true
+}
+
+var plainRoomName = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+
+func filteredNote(filtered []localapi.RoomLevel, chosen bool, me string) string {
+	const maxListed = 3
+	var names, levels []string
+	who := actorFlag(me)
+	for _, r := range filtered[:min(len(filtered), maxListed)] {
+		label := r.RoomLabel
+		if label == "" {
+			label = r.Room
+		}
+		what := "mail naming you, thread replies and @everyone"
+		if r.Level == store.LevelNone {
+			what = "new mail skipped"
+		}
+		names = append(names, fmt.Sprintf("%s is at level %s (%s)", display.EscapeDisplay(label), r.Level, what))
+		name := r.RoomLabel
+		if !plainRoomName.MatchString(name) {
+			name = r.Room
+		}
+		levels = append(levels, fmt.Sprintf("a2p2 level %s --room %s all", who, name))
+	}
+	if extra := len(filtered) - len(names); extra > 0 {
+		names = append(names, fmt.Sprintf("+%d more", extra))
+	}
+	if !chosen && len(filtered) > 1 {
+		levels = []string{fmt.Sprintf("a2p2 level %s --all-rooms all", who)}
+	}
+	return fmt.Sprintf("%s. What was left out: a2p2 history --skipped %s. To get everything from now on: %s", strings.Join(names, ", "), who, strings.Join(levels, "; "))
 }
 
 func actorFlag(me string) string {

@@ -156,6 +156,20 @@ func TestAnAgentUnderAntigravityGetsASmallerPage(t *testing.T) {
 	}
 }
 
+func TestAnAgentsEmptyInboxNamesTheReadingLevelAndHowToSeeTheRest(t *testing.T) {
+	d := newDaemonForCLI(t)
+	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--room", "team"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := d.run(t, false, "", "send", "--as", "bot", "--room", "team", "a plain post"); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--room", "team")
+	if err != nil || !strings.Contains(out, "team is at level addressed") || !strings.Contains(out, "a2p2 level --as bob --room team all") || !strings.Contains(out, "a2p2 history --skipped --as bob") {
+		t.Fatalf("%q %v", out, err)
+	}
+}
+
 func TestAnAgentsPageCountsChoicesAsTheTerminalPrintsThem(t *testing.T) {
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
@@ -176,5 +190,19 @@ func TestAnAgentsPageCountsChoicesAsTheTerminalPrintsThem(t *testing.T) {
 	out, _, err := d.run(t, false, "", "inbox", "--as", "bob")
 	if err != nil || len(out) > 9500+closingSlack || !strings.Contains(out, tag(0)) || strings.Contains(out, tag(1)) {
 		t.Fatalf("%d bytes, %v", len(out), err)
+	}
+}
+
+func TestTheEmptyInboxHintStaysWithinTheRoomsRead(t *testing.T) {
+	d := newDaemonForCLI(t)
+	for _, room := range []string{"other", "third"} {
+		if _, err := d.s.CreateRoom(t.Context(), room); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--room", "team", "--room", "other")
+	if err != nil || strings.Contains(out, "--all-rooms") || strings.Contains(out, "third") ||
+		!strings.Contains(out, "a2p2 level --as bob --room team all") || !strings.Contains(out, "a2p2 level --as bob --room other all") {
+		t.Fatalf("%q %v", out, err)
 	}
 }

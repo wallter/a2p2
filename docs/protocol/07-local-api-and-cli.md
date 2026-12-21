@@ -220,7 +220,10 @@ default.
   Without it, an agent's `inbox` and `wait --print` send `max_bytes` and
   `ceiling` of 18000 (9500 under Antigravity) with `as_sent`, so one large
   message is cut and not refused, and `inbox` marks only what it printed as
-  seen; when more is unread, the last text line says how many. The person's
+  seen; when more is unread, the last text line says how many. An empty
+  text `inbox` names the rooms whose reading level leaves mail out, the
+  `history --skipped` command that reads what was left out and the `level`
+  command that delivers everything from then on. The person's
   inbox, and `--max-bytes 0`, have no byte limit. With an explicit nonzero
   budget the daemon measures the MCP rendering, so CLI text and JSON
   lengths can differ. A nonzero budget
