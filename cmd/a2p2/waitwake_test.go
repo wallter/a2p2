@@ -14,6 +14,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/store"
 )
 
 func (d *daemonForCLI) watching(t *testing.T, args ...string) (*waitRun, context.CancelFunc) {
@@ -855,5 +856,31 @@ func TestAStartupFailureThatIsNotAnOutageIsNotRetried(t *testing.T) {
 	}
 	if err := startupError(errors.New("daemon not reachable")); localapi.RefusalOf(err).Code != node.ErrorUnavailable {
 		t.Fatalf("an unreachable daemon is an outage: %+v", err)
+	}
+}
+
+func TestSettleReportsMailReadDuringTheWindowInsteadOfTimingOut(t *testing.T) {
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	r := d.runBackground(t, "wait", "--as", "bob", "--print", "--settle", "2", "--wait", "30")
+	d.untilListening(t, "bob")
+	start := time.Now()
+	d.mailBob(t, "alice", "read behind the wait")
+	time.Sleep(500 * time.Millisecond)
+	bob, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := d.s.Inbox(t.Context(), bob.ID, "", node.InboxOpts{})
+	if err != nil || len(v.Entries) != 1 {
+		t.Fatalf("%+v %v", v, err)
+	}
+	e := v.Entries[0]
+	if _, err := d.s.Seen(t.Context(), bob.ID, []store.Read{{Key: e.Key, Version: e.Version, Msg: e.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	r.finished(t)
+	if r.err != nil || !strings.Contains(r.out, "already read") || time.Since(start) > 20*time.Second {
+		t.Fatalf("%q %v after %s", r.out, r.err, time.Since(start))
 	}
 }
