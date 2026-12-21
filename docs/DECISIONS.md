@@ -176,6 +176,7 @@ archive.
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
 | D171 | `config.json` rejects unknown keys and `secrets` is a bool (amends D92, D169) | 2026-12-20 | current | [here](#d171) |
 | D170 | `a2p2 search` removed; `a2p2 history TEXT` is the one search | 2026-12-20 | current | [here](#d170) |
+| D170 | A one-shot settled wait whose burst was read meanwhile exits 0 (supersedes one clause of D160) | 2026-12-20 | current | [here](#d170) |
 | D169 | Secrets move machine to machine in RAM, never in a record (`secrets` config key, header field `secret`) | 2026-12-19 | current | [here](#d169) |
 | D168 | Message text that looks like a secret is refused unless allowed (`secret_in_plaintext`, `--allow-secret`) | 2026-12-19 | current | [here](#d168) |
 | D167 | A room this machine creates or joins starts `addressed` for grandfathered non-person labels (amends D165) | 2026-12-19 | current | [here](#d167) |
@@ -3163,6 +3164,24 @@ API and MCP tools are unchanged; nothing in the daemon or the shim used it.
 
 Revisit when: a search that differs from history (ranking, body-only, regular
 expressions) is wanted.
+<a id="d170"></a>
+
+## D170. A one-shot settled wait whose burst was read meanwhile exits 0 (2026-12-20)
+
+D160 said that when the final read of `wait --settle` is empty nothing is
+printed. A one-shot wait then ended as "no new unread messages" with exit 3,
+the code for a timeout, although mail had arrived and the same agent (or
+another wait) took it during the window. That sent callers back to waiting.
+
+- A one-shot wait with an empty final read prints that mail arrived and none
+  is unread now, and exits 0. `--json` prints
+  `{"unread":0,"newest":null,"already_read":true}`. With `--print` it prints
+  what an unmarked read of the same filters shows (mail only reported by
+  another wait is still listed), in text or `--json`.
+- `--watch` still re-arms silently; nothing new to report is not an event.
+- Exit 3 now means only that no mail came.
+
+**Revisit if** callers need to tell "read" from "reported by another wait".
 
 <a id="d169"></a>
 
