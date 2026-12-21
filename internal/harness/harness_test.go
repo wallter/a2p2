@@ -113,7 +113,7 @@ func TestInstallFresh(t *testing.T) {
 		if name == "claude" && !strings.Contains(rep, "A2P2_NAME") {
 			t.Errorf("claude report lacks A2P2_NAME guidance: %s", rep)
 		}
-		if len(r.calls) != 2 || !strings.HasPrefix(r.calls[0], name+" mcp remove a2p2") || !strings.Contains(r.calls[1], "-- /opt/a2p2 mcp --harness "+name) {
+		if len(r.calls) != 2 || r.calls[0] != removeCall(name) || !strings.Contains(r.calls[1], "-- /opt/a2p2 mcp --harness "+name) {
 			t.Errorf("%s calls = %q", name, r.calls)
 		}
 		if name == "claude" && !strings.Contains(r.calls[1], "--transport stdio --scope user") {
@@ -192,6 +192,13 @@ func TestDoctorIsNotSupportedOnWindows(t *testing.T) {
 	}
 }
 
+func removeCall(name string) string {
+	if name == "claude" {
+		return "claude mcp remove --scope user a2p2"
+	}
+	return name + " mcp remove a2p2"
+}
+
 func TestExistingSurvivesIdempotentInstallAndUninstall(t *testing.T) {
 	for _, name := range hookNames {
 		o, r := setup(t)
@@ -229,7 +236,7 @@ func TestExistingSurvivesIdempotentInstallAndUninstall(t *testing.T) {
 		if _, err := os.Stat(p + ".a2p2.bak"); err == nil {
 			t.Errorf("%s: backup left behind", name)
 		}
-		if len(r.calls) != 1 || r.calls[0] != name+" mcp remove a2p2" {
+		if len(r.calls) != 1 || r.calls[0] != removeCall(name) {
 			t.Errorf("%s: uninstall calls %q", name, r.calls)
 		}
 	}

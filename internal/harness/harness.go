@@ -321,6 +321,13 @@ func mcpAdd(name string, o Options) []string {
 	}
 }
 
+func mcpRemove(name string) []string {
+	if name == "claude" {
+		return []string{"mcp", "remove", "--scope", "user", "a2p2"}
+	}
+	return []string{"mcp", "remove", "a2p2"}
+}
+
 func prefix(o Options) string {
 	if o.DryRun {
 		return "would "
@@ -388,7 +395,7 @@ func installHooked(name string, o Options) (string, error) {
 		}
 	}
 	if !o.DryRun {
-		_ = o.run(cli, "mcp", "remove", "a2p2")
+		_ = o.run(cli, mcpRemove(name)...)
 		if err := o.run(cli, mcpAdd(name, o)...); err != nil {
 			return strings.Join(rep, "\n"), fmt.Errorf("%s mcp add failed: %w", cli, err)
 		}
@@ -488,16 +495,17 @@ func Uninstall(name string, o Options) (string, error) {
 		mcp = append(mcp, cli+" is not on PATH; skipped mcp remove. The install record is kept: run uninstall again once "+cli+" is back")
 		return strings.Join(append(rep, mcp...), "\n"), nil
 	}
-	mcp = append(mcp, p+"unregister MCP server: "+cli+" mcp remove a2p2")
+	remove := cli + " " + strings.Join(mcpRemove(name), " ")
+	mcp = append(mcp, p+"unregister MCP server: "+remove)
 	if !o.DryRun {
-		if err := o.run(cli, "mcp", "remove", "a2p2"); err != nil {
+		if err := o.run(cli, mcpRemove(name)...); err != nil {
 			mcp = append(mcp, "mcp remove reported: "+err.Error())
 
 			still, _, rerr := registered(name, o)
 			switch {
 			case still:
 				mcp = append(mcp, "the a2p2 MCP server is still registered with "+name+
-					". The install record is kept: run uninstall again once "+cli+" mcp remove a2p2 works")
+					". The install record is kept: run uninstall again once "+remove+" works")
 				return strings.Join(append(rep, mcp...), "\n"), nil
 			case rerr != nil:
 				return strings.Join(append(rep, mcp...), "\n"), fmt.Errorf("could not read whether a2p2 is still registered with %s (%w); "+
