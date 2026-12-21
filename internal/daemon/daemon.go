@@ -35,6 +35,9 @@ type RunOpts struct {
 	localAddrs   func() []ifAddr
 	defaultAddrs func() []netip.Addr
 	schedOpts    node.SchedOpts
+	retryBase    time.Duration
+	retryMax     time.Duration
+	retryMinGap  time.Duration
 }
 
 func CheckUIAddr(addr string) error {

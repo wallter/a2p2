@@ -40,10 +40,19 @@ that carries one is refused.
 
 ### 5.2 Requests
 
-`POST /p/v3/join` over the peer link (section 0). Before sending
-anything the joiner checks, inside the handshake, that the node id the
-server's certificate proves equals the token's fingerprint, and stops on
-a mismatch (`wrong_key`). The joiner's own key reaches the server only
+`POST /p/v3/join` over the peer link (section 0). The joiner dials the
+invite's addresses in a staggered race: it starts a dial with TLS and the
+session proof to the first address, then to the next after 250 ms or at once
+when an attempt fails. Inside each handshake the joiner checks that the node
+id the server's certificate proves equals the token's fingerprint, sending
+no HTTP body to a mismatch. The first connection that proves the expected
+key wins, the remaining dials are cancelled, and the request body is sent
+only on that connection. If the request then fails on that winner, the
+joiner drops that address and races the rest within the same 15 s deadline.
+It returns `wrong_key` only if no address proved the expected key and at
+least one proved another. The winning address for an address list is
+remembered in a small bounded map and tried first on subsequent calls so
+preview, accept and polls dial once. The joiner's own key reaches the server only
 through its certificate: the server keeps it (section 0, keys) with the
 invite, for the `add` it may sign, and only once a request from that key
 carried a valid proof for a live invite (below); a refused request leaves

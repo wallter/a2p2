@@ -146,3 +146,26 @@ func TestPersonHelpKeepsTerminalRule(t *testing.T) {
 		t.Errorf("send: %s", got)
 	}
 }
+
+func TestNetCheckDoesNotDoubleNotListeningAndListsCutAddresses(t *testing.T) {
+	t.Parallel()
+	var buf strings.Builder
+	printNetCheck(&buf, node.NetCheck{
+		State:         node.NetworkOn,
+		Listening:     false,
+		Listen:        "0.0.0.0:7423",
+		Fault:         "not listening: bind: address already in use",
+		Reach:         node.Reach{State: node.ReachNo, Why: "not listening: bind: address already in use"},
+		NotAdvertised: []string{"172.18.5.1:7423 (past the 8-address limit)"},
+	})
+	got := buf.String()
+	if strings.Contains(got, "not listening: not listening:") {
+		t.Fatalf("doubled 'not listening' in output:\n%s", got)
+	}
+	if !strings.Contains(got, "network    on, but not listening: bind: address already in use") {
+		t.Fatalf("missing expected network line in output:\n%s", got)
+	}
+	if !strings.Contains(got, "not advertised: 172.18.5.1:7423 (past the 8-address limit)") {
+		t.Fatalf("missing cut address in output:\n%s", got)
+	}
+}

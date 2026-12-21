@@ -461,7 +461,9 @@ func TestAMembersAddressesAndThePeersItListsAreFilteredInTheExchange(t *testing.
 		p.opts.Book = NewAddrBook()
 		p.attach()
 	}
-	b.opts.Addrs = func() []string { return []string{"127.0.0.1:22", "169.254.169.254:80", "10.0.0.7:7423", "bee.example:7423"} }
+	b.opts.Addrs = func() []string {
+		return []string{"127.0.0.1:22", "169.254.169.254:80", "10.0.0.7:7423", "bee.example:7423"}
+	}
 	b.attach()
 	room := a.create("team")
 	a.change(room, Change{Kind: core.EntryAdd, Target: b.id, Name: "bee", History: true})

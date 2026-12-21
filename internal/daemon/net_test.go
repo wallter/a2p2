@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/netip"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -347,4 +349,78 @@ func TestAdvertisedAddressesRefreshOnInterfaceChange(t *testing.T) {
 	if !slices.Equal(got, []string{newAddr}) {
 		t.Fatalf("peer b learned addrs %v for alpha after pull, want [%s]", got, newAddr)
 	}
+}
+
+func TestListenerRetryRecoversWithoutManualRestart(t *testing.T) {
+	t.Parallel()
+	if testing.Short() {
+		t.Skip("starts daemons")
+	}
+	b := newMachine(t, "beta")
+
+	home, err := os.MkdirTemp(surfacetest.SockTemp(), "a2p2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(home) })
+	if err := SaveConfig(home, Config{Name: "alpha", UI: "127.0.0.1:0"}); err != nil {
+		t.Fatal(err)
+	}
+	s := newStableListener(t)
+	var attempts atomic.Int32
+	listen := func(string) (net.Listener, error) {
+		if attempts.Add(1) <= 2 {
+			return nil, errors.New("port busy")
+		}
+		return s.view(), nil
+	}
+
+	a := &machine{t: t, home: home, ln: s}
+	a.done = make(chan error, 1)
+	ready := make(chan struct{})
+	go func() {
+		a.done <- RunWith(context.Background(), a.home, "test", RunOpts{
+			Listen:      listen,
+			Ready:       func() { close(ready) },
+			Exchange:    func(x *node.Exchange) { a.setX(x) },
+			retryBase:   50 * time.Millisecond,
+			retryMax:    200 * time.Millisecond,
+			retryMinGap: 50 * time.Millisecond,
+		})
+	}()
+	select {
+	case <-ready:
+	case err := <-a.done:
+		a.done = nil
+		t.Fatalf("daemon did not start: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("daemon did not start")
+	}
+	t.Cleanup(a.stop)
+	a.c = Client(a.home)
+	a.node = call[localapi.Status](a, "status", localapi.Empty{}).Node
+
+	st := a.decide(localapi.NetReq{State: node.NetworkOn, Listen: s.ln.Addr().String()})
+	if !strings.Contains(st.Network.Reason, "not listening") {
+		t.Fatalf("initial status after failed bind = %+v, want not listening fault", st.Network)
+	}
+
+	// Wait for the daemon to recover on its own with no manual restart.
+	deadline := time.Now().Add(4 * time.Second)
+	for {
+		var cur localapi.Status
+		if err := a.c.Call(context.Background(), "status", localapi.Empty{}, &cur); err == nil &&
+			cur.Network.State == node.NetworkOn && cur.Network.Applied == "" && cur.Network.Reason == "" && len(cur.Listen) == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			cur = call[localapi.Status](a, "status", localapi.Empty{})
+			t.Fatalf("fault did not clear automatically: %+v listen=%v attempts=%d", cur.Network, cur.Listen, attempts.Load())
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	// Confirm a peer connects to the recovered listener end-to-end.
+	room := call[localapi.Room](a, "room/create", localapi.RoomReq{Room: "team"}).ID
+	join(t, a, b, room, localapi.InviteReq{}, false)
 }

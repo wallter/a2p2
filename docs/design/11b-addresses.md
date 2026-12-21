@@ -35,8 +35,17 @@ a port (D88).
   waits on an address it cannot route. Which addresses are temporary is
   read from the system where it says so (Linux `/proc/net/if_inet6`, the
   macOS `SIOCGIFAFLAG_IN6` ioctl); where it cannot be read (Windows) every
-  global address counts as stable. At most 8 addresses are advertised:
-  IPv4 first, then global IPv6, then unique-local. A machine's own list in a pull replaces what was learned
+  global address counts as stable. Advertised addresses are computed when
+  needed (with a cache of a few seconds that a network change expires) rather
+  than frozen at startup, and ranked before cutting at 8: (1) the source
+  address the kernel picks for a UDP connect to `192.0.2.1` or `2001:db8::1`
+  (no packet is sent), (2) point-to-point overlay interfaces, (3) all other
+  interfaces, and (4) container and virtual bridges (`docker*`, `br-*`,
+  `virbr*`, `cni*`, `podman*`, `veth*`, `bridge*`, `vmnet*`). Within each
+  rank, IPv4 and IPv6 alternate with global IPv6 before unique-local; no
+  address is dropped by interface name, addresses past the 8-address limit
+  are reported in `NotAdvertised` (`net check` lists them), and `advertise`
+  in `config.json` still replaces all of this. A machine's own list in a pull replaces what was learned
   from it before; an empty list changes nothing, so a listener that once
   advertised nothing is not forgotten by members that can reach it only
   at a stored address. The limit: an address of a machine that other

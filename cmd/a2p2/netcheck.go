@@ -174,7 +174,7 @@ func printNetCheck(out io.Writer, nc node.NetCheck) {
 	case nc.State == node.NetworkOn && nc.Listening:
 		fmt.Fprintf(out, "network    on, listening on %s\n", addressText(nc.Listen))
 	case nc.State == node.NetworkOn:
-		fmt.Fprintf(out, "network    on, but not listening: %s\n", esc(nc.Fault))
+		fmt.Fprintf(out, "network    on, but not listening: %s\n", esc(strings.TrimPrefix(nc.Fault, "not listening: ")))
 	case nc.State == node.NetworkOutbound:
 		fmt.Fprintln(out, "network    outbound only, listening on nothing; invite and approve joins from an admin that listens")
 	default:

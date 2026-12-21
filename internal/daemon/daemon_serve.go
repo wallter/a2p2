@@ -40,14 +40,16 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	if err != nil {
 		return false, err
 	}
+	runStart := time.Now()
 	var peerLn net.Listener
+	var listen func(string) (net.Listener, error)
 	if netw.State == node.NetworkOn {
 
 		family := "tcp"
 		if netw.IPv4Only {
 			family = "tcp4"
 		}
-		listen := func(addr string) (net.Listener, error) { return net.Listen(family, addr) }
+		listen = func(addr string) (net.Listener, error) { return net.Listen(family, addr) }
 		if o.Listen != nil {
 			listen = o.Listen
 		}
@@ -165,15 +167,22 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		js.SetName(r.cfg.Name)
 		h = filesPeerHandler{peerHandler{JoinServer: js, rooms: rooms, x: x, g: g, db: node.NewDialBackServer(rooms, prober), reach: reach}, files, node.NewSecretServer(rooms)}
 	}
+	netChange := make(chan struct{}, 1)
 	if peerLn != nil {
 		ln := peerLn
 		peerLn = nil
 		start(func() {
 			if err := peer.Serve(ctx, ln, r.id, h); err != nil && ctx.Err() == nil {
+				_ = ln.Close()
 				r.setFault("not listening: the listener stopped: " + err.Error())
 				slog.Error("peer listener stopped", "err", err)
+				if listen != nil {
+					r.retryListen(ctx, listen, netw.Listen, netChange, runStart)
+				}
 			}
 		})
+	} else if netw.State == node.NetworkOn && listen != nil {
+		start(func() { r.retryListen(ctx, listen, netw.Listen, netChange, runStart) })
 	}
 	if netw.State != node.NetworkOff {
 		start(func() { sched.Run(ctx) })
@@ -181,6 +190,10 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 			onNetChange := func(reason string) {
 				adv.invalidate()
 				invalidateUsable()
+				select {
+				case netChange <- struct{}{}:
+				default:
+				}
 				sched.NetChanged(reason)
 			}
 			newNetWatchFrom(o.schedOpts, onNetChange, func() []netip.AddrPort { return memberTargets(rooms, book) }, getIfs).run(ctx)
@@ -212,5 +225,66 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		return false, nil
 	case <-r.restart:
 		return true, nil
+	}
+}
+
+const (
+	listenRetryBase   = 5 * time.Second
+	listenRetryMax    = 60 * time.Second
+	listenRetryMinGap = 5 * time.Second
+)
+
+func (r *run) retryListen(ctx context.Context, listen func(string) (net.Listener, error), addr string, netChange <-chan struct{}, runStart time.Time) {
+	base := r.o.retryBase
+	if base <= 0 {
+		base = listenRetryBase
+	}
+	maxDelay := r.o.retryMax
+	if maxDelay <= 0 {
+		maxDelay = listenRetryMax
+	}
+	minGap := r.o.retryMinGap
+	if minGap <= 0 {
+		minGap = listenRetryMinGap
+	}
+	delay := base
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	for {
+		fromTimer := false
+		select {
+		case <-ctx.Done():
+			return
+		case <-netChange:
+			timer.Stop()
+		case <-timer.C:
+			fromTimer = true
+		}
+		ln, err := listen(addr)
+		if err == nil {
+			_ = ln.Close()
+			if wait := minGap - time.Since(runStart); wait > 0 {
+				t := time.NewTimer(wait)
+				select {
+				case <-ctx.Done():
+					t.Stop()
+					return
+				case <-t.C:
+				}
+			}
+			slog.Info("peer listener available again; restarting networking", "listen", addr)
+			select {
+			case r.restart <- struct{}{}:
+			default:
+			}
+			return
+		}
+		r.setFault("not listening: " + err.Error())
+		if fromTimer {
+			delay = min(2*delay, maxDelay)
+		} else {
+			delay = base
+		}
+		timer.Reset(delay)
 	}
 }

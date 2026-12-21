@@ -136,3 +136,12 @@ advice ("1 of 1 members connects in to this machine; nothing to do"),
 and tells a person to check outgoing connections only when a member has
 a known address and none could be reached.
 
+**Listener recovery.** While networking is `on` and the peer listener could
+not bind or stopped with an error, the daemon keeps running (serving local
+clients and connecting out) and tries to bind again after 5 s, doubling the
+wait up to 60 s, and at once on a network change. Once a trial bind works,
+the daemon closes the trial socket and restarts its networking run (leaving
+at least 5 s between restarts) so the listener comes up without a person
+restarting the daemon by hand. Such a restart rebuilds the in-memory
+subsystems once, so it drops secrets held in memory and wait marks once.
+
