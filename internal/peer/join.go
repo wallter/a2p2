@@ -13,7 +13,9 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -169,105 +171,314 @@ func strangerRoute(handle func(ctx context.Context, key *core.PublicKey, source 
 	})
 }
 
+const (
+	maxJoinWins = 64
+	joinStagger = 250 * time.Millisecond
+)
+
+var errJoinRespTooLarge = errors.New("peer: join answer too large")
+
 type JoinClient struct {
 	id   *Identity
 	cert tls.Certificate
 	err  error
 
 	Usable func(addr string) bool
+
+	mu   sync.Mutex
+	wins *node.Recent[string]
 }
 
 var _ node.JoinTransport = (*JoinClient)(nil)
 
 func NewJoinClient(id *Identity) *JoinClient {
 	cert, err := id.linkCert()
-	return &JoinClient{id: id, cert: cert, err: err}
+	return &JoinClient{id: id, cert: cert, err: err, wins: node.NewRecent[string](maxJoinWins)}
 }
 
 func (c *JoinClient) Join(ctx context.Context, addrs []string, check func(string) error, body []byte) (node.JoinReply, error) {
 	return c.post(ctx, pathJoinV3, addrs, check, body)
 }
 
+func (c *JoinClient) getWin(key string) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.wins == nil {
+		return ""
+	}
+	if p := c.wins.Get(key); p != nil {
+		return *p
+	}
+	return ""
+}
+
+func (c *JoinClient) setWin(key, addr string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.wins == nil {
+		c.wins = node.NewRecent[string](maxJoinWins)
+	}
+	*c.wins.Use(key) = addr
+}
+
+func (c *JoinClient) clearWin(key, addr string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.wins == nil {
+		return
+	}
+	if p := c.wins.Get(key); p != nil && *p == addr {
+		c.wins.Delete(key)
+	}
+}
+
+type dialResult struct {
+	addr     string
+	conn     net.Conn
+	checkErr error
+	err      error
+}
+
+func (c *JoinClient) dialVerified(ctx context.Context, addr string, check func(string) error) (net.Conn, error, error) {
+	var checkErr error
+	cfg := clientTLS(c.cert, func(raw [][]byte) error {
+		got, err := certNode(raw)
+		if err != nil {
+			return err
+		}
+		if err := check(got); err != nil {
+			checkErr = err
+			return err
+		}
+		return nil
+	})
+	dialer := &net.Dialer{Timeout: dialTimeout}
+	raw, err := dialer.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return nil, nil, err
+	}
+	tc := tls.Client(raw, cfg)
+	hctx, cancel := context.WithTimeout(ctx, handshakeTimeout)
+	defer cancel()
+	if err := dialLink(hctx, tc, c.id); err != nil {
+		return nil, checkErr, err
+	}
+	if err := ctx.Err(); err != nil {
+		_ = tc.Close()
+		return nil, nil, err
+	}
+	return tc, nil, nil
+}
+
+func (c *JoinClient) raceDial(ctx context.Context, addrs []string, check func(string) error) (*dialResult, error, error, func()) {
+	raceCtx, raceCancel := context.WithCancel(ctx)
+	results := make(chan dialResult, len(addrs))
+	var wg sync.WaitGroup
+	inFlight := 0
+	launch := func(idx int) {
+		addr := addrs[idx]
+		inFlight++
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			conn, checkErr, err := c.dialVerified(raceCtx, addr, check)
+			results <- dialResult{addr: addr, conn: conn, checkErr: checkErr, err: err}
+		}()
+	}
+	var cleanOnce sync.Once
+	cleanup := func() {
+		cleanOnce.Do(func() {
+			raceCancel()
+			wg.Wait()
+			close(results)
+			for res := range results {
+				if res.conn != nil {
+					_ = res.conn.Close()
+				}
+			}
+		})
+	}
+
+	var wrongKeyErr, lastErr error
+	launch(0)
+	next := 1
+	var timer *time.Timer
+	if next < len(addrs) {
+		timer = time.NewTimer(joinStagger)
+		defer timer.Stop()
+	}
+
+	for inFlight > 0 || next < len(addrs) {
+		if next < len(addrs) {
+			select {
+			case res := <-results:
+				inFlight--
+				if res.conn != nil {
+					raceCancel()
+					return &res, wrongKeyErr, lastErr, cleanup
+				}
+				if res.checkErr != nil && wrongKeyErr == nil {
+					wrongKeyErr = res.checkErr
+				}
+				if res.err != nil {
+					lastErr = res.err
+				}
+				launch(next)
+				next++
+				if next < len(addrs) {
+					timer.Reset(joinStagger)
+				} else {
+					timer.Stop()
+				}
+			case <-timer.C:
+				launch(next)
+				next++
+				if next < len(addrs) {
+					timer.Reset(joinStagger)
+				}
+			case <-ctx.Done():
+				raceCancel()
+				if lastErr == nil {
+					lastErr = ctx.Err()
+				}
+				return nil, wrongKeyErr, lastErr, cleanup
+			}
+		} else {
+			select {
+			case res := <-results:
+				inFlight--
+				if res.conn != nil {
+					raceCancel()
+					return &res, wrongKeyErr, lastErr, cleanup
+				}
+				if res.checkErr != nil && wrongKeyErr == nil {
+					wrongKeyErr = res.checkErr
+				}
+				if res.err != nil {
+					lastErr = res.err
+				}
+			case <-ctx.Done():
+				raceCancel()
+				if lastErr == nil {
+					lastErr = ctx.Err()
+				}
+				return nil, wrongKeyErr, lastErr, cleanup
+			}
+		}
+	}
+	raceCancel()
+	return nil, wrongKeyErr, lastErr, cleanup
+}
+
+func (c *JoinClient) postOnConn(ctx context.Context, addr string, conn net.Conn, path string, body []byte) (node.JoinReply, error) {
+	var used atomic.Bool
+	tr := &http.Transport{
+		DialTLSContext: func(context.Context, string, string) (net.Conn, error) {
+			if !used.CompareAndSwap(false, true) {
+				return nil, errors.New("peer: single-use join connection already spent")
+			}
+			return conn, nil
+		},
+		ResponseHeaderTimeout: requestTimeout,
+		DisableKeepAlives:     true,
+	}
+	defer func() {
+		tr.CloseIdleConnections()
+		if !used.Load() {
+			_ = conn.Close()
+		}
+	}()
+	hc := &http.Client{Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error {
+		return errors.New("peer: redirects are not followed")
+	}}
+	u := url.URL{Scheme: "https", Host: addr, Path: path}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(body))
+	if err != nil {
+		return node.JoinReply{}, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := hc.Do(req)
+	if err != nil {
+		return node.JoinReply{}, err
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, maxJoinV3Resp+1))
+	resp.Body.Close()
+	if err != nil {
+		return node.JoinReply{}, err
+	}
+	if int64(len(b)) > maxJoinV3Resp {
+		return node.JoinReply{}, errJoinRespTooLarge
+	}
+	rp := node.JoinReply{Status: resp.StatusCode, Body: b}
+	if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s > 0 {
+		rp.RetryAfter = time.Duration(s) * time.Second
+	}
+	return rp, nil
+}
+
 func (c *JoinClient) post(ctx context.Context, path string, addrs []string, check func(string) error, body []byte) (node.JoinReply, error) {
 	if c.err != nil {
 		return node.JoinReply{}, c.err
 	}
-	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
-	defer cancel()
-	lastErr := errors.New("peer: no usable address")
+	candidates := make([]string, 0, len(addrs))
 	for _, addr := range addrs {
 		if !validAddr(addr) || c.Usable != nil && !c.Usable(addr) {
 			continue
 		}
-		var checkErr error
+		candidates = append(candidates, addr)
+	}
+	if len(candidates) == 0 {
+		return node.JoinReply{}, errors.New("peer: no usable address")
+	}
 
-		cfg := clientTLS(c.cert, func(raw [][]byte) error {
-			got, err := certNode(raw)
-			if err != nil {
-				return err
-			}
-			if err := check(got); err != nil {
-				checkErr = err
-				return err
-			}
-			return nil
-		})
-		dialer := &net.Dialer{Timeout: dialTimeout}
-		tr := &http.Transport{
+	key := strings.Join(candidates, "\x00")
+	if w := c.getWin(key); w != "" {
+		if i := slices.Index(candidates, w); i > 0 {
+			copy(candidates[1:i+1], candidates[0:i])
+			candidates[0] = w
+		}
+	}
 
-			DialTLSContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-				raw, err := dialer.DialContext(ctx, network, addr)
-				if err != nil {
-					return nil, err
-				}
-				tc := tls.Client(raw, cfg)
-				hctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-				defer cancel()
-				if err := dialLink(hctx, tc, c.id); err != nil {
-					return nil, err
-				}
-				return tc, nil
-			},
-			ResponseHeaderTimeout: requestTimeout,
-			DisableKeepAlives:     true,
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+
+	var provedRightKey bool
+	var wrongKeyErr, httpErr error
+	lastErr := errors.New("peer: no usable address")
+	remaining := candidates
+
+	for len(remaining) > 0 && ctx.Err() == nil {
+		win, raceWrongKey, raceErr, cleanup := c.raceDial(ctx, remaining, check)
+		if raceWrongKey != nil && wrongKeyErr == nil {
+			wrongKeyErr = raceWrongKey
 		}
-		hc := &http.Client{Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error {
-			return errors.New("peer: redirects are not followed")
-		}}
-		u := url.URL{Scheme: "https", Host: addr, Path: path}
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(body))
-		if err != nil {
-			continue
+		if raceErr != nil {
+			lastErr = raceErr
 		}
-		req.Header.Set("Content-Type", "application/json")
-		resp, err := hc.Do(req)
-		if checkErr != nil {
-			if resp != nil {
-				resp.Body.Close()
-			}
-			return node.JoinReply{}, checkErr
+		if win == nil {
+			cleanup()
+			break
 		}
-		if err != nil {
-			lastErr = err
-			if ctx.Err() != nil {
-				break
-			}
-			continue
+		provedRightKey = true
+		rp, err := c.postOnConn(ctx, win.addr, win.conn, path, body)
+		cleanup()
+		if err == nil {
+			c.setWin(key, win.addr)
+			return rp, nil
 		}
-		b, err := io.ReadAll(io.LimitReader(resp.Body, maxJoinV3Resp+1))
-		resp.Body.Close()
-		tr.CloseIdleConnections()
-		if err != nil {
+		if errors.Is(err, errJoinRespTooLarge) {
 			return node.JoinReply{}, err
 		}
-		if int64(len(b)) > maxJoinV3Resp {
-			return node.JoinReply{}, errors.New("peer: join answer too large")
-		}
-		rp := node.JoinReply{Status: resp.StatusCode, Body: b}
-		if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s > 0 {
-			rp.RetryAfter = time.Duration(s) * time.Second
-		}
-		return rp, nil
+		c.clearWin(key, win.addr)
+		httpErr = err
+		lastErr = err
+		remaining = slices.DeleteFunc(remaining, func(a string) bool { return a == win.addr })
+	}
+	if provedRightKey && httpErr != nil {
+		return node.JoinReply{}, httpErr
+	}
+	if !provedRightKey && wrongKeyErr != nil {
+		return node.JoinReply{}, wrongKeyErr
 	}
 	return node.JoinReply{}, lastErr
 }

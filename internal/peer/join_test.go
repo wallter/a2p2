@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"github.com/wallter/a2p2/internal/core"
+	"io"
+	"net"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -197,5 +200,187 @@ func TestJoinRouteRefusedRequestsReachNoHandler(t *testing.T) {
 	}
 	if n := h.bodies.Load(); n != 2 {
 		t.Fatalf("bodies handed to the join server: %d, want the 2 unknown invites", n)
+	}
+}
+
+func silentListener(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var conns []net.Conn
+	t.Cleanup(func() {
+		ln.Close()
+		mu.Lock()
+		for _, c := range conns {
+			c.Close()
+		}
+		mu.Unlock()
+	})
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			mu.Lock()
+			conns = append(conns, c)
+			mu.Unlock()
+		}
+	}()
+	return ln.Addr().String()
+}
+
+func TestJoinRacesPastSevenSilentAddressesUnderFiveSeconds(t *testing.T) {
+	t.Parallel()
+	ida, idb := newID(t), newID(t)
+	a, b := machine(t, ida), machine(t, idb)
+	h := &joinH{js: node.NewJoinServer(a)}
+	adminAddr := serve(t, ida, h, nil)
+	addrs := make([]string, 0, 8)
+	for range 7 {
+		addrs = append(addrs, silentListener(t))
+	}
+	addrs = append(addrs, adminAddr)
+
+	room, err := a.CreateRoom(bg, "team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv, err := a.Invite(bg, room, node.RoleMember, false, addrs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j := node.NewJoiner(b, NewJoinClient(idb), node.JoinerOpts{Name: "bee", Sleep: noSleep})
+	start := time.Now()
+	p, err := j.JoinPreview(bg, inv.Token)
+	elapsed := time.Since(start)
+	if err != nil {
+		t.Fatalf("preview failed after %v: %v", elapsed, err)
+	}
+	if p.Room != room || p.Admin != ida.NodeID() {
+		t.Fatalf("preview = %+v", p)
+	}
+	if elapsed >= 5*time.Second {
+		t.Fatalf("preview took %v, want under 5s", elapsed)
+	}
+
+	// Second call on the same JoinClient remembers the winning address and skips the 7 silent ones.
+	start2 := time.Now()
+	if o, err := j.JoinAccept(bg, inv.Token, p.ID, 0); err != nil || o.State != node.JoinStateAccepted {
+		t.Fatalf("accept = %+v, err = %v", o, err)
+	}
+	if d := time.Since(start2); d >= time.Second {
+		t.Fatalf("second call (accept) took %v; expected remembered winner to dial first (<1s)", d)
+	}
+}
+
+func TestJoinSkipsWrongKeyListenerAndSendsItNoBody(t *testing.T) {
+	t.Parallel()
+	ida, idb, idm := newID(t), newID(t), newID(t)
+	a, b := machine(t, ida), machine(t, idb)
+	wrongH := &joinH{js: node.NewJoinServer(machine(t, idm))}
+	wrongAddr := serve(t, idm, wrongH, nil)
+	adminH := &joinH{js: node.NewJoinServer(a)}
+	adminAddr := serve(t, ida, adminH, nil)
+
+	room, err := a.CreateRoom(bg, "team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv, err := a.Invite(bg, room, node.RoleMember, false, []string{wrongAddr, adminAddr})
+	if err != nil {
+		t.Fatal(err)
+	}
+	j := node.NewJoiner(b, NewJoinClient(idb), node.JoinerOpts{Name: "bee", Sleep: noSleep})
+	p, err := j.JoinPreview(bg, inv.Token)
+	if err != nil || p.Room != room || p.Admin != ida.NodeID() {
+		t.Fatalf("preview = %+v, err = %v", p, err)
+	}
+	if wrongH.bodies.Load() != 0 || wrongH.calls.Load() != 0 {
+		t.Fatalf("wrong-key listener received %d bodies, %d calls", wrongH.bodies.Load(), wrongH.calls.Load())
+	}
+	if adminH.bodies.Load() != 1 {
+		t.Fatalf("admin listener received %d bodies, want 1", adminH.bodies.Load())
+	}
+}
+
+func forwardListener(t *testing.T, target string, delay time.Duration) string {
+	t.Helper()
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			in, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer in.Close()
+				if delay > 0 {
+					time.Sleep(delay)
+				}
+				out, err := net.DialTimeout("tcp", target, 2*time.Second)
+				if err != nil {
+					return
+				}
+				defer out.Close()
+				go func() {
+					_, _ = io.Copy(out, in)
+					_ = out.Close()
+				}()
+				_, _ = io.Copy(in, out)
+			}()
+		}
+	}()
+	return ln.Addr().String()
+}
+
+func TestJoinWithEightAddressesOfOneMachineSucceeds(t *testing.T) {
+	t.Parallel()
+	ida, idb := newID(t), newID(t)
+	a, b := machine(t, ida), machine(t, idb)
+	h := &joinH{js: node.NewJoinServer(a)}
+	adminAddr := serve(t, ida, h, nil)
+
+	// Eight distinct addresses all forwarding to the single admin listener.
+	// Delay the first seven slightly so multiple addresses race concurrently against the same listener.
+	addrs := make([]string, 0, 8)
+	for i := range 7 {
+		addrs = append(addrs, forwardListener(t, adminAddr, time.Duration(300+i*50)*time.Millisecond))
+	}
+	addrs = append(addrs, forwardListener(t, adminAddr, 0))
+
+	room, err := a.CreateRoom(bg, "team")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv, err := a.Invite(bg, room, node.RoleMember, false, addrs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j := node.NewJoiner(b, NewJoinClient(idb), node.JoinerOpts{Name: "bee", Sleep: noSleep})
+	p, err := j.JoinPreview(bg, inv.Token)
+	if err != nil || p.Room != room || p.Admin != ida.NodeID() {
+		t.Fatalf("preview = %+v, err = %v", p, err)
+	}
+	if o, err := j.JoinAccept(bg, inv.Token, p.ID, 0); err != nil || o.State != node.JoinStateAccepted {
+		t.Fatalf("accept = %+v, err = %v", o, err)
+	}
+	qs, err := a.Requests(bg)
+	if err != nil || len(qs) != 1 {
+		t.Fatalf("requests = %+v, err = %v", qs, err)
+	}
+	if c, err := a.Confirm(bg, qs[0].ID, true, node.ConfirmOpts{}); err != nil || c.State != store.RequestApproved {
+		t.Fatalf("confirm = %+v, err = %v", c, err)
+	}
+	os, err := j.Resume(bg, time.Minute)
+	if err != nil || len(os) != 1 || os[0].State != node.JoinStateSigned {
+		t.Fatalf("resume = %+v, err = %v", os, err)
 	}
 }
