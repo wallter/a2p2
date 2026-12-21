@@ -1,12 +1,17 @@
 package node
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
@@ -328,5 +333,254 @@ func TestExpandedSecretScreeningCatchesCredentialsTokensAndMultipleSecrets(t *te
 	doc := writeSource(t, "readme.md", "Rotate ghp_ tokens, sk-ant- keys, and AKIA prefixes regularly.")
 	if r := a.ask(room, "", doc); r.State != RequestSent {
 		t.Fatalf("harmless doc waited: %+v", r)
+	}
+}
+
+func oldLooksSecretContent(head []byte) bool {
+	if len(head) == 0 {
+		return false
+	}
+	lower := bytes.ToLower(head)
+	if slices.ContainsFunc(secretTextLower, func(t []byte) bool { return bytes.Contains(lower, t) }) {
+		return true
+	}
+	return oldHasSecretToken(head)
+}
+
+func oldHasSecretToken(head []byte) bool {
+	for _, tok := range secretTokens {
+		off := 0
+		for off < len(head) {
+			i := bytes.Index(head[off:], tok.prefix)
+			if i < 0 {
+				break
+			}
+			pos := off + i
+			start := pos + len(tok.prefix)
+			if isWordBoundaryBefore(head, pos) && start+tok.minLen <= len(head) {
+				ok := true
+				for j := 0; j < tok.minLen; j++ {
+					if !isTokenChar(head[start+j], tok.kind) {
+						ok = false
+						break
+					}
+				}
+				if ok {
+					return true
+				}
+			}
+			off = pos + 1
+		}
+	}
+	return false
+}
+
+func withoutSpecialLetters(b []byte) []byte {
+	b = bytes.ReplaceAll(b, []byte("\u0130"), []byte("\x00\x00"))
+	return bytes.ReplaceAll(b, []byte("\u212a"), []byte("\x00\x00\x00"))
+}
+
+func secretSample(r *rand.Rand, out []byte) []byte {
+	const tail = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+	noise := []string{" ", "\n", "-", "_", "=", ":", "\"", "a", "Z", "7", "\x00", "\x80", "\xff", "\xc4", "é", "ſ", "\u0130", "\u212a", "@", "`", "\r", "\x7f", "\r\n", "private ", "key", "-----", "sk-", "gh", "AK", "a2"}
+	noisy := func(n int) {
+		for range n {
+			if r.IntN(3) == 0 {
+				out = append(out, byte(r.IntN(256)))
+			} else {
+				out = append(out, noise[r.IntN(len(noise))]...)
+			}
+		}
+	}
+	noisy(r.IntN(8))
+	for range r.IntN(3) + 1 {
+		start := len(out)
+		if r.IntN(3) == 0 {
+			for _, c := range string(secretTextLower[r.IntN(len(secretTextLower))]) {
+				switch {
+				case c == 'i' && r.IntN(20) == 0:
+					out = append(out, "\u0130"...)
+				case c == 'k' && r.IntN(20) == 0:
+					out = append(out, "\u212a"...)
+				case c >= 'a' && c <= 'z' && r.IntN(2) == 0:
+					out = append(out, byte(c-32))
+				default:
+					out = append(out, byte(c))
+				}
+			}
+		} else {
+			tok := secretTokens[r.IntN(len(secretTokens))]
+			p := bytes.Clone(tok.prefix)
+			if r.IntN(10) == 0 {
+				i := r.IntN(len(p))
+				if p[i]|0x20 >= 'a' && p[i]|0x20 <= 'z' {
+					p[i] ^= 0x20
+				}
+			}
+			out = append(out, p...)
+			chars := tail
+			if r.IntN(2) == 0 {
+				chars = tail[:26] + tail[52:]
+			}
+			for range max(0, tok.minLen+r.IntN(7)-3) {
+				out = append(out, chars[r.IntN(len(chars))])
+			}
+			if r.IntN(4) == 0 {
+				out = append(out, "_-"[r.IntN(2)])
+			}
+		}
+		if r.IntN(8) == 0 && len(out) > start {
+			out[start+r.IntN(len(out)-start)] = byte(r.IntN(256))
+		}
+		noisy(r.IntN(6))
+	}
+	if r.IntN(10) == 0 {
+		out = out[:r.IntN(len(out)+1)]
+	}
+	return out
+}
+
+func checkSecretScan(t *testing.T, in []byte) (content, token bool) {
+	t.Helper()
+	ref := withoutSpecialLetters(in)
+	content, token = looksSecretContent(in), hasSecretToken(in)
+	if want := oldLooksSecretContent(ref); content != want {
+		t.Fatalf("looksSecretContent(%q) = %v, old scan %v", in, content, want)
+	}
+	if want := oldHasSecretToken(in); token != want {
+		t.Fatalf("hasSecretToken(%q) = %v, old scan %v", in, token, want)
+	}
+	return content, token
+}
+
+func TestSecretScanMatchesThePreviousScan(t *testing.T) {
+	t.Parallel()
+	r := rand.New(rand.NewPCG(1, 2))
+	var in []byte
+	const n = 100_000
+	var phrases, tokens int
+	for i := range 2 * n {
+		if i < n {
+			in = in[:0]
+			for range r.IntN(160) {
+				in = append(in, byte(r.IntN(256)))
+			}
+		} else {
+			in = secretSample(r, in[:0])
+		}
+		content, token := checkSecretScan(t, in)
+		if token {
+			tokens++
+		} else if content {
+			phrases++
+		}
+	}
+	if tokens < n/20 || phrases < n/20 || tokens+phrases > n*9/10 {
+		t.Fatalf("weak samples: %d token and %d phrase hits of %d", tokens, phrases, n)
+	}
+}
+
+func TestSecretScanIgnoresOnlyTwoSpecialLettersOfAPhrase(t *testing.T) {
+	t.Parallel()
+	for c := rune(128); c <= unicode.MaxRune; c++ {
+		if unicode.ToLower(c) < 128 && c != '\u0130' && c != '\u212a' {
+			t.Errorf("%U also lowers to ASCII", c)
+		}
+	}
+	for _, in := range []string{"pr\u0130vate key-----", "private \u212aey-----", "a2p2 \u0130dentity v3"} {
+		if !oldLooksSecretContent([]byte(in)) {
+			t.Errorf("the old scan refused %q", in)
+		}
+		if looksSecretContent([]byte(in)) {
+			t.Errorf("%q still counts as a phrase", in)
+		}
+	}
+}
+
+func TestSecretScanMatchesThePreviousScanAcrossChunks(t *testing.T) {
+	t.Parallel()
+	e := newSurf(t)
+	r := rand.New(rand.NewPCG(3, 4))
+	var secrets [][]byte
+	for _, p := range secretTextLower {
+		secrets = append(secrets, bytes.ToUpper(p))
+	}
+	for _, tok := range secretTokens {
+		secrets = append(secrets, append(bytes.Clone(tok.prefix), bytes.Repeat([]byte("7"), tok.minLen)...))
+	}
+	src := filepath.Join(t.TempDir(), "staged")
+	n, hits := 0, 0
+	for _, s := range secrets {
+		starts := []int{secretChunk - len(s), secretChunk - len(s)/2, secretChunk - 1, secretChunk, secretChunk - secretOverlap,
+			secretChunk - secretOverlap - 1 - r.IntN(len(s)), 2*secretChunk - len(s)/2}
+		for _, at := range starts {
+			data := bytes.Repeat([]byte("."), at+len(s)+r.IntN(200))
+			copy(data[at:], s)
+			if r.IntN(2) == 0 {
+				data[at-1] = 'x'
+			}
+			if err := os.WriteFile(src, data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			req := fmt.Sprintf("q_%032x", n)
+			n++
+			if _, err := e.st.StageFile(req, 0, src, 1<<20); err != nil {
+				t.Fatal(err)
+			}
+			want, err := e.st.ScanStaged(req, 0, secretChunk, secretOverlap, oldLooksSecretContent)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := e.st.ScanStaged(req, 0, secretChunk, secretOverlap, looksSecretContent)
+			if err != nil || got != want {
+				t.Fatalf("%q at %d: %v, old scan %v, %v", s, at, got, want, err)
+			}
+			if got {
+				hits++
+			}
+		}
+	}
+	if hits < n/2 {
+		t.Fatalf("only %d of %d boundary files hit", hits, n)
+	}
+}
+
+func BenchmarkSecretScan(b *testing.B) {
+	random := make([]byte, secretChunk+secretOverlap)
+	r := rand.New(rand.NewPCG(5, 6))
+	for i := range random {
+		random[i] = byte(r.IntN(256))
+	}
+	var source []byte
+	names, err := filepath.Glob("surface*.go")
+	if err != nil {
+		b.Fatal(err)
+	}
+	for _, name := range names {
+		data, err := os.ReadFile(name)
+		if err != nil {
+			b.Fatal(err)
+		}
+		source = append(source, data...)
+	}
+	source = source[:len(random)]
+	pairs := bytes.Repeat([]byte("gh"), len(random)/2)
+	for _, in := range []struct {
+		name string
+		data []byte
+	}{{"random", random}, {"source", source}, {"pairs", pairs}} {
+		for _, scan := range []struct {
+			name  string
+			match func([]byte) bool
+		}{{"old", oldLooksSecretContent}, {"new", looksSecretContent}} {
+			b.Run(in.name+"/"+scan.name, func(b *testing.B) {
+				b.SetBytes(int64(len(in.data)))
+				for b.Loop() {
+					if scan.match(in.data) {
+						b.Fatal("hit")
+					}
+				}
+			})
+		}
 	}
 }

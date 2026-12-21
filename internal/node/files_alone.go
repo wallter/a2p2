@@ -34,11 +34,7 @@ var (
 		[]byte("a2p2 identity v"),
 	}
 
-	secretTokens = []struct {
-		prefix []byte
-		minLen int
-		kind   tokenCharClass
-	}{
+	secretTokens = []secretToken{
 		{[]byte("AKIA"), 16, tokenUpperAlnum},
 		{[]byte("ASIA"), 16, tokenUpperAlnum},
 		{[]byte("ghp_"), 20, tokenWord},
@@ -64,6 +60,12 @@ var (
 		{[]byte("AGE-SECRET-KEY-1"), 50, tokenUpperAlnum},
 	}
 )
+
+type secretToken struct {
+	prefix []byte
+	minLen int
+	kind   tokenCharClass
+}
 
 type tokenCharClass uint8
 
@@ -104,41 +106,91 @@ func isWordBoundaryBefore(head []byte, idx int) bool {
 	return !(b >= '0' && b <= '9' || b >= 'A' && b <= 'Z' || b >= 'a' && b <= 'z' || b == '_')
 }
 
-func looksSecretContent(head []byte) bool {
-	if len(head) == 0 {
-		return false
-	}
-	lower := bytes.ToLower(head)
-	if slices.ContainsFunc(secretTextLower, func(t []byte) bool { return bytes.Contains(lower, t) }) {
-		return true
-	}
-	return hasSecretToken(head)
+type secretStart struct {
+	phrases [][]byte
+	tokens  []secretToken
 }
 
-func hasSecretToken(head []byte) bool {
-	for _, tok := range secretTokens {
-		off := 0
-		for off < len(head) {
-			i := bytes.Index(head[off:], tok.prefix)
-			if i < 0 {
-				break
-			}
-			pos := off + i
-			start := pos + len(tok.prefix)
-			if isWordBoundaryBefore(head, pos) && start+tok.minLen <= len(head) {
-				ok := true
-				for j := 0; j < tok.minLen; j++ {
-					if !isTokenChar(head[start+j], tok.kind) {
-						ok = false
-						break
-					}
-				}
-				if ok {
-					return true
-				}
-			}
-			off = pos + 1
+var secretStarts, secretStartAt = func() (starts []secretStart, at *[1 << 16]uint8) {
+	starts, at = make([]secretStart, 1), new([1 << 16]uint8)
+	start := func(p []byte) *secretStart {
+		pair := secretPair(p[0], p[1])
+		if at[pair] == 0 {
+			at[pair] = uint8(len(starts))
+			starts = append(starts, secretStart{})
 		}
+		return &starts[at[pair]]
+	}
+	for _, p := range secretTextLower {
+		s := start(p)
+		s.phrases = append(s.phrases, p)
+	}
+	for _, tok := range secretTokens {
+		s := start(tok.prefix)
+		s.tokens = append(s.tokens, tok)
+	}
+	return starts, at
+}()
+
+func secretPair(a, b byte) uint16 { return uint16(a|0x20)<<8 | uint16(b|0x20) }
+
+func looksSecretContent(head []byte) bool { return scanSecrets(head, true) }
+
+func hasSecretToken(head []byte) bool { return scanSecrets(head, false) }
+
+func scanSecrets(head []byte, phrases bool) bool {
+	if len(head) < 2 {
+		return false
+	}
+	pair := uint16(head[0] | 0x20)
+	for i, b := range head[1:] {
+		pair = pair<<8 | uint16(b|0x20)
+		n := secretStartAt[pair]
+		if n == 0 {
+			continue
+		}
+		s := &secretStarts[n]
+		if phrases && phraseAt(head[i:], s.phrases) || tokenAt(head, i, s.tokens) {
+			return true
+		}
+	}
+	return false
+}
+
+func phraseAt(rest []byte, phrases [][]byte) bool {
+next:
+	for _, p := range phrases {
+		if len(rest) < len(p) {
+			continue
+		}
+		for j, want := range p {
+			c := rest[j]
+			if c >= 'A' && c <= 'Z' {
+				c += 'a' - 'A'
+			}
+			if c != want {
+				continue next
+			}
+		}
+		return true
+	}
+	return false
+}
+
+func tokenAt(head []byte, pos int, tokens []secretToken) bool {
+next:
+	for i := range tokens {
+		tok := &tokens[i]
+		start := pos + len(tok.prefix)
+		if start+tok.minLen > len(head) || !bytes.HasPrefix(head[pos:], tok.prefix) || !isWordBoundaryBefore(head, pos) {
+			continue
+		}
+		for _, c := range head[start : start+tok.minLen] {
+			if !isTokenChar(c, tok.kind) {
+				continue next
+			}
+		}
+		return true
 	}
 	return false
 }
