@@ -161,8 +161,9 @@ Invariants S1 to S5 are in the
      `node.SecretForms`) is refused, with a message that does not repeat the
      text, before anything is held. The CLI
      reads the bytes from stdin, up to the cap plus one byte to refuse a larger
-     input, refuses an empty or terminal stdin, and keeps the bytes exactly
-     (a trailing newline is part of them: use `printf %s` or a file). It prints
+     input, drops one trailing newline (`\n` or `\r\n`) so a secret read from a
+     file is masked when a program prints it trimmed, refuses an empty (after
+     that) or terminal stdin, and keeps every other byte exactly. It prints
      the message id and the secret id, never the bytes.
    - **`exec ID --env VAR -- CMD...`.** ID is a message id or a secret id, or a
      prefix of at least 8 characters; `--room` narrows it. The CLI asks the

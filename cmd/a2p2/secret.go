@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -77,10 +78,19 @@ func secretSend(c *cmd, args []string) error {
 	switch {
 	case err != nil:
 		return err
-	case len(data) == 0:
-		return usagef("stdin is empty: pipe the secret in, for example a2p2 secret send ... < FILE")
 	case len(data) > node.SecretMaxBytes:
 		return flagError(fmt.Sprintf("the secret is over %d bytes", node.SecretMaxBytes))
+	}
+	if *text != "" {
+		for _, f := range node.SecretForms(data) {
+			if strings.Contains(*text, string(f)) {
+				return usagef("--text holds the secret in some form: use other words")
+			}
+		}
+	}
+	data = trimOneNewline(data)
+	if len(data) == 0 {
+		return usagef("stdin is empty: pipe the secret in, for example a2p2 secret send ... < FILE")
 	}
 	me, err := c.who("secret send", true)
 	if err != nil {
@@ -94,6 +104,14 @@ func secretSend(c *cmd, args []string) error {
 		fmt.Fprintf(os.Stderr, "held here for %d machine(s) until %s; delivery happens in the background, a2p2 secret list shows it\n",
 			len(r.Machines), r.Expires.Local().Format(time.TimeOnly))
 	})
+}
+
+func trimOneNewline(b []byte) []byte {
+	if b, ok := bytes.CutSuffix(b, []byte("\r\n")); ok {
+		return b
+	}
+	b, _ = bytes.CutSuffix(b, []byte("\n"))
+	return b
 }
 
 func secretList(c *cmd, args []string) error {

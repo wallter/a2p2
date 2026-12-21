@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -32,6 +33,10 @@ func secretChild(mode string) {
 		fmt.Fprintln(os.Stdout, "b64="+base64.StdEncoding.EncodeToString([]byte(v)))
 		fmt.Fprintln(os.Stdout, "url="+base64.RawURLEncoding.EncodeToString([]byte(v)))
 		fmt.Fprintln(os.Stdout, "q="+url.QueryEscape(v))
+	case "trimmed":
+		fmt.Fprintln(os.Stdout, "token="+strings.TrimSpace(v)+"|")
+	case "len":
+		fmt.Fprintln(os.Stdout, len(v))
 	case "split":
 		h := len(v) / 2
 		os.Stdout.WriteString("a:" + v[:h])
@@ -129,6 +134,7 @@ func TestSecretSendRefusesBadInputBeforeAnyCall(t *testing.T) {
 		"a terminal":                     {[]string{"--to-machine", p.Far.ID}, "", true, true},
 		"empty stdin":                    {[]string{"--to-machine", p.Far.ID}, "", false, true},
 		"over the cap":                   {[]string{"--to-machine", p.Far.ID}, long, false, false},
+		"over the cap by one newline":    {[]string{"--to-machine", p.Far.ID}, long[:node.SecretMaxBytes] + "\nmore", false, false},
 		"no target":                      {nil, "x", false, true},
 		"both targets":                   {[]string{"--to-machine", p.Far.ID, "--room-members"}, "x", false, true},
 		"a long lifetime":                {[]string{"--to-machine", p.Far.ID, "--ttl", "25h"}, "x", false, true},
@@ -406,5 +412,46 @@ func TestSecretSendRefusesATextHoldingTheSecretInAnyForm(t *testing.T) {
 	}
 	if _, err := sendSecret(t, d, p, theSecret, "--text", "the deploy key"); err != nil {
 		t.Fatalf("an ordinary text: %v", err)
+	}
+}
+
+func TestSecretSendFromAFileWithATrailingNewlineIsMaskedWhenTheChildPrintsItTrimmed(t *testing.T) {
+	for _, tail := range []string{"\n", "\r\n"} {
+		d, p := secretDaemon(t)
+		out, err := sendSecret(t, d, p, theSecret+tail)
+		if err != nil {
+			t.Fatal(err)
+		}
+		msg, _ := idsOf(t, out)
+		so, _, err := execSecret(t, d, msg, "trimmed")
+		if err != nil || so != "token=[secret]|\n" {
+			t.Fatalf("tail %q: %q %v", tail, so, err)
+		}
+	}
+	d, p := secretDaemon(t)
+	if _, err := sendSecret(t, d, p, "\n"); !errors.Is(err, errUsage) {
+		t.Fatalf("a lone newline is an empty secret: %v", err)
+	}
+}
+
+func TestSecretSendKeepsEveryByteButOneFinalLineEndingAndChecksTheTextAgainstTheInput(t *testing.T) {
+	d, p := secretDaemon(t)
+	in := "  \n lead" + theSecret + " \r\n\n"
+	out, err := sendSecret(t, d, p, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg, _ := idsOf(t, out)
+	so, _, err := execSecret(t, d, msg, "echo")
+	if err != nil || so != "token=[secret]\n" {
+		t.Fatalf("masked echo: %q %v", so, err)
+	}
+	if so, _, err = execSecret(t, d, msg, "len"); err != nil || so != strconv.Itoa(len(in)-1)+"\n" {
+		t.Fatalf("stored length: %q %v, want %d", so, err, len(in)-1)
+	}
+	raw := "tok3n-value"
+	enc := base64.StdEncoding.EncodeToString([]byte(raw + "\n"))
+	if _, err := sendSecret(t, d, p, raw+"\n", "--text", "see "+enc); !errors.Is(err, errUsage) {
+		t.Fatalf("a text holding the base64 of the untrimmed input: %v", err)
 	}
 }
