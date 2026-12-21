@@ -185,7 +185,7 @@ func roomWith(c *cmd, args []string, invite bool) error {
 	case rest[0] == "leave" && len(rest) == 2:
 		return leave(c, rest[1])
 	}
-	return usagef("a2p2 room create LABEL | invite ROOM [--history] [--member|--admin] | admin ROOM MACHINE | remove ROOM MACHINE | " +
+	return usagef("a2p2 room create LABEL | admin ROOM MACHINE | remove ROOM MACHINE | " +
 		"files ROOM [off|carry|keep|send|ask] | leave ROOM | list [ROOM]")
 }
 

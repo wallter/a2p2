@@ -60,7 +60,7 @@ func (rooms multi) scope() (string, []string) {
 func inbox(c *cmd, args []string) error {
 	rooms := c.inboxRooms()
 	wait := c.fs.Int("wait", 0, "wait up to this many seconds (at most 604800, 7 days) for a message")
-	maxBytes := c.fs.Int("max-bytes", 0, "inbox page budget in bytes (0 for default)")
+	maxBytes := c.fs.Int("max-bytes", 0, "inbox page budget in bytes (default 18000 for an agent, 9500 under Antigravity; no limit for the person)")
 	limit := c.fs.Int("limit", 0, "at most this many entries")
 	peek := c.fs.Bool("peek", false, "do not mark the entries as seen")
 	thread := c.scopeFlag("thread", "show this message's thread (or the replies under it); marks nothing")

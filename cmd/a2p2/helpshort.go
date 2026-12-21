@@ -79,7 +79,8 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   Default wait is 30 seconds. --wait 0 allows one second for a download.
   a2p2 inbox [--room R | --all-rooms]... [--wait SECONDS] [--limit N] [--max-bytes N] [--peek]
                                   Repeat --room for several rooms, or pass --all-rooms / omit --room for every room.
-                                  --max-bytes budgets the page (512 to 32000, 0 for default).
+                                  --max-bytes budgets the page (512 to 32000). Default: 18000 for an agent
+                                  (9500 under Antigravity), no limit for the person.
                                   Read unread messages. Use --peek to leave them unread.
                                   An empty wait exits 3. Without --wait, finding nothing exits 0.
   a2p2 inbox --thread ID [--after ID] [--max-bytes N]
@@ -94,7 +95,7 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   --not-first WORD (repeatable) is the reverse: leave out mail opening with WORD.
   a2p2 wait --as LABEL [--print] [--settle SECONDS] [--notify | --notify-to PATH] [--watch] [--wait SECONDS] [--room R | --all-rooms]... [--from LABEL] [--first WORD] [--not-first WORD]
                                   Repeat --room for several rooms, or pass --all-rooms / omit --room for every room.
-                                  Wait up to 12 h by default for unreported mail, including edits.
+                                  Wait up to 7 days by default for unreported mail, including edits.
                                   Mail stays unread. Exit 0 on mail, 3 on timeout, 7 if the daemon was upgraded meanwhile.
                                   The line names how old the oldest unread message is. --not-first WORD skips mail opening with WORD.
                                   --print shows the unread messages (nothing marked seen) and the IDs for a2p2 seen.

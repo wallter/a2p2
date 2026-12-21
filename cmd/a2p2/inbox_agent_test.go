@@ -170,6 +170,20 @@ func TestAnAgentsEmptyInboxNamesTheReadingLevelAndHowToSeeTheRest(t *testing.T) 
 	}
 }
 
+func TestHelpStatesTheWaitDefaultAndWatchRetries(t *testing.T) {
+	t.Parallel()
+	for name, text := range map[string]string{"wait": helpHeads["wait"], "inbox": helpHeads["inbox"], "short": usage} {
+		for _, stale := range []string{"12 h", "2 minutes of reconnecting", "0 for default"} {
+			if strings.Contains(text, stale) {
+				t.Errorf("%s help says %q", name, stale)
+			}
+		}
+		if !strings.Contains(text, "7 days") && name != "inbox" {
+			t.Errorf("%s help lacks the 7 days", name)
+		}
+	}
+}
+
 func TestAnAgentsPageCountsChoicesAsTheTerminalPrintsThem(t *testing.T) {
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
