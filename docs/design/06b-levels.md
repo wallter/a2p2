@@ -134,8 +134,9 @@ as the inbox call's `ceiling`, so an oldest entry that fits no smaller
 budget comes cut at the cap. An entry whose fields alone pass the cap
 comes alone with no text, over the cap but within 32,000: it is the only
 result that can pass the cap, and it never holds the queue. A note of
-the server's own comes only when the result with it fits its bound. Any
-other harness reads as before. Other views mark nothing seen. An explicit
+the server's own comes only when the result with it fits its bound.
+Under Antigravity (`--harness agy`) the cap is 9,500, with the same
+treatment. Any other harness reads as before. Other views mark nothing seen. An explicit
 budget can limit them [except for fetch](06c-views.md) (D119). An
 error repeats at most 200 bytes of any string (`node.MaxErrorEcho`). A
 read that set a level before a wait leaves the list of rooms set out of

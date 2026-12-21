@@ -12,6 +12,19 @@ const (
 	MaxInboxBytes     = 32000
 )
 
+const agyInboxBytes = 9500
+
+// AgentPageBytes is the most one inbox result may take for an agent to see all
+// of it. Antigravity moves a result over 10,240 bytes to a file and cuts shell
+// output at about that size; Claude Code shows 30,000 characters of a command,
+// which the default stays well under.
+func AgentPageBytes(harness string) int {
+	if harness == "agy" {
+		return agyInboxBytes
+	}
+	return DefaultInboxBytes
+}
+
 const NeedSlack = 32
 
 type InboxOpts struct {

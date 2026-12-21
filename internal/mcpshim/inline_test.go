@@ -77,6 +77,8 @@ func TestTheInlineCapFollowsClaudeCodesOutputLimit(t *testing.T) {
 		{"claude", "1", 512, true},
 		{"codex", "8000", 0, false},
 		{"mcp", "8000", 0, false},
+		{"agy", "", 9500, false},
+		{"agy", "8000", 9500, false},
 		{"test", "", 0, false},
 	} {
 		cap, floored := inlineCap(c.harness, func(k string) string {
@@ -373,6 +375,28 @@ func TestUnderClaudeCodeNoResultOfTheWorstTextExceedsTheCapInBytes(t *testing.T)
 		t.Fatalf("read %d of %d", len(got), len(sent))
 	}
 	t.Logf("largest result %d bytes", maxSeen)
+}
+
+func TestAntigravityResultsStayUnderItsOutputLimit(t *testing.T) {
+	cl := startDaemon(t)
+	bob := newWriter(t, cl, "bob")
+	setLevelAll(t, cl, "agy", "alice")
+	a := connectAs(t, cl, "agy", "alice")
+	agentID(t, a)
+	for i := 0; i < 80; i++ {
+		bob.send(localapi.SendReq{Text: strings.Repeat("y", 1000)})
+	}
+	left := 80
+	for _, args := range []map[string]any{nil, {"max_bytes": 18000}, {"max_bytes": 32000}} {
+		p, s := readCapped(t, a, args)
+		if len(s) > 10240 || p.Seen == "" || len(p.Messages) == 0 {
+			t.Fatalf("%v: %d bytes, %d messages, seen %q", args, len(s), len(p.Messages), p.Seen)
+		}
+		left -= len(p.Messages)
+		if p.More != left || args != nil && p.Note != capNote(9500) {
+			t.Fatalf("%v: more %d, want %d; note %q", args, p.More, left, p.Note)
+		}
+	}
 }
 
 func TestAnotherHarnessKeepsTodaysSizesWhateverTheClaudeCodeLimit(t *testing.T) {

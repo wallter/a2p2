@@ -249,12 +249,16 @@ var ceilingNote = fmt.Sprintf("max_bytes above %d was read as %d, the most one r
 
 const (
 	harnessClaude     = "claude"
+	harnessAgy        = "agy"
 	envClaudeLimit    = "MAX_MCP_OUTPUT_TOKENS"
 	claudeLimit       = 25000
 	claudeInlineSlack = 1000
 )
 
 func inlineCap(harness string, getenv func(string) string) (cap int, floored bool) {
+	if harness == harnessAgy {
+		return node.AgentPageBytes(harness), false
+	}
 	if harness != harnessClaude {
 		return 0, false
 	}
