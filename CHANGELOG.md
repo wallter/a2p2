@@ -8,6 +8,58 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.11.3] - 2026-12-21
+
+v0.11.3 is a usability and web console release. Sending to a remote agent
+without `--room` resolves automatically when all remote recipients share one
+room; `a2p2 inbox --thread` supports `--max-bytes` pagination; setting delivery
+levels requires `--room ROOM` or `--all-rooms` while multi-room reads tag each
+message with its room; `a2p2 wait` wake lines carry a UTC timestamp and stale
+notice; prompt hooks accept `--as` and resolve pure CLI identities; `a2p2 room
+list ROOM` shows the room's known agents and listening state; and the web
+console's Updates sidebar unifies theme styling, auto-collapses when empty, and
+preserves scroll position and keyboard focus. The wire version stays at 3 and
+the database schema is unchanged (27). Restart the daemon after upgrading.
+
+### Changed
+
+- **Level scope guard (`D175`)**: `a2p2 level` and `a2p2 inbox --level` now
+  require `--room ROOM` or `--all-rooms` when writing a delivery level, so an
+  omitted room flag cannot silently overwrite every room and the new-room
+  default. Reading levels without `--room` is unchanged.
+
+### Added
+
+- **Remote send shared-room resolution (`D173`)**: `a2p2 send` and
+  `a2p2 send --file` without `--room` automatically resolve to the unique
+  shared room holding all remote `label@machine` recipients (pinning exact full
+  machine IDs against concurrent membership changes, preserving `client_ref`
+  retry routes, and echoing the chosen room on stderr).
+- **Bounded thread pagination (`D174`)**: `a2p2 inbox --thread ID --max-bytes N`
+  returns byte-bounded thread pages (guarded by `thread_max_bytes` on the local
+  API) and prints an executable continuation command carrying `--as`/`--person`.
+- **Multi-room tags and `--all-rooms` (`D175`)**: `a2p2 inbox`, `a2p2 wait`,
+  and multi-room `a2p2 history` append `[room:NAME]` when reading across
+  multiple rooms, and `inbox`/`wait` accept `--all-rooms` while keeping
+  `--room` strictly literal.
+- **Timestamped wake lines (`D176`)**: `a2p2 wait` wake lines include the UTC
+  time (`at HH:MM:SSZ`) and a stale-notice hint.
+- **Hook `--as` and CLI identity lookup (`D177`)**: `a2p2 hook` honors `--as`
+  before `A2P2_NAME`, and explicit-label hook lookups fall back to pure CLI
+  registrations when no harness-directory route matches.
+- **Room agent roster (`D178`)**: `a2p2 room list ROOM` displays the room's
+  known agents, last-seen age, and listening state.
+
+### Fixed
+
+- **Web console Updates sidebar**: unified dark and light theme surfaces and
+  borders, auto-collapsed the panel when empty with explicit close and toolbar
+  toggle controls, preserved bottom scroll position and keyboard focus across
+  visibility transitions, disabled sticky headers on short viewports, and
+  hardened browser/harness coverage across room switches.
+- **CLI error hint**: fixed the `not an agent id` error rewrite in `cmd/a2p2`
+  to match the daemon's current diagnostic text.
+
 ## [0.11.2] - 2026-12-21
 
 v0.11.2 is a hardening and fix release. The web console's "Mark all read"
@@ -2261,7 +2313,8 @@ The first release, a preview: read the limits and the status in the
 - The full list is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md),
   section 6.
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.11.2...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.11.3...HEAD
+[0.11.3]: https://github.com/wallter/a2p2/compare/v0.11.2...v0.11.3
 [0.11.2]: https://github.com/wallter/a2p2/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/wallter/a2p2/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/wallter/a2p2/compare/v0.10.0...v0.11.0
