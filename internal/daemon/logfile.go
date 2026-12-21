@@ -56,7 +56,12 @@ func archiveLog(path string, size, max int64) error {
 }
 
 func keepLog(ctx context.Context, path string, max int64, every time.Duration) {
+	if every <= 0 {
+		every = logEvery
+	}
 	warned := false
+	tick := time.NewTicker(every)
+	defer tick.Stop()
 	for {
 		if err := rotateLog(path, max); err != nil && !warned {
 			warned = true
@@ -65,7 +70,7 @@ func keepLog(ctx context.Context, path string, max int64, every time.Duration) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(every):
+		case <-tick.C:
 		}
 	}
 }

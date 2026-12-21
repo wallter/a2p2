@@ -38,8 +38,23 @@ func printTerms(w io.Writer, q localapi.Request) {
 	if q.Name != "" && q.Kind != store.RequestNetwork {
 		fmt.Fprintln(w, "  "+nameNote(q))
 	}
+	if q.Created != "" {
+		fmt.Fprintf(w, "  Requested %s\n", createdText(q.Created))
+	}
 	if q.Deadline != "" {
 		fmt.Fprintf(w, "  Invite expires %s\n", clock(q.Deadline))
+	}
+}
+
+func createdText(t string) string {
+	age := compactAge(t)
+	switch {
+	case age == "":
+		return clock(t)
+	case strings.HasSuffix(age, "(clock ahead)"):
+		return age
+	default:
+		return clock(t) + " (" + age + " ago)"
 	}
 }
 
@@ -100,6 +115,9 @@ func printSendTerms(w io.Writer, q localapi.Request) {
 		fmt.Fprintf(w, "            %s, %s, sha384 %s%s\n", f.Name, sizeText(f.Size), f.SHA384, kept)
 	}
 	fmt.Fprintf(w, "  terms     %s\n", q.Terms)
+	if q.Created != "" {
+		fmt.Fprintf(w, "  Staged %s\n", createdText(q.Created))
+	}
 	if q.Deadline != "" {
 		fmt.Fprintf(w, "  Expires %s, declined unless approved\n", clock(q.Deadline))
 	}

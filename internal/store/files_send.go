@@ -30,7 +30,7 @@ func (s *Store) CreateSendRequest(ctx context.Context, q Request, staged []Stage
 		if err := checkGen(tx, q.Room, 0); err != nil {
 			return err
 		}
-		if err := checkOwnPending(tx, q.Room, pendingMax); err != nil {
+		if err := checkOwnPending(tx, q.Room, pendingMax, q.Created); err != nil {
 			return err
 		}
 

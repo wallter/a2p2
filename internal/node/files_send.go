@@ -202,7 +202,7 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 	for _, p := range s.Files {
 		paths = paths || !strings.HasPrefix(p, KeptPrefix)
 	}
-	switch full, err := f.m.st.PendingFull(ctx, s.Room, MaxPendingRequests); {
+	switch full, err := f.m.st.PendingFull(ctx, s.Room, MaxPendingRequests, f.m.now()); {
 	case err != nil:
 		return res, err
 	case full:
@@ -523,6 +523,14 @@ func (f *Files) confirmSend(ctx context.Context, q store.Request, how sendApprov
 
 		f.m.wakes.touch(q.Room)
 		return Confirmation{ID: q.ID, State: state, Reason: reason}, nil
+	}
+	if !q.Created.IsZero() && !now.Before(q.Created.Add(core.StagingLife)) {
+		if how.shown != nil {
+			if err := how.shown(); err != nil {
+				return Confirmation{}, err
+			}
+		}
+		return decide(store.RequestDeclined, store.ReasonSendExpired)
 	}
 	if !how.yes {
 		return decide(store.RequestDeclined, "")

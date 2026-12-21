@@ -6,8 +6,11 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 func TestTheDaemonLogIsRotatedBySizeAndOneOldFileKept(t *testing.T) {
@@ -94,6 +97,81 @@ func TestKeepLogRotatesWhileRunning(t *testing.T) {
 	eventually(t, "a rotation", func() bool { _, err := os.Stat(path + ".1"); return err == nil })
 	cancel()
 	<-done
+}
+
+func TestDaemonShutdownWaitsForKeepLogBeforeReleasingLock(t *testing.T) {
+	t.Parallel()
+	home := surfacetest.TempDir(t, "a2p2")
+	if err := SaveConfig(home, Config{UI: "127.0.0.1:0"}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	ready := make(chan struct{})
+	logDone := make(chan struct{})
+	release := make(chan struct{})
+	var exited atomic.Bool
+	runDone := make(chan error, 1)
+
+	go func() {
+		runDone <- RunWith(ctx, home, "test", RunOpts{
+			Ready: func() { close(ready) },
+			keepLog: func(kctx context.Context, path string, max int64, _ time.Duration) {
+				keepLog(kctx, path, max, 10*time.Millisecond)
+				close(logDone)
+				<-release
+				exited.Store(true)
+			},
+		})
+	}()
+
+	select {
+	case <-ready:
+	case err := <-runDone:
+		t.Fatalf("daemon exited before ready: %v", err)
+	case <-time.After(15 * time.Second):
+		cancel()
+		close(release)
+		t.Fatal("daemon did not become ready")
+	}
+
+	cancel()
+	select {
+	case <-logDone:
+	case <-time.After(5 * time.Second):
+		close(release)
+		t.Fatal("keepLog did not observe shutdown cancellation")
+	}
+
+	select {
+	case err := <-runDone:
+		close(release)
+		t.Fatalf("RunWith returned before keepLog exited: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	if lk, err := takeLock(context.Background(), home, false); err == nil {
+		lk.Close()
+		close(release)
+		t.Fatal("daemon lock was released before keepLog exited")
+	}
+
+	close(release)
+	select {
+	case err := <-runDone:
+		if err != nil {
+			t.Fatalf("RunWith returned error: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("RunWith did not return after keepLog exited")
+	}
+	if !exited.Load() {
+		t.Fatal("keepLog had not exited when RunWith returned")
+	}
+	lk, err := takeLock(context.Background(), home, false)
+	if err != nil {
+		t.Fatalf("daemon lock was not released after shutdown: %v", err)
+	}
+	lk.Close()
 }
 
 func TestALogThatCannotBeArchivedIsStillEmptied(t *testing.T) {

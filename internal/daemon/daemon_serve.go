@@ -150,6 +150,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		r.cur.Store(r.between)
 		g.close()
 		wg.Wait()
+		surf.Close()
 		closeSubsystems()
 	}()
 	var h filesPeerHandler

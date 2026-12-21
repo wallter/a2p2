@@ -355,21 +355,43 @@ function approvalLabel(r) {
   }
 }
 
+function requestCreatedText(r) {
+  const made = r.created && !String(r.created).startsWith("0001") ? fmt(r.created) : "";
+  if (!made) return "";
+  return (r.kind === "send_files" ? "Staged " : "Requested ") + ago(r.created) + " (" + made + ")";
+}
+
 function requestCard(r, row) {
 
   const c = el("div", "qcard", el("div", "sub", "Request " + fp(r.id)), el("div", "txt", ...isolated(r.text)));
+  const created = requestCreatedText(r);
+  const ageEl = created ? el("div", "sub", created) : null;
   const due = r.deadline && !String(r.deadline).startsWith("0001") ? (fmt(r.deadline) || r.deadline) : "";
   if (r.warning) c.append(el("div", "warnline", "Warning: ", ...isolated(r.warning)));
   if (r.kind === "send_files") {
     c.append(sendTerms(r));
+    if (ageEl) c.append(ageEl);
     if (due) c.append(el("div", "sub", "Expires " + due + ", declined unless approved"));
   } else {
     if (r.name && r.kind !== "network") c.append(el("div", "sub", NAME_NOTES[r.name_from] || NAME_NOTES[""]));
+    if (ageEl) c.append(ageEl);
     if (due) c.append(el("div", "sub", "Invite expires " + due));
   }
   c.append(row);
+  c.ageEl = ageEl;
   c.decisionRow = row;
   return c;
+}
+
+function refreshRequestAges() {
+  const box = $("requests");
+  const byId = new Map(S.requests.map((r) => [r.id, r]));
+  for (const card of Array.from(box.children)) {
+    const r = byId.get(card.dataset.id);
+    if (!r || !card.ageEl) continue;
+    const text = requestCreatedText(r);
+    if (text && card.ageEl.textContent !== text) card.ageEl.textContent = text;
+  }
 }
 
 const NAME_NOTES = {
@@ -419,6 +441,9 @@ function renderRequests() {
       card = requestCard(r, decisionRow(r));
       card.dataset.id = r.id;
       card.requestSignature = signature;
+    } else if (card.ageEl) {
+      const text = requestCreatedText(r);
+      if (text && card.ageEl.textContent !== text) card.ageEl.textContent = text;
     }
     if (box.children[index] !== card) box.insertBefore(card, box.children[index] || null);
     const pending = pendingDecisions.has(r.id);
@@ -455,7 +480,10 @@ function renderNeeds() {
     qs.map((m) => [m.key, m.version, roomLabel(m.room)]), S.outcome, retries.map((r) => [r.m.key, r.m.version, r.message]),
   ]);
   $("needs").hidden = !(qs.length || alerts.length || S.requests.length || S.outcome || retries.length);
-  if (sig === S.sigs.n) return;
+  if (sig === S.sigs.n) {
+    refreshRequestAges();
+    return;
+  }
   S.sigs.n = sig;
   renderRequests();
   const count = qs.length + alerts.length + S.requests.length;

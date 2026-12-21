@@ -132,7 +132,7 @@ func roomsOf(rs []node.RoomInfo) []Room {
 func RequestOf(q node.RequestView) Request {
 	out := Request{ID: q.ID, Kind: q.Kind, Action: q.Action, Room: q.Room, RoomLabel: q.RoomLabel, Node: q.Machine,
 		Fingerprint: q.Fingerprint, Name: q.Name, NameFrom: q.NameFrom,
-		Deadline: Time(q.Deadline), Text: q.Text, Warning: q.Warning}
+		Created: Time(q.Created), Deadline: Time(q.Deadline), Text: q.Text, Warning: q.Warning}
 	if s := q.Send; s != nil {
 		out.Agent, out.To, out.ReplyTo, out.TextLine, out.Terms = s.Agent, s.To, s.Parent, s.TextLine, s.Terms
 		out.ReplyAuthor, out.Body = s.ParentAuthor, s.Body

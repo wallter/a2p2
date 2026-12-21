@@ -40,6 +40,14 @@ func TestUpdatesSidebarDefaultVisibility(t *testing.T) {
 	}
 }
 
+func TestRequestCardAgeAdvancesOnRefresh(t *testing.T) {
+	t.Parallel()
+	cmd := exec.Command(needNode(t), "testdata/page_harness.js", "static/index.html", "static/app.js", "", "", "request-age")
+	if out, err := cmd.CombinedOutput(); err != nil || string(out) != "ok" {
+		t.Fatalf("request age refresh: %v\n%s", err, out)
+	}
+}
+
 func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {

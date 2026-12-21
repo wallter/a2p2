@@ -85,6 +85,7 @@ func start(t *testing.T, seed byte, admin **Machine, secrets bool) *Machine {
 	if x.S, err = node.OpenSurface(ctx, m, rooms, opts); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(x.S.Close)
 	dir := TempDir(t, "a2p2")
 	l, err := net.Listen("unix", filepath.Join(dir, "s"))
 	if err != nil {

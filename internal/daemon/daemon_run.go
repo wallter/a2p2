@@ -66,9 +66,19 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 			st.Close()
 		}
 	}()
+	var bg sync.WaitGroup
+	defer bg.Wait()
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
-	go keepLog(ctx, logPath(home), logMax, logEvery)
+	runLog := keepLog
+	if o.keepLog != nil {
+		runLog = o.keepLog
+	}
+	bg.Add(1)
+	go func() {
+		defer bg.Done()
+		runLog(ctx, logPath(home), logMax, logEvery)
+	}()
 
 	var cur atomic.Pointer[handlers]
 
@@ -119,7 +129,13 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 		Handler:           api,
 	}
 	servers = append(servers, apiSrv)
-	go apiSrv.Serve(apiLn)
+	bg.Add(1)
+	go func() {
+		defer bg.Done()
+		if err := apiSrv.Serve(apiLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			slog.Error("local api server stopped", "err", err)
+		}
+	}()
 
 	id, err := peer.LoadIdentity(home)
 	if err != nil {
@@ -165,7 +181,13 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 			BaseContext:       base,
 		}
 		servers = append(servers, uiSrv)
-		go uiSrv.Serve(newConnLimitListener(uiLn, uiMaxConns))
+		bg.Add(1)
+		go func() {
+			defer bg.Done()
+			if err := uiSrv.Serve(newConnLimitListener(uiLn, uiMaxConns)); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				slog.Error("ui server stopped", "err", err)
+			}
+		}()
 	}
 
 	ready := o.Ready

@@ -156,7 +156,7 @@ func TestASendWithAFileWaitsForThePersonAndTheReaderFetchesIt(t *testing.T) {
 	}
 	q := qs.Requests[0]
 	if q.Kind != store.RequestSendFiles || q.Agent != m.alice || q.TextLine != "the log" || len(q.To) != 1 || q.To[0] != "everyone" ||
-		q.Members != 1 || len(q.Terms) != 96 || len(q.Files) != 1 || q.Deadline == "" || !strings.Contains(q.Text, "1 file") {
+		q.Members != 1 || len(q.Terms) != 96 || len(q.Files) != 1 || q.Created == "" || q.Deadline == "" || !strings.Contains(q.Text, "1 file") {
 		t.Fatalf("request = %+v", q)
 	}
 	if f := q.Files[0]; !strings.HasSuffix(f.Path, string(filepath.Separator)+"build.log") || !filepath.IsAbs(f.Path) ||

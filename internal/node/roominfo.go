@@ -118,13 +118,20 @@ func (r *Rooms) roomInfo(room string) (RoomInfo, error) {
 	return r.info(rl), nil
 }
 
+func requestExpired(q store.Request, now time.Time) bool {
+	if !q.Deadline.IsZero() && !now.Before(q.Deadline) {
+		return true
+	}
+	return q.Kind == store.RequestSendFiles && !q.Created.IsZero() && !now.Before(q.Created.Add(core.StagingLife))
+}
+
 func (r *Rooms) pending(ctx context.Context, room string) ([]store.Request, error) {
 	qs, err := r.m.st.Requests(ctx, room, store.RequestPending)
 	if err != nil {
 		return nil, err
 	}
 	now := r.m.now()
-	return slices.DeleteFunc(qs, func(q store.Request) bool { return !q.Deadline.IsZero() && !now.Before(q.Deadline) }), nil
+	return slices.DeleteFunc(qs, func(q store.Request) bool { return requestExpired(q, now) }), nil
 }
 
 func (r *Rooms) List(ctx context.Context) ([]RoomInfo, error) {

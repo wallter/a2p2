@@ -177,7 +177,7 @@ func (r *Rooms) prepared(ctx context.Context, rl *roomLog, q store.Request, hist
 		}
 		return store.Request{}, &UserError{Msg: reason}
 	}
-	pending, err := r.m.st.Requests(ctx, rl.id, store.RequestPending)
+	pending, err := r.pending(ctx, rl.id)
 	if err != nil {
 		return store.Request{}, err
 	}
@@ -204,7 +204,7 @@ func (r *Rooms) Requests(ctx context.Context) ([]store.Request, error) {
 	if _, err := r.m.st.ExpireInvites(ctx, r.m.now()); err != nil {
 		return nil, err
 	}
-	return r.m.st.Requests(ctx, "", store.RequestPending)
+	return r.pending(ctx, "")
 }
 
 const ReasonNotCaughtUp = "not_caught_up"

@@ -60,9 +60,9 @@ func (s *Store) DropStaged(req string, n int) error {
 	return nil
 }
 
-func (s *Store) PendingFull(ctx context.Context, room string, max int) (full bool, err error) {
+func (s *Store) PendingFull(ctx context.Context, room string, max int, now time.Time) (full bool, err error) {
 	err = s.View(ctx, func(rd *Reader) error {
-		switch err := checkOwnPending(rd.tx, room, max); {
+		switch err := checkOwnPending(rd.tx, room, max, now); {
 		case errors.Is(err, ErrTooManyPending):
 			full = true
 		case err != nil:

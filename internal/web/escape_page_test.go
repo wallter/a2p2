@@ -230,6 +230,7 @@ func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T)
 		} `json:"sentences"`
 		BDI                  []string        `json:"bdi"`
 		RequestBDI           [][]string      `json:"requestBDI"`
+		RequestTexts         []string        `json:"requestTexts"`
 		QuestionBDI          []string        `json:"questionBDI"`
 		QuestionsTitleHidden bool            `json:"questionsTitleHidden"`
 		Questions            []pageQuestion  `json:"questions"`
@@ -307,6 +308,9 @@ func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T)
 
 	if len(got.RequestBDI) != 1 || !slices.Equal(got.RequestBDI[0], []string{"joiner", display.EscapeDisplay(rtl)}) {
 		t.Errorf("request card bdi %q, want the machine's name and the room's label", got.RequestBDI)
+	}
+	if len(got.RequestTexts) != 1 || !strings.Contains(got.RequestTexts[0], "Requested ") {
+		t.Errorf("request card text %q does not show creation age", got.RequestTexts)
 	}
 	if !slices.Equal(got.QuestionBDI, []string{display.EscapeDisplay(alice), "this machine", escLabel}) {
 		t.Errorf("question card bdi %q, want the agent, its machine and the room's label", got.QuestionBDI)

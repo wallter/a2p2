@@ -234,7 +234,13 @@ against; formats are in
    known durable until a start, and again whenever a run or a start finds
    the file there and cannot remove it. The request's expiry is checked by
    the store's clock before any byte is copied into place and again in the
-   publishing transaction. A replacement's eligibility is decided by the clock read
+   publishing transaction. Fresh request listings hide file-send requests
+   once their 24-hour staging life has elapsed, and expired file-send
+   requests do not count toward the per-room pending request cap; a valid
+   confirmation submitted from an earlier view before the periodic sweep
+   runs can still settle the request as `declined` with reason `expired`
+   (`expired: nobody confirmed it within a day`) after its shown text and
+   approval terms validate. A replacement's eligibility is decided by the clock read
    in the publishing transaction. Approval re-checks the staged digests and sends them;
    the source is never read again. Declined, expired after 24 hours,
    failed, or after this machine's own admission is voided, nothing is

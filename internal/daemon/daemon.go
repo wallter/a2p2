@@ -1,10 +1,12 @@
 package daemon
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
@@ -27,6 +29,8 @@ type RunOpts struct {
 	Handler func(path string, enter bool)
 
 	LocalKey bool
+
+	keepLog func(ctx context.Context, path string, max int64, every time.Duration)
 }
 
 func CheckUIAddr(addr string) error {

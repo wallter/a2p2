@@ -5,6 +5,7 @@ import (
 	"flag"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
@@ -14,9 +15,10 @@ import (
 func TestConfirmShowsEveryTermOfASendWithFiles(t *testing.T) {
 	t.Parallel()
 	sha := strings.Repeat("ab", 32)
+	created := time.Now().Add(-2 * time.Hour).UTC().Format(time.RFC3339)
 	q := localapi.Request{ID: "q_1", Kind: store.RequestSendFiles, Room: "r_1", RoomLabel: "team", Agent: "bot@1a2b3c4d",
 		To: []string{"everyone"}, Members: 3, Replaces: &localapi.Replaced{ID: "m1", Version: "v2", Line: "old \\u{202e}line"},
-		TextLine: "new text", Body: "new text\nsecond \\u{202e}line", Terms: strings.Repeat("cd", 32), Deadline: "2026-11-25T12:00:00Z",
+		TextLine: "new text", Body: "new text\nsecond \\u{202e}line", Terms: strings.Repeat("cd", 32), Created: created, Deadline: "2026-11-25T12:00:00Z",
 		Text: "replace message m1 in room team (r_1), by agent bot@1a2b3c4d, with new text and 2 files (2062 bytes)",
 		Files: []localapi.RequestFile{
 			{Path: `/home/me/report\u{202e}txt.exe`, Name: `report\u{202e}txt.exe`, Size: 2048, SHA384: sha},
@@ -29,13 +31,29 @@ func TestConfirmShowsEveryTermOfASendWithFiles(t *testing.T) {
 		`replaces  m1: "old \u{202e}line"`, "its version v2", "keeps its recipients and has only the files listed",
 		"text      | new text\n", "          | second \\u{202e}line\n",
 		`file 1    /home/me/report\u{202e}txt.exe`, "2.0 KiB (2048 bytes)", "sha384 " + sha, "14 bytes",
-		"kept from the message replaced", "terms     " + q.Terms, "declined unless approved"} {
+		"kept from the message replaced", "terms     " + q.Terms, "Staged " + clock(created) + " (2h ago)", "declined unless approved"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}
 	}
 	if strings.ContainsRune(got, 0x202e) || strings.Contains(got, "Invite expires") {
 		t.Fatalf("terms shown: %q", got)
+	}
+}
+
+func TestPrintTermsShowsRequestCreationAge(t *testing.T) {
+	t.Parallel()
+	past := time.Now().Add(-15 * time.Minute).UTC().Format(time.RFC3339)
+	future := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+	var out bytes.Buffer
+	printTerms(&out, localapi.Request{ID: "q_2", Kind: "add", Text: "add machine 0123", Created: past})
+	if got := out.String(); !strings.Contains(got, "Requested "+clock(past)+" (15m ago)") {
+		t.Errorf("missing Requested age in:\n%s", got)
+	}
+	out.Reset()
+	printTerms(&out, localapi.Request{ID: "q_3", Kind: store.RequestSendFiles, Text: "send", Created: future})
+	if got := out.String(); !strings.Contains(got, "Staged "+clock(future)+" (clock ahead)") || strings.Contains(got, "ago)") {
+		t.Errorf("unexpected future Created line:\n%s", got)
 	}
 }
 

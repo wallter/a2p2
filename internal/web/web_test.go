@@ -735,7 +735,7 @@ func TestThePageListsASendWithFilesWithEveryTermAndApprovesIt(t *testing.T) {
 	body := "line one\nline two\n"
 	q := e.sendFile(t, alice, "build.log", body)
 	if q.Kind != store.RequestSendFiles || q.Agent != alice || q.RoomLabel != "team" || q.TextLine != "the log" ||
-		len(q.To) != 1 || q.To[0] != node.Everyone || q.Members != 1 || len(q.Terms) != 96 || len(q.Files) != 1 {
+		len(q.To) != 1 || q.To[0] != node.Everyone || q.Members != 1 || len(q.Terms) != 96 || len(q.Files) != 1 || q.Created == "" {
 		t.Fatalf("request = %+v", q)
 	}
 	if f := q.Files[0]; !filepath.IsAbs(f.Path) || !strings.HasSuffix(f.Path, "build.log") || f.Name != "build.log" ||

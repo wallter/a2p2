@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"time"
+
+	"github.com/wallter/a2p2/internal/core"
 )
 
 func (s *Store) CreateRequest(ctx context.Context, q Request) error {
@@ -19,7 +21,7 @@ func (s *Store) CreateRequest(ctx context.Context, q Request) error {
 
 func insertRequest(tx *sql.Tx, q Request) error {
 	if q.Seconds == "" {
-		if err := checkOwnPending(tx, q.Room, q.Cap); err != nil {
+		if err := checkOwnPending(tx, q.Room, q.Cap, q.Created); err != nil {
 			return err
 		}
 	}
@@ -29,12 +31,20 @@ func insertRequest(tx *sql.Tx, q Request) error {
 	return err
 }
 
-func checkOwnPending(tx *sql.Tx, room string, max int) error {
+func checkOwnPending(tx *sql.Tx, room string, max int, now time.Time) error {
 	if max <= 0 {
 		return nil
 	}
 	var n int
-	if err := tx.QueryRow(`SELECT count(*) FROM requests WHERE room = ? AND state = ? AND seconds = ''`, room, RequestPending).Scan(&n); err != nil {
+	var err error
+	if now.IsZero() {
+		err = tx.QueryRow(`SELECT count(*) FROM requests WHERE room = ? AND state = ? AND seconds = ''`, room, RequestPending).Scan(&n)
+	} else {
+		cutoff := ms(now.Add(-core.StagingLife))
+		err = tx.QueryRow(`SELECT count(*) FROM requests WHERE room = ? AND state = ? AND seconds = '' AND NOT (kind = ? AND created_at > 0 AND created_at <= ?)`,
+			room, RequestPending, RequestSendFiles, cutoff).Scan(&n)
+	}
+	if err != nil {
 		return err
 	}
 	if n >= max {
