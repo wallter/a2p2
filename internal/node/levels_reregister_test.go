@@ -33,12 +33,12 @@ func TestReRegisteringAnAgentKeepsItsPerRoomAndDefaultLevels(t *testing.T) {
 	if got := e.level(id, later.ID, ""); len(got) != 1 || got[0].Level != store.LevelAll {
 		t.Fatalf("a later room did not start at the kept default: %+v", got)
 	}
-	after := e.level(id, "", "")[:len(before)]
-	if len(after) != len(before) {
-		t.Fatalf("before %+v after %+v", before, after)
+	after := map[string]RoomLevel{}
+	for _, l := range e.level(id, "", "") {
+		after[l.Room] = l
 	}
-	for i := range before {
-		if before[i] != after[i] {
+	for _, b := range before {
+		if after[b.Room] != b {
 			t.Fatalf("before %+v after %+v", before, after)
 		}
 	}
