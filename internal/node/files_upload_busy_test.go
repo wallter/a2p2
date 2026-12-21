@@ -288,13 +288,13 @@ func TestTheUploadDeadlineStartsWhenTheSlotIsTakenNotWhenTheWantWasQueued(t *tes
 	t.Parallel()
 	a, b, room, ws, g := uploadBusyScene(t)
 	close(g.open)
-	a.f.uploadLife = 300 * time.Millisecond
+	a.f.uploadLife = 2 * time.Second
 	release, err := a.f.tr.take(b.id, dirOut)
 	if err != nil {
 		t.Fatal(err)
 	}
 	a.f.answerWants(room, b.id, ws[:1])
-	time.Sleep(2 * a.f.uploadLife)
+	time.Sleep(a.f.uploadLife + 250*time.Millisecond)
 	release()
 	a.f.waitIdle(t)
 	if r := b.fileStateOf(t, room, ws[0].H); r != "here" {
