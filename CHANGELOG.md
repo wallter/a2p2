@@ -26,6 +26,15 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - Help gives the 7-day `wait` default, says `--watch` retries until stopped,
   and no longer lists `invite` under `a2p2 room`.
 - `SECURITY.md` states what an admitted member can do to your machine.
+- A wait on a thread, or with a message still being fetched, no longer reads
+  all unread mail again every second (D183).
+- Screening attachments for secrets is about 10 to 30 times faster on ordinary
+  files. A key header written with the Kelvin sign or a dotted capital I no
+  longer counts as one.
+- Installing and uninstalling for Claude Code removes only the user-scope
+  `a2p2` registration and leaves a project's own entry alone.
+- The install guide pins the current release, and the docs check fails when
+  it falls behind.
 
 ## [0.11.4] - 2026-12-21
 

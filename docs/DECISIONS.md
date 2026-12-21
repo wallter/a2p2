@@ -174,6 +174,7 @@ archive.
 | D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
+| D183 | An idle wait scans once, secrets are screened in one pass, and Claude Code is unregistered from user scope only | 2026-12-21 | current | [here](#d183) |
 | D181 | An agent's CLI inbox is paged as printed, and only what it printed is marked seen | 2026-12-21 | current | [here](#d181) |
 | D178 | `a2p2 room list ROOM` populates and renders the room agent roster | 2026-12-21 | current | [here](#d178) |
 | D177 | `a2p2 hook` honors `--as` and resolves CLI-registered `--as` agents | 2026-12-21 | current | [here](#d177) |
@@ -3744,3 +3745,25 @@ adds its list of rooms after the page is sized; and an entry whose fields
 other than its text pass the cap still comes alone, over it.
 
 Revisit if a harness changes how much of a command's output it shows.
+
+<a id="d183"></a>
+## D183. An idle wait scans once, secrets are screened in one pass, and Claude Code is unregistered from user scope only (2026-12-21)
+
+A wait on a thread, or with a message still being fetched, read all unread
+mail again every second. It now sleeps until the inbox version moves, a text
+expires or a waiter is woken, like every other wait. Accepted: when a newer
+reply of the thread has no text yet, is one the inbox scan skips, and expires
+during the wait, the wait ends at its deadline (at most 120 s) instead of at
+once. It still reports `thread_new`.
+
+Screening an attachment for secrets searched it once for each pattern. It now
+makes one pass and looks up the first two bytes in a table: 65 to about 2,170
+MB/s on random data, 124 to 1,510 on source text, and 385 to 130 on input made
+to match the table all the time. Letters are folded in ASCII only, so a key
+header written with the Kelvin sign or a dotted capital I no longer counts.
+
+`install` and `uninstall` ran `claude mcp remove a2p2`, which could remove a
+project's own entry. They now pass `--scope user`, where `install` puts it.
+
+The design notes record two limits kept for now: other sends wait while a
+file is staged, and the store has one database connection on purpose.
