@@ -29,8 +29,7 @@ fault matrix through. For delivery changes, also read the
 make build                      # bin/a2p2 (CGO disabled)
 make check                      # gofmt, go vet, make trace, the race tests and more, at the same time; CI runs it with make lint
 make quick                      # the same tests without the race detector, for a look while changing code
-make test SHARDS=4              # just the race tests; slow packages run as shards of one test binary
-make test-timings               # rerun the tests and refresh scripts/test-timings.tsv, which balances the shards
+make test                       # just the race tests
 go test -race -run TestName ./internal/node    # one test
 go test -race -count=20 ./internal/node        # hunt a flaky test
 make trace                      # docs/TRACE.md matches the requirements and the tests

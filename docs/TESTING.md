@@ -1452,11 +1452,6 @@ fails it (`scripts/gate.sh` `NAME/SECONDS`).
 
 What changed and why:
 
-- The race tests no longer start every shard at once. `make test` started
-  `SHARDS` processes for every package over 20 s, and ten packages now
-  are; with `check-linux` beside it that was about 200 race-detector
-  processes, which made tests time out. Shards are now sized by recorded
-  time and at most `JOBS` run at once.
 - The hub run joins the release because it is the deployment the
   project is aimed at, and nothing else exercised a member that can reach
   only one other machine: removal, joins and files had been run through
@@ -1512,7 +1507,7 @@ chaos` runs (mesh and hub), all at the same time, each to its own
 log in `.prerelease/`. It prints one line per step with its time and
 exits non-zero naming every failed step; when every step passed on a
 clean tree it writes `.prerelease/stamp`. `make check-linux` runs `go vet`
-and the same sharded race tests on Linux in a Docker container, so a
+and the same race tests on Linux in a Docker container, so a
 macOS machine also tests Linux. `make chaos` runs real daemons in Docker
 containers through kills, pauses and network splits (see
 [Chaos runs of real daemons](#chaos-runs-of-real-daemons)).

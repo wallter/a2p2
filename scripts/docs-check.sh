@@ -6,7 +6,8 @@
 #    installer command lines, the same version floor ("a2p2 vX.Y.Z or later"),
 #    the same consent sentence, the same harness list, an agent is told never
 #    to run `a2p2 join`, nobody says `less install.sh`, and `room invite`
-#    (removed; it is `a2p2 invite`) is not written anywhere.
+#    (removed; it is `a2p2 invite`) is not written anywhere. The versions
+#    docs/INSTALL.md pins are the release README.md links to.
 # 2. docs/DECISIONS.md: every decision (a "## Dn." heading in the log, an
 #    `<a id="dn">` in the archive) has exactly one row in the index, and
 #    every row links to an anchor that exists in the file it names.
@@ -47,6 +48,9 @@ latest=$(grep -oE '^## \[[0-9]+\.[0-9]+\.[0-9]+\]' CHANGELOG.md | head -n 1 | gr
 fr=$(floor "$readme"); fl=$(floor "$llms")
 [ -n "$fr" ] && [ "$fr" = "$fl" ] || bad "the version floor differs: README '$fr', llms.txt '$fl'"
 [ -z "$latest" ] || [ "$fl" = "v$latest" ] || bad "version floor '$fl' lags CHANGELOG.md latest 'v$latest'"
+rel=$({ grep -oE 'releases/tag/v[0-9]+\.[0-9]+\.[0-9]+[-+.0-9A-Za-z]*' "$readme" || true; } | head -n 1 | sed 's|.*/||')
+pins=$({ grep -oE '(A2P2_VERSION=|wallter/a2p2/)v[0-9]+\.[0-9]+\.[0-9]+[-+.0-9A-Za-z]*' docs/INSTALL.md || true; } | sed 's|.*[=/]||' | sort -u | tr '\n' ' ')
+[ -n "$rel" ] && [ "$pins" = "$rel " ] || bad "docs/INSTALL.md pins '${pins% }', README.md links the release '$rel'"
 harnesses() { flat "$1" | grep -oE '`claude`[^.]*`pi`' | head -n 1 | tr -d '`,()' | tr ' ' '\n' | { grep -E '^(claude|codex|agy|opencode|hermes|pi)$' || true; } | sort | tr '\n' ' '; }
 hr=$(harnesses "$readme"); hl=$(harnesses "$llms"); hs=$(harnesses "$skill")
 [ -n "$hr" ] && [ "$hr" = "$hl" ] || bad "the harness lists differ: README '$hr', llms.txt '$hl'"

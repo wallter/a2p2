@@ -56,3 +56,16 @@ merge that links it in one page or offer (D155). If the branch is longer
 than one page (512 records), it is cut before its merge and stays missing.
 Honest writers link what they hold, so this takes about 16 unmerged
 restores of one machine. A later fix would stage records across pages.
+
+A send with files copies, hashes and syncs each staged file while it holds
+`Machine.mu`, which every local send needs, so other sends wait: about a
+second for each 268 MB sent. Accepted for now. A safe fix copies to a
+uniquely named temporary file and hashes it with no lock held, then takes
+`Machine.mu`, then `fileMu`, renames the file and writes the record.
+Putting the blob at its final name before those locks is not safe: the
+trash pass can delete it before the database names it. The architecture
+test that finds these functions by name must then fail when one is missing.
+
+The store keeps one SQLite connection on purpose. `Store.tx` moves the
+version counters before it commits, so with a second connection a reader
+could see the new version, read the old rows and miss the change.

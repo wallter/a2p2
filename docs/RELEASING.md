@@ -142,9 +142,9 @@ publish that commit untested. Do not tag by hand.
 ## Keep the site and agent instructions in sync
 
 The tagged README, CLI help and protocol define the published behavior.
-Before tagging, search `skills/a2p2/SKILL.md`, `README.md` and `llms.txt`
-for the previous version and unreleased features. Update the examples
-and permission rules together. Run `make docs recipes` and test a fresh
+Before tagging, search `skills/a2p2/SKILL.md`, `README.md`, `llms.txt` and
+`docs/INSTALL.md` for the previous version and unreleased features. Update
+the examples and permission rules together. Run `make docs recipes` and test a fresh
 Pi install and an upgrade in temporary homes.
 The default branch can describe upcoming changes if it clearly labels them.
 After verifying a stable release, update the public site on `gh-pages` as a
