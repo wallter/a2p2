@@ -64,6 +64,10 @@ type InboundHandler interface {
 	Inbound(from, local string)
 }
 
+func routineStatus(code int) bool {
+	return code == http.StatusOK || code == http.StatusNoContent || code == http.StatusPartialContent
+}
+
 func guard(lims limiters, next http.Handler, in func(from, local string)) http.Handler {
 	said := newPullLimiter(logRatePerSec, logBurst)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -119,12 +123,15 @@ func guard(lims limiters, next http.Handler, in func(from, local string)) http.H
 			} else {
 				sw.code = http.StatusOK
 			}
-		} else if sw.code != http.StatusOK && !strange {
+		} else if !routineStatus(sw.code) && !strange {
 			if ok, _ := said.take(from); ok {
 				lvl = slog.LevelInfo
 			}
 		}
 		path := r.URL.Path
+		if isSecretRoute(path) {
+			path = pathSecretV3
+		}
 		if len(path) > 64 {
 			path = path[:64]
 		}
