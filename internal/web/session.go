@@ -144,7 +144,7 @@ func (ss *Sessions) runOf(tok string) (string, bool) {
 }
 
 func (sv *server) session(w http.ResponseWriter, r *http.Request) {
-	if r.Header.Get("Origin") != "http://"+r.Host {
+	if !sameOrigin(r) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "a link must be opened by the page itself (its exact Origin)"})
 		return
 	}

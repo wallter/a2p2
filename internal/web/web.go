@@ -37,6 +37,8 @@ type server struct {
 	ss       *Sessions
 }
 
+func sameOrigin(r *http.Request) bool { return r.Header.Get("Origin") == "http://"+r.Host }
+
 func Handler(s *node.Surface, ss *Sessions) http.Handler {
 	return (&server{s: s, ss: ss}).handler()
 }
@@ -375,7 +377,7 @@ func (sv *server) hasChoices(ctx context.Context, id string) bool {
 }
 
 func (sv *server) confirm(r *http.Request) (any, error) {
-	if r.Header.Get("Origin") != "http://"+r.Host {
+	if !sameOrigin(r) {
 		return nil, &node.UserError{Msg: "a decision must come from the page itself (its exact Origin)"}
 	}
 	var in struct {
@@ -396,7 +398,7 @@ func (sv *server) confirm(r *http.Request) (any, error) {
 }
 
 func (sv *server) dismissPermission(r *http.Request) (any, error) {
-	if r.Header.Get("Origin") != "http://"+r.Host {
+	if !sameOrigin(r) {
 		return nil, &node.UserError{Msg: "this must come from the page itself (its exact Origin)"}
 	}
 	var in localapi.AllowDismissReq
@@ -432,7 +434,7 @@ func (sv *server) sentAlone(ctx context.Context) (any, error) {
 }
 
 func (sv *server) seenSent(r *http.Request) (any, error) {
-	if r.Header.Get("Origin") != "http://"+r.Host {
+	if !sameOrigin(r) {
 		return nil, &node.UserError{Msg: "this must come from the page itself (its exact Origin)"}
 	}
 	var in struct {
@@ -453,7 +455,7 @@ func (sv *server) roomFiles(r *http.Request) (any, error) {
 	if err := decode(r, &in); err != nil {
 		return nil, err
 	}
-	if (in.Mode != "" || in.Ask != nil) && r.Header.Get("Origin") != "http://"+r.Host {
+	if (in.Mode != "" || in.Ask != nil) && !sameOrigin(r) {
 		return nil, &node.UserError{Msg: "a files setting must come from the page itself (its exact Origin)"}
 	}
 	if in.Mode != "" && in.Ask != nil {
