@@ -8,6 +8,16 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-20
+
+v0.11.1 is a fix release. A settled `a2p2 wait` no longer reports a timeout
+when its mail was read meanwhile; revoking a secret drops it from memory
+first; secret handover fails over to a peer's other addresses; the masker
+catches JSON-escaped secrets; peers that want several files get them queued
+instead of refused; and the web console's updates panel can be collapsed.
+`config.json` is now strict (see Breaking). The wire version stays at 3 and
+the database schema is unchanged (27). Restart the daemon after upgrading.
+
 ### Breaking
 
 - `config.json` is now strict: `"secrets"` must be `true` or `false` (was
@@ -2216,7 +2226,8 @@ The first release, a preview: read the limits and the status in the
 - The full list is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md),
   section 6.
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/wallter/a2p2/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/wallter/a2p2/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/wallter/a2p2/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/wallter/a2p2/compare/v0.8.1...v0.9.0
