@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -12,23 +13,54 @@ func stopDaemon(c *cmd, cl *localapi.Client) error {
 
 	until := time.Now().Add(stopWait)
 	for {
-		err := cl.Call(c.ctx, "stop", nil, nil)
+		callUntil := time.Now().Add(stopCallTimeout)
+		if until.Before(callUntil) {
+			callUntil = until
+		}
+		callCtx, cancel := context.WithDeadline(c.ctx, callUntil)
+		err := cl.Call(callCtx, "stop", nil, nil)
+		cancel()
 		if err == nil {
 			break
 		}
 		if time.Now().After(until) || waitStopped(c.home, 0) || c.ctx.Err() != nil {
 			return err
 		}
-		time.Sleep(stopRetry)
+		if !sleepCtx(c.ctx, stopRetry) {
+			return c.ctx.Err()
+		}
 	}
-	if !waitStopped(c.home, stopWait) {
-		return fmt.Errorf("the daemon was told to stop and is still running after %s", stopWait)
+	waitUntil := time.Now().Add(stopWait)
+	for {
+		if waitStopped(c.home, 0) {
+			return nil
+		}
+		if c.ctx.Err() != nil {
+			return c.ctx.Err()
+		}
+		if time.Now().After(waitUntil) {
+			return fmt.Errorf("the daemon was told to stop and is still running after %s", stopWait)
+		}
+		if !sleepCtx(c.ctx, stopRetry) {
+			return c.ctx.Err()
+		}
 	}
-	return nil
+}
+
+func sleepCtx(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
 }
 
 var (
-	waitStopped = daemon.WaitStopped
-	stopWait    = 10 * time.Second
-	stopRetry   = 100 * time.Millisecond
+	waitStopped     = daemon.WaitStopped
+	stopWait        = 10 * time.Second
+	stopCallTimeout = 2 * time.Second
+	stopRetry       = 100 * time.Millisecond
 )

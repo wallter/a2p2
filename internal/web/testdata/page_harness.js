@@ -154,6 +154,8 @@ const spec = process.env.NEEDS_SPEC_FILE ? JSON.parse(fs.readFileSync(process.en
 let paused = false, holdSend = null, releaseSend = null, pauseEnded = null;
 const failures = new Map(); // id -> how many acks were failed
 let seenLost = false;
+let readRoomActive = 0, readRoomMaxConcurrent = 0, readRoomDelayed = false;
+let inReadRoomScenario = false, abortedCheckRun = false, switchTriggered = false;
 const pauseDone = new Promise((r) => { pauseEnded = r; });
 const stdinLine = () => new Promise((r) => { process.stdin.once("data", r); });
 const stored = new Map(); // sessionStorage
@@ -285,10 +287,41 @@ const win = {
         return new Response(JSON.stringify({ entries: [] }), { status: r.status, headers: h });
       }));
     }
+    if (inReadRoomScenario && spec && spec.switchDuringCheckRun && path === "/api/state?check=1" && !switchTriggered) {
+      switchTriggered = true;
+      return tracked(new Promise((resolve, reject) => {
+        if (o && o.signal) {
+          o.signal.addEventListener("abort", () => {
+            abortedCheckRun = true;
+            reject(o.signal.reason || new Error("aborted"));
+          });
+        } else {
+          reject(new Error("missing abort signal on checkRun"));
+          return;
+        }
+        queueMicrotask(() => {
+          inPage("switchTo(" + JSON.stringify(spec.switchDuringCheckRun) + "); refresh(true);");
+        });
+      }));
+    }
+    if (spec && (spec.pollDuring || spec.clickDuringRefresh) && (path.startsWith("/api/state?room=") || path === "/api/seen")) {
+      readRoomActive++;
+      if (readRoomActive > readRoomMaxConcurrent) readRoomMaxConcurrent = readRoomActive;
+      const delayFirst = !readRoomDelayed && path.startsWith("/api/state?room=");
+      if (delayFirst) readRoomDelayed = true;
+      return tracked((async () => {
+        try {
+          if (delayFirst) await new Promise((r) => setTimeout(r, 30));
+          return await fetch(new URL(path, base), o);
+        } finally {
+          readRoomActive--;
+        }
+      })());
+    }
     return tracked(fetch(new URL(path, base), o));
   },
   setInterval: () => 0, // the script's own polling is not started; the scenario calls refresh
-  setTimeout, clearTimeout, console, Date, JSON, Promise, Set, Map, Math, URL,
+  setTimeout, clearTimeout, AbortController, console, Date, JSON, Promise, Set, Map, Math, URL,
   Error, String, Number, Array, Object, RegExp, Boolean, isNaN, parseInt,
   encodeURIComponent, decodeURIComponent,
 };
@@ -525,10 +558,22 @@ async function readRoomScenario(out) {
   const n = out.readRoom = { hiddenBefore: b.hidden, headBefore: $("unread").textContent, seenBefore: calls.filter((c) => c.path === "/api/seen").length };
   if (b.hidden) return;
   calls.length = 0;
+  inReadRoomScenario = true;
+  readRoomActive = 0;
+  readRoomMaxConcurrent = 0;
+  readRoomDelayed = false;
+  abortedCheckRun = false;
+  switchTriggered = false;
+  if (spec.clickDuringRefresh) inPage("refresh(true)");
   b.dispatch("click");
   b.dispatch("click");
+  if (spec.pollDuring) inPage("refresh(true)");
   n.disabledWhileRunning = b.disabled;
   await idle("mark room read");
+  n.maxConcurrent = readRoomMaxConcurrent;
+  n.abortedCheckRun = abortedCheckRun;
+  n.shownAfter = inPage("S.shown") || "";
+  n.signedOutAfter = inPage("signedOut") || "";
   n.seen = calls.filter((c) => c.path === "/api/seen").map((c) => c.body.entries.length);
   n.outcome = $("read-room-status").textContent;
   n.hiddenAfter = b.hidden;

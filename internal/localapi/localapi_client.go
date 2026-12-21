@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"time"
 
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -33,12 +34,24 @@ func (c *Client) withKey(hr *http.Request) {
 	}
 }
 
+const (
+	clientDialTimeout = 5 * time.Second
+	clientIdleTimeout = 30 * time.Second
+)
+
 func NewClient(sock string) *Client {
 	return &Client{hc: &http.Client{Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
+			return (&net.Dialer{Timeout: clientDialTimeout}).DialContext(ctx, "unix", sock)
 		},
+		IdleConnTimeout: clientIdleTimeout,
 	}}}
+}
+
+func (c *Client) Close() {
+	if c != nil && c.hc != nil {
+		c.hc.CloseIdleConnections()
+	}
 }
 
 type Error struct {

@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -10,11 +11,14 @@ import (
 )
 
 type readRoomSpec struct {
-	ReadRoom   bool   `json:"readRoom"`
-	Offscreen  bool   `json:"offscreen,omitempty"`
-	FailSeenAt int    `json:"failSeenAt,omitempty"`
-	RefuseSeen bool   `json:"refuseSeen,omitempty"`
-	LoseSeen   string `json:"loseSeen,omitempty"`
+	ReadRoom             bool   `json:"readRoom"`
+	Offscreen            bool   `json:"offscreen,omitempty"`
+	FailSeenAt           int    `json:"failSeenAt,omitempty"`
+	RefuseSeen           bool   `json:"refuseSeen,omitempty"`
+	LoseSeen             string `json:"loseSeen,omitempty"`
+	PollDuring           bool   `json:"pollDuring,omitempty"`
+	ClickDuringRefresh   bool   `json:"clickDuringRefresh,omitempty"`
+	SwitchDuringCheckRun string `json:"switchDuringCheckRun,omitempty"`
 }
 
 type readRoomResult struct {
@@ -29,6 +33,10 @@ type readRoomResult struct {
 		HiddenAfter      bool   `json:"hiddenAfter"`
 		HeadAfter        string `json:"headAfter"`
 		DisabledAfter    bool   `json:"disabledAfter"`
+		MaxConcurrent    int    `json:"maxConcurrent"`
+		AbortedCheckRun  bool   `json:"abortedCheckRun"`
+		ShownAfter       string `json:"shownAfter"`
+		SignedOutAfter   string `json:"signedOutAfter"`
 	} `json:"readRoom"`
 }
 
@@ -132,5 +140,97 @@ func TestMarkRoomReadReportsWhatIsLeftFromTheDaemonWhenAResponseIsLost(t *testin
 	}
 	if st := e.roomState(t, room); st.Counts[room] != 30 {
 		t.Errorf("count %d", st.Counts[room])
+	}
+}
+
+func TestMarkRoomReadSerializesWithConcurrentRefresh(t *testing.T) {
+	t.Parallel()
+	total := node.MaxInboxLimit + 30
+	for _, tc := range []struct {
+		name string
+		spec readRoomSpec
+	}{
+		{"poll_during", readRoomSpec{Offscreen: true, PollDuring: true}},
+		{"click_during_refresh", readRoomSpec{Offscreen: true, ClickDuringRefresh: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			e, room := readRoomEnv(t, total)
+			n := readRoomRun(t, e, tc.spec).ReadRoom
+			if n.MaxConcurrent != 1 {
+				t.Errorf("max concurrent state/seen calls = %d, want 1 (serialized)", n.MaxConcurrent)
+			}
+			if !slices.Equal(n.Seen, []int{node.MaxInboxLimit, 30}) {
+				t.Errorf("seen calls = %v, want %v", n.Seen, []int{node.MaxInboxLimit, 30})
+			}
+			if n.Outcome != "230 marked read." {
+				t.Errorf("outcome = %q, want %q", n.Outcome, "230 marked read.")
+			}
+			if st := e.roomState(t, room); st.Counts[room] != 0 || len(st.Unread) != 0 {
+				t.Errorf("after: count %d listed %d", st.Counts[room], len(st.Unread))
+			}
+		})
+	}
+}
+
+func TestAbortDuringStateBodyReadDoesNotSignOut(t *testing.T) {
+	t.Parallel()
+	script := `
+const fs = require('node:fs'), vm = require('node:vm');
+const app = fs.readFileSync('static/app.js', 'utf8');
+const source = app.slice(app.indexOf('const skipped'), app.indexOf('async function trade'));
+const ac = new AbortController();
+let clearSession = false;
+const box = {
+  signedOut: '', token: 'tok', run: 'r1', verified: true,
+  $: () => ({}),
+  sessionStorage: { removeItem: () => { clearSession = true; } },
+  fetch: async (path, opt) => ({
+    status: 200, ok: true, headers: { get: () => 'r1' },
+    json: () => new Promise((_, reject) => {
+      opt.signal.addEventListener('abort', () => reject(opt.signal.reason));
+      ac.abort(new Error('room switched'));
+    }),
+  }),
+  signal: ac.signal,
+};
+vm.runInNewContext(source + '\napi("/api/state?room=a", undefined, undefined, signal)', box)
+  .then(() => { console.error('UNEXPECTED_OK'); process.exit(1); })
+  .catch(() => {
+    if (clearSession || box.signedOut || !box.verified) {
+      console.error('SIGNED_OUT', { clearSession, signedOut: box.signedOut, verified: box.verified });
+      process.exit(1);
+    }
+    process.stdout.write('ok');
+  });
+`
+	cmd := exec.Command(needNode(t), "-e", script)
+	if out, err := cmd.CombinedOutput(); err != nil || string(out) != "ok" {
+		t.Fatalf("abort during state body read: %v\n%s", err, out)
+	}
+}
+
+func TestMarkRoomReadRoomSwitchAbortsPendingCheckRunAndRefreshesNewRoom(t *testing.T) {
+	t.Parallel()
+	e, room := readRoomEnv(t, 10)
+	other, err := e.s.CreateRoom(e.ctx, "other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := readRoomRun(t, e, readRoomSpec{Offscreen: true, SwitchDuringCheckRun: other.ID}).ReadRoom
+	if !n.AbortedCheckRun {
+		t.Fatal("pending /api/state?check=1 was not aborted on room switch")
+	}
+	if len(n.Seen) != 0 {
+		t.Fatalf("old room /api/seen still fired after switch: %v", n.Seen)
+	}
+	if n.SignedOutAfter != "" {
+		t.Fatalf("room switch signed user out: %q", n.SignedOutAfter)
+	}
+	if n.ShownAfter != other.ID {
+		t.Fatalf("new room did not refresh: shown=%q want %q", n.ShownAfter, other.ID)
+	}
+	if st := e.roomState(t, room); st.Counts[room] != 10 {
+		t.Fatalf("old room unread count = %d, want 10", st.Counts[room])
 	}
 }

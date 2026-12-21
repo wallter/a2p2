@@ -513,9 +513,15 @@ func (sv *server) file(w http.ResponseWriter, r *http.Request) error {
 	w.WriteHeader(http.StatusOK)
 	rc := http.NewResponseController(w)
 	_ = rc.SetWriteDeadline(time.Now().Add(fileWriteTimeout))
-	stop := context.AfterFunc(r.Context(), func() { _ = rc.SetWriteDeadline(time.Now()) })
-	defer stop()
+	done := make(chan struct{})
+	stop := context.AfterFunc(r.Context(), func() {
+		defer close(done)
+		_ = rc.SetWriteDeadline(time.Now())
+	})
 	_, _ = io.Copy(w, snap)
+	if !stop() {
+		<-done
+	}
 	_ = rc.SetWriteDeadline(time.Time{})
 	return nil
 }

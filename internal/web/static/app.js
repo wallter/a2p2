@@ -53,12 +53,14 @@ function ago(t) {
 }
 
 const skipped = Symbol("view changed");
-async function api(path, body, stillCurrent) {
+async function api(path, body, stillCurrent, signal) {
   if (signedOut) throw new Error(signedOut);
   const isState = path === "/api/state" || path.startsWith("/api/state?");
-  if (!isState) await checkRun(body !== undefined);
+  if (!isState) await checkRun(body !== undefined, signal);
+  if (signal?.aborted) throw signal.reason || new Error("aborted");
   if (stillCurrent && !stillCurrent()) return skipped;
   const opt = { headers: { Authorization: "Bearer " + token } };
+  if (signal) opt.signal = signal;
   if (body !== undefined) {
     opt.method = "POST";
     opt.headers["Content-Type"] = "application/json";
@@ -67,7 +69,8 @@ async function api(path, body, stillCurrent) {
   try {
     const r = await fetch(path, opt);
     let j = null;
-    try { j = await r.json(); } catch (e) {  }
+    try { j = await r.json(); } catch (e) { if (signal?.aborted) throw e; }
+    if (signal?.aborted) throw signal.reason || new Error("aborted");
     if (r.status === 401) { showAuthFail(); throw new Error("unauthorized"); }
     if (!fromRun(r)) throw new Error(signedOut || "request failed (" + r.status + ")");
     if (!r.ok) throw Object.assign(new Error((j && j.error) || "request failed (" + r.status + ")"), { status: r.status });
@@ -83,15 +86,17 @@ async function api(path, body, stillCurrent) {
     if (isState) verified = true;
     return j;
   } catch (e) {
+    if (signal?.aborted) throw e;
     if (isState) verified = false;
     throw e;
   }
 }
 
-async function checkRun(post) {
+async function checkRun(post, signal) {
   if (post) {
-    try { await api("/api/state?check=1"); } catch (e) {  }
+    try { await api("/api/state?check=1", undefined, undefined, signal); } catch (e) { if (signal?.aborted) throw e; }
   }
+  if (signal?.aborted) throw signal.reason || new Error("aborted");
   if (signedOut) throw new Error(signedOut);
   if (!verified) throw new Error(NOT_CONNECTED);
 }
@@ -538,7 +543,7 @@ async function decide(r, approve, row, notCaughtUpOK) {
   refresh(true);
 }
 
-async function confirmSeen(entries, stillCurrent) {
+async function confirmSeen(entries, stillCurrent, signal) {
   const ok = new Set();
   if (!entries.length) return ok;
   const room = entries[0].room;
@@ -546,7 +551,7 @@ async function confirmSeen(entries, stillCurrent) {
   const r = await api("/api/seen", {
     room,
     entries: entries.map((m) => ({ key: m.key, version: m.version })),
-  }, stillCurrent);
+  }, stillCurrent, signal);
   if (r === skipped) return ok;
   const asked = new Set(entries.map((m) => m.key));
   const unknown = new Error("The daemon did not say which messages it marked read.");
@@ -1494,6 +1499,8 @@ function switchTo(id) {
   $("for-me").setAttribute("aria-pressed", "false");
   $("no-for-me").hidden = true;
   $("read-room-status").textContent = "";
+  if (readRoomAbort) { readRoomAbort.abort(); readRoomAbort = null; }
+  readingRoom = false;
   S.gen++; S.olderGen++; S.room = id; S.shown = null; S.msgs = []; S.older = []; S.notes = []; S.more = true; S.done = false; S.reply = null; S.toSig = "";
   renderFailedSend();
   S.sigs.s = "";
@@ -1518,7 +1525,7 @@ async function openRoom(id) {
   await refresh(true);
   $("stream").scrollTop = $("stream").scrollHeight;
 }
-let busy = false, again = false;
+let busy = false, again = false, refreshDone = Promise.resolve();
 
 function renderPermissions() {
   const ps = (S.st.permissions || []).filter((p) => p.new), sent = S.sent;
@@ -1556,8 +1563,10 @@ async function dismissPermission(p, card) {
   } catch (e) { card.append(el("div", "warnline", "Not dismissed: " + e.message)); }
 }
 async function refresh(force) {
-  if (busy) { if (force) again = true; return; }
+  if (busy || readingRoom) { if (force) again = true; return; }
   busy = true;
+  let releaseRefresh;
+  refreshDone = new Promise((resolve) => { releaseRefresh = resolve; });
   try {
     const request = ++stateRequest;
     const requested = S.gen;
@@ -1651,55 +1660,73 @@ async function refresh(force) {
   }
   finally {
     busy = false;
-    if (again) { again = false; refresh(true); }
+    releaseRefresh();
+    if (again && !readingRoom) { again = false; refresh(true); }
   }
 }
 const READ_ROOM_MAX_ROUNDS = 50;
+const READ_ROOM_REQUEST_TIMEOUT_MS = 15000;
 const ROOM_CHANGED = "the room was changed";
-let readingRoom = false;
+let readingRoom = false, readingRoomGen = 0, readRoomAbort = null;
 async function markRoomRead() {
   const rid = S.room, gen = S.gen;
   if (!rid || readingRoom) return;
   readingRoom = true;
+  readingRoomGen = gen;
+  const ac = typeof AbortController === "function" ? new AbortController() : null;
+  readRoomAbort = ac;
   $("read-room").disabled = true;
   const here = () => S.room === rid && S.gen === gen;
-  const read = async () => {
-    const d = await api("/api/state?room=" + encodeURIComponent(rid), undefined, here);
-    if (d === skipped || !here()) throw new Error(ROOM_CHANGED);
-    S.counts = d.unread_counts || {};
-    S.unread = d.unread || [];
+  const withDeadline = async (fn) => {
+    if (!ac) return await fn();
+    const timer = setTimeout(() => ac.abort(new Error("request timed out")), READ_ROOM_REQUEST_TIMEOUT_MS);
+    try { return await fn(); } finally { clearTimeout(timer); }
   };
-  let marked = 0, stop = "", fresh = false;
+  let marked = 0, stop = "", fresh = false, left = null;
   try {
-    let round = 0;
-    for (; round < READ_ROOM_MAX_ROUNDS; round++) {
-      await read();
-      fresh = true;
-      const batch = unreadFor(rid);
-      if (!batch.length || !S.counts[rid]) break;
-      const ok = await confirmSeen(batch, here);
-      fresh = false;
-      if (!here()) throw new Error(ROOM_CHANGED);
-      marked += ok.size;
-      if (!ok.size) { stop = "the daemon confirmed none of the next " + batch.length; break; }
+    await refreshDone;
+    if (!here()) return;
+    const read = async () => {
+      const d = await withDeadline(() => api("/api/state?room=" + encodeURIComponent(rid), undefined, here, ac?.signal));
+      if (d === skipped || !here()) throw new Error(ROOM_CHANGED);
+      S.counts = d.unread_counts || {};
+      S.unread = d.unread || [];
+    };
+    try {
+      let round = 0;
+      for (; round < READ_ROOM_MAX_ROUNDS; round++) {
+        await read();
+        fresh = true;
+        const batch = unreadFor(rid);
+        if (!batch.length || !S.counts[rid]) break;
+        fresh = false;
+        const ok = await withDeadline(() => confirmSeen(batch, here, ac?.signal));
+        if (!here()) throw new Error(ROOM_CHANGED);
+        marked += ok.size;
+        if (!ok.size) { stop = "the daemon confirmed none of the next " + batch.length; break; }
+      }
+      if (round === READ_ROOM_MAX_ROUNDS) stop = "the limit of " + round + " rounds was reached";
+    } catch (e) {
+      stop = here() ? e.message : ROOM_CHANGED;
     }
-    if (round === READ_ROOM_MAX_ROUNDS) stop = "the limit of " + round + " rounds was reached";
-  } catch (e) {
-    stop = e.message;
+    try {
+      if (!fresh && stop !== ROOM_CHANGED && here() && !ac?.signal?.aborted) await read();
+      if (here()) left = S.counts[rid] || 0;
+    } catch (e) {
+      if (!stop) stop = e.message;
+    }
+  } finally {
+    if (readingRoomGen === gen) {
+      readingRoom = false;
+      if (readRoomAbort === ac) readRoomAbort = null;
+    }
   }
-  let left = null;
-  try {
-    if (!fresh && stop !== ROOM_CHANGED) await read();
-    left = S.counts[rid] || 0;
-  } catch (e) {
-    if (!stop) stop = e.message;
-  }
-  readingRoom = false;
   if (here()) {
     $("read-room-status").textContent = marked + " marked read." + (stop ? " Stopped: " + stop + "." : "") +
       (left === null ? " The number still unread is not known." : left ? " " + left + " still unread." : "");
+    again = false;
+    refresh(true);
   }
-  refresh(true);
 }
 $("read-room").addEventListener("click", markRoomRead);
 $("unread").addEventListener("click", () => {

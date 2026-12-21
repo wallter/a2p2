@@ -83,6 +83,28 @@ defaults to the parent author. For a directed send or reply, remove
 report completion. The daemon checks the resolved recipients as well,
 including for sends from other clients.
 
+**Local client, CLI polling, and interactive input bounds.** `localapi.NewClient`
+uses a 5-second Unix dial timeout (`clientDialTimeout`) and a 30-second idle
+connection timeout (`clientIdleTimeout`), with `Close` closing idle connections.
+`a2p2 stop` and `netWait` bound each RPC attempt to the lesser of `stopCallTimeout`
+(2 seconds) and the remaining wait deadline, check context cancellation between
+polls, and wait for the daemon lock to release using nonblocking context-aware
+probes instead of blocking without cancellation. Interactive prompts in `ask`
+cap each line at `maxAskLineBytes` (64 KiB), draining oversized lines to the
+next newline rather than buffering unbounded piped stdin.
+
+**Console mark-room-read serialization and download deadlines.** In `app.js`,
+`markRoomRead` and periodic `refresh` serialize so background polling cannot
+overlap `/api/state` or `/api/seen` batches during a multi-round clear: `refresh`
+skips while `readingRoom` is set, and `markRoomRead` awaits any in-flight
+`refreshDone` before starting, sets `fresh = false` before confirming a batch so
+lost receipts trigger a fresh count, bounds each request with
+`READ_ROOM_REQUEST_TIMEOUT_MS` (15 seconds), and aborts in-flight requests
+(including `checkRun`) on room switch without clearing session state on aborted
+body reads. On `GET /api/file`, the handler waits for any started
+`context.AfterFunc` cancellation callback before clearing the connection write
+deadline.
+
 **Daemon open files (D145).** `doctor` asks for the daemon’s soft
 file descriptor limit and current usage in its existing status request.
 Linux counts entries in `/proc/self/fd` and macOS uses `/dev/fd`.

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -66,11 +67,24 @@ func needNet(c *cmd, cl *localapi.Client) error {
 }
 
 func netWait(c *cmd, cl *localapi.Client, res localapi.NetResp) (localapi.Status, error) {
-	for deadline := time.Now().Add(netApplyWait); time.Now().Before(deadline); time.Sleep(netApplyLook) {
+	deadline := time.Now().Add(netApplyWait)
+	for time.Now().Before(deadline) {
+		if c.ctx.Err() != nil {
+			return localapi.Status{}, c.ctx.Err()
+		}
+		callUntil := time.Now().Add(stopCallTimeout)
+		if deadline.Before(callUntil) {
+			callUntil = deadline
+		}
+		callCtx, cancel := context.WithDeadline(c.ctx, callUntil)
 		var st localapi.Status
-		if cl.Call(c.ctx, "status", localapi.StatusReq{}, &st) == nil && st.Network.Request == res.Request &&
-			st.Network.Reason != "being applied" {
+		err := cl.Call(callCtx, "status", localapi.StatusReq{}, &st)
+		cancel()
+		if err == nil && st.Network.Request == res.Request && st.Network.Reason != "being applied" {
 			return st, nil
+		}
+		if !sleepCtx(c.ctx, netApplyLook) {
+			return localapi.Status{}, c.ctx.Err()
 		}
 	}
 	return localapi.Status{}, errors.New("the decision is recorded; the daemon has not applied it yet. Run a2p2 status to check")

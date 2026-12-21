@@ -2,10 +2,14 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 )
+
+const maxAskLineBytes = 64 << 10
 
 var terminal = isTerminal
 
@@ -18,11 +22,34 @@ func ask(prompt string) string {
 		return ""
 	}
 	fmt.Fprint(os.Stderr, prompt)
-	line, err := stdin.ReadString('\n')
-	if err != nil {
-		stdinEnded = true
+	var out []byte
+	oversized := false
+	for {
+		frag, err := stdin.ReadSlice('\n')
+		if !oversized {
+			if len(out)+len(frag) > maxAskLineBytes {
+				oversized = true
+				out = nil
+			} else {
+				out = append(out, frag...)
+			}
+		}
+		if err == nil {
+			break
+		}
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue
+		}
+		if errors.Is(err, io.EOF) || err != nil {
+			stdinEnded = true
+			break
+		}
 	}
-	return strings.TrimSpace(line)
+	if oversized {
+		fmt.Fprintf(os.Stderr, "input line exceeds %d bytes\n", maxAskLineBytes)
+		return ""
+	}
+	return strings.TrimSpace(string(out))
 }
 
 func personAtTerminal(command string) error {

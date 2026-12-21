@@ -17,17 +17,18 @@ import (
 
 func TestStopWaitsForTheDaemonToExitAndSaysWhenItDidNot(t *testing.T) {
 	d := newDaemonForCLI(t)
-	oldWait, oldLimit := waitStopped, stopWait
-	t.Cleanup(func() { waitStopped, stopWait = oldWait, oldLimit })
-	stopWait = 3 * time.Second
+	oldWait, oldLimit, oldRetry := waitStopped, stopWait, stopRetry
+	t.Cleanup(func() { waitStopped, stopWait, stopRetry = oldWait, oldLimit, oldRetry })
+	stopWait = 300 * time.Millisecond
+	stopRetry = 10 * time.Millisecond
 	var gotHome string
-	var gotLimit time.Duration
-	waitStopped = func(home string, limit time.Duration) bool { gotHome, gotLimit = home, limit; return true }
+	probes := 0
+	waitStopped = func(home string, _ time.Duration) bool { gotHome = home; probes++; return true }
 	if err := stopDaemon(newCmd(context.Background(), "stop"), d.cl); err != nil {
 		t.Fatal(err)
 	}
-	if gotHome == "" || gotLimit != 3*time.Second {
-		t.Fatalf("stop did not wait for the daemon: home %q, limit %s", gotHome, gotLimit)
+	if gotHome == "" || probes == 0 {
+		t.Fatalf("stop did not wait for the daemon: home %q, probes %d", gotHome, probes)
 	}
 	waitStopped = func(string, time.Duration) bool { return false }
 	if err := stopDaemon(newCmd(context.Background(), "stop"), d.cl); err == nil || !strings.Contains(err.Error(), "still running") {
@@ -83,12 +84,13 @@ func TestStopReachesADaemonWhoseSocketOpensAMomentLater(t *testing.T) {
 	t.Cleanup(func() { waitStopped, stopRetry = oldWait, oldRetry })
 	stopRetry = 20 * time.Millisecond
 	stopped := make(chan struct{})
-	waitStopped = func(_ string, limit time.Duration) bool {
-		if limit == 0 {
+	waitStopped = func(_ string, _ time.Duration) bool {
+		select {
+		case <-stopped:
+			return true
+		default:
 			return false
 		}
-		<-stopped
-		return true
 	}
 	go func() {
 		time.Sleep(300 * time.Millisecond)
