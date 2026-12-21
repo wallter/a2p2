@@ -3,8 +3,10 @@ package node
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"net/url"
 	"slices"
+	"strconv"
 )
 
 func SecretForms(secret []byte) [][]byte {
@@ -17,6 +19,9 @@ func SecretForms(secret []byte) [][]byte {
 		base64.RawURLEncoding.EncodeToString(secret),
 		url.QueryEscape(raw),
 		url.PathEscape(raw),
+		jsonInner(raw, true),
+		jsonInner(raw, false),
+		quotedInner(raw),
 	}
 	var out [][]byte
 	seen := map[string]bool{}
@@ -28,6 +33,22 @@ func SecretForms(secret []byte) [][]byte {
 	}
 	slices.SortStableFunc(out, func(a, b []byte) int { return len(b) - len(a) })
 	return out
+}
+
+func quotedInner(raw string) string {
+	q := strconv.Quote(raw)
+	return q[1 : len(q)-1]
+}
+
+func jsonInner(raw string, escapeHTML bool) string {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(escapeHTML)
+	if enc.Encode(raw) != nil {
+		return ""
+	}
+	out := bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
+	return string(out[1 : len(out)-1])
 }
 
 func textHoldsSecret(text string, secret []byte) bool {

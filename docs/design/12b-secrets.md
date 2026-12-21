@@ -171,7 +171,8 @@ Invariants S1 to S5 are in the
      does), refuses bytes with a NUL, runs CMD with `VAR` added to its
      environment, stdin attached, and masks the secret in the child's stdout and
      stderr. The masked forms are the bytes, standard base64 (padded and not),
-     URL-safe base64 (padded and not) and the query- and path-escaped forms; each is replaced by
+     URL-safe base64 (padded and not), the query- and path-escaped forms and the
+     JSON-escaped (with and without HTML escaping) and Go-quoted forms, without their quotes; each is replaced by
      the marker, longest form first. The marker is the first of `[secret]`, `[masked]`, `<secret>` and NUL that holds a byte no masked form holds and holds no form whole, so no output spanning a marker can spell a form. The scrubber writes at once every byte that
      cannot begin a masked form and holds back only the longest tail that is a
      proper prefix of some form, until more output arrives or the child ends,
