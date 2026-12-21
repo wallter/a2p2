@@ -530,7 +530,7 @@ func TestNetOnListsTheConfiguredAdvertisedAddressesBeforeTheYes(t *testing.T) {
 
 func TestAgentShellCannotRunPersonOnlyCommandsEvenAtATerminal(t *testing.T) {
 	d := newDaemonForCLI(t)
-	for _, env := range []string{"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_THREAD_ID", "GEMINI_CLI", "OPENCODE", "CURSOR_AGENT", "AI_AGENT"} {
+	for _, env := range []string{"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_THREAD_ID", "GEMINI_CLI", "OPENCODE", "CURSOR_AGENT", "ANTIGRAVITY_AGENT", "HERMES_SESSION_ID", "AI_AGENT"} {
 		inShell(t, map[string]string{env: "1"})
 		for _, args := range [][]string{
 			{"confirm", "req-1"},
@@ -588,6 +588,23 @@ func TestAgentShellCannotRunPersonOnlyCommandsEvenAtATerminal(t *testing.T) {
 	}
 	if st, err := d.s.Status(context.Background()); err != nil || st.Decided.Request != "" {
 		t.Fatalf("agent shell changed networking state: %+v %v", st.Decided, err)
+	}
+}
+
+func TestAntigravityAndHermesShellsActAsTheirAgentsNotThePerson(t *testing.T) {
+	for env, harness := range map[string]string{"ANTIGRAVITY_AGENT": "agy", "HERMES_SESSION_ID": "hermes"} {
+		t.Run(harness, func(t *testing.T) {
+			d := newDaemonForCLI(t)
+			inShell(t, map[string]string{env: "1"})
+			_, serr, err := d.run(t, true, "yes\n", "confirm", "req-1")
+			if err == nil || !strings.Contains(err.Error(), "only a person can do this, at a terminal") {
+				t.Fatalf("confirm: err=%v stderr=%q", err, serr)
+			}
+			_, serr, err = d.run(t, true, "", "send", "--room", "team", "hello")
+			if err != nil || !strings.Contains(serr, "acting as "+harness+"-"+agentDirName()+"@") {
+				t.Fatalf("send: err=%v stderr=%q", err, serr)
+			}
+		})
 	}
 }
 

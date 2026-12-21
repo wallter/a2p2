@@ -127,7 +127,8 @@ set on bypassing it can; an OS-separated approver may come later.
 `human@<own id>`, the id other members and agents take for the person.
 An explicitly empty `--as` is refused. In a shell whose environment shows
 a harness's agent (`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_THREAD_ID`,
-`CODEX_SANDBOX`, `GEMINI_CLI`, `OPENCODE`, `CURSOR_AGENT`, `AI_AGENT`) it acts
+`CODEX_SANDBOX`, `GEMINI_CLI`, `OPENCODE`, `CURSOR_AGENT`,
+`ANTIGRAVITY_AGENT`, `HERMES_SESSION_ID`, `AI_AGENT`) it acts
 as that agent, `<harness>-<directory>`
 as its MCP tools would in the same directory under the default label
 (or under `A2P2_NAME` when the shell has it), and says on stderr which

@@ -25,6 +25,8 @@ var agentShells = []struct{ env, harness string }{
 	{"GEMINI_CLI", "gemini"},
 	{"OPENCODE", "opencode"},
 	{"CURSOR_AGENT", "cursor"},
+	{"ANTIGRAVITY_AGENT", "agy"},
+	{"HERMES_SESSION_ID", "hermes"},
 	{"AI_AGENT", "agent"},
 }
 

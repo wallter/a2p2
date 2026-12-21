@@ -345,9 +345,9 @@ rails against mistakes and steered agents.
 - Without `--as`, the CLI acts as your person, `human@<machine id>`, the
   id other members and agents take for you. So it refuses an empty
   `--as`. In a shell that a harness marks as its agent's (Claude Code,
-  Codex, Gemini CLI, or any shell with `AI_AGENT` set; only the Claude
-  Code variables were seen in a real shell, the others were read from
-  the harnesses' binaries), it acts as that agent: as `<harness>-<directory>`, the id the agent's MCP tools have
+  Codex, Gemini CLI, Antigravity, Hermes, OpenCode, Cursor, or any shell
+  with `AI_AGENT` set; the Claude Code and Antigravity variables were seen
+  in a real shell, `HERMES_SESSION_ID` was not seen live), it acts as that agent: as `<harness>-<directory>`, the id the agent's MCP tools have
   when they run in the same directory under the default label, or under
   `A2P2_NAME` when the shell has it. It says on stderr which id it used;
   if the agent's tools were given another label in the harness's

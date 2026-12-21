@@ -177,6 +177,9 @@ What these runs established, and still holds:
 - The CLI's check for an agent's shell (D66) in Codex and Gemini CLI: the
   variables were read from their binaries, not seen in a running shell.
   Claude Code's were seen in its shell (2.1.332), not in an end-to-end run.
+  Antigravity's `ANTIGRAVITY_AGENT` was seen in its shell, which cuts
+  command output at about 10 KB. Hermes' `HERMES_SESSION_ID` was not seen
+  live.
 - Codex since install stopped pre-approving a2p2's tools (D60): an
   interactive session's prompts, and `codex exec` with the approval line added by hand.
 
