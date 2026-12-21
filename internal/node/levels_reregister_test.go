@@ -18,6 +18,8 @@ func TestReRegisteringAnAgentKeepsItsPerRoomAndDefaultLevels(t *testing.T) {
 	}
 	e.level(id, "local", store.LevelAll)
 	e.level(id, team.ID, store.LevelNone)
+	e.level(id, "", store.LevelAll)
+	e.level(id, team.ID, store.LevelNone)
 	before := e.level(id, "", "")
 
 	if _, err := e.s.Register(ctx, "test", "wrapped", "/work/wrapped"); err != nil {
