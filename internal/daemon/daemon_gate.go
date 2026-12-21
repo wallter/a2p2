@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"sync"
+	"time"
 )
 
 type handlers struct{ ui, api http.Handler }
@@ -51,7 +52,19 @@ func (g *gate) wrap(h http.Handler) http.Handler {
 		if g.ctx != nil {
 			ctx, cancel := context.WithCancel(r.Context())
 			defer cancel()
-			defer context.AfterFunc(g.ctx, cancel)()
+			rc := http.NewResponseController(w)
+			done := make(chan struct{})
+			stop := context.AfterFunc(g.ctx, func() {
+				defer close(done)
+				cancel()
+				_ = rc.SetWriteDeadline(time.Now().Add(time.Second))
+			})
+			defer func() {
+				if !stop() {
+					<-done
+					_ = rc.SetWriteDeadline(time.Time{})
+				}
+			}()
 			r = r.WithContext(ctx)
 		}
 		h.ServeHTTP(w, r)
