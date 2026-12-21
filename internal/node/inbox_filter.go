@@ -82,8 +82,8 @@ func CheckInboxFilters(from, first []string) error {
 		return err
 	}
 	for _, name := range from {
-		if _, m, ok := strings.Cut(name, "@"); ok && len(m) < minMachinePrefix {
-			return userErr("%q: the machine part is at least %d characters of an id a2p2 status lists", name, minMachinePrefix)
+		if _, m, ok := strings.Cut(name, "@"); ok && len(m) < MinMachinePrefix {
+			return userErr("%q: the machine part is at least %d characters of an id a2p2 status lists", name, MinMachinePrefix)
 		}
 	}
 	return checkFilterList("first", first)

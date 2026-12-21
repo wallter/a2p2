@@ -145,19 +145,11 @@ func ackCmdHint(agent, id string) string {
 func replyAck(ctx context.Context, cl *localapi.Client, agent, id string) (handled, report string, already bool) {
 	var r localapi.AckResp
 	err := cl.Call(ctx, "ack", localapi.AckReq{Agent: agent, ID: id}, &r)
-	var ue *localapi.Error
-	switch {
-	case err == nil && r.Already:
-		return r.Handled, "sent before: the original was already marked handled", true
-	case err == nil:
-		return r.Handled, "sent: the original is marked handled", false
-	case errors.As(err, &ue) && ue.User && ue.Code == node.ErrorNotAllowed && ue.Msg == node.ErrAckNotAddressed.Error():
-		return "", "not sent: room post did not ask for handled reports", false
-	case errors.As(err, &ue) && ue.User:
-		return "", "not sent: " + ue.Msg, false
-	default:
-		return "", "unknown: the daemon did not confirm the handled report; run " + ackCmdHint(agent, id) + " to check or retry", false
+	report, _ = localapi.ReplyAckReport(r.Already, err, "unknown: the daemon did not confirm the handled report; run "+ackCmdHint(agent, id)+" to check or retry")
+	if err != nil {
+		return "", report, false
 	}
+	return r.Handled, report, r.Already
 }
 
 func printReplyHandled(w io.Writer, handled, report string, already bool) {

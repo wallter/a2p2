@@ -81,7 +81,7 @@ func (s *Surface) resolveRoomForAddressees(ctx context.Context, to []string) (se
 			return sendRoute{}, userErr("a message's to gives at most %d names; write each agent once", maxGivenTo)
 		}
 		l, prefix, ok := strings.Cut(a, "@")
-		if !ok || !core.ValidLabel(l) || len(prefix) < minMachinePrefix {
+		if !ok || !core.ValidLabel(l) || len(prefix) < MinMachinePrefix {
 			continue
 		}
 		if strings.HasPrefix(s.m.ID, prefix) {
@@ -196,7 +196,7 @@ func (s *Surface) addresseesWith(ctx context.Context, room string, to []string, 
 			out = append(out, one)
 			continue
 		}
-		if !ok || !core.ValidLabel(l) || len(node) < minMachinePrefix {
+		if !ok || !core.ValidLabel(l) || len(node) < MinMachinePrefix {
 			if ok && core.ValidLabel(l) {
 
 				return nil, s.noMachine(ctx, st, room, a, false)
@@ -306,7 +306,7 @@ func (s *Surface) noMachine(ctx context.Context, st members.State, room, given s
 	return userErr("%q names no machine of this room; write label@ID with one of its machines: %s", given, strings.Join(shown, ", "))
 }
 
-const minMachinePrefix = 8
+const MinMachinePrefix = 8
 
 func machinesWithPrefix(members []string, prefix string) []string {
 	var got []string

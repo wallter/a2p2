@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
@@ -165,7 +164,7 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, delivery *wake
 	if delivery.path != "" {
 		return delivery.accept(c.ctx, cl, me, res)
 	}
-	if _, err := fmt.Fprintln(os.Stdout, harness.WakePrompt); err != nil {
+	if _, err := fmt.Fprintln(c.stdout(), harness.WakePrompt); err != nil {
 		return err
 	}
 	commitMark(cl, me, res.Mark)

@@ -12,7 +12,6 @@ import (
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
-	"github.com/wallter/a2p2/internal/store"
 )
 
 type sendIn struct {
@@ -129,14 +128,12 @@ const needsYouNote = "It stays on your person's Needs you list until they reply,
 
 const forYouNote = "It is on your person's For you list until they clear it."
 
-const minMachinePrefix = 8
-
 func addressesThisPerson(to []string, self string) bool {
 	if self == "" {
 		return false
 	}
 	for _, a := range to {
-		if l, m, ok := strings.Cut(a, "@"); ok && l == node.HumanLabel && len(m) >= minMachinePrefix && strings.HasPrefix(self, m) {
+		if l, m, ok := strings.Cut(a, "@"); ok && l == node.HumanLabel && len(m) >= node.MinMachinePrefix && strings.HasPrefix(self, m) {
 			return true
 		}
 	}
@@ -144,13 +141,8 @@ func addressesThisPerson(to []string, self string) bool {
 }
 
 func noteHeld(ids []string) string {
-	if len(ids) == 1 {
-		return "Held for " + ids[0] + " until it registers on this machine, then unread for it" + heldWindow
-	}
-	return "Held for " + strings.Join(ids, ", ") + " until each registers on this machine, then unread for each" + heldWindow
+	return localapi.HeldForText(ids, 0, "Held for ", "registers on this machine", ".")
 }
-
-var heldWindow = fmt.Sprintf(" (while among this machine's newest %d messages).", store.RegisterWindow)
 
 func (sh *shim) send(ctx context.Context, in sendIn) (string, error) {
 	if strings.TrimSpace(in.Text) == "" && in.Replaces == "" {
@@ -264,19 +256,10 @@ func (sh *shim) reply(ctx context.Context, in replyIn) (string, error) {
 	err = sh.call(ctx, func(agent string) error {
 		return sh.c.Call(ctx, "ack", localapi.AckReq{Agent: agent, ID: in.ID}, &ack)
 	})
-	var ue *localapi.Error
-	switch {
-	case err == nil && ack.Already:
-		out.HandledReport = "sent before: the original was already marked handled"
-	case err == nil:
-		out.HandledReport = "sent: the original is marked handled"
-	case errors.As(err, &ue) && ue.User && ue.Code == node.ErrorNotAllowed && ue.Msg == node.ErrAckNotAddressed.Error():
-		out.HandledReport = "not sent: room post did not ask for handled reports"
-	case errors.As(err, &ue) && ue.User:
-		out.HandledReport = "not sent: " + ue.Msg
-	default:
+	var daemonErr bool
+	out.HandledReport, daemonErr = localapi.ReplyAckReport(ack.Already, err, "not sent: the daemon failed; call ack to try again")
+	if daemonErr {
 		slog.Warn("reporting handled after a reply failed", "err", err)
-		out.HandledReport = "not sent: the daemon failed; call ack to try again"
 	}
 	return jsonOut(out)
 }

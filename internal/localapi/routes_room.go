@@ -1,0 +1,104 @@
+package localapi
+
+import (
+	"context"
+	"errors"
+
+	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/store"
+)
+
+func roomRoutes(mux *route, s *node.Surface) {
+	handle(mux, "room/files", func(ctx context.Context, r RoomFilesReq) (RoomFiles, error) {
+		if r.Ask != nil {
+			if r.Mode != "" {
+				return RoomFiles{}, &node.UserError{Code: node.ErrorInvalid, Msg: "set mode or ask, not both at once"}
+			}
+			v, err := s.AskBeforeFiles(ctx, r.Room, *r.Ask)
+			return RoomFilesOf(v), err
+		}
+		v, err := s.RoomFiles(ctx, r.Room, r.Mode)
+		return RoomFilesOf(v), err
+	})
+	handle(mux, "room/create", func(ctx context.Context, r RoomReq) (Room, error) {
+		info, err := s.CreateRoom(ctx, r.Room)
+		return RoomOf(info), err
+	})
+	handle(mux, "room/invite", func(ctx context.Context, r InviteReq) (InviteResp, error) {
+		invite, made := s.InviteMaking, false
+		if !r.Make {
+			invite = func(ctx context.Context, room, role string, history bool) (node.Invitation, bool, error) {
+				inv, err := s.Invite(ctx, room, role, history)
+				return inv, false, err
+			}
+		}
+		inv, made, err := invite(ctx, r.Room, r.Role, r.History)
+		return InviteResp{Token: inv.Token, Expires: Time(inv.Expires), Room: inv.Room, Made: made}, err
+	})
+	handle(mux, "room/join", func(ctx context.Context, r JoinReq) (PreviewResp, error) {
+		p, err := s.JoinPreview(ctx, r.Token)
+		var ref *node.JoinRefused
+		if errors.As(err, &ref) {
+			code := node.ErrorInvalid
+			if ref.Code == node.CodeRateLimited {
+				code = node.ErrorRateLimited
+			}
+			err = &node.UserError{Msg: ref.Error(), Code: code}
+		}
+		return PreviewOf(p), err
+	})
+	handle(mux, "room/join/accept", func(ctx context.Context, r AcceptReq) (AcceptResp, error) {
+		wait, err := waitOf(r.WaitMS)
+		if err != nil {
+			return AcceptResp{}, err
+		}
+		o, err := s.JoinAccept(ctx, r.Token, r.Preview, wait)
+		var ref *node.JoinRefused
+		if errors.As(err, &ref) {
+			return AcceptResp{State: node.JoinStateRefused, Reason: ref.Code}, nil
+		}
+		return AcceptResp{State: o.State, Room: o.Room, Reason: o.Reason, Role: o.Role, Note: o.Note}, err
+	})
+	change := func(fn func(context.Context, string, string) (store.Request, error)) func(context.Context, MemberReq) (ChangeResp, error) {
+		return func(ctx context.Context, r MemberReq) (ChangeResp, error) {
+			q, err := fn(ctx, r.Room, r.Node)
+			if err != nil {
+				return ChangeResp{}, err
+			}
+			v, err := s.Describe(ctx, q)
+			return ChangeResp{Request: q.ID, Terms: RequestOf(v)}, err
+		}
+	}
+	handle(mux, "room/admin", change(s.Admin))
+	handle(mux, "room/remove", change(s.Remove))
+	handle(mux, "room/leave", func(ctx context.Context, r RoomReq) (Empty, error) {
+		return Empty{}, s.Leave(ctx, r.Room)
+	})
+	handle(mux, "room/list", func(ctx context.Context, r RoomListReq) (RoomsResp, error) {
+		rs, err := s.RoomList(ctx, r.Room)
+		if err != nil {
+			return RoomsResp{}, err
+		}
+		shared, err := s.SharedIDs(ctx)
+		if err != nil {
+			return RoomsResp{}, err
+		}
+		var writers map[string][]node.WriterView
+		if r.Room != "" {
+			writers, err = s.RoomWriters(ctx, rs)
+			if err != nil {
+				return RoomsResp{}, err
+			}
+		}
+		out := roomsOf(rs)
+		for i := range out {
+			for k := range out[i].Members {
+				out[i].Members[k].IDShared = shared[out[i].Members[k].Node]
+			}
+			for _, w := range writers[out[i].ID] {
+				out[i].Agents = append(out[i].Agents, Writer{Agent: w.Agent, LastSeen: Time(w.Last), Listening: w.Listening})
+			}
+		}
+		return RoomsResp{out}, nil
+	})
+}

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -167,53 +168,56 @@ func TestAWantForANewerVersionIsNotHiddenByAnOlderOneOfTheSameFile(t *testing.T)
 
 func TestWantsBeyondTheUploadQueueCapsAreDroppedWhileAllSlotsAreBusy(t *testing.T) {
 	t.Parallel()
-	a, b, more, room, ws, g := uploadBusySceneWith(t, 2)
-	c, d := more[0], more[1]
-	close(g.open)
-	for i := range core.FileTransfers {
-		release, err := a.f.tr.take(fmt.Sprintf("slot-%d", i), dirOut)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer release()
-	}
-	fake := func(i int) PullWant {
-		return PullWant{M: strings.Repeat("1", 64), V: strings.Repeat("2", 64), H: fmt.Sprintf("%096d", i)}
-	}
-	for _, peer := range []*fnode{b, c} {
-		a.f.answerWants(room, peer.id, ws[:1])
-		for r := range 3 {
-			var batch []PullWant
-			for i := range core.MaxWants {
-				batch = append(batch, fake(r*core.MaxWants+i))
+	synctest.Test(t, func(t *testing.T) {
+		a, b, more, room, ws, g := uploadBusySceneWith(t, 2)
+		c, d := more[0], more[1]
+		close(g.open)
+		a.f.busyRetry = time.Hour
+		for i := range core.FileTransfers {
+			release, err := a.f.tr.take(fmt.Sprintf("slot-%d", i), dirOut)
+			if err != nil {
+				t.Fatal(err)
 			}
-			a.f.answerWants(room, peer.id, batch)
+			defer release()
 		}
-	}
-	time.Sleep(100 * time.Millisecond)
-	if p, k, q := a.f.upState(); p != core.UploadQueueAll || k != core.UploadQueueAll || q != 2 {
-		t.Fatalf("%d pending, %d known, %d queues against a global cap of %d with both workers waiting for a slot", p, k, q, core.UploadQueueAll)
-	}
-	a.f.mu.Lock()
-	n := len(a.f.upq[b.id].items)
-	a.f.mu.Unlock()
-	if n != core.UploadQueuePeer {
-		t.Fatalf("%d wants queued for one peer", n)
-	}
-	a.f.answerWants(room, d.id, ws[2:3])
-	a.f.mu.Lock()
-	_, held := a.f.upKnown[upKey(d.id, room, ws[2])]
-	_, queue := a.f.upq[d.id]
-	a.f.mu.Unlock()
-	if held || queue {
-		t.Fatal("a fresh want of a third peer was taken beyond the global cap")
-	}
-	p0, k0, q0 := a.f.upState()
-	a.f.answerWants(room, b.id, []PullWant{fake(9999)})
-	if p, k, q := a.f.upState(); p != p0 || k != k0 || q != q0 {
-		t.Fatalf("a want at the caps changed the queues: %d,%d,%d to %d,%d,%d", p0, k0, q0, p, k, q)
-	}
-	a.f.Close()
+		fake := func(i int) PullWant {
+			return PullWant{M: strings.Repeat("1", 64), V: strings.Repeat("2", 64), H: fmt.Sprintf("%096d", i)}
+		}
+		for _, peer := range []*fnode{b, c} {
+			a.f.answerWants(room, peer.id, ws[:1])
+			for r := range 3 {
+				var batch []PullWant
+				for i := range core.MaxWants {
+					batch = append(batch, fake(r*core.MaxWants+i))
+				}
+				a.f.answerWants(room, peer.id, batch)
+			}
+		}
+		synctest.Wait()
+		if p, k, q := a.f.upState(); p != core.UploadQueueAll || k != core.UploadQueueAll || q != 2 {
+			t.Fatalf("%d pending, %d known, %d queues against a global cap of %d with both workers waiting for a slot", p, k, q, core.UploadQueueAll)
+		}
+		a.f.mu.Lock()
+		n := len(a.f.upq[b.id].items)
+		a.f.mu.Unlock()
+		if n != core.UploadQueuePeer {
+			t.Fatalf("%d wants queued for one peer", n)
+		}
+		a.f.answerWants(room, d.id, ws[2:3])
+		a.f.mu.Lock()
+		_, held := a.f.upKnown[upKey(d.id, room, ws[2])]
+		_, queue := a.f.upq[d.id]
+		a.f.mu.Unlock()
+		if held || queue {
+			t.Fatal("a fresh want of a third peer was taken beyond the global cap")
+		}
+		p0, k0, q0 := a.f.upState()
+		a.f.answerWants(room, b.id, []PullWant{fake(9999)})
+		if p, k, q := a.f.upState(); p != p0 || k != k0 || q != q0 {
+			t.Fatalf("a want at the caps changed the queues: %d,%d,%d to %d,%d,%d", p0, k0, q0, p, k, q)
+		}
+		a.f.Close()
+	})
 }
 
 type testClock struct {
@@ -286,20 +290,24 @@ func TestWantsOfRealPullRoundsThatOverlapAnUploadAllArriveBeforeTheyAreAdvertise
 
 func TestTheUploadDeadlineStartsWhenTheSlotIsTakenNotWhenTheWantWasQueued(t *testing.T) {
 	t.Parallel()
-	a, b, room, ws, g := uploadBusyScene(t)
-	close(g.open)
-	a.f.uploadLife = 2 * time.Second
-	release, err := a.f.tr.take(b.id, dirOut)
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.f.answerWants(room, b.id, ws[:1])
-	time.Sleep(a.f.uploadLife + 250*time.Millisecond)
-	release()
-	a.f.waitIdle(t)
-	if r := b.fileStateOf(t, room, ws[0].H); r != "here" {
-		t.Fatalf("the file is %q after waiting longer than the deadline for the slot", r)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		a, b, room, ws, g := uploadBusyScene(t)
+		close(g.open)
+		a.f.uploadLife = 2 * time.Second
+		a.f.busyRetry = time.Second
+		release, err := a.f.tr.take(b.id, dirOut)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.f.answerWants(room, b.id, ws[:1])
+		synctest.Wait()
+		time.Sleep(a.f.uploadLife + 250*time.Millisecond)
+		release()
+		a.f.waitIdle(t)
+		if r := b.fileStateOf(t, room, ws[0].H); r != "here" {
+			t.Fatalf("the file is %q after waiting longer than the deadline for the slot", r)
+		}
+	})
 }
 
 func waitPuts(t *testing.T, g *putGate, n int) {
@@ -440,40 +448,42 @@ func TestARepeatThatArrivesAfterAWantExpiredStillGetsOneUpload(t *testing.T) {
 
 func TestExpiredWantsThatWorkersAreWaitingWithDoNotFillTheGlobalCap(t *testing.T) {
 	t.Parallel()
-	a, b, more, room, ws, g := uploadBusySceneWith(t, 2)
-	close(g.open)
-	a.f.busyRetry = time.Hour
-	clock := &testClock{t: time.Date(2026, 4, 1, 9, 0, 0, 0, time.UTC)}
-	a.f.upNow = clock.now
-	for i := range core.FileTransfers {
-		release, err := a.f.tr.take(fmt.Sprintf("slot-%d", i), dirOut)
-		if err != nil {
-			t.Fatal(err)
+	synctest.Test(t, func(t *testing.T) {
+		a, b, more, room, ws, g := uploadBusySceneWith(t, 2)
+		close(g.open)
+		a.f.busyRetry = time.Hour
+		clock := &testClock{t: time.Date(2026, 4, 1, 9, 0, 0, 0, time.UTC)}
+		a.f.upNow = clock.now
+		for i := range core.FileTransfers {
+			release, err := a.f.tr.take(fmt.Sprintf("slot-%d", i), dirOut)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer release()
 		}
-		defer release()
-	}
-	for _, peer := range []*fnode{b, more[0]} {
-		a.f.answerWants(room, peer.id, ws[:1])
-		var batch []PullWant
-		for i := range core.MaxWants - 1 {
-			batch = append(batch, fakeWant(i))
+		for _, peer := range []*fnode{b, more[0]} {
+			a.f.answerWants(room, peer.id, ws[:1])
+			var batch []PullWant
+			for i := range core.MaxWants - 1 {
+				batch = append(batch, fakeWant(i))
+			}
+			a.f.answerWants(room, peer.id, batch)
 		}
-		a.f.answerWants(room, peer.id, batch)
-	}
-	time.Sleep(100 * time.Millisecond)
-	if p, _, _ := a.f.upState(); p != core.UploadQueueAll {
-		t.Fatalf("%d pending, want the global cap", p)
-	}
-	clock.add(core.WantRepeat + time.Second)
-	a.f.answerWants(room, more[1].id, ws[2:3])
-	a.f.mu.Lock()
-	_, fresh := a.f.upKnown[upKey(more[1].id, room, ws[2])]
-	known := len(a.f.upKnown)
-	a.f.mu.Unlock()
-	if !fresh || known != 1 {
-		t.Fatalf("fresh want present %v, %d keys held", fresh, known)
-	}
-	a.f.Close()
+		synctest.Wait()
+		if p, _, _ := a.f.upState(); p != core.UploadQueueAll {
+			t.Fatalf("%d pending, want the global cap", p)
+		}
+		clock.add(core.WantRepeat + time.Second)
+		a.f.answerWants(room, more[1].id, ws[2:3])
+		a.f.mu.Lock()
+		_, fresh := a.f.upKnown[upKey(more[1].id, room, ws[2])]
+		known := len(a.f.upKnown)
+		a.f.mu.Unlock()
+		if !fresh || known != 1 {
+			t.Fatalf("fresh want present %v, %d keys held", fresh, known)
+		}
+		a.f.Close()
+	})
 }
 
 func TestWantsForFilesWeCannotServeExpireAndFreeTheirPlaces(t *testing.T) {
@@ -553,17 +563,19 @@ func TestAWantFirstAdvertisedByASecondPullWhileAnUploadIsBlockedArrivesBeforeATh
 
 func TestAnUploadBlockedAfterTakingItsSlotIsCutByTheUploadLifeAndFreesTheSlot(t *testing.T) {
 	t.Parallel()
-	a, b, room, ws, g := uploadBusyScene(t)
-	a.f.uploadLife = 300 * time.Millisecond
-	a.f.answerWants(room, b.id, ws[:1])
-	<-g.enter
-	a.f.waitIdle(t)
-	release, err := a.f.tr.take(b.id, dirOut)
-	if err != nil {
-		t.Fatalf("the slot of a blocked upload was not released: %v", err)
-	}
-	release()
-	if r := b.fileStateOf(t, room, ws[0].H); r == "here" {
-		t.Fatal("a blocked upload delivered the file")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		a, b, room, ws, g := uploadBusyScene(t)
+		a.f.uploadLife = 300 * time.Millisecond
+		a.f.answerWants(room, b.id, ws[:1])
+		<-g.enter
+		a.f.waitIdle(t)
+		release, err := a.f.tr.take(b.id, dirOut)
+		if err != nil {
+			t.Fatalf("the slot of a blocked upload was not released: %v", err)
+		}
+		release()
+		if r := b.fileStateOf(t, room, ws[0].H); r == "here" {
+			t.Fatal("a blocked upload delivered the file")
+		}
+	})
 }

@@ -2,14 +2,10 @@ package mcpshim
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/binary"
 	"errors"
 	"fmt"
-	"log/slog"
 	"math"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -60,40 +56,7 @@ func waitCap(harness string, getenv func(string) string) int {
 	return limit
 }
 
-type peekOut struct {
-	Notice       string     `json:"notice,omitempty"`
-	Confirmed    int        `json:"confirmed,omitempty"`
-	MarkedSeen   bool       `json:"marked_seen"`
-	Unread       int        `json:"unread"`
-	Rooms        []peekRoom `json:"rooms"`
-	First        []peekLine `json:"first_lines"`
-	FirstOmitted int        `json:"first_lines_omitted,omitempty"`
-	Levels       []levelOut `json:"levels,omitempty"`
-
-	LevelsUnlisted int `json:"levels_unlisted,omitempty"`
-}
-
-type peekRoom struct {
-	roomRef
-	Unread int `json:"unread"`
-}
-
-type peekLine struct {
-	ID   string `json:"id"`
-	Room string `json:"room_label"`
-	From string `json:"from"`
-
-	Edited          bool   `json:"edited,omitempty"`
-	ChangedBy       string `json:"changed_by,omitempty"`
-	ChangedByPerson string `json:"changed_by_person,omitempty"`
-	FromThisMachine bool   `json:"from_this_machine"`
-	Person          string `json:"person,omitempty"`
-	IDShared        bool   `json:"id_shared,omitempty"`
-	Line            string `json:"line"`
-}
-
 func (in *inboxIn) prepare(maxWait int) (bool, error) {
-
 	if in.WaitSeconds < 0 {
 		return false, inputError(fmt.Sprintf("wait_seconds must be between 0 and %d", maxWait))
 	}
@@ -242,60 +205,6 @@ func afterConfirmation(n int, err error) error {
 	return &out
 }
 
-func (sh *shim) view(ctx context.Context, in inboxIn, confirmed int) (string, error) {
-	if in.Fetch != "" {
-		return sh.fetch(ctx, in.Room, in.Fetch, in.WaitSeconds, confirmed)
-	}
-
-	var levels []localapi.RoomLevel
-	if in.Level != "" {
-		var err error
-		if levels, err = sh.setLevel(ctx, in.Room, in.Level); err != nil {
-			return "", err
-		}
-	}
-	if in.Peek {
-		return sh.peek(ctx, in.Room, levels, in.MaxBytes, confirmed)
-	}
-	var es localapi.Entries
-	err := sh.call(ctx, func(a string) error {
-		switch {
-		case in.Thread != "":
-			return sh.c.Call(ctx, "thread", localapi.ThreadReq{Agent: a, ID: in.Thread, After: in.After}, &es)
-		case in.Skipped:
-			return sh.c.Call(ctx, "history", localapi.HistoryReq{Agent: a, Room: in.Room, Limit: in.Recent, Before: in.Before, Skipped: true}, &es)
-		}
-		return sh.c.Call(ctx, "history", localapi.HistoryReq{Agent: a, Room: in.Room, Limit: in.Recent, Before: in.Before}, &es)
-	})
-	if err != nil {
-		return "", err
-	}
-	if len(es.Entries) > 0 {
-		sh.markRead()
-	}
-	out := sh.renderPage(ctx, es.Entries, levels, 0, 0)
-	out.Confirmed = confirmed
-	return pageJSON(out)
-}
-
-func (sh *shim) viewPage(ctx context.Context, in inboxIn) (string, error) {
-	var out inboxOut
-	err := sh.call(ctx, func(agent string) error {
-		return sh.c.Call(ctx, "view_page", localapi.ViewReq{
-			Agent: agent, Room: in.Room, Before: in.Before, Limit: in.Recent,
-			Skipped: in.Skipped, Thread: in.Thread, After: in.After, MaxBytes: in.MaxBytes,
-		}, &out)
-	})
-	if err != nil {
-		return "", err
-	}
-	if len(out.Messages) > 0 {
-		sh.markRead()
-		out.CompactPreviews()
-	}
-	return pageJSON(out)
-}
-
 func (sh *shim) renderPage(ctx context.Context, entries []localapi.Entry, levels []localapi.RoomLevel, fetching, more int) inboxOut {
 	local := ""
 	if len(entries) > 0 || len(levels) > 0 {
@@ -439,7 +348,6 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 	}
 	res := receipt.Next
 	if res == nil {
-
 		res = &localapi.InboxResp{}
 		err := sh.call(ctx, func(a string) error {
 			q.Agent = a
@@ -452,7 +360,6 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 	}
 	levels := res.Levels
 	if in.Level != "" && len(levels) == 0 && len(res.Entries) > 0 {
-
 		note = levelsNotNote
 	}
 	out := sh.renderPage(ctx, res.Entries, levels, len(res.Waiting), res.More)
@@ -528,219 +435,6 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 		return pageJSON(out)
 	}
 	return s, err
-}
-
-func (sh *shim) peek(ctx context.Context, room string, levels []localapi.RoomLevel, budget, confirmed int) (string, error) {
-	var u localapi.Unread
-	err := sh.call(ctx, func(a string) error {
-		return sh.c.Call(ctx, "unread", localapi.UnreadReq{Agent: a, Room: room, Lines: true}, &u)
-	})
-	if err != nil {
-		return "", err
-	}
-
-	out := peekOut{Confirmed: confirmed, Rooms: []peekRoom{}}
-
-	var local string
-	if len(u.Rooms) > 0 || len(u.First) > 0 || len(levels) > 0 {
-		out.Notice = notice
-		local = sh.localRoom(ctx)
-	}
-	out.Levels, out.LevelsUnlisted = localapi.ToolLevels(levels, local)
-	labels := map[string]string{}
-	for _, c := range u.Rooms {
-		r := ref(c.Room, c.Label, local)
-		labels[c.Room] = r.Label
-		out.Unread += c.Count
-		out.Rooms = append(out.Rooms, peekRoom{r, c.Count})
-	}
-	out.First = peekLines(u.First, labels)
-	text, err := out.encode(budget)
-	if err == nil && (len(u.First) > 0 || out.Unread > 0) {
-		sh.markRead()
-	}
-	return text, err
-}
-
-func (out peekOut) encode(budget int) (string, error) {
-	text, err := jsonOut(out)
-	if err != nil || budget == 0 || len(text) <= budget {
-		return text, err
-	}
-	lines := out.First
-	var best string
-	for lo, hi, n := 0, len(lines), len(lines)-1; lo < hi; n = (lo + hi) / 2 {
-		out.First, out.FirstOmitted = lines[:n], len(lines)-n
-		text, err = jsonOut(out)
-		if err != nil {
-			return "", err
-		}
-		if len(text) > budget {
-			hi = n
-		} else {
-			best, lo = text, n+1
-		}
-	}
-	if best == "" {
-		return "", &localapi.Error{User: true, Code: node.ErrorTooLarge, Msg: "room counts exceed max_bytes. Name one room or omit max_bytes"}
-	}
-	return best, nil
-}
-
-func peekLines(first []localapi.FirstLine, labels map[string]string) []peekLine {
-	out := make([]peekLine, 0, len(first))
-	for _, f := range first {
-		id := f.ID
-		if !f.IDsFull {
-			id = node.ShortID(id)
-		}
-		out = append(out, peekLine{ID: id, Room: labels[f.Room], From: line(f.From, 0),
-			Edited: f.Edited, ChangedBy: line(f.ChangedBy, 0), ChangedByPerson: localapi.ToolChangedByPerson(f.ChangedBy, f.FromThisMachine),
-			FromThisMachine: f.FromThisMachine, Person: localapi.ToolPerson(f.From, f.FromThisMachine), IDShared: f.IDShared, Line: line(f.Line, 0)})
-	}
-	return out
-}
-
-func (sh *shim) fetch(ctx context.Context, room, sha string, wait, confirmed int) (string, error) {
-	var r localapi.FetchResp
-	err := sh.call(ctx, func(agent string) error {
-		return sh.c.Call(ctx, "fetch", localapi.FetchReq{Agent: agent, Room: room, SHA384: sha, WaitMS: int64(wait) * 1000}, &r)
-	})
-	if err != nil {
-		return "", err
-	}
-
-	sh.markRead()
-	type holder struct {
-		Machine string `json:"machine"`
-		At      string `json:"at"`
-		Answer  string `json:"answer"`
-	}
-	type out struct {
-		Confirmed int      `json:"confirmed,omitempty"`
-		State     string   `json:"state"`
-		Path      string   `json:"path,omitempty"`
-		Name      string   `json:"name,omitempty"`
-		Message   string   `json:"message,omitempty"`
-		Size      int64    `json:"size"`
-		Have      int64    `json:"have,omitempty"`
-		From      string   `json:"from,omitempty"`
-		Reason    string   `json:"reason,omitempty"`
-		Holders   []holder `json:"holders,omitempty"`
-		Note      string   `json:"note,omitempty"`
-	}
-
-	o := out{Confirmed: confirmed, State: r.State, Path: r.Path, Name: line(r.Name, 0), Message: r.Message, Size: r.Size, Have: r.Have,
-		From: machineID(r.From, r.FromShared == nil || *r.FromShared), Reason: r.Reason}
-	for i, h := range r.Holders {
-		if i >= maxListed {
-			break
-		}
-		o.Holders = append(o.Holders, holder{machineID(h.Node, h.IDShared == nil || *h.IDShared), h.At, h.Answer})
-	}
-	if r.State == node.FetchHere {
-		o.Note = noteFetched
-	} else {
-		o.Note = r.Advice()
-	}
-	return jsonOut(o)
-}
-
-const maxPending = 8
-
-type pendingPage struct {
-	token   string
-	entries []localapi.SeenEntry
-}
-
-var seenToken = regexp.MustCompile(`^[0-9a-f]{10}$`)
-
-func (sh *shim) hold(page []localapi.SeenEntry) (string, int) {
-	sh.pendMu.Lock()
-	defer sh.pendMu.Unlock()
-	if sh.pending == nil {
-		sh.pending = make([]pendingPage, 0, maxPending)
-		var b [8]byte
-		_, _ = rand.Read(b[:])
-		sh.tokens = binary.BigEndian.Uint64(b[:])
-	}
-
-	sh.tokens++
-	tok := fmt.Sprintf("%0*x", localapi.ToolSeenLen, sh.tokens&(1<<(4*localapi.ToolSeenLen)-1))
-	var again int
-	if n := len(sh.pending); n > 0 {
-		last := sh.pending[n-1].entries
-		if slices.Equal(last, page) {
-			page, again = last, len(last)
-		} else {
-			again = sh.offeredBefore(page)
-		}
-	}
-	if len(sh.pending) == maxPending {
-		sh.pending = slices.Delete(sh.pending, 0, 1)
-	}
-	sh.pending = append(sh.pending, pendingPage{tok, page})
-	return tok, again
-}
-
-func (sh *shim) offeredBefore(page []localapi.SeenEntry) int {
-	if len(page) == 0 {
-		return 0
-	}
-	remaining := make(map[localapi.SeenEntry]int, len(page))
-	for _, e := range page {
-		remaining[e]++
-	}
-	n := 0
-	for _, p := range sh.pending {
-		for _, e := range p.entries {
-			if count := remaining[e]; count > 0 {
-				n += count
-				delete(remaining, e)
-				if len(remaining) == 0 {
-					return n
-				}
-			}
-		}
-	}
-	return n
-}
-
-func (sh *shim) confirm(ctx context.Context, tok string, next *localapi.InboxReq) (res localapi.SeenResp, known bool, err error) {
-	sh.pendMu.Lock()
-	i := slices.IndexFunc(sh.pending, func(p pendingPage) bool { return p.token == tok })
-	var page []localapi.SeenEntry
-	if i >= 0 {
-		page = sh.pending[i].entries
-	}
-	sh.pendMu.Unlock()
-	if i < 0 {
-		return res, false, nil
-	}
-	err = sh.call(ctx, func(agent string) error {
-		res = localapi.SeenResp{}
-		if next != nil {
-			next.Agent = agent
-		}
-		return sh.c.Call(ctx, "seen", localapi.SeenReq{Agent: agent, Entries: page, Next: next}, &res)
-	})
-	if err != nil {
-		slog.Warn("inbox receipt request failed", "code", localapi.RefusalOf(err).Code)
-		return localapi.SeenResp{}, true, err
-	}
-	sh.pendMu.Lock()
-
-	sh.pending = slices.DeleteFunc(sh.pending, func(p pendingPage) bool { return p.token == tok })
-	sh.pendMu.Unlock()
-	if res.Next == nil {
-		res.Confirmed = 0
-		for _, r := range res.Results {
-			if r.OK {
-				res.Confirmed++
-			}
-		}
-	}
-	return res, true, nil
 }
 
 func (sh *shim) hasEarlier(note string) bool {

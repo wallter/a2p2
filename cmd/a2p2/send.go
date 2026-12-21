@@ -14,7 +14,6 @@ import (
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
-	"github.com/wallter/a2p2/internal/store"
 )
 
 func send(c *cmd, args []string) error {
@@ -195,20 +194,8 @@ func bareName(to []string) bool {
 }
 
 func notRegisteredLine(ids []string) string {
-	if len(ids) == 0 {
-		return ""
-	}
-	who := strings.Join(ids[:min(len(ids), 3)], ", ")
-	if len(ids) > 3 {
-		who += fmt.Sprintf(" and %d more", len(ids)-3)
-	}
-	if len(ids) == 1 {
-		return "held for " + who + " until it first uses a2p2 on this machine (its whoami tool, or a2p2 inbox --as LABEL), then unread for it" + heldWindow
-	}
-	return "held for " + who + " until each first uses a2p2 on this machine (its whoami tool, or a2p2 inbox --as LABEL), then unread for each" + heldWindow
+	return localapi.HeldForText(ids, 3, "held for ", "first uses a2p2 on this machine (its whoami tool, or a2p2 inbox --as LABEL)", "")
 }
-
-var heldWindow = fmt.Sprintf(" (while among this machine's newest %d messages)", store.RegisterWindow)
 
 func printSendFiles(w io.Writer, r localapi.SendFilesResp) {
 	if r.State == node.RequestSent {

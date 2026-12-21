@@ -40,7 +40,7 @@ type burst struct {
 
 func (c *cmd) wakeLoop(o wakeOpts) error {
 	guard := &versionGuard{}
-	if o.watch {
+	if o.watch && !c.noSignals {
 		ctx, stop := signal.NotifyContext(c.ctx, syscall.SIGHUP)
 		defer stop()
 		c.ctx = ctx
@@ -129,9 +129,9 @@ func (c *cmd) noMail(o wakeOpts, label string) error {
 	}
 	var err error
 	if *c.json {
-		err = newJSONEncoder(os.Stdout).Encode(waitReport{})
+		err = newJSONEncoder(c.stdout()).Encode(waitReport{})
 	} else {
-		_, err = fmt.Printf("no new unread messages for %s (waited %d s)\n", display.EscapeDisplay(label), int(o.waitFor.Seconds()))
+		_, err = fmt.Fprintf(c.stdout(), "no new unread messages for %s (waited %d s)\n", display.EscapeDisplay(label), int(o.waitFor.Seconds()))
 	}
 	if err != nil {
 		return outErr(err)
@@ -148,9 +148,9 @@ func (c *cmd) alreadyRead(o wakeOpts, g *versionGuard, ride waitRide, me, label 
 	}
 	var err error
 	if *c.json {
-		err = newJSONEncoder(os.Stdout).Encode(waitReport{AlreadyRead: true})
+		err = newJSONEncoder(c.stdout()).Encode(waitReport{AlreadyRead: true})
 	} else {
-		_, err = fmt.Printf("mail arrived for %s and none of it is unread now (already read or reported)\n", display.EscapeDisplay(label))
+		_, err = fmt.Fprintf(c.stdout(), "mail arrived for %s and none of it is unread now (already read or reported)\n", display.EscapeDisplay(label))
 	}
 	return outErr(err)
 }
@@ -251,15 +251,15 @@ func (c *cmd) report(o wakeOpts, g *versionGuard, ride waitRide, me, label strin
 	case o.print:
 		return c.printUnread(o, g, ride, me, label)
 	case o.watch && *c.json:
-		return outErr(newJSONEncoder(os.Stdout).Encode(b.watchLine(age)))
+		return outErr(newJSONEncoder(c.stdout()).Encode(b.watchLine(age)))
 	case *c.json:
 		n := b.newest
-		return outErr(newJSONEncoder(os.Stdout).Encode(waitReport{Unread: b.unread, Oldest: age, Newest: &waitNewest{
+		return outErr(newJSONEncoder(c.stdout()).Encode(waitReport{Unread: b.unread, Oldest: age, Newest: &waitNewest{
 			ID: n.ID, From: display.EscapeDisplay(n.From), FromThisMachine: n.FromThisMachine,
 			Edited: n.Edited, ChangedBy: n.ChangedBy, FirstLine: waitLine(n.Text),
 		}}))
 	}
-	_, err := fmt.Fprintln(os.Stdout, wakeLine(label, b, age, now))
+	_, err := fmt.Fprintln(c.stdout(), wakeLine(label, b, age, now))
 	return outErr(err)
 }
 
@@ -324,7 +324,7 @@ func (c *cmd) printUnread(o wakeOpts, g *versionGuard, ride waitRide, me, label 
 		return err
 	}
 	if *c.json {
-		_, err = os.Stdout.Write(raw)
+		_, err = c.stdout().Write(raw)
 		return outErr(err)
 	}
 	as := actingAgent(me)
@@ -339,7 +339,7 @@ func (c *cmd) printUnread(o wakeOpts, g *versionGuard, ride waitRide, me, label 
 	if res.More > 0 {
 		fmt.Fprintf(buf, "(%d more unread: run a2p2 inbox again)\n", res.More)
 	}
-	if _, err = os.Stdout.Write(buf.Bytes()); err != nil {
+	if _, err = c.stdout().Write(buf.Bytes()); err != nil {
 		return outErr(err)
 	}
 	if hint := peekHint(res.Entries, me); hint != "" {

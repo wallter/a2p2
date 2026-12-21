@@ -52,9 +52,11 @@ func (s *Surface) resolveRoomIn(name string, rooms []store.LogRoom, shown map[st
 	return "", userErr("%q could name %d rooms here: use one of their ids: %s", name, len(ids), strings.Join(ids, ", "))
 }
 
+const minRoomTagPrefix = 8
+
 func taggedLabel(name string, r store.LogRoom) bool {
 	l, tag, ok := strings.Cut(strings.TrimPrefix(name, r.Label), "#")
-	return ok && l == "" && strings.HasPrefix(name, r.Label) && len(tag) >= 8 && strings.HasPrefix(strings.TrimPrefix(r.ID, "r_"), tag)
+	return ok && l == "" && strings.HasPrefix(name, r.Label) && len(tag) >= minRoomTagPrefix && strings.HasPrefix(strings.TrimPrefix(r.ID, "r_"), tag)
 }
 
 func (s *Surface) roomOf(ctx context.Context, id string) (string, error) {
@@ -187,8 +189,8 @@ func (s *Surface) member(room, node string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if len(node) < 8 {
-		return "", userErr("name the machine by its node id (at least its first 8 hex digits)")
+	if len(node) < MinMachinePrefix {
+		return "", userErr("name the machine by its node id (at least its first %d hex digits)", MinMachinePrefix)
 	}
 	var got []string
 	for _, m := range st.Members {

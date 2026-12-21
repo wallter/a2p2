@@ -27,7 +27,7 @@ func (m *mailboxTarget) set(value string) error {
 		return errors.New("give one local agent label or ID")
 	}
 	if qualified {
-		short := len(machine) == 8 && strings.Trim(machine, "0123456789abcdef") == ""
+		short := len(machine) == node.MinMachinePrefix && strings.Trim(machine, "0123456789abcdef") == ""
 		if !short && !core.ValidNode(machine) {
 			return errors.New("copy the exact agent ID from whoami")
 		}

@@ -146,7 +146,7 @@ func TestRemoteSendRefusesDisjointRoomsAmbiguousPrefixAcrossRoomsAndTooManyRecip
 
 	aliases := make([]string, core.MaxTo+5)
 	for i := range aliases {
-		aliases[i] = "bob@" + b.id[:minMachinePrefix+i]
+		aliases[i] = "bob@" + b.id[:MinMachinePrefix+i]
 	}
 	aliasSent, err := s.Send(ctx, SendInput{Agent: alice.ID, Text: "prefix aliases collapse", To: aliases})
 	if err != nil || aliasSent.Room != roomB || len(aliasSent.To) != 1 || aliasSent.To[0].Node != b.id {

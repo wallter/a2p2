@@ -84,6 +84,8 @@ type cmd struct {
 	person      *bool
 	home        string
 	cl          *localapi.Client
+	out         io.Writer
+	noSignals   bool
 	flags       flagSink
 	helpText    strings.Builder
 	help        bool
@@ -109,6 +111,13 @@ func flagLine(name, msg string) string {
 		msg = "unknown flag " + f
 	}
 	return msg + "; a2p2 " + name + " -h lists its flags"
+}
+
+func (c *cmd) stdout() io.Writer {
+	if c.out != nil {
+		return c.out
+	}
+	return os.Stdout
 }
 
 func (c *cmd) helpName() string {

@@ -5,17 +5,263 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
+
+type handlerTransport struct {
+	mu      sync.Mutex
+	h       http.Handler
+	down    bool
+	srvCtx  context.Context
+	srvStop context.CancelFunc
+	wg      sync.WaitGroup
+}
+
+func newHandlerTransport(h http.Handler) *handlerTransport {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &handlerTransport{h: h, srvCtx: ctx, srvStop: cancel}
+}
+
+func (tr *handlerTransport) stop() {
+	tr.mu.Lock()
+	if tr.down {
+		tr.mu.Unlock()
+		return
+	}
+	tr.down = true
+	stop := tr.srvStop
+	tr.mu.Unlock()
+	stop()
+	tr.wg.Wait()
+}
+
+func (tr *handlerTransport) start(h http.Handler) {
+	tr.mu.Lock()
+	defer tr.mu.Unlock()
+	if h != nil {
+		tr.h = h
+	}
+	if !tr.down {
+		return
+	}
+	tr.srvCtx, tr.srvStop = context.WithCancel(context.Background())
+	tr.down = false
+}
+
+func (tr *handlerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	tr.mu.Lock()
+	if tr.down {
+		tr.mu.Unlock()
+		return nil, &net.OpError{Op: "dial", Net: "unix", Err: syscall.ECONNREFUSED}
+	}
+	h := tr.h
+	srvCtx := tr.srvCtx
+	tr.wg.Add(1)
+	tr.mu.Unlock()
+	defer tr.wg.Done()
+
+	ctx, cancel := context.WithCancel(req.Context())
+	defer cancel()
+	stop := context.AfterFunc(srvCtx, cancel)
+	defer stop()
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req.WithContext(ctx))
+	if srvCtx.Err() != nil && req.Context().Err() == nil {
+		return nil, io.ErrUnexpectedEOF
+	}
+	if req.Context().Err() != nil {
+		return nil, req.Context().Err()
+	}
+	return rec.Result(), nil
+}
+
+type syncOut struct {
+	mu     sync.Mutex
+	broken bool
+	buf    strings.Builder
+	line   strings.Builder
+	stream chan string
+}
+
+func (w *syncOut) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.broken {
+		return 0, errors.New("broken pipe")
+	}
+	w.buf.Write(p)
+	if w.stream != nil {
+		w.line.Write(p)
+		for {
+			s := w.line.String()
+			i := strings.IndexByte(s, '\n')
+			if i < 0 {
+				break
+			}
+			w.stream <- s[:i+1]
+			w.line.Reset()
+			w.line.WriteString(s[i+1:])
+		}
+	}
+	return len(p), nil
+}
+
+func (w *syncOut) String() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.buf.String()
+}
+
+type syncDaemon struct {
+	s         *node.Surface
+	cl        *localapi.Client
+	tr        *handlerTransport
+	h         http.Handler
+	ctx       context.Context
+	stream    chan string
+	brokenOut bool
+	behind    atomic.Int64
+}
+
+func newSyncDaemon(t *testing.T, wrap func(http.Handler) http.Handler) *syncDaemon {
+	t.Helper()
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "a2p2.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	d := &syncDaemon{}
+	m := node.NewMachine(st, core.DeriveKey(append([]byte{5}, make([]byte, 31)...)), node.MachineOpts{
+		Now: func() time.Time { return time.Now().Add(-time.Duration(d.behind.Load())) },
+	})
+	rooms, err := node.OpenRooms(ctx, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := node.NewFiles(rooms, nil, node.FilesOpts{}).Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s, err := node.OpenSurface(ctx, m, rooms, node.SurfaceOpts{Name: "m"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateRoom(ctx, "team"); err != nil {
+		t.Fatal(err)
+	}
+	h := localapi.Handler(s, localapi.Info{Version: "t"})
+	if wrap != nil {
+		h = wrap(h)
+	}
+	tr := newHandlerTransport(h)
+	t.Cleanup(tr.stop)
+	d.s, d.h, d.tr, d.cl = s, h, tr, localapi.NewClientWithTransport(tr)
+	return d
+}
+
+func newSyncFlakyDaemon(t *testing.T) (*syncDaemon, *flakyDaemon) {
+	t.Helper()
+	f := &flakyDaemon{}
+	f.version.Store("t")
+	return newSyncDaemon(t, f.wrap), f
+}
+
+func (d *syncDaemon) stopLocalAPI() { d.tr.stop() }
+
+func (d *syncDaemon) startLocalAPI() { d.tr.start(d.h) }
+
+func (d *syncDaemon) registerBob(t *testing.T) store.Agent {
+	t.Helper()
+	a, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+func (d *syncDaemon) mailBob(t *testing.T, from, text string) string {
+	t.Helper()
+	a, err := d.s.Register(t.Context(), "test", from, "/w/"+from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := d.s.Send(t.Context(), node.SendInput{Agent: a.ID, Room: "local", Text: text, To: []string{"bob"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m.ID
+}
+
+func (d *syncDaemon) runWait(args ...string) (string, error) {
+	base := d.ctx
+	if base == nil {
+		base = context.Background()
+	}
+	c := newCmd(base, "wait")
+	c.fs.SetOutput(io.Discard)
+	c.cl = d.cl
+	c.noSignals = true
+	out := &syncOut{broken: d.brokenOut, stream: d.stream}
+	c.out = out
+	err := waitCmd(c, args)
+	return out.String(), err
+}
+
+func (d *syncDaemon) runBackgroundWait(args ...string) *waitRun {
+	r := &waitRun{done: make(chan struct{})}
+	go func() {
+		defer close(r.done)
+		r.out, r.err = d.runWait(args...)
+	}()
+	return r
+}
+
+func (d *syncDaemon) watching(t *testing.T, args ...string) (*waitRun, context.CancelFunc) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	d.ctx, d.stream = ctx, make(chan string, 64)
+	t.Cleanup(cancel)
+	return d.runBackgroundWait(append([]string{"--as", "bob", "--watch"}, args...)...), cancel
+}
+
+func (d *syncDaemon) untilListening(t *testing.T, label string) {
+	t.Helper()
+	for range 200 {
+		synctest.Wait()
+		if d.s.Listening(label) {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("%s never listened", label)
+}
+
+func (d *syncDaemon) nextLine(t *testing.T) string {
+	t.Helper()
+	select {
+	case l := <-d.stream:
+		return l
+	case <-time.After(10 * time.Second):
+		t.Fatal("no line was printed")
+	}
+	return ""
+}
 
 func (d *daemonForCLI) watching(t *testing.T, args ...string) (*waitRun, context.CancelFunc) {
 	t.Helper()
@@ -37,48 +283,54 @@ func (d *daemonForCLI) nextLine(t *testing.T) string {
 }
 
 func TestABurstOfMailWithinTheSettleWindowIsOneWake(t *testing.T) {
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "1", "--wait", "30")
-	d.untilListening(t, "bob")
-	start := time.Now()
-	for _, text := range []string{"one", "two", "three"} {
-		d.mailBob(t, "alice", text)
-		time.Sleep(300 * time.Millisecond)
-	}
-	r.finished(t)
-	if r.err != nil || strings.Count(r.out, "\n") != 1 || !strings.Contains(r.out, "3 unread for bob") || !strings.Contains(r.out, `"three"`) {
-		t.Fatalf("%q %v", r.out, r.err)
-	}
-	if time.Since(start) < 1500*time.Millisecond {
-		t.Fatalf("woke before a quiet second: %s", time.Since(start))
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d := newSyncDaemon(t, nil)
+		d.registerBob(t)
+		r := d.runBackgroundWait("--as", "bob", "--settle", "1", "--wait", "30")
+		d.untilListening(t, "bob")
+		start := time.Now()
+		for _, text := range []string{"one", "two", "three"} {
+			d.mailBob(t, "alice", text)
+			time.Sleep(300 * time.Millisecond)
+		}
+		r.finished(t)
+		if r.err != nil || strings.Count(r.out, "\n") != 1 || !strings.Contains(r.out, "3 unread for bob") || !strings.Contains(r.out, `"three"`) {
+			t.Fatalf("%q %v", r.out, r.err)
+		}
+		if time.Since(start) < 1500*time.Millisecond {
+			t.Fatalf("woke before a quiet second: %s", time.Since(start))
+		}
+	})
 }
 
 func TestSettleNeverWaitsPastTheDeadline(t *testing.T) {
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "60", "--wait", "2")
-	d.untilListening(t, "bob")
-	start := time.Now()
-	d.mailBob(t, "alice", "one")
-	r.finished(t)
-	if r.err != nil || !strings.Contains(r.out, "1 unread for bob") || time.Since(start) > 10*time.Second {
-		t.Fatalf("%q %v after %s", r.out, r.err, time.Since(start))
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d := newSyncDaemon(t, nil)
+		d.registerBob(t)
+		start := time.Now()
+		r := d.runBackgroundWait("--as", "bob", "--settle", "60", "--wait", "2")
+		d.untilListening(t, "bob")
+		d.mailBob(t, "alice", "one")
+		r.finished(t)
+		if r.err != nil || !strings.Contains(r.out, "1 unread for bob") || time.Since(start) > 2*time.Second {
+			t.Fatalf("%q %v after %s", r.out, r.err, time.Since(start))
+		}
+	})
 }
 
 func TestWaitNamesTheAgeOfTheOldestUnreadMessage(t *testing.T) {
 	for _, args := range [][]string{{}, {"--json"}} {
-		d := newDaemonForCLI(t)
-		registerBob(t, d)
-		d.mailBob(t, "alice", "first")
-		time.Sleep(1100 * time.Millisecond)
-		d.mailBob(t, "alice", "second")
-		out, _, err := d.run(t, false, "", "wait", append([]string{"--as", "bob", "--wait", "5"}, args...)...)
-		if err != nil || !strings.Contains(out, "under 1m") {
-			t.Fatalf("%v: %q %v", args, out, err)
-		}
+		synctest.Test(t, func(t *testing.T) {
+			d := newSyncDaemon(t, nil)
+			d.registerBob(t)
+			d.mailBob(t, "alice", "first")
+			time.Sleep(1100 * time.Millisecond)
+			d.mailBob(t, "alice", "second")
+			out, err := d.runWait(append([]string{"--as", "bob", "--wait", "5"}, args...)...)
+			if err != nil || !strings.Contains(out, "under 1m") {
+				t.Fatalf("%v: %q %v", args, out, err)
+			}
+		})
 	}
 }
 
@@ -91,6 +343,20 @@ func TestAgeTextNamesDaysAndHoursOrHoursAndMinutes(t *testing.T) {
 		if got := ageText(d); got != want {
 			t.Errorf("%s: %q, want %q", d, got, want)
 		}
+	}
+}
+
+func TestWakeLineIncludesUTCTimestampAndStaleNotice(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 21, 14, 5, 9, 0, time.UTC)
+	b := burst{
+		unread: 2,
+		newest: localapi.Entry{ID: strings.Repeat("ab", 32), From: "alice@1a2b3c4d", FromThisMachine: true, Text: "hi"},
+	}
+	got := wakeLine("bob", b, "5m", now)
+	want := `2 unread for bob at 14:05:09Z (newest abababababab from alice@1a2b3c4d [this machine]: "hi", oldest 5m); read them with your inbox tool or a2p2 inbox --as bob (if your inbox is empty, this notice is stale)`
+	if got != want {
+		t.Fatalf("wakeLine = %q, want %q", got, want)
 	}
 }
 
@@ -128,49 +394,53 @@ func TestPrintHonoursJSONAndTheFilters(t *testing.T) {
 }
 
 func TestWatchPrintsOneLinePerMessageAndKeepsRunningThroughQuietRounds(t *testing.T) {
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	r, cancel := d.watching(t, "--json", "--wait", "1")
-	d.untilListening(t, "bob")
-	time.Sleep(1500 * time.Millisecond)
-	id := d.mailBob(t, "alice", "first thing")
-	var line watchLine
-	if err := json.Unmarshal([]byte(d.nextLine(t)), &line); err != nil || line.Count != 1 || line.FirstLine != "first thing" || line.From == "" || line.Room == "" || line.ID != id[:12] || line.Oldest == "" {
-		t.Fatalf("%+v %v", line, err)
-	}
-	d.untilListening(t, "bob")
-	d.mailBob(t, "alice", "second thing")
-	if err := json.Unmarshal([]byte(d.nextLine(t)), &line); err != nil || line.FirstLine != "second thing" || line.Count != 1 {
-		t.Fatalf("%+v %v", line, err)
-	}
-	select {
-	case <-r.done:
-		t.Fatalf("the watch ended: %q %v", r.out, r.err)
-	default:
-	}
-	cancel()
-	r.finished(t)
-	if r.err != nil || strings.Count(r.out, "\n") != 2 {
-		t.Fatalf("%q %v", r.out, r.err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d := newSyncDaemon(t, nil)
+		d.registerBob(t)
+		r, cancel := d.watching(t, "--json", "--wait", "1")
+		d.untilListening(t, "bob")
+		time.Sleep(1500 * time.Millisecond)
+		id := d.mailBob(t, "alice", "first thing")
+		var line watchLine
+		if err := json.Unmarshal([]byte(d.nextLine(t)), &line); err != nil || line.Count != 1 || line.FirstLine != "first thing" || line.From == "" || line.Room == "" || line.ID != id[:12] || line.Oldest == "" {
+			t.Fatalf("%+v %v", line, err)
+		}
+		d.untilListening(t, "bob")
+		d.mailBob(t, "alice", "second thing")
+		if err := json.Unmarshal([]byte(d.nextLine(t)), &line); err != nil || line.FirstLine != "second thing" || line.Count != 1 {
+			t.Fatalf("%+v %v", line, err)
+		}
+		select {
+		case <-r.done:
+			t.Fatalf("the watch ended: %q %v", r.out, r.err)
+		default:
+		}
+		cancel()
+		r.finished(t)
+		if r.err != nil || strings.Count(r.out, "\n") != 2 {
+			t.Fatalf("%q %v", r.out, r.err)
+		}
+	})
 }
 
 func TestWatchWithASettleWindowPrintsOneLinePerBurst(t *testing.T) {
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	r, cancel := d.watching(t, "--settle", "1", "--wait", "30")
-	d.untilListening(t, "bob")
-	d.mailBob(t, "alice", "one")
-	time.Sleep(300 * time.Millisecond)
-	d.mailBob(t, "alice", "two")
-	if l := d.nextLine(t); !strings.Contains(l, "2 unread for bob") {
-		t.Fatalf("%q", l)
-	}
-	cancel()
-	r.finished(t)
-	if r.err != nil || strings.Count(r.out, "\n") != 1 {
-		t.Fatalf("%q %v", r.out, r.err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d := newSyncDaemon(t, nil)
+		d.registerBob(t)
+		r, cancel := d.watching(t, "--settle", "1", "--wait", "30")
+		d.untilListening(t, "bob")
+		d.mailBob(t, "alice", "one")
+		time.Sleep(300 * time.Millisecond)
+		d.mailBob(t, "alice", "two")
+		if l := d.nextLine(t); !strings.Contains(l, "2 unread for bob") {
+			t.Fatalf("%q", l)
+		}
+		cancel()
+		r.finished(t)
+		if r.err != nil || strings.Count(r.out, "\n") != 1 {
+			t.Fatalf("%q %v", r.out, r.err)
+		}
+	})
 }
 
 func TestMailWhoseFirstWordIsExcludedNeitherWakesNorGetsMarkedSeen(t *testing.T) {
@@ -228,242 +498,267 @@ func TestAWatchReconnectsAfterADaemonRestartAndKeepsPrintingLines(t *testing.T) 
 
 func TestAWatchSurvivesADaemonOutageLongerThanTheOldRetryBudgetAndResumesDelivering(t *testing.T) {
 	shortTurns(t, time.Second, 20*time.Millisecond, 300*time.Millisecond)
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	r, cancel := d.watching(t, "--wait", "60")
-	d.untilListening(t, "bob")
-	d.stopLocalAPI(t)
-	time.Sleep(1200 * time.Millisecond)
-	select {
-	case <-r.done:
-		t.Fatalf("the watch ended during the outage: exit %d: %v", exitStatus(r.err), r.err)
-	default:
-	}
-	d.startLocalAPI(t)
-	d.untilListening(t, "bob")
-	d.mailBob(t, "alice", "after the long outage")
-	if l := d.nextLine(t); !strings.Contains(l, "after the long outage") {
-		t.Fatalf("%q", l)
-	}
-	cancel()
-	r.finished(t)
-	if r.err != nil {
-		t.Fatal(r.err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d := newSyncDaemon(t, nil)
+		d.registerBob(t)
+		r, cancel := d.watching(t, "--wait", "60")
+		d.untilListening(t, "bob")
+		d.stopLocalAPI()
+		time.Sleep(1200 * time.Millisecond)
+		select {
+		case <-r.done:
+			t.Fatalf("the watch ended during the outage: exit %d: %v", exitStatus(r.err), r.err)
+		default:
+		}
+		d.startLocalAPI()
+		d.untilListening(t, "bob")
+		d.mailBob(t, "alice", "after the long outage")
+		if l := d.nextLine(t); !strings.Contains(l, "after the long outage") {
+			t.Fatalf("%q", l)
+		}
+		cancel()
+		r.finished(t)
+		if r.err != nil {
+			t.Fatal(r.err)
+		}
+	})
 }
 
 func TestAWaitExitsWithTheUpgradeCodeWhenTheDaemonComesBackAsAnotherVersion(t *testing.T) {
 	for _, watch := range []bool{false, true} {
 		shortTurns(t, time.Second, 20*time.Millisecond, 5*time.Second)
-		d := newDaemonForCLI(t)
-		registerBob(t, d)
-		args := []string{"--as", "bob", "--wait", "5"}
-		if watch {
-			args = append(args, "--watch")
-		}
-		r := d.runBackground(t, "wait", args...)
-		d.untilListening(t, "bob")
-		d.stopLocalAPI(t)
-		time.Sleep(200 * time.Millisecond)
-		d.h = localapi.Handler(d.s, localapi.Info{Version: "t-next"})
-		d.startLocalAPI(t)
-		r.finished(t)
-		if exitStatus(r.err) != exitDaemonUpgraded || !strings.Contains(r.err.Error(), "the daemon was upgraded; re-run with the new binary") {
-			t.Fatalf("watch=%v exit %d: %v", watch, exitStatus(r.err), r.err)
-		}
+		synctest.Test(t, func(t *testing.T) {
+			d := newSyncDaemon(t, nil)
+			d.registerBob(t)
+			args := []string{"--as", "bob", "--wait", "5"}
+			if watch {
+				args = append(args, "--watch")
+			}
+			r := d.runBackgroundWait(args...)
+			d.untilListening(t, "bob")
+			d.stopLocalAPI()
+			time.Sleep(200 * time.Millisecond)
+			d.h = localapi.Handler(d.s, localapi.Info{Version: "t-next"})
+			d.startLocalAPI()
+			r.finished(t)
+			if exitStatus(r.err) != exitDaemonUpgraded || !strings.Contains(r.err.Error(), "the daemon was upgraded; re-run with the new binary") {
+				t.Fatalf("watch=%v exit %d: %v", watch, exitStatus(r.err), r.err)
+			}
+		})
 	}
 }
 
 func TestAWaitThatMeetsTheSameDaemonVersionAfterARestartKeepsWaiting(t *testing.T) {
 	shortTurns(t, time.Second, 20*time.Millisecond, 5*time.Second)
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	r := d.runBackground(t, "wait", "--as", "bob", "--wait", "30")
-	d.untilListening(t, "bob")
-	d.stopLocalAPI(t)
-	time.Sleep(200 * time.Millisecond)
-	d.startLocalAPI(t)
-	d.untilListening(t, "bob")
-	d.mailBob(t, "alice", "still here")
-	r.finished(t)
-	if r.err != nil || !strings.Contains(r.out, "still here") {
-		t.Fatalf("%q %v", r.out, r.err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d := newSyncDaemon(t, nil)
+		d.registerBob(t)
+		r := d.runBackgroundWait("--as", "bob", "--wait", "30")
+		d.untilListening(t, "bob")
+		d.stopLocalAPI()
+		time.Sleep(200 * time.Millisecond)
+		d.startLocalAPI()
+		d.untilListening(t, "bob")
+		d.mailBob(t, "alice", "still here")
+		r.finished(t)
+		if r.err != nil || !strings.Contains(r.out, "still here") {
+			t.Fatalf("%q %v", r.out, r.err)
+		}
+	})
 }
 
 func TestAWatchStartedWhileTheDaemonIsDownWaitsForItAndDelivers(t *testing.T) {
 	shortTurns(t, time.Second, 20*time.Millisecond, 300*time.Millisecond)
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	d.stopLocalAPI(t)
-	r, cancel := d.watching(t, "--wait", "60")
-	time.Sleep(1200 * time.Millisecond)
-	d.startLocalAPI(t)
-	d.untilListening(t, "bob")
-	d.mailBob(t, "alice", "after the late start")
-	if l := d.nextLine(t); !strings.Contains(l, "after the late start") {
-		t.Fatalf("%q", l)
-	}
-	cancel()
-	r.finished(t)
-	if r.err != nil {
-		t.Fatal(r.err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d := newSyncDaemon(t, nil)
+		d.registerBob(t)
+		d.stopLocalAPI()
+		r, cancel := d.watching(t, "--wait", "60")
+		time.Sleep(1200 * time.Millisecond)
+		d.startLocalAPI()
+		d.untilListening(t, "bob")
+		d.mailBob(t, "alice", "after the late start")
+		if l := d.nextLine(t); !strings.Contains(l, "after the late start") {
+			t.Fatalf("%q", l)
+		}
+		cancel()
+		r.finished(t)
+		if r.err != nil {
+			t.Fatal(r.err)
+		}
+	})
 }
 
 func TestAWatchStillExitsWithTheUpgradeCodeWhenTheDaemonReturnsNewAfterALongOutage(t *testing.T) {
 	shortTurns(t, time.Second, 20*time.Millisecond, 300*time.Millisecond)
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	r, _ := d.watching(t, "--wait", "60")
-	d.untilListening(t, "bob")
-	d.stopLocalAPI(t)
-	time.Sleep(1200 * time.Millisecond)
-	d.h = localapi.Handler(d.s, localapi.Info{Version: "t-next"})
-	d.startLocalAPI(t)
-	r.finished(t)
-	if exitStatus(r.err) != exitDaemonUpgraded {
-		t.Fatalf("exit %d: %v", exitStatus(r.err), r.err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d := newSyncDaemon(t, nil)
+		d.registerBob(t)
+		r, _ := d.watching(t, "--wait", "60")
+		d.untilListening(t, "bob")
+		d.stopLocalAPI()
+		time.Sleep(1200 * time.Millisecond)
+		d.h = localapi.Handler(d.s, localapi.Info{Version: "t-next"})
+		d.startLocalAPI()
+		r.finished(t)
+		if exitStatus(r.err) != exitDaemonUpgraded {
+			t.Fatalf("exit %d: %v", exitStatus(r.err), r.err)
+		}
+	})
 }
 
 func TestAFailedWriteAfterSettlingLeavesTheBufferedMailForTheNextWait(t *testing.T) {
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	d.mailBob(t, "alice", "buffered one")
-	d.mailBob(t, "alice", "buffered two")
-	d.brokenOut = true
-	if _, _, err := d.run(t, false, "", "wait", "--as", "bob", "--settle", "1", "--wait", "10"); exitCode(err) != 1 {
-		t.Fatalf("failed write: want exit 1, got %v", err)
-	}
-	d.brokenOut = false
-	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5")
-	if err != nil || !strings.Contains(out, "2 unread for bob") {
-		t.Fatalf("%q %v", out, err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d := newSyncDaemon(t, nil)
+		d.registerBob(t)
+		d.mailBob(t, "alice", "buffered one")
+		d.mailBob(t, "alice", "buffered two")
+		d.brokenOut = true
+		if _, err := d.runWait("--as", "bob", "--settle", "1", "--wait", "10"); exitCode(err) != 1 {
+			t.Fatalf("failed write: want exit 1, got %v", err)
+		}
+		d.brokenOut = false
+		out, err := d.runWait("--as", "bob", "--wait", "5")
+		if err != nil || !strings.Contains(out, "2 unread for bob") {
+			t.Fatalf("%q %v", out, err)
+		}
+	})
 }
 
 func TestAWatchWithShortRoundsStillReconnectsAcrossTheRoundBoundary(t *testing.T) {
 	shortTurns(t, time.Second, 20*time.Millisecond, 10*time.Second)
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	r, cancel := d.watching(t, "--wait", "1")
-	d.untilListening(t, "bob")
-	d.stopLocalAPI(t)
-	time.Sleep(2500 * time.Millisecond)
-	d.startLocalAPI(t)
-	d.untilListening(t, "bob")
-	d.mailBob(t, "alice", "after a long outage")
-	if l := d.nextLine(t); !strings.Contains(l, "after a long outage") {
-		t.Fatalf("%q", l)
-	}
-	cancel()
-	r.finished(t)
-	if r.err != nil {
-		t.Fatal(r.err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d := newSyncDaemon(t, nil)
+		d.registerBob(t)
+		r, cancel := d.watching(t, "--wait", "1")
+		d.untilListening(t, "bob")
+		d.stopLocalAPI()
+		time.Sleep(2500 * time.Millisecond)
+		d.startLocalAPI()
+		d.untilListening(t, "bob")
+		d.mailBob(t, "alice", "after a long outage")
+		if l := d.nextLine(t); !strings.Contains(l, "after a long outage") {
+			t.Fatalf("%q", l)
+		}
+		cancel()
+		r.finished(t)
+		if r.err != nil {
+			t.Fatal(r.err)
+		}
+	})
 }
 
 func TestAnUpgradeAfterTheFirstSettleBatchExitsWithTheUpgradeCodeAndPrintsNothing(t *testing.T) {
 	shortTurns(t, time.Second, 20*time.Millisecond, 5*time.Second)
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "5", "--wait", "30")
-	d.untilListening(t, "bob")
-	d.mailBob(t, "alice", "first batch")
-	time.Sleep(700 * time.Millisecond)
-	d.stopLocalAPI(t)
-	time.Sleep(200 * time.Millisecond)
-	d.h = localapi.Handler(d.s, localapi.Info{Version: "t-next"})
-	d.startLocalAPI(t)
-	r.finished(t)
-	if exitStatus(r.err) != exitDaemonUpgraded || r.out != "" {
-		t.Fatalf("exit %d: %v, printed %q", exitStatus(r.err), r.err, r.out)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d := newSyncDaemon(t, nil)
+		d.registerBob(t)
+		r := d.runBackgroundWait("--as", "bob", "--settle", "5", "--wait", "30")
+		d.untilListening(t, "bob")
+		d.mailBob(t, "alice", "first batch")
+		time.Sleep(700 * time.Millisecond)
+		d.stopLocalAPI()
+		time.Sleep(200 * time.Millisecond)
+		d.h = localapi.Handler(d.s, localapi.Info{Version: "t-next"})
+		d.startLocalAPI()
+		r.finished(t)
+		if exitStatus(r.err) != exitDaemonUpgraded || r.out != "" {
+			t.Fatalf("exit %d: %v, printed %q", exitStatus(r.err), r.err, r.out)
+		}
+	})
 }
 
 func TestANotifyWaitExitsWithTheUpgradeCodeInsteadOfPrintingThePrompt(t *testing.T) {
 	shortTurns(t, time.Second, 20*time.Millisecond, 5*time.Second)
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	r := d.runBackground(t, "wait", "--as", "bob", "--notify", "--wait", "5")
-	d.untilListening(t, "bob")
-	d.stopLocalAPI(t)
-	time.Sleep(200 * time.Millisecond)
-	d.h = localapi.Handler(d.s, localapi.Info{Version: "t-next"})
-	d.startLocalAPI(t)
-	d.mailBob(t, "alice", "after the upgrade")
-	r.finished(t)
-	if exitStatus(r.err) != exitDaemonUpgraded || r.out != "" {
-		t.Fatalf("exit %d: %v, printed %q", exitStatus(r.err), r.err, r.out)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d := newSyncDaemon(t, nil)
+		d.registerBob(t)
+		r := d.runBackgroundWait("--as", "bob", "--notify", "--wait", "5")
+		d.untilListening(t, "bob")
+		d.stopLocalAPI()
+		time.Sleep(200 * time.Millisecond)
+		d.h = localapi.Handler(d.s, localapi.Info{Version: "t-next"})
+		d.startLocalAPI()
+		d.mailBob(t, "alice", "after the upgrade")
+		r.finished(t)
+		if exitStatus(r.err) != exitDaemonUpgraded || r.out != "" {
+			t.Fatalf("exit %d: %v, printed %q", exitStatus(r.err), r.err, r.out)
+		}
+	})
 }
 
 func TestASettledBurstNamesTheOldestAgeAndTheNewestMessageWhateverOrderItArrivedIn(t *testing.T) {
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "1", "--wait", "30", "--json")
-	d.untilListening(t, "bob")
-	d.mailBob(t, "alice", "fresh one")
-	time.Sleep(300 * time.Millisecond)
-	cliClockBehind.Store(int64(51 * time.Hour))
-	t.Cleanup(func() { cliClockBehind.Store(0) })
-	d.mailBob(t, "carol", "two days old")
-	cliClockBehind.Store(0)
-	r.finished(t)
-	var rep waitReport
-	if err := json.Unmarshal([]byte(r.out), &rep); err != nil || rep.Unread != 2 || rep.Oldest != "2d 3h" || rep.Newest == nil || rep.Newest.FirstLine != "fresh one" {
-		t.Fatalf("%q %v", r.out, err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d := newSyncDaemon(t, nil)
+		d.registerBob(t)
+		r := d.runBackgroundWait("--as", "bob", "--settle", "1", "--wait", "30", "--json")
+		d.untilListening(t, "bob")
+		d.mailBob(t, "alice", "fresh one")
+		time.Sleep(300 * time.Millisecond)
+		d.behind.Store(int64(51 * time.Hour))
+		d.mailBob(t, "carol", "two days old")
+		d.behind.Store(0)
+		r.finished(t)
+		var rep waitReport
+		if err := json.Unmarshal([]byte(r.out), &rep); err != nil || rep.Unread != 2 || rep.Oldest != "2d 3h" || rep.Newest == nil || rep.Newest.FirstLine != "fresh one" {
+			t.Fatalf("%q %v", r.out, err)
+		}
+	})
 }
 
 func TestAWatchSettleNeverWaitsPastTheRoundDeadline(t *testing.T) {
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	r, cancel := d.watching(t, "--settle", "60", "--wait", "2")
-	d.untilListening(t, "bob")
-	start := time.Now()
-	d.mailBob(t, "alice", "early")
-	if l := d.nextLine(t); !strings.Contains(l, "1 unread for bob") || time.Since(start) > 6*time.Second {
-		t.Fatalf("%q after %s", l, time.Since(start))
-	}
-	cancel()
-	r.finished(t)
+	synctest.Test(t, func(t *testing.T) {
+		d := newSyncDaemon(t, nil)
+		d.registerBob(t)
+		start := time.Now()
+		r, cancel := d.watching(t, "--settle", "60", "--wait", "2")
+		d.untilListening(t, "bob")
+		d.mailBob(t, "alice", "early")
+		if l := d.nextLine(t); !strings.Contains(l, "1 unread for bob") || time.Since(start) > 2*time.Second {
+			t.Fatalf("%q after %s", l, time.Since(start))
+		}
+		cancel()
+		r.finished(t)
+	})
 }
 
 func TestAWatchWhoseStdoutBreaksExitsOneAtOnceAndLeavesTheMailReportable(t *testing.T) {
 	shortTurns(t, time.Second, 20*time.Millisecond, 30*time.Second)
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	d.brokenOut = true
-	r, _ := d.watching(t, "--wait", "60")
-	d.untilListening(t, "bob")
-	start := time.Now()
-	d.mailBob(t, "alice", "never shown")
-	r.finished(t)
-	if exitStatus(r.err) != 1 || time.Since(start) > 5*time.Second {
-		t.Fatalf("exit %d after %s: %v", exitStatus(r.err), time.Since(start), r.err)
-	}
-	d.brokenOut = false
-	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5")
-	if err != nil || !strings.Contains(out, "never shown") {
-		t.Fatalf("%q %v", out, err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d := newSyncDaemon(t, nil)
+		d.registerBob(t)
+		d.brokenOut = true
+		r, _ := d.watching(t, "--wait", "60")
+		d.untilListening(t, "bob")
+		start := time.Now()
+		d.mailBob(t, "alice", "never shown")
+		r.finished(t)
+		if exitStatus(r.err) != 1 || time.Since(start) > 5*time.Second {
+			t.Fatalf("exit %d after %s: %v", exitStatus(r.err), time.Since(start), r.err)
+		}
+		d.brokenOut = false
+		d.ctx, d.stream = nil, nil
+		out, err := d.runWait("--as", "bob", "--wait", "5")
+		if err != nil || !strings.Contains(out, "never shown") {
+			t.Fatalf("%q %v", out, err)
+		}
+	})
 }
 
 type flakyDaemon struct {
-	onSnapshot  func(string, localapi.InboxReq)
-	versionDown atomic.Bool
-	version     atomic.Value
-	failPeeks   atomic.Bool
-	failPeekN   atomic.Int32
-	stallPeekAt atomic.Int32
-	peeks       atomic.Int32
-	failVersion atomic.Int32
-	stallFinal  atomic.Bool
-	stallProbes atomic.Int32
-	swapTo      atomic.Value
-	noSnapshot  atomic.Bool
+	onSnapshot   func(string, localapi.InboxReq)
+	versionDown  atomic.Bool
+	version      atomic.Value
+	failPeeks    atomic.Bool
+	failPeekN    atomic.Int32
+	stallPeekAt  atomic.Int32
+	peeks        atomic.Int32
+	failVersion  atomic.Int32
+	stallFinal   atomic.Bool
+	releaseFinal <-chan struct{}
+	stallProbes  atomic.Int32
+	swapTo       atomic.Value
+	noSnapshot   atomic.Bool
 }
 
 func (f *flakyDaemon) wrap(h http.Handler) http.Handler {
@@ -530,6 +825,10 @@ func (f *flakyDaemon) wrap(h http.Handler) http.Handler {
 			body, _ := io.ReadAll(r.Body)
 			var q localapi.InboxReq
 			if json.Unmarshal(body, &q) == nil && q.WaitMS == 0 {
+				if f.releaseFinal != nil {
+					<-f.releaseFinal
+					return
+				}
 				select {
 				case <-r.Context().Done():
 				case <-time.After(30 * time.Second):
@@ -549,83 +848,88 @@ func newFlakyDaemon(t *testing.T) (*daemonForCLI, *flakyDaemon) {
 }
 
 func TestMailConfirmedWhileSettlingMakesNoWake(t *testing.T) {
-	d := newDaemonForCLI(t)
-	bob, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "2", "--wait", "20")
-	d.untilListening(t, "bob")
-	d.mailBob(t, "alice", "read elsewhere")
-	time.Sleep(600 * time.Millisecond)
-	var page localapi.InboxResp
-	if err := d.cl.Call(t.Context(), "inbox", localapi.InboxReq{Agent: bob.ID}, &page); err != nil || len(page.Entries) != 1 {
-		t.Fatalf("%+v %v", page, err)
-	}
-	if err := d.cl.Call(t.Context(), "seen", localapi.SeenReq{Agent: bob.ID, Entries: page.SeenEntries()}, nil); err != nil {
-		t.Fatal(err)
-	}
-	r.finished(t)
-	if strings.Contains(r.out, "1 unread") || !strings.Contains(r.out, "none of it is unread") || r.err != nil {
-		t.Fatalf("a confirmed burst woke the wait or timed it out: %q %v", r.out, r.err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d := newSyncDaemon(t, nil)
+		bob := d.registerBob(t)
+		r := d.runBackgroundWait("--as", "bob", "--settle", "2", "--wait", "20")
+		d.untilListening(t, "bob")
+		d.mailBob(t, "alice", "read elsewhere")
+		time.Sleep(600 * time.Millisecond)
+		var page localapi.InboxResp
+		if err := d.cl.Call(t.Context(), "inbox", localapi.InboxReq{Agent: bob.ID}, &page); err != nil || len(page.Entries) != 1 {
+			t.Fatalf("%+v %v", page, err)
+		}
+		if err := d.cl.Call(t.Context(), "seen", localapi.SeenReq{Agent: bob.ID, Entries: page.SeenEntries()}, nil); err != nil {
+			t.Fatal(err)
+		}
+		r.finished(t)
+		if strings.Contains(r.out, "1 unread") || !strings.Contains(r.out, "none of it is unread") || r.err != nil {
+			t.Fatalf("a confirmed burst woke the wait or timed it out: %q %v", r.out, r.err)
+		}
+	})
 }
 
 func TestMailArrivingInTheLastMomentsOfTheRoundJoinsTheBurst(t *testing.T) {
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "60", "--wait", "2")
-	d.untilListening(t, "bob")
-	d.mailBob(t, "alice", "early")
-	time.Sleep(1700 * time.Millisecond)
-	d.mailBob(t, "alice", "late")
-	r.finished(t)
-	if r.err != nil || !strings.Contains(r.out, "2 unread for bob") {
-		t.Fatalf("%q %v", r.out, r.err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d := newSyncDaemon(t, nil)
+		d.registerBob(t)
+		r := d.runBackgroundWait("--as", "bob", "--settle", "60", "--wait", "2")
+		d.untilListening(t, "bob")
+		d.mailBob(t, "alice", "early")
+		time.Sleep(1700 * time.Millisecond)
+		d.mailBob(t, "alice", "late")
+		r.finished(t)
+		if r.err != nil || !strings.Contains(r.out, "2 unread for bob") {
+			t.Fatalf("%q %v", r.out, r.err)
+		}
+	})
 }
 
 func TestAnOutageOfOnlyTheSettlePeekDoesNotEndAWatch(t *testing.T) {
 	shortTurns(t, time.Second, 20*time.Millisecond, 300*time.Millisecond)
-	d, f := newFlakyDaemon(t)
-	registerBob(t, d)
-	f.failPeeks.Store(true)
-	r, cancel := d.watching(t, "--settle", "1", "--wait", "60")
-	d.untilListening(t, "bob")
-	d.mailBob(t, "alice", "one")
-	time.Sleep(1200 * time.Millisecond)
-	f.failPeeks.Store(false)
-	if l := d.nextLine(t); !strings.Contains(l, "one") {
-		t.Fatalf("%q", l)
-	}
-	cancel()
-	r.finished(t)
-	if r.err != nil {
-		t.Fatal(r.err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d, f := newSyncFlakyDaemon(t)
+		d.registerBob(t)
+		f.failPeeks.Store(true)
+		r, cancel := d.watching(t, "--settle", "1", "--wait", "60")
+		d.untilListening(t, "bob")
+		d.mailBob(t, "alice", "one")
+		time.Sleep(1200 * time.Millisecond)
+		f.failPeeks.Store(false)
+		if l := d.nextLine(t); !strings.Contains(l, "one") {
+			t.Fatalf("%q", l)
+		}
+		cancel()
+		r.finished(t)
+		if r.err != nil {
+			t.Fatal(r.err)
+		}
+	})
 }
 
 func TestAnOutageOfOnlyTheVersionProbeDoesNotEndAWatch(t *testing.T) {
 	shortTurns(t, time.Second, 20*time.Millisecond, 300*time.Millisecond)
-	d, f := newFlakyDaemon(t)
-	registerBob(t, d)
-	r, cancel := d.watching(t, "--wait", "60")
-	d.untilListening(t, "bob")
-	d.stopLocalAPI(t)
-	f.versionDown.Store(true)
-	d.startLocalAPI(t)
-	time.Sleep(1200 * time.Millisecond)
-	f.versionDown.Store(false)
-	d.untilListening(t, "bob")
-	d.mailBob(t, "alice", "after the probe came back")
-	if l := d.nextLine(t); !strings.Contains(l, "after the probe came back") {
-		t.Fatalf("%q", l)
-	}
-	cancel()
-	r.finished(t)
-	if r.err != nil {
-		t.Fatal(r.err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d, f := newSyncFlakyDaemon(t)
+		d.registerBob(t)
+		r, cancel := d.watching(t, "--wait", "60")
+		d.untilListening(t, "bob")
+		d.stopLocalAPI()
+		f.versionDown.Store(true)
+		d.startLocalAPI()
+		time.Sleep(1200 * time.Millisecond)
+		f.versionDown.Store(false)
+		d.untilListening(t, "bob")
+		d.mailBob(t, "alice", "after the probe came back")
+		if l := d.nextLine(t); !strings.Contains(l, "after the probe came back") {
+			t.Fatalf("%q", l)
+		}
+		cancel()
+		r.finished(t)
+		if r.err != nil {
+			t.Fatal(r.err)
+		}
+	})
 }
 
 func TestTheOutageBackoffGrowsFromTheRetryPauseAndStopsAtItsCap(t *testing.T) {
@@ -658,6 +962,9 @@ func TestTheDefaultWaitIsTheLongestAWaitCanBe(t *testing.T) {
 
 func TestAStalledFinalReadIsBoundedByTheRoundDeadline(t *testing.T) {
 	d, f := newFlakyDaemon(t)
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	f.releaseFinal = release
 	registerBob(t, d)
 	f.stallFinal.Store(true)
 	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "60", "--wait", "2")
@@ -688,72 +995,77 @@ func TestTheNotFirstFeatureIsAnnounced(t *testing.T) {
 }
 
 func TestEachNewMessageRestartsTheQuietWindow(t *testing.T) {
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "1", "--wait", "30")
-	d.untilListening(t, "bob")
-	for _, text := range []string{"one", "two", "three"} {
-		d.mailBob(t, "alice", text)
-		time.Sleep(700 * time.Millisecond)
-	}
-	r.finished(t)
-	if r.err != nil || !strings.Contains(r.out, "3 unread for bob") || strings.Count(r.out, "\n") != 1 {
-		t.Fatalf("%q %v", r.out, r.err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d := newSyncDaemon(t, nil)
+		d.registerBob(t)
+		r := d.runBackgroundWait("--as", "bob", "--settle", "1", "--wait", "30")
+		d.untilListening(t, "bob")
+		for _, text := range []string{"one", "two", "three"} {
+			d.mailBob(t, "alice", text)
+			time.Sleep(700 * time.Millisecond)
+		}
+		r.finished(t)
+		if r.err != nil || !strings.Contains(r.out, "3 unread for bob") || strings.Count(r.out, "\n") != 1 {
+			t.Fatalf("%q %v", r.out, r.err)
+		}
+	})
 }
 
 func TestAOneShotSettleRetriesOneFailedPeekAndPrintsTheWholeBurstOnce(t *testing.T) {
 	shortTurns(t, time.Second, 20*time.Millisecond, 5*time.Second)
-	d, f := newFlakyDaemon(t)
-	registerBob(t, d)
-	f.failPeekN.Store(1)
-	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "1", "--wait", "20")
-	d.untilListening(t, "bob")
-	d.mailBob(t, "alice", "one")
-	time.Sleep(400 * time.Millisecond)
-	d.mailBob(t, "alice", "two")
-	r.finished(t)
-	if r.err != nil || !strings.Contains(r.out, "2 unread for bob") || strings.Count(r.out, "\n") != 1 {
-		t.Fatalf("%q %v", r.out, r.err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d, f := newSyncFlakyDaemon(t)
+		d.registerBob(t)
+		f.failPeekN.Store(1)
+		r := d.runBackgroundWait("--as", "bob", "--settle", "1", "--wait", "20")
+		d.untilListening(t, "bob")
+		d.mailBob(t, "alice", "one")
+		time.Sleep(400 * time.Millisecond)
+		d.mailBob(t, "alice", "two")
+		r.finished(t)
+		if r.err != nil || !strings.Contains(r.out, "2 unread for bob") || strings.Count(r.out, "\n") != 1 {
+			t.Fatalf("%q %v", r.out, r.err)
+		}
+	})
 }
 
 func TestAStalledLastPeekDoesNotCostTheFinalRead(t *testing.T) {
-	d, f := newFlakyDaemon(t)
-	registerBob(t, d)
-	f.stallPeekAt.Store(3)
-	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "60", "--wait", "3")
-	d.untilListening(t, "bob")
-	start := time.Now()
-	d.mailBob(t, "alice", "one")
-	r.finished(t)
-	if r.err != nil || !strings.Contains(r.out, "1 unread for bob") || time.Since(start) > 5*time.Second {
-		t.Fatalf("after %s: %q %v", time.Since(start), r.out, r.err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d, f := newSyncFlakyDaemon(t)
+		d.registerBob(t)
+		f.stallPeekAt.Store(3)
+		r := d.runBackgroundWait("--as", "bob", "--settle", "60", "--wait", "3")
+		d.untilListening(t, "bob")
+		start := time.Now()
+		d.mailBob(t, "alice", "one")
+		r.finished(t)
+		if r.err != nil || !strings.Contains(r.out, "1 unread for bob") || time.Since(start) > 5*time.Second {
+			t.Fatalf("after %s: %q %v", time.Since(start), r.out, r.err)
+		}
+	})
 }
 
 func TestSettlingLeavesNoShownReceipt(t *testing.T) {
-	d := newDaemonForCLI(t)
-	bob, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
-	if err != nil {
-		t.Fatal(err)
-	}
-	d.mailBob(t, "alice", "never displayed")
-	if out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--settle", "1", "--wait", "10"); err != nil || !strings.Contains(out, "1 unread for bob") {
-		t.Fatalf("%q %v", out, err)
-	}
-	var page localapi.InboxResp
-	if err := d.cl.Call(t.Context(), "inbox_wait", localapi.InboxReq{Agent: bob.ID, Snapshot: true}, &page); err != nil || len(page.Entries) != 1 {
-		t.Fatalf("%+v %v", page, err)
-	}
-	var seen localapi.SeenResp
-	entries := []localapi.SeenEntry{{Key: page.Entries[0].Key, Version: page.Entries[0].Version}}
-	if err := d.cl.Call(t.Context(), "seen", localapi.SeenReq{Agent: bob.ID, Entries: entries}, &seen); err != nil {
-		t.Fatal(err)
-	}
-	if len(seen.Results) != 1 || seen.Results[0].OK || seen.Results[0].Reason != "not_shown" {
-		t.Fatalf("a message nobody displayed counts as shown: %+v", seen)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d := newSyncDaemon(t, nil)
+		bob := d.registerBob(t)
+		d.mailBob(t, "alice", "never displayed")
+		if out, err := d.runWait("--as", "bob", "--settle", "1", "--wait", "10"); err != nil || !strings.Contains(out, "1 unread for bob") {
+			t.Fatalf("%q %v", out, err)
+		}
+		var page localapi.InboxResp
+		if err := d.cl.Call(t.Context(), "inbox_wait", localapi.InboxReq{Agent: bob.ID, Snapshot: true}, &page); err != nil || len(page.Entries) != 1 {
+			t.Fatalf("%+v %v", page, err)
+		}
+		var seen localapi.SeenResp
+		entries := []localapi.SeenEntry{{Key: page.Entries[0].Key, Version: page.Entries[0].Version}}
+		if err := d.cl.Call(t.Context(), "seen", localapi.SeenReq{Agent: bob.ID, Entries: entries}, &seen); err != nil {
+			t.Fatal(err)
+		}
+		if len(seen.Results) != 1 || seen.Results[0].OK || seen.Results[0].Reason != "not_shown" {
+			t.Fatalf("a message nobody displayed counts as shown: %+v", seen)
+		}
+	})
 }
 
 func TestASnapshotReadRefusesWhatWouldMarkOrThread(t *testing.T) {
@@ -773,43 +1085,55 @@ func TestASnapshotReadRefusesWhatWouldMarkOrThread(t *testing.T) {
 }
 
 func TestAVersionProbeStalledThroughTheSettleCutoffPrintsAndCommitsNothing(t *testing.T) {
-	d, f := newFlakyDaemon(t)
-	registerBob(t, d)
-	f.stallProbes.Store(-1000000)
-	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "60", "--wait", "2")
-	d.untilListening(t, "bob")
-	d.mailBob(t, "alice", "one")
-	for i := 0; i < 200 && f.peeks.Load() < 1; i++ {
-		time.Sleep(10 * time.Millisecond)
-	}
-	f.stallProbes.Store(1000000)
-	r.finished(t)
-	if r.err == nil || r.out != "" {
-		t.Fatalf("out %q err %v", r.out, r.err)
-	}
-	f.stallProbes.Store(-1000000)
-	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5")
-	if err != nil || !strings.Contains(out, "1 unread for bob") {
-		t.Fatalf("the mail was lost: %q %v", out, err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d, f := newSyncFlakyDaemon(t)
+		d.registerBob(t)
+		f.stallProbes.Store(-1000000)
+		r := d.runBackgroundWait("--as", "bob", "--settle", "60", "--wait", "2")
+		d.untilListening(t, "bob")
+		d.mailBob(t, "alice", "one")
+		for i := 0; i < 200 && f.peeks.Load() < 1; i++ {
+			synctest.Wait()
+			if f.peeks.Load() >= 1 {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		f.stallProbes.Store(1000000)
+		r.finished(t)
+		if r.err == nil || r.out != "" {
+			t.Fatalf("out %q err %v", r.out, r.err)
+		}
+		f.stallProbes.Store(-1000000)
+		out, err := d.runWait("--as", "bob", "--wait", "5")
+		if err != nil || !strings.Contains(out, "1 unread for bob") {
+			t.Fatalf("the mail was lost: %q %v", out, err)
+		}
+	})
 }
 
 func TestAVersionProbeStalledThroughTheSettleCutoffThenAnotherBuildExitsSeven(t *testing.T) {
-	d, f := newFlakyDaemon(t)
-	registerBob(t, d)
-	f.stallProbes.Store(-1000000)
-	f.swapTo.Store("other")
-	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "60", "--wait", "2")
-	d.untilListening(t, "bob")
-	d.mailBob(t, "alice", "one")
-	for i := 0; i < 200 && f.peeks.Load() < 1; i++ {
-		time.Sleep(10 * time.Millisecond)
-	}
-	f.stallProbes.Store(1)
-	r.finished(t)
-	if exitStatus(r.err) != exitDaemonUpgraded || r.out != "" {
-		t.Fatalf("exit %d out %q err %v", exitStatus(r.err), r.out, r.err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d, f := newSyncFlakyDaemon(t)
+		d.registerBob(t)
+		f.stallProbes.Store(-1000000)
+		f.swapTo.Store("other")
+		r := d.runBackgroundWait("--as", "bob", "--settle", "60", "--wait", "2")
+		d.untilListening(t, "bob")
+		d.mailBob(t, "alice", "one")
+		for i := 0; i < 200 && f.peeks.Load() < 1; i++ {
+			synctest.Wait()
+			if f.peeks.Load() >= 1 {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		f.stallProbes.Store(1)
+		r.finished(t)
+		if exitStatus(r.err) != exitDaemonUpgraded || r.out != "" {
+			t.Fatalf("exit %d out %q err %v", exitStatus(r.err), r.out, r.err)
+		}
+	})
 }
 
 func TestSettleRefusesBeforeAnyPeekWhenTheDaemonLacksSnapshotReads(t *testing.T) {
@@ -834,18 +1158,20 @@ func TestQuietSettleOnADaemonWithoutSnapshotReadsRefusesBeforeAnyRead(t *testing
 }
 
 func TestAFinalReadAfterAStalledPeekEndsAtTheRoundDeadline(t *testing.T) {
-	d, f := newFlakyDaemon(t)
-	registerBob(t, d)
-	f.stallPeekAt.Store(2)
-	f.stallFinal.Store(true)
-	start := time.Now()
-	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "60", "--wait", "2")
-	d.untilListening(t, "bob")
-	d.mailBob(t, "alice", "one")
-	r.finished(t)
-	if took := time.Since(start); r.err == nil || took > 2300*time.Millisecond {
-		t.Fatalf("after %s: %q %v", took, r.out, r.err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d, f := newSyncFlakyDaemon(t)
+		d.registerBob(t)
+		f.stallPeekAt.Store(2)
+		f.stallFinal.Store(true)
+		start := time.Now()
+		r := d.runBackgroundWait("--as", "bob", "--settle", "60", "--wait", "2")
+		d.untilListening(t, "bob")
+		d.mailBob(t, "alice", "one")
+		r.finished(t)
+		if took := time.Since(start); r.err == nil || took > 2300*time.Millisecond {
+			t.Fatalf("after %s: %q %v", took, r.out, r.err)
+		}
+	})
 }
 
 func TestAStartupFailureThatIsNotAnOutageIsNotRetried(t *testing.T) {
@@ -868,6 +1194,44 @@ func TestSettleReportsMailReadDuringTheWindowInsteadOfTimingOut(t *testing.T) {
 		{[]string{"--json"}, `"already_read":true`},
 		{[]string{"--print", "--json"}, `"entries":[]`},
 	} {
+		synctest.Test(t, func(t *testing.T) {
+			peeked := make(chan struct{}, 1)
+			f := &flakyDaemon{onSnapshot: func(string, localapi.InboxReq) {
+				select {
+				case peeked <- struct{}{}:
+				default:
+				}
+			}}
+			f.version.Store("t")
+			d := newSyncDaemon(t, f.wrap)
+			bob := d.registerBob(t)
+			r := d.runBackgroundWait(append([]string{"--as", "bob", "--settle", "2", "--wait", "30"}, tc.args...)...)
+			d.untilListening(t, "bob")
+			start := time.Now()
+			d.mailBob(t, "alice", "read behind the wait")
+			select {
+			case <-peeked:
+			case <-time.After(10 * time.Second):
+				t.Fatal("the wait never began settling")
+			}
+			v, err := d.s.Inbox(t.Context(), bob.ID, "", node.InboxOpts{})
+			if err != nil || len(v.Entries) != 1 {
+				t.Fatalf("%+v %v", v, err)
+			}
+			e := v.Entries[0]
+			if _, err := d.s.Seen(t.Context(), bob.ID, []store.Read{{Key: e.Key, Version: e.Version, Msg: e.ID}}); err != nil {
+				t.Fatal(err)
+			}
+			r.finished(t)
+			if r.err != nil || !strings.Contains(r.out, tc.want) || time.Since(start) > 20*time.Second {
+				t.Fatalf("%v: %q %v after %s", tc.args, r.out, r.err, time.Since(start))
+			}
+		})
+	}
+}
+
+func TestAWatchedBurstConfirmedWhileSettlingIsSilentAndTheNextOneWakes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
 		peeked := make(chan struct{}, 1)
 		f := &flakyDaemon{onSnapshot: func(string, localapi.InboxReq) {
 			select {
@@ -876,19 +1240,15 @@ func TestSettleReportsMailReadDuringTheWindowInsteadOfTimingOut(t *testing.T) {
 			}
 		}}
 		f.version.Store("t")
-		d := newDaemonForCLIWith(t, f.wrap)
-		bob, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
-		if err != nil {
-			t.Fatal(err)
-		}
-		r := d.runBackground(t, "wait", append([]string{"--as", "bob", "--settle", "2", "--wait", "30"}, tc.args...)...)
+		d := newSyncDaemon(t, f.wrap)
+		bob := d.registerBob(t)
+		r, cancel := d.watching(t, "--settle", "1", "--wait", "30")
 		d.untilListening(t, "bob")
-		start := time.Now()
-		d.mailBob(t, "alice", "read behind the wait")
+		d.mailBob(t, "alice", "taken elsewhere")
 		select {
 		case <-peeked:
 		case <-time.After(10 * time.Second):
-			t.Fatal("the wait never began settling")
+			t.Fatal("the watch never began settling")
 		}
 		v, err := d.s.Inbox(t.Context(), bob.ID, "", node.InboxOpts{})
 		if err != nil || len(v.Entries) != 1 {
@@ -898,56 +1258,20 @@ func TestSettleReportsMailReadDuringTheWindowInsteadOfTimingOut(t *testing.T) {
 		if _, err := d.s.Seen(t.Context(), bob.ID, []store.Read{{Key: e.Key, Version: e.Version, Msg: e.ID}}); err != nil {
 			t.Fatal(err)
 		}
-		r.finished(t)
-		if r.err != nil || !strings.Contains(r.out, tc.want) || time.Since(start) > 20*time.Second {
-			t.Fatalf("%v: %q %v after %s", tc.args, r.out, r.err, time.Since(start))
-		}
-	}
-}
-
-func TestAWatchedBurstConfirmedWhileSettlingIsSilentAndTheNextOneWakes(t *testing.T) {
-	peeked := make(chan struct{}, 1)
-	f := &flakyDaemon{onSnapshot: func(string, localapi.InboxReq) {
 		select {
-		case peeked <- struct{}{}:
-		default:
+		case l := <-d.stream:
+			t.Fatalf("a confirmed burst woke the watch: %q", l)
+		case <-time.After(2500 * time.Millisecond):
 		}
-	}}
-	f.version.Store("t")
-	d := newDaemonForCLIWith(t, f.wrap)
-	bob, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
-	if err != nil {
-		t.Fatal(err)
-	}
-	r, cancel := d.watching(t, "--settle", "1", "--wait", "30")
-	d.untilListening(t, "bob")
-	d.mailBob(t, "alice", "taken elsewhere")
-	select {
-	case <-peeked:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the watch never began settling")
-	}
-	v, err := d.s.Inbox(t.Context(), bob.ID, "", node.InboxOpts{})
-	if err != nil || len(v.Entries) != 1 {
-		t.Fatalf("%+v %v", v, err)
-	}
-	e := v.Entries[0]
-	if _, err := d.s.Seen(t.Context(), bob.ID, []store.Read{{Key: e.Key, Version: e.Version, Msg: e.ID}}); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case l := <-d.stream:
-		t.Fatalf("a confirmed burst woke the watch: %q", l)
-	case <-time.After(2500 * time.Millisecond):
-	}
-	d.untilListening(t, "bob")
-	d.mailBob(t, "alice", "second")
-	if l := d.nextLine(t); !strings.Contains(l, "second") {
-		t.Fatalf("%q", l)
-	}
-	cancel()
-	r.finished(t)
-	if r.err != nil {
-		t.Fatal(r.err)
-	}
+		d.untilListening(t, "bob")
+		d.mailBob(t, "alice", "second")
+		if l := d.nextLine(t); !strings.Contains(l, "second") {
+			t.Fatalf("%q", l)
+		}
+		cancel()
+		r.finished(t)
+		if r.err != nil {
+			t.Fatal(r.err)
+		}
+	})
 }
