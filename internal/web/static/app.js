@@ -327,17 +327,21 @@ function renderRoomFiles() {
   const askLabel = el("label", "", "Ask me before agents on this computer send files here");
   askLabel.htmlFor = "files-ask";
   box.append(el("div", "row", ask, askLabel),
-    el("div", "sub", "A file that looks like a secret, such as a key, always asks first."));
+    el("div", "sub file-caution", "A file that looks like a secret, such as a key, always asks first."));
   if (filesNote) box.append(el("div", "sub", filesNote));
 }
 async function setRoomFiles(rid, mode, ask) {
+  const generation = S.gen;
+  let note;
   try {
     const v = await api("/api/room-files", ask === undefined ? { room: rid, mode } : { room: rid, ask });
-    filesNote = ask === undefined ? "Files setting is now " + v.mode + "."
+    note = ask === undefined ? "Files setting is now " + v.mode + "."
       : v.ask ? "Agents on this computer now ask you before they send files here." : "Agents on this computer now send files here without asking.";
-  } catch (e) { filesNote = "Could not change the files setting: " + e.message; }
+  } catch (e) { note = "Could not change the files setting: " + e.message; }
+  if (generation !== S.gen) return;
+  filesNote = note;
   S.sigs.files = "";
-  if (document.activeElement) document.activeElement.blur();
+  if ($("roomfiles").contains(document.activeElement)) document.activeElement.blur();
   await refresh(true);
 }
 
@@ -1252,8 +1256,9 @@ function renderHead() {
   jump.hidden = !unread;
   $("read-room").hidden = !unread;
   if (unread) {
-    jump.disabled = !S.unread.length;
-    $("read-room").disabled = readingRoom || !S.unread.length;
+    const available = S.unread.some(m => m.room === r.id);
+    jump.disabled = !available;
+    $("read-room").disabled = readingRoom || !available;
     jump.textContent = unread + " unread";
     jump.setAttribute("aria-label", jump.textContent + ". Show first unread");
   }
@@ -1499,6 +1504,9 @@ function switchTo(id) {
   $("for-me").setAttribute("aria-pressed", "false");
   $("no-for-me").hidden = true;
   $("read-room-status").textContent = "";
+  $("empty").hidden = true;
+  $("latest").hidden = true;
+  filesNote = "";
   if (readRoomAbort) { readRoomAbort.abort(); readRoomAbort = null; }
   readingRoom = false;
   S.gen++; S.olderGen++; S.room = id; S.shown = null; S.msgs = []; S.older = []; S.notes = []; S.more = true; S.done = false; S.reply = null; S.toSig = "";
@@ -1592,9 +1600,11 @@ async function refresh(force) {
     }
     if (!room()) switchTo((rooms().find((r) => r.id === S.st.local) || rooms()[0] || {}).id || null);
     const gen = S.gen, olderGen = S.olderGen, rid = S.room;
+    const updatesHadFocus = $("aside").contains(document.activeElement);
     renderPermissions();
     renderNeeds();
     renderForYou();
+    syncUpdates(updatesHadFocus);
     if (rid) {
       if (S.shown !== rid || d.history_version == null || S.historyVersion !== d.history_version) {
         const h = await loadHistory(rid);
@@ -1885,20 +1895,42 @@ $("text").addEventListener("keydown", (e) => {
 function initUpdates() {
   const toggle = $("toggle-updates"), aside = $("aside");
   const key = "a2p2.updatesCollapsed";
-  function setCollapsed(collapsed) {
+  let choice = null;
+  try { choice = localStorage.getItem(key); } catch {}
+  function sync(focusWasInside = false) {
+    const sc = $("stream");
+    const wasHidden = aside.hidden;
+    const wasAtBottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 40;
+    const empty = $("needs").hidden && $("foryou").hidden;
+    const collapsed = choice === "true" || (choice !== "false" && empty);
+    $("updates-empty").hidden = !empty;
+    const returnFocus = collapsed && (focusWasInside || aside.contains(document.activeElement));
     aside.hidden = collapsed;
     toggle.setAttribute("aria-expanded", String(!collapsed));
-    toggle.textContent = collapsed ? "Show updates" : "Hide updates";
+    const label = collapsed ? "Show updates" : "Hide updates";
+    if (toggle.textContent !== label) toggle.textContent = label;
+    if (returnFocus) toggle.focus();
+    if (wasAtBottom && wasHidden && !collapsed && !selectedMatch && !$("msgs").contains(document.activeElement)) {
+      sc.scrollTop = sc.scrollHeight;
+    }
+    if (wasHidden !== collapsed) trackScroll();
   }
-  try { setCollapsed(localStorage.getItem(key) === "true"); } catch (e) {  }
-  toggle.addEventListener("click", () => {
-    setCollapsed(!aside.hidden);
-    try { localStorage.setItem(key, String(aside.hidden)); } catch (e) {  }
+  function change(collapsed) {
+    choice = String(collapsed);
+    sync();
+    try { localStorage.setItem(key, choice); } catch {}
+  }
+  toggle.addEventListener("click", () => change(!aside.hidden));
+  $("close-updates").addEventListener("click", () => {
+    change(true);
+    toggle.focus();
   });
+  sync();
+  return sync;
 }
 
 initWorkspace();
-initUpdates();
+const syncUpdates = initUpdates();
 (async () => {
   if (code) {
     busy = true;

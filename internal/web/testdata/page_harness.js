@@ -329,9 +329,9 @@ win.window = win;
 process.on("uncaughtException", (e) => errors.push("uncaught: " + e.message));
 process.on("unhandledRejection", (e) => errors.push("unhandled: " + (e && e.message)));
 
-const preferences = new Map([["a2p2.updatesCollapsed", "true"]]);
-if (!base && roomId === "updates") win.localStorage = {
-  getItem: (k) => preferences.get(k),
+const preferences = new Map(roomId === "updates-default" ? [] : [["a2p2.updatesCollapsed", "true"]]);
+if (!base && (roomId === "updates" || roomId === "updates-default")) win.localStorage = {
+  getItem: (k) => preferences.has(k) ? preferences.get(k) : null,
   setItem: (k, v) => preferences.set(k, String(v)),
 };
 const ctx = vm.createContext(win);
@@ -1100,6 +1100,56 @@ async function mentionScenario() {
       const file = require("path").join(require("path").dirname(appPath), require("path").basename(src));
       vm.runInContext(fs.readFileSync(file, "utf8"), ctx, { filename: src });
     }
+    if (!base && roomId === "updates-default") {
+      const assert = require("node:assert/strict");
+      const toggle = $("toggle-updates");
+      const close = $("close-updates");
+      toggle.focus = () => { document.activeElement = toggle; };
+      const roomA = "1".repeat(64);
+      const baseStatus = { node: "a".repeat(64), local: roomA, human: "human@a", rooms: [{ id: roomA, label: "alpha" }], agents: [] };
+      let questions = [];
+      ctx.api = async (path) => {
+        if (path.startsWith("/api/state")) return { status: baseStatus, history_version: 1, questions };
+        if (path.startsWith("/api/history")) return { entries: [] };
+        return {};
+      };
+      const sc = $("stream");
+      sc.scrollHeight = 1000;
+      sc.clientHeight = 500;
+      sc.scrollTop = 500;
+      Object.defineProperty($("aside"), "hidden", {
+        configurable: true,
+        get() { return this._hidden ?? false; },
+        set(v) {
+          this._hidden = Boolean(v);
+          if (!this._hidden) sc.clientHeight = 300;
+        },
+      });
+      $("aside").hidden = true;
+      await ctx.refresh(true);
+      assert.equal($("aside").hidden, true);
+      assert.equal(toggle.getAttribute("aria-expanded"), "false");
+      questions = [{ id: "q1", from: "alice@a", room: roomA, text: "Need input?", at: "2026-12-21T00:00:00Z" }];
+      await ctx.refresh(true);
+      assert.equal($("aside").hidden, false);
+      assert.equal(toggle.getAttribute("aria-expanded"), "true");
+      assert.equal(sc.scrollTop, 1000);
+      document.activeElement = $("foryou");
+      questions = [];
+      await ctx.refresh(true);
+      assert.equal($("aside").hidden, true);
+      assert.equal(document.activeElement, toggle);
+      questions = [{ id: "q2", from: "alice@a", room: roomA, text: "Check again?", at: "2026-12-21T00:01:00Z" }];
+      await ctx.refresh(true);
+      assert.equal($("aside").hidden, false);
+      document.activeElement = $("text");
+      close.dispatch("click");
+      assert.equal($("aside").hidden, true);
+      assert.equal(document.activeElement, toggle);
+      assert.deepEqual(errors, []);
+      process.stdout.write("ok", () => process.exit(0));
+      return;
+    }
     if (!base && roomId === "updates") {
       const assert = require("node:assert/strict");
       const toggle = $("toggle-updates");
@@ -1114,9 +1164,45 @@ async function mentionScenario() {
       toggle.dispatch("click");
       check(false);
       assert.equal(preferences.get("a2p2.updatesCollapsed"), "false");
+      const close = $("close-updates");
+      assert.equal(close.getAttribute("aria-controls"), "aside");
+      assert.equal($("updates-empty").hidden, false);
+      document.activeElement = close;
+      toggle.focus = () => { document.activeElement = toggle; };
+      close.dispatch("click");
+      check(true);
+      assert.equal(document.activeElement, toggle);
+      assert.equal(preferences.get("a2p2.updatesCollapsed"), "true");
       delete ctx.localStorage;
       toggle.dispatch("click");
+      check(false);
+      $("needs").hidden = false;
+      inPage("syncUpdates()");
+      assert.equal($("updates-empty").hidden, true);
+      toggle.dispatch("click");
       check(true);
+      const roomA = "1".repeat(64), roomB = "2".repeat(64);
+      inPage(`S.st = { node: "a".repeat(64), local: "${roomA}", rooms: [
+        { id: "${roomA}", label: "alpha", files: { mode: "carry", ask: false, held: 0, budget: 1024 } },
+        { id: "${roomB}", label: "beta", files: { mode: "off", ask: true, held: 0, budget: 1024 } }
+      ] }; S.room = "${roomA}"; S.shown = "${roomA}"; renderRoomFiles();`);
+      let resolveRoomFiles;
+      const roomFilesDone = new Promise(resolve => { resolveRoomFiles = resolve; });
+      ctx.refresh = async () => {};
+      ctx.api = (path) => {
+        if (path === "/api/room-files") return roomFilesDone;
+        return Promise.resolve({});
+      };
+      inPage(`filesNote = "Files setting is now carry."; renderRoomFiles();`);
+      assert.match($("roomfiles").textContent, /Files setting is now carry/);
+      const pendingFiles = inPage(`setRoomFiles("${roomA}", "keep")`);
+      ctx.switchTo(roomB);
+      inPage("renderRoomFiles()");
+      assert.doesNotMatch($("roomfiles").textContent, /Files setting is now/);
+      resolveRoomFiles({ mode: "keep", ask: false });
+      await pendingFiles;
+      inPage("renderRoomFiles()");
+      assert.doesNotMatch($("roomfiles").textContent, /Files setting is now/);
       assert.deepEqual(errors, []);
       process.stdout.write("ok", () => process.exit(0));
       return;

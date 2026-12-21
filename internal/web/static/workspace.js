@@ -238,6 +238,7 @@ function trackScroll() {
 }
 function showNav(open) {
   $("app").classList.toggle("nav-open", open);
+  $("open-nav").setAttribute("aria-expanded", String(open));
   if (open) $("close-nav").focus();
 }
 function filterAgents() {
@@ -265,11 +266,11 @@ function selectPanel(id) {
     tab.setAttribute("aria-pressed", String(active));
     $(tab.getAttribute("aria-controls")).hidden = !active;
   }
-  $("info").scrollTop = 0;
+  $("node").scrollTop = 0;
 }
 function initWorkspace() {
   for (const [id, name] of Object.entries({
-    "open-nav":"menu", "close-nav":"close", "close-info":"close", find:"find", "close-find":"close",
+    "open-nav":"menu", "close-nav":"close", "close-updates":"close", "close-info":"close", find:"find", "close-find":"close",
     "room-tab":"hash", "machines-tab":"machine", "agents-tab":"agents",
     prev:"up", next:"down", details:"details", machine:"sliders", latest:"down",
   })) $(id).append(icon(name));

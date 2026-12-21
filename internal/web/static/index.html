@@ -57,7 +57,12 @@
     </button>
   </aside>
   <main>
-    <div id="aside">
+    <div id="aside" role="region" aria-labelledby="updates-title">
+      <header class="updates-head">
+        <h2 id="updates-title">Updates</h2>
+        <button id="close-updates" type="button" class="icon" aria-controls="aside" aria-label="Collapse updates" title="Collapse updates"></button>
+      </header>
+      <p id="updates-empty" class="sub" hidden>No pending updates.</p>
       <section id="needs" aria-labelledby="needs-title" hidden>
         <h2 id="needs-title">Needs you</h2>
         <div id="outcome" class="sub" role="status"></div>
@@ -85,7 +90,7 @@
     </section>
     <section id="conversation" aria-labelledby="roomhead">
       <header class="bar">
-        <button id="open-nav" class="icon narrow" aria-label="Rooms and agents" aria-controls="side"></button>
+        <button id="open-nav" aria-expanded="false" class="icon narrow" aria-label="Rooms and agents" aria-controls="side"></button>
         <div class="room-title">
           <span id="room-icon" aria-hidden="true"></span>
           <h2 id="roomhead" tabindex="-1"></h2>
@@ -95,7 +100,7 @@
         <button id="unread" title="Show first unread" hidden></button>
         <button id="read-room" title="Mark every unread message in this room read" hidden>Mark room read</button>
         <button id="focus-mode" aria-pressed="false" aria-controls="side" title="Hide the room list">Focus</button>
-        <button id="toggle-updates" type="button" aria-expanded="true" aria-controls="aside">Hide updates</button>
+        <button id="toggle-updates" title="Toggle the updates panel" type="button" aria-expanded="true" aria-controls="aside">Hide updates</button>
         <button id="find" class="icon" aria-label="Find in loaded messages" title="Find in loaded messages (/)" aria-controls="search" aria-expanded="false"></button>
         <button id="theme" class="icon" aria-label="Change theme"></button>
         <button id="details" aria-label="Room and machine details" aria-haspopup="dialog" title="Room and machine details"><span>Details</span></button>
@@ -108,12 +113,12 @@
         <button id="close-find" class="icon" title="Close search" aria-label="Close search"></button>
       </div>
       <div id="roomnote" class="notice" role="status" hidden></div>
-      <div id="read-room-status" role="status"></div>
+      <div id="read-room-status" role="status" aria-atomic="true"></div>
       <button id="skip-history" type="button">Skip to message editor</button>
       <span id="action-help" hidden>Use Left and Right Arrow to choose an action. Tab moves on.</span>
       <div id="stream" role="region" aria-label="Room history" tabindex="0">
         <button id="older" type="button" hidden>Load older messages</button>
-        <div id="empty" hidden>
+        <div id="empty" role="status" hidden>
           <img src="/mark.svg" width="56" height="56" alt="">
           <h3>No messages in this room yet</h3>
           <p>Write the first message below.</p>

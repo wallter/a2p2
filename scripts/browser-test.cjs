@@ -259,19 +259,30 @@ async function updates(browser, width, height, axis) {
     // enabled only after the previous room's confirmation finishes.
     host.cli("room", "create", "other");
     host.cli("send", "--as", "reviewer", "--room", "other", "Other update");
+    const nav = page.getByRole("button", { name: "Rooms and agents" });
+    if (await nav.isVisible()) await nav.click();
+    const otherBtn = page.getByRole("navigation").getByRole("button", { name: /other.*1 unread/i });
+    await otherBtn.waitFor();
+    const closeNav = page.locator("#close-nav");
+    if (await closeNav.isVisible()) await closeNav.click();
     const seen = await holdNext(page, "**/api/seen");
+    let seenSettled;
     try {
       await page.locator("#read-room").click();
-      await seen.pending;
-      const nav = page.getByRole("button", { name: "Rooms and agents" });
+      const seenReq = await seen.pending;
+      seenSettled = Promise.race([
+        page.waitForEvent("requestfailed", req => req === seenReq),
+        page.waitForEvent("requestfinished", req => req === seenReq),
+      ]);
       if (await nav.isVisible()) await nav.click();
-      await page.getByRole("navigation").getByRole("button", { name: /other.*1 unread/i }).click();
+      await otherBtn.click();
       await page.locator("#roomhead").filter({ hasText: "other" }).waitFor();
-      await page.locator("#read-room:disabled").waitFor();
+      await page.locator("#read-room:enabled").waitFor();
     } finally {
       seen.release();
     }
-    await page.locator("#read-room:enabled").waitFor();
+    if (seenSettled) await seenSettled;
+    await page.waitForResponse(res => res.url().includes("/api/state") && res.status() === 200);
     assert.equal(await page.locator("#read-room-status").textContent(), "");
   } finally {
     await page.close();

@@ -492,12 +492,17 @@ Unrelated updates preserve the focused approval button. If the terms
 change, the page replaces the card. Both buttons stay disabled until a
 poll started after the decision response shows the request is still open.
 
-The conversation toolbar's "Hide updates" collapses both lists in the
-Updates panel (`#aside`), "Needs you" and "For you". The conversation
+The toolbar’s "Hide updates" and the panel’s close button collapse both
+lists in the Updates panel (`#aside`), "Needs you" and "For you". The conversation
 gains width on desktop and height on narrow screens. The page saves this
 choice in `localStorage` under `a2p2.updatesCollapsed` for the same origin.
-After a reload, even pending items stay hidden until the reader presses
-"Show updates". The toggle stays available when both lists are empty.
+A collapsed panel stays hidden across reloads until the reader presses
+"Show updates". Closing from the panel returns focus to the toolbar toggle.
+With no saved choice, the panel opens when work arrives and closes when
+both lists are empty. Choosing "Show updates" keeps the panel open with
+an empty message until work arrives. If storage is unavailable, the
+choice lasts for this page only. Room changes clear file setting notices
+and discard delayed notices for the previous room.
 
 The page's "Needs you" section lists requests, alerts and, under "Questions", the messages that ask this machine's person:
 addressed to them (or room-wide with choices) and either carrying choices
@@ -516,7 +521,7 @@ arrives afterwards. The "Needs you" count leaves the replies
 out, and the unread badge leaves out both lists. A note under "Questions" says each
 stays until the person replies or marks it handled, and marking approves
 nothing. On narrow screens the question and request panel scrolls
-independently and takes at most 48% of the main view so the room
+independently and takes at most 40% of the main view so the room
 composer stays reachable. With two or more questions, a
 button beside the heading, "Mark all handled without replying", does for each
 what its own "Mark handled without replying" does (a confirmed seen, then
