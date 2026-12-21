@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/node"
 )
 
 var uiReadTimeout = 30 * time.Second
@@ -36,6 +37,23 @@ func advertised(cfg Config, ln net.Listener, ipv4Only bool) (addrs, dropped []st
 		return nil, nil
 	}
 	tcp := ln.Addr().(*net.TCPAddr)
+	if len(cfg.Advertise) > 0 || tcp.IP.IsLoopback() || !tcp.IP.IsUnspecified() {
+		return advertisedFromAddr(cfg, tcp, ipv4Only, nil, nil)
+	}
+	return advertisedFromAddr(cfg, tcp, ipv4Only, localAddrs(), defaultSourceAddrs())
+}
+
+func advertisedFrom(cfg Config, ln net.Listener, ipv4Only bool, ifs []ifAddr, defaults []netip.Addr) (addrs, dropped []string) {
+	if ln == nil {
+		return nil, nil
+	}
+	return advertisedFromAddr(cfg, ln.Addr().(*net.TCPAddr), ipv4Only, ifs, defaults)
+}
+
+func advertisedFromAddr(cfg Config, tcp *net.TCPAddr, ipv4Only bool, ifs []ifAddr, defaults []netip.Addr) (addrs, dropped []string) {
+	if tcp == nil {
+		return nil, nil
+	}
 	if len(cfg.Advertise) > 0 {
 		ip, _ := netip.AddrFromSlice(tcp.IP)
 		ip = ip.Unmap()
@@ -54,15 +72,16 @@ func advertised(cfg Config, ln net.Listener, ipv4Only bool) (addrs, dropped []st
 				addrs = append(addrs, a)
 			}
 		}
-		return addrs, dropped
+	} else if tcp.IP.IsLoopback() || !tcp.IP.IsUnspecified() {
+		addrs = []string{net.JoinHostPort(tcp.IP.String(), fmt.Sprint(tcp.Port))}
+	} else {
+		addrs = advertisableWith(ifs, tcp.Port, ipv4Only, defaults)
 	}
-	port := fmt.Sprint(tcp.Port)
-	if tcp.IP.IsLoopback() {
-		return []string{net.JoinHostPort(tcp.IP.String(), port)}, nil
+	if len(addrs) > node.MaxAddrs {
+		for _, a := range addrs[node.MaxAddrs:] {
+			dropped = append(dropped, a+" (past the 8-address limit)")
+		}
+		addrs = addrs[:node.MaxAddrs]
 	}
-	if !tcp.IP.IsUnspecified() {
-		return []string{net.JoinHostPort(tcp.IP.String(), port)}, nil
-	}
-
-	return advertisable(localAddrs(), tcp.Port, ipv4Only), nil
+	return addrs, dropped
 }

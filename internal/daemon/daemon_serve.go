@@ -66,9 +66,6 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	if len(dropped) > 0 {
 		slog.Warn("not advertised", "addrs", strings.Join(dropped, "; "))
 	}
-	if len(addrs) > node.MaxAddrs {
-		addrs = addrs[:node.MaxAddrs]
-	}
 
 	book, err := node.LoadAddrBook(parent, st)
 	if err != nil {

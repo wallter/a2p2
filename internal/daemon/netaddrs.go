@@ -14,35 +14,126 @@ type ifAddr struct {
 	IP    netip.Addr
 	Iface string
 
+	PointToPoint        bool
 	Temporary, Unusable bool
 }
 
 var ula = netip.MustParsePrefix("fc00::/7")
 
+var bridgePrefixes = []string{"docker", "br-", "virbr", "cni", "podman", "veth", "bridge", "vmnet"}
+
+func isBridgeIface(name string) bool {
+	low := strings.ToLower(name)
+	for _, p := range bridgePrefixes {
+		if strings.HasPrefix(low, p) {
+			return true
+		}
+	}
+	return false
+}
+
+func defaultSourceAddrs() []netip.Addr {
+	var out []netip.Addr
+	for _, dst := range []netip.AddrPort{
+		netip.MustParseAddrPort("192.0.2.1:9"),
+		netip.MustParseAddrPort("[2001:db8::1]:9"),
+	} {
+		c, err := net.DialUDP("udp", nil, net.UDPAddrFromAddrPort(dst))
+		if err != nil {
+			continue
+		}
+		if la, ok := c.LocalAddr().(*net.UDPAddr); ok {
+			if ip, ok := netip.AddrFromSlice(la.IP); ok {
+				ip = ip.Unmap()
+				if ip.IsValid() && !ip.IsUnspecified() && !ip.IsLoopback() {
+					out = append(out, ip)
+				}
+			}
+		}
+		c.Close()
+	}
+	return out
+}
+
+func addrRank(a ifAddr, ip netip.Addr, defaults []netip.Addr) int {
+	switch {
+	case slices.Contains(defaults, ip):
+		return 0
+	case a.PointToPoint:
+		return 1
+	case isBridgeIface(a.Iface):
+		return 3
+	default:
+		return 2
+	}
+}
+
 func chooseAdvertised(addrs []ifAddr, port int) []string {
+	return chooseAdvertisedWith(addrs, port, nil)
+}
+
+func chooseAdvertisedWith(addrs []ifAddr, port int, defaults []netip.Addr) []string {
 	stable := map[string]bool{}
 	for _, a := range addrs {
 		if a.IP.Is6() && !a.IP.Is4In6() && a.IP.IsGlobalUnicast() && !a.Temporary && !a.Unusable {
 			stable[a.Iface] = true
 		}
 	}
-	var v4, v6, local []string
+	type rankBucket struct {
+		v4, v6Global, v6Local []string
+	}
+	var buckets [4]rankBucket
+	seen := map[string]bool{}
 	p := strconv.Itoa(port)
 	for _, a := range addrs {
 		ip := a.IP.Unmap()
+		var hp string
+		var family int // 0=v4, 1=v6Global, 2=v6Local
 		switch {
 		case !ip.IsValid(), ip.IsLoopback(), ip.IsUnspecified(), ip.IsLinkLocalUnicast(), ip.IsMulticast(), a.Unusable:
+			continue
 		case ip.Is4():
-			v4 = append(v4, net.JoinHostPort(ip.String(), p))
+			hp = net.JoinHostPort(ip.String(), p)
 		case !ip.IsGlobalUnicast(), ip.Zone() != "":
+			continue
 		case a.Temporary && stable[a.Iface]:
+			continue
 		case ula.Contains(ip):
-			local = append(local, net.JoinHostPort(ip.String(), p))
+			hp = net.JoinHostPort(ip.String(), p)
+			family = 2
 		default:
-			v6 = append(v6, net.JoinHostPort(ip.String(), p))
+			hp = net.JoinHostPort(ip.String(), p)
+			family = 1
+		}
+		if seen[hp] {
+			continue
+		}
+		seen[hp] = true
+		r := addrRank(a, ip, defaults)
+		switch family {
+		case 0:
+			buckets[r].v4 = append(buckets[r].v4, hp)
+		case 1:
+			buckets[r].v6Global = append(buckets[r].v6Global, hp)
+		case 2:
+			buckets[r].v6Local = append(buckets[r].v6Local, hp)
 		}
 	}
-	return append(append(v4, v6...), local...)
+	var out []string
+	for i := range buckets {
+		v4 := buckets[i].v4
+		v6 := append(buckets[i].v6Global, buckets[i].v6Local...)
+		n := max(len(v4), len(v6))
+		for j := range n {
+			if j < len(v4) {
+				out = append(out, v4[j])
+			}
+			if j < len(v6) {
+				out = append(out, v6[j])
+			}
+		}
+	}
+	return out
 }
 
 func localAddrs() []ifAddr {
@@ -70,7 +161,7 @@ func localAddrs() []ifAddr {
 				continue
 			}
 			ip = ip.Unmap()
-			x := ifAddr{IP: ip, Iface: ifc.Name}
+			x := ifAddr{IP: ip, Iface: ifc.Name, PointToPoint: ifc.Flags&net.FlagPointToPoint != 0}
 			if ip.Is6() {
 				f := flags(ifc.Name, ip)
 				x.Temporary, x.Unusable = f.temporary, f.unusable
@@ -117,7 +208,11 @@ func FamiliesText(listen string) string {
 }
 
 func advertisable(addrs []ifAddr, port int, ipv4Only bool) []string {
-	out := chooseAdvertised(addrs, port)
+	return advertisableWith(addrs, port, ipv4Only, nil)
+}
+
+func advertisableWith(addrs []ifAddr, port int, ipv4Only bool, defaults []netip.Addr) []string {
+	out := chooseAdvertisedWith(addrs, port, defaults)
 	if ipv4Only {
 		out = slices.DeleteFunc(out, func(a string) bool { return strings.HasPrefix(a, "[") })
 	}

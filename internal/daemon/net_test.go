@@ -134,3 +134,63 @@ func TestAnIPv4OnlyDecisionAdvertisesNoIPv6(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+func TestAdvertisedAddressesRankDefaultAndOverlayBeforeBridgesAndReportCut(t *testing.T) {
+	t.Parallel()
+	ln, err := net.Listen("tcp", "0.0.0.0:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	port := ln.Addr().(*net.TCPAddr).Port
+	p := strconv.Itoa(port)
+
+	// Two LAN addresses, ten bridges (ahead of overlay in interface order), and one overlay (point-to-point) address.
+	var ifs []ifAddr
+	ifs = append(ifs,
+		ifAddr{IP: netip.MustParseAddr("192.168.1.10"), Iface: "eth0"},
+		ifAddr{IP: netip.MustParseAddr("10.0.0.20"), Iface: "eth1"},
+	)
+	for i := range 10 {
+		name := "br-abc" + strconv.Itoa(i)
+		if i == 0 {
+			name = "docker0"
+		}
+		ifs = append(ifs, ifAddr{IP: netip.MustParseAddr("172.18." + strconv.Itoa(i) + ".1"), Iface: name})
+	}
+	ifs = append(ifs, ifAddr{IP: netip.MustParseAddr("100.64.0.9"), Iface: "tailscale0", PointToPoint: true})
+
+	defaults := []netip.Addr{netip.MustParseAddr("10.0.0.20")}
+	addrs, dropped := advertisedFrom(Config{}, ln, false, ifs, defaults)
+
+	if len(addrs) != 8 {
+		t.Fatalf("got %d advertised addrs (%v), want 8", len(addrs), addrs)
+	}
+	// Rank 1: default route source (10.0.0.20), Rank 2: overlay (100.64.0.9), Rank 3: other LAN (192.168.1.10), Rank 4: 5 of 10 bridges.
+	wantPrefix := []string{"10.0.0.20:" + p, "100.64.0.9:" + p, "192.168.1.10:" + p}
+	if !slices.Equal(addrs[:3], wantPrefix) {
+		t.Fatalf("first 3 advertised = %v, want %v", addrs[:3], wantPrefix)
+	}
+	if len(dropped) != 5 {
+		t.Fatalf("got %d dropped (%v), want 5 cut bridges reported", len(dropped), dropped)
+	}
+	for i := 5; i < 10; i++ {
+		wantCut := "172.18." + strconv.Itoa(i) + ".1:" + p
+		if !slices.ContainsFunc(dropped, func(s string) bool { return strings.Contains(s, wantCut) }) {
+			t.Errorf("cut address %s missing from NotAdvertised: %v", wantCut, dropped)
+		}
+	}
+
+	// Within a rank, alternate IPv4 and IPv6, with global IPv6 before unique-local.
+	mixed := []ifAddr{
+		{IP: netip.MustParseAddr("192.168.1.1"), Iface: "eth0"},
+		{IP: netip.MustParseAddr("192.168.1.2"), Iface: "eth0"},
+		{IP: netip.MustParseAddr("fd12:3456:789a::1"), Iface: "eth0"},
+		{IP: netip.MustParseAddr("2001:db8:1::1"), Iface: "eth0"},
+	}
+	gotMixed := chooseAdvertisedWith(mixed, 7423, nil)
+	wantMixed := []string{"192.168.1.1:7423", "[2001:db8:1::1]:7423", "192.168.1.2:7423", "[fd12:3456:789a::1]:7423"}
+	if !slices.Equal(gotMixed, wantMixed) {
+		t.Fatalf("within-rank order = %v, want %v", gotMixed, wantMixed)
+	}
+}
