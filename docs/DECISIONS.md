@@ -177,6 +177,7 @@ archive.
 | D183 | An idle wait scans once, secrets are screened in one pass, and Claude Code is unregistered from user scope only | 2026-12-21 | current | [here](#d183) |
 | D182 | A bare name known only on another machine is refused with the ids to use (amends D108, D173) | 2026-12-21 | current | [here](#d182) |
 | D181 | An agent's CLI inbox is paged as printed, and only what it printed is marked seen | 2026-12-21 | current | [here](#d181) |
+| D180 | Advertised addresses are computed lazily and ranked, joins race in a stagger, and failed listeners retry | 2026-12-21 | current | [here](#d180) |
 | D178 | `a2p2 room list ROOM` populates and renders the room agent roster | 2026-12-21 | current | [here](#d178) |
 | D177 | `a2p2 hook` honors `--as` and resolves CLI-registered `--as` agents | 2026-12-21 | current | [here](#d177) |
 | D176 | `wait` wake lines include a UTC timestamp and stale-notice reminder | 2026-12-21 | current | [here](#d176) |
@@ -3793,3 +3794,31 @@ project's own entry. They now pass `--scope user`, where `install` puts it.
 
 The design notes record two limits kept for now: other sends wait while a
 file is staged, and the store has one database connection on purpose.
+
+<a id="d180"></a>
+## D180. Advertised addresses are computed lazily and ranked, joins race in a stagger, and failed listeners retry (2026-12-21)
+
+Advertised addresses are computed when they are needed (with a short cache
+that a network change expires) and ordered by how likely another machine can
+use them: the kernel's own source address, overlay interfaces, others, then
+container and virtual bridges. Within a rank, IPv4 and IPv6 alternate with
+global IPv6 before unique-local. Eight are sent and `net check` names the
+rest.
+
+A join dials the addresses in a staggered 250 ms race, sends its request only
+to a machine that proved the expected key, drops a winner whose request fails
+to race the rest within the same 15 s, returns `wrong_key` only if no address
+proved the expected key and at least one proved another, and remembers the
+winning address per address list so preview, accept and polls dial once.
+Resuming accepted joins continues past a per-join error and collects errors
+with `errors.Join`.
+
+A listener that cannot bind or stops with an error is tried again for as long
+as networking is on (5 s doubling to 60 s, and at once on a network change;
+at least 5 s between restarts), stopping advertisement of the dead port until
+the restart succeeds. Local response writes are bounded by a one-second write
+deadline when the daemon stops so a stalled reader cannot hold shutdown open.
+
+Rejected: listening for kernel network events (the 5-second look is enough),
+leaving addresses out by interface name (a bridge can be the right one), and
+racing the pull dialer (it already remembers what worked).

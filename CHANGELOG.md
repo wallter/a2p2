@@ -22,8 +22,27 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   is registered here but one has written in a shared room from another
   machine. The error gives the ids to use, and `--room local` to leave the
   message here (D182).
+- Advertised addresses are computed when needed (with a short cache expired by
+  network changes) and ranked by default-route source, point-to-point overlay,
+  other interfaces, and container/virtual bridges before cutting at 8; cut
+  addresses are listed by `a2p2 net check` (D180).
+- Joins dial invite addresses in a staggered 250 ms race, send the request only
+  on the winning verified connection, fall back if the winner fails, return
+  `wrong_key` only if no address proved the expected key, and remember the
+  winning address per address list (D180).
 
 ### Fixed
+
+- Daemon shutdown bounds stalled local HTTP response writes with a one-second
+  write deadline so a reader that stops draining cannot stall `stop` (D180).
+- Resuming pending joins continues past a per-join error (such as `wrong_key`)
+  so later approved joins still complete in one pass (D180).
+- A peer listener that fails to bind or stops with an error retries
+  automatically (5 s doubling to 60 s, and immediately on a network change)
+  and restarts networking once the address is available again, while dropping
+  advertisement of the dead listener during recovery (D180).
+- `a2p2 net check` no longer prints `"not listening"` twice when the peer
+  listener is down.
 
 - An agent's empty inbox names the rooms whose reading level can leave mail
   out, and how to read it.
