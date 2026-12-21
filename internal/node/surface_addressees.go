@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -64,6 +65,30 @@ type sendRoute struct {
 	pinned   map[string]string
 }
 
+type roomState struct {
+	info RoomInfo
+	st   members.State
+}
+
+func (s *Surface) sharedRooms(ctx context.Context) ([]roomState, error) {
+	rooms, err := s.r.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var shared []roomState
+	for _, r := range rooms {
+		if r.ID == s.local {
+			continue
+		}
+		st, err := s.r.State(r.ID)
+		if err != nil {
+			continue
+		}
+		shared = append(shared, roomState{info: r, st: st})
+	}
+	return shared, nil
+}
+
 func (s *Surface) resolveRoomForAddressees(ctx context.Context, to []string) (sendRoute, error) {
 	if len(to) == 1 && to[0] == Everyone {
 		return sendRoute{room: s.local}, nil
@@ -94,28 +119,18 @@ func (s *Surface) resolveRoomForAddressees(ctx context.Context, to []string) (se
 		}
 	}
 	if len(remote) == 0 {
+		if err := s.bareNamesElsewhere(ctx, to); err != nil {
+			return sendRoute{}, err
+		}
 		return sendRoute{room: s.local}, nil
 	}
-	rooms, err := s.r.List(ctx)
+	shared, err := s.sharedRooms(ctx)
 	if err != nil {
 		return sendRoute{}, err
 	}
-	type sharedRoom struct {
-		info RoomInfo
-		st   members.State
-	}
-	var shared []sharedRoom
 	allMembers := map[string]bool{s.m.ID: true}
-	for _, r := range rooms {
-		if r.ID == s.local {
-			continue
-		}
-		st, err := s.r.State(r.ID)
-		if err != nil {
-			continue
-		}
-		shared = append(shared, sharedRoom{info: r, st: st})
-		for _, m := range st.Members {
+	for _, sr := range shared {
+		for _, m := range sr.st.Members {
 			allMembers[m] = true
 		}
 	}
@@ -161,6 +176,111 @@ func (s *Surface) resolveRoomForAddressees(ctx context.Context, to []string) (se
 	}
 }
 
+func (s *Surface) usableRooms(ctx context.Context) ([]roomState, error) {
+	shared, err := s.sharedRooms(ctx)
+	return slices.DeleteFunc(shared, func(sr roomState) bool {
+		return s.r.isQuarantined(sr.info.ID) || !slices.Contains(sr.st.Members, s.m.ID)
+	}), err
+}
+
+func (s *Surface) bareNamesElsewhere(ctx context.Context, to []string) error {
+	var names []string
+	for _, a := range to {
+		if core.ValidLabel(a) && core.CleanLabel(a) == a && !IsPerson(a) && a != Everyone && !slices.Contains(names, a) {
+			names = append(names, a)
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	shared, err := s.usableRooms(ctx)
+	if err != nil {
+		return err
+	}
+	shared = slices.DeleteFunc(shared, func(sr roomState) bool { return len(sr.st.Members) < 2 })
+	if len(shared) == 0 {
+		return nil
+	}
+	found := map[core.Addressee][]string{}
+	if err := s.m.st.View(ctx, func(rd *store.Reader) error {
+		for _, name := range names {
+			local, err := rd.HasProfile(s.agentID(name, s.m.ID))
+			if err != nil {
+				return err
+			}
+			if local {
+				continue
+			}
+			for _, sr := range shared {
+				wrote, err := rd.WroteAs(sr.info.ID, name)
+				if err != nil {
+					return err
+				}
+				for _, n := range wrote {
+					if n != s.m.ID && slices.Contains(sr.st.Members, n) {
+						a := core.Addressee{Node: n, Agent: name}
+						found[a] = append(found[a], display.EscapeDisplay(sr.info.Label))
+					}
+				}
+			}
+		}
+		return nil
+	}); err != nil || len(found) == 0 {
+		return err
+	}
+	var nodes []string
+	for a := range found {
+		nodes = append(nodes, a.Node)
+	}
+	x, err := s.ids(ctx, nodes)
+	if err != nil {
+		return err
+	}
+	var unknown, choices []string
+	for _, name := range names {
+		var at []core.Addressee
+		for a := range found {
+			if a.Agent == name {
+				at = append(at, a)
+			}
+		}
+		if len(at) == 0 {
+			continue
+		}
+		unknown = append(unknown, name)
+		slices.SortFunc(at, func(a, b core.Addressee) int { return strings.Compare(a.Node, b.Node) })
+		for _, a := range at {
+			rooms := "room " + found[a][0]
+			if n := len(found[a]); n > 1 {
+				rooms = "rooms " + strings.Join(found[a][:n-1], ", ") + " and " + found[a][n-1]
+			}
+			choices = append(choices, x.agent(name, a.Node)+" is in "+rooms)
+		}
+	}
+	send := "Send to that id"
+	if len(choices) > 1 {
+		send = "Send to the ids you mean"
+	}
+	for a := range found {
+		in := 0
+		for _, sr := range shared {
+			if slices.Contains(sr.st.Members, a.Node) {
+				in++
+			}
+		}
+		if in > 1 {
+			send += " with --room ROOM"
+			break
+		}
+	}
+	quoted := make([]string, len(unknown))
+	for i, name := range unknown {
+		quoted[i] = strconv.Quote(name)
+	}
+	return userErr("no agent %s is registered on this machine; %s. %s, or add --room %s to leave the message here for a future %s",
+		strings.Join(quoted, " or "), strings.Join(choices, ", "), send, LocalLabel, strings.Join(unknown, " or "))
+}
+
 func (s *Surface) addressees(ctx context.Context, room string, to []string) ([]core.Addressee, error) {
 	return s.addresseesWith(ctx, room, to, sendRoute{room: room})
 }
@@ -198,7 +318,6 @@ func (s *Surface) addresseesWith(ctx context.Context, room string, to []string, 
 		}
 		if !ok || !core.ValidLabel(l) || len(node) < MinMachinePrefix {
 			if ok && core.ValidLabel(l) {
-
 				return nil, s.noMachine(ctx, st, room, a, false)
 			}
 			return nil, userErr("%q is not an agent id (label@machine, as peers and a2p2 status list them; or human, or everyone)", a)

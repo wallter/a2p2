@@ -25,6 +25,19 @@ Only the final slice reaches
 `Showed`. A missing `view_page` route gives a version hint. Retrying
 through the old route could record more messages than the caller sees.
 
+**A bare name (D182, amends D108 and D173).** A send that names no room,
+has no `reply_to` or `replaces`, and whose `client_ref` was not sent
+before stays in the local room when no addressee names another machine.
+It is refused there, and nothing is sent, when one bare name is a clean
+label other than `human` or `everyone`, no agent of that name is
+registered on this machine, and one has written in a shared room from
+another machine that is a member now. Rooms set aside are not looked at.
+The refusal gives each `label@machine` id with its rooms, and `--room
+local`, which holds the message here as before. When a named machine is
+in more than one room, it asks for `--room ROOM` too. a2p2 does not
+choose the room itself: that could send text to another machine on a
+guess. A name known in no such room is still held (D73).
+
 **Reading stored records.** Inbox and level scans, along with lookups of
 edits, withdrawals and handled reports, load headers and bodies with
 the length of each stored signature. The decoder runs
