@@ -3506,7 +3506,7 @@ Changes to `a2p2 wait`, all on the CLI side except `not_first`, `snapshot` and t
   round's deadline, so mail arriving in the last moments joins the burst. The
   digest is the whole unread set, so an older message that arrives late counts
   too, and mail confirmed meanwhile changes it. One more plain marked read then
-  gives count, newest and oldest; if it is empty nothing is printed, and its
+  gives count, newest and oldest; if it is empty (read or reported elsewhere during the window) a `--watch` re-arms silently and a one-shot wait prints that mail arrived and none is unread now (`--json`: `{"unread":0,"newest":null,"already_read":true}`; `--print --json`: an empty inbox page) and exits 0, not 3; otherwise its
   report is committed only after the line is written (D118): a failed write
   or a kill leaves the burst to the next wait. A stalled peek is abandoned at
   the round deadline less 100 ms and the final read still runs; a one-shot wait

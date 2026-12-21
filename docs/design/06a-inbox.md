@@ -228,8 +228,9 @@ of the unread key and version pairs; when it has not changed for S seconds, or
 the round's deadline is near, it takes the plain report for count, newest and
 oldest and commits it after the line is written, so a
 burst is one wake. When that final read finds nothing unread, because the
-same agent read the mail during the window, a one-shot wait exits 0 and says
-the mail arrived and was already read (JSON `already_read`); it never goes
+same agent read the mail (or another wait reported it) during the window, a
+one-shot wait exits 0 and says the mail arrived and none is unread now (JSON
+`already_read`; with `--print --json` an empty inbox page); it never goes
 back to waiting or exits 3, which means no mail came. `--watch` alone repeats that wake forever and
 prints one line each (a timed-out round re-arms silently); `--print` follows
 the wake with an unmarked `inbox` read of the same filters. The daemon only

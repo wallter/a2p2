@@ -144,10 +144,13 @@ func (c *cmd) alreadyRead(o wakeOpts, label string) error {
 		return errWaitRanOut
 	}
 	var err error
-	if *c.json {
+	switch {
+	case *c.json && o.print:
+		err = newJSONEncoder(os.Stdout).Encode(localapi.InboxResp{})
+	case *c.json:
 		err = newJSONEncoder(os.Stdout).Encode(waitReport{AlreadyRead: true})
-	} else {
-		_, err = fmt.Printf("mail arrived for %s and was already read\n", display.EscapeDisplay(label))
+	default:
+		_, err = fmt.Printf("mail arrived for %s and none of it is unread now (already read or reported)\n", display.EscapeDisplay(label))
 	}
 	return outErr(err)
 }
