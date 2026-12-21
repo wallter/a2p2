@@ -8,6 +8,41 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-21
+
+v0.11.2 is a hardening and fix release. The web console's "Mark all read"
+action no longer races with background refreshes or drops unread updates across
+room switches; ephemeral secrets are zeroed from transfer and local API buffers
+and dropped from memory immediately when withdrawn or when leaving a room; peer
+transfers reference-count HTTP/2 connections, unblock stalled uploads on close,
+and cap remote `Retry-After` waits; offline attachment maintenance runs even
+with networking off; and local CLI commands bound their socket calls and prompt
+reads. The wire version stays at 3 and the database schema is unchanged (27).
+Restart the daemon after upgrading.
+
+### Fixed
+
+- Web console: "Mark all read" serializes with periodic refreshes, bounds
+  request timeouts, re-reads unread counts if receipts are missed, and aborts
+  in-flight requests on room switch without signing out on aborted body reads.
+- Web console: `GET /api/file` waits for cancellation cleanup before clearing
+  the write deadline, limits concurrent attachment snapshots to 4 with context
+  cancellation, checks exact `http://<Host>` `Origin` headers on mutating
+  requests, and handles malformed URL hash fragments safely.
+- Ephemeral secrets: payload buffers are cleared after HTTP/2 transfer, local
+  API responses, and CLI input checks; withdrawing or replacing a secret or
+  leaving a room clears and tombstones the in-memory copy immediately, and
+  incoming secret puts serialize against room leave.
+- Peer transport and attachments: `FileClient`, `SecretClient`, and `DialBack`
+  reference-count shared HTTP/2 connections; stalled HTTP/1.1 file uploads
+  unblock immediately when closed; remote `Retry-After` delays are capped at 1
+  hour and no longer wake early on unrelated local completions; and attachment
+  cleanup runs even when networking is off.
+- Local CLI and API: local socket clients set dial and idle timeouts, `a2p2
+  stop` and `a2p2 net wait` bound per-call RPC timeouts and lock probes, and
+  interactive terminal prompts cap input lines at 64 KiB and drain oversized
+  lines cleanly.
+
 ## [0.11.1] - 2026-12-20
 
 v0.11.1 is a fix release. A settled `a2p2 wait` no longer reports a timeout
@@ -2226,7 +2261,8 @@ The first release, a preview: read the limits and the status in the
 - The full list is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md),
   section 6.
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.11.1...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.11.2...HEAD
+[0.11.2]: https://github.com/wallter/a2p2/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/wallter/a2p2/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/wallter/a2p2/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/wallter/a2p2/compare/v0.9.0...v0.10.0
