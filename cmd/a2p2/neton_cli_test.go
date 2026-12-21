@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/wallter/a2p2/internal/localapi"
@@ -22,10 +21,10 @@ func cliHome(t *testing.T) {
 	t.Setenv("A2P2_HOME", home)
 }
 
-func TestNetOnWithoutAnAddressIgnoresAConfigListen(t *testing.T) {
+func TestNetOnWithoutAnAddressAsksForTheDefaultAddress(t *testing.T) {
 	cliHome(t)
 	home := os.Getenv("A2P2_HOME")
-	if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(`{"listen":"127.0.0.1:9"}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(`{"name":"here"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var got localapi.NetReq
@@ -40,7 +39,7 @@ func TestNetOnWithoutAnAddressIgnoresAConfigListen(t *testing.T) {
 		})
 	})
 	_, serr, _ := d.run(t, true, "yes\n", "net", "on")
-	if got.State != "on" || got.Listen != "0.0.0.0:7423" || strings.Contains(serr, "127.0.0.1:9") {
+	if got.State != "on" || got.Listen != "0.0.0.0:7423" {
 		t.Fatalf("net on asked %+v: %q", got, serr)
 	}
 }

@@ -14,9 +14,9 @@ Invariants S1 to S5 are in the
    machines never disagree about the room; this holds only when the header
    passes the existing syntax checks (a `null` is refused, as for every
    field).
-2. **The `secrets` setting.** `config.json` key `secrets`: `off` (default; an
-   empty or absent value is the same) or `on`. Any other value, `null` included, stops the
-   daemon at start with an error naming the key. The person sets it by
+2. **The `secrets` setting.** `config.json` key `secrets`: a bool: `false` (default;
+   absent is the same) or `true`. Any other value stops the daemon at start with an error
+   naming the key, as does any key a2p2 does not read (D171). The person sets it by
    editing the file; it applies to all rooms and is read once at start
    (`daemon.Config.SecretsEnabled`, passed to `node.MachineOpts.Secrets`).
    With `off` the daemon will refuse to keep or use a secret.
@@ -195,5 +195,5 @@ Invariants S1 to S5 are in the
      already withdrawn is reported as such and the revoke succeeds.
    - Example: `printf %s "$TOKEN" | a2p2 secret send --room ops --room-members --ttl 1h`
      on one machine, then on another `a2p2 secret exec 3f9a1c2b --env API_TOKEN -- ./deploy.sh`.
-     Turn the feature on first with `"secrets": "on"` in `config.json` and restart
+     Turn the feature on first with `"secrets": true` in `config.json` and restart
      the daemon.

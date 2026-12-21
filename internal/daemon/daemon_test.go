@@ -561,17 +561,14 @@ func TestDaemonServesOnlyTheNewPath(t *testing.T) {
 	}
 }
 
-func TestNetworkingIsOffOnANewHomeAndAConfigListenIsIgnoredWithAWarning(t *testing.T) {
+func TestNetworkingIsOffOnANewHome(t *testing.T) {
 	t.Parallel()
 	m := newMachineWith(t, "solo", func(home string) {
-		body := `{"name":"solo","ui":"127.0.0.1:0","listen":"127.0.0.1:0"}`
+		body := `{"name":"solo","ui":"127.0.0.1:0","advertise":["192.0.2.1:7423"]}`
 		if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	})
-	if w := ConfigWarnings(m.home); len(w) != 1 || !strings.Contains(w[0], `"listen", which a2p2 does not read; it is ignored`) {
-		t.Fatalf("warnings %q", w)
-	}
 	st := call[localapi.Status](m, "status", localapi.Empty{})
 	if st.Network.State != node.NetworkOff || len(st.Listen) != 0 || st.Network.Request != "" {
 		t.Fatalf("new home: %+v listen %v", st.Network, st.Listen)

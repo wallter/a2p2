@@ -66,11 +66,3 @@ func advertised(cfg Config, ln net.Listener, ipv4Only bool) (addrs, dropped []st
 
 	return advertisable(localAddrs(), tcp.Port, ipv4Only), nil
 }
-
-func ConfigWarnings(home string) []string {
-	_, warn, err := loadConfig(home)
-	if err != nil {
-		return warn
-	}
-	return warn
-}

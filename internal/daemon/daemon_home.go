@@ -1,12 +1,13 @@
 package daemon
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,15 +17,10 @@ type Config struct {
 	Name      string   `json:"name,omitempty"`
 	Advertise []string `json:"advertise,omitempty"`
 	UI        string   `json:"ui,omitempty"`
-	Secrets   string   `json:"secrets,omitempty"`
+	Secrets   bool     `json:"secrets,omitempty"`
 }
 
-const (
-	SecretsOff = "off"
-	SecretsOn  = "on"
-)
-
-func (c Config) SecretsEnabled() bool { return c.Secrets == SecretsOn }
+func (c Config) SecretsEnabled() bool { return c.Secrets }
 
 const (
 	DefaultUI     = "127.0.0.1:7422"
@@ -73,44 +69,57 @@ func HomeWarnings(home string) []string {
 }
 
 func LoadConfig(home string) (Config, error) {
-	c, _, err := loadConfig(home)
-	return c, err
-}
-
-func loadConfig(home string) (Config, []string, error) {
 	var c Config
 	b, err := os.ReadFile(filepath.Join(home, "config.json"))
 	if errors.Is(err, os.ErrNotExist) {
-		return c, nil, nil
+		return c, nil
 	}
 	if err != nil {
-		return c, nil, err
+		return c, err
 	}
-	if err := json.Unmarshal(b, &c); err != nil {
-		return c, nil, fmt.Errorf("config.json: %w", err)
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&c); err != nil {
+		return Config{}, configError(b, err)
 	}
-	var keys map[string]json.RawMessage
-	_ = json.Unmarshal(b, &keys)
-	if string(keys["secrets"]) == "null" {
-		return c, nil, fmt.Errorf("config.json: secrets is null; use %q or %q", SecretsOff, SecretsOn)
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return Config{}, errors.New("config.json: more than one JSON value")
 	}
-	switch c.Secrets {
-	case "", SecretsOff, SecretsOn:
-	default:
-		return c, nil, fmt.Errorf("config.json: secrets is %s; use %q or %q", strconv.Quote(c.Secrets), SecretsOff, SecretsOn)
-	}
+	return c, nil
+}
 
-	known := map[string]bool{}
-	for _, f := range reflect.VisibleFields(reflect.TypeFor[Config]()) {
-		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
-		known[strings.ToLower(name)] = true
-	}
-	var warn []string
-	for k := range keys {
-		if !known[strings.ToLower(k)] {
-			warn = append(warn, "config.json holds "+strconv.Quote(k)+", which a2p2 does not read; it is ignored")
+var retiredConfigKeys = []string{"listen", "status_stale"}
+
+func configError(raw []byte, err error) error {
+	if quoted, ok := strings.CutPrefix(err.Error(), `json: unknown field `); ok {
+		key, uerr := strconv.Unquote(quoted)
+		if uerr != nil {
+			key = quoted
 		}
+		if slices.Contains(retiredConfigKeys, key) {
+			return fmt.Errorf("config.json: %q is no longer used; remove it", key)
+		}
+		return fmt.Errorf("config.json: %q is not a config key; remove it", key)
 	}
-	slices.Sort(warn)
-	return c, warn, nil
+	var te *json.UnmarshalTypeError
+	if errors.As(err, &te) && strings.EqualFold(te.Field, "secrets") {
+		var m map[string]json.RawMessage
+		_ = json.Unmarshal(raw, &m)
+		found := te.Value
+		for k, v := range m {
+			if strings.EqualFold(k, "secrets") {
+				found = string(v)
+			}
+		}
+		return fmt.Errorf("config.json: \"secrets\" must be true or false (found %s; change it to %s)", found, secretsFix(found))
+	}
+	return fmt.Errorf("config.json: %w", err)
+}
+
+func secretsFix(found string) string {
+	switch strings.Trim(strings.ToLower(found), `"`) {
+	case "on", "yes", "true":
+		return "true"
+	}
+	return "true or false"
 }

@@ -37,6 +37,9 @@ func ConnectWithStatus(ctx context.Context, home string, ready *localapi.BriefSt
 	if err := PrepareHome(home); err != nil {
 		return nil, err
 	}
+	if _, err := LoadConfig(home); err != nil {
+		return nil, err
+	}
 	c := Client(home)
 	if err := ensureReady(ctx, home, func(ctx context.Context) error { return ping(ctx, c, ready) }); err != nil {
 

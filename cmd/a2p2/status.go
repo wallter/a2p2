@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
-	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
@@ -247,9 +246,6 @@ func status(c *cmd) error {
 			fmt.Fprintln(out, "person   "+personUseText(*u))
 		}
 		for _, w := range homeWarnings(c.home) {
-			fmt.Fprintln(out, "WARNING  "+display.EscapeDisplay(w))
-		}
-		for _, w := range daemon.ConfigWarnings(c.home) {
 			fmt.Fprintln(out, "WARNING  "+display.EscapeDisplay(w))
 		}
 		fmt.Fprintln(out, "rooms")

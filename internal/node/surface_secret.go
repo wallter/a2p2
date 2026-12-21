@@ -15,7 +15,7 @@ import (
 
 const (
 	secretRefMinLen     = 8
-	secretOffText       = `secrets are off on this machine: set "secrets": "on" in config.json and restart the daemon`
+	secretOffText       = `secrets are off on this machine: set "secrets": true in config.json and restart the daemon`
 	secretInTextMessage = "the text holds the secret or an encoding of it, and the room would see it: send the secret on stdin and leave it out of --text"
 	secretMachineHint   = "give a machine id of the room (a2p2 room list ROOM shows them)"
 )

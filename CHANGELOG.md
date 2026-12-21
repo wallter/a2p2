@@ -8,6 +8,13 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Breaking
+
+- `config.json` is now strict: `"secrets"` must be `true` or `false` (was
+  `"on"`), and an unknown or retired key such as `"listen"` stops the daemon
+  with a message naming it. Fix: change `"secrets": "on"` to `"secrets": true`
+  and delete any `listen` key, then restart the daemon (D171).
+
 ## [0.11.0] - 2026-12-19
 
 v0.11.0 adds opt-in machine-to-machine ephemeral secret exchange through memory

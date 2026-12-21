@@ -42,12 +42,9 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 		return err
 	}
 	defer lock.Close()
-	cfg, warn, err := loadConfig(home)
+	cfg, err := LoadConfig(home)
 	if err != nil {
 		return err
-	}
-	for _, w := range warn {
-		slog.Warn(w)
 	}
 	if cfg.Name == "" {
 		cfg.Name, _ = os.Hostname()

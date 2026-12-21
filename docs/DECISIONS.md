@@ -174,6 +174,7 @@ archive.
 | D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
+| D171 | `config.json` rejects unknown keys and `secrets` is a bool (amends D92, D169) | 2026-12-20 | current | [here](#d171) |
 | D170 | `a2p2 search` removed; `a2p2 history TEXT` is the one search | 2026-12-20 | current | [here](#d170) |
 | D169 | Secrets move machine to machine in RAM, never in a record (`secrets` config key, header field `secret`) | 2026-12-19 | current | [here](#d169) |
 | D168 | Message text that looks like a secret is refused unless allowed (`secret_in_plaintext`, `--allow-secret`) | 2026-12-19 | current | [here](#d168) |
@@ -3130,6 +3131,25 @@ Revisit when: per-connection local address tracking is needed to end a pull
 in flight sooner; the floors prove
 too short or too long; or a platform notification API is worth its
 dependency.
+
+<a id="d171"></a>
+
+## D171. `config.json` rejects unknown keys and `secrets` is a bool (2026-12-20)
+
+`secrets` was a three-state string with a raw-JSON null probe, and unknown
+keys were found by reflection and turned into warnings in the log and in
+`status`. Now `secrets` is `true` or `false` (absent is `false`), and the file
+is decoded with `DisallowUnknownFields`, so a key a2p2 does not read (the
+retired `listen` among them) stops the daemon and `a2p2 net on` with the
+error naming it and the fix, for example `config.json: "secrets" must be true
+or false (found "on"; change it to true)` or `config.json: "listen" is no
+longer used; remove it`. Every command that connects through `daemon.Connect` checks the
+file first (direct socket callers such as hooks do not), so `status`, the service log and `a2p2 daemon` show the same text. `ConfigWarnings` and the status warning lines are
+gone. Amends D92 (warn) and D169 (`"on"`); a2p2 has two users and no
+compatibility is kept (D106), so an old `"secrets": "on"` is an error to fix
+by editing the file.
+
+Revisit when: the file gains keys that outlive versions of the daemon.
 
 <a id="d170"></a>
 
