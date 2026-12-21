@@ -14,6 +14,27 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   `"on"`), and an unknown or retired key such as `"listen"` stops the daemon
   with a message naming it. Fix: change `"secrets": "on"` to `"secrets": true`
   and delete any `listen` key, then restart the daemon (D171).
+- `a2p2 search` is removed; `a2p2 history TEXT` does the same search (D170).
+
+### Fixed
+
+- A peer that asks for several files at once gets them: uploads are queued,
+  one worker per peer, instead of refused as busy.
+- `a2p2 wait --settle` no longer reports a timeout (exit 3) when the mail that
+  woke it was read during the settle window; it exits 0 and says so, and with
+  `--print` lists what is still unread (D172).
+- `a2p2 secret revoke` drops this machine's copy before sending the
+  withdrawal, so a failed send no longer leaves the secret usable here; run
+  the revoke again to send the withdrawal.
+- A secret sent from a file that ends in a newline is masked when a command
+  prints it without the newline, and the masker also catches the secret
+  JSON-escaped or Go-quoted.
+- Handing a secret to a peer tries the peer's other addresses when the first
+  fails.
+- Peer request logs and secret client errors no longer name the room, message
+  or secret of a secret transfer.
+- The refusal for secret-looking text says to use `send` with `allow_secret`;
+  `reply` and `ask_human` have no such option (D168).
 
 ## [0.11.0] - 2026-12-19
 
