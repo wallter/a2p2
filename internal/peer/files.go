@@ -208,6 +208,10 @@ func (c *FileClient) CanDial(peer string) bool {
 }
 
 func (c *FileClient) do(ctx context.Context, peer, method, path string, hdr http.Header, body func() io.Reader, n int64) (*http.Response, error) {
+	return c.doOn(ctx, peer, method, path, hdr, body, n, body == nil)
+}
+
+func (c *FileClient) doOn(ctx context.Context, peer, method, path string, hdr http.Header, body func() io.Reader, n int64, failover bool) (*http.Response, error) {
 	if c.pc.err != nil {
 		return nil, c.pc.err
 	}
@@ -236,7 +240,7 @@ func (c *FileClient) do(ctx context.Context, peer, method, path string, hdr http
 		resp, err := hc.Do(hr)
 		if err != nil {
 			lastErr = err
-			if ctx.Err() != nil || body != nil {
+			if ctx.Err() != nil || !failover {
 				break
 			}
 			continue

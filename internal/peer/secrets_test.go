@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -318,5 +319,29 @@ func TestOverTLSAWithdrawalOrReplacementAppliedOnTheRecipientEndsItsSecret(t *te
 				t.Fatalf("repeat put: %v", err)
 			}
 		})
+	}
+}
+
+func TestOverTLSAPutFailsOverToTheNextAddressWhenTheFirstDoesNotAnswer(t *testing.T) {
+	clk := newClock()
+	a := newSPM(t, "alice", true, clk)
+	b := newSPM(t, "bob", true, clk)
+	room := group(t, a, b)
+	id, data := newSecretID(t), newSecretBytes(t)
+	msg := a.sendSecret(room, id)
+	a.knows(b)
+	b.mustPull(room, a, node.PullOpts{})
+	dead, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadAddr := dead.Addr().String()
+	dead.Close()
+	a.book.Replace(b.node(), []string{deadAddr, b.addr}, time.Now())
+	if err := NewSecretClient(a.cl).PutSecret(bg, b.node(), room, msg, id, data, time.Minute); err != nil {
+		t.Fatalf("put with a dead first address: %v", err)
+	}
+	if got, ok := b.m.TakeSecret(bg, room, msg, id); !ok || !bytes.Equal(got, data) {
+		t.Fatalf("take: %q %v", got, ok)
 	}
 }

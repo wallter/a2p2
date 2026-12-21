@@ -133,8 +133,8 @@ func (c *SecretClient) PutSecret(ctx context.Context, peer, room, msg, id string
 	hdr := http.Header{}
 	hdr.Set("Content-Type", "application/octet-stream")
 	hdr.Set(headerSecretRemain, strconv.FormatInt(ceilMs(remaining), 10))
-	resp, err := c.fc.do(ctx, peer, http.MethodPut, secretPathOf(room, msg, id), hdr,
-		func() io.Reader { return strings.NewReader(string(data)) }, int64(len(data)))
+	resp, err := c.fc.doOn(ctx, peer, http.MethodPut, secretPathOf(room, msg, id), hdr,
+		func() io.Reader { return strings.NewReader(string(data)) }, int64(len(data)), true)
 	if err != nil {
 		return err
 	}
