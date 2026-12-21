@@ -95,6 +95,7 @@
         <button id="unread" title="Show first unread" hidden></button>
         <button id="read-room" title="Mark every unread message in this room read" hidden>Mark room read</button>
         <button id="focus-mode" aria-pressed="false" aria-controls="side" title="Hide the room list">Focus</button>
+        <button id="toggle-updates" type="button" aria-expanded="true" aria-controls="aside">Hide updates</button>
         <button id="find" class="icon" aria-label="Find in loaded messages" title="Find in loaded messages (/)" aria-controls="search" aria-expanded="false"></button>
         <button id="theme" class="icon" aria-label="Change theme"></button>
         <button id="details" aria-label="Room and machine details" aria-haspopup="dialog" title="Room and machine details"><span>Details</span></button>
@@ -107,6 +108,7 @@
         <button id="close-find" class="icon" title="Close search" aria-label="Close search"></button>
       </div>
       <div id="roomnote" class="notice" role="status" hidden></div>
+      <div id="read-room-status" role="status"></div>
       <button id="skip-history" type="button">Skip to message editor</button>
       <span id="action-help" hidden>Use Left and Right Arrow to choose an action. Tab moves on.</span>
       <div id="stream" role="region" aria-label="Room history" tabindex="0">

@@ -296,6 +296,11 @@ win.window = win;
 process.on("uncaughtException", (e) => errors.push("uncaught: " + e.message));
 process.on("unhandledRejection", (e) => errors.push("unhandled: " + (e && e.message)));
 
+const preferences = new Map([["a2p2.updatesCollapsed", "true"]]);
+if (!base && roomId === "updates") win.localStorage = {
+  getItem: (k) => preferences.get(k),
+  setItem: (k, v) => preferences.set(k, String(v)),
+};
 const ctx = vm.createContext(win);
 const inPage = (src) => vm.runInContext(src, ctx);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -525,7 +530,7 @@ async function readRoomScenario(out) {
   n.disabledWhileRunning = b.disabled;
   await idle("mark room read");
   n.seen = calls.filter((c) => c.path === "/api/seen").map((c) => c.body.entries.length);
-  n.outcome = $("outcome").textContent;
+  n.outcome = $("read-room-status").textContent;
   n.hiddenAfter = b.hidden;
   n.headAfter = $("unread").textContent;
   n.disabledAfter = b.disabled;
@@ -1049,6 +1054,27 @@ async function mentionScenario() {
     for (const src of scripts) {
       const file = require("path").join(require("path").dirname(appPath), require("path").basename(src));
       vm.runInContext(fs.readFileSync(file, "utf8"), ctx, { filename: src });
+    }
+    if (!base && roomId === "updates") {
+      const assert = require("node:assert/strict");
+      const toggle = $("toggle-updates");
+      assert.equal(toggle.tagName, "BUTTON");
+      assert.equal(toggle.getAttribute("aria-controls"), "aside");
+      function check(collapsed) {
+        assert.equal($("aside").hidden, collapsed);
+        assert.equal(toggle.getAttribute("aria-expanded"), String(!collapsed));
+        assert.equal(toggle.textContent, collapsed ? "Show updates" : "Hide updates");
+      }
+      check(true);
+      toggle.dispatch("click");
+      check(false);
+      assert.equal(preferences.get("a2p2.updatesCollapsed"), "false");
+      delete ctx.localStorage;
+      toggle.dispatch("click");
+      check(true);
+      assert.deepEqual(errors, []);
+      process.stdout.write("ok", () => process.exit(0));
+      return;
     }
     if ((roomId === "feedback" || roomId === "history") && !base) {
       if (roomId === "history") await historyScenario(); else await feedbackScenario();

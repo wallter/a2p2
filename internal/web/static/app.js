@@ -1491,6 +1491,7 @@ function switchTo(id) {
   toggleSearch(false);
   $("for-me").setAttribute("aria-pressed", "false");
   $("no-for-me").hidden = true;
+  $("read-room-status").textContent = "";
   S.gen++; S.olderGen++; S.room = id; S.shown = null; S.msgs = []; S.older = []; S.notes = []; S.more = true; S.done = false; S.reply = null; S.toSig = "";
   renderFailedSend();
   S.sigs.s = "";
@@ -1692,9 +1693,10 @@ async function markRoomRead() {
     if (!stop) stop = e.message;
   }
   readingRoom = false;
-  S.outcome = marked + " marked read." + (stop ? " Stopped: " + stop + "." : "") +
-    (left === null ? " The number still unread is not known." : left ? " " + left + " still unread." : "");
-  S.sigs.n = "";
+  if (here()) {
+    $("read-room-status").textContent = marked + " marked read." + (stop ? " Stopped: " + stop + "." : "") +
+      (left === null ? " The number still unread is not known." : left ? " " + left + " still unread." : "");
+  }
   refresh(true);
 }
 $("read-room").addEventListener("click", markRoomRead);
@@ -1851,7 +1853,23 @@ $("text").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); }
 });
 
+function initUpdates() {
+  const toggle = $("toggle-updates"), aside = $("aside");
+  const key = "a2p2.updatesCollapsed";
+  function setCollapsed(collapsed) {
+    aside.hidden = collapsed;
+    toggle.setAttribute("aria-expanded", String(!collapsed));
+    toggle.textContent = collapsed ? "Show updates" : "Hide updates";
+  }
+  try { setCollapsed(localStorage.getItem(key) === "true"); } catch (e) {  }
+  toggle.addEventListener("click", () => {
+    setCollapsed(!aside.hidden);
+    try { localStorage.setItem(key, String(aside.hidden)); } catch (e) {  }
+  });
+}
+
 initWorkspace();
+initUpdates();
 (async () => {
   if (code) {
     busy = true;
