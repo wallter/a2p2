@@ -136,6 +136,8 @@ type (
 
 		Ceiling int `json:"ceiling,omitempty"`
 
+		AsSent bool `json:"as_sent,omitempty"`
+
 		After string   `json:"after,omitempty"`
 		From  []string `json:"from,omitempty"`
 		First []string `json:"first,omitempty"`

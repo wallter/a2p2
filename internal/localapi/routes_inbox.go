@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -20,7 +21,9 @@ func inboxRoutes(mux *route, s *node.Surface) {
 	inboxOpts := func(r InboxReq) node.InboxOpts {
 		o := node.InboxOpts{Rooms: r.Rooms, Limit: r.Limit, MaxBytes: r.MaxBytes, Level: r.Level, Ceiling: r.Ceiling,
 			After: r.After, From: r.From, First: r.First, NotFirst: r.NotFirst, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: r.WaitMark, Snapshot: r.Snapshot}
-		if r.MaxBytes != 0 {
+		if r.MaxBytes != 0 && r.AsSent {
+			o.Size = func(v node.InboxView) int { return sentSize(respOf(v)) }
+		} else if r.MaxBytes != 0 {
 			local := s.LocalRoom()
 			o.Fit = func(v node.InboxView, budget int) (int, int) {
 				return fitInbox(v, budget, local, r.CompactPreviews)
@@ -203,4 +206,35 @@ func inboxRoutes(mux *route, s *node.Surface) {
 		}
 		return out, err
 	})
+}
+
+// sentSize is the size of the response itself, plus what a text rendering adds
+// where it prints a string longer than the response carries it: hidden
+// characters are written out and each line of a body is indented.
+func sentSize(r InboxResp) int {
+	var n byteCount
+	if err := encodeToolJSON(&n, r); err != nil {
+		return node.MaxInboxBytes + 1
+	}
+	size := int(n)
+	for _, e := range r.Entries {
+		text := display.EscapeDisplayText(e.Text)
+		size += printedExtra(e.Text, len(text)+len("    ")*strings.Count(text, "\n"))
+		others := append([]string{e.ParentLine, e.Reason}, e.Choices...)
+		for _, f := range e.Files {
+			others = append(others, f.Name)
+		}
+		for _, s := range others {
+			size += printedExtra(s, len(display.EscapeDisplay(s)))
+		}
+	}
+	return size
+}
+
+func printedExtra(sent string, printed int) int {
+	var n byteCount
+	if err := encodeToolJSON(&n, sent); err != nil {
+		return node.MaxInboxBytes + 1
+	}
+	return max(0, printed-int(n))
 }

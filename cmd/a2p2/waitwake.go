@@ -319,6 +319,7 @@ func wakeLine(label string, b burst, age string, now time.Time) string {
 
 func (c *cmd) printUnread(o wakeOpts, g *versionGuard, ride waitRide, me, label string) error {
 	q := localapi.InboxReq{Agent: me, Room: o.q.Room, Rooms: o.q.Rooms, From: o.q.From, First: o.q.First, NotFirst: o.q.NotFirst}
+	agentPage(&q)
 	raw, res, err := readInboxRide(c.ctx, g, q, 0, ride)
 	if err != nil {
 		return err
@@ -337,7 +338,7 @@ func (c *cmd) printUnread(o wakeOpts, g *versionGuard, ride waitRide, me, label 
 		buf.WriteString("no matching unread messages\n")
 	}
 	if res.More > 0 {
-		fmt.Fprintf(buf, "(%d more unread: run a2p2 inbox again)\n", res.More)
+		fmt.Fprintf(buf, "(%d more unread: run a2p2 inbox %s to read them)\n", res.More, actorFlag(me))
 	}
 	if _, err = c.stdout().Write(buf.Bytes()); err != nil {
 		return outErr(err)

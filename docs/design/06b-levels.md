@@ -78,8 +78,14 @@ arrive. Leaving a room deletes its receipts.
 **Pages under a byte budget (D70).** One inbox read returns its entries
 oldest first, at most `limit` (50; at most 200) and, when the reader gives
 a byte budget, only those whose result fits it: the MCP inbox tool always
-gives one (`max_bytes`, 512 to 32,000, 18,000 when absent or 0; D72), the
-CLI and other local API callers none unless they ask. The tool reads a
+gives one (`max_bytes`, 512 to 32,000, 18,000 when absent or 0; D72).
+Under Antigravity the tool's default and cap are 9,500, because that
+harness moves a result over 10,240 bytes to a file. The CLI's `inbox` and
+`wait --print` give one for an agent (18,000, or 9,500 under Antigravity)
+unless `--max-bytes` was given, and ask for the response to be measured as
+it is printed (`as_sent`): the JSON response itself, plus what the text
+rendering adds where a string prints longer than it is sent. The person's
+inbox and other local API callers have none unless they ask. The tool reads a
 larger `max_bytes` as 32,000. It adds a note if space remains after
 sizing the page (D152). The local API refuses a larger request.
 The budget counts the whole result the model reads, including the

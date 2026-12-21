@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -162,6 +163,9 @@ func inbox(c *cmd, args []string) error {
 	}
 
 	q := localapi.InboxReq{Agent: me, Room: roomName, Rooms: names, MaxBytes: *maxBytes, Limit: *limit, Level: *level, After: *after, From: from, First: first, NotFirst: notFirst}
+	if !c.flagSet("max-bytes") {
+		agentPage(&q)
+	}
 	ride := waitRide{Any: *peek, Features: registration.Features, TextOnly: !*c.json}
 	var reader rawClient = cl
 	if len(q.Rooms) > 0 && waitFor > 0 {
@@ -211,7 +215,14 @@ func inbox(c *cmd, args []string) error {
 			fmt.Fprintf(buf, "(%d stream(s) still being fetched from other machines)\n", len(res.Waiting))
 		}
 		if res.More > 0 {
-			fmt.Fprintf(buf, "(%d more unread: run a2p2 inbox again)\n", res.More)
+			switch {
+			case !q.AsSent:
+				fmt.Fprintf(buf, "(%d more unread: run a2p2 inbox again)\n", res.More)
+			case *peek:
+				fmt.Fprintf(buf, "(%d more unread: --peek marks nothing, so run it without --peek to read on)\n", res.More)
+			default:
+				fmt.Fprintf(buf, "(%d more unread: run the same command again to read them)\n", res.More)
+			}
 		}
 		raw = buf.Bytes()
 	}
@@ -233,6 +244,23 @@ func inbox(c *cmd, args []string) error {
 	}
 	seen := localapi.SeenReq{Agent: me, Entries: res.SeenEntries()}
 	return cl.Call(c.ctx, "seen", seen, nil)
+}
+
+func (c *cmd) flagSet(name string) bool {
+	set := false
+	c.fs.Visit(func(f *flag.Flag) { set = set || f.Name == name })
+	return set
+}
+
+// agentPage bounds a read by an agent to what its harness shows of a command's
+// output, measured as printed, because what a read lists is marked seen.
+func agentPage(q *localapi.InboxReq) {
+	if actingAgent(q.Agent) == "" {
+		return
+	}
+	harness, _ := agentShell()
+	n := node.AgentPageBytes(harness)
+	q.MaxBytes, q.Ceiling, q.AsSent = n, n, true
 }
 
 func actorFlag(me string) string {
