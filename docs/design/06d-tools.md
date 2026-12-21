@@ -82,6 +82,8 @@ defaults to the parent author. For an unscoped send (`room`, `reply_to` and
 `replaces` empty) with remote `label@prefix` addressees, the daemon validates
 recipient limits first, verifies each remote prefix names at most one machine
 across all held rooms, and auto-resolves a unique matching shared room (D173).
+Without a remote addressee it uses the local room, unless a bare name is known
+only on another machine: that send is refused (D182, [6c](06c-views.md)).
 For a directed send or reply, remove
 `--ask-handled` to keep that audience. Named recipients can already
 report completion. The daemon checks the resolved recipients as well,

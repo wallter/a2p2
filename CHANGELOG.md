@@ -18,6 +18,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - Antigravity's MCP inbox results are capped at 9,500 bytes, below the size
   at which it moves a result to a file.
 - Antigravity and Hermes shells count as agents, not as the person.
+- A send to a bare name without `--room` is refused when no agent of that name
+  is registered here but one has written in a shared room from another
+  machine. The error gives the ids to use, and `--room local` to leave the
+  message here (D182).
 
 ### Fixed
 
@@ -26,6 +30,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - Help gives the 7-day `wait` default, says `--watch` retries until stopped,
   and no longer lists `invite` under `a2p2 room`.
 - `SECURITY.md` states what an admitted member can do to your machine.
+- A machine id shorter than 8 characters is refused with that minimum, and
+  names the machine when exactly one matches.
+- The alert for a file send that waits for a person names the agent, the files
+  and the room.
 - A wait on a thread, or with a message still being fetched, no longer reads
   all unread mail again every second (D183).
 - Screening attachments for secrets is about 10 to 30 times faster on ordinary

@@ -175,6 +175,7 @@ archive.
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
 | D183 | An idle wait scans once, secrets are screened in one pass, and Claude Code is unregistered from user scope only | 2026-12-21 | current | [here](#d183) |
+| D182 | A bare name known only on another machine is refused with the ids to use (amends D108, D173) | 2026-12-21 | current | [here](#d182) |
 | D181 | An agent's CLI inbox is paged as printed, and only what it printed is marked seen | 2026-12-21 | current | [here](#d181) |
 | D178 | `a2p2 room list ROOM` populates and renders the room agent roster | 2026-12-21 | current | [here](#d178) |
 | D177 | `a2p2 hook` honors `--as` and resolves CLI-registered `--as` agents | 2026-12-21 | current | [here](#d177) |
@@ -3745,6 +3746,31 @@ adds its list of rooms after the page is sized; and an entry whose fields
 other than its text pass the cap still comes alone, over it.
 
 Revisit if a harness changes how much of a command's output it shows.
+
+<a id="d182"></a>
+## D182. A bare name known only on another machine is refused with the ids to use (2026-12-21)
+
+`a2p2 send --to planner` without a room went to the local room. When
+`planner` worked on another machine of a shared room, the message was held
+here for an agent that never comes, and the sender was told it was queued.
+
+Such a send is now refused, and nothing is sent, when no agent of that name is
+registered on this machine and one has written in a shared room from another
+machine that is a member now. The error gives each `label@machine` with its
+rooms, and `--room local` to leave the message here as before. A send that
+names a room, a reply, a replacement and a retry of a sent `client_ref` are
+unchanged, and a name known nowhere is still held (D73). This amends D108 and
+D173.
+
+a2p2 does not pick the room by itself, because a wrong guess would send text
+to another machine.
+
+A machine id shorter than 8 characters is refused with that minimum and, when
+one machine matches, its id. The alert for a file send that waits for a person
+names the agent, the files and the room; it named an empty machine before.
+
+Accepted: the lookup reads the records of the shared rooms without an index of
+its own, and runs only for a bare name that is not registered here.
 
 <a id="d183"></a>
 ## D183. An idle wait scans once, secrets are screened in one pass, and Claude Code is unregistered from user scope only (2026-12-21)
