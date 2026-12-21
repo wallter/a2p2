@@ -36,7 +36,9 @@ The refusal gives each `label@machine` id with its rooms, and `--room
 local`, which holds the message here as before. When a named machine is
 in more than one room, it asks for `--room ROOM` too. a2p2 does not
 choose the room itself: that could send text to another machine on a
-guess. A name known in no such room is still held (D73).
+guess. A name known in no such room is still held (D73). A machine
+id shorter than 8 characters is refused with that minimum and, when
+exactly one machine matches, its id.
 
 **Reading stored records.** Inbox and level scans, along with lookups of
 edits, withdrawals and handled reports, load headers and bodies with

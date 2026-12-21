@@ -81,6 +81,34 @@ func TestARefusalNamesEveryMachineThatHoldsTheName(t *testing.T) {
 	}
 }
 
+func TestAShortPrefixOfTwoMachinesNamesNeither(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	clock := lclock()
+	host := newLNode(t, "host", clock)
+	t1 := newLNodeAs(t, "t1", twinA, clock)
+	t2 := newLNodeAs(t, "t2", twinB, clock)
+	room := host.create("twins")
+	for _, n := range []*lnode{t1, t2} {
+		if got := host.change(room, Change{Kind: core.EntryAdd, Target: n.id, Name: n.name, History: true}); got.Effect != EffectApplied {
+			t.Fatalf("add %s: %+v", n.name, got)
+		}
+	}
+	s, err := OpenSurface(ctx, host.m, host.r, SurfaceOpts{Name: "host"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	me, err := s.Register(ctx, "test", "me", "/w/me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	given := "bob@" + t1.id[:4]
+	want := `"` + given + `": give at least 8 characters of the machine id (a2p2 status lists machines)`
+	if _, err := s.Send(ctx, SendInput{Agent: me.ID, Text: "hi", To: []string{given}}); err == nil || err.Error() != want {
+		t.Fatalf("two matches: %v", err)
+	}
+}
+
 func (x *bareSetup) farPosts(t *testing.T, label string) {
 	t.Helper()
 	ctx := context.Background()
@@ -231,6 +259,11 @@ func TestABareNameStaysHereWhenNoOtherMachineHoldsIt(t *testing.T) {
 		x.farPosts(t, "planner")
 		x.a.r.quarantine(x.room, "team", "test")
 		held(t, x, "planner")
+		given := "reviewer@" + x.b.id[:4]
+		if _, err := x.s.Send(ctx, SendInput{Agent: x.alice, Text: "hi", To: []string{given}}); err == nil ||
+			strings.Contains(err.Error(), "the one match") {
+			t.Fatalf("a machine of a room set aside was named: %v", err)
+		}
 	})
 	t.Run("keyed retry", func(t *testing.T) {
 		x := newBareSetup(t)
@@ -245,4 +278,25 @@ func TestABareNameStaysHereWhenNoOtherMachineHoldsIt(t *testing.T) {
 			t.Fatalf("retry: %+v %v", again, err)
 		}
 	})
+}
+
+func TestAShortMachinePrefixNamesTheMinimum(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	x := newBareSetup(t)
+	given := "reviewer@" + x.b.id[:4]
+	want := `"` + given + `": give at least 8 characters of the machine id; the one match is reviewer@` + short(x.b.id)
+	for _, room := range []string{"", "team"} {
+		if _, err := x.s.Send(ctx, SendInput{Agent: x.alice, Room: room, Text: "hi", To: []string{given}}); err == nil || err.Error() != want {
+			t.Fatalf("room %q: %v", room, err)
+		}
+	}
+	none := "reviewer@000000"
+	want = `"` + none + `": give at least 8 characters of the machine id (a2p2 status lists machines)`
+	if _, err := x.s.Send(ctx, SendInput{Agent: x.alice, Text: "hi", To: []string{none}}); err == nil || err.Error() != want {
+		t.Fatalf("no match: %v", err)
+	}
+	if n := x.localRecords(t); n != 0 {
+		t.Fatalf("local room has %d records", n)
+	}
 }

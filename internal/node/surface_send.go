@@ -130,7 +130,9 @@ func (s *Surface) sendRoom(ctx context.Context, label, room, replaces, replyTo, 
 				return sendRoute{room: priorRoom}, nil
 			}
 		}
-		return s.resolveRoomForAddressees(ctx, to)
+		route, err := s.resolveRoomForAddressees(ctx, to)
+		route.unscoped = true
+		return route, err
 	}
 	if errors.Is(err, ErrNotHeld) {
 		return sendRoute{}, codedErr(ErrorNotFound, "no message %s is held here: check the id (inbox and its thread view show ids)", ref)

@@ -62,6 +62,7 @@ const maxGivenTo = 2 * core.MaxTo
 type sendRoute struct {
 	room     string
 	noShared bool
+	unscoped bool
 	pinned   map[string]string
 }
 
@@ -318,6 +319,9 @@ func (s *Surface) addresseesWith(ctx context.Context, room string, to []string, 
 		}
 		if !ok || !core.ValidLabel(l) || len(node) < MinMachinePrefix {
 			if ok && core.ValidLabel(l) {
+				if node != "" && len(node) < MinMachinePrefix && core.IsLowerHex(node) {
+					return nil, s.shortMachine(ctx, st, a, l, node, route.unscoped)
+				}
 				return nil, s.noMachine(ctx, st, room, a, false)
 			}
 			return nil, userErr("%q is not an agent id (label@machine, as peers and a2p2 status list them; or human, or everyone)", a)
@@ -426,6 +430,31 @@ func (s *Surface) noMachine(ctx context.Context, st members.State, room, given s
 }
 
 const MinMachinePrefix = 8
+
+func (s *Surface) shortMachine(ctx context.Context, st members.State, given, label, prefix string, unscoped bool) error {
+	nodes := slices.Clone(st.Members)
+	if unscoped {
+		shared, err := s.usableRooms(ctx)
+		if err != nil {
+			return err
+		}
+		for _, sr := range shared {
+			nodes = append(nodes, sr.st.Members...)
+		}
+		slices.Sort(nodes)
+		nodes = slices.Compact(nodes)
+	}
+	need := strconv.Quote(given) + ": give at least " + strconv.Itoa(MinMachinePrefix) + " characters of the machine id"
+	got := machinesWithPrefix(nodes, prefix)
+	if len(got) != 1 {
+		return userErr("%s (a2p2 status lists machines)", need)
+	}
+	x, err := s.ids(ctx, nodes)
+	if err != nil {
+		return err
+	}
+	return userErr("%s; the one match is %s", need, x.agent(label, got[0]))
+}
 
 func machinesWithPrefix(members []string, prefix string) []string {
 	var got []string
