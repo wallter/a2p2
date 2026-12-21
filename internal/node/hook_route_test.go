@@ -77,6 +77,28 @@ func TestHookRouteSurvivesCLIAndFollowsHarnessMoves(t *testing.T) {
 	check("codex", "", other, "reader")
 }
 
+func TestAgentForFallsBackToCLIAgentOnlyWhenLabelGivenAndNoHarnessRoute(t *testing.T) {
+	t.Parallel()
+	e := newSurf(t)
+	ctx := t.Context()
+	dir := t.TempDir()
+	if _, err := e.s.Register(ctx, CLIHarness, "worker", ""); err != nil {
+		t.Fatal(err)
+	}
+	if a, ok, err := e.s.AgentFor(ctx, "claude", "worker", dir); err != nil || !ok || a.Label != "worker" {
+		t.Fatalf("explicit label with cwd: %+v ok=%v err=%v", a, ok, err)
+	}
+	if a, ok, err := e.s.AgentFor(ctx, "claude", "worker", ""); err != nil || !ok || a.Label != "worker" {
+		t.Fatalf("explicit label without cwd: %+v ok=%v err=%v", a, ok, err)
+	}
+	if a, ok, err := e.s.AgentFor(ctx, "claude", "", dir); err != nil || ok {
+		t.Fatalf("blank label matched CLI agent: %+v ok=%v err=%v", a, ok, err)
+	}
+	if a, ok, err := e.s.AgentFor(ctx, "claude", "missing", dir); err != nil || ok {
+		t.Fatalf("unknown label matched: %+v ok=%v err=%v", a, ok, err)
+	}
+}
+
 func BenchmarkRefreshAgent(b *testing.B) {
 	e := newSurf(b)
 	e.agent("reader")

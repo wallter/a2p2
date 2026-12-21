@@ -70,7 +70,9 @@ adds any further omissions to `More`. Thread watches, notification marks
 and the person’s questions still use the full listing.
 
 **Reading a thread or branch.** The CLI uses the same continuation as
-MCP for an immediate `inbox --thread ID --after ID` read. The message
+MCP for an immediate `inbox --thread ID --after ID [--max-bytes N]` read (D174;
+with `--max-bytes`, the CLI requires `thread_max_bytes` and prints a resume
+command carrying `--as`/`--person` when more entries remain). The message
 selects the room. With a positive wait, `--after` instead sets the
 baseline for detecting new mail and the command prints the full thread.
 

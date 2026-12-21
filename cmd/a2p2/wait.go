@@ -43,6 +43,7 @@ func waitCmd(c *cmd, args []string) error {
 		return nil
 	})
 	rooms := c.inboxRooms()
+	allRooms := c.fs.Bool("all-rooms", false, "wait across every room (same as omitting --room)")
 	wait := c.fs.Int("wait", waitDefault, "wait up to this many seconds (default and at most 604800, 7 days); with --watch, per round")
 	var from, first, notFirst []string
 	c.inboxFilters(&from, &first)
@@ -53,8 +54,11 @@ func waitCmd(c *cmd, args []string) error {
 	if err := checkWaitFlags(c, *watch, *notify, *printMail, adapter != "", *settle); err != nil {
 		return err
 	}
+	if *allRooms && len(*rooms) > 0 {
+		return flagError("use --room or --all-rooms, not both")
+	}
 	if c.fs.NArg() > 0 {
-		return usagef("a2p2 wait --as LABEL [--print] [--settle SECONDS] [--notify | --notify-to PATH] [--watch] [--wait SECONDS] [--room R]... [--from LABEL] [--first WORD] [--not-first WORD]: takes no arguments")
+		return usagef("a2p2 wait --as LABEL [--print] [--settle SECONDS] [--notify | --notify-to PATH] [--watch] [--wait SECONDS] [--room R | --all-rooms]... [--from LABEL] [--first WORD] [--not-first WORD]: takes no arguments")
 	}
 	waitFor, err := inboxWait(*wait)
 	if err != nil {

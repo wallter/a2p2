@@ -58,8 +58,9 @@ func showHistory(c *cmd, req localapi.HistoryReq, searching bool) error {
 			}
 			fmt.Fprintln(out, "No messages in this part of the room history.")
 		}
+		showRoom := req.Room == "" && (req.Skipped || searching)
 		for _, e := range res.Entries {
-			printEntry(out, e, as)
+			printEntry(out, e, as, showRoom)
 		}
 	})
 }

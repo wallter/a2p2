@@ -32,7 +32,7 @@ func TestTheCLIMarksAnotherMachinesPersonThisMachineAndEdits(t *testing.T) {
 			nil, []string{"[edited]"}},
 	} {
 		var out bytes.Buffer
-		printEntry(&out, c.e, "")
+		printEntry(&out, c.e, "", false)
 		for _, w := range c.want {
 			if !strings.Contains(out.String(), w) {
 				t.Errorf("%s: no %q in %q", c.name, w, out.String())

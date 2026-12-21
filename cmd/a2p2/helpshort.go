@@ -77,14 +77,14 @@ Talking (as the person at a terminal, or --as <label> for a script)
   a2p2 fetch SHA384 [--room R] [--message ID] [--wait SECONDS]
                                   copy a verified file of a message you were shown; never opened.
                                   Default wait is 30 seconds. --wait 0 allows one second for a download.
-  a2p2 inbox [--room R]... [--wait SECONDS] [--limit N] [--max-bytes N] [--peek]
-                                  Repeat --room for several rooms or omit it for every room.
+  a2p2 inbox [--room R | --all-rooms]... [--wait SECONDS] [--limit N] [--max-bytes N] [--peek]
+                                  Repeat --room for several rooms, or pass --all-rooms / omit --room for every room.
                                   --max-bytes budgets the page (512 to 32000, 0 for default).
                                   Read unread messages. Use --peek to leave them unread.
                                   An empty wait exits 3. Without --wait, finding nothing exits 0.
-  a2p2 inbox --thread ID [--after ID]
+  a2p2 inbox --thread ID [--after ID] [--max-bytes N]
                                   Show a thread or branch without marking it read. Use --after to
-                                  continue from the last message you saw.
+                                  continue from the last message you saw, and --max-bytes to page it.
   a2p2 inbox --thread ID --wait SECONDS [--after ID] [--room R] [--from LABEL] [--first WORD]
                                   Wait for a reply or other matching mail. Here --after sets the
                                   starting point for the wait. The output includes the full thread.
@@ -92,8 +92,8 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   Only messages after message ID, from that author (LABEL or LABEL@MACHINE),
                                   or opening with that word (DONE or DONE:); each repeatable. Others stay unread.
                                   --not-first WORD (repeatable) is the reverse: leave out mail opening with WORD.
-  a2p2 wait --as LABEL [--print] [--settle SECONDS] [--notify | --notify-to PATH] [--watch] [--wait SECONDS] [--room R]... [--from LABEL] [--first WORD] [--not-first WORD]
-                                  Repeat --room for several rooms or omit it for every room.
+  a2p2 wait --as LABEL [--print] [--settle SECONDS] [--notify | --notify-to PATH] [--watch] [--wait SECONDS] [--room R | --all-rooms]... [--from LABEL] [--first WORD] [--not-first WORD]
+                                  Repeat --room for several rooms, or pass --all-rooms / omit --room for every room.
                                   Wait up to 12 h by default for unreported mail, including edits.
                                   Mail stays unread. Exit 0 on mail, 3 on timeout, 7 if the daemon was upgraded meanwhile.
                                   The line names how old the oldest unread message is. --not-first WORD skips mail opening with WORD.
@@ -103,8 +103,8 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   --notify-to PATH gives the prompt to your adapter. Adapter exits 0 if accepted, 1 to retry, 2 if uncertain.
                                   Add --watch to repeat after delivery or timeout until interrupted.
                                   --watch alone never exits on mail: one line per mail or burst (--json: one object each with a 12-character id or the full id on collision).
-  a2p2 inbox --level all|addressed|none [--room R] --as LABEL
-                                  Set the level in one room or, without --room, every room. Then read.
+  a2p2 inbox --level all|addressed|none (--room R | --all-rooms) --as LABEL
+                                  Set the level in --room R, or with --all-rooms in every room and future rooms. Then read.
                                   addressed includes messages naming the agent and room posts starting with @everyone.
                                   none skips new messages even while a wait is open.
   a2p2 inbox --levels [--room R] --as LABEL
@@ -115,9 +115,9 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   for ack or fetch. With TEXT, the newest messages whose text holds it, a
                                   case-insensitive substring; every room without --room.
   a2p2 seen KEY@VERSION...         confirm entries that inbox --peek showed you
-  a2p2 level --as LABEL [--room R] [addressed|all|none]
+  a2p2 level --as LABEL [--room R | --all-rooms] [addressed|all|none]
                                   show or set subscription level without reading mail or marking anything seen;
-                                  new agent labels default to addressed (people stay all)
+                                  setting requires --room R or --all-rooms; new agent labels default to addressed (people stay all)
   a2p2 ack ID                     report that you handled a message you read in inbox
   a2p2 trace ID [--wait SECONDS]  show which machines reported a copy and who handled it;
                                   --wait returns on the next new report (at most 120 seconds)
@@ -135,7 +135,7 @@ Rooms across machines
                                   is none and asks to turn networking on if it is off
   a2p2 join [TOKEN] [--no-wait]   preview an invite, approve it here, then wait for the admin;
                                   asks to turn networking on if it is off
-  a2p2 room list [ROOM]           members, admins, pending changes, limits, record conflicts
+  a2p2 room list [ROOM]           members, admins, agents, pending changes, limits, record conflicts
   a2p2 room admin ROOM MACHINE    ask to make a member an admin (confirm to sign)
   a2p2 room remove ROOM MACHINE   ask to remove a member (confirm to sign)
   a2p2 room leave ROOM            stop carrying a room and delete its data here (asks at a terminal)
@@ -181,7 +181,7 @@ This machine
   a2p2 mcp --harness NAME --name LABEL --lead AGENT
                                   the same for a worker, as in a sandbox: it can only send to AGENT,
                                   on this machine, and read what is sent to it; never files
-  a2p2 hook --harness NAME --event EVENT     unread notice (launched by harness hooks)
+  a2p2 hook --harness NAME --event EVENT [--as LABEL]  unread notice (launched by harness hooks)
 
 IDs: message IDs take a 12-to-64-hex-character prefix; machine IDs take 8 to 64 hex characters.
 Most commands accept --json. State lives in $A2P2_HOME (default ~/.a2p2).

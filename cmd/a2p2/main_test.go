@@ -112,12 +112,12 @@ func TestTraceSaysWhatACopyReportIsInPlainWords(t *testing.T) {
 func TestCLIErrorsSayWhatToDoWithoutRuleCodes(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[string]string{
-		"bad invite token: bad_base64 (S2): token":         "Paste the whole invite",
-		"no such request":                                  "a2p2 confirm to list them",
-		`"x" is not an agent id (label@node, as in peers)`: "human@1a2b3c4d",
+		"bad invite token: bad_base64 (S2): token": "Paste the whole invite",
+		"no such request":                          "a2p2 confirm to list them",
+		`"x" is not an agent id (label@machine, as peers and a2p2 status list them; or human, or everyone)`: "human@1a2b3c4d",
 	} {
 		got := cliError(&localapi.Error{User: true, Msg: in}).Error()
-		if !strings.Contains(got, want) || strings.Contains(got, "(S") || strings.Contains(got, "as in peers") {
+		if !strings.Contains(got, want) || strings.Contains(got, "(S") || strings.Contains(got, "as peers") {
 			t.Errorf("%q -> %q, want it to contain %q", in, got, want)
 		}
 	}

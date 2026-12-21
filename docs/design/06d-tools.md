@@ -78,7 +78,11 @@ encoded body.
 
 **Send flags.** Before reading stdin or contacting the daemon, the CLI
 rejects incompatible flags for edits, attachments and recipients. A reply
-defaults to the parent author. For a directed send or reply, remove
+defaults to the parent author. For an unscoped send (`room`, `reply_to` and
+`replaces` empty) with remote `label@prefix` addressees, the daemon validates
+recipient limits first, verifies each remote prefix names at most one machine
+across all held rooms, and auto-resolves a unique matching shared room (D173).
+For a directed send or reply, remove
 `--ask-handled` to keep that audience. Named recipients can already
 report completion. The daemon checks the resolved recipients as well,
 including for sends from other clients.

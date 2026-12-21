@@ -103,7 +103,7 @@ func replyCmd(c *cmd, args []string) error {
 		if sout.err != nil {
 			return sout.err
 		}
-		printSendFilesNotices(to, w)
+		printSendFilesNotices(to, w, false)
 		printReplyHandled(os.Stderr, out.Handled, out.HandledReport, ackAlready)
 		return nil
 	}
@@ -130,7 +130,7 @@ func replyCmd(c *cmd, args []string) error {
 		printReplyHandled(os.Stderr, out.Handled, out.HandledReport, ackAlready)
 		return nil
 	}
-	printSendNotices(to, m)
+	printSendNotices(to, m, false)
 	printReplyHandled(os.Stderr, out.Handled, out.HandledReport, ackAlready)
 	return nil
 }

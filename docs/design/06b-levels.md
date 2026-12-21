@@ -47,7 +47,10 @@ scan, record cache and pointer storage can all grow with room history.
 
 The CLI checks `inbox --levels` before registration. It lists subscriptions
 for one room or all rooms. Combining it with a level change, thread,
-message filter, positive wait or positive limit is a usage error.
+message filter, positive wait or positive limit is a usage error. Setting a
+level via `a2p2 level` or `a2p2 inbox --level` requires either `--room R` or
+explicit `--all-rooms` (refusing both together and checking `default_level` for
+`--all-rooms`, D175).
 A level is the reader's and applies to what the reader has not yet been
 shown. An agent starts reading when it registers (its first inbox read,
 tool call or level setting; D73), so a message that arrived before that is

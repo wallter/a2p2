@@ -176,8 +176,21 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	})
 	handle(mux, "view_page", viewPage(s))
 	handle(mux, "thread", func(ctx context.Context, r ThreadReq) (Entries, error) {
+		if strings.TrimSpace(r.ID) == "" {
+			return Entries{}, &node.UserError{Code: node.ErrorInvalid, Msg: "thread requires a message id"}
+		}
+		if r.MaxBytes != 0 {
+			local := s.LocalRoom()
+			es, partial, err := s.ViewPage(ctx, r.Agent, node.ViewOpts{
+				Thread: r.ID, After: r.After, MaxBytes: r.MaxBytes, MinEntryBytes: toolEntryFloor,
+				Fit: func(es []node.Entry, budget int) (int, int) {
+					return threadPage.fit(es, budget, local)
+				},
+			})
+			return Entries{Entries: entriesOf(es), More: partial}, err
+		}
 		es, err := s.Thread(ctx, r.Agent, r.ID, r.After)
-		return Entries{entriesOf(es)}, err
+		return Entries{Entries: entriesOf(es)}, err
 	})
 	handle(mux, "seen", func(ctx context.Context, r SeenReq) (SeenResp, error) {
 		if len(r.Entries) > node.MaxInboxLimit {
@@ -245,14 +258,14 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	handle(mux, "history", func(ctx context.Context, r HistoryReq) (Entries, error) {
 		if r.Skipped {
 			es, err := s.Skipped(ctx, r.Agent, r.Room, r.Before, r.Limit)
-			return Entries{entriesOf(es)}, err
+			return Entries{Entries: entriesOf(es)}, err
 		}
 		if r.Match != "" {
 			es, err := s.Search(ctx, r.Agent, r.Room, r.Match, r.Before, r.Limit)
-			return Entries{entriesOf(es)}, err
+			return Entries{Entries: entriesOf(es)}, err
 		}
 		es, err := s.History(ctx, r.Agent, r.Room, r.Before, r.Limit)
-		return Entries{entriesOf(es)}, err
+		return Entries{Entries: entriesOf(es)}, err
 	})
 	handle(mux, "level", func(ctx context.Context, r LevelReq) (LevelResp, error) {
 		ls, err := s.Levels(ctx, r.Agent, r.Room, r.Level)
@@ -349,14 +362,27 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		if err != nil {
 			return RoomsResp{}, err
 		}
-		out := roomsOf(rs)
 		shared, err := s.SharedIDs(ctx)
+		if err != nil {
+			return RoomsResp{}, err
+		}
+		var writers map[string][]node.WriterView
+		if r.Room != "" {
+			writers, err = s.RoomWriters(ctx, rs)
+			if err != nil {
+				return RoomsResp{}, err
+			}
+		}
+		out := roomsOf(rs)
 		for i := range out {
 			for k := range out[i].Members {
 				out[i].Members[k].IDShared = shared[out[i].Members[k].Node]
 			}
+			for _, w := range writers[out[i].ID] {
+				out[i].Agents = append(out[i].Agents, Writer{Agent: w.Agent, LastSeen: Time(w.Last), Listening: w.Listening})
+			}
 		}
-		return RoomsResp{out}, err
+		return RoomsResp{out}, nil
 	})
 	handle(mux, "identity", func(ctx context.Context, r IdentityReq) (IdentityResp, error) {
 		var out IdentityResp

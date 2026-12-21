@@ -44,7 +44,7 @@ func machineShown(n string, shared bool) string {
 	return short(n)
 }
 
-func printEntry(w io.Writer, e localapi.Entry, as string) {
+func printEntry(w io.Writer, e localapi.Entry, as string, showRoom bool) {
 	id := func(s string) string { return shownIDOf(e, s) }
 	head := display.EscapeDisplay(e.From) + authorMark(e)
 	if len(e.To) > 0 {
@@ -80,6 +80,9 @@ func printEntry(w io.Writer, e localapi.Entry, as string) {
 	}
 	if e.Skipped {
 		head += " [skipped by your level]"
+	}
+	if showRoom && e.RoomLabel != "" {
+		head += " [room:" + display.EscapeDisplay(e.RoomLabel) + "]"
 	}
 	fmt.Fprintf(w, "%s  %s\n", clock(e.Created), head)
 	if e.ParentLine != "" {

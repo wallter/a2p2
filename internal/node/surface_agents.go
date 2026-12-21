@@ -129,5 +129,13 @@ func (s *Surface) AgentFor(ctx context.Context, harness, label, cwd string) (sto
 		label = core.CleanLabel(label)
 		id = s.agentID(label, s.m.ID)
 	}
-	return s.m.st.AgentForHook(ctx, harness, cwd, id)
+	a, found, err := s.m.st.AgentForHook(ctx, harness, cwd, id)
+	if err != nil || found || id == "" {
+		return a, found, err
+	}
+	a, found, err = s.m.st.AgentByID(ctx, id)
+	if err != nil || !found || a.Harness != CLIHarness || a.Cwd != "" {
+		return store.Agent{}, false, err
+	}
+	return a, true, nil
 }

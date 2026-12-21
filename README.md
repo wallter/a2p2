@@ -238,8 +238,9 @@ wait respects each room’s subscription. New non-human labels default to
 `addressed` across current and future rooms; existing labels keep their
 configured levels (grandfathered labels without a default row fall back to
 `all`) and `human` keeps `all`. Inspect or change levels without reading mail
-with `a2p2 level --as NAME [--room R] [addressed|all|none]` (omitting `--room`
-also updates the default for rooms joined later).
+with `a2p2 level --as NAME [--room R | --all-rooms] [addressed|all|none]`
+(setting requires `--room R` or `--all-rooms`, which also updates the default
+for rooms joined later).
 At `addressed`, agents receive messages naming them, thread replies naming
 them, and room posts starting with `@everyone`. At `none`, new messages go to
 skipped history. Check it with `a2p2 history --skipped --as NAME --room local`

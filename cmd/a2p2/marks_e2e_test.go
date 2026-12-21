@@ -24,7 +24,7 @@ func TestTheCLIPrintsTheMarksOfStoredRecordsAndNeverLetsTextStandForOne(t *testi
 		t.Fatalf("inbox %+v %v", in, err)
 	}
 	var out bytes.Buffer
-	printEntry(&out, in.Entries[0], "")
+	printEntry(&out, in.Entries[0], "", false)
 	if want := "human@" + far + " [another machine's person, not you] [replaced] [edited] [changed by bot@" + far + "]"; !strings.Contains(out.String(), want) {
 		t.Errorf("replaced notice: no %q in\n%s", want, out.String())
 	}
@@ -35,7 +35,7 @@ func TestTheCLIPrintsTheMarksOfStoredRecordsAndNeverLetsTextStandForOne(t *testi
 	}
 	out.Reset()
 	for _, e := range h.Entries {
-		printEntry(&out, e, "")
+		printEntry(&out, e, "", false)
 	}
 	heads := map[string]string{}
 	head := regexp.MustCompile(`^\S.*?\d\d:\d\d(?::\d\d)?  (\S+)(.*)$`)
@@ -94,8 +94,8 @@ func Imitation() string { return surfacetest.Imitation }
 func TestTheCLIMarksAnIDWrittenInFull(t *testing.T) {
 	full := strings.Repeat("1a", 32)
 	var out bytes.Buffer
-	printEntry(&out, localapi.Entry{Kind: "message", ID: "m1", From: "bot@" + full, IDShared: true, Text: "x"}, "")
-	printEntry(&out, localapi.Entry{Kind: "message", ID: "m2", From: "bot@1a1a1a1a", Text: "[" + idSharedWords + "]"}, "")
+	printEntry(&out, localapi.Entry{Kind: "message", ID: "m1", From: "bot@" + full, IDShared: true, Text: "x"}, "", false)
+	printEntry(&out, localapi.Entry{Kind: "message", ID: "m2", From: "bot@1a1a1a1a", Text: "[" + idSharedWords + "]"}, "", false)
 	if strings.Count(out.String(), "["+idSharedWords+"]") != 2 || !strings.Contains(out.String(), "bot@"+full+" ["+idSharedWords+"]\n") ||
 		strings.Contains(out.String(), "bot@1a1a1a1a [") {
 		t.Fatalf("%s", out.String())
@@ -165,7 +165,7 @@ func TestTheCLIMarksWhoChangedAMessageOnThisMachine(t *testing.T) {
 			t.Fatalf("inbox %+v %v", in, err)
 		}
 		var out bytes.Buffer
-		printEntry(&out, in.Entries[0], "")
+		printEntry(&out, in.Entries[0], "", false)
 		if w := want(x); !strings.Contains(out.String(), w) {
 			t.Errorf("change %d: no %q in\n%s", c, w, out.String())
 		}

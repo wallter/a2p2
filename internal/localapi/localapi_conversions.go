@@ -65,7 +65,7 @@ func RoomFilesOf(v node.RoomFilesView) RoomFiles {
 }
 
 func SendFilesOf(r node.FileSent) SendFilesResp {
-	return SendFilesResp{Request: r.Request, State: r.State, Message: r.Message}
+	return SendFilesResp{Request: r.Request, State: r.State, Message: r.Message, RoomLabel: r.Label}
 }
 
 func roomLevelsOf(ls []node.RoomLevel) []RoomLevel {
@@ -187,7 +187,7 @@ func PreviewOf(p node.Preview) PreviewResp {
 }
 
 func features() []string {
-	return []string{FeatureSendClientRef, FeatureInboxFilters, FeatureWaitMark, FeatureSeenNext, FeatureGroupWake, FeatureInboxNotFirst, FeatureInboxSnapshot, FeatureInboxRooms, FeatureDefaultLevel}
+	return []string{FeatureSendClientRef, FeatureInboxFilters, FeatureWaitMark, FeatureSeenNext, FeatureGroupWake, FeatureInboxNotFirst, FeatureInboxSnapshot, FeatureInboxRooms, FeatureDefaultLevel, FeatureThreadMaxBytes}
 }
 
 func StatusOf(st node.StatusView, listen []string, info Info) Status {

@@ -82,6 +82,17 @@ func roomWith(c *cmd, args []string, invite bool) error {
 					fmt.Fprintf(out, "  Showing the %d most recent record conflicts.\n", len(r.Conflicts))
 				}
 
+				if req.Room != "" && len(r.Agents) > 0 {
+					fmt.Fprintln(out, "  agents")
+					for _, a := range r.Agents {
+						when := "seen " + clock(a.LastSeen)
+						if a.Listening {
+							when += ", listening"
+						}
+						fmt.Fprintf(out, "    %-32s %s\n", display.EscapeDisplay(a.Agent), when)
+					}
+				}
+
 				if req.Room != "" && len(r.Members) > 1 {
 					for _, l := range r.Limits {
 						fmt.Fprintf(out, "  limit: %s\n", l)

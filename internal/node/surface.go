@@ -89,6 +89,8 @@ type Surface struct {
 	scanned func(rooms int, began time.Time)
 
 	fallback func(label string, at time.Time)
+
+	beforeAddressees func()
 }
 
 func OpenSurface(ctx context.Context, m *Machine, r *Rooms, o SurfaceOpts) (*Surface, error) {

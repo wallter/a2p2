@@ -24,6 +24,10 @@ type hookInput struct {
 }
 
 func Hook(ctx context.Context, c *localapi.Client, name, event string, stdin io.Reader, stdout io.Writer) error {
+	return HookWith(ctx, c, name, event, "", stdin, stdout)
+}
+
+func HookWith(ctx context.Context, c *localapi.Client, name, event, label string, stdin io.Reader, stdout io.Writer) error {
 	defer func() { _ = recover() }()
 	if c == nil {
 		return nil
@@ -58,7 +62,10 @@ func Hook(ctx context.Context, c *localapi.Client, name, event string, stdin io.
 			}
 		}
 	}
-	if cwd == "" || active && event == "Stop" {
+	if label == "" {
+		label = os.Getenv("A2P2_NAME")
+	}
+	if cwd == "" && label == "" || active && event == "Stop" {
 		return nil
 	}
 
@@ -68,7 +75,7 @@ func Hook(ctx context.Context, c *localapi.Client, name, event string, stdin io.
 		}
 	}
 	var u localapi.Unread
-	if err := c.Call(ctx, "unread", localapi.UnreadReq{Harness: name, Label: os.Getenv("A2P2_NAME"), Cwd: cwd}, &u); err != nil || u.Count == 0 || u.Agent == "" {
+	if err := c.Call(ctx, "unread", localapi.UnreadReq{Harness: name, Label: label, Cwd: cwd}, &u); err != nil || u.Count == 0 || u.Agent == "" {
 		return nil
 	}
 	u.NoListener = u.NoListener && name != "codex"

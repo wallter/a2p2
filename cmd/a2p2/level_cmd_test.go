@@ -67,8 +67,18 @@ func TestLevelCommandReadsAndSetsWithoutMarkingMailSeenAndCoversFutureRooms(t *t
 		t.Fatalf("level list: %q %v", out, err)
 	}
 
-	out, _, err = d.run(t, false, "", "level", "--as", "worker", "all")
-	if err != nil || !strings.Contains(out, "local\tall") {
+	if _, _, err := d.run(t, false, "", "level", "--as", "worker", "all"); err == nil || !strings.Contains(err.Error(), "setting level requires --room ROOM") {
+		t.Fatalf("expected missing --room/--all-rooms guard, got %v", err)
+	}
+	if _, _, err := d.run(t, false, "", "level", "--as", "worker", "--room", "local", "--all-rooms", "all"); err == nil || !strings.Contains(err.Error(), "not both") {
+		t.Fatalf("expected --room + --all-rooms refusal, got %v", err)
+	}
+	if _, _, err := d.run(t, false, "", "level", "--as", "worker", "--all-rooms"); err == nil || !strings.Contains(err.Error(), "--all-rooms requires a level") {
+		t.Fatalf("expected --all-rooms without level refusal, got %v", err)
+	}
+
+	out, _, err = d.run(t, false, "", "level", "--as", "worker", "--all-rooms", "all")
+	if err != nil || !strings.Contains(out, "level all in local") || !strings.Contains(out, "default level for new rooms: all") {
 		t.Fatalf("level set all: %q %v", out, err)
 	}
 
@@ -86,7 +96,7 @@ func TestLevelCommandReadsAndSetsWithoutMarkingMailSeenAndCoversFutureRooms(t *t
 		t.Fatalf("level json: %q %v", jout, err)
 	}
 
-	if _, _, err := d.run(t, false, "", "level", "--as", "worker", "all"); err != nil {
+	if _, _, err := d.run(t, false, "", "level", "--as", "worker", "--all-rooms", "all"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -98,10 +108,10 @@ func TestLevelCommandReadsAndSetsWithoutMarkingMailSeenAndCoversFutureRooms(t *t
 		t.Fatalf("future room did not inherit updated default level: %q %v", out, err)
 	}
 
-	if _, _, err := d.run(t, false, "", "level", "--as", "worker", "bogus"); err == nil {
+	if _, _, err := d.run(t, false, "", "level", "--as", "worker", "--room", "local", "bogus"); err == nil {
 		t.Fatal("expected invalid level refusal")
 	}
-	if _, _, err := d.run(t, true, "", "level", "--person", "addressed"); err == nil {
+	if _, _, err := d.run(t, true, "", "level", "--person", "--room", "local", "addressed"); err == nil {
 		t.Fatal("expected human level refusal")
 	}
 }
@@ -131,11 +141,11 @@ func TestLevelCommandRefusesOlderDaemonWithoutDefaultLevelFeature(t *testing.T) 
 		})
 	})
 
-	if _, _, err := d.run(t, false, "", "level", "--as", "worker", "none"); err == nil || !localapi.IsVersion(err) || !strings.Contains(err.Error(), localapi.FeatureDefaultLevel) {
+	if _, _, err := d.run(t, false, "", "level", "--as", "worker", "--all-rooms", "none"); err == nil || !localapi.IsVersion(err) || !strings.Contains(err.Error(), localapi.FeatureDefaultLevel) {
 		t.Fatalf("expected version_mismatch naming %s, got %v", localapi.FeatureDefaultLevel, err)
 	}
 	out, _, err := d.run(t, false, "", "level", "--as", "worker", "--room", "local", "none")
-	if err != nil || !strings.Contains(out, "local\tnone") {
+	if err != nil || !strings.Contains(out, "level none in local") {
 		t.Fatalf("scoped level on older daemon should still work: %q %v", out, err)
 	}
 }

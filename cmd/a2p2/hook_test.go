@@ -88,3 +88,44 @@ func TestHookWithoutASocketNeitherStartsADaemonNorReadsStdin(t *testing.T) {
 		t.Fatalf("hook read stdin without a socket: remaining %q, error %v", b, err)
 	}
 }
+
+func TestHookHonorsAsFlagAndEnvForCLIRegisteredAgent(t *testing.T) {
+	home := hookHome(t)
+	d := newDaemonForCLI(t)
+	t.Setenv("A2P2_HOME", home)
+	ln, err := net.Listen("unix", daemon.SockPath(home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: localapi.Handler(d.s, localapi.Info{Version: version})}
+	defer srv.Close()
+	go srv.Serve(ln)
+
+	if _, _, err := d.run(t, false, "", "inbox", "--as", "worker"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := d.run(t, false, "", "send", "--as", "alice", "--to", "worker", "wake up"); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("A2P2_NAME", "")
+	hookInput(t, "")
+	out, err := cli(t, "hook", "--harness", "claude", "--event", "UserPromptSubmit", "--as", "worker")
+	if err != nil || !strings.Contains(out, "1 unread message") {
+		t.Fatalf("hook --as worker: output %q, error %v", out, err)
+	}
+
+	t.Setenv("A2P2_NAME", "worker")
+	hookInput(t, "")
+	out, err = cli(t, "hook", "--harness", "claude", "--event", "UserPromptSubmit")
+	if err != nil || !strings.Contains(out, "1 unread message") {
+		t.Fatalf("A2P2_NAME=worker hook: output %q, error %v", out, err)
+	}
+
+	t.Setenv("A2P2_NAME", "someone-else")
+	hookInput(t, "")
+	out, err = cli(t, "hook", "--harness", "claude", "--event", "UserPromptSubmit", "--as", "worker")
+	if err != nil || !strings.Contains(out, "1 unread message") {
+		t.Fatalf("hook --as should override A2P2_NAME: output %q, error %v", out, err)
+	}
+}

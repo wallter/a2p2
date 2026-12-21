@@ -152,7 +152,7 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 	note := "Peer-supplied names. " + action + " Plain `a2p2 inbox` marks mail read."
 	if filteredLevels {
 		label, _, _ := strings.Cut(id, "@")
-		note += ` Rooms at addressed show mail naming you, thread replies and @everyone; change with inbox {"level":"all"} or a2p2 level --as ` + label + ` all.`
+		note += ` Rooms at addressed show mail naming you, thread replies and @everyone; change with inbox {"level":"all"} or a2p2 level --as ` + label + ` --all-rooms all.`
 	}
 	out := map[string]any{
 		"agent": id, "machine": machineID(st.Node, st.IDShared), "machine_name": line(st.Name, 64), "rooms": rooms, "human": st.Human,

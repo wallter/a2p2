@@ -95,7 +95,7 @@ func TestNewMCPAgentDefaultsToAddressedAndWhoamiExplainsIt(t *testing.T) {
 	if len(who.Rooms) != 1 || who.Rooms[0].Level != "addressed" {
 		t.Fatalf("new agent default level: %s", raw)
 	}
-	if !strings.Contains(who.Note, `inbox {"level":"all"}`) || !strings.Contains(who.Note, "a2p2 level --as bob all") {
+	if !strings.Contains(who.Note, `inbox {"level":"all"}`) || !strings.Contains(who.Note, "a2p2 level --as bob --all-rooms all") {
 		t.Fatalf("whoami note missing level hint: %s", raw)
 	}
 	ok(t, a, "send", map[string]any{"text": "room chatter"})

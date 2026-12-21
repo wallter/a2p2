@@ -60,10 +60,11 @@ func (s *Surface) SendFiles(ctx context.Context, in SendInput, files []string) (
 	if strings.TrimSpace(in.Text) == "" {
 		return FileSent{}, userErr("text must not be empty: a send with files has text, and a withdraw has no files")
 	}
-	room, err := s.sendRoom(ctx, in.Room, in.Replaces, in.ReplyTo)
+	route, err := s.sendRoom(ctx, label, in.Room, in.Replaces, in.ReplyTo, "", in.To)
 	if err != nil {
 		return FileSent{}, err
 	}
+	room := route.room
 	d := Draft{Room: room, Agent: label, Text: in.Text, ReplyTo: in.ReplyTo, AskHandled: in.AskHandled}
 	if in.Replaces != "" {
 		if in.ReplyTo != "" || len(in.To) > 0 || in.AskHandled {
@@ -72,7 +73,10 @@ func (s *Surface) SendFiles(ctx context.Context, in SendInput, files []string) (
 	} else if len(in.To) == 1 && in.To[0] == Everyone {
 		d.Everyone = true
 	} else if len(in.To) > 0 {
-		if d.To, err = s.addressees(ctx, room, in.To); err != nil {
+		if s.beforeAddressees != nil {
+			s.beforeAddressees()
+		}
+		if d.To, err = s.addresseesWith(ctx, room, in.To, route); err != nil {
 			return FileSent{}, err
 		}
 	} else if in.Thread && in.ReplyTo != "" {

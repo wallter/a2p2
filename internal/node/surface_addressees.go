@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/members"
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -57,7 +58,114 @@ func (s *Surface) participants(ctx context.Context, room, sender, parent string)
 
 const maxGivenTo = 2 * core.MaxTo
 
+type sendRoute struct {
+	room     string
+	noShared bool
+	pinned   map[string]string
+}
+
+func (s *Surface) resolveRoomForAddressees(ctx context.Context, to []string) (sendRoute, error) {
+	if len(to) == 1 && to[0] == Everyone {
+		return sendRoute{room: s.local}, nil
+	}
+	given := make(map[string]bool, min(len(to), maxGivenTo+1))
+	remoteSet := map[string]bool{}
+	remoteGiven := map[string]string{}
+	var remote []string
+	for _, a := range to {
+		if given[a] {
+			continue
+		}
+		given[a] = true
+		if len(given) > maxGivenTo {
+			return sendRoute{}, userErr("a message's to gives at most %d names; write each agent once", maxGivenTo)
+		}
+		l, prefix, ok := strings.Cut(a, "@")
+		if !ok || !core.ValidLabel(l) || len(prefix) < minMachinePrefix {
+			continue
+		}
+		if strings.HasPrefix(s.m.ID, prefix) {
+			continue
+		}
+		if !remoteSet[prefix] {
+			remoteSet[prefix] = true
+			remoteGiven[prefix] = a
+			remote = append(remote, prefix)
+		}
+	}
+	if len(remote) == 0 {
+		return sendRoute{room: s.local}, nil
+	}
+	rooms, err := s.r.List(ctx)
+	if err != nil {
+		return sendRoute{}, err
+	}
+	type sharedRoom struct {
+		info RoomInfo
+		st   members.State
+	}
+	var shared []sharedRoom
+	allMembers := map[string]bool{s.m.ID: true}
+	for _, r := range rooms {
+		if r.ID == s.local {
+			continue
+		}
+		st, err := s.r.State(r.ID)
+		if err != nil {
+			continue
+		}
+		shared = append(shared, sharedRoom{info: r, st: st})
+		for _, m := range st.Members {
+			allMembers[m] = true
+		}
+	}
+	uniqueNodes := make([]string, 0, len(allMembers))
+	for m := range allMembers {
+		uniqueNodes = append(uniqueNodes, m)
+	}
+	pinned := make(map[string]string, len(remote))
+	for _, prefix := range remote {
+		got := machinesWithPrefix(uniqueNodes, prefix)
+		if len(got) > 1 {
+			return sendRoute{}, userErr("%q names %d machines across rooms here that share that short id: use the full id peers lists or pass --room ROOM", remoteGiven[prefix], len(got))
+		}
+		if len(got) == 0 {
+			return sendRoute{room: s.local, noShared: true}, nil
+		}
+		pinned[prefix] = got[0]
+	}
+	var matches []RoomInfo
+	for _, sr := range shared {
+		ok := true
+		for _, prefix := range remote {
+			if !slices.Contains(sr.st.Members, pinned[prefix]) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			matches = append(matches, sr.info)
+		}
+	}
+	switch len(matches) {
+	case 0:
+		return sendRoute{room: s.local, noShared: true}, nil
+	case 1:
+		return sendRoute{room: matches[0].ID, pinned: pinned}, nil
+	default:
+		names := make([]string, len(matches))
+		for i, r := range matches {
+			names[i] = display.EscapeDisplay(r.Label) + " (" + r.ID + ")"
+		}
+		return sendRoute{}, userErr("remote recipient(s) belong to %d shared rooms (%s); pass --room ROOM", len(matches), strings.Join(names, ", "))
+	}
+}
+
 func (s *Surface) addressees(ctx context.Context, room string, to []string) ([]core.Addressee, error) {
+	return s.addresseesWith(ctx, room, to, sendRoute{room: room})
+}
+
+func (s *Surface) addresseesWith(ctx context.Context, room string, to []string, route sendRoute) ([]core.Addressee, error) {
 	st, err := s.r.State(room)
 	if err != nil {
 		return nil, err
@@ -91,16 +199,23 @@ func (s *Surface) addressees(ctx context.Context, room string, to []string) ([]c
 		if !ok || !core.ValidLabel(l) || len(node) < minMachinePrefix {
 			if ok && core.ValidLabel(l) {
 
-				return nil, s.noMachine(ctx, st, room, a)
+				return nil, s.noMachine(ctx, st, room, a, false)
 			}
 			return nil, userErr("%q is not an agent id (label@machine, as peers and a2p2 status list them; or human, or everyone)", a)
+		}
+		if exact, ok := route.pinned[node]; ok {
+			if !slices.Contains(st.Members, exact) {
+				return nil, s.noMachine(ctx, st, room, a, false)
+			}
+			out = append(out, core.Addressee{Node: exact, Agent: l})
+			continue
 		}
 		got := machinesWithPrefix(st.Members, node)
 		if len(got) > 1 {
 			return nil, ambiguousMachine(a, len(got))
 		}
 		if len(got) != 1 {
-			return nil, s.noMachine(ctx, st, room, a)
+			return nil, s.noMachine(ctx, st, room, a, route.noShared)
 		}
 		out = append(out, core.Addressee{Node: got[0], Agent: l})
 	}
@@ -157,7 +272,7 @@ func (s *Surface) agentNamed(ctx context.Context, st members.State, room, label 
 	return core.Addressee{}, userErr("%q could be %s: say which", label, strings.Join(ids, " or "))
 }
 
-func (s *Surface) noMachine(ctx context.Context, st members.State, room, given string) error {
+func (s *Surface) noMachine(ctx context.Context, st members.State, room, given string, noShared bool) error {
 	names := map[string]string{}
 	for _, m := range s.r.memberNames(room) {
 		if m.Name != "" {
@@ -184,6 +299,9 @@ func (s *Surface) noMachine(ctx context.Context, st members.State, room, given s
 		} else {
 			shown = append(shown, x.node(n))
 		}
+	}
+	if noShared {
+		return userErr("%q names no machine of any shared room here; write label@ID with one of this room's machines: %s", given, strings.Join(shown, ", "))
 	}
 	return userErr("%q names no machine of this room; write label@ID with one of its machines: %s", given, strings.Join(shown, ", "))
 }

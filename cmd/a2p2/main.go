@@ -350,7 +350,7 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		cl := daemon.Client(c.home)
 		hctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
-		_ = harness.Hook(hctx, cl, *h, *ev, os.Stdin, os.Stdout)
+		_ = harness.HookWith(hctx, cl, *h, *ev, *c.as, os.Stdin, os.Stdout)
 		return nil
 
 	case "install", "uninstall":
@@ -409,12 +409,14 @@ func run(ctx context.Context, name string, args []string) (err error) {
 	return unknownCommand(name)
 }
 
+const badAgentIDSuffix = " is not an agent id (label@machine, as peers and a2p2 status list them; or human, or everyone)"
+
 func cliError(err *localapi.Error) error {
 	switch {
 	case strings.HasPrefix(err.Msg, "no room ") && strings.HasSuffix(err.Msg, " here"):
 		return fmt.Errorf("%w. Run a2p2 room list to see rooms on this machine", err)
-	case strings.HasSuffix(err.Msg, " is not an agent id (label@node, as in peers)"):
-		id := strings.TrimSuffix(err.Msg, " is not an agent id (label@node, as in peers)")
+	case strings.HasSuffix(err.Msg, badAgentIDSuffix):
+		id := strings.TrimSuffix(err.Msg, badAgentIDSuffix)
 		return &localapi.Error{User: true, Msg: id + " needs a full agent ID, such as human@1a2b3c4d. Run a2p2 room list ROOM for machine IDs"}
 	case strings.HasPrefix(err.Msg, "not an invite:"), strings.HasPrefix(err.Msg, "bad invite token:"):
 		return &localapi.Error{User: true, Msg: "that invite is not valid: it may be cut short or mistyped. " +

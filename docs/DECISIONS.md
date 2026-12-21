@@ -174,6 +174,12 @@ archive.
 | D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
+| D178 | `a2p2 room list ROOM` populates and renders the room agent roster | 2026-12-21 | current | [here](#d178) |
+| D177 | `a2p2 hook` honors `--as` and resolves CLI-registered `--as` agents | 2026-12-21 | current | [here](#d177) |
+| D176 | `wait` wake lines include a UTC timestamp and stale-notice reminder | 2026-12-21 | current | [here](#d176) |
+| D175 | Guard unscoped level writes with `--all-rooms`, accept `--all-rooms` on `inbox`/`wait`, and tag multi-room output with `[room:NAME]` | 2026-12-21 | current | [here](#d175) |
+| D174 | `inbox --thread` accepts `--max-bytes` for budgeted thread paging | 2026-12-21 | current | [here](#d174) |
+| D173 | Remote `send` without `--room` auto-resolves a unique shared room | 2026-12-21 | current | [here](#d173) |
 | D172 | A one-shot settled wait whose burst was read meanwhile exits 0 (supersedes one clause of D160) | 2026-12-20 | current | [here](#d172) |
 | D171 | `config.json` rejects unknown keys and `secrets` is a bool (amends D92, D169) | 2026-12-20 | current | [here](#d171) |
 | D170 | `a2p2 search` removed; `a2p2 history TEXT` is the one search | 2026-12-20 | current | [here](#d170) |
@@ -3595,3 +3601,121 @@ Not done: a daemon-side settle (`group_ms` serves the adapter signal only), a
 Claude-specific mode, and automatic restart of a stopped daemon by a waiting
 command. Revisit when: Monitor-driven sessions show that a settle default
 helps; or `a2p2 seen` gains tokens that `--print` should print instead of IDs.
+
+<a id="d173"></a>
+## D173. Remote `send` without `--room` auto-resolves a unique shared room (2026-12-21)
+
+When an agent or person runs `a2p2 send --to label@MACHINE ...` (or with
+`--file`) and forgets `--room`, `Surface.sendRoom` previously defaulted
+unconditionally to the local room and failed with `names no machine of this
+room`, even when only one shared room held that remote machine.
+
+When `room`, `replaces` and `reply_to` are all empty, a keyed retry
+(`client_ref`) first checks the stored `client_refs` room so a lost response
+followed by a membership or room-set change recovers the original send cleanly.
+Otherwise validate recipient count bounds first (`maxGivenTo`, with `core.MaxTo`
+enforced after full-ID deduplication), then inspect `to` for qualified
+`label@prefix` targets (`len(prefix) >= 8`) whose prefix does not match this
+machine's ID. If none are remote, keep the local-room default. Otherwise verify
+each remote prefix matches at most one distinct machine ID across all held
+rooms (refusing an ambiguous prefix across rooms rather than routing into one
+room silently), pin those resolved full 64-hex machine IDs into recipient
+membership checks for both `Send` and `SendFiles` so a concurrent membership
+swap cannot retarget the send, and scan non-local rooms for rooms whose members
+hold every resolved remote machine:
+
+- Exactly one shared room matches: send in that room and echo `in room <label>`
+  on CLI stderr (`SendFilesResp` gains `room_label` alongside `SendResp`).
+- More than one shared room matches: refuse with a `UserError` listing the
+  candidate room labels and IDs and asking for `--room ROOM`.
+- Zero shared rooms match: refuse with `noMachine` noting that no shared room
+  holds that machine.
+
+Zero wire or schema changes; works identically for text sends, file sends, CLI
+and MCP. Revisit if a future room-preference setting should break ties.
+
+<a id="d174"></a>
+## D174. `inbox --thread` accepts `--max-bytes` for budgeted thread paging (2026-12-21)
+
+`Surface.ViewPage` already implemented byte-budgeted forward thread pagination
+for MCP, but `a2p2 inbox --thread ID --max-bytes N` was rejected on the CLI and
+`localapi.ThreadReq` lacked a `max_bytes` field.
+
+Add optional `max_bytes` to `localapi.ThreadReq`, optional `more` to
+`localapi.Entries`, and feature `thread_max_bytes` to daemon capabilities. The
+`thread` local API handler requires a nonblank `id`, and when `max_bytes` is
+non-zero delegates to `Surface.ViewPage` using the existing `threadPage` fitter
+and returns `more: true` when later messages remain. The CLI allows
+`--max-bytes` with `--thread` (while still rejecting `--max-bytes` with
+`--levels` or `--thread --wait`), checks `thread_max_bytes` before calling an
+older daemon so it never falls through to an unbounded read, and prints a
+continuation hint carrying the caller's identity
+`(more in thread: run a2p2 inbox --as LABEL|--person --thread <ID> --after <lastID> --max-bytes <N>)`
+when `more` is set.
+
+Zero schema or wire changes. Revisit if `inbox --thread --wait` also needs a
+byte cap.
+
+<a id="d175"></a>
+## D175. Guard unscoped level writes with `--all-rooms`, accept `--all-rooms` on `inbox`/`wait`, and tag multi-room output with `[room:NAME]` (2026-12-21)
+
+Three recurring multi-room CLI paper cuts:
+
+1. Calling `a2p2 level --as LABEL <lvl>` or `a2p2 inbox --as LABEL --level <lvl>`
+   without `--room` silently mutated every room and the default level for future
+   rooms. Both commands now require either `--room ROOM` or explicit
+   `--all-rooms` when setting a level (refusing `--room` and `--all-rooms`
+   together, requiring daemon feature `default_level` for `--all-rooms`, and
+   echoing changed rooms and the new-room default clearly). Reading levels
+   without `--room` stays unchanged.
+2. `--room` stays strictly literal so a room named `all` can be addressed
+   directly without hijacking it. `inbox` and `wait` instead accept explicit
+   `--all-rooms` (equivalent to omitting `--room`, refused together with
+   `--room`).
+3. Multi-room CLI output (`inbox`, `wait --print`, multi-room `history TEXT`
+   and `history --skipped`) did not show which room each message belonged to.
+   `printEntry` now appends `[room:<escaped RoomLabel>]` when reading across all
+   rooms or multiple `--room` selectors.
+
+Revisit if MCP `inbox` should also adopt an explicit `all_rooms` guard for
+unscoped level writes.
+
+<a id="d176"></a>
+## D176. `wait` wake lines include a UTC timestamp and stale-notice reminder (2026-12-21)
+
+Background `a2p2 wait` notifications can be delivered to an agent turn after
+the agent already read and confirmed the messages in another turn, causing
+confusion when the subsequent inbox read is empty.
+
+`wakeLine` now accepts the current time and formats the wake line with a UTC
+clock timestamp (`at HH:MM:SSZ`) and a trailing reminder `(if your inbox is
+empty, this notice is stale)`. Zero wire, schema or JSON shape changes.
+
+<a id="d177"></a>
+## D177. `a2p2 hook` honors `--as` and resolves CLI-registered `--as` agents (2026-12-21)
+
+Three interacting bugs prevented `UserPromptSubmit` hooks from notifying agents
+that operate via CLI `--as LABEL` identities: `cmd/a2p2` ignored `--as` when
+invoking `harness.Hook`; `harness.Hook` read only `A2P2_NAME`; and
+`Surface.AgentFor` queried only `AgentForHook`, which filters `cwd <> ''` and
+therefore never matched pure CLI registrations (`harness = "cli"`, `cwd = ""`).
+
+Add `harness.HookWith` accepting an explicit label (preferring `--as` over
+`A2P2_NAME`) and wire `*c.as` from `cmd/a2p2/main.go`. In `Surface.AgentFor`,
+when an explicit label is supplied and `AgentForHook` finds no harness-scoped
+route, fall back to `AgentByID` only when the agent has `Harness == "cli"` and
+`Cwd == ""`. Harness-registered agents in other directories remain isolated.
+
+<a id="d178"></a>
+## D178. `a2p2 room list ROOM` populates and renders the room agent roster (2026-12-21)
+
+`localapi.Room` already carried an `agents` field (`[]Writer`), and `status`
+populated it with known writers and their listening state, but `room/list` left
+`Room.Agents` empty and `a2p2 room list ROOM` printed only member machines.
+
+Add `Surface.RoomWriters`, populate `Room.Agents` in the `room/list` local API
+handler when a specific room is requested (fixing the early error check on
+`SharedIDs` at the same time and avoiding extra writer queries on unscoped
+`room list`), and render an `agents` section in `a2p2 room list ROOM` showing
+each known agent, last-seen time, and whether it is listening. Zero wire or
+schema changes.

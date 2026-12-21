@@ -43,6 +43,7 @@ type (
 		Request       string         `json:"request"`
 		State         string         `json:"state"`
 		Message       string         `json:"message,omitempty"`
+		RoomLabel     string         `json:"room_label,omitempty"`
 		To            []string       `json:"to,omitempty"`
 		NotRegistered []string       `json:"not_registered,omitempty"`
 		Quiet         []QuietMachine `json:"quiet,omitempty"`
@@ -237,6 +238,7 @@ type (
 	}
 	Entries struct {
 		Entries []Entry `json:"entries"`
+		More    bool    `json:"more,omitempty"`
 	}
 
 	MarkResp struct {
@@ -259,9 +261,10 @@ type (
 	}
 
 	ThreadReq struct {
-		Agent string `json:"agent"`
-		ID    string `json:"id"`
-		After string `json:"after,omitempty"`
+		Agent    string `json:"agent"`
+		ID       string `json:"id"`
+		After    string `json:"after,omitempty"`
+		MaxBytes int    `json:"max_bytes,omitempty"`
 	}
 	SeenEntry struct {
 		Key     string `json:"key"`

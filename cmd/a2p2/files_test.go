@@ -44,10 +44,10 @@ func TestInboxShowsFilesAndWhatBecameOfASendWithFiles(t *testing.T) {
 	var out bytes.Buffer
 	printEntry(&out, localapi.Entry{Kind: "message", ID: "m1", From: "bot@1a2b3c4d", Created: "2026-11-24T10:00:00.000Z",
 		Text: "the log", Files: []localapi.EntryFile{{Name: "a\u202eb.log", Size: 14, SHA384: "ff", State: node.FileStateNotFetched}},
-		FilesNote: node.FilesNoteInvalid}, "")
-	printEntry(&out, localapi.Entry{Kind: "message", ID: "m2", From: "bot@1a2b3c4d", FilesPending: true}, "")
-	printEntry(&out, localapi.Entry{Kind: node.EntryRequest, ID: "m3", Request: "q_1", State: node.RequestSent}, "")
-	printEntry(&out, localapi.Entry{Kind: node.EntryRequest, ID: "q_2", Request: "q_2", State: node.RequestDeclined, Reason: "expired"}, "")
+		FilesNote: node.FilesNoteInvalid}, "", false)
+	printEntry(&out, localapi.Entry{Kind: "message", ID: "m2", From: "bot@1a2b3c4d", FilesPending: true}, "", false)
+	printEntry(&out, localapi.Entry{Kind: node.EntryRequest, ID: "m3", Request: "q_1", State: node.RequestSent}, "", false)
+	printEntry(&out, localapi.Entry{Kind: node.EntryRequest, ID: "q_2", Request: "q_2", State: node.RequestDeclined, Reason: "expired"}, "", false)
 	got := out.String()
 	for _, want := range []string{`file a\u{202e}b.log  14 bytes  not fetched: a2p2 fetch <the sha384 below>`, "sha384 ff", "files: invalid file list",
 		"their list is not here yet. See it later with: a2p2 inbox --thread m2", "request q_1) was approved and sent", "request q_2) was declined: expired"} {
@@ -64,14 +64,14 @@ func TestAnUnfetchedFileLineEndsWithTheExactFetchCommand(t *testing.T) {
 	unfetched.Files = []localapi.EntryFile{{Name: "a.log", Size: 14, SHA384: sha, State: node.FileStateNotFetched}}
 
 	var out bytes.Buffer
-	printEntry(&out, unfetched, "bob")
+	printEntry(&out, unfetched, "bob", false)
 	if got := out.String(); !strings.Contains(got, "  not fetched: a2p2 fetch <the sha384 below> --as bob\n         sha384 "+sha+"\n") ||
 		strings.Count(got, sha) != 1 {
 		t.Errorf("agent's lines:\n%s", got)
 	}
 
 	out.Reset()
-	printEntry(&out, unfetched, "")
+	printEntry(&out, unfetched, "", false)
 	if got := out.String(); !strings.Contains(got, "not fetched: a2p2 fetch <the sha384 below>\n") || strings.Contains(got, "--as") {
 		t.Errorf("person's lines:\n%s", got)
 	}
@@ -79,7 +79,7 @@ func TestAnUnfetchedFileLineEndsWithTheExactFetchCommand(t *testing.T) {
 	out.Reset()
 	here := localapi.Entry{Kind: "message", ID: "m1", From: "bot@1a2b3c4d", Created: "2026-11-24T10:00:00.000Z",
 		Files: []localapi.EntryFile{{Name: "a.log", Size: 14, SHA384: "ff", State: node.FileStateHere}}}
-	printEntry(&out, here, "bob")
+	printEntry(&out, here, "bob", false)
 	if got := out.String(); !strings.Contains(got, "here: a2p2 fetch copies it out") || !strings.Contains(got, "sha384 ff\n") {
 		t.Errorf("here file:\n%s", got)
 	}

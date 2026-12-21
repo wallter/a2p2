@@ -144,7 +144,7 @@ func TestASendWithAFileWaitsForThePersonAndTheReaderFetchesIt(t *testing.T) {
 		t.Fatalf("send = %+v %v", w, err)
 	}
 
-	if want := `{"request":"` + w.Request + `","state":"waiting"}`; strings.TrimSpace(string(raw)) != want {
+	if want := `{"request":"` + w.Request + `","state":"waiting","room_label":"team"}`; strings.TrimSpace(string(raw)) != want {
 		t.Fatalf("send answered %s, want %s", raw, want)
 	}
 	if in := call[InboxResp](t, m.c, "inbox", InboxReq{Agent: m.bob}); len(in.Entries) != 0 {

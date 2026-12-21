@@ -78,6 +78,7 @@ func send(c *cmd, args []string) error {
 	}
 	req := localapi.SendReq{Agent: me, Room: *roomName, Text: text, To: to, ReplyTo: *replyTo, AskHandled: *askHandled,
 		Replaces: *replaces, Files: files, Choices: choices, ClientRef: clientRef, AllowSecret: *allowSecret}
+	autoRoom := *roomName == "" && *replaces == "" && *replyTo == ""
 	if len(files) > 0 {
 		var w localapi.SendFilesResp
 		return c.call("send", req, &w, func(out io.Writer) {
@@ -85,7 +86,7 @@ func send(c *cmd, args []string) error {
 			if w.State == node.RequestSent {
 				amended(*replaces, text)
 			}
-			printSendFilesNotices(to, w)
+			printSendFilesNotices(to, w, autoRoom)
 		})
 	}
 	var m localapi.SendResp
@@ -100,7 +101,7 @@ func send(c *cmd, args []string) error {
 		if len(choices) > 0 && toThePerson(to) {
 			fmt.Fprintln(os.Stderr, "the person answers in a2p2 ui, or in their own terminal (not an agent's shell): a2p2 send --reply-to "+node.ShortID(id)+" <choice>")
 		}
-		printSendNotices(to, m)
+		printSendNotices(to, m, autoRoom)
 	})
 }
 
@@ -149,7 +150,10 @@ func sentMessageID(msg, id string) string {
 	return id
 }
 
-func printSendFilesNotices(to []string, w localapi.SendFilesResp) {
+func printSendFilesNotices(to []string, w localapi.SendFilesResp, autoRoom bool) {
+	if autoRoom && w.RoomLabel != "" && w.RoomLabel != node.LocalLabel {
+		fmt.Fprintln(os.Stderr, "in room "+display.EscapeDisplay(w.RoomLabel))
+	}
 	if bareName(to) {
 		fmt.Fprintln(os.Stderr, "to "+escapeAll(w.To, ", "))
 	}
@@ -163,7 +167,10 @@ func printSendFilesNotices(to []string, w localapi.SendFilesResp) {
 	}
 }
 
-func printSendNotices(to []string, m localapi.SendResp) {
+func printSendNotices(to []string, m localapi.SendResp, autoRoom bool) {
+	if autoRoom && m.RoomLabel != "" && m.RoomLabel != node.LocalLabel {
+		fmt.Fprintln(os.Stderr, "in room "+display.EscapeDisplay(m.RoomLabel))
+	}
 	if bareName(to) {
 		fmt.Fprintln(os.Stderr, "to "+escapeAll(m.To, ", "))
 	}

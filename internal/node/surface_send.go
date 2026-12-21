@@ -108,7 +108,7 @@ func keyed(sent Sent, err error) (Sent, error) {
 	return sent, err
 }
 
-func (s *Surface) sendRoom(ctx context.Context, room, replaces, replyTo string) (string, error) {
+func (s *Surface) sendRoom(ctx context.Context, label, room, replaces, replyTo, clientRef string, to []string) (sendRoute, error) {
 	var out, ref string
 	var err error
 	switch {
@@ -121,12 +121,21 @@ func (s *Surface) sendRoom(ctx context.Context, room, replaces, replyTo string) 
 		ref = replyTo
 		out, err = s.roomOf(ctx, ref)
 	default:
-		return s.local, nil
+		if clientRef != "" {
+			priorRoom, found, cerr := s.m.st.ClientRefRoom(ctx, label, clientRef)
+			if cerr != nil {
+				return sendRoute{}, cerr
+			}
+			if found {
+				return sendRoute{room: priorRoom}, nil
+			}
+		}
+		return s.resolveRoomForAddressees(ctx, to)
 	}
 	if errors.Is(err, ErrNotHeld) {
-		return "", codedErr(ErrorNotFound, "no message %s is held here: check the id (inbox and its thread view show ids)", ref)
+		return sendRoute{}, codedErr(ErrorNotFound, "no message %s is held here: check the id (inbox and its thread view show ids)", ref)
 	}
-	return out, err
+	return sendRoute{room: out}, err
 }
 
 func CheckReplyOptions(parent, version string, thread, withFiles bool) error {
@@ -158,10 +167,11 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 	if err := s.resolveIDs(ctx, &in.ReplyTo, &in.Replaces); err != nil {
 		return Sent{}, err
 	}
-	room, err := s.sendRoom(ctx, in.Room, in.Replaces, in.ReplyTo)
+	route, err := s.sendRoom(ctx, label, in.Room, in.Replaces, in.ReplyTo, in.ClientRef, in.To)
 	if err != nil {
 		return Sent{}, err
 	}
+	room := route.room
 	if in.Replaces != "" {
 		if in.ReplyTo != "" || len(in.To) > 0 || in.AskHandled || len(in.Choices) > 0 {
 			return Sent{}, userErr("replaces takes only new text: the addressees, parent and choices stay as they were")
@@ -185,7 +195,10 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 	if len(in.To) == 1 && in.To[0] == Everyone {
 		d.Everyone = true
 	} else if len(in.To) > 0 {
-		if d.To, err = s.addressees(ctx, room, in.To); err != nil {
+		if s.beforeAddressees != nil {
+			s.beforeAddressees()
+		}
+		if d.To, err = s.addresseesWith(ctx, room, in.To, route); err != nil {
 			return Sent{}, err
 		}
 	}

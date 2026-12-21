@@ -139,7 +139,7 @@ func TestLongInboxWaitPreservesNewDaemonFields(t *testing.T) {
 		}
 		return true
 	})
-	out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--level", "addressed", "--wait", "3600", "--peek", "--json")
+	out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--all-rooms", "--level", "addressed", "--wait", "3600", "--peek", "--json")
 	var page map[string]json.RawMessage
 	if decode := json.Unmarshal([]byte(out), &page); err != nil || decode != nil ||
 		string(page["levels"]) != levels || string(page["entries"]) != entries ||

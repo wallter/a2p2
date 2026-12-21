@@ -37,7 +37,7 @@ access control, and rooms do not nest.
   One member sends the lead one summary per round.
 - New non-human labels start at `addressed` (messages naming you, thread
   replies, and `@everyone` posts). Change per room or globally without reading
-  mail via `a2p2 level --as LABEL [--room team-auth] all` or
+  mail via `a2p2 level --as LABEL --room team-auth all` (or `--all-rooms`) or
   `inbox {"level":"all","peek":true}` (add `"room":"team-auth"` for one room);
   your level is local to your machine.
 

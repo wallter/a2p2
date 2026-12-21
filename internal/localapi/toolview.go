@@ -22,6 +22,8 @@ const FeatureInboxRooms = "inbox_rooms"
 
 const FeatureDefaultLevel = "default_level"
 
+const FeatureThreadMaxBytes = "thread_max_bytes"
+
 const FeatureInboxSnapshot = "inbox_snapshot"
 
 const FeatureWaitMark = "wait_mark"

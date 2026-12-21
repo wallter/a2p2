@@ -65,13 +65,14 @@ func inbox(c *cmd, args []string) error {
 	var from, first, notFirst []string
 	c.inboxFilters(&from, &first)
 	c.notFirstFilter(&notFirst)
-	level := c.scopeFlag("level", "set all, addressed or none in --room (default every room), then read. Addressed includes messages naming the agent and room posts starting with @everyone")
+	level := c.scopeFlag("level", "set all, addressed or none in --room (or --all-rooms for every room and the default for future rooms), then read. Addressed includes messages naming the agent and room posts starting with @everyone")
+	allRooms := c.fs.Bool("all-rooms", false, "read every room (same as omitting --room), or with --level change every room and the default for future rooms")
 	levels := c.fs.Bool("levels", false, "list subscription levels only (optionally in --room)")
 	if err := c.fs.Parse(args); err != nil {
 		return errUsage
 	}
 	if c.fs.NArg() > 0 {
-		return usagef("a2p2 inbox [--room R]... [--wait SECONDS] [--limit N] [--max-bytes N] [--peek] [--thread ID] [--after ID] [--from LABEL] [--first WORD] [--not-first WORD]: takes no arguments")
+		return usagef("a2p2 inbox [--room R | --all-rooms]... [--wait SECONDS] [--limit N] [--max-bytes N] [--peek] [--thread ID] [--after ID] [--from LABEL] [--first WORD] [--not-first WORD]: takes no arguments")
 	}
 	waitFor, err := inboxWait(*wait)
 	if err != nil {
@@ -81,6 +82,9 @@ func inbox(c *cmd, args []string) error {
 		return err
 	}
 	roomName, names := rooms.scope()
+	if *allRooms && len(*rooms) > 0 {
+		return flagError("use --room or --all-rooms, not both")
+	}
 	if len(names) > 0 && (*thread != "" || *level != "" || *levels) {
 		return flagError("use at most one --room with --thread, --level or --levels")
 	}
@@ -88,26 +92,37 @@ func inbox(c *cmd, args []string) error {
 		if *maxBytes < node.MinInboxBytes || *maxBytes > node.MaxInboxBytes {
 			return flagError(fmt.Sprintf("--max-bytes takes 0 or %d to %d", node.MinInboxBytes, node.MaxInboxBytes))
 		}
-		if *levels || *thread != "" {
-			return flagError("--max-bytes cannot be combined with --levels or --thread")
+		if *levels {
+			return flagError("--max-bytes cannot be combined with --levels")
+		}
+		if *thread != "" && waitFor > 0 {
+			return flagError("--max-bytes cannot be combined with --thread --wait")
 		}
 	}
 	if *level != "" && (*thread != "" || *levels) {
 		return flagError("--level sets the level and reads the inbox: leave out --thread and --levels")
+	}
+	if *level != "" && roomName == "" && !*allRooms {
+		return flagError("setting level requires --room ROOM, or pass --all-rooms to change every room and the default for future rooms")
 	}
 	filtered := *after != "" || len(from) > 0 || len(first) > 0 || len(notFirst) > 0
 	if *levels && (*thread != "" || waitFor > 0 || *limit > 0 || filtered) {
 		return flagError("--levels only lists subscriptions: leave out --thread, --wait, --limit, --after, --from, --first and --not-first")
 	}
 	threadView := *thread != "" && waitFor == 0
-	if threadView && (roomName != "" || *limit > 0 || len(from) > 0 || len(first) > 0 || len(notFirst) > 0) {
-		return flagError("for a thread view use --thread ID [--after ID]. Leave out --room, --limit, --from, --first and --not-first")
+	if threadView && (len(*rooms) > 0 || *allRooms || *limit > 0 || len(from) > 0 || len(first) > 0 || len(notFirst) > 0) {
+		return flagError("for a thread view use --thread ID [--after ID] [--max-bytes N]. Leave out --room, --all-rooms, --limit, --from, --first and --not-first")
 	}
 
 	marks := *level != "" || !*peek && *thread == "" && !*levels
 	registration, err := c.registerActor("inbox", marks)
 	if err != nil {
 		return err
+	}
+	if *level != "" && *allRooms {
+		if err := localapi.RequireFeatures(registration.Features, localapi.FeatureDefaultLevel); err != nil {
+			return err
+		}
 	}
 	me := registration.ID
 	as := actingAgent(me)
@@ -124,10 +139,20 @@ func inbox(c *cmd, args []string) error {
 		})
 	}
 	if threadView {
+		if *maxBytes > 0 {
+			if err := localapi.RequireFeatures(registration.Features, localapi.FeatureThreadMaxBytes); err != nil {
+				return err
+			}
+		}
 		var th localapi.Entries
-		return c.call("thread", localapi.ThreadReq{Agent: me, ID: *thread, After: *after}, &th, func(out io.Writer) {
+		return c.call("thread", localapi.ThreadReq{Agent: me, ID: *thread, After: *after, MaxBytes: *maxBytes}, &th, func(out io.Writer) {
 			for _, e := range th.Entries {
-				printEntry(out, e, as)
+				printEntry(out, e, as, false)
+			}
+			if th.More && len(th.Entries) > 0 {
+				last := th.Entries[len(th.Entries)-1]
+				fmt.Fprintf(out, "(more in thread: run a2p2 inbox %s --thread %s --after %s --max-bytes %d)\n",
+					actorFlag(me), display.EscapeDisplay(*thread), entryID(last), *maxBytes)
 			}
 		})
 	}
@@ -156,6 +181,9 @@ func inbox(c *cmd, args []string) error {
 		for _, l := range res.Levels {
 			fmt.Fprintf(buf, "level %s in %s\n", l.Level, display.EscapeDisplay(l.RoomLabel))
 		}
+		if *allRooms && len(res.Levels) > 0 {
+			fmt.Fprintf(buf, "default level for new rooms: %s\n", *level)
+		}
 		if len(res.Entries) == 0 {
 			none := "no unread messages"
 			if filtered {
@@ -177,7 +205,7 @@ func inbox(c *cmd, args []string) error {
 			}
 		}
 		for _, e := range res.Entries {
-			printEntry(buf, e, as)
+			printEntry(buf, e, as, roomName == "")
 		}
 		if len(res.Waiting) > 0 {
 			fmt.Fprintf(buf, "(%d stream(s) still being fetched from other machines)\n", len(res.Waiting))
@@ -207,6 +235,13 @@ func inbox(c *cmd, args []string) error {
 	return cl.Call(c.ctx, "seen", seen, nil)
 }
 
+func actorFlag(me string) string {
+	if l := actingAgent(me); l != "" {
+		return "--as " + display.EscapeDisplay(l)
+	}
+	return "--person"
+}
+
 func peekHint(es []localapi.Entry, me string) string {
 	var args []string
 	for _, e := range es {
@@ -217,11 +252,7 @@ func peekHint(es []localapi.Entry, me string) string {
 	if len(args) == 0 {
 		return ""
 	}
-	who := "--person"
-	if l := actingAgent(me); l != "" {
-		who = "--as " + l
-	}
-	return "peeked, nothing marked seen. After you have shown them, confirm with: a2p2 seen " + who + " " + strings.Join(args, " ")
+	return "peeked, nothing marked seen. After you have shown them, confirm with: a2p2 seen " + actorFlag(me) + " " + strings.Join(args, " ")
 }
 
 var errWaitRanOut = errors.New("the wait ran out")
@@ -278,7 +309,7 @@ func (c *cmd) threadWait(cl *localapi.Client, q localapi.InboxReq, wait time.Dur
 
 		buf := bytes.NewBuffer(raw[:0])
 		for _, e := range res.ThreadEntries {
-			printEntry(buf, e, as)
+			printEntry(buf, e, as, false)
 		}
 		if !res.ThreadNew && !res.OtherNew {
 			fmt.Fprintf(buf, "(nothing new in this thread after waiting %d s)\n", int(wait.Seconds()))

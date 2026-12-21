@@ -93,6 +93,20 @@ func (s *Surface) writers(ctx context.Context, rooms []RoomInfo, address func(st
 	return out, err
 }
 
+func (s *Surface) RoomWriters(ctx context.Context, rooms []RoomInfo) (map[string][]WriterView, error) {
+	var nodes []string
+	for _, r := range rooms {
+		for _, m := range r.Members {
+			nodes = append(nodes, m.Node)
+		}
+	}
+	ids, err := s.ids(ctx, nodes)
+	if err != nil {
+		return nil, err
+	}
+	return s.writers(ctx, rooms, ids.agent)
+}
+
 func (s *Surface) PageWriters(ctx context.Context, room string) ([]WriterView, error) {
 	id, err := s.ResolveRoom(ctx, room)
 	if err != nil {

@@ -67,6 +67,24 @@ func (s *Store) WriteRef(ctx context.Context, now time.Time, ref ClientRef,
 	return r, prior, nil
 }
 
+func (s *Store) ClientRefRoom(ctx context.Context, agent, ref string) (string, bool, error) {
+	var room string
+	var found bool
+	err := s.View(ctx, func(rd *Reader) error {
+		switch err := rd.tx.QueryRow(`SELECT c.room FROM client_refs c JOIN rooms r ON r.id = c.room AND r.left_at = 0 WHERE c.agent = ? AND c.ref = ?`,
+			agent, ref).Scan(&room); {
+		case err == nil:
+			found = true
+			return nil
+		case errors.Is(err, sql.ErrNoRows):
+			return nil
+		default:
+			return err
+		}
+	})
+	return room, found, err
+}
+
 func pruneClientRefs(tx *sql.Tx, now time.Time) error {
 	_, err := tx.Exec(`DELETE FROM client_refs WHERE at <= ?`, ms(now.Add(-Retention)))
 	return err

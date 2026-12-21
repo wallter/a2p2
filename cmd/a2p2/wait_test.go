@@ -99,9 +99,9 @@ func TestWaitEndsOnNewMailWithOneLineAndListensWhileItWaits(t *testing.T) {
 	d.untilListening(t, "bob")
 	d.mailBob(t, "alice", "first line of the report\nsecond line")
 	r.finished(t)
-	if r.err != nil || strings.Count(r.out, "\n") != 1 || !strings.Contains(r.out, "1 unread for bob (newest ") ||
+	if r.err != nil || strings.Count(r.out, "\n") != 1 || !strings.Contains(r.out, "1 unread for bob at ") || !strings.Contains(r.out, "Z (newest ") ||
 		!strings.Contains(r.out, "from alice@") || !strings.Contains(r.out, "first line of the report") || strings.Contains(r.out, "second line") ||
-		!strings.Contains(r.out, "a2p2 inbox --as bob") {
+		!strings.Contains(r.out, "a2p2 inbox --as bob (if your inbox is empty, this notice is stale)") {
 		t.Fatalf("%q %v", r.out, r.err)
 	}
 	if d.s.Listening("bob") {

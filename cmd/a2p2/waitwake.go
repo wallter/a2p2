@@ -245,7 +245,8 @@ func (c *cmd) peekOnce(ctx context.Context, g *versionGuard, peek localapi.Inbox
 }
 
 func (c *cmd) report(o wakeOpts, g *versionGuard, ride waitRide, me, label string, b burst) error {
-	age, _ := oldestAge(b.oldest, time.Now())
+	now := time.Now()
+	age, _ := oldestAge(b.oldest, now)
 	switch {
 	case o.print:
 		return c.printUnread(o, g, ride, me, label)
@@ -258,7 +259,7 @@ func (c *cmd) report(o wakeOpts, g *versionGuard, ride waitRide, me, label strin
 			Edited: n.Edited, ChangedBy: n.ChangedBy, FirstLine: waitLine(n.Text),
 		}}))
 	}
-	_, err := fmt.Fprintln(os.Stdout, wakeLine(label, b, age))
+	_, err := fmt.Fprintln(os.Stdout, wakeLine(label, b, age, now))
 	return outErr(err)
 }
 
@@ -298,7 +299,7 @@ func roomName(e localapi.Entry) string {
 	return e.Room
 }
 
-func wakeLine(label string, b burst, age string) string {
+func wakeLine(label string, b burst, age string, now time.Time) string {
 	newest := b.newest
 	who := display.EscapeDisplay(newest.From) + authorMark(newest)
 	if newest.Edited {
@@ -312,8 +313,8 @@ func wakeLine(label string, b burst, age string) string {
 		oldest = ", oldest " + age
 	}
 	l := display.EscapeDisplay(label)
-	return fmt.Sprintf("%d unread for %s (newest %s from %s: %q%s); read them with your inbox tool or a2p2 inbox --as %s",
-		b.unread, l, shownIDOf(newest, newest.ID), who, waitLine(newest.Text), oldest, l)
+	return fmt.Sprintf("%d unread for %s at %s (newest %s from %s: %q%s); read them with your inbox tool or a2p2 inbox --as %s (if your inbox is empty, this notice is stale)",
+		b.unread, l, now.UTC().Format("15:04:05Z"), shownIDOf(newest, newest.ID), who, waitLine(newest.Text), oldest, l)
 }
 
 func (c *cmd) printUnread(o wakeOpts, g *versionGuard, ride waitRide, me, label string) error {
@@ -328,8 +329,9 @@ func (c *cmd) printUnread(o wakeOpts, g *versionGuard, ride waitRide, me, label 
 	}
 	as := actingAgent(me)
 	buf := new(bytes.Buffer)
+	showRoom := o.q.Room == ""
 	for _, e := range res.Entries {
-		printEntry(buf, e, as)
+		printEntry(buf, e, as, showRoom)
 	}
 	if len(res.Entries) == 0 {
 		buf.WriteString("no matching unread messages\n")
