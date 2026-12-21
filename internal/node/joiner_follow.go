@@ -20,7 +20,12 @@ func (j *Joiner) resume(ctx context.Context, wait time.Duration, book *AddrBook)
 	}
 	j.prune(ctx, js)
 	var out []JoinOutcome
+	var errs []error
 	for _, jn := range js {
+		if ctx.Err() != nil {
+			errs = append(errs, ctx.Err())
+			break
+		}
 		release, ok, _ := j.hold(ctx, jn.Invite, true)
 		if !ok {
 			continue
@@ -28,7 +33,11 @@ func (j *Joiner) resume(ctx context.Context, wait time.Duration, book *AddrBook)
 		o, err := j.follow(ctx, jn, wait, book)
 		release()
 		if err != nil {
-			return out, err
+			errs = append(errs, err)
+			if ctx.Err() != nil {
+				break
+			}
+			continue
 		}
 		if o.State == JoinStateSigned {
 
@@ -36,7 +45,7 @@ func (j *Joiner) resume(ctx context.Context, wait time.Duration, book *AddrBook)
 		}
 		out = append(out, o)
 	}
-	return out, nil
+	return out, errors.Join(errs...)
 }
 
 func (j *Joiner) prune(ctx context.Context, js []store.Join) {

@@ -760,3 +760,47 @@ func TestAnInviteWithNoRoleMakesAMember(t *testing.T) {
 		wantNodes(t, n.name+" admins", st.Admins, a.id)
 	}
 }
+
+func TestResumeContinuesPastWrongKeyJoinAndSignsNext(t *testing.T) {
+	t.Parallel()
+	clock := lclock()
+	a1, a2, imp, b := newLNode(t, "a1", clock), newLNode(t, "a2", clock), newLNode(t, "imp", clock), newLNode(t, "b", clock)
+	jn := newJoinNet()
+	jn.serve(a1)
+	jn.serve(a2)
+	room1 := a1.create("first")
+	room2 := a2.create("second")
+	tok1 := a1.invite(room1, RoleMember, false)
+	tok2 := a2.invite(room2, RoleMember, false)
+
+	j := b.joiner(jn)
+	b.preview(j, tok1)
+	if o := b.accept(j, tok1, 0); o.State != JoinStateAccepted {
+		t.Fatalf("accept 1: %+v", o)
+	}
+	*clock = clock.Add(time.Second)
+	b.preview(j, tok2)
+	if o := b.accept(j, tok2, 0); o.State != JoinStateAccepted {
+		t.Fatalf("accept 2: %+v", o)
+	}
+
+	// First join now hits a machine with the wrong key; second join is approved.
+	jn.serveAt(addrOf(a1), imp)
+	a2.confirm(a2.onlyRequest(room2).ID)
+
+	os, err := j.Resume(context.Background(), time.Minute)
+	if !errors.Is(err, ErrWrongKey) {
+		t.Fatalf("resume err = %v, want ErrWrongKey", err)
+	}
+	if len(os) != 1 || os[0].Room != room2 || os[0].State != JoinStateSigned {
+		t.Fatalf("resume outcomes = %+v, want room2 signed", os)
+	}
+	if st := b.state(room2); !slices.Contains(st.Members, b.id) {
+		t.Fatalf("b not member of room2: %+v", st)
+	}
+	// First join must remain accepted (not ended on ErrWrongKey).
+	pending, err := b.st.Joins(context.Background(), store.JoinAccepted)
+	if err != nil || len(pending) != 1 || pending[0].Room != room1 {
+		t.Fatalf("pending joins = %+v, err = %v; want room1 still accepted", pending, err)
+	}
+}
