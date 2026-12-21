@@ -124,12 +124,6 @@ func checkWants(ws []PullWant) bool {
 	return true
 }
 
-func (f *Files) background(fn func()) bool {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.backgroundLocked(fn)
-}
-
 func (f *Files) backgroundLocked(fn func()) bool {
 	if f.base.Err() != nil {
 		return false
