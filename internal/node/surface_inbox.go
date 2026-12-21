@@ -300,9 +300,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		if wait > 0 {
 
 			x = s.m.wakes.waitInbox(label, room, watch, o.Rooms...)
-			if watch == nil {
-				before = s.m.st.InboxVersion(label)
-			}
+			before = s.m.st.InboxVersion(label)
 		}
 		var w *inboxWindow
 		if watch == nil {
@@ -419,8 +417,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 
 		checkMark := mk != "" && len(w.counted) != 0
 		ok := waitUntil(ctx, x.ch, deadline, func() bool {
-			return watch == nil && len(v.Waiting) == 0 &&
-				before == s.m.st.InboxVersion(label) && v.expiry.stable(s.m.now()) &&
+			return before == s.m.st.InboxVersion(label) && v.expiry.stable(s.m.now()) &&
 				(!checkMark || s.reported.current(mk) == report.prior)
 		})
 		ended := time.Now()

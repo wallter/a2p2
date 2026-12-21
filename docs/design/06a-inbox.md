@@ -547,14 +547,15 @@ the shared version, including a direct send that also resolves an older
 record. A send with a client reference uses the same immediate wakes as
 an ordinary send. File requests still wake the room.
 
-For a wait with no matching mail and no blocked streams, a tick compares the version
-sampled before the walk and the earliest expiry of the records read.
+For a wait with no matching mail, a thread wait or one with a blocked stream
+included, a tick compares the version sampled before the walk and the
+earliest expiry of the records read.
 If neither changed the answer, the same waiter stays registered without
 another database read. Filters stay fixed during a wait. If an earlier
 notification covered matching messages, the tick also checks that its
 mark is still current. Evicting or replacing that mark triggers a new
-look. A thread watch, a blocked stream, or text expired only by the
-clock still calls for a fresh look each second. This covers a clock
+look. Text expired only by the clock still calls for a fresh look each
+second. This covers a clock
 moving back before pruning. No inbox entries are cached across calls.
 
 **Not modelled: the reply tool's addressees.** Without `to`, the `reply`
