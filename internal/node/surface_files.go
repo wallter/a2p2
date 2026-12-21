@@ -133,7 +133,7 @@ func CheckFetchSHA384(sha string) error {
 	if core.ValidSHA384(sha) {
 		return nil
 	}
-	if len(sha) >= ShortIDLen && len(sha) <= core.IDHexLen && isLowerHex(strings.ToLower(sha)) {
+	if len(sha) >= ShortIDLen && len(sha) <= core.IDHexLen && core.IsLowerHex(strings.ToLower(sha)) {
 		return userErr("fetch takes the sha384 on the file's line in inbox, not the message id")
 	}
 	return userErr("sha384 is 96 lowercase hex: the file's sha384 as inbox shows it")

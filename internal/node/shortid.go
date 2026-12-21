@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"github.com/wallter/a2p2/internal/core"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/store"
@@ -16,7 +17,7 @@ const (
 var shortLen = ShortIDLen
 
 func ShortID(id string) string {
-	if len(id) == fullIDLen && isLowerHex(id) {
+	if len(id) == fullIDLen && core.IsLowerHex(id) {
 		return id[:shortLen]
 	}
 	return id
@@ -38,7 +39,7 @@ func cutNotice(key string) (mark, id string) {
 
 func CheckMessagePrefix(key string) error {
 	_, id := cutNotice(key)
-	if len(id) < shortLen && isLowerHex(strings.ToLower(id)) {
+	if len(id) < shortLen && core.IsLowerHex(strings.ToLower(id)) {
 		return userErr("message id %s is too short: give at least %d of its hex characters, as inbox shows them", id, shortLen)
 	}
 	return nil
@@ -50,8 +51,8 @@ func (s *Surface) resolveID(ctx context.Context, id string) (string, error) {
 	}
 	keep, id := cutNotice(id)
 	low := strings.ToLower(id)
-	if !isLowerHex(low) || len(low) >= fullIDLen {
-		if len(low) == fullIDLen && isLowerHex(low) {
+	if !core.IsLowerHex(low) || len(low) >= fullIDLen {
+		if len(low) == fullIDLen && core.IsLowerHex(low) {
 			return keep + low, nil
 		}
 		return keep + id, nil

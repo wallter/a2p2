@@ -109,17 +109,9 @@ type draftFiles struct {
 }
 
 func validRoomID(s string) bool { return core.ValidRoom(s) }
-func validMsgID(s string) bool  { return len(s) == core.IDHexLen && isLowerHex(s) }
+func validMsgID(s string) bool  { return len(s) == core.IDHexLen && core.IsLowerHex(s) }
 func validReqID(s string) bool {
-	return strings.HasPrefix(s, "q_") && len(s) == 34 && isLowerHex(s[2:])
-}
-func isLowerHex(s string) bool {
-	for i := 0; i < len(s); i++ {
-		if c := s[i]; !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
-			return false
-		}
-	}
-	return s != ""
+	return strings.HasPrefix(s, "q_") && len(s) == 34 && core.IsLowerHex(s[2:])
 }
 
 func blobRel(room, sha string) string      { return "blobs/" + room + "/" + sha }

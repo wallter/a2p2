@@ -118,7 +118,7 @@ func decodeJoinRequest(body []byte) (JoinRequest, string) {
 		return q, "open and accept carry the proof and no after"
 	case q.Op == JoinPoll && q.Proof != "":
 		return q, "poll carries no proof"
-	case q.Proof != "" && !isLowerHex(q.Proof) || q.Proof != "" && len(q.Proof) != 2*core.JoinProofBytes:
+	case q.Proof != "" && !core.IsLowerHex(q.Proof) || q.Proof != "" && len(q.Proof) != 2*core.JoinProofBytes:
 		return q, "proof"
 	case (q.Op == JoinAccept) != (q.Terms != ""), !hash(q.Terms):
 		return q, "accept, and only accept, carries terms"

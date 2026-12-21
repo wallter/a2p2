@@ -350,7 +350,7 @@ func (f *Files) decide(v *roomView, st members.State, msg, sha, peer string) (fi
 	return c, nil
 }
 
-func validRecordID(s string) bool { return len(s) == core.IDHexLen && isLowerHex(s) }
+func validRecordID(s string) bool { return len(s) == core.IDHexLen && core.IsLowerHex(s) }
 
 func (c fileCheck) servable() bool {
 	return c.known && c.member && c.listed && c.mayRead && c.held && (c.how == store.HowSent || c.how == store.HowReceived)

@@ -142,5 +142,5 @@ func (r *Rooms) unheld(room string, wires [][]byte) (out [][]byte, ids []string,
 }
 
 func validJoinRoom(r *JoinRoom) bool {
-	return r != nil && core.ValidRoom(r.ID) && len(r.Create) == core.IDHexLen && isLowerHex(r.Create)
+	return r != nil && core.ValidRoom(r.ID) && len(r.Create) == core.IDHexLen && core.IsLowerHex(r.Create)
 }

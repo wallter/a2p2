@@ -144,19 +144,10 @@ func filePath(p string) (room, msg, sha string, ok bool) {
 		return "", "", "", false
 	}
 	parts := strings.Split(rest, "/")
-	if len(parts) != 3 || !core.ValidRoom(parts[0]) || len(parts[1]) != core.IDHexLen || !isHex(parts[1]) || !core.ValidSHA384(parts[2]) {
+	if len(parts) != 3 || !core.ValidRoom(parts[0]) || len(parts[1]) != core.IDHexLen || !core.IsLowerHex(parts[1]) || !core.ValidSHA384(parts[2]) {
 		return "", "", "", false
 	}
 	return parts[0], parts[1], parts[2], true
-}
-
-func isHex(s string) bool {
-	for _, c := range s {
-		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return false
-		}
-	}
-	return true
 }
 
 func rangeStart(h string) (int64, bool) {

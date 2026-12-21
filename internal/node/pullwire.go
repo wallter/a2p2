@@ -215,7 +215,7 @@ func validEpoch(e string) bool {
 func uniqueIDs(xs []string) bool {
 	seen := map[string]bool{}
 	for _, x := range xs {
-		if len(x) != core.IDHexLen || !isLowerHex(x) || seen[x] {
+		if len(x) != core.IDHexLen || !core.IsLowerHex(x) || seen[x] {
 			return false
 		}
 		seen[x] = true
@@ -227,7 +227,7 @@ func (q *PullRequest) validate() *PullError {
 	switch {
 	case q.V != PullVersion:
 		return badRequest("v")
-	case len(q.Room) != 34 || q.Room[:2] != "r_" || !isLowerHex(q.Room[2:]):
+	case !core.IsRoomID(q.Room):
 		return badRequest("room")
 	case (q.Sum == "") == (q.Snap == ""):
 		return badRequest("exactly one of sum or snap")
@@ -271,13 +271,4 @@ func (q *PullRequest) validate() *PullError {
 	return nil
 }
 
-func hash(s string) bool { return s == "" || len(s) == core.HashHexLen && isLowerHex(s) }
-
-func isLowerHex(s string) bool {
-	for _, c := range s {
-		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
-			return false
-		}
-	}
-	return true
-}
+func hash(s string) bool { return s == "" || len(s) == core.HashHexLen && core.IsLowerHex(s) }

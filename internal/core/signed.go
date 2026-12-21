@@ -276,11 +276,8 @@ func encodeWire(h, s, b []byte) []byte {
 	return append(out, `"}`...)
 }
 
-func isHex(s string, n int) bool {
-	if len(s) != n {
-		return false
-	}
-	for i := 0; i < n; i++ {
+func IsLowerHex(s string) bool {
+	for i := 0; i < len(s); i++ {
 		if c := s[i]; !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
 			return false
 		}
@@ -288,11 +285,13 @@ func isHex(s string, n int) bool {
 	return true
 }
 
+func isHex(s string, n int) bool { return len(s) == n && IsLowerHex(s) }
+
 func isNode(s string) bool     { return isHex(s, IDHexLen) }
 func isID(s string) bool       { return isHex(s, IDHexLen) }
 func isHash(s string) bool     { return isHex(s, HashHexLen) }
 func isSecretID(s string) bool { return isHex(s, SecretIDHexLen) }
-func isRoom(s string) bool     { return len(s) == 34 && s[:2] == "r_" && isHex(s[2:], 32) }
+func IsRoomID(s string) bool   { return len(s) == 34 && s[:2] == "r_" && isHex(s[2:], 32) }
 func isEpoch(s string) bool {
 	return isHex(s, 16) && s != "0000000000000000"
 }

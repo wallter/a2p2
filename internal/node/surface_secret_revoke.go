@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"github.com/wallter/a2p2/internal/core"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/store"
@@ -44,7 +45,7 @@ func (s *Surface) findCarrier(ctx context.Context, room, ref string) (carrierRef
 	}
 	ref = strings.ToLower(ref)
 	none := userErr("no secret sent from here matches %s: it may have expired or never existed", ref)
-	if len(ref) == fullIDLen && isLowerHex(ref) {
+	if len(ref) == fullIDLen && core.IsLowerHex(ref) {
 		c, ok, err := s.carrierByMessage(ctx, room, ref)
 		if err != nil {
 			return carrierRef{}, err

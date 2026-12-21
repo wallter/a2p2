@@ -215,7 +215,7 @@ func entryFields(top jvalue, stored bool) (*Entry, *Refusal) {
 		case "v":
 			e.v, ok = posInt(v)
 		case "room":
-			f.Room, ok = strOf(v, isRoom)
+			f.Room, ok = strOf(v, IsRoomID)
 		case "author":
 			e.author, ok = strOf(v, isNode)
 		case "seq":

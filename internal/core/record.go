@@ -284,7 +284,7 @@ func recordFields(top jvalue, has map[string]bool) (*Record, *Refusal) {
 		case "v":
 			r.v, ok = posInt(v)
 		case "room":
-			f.Room, ok = strOf(v, isRoom)
+			f.Room, ok = strOf(v, IsRoomID)
 		case "author":
 			r.author, ok = strOf(v, isNode)
 		case "epoch":

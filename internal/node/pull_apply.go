@@ -255,7 +255,7 @@ func checkResponse(resp *PullResponse, q *PullRequest, maxResponseBytes int) err
 			authors[a] = true
 		}
 		for a, d := range resp.Digests {
-			if !authors[a] || len(d) != core.HashHexLen || !isLowerHex(d) {
+			if !authors[a] || len(d) != core.HashHexLen || !core.IsLowerHex(d) {
 				return bad("digests")
 			}
 		}
