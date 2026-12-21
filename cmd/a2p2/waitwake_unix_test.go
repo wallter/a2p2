@@ -68,6 +68,7 @@ func TestOneFailedVersionProbeBeforeDeliveryDoesNotEndAnAdapterWatch(t *testing.
 	for i := 0; i < 600 && runs() < 2; i++ {
 		time.Sleep(25 * time.Millisecond)
 	}
+	d.untilListening(t, "bob")
 	cancel()
 	r.finished(t)
 	if runs() != 2 {
@@ -100,6 +101,7 @@ func TestAPersistentVersionProbeFailureLeavesTheAdapterIdleUntilTheProbeAnswers(
 	if _, err := os.Stat(marker); err != nil {
 		t.Fatal("the adapter never ran after the probe answered")
 	}
+	d.untilListening(t, "bob")
 	cancel()
 	r.finished(t)
 	if r.err != nil {
@@ -150,7 +152,7 @@ func TestAnAdapterWatchStartedWhileTheDaemonIsDownSurvivesRoundsAndRunsTheAdapte
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
-	time.Sleep(300 * time.Millisecond)
+	d.untilListening(t, "bob")
 	cancel()
 	r.finished(t)
 	b, err := os.ReadFile(marker)
