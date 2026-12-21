@@ -102,6 +102,12 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		}
 		secrets = node.NewSecrets(rooms, secretTransport)
 	}
+	closeSubsystems := func() {
+		files.Close()
+		if secrets != nil {
+			secrets.Close()
+		}
+	}
 	if o.Exchange != nil {
 		o.Exchange(x)
 	}
@@ -122,6 +128,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 			}
 		}})
 	if err != nil {
+		closeSubsystems()
 		return false, err
 	}
 
@@ -143,10 +150,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		r.cur.Store(r.between)
 		g.close()
 		wg.Wait()
-		files.Close()
-		if secrets != nil {
-			secrets.Close()
-		}
+		closeSubsystems()
 	}()
 	var h filesPeerHandler
 	if peerLn != nil {
@@ -170,8 +174,8 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 			newNetWatch(node.SchedOpts{}, sched.NetChanged, func() []netip.AddrPort { return memberTargets(rooms, book) }).run(ctx)
 		})
 		start(func() { resumeJoins(ctx, surf) })
-		start(func() { files.Run(ctx, time.Minute) })
 	}
+	start(func() { files.Run(ctx, time.Minute) })
 	if secrets != nil {
 		start(func() { secrets.Run(ctx, node.SecretsInterval) })
 	}

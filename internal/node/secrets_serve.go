@@ -64,7 +64,15 @@ func (s *SecretServer) ServeSecretPut(ctx context.Context, from, room, msg, id s
 	if vd.state != carrierLive || vd.author != from || !slices.Contains(vd.members, from) {
 		return ErrNotHeldFile
 	}
-	if s.m.secrets.Admit(secretKey{Room: room, Msg: msg, ID: id}, from, data, remaining, s.m.now()) != nil {
+	_ = s.m.hookAt("secrets:put_admit")
+	s.r.mu.Lock()
+	if s.r.rooms[room] == nil {
+		s.r.mu.Unlock()
+		return ErrNotHeldFile
+	}
+	err = s.m.secrets.Admit(secretKey{Room: room, Msg: msg, ID: id}, from, data, remaining, s.m.now())
+	s.r.mu.Unlock()
+	if err != nil {
 		return ErrNotHeldFile
 	}
 	return nil

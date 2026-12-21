@@ -143,7 +143,14 @@ func scrub(err error) string {
 	return err.Error()
 }
 
+type clearer interface {
+	Clear()
+}
+
 func writeJSON(w http.ResponseWriter, code int, v any) {
+	if cl, ok := v.(clearer); ok {
+		defer cl.Clear()
+	}
 	w.Header().Set("Content-Type", "application/json")
 	reply := &replyWriter{w: w, code: code}
 	enc := core.NewJSONEncoder(reply)

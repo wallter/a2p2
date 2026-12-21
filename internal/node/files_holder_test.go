@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -61,4 +62,53 @@ func TestBusyHereTakesPriorityOverASkippedHolderAndAFailure(t *testing.T) {
 			t.Errorf("%v gave %v, want a busy slot here", order, err)
 		}
 	}
+}
+
+func TestDownloadInTurnCapsHostileRetryAfterAndIgnoresUnrelatedLocalSlotFree(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		b, room, shas, _ := slowFile(t, "hostile")
+		peer, msg := b.authorOf(t), b.msgOf(t, room, shas[0])
+		b.f.busyRetry = time.Second
+		ctx, cancel := context.WithTimeout(t.Context(), core.DownloadLife)
+		defer cancel()
+		var mu sync.Mutex
+		var asks []time.Time
+		b.f.t = &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*FileReply, error) {
+			mu.Lock()
+			asks = append(asks, time.Now())
+			n := len(asks)
+			mu.Unlock()
+			if n == 1 {
+				return &FileReply{Status: 503, RetryAfter: 24 * time.Hour}, nil
+			}
+			return &FileReply{Status: 404}, nil
+		}}
+		done := make(chan error, 1)
+		go func() {
+			_, err := b.f.downloadInTurn(ctx, room, msg, shas[0], []string{peer})
+			done <- err
+		}()
+		synctest.Wait()
+		// Releasing an unrelated local transfer slot must not wake remote-only backoff.
+		release, err := b.f.tr.take("other-peer", dirIn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		release()
+		synctest.Wait()
+		mu.Lock()
+		nBefore := len(asks)
+		mu.Unlock()
+		if nBefore != 1 {
+			t.Fatalf("unrelated local slot release woke remote backoff early: asks=%d", nBefore)
+		}
+		err = <-done
+		mu.Lock()
+		gotAsks := append([]time.Time(nil), asks...)
+		mu.Unlock()
+		if !errors.Is(err, errNoHolder) || len(gotAsks) != 2 || gotAsks[1].Sub(gotAsks[0]) != core.HolderDelayMax {
+			t.Fatalf("hostile 24h Retry-After wait: asks=%v err=%v", gotAsks, err)
+		}
+	})
 }

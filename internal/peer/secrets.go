@@ -1,6 +1,7 @@
 package peer
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -53,6 +55,7 @@ func secretRoute(h SecretHandler) http.Handler {
 				refuseFile(w, err)
 				return
 			}
+			defer clear(data)
 			w.Header().Set("Content-Type", "application/octet-stream")
 			w.Header().Set(headerSecretRemain, strconv.FormatInt(ceilMs(remaining), 10))
 			w.Header().Set("Content-Length", strconv.Itoa(len(data)))
@@ -64,6 +67,7 @@ func secretRoute(h SecretHandler) http.Handler {
 				return
 			}
 			data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, r.ContentLength))
+			defer clear(data)
 			if err != nil || int64(len(data)) != r.ContentLength {
 				pullRefuse(w, node.ErrNotHeldFile)
 				return
@@ -117,11 +121,14 @@ func secretPathOf(room, msg, id string) string { return pathSecretV3 + room + "/
 func (c *SecretClient) GetSecret(ctx context.Context, peer, room, msg, id string) ([]byte, time.Duration, error) {
 	ctx, cancel := context.WithTimeout(ctx, secretDeadline)
 	defer cancel()
-	resp, err := c.fc.do(ctx, peer, http.MethodGet, secretPathOf(room, msg, id), http.Header{}, nil, 0)
+	resp, release, err := c.fc.do(ctx, peer, http.MethodGet, secretPathOf(room, msg, id), http.Header{}, nil, 0)
 	if err != nil {
 		return nil, 0, withoutURL(err)
 	}
-	defer resp.Body.Close()
+	defer func() {
+		resp.Body.Close()
+		release()
+	}()
 	if resp.StatusCode != http.StatusOK {
 		return nil, 0, secretStatus(resp)
 	}
@@ -143,16 +150,50 @@ func (c *SecretClient) PutSecret(ctx context.Context, peer, room, msg, id string
 	hdr := http.Header{}
 	hdr.Set("Content-Type", "application/octet-stream")
 	hdr.Set(headerSecretRemain, strconv.FormatInt(ceilMs(remaining), 10))
-	resp, err := c.fc.doOn(ctx, peer, http.MethodPut, secretPathOf(room, msg, id), hdr,
-		func() io.Reader { return strings.NewReader(string(data)) }, int64(len(data)), true)
+	resp, release, err := c.fc.doOn(ctx, peer, http.MethodPut, secretPathOf(room, msg, id), hdr,
+		func() io.Reader { return newWipedBody(data) }, int64(len(data)), true)
 	if err != nil {
 		return withoutURL(err)
 	}
-	defer resp.Body.Close()
+	defer func() {
+		resp.Body.Close()
+		release()
+	}()
 	if resp.StatusCode == http.StatusNoContent {
 		return nil
 	}
 	return secretStatus(resp)
+}
+
+type wipedBody struct {
+	mu  sync.Mutex
+	buf []byte
+	off int
+}
+
+func newWipedBody(data []byte) *wipedBody {
+	return &wipedBody{buf: bytes.Clone(data)}
+}
+
+func (b *wipedBody) Read(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.buf == nil || b.off >= len(b.buf) {
+		return 0, io.EOF
+	}
+	n := copy(p, b.buf[b.off:])
+	b.off += n
+	return n, nil
+}
+
+func (b *wipedBody) Close() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.buf != nil {
+		clear(b.buf)
+		b.buf = nil
+	}
+	return nil
 }
 
 func secretStatus(resp *http.Response) error {

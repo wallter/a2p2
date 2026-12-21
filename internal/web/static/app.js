@@ -8,8 +8,10 @@ let token = "", run = "", code = "", signedOut = "", verified = false;
 const NOT_CONNECTED = "Not connected to this machine's a2p2 daemon, so nothing was sent. The page retries on its own.";
 try { token = sessionStorage.getItem("a2p2.session") || ""; run = sessionStorage.getItem("a2p2.run") || ""; } catch (e) {  }
 if (location.hash.length > 1) {
-  const h = decodeURIComponent(location.hash.slice(1));
-  if (h.startsWith("c=")) code = h.slice(2);
+  try {
+    const h = decodeURIComponent(location.hash.slice(1));
+    if (h.startsWith("c=")) code = h.slice(2);
+  } catch (e) {}
 }
 history.replaceState(null, "", location.pathname + location.search);
 

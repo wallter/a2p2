@@ -80,7 +80,8 @@ func (c *PullClient) DialBack(ctx context.Context, peer string, addrs []string) 
 
 	ctx, cancel := context.WithTimeout(ctx, node.DialBackTimeout+pullTimeout)
 	defer cancel()
-	hc := c.client(peer)
+	hc, release := c.acquire(peer)
+	defer release()
 	lastErr := errors.New("peer: no usable address")
 	fam := ""
 	if len(addrs) > 0 {

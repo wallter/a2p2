@@ -155,6 +155,34 @@ func (s *secretRAM) Invalidate(room, msg string, now time.Time) {
 	s.tombLocked(room, msg, now)
 }
 
+func (s *secretRAM) InvalidateIfHeld(room, msg string, now time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sweepLocked(now)
+	dropped := false
+	for k, e := range s.entries {
+		if k.Room == room && k.Msg == msg {
+			s.dropLocked(k, e)
+			dropped = true
+		}
+	}
+	if dropped {
+		s.tombLocked(room, msg, now)
+	}
+}
+
+func (s *secretRAM) DropRoom(room string, now time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sweepLocked(now)
+	for k, e := range s.entries {
+		if k.Room == room {
+			s.dropLocked(k, e)
+			s.tombLocked(k.Room, k.Msg, now)
+		}
+	}
+}
+
 func (s *secretRAM) tombLocked(room, msg string, now time.Time) {
 	m := secretMsg{room, msg}
 	if until := now.Add(secretMaxTTL); until.After(s.tombs[m]) {

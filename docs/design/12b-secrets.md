@@ -40,7 +40,12 @@ Invariants S1 to S5 are in the
    - `Serve` (author, to a listed machine) and `Take` (local use) return a
      copy and check expiry themselves.
    - `Invalidate` zeroes and removes every secret of a message and leaves a
-     tombstone for the longest possible lifetime.
+     tombstone for the longest possible lifetime. `InvalidateIfHeld` does the
+     same only when the message has a held secret, so local `replace` and
+     `withdraw` commits drop secret RAM immediately without adding tombstones
+     for ordinary messages. `DropRoom` zeroes and removes every secret held for
+     a room when this machine leaves it and records a tombstone for each
+     dropped carrier so a concurrent or delayed push cannot re-admit it.
    - `List` returns metadata only.
 4. **The route** (`internal/peer/secrets.go`, `internal/node/secrets_serve.go`).
    `GET` and `PUT /p/v3/secret/<room>/<msg>/<secret>` over the pinned mutual
@@ -48,12 +53,16 @@ Invariants S1 to S5 are in the
    the carrying message must be held, a live `message` with that `secret`
    header, not withdrawn or replaced; a `GET` is answered only by its author
    to a listed member (`403` for a non-member), a `PUT` is admitted only from
-   the author of the carrying message. Every other refusal is the same `404
+   the author of the carrying message. `ServeSecretPut` acquires `Rooms.mu`
+   before calling `Admit` and refuses the request (`404 not_held`) if the room
+   is already gone, serializing admission with `Rooms.leave` and `DropRoom`.
+   Every other refusal is the same `404
    not_held`, so a machine learns nothing about what is held. A secret that
    is never asked for is not read from the store. `node.SecretTransport`
    (`peer.SecretClient`) is the client side, mapping `404`, `403` and
    `429`/`503` to `ErrSecretNotHeld`, `ErrSecretNotMember` and
-   `SecretRetryError`.
+   `SecretRetryError`, and zeroing temporary request and response secret
+   buffers once transferred.
 5. **Delivery** (`internal/node/secrets_deliver.go`). `node.Secrets` is built
    with the transport and run by the daemon only when `secrets` is `on`
    (with networking off the machine is rebuilt without them and holds no secret). It works on a
@@ -158,7 +167,9 @@ Invariants S1 to S5 are in the
      before it becomes a duration). The text defaults to "secret for N
      machine(s), expires in T" and passes the D168 guard like any text. A custom `--text` that holds the secret
      or any masked form of it (the list under `exec`, one shared generator,
-     `node.SecretForms`) is refused, with a message that does not repeat the
+     `node.SecretForms`, generated for both the raw stdin bytes and the
+     trailing-newline-trimmed bytes, with each temporary form slice zeroed
+     before return) is refused, with a message that does not repeat the
      text, before anything is held. The CLI
      reads the bytes from stdin, up to the cap plus one byte to refuse a larger
      input, drops one trailing newline (`\n` or `\r\n`) so a secret read from a

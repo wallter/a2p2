@@ -67,6 +67,8 @@ const (
 	SecretRoleRecipient = "recipient"
 )
 
+func (r SecretTakeResp) Clear() { clear(r.Data) }
+
 func secretRoutes(mux *route, s *node.Surface) {
 	handle(mux, "secret_send", func(ctx context.Context, r SecretSendReq) (SecretSendResp, error) {
 		defer clear(r.Data)

@@ -116,10 +116,15 @@ func (f *Files) downloadInTurn(ctx context.Context, room, msg, sha string, holde
 	next := map[string]time.Time{}
 	for {
 		var busy []string
+		localBusy := false
+		var earliest time.Time
 		last := errNoHolder
 		for _, p := range holders {
-			if time.Now().Before(next[p]) {
+			if nextAt := next[p]; time.Now().Before(nextAt) {
 				busy = append(busy, p)
+				if earliest.IsZero() || nextAt.Before(earliest) {
+					earliest = nextAt
+				}
 				continue
 			}
 			from, err := f.download(ctx, room, msg, sha, []string{p})
@@ -137,9 +142,16 @@ func (f *Files) downloadInTurn(ctx context.Context, room, msg, sha string, holde
 				if !hb.skipped {
 					refused[p]++
 				}
-				next[p] = time.Now().Add(max(f.busyRetry, hb.after))
+				nextAt := time.Now().Add(max(f.busyRetry, min(hb.after, core.HolderDelayMax)))
+				next[p] = nextAt
+				if earliest.IsZero() || nextAt.Before(earliest) {
+					earliest = nextAt
+				}
 			}
-			if busyHere(err) || errors.Is(err, errHolderBusy) && refused[p] < core.BusyTries {
+			if busyHere(err) {
+				localBusy = true
+				busy = append(busy, p)
+			} else if errors.Is(err, errHolderBusy) && refused[p] < core.BusyTries {
 				busy = append(busy, p)
 			}
 		}
@@ -152,11 +164,24 @@ func (f *Files) downloadInTurn(ctx context.Context, room, msg, sha string, holde
 			return "", ErrFileGone
 		}
 		holders = busy
+		var freedCh <-chan struct{}
+		wait := f.busyRetry
+		if localBusy {
+			freedCh = f.tr.freed()
+		} else if !earliest.IsZero() {
+			if d := time.Until(earliest); d > 0 {
+				wait = min(d, max(f.busyRetry, core.HolderDelayMax))
+			} else {
+				wait = time.Millisecond
+			}
+		}
+		timer := time.NewTimer(wait)
 		select {
-
-		case <-f.tr.freed():
-		case <-time.After(f.busyRetry):
+		case <-freedCh:
+			timer.Stop()
+		case <-timer.C:
 		case <-ctx.Done():
+			timer.Stop()
 			return "", ctx.Err()
 		}
 	}

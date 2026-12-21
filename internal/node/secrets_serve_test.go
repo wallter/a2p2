@@ -74,3 +74,26 @@ func TestARecipientRemovedWhileASecretPutWaitsStoresNothing(t *testing.T) {
 		t.Fatal("stored a secret after the removal")
 	}
 }
+
+func TestASecretPutRacingLeaveStoresNothing(t *testing.T) {
+	a, b, room, msg, id := secretNet(t)
+	srv := NewSecretServer(b.r)
+	fired := false
+	b.r.m.testHook = func(p string) error {
+		if p == "secrets:put_admit" && !fired {
+			fired = true
+			if err := b.r.Leave(context.Background(), room); err != nil {
+				t.Errorf("leave during put: %v", err)
+			}
+		}
+		return nil
+	}
+	defer func() { b.r.m.testHook = nil }()
+	err := srv.ServeSecretPut(context.Background(), a.id, room, msg, id, []byte("pw"), time.Hour)
+	if !fired || !errors.Is(err, ErrNotHeldFile) {
+		t.Fatalf("leave in flight: fired=%v err=%v", fired, err)
+	}
+	if b.m.secrets.Holds(room, msg) {
+		t.Fatal("stored a secret after leaving the room")
+	}
+}

@@ -61,8 +61,9 @@ func fileRoute(h FileHandler) http.Handler {
 				pullRefuse(w, node.ErrNotHeldFile)
 				return
 			}
-			have, err := h.ServePut(r.Context(), from, node.FilePut{Room: room, Msg: msg, SHA384: sha, Offset: n, Length: m - n + 1, Total: total},
-				http.MaxBytesReader(w, r.Body, m-n+1))
+			body := newDeadlineBody(http.MaxBytesReader(w, r.Body, m-n+1), rc)
+			have, err := h.ServePut(r.Context(), from, node.FilePut{Room: room, Msg: msg, SHA384: sha, Offset: n, Length: m - n + 1, Total: total}, body)
+			body.finish()
 			if err != nil {
 				refuseFile(w, err)
 				return
@@ -74,6 +75,32 @@ func fileRoute(h FileHandler) http.Handler {
 			pullRefuse(w, &node.PullError{Status: http.StatusMethodNotAllowed, Code: node.CodeBadRequest})
 		}
 	})
+}
+
+type deadlineBody struct {
+	io.ReadCloser
+	rc   *http.ResponseController
+	mu   sync.Mutex
+	done bool
+}
+
+func newDeadlineBody(r io.ReadCloser, rc *http.ResponseController) *deadlineBody {
+	return &deadlineBody{ReadCloser: r, rc: rc}
+}
+
+func (b *deadlineBody) finish() {
+	b.mu.Lock()
+	b.done = true
+	b.mu.Unlock()
+}
+
+func (b *deadlineBody) Close() error {
+	b.mu.Lock()
+	if !b.done {
+		_ = b.rc.SetReadDeadline(time.Now())
+	}
+	b.mu.Unlock()
+	return b.ReadCloser.Close()
 }
 
 func serveGet(w http.ResponseWriter, r *http.Request, h FileHandler, from string, q node.FileGet) {
@@ -207,18 +234,18 @@ func (c *FileClient) CanDial(peer string) bool {
 	return false
 }
 
-func (c *FileClient) do(ctx context.Context, peer, method, path string, hdr http.Header, body func() io.Reader, n int64) (*http.Response, error) {
+func (c *FileClient) do(ctx context.Context, peer, method, path string, hdr http.Header, body func() io.Reader, n int64) (*http.Response, func(), error) {
 	return c.doOn(ctx, peer, method, path, hdr, body, n, body == nil)
 }
 
-func (c *FileClient) doOn(ctx context.Context, peer, method, path string, hdr http.Header, body func() io.Reader, n int64, failover bool) (*http.Response, error) {
+func (c *FileClient) doOn(ctx context.Context, peer, method, path string, hdr http.Header, body func() io.Reader, n int64, failover bool) (*http.Response, func(), error) {
 	if c.pc.err != nil {
-		return nil, c.pc.err
+		return nil, nil, c.pc.err
 	}
 	if !core.ValidNode(peer) {
-		return nil, errors.New("peer: bad node id")
+		return nil, nil, errors.New("peer: bad node id")
 	}
-	hc := c.pc.client(peer)
+	hc, release := c.pc.acquire(peer)
 	lastErr := errors.New("peer: no usable address")
 	for _, addr := range c.pc.book.Addrs(peer) {
 		if !c.pc.dialled(peer, addr) {
@@ -246,9 +273,10 @@ func (c *FileClient) doOn(ctx context.Context, peer, method, path string, hdr ht
 			continue
 		}
 		c.pc.book.Worked(peer, addr)
-		return resp, nil
+		return resp, release, nil
 	}
-	return nil, lastErr
+	release()
+	return nil, nil, lastErr
 }
 
 func filePathOf(room, msg, sha string) string { return pathFileV3 + room + "/" + msg + "/" + sha }
@@ -259,7 +287,7 @@ func (c *FileClient) GetFile(ctx context.Context, peer string, q node.FileGet) (
 	if q.Offset > 0 {
 		hdr.Set("Range", "bytes="+core.FormatOffset(q.Offset)+"-")
 	}
-	resp, err := c.do(ctx, peer, http.MethodGet, filePathOf(q.Room, q.Msg, q.SHA384), hdr, nil, 0)
+	resp, release, err := c.do(ctx, peer, http.MethodGet, filePathOf(q.Room, q.Msg, q.SHA384), hdr, nil, 0)
 	if err != nil {
 		cancel()
 		return nil, err
@@ -272,12 +300,13 @@ func (c *FileClient) GetFile(ctx context.Context, peer string, q node.FileGet) (
 			n, m, total, ok := contentRange(resp.Header.Get("Content-Range"))
 			if !ok || m-n+1 != resp.ContentLength {
 				resp.Body.Close()
+				release()
 				cancel()
 				return &node.FileReply{Status: 0}, errors.New("peer: bad Content-Range")
 			}
 			rep.Offset, rep.Total = n, total
 		}
-		rep.Body = &cancelBody{resp.Body, cancel}
+		rep.Body = &cancelBody{resp.Body, func() { cancel(); release() }}
 		return rep, nil
 	case http.StatusAccepted:
 		var b struct {
@@ -290,6 +319,7 @@ func (c *FileClient) GetFile(ctx context.Context, peer string, q node.FileGet) (
 		rep.RetryAfter = retryAfter(resp)
 	}
 	resp.Body.Close()
+	release()
 	cancel()
 	return rep, nil
 }
@@ -306,10 +336,14 @@ func (b *cancelBody) Close() error {
 }
 
 func retryAfter(resp *http.Response) time.Duration {
-	if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s > 0 && s <= 86400 {
-		return time.Duration(s) * time.Second
+	s, err := strconv.Atoi(resp.Header.Get("Retry-After"))
+	if err != nil || s <= 0 {
+		return 0
 	}
-	return 0
+	if maxSec := int(core.HolderDelayMax / time.Second); s > maxSec {
+		return core.HolderDelayMax
+	}
+	return time.Duration(s) * time.Second
 }
 
 func (c *FileClient) PutFile(ctx context.Context, peer string, q node.FilePut, body io.Reader) (int, int64, error) {
@@ -318,11 +352,14 @@ func (c *FileClient) PutFile(ctx context.Context, peer string, q node.FilePut, b
 	hdr := http.Header{}
 	hdr.Set("Content-Type", "application/octet-stream")
 	hdr.Set("Content-Range", "bytes "+core.FormatOffset(q.Offset)+"-"+core.FormatOffset(q.Offset+q.Length-1)+"/"+core.FormatOffset(q.Total))
-	resp, err := c.do(ctx, peer, http.MethodPut, filePathOf(q.Room, q.Msg, q.SHA384), hdr, func() io.Reader { return body }, q.Length)
+	resp, release, err := c.do(ctx, peer, http.MethodPut, filePathOf(q.Room, q.Msg, q.SHA384), hdr, func() io.Reader { return body }, q.Length)
 	if err != nil {
 		return 0, 0, err
 	}
-	defer resp.Body.Close()
+	defer func() {
+		resp.Body.Close()
+		release()
+	}()
 	if resp.StatusCode != http.StatusOK {
 		return resp.StatusCode, 0, nil
 	}

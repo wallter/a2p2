@@ -49,3 +49,15 @@ func (m *Machine) InvalidateSecret(room, msg string) {
 		m.secrets.Invalidate(room, msg, m.now())
 	}
 }
+
+func (m *Machine) invalidateSecretIfHeld(room, msg string) {
+	if m.secrets != nil {
+		m.secrets.InvalidateIfHeld(room, msg, m.now())
+	}
+}
+
+func (m *Machine) dropRoomSecrets(room string) {
+	if m.secrets != nil {
+		m.secrets.DropRoom(room, m.now())
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
 )
 
@@ -534,7 +535,7 @@ func (s *Secrets) finish(j secretJob, err error, done bool) {
 		d := secretBackoff(st.tries, lo, hi)
 		var re *SecretRetryError
 		if errors.As(err, &re) {
-			d = max(d, re.After)
+			d = max(d, min(re.After, core.HolderDelayMax))
 		}
 		st.notBefore = s.m.now().Add(d)
 	}

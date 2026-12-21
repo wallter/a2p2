@@ -11,7 +11,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -31,16 +30,19 @@ const maxBody = 64 << 10
 
 const runHeader = "A2P2-Run"
 
+const maxSnapshots = 4
+
 type server struct {
 	fileHook func(stage, path string)
 	s        *node.Surface
 	ss       *Sessions
+	snapSem  chan struct{}
 }
 
 func sameOrigin(r *http.Request) bool { return r.Header.Get("Origin") == "http://"+r.Host }
 
 func Handler(s *node.Surface, ss *Sessions) http.Handler {
-	return (&server{s: s, ss: ss}).handler()
+	return (&server{s: s, ss: ss, snapSem: make(chan struct{}, maxSnapshots)}).handler()
 }
 
 func (sv *server) handler() http.Handler {
@@ -96,11 +98,9 @@ func (sv *server) guard(next http.Handler) http.Handler {
 			http.Error(w, "forbidden host", http.StatusForbidden)
 			return
 		}
-		if o := r.Header.Get("Origin"); o != "" {
-			if u, err := url.Parse(o); err != nil || u.Host != r.Host {
-				http.Error(w, "forbidden origin", http.StatusForbidden)
-				return
-			}
+		if o := r.Header.Get("Origin"); o != "" && !sameOrigin(r) {
+			http.Error(w, "forbidden origin", http.StatusForbidden)
+			return
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -490,8 +490,11 @@ func (sv *server) file(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	}
 	sv.fileStage("fetched", res.Path)
-	snap, n, ok := sv.snapshot(res.Path, res.Size, sha, sv.s.SnapshotFile)
+	snap, n, ok := sv.snapshotLimited(r.Context(), res.Path, res.Size, sha, sv.s.SnapshotFile)
 	if !ok {
+		if r.Context().Err() != nil {
+			return nil
+		}
 		writeJSON(w, http.StatusNotFound, map[string]string{"state": "changed",
 			"error": "this machine's copy of the file is not the file verified; fetch it again"})
 		return nil
@@ -523,7 +526,31 @@ func (sv *server) fileStage(stage, path string) {
 	}
 }
 
-func (sv *server) snapshot(path string, size int64, sha string, create func() (*os.File, error)) (*os.File, int64, bool) {
+type ctxReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (c ctxReader) Read(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return c.r.Read(p)
+}
+
+func (sv *server) snapshotLimited(ctx context.Context, path string, size int64, sha string, create func() (*os.File, error)) (*os.File, int64, bool) {
+	if sv.snapSem != nil {
+		select {
+		case sv.snapSem <- struct{}{}:
+			defer func() { <-sv.snapSem }()
+		case <-ctx.Done():
+			return nil, 0, false
+		}
+	}
+	return sv.snapshot(ctx, path, size, sha, create)
+}
+
+func (sv *server) snapshot(ctx context.Context, path string, size int64, sha string, create func() (*os.File, error)) (*os.File, int64, bool) {
 	f, err := openFile(path)
 	if err != nil {
 		return nil, 0, false
@@ -538,7 +565,7 @@ func (sv *server) snapshot(path string, size int64, sha string, create func() (*
 		return nil, 0, false
 	}
 	h := sha512.New384()
-	n, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(f, size+1))
+	n, err := io.Copy(io.MultiWriter(tmp, h), ctxReader{ctx: ctx, r: io.LimitReader(f, size+1)})
 	if err == nil && n == size && hex.EncodeToString(h.Sum(nil)) == sha {
 		if _, err = tmp.Seek(0, io.SeekStart); err == nil {
 			return tmp, n, true

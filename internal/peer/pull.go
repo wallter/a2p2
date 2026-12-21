@@ -315,17 +315,20 @@ func (c *PullClient) acquire(peer string) (*http.Client, func()) {
 	}
 	u.active++
 	c.mu.Unlock()
+	var once sync.Once
 	return hc, func() {
-		c.mu.Lock()
-		defer c.mu.Unlock()
-		u.active--
-		gone := u.retired || c.clients[peer] != hc
-		if gone {
-			hc.CloseIdleConnections()
-		}
-		if u.active == 0 && gone {
-			delete(c.uses, hc)
-		}
+		once.Do(func() {
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			u.active--
+			gone := u.retired || c.clients[peer] != hc
+			if gone {
+				hc.CloseIdleConnections()
+			}
+			if u.active == 0 {
+				delete(c.uses, hc)
+			}
+		})
 	}
 }
 

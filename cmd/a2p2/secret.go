@@ -73,24 +73,35 @@ func secretSend(c *cmd, args []string) error {
 	case terminal():
 		return usagef("pipe the secret in on stdin so it is never typed as an argument: a2p2 secret send ... < FILE")
 	}
-	data, err := io.ReadAll(io.LimitReader(stdin, node.SecretMaxBytes+1))
-	defer clear(data)
+	raw, err := io.ReadAll(io.LimitReader(stdin, node.SecretMaxBytes+1))
+	defer clear(raw)
 	switch {
 	case err != nil:
 		return err
-	case len(data) > node.SecretMaxBytes:
+	case len(raw) > node.SecretMaxBytes:
 		return flagError(fmt.Sprintf("the secret is over %d bytes", node.SecretMaxBytes))
 	}
-	if *text != "" {
-		for _, f := range node.SecretForms(data) {
-			if strings.Contains(*text, string(f)) {
-				return usagef("--text holds the secret in some form: use other words")
-			}
-		}
-	}
-	data = trimOneNewline(data)
+	data := trimOneNewline(raw)
 	if len(data) == 0 {
 		return usagef("stdin is empty: pipe the secret in, for example a2p2 secret send ... < FILE")
+	}
+	if *text != "" {
+		matched := false
+		checkForms := func(src []byte) {
+			for _, f := range node.SecretForms(src) {
+				if !matched && strings.Contains(*text, string(f)) {
+					matched = true
+				}
+				clear(f)
+			}
+		}
+		checkForms(raw)
+		if len(data) != len(raw) {
+			checkForms(data)
+		}
+		if matched {
+			return usagef("--text holds the secret in some form: use other words")
+		}
 	}
 	me, err := c.who("secret send", true)
 	if err != nil {

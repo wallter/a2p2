@@ -64,7 +64,11 @@ against; formats are in
    `TestADownloadOutlivesTheWaitOfTheFetchThatStartedItAndTheNextFetchJoinsIt`,
    `TestASecondFileOfTheSameMachineWaitsForTheFirst`).
    A holder's 429 or 503 delays requests to that holder by at most
-   one hour. The download that got the reply uses the same limit.
+   one hour (`HolderDelayMax`). Both `peer.retryAfter` and the download loop
+   clamp remote `Retry-After` values to `HolderDelayMax`, and when a download
+   is waiting only on remote back-off (no local transfer slot is full) it
+   sleeps for the earliest holder's wait without waking on unrelated local
+   transfer completions.
    If no holder serves a file list, a busy local slot calls for a prompt
    retry even if another holder was skipped or failed. A skipped holder
    alone also keeps a remote failure from counting against the list.
@@ -86,7 +90,9 @@ against; formats are in
    are scoped to the message they were authorised for (D43). The deletion
    runs in its own sweep (`SweepFiles`) after each pull, each replace or
    withdraw written here, each background tick and at start, not inside the
-   record's transaction. Serving, fetching, uploading and publishing a copy
+   record's transaction. The background loop (`files.Run`) runs on its minute
+   tick even with networking off (no peer listener or transport) so offline
+   sweeps, expiries and queued deletions still execute. Serving, fetching, uploading and publishing a copy
    each ask the rules again from rows when they act, and a response or
    upload asks before every read of at most 64 KiB, so a sweep that has not
    run yet widens nothing (D49). A
@@ -257,7 +263,11 @@ against; formats are in
    hexadecimal characters; only a name of exactly that form counts as one.
    The snapshot a page download serves is such a file directly under
    `blobs/`, never in the system's temporary directory, so one a crash
-   leaves is removed at the next start. Deletions are by rows, queued in the
+   leaves is removed at the next start. At most `maxSnapshots = 4` snapshots
+   are copied and verified concurrently; a fifth download waits until an active
+   snapshot finishes copying (releasing the slot before streaming to the
+   browser) or its request context is canceled, and a canceled copy stops and
+   removes its temporary file. Deletions are by rows, queued in the
    sweep transaction that decides them (item 3), and never remove a path a live row
    names; a copy's deletion removes only the file a2p2 linked there (by
    its file identity), and an entry leaves the queue only after its
