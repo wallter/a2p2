@@ -338,10 +338,38 @@ func TestOverTLSAPutFailsOverToTheNextAddressWhenTheFirstDoesNotAnswer(t *testin
 	deadAddr := dead.Addr().String()
 	dead.Close()
 	a.book.Replace(b.node(), []string{deadAddr, b.addr}, time.Now())
+	a.book.Worked(b.node(), deadAddr)
+	if a.book.Addrs(b.node())[0] != deadAddr {
+		t.Fatalf("the dead address is not first: %v", a.book.Addrs(b.node()))
+	}
 	if err := NewSecretClient(a.cl).PutSecret(bg, b.node(), room, msg, id, data, time.Minute); err != nil {
 		t.Fatalf("put with a dead first address: %v", err)
 	}
 	if got, ok := b.m.TakeSecret(bg, room, msg, id); !ok || !bytes.Equal(got, data) {
 		t.Fatalf("take: %q %v", got, ok)
+	}
+}
+
+func TestOverTLSASecretTransferErrorNamesNoRoomMessageOrSecretId(t *testing.T) {
+	clk := newClock()
+	a := newSPM(t, "alice", true, clk)
+	b := newSPM(t, "bob", true, clk)
+	room := group(t, a, b)
+	id, data := newSecretID(t), newSecretBytes(t)
+	msg := a.sendSecret(room, id)
+	dead, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadAddr := dead.Addr().String()
+	dead.Close()
+	a.book.Replace(b.node(), []string{deadAddr}, time.Now())
+	c := NewSecretClient(a.cl)
+	err = c.PutSecret(bg, b.node(), room, msg, id, data, time.Minute)
+	_, _, gerr := c.GetSecret(bg, b.node(), room, msg, id)
+	for _, e := range []error{err, gerr} {
+		if e == nil || strings.Contains(e.Error(), room) || strings.Contains(e.Error(), msg) || strings.Contains(e.Error(), id) {
+			t.Fatalf("error %v", e)
+		}
 	}
 }

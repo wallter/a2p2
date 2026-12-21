@@ -3,9 +3,11 @@ package peer
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -102,6 +104,14 @@ var _ node.SecretTransport = (*SecretClient)(nil)
 
 func NewSecretClient(pc *PullClient) *SecretClient { return &SecretClient{fc: NewFileClient(pc)} }
 
+func withoutURL(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return fmt.Errorf("peer: secret %s: %w", ue.Op, ue.Err)
+	}
+	return err
+}
+
 func secretPathOf(room, msg, id string) string { return pathSecretV3 + room + "/" + msg + "/" + id }
 
 func (c *SecretClient) GetSecret(ctx context.Context, peer, room, msg, id string) ([]byte, time.Duration, error) {
@@ -109,7 +119,7 @@ func (c *SecretClient) GetSecret(ctx context.Context, peer, room, msg, id string
 	defer cancel()
 	resp, err := c.fc.do(ctx, peer, http.MethodGet, secretPathOf(room, msg, id), http.Header{}, nil, 0)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, withoutURL(err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -136,7 +146,7 @@ func (c *SecretClient) PutSecret(ctx context.Context, peer, room, msg, id string
 	resp, err := c.fc.doOn(ctx, peer, http.MethodPut, secretPathOf(room, msg, id), hdr,
 		func() io.Reader { return strings.NewReader(string(data)) }, int64(len(data)), true)
 	if err != nil {
-		return err
+		return withoutURL(err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusNoContent {
