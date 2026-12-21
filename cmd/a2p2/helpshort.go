@@ -23,8 +23,7 @@ Talk
   a2p2 wait --as NAME        wait for new mail without reading it (run it in the background)
   a2p2 send TEXT             --room R, --to AGENT@MACHINE, --reply-to ID, --file PATH
   a2p2 reply ID TEXT         reply in-thread and mark the original handled
-  a2p2 history               earlier messages
-  a2p2 search WORD           messages whose text holds WORD, every room
+  a2p2 history [WORD]        earlier messages, or those whose text holds WORD, every room
 
 a2p2 help all lists every command, a2p2 COMMAND -h the flags of one.
 `
@@ -113,11 +112,8 @@ Talking (as the person at a terminal, or --as <label> for a script)
   a2p2 history [TEXT] [--room R] [-n 50] [--before ID] [--skipped --as LABEL]
                                   At most 500 messages per call. --skipped lists what that agent's level kept
                                   out of its inbox. Without --as or --person, no shown-text receipt is kept
-                                  for ack or fetch. With TEXT, the messages whose text holds it, as a2p2 search.
-  a2p2 search TEXT [--room R] [-n N]
-                                  the newest messages (at most 500) whose text holds TEXT, a
+                                  for ack or fetch. With TEXT, the newest messages whose text holds it, a
                                   case-insensitive substring; every room without --room.
-                                  Nothing is marked seen; pass --as or --person to keep shown-text receipts.
   a2p2 seen KEY@VERSION...         confirm entries that inbox --peek showed you
   a2p2 level --as LABEL [--room R] [addressed|all|none]
                                   show or set subscription level without reading mail or marking anything seen;

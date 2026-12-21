@@ -190,13 +190,13 @@ Room and membership resolution happens during the subsequent read.
 there are is read.
 
 The CLI follows the socket calls above. See `a2p2 help all` for the full syntax.
-CLI `history` and `search` without `--as LABEL`, `--person`, or `--skipped`
+CLI `history` without `--as LABEL`, `--person`, or `--skipped`
 pass an empty `agent` so read-only lookups do not register stray labels; they
 create no shown-text receipt, so a subsequent `ack` or `fetch` returns
 `not_shown` unless the agent passed `--as LABEL` (or `--person`) or read via
 `inbox`.
 
-On `wait`, `inbox`, `send`, `history`, `search` and `fetch`, an explicit
+On `wait`, `inbox`, `send`, `history` and `fetch`, an explicit
 `--room` needs a nonblank value. The same applies to `inbox --thread`,
 `--after` and `--level`, `send --reply-to` and `--replaces`,
 `history --before`, `fetch --message` and each `--from` and `--first`
@@ -403,9 +403,9 @@ default.
   even across rooms. A changed request under the same key is refused.
   Keys take 1 to 128 printable ASCII bytes. File sends cannot use them.
   Once a key expires, repeating a send can post again (D90).
-- `search TEXT [--room R] [-n N]` prints the messages whose text holds
-  TEXT, a case-insensitive substring, newest last as history prints, in
-  every room without `--room`; `history TEXT` is the same read. Nothing
+- `history TEXT [--room R] [-n N]` prints the messages whose text holds
+  TEXT, a case-insensitive substring, newest last, in
+  every room without `--room`. Nothing
   is marked seen, and an empty answer names what was searched (D109).
 - The line of a file not fetched yet ends with the exact command that
   gets it, `a2p2 fetch <the sha384 below>`, and ` --as <label>` when an
@@ -504,7 +504,7 @@ leaves out `ui`; `ui --print` gives it, at a terminal outside an agent's
 shell or with `--person` (then logged as `unattended` `ui`).
 
 A stdout error returned while printing a daemon reply to `send`, `trace`,
-`history`, `search` or `status` exits 1 in text and JSON modes. An action
+`history` or `status` exits 1 in text and JSON modes. An action
 may already have taken effect. Retry a keyed send with its original
 `--client-ref` and arguments. The CLI writes each permission record
 before `allow dismiss` dismisses it. If that write fails, the current

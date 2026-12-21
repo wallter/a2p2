@@ -192,7 +192,7 @@ func TestSearchAndHistoryWithoutActorDoNotRegisterStrayLabels(t *testing.T) {
 	t.Chdir(dir)
 	inShell(t, map[string]string{"CLAUDECODE": "1", "CLAUDE_PROJECT_DIR": dir})
 
-	out, serr, err := d.run(t, false, "", "search", "findable")
+	out, serr, err := d.run(t, false, "", "history", "findable")
 	if err != nil || !strings.Contains(out, "findable token") || strings.Contains(serr, "acting as") {
 		t.Fatalf("search in agent shell: out=%q serr=%q err=%v", out, serr, err)
 	}
@@ -209,7 +209,7 @@ func TestSearchAndHistoryWithoutActorDoNotRegisterStrayLabels(t *testing.T) {
 		t.Fatalf("search/history registered stray label in status: %s", stOut)
 	}
 
-	if _, _, err := d.run(t, false, "", "search", "--as", "", "findable"); !errors.Is(err, errUsage) {
+	if _, _, err := d.run(t, false, "", "history", "--as", "", "findable"); !errors.Is(err, errUsage) {
 		t.Fatalf("search --as '': want errUsage, got %v", err)
 	}
 
@@ -223,7 +223,7 @@ func TestHistoryAndSearchWarnWhenNExceedsLimit(t *testing.T) {
 	d := newDaemonForCLI(t)
 	for _, args := range [][]string{
 		{"history", "--room", "team", "-n", "501"},
-		{"search", "-n", "600", "anything"},
+		{"history", "-n", "600", "anything"},
 	} {
 		_, serr, err := d.run(t, false, "", args[0], args[1:]...)
 		if err != nil || !strings.Contains(serr, "exceeds the 500-message limit") {

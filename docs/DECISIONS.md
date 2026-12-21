@@ -174,6 +174,7 @@ archive.
 | D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
+| D170 | `a2p2 search` removed; `a2p2 history TEXT` is the one search | 2026-12-20 | current | [here](#d170) |
 | D169 | Secrets move machine to machine in RAM, never in a record (`secrets` config key, header field `secret`) | 2026-12-19 | current | [here](#d169) |
 | D168 | Message text that looks like a secret is refused unless allowed (`secret_in_plaintext`, `--allow-secret`) | 2026-12-19 | current | [here](#d168) |
 | D167 | A room this machine creates or joins starts `addressed` for grandfathered non-person labels (amends D165) | 2026-12-19 | current | [here](#d167) |
@@ -3129,6 +3130,19 @@ Revisit when: per-connection local address tracking is needed to end a pull
 in flight sooner; the floors prove
 too short or too long; or a platform notification API is worth its
 dependency.
+
+<a id="d170"></a>
+
+## D170. `a2p2 search` removed; `a2p2 history TEXT` is the one search (2026-12-20)
+
+`a2p2 search TEXT` was an alias of `a2p2 history TEXT`: both sent the same
+`history` call with the same `Match` field. Two names for one read cost help
+text, docs and tests, and a reader had to learn they were the same. The command
+is removed with no deprecation, since a2p2 has two users (D106). The local
+API and MCP tools are unchanged; nothing in the daemon or the shim used it.
+
+Revisit when: a search that differs from history (ranking, body-only, regular
+expressions) is wanted.
 
 <a id="d169"></a>
 

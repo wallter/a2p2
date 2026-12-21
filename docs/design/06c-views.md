@@ -164,7 +164,7 @@ message can leave the scan without entering the room cache. For a
 referenced message the reader checks the current version first. The
 cursor advances for every scanned row, including hidden messages.
 
-**Search (D109).** `a2p2 search TEXT` and `a2p2 history TEXT` read
+**Search (D109).** `a2p2 history TEXT` reads
 history filtered to the messages whose shown text holds TEXT, a
 case-insensitive substring of the newest version's text: the newest limit
 of them, newest last as history prints. Without `--room` every room is
@@ -176,7 +176,7 @@ correspondent IDs from each room's page to detect ambiguous short IDs.
 History and search take room IDs and display labels from one room list.
 Plain history defaults to the local room, whose fixed label needs no
 room list. Only the final page gets shown-text receipts, and only when the caller
-names an agent (on the CLI, `a2p2 history` and `a2p2 search` without `--as LABEL`
+names an agent (on the CLI, `a2p2 history` without `--as LABEL`
 or `--person` run anonymously and create no shown-text receipt, so a later `ack`
 or `fetch` returns `not_shown` until the agent reads with `--as`, `--person`, or
 `inbox`).

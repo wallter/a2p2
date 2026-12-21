@@ -23,7 +23,7 @@ func history(c *cmd, args []string) error {
 	case 1:
 		word = c.fs.Arg(0)
 	default:
-		return usagef("a2p2 history [TEXT] [--room R] [-n N] [--before ID] [--skipped]: one word to search for, as a2p2 search")
+		return usagef("a2p2 history [TEXT] [--room R] [-n N] [--before ID] [--skipped]: one word to search for")
 	}
 	if err := notNegative("-n", *n); err != nil {
 		return err

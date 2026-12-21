@@ -374,8 +374,6 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		return waitCmd(c, args)
 	case "history":
 		return history(c, args)
-	case "search":
-		return search(c, args)
 	case "net":
 		return netCmd(c, args)
 	case "join":

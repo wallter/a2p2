@@ -314,7 +314,7 @@ func TestBlankScopeFlagsFailBeforeRegistration(t *testing.T) {
 		{"send", "--room", "", "hello"}, {"send", "--reply-to", "", "hello"},
 		{"send", "--replaces", "", "hello"}, {"send", "--room=", "hello"},
 		{"history", "--room", ""}, {"history", "--before", ""},
-		{"search", "--room", "", "needle"},
+		{"history", "--room", "", "needle"},
 		{"fetch", "--room", "", "hash"}, {"fetch", "--message", "", "hash"},
 		{"inbox", "--room", "   "}, {"wait", "--room", "team", "--room", "", "--wait", "1"},
 		{"inbox", "--room", "", "--room", "team"},

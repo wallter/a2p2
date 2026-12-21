@@ -169,8 +169,6 @@ func (d *daemonForCLI) run(t *testing.T, atTerminal bool, answers string, name s
 		err = levelCmd(c, args)
 	case "history":
 		err = history(c, args)
-	case "search":
-		err = search(c, args)
 	case "fetch":
 		err = fetch(c, args)
 	case "net":
@@ -333,25 +331,25 @@ func TestConfirmSaysWhichFileLooksLikeASecret(t *testing.T) {
 	}
 }
 
-func TestSearchFindsTheWordInEveryRoomAndHistoryDoesTheSame(t *testing.T) {
+func TestHistoryWithTextFindsTheWordInEveryRoom(t *testing.T) {
 	d := newDaemonForCLI(t)
 	for _, text := range []string{"the Unicorn report", "a plain note"} {
 		if _, _, err := d.run(t, true, "", "send", "--room", "team", text); err != nil {
 			t.Fatal(err)
 		}
 	}
-	out, _, err := d.run(t, true, "", "search", "unicorn")
+	out, _, err := d.run(t, true, "", "history", "unicorn")
 	if err != nil || !strings.Contains(out, "the Unicorn report") || strings.Contains(out, "a plain note") {
-		t.Fatalf("search: %q %v", out, err)
+		t.Fatalf("history text: %q %v", out, err)
 	}
-	if out, _, err = d.run(t, true, "", "search", "UNICORN", "--room", "team"); err != nil || !strings.Contains(out, "the Unicorn report") {
-		t.Fatalf("search in team: %q %v", out, err)
+	if out, _, err = d.run(t, true, "", "history", "UNICORN", "--room", "team"); err != nil || !strings.Contains(out, "the Unicorn report") {
+		t.Fatalf("history text in team: %q %v", out, err)
 	}
 	if out, _, err = d.run(t, true, "", "history", "zebra"); err != nil || !strings.Contains(out, `No message holds "zebra"`) {
 		t.Fatalf("history with no match: %q %v", out, err)
 	}
-	if _, _, err = d.run(t, true, "", "search", "one", "two"); err == nil || !errors.Is(err, errUsage) {
-		t.Fatalf("search with two words: %v", err)
+	if _, _, err = d.run(t, true, "", "history", "one", "two"); err == nil || !errors.Is(err, errUsage) {
+		t.Fatalf("history with two words: %v", err)
 	}
 }
 
@@ -528,7 +526,7 @@ func TestCLIReportsLostReplyOutput(t *testing.T) {
 	d.brokenOut = true
 	for _, cmd := range [][]string{
 		{"status"}, {"trace", id}, {"room", "list"}, {"confirm"},
-		{"history", "--as", "bob"}, {"search", "--as", "bob", "test"},
+		{"history", "--as", "bob"}, {"history", "--as", "bob", "test"},
 		{"inbox", "--as", "bob", "--levels"}, {"inbox", "--as", "bob", "--thread", id},
 	} {
 		for _, jsonMode := range []bool{false, true} {
