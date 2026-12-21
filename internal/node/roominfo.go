@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"encoding/json"
 	"github.com/wallter/a2p2/internal/display"
 	"slices"
 	"strconv"
@@ -414,6 +415,9 @@ func requestText(q store.Request, label string, members []MemberInfo) string {
 	if q.Kind == store.RequestNetwork {
 		return "networking " + q.Action + ": " + NetworkText(networkOf(q))
 	}
+	if q.Kind == store.RequestSendFiles {
+		return fileSendText(q, label)
+	}
 	m := "machine " + Fingerprint(q.Node) + machineNames(q, members)
 	room := "room " + display.Isolate(display.EscapeDisplay(label)) + " (" + q.Room + ")"
 	hist := map[bool]string{true: "with earlier history", false: "without earlier history"}[q.History]
@@ -437,6 +441,20 @@ func requestText(q store.Request, label string, members []MemberInfo) string {
 		s += ", seconding another admin's entry"
 	}
 	return s
+}
+
+func fileSendText(q store.Request, label string) string {
+	iso := func(s string) string { return display.Isolate(display.EscapeDisplay(s)) }
+	room := " to room " + iso(label) + " (" + q.Room + ")"
+	var d store.SendDraft
+	if err := json.Unmarshal([]byte(q.Draft), &d); err != nil {
+		return "send a message with files" + room
+	}
+	names := make([]string, len(d.Files))
+	for i, f := range d.Files {
+		names[i] = iso(f.Name)
+	}
+	return "send a message by agent " + iso(d.Agent) + room + " with files " + strings.Join(names, ", ")
 }
 
 const (

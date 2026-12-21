@@ -40,6 +40,10 @@ guess. A name known in no such room is still held (D73). A machine
 id shorter than 8 characters is refused with that minimum and, when
 exactly one machine matches, its id.
 
+**Alerts for file sends.** The alert names the agent, the files and the
+room. It comes from the stored request alone, so one request always reads
+the same.
+
 **Reading stored records.** Inbox and level scans, along with lookups of
 edits, withdrawals and handled reports, load headers and bodies with
 the length of each stored signature. The decoder runs
