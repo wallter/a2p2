@@ -50,7 +50,7 @@ type SurfaceOpts struct {
 
 	Resolve Resolver
 
-	NotAdvertised []string
+	NotAdvertised func() []string
 
 	AgentStatus *AgentBoard
 }
@@ -76,7 +76,7 @@ type Surface struct {
 	probe     Prober
 	reach     *Reacher
 	resolve   Resolver
-	notAdv    []string
+	notAdv    func() []string
 
 	board *AgentBoard
 
@@ -109,6 +109,9 @@ func OpenSurface(ctx context.Context, m *Machine, r *Rooms, o SurfaceOpts) (*Sur
 	}
 	if s.addrs == nil {
 		s.addrs = func() []string { return nil }
+	}
+	if s.notAdv == nil {
+		s.notAdv = func() []string { return nil }
 	}
 	switch _, err := r.Gen(s.local); {
 	case errors.Is(err, ErrNoRoom) && r.isQuarantined(s.local):

@@ -77,7 +77,7 @@ func newPMOpts(t *testing.T, name string, listen bool, o node.MachineOpts, wrap 
 		p.addr = serve(t, id, p.h, w)
 		addrs = []string{p.addr}
 	}
-	p.x = node.NewExchange(r, p.cl, node.ExchangeOpts{Book: p.book, Addrs: addrs})
+	p.x = node.NewExchange(r, p.cl, node.ExchangeOpts{Book: p.book, Addrs: func() []string { return addrs }})
 	if listen {
 		p.h.x.Store(p.x)
 	}
@@ -565,7 +565,7 @@ func TestOverTLSWaitingPullsToOnePeerShareOneConnection(t *testing.T) {
 	a := newPM(t, "alice", false)
 	a.h = &pullH{}
 	a.addr = serve(t, a.id, a.h, func(ln net.Listener) net.Listener { return countListener{ln, &accepted} })
-	a.x = node.NewExchange(a.r, a.cl, node.ExchangeOpts{Book: a.book, Addrs: []string{a.addr}})
+	a.x = node.NewExchange(a.r, a.cl, node.ExchangeOpts{Book: a.book, Addrs: func() []string { return []string{a.addr} }})
 	a.h.x.Store(a.x)
 	b := newPM(t, "bob", false)
 	r1, r2 := group(t, a, b), group(t, a, b)

@@ -171,12 +171,12 @@ func TestOverTLSAMembersOwnLoopbackAddressIsNeverDialledHoweverItConnected(t *te
 	room := group(t, a, b, c)
 	own, listed := newCounter(t), newCounter(t)
 
-	bx := node.NewExchange(b.r, b.cl, node.ExchangeOpts{Book: b.book, Addrs: []string{own.ln.Addr().String()}})
+	bx := node.NewExchange(b.r, b.cl, node.ExchangeOpts{Book: b.book, Addrs: func() []string { return []string{own.ln.Addr().String()} }})
 	if _, err := bx.Pull(bg, room, a.node(), node.PullOpts{}); err != nil {
 		t.Fatal(err)
 	}
 
-	cx := node.NewExchange(c.r, c.cl, node.ExchangeOpts{Book: c.book, Addrs: []string{listed.ln.Addr().String()}})
+	cx := node.NewExchange(c.r, c.cl, node.ExchangeOpts{Book: c.book, Addrs: func() []string { return []string{listed.ln.Addr().String()} }})
 	if _, err := cx.Pull(bg, room, a.node(), node.PullOpts{}); err != nil {
 		t.Fatal(err)
 	}

@@ -47,7 +47,7 @@ func newSPM(t *testing.T, name string, secrets bool, clk *clock) *pm {
 	h := &secretH{pullH: &pullH{}}
 	p.h = h.pullH
 	p.addr = serve(t, p.id, h, nil)
-	p.x = node.NewExchange(p.r, p.cl, node.ExchangeOpts{Book: p.book, Addrs: []string{p.addr}})
+	p.x = node.NewExchange(p.r, p.cl, node.ExchangeOpts{Book: p.book, Addrs: func() []string { return []string{p.addr} }})
 	h.x.Store(p.x)
 	h.s.Store(node.NewSecretServer(p.r))
 	return p

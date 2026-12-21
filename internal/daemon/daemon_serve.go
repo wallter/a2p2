@@ -84,7 +84,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 
 	prober := peer.NewProber(r.id)
 	prober.Usable = usable
-	x := node.NewExchange(rooms, pulls, node.ExchangeOpts{Book: book, Addrs: addrs})
+	x := node.NewExchange(rooms, pulls, node.ExchangeOpts{Book: book, Addrs: func() []string { return addrs }})
 	var fileTransport node.FileTransport
 	if netw.State != node.NetworkOff {
 		fileTransport = peer.NewFileClient(pulls)
@@ -113,14 +113,14 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	}
 	sched := node.NewScheduler(x, node.SchedOpts{})
 	x.OnContact = sched.PeerContact
-	joiner := node.NewJoiner(rooms, jc, node.JoinerOpts{Name: r.cfg.Name, Addrs: addrs})
+	joiner := node.NewJoiner(rooms, jc, node.JoinerOpts{Name: r.cfg.Name, Addrs: func() []string { return addrs }})
 	if peerLn != nil {
 		reach = node.NewReacher(pulls, node.ReachOpts{Self: m.ID, Members: rooms.OtherMembers, Book: book,
 			Addrs: func() []string { return addrs }})
 	}
 	surf, err := node.OpenSurface(parent, m, rooms, node.SurfaceOpts{Name: r.cfg.Name, Joiner: joiner, Book: book,
 		Addrs: func() []string { return addrs }, Network: netw, NetworkFault: r.getFault, NotMember: x.NotMemberSince,
-		Probe: prober, Reach: reach, NotAdvertised: dropped, AgentStatus: r.board, OnReached: sched.PeerContact,
+		Probe: prober, Reach: reach, NotAdvertised: func() []string { return dropped }, AgentStatus: r.board, OnReached: sched.PeerContact,
 		OnNetwork: func(node.Network) {
 			select {
 			case r.restart <- struct{}{}:

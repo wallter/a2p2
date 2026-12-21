@@ -73,7 +73,7 @@ func (e *JoinRefused) Error() string { return "the invite was refused: " + e.Cod
 
 type JoinerOpts struct {
 	Name  string
-	Addrs []string
+	Addrs func() []string
 
 	Sleep func(ctx context.Context, d time.Duration) error
 }
@@ -136,6 +136,9 @@ func NewJoiner(r *Rooms, t JoinTransport, o JoinerOpts) *Joiner {
 				return ctx.Err()
 			}
 		}
+	}
+	if o.Addrs == nil {
+		o.Addrs = func() []string { return nil }
 	}
 	return &Joiner{pendingLimit: maxJoinPending, pendingBytes: maxJoinPendingBytes, r: r, t: t, o: o, previews: map[string]*previewed{},
 		following: map[string]chan struct{}{}, runs: map[string]*paging{}}

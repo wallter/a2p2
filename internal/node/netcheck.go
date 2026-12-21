@@ -94,7 +94,7 @@ func (s *Surface) ReachNow() Reach {
 func (s *Surface) NetCheck(ctx context.Context) (NetCheck, error) {
 	nc := NetCheck{State: s.net.State, Listen: s.net.Listen, Fault: s.fault(), Advertised: s.Addrs(),
 		Members: []MemberCheck{}, IPv4Only: s.net.State == NetworkOn && s.net.IPv4Only,
-		NotAdvertised: s.notAdv}
+		NotAdvertised: s.notAdv()}
 	nc.Listening = nc.State == NetworkOn && nc.Fault == ""
 	if nc.Advertised == nil {
 		nc.Advertised = []string{}

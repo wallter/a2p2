@@ -75,7 +75,7 @@ func (x *Exchange) prepare(ctx context.Context, room, peer string, gen int64, ch
 			if s, ok := x.seenOf(key, gen); first && ok && s.own == q.Sum {
 				q.Seen = s.server
 			}
-			q.Addrs = x.addrs
+			q.Addrs = x.addrs()
 			if len(q.Addrs) > MaxAddrs {
 				q.Addrs = q.Addrs[:MaxAddrs]
 			}

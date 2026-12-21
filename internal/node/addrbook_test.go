@@ -123,7 +123,8 @@ func TestPeersAreAskedForWhenAnAddressIsMissingOrHourlyAndListedOnlyWhenAsked(t 
 	c := newPNode(t, net, "c", newLNode(t, "c", clock))
 	for _, p := range []*pnode{a, b, c} {
 		p.opts.Book = NewAddrBook()
-		p.opts.Addrs = []string{p.name + ".example:7443"}
+		addr := p.name + ".example:7443"
+		p.opts.Addrs = func() []string { return []string{addr} }
 		p.attach()
 	}
 	room := a.create("team")

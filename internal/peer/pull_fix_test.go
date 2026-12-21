@@ -137,7 +137,7 @@ func TestOverTLSShuttingDownReleasesAHeldPullAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.addr = ln.Addr().String()
-	a.x = node.NewExchange(a.r, a.cl, node.ExchangeOpts{Book: a.book, Addrs: []string{a.addr}})
+	a.x = node.NewExchange(a.r, a.cl, node.ExchangeOpts{Book: a.book, Addrs: func() []string { return []string{a.addr} }})
 	a.h.x.Store(a.x)
 	ctx, cancel := context.WithCancel(bg)
 	served := make(chan error, 1)

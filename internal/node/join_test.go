@@ -80,7 +80,7 @@ func (l joinLink) Join(ctx context.Context, addrs []string, check func(string) e
 }
 
 func (n *lnode) joiner(jn *joinNet) *Joiner {
-	return NewJoiner(n.r, joinLink{jn, n}, JoinerOpts{Name: n.name, Addrs: []string{addrOf(n)},
+	return NewJoiner(n.r, joinLink{jn, n}, JoinerOpts{Name: n.name, Addrs: func() []string { return []string{addrOf(n)} },
 		Sleep: func(ctx context.Context, d time.Duration) error {
 			*n.clock = n.clock.Add(d)
 			return ctx.Err()

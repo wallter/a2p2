@@ -35,7 +35,7 @@ func counted(p *pm) *refusals {
 	if p.addr != "" {
 		addrs = []string{p.addr}
 	}
-	p.x = node.NewExchange(p.r, c, node.ExchangeOpts{Book: p.book, Addrs: addrs})
+	p.x = node.NewExchange(p.r, c, node.ExchangeOpts{Book: p.book, Addrs: func() []string { return addrs }})
 	if p.h != nil {
 		p.h.x.Store(p.x)
 	}

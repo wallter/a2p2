@@ -220,7 +220,7 @@ func TestARemovedPeerIsSentOnlyTheReadAndAnInterveningPageIsNotTaken(t *testing.
 		z.x.maxResponseBytes = maxResponseBytes
 		a.x.maxResponseBytes = maxResponseBytes
 		b.x.maxResponseBytes = maxResponseBytes
-		b.x.addrs = []string{"192.0.2.7:4100"}
+		b.x.addrs = func() []string { return []string{"192.0.2.7:4100"} }
 		room := sgroup(t, z, a, b)
 		if _, err := b.x.Pull(ctx, room, a.id, PullOpts{}); err != nil {
 			t.Fatal(err)

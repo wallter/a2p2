@@ -37,7 +37,7 @@ func (j *Joiner) hold(ctx context.Context, h string, try bool) (release func(), 
 func (j *Joiner) call(ctx context.Context, addrs []string, check func(string) error, q JoinRequest) (JoinReply, JoinAnswer, error) {
 	q.V = JoinVersion
 	if q.Op != JoinPoll {
-		q.Name, q.Addrs = j.o.Name, j.o.Addrs
+		q.Name, q.Addrs = j.o.Name, j.o.Addrs()
 	}
 	body, err := json.Marshal(q)
 	if err != nil {

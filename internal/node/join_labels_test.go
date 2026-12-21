@@ -59,7 +59,7 @@ func (l *rewriteLink) Join(ctx context.Context, addrs []string, check func(strin
 }
 
 func (n *lnode) linkJoiner(l JoinTransport) *Joiner {
-	return NewJoiner(n.r, l, JoinerOpts{Name: n.name, Addrs: []string{addrOf(n)},
+	return NewJoiner(n.r, l, JoinerOpts{Name: n.name, Addrs: func() []string { return []string{addrOf(n)} },
 		Sleep: func(ctx context.Context, d time.Duration) error {
 			*n.clock = n.clock.Add(d)
 			return ctx.Err()

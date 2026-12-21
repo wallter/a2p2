@@ -40,7 +40,7 @@ func newFPM(t *testing.T, name string, listen bool) (*pm, *node.Files) {
 		p.addr = serve(t, p.id, h, nil)
 		addrs = []string{p.addr}
 	}
-	p.x = node.NewExchange(p.r, p.cl, node.ExchangeOpts{Book: p.book, Addrs: addrs})
+	p.x = node.NewExchange(p.r, p.cl, node.ExchangeOpts{Book: p.book, Addrs: func() []string { return addrs }})
 	f := node.NewFiles(p.r, NewFileClient(p.cl), node.FilesOpts{Chunk: 8})
 	p.x.UseFiles(f)
 	if listen {
