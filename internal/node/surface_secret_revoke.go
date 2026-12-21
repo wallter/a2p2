@@ -28,14 +28,14 @@ func (s *Surface) RevokeSecret(ctx context.Context, agent, room, ref string) (Se
 		return SecretRevoked{}, userErr("only the machine that sent a secret can withdraw it")
 	}
 	out := SecretRevoked{Msg: c.msg, Room: c.room, AlreadyWithdrawn: c.withdrawn}
+	out.Dropped = s.m.secrets.Holds(c.room, c.msg)
+	s.m.InvalidateSecret(c.room, c.msg)
 	if !c.withdrawn {
 		if _, err := s.Send(ctx, SendInput{Agent: agent, Room: c.room, Replaces: c.msg}); err != nil {
-			return out, err
+			return out, userErr("the secret is dropped on this machine but the withdrawal was not sent (%v); run the revoke again to send it", err)
 		}
 	}
 	out.Withdrawn = true
-	out.Dropped = s.m.secrets.Holds(c.room, c.msg)
-	s.m.InvalidateSecret(c.room, c.msg)
 	return out, nil
 }
 

@@ -188,10 +188,11 @@ Invariants S1 to S5 are in the
      `get_served` per machine). Never the bytes.
    - **`revoke ID`.** Only the author may. ID is a message id or a secret id or
      prefix, found in the stored carrying messages this machine wrote, not in
-     RAM, so it works after a restart. It withdraws the carrying message first,
-     through the ordinary withdraw path, so other machines drop theirs when they
-     apply it (section 5), and only when that succeeded drops the local copy (if
-     it is still held). If the withdrawal fails the copy stays. A message
+     RAM, so it works after a restart. It drops the local copy first (if it is
+     still held), then withdraws the carrying message through the ordinary
+     withdraw path, so other machines drop theirs when they apply it (section 5).
+     If the withdrawal cannot be sent the copy is already dropped and the error
+     says so; running the revoke again sends the withdrawal. A message
      already withdrawn is reported as such and the revoke succeeds.
    - Example: `printf %s "$TOKEN" | a2p2 secret send --room ops --room-members --ttl 1h`
      on one machine, then on another `a2p2 secret exec 3f9a1c2b --env API_TOKEN -- ./deploy.sh`.

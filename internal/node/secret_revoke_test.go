@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -172,5 +173,38 @@ func TestTheFirstFailureAfterManyHealthyRepushesBacksOffFromTheMinimum(t *testin
 	a.tickSecrets()
 	if ms.putsOf(a.id, b.id) != healthy+2 {
 		t.Fatalf("the retry after the first failure waited longer than the minimum backoff: %d", ms.putsOf(a.id, b.id))
+	}
+}
+
+func TestARevokeWhoseWithdrawalCannotBeSentStillDropsTheSecretAndARetryFinishesIt(t *testing.T) {
+	ctx := context.Background()
+	ns, _ := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
+	a, b := ns[0], ns[1]
+	room := fileRoom(t, a.fnode, b.fnode)
+	a.tick()
+	sa, err := OpenSurface(ctx, a.m, a.r, SurfaceOpts{Name: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	alice := "alice@" + short(a.id)
+	sent, err := sa.SendSecret(ctx, SecretSendInput{Agent: alice, Room: room, ToMachines: []string{b.id}, Data: []byte("hunter2")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.m.secrets.Holds(room, sent.ID) {
+		t.Fatal("the author does not hold the secret")
+	}
+	a.m.setAside = func(string) error { return errors.New("disk full") }
+	_, err = sa.RevokeSecret(ctx, alice, "", sent.ID)
+	if err == nil || !strings.Contains(err.Error(), "dropped on this machine but the withdrawal was not sent") {
+		t.Fatalf("revoke with a failing send: %v", err)
+	}
+	if a.m.secrets.Holds(room, sent.ID) {
+		t.Fatal("the secret is still held after a failed revoke")
+	}
+	a.m.setAside = nil
+	rv, err := sa.RevokeSecret(ctx, alice, "", sent.ID)
+	if err != nil || !rv.Withdrawn || rv.AlreadyWithdrawn || rv.Dropped {
+		t.Fatalf("the retry: %+v %v", rv, err)
 	}
 }
