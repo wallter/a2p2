@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 func TestWatchProcessExitsCleanlyOnSIGHUPAndStopsAdapterOnSIGTERM(t *testing.T) {
@@ -21,7 +23,7 @@ func TestWatchProcessExitsCleanlyOnSIGHUPAndStopsAdapterOnSIGTERM(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	scratch := t.TempDir()
+	scratch := surfacetest.TempDir(t, "a2p2")
 	home := filepath.Join(scratch, "state")
 	if err := os.MkdirAll(home, 0o700); err != nil {
 		t.Fatal(err)
