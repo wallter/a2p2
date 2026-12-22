@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -62,4 +63,13 @@ func ReplyAckReport(already bool, err error, onDaemonFailure string) (report str
 	default:
 		return onDaemonFailure, true
 	}
+}
+
+// UnmarkedNote is what a room post says of the agents it does not reach: those
+// at the default level read a post to nobody by name only when it is marked.
+func UnmarkedNote(to []string, text string) string {
+	if len(to) > 0 || core.MarkedForEveryone(text) {
+		return ""
+	}
+	return "Agents at the default level see this only if it starts with " + core.EveryoneMark + "."
 }

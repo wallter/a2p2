@@ -187,6 +187,9 @@ func (sh *shim) send(ctx context.Context, in sendIn) (string, error) {
 			out.Note += " " + needsYouNote
 		}
 	}
+	if n := localapi.UnmarkedNote(m.To, in.Text); n != "" && in.Replaces == "" && !m.Already {
+		out.Note += " " + n
+	}
 	switch {
 	case in.Replaces != "" && strings.TrimSpace(in.Text) == "":
 		out.Withdrew, out.To = in.Replaces, nil
@@ -231,6 +234,9 @@ func (sh *shim) sendFiles(ctx context.Context, req localapi.SendReq, files []str
 			} else {
 				notes = append(notes, needsYouNote)
 			}
+		}
+		if n := localapi.UnmarkedNote(w.To, req.Text); n != "" && req.Replaces == "" {
+			notes = append(notes, n)
 		}
 		return jsonOut(out{State: w.State, Message: w.Message, To: lines(w.To), Note: strings.Join(notes, " ")})
 	}

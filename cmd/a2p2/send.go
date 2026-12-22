@@ -84,6 +84,7 @@ func send(c *cmd, args []string) error {
 			printSendFiles(out, w)
 			if w.State == node.RequestSent {
 				c.amended(*replaces, text)
+				c.warnUnmarked(*replaces, w.To, text)
 			}
 			c.printSendFilesNotices(to, w, autoRoom)
 		})
@@ -101,6 +102,7 @@ func send(c *cmd, args []string) error {
 			fmt.Fprintln(c.stderr(), "the person answers in a2p2 ui, or in their own terminal (not an agent's shell): a2p2 send --reply-to "+node.ShortID(id)+" <choice>")
 		}
 		c.printSendNotices(to, m, autoRoom)
+		c.warnUnmarked(*replaces, m.To, text)
 	})
 }
 
@@ -256,6 +258,12 @@ func toThePerson(to []string) bool {
 		l, _, _ := strings.Cut(v, "@")
 		return v == node.Everyone || node.IsPerson(l)
 	})
+}
+
+func (c *cmd) warnUnmarked(replaces string, to []string, text string) {
+	if n := localapi.UnmarkedNote(to, text); n != "" && replaces == "" {
+		fmt.Fprintln(c.stderr(), n)
+	}
 }
 
 func (c *cmd) amended(replaces, text string) {

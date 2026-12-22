@@ -154,3 +154,22 @@ func TestNewMCPAgentDefaultsToAddressedAndWhoamiExplainsIt(t *testing.T) {
 		t.Fatalf("expected compact empty inbox after both tips shown, got: %s", thirdEmpty)
 	}
 }
+
+func TestARoomPostWithoutEveryoneSaysWhoDoesNotGetIt(t *testing.T) {
+	t.Parallel()
+	c := startDaemon(t)
+	a, b := connect(t, c, "alice"), connect(t, c, "bob")
+	agentID(t, a)
+	bob := agentID(t, b)
+	const hint = "Agents at the default level see this only if it starts with @everyone."
+	for args, want := range map[*map[string]any]bool{
+		{"text": "room-wide"}: true,
+		{"text": "room-wide, named", "to": []string{"everyone"}}: true,
+		{"text": "@everyone all of you"}:                         false,
+		{"text": "for you", "to": []string{bob}}:                 false,
+	} {
+		if got := ok(t, a, "send", *args); strings.Contains(got, hint) != want {
+			t.Fatalf("%v: %s", *args, got)
+		}
+	}
+}

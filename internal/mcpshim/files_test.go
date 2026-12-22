@@ -32,7 +32,7 @@ func TestASendWithFilesGoesOutAtOnceAndAnswersWithItsMessage(t *testing.T) {
 		t.Fatal(err)
 	}
 	var w map[string]string
-	out := ok(t, a, "send", map[string]any{"text": "the log", "files": []string{file}})
+	out := ok(t, a, "send", map[string]any{"text": "@everyone the log", "files": []string{file}})
 	if err := json.Unmarshal([]byte(out), &w); err != nil || w["state"] != "sent" || len(w["message"]) != 64 || len(w) != 2 {
 		t.Fatalf("send with files = %s", out)
 	}
@@ -380,7 +380,7 @@ func TestAFetchByAHashPrefixIsLeftToTheDaemon(t *testing.T) {
 	if err := os.WriteFile(file, []byte("built"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	ok(t, a, "send", map[string]any{"text": "the log", "files": []string{file}})
+	ok(t, a, "send", map[string]any{"text": "@everyone the log", "files": []string{file}})
 	ok(t, b, "inbox", nil)
 	prefix := core.SHA384Hex([]byte("built"))[:node.MinFetchPrefix]
 	out := ok(t, b, "inbox", map[string]any{"fetch": prefix, "wait_seconds": 5})
