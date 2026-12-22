@@ -3,10 +3,13 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
 
@@ -97,5 +100,37 @@ func TestAWakeHookThatBeginsWhileTheDaemonIsReplacedWaitsForIt(t *testing.T) {
 	d.startLocalAPI(t)
 	if got := get(out); got != reader {
 		t.Fatalf("the daemon is back: %q", got)
+	}
+}
+
+func TestAWakeHookGivesUpInTimeOnADaemonThatTakesTheCallAndDoesNotAnswer(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
+	t.Setenv("CLAUDE_PROJECT_DIR", "")
+	t.Setenv("A2P2_NAME", "")
+	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != localapi.Prefix+"unread" {
+				h.ServeHTTP(w, r)
+				return
+			}
+			_, _ = io.Copy(io.Discard, r.Body)
+			<-r.Context().Done()
+		})
+	})
+	for i, pace := range []waitPace{
+		{retry: time.Millisecond, gone: 300 * time.Millisecond}, // the deadline ends a call
+		{retry: hookCallFor, gone: 300 * time.Millisecond},      // or a pause
+	} {
+		if i == 1 {
+			d.stopLocalAPI(t)
+		}
+		c := newCmd(t.Context(), "hook")
+		c.pace = pace
+		c.rawIn = strings.NewReader(`{"cwd":"/work/reader","permission_mode":"default"}`)
+		began := time.Now()
+		agent := c.hookAgent(d.cl, "claude", "")
+		if took := time.Since(began); agent != "" || took < pace.gone/2 || took > hookCallFor/2 {
+			t.Errorf("%d: %q after %v", i, agent, took)
+		}
 	}
 }

@@ -300,6 +300,9 @@ func TestOldOtherUnreadMailDoesNotEndAThreadWaitAndItTimesOutWithExitThree(t *te
 		if !errors.Is(err, errWaitRanOut) || exitCode(err) != 3 || !strings.Contains(out, "nothing new") {
 			t.Fatalf("%q %v", out, err)
 		}
+		if l := w.d.s.Listener("bob"); l.State != node.ListenerEnded || l.Why != node.EndedTimeUp {
+			t.Fatalf("the old mail passed for new: %+v", l)
+		}
 	}
 }
 

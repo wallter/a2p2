@@ -20,24 +20,26 @@ const (
 
 // hookAgent asks the daemon for the agent whose mail the wake hook is to wait
 // for, if any. A turn may end while the daemon is replaced, so it asks again
-// for as long as a restart may take, and never starts one itself. Longer would
+// for as long as a restart may take, in all, and never starts one itself. Longer would
 // keep a hook waiting for a session that never used a2p2.
 func (c *cmd) hookAgent(cl *localapi.Client, name string, wake daemon.Wake) string {
-	in, ok := readInput(c.ctx, c.stdin(), hookCallFor)
+	pace := c.pace.filled()
+	within, done := context.WithTimeout(c.ctx, pace.gone)
+	defer done()
+	in, ok := readInput(within, c.stdin(), hookCallFor)
 	if !ok {
 		return ""
 	}
-	pace := c.pace.filled()
-	for end := time.Now().Add(pace.gone); ; {
+	for {
 		var agent strings.Builder
-		ctx, cancel := context.WithTimeout(c.ctx, hookCallFor)
+		ctx, cancel := context.WithTimeout(within, hookCallFor)
 		err := harness.HookWith(ctx, cl, name, harness.WakeEvent, *c.as, wake, bytes.NewReader(in), &agent)
 		cancel()
-		if err == nil || !unreachable(err) || !time.Now().Before(end) {
+		if err == nil || !unreachable(err) || within.Err() != nil {
 			return agent.String()
 		}
 		select {
-		case <-c.ctx.Done():
+		case <-within.Done():
 			return ""
 		case <-time.After(min(pace.retry, time.Second)):
 		}

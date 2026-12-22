@@ -22,7 +22,7 @@ func waitsForMail(harness string) bool {
 func wakeHint(harness, id string, st node.AgentIdentity) string {
 
 	if st.Listening && st.Listener != nil && st.Listener.Kind == node.ListenHook && !st.AllRoomsAtNone() {
-		return hookWakeHint
+		return hookOpenHint
 	}
 	canWait := waitsForMail(harness)
 	if canWait && st.Listening {
@@ -76,6 +76,9 @@ func wakeHint(harness, id string, st node.AgentIdentity) string {
 const codexRecipe = "github.com/wallter/a2p2/blob/main/recipes/codex-wake.md"
 
 const hookWakeHint = "Addressed mail wakes this session when it is idle. Start no `a2p2 wait`, unless this session skips permission prompts."
+
+// hookOpenHint is for a hook known only by the label: sessions may share one.
+const hookOpenHint = "A wake hook waits for this agent's mail, maybe for another session. Start no `a2p2 wait`. Check inbox between steps."
 
 type whoamiIn struct {
 	Name string `json:"name,omitempty" jsonschema:"adopt once before reading if unpinned"`

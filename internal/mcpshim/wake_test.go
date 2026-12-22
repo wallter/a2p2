@@ -310,3 +310,13 @@ func TestWhoamiAsksForNoWaitWhereTheHookWakesTheSession(t *testing.T) {
 		t.Fatalf("no room wakes at level none: %s", who)
 	}
 }
+
+func TestWhoamiDoesNotSayThatAHookKnownOnlyByTheLabelWakesThisSession(t *testing.T) {
+	t.Parallel()
+	open := node.AgentIdentity{Listening: true, Listener: &node.Listener{State: node.ListenerOpen, Kind: node.ListenHook},
+		Rooms: []node.IdentityRoom{{Level: "addressed"}}}
+	hint := wakeHint("claude", "reader@12345678", open)
+	if strings.Contains(hint, "this session") || !strings.Contains(hint, "wake hook waits for this agent's mail") || !strings.Contains(hint, "Start no") {
+		t.Fatal(hint)
+	}
+}

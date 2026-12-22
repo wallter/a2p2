@@ -213,10 +213,12 @@ func (s *Surface) listen(ctx context.Context, label string, o InboxOpts) func(In
 	nearly := time.Now().Add(o.Wait - min(time.Second, o.Wait/10))
 	end := s.board.beginListener(label, l)
 	return func(v InboxView, err error) {
+		// A wait on a thread also carries the old unread mail when time is up.
+		mail := v.Unread > 0 || v.ThreadNew || v.OtherNew || o.Thread == "" && len(v.Entries) > 0
 		switch {
 		case errors.Is(context.Cause(ctx), errOtherWait):
 			end(EndedReplaced)
-		case err == nil && (v.Unread > 0 || len(v.Entries) > 0 || v.ThreadNew || v.OtherNew):
+		case err == nil && mail:
 			end(EndedMail)
 		case err == nil, ctx.Err() != nil && time.Now().After(nearly):
 			end(EndedTimeUp)
