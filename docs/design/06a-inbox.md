@@ -87,8 +87,9 @@ lead tells a worker to do after a restart is policy.
 Registration and status return the same stored UTC millisecond. Its
 `last_active` is when a call last named it: any local API request that
 carries the agent, whether a tool or the CLI acting as it, and the MCP
-`peers` call, which names its caller. Registration sets it and never moves
-it backward. The daemon keeps when it last wrote each agent's time and,
+`peers` call, which names its caller. A registration and the calls of the
+wake hook (`inbox_wake`, and `inbox_mark_commit` with `wake`) are the
+harness's, not the agent's, and leave it alone. The daemon keeps when it last wrote each agent's time and,
 within a minute of that, does nothing; otherwise it writes in the
 background, for at most half a second, so a read never waits for the
 database's write lock, and a write that fails is tried again by the next
@@ -535,12 +536,11 @@ starts a hook of the new version. A daemon that refuses the call from the start
 wakes nobody. A hook that begins while no daemon answers asks for 10 s, longer
 than a restart takes, and then ends: it cannot tell yet whether the agent uses
 a2p2. `uses_a2p2` in the
-`unread` answer says that the agent made a request in its own name since the
-daemon started or, by what is stored, less than 3 days ago. Nothing extra is
-stored for it: a registration never leaves `last_active_at` later than
-`last_seen_at`, so a later one is such a request. The first request after a
-daemon start writes it even within the minute of D77, and a registration of an
-agent known to use a2p2 writes it again (`agentused.go`). `harness.Wakes` is the one place
+`unread` answer says that the agent made a call in its own name less than 3
+days ago, by its `last_active` (`agentused.go`), so it outlives the daemon. A
+daemon that stops writes the times still queued, for at most 1 s. Sessions with
+one label share one mailbox and one waiting hook, so mail wakes only one of
+them. `harness.Wakes` is the one place
 that looks at the config key `wake` and the permission mode.
 
 Hook summaries use the same walk and writer attribution. They collect

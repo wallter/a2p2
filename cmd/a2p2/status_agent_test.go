@@ -366,6 +366,17 @@ func TestStatusAgentShowsWhenTheAgentWasLastActiveAndHowOldItsOldestUnreadIs(t *
 	}
 	d.mailBob(t, "alice", "first private message")
 	d.mailBob(t, "carol", "second private message")
+	if out, _, err := d.run(t, false, "", "status", "--agent", "bob"); err != nil || strings.Contains(out, "active ") {
+		t.Fatalf("registering counts as activity: %q, %v", out, err)
+	}
+	d.s.MarkActive(bob.ID)
+	for end := time.Now().Add(10 * time.Second); bob.LastActive.IsZero(); time.Sleep(time.Millisecond) {
+		stored, err := d.s.LocalAgent(t.Context(), "bob")
+		if err != nil || time.Now().After(end) {
+			t.Fatal("the call was never stored", err)
+		}
+		bob.LastActive = stored.LastActive
+	}
 
 	out, _, err := d.run(t, false, "", "status", "--agent", "bob")
 	if err != nil || !strings.Contains(out, "active   "+clock(localapi.Time(bob.LastActive))) {

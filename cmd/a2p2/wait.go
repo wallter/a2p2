@@ -197,9 +197,12 @@ func waitLine(text string) string {
 }
 
 func commitMark(cl rawClient, me, mark string) error {
+	return commitReport(cl, localapi.MarkCommitReq{Agent: me, Mark: mark})
+}
+
+func commitReport(cl rawClient, req localapi.MarkCommitReq) error {
 	ctx, cancel := context.WithTimeout(context.Background(), markCommitFor)
 	defer cancel()
-	req := localapi.MarkCommitReq{Agent: me, Mark: mark}
 	commit := func(ctx context.Context) error {
 		var resp localapi.MarkCommitResp
 		if _, err := cl.CallRaw(ctx, "inbox_mark_commit", req, &resp); err != nil {

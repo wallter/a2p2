@@ -469,10 +469,11 @@ It waits only if all of this holds, and otherwise ends at once, silently, with 0
   `bypassPermissions`), unless `config.json` has `"wake": "always"`.
   `"wake": "off"` turns the hook off. Both count from the next `Stop` on, without
   restarting the daemon.
-- The agent called an a2p2 tool or command in its own name since the daemon
-  started or in the last 3 days. `a2p2 mcp` registering the session does not count.
-- No other wait is open for the label. An `a2p2 wait` that opens later ends the
-  hook's wait.
+- The agent called an a2p2 tool or command in its own name in the last 3 days.
+  `a2p2 mcp` registering the session does not count.
+- No other wait is open for the label. Sessions with one label share one
+  mailbox and one waiting hook, so mail wakes only one of them. An `a2p2 wait`
+  that opens later ends the hook's wait.
 
 The process ends with the session, or within about 5 s after Claude Code
 crashed or was killed: `exec` makes Claude Code its direct parent, which it

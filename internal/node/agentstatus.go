@@ -10,7 +10,7 @@ type AgentBoard struct {
 	mu     sync.Mutex
 	listen map[string]map[waitScope]int
 	wakes  map[string]context.CancelCauseFunc // the one wake wait of a label
-	users  map[string]bool                    // labels that made a request in their own name
+	users  map[string]time.Time               // when a label last made a call in its own name
 
 	started time.Time // with the daemon: nothing is known of before
 	open    map[string]map[*listening]bool
@@ -18,7 +18,7 @@ type AgentBoard struct {
 }
 
 func NewAgentBoard() *AgentBoard {
-	return &AgentBoard{listen: make(map[string]map[waitScope]int), wakes: make(map[string]context.CancelCauseFunc), users: make(map[string]bool),
+	return &AgentBoard{listen: make(map[string]map[waitScope]int), wakes: make(map[string]context.CancelCauseFunc), users: make(map[string]time.Time),
 		started: time.Now(), open: make(map[string]map[*listening]bool), last: make(map[string]endedListener)}
 }
 
@@ -88,24 +88,19 @@ func (b *AgentBoard) claimWake(ctx context.Context, label string) (context.Conte
 	}, nil
 }
 
-func (b *AgentBoard) isUser(label string) bool {
+func (b *AgentBoard) usedAt(label string) time.Time {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.users[label]
 }
 
-// used notes a request in the label's own name, and says if it is the first.
-func (b *AgentBoard) used(label string) (first bool) {
+func (b *AgentBoard) used(label string, at time.Time) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.users[label] {
-		return false
-	}
 	if len(b.users) >= maxActiveMarks {
 		clear(b.users)
 	}
-	b.users[label] = true
-	return true
+	b.users[label] = at
 }
 
 func (s *Surface) Listening(label string) bool { return s.board.Listening(label) }

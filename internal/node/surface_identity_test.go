@@ -485,6 +485,12 @@ func TestIdentityReportsTheOldestUnreadMessageAndTheStoredLastActive(t *testing.
 	if got, want := oldestOf(who), base.Add(time.Minute).Format(timeFormat); got != want {
 		t.Fatalf("oldest unread %q, want %q", got, want)
 	}
+	if err := e.st.MarkActive(ctx, e.s.agentID("bob", e.s.m.ID), now, 0); err != nil {
+		t.Fatal(err)
+	}
+	if who, err = e.s.IdentityByLabel(ctx, "bob"); err != nil {
+		t.Fatal(err)
+	}
 	stored, found, err := e.st.AgentByID(ctx, e.s.agentID("bob", e.s.m.ID))
 	if err != nil || !found || stored.LastActive.IsZero() {
 		t.Fatalf("stored agent %+v %v %v", stored, found, err)
@@ -502,10 +508,10 @@ func TestIdentityReportsTheOldestUnreadMessageAndTheStoredLastActive(t *testing.
 	now = base.Add(30 * time.Minute)
 	carol := e.agent("carol")
 	c, found, err := e.st.AgentByID(ctx, e.s.agentID("carol", e.s.m.ID))
-	if err != nil || !found || c.LastActive.IsZero() {
+	if err != nil || !found || !c.LastActive.IsZero() {
 		t.Fatalf("carol stored %+v %v %v", c, found, err)
 	}
-	if cw, err := e.s.IdentityByLabel(ctx, "carol"); err != nil || cw.Agent != carol || cw.LastActive != c.LastActive.UTC().Format(timeFormat) {
+	if cw, err := e.s.IdentityByLabel(ctx, "carol"); err != nil || cw.Agent != carol || cw.LastActive != "" {
 		t.Fatalf("carol identity %+v %v", cw, err)
 	}
 

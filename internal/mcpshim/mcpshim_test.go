@@ -821,15 +821,23 @@ func TestPeersShowsEachLocalAgentsLastActive(t *testing.T) {
 	t.Parallel()
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
-	var p struct {
-		LocalAgents []struct {
-			Agent      string `json:"agent"`
-			LastActive string `json:"last_active"`
-		} `json:"local_agents"`
+	type localAgent struct {
+		Agent      string `json:"agent"`
+		LastActive string `json:"last_active"`
 	}
-	s := ok(t, a, "peers", nil)
-	if err := json.Unmarshal([]byte(s), &p); err != nil || len(p.LocalAgents) == 0 {
-		t.Fatal(err, s)
+	var p struct {
+		LocalAgents []localAgent `json:"local_agents"`
+	}
+	// The first call is stored in the background.
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+		s := ok(t, a, "peers", nil)
+		if err := json.Unmarshal([]byte(s), &p); err != nil || len(p.LocalAgents) == 0 {
+			t.Fatal(err, s)
+		}
+		p.LocalAgents = slices.DeleteFunc(p.LocalAgents, func(a localAgent) bool { return strings.HasPrefix(a.Agent, "human@") })
+		if p.LocalAgents[0].LastActive != "" || time.Now().After(end) {
+			break
+		}
 	}
 	for _, ag := range p.LocalAgents {
 		if _, err := time.Parse(time.RFC3339, ag.LastActive); err != nil {

@@ -425,29 +425,37 @@ type Agent struct {
 
 const ActiveEvery = time.Minute
 
+// touchAgent registers an agent. That is no activity: last_active_at is only
+// for calls the agent makes. Earlier versions set both times to one value at a
+// registration, which is cleared here.
 func touchAgent(tx *sql.Tx, a Agent, now time.Time, keepRoute bool) (Agent, error) {
 	seen := ms(now)
 	var active int64
 	err := tx.QueryRow(`INSERT INTO agents (id, label, harness, cwd, first_seen_at, last_seen_at, last_active_at)
-		VALUES (?,?,?,?,?,?,?)
+		VALUES (?,?,?,?,?,?,0)
 		ON CONFLICT (id) DO UPDATE SET
 			harness = CASE WHEN ? AND harness <> '' AND cwd <> '' THEN harness ELSE excluded.harness END,
 			cwd = CASE WHEN ? AND harness <> '' AND cwd <> '' THEN cwd ELSE excluded.cwd END,
 			last_seen_at = excluded.last_seen_at,
-			last_active_at = CASE WHEN last_active_at < excluded.last_active_at - ? THEN excluded.last_active_at ELSE last_active_at END
+			last_active_at = CASE WHEN last_active_at = last_seen_at THEN 0 ELSE last_active_at END
 		RETURNING harness, cwd, last_active_at`,
-		a.ID, a.Label, a.Harness, a.Cwd, seen, seen, seen, keepRoute, keepRoute, ActiveEvery.Milliseconds()).
+		a.ID, a.Label, a.Harness, a.Cwd, seen, seen, keepRoute, keepRoute).
 		Scan(&a.Harness, &a.Cwd, &active)
 	if err != nil {
 		return Agent{}, err
 	}
-	a.LastSeen, a.LastActive = fromMS(seen), fromMS(active)
+	a.LastSeen, a.LastActive = fromMS(seen), time.Time{}
+	if active > 0 {
+		a.LastActive = fromMS(active)
+	}
 	return a, nil
 }
 
+// MarkActive stores that the agent made a call. The time is never that of its
+// registration, see touchAgent.
 func (s *Store) MarkActive(ctx context.Context, id string, now time.Time, every time.Duration) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE agents SET last_active_at = ? WHERE id = ? AND last_active_at < ?`,
-		ms(now), id, ms(now.Add(-every)))
+	_, err := s.db.ExecContext(ctx, `UPDATE agents SET last_active_at = ? + (last_seen_at = ?) WHERE id = ? AND last_active_at < ?`,
+		ms(now), ms(now), id, ms(now.Add(-every)))
 	return err
 }
 

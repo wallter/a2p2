@@ -65,8 +65,8 @@ func TestACallNamingAnAgentRecordsLastActiveOncePerMinute(t *testing.T) {
 	a, _ := newPair(t)
 	id := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "w", Cwd: "/w/w"}).ID
 	r0 := lastActive(t, a, id)
-	if r0.IsZero() {
-		t.Fatal("registration left last active unset")
+	if !r0.IsZero() {
+		t.Fatalf("a registration counts as activity: %v", r0)
 	}
 
 	a.ahead(2 * time.Minute)
@@ -164,22 +164,39 @@ func TestActivityTrackingNeverWaitsForTheWriteLockOnAFreshRead(t *testing.T) {
 	}
 }
 
-func TestTwoRegistrationsInsideTheWindowLeaveLastActiveAndRegisterReturnsTheStoredValue(t *testing.T) {
+func TestRegistrationsAndTheWakeHooksCallsAreNoActivityOfTheAgent(t *testing.T) {
 	t.Parallel()
 	a, _ := newPair(t)
-	r1 := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "w", Cwd: "/w/w"})
-	a.ahead(10 * time.Second)
-	r2 := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "w", Cwd: "/w/w"})
-	if r1.LastActive.IsZero() || !r2.LastActive.Equal(r1.LastActive) {
-		t.Fatalf("registrations inside the window: %v then %v", r1.LastActive, r2.LastActive)
+	register := func(label string) store.Agent {
+		return call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: label, Cwd: "/w/" + label})
 	}
-	if v := lastActive(t, a, r1.ID); !v.Equal(r1.LastActive) {
-		t.Fatalf("status shows %v, register returned %v", v, r1.LastActive)
+	w, writer := register("w").ID, register("writer").ID
+	call[Unread](t, a.c, "unread", UnreadReq{Agent: w})
+	used := waitActive(t, a, w, time.Time{})
+	uses := func() bool { return call[Unread](t, a.c, "unread", UnreadReq{Harness: "test", Cwd: "/w/w"}).UsesA2P2 }
+	for range 3 {
+		a.ahead(node.IdleAfter / 4)
+		if got := register("w"); !got.LastActive.Equal(used) {
+			t.Fatalf("a registration returned %v, want %v", got.LastActive, used)
+		}
+		call[SendResp](t, a.c, "send", SendReq{Agent: writer, Text: "for w", To: []string{w}})
+		q := InboxReq{Agent: w, WaitMark: true, SignalOnly: true, Wake: true, WaitMS: 1000}
+		if m := call[MarkResp](t, a.c, "inbox_wake", q); m.Unread == 0 {
+			t.Fatal("no mail to report")
+		} else {
+			call[MarkCommitResp](t, a.c, "inbox_mark_commit", MarkCommitReq{Agent: w, Mark: m.Mark, Wake: true})
+		}
+		if !uses() {
+			t.Fatal("used less than IdleAfter ago")
+		}
 	}
-	a.ahead(2 * time.Minute)
-	r3 := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "w", Cwd: "/w/w"})
-	if !r3.LastActive.After(r2.LastActive) {
-		t.Fatalf("a registration after the window left %v", r3.LastActive)
+	time.Sleep(50 * time.Millisecond) // a mark is written in the background
+	if v := lastActive(t, a, w); !v.Equal(used) {
+		t.Fatalf("last active moved from %v to %v", used, v)
+	}
+	a.ahead(node.IdleAfter / 4)
+	if uses() {
+		t.Fatal("the hook's calls and registrations renewed it")
 	}
 }
 

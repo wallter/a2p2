@@ -15,18 +15,7 @@ func TestAnAgentThatUsedA2P2StaysAUserAcrossDaemonStarts(t *testing.T) {
 	defer st.Close()
 	restart := func() {
 		t.Helper()
-		// The write is quick but not part of the call.
-		for end := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
-			s.act.mu.Lock()
-			idle := !s.act.running
-			s.act.mu.Unlock()
-			if idle {
-				break
-			}
-			if time.Now().After(end) {
-				t.Fatal("the mark was never written")
-			}
-		}
+		// At once: closing writes what the last call queued.
 		s.Close()
 		n, err := OpenSurface(t.Context(), s.m, s.r, SurfaceOpts{Name: "box"})
 		if err != nil {
@@ -44,7 +33,7 @@ func TestAnAgentThatUsedA2P2StaysAUserAcrossDaemonStarts(t *testing.T) {
 	}
 	user := register("user")
 	register("bystander")
-	s.MarkActive(user) // in the same millisecond, well within the minute
+	s.MarkActive(user) // in the same millisecond
 	check := func(why string, want bool) {
 		t.Helper()
 		if got := s.UsesA2P2(t.Context(), "user"); got != want {
@@ -65,11 +54,15 @@ func TestAnAgentThatUsedA2P2StaysAUserAcrossDaemonStarts(t *testing.T) {
 		restart()
 		check("after new sessions registered", true)
 	}
-	restart()
-	pass(IdleAfter + time.Second)
-	check("long unused", false)
+	// Registrations do not renew it, in one daemon or across several.
+	pass(IdleAfter - 2*time.Hour)
 	register("user")
+	check("still in time", true)
+	pass(2 * time.Hour)
+	register("user")
+	check("long unused, with registrations since", false)
 	restart()
-	check("only registered since", false)
+	register("user")
+	check("also after a restart", false)
 	s.Close()
 }

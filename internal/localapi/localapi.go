@@ -91,6 +91,17 @@ func agentOf(req any) string {
 	return ""
 }
 
+// ofWakeHook reports whether the wake hook made the call, not the agent.
+func ofWakeHook(req any) bool {
+	switch r := req.(type) {
+	case InboxReq:
+		return r.Wake
+	case MarkCommitReq:
+		return r.Wake
+	}
+	return false
+}
+
 func handle[Req, Resp any](mux *route, name string, fn func(context.Context, Req) (Resp, error)) {
 	mux.HandleFunc("POST "+Prefix+name, func(w http.ResponseWriter, r *http.Request) {
 		var req Req
@@ -104,7 +115,7 @@ func handle[Req, Resp any](mux *route, name string, fn func(context.Context, Req
 			return
 		}
 		_ = rc.SetReadDeadline(time.Time{})
-		if who := agentOf(req); who != "" && mux.active != nil {
+		if who := agentOf(req); who != "" && mux.active != nil && !ofWakeHook(req) {
 			mux.active(who)
 		}
 		resp, err := fn(r.Context(), req)

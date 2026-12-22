@@ -62,7 +62,7 @@ func (c *cmd) waitToWake(ctx context.Context, cl rawClient, agent string) error 
 			if ctx.Err() != nil {
 				return ctx.Err() // not reported, so the next hook wakes
 			}
-			if err = commitMark(cl, agent, res.Mark); err == nil {
+			if err = commitReport(cl, localapi.MarkCommitReq{Agent: agent, Mark: res.Mark, Wake: true}); err == nil {
 				return nil
 			}
 		}

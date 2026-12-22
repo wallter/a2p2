@@ -34,14 +34,9 @@ func (s *Surface) Register(ctx context.Context, harness, label, cwd string) (sto
 	if IsPerson(label) {
 		def = store.LevelAll
 	}
-	uses := !IsPerson(label) && s.UsesA2P2(ctx, label)
 	a, _, err := s.m.register(ctx, store.Agent{ID: s.agentID(label, s.m.ID), Label: label, Harness: harness, Cwd: cwd}, def)
 	if err != nil {
 		return store.Agent{}, err
-	}
-	s.act.set(a.ID, a.LastSeen)
-	if uses && a.Cwd != "" { // without a directory no hook finds it
-		s.noteUse(a.ID)
 	}
 	return a, nil
 }
@@ -62,7 +57,6 @@ type activeMarks struct {
 	mu          sync.Mutex
 	at          map[string]time.Time
 	pending     map[string]time.Time
-	uses        map[string]bool // agents to store as users of a2p2 (agentused.go)
 	running     bool
 	closed      bool
 	ctx         context.Context
@@ -71,16 +65,10 @@ type activeMarks struct {
 	beforeWrite func()
 }
 
-const maxActiveMarks = 1024
-
-func (a *activeMarks) set(id string, t time.Time) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.at == nil || len(a.at) >= maxActiveMarks {
-		a.at = map[string]time.Time{}
-	}
-	a.at[id] = t
-}
+const (
+	maxActiveMarks = 1024
+	closeMarksFor  = time.Second
+)
 
 func (s *Surface) MarkActive(id string) {
 	label, err := s.label(id)
@@ -88,10 +76,8 @@ func (s *Surface) MarkActive(id string) {
 		return
 	}
 	id = s.agentID(label, s.m.ID)
-	if s.board.used(label) {
-		s.noteUse(id)
-	}
 	now := s.m.now()
+	s.board.used(label, now)
 	a := &s.act
 	a.mu.Lock()
 	if a.closed {
@@ -112,22 +98,15 @@ func (s *Surface) MarkActive(id string) {
 	} else if len(a.pending) < maxActiveMarks {
 		a.pending[id] = now
 	}
-	s.startDrain()
+	if !a.running {
+		if a.ctx == nil {
+			a.ctx, a.cancel = context.WithCancel(context.Background())
+		}
+		a.running = true
+		a.wg.Add(1)
+		go s.drainActive(a.ctx)
+	}
 	a.mu.Unlock()
-}
-
-// startDrain has the pending marks written, with act.mu held.
-func (s *Surface) startDrain() {
-	a := &s.act
-	if a.running {
-		return
-	}
-	if a.ctx == nil {
-		a.ctx, a.cancel = context.WithCancel(context.Background())
-	}
-	a.running = true
-	a.wg.Add(1)
-	go s.drainActive(a.ctx)
 }
 
 func (a *activeMarks) stale(id string, at time.Time) bool {
@@ -154,13 +133,13 @@ func (s *Surface) drainActive(base context.Context) {
 	defer a.wg.Done()
 	for {
 		a.mu.Lock()
-		if a.closed || len(a.pending) == 0 && len(a.uses) == 0 {
+		if len(a.pending) == 0 {
 			a.running = false
 			a.mu.Unlock()
 			return
 		}
-		batch, uses := a.pending, a.uses
-		a.pending, a.uses = nil, nil
+		batch := a.pending
+		a.pending = nil
 		hook := a.beforeWrite
 		a.mu.Unlock()
 		for id, at := range batch {
@@ -183,12 +162,10 @@ func (s *Surface) drainActive(base context.Context) {
 				a.advance(id, at)
 			}
 		}
-		for id := range uses {
-			s.storeUse(base, id)
-		}
 	}
 }
 
+// Close writes the marks still queued, for at most closeMarksFor.
 func (s *Surface) Close() {
 	if s == nil {
 		return
@@ -196,11 +173,11 @@ func (s *Surface) Close() {
 	a := &s.act
 	a.mu.Lock()
 	a.closed = true
-	a.pending = nil
 	cancel := a.cancel
 	a.mu.Unlock()
 	if cancel != nil {
-		cancel()
+		defer cancel()
+		defer time.AfterFunc(closeMarksFor, cancel).Stop()
 	}
 	a.wg.Wait()
 }

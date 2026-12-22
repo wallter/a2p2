@@ -35,7 +35,7 @@ The step from 26 to 27 added the partial covering index `records_missing` (`reco
 | `observed` | `room`, `peer`, `author`, `digest`, `detail` json, `at`; the row with an empty `author` holds the peer's last log heads and extra | (`room`,`peer`,`author`) |
 | `forks` | `room`, `author`, `epoch`, `seq`, `id`, `hdr`, `sig` (at most 3 refused records per position, as evidence) | (`room`,`id`) |
 | `peer_addrs` | `node`, `addr`, `source` (`self`, `peer`), `seen_at`, `failed_at`, `fails`, `good`; only for members of a room this machine is in | (`node`,`addr`) |
-| `agents` | `id`, `label`, `harness`, `cwd`, `first_seen_at`, `last_seen_at`, `last_active_at` (D77: milliseconds, 0 until a registration or a call that names the agent) | `id` |
+| `agents` | `id`, `label`, `harness`, `cwd`, `first_seen_at`, `last_seen_at`, `last_active_at` (D77: milliseconds, 0 until the agent makes a call; a registration is none) | `id` |
 | `registrations` | `agent`: the agents registered here | `agent` |
 | `cursors` | `agent`, `room`, `author`, `epoch`, `start`, `pos`, `early` (nullable, NULL is `start`: where the agent's time began for messages addressed to it, D73) | (`agent`,`room`,`author`,`epoch`) |
 | `reads` | `agent`, `room`, `key`, `version`, `msg` (indexed): what an agent has read | (`agent`,`room`,`key`) |
