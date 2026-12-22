@@ -4141,7 +4141,8 @@ it has seen none, and since when it runs.
 
 - **Who uses a2p2.** D195 kept this in memory, so a restart silenced every hook.
   An agent now counts as a user for three days after a call of its own. The stored
-  activity time shows it; there is no new column.
+  activity time shows it, which registrations and the hook's calls no longer set;
+  the lists use it too. There is no new column.
 - **A daemon that is being replaced.** A hook that begins meanwhile waits up to 10
   seconds for it and never starts one.
 - **Doctor** says for each installed harness whether mail wakes an idle agent. "No"

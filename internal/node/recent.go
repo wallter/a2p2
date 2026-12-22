@@ -10,8 +10,9 @@ import (
 
 const MaxPeerAgents = 25
 
+// agentLatest is the agent's own last call, or its registration if it made none.
 func agentLatest(a store.Agent) time.Time {
-	if a.LastActive.After(a.LastSeen) {
+	if !a.LastActive.IsZero() {
 		return a.LastActive
 	}
 	return a.LastSeen

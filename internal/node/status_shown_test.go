@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/wallter/a2p2/internal/store"
 )
 
 // listed is what a short status lists, sorted, and how many it leaves out.
@@ -64,5 +66,18 @@ func TestAShortStatusListsTheActiveAgentsAndThePerson(t *testing.T) {
 	in, err := e.s.Inbox(context.Background(), gone, "", InboxOpts{})
 	if err != nil || len(in.Entries) != 1 {
 		t.Fatalf("inbox: %v %+v", err, in.Entries)
+	}
+}
+
+func TestARegistrationDoesNotKeepAnAgentThatMakesNoCallsListed(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 4, 9, 9, 0, 0, 0, time.UTC)
+	old := now.Add(-IdleAfter - time.Hour)
+	shown, _, omitted := ShortList([]store.Agent{
+		{ID: "a", Label: "registers", LastSeen: now, LastActive: old},
+		{ID: "b", Label: "new", LastSeen: now},
+	}, nil, now)
+	if len(shown) != 1 || shown[0].Label != "new" || omitted != 1 {
+		t.Fatalf("listed %+v, %d left out", shown, omitted)
 	}
 }

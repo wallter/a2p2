@@ -66,7 +66,8 @@ function avatar(id, kind) {
   return face;
 }
 
-const recent = a => Math.max(+new Date(a.last_active || 0), +new Date(a.last_seen || 0));
+const used = a => +new Date(a.last_active || 0);
+const recent = a => used(a) > 0 ? used(a) : +new Date(a.last_seen || 0);
 // The daemon's rule (node.AgentActive), with its window from /api/state.
 function isActive(a) {
   const last = recent(a);
