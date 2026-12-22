@@ -89,9 +89,6 @@ func OpenTest(path string) (*Store, error) {
 }
 
 func openWith(path, syncMode string) (*Store, error) {
-	if err := checkMisplaced(path); err != nil {
-		return nil, err
-	}
 	if err := checkSchemaRange(path); err != nil {
 		return nil, err
 	}
@@ -145,92 +142,6 @@ func fileURI(path string) string {
 		}
 	}
 	return b.String()
-}
-
-func misplacedPath(path string) (string, bool) {
-	p := filepath.ToSlash(path)
-	if i := strings.IndexAny(p, "?#"); i >= 0 {
-		p = p[:i]
-	}
-	var b strings.Builder
-	for i := 0; i < len(p); i++ {
-		if p[i] == '%' && i+2 < len(p) && isHex(p[i+1]) && isHex(p[i+2]) {
-			c := unhex(p[i+1])<<4 | unhex(p[i+2])
-			if c == 0 {
-				break
-			}
-			b.WriteByte(c)
-			i += 2
-			continue
-		}
-		b.WriteByte(p[i])
-	}
-	old := filepath.FromSlash(b.String())
-	return old, old != path
-}
-
-func isHex(c byte) bool {
-	return '0' <= c && c <= '9' || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F'
-}
-
-func unhex(c byte) byte {
-	switch {
-	case c <= '9':
-		return c - '0'
-	case c <= 'F':
-		return c - 'A' + 10
-	}
-	return c - 'a' + 10
-}
-
-func checkMisplaced(path string) error {
-	old, ok := misplacedPath(path)
-	if !ok {
-		return nil
-	}
-	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	version, ok := isA2P2Database(old)
-	if !ok {
-		return nil
-	}
-	return fmt.Errorf("%q is an a2p2 database (schema version %d), at the path a2p2 0.2.3 and earlier opened "+
-		"for %q: they cut a path at its '?' or '#' and decoded its '%%'. If it is this home's, stop a2p2 and "+
-		"move it, with its %q and %q files if they exist, to %q (and %q, %q), which must not exist yet; then start "+
-		"again. If it is not, move it away from %q",
-		old, version, path, old+"-wal", old+"-shm", path, path+"-wal", path+"-shm", old)
-}
-
-func isA2P2Database(path string) (int, bool) {
-	fi, err := os.Stat(path)
-	if err != nil || !fi.Mode().IsRegular() {
-		return 0, false
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return 0, false
-	}
-	head := make([]byte, 16)
-	_, err = io.ReadFull(f, head)
-	f.Close()
-	if err != nil || string(head) != "SQLite format 3\x00" {
-		return 0, false
-	}
-	db, err := sql.Open("sqlite", fileURI(path)+"?mode=ro")
-	if err != nil {
-		return 0, false
-	}
-	defer db.Close()
-	db.SetMaxOpenConns(1)
-	var v, n int
-	if err := db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil || v < 1 {
-		return 0, false
-	}
-	if err := db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name IN ('meta', 'rooms', 'agents')`).Scan(&n); err != nil || n != 3 {
-		return 0, false
-	}
-	return v, true
 }
 
 func (s *Store) Close() error {

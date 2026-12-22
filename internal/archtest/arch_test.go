@@ -1192,10 +1192,9 @@ func hasFlagIdent(expr ast.Expr, names ...string) bool {
 func checkStoreNoUnsafeOpen(files []parsedFile, checkAllowlist bool) []string {
 	var errs []string
 	allow := map[string]string{
-		"internal/store/files_unix.go:syncDir":   "fsyncs a verified directory path",
-		"internal/store/store.go:isA2P2Database": "reads the 16-byte SQLite header of a candidate database path",
-		"internal/store/store.go:readSchema":     "reads the 100-byte SQLite header after Lstat regular-file check on the database path",
-		"internal/store/files.go:fileSHA384":     "hashes an existing agent copy path opened with oNoFollow|oNonBlock and regular-file check",
+		"internal/store/files_unix.go:syncDir": "fsyncs a verified directory path",
+		"internal/store/store.go:readSchema":   "reads the 100-byte SQLite header after Lstat regular-file check on the database path",
+		"internal/store/files.go:fileSHA384":   "hashes an existing agent copy path opened with oNoFollow|oNonBlock and regular-file check",
 	}
 	usedAllow := map[string]bool{}
 	for _, pf := range files {

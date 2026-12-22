@@ -19,6 +19,5 @@ func FuzzFileURI(f *testing.F) {
 		if strings.ContainsAny(u, "?#\x00") {
 			t.Fatalf("fileURI(%q) = %q contains unescaped URI delimiter", path, u)
 		}
-		_, _ = misplacedPath(path)
 	})
 }

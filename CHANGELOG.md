@@ -14,6 +14,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   `wait`. Use `a2p2 level --as NAME [--room R | --all-rooms] [LEVEL]`; without
   `--room`, `inbox` and `wait` read every room. An old flag exits 2 and names
   what to run. The MCP `inbox` still takes `level` (D190).
+- The refusal to start beside a database that a2p2 0.2.3 or earlier put
+  next to a home whose path holds `#`, `?` or `%`. Those databases are
+  older than schema 24, which a2p2 refuses anyway.
 - The Docker network benchmark and `make bench-net` (D190).
 
 ## [0.12.0] - 2026-12-21
