@@ -174,6 +174,7 @@ archive.
 | D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
+| D191 | Harness hooks are installed only from a file named `a2p2`, install removes the old `Stop` hook, and JSON settings keep the layout of what does not change | 2026-12-22 | current | [here](#d191) |
 | D190 | Remove second ways to do one thing: level flags on `inbox`, `--all-rooms` on `inbox`/`wait`, `wait --notify`, the Docker network benchmark (supersedes D175 in part) | 2026-12-21 | current | [here](#d190) |
 | D189 | A settled wait whose mail was read meanwhile keeps waiting (supersedes D172 in part) | 2026-12-21 | current | [here](#d189) |
 | D188 | Heavy targets take turns on `~/.heavy.lock` through `scripts/heavy.py` (builds on D39) | 2026-12-21 | current | [here](#d188) |
@@ -3958,3 +3959,23 @@ Kept from D175: a level is set only with `--room` or `--all-rooms` on
 
 Revisit the benchmark if a question about throughput between machines comes
 up that `make bench-local` cannot answer.
+
+<a id="d191"></a>
+## D191. Hooks are ours by file name and arguments, and an edit keeps everyone else's bytes (builds on D112) (2026-12-22)
+
+`a2p2 install` run from a binary under another name wrote hooks that `doctor`
+and `uninstall` could not recognise. Recognising a hook by its arguments alone
+could take a person's own wrapper for ours, so `install claude`, `codex` and
+`agy` refuse a program whose file isn't named `a2p2` and say to copy it. Hooks
+written under another name before this have to be removed by hand.
+
+D112 stopped writing the `Stop` hook, but only `uninstall` removed one that was
+there. `install` does it now too, for the exact form a2p2 wrote.
+
+Editing a hook file, `opencode.json` or the entry that `uninstall` puts back
+sorted the keys and indented the whole document again. These are other
+people's files, so an edit now rewrites only what it changes
+(`internal/harness/jsonedit.go`). It compares the result with the wanted value
+and falls back to the plain encoding if they differ.
+
+Revisit if a harness gives plugins a place of their own for hooks.

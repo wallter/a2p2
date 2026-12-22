@@ -8,6 +8,21 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Changed
+
+- A refused argument of an MCP tool gives one line that names the unknown,
+  missing or wrong argument, the likely right one and the valid ones. It no
+  longer repeats values.
+- `a2p2 install claude`, `codex` and `agy` refuse a program whose file is not
+  named `a2p2`; `doctor` and `uninstall` could not recognise its hooks (D191).
+
+### Fixed
+
+- `a2p2 install` removes the end-of-turn hook that versions before 0.8.0 could
+  add.
+- Changing a harness's JSON settings no longer sorts or re-indents the rest of
+  the file.
+
 ## [0.13.0] - 2026-12-22
 
 Fewer ways to do the same thing on the command line, and one `ack` for several
