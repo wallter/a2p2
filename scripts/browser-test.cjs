@@ -43,6 +43,11 @@ async function openConsole(page, cli) {
   await page.goto(address).catch(() => { throw new Error("Could not open the test console"); });
 }
 
+// The button that opens a room. The sidebar also has a "Hide <room>" button
+// for each one, so match the room button by its exact name.
+const roomButton = (page, name) => page.locator("#rooms button.room-choice")
+  .filter({ has: page.locator(".l > bdi").getByText(name, { exact: true }) });
+
 // Reserve a loopback address until the test is ready to start its listener.
 async function loopbackAddress() {
   const server = require("node:net").createServer();
@@ -125,7 +130,7 @@ async function pairing(browser, width, height, role, history) {
     joiner.cli("send", "--as", "reviewer", "--room", "design-review", "Joined from the second machine.");
     const nav = page.getByRole("button", { name: "Rooms and agents" });
     if (await nav.isVisible()) await nav.click();
-    await page.getByRole("navigation").getByRole("button", { name: /design-review/ }).click();
+    await roomButton(page, "design-review").click();
     await page.getByRole("region", { name: "Room history" }).getByText("Joined from the second machine.").waitFor();
     assert.deepEqual(errors, []);
     console.log("browser-test: approved " + role + " at " + width + "x" + height + ", history=" + history);
@@ -266,7 +271,7 @@ async function updates(browser, width, height, axis) {
     host.cli("send", "--as", "reviewer", "--room", "other", "Other update");
     const nav = page.getByRole("button", { name: "Rooms and agents" });
     if (await nav.isVisible()) await nav.click();
-    const otherBtn = page.locator("#rooms .room-choice").filter({ hasText: "other" });
+    const otherBtn = roomButton(page, "other");
     await otherBtn.waitFor();
     const closeNav = page.locator("#close-nav");
     if (await closeNav.isVisible()) await closeNav.click();
@@ -349,9 +354,8 @@ async function exercise(browser, width, height) {
     const remote = send("--room", "quiet", "Quiet room update");
     const waitingInQuiet = () => json("inbox", "--person", "--room", "quiet", "--peek").entries.some(m => m.id === remote.id);
     const nav = page.getByRole("button", { name: "Rooms and agents" });
-    const rooms = page.getByRole("navigation");
     if (await nav.isVisible()) await nav.click();
-    const quiet = rooms.locator("#rooms .room-choice").filter({ hasText: "quiet" });
+    const quiet = roomButton(page, "quiet");
     await quiet.waitFor();
     assert.equal(await quiet.locator(".badge").count(), 0);
     assert.ok(waitingInQuiet());
@@ -360,7 +364,7 @@ async function exercise(browser, width, height) {
     for (let i = 0; i < 40 && waitingInQuiet(); i++) await delay(150);
     assert.equal(waitingInQuiet(), false);
     if (await nav.isVisible()) await nav.click();
-    await rooms.locator("#rooms .room-choice").filter({ hasText: "local" }).click();
+    await roomButton(page, "local").click();
     await stream.getByText("Start the second pass.", { exact: true }).waitFor();
 
     // Ask after the first render so the page must pick it up by polling.
@@ -385,10 +389,10 @@ async function exercise(browser, width, height) {
     // to the same thread, even if Enter was pressed before the first POST finished.
     async function selectRoom(name, marker) {
       if (await nav.isVisible()) await nav.click();
-      await rooms.getByRole("button", { name }).click();
+      await roomButton(page, name).click();
       await stream.getByText(marker, { exact: true }).waitFor();
     }
-    await selectRoom(/quiet/i, "Quiet room update");
+    await selectRoom("quiet", "Quiet room update");
     await stream.locator(".msg").filter({ hasText: "Quiet room update" }).getByRole("button", { name: "Reply" }).click();
     await message.fill("First quiet reply");
     const post = await holdNext(page, "**/api/send");
@@ -397,12 +401,12 @@ async function exercise(browser, width, height) {
     try {
       await message.fill("Quiet follow-up");
       await message.press("Enter");
-      await selectRoom(/local/i, "Start the second pass.");
+      await selectRoom("local", "Start the second pass.");
       assert.equal(await message.inputValue(), draft);
       await message.fill("Local update during reply");
       await message.press("Enter");
       await stream.getByText("Local update during reply", { exact: true }).waitFor();
-      await selectRoom(/quiet/i, "Quiet room update");
+      await selectRoom("quiet", "Quiet room update");
       const submit = page.locator("#compose button[type=submit]");
       assert.equal(await submit.getAttribute("aria-busy"), "true");
       assert.ok(await submit.isDisabled());
@@ -426,11 +430,11 @@ async function exercise(browser, width, height) {
     await lost.pending;
     try {
       await message.fill("");
-      await selectRoom(/local/i, "Local update during reply");
+      await selectRoom("local", "Local update during reply");
     } finally { lost.release(); }
     await message.fill(draft);
     if (await nav.isVisible()) await nav.click();
-    const uncertain = rooms.getByRole("button", { name: /quiet.*Check send/i });
+    const uncertain = roomButton(page, "quiet").filter({ hasText: "Check send" });
     await uncertain.waitFor();
     assert.equal(await page.locator("#failed-send").textContent(), "");
     await uncertain.click();
@@ -444,7 +448,7 @@ async function exercise(browser, width, height) {
     await failure.getByRole("button", { name: "Dismiss" }).click();
     assert.ok(await message.evaluate(el => el === document.activeElement));
     assert.equal(json("inbox", "--as", "reviewer", "--room", "quiet", "--peek").entries.filter(m => m.text === "Did this arrive?").length, 1);
-    await selectRoom(/local/i, "Local update during reply");
+    await selectRoom("local", "Local update during reply");
     assert.equal(await message.inputValue(), draft);
 
     // Chrome can receive HTTP 200 and lose the rest of the JSON body.
