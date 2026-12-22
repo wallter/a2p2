@@ -34,6 +34,11 @@ after the upgrade says how many older room posts expired. The database schema
   (D202). The long form still works.
 - `peers` says "recent agents" instead of "active agents".
 
+### Fixed
+
+- A message edited or withdrawn between being shown and being confirmed no longer
+  comes twice or vanishes: it counts as read, and the change follows as a notice.
+
 ## [0.17.0] - 2026-12-22
 
 A command in an agent's shell now acts as the agent of the project, not of the
