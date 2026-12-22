@@ -65,7 +65,7 @@ func waitCmd(c *cmd, args []string) error {
 	}
 	room, names := rooms.scope()
 	q := localapi.InboxReq{Room: room, Rooms: names, From: from, First: first, NotFirst: notFirst, WaitMark: true, SignalOnly: adapter != "",
-		Listen: &localapi.ListenReq{Kind: node.ListenWait, Since: time.Now()}}
+		Listen: &localapi.ListenReq{Kind: node.ListenWait, Since: time.Now(), Until: time.Now().Add(waitFor)}}
 	if *watch {
 		q.Listen.Kind = node.ListenWatch
 	}

@@ -40,6 +40,7 @@ const listenGap = 10 * time.Second
 type ListenOpts struct {
 	Kind  string
 	Since time.Time // when the listener began, not this call
+	Until time.Time // when its own time is up, if known
 	Again bool      // it asks again after a call that found nothing
 }
 
@@ -95,6 +96,7 @@ func (l Listener) Text() string {
 type listening struct {
 	kind         string
 	since, begun time.Time // of the listener, and of its current call
+	until        time.Time
 }
 
 type endedListener struct {
@@ -105,14 +107,19 @@ type endedListener struct {
 }
 
 // openAt reports whether the listener is only between two calls.
-func (e endedListener) openAt(now time.Time) bool { return e.again && now.Sub(e.at) < listenGap }
+func (e endedListener) openAt(now time.Time) bool {
+	return e.again && now.Sub(e.at) < listenGap && !e.ranOut(now)
+}
+
+// ranOut reports whether the listener's own time was up at t.
+func (l listening) ranOut(t time.Time) bool { return !l.until.IsZero() && !t.Before(l.until) }
 
 func (b *AgentBoard) beginListener(label string, o ListenOpts) (end func(why string)) {
 	now := time.Now()
 	if o.Since.IsZero() || o.Since.After(now) {
 		o.Since = now
 	}
-	l := &listening{o.Kind, o.Since, now}
+	l := &listening{o.Kind, o.Since, now, o.Until}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.open[label] == nil {
@@ -168,7 +175,7 @@ func (b *AgentBoard) listener(label string) Listener {
 	case last.openAt(now):
 		return Listener{State: ListenerOpen, Kind: last.kind, Since: stamp(last.since)}
 	}
-	if last.again && last.why == EndedTimeUp {
+	if last.again && last.why == EndedTimeUp && !last.ranOut(last.at.Add(listenGap)) {
 		last.why = EndedClosed // it was to ask again and did not
 	}
 	return Listener{State: ListenerEnded, Kind: last.kind, Since: stamp(last.since), Ended: stamp(last.at), Why: last.why}
@@ -209,7 +216,8 @@ func (s *Surface) listen(ctx context.Context, label string, o InboxOpts) func(In
 	default:
 		l.Kind = ListenInbox
 	}
-	// A caller whose own time is up may hang up just before the answer.
+	// A caller whose own time is up may hang up just before the answer. One
+	// that did not say when that is gets some leeway.
 	nearly := time.Now().Add(o.Wait - min(time.Second, o.Wait/10))
 	end := s.board.beginListener(label, l)
 	return func(v InboxView, err error) {
@@ -220,7 +228,7 @@ func (s *Surface) listen(ctx context.Context, label string, o InboxOpts) func(In
 			end(EndedReplaced)
 		case err == nil && mail:
 			end(EndedMail)
-		case err == nil, ctx.Err() != nil && time.Now().After(nearly):
+		case err == nil, ctx.Err() != nil && (time.Now().After(nearly) || !l.Until.IsZero() && !time.Now().Before(l.Until)):
 			end(EndedTimeUp)
 		default:
 			end(EndedClosed)

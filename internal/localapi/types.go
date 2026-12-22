@@ -184,6 +184,7 @@ type (
 		Kind  string    `json:"kind"` // node.ListenWait and the others
 		Since time.Time `json:"since"`
 		Again bool      `json:"again,omitempty"`
+		Until time.Time `json:"until,omitzero"` // when its own time is up
 	}
 	Entry struct {
 		Key       string `json:"key"`

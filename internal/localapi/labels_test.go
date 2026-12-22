@@ -114,6 +114,8 @@ func TestActivityTrackingNeverWaitsForTheWriteLockOnAFreshRead(t *testing.T) {
 	t.Parallel()
 	a, _ := newPair(t)
 	id := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "w", Cwd: "/w/w"}).ID
+	call[Unread](t, a.c, "unread", UnreadReq{Agent: id})
+	waitActive(t, a, id, time.Time{})
 	db, err := sql.Open("sqlite", store.FileURI(a.db)+"?_pragma=busy_timeout(5000)")
 	if err != nil {
 		t.Fatal(err)

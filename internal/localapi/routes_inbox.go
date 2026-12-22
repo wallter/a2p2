@@ -222,7 +222,7 @@ func (l *ListenReq) opts() node.ListenOpts {
 	if l == nil {
 		return node.ListenOpts{}
 	}
-	return node.ListenOpts{Kind: l.Kind, Since: l.Since, Again: l.Again}
+	return node.ListenOpts{Kind: l.Kind, Since: l.Since, Until: l.Until, Again: l.Again}
 }
 
 // sentSize is the size of the response itself, plus what a text rendering adds

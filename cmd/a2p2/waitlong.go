@@ -58,6 +58,9 @@ func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait 
 	if q.Listen != nil {
 		listen = *q.Listen
 	}
+	if listen.Until.IsZero() {
+		listen.Until = end
+	}
 	q.Listen = nil
 	var raw []byte
 	var res localapi.InboxResp

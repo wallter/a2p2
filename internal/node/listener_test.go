@@ -127,3 +127,30 @@ func TestAListenerThatWasReplacedIsNamedSoUntilTheOtherEnds(t *testing.T) {
 		t.Fatalf("%d kept, %d open", len(b.last), len(b.open))
 	}
 }
+
+func TestAListenerWhoseOwnTimeIsUpIsNotTakenForOneThatAsksAgainOrHungUp(t *testing.T) {
+	t.Parallel()
+	b := NewAgentBoard()
+	now := time.Now()
+	b.beginListener("done", ListenOpts{Kind: ListenWait, Until: now.Add(-time.Second), Again: true})(EndedTimeUp)
+	b.beginListener("between", ListenOpts{Kind: ListenWait, Until: now.Add(time.Hour), Again: true})(EndedTimeUp)
+	if l := b.listener("done"); l.State != ListenerEnded || l.Why != EndedTimeUp {
+		t.Errorf("%+v", l)
+	}
+	if l := b.listener("between"); l.State != ListenerOpen {
+		t.Errorf("%+v", l)
+	}
+	ageLast(b, "between", listenGap)
+	if l := b.listener("between"); l.State != ListenerEnded || l.Why != EndedClosed {
+		t.Errorf("%+v", l)
+	}
+	e := newSurf(t)
+	for why, until := range map[string]time.Time{EndedTimeUp: now, EndedClosed: now.Add(time.Hour)} {
+		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+		_, err := e.s.Inbox(ctx, e.agent("reader"), "", InboxOpts{Wait: time.Minute, Listen: ListenOpts{Until: until}})
+		cancel()
+		if l := e.s.Listener("reader"); err == nil || l.Why != why {
+			t.Errorf("a caller hung up: %+v, want %s (%v)", l, why, err)
+		}
+	}
+}
