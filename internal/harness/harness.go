@@ -283,7 +283,11 @@ func (h *hookFile) encode() ([]byte, error) {
 			h.doc["hooks"], _ = json.Marshal(h.evs)
 		}
 	}
-	return core.MarshalJSONIndentNoEscape(h.doc)
+	b, err := core.MarshalJSONIndentNoEscape(h.doc)
+	if err != nil {
+		return nil, err
+	}
+	return keepLayout(h.orig, b), nil
 }
 
 const (

@@ -333,6 +333,11 @@ give a message authority.
 
 `a2p2 install` configures only the turn-start hook (`UserPromptSubmit` or `PreInvocation`). The `Stop` rows below remain solely for backward compatibility with pre-v0.8.0 configurations (`a2p2 uninstall` still removes legacy `Stop` entries per D112).
 
+An edit of a JSON
+settings file (the hook files, `opencode.json`, and the entry uninstall
+puts back) keeps the bytes of everything it does not change: order,
+spacing and escapes.
+
 | Harness and event | Output |
 |---|---|
 | Claude Code or Codex, turn start | `{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"<notice>"}}` |

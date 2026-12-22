@@ -84,10 +84,10 @@ func opencodeAdd(b []byte, o Options) ([]byte, error) {
 	if cur, ok := m["a2p2"]; ok && same(cur, want) {
 		return b, nil
 	}
-	return opencodeWith(d, m, want)
+	return opencodeWith(b, d, m, want)
 }
 
-func opencodeWith(d, m map[string]json.RawMessage, entry json.RawMessage) ([]byte, error) {
+func opencodeWith(orig []byte, d, m map[string]json.RawMessage, entry json.RawMessage) ([]byte, error) {
 	if entry != nil {
 		m["a2p2"] = entry
 	} else {
@@ -98,7 +98,7 @@ func opencodeWith(d, m map[string]json.RawMessage, entry json.RawMessage) ([]byt
 	} else {
 		d["mcp"], _ = json.Marshal(m)
 	}
-	out := encodeJSON(d)
+	out := keepLayout(orig, encodeJSON(d))
 	d2, err := jsonDoc(out, "the computed opencode.json")
 	if err == nil {
 		var m2 map[string]json.RawMessage
@@ -148,7 +148,7 @@ func opencodePut(b []byte, prior string) ([]byte, error) {
 	if !json.Valid([]byte(prior)) {
 		return nil, errors.New("the recorded a2p2 entry is not JSON; put it back yourself: " + prior)
 	}
-	return opencodeWith(d, m, json.RawMessage(prior))
+	return opencodeWith(b, d, m, json.RawMessage(prior))
 }
 
 func opencodeDel(b []byte) ([]byte, bool, error) {
@@ -163,7 +163,7 @@ func opencodeDel(b []byte) ([]byte, bool, error) {
 	if _, ok := m["a2p2"]; !ok {
 		return b, false, nil
 	}
-	out, err := opencodeWith(d, m, nil)
+	out, err := opencodeWith(b, d, m, nil)
 	return out, true, err
 }
 
