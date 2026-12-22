@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"strings"
 	"sync"
@@ -17,9 +16,11 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-func Run(ctx context.Context, c *localapi.Client, ready localapi.BriefStatus, harness, label, cwd, lead, version string, hookWakes func() bool) error {
+// Run serves the tools on stdio. ensureDaemon is called before each tool call
+// and starts the daemon if it is stopped; it writes nothing to stdout.
+func Run(ctx context.Context, c *localapi.Client, ready localapi.BriefStatus, harness, label, cwd, lead, version string, hookWakes func() bool, ensureDaemon func(context.Context) error) error {
 	sh := newShim(c, harness, label, cwd)
-	sh.hookWakes = hookWakes
+	sh.hookWakes, sh.ensureDaemon = hookWakes, ensureDaemon
 	s, err := sh.start(ctx, ready, lead, version)
 	if err != nil {
 		return err
@@ -60,6 +61,10 @@ type shim struct {
 	// hookWakes, if set: does the harness's own hook wake this session on
 	// mail (D195)? Asked each time, since the person can turn it off.
 	hookWakes func() bool
+
+	// ensureDaemon, if set, starts a daemon that is stopped. Only the start of
+	// a tool call uses it, so that a wait a2p2 stop has cut short does not.
+	ensureDaemon func(context.Context) error
 
 	maxWait int
 	mu      sync.Mutex
@@ -135,7 +140,7 @@ func (sh *shim) server(version string) *mcp.Server {
 	add(s, "reply", fmt.Sprintf(descReply, core.MaxTo), adds, sh.reply)
 	add(s, "ack", descAck, addsOnce, sh.ack)
 	add(s, "ask_human", descAskHuman, adds, sh.askHuman)
-	s.AddReceivingMiddleware(shimMiddleware)
+	s.AddReceivingMiddleware(shimMiddleware, sh.startsDaemon)
 	return s
 }
 
@@ -193,11 +198,7 @@ func add[In any](s *mcp.Server, name, desc string, ann *mcp.ToolAnnotations, h f
 			text, err = h(ctx, in)
 		}
 		if err != nil {
-			r := refusalOf(err)
-
-			slog.Warn("tool failed", "tool", name, "code", r.Code)
-			text, _ = jsonOut(r)
-			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: text}}}, nil, nil
+			return refused(name, err), nil, nil
 		}
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, nil, nil
 	})

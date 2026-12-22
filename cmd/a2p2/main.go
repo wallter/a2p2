@@ -385,7 +385,7 @@ func run(ctx context.Context, name string, args []string) (err error) {
 			cfg, err := daemon.LoadConfig(c.home)
 			return err == nil && *h == "claude" && harness.Wakes(cfg.Wake, "") && harness.WakeInstalled(harness.Options{})
 		}
-		return mcpshim.Run(ctx, cl, ready, *h, *label, cwd, *lead, version, wakes)
+		return mcpshim.Run(ctx, cl, ready, *h, *label, cwd, *lead, version, wakes, newDaemonStarter(ctx, cl, c.home).ensure)
 
 	case "hook":
 		h := c.fs.String("harness", "", "harness running this hook")

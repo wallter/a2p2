@@ -677,6 +677,16 @@ failure alone does not extend the five-second grace period. If the
 service stops answering, a client may fall back to launching a child.
 The service and fallback child share the same 30-second limit or shorter caller deadline.
 
+**A tool call starts the daemon too.** `a2p2 mcp` looks for the daemon at the
+start of every tool call (one `/version` request) and starts one that is
+stopped. A wait inside a tool call that `a2p2 stop` cuts short does not. For the
+start it runs `a2p2 status --fingerprint` with the command it was itself started
+by, looked up again at that moment, for at most 20 seconds and with the output
+kept off its stdout. So the start is the CLI's own, with its rules for a service
+and for one daemon per home, and a server that outlived an upgrade starts the
+installed version, not its own. If that command is older than the daemon the
+server last saw, the call is refused with both versions and nothing starts.
+
 **Networking and stopping.** A person's networking decision (`a2p2 net`)
 is recorded as a decided request, and the daemon applies it at once,
 without a restart; `status` shows "being applied" until it has. If `on`
