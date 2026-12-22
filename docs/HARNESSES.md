@@ -164,8 +164,8 @@ What these runs established, and still holds:
 - That `agy --mode plan --sandbox` holds a headless run to reading files
   under the repository in every case (see Findings: each
   refusal was seen once).
-- The [Antigravity hook](#the-antigravity-hook) in a live session: that
-  `agy` loads it, runs it and shows the notice to the model.
+- The [Antigravity hook](#the-antigravity-hook) from the user-wide
+  `hooks.json`, and on macOS.
 - Waking an idle session in Antigravity on macOS (Claude Code Monitor was verified on Linux and macOS).
 - Which environment variables each harness passes to a stdio MCP server.
 - Whether Codex hooks fire under `codex exec` without interactive trust.
@@ -349,7 +349,7 @@ spacing and escapes.
 |---|---|
 | Claude Code or Codex, turn start | `{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"<notice>"}}` |
 | Claude Code or Codex, `Stop` (legacy-only) | `{"decision":"block","reason":"<notice>"}`, skipped when `stop_hook_active` is true |
-| Antigravity CLI, turn start | `{"injectSteps":[{"systemMessage":{"systemMessage":"<notice>"}}]}`, only when `invocationNum` is 0 or absent (documented shape, not run live) |
+| Antigravity CLI, turn start | `{"injectSteps":[{"systemMessage":{"systemMessage":"<notice>"}}]}`, only when `invocationNum` is 0 or absent; otherwise `{}` |
 | Antigravity CLI, `Stop` (legacy-only) | `{"decision":"continue","reason":"<notice>"}`, skipped when `continuationActive` is true |
 
 The mailbox is found from the working directory: `CLAUDE_PROJECT_DIR` or
@@ -365,8 +365,14 @@ recently, so set `A2P2_NAME` in the harness's environment, not only
 
 ## The Antigravity hook
 
-This hook has never been seen to work in a live session. What is known, by
-source:
+**Run live** (Linux, 1.6.1, model `gemini-4-neon-low`, 2026-12-22, a test
+build and a throwaway home, the hook in a project's `.agents/hooks.json`).
+`agy` logged `loaded 2 named hooks from 2 hooks.json file(s)`. In a turn with
+three tool calls the hook ran for `invocationNum` 0 and 1, and the model
+quoted exactly one notice; the next prompt brought one more. The `{}` of a
+silent run left nothing in the log. The first call carries
+`"invocationNum":0`, and the hook's environment has
+`ANTIGRAVITY_CONVERSATION_ID`.
 
 **Seen in `agy`'s log** (Linux, 1.6.1, 2026-12-22). Earlier a2p2 versions
 wrote the event at the top level, `{"PreInvocation":[...]}`. `agy` logged
@@ -389,9 +395,7 @@ so no hook in that file ran.
 
 So the hook prints the notice when `invocationNum` is 0 and an empty object
 `{}` whenever it has nothing to say, and on `PreInvocation` it takes `lastUserInput` as the prompt.
-It also speaks when `invocationNum` is absent: protobuf's JSON form leaves a
-zero out unless told otherwise, and which of the two `agy` sends was not
-seen.
+It also speaks when `invocationNum` is absent.
 
 `install` moves a2p2's entry out of the old form and leaves other people's
 entries where they are. While any top-level value is not an object, `agy`
@@ -399,8 +403,7 @@ rejects the whole file, so `install` and `doctor` name such keys; moving
 them under a hook name is up to their owner. `doctor` also reports the old
 form (fix: `a2p2 install agy`) and a disabled a2p2 hook.
 
-**Not run.** A live session still has to show that `agy` loads the file and
-runs the hook and that the model sees the notice once per turn.
+**Not run:** the hook in the user-wide file that `install` writes, and macOS.
 
 ## From documentation, not run
 
@@ -630,8 +633,7 @@ When the configured turn-start event supplies this exact `prompt` after
 trimming whitespace, the hook skips the unread query. This also applies
 to adapters that send `UserPromptSubmit` directly. Adding other text
 keeps the reminder. `Stop` still checks for unread mail. On Antigravity's
-`PreInvocation` the hook reads `lastUserInput` instead of `prompt`, which
-has not been run live.
+`PreInvocation` the hook reads `lastUserInput` instead of `prompt`.
 
 Both notification modes ask the daemon to leave message
 content out of the wait reply. Older daemons can still send a preview

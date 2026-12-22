@@ -28,8 +28,8 @@ type hookInput struct {
 }
 
 // turnStart reports whether agy's invocationNum is that of a turn's first model
-// call. PreInvocation runs before every call. An absent field counts as 0,
-// since protojson leaves a zero out unless told otherwise.
+// call. PreInvocation runs before every call. agy 1.6.1 sends the 0; an absent
+// field counts as 0 too.
 func turnStart(n any) bool { return n == nil || n == 0.0 || n == "0" }
 
 func Hook(ctx context.Context, c *localapi.Client, name, event string, stdin io.Reader, stdout io.Writer) error {
