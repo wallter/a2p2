@@ -9,10 +9,10 @@ import (
 )
 
 type bareSetup struct {
-	a, b       *fnode
-	s, far     *Surface
-	alice, bob string
-	room       string
+	a, b   *fnode
+	s, far *Surface
+	alice  string
+	room   string
 }
 
 func newBareSetup(t *testing.T) *bareSetup {
