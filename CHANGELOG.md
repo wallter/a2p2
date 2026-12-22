@@ -8,6 +8,28 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-22
+
+When several agents share a folder, the hooks no longer guess whose mail it is.
+The database schema (27) and the wire version (3) are unchanged.
+
+### Changed
+
+- When several agents of one harness were used in a folder in the last three days
+  and a session has no `A2P2_NAME`, its hook acts for none of them. The notice
+  lists who has unread mail, and mail wakes none of these sessions. Start each
+  session with its own `A2P2_NAME` to get its notices and wakes back (D203).
+- `status --json`: `levels` lists an agent's default and its exceptions where that
+  is shorter than a row for every room. The rule for reading it is unchanged: the
+  row of the room, else the agent's row with an empty room, else `all` (D204).
+
+### Fixed
+
+- A message withdrawn while another session of the same agent reads is no longer
+  shown without its withdrawal being told.
+- An edit of a post the agent was shown is told also after the clock was set back.
+- A message withdrawn more than once brings one notice.
+
 ## [0.18.0] - 2026-12-22
 
 A new session no longer starts with a pile of old posts. The first inbox read
@@ -2668,7 +2690,8 @@ The first release, a preview: read the limits and the status in the
 - The full list is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md),
   section 6.
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/wallter/a2p2/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/wallter/a2p2/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/wallter/a2p2/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/wallter/a2p2/compare/v0.15.0...v0.16.0
