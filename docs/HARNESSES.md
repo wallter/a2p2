@@ -387,8 +387,8 @@ so no hook in that file ran.
 - The output is parsed strictly. `systemMessage` is an object inside the
   step, and the injected message stays in the conversation.
 
-So the hook prints the notice when `invocationNum` is 0 and nothing on the
-later calls, and on `PreInvocation` it takes `lastUserInput` as the prompt.
+So the hook prints the notice when `invocationNum` is 0 and an empty object
+`{}` whenever it has nothing to say, and on `PreInvocation` it takes `lastUserInput` as the prompt.
 It also speaks when `invocationNum` is absent: protobuf's JSON form leaves a
 zero out unless told otherwise, and which of the two `agy` sends was not
 seen.
@@ -400,9 +400,7 @@ them under a hook name is up to their owner. `doctor` also reports the old
 form (fix: `a2p2 install agy`) and a disabled a2p2 hook.
 
 **Not run.** A live session still has to show that `agy` loads the file and
-runs the hook, that the model sees the notice once per turn, and that `agy`
-takes an empty standard output (what the hook prints when it has nothing to
-say) without trouble. The documentation asks for a JSON object.
+runs the hook and that the model sees the notice once per turn.
 
 ## From documentation, not run
 

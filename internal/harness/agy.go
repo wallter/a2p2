@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"slices"
 	"strings"
@@ -131,4 +132,29 @@ func (h *hookFile) namedHook(name string) (cmd, problem, fix string) {
 		return cmd, "the a2p2 hook is disabled (\"enabled\": false) in " + h.path, "Set it to true if you want the hook."
 	}
 	return cmd, "", ""
+}
+
+// HookOutput returns the writer for one hook run and the function that ends
+// it. agy expects a JSON object from every run, so a silent one answers {};
+// the other harnesses take empty output.
+func HookOutput(name string, w io.Writer) (out io.Writer, end func()) {
+	if name != "agy" {
+		return w, func() {}
+	}
+	o := &answered{w: w}
+	return o, func() {
+		if !o.wrote {
+			_, _ = io.WriteString(w, "{}\n")
+		}
+	}
+}
+
+type answered struct {
+	w     io.Writer
+	wrote bool
+}
+
+func (a *answered) Write(p []byte) (int, error) {
+	a.wrote = a.wrote || len(p) > 0
+	return a.w.Write(p)
 }

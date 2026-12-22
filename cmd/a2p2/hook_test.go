@@ -129,3 +129,14 @@ func TestHookHonorsAsFlagAndEnvForCLIRegisteredAgent(t *testing.T) {
 		t.Fatalf("hook --as should override A2P2_NAME: output %q, error %v", out, err)
 	}
 }
+
+// agy parses the output of every hook run as a JSON object.
+func TestHookAnswersAgyWithAnObjectWhenThereIsNothingToSay(t *testing.T) {
+	t.Setenv("A2P2_HOME", t.TempDir())
+	for name, want := range map[string]string{"agy": "{}\n", "claude": "", "codex": ""} {
+		out, err := cli(t, "hook", "--harness", name, "--event", "PreInvocation")
+		if err != nil || out != want {
+			t.Errorf("%s: %v: %q, want %q", name, err, out, want)
+		}
+	}
+}

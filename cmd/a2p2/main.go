@@ -403,6 +403,8 @@ func run(ctx context.Context, name string, args []string) (err error) {
 			return nil
 		}
 
+		out, end := harness.HookOutput(*h, c.stdout())
+		defer end()
 		if daemon.CheckHome(c.home) != nil {
 			return nil
 		}
@@ -421,7 +423,7 @@ func run(ctx context.Context, name string, args []string) (err error) {
 			_ = harness.HookWith(hctx, cl, *h, *ev, *c.as, cfg.Wake, c.stdin(), &agent)
 			return c.hookWake(cl, agent.String())
 		}
-		_ = harness.HookWith(hctx, cl, *h, *ev, *c.as, cfg.Wake, c.stdin(), c.stdout())
+		_ = harness.HookWith(hctx, cl, *h, *ev, *c.as, cfg.Wake, c.stdin(), out)
 		return nil
 
 	case "install", "uninstall":
