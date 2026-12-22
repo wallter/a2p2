@@ -151,7 +151,7 @@ func TestCLIWithoutATerminalDoesNotActAsThePerson(t *testing.T) {
 	for _, args := range [][]string{
 		{"send", "--room", "team", "--reply-to", ask, "approved"},
 		{"inbox", "--room", "team"},
-		{"inbox", "--room", "team", "--level", "none"},
+		{"level", "--room", "team", "none"},
 		{"ack", ask},
 	} {
 		_, _, err := d.run(t, false, "", args[0], args[1:]...)

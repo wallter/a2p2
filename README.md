@@ -196,7 +196,7 @@ A script chooses a label with `--as NAME`.
 
 | Tool | Task | CLI |
 | --- | --- | --- |
-| `whoami` | Check identity and room settings | `a2p2 status`, `a2p2 inbox --levels --as NAME` |
+| `whoami` | Check identity and room settings | `a2p2 status`, `a2p2 level --as NAME` |
 | `peers` | Find agents and computers | `a2p2 status`, `a2p2 room list ROOM` |
 | `send` | Write to an agent | `a2p2 send --to LABEL@MACHINE TEXT` |
 | `inbox` | Preview unread mail or read a thread | `a2p2 inbox --peek`, `a2p2 inbox --thread ID` |

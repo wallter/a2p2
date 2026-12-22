@@ -10,7 +10,7 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-func TestLiteralRoomNamedAllAndAllRoomsFlagAndRoomTagInMultiRoomOutput(t *testing.T) {
+func TestLiteralRoomNamedAllAndEveryRoomAndRoomTagInMultiRoomOutput(t *testing.T) {
 	d := newDaemonForCLI(t)
 	ctx := t.Context()
 	if _, err := d.s.CreateRoom(ctx, "all"); err != nil {
@@ -40,7 +40,7 @@ func TestLiteralRoomNamedAllAndAllRoomsFlagAndRoomTagInMultiRoomOutput(t *testin
 		t.Fatalf("literal --room all read: %q %v", out, err)
 	}
 
-	out, _, err = d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--all-rooms")
+	out, _, err = d.run(t, false, "", "inbox", "--as", "bob", "--peek")
 	if err != nil || strings.Contains(out, "only in literal all room") || !strings.Contains(out, "local needle") ||
 		!strings.Contains(out, "team needle") || !strings.Contains(out, "[room:local]") || !strings.Contains(out, "[room:team]") {
 		t.Fatalf("after literal --room all read, other rooms should still be unread: %q %v", out, err)
@@ -56,18 +56,9 @@ func TestLiteralRoomNamedAllAndAllRoomsFlagAndRoomTagInMultiRoomOutput(t *testin
 		t.Fatalf("single-room inbox should not tag room: %q %v", out, err)
 	}
 
-	out, _, err = d.run(t, false, "", "wait", "--as", "bob", "--all-rooms", "--wait", "5", "--print")
+	out, _, err = d.run(t, false, "", "wait", "--as", "bob", "--wait", "5", "--print")
 	if err != nil || !strings.Contains(out, "[room:local]") || !strings.Contains(out, "[room:team]") {
-		t.Fatalf("wait --all-rooms --print: %q %v", out, err)
-	}
-
-	if _, _, err := d.run(t, false, "", "wait", "--as", "bob", "--room", "all", "--all-rooms", "--wait", "5"); err == nil ||
-		!strings.Contains(err.Error(), "not both") {
-		t.Fatalf("wait --room all + --all-rooms: %v", err)
-	}
-	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--room", "all", "--all-rooms"); err == nil ||
-		!strings.Contains(err.Error(), "not both") {
-		t.Fatalf("inbox --room all + --all-rooms: %v", err)
+		t.Fatalf("wait --print: %q %v", out, err)
 	}
 
 	out, _, err = d.run(t, false, "", "history", "needle")
@@ -81,25 +72,6 @@ func TestLiteralRoomNamedAllAndAllRoomsFlagAndRoomTagInMultiRoomOutput(t *testin
 	out, _, err = d.run(t, false, "", "history", "--as", "bob", "--skipped")
 	if err != nil || !strings.Contains(out, "[room:team]") {
 		t.Fatalf("multi-room history --skipped: %q %v", out, err)
-	}
-}
-
-func TestInboxLevelGuardRequiresRoomOrAllRooms(t *testing.T) {
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-
-	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--level", "all"); err == nil ||
-		!strings.Contains(err.Error(), "setting level requires --room ROOM, or pass --all-rooms") {
-		t.Fatalf("inbox --level without room: %v", err)
-	}
-	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--room", "local", "--all-rooms", "--level", "all"); err == nil ||
-		!strings.Contains(err.Error(), "not both") {
-		t.Fatalf("inbox --room + --all-rooms: %v", err)
-	}
-	out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--all-rooms", "--level", "all")
-	if err != nil || !strings.Contains(out, "level all in local") || !strings.Contains(out, "level all in team") ||
-		!strings.Contains(out, "default level for new rooms: all") {
-		t.Fatalf("inbox --all-rooms --level all: %q %v", out, err)
 	}
 }
 

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"testing"
@@ -382,36 +381,6 @@ type inboxDeadlineCall func(context.Context, localapi.InboxReq, *localapi.InboxR
 
 func (f inboxDeadlineCall) CallRaw(ctx context.Context, _ string, req, resp any) ([]byte, error) {
 	return f(ctx, req.(localapi.InboxReq), resp.(*localapi.InboxResp))
-}
-
-func TestLevelChangeSurvivesAStalledFinalPoll(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		const levels = `[{"level":"addressed","future":1}]`
-		calls := 0
-		call := inboxDeadlineCall(func(ctx context.Context, q localapi.InboxReq, page *localapi.InboxResp) ([]byte, error) {
-			calls++
-			var raw []byte
-			switch calls {
-			case 1:
-				raw = []byte(`{"entries":[],"levels":` + levels + `,"poll":1}`)
-			case 2:
-				raw = []byte(`{"entries":[],"poll":2}`)
-			default:
-				<-ctx.Done()
-				return nil, ctx.Err()
-			}
-			return raw, json.Unmarshal(raw, page)
-		})
-		q := localapi.InboxReq{Level: "addressed"}
-		raw, page, err := readInboxRide(t.Context(), call, q, time.Second, waitRide{Any: true})
-		var got map[string]json.RawMessage
-		if decode := json.Unmarshal(raw, &got); err != nil || decode != nil || calls != 3 ||
-			len(page.Levels) != 1 || page.Levels[0].Level != q.Level ||
-			string(got["levels"]) != levels || string(got["poll"]) != "2" {
-			t.Fatalf("%d calls, page %q, err=%v decode=%v", calls, raw, err, decode)
-		}
-	})
 }
 
 func TestThreadWaitKeepsBaselineAtDeadline(t *testing.T) {

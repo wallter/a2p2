@@ -77,8 +77,8 @@ Talking (as the person at a terminal, or --as <label> for a script)
   a2p2 fetch SHA384 [--room R] [--message ID] [--wait SECONDS]
                                   copy a verified file of a message you were shown; never opened.
                                   Default wait is 30 seconds. --wait 0 allows one second for a download.
-  a2p2 inbox [--room R | --all-rooms]... [--wait SECONDS] [--limit N] [--max-bytes N] [--peek]
-                                  Repeat --room for several rooms, or pass --all-rooms / omit --room for every room.
+  a2p2 inbox [--room R]... [--wait SECONDS] [--limit N] [--max-bytes N] [--peek]
+                                  Repeat --room for several rooms, or omit --room for every room.
                                   --max-bytes budgets the page (512 to 32000). Default: 18000 for an agent
                                   (9500 under Antigravity), no limit for the person. 0 is no limit.
                                   Read unread messages. Use --peek to leave them unread.
@@ -93,8 +93,8 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   Only messages after message ID, from that author (LABEL or LABEL@MACHINE),
                                   or opening with that word (DONE or DONE:); each repeatable. Others stay unread.
                                   --not-first WORD (repeatable) is the reverse: leave out mail opening with WORD.
-  a2p2 wait --as LABEL [--print] [--settle SECONDS] [--notify | --notify-to PATH] [--watch] [--wait SECONDS] [--room R | --all-rooms]... [--from LABEL] [--first WORD] [--not-first WORD]
-                                  Repeat --room for several rooms, or pass --all-rooms / omit --room for every room.
+  a2p2 wait --as LABEL [--print] [--settle SECONDS] [--notify | --notify-to PATH] [--watch] [--wait SECONDS] [--room R]... [--from LABEL] [--first WORD] [--not-first WORD]
+                                  Repeat --room for several rooms, or omit --room for every room.
                                   Wait up to 7 days by default for unreported mail, including edits.
                                   Mail stays unread. Exit 0 on mail, 3 on timeout, 7 if the daemon was upgraded meanwhile.
                                   The line names how old the oldest unread message is. --not-first WORD skips mail opening with WORD.
@@ -104,12 +104,6 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   --notify-to PATH gives the prompt to your adapter. Adapter exits 0 if accepted, 1 to retry, 2 if uncertain.
                                   Add --watch to repeat after delivery or timeout until interrupted.
                                   --watch alone never exits on mail: one line per mail or burst (--json: one object each with a 12-character id or the full id on collision).
-  a2p2 inbox --level all|addressed|none (--room R | --all-rooms) --as LABEL
-                                  Set the level in --room R, or with --all-rooms in every room and future rooms. Then read.
-                                  addressed includes messages naming the agent and room posts starting with @everyone.
-                                  none skips new messages even while a wait is open.
-  a2p2 inbox --levels [--room R] --as LABEL
-                                  List subscription levels without reading or waiting for mail.
   a2p2 history [TEXT] [--room R] [-n 50] [--before ID] [--skipped --as LABEL]
                                   At most 500 messages per call. --skipped lists what that agent's level kept
                                   out of its inbox. Without --as or --person, no shown-text receipt is kept
@@ -118,7 +112,9 @@ Talking (as the person at a terminal, or --as <label> for a script)
   a2p2 seen KEY@VERSION...         confirm entries that inbox --peek showed you
   a2p2 level --as LABEL [--room R | --all-rooms] [addressed|all|none]
                                   show or set subscription level without reading mail or marking anything seen;
-                                  setting requires --room R or --all-rooms; new agent labels default to addressed (people stay all)
+                                  setting requires --room R or --all-rooms; new agent labels default to addressed (people stay all).
+                                  addressed includes messages naming the agent and room posts starting with @everyone.
+                                  none skips new messages even while a wait is open.
   a2p2 ack ID                     report that you handled a message you read in inbox
   a2p2 trace ID [--wait SECONDS]  show which machines reported a copy and who handled it;
                                   --wait returns on the next new report (at most 120 seconds)

@@ -69,14 +69,11 @@ func inbox(c *cmd, args []string) error {
 	var from, first, notFirst []string
 	c.inboxFilters(&from, &first)
 	c.notFirstFilter(&notFirst)
-	level := c.scopeFlag("level", "set all, addressed or none in --room (or --all-rooms for every room and the default for future rooms), then read. Addressed includes messages naming the agent and room posts starting with @everyone")
-	allRooms := c.fs.Bool("all-rooms", false, "read every room (same as omitting --room), or with --level change every room and the default for future rooms")
-	levels := c.fs.Bool("levels", false, "list subscription levels only (optionally in --room)")
 	if err := c.fs.Parse(args); err != nil {
 		return errUsage
 	}
 	if c.fs.NArg() > 0 {
-		return usagef("a2p2 inbox [--room R | --all-rooms]... [--wait SECONDS] [--limit N] [--max-bytes N] [--peek] [--thread ID] [--after ID] [--from LABEL] [--first WORD] [--not-first WORD]: takes no arguments")
+		return usagef("a2p2 inbox [--room R]... [--wait SECONDS] [--limit N] [--max-bytes N] [--peek] [--thread ID] [--after ID] [--from LABEL] [--first WORD] [--not-first WORD]: takes no arguments")
 	}
 	waitFor, err := inboxWait(*wait)
 	if err != nil {
@@ -86,64 +83,35 @@ func inbox(c *cmd, args []string) error {
 		return err
 	}
 	roomName, names := rooms.scope()
-	if *allRooms && len(*rooms) > 0 {
-		return flagError("use --room or --all-rooms, not both")
-	}
-	if len(names) > 0 && (*thread != "" || *level != "" || *levels) {
-		return flagError("use at most one --room with --thread, --level or --levels")
+	if len(names) > 0 && *thread != "" {
+		return flagError("use at most one --room with --thread")
 	}
 	if *maxBytes != 0 {
 		if *maxBytes < node.MinInboxBytes || *maxBytes > node.MaxInboxBytes {
 			return flagError(fmt.Sprintf("--max-bytes takes 0 or %d to %d", node.MinInboxBytes, node.MaxInboxBytes))
 		}
-		if *levels {
-			return flagError("--max-bytes cannot be combined with --levels")
-		}
 		if *thread != "" && waitFor > 0 {
 			return flagError("--max-bytes cannot be combined with --thread --wait")
 		}
 	}
-	if *level != "" && (*thread != "" || *levels) {
-		return flagError("--level sets the level and reads the inbox: leave out --thread and --levels")
-	}
-	if *level != "" && roomName == "" && !*allRooms {
-		return flagError("setting level requires --room ROOM, or pass --all-rooms to change every room and the default for future rooms")
-	}
 	filtered := *after != "" || len(from) > 0 || len(first) > 0 || len(notFirst) > 0
-	if *levels && (*thread != "" || waitFor > 0 || *limit > 0 || filtered) {
-		return flagError("--levels only lists subscriptions: leave out --thread, --wait, --limit, --after, --from, --first and --not-first")
-	}
 	threadView := *thread != "" && waitFor == 0
 	if *before != "" && (!threadView || *after == "") {
 		return flagError("--before goes with --thread ID --after ID, as a thread view's hint gives them")
 	}
-	if threadView && (len(*rooms) > 0 || *allRooms || *limit > 0 || len(from) > 0 || len(first) > 0 || len(notFirst) > 0) {
-		return flagError("for a thread view use --thread ID [--after ID] [--max-bytes N]. Leave out --room, --all-rooms, --limit, --from, --first and --not-first")
+	if threadView && (len(*rooms) > 0 || *limit > 0 || len(from) > 0 || len(first) > 0 || len(notFirst) > 0) {
+		return flagError("for a thread view use --thread ID [--after ID] [--max-bytes N]. Leave out --room, --limit, --from, --first and --not-first")
 	}
 
-	marks := *level != "" || !*peek && *thread == "" && !*levels
-	registration, err := c.registerActor("inbox", marks)
+	registration, err := c.registerActor("inbox", !*peek && *thread == "")
 	if err != nil {
 		return err
-	}
-	if *level != "" && *allRooms {
-		if err := localapi.RequireFeatures(registration.Features, localapi.FeatureDefaultLevel); err != nil {
-			return err
-		}
 	}
 	me := registration.ID
 	as := actingAgent(me)
 	cl, err := c.client()
 	if err != nil {
 		return err
-	}
-	if *levels {
-		var ls localapi.LevelResp
-		return c.call("level", localapi.LevelReq{Agent: me, Room: roomName}, &ls, func(out io.Writer) {
-			for _, l := range ls.Levels {
-				fmt.Fprintf(out, "%s\t%s\n", display.EscapeDisplay(l.RoomLabel), l.Level)
-			}
-		})
 	}
 	if threadView {
 		budget := threadBudget{bytes: *maxBytes, given: c.flagSet("max-bytes")}
@@ -161,11 +129,11 @@ func inbox(c *cmd, args []string) error {
 		return c.threadWait(cl, q, waitFor, as, registration.Features)
 	}
 
-	q := localapi.InboxReq{Agent: me, Room: roomName, Rooms: names, MaxBytes: *maxBytes, Limit: *limit, Level: *level, After: *after, From: from, First: first, NotFirst: notFirst}
+	q := localapi.InboxReq{Agent: me, Room: roomName, Rooms: names, MaxBytes: *maxBytes, Limit: *limit, After: *after, From: from, First: first, NotFirst: notFirst}
 	if !c.flagSet("max-bytes") {
 		agentPage(&q)
 	}
-	ride := waitRide{Any: *peek, Features: registration.Features, TextOnly: !*c.json}
+	ride := waitRide{Any: *peek, Features: registration.Features}
 	var reader rawClient = cl
 	if len(q.Rooms) > 0 && waitFor > 0 {
 		guard := &versionGuard{cl: cl}
@@ -181,12 +149,6 @@ func inbox(c *cmd, args []string) error {
 
 	if !*c.json {
 		buf := bytes.NewBuffer(raw[:0])
-		for _, l := range res.Levels {
-			fmt.Fprintf(buf, "level %s in %s\n", l.Level, display.EscapeDisplay(l.RoomLabel))
-		}
-		if *allRooms && len(res.Levels) > 0 {
-			fmt.Fprintf(buf, "default level for new rooms: %s\n", *level)
-		}
 		if len(res.Entries) == 0 {
 			none := "no unread messages"
 			if filtered {

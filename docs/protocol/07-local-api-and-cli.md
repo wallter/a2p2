@@ -198,20 +198,20 @@ create no shown-text receipt, so a subsequent `ack` or `fetch` returns
 
 On `wait`, `inbox`, `send`, `history` and `fetch`, an explicit
 `--room` needs a nonblank value. The same applies to `inbox --thread`,
-`--after` and `--level`, `send --reply-to` and `--replaces`,
+`--after`, `send --reply-to` and `--replaces`,
 `history --before`, `fetch --message` and each `--from` and `--first`
 on `inbox` and `wait`. A blank or missing value exits 2 before
 registration, even if the flag occurs again. Omit the flag to use its
 default.
 
-- On `inbox` and `wait`, repeat `--room R` to check several rooms, or pass
-  `--all-rooms` / omit `--room` to check every room (`--room` stays strictly
-  literal, so a room named `all` is addressed normally; `--room` and
-  `--all-rooms` cannot be combined, D175). One room uses `room`. Several use
+- On `inbox` and `wait`, repeat `--room R` to check several rooms, or omit
+  `--room` to check every room (`--room` stays strictly literal, so a room
+  named `all` is addressed normally; `--all-rooms` was removed, D190). One room
+  uses `room`. Several use
   `rooms`, an array of up to 64 nonblank labels or IDs on `inbox_wait` or
   `inbox_mark` requiring the `inbox_rooms` feature. Unknown rooms fail the whole
   request. Duplicates count once. Do not combine `rooms` with `room`, `thread`
-  or `level`. The CLI also refuses multiple rooms with `--levels`. Multi-room
+  or `level`. Multi-room
   CLI text output (`inbox`, `wait --print`, multi-room `history TEXT` and
   `history --skipped`) appends `[room:<escaped RoomLabel>]` to each entry
   header. `wait` wake lines include a UTC timestamp (`at HH:MM:SSZ`) and stale
@@ -229,7 +229,7 @@ default.
   lengths can differ. A nonzero budget
   combines with `--thread` (requiring daemon feature `thread_max_bytes`,
   printing a continuation hint carrying `--as`/`--person` when `more` is set,
-  D174), and cannot accompany `--levels` or `--thread --wait`.
+  D174), and cannot accompany `--thread --wait`.
 - An agent's `inbox --thread ID` without `--max-bytes`, and without `--after`
   or with `--before`, has the default budget of its inbox page (D186,
   feature `thread_ends`): the first message, a line with how many messages
@@ -238,11 +238,7 @@ default.
   of the middle ends with the next command. `--max-bytes 0`, `--after`
   alone and the person's own reads are unbounded.
 - `inbox --wait S` accepts 0 to 604800 seconds (7 days). Each socket
-  call waits at most 120 seconds. For a longer wait with `--level`, the
-  first call sets the level with zero wait. Later calls omit it. Both
-  text and `--json` include the levels set by the first call. The JSON
-  result preserves additional fields on those levels and on the final
-  page. An `inbox --wait` that ends without a message says `no unread messages
+  call waits at most 120 seconds. An `inbox --wait` that ends without a message says `no unread messages
   (waited N s)`, and exits with status 3 (D117).
 - `inbox --after ID`, `--from LABEL`, `--first WORD` and `--not-first WORD` narrow a read or
   a wait as the request's `after`, `from` and `first` do; `--from` and
@@ -496,11 +492,6 @@ default.
   in the last 10 minutes and that it has not heard from yet, "joined
   <time>, not heard from yet", leaving out the transport lines that say
   failing (D109).
-- `inbox --level all|addressed|none (--room ROOM | --all-rooms)` sets the acting
-  agent's level (`--as`; not the person's) and then reads at it, as the MCP
-  `inbox` with `level` does: it prints the rooms set, then the messages, and
-  marks them seen unless `--peek`. `inbox --levels [--room R]` only prints
-  levels.
 - `level --as LABEL [--room R | --all-rooms] [addressed|all|none]` (D165, D175)
   shows or sets the acting agent's level without reading messages or marking
   anything seen, using the existing `level` local API call. Newly registered
@@ -509,7 +500,7 @@ default.
   also updates the agent's default for future rooms, and `all` is stored as an
   explicit default row. A room this machine creates or joins starts `addressed`
   for older non-person labels with no default row (D167).
-  It refuses `--level`, `--thread`, message filters and positive values of
+  It refuses `--thread`, message filters and positive values of
   `--wait` or `--limit` with exit 2 before contacting the daemon.
   `history --skipped [--as LABEL]` lists what that agent's
   level kept out (every room unless `--room` is given), paging with

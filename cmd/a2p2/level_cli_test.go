@@ -13,45 +13,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-func TestInboxLevelFlagSetsAndReads(t *testing.T) {
-	d := newDaemonForCLI(t)
-	ctx := context.Background()
-	w, err := d.s.Register(ctx, "test", "w", "/w/w")
-	if err != nil {
-		t.Fatal(err)
-	}
-	bob, err := d.s.Register(ctx, "test", "bob", "/w/bob")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, in := range []node.SendInput{
-		{Agent: bob.ID, Room: "team", Text: "hello all", To: []string{"everyone"}},
-		{Agent: bob.ID, Room: "team", Text: "@everyone check in"},
-		{Agent: bob.ID, Room: "team", Text: "for you", To: []string{w.ID}},
-	} {
-		if _, err := d.s.Send(ctx, in); err != nil {
-			t.Fatal(err)
-		}
-	}
-	out, _, err := d.run(t, false, "", "inbox", "--as", "w", "--room", "team", "--level", "addressed")
-	if err != nil || !strings.Contains(out, "level addressed in team") || !strings.Contains(out, "for you") ||
-		!strings.Contains(out, "@everyone check in") || strings.Contains(out, "hello all") {
-		t.Fatalf("inbox --level: %q %v", out, err)
-	}
-	if out, _, err := d.run(t, false, "", "inbox", "--as", "w", "--room", "team"); err != nil || !strings.Contains(out, "no unread messages") {
-		t.Fatalf("after the read: %q %v", out, err)
-	}
-	if out, _, err := d.run(t, false, "", "inbox", "--as", "w", "--levels"); err != nil || !strings.Contains(out, "team\taddressed") {
-		t.Fatalf("--levels: %q %v", out, err)
-	}
-	if out, _, err := d.run(t, false, "", "inbox", "--as", "w", "--levels", "--room", "team", "--peek", "--wait", "0", "--limit", "0"); err != nil || strings.TrimSpace(out) != "team\taddressed" {
-		t.Fatalf("room levels: %q %v", out, err)
-	}
-	if _, _, err := d.run(t, false, "", "inbox", "--as", "w", "--level", "all", "--thread", "abc"); err == nil || !strings.Contains(err.Error(), "leave out --thread") {
-		t.Fatalf("--level with --thread: %v", err)
-	}
-}
-
 func TestRoomWideReplyCanRequestHandlingReports(t *testing.T) {
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
@@ -191,27 +152,6 @@ func TestSendReplacesSaysWhetherItReplacedOrWithdrew(t *testing.T) {
 	}
 }
 
-func TestInboxLevelsRejectsConflictingFlagsBeforeRegistration(t *testing.T) {
-	t.Setenv("A2P2_HOME", t.TempDir())
-	old := connectDaemon
-	t.Cleanup(func() { connectDaemon = old })
-	connectDaemon = func(context.Context, string) (*localapi.Client, error) {
-		t.Error("contacted daemon for incompatible flags")
-		return nil, errUsage
-	}
-	for _, args := range [][]string{
-		{"--level", "none"}, {"--thread", "abc"}, {"--wait", "1"},
-		{"--limit", "1"}, {"--from", "bob"}, {"--first", "ready"}, {"--after", "abc"},
-	} {
-		t.Run(args[0], func(t *testing.T) {
-			err := run(t.Context(), "inbox", append([]string{"--as", "reader", "--levels"}, args...))
-			if exitCode(err) != 2 || !strings.Contains(err.Error(), "--levels") {
-				t.Fatalf("with %v: %v", args, err)
-			}
-		})
-	}
-}
-
 func TestPipedEditsRequireCompleteNonblankText(t *testing.T) {
 	d := newDaemonForCLI(t)
 	send := func(atTerminal bool, input string, args ...string) (string, error) {
@@ -309,8 +249,8 @@ func TestBlankScopeFlagsFailBeforeRegistration(t *testing.T) {
 	}
 	for _, args := range [][]string{
 		{"wait", "--room", "", "--wait", "1", "--notify"},
-		{"inbox", "--room", "", "--level", "none"},
-		{"inbox", "--thread", ""}, {"inbox", "--after", ""}, {"inbox", "--level", ""},
+		{"level", "--room", "", "none"},
+		{"inbox", "--thread", ""}, {"inbox", "--after", ""},
 		{"send", "--room", "", "hello"}, {"send", "--reply-to", "", "hello"},
 		{"send", "--replaces", "", "hello"}, {"send", "--room=", "hello"},
 		{"history", "--room", ""}, {"history", "--before", ""},

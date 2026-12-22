@@ -255,10 +255,7 @@ version ends the wait before the CLI retries the read.
 
 **A long CLI wait (D99).** `a2p2 inbox --wait` accepts up to 7 days.
 Registration starts the daemon if needed. The wait never starts one.
-Above 120 seconds the CLI repeats calls of at most 120 seconds. It sends
-`--level` once, with zero wait, and keeps the levels for text and JSON.
-A lost answer to that change ends the command. For later reads and reads
-without a change, a lost connection or a shutdown reply (`unavailable`)
+Above 120 seconds the CLI repeats calls of at most 120 seconds. A lost connection or a shutdown reply (`unavailable`)
 allows up to two minutes of retries. Other refusals end the wait.
 
 **Waking once per burst (D160).** `a2p2 wait` is a CLI loop over the marked

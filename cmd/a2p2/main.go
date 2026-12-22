@@ -106,8 +106,19 @@ type flagError string
 func (e flagError) Error() string        { return string(e) }
 func (e flagError) Is(target error) bool { return target == errUsage }
 
+// removedFlags says, for a flag a command once had, what to run instead.
+var removedFlags = map[string]string{
+	"inbox -level":     "--level was removed: run a2p2 level --as LABEL (--room R | --all-rooms) addressed|all|none",
+	"inbox -levels":    "--levels was removed: run a2p2 level --as LABEL [--room R]",
+	"inbox -all-rooms": "--all-rooms was removed: every room is read without --room; to set levels run a2p2 level --as LABEL --all-rooms LEVEL",
+	"wait -all-rooms":  "--all-rooms was removed: every room is waited for without --room; to set levels run a2p2 level --as LABEL --all-rooms LEVEL",
+}
+
 func flagLine(name, msg string) string {
 	if f, ok := strings.CutPrefix(msg, "flag provided but not defined: "); ok {
+		if instead := removedFlags[name+" "+f]; instead != "" {
+			return instead
+		}
 		msg = "unknown flag " + f
 	}
 	return msg + "; a2p2 " + name + " -h lists its flags"

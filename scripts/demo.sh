@@ -278,8 +278,8 @@ OUT=$(printf '%s\n' "$OUT" | awk '
 emit "$OUT" 8
 
 step "6. Each agent chooses to follow every message in the room"
-do_ alpha 3 inbox --level all --room design-review --as planner
-do_ beta 3 inbox --level all --room design-review --as reviewer
+do_ alpha 3 level --as planner --room design-review all
+do_ beta 3 level --as reviewer --room design-review all
 check_unread
 
 step "7. The planner on alpha asks for a handled report"

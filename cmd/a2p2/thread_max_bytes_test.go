@@ -97,7 +97,7 @@ func TestInboxThreadMaxBytesPagesAndPrintsExecutableContinuationHint(t *testing.
 	}
 }
 
-func TestMixedVersionDaemonGuardsThreadMaxBytesAndInboxAllRoomsLevel(t *testing.T) {
+func TestMixedVersionDaemonGuardsThreadMaxBytesAndAllRoomsLevel(t *testing.T) {
 	var threadCalls atomic.Int32
 	strip := func(drop string) *daemonForCLI {
 		return newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
@@ -141,7 +141,7 @@ func TestMixedVersionDaemonGuardsThreadMaxBytesAndInboxAllRoomsLevel(t *testing.
 	}
 
 	d2 := strip(localapi.FeatureDefaultLevel)
-	if _, _, err := d2.run(t, false, "", "inbox", "--as", "worker", "--all-rooms", "--level", "none"); err == nil ||
+	if _, _, err := d2.run(t, false, "", "level", "--as", "worker", "--all-rooms", "none"); err == nil ||
 		!localapi.IsVersion(err) || !strings.Contains(err.Error(), localapi.FeatureDefaultLevel) {
 		t.Fatalf("expected version_mismatch naming %s, got %v", localapi.FeatureDefaultLevel, err)
 	}

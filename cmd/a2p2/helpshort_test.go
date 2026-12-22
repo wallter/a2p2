@@ -62,7 +62,7 @@ func TestCommandHelpMatchesSynopsis(t *testing.T) {
 		got, err := runTop(t, name, "--help")
 		if err != nil || !strings.HasPrefix(head, "a2p2 "+name) || !strings.HasPrefix(got, head+"\nFlags:\n") {
 			t.Errorf("%s --help: expected command synopsis and flags, got %q, error %v", name, got, err)
-		} else if (name == "send" || name == "inbox") && !strings.Contains(got[len(head):], "@everyone") {
+		} else if name == "send" && !strings.Contains(got[len(head):], "@everyone") {
 			t.Errorf("%s --help flags omit the addressed room post marker", name)
 		}
 	}

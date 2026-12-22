@@ -1,9 +1,7 @@
 package main
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -42,7 +40,6 @@ type rawClient interface {
 type waitRide struct {
 	Any, Forever bool
 	NoRetry      bool
-	TextOnly     bool
 	GroupUntil   time.Time
 	Features     []string
 }
@@ -80,8 +77,6 @@ func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait 
 		q.OtherAfter = res.OtherHead
 	}
 	limit := end
-	var levels []localapi.RoomLevel
-	var change *inboxLevelChange
 	var last error
 	polled := false
 	if need && !ride.Forever && !baseline {
@@ -92,8 +87,6 @@ func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait 
 		left := time.Until(limit)
 		turn := min(inboxTurn, left)
 		switch {
-		case q.Level != "" && (wait > node.MaxWait || ride.Any):
-			turn = 0
 		case turn == left && (!polled || last != nil):
 
 			turn -= min(waitMargin, left/2)
@@ -126,19 +119,10 @@ func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait 
 			if ended(q, res) {
 				break
 			}
-			if q.Level != "" {
-				levels, q.Level = page.Levels, ""
-				if !ride.TextOnly && levels != nil {
-					change = new(inboxLevelChange)
-					if err := json.Unmarshal(body, change); err != nil {
-						return nil, res, err
-					}
-				}
-			}
 			limit = end
 			continue
 		}
-		if ride.NoRetry || !ride.Any && wait <= node.MaxWait || q.Level != "" || localapi.RefusalOf(err).Code != node.ErrorUnavailable {
+		if ride.NoRetry || !ride.Any && wait <= node.MaxWait || localapi.RefusalOf(err).Code != node.ErrorUnavailable {
 			return nil, res, err
 		}
 		if last == nil && !ride.Forever {
@@ -163,33 +147,7 @@ func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait 
 		}
 		return nil, res, last
 	}
-	if levels == nil {
-		return raw, res, nil
-	}
-	res.Levels = levels
-	if ride.TextOnly {
-		return raw[:0], res, nil
-	}
-	merged, err := change.merge(raw)
-	return merged, res, err
-}
-
-type inboxLevelChange struct {
-	Levels json.RawMessage `json:"levels"`
-}
-
-func (change inboxLevelChange) merge(raw []byte) ([]byte, error) {
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &fields); err != nil {
-		return nil, err
-	}
-	if fields == nil {
-		return nil, errors.New("null inbox page after level change")
-	}
-	fields["levels"] = change.Levels
-	buf := bytes.NewBuffer(raw[:0])
-	err := newJSONEncoder(buf).Encode(fields)
-	return buf.Bytes(), err
+	return raw, res, nil
 }
 
 func inboxPage(ctx context.Context, cl rawClient, q localapi.InboxReq, turn time.Duration, limit time.Time) ([]byte, localapi.InboxResp, error) {

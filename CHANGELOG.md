@@ -8,6 +8,14 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Removed
+
+- `a2p2 inbox --level` and `--levels`, and `--all-rooms` of `inbox` and
+  `wait`. Use `a2p2 level --as NAME [--room R | --all-rooms] [LEVEL]`; without
+  `--room`, `inbox` and `wait` read every room. An old flag exits 2 and names
+  what to run. The MCP `inbox` still takes `level` (D190).
+- The Docker network benchmark and `make bench-net` (D190).
+
 ## [0.12.0] - 2026-12-21
 
 Reading costs agents less: inboxes and threads come in pages of a fixed size,

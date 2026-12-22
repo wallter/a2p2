@@ -19,16 +19,9 @@ func TestInboxRoomFlagsAndByteBounds(t *testing.T) {
 		{"--max-bytes", "-1"},
 		{"--max-bytes", "511"},
 		{"--max-bytes", "32001"},
-		{"--max-bytes", "512", "--levels"},
 		{"--max-bytes", "512", "--thread", "id", "--wait", "1"},
 		{"--room", " "},
-		{"--room", "local", "--all-rooms"},
-		{"--all-rooms", "--thread", "id"},
-		{"--room", "a", "--room", "b", "--level", "none"},
-		{"--room", "a", "--room", "b", "--levels"},
 		{"--room", "a", "--room", "b", "--thread", "id", "--wait", "1"},
-		{"--level", "none"},
-		{"--room", "local", "--all-rooms", "--level", "none"},
 	} {
 		if err := inbox(newCmd(t.Context(), "inbox"), args); !errors.Is(err, errUsage) {
 			t.Errorf("%v: %v", args, err)

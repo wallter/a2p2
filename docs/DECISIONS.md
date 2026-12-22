@@ -174,6 +174,7 @@ archive.
 | D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
+| D190 | Remove second ways to do one thing: level flags on `inbox`, `--all-rooms` on `inbox`/`wait`, the Docker network benchmark (supersedes D175 in part) | 2026-12-21 | current | [here](#d190) |
 | D189 | A settled wait whose mail was read meanwhile keeps waiting (supersedes D172 in part) | 2026-12-21 | current | [here](#d189) |
 | D188 | Heavy targets take turns on `~/.heavy.lock` through `scripts/heavy.py` (builds on D39) | 2026-12-21 | current | [here](#d188) |
 | D187 | Lists show active agents (amends D96, D178) | 2026-12-21 | current | [here](#d187) |
@@ -187,7 +188,7 @@ archive.
 | D178 | `a2p2 room list ROOM` populates and renders the room agent roster | 2026-12-21 | current | [here](#d178) |
 | D177 | `a2p2 hook` honors `--as` and resolves CLI-registered `--as` agents | 2026-12-21 | current | [here](#d177) |
 | D176 | `wait` wake lines include a UTC timestamp and stale-notice reminder | 2026-12-21 | current | [here](#d176) |
-| D175 | Guard unscoped level writes with `--all-rooms`, accept `--all-rooms` on `inbox`/`wait`, and tag multi-room output with `[room:NAME]` | 2026-12-21 | current | [here](#d175) |
+| D175 | Guard unscoped level writes with `--all-rooms`, accept `--all-rooms` on `inbox`/`wait`, and tag multi-room output with `[room:NAME]` | 2026-12-21 | partly superseded by D190 | [here](#d175) |
 | D174 | `inbox --thread` accepts `--max-bytes` for budgeted thread paging | 2026-12-21 | current | [here](#d174) |
 | D173 | Remote `send` without `--room` auto-resolves a unique shared room | 2026-12-21 | current | [here](#d173) |
 | D172 | A one-shot settled wait whose burst was read meanwhile exits 0 (supersedes one clause of D160) | 2026-12-20 | partly superseded by D189 | [here](#d172) |
@@ -3935,3 +3936,22 @@ settle, so no local API field was needed. Mail already unread at the start
 does not end the wait by itself.
 
 Revisit if a caller needs to know that mail came and was taken elsewhere.
+
+<a id="d190"></a>
+## D190. Remove second ways to do one thing (supersedes D175 in part) (2026-12-21)
+
+a2p2 has two users and keeps no compatibility for its own sake. Each thing
+removed here had another way to do it or no user:
+
+- `inbox --level`, `inbox --levels` and `--all-rooms` on `inbox` and `wait`.
+  `a2p2 level` shows and sets levels, and without `--room` every room is
+  read. The old flags exit 2 with a line that names what to run. The `level`
+  field of the local `inbox` call stays: the MCP `inbox` uses it.
+- The Docker network benchmark (`make bench-net`). No run was found in three
+  weeks and no page quoted its numbers. `make bench-local` stays.
+
+Kept from D175: a level is set only with `--room` or `--all-rooms` on
+`a2p2 level`, and multi-room output is tagged `[room:NAME]`.
+
+Revisit the benchmark if a question about throughput between machines comes
+up that `make bench-local` cannot answer.

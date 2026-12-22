@@ -527,7 +527,7 @@ func TestCLIReportsLostReplyOutput(t *testing.T) {
 	for _, cmd := range [][]string{
 		{"status"}, {"trace", id}, {"room", "list"}, {"confirm"},
 		{"history", "--as", "bob"}, {"history", "--as", "bob", "test"},
-		{"inbox", "--as", "bob", "--levels"}, {"inbox", "--as", "bob", "--thread", id},
+		{"level", "--as", "bob"}, {"inbox", "--as", "bob", "--thread", id},
 	} {
 		for _, jsonMode := range []bool{false, true} {
 			args := cmd[1:]
