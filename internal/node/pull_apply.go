@@ -342,7 +342,7 @@ func (x *Exchange) apply(ctx context.Context, room, peer string, gen int64, p pr
 				a.gone = true
 				return nil
 			}
-			pl, err := r.place(tx, rl, st, look, keys, checked.records, &refused, now)
+			pl, err := r.place(tx, rl, st, look, keys, checked.recordsOf(resp.Page), &refused, now)
 			if err != nil {
 				return err
 			}
@@ -377,13 +377,17 @@ func (x *Exchange) apply(ctx context.Context, room, peer string, gen int64, p pr
 		}
 		return n, err
 	}
-	res, err := r.ingestWith(ctx, rl, gen, checked.entries, nil, commit)
+	res, err := r.ingestChecked(ctx, rl, gen, checked.entries, nil, commit)
 	if errors.Is(err, errPeerGone) {
 		return appliedResp{gone: true}, nil
 	}
 	if err != nil {
 		return appliedResp{}, err
 	}
-	a.refused += checked.refusedOf(res)
+	for _, x := range res {
+		if x.Disposition == members.Invalid {
+			a.refused++
+		}
+	}
 	return a, nil
 }

@@ -2,12 +2,13 @@ package node
 
 // SECURITY: signatures of peer data are checked here, before Rooms.mu and the write transaction. Only the result for one
 // key is carried inside; admission, room, position, prev and forks are decided there, and another key is checked again.
+// Records of a machine that is not a member are not even parsed here. Those of a member whose own entries remove it are
+// checked for nothing; the limits on its requests bound that.
 import (
 	"context"
 	"encoding/json"
 
 	"github.com/wallter/a2p2/internal/core"
-	"github.com/wallter/a2p2/internal/members"
 )
 
 type checkedRecord struct {
@@ -24,38 +25,75 @@ func (c checkedRecord) verified(keys core.Keys) (*core.VerifiedRecord, bool) {
 	return c.v, c.v != nil
 }
 
-type checkedPull struct {
-	records []checkedRecord
-	entries [][]byte
-
-	refusedEntries int
-	signed         map[string]bool
+func parseRecords(wires []json.RawMessage) []checkedRecord {
+	out := make([]checkedRecord, len(wires))
+	for i, w := range wires {
+		out[i].rec, _ = core.ParseRecord(w)
+	}
+	return out
 }
 
-func (c checkedPull) refusedOf(res []EntryResult) int {
-	n := c.refusedEntries
-	for _, x := range res {
-		keyWithheld := x.Reason == core.CodeUnknownKey && c.signed[x.ID]
-		if x.Disposition == members.Invalid && !keyWithheld {
-			n++
-		}
+type checkedEntry struct {
+	e   *core.Entry
+	bad error
+
+	key *core.PublicKey
+	v   *core.VerifiedEntry
+	err error
+}
+
+func entryKey(e *core.Entry, keys core.Keys) *core.PublicKey {
+	if e.Fields().Kind == core.EntryCreate {
+		return e.Key()
 	}
-	return n
+	return keys(e.Author())
+}
+
+func (c checkedEntry) verified(keys core.Keys) (*core.VerifiedEntry, error) {
+	if c.key == nil || !c.key.Equal(entryKey(c.e, keys)) {
+		return c.e.Verified(keys)
+	}
+	return c.v, c.err
+}
+
+func parseEntries[W ~[]byte](wires []W) []checkedEntry {
+	out := make([]checkedEntry, len(wires))
+	for i, w := range wires {
+		out[i].e, out[i].bad = core.ParseEntry(w)
+	}
+	return out
+}
+
+func parsedEntries(cs []checkedEntry) []*core.Entry {
+	out := make([]*core.Entry, len(cs))
+	for i, c := range cs {
+		out[i] = c.e
+	}
+	return out
+}
+
+type checkedPull struct {
+	entries []checkedEntry
+	records []checkedRecord
+	member  bool
+}
+
+func (c checkedPull) recordsOf(wires []json.RawMessage) []checkedRecord {
+	if c.member {
+		return c.records
+	}
+	return parseRecords(wires)
 }
 
 func (x *Exchange) check(ctx context.Context, room, peer string, entries, records []json.RawMessage) (checkedPull, error) {
-	c := checkedPull{records: make([]checkedRecord, len(records)), signed: map[string]bool{}}
-	if len(entries)+len(records) == 0 {
+	c := checkedPull{entries: parseEntries(entries)}
+	if _, c.member = x.r.memberOf(room, peer); c.member {
+		c.records = parseRecords(records)
+	}
+	if len(c.entries)+len(c.records) == 0 {
 		return c, nil
 	}
-	for i, w := range records {
-		c.records[i].rec, _ = core.ParseRecord(w)
-	}
-	parsed := make([]*core.Entry, len(entries))
-	for i, w := range entries {
-		parsed[i], _ = core.ParseEntry(w)
-	}
-	keys, createID, held := x.r.checkKeys(room, parsed)
+	keys, createID, held := x.r.checkKeys(room, parsedEntries(c.entries))
 	if !held {
 		return c, ErrNoRoom
 	}
@@ -65,26 +103,20 @@ func (x *Exchange) check(ctx context.Context, room, peer string, entries, record
 		}
 		return ctx.Err()
 	}
-	for i, e := range parsed {
-		if e == nil {
-			c.refusedEntries++
+	for i := range c.entries {
+		e := &c.entries[i]
+		if e.bad != nil || e.e.Fields().Room != room || e.e.Fields().Kind == core.EntryCreate && e.e.ID() != createID {
 			continue
 		}
-		if f := e.Fields(); f.Room == room && (f.Kind != core.EntryCreate || e.ID() == createID) {
-			if err := step(); err != nil {
-				return c, err
-			}
-			_, err := e.Verified(keys)
-			if err != nil && core.RefusalCode(err) != core.CodeUnknownKey {
-				c.refusedEntries++
-				continue
-			}
-			c.signed[e.ID()] = err == nil
+		key := entryKey(e.e, keys)
+		if key == nil {
+			continue
 		}
-		c.entries = append(c.entries, entries[i])
-	}
-	if _, member := x.r.memberOf(room, peer); !member {
-		return c, nil
+		if err := step(); err != nil {
+			return c, err
+		}
+		e.key = key
+		e.v, e.err = e.e.Verified(keys)
 	}
 	for i := range c.records {
 		r := &c.records[i]

@@ -181,7 +181,11 @@ transaction (`Exchange.check`): the lock is taken once to copy the room's
 keys, then the entries, and from a member the offer or page, are parsed
 and checked without it. Inside, a result counts only if the author's key
 there is the one it was checked with; otherwise the signature is checked
-again. Admission, room, position, `prev`, links and forks are decided
+again. Every entry is passed in with its result, also one whose signature
+does not hold, because the key it carries takes part in the decision about
+the others. The offer of a machine that is not a member is not parsed
+before the lock. That of a member whose own entries remove it is checked
+for nothing, which the limits on its requests bound. Admission, room, position, `prev`, links and forks are decided
 inside, against the state read there. So a member that sends 512 records
 with bad signatures costs processor time, but other rooms go on sending
 (`TestAnotherRoomCanSendWhileSignaturesOfPeerDataAreChecked`). Every record

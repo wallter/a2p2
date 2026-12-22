@@ -35,21 +35,20 @@ func (r *Rooms) ingest(ctx context.Context, rl *roomLog, gen int64, wires [][]by
 type commitFn func(ctx context.Context, b *store.LogBatch, st members.State, look func(string) *core.VerifiedEntry, keys core.Keys) (int64, error)
 
 func (r *Rooms) ingestWith(ctx context.Context, rl *roomLog, gen int64, wires [][]byte, done *completion, commit commitFn) ([]EntryResult, error) {
-	out := make([]EntryResult, len(wires))
-	idx := make([]string, len(wires))
+	return r.ingestChecked(ctx, rl, gen, parseEntries(wires), done, commit)
+}
+
+func (r *Rooms) ingestChecked(ctx context.Context, rl *roomLog, gen int64, entries []checkedEntry, done *completion, commit commitFn) ([]EntryResult, error) {
+	out := make([]EntryResult, len(entries))
+	idx := make([]string, len(entries))
 	var fresh []*core.VerifiedEntry
 	seen := map[string]bool{}
 
-	parsed := make([]*core.Entry, len(wires))
-	perr := make([]error, len(wires))
-	for i, w := range wires {
-		parsed[i], perr[i] = core.ParseEntry(w)
-	}
-	keys := r.keysOf(rl, parsed...)
-	for i := range wires {
-		e, err := parsed[i], perr[i]
-		if err != nil {
-			out[i] = EntryResult{Disposition: members.Invalid, Reason: refusalCode(err)}
+	keys := r.keysOf(rl, parsedEntries(entries)...)
+	for i, c := range entries {
+		e := c.e
+		if c.bad != nil {
+			out[i] = EntryResult{Disposition: members.Invalid, Reason: refusalCode(c.bad)}
 			continue
 		}
 		f := e.Fields()
@@ -62,7 +61,7 @@ func (r *Rooms) ingestWith(ctx context.Context, rl *roomLog, gen int64, wires []
 			out[i].Disposition, out[i].Reason = members.Invalid, CodeSecondCreate
 			continue
 		}
-		v, err := e.Verified(keys)
+		v, err := c.verified(keys)
 		if err != nil {
 			out[i].Disposition, out[i].Reason = members.Invalid, refusalCodeOr(err, CodeBadSignature)
 			continue

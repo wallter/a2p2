@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/wallter/a2p2/internal/core"
-	"github.com/wallter/a2p2/internal/members"
 )
 
 func badRecord(t *testing.T, r *core.VerifiedRecord) json.RawMessage {
@@ -187,6 +186,12 @@ func TestACheckHoldsOnlyForTheKeyItWasMadeWith(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := checkedRecord{rec: rec, key: b.key.Public(), v: good}
+	e := entryWith(t, b.key, room, *b.clock, core.EntryFields{Seq: 1, Parents: []string{a.r.rooms[room].createID}, Kind: core.EntryRemove, Target: a.id})
+	ve, err := e.Verified(func(string) *core.PublicKey { return b.key.Public() })
+	if err != nil {
+		t.Fatal(err)
+	}
+	ce := checkedEntry{e: e, key: b.key.Public(), v: ve}
 	for name, k := range map[string]struct {
 		key  *core.PublicKey
 		want bool
@@ -194,63 +199,55 @@ func TestACheckHoldsOnlyForTheKeyItWasMadeWith(t *testing.T) {
 		if _, ok := c.verified(func(string) *core.PublicKey { return k.key }); ok != k.want {
 			t.Errorf("%s key: accepted %v, want %v", name, ok, k.want)
 		}
+		if _, err := ce.verified(func(string) *core.PublicKey { return k.key }); (err == nil) != k.want {
+			t.Errorf("%s key: entry accepted: %v, want %v", name, err, k.want)
+		}
 	}
 }
 
-func TestEntriesRefusedBeforeTheLockAreCountedAsInsideIt(t *testing.T) {
+func TestTheOfferOfAMachineThatIsNotAMemberIsNotLookedAtBeforeTheLock(t *testing.T) {
 	t.Parallel()
 	a, b, net, room, aclock, _ := pairWithClocks(t)
 	c := newPNode(t, net, "c", newLNode(t, "c", aclock))
-	elsewhere := a.create("elsewhere")
-	rl := a.r.rooms[room]
-	heads, _ := rl.logHeads()
-	entry := func(key *core.PrivateKey, f core.EntryFields) json.RawMessage {
-		f.Room, f.Parents, f.Created = room, heads, *aclock
-		e, err := core.NewEntry(key, f)
+	b.send(room, "bob", "x")
+	offer := []json.RawMessage{b.records(room)[0].Wire()}
+	heads, _ := a.r.rooms[room].logHeads()
+	entries := []json.RawMessage{a.r.rooms[room].ents[heads[0]].Wire()}
+	checks := 0
+	a.m.testHook = func(p string) error {
+		if p == "pull:check" {
+			checks++
+		}
+		return nil
+	}
+	ch, err := a.x.check(context.Background(), room, c.id, entries, offer)
+	if err != nil || ch.records != nil || checks != 1 {
+		t.Fatalf("%d records parsed, %d signatures checked, %v; want none and the entry's", len(ch.records), checks, err)
+	}
+	if _, err := a.x.Serve(context.Background(), c.id, offering(room, heads, entries, offer)); !isNotMember(err) || len(a.records(room)) != 0 {
+		t.Fatalf("a stranger's offer: %v, %d stored", err, len(a.records(room)))
+	}
+
+	grant := func() []json.RawMessage {
+		a.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "cee", History: true})
+		ws, err := a.r.Offer(room)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return e.Wire()
+		out := make([]json.RawMessage, len(ws))
+		for i, w := range ws {
+			out[i] = w
+		}
+		return out
+	}()
+	bh, _ := b.r.rooms[room].logHeads()
+	d := newPNode(t, net, "d", newLNode(t, "d", aclock))
+	d.pin(room, a.lnode)
+	d.pull(room, b.lnode)
+	if _, err := d.x.Serve(context.Background(), c.id, offering(room, bh, grant, offer)); err != nil {
+		t.Fatal(err)
 	}
-	addC := entry(a.key, core.EntryFields{Seq: rl.ents[heads[0]].Fields().Seq + 1, Prev: heads[0], Kind: core.EntryAdd,
-		TargetKey: c.key.Public(), Name: "cee", History: true})
-	byC := entry(c.key, core.EntryFields{Seq: 1, Kind: core.EntryRemove, Target: a.id})
-	held := json.RawMessage(rl.ents[heads[0]].Wire())
-	for name, es := range map[string][]json.RawMessage{
-		"bad signature":               {flipSig(t, held), held},
-		"does not parse":              {json.RawMessage(`{"h":1}`), held},
-		"another room":                {a.r.rooms[elsewhere].ents[a.r.rooms[elsewhere].createID].Wire()},
-		"key only in a refused entry": {flipSig(t, addC), byC},
-		"no key at all":               {byC},
-	} {
-		inside, err := b.r.Receive(context.Background(), room, 0, rawWires(es)...)
-		if err != nil {
-			t.Fatal(name, err)
-		}
-		want := 0
-		for _, x := range inside {
-			if x.Disposition == members.Invalid {
-				want++
-			}
-		}
-		ch, err := b.x.check(context.Background(), room, a.id, es, nil)
-		if err != nil {
-			t.Fatal(name, err)
-		}
-		res, err := b.r.Receive(context.Background(), room, 0, ch.entries...)
-		if err != nil {
-			t.Fatal(name, err)
-		}
-		if got := ch.refusedOf(res); got != want {
-			t.Errorf("%s: %d refused, want %d", name, got, want)
-		}
+	if got := d.records(room); len(got) != 1 {
+		t.Fatalf("stored %d records of a machine its own entries admit, want 1", len(got))
 	}
-}
-
-func rawWires(xs []json.RawMessage) [][]byte {
-	out := make([][]byte, len(xs))
-	for i, x := range xs {
-		out[i] = x
-	}
-	return out
 }

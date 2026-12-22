@@ -170,7 +170,7 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 				return nil
 			}
 			var refused int
-			pl, err := r.place(tx, rl, st, look, keys, checked.records, &refused, now)
+			pl, err := r.place(tx, rl, st, look, keys, checked.recordsOf(q.Offer), &refused, now)
 			if err != nil {
 				return err
 			}
@@ -207,7 +207,7 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 		}
 		return n, err
 	}
-	_, err = r.ingestWith(ctx, rl, 0, checked.entries, nil, commit)
+	_, err = r.ingestChecked(ctx, rl, 0, checked.entries, nil, commit)
 	if err != nil {
 		if isNotMember(err) {
 			return nil, notMember()
