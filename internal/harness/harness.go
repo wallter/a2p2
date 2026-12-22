@@ -364,6 +364,12 @@ func installHooked(name string, o Options) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// isOurs tells our hooks by this file name; under another one, doctor
+	// and uninstall could not tell them from the user's own.
+	if base := filepath.Base(o.Binary); strings.TrimSuffix(base, ".exe") != "a2p2" {
+		return "", fmt.Errorf("this program is %s, and %s hooks must run a file named a2p2: copy it to a file named a2p2 "+
+			"(a link to it is not enough), then run: a2p2 install %s", o.Binary, name, name)
+	}
 	cli := h.spec.cli
 	if _, err := o.lookPath(cli); err != nil {
 		return "", fmt.Errorf("%s is not on PATH; install it first, then run: a2p2 install %s", cli, name)

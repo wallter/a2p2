@@ -336,7 +336,11 @@ give a message authority.
 `a2p2 uninstall` does. The `Stop` rows below are for configurations that
 still have one.
 
-An edit of a JSON
+A hook is a2p2's only when it runs a file named `a2p2` with exactly the
+arguments `hook --harness NAME --event EVENT`; anything else is the
+person's. So `install claude`, `codex` and `agy` refuse a binary under
+another name (a link named `a2p2` does not change the name the program
+runs as on Linux): copy it to a file named `a2p2` first. An edit of a JSON
 settings file (the hook files, `opencode.json`, and the entry uninstall
 puts back) keeps the bytes of everything it does not change: order,
 spacing and escapes.

@@ -149,6 +149,29 @@ func TestHermesEditsKeepCommentsAndForeignBytes(t *testing.T) {
 	}
 }
 
+func TestInstallRefusesABinaryNotNamedA2P2(t *testing.T) {
+	t.Parallel()
+	for _, name := range hookNames {
+		o, r := setup(t)
+		o.Binary = "/opt/a2p2_linux_amd64"
+		for _, dry := range []bool{false, true} {
+			o.DryRun = dry
+			_, err := Install(name, o)
+			if err == nil || !strings.Contains(err.Error(), "named a2p2") {
+				t.Fatalf("%s: %v", name, err)
+			}
+		}
+		for _, dir := range []string{o.HomeDir, o.StateDir} {
+			if e, _ := os.ReadDir(dir); len(e) != 0 {
+				t.Fatalf("%s: wrote %v", name, e)
+			}
+		}
+		if len(r.calls) != 0 {
+			t.Fatalf("%s: ran %v", name, r.calls)
+		}
+	}
+}
+
 func TestInstallRemovesAntigravitysOldStopHook(t *testing.T) {
 	t.Parallel()
 	o, _ := setup(t)
