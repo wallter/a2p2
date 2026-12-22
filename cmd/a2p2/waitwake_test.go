@@ -130,6 +130,7 @@ func (w *syncOut) String() string {
 }
 
 type syncDaemon struct {
+	pace      waitPace
 	s         *node.Surface
 	cl        *localapi.Client
 	tr        *handlerTransport
@@ -217,6 +218,7 @@ func (d *syncDaemon) runWait(args ...string) (string, error) {
 	c := newCmd(base, "wait")
 	c.fs.SetOutput(io.Discard)
 	c.cl = d.cl
+	c.pace = d.pace
 	c.noSignals = true
 	out := &syncOut{broken: d.brokenOut, stream: d.stream}
 	c.out = out
@@ -486,8 +488,9 @@ func TestOtherMailStillWakesAWaitThatExcludesAFirstWord(t *testing.T) {
 }
 
 func TestAWatchReconnectsAfterADaemonRestartAndKeepsPrintingLines(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, 5*time.Second)
+	t.Parallel()
 	d := newDaemonForCLI(t)
+	d.pace = shortTurns(time.Second, 20*time.Millisecond, 5*time.Second)
 	registerBob(t, d)
 	r, cancel := d.watching(t, "--wait", "60")
 	d.untilListening(t, "bob")
@@ -507,9 +510,10 @@ func TestAWatchReconnectsAfterADaemonRestartAndKeepsPrintingLines(t *testing.T) 
 }
 
 func TestAWatchSurvivesADaemonOutageLongerThanTheOldRetryBudgetAndResumesDelivering(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, 300*time.Millisecond)
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newSyncDaemon(t, nil)
+		d.pace = shortTurns(time.Second, 20*time.Millisecond, 300*time.Millisecond)
 		d.registerBob(t)
 		r, cancel := d.watching(t, "--wait", "60")
 		d.untilListening(t, "bob")
@@ -535,10 +539,11 @@ func TestAWatchSurvivesADaemonOutageLongerThanTheOldRetryBudgetAndResumesDeliver
 }
 
 func TestAWaitExitsWithTheUpgradeCodeWhenTheDaemonComesBackAsAnotherVersion(t *testing.T) {
+	t.Parallel()
 	for _, watch := range []bool{false, true} {
-		shortTurns(t, time.Second, 20*time.Millisecond, 5*time.Second)
 		synctest.Test(t, func(t *testing.T) {
 			d := newSyncDaemon(t, nil)
+			d.pace = shortTurns(time.Second, 20*time.Millisecond, 5*time.Second)
 			d.registerBob(t)
 			args := []string{"--as", "bob", "--wait", "5"}
 			if watch {
@@ -559,9 +564,10 @@ func TestAWaitExitsWithTheUpgradeCodeWhenTheDaemonComesBackAsAnotherVersion(t *t
 }
 
 func TestAWaitThatMeetsTheSameDaemonVersionAfterARestartKeepsWaiting(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, 5*time.Second)
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newSyncDaemon(t, nil)
+		d.pace = shortTurns(time.Second, 20*time.Millisecond, 5*time.Second)
 		d.registerBob(t)
 		r := d.runBackgroundWait("--as", "bob", "--wait", "30")
 		d.untilListening(t, "bob")
@@ -578,9 +584,10 @@ func TestAWaitThatMeetsTheSameDaemonVersionAfterARestartKeepsWaiting(t *testing.
 }
 
 func TestAWatchStartedWhileTheDaemonIsDownWaitsForItAndDelivers(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, 300*time.Millisecond)
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newSyncDaemon(t, nil)
+		d.pace = shortTurns(time.Second, 20*time.Millisecond, 300*time.Millisecond)
 		d.registerBob(t)
 		d.stopLocalAPI()
 		r, cancel := d.watching(t, "--wait", "60")
@@ -600,9 +607,10 @@ func TestAWatchStartedWhileTheDaemonIsDownWaitsForItAndDelivers(t *testing.T) {
 }
 
 func TestAWatchStillExitsWithTheUpgradeCodeWhenTheDaemonReturnsNewAfterALongOutage(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, 300*time.Millisecond)
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newSyncDaemon(t, nil)
+		d.pace = shortTurns(time.Second, 20*time.Millisecond, 300*time.Millisecond)
 		d.registerBob(t)
 		r, _ := d.watching(t, "--wait", "60")
 		d.untilListening(t, "bob")
@@ -637,9 +645,10 @@ func TestAFailedWriteAfterSettlingLeavesTheBufferedMailForTheNextWait(t *testing
 }
 
 func TestAWatchWithShortRoundsStillReconnectsAcrossTheRoundBoundary(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, 10*time.Second)
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newSyncDaemon(t, nil)
+		d.pace = shortTurns(time.Second, 20*time.Millisecond, 10*time.Second)
 		d.registerBob(t)
 		r, cancel := d.watching(t, "--wait", "1")
 		d.untilListening(t, "bob")
@@ -660,9 +669,10 @@ func TestAWatchWithShortRoundsStillReconnectsAcrossTheRoundBoundary(t *testing.T
 }
 
 func TestAnUpgradeAfterTheFirstSettleBatchExitsWithTheUpgradeCodeAndPrintsNothing(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, 5*time.Second)
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newSyncDaemon(t, nil)
+		d.pace = shortTurns(time.Second, 20*time.Millisecond, 5*time.Second)
 		d.registerBob(t)
 		r := d.runBackgroundWait("--as", "bob", "--settle", "5", "--wait", "30")
 		d.untilListening(t, "bob")
@@ -680,9 +690,10 @@ func TestAnUpgradeAfterTheFirstSettleBatchExitsWithTheUpgradeCodeAndPrintsNothin
 }
 
 func TestAPlainWaitExitsWithTheUpgradeCodeInsteadOfReportingMail(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, 5*time.Second)
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newSyncDaemon(t, nil)
+		d.pace = shortTurns(time.Second, 20*time.Millisecond, 5*time.Second)
 		d.registerBob(t)
 		r := d.runBackgroundWait("--as", "bob", "--wait", "5")
 		d.untilListening(t, "bob")
@@ -736,9 +747,10 @@ func TestAWatchSettleNeverWaitsPastTheRoundDeadline(t *testing.T) {
 }
 
 func TestAWatchWhoseStdoutBreaksExitsOneAtOnceAndLeavesTheMailReportable(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, 30*time.Second)
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newSyncDaemon(t, nil)
+		d.pace = shortTurns(time.Second, 20*time.Millisecond, 30*time.Second)
 		d.registerBob(t)
 		d.brokenOut = true
 		r, _ := d.watching(t, "--wait", "60")
@@ -878,9 +890,10 @@ func TestMailArrivingInTheLastMomentsOfTheRoundJoinsTheBurst(t *testing.T) {
 }
 
 func TestAnOutageOfOnlyTheSettlePeekDoesNotEndAWatch(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, 300*time.Millisecond)
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d, f := newSyncFlakyDaemon(t)
+		d.pace = shortTurns(time.Second, 20*time.Millisecond, 300*time.Millisecond)
 		d.registerBob(t)
 		f.failPeeks.Store(true)
 		r, cancel := d.watching(t, "--settle", "1", "--wait", "60")
@@ -900,9 +913,10 @@ func TestAnOutageOfOnlyTheSettlePeekDoesNotEndAWatch(t *testing.T) {
 }
 
 func TestAnOutageOfOnlyTheVersionProbeDoesNotEndAWatch(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, 300*time.Millisecond)
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d, f := newSyncFlakyDaemon(t)
+		d.pace = shortTurns(time.Second, 20*time.Millisecond, 300*time.Millisecond)
 		d.registerBob(t)
 		r, cancel := d.watching(t, "--wait", "60")
 		d.untilListening(t, "bob")
@@ -925,16 +939,15 @@ func TestAnOutageOfOnlyTheVersionProbeDoesNotEndAWatch(t *testing.T) {
 }
 
 func TestTheOutageBackoffGrowsFromTheRetryPauseAndStopsAtItsCap(t *testing.T) {
-	a, b := waitRetry, waitRetryCap
-	waitRetry, waitRetryCap = 2*time.Second, 30*time.Second
-	t.Cleanup(func() { waitRetry, waitRetryCap = a, b })
+	t.Parallel()
+	pace := waitPace{retry: 2 * time.Second, retryCap: 30 * time.Second}
 	want := []time.Duration{2, 4, 8, 16, 30, 30, 30}
 	for i, w := range want {
-		if got := outageDelay(i); got != w*time.Second {
+		if got := pace.outageDelay(i); got != w*time.Second {
 			t.Fatalf("retry %d: %s, want %s", i, got, w*time.Second)
 		}
 	}
-	if got := outageDelay(1 << 20); got != 30*time.Second {
+	if got := pace.outageDelay(1 << 20); got != 30*time.Second {
 		t.Fatalf("a long outage waits %s", got)
 	}
 }
@@ -1007,9 +1020,10 @@ func TestEachNewMessageRestartsTheQuietWindow(t *testing.T) {
 }
 
 func TestAOneShotSettleRetriesOneFailedPeekAndPrintsTheWholeBurstOnce(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, 5*time.Second)
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d, f := newSyncFlakyDaemon(t)
+		d.pace = shortTurns(time.Second, 20*time.Millisecond, 5*time.Second)
 		d.registerBob(t)
 		f.failPeekN.Store(1)
 		r := d.runBackgroundWait("--as", "bob", "--settle", "1", "--wait", "20")

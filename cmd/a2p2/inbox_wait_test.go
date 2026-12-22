@@ -22,7 +22,6 @@ type waitWorld struct {
 
 func world(t *testing.T, step func(w *waitWorld, x inboxStep)) *waitWorld {
 	t.Helper()
-	shortTurns(t, 100*time.Millisecond, 10*time.Millisecond, time.Second)
 	w := &waitWorld{}
 	w.d = inboxSteps(t, func(x inboxStep) bool {
 		if step != nil && w.bobID != "" {
@@ -30,6 +29,7 @@ func world(t *testing.T, step func(w *waitWorld, x inboxStep)) *waitWorld {
 		}
 		return false
 	})
+	w.d.pace = shortTurns(100*time.Millisecond, 10*time.Millisecond, time.Second)
 	ctx := context.Background()
 	reg := func(label string) string {
 		a, err := w.d.s.Register(ctx, "test", label, "/w/"+label)
@@ -102,6 +102,7 @@ func TestCLIInboxConfirmsOnlyAfterWritingThePage(t *testing.T) {
 }
 
 func TestThreadWaitPreservesTextWithoutConfirmingTheReply(t *testing.T) {
+	t.Parallel()
 	w := world(t, nil)
 	const text = "<build> & test"
 	w.reply(t, "alice", text)
@@ -136,6 +137,7 @@ func TestThreadWaitPreservesTextWithoutConfirmingTheReply(t *testing.T) {
 }
 
 func TestInboxWithoutWaitThatFindsNothingExitsZero(t *testing.T) {
+	t.Parallel()
 	w := world(t, nil)
 	for _, args := range [][]string{{"inbox", "--as", "bob"}, {"inbox", "--as", "bob", "--peek"}, {"inbox", "--as", "bob", "--peek", "--first", "DONE"}, {"inbox", "--as", "bob", "--wait", "0"}} {
 		out, _, err := w.d.run(t, false, "", args[0], args[1:]...)
@@ -158,6 +160,7 @@ func TestExitStatusThreeIsOnlyForAWaitThatRanOutAndIsNotTheOthers(t *testing.T) 
 }
 
 func TestPeekWaitAfterSkipsOldUnreadAndEndsOnNewMail(t *testing.T) {
+	t.Parallel()
 	w := world(t, func(w *waitWorld, x inboxStep) {
 		if x.n == 3 {
 			w.sendTo(t, x, "alice", "fresh news", "bob")
@@ -182,6 +185,7 @@ func TestPeekWaitAfterSkipsOldUnreadAndEndsOnNewMail(t *testing.T) {
 }
 
 func TestAfterAnUnknownMessageIsARefusedRequest(t *testing.T) {
+	t.Parallel()
 	w := world(t, nil)
 	_, _, err := w.d.run(t, false, "", "inbox", "--as", "bob", "--after", strings.Repeat("ab", 16))
 	if err == nil || exitCode(err) != 2 {
@@ -190,6 +194,7 @@ func TestAfterAnUnknownMessageIsARefusedRequest(t *testing.T) {
 }
 
 func TestFromAndFirstWaitDoesNotEndOnAMessageTheyReject(t *testing.T) {
+	t.Parallel()
 	w := world(t, func(w *waitWorld, x inboxStep) {
 		switch x.n {
 		case 2:
@@ -211,6 +216,7 @@ func TestFromAndFirstWaitDoesNotEndOnAMessageTheyReject(t *testing.T) {
 }
 
 func TestThreadWaitEndsOnAReplyAndPrintsTheThread(t *testing.T) {
+	t.Parallel()
 	w := world(t, func(w *waitWorld, x inboxStep) {
 		if x.n == 2 {
 			w.reply(t, "alice", "the answer", "carol")
@@ -223,6 +229,7 @@ func TestThreadWaitEndsOnAReplyAndPrintsTheThread(t *testing.T) {
 }
 
 func TestThreadWaitEndsOnOtherMailAndSaysHowManyOtherAreUnread(t *testing.T) {
+	t.Parallel()
 	w := world(t, func(w *waitWorld, x inboxStep) {
 		if x.n == 2 {
 			w.sendTo(t, x, "carol", "something else", "bob")
@@ -239,6 +246,7 @@ func TestThreadWaitEndsOnOtherMailAndSaysHowManyOtherAreUnread(t *testing.T) {
 }
 
 func TestThreadWaitJSONAddsOtherUnreadAndTimesOutWithExitThree(t *testing.T) {
+	t.Parallel()
 	w := world(t, func(w *waitWorld, x inboxStep) {
 		if x.n == 2 {
 			w.sendTo(t, x, "carol", "something else", "bob")
@@ -260,6 +268,7 @@ func TestThreadWaitJSONAddsOtherUnreadAndTimesOutWithExitThree(t *testing.T) {
 }
 
 func TestThreadWaitAfterStillPrintsTheWholeThread(t *testing.T) {
+	t.Parallel()
 	w := world(t, nil)
 	w.reply(t, "alice", "a new reply", "carol")
 	out, _, err := w.d.run(t, false, "", "inbox", "--as", "bob", "--thread", w.rootID, "--after", w.rootID, "--wait", "2")
@@ -269,6 +278,7 @@ func TestThreadWaitAfterStillPrintsTheWholeThread(t *testing.T) {
 }
 
 func TestThreadWaitStillSeesAReplyCommittedWhileTheDaemonRestarted(t *testing.T) {
+	t.Parallel()
 	w := world(t, func(w *waitWorld, x inboxStep) {
 		if x.n == 2 {
 			w.reply(t, "alice", "committed just before the restart", "carol")
@@ -282,6 +292,7 @@ func TestThreadWaitStillSeesAReplyCommittedWhileTheDaemonRestarted(t *testing.T)
 }
 
 func TestOldOtherUnreadMailDoesNotEndAThreadWaitAndItTimesOutWithExitThree(t *testing.T) {
+	t.Parallel()
 	w := world(t, nil)
 	w.sendTo(t, inboxStep{}, "carol", "waiting before the command", "bob")
 	for range 2 {
@@ -293,6 +304,7 @@ func TestOldOtherUnreadMailDoesNotEndAThreadWaitAndItTimesOutWithExitThree(t *te
 }
 
 func TestOtherMailArrivingDuringAThreadWaitEndsItAndTheCountIncludesTheBacklog(t *testing.T) {
+	t.Parallel()
 	w := world(t, func(w *waitWorld, x inboxStep) {
 		if x.n == 3 {
 			w.sendTo(t, x, "carol", "arrived during", "bob")
@@ -306,6 +318,7 @@ func TestOtherMailArrivingDuringAThreadWaitEndsItAndTheCountIncludesTheBacklog(t
 }
 
 func TestAReplyEndsAThreadWaitWhileOldUnreadMailExists(t *testing.T) {
+	t.Parallel()
 	w := world(t, func(w *waitWorld, x inboxStep) {
 		if x.n == 3 {
 			w.reply(t, "alice", "the answer", "carol")
@@ -319,6 +332,7 @@ func TestAReplyEndsAThreadWaitWhileOldUnreadMailExists(t *testing.T) {
 }
 
 func TestImmediateThreadContinuesAfterMessageWithoutConfirmingMail(t *testing.T) {
+	t.Parallel()
 	w := world(t, nil)
 	w.reply(t, "alice", "first answer")
 	w.reply(t, "carol", "second answer")
@@ -353,6 +367,7 @@ func TestImmediateThreadContinuesAfterMessageWithoutConfirmingMail(t *testing.T)
 }
 
 func TestImmediateThreadRefusesIgnoredOptions(t *testing.T) {
+	t.Parallel()
 	w := world(t, nil)
 	for _, pair := range [][]string{{"--room", "team"}, {"--limit", "1"}, {"--from", "bob"}, {"--first", "ready"}} {
 		out, _, err := w.d.run(t, false, "", "inbox", "--as", "bob", "--thread", w.rootID, pair[0], pair[1])

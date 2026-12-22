@@ -12,6 +12,7 @@ type outage struct {
 	down    bool
 	retries int
 	errOut  io.Writer
+	pace    waitPace
 }
 
 func (o *outage) stderr() io.Writer {
@@ -29,7 +30,7 @@ func (o *outage) pause(ctx context.Context, cause error) bool {
 	select {
 	case <-ctx.Done():
 		return false
-	case <-time.After(outageDelay(o.retries)):
+	case <-time.After(o.pace.outageDelay(o.retries)):
 		o.retries++
 		return true
 	}
@@ -44,13 +45,14 @@ func (o *outage) recovered() {
 
 func (o *outage) settled() { o.down, o.retries = false, 0 }
 
-func outageDelay(retries int) time.Duration {
-	d := waitRetry
+func (p waitPace) outageDelay(retries int) time.Duration {
+	p = p.filled()
+	d := p.retry
 	for range retries {
-		if d >= waitRetryCap {
+		if d >= p.retryCap {
 			break
 		}
 		d *= 2
 	}
-	return min(d, waitRetryCap)
+	return min(d, p.retryCap)
 }

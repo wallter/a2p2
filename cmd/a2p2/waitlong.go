@@ -16,14 +16,6 @@ import (
 
 const inboxWaitMax = 7 * 24 * time.Hour
 
-var (
-	inboxTurn    = node.MaxWait
-	waitRetry    = 2 * time.Second
-	registerTry  = 5 * time.Second
-	waitRetryFor = 2 * time.Minute
-	waitRetryCap = 30 * time.Second
-)
-
 func inboxWait(sec int) (time.Duration, error) {
 	if limit := int(inboxWaitMax / time.Second); sec < 0 || sec > limit {
 		return 0, &localapi.Error{User: true, Msg: fmt.Sprintf("--wait takes 0 to %d seconds (7 days), not %d", limit, sec)}
@@ -42,6 +34,7 @@ type waitRide struct {
 	NoRetry      bool
 	GroupUntil   time.Time
 	Features     []string
+	pace         waitPace
 }
 
 func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait time.Duration, ride waitRide) ([]byte, localapi.InboxResp, error) {
@@ -53,6 +46,7 @@ func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait 
 	if err := localapi.RequireFeatures(ride.Features, required...); err != nil {
 		return nil, localapi.InboxResp{}, err
 	}
+	pace := ride.pace.filled()
 	if wait == 0 {
 		return inboxPage(ctx, cl, q, 0, time.Now().Add(waitMargin))
 	}
@@ -81,11 +75,11 @@ func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait 
 	polled := false
 	if need && !ride.Forever && !baseline {
 
-		limit = minTime(end, time.Now().Add(waitRetryFor))
+		limit = minTime(end, time.Now().Add(pace.retryFor))
 	}
 	for time.Now().Before(limit) {
 		left := time.Until(limit)
-		turn := min(inboxTurn, left)
+		turn := min(pace.turn, left)
 		switch {
 		case turn == left && (!polled || last != nil):
 
@@ -126,7 +120,7 @@ func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait 
 			return nil, res, err
 		}
 		if last == nil && !ride.Forever {
-			if until := time.Now().Add(waitRetryFor); until.Before(end) {
+			if until := time.Now().Add(pace.retryFor); until.Before(end) {
 				limit = until
 			}
 		}
@@ -134,12 +128,12 @@ func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait 
 		select {
 		case <-ctx.Done():
 			return nil, res, ctx.Err()
-		case <-time.After(backoff(time.Until(limit))):
+		case <-time.After(pace.backoff(time.Until(limit))):
 		}
 	}
 	if last != nil {
 		if limit.Before(end) && !ride.Forever {
-			last = fmt.Errorf("the daemon has not answered for %s: %w", waitRetryFor, last)
+			last = fmt.Errorf("the daemon has not answered for %s: %w", pace.retryFor, last)
 		}
 		if localapi.RefusalOf(last).Code == node.ErrorUnavailable && !errors.As(last, new(*localapi.Error)) {
 
@@ -186,16 +180,17 @@ func minTime(a, b time.Time) time.Time {
 	return b
 }
 
-func backoff(left time.Duration) time.Duration {
+func (p waitPace) backoff(left time.Duration) time.Duration {
+	retry := p.filled().retry
 	if left > waitFinalTry {
-		return max(0, min(waitRetry, left-waitFinalTry))
+		return max(0, min(retry, left-waitFinalTry))
 	}
-	return max(0, min(waitRetry, waitFinalPoll, left))
+	return max(0, min(retry, waitFinalPoll, left))
 }
 
 const waitFinalPoll = 100 * time.Millisecond
 
-func retryUntil(ctx context.Context, deadline time.Time, fn func() error) error {
+func (p waitPace) retryUntil(ctx context.Context, deadline time.Time, fn func() error) error {
 	for {
 		err := fn()
 		if err == nil || ctx.Err() != nil || !unreachable(err) || !time.Now().Before(deadline) {
@@ -204,7 +199,7 @@ func retryUntil(ctx context.Context, deadline time.Time, fn func() error) error 
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(backoff(time.Until(deadline))):
+		case <-time.After(p.backoff(time.Until(deadline))):
 		}
 	}
 }

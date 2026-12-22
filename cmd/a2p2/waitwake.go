@@ -44,7 +44,7 @@ func (c *cmd) wakeLoop(o wakeOpts) error {
 		defer stop()
 		c.ctx = ctx
 	}
-	down := outage{errOut: c.stderr()}
+	down := outage{errOut: c.stderr(), pace: c.pace}
 	for {
 		err := c.wakeRound(o, guard, &down)
 		var out *outputError
@@ -69,7 +69,7 @@ func (c *cmd) wakeRound(o wakeOpts, guard *versionGuard, down *outage) error {
 	deadline := time.Now().Add(o.waitFor)
 	var giveUp time.Duration
 	if o.watch {
-		giveUp = waitRetry
+		giveUp = c.pace.filled().retry
 	}
 	registration, cl, err := c.connectWait(deadline, giveUp)
 	if err != nil {
@@ -84,7 +84,7 @@ func (c *cmd) wakeRound(o wakeOpts, guard *versionGuard, down *outage) error {
 	label := strings.SplitN(me, "@", 2)[0]
 	q := o.q
 	q.Agent = me
-	ride := waitRide{Any: true, Forever: !o.watch, NoRetry: o.watch, Features: registration.Features}
+	ride := waitRide{Any: true, Forever: !o.watch, NoRetry: o.watch, Features: registration.Features, pace: c.pace}
 	if o.settle > 0 {
 		if err := localapi.RequireFeatures(ride.Features, localapi.FeatureInboxSnapshot); err != nil {
 			return err
@@ -225,18 +225,18 @@ func (c *cmd) peekCutOff(peekCtx context.Context, err error) bool {
 }
 
 func (c *cmd) unreadDigest(ctx context.Context, o wakeOpts, g *versionGuard, peek localapi.InboxReq, ride waitRide, until time.Time) (string, error) {
-	return retryLook(ctx, o, until, func() (string, error) { return c.peekOnce(ctx, g, peek, ride) })
+	return retryLook(ctx, o, c.pace, until, func() (string, error) { return c.peekOnce(ctx, g, peek, ride) })
 }
 
 // retryLook repeats a look that failed because the daemon was away, for a
 // one-shot wait, up to until.
-func retryLook[T any](ctx context.Context, o wakeOpts, until time.Time, look func() (T, error)) (T, error) {
+func retryLook[T any](ctx context.Context, o wakeOpts, pace waitPace, until time.Time, look func() (T, error)) (T, error) {
 	for {
 		got, err := look()
 		if err == nil || o.watch || ctx.Err() != nil || localapi.RefusalOf(err).Code != node.ErrorUnavailable || errors.Is(err, errDaemonUpgraded) {
 			return got, err
 		}
-		wait := min(waitRetry, time.Until(until))
+		wait := min(pace.filled().retry, time.Until(until))
 		if wait <= 0 {
 			return got, err
 		}

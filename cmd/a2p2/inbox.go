@@ -132,7 +132,7 @@ func inbox(c *cmd, args []string) error {
 	if !c.flagSet("max-bytes") {
 		agentPage(&q)
 	}
-	ride := waitRide{Any: *peek, Features: registration.Features}
+	ride := waitRide{Any: *peek, Features: registration.Features, pace: c.pace}
 	var reader rawClient = cl
 	if len(q.Rooms) > 0 && waitFor > 0 {
 		guard := &versionGuard{cl: cl}
@@ -309,7 +309,7 @@ const (
 
 func (c *cmd) threadWait(cl *localapi.Client, q localapi.InboxReq, wait time.Duration, as string, features []string) error {
 
-	raw, res, err := readInboxRide(c.ctx, cl, q, wait, waitRide{Any: true, Features: features})
+	raw, res, err := readInboxRide(c.ctx, cl, q, wait, waitRide{Any: true, Features: features, pace: c.pace})
 	if err != nil {
 		return err
 	}

@@ -68,7 +68,7 @@ func waitCmd(c *cmd, args []string) error {
 	if adapter == "" {
 		return c.wakeLoop(wakeOpts{q: q, waitFor: waitFor, print: *printMail, watch: *watch, settle: time.Duration(*settle) * time.Second})
 	}
-	delivery := wakeDelivery{path: adapter, errOut: c.stderr(), down: outage{errOut: c.stderr()}}
+	delivery := wakeDelivery{path: adapter, errOut: c.stderr(), down: outage{errOut: c.stderr(), pace: c.pace}}
 	once := func() error { return waitOnce(c, q, waitFor, &delivery) }
 	if *watch {
 		delivery.watching = true
@@ -104,8 +104,8 @@ func (c *cmd) connectWait(deadline time.Time, giveUp time.Duration) (localapi.Re
 	outer := c.ctx
 	var cancel context.CancelFunc
 	c.ctx, cancel = context.WithDeadline(outer, retryEnd)
-	err := retryUntil(c.ctx, retryEnd, func() (err error) {
-		c.registerFor = registerTry
+	err := c.pace.retryUntil(c.ctx, retryEnd, func() (err error) {
+		c.registerFor = c.pace.filled().registration
 		if registration, err = c.registerActor("wait", false); err == nil {
 			cl, err = c.client()
 		}
@@ -139,7 +139,7 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, delivery *wake
 	var res localapi.InboxResp
 	if waitFor = time.Until(deadline); waitFor > 0 {
 		q.Agent = me
-		ride := waitRide{Any: true, Forever: true, Features: registration.Features, GroupUntil: delivery.groupUntil}
+		ride := waitRide{Any: true, Forever: true, Features: registration.Features, GroupUntil: delivery.groupUntil, pace: c.pace}
 		if _, res, err = readInboxRide(c.ctx, &delivery.guard, q, waitFor, ride); err != nil {
 			if c.ctx.Err() == nil && localapi.RefusalOf(err).Code == node.ErrorUnavailable && !errors.As(err, new(*localapi.Error)) {
 

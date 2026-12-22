@@ -8,20 +8,19 @@ import (
 	"time"
 )
 
-func shortTurns(t *testing.T, turn, retry, retryFor time.Duration) {
-	a, b, c := inboxTurn, waitRetry, waitRetryFor
-	inboxTurn, waitRetry, waitRetryFor = turn, retry, retryFor
-	t.Cleanup(func() { inboxTurn, waitRetry, waitRetryFor = a, b, c })
+func shortTurns(turn, retry, retryFor time.Duration) waitPace {
+	return waitPace{turn: turn, retry: retry, retryFor: retryFor}
 }
 
 func TestInboxWaitsOverManyCallsAndEndsWhenAMessageArrives(t *testing.T) {
-	shortTurns(t, 100*time.Millisecond, 10*time.Millisecond, time.Second)
+	t.Parallel()
 	d := inboxSteps(t, func(x inboxStep) bool {
 		if x.n == 4 {
 			x.wakeBob(t)
 		}
 		return false
 	})
+	d.pace = shortTurns(100*time.Millisecond, 10*time.Millisecond, time.Second)
 	start := time.Now()
 	for range 2 {
 		out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--wait", "3600")
@@ -38,7 +37,7 @@ func TestInboxWaitsOverManyCallsAndEndsWhenAMessageArrives(t *testing.T) {
 }
 
 func TestALongWaitOutlivesARestartOfTheDaemonButNotItsEnd(t *testing.T) {
-	shortTurns(t, 100*time.Millisecond, 20*time.Millisecond, 500*time.Millisecond)
+	t.Parallel()
 	d := inboxSteps(t, func(x inboxStep) bool {
 		if x.n != 4 {
 			panic(http.ErrAbortHandler)
@@ -46,6 +45,7 @@ func TestALongWaitOutlivesARestartOfTheDaemonButNotItsEnd(t *testing.T) {
 		x.wakeBob(t)
 		return false
 	})
+	d.pace = shortTurns(100*time.Millisecond, 20*time.Millisecond, 500*time.Millisecond)
 	if out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--wait", "3600"); err != nil || !strings.Contains(out, "wake up") {
 		t.Fatalf("after a restart: %q %v", out, err)
 	}
@@ -55,8 +55,9 @@ func TestALongWaitOutlivesARestartOfTheDaemonButNotItsEnd(t *testing.T) {
 }
 
 func TestInboxWaitEndingWithoutAMessageSaysHowLongItWaited(t *testing.T) {
-	shortTurns(t, 10*time.Millisecond, 5*time.Millisecond, time.Second)
+	t.Parallel()
 	d := inboxSteps(t, func(inboxStep) bool { return false })
+	d.pace = shortTurns(10*time.Millisecond, 5*time.Millisecond, time.Second)
 	out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--wait", "1")
 	if !errors.Is(err, errWaitRanOut) || !strings.Contains(out, "no unread messages (waited 1 s)") {
 		t.Fatalf("waited inbox: %q %v", out, err)

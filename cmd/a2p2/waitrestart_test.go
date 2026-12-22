@@ -65,7 +65,7 @@ func (x inboxStep) wakeBob(t *testing.T) {
 }
 
 func TestLongInboxWaitRetriesTheDaemonsShutdown503(t *testing.T) {
-	shortTurns(t, time.Second, time.Millisecond, time.Second)
+	t.Parallel()
 	d := inboxSteps(t, func(x inboxStep) bool {
 		if x.n == 1 {
 			ctx, stop := context.WithCancel(x.r.Context())
@@ -84,6 +84,7 @@ func TestLongInboxWaitRetriesTheDaemonsShutdown503(t *testing.T) {
 		x.wakeBob(t)
 		return false
 	})
+	d.pace = shortTurns(time.Second, time.Millisecond, time.Second)
 	out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--wait", "3600")
 	if err != nil || !strings.Contains(out, "wake up") {
 		t.Fatalf("after shutdown: %q %v", out, err)

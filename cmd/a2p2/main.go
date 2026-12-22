@@ -92,6 +92,7 @@ type cmd struct {
 	inEnded     bool
 	term        func() bool
 	noSignals   bool
+	pace        waitPace
 	flags       flagSink
 	helpText    strings.Builder
 	help        bool

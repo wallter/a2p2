@@ -28,6 +28,7 @@ import (
 type daemonForCLI struct {
 	brokenOut bool
 	ctx       context.Context
+	pace      waitPace
 	stream    chan string
 	s         *node.Surface
 	rooms     *node.Rooms
@@ -142,6 +143,7 @@ func (d *daemonForCLI) run(t *testing.T, atTerminal bool, answers string, name s
 	c.errOut = we
 	c.fs.SetOutput(io.Discard)
 	c.cl = d.cl
+	c.pace = d.pace
 	var err error
 	switch name {
 	case "send":

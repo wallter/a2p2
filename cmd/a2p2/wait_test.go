@@ -285,8 +285,9 @@ func TestWaitNamesTheExactNewestAndTotalOverMoreThanOnePage(t *testing.T) {
 }
 
 func TestWaitSurvivesADaemonRestartAndStillEndsOnMail(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, time.Minute)
+	t.Parallel()
 	d := newDaemonForCLI(t)
+	d.pace = shortTurns(time.Second, 20*time.Millisecond, time.Minute)
 	registerBob(t, d)
 	r := d.runBackground(t, "wait", "--as", "bob", "--wait", "60")
 	d.untilListening(t, "bob")
@@ -307,8 +308,9 @@ func TestWaitSurvivesADaemonRestartAndStillEndsOnMail(t *testing.T) {
 }
 
 func TestInboxPeekWaitSurvivesADaemonRestartToo(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, time.Minute)
+	t.Parallel()
 	d := newDaemonForCLI(t)
+	d.pace = shortTurns(time.Second, 20*time.Millisecond, time.Minute)
 	registerBob(t, d)
 	r := d.runBackground(t, "inbox", "--as", "bob", "--peek", "--wait", "60")
 	d.untilListening(t, "bob")
@@ -324,8 +326,9 @@ func TestInboxPeekWaitSurvivesADaemonRestartToo(t *testing.T) {
 }
 
 func TestWaitExitsTwoWhenTheDaemonStaysAwayForTheWholeWait(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, time.Minute)
+	t.Parallel()
 	d := newDaemonForCLI(t)
+	d.pace = shortTurns(time.Second, 20*time.Millisecond, time.Minute)
 	registerBob(t, d)
 	r := d.runBackground(t, "wait", "--as", "bob", "--wait", "2")
 	d.untilListening(t, "bob")
@@ -476,7 +479,7 @@ func TestAOneSecondWaitRecoversAfterTheReservedRetryHasFailed(t *testing.T) {
 }
 
 func TestADisconnectDuringRegistrationIsRetriedUntilTheDeadline(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, time.Minute)
+	t.Parallel()
 	var tries atomic.Int32
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -486,6 +489,7 @@ func TestADisconnectDuringRegistrationIsRetriedUntilTheDeadline(t *testing.T) {
 			h.ServeHTTP(w, r)
 		})
 	})
+	d.pace = shortTurns(time.Second, 20*time.Millisecond, time.Minute)
 	registerBob(t, d)
 	d.mailBob(t, "alice", "after a dropped registration")
 	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "30")
@@ -608,7 +612,7 @@ func TestAnEmptyInboxMarkAnswerCarriesNewestAsNull(t *testing.T) {
 }
 
 func TestARegistrationAnswerCutShortIsRetriedAndTheMailReported(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, time.Minute)
+	t.Parallel()
 	var tries atomic.Int32
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -623,6 +627,7 @@ func TestARegistrationAnswerCutShortIsRetriedAndTheMailReported(t *testing.T) {
 			h.ServeHTTP(w, r)
 		})
 	})
+	d.pace = shortTurns(time.Second, 20*time.Millisecond, time.Minute)
 	registerBob(t, d)
 	d.mailBob(t, "alice", "after a cut registration")
 	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "30")
@@ -652,7 +657,7 @@ func TestAReportWhoseCommitIsLostIsReportedAgainByTheNextWait(t *testing.T) {
 }
 
 func TestAStatusThatAnswersWhileInboxWaitStaysDownEndsAPeekWaitAtItsRetryCap(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, 400*time.Millisecond)
+	t.Parallel()
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasSuffix(r.URL.Path, "/inbox_wait") {
@@ -661,6 +666,7 @@ func TestAStatusThatAnswersWhileInboxWaitStaysDownEndsAPeekWaitAtItsRetryCap(t *
 			h.ServeHTTP(w, r)
 		})
 	})
+	d.pace = shortTurns(time.Second, 20*time.Millisecond, 400*time.Millisecond)
 	registerBob(t, d)
 	start := time.Now()
 	_, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--from", "alice", "--wait", "3600")
@@ -670,8 +676,9 @@ func TestAStatusThatAnswersWhileInboxWaitStaysDownEndsAPeekWaitAtItsRetryCap(t *
 }
 
 func TestARestartWithAFreshSurfaceWhileTheCommandIsBlockedStillReportsTheMail(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, time.Minute)
+	t.Parallel()
 	d := newDaemonForCLI(t)
+	d.pace = shortTurns(time.Second, 20*time.Millisecond, time.Minute)
 	registerBob(t, d)
 	r := d.runBackground(t, "wait", "--as", "bob", "--wait", "30")
 	d.untilListening(t, "bob")
@@ -704,9 +711,7 @@ func TestAFailedWriteToStdoutCommitsNothingSoTheNextWaitStillReportsTheMessage(t
 }
 
 func TestARegistrationAttemptThatStallsIsRetriedWithinTheWait(t *testing.T) {
-	old := registerTry
-	registerTry = 300 * time.Millisecond
-	t.Cleanup(func() { registerTry = old })
+	t.Parallel()
 	var tries atomic.Int32
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -717,6 +722,7 @@ func TestARegistrationAttemptThatStallsIsRetriedWithinTheWait(t *testing.T) {
 			h.ServeHTTP(w, r)
 		})
 	})
+	d.pace = waitPace{registration: 300 * time.Millisecond}
 	registerBob(t, d)
 	d.mailBob(t, "alice", "after a stalled attempt")
 	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "30")

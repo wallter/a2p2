@@ -27,7 +27,7 @@ func (c *cmd) peekPage(ctx context.Context, g *versionGuard, peek localapi.Inbox
 func (c *cmd) unreadNow(ctx context.Context, o wakeOpts, g *versionGuard, peek localapi.InboxReq, ride waitRide, until time.Time) (unreadSet, error) {
 	all := unreadSet{}
 	for {
-		res, err := retryLook(ctx, o, until, func() (localapi.InboxResp, error) { return c.peekPage(ctx, g, peek, ride) })
+		res, err := retryLook(ctx, o, c.pace, until, func() (localapi.InboxResp, error) { return c.peekPage(ctx, g, peek, ride) })
 		if err != nil {
 			return nil, err
 		}

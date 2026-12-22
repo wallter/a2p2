@@ -11,8 +11,9 @@ import (
 )
 
 func TestAnAdapterNeverRunsWhileTheReplacementDaemonsVersionCannotBeVerified(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, 5*time.Second)
+	t.Parallel()
 	d, f := newFlakyDaemon(t)
+	d.pace = shortTurns(time.Second, 20*time.Millisecond, 5*time.Second)
 	registerBob(t, d)
 	marker := filepath.Join(t.TempDir(), "ran")
 	adapter := wakeAdapter(t, `touch "`+marker+`"`)
@@ -78,8 +79,9 @@ func TestOneFailedVersionProbeBeforeDeliveryDoesNotEndAnAdapterWatch(t *testing.
 }
 
 func TestAPersistentVersionProbeFailureLeavesTheAdapterIdleUntilTheProbeAnswers(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, 300*time.Millisecond)
+	t.Parallel()
 	d, f := newFlakyDaemon(t)
+	d.pace = shortTurns(time.Second, 20*time.Millisecond, 300*time.Millisecond)
 	registerBob(t, d)
 	marker := filepath.Join(t.TempDir(), "ran")
 	adapter := wakeAdapter(t, `echo ran >> "`+marker+`"`)
@@ -111,8 +113,9 @@ func TestAPersistentVersionProbeFailureLeavesTheAdapterIdleUntilTheProbeAnswers(
 }
 
 func TestInterruptingAnIdleAdapterWatchDuringVerificationStopsCleanly(t *testing.T) {
-	shortTurns(t, time.Second, 300*time.Millisecond, time.Minute)
+	t.Parallel()
 	d, f := newFlakyDaemon(t)
+	d.pace = shortTurns(time.Second, 300*time.Millisecond, time.Minute)
 	registerBob(t, d)
 	marker := filepath.Join(t.TempDir(), "ran")
 	adapter := wakeAdapter(t, `echo ran >> "`+marker+`"`)
@@ -131,8 +134,9 @@ func TestInterruptingAnIdleAdapterWatchDuringVerificationStopsCleanly(t *testing
 }
 
 func TestAnAdapterWatchStartedWhileTheDaemonIsDownSurvivesRoundsAndRunsTheAdapterOnceAfterRecovery(t *testing.T) {
-	shortTurns(t, time.Second, 20*time.Millisecond, 300*time.Millisecond)
+	t.Parallel()
 	d := newDaemonForCLI(t)
+	d.pace = shortTurns(time.Second, 20*time.Millisecond, 300*time.Millisecond)
 	registerBob(t, d)
 	marker := filepath.Join(t.TempDir(), "ran")
 	adapter := wakeAdapter(t, `echo ran >> "`+marker+`"`)
