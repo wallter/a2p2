@@ -404,7 +404,10 @@ default.
 - `send` reads stdin for a lone `-`, or for omitted or empty text when
   stdin is redirected. The CLI accepts up to 16,384 bytes on stdin,
   including trailing line feeds, which it strips. Text and choices must
-  be valid UTF-8 and fit the encoded body limit.
+  be valid UTF-8 and fit the encoded body limit. When no byte has
+  arrived after 2 seconds, `send` and `reply` say on stderr, once, that
+  they are reading the text from standard input, and keep reading
+  (`TestSendWaitingOnAnIdlePipeSaysSoOnStderrAndStillSendsWhatArrives`).
   Use `a2p2 send --replaces ID ""` without piped data to withdraw.
   A single whitespace argument also withdraws. Omitted text at a terminal
   and empty or whitespace-only input from a pipe cannot request withdrawal

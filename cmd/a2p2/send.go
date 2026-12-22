@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -118,9 +119,44 @@ func resolveSendFiles(files []string, allowKept bool) error {
 	return nil
 }
 
+// stdinNoticeAfter is how long send and reply wait for the first byte of their
+// text before saying where they are waiting. They keep reading: the other end
+// of a pipe may be a long build.
+var stdinNoticeAfter = 2 * time.Second
+
+// noticeIfIdle reads r, and says on w that it is doing so if nothing arrives
+// for stdinNoticeAfter.
+func noticeIfIdle(r io.Reader, w io.Writer) io.Reader {
+	done := make(chan struct{})
+	timer := time.AfterFunc(stdinNoticeAfter, func() {
+		defer close(done)
+		fmt.Fprintln(w, "reading the text from standard input; give the text as an argument, or end the input, to send")
+	})
+	return &idleReader{r: r, stop: func() {
+		// A notice already being written is finished before anything follows it.
+		if !timer.Stop() {
+			<-done
+		}
+	}}
+}
+
+type idleReader struct {
+	r    io.Reader
+	stop func()
+}
+
+func (i *idleReader) Read(p []byte) (int, error) {
+	n, err := i.r.Read(p)
+	if i.stop != nil && (n > 0 || err != nil) {
+		i.stop()
+		i.stop = nil
+	}
+	return n, err
+}
+
 func readSendText(text string, choices []string, explicitBlank bool) (string, bool, error) {
 	if text == "-" || (text == "" && !terminal()) {
-		b, err := io.ReadAll(io.LimitReader(os.Stdin, core.MaxBodyBytes+1))
+		b, err := io.ReadAll(io.LimitReader(noticeIfIdle(os.Stdin, os.Stderr), core.MaxBodyBytes+1))
 		if err != nil {
 			return "", false, err
 		}
