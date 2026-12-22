@@ -125,7 +125,8 @@ What these runs established, and still holds:
   `.claude/settings.json`; Codex `[mcp_servers.a2p2]` in
   `.codex/config.toml` and the hook in `.codex/hooks.json`; `agy`
   `.gemini/config/mcp_config.json` and the `PreInvocation` hook in
-  `.gemini/config/hooks.json`.
+  `.gemini/config/hooks.json` (in a form `agy` rejects; see
+  [the Antigravity hook](#the-antigravity-hook)).
 - **Under Claude Code's output cap (D74).** With `MAX_MCP_OUTPUT_TOKENS`
   unset the model read 6 messages of 5,000 bytes in two `inbox` calls (the
   default page, 18,000 bytes); with 8,000 it called `inbox` six times, once
@@ -163,9 +164,8 @@ What these runs established, and still holds:
 - That `agy --mode plan --sandbox` holds a headless run to reading files
   under the repository in every case (see Findings: each
   refusal was seen once).
-- The exact Antigravity turn-start hook event name (`PreInvocation`) and
-  whether it accepts the output shape (`injectSteps`); both come from
-  documentation only.
+- The [Antigravity hook](#the-antigravity-hook) in a live session: that
+  `agy` loads it, runs it and shows the notice to the model.
 - Waking an idle session in Antigravity on macOS (Claude Code Monitor was verified on Linux and macOS).
 - Which environment variables each harness passes to a stdio MCP server.
 - Whether Codex hooks fire under `codex exec` without interactive trust.
@@ -263,8 +263,8 @@ the original as `<file>.a2p2.bak`. What it does today:
 |---|---|---|---|
 | MCP server, through the harness CLI | `claude mcp add --transport stdio --scope user a2p2 -- $BIN mcp --harness claude` | `codex mcp add a2p2 -- $BIN mcp --harness codex` | `agy mcp add a2p2 -- $BIN mcp --harness agy` |
 | Where the harness CLI records the server (seen in a fake home) | `~/.claude.json`, `mcpServers.a2p2` | `~/.codex/config.toml`, `[mcp_servers.a2p2]` | `~/.gemini/config/mcp_config.json` |
-| Hook file | `~/.claude/settings.json`, under `hooks` | `~/.codex/hooks.json`, under `hooks` | `~/.gemini/config/hooks.json`, events at the top level |
-| Turn-start hook | `UserPromptSubmit` | `UserPromptSubmit` | `PreInvocation` (unverified name) |
+| Hook file | `~/.claude/settings.json`, under `hooks` | `~/.codex/hooks.json`, under `hooks` | `~/.gemini/config/hooks.json`, under the hook name `a2p2` |
+| Turn-start hook | `UserPromptSubmit` | `UserPromptSubmit` | `PreInvocation`, acting on a turn's first model call ([the Antigravity hook](#the-antigravity-hook)) |
 
 Each hook entry runs `$BIN hook --harness <name> --event <event>` with a
 5-second timeout; for Claude Code and Codex the entry is wrapped as
@@ -349,7 +349,7 @@ spacing and escapes.
 |---|---|
 | Claude Code or Codex, turn start | `{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"<notice>"}}` |
 | Claude Code or Codex, `Stop` (legacy-only) | `{"decision":"block","reason":"<notice>"}`, skipped when `stop_hook_active` is true |
-| Antigravity CLI, turn start | `{"injectSteps":[{"systemMessage":"<notice>"}]}` (documented shape, unverified) |
+| Antigravity CLI, turn start | `{"injectSteps":[{"systemMessage":{"systemMessage":"<notice>"}}]}`, only when `invocationNum` is 0 or absent (documented shape, not run live) |
 | Antigravity CLI, `Stop` (legacy-only) | `{"decision":"continue","reason":"<notice>"}`, skipped when `continuationActive` is true |
 
 The mailbox is found from the working directory: `CLAUDE_PROJECT_DIR` or
@@ -362,6 +362,47 @@ sessions of one harness share a directory and the hook has no
 `A2P2_NAME`, the notice follows the one the daemon saw register most
 recently, so set `A2P2_NAME` in the harness's environment, not only
 `--name`.
+
+## The Antigravity hook
+
+This hook has never been seen to work in a live session. What is known, by
+source:
+
+**Seen in `agy`'s log** (Linux, 1.6.1, 2026-12-22). Earlier a2p2 versions
+wrote the event at the top level, `{"PreInvocation":[...]}`. `agy` logged
+`failed to parse hooks.json: json: cannot unmarshal array into Go struct
+field .PreInvocation` and `loaded 0 named hooks from 1 hooks.json file(s)`,
+so no hook in that file ran.
+
+**From `agy`'s documentation** (`hooks.md`, which ships with it under
+`~/.gemini/antigravity-cli/builtin/skills/agy-customizations/docs/`):
+
+- Each top-level key of `hooks.json` is a hook's name, holding its events.
+  a2p2 writes `{"a2p2":{"PreInvocation":[{"type":"command","command":...,"timeout":5}]}}`.
+  `"enabled": false` on the hook turns it off.
+- `PreInvocation` runs before every model call. `invocationNum` is 0 at the
+  start of a turn and counts up with each later call in it.
+- The input has `workspacePaths`, `cwd`, `conversationId` and
+  `lastUserInput`, among others. It has no `prompt` field.
+- The output is parsed strictly. `systemMessage` is an object inside the
+  step, and the injected message stays in the conversation.
+
+So the hook prints the notice when `invocationNum` is 0 and nothing on the
+later calls, and on `PreInvocation` it takes `lastUserInput` as the prompt.
+It also speaks when `invocationNum` is absent: protobuf's JSON form leaves a
+zero out unless told otherwise, and which of the two `agy` sends was not
+seen.
+
+`install` moves a2p2's entry out of the old form and leaves other people's
+entries where they are. While any top-level value is not an object, `agy`
+rejects the whole file, so `install` and `doctor` name such keys; moving
+them under a hook name is up to their owner. `doctor` also reports the old
+form (fix: `a2p2 install agy`) and a disabled a2p2 hook.
+
+**Not run.** A live session still has to show that `agy` loads the file and
+runs the hook, that the model sees the notice once per turn, and that `agy`
+takes an empty standard output (what the hook prints when it has nothing to
+say) without trouble. The documentation asks for a JSON object.
 
 ## From documentation, not run
 
@@ -590,8 +631,9 @@ gets exactly one argument, the same fixed prompt for all rooms and filters.
 When the configured turn-start event supplies this exact `prompt` after
 trimming whitespace, the hook skips the unread query. This also applies
 to adapters that send `UserPromptSubmit` directly. Adding other text
-keeps the reminder. `Stop` still checks for unread mail. The Antigravity
-event and input shape remain unverified in a live session.
+keeps the reminder. `Stop` still checks for unread mail. On Antigravity's
+`PreInvocation` the hook reads `lastUserInput` instead of `prompt`, which
+has not been run live.
 
 Both notification modes ask the daemon to leave message
 content out of the wait reply. Older daemons can still send a preview

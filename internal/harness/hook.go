@@ -23,7 +23,14 @@ type hookInput struct {
 	StopActive any `json:"stop_hook_active,case:strict"`
 	Continuing any `json:"continuationActive,case:strict"`
 	Mode       any `json:"permission_mode,case:strict"`
+	Invocation any `json:"invocationNum,case:strict"`
+	LastInput  any `json:"lastUserInput,case:strict"`
 }
+
+// turnStart reports whether agy's invocationNum is that of a turn's first model
+// call. PreInvocation runs before every call. An absent field counts as 0,
+// since protojson leaves a zero out unless told otherwise.
+func turnStart(n any) bool { return n == nil || n == 0.0 || n == "0" }
 
 func Hook(ctx context.Context, c *localapi.Client, name, event string, stdin io.Reader, stdout io.Writer) error {
 	return HookWith(ctx, c, name, event, "", "", stdin, stdout)
@@ -72,9 +79,16 @@ func HookWith(ctx context.Context, c *localapi.Client, name, event, label string
 	if cwd == "" && label == "" || active && event == "Stop" {
 		return nil
 	}
+	if name == "agy" && event == "PreInvocation" && !turnStart(in.Invocation) {
+		return nil
+	}
 
 	if event == "UserPromptSubmit" || (event != "" && event == specs[name].first) {
-		if prompt, _ := in.Prompt.(string); strings.TrimSpace(prompt) == WakePrompt {
+		said := in.Prompt
+		if name == "agy" && event == "PreInvocation" {
+			said = in.LastInput
+		}
+		if prompt, _ := said.(string); strings.TrimSpace(prompt) == WakePrompt {
 			return nil
 		}
 	}
@@ -98,8 +112,8 @@ func HookWith(ctx context.Context, c *localapi.Client, name, event, label string
 	case name == "agy" && event == "Stop":
 		out = map[string]any{"decision": "continue", "reason": notice}
 	case name == "agy":
-
-		out = map[string]any{"injectSteps": []any{map[string]any{"systemMessage": notice}}}
+		step := map[string]any{"systemMessage": map[string]any{"systemMessage": notice}}
+		out = map[string]any{"injectSteps": []any{step}}
 	case event == "Stop":
 		out = map[string]any{"decision": "block", "reason": notice}
 	default:

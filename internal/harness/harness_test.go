@@ -480,7 +480,8 @@ func TestHookOutputs(t *testing.T) {
 		}
 		var text string
 		if name == "agy" {
-			text = v["injectSteps"].([]any)[0].(map[string]any)["systemMessage"].(string)
+			step := v["injectSteps"].([]any)[0].(map[string]any)
+			text = step["systemMessage"].(map[string]any)["systemMessage"].(string)
 		} else {
 			hs := v["hookSpecificOutput"].(map[string]any)
 			if len(v) != 1 || hs["hookEventName"] != "UserPromptSubmit" {
@@ -783,7 +784,11 @@ func TestHookDoesNotEchoWatcherPrompt(t *testing.T) {
 	check := func(name, event, prompt string, wantNotice bool) {
 		t.Helper()
 		var out bytes.Buffer
-		in, _ := json.Marshal(map[string]string{"cwd": "/work/proj", "prompt": prompt})
+		field := "prompt"
+		if name == "agy" && event == "PreInvocation" {
+			field = "lastUserInput"
+		}
+		in, _ := json.Marshal(map[string]string{"cwd": "/work/proj", field: prompt})
 		if err := Hook(context.Background(), c, name, event, bytes.NewReader(in), &out); err != nil {
 			t.Fatal(err)
 		}
