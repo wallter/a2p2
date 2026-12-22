@@ -51,7 +51,7 @@ func waitCmd(c *cmd, args []string) error {
 		return err
 	}
 	if c.fs.NArg() > 0 {
-		return usagef("a2p2 wait --as LABEL [--print] [--settle SECONDS] [--notify-to PATH] [--watch] [--wait SECONDS] [--room R]... [--from LABEL] [--first WORD] [--not-first WORD]: takes no arguments")
+		return usagef("a2p2 wait [--as LABEL] [--print] [--settle SECONDS] [--notify-to PATH] [--watch] [--wait SECONDS] [--room R]... [--from LABEL] [--first WORD] [--not-first WORD]: takes no arguments")
 	}
 	waitFor, err := inboxWait(*wait)
 	if err != nil {
@@ -60,8 +60,8 @@ func waitCmd(c *cmd, args []string) error {
 	if waitFor == 0 {
 		return flagError("--wait takes 1 to 604800 seconds")
 	}
-	if *c.as == "" {
-		return usagef("a2p2 wait needs --as LABEL: the mailbox it waits for")
+	if shell, _ := agentShell(); *c.as == "" && (shell == "" || c.asSet() || *c.person) {
+		return usagef("a2p2 wait needs --as LABEL outside an agent's shell: the mailbox it waits for")
 	}
 	room, names := rooms.scope()
 	q := localapi.InboxReq{Room: room, Rooms: names, From: from, First: first, NotFirst: notFirst, WaitMark: true, SignalOnly: adapter != ""}

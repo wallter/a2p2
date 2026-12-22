@@ -93,7 +93,7 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   Only messages after message ID, from that author (LABEL or LABEL@MACHINE),
                                   or opening with that word (DONE or DONE:); each repeatable. Others stay unread.
                                   --not-first WORD (repeatable) is the reverse: leave out mail opening with WORD.
-  a2p2 wait --as LABEL [--print] [--settle SECONDS] [--notify-to PATH] [--watch] [--wait SECONDS] [--room R]... [--from LABEL] [--first WORD] [--not-first WORD]
+  a2p2 wait [--as LABEL] [--print] [--settle SECONDS] [--notify-to PATH] [--watch] [--wait SECONDS] [--room R]... [--from LABEL] [--first WORD] [--not-first WORD]
                                   Repeat --room for several rooms, or omit --room for every room.
                                   Wait up to 7 days by default for unreported mail, including edits.
                                   Mail stays unread. Exit 0 on mail, 3 on timeout, 7 if the daemon was upgraded meanwhile.

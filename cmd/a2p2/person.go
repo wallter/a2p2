@@ -171,8 +171,8 @@ func (c *cmd) registerActor(command string, writes bool) (localapi.RegisterResp,
 	if err := cl.Call(ctx, "register", req, &a); err != nil {
 		return localapi.RegisterResp{}, err
 	}
-	if shell != "" {
-
+	if shell != "" && !c.namedActor {
+		c.namedActor = true // a wait registers again each round
 		fmt.Fprintf(c.stderr(), "acting as %s (%s is set: an agent's shell; --as LABEL to act as another)\n", display.EscapeDisplay(a.ID), shell)
 	}
 	return a, nil

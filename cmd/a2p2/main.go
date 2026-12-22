@@ -79,6 +79,7 @@ func notNegative(flagName string, n int) error {
 type cmd struct {
 	ctx         context.Context
 	registerFor time.Duration
+	namedActor  bool // said whom an agent's shell acts as
 	fs          *flag.FlagSet
 	json        *bool
 	as          *string
