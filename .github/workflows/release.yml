@@ -19,7 +19,7 @@ name: release
 # comment (scripts/workflows.sh, run by make check, refuses a tag or a
 # branch name).
 #
-# The tests are not run here: `make prerelease` ran check, lint, vuln, the
+# The tests are not run here: `make prerelease` ran check, model, lint, vuln, the
 # Linux suite in a container and a chaos run on this commit, and `make tag`
 # refuses to tag a commit without its stamp (DECISIONS, D-cycle). A tag
 # pushed by hand skips that gate; the steps below still build from the tag

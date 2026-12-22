@@ -15,9 +15,20 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   longer repeats values.
 - `a2p2 install claude`, `codex` and `agy` refuse a program whose file is not
   named `a2p2`; `doctor` and `uninstall` could not recognise its hooks (D191).
+- `a2p2 room leave` cancels a join request that still waits for its admin.
+- A join whose admin machine does not answer is polled less often, down to once
+  a minute. One that answers is still polled every 5 seconds.
+- `make prerelease` runs the delivery model at its full bounds (`make model`).
+  `make quick` is removed; use `make fast` (D193).
 
 ### Fixed
 
+- A member that sends many records with bad signatures no longer holds up sends
+  in other rooms: signatures are checked before the shared lock (D192).
+- The reachability check asks a member that did not answer again after ten
+  minutes instead of an hour, so a small room no longer stays at "unknown".
+- `a2p2 invite` on a machine whose port is taken names that fault first, not
+  the hub.
 - `a2p2 install` removes the end-of-turn hook that versions before 0.8.0 could
   add.
 - Changing a harness's JSON settings no longer sorts or re-indents the rest of

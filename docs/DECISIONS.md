@@ -174,6 +174,8 @@ archive.
 | D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
+| D193 | `make model` in prerelease; `make quick` and `scripts/crypto-imports.sh` removed | 2026-12-22 | current | [here](#d193) |
+| D192 | Signatures of peer data are checked before the rooms lock; the decision stays inside | 2026-12-22 | current | [here](#d192) |
 | D191 | Harness hooks are installed only from a file named `a2p2`, install removes the old `Stop` hook, and JSON settings keep the layout of what does not change | 2026-12-22 | current | [here](#d191) |
 | D190 | Remove second ways to do one thing: level flags on `inbox`, `--all-rooms` on `inbox`/`wait`, `wait --notify`, the Docker network benchmark (supersedes D175 in part) | 2026-12-21 | current | [here](#d190) |
 | D189 | A settled wait whose mail was read meanwhile keeps waiting (supersedes D172 in part) | 2026-12-21 | current | [here](#d189) |
@@ -3979,3 +3981,35 @@ people's files, so an edit now rewrites only what it changes
 and falls back to the plain encoding if they differ.
 
 Revisit if a harness gives plugins a place of their own for hooks.
+
+<a id="d192"></a>
+## D192. Signatures of peer data are checked before the rooms lock; the decision stays inside (2026-12-22)
+
+One lock and one write transaction cover all rooms, and every signature of a
+pull was checked inside them. A member that sent 512 records with bad
+signatures held up a send in another room for 285 ms at the median instead
+of 2.
+
+`Exchange.check` parses and checks first, with a copy of the room's keys. The
+locked pass gets every entry and record with its result, uses a result only for
+the same key, and decides everything that depends on state as before. Entries
+with a bad signature are passed on too: dropping them would change the key set
+and with it the decision about others.
+
+Rejected: a lock for each room, which touches every caller and the lock order;
+and giving up on a batch after some bad signatures, which would refuse good
+records of other authors that a relay sent along.
+
+Revisit if waiting for the lock shows up again in a measurement.
+
+<a id="d193"></a>
+## D193. The full delivery model runs before a tag, and duplicates of other checks are gone (2026-12-22)
+
+The race runs of the delivery model use smaller bounds, so nothing ran it at
+full bounds before a release. `make prerelease` now has a step for it,
+`make model`, without the race detector.
+
+`make quick` did what `make fast` does, and `scripts/crypto-imports.sh` what
+`internal/archtest` does. Both are removed.
+
+Revisit if the step takes longer than the rest of the prerelease.
