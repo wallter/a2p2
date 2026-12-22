@@ -123,6 +123,11 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-
   margin-bottom: .24rem; color: var(--fg); background: transparent; text-align: left; border: 0;
 }
 .room-choice .l { min-width: 0; }
+/* The hide button stays narrow so a room's second line fits; touch keeps 24px or more. */
+#rooms .room-choice, #hidden-rooms .room-choice { gap: .65rem; padding-inline: .7rem .35rem; }
+#side .room-visibility { width: 1.6rem; }
+#side .room-visibility svg { width: .95rem; height: .95rem; }
+.room-choice .sub:not(.warn) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .room-choice .sub { display: block; font-size: .76rem; font-weight: 400; color: var(--muted); }
 .room-choice svg { color: var(--muted); }
 #side button:not([aria-current]):hover:enabled { background: var(--panel); }
@@ -442,6 +447,7 @@ dialog td, dialog th { text-align: left; border-bottom: 1px solid var(--line); p
   .narrow { display: inline-grid; }
   .nav-open #side { display: flex; flex: 1; }
   .nav-open main { display: none; }
+  #side .room-visibility { width: 2.4rem; }
   #close-nav { margin-left: auto; color: var(--fg); }
   .bar { min-height: 3.6rem; padding: .5rem .8rem; }
   /* With no sidebar the button may wrap to the left edge: hang the panel from the bar's right. */
