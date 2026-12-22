@@ -26,6 +26,10 @@
       <nav aria-labelledby="rooms-title">
         <h2 id="rooms-title">Rooms <span id="room-count"></span></h2>
         <ul id="rooms" class="list"></ul>
+        <details id="archive" hidden>
+          <summary id="archive-title">Hidden rooms</summary>
+          <ul id="hidden-rooms" class="list"></ul>
+        </details>
       </nav>
       <section id="roster" aria-labelledby="roster-title">
         <h2 id="roster-title">Active agents <span id="agent-count"></span></h2>
@@ -97,8 +101,14 @@
           <span id="scope"></span>
         </div>
         <button id="for-me" aria-pressed="false" aria-controls="msgs" title="Messages addressed to you, choices and @everyone">For me</button>
-        <button id="unread" title="Show first unread" hidden></button>
-        <button id="read-room" title="Mark every unread message in this room read" hidden>Mark room read</button>
+        <details id="read-tools">
+          <summary>Read tools</summary>
+          <div class="read-panel">
+            <span id="caught-up">No unread mail</span>
+            <button id="unread" title="Show first unread" hidden></button>
+            <button id="read-room" title="Mark every unread message in this room read" hidden>Mark room read</button>
+          </div>
+        </details>
         <button id="focus-mode" aria-pressed="false" aria-controls="side" title="Hide the room list">Focus</button>
         <button id="toggle-updates" title="Toggle the updates panel" type="button" aria-expanded="true" aria-controls="aside">Hide updates</button>
         <button id="find" class="icon" aria-label="Find in loaded messages" title="Find in loaded messages (/)" aria-controls="search" aria-expanded="false"></button>

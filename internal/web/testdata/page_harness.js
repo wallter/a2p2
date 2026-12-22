@@ -168,7 +168,9 @@ const document = {
   createElementNS: (_, t) => make(t),
   createTextNode: (s) => new Text(s),
   querySelector: (sel) => root.querySelector(sel),
-  addEventListener() {},
+  listeners: {},
+  addEventListener: Element.prototype.addEventListener,
+  dispatch: Element.prototype.dispatch,
 };
 const $ = (id) => { const e = document.getElementById(id); if (!e) throw new Error("index.html has no id " + id); return e; };
 
@@ -341,7 +343,7 @@ process.on("uncaughtException", (e) => errors.push("uncaught: " + e.message));
 process.on("unhandledRejection", (e) => errors.push("unhandled: " + (e && e.message)));
 
 const preferences = new Map(roomId === "updates-default" ? [] : [["a2p2.updatesCollapsed", "true"]]);
-if (!base && (roomId === "updates" || roomId === "updates-default")) win.localStorage = {
+if (!base && (roomId === "updates" || roomId === "updates-default" || roomId === "sidebar")) win.localStorage = {
   getItem: (k) => preferences.has(k) ? preferences.get(k) : null,
   setItem: (k, v) => preferences.set(k, String(v)),
 };
@@ -1032,15 +1034,19 @@ async function mentionScenario() {
   const st = state.status, node = st.node, remote = "12345678abcdef";
   assert.equal(writers.length, 1);
   assert.equal(writers[0].agent, "alice@" + node);
-  writers[0].last_seen = "2025-02-02";
-  writers.push({ agent: "alice@" + remote, last_seen: "2025-02-03" });
+  const now = Date.now(), hour = 3600 * 1000, day = 24 * hour;
+  const iso = t => new Date(t).toISOString();
+  writers[0].last_seen = iso(now - 2 * hour);
+  writers.push({ agent: "alice@" + remote, last_seen: iso(now - hour) });
+  writers.push({ agent: "stale-remote@" + remote, last_seen: iso(now - 3 * day) });
   st.rooms.find(r => r.id === st.local).members.push({ node: remote });
   for (const a of st.agents) {
     a.listening = a.label === "zed";
-    a.last_seen = "2025-01-01";
-    a.last_active = a.label === "bob" ? "2025-02-02" : "";
+    a.last_seen = iso(now - 6 * hour);
+    a.last_active = a.label === "bob" ? iso(now - 3 * hour) : a.label === "alice" ? iso(now - 5 * 60 * 1000) : "";
   }
-  st.agents.push({ label: "<img src=x>", last_seen: "2024-01-01" });
+  st.agents.push({ label: "<img src=x>", last_seen: iso(now - 8 * hour) });
+  st.agents.push({ label: "stale-local", last_seen: iso(now - 3 * day) });
   ctx.fixture = st;
   inPage("S.st = fixture; S.room = S.shown = S.st.local; signedOut = ''; renderHead()");
   const sends = [];
@@ -1068,14 +1074,36 @@ async function mentionScenario() {
   input("@");
   await idle("writers");
   assert.deepEqual(menu.children.map(r => r.firstChild.textContent),
-    ["@zed", "@alice", "@alice", "@bob", "@<img src=x>", "@everyone"]);
-  assert.match(menu.firstChild.textContent, /Listening/);
+    ["@alice", "@alice", "@zed", "@bob", "@<img src=x>", "@everyone"]);
+  assert.match(menu.children[2].textContent, /Listening/);
   assert.equal(menu.querySelector("img"), null);
-  assert.match(menu.children[1].textContent, /12345678/);
+  assert.match(menu.firstChild.textContent, /12345678/);
+  input("@stale");
+  assert.ok(menu.hidden);
+  // Stale agent stopped listening while menu was open: pickMention revalidates and rejects it.
+  const zedAgent = st.agents.find(a => a.label === "zed");
+  const prevZedSeen = zedAgent.last_seen;
+  zedAgent.last_seen = iso(now - 3 * day);
+  input("@zed");
+  assert.equal(menu.children.length, 1);
+  zedAgent.listening = false;
+  key("Enter");
+  assert.equal(ta.value, "@zed");
+  assert.ok(menu.hidden);
+  zedAgent.listening = true;
+  zedAgent.last_seen = prevZedSeen;
+  input("@");
   key("ArrowUp");
   assert.equal(menu.children.at(-1).getAttribute("aria-selected"), "true");
   key("Escape");
   assert.ok(menu.hidden);
+  st.agents.push({ label: "agent-build", last_seen: iso(now - 30 * 1000) }, { label: "agent-bundled", last_seen: iso(now - 60 * 1000) });
+  input("@BUILD");
+  assert.equal(menu.firstChild.firstChild.textContent, "@agent-build");
+  input("@bld");
+  assert.equal(menu.children.length, 2);
+  st.agents.splice(-2);
+  key("Escape");
   input("@alice");
   ta.selectionStart = ta.selectionEnd = 3;
   ta.dispatch("keyup", { key: "ArrowLeft" });
@@ -1301,6 +1329,68 @@ async function titleScenario(server) {
       assert.match(sendCard.textContent, /Staged 3h ago \(/);
       assert.match(addCard.textContent, /Requested 3h ago \(/);
 
+      process.stdout.write("ok", () => process.exit(0));
+      return;
+    }
+    if (!base && roomId === "sidebar") {
+      const assert = require("node:assert/strict");
+      inPage(`
+        S.st = {node:"n", local:"a", rooms:[{id:"a", label:"alpha"}, {id:"b", label:"beta"}]};
+        S.room = S.shown = "a";
+        S.counts = {a:30,b:10};
+        S.activity = {a:10,b:20};
+        renderSide(); renderHead();
+      `);
+      const visible = $("rooms"), hidden = $("hidden-rooms");
+      assert.equal(visible.firstChild.firstChild.dataset.room, "b");
+      assert.equal(visible.querySelector(".badge"), null);
+      assert.ok(!$("read-tools").open);
+      assert.equal(visible.children[1].firstChild.getAttribute("aria-current"), "true");
+      visible.firstChild.children[1].click();
+      assert.equal(preferences.get("a2p2.hiddenRooms"), '["b"]');
+      assert.equal(hidden.children.length, 1);
+      hidden.firstChild.children[1].click();
+      assert.equal(visible.children.length, 2);
+      visible.firstChild.children[1].click();
+      const proto = Object.getPrototypeOf($("archive-title"));
+      const prevFocus = proto.focus;
+      proto.focus = function() { inPage("document").activeElement = this; };
+      try {
+        $("archive-title").focus();
+        inPage('S.questions = [{room:"b"}]; S.requests = [{room:"b"}]; S.replies = [{room:"a"}]; S.humanMentions = {a:1}; renderSide()');
+        assert.ok($("archive").hidden);
+        assert.equal(inPage("document.activeElement"), visible.firstChild.firstChild);
+      } finally {
+        proto.focus = prevFocus;
+      }
+      assert.equal(preferences.get("a2p2.hiddenRooms"), "[]");
+      assert.deepEqual(visible.querySelectorAll(".badge").map(b => b.textContent), ["2","2"]);
+      assert.ok(visible.firstChild.children[1].disabled);
+      assert.equal($("details").querySelector("path").getAttribute("d"), inPage("paths.details"));
+      assert.equal($("toggle-updates").getAttribute("aria-controls"), "aside");
+      process.stdout.write("ok", () => process.exit(0));
+      return;
+    }
+    if (!base && roomId === "readtools") {
+      const assert = require("node:assert/strict");
+      const tools = $("read-tools"), summary = tools.querySelector("summary");
+      $("app").hidden = false;
+      summary.focus = () => { document.activeElement = summary; };
+      const press = () => document.dispatch("keydown", { key: "Escape", target: document.body });
+      tools.open = true;
+      $("search").hidden = false;
+      document.dispatch("pointerdown", { target: $("read-room") });
+      document.dispatch("pointerdown", { target: summary });
+      assert.ok(tools.open, "a press inside closed the panel");
+      press();
+      assert.ok(!tools.open);
+      assert.equal(document.activeElement, summary);
+      assert.ok(!$("search").hidden, "one Escape closed two things");
+      tools.open = true;
+      document.activeElement = null;
+      document.dispatch("pointerdown", { target: $("text") });
+      assert.ok(!tools.open, "a press outside left the panel open");
+      assert.equal(document.activeElement, null, "a press outside moved focus");
       process.stdout.write("ok", () => process.exit(0));
       return;
     }

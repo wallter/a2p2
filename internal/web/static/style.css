@@ -17,6 +17,8 @@ body {
   --accent: #ad390c;
   --accent-fg: white;
   --mine: #ffebde;
+  --mention-bg: #e8f1f8;
+  --mention-accent: #1e5f8a;
   --ok: #116d53;
   --warn: #89500c;
   --tint: #fff6dc;
@@ -44,6 +46,8 @@ body[data-theme=dark] {
   --accent: #ff956c;
   --accent-fg: #271b15;
   --mine: #41271b;
+  --mention-bg: #1f3242;
+  --mention-accent: #8cc8ff;
   --ok: #64e0ae;
   --warn: #ffce78;
   --tint: #3c3123;
@@ -114,11 +118,20 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-
 .directory h2::after { content: ""; height: 1px; background: var(--line); flex: 1; }
 .directory h2 span { font-weight: 400; color: var(--muted); order: 2; }
 .list { list-style: none; padding: 0; margin: 0; }
+#rooms li, #hidden-rooms li { display: flex; align-items: center; }
+#archive summary { font-size: .85rem; padding: .5rem; }
+#archive summary, .room-visibility, #caught-up { color: var(--muted); }
+#caught-up { font-size: .85rem; }
 .room-choice {
-  display: flex; align-items: center; gap: .8rem; width: 100%; padding: .7rem .8rem; font-size: .99rem;
+  min-width: 0; display: flex; align-items: center; gap: .8rem; width: 100%; padding: .7rem .8rem; font-size: .99rem;
   margin-bottom: .24rem; color: var(--fg); background: transparent; text-align: left; border: 0;
 }
 .room-choice .l { min-width: 0; }
+/* The hide button stays narrow so a room's second line fits; touch keeps 24px or more. */
+#rooms .room-choice, #hidden-rooms .room-choice { gap: .65rem; padding-inline: .7rem .35rem; }
+#side .room-visibility { width: 1.6rem; }
+#side .room-visibility svg { width: .95rem; height: .95rem; }
+.room-choice .sub:not(.warn) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .room-choice .sub { display: block; font-size: .76rem; font-weight: 400; color: var(--muted); }
 .room-choice svg { color: var(--muted); }
 #side button:not([aria-current]):hover:enabled { background: var(--panel); }
@@ -192,18 +205,29 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-
 #read-room { flex: none; font-size: .81rem; padding: .45rem .55rem; border-radius: 2rem; }
 #msgs > :focus { outline: 2px solid var(--accent); outline-offset: 2px; scroll-margin-top: .5rem; }
 #scope { font-size: .82rem; color: var(--muted); border-left: 1px solid var(--control); padding-left: .9rem; margin-left: .4rem; }
-#details { display: inline-flex; flex-direction: row-reverse; align-items: center; gap: .5rem; font-size: .85rem; margin-left: .4rem; border-color: var(--line); }
-#toggle-updates {
+#details, #toggle-updates, #read-tools summary {
   display: inline-flex; gap: .45rem; align-items: center; font-size: .85rem;
-  padding: .45rem .65rem; white-space: nowrap;
+  padding: .45rem .75rem; white-space: nowrap; border: 1px solid var(--line); border-radius: 2rem;
 }
-#toggle-updates::before {
-  content: ""; width: 1rem; height: .8rem; border: 1.5px solid;
-  border-radius: .18rem; box-shadow: inset -.32rem 0 currentColor;
+#details { flex-direction: row-reverse; }
+#toggle-updates::after, #read-tools summary::after {
+  content: ""; width: .45rem; height: .45rem; border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0; transform: translateY(-.1rem) rotate(45deg);
 }
-#toggle-updates[aria-expanded=false]::before { box-shadow: none; }
-#toggle-updates:hover { text-decoration: underline; text-underline-offset: .2em; }
-#toggle-updates[aria-expanded=false] { color: var(--accent); background: var(--mine); border-color: currentColor; }
+#toggle-updates[aria-expanded=true], #read-tools[open] summary { color: var(--accent); background: var(--mine); border-color: currentColor; }
+#toggle-updates[aria-expanded=true]::after, #read-tools[open] summary::after { transform: translateY(.1rem) rotate(225deg); }
+/* Read tools floats over the page, so opening it moves nothing. */
+#read-tools { position: relative; flex: none; }
+#read-tools summary { list-style: none; font-weight: 600; user-select: none; }
+#read-tools summary::-webkit-details-marker { display: none; }
+#read-tools:not([open]) summary:hover { background: var(--bg); }
+#read-tools summary:hover { text-decoration: none; }
+.read-panel {
+  position: absolute; z-index: 3; top: calc(100% + .35rem); right: 0;
+  display: flex; flex-direction: column; gap: .4rem;
+  width: max-content; min-width: 12rem; max-width: min(18rem, 90vw); padding: .65rem;
+  background: var(--panel); border: 1px solid var(--line); border-radius: .6rem; box-shadow: var(--shade);
+}
 #find[aria-expanded=true] { color: var(--accent); background: var(--mine); }
 #search { display: flex; align-items: center; gap: .25rem; padding: .55rem 1rem; border-bottom: 1px solid var(--line); }
 #query { flex: 1; }
@@ -277,13 +301,14 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-
 /* Keep the destination and visibility explanation beside the draft. */
 #compose { padding-block: .6rem 1rem; max-height: 48vh; overflow: auto; }
 #compose .row { border: 1px solid var(--control); border-radius: .7rem; padding: .82rem .95rem; box-shadow: var(--shade); background: var(--panel); }
-#compose .row:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+#compose .row:focus-within { border-color: var(--mention-accent); box-shadow: 0 0 0 1px var(--mention-accent); }
 #mentions { max-height: min(11rem, 18vh); overflow: auto; border-bottom: 1px solid var(--line); margin-bottom: .4rem; }
 .mention { display: flex; align-items: center; gap: .45rem; padding: .35rem .5rem; border-radius: .4rem; cursor: pointer; }
 .mention bdi { overflow-wrap: anywhere; }
+.mention[aria-selected=true] bdi:first-child { font-weight: 600; color: var(--mention-accent); }
 .mention .sub { margin-left: auto; }
 .mention:hover { background: var(--bg); }
-.mention[aria-selected=true] { background: var(--mine); box-shadow: inset 3px 0 var(--accent); }
+.mention[aria-selected=true] { background: var(--mention-bg); box-shadow: inset 3px 0 var(--mention-accent); }
 #text { display: block; width: 100%; font-size: 1rem; padding: .2rem; border: 0; resize: none; min-height: 3rem; max-height: 20vh; field-sizing: content; }
 #text:focus-visible { outline: none; }
 #text::placeholder { color: var(--muted); }
@@ -297,7 +322,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-
 .guidance .sub { font-size: .79rem; }
 #to-note { min-width: 0; }
 #to-note bdi { color: var(--fg); font-weight: 600; }
-#to-note code { color: var(--accent); font: .8rem var(--mono); }
+#to-note code { color: var(--mention-accent); font: .8rem var(--mono); }
 #send-help { flex: none; }
 #replying { background: var(--mine); padding: .5rem .75rem; border-radius: .6rem; color: var(--accent); font-size: .85rem; margin-bottom: .4rem; }
 #failed-send:not(:empty) { margin-bottom: .5rem; font-size: .875rem; overflow-wrap: anywhere; }
@@ -426,8 +451,13 @@ dialog td, dialog th { text-align: left; border-bottom: 1px solid var(--line); p
   .narrow { display: inline-grid; }
   .nav-open #side { display: flex; flex: 1; }
   .nav-open main { display: none; }
+  #side .room-visibility { width: 2.4rem; }
   #close-nav { margin-left: auto; color: var(--fg); }
   .bar { min-height: 3.6rem; padding: .5rem .8rem; }
+  /* With no sidebar the button may wrap to the left edge: hang the panel from the bar's right. */
+  .bar { position: relative; }
+  #read-tools { position: static; }
+  .read-panel { top: auto; right: .5rem; margin-top: .35rem; }
 }
 @media (max-width: 48rem) {
   main { display: flex; flex-direction: column; overflow-y: auto; }
@@ -439,8 +469,7 @@ dialog td, dialog th { text-align: left; border-bottom: 1px solid var(--line); p
   #permissions { flex: none; overflow: visible; max-height: none; }
   #conversation { flex: 1 0 min(20rem, 100%); }
   #stream { min-height: 6rem; overscroll-behavior: auto; }
-  #toggle-updates { padding: .35rem .5rem; font-size: .8rem; }
-  #toggle-updates::before { display: none; }
+  #toggle-updates, #read-tools summary { padding: .35rem .5rem; font-size: .8rem; }
   #details { width: 2.4rem; height: 2.4rem; justify-content: center; margin: 0; padding: 0; border: 0; color: var(--muted); flex: none; }
   #details span { display: none; }
   .room-title { gap: .25rem; }

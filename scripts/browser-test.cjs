@@ -43,6 +43,11 @@ async function openConsole(page, cli) {
   await page.goto(address).catch(() => { throw new Error("Could not open the test console"); });
 }
 
+// The button that opens a room. The sidebar also has a "Hide <room>" button
+// for each one, so match the room button by its exact name.
+const roomButton = (page, name) => page.locator("#rooms button.room-choice")
+  .filter({ has: page.locator(".l > bdi").getByText(name, { exact: true }) });
+
 // Reserve a loopback address until the test is ready to start its listener.
 async function loopbackAddress() {
   const server = require("node:net").createServer();
@@ -125,7 +130,7 @@ async function pairing(browser, width, height, role, history) {
     joiner.cli("send", "--as", "reviewer", "--room", "design-review", "Joined from the second machine.");
     const nav = page.getByRole("button", { name: "Rooms and agents" });
     if (await nav.isVisible()) await nav.click();
-    await page.getByRole("navigation").getByRole("button", { name: /design-review/ }).click();
+    await roomButton(page, "design-review").click();
     await page.getByRole("region", { name: "Room history" }).getByText("Joined from the second machine.").waitFor();
     assert.deepEqual(errors, []);
     console.log("browser-test: approved " + role + " at " + width + "x" + height + ", history=" + history);
@@ -239,6 +244,25 @@ async function updates(browser, width, height, axis) {
     let rounds = 0;
     await page.route("**/api/seen", route => ++rounds === 1
       ? route.continue() : route.fulfill({ status: 503 }), { times: 2 });
+    const readTools = page.locator("#read-tools");
+    const openReadTools = async () => {
+      if (!(await readTools.evaluate(el => el.open))) await readTools.locator("summary").click();
+    };
+    // The panel floats: the header keeps its height, it fits the window,
+    // and Escape or a press outside closes it.
+    const header = page.locator("#conversation .bar");
+    const closed = await header.boundingBox();
+    await openReadTools();
+    assert.equal((await header.boundingBox()).height, closed.height, "Read tools moved the page");
+    const panel = await page.locator(".read-panel").boundingBox();
+    assert.ok(panel.x >= 0 && panel.x + panel.width <= width, "Read tools panel is cut off");
+    await page.keyboard.press("Escape");
+    assert.equal(await readTools.evaluate(el => el.open), false);
+    assert.ok(await readTools.locator("summary").evaluate(el => el === document.activeElement));
+    await openReadTools();
+    await page.locator("#roomhead").click();
+    assert.equal(await readTools.evaluate(el => el.open), false);
+    await openReadTools();
     await page.getByRole("button", { name: "Mark room read" }).click();
     const status = conversation.getByRole("status").filter({
       hasText: "1 marked read. Stopped: request failed (503). 1 still unread.",
@@ -261,13 +285,14 @@ async function updates(browser, width, height, axis) {
     host.cli("send", "--as", "reviewer", "--room", "other", "Other update");
     const nav = page.getByRole("button", { name: "Rooms and agents" });
     if (await nav.isVisible()) await nav.click();
-    const otherBtn = page.getByRole("navigation").getByRole("button", { name: /other.*1 unread/i });
+    const otherBtn = roomButton(page, "other");
     await otherBtn.waitFor();
     const closeNav = page.locator("#close-nav");
     if (await closeNav.isVisible()) await closeNav.click();
     const seen = await holdNext(page, "**/api/seen");
     let seenSettled;
     try {
+      await openReadTools();
       await page.locator("#read-room").click();
       const seenReq = await seen.pending;
       seenSettled = Promise.race([
@@ -277,6 +302,7 @@ async function updates(browser, width, height, axis) {
       if (await nav.isVisible()) await nav.click();
       await otherBtn.click();
       await page.locator("#roomhead").filter({ hasText: "other" }).waitFor();
+      await openReadTools();
       await page.locator("#read-room:enabled").waitFor();
     } finally {
       seen.release();
@@ -335,24 +361,24 @@ async function exercise(browser, width, height) {
     assert.deepEqual(Object.keys(await check.json()), ["run"]);
     await stream.getByText("Start the second pass.", { exact: true }).waitFor();
 
-    // The sidebar counts mail outside the selected room. Only opening
-    // that room can issue the ordinary message's receipt.
+    // Ordinary mail in another room sorts it by activity without adding a
+    // human-attention badge; only opening that room issues its receipt.
     cli("room", "create", "quiet");
     cli("level", "--as", "reviewer", "--room", "quiet", "all");
     const remote = send("--room", "quiet", "Quiet room update");
     const waitingInQuiet = () => json("inbox", "--person", "--room", "quiet", "--peek").entries.some(m => m.id === remote.id);
     const nav = page.getByRole("button", { name: "Rooms and agents" });
-    const rooms = page.getByRole("navigation");
     if (await nav.isVisible()) await nav.click();
-    const quiet = rooms.getByRole("button", { name: /quiet.*1 unread/i });
+    const quiet = roomButton(page, "quiet");
     await quiet.waitFor();
+    assert.equal(await quiet.locator(".badge").count(), 0);
     assert.ok(waitingInQuiet());
     await quiet.click();
     await stream.getByText("Quiet room update", { exact: true }).waitFor();
     for (let i = 0; i < 40 && waitingInQuiet(); i++) await delay(150);
     assert.equal(waitingInQuiet(), false);
     if (await nav.isVisible()) await nav.click();
-    await rooms.getByRole("button", { name: /local/i }).click();
+    await roomButton(page, "local").click();
     await stream.getByText("Start the second pass.", { exact: true }).waitFor();
 
     // Ask after the first render so the page must pick it up by polling.
@@ -377,10 +403,10 @@ async function exercise(browser, width, height) {
     // to the same thread, even if Enter was pressed before the first POST finished.
     async function selectRoom(name, marker) {
       if (await nav.isVisible()) await nav.click();
-      await rooms.getByRole("button", { name }).click();
+      await roomButton(page, name).click();
       await stream.getByText(marker, { exact: true }).waitFor();
     }
-    await selectRoom(/quiet/i, "Quiet room update");
+    await selectRoom("quiet", "Quiet room update");
     await stream.locator(".msg").filter({ hasText: "Quiet room update" }).getByRole("button", { name: "Reply" }).click();
     await message.fill("First quiet reply");
     const post = await holdNext(page, "**/api/send");
@@ -389,12 +415,12 @@ async function exercise(browser, width, height) {
     try {
       await message.fill("Quiet follow-up");
       await message.press("Enter");
-      await selectRoom(/local/i, "Start the second pass.");
+      await selectRoom("local", "Start the second pass.");
       assert.equal(await message.inputValue(), draft);
       await message.fill("Local update during reply");
       await message.press("Enter");
       await stream.getByText("Local update during reply", { exact: true }).waitFor();
-      await selectRoom(/quiet/i, "Quiet room update");
+      await selectRoom("quiet", "Quiet room update");
       const submit = page.locator("#compose button[type=submit]");
       assert.equal(await submit.getAttribute("aria-busy"), "true");
       assert.ok(await submit.isDisabled());
@@ -418,11 +444,11 @@ async function exercise(browser, width, height) {
     await lost.pending;
     try {
       await message.fill("");
-      await selectRoom(/local/i, "Local update during reply");
+      await selectRoom("local", "Local update during reply");
     } finally { lost.release(); }
     await message.fill(draft);
     if (await nav.isVisible()) await nav.click();
-    const uncertain = rooms.getByRole("button", { name: /quiet.*Check send/i });
+    const uncertain = roomButton(page, "quiet").filter({ hasText: "Check send" });
     await uncertain.waitFor();
     assert.equal(await page.locator("#failed-send").textContent(), "");
     await uncertain.click();
@@ -436,7 +462,7 @@ async function exercise(browser, width, height) {
     await failure.getByRole("button", { name: "Dismiss" }).click();
     assert.ok(await message.evaluate(el => el === document.activeElement));
     assert.equal(json("inbox", "--as", "reviewer", "--room", "quiet", "--peek").entries.filter(m => m.text === "Did this arrive?").length, 1);
-    await selectRoom(/local/i, "Local update during reply");
+    await selectRoom("local", "Local update during reply");
     assert.equal(await message.inputValue(), draft);
 
     // Chrome can receive HTTP 200 and lose the rest of the JSON body.
@@ -612,6 +638,11 @@ async function exercise(browser, width, height) {
     await page.getByRole("button", { name: "Jump to latest" }).click();
     for (let i = 0; i < 40 && unread(); i++) await delay(150);
     assert.equal(unread(), false, "visible message stayed unread");
+    const readTools = page.locator("#read-tools");
+    const openReadTools = async () => {
+      if (!(await readTools.evaluate(el => el.open))) await readTools.locator("summary").click();
+    };
+    await openReadTools();
     const jump = page.getByRole("button", { name: /Show first unread/ });
     // The first tall message may itself still be unread on a small screen.
     for (let i = 0; i < 6 && await jump.isVisible(); i++) {
@@ -636,11 +667,13 @@ async function exercise(browser, width, height) {
     send("Newest update");
     await stream.getByText("Newest update", { exact: true }).waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await openReadTools();
     await jump.click();
     const dialog = page.getByRole("dialog", { name: "Unread message" });
     await dialog.locator("strong").filter({ hasText: "history" }).waitFor();
     await dialog.getByRole("button", { name: "Close" }).click();
     assert.ok(unread(outside), "opening a preview cleared unread mail");
+    await openReadTools();
     await jump.click();
     await dialog.getByRole("button", { name: "Mark read" }).click();
     await dialog.waitFor({ state: "hidden" });
@@ -651,6 +684,7 @@ async function exercise(browser, width, height) {
     const changing = send("Original wording");
     send("Later update");
     await stream.getByText("Later update", { exact: true }).waitFor();
+    await openReadTools();
     await jump.click();
     await dialog.getByText("Original wording", { exact: true }).waitFor();
     send("--replaces", changing.id, "Updated wording");

@@ -8,7 +8,8 @@ const paths = {
   find: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6",
   menu: "M3 5h18M3 12h18M3 19h18",
   close: "M6 6l12 12M18 6 6 18",
-  details: "M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2M14 3v18",
+  details: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v6M12 7v.5",
+  restore: "M4 4v6h6M4 10a9 9 0 1 1 1 7",
   sliders: "M3 7h4m6 0h8M3 17h8m6 0h4M7 7a3 3 0 1 0 6 0 3 3 0 1 0-6 0m4 10a3 3 0 1 0 6 0 3 3 0 1 0-6 0",
   moon: "M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z",
   sun: "M16 12a4 4 0 1 0-8 0 4 4 0 1 0 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1",
@@ -79,7 +80,7 @@ function listeningMark(compact = false) {
   return mark;
 }
 function renderDirectory() {
-  $("room-count").textContent = rooms().length;
+  $("room-count").textContent = $("rooms").children.length;
 
   const activeIds = new Set((S.st.agents || []).filter(isActive).map(a => a.id));
   const snapshot = JSON.stringify([[...activeIds], S.st.agents, S.st.levels, S.st.name, S.st.node, rooms().map(r => [r.id, r.label]),
@@ -318,10 +319,19 @@ function initWorkspace() {
   });
   $("next").addEventListener("click", () => findMessages(1, true));
   $("prev").addEventListener("click", () => findMessages(-1, true));
+  const closeReadTools = refocus => {
+    $("read-tools").open = false;
+    if (refocus) $("read-tools").querySelector("summary").focus();
+  };
+  // pointerdown, because the page's own buttons stop their click from bubbling.
+  document.addEventListener("pointerdown", e => {
+    if ($("read-tools").open && !$("read-tools").contains(e.target)) closeReadTools(false);
+  });
   document.addEventListener("keydown", e => {
     if (e.isComposing || e.ctrlKey || e.altKey || e.metaKey || $("trace").open || $("info").open || $("app").hidden) return;
     if (e.key === "Escape") {
       if ($("app").classList.contains("nav-open")) $("close-nav").click();
+      else if ($("read-tools").open) closeReadTools(true);
       else if (!$("search").hidden) $("close-find").click();
     }
     if (e.key === "/" && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && !$("app").classList.contains("nav-open")) {

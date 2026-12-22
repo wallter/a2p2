@@ -16,6 +16,27 @@ func (s *Store) LatestExpiredCreation(ctx context.Context, now time.Time) (int64
 	return created, err
 }
 
+// RoomActivity uses one records_reading index lookup per held room.
+func (s *Store) RoomActivity(ctx context.Context) (map[string]int64, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, COALESCE(
+   (SELECT MAX(created) FROM records WHERE room = rooms.id AND kind = 'message'), 0)
+   FROM rooms WHERE left_at = 0`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	activity := make(map[string]int64)
+	for rows.Next() {
+		var id string
+		var created int64
+		if err := rows.Scan(&id, &created); err != nil {
+			return nil, err
+		}
+		activity[id] = created
+	}
+	return activity, rows.Err()
+}
+
 const RequestNetwork = "network"
 
 func (s *Store) RecordDecision(ctx context.Context, q Request) error {

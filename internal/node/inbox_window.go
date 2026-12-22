@@ -3,7 +3,10 @@ package node
 import (
 	"slices"
 	"sort"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 type inboxWindow struct {
@@ -22,7 +25,47 @@ type inboxWindow struct {
 	oldest      time.Time
 }
 
+func isMentionIdent(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' || r == '-' || r == '@'
+}
+
+func mentionsHuman(text string) bool {
+	const needle = "@human"
+	lower := strings.ToLower(text)
+	for off := 0; off < len(lower); {
+		i := strings.Index(lower[off:], needle)
+		if i < 0 {
+			return false
+		}
+		start := off + i
+		end := start + len(needle)
+		off = start + 1
+		if start > 0 {
+			prev, _ := utf8.DecodeLastRuneInString(lower[:start])
+			if isMentionIdent(prev) || prev == '.' {
+				continue
+			}
+		}
+		if end < len(lower) {
+			next, size := utf8.DecodeRuneInString(lower[end:])
+			if isMentionIdent(next) {
+				continue
+			}
+			if next == '.' && end+size < len(lower) {
+				after, _ := utf8.DecodeRuneInString(lower[end+size:])
+				if isMentionIdent(after) {
+					continue
+				}
+			}
+		}
+		return true
+	}
+	return false
+}
+
 type pageWindow struct {
+	self      string
+	mentions  map[string]int
 	room      string
 	forPerson func(Entry) bool
 	counts    map[string]int
@@ -49,6 +92,14 @@ func (w *inboxWindow) add(es []Entry, e Entry) []Entry {
 		if p.forPerson(e) {
 			p.questions = append(p.questions, e)
 			return es
+		}
+		// Count textual mentions across rooms without changing receipt semantics.
+		if (e.Kind == EntryMessage || e.Kind == EntryReplaced) && strings.Contains(e.Text, "@") &&
+			!(e.FromNode == p.self && fromLabel(e) == HumanLabel) && mentionsHuman(e.Text) {
+			if p.mentions == nil {
+				p.mentions = make(map[string]int)
+			}
+			p.mentions[e.Room]++
 		}
 		p.counts[e.Room]++
 		if e.Room != p.room {

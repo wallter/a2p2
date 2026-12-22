@@ -258,6 +258,7 @@ func (sv *server) state(r *http.Request) (any, error) {
 		st.Agents[i].Cwd = ""
 	}
 	out := map[string]any{"status": localapi.StatusOf(st, sv.s.Addrs(), localapi.Info{}), "run": run}
+	out["room_activity"], out["human_mentions"] = page.RoomActivity, in.Mentions
 	out["history_version"] = fmt.Sprintf("%d/%d", page.HistoryVersion, page.ExpiredThrough)
 	unread := make([]localapi.Entry, 0, len(in.Entries))
 	for _, e := range in.Entries {
