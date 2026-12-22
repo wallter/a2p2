@@ -19,6 +19,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - The refusal to start beside a database that a2p2 0.2.3 or earlier put
   next to a home whose path holds `#`, `?` or `%`. Those databases are
   older than schema 24, which a2p2 refuses anyway.
+- Special cases for daemons older than the CLI in `status --agent` and the
+  commands an agent may run under `a2p2 allow`. A CLI that meets such a
+  daemon says to restart it. Messages between machines are unchanged.
 - The Docker network benchmark and `make bench-net` (D190).
 
 ## [0.12.0] - 2026-12-21

@@ -189,7 +189,7 @@ func (c *cmd) agentName() string {
 
 func notAllowed(err error) bool {
 	var e *localapi.Error
-	return errors.As(err, &e) && (e.Code == node.ErrorNoPermission || e.Unknown) || localapi.IsVersion(err)
+	return errors.As(err, &e) && e.Code == node.ErrorNoPermission
 }
 
 func personNeeded(words ...string) error {

@@ -192,12 +192,14 @@ func TestAllowJoinTakesTheInviteFromStandardInputOnly(t *testing.T) {
 	}
 }
 
-func TestAllowMissingFromAnOlderDaemonIsNoPermission(t *testing.T) {
+func TestOnlyAMissingPermissionSendsOnToTheOrdinaryCommand(t *testing.T) {
 	t.Parallel()
-	if !notAllowed(&localapi.Error{Msg: "no such local API call", Code: node.ErrorInvalid, Unknown: true}) {
-		t.Fatal("an older daemon's answer stops the ordinary command")
+	if !notAllowed(&localapi.Error{Msg: "no permission", Code: node.ErrorNoPermission}) {
+		t.Fatal("no permission does not go on to the ordinary command")
 	}
-	if notAllowed(&localapi.Error{Msg: "not covered", Code: node.ErrorNotAllowed}) {
-		t.Fatal("a refusal under a permission goes on to the ordinary command")
+	for _, code := range []string{node.ErrorNotAllowed, node.ErrorVersion, node.ErrorInvalid} {
+		if notAllowed(&localapi.Error{Msg: "refused", Code: code}) {
+			t.Fatalf("a %s answer goes on to the ordinary command", code)
+		}
 	}
 }

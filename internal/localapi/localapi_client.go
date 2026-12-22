@@ -64,8 +64,6 @@ type Error struct {
 	Code      string
 	Retryable bool
 
-	Unknown bool
-
 	Cause error
 }
 
@@ -148,8 +146,7 @@ func (c *Client) CallRaw(ctx context.Context, name string, req, resp any) ([]byt
 		if ae.Code == "" {
 			ae.Code, ae.Retryable = node.ErrorInternal, node.Retryable(node.ErrorInternal)
 		}
-		return nil, &Error{Msg: ae.Error, User: res.StatusCode == http.StatusBadRequest, Code: ae.Code, Retryable: ae.Retryable,
-			Unknown: res.StatusCode == http.StatusNotFound}
+		return nil, &Error{Msg: ae.Error, User: res.StatusCode == http.StatusBadRequest, Code: ae.Code, Retryable: ae.Retryable}
 	}
 	raw, err := readReply(res.Body, res.ContentLength, 64<<20)
 	if err != nil || resp == nil {

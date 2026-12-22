@@ -474,15 +474,13 @@ default.
   means no marked wait was reported for that room.
   Text names the daemon and CLI builds when the daemon reports a
   different version. JSON returns the identity response. An unknown label returns
-  `not_registered`. A daemon without label lookup returns a version
-  error to the CLI user. The command refuses `--fingerprint`, `--as`
+  `not_registered`. The command refuses `--fingerprint`, `--as`
   and `--person` with `--agent`.
 - `status --agent AGENT --listening [--json]` checks only for an open
   inbox wait. It issues one `status` request with `local_agent` and a
   two-second timeout. It never starts a daemon. Both open and closed
   exit 0. JSON contains `agent` and an explicit boolean `listening`.
-  A missing daemon, unknown label or unsupported lookup fails with
-  no stdout. A wait may belong to any session sharing this label.
+  A missing daemon or unknown label fails with no stdout. A wait may belong to any session sharing this label.
 - `status` says of each other machine when it last heard from it, and of
   one whose last attempt failed or that it has not heard from for an
   hour: "not answering since <time>; a2p2 net check tries

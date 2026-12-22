@@ -90,11 +90,7 @@ func agentListening(c *cmd, target mailboxTarget) error {
 	label := target.label
 
 	var st struct {
-		Node          string   `json:"node"`
-		IDShared      bool     `json:"id_shared"`
-		Features      []string `json:"features"`
-		AgentsOmitted int      `json:"agents_omitted"`
-		Agents        []struct {
+		Agents []struct {
 			ID        string `json:"id"`
 			Label     string `json:"label"`
 			Listening bool   `json:"listening"`
@@ -107,19 +103,11 @@ func agentListening(c *cmd, target mailboxTarget) error {
 		return err
 	}
 
-	if st.Node != "" {
-		if err := localapi.RequireFeatures(st.Features, localapi.FeatureInboxFilters); err != nil {
-			return err
-		}
-	}
 	for _, a := range st.Agents {
 		if a.Label != label {
 			continue
 		}
 
-		if st.IDShared && core.ValidNode(st.Node) && a.ID == core.AgentID(label, st.Node) {
-			a.ID = label + "@" + st.Node
-		}
 		if err := target.checkID(a.ID); err != nil {
 			return err
 		}
@@ -135,9 +123,6 @@ func agentListening(c *cmd, target mailboxTarget) error {
 		}
 		_, err := fmt.Fprintf(os.Stdout, "%s  %s\n", display.EscapeDisplay(a.ID), state)
 		return err
-	}
-	if st.AgentsOmitted > 0 {
-		return &localapi.Error{User: true, Code: node.ErrorVersion, Msg: "the running daemon returned an incomplete agent list"}
 	}
 	return missingMailbox(label)
 }
@@ -210,10 +195,6 @@ func agentStatusError(label string, err error) error {
 	}
 	if e.Code == node.ErrorNotRegistered {
 		return missingMailbox(label)
-	}
-
-	if e.Unknown || (e.Code == node.ErrorInvalid && e.Msg == `"" is not an agent on this machine`) {
-		return &localapi.Error{User: true, Code: node.ErrorVersion, Msg: "status --agent needs a daemon that supports identity by label. Try --listening to check for an open wait, or a2p2 version --daemon to compare builds."}
 	}
 	return err
 }

@@ -279,15 +279,13 @@ as for the agent itself, including its resolved ID, its stored `last_active`
 timestamp (omitted when zero, and never updated by label inspection), and each
 room's `oldest_unread` timestamp (the earliest creation time of unread messages
 or decision time of unconfirmed file-send outcomes in that room, omitted when
-unread is zero). An older daemon
-may reject the call. The CLI never falls back to registering the label.
+unread is zero). The CLI never
+falls back to registering the label.
 
 For `--listening` (D136), the CLI uses the same two-second, no-start
 connection as `version --daemon`. It asks for `status.local_agent` without
-an acting agent. This avoids walking the inbox. Older API 2 daemons
-can return full status. Require `inbox_filters` (D117) on those replies
-before interpreting an absent listening flag as false. Return only the
-exact registration's ID and wait state.
+an acting agent. This avoids walking the inbox. Return only the exact
+registration's ID and wait state.
 
 **Fingerprint, network lines and waiting on a trace (issue 5).**
 `a2p2 status --fingerprint` prints this machine's 64-hex node id alone in

@@ -205,17 +205,12 @@ func TestStatusAgentAcceptsTheDisplayedIDOnlyOnTheMatchingMachine(t *testing.T) 
 func TestStatusAgentRefusesASharedShortID(t *testing.T) {
 	machine := strings.Repeat("a", 64)
 	full := "bob@" + machine
-	var legacy atomic.Bool
 	d := newDaemonForCLIWith(t, func(_ http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
 			case "/v2/identity":
 				w.Write([]byte(`{"agent":"` + full + `","id_shared":true}`))
 			case "/v2/status":
-				if legacy.Load() {
-					w.Write([]byte(`{"node":"` + machine + `","id_shared":true,"features":["inbox_filters"],"agents":[{"id":"bob@aaaaaaaa","label":"bob"}]}`))
-					return
-				}
 				w.Write([]byte(`{"agents":[{"id":"` + full + `","label":"bob"}]}`))
 			default:
 				t.Errorf("unexpected request: %s", r.URL.Path)
@@ -223,8 +218,7 @@ func TestStatusAgentRefusesASharedShortID(t *testing.T) {
 			}
 		})
 	})
-	for i, flags := range [][]string{nil, {"--listening"}, {"--listening"}} {
-		legacy.Store(i == 2)
+	for _, flags := range [][]string{nil, {"--listening"}} {
 		for _, target := range []string{full, "bob@aaaaaaaa"} {
 			args := append([]string{"--json", "--agent", target}, flags...)
 			out, _, err := d.run(t, false, "", "status", args...)
@@ -248,31 +242,19 @@ func TestStatusAgentRejectsAmbiguousLookups(t *testing.T) {
 	}
 }
 
-func TestStatusAgentRecognizesOlderDaemonsWithoutHidingOtherRefusals(t *testing.T) {
-	for _, tc := range []struct {
-		name          string
-		status        int
-		message, want string
-	}{
-		{"missing route", 404, "unknown route", node.ErrorVersion},
-		{"only agent IDs", 400, `"" is not an agent on this machine`, node.ErrorVersion},
-		{"different refusal", 400, "cannot inspect this room", node.ErrorInvalid},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			d := newDaemonForCLIWith(t, func(_ http.Handler) http.Handler {
-				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					if r.URL.Path != "/v2/identity" {
-						t.Errorf("unexpected request %s", r.URL.Path)
-					}
-					w.WriteHeader(tc.status)
-					_ = json.NewEncoder(w).Encode(localapi.Refusal{Code: node.ErrorInvalid, Error: tc.message})
-				})
-			})
-			out, _, err := d.run(t, false, "", "status", "--agent", "bob")
-			if err == nil || out != "" || localapi.RefusalOf(err).Code != tc.want {
-				t.Fatalf("output %q, error %v", out, err)
+func TestStatusAgentKeepsTheDaemonsRefusal(t *testing.T) {
+	d := newDaemonForCLIWith(t, func(_ http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/v2/identity" {
+				t.Errorf("unexpected request %s", r.URL.Path)
 			}
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(localapi.Refusal{Code: node.ErrorInvalid, Error: "cannot inspect this room"})
 		})
+	})
+	out, _, err := d.run(t, false, "", "status", "--agent", "bob")
+	if err == nil || out != "" || localapi.RefusalOf(err).Code != node.ErrorInvalid {
+		t.Fatalf("output %q, error %v", out, err)
 	}
 }
 
@@ -280,13 +262,10 @@ func TestListeningCheckSelectsOnlyTheRequestedAgent(t *testing.T) {
 	for _, tc := range []struct{ name, reply, want, code string }{
 		{"open", `{"agents":[{"id":"bob@12345678","label":"bob","listening":true}]}`, `{"agent":"bob@12345678","listening":true}`, ""},
 		{"closed", `{"agents":[{"id":"bob@12345678","label":"bob"}]}`, `{"agent":"bob@12345678","listening":false}`, ""},
-		{"older full status", `{"node":"legacy","features":["inbox_filters"],"agents":[{"label":"bobby","id":"other"},{"label":"bob","id":"bob@12345678","cwd":"/private","listening":true}]}`, `{"agent":"bob@12345678","listening":true}`, ""},
-		{"empty legacy registry", `{"node":"legacy","features":["inbox_filters"],"agents":null}`, "", node.ErrorNotRegistered},
-		{"too old", `{"node":"legacy","agents":[{"label":"bob","id":"bob@12345678"}]}`, "", node.ErrorVersion},
+		{"empty registry", `{"agents":null}`, "", node.ErrorNotRegistered},
 		{"missing ID", `{"agents":[{"label":"bob"}]}`, "", node.ErrorUnavailable},
-		{"incomplete", `{"agents":[],"agents_omitted":5}`, "", node.ErrorVersion},
 		{"missing", `{"agents":[]}`, "", node.ErrorNotRegistered},
-		{"prefix", `{"node":"legacy","features":["inbox_filters"],"agents":[{"label":"bobby","id":"other"}]}`, "", node.ErrorNotRegistered},
+		{"prefix", `{"agents":[{"label":"bobby","id":"other"}]}`, "", node.ErrorNotRegistered},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls atomic.Int32
