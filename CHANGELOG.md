@@ -11,8 +11,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 ## [0.14.1] - 2026-12-22
 
 Waiting for mail works better: a message with files comes together with its
-file list, and a wait on part of a long thread misses nothing. The database
-schema (27) and the wire version (3) are unchanged.
+file list, and a wait on part of a long thread finds its replies. One limit
+stays: a reply from a machine whose clock is behind may not end a thread wait.
+The database schema (27) and the wire version (3) are unchanged.
 
 ### Fixed
 
