@@ -41,16 +41,14 @@ func (f *fakeNet) tried() [][2]string {
 	return slices.Clone(f.tries)
 }
 
+func init() { DialBackTimeout = 300 * time.Millisecond }
+
 func dialBackRoom(t *testing.T) (a, b, c *lnode, fn *fakeNet, srv *DialBackServer) {
 	clock := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 	a, b, c = newLNode(t, "a", &clock), newLNode(t, "b", &clock), newLNode(t, "c", &clock)
 	room := a.create("team")
 	a.change(room, Change{Kind: core.EntryAdd, Target: b.id, Name: "bee", History: true})
 	fn = &fakeNet{at: map[string]string{}}
-	old := DialBackTimeout
-
-	DialBackTimeout = 300 * time.Millisecond
-	t.Cleanup(func() { DialBackTimeout = old })
 	return a, b, c, fn, NewDialBackServer(a.r, fn)
 }
 
@@ -295,6 +293,7 @@ func TestDialBackIsRateLimitedPerPeerAndForTheWholeMachine(t *testing.T) {
 
 func TestDialBackServesAtMostFourRequestsAtOnce(t *testing.T) {
 	a, b, _, fn, srv := dialBackRoom(t)
+	defer func(d time.Duration) { DialBackTimeout = d }(DialBackTimeout)
 	DialBackTimeout = 10 * time.Second
 	fn.block = make(chan struct{})
 
