@@ -169,7 +169,7 @@ func putBackCLIEntry(name string, r *record) error {
 	}
 	doc := map[string]json.RawMessage{}
 	if ok && len(bytes.TrimSpace(b)) > 0 {
-		if err := json.Unmarshal(b, &doc); err != nil {
+		if err := json.Unmarshal(b, &doc); err != nil || doc == nil {
 			return fmt.Errorf("%s is no longer a JSON object; put this back as mcpServers.a2p2 yourself: %s", r.File, r.Prior)
 		}
 	}

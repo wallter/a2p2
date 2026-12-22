@@ -32,7 +32,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - `a2p2 install` removes the end-of-turn hook that versions before 0.8.0 could
   add.
 - Changing a harness's JSON settings no longer sorts or re-indents the rest of
-  the file.
+  the file, and uninstall no longer undoes a later change to a very large
+  number in it.
 
 ## [0.13.0] - 2026-12-22
 

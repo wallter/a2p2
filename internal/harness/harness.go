@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"runtime"
 	"strings"
 
@@ -572,15 +571,13 @@ func prefixed(dry bool, s string) string {
 }
 
 func same(a, b []byte) bool {
-	var x, y any
-	parse := func(b []byte, v *any) bool {
+	orEmpty := func(b []byte) []byte {
 		if len(bytes.TrimSpace(b)) == 0 {
-			*v = map[string]any{}
-			return true
+			return []byte("{}")
 		}
-		return json.Unmarshal(b, v) == nil
+		return b
 	}
-	return parse(a, &x) && parse(b, &y) && reflect.DeepEqual(x, y)
+	return sameJSON(orEmpty(a), orEmpty(b))
 }
 
 type Check struct {

@@ -114,9 +114,9 @@ func (l layout) members(was, now []part) (out []part) {
 	for i, p := range was {
 		v, ok := want[p.key]
 		switch {
-		case last[p.key] != i: // a repeated key: only its last value counts
 		case !ok:
 			continue
+		case last[p.key] != i: // a repeated key: only its last value counts
 		default:
 			p.val = l.merge(p.val, v)
 		}
@@ -184,7 +184,7 @@ func sameJSON(a, b []byte) bool {
 	parse := func(b []byte) (v any, ok bool) {
 		d := json.NewDecoder(bytes.NewReader(b))
 		d.UseNumber()
-		return v, d.Decode(&v) == nil
+		return v, json.Valid(b) && d.Decode(&v) == nil
 	}
 	x, ok := parse(a)
 	y, ok2 := parse(b)

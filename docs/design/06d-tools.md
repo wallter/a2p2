@@ -53,6 +53,9 @@ schema: each unknown argument, the one valid name it evidently means if
 there is one, each wrong type with the type expected, each missing
 argument, and, for an unknown or missing one, the valid names. No value is
 repeated, and an unknown key that does not look like a name is not either.
+A call the SDK cannot decode at all, such as one whose tool name is a
+number, never reaches the shim, and the SDK's answer to its caller can
+quote it.
 
 **CLI scope.** Reject a blank selector while parsing flags. Otherwise
 a missing shell variable can turn a thread view into an inbox read that
