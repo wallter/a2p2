@@ -189,6 +189,10 @@ type (
 		// Wake, with signal_only: a harness hook's wait (node.InboxOpts.Wake).
 		Wake bool `json:"wake,omitempty"`
 
+		// Older: the caller shows its reader how many room-wide posts lapsed
+		// unread (InboxResp.Older), so the daemon need not say it again.
+		Older bool `json:"older,omitempty"`
+
 		// Listen says which listener a waiting call belongs to. Without it the
 		// daemon takes each call for a listener of its own.
 		Listen *ListenReq `json:"listen,omitempty"`

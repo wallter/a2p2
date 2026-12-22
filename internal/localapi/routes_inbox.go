@@ -20,7 +20,7 @@ func inboxRoutes(mux *route, s *node.Surface) {
 	}
 	inboxOpts := func(r InboxReq) node.InboxOpts {
 		o := node.InboxOpts{Rooms: r.Rooms, Limit: r.Limit, MaxBytes: r.MaxBytes, Ceiling: r.Ceiling,
-			After: r.After, From: r.From, First: r.First, NotFrom: r.NotFrom, NotFirst: r.NotFirst, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: r.WaitMark, Snapshot: r.Snapshot, Listen: r.Listen.opts()}
+			After: r.After, From: r.From, First: r.First, NotFrom: r.NotFrom, NotFirst: r.NotFirst, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: r.WaitMark, Snapshot: r.Snapshot, Older: r.Older, Listen: r.Listen.opts()}
 		if r.MaxBytes != 0 && r.AsSent {
 			o.Size = func(v node.InboxView) int { return sentSize(respOf(v)) }
 		} else if r.MaxBytes != 0 {

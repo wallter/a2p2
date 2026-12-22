@@ -24,7 +24,8 @@ type agentState struct {
 
 	receipts map[string]string
 
-	// lapsed: the room-wide posts whose time ended unread that a walk met.
+	// lapsed, unless nil: the room-wide posts whose time ended unread that a
+	// walk met.
 	lapsed []string
 }
 

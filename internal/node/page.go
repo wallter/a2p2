@@ -58,6 +58,9 @@ type InboxOpts struct {
 
 	Snapshot bool
 
+	// Older asks for InboxView.Older, which is then not said again.
+	Older bool
+
 	SignalOnly bool
 
 	// Wake is the wait of a harness hook: only addressed mail that no listing

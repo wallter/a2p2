@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -13,12 +14,13 @@ import (
 func clockSurf(t *testing.T) (e *surfEnv, alice, bob string, pass func(time.Duration)) {
 	t.Helper()
 	e = newSurf(t)
-	now := time.Now()
-	e.now = func() time.Time { return now }
+	start := time.Now()
+	var passed atomic.Int64 // an open wait reads the clock too
+	e.now = func() time.Time { return start.Add(time.Duration(passed.Load())) }
 	e.restart()
 	alice, bob = e.agent("alice"), e.agent("bob")
 	e.level(bob, "", store.LevelAll)
-	return e, alice, bob, func(d time.Duration) { now = now.Add(d) }
+	return e, alice, bob, func(d time.Duration) { passed.Add(int64(d)) }
 }
 
 func TestEveryCountLeavesAnExpiredPostOut(t *testing.T) {
@@ -86,7 +88,7 @@ func TestAnAgentIsToldOnceHowManyPostsExpiredUnread(t *testing.T) {
 	person := e.s.HumanID()
 	older := func(agent string, want int) []Entry {
 		t.Helper()
-		v := e.look(agent, InboxOpts{})
+		v := e.look(agent, InboxOpts{Older: true})
 		if v.Older != want {
 			t.Fatalf("%s: %d older, want %d", agent, v.Older, want)
 		}
@@ -103,7 +105,7 @@ func TestAnAgentIsToldOnceHowManyPostsExpiredUnread(t *testing.T) {
 	brief := e.send(SendInput{Agent: alice, Text: "brief", To: []string{bob}})
 
 	// Only a plain read says it, and only that ends it.
-	for _, o := range []InboxOpts{{Snapshot: true}, {Mark: true}, {From: []string{"alice"}}, {Wait: time.Second}} {
+	for _, o := range []InboxOpts{{}, {Older: true, Snapshot: true}, {Older: true, Mark: true}, {Older: true, From: []string{"alice"}}, {Older: true, Wait: time.Second}} {
 		if v := e.look(bob, o); v.Older != 0 {
 			t.Fatalf("%+v says %d older", o, v.Older)
 		}
@@ -137,7 +139,7 @@ func TestAPageCutShortAndReadOnDaysLaterStillSaysWhatExpiredMeanwhile(t *testing
 	for _, x := range v.Entries {
 		reads = append(reads, store.Read{Key: x.Key, Version: x.Version})
 	}
-	res, next, err := e.s.SeenNext(context.Background(), bob, reads, "", InboxOpts{})
+	res, next, err := e.s.SeenNext(context.Background(), bob, reads, "", InboxOpts{Older: true})
 	if err != nil || !res[0].Confirmed || !res[1].Confirmed || next.Older != 3 || len(next.Entries) != 0 {
 		t.Fatalf("%+v %+v %v", res, next, err)
 	}

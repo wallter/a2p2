@@ -150,10 +150,13 @@ func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry
 		return nil, ws, err
 	}
 
-	if w != nil && w.lapsed != nil && g.cursor != nil && g.receipts == nil {
-		var err error
-		if g.receipts, err = v.rd.Receipts(agent, v.room); err != nil {
-			return nil, nil, err
+	if w != nil && w.lapsed != nil && g.cursor != nil {
+		g.lapsed = []string{}
+		if g.receipts == nil {
+			var err error
+			if g.receipts, err = v.rd.Receipts(agent, v.room); err != nil {
+				return nil, nil, err
+			}
 		}
 	}
 	var heads map[string][]string
@@ -260,10 +263,13 @@ func (v *roomView) walk(g *agentState, agent string, visit func(inboxItem) error
 					if visit == nil {
 						break
 					}
-					if item.kind == entryLapsed {
+					switch {
+					case item.kind != entryLapsed:
+						if err := visit(item); err != nil {
+							return nil, nil, err
+						}
+					case g.lapsed != nil:
 						g.lapsed = append(g.lapsed, h.id)
-					} else if err := visit(item); err != nil {
-						return nil, nil, err
 					}
 				}
 				pos[k] = n

@@ -160,9 +160,11 @@ the cursor is (`lapsedShown`). An edit or a withdrawal of an unread lapsed post 
 notice; for a post the agent has read, the notice comes as ever. Levels and
 `history --skipped` don't look at the age.
 
-A plain inbox read (no wait, filter or `snapshot`) counts what lapsed without
-being shown (`InboxView.Older`), and records each as a confirmed `x:` notice, so it
-is told once. `Seen` moves no cursor past a post not yet told of.
+A plain inbox read that asks (`InboxOpts.Older`; no wait, filter or `snapshot`)
+counts what lapsed without being shown (`InboxView.Older`), and records each as a
+confirmed `x:` notice, so it is told once; an answer lost on the way is not repeated,
+and two reads at the same moment may both say it. `inbox --peek`, `wait --print` and a worker's
+tool, which has no history, don't ask. `Seen` moves no cursor past a post not yet told of.
 
 **Counts say whom the mail is for (D201).** `whoami`, `peek`, the hook's
 notice, the wait's line and `status --agent` count the unread mail that names

@@ -2,6 +2,7 @@ package main
 
 import (
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/wallter/a2p2/internal/node"
@@ -24,13 +25,32 @@ func TestInboxSaysOnceHowManyRoomPostsExpiredUnreadAndWhereTheyAre(t *testing.T)
 		t.Fatal(err)
 	}
 	d.behind.Store(0)
-	for _, want := range []string{"no unread messages\n(1 older room post: see a2p2 history --room team)\n", "no unread messages\n"} {
-		c := newCmd(t.Context(), "inbox")
+	run := func(name string, do func(*cmd, []string) error, args ...string) string {
+		t.Helper()
+		c := newCmd(t.Context(), name)
 		c.fs.SetOutput(io.Discard)
 		out := &syncOut{}
-		c.cl, c.out = d.cl, out
-		if err := inbox(c, []string{"--as", "bob", "--room", "team"}); err != nil || out.String() != want {
-			t.Fatalf("%q %v, want %q", out.String(), err, want)
+		c.cl, c.out, c.errOut, c.noSignals = d.cl, out, io.Discard, true
+		if err := do(c, append(args, "--as", "bob", "--room", "team")); err != nil {
+			t.Fatal(err)
 		}
+		return out.String()
+	}
+	// A preview and a wait that prints neither say it nor use it up.
+	if out := run("inbox", inbox, "--peek"); out != "no unread messages\n" {
+		t.Fatal(out)
+	}
+	if _, err := d.s.Send(t.Context(), node.SendInput{Agent: alice.ID, Room: "team", Text: "fresh", To: []string{"bob"}}); err != nil {
+		t.Fatal(err)
+	}
+	if out := run("wait", waitCmd, "--print"); !strings.Contains(out, "fresh") || strings.Contains(out, "older") {
+		t.Fatal(out)
+	}
+	const older = "(1 older room post: see a2p2 history --room team)\n"
+	if out := run("inbox", inbox); !strings.Contains(out, "fresh") || !strings.HasSuffix(out, older) {
+		t.Fatal(out)
+	}
+	if out := run("inbox", inbox); out != "no unread messages\n" {
+		t.Fatal(out)
 	}
 }

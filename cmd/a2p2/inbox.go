@@ -131,7 +131,7 @@ func inbox(c *cmd, args []string) error {
 		return c.threadWait(cl, q, waitFor, as, registration.Features)
 	}
 
-	q := localapi.InboxReq{Agent: me, Room: roomName, Rooms: names, MaxBytes: *maxBytes, Limit: *limit, After: *after, From: from, First: first, NotFrom: notFrom, NotFirst: notFirst}
+	q := localapi.InboxReq{Agent: me, Room: roomName, Rooms: names, Older: !*peek, MaxBytes: *maxBytes, Limit: *limit, After: *after, From: from, First: first, NotFrom: notFrom, NotFirst: notFirst}
 	if !c.flagSet("max-bytes") {
 		agentPage(&q)
 	}

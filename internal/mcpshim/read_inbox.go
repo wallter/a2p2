@@ -383,7 +383,8 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 		note = ceilingNote
 	}
 	q := localapi.InboxReq{Room: in.Room, Limit: in.Limit, WaitMS: int64(in.WaitSeconds) * 1000,
-		MaxBytes: bound, Ceiling: capped, CompactPreviews: true, From: in.From, First: in.First}
+		MaxBytes: bound, Ceiling: capped, CompactPreviews: true, From: in.From, First: in.First,
+		Older: in.worker == nil} // a worker has no tool for the history
 	var receipt localapi.SeenResp
 	known := true
 	if in.Seen != "" {

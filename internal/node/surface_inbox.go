@@ -266,8 +266,8 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 			defer s.board.openWait(label, scope)()
 		}
 	}
-	// Only a plain read says what lapsed, not a wait, a peek or a filtered look.
-	tell := wait == 0 && watch == nil && !o.Snapshot && !f.active() && !IsPerson(label)
+	// Only a plain read says what lapsed, not a wait or a filtered look.
+	tell := o.Older && wait == 0 && watch == nil && !o.Snapshot && !f.active()
 	start := time.Now()
 	deadline := start.Add(wait)
 	hold := listHold{holds: &s.lists, deadline: deadline}
