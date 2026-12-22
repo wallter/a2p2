@@ -91,29 +91,57 @@ func (c *cmd) wakeRound(o wakeOpts, guard *versionGuard, down *outage) error {
 			return err
 		}
 	}
-	var res localapi.InboxResp
-	if left := time.Until(deadline); left > 0 {
-		if _, res, err = readInboxRide(c.ctx, guard, q, left, ride); err != nil {
-			return c.rideError(err)
+	for {
+		var res localapi.InboxResp
+		if left := time.Until(deadline); left > 0 {
+			if _, res, err = readInboxRide(c.ctx, guard, q, left, ride); err != nil {
+				return c.rideError(err)
+			}
 		}
-	}
-	if res.Unread <= 0 || res.Newest == nil {
-		return c.noMail(o, label)
-	}
-	b := burst{unread: res.Unread, newest: *res.Newest, oldest: res.Oldest, mark: res.Mark}
-	if o.settle > 0 {
-		if b, err = c.settleBurst(o, guard, q, ride, me, deadline, b); err != nil {
-			return err
+		if res.Unread <= 0 || res.Newest == nil {
+			return c.noMail(o, label)
 		}
-		if b.unread == 0 {
-			return c.alreadyRead(o, guard, ride, me, label)
+		b := burst{unread: res.Unread, newest: *res.Newest, oldest: res.Oldest, mark: res.Mark}
+		if o.settle > 0 {
+			woke := b.newest.Key
+			if b, err = c.settleBurst(o, guard, q, ride, me, deadline, b); err != nil {
+				return err
+			}
+			// The mail was read or reported while the burst settled: a wake
+			// now would be for nothing, so the wait goes on (D189). Only
+			// --print still has text to give when it is reported but unread.
+			if b.unread == 0 {
+				if o.print && !o.watch {
+					unread, err := c.stillUnread(guard, peekReq(q, me), ride, woke)
+					if err != nil {
+						return err
+					}
+					if unread {
+						return c.printUnread(o, guard, ride, me, label)
+					}
+				}
+				continue
+			}
 		}
+		err = c.report(o, guard, ride, me, label, b)
+		if err == nil {
+			commitMark(cl, me, b.mark)
+		}
+		return err
 	}
-	err = c.report(o, guard, ride, me, label, b)
-	if err == nil {
-		commitMark(cl, me, b.mark)
-	}
-	return err
+}
+
+// peekReq reads the unread listing that the wait selects, leaving no trace.
+func peekReq(q localapi.InboxReq, me string) localapi.InboxReq {
+	return localapi.InboxReq{Agent: me, Room: q.Room, Rooms: q.Rooms, From: q.From, First: q.First, NotFirst: q.NotFirst, Limit: node.MaxInboxLimit, Snapshot: true}
+}
+
+// stillUnread reports whether the message with this key is unread.
+func (c *cmd) stillUnread(g *versionGuard, peek localapi.InboxReq, ride waitRide, key string) (bool, error) {
+	ctx, cancel := context.WithTimeout(c.ctx, waitFinalTry)
+	defer cancel()
+	digest, err := c.peekOnce(ctx, g, peek, ride)
+	return strings.Contains(digest, "\n"+key+"@"), err
 }
 
 func (c *cmd) rideError(err error) error {
@@ -139,24 +167,8 @@ func (c *cmd) noMail(o wakeOpts, label string) error {
 	return errWaitRanOut
 }
 
-func (c *cmd) alreadyRead(o wakeOpts, g *versionGuard, ride waitRide, me, label string) error {
-	if o.watch {
-		return errWaitRanOut
-	}
-	if o.print {
-		return c.printUnread(o, g, ride, me, label)
-	}
-	var err error
-	if *c.json {
-		err = newJSONEncoder(c.stdout()).Encode(waitReport{AlreadyRead: true})
-	} else {
-		_, err = fmt.Fprintf(c.stdout(), "mail arrived for %s and none of it is unread now (already read or reported)\n", display.EscapeDisplay(label))
-	}
-	return outErr(err)
-}
-
 func (c *cmd) settleBurst(o wakeOpts, g *versionGuard, q localapi.InboxReq, ride waitRide, me string, deadline time.Time, b burst) (burst, error) {
-	peek := localapi.InboxReq{Agent: me, Room: q.Room, Rooms: q.Rooms, From: q.From, First: q.First, NotFirst: q.NotFirst, Limit: node.MaxInboxLimit, Snapshot: true}
+	peek := peekReq(q, me)
 	started := time.Now()
 	peekBy := deadline.Add(-settleReserve)
 	peekCtx, cancel := context.WithDeadline(c.ctx, peekBy)

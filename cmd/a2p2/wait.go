@@ -175,8 +175,6 @@ type waitReport struct {
 	Unread int         `json:"unread"`
 	Oldest string      `json:"oldest,omitempty"`
 	Newest *waitNewest `json:"newest"`
-
-	AlreadyRead bool `json:"already_read,omitempty"`
 }
 
 type waitNewest struct {

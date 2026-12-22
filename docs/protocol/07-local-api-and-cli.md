@@ -355,7 +355,7 @@ default.
   the round's `--wait` deadline, also with `--watch`), peeking about every
   min(1 s, S/4) with `snapshot` reads at the unread set and comparing a digest of its `key@version`
   pairs, then prints one line from a plain marked read and commits that report
-  after the write; if that read is empty a one-shot wait prints that mail arrived and none is unread now and exits 0, or with `--print` prints the unmarked read (D172; a `--watch` re-arms silently); it uses only existing calls. `--not-first WORD` (`wait` and
+  after the write; if that read is empty the wait prints nothing and keeps waiting for new mail within the same `--wait`, except that with `--print` and no `--watch`, mail that was reported elsewhere and is still unread is printed as an unmarked read and the wait exits 0 (D189); it uses only existing calls. `--not-first WORD` (`wait` and
   `inbox`; `not_first` in the request, at most 16 values like `first`) leaves
   out messages whose first word is WORD, matched like `first`; they stay
   unread, never end a wait and belong to the wait-mark key. A daemon that

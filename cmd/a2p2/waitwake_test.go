@@ -847,28 +847,6 @@ func newFlakyDaemon(t *testing.T) (*daemonForCLI, *flakyDaemon) {
 	return newDaemonForCLIWith(t, f.wrap), f
 }
 
-func TestMailConfirmedWhileSettlingMakesNoWake(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		d := newSyncDaemon(t, nil)
-		bob := d.registerBob(t)
-		r := d.runBackgroundWait("--as", "bob", "--settle", "2", "--wait", "20")
-		d.untilListening(t, "bob")
-		d.mailBob(t, "alice", "read elsewhere")
-		time.Sleep(600 * time.Millisecond)
-		var page localapi.InboxResp
-		if err := d.cl.Call(t.Context(), "inbox", localapi.InboxReq{Agent: bob.ID}, &page); err != nil || len(page.Entries) != 1 {
-			t.Fatalf("%+v %v", page, err)
-		}
-		if err := d.cl.Call(t.Context(), "seen", localapi.SeenReq{Agent: bob.ID, Entries: page.SeenEntries()}, nil); err != nil {
-			t.Fatal(err)
-		}
-		r.finished(t)
-		if strings.Contains(r.out, "1 unread") || !strings.Contains(r.out, "none of it is unread") || r.err != nil {
-			t.Fatalf("a confirmed burst woke the wait or timed it out: %q %v", r.out, r.err)
-		}
-	})
-}
-
 func TestMailArrivingInTheLastMomentsOfTheRoundJoinsTheBurst(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		d := newSyncDaemon(t, nil)
@@ -1185,49 +1163,92 @@ func TestAStartupFailureThatIsNotAnOutageIsNotRetried(t *testing.T) {
 	}
 }
 
-func TestSettleReportsMailReadDuringTheWindowInsteadOfTimingOut(t *testing.T) {
-	for _, tc := range []struct {
-		args []string
-		want string
-	}{
-		{[]string{"--print"}, "no matching unread messages"},
-		{[]string{"--json"}, `"already_read":true`},
-		{[]string{"--print", "--json"}, `"entries":[]`},
-	} {
+// settlingWait starts a wait for bob, mails it and returns once it settles.
+func settlingWait(t *testing.T, args ...string) (*syncDaemon, store.Agent, *waitRun) {
+	t.Helper()
+	peeked := make(chan struct{}, 1)
+	f := &flakyDaemon{onSnapshot: func(string, localapi.InboxReq) {
+		select {
+		case peeked <- struct{}{}:
+		default:
+		}
+	}}
+	f.version.Store("t")
+	d := newSyncDaemon(t, f.wrap)
+	bob := d.registerBob(t)
+	r := d.runBackgroundWait(append([]string{"--as", "bob", "--settle", "2", "--wait", "15"}, args...)...)
+	d.untilListening(t, "bob")
+	d.mailBob(t, "alice", "taken behind the wait")
+	select {
+	case <-peeked:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the wait never began settling")
+	}
+	return d, bob, r
+}
+
+// readAll is the agent reading and confirming its mail while the wait settles.
+func (d *syncDaemon) readAll(t *testing.T, agent store.Agent) {
+	t.Helper()
+	v, err := d.s.Inbox(t.Context(), agent.ID, "", node.InboxOpts{})
+	if err != nil || len(v.Entries) != 1 {
+		t.Fatalf("%+v %v", v, err)
+	}
+	e := v.Entries[0]
+	if _, err := d.s.Seen(t.Context(), agent.ID, []store.Read{{Key: e.Key, Version: e.Version, Msg: e.ID}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAWaitWhoseMailIsReadWhileItSettlesKeepsWaitingForNewMail(t *testing.T) {
+	for _, args := range [][]string{nil, {"--print"}, {"--json"}, {"--print", "--json"}} {
 		synctest.Test(t, func(t *testing.T) {
-			peeked := make(chan struct{}, 1)
-			f := &flakyDaemon{onSnapshot: func(string, localapi.InboxReq) {
-				select {
-				case peeked <- struct{}{}:
-				default:
-				}
-			}}
-			f.version.Store("t")
-			d := newSyncDaemon(t, f.wrap)
-			bob := d.registerBob(t)
-			r := d.runBackgroundWait(append([]string{"--as", "bob", "--settle", "2", "--wait", "30"}, tc.args...)...)
-			d.untilListening(t, "bob")
-			start := time.Now()
-			d.mailBob(t, "alice", "read behind the wait")
+			d, bob, r := settlingWait(t, args...)
+			d.readAll(t, bob)
+			time.Sleep(5 * time.Second)
 			select {
-			case <-peeked:
-			case <-time.After(10 * time.Second):
-				t.Fatal("the wait never began settling")
+			case <-r.done:
+				t.Fatalf("%v: woke for mail already read: %q %v", args, r.out, r.err)
+			default:
 			}
-			v, err := d.s.Inbox(t.Context(), bob.ID, "", node.InboxOpts{})
-			if err != nil || len(v.Entries) != 1 {
-				t.Fatalf("%+v %v", v, err)
-			}
-			e := v.Entries[0]
-			if _, err := d.s.Seen(t.Context(), bob.ID, []store.Read{{Key: e.Key, Version: e.Version, Msg: e.ID}}); err != nil {
-				t.Fatal(err)
-			}
+			d.mailBob(t, "alice", "the next one")
 			r.finished(t)
-			if r.err != nil || !strings.Contains(r.out, tc.want) || time.Since(start) > 20*time.Second {
-				t.Fatalf("%v: %q %v after %s", tc.args, r.out, r.err, time.Since(start))
+			if r.err != nil || !strings.Contains(r.out, "the next one") || strings.Contains(r.out, "behind the wait") {
+				t.Fatalf("%v: %q %v", args, r.out, r.err)
 			}
 		})
 	}
+}
+
+func TestAWaitWhoseMailIsReadWhileItSettlesStillEndsAtItsTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		d, bob, r := settlingWait(t)
+		d.readAll(t, bob)
+		r.finished(t)
+		took := time.Since(start)
+		if !errors.Is(r.err, errWaitRanOut) || !strings.Contains(r.out, "no new unread messages for bob (waited 15 s)") {
+			t.Fatalf("%q %v", r.out, r.err)
+		}
+		if took < 14*time.Second || took > 16*time.Second {
+			t.Fatalf("the timeout is of the whole wait, not of each round: %s", took)
+		}
+	})
+}
+
+// Another wait of the same agent reports the mail but nobody has read it:
+// --print still has its text to give (D172).
+func TestAPrintingWaitShowsMailThatAnotherWaitReportedWhileItSettled(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d, _, r := settlingWait(t, "--print")
+		if out, err := d.runWait("--as", "bob", "--wait", "5"); err != nil || !strings.Contains(out, "1 unread for bob") {
+			t.Fatalf("the other wait: %q %v", out, err)
+		}
+		r.finished(t)
+		if r.err != nil || !strings.Contains(r.out, "taken behind the wait") {
+			t.Fatalf("%q %v", r.out, r.err)
+		}
+	})
 }
 
 func TestAWatchedBurstConfirmedWhileSettlingIsSilentAndTheNextOneWakes(t *testing.T) {

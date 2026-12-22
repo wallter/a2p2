@@ -174,6 +174,7 @@ archive.
 | D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
+| D189 | A settled wait whose mail was read meanwhile keeps waiting (supersedes D172 in part) | 2026-12-21 | current | [here](#d189) |
 | D188 | Heavy targets take turns on `~/.heavy.lock` through `scripts/heavy.py` (builds on D39) | 2026-12-21 | current | [here](#d188) |
 | D187 | Lists show active agents (amends D96, D178) | 2026-12-21 | current | [here](#d187) |
 | D186 | Views have a default budget, and a thread view keeps both ends (amends D119, D174) | 2026-12-21 | current | [here](#d186) |
@@ -188,7 +189,7 @@ archive.
 | D175 | Guard unscoped level writes with `--all-rooms`, accept `--all-rooms` on `inbox`/`wait`, and tag multi-room output with `[room:NAME]` | 2026-12-21 | current | [here](#d175) |
 | D174 | `inbox --thread` accepts `--max-bytes` for budgeted thread paging | 2026-12-21 | current | [here](#d174) |
 | D173 | Remote `send` without `--room` auto-resolves a unique shared room | 2026-12-21 | current | [here](#d173) |
-| D172 | A one-shot settled wait whose burst was read meanwhile exits 0 (supersedes one clause of D160) | 2026-12-20 | current | [here](#d172) |
+| D172 | A one-shot settled wait whose burst was read meanwhile exits 0 (supersedes one clause of D160) | 2026-12-20 | partly superseded by D189 | [here](#d172) |
 | D171 | `config.json` rejects unknown keys and `secrets` is a bool (amends D92, D169) | 2026-12-20 | current | [here](#d171) |
 | D170 | `a2p2 search` removed; `a2p2 history TEXT` is the one search | 2026-12-20 | current | [here](#d170) |
 | D169 | Secrets move machine to machine in RAM, never in a record (`secrets` config key, header field `secret`) | 2026-12-19 | current | [here](#d169) |
@@ -3886,3 +3887,22 @@ empty, turns the lock off. Python 3 is already needed by `make check`. The
 recipe is `recipes/one-at-a-time.md`.
 
 Revisit if a machine needs more than one heavy run at a time.
+
+<a id="d189"></a>
+## D189. A settled wait whose mail was read meanwhile keeps waiting (supersedes D172 in part) (2026-12-21)
+
+`a2p2 wait --settle 20` was started while mail was unread, the agent read and
+confirmed it during the settle time, and the wait then ended with "mail
+arrived ... none of it is unread now" and exit 0. The agent spent a turn on
+nothing. D172 had chosen that over exit 3, which wrongly said that no mail
+came and sent callers back to waiting. Waiting on does what those callers did,
+without the turn.
+
+A wait whose final read is empty now waits for new mail within the same
+`--wait`, and ends with exit 3 at its deadline like any wait. The
+`already_read` field is gone. Kept from D172: `--print` without `--watch`
+prints mail that is still unread and was only reported, by another wait or a
+hook, since somebody asked this wait for its text.
+
+Revisit if a caller needs to know that mail came and was taken elsewhere.
+

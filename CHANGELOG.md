@@ -17,6 +17,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   for 3 days, say how many, and name the ones on this machine that have mail
   waiting. JSON listings keep every agent, and a send to any id works as
   before (D187).
+- `wait --settle` no longer ends when the mail that woke it was read before the
+  settle time was over; it keeps waiting for new mail until its timeout. The
+  `already_read` field of `wait --json` is gone (D189).
 - **An agent's inbox comes in pages**: in an agent's shell or with `--as`,
   `a2p2 inbox` and `wait --print` return at most 18,000 bytes (9,500 under
   Antigravity), measured as printed, and mark only what they printed as seen.
