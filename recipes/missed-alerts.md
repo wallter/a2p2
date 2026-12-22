@@ -10,9 +10,8 @@ the status command on the receiving machine.
 a2p2 status --agent reviewer@12ab34cd
 ```
 
-A local label such as reviewer also works. Keep the suffix to check
-the machine. The lookup preserves unread mail and activity time.
-Plain `a2p2 status` can start a stopped daemon.
+A local label such as reviewer also works. Keep the suffix to check the machine.
+The lookup preserves unread mail and activity time. Plain `a2p2 status` can start a stopped daemon.
 
 Compare builds with `a2p2 version --daemon` using the watcher’s executable
 and `A2P2_HOME`. A running watcher can still use the previous build.
