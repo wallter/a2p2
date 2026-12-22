@@ -8,6 +8,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- `a2p2 inbox --thread ID --wait` on a branch missed replies, or reported
+  something new when nothing was, once the thread had 64 other replies or the
+  branch was more than 256 replies deep.
+
 ## [0.14.0] - 2026-12-22
 
 A machine that sends bad data no longer slows other rooms, a join request can

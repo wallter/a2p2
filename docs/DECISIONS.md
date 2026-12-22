@@ -2305,13 +2305,16 @@ call; the MCP tools, the wire and the schema do not change.
   `inbox_filters` stays in `status.features`. The baseline is read by a
   call that does not wait, before the first one that does, and carried on
   every retry, so a daemon restart cannot move it past a reply. The
-  thread look reads, by index and with the limit in the query, only the
-  columns of at most 64 message records newer than the baseline (never a
-  body or a signature), skips authors the thread view hides (so
-  `thread_head` never names a hidden record) and places a record in a
-  branch by its parents (at most 256 steps); which unread mail belongs to
-  the thread is decided per entry, not by the scan, so a long thread
-  changes nothing. A candidate whose text has not arrived does not end
+  thread look skips authors the thread view hides (so `thread_head` never
+  names a hidden record); which unread mail belongs to the thread is
+  decided per entry, not by the scan. (Amended 2026-12-22: the look has no
+  limit on records or depth any more. The limits, 64 records and 256
+  steps, applied before other branches were dropped, so a busy thread hid
+  replies or gave a false "new". It asks the thread, by index, for
+  messages after the baseline that this agent did not write, and only if
+  there are any follows the branch with the branch view's query: about
+  8 ms for a branch of 2,000 messages. A baseline may lie outside the
+  branch.) A candidate whose text has not arrived does not end
   the wait: the thread view is loaded and the wait goes on until it shows
   it. The CLI keeps a successful answer even when the deadline has passed.
 - **Exit status 3** (1 is a failure, 2 a usage error, a refused request, or a daemon that stopped or could not be reached during the wait; D118 retries the last): only
