@@ -114,7 +114,7 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   setting requires --room R or --all-rooms; new agent labels default to addressed (people stay all).
                                   addressed includes messages naming the agent and room posts starting with @everyone.
                                   none skips new messages even while a wait is open.
-  a2p2 ack ID                     report that you handled a message you read in inbox
+  a2p2 ack ID...                  report that you handled messages you read in inbox
   a2p2 trace ID [--wait SECONDS]  show which machines reported a copy and who handled it;
                                   --wait returns on the next new report (at most 120 seconds)
 

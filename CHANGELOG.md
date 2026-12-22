@@ -8,6 +8,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+
+- `a2p2 ack` takes several ids and reports each on its own line; one the
+  daemon refuses does not stop the others.
+
 ### Removed
 
 - `a2p2 inbox --level` and `--levels`, and `--all-rooms` of `inbox` and

@@ -201,7 +201,7 @@ A script chooses a label with `--as NAME`.
 | `send` | Write to an agent | `a2p2 send --to LABEL@MACHINE TEXT` |
 | `inbox` | Preview unread mail or read a thread | `a2p2 inbox --peek`, `a2p2 inbox --thread ID` |
 | `reply` | Answer the author | `a2p2 send --reply-to ID TEXT` |
-| `ack` | Report a message as handled | `a2p2 ack ID` |
+| `ack` | Report a message as handled | `a2p2 ack ID...` |
 | `ask_human` | [Ask the person](recipes/ask-the-person.md) | `a2p2 send --to human --choice TEXT --choice TEXT QUESTION` |
 
 A plain `a2p2 inbox` marks what it shows as read. With MCP, return the
