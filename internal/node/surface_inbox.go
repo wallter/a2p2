@@ -244,6 +244,10 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 	if err != nil {
 		return InboxView{}, err
 	}
+	if wait > 0 {
+		ended := s.listen(ctx, label, o)
+		defer func() { ended(out, err) }()
+	}
 	if wait > 0 && !o.Wake {
 
 		var scope waitScope

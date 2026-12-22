@@ -94,6 +94,7 @@ func agentListening(c *cmd, target mailboxTarget) error {
 			Label     string `json:"label"`
 			Listening bool   `json:"listening"`
 		} `json:"agents"`
+		Listener *node.Listener `json:"listener"`
 	}
 	err := c.probeDaemon(func(ctx context.Context, cl *localapi.Client) error {
 		return cl.Call(ctx, "status", localapi.StatusReq{LocalAgent: label}, &st)
@@ -112,13 +113,17 @@ func agentListening(c *cmd, target mailboxTarget) error {
 		}
 		if *c.json {
 			return writeJSON(c.stdout(), struct {
-				Agent     string `json:"agent"`
-				Listening bool   `json:"listening"`
-			}{a.ID, a.Listening})
+				Agent     string         `json:"agent"`
+				Listening bool           `json:"listening"`
+				Listener  *node.Listener `json:"listener,omitempty"`
+			}{a.ID, a.Listening, st.Listener})
 		}
 		state := "no open inbox wait"
 		if a.Listening {
 			state = "inbox wait open"
+		}
+		if st.Listener != nil {
+			state = "listener: " + st.Listener.Text()
 		}
 		_, err := fmt.Fprintf(c.stdout(), "%s  %s\n", display.EscapeDisplay(a.ID), state)
 		return err
@@ -157,7 +162,11 @@ func agentStatus(c *cmd, target mailboxTarget, out io.Writer) error {
 	if view.Version != "" && view.Version != version {
 		fmt.Fprintf(w, "builds   daemon %s, CLI %s\n", display.EscapeDisplay(view.Version), display.EscapeDisplay(version))
 	}
+	if view.Listener != nil {
+		fmt.Fprintf(w, "listener %s\n", view.Listener.Text())
+	}
 	scoped := view.HasMarkedWait()
+	hook := view.Listening && view.Listener != nil && view.Listener.Kind == node.ListenHook
 	for _, r := range view.Rooms {
 		wait := "no open a2p2 wait"
 		switch {
@@ -165,6 +174,10 @@ func agentStatus(c *cmd, target mailboxTarget, out io.Writer) error {
 			wait = "a2p2 wait " + r.Wait
 		case scoped:
 			wait = "no a2p2 wait shown"
+		case hook && r.SkipsNewMessages():
+			wait = "does not wake"
+		case hook:
+			wait = "addressed mail wakes it"
 		case view.Listening:
 			wait = "wait scope unknown"
 		}
@@ -181,7 +194,7 @@ func agentStatus(c *cmd, target mailboxTarget, out io.Writer) error {
 		}
 		fmt.Fprintln(w, line)
 	}
-	if view.Listening {
+	if view.Listening && view.Listener == nil {
 		fmt.Fprintln(w, "An inbox wait is open. It may belong to another session.")
 	}
 	return w.Flush()
@@ -274,7 +287,9 @@ func status(c *cmd) error {
 					when = "seen " + seen + ", active " + active
 				}
 			}
-			if a.Listening {
+			if l, ok := st.Listeners[a.ID]; ok {
+				when += ", listener " + l.Text()
+			} else if a.Listening {
 				when += ", listening"
 			}
 			fmt.Fprintf(out, "  %-32s %-8s %s\n", a.ID, a.Harness, when)
@@ -288,6 +303,9 @@ func status(c *cmd) error {
 			default:
 				fmt.Fprintf(out, "  and %d more (a2p2 status --json lists all)\n", omitted)
 			}
+		}
+		if st.ListenersSince != "" && len(agents) > 0 {
+			fmt.Fprintln(out, "  listeners are known since the daemon started "+clock(st.ListenersSince))
 		}
 		if len(st.Peers) > 0 {
 			fmt.Fprintln(out, "other machines")

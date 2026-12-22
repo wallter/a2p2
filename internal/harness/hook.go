@@ -37,7 +37,8 @@ func Hook(ctx context.Context, c *localapi.Client, name, event string, stdin io.
 }
 
 // HookWith prints the unread notice or, for WakeEvent, the agent whose mail
-// the hook is to wait for, if any. wake is the config key of that name.
+// the hook is to wait for, if any. wake is the config key of that name. Only
+// for WakeEvent does it return an error, that of the call to the daemon.
 func HookWith(ctx context.Context, c *localapi.Client, name, event, label string, wake daemon.Wake, stdin io.Reader, stdout io.Writer) error {
 	defer func() { _ = recover() }()
 	if c == nil {
@@ -99,10 +100,13 @@ func HookWith(ctx context.Context, c *localapi.Client, name, event, label string
 	}
 	var u localapi.Unread
 	err := c.Call(ctx, "unread", localapi.UnreadReq{Harness: name, Label: label, Cwd: cwd}, &u)
-	if err == nil && event == WakeEvent && u.UsesA2P2 {
-		_, err = io.WriteString(stdout, u.Agent)
+	if event == WakeEvent {
+		if err == nil && u.UsesA2P2 {
+			_, _ = io.WriteString(stdout, u.Agent)
+		}
+		return err
 	}
-	if err != nil || u.Count == 0 || u.Agent == "" || event == WakeEvent {
+	if err != nil || u.Count == 0 || u.Agent == "" {
 		return nil
 	}
 	u.NoListener = u.NoListener && name != "codex" && !(wakes && WakeInstalled(Options{}))
@@ -142,7 +146,11 @@ func notice(u localapi.Unread) string {
 	}
 	text := "[a2p2] " + strings.Join(parts, " and ") + ". Check inbox. " + whose
 	if label, _, _ := strings.Cut(u.Agent, "@"); u.NoListener && u.Count > u.FileDecisions && label != "" {
-		text += " No listener is open: run a2p2 wait --as " + label + " in the background."
+		how := "No listener is open: run"
+		if u.Listener != nil {
+			how = "Listener: " + u.Listener.Text() + ". Run"
+		}
+		text += " " + how + " a2p2 wait --as " + label + " in the background."
 	}
 	return text
 }

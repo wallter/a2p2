@@ -1,6 +1,8 @@
 package localapi
 
 import (
+	"time"
+
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -173,6 +175,15 @@ type (
 
 		// Wake, with signal_only: a harness hook's wait (node.InboxOpts.Wake).
 		Wake bool `json:"wake,omitempty"`
+
+		// Listen says which listener a waiting call belongs to. Without it the
+		// daemon takes each call for a listener of its own.
+		Listen *ListenReq `json:"listen,omitempty"`
+	}
+	ListenReq struct {
+		Kind  string    `json:"kind"` // node.ListenWait and the others
+		Since time.Time `json:"since"`
+		Again bool      `json:"again,omitempty"`
 	}
 	Entry struct {
 		Key       string `json:"key"`
@@ -685,8 +696,12 @@ type (
 
 		NoListener bool `json:"no_listener,omitempty"`
 
-		// UsesA2P2: the agent made a request in its own name since the daemon
-		// started. A daemon that grants no wake wait leaves it out.
+		// Listener goes with NoListener: how the last one ended, if known.
+		Listener *node.Listener `json:"listener,omitempty"`
+
+		// UsesA2P2: the agent made a request in its own name lately
+		// (node.Surface.UsesA2P2). A daemon that grants no wake wait leaves
+		// it out.
 		UsesA2P2 bool `json:"uses_a2p2,omitempty"`
 
 		From []string `json:"from,omitempty"`
@@ -733,12 +748,18 @@ type (
 		Rooms         []Room        `json:"rooms"`
 		Agents        []store.Agent `json:"agents"`
 		AgentsOmitted int           `json:"agents_omitted,omitempty"`
-		Peers         []Peer        `json:"peers"`
-		Network       Network       `json:"network"`
-		Waiting       int           `json:"waiting"`
-		Listen        []string      `json:"listen"`
-		Version       string        `json:"version"`
-		PID           int           `json:"pid"`
+
+		// Listeners is by agent ID. An agent that is not in it had none since
+		// ListenersSince, when the daemon started.
+		Listeners      map[string]node.Listener `json:"listeners,omitempty"`
+		ListenersSince string                   `json:"listeners_since,omitempty"`
+
+		Peers   []Peer   `json:"peers"`
+		Network Network  `json:"network"`
+		Waiting int      `json:"waiting"`
+		Listen  []string `json:"listen"`
+		Version string   `json:"version"`
+		PID     int      `json:"pid"`
 
 		Levels []store.AgentLevel `json:"levels"`
 

@@ -63,6 +63,9 @@ type InboxOpts struct {
 	// has shown yet, and only while nobody else waits for the agent (D195).
 	Wake bool
 
+	// Listen says which listener a waiting call belongs to.
+	Listen ListenOpts
+
 	Group time.Duration
 }
 

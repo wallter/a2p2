@@ -1,0 +1,129 @@
+package node
+
+import (
+	"context"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/wallter/a2p2/internal/store"
+)
+
+func ageLast(b *AgentBoard, label string, by time.Duration) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	e := b.last[label]
+	e.at = e.at.Add(-by)
+	b.last[label] = e
+}
+
+func TestTheDaemonSaysWhatListensForAnAgentAndHowTheLastListenerEnded(t *testing.T) {
+	t.Parallel()
+	e := newSurf(t)
+	reader, writer := e.agent("reader"), e.agent("writer")
+	see := func(why string, want Listener) {
+		t.Helper()
+		got := e.s.Listener("reader")
+		if got.State != want.State || got.Kind != want.Kind || got.Why != want.Why || want.Since != "" && got.Since != want.Since ||
+			(got.State == ListenerOpen) != e.s.Listening("reader") || (got.State == ListenerUnknown) != (got.DaemonSince != "") {
+			t.Fatalf("%s: %+v, want %+v", why, got, want)
+		}
+	}
+	see("a daemon that has seen none", Listener{State: ListenerUnknown})
+	began := time.Now().Add(-time.Hour).UTC()
+	since := began.Format(timeFormat)
+	for _, x := range []struct {
+		name string
+		o    InboxOpts
+		kind string
+	}{
+		{"wait", InboxOpts{Mark: true, SignalOnly: true, Listen: ListenOpts{Kind: ListenWait, Since: began, Again: true}}, ListenWait},
+		{"watch", InboxOpts{Mark: true, Listen: ListenOpts{Kind: ListenWatch, Since: began, Again: true}}, ListenWatch},
+		{"hook", InboxOpts{Mark: true, SignalOnly: true, Wake: true, Listen: ListenOpts{Kind: ListenHook, Since: began, Again: true}}, ListenHook},
+		{"inbox", InboxOpts{Listen: ListenOpts{Since: began}}, ListenInbox},
+	} {
+		start := func(wait time.Duration) (chan error, context.CancelFunc) {
+			ctx, cancel := context.WithCancel(t.Context())
+			o := x.o
+			o.Wait = wait
+			done := make(chan error, 1)
+			open := e.s.Listener("reader").Others
+			go func() { _, err := e.s.Inbox(ctx, reader, "", o); done <- err }()
+			for end := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+				e.s.board.mu.Lock()
+				n := len(e.s.board.open["reader"])
+				e.s.board.mu.Unlock()
+				if n > open || wait < time.Second {
+					return done, cancel
+				}
+				if time.Now().After(end) {
+					t.Fatal(x.name, "never listened")
+				}
+			}
+		}
+		done, cancel := start(time.Minute)
+		see(x.name+" open", Listener{State: ListenerOpen, Kind: x.kind, Since: since})
+		cancel()
+		<-done
+		see(x.name+" hung up", Listener{State: ListenerEnded, Kind: x.kind, Why: EndedClosed})
+
+		done, cancel = start(20 * time.Millisecond)
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		cancel()
+		if x.o.Listen.Again {
+			see(x.name+" between two calls", Listener{State: ListenerOpen, Kind: x.kind, Since: since})
+			ageLast(e.s.board, "reader", listenGap)
+			see(x.name+" that did not ask again", Listener{State: ListenerEnded, Kind: x.kind, Why: EndedClosed})
+		} else {
+			see(x.name+" whose time ran out", Listener{State: ListenerEnded, Kind: x.kind, Why: EndedTimeUp})
+		}
+
+		done, cancel = start(time.Minute)
+		e.send(SendInput{Agent: writer, Text: "for " + x.name, To: []string{reader}})
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		cancel()
+		if x.kind == ListenWatch {
+			see("a watch goes on after mail", Listener{State: ListenerOpen, Kind: x.kind, Since: since})
+			ageLast(e.s.board, "reader", listenGap)
+		}
+		see(x.name+" after mail", Listener{State: ListenerEnded, Kind: x.kind, Why: EndedMail})
+		for _, m := range e.inbox(reader) {
+			if _, err := e.s.Seen(t.Context(), reader, []store.Read{{Key: m.Key, Version: m.Version}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if other := e.s.Listener("writer"); other.State != ListenerUnknown {
+		t.Fatalf("another agent: %+v", other)
+	}
+}
+
+func TestAListenerThatWasReplacedIsNamedSoUntilTheOtherEnds(t *testing.T) {
+	t.Parallel()
+	b := NewAgentBoard()
+	hook := b.beginListener("reader", ListenOpts{Kind: ListenHook, Again: true})
+	wait := b.beginListener("reader", ListenOpts{Kind: ListenWait})
+	if l := b.listener("reader"); l.State != ListenerOpen || l.Others != 1 {
+		t.Fatalf("%+v", l)
+	}
+	wait(EndedMail)
+	hook(EndedReplaced)
+	if l := b.listener("reader"); l.Kind != ListenWait || l.Why != EndedMail {
+		t.Fatalf("the replaced hook hides the wait that ended after it: %+v", l)
+	}
+	b.beginListener("other", ListenOpts{Kind: ListenHook, Again: true})(EndedReplaced)
+	if l := b.listener("other"); l.State != ListenerEnded || !strings.Contains(l.Text(), "wake hook ended ") || !strings.Contains(l.Text(), "another listener took over") {
+		t.Fatalf("%+v %q", l, l.Text())
+	}
+	for i := range 2 * maxActiveMarks {
+		b.beginListener("made-up-"+strconv.Itoa(i), ListenOpts{Kind: ListenWait})(EndedMail)
+	}
+	if len(b.last) > maxActiveMarks || len(b.open) != 0 {
+		t.Fatalf("%d kept, %d open", len(b.last), len(b.open))
+	}
+}

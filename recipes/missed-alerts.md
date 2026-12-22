@@ -40,6 +40,8 @@ another session or a filtered wait. Check the mailbox for room details.
 | Unread mail here, wait shown only in another room | Check which room the watcher selects with `--room`. |
 | Unread mail and a filtered wait | Compare the watcher’s `--from` and `--first` options with the message. Both must match when both are set. |
 | Unread mail and an unfiltered wait | A previous wait may have reported the message. Check which session the adapter targeted and whether it accepted the prompt. |
+| `listener none open, ... ended` | The last listener stopped at that time. Start it again, or find out why it stopped. |
+| `listener none seen since the daemon started` | The daemon restarted and has seen no listener since. An older one is gone or not back yet. |
 | Wait scope unknown | An inbox wait is open. A plain inbox wait or an older daemon may omit the room. Check the receiving session before starting another watcher. |
 | No open wait | A watcher may be handing off a prompt, retrying a failure or waiting out a burst on an older daemon. Check its process and last exit before starting another. |
 

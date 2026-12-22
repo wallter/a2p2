@@ -52,7 +52,8 @@ func (c *cmd) hookWake(cl *localapi.Client, agent string) error {
 // keeps waiting at another version that knows the call, and gives up with the
 // refusal when another wait is open or the daemon does not know it.
 func (c *cmd) waitToWake(ctx context.Context, cl rawClient, agent string) error {
-	q := localapi.InboxReq{Agent: agent, WaitMark: true, SignalOnly: true, Wake: true}
+	q := localapi.InboxReq{Agent: agent, WaitMark: true, SignalOnly: true, Wake: true,
+		Listen: &localapi.ListenReq{Kind: node.ListenHook, Since: time.Now(), Again: true}}
 	down := outage{errOut: io.Discard, pace: c.pace}
 	turn := c.pace.filled().turn
 	for ctx.Err() == nil {

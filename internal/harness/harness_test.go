@@ -495,7 +495,7 @@ func TestHookOutputs(t *testing.T) {
 		if !strings.HasPrefix(text, n) {
 			t.Errorf("%s: notice %q want prefix %q", name, text, n)
 		}
-		if hint := strings.Contains(text, "No listener is open: run a2p2 wait --as"); hint == (name == "codex") {
+		if hint := strings.Contains(text, " Listener: none seen since the daemon started ") && strings.Contains(text, ". Run a2p2 wait --as"); hint == (name == "codex") {
 			t.Errorf("%s: listener hint present=%v in %q", name, hint, text)
 		}
 		stop := run(name, "Stop", in[name])

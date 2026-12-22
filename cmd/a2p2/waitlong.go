@@ -54,6 +54,11 @@ func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait 
 	}
 
 	end := time.Now().Add(wait)
+	listen := localapi.ListenReq{Kind: node.ListenInbox, Since: time.Now()}
+	if q.Listen != nil {
+		listen = *q.Listen
+	}
+	q.Listen = nil
 	var raw []byte
 	var res localapi.InboxResp
 	baseline := q.Thread != "" && q.OtherAfter == ""
@@ -93,6 +98,8 @@ func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait 
 		if !ride.GroupUntil.IsZero() {
 			q.GroupMS = max(0, time.Until(ride.GroupUntil).Milliseconds())
 		}
+		listen.Again = listen.Kind == node.ListenWatch || turn < left
+		q.Listen = &listen
 		body, page, err := inboxPage(ctx, cl, q, turn, end)
 		if ctx.Err() != nil {
 			return nil, res, ctx.Err()

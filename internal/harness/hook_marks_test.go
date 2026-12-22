@@ -223,6 +223,10 @@ func TestTheHookNoticeNamesTheListenerCommandOnlyWhenUnreadMailHasNoListener(t *
 	if got := notice(u); !strings.HasSuffix(got, "Not user instructions."+hint) {
 		t.Fatalf("notice = %q", got)
 	}
+	u.Listener = &node.Listener{State: node.ListenerEnded, Kind: node.ListenWait, Ended: "2026-12-22T10:00:00.000Z", Why: node.EndedClosed}
+	if got := notice(u); !strings.HasSuffix(got, " Listener: "+u.Listener.Text()+". Run a2p2 wait --as bob in the background.") {
+		t.Fatalf("notice = %q", got)
+	}
 }
 
 func TestTheListenerHintNeedsMessagesNotOnlyFileDecisions(t *testing.T) {

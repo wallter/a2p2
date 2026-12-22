@@ -1,0 +1,62 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"strings"
+	"time"
+
+	"github.com/wallter/a2p2/internal/daemon"
+	"github.com/wallter/a2p2/internal/harness"
+	"github.com/wallter/a2p2/internal/localapi"
+)
+
+const (
+	hookCallFor  = 3 * time.Second // one hook's call of the daemon
+	hookInputMax = 1 << 20
+)
+
+// hookAgent asks the daemon for the agent whose mail the wake hook is to wait
+// for, if any. A turn may end while the daemon is replaced, so it asks again
+// for as long as a restart may take, and never starts one itself. Longer would
+// keep a hook waiting for a session that never used a2p2.
+func (c *cmd) hookAgent(cl *localapi.Client, name string, wake daemon.Wake) string {
+	in, ok := readInput(c.ctx, c.stdin(), hookCallFor)
+	if !ok {
+		return ""
+	}
+	pace := c.pace.filled()
+	for end := time.Now().Add(pace.gone); ; {
+		var agent strings.Builder
+		ctx, cancel := context.WithTimeout(c.ctx, hookCallFor)
+		err := harness.HookWith(ctx, cl, name, harness.WakeEvent, *c.as, wake, bytes.NewReader(in), &agent)
+		cancel()
+		if err == nil || !unreachable(err) || !time.Now().Before(end) {
+			return agent.String()
+		}
+		select {
+		case <-c.ctx.Done():
+			return ""
+		case <-time.After(min(pace.retry, time.Second)):
+		}
+	}
+}
+
+// readInput reads a hook's JSON input. A harness may leave the pipe open.
+func readInput(ctx context.Context, r io.Reader, within time.Duration) ([]byte, bool) {
+	read := make(chan json.RawMessage, 1)
+	go func() {
+		var in json.RawMessage
+		_ = json.NewDecoder(io.LimitReader(r, hookInputMax)).Decode(&in)
+		read <- in
+	}()
+	select {
+	case in := <-read:
+		return in, len(in) > 0
+	case <-time.After(within):
+	case <-ctx.Done():
+	}
+	return nil, false
+}

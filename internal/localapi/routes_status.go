@@ -79,12 +79,16 @@ func statusRoutes(mux *route, s *node.Surface, info Info) {
 				return nil, err
 			}
 			agents := []store.Agent{}
+			var listener *node.Listener
 			if a != nil {
 				agents = append(agents, *a)
+				l := s.Listener(a.Label)
+				listener = &l
 			}
 			return struct {
-				Agents []store.Agent `json:"agents"`
-			}{agents}, nil
+				Agents   []store.Agent  `json:"agents"`
+				Listener *node.Listener `json:"listener,omitempty"`
+			}{agents, listener}, nil
 		}
 		if r.Brief {
 			return BriefStatus{Node: s.MachineID(), Local: s.LocalRoom(), Features: features()}, nil
@@ -92,6 +96,10 @@ func statusRoutes(mux *route, s *node.Surface, info Info) {
 		st, err := s.Status(ctx)
 		out := StatusOf(st, s.Addrs(), info)
 		out.Unattended = info.Uses.get()
+		if err == nil {
+			listeners, since := s.Listeners(out.Agents)
+			out.Listeners, out.ListenersSince = listeners, Time(since)
+		}
 		if err == nil && r.OpenFiles {
 			out.OpenFiles = openFiles()
 		}

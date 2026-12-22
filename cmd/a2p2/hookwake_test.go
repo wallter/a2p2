@@ -204,6 +204,13 @@ func (e endsAfterAnswer) CallRaw(ctx context.Context, op string, in, out any) ([
 func (d *daemonForCLI) replaceWith(t *testing.T, wrap func(http.Handler) http.Handler) {
 	t.Helper()
 	d.stopLocalAPI(t)
+	// A daemon that is replaced takes its waits with it. This one keeps its
+	// surface, so the old wait has to end before the hook asks again.
+	for end := time.Now().Add(10 * time.Second); d.s.Listening("reader"); time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the old wait never ended")
+		}
+	}
 	d.h = wrap(localapi.Handler(d.s, localapi.Info{Version: "t-next"}))
 	d.startLocalAPI(t)
 }

@@ -470,14 +470,19 @@ It waits only if all of this holds, and otherwise ends at once, silently, with 0
   `"wake": "off"` turns the hook off. Both count from the next `Stop` on, without
   restarting the daemon.
 - The agent called an a2p2 tool or command in its own name since the daemon
-  started. `a2p2 mcp` registering the session does not count.
+  started or in the last 3 days. `a2p2 mcp` registering the session does not count.
 - No other wait is open for the label. An `a2p2 wait` that opens later ends the
   hook's wait.
 
 The process ends with the session, or within about 5 s after Claude Code
 crashed or was killed: `exec` makes Claude Code its direct parent, which it
-watches. It survives a daemon restart. `a2p2 doctor` says whether the
-hook is installed.
+watches. It survives a daemon restart, and one that begins while no
+daemon answers waits 10 s for it. `a2p2 doctor` says whether mail can wake the
+agent, and why not. It and `whoami` also take a hook in the project's own
+`.claude/settings.json` or `.claude/settings.local.json`. `install` writes only
+the user's settings, in `$CLAUDE_CONFIG_DIR` if that is set (with `.claude.json`
+there too), and keeps one install record per such folder. No run of Claude Code
+itself with `CLAUDE_CONFIG_DIR` has checked this.
 
 Seen on Linux (2026-12-22) with Claude Code 2.1.355 in tmux, two a2p2 daemons on
 loopback, a new home and a stand-in model served on loopback. No real model was
@@ -539,8 +544,8 @@ Does the exit of a background `wait` wake an idle session?
 | Pi | No | Needs a Pi extension. a2p2 ships none. |
 
 When unread mail is waiting and no listener is open for the label, the
-next-prompt notice of the hooks ends with "No listener is open: run a2p2 wait
---as LABEL in the background." so the agent re-arms at its next turn. Claude
+next-prompt notice of the hooks ends with the state of the last listener and
+"Run a2p2 wait --as LABEL in the background.", so the agent re-arms at its next turn. Claude
 Code's notice leaves this out where the wake hook listens.
 
 Verified on Linux (2026-12-18) with Claude Code 2.1.352 running

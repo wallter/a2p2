@@ -34,11 +34,15 @@ func (s *Surface) Register(ctx context.Context, harness, label, cwd string) (sto
 	if IsPerson(label) {
 		def = store.LevelAll
 	}
+	uses := !IsPerson(label) && s.UsesA2P2(ctx, label)
 	a, _, err := s.m.register(ctx, store.Agent{ID: s.agentID(label, s.m.ID), Label: label, Harness: harness, Cwd: cwd}, def)
 	if err != nil {
 		return store.Agent{}, err
 	}
 	s.act.set(a.ID, a.LastSeen)
+	if uses && a.Cwd != "" { // without a directory no hook finds it
+		s.noteUse(a.ID)
+	}
 	return a, nil
 }
 
@@ -58,6 +62,7 @@ type activeMarks struct {
 	mu          sync.Mutex
 	at          map[string]time.Time
 	pending     map[string]time.Time
+	uses        map[string]bool // agents to store as users of a2p2 (agentused.go)
 	running     bool
 	closed      bool
 	ctx         context.Context
@@ -82,8 +87,10 @@ func (s *Surface) MarkActive(id string) {
 	if err != nil {
 		return
 	}
-	s.board.used(label)
 	id = s.agentID(label, s.m.ID)
+	if s.board.used(label) {
+		s.noteUse(id)
+	}
 	now := s.m.now()
 	a := &s.act
 	a.mu.Lock()
@@ -105,18 +112,22 @@ func (s *Surface) MarkActive(id string) {
 	} else if len(a.pending) < maxActiveMarks {
 		a.pending[id] = now
 	}
+	s.startDrain()
+	a.mu.Unlock()
+}
+
+// startDrain has the pending marks written, with act.mu held.
+func (s *Surface) startDrain() {
+	a := &s.act
 	if a.running {
-		a.mu.Unlock()
 		return
 	}
 	if a.ctx == nil {
 		a.ctx, a.cancel = context.WithCancel(context.Background())
 	}
-	base := a.ctx
 	a.running = true
 	a.wg.Add(1)
-	a.mu.Unlock()
-	go s.drainActive(base)
+	go s.drainActive(a.ctx)
 }
 
 func (a *activeMarks) stale(id string, at time.Time) bool {
@@ -143,13 +154,13 @@ func (s *Surface) drainActive(base context.Context) {
 	defer a.wg.Done()
 	for {
 		a.mu.Lock()
-		if a.closed || len(a.pending) == 0 {
+		if a.closed || len(a.pending) == 0 && len(a.uses) == 0 {
 			a.running = false
 			a.mu.Unlock()
 			return
 		}
-		batch := a.pending
-		a.pending = nil
+		batch, uses := a.pending, a.uses
+		a.pending, a.uses = nil, nil
 		hook := a.beforeWrite
 		a.mu.Unlock()
 		for id, at := range batch {
@@ -171,6 +182,9 @@ func (s *Surface) drainActive(base context.Context) {
 			if err == nil {
 				a.advance(id, at)
 			}
+		}
+		for id := range uses {
+			s.storeUse(base, id)
 		}
 	}
 }

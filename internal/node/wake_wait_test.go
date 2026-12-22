@@ -82,11 +82,11 @@ func TestOnlyARequestInItsOwnNameMakesAnAgentAUser(t *testing.T) {
 	t.Parallel()
 	e := newSurf(t)
 	reader := e.agent("reader")
-	if e.s.UsesA2P2("reader") {
+	if e.s.UsesA2P2(t.Context(), "reader") {
 		t.Fatal("registering counted as use")
 	}
 	e.s.MarkActive(reader)
-	if !e.s.UsesA2P2("reader") || e.s.UsesA2P2("other") {
+	if !e.s.UsesA2P2(t.Context(), "reader") || e.s.UsesA2P2(t.Context(), "other") {
 		t.Fatal("the request did not count, or counted for another label")
 	}
 	for i := range 3 * maxActiveMarks {

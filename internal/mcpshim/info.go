@@ -14,9 +14,17 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
+// waitsForMail reports whether a wait can wake the harness's idle session.
+func waitsForMail(harness string) bool {
+	return harness == "claude" || harness == "agy" || harness == "codex" || harness == "hermes"
+}
+
 func wakeHint(harness, id string, st node.AgentIdentity) string {
 
-	canWait := harness == "claude" || harness == "agy" || harness == "codex" || harness == "hermes"
+	if st.Listening && st.Listener != nil && st.Listener.Kind == node.ListenHook && !st.AllRoomsAtNone() {
+		return hookWakeHint
+	}
+	canWait := waitsForMail(harness)
 	if canWait && st.Listening {
 		if !st.HasMarkedWait() {
 			return "Wait scope unknown. Another session may own it. Avoid duplicate waits. Check inbox between steps."
@@ -54,7 +62,7 @@ func wakeHint(harness, id string, st node.AgentIdentity) string {
 		}
 		return "After reading, " + hint
 	case "codex":
-		return "Check for a watcher first. Use `" + cmd + " --watch --notify-to /path/to/adapter` and a trusted adapter (a2p2 recipe codex-wake). Else call inbox between steps."
+		return "If no watcher runs: `" + cmd + " --watch --notify-to ADAPTER` (" + codexRecipe + "). Else call inbox between steps."
 	case "hermes":
 		// The wait's output goes to /dev/null: it quotes mail, and Hermes puts a
 		// finished command's output into a user turn.
@@ -64,6 +72,8 @@ func wakeHint(harness, id string, st node.AgentIdentity) string {
 	}
 	return ""
 }
+
+const codexRecipe = "github.com/wallter/a2p2/blob/main/recipes/codex-wake.md"
 
 const hookWakeHint = "Addressed mail wakes this session when it is idle. Start no `a2p2 wait`, unless this session skips permission prompts."
 
@@ -173,6 +183,9 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 	}
 	if st.Listening {
 		out["listening"] = true
+	}
+	if l := st.Listener; l != nil && (l.State != node.ListenerUnknown || waitsForMail(sh.harness)) {
+		out["listener"] = l.Text()
 	}
 	how := wakeHint(sh.harness, id, st.AgentIdentity)
 	if sh.hookWakes != nil && sh.hookWakes() && !st.AllRoomsAtNone() {

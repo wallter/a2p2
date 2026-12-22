@@ -42,9 +42,9 @@ func TestWhoamiSaysHowToWaitForMailPerHarness(t *testing.T) {
 				t.Errorf("%q: unconditional background wake %q", h, how)
 			}
 		case "codex":
-			if !strings.Contains(how, "Check for a watcher first") ||
-				!strings.Contains(how, "`a2p2 wait --as api-work --watch --notify-to /path/to/adapter`") ||
-				!strings.Contains(how, "trusted adapter (a2p2 recipe codex-wake)") || !strings.Contains(how, "call inbox between steps") {
+			if !strings.Contains(how, "If no watcher runs") ||
+				!strings.Contains(how, "`a2p2 wait --as api-work --watch --notify-to ADAPTER` ("+codexRecipe+")") ||
+				strings.Contains(how, "a2p2 recipe") || !strings.Contains(how, "call inbox between steps") {
 				t.Errorf("%q: wake %q", h, how)
 			}
 		case "hermes":

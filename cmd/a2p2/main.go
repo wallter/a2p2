@@ -409,7 +409,7 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		if daemon.CheckHome(c.home) != nil {
 			return nil
 		}
-		if _, err := os.Lstat(daemon.SockPath(c.home)); err != nil {
+		if _, err := os.Lstat(daemon.SockPath(c.home)); err != nil && *ev != harness.WakeEvent {
 			return nil
 		}
 		cfg, err := daemon.LoadConfig(c.home)
@@ -417,13 +417,11 @@ func run(ctx context.Context, name string, args []string) (err error) {
 			cfg.Wake = daemon.WakeOff
 		}
 		cl := daemon.Client(c.home)
-		hctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-		defer cancel()
 		if *ev == harness.WakeEvent {
-			var agent strings.Builder
-			_ = harness.HookWith(hctx, cl, *h, *ev, *c.as, cfg.Wake, c.stdin(), &agent)
-			return c.hookWake(cl, agent.String())
+			return c.hookWake(cl, c.hookAgent(cl, *h, cfg.Wake))
 		}
+		hctx, cancel := context.WithTimeout(ctx, hookCallFor)
+		defer cancel()
 		_ = harness.HookWith(hctx, cl, *h, *ev, *c.as, cfg.Wake, c.stdin(), out)
 		return nil
 

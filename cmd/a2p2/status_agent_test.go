@@ -140,7 +140,7 @@ func TestStatusAgentDoesNotInferRoomFromPlainInboxWait(t *testing.T) {
 	defer func() { cancel(); <-done }()
 	d.untilListening(t, "bob")
 	out, _, err := d.run(t, false, "", "status", "--agent", "bob")
-	if err != nil || !strings.Contains(out, "1 unread") || !strings.Contains(out, "An inbox wait is open") ||
+	if err != nil || !strings.Contains(out, "1 unread") || !strings.Contains(out, "\nlistener open, inbox wait since ") ||
 		strings.Count(out, "wait scope unknown") != 2 || strings.Contains(out, "no open") || strings.Contains(out, "--room") {
 		t.Fatalf("plain wait: %q, %v", out, err)
 	}

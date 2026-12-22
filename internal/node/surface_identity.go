@@ -16,6 +16,7 @@ type AgentIdentity struct {
 	Local      string         `json:"local"`
 	IDShared   bool           `json:"id_shared,omitempty"`
 	Listening  bool           `json:"listening,omitempty"`
+	Listener   *Listener      `json:"listener,omitempty"`
 	LastActive string         `json:"last_active,omitempty"`
 	Rooms      []IdentityRoom `json:"rooms"`
 }
@@ -109,16 +110,16 @@ func (s *Surface) Identity(ctx context.Context, agent string) (AgentIdentity, er
 		}
 		out.Rooms = append(out.Rooms, room)
 	}
-	out.Listening = s.board.waitSnapshot(label, out.Rooms)
+	out.Listening, out.Listener = s.board.waitSnapshot(label, out.Rooms)
 	return out, nil
 }
 
-func (b *AgentBoard) waitSnapshot(label string, rooms []IdentityRoom) bool {
+func (b *AgentBoard) waitSnapshot(label string, rooms []IdentityRoom) (bool, *Listener) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	waits := b.listen[label]
+	waits, listener := b.listen[label], b.listener(label)
 	if len(waits) == 0 {
-		return b.wakes[label] != nil
+		return b.listening(label), &listener
 	}
 	for i := range rooms {
 		for _, kind := range [...]string{waitUnfiltered, waitFiltered} {
@@ -128,7 +129,7 @@ func (b *AgentBoard) waitSnapshot(label string, rooms []IdentityRoom) bool {
 			}
 		}
 	}
-	return true
+	return true, &listener
 }
 
 func (m *Machine) summarizeInbox(ctx context.Context, room, agent string, visit func(Entry), oldest *time.Time) (count int, level string, err error) {

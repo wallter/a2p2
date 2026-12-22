@@ -508,8 +508,9 @@ always runs and stops each stream at its first unconfirmed item.
 Errors from either walk abort the transaction. A read error beyond
 both walks can surface later when a listing reaches that record.
 
-The hook notice adds "No listener is open: run a2p2 wait --as LABEL in the
-background." when the `unread` answer carries `no_listener` (D166): at least
+The hook notice adds "Listener: STATE. Run a2p2 wait --as LABEL in the
+background.", with the words of `Listener.Text` (DESIGN 6, which local agents
+are listening), when the `unread` answer carries `no_listener` (D166): at least
 one unread message, not only file decisions, and no open wait for the label
 (any scope, per label). The Codex hook leaves it out because a background exit
 does not wake a Codex session. The Claude Code hook leaves it out where the
@@ -530,9 +531,15 @@ and ending would leave it deaf. It goes on at another version that still knows
 `inbox_wake`. If the new one refuses the call, the hook exits 2 once with a
 fixed text that sends the agent to its inbox, because only the end of a turn
 starts a hook of the new version. A daemon that refuses the call from the start
-wakes nobody. `uses_a2p2` in the
+wakes nobody. A hook that begins while no daemon answers asks for 10 s, longer
+than a restart takes, and then ends: it cannot tell yet whether the agent uses
+a2p2. `uses_a2p2` in the
 `unread` answer says that the agent made a request in its own name since the
-daemon started. It is kept in memory only. `harness.Wakes` is the one place
+daemon started or, by what is stored, less than 3 days ago. Nothing extra is
+stored for it: a registration never leaves `last_active_at` later than
+`last_seen_at`, so a later one is such a request. The first request after a
+daemon start writes it even within the minute of D77, and a registration of an
+agent known to use a2p2 writes it again (`agentused.go`). `harness.Wakes` is the one place
 that looks at the config key `wake` and the permission mode.
 
 Hook summaries use the same walk and writer attribution. They collect

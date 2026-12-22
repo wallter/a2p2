@@ -59,7 +59,7 @@ func TestWatchProcessExitsCleanlyOnSIGHUPAndStopsAdapterOnSIGTERM(t *testing.T) 
 		deadline := time.Now().Add(8 * time.Second)
 		for time.Now().Before(deadline) {
 			out, _, err := runCLI("status", "--agent", "reader", "--listening")
-			if err == nil && strings.Contains(out, "inbox wait open") {
+			if err == nil && strings.Contains(out, "listener: open, a2p2 wait --watch since") {
 				return
 			}
 			time.Sleep(50 * time.Millisecond)

@@ -20,7 +20,7 @@ func inboxRoutes(mux *route, s *node.Surface) {
 	}
 	inboxOpts := func(r InboxReq) node.InboxOpts {
 		o := node.InboxOpts{Rooms: r.Rooms, Limit: r.Limit, MaxBytes: r.MaxBytes, Level: r.Level, Ceiling: r.Ceiling,
-			After: r.After, From: r.From, First: r.First, NotFirst: r.NotFirst, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: r.WaitMark, Snapshot: r.Snapshot}
+			After: r.After, From: r.From, First: r.First, NotFirst: r.NotFirst, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: r.WaitMark, Snapshot: r.Snapshot, Listen: r.Listen.opts()}
 		if r.MaxBytes != 0 && r.AsSent {
 			o.Size = func(v node.InboxView) int { return sentSize(respOf(v)) }
 		} else if r.MaxBytes != 0 {
@@ -72,7 +72,7 @@ func inboxRoutes(mux *route, s *node.Surface) {
 			return MarkResp{}, err
 		}
 		o := node.InboxOpts{Rooms: r.Rooms, Limit: r.Limit, Wait: wait, MaxBytes: r.MaxBytes, Level: r.Level, Ceiling: r.Ceiling, After: r.After,
-			From: r.From, First: r.First, NotFirst: r.NotFirst, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: true, Snapshot: r.Snapshot, SignalOnly: r.SignalOnly, Wake: r.Wake, Group: time.Duration(r.GroupMS) * time.Millisecond}
+			From: r.From, First: r.First, NotFirst: r.NotFirst, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: true, Snapshot: r.Snapshot, SignalOnly: r.SignalOnly, Wake: r.Wake, Listen: r.Listen.opts(), Group: time.Duration(r.GroupMS) * time.Millisecond}
 		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
 		out := MarkResp{Unread: v.Unread, Mark: v.Mark, SignalOnly: r.SignalOnly, Batch: v.Batch, Overlap: v.Overlap, Oldest: Time(v.Oldest)}
 		if v.Newest != nil {
@@ -202,8 +202,11 @@ func inboxRoutes(mux *route, s *node.Surface) {
 		out := Unread{Agent: u.Agent, Count: u.Count, FileDecisions: u.FileDecisions,
 			From: u.From, FromHere: append([]string{}, u.FromHere...)}
 		if label, _, _ := strings.Cut(u.Agent, "@"); label != "" {
-			out.NoListener = u.Count > 0 && !s.Listening(label)
-			out.UsesA2P2 = s.UsesA2P2(label)
+			if out.NoListener = u.Count > 0 && !s.Listening(label); out.NoListener {
+				l := s.Listener(label)
+				out.Listener = &l
+			}
+			out.UsesA2P2 = s.UsesA2P2(ctx, label)
 		}
 		for _, c := range u.Rooms {
 			out.Rooms = append(out.Rooms, RoomCount{Room: c.Room, Label: c.Label, Count: c.Count})
@@ -213,6 +216,13 @@ func inboxRoutes(mux *route, s *node.Surface) {
 		}
 		return out, err
 	})
+}
+
+func (l *ListenReq) opts() node.ListenOpts {
+	if l == nil {
+		return node.ListenOpts{}
+	}
+	return node.ListenOpts{Kind: l.Kind, Since: l.Since, Again: l.Again}
 }
 
 // sentSize is the size of the response itself, plus what a text rendering adds

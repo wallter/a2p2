@@ -300,6 +300,16 @@ activity without the working directories used for local hook routing.
 The recipient picker uses the local directory and the displayed messages.
 Only full status and peer discovery scan room history for writers.
 
+**What listens for an agent.** `Surface.Listener` gives one state per label:
+`open` with the kind (`wait`, `watch`, `wake_hook`, `inbox`) and since when,
+`ended` with when and why (`mail`, `time_up`, `replaced`, `closed`), or
+`unknown` with the start of the daemon. It is kept in memory only, so a daemon
+that has just started says that it has seen none, not that one was lost. A
+listener makes many calls of at most 120 s; `listen` in the request says which
+one a call belongs to, since when, and whether it asks again. Between two calls
+it counts as open for 10 s, then as ended because its connection closed.
+`Listener.Text` words the state for `status`, `whoami` and the hook's notice.
+
 **Which local agents are listening (D157).** The daemon tracks open inbox waits
 per registered local agent in memory, never stored, replicated or logged, and
 keeps that tracker across Surface restarts (D117, D157). While an agent has at

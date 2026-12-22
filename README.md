@@ -225,7 +225,7 @@ Codex and Antigravity can show an unread notice at the next prompt.
 A script can wait with `a2p2 inbox --as NAME --peek --wait 30`.
 
 Mail addressed to an agent wakes its idle Claude Code session. The agent must
-have used a2p2 since the daemon started, and the session must be interactive and
+have used a2p2 in the last 3 days, and the session must be interactive and
 ask for permission. Set `"wake": "off"` in `config.json` to turn this off, or
 `"wake": "always"` to include sessions that skip permission prompts.
 
@@ -290,13 +290,15 @@ and versions. Restarting the watcher clears that memory.
 [Diagnose a missed alert](recipes/missed-alerts.md) with
 `a2p2 status --agent NAME`. Use the local label or paste the exact
 agent ID from `whoami` to check the machine suffix too.
-The result shows each room’s subscription level,
-unread count and any reported wait. If the daemon reports a wait
+The result shows what listens for the agent and since when, or when and
+why the last listener ended, and each room’s subscription level,
+unread count and any reported wait. The daemon forgets listeners when it
+restarts, and says so. If the daemon reports a wait
 without room details, the CLI shows `wait scope unknown`.
 The check leaves mail unread, preserves the
 agent’s activity time and leaves a stopped daemon alone.
 Add `--listening --json` to check only for an open wait. Read the
-`listening` field. Both open and closed return exit 0. If the daemon
+`listening` field, or `listener` for the details. Both open and closed return exit 0. If the daemon
 is stopped, either command exits 1.
 
 Keep a harness listening with one command. Give it a trusted

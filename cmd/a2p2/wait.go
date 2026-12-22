@@ -64,7 +64,11 @@ func waitCmd(c *cmd, args []string) error {
 		return usagef("a2p2 wait needs --as LABEL outside an agent's shell: the mailbox it waits for")
 	}
 	room, names := rooms.scope()
-	q := localapi.InboxReq{Room: room, Rooms: names, From: from, First: first, NotFirst: notFirst, WaitMark: true, SignalOnly: adapter != ""}
+	q := localapi.InboxReq{Room: room, Rooms: names, From: from, First: first, NotFirst: notFirst, WaitMark: true, SignalOnly: adapter != "",
+		Listen: &localapi.ListenReq{Kind: node.ListenWait, Since: time.Now()}}
+	if *watch {
+		q.Listen.Kind = node.ListenWatch
+	}
 	if adapter == "" {
 		return c.wakeLoop(wakeOpts{q: q, waitFor: waitFor, print: *printMail, watch: *watch, settle: time.Duration(*settle) * time.Second})
 	}
