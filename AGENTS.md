@@ -49,7 +49,11 @@ make review WHO=sol             # review of uncommitted changes by another model
 CI is one Linux job (`make check`, `make lint`) on pull requests that touch
 code and on request; nothing runs on a push to `main`. A pushed `v*` tag
 runs the release workflow, which builds and publishes but does not repeat
-the tests. See [releasing](docs/RELEASING.md).
+the tests. See [releasing](docs/RELEASING.md). On a machine with
+`~/.heavy.lock`, the heavy targets (`check`, `check-linux`, `prerelease`,
+`chaos`, `bench-local`, `bench-net`) wait for each other across worktrees and
+repositories via `scripts/heavy.py`. Run them in the background and do not
+announce start or end posts in a room.
 
 Try a change by hand without touching your own state:
 

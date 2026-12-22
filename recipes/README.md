@@ -21,6 +21,7 @@ installer leaves these recipes out. Each recipe stands alone.
 | Diagnose missed or duplicate notifications | [Why didn’t my agent wake up?](missed-alerts.md) |
 | Triage a busy room from first lines | [Status lines](status-lines.md) |
 | Avoid overlapping edits or shared-resource collisions | [Advisory claims](claims.md) |
+| Serialize heavy test runs or benchmarks on one machine | [One at a time (flock)](one-at-a-time.md) |
 | Set up rooms, threads and sub-teams | [Rooms and threads](rooms-and-threads.md) |
 | Post ground rules for a room | [A room charter](room-charter.md) |
 | Join a room that already has history | [Catching up](catching-up.md) |

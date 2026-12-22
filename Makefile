@@ -91,7 +91,7 @@ web-js:           ## the web page's script runs in Node against the real handler
 # step with its time, then the full log of any step that failed.
 CHECK_STEPS := fmt vet crypto-imports windows licences trace recipes docs web-js install-test release-test demo-test test pipeline-test
 check:            ## everything CI runs except lint/vuln (which need network), steps at the same time
-	@scripts/gate.sh $(foreach s,$(CHECK_STEPS),$(s)='$(MAKE) --no-print-directory PKGS=./... $(s)')
+	@scripts/heavy.py scripts/gate.sh $(foreach s,$(CHECK_STEPS),$(s)='$(MAKE) --no-print-directory PKGS=./... $(s)')
 
 fuzz:             ## short fuzz smoke run across all native fuzz targets; FUZZTIME=10m for a long one
 	$(GO) test ./internal/core -run '^$$' -fuzz '^FuzzParseRecord$$' -fuzztime $${FUZZTIME:-20s}
@@ -111,14 +111,14 @@ fuzz:             ## short fuzz smoke run across all native fuzz targets; FUZZTI
 # for two runs. BENCH_ARGS=--quick for a smoke run. Not part of check.
 .PHONY: bench-local
 bench-local:      ## local send, send-to-visible, MCP shim, two daemons, scale, micro parts and a profile [BENCH_ARGS=--quick]
-	GO=$(GO) scripts/bench.sh $(BENCH_ARGS)
+	GO=$(GO) scripts/heavy.py scripts/bench.sh $(BENCH_ARGS)
 
 # The network benchmark (scripts/bench-net): daemons in Docker containers on
 # a private network, links shaped with tc netem; about 35 minutes, or five
 # with BENCH_ARGS=--quick. Results in .bench-net/ (git-ignored). Not part of check.
 .PHONY: bench-net
 bench-net:        ## throughput and latency between machines in Docker: delay, loss, rate, size, members, files [BENCH_ARGS=--quick]
-	scripts/bench-net.sh $(BENCH_ARGS)
+	scripts/heavy.py scripts/bench-net.sh $(BENCH_ARGS)
 
 # The deep random differential tests at other seeds, one after another
 # (about two minutes a seed). A failure logs its operations; reduce them
@@ -158,14 +158,14 @@ release:          ## checked binaries a2p2_<os>_<arch> (.exe on Windows) and SHA
 .PHONY: check-linux prerelease
 GO_IMAGE ?= golang:$(shell awk '/^go /{print $$2}' go.mod)
 check-linux:      ## go vet and the race tests on Linux in a container (needs Docker)
-	docker run --rm -v "$(CURDIR)":/src:ro -v a2p2-gomod:/go/pkg/mod -v a2p2-gocache:/root/.cache/go-build \
+	scripts/heavy.py docker run --rm -v "$(CURDIR)":/src:ro -v a2p2-gomod:/go/pkg/mod -v a2p2-gocache:/root/.cache/go-build \
 	  -w /work $(GO_IMAGE) sh -c 'tar -C /src --exclude=./bin --exclude=./dist --exclude=./.chaos --exclude=./.prerelease --exclude=./.a2p2-dev --exclude=./.claude --exclude=./.git -cf - . | tar -C /work --no-same-owner -xf - && go vet ./... && scripts/gotest.sh'
 
 # check, lint, vuln, check-linux and chaos at the same time, each to its
 # own log in .prerelease/; on a pass on a clean tree it writes
 # .prerelease/stamp, which make tag requires (scripts/prerelease.sh).
 prerelease:       ## the local gate before a tag, steps at the same time; writes the stamp make tag needs
-	@MAKE='$(MAKE)' scripts/prerelease.sh
+	@MAKE='$(MAKE)' scripts/heavy.py scripts/prerelease.sh
 
 .PHONY: tag verify-release
 tag:              ## make tag VERSION=v1.2.3: refuses unless make prerelease passed on HEAD, the tree is clean and pushed, and CHANGELOG.md has the section; then tags and pushes
@@ -189,5 +189,5 @@ clean:            ## remove bin, dist and the results of the gate, chaos, benchm
 # and minutes; not part of check. Logs and the summary go to .chaos/.
 .PHONY: chaos
 chaos:            ## make chaos [TOPOLOGY=mesh|hub] [NODES=3|6] [SEED=1] [DURATION=90] [BUDGET=s]; exit 1 violation, 2 run failed, 3 inconclusive
-	python3 scripts/chaos/chaos.py run --topology $${TOPOLOGY:-mesh} $${NODES:+--nodes $$NODES} --seed $${SEED:-1} \
+	scripts/heavy.py python3 scripts/chaos/chaos.py run --topology $${TOPOLOGY:-mesh} $${NODES:+--nodes $$NODES} --seed $${SEED:-1} \
 	  --duration $${DURATION:-90} --budget $${BUDGET:-0}

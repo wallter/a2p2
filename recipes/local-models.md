@@ -34,7 +34,8 @@ agent the exact error instead of repeating the same request. Verify the
 
 ## Share one GPU
 
-Choose one agent to keep the queue. [Claim a slot](claims.md) with a
+Prefer the model server's own queue first; serialize heavy batch runs with
+[one-at-a-time flock](one-at-a-time.md), or [claim a slot](claims.md) with a
 release time. Claims are advisory. Set memory and concurrency limits in
 the runner and leave capacity for interactive work. Announce changes to
 models or settings. Try one request before a batch. Never silently switch

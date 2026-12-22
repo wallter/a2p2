@@ -44,20 +44,100 @@ echo "$out" | grep -q '^ok    a' || bad "a passing step was not ok: $out"
 # 4. Exercise the real recursive make calls without running the suite
 # again. Local settings may narrow a targeted run, never the full gate.
 mkdir "$tmp/scripts" || exit 2
-cp Makefile "$tmp/" && cp scripts/gate.sh "$tmp/scripts/" || exit 2
+cp Makefile "$tmp/" && cp scripts/gate.sh scripts/heavy.py scripts/prerelease.sh "$tmp/scripts/" || exit 2
 cat > "$tmp/scripts/gotest.sh" <<'EOF'
 #!/bin/sh
 printf '%s %s\n' "$RACE" "$PKGS" > observed
 EOF
-chmod +x "$tmp/scripts/gotest.sh"
+chmod +x "$tmp/scripts/gotest.sh" "$tmp/scripts/heavy.py" "$tmp/scripts/prerelease.sh"
 check_run() {
   rm -f "$tmp/observed"
-  MAKEFLAGS= RACE=0 PKGS=./internal/web "${MAKE:-make}" -s -C "$tmp" CHECK_STEPS=test "$1" >/dev/null &&
+  HEAVY_LOCK= MAKEFLAGS= RACE=0 PKGS=./internal/web "${MAKE:-make}" -s -C "$tmp" CHECK_STEPS=test "$1" >/dev/null &&
     [ "$(cat "$tmp/observed")" = "$2" ] || bad "$1: expected RACE and PKGS of $2"
 }
 check_run check '1 ./...'
 check_run test '1 ./internal/web'
 check_run quick '0 ./internal/web'
+
+# 5. FA3: make prerelease refuses -n, -i, -t and -q so an untested commit
+# cannot get a passing stamp; normal runs (and -j4) still write the stamp.
+pre_repo="$tmp/pre"
+mkdir -p "$pre_repo/scripts" || exit 2
+cp Makefile .gitignore "$pre_repo/" && cp scripts/gate.sh scripts/heavy.py scripts/prerelease.sh "$pre_repo/scripts/" || exit 2
+cat > "$pre_repo/scripts/stub.sh" <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+chmod +x "$pre_repo/scripts/stub.sh" "$pre_repo/scripts/heavy.py" "$pre_repo/scripts/prerelease.sh"
+cat >> "$pre_repo/Makefile" <<'EOF'
+public-check check lint vuln check-linux chaos:
+	@scripts/stub.sh
+EOF
+(
+  cd "$pre_repo" && git init -q && git config user.name test && git config user.email test@example.com &&
+    git add . && git commit -q -m init
+) || exit 2
+for flag in -n -t -q; do
+  rm -f "$pre_repo/.prerelease/stamp"
+  out=$(HEAVY_LOCK= MAKEFLAGS= "${MAKE:-make}" -C "$pre_repo" "$flag" prerelease 2>&1); rc=$?
+  [ "$rc" != 0 ] || bad "make $flag prerelease exited 0: $out"
+  [ ! -f "$pre_repo/.prerelease/stamp" ] || bad "make $flag prerelease wrote a stamp"
+done
+rm -f "$pre_repo/.prerelease/stamp"
+HEAVY_LOCK= MAKEFLAGS= "${MAKE:-make}" -C "$pre_repo" -i prerelease >/dev/null 2>&1
+[ ! -f "$pre_repo/.prerelease/stamp" ] || bad "make -i prerelease wrote a stamp"
+rm -f "$pre_repo/.prerelease/stamp"
+HEAVY_LOCK= MAKEFLAGS= "${MAKE:-make}" -C "$pre_repo" -j4 prerelease >/dev/null 2>&1
+rc=$?
+[ "$rc" = 0 ] && [ -f "$pre_repo/.prerelease/stamp" ] || bad "make -j4 prerelease failed to write stamp (rc=$rc)"
+
+# 6. FA2: scripts/heavy.py serializes commands behind HEAVY_LOCK, preserves exit
+# status, allows nested calls, frees on kill -9, skips when empty or absent default,
+# fails with 2 on missing explicit HEAVY_LOCK, and wraps all six heavy targets.
+lock="$tmp/heavy.lock"
+: > "$lock"
+HEAVY_LOCK="$lock" scripts/heavy.py sh -c 'echo start1 >> "'"$tmp"'/order"; sleep 1; echo end1 >> "'"$tmp"'/order"' &
+p1=$!
+sleep 0.2
+HEAVY_LOCK="$lock" scripts/heavy.py sh -c 'echo start2 >> "'"$tmp"'/order"' >/dev/null 2>&1
+wait "$p1"
+got_order=$(tr '\n' ' ' < "$tmp/order" | sed 's/ $//')
+[ "$got_order" = "start1 end1 start2" ] || bad "heavy.py overlapped two runs: $got_order"
+
+HEAVY_LOCK="$lock" scripts/heavy.py sh -c 'exit 7' >/dev/null 2>&1; rc=$?
+[ "$rc" = 7 ] || bad "heavy.py exit status was $rc, want 7"
+
+HEAVY_LOCK="$lock" scripts/heavy.py scripts/heavy.py sh -c 'exit 0' >/dev/null 2>&1; rc=$?
+[ "$rc" = 0 ] || bad "heavy.py nested call failed with $rc"
+
+HEAVY_LOCK="$lock" scripts/heavy.py sh -c 'echo $$ > "'"$tmp"'/holder.pid"; sleep 30' >/dev/null 2>&1 &
+hp=$!
+for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$tmp/holder.pid" ] && break; sleep 0.1; done
+kill -9 "$(cat "$tmp/holder.pid")" 2>/dev/null || true
+wait "$hp" 2>/dev/null || true
+HEAVY_LOCK="$lock" scripts/heavy.py true >/dev/null 2>&1; rc=$?
+[ "$rc" = 0 ] || bad "heavy.py stayed stuck after kill -9 (rc=$rc)"
+
+HEAVY_LOCK="" scripts/heavy.py sh -c 'sleep 1; echo late >> "'"$tmp"'/overlap"' &
+ov=$!
+sleep 0.2
+HEAVY_LOCK="" scripts/heavy.py sh -c 'echo early >> "'"$tmp"'/overlap"'
+wait "$ov"
+got_ov=$(tr '\n' ' ' < "$tmp/overlap" | sed 's/ $//')
+[ "$got_ov" = "early late" ] || bad "empty HEAVY_LOCK did not allow overlap: $got_ov"
+
+out=$(HEAVY_LOCK="$tmp/missing.lock" scripts/heavy.py sh -c 'touch "'"$tmp"'/ran"' 2>&1); rc=$?
+[ "$rc" = 2 ] && [ ! -e "$tmp/ran" ] || bad "missing explicit HEAVY_LOCK: rc=$rc ran=$(ls "$tmp/ran" 2>/dev/null)"
+
+empty_home="$tmp/empty-home"
+mkdir "$empty_home" || exit 2
+env -u HEAVY_LOCK -u HEAVY_HELD HOME="$empty_home" scripts/heavy.py true >/dev/null 2>&1; rc=$?
+[ "$rc" = 0 ] && [ ! -e "$empty_home/.heavy.lock" ] || bad "absent default lock created a file or failed (rc=$rc)"
+
+for target in check check-linux prerelease chaos bench-local bench-net; do
+  awk -v t="$target:" '$1 == t {found=1; next} found && /^\t/ {print; next} found {exit}' Makefile |
+    grep -q 'scripts/heavy\.py' || bad "Makefile target $target does not call scripts/heavy.py"
+done
 
 [ "$fail" = 0 ] && echo "gate-test: ok"
 exit "$fail"

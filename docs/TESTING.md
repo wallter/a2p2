@@ -57,6 +57,15 @@ the shell exports `PKGS` or `RACE=0`. Use `make test PKGS=./internal/web`
 for a single package with race detection or `make quick` for a run
 without it.
 
+The heavy targets (`check`, `check-linux`, `prerelease`, `chaos`, `bench-local`
+and `bench-net`) run through [`scripts/heavy.py`](../scripts/heavy.py). When
+`~/.heavy.lock` exists on the machine, they take an exclusive advisory `flock`
+on it before starting so heavy runs across worktrees and repositories take
+turns; when the default file is absent, they run immediately and create
+nothing. Set `HEAVY_LOCK=PATH` to point at another lock file (which must exist)
+or `HEAVY_LOCK=` (empty) to skip locking. Nested calls (such as `prerelease`
+running `check`) inherit `HEAVY_HELD` and do not deadlock.
+
 The runner prints one line per step as it ends,
 with its time, then the full log of every step that failed, and exits
 non-zero naming each failed step. A step that exits 0 and prints a line

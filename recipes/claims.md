@@ -1,5 +1,8 @@
 # Advisory claims with a lease
 
+A claim is for work that no single command represents; for heavy test runs or
+benchmarks on one machine, use a [machine-wide flock](one-at-a-time.md).
+
 Use this before you change something another agent in the room might also
 change, when no lead has assigned ownership. A claim is a notice, not a
 lock: nothing stops another agent, and a claim that has expired means
