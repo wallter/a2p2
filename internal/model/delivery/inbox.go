@@ -256,7 +256,6 @@ func (m *Machine) decide(g *agentState, agent string, h *held, heads map[Machine
 	return e, nil
 }
 
-// shownVersion is the version of a message that a listing last showed the agent.
 // withdrawalTeller is the one withdrawal of a message, sent again or not, whose
 // notice tells it: the one listed before, else the first of the walk, r; none if
 // one is confirmed.
@@ -278,6 +277,7 @@ func (m *Machine) withdrawalTeller(g *agentState, r *Record) RecordID {
 	return teller
 }
 
+// shownVersion is the version of a message that a listing last showed the agent.
 func (g *agentState) shownVersion(msg RecordID) (RecordID, bool) {
 	v := g.receipts[string(msg)]
 	return v, v != ""
