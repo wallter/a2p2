@@ -231,10 +231,10 @@ func (s *Surface) watchThread(ctx context.Context, agent, label string, o InboxO
 }
 
 // lookAtThread settles one look of a watch. It leaves only other mail in
-// v.Entries and sets OtherNew and ThreadNew. When only the thread ends the
-// wait it returns the thread view, which has the last word: a reply whose
-// text is missing is not in it.
-func (s *Surface) lookAtThread(ctx context.Context, agent, label string, w *threadWatch, f inboxFilter, v *InboxView) ([]Entry, error) {
+// v.Entries and sets OtherNew and ThreadNew. When the thread moved it returns
+// the thread view, which has the last word: a reply whose text is missing is
+// not in it. Nothing is recorded as shown until threadView.
+func (s *Surface) lookAtThread(ctx context.Context, label string, w *threadWatch, f inboxFilter, v *InboxView) ([]Entry, error) {
 	inThread, err := s.inScope(ctx, w, v.Entries)
 	if err != nil {
 		return nil, err
@@ -245,10 +245,10 @@ func (s *Surface) lookAtThread(ctx context.Context, agent, label string, w *thre
 	v.Entries = f.narrow(v.Entries, inThread)
 	w.startOther(v.Entries) // without the thread's own mail, which could hide later mail
 	v.OtherNew = w.otherArrived(v.Entries)
-	if v.OtherNew || !v.ThreadNew {
+	if !v.ThreadNew {
 		return nil, nil
 	}
-	es, err := s.Thread(ctx, agent, w.id, "")
+	es, err := s.threadAfter(ctx, ViewOpts{Thread: w.id})
 	if err == nil && !s.viewMoved(es, w, label) {
 		v.ThreadNew, es = false, nil
 	}
@@ -257,22 +257,30 @@ func (s *Surface) lookAtThread(ctx context.Context, agent, label string, w *thre
 
 func (s *Surface) viewMoved(es []Entry, w *threadWatch, label string) bool {
 	for _, e := range es {
-		if e.FromNode == s.m.ID && strings.HasPrefix(e.From, label+"@") {
-			continue
-		}
-		if w.anchor == nil || entryBefore(*w.anchor, e) {
+		if s.newInThread(e, w, label) {
 			return true
 		}
 	}
 	return false
 }
 
+// newInThread reports whether another agent's entry follows the anchor.
+func (s *Surface) newInThread(e Entry, w *threadWatch, label string) bool {
+	if e.FromNode == s.m.ID && strings.HasPrefix(e.From, label+"@") {
+		return false
+	}
+	return w.anchor == nil || entryBefore(*w.anchor, e)
+}
+
 func (s *Surface) threadView(ctx context.Context, agent, label string, w *threadWatch, v *InboxView, es []Entry) error {
+	var err error
 	if es == nil {
-		var err error
-		if es, err = s.Thread(ctx, agent, w.id, ""); err != nil {
-			return err
-		}
+		es, err = s.Thread(ctx, agent, w.id, "")
+	} else {
+		err = s.showed(ctx, label, es, false)
+	}
+	if err != nil {
+		return err
 	}
 	v.ThreadEntries = es
 	v.ThreadNew = s.viewMoved(es, w, label)

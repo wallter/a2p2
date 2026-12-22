@@ -29,7 +29,8 @@ against; formats are in
    it from an author only it can reach. A want ends a pull of its author
    held here, so it travels at once, and an agent's fetch with a wait
    keeps waiting while the file is coming. Until it arrives a
-   reader sees "has files; list not here yet". After 8 failed answers,
+   reader sees "has files; list not here yet"; a waiting inbox holds back
+   up to 1.5 s for it ([section 6](06a-inbox.md)). After 8 failed answers,
    with backoff, it is `unavailable`, and still retried every hour. A
    manifest that matches its hash but breaks a rule is `invalid` for good,
    since no holder can have other bytes, and nothing it lists is fetched.

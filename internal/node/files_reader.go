@@ -23,28 +23,33 @@ const (
 	FilesNoteUnavailable = "file list unavailable"
 )
 
-func (v *roomView) fileState(e *Entry, ver *rec) {
+// listState reports whether the file list of a version is still to come, or
+// why it cannot be shown.
+func (v *roomView) listState(ver *rec) (note string, pending bool) {
 	if ver == nil || ver.f.Files == "" {
-		return
+		return "", false
 	}
 	l, bad, err := v.rd.FileList(v.room, ver.id)
 	if err != nil {
-		e.FilesPending = true
-		return
+		return "", true
 	}
 	if bad {
 		switch l.State {
 		case store.ListInvalid:
-			e.FilesNote = FilesNoteInvalid
-			return
+			return FilesNoteInvalid, false
 		case store.ListUnavailable:
-			e.FilesNote = FilesNoteUnavailable
-			return
+			return FilesNoteUnavailable, false
 		}
 	}
 	_, ok, err := v.rd.FileSet(v.room, ver.id)
-	if err != nil || !ok {
-		e.FilesPending = true
+	return "", err != nil || !ok
+}
+
+func (v *roomView) fileState(e *Entry, ver *rec) {
+	if ver == nil || ver.f.Files == "" {
+		return
+	}
+	if e.FilesNote, e.FilesPending = v.listState(ver); e.FilesNote != "" || e.FilesPending {
 		return
 	}
 	items, err := v.rd.FileItems(v.room, ver.id)

@@ -125,7 +125,9 @@ func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry
 
 			h := i.h
 			if i.kind == EntryMessage && w.filter.matchesMessage(h.f.Agent, h.author, i.text.f.Text) {
-				w.track(waitItem{h.position(), i.ver.id})
+				if w.track(waitItem{h.position(), i.ver.id}) {
+					w.noteList(v, i.ver)
+				}
 			}
 			return nil
 		})
@@ -152,7 +154,15 @@ func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry
 				return err
 			}
 		}
+		if w == nil {
+			entries = append(entries, e)
+			return nil
+		}
+		before := w.candidates
 		entries = w.add(entries, e)
+		if w.candidates > before {
+			w.noteList(v, i.ver)
+		}
 		return nil
 	})
 	if err != nil {

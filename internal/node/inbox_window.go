@@ -23,6 +23,7 @@ type inboxWindow struct {
 	counted     []waitItem
 	candidates  int
 	oldest      time.Time
+	unlisted    []string // versions among the candidates whose file list is still to come
 }
 
 func isMentionIdent(r rune) bool {
@@ -158,6 +159,14 @@ func (w *inboxWindow) track(item waitItem) bool {
 		w.candidates++
 	}
 	return !known
+}
+
+// noteList records a version that just became a candidate of a marked wait
+// and has no file list yet. The page's details cover only its newest message.
+func (w *inboxWindow) noteList(v *roomView, ver *rec) {
+	if _, pending := v.listState(ver); pending {
+		w.unlisted = append(w.unlisted, ver.id)
+	}
 }
 
 func keepNewest(es []Entry, e Entry) []Entry {

@@ -250,6 +250,10 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		}
 	}
 	var set []RoomLevel
+	start := time.Now()
+	deadline := start.Add(wait)
+	hold := listHold{holds: &s.lists, deadline: deadline}
+	page := func(v InboxView) (InboxView, error) { return s.pageOf(ctx, o, v, limit, set != nil) }
 	if o.Level != "" {
 		if err := checkSetLevel(label, o.Level); err != nil {
 			return InboxView{}, err
@@ -261,11 +265,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 			set[i].Level = o.Level
 		}
 
-		v, err := s.inbox(ctx, label, room, o.Level, newInboxWindow(f, limit))
-		if err == nil {
-			v.LevelsSet = set
-			v, err = s.pageOf(ctx, o, v, limit, false)
-		}
+		v, err := s.lookAtLevel(ctx, label, room, o, f, limit, set, &hold)
 		if err != nil {
 			return InboxView{}, err
 		}
@@ -277,8 +277,6 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 			return v, s.showed(ctx, label, withoutRequests(v.Entries), true)
 		}
 	}
-	start := time.Now()
-	deadline := start.Add(wait)
 	groupUntil := start.Add(min(wait, o.Group))
 	group := o.SignalOnly && o.Group > 0
 	watchGroup := group && wait > 0
@@ -321,7 +319,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		v.LevelsSet = set
 		var preloaded []Entry
 		if err == nil && watch != nil {
-			preloaded, err = s.lookAtThread(ctx, agent, label, watch, f, &v)
+			preloaded, err = s.lookAtThread(ctx, label, watch, f, &v)
 		}
 		var report waitReport
 		if err == nil && mk != "" {
@@ -333,6 +331,17 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		ends := len(v.Entries) > 0 || report.count > 0
 		if watch != nil {
 			ends = v.OtherNew
+		}
+		if err == nil && wait > 0 && (ends || v.ThreadNew) {
+			// Before anything is recorded as shown or reported.
+			again, err := hold.wait(ctx, s.pendingLists(w, watch, label, v, preloaded, page), x.ch)
+			if again {
+				s.m.wakes.doneInbox(x)
+				if err != nil {
+					return InboxView{}, err
+				}
+				continue
+			}
 		}
 		if err != nil || ends || v.ThreadNew || wait == 0 {
 			if x != nil {
@@ -365,7 +374,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 				return v, err
 			}
 			if err == nil {
-				v, err = s.pageOf(ctx, o, v, limit, set != nil)
+				v, err = page(v)
 			}
 			if err == nil && watch == nil && !o.Snapshot {
 				err = s.showed(ctx, label, withoutRequests(v.Entries), true)
@@ -397,7 +406,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 				return v, err
 			}
 
-			v, err := s.pageOf(ctx, o, v, limit, set != nil)
+			v, err := page(v)
 			if err == nil && watch != nil {
 				err = s.threadView(ctx, agent, label, watch, &v, nil)
 			}

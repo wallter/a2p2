@@ -540,6 +540,26 @@ in one map across rooms. It computes display labels only for views that
 need them. A sender filter looks up room membership only when a name
 includes a machine ID.
 
+**Holding back for a file list.** A message is stored before its file
+list arrives, usually by less than 100 ms. A look that would end a wait on
+a message whose list is still to come holds back until the list is stored,
+for at most 1.5 seconds (`FileListHold`) and never past the caller's
+deadline, then answers with what it has. This is in the daemon's wait
+loop, before anything is recorded as shown or reported, so it covers
+`inbox --wait`, `wait` in all its forms, thread waits and the MCP
+`wait_seconds`. The limit counts once per wait, whatever arrives
+meanwhile, and once per message version: the daemon remembers, in memory,
+until when each version holds back reads, so a list that never comes
+delays its message once, and once more after a restart or when more than
+1,024 later ones pushed it out. Only a message on the page that will be
+returned holds back a read, and one that also sets the level holds back
+before the level changes. The hold is shorter than the
+5 seconds before a failed list is asked for again. A read without a wait
+never holds back, so the peeks and the final read of `--settle` do not
+(`TestAWaitingInboxReturnsAMessageWithItsFileListWhenTheListComesLater`,
+`TestAFileListThatNeverComesHoldsItsMessageBackOnce`,
+`TestMessagesWithoutTheirListsHoldOtherMailBackForOneLimitInTotal`).
+
 A message or handled report this machine writes wakes only the waiters it
 can show something to: a message wakes the agents it is relevant to whose
 level lets it in (an addressee, or anyone at level `all`, or anyone at
