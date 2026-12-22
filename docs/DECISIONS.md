@@ -174,6 +174,7 @@ archive.
 | D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
+| D194 | A waiting read holds back up to 1.5 s for a pending file list | 2026-12-22 | current | [here](#d194) |
 | D193 | `make model` in prerelease; `make quick` and `scripts/crypto-imports.sh` removed | 2026-12-22 | current | [here](#d193) |
 | D192 | Signatures of peer data are checked before the rooms lock; the decision stays inside | 2026-12-22 | current | [here](#d192) |
 | D191 | Harness hooks are installed only from a file named `a2p2`, install removes the old `Stop` hook, and JSON settings keep the layout of what does not change | 2026-12-22 | current | [here](#d191) |
@@ -4016,3 +4017,21 @@ full bounds before a release. `make prerelease` now has a step for it,
 `internal/archtest` does. Both are removed.
 
 Revisit if the step takes longer than the rest of the prerelease.
+
+<a id="d194"></a>
+## D194. A waiting read holds back up to 1.5 s for a pending file list (2026-12-22)
+
+A message with files from another machine woke a waiting agent 35 to 65 ms
+before its file list arrived, 6 times out of 6. The agent read "their list is
+not here yet", the message counted as seen, and it had to look again.
+
+The daemon's wait loop now holds back before anything is recorded as shown or
+reported, until the list is stored or 1.5 s have passed (`FileListHold`), and
+never past the caller's deadline. The limit counts once per message version,
+kept in memory, and once per wait, so a list that never comes and a series of
+such messages delay other mail by one limit at most.
+
+Rejected: storing when a message arrived, a schema change for an effect of a
+second; and retrying in the CLI and the MCP shim separately.
+
+Revisit if lists of machines behind slow links often take longer.

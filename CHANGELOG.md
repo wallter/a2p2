@@ -8,6 +8,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-22
+
+Waiting for mail works better: a message with files comes together with its
+file list, and a wait on part of a long thread misses nothing. The database
+schema (27) and the wire version (3) are unchanged.
+
 ### Fixed
 
 - `a2p2 inbox --thread ID --wait` on a branch missed replies, or reported
@@ -15,6 +21,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   branch was more than 256 replies deep. It also missed a reply whose text came
   after the wait began, and other mail while an unread reply of the watched
   thread had a later time.
+- A waiting `inbox`, `wait` or MCP inbox no longer returns a message with files
+  just before its file list arrives. It holds back up to 1.5 seconds for the
+  list, once per message, and never past your own deadline (D194).
 
 ## [0.14.0] - 2026-12-22
 
@@ -2529,7 +2538,8 @@ The first release, a preview: read the limits and the status in the
 - The full list is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md),
   section 6.
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.14.1...HEAD
+[0.14.1]: https://github.com/wallter/a2p2/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/wallter/a2p2/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/wallter/a2p2/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/wallter/a2p2/compare/v0.11.4...v0.12.0
