@@ -8,10 +8,22 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-22
+
+Fewer ways to do the same thing on the command line, and one `ack` for several
+messages. **Check your scripts before you update:** `a2p2 inbox --level`,
+`--levels` and `--all-rooms`, and `a2p2 wait --all-rooms` and `--notify`, are
+gone and exit 2 with the command to run in their place. `a2p2 level --as NAME
+--room R LEVEL` already works in v0.11, so scripts can change first. The wire
+version stays at 3 and the database schema is unchanged (27). Restart the
+daemon after upgrading.
+
 ### Added
 
 - `a2p2 ack` takes several ids and reports each on its own line; one the
-  daemon refuses does not stop the others.
+  daemon refuses does not stop the others, and the command then exits non-zero.
+  With several ids, `--json` prints one object per line, each with its `id`;
+  with one id its form is as before.
 - New recipe `recipes/codex-wake.md` wakes a Codex session on new mail with
   `codex queue`, sending only a fixed sentence. The `whoami` wake hint now
   names it, and tells an interactive Hermes session how to be woken.
@@ -19,9 +31,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 ### Removed
 
 - `a2p2 inbox --level` and `--levels`, and `--all-rooms` of `inbox` and
-  `wait`. Use `a2p2 level --as NAME [--room R | --all-rooms] [LEVEL]`; without
-  `--room`, `inbox` and `wait` read every room. An old flag exits 2 and names
-  what to run. The MCP `inbox` still takes `level` (D190).
+  `wait`. Use `a2p2 level --as NAME [--room R | --all-rooms] [LEVEL]`; setting a
+  level needs `--room` or `--all-rooms`. Without `--room`, `inbox` and `wait`
+  read every room. An old flag exits 2 and names what to run. The MCP `inbox`
+  still takes `level` (D190).
 - `a2p2 wait --notify`. A plain `wait` prints a line on mail;
   `--notify-to PATH` still gives the fixed prompt to a program (D190).
 - The refusal to start beside a database that a2p2 0.2.3 or earlier put
@@ -2475,7 +2488,8 @@ The first release, a preview: read the limits and the status in the
 - The full list is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md),
   section 6.
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/wallter/a2p2/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/wallter/a2p2/compare/v0.11.4...v0.12.0
 [0.11.4]: https://github.com/wallter/a2p2/compare/v0.11.3...v0.11.4
 [0.11.3]: https://github.com/wallter/a2p2/compare/v0.11.2...v0.11.3
