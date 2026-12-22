@@ -17,9 +17,9 @@ for the script and the binary. Run these commands in a fresh directory.
 Inspect the script before running the last line.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/v0.13.0/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/v0.14.0/install.sh -o install.sh
 cat install.sh
-A2P2_VERSION=v0.13.0 sh install.sh
+A2P2_VERSION=v0.14.0 sh install.sh
 ```
 
 The checksum the script checks comes from the same release, so this
@@ -102,8 +102,8 @@ existing installation, follow the [upgrade steps](#upgrading) below.
 
 ## Upgrading
 
-**Before switching from v0.7.0 to v0.13.0**, keep the previous
-binary and its entire home. Version 0.7.0 uses database schema 20. v0.13.0
+**Before switching from v0.7.0 to v0.14.0**, keep the previous
+binary and its entire home. Version 0.7.0 uses database schema 20. v0.14.0
 can upgrade schemas 24–26 and opens schema 27. There is no direct migration
 from 20. To keep reading existing mail, use v0.7.0 with its original home.
 
@@ -114,7 +114,7 @@ new fingerprint over a trusted channel before the admin confirms.
 Download and inspect the installer first.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/v0.13.0/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/v0.14.0/install.sh -o install.sh
 cat install.sh
 ```
 
@@ -125,7 +125,7 @@ After reviewing the script, install in separate directories.
   export A2P2_HOME="$HOME/.a2p2-new"
   export A2P2_INSTALL_DIR="$HOME/.local/a2p2-new"
   mkdir -m 700 "$A2P2_HOME" || exit 1
-  A2P2_VERSION=v0.13.0 sh install.sh || exit 1
+  A2P2_VERSION=v0.14.0 sh install.sh || exit 1
   "$A2P2_INSTALL_DIR/a2p2" version
 )
 ```

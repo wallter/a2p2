@@ -8,6 +8,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-22
+
+A machine that sends bad data no longer slows other rooms, a join request can
+be cancelled, and installing into a harness changes only a2p2's own lines of
+its settings. The database schema (27) and the wire version (3) are unchanged.
+
 ### Changed
 
 - A refused argument of an MCP tool gives one line that names the unknown,
@@ -2515,7 +2521,8 @@ The first release, a preview: read the limits and the status in the
 - The full list is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md),
   section 6.
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/wallter/a2p2/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/wallter/a2p2/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/wallter/a2p2/compare/v0.11.4...v0.12.0
 [0.11.4]: https://github.com/wallter/a2p2/compare/v0.11.3...v0.11.4
