@@ -85,3 +85,11 @@ func openLockFile(home, name string, create int) (*os.File, error) {
 	}
 	return f, nil
 }
+
+// releaseLock frees the lock before it closes the file: a process this one is
+// just starting holds a copy of the descriptor until its exec, and closing
+// alone would leave the lock with that copy.
+func releaseLock(f *os.File) {
+	unlock(f)
+	f.Close()
+}

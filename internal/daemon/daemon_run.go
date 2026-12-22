@@ -32,7 +32,7 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 
 	if o.WaitLock {
 		if service := takeServiceLock(home); service != nil {
-			defer service.Close()
+			defer releaseLock(service)
 		}
 	}
 	lock, err := takeLock(ctx, home, o.WaitLock)
@@ -41,7 +41,7 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 	} else if err != nil {
 		return err
 	}
-	defer lock.Close()
+	defer releaseLock(lock)
 	cfg, err := LoadConfig(home)
 	if err != nil {
 		return err

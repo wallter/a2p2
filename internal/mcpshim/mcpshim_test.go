@@ -565,10 +565,14 @@ func TestInboxWaitReturnsWhenMailArrives(t *testing.T) {
 	a, b := connect(t, c, "alice"), connectAll(t, c, "bob")
 	agentID(t, a)
 	agentID(t, b)
+	sent := make(chan struct{})
 	go func() {
+		defer close(sent)
 		time.Sleep(300 * time.Millisecond)
 		call(t, a, "send", map[string]any{"text": "wake up"})
 	}()
+	// The mail can arrive before its send returns, which needs the session.
+	defer func() { <-sent }()
 	start := time.Now()
 	s := ok(t, b, "inbox", map[string]any{"wait_seconds": 20})
 	if !strings.Contains(s, "wake up") || time.Since(start) > 10*time.Second {
