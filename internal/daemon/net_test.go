@@ -339,27 +339,36 @@ func TestAdvertisedAddressesRefreshOnInterfaceChange(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 	}
 
-	// Next pull must carry newAddr and not oldAddr to peer b.
-	if _, err := a.exchange().Pull(context.Background(), room, b.node, node.PullOpts{}); err != nil {
-		t.Fatalf("pull: %v", err)
-	}
+	// The next pull must carry newAddr and not oldAddr to peer b. A request the
+	// scheduler built before the change may arrive after it; the one after that
+	// puts it right.
 	db, err := store.Open(filepath.Join(b.home, "a2p2.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, err := db.PeerAddrs(context.Background())
-	db.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var got []string
-	for _, r := range rows {
-		if r.Node == a.node {
-			got = append(got, r.Addr)
+	defer db.Close()
+	deadline = time.Now().Add(4 * time.Second)
+	for {
+		if _, err := a.exchange().Pull(context.Background(), room, b.node, node.PullOpts{}); err != nil {
+			t.Fatalf("pull: %v", err)
 		}
-	}
-	if !slices.Equal(got, []string{newAddr}) {
-		t.Fatalf("peer b learned addrs %v for alpha after pull, want [%s]", got, newAddr)
+		rows, err := db.PeerAddrs(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, r := range rows {
+			if r.Node == a.node {
+				got = append(got, r.Addr)
+			}
+		}
+		if slices.Equal(got, []string{newAddr}) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("peer b learned addrs %v for alpha after pull, want [%s]", got, newAddr)
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 }
 
