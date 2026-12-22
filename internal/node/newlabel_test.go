@@ -33,11 +33,6 @@ func TestInboxTellsANewLabelHowManyEarlierMessagesTheRoomHolds(t *testing.T) {
 		t.Fatalf("bob after the window: %+v", v)
 	}
 
-	carol := e.agent("carol")
-	v, err := e.s.Inbox(context.Background(), carol, "", InboxOpts{Level: "addressed"})
-	if err != nil || v.Earlier != 0 {
-		t.Fatalf("carol with a level: %+v %v", v, err)
-	}
 }
 
 func TestANewLabelThatConfirmedItsMessagesGetsNoNewHereHint(t *testing.T) {

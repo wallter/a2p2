@@ -497,7 +497,7 @@ func strip(b []byte, keys ...string) []byte {
 	return out
 }
 
-func TestTheBudgetCoversTheLevelsOfTheSameCallAndARefusedReadSetsNothing(t *testing.T) {
+func TestTheBudgetCoversTheLevelsOfTheSameCall(t *testing.T) {
 	t.Parallel()
 	c := startDaemon(t)
 	for i := 0; i < 24; i++ {
@@ -505,14 +505,14 @@ func TestTheBudgetCoversTheLevelsOfTheSameCallAndARefusedReadSetsNothing(t *test
 	}
 	a := connectAll(t, c, "alice")
 	agentID(t, a)
-	ref := refusal(t, a, "inbox", map[string]any{"level": "none", "max_bytes": node.MinInboxBytes})
-	if ref.Code != node.ErrorTooLarge || !strings.Contains(ref.Error, "25 rooms") || !strings.Contains(ref.Error, "a call of its own") || !strings.Contains(ref.Error, "the level is unchanged") {
-		t.Fatalf("refusal %+v", ref)
+	small := ok(t, a, "inbox", map[string]any{"level": "none", "max_bytes": node.MinInboxBytes})
+	if len(small) > node.MinInboxBytes || !strings.Contains(small, levelsNotNote) || strings.Contains(small, `"levels":`) {
+		t.Fatalf("a list past the budget: %d bytes: %s", len(small), small)
 	}
 	lv := parseLevels(t, ok(t, a, "whoami", nil))
 	for _, r := range lv.Rooms {
-		if r.Level != "all" {
-			t.Fatalf("a refused read set %s to %s", r.Room, r.Level)
+		if r.Level != "none" {
+			t.Fatalf("%s is at %s", r.Room, r.Level)
 		}
 	}
 	s := ok(t, a, "inbox", map[string]any{"level": "addressed", "peek": true})

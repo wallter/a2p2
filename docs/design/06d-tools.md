@@ -174,8 +174,8 @@ of `room list` every writer.
 
 **Filtered unread mail (D122).** The shim checks filter bounds and
 view conflicts before confirming a previous page. It sends `from`
-and `first` in `seen.next` when confirming and reading immediately
-without a level change (D133). Otherwise, including when the daemon
+and `first` in `seen.next` when confirming and reading immediately,
+unless the call sets a level (D133). Otherwise, including when the daemon
 returns no next page field, the filtered read uses `inbox_wait`. An unknown route
 ends the call with a restart hint. Filtering before pagination keeps
 unrelated mail out of the byte budget, receipts and confirmation token.
@@ -273,9 +273,7 @@ shim skips re-registration and retry when the reply exceeds the limit.
 
 **CLI replies.** Text formatters share a writer that remembers the first
 stdout error and stops writing. The CLI writes ordinary inbox JSON
-directly from the daemon response. When a level change precedes a later inbox
-page, `--json` keeps only the first reply's `levels` and takes every other
-field from the final page. Raw JSON values preserve fields added by
+directly from the daemon response. Raw JSON values preserve fields added by
 newer daemons and the precision of large numbers. Text output
 reuses the response buffer after decoding. A thread wait builds its own one-line
 JSON report using the same escaping as the local API. The CLI confirms

@@ -75,7 +75,7 @@ skips, the skipped page returns before loading streams. Reading a subscription l
 checks registration and the level in one transaction. Changing a level
 still walks streams to identify skipped messages.
 
-**Reading an inbox page.** For a read without a level change, the
+**Reading an inbox page.** The
 reader first checks each stream against the agent’s cursor in the same
 transaction. If every cursor covers its contiguous prefix, no gap is
 known and every remote author is still admitted, the stream walk is

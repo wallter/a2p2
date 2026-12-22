@@ -685,7 +685,7 @@ func (h *harness) page(o op) {
 	mv, iv := h.inbox(o.machine, o.agent)
 
 	opts := InboxOpts{Limit: 3, MaxBytes: pageBudget(o.n), Size: pageSize}
-	pv, err := opts.page(iv, 3, false)
+	pv, err := opts.page(iv, 3)
 	var ue *UserError
 	switch {
 	case errors.As(err, &ue) && ue.CodeOf() == ErrorTooLarge:

@@ -620,7 +620,7 @@ func TestMarkedWaitMatchesFullInboxAcrossRoomsAndEdits(t *testing.T) {
 		if step == 1 {
 			e.send(SendInput{Agent: editor, Room: room.ID, Replaces: reply.ID, Text: " READY: " + strings.Repeat("界", 100) + "\nsecond line"})
 		}
-		full, err := e.s.inbox(ctx, "bob", "", "", nil)
+		full, err := e.s.inbox(ctx, "bob", "", nil)
 		if err != nil {
 			t.Fatal(err)
 		}

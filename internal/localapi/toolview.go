@@ -329,7 +329,7 @@ func toolRoom(id, label, local string) ToolRoom {
 }
 
 func inboxForSizing(v node.InboxView, local string, compact bool) ToolInbox {
-	out := budgetInbox(entriesOf(v.Entries), node.Streams(v.Waiting), v.More, roomLevelsOf(v.LevelsSet), local)
+	out := budgetInbox(entriesOf(v.Entries), node.Streams(v.Waiting), v.More, nil, local)
 	if compact && len(out.Messages) > 1 {
 		out.CompactPreviews()
 	}

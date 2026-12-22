@@ -363,21 +363,6 @@ func TestAnEmptyThreadBaselineCountsEveryoneElsesMessage(t *testing.T) {
 	}
 }
 
-func TestLevelWithAThreadWatchIsRefused(t *testing.T) {
-	t.Parallel()
-	e := newSurf(t)
-	alice, bob := e.agent("alice"), e.agent("bob")
-	root := e.send(SendInput{Agent: bob, Text: "start"})
-	e.send(SendInput{Agent: alice, Text: "unread", To: []string{bob}})
-	_, err := e.s.Inbox(context.Background(), bob, "", InboxOpts{Level: "all", Thread: root.ID})
-	if err == nil {
-		t.Fatal("refused")
-	}
-	if es := e.inbox(bob); len(es) != 1 {
-		t.Fatal("nothing was changed")
-	}
-}
-
 func TestAFilteredReadNeverCountsANoticeEvenWithAfterAlone(t *testing.T) {
 	t.Parallel()
 	e := newSurf(t)

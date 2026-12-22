@@ -20,7 +20,7 @@ func BenchmarkInboxDirectGap(b *testing.B) {
 			}
 			last := e.send(SendInput{Agent: a, Text: "Ready", To: []string{reader}})
 			read := func() {
-				v, err := e.s.inbox(b.Context(), "reader", e.s.local, "", nil)
+				v, err := e.s.inbox(b.Context(), "reader", e.s.local, nil)
 				if err != nil || len(v.Entries) != 1 || v.Entries[0].ID != last.ID || len(v.Waiting) != 0 {
 					b.Fatalf("got %d entries, %v, %v", len(v.Entries), v.Waiting, err)
 				}

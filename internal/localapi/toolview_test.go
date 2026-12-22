@@ -216,7 +216,6 @@ func TestFitInboxMatchesEveryPrefix(t *testing.T) {
 	}
 	for i := 0; i < 35; i++ {
 		id := strings.Repeat("a", i%12+1)
-		v.LevelsSet = append(v.LevelsSet, node.RoomLevel{Room: id, Label: id, Level: "all"})
 		e := node.Entry{
 			ID: strings.Repeat("b", 64), IDsFull: i%2 == 0, Room: id, RoomLabel: id + "<x>&\u202e",
 			From: "reviewer@01234567", Parent: "p", ParentLine: "preview",
@@ -231,7 +230,7 @@ func TestFitInboxMatchesEveryPrefix(t *testing.T) {
 		for _, local := range []string{"", "a", "aaa"} {
 			for n := 1; n <= len(v.Entries); n++ {
 				for _, compact := range []bool{false, true} {
-					page := budgetInbox(entriesOf(v.Entries[:n]), node.Streams(v.Waiting), v.More, roomLevelsOf(v.LevelsSet), local)
+					page := budgetInbox(entriesOf(v.Entries[:n]), node.Streams(v.Waiting), v.More, nil, local)
 					if compact {
 						page.CompactPreviews()
 					}

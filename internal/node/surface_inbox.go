@@ -38,7 +38,7 @@ func (s *Surface) Inbox(ctx context.Context, agent, room string, o InboxOpts) (I
 		o.Rooms = slices.Compact(ids)
 	}
 	v, err := s.inboxRead(ctx, agent, room, o)
-	if err == nil && len(v.Entries) == 0 && v.More == 0 && o.Level == "" && o.After == "" && !o.Mark && len(o.From) == 0 && len(o.First) == 0 && len(o.NotFirst) == 0 && o.Thread == "" {
+	if err == nil && len(v.Entries) == 0 && v.More == 0 && o.After == "" && !o.Mark && len(o.From) == 0 && len(o.First) == 0 && len(o.NotFirst) == 0 && o.Thread == "" {
 		v.Earlier, v.EarlierRooms = s.earlierMessages(ctx, agent, room, o.Rooms...)
 		v.Filtered = s.filteredLevels(ctx, v.levels)
 	}
@@ -266,34 +266,10 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 			defer s.board.openWait(label, scope)()
 		}
 	}
-	var set []RoomLevel
 	start := time.Now()
 	deadline := start.Add(wait)
 	hold := listHold{holds: &s.lists, deadline: deadline}
-	page := func(v InboxView) (InboxView, error) { return s.pageOf(ctx, o, v, limit, set != nil) }
-	if o.Level != "" {
-		if err := checkSetLevel(label, o.Level); err != nil {
-			return InboxView{}, err
-		}
-		if set, err = s.Levels(ctx, agent, room, ""); err != nil {
-			return InboxView{}, err
-		}
-		for i := range set {
-			set[i].Level = o.Level
-		}
-
-		v, err := s.lookAtLevel(ctx, label, room, o, f, limit, set, &hold)
-		if err != nil {
-			return InboxView{}, err
-		}
-		if _, err := s.Levels(ctx, agent, room, o.Level); err != nil {
-			return InboxView{}, err
-		}
-		if len(v.Entries) > 0 || wait == 0 {
-
-			return v, s.showed(ctx, label, withoutRequests(v.Entries), true)
-		}
-	}
+	page := func(v InboxView) (InboxView, error) { return s.pageOf(ctx, o, v, limit) }
 	groupUntil := start.Add(min(wait, o.Group))
 	group := o.SignalOnly && o.Group > 0
 	watchGroup := group && wait > 0
@@ -324,16 +300,15 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 				w.prior = s.reported.current(mk)
 			}
 		}
-		v, err := s.inbox(ctx, label, room, "", w)
+		v, err := s.inbox(ctx, label, room, w)
 
 		if err == nil && mk != "" && len(w.counted) > 0 {
 			if now := s.reported.current(mk); now != w.prior {
 				w = newInboxWindow(f, limit)
 				w.prior = now
-				v, err = s.inbox(ctx, label, room, "", w)
+				v, err = s.inbox(ctx, label, room, w)
 			}
 		}
-		v.LevelsSet = set
 		var preloaded []Entry
 		if err == nil && watch != nil {
 			preloaded, err = s.lookAtThread(ctx, label, watch, f, &v)
@@ -459,7 +434,7 @@ func (s *Surface) reportMarked(ctx context.Context, label, mk string, signalOnly
 	return nil
 }
 
-func (s *Surface) inbox(ctx context.Context, label, room, level string, w *inboxWindow) (InboxView, error) {
+func (s *Surface) inbox(ctx context.Context, label, room string, w *inboxWindow) (InboxView, error) {
 	rs, err := s.readRooms(ctx, room)
 	if err != nil {
 		return InboxView{}, err
@@ -473,7 +448,7 @@ func (s *Surface) inbox(ctx context.Context, label, room, level string, w *inbox
 			}
 		}
 	}
-	out, err := s.rawInbox(ctx, label, selected, level, w)
+	out, err := s.rawInbox(ctx, label, selected, w)
 	if err != nil {
 		return InboxView{}, err
 	}
@@ -503,13 +478,13 @@ func (s *Surface) inbox(ctx context.Context, label, room, level string, w *inbox
 	return out, s.labelEntriesWith(ctx, labels, nodes, out.Entries, questions)
 }
 
-func (s *Surface) rawInbox(ctx context.Context, label string, rs []store.LogRoom, level string, w *inboxWindow) (InboxView, error) {
+func (s *Surface) rawInbox(ctx context.Context, label string, rs []store.LogRoom, w *inboxWindow) (InboxView, error) {
 	if s.scanned != nil {
 		defer s.scanned(len(rs), time.Now())
 	}
 	out := InboxView{levels: make(map[string]string, len(rs))}
 	for _, r := range rs {
-		v, err := s.m.inboxAt(ctx, r.ID, label, level, w, true, out.levels)
+		v, err := s.m.inboxAt(ctx, r.ID, label, w, true, out.levels)
 		if errors.Is(err, ErrUnknownAgent) {
 			return InboxView{}, codedErr(ErrorNotRegistered, "agent %s is not registered; call register first", s.agentID(label, s.m.ID))
 		}
@@ -524,11 +499,11 @@ func (s *Surface) rawInbox(ctx context.Context, label string, rs []store.LogRoom
 	return out, nil
 }
 
-func (s *Surface) pageOf(ctx context.Context, o InboxOpts, v InboxView, limit int, levelSet bool) (InboxView, error) {
+func (s *Surface) pageOf(ctx context.Context, o InboxOpts, v InboxView, limit int) (InboxView, error) {
 	if err := s.markShortShared(ctx, v.Entries[:min(limit, len(v.Entries))]); err != nil {
 		return InboxView{}, err
 	}
-	return o.page(v, limit, levelSet)
+	return o.page(v, limit)
 }
 
 func withoutRequests(es []Entry) []Entry {

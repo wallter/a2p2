@@ -107,11 +107,11 @@ the remaining interval. Each candidate is measured before acceptance.
 Receipts are written for that page only, so Seen can
 confirm nothing else; the rest stays unread, is counted in `more`, and
 the next read offers it again, in the same order. A read that also sets
-a level measures the page as the inbox will be at that level
-(`Machine.inboxAt`, nothing written) before it sets the level, so a read
-refused for its budget changes nothing. When the oldest entry alone does
+a level is two calls of the MCP server, `level` and then `inbox` (F13), so a
+read refused for its budget leaves the level set, and the refusal says so.
+When the oldest entry alone does
 not fit, the read is refused (`too_large`) with at least the budget it
-needs, and nothing is shown, marked or set; an entry larger than any
+needs, and nothing is shown or marked; an entry larger than any
 budget (a text of characters written as escapes shows up to about seven
 times its 16 KiB) is returned alone at the ceiling with its text cut
 between characters to fit, and `text_cut` saying how much was left out.
@@ -145,8 +145,8 @@ Under Antigravity (`--harness agy`) the cap is 9,500, with the same
 treatment. Any other harness reads as before. Other views mark nothing seen. An explicit
 budget can limit them [except for fetch](06c-views.md) (D119). An
 error repeats at most 200 bytes of any string (`node.MaxErrorEcho`). A
-read that set a level before a wait leaves the list of rooms set out of
-its result when that list would keep the first entry from fitting whole.
+read that sets a level leaves the list of rooms set out of its result when
+that list would keep the first entry from fitting whole.
 The cap does not show the model read a page, and it covers no other
 harness; the seen token below does.
 

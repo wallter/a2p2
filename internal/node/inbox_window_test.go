@@ -57,7 +57,7 @@ func TestInboxWindowMatchesFullRead(t *testing.T) {
 		{Limit: 10, MaxBytes: 512, Size: func(v InboxView) int { return 200*len(v.Entries) + v.More }},
 		{Limit: 5, First: []string{"none"}}, {Limit: MaxInboxLimit},
 	} {
-		full, err := e.s.inbox(ctx, "reader", "", "", nil)
+		full, err := e.s.inbox(ctx, "reader", "", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -66,7 +66,7 @@ func TestInboxWindowMatchesFullRead(t *testing.T) {
 			t.Fatal(err)
 		}
 		full.Entries = f.narrow(full.Entries, nil)
-		want, err := e.s.pageOf(ctx, o, full, o.Limit, false)
+		want, err := e.s.pageOf(ctx, o, full, o.Limit)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -163,7 +163,7 @@ func TestPageInboxMatchesFullRead(t *testing.T) {
 		e.send(SendInput{Agent: a, Room: room, Replaces: q.ID, Text: "Revised question"})
 	}
 
-	full, err := e.s.inbox(ctx, HumanLabel, "", "", nil)
+	full, err := e.s.inbox(ctx, HumanLabel, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

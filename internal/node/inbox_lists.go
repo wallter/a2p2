@@ -134,33 +134,3 @@ func unlisted(es []Entry) []string {
 	}
 	return out
 }
-
-// lookAtLevel returns the page an inbox shows at a level that is not set yet.
-// It holds back here, before the level changes, so that a page refused for
-// its size leaves the level as it was.
-func (s *Surface) lookAtLevel(ctx context.Context, label, room string, o InboxOpts, f inboxFilter, limit int, set []RoomLevel, hold *listHold) (InboxView, error) {
-	for {
-		var wake <-chan struct{}
-		done := func() {}
-		if o.Wait > 0 {
-			x := s.m.wakes.waitInbox(label, room, nil, o.Rooms...)
-			wake, done = x.ch, func() { s.m.wakes.doneInbox(x) }
-		}
-		v, err := s.inbox(ctx, label, room, o.Level, newInboxWindow(f, limit))
-		if err == nil {
-			v.LevelsSet = set
-			v, err = s.pageOf(ctx, o, v, limit, false)
-		}
-		again := false
-		if err == nil && o.Wait > 0 {
-			again, err = hold.wait(ctx, unlisted(v.Entries), wake)
-		}
-		done()
-		if err != nil {
-			return InboxView{}, err
-		}
-		if !again {
-			return v, nil
-		}
-	}
-}

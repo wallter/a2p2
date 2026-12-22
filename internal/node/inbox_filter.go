@@ -36,14 +36,11 @@ func (f inboxFilter) active() bool {
 }
 
 func (o InboxOpts) checkFilters() error {
-	if len(o.Rooms) > 0 && (o.Level != "" || o.Thread != "") {
-		return userErr("rooms cannot be combined with level or thread")
+	if len(o.Rooms) > 0 && o.Thread != "" {
+		return userErr("rooms cannot be combined with thread")
 	}
-	if o.Level != "" && (o.Thread != "" || o.ThreadAfter != "" || o.OtherAfter != "") {
-		return userErr("level sets a level and reads: leave out thread")
-	}
-	if o.Snapshot && (o.Mark || o.Level != "" || o.Thread != "" || o.ThreadAfter != "" || o.OtherAfter != "" || o.MaxBytes != 0 || o.Ceiling != 0) {
-		return userErr("snapshot takes no wait_mark, level, thread, max_bytes or ceiling: it lists unread mail and records nothing shown")
+	if o.Snapshot && (o.Mark || o.Thread != "" || o.ThreadAfter != "" || o.OtherAfter != "" || o.MaxBytes != 0 || o.Ceiling != 0) {
+		return userErr("snapshot takes no wait_mark, thread, max_bytes or ceiling: it lists unread mail and records nothing shown")
 	}
 	if o.SignalOnly && !o.Mark {
 		return userErr("signal_only requires wait_mark")
@@ -54,8 +51,8 @@ func (o InboxOpts) checkFilters() error {
 	if o.Mark && (o.After != "" || o.MaxBytes != 0 || o.Ceiling != 0 || o.Limit != 0) {
 		return userErr("wait_mark takes no after, limit, max_bytes or ceiling: it answers a count and the newest message")
 	}
-	if o.Mark && (o.Level != "" || o.Thread != "" || o.ThreadAfter != "" || o.OtherAfter != "") {
-		return userErr("wait_mark takes no level and no thread")
+	if o.Mark && (o.Thread != "" || o.ThreadAfter != "" || o.OtherAfter != "") {
+		return userErr("wait_mark takes no thread")
 	}
 	if err := CheckInboxFilters(o.From, o.First); err != nil {
 		return err

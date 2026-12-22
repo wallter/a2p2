@@ -15,11 +15,11 @@ import (
 
 func inboxRoutes(mux *route, s *node.Surface) {
 	respOf := func(v node.InboxView) InboxResp {
-		out := InboxResp{Entries: entriesOf(v.Entries), Waiting: make([]Wait, node.Streams(v.Waiting)), More: v.More, Earlier: v.Earlier, EarlierRooms: earlierRoomsOf(v.EarlierRooms), Levels: roomLevelsOf(v.LevelsSet), Filtered: roomLevelsOf(v.Filtered), ThreadNew: v.ThreadNew, ThreadHead: v.ThreadHead, OtherNew: v.OtherNew, OtherHead: v.OtherHead, ThreadEntries: entriesOf(v.ThreadEntries)}
+		out := InboxResp{Entries: entriesOf(v.Entries), Waiting: make([]Wait, node.Streams(v.Waiting)), More: v.More, Earlier: v.Earlier, EarlierRooms: earlierRoomsOf(v.EarlierRooms), Filtered: roomLevelsOf(v.Filtered), ThreadNew: v.ThreadNew, ThreadHead: v.ThreadHead, OtherNew: v.OtherNew, OtherHead: v.OtherHead, ThreadEntries: entriesOf(v.ThreadEntries)}
 		return out
 	}
 	inboxOpts := func(r InboxReq) node.InboxOpts {
-		o := node.InboxOpts{Rooms: r.Rooms, Limit: r.Limit, MaxBytes: r.MaxBytes, Level: r.Level, Ceiling: r.Ceiling,
+		o := node.InboxOpts{Rooms: r.Rooms, Limit: r.Limit, MaxBytes: r.MaxBytes, Ceiling: r.Ceiling,
 			After: r.After, From: r.From, First: r.First, NotFirst: r.NotFirst, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: r.WaitMark, Snapshot: r.Snapshot, Listen: r.Listen.opts()}
 		if r.MaxBytes != 0 && r.AsSent {
 			o.Size = func(v node.InboxView) int { return sentSize(respOf(v)) }
@@ -34,7 +34,16 @@ func inboxRoutes(mux *route, s *node.Surface) {
 		}
 		return o
 	}
+	noLevel := func(r InboxReq) error {
+		if r.Level == "" {
+			return nil
+		}
+		return userErr("inbox no longer sets a level: use the level call (restart a session that runs an older a2p2)")
+	}
 	inbox := func(ctx context.Context, r InboxReq) (InboxResp, error) {
+		if err := noLevel(r); err != nil {
+			return InboxResp{}, err
+		}
 		wait, err := waitOf(r.WaitMS)
 		if err != nil {
 			return InboxResp{}, err
@@ -61,6 +70,9 @@ func inboxRoutes(mux *route, s *node.Surface) {
 		return inbox(ctx, r)
 	})
 	mark := func(ctx context.Context, r InboxReq) (MarkResp, error) {
+		if err := noLevel(r); err != nil {
+			return MarkResp{}, err
+		}
 		if r.GroupMS < 0 || r.GroupMS > 8000 || r.GroupMS != 0 && !r.SignalOnly {
 			return MarkResp{}, userErr("group_ms requires signal_only and must be 0 to 8000")
 		}
@@ -71,7 +83,7 @@ func inboxRoutes(mux *route, s *node.Surface) {
 		if err != nil {
 			return MarkResp{}, err
 		}
-		o := node.InboxOpts{Rooms: r.Rooms, Limit: r.Limit, Wait: wait, MaxBytes: r.MaxBytes, Level: r.Level, Ceiling: r.Ceiling, After: r.After,
+		o := node.InboxOpts{Rooms: r.Rooms, Limit: r.Limit, Wait: wait, MaxBytes: r.MaxBytes, Ceiling: r.Ceiling, After: r.After,
 			From: r.From, First: r.First, NotFirst: r.NotFirst, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: true, Snapshot: r.Snapshot, SignalOnly: r.SignalOnly, Wake: r.Wake, Listen: r.Listen.opts(), Group: time.Duration(r.GroupMS) * time.Millisecond}
 		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
 		out := MarkResp{Unread: v.Unread, Mark: v.Mark, SignalOnly: r.SignalOnly, Batch: v.Batch, Overlap: v.Overlap, Oldest: Time(v.Oldest)}

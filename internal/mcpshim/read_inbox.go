@@ -252,6 +252,46 @@ func (sh *shim) setLevel(ctx context.Context, room, level string) ([]localapi.Ro
 	return ls.Levels, err
 }
 
+// levelBeforeRead sets the level a read asks for, in a call of its own, and
+// makes room in the read's budget for the list of the rooms set. listed is false
+// when that list does not fit and is left out.
+func (sh *shim) levelBeforeRead(ctx context.Context, in inboxIn, q *localapi.InboxReq) (levels []localapi.RoomLevel, listed bool, err error) {
+	if levels, err = sh.setLevel(ctx, in.Room, in.Level); err != nil {
+		return nil, false, err
+	}
+	var head inboxOut
+	head.Levels, head.LevelsUnlisted = localapi.ToolLevels(levels, sh.localRoom(ctx))
+	with, err := jsonOut(head)
+	if err != nil {
+		return nil, false, err
+	}
+	empty, err := jsonOut(inboxOut{})
+	if left := q.MaxBytes - (len(with) - len(empty)); err != nil || left < node.MinInboxBytes {
+		return nil, false, err
+	}
+	q.MaxBytes -= len(with) - len(empty)
+	return levels, true, nil
+}
+
+func crowded(err error, res *localapi.InboxResp) bool {
+	var refusal *localapi.Error
+	if errors.As(err, &refusal) {
+		return refusal.Code == node.ErrorTooLarge
+	}
+	return err == nil && len(res.Entries) == 1 && res.Entries[0].TextCut > 0
+}
+
+// afterLevel says of a refused read that its level is already set.
+func afterLevel(err error) error {
+	var refusal *localapi.Error
+	if !errors.As(err, &refusal) || !refusal.User {
+		return err
+	}
+	out := *refusal
+	out.Msg = "The level was set; leave level out when you call again. " + out.Msg
+	return &out
+}
+
 var ceilingNote = fmt.Sprintf("max_bytes above %d was read as %d, the most one result holds.", node.MaxInboxBytes, node.MaxInboxBytes)
 
 const (
@@ -343,12 +383,12 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 		note = ceilingNote
 	}
 	q := localapi.InboxReq{Room: in.Room, Limit: in.Limit, WaitMS: int64(in.WaitSeconds) * 1000,
-		MaxBytes: bound, Level: in.Level, Ceiling: capped, CompactPreviews: true, From: in.From, First: in.First}
+		MaxBytes: bound, Ceiling: capped, CompactPreviews: true, From: in.From, First: in.First}
 	var receipt localapi.SeenResp
 	known := true
 	if in.Seen != "" {
 		var next *localapi.InboxReq
-		if q.WaitMS == 0 && q.Level == "" {
+		if q.WaitMS == 0 && in.Level == "" {
 			next = &q
 		}
 		var err error
@@ -357,21 +397,39 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 			return "", err
 		}
 	}
+	var levels []localapi.RoomLevel
+	if in.Level != "" {
+		var listed bool
+		var err error
+		if levels, listed, err = sh.levelBeforeRead(ctx, in, &q); err != nil {
+			return "", afterConfirmation(receipt.Confirmed, err)
+		}
+		if !listed {
+			note = levelsNotNote
+		}
+	}
 	res := receipt.Next
 	if res == nil {
 		res = &localapi.InboxResp{}
-		err := sh.call(ctx, func(a string) error {
-			q.Agent = a
-			*res = localapi.InboxResp{}
-			return sh.c.Call(ctx, q.InboxRoute(), q, res)
-		})
+		read := func() error {
+			return sh.call(ctx, func(a string) error {
+				q.Agent = a
+				*res = localapi.InboxResp{}
+				return sh.c.Call(ctx, q.InboxRoute(), q, res)
+			})
+		}
+		err := read()
+		// The list of the rooms set gives way to the message it would crowd out.
+		if levels != nil && crowded(err, res) {
+			levels, note, q.MaxBytes = nil, levelsNotNote, bound
+			err = read()
+		}
 		if err != nil {
+			if in.Level != "" {
+				err = afterLevel(err)
+			}
 			return "", afterConfirmation(receipt.Confirmed, err)
 		}
-	}
-	levels := res.Levels
-	if in.Level != "" && len(levels) == 0 && len(res.Entries) > 0 {
-		note = levelsNotNote
 	}
 	out := sh.renderPage(ctx, res.Entries, levels, len(res.Waiting), res.More)
 	if len(res.Entries) == 1 && len(out.Messages) == 1 && res.Entries[0].TextCut > 0 {
@@ -392,7 +450,7 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 	if note == "" && !known {
 		note = unknownSeenNote
 	}
-	earlier := in.worker == nil && note == "" && res.Earlier > 0 && len(res.Entries) == 0
+	earlier := in.worker == nil && in.Level == "" && note == "" && res.Earlier > 0 && len(res.Entries) == 0
 	var earlierText string
 	if earlier {
 		label, _, _ := strings.Cut(q.Agent, "@")
@@ -415,7 +473,7 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 		note = earlierText
 	} else {
 		earlier = false
-		if in.worker == nil && note == "" && len(res.Entries) == 0 && len(res.Filtered) > 0 {
+		if in.worker == nil && in.Level == "" && note == "" && len(res.Entries) == 0 && len(res.Filtered) > 0 {
 			ft := levelFilterNote(res.Filtered, in.Room)
 			if !sh.hasFiltered(ft) {
 				note = ft

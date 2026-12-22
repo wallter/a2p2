@@ -70,7 +70,7 @@ func TestInboxRoomsAndWaitShareOneSelection(t *testing.T) {
 	if len(e.inbox(bob)) != 3 {
 		t.Fatal("expected all three rooms unread")
 	}
-	for _, o := range []InboxOpts{{Rooms: []string{"team", "unknown"}}, {Rooms: []string{"local", ""}}, {Rooms: rooms, Thread: id}, {Rooms: rooms, Level: "none"}} {
+	for _, o := range []InboxOpts{{Rooms: []string{"team", "unknown"}}, {Rooms: []string{"local", ""}}, {Rooms: rooms, Thread: id}} {
 		if _, err := e.s.Inbox(ctx, bob, "", o); err == nil {
 			t.Fatalf("accepted %+v", o)
 		}

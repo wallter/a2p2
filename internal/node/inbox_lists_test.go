@@ -9,7 +9,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
 )
 
@@ -166,53 +165,6 @@ func TestAWaitCancelledWhileHoldingBackRecordsNothing(t *testing.T) {
 		}
 		if es := e.read(InboxOpts{}).v.Entries; len(es) != 1 || es[0].ID != id {
 			e.t.Fatalf("the message is not unread any more: %+v", es)
-		}
-	})
-}
-
-func TestAWaitThatSetsTheLevelHoldsBackToo(t *testing.T) {
-	inListScene(t, !listGone, func(e *listScene) {
-		e.file("with a file")
-		ch := e.start(context.Background(), InboxOpts{Wait: time.Minute, Level: store.LevelAll})
-		e.wantHolding(ch)
-		e.open()
-		if es := (<-ch).v.Entries; len(es) != 1 || len(es[0].Files) != 1 {
-			e.t.Fatalf("not the message with its file: %+v", es)
-		}
-	})
-}
-
-func TestAPageThatNoLongerFitsAfterHoldingBackLeavesTheLevelAsItWas(t *testing.T) {
-	inListScene(t, !listGone, func(e *listScene) {
-		e.level(store.LevelAddressed)
-		o := InboxOpts{Wait: time.Minute, Level: store.LevelAll, MaxBytes: 1000}
-		o.Size = func(v InboxView) int {
-			n := 100
-			for _, e := range v.Entries {
-				n += 100 + 10000*len(e.Files)
-			}
-			return n
-		}
-		id, _ := e.a.f.RequestSend(context.Background(), FileSend{Draft: Draft{Room: e.room, Agent: "alice", Text: "for lead",
-			To: []core.Addressee{{Node: e.b.id, Agent: "lead"}}}, Files: []string{writeSource(e.t, "n.txt", "bytes")}})
-		if id.State != RequestSent {
-			if _, err := e.a.f.ApproveSend(context.Background(), id.Request, id.Terms); err != nil {
-				e.t.Fatal(err)
-			}
-		}
-		e.pull()
-		ch := e.start(context.Background(), o)
-		e.wantHolding(ch)
-		e.open()
-		if r := <-ch; r.err == nil {
-			e.t.Fatalf("a page over the budget was returned: %+v", r.v)
-		}
-		ls, err := e.s.Levels(context.Background(), e.agent, e.room, "")
-		if err != nil || len(ls) != 1 || ls[0].Level != store.LevelAddressed {
-			e.t.Fatalf("the refused read changed the level: %+v %v", ls, err)
-		}
-		if got := e.receipts(); len(got) != 0 {
-			e.t.Fatalf("the refused read recorded %v", got)
 		}
 	})
 }

@@ -115,8 +115,6 @@ type InboxView struct {
 
 	EarlierRooms []EarlierRoom
 
-	LevelsSet []RoomLevel
-
 	Filtered []RoomLevel
 
 	ThreadNew bool

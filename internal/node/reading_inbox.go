@@ -12,7 +12,7 @@ import (
 )
 
 func (m *Machine) Inbox(ctx context.Context, room, agent string) (InboxView, error) {
-	return m.inboxAt(ctx, room, agent, "", nil, false, make(map[string]string))
+	return m.inboxAt(ctx, room, agent, nil, false, make(map[string]string))
 }
 
 func (v *roomView) inboxAgent(agent, level string, load func(*roomView) error) (*agentState, error) {
@@ -42,24 +42,12 @@ func (v *roomView) inboxAgent(agent, level string, load func(*roomView) error) (
 	return v.loadAgent(agent, level != "")
 }
 
-func (m *Machine) inboxAt(ctx context.Context, room, agent, level string, w *inboxWindow, withRequests bool, levels map[string]string) (InboxView, error) {
+func (m *Machine) inboxAt(ctx context.Context, room, agent string, w *inboxWindow, withRequests bool, levels map[string]string) (InboxView, error) {
 	var out InboxView
 	err := m.readView(ctx, room, func(v *roomView) error {
-		g, err := v.inboxAgent(agent, level, (*roomView).loadForEntries)
+		g, err := v.inboxAgent(agent, "", (*roomView).loadForEntries)
 		if err != nil {
 			return err
-		}
-		if level != "" && level != g.level {
-			skip := make(map[string]bool, len(g.skip))
-			for id := range g.skip {
-				skip[id] = true
-			}
-			if err := v.newlyAdmitted(g, agent, level, func(id string) {
-				skip[id] = true
-			}); err != nil {
-				return err
-			}
-			g.level, g.skip = level, skip
 		}
 		es, ws, err := v.listing(g, agent, w)
 
@@ -283,7 +271,7 @@ func (s *Surface) walkPage(ctx context.Context, room string) (pageLook, error) {
 	w := newInboxWindow(inboxFilter{}, MaxInboxLimit)
 	p := &pageWindow{self: s.m.ID, room: room, forPerson: s.forPerson, counts: make(map[string]int)}
 	w.page = p
-	v, err := s.rawInbox(ctx, HumanLabel, l.rooms, "", w)
+	v, err := s.rawInbox(ctx, HumanLabel, l.rooms, w)
 	if err != nil {
 		return pageLook{}, err
 	}

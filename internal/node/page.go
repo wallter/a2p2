@@ -115,7 +115,7 @@ func FitPage(count, budget int, size func(n int) int) (n, need int) {
 	return lo, 0
 }
 
-func (o InboxOpts) page(v InboxView, limit int, levelSet bool) (InboxView, error) {
+func (o InboxOpts) page(v InboxView, limit int) (InboxView, error) {
 	held := len(v.Entries) + v.More
 	es := v.Entries
 	if len(es) > limit {
@@ -123,27 +123,13 @@ func (o InboxOpts) page(v InboxView, limit int, levelSet bool) (InboxView, error
 	}
 	if o.MaxBytes > 0 {
 		ceil := o.ceiling()
-		set := ""
-		if levelSet {
-			set = "; the level was set: leave level out when you call again"
-		}
-
 		measure := func(page []Entry) int {
 			w := v
 			w.Entries, w.More = page, held
 			return o.Size(w)
 		}
-		if levelSet && len(v.LevelsSet) > 0 && (measure(nil) > o.MaxBytes || measure(es[:min(1, len(es))]) > o.MaxBytes) {
-
-			w := v
-			w.LevelsSet = nil
-			return o.page(w, limit, levelSet)
-		}
 		if empty := measure(nil); empty > o.MaxBytes {
-			if len(v.LevelsSet) > 0 && !levelSet {
-				return InboxView{}, codedErr(ErrorTooLarge, "the list of the %d rooms whose level this call sets takes the result to %d bytes before any message, over max_bytes %d; the level is unchanged. Set the level in a call of its own (inbox with level and peek), then read", len(v.LevelsSet), empty, o.MaxBytes)
-			}
-			return InboxView{}, codedErr(ErrorTooLarge, "this result takes %d bytes before any message, over max_bytes %d; this page stays unread. Call inbox again with max_bytes %d%s", empty, o.MaxBytes, min(empty+NeedSlack, ceil), set)
+			return InboxView{}, codedErr(ErrorTooLarge, "this result takes %d bytes before any message, over max_bytes %d; this page stays unread. Call inbox again with max_bytes %d", empty, o.MaxBytes, min(empty+NeedSlack, ceil))
 		}
 		var n, need int
 		if o.Fit != nil {
@@ -156,26 +142,22 @@ func (o InboxOpts) page(v InboxView, limit int, levelSet bool) (InboxView, error
 		if n == 0 && len(es) > 0 {
 			switch {
 			case need <= ceil:
-				return InboxView{}, codedErr(ErrorTooLarge, "the oldest unread entry needs max_bytes of at least %d to be read (this call gave %d); this page stays unread. Call inbox again with max_bytes %d%s", need, o.MaxBytes, min(need+NeedSlack, ceil), set)
+				return InboxView{}, codedErr(ErrorTooLarge, "the oldest unread entry needs max_bytes of at least %d to be read (this call gave %d); this page stays unread. Call inbox again with max_bytes %d", need, o.MaxBytes, min(need+NeedSlack, ceil))
 			case o.MaxBytes < ceil:
-				return InboxView{}, codedErr(ErrorTooLarge, "the oldest unread entry takes %d bytes, more than any max_bytes holds; this page stays unread. Call inbox again with max_bytes %d to read it with its text cut to fit%s", need, ceil, set)
+				return InboxView{}, codedErr(ErrorTooLarge, "the oldest unread entry takes %d bytes, more than any max_bytes holds; this page stays unread. Call inbox again with max_bytes %d to read it with its text cut to fit", need, ceil)
 			}
 			size := func(e Entry) int { return measure([]Entry{e}) }
 			e, ok := cutToFit(es[0], size, need, o.MaxBytes)
 			if !ok {
 				e.Text = ""
 				bare := size(e)
-				if len(v.LevelsSet) > 0 && !levelSet {
-
-					return InboxView{}, codedErr(ErrorTooLarge, "the list of the %d rooms whose level this call sets and the oldest unread entry take %d bytes before its text, over max_bytes %d; the level is unchanged. Set the level in a call of its own (inbox with level and peek), then read", len(v.LevelsSet), bare, o.MaxBytes)
-				}
 				e.TextCut = max(need-bare, 1)
 				if ceil < MaxInboxBytes && size(e) <= MaxInboxBytes {
 
 					v.Entries, v.More = []Entry{e}, held-1
 					return v, nil
 				}
-				return InboxView{}, codedErr(ErrorTooLarge, "the oldest unread entry takes %d bytes before its text, more than any max_bytes holds; this page stays unread%s", bare, set)
+				return InboxView{}, codedErr(ErrorTooLarge, "the oldest unread entry takes %d bytes before its text, more than any max_bytes holds; this page stays unread", bare)
 			}
 			es, n = []Entry{e}, 1
 		}

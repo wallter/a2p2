@@ -598,8 +598,7 @@ meanwhile, and once per message version: the daemon remembers, in memory,
 until when each version holds back reads, so a list that never comes
 delays its message once, and once more after a restart or when more than
 1,024 later ones pushed it out. Only a message on the page that will be
-returned holds back a read, and one that also sets the level holds back
-before the level changes. The hold is shorter than the
+returned holds back a read. The hold is shorter than the
 5 seconds before a failed list is asked for again. A read without a wait
 never holds back, so the peeks and the final read of `--settle` do not
 (`TestAWaitingInboxReturnsAMessageWithItsFileListWhenTheListComesLater`,
