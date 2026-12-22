@@ -5,6 +5,16 @@
 # and on the same commit from start to end, it writes .prerelease/stamp:
 # "<commit> <UTC time>", which `make tag` requires to name HEAD.
 set -u
+first_flag=${MAKEFLAGS:-}
+first_flag=${first_flag#"${first_flag%%[![:space:]]*}"}
+first_flag=${first_flag%%[[:space:]]*}
+case "$first_flag" in
+  ""|-*|*=*) ;;
+  *[nitq]*)
+    echo "prerelease: make was run with -n, -i, -t or -q (MAKEFLAGS=$first_flag), so the steps would not really be tested; no stamp written" >&2
+    exit 2
+    ;;
+esac
 cd "$(dirname "$0")/.."
 MAKE=${MAKE:-make}
 dir=.prerelease
