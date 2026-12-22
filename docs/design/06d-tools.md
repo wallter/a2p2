@@ -501,7 +501,9 @@ dialog suspends these receipts. Explicit answers and dismissals use
 their own confirmation path.
 
 The Read tools disclosure in the header keeps ordinary mail counts and
-bulk read actions available on demand. Selecting the count
+bulk read actions available on demand. It opens as a small panel over the
+page, so nothing moves; Escape closes it and returns focus to its button,
+and a press outside closes it. Selecting the count
 focuses the first unread row by key and version. When a message is outside loaded history, the console displays
 the inbox version in a dialog. Closing it leaves the message unread.
 Mark read confirms only the displayed version and sends no handled report.

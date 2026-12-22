@@ -66,6 +66,14 @@ func TestRoomActivityAndHumanAttention(t *testing.T) {
 	}
 }
 
+func TestReadToolsPanelCloses(t *testing.T) {
+	t.Parallel()
+	cmd := exec.Command(needNode(t), "testdata/page_harness.js", "static/index.html", "static/app.js", "", "", "readtools")
+	if out, err := cmd.CombinedOutput(); err != nil || string(out) != "ok" {
+		t.Fatalf("read tools: %v %s", err, out)
+	}
+}
+
 func TestUpdatesSidebarToggle(t *testing.T) {
 	t.Parallel()
 	cmd := exec.Command(needNode(t), "testdata/page_harness.js", "static/index.html", "static/app.js", "", "", "updates")

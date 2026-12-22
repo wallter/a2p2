@@ -248,6 +248,20 @@ async function updates(browser, width, height, axis) {
     const openReadTools = async () => {
       if (!(await readTools.evaluate(el => el.open))) await readTools.locator("summary").click();
     };
+    // The panel floats: the header keeps its height, it fits the window,
+    // and Escape or a press outside closes it.
+    const header = page.locator("#conversation .bar");
+    const closed = await header.boundingBox();
+    await openReadTools();
+    assert.equal((await header.boundingBox()).height, closed.height, "Read tools moved the page");
+    const panel = await page.locator(".read-panel").boundingBox();
+    assert.ok(panel.x >= 0 && panel.x + panel.width <= width, "Read tools panel is cut off");
+    await page.keyboard.press("Escape");
+    assert.equal(await readTools.evaluate(el => el.open), false);
+    assert.ok(await readTools.locator("summary").evaluate(el => el === document.activeElement));
+    await openReadTools();
+    await page.locator("#roomhead").click();
+    assert.equal(await readTools.evaluate(el => el.open), false);
     await openReadTools();
     await page.getByRole("button", { name: "Mark room read" }).click();
     const status = conversation.getByRole("status").filter({

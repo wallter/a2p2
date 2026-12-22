@@ -115,7 +115,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-
 .directory h2 span { font-weight: 400; color: var(--muted); order: 2; }
 .list { list-style: none; padding: 0; margin: 0; }
 #rooms li, #hidden-rooms li { display: flex; align-items: center; }
-#archive summary, #read-tools summary { cursor: pointer; font-size: .85rem; padding: .5rem; }
+#archive summary { font-size: .85rem; padding: .5rem; }
 #archive summary, .room-visibility, #caught-up { color: var(--muted); }
 #caught-up { font-size: .85rem; }
 .room-choice {
@@ -196,17 +196,29 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-
 #read-room { flex: none; font-size: .81rem; padding: .45rem .55rem; border-radius: 2rem; }
 #msgs > :focus { outline: 2px solid var(--accent); outline-offset: 2px; scroll-margin-top: .5rem; }
 #scope { font-size: .82rem; color: var(--muted); border-left: 1px solid var(--control); padding-left: .9rem; margin-left: .4rem; }
-#details, #toggle-updates {
+#details, #toggle-updates, #read-tools summary {
   display: inline-flex; gap: .45rem; align-items: center; font-size: .85rem;
   padding: .45rem .75rem; white-space: nowrap; border: 1px solid var(--line); border-radius: 2rem;
 }
 #details { flex-direction: row-reverse; }
-#toggle-updates::after {
+#toggle-updates::after, #read-tools summary::after {
   content: ""; width: .45rem; height: .45rem; border: solid currentColor;
   border-width: 0 1.5px 1.5px 0; transform: translateY(-.1rem) rotate(45deg);
 }
-#toggle-updates[aria-expanded=true] { color: var(--accent); background: var(--mine); border-color: currentColor; }
-#toggle-updates[aria-expanded=true]::after { transform: translateY(.1rem) rotate(225deg); }
+#toggle-updates[aria-expanded=true], #read-tools[open] summary { color: var(--accent); background: var(--mine); border-color: currentColor; }
+#toggle-updates[aria-expanded=true]::after, #read-tools[open] summary::after { transform: translateY(.1rem) rotate(225deg); }
+/* Read tools floats over the page, so opening it moves nothing. */
+#read-tools { position: relative; flex: none; }
+#read-tools summary { list-style: none; font-weight: 600; user-select: none; }
+#read-tools summary::-webkit-details-marker { display: none; }
+#read-tools:not([open]) summary:hover { background: var(--bg); }
+#read-tools summary:hover { text-decoration: none; }
+.read-panel {
+  position: absolute; z-index: 3; top: calc(100% + .35rem); right: 0;
+  display: flex; flex-direction: column; gap: .4rem;
+  width: max-content; min-width: 12rem; max-width: min(18rem, 90vw); padding: .65rem;
+  background: var(--panel); border: 1px solid var(--line); border-radius: .6rem; box-shadow: var(--shade);
+}
 #find[aria-expanded=true] { color: var(--accent); background: var(--mine); }
 #search { display: flex; align-items: center; gap: .25rem; padding: .55rem 1rem; border-bottom: 1px solid var(--line); }
 #query { flex: 1; }
@@ -432,6 +444,10 @@ dialog td, dialog th { text-align: left; border-bottom: 1px solid var(--line); p
   .nav-open main { display: none; }
   #close-nav { margin-left: auto; color: var(--fg); }
   .bar { min-height: 3.6rem; padding: .5rem .8rem; }
+  /* With no sidebar the button may wrap to the left edge: hang the panel from the bar's right. */
+  .bar { position: relative; }
+  #read-tools { position: static; }
+  .read-panel { top: auto; right: .5rem; margin-top: .35rem; }
 }
 @media (max-width: 48rem) {
   main { display: flex; flex-direction: column; overflow-y: auto; }
@@ -443,7 +459,7 @@ dialog td, dialog th { text-align: left; border-bottom: 1px solid var(--line); p
   #permissions { flex: none; overflow: visible; max-height: none; }
   #conversation { flex: 1 0 min(20rem, 100%); }
   #stream { min-height: 6rem; overscroll-behavior: auto; }
-  #toggle-updates { padding: .35rem .5rem; font-size: .8rem; }
+  #toggle-updates, #read-tools summary { padding: .35rem .5rem; font-size: .8rem; }
   #details { width: 2.4rem; height: 2.4rem; justify-content: center; margin: 0; padding: 0; border: 0; color: var(--muted); flex: none; }
   #details span { display: none; }
   .room-title { gap: .25rem; }

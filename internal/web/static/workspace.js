@@ -319,10 +319,19 @@ function initWorkspace() {
   });
   $("next").addEventListener("click", () => findMessages(1, true));
   $("prev").addEventListener("click", () => findMessages(-1, true));
+  const closeReadTools = refocus => {
+    $("read-tools").open = false;
+    if (refocus) $("read-tools").querySelector("summary").focus();
+  };
+  // pointerdown, because the page's own buttons stop their click from bubbling.
+  document.addEventListener("pointerdown", e => {
+    if ($("read-tools").open && !$("read-tools").contains(e.target)) closeReadTools(false);
+  });
   document.addEventListener("keydown", e => {
     if (e.isComposing || e.ctrlKey || e.altKey || e.metaKey || $("trace").open || $("info").open || $("app").hidden) return;
     if (e.key === "Escape") {
       if ($("app").classList.contains("nav-open")) $("close-nav").click();
+      else if ($("read-tools").open) closeReadTools(true);
       else if (!$("search").hidden) $("close-find").click();
     }
     if (e.key === "/" && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && !$("app").classList.contains("nav-open")) {
