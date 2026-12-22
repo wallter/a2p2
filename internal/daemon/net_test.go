@@ -380,8 +380,11 @@ func TestListenerRetryRecoversWithoutManualRestart(t *testing.T) {
 	}
 	s := newStableListener(t)
 	var attempts atomic.Int32
+	// The port stays busy until the fault was seen: on a loaded machine the
+	// retries can win against the first look at the status.
+	var free atomic.Bool
 	listen := func(string) (net.Listener, error) {
-		if attempts.Add(1) <= 2 {
+		if attempts.Add(1) <= 2 || !free.Load() {
 			return nil, errors.New("port busy")
 		}
 		return s.view(), nil
@@ -416,6 +419,7 @@ func TestListenerRetryRecoversWithoutManualRestart(t *testing.T) {
 	if !strings.Contains(st.Network.Reason, "not listening") {
 		t.Fatalf("initial status after failed bind = %+v, want not listening fault", st.Network)
 	}
+	free.Store(true)
 
 	// Wait for the daemon to recover on its own with no manual restart.
 	deadline := time.Now().Add(4 * time.Second)

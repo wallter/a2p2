@@ -485,6 +485,8 @@ PY
 ok "the SBOM is SPDX JSON with a package for each module in the binary" $?
 
 # --- public-check.sh ------------------------------------------------------
+# The caller may require the patterns file for the real check.
+unset A2P2_REQUIRE_PRIVATE_PATTERNS
 pcrepo="$work/pcrepo"
 mkdir -p "$pcrepo"
 (
