@@ -1,6 +1,7 @@
 package node
 
 import (
+	"cmp"
 	"slices"
 	"time"
 
@@ -60,4 +61,47 @@ func ActiveAgents(agents []store.Agent, now time.Time, limit int) (active []stor
 	active = append(active[:min(len(active), limit)], person...)
 	slices.SortStableFunc(active, order)
 	return active, len(agents) - len(active)
+}
+
+// ShortList is what status and the page list: ActiveAgents without a limit, the
+// levels without those of the agents left out, and how many those are.
+func ShortList(agents []store.Agent, levels []store.AgentLevel, now time.Time) ([]store.Agent, []store.AgentLevel, int) {
+	shown, others := ActiveAgents(agents, now, len(agents))
+	hidden := map[string]bool{}
+	for _, a := range agents {
+		hidden[a.ID] = true
+	}
+	for _, a := range shown {
+		delete(hidden, a.ID)
+	}
+	kept := slices.DeleteFunc(slices.Clone(levels), func(l store.AgentLevel) bool { return hidden[l.Agent] })
+	return append([]store.Agent{}, shown...), kept, others
+}
+
+// withHidden adds to writers the agents of this machine that are not active and
+// not among them.
+func (s *Surface) withHidden(writers []WriterView, agents []store.Agent) []WriterView {
+	now := s.m.now()
+	for _, a := range agents {
+		address, last := a.Label+"@"+s.m.ID, agentLatest(a)
+		if !IsPerson(a.Label) && !AgentActive(last, s.board.Listening(a.Label), now) &&
+			!slices.ContainsFunc(writers, func(w WriterView) bool { return w.Agent == address }) {
+			writers = append(writers, WriterView{Agent: address, Node: s.m.ID, Last: last, Inactive: true})
+		}
+	}
+	return writers
+}
+
+// latestAgents returns the limit agents that used a2p2 last, without their
+// directories, which other agents are not told.
+func latestAgents(agents []store.Agent, limit int) []store.Agent {
+	out := slices.Clone(agents)
+	slices.SortStableFunc(out, func(a, b store.Agent) int {
+		return cmp.Or(agentLatest(b).Compare(agentLatest(a)), b.LastSeen.Compare(a.LastSeen), cmp.Compare(a.ID, b.ID))
+	})
+	out = out[:min(len(out), limit)]
+	for i := range out {
+		out[i].Cwd = ""
+	}
+	return out
 }

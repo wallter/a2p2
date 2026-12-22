@@ -41,34 +41,6 @@ func scanAgent(row interface{ Scan(...any) error }) (a Agent, ok bool, err error
 	return a, true, nil
 }
 
-func (s *Store) LatestAgents(ctx context.Context, limit int) ([]Agent, int, error) {
-	if limit < 1 {
-		return nil, 0, errors.New("agent limit must be positive")
-	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id,label,harness,last_seen_at,last_active_at,
- (SELECT count(*) FROM agents) FROM agents
- ORDER BY max(last_seen_at,last_active_at) DESC, last_seen_at DESC, id LIMIT ?`, limit)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer rows.Close()
-	var agents []Agent
-	var total int
-	for rows.Next() {
-		var a Agent
-		var seen, active int64
-		if err := rows.Scan(&a.ID, &a.Label, &a.Harness, &seen, &active, &total); err != nil {
-			return nil, 0, err
-		}
-		a.LastSeen = fromMS(seen)
-		if active > 0 {
-			a.LastActive = fromMS(active)
-		}
-		agents = append(agents, a)
-	}
-	return agents, total - len(agents), rows.Err()
-}
-
 func (s *Store) FirstSeenWithoutReads(ctx context.Context, id string) (time.Time, bool, error) {
 	var first int64
 	err := s.db.QueryRowContext(ctx, `SELECT first_seen_at FROM agents WHERE id = ?

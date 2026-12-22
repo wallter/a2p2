@@ -71,7 +71,7 @@ func TestPeersLeavesOutAgentsThatAreNotActiveAndSaysSo(t *testing.T) {
 		len(p.Rooms[0].Agents) != 1 || p.Rooms[0].Omitted != 2 || strings.Contains(s, "old-1@") || strings.Contains(s, "old-2@") {
 		t.Fatalf("roster: %s", s)
 	}
-	for _, want := range []string{"2 agents not active", "a2p2 status --json"} {
+	for _, want := range []string{"2 agents not active", "a2p2 status --all --json"} {
 		if !strings.Contains(p.Note, want) {
 			t.Errorf("note %q lacks %q", p.Note, want)
 		}

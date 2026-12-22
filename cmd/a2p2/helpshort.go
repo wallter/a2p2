@@ -165,8 +165,9 @@ Requests and decisions
                                   what was allowed and what it was used for; end it; mark it as read
 
 This machine
-  a2p2 status [--agent AGENT [--listening] | --fingerprint]
+  a2p2 status [--all | --agent AGENT [--listening] | --fingerprint]
                                   list rooms, agent IDs and network settings;
+                                  agents: the active ones, --all every one
                                   --agent shows unread counts, levels and waits without starting a daemon
                                   --listening checks only for an open wait
                                   --fingerprint prints only this machine's, to send to the other admin

@@ -146,7 +146,7 @@ func netApplied(c *cmd, cl *localapi.Client, res localapi.NetResp) error {
 		return err
 	}
 	if *c.json {
-		return status(c)
+		return status(c, true)
 	}
 	out := replyOutput{w: c.stdout()}
 	printNetwork(&out, st)

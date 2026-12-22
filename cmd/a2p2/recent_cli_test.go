@@ -25,7 +25,7 @@ func answer(path string, v any) func(http.Handler) http.Handler {
 	}
 }
 
-func TestStatusLeavesOutFinishedAgentsAndJSONKeepsThem(t *testing.T) {
+func TestStatusLeavesOutFinishedAgentsAndAllKeepsThem(t *testing.T) {
 	t.Parallel()
 	now := time.Now()
 	st := localapi.Status{Agents: []store.Agent{{ID: "busy@0a0a0a0a", Harness: "claude", LastSeen: now}}}
@@ -37,10 +37,16 @@ func TestStatusLeavesOutFinishedAgentsAndJSONKeepsThem(t *testing.T) {
 	if err != nil || !strings.Contains(out, "busy@0a0a0a0a") || strings.Contains(out, "done") || !strings.Contains(out, "and 3 not active in") {
 		t.Fatalf("status: %v\n%s", err, out)
 	}
-	out, _, err = d.run(t, false, "", "status", "--json")
-	for i := range 3 {
-		if id := fmt.Sprintf("done%d@0a0a0a0a", i); err != nil || !strings.Contains(out, id) {
-			t.Fatalf("status --json lacks %s: %v\n%s", id, err, out)
+	short, _, err := d.run(t, false, "", "status", "--json")
+	if err != nil || strings.Contains(short, "done") || !strings.Contains(short, `"agents_omitted":3`) || !strings.HasPrefix(short, `{"node":`) {
+		t.Fatalf("status --json: %v\n%s", err, short)
+	}
+	for _, args := range [][]string{{"--all"}, {"--all", "--json"}} {
+		out, _, err = d.run(t, false, "", "status", args...)
+		for i := range 3 {
+			if id := fmt.Sprintf("done%d@0a0a0a0a", i); err != nil || !strings.Contains(out, id) {
+				t.Fatalf("status %v lacks %s: %v\n%s", args, id, err, out)
+			}
 		}
 	}
 }

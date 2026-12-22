@@ -140,7 +140,12 @@ func (s *Surface) PageWriters(ctx context.Context, room string) ([]WriterView, e
 	writers, err := s.writers(ctx, []RoomInfo{info}, lastUses(agents), func(label, node string) string {
 		return label + "@" + node
 	})
-	return writers[id], err
+	if err != nil {
+		return nil, err
+	}
+	// The page's state leaves out the agents not active: this list has them, so
+	// that one can be picked by typing its name.
+	return s.withHidden(writers[id], agents), nil
 }
 
 func (s *Surface) Status(ctx context.Context) (StatusView, error) {
@@ -189,6 +194,8 @@ func (s *Surface) PageStatus(ctx context.Context, questions []Entry) (PageStatus
 	if err != nil {
 		return PageStatusView{}, err
 	}
+	// The page asks every few seconds: it gets the short list.
+	st.Agents, st.Levels, st.AgentsOmitted = ShortList(st.Agents, st.Levels, s.m.now())
 	requests, err := s.requestViews(ctx, pending)
 	if err != nil {
 		return PageStatusView{}, err
@@ -219,37 +226,29 @@ func (s *Surface) statusForRooms(ctx context.Context, report roomReport, mode st
 	s.named(ctx, rooms)
 	sort.SliceStable(rooms, func(i, j int) bool { return rooms[i].ID == s.local && rooms[j].ID != s.local })
 	ids := report.machineIDs(s.r, nil)
-	var err error
-	var agents []store.Agent
-	var omitted int
-	var lastUse map[string]time.Time
-	if peersOnly {
-		agents, omitted, err = s.m.st.LatestAgents(ctx, MaxPeerAgents)
-	} else {
-		agents, err = s.Agents(ctx)
-	}
+	agents, err := s.Agents(ctx)
 	if err != nil {
 		return StatusView{}, err
 	}
 	for i := range agents {
 		agents[i].Listening = s.board.Listening(agents[i].Label)
 	}
-	if mode != consoleStatus {
-		all := agents
-		if peersOnly {
-			if all, err = s.Agents(ctx); err != nil {
-				return StatusView{}, err
-			}
-			// A wait left open for days, and the person, are listed however
-			// long ago they last called.
-			for _, a := range all {
-				a.Listening = s.board.Listening(a.Label)
-				if (a.Listening || IsPerson(a.Label)) && !slices.ContainsFunc(agents, func(b store.Agent) bool { return b.ID == a.ID }) {
-					agents = append(agents, a)
-					omitted--
-				}
+	all := agents
+	var omitted int
+	if peersOnly {
+		agents = latestAgents(all, MaxPeerAgents)
+		// A wait left open for days, and the person, are listed however
+		// long ago they last called.
+		for _, a := range all {
+			if (a.Listening || IsPerson(a.Label)) && !slices.ContainsFunc(agents, func(b store.Agent) bool { return b.ID == a.ID }) {
+				a.Cwd = ""
+				agents = append(agents, a)
 			}
 		}
+		omitted = len(all) - len(agents)
+	}
+	var lastUse map[string]time.Time
+	if mode != consoleStatus {
 		lastUse = lastUses(all)
 	}
 	peers, err := s.peers(ctx, rooms, peersOnly)

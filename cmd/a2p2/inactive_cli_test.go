@@ -47,7 +47,7 @@ func TestStatusAndRoomListLeaveOutAgentsThatAreNotActiveAndSaySo(t *testing.T) {
 		seeAll  string
 		command string
 	}{
-		{[]string{"status"}, "a2p2 status --json", "status"},
+		{[]string{"status"}, "a2p2 status --all", "status"},
 		{[]string{"room", "list", "local"}, "a2p2 room list local --json", "room list"},
 	} {
 		out, _, err := d.run(t, false, "", tc.args[0], tc.args[1:]...)
@@ -66,13 +66,28 @@ func TestStatusAndRoomListLeaveOutAgentsThatAreNotActiveAndSaySo(t *testing.T) {
 		}
 	}
 
-	raw, _, err := d.run(t, false, "", "status", "--json")
+	raw, _, err := d.run(t, false, "", "status", "--all", "--json")
 	var st localapi.Status
 	if err != nil || json.Unmarshal([]byte(raw), &st) != nil {
 		t.Fatal(raw, err)
 	}
 	if len(st.Agents) != 6 {
 		t.Fatalf("json: %d agents", len(st.Agents))
+	}
+	raw, _, err = d.run(t, false, "", "status", "--json")
+	var short shortStatus
+	if err != nil || json.Unmarshal([]byte(raw), &short) != nil || len(short.Agents) != 3 || short.AgentsOmitted != 3 {
+		t.Fatalf("short json: %v\n%s", err, raw)
+	}
+	for _, l := range short.Levels {
+		if strings.HasPrefix(l.Agent, "old-") {
+			t.Errorf("short json keeps the level of a hidden agent: %+v", l)
+		}
+	}
+	for _, w := range short.Rooms[0].Agents {
+		if strings.HasPrefix(w.Agent, "old-") {
+			t.Errorf("short json keeps a hidden writer: %+v", w)
+		}
 	}
 	raw, _, err = d.run(t, false, "", "room", "list", "local", "--json")
 	var rl localapi.RoomsResp

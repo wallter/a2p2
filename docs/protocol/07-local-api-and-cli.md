@@ -384,8 +384,10 @@ default.
 - `confirm [<id>] [--decline]` lists requests without an id.
   `alerts [--wait <seconds>]` shows or waits for alerts.
 - Room commands include `room list [ROOM]`, `room admin <room> <machine>`
-  and `room leave <room>`. The text of `status` and `room list ROOM` lists
-  active agents and the person and says how many it leaves out; `--json` lists all (D187). `invite <room> [--history] [--member|--admin]`
+  and `room leave <room>`. `status` (also with `--json`) and the text of
+  `room list ROOM` list active agents and the person and say how many they
+  leave out; `status --all` and `room list ROOM --json` list all (D187).
+  `invite <room> [--history] [--member|--admin]`
   prints an invite.
 - `join [TOKEN] [--no-wait]` reads the token on stdin when omitted. It
   previews the invite, asks at the terminal and waits unless `--no-wait`

@@ -1051,6 +1051,8 @@ async function mentionScenario() {
   writers[0].last_seen = iso(now - 2 * hour);
   writers.push({ agent: "alice@" + remote, last_seen: iso(now - hour) });
   writers.push({ agent: "stale-remote@" + remote, last_seen: iso(now - 4 * day) });
+  // An agent of this computer that the state leaves out, known only as a writer.
+  writers.push({ agent: "old-hand@" + node, last_seen: iso(now - 30 * day), inactive: true });
   st.rooms.find(r => r.id === st.local).members.push({ node: remote });
   for (const a of st.agents) {
     a.listening = a.label === "zed";
@@ -1093,6 +1095,12 @@ async function mentionScenario() {
   assert.match(menu.firstChild.textContent, /12345678/);
   input("@stale");
   assert.ok(menu.hidden);
+  input("@old");
+  assert.ok(menu.hidden);
+  input("@Old-Hand");
+  assert.equal(menu.children.length, 1);
+  key("Tab");
+  assert.deepEqual(Array.from(ctx.recipients()), ["old-hand@" + node]);
   // Stale agent stopped listening while menu was open: pickMention revalidates and rejects it.
   const zedAgent = st.agents.find(a => a.label === "zed");
   const prevZedSeen = zedAgent.last_seen;

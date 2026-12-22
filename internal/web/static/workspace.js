@@ -84,7 +84,9 @@ function renderDirectory() {
   $("room-count").textContent = $("rooms").children.length;
 
   const activeIds = new Set((S.st.agents || []).filter(isActive).map(a => a.id));
-  const snapshot = JSON.stringify([[...activeIds], S.st.agents, S.st.levels, S.st.name, S.st.node, rooms().map(r => [r.id, r.label]),
+  $("agents-omitted").hidden = !S.agentsOmitted;
+  $("agents-omitted").textContent = S.agentsOmitted + " more, not active lately, not listed. a2p2 status --all lists every agent.";
+  const snapshot = JSON.stringify([[...activeIds], S.agentsOmitted, S.st.agents, S.st.levels, S.st.name, S.st.node, rooms().map(r => [r.id, r.label]),
     Math.floor(Date.now() / 60000)]);
   if (snapshot === S.sigs.agents) return;
   S.sigs.agents = snapshot;
@@ -93,7 +95,7 @@ function renderDirectory() {
   const agents = ordered.filter(a => a.label !== "human");
   const active = agents.filter(a => activeIds.has(a.id));
   const rows = active.slice(0, 8).map(a => [a.id, escapeDisplay(a.label || a.id), ago(recent(a)), a.listening === true]);
-  const sig = JSON.stringify([rows, active.length, agents.length, S.st.name, S.st.node]);
+  const sig = JSON.stringify([rows, active.length, agents.length, S.agentsOmitted, S.st.name, S.st.node]);
   if (sig === S.sigs.directory) return;
   S.sigs.directory = sig;
   $("machine-name").textContent = escapeDisplay(S.st.name || fp(S.st.node));
@@ -116,7 +118,7 @@ function renderDirectory() {
   });
   for (const li of old.values()) li.remove();
   $("all-agents").hidden = agents.length <= rows.length;
-  $("all-agents").textContent = "View all " + agents.length + " agents";
+  $("all-agents").textContent = "View " + (S.agentsOmitted ? "" : "all ") + agents.length + " agents";
   if (focused) {
     const item = Array.from(list.children).find(li => li.firstChild.dataset.agent === focused);
     (item?.firstChild || $("all-agents")).focus({preventScroll:true});

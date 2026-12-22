@@ -467,5 +467,5 @@ func rosterNote(omitted int, capped bool) string {
 	if capped {
 		why += ", or past the list's limit"
 	}
-	return fmt.Sprintf("%d agents %s are left out; a send to one works as before. a2p2 status --json lists all.", omitted, why)
+	return fmt.Sprintf("%d agents %s are left out; a send to one works as before. a2p2 status --all --json lists all.", omitted, why)
 }

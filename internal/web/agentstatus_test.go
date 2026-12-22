@@ -3,6 +3,9 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -60,5 +63,46 @@ func TestStateReportsListeningAgentsInStatus(t *testing.T) {
 			t.Fatalf("alice listening=%v quiet listening=%v", aliceListening, quietListening)
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestStateLeavesOutAgentsThatAreNotActiveAndCountsThem(t *testing.T) {
+	t.Parallel()
+	var behind atomic.Int64
+	e, _ := fileSurface(t, node.MachineOpts{Now: func() time.Time { return time.Now().Add(-time.Duration(behind.Load())) }})
+	e.web = &server{s: e.s, ss: e.ss}
+	e.srv = httptest.NewServer(e.web.handler())
+	t.Cleanup(e.srv.Close)
+	behind.Store(int64(2 * node.IdleAfter))
+	e.agent(t, "gone")
+	behind.Store(0)
+
+	c, b := e.do(t, "GET", "/api/state", nil, nil)
+	var st struct {
+		Omitted int `json:"agents_omitted"`
+		Status  struct {
+			Agents []struct {
+				Label string `json:"label"`
+			} `json:"agents"`
+			Levels []struct {
+				Agent string `json:"agent"`
+			} `json:"levels"`
+		} `json:"status"`
+	}
+	if c != 200 || json.Unmarshal(b, &st) != nil {
+		t.Fatalf("/api/state: %d %s", c, b)
+	}
+	for _, a := range st.Status.Agents {
+		if a.Label == "gone" {
+			t.Errorf("lists an agent long gone: %s", b)
+		}
+	}
+	for _, l := range st.Status.Levels {
+		if strings.HasPrefix(l.Agent, "gone@") {
+			t.Errorf("keeps its level: %+v", l)
+		}
+	}
+	if st.Omitted != 1 {
+		t.Fatalf("agents_omitted %d, want 1", st.Omitted)
 	}
 }

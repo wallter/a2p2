@@ -151,8 +151,8 @@ The shim selects the exact label. It skips the age and roster limits for this lo
 
 **Agents that are long gone (D187).** A machine collects a label for every
 session and worker it ever had, and a list of all of them offers an agent
-dozens of names that will not answer. `peers` and the text of `status` and
-`room list ROOM` list only active agents. An agent is active when a wait
+dozens of names that will not answer. `peers`, `status` (text and `--json`),
+the page and the text of `room list ROOM` list only active agents. An agent is active when a wait
 is open for it, or it used a2p2 (an agent of this machine) or wrote in the
 room (any other, whose messages are the only sign) within the last 3 days
 (`node.IdleAfter`, the time after which a send notes that an agent is
@@ -161,8 +161,10 @@ and how to see them. A list with a limit keeps the listening agents first, so
 one that only waits is not cut for others that called lately. Nothing is
 deleted or refused: an inactive agent is
 addressed by its id as before and is listed again as soon as it is back.
-The rule is `node.AgentActive`; the daemon marks each writer in its reply, and the
-JSON of `status` and `room list` still lists every agent.
+The rule is `node.AgentActive`; the daemon marks each writer in its reply.
+`status` and the page carry levels for the listed agents only. Unread mail
+does not keep an agent listed. `status --all` lists every agent, and the JSON
+of `room list` every writer.
 
 **Filtered unread mail (D122).** The shim checks filter bounds and
 view conflicts before confirming a previous page. It sends `from`

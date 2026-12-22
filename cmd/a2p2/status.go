@@ -51,9 +51,13 @@ func statusCmd(c *cmd, args []string) error {
 	var target mailboxTarget
 	c.fs.Func("agent", "inspect `AGENT` by local label or exact ID without starting a daemon", target.set)
 	listening := c.fs.Bool("listening", false, "with --agent, check only for an open inbox wait")
+	all := c.fs.Bool("all", false, "list every registered agent, also those not active lately")
 	fp := c.fs.Bool("fingerprint", false, "print only this machine's full fingerprint, to send to the other admin")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() > 0 {
-		return usagef("a2p2 status takes no arguments. Use [--agent AGENT [--listening] | --fingerprint] [--json]")
+		return usagef("a2p2 status takes no arguments. Use [--all | --agent AGENT [--listening] | --fingerprint] [--json]")
+	}
+	if *all && (*fp || target.label != "") {
+		return flagError("--all cannot be combined with --agent or --fingerprint")
 	}
 	if target.label != "" {
 		if *fp || *c.as != "" || *c.person {
@@ -68,7 +72,7 @@ func statusCmd(c *cmd, args []string) error {
 		return flagError("--listening requires --agent AGENT")
 	}
 	if !*fp {
-		return status(c)
+		return status(c, *all)
 	}
 	cl, err := c.client()
 	if err != nil {
@@ -211,9 +215,20 @@ func agentStatusError(label string, err error) error {
 	return err
 }
 
-func status(c *cmd) error {
+func status(c *cmd, all bool) error {
+	cl, err := c.client()
+	if err != nil {
+		return err
+	}
 	var st localapi.Status
-	return c.call("status", localapi.StatusReq{}, &st, func(out io.Writer) {
+	raw, err := cl.CallRaw(c.ctx, "status", localapi.StatusReq{}, &st)
+	if err != nil {
+		return err
+	}
+	if *c.json && !all {
+		return newJSONEncoder(c.stdout()).Encode(shorten(st, time.Now()))
+	}
+	return c.writeReply(raw, func(out io.Writer) {
 		fmt.Fprintf(out, "machine  %s (%s)  a2p2 %s  pid %d\n", display.EscapeDisplay(st.Name), machineShown(st.Node, st.IDShared), st.Version, st.PID)
 		if _, line := daemonVersionNote(st.Version, version); line != "" {
 			fmt.Fprintln(out, "         "+line)
@@ -269,44 +284,7 @@ func status(c *cmd) error {
 			fmt.Fprintln(out, "    why: "+display.EscapeDisplay(q.Reason))
 			fmt.Fprintln(out, "    fix: "+node.QuarantineFix(q.ID, q.ID == st.Local))
 		}
-		fmt.Fprintln(out, "agents on this machine")
-		if len(st.Agents) == 0 {
-			fmt.Fprintln(out, "  none registered")
-		}
-		now := time.Now()
-		active, inactive := node.ActiveAgents(st.Agents, now, len(st.Agents))
-		agents, _ := node.ActiveAgents(st.Agents, now, maxStatusAgents)
-		for _, a := range agents {
-			seen := a.LastSeen.Local().Format("Jan 02 15:04")
-			when := "seen " + seen + " (no calls)"
-			if !a.LastActive.IsZero() {
-				active := a.LastActive.Local().Format("Jan 02 15:04")
-				if a.LastActive.Truncate(time.Minute).Equal(a.LastSeen.Truncate(time.Minute)) {
-					when = "active " + active
-				} else {
-					when = "seen " + seen + ", active " + active
-				}
-			}
-			if l, ok := st.Listeners[a.ID]; ok {
-				when += ", listener " + l.Text()
-			} else if a.Listening {
-				when += ", listening"
-			}
-			fmt.Fprintf(out, "  %-32s %-8s %s\n", a.ID, a.Harness, when)
-		}
-		if omitted := len(st.Agents) - len(agents); omitted > 0 {
-			switch {
-			case len(agents) == len(active):
-				fmt.Fprintf(out, "  and %d %s (a2p2 status --json lists all)\n", omitted, localapi.NotActiveText)
-			case inactive > 0:
-				fmt.Fprintf(out, "  and %d more (%d %s; a2p2 status --json lists all)\n", omitted, inactive, localapi.NotActiveText)
-			default:
-				fmt.Fprintf(out, "  and %d more (a2p2 status --json lists all)\n", omitted)
-			}
-		}
-		if st.ListenersSince != "" && len(agents) > 0 {
-			fmt.Fprintln(out, "  listeners are known since the daemon started "+clock(st.ListenersSince))
-		}
+		printAgents(out, st, all)
 		if len(st.Peers) > 0 {
 			fmt.Fprintln(out, "other machines")
 			for _, p := range st.Peers {
@@ -341,8 +319,6 @@ func status(c *cmd) error {
 		}
 	})
 }
-
-const maxStatusAgents = 15
 
 func quietSince(lastHeard string) bool {
 	at, err := time.Parse(time.RFC3339, lastHeard)

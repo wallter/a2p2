@@ -1189,7 +1189,7 @@ function renderStream(force) {
   $("older").hidden = !S.more || !S.msgs.length;
   $("no-for-me").hidden = !filtered || list.length > 0;
   $("empty").hidden = filtered || !S.room || list.length > 0 || notes.length > 0 || all().length > 0;
-  $("install-tip").hidden = (S.st.agents || []).some((a) => a.label !== "human");
+  $("install-tip").hidden = S.agentsOmitted > 0 || (S.st.agents || []).some((a) => a.label !== "human");
   findMessages();
   if (atBottom && !selectedMatch && !box.contains(document.activeElement)) sc.scrollTop = sc.scrollHeight;
   trackScroll();
@@ -1245,7 +1245,9 @@ function mentionCandidates(query) {
   for (const a of S.st.agents || []) {
     if (a.label) add(a.label + "@" + S.st.node, a, false);
   }
-  const active = [...people.values()].filter(c => isActive({ label: c.label, listening: c.listening, last_active: c.activeTime }));
+  // An agent of this computer the short list leaves out is offered once its whole name is typed.
+  const named = c => c.node === S.st.node && !localByLabel.has(c.label) && c.label.toLowerCase() === query;
+  const active = [...people.values()].filter(c => named(c) || isActive({ label: c.label, listening: c.listening, last_active: c.activeTime }));
   const candidates = [...active, { label: "everyone", hint: "Addressed readers", roomTime: 0, activeTime: 0, listening: false }];
   for (const c of candidates) c.score = mentionScore(c.label, query);
   return candidates.filter(c => c.score).sort((a, b) =>
@@ -1726,6 +1728,7 @@ async function refresh(force) {
     if (requested !== S.gen) { again = true; return; }
     S.activity = d.room_activity;
     S.idleAfter = d.idle_after_s * 1000;
+    S.agentsOmitted = d.agents_omitted || 0;
     S.humanMentions = d.human_mentions;
     S.counts = d.unread_counts || {};
     for (const [id, after] of pendingDecisions) {
