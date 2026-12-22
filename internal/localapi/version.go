@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
 )
 
@@ -99,6 +100,22 @@ func RequireFeatures(have []string, need ...string) error {
 		return nil
 	}
 	return restartError(strings.Join(missing, ", "))
+}
+
+// Short says whether the entry is in a form an older daemon refuses as not
+// shown. A notice without a version has always had none.
+func (e SeenEntry) Short() bool {
+	short := func(id string) bool { return len(id) < core.IDHexLen && core.IsLowerHex(strings.ToLower(id)) }
+	return e.Version == "" || short(e.Key) || short(e.Version)
+}
+
+// Needs names what a send asks of the daemon that an older one would misread:
+// it would take All for an agent's label.
+func (r SendReq) Needs() []string {
+	if r.Thread && len(r.To) == 1 && r.To[0] == node.All {
+		return []string{FeatureReplyAll}
+	}
+	return nil
 }
 
 func restartError(lacks string) error {

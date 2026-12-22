@@ -264,30 +264,6 @@ func actorFlag(me string) string {
 	return "--person"
 }
 
-// peekHint is the command that confirms what a peek showed: short ids, each
-// with a short version only when the text is not the message's first.
-func peekHint(es []localapi.Entry, me string) string {
-	var args []string
-	for _, e := range es {
-		if strings.HasPrefix(e.Key, "q_") {
-			continue
-		}
-		short := node.ShortKey
-		if e.IDsFull {
-			short = func(id string) string { return id }
-		}
-		arg := short(e.Key)
-		if e.Version != "" && e.Version != e.Key {
-			arg += "@" + short(e.Version)
-		}
-		args = append(args, arg)
-	}
-	if len(args) == 0 {
-		return ""
-	}
-	return "peeked, nothing marked seen. After you have shown them, confirm with: a2p2 seen " + actorFlag(me) + " " + strings.Join(args, " ")
-}
-
 var errWaitRanOut = errors.New("the wait ran out")
 
 func exitCode(err error) int {

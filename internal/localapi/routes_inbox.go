@@ -173,7 +173,7 @@ func inboxRoutes(mux *route, s *node.Surface) {
 			return SeenResp{}, err
 		}
 		for _, x := range res {
-			out.Results = append(out.Results, SeenResult{Key: x.Key, OK: x.Confirmed, Reason: x.Reason})
+			out.Results = append(out.Results, SeenResult{Key: x.Key, OK: x.Confirmed, Reason: x.Reason, Full: x.Full})
 		}
 		return out, nil
 	})

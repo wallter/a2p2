@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,11 +16,21 @@ func TestSeenRefusesAnAmbiguousShortIDOrVersionAndNamesTheFullOnes(t *testing.T)
 	e := newSurf(t)
 	ctx := context.Background()
 	alice, bob := e.agent("alice"), e.agent("bob")
+	// What stands beside an ambiguous one, in this room or another, is
+	// confirmed and reported.
+	if _, err := e.s.CreateRoom(ctx, "team"); err != nil {
+		t.Fatal(err)
+	}
 	refused := func(r store.Read, a, b string) {
 		t.Helper()
-		_, err := e.s.Seen(ctx, bob, []store.Read{r})
-		if !isUser(err) || !strings.Contains(err.Error(), a) || !strings.Contains(err.Error(), b) {
-			t.Fatalf("seen %+v: %v, want a refusal naming %s and %s", r, err, a, b)
+		one := e.send(SendInput{Agent: alice, Room: "team", Text: "fine", To: []string{bob}})
+		if _, err := e.s.Inbox(ctx, bob, "team", InboxOpts{}); err != nil {
+			t.Fatal(err)
+		}
+		res, err := e.s.Seen(ctx, bob, []store.Read{{Key: one.ID, Version: one.ID}, r})
+		if err != nil || !res[0].Confirmed || res[1].Confirmed || res[1].Reason != SeenAmbiguous ||
+			!slices.Contains(res[1].Full, a) || !slices.Contains(res[1].Full, b) {
+			t.Fatalf("seen %+v: %+v %v, want a refusal naming %s and %s", r, res, err, a, b)
 		}
 	}
 	// pair sends until two ids share their first two characters.
@@ -40,8 +51,8 @@ func TestSeenRefusesAnAmbiguousShortIDOrVersionAndNamesTheFullOnes(t *testing.T)
 		return e.send(SendInput{Agent: alice, Replaces: m.ID, Text: "edited"}).ID
 	})
 	es := e.inbox(bob)
-	if len(es) != 1 || es[0].Version != b {
-		t.Fatalf("%+v, want the edit %s", es, b)
+	if len(es) != 1 || es[0].Version != b || !es[0].IDsFull {
+		t.Fatalf("%+v, want the edit %s, and full ids for the command that confirms it", es, b)
 	}
 	refused(store.Read{Key: m.ID, Version: b[:2]}, a, b)
 	res, err := e.s.Seen(ctx, bob, []store.Read{{Key: m.ID, Version: b}})

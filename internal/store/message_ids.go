@@ -34,6 +34,8 @@ func (rd *Reader) MessageIDs(ctx context.Context, prefix string, limit int) (map
 	return matches, false, rows.Err()
 }
 
+// ConflictingMessageIDs says which ids share their prefix with another record,
+// of any kind: seen takes the ids of edits and withdrawals too.
 func (s *Store) ConflictingMessageIDs(ctx context.Context, prefixes map[string]string) (map[string]bool, error) {
 	if len(prefixes) == 0 {
 		return nil, nil
@@ -41,7 +43,7 @@ func (s *Store) ConflictingMessageIDs(ctx context.Context, prefixes map[string]s
 	const batch = 256
 	shared := make(map[string]bool)
 	err := s.View(ctx, func(rd *Reader) error {
-		args := make([]any, 0, min(len(prefixes), batch)*3+1)
+		args := make([]any, 0, min(len(prefixes), batch)*3)
 		remaining := len(prefixes)
 		for id, p := range prefixes {
 			args = append(args, id, p, p+"g")
@@ -50,7 +52,7 @@ func (s *Store) ConflictingMessageIDs(ctx context.Context, prefixes map[string]s
 				continue
 			}
 			q := conflictingIDsSQL(len(args) / 3)
-			rows, err := rd.tx.QueryContext(ctx, q, append(args, string(core.KindMessage))...)
+			rows, err := rd.tx.QueryContext(ctx, q, args...)
 			if err != nil {
 				return err
 			}
@@ -78,6 +80,6 @@ func (s *Store) ConflictingMessageIDs(ctx context.Context, prefixes map[string]s
 func conflictingIDsSQL(n int) string {
 	return "WITH candidates(id, lo, hi) AS (VALUES (?,?,?)" + strings.Repeat(",(?,?,?)", n-1) + `)
 		SELECT c.id FROM candidates c WHERE EXISTS (
-			SELECT 1 ` + messageRooms + `
+			SELECT 1 ` + heldRecords + `
 			AND r.id >= c.lo AND r.id < c.hi AND r.id <> c.id)`
 }

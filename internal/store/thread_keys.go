@@ -1,5 +1,7 @@
 package store
 
+import "github.com/wallter/a2p2/internal/core"
+
 const threadKeys = `SELECT id, author, agent, created, epoch, seq FROM records ` + whereByThread + `
  UNION ALL SELECT id, author, agent, created, epoch, seq FROM records ` + whereThreadRoot
 const threadReadOrder = ` ORDER BY created, author, seq, id`
@@ -88,4 +90,29 @@ func (rd *Reader) ThreadWriters(room, root string, visit func(author, agent stri
 		visit(author, agent)
 	}
 	return rows.Err()
+}
+
+// ThreadAddresseeWindow bounds how many of a thread's newest messages
+// ThreadAddressees reads.
+const ThreadAddresseeWindow = 1000
+
+const threadAddressees = `SELECT r.hdr, octet_length(r.sig), NULL, r.reason, r.effect FROM (` + threadKeys + `) k
+ CROSS JOIN records r WHERE r.room = ? AND r.id = k.id
+ ORDER BY k.created DESC, k.author DESC, k.seq DESC, k.id DESC LIMIT ?`
+
+// ThreadAddressees visits whom the thread's newest messages name, the newest
+// message first. It reads no texts.
+func (rd *Reader) ThreadAddressees(room, root string, visit func(core.Addressee)) error {
+	rows, err := rd.tx.Query(threadAddressees, room, root, room, root, root, room, ThreadAddresseeWindow)
+	if err != nil {
+		return err
+	}
+	return rd.readRows(rows, false, func(r ReadRecord, _ bool) {
+		if r.Reason == ReasonNotAdmitted {
+			return
+		}
+		for _, a := range r.Fields.To {
+			visit(a)
+		}
+	})
 }

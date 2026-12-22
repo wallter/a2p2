@@ -116,7 +116,7 @@ func (s *Surface) markShortShared(ctx context.Context, es []Entry) error {
 	prefixes := make(map[string]string)
 	for i := range es {
 		e := &es[i]
-		for _, id := range [...]string{e.ID, e.Parent, e.Thread} {
+		for _, id := range [...]string{e.ID, e.Parent, e.Thread, e.Key, e.Version} {
 			if id == "" || prefixes[id] != "" {
 				continue
 			}
@@ -131,7 +131,7 @@ func (s *Surface) markShortShared(ctx context.Context, es []Entry) error {
 	}
 	for i := range es {
 		e := &es[i]
-		if shared[e.ID] || shared[e.Parent] || shared[e.Thread] {
+		if shared[e.ID] || shared[e.Parent] || shared[e.Thread] || shared[e.Key] || shared[e.Version] {
 			e.IDsFull = true
 		}
 	}

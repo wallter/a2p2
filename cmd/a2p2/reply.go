@@ -77,15 +77,19 @@ func replyCmd(c *cmd, args []string) error {
 		return usagef("a2p2 reply [flags] ID TEXT (or text on stdin): the reply needs text")
 	}
 
-	me, err := c.who("reply", true)
+	registration, err := c.registerActor("reply", true)
 	if err != nil {
 		return err
 	}
+	me := registration.ID
 	cl, err := c.client()
 	if err != nil {
 		return err
 	}
 	req := localapi.SendReq{Agent: me, Text: text, To: to, ReplyTo: id, Thread: true, Files: files, ClientRef: clientRef, AllowSecret: *allowSecret}
+	if err := localapi.RequireFeatures(registration.Features, req.Needs()...); err != nil {
+		return err
+	}
 	if len(files) > 0 {
 		var w localapi.SendFilesResp
 		if err := cl.Call(c.ctx, "send", req, &w); err != nil {

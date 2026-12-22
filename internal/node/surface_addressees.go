@@ -65,7 +65,7 @@ func (s *Surface) participants(ctx context.Context, room, sender, parent string,
 		if err != nil || !all {
 			return err
 		}
-		return threadAddressees(rd, room, root, func(a core.Addressee) { add(a.Node, a.Agent, false) })
+		return rd.ThreadAddressees(room, root, func(a core.Addressee) { add(a.Node, a.Agent, false) })
 	})
 	if err != nil {
 		return nil, 0, err

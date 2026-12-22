@@ -20,16 +20,12 @@ func isShort(id string) bool {
 	return len(id) >= shortLen && len(id) < fullIDLen && core.IsLowerHex(id)
 }
 
-func ambiguous(what, short string, full []string) error {
-	slices.Sort(full)
-	return userErr("%s %s names more than one here, and nothing was confirmed for it: give the full one: %s", what, short, strings.Join(full, ", "))
-}
-
 // fullKeys completes short keys. A key is the id of a message, or of the
 // record that changed it. One that names no record stays as it is, and is
-// refused as not shown.
-func (s *Surface) fullKeys(ctx context.Context, reads []store.Read) ([]store.Read, error) {
-	out := slices.Clone(reads)
+// refused as not shown; one that several share is refused with their ids, by
+// its index in reads.
+func (s *Surface) fullKeys(ctx context.Context, reads []store.Read) ([]store.Read, map[int][]string, error) {
+	out, shared := slices.Clone(reads), map[int][]string{}
 	err := s.m.st.View(ctx, func(rd *store.Reader) error {
 		for i := range out {
 			r := &out[i]
@@ -53,20 +49,21 @@ func (s *Surface) fullKeys(ctx context.Context, reads []store.Read) ([]store.Rea
 			case 1:
 				r.Key = mark + ids[0]
 			default:
-				return ambiguous("message id", id, ids)
+				shared[i] = slices.Sorted(maps.Keys(found))
 			}
 		}
 		return nil
 	})
-	return out, err
+	return out, shared, err
 }
 
 // fullVersions completes the versions: none is the message as first sent (an
 // entry without a text has none), and a short one is the version last shown,
 // if it is the only one of the message that starts so. What names another
-// version than the one shown stays as it is, and is refused.
-func (v *roomView) fullVersions(g *agentState, reads []store.Read) ([]store.Read, error) {
-	out := slices.Clone(reads)
+// version than the one shown stays as it is, and is refused. shared
+// holds those that several versions share, by index in reads.
+func (v *roomView) fullVersions(g *agentState, reads []store.Read) (out []store.Read, shared map[int][]string, err error) {
+	out, shared = slices.Clone(reads), map[int][]string{}
 	for i := range out {
 		r := &out[i]
 		listed, ok := g.receipts[r.Key]
@@ -84,7 +81,7 @@ func (v *roomView) fullVersions(g *agentState, reads []store.Read) ([]store.Read
 		}
 		edits, err := v.counted(id, core.KindReplace)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		same := []string{listed}
 		if id != listed && strings.HasPrefix(id, short) {
@@ -96,9 +93,11 @@ func (v *roomView) fullVersions(g *agentState, reads []store.Read) ([]store.Read
 			}
 		}
 		if len(same) > 1 {
-			return nil, ambiguous("version", short, same)
+			slices.Sort(same)
+			shared[i] = same
+			continue
 		}
 		r.Version = listed
 	}
-	return out, nil
+	return out, shared, nil
 }

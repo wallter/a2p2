@@ -571,7 +571,7 @@ func (s *Surface) SeenNext(ctx context.Context, agent string, reads []store.Read
 }
 
 func (s *Surface) seen(ctx context.Context, label string, reads []store.Read) ([]SeenResult, error) {
-	reads, err := s.fullKeys(ctx, reads)
+	reads, shared, err := s.fullKeys(ctx, reads)
 	if err != nil {
 		return nil, err
 	}
@@ -591,6 +591,10 @@ func (s *Surface) seen(ctx context.Context, label string, reads []store.Read) ([
 	var order []string
 	for i, rd := range reads {
 		out[i] = SeenResult{Key: rd.Key, Version: rd.Version, Reason: SeenNotShown}
+		if full := shared[i]; full != nil {
+			out[i].Reason, out[i].Full = SeenAmbiguous, full
+			continue
+		}
 		if strings.HasPrefix(rd.Key, "q_") {
 			if out[i], err = s.seenRequest(ctx, label, rd.Key); err != nil {
 				return nil, err

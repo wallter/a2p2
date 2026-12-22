@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/display"
@@ -23,10 +24,16 @@ func seenCmd(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
-	me, err := c.who("seen", true)
+	registration, err := c.registerActor("seen", true)
 	if err != nil {
 		return err
 	}
+	if slices.ContainsFunc(entries, localapi.SeenEntry.Short) {
+		if err := localapi.RequireFeatures(registration.Features, localapi.FeatureSeenShort); err != nil {
+			return err
+		}
+	}
+	me := registration.ID
 	var r localapi.SeenResp
 	err = c.call("seen", localapi.SeenReq{Agent: me, Entries: entries}, &r, func(out io.Writer) {
 		fmt.Fprint(out, seenText(r, entries))
@@ -73,16 +80,43 @@ func seenText(r localapi.SeenResp, asked []localapi.SeenEntry) string {
 		}
 		line := "confirmed " + display.EscapeDisplay(key)
 		if !x.OK {
-			line = "not confirmed " + display.EscapeDisplay(key) + ": " + seenReason(x.Reason)
+			line = "not confirmed " + display.EscapeDisplay(key) + ": " + seenReason(x)
 		}
 		out = append(out, line+"\n"...)
 	}
 	return string(out)
 }
 
-func seenReason(reason string) string {
-	if reason == node.SeenVersionChanged {
+func seenReason(x localapi.SeenResult) string {
+	switch x.Reason {
+	case node.SeenVersionChanged:
 		return "the message changed after it was shown; read it again with a2p2 inbox --peek"
+	case node.SeenAmbiguous:
+		return "several start like this; give the full one: " + escapeAll(x.Full, ", ")
 	}
 	return "a2p2 inbox has not shown that version to you; read it with a2p2 inbox --peek first"
+}
+
+// peekHint is the command that confirms what a peek showed: short ids, each
+// with a short version only when the text is not the message's first.
+func peekHint(es []localapi.Entry, me string) string {
+	var args []string
+	for _, e := range es {
+		if strings.HasPrefix(e.Key, "q_") {
+			continue
+		}
+		short := node.ShortKey
+		if e.IDsFull {
+			short = func(id string) string { return id }
+		}
+		arg := short(e.Key)
+		if e.Version != "" && e.Version != e.Key {
+			arg += "@" + short(e.Version)
+		}
+		args = append(args, arg)
+	}
+	if len(args) == 0 {
+		return ""
+	}
+	return "peeked, nothing marked seen. After you have shown them, confirm with: a2p2 seen " + actorFlag(me) + " " + strings.Join(args, " ")
 }

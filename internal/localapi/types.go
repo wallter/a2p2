@@ -334,6 +334,8 @@ type (
 		Key    string `json:"key"`
 		OK     bool   `json:"ok"`
 		Reason string `json:"reason,omitempty"`
+		// Full goes with the reason ambiguous: the ids or versions that start so.
+		Full []string `json:"full,omitempty"`
 	}
 	SeenResp struct {
 		Results   []SeenResult `json:"results"`

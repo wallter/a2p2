@@ -79,7 +79,8 @@ confirms afterwards loses no mail, and an edit made in between stays unread.
 IDs and versions may be cut to 12 or more characters (D202, `seen_short.go`).
 The daemon completes an ID among all records held, and a version against the
 receipt; if another version of the message starts the same, or another
-record does, it refuses the call and names the full ones. An ID alone
+record does, it refuses that entry and names the full ones. The command
+printed holds full ones then (`ids_full`). An ID alone
 is the message as first sent, never an edit of it, so the command carries
 a version only for an edited message.
 
@@ -697,7 +698,7 @@ parent's author always kept, then the newest posters). The list is written
 as `to`, so the record is an ordinary addressed reply and the reading rule
 is unchanged. `to` with the single word `all` (`a2p2 reply --all`, D202) adds
 those the thread's messages name who have not posted, newest naming first,
-within the same 32; an agent with that label is named with its machine.
+within the same 32 and from its newest 1,000 messages; an agent with that label is named with its machine.
 `a2p2 send --reply-to` without `--to` still reaches only the parent's author.
 
 **Small signs (D202).** An unread message that names the reader alone says

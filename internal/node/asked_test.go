@@ -2,9 +2,11 @@ package node
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"testing"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
 )
 
@@ -130,5 +132,22 @@ func TestMailFromAnExcludedAuthorIsLeftOutAndStaysUnread(t *testing.T) {
 	b := reportedKey("bob", "", inboxFilter{notFirst: []string{"x@"}})
 	if a == b {
 		t.Fatalf("two different waits share the key %s", a)
+	}
+}
+
+func TestAReplyToAllKeepsTheNewestNamedWhenTheLimitCutsThem(t *testing.T) {
+	t.Parallel()
+	e := newSurf(t)
+	lead, me := e.agent("lead"), e.agent("me")
+	early, later := e.agent("early"), e.agent("later")
+	kick := e.send(SendInput{Agent: lead, Text: "kickoff", To: []string{early}})
+	for i := range core.MaxTo - 2 {
+		e.send(SendInput{Agent: e.agent(fmt.Sprintf("w%02d", i)), Text: "finding", ReplyTo: kick.ID})
+	}
+	last := e.send(SendInput{Agent: lead, Text: "and you", ReplyTo: kick.ID, To: []string{later}})
+	r := e.send(SendInput{Agent: me, Text: "all", ReplyTo: last.ID, Thread: true, To: []string{All}})
+	got := e.s.AgentIDs(context.Background(), r.To)
+	if len(got) != core.MaxTo || r.ToOmitted != 1 || !slices.Contains(got, later) || slices.Contains(got, early) {
+		t.Fatalf("%d addressed, %d left out: %v", len(got), r.ToOmitted, got)
 	}
 }

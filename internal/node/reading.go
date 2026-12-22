@@ -162,6 +162,7 @@ type EarlierRoom struct {
 const (
 	SeenNotShown       = "not_shown"
 	SeenVersionChanged = "version_changed"
+	SeenAmbiguous      = "ambiguous" // a short key or version that several share
 )
 
 type SeenResult struct {
@@ -169,6 +170,7 @@ type SeenResult struct {
 	Version   string
 	Confirmed bool
 	Reason    string
+	Full      []string // with SeenAmbiguous: those that start so
 }
 
 func mayHandle(e Entry, self, agent string) bool {

@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/wallter/a2p2/internal/core"
-	"github.com/wallter/a2p2/internal/store"
 )
 
 // NewMail is the unread mail that no inbox read has shown an agent yet: how
@@ -50,7 +49,7 @@ func (s *Surface) NewMail(ctx context.Context, agent, except string) NewMail {
 					return nil
 				}
 				out.Count++
-				if newest == nil || i.h.f.Created.After(newest.f.Created) {
+				if newest == nil || newest.position().before(i.h.position()) {
 					newest = i.h
 				}
 				return nil
@@ -65,21 +64,4 @@ func (s *Surface) NewMail(ctx context.Context, agent, except string) NewMail {
 		out.From = s.AgentIDs(ctx, []core.Addressee{{Node: newest.author, Agent: newest.f.Agent}})[0]
 	}
 	return out
-}
-
-// threadAddressees visits whom the messages of a thread name, the newest
-// message first.
-func threadAddressees(rd *store.Reader, room, root string, visit func(core.Addressee)) error {
-	var to [][]core.Addressee
-	err := rd.ReadThread(room, root, func(r store.ReadRecord, _ bool) {
-		if len(r.Fields.To) > 0 && r.Reason != store.ReasonNotAdmitted {
-			to = append(to, r.Fields.To)
-		}
-	})
-	for i := len(to) - 1; i >= 0; i-- {
-		for _, a := range to[i] {
-			visit(a)
-		}
-	}
-	return err
 }

@@ -262,7 +262,17 @@ func (sh *shim) reply(ctx context.Context, in replyIn) (string, error) {
 	if strings.TrimSpace(in.Text) == "" {
 		return "", inputError("text must not be empty")
 	}
-	m, err := post[localapi.SendResp](ctx, sh, localapi.SendReq{Text: in.Text, ReplyTo: in.ID, To: in.To, Thread: true})
+	req := localapi.SendReq{Text: in.Text, ReplyTo: in.ID, To: in.To, Thread: true}
+	if need := req.Needs(); need != nil {
+		var daemon localapi.RegisterResp // asked now, since another daemon may have come
+		if err := sh.c.Call(ctx, "register", localapi.RegisterReq{Harness: sh.harness, Label: sh.label, Cwd: sh.cwd}, &daemon); err != nil {
+			return "", err
+		}
+		if err := localapi.RequireFeatures(daemon.Features, need...); err != nil {
+			return "", err
+		}
+	}
+	m, err := post[localapi.SendResp](ctx, sh, req)
 	if err != nil {
 		return "", err
 	}

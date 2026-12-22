@@ -20,6 +20,12 @@ const FeatureInboxNotFirst = "inbox_not_first"
 
 const FeatureInboxNotFrom = "inbox_not_from"
 
+// FeatureReplyAll: a thread reply takes to: ["all"].
+const FeatureReplyAll = "reply_all"
+
+// FeatureSeenShort: seen takes short keys and versions, and a key alone.
+const FeatureSeenShort = "seen_short"
+
 const FeatureInboxRooms = "inbox_rooms"
 
 const FeatureDefaultLevel = "default_level"
