@@ -370,7 +370,7 @@ messages without live text do not signal. The watcher checks the inbox
 again before preparing a mark. A combined confirmation and read that returns more
 mail leaves the pause in place, even if that page has different filters.
 No recheck extends the deadline. Missing or truncated prior sets
-and streams still fetching keep the pause. Older daemons use a CLI pause.
+and streams still fetching keep the pause.
 
 The daemon reports overlap when visible matches outnumber fresh ones.
 If the next handoff through commit reports overlap, double the window

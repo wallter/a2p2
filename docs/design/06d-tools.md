@@ -189,9 +189,8 @@ If the daemon reports `not_registered`, the shim registers again and
 retries identity once. Other errors reach the caller.
 
 On each `whoami`, compare the running MCP version with the daemon
-version in that identity response, or in the fallback status (D140).
+version in that identity response (D140).
 Only include `different_versions` when both are known and differ.
-A daemon that serves identity without a version costs no extra probe.
 
 **Open waits (D124).** After counting mail, the daemon takes one snapshot
 of the label’s open waits under the activity board lock. Each marked wait
@@ -243,9 +242,7 @@ another machine chose the label.
 **Local API replies.** When the JSON encoder writes a complete line,
 the daemon sets `Content-Length` from its byte count, including the
 newline. The client reads into one allocation of that size. A short
-body fails before decoding. Older daemons can send a chunked response,
-so the client reads up to one byte beyond the 64 MiB limit to detect
-overflow. A partial response never counts as a successful read. The MCP
+body fails before decoding. For a response without a length, the client reads up to one byte beyond the 64 MiB limit to detect overflow. A partial response never counts as a successful read. The MCP
 shim skips re-registration and retry when the reply exceeds the limit.
 
 **CLI replies.** Text formatters share a writer that remembers the first
@@ -364,9 +361,7 @@ reserved for the regular thread instructions. The full MCP server gives a
 runnable `inbox {"thread":"ID"}` request and the CLI equivalent. The
 message named comes first in that view and is given whole, however large
 (D186). Opening it without `seen` leaves the cut
-page unread. Both hints fit the space older daemons reserve. The daemon
-keeps the same allowance so older MCP servers can still render their
-longer hint within budget.
+page unread. Both hints fit the space the daemon reserves for its own longer hint.
 
 `ask_human` addresses this machine's person by
 its full key and names it in `answer_from` by the full key; the answer
