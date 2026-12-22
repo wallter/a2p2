@@ -265,8 +265,9 @@ func configFile(o Options, rel []string) (string, error) {
 		if rel[0] == ".claude" {
 			in = rel[1:]
 		}
-		if dir := os.Getenv(claudeConfigDir); dir != "" && o.HomeDir == "" {
-			return filepath.Join(append([]string{dir}, in...)...), nil
+		if os.Getenv(claudeConfigDir) != "" && o.HomeDir == "" {
+			dir, err := envOr(o, claudeConfigDir)
+			return filepath.Join(append([]string{dir}, in...)...), err
 		}
 	}
 	home, err := o.home()

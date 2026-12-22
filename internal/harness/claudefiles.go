@@ -17,11 +17,14 @@ const claudeConfigDir = "CLAUDE_CONFIG_DIR"
 // recordKey is the name an install record is kept under: each configuration
 // folder of Claude Code is an install of its own.
 func recordKey(name string, o Options) string {
-	dir := os.Getenv(claudeConfigDir)
-	if name != "claude" || o.HomeDir != "" || dir == "" {
+	if name != "claude" || o.HomeDir != "" || os.Getenv(claudeConfigDir) == "" {
 		return name
 	}
-	sum := sha512.Sum384([]byte(filepath.Clean(dir)))
+	dir, err := envOr(o, claudeConfigDir)
+	if err != nil {
+		dir = os.Getenv(claudeConfigDir) // configFile reports it
+	}
+	sum := sha512.Sum384([]byte(dir))
 	return name + "-" + hex.EncodeToString(sum[:4])
 }
 
@@ -74,14 +77,26 @@ func hooksDisabled(files []*hookFile) string {
 	return ""
 }
 
-// ourCommand returns the last a2p2 command among a file's hooks of an event.
-func (h *hookFile) ourCommand(event string, fits func(json.RawMessage) bool) string {
-	found := ""
+// claudeHook is one hook of a settings file's entry.
+type claudeHook struct {
+	Type, Command string
+	Timeout       int
+	AsyncRewake   bool
+}
+
+func claudeHooks(entry json.RawMessage) []claudeHook {
+	var e struct{ Hooks []claudeHook }
+	_ = json.Unmarshal(entry, &e)
+	return e.Hooks
+}
+
+// ourCommands returns the commands of a file's a2p2 hooks of an event that fit.
+func (h *hookFile) ourCommands(event string, fits func(claudeHook) bool) (found []string) {
 	entries, _ := h.array(event)
 	for _, e := range entries {
-		for _, cmd := range commands(e) {
-			if isOurs("claude", cmd) && (fits == nil || fits(e)) {
-				found = cmd
+		for _, hook := range claudeHooks(e) {
+			if isOurs("claude", hook.Command) && fits(hook) {
+				found = append(found, hook.Command)
 			}
 		}
 	}

@@ -65,6 +65,26 @@ func loadRecord(name string, o Options) (*record, error) {
 	return &r, nil
 }
 
+// check refuses an uninstall where the harness uses another file than the one
+// the record names, so that nothing is removed or put back in the wrong one.
+func (r *record) check(file string, o Options) error {
+	real := func(p string) string {
+		if dir, err := filepath.EvalSymlinks(filepath.Dir(p)); err == nil {
+			p = filepath.Join(dir, filepath.Base(p))
+		}
+		if p, err := resolve(p); err == nil {
+			return p
+		}
+		return p
+	}
+	if filepath.IsAbs(r.File) && real(r.File) == real(file) {
+		return nil
+	}
+	p, _ := recordPath(r.Harness, o, false)
+	return fmt.Errorf("a2p2 installed into %s, but %s uses %s here; nothing was changed. Run uninstall with the settings folder "+
+		"that install had, or, if that is gone, move %s aside", r.File, r.Harness, file, p)
+}
+
 func saveRecord(r *record, o Options) error {
 	p, err := recordPath(r.Harness, o, true)
 	if err != nil {

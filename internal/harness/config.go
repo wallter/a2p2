@@ -32,7 +32,7 @@ var adapters = map[string]fileAdapter{
 func envOr(o Options, env string, def ...string) (string, error) {
 	if o.HomeDir == "" {
 		if v := os.Getenv(env); v != "" {
-			return v, nil
+			return filepath.Abs(v)
 		}
 	}
 	home, err := o.home()
@@ -119,6 +119,9 @@ func (a fileAdapter) uninstall(name string, o Options) (string, error) {
 		return "", err
 	}
 	if path, err = resolve(path); err != nil {
+		return "", err
+	}
+	if err := rec.check(path, o); err != nil {
 		return "", err
 	}
 	cur, existed, err := readMaybe(path)

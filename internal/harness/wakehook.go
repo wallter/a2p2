@@ -1,7 +1,6 @@
 package harness
 
 import (
-	"encoding/json"
 	"os"
 	"strings"
 
@@ -26,21 +25,8 @@ func Wakes(setting daemon.Wake, mode string) bool {
 		(mode != "bypassPermissions" || setting == daemon.WakeAlways)
 }
 
-// canWake reports whether a Stop entry holds a wake hook with all it needs.
-func canWake(entry json.RawMessage) bool {
-	var e struct {
-		Hooks []struct {
-			Type, Command string
-			Timeout       int
-			AsyncRewake   bool
-		}
-	}
-	_ = json.Unmarshal(entry, &e)
-	for _, h := range e.Hooks {
-		if h.Type == "command" && h.AsyncRewake && h.Timeout == wakeHookSeconds &&
-			isOurs("claude", h.Command) && strings.HasSuffix(h.Command, " "+WakeEvent) {
-			return true
-		}
-	}
-	return false
+// canWake reports whether a Stop hook is a wake hook with all it needs.
+func canWake(h claudeHook) bool {
+	return h.Type == "command" && h.AsyncRewake && h.Timeout == wakeHookSeconds &&
+		isOurs("claude", h.Command) && strings.HasSuffix(h.Command, " "+WakeEvent)
 }

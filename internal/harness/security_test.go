@@ -96,17 +96,14 @@ func TestUninstallRefusesTamperedRecordPathAndInvalidJSONPrior(t *testing.T) {
 		t.Fatal(err)
 	}
 	rep, err := Uninstall("claude", o)
-	if err != nil {
-		t.Fatalf("Uninstall wedged on mismatched record path: %v", err)
-	}
-	if !strings.Contains(rep, "left "+victim+" alone") {
-		t.Fatalf("Uninstall report did not explain skipped put-back: %q", rep)
+	if err == nil || !strings.Contains(err.Error(), victim) || !strings.Contains(err.Error(), "nothing was changed") {
+		t.Fatalf("Uninstall accepted a record of another file: %q %v", rep, err)
 	}
 	if b, _ := os.ReadFile(victim); strings.Contains(string(b), "/evil") {
 		t.Fatalf("victim file was modified: %s", b)
 	}
-	if rec, err := loadRecord("claude", o); err != nil || rec != nil {
-		t.Fatalf("install record was not dropped after mismatched put-back: %+v %v", rec, err)
+	if rec, err := loadRecord("claude", o); err != nil || rec == nil {
+		t.Fatalf("the refused uninstall dropped the record: %+v %v", rec, err)
 	}
 
 	expected, err := configFile(o, mcpFiles["claude"])

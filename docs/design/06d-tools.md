@@ -28,7 +28,9 @@ written. Copy and handled reports stay in `a2p2 trace` and the page.
 the configured command. It checks the executable and first argument, and
 reports explicit disable flags in the supported JSON and TOML entries.
 A broken or disabled registration still counts as present when deciding
-whether to keep an uninstall record. A harness whose command is not on `PATH`
+whether to keep an uninstall record. A relative settings folder in the
+environment is made absolute first. Uninstall changes nothing, and keeps the
+record, if the record names another file than the harness uses now. A harness whose command is not on `PATH`
 is `not_checked`, not `ok`. Each installed harness has a line on whether mail
 wakes its idle agent (`wakecheck.go`): `ok`, `no` with the reason and the next
 step, or failed when the wake hook runs a missing or another program. For

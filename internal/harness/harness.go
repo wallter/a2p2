@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -243,7 +244,7 @@ func (h *hookFile) set(name, event string, want bool, o Options) (bool, error) {
 		switch {
 		case ours == 0:
 			keep = append(keep, e)
-		case want && !current && ours == 1 && other == 0 && cs[0] == cmd && (event != "Stop" || canWake(e)):
+		case want && !current && ours == 1 && other == 0 && cs[0] == cmd && (event != "Stop" || slices.ContainsFunc(claudeHooks(e), canWake)):
 			current = true
 			keep = append(keep, e)
 		case other == 0:
@@ -508,6 +509,13 @@ func Uninstall(name string, o Options) (string, error) {
 	if _, err := resolve(h.path); err != nil {
 		return "", err
 	}
+	expected, err := configFile(o, mcpFiles[name])
+	if err != nil {
+		return "", err
+	}
+	if err := rec.check(expected, o); err != nil {
+		return "", err
+	}
 
 	p := prefix(o)
 	var changed []string
@@ -561,18 +569,10 @@ func Uninstall(name string, o Options) (string, error) {
 		}
 	}
 	if rec.Had {
-		expected, err := configFile(o, mcpFiles[name])
-		if err != nil {
-			return strings.Join(append(rep, mcp...), "\n"), err
-		}
-		if filepath.Clean(rec.File) != filepath.Clean(expected) {
-			mcp = append(mcp, "left "+rec.File+" alone (expected "+expected+"); put back the prior entry yourself if needed")
-		} else {
-			mcp = append(mcp, p+"put back the entry named a2p2 that install replaced, in "+rec.File)
-			if !o.DryRun {
-				if err := putBackCLIEntry(name, rec); err != nil {
-					return strings.Join(append(rep, mcp...), "\n"), err
-				}
+		mcp = append(mcp, p+"put back the entry named a2p2 that install replaced, in "+rec.File)
+		if !o.DryRun {
+			if err := putBackCLIEntry(name, rec); err != nil {
+				return strings.Join(append(rep, mcp...), "\n"), err
 			}
 		}
 	}

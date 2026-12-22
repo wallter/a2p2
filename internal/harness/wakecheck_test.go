@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,6 +56,17 @@ func TestDoctorSaysWhetherAnIdleClaudeSessionCanBeWoken(t *testing.T) {
 		}, true, "", "yes", "", true},
 		{"missing program", "", func() { writeHooks(t, user, strings.ReplaceAll(good, o.Binary, "/gone/a2p2")) }, false, "", "/gone/a2p2, which is not there", "a2p2 install claude", false},
 		{"another program", "", func() { writeHooks(t, user, strings.ReplaceAll(good, o.Binary, other)) }, false, "", "runs another a2p2: " + other, "a2p2 install claude", true},
+		{"the hook that wakes is broken, a plain one beside it is not", "", func() {
+			var doc map[string]any
+			_ = json.Unmarshal([]byte(good), &doc)
+			stop := doc["hooks"].(map[string]any)["Stop"].([]any)[0].(map[string]any)
+			hook := stop["hooks"].([]any)[0].(map[string]any)
+			plain := map[string]any{"type": "command", "command": hook["command"], "timeout": 5}
+			hook["command"] = strings.ReplaceAll(hook["command"].(string), o.Binary, "/gone/a2p2")
+			stop["hooks"] = []any{hook, plain}
+			b, _ := json.Marshal(doc)
+			writeHooks(t, user, string(b))
+		}, false, "", "/gone/a2p2, which is not there", "a2p2 install claude", false},
 		{"no hook", "", func() { writeHooks(t, user, `{}`) }, false, StatusNo, "no settings file", "a2p2 install claude", false},
 		{"only in the project", "", func() { writeHooks(t, user, `{}`); writeHooks(t, project, good) }, true, "", "by the hook in " + project, "", true},
 	} {
@@ -156,5 +168,54 @@ func TestAnInstallFollowsClaudesConfigFolder(t *testing.T) {
 	run("")
 	if rep, err := Uninstall("claude", o); err != nil || hooks(first) {
 		t.Fatalf("the first install lost its record: %v\n%s", err, rep)
+	}
+}
+
+func TestARelativeConfigFolderIsAnInstallOfItsOwnInEachDirectory(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CLAUDE_PROJECT_DIR", t.TempDir())
+	t.Setenv(claudeConfigDir, ".profile")
+	o, _ := setup(t)
+	o.HomeDir = ""
+	mcp := func(dir string) string { return filepath.Join(dir, ".profile", ".claude.json") }
+	in := func(dir string) {
+		t.Chdir(dir)
+		o.Run = fakeCLI(filepath.Join(dir, ".profile"))
+	}
+	first, second := t.TempDir(), t.TempDir()
+	for _, dir := range []string{first, second} {
+		writeFile(t, mcp(dir), `{"mcpServers":{"a2p2":{"command":"`+dir+`"}}}`)
+		in(dir)
+		if _, err := Install("claude", o); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, dir := range []string{second, first} {
+		in(dir)
+		if rep, err := Uninstall("claude", o); err != nil || !strings.Contains(readString(t, mcp(dir)), `"`+dir+`"`) {
+			t.Fatalf("%s did not get its own entry back: %v\n%s\n%s", dir, err, rep, readString(t, mcp(dir)))
+		}
+	}
+}
+
+func TestUninstallChangesNothingWhereTheRecordNamesAnotherFile(t *testing.T) {
+	for harness, env := range map[string]string{"codex": "CODEX_HOME", "opencode": "XDG_CONFIG_HOME"} {
+		t.Setenv("HOME", t.TempDir())
+		o, _ := setup(t)
+		o.HomeDir = ""
+		first, second := t.TempDir(), t.TempDir()
+		t.Setenv(env, first)
+		o.Run = func(string, ...string) error { return nil }
+		if _, err := Install(harness, o); err != nil {
+			t.Fatal(harness, err)
+		}
+		t.Setenv(env, second)
+		o.Run = func(cmd string, args ...string) error { t.Error(harness, "ran", cmd, args); return nil }
+		if _, err := Uninstall(harness, o); err == nil || !strings.Contains(err.Error(), "nothing was changed") {
+			t.Errorf("%s: %v", harness, err)
+		}
+		if r, err := loadRecord(harness, o); err != nil || r == nil {
+			t.Errorf("%s: the record is gone: %v", harness, err)
+		}
 	}
 }

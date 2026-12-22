@@ -69,18 +69,16 @@ func claudeWake(c *Check, o Options) {
 func wakeHook(files []*hookFile, o Options) (path, cmd string) {
 	best := -1
 	for _, h := range files {
-		found := h.ourCommand("Stop", canWake)
-		if found == "" {
-			continue
-		}
-		rank := 0
-		if _, exists, same := program(found, o); same {
-			rank = 2
-		} else if exists {
-			rank = 1
-		}
-		if rank > best {
-			best, path, cmd = rank, h.path, found
+		for _, found := range h.ourCommands("Stop", canWake) {
+			rank := 0
+			if _, exists, same := program(found, o); same {
+				rank = 2
+			} else if exists {
+				rank = 1
+			}
+			if rank > best {
+				best, path, cmd = rank, h.path, found
+			}
 		}
 	}
 	return path, cmd
@@ -104,8 +102,8 @@ func projectHook(o Options, user string) (path, cmd string) {
 		if h.path == user {
 			continue
 		}
-		if cmd := h.ourCommand(specs["claude"].first, nil); cmd != "" {
-			return h.path, cmd
+		if cmds := h.ourCommands(specs["claude"].first, func(h claudeHook) bool { return h.Type == "command" }); len(cmds) > 0 {
+			return h.path, cmds[len(cmds)-1]
 		}
 	}
 	return "", ""
