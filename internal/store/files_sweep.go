@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -173,6 +174,9 @@ const (
 	ReasonSendHomeFile = "a staged file is one of a2p2's own files"
 )
 
+// errSweepDue ends a dry sweep at the first thing it would write.
+var errSweepDue = errors.New("store: the sweep has work")
+
 func (s *Store) SweepFiles(ctx context.Context, room, self string, now time.Time) (int, error) {
 	return s.sweepFiles(ctx, room, self, now, false)
 }
@@ -182,9 +186,18 @@ func (s *Store) SweepRetained(ctx context.Context, room, self string, now time.T
 }
 
 func (s *Store) sweepFiles(ctx context.Context, room, self string, now time.Time, aside bool) (int, error) {
+	// Look first: this runs every minute, and a write transaction tells every
+	// waiting inbox that something changed.
+	err := s.View(ctx, func(rd *Reader) error {
+		_, err := sweepTx(rd.tx, room, self, now, aside, true)
+		return err
+	})
+	if !errors.Is(err, errSweepDue) {
+		return 0, err
+	}
 	n := 0
-	err := s.tx(ctx, func(tx *sql.Tx) (err error) {
-		n, err = sweepTx(tx, room, self, now, aside)
+	err = s.tx(ctx, func(tx *sql.Tx) (err error) {
+		n, err = sweepTx(tx, room, self, now, aside, false)
 		return err
 	})
 	if err == nil && n > 0 {

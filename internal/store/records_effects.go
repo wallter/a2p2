@@ -152,7 +152,26 @@ const (
 func (s *Store) ExpireText(ctx context.Context, now time.Time, undecided func(*Reader) (map[[2]string]bool, error)) (int64, error) {
 	var n int64
 	cutoff := ms(now.Add(-Retention))
-	err := s.tx(ctx, func(tx *sql.Tx) error {
+	var due bool
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM client_refs WHERE at <= ?1)
+		OR EXISTS (SELECT 1 FROM requests WHERE kind = ?2 AND state != ?3 AND decided_at <= ?1)
+		OR EXISTS (SELECT 1 FROM records WHERE `+expiryCandidates+` AND created <= ?1)`,
+		cutoff, RequestSendFiles, RequestPending).Scan(&due); err != nil || !due {
+		return 0, err
+	}
+	err := s.tx(ctx, func(tx *sql.Tx) (err error) {
+		// Text kept for an undecided room stays past retention: no row changes then.
+		var before int64
+		if err := tx.QueryRow(`SELECT total_changes()`).Scan(&before); err != nil {
+			return err
+		}
+		defer func() {
+			var after int64
+			if err == nil {
+				err = tx.QueryRow(`SELECT total_changes()`).Scan(&after)
+				stateOf(tx).inboxUnchanged = after == before
+			}
+		}()
 		if err := pruneClientRefs(tx, now); err != nil {
 			return err
 		}
@@ -173,7 +192,6 @@ func (s *Store) ExpireText(ctx context.Context, now time.Time, undecided func(*R
 			return err
 		}
 
-		var err error
 		if n, err = queryNoted(tx, sqlExpireLive, ReasonExpired, cutoff); err != nil {
 			return err
 		}

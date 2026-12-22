@@ -238,6 +238,8 @@ func (s *Store) SettleAllowances(ctx context.Context, clock func() time.Time, wh
 				}
 			}
 		}
+		// The time an open one was last looked at shows in no inbox.
+		stateOf(tx).inboxUnchanged = len(ended) == 0
 		return nil
 	})
 	return ended, err

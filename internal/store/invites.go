@@ -303,14 +303,24 @@ func expireDue(tx *sql.Tx, now time.Time) (int, error) {
 }
 
 func (s *Store) SweepInviteSecrets(ctx context.Context, now time.Time) (int, error) {
+	var due bool
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (`+dueInvites+`) OR
+		EXISTS (SELECT 1 FROM room_invites WHERE secret != '' AND state NOT IN (?, ?))`,
+		ms(now), InviteIssued, InvitePreviewed, InviteAccepted, RequestPending,
+		InviteIssued, InvitePreviewed).Scan(&due); err != nil || !due {
+		return 0, err
+	}
 	var before, after int
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRow(`SELECT count(*) FROM room_invites WHERE secret != ''`).Scan(&before); err != nil {
 			return err
 		}
-		if _, err := expireDue(tx, now); err != nil {
+		expired, err := expireDue(tx, now)
+		if err != nil {
 			return err
 		}
+		// Clearing a used secret shows nowhere.
+		stateOf(tx).inboxUnchanged = expired == 0
 		if _, err := tx.Exec(`UPDATE room_invites SET secret = '' WHERE secret != '' AND state NOT IN (?, ?)`,
 			InviteIssued, InvitePreviewed); err != nil {
 			return err

@@ -76,3 +76,13 @@ invalid): the latest of those leave the log in the batch's commit
 and offer. Text past expiry becomes `expired` permanently. The daemon
 deletes withdrawn text when it stores the withdraw [R6].
 
+**An idle machine writes nothing.** The periodic work (the file sweep, the
+pruning pass, the invite secrets, the queued deletions) reads first and
+opens a write transaction only when something is due, so it commits
+nothing and tells no waiting inbox or page that something changed. An open
+setup permission is the exception: the time it was last looked at is saved
+each minute [D98], without signalling an inbox. Each
+minute the daemon also truncates the write-ahead log, so that removed text
+does not stay in it [D43], only when the log holds anything: truncating an
+empty log still rewrites its header.
+

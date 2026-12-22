@@ -12,11 +12,15 @@ func (s *Store) IssueWant(ctx context.Context, w FileWant) (bool, error) {
 	if !checkIDs(w.Room, w.Msg, w.SHA384) || !validMsgID(w.Version) || !core.ValidNode(w.Author) {
 		return false, ErrBadPath
 	}
+	const wanted = `SELECT count(*) FROM file_wants WHERE room = ? AND msg = ? AND sha256 = ?`
+	var had int
+	if err := s.db.QueryRowContext(ctx, wanted, w.Room, w.Msg, w.SHA384).Scan(&had); err != nil || had > 0 {
+		return false, err
+	}
 	issued := false
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		var n int
-		if err := tx.QueryRow(`SELECT count(*) FROM file_wants WHERE room = ? AND msg = ? AND sha256 = ?`,
-			w.Room, w.Msg, w.SHA384).Scan(&n); err != nil || n > 0 {
+		if err := tx.QueryRow(wanted, w.Room, w.Msg, w.SHA384).Scan(&n); err != nil || n > 0 {
 			return err
 		}
 		if w.Size > 0 {
@@ -75,9 +79,31 @@ func dropPartFrom(tx *sql.Tx, room, msg, sha string, before, now time.Time) erro
 	return nil
 }
 
+// dropStalePart is dropPartFrom for a sweep: a dry one only looks.
+func dropStalePart(tx *sql.Tx, room, msg, sha string, before, now time.Time, dry bool) error {
+	if !dry {
+		return dropPartFrom(tx, room, msg, sha, before, now)
+	}
+	var parts int
+	err := tx.QueryRow(`SELECT count(*) FROM file_parts WHERE room = ? AND msg = ? AND sha256 = ? AND at <= ?`,
+		room, msg, sha, ms(before)).Scan(&parts)
+	if err == nil && parts > 0 {
+		return errSweepDue
+	}
+	return err
+}
+
 func (s *Store) WantsToSend(ctx context.Context, room, author string, clock func() time.Time, max int, repeat time.Duration,
 	ok func(*Reader, FileWant, time.Time) (bool, error)) ([]FileWant, error) {
 	var out []FileWant
+	// Every pull by a machine this one cannot dial asks: look before writing.
+	var any bool
+	if err := s.View(ctx, func(rd *Reader) (err error) {
+		any, err = rd.WantsDue(room, author, clock(), repeat, ok)
+		return err
+	}); err != nil || !any {
+		return nil, err
+	}
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		now := clock()
 		rd := &Reader{tx: tx}
@@ -85,6 +111,8 @@ func (s *Store) WantsToSend(ctx context.Context, room, author string, clock func
 		if err != nil {
 			return err
 		}
+		// Another pull may have taken them since the look above.
+		stateOf(tx).inboxUnchanged = len(due) == 0
 		for _, w := range due {
 			if len(out) == max {
 				break

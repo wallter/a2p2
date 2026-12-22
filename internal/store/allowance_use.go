@@ -106,51 +106,61 @@ type NetworkTaken struct {
 }
 
 func (s *Store) TakeBackNetwork(ctx context.Context, q Request, clock func() time.Time, rule func(NetworkTaken, time.Time) bool) (id string, err error) {
-	const taken = `ended != 0 AND used = 0 AND net_request != '' AND net_off = ''`
-
-	var n int
-	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM allowances WHERE `+taken).Scan(&n); err != nil || n == 0 {
+	// An ended permission the rule turns down stays for good: look before writing.
+	err = s.View(ctx, func(rd *Reader) (err error) {
+		id, err = networkToTakeBack(rd.tx, clock(), rule)
+		return err
+	})
+	if err != nil || id == "" {
 		return "", err
 	}
 	err = s.tx(ctx, func(tx *sql.Tx) error {
-		id = ""
-		now := clock()
-		decision, err := latestNetwork(tx)
-		if err != nil {
+		if id, err = networkToTakeBack(tx, clock(), rule); err != nil || id == "" {
 			return err
 		}
-		as, err := allowances(tx, `WHERE `+taken+` ORDER BY rowid`)
-		if err != nil {
+		q.Allowance = id
+		if err := insertDecision(tx, q); err != nil {
 			return err
 		}
-		for _, a := range as {
-			x := NetworkTaken{Allowance: a, Decision: decision}
-			var until int64
-			if err := tx.QueryRow(`SELECT coalesce((SELECT max(i.expires_at) FROM room_invites i JOIN requests q ON q.id = i.request
-					WHERE i.allowance != '' AND q.state = ?2), 0),
-				EXISTS (SELECT 1 FROM joins WHERE allowance != '' AND state = ?3) OR
-				EXISTS (SELECT 1 FROM allowances b WHERE b.id != ?1 AND b.ended = 0) OR
-				EXISTS (SELECT 1 FROM allowances b, json_each(b.let_in) x WHERE b.id != ?1
-					AND json_extract(x.value, '$.ms') >= ?4)`,
-				a.ID, RequestPending, JoinAccepted, ms(a.Created)).Scan(&until, &x.Needed); err != nil {
-				return err
-			}
-			if until != 0 {
-				x.Until = fromMS(until)
-			}
-			if !rule(x, now) {
-				continue
-			}
-			id, q.Allowance = a.ID, a.ID
-			if err := insertDecision(tx, q); err != nil {
-				return err
-			}
-			_, err := tx.Exec(`UPDATE allowances SET net_off = ?, rev = rev + 1 WHERE id = ?`, q.ID, a.ID)
-			return err
-		}
-		return nil
+		_, err := tx.Exec(`UPDATE allowances SET net_off = ?, rev = rev + 1 WHERE id = ?`, q.ID, id)
+		return err
 	})
 	return id, err
+}
+
+// networkToTakeBack names the first ended, unused permission whose networking
+// the rule turns off again, or none.
+func networkToTakeBack(tx *sql.Tx, now time.Time, rule func(NetworkTaken, time.Time) bool) (string, error) {
+	const taken = `ended != 0 AND used = 0 AND net_request != '' AND net_off = ''`
+
+	as, err := allowances(tx, `WHERE `+taken+` ORDER BY rowid`)
+	if err != nil || len(as) == 0 {
+		return "", err
+	}
+	decision, err := latestNetwork(tx)
+	if err != nil {
+		return "", err
+	}
+	for _, a := range as {
+		x := NetworkTaken{Allowance: a, Decision: decision}
+		var until int64
+		if err := tx.QueryRow(`SELECT coalesce((SELECT max(i.expires_at) FROM room_invites i JOIN requests q ON q.id = i.request
+				WHERE i.allowance != '' AND q.state = ?2), 0),
+			EXISTS (SELECT 1 FROM joins WHERE allowance != '' AND state = ?3) OR
+			EXISTS (SELECT 1 FROM allowances b WHERE b.id != ?1 AND b.ended = 0) OR
+			EXISTS (SELECT 1 FROM allowances b, json_each(b.let_in) x WHERE b.id != ?1
+				AND json_extract(x.value, '$.ms') >= ?4)`,
+			a.ID, RequestPending, JoinAccepted, ms(a.Created)).Scan(&until, &x.Needed); err != nil {
+			return "", err
+		}
+		if until != 0 {
+			x.Until = fromMS(until)
+		}
+		if rule(x, now) {
+			return a.ID, nil
+		}
+	}
+	return "", nil
 }
 
 func (s *Store) RefuseAllowance(ctx context.Context, id, why string, again bool) error {

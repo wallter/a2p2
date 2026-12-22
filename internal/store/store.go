@@ -38,7 +38,8 @@ type Store struct {
 	summaryHook       func(point string)
 	seedAddressedHook func(decoded int)
 
-	db *sql.DB
+	db  *sql.DB
+	wal string
 
 	registerWindow int
 
@@ -103,7 +104,7 @@ func openWith(path, syncMode string) (*Store, error) {
 	}
 
 	db.SetMaxOpenConns(1)
-	s := &Store{db: db, root: filepath.Dir(path)}
+	s := &Store{db: db, wal: path + "-wal", root: filepath.Dir(path)}
 	if err := s.migrate(); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate %s: %w", path, err)
@@ -149,8 +150,13 @@ func (s *Store) Close() error {
 	return s.db.Close()
 }
 
+// Scrub empties the write-ahead log, so that no removed text stays in it.
 func (s *Store) Scrub(ctx context.Context) error {
-
+	// WHY: a TRUNCATE checkpoint restarts an empty log too, which other connections see as a commit.
+	st, err := os.Stat(s.wal)
+	if errors.Is(err, fs.ErrNotExist) || err == nil && st.Size() == 0 {
+		return ctx.Err()
+	}
 	var busy, logFrames, moved int
 	if err := s.db.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logFrames, &moved); err != nil {
 		return err

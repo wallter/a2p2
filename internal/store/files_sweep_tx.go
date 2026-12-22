@@ -11,7 +11,7 @@ import (
 
 type fkey struct{ msg, sha string }
 
-func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside bool) (int, error) {
+func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside, dry bool) (int, error) {
 	dropped := 0
 	msgs := map[string]*MessageFiles{}
 	info := func(msg string) (*MessageFiles, error) {
@@ -53,6 +53,9 @@ func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside bool) (int, err
 		return mf.Referenced(k.sha, any), nil
 	}
 	exec := func(q string, args ...any) error {
+		if dry {
+			return errSweepDue
+		}
 		res, err := tx.Exec(q, args...)
 		if err == nil {
 			if c, _ := res.RowsAffected(); c > 0 {
@@ -86,6 +89,9 @@ func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside bool) (int, err
 				drops = append(drops, drop{t.kind, k})
 			}
 		}
+	}
+	if dry && len(drops) > 0 {
+		return 0, errSweepDue
 	}
 	touched := map[string]bool{}
 	for _, d := range drops {
@@ -136,7 +142,6 @@ func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside bool) (int, err
 			return 0, err
 		}
 		if n == 0 {
-
 			var size int64
 			if err := tx.QueryRow(`SELECT size FROM files WHERE room = ? AND sha256 = ?`, room, sha).Scan(&size); err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return 0, err
@@ -165,14 +170,12 @@ func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside bool) (int, err
 		_, _, listed := mf.Listed(w.SHA384)
 		switch {
 		case !listed || mf.Winner.ID != w.Version:
-
 			err = exec(`DELETE FROM file_wants WHERE room = ? AND msg = ? AND sha256 = ?`, room, w.Msg, w.SHA384)
 			if err == nil {
 				err = dropPartFrom(tx, room, w.Msg, w.SHA384, w.Lapsed, now)
 			}
 		case !w.Lapsed.IsZero() && !now.Before(w.Lapsed.Add(core.GaveUpLife)),
 			w.List && (!w.Lapsed.IsZero() || !now.Before(w.At.Add(core.WantLife)) || w.Tries >= core.WantTries):
-
 			err = exec(`DELETE FROM file_wants WHERE room = ? AND msg = ? AND sha256 = ?`, room, w.Msg, w.SHA384)
 			if err == nil {
 				err = dropPartFrom(tx, room, w.Msg, w.SHA384, w.Lapsed, now)
@@ -183,8 +186,7 @@ func sweepTx(tx *sql.Tx, room, self string, now time.Time, aside bool) (int, err
 				err = dropLapsedPart(tx, room, w.Msg, w.SHA384, now)
 			}
 		case !w.Lapsed.IsZero():
-
-			err = dropPartFrom(tx, room, w.Msg, w.SHA384, w.Lapsed, now)
+			err = dropStalePart(tx, room, w.Msg, w.SHA384, w.Lapsed, now, dry)
 		}
 		if err != nil {
 			return 0, err
