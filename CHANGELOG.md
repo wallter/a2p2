@@ -36,6 +36,10 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   or more. The message is sent and waits.
 - `send` and `reply` say on stderr after 2 seconds that they are reading the
   text from standard input.
+- The page's tab title shows how many questions and requests wait for you,
+  also while the tab is in the background (D184).
+- The page and `a2p2 alerts --wait` no longer walk all unread mail at every
+  look when nothing changed (D184).
 
 ### Fixed
 
@@ -74,6 +78,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - A reply to an ordinary post no longer says that a handled report was not
   sent, and a retried reply reports handled too.
 - The `ask_human` note names the sender as the inbox shows it.
+- A page request that fails inside the daemon is logged in `daemon.log`, and
+  the page says what to do next.
 
 ## [0.11.4] - 2026-12-21
 

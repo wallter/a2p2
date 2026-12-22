@@ -174,6 +174,7 @@ archive.
 | D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
+| D184 | The page reuses the last walk of the person's unread mail for up to 15 seconds, and its tab title counts what waits for them | 2026-12-22 | current | [here](#d184) |
 | D183 | An idle wait scans once, secrets are screened in one pass, and Claude Code is unregistered from user scope only | 2026-12-21 | current | [here](#d183) |
 | D182 | A bare name known only on another machine is refused with the ids to use (amends D108, D173) | 2026-12-21 | current | [here](#d182) |
 | D181 | An agent's CLI inbox is paged as printed, and only what it printed is marked seen | 2026-12-21 | current | [here](#d181) |
@@ -3822,3 +3823,22 @@ deadline when the daemon stops so a stalled reader cannot hold shutdown open.
 Rejected: listening for kernel network events (the 5-second look is enough),
 leaving addresses out by interface name (a bridge can be the right one), and
 racing the pull dialer (it already remembers what worked).
+
+<a id="d184"></a>
+## D184. The page reuses the last walk of the person's unread mail for up to 15 seconds, and its tab title counts what waits for them (2026-12-22)
+
+The page asks for its state every 2 seconds and `alerts --wait` looks every
+second, and each look walked all of the person's unread mail: with 500 unread
+messages, 8.9 of the 11.9 ms of a look. Both now keep the last walk and use it
+again until the person's inbox version moves, any room wakes, a text expires
+or 15 seconds have passed. Requests, alerts, status and sent files are still
+read each time. The page and each `alerts --wait` call keep their own. Mail
+between agents also ends the reuse, so a busy machine gains less.
+
+A hidden tab did not poll, so a question gave no sign. It now reads the state
+about every 15 seconds, draws nothing, and shows in its title how many open
+questions and requests wait for the person, never unread mail.
+
+Rejected: a memo that lists every cause of a change exactly (more to get
+wrong than the 15 seconds are worth) and server-sent events (the poll is
+enough). Browser notifications are left to the owner.
