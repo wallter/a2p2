@@ -4,7 +4,6 @@ import (
 	"context"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -15,9 +14,6 @@ const (
 	MaxInboxFilters = 16
 
 	MaxInboxFilterBytes = 256
-
-	MaxThreadCandidates = 64
-	MaxThreadDepth      = 256
 
 	ThreadNone = "none"
 )
@@ -182,14 +178,19 @@ func (s *Surface) anchor(ctx context.Context, id string) (*Entry, error) {
 		if err != nil || !ok {
 			return err
 		}
-		f := h.Record.Fields()
-		a = &Entry{Created: f.Created, FromNode: h.Record.Author(), Seq: f.Seq, Record: id, ID: id}
+		a = recordEntry(h)
 		return nil
 	})
 	if err == nil && a == nil {
 		err = codedErr(ErrorNotFound, "message %s is not held here: give the id of a message a read showed", id)
 	}
 	return a, err
+}
+
+// recordEntry holds the place of a message, without its text.
+func recordEntry(h store.Held) *Entry {
+	f, id := h.Record.Fields(), h.Record.ID()
+	return &Entry{Created: f.Created, FromNode: h.Record.Author(), Seq: f.Seq, Record: id, ID: id}
 }
 
 func normalFirst(ws []string) []string {
@@ -253,261 +254,4 @@ func (f inboxFilter) narrow(es []Entry, skip map[string]bool) []Entry {
 	return slices.DeleteFunc(es, func(e Entry) bool {
 		return skip[e.ID] || !f.match(e)
 	})
-}
-
-type threadWatch struct {
-	id, room string
-	thread   string
-	root     bool
-	anchor   *Entry
-	head     string
-
-	other     *Entry
-	otherSet  bool
-	otherHead string
-}
-
-func (w *threadWatch) startOther(es []Entry) {
-	if w.otherSet {
-		return
-	}
-	w.otherSet, w.otherHead = true, ThreadNone
-	for _, e := range es {
-		if e.Kind == EntryMessage && (w.other == nil || entryBefore(*w.other, e)) {
-			c := e
-			w.other, w.otherHead = &c, e.ID
-		}
-	}
-}
-
-func (w *threadWatch) otherArrived(es []Entry) bool {
-	for _, e := range es {
-		if e.Kind == EntryMessage && (w.other == nil || entryBefore(*w.other, e)) {
-			return true
-		}
-	}
-	return false
-}
-
-type visibility func(author string) bool
-
-func (s *Surface) visibility(rd *store.Reader, room string) (visibility, error) {
-	ms, err := rd.RoomMembers(room)
-	if err != nil {
-		return nil, err
-	}
-	if len(ms) == 0 {
-		return func(string) bool { return true }, nil
-	}
-	by := map[string]store.RoomMember{}
-	for _, m := range ms {
-		by[m.Node] = m
-	}
-	return func(a string) bool { return a == s.m.ID || by[a].Admitted }, nil
-}
-
-func inBranch(rd *store.Reader, w *threadWatch, id string, memo map[string]bool) (bool, error) {
-	var path []string
-	cur, ok := id, false
-	for depth := 0; depth <= MaxThreadDepth; depth++ {
-		if v, known := memo[cur]; known {
-			ok = v
-			break
-		}
-		if cur == w.id {
-			ok = true
-			break
-		}
-		path = append(path, cur)
-		p, held, err := rd.ParentOf(w.room, cur)
-		if err != nil {
-			return false, err
-		}
-		if !held || p == "" {
-			break
-		}
-		cur = p
-	}
-	for _, x := range path {
-		memo[x] = ok
-	}
-	if _, known := memo[id]; !known {
-		memo[id] = ok
-	}
-	return memo[id], nil
-}
-
-func headEntry(h store.Head) Entry {
-	return Entry{Created: h.Created, FromNode: h.Author, Seq: h.Seq, Record: h.ID, ID: h.ID}
-}
-
-func (s *Surface) candidates(rd *store.Reader, w *threadWatch, after *Entry, label string, newestFirst bool) ([]Entry, error) {
-	vis, err := s.visibility(rd, w.room)
-	if err != nil {
-		return nil, err
-	}
-	var since time.Time
-	if after != nil {
-		since = after.Created
-	}
-	notAuthor, notAgent := s.m.ID, label
-	if newestFirst {
-		notAuthor, notAgent = "", ""
-	}
-	hs, err := rd.ThreadHeads(w.room, w.thread, since, notAuthor, notAgent, newestFirst, MaxThreadCandidates)
-	if err != nil {
-		return nil, err
-	}
-	memo := map[string]bool{}
-	var out []Entry
-	for _, h := range hs {
-		e := headEntry(h)
-		if !vis(h.Author) || h.Effect == store.EffectBadReference && h.ID != w.thread {
-			continue
-		}
-		if after != nil && !entryBefore(*after, e) {
-			continue
-		}
-		if !w.root {
-			if in, err := inBranch(rd, w, h.ID, memo); err != nil {
-				return nil, err
-			} else if !in {
-				continue
-			}
-		}
-		out = append(out, e)
-	}
-	return out, nil
-}
-
-func (s *Surface) moved(ctx context.Context, w *threadWatch, label string) (bool, error) {
-	var found bool
-	err := s.m.st.View(ctx, func(rd *store.Reader) error {
-		es, err := s.candidates(rd, w, w.anchor, label, false)
-		found = len(es) > 0
-		return err
-	})
-	return found, err
-}
-
-func (s *Surface) inScope(ctx context.Context, w *threadWatch, es []Entry) (map[string]bool, error) {
-	out := map[string]bool{}
-	if w == nil || len(es) == 0 {
-		return out, nil
-	}
-	memo := map[string]bool{}
-	err := s.m.st.View(ctx, func(rd *store.Reader) error {
-		for _, e := range es {
-			if e.Room != w.room {
-				continue
-			}
-			switch {
-			case e.ID == w.id:
-				out[e.ID] = true
-			case e.Thread != w.thread:
-			case w.root:
-				out[e.ID] = true
-			default:
-				in, err := inBranch(rd, w, e.ID, memo)
-				if err != nil {
-					return err
-				}
-				out[e.ID] = in
-			}
-		}
-		return nil
-	})
-	return out, err
-}
-
-func (s *Surface) watchThread(ctx context.Context, agent, label string, o InboxOpts, f inboxFilter) (*threadWatch, error) {
-	if o.Thread == "" {
-		return nil, nil
-	}
-	if _, err := s.label(agent); err != nil {
-		return nil, err
-	}
-	id := o.Thread
-	if err := s.resolveIDs(ctx, &id); err != nil {
-		return nil, err
-	}
-	_, id = cutNotice(id)
-	room, err := s.roomOf(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	w := &threadWatch{id: id, room: room, thread: id, root: true}
-	err = s.m.st.View(ctx, func(rd *store.Reader) error {
-		h, ok, err := rd.Record(room, id)
-		if err == nil && !ok {
-			err = ErrNotHeld
-		}
-		if err == nil {
-			if t := h.Record.Fields().Thread; t != "" {
-				w.thread, w.root = t, false
-			}
-		}
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	switch {
-	case f.after != nil:
-		w.anchor = f.after
-	case o.ThreadAfter == ThreadNone:
-	case o.ThreadAfter != "":
-		after := o.ThreadAfter
-		if err := s.resolveIDs(ctx, &after); err != nil {
-			return nil, err
-		}
-		if w.anchor, err = s.anchor(ctx, after); err != nil {
-			return nil, err
-		}
-	default:
-
-		err = s.m.st.View(ctx, func(rd *store.Reader) error {
-			es, err := s.candidates(rd, w, nil, label, true)
-			if len(es) > 0 {
-				c := es[0]
-				w.anchor = &c
-			}
-			return err
-		})
-		if err != nil {
-			return nil, err
-		}
-	}
-	switch o.OtherAfter {
-	case "":
-	case ThreadNone:
-		w.otherSet, w.otherHead = true, ThreadNone
-	default:
-		after := o.OtherAfter
-		if err := s.resolveIDs(ctx, &after); err != nil {
-			return nil, err
-		}
-		if w.other, err = s.anchor(ctx, after); err != nil {
-			return nil, err
-		}
-		w.otherSet, w.otherHead = true, w.other.ID
-	}
-	if w.anchor != nil {
-		w.head = w.anchor.ID
-	} else {
-		w.head = ThreadNone
-	}
-	return w, nil
-}
-
-func (s *Surface) viewMoved(es []Entry, w *threadWatch, label string) bool {
-	for _, e := range es {
-		if e.FromNode == s.m.ID && strings.HasPrefix(e.From, label+"@") {
-			continue
-		}
-		if w.anchor == nil || entryBefore(*w.anchor, e) {
-			return true
-		}
-	}
-	return false
 }

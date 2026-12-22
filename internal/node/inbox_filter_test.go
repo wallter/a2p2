@@ -411,7 +411,7 @@ func TestAThreadOfMoreRepliesThanOneLookReadsStillSeparatesItsMailFromOthers(t *
 	e := newSurf(t)
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
 	root := e.send(SendInput{Agent: bob, Text: "start"})
-	for i := 0; i < MaxThreadCandidates+6; i++ {
+	for i := 0; i < manySiblings; i++ {
 		e.send(SendInput{Agent: alice, Text: "unread reply", ReplyTo: root.ID, To: []string{bob}})
 	}
 	v := e.look(bob, InboxOpts{Thread: root.ID, Wait: 100 * time.Millisecond})
