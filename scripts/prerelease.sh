@@ -3,7 +3,10 @@
 # lint, vuln, check-linux, model and two chaos runs (mesh and hub) at the
 # same time, each to its own log in .prerelease/. When every step passed and the tree was clean
 # and on the same commit from start to end, it writes .prerelease/stamp:
-# "<commit> <UTC time>", which `make tag` requires to name HEAD.
+# "<commit> <UTC time> linux=host|docker", which `make tag` requires to
+# name HEAD. On Linux with go.mod's Go, check-linux would repeat what check
+# runs on the host, so it is skipped (linux=host);
+# A2P2_PRERELEASE_LINUX_DOCKER=1 runs it all the same.
 set -u
 first_flag=${MAKEFLAGS:-}
 first_flag=${first_flag#"${first_flag%%[![:space:]]*}"}
@@ -27,6 +30,15 @@ clean0=$(git status --porcelain)
 # the web-js step of check fails here instead of being skipped.
 export A2P2_REQUIRE_NODE=1
 
+linux=docker
+if [ "${A2P2_PRERELEASE_LINUX_DOCKER:-}" != 1 ] && [ "$(uname -s)" = Linux ] &&
+  [ "$(go env GOVERSION)" = "go$(awk '/^go /{print $2}' go.mod)" ]; then
+  linux=host
+  echo "prerelease: check runs the Linux tests here with go.mod's Go; check-linux skipped (A2P2_PRERELEASE_LINUX_DOCKER=1 runs it)"
+fi
+check_linux=()
+[ "$linux" = host ] || check_linux=(check-linux/1800="$MAKE --no-print-directory check-linux")
+
 # Each step has a wall-time budget (seconds, about one and a half times
 # its time on the maintainer's Mac while other agents also ran tests; docs/TESTING.md, "The release run"): a step past it is
 # stopped and fails, so a stuck step cannot hold the release for hours.
@@ -36,7 +48,7 @@ scripts/gate.sh -l "$dir" \
   check/1500="$MAKE --no-print-directory check" \
   lint/300="$MAKE --no-print-directory lint" \
   vuln/300="$MAKE --no-print-directory vuln" \
-  check-linux/1800="$MAKE --no-print-directory check-linux" \
+  ${check_linux[@]+"${check_linux[@]}"} \
   model/600="$MAKE --no-print-directory model" \
   chaos/900="$MAKE --no-print-directory chaos TOPOLOGY=mesh BUDGET=840" \
   chaos-hub/1200="$MAKE --no-print-directory chaos TOPOLOGY=hub BUDGET=1140"
@@ -47,5 +59,5 @@ if [ -n "$clean0" ] || [ -n "$(git status --porcelain)" ] || [ "$(git rev-parse 
   echo "prerelease: passed, but the tree was not clean or HEAD moved: no stamp"
   exit 0
 fi
-echo "$head0 $(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$dir/stamp"
+echo "$head0 $(date -u +%Y-%m-%dT%H:%M:%SZ) linux=$linux" > "$dir/stamp"
 echo "prerelease: stamp written for $head0 ($dir/stamp); next: make tag VERSION=vX.Y.Z"

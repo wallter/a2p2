@@ -90,6 +90,32 @@ HEAVY_LOCK= MAKEFLAGS= "${MAKE:-make}" -C "$pre_repo" -j4 prerelease >/dev/null 
 rc=$?
 [ "$rc" = 0 ] && [ -f "$pre_repo/.prerelease/stamp" ] || bad "make -j4 prerelease failed to write stamp (rc=$rc)"
 
+# 5b. On Linux with go.mod's Go, `make check` has already run vet and the
+# race tests, so check-linux is skipped; the stamp says which ran.
+mkdir "$tmp/fake" || exit 2
+printf '#!/bin/sh\necho "$FAKE_OS"\n' > "$tmp/fake/uname"
+cat > "$tmp/fake/go" <<EOF
+#!/bin/sh
+[ "\$*" = "env GOVERSION" ] && { echo "\$FAKE_GO"; exit 0; }
+exec "$(command -v go)" "\$@"
+EOF
+chmod +x "$tmp/fake/uname" "$tmp/fake/go"
+printf 'module pre\n\ngo 1.2.3\n' > "$pre_repo/go.mod"
+( cd "$pre_repo" && git add go.mod && git commit -q -m gomod ) || exit 2
+linux_step() { # linux_step OS GOVERSION FORCE host|docker
+  rm -rf "${pre_repo:?}/.prerelease"
+  out=$(PATH="$tmp/fake:$PATH" FAKE_OS="$1" FAKE_GO="$2" A2P2_PRERELEASE_LINUX_DOCKER="$3" \
+    HEAVY_LOCK= MAKEFLAGS= "${MAKE:-make}" -C "$pre_repo" prerelease 2>&1) || bad "$*: prerelease failed: $out"
+  ran=host
+  [ ! -f "$pre_repo/.prerelease/check-linux.log" ] || ran=docker
+  [ "$ran" = "$4" ] || bad "$*: check-linux ran as $ran"
+  grep -q " linux=$4\$" "$pre_repo/.prerelease/stamp" || bad "$*: stamp is $(cat "$pre_repo/.prerelease/stamp")"
+}
+linux_step Linux go1.2.3 "" host
+linux_step Linux go1.2.3 1 docker
+linux_step Linux go1.2.2 "" docker
+linux_step Darwin go1.2.3 "" docker
+
 # 6. FA2: scripts/heavy.py serializes commands behind HEAVY_LOCK, preserves exit
 # status, allows nested calls, frees on kill -9, skips when empty or absent default,
 # fails with 2 on missing explicit HEAVY_LOCK, and wraps all six heavy targets.

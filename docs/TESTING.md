@@ -290,6 +290,7 @@ Rows marked "model" include tests of the rules in `internal/members` or
 | A long thread read by MCP and CLI | First and newest, then every message once, in order, by the calls given | `TestAThreadViewShowsItsFirstMessageAndTheNewestAndSaysHowToReadTheRest`, `TestAThreadViewReadsOverWithdrawnEdgesAndBranches`, `TestAnAgentsThreadViewShowsTheEndsAndTheCommandsReadTheRest`, `TestADefaultViewGivesAMessageTooLargeForItWhole`, `TestAThreadThatFitsWholeLeavesNothingOut`, `TestAThreadOrBranchRefusesABeforeFromElsewhere` |
 | Agents gone for weeks | Lists, their JSON and the page leave them out with levels and listeners, and say how many; `status --all` and `room list --json` keep them; a send to one works | `TestAShortStatusListsTheActiveAgentsAndThePerson`, `TestARegistrationDoesNotKeepAnAgentThatMakesNoCallsListed`, `TestShortStatusLeavesOutTheListenersOfHiddenAgents`, `TestStatusLeavesOutFinishedAgentsAndAllKeepsThem`, `TestStateLeavesOutAgentsThatAreNotActiveAndCountsThem`, `TestPeersLeavesOutAgentsThatAreNotActiveAndSaysSo`, `TestStatusAndRoomListLeaveOutAgentsThatAreNotActiveAndSaySo`, `TestAWriterIsInactiveByItsMessagesAloneOnAnotherMachine`, `TestAnAgentIsActiveWhileItWaitsOrForIdleAfterAndThePersonIsAlwaysListed`, `TestAListeningAgentIsNotCutByTheListLimit`, `TestPeersSaysTheListsLimitCutOnlyWhenItDid` |
 | Heavy targets of two checkouts start at once | The second waits for `~/.heavy.lock`; the exit status is kept, nested runs do not deadlock and nothing is created without the file | `scripts/gate-test.sh` |
+| `make prerelease` on Linux with go.mod's Go; with `A2P2_PRERELEASE_LINUX_DOCKER=1`, another Go or another system | `check-linux` is skipped, `check` having run vet and the race tests here; otherwise it runs; the stamp says `linux=host` or `linux=docker` | `scripts/gate-test.sh` |
 | The mail that woke `wait --settle` is read by the same agent before the window ends | No wake: the wait goes on for new mail until its own timeout (exit 3); `--watch` re-arms silently; `--print` still prints mail of this wait that another wait only reported, also behind 200 older unread messages or when it arrived after the waking mail was read, and looks no later than its deadline | `TestAPrintingWaitSeesNewMailBehindTwoHundredReportedMessages`, `TestAPrintingWaitShowsMailThatArrivedAfterTheMailThatWokeItWasRead`, `TestTheLastLookOfAPrintingWaitEndsAtItsDeadline`, `TestAWaitWhoseMailIsReadWhileItSettlesKeepsWaitingForNewMail`, `TestAWaitWhoseMailIsReadWhileItSettlesStillEndsAtItsTimeout`, `TestAPrintingWaitShowsMailThatAnotherWaitReportedWhileItSettled`, `TestAWatchedBurstConfirmedWhileSettlingIsSilentAndTheNextOneWakes` |
 | An agent registers again under its label (a shim or wrapper restarts) | Its default and per-room levels are unchanged; only a first registration takes the default | `TestReRegisteringAnAgentKeepsItsPerRoomAndDefaultLevels` |
 | `wait --print` wakes on mail | The unread messages are printed with the peek's `a2p2 seen` command, which confirms them; nothing is marked seen; `--json` and the filters apply | `TestPrintShowsTheUnreadMessagesAndLeavesThemUnread`, `TestPrintHonoursJSONAndTheFilters` |
@@ -1580,7 +1581,10 @@ log in `.prerelease/`. It prints one line per step with its time and
 exits non-zero naming every failed step; when every step passed on a
 clean tree it writes `.prerelease/stamp`. `make check-linux` runs `go vet`
 and the same race tests on Linux in a Docker container, so a
-macOS machine also tests Linux. `make chaos` runs real daemons in Docker
+macOS machine also tests Linux. On a Linux host whose Go is go.mod's
+version, `make check` has already run them, and `make prerelease` skips
+`check-linux` unless `A2P2_PRERELEASE_LINUX_DOCKER=1`; the stamp ends in
+`linux=host` or `linux=docker`. `make chaos` runs real daemons in Docker
 containers through kills, pauses and network splits (see
 [Chaos runs of real daemons](#chaos-runs-of-real-daemons)).
 
