@@ -29,7 +29,10 @@ var errNoFiles = codedErr(ErrorUnavailable, "files are not available on this dae
 type FileSent struct {
 	FileSendResult
 	Label         string
+	OnlyMachine   bool
+	ToOmitted     int
 	NotRegistered []core.Addressee
+	NotSeen       []core.Addressee
 	Quiet         []QuietMachine
 }
 
@@ -66,21 +69,16 @@ func (s *Surface) SendFiles(ctx context.Context, in SendInput, files []string) (
 	}
 	room := route.room
 	d := Draft{Room: room, Agent: label, Text: in.Text, ReplyTo: in.ReplyTo, AskHandled: in.AskHandled}
+	omitted := 0
 	if in.Replaces != "" {
 		if in.ReplyTo != "" || len(in.To) > 0 || in.AskHandled {
 			return FileSent{}, userErr("replaces takes only new text and files: the addressees and parent stay as they were")
 		}
-	} else if len(in.To) == 1 && in.To[0] == Everyone {
-		d.Everyone = true
-	} else if len(in.To) > 0 {
-		if s.beforeAddressees != nil {
-			s.beforeAddressees()
-		}
-		if d.To, err = s.addresseesWith(ctx, room, in.To, route); err != nil {
+	} else {
+		if err := s.addressTo(ctx, route, in.To, &d); err != nil {
 			return FileSent{}, err
 		}
-	} else if in.Thread && in.ReplyTo != "" {
-		if d.To, _, err = s.participants(ctx, room, label, in.ReplyTo); err != nil {
+		if omitted, err = s.addressThread(ctx, label, in, &d); err != nil {
 			return FileSent{}, err
 		}
 	}
@@ -94,20 +92,21 @@ func (s *Surface) SendFiles(ctx context.Context, in SendInput, files []string) (
 		}
 	}
 
-	rl, err := s.roomLabel(ctx, room)
-	if err != nil {
+	if _, err := s.roomLabel(ctx, room); err != nil {
 		return FileSent{}, err
 	}
 	res, err := s.r.files.RequestSend(ctx, FileSend{Draft: d, Replaces: in.Replaces, Files: files})
 	if err != nil {
 		return FileSent{}, cannotAttachErr(err, files)
 	}
-	out := FileSent{FileSendResult: res, Label: rl}
-	if res.State == RequestSent && in.Replaces == "" && len(res.To) > 0 {
-		out.NotRegistered = s.unregisteredHere(ctx, res.To)
-		out.Quiet = s.quietMachines(ctx, res.Room, res.To)
+	sent := Sent{Room: res.Room, To: res.To, ToOmitted: omitted}
+	if res.State == RequestSent && in.Replaces == "" {
+		s.noteRecipients(ctx, &sent)
 	}
-	return out, nil
+	sent, err = s.labelled(ctx, sent, nil)
+	sent.OnlyMachine = sent.OnlyMachine && res.State == RequestSent
+	return FileSent{FileSendResult: res, Label: sent.Label, OnlyMachine: sent.OnlyMachine, ToOmitted: sent.ToOmitted,
+		NotRegistered: sent.NotRegistered, NotSeen: sent.NotSeen, Quiet: sent.Quiet}, err
 }
 
 func cannotAttachErr(err error, files []string) error {

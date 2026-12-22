@@ -194,8 +194,14 @@ func (f *Files) RequestSend(ctx context.Context, s FileSend) (FileSendResult, er
 		}
 	}
 
-	if err := f.m.checkWrite(ctx, s.Room, d.Agent, f.publishDecide(s.Room, d, placeholderSHA(0))); err != nil {
+	var replied string
+	if err := f.m.checkWrite(ctx, s.Room, d.Agent, f.publishDecide(s.Room, d, placeholderSHA(0), &replied)); err != nil {
 		return res, unwritable(err)
+	}
+	if d.Replaces == "" {
+		// The draft records the version it answers, so that a later confirm
+		// settles that text and not one the sender never saw.
+		d.Base = replied
 	}
 
 	paths := false
@@ -574,7 +580,7 @@ func (f *Files) confirmSend(ctx context.Context, q store.Request, how sendApprov
 	for _, x := range d.Files {
 		sf.Files = append(sf.Files, x.StagedFile)
 	}
-	decideAll := f.publishDecide(q.Room, d, core.SHA384Hex(sf.Manifest))
+	decideAll := f.publishDecide(q.Room, d, core.SHA384Hex(sf.Manifest), new(string))
 	if how.shown != nil {
 		publish := decideAll
 		decideAll = func(v *roomView, rf *core.RecordFields) error {
@@ -634,14 +640,16 @@ func (f *Files) confirmSend(ctx context.Context, q store.Request, how sendApprov
 	return Confirmation{ID: q.ID, State: store.RequestApproved, Entry: sent.ID, Effect: sent.ID, Entries: []string{sent.ID}}, nil
 }
 
-func (f *Files) publishDecide(room string, d store.SendDraft, msha string) func(*roomView, *core.RecordFields) error {
+// publishDecide writes the draft's record. replied gets the version of the
+// message it replies to, if any.
+func (f *Files) publishDecide(room string, d store.SendDraft, msha string, replied *string) func(*roomView, *core.RecordFields) error {
 	var fields func(*roomView, *core.RecordFields) error
 	if d.Replaces != "" {
 		fields = amendDecide(f.m.ID, d.Replaces, core.KindReplace, d.Text)
 	} else {
 		var to []core.Addressee
 		fields = sendDecide(Draft{Room: room, Agent: d.Agent, Text: d.Text, To: d.To, Everyone: d.Everyone,
-			ReplyTo: d.Parent, AskHandled: d.AskHandled}, &to, new(string))
+			ReplyTo: d.Parent, AskHandled: d.AskHandled}, &to, replied)
 	}
 	return func(v *roomView, rf *core.RecordFields) error {
 		if err := fields(v, rf); err != nil {

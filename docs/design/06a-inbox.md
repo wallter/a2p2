@@ -194,6 +194,21 @@ Of the addressees' machines `send` names, in `quiet`, those not heard from
 for an hour (`QuietAfter`), with when they last were: the message is
 committed and waits for them (D96,
 `TestSendNamesTheAddresseesMachineThatHasBeenSilentSinceItsLastPull`).
+A send with files says the same once the message is written, and, when a
+thread reply names nobody, `to_omitted` counts the participants the limit
+left out (also while the send waits for the person). A send that the person
+confirms later carries no notices: its sender reads the outcome as a
+`request` entry.
+
+**A reply settles the question.** When the person replies to the current
+text of a question, the question is marked seen for them, with or without
+files. A send with files that waits settles only when the person confirms
+it, and only the text that was current when the send was asked for (the
+draft records it): a question edited in between stays open. The local API
+settles an immediate send and `Surface.Confirm` a confirmed one. The page's
+own send does neither: its answer button marks the question itself
+(`TestAPersonsReplyClearsTheQuestionWithAndWithoutAFile`,
+`TestAQuestionEditedWhileAFileReplyWaitsStaysOpen`).
 An agent registered before this rule existed keeps its cursors as they
 were.
 

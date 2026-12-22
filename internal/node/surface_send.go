@@ -193,32 +193,50 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 	}
 	d := Draft{Room: room, Agent: label, Text: in.Text, Choices: in.Choices, ReplyTo: in.ReplyTo, ReplyVersion: in.ReplyVersion,
 		AskHandled: in.AskHandled}
-	omitted := 0
-	if len(in.To) == 1 && in.To[0] == Everyone {
-		d.Everyone = true
-	} else if len(in.To) > 0 {
-		if s.beforeAddressees != nil {
-			s.beforeAddressees()
-		}
-		if d.To, err = s.addresseesWith(ctx, room, in.To, route); err != nil {
-			return Sent{}, err
-		}
+	if err := s.addressTo(ctx, route, in.To, &d); err != nil {
+		return Sent{}, err
 	}
-
 	d.Key = sendKey(label, room, in, d.To, d.Everyone)
-	if len(in.To) == 0 && in.Thread && in.ReplyTo != "" {
-		if d.To, omitted, err = s.participants(ctx, room, label, in.ReplyTo); err != nil {
-			return Sent{}, err
-		}
+	omitted, err := s.addressThread(ctx, label, in, &d)
+	if err != nil {
+		return Sent{}, err
 	}
 	sent, err := keyed(s.m.Send(ctx, d))
 	if err == nil && !sent.Already {
 		sent.ToOmitted = omitted
-		sent.NotRegistered = s.unregisteredHere(ctx, sent.To)
-		sent.NotSeen = s.notSeenThere(ctx, sent.Room, sent.To)
-		sent.Quiet = s.quietMachines(ctx, sent.Room, sent.To)
+		s.noteRecipients(ctx, &sent)
 	}
 	return s.labelled(ctx, sent, err)
+}
+
+// addressTo fills d with the recipients the sender named.
+func (s *Surface) addressTo(ctx context.Context, route sendRoute, to []string, d *Draft) (err error) {
+	if len(to) == 1 && to[0] == Everyone {
+		d.Everyone = true
+	} else if len(to) > 0 {
+		if s.beforeAddressees != nil {
+			s.beforeAddressees()
+		}
+		d.To, err = s.addresseesWith(ctx, d.Room, to, route)
+	}
+	return err
+}
+
+// addressThread fills d with the thread's participants when a thread reply
+// names nobody, and counts those the limit left out.
+func (s *Surface) addressThread(ctx context.Context, label string, in SendInput, d *Draft) (omitted int, err error) {
+	if len(in.To) == 0 && in.Thread && in.ReplyTo != "" {
+		d.To, omitted, err = s.participants(ctx, d.Room, label, in.ReplyTo)
+	}
+	return omitted, err
+}
+
+// noteRecipients adds what a written message owes its sender about the
+// recipients it went to.
+func (s *Surface) noteRecipients(ctx context.Context, sent *Sent) {
+	sent.NotRegistered = s.unregisteredHere(ctx, sent.To)
+	sent.NotSeen = s.notSeenThere(ctx, sent.Room, sent.To)
+	sent.Quiet = s.quietMachines(ctx, sent.Room, sent.To)
 }
 
 func (s *Surface) unregisteredHere(ctx context.Context, to []core.Addressee) []core.Addressee {

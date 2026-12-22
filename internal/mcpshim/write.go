@@ -112,16 +112,25 @@ func sentOf(m localapi.SendResp, local string) sent {
 	if !m.OnlyMachine {
 		s.Note += noteFetch
 	}
-	if len(m.NotRegistered) > 0 {
-		s.Note += " " + noteHeld(lines(m.NotRegistered))
-	}
-	if len(m.NotSeen) > 0 {
-		s.Note += " " + localapi.NotSeenText(lines(m.NotSeen)) + "."
-	}
-	if len(m.Quiet) > 0 {
-		s.Note += " " + localapi.QuietText(m.Quiet) + "."
+	for _, n := range recipientNotes(m.NotRegistered, m.NotSeen, m.Quiet) {
+		s.Note += " " + n
 	}
 	return s
+}
+
+// recipientNotes is what a send that was written says about its recipients.
+func recipientNotes(notRegistered, notSeen []string, quiet []localapi.QuietMachine) []string {
+	var notes []string
+	if len(notRegistered) > 0 {
+		notes = append(notes, noteHeld(lines(notRegistered)))
+	}
+	if len(notSeen) > 0 {
+		notes = append(notes, localapi.NotSeenText(lines(notSeen))+".")
+	}
+	if len(quiet) > 0 {
+		notes = append(notes, localapi.QuietText(quiet)+".")
+	}
+	return notes
 }
 
 const needsYouNote = "It stays on your person's Needs you list until they reply, mark it handled, or you withdraw it."
@@ -209,12 +218,13 @@ func (sh *shim) sendFiles(ctx context.Context, req localapi.SendReq, files []str
 		Note    string   `json:"note,omitempty"`
 	}
 	if w.State == node.RequestSent {
-		var notes []string
-		if len(w.NotRegistered) > 0 {
-			notes = append(notes, noteHeld(lines(w.NotRegistered)))
-		}
-		if len(w.Quiet) > 0 {
-			notes = append(notes, localapi.QuietText(w.Quiet)+".")
+		notes := recipientNotes(w.NotRegistered, w.NotSeen, w.Quiet)
+		if _, self := sh.self(ctx); req.Replaces == "" && addressesThisPerson(w.To, self) {
+			if req.ReplyTo != "" {
+				notes = append(notes, forYouNote)
+			} else {
+				notes = append(notes, needsYouNote)
+			}
 		}
 		return jsonOut(out{State: w.State, Message: w.Message, To: lines(w.To), Note: strings.Join(notes, " ")})
 	}

@@ -1,0 +1,152 @@
+package node
+
+import (
+	"context"
+	"fmt"
+	"testing"
+
+	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/store"
+)
+
+type personAsked struct {
+	t            *testing.T
+	ctx          context.Context
+	s            *Surface
+	a, b         *fnode
+	room, alice  string
+	human, asked string
+}
+
+func askThePerson(t *testing.T) *personAsked {
+	t.Helper()
+	ctx := context.Background()
+	ns := filesNet(t, "a", "b")
+	a, b := ns[0], ns[1]
+	room := fileRoom(t, a, b)
+	s, err := OpenSurface(ctx, a.m, a.r, SurfaceOpts{Name: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ag, err := s.Register(ctx, "test", "alice", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &personAsked{t: t, ctx: ctx, s: s, a: a, b: b, room: room, alice: ag.ID, human: s.HumanID()}
+	q, err := s.Send(ctx, SendInput{Agent: ag.ID, Room: room, Text: "Which log?", Choices: []string{"old", "new"}, To: []string{HumanLabel}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.asked = q.ID
+	return p
+}
+
+func (p *personAsked) open() []Entry {
+	p.t.Helper()
+	qs, err := p.s.Questions(p.ctx)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	return qs
+}
+
+func (p *personAsked) confirm(request string) Confirmation {
+	p.t.Helper()
+	v, err := p.s.waitingOne(p.ctx, request)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	c, err := p.s.Confirm(p.ctx, request, true, false, v.Send.Terms, v.Text)
+	if err != nil || c.State != store.RequestApproved {
+		p.t.Fatalf("confirm: %+v %v", c, err)
+	}
+	return c
+}
+
+func (p *personAsked) reply() SendInput {
+	return SendInput{Agent: p.human, ReplyTo: p.asked, Text: "this one", Thread: true}
+}
+
+func TestAPersonsReplyWithAFileConfirmedLaterClearsTheQuestionOnlyThen(t *testing.T) {
+	t.Parallel()
+	p := askThePerson(t)
+	if err := p.a.st.SetFilesAsk(p.ctx, p.room, true, p.a.m.now()); err != nil {
+		t.Fatal(err)
+	}
+	res, err := p.s.SendFiles(p.ctx, p.reply(), []string{writeSource(t, "x.log", "a log")})
+	if err != nil || res.State == RequestSent {
+		t.Fatalf("send: %+v %v", res, err)
+	}
+	if qs := p.open(); len(qs) != 1 {
+		t.Fatalf("a send that still waits settled the question: %+v", qs)
+	}
+	p.confirm(res.Request)
+	if qs := p.open(); len(qs) != 0 {
+		t.Fatalf("still open after the confirm: %+v", qs)
+	}
+}
+
+func TestAQuestionEditedWhileAFileReplyWaitsStaysOpen(t *testing.T) {
+	t.Parallel()
+	p := askThePerson(t)
+	if err := p.a.st.SetFilesAsk(p.ctx, p.room, true, p.a.m.now()); err != nil {
+		t.Fatal(err)
+	}
+	res, err := p.s.SendFiles(p.ctx, p.reply(), []string{writeSource(t, "x.log", "a log")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.a.tick()
+	if _, err := p.s.Send(p.ctx, SendInput{Agent: p.alice, Replaces: p.asked, Text: "Which log now?"}); err != nil {
+		t.Fatal(err)
+	}
+	p.confirm(res.Request)
+	if qs := p.open(); len(qs) != 1 || qs[0].Text != "Which log now?" {
+		t.Fatalf("an edit the reply never answered must stay open: %+v", qs)
+	}
+}
+
+func TestASendWithFilesReportsWhatATextSendReports(t *testing.T) {
+	t.Parallel()
+	p := askThePerson(t)
+	file := writeSource(t, "x.log", "a log")
+	bob := core.Addressee{Node: p.b.id, Agent: "bob"}
+	if err := p.a.st.SetFilesAsk(p.ctx, p.room, false, p.a.m.now()); err != nil {
+		t.Fatal(err)
+	}
+	in := SendInput{Agent: p.alice, Room: p.room, Text: "see", To: []string{bob.Agent + "@" + bob.Node}}
+	text, err := p.s.Send(p.ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := p.s.SendFiles(p.ctx, in, []string{file})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(text.NotSeen) != 1 || fmt.Sprint(files.NotSeen) != fmt.Sprint(text.NotSeen) || files.OnlyMachine != text.OnlyMachine {
+		t.Fatalf("text %+v %v, files %+v %v", text.NotSeen, text.OnlyMachine, files.NotSeen, files.OnlyMachine)
+	}
+
+	root := p.asked
+	for i := range core.MaxTo + 2 {
+		ag, err := p.s.Register(p.ctx, "test", fmt.Sprintf("w%02d", i), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.s.Send(p.ctx, SendInput{Agent: ag.ID, ReplyTo: root, Text: "me too"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	thread := SendInput{Agent: p.alice, ReplyTo: root, Text: "all of you", Thread: true}
+	text, err = p.s.Send(p.ctx, thread)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err = p.s.SendFiles(p.ctx, thread, []string{file})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text.ToOmitted == 0 || files.ToOmitted != text.ToOmitted {
+		t.Fatalf("left out: text %d, files %d", text.ToOmitted, files.ToOmitted)
+	}
+}

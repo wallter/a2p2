@@ -356,3 +356,17 @@ func TestFetchAdviceForMissingCopies(t *testing.T) {
 		})
 	}
 }
+
+func TestAFileSentToThePersonSaysWhereItShowsAsATextSendDoes(t *testing.T) {
+	t.Parallel()
+	c := startDaemon(t)
+	a := connect(t, c, "alice")
+	file := filepath.Join(t.TempDir(), "build.log")
+	if err := os.WriteFile(file, []byte("built"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := ok(t, a, "send", map[string]any{"text": "the log", "to": []string{"human"}, "files": []string{file}})
+	if !strings.Contains(noteOf(t, out), needsYouNote) {
+		t.Fatalf("send with a file to the person = %s", out)
+	}
+}

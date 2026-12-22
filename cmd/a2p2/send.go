@@ -153,23 +153,23 @@ func printSendFilesNotices(to []string, w localapi.SendFilesResp, autoRoom bool)
 	if autoRoom && w.RoomLabel != "" && w.RoomLabel != node.LocalLabel {
 		fmt.Fprintln(os.Stderr, "in room "+display.EscapeDisplay(w.RoomLabel))
 	}
-	if bareName(to) {
-		fmt.Fprintln(os.Stderr, "to "+escapeAll(w.To, ", "))
-	}
+	m := localapi.SendResp{To: w.To, ToOmitted: w.ToOmitted}
 	if w.State == node.RequestSent {
-		if line := notRegisteredLine(w.NotRegistered); line != "" {
-			fmt.Fprintln(os.Stderr, "warning: "+line)
-		}
-		if len(w.Quiet) > 0 {
-			fmt.Fprintln(os.Stderr, localapi.QuietText(w.Quiet))
-		}
+		m.NotRegistered, m.NotSeen, m.Quiet = w.NotRegistered, w.NotSeen, w.Quiet
 	}
+	printRecipientNotices(to, m)
 }
 
 func printSendNotices(to []string, m localapi.SendResp, autoRoom bool) {
 	if autoRoom && m.RoomLabel != "" && m.RoomLabel != node.LocalLabel {
 		fmt.Fprintln(os.Stderr, "in room "+display.EscapeDisplay(m.RoomLabel))
 	}
+	printRecipientNotices(to, m)
+}
+
+// printRecipientNotices says what a send, with or without files, has to say
+// about its recipients.
+func printRecipientNotices(to []string, m localapi.SendResp) {
 	if bareName(to) {
 		fmt.Fprintln(os.Stderr, "to "+escapeAll(m.To, ", "))
 	}

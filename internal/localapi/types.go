@@ -45,7 +45,10 @@ type (
 		Message       string         `json:"message,omitempty"`
 		RoomLabel     string         `json:"room_label,omitempty"`
 		To            []string       `json:"to,omitempty"`
+		ToOmitted     int            `json:"to_omitted,omitempty"`
 		NotRegistered []string       `json:"not_registered,omitempty"`
+		NotSeen       []string       `json:"not_seen,omitempty"`
+		OnlyMachine   bool           `json:"only_machine,omitempty"`
 		Quiet         []QuietMachine `json:"quiet,omitempty"`
 	}
 

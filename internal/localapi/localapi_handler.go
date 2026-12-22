@@ -48,37 +48,17 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			if err != nil {
 				return nil, err
 			}
-			out := SendFilesOf(f)
-			if len(f.To) > 0 {
-				out.To = s.AgentIDs(ctx, f.To)
-				if len(f.NotRegistered) > 0 {
-					out.NotRegistered = s.AgentIDs(ctx, f.NotRegistered)
-				}
-				out.Quiet = quietMachinesOf(f.To, out.To, f.Quiet)
+			// A send still waiting for the person settles in Surface.Confirm.
+			if f.State == node.RequestSent && f.Replaces == "" {
+				s.Answered(ctx, in.Agent, f.Draft.Parent, f.Draft.Base)
 			}
-			return out, nil
+			return SendFilesRespOf(ctx, s, f), nil
 		}
 		m, err := s.Send(ctx, in)
 		if err == nil && in.ReplyTo != "" && m.ReplyVersion != "" {
 			s.Answered(ctx, in.Agent, in.ReplyTo, m.ReplyVersion)
 		}
-		out := SendResp{ID: m.ID, Message: m.Message, Room: m.Room, RoomLabel: m.Label, ToOmitted: m.ToOmitted,
-			OnlyMachine: m.OnlyMachine, Already: m.Already}
-		if out.Message == "" {
-			out.Message = out.ID
-		}
-		if err != nil || len(m.To) == 0 {
-			return out, err
-		}
-		out.To = s.AgentIDs(ctx, m.To)
-		if len(m.NotRegistered) > 0 {
-			out.NotRegistered = s.AgentIDs(ctx, m.NotRegistered)
-		}
-		if len(m.NotSeen) > 0 {
-			out.NotSeen = s.AgentIDs(ctx, m.NotSeen)
-		}
-		out.Quiet = quietMachinesOf(m.To, out.To, m.Quiet)
-		return out, nil
+		return SendRespOf(ctx, s, m), err
 	})
 	handle(mux, "fetch", func(ctx context.Context, r FetchReq) (FetchResp, error) {
 		if r.WaitMS < 0 || r.WaitMS > core.MaxFetchWaitMS {

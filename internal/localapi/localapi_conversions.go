@@ -1,6 +1,8 @@
 package localapi
 
 import (
+	"context"
+
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -64,8 +66,43 @@ func RoomFilesOf(v node.RoomFilesView) RoomFiles {
 	return RoomFiles{Mode: v.Mode, Held: v.Held, Budget: v.Budget, Ask: v.Ask}
 }
 
-func SendFilesOf(r node.FileSent) SendFilesResp {
-	return SendFilesResp{Request: r.Request, State: r.State, Message: r.Message, RoomLabel: r.Label}
+// SendRespOf is the answer to a text send, with its recipients as agent ids.
+func SendRespOf(ctx context.Context, s *node.Surface, m node.Sent) SendResp {
+	out := SendResp{ID: m.ID, Message: m.Message, Room: m.Room, RoomLabel: m.Label, ToOmitted: m.ToOmitted,
+		OnlyMachine: m.OnlyMachine, Already: m.Already}
+	if out.Message == "" {
+		out.Message = out.ID
+	}
+	if len(m.To) == 0 {
+		return out
+	}
+	out.To = s.AgentIDs(ctx, m.To)
+	if len(m.NotRegistered) > 0 {
+		out.NotRegistered = s.AgentIDs(ctx, m.NotRegistered)
+	}
+	if len(m.NotSeen) > 0 {
+		out.NotSeen = s.AgentIDs(ctx, m.NotSeen)
+	}
+	out.Quiet = quietMachinesOf(m.To, out.To, m.Quiet)
+	return out
+}
+
+// SendFilesRespOf is the answer to a send with files.
+func SendFilesRespOf(ctx context.Context, s *node.Surface, f node.FileSent) SendFilesResp {
+	out := SendFilesResp{Request: f.Request, State: f.State, Message: f.Message, RoomLabel: f.Label,
+		ToOmitted: f.ToOmitted, OnlyMachine: f.OnlyMachine}
+	if len(f.To) == 0 {
+		return out
+	}
+	out.To = s.AgentIDs(ctx, f.To)
+	if len(f.NotRegistered) > 0 {
+		out.NotRegistered = s.AgentIDs(ctx, f.NotRegistered)
+	}
+	if len(f.NotSeen) > 0 {
+		out.NotSeen = s.AgentIDs(ctx, f.NotSeen)
+	}
+	out.Quiet = quietMachinesOf(f.To, out.To, f.Quiet)
+	return out
 }
 
 func roomLevelsOf(ls []node.RoomLevel) []RoomLevel {
