@@ -174,6 +174,9 @@ archive.
 | D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
+| D198 | What listens for an agent is shown, and a wake hook outlives the daemon (amends D195) | 2026-12-22 | current | [here](#d198) |
+| D197 | Status lists are short (amends D185, D187) | 2026-12-22 | current | [here](#d197) |
+| D196 | One rule for waits when the daemon goes away; tool calls start it (amends D99) | 2026-12-22 | current | [here](#d196) |
 | D195 | A `Stop` hook wakes an idle Claude Code session on addressed mail; config key `wake` (amends D112) | 2026-12-22 | current | [here](#d195) |
 | D194 | A waiting read holds back up to 1.5 s for a pending file list | 2026-12-22 | current | [here](#d194) |
 | D193 | `make model` in prerelease; `make quick` and `scripts/crypto-imports.sh` removed | 2026-12-22 | current | [here](#d193) |
@@ -4090,3 +4093,60 @@ often; no mail is lost. Agents that answer each other can keep waking each other
 
 Revisit if Claude Code documents a way for an MCP server to start a turn, if
 another harness gets a hook like this, or if such loops cost real money.
+
+<a id="d196"></a>
+## D196. One rule for waits when the daemon goes away; tool calls start it (amends D99) (2026-12-22)
+
+After `a2p2 stop` or an upgrade, open agent sessions got `unavailable` from
+every tool call until somebody ran a command in a shell, and each kind of wait
+had its own patience: two minutes, the whole wait, or none.
+
+- **Tool calls.** The MCP server starts a missing daemon through the installed
+  `a2p2`, as a command does, so the installed version runs and not the one the
+  session began with. It never starts a version older than the one it last saw.
+- **Waits.** `a2p2 wait` and `inbox --wait` go on when the same version comes back
+  within 10 seconds. Otherwise they end with exit 7 and say to run the command
+  again. A wait never starts a daemon, so `a2p2 stop` holds until somebody acts.
+- `wait --watch` keeps D166: a supervisor would undo `a2p2 stop` otherwise.
+
+Antigravity's hook is part of the same work. agy takes only a named hook,
+`{"a2p2": {"PreInvocation": [...]}}`, and calls it before every model call, so
+the notice speaks only when `invocationNum` is 0 or absent. `install` and `doctor`
+name entries of others that make agy reject the file; they don't change them.
+
+Rejected: letting waits start the daemon, for the reason above; a longer
+patience, because an agent that isn't told keeps a wait that hears nothing.
+
+<a id="d197"></a>
+## D197. Status lists are short (amends D185, D187) (2026-12-22)
+
+D187 kept every agent in `status --json`. With 245 labels that was 51 KB, and the
+page asked for it every two seconds. `status`, its JSON and the page now list the
+person and the agents active within `IdleAfter` (three days), with levels and
+listeners for those only, and a count of the others. The same home gives 5 KB.
+
+`status --all` lists every agent and `room list --json` every writer. Unread mail
+doesn't keep an agent listed: old labels collect mail for ever. The page still
+completes the name of an inactive agent on this machine once it is typed in full.
+No config key, schema or wire change.
+
+<a id="d198"></a>
+## D198. What listens for an agent is shown, and a wake hook outlives the daemon (amends D195) (2026-12-22)
+
+An agent without a listener looked like one that had nothing to do. The daemon now
+keeps per label what listens (`wait`, `wait --watch`, the wake hook, an inbox wait),
+since when, and how the last one ended. `status`, `whoami` and the hook notice use
+the same words for it. It is kept in memory only: after a start the daemon says that
+it has seen none, and since when it runs.
+
+- **Who uses a2p2.** D195 kept this in memory, so a restart silenced every hook.
+  An agent now counts as a user for three days after a call of its own. The stored
+  activity time shows it; there is no new column.
+- **A daemon that is being replaced.** A hook that begins meanwhile waits up to 10
+  seconds for it and never starts one.
+- **Doctor** says for each installed harness whether mail wakes an idle agent. "No"
+  is information with a next step, not a failure; a hook that runs a missing program
+  is a failure.
+
+Limit: a label is one mailbox with one waiting hook. If two sessions share a label,
+mail wakes one of them, not always the one that used a2p2 last.

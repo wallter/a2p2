@@ -461,7 +461,8 @@ original two-second deadline. The daemon accepts a retry of the current
 committed token even if the first reply never arrived.
 Printed reports still use best-effort commits.
 The line is the same for every room and filter. It contains no report data. At the turn-start
-event configured for each harness, an exact match in the `prompt` field
+event configured for each harness, an exact match in the `prompt` field (`lastUserInput` on Antigravity's
+`PreInvocation`, which acts only on a turn's first model call)
 after trimming whitespace skips the unread request. Normal prompts and Stop hooks
 still check unread mail.
 

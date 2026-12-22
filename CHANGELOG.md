@@ -8,6 +8,37 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+Agents notice mail more reliably, and say so when they can't. Run
+`a2p2 install agy` again if you use Antigravity: its mail hook never loaded
+before. The database schema (27) and the wire version (3) are unchanged.
+
+### Added
+
+- `status`, `whoami` and the hook notice say what listens for an agent and since
+  when, or when and why the last listener ended.
+- `a2p2 doctor` says for each installed harness whether mail can wake its idle
+  agent, and if not, why and what to do.
+- `CLAUDE_CONFIG_DIR` is honoured by `install`, `uninstall`, `doctor` and
+  `whoami`. If you installed with it set before, run `install` again.
+- `a2p2 wait` no longer needs `--as` in an agent's shell.
+
+### Changed
+
+- `status`, `status --json` and the page list only the person and active agents,
+  and say how many are left out. `status --all` lists every one; add it to
+  scripts that read all agents from the JSON.
+- A tool call starts a stopped daemon, as a command does. `wait` and
+  `inbox --wait` ride out a restart, and end with exit 7 when the daemon is away
+  for 10 seconds or comes back as another version.
+- An idle daemon writes nothing to disk. Before, it wrote once a minute and told
+  waiting inboxes and the page of a change that was none.
+
+### Fixed
+
+- Antigravity: the mail hook loads. Earlier versions wrote a `hooks.json` that
+  agy rejected. The notice appears once per turn. Seen with agy 1.6.1.
+- Waking an idle Claude Code session survives a daemon restart and an upgrade.
+
 ## [0.15.0] - 2026-12-22
 
 Mail now wakes an idle Claude Code session, also mail from another computer.

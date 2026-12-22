@@ -329,7 +329,7 @@ default.
   usage error, a refused request, an incomplete marked report (missing
   `mark` on mail or a missing preview without signal mode agreement), a daemon unreachable for the whole
   remaining time, uncertain adapter acceptance, or a failed commit after adapter acceptance.
-  `inbox --peek --wait` reconnects the same way, for up to two minutes away.
+  `inbox --peek --wait` reconnects the same way. Both end with status 7 after 10 seconds without a daemon (D196).
   After printing or adapter acceptance, the CLI sends the answer's
   `mark` to `inbox_mark_commit`. The first attempt has one second.
   On a connection loss or timeout, the CLI retries the same token once
