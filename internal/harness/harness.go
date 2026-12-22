@@ -37,13 +37,13 @@ type spec struct {
 	wrapped bool
 	nested  bool
 	first   string
+	named   bool // events sit under a hook's name (agy.go)
 }
 
 var specs = map[string]spec{
-	"claude": {"claude", []string{".claude", "settings.json"}, true, true, "UserPromptSubmit"},
-	"codex":  {"codex", []string{".codex", "hooks.json"}, true, true, "UserPromptSubmit"},
-
-	"agy": {"agy", []string{".gemini", "config", "hooks.json"}, false, false, "PreInvocation"},
+	"claude": {"claude", []string{".claude", "settings.json"}, true, true, "UserPromptSubmit", false},
+	"codex":  {"codex", []string{".codex", "hooks.json"}, true, true, "UserPromptSubmit", false},
+	"agy":    {"agy", []string{".gemini", "config", "hooks.json"}, false, false, "PreInvocation", true},
 }
 
 func (o Options) lookPath(f string) (string, error) {
@@ -381,6 +381,10 @@ func installHooked(name string, o Options) (string, error) {
 	if _, err := resolve(h.path); err != nil {
 		return "", err
 	}
+	// A hook file a2p2 will not edit is refused before anything changes.
+	if _, err := h.place(name, h.spec.first, true, o); err != nil {
+		return "", err
+	}
 	if path, _ := codexConfig(o); name == "codex" {
 		if _, err := resolve(path); err != nil {
 			return "", err
@@ -422,7 +426,7 @@ func installHooked(name string, o Options) (string, error) {
 		return strings.Join(rep, "\n"), err
 	}
 
-	c, err := h.set(name, h.spec.first, true, o)
+	c, err := h.place(name, h.spec.first, true, o)
 	if err != nil {
 		return strings.Join(rep, "\n"), err
 	}
@@ -433,7 +437,7 @@ func installHooked(name string, o Options) (string, error) {
 	// Claude Code gets the wake hook (D195). Earlier versions could add
 	// another end-of-turn hook (D112), which goes. A Stop value that is not
 	// an array is left alone.
-	old, err := h.set(name, "Stop", name == "claude", o)
+	old, err := h.place(name, "Stop", name == "claude", o)
 	old = old && err == nil
 	if name == "claude" {
 		if err != nil {
@@ -462,6 +466,9 @@ func installHooked(name string, o Options) (string, error) {
 			rep = append(rep, "the file as it was before a2p2 first changed it is kept at "+h.path+bakSuffix+
 				" until uninstall restores it")
 		}
+	}
+	if warn := h.rejection(); warn != "" {
+		rep = append(rep, warn+"; "+rejectionFix)
 	}
 	if name == "codex" {
 		rep = append(rep, "Codex requires trusting new hooks: open the Codex TUI and approve them with /hooks")
@@ -497,7 +504,7 @@ func Uninstall(name string, o Options) (string, error) {
 	p := prefix(o)
 	var changed []string
 	for _, ev := range hookEvents(h.spec) {
-		c, err := h.set(name, ev, false, o)
+		c, err := h.place(name, ev, false, o)
 		if err != nil {
 			return "", err
 		}
@@ -635,9 +642,11 @@ func Doctor(o Options) []Check {
 		o := o
 		hook := Check{Name: name + " hook", Fix: "a2p2 install " + name}
 		reg := Check{Name: name + " MCP server", Fix: "a2p2 install " + name}
-		var found string
+		var found, problem, fix string
 		h, err := loadHooks(name, o)
-		if err == nil {
+		if err == nil && h.spec.named {
+			found, problem, fix = h.namedHook(name)
+		} else if err == nil {
 			var arr []json.RawMessage
 			if arr, err = h.array(h.spec.first); err == nil {
 				for _, e := range arr {
@@ -662,6 +671,8 @@ func Doctor(o Options) []Check {
 			hook.Info = err.Error()
 		case found == "":
 			hook.Info = "the unread-notice hook is missing from " + h.path + " although the MCP server is registered"
+		case problem != "":
+			hook.Info, hook.Fix = problem, fix
 		case found != want:
 			hook.Info = "hook in " + h.path + " points at a different a2p2 binary: " + found
 		default:

@@ -100,7 +100,7 @@ func seed(t *testing.T, name string, o Options) string {
 
 	body := `{"model":"x","n":1.50,"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo hi"}]}],"UserPromptSubmit":[{"hooks":[{"type":"command","command":"other"}]}]}}`
 	if name == "agy" {
-		body = `{"PostToolUse":[{"type":"command","command":"echo hi"}],"PreInvocation":[{"type":"command","command":"other"}]}`
+		body = `{"mine":{"PostToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"echo hi"}]}],"PreInvocation":[{"type":"command","command":"other"}]},"other":{}}`
 	}
 	p := hookPath(name, o)
 	os.MkdirAll(filepath.Dir(p), 0o755)
@@ -135,7 +135,7 @@ func TestInstallFresh(t *testing.T) {
 		cmd := `/opt/a2p2 hook --harness ` + name + ` --event `
 		switch name {
 		case "agy":
-			want = map[string]any{"PreInvocation": []any{map[string]any{"type": "command", "command": cmd + "PreInvocation", "timeout": 5.0}}}
+			want = map[string]any{"a2p2": map[string]any{"PreInvocation": []any{map[string]any{"type": "command", "command": cmd + "PreInvocation", "timeout": 5.0}}}}
 		default:
 			want = map[string]any{"UserPromptSubmit": []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": cmd + "UserPromptSubmit", "timeout": 5.0}}}}}
 			if name == "claude" {
