@@ -15,7 +15,7 @@ import (
 
 func inboxRoutes(mux *route, s *node.Surface) {
 	respOf := func(v node.InboxView) InboxResp {
-		out := InboxResp{Entries: entriesOf(v.Entries), Waiting: make([]Wait, node.Streams(v.Waiting)), More: v.More, MoreToYou: v.MoreToYou, Earlier: v.Earlier, EarlierRooms: earlierRoomsOf(v.EarlierRooms), Filtered: roomLevelsOf(v.Filtered), ThreadNew: v.ThreadNew, ThreadHead: v.ThreadHead, OtherNew: v.OtherNew, OtherHead: v.OtherHead, ThreadEntries: entriesOf(v.ThreadEntries)}
+		out := InboxResp{Entries: entriesOf(v.Entries), Waiting: make([]Wait, node.Streams(v.Waiting)), More: v.More, MoreToYou: v.MoreToYou, Older: v.Older, Earlier: v.Earlier, EarlierRooms: earlierRoomsOf(v.EarlierRooms), Filtered: roomLevelsOf(v.Filtered), ThreadNew: v.ThreadNew, ThreadHead: v.ThreadHead, OtherNew: v.OtherNew, OtherHead: v.OtherHead, ThreadEntries: entriesOf(v.ThreadEntries)}
 		return out
 	}
 	inboxOpts := func(r InboxReq) node.InboxOpts {

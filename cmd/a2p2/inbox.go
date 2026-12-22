@@ -168,6 +168,9 @@ func inbox(c *cmd, args []string) error {
 		for _, e := range res.Entries {
 			printEntry(buf, e, as, roomName == "")
 		}
+		if res.Older > 0 {
+			fmt.Fprintf(buf, "(%s: see %s)\n", node.OlderPosts(res.Older), historyCommand(roomName))
+		}
 		if len(res.Waiting) > 0 {
 			fmt.Fprintf(buf, "(%d stream(s) still being fetched from other machines)\n", len(res.Waiting))
 		}

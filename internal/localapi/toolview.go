@@ -219,6 +219,9 @@ type ToolInbox struct {
 	// MoreToYou is how many of More are for the agent itself.
 	MoreToYou int `json:"more_to_you,omitempty"`
 
+	// Older says how many room-wide posts expired unread since the last read.
+	Older string `json:"older,omitempty"`
+
 	Waited   bool       `json:"waited,omitempty"`
 	Rooms    []ToolRoom `json:"rooms,omitempty"`
 	Fetching int        `json:"streams_still_fetching,omitempty"`
@@ -236,6 +239,14 @@ func ToolCut(id string, leftOut int) string {
 		return ""
 	}
 	return fmt.Sprintf("cut to fit max_bytes: text is only the start, %d bytes as written here were left out. No result of this tool within max_bytes holds the rest (thread of its id without max_bytes returns it whole); a person can read it with: a2p2 inbox --thread %s", leftOut, display.EscapeDisplay(id))
+}
+
+// ToolOlder is the one line on room-wide posts that expired unread, or nothing.
+func ToolOlder(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return node.OlderPosts(n) + ": see inbox recent"
 }
 
 func ToolLevels(ls []RoomLevel, local string) ([]ToolLevel, int) {
@@ -342,7 +353,7 @@ func toolRoom(id, label, local string) ToolRoom {
 
 func inboxForSizing(v node.InboxView, local string, compact bool) ToolInbox {
 	out := budgetInbox(entriesOf(v.Entries), node.Streams(v.Waiting), v.More, nil, local)
-	out.MoreToYou = v.MoreToYou
+	out.MoreToYou, out.Older = v.MoreToYou, ToolOlder(v.Older)
 	if compact && len(out.Messages) > 1 {
 		out.CompactPreviews()
 	}

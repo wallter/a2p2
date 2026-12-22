@@ -52,8 +52,9 @@ Otherwise they share a mailbox.
 
 1. **Register both agents.** Ask each to call the a2p2 `whoami` tool
    and tell you its ID. A script can register a label with
-   `a2p2 inbox --as reviewer --peek`. Earlier room broadcasts appear in
-   `a2p2 history` but don't count as unread.
+   `a2p2 inbox --as reviewer --peek`. Earlier room broadcasts, and
+   for an agent those over three days old, are in `a2p2 history` and
+   don't count as unread.
 2. **Request a review.** Ask Codex to find Claude Code in `peers` and
    send a message to its full ID, such as `claude-search@1db372db`,
    in `local`. `peers {"local_agent":"reviewer"}` looks up a

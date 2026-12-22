@@ -63,8 +63,17 @@ func TestReaderAwayThirtyOneDaysGetsExpiredNoticesThroughRelayThenContinues(t *t
 	reader.mustPull(room, author, PullOpts{})
 	reader.register("carol")
 
-	first := author.send(room, "alice", "old one")
-	second := author.send(room, "alice", "old two")
+	// Mail that names the reader: a room-wide post would have lapsed (D201).
+	brief := func(text string) string {
+		t.Helper()
+		s, err := author.m.Send(t.Context(), Draft{Room: room, Agent: "alice", Text: text,
+			To: []core.Addressee{{Node: reader.id, Agent: "carol"}, {Node: relay.id, Agent: "bob"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.ID
+	}
+	first, second := brief("old one"), brief("old two")
 	relay.mustPull(room, author, PullOpts{})
 	wantKinds(t, relay.inbox(room, "bob"), "message:old one", "message:old two")
 

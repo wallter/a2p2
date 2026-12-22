@@ -604,7 +604,7 @@ func (h *harness) check() {
 						continue
 					}
 					rid := x.rec.ID
-					if !relevant(x.rec, id, a) || !g.inTime(x.rec, id, a) || l.keys[string(rid)] ||
+					if !relevant(x.rec, id, a) || !g.inTime(x.rec, id, a) || m.lapsed(x.rec, h.w.Now) || l.keys[string(rid)] ||
 						l.keys["x:"+string(rid)] || x.dropped == Withdrawn || x.dropped == NotAdmitted ||
 						h.handledBy[string(id)+"|"+string(rid)] {
 						continue

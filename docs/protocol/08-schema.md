@@ -50,7 +50,7 @@ The step from 26 to 27 added the partial covering index `records_missing` (`reco
 | `allowances` | `id`, `kind` (`room`, `join`), `room` (id), `machines` (JSON list of full node ids), `places`, `used`, `net`, `listen`, `net_base` (the networking decision in force when it was given), `net_request` and `net_off` (the decisions made and taken back under it), `created`, `expires`, `seen` (the latest time noticed while open), `ended`, `why`, `invites`, `refusals`, `refusal` (the latest reason), `let_in` (JSON list of the places used), `label`, `rev`, `dismissed` (D98); times in milliseconds; local only, kept after it ended | `id` |
 | `client_refs` | `agent`, `ref`, `digest`, `room`, `record`, `created`, `at` (D90): a program's key for one send, so a send repeated after a lost answer writes no second message | (`agent`,`ref`); (`at`) |
 | `room_files` | `room`, `mode`, `decided_at`, `ask` (D102: whether the person is asked before agents here send files) | `room` |
-| `meta` | `key`, `value`; `backlog_agents` and `backlog_joins`: the highest row ids of `agents` and `joins` when the rule of D201 came; its presence with `rooms` and `agents` marks a database as an a2p2 one | `key` |
+| `meta` | `key`, `value`; empty on a new database and nothing reads it, but its presence with `rooms` and `agents` marks a database as an a2p2 one | `key` |
 
 `observed` holds what each peer last reported; `log.arrival` is a position
 allocated once per stored entry, from the counter `rooms.arrivals`, never

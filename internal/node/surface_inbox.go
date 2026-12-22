@@ -266,6 +266,8 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 			defer s.board.openWait(label, scope)()
 		}
 	}
+	// Only a plain read says what lapsed, not a wait, a peek or a filtered look.
+	tell := wait == 0 && watch == nil && !o.Snapshot && !f.active() && !IsPerson(label)
 	start := time.Now()
 	deadline := start.Add(wait)
 	hold := listHold{holds: &s.lists, deadline: deadline}
@@ -296,6 +298,9 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		var w *inboxWindow
 		if watch == nil {
 			w = newInboxWindow(f, limit)
+			if tell {
+				w.lapsed = map[string][]string{}
+			}
 			if mk != "" {
 				w.prior = s.reported.current(mk)
 			}
@@ -370,6 +375,9 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 			}
 			if err == nil && watch == nil && !o.Snapshot {
 				err = s.showed(ctx, label, withoutRequests(v.Entries), true)
+			}
+			if err == nil && tell {
+				err = s.m.toldLapsed(ctx, label, w.lapsed)
 			}
 			if err == nil && watch != nil {
 				err = s.threadView(ctx, agent, label, watch, &v, preloaded)
@@ -454,7 +462,7 @@ func (s *Surface) inbox(ctx context.Context, label, room string, w *inboxWindow)
 		return InboxView{}, err
 	}
 	if w != nil {
-		out.More, out.MoreToYou = w.more, w.moreToYou
+		out.More, out.MoreToYou, out.Older = w.more, w.moreToYou, w.lapsedCount()
 	}
 	questions := w.questions()
 	if len(out.Entries) == 0 && len(questions) == 0 {

@@ -148,18 +148,21 @@ notice if its newest text expired first, which holds back nothing; skipped at
 level `none`. A brief whose text is not here yet holds back its author's
 stream from there, as any missing text does, and no other stream.
 
-**Room-wide posts from before the agent (D201).** A post to the room that is
-older than the agent can still arrive after it registered: its author was
-away, or the machine that let this one in did not hold it. It is not in the
-agent's time either (`agentState.backlog`): written by another machine, to
-nobody by name, no reply, and more than an hour (`BacklogSlack`) before
-`Reader.ReadsSince`, which is the later of the agent's first registration
-and the moment this machine accepted its invite to the room. `history` and the thread
-views show it; the inbox, its counts and `history --skipped` don't. The hour
-allows for an author's slow clock. The person has no such floor, nor do
-agents and joins from before this rule: `meta` holds the highest row id of
-`agents` and `joins` at the first start with it, so no clock is compared. A
-restored home keeps the first registrations it held.
+**Room-wide posts are unread for three days (D201).** For an agent, a message
+to nobody by name and with no parent leaves its inbox `RoomWideFor` after its
+`created`, by this machine's clock at the read. `roomView.lapsed` alone
+decides it, inside `decide`, so the inbox, every count, waits and hooks agree. The
+walk passes such a post before it looks for the text, so a missing one holds back
+nothing. An expiry is no event: it wakes nothing, and an open wait goes on.
+
+`Seen` still confirms a post that was shown and lapsed since, wherever
+the cursor is (`lapsedShown`). An edit or a withdrawal of an unread lapsed post is no
+notice; for a post the agent has read, the notice comes as ever. Levels and
+`history --skipped` don't look at the age.
+
+A plain inbox read (no wait, filter or `snapshot`) counts what lapsed without
+being shown (`InboxView.Older`), and records each as a confirmed `x:` notice, so it
+is told once. `Seen` moves no cursor past a post not yet told of.
 
 **Counts say whom the mail is for (D201).** `whoami`, `peek`, the hook's
 notice, the wait's line and `status --agent` count the unread mail that names

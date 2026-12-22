@@ -385,7 +385,8 @@ func TestNoticesGoOnlyToAgentsWhoSawTheOriginal(t *testing.T) {
 func TestTextThatExpiredBeforeItWasShownIsAnExpiredNoticeEvenAfterTheClockGoesBack(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	m := r.send("alice", Draft{})
+	to := r.to("bob", "carol", "dave")
+	m := r.send("alice", Draft{To: to})
 	r.now = r.now.Add(store.Retention)
 	es := r.inbox("bob")
 	wantKinds(t, es, "expired:")
@@ -405,7 +406,7 @@ func TestTextThatExpiredBeforeItWasShownIsAnExpiredNoticeEvenAfterTheClockGoesBa
 	}
 	wantKinds(t, th, "expired:")
 
-	n := r.send("alice", Draft{Text: "later"})
+	n := r.send("alice", Draft{Text: "later", To: to})
 	r.now = r.now.Add(store.Retention + time.Hour)
 	wantKinds(t, r.inbox("dave"), "expired:", "expired:")
 	if err := r.m.Prune(context.Background()); err != nil {

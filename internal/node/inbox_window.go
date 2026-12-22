@@ -26,7 +26,9 @@ type inboxWindow struct {
 	counted     []waitItem
 	candidates  int
 	oldest      time.Time
-	unlisted    []string // versions among the candidates whose file list is still to come
+	// lapsed, unless nil: the room-wide posts whose time ended unread, by room.
+	lapsed   map[string][]string
+	unlisted []string // versions among the candidates whose file list is still to come
 }
 
 func isMentionIdent(r rune) bool {

@@ -31,24 +31,10 @@ func (v *roomView) decide(g *agentState, agent string, h *rec) (inboxItem, *rec,
 		if ok, err := v.unconfirmed(g, agent, h); err != nil || !ok {
 			return inboxItem{}, nil, err
 		}
-		switch h.reason {
-		case store.ReasonWithdrawn, store.ReasonNotAdmitted:
-			return inboxItem{}, nil, nil
-		case store.ReasonMissing:
-			return inboxItem{}, h, nil
-		case store.ReasonExpired:
-			i.kind, i.key = EntryExpired, expiredMark+h.id
-		default:
-			text, ver, wait, err := v.currentText(h)
-			if err != nil || wait != nil {
-				return inboxItem{}, wait, err
-			}
-			if ver.reason != store.ReasonLive {
-				i.kind, i.key = EntryExpired, expiredMark+h.id
-			} else {
-				i.kind, i.text, i.ver = EntryMessage, text, ver
-			}
+		if v.lapsed(agent, h) {
+			return g.lapsedItem(h), nil, nil
 		}
+		return v.messageItem(h)
 	case core.KindWithdraw:
 		if h.effect != store.EffectOK {
 			return inboxItem{}, nil, nil
@@ -99,6 +85,27 @@ func (v *roomView) decide(g *agentState, agent string, h *rec) (inboxItem, *rec,
 	return i, nil, nil
 }
 
+// messageItem is a message as an inbox shows it, or the record it waits for.
+func (v *roomView) messageItem(h *rec) (inboxItem, *rec, error) {
+	expired := inboxItem{h: h, kind: EntryExpired, key: expiredMark + h.id}
+	switch h.reason {
+	case store.ReasonWithdrawn, store.ReasonNotAdmitted:
+		return inboxItem{}, nil, nil
+	case store.ReasonMissing:
+		return inboxItem{}, h, nil
+	case store.ReasonExpired:
+		return expired, nil, nil
+	}
+	text, ver, wait, err := v.currentText(h)
+	if err != nil || wait != nil {
+		return inboxItem{}, wait, err
+	}
+	if ver.reason != store.ReasonLive {
+		return expired, nil, nil
+	}
+	return inboxItem{h: h, text: text, ver: ver, kind: EntryMessage, key: h.id}, nil, nil
+}
+
 func (v *roomView) addHead(heads map[string][]string, r *rec) (bool, error) {
 	var keep []string
 	for _, id := range heads[r.author] {
@@ -143,6 +150,12 @@ func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry
 		return nil, ws, err
 	}
 
+	if w != nil && w.lapsed != nil && g.cursor != nil && g.receipts == nil {
+		var err error
+		if g.receipts, err = v.rd.Receipts(agent, v.room); err != nil {
+			return nil, nil, err
+		}
+	}
 	var heads map[string][]string
 	firstQuestion := len(w.questions())
 	var entries []Entry
@@ -179,6 +192,7 @@ func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry
 	if err != nil {
 		return nil, nil, err
 	}
+	w.noteLapsed(v.room, g)
 	entries = w.trim(entries)
 
 	for _, batch := range [][]Entry{entries, w.questions()[firstQuestion:]} {
@@ -246,7 +260,9 @@ func (v *roomView) walk(g *agentState, agent string, visit func(inboxItem) error
 					if visit == nil {
 						break
 					}
-					if err := visit(item); err != nil {
+					if item.kind == entryLapsed {
+						g.lapsed = append(g.lapsed, h.id)
+					} else if err := visit(item); err != nil {
 						return nil, nil, err
 					}
 				}

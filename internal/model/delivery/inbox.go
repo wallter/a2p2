@@ -66,18 +66,18 @@ type View struct {
 	Waiting []Gap
 }
 
-// BacklogSlack is how much older than a late agent a room-wide post must be to
-// be backlog.
-const BacklogSlack = Hour
+// RoomWideFor is how long a room-wide post is unread mail for an agent, from
+// when it was written.
+const RoomWideFor = 3 * Day
 
-func (g *agentState) backlog(r *Record, m MachineID) bool {
-	return g.late && r.Author != m && r.Kind == Message && len(r.To) == 0 && r.Parent == "" && r.Created < g.since-BacklogSlack
+func (m *Machine) lapsed(r *Record, now Time) bool {
+	return r.Kind == Message && len(r.To) == 0 && r.Parent == "" && m.clock(now)-r.Created >= RoomWideFor
 }
 
 func (g *agentState) inTime(r *Record, m MachineID, agent string) bool {
 	s := r.Stream()
 	if r.Seq > g.start[s] {
-		return !g.backlog(r, m)
+		return true
 	}
 	return r.Seq > g.early[s] && slices.Contains(r.To, Addr{m, agent})
 }
@@ -183,7 +183,7 @@ func (m *Machine) handledByAgent(msg RecordID, agent string) bool {
 	return false
 }
 
-func (m *Machine) decide(g *agentState, agent string, h *held, heads map[MachineID][]RecordID) (*Entry, *Pos) {
+func (m *Machine) decide(g *agentState, agent string, h *held, heads map[MachineID][]RecordID, now Time) (*Entry, *Pos) {
 	r := h.rec
 	var e *Entry
 	switch r.Kind {
@@ -195,26 +195,12 @@ func (m *Machine) decide(g *agentState, agent string, h *held, heads map[Machine
 
 			return nil, nil
 		}
-		switch h.dropped {
-		case Withdrawn, NotAdmitted:
+		if m.lapsed(r, now) {
 			return nil, nil
-		case Missing:
-			p := r.Pos()
-			return nil, &p
-		case Expired:
-			e = m.entry(h, ExpiredNotice, "x:"+string(r.ID))
-		default:
-			text, ver, wait := m.currentText(h)
-			if wait != nil {
-				return nil, wait
-			}
-			if m.newestExpired(ver) {
-				e = m.entry(h, ExpiredNotice, "x:"+string(r.ID))
-				break
-			}
-			e = m.entry(h, Shown, string(r.ID))
-			e.Text, e.Version = text, ver
-			e.Files, e.FilesPending = m.filesOf(ver)
+		}
+		var wait *Pos
+		if e, wait = m.messageEntry(h); e == nil {
+			return nil, wait
 		}
 	case Withdraw:
 		if _, saw := g.seenMsg[r.Ref]; !saw {
@@ -259,6 +245,30 @@ func (m *Machine) decide(g *agentState, agent string, h *held, heads map[Machine
 	return e, nil
 }
 
+func (m *Machine) messageEntry(h *held) (*Entry, *Pos) {
+	r := h.rec
+	switch h.dropped {
+	case Withdrawn, NotAdmitted:
+		return nil, nil
+	case Missing:
+		p := r.Pos()
+		return nil, &p
+	case Expired:
+		return m.entry(h, ExpiredNotice, "x:"+string(r.ID)), nil
+	}
+	text, ver, wait := m.currentText(h)
+	if wait != nil {
+		return nil, wait
+	}
+	if m.newestExpired(ver) {
+		return m.entry(h, ExpiredNotice, "x:"+string(r.ID)), nil
+	}
+	e := m.entry(h, Shown, string(r.ID))
+	e.Text, e.Version = text, ver
+	e.Files, e.FilesPending = m.filesOf(ver)
+	return e, nil
+}
+
 func (m *Machine) streams() []StreamID {
 	var out []StreamID
 	for s := range m.st.contig {
@@ -296,7 +306,7 @@ func (m *Machine) addHead(heads map[MachineID][]RecordID, r *Record) {
 	heads[r.Author] = append(keep, r.ID)
 }
 
-func (m *Machine) walk(g *agentState, agent string, advance bool) ([]Entry, map[StreamID]int, []Gap) {
+func (m *Machine) walk(g *agentState, agent string, advance bool, now Time) ([]Entry, map[StreamID]int, []Gap) {
 	pos := copyInts(g.cursor)
 	heads := copyHeads(g.heads)
 	var entries []Entry
@@ -322,7 +332,7 @@ func (m *Machine) walk(g *agentState, agent string, advance bool) ([]Entry, map[
 					wait[s] = Gap{Stream: s, Have: m.contigOf(s), Known: m.contigOf(s), Link: true}
 					break
 				}
-				e, block := m.decide(g, agent, h, heads)
+				e, block := m.decide(g, agent, h, heads, now)
 				if block != nil {
 					wait[s] = Gap{Stream: s, Have: m.contigOf(s), Known: m.contigOf(s), Text: true, At: *block}
 					break
@@ -368,7 +378,7 @@ func (w *World) Inbox(id MachineID, agent string) (View, error) {
 			es = append(es, Entry{Key: k, Kind: VoidedNotice, Record: id, Message: id})
 		}
 	}
-	e, _, gaps := m.walk(g, agent, false)
+	e, _, gaps := m.walk(g, agent, false, w.Now)
 	return View{Entries: append(es, e...), Waiting: gaps}, nil
 }
 
@@ -424,6 +434,13 @@ func (w *World) Confirm(id MachineID, agent string, entries []Entry) ([]bool, er
 		return nil, err
 	}
 	now := v.Entries
+	for _, e := range entries { // shown to the agent, and lapsed since
+		if h := m.get(e.Message); h != nil && m.lapsed(h.rec, w.Now) && m.unconfirmed(g, agent, h.rec) {
+			if x, _ := m.messageEntry(h); x != nil {
+				now = append(now, *x)
+			}
+		}
+	}
 	ok := make([]bool, len(entries))
 	var accept []Entry
 	for i, e := range entries {
@@ -450,7 +467,7 @@ func (w *World) Confirm(id MachineID, agent string, entries []Entry) ([]bool, er
 			m.addHead(g.heads, r.rec)
 		}
 	}
-	_, pos, _ := m.walk(g, agent, true)
+	_, pos, _ := m.walk(g, agent, true, w.Now)
 	g.cursor = pos
 	return ok, nil
 }

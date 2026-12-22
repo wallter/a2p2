@@ -170,10 +170,11 @@ func (v *roomView) confirmationItems(g *agentState, agent string, reads []store.
 		}
 	}
 	left := len(byKey)
-	if left == 0 {
-		return nil, nil
+	n, err := v.lapsedShown(g, agent, byKey)
+	if left -= n; err != nil || left == 0 {
+		return byKey, err
 	}
-	_, _, err := v.walk(g, agent, func(item inboxItem) error {
+	_, _, err = v.walk(g, agent, func(item inboxItem) error {
 		if prior, want := byKey[item.key]; want && prior.h == nil {
 			byKey[item.key] = item
 			left--

@@ -176,7 +176,7 @@ archive.
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
 | D199 | An early answer that wants a file is no spin | 2026-12-22 | current | [here](#d199) |
 | D202 | Short confirmations, and small signs of who is asked (amends D161) | 2026-12-22 | current | [here](#d202) |
-| D201 | Room-wide posts from before an agent are no unread mail for it, and counts say what is for it (amends D73) | 2026-12-22 | current | [here](#d201) |
+| D201 | For an agent, a room-wide post is unread for three days, and counts say what is for it | 2026-12-22 | current | [here](#d201) |
 | D200 | One rule says which agent a folder belongs to | 2026-12-22 | current | [here](#d200) |
 | D198 | What listens for an agent is shown, and a wake hook outlives the daemon (amends D195) | 2026-12-22 | current | [here](#d198) |
 | D197 | Status lists are short (amends D185, D187) | 2026-12-22 | current | [here](#d197) |
@@ -4182,23 +4182,31 @@ for `--as`. `a2p2 mcp` still names itself after its own folder. Without the `.gi
 boundary a new repository below `~/projects` would pass for the agent there.
 
 <a id="d201"></a>
-## D201. Room-wide posts from before an agent are no unread mail for it, and counts say what is for it (2026-12-22)
+## D201. For an agent, a room-wide post is unread for three days, and counts say what is for it (2026-12-22)
 
-Fresh sessions met dozens of old unread messages. D73 starts a new label at the end
-of what this machine holds, but an older post that arrived later still counted.
+Fresh sessions met dozens of old unread messages. Most use a label again: a new
+session in the same folder finds what came since the last one, days ago.
 
-A post to the room, `@everyone` included, written more than an hour before the agent
-first registered is not unread for it, whenever it arrives. In a room joined later or again
-the limit is the moment this machine accepted the invite, if that is later. The hour is
-for slow clocks. Messages that name the agent, replies and posts of this machine
-always count. The posts stay in `history`; they are not `--skipped`, which lists what a
-level kept out. The person, and agents and joins from before this rule, keep what they
-have: `meta` notes the highest row ids, so there is no schema change. A label used
-again after a pause still finds what came meanwhile; it is the same mailbox.
+For an agent, a post to the room that names nobody and answers nothing, `@everyone`
+included, is unread for three days; after that it is only in `history`. Mail that names
+the agent, replies, requests and notices about mail it has read never expire, and the
+person keeps everything. Three days is `IdleAfter`, after which an agent no longer
+counts as active: one number for "this session is over".
 
-So every count says how much is for the agent and how much to the room, and a
-room at level `none` shows no zero. Rejected: writing skips when a post arrives (agents
-times messages rows on a history pull), and a start time for the rule (clocks).
+The days count from when the post was written, not from its arrival: otherwise a
+join, a rejoin or a week offline would bring the whole backlog as unread. An author's
+clock ahead lengthens them, by a day at most, since a record from further ahead is not
+taken; a clock behind shortens them.
+
+Nothing goes silently: the agent's next plain inbox read says once "12 older room
+posts: see history", for those it was never shown. Hooks, waits, `whoami` and previews don't.
+It is recorded as the read notice of an expired text, so there is no new state. A
+post shown in time can still be confirmed later.
+
+Counts say how much is for the agent and how much to the room, and a room at
+level `none` shows no zero. Rejected: hiding posts from before an agent's first
+registration (on a real home it changed nothing, since labels are used again), and an
+expiry for mail that names the agent.
 
 <a id="d202"></a>
 ## D202. Short confirmations, and small signs of who is asked (2026-12-22)

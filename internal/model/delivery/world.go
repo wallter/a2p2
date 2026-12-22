@@ -148,7 +148,6 @@ func (w *World) Register(id MachineID, agent string) error {
 		}
 	}
 	g := newAgent(start)
-	g.late, g.since = true, m.clock(w.Now)
 	for _, h := range m.st.recs {
 		r := h.rec
 		s := r.Stream()

@@ -2,7 +2,6 @@ package node
 
 import (
 	"slices"
-	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
@@ -25,9 +24,8 @@ type agentState struct {
 
 	receipts map[string]string
 
-	// since is when the agent could first read the room (store.ReadsSince);
-	// zero for the person and for an agent older than the rule.
-	since time.Time
+	// lapsed: the room-wide posts whose time ended unread that a walk met.
+	lapsed []string
 }
 
 func copyCursor(c map[streamKey]int64) map[streamKey]int64 {
@@ -58,11 +56,6 @@ func (v *roomView) loadAgent(agent string, needReceipts bool) (*agentState, erro
 	}
 	if g.skip, err = v.rd.Skips(agent, v.room); err != nil {
 		return nil, err
-	}
-	if !IsPerson(agent) {
-		if g.since, err = v.rd.ReadsSince(core.AgentID(agent, v.self), v.room); err != nil {
-			return nil, err
-		}
 	}
 	if needReceipts || g.level != store.LevelAll || len(g.skip) != 0 {
 		if g.receipts, err = v.rd.Receipts(agent, v.room); err != nil {

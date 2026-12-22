@@ -191,7 +191,7 @@ func TestMessagesThatExpireBetweenPagesComeAsExpiredInTheNextPages(t *testing.T)
 	}
 	sent := map[string]bool{}
 	for i := 0; i < 6; i++ {
-		sent[e.send(SendInput{Agent: bob, Text: fmt.Sprintf("m%d %s", i, strings.Repeat("x", 300))}).ID] = true
+		sent[e.send(SendInput{Agent: bob, To: []string{alice}, Text: fmt.Sprintf("m%d %s", i, strings.Repeat("x", 300))}).ID] = true
 	}
 	o := InboxOpts{MaxBytes: 1500, Size: pageSize}
 	kinds := map[string]string{}

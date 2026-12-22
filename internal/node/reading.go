@@ -120,6 +120,10 @@ type InboxView struct {
 	// MoreToYou is how many of More are for the agent itself.
 	MoreToYou int
 
+	// Older is how many room-wide posts' time ended unread since the agent's
+	// previous read.
+	Older int
+
 	Earlier int
 
 	EarlierRooms []EarlierRoom

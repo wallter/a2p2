@@ -55,12 +55,12 @@
    the model had the agent from the start and the harness hid its
    listings' earlier positions, so the model never said what a late agent
    should read.
-8b. A room-wide post of another machine, no reply, created more than
-   `BacklogSlack` (an hour) before a late agent registered by its machine's
-   clock, is not in the agent's time whenever it arrives (`backlog`, D201).
-   The harness compares it on random schedules with skewed clocks. Not
-   modelled: the same floor at the moment a machine joined a room, and
-   agents from before the rule; scenario tests cover both.
+8b. A room-wide post, no reply, is no mail for an agent once its `created` is
+   `RoomWideFor` (3 days) or more behind the machine's clock (`lapsed`, D201);
+   one that was shown before can still be confirmed. The harness compares it
+   on random schedules with skewed clocks. The model has only agents. Not
+   modelled: the person, whose mail never lapses, and the line that says
+   once how many posts lapsed; scenario tests cover both.
 
 ## Reading levels (added 2026-11-24, D-levels; revised by D-reading)
 

@@ -109,10 +109,6 @@ func openWith(path, syncMode string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate %s: %w", path, err)
 	}
-	if err := s.markOldReaders(); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("open %s: %w", path, err)
-	}
 	if s.caughtUp, err = db.Prepare(caughtUp); err == nil {
 		s.sendDecisions, err = db.Prepare(sendDecisions)
 	}

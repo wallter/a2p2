@@ -94,10 +94,6 @@ type agentState struct {
 	shown map[RecordID]bool
 
 	shownVer map[RecordID]bool
-
-	// late: registered after the machine started, at since by its clock.
-	late  bool
-	since Time
 }
 
 func newAgent(start map[StreamID]int) *agentState {

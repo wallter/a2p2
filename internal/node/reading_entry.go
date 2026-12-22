@@ -2,7 +2,6 @@ package node
 
 import (
 	"slices"
-	"time"
 	"unicode"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -150,22 +149,10 @@ func changedBy(msg, r *rec) string {
 	return core.AgentID(r.f.Agent, r.author)
 }
 
-// BacklogSlack is how much older than the agent a room-wide post must be to be
-// backlog: the author's clock may be behind this machine's.
-const BacklogSlack = time.Hour
-
-// backlog says whether r is a room-wide post from before the agent could read
-// the room that arrived only later (D201). A reply is none, since it may be in
-// a thread of the agent's from before a restore, nor is a post of this machine.
-func (g *agentState) backlog(r *rec, self string) bool {
-	return !g.since.IsZero() && r.author != self && r.f.Kind == core.KindMessage &&
-		len(r.f.To) == 0 && r.f.Parent == "" && r.f.Created.Before(g.since.Add(-BacklogSlack))
-}
-
 func (g *agentState) inTime(r *rec, self string) bool {
 	k := r.stream()
 	if r.f.Seq > g.start[k] {
-		return !g.backlog(r, self)
+		return true
 	}
 	return r.f.Seq > g.early[k] && slices.Contains(r.f.To, core.Addressee{Node: self, Agent: g.agent})
 }

@@ -257,6 +257,7 @@ type (
 
 		More       int    `json:"more,omitempty"`
 		MoreToYou  int    `json:"more_to_you,omitempty"` // how many of more are for the reader itself
+		Older      int    `json:"older,omitempty"`       // room-wide posts that expired unread since the last read (D201)
 		ThreadNew  bool   `json:"thread_new,omitempty"`
 		ThreadHead string `json:"thread_head,omitempty"`
 		OtherNew   bool   `json:"other_new,omitempty"`
