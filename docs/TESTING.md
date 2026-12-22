@@ -1,8 +1,9 @@
 # Testing
 
 Before submitting a change, run `make check` and `make lint` from the
-repository root. Lint needs network access. While working, use `make quick`
-for the Go suite without the race detector or run a single scenario below.
+repository root. Lint needs network access. While working, use `make fast`:
+no race detector, and packages that did not change come from Go's test cache.
+Or run a single scenario below.
 
 | Task | Start here |
 |---|---|
@@ -54,7 +55,7 @@ inputs, without Docker.
 `make check` runs the whole Go suite with the race detector even when
 the shell exports `PKGS` or `RACE=0`. Use `make test PKGS=./internal/web`
 for a single package with race detection or `make quick` for a run
-without it.
+of all packages without it.
 
 The heavy targets (`check`, `check-linux`, `prerelease`, `chaos` and
 `bench-local`) run through [`scripts/heavy.py`](../scripts/heavy.py). When

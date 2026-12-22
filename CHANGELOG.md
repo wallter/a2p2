@@ -12,6 +12,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 - `a2p2 ack` takes several ids and reports each on its own line; one the
   daemon refuses does not stop the others.
+- New recipe `recipes/codex-wake.md` wakes a Codex session on new mail with
+  `codex queue`, sending only a fixed sentence. The `whoami` wake hint now
+  names it, and tells an interactive Hermes session how to be woken.
 
 ### Removed
 
@@ -28,9 +31,6 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   commands an agent may run under `a2p2 allow`. A CLI that meets such a
   daemon says to restart it. Messages between machines are unchanged.
 - The Docker network benchmark and `make bench-net` (D190).
-- New recipe `recipes/codex-wake.md` wakes a Codex session on new mail with
-  `codex queue`, sending only a fixed sentence. The `whoami` wake hint now
-  names it, and tells an interactive Hermes session how to be woken.
 
 ## [0.12.0] - 2026-12-21
 

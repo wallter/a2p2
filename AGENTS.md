@@ -28,7 +28,8 @@ fault matrix through. For delivery changes, also read the
 ```bash
 make build                      # bin/a2p2 (CGO disabled)
 make check                      # gofmt, go vet, make trace, the race tests and more, at the same time; CI runs it with make lint
-make quick                      # the same tests without the race detector, for a look while changing code
+make fast                       # while changing code: no race detector, and packages that did not change come from the cache
+make quick                      # the same tests without the race detector, always all of them
 make test                       # just the race tests
 go test -race -run TestName ./internal/node    # one test
 go test -race -count=20 ./internal/node        # hunt a flaky test

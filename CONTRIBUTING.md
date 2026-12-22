@@ -21,7 +21,7 @@ repository root.
 make build         # Build bin/a2p2
 bin/a2p2 version   # Check the local build
 make docs          # Check links, the decision index and install instructions
-make quick         # Run the Go tests without the race detector
+make fast          # Run the Go tests of what changed, without the race detector
 ```
 
 The [code map](AGENTS.md#code-map) points from each Go package to the
