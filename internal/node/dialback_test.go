@@ -364,7 +364,7 @@ func TestReachIsYesNoOrUnknownFromTheAnswersAndAsksAPeerAtMostHourly(t *testing.
 	asked := len(f.asked)
 	r.Check(context.Background(), []string{"p1", "p2"}, false)
 	if len(f.asked) != asked {
-		t.Fatalf("asked again within the hour: %v", f.asked[asked:])
+		t.Fatalf("asked again at once: %v", f.asked[asked:])
 	}
 
 	got := r.Check(context.Background(), []string{"p1", "p2"}, true)
@@ -384,6 +384,42 @@ func TestReachIsYesNoOrUnknownFromTheAnswersAndAsksAPeerAtMostHourly(t *testing.
 	f.resp = map[string]*DialBackResponse{}
 	if got := r.Check(context.Background(), []string{"p1", "p2"}, false); got.State != ReachNo || !strings.Contains(got.Why, "2 member(s) tried") {
 		t.Fatalf("not reached: %+v", got)
+	}
+}
+
+func TestReachAsksAMemberThatDidNotAnswerAgainAfterTenMinutesAndOthersFirst(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
+	const addr = "198.51.100.2:7423"
+	yes := &DialBackResponse{V: PullVersion, Reached: []string{addr}}
+	f := &fakeDialBack{resp: map[string]*DialBackResponse{"p4": yes}, err: map[string]error{}}
+	for _, p := range []string{"p1", "p2", "p3", "p4"} {
+		f.err[p] = errors.New("down")
+	}
+	r := NewReacher(f, ReachOpts{Addrs: func() []string { return []string{addr} }, Now: func() time.Time { return now }})
+	check := func(peers ...string) (string, []string) {
+		before := len(f.asked)
+		state := r.Check(t.Context(), peers, false).State
+		asked := slices.Sorted(slices.Values(f.asked[before:]))
+		now = now.Add(reachRetry)
+		return state, asked
+	}
+	all := []string{"p1", "p2", "p3", "p4"}
+	if state, asked := check(all...); state != ReachUnknown || !slices.Equal(asked, all[:3]) {
+		t.Fatalf("first check: %s, asked %v", state, asked)
+	}
+	if _, asked := check(all...); !slices.Equal(asked, []string{"p1", "p2", "p4"}) {
+		t.Fatalf("ten minutes later: asked %v, want the one not asked yet and two of the silent ones", asked)
+	}
+	if _, asked := check(all...); !slices.Contains(asked, "p3") {
+		t.Fatalf("the one silent longest was not asked: %v", asked)
+	}
+	delete(f.err, "p4")
+	if state, asked := check("p4"); state != ReachYes || len(asked) != 1 {
+		t.Fatalf("once it answers: %s, asked %v", state, asked)
+	}
+	if _, asked := check("p4"); len(asked) != 0 {
+		t.Fatalf("a member that answered was asked again within the hour: %v", asked)
 	}
 }
 

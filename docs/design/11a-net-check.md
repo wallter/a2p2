@@ -92,8 +92,9 @@ traffic at a third party; the one limit left is that a member behind a
 shared address can cause two connection attempts to that address per
 request. The daemon checks 20 seconds after each networking run starts.
 It checks again after an hour, or after 10 minutes if the result is
-unknown. Within a run, automatic checks ask the same member about
-the same address family at most once per hour. A person can run
+unknown. Within a run, automatic checks ask a member that answered
+about the same address family at most once per hour, and one that did not
+at most every 10 minutes. A person can run
 `a2p2 net check` sooner. Both `status` and the page show the result
 and when it was checked. The rules are in `node.DialBackServer`
 and `node.Reacher`; the dialling is `peer.Prober`.

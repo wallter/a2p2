@@ -74,8 +74,10 @@ type Reacher struct {
 
 	mu    sync.Mutex
 	asked map[string]time.Time
-	cur   Reach
-	in    map[string]inbound
+
+	silent map[string]time.Time
+	cur    Reach
+	in     map[string]inbound
 }
 
 type inbound struct {
@@ -87,7 +89,7 @@ func NewReacher(t DialBackTransport, o ReachOpts) *Reacher {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	return &Reacher{t: t, o: o, asked: map[string]time.Time{},
+	return &Reacher{t: t, o: o, asked: map[string]time.Time{}, silent: map[string]time.Time{},
 		in: map[string]inbound{}, cur: Reach{State: ReachUnknown, Why: "not checked yet"}}
 }
 
@@ -237,12 +239,17 @@ func (r *Reacher) CheckFamilies(ctx context.Context, by map[string][]string, for
 		}
 		var ask []string
 		r.mu.Lock()
-		for _, p := range by[f] {
+		peers := slices.Clone(by[f])
+		slices.SortStableFunc(peers, func(p, q string) int { return r.silent[p+" "+f].Compare(r.silent[q+" "+f]) })
+		for _, p := range peers {
 			if len(ask) == reachAsk {
 				break
 			}
-			k := p + " " + f
-			if last, ok := r.asked[k]; !force && ok && now.Sub(last) < ReachEvery {
+			k, every := p+" "+f, ReachEvery
+			if !r.silent[k].IsZero() {
+				every = reachRetry
+			}
+			if last, ok := r.asked[k]; !force && ok && now.Sub(last) < every {
 				continue
 			}
 			r.asked[k] = now
@@ -257,7 +264,17 @@ func (r *Reacher) CheckFamilies(ctx context.Context, by map[string][]string, for
 		}
 		asked = true
 		addrs = append(addrs, fam...)
-		rd.merge(r.round(ctx, ask, fam))
+		got := r.round(ctx, ask, fam)
+		r.mu.Lock()
+		for _, p := range ask {
+			if slices.Contains(got.by, p) {
+				delete(r.silent, p+" "+f)
+			} else {
+				r.silent[p+" "+f] = now
+			}
+		}
+		r.mu.Unlock()
+		rd.merge(got)
 	}
 	if !asked {
 		r.mu.Lock()
