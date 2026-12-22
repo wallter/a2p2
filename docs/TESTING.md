@@ -76,13 +76,22 @@ that when `node` is not on PATH. Only that exact line counts, and a
 non-zero exit is a failure whatever the log says.
 
 `make test` ([`scripts/gotest.sh`](../scripts/gotest.sh)) runs every test
-once with `-race -count=1 -timeout 30m` and
-`-gcflags='modernc.org/...=-d=checkptr=0'`. Under `-race`, Go enables
-`checkptr` pointer-discipline checks; the pure-Go C-to-Go SQLite driver
-(`modernc.org/sqlite` and `modernc.org/libc`) spends roughly 35–40% of
-race-test CPU in those checks. Scoped `-gcflags` disables `checkptr` only
-for third-party `modernc.org` packages while keeping full `-race` and
-default `checkptr=1` enabled across every `a2p2` package.
+once with `-race -count=1 -timeout 30m`,
+`-gcflags='modernc.org/...=-d=checkptr=0'`, and `-race=false` on the
+translated C runtime/engine packages `modernc.org/libc` and
+`modernc.org/sqlite/lib`. Under `-race`, Go enables `checkptr`
+pointer-discipline checks and TSAN instrumentation across the pure-Go
+C-to-Go SQLite translation; scoping `-d=checkptr=0` to `modernc.org/...`
+and `-race=false` to `modernc.org/libc` and `modernc.org/sqlite/lib` keeps
+full `-race` and default `checkptr=1` enabled across every `a2p2` package
+and the `modernc.org/sqlite` Go driver wrapper (whose Go-side slice/buffer
+copies into SQLite remain race-checked). Do not disable `-race` on Go's
+`crypto/internal/fips140/...` packages via `-gcflags`: mixing
+`-race=false` crypto internals with `-race` callers causes spurious TSAN
+false alarms on recycled heap addresses, drops real data-race detection on
+caller signature buffers passed to `mldsa.Verify`, and saves nothing at
+`-parallel 20` because `internal/node` is bound by
+`modernc.org/libc.Xmalloc`'s per-process lock.
 
 Tests within each package run in parallel via `t.Parallel()` with
 per-instance hooks and a shared read-only schema fixture in

@@ -5,9 +5,12 @@
 #   RACE=0 scripts/gotest.sh    run without the race detector (make quick)
 #   PKGS=./internal/node ...    run a subset of packages
 #
-# Under -race, third-party modernc.org packages are compiled with -d=checkptr=0
-# because their generated C-to-Go unsafe.Pointer arithmetic accounts for ~35-40%
-# of race-test CPU. All a2p2 packages keep full -race and default checkptr=1.
+# Under -race, third-party modernc.org packages are compiled with -d=checkptr=0,
+# and the translated C runtime/engine packages (modernc.org/libc and
+# modernc.org/sqlite/lib) omit -race instrumentation because their C-to-Go code
+# operates on C mmap memory and accounts for ~25% of race-test wall time. The
+# Go driver (modernc.org/sqlite) and all a2p2 packages keep full -race and
+# default checkptr=1.
 #
 # Environment: GO (go), PKGS (./...), RACE (1; 0 leaves the race detector out).
 set -euo pipefail
@@ -18,7 +21,13 @@ TIMEOUT=30m
 
 args=(-count=1 -timeout "$TIMEOUT")
 if [ "${RACE:-1}" != 0 ]; then
-  args=(-race "-gcflags=modernc.org/...=-d=checkptr=0" "${args[@]}")
+  args=(
+    -race
+    "-gcflags=modernc.org/...=-d=checkptr=0"
+    "-gcflags=modernc.org/libc=-race=false"
+    "-gcflags=modernc.org/sqlite/lib=-race=false"
+    "${args[@]}"
+  )
 fi
 
 exec $GO test "${args[@]}" $PKGS
