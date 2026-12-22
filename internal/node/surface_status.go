@@ -357,12 +357,16 @@ func (s *Surface) Alerts(ctx context.Context, wait time.Duration) ([]Alert, erro
 		return nil, userErr("wait is 0 to 120 seconds")
 	}
 	deadline := time.Now().Add(wait)
+	// The questions are all that needs the unread mail walked, so an idle wait
+	// keeps them; faults, reports and allowances are asked at every turn.
+	var memo PageMemo
 	for {
 		wake := s.m.wakes.wait(everyRoom)
-		qs, err := s.Questions(ctx)
+		page, err := s.LookAtPage(ctx, &memo, "")
 		if err != nil {
 			return nil, err
 		}
+		qs := page.Questions
 		report, err := s.r.report(ctx)
 		if err != nil {
 			return nil, err

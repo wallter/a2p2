@@ -37,6 +37,9 @@ type server struct {
 	s        *node.Surface
 	ss       *Sessions
 	snapSem  chan struct{}
+	// looks spares the polls of the page a walk of the unread mail when
+	// nothing changed.
+	looks node.PageMemo
 }
 
 func sameOrigin(r *http.Request) bool { return r.Header.Get("Origin") == "http://"+r.Host }
@@ -200,7 +203,7 @@ func (sv *server) state(r *http.Request) (any, error) {
 		return map[string]string{"run": run}, nil
 	}
 	ctx := r.Context()
-	in, err := sv.s.PageInbox(ctx, query.Get("room"))
+	in, err := sv.s.LookAtPage(ctx, &sv.looks, query.Get("room"))
 	if err != nil {
 		return nil, err
 	}
@@ -329,7 +332,7 @@ func (sv *server) drawn(ctx context.Context, room string, reads []store.Read) er
 	for _, rd := range reads {
 		want[rd.Key] = rd.Version
 	}
-	in, err := sv.s.PageInbox(ctx, room)
+	in, err := sv.s.LookAtPage(ctx, &sv.looks, room)
 	if err != nil {
 		return err
 	}

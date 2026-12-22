@@ -446,7 +446,20 @@ horizontal scrolling to the reader. A focused message control pauses automatic
 scrolling. The console pauses periodic polling in hidden tabs and refreshes
 on return. Appearance starts with the system preference.
 
-The page still reads state on each poll. Its history version combines the
+The page still reads state on each poll, but it does not walk the unread
+mail at each one. The daemon keeps the last walk for the person, one per
+selected room and at most four, and uses it again while all of these hold: no
+write has changed the person's inbox version (the counter idle waits read,
+D117, so another agent's listing or confirmation does not count); no room has
+woken since, which covers what changes only in memory, such as a room set
+aside; no text in it has passed its expiry; and it is under 15 seconds old.
+The version and the wake are read before the walk, so a change made during a
+walk ends it. Short-id marks are worked out on a copy at every use. Status,
+alerts, requests and sent files are not kept. `/api/seen` uses the same walk,
+and one `a2p2 alerts --wait` call keeps its own for its questions while it
+checks faults and allowances each second.
+
+The page's history version combines the
 store-wide inbox change counter with the latest creation time of live or
 missing records past retention, found through the expiry index. This catches
 clock expiry before pruning. A history read records shown text without
@@ -482,7 +495,7 @@ disabled while it runs and sends no handled report. After a poll in which at lea
 from the screen, the page polls again while the room still has unread mail,
 so the next listed entries are checked for visibility.
 
-Each dashboard refresh reads the person’s inbox once. The daemon counts
+Each dashboard refresh reads the person’s inbox at most once. The daemon counts
 ordinary mail in every room and returns up to 200 ordinary entries from
 the selected room, oldest first. Questions, replies and question alerts
 still cover all rooms. The daemon resolves parent previews and file
