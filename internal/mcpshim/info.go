@@ -3,6 +3,7 @@ package mcpshim
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -279,6 +280,7 @@ type peerAgent struct {
 	LastActive string `json:"last_active,omitempty"`
 
 	Listening bool `json:"listening,omitempty"`
+	Inactive  bool `json:"inactive,omitempty"`
 }
 
 func describeAgent(a store.Agent, st localapi.Status) peerAgent {
@@ -313,6 +315,11 @@ func (sh *shim) peers(ctx context.Context, in peersIn) (string, error) {
 		for _, a := range st.Agents {
 			if a.Label == label {
 				match := describeAgent(a, st)
+				last := a.LastSeen
+				if a.LastActive.After(last) {
+					last = a.LastActive
+				}
+				match.Inactive = !node.IsPerson(a.Label) && !node.AgentActive(last, a.Listening, time.Now())
 				if !a.LastSeen.IsZero() {
 					match.LastSeen = a.LastSeen.UTC().Format(time.RFC3339)
 				}
@@ -345,6 +352,10 @@ func (sh *shim) peers(ctx context.Context, in peersIn) (string, error) {
 	}
 	now := time.Now()
 	rooms := []room{}
+	// The writers of other machines left out as not active, each once, unless
+	// another room lists them.
+	quiet, listed := map[string]bool{}, map[string]bool{}
+	var capped bool
 	for _, r := range st.Rooms {
 		x := room{roomRef: ref(r.ID, shown[r.ID], st.Local), Machines: []machine{}, Agents: []writer{},
 			Pending: r.Waiting + len(r.Pending)}
@@ -357,29 +368,28 @@ func (sh *shim) peers(ctx context.Context, in peersIn) (string, error) {
 				m.Admin, m.Node == st.Node, m.IDShared})
 		}
 
+		limit := maxListed
 		if r.ID == st.Local {
-			for _, w := range r.Agents {
-				at, err := time.Parse(time.RFC3339, w.LastSeen)
-				if err != nil || now.Sub(at) > node.AgentRecentFor {
-					continue
+			limit = maxLocalAgents
+		}
+		for _, w := range r.Agents {
+			switch {
+			case w.Inactive:
+				// Those of this machine are counted with local_agents.
+				if _, at, _ := strings.Cut(w.Agent, "@"); !strings.HasPrefix(st.Node, at) {
+					quiet[w.Agent] = true
 				}
-				if len(x.Agents) >= maxLocalAgents {
-					continue
-				}
-				x.Agents = append(x.Agents, writer{line(w.Agent, 0), w.LastSeen, w.Listening})
-			}
-			x.AgentsOmitted = len(r.Agents) - len(x.Agents)
-		} else {
-			for i, w := range r.Agents {
-				if i >= maxListed {
-					break
-				}
+			case len(x.Agents) >= limit:
+				capped = true
+			default:
+				listed[w.Agent] = true
 				x.Agents = append(x.Agents, writer{line(w.Agent, 0), w.LastSeen, w.Listening})
 			}
 		}
+		x.AgentsOmitted = len(r.Agents) - len(x.Agents)
 		rooms = append(rooms, x)
 	}
-	agents, omitted := node.RecentAgents(st.Agents, now, maxLocalAgents)
+	agents, omitted := node.ActiveAgents(st.Agents, now, maxLocalAgents)
 	omitted += st.AgentsOmitted
 	local := make([]peerAgent, 0, len(agents))
 	for _, a := range agents {
@@ -404,6 +414,29 @@ func (sh *shim) peers(ctx context.Context, in peersIn) (string, error) {
 		}
 		others = append(others, peer{machineID(p.Node, p.IDShared), machineName(p.Node, p.Name, names, p.IDShared), state, p.IDShared})
 	}
-	return jsonOut(map[string]any{"machine": machineID(st.Node, st.IDShared), "machine_name": machineName(st.Node, st.Name, names, st.IDShared), "rooms": rooms,
-		"local_agents": local, "local_agents_omitted": omitted, "other_machines": others})
+	out := map[string]any{"machine": machineID(st.Node, st.IDShared), "machine_name": machineName(st.Node, st.Name, names, st.IDShared), "rooms": rooms,
+		"local_agents": local, "local_agents_omitted": omitted, "other_machines": others}
+	for agent := range listed {
+		delete(quiet, agent)
+	}
+	if note := rosterNote(omitted+len(quiet), capped || len(local) > maxLocalAgents, st.InactiveWithMail); note != "" {
+		out["note"] = note
+	}
+	return jsonOut(out)
+}
+
+// rosterNote says how many agents the lists leave out and how to see them.
+func rosterNote(omitted int, capped bool, waiting []string) string {
+	if omitted == 0 {
+		return ""
+	}
+	why := localapi.NotActiveText
+	if capped {
+		why += ", or past the list's limit"
+	}
+	note := fmt.Sprintf("%d agents %s are left out; a send to one works as before. a2p2 status --json lists all.", omitted, why)
+	if w := localapi.MailWaitingText(waiting); w != "" {
+		note += " M" + w[1:] + "."
+	}
+	return note
 }

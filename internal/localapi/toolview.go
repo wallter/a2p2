@@ -86,6 +86,28 @@ func QuietText(ms []QuietMachine) string {
 		int(node.QuietAfter/time.Minute), who)
 }
 
+const maxWaitingNamed = 3
+
+// MailWaitingText names the agents a list leaves out although mail is waiting
+// for them, or is empty when there are none.
+func MailWaitingText(ids []string) string {
+	if len(ids) == 0 {
+		return ""
+	}
+	var names []string
+	for _, id := range ids[:min(len(ids), maxWaitingNamed)] {
+		names = append(names, display.EscapeDisplay(id))
+	}
+	who := strings.Join(names, ", ")
+	if n := len(ids) - maxWaitingNamed; n > 0 {
+		who += fmt.Sprintf(" and %d more", n)
+	}
+	return "mail is waiting for " + who
+}
+
+// NotActiveText is the rule of node.AgentActive, as a list says whom it left out.
+var NotActiveText = fmt.Sprintf("not active in %d days and with no open wait", int(node.IdleAfter/(24*time.Hour)))
+
 func ToolJSON(v any) (string, error) {
 	var b strings.Builder
 	err := encodeToolJSON(&b, v)

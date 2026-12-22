@@ -131,6 +131,21 @@ looks it up by ID, checks whether to expand the machine ID and adds the
 open wait flag. It leaves the target's registration and mailbox alone.
 The shim selects the exact label. It skips the age and roster limits for this lookup.
 
+**Agents that are long gone (D187).** A machine collects a label for every
+session and worker it ever had, and a list of all of them offers an agent
+dozens of names that will not answer. `peers` and the text of `status` and
+`room list ROOM` list only active agents. An agent is active when a wait
+is open for it, or it used a2p2 (an agent of this machine) or wrote in the
+room (any other, whose messages are the only sign) within the last 3 days
+(`node.IdleAfter`, the time after which a send notes that an agent is
+idle). The person is always listed. Each list says how many it leaves out
+and how to see them, and names agents of this machine with mail waiting: a
+message naming one, written after it was last here, which it cannot have
+read. Nothing is deleted or refused: an inactive agent is addressed by its
+id as before and is listed again as soon as it is back. The rule is
+`node.AgentActive`; the daemon marks each writer in its reply, and the
+JSON of `status` and `room list` still lists every agent.
+
 **Filtered unread mail (D122).** The shim checks filter bounds and
 view conflicts before confirming a previous page. It sends `from`
 and `first` in `seen.next` when confirming and reading immediately

@@ -9,8 +9,6 @@ import (
 
 const MaxPeerAgents = 25
 
-const AgentRecentFor = 7 * 24 * time.Hour
-
 func agentLatest(a store.Agent) time.Time {
 	if a.LastActive.After(a.LastSeen) {
 		return a.LastActive
@@ -18,13 +16,30 @@ func agentLatest(a store.Agent) time.Time {
 	return a.LastSeen
 }
 
-func RecentAgents(agents []store.Agent, now time.Time, limit int) (recent []store.Agent, omitted int) {
+// AgentActive is the one rule for which agents a list shows by default: a wait
+// is open for it, or it used a2p2 (an agent of this machine) or wrote in the
+// room (any other) less than IdleAfter before now. An agent that is not active
+// stays addressable; only lists leave it out.
+func AgentActive(last time.Time, listening bool, now time.Time) bool {
+	return listening || now.Sub(last) < IdleAfter
+}
+
+// ActiveAgents returns the active agents, the most recent first and at most
+// limit of them, then the person if that leaves them out, and how many agents
+// are left out.
+func ActiveAgents(agents []store.Agent, now time.Time, limit int) (active []store.Agent, omitted int) {
+	var person []store.Agent
 	for _, a := range agents {
-		if now.Sub(agentLatest(a)) <= AgentRecentFor {
-			recent = append(recent, a)
+		switch {
+		case IsPerson(a.Label):
+			person = append(person, a)
+		case AgentActive(agentLatest(a), a.Listening, now):
+			active = append(active, a)
 		}
 	}
-	slices.SortStableFunc(recent, func(a, b store.Agent) int { return agentLatest(b).Compare(agentLatest(a)) })
-	recent = recent[:min(len(recent), limit)]
-	return recent, len(agents) - len(recent)
+	latestFirst := func(a, b store.Agent) int { return agentLatest(b).Compare(agentLatest(a)) }
+	slices.SortStableFunc(active, latestFirst)
+	active = append(active[:min(len(active), limit)], person...)
+	slices.SortStableFunc(active, latestFirst)
+	return active, len(agents) - len(active)
 }

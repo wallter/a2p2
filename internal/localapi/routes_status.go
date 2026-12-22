@@ -67,7 +67,7 @@ func statusRoutes(mux *route, s *node.Surface, info Info) {
 			}
 			out := StatusOf(st, nil, Info{})
 			return map[string]any{"node": out.Node, "name": out.Name, "local": out.Local, "id_shared": out.IDShared,
-				"rooms": out.Rooms, "agents": out.Agents, "agents_omitted": st.AgentsOmitted, "peers": out.Peers,
+				"rooms": out.Rooms, "agents": out.Agents, "agents_omitted": st.AgentsOmitted, "inactive_with_mail": out.InactiveWithMail, "peers": out.Peers,
 				"network": Network{State: out.Network.State}, "quarantined": out.Quarantined}, nil
 		}
 		if r.LocalAgent != "" {

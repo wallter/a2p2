@@ -248,7 +248,8 @@ func features() []string {
 func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	out := Status{Node: st.Node, Name: st.Name, Human: st.Human, Local: st.Local, IDShared: st.Shared[st.Node], Rooms: roomsOf(st.Rooms),
 		Agents: st.Agents, Peers: []Peer{}, Listen: listen, Version: info.Version, PID: info.PID, Features: features(),
-		Network: statusNetwork(st), Waiting: st.Waiting, Levels: st.Levels, Reach: st.Reach}
+		InactiveWithMail: st.IdleWithMail,
+		Network:          statusNetwork(st), Waiting: st.Waiting, Levels: st.Levels, Reach: st.Reach}
 	if out.Levels == nil {
 		out.Levels = []store.AgentLevel{}
 	}
@@ -265,7 +266,7 @@ func StatusOf(st node.StatusView, listen []string, info Info) Status {
 			out.Rooms[i].Members[k].IDShared = st.Shared[out.Rooms[i].Members[k].Node]
 		}
 		for _, w := range st.Writers[out.Rooms[i].ID] {
-			out.Rooms[i].Agents = append(out.Rooms[i].Agents, Writer{Agent: w.Agent, LastSeen: Time(w.Last), Listening: w.Listening})
+			out.Rooms[i].Agents = append(out.Rooms[i].Agents, writerOf(w))
 		}
 		if f, ok := st.RoomFiles[out.Rooms[i].ID]; ok {
 			rf := RoomFilesOf(f)
@@ -296,4 +297,8 @@ func statusNetwork(st node.StatusView) Network {
 		n.Applied, n.Reason = node.NetworkOutbound, st.Fault
 	}
 	return n
+}
+
+func writerOf(w node.WriterView) Writer {
+	return Writer{Agent: w.Agent, LastSeen: Time(w.Last), Listening: w.Listening, Inactive: w.Inactive, MailWaiting: w.MailWaiting}
 }

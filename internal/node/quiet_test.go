@@ -96,12 +96,12 @@ func TestRecentAgentsLeavesOutFinishedWorkersAndCountsThem(t *testing.T) {
 	now := *lclock()
 	var all []store.Agent
 	for i := range 5 {
-		all = append(all, store.Agent{ID: fmt.Sprintf("old%d", i), LastSeen: now.Add(-AgentRecentFor - time.Duration(i+1)*time.Minute)})
+		all = append(all, store.Agent{ID: fmt.Sprintf("old%d", i), LastSeen: now.Add(-IdleAfter - time.Duration(i)*time.Minute)})
 	}
-	all = append(all, store.Agent{ID: "edge", LastSeen: now.Add(-AgentRecentFor)},
+	all = append(all, store.Agent{ID: "edge", LastSeen: now.Add(-IdleAfter + time.Second)},
 		store.Agent{ID: "me", LastSeen: now}, store.Agent{ID: "hour", LastSeen: now.Add(-time.Hour)})
 	for _, tc := range []struct{ limit, want, omitted int }{{25, 3, 5}, {2, 2, 6}, {0, 0, 8}} {
-		got, omitted := RecentAgents(all, now, tc.limit)
+		got, omitted := ActiveAgents(all, now, tc.limit)
 		if len(got) != tc.want || omitted != tc.omitted {
 			t.Fatalf("limit %d: %d listed, %d omitted", tc.limit, len(got), omitted)
 		}

@@ -29,11 +29,11 @@ func TestStatusLeavesOutFinishedAgentsAndJSONKeepsThem(t *testing.T) {
 	now := time.Now()
 	st := localapi.Status{Agents: []store.Agent{{ID: "busy@0a0a0a0a", Harness: "claude", LastSeen: now}}}
 	for i := range 3 {
-		st.Agents = append(st.Agents, store.Agent{ID: fmt.Sprintf("done%d@0a0a0a0a", i), Harness: "claude", LastSeen: now.Add(-node.AgentRecentFor - time.Hour)})
+		st.Agents = append(st.Agents, store.Agent{ID: fmt.Sprintf("done%d@0a0a0a0a", i), Harness: "claude", LastSeen: now.Add(-node.IdleAfter - time.Hour)})
 	}
 	d := newDaemonForCLIWith(t, answer("/v2/status", st))
 	out, _, err := d.run(t, false, "", "status")
-	if err != nil || !strings.Contains(out, "busy@0a0a0a0a") || strings.Contains(out, "done") || !strings.Contains(out, "and 3 not seen for") {
+	if err != nil || !strings.Contains(out, "busy@0a0a0a0a") || strings.Contains(out, "done") || !strings.Contains(out, "and 3 not active in") {
 		t.Fatalf("status: %v\n%s", err, out)
 	}
 	out, _, err = d.run(t, false, "", "status", "--json")
@@ -54,7 +54,7 @@ func TestStatusCapsRecentAgentsAndDeduplicatesTimestamps(t *testing.T) {
 		})
 	}
 	st.Agents = append(st.Agents, store.Agent{
-		ID: "old0@0a0a0a0a", Harness: "opencode", LastSeen: now.Add(-node.AgentRecentFor - time.Hour),
+		ID: "old0@0a0a0a0a", Harness: "opencode", LastSeen: now.Add(-node.IdleAfter - time.Hour),
 	})
 	d := newDaemonForCLIWith(t, answer("/v2/status", st))
 	out, _, err := d.run(t, false, "", "status")
@@ -64,7 +64,7 @@ func TestStatusCapsRecentAgentsAndDeduplicatesTimestamps(t *testing.T) {
 	if !strings.Contains(out, "w00@0a0a0a0a") || strings.Contains(out, fmt.Sprintf("w%02d@0a0a0a0a", maxStatusAgents)) {
 		t.Fatalf("expected cap at %d agents:\n%s", maxStatusAgents, out)
 	}
-	if !strings.Contains(out, "and 5 more (1 not seen for") {
+	if !strings.Contains(out, "and 5 more (1 not active in") {
 		t.Fatalf("missing omitted count:\n%s", out)
 	}
 	if strings.Contains(out, "seen "+now.Local().Format("Jan 02 15:04")+", active "+now.Local().Format("Jan 02 15:04")) {

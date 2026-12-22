@@ -461,6 +461,9 @@ type (
 		LastSeen string `json:"last_seen"`
 
 		Listening bool `json:"listening,omitempty"`
+		// Inactive and MailWaiting are those of node.WriterView.
+		Inactive    bool `json:"inactive,omitempty"`
+		MailWaiting bool `json:"mail_waiting,omitempty"`
 	}
 	RoomsResp struct {
 		Rooms []Room `json:"rooms"`
@@ -716,16 +719,19 @@ type (
 		Human     string     `json:"human"`
 		Local     string     `json:"local"`
 
-		IDShared      bool          `json:"id_shared,omitempty"`
-		Rooms         []Room        `json:"rooms"`
-		Agents        []store.Agent `json:"agents"`
-		AgentsOmitted int           `json:"agents_omitted,omitempty"`
-		Peers         []Peer        `json:"peers"`
-		Network       Network       `json:"network"`
-		Waiting       int           `json:"waiting"`
-		Listen        []string      `json:"listen"`
-		Version       string        `json:"version"`
-		PID           int           `json:"pid"`
+		IDShared bool          `json:"id_shared,omitempty"`
+		Rooms    []Room        `json:"rooms"`
+		Agents   []store.Agent `json:"agents"`
+		// InactiveWithMail names the agents here that are not active and have
+		// mail waiting.
+		InactiveWithMail []string `json:"inactive_with_mail,omitempty"`
+		AgentsOmitted    int      `json:"agents_omitted,omitempty"`
+		Peers            []Peer   `json:"peers"`
+		Network          Network  `json:"network"`
+		Waiting          int      `json:"waiting"`
+		Listen           []string `json:"listen"`
+		Version          string   `json:"version"`
+		PID              int      `json:"pid"`
 
 		Levels []store.AgentLevel `json:"levels"`
 

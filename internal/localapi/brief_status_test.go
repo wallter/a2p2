@@ -78,7 +78,7 @@ func TestPeerStatusMatchesRecentAgents(t *testing.T) {
 		}
 	}
 	full := call[Status](t, a.c, "status", StatusReq{})
-	want, n := node.RecentAgents(full.Agents, time.Now(), node.MaxPeerAgents)
+	want, n := node.ActiveAgents(full.Agents, time.Now(), node.MaxPeerAgents)
 	for i := range want {
 		want[i].Cwd = ""
 	}

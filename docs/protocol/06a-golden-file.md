@@ -178,7 +178,7 @@ left out of the list (section 10.7).
       "idempotentHint": true,
       "readOnlyHint": true
     },
-    "description": "List rooms, machines, local agents and writers.",
+    "description": "List rooms, machines and active agents.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

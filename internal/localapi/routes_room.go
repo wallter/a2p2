@@ -96,7 +96,7 @@ func roomRoutes(mux *route, s *node.Surface) {
 				out[i].Members[k].IDShared = shared[out[i].Members[k].Node]
 			}
 			for _, w := range writers[out[i].ID] {
-				out[i].Agents = append(out[i].Agents, Writer{Agent: w.Agent, LastSeen: Time(w.Last), Listening: w.Listening})
+				out[i].Agents = append(out[i].Agents, writerOf(w))
 			}
 		}
 		return RoomsResp{out}, nil

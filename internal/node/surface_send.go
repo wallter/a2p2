@@ -291,7 +291,7 @@ func (s *Surface) IdleHere(ctx context.Context, to []core.Addressee) []IdleAgent
 			continue
 		}
 		last := agentLatest(ag)
-		if idle := now.Sub(last); idle >= IdleAfter {
+		if idle := now.Sub(last); !AgentActive(last, false, now) {
 			out = append(out, IdleAgent{To: a, LastActive: last, Days: int(idle / (24 * time.Hour))})
 		}
 	}

@@ -281,8 +281,8 @@ func status(c *cmd) error {
 			fmt.Fprintln(out, "  none registered")
 		}
 		now := time.Now()
-		allRecent, old := node.RecentAgents(st.Agents, now, len(st.Agents))
-		agents := allRecent[:min(len(allRecent), maxStatusAgents)]
+		active, inactive := node.ActiveAgents(st.Agents, now, len(st.Agents))
+		agents, _ := node.ActiveAgents(st.Agents, now, maxStatusAgents)
 		for _, a := range agents {
 			seen := a.LastSeen.Local().Format("Jan 02 15:04")
 			when := "seen " + seen + " (no calls)"
@@ -300,15 +300,17 @@ func status(c *cmd) error {
 			fmt.Fprintf(out, "  %-32s %-8s %s\n", a.ID, a.Harness, when)
 		}
 		if omitted := len(st.Agents) - len(agents); omitted > 0 {
-			days := int(node.AgentRecentFor / (24 * time.Hour))
 			switch {
-			case len(allRecent) <= maxStatusAgents:
-				fmt.Fprintf(out, "  and %d not seen for %d days (a2p2 status --json lists them)\n", omitted, days)
-			case old > 0:
-				fmt.Fprintf(out, "  and %d more (%d not seen for %d days; a2p2 status --json lists all)\n", omitted, old, days)
+			case len(agents) == len(active):
+				fmt.Fprintf(out, "  and %d %s (a2p2 status --json lists all)\n", omitted, localapi.NotActiveText)
+			case inactive > 0:
+				fmt.Fprintf(out, "  and %d more (%d %s; a2p2 status --json lists all)\n", omitted, inactive, localapi.NotActiveText)
 			default:
 				fmt.Fprintf(out, "  and %d more (a2p2 status --json lists all)\n", omitted)
 			}
+		}
+		if w := localapi.MailWaitingText(st.InactiveWithMail); w != "" {
+			fmt.Fprintln(out, "  "+w)
 		}
 		if len(st.Peers) > 0 {
 			fmt.Fprintln(out, "other machines")

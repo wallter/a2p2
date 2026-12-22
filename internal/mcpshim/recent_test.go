@@ -21,7 +21,8 @@ func TestPeersCapsRecentAgentsAndASendsNoteNamesAQuietMachine(t *testing.T) {
 	st.Rooms = []localapi.Room{
 		{ID: "r_local", Label: "local"},
 		{ID: "r_shared", Label: "shared", Agents: []localapi.Writer{
-			{Agent: "remote@deadbeef", LastSeen: now.Add(-node.AgentRecentFor - 48*time.Hour).UTC().Format(time.RFC3339)},
+			{Agent: "remote@deadbeef", LastSeen: now.UTC().Format(time.RFC3339)},
+			{Agent: "gone@deadbeef", LastSeen: now.Add(-node.IdleAfter - time.Hour).UTC().Format(time.RFC3339), Inactive: true},
 		}},
 	}
 	for i := range maxLocalAgents + 5 {
@@ -29,8 +30,8 @@ func TestPeersCapsRecentAgentsAndASendsNoteNamesAQuietMachine(t *testing.T) {
 		st.Rooms[0].Agents = append(st.Rooms[0].Agents, localapi.Writer{Agent: fmt.Sprintf("w%02d@0a0a0a0a", i), LastSeen: now.UTC().Format(time.RFC3339)})
 	}
 	for i := range 7 {
-		st.Agents = append(st.Agents, store.Agent{ID: fmt.Sprintf("old%02d@0a0a0a0a", i), LastSeen: now.Add(-node.AgentRecentFor - time.Hour)})
-		st.Rooms[0].Agents = append(st.Rooms[0].Agents, localapi.Writer{Agent: fmt.Sprintf("oldw%02d@0a0a0a0a", i), LastSeen: now.Add(-node.AgentRecentFor - time.Hour).UTC().Format(time.RFC3339)})
+		st.Agents = append(st.Agents, store.Agent{ID: fmt.Sprintf("old%02d@0a0a0a0a", i), LastSeen: now.Add(-node.IdleAfter - time.Hour)})
+		st.Rooms[0].Agents = append(st.Rooms[0].Agents, localapi.Writer{Agent: fmt.Sprintf("oldw%02d@0a0a0a0a", i), Inactive: true})
 	}
 	c := fakeDaemon(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var v any = struct{}{}
@@ -75,7 +76,7 @@ func TestPeersFindsOneOlderLocalAgentBeyondTheRoster(t *testing.T) {
 	}
 	st.Agents = append(st.Agents, store.Agent{
 		ID: "reviewer@aaaaaaaa", Label: "reviewer", Harness: "test", Cwd: "/private",
-		LastSeen: now.Add(-2 * node.AgentRecentFor),
+		LastSeen: now.Add(-2 * node.IdleAfter),
 	})
 	c := fakeDaemon(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -125,7 +126,7 @@ func TestPeersCountsOlderAgentsAndDaemonOmissions(t *testing.T) {
 		}
 		st := localapi.Status{Node: strings.Repeat("a", 64), AgentsOmitted: 8}
 		for i := range maxLocalAgents {
-			st.Agents = append(st.Agents, store.Agent{ID: fmt.Sprintf("worker%d@aaaaaaaa", i), LastSeen: time.Now().Add(-2 * node.AgentRecentFor)})
+			st.Agents = append(st.Agents, store.Agent{ID: fmt.Sprintf("worker%d@aaaaaaaa", i), LastSeen: time.Now().Add(-2 * node.IdleAfter)})
 		}
 		_ = json.NewEncoder(w).Encode(st)
 	}))

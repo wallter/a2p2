@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"github.com/wallter/a2p2/internal/display"
+	"slices"
 	"sort"
 	"time"
 
@@ -37,7 +38,10 @@ type StatusView struct {
 	Rooms         []RoomInfo
 	Agents        []store.Agent
 	AgentsOmitted int
-	Peers         []PeerView
+	// IdleWithMail names the agents of this machine that are not active and
+	// have mail waiting: a list that leaves them out says so.
+	IdleWithMail []string
+	Peers        []PeerView
 
 	Waiting int
 
@@ -67,11 +71,17 @@ type WriterView struct {
 	Last  time.Time
 
 	Listening bool
+
+	// Inactive is a writer AgentActive leaves out of a list by default, and
+	// MailWaiting one of those, of this machine, that has mail waiting.
+	Inactive    bool
+	MailWaiting bool
 }
 
 const maxWriters = 64
 
-func (s *Surface) writers(ctx context.Context, rooms []RoomInfo, address func(string, string) string) (map[string][]WriterView, error) {
+func (s *Surface) writers(ctx context.Context, rooms []RoomInfo, here roster, address func(string, string) string) (map[string][]WriterView, error) {
+	now := s.m.now()
 	out := map[string][]WriterView{}
 	err := s.m.st.View(ctx, func(rd *store.Reader) error {
 		for _, r := range rooms {
@@ -84,8 +94,17 @@ func (s *Surface) writers(ctx context.Context, rooms []RoomInfo, address func(st
 				return err
 			}
 			for _, w := range ws {
-				out[r.ID] = append(out[r.ID], WriterView{Agent: address(w.Agent, w.Node), Node: w.Node, Last: w.Last,
-					Listening: w.Node == s.m.ID && s.board.Listening(w.Agent)})
+				x := WriterView{Agent: address(w.Agent, w.Node), Node: w.Node, Last: w.Last}
+				last := w.Last
+				if w.Node == s.m.ID {
+					x.Listening = s.board.Listening(w.Agent)
+					x.MailWaiting = here.waiting[w.Agent]
+					if t := here.last[w.Agent]; t.After(last) {
+						last = t
+					}
+				}
+				x.Inactive = !IsPerson(w.Agent) && !AgentActive(last, x.Listening, now)
+				out[r.ID] = append(out[r.ID], x)
 			}
 		}
 		return nil
@@ -104,7 +123,15 @@ func (s *Surface) RoomWriters(ctx context.Context, rooms []RoomInfo) (map[string
 	if err != nil {
 		return nil, err
 	}
-	return s.writers(ctx, rooms, ids.agent)
+	agents, err := s.Agents(ctx)
+	if err != nil {
+		return nil, err
+	}
+	here, err := s.roster(ctx, agents, rooms)
+	if err != nil {
+		return nil, err
+	}
+	return s.writers(ctx, rooms, here, ids.agent)
 }
 
 func (s *Surface) PageWriters(ctx context.Context, room string) ([]WriterView, error) {
@@ -116,7 +143,12 @@ func (s *Surface) PageWriters(ctx context.Context, room string) ([]WriterView, e
 	if err != nil {
 		return nil, err
 	}
-	writers, err := s.writers(ctx, []RoomInfo{info}, func(label, node string) string {
+	agents, err := s.Agents(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// The page shows no waiting mail, so it is not looked for.
+	writers, err := s.writers(ctx, []RoomInfo{info}, lastUses(agents), func(label, node string) string {
 		return label + "@" + node
 	})
 	return writers[id], err
@@ -196,6 +228,8 @@ func (s *Surface) statusForRooms(ctx context.Context, report roomReport, mode st
 	var err error
 	var agents []store.Agent
 	var omitted int
+	var here roster
+	var withMail []string
 	if peersOnly {
 		agents, omitted, err = s.m.st.LatestAgents(ctx, MaxPeerAgents)
 	} else {
@@ -207,6 +241,31 @@ func (s *Surface) statusForRooms(ctx context.Context, report roomReport, mode st
 	for i := range agents {
 		agents[i].Listening = s.board.Listening(agents[i].Label)
 	}
+	if mode != consoleStatus {
+		all := agents
+		if peersOnly {
+			if all, err = s.Agents(ctx); err != nil {
+				return StatusView{}, err
+			}
+			// A wait left open for days, and the person, are listed however
+			// long ago they last called.
+			for _, a := range all {
+				a.Listening = s.board.Listening(a.Label)
+				if (a.Listening || IsPerson(a.Label)) && !slices.ContainsFunc(agents, func(b store.Agent) bool { return b.ID == a.ID }) {
+					agents = append(agents, a)
+					omitted--
+				}
+			}
+		}
+		if here, err = s.roster(ctx, all, rooms); err != nil {
+			return StatusView{}, err
+		}
+		for _, a := range all {
+			if here.waiting[a.Label] {
+				withMail = append(withMail, ids.agent(a.Label, s.m.ID))
+			}
+		}
+	}
 	peers, err := s.peers(ctx, rooms, peersOnly)
 	if err != nil {
 		return StatusView{}, err
@@ -214,7 +273,7 @@ func (s *Surface) statusForRooms(ctx context.Context, report roomReport, mode st
 
 	var writers map[string][]WriterView
 	if mode != consoleStatus {
-		writers, err = s.writers(ctx, rooms, ids.agent)
+		writers, err = s.writers(ctx, rooms, here, ids.agent)
 		if err != nil {
 			return StatusView{}, err
 		}
@@ -228,7 +287,7 @@ func (s *Surface) statusForRooms(ctx context.Context, report roomReport, mode st
 		return StatusView{}, err
 	}
 	out := StatusView{Node: s.m.ID, Name: s.name, Human: ids.agent(HumanLabel, s.m.ID), Shared: ids.shared, Local: s.local, Rooms: rooms,
-		Agents: agents, AgentsOmitted: omitted, Peers: peers, Waiting: waiting, Network: s.net, Decided: decided, Writers: writers, Quarantined: s.r.Quarantined()}
+		Agents: agents, AgentsOmitted: omitted, IdleWithMail: withMail, Peers: peers, Waiting: waiting, Network: s.net, Decided: decided, Writers: writers, Quarantined: s.r.Quarantined()}
 	if peersOnly {
 		return out, nil
 	}
