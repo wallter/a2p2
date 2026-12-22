@@ -104,3 +104,72 @@ func TestAnEditOfAShownPostBehindTheCursorIsToldAlsoAfterTheClockIsSetBack(t *te
 	wantKinds(t, r.read("bob"))
 	wantKinds(t, r.read("carol"))
 }
+
+func TestAMessageWithdrawnTwiceIsToldOnce(t *testing.T) {
+	t.Parallel()
+	for _, between := range []bool{false, true} {
+		r := newRig(t)
+		put := r.remote("writer")
+		gone := put(core.RecordFields{Text: "gone", To: r.to("bob")})
+		put(core.RecordFields{Text: "gone too", To: r.to("bob")})
+		r.inbox("bob")
+		put(core.RecordFields{Kind: core.KindWithdraw, Ref: gone})
+		if between {
+			wantKinds(t, r.read("bob"), "message:gone too", "withdrawn:")
+		}
+		put(core.RecordFields{Kind: core.KindWithdraw, Ref: gone})
+		put(core.RecordFields{Text: "after", To: r.to("bob")})
+		if between {
+			wantKinds(t, r.read("bob"), "message:after")
+		} else {
+			wantKinds(t, r.read("bob"), "message:gone too", "withdrawn:", "message:after")
+		}
+		r.restart()
+		wantKinds(t, r.read("bob"))
+	}
+}
+
+// Two installs of one machine, as after a restored backup, withdrew the same
+// message without knowing of each other.
+func TestAMessageWithdrawnInTwoStreamsIsToldOnceInWhateverOrderTheyArrive(t *testing.T) {
+	t.Parallel()
+	for _, second := range []string{"00000000000000e1", "00000000000000f2"} {
+		for _, confirmed := range []bool{false, true} {
+			r := newRig(t)
+			put := r.remote("writer")
+			gone := put(core.RecordFields{Text: "gone", To: r.to("bob")})
+			r.inbox("bob")
+			put(core.RecordFields{Kind: core.KindWithdraw, Ref: gone})
+			if confirmed {
+				wantKinds(t, r.read("bob"), "withdrawn:")
+			}
+			r.put(remoteKey("writer"), core.RecordFields{Kind: core.KindWithdraw, Agent: "lead", Epoch: second, Ref: gone})
+			if confirmed {
+				wantKinds(t, r.read("bob"))
+				continue
+			}
+			wantKinds(t, r.read("bob"), "withdrawn:")
+			wantKinds(t, r.read("bob"))
+		}
+	}
+}
+
+func TestASecondWithdrawalDoesNotReplaceTheNoticeAlreadyShown(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	put := r.remote("writer")
+	gone := put(core.RecordFields{Text: "gone", To: r.to("bob")})
+	r.inbox("bob")
+	put(core.RecordFields{Kind: core.KindWithdraw, Ref: gone})
+	page := r.inbox("bob")
+	wantKinds(t, page, "withdrawn:")
+	// Stored in the stream the walk visits first.
+	r.put(remoteKey("writer"), core.RecordFields{Kind: core.KindWithdraw, Agent: "lead", Epoch: "00000000000000e1", Ref: gone,
+		Created: r.now.Add(-time.Hour)})
+	again := r.inbox("bob")
+	if len(again) != 1 || again[0].Key != page[0].Key {
+		t.Fatalf("shown %+v, want the notice shown before", again)
+	}
+	r.seen("bob", page)
+	wantKinds(t, r.read("bob"))
+}

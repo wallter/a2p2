@@ -119,3 +119,27 @@ func TestAnEditOfAShownPostTheCursorPassedIsToldThoughTheClockWasSetBack(t *test
 	wantTexts(t, readAs(t, w, "A", "a"), "replaced:v1")
 	wantTexts(t, readAs(t, w, "A", "a"), "")
 }
+
+func TestAMessageWithdrawnTwiceIsToldOnce(t *testing.T) {
+	t.Parallel()
+	for _, between := range []bool{false, true} {
+		w := levelRoom()
+		id := post(w, Msg{Body: "gone", To: []Addr{{"A", "a"}}})
+		pull(t, w, "A", "B")
+		if _, err := w.List("A", "a"); err != nil {
+			t.Fatal(err)
+		}
+		want := "withdrawn:"
+		for i := range 2 {
+			if _, err := w.Withdraw("B", "x", id); err != nil {
+				t.Fatal(err)
+			}
+			if between || i == 1 {
+				pull(t, w, "A", "B")
+				wantTexts(t, readAs(t, w, "A", "a"), want)
+				want = ""
+			}
+		}
+		wantTexts(t, readAs(t, w, "A", "a"), "")
+	}
+}

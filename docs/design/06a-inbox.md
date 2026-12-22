@@ -160,7 +160,8 @@ since and wherever the cursor is (`shownMessages`). The notice of a withdrawal
 goes to whom an inbox read showed the message, confirmed or not, so the order of
 confirmations does not matter. So does the notice of an edit if the message
 lapsed or the cursor passed it; before that the inbox shows it as edited. A lapsed post the agent was
-never shown brings neither. If the clock is set back, an expired text stays expired
+never shown brings neither. A message withdrawn several times brings one notice: the one
+shown before, else the first the walk meets; none once one is confirmed (`tellsWithdrawal`). If the clock is set back, an expired text stays expired
 and a post the cursor passed stays gone; an edit of it is still told. Levels and
 `history --skipped` don't look at the age.
 

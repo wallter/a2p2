@@ -49,6 +49,9 @@ func (v *roomView) decide(g *agentState, agent string, h *rec) (inboxItem, *rec,
 		if err != nil || !saw {
 			return inboxItem{}, nil, err
 		}
+		if tells, err := v.tellsWithdrawal(g, h); err != nil || !tells {
+			return inboxItem{}, nil, err
+		}
 		i.kind = EntryWithdrawn
 	case core.KindReplace:
 		if h.effect != store.EffectOK {
@@ -223,6 +226,7 @@ func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry
 
 func (v *roomView) walk(g *agentState, agent string, visit func(inboxItem) error) (map[streamKey]int64, []Wait, error) {
 	pos := copyCursor(g.cursor)
+	g.withdrawn = map[string]string{}
 	wait := map[streamKey]Wait{}
 	for progress := true; progress; {
 		progress = false

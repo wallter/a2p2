@@ -71,6 +71,12 @@
    the confirmation, a later message confirmed first took the cursor past it.
    An edit also counts as told by notice if the cursor passed the message:
    after a clock set back it is not lapsed, yet no longer listed.
+8d. `Listed` leaves out a message that the cursor passed since the walk: the walk
+   that passed it found no receipt and may have passed its withdrawal too. The
+   reader is not shown it either.
+8e. One notice tells the withdrawal of a message, however often it was
+   withdrawn: the one listed before, else the first the walk meets, unless one is
+   confirmed (`withdrawalTeller`).
 
 ## Reading levels (added 2026-11-24, D-levels; revised by D-reading)
 

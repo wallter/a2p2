@@ -184,7 +184,7 @@ func (m *Machine) handledByAgent(msg RecordID, agent string) bool {
 	return false
 }
 
-func (m *Machine) decide(g *agentState, agent string, h *held, heads map[MachineID][]RecordID, now Time) (*Entry, *Pos) {
+func (m *Machine) decide(g *agentState, agent string, h *held, heads map[MachineID][]RecordID, gone map[RecordID]RecordID, now Time) (*Entry, *Pos) {
 	r := h.rec
 	var e *Entry
 	switch r.Kind {
@@ -209,6 +209,12 @@ func (m *Machine) decide(g *agentState, agent string, h *held, heads map[Machine
 			return nil, nil
 		}
 		if t := m.get(r.Ref); t == nil || t.rec.Author != r.Author {
+			return nil, nil
+		}
+		if _, ok := gone[r.Ref]; !ok {
+			gone[r.Ref] = m.withdrawalTeller(g, r)
+		}
+		if gone[r.Ref] != r.ID {
 			return nil, nil
 		}
 		e = m.entry(h, WithdrawnNotice, string(r.ID))
@@ -251,6 +257,27 @@ func (m *Machine) decide(g *agentState, agent string, h *held, heads map[Machine
 }
 
 // shownVersion is the version of a message that a listing last showed the agent.
+// withdrawalTeller is the one withdrawal of a message, sent again or not, whose
+// notice tells it: the one listed before, else the first of the walk, r; none if
+// one is confirmed.
+func (m *Machine) withdrawalTeller(g *agentState, r *Record) RecordID {
+	teller := r.ID
+	_, shown := g.receipts[string(r.ID)]
+	for _, id := range m.st.withdrawn[r.Ref] {
+		o := m.get(id)
+		if o == nil || o.rec.Author != r.Author {
+			continue
+		}
+		if g.seen[string(id)] {
+			return ""
+		}
+		if _, ok := g.receipts[string(id)]; ok && !shown && o.rec.Seq > g.cursor[o.rec.Stream()] {
+			teller, shown = id, true
+		}
+	}
+	return teller
+}
+
 func (g *agentState) shownVersion(msg RecordID) (RecordID, bool) {
 	v := g.receipts[string(msg)]
 	return v, v != ""
@@ -319,6 +346,7 @@ func (m *Machine) addHead(heads map[MachineID][]RecordID, r *Record) {
 
 func (m *Machine) walk(g *agentState, agent string, advance bool, now Time) ([]Entry, map[StreamID]int, []Gap) {
 	pos := copyInts(g.cursor)
+	gone := map[RecordID]RecordID{} // the withdrawal that tells each message's end
 	heads := copyHeads(g.heads)
 	var entries []Entry
 	wait := map[StreamID]Gap{}
@@ -343,7 +371,7 @@ func (m *Machine) walk(g *agentState, agent string, advance bool, now Time) ([]E
 					wait[s] = Gap{Stream: s, Have: m.contigOf(s), Known: m.contigOf(s), Link: true}
 					break
 				}
-				e, block := m.decide(g, agent, h, heads, now)
+				e, block := m.decide(g, agent, h, heads, gone, now)
 				if block != nil {
 					wait[s] = Gap{Stream: s, Have: m.contigOf(s), Known: m.contigOf(s), Text: true, At: *block}
 					break

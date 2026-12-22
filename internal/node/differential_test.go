@@ -1644,6 +1644,12 @@ func TestImplementationAgreesWithTheDeliveryModelOnFixedSchedules(t *testing.T) 
 			{kind: opSkew, machine: m, n: -2 * 24},
 			{kind: opReplace, machine: m, agent: "alice", target: 0}, seen("bob"), seen("bob"), seen("carol"),
 		},
+		"withdrawn twice": {
+			{kind: opSend, machine: m, agent: "alice"},
+			{kind: opShow, machine: m, agent: "bob"}, seen("carol"),
+			{kind: opWithdraw, machine: m, agent: "alice", target: 0}, seen("carol"),
+			{kind: opWithdraw, machine: m, agent: "alice", target: 0}, seen("bob"), seen("bob"), seen("carol"),
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

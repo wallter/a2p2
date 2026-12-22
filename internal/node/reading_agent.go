@@ -24,6 +24,10 @@ type agentState struct {
 
 	receipts map[string]string
 
+	// withdrawn is the withdrawal that tells the end of each message, or empty
+	// if one is confirmed; for one walk.
+	withdrawn map[string]string
+
 	// lapsed is how many posts whose time ended unread the walks passed.
 	lapsed int
 }
@@ -127,13 +131,15 @@ func (g *agentState) confirm(r store.Read) { g.pending[r.Key] = r }
 // shownVersion is the version of a message that an inbox read last showed the
 // agent and it has not confirmed, or empty.
 func (v *roomView) shownVersion(g *agentState, msg string) (string, error) {
+	err := v.loadReceipts(g)
+	return g.receipts[msg], err
+}
+
+func (v *roomView) loadReceipts(g *agentState) (err error) {
 	if g.receipts == nil {
-		var err error
-		if g.receipts, err = v.rd.Receipts(g.agent, v.room); err != nil {
-			return "", err
-		}
+		g.receipts, err = v.rd.Receipts(g.agent, v.room)
 	}
-	return g.receipts[msg], nil
+	return err
 }
 
 func (v *roomView) seenVersion(g *agentState, msg string) (bool, *rec, error) {
@@ -157,6 +163,43 @@ func (v *roomView) seenVersion(g *agentState, msg string) (bool, *rec, error) {
 		}
 	}
 	return saw, best, nil
+}
+
+// tellsWithdrawal: one notice tells the withdrawal of a message, however often
+// its author sent it, as when the answer to the first was lost. That is the one
+// the agent was shown, else the first the walk meets; none once one is confirmed.
+func (v *roomView) tellsWithdrawal(g *agentState, h *rec) (bool, error) {
+	teller, ok := g.withdrawn[h.f.Ref]
+	if !ok {
+		var err error
+		if teller, err = v.withdrawalTeller(g, h); err != nil {
+			return false, err
+		}
+		g.withdrawn[h.f.Ref] = teller
+	}
+	return teller == h.id, nil
+}
+
+func (v *roomView) withdrawalTeller(g *agentState, h *rec) (string, error) {
+	rs, err := v.counted(h.f.Ref, core.KindWithdraw)
+	if err != nil || len(rs) < 2 {
+		return h.id, err
+	}
+	if err := v.loadReceipts(g); err != nil {
+		return "", err
+	}
+	teller := h.id
+	_, shown := g.receipts[h.id]
+	for _, o := range rs {
+		if seen, err := g.confirmed(o.id); err != nil || seen {
+			return "", err
+		}
+		// One the cursor passed is not met again, so it can tell nothing.
+		if _, ok := g.receipts[o.id]; ok && !shown && o.f.Seq > g.cursor[o.stream()] {
+			teller, shown = o.id, true
+		}
+	}
+	return teller, nil
 }
 
 func newer(a, b *rec) bool {
