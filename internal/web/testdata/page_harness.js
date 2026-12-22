@@ -262,11 +262,13 @@ const win = {
     }
     if (o && o.method === "POST" && path.startsWith("/api/send")) posts.push(JSON.parse(o.body));
     // editBeforeAnswer: the message is sent, and before the page hears so the test edits what it replied to.
+    // The send counts as in flight through the pause, or idle would end before the page hears.
     if (spec && spec.editBeforeAnswer && path === "/api/send") {
-      const r = await tracked(fetch(new URL(path, base), o));
-      process.stdout.write("PAUSE\n"); await stdinLine();
-      await inPage("refresh(true)");
-      return r;
+      return tracked(fetch(new URL(path, base), o).then(async (r) => {
+        process.stdout.write("PAUSE\n"); await stdinLine();
+        await inPage("refresh(true)");
+        return r;
+      }));
     }
     // asksLater: from the pause on, the daemon lists this reply as a question, at the same version.
     if (spec && spec.asksLater && paused && (path === "/api/state" || path.startsWith("/api/state?room="))) {
