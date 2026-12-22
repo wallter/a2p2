@@ -41,6 +41,7 @@ type StatusView struct {
 	Peers         []PeerView
 
 	Waiting int
+	Joining []store.Join // the oldest unanswered one of each room
 
 	Network Network
 	Decided Network
@@ -276,6 +277,9 @@ func (s *Surface) statusForRooms(ctx context.Context, report roomReport, mode st
 	if peersOnly {
 		return out, nil
 	}
+	if out.Joining, err = s.joining(ctx); err != nil {
+		return StatusView{}, err
+	}
 	levels, err := s.AgentLevels(ctx)
 	if err != nil {
 		return StatusView{}, err
@@ -468,4 +472,14 @@ func (s *Surface) appendAlerts(as []Alert, vs []AllowanceView, f string, qs []En
 		as = append(as, Alert{Kind: AlertQuestion, ID: q.ID, Room: q.Room, Since: q.Created, Text: who + " asks: " + display.EscapeDisplayText(q.Text)})
 	}
 	return as
+}
+
+func (s *Surface) joining(ctx context.Context) ([]store.Join, error) {
+	js, err := s.m.st.Joins(ctx, store.JoinAccepted)
+	seen := map[string]bool{}
+	return slices.DeleteFunc(js, func(j store.Join) bool {
+		dup := seen[j.Room]
+		seen[j.Room] = true
+		return dup
+	}), err
 }

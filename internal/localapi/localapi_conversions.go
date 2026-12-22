@@ -257,6 +257,9 @@ func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	}
 	out.Files = FilesUsage{Held: st.Files.Held, Budget: st.Files.Budget, Unknown: st.Files.Unknown, UnknownBytes: st.Files.UnknownBytes}
 	out.UIFault = info.UIFault
+	for _, j := range st.Joining {
+		out.Joining = append(out.Joining, Joining{Room: j.Room, RoomLabel: j.Label, Since: Time(j.Created)})
+	}
 	for _, q := range st.Quarantined {
 		out.Quarantined = append(out.Quarantined, Quarantined{ID: q.Room, Label: q.Label, Reason: q.Reason})
 	}

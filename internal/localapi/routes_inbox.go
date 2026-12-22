@@ -187,6 +187,9 @@ func inboxRoutes(mux *route, s *node.Surface) {
 		if out.Levels == nil {
 			out.Levels = []RoomLevel{}
 		}
+		if err == nil {
+			out.NewRooms, err = s.NewRoomLevel(ctx, r.Agent)
+		}
 		return out, err
 	})
 	handle(mux, "unread", func(ctx context.Context, r UnreadReq) (Unread, error) {

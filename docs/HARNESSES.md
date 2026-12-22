@@ -255,7 +255,8 @@ does not report that the task is done.
 ## Installed configuration
 
 `a2p2 install <harness>` changes the harness's user configuration. Add
-`--dry-run` to see what it would change; `a2p2 uninstall <harness>` removes
+`--dry-run` to see what it would change (for Claude Code, Codex CLI and
+Antigravity CLI it prints the `mcp add` command and the hook entries); `a2p2 uninstall <harness>` removes
 exactly what it added, and the first change to an existing hook file keeps
 the original as `<file>.a2p2.bak`. What it does today:
 

@@ -59,5 +59,8 @@ func levelCmd(c *cmd, args []string) error {
 		for _, l := range ls.Levels {
 			fmt.Fprintf(out, "%s\t%s\n", display.EscapeDisplay(l.RoomLabel), l.Level)
 		}
+		if ls.NewRooms != "" {
+			fmt.Fprintf(out, "a new room starts at %s; a new label starts at addressed\n", ls.NewRooms)
+		}
 	})
 }

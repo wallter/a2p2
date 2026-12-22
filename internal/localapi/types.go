@@ -358,6 +358,8 @@ type (
 	}
 	LevelResp struct {
 		Levels []RoomLevel `json:"levels"`
+		// NewRooms is the level a room this machine gets later starts at.
+		NewRooms string `json:"new_rooms,omitempty"`
 	}
 )
 
@@ -737,6 +739,12 @@ type (
 		Features []string `json:"features"`
 	}
 
+	Joining struct {
+		Room      string `json:"room"`
+		RoomLabel string `json:"room_label"`
+		Since     string `json:"since"`
+	}
+
 	OpenFiles struct {
 		Used      uint64 `json:"used,omitempty"`
 		Limit     uint64 `json:"limit"`
@@ -759,12 +767,14 @@ type (
 		Listeners      map[string]node.Listener `json:"listeners,omitempty"`
 		ListenersSince string                   `json:"listeners_since,omitempty"`
 
-		Peers   []Peer   `json:"peers"`
-		Network Network  `json:"network"`
-		Waiting int      `json:"waiting"`
-		Listen  []string `json:"listen"`
-		Version string   `json:"version"`
-		PID     int      `json:"pid"`
+		Peers   []Peer  `json:"peers"`
+		Network Network `json:"network"`
+		Waiting int     `json:"waiting"`
+		// Joining is the joins of this machine that wait for their admin.
+		Joining []Joining `json:"joining,omitempty"`
+		Listen  []string  `json:"listen"`
+		Version string    `json:"version"`
+		PID     int       `json:"pid"`
 
 		Levels []store.AgentLevel `json:"levels"`
 

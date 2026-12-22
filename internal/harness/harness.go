@@ -223,12 +223,7 @@ func (h *hookFile) set(name, event string, want bool, o Options) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	cmd := hookCmd(name, event, o)
-	cmdObj := map[string]any{"type": "command", "command": cmd, "timeout": 5}
-	if event == "Stop" {
-		cmd = wakeExec + hookCmd(name, WakeEvent, o)
-		cmdObj = map[string]any{"type": "command", "command": cmd, "timeout": wakeHookSeconds, "asyncRewake": true}
-	}
+	cmd, entry := h.entry(name, event, o)
 	var keep []json.RawMessage
 	changed, current := false, false
 	for _, e := range arr {
@@ -269,10 +264,6 @@ func (h *hookFile) set(name, event string, want bool, o Options) (bool, error) {
 		}
 	}
 	if want && !current {
-		var entry any = cmdObj
-		if h.spec.nested {
-			entry = map[string]any{"hooks": []any{cmdObj}}
-		}
 		b, _ := json.Marshal(entry)
 		keep = append(keep, b)
 		changed = true
@@ -401,6 +392,9 @@ func installHooked(name string, o Options) (string, error) {
 	}
 	p := prefix(o)
 	rep := []string{fmt.Sprintf("%sregister MCP server: %s mcp add a2p2 (%s)", p, cli, o.Binary)}
+	if o.DryRun {
+		rep = []string{"would run: " + cli + " " + quoteAll(mcpAdd(name, o))}
+	}
 
 	rec, err := loadRecord(name, o)
 	if err != nil {
@@ -467,6 +461,9 @@ func installHooked(name string, o Options) (string, error) {
 		}
 		if len(changed) > 0 {
 			rep = append(rep, fmt.Sprintf("%supdate hook(s) %s in %s", p, strings.Join(changed, ", "), h.path))
+			if o.DryRun {
+				rep = append(rep, h.preview(name, changed, o)...)
+			}
 		}
 		if old {
 			rep = append(rep, fmt.Sprintf("%sremove the Stop hook an earlier a2p2 added to %s", p, h.path))

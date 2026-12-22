@@ -162,6 +162,21 @@ func (s *Surface) skipped(ctx context.Context, label string, o ViewOpts) ([]Entr
 	return out, err
 }
 
+// NewRoomLevel is the level a room the agent gets later starts at.
+func (s *Surface) NewRoomLevel(ctx context.Context, agent string) (string, error) {
+	label, err := s.label(agent)
+	if err != nil || IsPerson(label) {
+		return "", err
+	}
+	ls, err := s.m.st.Levels(ctx)
+	for _, l := range ls {
+		if l.Agent == label && l.Room == store.DefaultLevelRoom {
+			return l.Level, err
+		}
+	}
+	return store.LevelAddressed, err
+}
+
 func (s *Surface) AgentLevels(ctx context.Context) ([]store.AgentLevel, error) {
 	ls, err := s.m.st.Levels(ctx)
 	for i := range ls {

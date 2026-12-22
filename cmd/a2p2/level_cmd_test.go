@@ -152,3 +152,24 @@ func TestLevelCommandRefusesOlderDaemonWithoutDefaultLevelFeature(t *testing.T) 
 		t.Fatalf("scoped level on older daemon should still work: %q %v", out, err)
 	}
 }
+
+func TestLevelSaysWhereANewRoomAndANewLabelStart(t *testing.T) {
+	t.Parallel()
+	d := newDaemonForCLI(t)
+	show := func() string {
+		out, _, err := d.run(t, false, "", "level", "--as", "worker")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if out := show(); !strings.Contains(out, "a new room starts at addressed; a new label starts at addressed") {
+		t.Fatalf("the default: %q", out)
+	}
+	if _, _, err := d.run(t, false, "", "level", "--as", "worker", "--all-rooms", "all"); err != nil {
+		t.Fatal(err)
+	}
+	if out := show(); !strings.Contains(out, "a new room starts at all; a new label starts at addressed") {
+		t.Fatalf("after --all-rooms: %q", out)
+	}
+}

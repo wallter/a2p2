@@ -24,6 +24,10 @@ harness's timeout is cited, so a longer wait there would risk a cut call. It say
 marks nothing seen. Results are compact JSON with `<`, `>` and `&` as
 written. Copy and handled reports stay in `a2p2 trace` and the page.
 
+A dry run of `install` for `claude`, `codex` or `agy` prints the `mcp add`
+command, each hook entry it would write and one sentence on what the hooks do,
+so a person with self-managed settings can add them.
+
 **Harness checks.** `doctor` reads each MCP registration without running
 the configured command. It checks the executable and first argument, and
 reports explicit disable flags in the supported JSON and TOML entries.

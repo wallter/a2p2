@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -79,5 +80,18 @@ func printAgents(out io.Writer, st localapi.Status, all bool) {
 	}
 	if st.ListenersSince != "" && len(agents) > 0 {
 		fmt.Fprintln(out, "  listeners are known since the daemon started "+clock(st.ListenersSince))
+	}
+}
+
+// printJoining says which joins still wait, and how to give one up.
+func printJoining(out io.Writer, js []localapi.Joining) {
+	for _, j := range js {
+		name := j.RoomLabel
+		if name == "" || display.EscapeDisplay(name) != name ||
+			slices.ContainsFunc(js, func(o localapi.Joining) bool { return o.Room != j.Room && o.RoomLabel == name }) {
+			name = j.Room
+		}
+		fmt.Fprintf(out, "joining  waiting to join %s, since %s; cancel: %s\n", display.EscapeDisplay(name), clock(j.Since),
+			shellLine([]string{"a2p2", "room", "leave", name}))
 	}
 }
