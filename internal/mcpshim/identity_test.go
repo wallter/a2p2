@@ -9,6 +9,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/store"
 )
 
 func TestAHumanOnAnotherMachineIsMarkedAsAnotherMachinesPerson(t *testing.T) {
@@ -249,5 +250,37 @@ func TestAMachineNamedAsAnotherMachinesIDIsMarked(t *testing.T) {
 	shared := sharedOf(localapi.Status{Node: self, IDShared: true, Peers: []localapi.Peer{{Node: other, IDShared: true}}})
 	if !shared[self] || !shared[other] || len(shared) != 2 {
 		t.Errorf("shared %v", shared)
+	}
+}
+
+func TestTheAskHumanNoteNamesTheFromThatTheAnswerReallyShows(t *testing.T) {
+	t.Parallel()
+	c := startDaemon(t)
+	a := connect(t, c, "alice")
+	var asked struct {
+		ID   string `json:"id"`
+		Note string `json:"note"`
+	}
+	if err := json.Unmarshal([]byte(ok(t, a, "ask_human", map[string]any{"question": "deploy?"})), &asked); err != nil {
+		t.Fatal(err)
+	}
+	var human store.Agent
+	if err := c.Call(context.Background(), "register", localapi.RegisterReq{Harness: node.HumanLabel, Label: node.HumanLabel}, &human); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Call(context.Background(), "send", localapi.SendReq{Agent: human.ID, ReplyTo: asked.ID, Text: "yes"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var in struct {
+		Messages []struct {
+			From string `json:"from"`
+		} `json:"messages"`
+	}
+	out := ok(t, a, "inbox", nil)
+	if err := json.Unmarshal([]byte(out), &in); err != nil || len(in.Messages) != 1 {
+		t.Fatalf("%v %s", err, out)
+	}
+	if !strings.Contains(asked.Note, "from="+in.Messages[0].From+",") {
+		t.Fatalf("the answer shows from=%s; note: %s", in.Messages[0].From, asked.Note)
 	}
 }

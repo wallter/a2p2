@@ -115,7 +115,7 @@ machines with their last time and ". Perhaps asleep or offline, so an answer
 may take long; the message is saved and waits." when its `quiet` names any); when a `send` or `reply` result's `to` holds this machine's person (`human@` and the start, at least 8 hex, of this machine's key; not another machine's person, not a room-wide post, not `replaces`, not `ask_human`), the note's last sentence is "It is on your person's For you list until they clear it." when the message is a reply with no choices (the `reply` tool, or `send` with `reply_to`) and "It stays on your person's Needs you list until they reply, mark it handled, or you withdraw it." otherwise, `reply`
 also `handled_report` when there was something to report, `ask_human` also `answer_from`, the person's id
 by this machine's full key (`human@<full key>`), which does not change
-when machines join or leave. The answer is the reply whose `parent` is
+when machines join or leave. The note's `from=` is the value the answer shows. The answer is the reply whose `parent` is
 the question's id, with `from_this_machine: true` and `person` `yours`;
 its `from` shows the short id unless another machine shares it. Any
 program run by the same OS user can send as `human` through the local

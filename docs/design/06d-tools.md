@@ -357,7 +357,9 @@ longer hint within budget.
 `ask_human` addresses this machine's person by
 its full key and names it in `answer_from` by the full key; the answer
 is the reply to the question with `from_this_machine` and `person`
-yours. Any program run as the same OS user can still send as `human`
+yours. The note names the `from` that the answer will show, which is the
+short id unless another machine shares it
+(`TestTheAskHumanNoteNamesTheFromThatTheAnswerReallyShows`). Any program run as the same OS user can still send as `human`
 through the local API, so `person` says where a message was written,
 not who typed it.
 The same marks reach every other place that shows an author: a

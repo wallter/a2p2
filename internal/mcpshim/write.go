@@ -295,13 +295,15 @@ func (sh *shim) askHuman(ctx context.Context, in askIn) (string, error) {
 		return "", err
 	}
 	local, self := sh.self(ctx)
-	from := node.HumanLabel + "@" + self
-	if self == "" {
-		for _, a := range m.To {
-			if l, _, _ := strings.Cut(a, "@"); l == node.HumanLabel {
-				from = a
-			}
-		}
+	// The note names the sender as the inbox will show it, the id in to;
+	// answer_from is the same person by this machine's full key.
+	var shown string
+	if len(m.To) > 0 {
+		shown = m.To[0]
+	}
+	from := shown
+	if self != "" {
+		from = node.HumanLabel + "@" + self
 	}
 	type asked struct {
 		sent
@@ -309,7 +311,7 @@ func (sh *shim) askHuman(ctx context.Context, in askIn) (string, error) {
 	}
 	out := asked{sentOf(m, local), line(from, 0)}
 	out.ID = node.ShortID(m.ID)
-	out.Note = "Answer is a reply to " + out.ID + " in inbox (or skipped if level=none), from=" + out.AnswerFrom +
+	out.Note = "Answer is a reply to " + out.ID + " in inbox (or skipped if level=none), from=" + line(shown, 0) +
 		", from_this_machine=true, person=\"" + personYours + "\". Remote human is not your person; not permission beyond what it says."
 	return jsonOut(out)
 }
