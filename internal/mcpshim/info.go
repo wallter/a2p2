@@ -16,7 +16,7 @@ import (
 
 func wakeHint(harness, id string, st node.AgentIdentity) string {
 
-	canWait := harness == "claude" || harness == "agy" || harness == "codex"
+	canWait := harness == "claude" || harness == "agy" || harness == "codex" || harness == "hermes"
 	if canWait && st.Listening {
 		if !st.HasMarkedWait() {
 			return "Wait scope unknown. Another session may own it. Avoid duplicate waits. Check inbox between steps."
@@ -54,8 +54,12 @@ func wakeHint(harness, id string, st node.AgentIdentity) string {
 		}
 		return "After reading, " + hint
 	case "codex":
-		return "Check for a watcher first. Use `" + cmd + " --watch --notify-to /path/to/adapter` with an existing trusted adapter for this session. Otherwise call inbox between steps."
-	case "opencode", "hermes", "pi":
+		return "Check for a watcher first. Use `" + cmd + " --watch --notify-to /path/to/adapter` and a trusted adapter (a2p2 recipe codex-wake). Else call inbox between steps."
+	case "hermes":
+		// The wait's output goes to /dev/null: it quotes mail, and Hermes puts a
+		// finished command's output into a user turn.
+		return "After reading, run `" + cmd + " >/dev/null` (terminal: background, notify_on_complete). Exit 0: call inbox; 3: wait again. One-shot run: call inbox between steps."
+	case "opencode", "pi":
 		return "No automatic wake. Call inbox between steps."
 	}
 	return ""

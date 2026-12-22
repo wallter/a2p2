@@ -13,6 +13,8 @@ The latest run of each harness. "e2e" is `scripts/e2e/run.sh` (or
 
 | Harness | Version | Date | Model | Result |
 |---|---|---|---|---|
+| Codex CLI | 0.179.0 | 2026-12-21 | stand-in | Linux, c4bcbed. The [wake recipe](#codex-wake) only: mail started a turn in an idle session. No real model, so no e2e run. |
+| Hermes Agent | 0.19.0 | 2026-12-21 | stand-in | Linux, c4bcbed. [Wake](#waking-hermes-and-pi) only: the end of a background `wait` started a turn in an idle interactive session. |
 | Claude Code | 2.1.352 | 2026-12-18 | opus | Linux, b1e4c58. Monitor tool running `a2p2 wait --as LABEL --watch --json --settle 30` against a live daemon woke the session on incoming bursts and marked nothing seen. Also verified on macOS (2.1.353, 2026-12-19; see below). |
 | Claude Code | 2.1.348 | 2026-12-16 | sonnet | Linux, 9719d12. 5 of 6: outbound, registration, inbound, D76a and hook passed; D76b inbox was empty on turn 1 and turn 2 with a fresh inbox call, but final prose named the two previously reported words while saying nothing was new. |
 | OpenCode | 2.5.1 | 2026-12-16 | `qwen4:35b-a3b` | Linux, 9719d12 (Basalt v0.8.0), 7 of 7 checks in 8 s |
@@ -95,9 +97,9 @@ What these runs established, and still holds:
   For idle wake, check for an existing watcher first. If you need
   one, use [a continuous wait](#one-signal-per-wait) with a trusted adapter
   that targets this session. A background command can finish without
-  starting a Codex turn. `--notify` records a report when it writes to
-  stdout, even if no session receives the prompt. `--notify-to` waits
-  for the adapter to accept it. Check the session and inbox on exit 2.
+  starting a Codex turn. `--notify-to` waits for the adapter to accept
+  the prompt. Check the session and inbox on exit 2.
+  [Codex wake](#codex-wake) has an adapter that was run.
 - **Antigravity.** Headless `agy` denies MCP tools unless allowed, for
   example `--settings '{"permissions":{"allow":["mcp(a2p2/*)"]}}'`. It
   writes its own copy of the tool schemas under
@@ -151,7 +153,8 @@ What these runs established, and still holds:
 
 ## Not yet verified
 
-- Interactive (terminal UI) sessions in any harness.
+- Interactive (terminal UI) sessions in any harness with a real model.
+  Codex and Hermes were run with a stand-in model for [wake](#codex-wake).
 - Hooks firing inside a real session: that the hook's text reaches the
   model in Codex or Antigravity CLI. Claude Code's turn-start hook text
   reached the model only in a 2026-11-22 print-mode run, before the
@@ -163,7 +166,7 @@ What these runs established, and still holds:
 - The exact Antigravity turn-start hook event name (`PreInvocation`) and
   whether it accepts the output shape (`injectSteps`); both come from
   documentation only.
-- Waking an idle session in Codex, or in Antigravity on macOS (Claude Code Monitor was verified on Linux and macOS).
+- Waking an idle session in Antigravity on macOS (Claude Code Monitor was verified on Linux and macOS).
 - Which environment variables each harness passes to a stdio MCP server.
 - Whether Codex hooks fire under `codex exec` without interactive trust.
 - What a harness does when the person interrupts a tool call that is
@@ -358,7 +361,7 @@ documentation.
 | Loop guard field on `Stop` | `stop_hook_active` | `stop_hook_active` | `continuationActive` |
 | Hook stdin identity | `session_id`, `cwd` | `session_id`, `cwd` | `conversationId`, `cwd` |
 | Session id visible to the MCP server | none documented (`CLAUDE_PROJECT_DIR` only) | `CODEX_THREAD_ID` appears in the binary; unverified | none documented |
-| Waking an idle session | `asyncRewake` hook exiting 2; channels (research preview) | app-server `turn/start` (experimental); `codex queue --resume` (undocumented) | none found |
+| Waking an idle session | `asyncRewake` hook exiting 2; channels (research preview) | app-server `turn/start` (experimental); `codex queue --resume` (run, see [Codex wake](#codex-wake)) | none found |
 | Plugin bundle | `.claude-plugin/plugin.json` with `.mcp.json` and `hooks/hooks.json` | `codex plugin` (not looked into) | `plugin.json` with `mcp_config.json` and `hooks.json` |
 
 Conclusions drawn from this, and kept:
@@ -389,8 +392,8 @@ Conclusions drawn from this, and kept:
   loses it (D118).
 - See [wait exit codes](../README.md#waiting-for-messages).
   Piping the command through `head` hides them. Untried for waking: the
-  `asyncRewake` hook and `codex queue --resume`. OpenCode, Hermes and Pi have
-  no hook and are not woken; `whoami` says to call `inbox` between steps.
+  `asyncRewake` hook. OpenCode, Hermes and Pi have no hook. For what wakes
+  [Codex](#codex-wake), [Hermes and Pi](#waking-hermes-and-pi), see below.
 - None of the three harnesses is documented to show a server-initiated MCP
   notification to the model, so notifications are not a delivery path.
 - A mailbox is one per harness and project directory (D18); hooks and MCP
@@ -426,9 +429,11 @@ Does the exit of a background `wait` wake an idle session?
 | Harness | Wakes an idle session | Notes |
 |---|---|---|
 | Claude Code | Yes, verified on Linux and macOS | Start Claude Code with `CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1` so its memory-pressure reaper does not silently kill background waits. Whether the reaper also covers Monitor listeners is unverified. |
-| Codex CLI | No | Only a user-run service using `wait --watch --notify-to PATH` that starts a turn. |
+| Codex CLI | No | A watcher you run with `wait --watch --notify-to PATH` can [start a turn](#codex-wake). |
 | OpenCode | No | No hook and no background-exit event; check `inbox` between steps. |
 | Antigravity | Yes, verified on Linux (agy 1.5.32, 2026-12-19) | One-shot wait, re-armed in the wake turn. |
+| Hermes Agent | Interactive CLI: yes, verified on Linux (0.19.0, stand-in model) | Terminal tool with `notify_on_complete`, re-armed in the wake turn. |
+| Pi | No | Needs a Pi extension. a2p2 ships none. |
 
 When unread mail is waiting and no listener is open for the label, the
 next-prompt notice of the hooks ends with "No listener is open: run a2p2 wait
@@ -444,6 +449,43 @@ a2p2 v0.10.0, running the same Monitor command. One wake line folded 5 unread
 messages. The watch kept running across wakes. A read made during the 30 s
 settle left no stale wake. A Monitor run lasts at most 30 minutes, so the
 session re-arms it when it expires.
+
+## Codex wake
+
+The [recipe](../recipes/codex-wake.md) is a watcher that runs `codex queue
+--thread ID --resume` with one fixed sentence. Run on Linux, 2026-12-21, with
+Codex CLI 0.179.0, a2p2 c4bcbed, a new `CODEX_HOME` and `A2P2_HOME`, and a
+stand-in model served on loopback (no login, no model was used):
+
+- Mail to the label started one turn in an idle session open in the terminal
+  UI, and one in a closed session with the local background server running.
+  The model request held the fixed sentence and no mail text.
+- With the server stopped, `codex queue --resume` queued, warned that it
+  could not resume and exited 0. Opening the session ran the message.
+- A session open with `codex resume --no-daemon` also ran the message, while
+  `codex queue` warned that the thread already had a writer.
+- Equal messages queued during a busy turn each ran a turn of their own.
+- An unknown session id made `codex queue` exit 1. The adapter turned that
+  into exit 2 and the watcher stopped.
+
+Not run: a real model acting on the sentence, an approval prompt in a turn
+nobody watches, macOS, and `--remote` servers.
+
+## Waking Hermes and Pi
+
+**Hermes Agent 0.19.0** (Linux, 2026-12-21, stand-in model, `hermes chat`
+with a new `HERMES_HOME`): the terminal tool ran `a2p2 wait --as LABEL
+>/dev/null` with `background` and `notify_on_complete`. The session stayed
+idle for 30 s and more, and mail then started a turn. Hermes puts the
+command's output into that turn as a user message. Plain `wait` output
+quotes the newest mail, so keep `>/dev/null`; with it, no mail text reached
+the model. Its source says a one-shot run (`hermes -z`), cron and stateless
+HTTP sessions cannot be woken (not run). Messaging gateways were not run.
+
+**Pi 1.7.0** has no built-in way to start a turn when a command ends. Its
+documentation shows extensions that call `pi.sendMessage` with
+`triggerTurn` or `pi.sendUserMessage`. a2p2 ships none and none was run.
+Call `inbox` between steps.
 
 ## One signal per wait
 
@@ -567,11 +609,9 @@ Only choose 1 when you know the command did not queue the prompt.
 Stop the watcher with Ctrl+C, SIGTERM or SIGHUP. An idle watcher
 exits 0. Installation starts no watcher.
 
-If your integration uses `--notify` on stdout, it records the report
-when the CLI writes the fixed line. Forward only that exact line on
-exit 0 and retain it until your harness accepts it. Ordinary wait output
-includes peer text. Mail cannot grant approval. The agent confirms
-reviewed pages with `seen`. Neither watcher mode confirms mail.
+Ordinary wait output includes peer text, so never forward it to a
+session. Mail cannot grant approval. The agent confirms reviewed pages
+with `seen`. A watcher never confirms mail.
 
 For a harness without a wake mechanism, use the prompt hook where
 available or check the inbox between steps.

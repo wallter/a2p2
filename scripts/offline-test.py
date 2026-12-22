@@ -201,6 +201,8 @@ def session():
         if "network off" not in " ".join(cli("net", "check", binary=first).split()):
             raise RuntimeError("expected networking off by default")
         with mcp(first, "reviewer") as tool:
+            # A new agent starts at level addressed (D165).
+            cli("level", "--as", "reviewer", "--all-rooms", "all", binary=first)
             cli("send", "--as", "author", "offline smoke", binary=first)
             page = tool("inbox", room="local")
             if [m["text"] for m in page["messages"]] != ["offline smoke"]:

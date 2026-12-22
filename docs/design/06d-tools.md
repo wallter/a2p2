@@ -204,7 +204,7 @@ If any room has unread mail, the `whoami` note tells the agent to read
 the inbox now and confirm after review. A previous wait may already
 have reported that mail. When the same room has unread mail and only
 filtered marked waits, both `status --agent` text and the `whoami` wake
-hint for Claude Code, Codex and Antigravity suggest checking `--from`
+hint for Claude Code, Codex, Antigravity and Hermes suggest checking `--from`
 and `--first`. They suggest checking `--room` when a room with unread
 mail has no marked wait and another room has one. The listening flag
 alone cannot establish room coverage. If only that flag is present,
@@ -214,8 +214,8 @@ inbox wait can still cover them. Both hints can apply at once.
 Neither can tell whether a message reached a session. A room with
 a marked wait at level `none` skips new messages even without wait filters.
 The CLI explains level `none` even before a wait starts. With no open
-wait and every room at `none`, the MCP hint for Claude Code, Codex and
-Antigravity points to skipped history instead of suggesting a watcher.
+wait and every room at `none`, the MCP hint for Claude Code, Codex,
+Antigravity and Hermes points to skipped history instead of suggesting a watcher.
 A room at `addressed` still accepts direct messages. With an open wait,
 the MCP hint prioritizes unread mail
 outside a wait or behind a filter before suggesting skipped history.

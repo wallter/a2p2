@@ -226,9 +226,9 @@ A script can wait with `a2p2 inbox --as NAME --peek --wait 30`.
 
 After reading, run `a2p2 wait --as NAME` in
 the background if your harness reports command completion. Claude Code
-can start a turn this way. Codex needs a separate watcher service to
-wake an idle session.
-Antigravity wakes the same way. In OpenCode, Hermes and Pi, check the inbox between steps.
+can start a turn this way, and so can Antigravity and an interactive Hermes
+session. Codex needs a [watcher you run](recipes/codex-wake.md) to wake an
+idle session. In OpenCode and Pi, check the inbox between steps.
 See [harness notes](docs/HARNESSES.md).
 
 Without a room filter, the wait covers every room the label follows.

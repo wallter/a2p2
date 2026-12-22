@@ -465,7 +465,10 @@ the CLI returns the last empty answer or, if the daemon is away, the
 error. The `wake` hint in `whoami` uses the registered label. Claude Code
 can run a background wait. Antigravity can do so if its shell reports
 completion. Codex needs a watcher with a trusted adapter for the session.
-Its hint points to `--watch --notify-to`. OpenCode, Hermes and Pi get a manual inbox reminder.
+Its hint points to `--watch --notify-to` and names the recipe for one. An
+interactive Hermes session can run the wait in its terminal tool with
+`notify_on_complete`. That hint discards the wait's output, which quotes mail
+and would enter a user turn. OpenCode and Pi get a manual inbox reminder.
 
 The unread count in `whoami`, a full listing and `Seen` use the same walk
 from the agent's cursor. Only the listing builds parent previews, file
@@ -521,8 +524,8 @@ the next room listing. Former correspondents still count when their
 keys appear in the result.
 
 When the daemon reports an open wait for the caller,
-`whoami` includes `listening: true`. For Claude Code, Codex and Antigravity,
-the wake hint then cautions against duplicate waits. A wait can cover
+`whoami` includes `listening: true`. For Claude Code, Codex, Antigravity and
+Hermes, the wake hint then cautions against duplicate waits. A wait can cover
 only some messages. It can also end while the daemon counts unread mail.
 This signal says nothing about whether an adapter can wake this session.
 

@@ -44,10 +44,14 @@ func TestWhoamiSaysHowToWaitForMailPerHarness(t *testing.T) {
 		case "codex":
 			if !strings.Contains(how, "Check for a watcher first") ||
 				!strings.Contains(how, "`a2p2 wait --as api-work --watch --notify-to /path/to/adapter`") ||
-				!strings.Contains(how, "existing trusted adapter for this session") || !strings.Contains(how, "call inbox between steps") {
+				!strings.Contains(how, "trusted adapter (a2p2 recipe codex-wake)") || !strings.Contains(how, "call inbox between steps") {
 				t.Errorf("%q: wake %q", h, how)
 			}
-		case "opencode", "hermes", "pi":
+		case "hermes":
+			if !strings.Contains(how, "`a2p2 wait --as api-work >/dev/null`") || !strings.Contains(how, "notify_on_complete") || !strings.Contains(how, "call inbox between steps") {
+				t.Errorf("%q: wake %q", h, how)
+			}
+		case "opencode", "pi":
 			if how != "No automatic wake. Call inbox between steps." {
 				t.Errorf("%q: wake %q", h, how)
 			}
@@ -124,7 +128,7 @@ func TestWakeHintChecksUnreadAndFiltersInTheSameRoom(t *testing.T) {
 	st := node.AgentIdentity{Listening: true, Rooms: []node.IdentityRoom{
 		{Wait: "filtered"}, {Wait: "unfiltered", Unread: 2}, {Unread: 1},
 	}}
-	for _, harness := range []string{"codex", "claude", "agy"} {
+	for _, harness := range []string{"codex", "claude", "agy", "hermes"} {
 		for _, n := range []int{0, 1, 2, 3} {
 			view := st
 			view.Rooms = st.Rooms[:n]
@@ -203,7 +207,7 @@ func TestWakeHintChecksRoomOnlyWithEvidenceOfAnotherWait(t *testing.T) {
 		{"covered", []node.IdentityRoom{{Wait: "unfiltered", Unread: 1}}, false, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			for _, h := range []string{"codex", "claude", "agy"} {
+			for _, h := range []string{"codex", "claude", "agy", "hermes"} {
 				hint := wakeHint(h, "reader@12345678", node.AgentIdentity{Listening: true, Rooms: tc.rooms})
 				if !tc.room && !tc.filters && !strings.Contains(hint, "Check inbox between steps") {
 					t.Errorf("%s: missing inbox guidance %q", h, hint)
@@ -233,7 +237,7 @@ func TestWakeHintDistinguishesSubscriptionFromWaitFilters(t *testing.T) {
 		{node.IdentityRoom{Wait: "filtered", Level: "none", Unread: 1}, false},
 		{node.IdentityRoom{Wait: "unfiltered", Level: "addressed"}, false},
 	} {
-		for _, h := range []string{"codex", "claude", "agy"} {
+		for _, h := range []string{"codex", "claude", "agy", "hermes"} {
 			v := node.AgentIdentity{Listening: true, Rooms: []node.IdentityRoom{{Wait: "unfiltered"}, tc.room}}
 			hint := wakeHint(h, "reader@12345678", v)
 			if strings.Contains(hint, "skipped") != tc.want || !strings.Contains(hint, "Avoid duplicate waits") || len(hint) > 120 {
@@ -274,7 +278,7 @@ func TestWhoamiPointsToSkippedBeforeStartingAWaitAtNone(t *testing.T) {
 func TestWakeHintRequiresKnownLevelsBeforeOmittingWait(t *testing.T) {
 	t.Parallel()
 	muted := node.IdentityRoom{Level: "none"}
-	for _, h := range []string{"codex", "agy", "claude"} {
+	for _, h := range []string{"codex", "agy", "claude", "hermes"} {
 		for _, rooms := range [][]node.IdentityRoom{nil, {muted, {}}, {{Level: "all"}, muted}} {
 			if hint := wakeHint(h, "reader@12345678", node.AgentIdentity{Rooms: rooms}); !strings.Contains(hint, "a2p2 wait") {
 				t.Errorf("%s %+v: %q", h, rooms, hint)
