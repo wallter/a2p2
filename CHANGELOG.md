@@ -35,6 +35,10 @@ before. The database schema (27) and the wire version (3) are unchanged.
 
 ### Fixed
 
+- After messages with files, mail to and from a machine that others can't dial
+  (`--outbound-only`, a laptop behind a firewall) came seconds to minutes late,
+  later with each file. It now arrives at once. All earlier versions with files
+  have this fault; the machine that can't be dialled needs the update.
 - Antigravity: the mail hook loads. Earlier versions wrote a `hooks.json` that
   agy rejected. The notice appears once per turn. Seen with agy 1.6.1.
 - Waking an idle Claude Code session survives a daemon restart and an upgrade.
