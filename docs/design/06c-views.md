@@ -47,7 +47,10 @@ in more than one room, it asks for `--room ROOM` too. a2p2 does not
 choose the room itself: that could send text to another machine on a
 guess. A name known in no such room is still held (D73). A machine
 id shorter than 8 characters is refused with that minimum and, when
-exactly one machine matches, its id.
+exactly one machine matches, its id. A machine's name after the `@` is
+refused too, since machines choose their own names: when exactly one member
+of the shared rooms has that name, the refusal gives the `label@id` to write,
+and the room when the send's room does not hold that machine.
 
 **Alerts for file sends.** The alert names the agent, the files and the
 room. It comes from the stored request alone, so one request always reads

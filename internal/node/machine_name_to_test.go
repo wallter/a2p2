@@ -13,7 +13,18 @@ func TestAMachineNameAfterTheAtIsRefusedWithTheRoomsMachinesByNameAndID(t *testi
 	p := surfacetest.NewPair(t)
 	ctx := t.Context()
 	short := func(id string) string { return id[:8] }
-	for _, to := range []string{"bot@m8", "lead@m7", "lead@nosuch", "lead@" + strings.Repeat("ab", 32)} {
+	for to, want := range map[string]string{"bot@m8": "write bot@" + short(p.Here.ID), "lead@m7": "write lead@" + short(p.Far.ID)} {
+		_, err := p.Here.S.Send(ctx, node.SendInput{Agent: p.Here.S.HumanID(), Room: p.Room, Text: "hi", To: []string{to}})
+		if err == nil || !strings.Contains(err.Error(), "names no machine") || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), " in room ") {
+			t.Fatalf("to %s: %v", to, err)
+		}
+		// From the local room the hint names the room that holds the machine.
+		_, err = p.Here.S.Send(ctx, node.SendInput{Agent: p.Here.S.HumanID(), Room: p.Here.S.LocalRoom(), Text: "hi", To: []string{to}})
+		if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), " in room ") {
+			t.Fatalf("to %s from the local room: %v", to, err)
+		}
+	}
+	for _, to := range []string{"lead@nosuch", "lead@" + strings.Repeat("ab", 32)} {
 		_, err := p.Here.S.Send(ctx, node.SendInput{Agent: p.Here.S.HumanID(), Room: p.Room, Text: "hi", To: []string{to}})
 		if err == nil || !strings.Contains(err.Error(), "names no machine") ||
 			!strings.Contains(err.Error(), "m7 ("+short(p.Far.ID)) || !strings.Contains(err.Error(), "m8 ("+short(p.Here.ID)) {

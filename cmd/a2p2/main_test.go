@@ -354,10 +354,10 @@ func TestMCPToolNameIsNotACommandButPointsAtTheCLIEquivalent(t *testing.T) {
 
 func TestAnUnknownFlagIsAnsweredInOneLineNamingIt(t *testing.T) {
 	for _, name := range []string{"history", "send", "status", "room", "ack", "install"} {
-		err := run(context.Background(), name, []string{"--limit", "5"})
-		want := "unknown flag -limit; a2p2 " + name + " -h lists its flags"
+		err := run(context.Background(), name, []string{"--lines", "5"})
+		want := "unknown flag -lines; a2p2 " + name + " -h lists its flags"
 		if err == nil || !errors.Is(err, errUsage) || errorText(err) != want {
-			t.Errorf("%s --limit 5: %v, want %q", name, err, want)
+			t.Errorf("%s --lines 5: %v, want %q", name, err, want)
 		}
 	}
 	err := run(context.Background(), "history", []string{"-n", "many"})

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/members"
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -170,20 +171,12 @@ func (s *Surface) agentNamed(ctx context.Context, st members.State, room, label 
 }
 
 func (s *Surface) noMachine(ctx context.Context, st members.State, room, given string, noShared bool) error {
-	names := map[string]string{}
-	for _, m := range s.r.memberNames(room) {
-		if m.Name != "" {
-			names[m.Node] = m.Name
+	names := s.machineNames(ctx, room)
+	if id, err := s.namedMachine(ctx, st, room, given); id != "" || err != nil {
+		if err != nil {
+			return err
 		}
-	}
-	if names[s.m.ID] == "" && s.name != "" {
-		names[s.m.ID] = s.name
-	}
-	admins, _ := s.m.st.AdminNames(ctx)
-	for n, nm := range admins {
-		if nm != "" && names[n] == "" {
-			names[n] = nm
-		}
+		return userErr("%q names no machine of this room by id; write %s", given, id)
 	}
 	x, err := s.ids(ctx, st.Members)
 	if err != nil {
@@ -242,4 +235,60 @@ func machinesWithPrefix(members []string, prefix string) []string {
 
 func ambiguousMachine(given string, n int) error {
 	return userErr("%q names %d machines in this room that share that short id: use the full id peers lists", given, n)
+}
+
+// machineNames is the names of the machines of room, as known here.
+func (s *Surface) machineNames(ctx context.Context, room string) map[string]string {
+	names := map[string]string{}
+	for _, m := range s.r.memberNames(room) {
+		if m.Name != "" {
+			names[m.Node] = m.Name
+		}
+	}
+	if names[s.m.ID] == "" && s.name != "" {
+		names[s.m.ID] = s.name
+	}
+	admins, _ := s.m.st.AdminNames(ctx)
+	for n, nm := range admins {
+		if nm != "" && names[n] == "" {
+			names[n] = nm
+		}
+	}
+	return names
+}
+
+// namedMachine reads what follows the @ of given as a machine's name. When
+// exactly one member of the shared rooms has it, it returns the agent's id and,
+// if room does not hold that machine, the room that does. It never routes by a
+// name: machines choose their own.
+func (s *Surface) namedMachine(ctx context.Context, st members.State, room, given string) (string, error) {
+	label, name, _ := strings.Cut(given, "@")
+	shared, err := s.usableRooms(ctx)
+	if err != nil || name == "" {
+		return "", err
+	}
+	var all, found []string
+	rooms := map[string]string{}
+	for _, sr := range shared {
+		all = append(all, sr.st.Members...)
+		names := s.machineNames(ctx, sr.info.ID)
+		for _, n := range sr.st.Members {
+			if strings.EqualFold(names[n], name) && !slices.Contains(found, n) {
+				found = append(found, n)
+				rooms[n] = sr.info.Label
+			}
+		}
+	}
+	if len(found) != 1 {
+		return "", nil
+	}
+	x, err := s.ids(ctx, all)
+	if err != nil {
+		return "", err
+	}
+	id := x.agent(label, found[0])
+	if room == s.local || !slices.Contains(st.Members, found[0]) {
+		id += " in room " + display.EscapeDisplay(rooms[found[0]])
+	}
+	return id, nil
 }
