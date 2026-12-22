@@ -270,7 +270,7 @@ func (c *JoinClient) dialVerified(ctx context.Context, addr string, check func(s
 	return tc, nil, nil
 }
 
-func (c *JoinClient) raceDial(ctx context.Context, addrs []string, check func(string) error) (*dialResult, error, error, func() bool) {
+func (c *JoinClient) raceDial(ctx context.Context, addrs []string, check func(string) error) (win *dialResult, cleanup func() bool, wrongKeyErr, lastErr error) {
 	raceCtx, raceCancel := context.WithCancel(ctx)
 	results := make(chan dialResult, len(addrs))
 	var wg sync.WaitGroup
@@ -287,7 +287,7 @@ func (c *JoinClient) raceDial(ctx context.Context, addrs []string, check func(st
 	}
 	var cleanOnce sync.Once
 	var extraProved bool
-	cleanup := func() bool {
+	cleanup = func() bool {
 		cleanOnce.Do(func() {
 			raceCancel()
 			wg.Wait()
@@ -302,7 +302,6 @@ func (c *JoinClient) raceDial(ctx context.Context, addrs []string, check func(st
 		return extraProved
 	}
 
-	var wrongKeyErr, lastErr error
 	launch(0)
 	next := 1
 	var timer *time.Timer
@@ -318,7 +317,7 @@ func (c *JoinClient) raceDial(ctx context.Context, addrs []string, check func(st
 				inFlight--
 				if res.conn != nil {
 					raceCancel()
-					return &res, wrongKeyErr, lastErr, cleanup
+					return &res, cleanup, wrongKeyErr, lastErr
 				}
 				if res.checkErr != nil && wrongKeyErr == nil {
 					wrongKeyErr = res.checkErr
@@ -344,7 +343,7 @@ func (c *JoinClient) raceDial(ctx context.Context, addrs []string, check func(st
 				if lastErr == nil {
 					lastErr = ctx.Err()
 				}
-				return nil, wrongKeyErr, lastErr, cleanup
+				return nil, cleanup, wrongKeyErr, lastErr
 			}
 		} else {
 			select {
@@ -352,7 +351,7 @@ func (c *JoinClient) raceDial(ctx context.Context, addrs []string, check func(st
 				inFlight--
 				if res.conn != nil {
 					raceCancel()
-					return &res, wrongKeyErr, lastErr, cleanup
+					return &res, cleanup, wrongKeyErr, lastErr
 				}
 				if res.checkErr != nil && wrongKeyErr == nil {
 					wrongKeyErr = res.checkErr
@@ -365,12 +364,12 @@ func (c *JoinClient) raceDial(ctx context.Context, addrs []string, check func(st
 				if lastErr == nil {
 					lastErr = ctx.Err()
 				}
-				return nil, wrongKeyErr, lastErr, cleanup
+				return nil, cleanup, wrongKeyErr, lastErr
 			}
 		}
 	}
 	raceCancel()
-	return nil, wrongKeyErr, lastErr, cleanup
+	return nil, cleanup, wrongKeyErr, lastErr
 }
 
 func (c *JoinClient) postOnConn(ctx context.Context, addr string, conn net.Conn, path string, body []byte) (node.JoinReply, error) {
@@ -462,7 +461,7 @@ func (c *JoinClient) post(parent context.Context, path string, addrs []string, c
 	remaining := candidates
 
 	for len(remaining) > 0 && ctx.Err() == nil {
-		win, raceWrongKey, raceErr, cleanup := c.raceDial(ctx, remaining, safeCheck)
+		win, cleanup, raceWrongKey, raceErr := c.raceDial(ctx, remaining, safeCheck)
 		if raceWrongKey != nil && wrongKeyErr == nil {
 			wrongKeyErr = raceWrongKey
 		}

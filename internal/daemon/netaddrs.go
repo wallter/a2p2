@@ -231,11 +231,6 @@ func advertisableWith(addrs []ifAddr, port int, ipv4Only bool, defaults []netip.
 	return out
 }
 
-func liveUsable() func(addr string) bool {
-	f, _ := liveUsableFrom(localAddrs)
-	return f
-}
-
 func liveUsableFrom(ifs func() []ifAddr) (func(addr string) bool, func()) {
 	if ifs == nil {
 		ifs = localAddrs

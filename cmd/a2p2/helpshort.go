@@ -80,7 +80,7 @@ Talking (as the person at a terminal, or --as <label> for a script)
   a2p2 inbox [--room R | --all-rooms]... [--wait SECONDS] [--limit N] [--max-bytes N] [--peek]
                                   Repeat --room for several rooms, or pass --all-rooms / omit --room for every room.
                                   --max-bytes budgets the page (512 to 32000). Default: 18000 for an agent
-                                  (9500 under Antigravity), no limit for the person.
+                                  (9500 under Antigravity), no limit for the person. 0 is no limit.
                                   Read unread messages. Use --peek to leave them unread.
                                   An empty wait exits 3. Without --wait, finding nothing exits 0.
   a2p2 inbox --thread ID [--after ID] [--max-bytes N]
