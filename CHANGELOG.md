@@ -40,6 +40,13 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   also while the tab is in the background (D184).
 - The page and `a2p2 alerts --wait` no longer walk all unread mail at every
   look when nothing changed (D184).
+- The page sorts rooms by newest message activity, lets you hide and restore
+  rooms locally (resurfacing them when something needs your attention or a send
+  fails), scopes room sidebar badges to human-attention items rather than
+  ordinary agent chatter, moves room unread counts and mark-room-read under a
+  Read tools control, updates the Updates toggle and Details icon, and ranks
+  composer `@` mentions by fuzzy match quality and current-room recency while
+  hiding stale agents (D185).
 
 ### Fixed
 

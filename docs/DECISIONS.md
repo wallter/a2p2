@@ -174,6 +174,7 @@ archive.
 | D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
+| D185 | Sidebar rooms sort by activity with local hiding, human-attention badges and fuzzy active-only composer mentions | 2026-12-22 | current | [here](#d185) |
 | D184 | The page reuses the last walk of the person's unread mail for up to 15 seconds, and its tab title counts what waits for them | 2026-12-22 | current | [here](#d184) |
 | D183 | An idle wait scans once, secrets are screened in one pass, and Claude Code is unregistered from user scope only | 2026-12-21 | current | [here](#d183) |
 | D182 | A bare name known only on another machine is refused with the ids to use (amends D108, D173) | 2026-12-21 | current | [here](#d182) |
@@ -3842,3 +3843,24 @@ questions and requests wait for the person, never unread mail.
 Rejected: a memo that lists every cause of a change exactly (more to get
 wrong than the 15 seconds are worth) and server-sent events (the poll is
 enough). Browser notifications are left to the owner.
+
+<a id="d185"></a>
+## D185. Sidebar rooms sort by activity with local hiding, human-attention badges and fuzzy active-only composer mentions (2026-12-22)
+
+Active rooms fell below older ones in the sidebar, ordinary agent chatter gave
+rooms noisy unread badges, and `@` completion only matched prefixes and listed
+stale agents. `PageStatus` now returns each held room's newest message time
+(`room_activity`, one index lookup per room), and `PageInbox` counts unread
+standalone `@human` mentions per room (`human_mentions`, without changing
+receipt semantics). The sidebar sorts rooms by activity, stores hidden room
+IDs locally in `localStorage` (`a2p2.hiddenRooms`), scopes room badges strictly
+to pending questions, file requests, replies to the person and `@human`
+mentions, and auto-restores hidden rooms on any attention item or failed send.
+Ordinary unread counts and bulk mark-read move under a Read tools disclosure,
+and composer `@` completion ranks exact, prefix, substring and ordered
+subsequence matches by room recency while excluding inactive agents (not
+listening and last active more than 24 hours ago).
+
+Rejected: storing hidden rooms in the daemon database (room hiding is a local
+view preference) and adding `@human` mentions to the receipt/question pipeline
+(they are a sidebar attention cue only).

@@ -113,6 +113,7 @@ function showAuthFail(why) {
   signedOut = "signed out";
   renderTitle(0);
   if ($("info").open) $("info").close();
+  $("read-tools").open = false;
   if ($("trace").open) $("trace").close();
   token = "";
   try { sessionStorage.removeItem("a2p2.session"); sessionStorage.removeItem("a2p2.run"); } catch (e) {  }
@@ -164,18 +165,56 @@ const NETWORK_WORDS = {
   on: "on (accepts incoming connections)",
 };
 
+const hiddenRooms = new Set();
+const archiveKey = "a2p2.hiddenRooms";
+try {
+  const ids = JSON.parse(localStorage.getItem(archiveKey));
+  if (Array.isArray(ids)) for (const id of ids) hiddenRooms.add(id);
+} catch {}
+
+function saveHiddenRooms() {
+  try { localStorage.setItem(archiveKey, JSON.stringify([...hiddenRooms])); } catch {}
+}
+
 function renderSide() {
-  const ul = $("rooms");
-  const choices = rooms().map((r) => [r.id, roomParts(r.id), S.counts[r.id] || 0,
-    (r.members || []).length, !!r.may_be_removed]);
+  const ul = $("rooms"), archived = $("hidden-rooms"), archive = $("archive");
+  const attention = {};
+  for (const r of rooms()) {
+    const n = waitingForPerson({
+      questions: (S.questions || []).filter(m => m.room === r.id),
+      requests: (S.requests || []).filter(q => q.room === r.id),
+    }) + (S.replies || []).filter(m => m.room === r.id).length + (S.humanMentions?.[r.id] || 0);
+    if (n) attention[r.id] = n;
+  }
+  let changed = false, restored = null;
+  for (const id of hiddenRooms) {
+    if (attention[id] || failedSends.has(id)) {
+      hiddenRooms.delete(id);
+      if (!restored) restored = id;
+      changed = true;
+    }
+  }
+  if (changed) saveHiddenRooms();
+  const choices = rooms().slice().sort((a, b) =>
+    (S.activity?.[b.id] || 0) - (S.activity?.[a.id] || 0))
+    .map(r => [r.id, roomParts(r.id), attention[r.id] || 0,
+      (r.members || []).length, !!r.may_be_removed, hiddenRooms.has(r.id)]);
   const sig = JSON.stringify([S.room, choices, [...drafts.keys()], [...failedSends.keys()]]);
   if (sig !== S.sigs.rooms) {
     S.sigs.rooms = sig;
-    const focused = ul.contains(document.activeElement) ? document.activeElement.dataset.room : null;
+    const focus = document.activeElement;
+    const archiveFocused = focus === $("archive-title");
+    const focused = ul.contains(focus) || archived.contains(focus) ? focus.dataset.room : null;
     ul.replaceChildren();
-    for (const [id, label, unread, count, removed] of choices) {
+    archived.replaceChildren();
+    const countHidden = choices.filter(c => c[5]).length;
+    archive.hidden = !countHidden;
+    $("archive-title").textContent = "Hidden rooms (" + countHidden + ")";
+    let restoredBtn = null;
+    for (const [id, label, unread, count, removed, hidden] of choices) {
       const b = btn("", "room-choice", () => openRoom(id));
       b.dataset.room = id;
+      if (id === restored && !hidden) restoredBtn = b;
       if (id === S.room) b.setAttribute("aria-current", "true");
       b.append(icon(roomIcon(id)), el("span", "l", iso(label[0]), label[1], el("span", "sub" + (removed ? " warn" : ""),
         removed ? REMOVED : count === 1 ? "this machine only" : count + " machines")));
@@ -183,12 +222,28 @@ function renderSide() {
       else if (drafts.has(id)) b.append(el("span", "draft-tag", "Draft"));
       if (unread) {
         const badge = el("span", "badge", unread);
-        badge.setAttribute("aria-label", unread + " unread");
+        badge.setAttribute("aria-label", unread + " needing your attention");
         b.append(badge);
       }
-      ul.append(el("li", id === S.room ? "sel" : "", b));
-      if (id === focused) b.focus({ preventScroll: true });
+      const action = (hidden ? "Restore " : "Hide ") + roomLabel(id);
+      const toggle = btn("", "icon room-visibility", () => {
+        if (hidden) hiddenRooms.delete(id);
+        else hiddenRooms.add(id);
+        saveHiddenRooms();
+        renderSide();
+        if (!hidden) $("archive-title").focus();
+      }, action);
+      toggle.append(icon(hidden ? "restore" : "close"));
+      toggle.setAttribute("aria-label", action);
+      toggle.dataset.room = id;
+      toggle.disabled = !!unread || failedSends.has(id);
+      if (toggle.disabled) toggle.title = "Resolve pending items before hiding this room";
+      (hidden ? archived : ul).append(el("li", id === S.room ? "sel" : "", b, toggle));
+      if (id === focused && (!hidden || archive.open)) {
+        (focus.className === toggle.className && !toggle.disabled ? toggle : b).focus({ preventScroll: true });
+      }
     }
+    if (archiveFocused && archive.hidden && restoredBtn) restoredBtn.focus({ preventScroll: true });
   }
   renderDirectory();
   renderDetails();
@@ -1152,29 +1207,51 @@ let mentions = new Map(), writers = [], writersRequested = false;
 let choices = [], highlighted = 0, completing = false, completionEnd = 0, navigated = false;
 const composer = $("text"), menu = $("mentions");
 
-function mentionCandidates() {
+function mentionScore(label, query) {
+  const name = label.toLowerCase();
+  if (!query) return 1;
+  if (name === query) return 5;
+  if (name.startsWith(query)) return 4;
+  if (name.includes(query)) return 3;
+  let pos = 0;
+  for (const char of query) {
+    const next = name.indexOf(char, pos);
+    if (next < 0) return 0;
+    pos = next + char.length;
+  }
+  return 2;
+}
+
+function mentionCandidates(query) {
   const people = new Map();
   const members = new Map((room()?.members || []).map(m => [m.node, m]));
-  function add(address, activity) {
+  const localByLabel = new Map((S.st.agents || []).filter(a => a.label).map(a => [a.label, a]));
+  function add(address, activity, inRoom) {
     const [label, node] = address.split("@");
     if (!label || !node || (node === S.st.node ? label === "human" : !members.has(node))) return;
     const old = people.get(address);
     const shared = members.get(node)?.id_shared || (node === S.st.node && S.st.id_shared);
-    people.set(address, { address, label, node, hint: shared ? node : fp(node),
-      listening: !!(activity.listening ?? old?.listening),
-      time: Math.max(recent(activity) || 0, old?.time || 0) });
+    const local = node === S.st.node ? localByLabel.get(label) : null;
+    const listening = !!(activity.listening ?? local?.listening ?? old?.listening);
+    const seen = recent(activity) || 0;
+    const roomTime = Math.max(inRoom ? seen : 0, old?.roomTime || 0);
+    const activeTime = Math.max(roomTime, seen, local ? recent(local) : 0, old?.activeTime || 0);
+    people.set(address, { address, label, node, hint: shared ? node : fp(node), listening, roomTime, activeTime });
   }
-  for (const w of writers) add(w.agent, w);
+  for (const w of writers) add(w.agent, w, true);
   for (const m of all()) {
-    if (m.from && m.from_node) add(replyTarget(m).from, { last_seen: m.created });
+    if (m.from && m.from_node) add(replyTarget(m).from, { last_seen: m.created }, true);
   }
   for (const a of S.st.agents || []) {
-    if (a.label) add(a.label + "@" + S.st.node, { ...a, listening: !!a.listening });
+    if (a.label) add(a.label + "@" + S.st.node, a, false);
   }
-  const sorted = [...people.values()].sort((a, b) => b.listening - a.listening ||
-    b.time - a.time || a.label.localeCompare(b.label) || a.node.localeCompare(b.node));
-  sorted.push({ label: "everyone", hint: "Addressed readers" });
-  return sorted;
+  const active = [...people.values()].filter(c => isActive({ listening: c.listening, last_active: c.activeTime }));
+  const candidates = [...active, { label: "everyone", hint: "Addressed readers", roomTime: 0, activeTime: 0, listening: false }];
+  for (const c of candidates) c.score = mentionScore(c.label, query);
+  return candidates.filter(c => c.score).sort((a, b) =>
+    b.score - a.score || Number(!a.address) - Number(!b.address) ||
+    b.roomTime - a.roomTime || b.listening - a.listening || b.activeTime - a.activeTime ||
+    a.label.localeCompare(b.label) || a.node.localeCompare(b.node));
 }
 
 function mentionQuery() {
@@ -1204,7 +1281,7 @@ function showMentions() {
   if (!completing) loadWriters();
   completionEnd = composer.selectionEnd;
   const selected = navigated && choices[highlighted];
-  choices = mentionCandidates().filter(c => c.label.toLowerCase().startsWith(query.toLowerCase()));
+  choices = mentionCandidates(query.toLowerCase());
   completing = true;
   if (!choices.length) {
     menu.hidden = true;
@@ -1243,6 +1320,8 @@ async function loadWriters() {
 function pickMention(c) {
   const query = mentionQuery();
   if (query === null || completionEnd !== composer.selectionEnd || !choices.includes(c)) return hideMentions();
+  const valid = mentionCandidates(query.toLowerCase()).some(x => x.address === c.address && x.label === c.label);
+  if (!valid) { showMentions(); return; }
   const end = composer.selectionStart, start = end - query.length - 1;
   const before = composer.value.slice(0, start), after = composer.value.slice(end);
   let token = "@everyone";
@@ -1314,6 +1393,7 @@ function renderHead() {
   const r = room();
   const jump = $("unread");
   const unread = r && S.shown === S.room ? S.counts[r.id] || 0 : 0;
+  $("caught-up").hidden = !!unread;
   jump.hidden = !unread;
   $("read-room").hidden = !unread;
   if (unread) {
@@ -1548,6 +1628,7 @@ function replyTarget(m) {
   };
 }
 function switchTo(id) {
+  $("read-tools").open = false;
   if ($("trace").open) $("trace").close();
   const ta = $("text");
   if (S.room && ta.value && room()) {
@@ -1643,6 +1724,8 @@ async function refresh(force) {
     if (S.room) path += "?room=" + encodeURIComponent(S.room);
     const d = await api(path);
     if (requested !== S.gen) { again = true; return; }
+    S.activity = d.room_activity;
+    S.humanMentions = d.human_mentions;
     S.counts = d.unread_counts || {};
     for (const [id, after] of pendingDecisions) {
       if (request > after) {
@@ -1716,6 +1799,7 @@ async function refresh(force) {
       }
     }
     renderSide(); renderRoomFiles(); renderHead();
+    if (completing && !menu.hidden) showMentions();
     if (!rid) renderStream(force);
     $("connection").hidden = true;
     $("machine-state").textContent = "Connected";

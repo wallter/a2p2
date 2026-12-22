@@ -239,6 +239,11 @@ async function updates(browser, width, height, axis) {
     let rounds = 0;
     await page.route("**/api/seen", route => ++rounds === 1
       ? route.continue() : route.fulfill({ status: 503 }), { times: 2 });
+    const readTools = page.locator("#read-tools");
+    const openReadTools = async () => {
+      if (!(await readTools.evaluate(el => el.open))) await readTools.locator("summary").click();
+    };
+    await openReadTools();
     await page.getByRole("button", { name: "Mark room read" }).click();
     const status = conversation.getByRole("status").filter({
       hasText: "1 marked read. Stopped: request failed (503). 1 still unread.",
@@ -261,13 +266,14 @@ async function updates(browser, width, height, axis) {
     host.cli("send", "--as", "reviewer", "--room", "other", "Other update");
     const nav = page.getByRole("button", { name: "Rooms and agents" });
     if (await nav.isVisible()) await nav.click();
-    const otherBtn = page.getByRole("navigation").getByRole("button", { name: /other.*1 unread/i });
+    const otherBtn = page.locator("#rooms .room-choice").filter({ hasText: "other" });
     await otherBtn.waitFor();
     const closeNav = page.locator("#close-nav");
     if (await closeNav.isVisible()) await closeNav.click();
     const seen = await holdNext(page, "**/api/seen");
     let seenSettled;
     try {
+      await openReadTools();
       await page.locator("#read-room").click();
       const seenReq = await seen.pending;
       seenSettled = Promise.race([
@@ -277,6 +283,7 @@ async function updates(browser, width, height, axis) {
       if (await nav.isVisible()) await nav.click();
       await otherBtn.click();
       await page.locator("#roomhead").filter({ hasText: "other" }).waitFor();
+      await openReadTools();
       await page.locator("#read-room:enabled").waitFor();
     } finally {
       seen.release();
@@ -335,8 +342,8 @@ async function exercise(browser, width, height) {
     assert.deepEqual(Object.keys(await check.json()), ["run"]);
     await stream.getByText("Start the second pass.", { exact: true }).waitFor();
 
-    // The sidebar counts mail outside the selected room. Only opening
-    // that room can issue the ordinary message's receipt.
+    // Ordinary mail in another room sorts it by activity without adding a
+    // human-attention badge; only opening that room issues its receipt.
     cli("room", "create", "quiet");
     cli("level", "--as", "reviewer", "--room", "quiet", "all");
     const remote = send("--room", "quiet", "Quiet room update");
@@ -344,15 +351,16 @@ async function exercise(browser, width, height) {
     const nav = page.getByRole("button", { name: "Rooms and agents" });
     const rooms = page.getByRole("navigation");
     if (await nav.isVisible()) await nav.click();
-    const quiet = rooms.getByRole("button", { name: /quiet.*1 unread/i });
+    const quiet = rooms.locator("#rooms .room-choice").filter({ hasText: "quiet" });
     await quiet.waitFor();
+    assert.equal(await quiet.locator(".badge").count(), 0);
     assert.ok(waitingInQuiet());
     await quiet.click();
     await stream.getByText("Quiet room update", { exact: true }).waitFor();
     for (let i = 0; i < 40 && waitingInQuiet(); i++) await delay(150);
     assert.equal(waitingInQuiet(), false);
     if (await nav.isVisible()) await nav.click();
-    await rooms.getByRole("button", { name: /local/i }).click();
+    await rooms.locator("#rooms .room-choice").filter({ hasText: "local" }).click();
     await stream.getByText("Start the second pass.", { exact: true }).waitFor();
 
     // Ask after the first render so the page must pick it up by polling.
@@ -612,6 +620,11 @@ async function exercise(browser, width, height) {
     await page.getByRole("button", { name: "Jump to latest" }).click();
     for (let i = 0; i < 40 && unread(); i++) await delay(150);
     assert.equal(unread(), false, "visible message stayed unread");
+    const readTools = page.locator("#read-tools");
+    const openReadTools = async () => {
+      if (!(await readTools.evaluate(el => el.open))) await readTools.locator("summary").click();
+    };
+    await openReadTools();
     const jump = page.getByRole("button", { name: /Show first unread/ });
     // The first tall message may itself still be unread on a small screen.
     for (let i = 0; i < 6 && await jump.isVisible(); i++) {
@@ -636,11 +649,13 @@ async function exercise(browser, width, height) {
     send("Newest update");
     await stream.getByText("Newest update", { exact: true }).waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await openReadTools();
     await jump.click();
     const dialog = page.getByRole("dialog", { name: "Unread message" });
     await dialog.locator("strong").filter({ hasText: "history" }).waitFor();
     await dialog.getByRole("button", { name: "Close" }).click();
     assert.ok(unread(outside), "opening a preview cleared unread mail");
+    await openReadTools();
     await jump.click();
     await dialog.getByRole("button", { name: "Mark read" }).click();
     await dialog.waitFor({ state: "hidden" });
@@ -651,6 +666,7 @@ async function exercise(browser, width, height) {
     const changing = send("Original wording");
     send("Later update");
     await stream.getByText("Later update", { exact: true }).waitFor();
+    await openReadTools();
     await jump.click();
     await dialog.getByText("Original wording", { exact: true }).waitFor();
     send("--replaces", changing.id, "Updated wording");

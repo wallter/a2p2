@@ -24,6 +24,48 @@ type toNote struct {
 	Room   string `json:"room,omitempty"`
 }
 
+func TestRoomActivityAndHumanAttention(t *testing.T) {
+	t.Parallel()
+	st, err := store.OpenTest(filepath.Join(t.TempDir(), "sidebar.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	e := surfaceEnv(t, st, 1, nil)
+	agent := e.agent(t, "worker")
+	for _, text := range []string{"ordinary", "contact@human.com", "@human-helper", "@human.foo", "Review, @human?", "Check @human."} {
+		if _, err := e.s.Send(e.ctx, node.SendInput{Agent: agent, Text: text}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, in := range []node.SendInput{
+		{Agent: agent, Text: "Please check @human", To: []string{e.s.HumanID()}},
+		{Agent: agent, Text: "Proceed?", Choices: []string{"Yes", "No"}},
+	} {
+		if _, err := e.s.Send(e.ctx, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	inbox, err := e.s.PageInbox(e.ctx, "")
+	if err != nil || len(inbox.Questions) != 2 || inbox.Mentions[e.s.LocalRoom()] != 2 {
+		t.Fatalf("human attention: %v, %d direct or choice, mentions %v", err, len(inbox.Questions), inbox.Mentions)
+	}
+	sv := server{s: e.s, ss: e.ss}
+	result, err := sv.state(httptest.NewRequest("GET", "/api/state", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := result.(map[string]any)
+	id := e.s.LocalRoom()
+	if state["room_activity"].(map[string]int64)[id] == 0 || state["human_mentions"].(map[string]int)[id] != 2 {
+		t.Fatalf("activity %v mentions %v", state["room_activity"], state["human_mentions"])
+	}
+	cmd := exec.Command(needNode(t), "testdata/page_harness.js", "static/index.html", "static/app.js", "", "", "sidebar")
+	if out, err := cmd.CombinedOutput(); err != nil || string(out) != "ok" {
+		t.Fatalf("sidebar: %v %s", err, out)
+	}
+}
+
 func TestUpdatesSidebarToggle(t *testing.T) {
 	t.Parallel()
 	cmd := exec.Command(needNode(t), "testdata/page_harness.js", "static/index.html", "static/app.js", "", "", "updates")

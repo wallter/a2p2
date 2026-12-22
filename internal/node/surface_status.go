@@ -139,6 +139,7 @@ func (s *Surface) PeerStatus(ctx context.Context) (StatusView, error) {
 }
 
 type PageStatusView struct {
+	RoomActivity   map[string]int64
 	HistoryVersion int64
 	ExpiredThrough int64
 	Status         StatusView
@@ -176,7 +177,11 @@ func (s *Surface) PageStatus(ctx context.Context, questions []Entry) (PageStatus
 	if err != nil {
 		return PageStatusView{}, err
 	}
-	return PageStatusView{HistoryVersion: version, ExpiredThrough: expired, Status: st, Alerts: s.appendAlerts(alerts, st.Allowances, st.Fault, questions), Requests: requests}, nil
+	activity, err := s.m.st.RoomActivity(ctx)
+	if err != nil {
+		return PageStatusView{}, err
+	}
+	return PageStatusView{RoomActivity: activity, HistoryVersion: version, ExpiredThrough: expired, Status: st, Alerts: s.appendAlerts(alerts, st.Allowances, st.Fault, questions), Requests: requests}, nil
 }
 
 type statusMode uint8

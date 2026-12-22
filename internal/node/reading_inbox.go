@@ -218,6 +218,7 @@ func (m *Machine) Showed(ctx context.Context, room, agent string, es []Entry, in
 }
 
 type PageInboxView struct {
+	Mentions           map[string]int
 	Entries, Questions []Entry
 	Counts             map[string]int
 	Waiting            int
@@ -280,7 +281,7 @@ func (s *Surface) walkPage(ctx context.Context, room string) (pageLook, error) {
 		return pageLook{}, err
 	}
 	w := newInboxWindow(inboxFilter{}, MaxInboxLimit)
-	p := &pageWindow{room: room, forPerson: s.forPerson, counts: make(map[string]int)}
+	p := &pageWindow{self: s.m.ID, room: room, forPerson: s.forPerson, counts: make(map[string]int)}
 	w.page = p
 	v, err := s.rawInbox(ctx, HumanLabel, l.rooms, "", w)
 	if err != nil {
@@ -289,7 +290,7 @@ func (s *Surface) walkPage(ctx context.Context, room string) (pageLook, error) {
 	sortEntries(p.questions)
 	l.expiry = v.expiry
 	l.nodes = slices.Collect(maps.Keys(w.nodes))
-	l.view = PageInboxView{Entries: v.Entries, Questions: p.questions, Counts: p.counts, Waiting: len(v.Waiting)}
+	l.view = PageInboxView{Entries: v.Entries, Questions: p.questions, Mentions: p.mentions, Counts: p.counts, Waiting: len(v.Waiting)}
 	return l, nil
 }
 
@@ -297,7 +298,7 @@ func (s *Surface) walkPage(ctx context.Context, room string) (pageLook, error) {
 func (l *pageLook) render(ctx context.Context) (PageInboxView, error) {
 	out := l.view
 	out.Entries, out.Questions = slices.Clone(out.Entries), slices.Clone(out.Questions)
-	out.Counts = maps.Clone(out.Counts)
+	out.Counts, out.Mentions = maps.Clone(out.Counts), maps.Clone(out.Mentions)
 	if len(out.Entries) == 0 && len(out.Questions) == 0 {
 		return out, nil
 	}
