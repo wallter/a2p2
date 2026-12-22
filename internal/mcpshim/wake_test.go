@@ -300,6 +300,17 @@ func TestWhoamiAsksForNoWaitWhereTheHookWakesTheSession(t *testing.T) {
 	if who := ok(t, cs, "whoami", nil); !strings.Contains(who, "Addressed mail wakes this session") || strings.Contains(who, "in the background") {
 		t.Fatalf("whoami: %s", who)
 	}
+	register := func(cwd string) {
+		t.Helper()
+		if err := sh.c.Call(t.Context(), "register", localapi.RegisterReq{Harness: "claude", Label: "other", Cwd: cwd}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	register("/work/reader")
+	if who := ok(t, cs, "whoami", nil); strings.Contains(who, "wakes this session") || !strings.Contains(who, "in the background") {
+		t.Fatalf("the hook cannot tell which of two agents this session is: %s", who)
+	}
+	register("/work/elsewhere")
 	on = false
 	if who := ok(t, cs, "whoami", nil); strings.Contains(who, "wakes this session") {
 		t.Fatalf("turned off meanwhile: %s", who)

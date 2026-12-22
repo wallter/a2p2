@@ -24,9 +24,9 @@ func BenchmarkHookRoute(b *testing.B) {
 	for _, label := range []string{"reader-1", ""} {
 		b.Run("label="+label, func(b *testing.B) {
 			for b.Loop() {
-				a, ok, err := e.s.AgentFor(ctx, "codex", label, dir)
-				if err != nil || !ok || label != "" && a.Label != label {
-					b.Fatal(a, ok, err)
+				as, err := e.s.AgentsFor(ctx, "codex", label, dir)
+				if err != nil || len(as) == 0 || label != "" && as[0].Label != label {
+					b.Fatal(as, err)
 				}
 			}
 		})
@@ -54,9 +54,9 @@ func TestHookRouteSurvivesCLIAndFollowsHarnessMoves(t *testing.T) {
 	}
 	check := func(harness, label, path, want string) {
 		t.Helper()
-		a, found, err := e.s.AgentFor(ctx, harness, label, path)
-		if err != nil || found != (want != "") || a.Label != want {
-			t.Fatalf("hook %q %q %q got %+v found %v err %v, want %q", harness, label, path, a, found, err, want)
+		as, err := e.s.AgentsFor(ctx, harness, label, path)
+		if err != nil || len(as) > 1 || (len(as) == 1) != (want != "") || want != "" && as[0].Label != want {
+			t.Fatalf("hook %q %q %q got %+v err %v, want %q", harness, label, path, as, err, want)
 		}
 	}
 	register("codex", "reader", dir)
@@ -85,17 +85,17 @@ func TestAgentForFallsBackToCLIAgentOnlyWhenLabelGivenAndNoHarnessRoute(t *testi
 	if _, err := e.s.Register(ctx, CLIHarness, "worker", ""); err != nil {
 		t.Fatal(err)
 	}
-	if a, ok, err := e.s.AgentFor(ctx, "claude", "worker", dir); err != nil || !ok || a.Label != "worker" {
-		t.Fatalf("explicit label with cwd: %+v ok=%v err=%v", a, ok, err)
+	if as, err := e.s.AgentsFor(ctx, "claude", "worker", dir); err != nil || len(as) != 1 || as[0].Label != "worker" {
+		t.Fatalf("explicit label with cwd: %+v err=%v", as, err)
 	}
-	if a, ok, err := e.s.AgentFor(ctx, "claude", "worker", ""); err != nil || !ok || a.Label != "worker" {
-		t.Fatalf("explicit label without cwd: %+v ok=%v err=%v", a, ok, err)
+	if as, err := e.s.AgentsFor(ctx, "claude", "worker", ""); err != nil || len(as) != 1 || as[0].Label != "worker" {
+		t.Fatalf("explicit label without cwd: %+v err=%v", as, err)
 	}
-	if a, ok, err := e.s.AgentFor(ctx, "claude", "", dir); err != nil || ok {
-		t.Fatalf("blank label matched CLI agent: %+v ok=%v err=%v", a, ok, err)
+	if as, err := e.s.AgentsFor(ctx, "claude", "", dir); err != nil || len(as) != 0 {
+		t.Fatalf("blank label matched CLI agent: %+v err=%v", as, err)
 	}
-	if a, ok, err := e.s.AgentFor(ctx, "claude", "missing", dir); err != nil || ok {
-		t.Fatalf("unknown label matched: %+v ok=%v err=%v", a, ok, err)
+	if as, err := e.s.AgentsFor(ctx, "claude", "missing", dir); err != nil || len(as) != 0 {
+		t.Fatalf("unknown label matched: %+v err=%v", as, err)
 	}
 }
 

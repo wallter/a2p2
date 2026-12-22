@@ -360,11 +360,13 @@ Antigravity CLI, and `cwd` for Codex. A folder above counts too, up to the one
 that holds `.git` (D200). The hook sends the
 session's name when `A2P2_NAME` is in the hook's environment, and the
 daemon then finds the agent of that label (issue 9). A session named only by
-`--name` in the MCP server's arguments is not known to its hook. When two
-sessions of one harness share a directory and the hook has no
-`A2P2_NAME`, the notice follows the one the daemon saw register most
-recently, so set `A2P2_NAME` in the harness's environment, not only
-`--name`.
+`--name` in the MCP server's arguments is not known to its hook. When several
+agents of one harness used a2p2 from one directory in the last three days and the hook has no
+`A2P2_NAME`, it cannot tell which one its session is (D203). The turn-start notice
+then has the shape above and says `[a2p2] Several agents use this folder. Unread:
+builder (2), reviewer (1). Start a session with A2P2_NAME=LABEL set for a notice of
+its own.`, or nothing without unread mail; the `Stop` rows and the wake hook do
+nothing. So set `A2P2_NAME` in the harness's environment, not only `--name`.
 
 ## The Antigravity hook
 

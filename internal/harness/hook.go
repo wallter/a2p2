@@ -106,11 +106,19 @@ func HookWith(ctx context.Context, c *localapi.Client, name, event, label string
 		}
 		return err
 	}
-	if err != nil || u.Count == 0 || u.Agent == "" {
+	var notice string
+	switch {
+	case err != nil:
+		return nil
+	case u.Agent == "" && len(u.Several) > 0 && event != "Stop": // no turn for mail that may be another session's
+		notice = severalNotice(u.Several)
+	case u.Agent != "" && u.Count > 0:
+		u.NoListener = u.NoListener && name != "codex" && !(wakes && WakeInstalled(Options{}))
+		notice = noticeOf(u)
+	}
+	if notice == "" {
 		return nil
 	}
-	u.NoListener = u.NoListener && name != "codex" && !(wakes && WakeInstalled(Options{}))
-	notice := notice(u)
 	var out any
 	switch {
 	case name == "agy" && event == "Stop":
@@ -131,7 +139,7 @@ func HookWith(ctx context.Context, c *localapi.Client, name, event, label string
 	return nil
 }
 
-func notice(u localapi.Unread) string {
+func noticeOf(u localapi.Unread) string {
 	from, yours := noticeSenders(u)
 	var parts []string
 	if n := u.FileDecisions; n > 0 {
@@ -155,6 +163,45 @@ func notice(u localapi.Unread) string {
 	return text
 }
 
+// severalNotice names no mailbox as the session's: several agents use its folder.
+func severalNotice(as []localapi.AgentCount) string {
+	var parts []string
+	total := 0
+	for _, a := range as {
+		label, _, _ := strings.Cut(a.Agent, "@")
+		if label = cleanLabel(label); label == "" {
+			continue
+		}
+		if total++; total <= maxNamed {
+			parts = append(parts, fmt.Sprintf("%s (%d)", label, a.Count))
+		}
+	}
+	if total == 0 {
+		return ""
+	}
+	return "[a2p2] Several agents use this folder. Unread: " + strings.Join(parts, ", ") + plusMore(total) +
+		". Start a session with A2P2_NAME=LABEL set for a notice of its own."
+}
+
+// maxNamed is how many names a notice holds.
+const maxNamed = 5
+
+func plusMore(total int) string {
+	if total <= maxNamed {
+		return ""
+	}
+	return fmt.Sprintf(" +%d more", total-maxNamed)
+}
+
+func cleanLabel(s string) string {
+	return strings.Map(func(r rune) rune {
+		if labelRune(r) {
+			return r
+		}
+		return -1
+	}, s)
+}
+
 func noticeSenders(u localapi.Unread) (string, bool) {
 
 	localAgents := len(u.From) > 1 && slices.Equal(u.From, u.FromHere)
@@ -169,7 +216,7 @@ func noticeSenders(u localapi.Unread) (string, bool) {
 			break
 		}
 	}
-	var selected [5]string
+	var selected [maxNamed]string
 	total := 0
 	for _, f := range u.From {
 		if strings.IndexFunc(f, labelRune) < 0 {
@@ -190,12 +237,7 @@ func noticeSenders(u localapi.Unread) (string, bool) {
 	labels := selected[:min(total, len(selected))]
 	yours := false
 	for i, f := range labels {
-		s := strings.Map(func(r rune) rune {
-			if labelRune(r) {
-				return r
-			}
-			return -1
-		}, f)
+		s := cleanLabel(f)
 		if !localAgents && u.FromHere != nil {
 			m := node.AuthorMark(f, slices.Contains(u.FromHere, f))
 			if m == node.MarkOtherPerson {
@@ -207,11 +249,7 @@ func noticeSenders(u localapi.Unread) (string, bool) {
 		}
 		labels[i] = s
 	}
-	more := ""
-	if total > len(labels) {
-		more = fmt.Sprintf(" +%d more", total-len(labels))
-	}
-	names := strings.Join(labels, ", ") + more
+	names := strings.Join(labels, ", ") + plusMore(total)
 	if localAgents {
 		return " from agents on this machine (" + names + ")", false
 	}

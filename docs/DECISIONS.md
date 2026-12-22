@@ -176,6 +176,7 @@ archive.
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
 | D199 | An early answer that wants a file is no spin | 2026-12-22 | current | [here](#d199) |
 | D204 | `status` gives an old agent's levels as a default and its exceptions (builds on D197) | 2026-12-22 | current | [here](#d204) |
+| D203 | A hook in a folder of several agents acts for none of them (amends D195, D200) | 2026-12-22 | current | [here](#d203) |
 | D202 | Short confirmations, and small signs of who is asked (amends D161) | 2026-12-22 | current | [here](#d202) |
 | D201 | For an agent, a room-wide post is unread for three days, and counts say what is for it | 2026-12-22 | current | [here](#d201) |
 | D200 | One rule says which agent a folder belongs to | 2026-12-22 | current | [here](#d200) |
@@ -4232,6 +4233,26 @@ The answer to a send ends with `N new unread, newest from X` only when there is
 mail that no inbox read has shown the agent. Mail shown and not yet confirmed is left
 out, since every reply to a page would repeat it. Rejected: an urgency flag, file leases
 and one default room.
+
+<a id="d203"></a>
+## D203. A hook in a folder of several agents acts for none of them (amends D195, D200) (2026-12-22)
+
+With several agents of one harness in a folder and no name given, a shell asked for
+`--as`, but a hook took the agent seen last. Two sessions without `A2P2_NAME` were
+told of each other's mail, and a wake hook waited for the wrong one.
+
+The hook now follows the shell's rule. If exactly one agent was used there within
+`IdleAfter`, nothing changes. If several were, the wake hook does not wait, and the
+notice at the start of a turn gives only their labels with their unread counts, five
+at most, and says that a session started with `A2P2_NAME` gets its own. Without
+unread mail it says nothing. A hook given a name works as before. Nothing is marked
+seen or reported. `unread` answers with a new field, `several`.
+
+Cost: a session that took a new name in a folder where another was used in the last
+three days is not woken unless it was started with `A2P2_NAME`. `doctor` says so, and `whoami`
+then asks for a wait in the background instead of promising a wake. A wake hook that
+began to wait while one agent was there goes on when a second one comes: it was most
+likely that agent's, and ending it would leave its session deaf.
 
 <a id="d204"></a>
 ## D204. `status` gives an old agent's levels as a default and its exceptions (builds on D197) (2026-12-22)

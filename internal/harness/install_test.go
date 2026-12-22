@@ -380,7 +380,7 @@ func TestHookOutputNeverContainsMessageTextWhateverItSays(t *testing.T) {
 
 	u := localapi.Unread{Agent: "a", Count: 1, From: []string{bob}, Rooms: []localapi.RoomCount{{Label: "zqd", Count: 1}},
 		First: []localapi.FirstLine{{ID: "x", From: bob, Line: "zqe secret first line"}}}
-	if n := notice(u); strings.Contains(n, "zqd") || strings.Contains(n, "zqe") {
+	if n := noticeOf(u); strings.Contains(n, "zqd") || strings.Contains(n, "zqe") {
 		t.Fatalf("notice = %q", n)
 	}
 }

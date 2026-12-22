@@ -3,6 +3,7 @@ package localapi
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"testing"
 	"time"
 
@@ -32,8 +33,23 @@ func TestHookWithSessionNameFindsItsOwnAgentWhenTwoSessionsShareADirectory(t *te
 		t.Fatalf("a label no agent has must match nobody, got %+v", u)
 	}
 
-	if u := got(""); u.Agent != named {
-		t.Fatalf("hook with no name = %+v, want the most recent, %s", u, named)
+	if u := got(""); u.Agent != "" || u.Count != 0 || u.UsesA2P2 || !slices.Equal(u.Several, []AgentCount{{plain, 1}}) {
+		t.Fatalf("hook with no name = %+v, want nobody's mailbox and the count of %s", u, plain)
+	}
+	room, err := a.s.CreateRoom(t.Context(), "elsewhere")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inRoom := UnreadReq{Harness: "test", Cwd: "/w/shared", Room: room.ID}
+	if u := call[Unread](t, a.c, "unread", inRoom); u.Agent != "" || len(u.Several) != 0 {
+		t.Fatalf("mail of another room counted: %+v", u)
+	}
+	inRoom.Room = "no-such-room"
+	if err := a.c.Call(t.Context(), "unread", inRoom, nil); err == nil {
+		t.Fatal("an unknown room was accepted")
+	}
+	if u := got("test-shared"); u.Count != 1 {
+		t.Fatalf("the look at both marked mail seen: %+v", u)
 	}
 }
 

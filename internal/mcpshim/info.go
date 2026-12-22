@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -196,13 +197,21 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 		out["listener"] = l.Text()
 	}
 	how := wakeHint(sh.harness, id, st.AgentIdentity)
-	if sh.hookWakes != nil && sh.hookWakes() && !st.AllRoomsAtNone() {
+	if sh.hookWakes != nil && sh.hookWakes() && !st.AllRoomsAtNone() && sh.hookFinds(ctx, id) {
 		how = hookWakeHint
 	}
 	if how != "" {
 		out["wake"] = how
 	}
 	return jsonOut(out)
+}
+
+// hookFinds asks the daemon as the session's hook does. In a folder of several
+// agents a hook without a name waits for none of them (D203).
+func (sh *shim) hookFinds(ctx context.Context, id string) bool {
+	var u localapi.Unread
+	err := sh.c.Call(ctx, "unread", localapi.UnreadReq{Harness: sh.harness, Label: os.Getenv("A2P2_NAME"), Cwd: sh.cwd}, &u)
+	return err == nil && u.Agent == id
 }
 
 func (sh *shim) identity(ctx context.Context, id string) (localapi.IdentityResp, error) {

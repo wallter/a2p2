@@ -48,7 +48,8 @@ Open Claude Code and Codex CLI in the same checkout after
 [connecting both](#connect-a-harness). To use two sessions of the same
 tool in one folder, give them distinct names at launch, such as
 `A2P2_NAME=builder claude` and `A2P2_NAME=reviewer claude`.
-Otherwise they share a mailbox.
+Otherwise they share a mailbox, or if they took names later, no hook can tell
+them apart and mail wakes neither.
 
 1. **Register both agents.** Ask each to call the a2p2 `whoami` tool
    and tell you its ID. A script can register a label with

@@ -76,7 +76,9 @@
    reader is not shown it either.
 8e. One notice tells the withdrawal of a message, however often it was
    withdrawn: the one listed before, else the first the walk meets, unless one is
-   confirmed (`withdrawalTeller`).
+   confirmed (`withdrawalTeller`). Not covered: two sessions of one label read at
+   the same moment, and one confirms a second withdrawal while the other still
+   lists the first. Then each is shown a notice, once; later reads show none.
 
 ## Reading levels (added 2026-11-24, D-levels; revised by D-reading)
 

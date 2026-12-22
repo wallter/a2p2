@@ -117,7 +117,10 @@ folder that holds `.git` (a worktree's `.git` is a file), then a new name after
 that project folder (outside a repository, after the current folder). Paths are
 compared with links resolved. A shell that finds several names in that folder
 takes the only one used in the last three days, and otherwise asks for `--as`
-and lists them; a hook takes the most recently seen, then the lowest ID. A
+and lists them. A hook that finds several takes none for its own (D203): the wake
+hook does not wait, and the unread notice says only which of them have unread mail
+and how much, at most five, and how to name a session. A `Stop` hook of an earlier
+version stays silent then, so that no turn is started for another session's mail. A
 named hook finds the agent of that label within the same folders; if there is
 none, it falls back to a pure CLI registration (`harness = "cli"` with an empty
 directory). `a2p2 wait` says when it starts under a new name. `a2p2 mcp` keeps

@@ -3,6 +3,7 @@ package node
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -62,11 +63,15 @@ func (f folders) shell(harness, label, dir, want, wantDir string, wantNew bool) 
 	}
 }
 
-func (f folders) hook(harness, label, dir, want string) {
+func (f folders) hook(harness, label, dir string, want ...string) {
 	f.t.Helper()
-	a, found, err := f.e.s.AgentFor(f.t.Context(), harness, label, dir)
-	if err != nil || found != (want != "") || a.Label != want {
-		f.t.Fatalf("hook %q in %s: %q %v %v, want %q", label, dir, a.Label, found, err, want)
+	as, err := f.e.s.AgentsFor(f.t.Context(), harness, label, dir)
+	var got []string
+	for _, a := range as {
+		got = append(got, a.Label)
+	}
+	if err != nil || !slices.Equal(got, want) {
+		f.t.Fatalf("hook %q in %s: %q %v, want %q", label, dir, got, err, want)
 	}
 }
 
@@ -92,11 +97,11 @@ func TestAShellInAFolderNobodyUsedIsNamedAfterTheProjectNotTheSubfolder(t *testi
 func TestAShellInANewRepositoryBelowARegisteredFolderIsNotThatAgent(t *testing.T) {
 	t.Parallel()
 	f := newFolders(t)
-	f.mcp("claude", "", f.dir("projects"))
-	repo := f.repo("projects/fresh", false)
-	sub := f.dir("projects/fresh/sub")
-	f.hook("claude", "", sub, "")
-	f.hook("claude", "claude-projects", sub, "")
+	f.mcp("claude", "", f.dir("work"))
+	repo := f.repo("work/fresh", false)
+	sub := f.dir("work/fresh/sub")
+	f.hook("claude", "", sub)
+	f.hook("claude", "claude-work", sub)
 	f.shell("claude", "", sub, "claude-fresh", repo, true)
 }
 
@@ -106,7 +111,7 @@ func TestAShellInAGitWorktreeIsItsOwnProject(t *testing.T) {
 	proj := f.repo("proj", false)
 	f.mcp("claude", "", proj)
 	tree := f.repo("proj/trees/w1", true)
-	f.hook("claude", "", tree, "")
+	f.hook("claude", "", tree)
 	f.shell("claude", "", tree, "claude-w1", tree, true)
 }
 
@@ -172,4 +177,27 @@ func TestWithSeveralNamesInAFolderAShellAsksForAs(t *testing.T) {
 	now = now.Add(IdleAfter + time.Hour)
 	f.mcp("claude", "lead", proj)
 	f.shell("claude", "", proj, "lead", proj, false)
+}
+
+func TestAHookInAFolderOfTwoSessionsWithoutNamesActsForNeither(t *testing.T) {
+	t.Parallel()
+	f := newFolders(t)
+	proj := f.repo("proj", false)
+	sub := f.dir("proj/a/b")
+	now := f.e.s.m.now()
+	f.e.s.m.now = func() time.Time { return now }
+	f.mcp("claude", "", proj)
+	f.mcp("claude", "lead", proj)
+	f.mcp("codex", "other-tool", proj)
+	f.hook("claude", "", proj, "claude-proj", "lead")
+	f.hook("claude", "", sub, "claude-proj", "lead")
+	f.hook("claude", "lead", sub, "lead")
+	f.hook("codex", "", sub, "other-tool")
+	f.mcp("claude", "nested", sub)
+	f.hook("claude", "", sub, "nested")
+	// One not used for IdleAfter does not count, unless none is in use.
+	now = now.Add(IdleAfter + time.Hour)
+	f.hook("claude", "", proj, "claude-proj", "lead")
+	f.mcp("claude", "lead", proj)
+	f.hook("claude", "", proj, "lead")
 }

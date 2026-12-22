@@ -207,11 +207,11 @@ func inboxRoutes(mux *route, s *node.Surface) {
 	handle(mux, "unread", func(ctx context.Context, r UnreadReq) (Unread, error) {
 		id := r.Agent
 		if id == "" {
-			a, ok, err := s.AgentFor(ctx, core.CleanLabel(r.Harness), r.Label, r.Cwd)
-			if err != nil || !ok {
-				return Unread{FromHere: []string{}}, err
+			as, err := s.AgentsFor(ctx, core.CleanLabel(r.Harness), r.Label, r.Cwd)
+			if err != nil || len(as) != 1 {
+				return unreadOfSeveral(ctx, s, as, r.Room, err)
 			}
-			id = a.ID
+			id = as[0].ID
 		}
 		u, err := s.Unread(ctx, id, r.Room, r.Lines)
 		out := Unread{Agent: u.Agent, Count: u.Count, ToYou: u.ToYou, FileDecisions: u.FileDecisions,
@@ -231,6 +231,21 @@ func inboxRoutes(mux *route, s *node.Surface) {
 		}
 		return out, err
 	})
+}
+
+// unreadOfSeveral answers a hook of a folder that no single agent uses.
+func unreadOfSeveral(ctx context.Context, s *node.Surface, as []store.Agent, room string, err error) (Unread, error) {
+	out := Unread{FromHere: []string{}}
+	for _, a := range as {
+		u, err := s.Unread(ctx, a.ID, room, false)
+		if err != nil {
+			return out, err
+		}
+		if u.Count > 0 {
+			out.Several = append(out.Several, AgentCount{Agent: a.ID, Count: u.Count})
+		}
+	}
+	return out, err
 }
 
 func (l *ListenReq) opts() node.ListenOpts {

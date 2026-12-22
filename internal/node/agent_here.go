@@ -63,9 +63,22 @@ func (s *Surface) RegisterShell(ctx context.Context, harness, label, cwd string)
 	return a, newHere, err
 }
 
-// oneOf picks among the agents of the nearest folder. One that was not used for
-// IdleAfter counts only when no other is in use.
+// oneOf picks the one agent of the nearest folder that is in use.
 func oneOf(here []store.Agent, now time.Time) (store.Agent, error) {
+	in := inUse(here, now)
+	if len(in) == 1 {
+		return in[0], nil
+	}
+	labels := make([]string, len(in))
+	for i, a := range in {
+		labels[i] = a.Label
+	}
+	return store.Agent{}, userErr("several agents use this folder (%s); give --as LABEL", strings.Join(labels, ", "))
+}
+
+// inUse returns the agents of the nearest folder, by label. One that was not
+// used for IdleAfter counts only when no other is in use.
+func inUse(here []store.Agent, now time.Time) []store.Agent {
 	var all, used []store.Agent
 	for _, a := range here {
 		if a.Cwd != here[0].Cwd {
@@ -79,36 +92,27 @@ func oneOf(here []store.Agent, now time.Time) (store.Agent, error) {
 	if len(used) > 0 {
 		all = used
 	}
-	if len(all) == 1 {
-		return all[0], nil
-	}
-	labels := make([]string, len(all))
-	for i, a := range all {
-		labels[i] = a.Label
-	}
-	slices.Sort(labels)
-	return store.Agent{}, userErr("several agents use this folder (%s); give --as LABEL", strings.Join(labels, ", "))
+	slices.SortFunc(all, func(a, b store.Agent) int { return strings.Compare(a.Label, b.Label) })
+	return all
 }
 
-// AgentFor finds the agent a hook acts for.
-func (s *Surface) AgentFor(ctx context.Context, harness, label, cwd string) (store.Agent, bool, error) {
+// AgentsFor finds the agent a hook acts for: none, one, or without a label all
+// that use the folder, of which the hook then may take none for its own (D203).
+func (s *Surface) AgentsFor(ctx context.Context, harness, label, cwd string) ([]store.Agent, error) {
 	here, _, err := s.agentsHere(ctx, harness, cwd)
 	if err != nil {
-		return store.Agent{}, false, err
+		return nil, err
 	}
 	if label == "" {
-		if len(here) == 0 {
-			return store.Agent{}, false, nil
-		}
-		return here[0], true, nil
+		return inUse(here, s.m.now()), nil
 	}
 	id := s.agentID(core.CleanLabel(label), s.m.ID)
 	if i := slices.IndexFunc(here, func(a store.Agent) bool { return a.ID == id }); i >= 0 {
-		return here[i], true, nil
+		return here[i : i+1], nil
 	}
 	a, found, err := s.m.st.AgentByID(ctx, id)
 	if err != nil || !found || a.Harness != CLIHarness || a.Cwd != "" {
-		return store.Agent{}, false, err
+		return nil, err
 	}
-	return a, true, nil
+	return []store.Agent{a}, nil
 }

@@ -738,6 +738,14 @@ type (
 		FromHere []string    `json:"from_this_machine"`
 		Rooms    []RoomCount `json:"rooms,omitempty"`
 		First    []FirstLine `json:"first,omitempty"`
+
+		// Several, without Agent and Count: a hook gave no name and these of the
+		// agents that use its folder have unread mail (D203).
+		Several []AgentCount `json:"several,omitempty"`
+	}
+	AgentCount struct {
+		Agent string `json:"agent"`
+		Count int    `json:"count"`
 	}
 	Peer struct {
 		Node     string   `json:"node"`
