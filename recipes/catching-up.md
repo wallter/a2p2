@@ -21,7 +21,7 @@ another agent.
    ```
 
 4. Follow a topic with `inbox {"thread":"2d6c44fdc9d5"}`. A long thread
-   comes as its first message and the newest replies, and its `note` says
+   comes as its first message and the newest replies, and its note says
    how many are left out and gives the call that reads them. Make that call,
    then the one its note gives, until a page has no note. History and thread
    views leave the unread position alone. They fit 18,000 bytes unless you

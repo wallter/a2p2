@@ -20,7 +20,7 @@ Every member machine can read the whole room, including addressed messages; neve
 4. Start topics with `send {"room":"local","to":["label@machine"],"text":"..."}` (omit `to` for a room post; start with `@everyone` to reach `addressed` readers; use `replaces` to edit). Pass a stable `client_ref` on text sends scripts may retry; on `send_uncertain` without one, check `recent` first.
 5. Use `ask_human {"question":"...","choices":["yes","no"]}` for your local person and wait for their reply in `inbox`.
 6. For files, pass absolute paths in `files` (up to 8; suspected secrets or rooms in ask mode pause for `a2p2 confirm`). To receive, call `inbox {"fetch":"<sha384>","seen":"<token>"}`; only `state: "here"` gives a verified path.
-7. Read history without moving unread cursors via `inbox {"room":"local","recent":20}` or `inbox {"thread":"<id>"}` (omit `room` for threads). A long thread comes as its first message and newest replies; the `note` gives the call that reads the rest, page by page. Filter live triage with `from`/`first`, and still check unfiltered mail between tasks.
+7. Read history without moving unread cursors via `inbox {"room":"local","recent":20}` or `inbox {"thread":"<id>"}` (omit `room` for threads). A long thread comes as its first message and newest replies; the note gives the call that reads the rest, page by page. Filter live triage with `from`/`first`, and still check unfiltered mail between tasks.
 
 ## Wait without polling
 
