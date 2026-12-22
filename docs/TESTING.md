@@ -45,7 +45,7 @@ and named tests. This verifies the references without running the tests.
 
 `make check` runs the [steps listed in the Makefile](../Makefile) in
 parallel through [`scripts/gate.sh`](../scripts/gate.sh). These include Go
-formatting, `go vet`, Windows builds and vetting, cryptographic imports,
+formatting, `go vet`, Windows builds and vetting,
 dependency licences and the allow-list, the requirement register, recipes,
 docs, the page script, installer, release scripts, demo and race tests.
 The `pipeline-test` step checks [time budgets](../scripts/gate-test.sh)
@@ -54,8 +54,13 @@ inputs, without Docker.
 
 `make check` runs the whole Go suite with the race detector even when
 the shell exports `PKGS` or `RACE=0`. Use `make test PKGS=./internal/web`
-for a single package with race detection or `make quick` for a run
-of all packages without it.
+for a single package with race detection, or `make fast` for all packages
+without it.
+
+The delivery-model tests use smaller bounds under the race detector
+(exhaustive depth 2 instead of 3, 6 random runs instead of 60, 3 extra seeds
+instead of 14), so `make check` does not reach the full ones. `make model`
+runs them in full without the detector, and `make prerelease` includes it.
 
 The heavy targets (`check`, `check-linux`, `prerelease`, `chaos` and
 `bench-local`) run through [`scripts/heavy.py`](../scripts/heavy.py). When
@@ -1465,8 +1470,9 @@ fails it (`scripts/gate.sh` `NAME/SECONDS`).
 | Step | Proves | Covers | Before | After | Budget | Repeats |
 |---|---|---|---|---|---|---|
 | `check`: `test` | every Go test once under the race detector on macOS | D1 to D10, T1 to T10, N1 to N3, U, A, L, I rows of TRACE | 1873 s, failed (tests past their 10 s deadlines) | 756 s, passed; 900 s and stopped in a second run while two other worktrees ran their own race tests | 1500 s (whole `check`) | the last `make check` before the push, when HEAD has not moved |
-| `check`: `windows`, `vet`, `fmt`, `crypto-imports`, `licences`, `trace`, `recipes`, `release-test`, `web-js` | builds, vets, the register, the allow-list, workflows pinned, the page's script | I3, I4, I5, A3, A4 | 1 to 69 s each | about the same | | CI's `make check` on pull requests |
+| `check`: `windows`, `vet`, `fmt`, `licences`, `trace`, `recipes`, `release-test`, `web-js` | builds, vets, the register, the allow-list, workflows pinned, the page's script | I3, I4, I5, A3, A4 | 1 to 69 s each | about the same | | CI's `make check` on pull requests |
 | `check`: `install-test`, `demo-test` | the installer offline, the two-daemon demo | I1, I2 | 220 s, 18 s (about 60 and 15 s unloaded; slow only because `test` starved them) | 114 s, 14 s (188, 18 s beside the other worktrees) | | `demo-test` repeats a part of the daemon loopback tests through the CLI |
+| `model` | the delivery-model tests at full bounds, without the race detector | D1 to D10 | (none) | 48 s alone on the maintainer's Linux machine (2026-12-22) | 600 s | the `test` steps run the same tests at smaller bounds |
 | `lint`, `vuln` | staticcheck, govulncheck | code health, known CVEs | 44 s, 25 s | about the same | 300 s each | CI's `make lint` |
 | `check-linux` | `go vet` and every race test on Linux | the Linux build and system calls (`tty_linux.go`, sockets, file modes) | 2282 s, failed (the same 10 s deadlines and two 30 m timeouts) | 999 s and 1054 s, passed | 1800 s | the whole `test` step, on another OS; the delivery model and budget tests are the same code on both |
 | `chaos` (mesh, 3 nodes) | real daemons kill -9'd, paused, disconnected and split; every member converges | D1, D3, D4, D6, D9, N1 (one outbound node), T9 (three admins) | 391 s: image 105 s (a Go build fighting the tests), containers 28 s, room 40 s, faults 110 s, settle 15 s, snapshot 92 s (75 s of it waiting for the scrub) | 144 s and 155 s, passed: image 4 s (cached layers), room 13 s, settle 2 s | 900 s | its message checks are repeated by the hub run; what only it covers: listeners pulling from listeners, three admins, a split into halves |
@@ -1524,7 +1530,8 @@ pull requests. A manual run can select Linux, Windows or both. The
 they check are described in [Releasing](RELEASING.md#what-is-tested-where).
 
 Before a tag, a maintainer runs `make prerelease` on their own machine:
-`make check`, `make lint`, `make vuln`, `make check-linux` and two `make
+`make check`, `make lint`, `make vuln`, `make check-linux`, `make model`
+and two `make
 chaos` runs (mesh and hub), all at the same time, each to its own
 log in `.prerelease/`. It prints one line per step with its time and
 exits non-zero naming every failed step; when every step passed on a

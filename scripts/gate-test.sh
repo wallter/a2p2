@@ -57,7 +57,6 @@ check_run() {
 }
 check_run check '1 ./...'
 check_run test '1 ./internal/web'
-check_run quick '0 ./internal/web'
 
 # 5. FA3: make prerelease refuses -n, -i, -t and -q so an untested commit
 # cannot get a passing stamp; normal runs (and -j4) still write the stamp.
@@ -70,7 +69,7 @@ exit 0
 EOF
 chmod +x "$pre_repo/scripts/stub.sh" "$pre_repo/scripts/heavy.py" "$pre_repo/scripts/prerelease.sh"
 cat >> "$pre_repo/Makefile" <<'EOF'
-public-check check lint vuln check-linux chaos:
+public-check check lint vuln check-linux model chaos:
 	@scripts/stub.sh
 EOF
 (

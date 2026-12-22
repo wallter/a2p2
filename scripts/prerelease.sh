@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The local gate before a tag (make prerelease; docs/RELEASING.md): check,
-# lint, vuln, check-linux and two chaos runs (mesh and hub) at the same
-# time, each to its own log in .prerelease/. When every step passed and the tree was clean
+# lint, vuln, check-linux, model and two chaos runs (mesh and hub) at the
+# same time, each to its own log in .prerelease/. When every step passed and the tree was clean
 # and on the same commit from start to end, it writes .prerelease/stamp:
 # "<commit> <UTC time>", which `make tag` requires to name HEAD.
 set -u
@@ -37,6 +37,7 @@ scripts/gate.sh -l "$dir" \
   lint/300="$MAKE --no-print-directory lint" \
   vuln/300="$MAKE --no-print-directory vuln" \
   check-linux/1800="$MAKE --no-print-directory check-linux" \
+  model/600="$MAKE --no-print-directory model" \
   chaos/900="$MAKE --no-print-directory chaos TOPOLOGY=mesh BUDGET=840" \
   chaos-hub/1200="$MAKE --no-print-directory chaos TOPOLOGY=hub BUDGET=1140"
 rc=$?

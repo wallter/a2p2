@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -54,6 +55,12 @@ type parsedFile struct {
 
 func walkProdGo(t *testing.T, root string, dirs ...string) []parsedFile {
 	t.Helper()
+	return walkGo(t, root, []string{"testdata", ".git", "bridges"}, dirs...)
+}
+
+// walkGo parses every non-test Go file under dirs, leaving out directories named in skip.
+func walkGo(t *testing.T, root string, skip []string, dirs ...string) []parsedFile {
+	t.Helper()
 	var out []parsedFile
 	for _, sub := range dirs {
 		base := filepath.Join(root, sub)
@@ -63,7 +70,7 @@ func walkProdGo(t *testing.T, root string, dirs ...string) []parsedFile {
 			}
 			if d.IsDir() {
 				name := d.Name()
-				if name == "testdata" || name == ".git" || name == "bridges" {
+				if slices.Contains(skip, name) {
 					return filepath.SkipDir
 				}
 				return nil
@@ -281,7 +288,8 @@ func checkCryptoAndRNG(files []parsedFile, checkAllowlist bool) []string {
 }
 
 func TestCryptoAndRNGHygiene(t *testing.T) {
-	files := walkProdGo(t, repoRoot(t), "cmd", "internal")
+	// Programs under testdata are built and run by tests, so they are checked too.
+	files := walkGo(t, repoRoot(t), []string{".git"}, "cmd", "internal")
 	for _, msg := range checkCryptoAndRNG(files, true) {
 		t.Error(msg)
 	}
@@ -297,6 +305,13 @@ func bad() { _ = sha256.New(); _ = rand.Int(); ecdsa.VerifyASN1(nil, nil, nil) }
 	}, false)
 	if len(neg) != 3 {
 		t.Fatalf("negative crypto check expected 3 violations, got %d: %v", len(neg), neg)
+	}
+	for comment, want := range map[string]int{"// a2p2:legacy-crypto: reads an old home": 0, "// a2p2:legacy-crypto:  ": 1} {
+		got := checkCryptoAndRNG([]parsedFile{parseSnippet(t, "internal/peer/old.go",
+			comment+"\npackage peer\n\nimport _ \"crypto/ed25519\"\n")}, false)
+		if len(got) != want {
+			t.Errorf("%q: %d violations, want %d: %v", comment, len(got), want, got)
+		}
 	}
 }
 

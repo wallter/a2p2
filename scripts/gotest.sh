@@ -2,7 +2,7 @@
 # Run the Go test suite once (docs/TESTING.md, "How make check and make test run").
 #
 #   scripts/gotest.sh           run every test once under -race
-#   RACE=0 scripts/gotest.sh    run without the race detector (make quick)
+#   RACE=0 scripts/gotest.sh    run without the race detector
 #   PKGS=./internal/node ...    run a subset of packages
 #
 # Under -race, third-party modernc.org packages are compiled with -d=checkptr=0,

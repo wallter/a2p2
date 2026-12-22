@@ -29,7 +29,6 @@ fault matrix through. For delivery changes, also read the
 make build                      # bin/a2p2 (CGO disabled)
 make check                      # gofmt, go vet, make trace, the race tests and more, at the same time; CI runs it with make lint
 make fast                       # while changing code: no race detector, and packages that did not change come from the cache
-make quick                      # the same tests without the race detector, always all of them
 make test                       # just the race tests
 go test -race -run TestName ./internal/node    # one test
 go test -race -count=20 ./internal/node        # hunt a flaky test
@@ -39,7 +38,7 @@ make lint vuln                  # staticcheck, govulncheck (need network)
 make licences                   # only allow-listed direct dependencies; prints their licence files
 make check-linux                # go vet and the race tests on Linux in a Docker container
 make chaos                      # real daemons in Docker containers through kills and network splits
-make prerelease                 # before a tag: check, lint, vuln, check-linux and one chaos run at once; writes the stamp
+make prerelease                 # before a tag: check, lint, vuln, check-linux, model and chaos runs at once; writes the stamp
 make tag VERSION=v1.2.3         # refuses without a passing prerelease on HEAD; tags and pushes
 make verify-release VERSION=v1.2.3  # waits for the release workflow; checks assets, checksum and version
 make demo-test                  # scripts/demo.sh, two runs at once: two daemons on one computer, loopback only (check runs it)

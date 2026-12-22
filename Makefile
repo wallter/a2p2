@@ -10,12 +10,9 @@ build:            ## build bin/a2p2
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd/a2p2
 
 # The race tests with -count=1 -timeout 30m (scripts/gotest.sh; docs/TESTING.md).
-.PHONY: quick fast
+.PHONY: fast
 test:             ## unit, property and integration tests with the race detector
 	GO=$(GO) RACE=1 scripts/gotest.sh
-
-quick:            ## the same tests without the race detector, for a look while changing code; make check before a merge
-	GO=$(GO) RACE=0 scripts/gotest.sh
 
 fast:             ## cached tests without the race detector (only changed packages re-run; make check before a merge)
 	$(GO) test -timeout 10m ./...
@@ -25,10 +22,6 @@ fmt:              ## fail if any file is not gofmt-clean
 
 vet:
 	$(GO) vet ./...
-
-.PHONY: crypto-imports
-crypto-imports:   ## D75: no file outside tests imports crypto/ed25519 or crypto/sha256 without a stated reason
-	scripts/crypto-imports.sh
 
 windows:          ## build and vet (test files included) for Windows on amd64 and arm64; running there is the dispatch-only CI job
 	GOOS=windows GOARCH=amd64 $(GO) build ./...
@@ -91,7 +84,7 @@ web-js:           ## the web page's script runs in Node against the real handler
 
 # The steps of check run at the same time (scripts/gate.sh): one line per
 # step with its time, then the full log of any step that failed.
-CHECK_STEPS := fmt vet crypto-imports windows licences trace recipes docs web-js install-test release-test demo-test test pipeline-test
+CHECK_STEPS := fmt vet windows licences trace recipes docs web-js install-test release-test demo-test test pipeline-test
 check:            ## everything CI runs except lint/vuln (which need network), steps at the same time
 	@scripts/heavy.py scripts/gate.sh $(foreach s,$(CHECK_STEPS),$(s)='$(MAKE) --no-print-directory PKGS=./... $(s)')
 
@@ -156,7 +149,13 @@ check-linux:      ## go vet and the race tests on Linux in a container (needs Do
 	scripts/heavy.py docker run --rm -v "$(CURDIR)":/src:ro -v a2p2-gomod:/go/pkg/mod -v a2p2-gocache:/root/.cache/go-build \
 	  -w /work $(GO_IMAGE) sh -c 'tar -C /src --exclude=./bin --exclude=./dist --exclude=./.chaos --exclude=./.prerelease --exclude=./.a2p2-dev --exclude=./.claude --exclude=./.git -cf - . | tar -C /work --no-same-owner -xf - && go vet ./... && scripts/gotest.sh'
 
-# check, lint, vuln, check-linux and chaos at the same time, each to its
+# The delivery-model tests without the race detector, so at their full
+# bounds (the race runs in check and check-linux use smaller ones; docs/TESTING.md).
+.PHONY: model
+model:            ## the delivery-model tests at full bounds, without the race detector (under a minute alone)
+	$(GO) test -count=1 -timeout 30m -run AgreesWithTheDeliveryModel ./internal/node
+
+# check, lint, vuln, check-linux, model and chaos at the same time, each to its
 # own log in .prerelease/; on a pass on a clean tree it writes
 # .prerelease/stamp, which make tag requires (scripts/prerelease.sh).
 prerelease:       ## the local gate before a tag, steps at the same time; writes the stamp make tag needs
