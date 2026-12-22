@@ -130,9 +130,11 @@ shown in a preview are recorded on both sides; if they no longer hold at
 accept or at approval, the invite is refused with `revoked` and a new one
 is needed. The joiner records the approved preview before it sends
 `accept`, uses an invite once, and a join in progress ends when its room
-is left. `room/leave` (`a2p2 room leave`) naming a room not held here cancels its join in
-progress (by id or by the label previewed); the admin machine is not told,
-and its later approval has no effect here. Pinning a room for a join checks the join and the room's
+is left. `room/leave` with `pending`, which
+`a2p2 room leave` sends for a room not held here, cancels the join in
+progress (by room id or the label previewed) and nothing else: if the
+room is held by then, it is refused and the room stays. The admin machine
+is not told, and its later approval has no effect here. Pinning a room for a join checks the join and the room's
 generation in the same write. The joiner reports success only when the
 last page is applied, it has accepted every entry in `heads`, and its own
 state shows it a member; an entry it refuses or finds invalid, such as

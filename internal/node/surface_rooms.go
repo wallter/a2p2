@@ -234,10 +234,6 @@ func (s *Surface) change(ctx context.Context, room, node string, k core.EntryKin
 
 func (s *Surface) Leave(ctx context.Context, room string) error {
 	id, err := s.ResolveRoom(ctx, room)
-	var ue *UserError
-	if errors.As(err, &ue) && ue.Code == ErrorNotFound {
-		return s.cancelJoin(ctx, room, err)
-	}
 	if err != nil {
 		return err
 	}
@@ -247,10 +243,7 @@ func (s *Surface) Leave(ctx context.Context, room string) error {
 	return s.r.Leave(ctx, id)
 }
 
-func (s *Surface) cancelJoin(ctx context.Context, name string, none error) error {
-	if err := s.m.hookAt("leave:joins"); err != nil {
-		return err
-	}
+func (s *Surface) CancelJoin(ctx context.Context, name string) error {
 	js, err := s.m.st.Joins(ctx, store.JoinAccepted)
 	if err != nil {
 		return err
@@ -263,20 +256,24 @@ func (s *Surface) cancelJoin(ctx context.Context, name string, none error) error
 	}
 	switch len(ids) {
 	case 0:
-		id, err := s.ResolveRoom(ctx, name)
-		if err != nil {
-			return none
+		if _, err := s.ResolveRoom(ctx, name); err != nil {
+			return err
 		}
-		return s.r.Leave(ctx, id)
+		return joinCompleted(name)
 	case 1:
 	default:
 		return userErr("%q could name %d rooms this machine is joining: use one of their ids: %s", name, len(ids), strings.Join(ids, ", "))
 	}
-	err = s.m.st.CancelJoins(ctx, ids[0], s.m.now())
-	if errors.Is(err, store.ErrStaleGeneration) {
-		return s.r.Leave(ctx, ids[0])
+	if err := s.m.st.CancelJoins(ctx, ids[0], s.m.now()); !errors.Is(err, store.ErrStaleGeneration) {
+		return err
 	}
-	return err
+	return joinCompleted(name)
+}
+
+func joinCompleted(name string) error {
+	name = display.EscapeDisplay(name)
+	return codedErr(ErrorAlreadyDone, "the join completed: this machine holds room %s now, and nothing was cancelled or deleted. "+
+		"To leave the room, run: a2p2 room leave %s", name, name)
 }
 
 func (s *Surface) readRooms(ctx context.Context, room string) ([]store.LogRoom, error) {

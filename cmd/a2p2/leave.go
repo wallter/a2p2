@@ -52,7 +52,7 @@ func leave(c *cmd, room string) error {
 	if !c.askYes("Leave it? Type yes: ") {
 		return errors.New("nothing changed")
 	}
-	return c.call("room/leave", localapi.RoomReq{Room: target}, &localapi.Empty{}, func(out io.Writer) {
+	return c.call("room/leave", localapi.LeaveReq{Room: target}, &localapi.Empty{}, func(out io.Writer) {
 		fmt.Fprintln(out, "left; its data is deleted here. Other members list this machine until an admin removes it.")
 	})
 }
@@ -63,7 +63,7 @@ func cancelJoin(c *cmd, room string) error {
 	if !c.askYes("Cancel the join request? Type yes: ") {
 		return errors.New("nothing changed")
 	}
-	return c.call("room/leave", localapi.RoomReq{Room: room}, &localapi.Empty{}, func(out io.Writer) {
+	return c.call("room/leave", localapi.LeaveReq{Room: room, Pending: true}, &localapi.Empty{}, func(out io.Writer) {
 		fmt.Fprintln(out, "cancelled. The admin's machine is not told: if a person approves the request later, the room lists this machine until an admin removes it.")
 	})
 }

@@ -2,7 +2,6 @@ package node
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -92,31 +91,21 @@ func TestAJoinWhoseAdminIsAwayIsPolledOftenAtFirstAndThenOnceAMinute(t *testing.
 	}
 }
 
-func TestAJoinIsPolledAtItsTimeAndAtOnceAfterTheClockIsSetBack(t *testing.T) {
+func TestAClockSetBackDoesNotStopThePollsOfAJoin(t *testing.T) {
 	t.Parallel()
-	start := lclock().Add(0)
-	pg := &paging{}
-	pg.tried(start, false)
-	last := start.Add(time.Hour)
-	pg.tried(last, false)
-	for _, c := range []struct {
-		after time.Duration
-		want  bool
-	}{{0, false}, {JoinRetryMax - JoinRetry, false}, {JoinRetryMax - time.Millisecond, false}, {JoinRetryMax, true}} {
-		if got := pg.due(last.Add(c.after)); got != c.want {
-			t.Errorf("%s after a poll: due %v, want %v", c.after, got, c.want)
-		}
-	}
-	for _, back := range []time.Duration{time.Second, 30 * time.Second, 2 * time.Hour} {
-		pg = &paging{silent: start}
-		pg.tried(last, false)
-		if at := last.Add(40 * time.Second); pg.due(at) || !pg.due(at.Add(-back)) {
-			t.Errorf("clock set back by %s: not polled at once", back)
-		}
+	a, b, jn, j, link := pendingJoin(t)
+	jn.down[addrOf(a)] = true
+	*b.clock = b.clock.Add(time.Hour)
+	_, _ = j.Resume(context.Background(), 0)
+	*b.clock = b.clock.Add(-time.Hour)
+	before := link.dials
+	_, _ = j.Resume(context.Background(), 0)
+	if link.dials != before+1 {
+		t.Fatal("the join was not polled after the clock was set back")
 	}
 }
 
-func TestLeavingARoomNotYetJoinedCancelsTheJoin(t *testing.T) {
+func TestAPendingJoinCanBeCancelledByLabelOrID(t *testing.T) {
 	t.Parallel()
 	for _, byID := range []bool{false, true} {
 		a, b, _, j, link := pendingJoin(t)
@@ -130,10 +119,13 @@ func TestLeavingARoomNotYetJoinedCancelsTheJoin(t *testing.T) {
 		if byID {
 			name = room
 		}
-		if err := s.Leave(ctx, "other"); err == nil || !strings.Contains(err.Error(), "no room") {
-			t.Fatalf("leaving a room neither held nor being joined: %v", err)
+		if err := s.CancelJoin(ctx, "other"); err == nil || !strings.Contains(err.Error(), "no room") {
+			t.Fatalf("cancelling a room neither held nor being joined: %v", err)
 		}
-		if err := s.Leave(ctx, name); err != nil {
+		if err := s.Leave(ctx, name); err == nil || !strings.Contains(err.Error(), "no room") {
+			t.Fatalf("leaving a room not held: %v", err)
+		}
+		if err := s.CancelJoin(ctx, name); err != nil {
 			t.Fatal(err)
 		}
 		a.confirm(a.onlyRequest(room).ID)
@@ -144,7 +136,7 @@ func TestLeavingARoomNotYetJoinedCancelsTheJoin(t *testing.T) {
 		if rooms, err := b.st.LogRooms(ctx); err != nil || slices.ContainsFunc(rooms, func(r store.LogRoom) bool { return r.ID == room }) {
 			t.Fatalf("the cancelled room is held: %+v %v", rooms, err)
 		}
-		if err := s.Leave(ctx, name); err == nil {
+		if err := s.CancelJoin(ctx, name); err == nil {
 			t.Fatal("cancelled twice")
 		}
 
@@ -158,55 +150,47 @@ func TestLeavingARoomNotYetJoinedCancelsTheJoin(t *testing.T) {
 	}
 }
 
-func TestLeavingARoomWhoseJoinCompletesMeanwhileLeavesIt(t *testing.T) {
+func TestCancellingAJoinThatCompletedKeepsTheRoomAndItsMessages(t *testing.T) {
 	t.Parallel()
 	a, b, _, j, _ := pendingJoin(t)
 	ctx := context.Background()
 	s := &Surface{m: b.m, r: b.r, j: j, local: localRoomID(b.id), net: Network{State: NetworkOn}}
 	js, _ := b.st.Joins(ctx, store.JoinAccepted)
-	a.confirm(a.onlyRequest(js[0].Room).ID)
-	b.m.testHook = func(p string) error {
-		if p == "leave:joins" {
-			wantOutcome(t, b.resume(j, 0), JoinStateSigned, "")
+	room := js[0].Room
+	a.confirm(a.onlyRequest(room).ID)
+	wantOutcome(t, b.resume(j, 0), JoinStateSigned, "")
+	b.register("bob")
+	b.send(room, "bob", "keep me")
+	for _, name := range []string{"team", room} {
+		if err := s.CancelJoin(ctx, name); err == nil || !strings.Contains(err.Error(), "a2p2 room leave "+name) {
+			t.Fatalf("cancelling a completed join: %v", err)
 		}
-		return nil
 	}
-	if err := s.Leave(ctx, "team"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := b.r.State(js[0].Room); !errors.Is(err, ErrNoRoom) {
-		t.Fatalf("the room joined meanwhile is still held: %v", err)
+	if got := b.records(room); len(got) != 1 || !slices.Contains(b.state(room).Members, b.id) {
+		t.Fatalf("%d messages left, members %v", len(got), b.state(room).Members)
 	}
 }
 
-func TestCancellingAJoinWhilePagesArriveKeepsNothingOfTheRoom(t *testing.T) {
+func TestCancellingAJoinWhilePagesArriveEndsItOrLeavesTheRoomHeld(t *testing.T) {
 	t.Parallel()
-	for _, point := range []string{"join:pin", "join:receive"} {
+	for point, held := range map[string]bool{"join:pin": false, "join:receive": true} {
 		a, b, _, j, _ := pendingJoin(t)
 		ctx := context.Background()
 		s := &Surface{m: b.m, r: b.r, j: j, local: localRoomID(b.id), net: Network{State: NetworkOn}}
 		js, _ := b.st.Joins(ctx, store.JoinAccepted)
 		a.confirm(a.onlyRequest(js[0].Room).ID)
-		left := make(chan error, 1)
 		hit := false
+		var cerr error
 		b.m.testHook = func(p string) error {
-			if p != point || hit {
-				return nil
+			if p == point && !hit {
+				hit, cerr = true, s.CancelJoin(ctx, "team")
 			}
-			hit = true
-			if point == "join:receive" {
-				go func() { left <- s.Leave(ctx, "team") }()
-				return nil
-			}
-			left <- s.Leave(ctx, "team")
 			return nil
 		}
 		_, _ = j.Resume(ctx, 0)
-		if err := <-left; err != nil {
-			t.Fatalf("%s: %v", point, err)
-		}
-		if _, err := b.r.State(js[0].Room); !errors.Is(err, ErrNoRoom) {
-			t.Fatalf("%s: the room is still held: %v", point, err)
+		_, err := b.r.State(js[0].Room)
+		if !hit || (cerr != nil) != held || (err == nil) != held {
+			t.Fatalf("%s: reached %v, cancel %v, room %v; want held %v", point, hit, cerr, err, held)
 		}
 	}
 }

@@ -71,7 +71,10 @@ func roomRoutes(mux *route, s *node.Surface) {
 	}
 	handle(mux, "room/admin", change(s.Admin))
 	handle(mux, "room/remove", change(s.Remove))
-	handle(mux, "room/leave", func(ctx context.Context, r RoomReq) (Empty, error) {
+	handle(mux, "room/leave", func(ctx context.Context, r LeaveReq) (Empty, error) {
+		if r.Pending {
+			return Empty{}, s.CancelJoin(ctx, r.Room)
+		}
 		return Empty{}, s.Leave(ctx, r.Room)
 	})
 	handle(mux, "room/list", func(ctx context.Context, r RoomListReq) (RoomsResp, error) {
