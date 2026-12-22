@@ -174,6 +174,7 @@ archive.
 | D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
+| D199 | An early answer that wants a file is no spin | 2026-12-22 | current | [here](#d199) |
 | D198 | What listens for an agent is shown, and a wake hook outlives the daemon (amends D195) | 2026-12-22 | current | [here](#d198) |
 | D197 | Status lists are short (amends D185, D187) | 2026-12-22 | current | [here](#d197) |
 | D196 | One rule for waits when the daemon goes away; tool calls start it (amends D99) | 2026-12-22 | current | [here](#d196) |
@@ -4151,3 +4152,16 @@ it has seen none, and since when it runs.
 
 Limit: a label is one mailbox with one waiting hook. If two sessions share a label,
 mail wakes one of them, not always the one that used a2p2 last.
+
+<a id="d199"></a>
+## D199. An early answer that wants a file is no spin (2026-12-22)
+
+A machine that can't dial the author of a file asks for it in the answer to the
+author's waiting pull, at once. The author's scheduler took such answers for a peer
+that spins and backed off, twice as long each time, up to five minutes.
+
+An early answer that wants a file this machine wrote and can upload is no spin, at
+most `WantTries` times per want and at least half of `WantRepeat` apart. A change of
+the room ends a spin back-off, at the earliest 1 s after the spin. Rejected: never
+counting an answer with wants, because a member could then make this machine send 930
+requests a minute for ever.
