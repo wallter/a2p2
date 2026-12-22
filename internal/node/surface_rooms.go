@@ -229,6 +229,10 @@ func (s *Surface) change(ctx context.Context, room, node string, k core.EntryKin
 
 func (s *Surface) Leave(ctx context.Context, room string) error {
 	id, err := s.ResolveRoom(ctx, room)
+	var ue *UserError
+	if errors.As(err, &ue) && ue.Code == ErrorNotFound {
+		return s.cancelJoin(ctx, room, err)
+	}
 	if err != nil {
 		return err
 	}
@@ -236,6 +240,31 @@ func (s *Surface) Leave(ctx context.Context, room string) error {
 		return codedErr(ErrorNotAllowed, "the local room cannot be left")
 	}
 	return s.r.Leave(ctx, id)
+}
+
+func (s *Surface) cancelJoin(ctx context.Context, name string, none error) error {
+	js, err := s.m.st.Joins(ctx, store.JoinAccepted)
+	if err != nil {
+		return err
+	}
+	var ids []string
+	for _, j := range js {
+		if (j.Room == name || j.Label == name || display.EscapeDisplay(j.Label) == name) && !slices.Contains(ids, j.Room) {
+			ids = append(ids, j.Room)
+		}
+	}
+	switch len(ids) {
+	case 0:
+		return none
+	case 1:
+	default:
+		return userErr("%q could name %d rooms this machine is joining: use one of their ids: %s", name, len(ids), strings.Join(ids, ", "))
+	}
+	err = s.m.st.CancelJoins(ctx, ids[0], s.m.now())
+	if errors.Is(err, store.ErrStaleGeneration) {
+		return s.r.Leave(ctx, ids[0])
+	}
+	return err
 }
 
 func (s *Surface) readRooms(ctx context.Context, room string) ([]store.LogRoom, error) {

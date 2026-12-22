@@ -2,6 +2,9 @@ package node
 
 import (
 	"context"
+	"errors"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -100,5 +103,79 @@ func TestAClockSetBackDoesNotStopThePollsOfAJoin(t *testing.T) {
 	_, _ = j.Resume(context.Background(), 0)
 	if link.dials != before+1 {
 		t.Fatal("the join was not polled after the clock was set back")
+	}
+}
+
+func TestLeavingARoomNotYetJoinedCancelsTheJoin(t *testing.T) {
+	t.Parallel()
+	for _, byID := range []bool{false, true} {
+		a, b, _, j, link := pendingJoin(t)
+		ctx := context.Background()
+		s := &Surface{m: b.m, r: b.r, j: j, local: localRoomID(b.id), net: Network{State: NetworkOn}}
+		js, err := b.st.Joins(ctx, store.JoinAccepted)
+		if err != nil || len(js) != 1 {
+			t.Fatalf("pending joins %+v %v", js, err)
+		}
+		room, name := js[0].Room, "team"
+		if byID {
+			name = room
+		}
+		if err := s.Leave(ctx, "other"); err == nil || !strings.Contains(err.Error(), "no room") {
+			t.Fatalf("leaving a room neither held nor being joined: %v", err)
+		}
+		if err := s.Leave(ctx, name); err != nil {
+			t.Fatal(err)
+		}
+		a.confirm(a.onlyRequest(room).ID)
+		*b.clock = b.clock.Add(time.Minute)
+		if got := b.resume(j, 0); len(got) != 0 || link.dials != 0 {
+			t.Fatalf("after cancelling: %+v, %d dials", got, link.dials)
+		}
+		if rooms, err := b.st.LogRooms(ctx); err != nil || slices.ContainsFunc(rooms, func(r store.LogRoom) bool { return r.ID == room }) {
+			t.Fatalf("the cancelled room is held: %+v %v", rooms, err)
+		}
+		if err := s.Leave(ctx, name); err == nil {
+			t.Fatal("cancelled twice")
+		}
+
+		tok := a.invite(room, RoleMember, false)
+		b.preview(j, tok)
+		if o := b.accept(j, tok, 0); o.State != JoinStateAccepted {
+			t.Fatalf("a new invite after cancelling: %+v", o)
+		}
+		a.confirm(a.onlyRequest(room).ID)
+		wantOutcome(t, b.resume(j, 0), JoinStateSigned, "")
+	}
+}
+
+func TestCancellingAJoinWhilePagesArriveKeepsNothingOfTheRoom(t *testing.T) {
+	t.Parallel()
+	for _, point := range []string{"join:pin", "join:receive"} {
+		a, b, _, j, _ := pendingJoin(t)
+		ctx := context.Background()
+		s := &Surface{m: b.m, r: b.r, j: j, local: localRoomID(b.id), net: Network{State: NetworkOn}}
+		js, _ := b.st.Joins(ctx, store.JoinAccepted)
+		a.confirm(a.onlyRequest(js[0].Room).ID)
+		left := make(chan error, 1)
+		hit := false
+		b.m.testHook = func(p string) error {
+			if p != point || hit {
+				return nil
+			}
+			hit = true
+			if point == "join:receive" {
+				go func() { left <- s.Leave(ctx, "team") }()
+				return nil
+			}
+			left <- s.Leave(ctx, "team")
+			return nil
+		}
+		_, _ = j.Resume(ctx, 0)
+		if err := <-left; err != nil {
+			t.Fatalf("%s: %v", point, err)
+		}
+		if _, err := b.r.State(js[0].Room); !errors.Is(err, ErrNoRoom) {
+			t.Fatalf("%s: the room is still held: %v", point, err)
+		}
 	}
 }
