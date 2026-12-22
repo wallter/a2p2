@@ -23,7 +23,7 @@ type inboxIn struct {
 	Room        string   `json:"room,omitempty"`
 	WaitSeconds int      `json:"wait_seconds,omitempty"`
 	Limit       int      `json:"limit,omitempty"`
-	Thread      string   `json:"thread,omitempty" jsonschema:"message ID, omit room. Page with after=last ID"`
+	Thread      string   `json:"thread,omitempty" jsonschema:"message ID, omit room; its note pages the rest"`
 	After       string   `json:"after,omitempty"`
 	Before      string   `json:"before,omitempty" jsonschema:"oldest ID from recent/skipped"`
 	Recent      int      `json:"recent,omitempty" jsonschema:"1-50 messages"`
@@ -72,8 +72,8 @@ func (in *inboxIn) prepare(maxWait int) (bool, error) {
 	if in.After != "" && in.Thread == "" {
 		return false, inputError("after goes with thread: the id of the last message you read in that thread")
 	}
-	if in.Before != "" && in.Recent == 0 && !in.Skipped {
-		return false, inputError("before goes with recent or skipped: the id of the oldest message you read there")
+	if in.Before != "" && in.Recent == 0 && !in.Skipped && (in.Thread == "" || in.After == "") {
+		return false, inputError("before goes with recent or skipped: the id of the oldest message you read there. With thread, use it with after as the view's note says")
 	}
 	if in.Level != "" && in.Level != store.LevelAll && in.Level != store.LevelAddressed && in.Level != store.LevelNone {
 		return false, inputError("level is all, addressed or none")
@@ -170,7 +170,7 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 			in.MaxBytes = min(in.MaxBytes, sh.inline)
 		}
 		if !in.Peek {
-			return sh.viewPage(ctx, in)
+			return sh.viewPage(ctx, in, false, 0, nil)
 		}
 	}
 
@@ -183,6 +183,8 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 	if !viewOnly && in.Fetch == "" {
 		return sh.read(ctx, in)
 	}
+	// after alone on a thread reads all that follows, as it always has.
+	bounded := viewOnly && !in.Peek && in.MaxBytes == 0 && (in.After == "" || in.Before != "")
 	confirmed := 0
 	if in.Seen != "" {
 		receipt, _, err := sh.confirm(ctx, in.Seen, nil)
@@ -191,7 +193,12 @@ func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
 		}
 		confirmed = receipt.Confirmed
 	}
-	text, err := sh.view(ctx, in, confirmed)
+	var text string
+	if bounded {
+		text, err = sh.boundedView(ctx, in, confirmed)
+	} else {
+		text, err = sh.view(ctx, in, confirmed)
+	}
 	return text, afterConfirmation(confirmed, err)
 }
 
@@ -312,7 +319,7 @@ func cutHint(id string, omitted int, worker bool) string {
 	if worker {
 		return fmt.Sprintf("%d rendered bytes omitted. Use send to ask your lead for missing context.", omitted)
 	}
-	return fmt.Sprintf(`%d rendered bytes omitted. Read the uncapped thread with inbox {"thread":%q} or a2p2 inbox --thread %s`, omitted, id, id)
+	return fmt.Sprintf(`%d rendered bytes omitted. Read it whole with inbox {"thread":%q} or a2p2 inbox --thread %s`, omitted, id, id)
 }
 
 func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {

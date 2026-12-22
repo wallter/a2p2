@@ -28,10 +28,12 @@ func threadAnchorError(after string) error {
 
 func (s *Surface) threadAfter(ctx context.Context, opts ViewOpts) ([]Entry, error) {
 	id, after := opts.Thread, opts.After
-	if err := s.resolveIDs(ctx, &id, &after); err != nil {
+	before := opts.Before
+	if err := s.resolveIDs(ctx, &id, &after, &before); err != nil {
 		return nil, err
 	}
 	_, after = cutNotice(after)
+	_, opts.Before = cutNotice(before)
 	_, id = cutNotice(id)
 	room, err := s.roomOf(ctx, id)
 	if err != nil {

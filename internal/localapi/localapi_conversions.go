@@ -242,7 +242,7 @@ func PreviewOf(p node.Preview) PreviewResp {
 }
 
 func features() []string {
-	return []string{FeatureSendClientRef, FeatureInboxFilters, FeatureWaitMark, FeatureSeenNext, FeatureGroupWake, FeatureInboxNotFirst, FeatureInboxSnapshot, FeatureInboxRooms, FeatureDefaultLevel, FeatureThreadMaxBytes}
+	return []string{FeatureSendClientRef, FeatureInboxFilters, FeatureWaitMark, FeatureSeenNext, FeatureGroupWake, FeatureInboxNotFirst, FeatureInboxSnapshot, FeatureInboxRooms, FeatureDefaultLevel, FeatureThreadMaxBytes, FeatureThreadEnds}
 }
 
 func StatusOf(st node.StatusView, listen []string, info Info) Status {

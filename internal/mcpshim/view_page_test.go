@@ -96,7 +96,12 @@ func TestViewBudgetPagesWholeMessagesInBothDirections(t *testing.T) {
 			}
 			args["max_bytes"] = len(full) - 1
 			p, _ := readPage(t, a, args)
-			if len(p.Messages) != len(ids)-1 || p.Messages[0].ID == omitted || p.Messages[len(p.Messages)-1].ID == omitted {
+			// A thread leaves out of its middle, history its oldest.
+			if mode == "thread" {
+				omitted = ids[1]
+			}
+			if (mode == "thread" && (p.Messages[0].ID != ids[0] || p.Messages[len(p.Messages)-1].ID != ids[len(ids)-1])) ||
+				len(p.Messages) >= len(ids) || slices.ContainsFunc(pageIDs(p), func(id string) bool { return id == omitted }) {
 				t.Fatalf("wrong boundary for %s: %+v", mode, p.Messages)
 			}
 			ok(t, a, "ack", map[string]any{"id": omitted})

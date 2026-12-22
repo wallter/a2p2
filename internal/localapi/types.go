@@ -256,6 +256,8 @@ type (
 	Entries struct {
 		Entries []Entry `json:"entries"`
 		More    bool    `json:"more,omitempty"`
+		// Gap is what a thread view of the first and newest messages left out.
+		Gap *ThreadGap `json:"gap,omitempty"`
 	}
 
 	MarkResp struct {
@@ -282,6 +284,10 @@ type (
 		ID       string `json:"id"`
 		After    string `json:"after,omitempty"`
 		MaxBytes int    `json:"max_bytes,omitempty"`
+		// Before, Soft and Ends are those of ViewReq (feature thread_ends).
+		Before string `json:"before,omitempty"`
+		Soft   bool   `json:"soft,omitempty"`
+		Ends   bool   `json:"ends,omitempty"`
 	}
 	SeenEntry struct {
 		Key     string `json:"key"`

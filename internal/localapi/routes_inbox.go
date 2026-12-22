@@ -91,14 +91,12 @@ func inboxRoutes(mux *route, s *node.Surface) {
 			return Entries{}, &node.UserError{Code: node.ErrorInvalid, Msg: "thread requires a message id"}
 		}
 		if r.MaxBytes != 0 {
-			local := s.LocalRoom()
-			es, partial, err := s.ViewPage(ctx, r.Agent, node.ViewOpts{
-				Thread: r.ID, After: r.After, MaxBytes: r.MaxBytes, MinEntryBytes: toolEntryFloor,
-				Fit: func(es []node.Entry, budget int) (int, int) {
-					return threadPage.fit(es, budget, local)
-				},
-			})
-			return Entries{Entries: entriesOf(es), More: partial}, err
+			es, _, gap, partial, err := viewEntries(ctx, s, ViewReq{Agent: r.Agent, Thread: r.ID, After: r.After, Before: r.Before,
+				MaxBytes: r.MaxBytes, Soft: r.Soft, Ends: r.Ends}, s.LocalRoom())
+			return Entries{Entries: entriesOf(es), More: partial, Gap: gap}, err
+		}
+		if r.Before != "" {
+			return Entries{}, &node.UserError{Code: node.ErrorInvalid, Msg: "thread before requires max_bytes"}
 		}
 		es, err := s.Thread(ctx, r.Agent, r.ID, r.After)
 		return Entries{Entries: entriesOf(es)}, err

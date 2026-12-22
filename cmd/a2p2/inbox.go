@@ -65,6 +65,7 @@ func inbox(c *cmd, args []string) error {
 	peek := c.fs.Bool("peek", false, "do not mark the entries as seen")
 	thread := c.scopeFlag("thread", "show this message's thread (or the replies under it); marks nothing")
 	after := c.scopeFlag("after", "only messages after ID (with --thread --wait, sets the wait baseline and prints the full thread)")
+	before := c.scopeFlag("before", "with --thread and --after: stop before ID, as a thread view's hint says")
 	var from, first, notFirst []string
 	c.inboxFilters(&from, &first)
 	c.notFirstFilter(&notFirst)
@@ -113,6 +114,9 @@ func inbox(c *cmd, args []string) error {
 		return flagError("--levels only lists subscriptions: leave out --thread, --wait, --limit, --after, --from, --first and --not-first")
 	}
 	threadView := *thread != "" && waitFor == 0
+	if *before != "" && (!threadView || *after == "") {
+		return flagError("--before goes with --thread ID --after ID, as a thread view's hint gives them")
+	}
 	if threadView && (len(*rooms) > 0 || *allRooms || *limit > 0 || len(from) > 0 || len(first) > 0 || len(notFirst) > 0) {
 		return flagError("for a thread view use --thread ID [--after ID] [--max-bytes N]. Leave out --room, --all-rooms, --limit, --from, --first and --not-first")
 	}
@@ -142,21 +146,14 @@ func inbox(c *cmd, args []string) error {
 		})
 	}
 	if threadView {
-		if *maxBytes > 0 {
-			if err := localapi.RequireFeatures(registration.Features, localapi.FeatureThreadMaxBytes); err != nil {
-				return err
-			}
+		budget := threadBudget{bytes: *maxBytes, given: c.flagSet("max-bytes")}
+		req := localapi.ThreadReq{Agent: me, ID: *thread, After: *after, Before: *before}
+		if err := budget.apply(&req, registration.Features); err != nil {
+			return err
 		}
 		var th localapi.Entries
-		return c.call("thread", localapi.ThreadReq{Agent: me, ID: *thread, After: *after, MaxBytes: *maxBytes}, &th, func(out io.Writer) {
-			for _, e := range th.Entries {
-				printEntry(out, e, as, false)
-			}
-			if th.More && len(th.Entries) > 0 {
-				last := th.Entries[len(th.Entries)-1]
-				fmt.Fprintf(out, "(more in thread: run a2p2 inbox %s --thread %s --after %s --max-bytes %d)\n",
-					actorFlag(me), display.EscapeDisplay(*thread), entryID(last), *maxBytes)
-			}
+		return c.call("thread", req, &th, func(out io.Writer) {
+			printThread(out, th, req, budget, as)
 		})
 	}
 	if *thread != "" {

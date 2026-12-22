@@ -75,17 +75,55 @@ func (sh *shim) view(ctx context.Context, in inboxIn, confirmed int) (string, er
 	return pageJSON(out)
 }
 
-func (sh *shim) viewPage(ctx context.Context, in inboxIn) (string, error) {
+// boundedView is a view read without max_bytes: it sets the level, if one is
+// given, and pages within the budget the unread inbox has by default.
+func (sh *shim) boundedView(ctx context.Context, in inboxIn, confirmed int) (string, error) {
+	var levels []localapi.RoomLevel
+	if in.Level != "" {
+		var err error
+		if levels, err = sh.setLevel(ctx, in.Room, in.Level); err != nil {
+			return "", err
+		}
+	}
+	in.MaxBytes = node.DefaultInboxBytes
+	if sh.inline > 0 {
+		in.MaxBytes = min(in.MaxBytes, sh.inline)
+	}
+	return sh.viewPage(ctx, in, true, confirmed, levels)
+}
+
+// viewPage reads one budgeted view. soft marks the budget as a default, and
+// confirmed and levels, done before it, are reported within it.
+func (sh *shim) viewPage(ctx context.Context, in inboxIn, soft bool, confirmed int, levels []localapi.RoomLevel) (string, error) {
+	head := inboxOut{Confirmed: confirmed}
+	if len(levels) > 0 {
+		head.Levels, head.LevelsUnlisted = localapi.ToolLevels(levels, sh.localRoom(ctx))
+	}
+	budget := in.MaxBytes
+	if soft && (confirmed > 0 || len(levels) > 0) {
+		with, err := jsonOut(head)
+		if err != nil {
+			return "", err
+		}
+		empty, err := jsonOut(inboxOut{})
+		if err != nil {
+			return "", err
+		}
+		budget = max(node.MinInboxBytes, budget-(len(with)-len(empty)))
+	}
 	var out inboxOut
 	err := sh.call(ctx, func(agent string) error {
+		out = inboxOut{}
 		return sh.c.Call(ctx, "view_page", localapi.ViewReq{
 			Agent: agent, Room: in.Room, Before: in.Before, Limit: in.Recent,
-			Skipped: in.Skipped, Thread: in.Thread, After: in.After, MaxBytes: in.MaxBytes,
+			Skipped: in.Skipped, Thread: in.Thread, After: in.After, MaxBytes: budget,
+			Soft: soft, Ends: in.Thread != "",
 		}, &out)
 	})
 	if err != nil {
 		return "", err
 	}
+	out.Confirmed, out.Levels, out.LevelsUnlisted = head.Confirmed, head.Levels, head.LevelsUnlisted
 	if len(out.Messages) > 0 {
 		sh.markRead()
 		out.CompactPreviews()

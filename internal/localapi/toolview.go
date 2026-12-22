@@ -24,6 +24,9 @@ const FeatureDefaultLevel = "default_level"
 
 const FeatureThreadMaxBytes = "thread_max_bytes"
 
+// FeatureThreadEnds: thread takes before, soft and ends, and answers gap.
+const FeatureThreadEnds = "thread_ends"
+
 const FeatureInboxSnapshot = "inbox_snapshot"
 
 const FeatureWaitMark = "wait_mark"
@@ -207,7 +210,7 @@ func ToolCut(id string, leftOut int) string {
 	if leftOut <= 0 {
 		return ""
 	}
-	return fmt.Sprintf("cut to fit max_bytes: text is only the start, %d bytes as written here were left out. No result of this tool within max_bytes holds the rest (thread returns it whole, unbounded); a person can read it with: a2p2 inbox --thread %s", leftOut, display.EscapeDisplay(id))
+	return fmt.Sprintf("cut to fit max_bytes: text is only the start, %d bytes as written here were left out. No result of this tool within max_bytes holds the rest (thread of its id without max_bytes returns it whole); a person can read it with: a2p2 inbox --thread %s", leftOut, display.EscapeDisplay(id))
 }
 
 func ToolLevels(ls []RoomLevel, local string) ([]ToolLevel, int) {

@@ -348,8 +348,9 @@ inbox skips the new-label history hint. If a message is too large even
 at the ceiling, the worker's `text_cut` keeps the omitted byte count and
 suggests asking the lead via `send`. This fits within the space the daemon
 reserved for the regular thread instructions. The full MCP server gives a
-runnable `inbox {"thread":"ID"}` request and the CLI equivalent. It warns
-that the thread is uncapped. Opening it without `seen` leaves the cut
+runnable `inbox {"thread":"ID"}` request and the CLI equivalent. The
+message named comes first in that view and is given whole, however large
+(D186). Opening it without `seen` leaves the cut
 page unread. Both hints fit the space older daemons reserve. The daemon
 keeps the same allowance so older MCP servers can still render their
 longer hint within budget.

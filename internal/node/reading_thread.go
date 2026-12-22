@@ -97,6 +97,18 @@ func (m *Machine) readThread(ctx context.Context, room, root string, scope threa
 			}
 			start = store.Place{Created: a.f.Created, Author: a.author, Seq: a.f.Seq, ID: a.id}
 		}
+		var end *entryPosition
+		if opts.Before != "" {
+			b, err := v.get(opts.Before)
+			if err != nil {
+				return err
+			}
+			if b == nil || b.f.Kind != core.KindMessage || (!branch && !inThread(b, root)) {
+				return threadAnchorError(opts.Before)
+			}
+			p := b.position()
+			end = &p
+		}
 		window := opts.window()
 		visit := func(id string) (bool, error) {
 			h, err := v.get(id)
@@ -105,6 +117,9 @@ func (m *Machine) readThread(ctx context.Context, room, root string, scope threa
 			}
 			if h == nil || (!branch && !inThread(h, root)) {
 				return true, nil
+			}
+			if end != nil && !h.position().before(*end) {
+				return false, nil
 			}
 			entry, err := v.threadEntry(h)
 			if err != nil || entry == nil {

@@ -41,9 +41,11 @@ type page struct {
 		Text    string `json:"text"`
 		TextCut string `json:"text_cut"`
 	} `json:"messages"`
-	More   int `json:"more"`
-	Rooms  []localapi.ToolRoom
-	Levels []localapi.ToolLevel `json:"levels"`
+	More      int `json:"more"`
+	Rooms     []localapi.ToolRoom
+	Levels    []localapi.ToolLevel `json:"levels"`
+	Note      string               `json:"note"`
+	Confirmed int                  `json:"confirmed"`
 }
 
 func readPage(t *testing.T, cs *mcp.ClientSession, args map[string]any) (page, string) {

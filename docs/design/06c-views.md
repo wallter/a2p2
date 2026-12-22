@@ -6,15 +6,22 @@ in one room and changing the subscription in another. The daemon also
 checks bounded views for older clients. A CLI thread wait can still
 scope the independent unread check to a room.
 
-**Optional view budgets (D119).** For a bounded history, skipped or
-thread read, the daemon resolves labels and short ids before measuring
+**View budgets (D119, D186).** An agent's history, skipped and thread
+reads have a budget by default, the one an unread page has: a long thread
+read whole filled an agent's context, and read forward in pages gave it
+only the oldest part. For a bounded read, the daemon resolves labels and short ids before measuring
 the compact MCP response. Like unread mail, it measures one message
 and its room, then adds only new array elements. The first page includes
 a continuation hint when more messages are available. A complete page
 drops that hint. For sizing, one copy of a repeated parent preview costs
 the same whichever sibling holds it. Rendering always puts the preview
 on the first matching reply in reading order.
-History and skipped take the newest suffix, threads the earliest prefix.
+History and skipped take the newest suffix. A thread takes its first
+message, which says what it is about, and the newest replies, which say
+where it stands, and names the call that reads the messages between
+(`after` and `before`), page by page, so that each comes once and in
+order. Paging with `after` alone goes forward as before. A default budget
+never refuses: a message too large for it comes whole.
 Each response stays in reading order. A bounded recent history read
 still checks all candidate senders and recipients for ambiguous IDs.
 Once a lower bound on the encoded size exceeds the budget, older
@@ -88,8 +95,11 @@ account for every unread sender and recipient. The final byte budget
 adds any further omissions to `More`. Thread watches, notification marks
 and the person’s questions still use the full listing.
 
-**Reading a thread or branch.** The CLI uses the same continuation as
-MCP for an immediate `inbox --thread ID --after ID [--max-bytes N]` read (D174;
+**Reading a thread or branch.** The daemon makes the view, so the CLI and
+MCP agree: an agent's `inbox --thread ID` shows the same first and newest
+messages and prints the command for the rest (D186). The CLI uses the same
+continuation as MCP for an immediate `inbox --thread ID --after ID
+[--max-bytes N]` read (D174;
 with `--max-bytes`, the CLI requires `thread_max_bytes` and prints a resume
 command carrying `--as`/`--person` when more entries remain). The message
 selects the room. With a positive wait, `--after` instead sets the

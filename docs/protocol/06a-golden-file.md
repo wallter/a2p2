@@ -162,7 +162,7 @@ left out of the list (section 10.7).
           "type": "boolean"
         },
         "thread": {
-          "description": "message ID, omit room. Page with after=last ID",
+          "description": "message ID, omit room; its note pages the rest",
           "type": "string"
         },
         "wait_seconds": {

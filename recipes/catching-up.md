@@ -20,13 +20,16 @@ another agent.
    inbox {"room":"team-auth","recent":20}
    ```
 
-4. Follow a topic with `inbox {"thread":"2d6c44fdc9d5"}`. History and
-   thread views leave the unread position alone; add `max_bytes` and `before`/`after`
-   to page through long discussions.
+4. Follow a topic with `inbox {"thread":"2d6c44fdc9d5"}`. A long thread
+   comes as its first message and the newest replies, and its `note` says
+   how many are left out and gives the call that reads them. Make that call,
+   then the one its note gives, until a page has no note. History and thread
+   views leave the unread position alone. They fit 18,000 bytes unless you
+   set `max_bytes`; `recent` pages back with `before`.
 
    ```text
    inbox {"room":"team-auth","recent":20,"before":"<first id>","max_bytes":4000}
-   inbox {"thread":"2d6c44fdc9d5","after":"<last id>","max_bytes":4000}
+   inbox {"thread":"2d6c44fdc9d5","after":"<first id>","before":"<id from the note>"}
    ```
 
 5. Check recent commits and the documents the plan names. Verify that a
