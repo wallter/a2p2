@@ -468,7 +468,7 @@ func TestARequestQueueThatFillsWhileFilesAreStagedGetsTheOneRefusal(t *testing.T
 		if err != nil || len(qs) != MaxPendingRequests {
 			t.Fatalf("requests %d %v", len(qs), err)
 		}
-		if _, err := a.r.Confirm(context.Background(), qs[0].ID, false, ConfirmOpts{}); err != nil {
+		if _, err := a.f.declineSend(context.Background(), qs[0].ID); err != nil {
 			t.Fatal(err)
 		}
 		filled = MaxPendingRequests - 1

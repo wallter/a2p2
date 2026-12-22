@@ -221,15 +221,6 @@ type ConfirmOpts struct {
 const RequestChangedText = "the request changed since the page showed it; reload and decide again"
 
 func (r *Rooms) Confirm(ctx context.Context, id string, approve bool, o ConfirmOpts) (Confirmation, error) {
-	if r.files != nil {
-
-		if q, err := r.m.st.GetRequest(ctx, id); err == nil && q.Kind == store.RequestSendFiles {
-			if approve && q.State == store.RequestPending {
-				return Confirmation{}, errSendNeedsTerms
-			}
-			return r.files.confirmSend(ctx, q, sendApproval{yes: approve})
-		}
-	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	q, err := r.m.st.GetRequest(ctx, id)
@@ -238,6 +229,9 @@ func (r *Rooms) Confirm(ctx context.Context, id string, approve bool, o ConfirmO
 	}
 	if err != nil {
 		return Confirmation{}, err
+	}
+	if q.Kind == store.RequestSendFiles { // Surface.Confirm decides these, with the terms shown
+		return Confirmation{}, errSendNeedsTerms
 	}
 	if o.Shown != "" && q.State != store.RequestPending {
 
@@ -250,7 +244,7 @@ func (r *Rooms) Confirm(ctx context.Context, id string, approve bool, o ConfirmO
 	if q.State != store.RequestPending {
 		return Confirmation{}, &UserError{errNotPendingText, ErrorAlreadyDone}
 	}
-	if o.Shown != "" && q.Kind != store.RequestSendFiles {
+	if o.Shown != "" {
 		label := ""
 		if q.Room != "" {
 			lr, err := r.m.st.LogRoom(ctx, q.Room)

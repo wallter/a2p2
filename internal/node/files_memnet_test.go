@@ -197,3 +197,24 @@ func (n *fnode) askFirst(room string, ask bool) {
 		n.t.Fatal(err)
 	}
 }
+
+// ApproveSend approves by the terms alone; a person approves through
+// Surface.Confirm, which also compares the text shown.
+func (f *Files) ApproveSend(ctx context.Context, id, terms string) (Confirmation, error) {
+	q, err := f.m.st.GetRequest(ctx, id)
+	if err != nil {
+		return Confirmation{}, err
+	}
+	if q.Kind != store.RequestSendFiles {
+		return Confirmation{}, &UserError{Code: ErrorTermsChanged, Msg: "not a send with files"}
+	}
+	return f.approveSend(ctx, q, terms, nil)
+}
+
+func (f *Files) declineSend(ctx context.Context, id string) (Confirmation, error) {
+	q, err := f.m.st.GetRequest(ctx, id)
+	if err != nil {
+		return Confirmation{}, err
+	}
+	return f.confirmSend(ctx, q, sendApproval{})
+}

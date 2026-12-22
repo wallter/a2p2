@@ -139,7 +139,12 @@ func TestADeclinedSendWritesNothingAndRemovesItsStaging(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c, err := a.r.Confirm(context.Background(), res.Request, false, ConfirmOpts{}); err != nil || c.State != store.RequestDeclined {
+	for _, approve := range []bool{true, false} {
+		if _, err := a.r.Confirm(context.Background(), res.Request, approve, ConfirmOpts{}); !errors.Is(err, errSendNeedsTerms) {
+			t.Fatalf("Rooms.Confirm approve=%v decided a send with files: %v", approve, err)
+		}
+	}
+	if c, err := a.f.declineSend(context.Background(), res.Request); err != nil || c.State != store.RequestDeclined {
 		t.Fatalf("%+v %v", c, err)
 	}
 	if len(a.records(room)) != 0 {

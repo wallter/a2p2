@@ -480,17 +480,6 @@ func SendTerms(room string, d store.SendDraft) string {
 
 var errSendNeedsTerms = &UserError{Code: ErrorTermsChanged, Msg: "the terms shown are not the request's; show it again"}
 
-func (f *Files) ApproveSend(ctx context.Context, id, terms string) (Confirmation, error) {
-	q, err := f.m.st.GetRequest(ctx, id)
-	if err != nil {
-		return Confirmation{}, err
-	}
-	if q.Kind != store.RequestSendFiles {
-		return Confirmation{}, &UserError{Code: ErrorTermsChanged, Msg: "not a send with files"}
-	}
-	return f.approveSend(ctx, q, terms, nil)
-}
-
 func (f *Files) approveSend(ctx context.Context, q store.Request, terms string, shown func() error) (Confirmation, error) {
 	if q.State == store.RequestPending && (terms == "" || terms != q.Terms) {
 		return Confirmation{}, errSendNeedsTerms
