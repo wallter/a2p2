@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
 )
 
@@ -77,4 +78,29 @@ func TestAWithdrawalWhileAMessageIsBeingListedIsToldAtTheNextRead(t *testing.T) 
 	}
 	wantKinds(t, e.look(bob, InboxOpts{}).Entries, "message:gone")
 	wantKinds(t, e.look(bob, InboxOpts{}).Entries, "withdrawn:")
+}
+
+func TestAnEditOfAShownPostBehindTheCursorIsToldAlsoAfterTheClockIsSetBack(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	put := r.remote("writer")
+	post := put(core.RecordFields{Text: "v0"})
+	put(core.RecordFields{Text: "never shown to carol", To: r.to("bob")})
+	page := r.inbox("bob")
+	r.seen("bob", page[1:])
+	r.now = r.now.Add(RoomWideFor)
+	put(core.RecordFields{Text: "brief", To: r.to("bob", "carol")})
+	wantKinds(t, r.read("bob"), "message:brief")
+	wantKinds(t, r.read("carol"), "message:brief")
+	r.now = r.now.Add(-time.Hour)
+	put(core.RecordFields{Kind: core.KindReplace, Ref: post, Version: 1, Text: "v1"})
+	put(core.RecordFields{Text: "after", To: r.to("bob")})
+	es := r.inbox("bob")
+	wantKinds(t, es, "replaced:v1", "message:after")
+	r.seen("bob", es[1:])
+	wantKinds(t, r.read("bob"), "replaced:v1")
+	r.seen("bob", page[:1])
+	r.restart()
+	wantKinds(t, r.read("bob"))
+	wantKinds(t, r.read("carol"))
 }

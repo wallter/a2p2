@@ -62,7 +62,8 @@ func (v *roomView) decide(g *agentState, agent string, h *rec) (inboxItem, *rec,
 		if err != nil || t == nil || t.reason == store.ReasonWithdrawn {
 			return inboxItem{}, nil, err
 		}
-		if !saw && v.lapsed(agent, t) { // else the inbox still has the message, as edited
+		behind := t.f.Seq <= g.cursor[t.stream()]   // if the clock was set back since it lapsed
+		if !saw && (behind || v.lapsed(agent, t)) { // else the inbox still has the message, as edited
 			shown, err := v.shownVersion(g, t.id)
 			if err != nil {
 				return inboxItem{}, nil, err

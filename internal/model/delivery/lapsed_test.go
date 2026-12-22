@@ -97,3 +97,25 @@ func TestAMessageTheCursorPassedWhileItWasListedIsNotRecordedAsShown(t *testing.
 	}
 	wantTexts(t, readAs(t, w, "A", "a"), "")
 }
+
+func TestAnEditOfAShownPostTheCursorPassedIsToldThoughTheClockWasSetBack(t *testing.T) {
+	t.Parallel()
+	w := levelRoom()
+	id := post(w, Msg{Body: "v0"})
+	pull(t, w, "A", "B")
+	if _, err := w.List("A", "a"); err != nil {
+		t.Fatal(err)
+	}
+	w.Advance(RoomWideFor)
+	post(w, Msg{Body: "brief", To: []Addr{{"A", "a"}}})
+	pull(t, w, "A", "B")
+	wantTexts(t, readAs(t, w, "A", "a"), "shown:brief")
+	w.SetSkew("A", -2*Hour)
+	w.SetSkew("B", -2*Hour)
+	if _, err := w.Replace("B", "b", id, "v1"); err != nil {
+		t.Fatal(err)
+	}
+	pull(t, w, "A", "B")
+	wantTexts(t, readAs(t, w, "A", "a"), "replaced:v1")
+	wantTexts(t, readAs(t, w, "A", "a"), "")
+}

@@ -69,6 +69,8 @@
    (D9). Found by chaos-hub. The notice of the withdrawal, or of an edit if
    the message lapsed, needs only that the message was shown: when it needed
    the confirmation, a later message confirmed first took the cursor past it.
+   An edit also counts as told by notice if the cursor passed the message:
+   after a clock set back it is not lapsed, yet no longer listed.
 
 ## Reading levels (added 2026-11-24, D-levels; revised by D-reading)
 

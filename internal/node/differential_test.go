@@ -1291,7 +1291,8 @@ func (h *harness) inboxFromStart(s *sim, agent string) []string {
 		if err != nil {
 			return err
 		}
-		// A post that lapsed and was passed stays gone if the clock is set back.
+		// A post that lapsed and was passed stays gone if the clock is set back,
+		// and an edit of it is told if it was shown.
 		for k, pos := range g.cursor {
 			for n := g.early[k] + 1; n <= pos; n++ {
 				r, err := rv.readAt(k, n)
@@ -1304,6 +1305,13 @@ func (h *harness) inboxFromStart(s *sim, agent string) []string {
 				then := roomView{now: s.latest}
 				if then.lapsed(agent, r) {
 					g.keys[r.id] = true
+					reads, err := g.readsOf(r.id)
+					if err != nil {
+						return err
+					}
+					if shown := g.receipts[r.id]; shown != "" {
+						g.byMsg[r.id] = append(reads, store.Read{Key: r.id, Version: shown, Msg: r.id})
+					}
 				}
 			}
 		}
@@ -1601,7 +1609,7 @@ func TestImplementationAgreesWithTheDeliveryModelOnRandomSchedules(t *testing.T)
 		c.retries, c.stopped, c.injected, c.missing, c.repaired, c.lateRegs, c.remoteBriefs)
 }
 
-func TestImplementationAgreesWithTheDeliveryModelWhenTheClockIsSetBackPastAPostsExpiry(t *testing.T) {
+func TestImplementationAgreesWithTheDeliveryModelOnFixedSchedules(t *testing.T) {
 	t.Parallel()
 	const m = "M"
 	seen := func(agent string) op { return op{kind: opSeenAll, machine: m, agent: agent} }
@@ -1627,6 +1635,14 @@ func TestImplementationAgreesWithTheDeliveryModelWhenTheClockIsSetBackPastAPosts
 			{kind: opSend, machine: m, agent: "alice", to: "bob"},
 			{kind: opAdvance, n: 4 * 24}, seen("bob"),
 			{kind: opSkew, machine: m, n: -2 * 24}, seen("bob"), seen("bob"),
+		},
+		"four days, shown, then edited": {
+			{kind: opSend, machine: m, agent: "alice"},
+			{kind: opShow, machine: m, agent: "bob"},
+			{kind: opSend, machine: m, agent: "alice", to: "bob"},
+			{kind: opAdvance, n: 4 * 24}, seen("bob"),
+			{kind: opSkew, machine: m, n: -2 * 24},
+			{kind: opReplace, machine: m, agent: "alice", target: 0}, seen("bob"), seen("bob"), seen("carol"),
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

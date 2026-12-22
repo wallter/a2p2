@@ -215,7 +215,7 @@ func (m *Machine) decide(g *agentState, agent string, h *held, heads map[Machine
 	case Replace:
 		v, saw := g.seenMsg[r.Ref]
 		t := m.get(r.Ref)
-		if !saw && t != nil && m.lapsed(t, now) {
+		if !saw && t != nil && (t.rec.Seq <= g.cursor[t.rec.Stream()] || m.lapsed(t, now)) {
 			v, saw = g.shownVersion(r.Ref)
 		}
 		if !saw || t == nil || t.rec.Author != r.Author || t.dropped == Withdrawn {

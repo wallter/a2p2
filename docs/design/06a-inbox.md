@@ -159,9 +159,9 @@ nothing. An expiry is no event: it wakes nothing, and an open wait goes on.
 since and wherever the cursor is (`shownMessages`). The notice of a withdrawal
 goes to whom an inbox read showed the message, confirmed or not, so the order of
 confirmations does not matter. So does the notice of an edit if the message
-lapsed; before that the inbox shows it as edited. A lapsed post the agent was
+lapsed or the cursor passed it; before that the inbox shows it as edited. A lapsed post the agent was
 never shown brings neither. If the clock is set back, an expired text stays expired
-and a post the cursor passed stays gone. Levels and
+and a post the cursor passed stays gone; an edit of it is still told. Levels and
 `history --skipped` don't look at the age.
 
 An inbox read leaves out a listed message that the cursor passed before its receipt,
