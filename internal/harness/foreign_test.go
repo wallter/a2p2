@@ -45,6 +45,33 @@ func readString(t *testing.T, p string) string {
 	return string(b)
 }
 
+func TestInstallRemovesTheOldStopHookAndKeepsForeignBytes(t *testing.T) {
+	t.Parallel()
+	o, _ := setup(t)
+	p := hookPath("claude", o)
+	writeHooks(t, p, oddHooks)
+	rep, err := Install("claude", o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := readString(t, p)
+	if strings.Contains(got, "/old/a2p2") || !strings.Contains(rep, "Stop") {
+		t.Fatalf("old Stop hooks stayed: %s\n%s", rep, got)
+	}
+	for _, keep := range []string{
+		"{\n\t\"zeta\": 9007199254740993,\n  \"model\":\"x\\u005f<&>\",\n  \"hooks\" :  {\n",
+		`"PreToolUse": [ {"matcher":"Bash","hooks":[{"command":"guard \u0041","type":"command"}]} ],`,
+		`{"hooks": [ { "type" : "command" , "command" : "my-wrapper hook --harness claude --event Stop" }`,
+		`{ "hooks":[{"type":"command","command":"notify-send done"}] }`,
+		`{"hooks":[{"type":"command","command":"echo a2p2 hook"}]}`,
+		"  },\n  \"empty\": {  }\n}\n",
+	} {
+		if !strings.Contains(got, keep) {
+			t.Errorf("foreign bytes changed, want %q in:\n%s", keep, got)
+		}
+	}
+}
+
 func TestInstallThenUninstallChangesNoForeignByte(t *testing.T) {
 	t.Parallel()
 	const agy = "{\r\n\t\"other\" : {\"a\":[1,2.50]},\r\n\t\"PreInvocation\": [\r\n\t\t{\"type\":\"command\",\"command\":\"mine\"}\r\n\t]\r\n}"
@@ -119,5 +146,19 @@ func TestHermesEditsKeepCommentsAndForeignBytes(t *testing.T) {
 				t.Fatalf("got:\n%q\nwant:\n%q", got, want)
 			}
 		})
+	}
+}
+
+func TestInstallRemovesAntigravitysOldStopHook(t *testing.T) {
+	t.Parallel()
+	o, _ := setup(t)
+	p := hookPath("agy", o)
+	const mine = `{"type":"command","command":"mine"}`
+	writeHooks(t, p, `{"Stop":[{"type":"command","command":"/old/a2p2 hook --harness agy --event Stop","timeout":5},`+mine+`],"other":"Stop"}`)
+	if _, err := Install("agy", o); err != nil {
+		t.Fatal(err)
+	}
+	if got := readString(t, p); strings.Contains(got, "/old/a2p2") || !strings.HasPrefix(got, `{"Stop":[`+mine+`],"other":"Stop",`) {
+		t.Fatal(got)
 	}
 }

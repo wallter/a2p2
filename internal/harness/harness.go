@@ -420,8 +420,12 @@ func installHooked(name string, o Options) (string, error) {
 	if c {
 		changed = append(changed, h.spec.first)
 	}
+	// Earlier versions could add an end-of-turn hook too (D112). A Stop
+	// value that is not an array is not one of those, and is left alone.
+	old, err := h.set(name, "Stop", false, o)
+	old = old && err == nil
 	existed := h.existed
-	if len(changed) == 0 {
+	if !c && !old {
 		rep = append(rep, fmt.Sprintf("hooks already up to date in %s", h.path))
 	} else {
 		if !o.DryRun {
@@ -429,7 +433,12 @@ func installHooked(name string, o Options) (string, error) {
 				return strings.Join(rep, "\n"), err
 			}
 		}
-		rep = append(rep, fmt.Sprintf("%supdate hook(s) %s in %s", p, strings.Join(changed, ", "), h.path))
+		if len(changed) > 0 {
+			rep = append(rep, fmt.Sprintf("%supdate hook(s) %s in %s", p, strings.Join(changed, ", "), h.path))
+		}
+		if old {
+			rep = append(rep, fmt.Sprintf("%sremove the Stop hook an earlier a2p2 added to %s", p, h.path))
+		}
 		if existed {
 			rep = append(rep, "the file as it was before a2p2 first changed it is kept at "+h.path+bakSuffix+
 				" until uninstall restores it")

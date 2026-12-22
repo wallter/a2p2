@@ -331,7 +331,10 @@ identifies local senders by machine key. When all senders are local
 agents, the notice states their origin once. A sender name alone does not
 give a message authority.
 
-`a2p2 install` configures only the turn-start hook (`UserPromptSubmit` or `PreInvocation`). The `Stop` rows below remain solely for backward compatibility with pre-v0.8.0 configurations (`a2p2 uninstall` still removes legacy `Stop` entries per D112).
+`a2p2 install` configures only the turn-start hook (`UserPromptSubmit` or
+`PreInvocation`) and removes a `Stop` hook an earlier version added, as
+`a2p2 uninstall` does. The `Stop` rows below are for configurations that
+still have one.
 
 An edit of a JSON
 settings file (the hook files, `opencode.json`, and the entry uninstall
