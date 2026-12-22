@@ -57,16 +57,18 @@
    should read.
 8b. A room-wide post, no reply, is no mail for an agent once its `created` is
    `RoomWideFor` (3 days) or more behind the machine's clock, or its text
-   expired (`lapsed`, D201). No cursor passes one that was never shown until
-   the agent was told of it (`Told`). So a clock set back brings back a post
-   that is then younger than 3 days and not yet told of, and none whose text
-   expired: schedules `single_57` and `single_27` found the two sides
-   apart there. The harness compares skewed clocks, not `Told`. The model
-   has only agents, not the person, whose mail never lapses.
+   expired (`lapsed`, D201). The cursor passes it like mail for others: one
+   that waited there grew with every post for a reader that confirms only its
+   own mail. If the clock is set back, a passed one stays gone, and so does
+   one whose text expired; another is mail again (schedules `single_57` and
+   `single_27`). The model has only agents, not the person, whose mail never
+   lapses, and does not count what lapsed.
 8c. `Confirm` takes a message at the version it was last shown at, also
-   when it lapsed, was edited or was withdrawn since; the notice follows. It
-   used to refuse, so the message came a second time, or, withdrawn, never
-   again without a word (D9). Found by chaos-hub.
+   when it lapsed, was edited or was withdrawn since. It used to refuse, so
+   the message came a second time, or, withdrawn, never again without a word
+   (D9). Found by chaos-hub. The notice of the withdrawal, or of an edit if
+   the message lapsed, needs only that the message was shown: when it needed
+   the confirmation, a later message confirmed first took the cursor past it.
 
 ## Reading levels (added 2026-11-24, D-levels; revised by D-reading)
 

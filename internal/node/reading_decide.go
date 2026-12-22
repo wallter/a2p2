@@ -32,7 +32,8 @@ func (v *roomView) decide(g *agentState, agent string, h *rec) (inboxItem, *rec,
 			return inboxItem{}, nil, err
 		}
 		if v.lapsed(agent, h) {
-			return g.lapsedItem(h), nil, nil
+			g.noteLapsed(h)
+			return inboxItem{}, nil, nil
 		}
 		return v.messageItem(h)
 	case core.KindWithdraw:
@@ -40,6 +41,11 @@ func (v *roomView) decide(g *agentState, agent string, h *rec) (inboxItem, *rec,
 			return inboxItem{}, nil, nil
 		}
 		saw, _, err := v.seenVersion(g, h.f.Ref)
+		if err == nil && !saw {
+			var shown string
+			shown, err = v.shownVersion(g, h.f.Ref)
+			saw = shown != ""
+		}
 		if err != nil || !saw {
 			return inboxItem{}, nil, err
 		}
@@ -53,8 +59,21 @@ func (v *roomView) decide(g *agentState, agent string, h *rec) (inboxItem, *rec,
 			return inboxItem{}, nil, err
 		}
 		t, err := v.get(h.f.Ref)
-		if err != nil || !saw || t == nil || t.reason == store.ReasonWithdrawn {
+		if err != nil || t == nil || t.reason == store.ReasonWithdrawn {
 			return inboxItem{}, nil, err
+		}
+		if !saw && v.lapsed(agent, t) { // else the inbox still has the message, as edited
+			shown, err := v.shownVersion(g, t.id)
+			if err != nil {
+				return inboxItem{}, nil, err
+			}
+			if vr, err = v.get(shown); err != nil {
+				return inboxItem{}, nil, err
+			}
+			saw = shown != ""
+		}
+		if !saw {
+			return inboxItem{}, nil, nil
 		}
 		if vr != nil && !newer(h, vr) {
 			return inboxItem{}, nil, nil
@@ -150,15 +169,6 @@ func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry
 		return nil, ws, err
 	}
 
-	if w != nil && w.lapsed != nil && g.cursor != nil {
-		g.lapsed = []string{}
-		if g.receipts == nil {
-			var err error
-			if g.receipts, err = v.rd.Receipts(agent, v.room); err != nil {
-				return nil, nil, err
-			}
-		}
-	}
 	var heads map[string][]string
 	firstQuestion := len(w.questions())
 	var entries []Entry
@@ -195,7 +205,9 @@ func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry
 	if err != nil {
 		return nil, nil, err
 	}
-	w.noteLapsed(v.room, g)
+	if w != nil && g.lapsed > 0 {
+		w.lapsed = append(w.lapsed, v.room)
+	}
 	entries = w.trim(entries)
 
 	for _, batch := range [][]Entry{entries, w.questions()[firstQuestion:]} {
@@ -263,13 +275,8 @@ func (v *roomView) walk(g *agentState, agent string, visit func(inboxItem) error
 					if visit == nil {
 						break
 					}
-					switch {
-					case item.kind != entryLapsed:
-						if err := visit(item); err != nil {
-							return nil, nil, err
-						}
-					case g.lapsed != nil:
-						g.lapsed = append(g.lapsed, h.id)
+					if err := visit(item); err != nil {
+						return nil, nil, err
 					}
 				}
 				pos[k] = n

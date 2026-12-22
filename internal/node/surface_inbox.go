@@ -298,9 +298,6 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		var w *inboxWindow
 		if watch == nil {
 			w = newInboxWindow(f, limit)
-			if tell {
-				w.lapsed = map[string][]string{}
-			}
 			if mk != "" {
 				w.prior = s.reported.current(mk)
 			}
@@ -377,7 +374,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 				err = s.showed(ctx, label, withoutRequests(v.Entries), true)
 			}
 			if err == nil && tell {
-				err = s.m.toldLapsed(ctx, label, w.lapsed)
+				v.Older = o.passed + s.m.passLapsed(ctx, label, w.lapsed)
 			}
 			if err == nil && watch != nil {
 				err = s.threadView(ctx, agent, label, watch, &v, preloaded)
@@ -462,7 +459,7 @@ func (s *Surface) inbox(ctx context.Context, label, room string, w *inboxWindow)
 		return InboxView{}, err
 	}
 	if w != nil {
-		out.More, out.MoreToYou, out.Older = w.more, w.moreToYou, w.lapsedCount()
+		out.More, out.MoreToYou = w.more, w.moreToYou
 	}
 	questions := w.questions()
 	if len(out.Entries) == 0 && len(questions) == 0 {
@@ -555,7 +552,7 @@ func (s *Surface) Seen(ctx context.Context, agent string, reads []store.Read) ([
 	if err != nil {
 		return nil, err
 	}
-	res, err := s.seen(ctx, label, reads)
+	res, _, err := s.seen(ctx, label, reads)
 	if err == nil {
 		s.reported.confirmed(label, res)
 	}
@@ -567,10 +564,11 @@ func (s *Surface) SeenNext(ctx context.Context, agent string, reads []store.Read
 	if err != nil {
 		return nil, InboxView{}, err
 	}
-	res, err := s.seen(ctx, label, reads)
+	res, passed, err := s.seen(ctx, label, reads)
 	if err != nil {
 		return nil, InboxView{}, err
 	}
+	o.passed = passed
 	next, err := s.Inbox(ctx, agent, room, o)
 	if err != nil || len(next.Entries) == 0 {
 		s.reported.confirmed(label, res)
@@ -578,10 +576,10 @@ func (s *Surface) SeenNext(ctx context.Context, agent string, reads []store.Read
 	return res, next, err
 }
 
-func (s *Surface) seen(ctx context.Context, label string, reads []store.Read) ([]SeenResult, error) {
+func (s *Surface) seen(ctx context.Context, label string, reads []store.Read) (out []SeenResult, older int, err error) {
 	reads, shared, err := s.fullKeys(ctx, reads)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	ids := make([]string, 0, len(reads))
 	for _, rd := range reads {
@@ -592,9 +590,9 @@ func (s *Surface) seen(ctx context.Context, label string, reads []store.Read) ([
 	}
 	rooms, err := s.m.st.RecordRooms(ctx, ids)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	out := make([]SeenResult, len(reads))
+	out = make([]SeenResult, len(reads))
 	byRoom := map[string][]int{}
 	var order []string
 	for i, rd := range reads {
@@ -605,7 +603,7 @@ func (s *Surface) seen(ctx context.Context, label string, reads []store.Read) ([
 		}
 		if strings.HasPrefix(rd.Key, "q_") {
 			if out[i], err = s.seenRequest(ctx, label, rd.Key); err != nil {
-				return nil, err
+				return nil, 0, err
 			}
 			continue
 		}
@@ -629,17 +627,18 @@ func (s *Surface) seen(ctx context.Context, label string, reads []store.Read) ([
 		for k, i := range idx {
 			rs[k] = reads[i]
 		}
-		res, err := s.m.Seen(ctx, room, label, rs)
+		res, n, err := s.m.seen(ctx, room, label, rs)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
+		older += n
 		for k, i := range idx {
 			if k < len(res) {
 				out[i] = res[k]
 			}
 		}
 	}
-	return out, nil
+	return out, older, nil
 }
 
 func plainRoomLabel(l string) bool {

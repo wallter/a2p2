@@ -791,9 +791,6 @@ func (h *harness) quiesce() {
 	for _, id := range w.Members() {
 		m := w.Machine(id)
 		for _, a := range m.agents {
-			if _, err := w.Told(id, a); err != nil {
-				h.fail("Q3: %s/%s: %v", id, a, err)
-			}
 			g := m.st.agents[a]
 			for s := range m.st.contig {
 				if g.cursor[s] < m.contigOf(s) {

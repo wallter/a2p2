@@ -4198,9 +4198,11 @@ join, a rejoin or a week offline would bring the whole backlog as unread. An aut
 clock ahead lengthens them, by a day at most, since a record from further ahead is not
 taken; a clock behind shortens them.
 
-Nothing goes silently: the agent's next plain inbox read says once "12 older room
-posts: see history", for those it was never shown. Hooks, waits, `whoami` and previews don't.
-It is recorded as the read notice of an expired text, so there is no new state. A
+The agent's next plain inbox read says once "12 older room posts: see history",
+for those it was never shown, and moves the cursor past them. Hooks, waits, `whoami` and previews
+don't. The line is best effort: if something else moved the cursor first, such as a
+confirmation of other mail, it is missing. Rejected: holding the cursor until it was
+said, as a reader that never asks would walk more posts on every read. A
 post shown in time can still be confirmed later.
 
 Counts say how much is for the agent and how much to the room, and a room at
@@ -4217,7 +4219,7 @@ IDs for each.
 `seen` takes the 12-character ID that every other command takes, and `inbox --peek`
 and `wait --print` print it. An ID alone means the message as first sent, so only an
 edited message needs a version, short too. A message edited or withdrawn after it was
-shown is confirmed as shown, and the change follows as a notice; before, the message
+shown is confirmed as shown, and the change comes as a notice, a withdrawal also unconfirmed; before, the message
 came a second time, or a withdrawal went unsaid (D3, D9). What the reader was not shown is still
 refused, and a short form that fits two records is refused with the full ones.
 

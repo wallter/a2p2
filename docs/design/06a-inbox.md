@@ -156,19 +156,20 @@ walk passes such a post before it looks for the text, so a missing one holds bac
 nothing. An expiry is no event: it wakes nothing, and an open wait goes on.
 
 `Seen` confirms a message at the version last shown, whatever became of it
-since and wherever the cursor is (`shownMessages`): it may have lapsed, or been
-edited or withdrawn, and then its notice follows, as after any read message. An edit or a withdrawal of an unread lapsed post is no
-notice; for a post the agent has read, the notice comes as ever, unless the
-cursor had passed the change before the post was confirmed. An expired text stays
-expired if the clock is set back; a younger post not yet told of is then
-unread again. Levels and
+since and wherever the cursor is (`shownMessages`). The notice of a withdrawal
+goes to whom an inbox read showed the message, confirmed or not, so the order of
+confirmations does not matter. So does the notice of an edit if the message
+lapsed; before that the inbox shows it as edited. A lapsed post the agent was
+never shown brings neither. If the clock is set back, an expired text stays expired
+and a post the cursor passed stays gone. Levels and
 `history --skipped` don't look at the age.
 
+The cursor passes lapsed posts like mail for others, so they pile up for no reader.
 A plain inbox read that asks (`InboxOpts.Older`; no wait, filter or `snapshot`)
-counts what lapsed without being shown (`InboxView.Older`), and records each as a
-confirmed `x:` notice, so it is told once; an answer lost on the way is not repeated,
-and two reads at the same moment may both say it. `inbox --peek`, `wait --print` and a worker's
-tool, which has no history, don't ask. `Seen` moves no cursor past a post not yet told of.
+and meets some moves the cursors past them (`passLapsed`) and says how many never
+shown they passed, with those its own confirmation passed (`InboxView.Older`). It is best
+effort: if something else moved the cursor first, such as a plain `seen`, the line is
+missing. `inbox --peek`, `wait --print` and a worker's tool, which has no history, don't ask.
 
 **Counts say whom the mail is for (D201).** `whoami`, `peek`, the hook's
 notice, the wait's line and `status --agent` count the unread mail that names

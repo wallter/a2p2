@@ -24,9 +24,8 @@ type agentState struct {
 
 	receipts map[string]string
 
-	// lapsed, unless nil: the room-wide posts whose time ended unread that a
-	// walk met.
-	lapsed []string
+	// lapsed is how many posts whose time ended unread the walks passed.
+	lapsed int
 }
 
 func copyCursor(c map[streamKey]int64) map[streamKey]int64 {
@@ -124,6 +123,18 @@ func (g *agentState) readsOf(msg string) ([]store.Read, error) {
 }
 
 func (g *agentState) confirm(r store.Read) { g.pending[r.Key] = r }
+
+// shownVersion is the version of a message that an inbox read last showed the
+// agent and it has not confirmed, or empty.
+func (v *roomView) shownVersion(g *agentState, msg string) (string, error) {
+	if g.receipts == nil {
+		var err error
+		if g.receipts, err = v.rd.Receipts(g.agent, v.room); err != nil {
+			return "", err
+		}
+	}
+	return g.receipts[msg], nil
+}
 
 func (v *roomView) seenVersion(g *agentState, msg string) (bool, *rec, error) {
 	rs, err := g.readsOf(msg)

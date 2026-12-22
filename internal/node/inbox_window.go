@@ -26,8 +26,8 @@ type inboxWindow struct {
 	counted     []waitItem
 	candidates  int
 	oldest      time.Time
-	// lapsed, unless nil: the room-wide posts whose time ended unread, by room.
-	lapsed   map[string][]string
+	// lapsed: the rooms where the look met posts whose time ended unread.
+	lapsed   []string
 	unlisted []string // versions among the candidates whose file list is still to come
 }
 

@@ -63,21 +63,26 @@ func (m *Machine) inboxAt(ctx context.Context, room, agent string, w *inboxWindo
 }
 
 func (m *Machine) Seen(ctx context.Context, room, agent string, reads []store.Read) ([]SeenResult, error) {
+	res, _, err := m.seen(ctx, room, agent, reads)
+	return res, err
+}
+
+// seen also says how many posts whose time ended unread the cursors passed.
+func (m *Machine) seen(ctx context.Context, room, agent string, reads []store.Read) (results []SeenResult, older int, err error) {
 	if err := checkAgent(agent); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if m.setAside != nil {
 		if err := m.setAside(room); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 	}
 	if err := m.pruneIfDue(ctx); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	now := m.now()
-	var results []SeenResult
 	var expiredByClock bool
-	err := m.st.Seen(ctx, agent, room, func(rd *store.Reader) (store.SeenPlan, error) {
+	err = m.st.Seen(ctx, agent, room, func(rd *store.Reader) (store.SeenPlan, error) {
 		v := m.newView(rd, room, now)
 		defer func() { expiredByClock = v.expiry.clockOnly }()
 		if err := v.load(); err != nil {
@@ -139,10 +144,12 @@ func (m *Machine) Seen(ctx context.Context, room, agent string, reads []store.Re
 				touched[h.author] = true
 			}
 		}
+		g.lapsed = 0
 		pos, _, err := v.walk(g, agent, nil)
 		if err != nil {
 			return store.SeenPlan{}, err
 		}
+		older = g.lapsed
 		p.Heads = map[string][]string{}
 		for a := range touched {
 			p.Heads[a] = heads[a]
@@ -157,7 +164,7 @@ func (m *Machine) Seen(ctx context.Context, room, agent string, reads []store.Re
 	if expiredByClock {
 		m.pruneDue.Store(true)
 	}
-	return results, err
+	return results, older, err
 }
 
 func (m *Machine) Showed(ctx context.Context, room, agent string, es []Entry, inbox bool) error {

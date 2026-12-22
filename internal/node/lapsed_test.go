@@ -111,25 +111,22 @@ func TestAPostShownButNotConfirmedBeforeItExpiredCanStillBeConfirmedAndHoldsNoth
 	wantKinds(t, r.read("bob"))
 }
 
-func TestAnEditOrWithdrawalOfAnExpiredPostBringsNothingBack(t *testing.T) {
+func TestAnEditOrWithdrawalOfAnExpiredPostIsToldOnlyToWhomItWasShown(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	put := r.remote("late editor")
 	edited := put(core.RecordFields{Text: "edited later"})
 	gone := put(core.RecordFields{Text: "withdrawn later"})
-	shown := put(core.RecordFields{Text: "shown, not confirmed"})
+	shown := put(core.RecordFields{Text: "confirmed late"})
 	page := r.inbox("bob")
 	r.now = r.now.Add(RoomWideFor)
 	put(core.RecordFields{Kind: core.KindReplace, Ref: edited, Version: 1, Text: "@everyone new text"})
 	put(core.RecordFields{Kind: core.KindWithdraw, Ref: gone})
 	put(core.RecordFields{Kind: core.KindReplace, Ref: shown, Version: 1, Text: "new text"})
-	for _, a := range []string{"bob", "carol"} {
-		wantKinds(t, r.inbox(a))
-	}
-	// Confirmed as read, the reader is told of its edit, as of any other.
-	r.seen("bob", page[2:])
-	wantKinds(t, r.read("bob"), "replaced:new text")
 	wantKinds(t, r.inbox("carol"))
+	r.seen("bob", page[2:])
+	wantKinds(t, r.read("bob"), "replaced:@everyone new text", "withdrawn:", "replaced:new text")
+	wantKinds(t, r.read("bob"))
 }
 
 func TestAnUnreadPostWhoseTextExpiredDoesNotComeBackWhenTheClockIsSetBack(t *testing.T) {

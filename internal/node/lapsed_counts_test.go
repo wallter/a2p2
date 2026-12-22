@@ -110,20 +110,35 @@ func TestAnAgentIsToldOnceHowManyPostsExpiredUnread(t *testing.T) {
 			t.Fatalf("%+v says %d older", o, v.Older)
 		}
 	}
-	// Confirming on the way does not pass over them untold.
+	older(bob, 3)
+	older(bob, 0)
 	res, err := e.s.Seen(ctx, bob, []store.Read{{Key: brief.ID, Version: brief.ID}, {Key: shown.ID, Version: shown.ID}})
 	if err != nil || !res[0].Confirmed || !res[1].Confirmed {
 		t.Fatalf("%+v %v", res, err)
 	}
-	older(bob, 3)
-	older(bob, 0)
 	e.restart()
 	older(bob, 0)
 	older(person, 0)
 
+	// Behind unread mail it is said once that is confirmed, by a call that reads on.
+	brief = e.send(SendInput{Agent: alice, Text: "brief", To: []string{bob}})
 	e.send(SendInput{Agent: alice, Text: "expires too"})
 	pass(RoomWideFor)
-	older(bob, 1)
+	older(bob, 0)
+	confirm := []store.Read{{Key: brief.ID, Version: brief.ID}}
+	if _, next, err := e.s.SeenNext(ctx, bob, confirm, "", InboxOpts{Older: true}); err != nil || next.Older != 1 {
+		t.Fatalf("%+v %v", next, err)
+	}
+	older(bob, 0)
+
+	// Best effort: a plain confirmation that passes them says nothing.
+	e.send(SendInput{Agent: alice, Text: "expires unsaid"})
+	pass(RoomWideFor)
+	brief = e.send(SendInput{Agent: alice, Text: "brief", To: []string{bob}})
+	e.look(bob, InboxOpts{})
+	if _, err := e.s.Seen(ctx, bob, []store.Read{{Key: brief.ID, Version: brief.ID}}); err != nil {
+		t.Fatal(err)
+	}
 	older(bob, 0)
 }
 

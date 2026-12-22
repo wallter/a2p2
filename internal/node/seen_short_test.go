@@ -98,4 +98,15 @@ func TestAShortVersionConfirmsOnlyTheVersionShown(t *testing.T) {
 	if r := seen(strings.ToUpper(ShortID(one.ID))); !r.Confirmed || r.Key != m.ID || r.Version != one.ID {
 		t.Fatalf("the edit shown: %+v", r)
 	}
+
+	// The bare ID confirms the first text also when an edit came meanwhile.
+	m = e.send(SendInput{Agent: alice, Text: "first", To: []string{bob}})
+	e.inbox(bob)
+	one = e.send(SendInput{Agent: alice, Replaces: m.ID, Text: "second"})
+	if r := seen(""); !r.Confirmed || r.Version != m.ID {
+		t.Fatalf("the first text, the last one shown: %+v", r)
+	}
+	if es := e.inbox(bob); len(es) != 1 || es[0].Kind != EntryReplaced || es[0].Version != one.ID {
+		t.Fatalf("%+v, want one notice of the edit", es)
+	}
 }

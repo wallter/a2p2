@@ -13,9 +13,6 @@ import (
 // of a2p2. After that a session under its label is taken for a new one (D201).
 const RoomWideFor = IdleAfter
 
-// entryLapsed is an item no reader gets to see: a post whose time ended unread.
-const entryLapsed = "lapsed"
-
 // lapsed is the one place that decides whether a post's time as unread mail is
 // over: it names nobody, answers nothing and is as old as RoomWideFor, its
 // author's clock against this machine's, or its text expired, which stays so if
@@ -25,27 +22,12 @@ func (v *roomView) lapsed(agent string, r *rec) bool {
 		!IsPerson(agent) && (r.reason == store.ReasonExpired || v.now.Sub(r.f.Created) >= RoomWideFor)
 }
 
-// lapsedItem is empty for a post there is nothing to tell the agent about: it
-// was shown to it, or its text is not for it.
-func (g *agentState) lapsedItem(h *rec) inboxItem {
-	if g.listed(h) || h.reason == store.ReasonWithdrawn || h.reason == store.ReasonNotAdmitted {
-		return inboxItem{}
+// noteLapsed counts a lapsed post that the walk passes, unless the agent was
+// shown it or its text is not for it.
+func (g *agentState) noteLapsed(h *rec) {
+	if !g.listed(h) && h.reason != store.ReasonWithdrawn && h.reason != store.ReasonNotAdmitted {
+		g.lapsed++
 	}
-	return inboxItem{h: h, kind: entryLapsed, key: expiredMark + h.id}
-}
-
-func (w *inboxWindow) noteLapsed(room string, g *agentState) {
-	if w != nil && w.lapsed != nil && len(g.lapsed) > 0 {
-		w.lapsed[room] = g.lapsed
-	}
-}
-
-func (w *inboxWindow) lapsedCount() int {
-	n := 0
-	for _, ids := range w.lapsed {
-		n += len(ids)
-	}
-	return n
 }
 
 // OlderPosts names what lapsed unread, without where to find it.
@@ -56,22 +38,15 @@ func OlderPosts(n int) string {
 	return fmt.Sprintf("%d older room posts", n)
 }
 
-// toldLapsed records that the agent was told of these posts, as a confirmed
-// notice of their end, so that no later read counts them again.
-func (m *Machine) toldLapsed(ctx context.Context, agent string, byRoom map[string][]string) error {
-	for room, ids := range byRoom {
-		err := m.st.Seen(ctx, agent, room, func(rd *store.Reader) (p store.SeenPlan, err error) {
-			if gen, err := rd.RoomGen(room); err != nil || gen == 0 {
-				return p, err // left meanwhile
-			}
-			for _, id := range ids {
-				p.Reads = append(p.Reads, store.Read{Key: expiredMark + id, Msg: id})
-			}
-			return p, nil
-		})
-		if err != nil {
-			return err
+// passLapsed moves the agent's cursors past the lapsed posts that a read met in
+// these rooms and says how many they passed, so none is counted twice. It is
+// best effort: a read does not fail for it.
+func (m *Machine) passLapsed(ctx context.Context, agent string, rooms []string) int {
+	n := 0
+	for _, room := range rooms {
+		if _, older, err := m.seen(ctx, room, agent, nil); err == nil {
+			n += older
 		}
 	}
-	return nil
+	return n
 }

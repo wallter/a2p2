@@ -60,6 +60,8 @@ type InboxOpts struct {
 
 	// Older asks for InboxView.Older, which is then not said again.
 	Older bool
+	// passed is what the confirmation just before this read already counted.
+	passed int
 
 	SignalOnly bool
 

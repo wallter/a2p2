@@ -378,7 +378,8 @@ func TestNoticesGoOnlyToAgentsWhoSawTheOriginal(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantKinds(t, r.inbox("bob"), "withdrawn:")
-	wantKinds(t, r.inbox("carol"))
+	wantKinds(t, r.inbox("carol"), "withdrawn:") // shown it, confirmed or not
+	wantKinds(t, r.inbox("dave"))
 	wantKinds(t, r.inbox("alice"))
 }
 

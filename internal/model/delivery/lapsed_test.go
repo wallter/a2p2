@@ -33,3 +33,36 @@ func TestAPostWrittenThreeDaysAgoIsNoMailWhenItArrivesUnlessItsAuthorsClockIsAhe
 	pull(t, w, "A", "B")
 	wantTexts(t, readAs(t, w, "A", "a"), "shown:old, by a fast clock")
 }
+
+func TestAnAgentIsToldOfTheEndOfAMessageItWasShownWhateverItConfirmsFirst(t *testing.T) {
+	t.Parallel()
+	w := levelRoom()
+	gone := post(w, Msg{Body: "gone", To: []Addr{{"A", "a"}}})
+	edited := post(w, Msg{Body: "v0"})
+	pull(t, w, "A", "B")
+	page, err := w.List("A", "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Advance(RoomWideFor)
+	if _, err := w.Withdraw("B", "b", gone); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Replace("B", "b", edited, "v1"); err != nil {
+		t.Fatal(err)
+	}
+	post(w, Msg{Body: "after"})
+	pull(t, w, "A", "B")
+	v, err := w.List("A", "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantTexts(t, v.Entries, "withdrawn: replaced:v1 shown:after")
+	for _, es := range [][]Entry{v.Entries[2:], page.Entries} {
+		if ok, err := w.Confirm("A", "a", es); err != nil || !ok[0] {
+			t.Fatalf("%v %v", ok, err)
+		}
+	}
+	wantTexts(t, readAs(t, w, "A", "a"), "withdrawn:(late) replaced:v1(late)")
+	wantTexts(t, readAs(t, w, "A", "a"), "")
+}

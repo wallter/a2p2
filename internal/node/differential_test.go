@@ -35,6 +35,7 @@ type sim struct {
 	m      *Machine
 	r      *Rooms
 	x      *Exchange
+	latest time.Time // the latest this machine's clock was, at a comparison
 }
 
 type backup struct {
@@ -216,7 +217,7 @@ func (h *harness) clone() *harness {
 		c.px = h.px.clone()
 	}
 	for n, s := range h.sims {
-		cs := &sim{name: n, agents: slices.Clone(s.agents), key: s.key, path: filepath.Join(h.t.TempDir(), "a2p2.db")}
+		cs := &sim{name: n, agents: slices.Clone(s.agents), key: s.key, latest: s.latest, path: filepath.Join(h.t.TempDir(), "a2p2.db")}
 		copyDB(h.t, s.path, cs.path)
 		st, err := store.OpenTest(cs.path)
 		if err != nil {
@@ -1215,6 +1216,9 @@ func (h *harness) compare() {
 		if h.px != nil && h.px.asleep[n] {
 			continue
 		}
+		if now := s.m.now(); now.After(s.latest) {
+			s.latest = now
+		}
 		for _, a := range s.agents {
 			_, iv := h.inbox(n, a)
 			ms := h.w.Skipped(n, a)
@@ -1286,6 +1290,22 @@ func (h *harness) inboxFromStart(s *sim, agent string) []string {
 		g, err := rv.agent(agent)
 		if err != nil {
 			return err
+		}
+		// A post that lapsed and was passed stays gone if the clock is set back.
+		for k, pos := range g.cursor {
+			for n := g.early[k] + 1; n <= pos; n++ {
+				r, err := rv.readAt(k, n)
+				if err != nil {
+					return err
+				}
+				if r == nil {
+					continue
+				}
+				then := roomView{now: s.latest}
+				if then.lapsed(agent, r) {
+					g.keys[r.id] = true
+				}
+			}
 		}
 		g.cursor = copyCursor(g.early)
 		v.Entries, v.Waiting, err = rv.listing(g, agent, nil)

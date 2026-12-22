@@ -204,7 +204,8 @@ func (m *Machine) decide(g *agentState, agent string, h *held, heads map[Machine
 			return nil, wait
 		}
 	case Withdraw:
-		if _, saw := g.seenMsg[r.Ref]; !saw {
+		_, saw := g.seenMsg[r.Ref]
+		if _, shown := g.shownVersion(r.Ref); !saw && !shown {
 			return nil, nil
 		}
 		if t := m.get(r.Ref); t == nil || t.rec.Author != r.Author {
@@ -214,6 +215,9 @@ func (m *Machine) decide(g *agentState, agent string, h *held, heads map[Machine
 	case Replace:
 		v, saw := g.seenMsg[r.Ref]
 		t := m.get(r.Ref)
+		if !saw && t != nil && m.lapsed(t, now) {
+			v, saw = g.shownVersion(r.Ref)
+		}
 		if !saw || t == nil || t.rec.Author != r.Author || t.dropped == Withdrawn {
 			return nil, nil
 		}
@@ -246,11 +250,10 @@ func (m *Machine) decide(g *agentState, agent string, h *held, heads map[Machine
 	return e, nil
 }
 
-// untold: a lapsed post that was never shown to the agent. No cursor passes it,
-// so that the agent can still be told how many there are.
-func (m *Machine) untold(g *agentState, agent string, h *held, now Time) bool {
-	return m.lapsed(h, now) && h.dropped != Withdrawn && h.dropped != NotAdmitted && !g.listed(h.rec) &&
-		relevant(h.rec, m.ID, agent) && !g.keptOut(h) && m.unconfirmed(g, agent, h.rec)
+// shownVersion is the version of a message that a listing last showed the agent.
+func (g *agentState) shownVersion(msg RecordID) (RecordID, bool) {
+	v := g.receipts[string(msg)]
+	return v, v != ""
 }
 
 func (m *Machine) messageEntry(h *held) (*Entry, *Pos) {
@@ -346,9 +349,6 @@ func (m *Machine) walk(g *agentState, agent string, advance bool, now Time) ([]E
 					break
 				}
 				delete(wait, s)
-				if advance && e == nil && m.untold(g, agent, h, now) {
-					break
-				}
 				if e != nil {
 					if advance {
 						break
@@ -481,28 +481,6 @@ func (w *World) Confirm(id MachineID, agent string, entries []Entry) ([]bool, er
 	_, pos, _ := m.walk(g, agent, true, w.Now)
 	g.cursor = pos
 	return ok, nil
-}
-
-// Told tells the agent of the posts that lapsed unread, once, and returns how
-// many there were.
-func (w *World) Told(id MachineID, agent string) (int, error) {
-	m, err := w.awake(id)
-	if err != nil {
-		return 0, err
-	}
-	g := m.st.agents[agent]
-	if g == nil {
-		return 0, ErrNoMachine
-	}
-	n := 0
-	for rid, h := range m.st.recs {
-		if m.untold(g, agent, h, w.Now) {
-			g.seen["x:"+string(rid)] = true
-			n++
-		}
-	}
-	_, g.cursor, _ = m.walk(g, agent, true, w.Now)
-	return n, nil
 }
 
 func (w *World) Showed(id MachineID, agent string, es []Entry) error {
