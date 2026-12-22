@@ -42,35 +42,52 @@ func looksLikeID(s string) bool {
 }
 
 // ackEach reports every id it can, one line each, and then fails with the
-// ids the daemon refused. It stops at once if the daemon cannot be asked.
+// ids the daemon refused. It stops at the first id the daemon could not deal
+// with at all; that error names the id and keeps the refusals before it.
 func ackEach(c *cmd, me string, ids []string) error {
 	cl, err := c.client()
 	if err != nil {
 		return err
 	}
+	return ackIDs(ids, *c.json, os.Stdout, func(id string) (r localapi.AckResp, err error) {
+		err = cl.Call(c.ctx, "ack", localapi.AckReq{Agent: me, ID: id}, &r)
+		return r, err
+	})
+}
+
+// ackLine is the --json line of one of several ids: its report or its refusal.
+type ackLine struct {
+	ID      string `json:"id"`
+	Handled string `json:"handled,omitempty"`
+	Already bool   `json:"already,omitempty"`
+	Error   string `json:"error,omitempty"`
+	Code    string `json:"code,omitempty"`
+}
+
+func ackIDs(ids []string, asJSON bool, out io.Writer, call func(id string) (localapi.AckResp, error)) error {
 	var refused *localapi.Error
 	var reasons []string
 	for _, id := range ids {
-		var r localapi.AckResp
-		err := cl.Call(c.ctx, "ack", localapi.AckReq{Agent: me, ID: id}, &r)
-		var le *localapi.Error
-		switch {
-		case errors.As(err, &le) && le.Code != node.ErrorUnavailable:
+		r, err := call(id)
+		line := ackLine{ID: id, Handled: r.Handled, Already: r.Already}
+		if err != nil {
+			reasons = append(reasons, id+": "+err.Error())
+			var le *localapi.Error
+			if !errors.As(err, &le) || le.Code == node.ErrorUnavailable || le.Code == node.ErrorInternal {
+				return ackFailed(err, reasons)
+			}
 			if refused == nil {
 				refused = le
 			}
-			reasons = append(reasons, id+": "+le.Msg)
-			continue
-		case err != nil:
-			return err
+			line.Error, line.Code = le.Msg, le.Code
 		}
-		if *c.json {
-			err = newJSONEncoder(os.Stdout).Encode(struct {
-				ID string `json:"id"`
-				localapi.AckResp
-			}{id, r})
-		} else {
-			_, err = fmt.Fprintln(os.Stdout, id, ackText(r))
+		switch {
+		case asJSON:
+			err = newJSONEncoder(out).Encode(line)
+		case err == nil:
+			_, err = fmt.Fprintln(out, id, ackText(r))
+		default:
+			err = nil
 		}
 		if err != nil {
 			return err
@@ -79,8 +96,18 @@ func ackEach(c *cmd, me string, ids []string) error {
 	if refused == nil {
 		return nil
 	}
-	all := *refused
-	all.Msg = strings.Join(reasons, "; ")
+	return ackFailed(refused, reasons)
+}
+
+// ackFailed is err, with its kind and exit code, saying every reason.
+func ackFailed(err error, reasons []string) error {
+	msg := strings.Join(reasons, "; ")
+	var le *localapi.Error
+	if !errors.As(err, &le) {
+		return fmt.Errorf("%s%w", strings.TrimSuffix(msg, err.Error()), err)
+	}
+	all := *le
+	all.Msg = msg
 	return &all
 }
 

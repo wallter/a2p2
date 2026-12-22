@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -57,6 +58,36 @@ func TestAckWithSeveralArgumentsRefusesANoteBeforeReportingAnything(t *testing.T
 		out, _, err := d.run(t, false, "", "ack", "--as", "bob", id, note)
 		if err == nil || out != "" || !strings.Contains(err.Error(), "no note") {
 			t.Errorf("%q: %q %v", note, out, err)
+		}
+	}
+}
+
+func TestAckStopsWhenTheDaemonFailsAndKeepsEarlierRefusals(t *testing.T) {
+	for _, failure := range []error{
+		&localapi.Error{Msg: "database is broken", Code: node.ErrorInternal},
+		&localapi.Error{Msg: "no daemon", Code: node.ErrorUnavailable, Retryable: true},
+		errors.New("connection lost"),
+	} {
+		var asked []string
+		var out strings.Builder
+		err := ackIDs([]string{"aaaa", "bbbb", "cccc"}, true, &out, func(id string) (localapi.AckResp, error) {
+			asked = append(asked, id)
+			if id == "aaaa" {
+				return localapi.AckResp{}, &localapi.Error{Msg: "no such message", Code: node.ErrorNotFound, User: true}
+			}
+			return localapi.AckResp{}, failure
+		})
+		if want := "aaaa: no such message; bbbb: " + failure.Error(); err == nil || err.Error() != want {
+			t.Errorf("error %v, want %q", err, want)
+		}
+		if localapi.RefusalOf(err).Code != localapi.RefusalOf(failure).Code {
+			t.Errorf("%v: code %q", failure, localapi.RefusalOf(err).Code)
+		}
+		if len(asked) != 2 {
+			t.Errorf("%v: asked %v, want a stop at the failure", failure, asked)
+		}
+		if !strings.Contains(out.String(), `"id":"aaaa","error":"no such message","code":"`+node.ErrorNotFound+`"`) {
+			t.Errorf("the refusal has no line: %s", out.String())
 		}
 	}
 }

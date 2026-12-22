@@ -497,8 +497,6 @@ default.
   also updates the agent's default for future rooms, and `all` is stored as an
   explicit default row. A room this machine creates or joins starts `addressed`
   for older non-person labels with no default row (D167).
-  It refuses `--thread`, message filters and positive values of
-  `--wait` or `--limit` with exit 2 before contacting the daemon.
   `history --skipped [--as LABEL]` lists what that agent's
   level kept out (every room unless `--room` is given), paging with
   `--before ID`; `history` marks entries the acting agent's level kept out
