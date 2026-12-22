@@ -69,7 +69,8 @@ func TestAnIdleMachineMakesNoCommitAndSignalsNoChange(t *testing.T) {
 	if n.st.InboxChanges() == inbox {
 		t.Fatal("text past retention expired without a signal")
 	}
-	if v := dataVersion(t, db); v == before {
-		t.Fatal("nothing was committed for what fell due")
+	var texts int
+	if err := db.QueryRow(`SELECT count(*) FROM records WHERE kind = 'message' AND body IS NOT NULL`).Scan(&texts); err != nil || texts != 0 {
+		t.Fatalf("%d texts are kept past retention: %v", texts, err)
 	}
 }

@@ -44,6 +44,15 @@ func TestPruningWithMoreUndecidedPairsThanSQLiteTakesVariablesStillExpiresText(t
 	wantReason(t, s, kept.ID(), ReasonMissing)
 	wantReason(t, s, other.ID(), ReasonExpired)
 	wantReason(t, s, live.ID(), ReasonExpired)
+
+	// The undecided text is still past retention, and nothing changes any more.
+	changes := s.Changes()
+	if n, err := s.ExpireText(ctx, t0.Add(Retention+2*time.Hour), func(*Reader) (map[[2]string]bool, error) { return keep, nil }); err != nil || n != 0 {
+		t.Fatalf("prune with only undecided text left: %d changed, %v", n, err)
+	}
+	if s.Changes() != changes {
+		t.Fatal("a prune that changed nothing signalled a change")
+	}
 }
 
 func TestPruningWithFewOrNoUndecidedPairsExpiresOnlyTextPastRetention(t *testing.T) {

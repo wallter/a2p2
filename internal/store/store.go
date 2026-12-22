@@ -373,6 +373,9 @@ func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 		tx.Rollback()
 		return endedBy(ctx, err)
 	}
+	if ts.nothing {
+		return endedBy(ctx, tx.Commit())
+	}
 	version := s.changes.Add(1)
 	if !ts.inboxUnchanged {
 		s.inboxChanges.Store(version)

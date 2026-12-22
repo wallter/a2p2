@@ -169,7 +169,7 @@ func (s *Store) ExpireText(ctx context.Context, now time.Time, undecided func(*R
 			var after int64
 			if err == nil {
 				err = tx.QueryRow(`SELECT total_changes()`).Scan(&after)
-				stateOf(tx).inboxUnchanged = after == before
+				stateOf(tx).nothing = after == before
 			}
 		}()
 		if err := pruneClientRefs(tx, now); err != nil {
