@@ -319,17 +319,9 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 			}
 		}
 		v.LevelsSet = set
-		var skip map[string]bool
 		var preloaded []Entry
 		if err == nil && watch != nil {
-
-			watch.startOther(v.Entries)
-			if skip, err = s.inScope(ctx, watch, v.Entries); err == nil {
-				v.ThreadNew, err = s.moved(ctx, watch, label)
-			}
-		}
-		if w == nil {
-			v.Entries = f.narrow(v.Entries, skip)
+			preloaded, err = s.lookAtThread(ctx, agent, label, watch, f, &v)
 		}
 		var report waitReport
 		if err == nil && mk != "" {
@@ -338,19 +330,9 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 				v.Entries = nil
 			}
 		}
-		if err == nil && watch != nil {
-
-			v.OtherNew = watch.otherArrived(v.Entries)
-		}
 		ends := len(v.Entries) > 0 || report.count > 0
 		if watch != nil {
 			ends = v.OtherNew
-		}
-		if err == nil && v.ThreadNew && !ends {
-
-			if preloaded, err = s.Thread(ctx, agent, watch.id, ""); err == nil && !s.viewMoved(preloaded, watch, label) {
-				v.ThreadNew, preloaded = false, nil
-			}
 		}
 		if err != nil || ends || v.ThreadNew || wait == 0 {
 			if x != nil {
@@ -376,21 +358,9 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 						}
 						continue
 					}
-					if !o.SignalOnly {
-						n := []Entry{waitPreview(v.Entries[0])}
-						v.Entries = nil
-						if err := s.markShortShared(ctx, n); err != nil {
-							return InboxView{}, err
-						}
-						v.Newest = &n[0]
-					} else {
-
-						v.Batch = report.batch(w.counted)
-						v.Overlap = len(w.counted) > report.count
+					if err := s.reportMarked(ctx, label, mk, o.SignalOnly, w, report, &v); err != nil {
+						return InboxView{}, err
 					}
-					v.Unread = report.count
-					v.Oldest = w.oldest
-					v.Mark = s.prepare(label, mk, w.counted, report, len(v.Waiting) == 0)
 				}
 				return v, err
 			}
@@ -441,6 +411,26 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 			}
 		}
 	}
+}
+
+// reportMarked turns a marked wait's look into its answer: the newest message
+// or the batch, the counts, and the token that commits them.
+func (s *Surface) reportMarked(ctx context.Context, label, mk string, signalOnly bool, w *inboxWindow, report waitReport, v *InboxView) error {
+	if signalOnly {
+		v.Batch = report.batch(w.counted)
+		v.Overlap = len(w.counted) > report.count
+	} else {
+		n := []Entry{waitPreview(v.Entries[0])}
+		v.Entries = nil
+		if err := s.markShortShared(ctx, n); err != nil {
+			return err
+		}
+		v.Newest = &n[0]
+	}
+	v.Unread = report.count
+	v.Oldest = w.oldest
+	v.Mark = s.prepare(label, mk, w.counted, report, len(v.Waiting) == 0)
+	return nil
 }
 
 func (s *Surface) inbox(ctx context.Context, label, room, level string, w *inboxWindow) (InboxView, error) {
@@ -644,18 +634,4 @@ func plainRoomLabel(l string) bool {
 		}
 	}
 	return true
-}
-
-func (s *Surface) threadView(ctx context.Context, agent, label string, w *threadWatch, v *InboxView, es []Entry) error {
-	if es == nil {
-		var err error
-		if es, err = s.Thread(ctx, agent, w.id, ""); err != nil {
-			return err
-		}
-	}
-	v.ThreadEntries = es
-	v.ThreadNew = s.viewMoved(es, w, label)
-	v.ThreadHead = w.head
-	v.OtherHead = w.otherHead
-	return nil
 }
