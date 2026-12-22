@@ -443,8 +443,15 @@ collapsed result on navigation without changing receipts. Each matching message 
 stepping through results reveals the first matching text where possible,
 including inside wide code blocks and tables. Refreshing the results leaves
 horizontal scrolling to the reader. A focused message control pauses automatic
-scrolling. The console pauses periodic polling in hidden tabs and refreshes
+scrolling. The console pauses periodic refreshing in hidden tabs and refreshes
 on return. Appearance starts with the system preference.
+
+The tab's title says how much waits for the person: the open questions plus
+the pending requests of the state, as in `(2) a2p2 rooms`. It never counts
+unread mail or alerts and holds no message text. A hidden tab asks for the
+state about every 15 seconds only to keep that count; it draws nothing, so
+nothing is marked shown or seen. Browsers may slow a hidden tab's timers to
+about once a minute. The page uses no notification API.
 
 The page still reads state on each poll, but it does not walk the unread
 mail at each one. The daemon keeps the last walk for the person, one per

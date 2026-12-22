@@ -111,6 +111,7 @@ function fromRun(r) {
 
 function showAuthFail(why) {
   signedOut = "signed out";
+  renderTitle(0);
   if ($("info").open) $("info").close();
   if ($("trace").open) $("trace").close();
   token = "";
@@ -472,7 +473,28 @@ function decisionRow(r) {
   return row;
 }
 
+const PAGE_TITLE = "a2p2 rooms"; // as in index.html
+// waitingForPerson is what waits for the person in a state: open questions and
+// pending requests, never unread mail.
+const waitingForPerson = (d) => (d.questions || []).length + (d.requests || []).length;
+function renderTitle(n) {
+  const title = n ? "(" + n + ") " + PAGE_TITLE : PAGE_TITLE;
+  if (document.title !== title) document.title = title;
+}
+// A hidden tab only keeps its title up to date: nothing is drawn, so nothing is
+// marked shown or seen. A browser may run this about once a minute.
+let peeking = false;
+async function peekTitle() {
+  if (peeking || signedOut) return;
+  peeking = true;
+  try {
+    const d = await api("/api/state" + (S.room ? "?room=" + encodeURIComponent(S.room) : ""));
+    if (document.hidden) renderTitle(waitingForPerson(d));
+  } catch { /* the next one tries again; api signs out by itself */ }
+  finally { peeking = false; }
+}
 function renderNeeds() {
+  renderTitle(waitingForPerson(S));
   const qs = S.questions, retries = S.retries.filter((r) => !r.busy);
   const alerts = S.alerts.filter((a) => a.kind === "fork" || a.kind === "missing");
   const sig = JSON.stringify([
@@ -1970,4 +1992,5 @@ const syncUpdates = initUpdates();
   const poll = () => { if (!document.hidden) refresh(); };
   document.addEventListener("visibilitychange", poll);
   setInterval(poll, 2000);
+  setInterval(() => { if (document.hidden) peekTitle(); }, 15000);
 })();
