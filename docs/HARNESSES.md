@@ -354,7 +354,8 @@ spacing and escapes.
 
 The mailbox is found from the working directory: `CLAUDE_PROJECT_DIR` or
 `cwd` for Claude Code, the first of `workspacePaths` or `cwd` for
-Antigravity CLI, and `cwd` for Codex. The hook sends the
+Antigravity CLI, and `cwd` for Codex. A folder above counts too, up to the one
+that holds `.git` (D200). The hook sends the
 session's name when `A2P2_NAME` is in the hook's environment, and the
 daemon then finds the agent of that label (issue 9). A session named only by
 `--name` in the MCP server's arguments is not known to its hook. When two

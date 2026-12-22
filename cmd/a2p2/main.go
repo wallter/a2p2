@@ -80,6 +80,7 @@ type cmd struct {
 	ctx         context.Context
 	registerFor time.Duration
 	namedActor  bool // said whom an agent's shell acts as
+	shellLabel  string
 	fs          *flag.FlagSet
 	json        *bool
 	as          *string

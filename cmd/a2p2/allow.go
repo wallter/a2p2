@@ -181,6 +181,9 @@ func (c *cmd) agentName() string {
 	case name != "":
 		return name
 	case h != "":
+		if a, err := c.registerActor("allow", false); err == nil {
+			return a.Label
+		}
 		return h + "-" + agentDirName()
 	}
 	return "script"

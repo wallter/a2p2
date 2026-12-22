@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -14,15 +14,23 @@ func (s *Store) AgentByID(ctx context.Context, id string) (Agent, bool, error) {
 	return scanAgent(s.db.QueryRowContext(ctx, "SELECT "+agentColumns+" FROM agents WHERE id = ?", id))
 }
 
-func (s *Store) AgentForHook(ctx context.Context, harness, cwd, id string) (Agent, bool, error) {
-	const sep = string(filepath.Separator)
-	q := `SELECT ` + agentColumns + ` FROM agents WHERE harness = ? AND cwd <> ''
-		AND (cwd = ? OR instr(?, CASE WHEN substr(cwd, -1) = ? THEN cwd ELSE cwd || ? END) = 1)`
-	if id != "" {
-		return scanAgent(s.db.QueryRowContext(ctx, q+" AND id = ?", harness, cwd, cwd, sep, sep, id))
+// AgentsIn returns the agents of harness registered in one of dirs, which are a
+// folder and its parents: the deepest first, then the most recently seen, then
+// the lowest ID.
+func (s *Store) AgentsIn(ctx context.Context, harness string, dirs []string) ([]Agent, error) {
+	if len(dirs) == 0 {
+		return nil, nil
 	}
-	return scanAgent(s.db.QueryRowContext(ctx, q+`
-		ORDER BY length(CAST(cwd AS BLOB)) DESC, last_seen_at DESC, id LIMIT 1`, harness, cwd, cwd, sep, sep))
+	args := []any{harness}
+	for _, d := range dirs {
+		args = append(args, d)
+	}
+	return queryAllCtx(ctx, s.db, `SELECT `+agentColumns+` FROM agents WHERE harness = ? AND cwd <> ''
+		AND cwd IN (?`+strings.Repeat(",?", len(dirs)-1)+`)
+		ORDER BY length(CAST(cwd AS BLOB)) DESC, last_seen_at DESC, id`, func(rows *sql.Rows) (Agent, error) {
+		a, _, err := scanAgent(rows)
+		return a, err
+	}, args...)
 }
 
 func scanAgent(row interface{ Scan(...any) error }) (a Agent, ok bool, err error) {

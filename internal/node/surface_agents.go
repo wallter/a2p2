@@ -201,21 +201,3 @@ func (s *Surface) LocalAgent(ctx context.Context, label string) (*store.Agent, e
 	a.Cwd = ""
 	return &a, nil
 }
-
-func (s *Surface) AgentFor(ctx context.Context, harness, label, cwd string) (store.Agent, bool, error) {
-	harness, cwd = core.CleanLabel(harness), cleanDir(cwd)
-	var id string
-	if label != "" {
-		label = core.CleanLabel(label)
-		id = s.agentID(label, s.m.ID)
-	}
-	a, found, err := s.m.st.AgentForHook(ctx, harness, cwd, id)
-	if err != nil || found || id == "" {
-		return a, found, err
-	}
-	a, found, err = s.m.st.AgentByID(ctx, id)
-	if err != nil || !found || a.Harness != CLIHarness || a.Cwd != "" {
-		return store.Agent{}, false, err
-	}
-	return a, true, nil
-}

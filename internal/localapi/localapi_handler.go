@@ -11,6 +11,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/store"
 )
 
 func AfterConfirmation(n int, msg string) string {
@@ -26,13 +27,20 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		info.Uses = &PersonUses{}
 	}
 	handle(mux, "register", func(ctx context.Context, r RegisterReq) (RegisterResp, error) {
-		a, err := s.Register(ctx, r.Harness, r.Label, r.Cwd)
+		var a store.Agent
+		var newHere bool
+		var err error
+		if r.Shell {
+			a, newHere, err = s.RegisterShell(ctx, r.Harness, r.Label, r.Cwd)
+		} else {
+			a, err = s.Register(ctx, r.Harness, r.Label, r.Cwd)
+		}
 		if err == nil && r.Unattended != "" && a.Label == node.HumanLabel {
 			command := core.CleanLabel(r.Unattended)
 			info.Uses.add(command, time.Now())
 			slog.Warn("acting as the person with --person, away from a terminal or in an agent's shell", "command", command, "agent", a.ID)
 		}
-		return RegisterResp{Agent: a, Features: features()}, err
+		return RegisterResp{Agent: a, Features: features(), NewHere: newHere}, err
 	})
 	handle(mux, "send", func(ctx context.Context, r incomingSend) (any, error) {
 		in, err := r.input()

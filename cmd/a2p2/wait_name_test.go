@@ -33,3 +33,28 @@ func TestWaitTakesItsNameFromAnAgentsShellAsInboxDoes(t *testing.T) {
 		}
 	}
 }
+
+func TestAWaitNeverListensSilentlyUnderANameNobodyUses(t *testing.T) {
+	d := newDaemonForCLI(t)
+	proj := t.TempDir()
+	inShell(t, map[string]string{"CLAUDECODE": "1", "CLAUDE_PROJECT_DIR": proj})
+	wait := func() (string, string, error) {
+		c := newCmd(t.Context(), "wait")
+		var out, errOut bytes.Buffer
+		c.cl, c.out, c.errOut, c.home = d.cl, &out, &errOut, d.home
+		err := waitCmd(c, []string{"--wait", "1"})
+		return out.String(), errOut.String(), err
+	}
+	if _, said, err := wait(); !errors.Is(err, errWaitRanOut) || !strings.Contains(said, "no agent was in this folder") {
+		t.Fatalf("a new name: %q %v", said, err)
+	}
+	if _, said, err := wait(); !errors.Is(err, errWaitRanOut) || strings.Contains(said, "no agent was in this folder") {
+		t.Fatalf("a name in use: %q %v", said, err)
+	}
+	if _, err := d.s.Register(t.Context(), "claude", "lead", proj); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := wait(); err == nil || !strings.Contains(err.Error(), "give --as LABEL") || !strings.Contains(err.Error(), "lead") {
+		t.Fatalf("two names: %v", err)
+	}
+}

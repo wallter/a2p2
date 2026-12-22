@@ -663,6 +663,7 @@ func TestAntigravityAndHermesShellsActAsTheirAgentsNotThePerson(t *testing.T) {
 	for env, harness := range map[string]string{"ANTIGRAVITY_AGENT": "agy", "HERMES_SESSION_ID": "hermes"} {
 		t.Run(harness, func(t *testing.T) {
 			d := newDaemonForCLI(t)
+			t.Chdir(t.TempDir())
 			inShell(t, map[string]string{env: "1"})
 			_, serr, err := d.run(t, true, "yes\n", "confirm", "req-1")
 			if err == nil || !strings.Contains(err.Error(), "only a person can do this, at a terminal") {

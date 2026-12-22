@@ -101,13 +101,20 @@ applies the rule of D187; `local_agents_omitted` counts the rest, D96), and the 
 `status` show it too; a label that registered long ago and is not active
 may be dead, which `last_seen` alone could not say. The unread hook accepts
 `--as LABEL` (preferring it over `A2P2_NAME`) so that sessions sharing a
-harness and a directory are told apart (issue 9, D177). Named hooks look up one
-local ID via `AgentForHook` first (requiring the same harness and a matching
-directory or ancestor); if no harness-scoped route matches, they fall back to
-`AgentByID` only for pure CLI registrations (`harness = "cli"` with an empty
-directory), keeping harness-registered agents in other directories isolated.
-Unnamed hooks still require the same harness and directory match and prefer the
-deepest directory, then the most recently seen agent, then the lowest ID. A CLI
+harness and a directory are told apart (issue 9, D177).
+
+**Which agent a folder belongs to (D200).** An agent's shell and its hooks use
+one rule: `--as`, then `A2P2_NAME`, then the agent of the same harness
+registered in the nearest folder from the current one upwards, never above the
+folder that holds `.git` (a worktree's `.git` is a file), then a new name after
+that project folder (outside a repository, after the current folder). Paths are
+compared with links resolved. A shell that finds several names in that folder
+takes the only one used in the last three days, and otherwise asks for `--as`
+and lists them; a hook takes the most recently seen, then the lowest ID. A
+named hook finds the agent of that label within the same folders; if there is
+none, it falls back to a pure CLI registration (`harness = "cli"` with an empty
+directory). `a2p2 wait` says when it starts under a new name. `a2p2 mcp` keeps
+naming itself after the folder it was started in. A CLI
 refresh preserves the registered harness and directory in the same database
 write that updates the activity time.
 

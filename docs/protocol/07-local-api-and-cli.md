@@ -518,7 +518,9 @@ then carries `unattended` (the command), which the daemon logs and
 counts: `status` then carries `unattended` `{"count","last","command"}`,
 the uses since the daemon started (absent when none). In an
 agent's shell the CLI registers as that
-harness instead (DESIGN 7). An empty `--as` is refused. `status --json`
+harness instead (DESIGN 7) with `"shell":true`, `cwd` and `label` from
+`A2P2_NAME`: the daemon then takes the agent of that folder (D200), refuses
+when several are in use, and answers `new_here` when there was none. An empty `--as` is refused. `status --json`
 leaves out `ui`; `ui --print` gives it, at a terminal outside an agent's
 shell or with `--person` (then logged as `unattended` `ui`).
 

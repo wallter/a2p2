@@ -58,6 +58,11 @@ func TestAgentShellUsesItsA2P2NameAndSaysWhichIdentity(t *testing.T) {
 		t.Fatalf("with A2P2_NAME: %q %v", serr, err)
 	}
 	inShell(t, map[string]string{"CLAUDECODE": "1"})
+	other := filepath.Join(t.TempDir(), "proj")
+	if err := os.Mkdir(other, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(other)
 	if _, serr, err := d.run(t, false, "", "send", "--room", "team", "default"); err != nil || !strings.Contains(serr, "acting as claude-proj@") {
 		t.Fatalf("default label: %q %v", serr, err)
 	}

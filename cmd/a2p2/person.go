@@ -80,7 +80,11 @@ func (c *cmd) actor(command string, writes bool) (localapi.RegisterReq, string, 
 	}
 	if h, env := agentShell(); h != "" {
 
-		return localapi.RegisterReq{Harness: h, Label: getenv("A2P2_NAME"), Cwd: agentDir()}, env, nil
+		label := getenv("A2P2_NAME")
+		if label == "" {
+			label = c.shellLabel
+		}
+		return localapi.RegisterReq{Harness: h, Label: label, Cwd: agentDir(), Shell: true}, env, nil
 	}
 	if writes && !c.attended() {
 		peek := ""
@@ -172,8 +176,11 @@ func (c *cmd) registerActor(command string, writes bool) (localapi.RegisterResp,
 		return localapi.RegisterResp{}, err
 	}
 	if shell != "" && !c.namedActor {
-		c.namedActor = true // a wait registers again each round
+		c.namedActor, c.shellLabel = true, a.Label // a wait registers again each round
 		fmt.Fprintf(c.stderr(), "acting as %s (%s is set: an agent's shell; --as LABEL to act as another)\n", display.EscapeDisplay(a.ID), shell)
+		if command == "wait" && a.NewHere {
+			fmt.Fprintln(c.stderr(), "no agent was in this folder: only mail to this new name ends the wait")
+		}
 	}
 	return a, nil
 }

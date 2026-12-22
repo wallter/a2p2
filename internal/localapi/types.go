@@ -12,12 +12,15 @@ type (
 		Harness string `json:"harness"`
 		Label   string `json:"label,omitempty"`
 		Cwd     string `json:"cwd,omitempty"`
+		// Shell asks for the agent of the folder Cwd (D200).
+		Shell bool `json:"shell,omitempty"`
 
 		Unattended string `json:"unattended,omitempty"`
 	}
 	RegisterResp struct {
 		store.Agent
 		Features []string `json:"features,omitzero"`
+		NewHere  bool     `json:"new_here,omitempty"` // no agent was in the shell's folder
 	}
 	SendReq struct {
 		Agent string `json:"agent"`

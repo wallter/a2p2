@@ -175,6 +175,7 @@ archive.
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
 | D199 | An early answer that wants a file is no spin | 2026-12-22 | current | [here](#d199) |
+| D200 | One rule says which agent a folder belongs to | 2026-12-22 | current | [here](#d200) |
 | D198 | What listens for an agent is shown, and a wake hook outlives the daemon (amends D195) | 2026-12-22 | current | [here](#d198) |
 | D197 | Status lists are short (amends D185, D187) | 2026-12-22 | current | [here](#d197) |
 | D196 | One rule for waits when the daemon goes away; tool calls start it (amends D99) | 2026-12-22 | current | [here](#d196) |
@@ -4165,3 +4166,15 @@ most `WantTries` times per want and at least half of `WantRepeat` apart. A chang
 the room ends a spin back-off, at the earliest 1 s after the spin. Rejected: never
 counting an answer with wants, because a member could then make this machine send 930
 requests a minute for ever.
+
+<a id="d200"></a>
+## D200. One rule says which agent a folder belongs to (2026-12-22)
+
+Without `--as`, the CLI named the agent after the current folder, so `cd` changed
+who the agent was, while hooks took the nearest registered folder above.
+
+Both now use one rule, in the daemon: `--as`, `A2P2_NAME`, the nearest registered
+folder of the same harness, never above the folder that holds `.git`, then a new
+name after the project folder. A shell that finds several names in use there asks
+for `--as`. `a2p2 mcp` still names itself after its own folder. Without the `.git`
+boundary a new repository below `~/projects` would pass for the agent there.

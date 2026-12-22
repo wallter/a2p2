@@ -45,9 +45,23 @@ func TestHookMatchesLiteralDirectoriesAndBreaksTies(t *testing.T) {
 	add("empty", "", t0)
 	check := func(path, id, want string) {
 		t.Helper()
-		a, ok, err := s.AgentForHook(ctx, "h", path, id)
-		if err != nil || ok != (want != "") || a.ID != want {
-			t.Fatalf("hook %q %q got %+v found %v err %v, want %q", path, id, a, ok, err, want)
+		var dirs []string
+		for d := path; ; d = filepath.Dir(d) {
+			dirs = append(dirs, d)
+			if d == filepath.Dir(d) {
+				break
+			}
+		}
+		got, err := s.AgentsIn(ctx, "h", dirs)
+		var a Agent
+		for _, g := range got {
+			if id == "" || g.ID == id {
+				a = g
+				break
+			}
+		}
+		if err != nil || a.ID != want {
+			t.Fatalf("hook %q %q got %+v err %v, want %q", path, id, a, err, want)
 		}
 	}
 	check(dir, "", "a")
