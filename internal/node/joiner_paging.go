@@ -26,6 +26,41 @@ type paging struct {
 	spent, moved time.Duration
 	from         time.Time
 	again        int
+
+	silent, next, looked time.Time
+}
+
+const joinSilentShare = 10
+
+var joinPollStatuses = []int{joinStatusOK, joinStatusAccepted, joinStatusForbidden, joinStatusTooManyRequests, joinStatusServiceUnavailable}
+
+func (pg *paging) tried(now time.Time, answered bool) {
+	pg.looked = now
+	if answered {
+		pg.silent, pg.next = time.Time{}, time.Time{}
+		return
+	}
+	if pg.silent.IsZero() || now.Before(pg.silent) {
+		pg.silent = now
+	}
+	pg.next = now.Add(min(max(now.Sub(pg.silent)/joinSilentShare, JoinRetry), JoinRetryMax))
+}
+
+func (pg *paging) due(now time.Time) bool {
+	setBack := now.Before(pg.looked)
+	pg.looked = now
+	return setBack || !now.Before(pg.next)
+}
+
+func (j *Joiner) pagingOf(invite string) *paging {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	pg := j.runs[invite]
+	if pg == nil {
+		pg = &paging{}
+		j.runs[invite] = pg
+	}
+	return pg
 }
 
 func (pg *paging) read(now time.Time) time.Duration {

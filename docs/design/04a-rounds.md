@@ -176,22 +176,39 @@ for well under a millisecond plus its transaction's commit at 1,000 to
 100,000 records. A per-room lock would add little, because the store's
 single connection serialises every transaction anyway.
 
+Signatures of what a peer sent are checked before the lock and the
+transaction (`Exchange.check`): the lock is taken once to copy the room's
+keys, then the entries, and from a member the offer or page, are parsed
+and checked without it. Inside, a result counts only if the author's key
+there is the one it was checked with; otherwise the signature is checked
+again. Every entry is passed in with its result, also one whose signature
+does not hold, because the key it carries takes part in the decision about
+the others. The offer of a machine that is not a member is not parsed
+before the lock. That of a member whose own entries remove it is checked
+for nothing, which the limits on its requests bound. Admission, room, position, `prev`, links and forks are decided
+inside, against the state read there. So a member that sends 512 records
+with bad signatures costs processor time, but other rooms go on sending
+(`TestAnotherRoomCanSendWhileSignaturesOfPeerDataAreChecked`). Every record
+of a request is still checked: giving up after some bad ones would refuse
+good records of other authors that a relay sent along.
+
 A request for a room not held here, or from a key that is not a member
 of the room by the membership last published (`Rooms.State`, a leaf
 lock) and that carries no log entries, is refused `not_member` before
 the rooms lock and before anything is kept of it. One with log entries,
 which only a machine those entries admit sends honestly (T4), is decided
 under the lock, admitted from a token bucket for the machine counted in
-entries, each a composite signature checked under the lock (burst
-1,024, 32 a second, so strangers hold the lock a few percent of the time
-at most), at most 2 requests at a time, with a share for each source
-group (two full batches, 512 entries: a first attempt and the whole log
-after a refusal; 8 a second). A request is charged at least 8 entries,
-since deciding even one may replay the room, so such requests stay at
-most 4 a second; a refusal spends nothing and names the longer of the
-two buckets' waits. A batch whose fresh entries all lack a key that the
-log or the batch carries is answered without deciding anything. So a flood from one source does not keep out a
-joining machine at another (`strangerEntries`). `SharesRoom`, which
+entries, each a composite signature to check (burst 1,024, 32 a second),
+at most 2 requests at a time, with a share for each source group (two
+full batches, 512 entries: a first attempt and the whole log after a
+refusal; 8 a second). A request is charged at least 8 entries, since
+deciding even one may replay the room, so such requests stay at most 4 a
+second; a refusal spends nothing and names the longer of the two
+buckets' waits. A batch whose fresh entries all lack a key that the log
+or the batch carries is answered without deciding anything. So a flood
+from one source does not keep out a joining machine at another
+(`strangerEntries`).
+`SharesRoom`, which
 the listener asks per handshake and per request, reads the same
 published membership. The exchange keeps its per-peer state (heads
 heard, evidence sent, pages, refusals, seen sums, last exchanges) only

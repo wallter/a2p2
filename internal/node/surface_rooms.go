@@ -75,8 +75,9 @@ func (s *Surface) dialsOnly() bool {
 	return s.net.State == NetworkOutbound || s.net.State == NetworkOn && s.fault() != ""
 }
 
-const InviteOutboundText = "this machine only dials out, so no one can reach it to join; issue the invite from the hub: " +
-	"a member that listens, is always on, and is an admin of the room (docs/INSTALL.md, Hub deployment), and approve the join there"
+const InviteOutboundText = "this machine only dials out, so no one can reach it to join; " + inviteFromHub
+
+const inviteFromHub = "issue the invite from the hub: a member that listens, is always on, and is an admin of the room (docs/INSTALL.md, Hub deployment), and approve the join there"
 
 const RoomOutboundNote = "nobody can join this room until a member that listens is in it, or until this machine listens"
 
@@ -163,6 +164,10 @@ func (s *Surface) InviteMaking(ctx context.Context, room, role string, history b
 
 func (s *Surface) inviteAddrs() ([]string, error) {
 	addrs := s.addrs()
+	if fault := s.fault(); len(addrs) == 0 && s.net.State == NetworkOn && fault != "" {
+		return nil, codedErr(ErrorNetworkingOff, "networking is on, but %s; a2p2 tries again at least once a minute, or a person can "+
+			"choose another port at a terminal: a2p2 net on HOST:PORT. Until it listens, %s", fault, inviteFromHub)
+	}
 	if len(addrs) == 0 && s.dialsOnly() {
 		return nil, codedErr(ErrorNetworkingOff, InviteOutboundText)
 	}
@@ -229,6 +234,10 @@ func (s *Surface) change(ctx context.Context, room, node string, k core.EntryKin
 
 func (s *Surface) Leave(ctx context.Context, room string) error {
 	id, err := s.ResolveRoom(ctx, room)
+	var ue *UserError
+	if errors.As(err, &ue) && ue.Code == ErrorNotFound {
+		return s.cancelJoin(ctx, room, err)
+	}
 	if err != nil {
 		return err
 	}
@@ -236,6 +245,38 @@ func (s *Surface) Leave(ctx context.Context, room string) error {
 		return codedErr(ErrorNotAllowed, "the local room cannot be left")
 	}
 	return s.r.Leave(ctx, id)
+}
+
+func (s *Surface) cancelJoin(ctx context.Context, name string, none error) error {
+	if err := s.m.hookAt("leave:joins"); err != nil {
+		return err
+	}
+	js, err := s.m.st.Joins(ctx, store.JoinAccepted)
+	if err != nil {
+		return err
+	}
+	var ids []string
+	for _, j := range js {
+		if (j.Room == name || j.Label == name || display.EscapeDisplay(j.Label) == name) && !slices.Contains(ids, j.Room) {
+			ids = append(ids, j.Room)
+		}
+	}
+	switch len(ids) {
+	case 0:
+		id, err := s.ResolveRoom(ctx, name)
+		if err != nil {
+			return none
+		}
+		return s.r.Leave(ctx, id)
+	case 1:
+	default:
+		return userErr("%q could name %d rooms this machine is joining: use one of their ids: %s", name, len(ids), strings.Join(ids, ", "))
+	}
+	err = s.m.st.CancelJoins(ctx, ids[0], s.m.now())
+	if errors.Is(err, store.ErrStaleGeneration) {
+		return s.r.Leave(ctx, ids[0])
+	}
+	return err
 }
 
 func (s *Surface) readRooms(ctx context.Context, room string) ([]store.LogRoom, error) {

@@ -29,7 +29,9 @@ preview and confirmation. No choice means no history.
 and every five seconds. An empty scan stays valid until the store’s
 write counter changes. The scan samples the counter before reading, so
 a concurrent write can only cause another check. Active joins still poll
-the admin. Startup restores addresses from the recorded joins once.
+the admin, less often the longer it does not answer (once a minute after
+ten minutes); time alone never ends one, because a joiner that slept
+while the admin approved must still get the log. Startup restores addresses from the recorded joins once.
 Accepting an invite and completing a join each teach the address book
 only the admin addresses recorded for that invite. An idle check or
 a join with a different admin leaves dropped addresses alone.

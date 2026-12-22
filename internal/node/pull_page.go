@@ -227,11 +227,3 @@ func (rl *roomLog) entriesFor(heads, extra []string, known bool, maxBytes int,
 }
 
 func acceptedOnly(string, bool) bool { return false }
-
-func rawBytes(xs []json.RawMessage) [][]byte {
-	out := make([][]byte, len(xs))
-	for i, x := range xs {
-		out[i] = x
-	}
-	return out
-}

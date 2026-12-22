@@ -210,6 +210,20 @@ func (s *Store) DecideRequest(ctx context.Context, id, state, reason string, now
 	})
 }
 
+func (s *Store) CancelJoins(ctx context.Context, room string, now time.Time) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		switch _, left, err := roomGen(tx, room); {
+		case err != nil && !errors.Is(err, ErrNotFound):
+			return err
+		case err == nil && !left:
+			return ErrStaleGeneration
+		}
+		_, err := tx.Exec(`UPDATE joins SET state = ?, reason = 'the join was cancelled here', updated_at = ? WHERE room = ? AND state = ?`,
+			JoinLeft, ms(now), room, JoinAccepted)
+		return err
+	})
+}
+
 func (s *Store) LeaveRoom(ctx context.Context, room string, now time.Time) (int64, error) {
 	var gen int64
 	err := s.tx(ctx, func(tx *sql.Tx) error {

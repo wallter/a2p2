@@ -8,6 +8,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
 )
 
 func leave(c *cmd, room string) error {
@@ -33,7 +34,9 @@ func leave(c *cmd, room string) error {
 			display.Isolate(display.EscapeDisplay(q.Label)), display.EscapeDisplay(q.ID)), "  "))
 	} else {
 		var rs localapi.RoomsResp
-		if err := cl.Call(c.ctx, "room/list", localapi.RoomListReq{Room: room}, &rs); err != nil {
+		if err := cl.Call(c.ctx, "room/list", localapi.RoomListReq{Room: room}, &rs); err != nil && localapi.RefusalOf(err).Code == node.ErrorNotFound {
+			return cancelJoin(c, room)
+		} else if err != nil {
 			return err
 		}
 		if len(rs.Rooms) != 1 {
@@ -51,6 +54,17 @@ func leave(c *cmd, room string) error {
 	}
 	return c.call("room/leave", localapi.RoomReq{Room: target}, &localapi.Empty{}, func(out io.Writer) {
 		fmt.Fprintln(out, "left; its data is deleted here. Other members list this machine until an admin removes it.")
+	})
+}
+
+func cancelJoin(c *cmd, room string) error {
+	fmt.Fprintln(c.stderr(), approvalText(fmt.Sprintf("This machine does not hold a room %s. Cancel its join request, if one still waits for the admin? "+
+		"Joining again needs a new invite.", display.Isolate(display.EscapeDisplay(room))), "  "))
+	if !c.askYes("Cancel the join request? Type yes: ") {
+		return errors.New("nothing changed")
+	}
+	return c.call("room/leave", localapi.RoomReq{Room: room}, &localapi.Empty{}, func(out io.Writer) {
+		fmt.Fprintln(out, "cancelled. The admin's machine is not told: if a person approves the request later, the room lists this machine until an admin removes it.")
 	})
 }
 

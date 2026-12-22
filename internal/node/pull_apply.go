@@ -2,7 +2,6 @@ package node
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -22,13 +21,13 @@ type placed struct {
 }
 
 func (r *Rooms) place(tx *store.Tx, rl *roomLog, st members.State, look func(string) *core.VerifiedEntry,
-	keys core.Keys, wires []json.RawMessage, refused *int, now time.Time) (placed, error) {
+	keys core.Keys, recs []checkedRecord, refused *int, now time.Time) (placed, error) {
 	sp, err := tx.Savepoint()
 	if err != nil {
 		return placed{}, err
 	}
 	before := *refused
-	p, err := r.placeEach(tx, rl, st, look, keys, wires, refused, now)
+	p, err := r.placeEach(tx, rl, st, look, keys, recs, refused, now)
 	if err != nil || !p.tooManyHeads {
 		return p, errors.Join(err, sp.Release())
 	}
@@ -41,7 +40,7 @@ func (r *Rooms) place(tx *store.Tx, rl *roomLog, st members.State, look func(str
 		}
 		*refused = before
 		tx.DeferHeads(deferred)
-		p, err = r.placeEach(tx, rl, st, look, keys, wires, refused, now)
+		p, err = r.placeEach(tx, rl, st, look, keys, recs, refused, now)
 		tx.DeferHeads(false)
 		if err != nil {
 			return p, errors.Join(err, sp.Release())
@@ -58,11 +57,11 @@ func (r *Rooms) place(tx *store.Tx, rl *roomLog, st members.State, look func(str
 }
 
 func (r *Rooms) placeEach(tx *store.Tx, rl *roomLog, st members.State, look func(string) *core.VerifiedEntry,
-	keys core.Keys, wires []json.RawMessage, refused *int, now time.Time) (placed, error) {
+	keys core.Keys, recs []checkedRecord, refused *int, now time.Time) (placed, error) {
 	p := placed{blocked: map[streamKey]bool{}, authors: map[string]bool{}}
-	for _, w := range wires {
-		rec, err := core.ParseRecord(w)
-		if err != nil {
+	for _, c := range recs {
+		rec := c.rec
+		if rec == nil {
 			*refused++
 			continue
 		}
@@ -76,8 +75,8 @@ func (r *Rooms) placeEach(tx *store.Tx, rl *roomLog, st members.State, look func
 			*refused++
 			continue
 		}
-		v, err := rec.Verified(keys)
-		if err != nil {
+		v, ok := c.verified(keys)
+		if !ok {
 			*refused++
 			p.blocked[k] = true
 			continue
@@ -308,6 +307,13 @@ var errPeerGone = errors.New("pull: the answering peer is not a member here")
 
 func (x *Exchange) apply(ctx context.Context, room, peer string, gen int64, p prepared, resp *PullResponse) (appliedResp, error) {
 	r := x.r
+	checked, err := x.check(ctx, room, peer, resp.Log.Entries, resp.Page)
+	if errors.Is(err, ErrNoRoom) {
+		return appliedResp{}, ErrStaleGeneration
+	}
+	if err != nil {
+		return appliedResp{}, err
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	rl := r.rooms[room]
@@ -336,7 +342,7 @@ func (x *Exchange) apply(ctx context.Context, room, peer string, gen int64, p pr
 				a.gone = true
 				return nil
 			}
-			pl, err := r.place(tx, rl, st, look, keys, resp.Page, &refused, now)
+			pl, err := r.place(tx, rl, st, look, keys, checked.recordsOf(resp.Page), &refused, now)
 			if err != nil {
 				return err
 			}
@@ -371,7 +377,7 @@ func (x *Exchange) apply(ctx context.Context, room, peer string, gen int64, p pr
 		}
 		return n, err
 	}
-	res, err := r.ingestWith(ctx, rl, gen, rawBytes(resp.Log.Entries), nil, commit)
+	res, err := r.ingestChecked(ctx, rl, gen, checked.entries, nil, commit)
 	if errors.Is(err, errPeerGone) {
 		return appliedResp{gone: true}, nil
 	}

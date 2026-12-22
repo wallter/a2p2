@@ -74,8 +74,11 @@ type Reacher struct {
 
 	mu    sync.Mutex
 	asked map[string]time.Time
-	cur   Reach
-	in    map[string]inbound
+
+	silent map[string]time.Time
+	cur    Reach
+	from   time.Time
+	in     map[string]inbound
 }
 
 type inbound struct {
@@ -87,7 +90,7 @@ func NewReacher(t DialBackTransport, o ReachOpts) *Reacher {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	return &Reacher{t: t, o: o, asked: map[string]time.Time{},
+	return &Reacher{t: t, o: o, asked: map[string]time.Time{}, silent: map[string]time.Time{},
 		in: map[string]inbound{}, cur: Reach{State: ReachUnknown, Why: "not checked yet"}}
 }
 
@@ -222,7 +225,7 @@ func (r *Reacher) candidates(peers []string) map[string][]string {
 func (r *Reacher) CheckFamilies(ctx context.Context, by map[string][]string, force bool) Reach {
 	all := askList(r.o.Addrs())
 	if len(all) == 0 {
-		r.set(Reach{State: ReachNo, Why: "this machine advertises no address"}, true)
+		r.set(Reach{State: ReachNo, Why: "this machine advertises no address"}, true, r.o.Now())
 		return r.Get()
 	}
 	now := r.o.Now()
@@ -237,12 +240,17 @@ func (r *Reacher) CheckFamilies(ctx context.Context, by map[string][]string, for
 		}
 		var ask []string
 		r.mu.Lock()
-		for _, p := range by[f] {
+		peers := slices.Clone(by[f])
+		slices.SortStableFunc(peers, func(p, q string) int { return r.silent[p+" "+f].Compare(r.silent[q+" "+f]) })
+		for _, p := range peers {
 			if len(ask) == reachAsk {
 				break
 			}
-			k := p + " " + f
-			if last, ok := r.asked[k]; !force && ok && now.Sub(last) < ReachEvery {
+			k, every := p+" "+f, ReachEvery
+			if !r.silent[k].IsZero() {
+				every = reachRetry
+			}
+			if last, ok := r.asked[k]; !force && ok && now.Sub(last) < every {
 				continue
 			}
 			r.asked[k] = now
@@ -257,7 +265,20 @@ func (r *Reacher) CheckFamilies(ctx context.Context, by map[string][]string, for
 		}
 		asked = true
 		addrs = append(addrs, fam...)
-		rd.merge(r.round(ctx, ask, fam))
+		got := r.round(ctx, ask, fam)
+		r.mu.Lock()
+		for _, p := range ask {
+			if r.asked[p+" "+f].After(now) {
+				continue
+			}
+			if slices.Contains(got.by, p) {
+				delete(r.silent, p+" "+f)
+			} else {
+				r.silent[p+" "+f] = now
+			}
+		}
+		r.mu.Unlock()
+		rd.merge(got)
 	}
 	if !asked {
 		r.mu.Lock()
@@ -270,16 +291,16 @@ func (r *Reacher) CheckFamilies(ctx context.Context, by map[string][]string, for
 	switch {
 	case len(rd.reached) > 0:
 		r.set(Reach{State: ReachYes, Checked: stamp, Reached: rd.reached, NotTried: rd.notTried, Saw: rd.saw,
-			NotChecked: notChecked}, true)
+			NotChecked: notChecked}, true, now)
 	case len(rd.tried) > 0:
 		r.set(Reach{State: ReachNo, Checked: stamp, NotTried: rd.notTried, Saw: rd.saw, NotChecked: notChecked,
-			Why: fmt.Sprintf("%d member(s) tried %s and could not connect", len(rd.by), strings.Join(rd.tried, ", "))}, true)
+			Why: fmt.Sprintf("%d member(s) tried %s and could not connect", len(rd.by), strings.Join(rd.tried, ", "))}, true, now)
 	case len(rd.by) > 0:
 		r.set(Reach{State: ReachUnknown, Checked: stamp, NotTried: rd.notTried, Saw: rd.saw, NotChecked: notChecked,
-			Why: "the members that answered tried none of " + strings.Join(addrs, ", ") + ": " + NotTriedText}, false)
+			Why: "the members that answered tried none of " + strings.Join(addrs, ", ") + ": " + NotTriedText}, false, now)
 	default:
 		r.set(Reach{State: ReachUnknown, NotChecked: notChecked,
-			Why: "no member answered the dial-back: " + strings.Join(rd.failed, "; ")}, false)
+			Why: "no member answered the dial-back: " + strings.Join(rd.failed, "; ")}, false, now)
 	}
 	return r.Get()
 }
@@ -361,9 +382,15 @@ func (r *Reacher) round(ctx context.Context, peers, addrs []string) roundResult 
 	return rd
 }
 
-func (r *Reacher) set(x Reach, conclusive bool) {
+func (r *Reacher) set(x Reach, conclusive bool, from time.Time) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if conclusive {
+		if from.Before(r.from) {
+			return
+		}
+		r.from = from
+	}
 	if conclusive || r.cur.State == ReachUnknown {
 		r.cur = x
 	}

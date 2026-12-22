@@ -177,8 +177,9 @@ it advertises, up to three members it can reach over that family (members
 whose addresses completed a pinned handshake first), over that family and
 about that family's addresses only: 20 seconds after it starts, so after
 every networking decision, then every hour, or after 10 minutes while the
-result is unknown. Within a run it asks a member about a family at most
-once an hour, except when a person runs `a2p2 net check`, which asks over each
+result is unknown. Within a run it asks a member that answered about a
+family at most once an hour, and one that did not at most every 10
+minutes, after the others, except when a person runs `a2p2 net check`, which asks over each
 family the members it reached over it. A family with no such member is
 reported in `not_checked` ("not checked: no member reachable over IPv6"). The answer is `yes` if any
 member reached any address, `no` if members answered and tried but reached
