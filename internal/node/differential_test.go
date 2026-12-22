@@ -780,7 +780,8 @@ func (h *harness) register(s *sim) {
 	if err := h.w.Register(s.name, lateAgent); err != nil {
 		h.fail("model register: %v", err)
 	}
-	if _, err := s.m.Register(context.Background(), lateAgent); err != nil {
+	late := store.Agent{ID: core.AgentID(lateAgent, s.m.ID), Label: lateAgent, Harness: "test"}
+	if _, _, err := s.m.register(context.Background(), late, store.LevelAll); err != nil {
 		h.fail("register: %v", err)
 	}
 	s.agents = append(s.agents, lateAgent)

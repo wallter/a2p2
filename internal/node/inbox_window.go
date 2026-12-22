@@ -13,10 +13,13 @@ type inboxWindow struct {
 	limit  int
 	filter inboxFilter
 	more   int
-	nodes  map[string]bool
-	page   *pageWindow
-	cutoff entryPosition
-	full   bool
+	// moreToYou and toYou: how many of more, and of a marked wait's
+	// candidates, are for the agent itself.
+	moreToYou, toYou int
+	nodes            map[string]bool
+	page             *pageWindow
+	cutoff           entryPosition
+	full             bool
 
 	prior       *reportedSet
 	priorOffset int
@@ -114,6 +117,9 @@ func (w *inboxWindow) add(es []Entry, e Entry) []Entry {
 		if !w.track(waitItem{e.position(), e.Version}) {
 			return es
 		}
+		if e.ToYou {
+			w.toYou++
+		}
 		if !e.Created.IsZero() && (w.oldest.IsZero() || e.Created.Before(w.oldest)) {
 			w.oldest = e.Created
 		}
@@ -125,6 +131,9 @@ func (w *inboxWindow) add(es []Entry, e Entry) []Entry {
 	}
 	if w.full && !e.position().before(w.cutoff) {
 		w.more++
+		if e.ToYou {
+			w.moreToYou++
+		}
 		return es
 	}
 
@@ -217,6 +226,7 @@ func (w *inboxWindow) trim(es []Entry) []Entry {
 	}
 	w.order(es)
 	w.more += len(es) - w.limit
+	w.moreToYou += countToYou(es[w.limit:])
 	clear(es[w.limit:])
 	return es[:w.limit]
 }

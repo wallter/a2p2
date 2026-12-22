@@ -314,7 +314,8 @@ multi-line string, array or inline table, and no line of another table.
 
 The hook reads the harness's JSON on stdin, asks the daemon how many
 unread messages the session's mailbox has, and prints one line with the
-count and the sanitised sender labels, never message text. It prints
+count, how many name the agent (`3 unread messages (1 for you, 2 to the
+room)`, D201) and the sanitised sender labels, never message text. It prints
 nothing when there is no mail or on any error.
 
 The sender labels are chosen by the sending agent, so they are bounded

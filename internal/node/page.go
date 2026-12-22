@@ -116,7 +116,7 @@ func FitPage(count, budget int, size func(n int) int) (n, need int) {
 }
 
 func (o InboxOpts) page(v InboxView, limit int) (InboxView, error) {
-	held := len(v.Entries) + v.More
+	held, toYou := len(v.Entries)+v.More, countToYou(v.Entries)+v.MoreToYou
 	es := v.Entries
 	if len(es) > limit {
 		es = es[:limit]
@@ -125,7 +125,7 @@ func (o InboxOpts) page(v InboxView, limit int) (InboxView, error) {
 		ceil := o.ceiling()
 		measure := func(page []Entry) int {
 			w := v
-			w.Entries, w.More = page, held
+			w.Entries, w.More, w.MoreToYou = page, held, toYou
 			return o.Size(w)
 		}
 		if empty := measure(nil); empty > o.MaxBytes {
@@ -134,7 +134,7 @@ func (o InboxOpts) page(v InboxView, limit int) (InboxView, error) {
 		var n, need int
 		if o.Fit != nil {
 			w := v
-			w.Entries, w.More = es, held
+			w.Entries, w.More, w.MoreToYou = es, held, toYou
 			n, need = o.Fit(w, o.MaxBytes)
 		} else {
 			n, need = FitPage(len(es), o.MaxBytes, func(n int) int { return measure(es[:n]) })
@@ -154,7 +154,7 @@ func (o InboxOpts) page(v InboxView, limit int) (InboxView, error) {
 				e.TextCut = max(need-bare, 1)
 				if ceil < MaxInboxBytes && size(e) <= MaxInboxBytes {
 
-					v.Entries, v.More = []Entry{e}, held-1
+					v.Entries, v.More, v.MoreToYou = []Entry{e}, held-1, toYou-countToYou([]Entry{e})
 					return v, nil
 				}
 				return InboxView{}, codedErr(ErrorTooLarge, "the oldest unread entry takes %d bytes before its text, more than any max_bytes holds; this page stays unread", bare)
@@ -164,7 +164,7 @@ func (o InboxOpts) page(v InboxView, limit int) (InboxView, error) {
 		es = es[:n]
 	}
 	v.Entries = es
-	v.More = held - len(es)
+	v.More, v.MoreToYou = held-len(es), toYou-countToYou(es)
 	return v, nil
 }
 

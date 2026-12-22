@@ -356,11 +356,11 @@ func TestWakeLineIncludesUTCTimestampAndStaleNotice(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 21, 14, 5, 9, 0, time.UTC)
 	b := burst{
-		unread: 2,
+		unread: 2, toYou: 1,
 		newest: localapi.Entry{ID: strings.Repeat("ab", 32), From: "alice@1a2b3c4d", FromThisMachine: true, Text: "hi"},
 	}
 	got := wakeLine("bob", b, "5m", now)
-	want := `2 unread for bob at 14:05:09Z (newest abababababab from alice@1a2b3c4d [this machine]: "hi", oldest 5m); read them with your inbox tool or a2p2 inbox --as bob (if your inbox is empty, this notice is stale)`
+	want := `2 unread for bob at 14:05:09Z, 1 for you, 1 to the room (newest abababababab from alice@1a2b3c4d [this machine]: "hi", oldest 5m); read them with your inbox tool or a2p2 inbox --as bob (if your inbox is empty, this notice is stale)`
 	if got != want {
 		t.Fatalf("wakeLine = %q, want %q", got, want)
 	}

@@ -18,7 +18,7 @@ func TestInboxSaysHowManyMoreAreUnreadWhenItsLimitLeftSomeOut(t *testing.T) {
 		}
 	}
 	out, _, err := d.run(t, false, "", "inbox", "--as", "reader", "--room", "team", "--limit", "3")
-	if err != nil || strings.Count(out, "note ") != 3 || !strings.Contains(out, "(2 more unread: run the same command again to read them)") {
+	if err != nil || strings.Count(out, "note ") != 3 || !strings.Contains(out, "(2 more unread, for you: run the same command again to read them)") {
 		t.Fatalf("first: %v\n%s", err, out)
 	}
 	out, _, err = d.run(t, false, "", "inbox", "--as", "reader", "--room", "team")

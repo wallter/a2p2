@@ -432,6 +432,7 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 		}
 	}
 	out := sh.renderPage(ctx, res.Entries, levels, len(res.Waiting), res.More)
+	out.MoreToYou = res.MoreToYou
 	if len(res.Entries) == 1 && len(out.Messages) == 1 && res.Entries[0].TextCut > 0 {
 		m := &out.Messages[0]
 		m.TextCut = cutHint(m.ID, res.Entries[0].TextCut, in.worker != nil)

@@ -164,6 +164,7 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, delivery *wake
 
 type waitReport struct {
 	Unread int         `json:"unread"`
+	ToYou  int         `json:"to_you,omitempty"`
 	Oldest string      `json:"oldest,omitempty"`
 	Newest *waitNewest `json:"newest"`
 }

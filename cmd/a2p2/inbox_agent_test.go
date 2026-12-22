@@ -59,7 +59,7 @@ func readAllAsBob(t *testing.T, d *daemonForCLI, n int, extra ...string) {
 		}
 		left -= shown
 		if left > 0 && !contains(extra, "--json") {
-			want := fmt.Sprintf("(%d more unread: run the same command again to read them)\n", left)
+			want := fmt.Sprintf("(%d more unread, for you: run the same command again to read them)\n", left)
 			if !strings.HasSuffix(out, want) {
 				t.Fatalf("call %d does not end with %q: %q", calls, want, out[max(0, len(out)-200):])
 			}

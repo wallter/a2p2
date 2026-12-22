@@ -192,7 +192,11 @@ func agentStatus(c *cmd, target mailboxTarget, out io.Writer) error {
 		} else if r.SkipsNewMessages() {
 			wait += " (new messages go to skipped)"
 		}
-		line := fmt.Sprintf("  %-20s level %-9s %d unread  %s", display.EscapeDisplay(r.Label), r.Level, r.Unread, wait)
+		line := fmt.Sprintf("  %-20s level %-9s ", display.EscapeDisplay(r.Label), r.Level)
+		if n := r.SplitUnread(); n != "" {
+			line += n + "  "
+		}
+		line += wait
 		if age := compactAge(r.OldestUnread); r.Unread > 0 && age != "" {
 			line += "  oldest " + age
 		}

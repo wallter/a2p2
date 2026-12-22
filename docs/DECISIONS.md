@@ -175,6 +175,7 @@ archive.
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
 | D199 | An early answer that wants a file is no spin | 2026-12-22 | current | [here](#d199) |
+| D201 | Room-wide posts from before an agent are no unread mail for it, and counts say what is for it (amends D73) | 2026-12-22 | current | [here](#d201) |
 | D200 | One rule says which agent a folder belongs to | 2026-12-22 | current | [here](#d200) |
 | D198 | What listens for an agent is shown, and a wake hook outlives the daemon (amends D195) | 2026-12-22 | current | [here](#d198) |
 | D197 | Status lists are short (amends D185, D187) | 2026-12-22 | current | [here](#d197) |
@@ -4178,3 +4179,22 @@ folder of the same harness, never above the folder that holds `.git`, then a new
 name after the project folder. A shell that finds several names in use there asks
 for `--as`. `a2p2 mcp` still names itself after its own folder. Without the `.git`
 boundary a new repository below `~/projects` would pass for the agent there.
+
+<a id="d201"></a>
+## D201. Room-wide posts from before an agent are no unread mail for it, and counts say what is for it (2026-12-22)
+
+Fresh sessions met dozens of old unread messages. D73 starts a new label at the end
+of what this machine holds, but an older post that arrived later still counted.
+
+A post to the room, `@everyone` included, written more than an hour before the agent
+first registered is not unread for it, whenever it arrives. In a room joined later or again
+the limit is the moment this machine accepted the invite, if that is later. The hour is
+for slow clocks. Messages that name the agent, replies and posts of this machine
+always count. The posts stay in `history`; they are not `--skipped`, which lists what a
+level kept out. The person, and agents and joins from before this rule, keep what they
+have: `meta` notes the highest row ids, so there is no schema change. A label used
+again after a pause still finds what came meanwhile; it is the same mailbox.
+
+So every count says how much is for the agent and how much to the room, and a
+room at level `none` shows no zero. Rejected: writing skips when a post arrives (agents
+times messages rows on a history pull), and a start time for the rule (clocks).

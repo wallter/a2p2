@@ -183,6 +183,7 @@ func TestUnreadBudgetCountsOneParentPreviewPerPage(t *testing.T) {
 	}
 	out := localapi.ToolInboxOf(all.Entries[:4], 0, len(ids), nil, all.Entries[0].Room)
 	out.CompactPreviews()
+	out.MoreToYou = len(ids)
 	out.Confirmed, out.Seen = localapi.ToolConfirmedRoom, strings.Repeat("0", localapi.ToolSeenLen)
 	full, err := jsonOut(out)
 	if err != nil || strings.Count(full, `"re":`) != 1 {

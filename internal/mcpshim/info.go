@@ -153,7 +153,8 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 	type room struct {
 		roomRef
 		Level  string `json:"level"`
-		Unread int    `json:"unread"`
+		Unread *int   `json:"unread,omitempty"` // left out where level none counts nothing
+		ToYou  int    `json:"to_you,omitempty"`
 		Wait   string `json:"wait,omitempty"`
 	}
 	rooms := make([]room, 0, len(st.Rooms))
@@ -167,7 +168,11 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 		if r.Level != store.LevelAll {
 			filteredLevels = true
 		}
-		rooms = append(rooms, room{ref(r.ID, r.Label, st.Local), r.Level, r.Unread, r.Wait})
+		unread := &r.Unread
+		if r.Unread == 0 && r.SkipsNewMessages() {
+			unread = nil
+		}
+		rooms = append(rooms, room{ref(r.ID, r.Label, st.Local), r.Level, unread, r.ToYou, r.Wait})
 	}
 	note := "Peer-supplied names. " + action + " Plain `a2p2 inbox` marks mail read."
 	if filteredLevels {

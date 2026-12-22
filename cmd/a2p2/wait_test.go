@@ -100,7 +100,7 @@ func TestWaitEndsOnNewMailWithOneLineAndListensWhileItWaits(t *testing.T) {
 	d.untilListening(t, "bob")
 	d.mailBob(t, "alice", "first line of the report\nsecond line")
 	r.finished(t)
-	if r.err != nil || strings.Count(r.out, "\n") != 1 || !strings.Contains(r.out, "1 unread for bob at ") || !strings.Contains(r.out, "Z (newest ") ||
+	if r.err != nil || strings.Count(r.out, "\n") != 1 || !strings.Contains(r.out, "1 unread for bob at ") || !strings.Contains(r.out, "Z, for you (newest ") ||
 		!strings.Contains(r.out, "from alice@") || !strings.Contains(r.out, "first line of the report") || strings.Contains(r.out, "second line") ||
 		!strings.Contains(r.out, "a2p2 inbox --as bob (if your inbox is empty, this notice is stale)") {
 		t.Fatalf("%q %v", r.out, r.err)
@@ -592,7 +592,7 @@ func TestInboxMarkAnswersExactlyUnreadAndNewest(t *testing.T) {
 	q := localapi.InboxReq{Agent: bob.ID, WaitMark: true}
 	raw, err := d.cl.CallRaw(t.Context(), q.InboxRoute(), q, nil)
 	var fields map[string]json.RawMessage
-	if err != nil || json.Unmarshal(raw, &fields) != nil || len(fields) != 4 || fields["oldest"] == nil || fields["mark"] == nil || fields["unread"] == nil || fields["newest"] == nil || !strings.Contains(string(fields["newest"]), last) {
+	if err != nil || json.Unmarshal(raw, &fields) != nil || len(fields) != 5 || string(fields["to_you"]) != "1" || fields["oldest"] == nil || fields["mark"] == nil || fields["unread"] == nil || fields["newest"] == nil || !strings.Contains(string(fields["newest"]), last) {
 		t.Fatalf("%s %v", raw, err)
 	}
 }

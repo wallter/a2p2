@@ -169,13 +169,14 @@ func inbox(c *cmd, args []string) error {
 			fmt.Fprintf(buf, "(%d stream(s) still being fetched from other machines)\n", len(res.Waiting))
 		}
 		if res.More > 0 {
+			more := moreUnread(res)
 			switch {
 			case !q.AsSent:
-				fmt.Fprintf(buf, "(%d more unread: run a2p2 inbox again)\n", res.More)
+				fmt.Fprintf(buf, "(%s: run a2p2 inbox again)\n", more)
 			case *peek:
-				fmt.Fprintf(buf, "(%d more unread: --peek marks nothing, so run it without --peek to read on)\n", res.More)
+				fmt.Fprintf(buf, "(%s: --peek marks nothing, so run it without --peek to read on)\n", more)
 			default:
-				fmt.Fprintf(buf, "(%d more unread: run the same command again to read them)\n", res.More)
+				fmt.Fprintf(buf, "(%s: run the same command again to read them)\n", more)
 			}
 		}
 		raw = buf.Bytes()
@@ -198,6 +199,11 @@ func inbox(c *cmd, args []string) error {
 	}
 	seen := localapi.SeenReq{Agent: me, Entries: res.SeenEntries()}
 	return cl.Call(c.ctx, "seen", seen, nil)
+}
+
+// moreUnread counts what a page left out.
+func moreUnread(res localapi.InboxResp) string {
+	return fmt.Sprintf("%d more unread, %s", res.More, node.ToYouWords(res.More, res.MoreToYou))
 }
 
 func (c *cmd) flagSet(name string) bool {

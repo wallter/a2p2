@@ -12,6 +12,7 @@ type peekOut struct {
 	Confirmed    int        `json:"confirmed,omitempty"`
 	MarkedSeen   bool       `json:"marked_seen"`
 	Unread       int        `json:"unread"`
+	ToYou        int        `json:"to_you,omitempty"`
 	Rooms        []peekRoom `json:"rooms"`
 	First        []peekLine `json:"first_lines"`
 	FirstOmitted int        `json:"first_lines_omitted,omitempty"`
@@ -23,6 +24,7 @@ type peekOut struct {
 type peekRoom struct {
 	roomRef
 	Unread int `json:"unread"`
+	ToYou  int `json:"to_you,omitempty"`
 }
 
 type peekLine struct {
@@ -153,7 +155,8 @@ func (sh *shim) peek(ctx context.Context, room string, levels []localapi.RoomLev
 		r := ref(c.Room, c.Label, local)
 		labels[c.Room] = r.Label
 		out.Unread += c.Count
-		out.Rooms = append(out.Rooms, peekRoom{r, c.Count})
+		out.ToYou += c.ToYou
+		out.Rooms = append(out.Rooms, peekRoom{r, c.Count, c.ToYou})
 	}
 	out.First = peekLines(u.First, labels)
 	text, err := out.encode(budget)

@@ -8,6 +8,7 @@ import (
 type UnreadView struct {
 	Agent         string
 	Count         int
+	ToYou         int // how many of Count are for the agent itself
 	FileDecisions int
 
 	From []string
@@ -21,6 +22,7 @@ type RoomCount struct {
 	Room  string
 	Label string
 	Count int
+	ToYou int
 }
 
 type FirstLine struct {
@@ -75,13 +77,14 @@ func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (U
 	}
 	for _, r := range rs {
 		round = 0
-		count, _, err := s.m.summarizeInbox(ctx, r.ID, label, collect, nil)
+		n, _, err := s.m.summarizeInbox(ctx, r.ID, label, collect, nil)
 		if err != nil {
 			return UnreadView{}, err
 		}
-		if count > 0 {
-			u.Count += count
-			u.Rooms = append(u.Rooms, RoomCount{Room: r.ID, Label: r.Label, Count: count})
+		if n.unread > 0 {
+			u.Count += n.unread
+			u.ToYou += n.toYou
+			u.Rooms = append(u.Rooms, RoomCount{Room: r.ID, Label: r.Label, Count: n.unread, ToYou: n.toYou})
 		}
 	}
 	if u.Count == 0 {

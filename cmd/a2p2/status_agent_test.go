@@ -64,7 +64,7 @@ func TestStatusAgentShowsWaitAndUnreadWithoutActingAsTheAgent(t *testing.T) {
 	d.untilListening(t, "bob")
 	out, _, err := d.run(t, false, "", "status", "--agent", "bob")
 	if err != nil || !strings.Contains(out, a.ID) || !strings.Contains(out, "local") || !strings.Contains(out, "1 unread") || !strings.Contains(out, "filtered (check --from and --first)") ||
-		!strings.Contains(out, "team") || !strings.Contains(out, "1 unread  no a2p2 wait shown (check --room)") || strings.Contains(out, "private message") || strings.Contains(out, "important") {
+		!strings.Contains(out, "team") || !strings.Contains(out, "1 unread (for you)  no a2p2 wait shown (check --room)") || strings.Contains(out, "private message") || strings.Contains(out, "important") {
 		t.Fatalf("status: %q, %v", out, err)
 	}
 	active, _, err := d.run(t, false, "", "status", "--json", "--agent=bob")
@@ -382,7 +382,7 @@ func TestStatusAgentShowsWhenTheAgentWasLastActiveAndHowOldItsOldestUnreadIs(t *
 	if err != nil || !strings.Contains(out, "active   "+clock(localapi.Time(bob.LastActive))) {
 		t.Fatalf("no active line: %q, %v", out, err)
 	}
-	if strings.Count(out, "oldest ") != 1 || !strings.Contains(out, "2 unread  no open a2p2 wait  oldest ") {
+	if strings.Count(out, "oldest ") != 1 || !strings.Contains(out, "2 unread (for you)  no open a2p2 wait  oldest ") {
 		t.Fatalf("output: %q, %v", out, err)
 	}
 

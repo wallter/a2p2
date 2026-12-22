@@ -427,6 +427,7 @@ func (s *Surface) reportMarked(ctx context.Context, label, mk string, signalOnly
 			return err
 		}
 		v.Newest = &n[0]
+		v.ToYou = w.toYou
 	}
 	v.Unread = report.count
 	v.Oldest = w.oldest
@@ -453,7 +454,7 @@ func (s *Surface) inbox(ctx context.Context, label, room string, w *inboxWindow)
 		return InboxView{}, err
 	}
 	if w != nil {
-		out.More = w.more
+		out.More, out.MoreToYou = w.more, w.moreToYou
 	}
 	questions := w.questions()
 	if len(out.Entries) == 0 && len(questions) == 0 {

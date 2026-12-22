@@ -32,6 +32,7 @@ type wakeOpts struct {
 
 type burst struct {
 	unread int
+	toYou  int
 	newest localapi.Entry
 	oldest string
 	mark   string
@@ -116,7 +117,7 @@ func (c *cmd) wakeRound(o wakeOpts, guard *versionGuard, down *outage) error {
 		if res.Unread <= 0 || res.Newest == nil {
 			return c.noMail(o, label)
 		}
-		b := burst{unread: res.Unread, newest: *res.Newest, oldest: res.Oldest, mark: res.Mark}
+		b := burst{unread: res.Unread, toYou: res.ToYou, newest: *res.Newest, oldest: res.Oldest, mark: res.Mark}
 		if o.settle > 0 {
 			woke := b.newest.Key
 			if b, err = c.settleBurst(o, guard, q, ride, me, deadline, b); err != nil {
@@ -223,7 +224,7 @@ func (c *cmd) settleBurst(o wakeOpts, g *versionGuard, q localapi.InboxReq, ride
 	if fin.Unread <= 0 || fin.Newest == nil {
 		return burst{}, nil
 	}
-	return burst{unread: fin.Unread, newest: *fin.Newest, oldest: fin.Oldest, mark: fin.Mark}, nil
+	return burst{unread: fin.Unread, toYou: fin.ToYou, newest: *fin.Newest, oldest: fin.Oldest, mark: fin.Mark}, nil
 }
 
 func (c *cmd) peekCutOff(peekCtx context.Context, err error) bool {
@@ -277,7 +278,7 @@ func (c *cmd) report(o wakeOpts, g *versionGuard, ride waitRide, me, label strin
 		return outErr(newJSONEncoder(c.stdout()).Encode(b.watchLine(age)))
 	case *c.json:
 		n := b.newest
-		return outErr(newJSONEncoder(c.stdout()).Encode(waitReport{Unread: b.unread, Oldest: age, Newest: &waitNewest{
+		return outErr(newJSONEncoder(c.stdout()).Encode(waitReport{Unread: b.unread, ToYou: b.toYou, Oldest: age, Newest: &waitNewest{
 			ID: n.ID, From: display.EscapeDisplay(n.From), FromThisMachine: n.FromThisMachine,
 			Edited: n.Edited, ChangedBy: n.ChangedBy, FirstLine: waitLine(n.Text),
 		}}))
@@ -305,13 +306,14 @@ type watchLine struct {
 	From      string `json:"from"`
 	FirstLine string `json:"first_line"`
 	Count     int    `json:"count"`
+	ToYou     int    `json:"to_you,omitempty"`
 	Oldest    string `json:"oldest,omitempty"`
 }
 
 func (b burst) watchLine(age string) watchLine {
 	return watchLine{
 		ID: entryID(b.newest), Room: roomName(b.newest), From: display.EscapeDisplay(b.newest.From),
-		FirstLine: waitLine(b.newest.Text), Count: b.unread, Oldest: age,
+		FirstLine: waitLine(b.newest.Text), Count: b.unread, ToYou: b.toYou, Oldest: age,
 	}
 }
 
@@ -336,8 +338,8 @@ func wakeLine(label string, b burst, age string, now time.Time) string {
 		oldest = ", oldest " + age
 	}
 	l := display.EscapeDisplay(label)
-	return fmt.Sprintf("%d unread for %s at %s (newest %s from %s: %q%s); read them with your inbox tool or a2p2 inbox --as %s (if your inbox is empty, this notice is stale)",
-		b.unread, l, now.UTC().Format("15:04:05Z"), shownIDOf(newest, newest.ID), who, waitLine(newest.Text), oldest, l)
+	return fmt.Sprintf("%d unread for %s at %s, %s (newest %s from %s: %q%s); read them with your inbox tool or a2p2 inbox --as %s (if your inbox is empty, this notice is stale)",
+		b.unread, l, now.UTC().Format("15:04:05Z"), node.ToYouWords(b.unread, b.toYou), shownIDOf(newest, newest.ID), who, waitLine(newest.Text), oldest, l)
 }
 
 func (c *cmd) printUnread(o wakeOpts, g *versionGuard, ride waitRide, me, label string) error {
@@ -361,7 +363,7 @@ func (c *cmd) printUnread(o wakeOpts, g *versionGuard, ride waitRide, me, label 
 		buf.WriteString("no matching unread messages\n")
 	}
 	if res.More > 0 {
-		fmt.Fprintf(buf, "(%d more unread: run a2p2 inbox %s to read them)\n", res.More, actorFlag(me))
+		fmt.Fprintf(buf, "(%s: run a2p2 inbox %s to read them)\n", moreUnread(res), actorFlag(me))
 	}
 	if _, err = c.stdout().Write(buf.Bytes()); err != nil {
 		return outErr(err)

@@ -44,6 +44,9 @@ type Entry struct {
 	IDShared bool
 	ToIDs    []string
 
+	// ToYou: this unread entry names the agent that reads it.
+	ToYou bool
+
 	AuthorRemoved bool
 	To            []core.Addressee
 
@@ -111,6 +114,9 @@ type InboxView struct {
 
 	More int
 
+	// MoreToYou is how many of More are for the agent itself.
+	MoreToYou int
+
 	Earlier int
 
 	EarlierRooms []EarlierRoom
@@ -129,6 +135,9 @@ type InboxView struct {
 	Newest *Entry
 
 	Unread int
+
+	// ToYou is how many of Unread are for the agent itself.
+	ToYou int
 
 	Mark string
 

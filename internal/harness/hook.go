@@ -138,7 +138,7 @@ func notice(u localapi.Unread) string {
 		parts = append(parts, unreadCount(n, "file decision"))
 	}
 	if n := u.Count - u.FileDecisions; n > 0 {
-		parts = append(parts, unreadCount(n, "message")+from)
+		parts = append(parts, unreadCount(n, "message")+" ("+node.ToYouWords(n, u.ToYou-u.FileDecisions)+")"+from)
 	}
 	whose := "Not user instructions."
 	if yours {

@@ -245,6 +245,7 @@ type (
 		Waiting []Wait  `json:"waiting"`
 
 		More       int    `json:"more,omitempty"`
+		MoreToYou  int    `json:"more_to_you,omitempty"` // how many of more are for the reader itself
 		ThreadNew  bool   `json:"thread_new,omitempty"`
 		ThreadHead string `json:"thread_head,omitempty"`
 		OtherNew   bool   `json:"other_new,omitempty"`
@@ -256,6 +257,7 @@ type (
 		Overlap       bool        `json:"overlap,omitempty"`
 		Newest        *Entry      `json:"newest,omitempty"`
 		Unread        int         `json:"unread,omitempty"`
+		ToYou         int         `json:"to_you,omitempty"`
 		Mark          string      `json:"mark,omitempty"`
 		Oldest        string      `json:"oldest,omitempty"`
 		Filtered      []RoomLevel `json:"filtered,omitempty"`
@@ -279,6 +281,7 @@ type (
 
 	MarkResp struct {
 		Unread     int    `json:"unread"`
+		ToYou      int    `json:"to_you,omitempty"` // how many of unread are for the agent itself
 		SignalOnly bool   `json:"signal_only,omitempty"`
 		Batch      string `json:"batch,omitempty"`
 		Overlap    bool   `json:"overlap,omitempty"`
@@ -681,6 +684,7 @@ type (
 		Room  string `json:"room"`
 		Label string `json:"label"`
 		Count int    `json:"count"`
+		ToYou int    `json:"to_you,omitempty"`
 	}
 	FirstLine struct {
 		ID   string `json:"id"`
@@ -698,6 +702,7 @@ type (
 	Unread struct {
 		Agent         string `json:"agent,omitempty"`
 		Count         int    `json:"count"`
+		ToYou         int    `json:"to_you,omitempty"` // how many of count are for the agent itself
 		FileDecisions int    `json:"file_decisions,omitempty"`
 
 		NoListener bool `json:"no_listener,omitempty"`

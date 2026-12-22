@@ -51,7 +51,7 @@ func TestAgyHookSpeaksOnlyAtTheStartOfATurn(t *testing.T) {
 		}
 		text, _ := json.Marshal(v.Steps[0].Message.Text)
 		want := `{"injectSteps":[{"systemMessage":{"systemMessage":` + string(text) + `}}]}` + "\n"
-		if out.String() != want || !strings.HasPrefix(v.Steps[0].Message.Text, "[a2p2] 1 unread message from bob@") {
+		if out.String() != want || !strings.HasPrefix(v.Steps[0].Message.Text, "[a2p2] 1 unread message (to the room) from bob@") {
 			t.Errorf("%s: got %q", fields, out.String())
 		}
 	}

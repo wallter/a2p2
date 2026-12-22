@@ -52,7 +52,7 @@ func (m *Machine) inboxAt(ctx context.Context, room, agent string, w *inboxWindo
 		es, ws, err := v.listing(g, agent, w)
 
 		if err == nil && withRequests && (w == nil || !w.filter.active()) {
-			err = v.requestEntries(agent, func(e Entry) { es = w.add(es, e) })
+			err = v.requestEntries(agent, func(e Entry) { e.ToYou = true; es = w.add(es, e) })
 			es = w.trim(es)
 		}
 		levels[room] = g.level

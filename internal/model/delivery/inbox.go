@@ -66,10 +66,18 @@ type View struct {
 	Waiting []Gap
 }
 
+// BacklogSlack is how much older than a late agent a room-wide post must be to
+// be backlog.
+const BacklogSlack = Hour
+
+func (g *agentState) backlog(r *Record, m MachineID) bool {
+	return g.late && r.Author != m && r.Kind == Message && len(r.To) == 0 && r.Parent == "" && r.Created < g.since-BacklogSlack
+}
+
 func (g *agentState) inTime(r *Record, m MachineID, agent string) bool {
 	s := r.Stream()
 	if r.Seq > g.start[s] {
-		return true
+		return !g.backlog(r, m)
 	}
 	return r.Seq > g.early[s] && slices.Contains(r.To, Addr{m, agent})
 }

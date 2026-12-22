@@ -207,6 +207,9 @@ type ToolInbox struct {
 
 	More int `json:"more,omitempty"`
 
+	// MoreToYou is how many of More are for the agent itself.
+	MoreToYou int `json:"more_to_you,omitempty"`
+
 	Waited   bool       `json:"waited,omitempty"`
 	Rooms    []ToolRoom `json:"rooms,omitempty"`
 	Fetching int        `json:"streams_still_fetching,omitempty"`
@@ -330,6 +333,7 @@ func toolRoom(id, label, local string) ToolRoom {
 
 func inboxForSizing(v node.InboxView, local string, compact bool) ToolInbox {
 	out := budgetInbox(entriesOf(v.Entries), node.Streams(v.Waiting), v.More, nil, local)
+	out.MoreToYou = v.MoreToYou
 	if compact && len(out.Messages) > 1 {
 		out.CompactPreviews()
 	}

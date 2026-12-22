@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"strconv"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -26,6 +27,7 @@ type IdentityRoom struct {
 	Label        string `json:"label"`
 	Level        string `json:"level"`
 	Unread       int    `json:"unread"`
+	ToYou        int    `json:"to_you,omitempty"` // how many of them are for the agent itself
 	Wait         string `json:"wait,omitempty"`
 	OldestUnread string `json:"oldest_unread,omitempty"`
 }
@@ -100,12 +102,12 @@ func (s *Surface) Identity(ctx context.Context, agent string) (AgentIdentity, er
 	}
 	for _, r := range rs {
 		var oldest time.Time
-		count, level, err := s.m.summarizeInbox(ctx, r.ID, label, nil, &oldest)
+		n, level, err := s.m.summarizeInbox(ctx, r.ID, label, nil, &oldest)
 		if err != nil {
 			return AgentIdentity{}, s.notRegistered(label, err)
 		}
-		room := IdentityRoom{ID: r.ID, Label: r.Label, Level: level, Unread: count}
-		if count > 0 && !oldest.IsZero() {
+		room := IdentityRoom{ID: r.ID, Label: r.Label, Level: level, Unread: n.unread, ToYou: n.toYou}
+		if n.unread > 0 && !oldest.IsZero() {
 			room.OldestUnread = oldest.UTC().Format(timeFormat)
 		}
 		out.Rooms = append(out.Rooms, room)
@@ -132,7 +134,22 @@ func (b *AgentBoard) waitSnapshot(label string, rooms []IdentityRoom) (bool, *Li
 	return true, &listener
 }
 
-func (m *Machine) summarizeInbox(ctx context.Context, room, agent string, visit func(Entry), oldest *time.Time) (count int, level string, err error) {
+// SplitUnread is the unread count of a room as a status line shows it, with
+// ToYouWords. It is empty for a room at level none, which counts no new mail,
+// unless a notice of mail shown before is unread there.
+func (r IdentityRoom) SplitUnread() string {
+	switch {
+	case r.Unread > 0:
+		return strconv.Itoa(r.Unread) + " unread (" + ToYouWords(r.Unread, r.ToYou) + ")"
+	case r.SkipsNewMessages():
+		return ""
+	}
+	return "0 unread"
+}
+
+type inboxCount struct{ unread, toYou int }
+
+func (m *Machine) summarizeInbox(ctx context.Context, room, agent string, visit func(Entry), oldest *time.Time) (n inboxCount, level string, err error) {
 	oldestAt := time.Time{}
 	keep := func(t time.Time) {
 		if oldest == nil || t.IsZero() || (!oldestAt.IsZero() && !t.Before(oldestAt)) {
@@ -148,6 +165,13 @@ func (m *Machine) summarizeInbox(ctx context.Context, room, agent string, visit 
 		level = g.level
 		_, _, err = v.walk(g, agent, func(i inboxItem) error {
 			keep(i.h.f.Created)
+			mine, err := v.itemFor(i, agent)
+			if err != nil {
+				return err
+			}
+			if mine {
+				n.toYou++
+			}
 			if visit != nil {
 				e, err := v.header(i)
 				if err != nil {
@@ -155,7 +179,7 @@ func (m *Machine) summarizeInbox(ctx context.Context, room, agent string, visit 
 				}
 				visit(e)
 			}
-			count++
+			n.unread++
 			return nil
 		})
 		if err != nil {
@@ -166,7 +190,8 @@ func (m *Machine) summarizeInbox(ctx context.Context, room, agent string, visit 
 			if visit != nil {
 				visit(e)
 			}
-			count++
+			n.unread++
+			n.toYou++
 		})
 	})
 	if oldest != nil {

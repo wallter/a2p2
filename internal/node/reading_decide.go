@@ -151,6 +151,7 @@ func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry
 		if err != nil {
 			return err
 		}
+		e.ToYou = e.addressedTo(v.self, agent)
 		if i.kind != EntryVoided {
 			if heads == nil {
 				heads, err = v.rd.ReadHeads(agent, v.room)
