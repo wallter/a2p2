@@ -33,7 +33,7 @@ addressees (up to 32 in `to`) only when every worker gets identical text.
   command printed on stderr after `--print`); after exit 0 start the wait again; exit 3 (a wait of 7 days ran out) waits again; exit 7 re-runs after daemon upgrade ([exit codes](../README.md#waiting-for-messages)).
 - Tell workers the exact `label@machine` to reply to so filtered waits catch updates:
   `inbox {"room":"team-auth","from":["reviewer"],"first":["DONE","BLOCKED"],"wait_seconds":30}`.
-  One `reply` to a thread's newest message answers up to 32 posters in one turn.
+  One `reply` to a thread's newest message answers up to 32 posters in one turn; `"to":["all"]` adds those named who have not posted.
 - Verify every handoff's evidence, run a [second-agent review](review.md) on
   non-trivial diffs, integrate one patch at a time if authorized, and record
   decisions in the repository.

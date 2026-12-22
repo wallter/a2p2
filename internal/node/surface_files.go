@@ -65,6 +65,7 @@ func (s *Surface) SendFiles(ctx context.Context, in SendInput, files []string) (
 	if strings.TrimSpace(in.Text) == "" {
 		return FileSent{}, userErr("text must not be empty: a send with files has text, and a withdraw has no files")
 	}
+	in.takeAll()
 	route, err := s.sendRoom(ctx, label, in.Room, in.Replaces, in.ReplyTo, "", in.To)
 	if err != nil {
 		return FileSent{}, err

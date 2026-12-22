@@ -47,6 +47,9 @@ type Entry struct {
 	// ToYou: this unread entry names the agent that reads it.
 	ToYou bool
 
+	// OnlyYou: it names nobody else, so an answer is this agent's alone to give.
+	OnlyYou bool
+
 	AuthorRemoved bool
 	To            []core.Addressee
 

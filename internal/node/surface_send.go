@@ -32,6 +32,8 @@ type SendInput struct {
 	ReplyVersion string
 
 	ClientRef string
+
+	all bool // To was All
 }
 
 const MaxClientRef = 128
@@ -98,6 +100,9 @@ func sendKey(label, room string, in SendInput, to []core.Addressee, everyone boo
 	field(strconv.Itoa(len(in.Choices)))
 	for _, c := range in.Choices {
 		field(c)
+	}
+	if in.all {
+		field(All)
 	}
 	return &store.ClientRef{Agent: label, Ref: in.ClientRef, Digest: hex.EncodeToString(h.Sum(nil))}
 }
@@ -170,6 +175,7 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 	if err := s.resolveIDs(ctx, &in.ReplyTo, &in.Replaces); err != nil {
 		return Sent{}, err
 	}
+	in.takeAll()
 	route, err := s.sendRoom(ctx, label, in.Room, in.Replaces, in.ReplyTo, in.ClientRef, in.To)
 	if err != nil {
 		return Sent{}, err
@@ -227,7 +233,7 @@ func (s *Surface) addressTo(ctx context.Context, route sendRoute, to []string, d
 // names nobody, and counts those the limit left out.
 func (s *Surface) addressThread(ctx context.Context, label string, in SendInput, d *Draft) (omitted int, err error) {
 	if len(in.To) == 0 && in.Thread && in.ReplyTo != "" {
-		d.To, omitted, err = s.participants(ctx, d.Room, label, in.ReplyTo)
+		d.To, omitted, err = s.participants(ctx, d.Room, label, in.ReplyTo, in.all)
 	}
 	return omitted, err
 }

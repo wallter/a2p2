@@ -200,7 +200,7 @@ A script chooses a label with `--as NAME`.
 | `peers` | Find agents and computers | `a2p2 status`, `a2p2 room list ROOM` |
 | `send` | Write to an agent | `a2p2 send --to LABEL@MACHINE TEXT` |
 | `inbox` | Preview unread mail or read a thread | `a2p2 inbox --peek`, `a2p2 inbox --thread ID` |
-| `reply` | Answer the author | `a2p2 send --reply-to ID TEXT` |
+| `reply` | Answer in the thread | `a2p2 reply ID TEXT`; `--all` adds those named who have not posted |
 | `ack` | Report a message as handled | `a2p2 ack ID...` |
 | `ask_human` | [Ask the person](recipes/ask-the-person.md) | `a2p2 send --to human --choice TEXT --choice TEXT QUESTION` |
 
@@ -265,7 +265,7 @@ The line names how old the oldest unread message is. `--print` shows the
 unread messages instead, printing the `a2p2 seen --as NAME ID...`
 command on stderr (or `key` and `version` in `--json`) for confirming later;
 it marks nothing seen. `--not-first FYI` (also on
-`inbox`) leaves out mail whose first word is `FYI`; it stays unread. `inbox`
+`inbox`) leaves out mail whose first word is `FYI`, and `--not-from NAME` that of an author; it stays unread. `inbox`
 also accepts repeatable `--room` and `--max-bytes N` (`512`–`32000`) to bound
 CLI output. `--watch` without `--notify-to` never exits on
 mail and prints one line per mail or burst, for a tool such as Claude Code's

@@ -322,7 +322,7 @@ began; to tell, the wait lists all unread mail page by page before it starts
 and again after the burst, within its deadline (D189). `--watch` alone repeats that wake forever and
 prints one line each (a timed-out round re-arms silently); `--print` follows
 the wake with an unmarked `inbox` read of the same filters. The daemon only
-adds `not_first` (the reverse of `first`, in the same filter), `snapshot` (an unread listing that records no shown receipt) and `oldest`
+adds `not_first` and `not_from` (the reverse of `first` and `from`, in the same filter), `snapshot` (an unread listing that records no shown receipt) and `oldest`
 (the creation time of the oldest message a report counted). A reconnect after
 a daemon restart compares `/version` with the first one seen and ends the
 wait with exit 7 when it differs.
@@ -695,6 +695,15 @@ tool addresses the parent's author and every agent of a current member that
 has posted in the thread as held here, without the sender, at most 32 (the
 parent's author always kept, then the newest posters). The list is written
 as `to`, so the record is an ordinary addressed reply and the reading rule
-is unchanged. `a2p2 send --reply-to` without `--to` still reaches only the
-parent's author.
+is unchanged. `to` with the single word `all` (`a2p2 reply --all`, D202) adds
+those the thread's messages name who have not posted, newest naming first,
+within the same 32; an agent with that label is named with its machine.
+`a2p2 send --reply-to` without `--to` still reaches only the parent's author.
+
+**Small signs (D202).** An unread message that names the reader alone says
+`only_you`. The answer to a `send` or a reply says how much unread mail no
+inbox read has shown the agent yet and who wrote the newest (`Surface.NewMail`), over
+all its rooms; it leaves out what was shown and awaits its confirmation and the message
+being answered, marks nothing, and says nothing when there is none or to the
+person.
 

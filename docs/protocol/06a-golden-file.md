@@ -198,7 +198,7 @@ left out of the list (section 10.7).
     "annotations": {
       "destructiveHint": false
     },
-    "description": "Reply in thread (author + up to 32 posters, or set to); marks handled if allowed. One reply to the newest answers several messages.",
+    "description": "Reply in thread (author + up to 32 posters, or to; to=[all] adds those named); marks handled if allowed. One reply to the newest answers several.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

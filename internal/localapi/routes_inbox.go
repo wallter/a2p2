@@ -20,7 +20,7 @@ func inboxRoutes(mux *route, s *node.Surface) {
 	}
 	inboxOpts := func(r InboxReq) node.InboxOpts {
 		o := node.InboxOpts{Rooms: r.Rooms, Limit: r.Limit, MaxBytes: r.MaxBytes, Ceiling: r.Ceiling,
-			After: r.After, From: r.From, First: r.First, NotFirst: r.NotFirst, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: r.WaitMark, Snapshot: r.Snapshot, Listen: r.Listen.opts()}
+			After: r.After, From: r.From, First: r.First, NotFrom: r.NotFrom, NotFirst: r.NotFirst, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: r.WaitMark, Snapshot: r.Snapshot, Listen: r.Listen.opts()}
 		if r.MaxBytes != 0 && r.AsSent {
 			o.Size = func(v node.InboxView) int { return sentSize(respOf(v)) }
 		} else if r.MaxBytes != 0 {
@@ -84,7 +84,7 @@ func inboxRoutes(mux *route, s *node.Surface) {
 			return MarkResp{}, err
 		}
 		o := node.InboxOpts{Rooms: r.Rooms, Limit: r.Limit, Wait: wait, MaxBytes: r.MaxBytes, Ceiling: r.Ceiling, After: r.After,
-			From: r.From, First: r.First, NotFirst: r.NotFirst, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: true, Snapshot: r.Snapshot, SignalOnly: r.SignalOnly, Wake: r.Wake, Listen: r.Listen.opts(), Group: time.Duration(r.GroupMS) * time.Millisecond}
+			From: r.From, First: r.First, NotFrom: r.NotFrom, NotFirst: r.NotFirst, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: true, Snapshot: r.Snapshot, SignalOnly: r.SignalOnly, Wake: r.Wake, Listen: r.Listen.opts(), Group: time.Duration(r.GroupMS) * time.Millisecond}
 		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
 		out := MarkResp{Unread: v.Unread, ToYou: v.ToYou, Mark: v.Mark, SignalOnly: r.SignalOnly, Batch: v.Batch, Overlap: v.Overlap, Oldest: Time(v.Oldest)}
 		if v.Newest != nil {
@@ -139,8 +139,8 @@ func inboxRoutes(mux *route, s *node.Surface) {
 			if err := node.CheckInboxFilters(q.From, q.First); err != nil {
 				return SeenResp{}, err
 			}
-			if len(q.NotFirst) > 0 {
-				return SeenResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "seen next takes no not_first"}
+			if len(q.NotFirst) > 0 || len(q.NotFrom) > 0 {
+				return SeenResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "seen next takes no not_first or not_from"}
 			}
 		}
 		reads := make([]store.Read, 0, len(r.Entries))

@@ -38,7 +38,7 @@ func (s *Surface) Inbox(ctx context.Context, agent, room string, o InboxOpts) (I
 		o.Rooms = slices.Compact(ids)
 	}
 	v, err := s.inboxRead(ctx, agent, room, o)
-	if err == nil && len(v.Entries) == 0 && v.More == 0 && o.After == "" && !o.Mark && len(o.From) == 0 && len(o.First) == 0 && len(o.NotFirst) == 0 && o.Thread == "" {
+	if err == nil && len(v.Entries) == 0 && v.More == 0 && o.After == "" && !o.Mark && len(o.From) == 0 && len(o.First) == 0 && len(o.NotFirst) == 0 && len(o.NotFrom) == 0 && o.Thread == "" {
 		v.Earlier, v.EarlierRooms = s.earlierMessages(ctx, agent, room, o.Rooms...)
 		v.Filtered = s.filteredLevels(ctx, v.levels)
 	}
@@ -253,7 +253,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		var scope waitScope
 		if o.Mark {
 			scope = waitScope{room, waitUnfiltered}
-			if len(f.from) > 0 || len(f.first) > 0 || len(f.notFirst) > 0 {
+			if f.selects() {
 				scope.kind = waitFiltered
 			}
 		}

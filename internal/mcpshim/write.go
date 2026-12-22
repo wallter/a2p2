@@ -112,14 +112,14 @@ func sentOf(m localapi.SendResp, local string) sent {
 	if !m.OnlyMachine {
 		s.Note += noteFetch
 	}
-	for _, n := range recipientNotes(m.NotRegistered, m.NotSeen, m.Quiet, m.IdleHere) {
+	for _, n := range recipientNotes(m.NotRegistered, m.NotSeen, m.Quiet, m.IdleHere, m.NewMail) {
 		s.Note += " " + n
 	}
 	return s
 }
 
 // recipientNotes is what a send that was written says about its recipients.
-func recipientNotes(notRegistered, notSeen []string, quiet []localapi.QuietMachine, idle []localapi.IdleAgent) []string {
+func recipientNotes(notRegistered, notSeen []string, quiet []localapi.QuietMachine, idle []localapi.IdleAgent, mail localapi.NewMail) []string {
 	var notes []string
 	if len(notRegistered) > 0 {
 		notes = append(notes, noteHeld(lines(notRegistered)))
@@ -135,6 +135,9 @@ func recipientNotes(notRegistered, notSeen []string, quiet []localapi.QuietMachi
 			idle[i].Agent = line(idle[i].Agent, 0)
 		}
 		notes = append(notes, localapi.IdleText(idle)+".")
+	}
+	if n := mail.Text(); n != "" {
+		notes = append(notes, n+".")
 	}
 	return notes
 }
@@ -227,7 +230,7 @@ func (sh *shim) sendFiles(ctx context.Context, req localapi.SendReq, files []str
 		Note    string   `json:"note,omitempty"`
 	}
 	if w.State == node.RequestSent {
-		notes := recipientNotes(w.NotRegistered, w.NotSeen, w.Quiet, w.IdleHere)
+		notes := recipientNotes(w.NotRegistered, w.NotSeen, w.Quiet, w.IdleHere, w.NewMail)
 		if _, self := sh.self(ctx); req.Replaces == "" && addressesThisPerson(w.To, self) {
 			if req.ReplyTo != "" {
 				notes = append(notes, forYouNote)
@@ -270,7 +273,7 @@ func (sh *shim) reply(ctx context.Context, in replyIn) (string, error) {
 		out.Note += " " + forYouNote
 	}
 	if m.ToOmitted > 0 {
-		out.Note = fmt.Sprintf("Addressed to at most %d agents: %d who posted in the thread were left out. %s",
+		out.Note = fmt.Sprintf("Addressed to at most %d agents: %d more of the thread were left out. %s",
 			len(m.To), m.ToOmitted, out.Note)
 	}
 

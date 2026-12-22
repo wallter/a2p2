@@ -116,6 +116,9 @@ func (r InboxReq) Needs() []string {
 	if len(r.NotFirst) > 0 {
 		need = append(need, FeatureInboxNotFirst)
 	}
+	if len(r.NotFrom) > 0 {
+		need = append(need, FeatureInboxNotFrom)
+	}
 	if r.WaitMark {
 		need = append(need, FeatureWaitMark)
 	}

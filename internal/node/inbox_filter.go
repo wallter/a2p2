@@ -22,6 +22,7 @@ type inboxFilter struct {
 	rooms      []string
 	after      *Entry
 	from       []fromSel
+	notFrom    []fromSel
 	first      []string
 	notFirst   []string
 	signalOnly bool
@@ -32,7 +33,12 @@ type inboxFilter struct {
 type fromSel struct{ label, node string }
 
 func (f inboxFilter) active() bool {
-	return f.mark || f.after != nil || len(f.from) > 0 || len(f.first) > 0 || len(f.notFirst) > 0
+	return f.mark || f.after != nil || f.selects()
+}
+
+// selects says whether the filter picks messages by author or first word.
+func (f inboxFilter) selects() bool {
+	return len(f.from) > 0 || len(f.notFrom) > 0 || len(f.first) > 0 || len(f.notFirst) > 0
 }
 
 func (o InboxOpts) checkFilters() error {
@@ -57,6 +63,9 @@ func (o InboxOpts) checkFilters() error {
 	if err := CheckInboxFilters(o.From, o.First); err != nil {
 		return err
 	}
+	if err := checkFromList("not_from", o.NotFrom); err != nil {
+		return err
+	}
 	return checkFilterList("not_first", o.NotFirst)
 }
 
@@ -75,7 +84,14 @@ func inboxRoomNames(rooms []string) ([]string, error) {
 }
 
 func CheckInboxFilters(from, first []string) error {
-	if err := checkFilterList("from", from); err != nil {
+	if err := checkFromList("from", from); err != nil {
+		return err
+	}
+	return checkFilterList("first", first)
+}
+
+func checkFromList(field string, from []string) error {
+	if err := checkFilterList(field, from); err != nil {
 		return err
 	}
 	for _, name := range from {
@@ -83,7 +99,7 @@ func CheckInboxFilters(from, first []string) error {
 			return userErr("%q: the machine part is at least %d characters of an id a2p2 status lists", name, MinMachinePrefix)
 		}
 	}
-	return checkFilterList("first", first)
+	return nil
 }
 
 func checkFilterList(name string, values []string) error {
@@ -103,31 +119,12 @@ func (s *Surface) filter(ctx context.Context, o InboxOpts, room string) (inboxFi
 		return inboxFilter{}, err
 	}
 	f := inboxFilter{rooms: o.Rooms, first: normalFirst(o.First), notFirst: normalFirst(o.NotFirst)}
-	var members []string
-	for _, n := range o.From {
-		l, m, ok := strings.Cut(n, "@")
-		if !ok {
-			f.from = append(f.from, fromSel{label: l})
-			continue
-		}
-		if members == nil {
-			var err error
-			members, err = s.machinesOf(ctx, room, o.Rooms)
-			if err != nil {
-				return f, err
-			}
-		}
-		got := machinesWithPrefix(members, m)
-		switch {
-		case len(got) > 1:
-			return f, ambiguousMachine(n, len(got))
-		case len(got) == 0:
-			return f, userErr("%q names no machine of your rooms; write label@ID with one of its machines", n)
-		}
-
-		if !slices.Contains(o.From, l) {
-			f.from = append(f.from, fromSel{label: l, node: got[0]})
-		}
+	var err error
+	if f.from, err = s.fromSelectors(ctx, o.From, room, o.Rooms); err != nil {
+		return f, err
+	}
+	if f.notFrom, err = s.fromSelectors(ctx, o.NotFrom, room, o.Rooms); err != nil {
+		return f, err
 	}
 	if o.After == "" {
 		return f, nil
@@ -139,6 +136,39 @@ func (s *Surface) filter(ctx context.Context, o InboxOpts, room string) (inboxFi
 	a, err := s.anchor(ctx, id)
 	f.after = a
 	return f, err
+}
+
+// fromSelectors resolves labels and label@machine among the machines of the
+// rooms read.
+func (s *Surface) fromSelectors(ctx context.Context, names []string, room string, rooms []string) ([]fromSel, error) {
+	var out []fromSel
+	var members []string
+	for _, n := range names {
+		l, m, ok := strings.Cut(n, "@")
+		if !ok {
+			out = append(out, fromSel{label: l})
+			continue
+		}
+		if members == nil {
+			var err error
+			members, err = s.machinesOf(ctx, room, rooms)
+			if err != nil {
+				return nil, err
+			}
+		}
+		got := machinesWithPrefix(members, m)
+		switch {
+		case len(got) > 1:
+			return nil, ambiguousMachine(n, len(got))
+		case len(got) == 0:
+			return nil, userErr("%q names no machine of your rooms; write label@ID with one of its machines", n)
+		}
+
+		if !slices.Contains(names, l) {
+			out = append(out, fromSel{label: l, node: got[0]})
+		}
+	}
+	return out, nil
 }
 
 func (s *Surface) machinesOf(ctx context.Context, room string, rooms []string) ([]string, error) {
@@ -212,6 +242,9 @@ func (f inboxFilter) match(e Entry) bool {
 
 func (f inboxFilter) matchesMessage(from, node, text string) bool {
 	if len(f.from) > 0 && !fromMatches(from, node, f.from) {
+		return false
+	}
+	if fromMatches(from, node, f.notFrom) {
 		return false
 	}
 	if len(f.first) > 0 || len(f.notFirst) > 0 {

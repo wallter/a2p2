@@ -190,7 +190,7 @@ func (c *cmd) printSendFilesNotices(to []string, w localapi.SendFilesResp, autoR
 	if autoRoom && w.RoomLabel != "" && w.RoomLabel != node.LocalLabel {
 		fmt.Fprintln(c.stderr(), "in room "+display.EscapeDisplay(w.RoomLabel))
 	}
-	m := localapi.SendResp{To: w.To, ToOmitted: w.ToOmitted}
+	m := localapi.SendResp{To: w.To, ToOmitted: w.ToOmitted, NewMail: w.NewMail}
 	if w.State == node.RequestSent {
 		m.NotRegistered, m.NotSeen, m.Quiet, m.IdleHere = w.NotRegistered, w.NotSeen, w.Quiet, w.IdleHere
 	}
@@ -211,7 +211,7 @@ func (c *cmd) printRecipientNotices(to []string, m localapi.SendResp) {
 		fmt.Fprintln(c.stderr(), "to "+escapeAll(m.To, ", "))
 	}
 	if m.ToOmitted > 0 {
-		fmt.Fprintf(c.stderr(), "addressed to at most %d agents: %d who posted in the thread were left out\n", len(m.To), m.ToOmitted)
+		fmt.Fprintf(c.stderr(), "addressed to at most %d agents: %d more of the thread were left out\n", len(m.To), m.ToOmitted)
 	}
 	if line := notRegisteredLine(m.NotRegistered); line != "" {
 		fmt.Fprintln(c.stderr(), "warning: "+line)
@@ -224,6 +224,9 @@ func (c *cmd) printRecipientNotices(to []string, m localapi.SendResp) {
 	}
 	if len(m.IdleHere) > 0 {
 		fmt.Fprintln(c.stderr(), localapi.IdleText(m.IdleHere))
+	}
+	if n := m.NewMail.Text(); n != "" {
+		fmt.Fprintln(c.stderr(), n)
 	}
 }
 

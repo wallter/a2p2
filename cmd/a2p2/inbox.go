@@ -33,7 +33,10 @@ func (c *cmd) inboxFilters(from, first *[]string) {
 	})
 }
 
-func (c *cmd) notFirstFilter(notFirst *[]string) {
+func (c *cmd) excludeFilters(notFrom, notFirst *[]string) {
+	c.selector("not-from", "leave out messages from this author, LABEL or LABEL@MACHINE (repeatable): they stay unread", func(s string) {
+		*notFrom = append(*notFrom, s)
+	})
 	c.selector("not-first", "leave out messages whose first word is WORD, a trailing colon optional, case-sensitive (repeatable): they stay unread", func(s string) {
 		*notFirst = append(*notFirst, s)
 	})
@@ -65,9 +68,9 @@ func inbox(c *cmd, args []string) error {
 	thread := c.scopeFlag("thread", "show this message's thread (or the replies under it); marks nothing")
 	after := c.scopeFlag("after", "only messages after ID (with --thread --wait, sets the wait baseline and prints the full thread)")
 	before := c.scopeFlag("before", "with --thread and --after: stop before ID, as a thread view's hint says")
-	var from, first, notFirst []string
+	var from, first, notFrom, notFirst []string
 	c.inboxFilters(&from, &first)
-	c.notFirstFilter(&notFirst)
+	c.excludeFilters(&notFrom, &notFirst)
 	if err := c.fs.Parse(args); err != nil {
 		return errUsage
 	}
@@ -93,13 +96,13 @@ func inbox(c *cmd, args []string) error {
 			return flagError("--max-bytes cannot be combined with --thread --wait")
 		}
 	}
-	filtered := *after != "" || len(from) > 0 || len(first) > 0 || len(notFirst) > 0
+	filtered := *after != "" || len(from) > 0 || len(first) > 0 || len(notFrom) > 0 || len(notFirst) > 0
 	threadView := *thread != "" && waitFor == 0
 	if *before != "" && (!threadView || *after == "") {
 		return flagError("--before goes with --thread ID --after ID, as a thread view's hint gives them")
 	}
-	if threadView && (len(*rooms) > 0 || *limit > 0 || len(from) > 0 || len(first) > 0 || len(notFirst) > 0) {
-		return flagError("for a thread view use --thread ID [--after ID] [--max-bytes N]. Leave out --room, --limit, --from, --first and --not-first")
+	if threadView && (len(*rooms) > 0 || *limit > 0 || len(from) > 0 || len(first) > 0 || len(notFrom) > 0 || len(notFirst) > 0) {
+		return flagError("for a thread view use --thread ID [--after ID] [--max-bytes N]. Leave out --room, --limit, --from, --first, --not-from and --not-first")
 	}
 
 	registration, err := c.registerActor("inbox", !*peek && *thread == "")
@@ -124,11 +127,11 @@ func inbox(c *cmd, args []string) error {
 		})
 	}
 	if *thread != "" {
-		q := localapi.InboxReq{Agent: me, Room: roomName, Limit: *limit, After: *after, From: from, First: first, NotFirst: notFirst, Thread: *thread}
+		q := localapi.InboxReq{Agent: me, Room: roomName, Limit: *limit, After: *after, From: from, First: first, NotFrom: notFrom, NotFirst: notFirst, Thread: *thread}
 		return c.threadWait(cl, q, waitFor, as, registration.Features)
 	}
 
-	q := localapi.InboxReq{Agent: me, Room: roomName, Rooms: names, MaxBytes: *maxBytes, Limit: *limit, After: *after, From: from, First: first, NotFirst: notFirst}
+	q := localapi.InboxReq{Agent: me, Room: roomName, Rooms: names, MaxBytes: *maxBytes, Limit: *limit, After: *after, From: from, First: first, NotFrom: notFrom, NotFirst: notFirst}
 	if !c.flagSet("max-bytes") {
 		agentPage(&q)
 	}

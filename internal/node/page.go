@@ -45,6 +45,7 @@ type InboxOpts struct {
 
 	After       string
 	From, First []string
+	NotFrom     []string
 	NotFirst    []string
 
 	Thread string

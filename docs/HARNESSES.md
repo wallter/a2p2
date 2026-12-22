@@ -526,7 +526,7 @@ how many messages the burst held and `oldest` how old the oldest was. The line
 marks nothing seen; read with the inbox tool or `a2p2 inbox --as LABEL`.
 `--settle 30` turns a burst into one line after 30 quiet seconds. Repeat
 `--room` to watch selected rooms (`--room origin --room local`), and add
-`--not-first FYI` to keep chatter from waking the session. The watcher
+`--not-first FYI` or `--not-from LABEL` to keep chatter from waking the session. The watcher
 keeps retrying while the daemon is away (pauses of 2 s growing to 30 s, one
 stderr line when it goes and one when it returns) and never exits 2 for an
 outage; it exits 7 if the daemon came back as another build (re-run with the

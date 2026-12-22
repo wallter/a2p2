@@ -4210,3 +4210,12 @@ IDs for each.
 and `wait --print` print it. An ID alone means the message as first sent, so only an
 edited message needs a version, short too. What the reader was not shown is still
 refused, and a short form that fits two records is refused with the full ones.
+
+Nor could an agent tell a question to it alone from one to many. An unread entry
+says `only_you` when it is so, and nothing otherwise. `wait` and `inbox` take
+`--not-from`, the reverse of `--from`. `reply --all`, in MCP `to: ["all"]`, adds those the
+thread names who have not posted; an agent labelled `all` is named with its machine.
+The answer to a send ends with `N new unread, newest from X` only when there is
+mail that no inbox read has shown the agent. Mail shown and not yet confirmed is left
+out, since every reply to a page would repeat it. Rejected: an urgency flag, file leases
+and one default room.

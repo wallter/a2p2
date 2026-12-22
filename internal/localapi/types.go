@@ -56,6 +56,7 @@ type (
 		OnlyMachine   bool           `json:"only_machine,omitempty"`
 		Quiet         []QuietMachine `json:"quiet,omitempty"`
 		IdleHere      []IdleAgent    `json:"idle_here,omitempty"`
+		NewMail
 	}
 
 	FetchReq struct {
@@ -127,6 +128,13 @@ type (
 		Quiet []QuietMachine `json:"quiet,omitempty"`
 		// IdleHere names the addressees on this machine idle for days.
 		IdleHere []IdleAgent `json:"idle_here,omitempty"`
+		NewMail
+	}
+
+	// NewMail is the sender's unread mail that no inbox read has shown it.
+	NewMail struct {
+		NewUnread  int    `json:"new_unread,omitempty"`
+		NewestFrom string `json:"newest_from,omitempty"`
 	}
 
 	IdleAgent struct {
@@ -163,7 +171,9 @@ type (
 		First []string `json:"first,omitempty"`
 
 		NotFirst []string `json:"not_first,omitempty"`
-		Thread   string   `json:"thread,omitempty"`
+		// NotFrom leaves out messages by author, named as in From.
+		NotFrom []string `json:"not_from,omitempty"`
+		Thread  string   `json:"thread,omitempty"`
 
 		ThreadAfter string `json:"thread_after,omitempty"`
 
@@ -206,6 +216,7 @@ type (
 		IDShared        bool     `json:"id_shared,omitempty"`
 		AuthorRemoved   bool     `json:"author_removed,omitempty"`
 		To              []string `json:"to,omitempty"`
+		OnlyYou         bool     `json:"only_you,omitempty"` // an unread entry that names the reader alone
 
 		AskHandled  bool   `json:"ask_handled,omitempty"`
 		Parent      string `json:"parent,omitempty"`
@@ -815,7 +826,7 @@ type (
 )
 
 func (r InboxReq) Filtered() bool {
-	return len(r.Rooms) > 0 || r.After != "" || len(r.From) > 0 || len(r.First) > 0 || len(r.NotFirst) > 0 || r.Snapshot || r.Thread != "" || r.ThreadAfter != "" || r.OtherAfter != "" || r.WaitMark
+	return len(r.Rooms) > 0 || r.After != "" || len(r.From) > 0 || len(r.First) > 0 || len(r.NotFirst) > 0 || len(r.NotFrom) > 0 || r.Snapshot || r.Thread != "" || r.ThreadAfter != "" || r.OtherAfter != "" || r.WaitMark
 }
 
 func (r InboxReq) InboxRoute() string {

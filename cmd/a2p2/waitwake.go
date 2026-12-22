@@ -150,7 +150,7 @@ func (c *cmd) wakeRound(o wakeOpts, guard *versionGuard, down *outage) error {
 
 // peekReq reads the unread listing that the wait selects, leaving no trace.
 func peekReq(q localapi.InboxReq, me string) localapi.InboxReq {
-	return localapi.InboxReq{Agent: me, Room: q.Room, Rooms: q.Rooms, From: q.From, First: q.First, NotFirst: q.NotFirst, Limit: node.MaxInboxLimit, Snapshot: true}
+	return localapi.InboxReq{Agent: me, Room: q.Room, Rooms: q.Rooms, From: q.From, First: q.First, NotFrom: q.NotFrom, NotFirst: q.NotFirst, Limit: node.MaxInboxLimit, Snapshot: true}
 }
 
 func (c *cmd) rideError(err error) error {
@@ -343,7 +343,7 @@ func wakeLine(label string, b burst, age string, now time.Time) string {
 }
 
 func (c *cmd) printUnread(o wakeOpts, g *versionGuard, ride waitRide, me, label string) error {
-	q := localapi.InboxReq{Agent: me, Room: o.q.Room, Rooms: o.q.Rooms, From: o.q.From, First: o.q.First, NotFirst: o.q.NotFirst}
+	q := localapi.InboxReq{Agent: me, Room: o.q.Room, Rooms: o.q.Rooms, From: o.q.From, First: o.q.First, NotFrom: o.q.NotFrom, NotFirst: o.q.NotFirst}
 	agentPage(&q)
 	raw, res, err := readInboxRide(c.ctx, g, q, 0, ride)
 	if err != nil {

@@ -37,12 +37,19 @@ func replyCmd(c *cmd, args []string) error {
 	allowSecret := c.fs.Bool("allow-secret", false, "send text the secret check refused (a false positive only)")
 	var to, files multi
 	c.fs.Var(&to, "to", "override thread recipients (repeatable), or everyone alone")
+	all := c.fs.Bool("all", false, "address also those the thread names who have not posted in it")
 	c.fs.Var(&files, "file", "attach this file (repeatable, at most 8)")
 	if err := c.fs.Parse(knownFlagsFirst(c.fs, args)); err != nil {
 		return errUsage
 	}
 
 	everyone := slices.Contains(to, node.Everyone)
+	if *all {
+		if len(to) > 0 {
+			return flagError("--all and --to cannot be combined")
+		}
+		to = multi{node.All}
+	}
 	switch {
 	case clientRef != "" && len(files) != 0:
 		return flagError("--client-ref cannot be combined with --file")

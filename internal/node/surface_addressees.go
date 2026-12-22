@@ -13,7 +13,19 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-func (s *Surface) participants(ctx context.Context, room, sender, parent string) ([]core.Addressee, int, error) {
+// All, as the only addressee of a thread reply, is everybody of the thread: the
+// writers a reply addresses anyway, and those its messages name who have not
+// written. An agent with this label is named with its machine.
+const All = "all"
+
+// takeAll reads All off the addressees of a thread reply.
+func (in *SendInput) takeAll() {
+	if in.Thread && in.ReplyTo != "" && len(in.To) == 1 && in.To[0] == All {
+		in.To, in.all = nil, true
+	}
+}
+
+func (s *Surface) participants(ctx context.Context, room, sender, parent string, all bool) ([]core.Addressee, int, error) {
 	st, err := s.r.State(room)
 	if err != nil {
 		return nil, 0, err
@@ -49,7 +61,11 @@ func (s *Surface) participants(ctx context.Context, room, sender, parent string)
 			root = parent
 		}
 		add(p.Record.Author(), f.Agent, true)
-		return rd.ThreadWriters(room, root, func(author, agent string) { add(author, agent, false) })
+		err = rd.ThreadWriters(room, root, func(author, agent string) { add(author, agent, false) })
+		if err != nil || !all {
+			return err
+		}
+		return threadAddressees(rd, room, root, func(a core.Addressee) { add(a.Node, a.Agent, false) })
 	})
 	if err != nil {
 		return nil, 0, err

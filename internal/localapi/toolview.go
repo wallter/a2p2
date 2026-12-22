@@ -18,6 +18,8 @@ const FeatureInboxFilters = "inbox_filters"
 
 const FeatureInboxNotFirst = "inbox_not_first"
 
+const FeatureInboxNotFrom = "inbox_not_from"
+
 const FeatureInboxRooms = "inbox_rooms"
 
 const FeatureDefaultLevel = "default_level"
@@ -176,6 +178,7 @@ type ToolEntry struct {
 	IDShared        bool     `json:"id_shared,omitempty"`
 	AuthorRemoved   bool     `json:"author_removed,omitempty"`
 	To              []string `json:"to,omitempty"`
+	OnlyYou         bool     `json:"only_you,omitempty"`
 	AskHandled      bool     `json:"ask_handled,omitempty"`
 	Skipped         bool     `json:"skipped,omitempty"`
 	Parent          string   `json:"parent,omitempty"`
@@ -250,7 +253,7 @@ func toolEntry(e Entry) ToolEntry {
 	x := ToolEntry{ID: id(e.ID), Kind: e.Kind, Edited: e.Edited, Room: ToolLine(e.RoomLabel, 0), From: ToolLine(e.From, 0), ChangedBy: ToolLine(e.ChangedBy, 0),
 		ChangedByPerson: ToolChangedByPerson(e.ChangedBy, e.FromThisMachine),
 		FromThisMachine: e.FromThisMachine, Person: ToolTextPerson(e.From, e.ChangedBy, e.FromThisMachine), IDShared: e.IDShared, AuthorRemoved: e.AuthorRemoved,
-		To: ToolLines(e.To), AskHandled: e.AskHandled, Skipped: e.Skipped, Parent: id(e.Parent), Thread: id(e.Thread), Re: ToolLine(e.ParentLine, 0), Late: e.Late, Created: e.Created,
+		To: ToolLines(e.To), OnlyYou: e.OnlyYou, AskHandled: e.AskHandled, Skipped: e.Skipped, Parent: id(e.Parent), Thread: id(e.Thread), Re: ToolLine(e.ParentLine, 0), Late: e.Late, Created: e.Created,
 		Text: display.EscapeDisplayText(e.Text), TextCut: ToolCut(id(e.ID), e.TextCut), Choices: ToolLines(e.Choices),
 		Files: slices.Clone(e.Files), FilesPending: e.FilesPending, FilesNote: e.FilesNote, Request: e.Request, State: e.State, Reason: ToolLine(e.Reason, 0)}
 	for i := range x.Files {

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -60,7 +61,9 @@ func Handler(s *node.Surface, info Info) http.Handler {
 			if f.State == node.RequestSent && f.Replaces == "" {
 				s.Answered(ctx, in.Agent, f.Draft.Parent, f.Draft.Base)
 			}
-			return SendFilesRespOf(ctx, s, f), nil
+			out := SendFilesRespOf(ctx, s, f)
+			out.NewMail = newMailOf(s.NewMail(ctx, in.Agent, in.ReplyTo))
+			return out, nil
 		}
 		m, err := s.Send(ctx, in)
 		if err == nil && in.ReplyTo != "" && m.ReplyVersion != "" {
@@ -69,6 +72,9 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		out := SendRespOf(ctx, s, m)
 		if err == nil && m.Already && in.ReplyTo != "" {
 			out.ParentEdited, err = s.Revised(ctx, in.ReplyTo)
+		}
+		if err == nil && !m.Already {
+			out.NewMail = newMailOf(s.NewMail(ctx, in.Agent, in.ReplyTo))
 		}
 		return out, err
 	})
@@ -86,6 +92,16 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	statusRoutes(mux, s, info)
 	serveVersions(mux.ServeMux, info.Version)
 	return mux.ServeMux
+}
+
+func newMailOf(m node.NewMail) NewMail { return NewMail{NewUnread: m.Count, NewestFrom: m.From} }
+
+// Text is what a send says about the sender's own new mail, or nothing.
+func (m NewMail) Text() string {
+	if m.NewUnread == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d new unread, newest from %s", m.NewUnread, display.EscapeDisplay(m.NewestFrom))
 }
 
 func quietMachinesOf(to []core.Addressee, toIDs []string, quiet []node.QuietMachine) []QuietMachine {

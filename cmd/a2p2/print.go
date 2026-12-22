@@ -53,6 +53,9 @@ func printEntry(w io.Writer, e localapi.Entry, as string, showRoom bool) {
 	if len(e.To) > 0 {
 		head += " → " + escapeAll(e.To, ", ")
 	}
+	if e.OnlyYou {
+		head += " [only you]"
+	}
 	if e.IDShared {
 		head += " [" + idSharedWords + "]"
 	}

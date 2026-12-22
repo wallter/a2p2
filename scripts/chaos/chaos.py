@@ -957,6 +957,7 @@ ENTRY_LOCAL = (
     "id_shared",          # another machine known here has the same short id
     "late",               # this agent confirmed a later record of the author; checked on its own
     "skipped",            # this agent's level kept it out of its inbox
+    "only_you",           # this unread entry names the reading agent alone
     "text_cut",           # this read's byte budget cut the text
     "files_pending",      # this machine does not hold the file list yet
     "files_note",         # why this machine will not get the file list

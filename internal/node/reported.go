@@ -98,18 +98,24 @@ type pendingMark struct {
 type reportedKV struct{ k, v string }
 
 func reportedKey(label, room string, f inboxFilter) string {
-	var from []string
-	for _, x := range f.from {
-		from = append(from, x.label+"@"+x.node)
+	names := func(sel []fromSel) []string {
+		var out []string
+		for _, x := range sel {
+			out = append(out, x.label+"@"+x.node)
+		}
+		slices.Sort(out)
+		return slices.Compact(out)
 	}
 	first := slices.Clone(f.first)
 	notFirst := slices.Clone(f.notFirst)
-	slices.Sort(from)
 	slices.Sort(first)
 	slices.Sort(notFirst)
-	key := []any{label, room, slices.Compact(from), slices.Compact(first)}
+	key := []any{label, room, names(f.from), slices.Compact(first)}
 	if len(notFirst) > 0 {
 		key = append(key, slices.Compact(notFirst))
+	}
+	if len(f.notFrom) > 0 {
+		key = append(key, map[string][]string{"not_from": names(f.notFrom)})
 	}
 	b, _ := json.Marshal(key)
 	return string(b)
