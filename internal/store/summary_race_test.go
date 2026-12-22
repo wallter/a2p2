@@ -152,6 +152,7 @@ func TestACancelledSummaryReadNeverLeavesAStaleEntry(t *testing.T) {
 		for _, cold := range []bool{true, false} {
 			for kind := 0; kind < 3; kind++ {
 				t.Run(fmt.Sprint(point, cold, kind), func(t *testing.T) {
+					t.Parallel()
 					g := newCancelRig(t, 4)
 					if cold {
 						g.cold()

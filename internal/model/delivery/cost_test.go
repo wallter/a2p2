@@ -41,6 +41,7 @@ func streamCost(persist bool) (streams, bytes int) {
 }
 
 func TestStreamCostForSixtyFourMachinesOverThirtyDays(t *testing.T) {
+	t.Parallel()
 	if !deep() {
 		t.Skip("measurement; run with A2P2_MODEL_DEEP=1")
 	}

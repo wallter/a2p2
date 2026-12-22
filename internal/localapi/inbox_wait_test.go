@@ -11,6 +11,7 @@ import (
 )
 
 func TestInboxRequestFiltersAndKeepsTheAnswerKeys(t *testing.T) {
+	t.Parallel()
 	a, _ := newPair(t)
 	alice := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "alice", Cwd: "/w/a"}).ID
 	bob := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "bob", Cwd: "/w/b"}).ID
@@ -45,6 +46,7 @@ func TestInboxRequestFiltersAndKeepsTheAnswerKeys(t *testing.T) {
 }
 
 func TestStatusAndTheAgentBoardShowAnAgentListeningWhileItsWaitIsOpen(t *testing.T) {
+	t.Parallel()
 	a, _ := newPair(t)
 	bob := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "bob", Cwd: "/w/b"}).ID
 	listening := func() bool {
@@ -92,6 +94,7 @@ func TestStatusAndTheAgentBoardShowAnAgentListeningWhileItsWaitIsOpen(t *testing
 }
 
 func TestUnreadReportsNoListenerOnlyForUnreadMailWhileNoWaitIsOpen(t *testing.T) {
+	t.Parallel()
 	a, _ := newPair(t)
 	alice := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "alice", Cwd: "/w/a"}).ID
 	bob := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "bob", Cwd: "/w/b"}).ID

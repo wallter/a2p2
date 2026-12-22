@@ -11,6 +11,7 @@ import (
 )
 
 func TestBriefStatusMatchesFullWithoutReadingStore(t *testing.T) {
+	t.Parallel()
 	a, _ := newPair(t)
 	ctx := t.Context()
 	var full Status
@@ -63,6 +64,7 @@ func BenchmarkStatusProbe(b *testing.B) {
 }
 
 func TestPeerStatusMatchesRecentAgents(t *testing.T) {
+	t.Parallel()
 	a, _ := newPair(t)
 	ctx := t.Context()
 	active := time.Now().Add(time.Hour)
@@ -115,6 +117,7 @@ func BenchmarkPeerStatus(b *testing.B) {
 }
 
 func TestRegistrationFeaturesMatchStatus(t *testing.T) {
+	t.Parallel()
 	a, _ := newPair(t)
 	full := call[RegisterResp](t, a.c, "register", RegisterReq{Harness: "cli", Label: "reader"})
 	brief, err := a.c.BriefStatus(t.Context())
@@ -124,6 +127,7 @@ func TestRegistrationFeaturesMatchStatus(t *testing.T) {
 }
 
 func TestStatusSamplesOpenFilesOnlyOnRequest(t *testing.T) {
+	t.Parallel()
 	a, _ := newPair(t)
 	plain := call[map[string]json.RawMessage](t, a.c, "status", StatusReq{})
 	if _, exists := plain["open_files"]; exists {

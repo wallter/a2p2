@@ -40,6 +40,7 @@ func TestAnAgentShownAFileInAThreadViewMayFetchItButNotReportItHandled(t *testin
 }
 
 func TestOnAReadersMachineAFileShownInHistoryOrSkippedMayBeFetched(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, view := range []string{"history", "skipped"} {
 		t.Run(view, func(t *testing.T) {

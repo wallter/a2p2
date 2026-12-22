@@ -6,6 +6,7 @@ import (
 )
 
 func TestAgentAdmittedAfterAKickoffReportsItHandledAfterReadingTheThread(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	kick := must(w.Send("A", "a", Msg{Body: "kickoff", AskHandled: true}))
 	must(w.Admit("C", "A", true, "c"))
@@ -28,6 +29,7 @@ func TestAgentAdmittedAfterAKickoffReportsItHandledAfterReadingTheThread(t *test
 }
 
 func TestAgentAtLevelNoneReportsHandledWhatSkippedShowedIt(t *testing.T) {
+	t.Parallel()
 	w := levelRoom()
 	if err := w.SetLevel("A", "a", None); err != nil {
 		t.Fatal(err)
@@ -48,6 +50,7 @@ func TestAgentAtLevelNoneReportsHandledWhatSkippedShowedIt(t *testing.T) {
 }
 
 func TestReadingAThreadDoesNotLetANonAddresseeReportHandled(t *testing.T) {
+	t.Parallel()
 	w := levelRoom()
 	toB := post(w, Msg{Body: "to b", To: []Addr{{"A", "b"}}})
 	plain := post(w, Msg{Body: "plain"})
@@ -63,6 +66,7 @@ func TestReadingAThreadDoesNotLetANonAddresseeReportHandled(t *testing.T) {
 }
 
 func TestMessageListedAtAllAndConfirmedAfterSwitchingToNoneStaysConfirmed(t *testing.T) {
+	t.Parallel()
 	w := levelRoom()
 	id := post(w, Msg{Body: "to a", To: []Addr{{"A", "a"}}})
 	pull(t, w, "A", "B")
@@ -88,6 +92,7 @@ func TestMessageListedAtAllAndConfirmedAfterSwitchingToNoneStaysConfirmed(t *tes
 }
 
 func TestLevelChangeDoesNotHideAMessageTheInboxListed(t *testing.T) {
+	t.Parallel()
 	w := levelRoom()
 	post(w, Msg{Body: "to a", To: []Addr{{"A", "a"}}})
 	pull(t, w, "A", "B")
@@ -101,6 +106,7 @@ func TestLevelChangeDoesNotHideAMessageTheInboxListed(t *testing.T) {
 }
 
 func TestSeenRefusesWhatOnlyAThreadOrSkippedViewShowed(t *testing.T) {
+	t.Parallel()
 	w := levelRoom()
 	id := post(w, Msg{Body: "to a", To: []Addr{{"A", "a"}}})
 	pull(t, w, "A", "B")
@@ -117,6 +123,7 @@ func TestSeenRefusesWhatOnlyAThreadOrSkippedViewShowed(t *testing.T) {
 }
 
 func TestSkippedListsAMessageWhoseTextExpiredAsExpired(t *testing.T) {
+	t.Parallel()
 	w := levelRoom()
 	if err := w.SetLevel("A", "a", None); err != nil {
 		t.Fatal(err)
@@ -128,6 +135,7 @@ func TestSkippedListsAMessageWhoseTextExpiredAsExpired(t *testing.T) {
 }
 
 func TestBranchUnderAnUnheldMessageListsItsRepliesWithTheParentMissing(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	p := must(w.Send("A", "a", Msg{Body: "parent"}))
 	pull(t, w, "B", "A")
@@ -143,6 +151,7 @@ func TestBranchUnderAnUnheldMessageListsItsRepliesWithTheParentMissing(t *testin
 }
 
 func TestBranchUnderAHeaderWithoutTextListsItsRepliesWithTheParentMissing(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	p := must(w.Send("A", "a", Msg{Body: "parent"}))
 	must(w.Admit("C", "A", false, "c"))
@@ -159,6 +168,7 @@ func TestBranchUnderAHeaderWithoutTextListsItsRepliesWithTheParentMissing(t *tes
 }
 
 func TestMarkedForEveryoneIsTheTextsOwnMark(t *testing.T) {
+	t.Parallel()
 	for text, want := range map[string]bool{
 		"@everyone": true, "@everyone please read": true, "@EVERYONE: stop": true,
 		"@Everyone, hi": true, "@everyone\nnext": true, "@everyone-wide": true,

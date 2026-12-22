@@ -30,6 +30,7 @@ func sameState(a, b State) bool {
 }
 
 func TestStolenCreatorKeyForkFromFirstEntryIsRefusedByEveryMember(t *testing.T) {
+	t.Parallel()
 	r, h0 := threeAdmins(t)
 	honest := r.entries(h0...)
 	f2 := r.fork("A", 2, r.root, kAdmin, "X", r.root)
@@ -65,6 +66,7 @@ func TestStolenCreatorKeyForkFromFirstEntryIsRefusedByEveryMember(t *testing.T) 
 }
 
 func TestForkInsideSoleAdminPeriodFoolsOnlyMachinesMissingThatEntry(t *testing.T) {
+	t.Parallel()
 	r := newRoom(t, "A")
 	addD := r.add("A", "D")
 	dView := r.entries(addD)
@@ -100,6 +102,7 @@ func TestForkInsideSoleAdminPeriodFoolsOnlyMachinesMissingThatEntry(t *testing.T
 }
 
 func TestBackupRestoreForkIsSettledByRemovalOfTheForkingAdmin(t *testing.T) {
+	t.Parallel()
 	r, h0 := threeAdmins(t)
 	lastB := r.last["B"]
 	addD := r.add("B", "D", h0...)
@@ -129,6 +132,7 @@ func TestBackupRestoreForkIsSettledByRemovalOfTheForkingAdmin(t *testing.T) {
 }
 
 func TestForkInTwoAdminRoomIsSettledByTheOtherAdminAlone(t *testing.T) {
+	t.Parallel()
 	r, h1, addD, addE := twoAdminFork(t)
 	p1, p2 := machineWith(r.entries(h1...)), machineWith(r.entries(h1...))
 	p1.receive(r.byID[addD], r.byID[addE])
@@ -160,6 +164,7 @@ func twoAdminFork(t *testing.T) (r *room, h1 []string, addD, addE string) {
 }
 
 func TestForkSettledByOneRemoverKeepsTheBranchItHadSeen(t *testing.T) {
+	t.Parallel()
 	r, h1, addD, addE := twoAdminFork(t)
 	ra := r.remove("A", "B", append(h1, addD)...)
 	st := r.state(final)
@@ -177,6 +182,7 @@ func TestForkSettledByOneRemoverKeepsTheBranchItHadSeen(t *testing.T) {
 }
 
 func TestForkEvidenceNeedsTwoEntriesByOneKeyAtOnePosition(t *testing.T) {
+	t.Parallel()
 	r := newRoom(t, "A")
 	r.admin("A", "B")
 	addP := r.add("B", "P", r.all()...)
@@ -191,6 +197,7 @@ func TestForkEvidenceNeedsTwoEntriesByOneKeyAtOnePosition(t *testing.T) {
 }
 
 func TestForkByMemberWhoIsNotAnAdminChangesNothing(t *testing.T) {
+	t.Parallel()
 	r := newRoom(t, "A")
 	r.admin("A", "B")
 	r.add("A", "M", r.all()...)
@@ -211,6 +218,7 @@ func TestForkByMemberWhoIsNotAnAdminChangesNothing(t *testing.T) {
 }
 
 func TestAFirstEntryThatHadNotSeenTheGrantNamingItsKeyIsInvalid(t *testing.T) {
+	t.Parallel()
 	r := newRoom(t, "A")
 	r.admin("A", "B")
 	r.add("A", "K", r.all()...)
@@ -226,6 +234,7 @@ func TestAFirstEntryThatHadNotSeenTheGrantNamingItsKeyIsInvalid(t *testing.T) {
 }
 
 func TestAFirstEntryThatSawTheGrantThroughAnAncestorIsAccepted(t *testing.T) {
+	t.Parallel()
 	r := newRoom(t, "A")
 	r.admin("A", "B")
 	r.add("A", "K", r.all()...)
@@ -243,6 +252,7 @@ func TestAFirstEntryThatSawTheGrantThroughAnAncestorIsAccepted(t *testing.T) {
 }
 
 func TestEntriesOfAKeyNeverMadeAnAdminAreInvalid(t *testing.T) {
+	t.Parallel()
 	r := newRoom(t, "A")
 	r.admin("A", "B")
 	r.add("A", "M", r.all()...)
@@ -269,6 +279,7 @@ func TestEntriesOfAKeyNeverMadeAnAdminAreInvalid(t *testing.T) {
 }
 
 func TestReadmittedAdminAfterSettledForkCanGrantAgain(t *testing.T) {
+	t.Parallel()
 	r, h0 := threeAdmins(t)
 	lastB := r.last["B"]
 	addD := r.add("B", "D", h0...)
@@ -286,6 +297,7 @@ func TestReadmittedAdminAfterSettledForkCanGrantAgain(t *testing.T) {
 }
 
 func TestForkTurningAnEarlierRemovalIntoAnAdminRemovalKeepsLaterGrants(t *testing.T) {
+	t.Parallel()
 	r := newRoom(t, "A")
 	e1 := r.add("A", "B")
 	e2 := r.remove("A", "B", r.all()...)
@@ -303,6 +315,7 @@ func TestForkTurningAnEarlierRemovalIntoAnAdminRemovalKeepsLaterGrants(t *testin
 }
 
 func TestStolenKeyCanSecondAForkingKeysVoidedRemovalAndThenJoinTheRemoval(t *testing.T) {
+	t.Parallel()
 	r, _ := threeAdmins(t)
 	r.admin("A", "D", r.all()...)
 	r.admin("B", "D", r.all()...)
@@ -332,6 +345,7 @@ func holds(m *Machine, ids ...string) bool {
 }
 
 func TestOneOpenForkDoesNotHoldBackSettlingAnother(t *testing.T) {
+	t.Parallel()
 	for _, bFirst := range []bool{true, false} {
 		r, _ := threeAdmins(t)
 		r.admin("A", "D", r.all()...)
@@ -385,6 +399,7 @@ func TestOneOpenForkDoesNotHoldBackSettlingAnother(t *testing.T) {
 }
 
 func TestSettlingRemovalNamesOnlyAcceptedEntries(t *testing.T) {
+	t.Parallel()
 	r, h1, addD, addE := twoAdminFork(t)
 	a := machineWith(r.entries(h1...))
 	a.receive(r.byID[addD], r.byID[addE])
@@ -412,6 +427,7 @@ func TestSettlingRemovalNamesOnlyAcceptedEntries(t *testing.T) {
 }
 
 func TestSettlingRemovalThatNamesAnotherOpenForkWaitsForIt(t *testing.T) {
+	t.Parallel()
 	r, _ := threeAdmins(t)
 	r.admin("A", "D", r.all()...)
 	r.admin("B", "D", r.all()...)
@@ -493,6 +509,7 @@ func wantStillRefused(t *testing.T, r *room, honest []string, f string, rest ...
 }
 
 func TestAVoteWhoseRoleRestsOnAForkedBranchDoesNotPairWithTheEvidence(t *testing.T) {
+	t.Parallel()
 	for _, n := range []int{2, 3} {
 		r, honest, f := soleAdminFork(t, n)
 		rx := r.next("X", kRemove, "A", f)
@@ -506,6 +523,7 @@ func TestAVoteWhoseRoleRestsOnAForkedBranchDoesNotPairWithTheEvidence(t *testing
 }
 
 func TestRemovalVotesRestingOnDifferentBranchesDoNotCombine(t *testing.T) {
+	t.Parallel()
 	for _, n := range []int{2, 3} {
 		r, honest, f := soleAdminFork(t, n)
 		rx := r.next("X", kRemove, "A", f)
@@ -523,6 +541,7 @@ func TestRemovalVotesRestingOnDifferentBranchesDoNotCombine(t *testing.T) {
 }
 
 func TestTwoAdminsOnOneBranchRemoveTheForkingKey(t *testing.T) {
+	t.Parallel()
 	r, honest, f := soleAdminFork(t, 3)
 	rx := r.next("X", kRemove, "A", f)
 	rb := r.remove("B", "A", honest...)
@@ -539,6 +558,7 @@ func TestTwoAdminsOnOneBranchRemoveTheForkingKey(t *testing.T) {
 }
 
 func TestAForkedBranchWithAdminsOfItsOwnDoesNotSettleTheFork(t *testing.T) {
+	t.Parallel()
 	r, honest, f := soleAdminFork(t, 3)
 	fy := r.fork("A", 3, f, kAdmin, "Y", f)
 	xy := r.next("X", kAdmin, "Y", f, fy)
@@ -558,6 +578,7 @@ func TestAForkedBranchWithAdminsOfItsOwnDoesNotSettleTheFork(t *testing.T) {
 }
 
 func TestAForkAfterTheOtherAdminsWereNamedIsSettledByOneOfThem(t *testing.T) {
+	t.Parallel()
 	r, honest := threeAdmins(t)
 	lastA := r.last["A"]
 	addD := r.add("A", "D", honest...)
@@ -570,6 +591,7 @@ func TestAForkAfterTheOtherAdminsWereNamedIsSettledByOneOfThem(t *testing.T) {
 }
 
 func TestARoleThatAlsoNeededAnotherAdminsGrantIsNotBoundToTheFork(t *testing.T) {
+	t.Parallel()
 	r := newRoom(t, "A")
 	e1 := r.admin("A", "B")
 	r.remove("A", "B", r.all()...)
@@ -585,6 +607,7 @@ func TestARoleThatAlsoNeededAnotherAdminsGrantIsNotBoundToTheFork(t *testing.T) 
 }
 
 func TestAForkSignedAfterTheKeysRemovalLeavesTheRemovalInPlace(t *testing.T) {
+	t.Parallel()
 	r := newRoom(t, "A")
 	e1 := r.admin("A", "B")
 	r.admin("A", "C", r.all()...)

@@ -35,6 +35,7 @@ func rawCall(t *testing.T, c *Client, name, body string) (int, map[string]any, s
 }
 
 func TestEveryRefusalCarriesAStableCodeAndWhetherRetryingCanHelp(t *testing.T) {
+	t.Parallel()
 	a, _ := newPair(t)
 	ctx := context.Background()
 	alice := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "alice", Cwd: "/w/alice"}).ID
@@ -95,6 +96,7 @@ func asError(err error, e **Error) bool {
 }
 
 func TestResponsesWriteAngleBracketsAndAmpersandsAsWritten(t *testing.T) {
+	t.Parallel()
 	a, _ := newPair(t)
 	alice := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "alice", Cwd: "/w/alice"}).ID
 	text := `if a < b && c > d { "<script>" }`
@@ -110,6 +112,7 @@ func TestResponsesWriteAngleBracketsAndAmpersandsAsWritten(t *testing.T) {
 }
 
 func TestAWaitCutShortByTheDaemonStoppingSaysSoAndCanBeRepeated(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"inbox", "alerts"} {
 		a, _ := newPair(t)
 		id := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "w", Cwd: "/w/w"}).ID
@@ -155,6 +158,7 @@ func (s startupReply) RoundTrip(*http.Request) (*http.Response, error) {
 }
 
 func TestLegacyStartupReplyIsRetryable(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		body, code string
 		retry      bool

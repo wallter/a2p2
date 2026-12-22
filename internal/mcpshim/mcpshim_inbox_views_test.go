@@ -81,6 +81,7 @@ func TestInboxValidViewCombinationsStillWork(t *testing.T) {
 func localapiSend(text string) localapi.SendReq { return localapi.SendReq{Text: text} }
 
 func TestThreadRoomConflictPreservesPageAndLevel(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	reader := connectAll(t, c, "reader")
 	agentID(t, reader)

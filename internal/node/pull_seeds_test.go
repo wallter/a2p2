@@ -132,6 +132,7 @@ func TestRealExchangeAgreesWithTheDeliveryModelOnTheReducedSeedScenarios(t *test
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			founders := map[delivery.MachineID][]string{"M": {"alice", "bob"}, "P": {"pat"}, "Q": {"quinn"}}
 			later := map[delivery.MachineID][]string{"N": {"nina"}, "O": {"otto"}}
 			h := newPullHarness(t, founders, later)
@@ -208,7 +209,10 @@ func TestRealExchangeAgreesWithTheDeliveryModelAtSeedsThatOnceDisagreed(t *testi
 		seeds = []uint64{1, 6, 8}
 	}
 	for _, seed := range seeds {
-		t.Run(fmt.Sprint(seed), func(t *testing.T) { runRandomPulls(t, seed, runs, steps) })
+		t.Run(fmt.Sprint(seed), func(t *testing.T) {
+			t.Parallel()
+			runRandomPulls(t, seed, runs, steps)
+		})
 	}
 }
 

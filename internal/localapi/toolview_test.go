@@ -66,6 +66,7 @@ func longestName() string {
 }
 
 func TestAnEntryAtItsLargestBesidesItsTextFitsTheCeiling(t *testing.T) {
+	t.Parallel()
 	key := core.DeriveKey(make([]byte, 32))
 	full := key.NodeID()
 	label := strings.Repeat("a", core.MaxLabel)
@@ -126,6 +127,7 @@ func TestAnEntryAtItsLargestBesidesItsTextFitsTheCeiling(t *testing.T) {
 }
 
 func TestThreadEntryFloorNeverExceedsRenderedBytes(t *testing.T) {
+	t.Parallel()
 	for _, text := range []string{"", strings.Repeat("\r\n", 1000), strings.Repeat("🟠", 1000), "<a> & \"\u200b\t", strings.Repeat("x", 16384)} {
 		e := node.Entry{Text: text}
 		out := ToolView(entriesOf([]node.Entry{e}), "")
@@ -179,6 +181,7 @@ func BenchmarkInboxPageSizing(b *testing.B) {
 }
 
 func TestToolPageSizeMatchesRenderedJSON(t *testing.T) {
+	t.Parallel()
 	entries := []Entry{
 		{Room: "a", RoomLabel: "one", Text: "<a> & \"quoted\"\r\n🙂\t", Parent: "q", ParentLine: "one"},
 		{Room: "a", RoomLabel: "one", Text: "another", Parent: "q", ParentLine: "one"},
@@ -206,6 +209,7 @@ func TestToolPageSizeMatchesRenderedJSON(t *testing.T) {
 }
 
 func TestFitInboxMatchesEveryPrefix(t *testing.T) {
+	t.Parallel()
 	v := node.InboxView{More: 1000, Waiting: []node.Wait{{Room: "first"}, {Room: "first"}, {Room: "second"}}}
 	if n, need := fitInbox(v, 512, "first", false); n != 0 || need != 0 {
 		t.Fatal(n, need)
@@ -251,6 +255,7 @@ func TestFitInboxMatchesEveryPrefix(t *testing.T) {
 }
 
 func TestTheNotSeenWarningNamesTheAgentsAndWhereToLook(t *testing.T) {
+	t.Parallel()
 	got := NotSeenText([]string{"w1@aaaa", "w2@bbbb"})
 	for _, want := range []string{"warning:", "w1@aaaa, w2@bbbb", "sent anyway", "a2p2 room list ROOM", "a2p2 status"} {
 		if !strings.Contains(got, want) {

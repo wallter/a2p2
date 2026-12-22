@@ -7,6 +7,7 @@ import (
 )
 
 func TestASecretToTheRoomsMembersReachesEveryOtherMemberAndNotTheSender(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	ns, _ := secretsNet(t, map[string]bool{"a": true, "b": true, "c": true}, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]

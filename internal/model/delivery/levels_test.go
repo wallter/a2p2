@@ -27,6 +27,7 @@ func readAs(t *testing.T, w *World, m MachineID, agent string) []Entry {
 }
 
 func TestAddressedLevelShowsWhatIsAddressedAndPostsMarkedForEveryone(t *testing.T) {
+	t.Parallel()
 	w := levelRoom()
 	if err := w.SetLevel("A", "a", Addressed); err != nil {
 		t.Fatal(err)
@@ -48,6 +49,7 @@ func TestAddressedLevelShowsWhatIsAddressedAndPostsMarkedForEveryone(t *testing.
 }
 
 func TestNoneLevelShowsNothingUntilTheAgentAsks(t *testing.T) {
+	t.Parallel()
 	w := levelRoom()
 	if err := w.SetLevel("A", "a", None); err != nil {
 		t.Fatal(err)
@@ -61,6 +63,7 @@ func TestNoneLevelShowsNothingUntilTheAgentAsks(t *testing.T) {
 }
 
 func TestRaisingTheLevelKeepsWhatWasSkippedOutOfTheInboxAndReadableApart(t *testing.T) {
+	t.Parallel()
 	w := levelRoom()
 	if err := w.SetLevel("A", "a", Addressed); err != nil {
 		t.Fatal(err)
@@ -91,6 +94,7 @@ func TestRaisingTheLevelKeepsWhatWasSkippedOutOfTheInboxAndReadableApart(t *test
 }
 
 func TestRandomLevelChangesNeitherLoseNorRepeatAMessage(t *testing.T) {
+	t.Parallel()
 	r := rand.New(rand.NewPCG(20261124, 1))
 	for run := 0; run < 200; run++ {
 		w := levelRoom()
@@ -153,6 +157,7 @@ func TestRandomLevelChangesNeitherLoseNorRepeatAMessage(t *testing.T) {
 }
 
 func TestAgentRegisteredLaterReadsWhatWasAddressedToItButNotTheRoomsHistory(t *testing.T) {
+	t.Parallel()
 	w := levelRoom()
 	post(w, Msg{Body: "room-wide"})
 	post(w, Msg{Body: "remote brief", To: []Addr{{"A", "w"}}})
@@ -183,6 +188,7 @@ func TestAgentRegisteredLaterReadsWhatWasAddressedToItButNotTheRoomsHistory(t *t
 }
 
 func TestABriefWhoseTextIsNotHereYetHoldsBackOnlyItsAuthorsStream(t *testing.T) {
+	t.Parallel()
 	w := levelRoom()
 	post(w, Msg{Body: "history"})
 	brief := post(w, Msg{Body: "brief", To: []Addr{{"A", "w"}}})
@@ -222,6 +228,7 @@ func TestABriefWhoseTextIsNotHereYetHoldsBackOnlyItsAuthorsStream(t *testing.T) 
 }
 
 func TestABriefOlderThanTheNewestRecordsIsNotUnreadForALateAgent(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("sends RegisterWindow messages")
 	}

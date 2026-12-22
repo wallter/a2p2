@@ -11,6 +11,7 @@ import (
 )
 
 func TestHookWithSessionNameFindsItsOwnAgentWhenTwoSessionsShareADirectory(t *testing.T) {
+	t.Parallel()
 	a, _ := newPair(t)
 	plain := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Cwd: "/w/shared"}).ID
 	a.ahead(time.Second)
@@ -60,6 +61,7 @@ func waitActive(t *testing.T, m *machine, id string, after time.Time) time.Time 
 }
 
 func TestACallNamingAnAgentRecordsLastActiveOncePerMinute(t *testing.T) {
+	t.Parallel()
 	a, _ := newPair(t)
 	id := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "w", Cwd: "/w/w"}).ID
 	r0 := lastActive(t, a, id)
@@ -92,6 +94,7 @@ func TestACallNamingAnAgentRecordsLastActiveOncePerMinute(t *testing.T) {
 }
 
 func TestIdentityByLabelLeavesLastActiveAlone(t *testing.T) {
+	t.Parallel()
 	a, _ := newPair(t)
 	id := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "reader"}).ID
 	before := lastActive(t, a, id)
@@ -108,6 +111,7 @@ func TestIdentityByLabelLeavesLastActiveAlone(t *testing.T) {
 }
 
 func TestActivityTrackingNeverWaitsForTheWriteLockOnAFreshRead(t *testing.T) {
+	t.Parallel()
 	a, _ := newPair(t)
 	id := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "w", Cwd: "/w/w"}).ID
 	db, err := sql.Open("sqlite", store.FileURI(a.db)+"?_pragma=busy_timeout(5000)")
@@ -161,6 +165,7 @@ func TestActivityTrackingNeverWaitsForTheWriteLockOnAFreshRead(t *testing.T) {
 }
 
 func TestTwoRegistrationsInsideTheWindowLeaveLastActiveAndRegisterReturnsTheStoredValue(t *testing.T) {
+	t.Parallel()
 	a, _ := newPair(t)
 	r1 := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "w", Cwd: "/w/w"})
 	a.ahead(10 * time.Second)
@@ -179,6 +184,7 @@ func TestTwoRegistrationsInsideTheWindowLeaveLastActiveAndRegisterReturnsTheStor
 }
 
 func TestASendSaysWhenThisMachineIsTheOnlyMemberOfTheRoom(t *testing.T) {
+	t.Parallel()
 	a, b := newPair(t)
 	alice := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "alice", Cwd: "/w/alice"}).ID
 	if r := call[SendResp](t, a.c, "send", SendReq{Agent: alice, Text: "local"}); !r.OnlyMachine {

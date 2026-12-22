@@ -10,6 +10,7 @@ import (
 )
 
 func TestOpenFilesReflectsLiveDescriptors(t *testing.T) {
+	t.Parallel()
 	var lim unix.Rlimit
 	if err := unix.Getrlimit(unix.RLIMIT_NOFILE, &lim); err != nil {
 		t.Fatal(err)
@@ -39,6 +40,7 @@ func TestOpenFilesReflectsLiveDescriptors(t *testing.T) {
 }
 
 func TestOpenFilesDistinguishesExhaustion(t *testing.T) {
+	t.Parallel()
 	for err, want := range map[error]string{unix.EMFILE: "process", unix.ENFILE: "system", unix.EACCES: ""} {
 		got := countOpenFiles(1024, func(path string) (*os.File, error) {
 			return nil, &os.PathError{Op: "open", Path: path, Err: err}

@@ -55,6 +55,7 @@ func serverNode(t *testing.T, c *tls.Conn) string {
 }
 
 func TestAPeerHoldingOnlyTheMLDSAHalfCannotPull(t *testing.T) {
+	t.Parallel()
 	h := &memberH{}
 	srv := newID(t)
 	addr := serve(t, srv, h, nil)
@@ -142,6 +143,7 @@ func fakeServer(t *testing.T, cert tls.Certificate, reply func(cs tls.Connection
 }
 
 func TestTheClientSendsNothingBeforeTheServerProvedItsSession(t *testing.T) {
+	t.Parallel()
 	member := newID(t)
 	cert, err := member.linkCert()
 	if err != nil {
@@ -204,6 +206,7 @@ func TestTheClientSendsNothingBeforeTheServerProvedItsSession(t *testing.T) {
 }
 
 func TestAProofFromAnotherSessionIsRefused(t *testing.T) {
+	t.Parallel()
 	h := &countH{}
 	srv := newID(t)
 	addr := serve(t, srv, h, nil)
@@ -256,6 +259,7 @@ func TestAProofFromAnotherSessionIsRefused(t *testing.T) {
 }
 
 func TestAProbeIsReachedOnlyWithTheSessionProof(t *testing.T) {
+	t.Parallel()
 	member := newID(t)
 	cert, err := member.linkCert()
 	if err != nil {
@@ -381,6 +385,7 @@ func TestPullsAtOnceShareOneProvenConnection(t *testing.T) {
 }
 
 func TestAJoinerSendsNoSecretBeforeTheServerProvedItsSession(t *testing.T) {
+	t.Parallel()
 	admin := newID(t)
 	cert, err := admin.linkCert()
 	if err != nil {

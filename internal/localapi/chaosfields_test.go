@@ -10,6 +10,7 @@ import (
 )
 
 func TestChaosCheckerKnowsEveryEntryField(t *testing.T) {
+	t.Parallel()
 	src, err := os.ReadFile("../../scripts/chaos/chaos.py")
 	if err != nil {
 		t.Fatal(err)

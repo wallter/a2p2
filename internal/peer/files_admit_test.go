@@ -23,6 +23,7 @@ func (notHeld) ServePut(context.Context, string, node.FilePut, io.Reader) (int64
 }
 
 func TestFileRequestsDoNotSpendThePullExchangesAdmission(t *testing.T) {
+	t.Parallel()
 	lim := newLimiter()
 	at := time.Now()
 	lim.now = func() time.Time { return at }

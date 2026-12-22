@@ -34,28 +34,28 @@ func TestOlderHistoryPreservesLoadedMessagesAcrossPolls(t *testing.T) {
 		return n
 	}
 
+	e := setup(t)
+	room, err := e.s.CreateRoom(e.ctx, "hist")
+	if err != nil {
+		t.Fatal(err)
+	}
+	alice, err := e.s.Register(e.ctx, "test", "alice", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent := 0
 	for _, total := range []int{100, 101, 550, 600, 1000} {
+		for sent < total {
+			sent++
+			if _, err := e.s.Send(e.ctx, node.SendInput{
+				Agent: alice.ID,
+				Room:  room.ID,
+				Text:  fmt.Sprintf("msg-%d", sent),
+			}); err != nil {
+				t.Fatalf("send %d: %v", sent, err)
+			}
+		}
 		t.Run(fmt.Sprintf("n=%d", total), func(t *testing.T) {
-			t.Parallel()
-			e := setup(t)
-			room, err := e.s.CreateRoom(e.ctx, "hist")
-			if err != nil {
-				t.Fatal(err)
-			}
-			alice, err := e.s.Register(e.ctx, "test", "alice", "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			for i := 1; i <= total; i++ {
-				if _, err := e.s.Send(e.ctx, node.SendInput{
-					Agent: alice.ID,
-					Room:  room.ID,
-					Text:  fmt.Sprintf("msg-%d", i),
-				}); err != nil {
-					t.Fatalf("send %d: %v", i, err)
-				}
-			}
-
 			cmd := exec.Command(nodeBin, "testdata/page_harness.js", "static/index.html", "static/app.js", e.srv.URL, "c="+e.ss.Code(), room.ID)
 			cmd.Env = append(os.Environ(), `NEEDS_SPEC={"history":true,"clicks":12}`)
 			out, err := cmd.CombinedOutput()

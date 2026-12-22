@@ -21,7 +21,7 @@ func TestAStoredVerifiedAddressOnLoopbackOrLinkLocalIsHeldAndNotDialled(t *testi
 	room := group(t, a, b)
 	probe := newCounter(t)
 	ctx := context.Background()
-	st, err := store.Open(t.TempDir() + "/a2p2.db")
+	st, err := store.OpenTest(t.TempDir() + "/a2p2.db")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func (r *rtRec) RoundTrip(req *http.Request) (*http.Response, error) {
 func TestThePullLoopMakesNoRequestForAnAddressTheRuleRefuses(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	st, err := store.Open(t.TempDir() + "/a2p2.db")
+	st, err := store.OpenTest(t.TempDir() + "/a2p2.db")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestThePullLoopMakesNoRequestForAnAddressTheRuleRefuses(t *testing.T) {
 func TestTheDialRefusesAnAddressTheRuleRefusesForAnyRequest(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	st, err := store.Open(t.TempDir() + "/a2p2.db")
+	st, err := store.OpenTest(t.TempDir() + "/a2p2.db")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestTheDialRefusesAnAddressTheRuleRefusesForAnyRequest(t *testing.T) {
 func TestTheDialRefusesARefusedNameBeforeItChargesTheBudgets(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	st, err := store.Open(t.TempDir() + "/a2p2.db")
+	st, err := store.OpenTest(t.TempDir() + "/a2p2.db")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +183,7 @@ func TestTheDialRefusesARefusedNameBeforeItChargesTheBudgets(t *testing.T) {
 func TestAVerifiedNameIsChargedToTheDialBudgets(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	st, err := store.Open(t.TempDir() + "/a2p2.db")
+	st, err := store.OpenTest(t.TempDir() + "/a2p2.db")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,6 +15,7 @@ type inH struct {
 func (h inH) Inbound(from, local string) { h.r.ConnectedIn(from, local) }
 
 func TestOverTLSAMemberConnectingInMakesTheListenerReachableAndANonMemberDoesNot(t *testing.T) {
+	t.Parallel()
 	a, b := newPM(t, "a", true), newPM(t, "b", true)
 	group(t, a, b)
 	r := node.NewReacher(a.cl, node.ReachOpts{Members: a.r.OtherMembers, Addrs: func() []string { return nil }})

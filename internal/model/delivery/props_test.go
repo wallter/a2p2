@@ -848,6 +848,7 @@ var seeds = [][]op{
 }
 
 func TestEverySmallScheduleKeepsTheDeliveryProperties(t *testing.T) {
+	t.Parallel()
 	full := alphabet(4)
 	for a := 0; a < 4; a++ {
 		full = append(full, op{k: opDiskLost, a: a})
@@ -888,7 +889,7 @@ func TestEverySmallScheduleKeepsTheDeliveryProperties(t *testing.T) {
 			}
 			t.Run(fmt.Sprint(i), func(t *testing.T) {
 				t.Parallel()
-				if len(levels) == 3 {
+				if len(levels) >= 2 {
 					rec(t, s, nil, -1)
 					for k, o := range levels[0] {
 						prefix := append(append([]op(nil), s...), o)
@@ -908,6 +909,7 @@ func TestEverySmallScheduleKeepsTheDeliveryProperties(t *testing.T) {
 }
 
 func TestRandomSchedulesKeepTheDeliveryProperties(t *testing.T) {
+	t.Parallel()
 	runs, steps := 1000, 40
 	if deep() {
 		runs, steps = 20000, 80

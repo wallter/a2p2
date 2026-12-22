@@ -9,6 +9,7 @@ import (
 )
 
 func TestARevokeAfterTheAuthorRestartedWithdrawsAndTheRecipientRefusesOnceItAppliesTheWithdrawal(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	ns, _ := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
 	a, b := ns[0], ns[1]
@@ -55,6 +56,7 @@ func TestARevokeAfterTheAuthorRestartedWithdrawsAndTheRecipientRefusesOnceItAppl
 }
 
 func TestAWithdrawnPeerCarrierSharingTheSecretIdDoesNotBlockTheAuthorsRevoke(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	ns, _ := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
 	a, b := ns[0], ns[1]
@@ -97,6 +99,7 @@ func TestAWithdrawnPeerCarrierSharingTheSecretIdDoesNotBlockTheAuthorsRevoke(t *
 }
 
 func TestARevokeOfAnUnknownIdKeepsTheLocalCopy(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	ns, _ := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
 	a, b := ns[0], ns[1]
@@ -120,6 +123,7 @@ func TestARevokeOfAnUnknownIdKeepsTheLocalCopy(t *testing.T) {
 }
 
 func TestASecretSendRefusesATextHoldingTheSecretWithoutEchoingIt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	ns, _ := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
 	a, b := ns[0], ns[1]
@@ -147,6 +151,7 @@ func TestASecretSendRefusesATextHoldingTheSecretWithoutEchoingIt(t *testing.T) {
 }
 
 func TestTheFirstFailureAfterManyHealthyRepushesBacksOffFromTheMinimum(t *testing.T) {
+	t.Parallel()
 	ns, ms := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a.fnode, b.fnode)
@@ -177,6 +182,7 @@ func TestTheFirstFailureAfterManyHealthyRepushesBacksOffFromTheMinimum(t *testin
 }
 
 func TestARevokeWhoseWithdrawalCannotBeSentStillDropsTheSecretAndARetryFinishesIt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	ns, _ := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
 	a, b := ns[0], ns[1]

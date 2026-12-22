@@ -34,6 +34,7 @@ func restoredAdmin(t *testing.T) (a, b *pnode, net *memNet, room string, q store
 func notCaughtUp(err error) bool { return errors.Is(err, ErrNotCaughtUp) }
 
 func TestAnExchangeWhoseAdvertisedHeadsAreNotAcceptedDoesNotUnlockSigning(t *testing.T) {
+	t.Parallel()
 	a, b, net, room, q := restoredAdmin(t)
 	net.tamper = func(_, _ string, resp *PullResponse) { resp.Log.Entries, resp.Log.More = nil, false }
 	if _, err := a.pullFrom(room, b, PullOpts{}); err != nil {

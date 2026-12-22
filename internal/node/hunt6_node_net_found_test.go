@@ -9,6 +9,7 @@ import (
 )
 
 func TestNetCheckNamesTheRoomWithNoMemberReachedWhenTwoRoomsShareAName(t *testing.T) {
+	t.Parallel()
 	a, b, c, _, _ := dialBackRoom(t)
 	room2 := a.create("team")
 	a.change(room2, Change{Kind: core.EntryAdd, Target: c.id, Name: "cee", History: true})

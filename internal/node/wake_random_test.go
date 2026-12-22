@@ -57,6 +57,7 @@ var randKinds = []string{"post", "post @everyone", "send", "reply", "thread repl
 const randMin = 15
 
 func TestWaitingInboxesAgreeWithALookAfterEveryWriteOnRandomSchedules(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	done := map[string]int{}
 	count := func(kind string) {

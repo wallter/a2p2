@@ -29,6 +29,7 @@ func (f fakeDir) IsDir() bool        { return true }
 func (f fakeDir) Sys() any           { return &syscall.Stat_t{Uid: f.uid, Gid: f.gid} }
 
 func TestADirectoryAboveTheHomeIsRefusedOnlyWhereAnotherUserCanReplaceIt(t *testing.T) {
+	t.Parallel()
 	const me, mine, team, other = 501, 20, 30, 40
 	for _, tc := range []struct {
 		name    string

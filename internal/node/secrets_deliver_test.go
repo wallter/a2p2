@@ -162,6 +162,7 @@ func heldBy(n *xnode, room, msg, id string) bool {
 }
 
 func TestTheAuthorPushesASecretOnceTheRecipientHasTheCarryingMessageAndBacksOffBefore(t *testing.T) {
+	t.Parallel()
 	ns, ms := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a.fnode, b.fnode)
@@ -189,6 +190,7 @@ func TestTheAuthorPushesASecretOnceTheRecipientHasTheCarryingMessageAndBacksOffB
 }
 
 func TestARecipientThatLostItsCopyIsPushedAgainAfterTheRepushInterval(t *testing.T) {
+	t.Parallel()
 	ns, ms := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a.fnode, b.fnode)
@@ -218,6 +220,7 @@ func TestARecipientThatLostItsCopyIsPushedAgainAfterTheRepushInterval(t *testing
 }
 
 func TestADialOutOnlyRecipientFetchesASecretTheAuthorCannotPush(t *testing.T) {
+	t.Parallel()
 	ns, ms := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a.fnode, b.fnode)
@@ -239,6 +242,7 @@ func TestADialOutOnlyRecipientFetchesASecretTheAuthorCannotPush(t *testing.T) {
 }
 
 func TestAMemberTheAuthorDidNotListNeverGetsTheSecret(t *testing.T) {
+	t.Parallel()
 	ns, ms := secretsNet(t, map[string]bool{"a": true, "b": true, "c": true}, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
 	room := fileRoom(t, a.fnode, b.fnode, c.fnode)
@@ -258,6 +262,7 @@ func TestAMemberTheAuthorDidNotListNeverGetsTheSecret(t *testing.T) {
 }
 
 func TestAWithdrawalAppliedOnTheRecipientZeroesItsCopyOnTheNextTick(t *testing.T) {
+	t.Parallel()
 	ns, _ := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a.fnode, b.fnode)
@@ -291,6 +296,7 @@ func TestAWithdrawalAppliedOnTheRecipientZeroesItsCopyOnTheNextTick(t *testing.T
 }
 
 func TestACarrierMissingFromTheStoreZeroesTheHeldCopyOnlyAfterTheGrace(t *testing.T) {
+	t.Parallel()
 	ns, _ := secretsNet(t, map[string]bool{"a": true}, "a", "b")
 	a := ns[0]
 	room := fileRoom(t, a.fnode, ns[1].fnode)
@@ -311,6 +317,7 @@ func TestACarrierMissingFromTheStoreZeroesTheHeldCopyOnlyAfterTheGrace(t *testin
 }
 
 func TestAnAuthorKeepsTryingUntilExpiryWhenTheRecipientHasSecretsOff(t *testing.T) {
+	t.Parallel()
 	ns, ms := secretsNet(t, map[string]bool{"a": true}, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a.fnode, b.fnode)
@@ -338,6 +345,7 @@ func TestAnAuthorKeepsTryingUntilExpiryWhenTheRecipientHasSecretsOff(t *testing.
 }
 
 func TestTwoTicksNeverRunTwoPutsForOneSecretAndMachine(t *testing.T) {
+	t.Parallel()
 	ns, ms := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a.fnode, b.fnode)
@@ -361,6 +369,7 @@ func TestTwoTicksNeverRunTwoPutsForOneSecretAndMachine(t *testing.T) {
 const secretsStep = 30 * time.Second
 
 func TestAnUnlistedMemberStopsFetchingASecretAfterThreeNotHeldAnswers(t *testing.T) {
+	t.Parallel()
 	ns, ms := secretsNet(t, map[string]bool{"a": true, "b": true, "c": true}, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
 	room := fileRoom(t, a.fnode, b.fnode, c.fnode)
@@ -382,6 +391,7 @@ func TestAnUnlistedMemberStopsFetchingASecretAfterThreeNotHeldAnswers(t *testing
 }
 
 func TestANotHeldStreakIsBrokenByAnyOtherOutcome(t *testing.T) {
+	t.Parallel()
 	ns, ms := secretsNet(t, map[string]bool{"a": true, "b": true, "c": true}, "a", "b", "c")
 	a, b, c := ns[0], ns[1], ns[2]
 	room := fileRoom(t, a.fnode, b.fnode, c.fnode)
@@ -398,6 +408,7 @@ func TestANotHeldStreakIsBrokenByAnyOtherOutcome(t *testing.T) {
 }
 
 func TestARetryAfterAboveTheBackoffCeilingIsHonoured(t *testing.T) {
+	t.Parallel()
 	ns, ms := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a.fnode, b.fnode)
@@ -418,6 +429,7 @@ func TestARetryAfterAboveTheBackoffCeilingIsHonoured(t *testing.T) {
 }
 
 func TestARecipientRemovedBeforeAWorkerDispatchesGetsNoPut(t *testing.T) {
+	t.Parallel()
 	ns, ms := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a.fnode, b.fnode)
@@ -477,6 +489,7 @@ func eventually(t *testing.T, what string, ok func() bool) {
 }
 
 func TestAPullThatStoresACarrierWakesTheFetchWithoutWaitingForATick(t *testing.T) {
+	t.Parallel()
 	ns, ms := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a.fnode, b.fnode)
@@ -490,6 +503,7 @@ func TestAPullThatStoresACarrierWakesTheFetchWithoutWaitingForATick(t *testing.T
 }
 
 func TestARepairOnlyPullOfACarrierNeverHeldHandsItToDiscoveryAndItIsFetchedPromptly(t *testing.T) {
+	t.Parallel()
 	ns, _ := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "r", "b")
 	a, r, b := ns[0], ns[1], ns[2]
 	room := fileRoom(t, a.fnode, r.fnode, b.fnode)
@@ -523,6 +537,7 @@ func TestARepairOnlyPullOfACarrierNeverHeldHandsItToDiscoveryAndItIsFetchedPromp
 }
 
 func TestARecipientThatRestartsFetchesAgainThroughTheStartupRead(t *testing.T) {
+	t.Parallel()
 	ns, ms := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a.fnode, b.fnode)
@@ -544,6 +559,7 @@ func TestARecipientThatRestartsFetchesAgainThroughTheStartupRead(t *testing.T) {
 }
 
 func TestACarrierBehindMoreThanTwoHundredFiftySixLaterMessagesIsStillFetched(t *testing.T) {
+	t.Parallel()
 	ns, ms := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a.fnode, b.fnode)
@@ -571,6 +587,7 @@ func TestACarrierBehindMoreThanTwoHundredFiftySixLaterMessagesIsStillFetched(t *
 }
 
 func TestACarrierWithdrawnBeforeTheRecipientHeldItLeavesNoPendingOrRetryState(t *testing.T) {
+	t.Parallel()
 	ns, _ := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a.fnode, b.fnode)
@@ -609,6 +626,7 @@ func TestACarrierWithdrawnBeforeTheRecipientHeldItLeavesNoPendingOrRetryState(t 
 }
 
 func TestThePendingSetKeepsTheNewestCarriersWhenItIsFull(t *testing.T) {
+	t.Parallel()
 	ns, _ := secretsNet(t, map[string]bool{"a": true}, "a", "b")
 	a := ns[0]
 	base := a.m.now()
@@ -628,6 +646,7 @@ func TestThePendingSetKeepsTheNewestCarriersWhenItIsFull(t *testing.T) {
 }
 
 func TestAFreedSlotWakesTheRoomOfItsJob(t *testing.T) {
+	t.Parallel()
 	ns, _ := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a.fnode, b.fnode)
@@ -646,6 +665,7 @@ func TestAFreedSlotWakesTheRoomOfItsJob(t *testing.T) {
 }
 
 func TestAGetWorkerRechecksTheCarrierBeforeItCallsTheTransport(t *testing.T) {
+	t.Parallel()
 	ns, ms := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a.fnode, b.fnode)
@@ -683,6 +703,7 @@ func TestAGetWorkerRechecksTheCarrierBeforeItCallsTheTransport(t *testing.T) {
 }
 
 func TestAWithdrawalClearsPendingAndRetryStateEvenInsideALongRetryAfter(t *testing.T) {
+	t.Parallel()
 	ns, ms := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a.fnode, b.fnode)
@@ -714,6 +735,7 @@ func TestAWithdrawalClearsPendingAndRetryStateEvenInsideALongRetryAfter(t *testi
 }
 
 func TestTheFinishedSetKeepsTheNewestWindowsWhenItIsFull(t *testing.T) {
+	t.Parallel()
 	ns, _ := secretsNet(t, map[string]bool{"a": true}, "a", "b")
 	a := ns[0]
 	base := a.m.now()

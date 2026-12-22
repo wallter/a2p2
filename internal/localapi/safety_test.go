@@ -10,6 +10,7 @@ import (
 )
 
 func TestAnAgentsRecordNeverCountsAsThePersonsAnswerOrConfirmation(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, b := newPair(t)
 	room := call[Room](t, a.c, "room/create", RoomReq{Room: "team"})

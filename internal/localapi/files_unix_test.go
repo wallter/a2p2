@@ -14,6 +14,7 @@ import (
 )
 
 func TestDevicePathsUnreadableFilesAndLinkLoopsAreRefusedWithTheirOwnReason(t *testing.T) {
+	t.Parallel()
 	if os.Getuid() == 0 {
 		t.Skip("permissions do not bind root")
 	}
@@ -55,6 +56,7 @@ func TestDevicePathsUnreadableFilesAndLinkLoopsAreRefusedWithTheirOwnReason(t *t
 }
 
 func TestAnOrdinaryFileInMemoryUnderDevShmGoesLikeAnyOther(t *testing.T) {
+	t.Parallel()
 	dir, err := os.MkdirTemp("/dev/shm", "a2p2-test-")
 	if err != nil {
 		t.Skipf("cannot write /dev/shm: %v", err)

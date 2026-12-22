@@ -202,6 +202,7 @@ func TestOverTLSAStalledFirstAddressGivesTheNextAttemptToTheSecond(t *testing.T)
 }
 
 func TestOverTLSDialsToUnverifiedAddressesShareOneBudget(t *testing.T) {
+	t.Parallel()
 	var accepted atomic.Int64
 	b := newPM(t, "bob", false)
 	var peers []string

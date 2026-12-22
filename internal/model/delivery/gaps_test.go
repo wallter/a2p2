@@ -3,6 +3,7 @@ package delivery
 import "testing"
 
 func TestAuthorLearnsOfCopiesOnMachinesItNeverMet(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	m := send(t, w, "A", "C", "x")
 	pull(t, w, "B", "A")
@@ -22,6 +23,7 @@ func TestAuthorLearnsOfCopiesOnMachinesItNeverMet(t *testing.T) {
 }
 
 func TestNewcomerWithoutHistoryIsNotHandedPostsItsAdmitterHadNotSeen(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	old := must(w.Send("C", "c", Msg{Body: "room-wide, before N joined"}))
 
@@ -39,6 +41,7 @@ func TestNewcomerWithoutHistoryIsNotHandedPostsItsAdmitterHadNotSeen(t *testing.
 }
 
 func TestBranchUnderAMessageIncludesRepliesBelowAMissingReply(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C", "D")
 	root := must(w.Send("A", "a", Msg{Body: "root"}))
 	pull(t, w, "B", "A")
@@ -59,6 +62,7 @@ func TestBranchUnderAMessageIncludesRepliesBelowAMissingReply(t *testing.T) {
 }
 
 func TestWithholderThatUnderstatesWhatItHoldsIsDetected(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	send(t, w, "A", "C", "1")
 	m2 := send(t, w, "A", "C", "2")
@@ -78,6 +82,7 @@ func TestWithholderThatUnderstatesWhatItHoldsIsDetected(t *testing.T) {
 }
 
 func TestCopyReportsDoNotOutliveAHolderRestoredToBeforeTheCopy(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	bb, bc := w.Backup("B"), w.Backup("C")
 	m := send(t, w, "A", "C", "x")
@@ -99,6 +104,7 @@ func TestCopyReportsDoNotOutliveAHolderRestoredToBeforeTheCopy(t *testing.T) {
 }
 
 func TestWithdrawThatOnlyTheRemovedAuthorHoldsStillReachesMembers(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	m := send(t, w, "A", "B", "oops")
 	pull(t, w, "B", "A")
@@ -117,6 +123,7 @@ func TestWithdrawThatOnlyTheRemovedAuthorHoldsStillReachesMembers(t *testing.T) 
 }
 
 func TestAMoreRestrictiveGrantLearnedLaterDoesNotTakeBackTextAlreadyShown(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	must(w.Grant("D", "A", true, "d"))
 	learnAll(w)

@@ -29,6 +29,7 @@ func secretNet(t *testing.T) (a, b *fnode, room, msg, id string) {
 }
 
 func TestAMemberRemovedWhileASecretGetWaitsReleasesNothing(t *testing.T) {
+	t.Parallel()
 	a, b, room, msg, id := secretNet(t)
 	if err := a.m.HoldSecret(room, msg, id, []string{b.id}, []byte("pw"), time.Hour); err != nil {
 		t.Fatal(err)
@@ -54,6 +55,7 @@ func TestAMemberRemovedWhileASecretGetWaitsReleasesNothing(t *testing.T) {
 }
 
 func TestARecipientRemovedWhileASecretPutWaitsStoresNothing(t *testing.T) {
+	t.Parallel()
 	a, b, room, msg, id := secretNet(t)
 	srv := NewSecretServer(b.r)
 	fired := false
@@ -76,6 +78,7 @@ func TestARecipientRemovedWhileASecretPutWaitsStoresNothing(t *testing.T) {
 }
 
 func TestASecretPutRacingLeaveStoresNothing(t *testing.T) {
+	t.Parallel()
 	a, b, room, msg, id := secretNet(t)
 	srv := NewSecretServer(b.r)
 	fired := false

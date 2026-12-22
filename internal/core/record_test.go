@@ -34,6 +34,7 @@ func accepted(wire []byte) (*Record, error) {
 }
 
 func TestRelayCannotAlterAnySignedField(t *testing.T) {
+	t.Parallel()
 	r := testMessage(t)
 	if _, err := accepted(r.Wire()); err != nil {
 		t.Fatalf("original refused: %v", err)

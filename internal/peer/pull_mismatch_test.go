@@ -8,6 +8,7 @@ import (
 )
 
 func TestAPullRefusedForAForeignCertificateRecordsTheAddressAndItsClaimedIssuer(t *testing.T) {
+	t.Parallel()
 	in := startInspector(t, "Example Corp Inspection CA", true)
 	y := newID(t)
 	good := serve(t, y, &countH{}, nil)

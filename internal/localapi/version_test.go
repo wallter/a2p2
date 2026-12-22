@@ -82,6 +82,7 @@ func (v versionReply) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func TestDaemonVersionRequiresOneUsableReply(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		code       int
 		body, want string
@@ -105,6 +106,7 @@ func TestDaemonVersionRequiresOneUsableReply(t *testing.T) {
 }
 
 func TestVersionAdvertisesOnlyBuildAndLocalCapabilities(t *testing.T) {
+	t.Parallel()
 	a, _ := newPair(t)
 	st, err := a.c.BriefStatus(t.Context())
 	if err != nil {
@@ -131,6 +133,7 @@ func TestVersionAdvertisesOnlyBuildAndLocalCapabilities(t *testing.T) {
 }
 
 func TestVersionPreservesReportedCapabilities(t *testing.T) {
+	t.Parallel()
 	for _, features := range []string{`[]`, `["future_feature"]`} {
 		body := `{"version":"dev","api_prefix":"/v3/","features":` + features + `}`
 		c := Client{hc: &http.Client{Transport: versionReply{200, body}}}
@@ -146,6 +149,7 @@ func TestVersionPreservesReportedCapabilities(t *testing.T) {
 }
 
 func TestRequireFeaturesRefusesOnceAndNamesWhatIsMissing(t *testing.T) {
+	t.Parallel()
 	if err := RequireFeatures(features(), FeatureInboxSnapshot, FeatureWaitMark); err != nil {
 		t.Fatal(err)
 	}
@@ -159,6 +163,7 @@ func TestRequireFeaturesRefusesOnceAndNamesWhatIsMissing(t *testing.T) {
 }
 
 func TestInboxQueryNeedsOnlyWhatItUses(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		q    InboxReq
 		want []string
@@ -175,6 +180,7 @@ func TestInboxQueryNeedsOnlyWhatItUses(t *testing.T) {
 }
 
 func TestInboxRoomsRequireDaemonSupport(t *testing.T) {
+	t.Parallel()
 	if (InboxReq{Room: "local"}).Needs() != nil {
 		t.Fatal("single room needs a feature")
 	}

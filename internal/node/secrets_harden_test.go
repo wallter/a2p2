@@ -7,6 +7,7 @@ import (
 )
 
 func TestSecretRAMInvalidateIfHeldAndDropRoom(t *testing.T) {
+	t.Parallel()
 	ram := newSecretRAM()
 	now := time.Now()
 	k1 := secretKey{Room: "r_room1", Msg: "msg1", ID: "sec1"}

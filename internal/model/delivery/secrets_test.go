@@ -6,6 +6,7 @@ import (
 )
 
 func TestSecretsNeverBreakTheFiveRulesUnderRandomSchedules(t *testing.T) {
+	t.Parallel()
 	ids := []MachineID{"A", "B", "C", "D"}
 	for seed := int64(0); seed < 2000; seed++ {
 		rng := rand.New(rand.NewSource(seed))
@@ -52,6 +53,7 @@ func TestSecretsNeverBreakTheFiveRulesUnderRandomSchedules(t *testing.T) {
 }
 
 func TestAPutOvertakenByTheWithdrawalIsNotKept(t *testing.T) {
+	t.Parallel()
 	w := NewSecretWorld("A", "B")
 	w.Send([]MachineID{"B"}, 1, 30)
 	w.Pull("B")
@@ -65,6 +67,7 @@ func TestAPutOvertakenByTheWithdrawalIsNotKept(t *testing.T) {
 }
 
 func TestADuplicateGetAndPutKeepOneCopyWithTheFirstExpiry(t *testing.T) {
+	t.Parallel()
 	w := NewSecretWorld("A", "B")
 	w.Send([]MachineID{"B"}, 1, 30)
 	w.Pull("B")
@@ -83,6 +86,7 @@ func TestADuplicateGetAndPutKeepOneCopyWithTheFirstExpiry(t *testing.T) {
 }
 
 func TestARestartDropsEveryCopyAndAnUnlistedMachineStaysWithoutOne(t *testing.T) {
+	t.Parallel()
 	w := NewSecretWorld("A", "B", "C")
 	w.Send([]MachineID{"B"}, 1, 30)
 	w.Pull("B")
@@ -107,6 +111,7 @@ func TestARestartDropsEveryCopyAndAnUnlistedMachineStaysWithoutOne(t *testing.T)
 }
 
 func TestARemovedMemberLosesTheSecretAtTheNextPull(t *testing.T) {
+	t.Parallel()
 	w := NewSecretWorld("A", "B")
 	w.Send([]MachineID{"B"}, 1, 30)
 	w.Pull("B")
@@ -120,6 +125,7 @@ func TestARemovedMemberLosesTheSecretAtTheNextPull(t *testing.T) {
 }
 
 func TestAPutDelayedInTransitExpiresAtReceiptPlusTheRemainingTimeAndNeverMore(t *testing.T) {
+	t.Parallel()
 	w := NewSecretWorld("A", "B")
 	w.Send([]MachineID{"B"}, 1, 30)
 	w.Pull("B")
@@ -140,6 +146,7 @@ func TestAPutDelayedInTransitExpiresAtReceiptPlusTheRemainingTimeAndNeverMore(t 
 }
 
 func TestTwoQueuedPushesDeliveredAtDifferentTimesExpireAtTheFirstDeadline(t *testing.T) {
+	t.Parallel()
 	w := NewSecretWorld("A", "B")
 	w.Send([]MachineID{"B"}, 1, 30)
 	w.Pull("B")

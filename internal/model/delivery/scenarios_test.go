@@ -71,6 +71,7 @@ func (l *awakeLog) check(w *World, a, b MachineID) {
 }
 
 func TestRelayDeliversAndReportsHandledWithoutAuthorAndReaderEverAwakeTogether(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	var log awakeLog
 	w.Sleep("C")
@@ -103,6 +104,7 @@ func TestRelayDeliversAndReportsHandledWithoutAuthorAndReaderEverAwakeTogether(t
 }
 
 func TestTwoMachinesNeverAwakeTogetherExchangeNothingAndSenderSeesNoCopy(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	w.Sleep("B")
 	m := send(t, w, "A", "B", "hello")
@@ -124,6 +126,7 @@ func TestTwoMachinesNeverAwakeTogetherExchangeNothingAndSenderSeesNoCopy(t *test
 }
 
 func TestLostReplyRetryAndRestartsGiveOneCopyInOrder(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	send(t, w, "A", "B", "one")
 	if r := must(w.Pull("B", "A", PullOpt{LostReply: true})); r.Sent != 1 {
@@ -150,6 +153,7 @@ func TestLostReplyRetryAndRestartsGiveOneCopyInOrder(t *testing.T) {
 }
 
 func TestSwitchingSourcesPastAHoleLosesSkipsAndReordersNothing(t *testing.T) {
+	t.Parallel()
 	w := room("A", "H1", "H2", "C")
 	w.Sleep("C")
 	var ids []RecordID
@@ -178,6 +182,7 @@ func TestSwitchingSourcesPastAHoleLosesSkipsAndReordersNothing(t *testing.T) {
 }
 
 func TestAlternatingSourcesOneRecordAtATimeKeepsOrder(t *testing.T) {
+	t.Parallel()
 	w := room("A", "H1", "H2", "C")
 	for i := 1; i <= 6; i++ {
 		send(t, w, "A", "C", string(rune('0'+i)))
@@ -196,6 +201,7 @@ func TestAlternatingSourcesOneRecordAtATimeKeepsOrder(t *testing.T) {
 }
 
 func TestAwayThirtyOneDaysIsToldWhatIsMissingThenContinues(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	send(t, w, "A", "C", "old1")
 	send(t, w, "A", "C", "old2")
@@ -215,6 +221,7 @@ func TestAwayThirtyOneDaysIsToldWhatIsMissingThenContinues(t *testing.T) {
 }
 
 func TestExpiryWithDifferingClocksIsByEachHoldersOwnClockAndNeverResurrects(t *testing.T) {
+	t.Parallel()
 	w := room("A", "Fast", "Slow", "Late", "Later")
 	w.SetSkew("Fast", 2*Day)
 	w.SetSkew("Slow", -2*Day)
@@ -249,6 +256,7 @@ func TestExpiryWithDifferingClocksIsByEachHoldersOwnClockAndNeverResurrects(t *t
 }
 
 func TestAuthorRestoredWithEveryNewerHolderAsleepWritesANewStreamWithoutFork(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	w.Sleep("C")
 	send(t, w, "A", "C", "m1")
@@ -295,6 +303,7 @@ func TestAuthorRestoredWithEveryNewerHolderAsleepWritesANewStreamWithoutFork(t *
 }
 
 func TestContinuingTheOldStreamAfterRestoreLosesTheNewMessageSilently(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	w.continueStreams = true
 	send(t, w, "A", "C", "m1")
@@ -322,6 +331,7 @@ func TestContinuingTheOldStreamAfterRestoreLosesTheNewMessageSilently(t *testing
 }
 
 func TestReaderRestoredMaySeeAgainButHandledIsNotDuplicatedAndNothingSkipped(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	backup := w.Backup("C")
 	m1 := send(t, w, "A", "C", "m1")
@@ -368,6 +378,7 @@ func currentCopies(st Status) int {
 }
 
 func TestDiskLostOnOnlyOtherHolderRecordSurvivesOnAuthorAndRepairContinues(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	w.Sleep("C")
 	m := send(t, w, "A", "C", "keep me")
@@ -395,6 +406,7 @@ func TestDiskLostOnOnlyOtherHolderRecordSurvivesOnAuthorAndRepairContinues(t *te
 }
 
 func TestWithdrawAndReplaceBeforeAndAfterTheReaderWasShown(t *testing.T) {
+	t.Parallel()
 	w := room("A", "C")
 	w.Sleep("C")
 	m := send(t, w, "A", "C", "secret")
@@ -427,6 +439,7 @@ func TestWithdrawAndReplaceBeforeAndAfterTheReaderWasShown(t *testing.T) {
 }
 
 func TestWithdrawArrivingBeforeItsMessageMeansTheMessageIsNeverShown(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	send(t, w, "A", "C", "x")
 	bk := w.Backup("A")
@@ -449,6 +462,7 @@ func TestWithdrawArrivingBeforeItsMessageMeansTheMessageIsNeverShown(t *testing.
 }
 
 func TestThreadsBranchesAndRepliesWhoseParentIsMissing(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	sync := func() {
 		w.Advance(Hour)
@@ -523,6 +537,7 @@ func TestThreadsBranchesAndRepliesWhoseParentIsMissing(t *testing.T) {
 }
 
 func TestHandledReportsOnlyFromAddresseesAndRoomWidePostsOnlyWhenAsked(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	m := send(t, w, "A", "C", "do it")
 	post := must(w.Send("A", "a", Msg{Body: "fyi"}))
@@ -559,6 +574,7 @@ func TestHandledReportsOnlyFromAddresseesAndRoomWidePostsOnlyWhenAsked(t *testin
 }
 
 func TestNewMachineInboxStartsEmptyAndHistoryFlagFiltersWhatMembersHandOver(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	old := must(w.Send("A", "a", Msg{Body: "before"}))
 	pull(t, w, "B", "A")
@@ -594,6 +610,7 @@ func TestNewMachineInboxStartsEmptyAndHistoryFlagFiltersWhatMembersHandOver(t *t
 }
 
 func TestRelayThatAltersARecordIsRefused(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	send(t, w, "A", "C", "pay 10")
 	pull(t, w, "B", "A")

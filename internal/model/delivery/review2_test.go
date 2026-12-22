@@ -6,6 +6,7 @@ import (
 )
 
 func TestOnlyAnAgentShownTheTextMayReportHandled(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	ask := must(w.Send("A", "a", Msg{Body: "all: confirm", AskHandled: true}))
 	pull(t, w, "B", "A")
@@ -22,6 +23,7 @@ func TestOnlyAnAgentShownTheTextMayReportHandled(t *testing.T) {
 }
 
 func TestRestartAfterFetchingBothBranchesLinksToBoth(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	empty := w.Backup("A")
 	m1 := send(t, w, "A", "C", "m1")
@@ -46,6 +48,7 @@ func TestRestartAfterFetchingBothBranchesLinksToBoth(t *testing.T) {
 }
 
 func TestTextExpiredHereStaysExpiredWhenTheClockIsSetBack(t *testing.T) {
+	t.Parallel()
 	w := room("A", "C")
 	m := send(t, w, "A", "C", "x")
 	pull(t, w, "C", "A")
@@ -61,6 +64,7 @@ func TestTextExpiredHereStaysExpiredWhenTheClockIsSetBack(t *testing.T) {
 }
 
 func TestTextThePullerWillRefuseIsNeverOfferedAndCannotStarveAnotherStream(t *testing.T) {
+	t.Parallel()
 	w := room("A", "Z", "B", "C")
 	w.tamper = func(srv MachineID, it wire) wire {
 		it.body, it.hasBody = "", false
@@ -86,6 +90,7 @@ func TestTextThePullerWillRefuseIsNeverOfferedAndCannotStarveAnotherStream(t *te
 }
 
 func TestReplacementWinnerIsTheSameForEveryArrivalOrder(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	m := send(t, w, "A", "B", "v0")
 	pull(t, w, "B", "A")
@@ -126,6 +131,7 @@ func TestReplacementWinnerIsTheSameForEveryArrivalOrder(t *testing.T) {
 }
 
 func TestThreadAndBranchDropExpiredTextThemselves(t *testing.T) {
+	t.Parallel()
 	w := room("A", "C")
 	root := must(w.Send("A", "a", Msg{Body: "old"}))
 	pull(t, w, "C", "A")
@@ -138,6 +144,7 @@ func TestThreadAndBranchDropExpiredTextThemselves(t *testing.T) {
 }
 
 func TestLateMeansAfterAConfirmedRecordItDoesNotFollowNotAfterAnUnconfirmedShow(t *testing.T) {
+	t.Parallel()
 	w := room("A", "C")
 	empty := w.Backup("A")
 	send(t, w, "A", "C", "m1")

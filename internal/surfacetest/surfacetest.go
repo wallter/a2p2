@@ -58,7 +58,7 @@ func (n pullNet) Pull(ctx context.Context, peer string, q *node.PullRequest) (*n
 func start(t *testing.T, seed byte, admin **Machine, secrets bool) *Machine {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(filepath.Join(t.TempDir(), "a2p2.db"))
+	st, err := store.OpenTest(filepath.Join(t.TempDir(), "a2p2.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

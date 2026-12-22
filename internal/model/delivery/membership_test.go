@@ -22,6 +22,7 @@ func holdsText(w *World, m MachineID, id RecordID) bool {
 }
 
 func TestMessageOfARemovedAuthorReachesAMachineThatNeverMetItMarked(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	m := must(w.Send("A", "a", Msg{Body: "before"}))
 	pull(t, w, "B", "A")
@@ -39,6 +40,7 @@ func TestMessageOfARemovedAuthorReachesAMachineThatNeverMetItMarked(t *testing.T
 }
 
 func TestWithdrawWrittenBeforeRemovalAndArrivingAfterStillWorks(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	m := send(t, w, "A", "B", "oops")
 	pull(t, w, "B", "A")
@@ -58,6 +60,7 @@ func TestWithdrawWrittenBeforeRemovalAndArrivingAfterStillWorks(t *testing.T) {
 }
 
 func TestRecordWrittenAfterRemovalReachesNoHonestMemberButARelayedCopyIsKeptMarked(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	must(0, w.Remove("A", "C"))
 
@@ -92,6 +95,7 @@ func TestRecordWrittenAfterRemovalReachesNoHonestMemberButARelayedCopyIsKeptMark
 }
 
 func TestVoidedAdmissionHidesAndDropsItsRecordsAndTellsReadersWhoSawThem(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	must(w.Admit("D", "A", true, "d"))
 	m := must(w.Send("D", "d", Msg{Body: "from d"}))
@@ -119,6 +123,7 @@ func TestVoidedAdmissionHidesAndDropsItsRecordsAndTellsReadersWhoSawThem(t *test
 }
 
 func TestStaleViewHandsTextToARemovedMachineUntilTheServerLearns(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	must(0, w.Remove("B", "C"))
 	m1 := send(t, w, "A", "B", "one")
@@ -137,6 +142,7 @@ func TestStaleViewHandsTextToARemovedMachineUntilTheServerLearns(t *testing.T) {
 }
 
 func TestHeldResponseIsNotReleasedToAPeerRemovedWhileItWaited(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	m := send(t, w, "A", "B", "waiting")
 	hd := must(w.Hold("B", "A", PullOpt{}))
@@ -151,6 +157,7 @@ func TestHeldResponseIsNotReleasedToAPeerRemovedWhileItWaited(t *testing.T) {
 }
 
 func TestNoHistoryNewcomerIsNeverHandedEarlierTextIncludingThroughAnOffer(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	old := send(t, w, "A", "B", "old")
 	pull(t, w, "B", "A")
@@ -171,6 +178,7 @@ func TestNoHistoryNewcomerIsNeverHandedEarlierTextIncludingThroughAnOffer(t *tes
 }
 
 func TestTwoGrantsThatDifferOnHistoryTheMoreRestrictiveApplies(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	old := must(w.Send("A", "a", Msg{Body: "old"}))
 	pull(t, w, "B", "A")
@@ -192,6 +200,7 @@ func TestTwoGrantsThatDifferOnHistoryTheMoreRestrictiveApplies(t *testing.T) {
 }
 
 func TestStaleOfferCostsBytesButNeverCorrectness(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	m := send(t, w, "A", "B", "x")
 	pull(t, w, "C", "A")
@@ -214,6 +223,7 @@ func TestStaleOfferCostsBytesButNeverCorrectness(t *testing.T) {
 }
 
 func TestOffersDoNotStarveOtherStreamsUnderAPageLimit(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	for i := 0; i < 3; i++ {
 		must(w.Send("A", "a", Msg{Body: "a"}))
@@ -232,6 +242,7 @@ func TestOffersDoNotStarveOtherStreamsUnderAPageLimit(t *testing.T) {
 }
 
 func TestMachineThatOnlyOpensRequestsStillConverges(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	w.Machine("C").NoInbound = true
 	var ids []RecordID
@@ -260,6 +271,7 @@ func TestMachineThatOnlyOpensRequestsStillConverges(t *testing.T) {
 }
 
 func TestHeldResponseIsCheckedAgainstAPermissionNarrowedWhileItWaited(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	old := must(w.Send("A", "a", Msg{Body: "old"}))
 	pull(t, w, "B", "A")

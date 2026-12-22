@@ -10,12 +10,15 @@ build:            ## build bin/a2p2
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd/a2p2
 
 # The race tests with -count=1 -timeout 30m (scripts/gotest.sh; docs/TESTING.md).
-.PHONY: quick
+.PHONY: quick fast
 test:             ## unit, property and integration tests with the race detector
 	GO=$(GO) RACE=1 scripts/gotest.sh
 
 quick:            ## the same tests without the race detector, for a look while changing code; make check before a merge
 	GO=$(GO) RACE=0 scripts/gotest.sh
+
+fast:             ## cached tests without the race detector (only changed packages re-run; make check before a merge)
+	$(GO) test -timeout 10m ./...
 
 fmt:              ## fail if any file is not gofmt-clean
 	@out=$$(gofmt -l cmd internal); [ -z "$$out" ] || { echo "gofmt needed:"; echo "$$out"; exit 1; }

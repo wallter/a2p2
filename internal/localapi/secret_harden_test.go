@@ -9,6 +9,7 @@ import (
 )
 
 func TestWriteJSONClearsSecretTakeRespBuffer(t *testing.T) {
+	t.Parallel()
 	want := []byte("top-secret-api-key-value")
 	buf := bytes.Clone(want)
 	rec := httptest.NewRecorder()

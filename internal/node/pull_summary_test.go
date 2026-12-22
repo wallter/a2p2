@@ -436,6 +436,7 @@ func TestPullOpeningUsesOnlySharedAuthorsWithDifferentDigests(t *testing.T) {
 }
 
 func TestRestoredPeerGetsTheWholeOfferedSuffixOnceInOrder(t *testing.T) {
+	t.Parallel()
 	for _, capAt := range []int{0, 1, 2, 3} {
 		t.Run(fmt.Sprintf("cut_after_%d", capAt), func(t *testing.T) {
 			checkRestoredSuffix(t, capAt)

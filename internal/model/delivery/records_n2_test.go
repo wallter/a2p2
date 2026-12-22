@@ -6,6 +6,7 @@ import (
 )
 
 func TestAReplyToTextReplacedSinceTheReadWaitsForTheNewTextAsAHandledReportDoes(t *testing.T) {
+	t.Parallel()
 	w := levelRoom()
 	q := post(w, Msg{Body: "v0", To: []Addr{{"A", "a"}}})
 	pull(t, w, "A", "B")
@@ -22,6 +23,7 @@ func TestAReplyToTextReplacedSinceTheReadWaitsForTheNewTextAsAHandledReportDoes(
 }
 
 func TestAHintRaisedAndDroppedByOnePeerFallsBackToAnotherPeersReport(t *testing.T) {
+	t.Parallel()
 	m := &Machine{ID: "A", st: newStore()}
 	sid := StreamID{Author: "C", Epoch: 1}
 	m.observe("B", Summary{sid: {Contig: 5}}, nil, 10, 1)
@@ -41,6 +43,7 @@ func TestAHintRaisedAndDroppedByOnePeerFallsBackToAnotherPeersReport(t *testing.
 }
 
 func TestPartialRequestRetainsOtherAuthorsAndTheirReportDates(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	empty := w.Backup("B")
 	a := send(t, w, "A", "B", "from A")

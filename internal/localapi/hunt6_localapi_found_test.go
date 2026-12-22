@@ -11,6 +11,7 @@ import (
 )
 
 func TestInboxSaysHowManyStreamsAreStillFetching(t *testing.T) {
+	t.Parallel()
 
 	seedA := append([]byte{1}, make([]byte, 31)...)
 	seedB := append([]byte{2}, make([]byte, 31)...)

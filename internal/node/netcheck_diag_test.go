@@ -18,6 +18,7 @@ func (f answerProber) Probe(_ context.Context, node, addr string) AddrCheck {
 }
 
 func TestMemberNetCheckClosesWithTheInterceptedAndOnLinkAdvice(t *testing.T) {
+	t.Parallel()
 	a, b, _, _, _ := dialBackRoom(t)
 	addr := "198.51.100.2:7423"
 	for _, c := range []struct {

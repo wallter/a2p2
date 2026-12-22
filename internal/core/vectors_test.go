@@ -479,6 +479,7 @@ func TestGoldenVectors(t *testing.T) {
 }
 
 func TestVectorFilesGiveTheirStatedOutcome(t *testing.T) {
+	t.Parallel()
 	files, err := filepath.Glob(filepath.Join(vectorDir, "*.json"))
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no vectors in %s", vectorDir)
@@ -502,6 +503,7 @@ func TestVectorFilesGiveTheirStatedOutcome(t *testing.T) {
 }
 
 func TestEveryReceiveCheckHasAFailingVector(t *testing.T) {
+	t.Parallel()
 	checks := map[string]bool{}
 	for _, nv := range buildVectors() {
 		if _, _, c := outcome(nv.v); c != "" && c == nv.v.Check {

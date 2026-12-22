@@ -6,6 +6,7 @@ import (
 )
 
 func TestNewcomerWithoutHistoryHoldsEarlierTextNotAdmittedWhileItsAdmittersHeadIsWithheld(t *testing.T) {
+	t.Parallel()
 	w := room("A")
 	m1 := send(t, w, "A", "A", "one")
 	m2 := send(t, w, "A", "A", "two")
@@ -28,6 +29,7 @@ func TestNewcomerWithoutHistoryHoldsEarlierTextNotAdmittedWhileItsAdmittersHeadI
 }
 
 func TestOfferLimitedToOneIsBuiltEachPullOnTheLastSummary(t *testing.T) {
+	t.Parallel()
 	w := room("M", "P", "Q")
 	pull(t, w, "Q", "P")
 	q1 := send(t, w, "Q", "Q", "q1")
@@ -46,6 +48,7 @@ func TestOfferLimitedToOneIsBuiltEachPullOnTheLastSummary(t *testing.T) {
 }
 
 func TestRemovedNewcomerNotToldOfItsRemovalIsServedNothingMore(t *testing.T) {
+	t.Parallel()
 	w := room("A")
 	m1 := send(t, w, "A", "A", "one")
 	m2 := send(t, w, "A", "A", "two")
@@ -64,6 +67,7 @@ func TestRemovedNewcomerNotToldOfItsRemovalIsServedNothingMore(t *testing.T) {
 }
 
 func TestAPullWhoseReplyIsLostGivesThePullerNoSummaryToOfferOn(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	if _, err := w.Pull("B", "A", PullOpt{LostReply: true}); err != nil {
 		t.Fatal(err)

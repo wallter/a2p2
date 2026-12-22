@@ -124,6 +124,7 @@ func handshake(t *testing.T, addr string, cfg *tls.Config) (tls.ConnectionState,
 }
 
 func TestTheLinkNegotiatesAES256AndTheHybridKEM(t *testing.T) {
+	t.Parallel()
 	if len(defaultCipherSuitesTLS13) != 1 || defaultCipherSuitesTLS13[0] != tls.TLS_AES_256_GCM_SHA384 ||
 		len(defaultCipherSuitesTLS13NoAES) != 1 || defaultCipherSuitesTLS13NoAES[0] != tls.TLS_AES_256_GCM_SHA384 {
 		t.Fatalf("crypto/tls defaults not overridden: %v %v", defaultCipherSuitesTLS13, defaultCipherSuitesTLS13NoAES)
@@ -171,6 +172,7 @@ func TestTheLinkNegotiatesAES256AndTheHybridKEM(t *testing.T) {
 }
 
 func TestAPeerOfferingOnlyX25519IsRefused(t *testing.T) {
+	t.Parallel()
 	addr := serve(t, newID(t), &countH{}, nil)
 	for _, groups := range [][]tls.CurveID{{tls.X25519}, {tls.X25519MLKEM768}, {tls.CurveP384}, {tls.SecP256r1MLKEM768}} {
 		cfg := &tls.Config{InsecureSkipVerify: true, Certificates: []tls.Certificate{mustCert(t, newID(t))},
@@ -204,6 +206,7 @@ func TestAPeerOfferingOnlyX25519IsRefused(t *testing.T) {
 }
 
 func TestAnEd25519PeerCertificateIsRefused(t *testing.T) {
+	t.Parallel()
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -397,6 +400,7 @@ func TestTheServerChoosesAES256ForAnIndependentClient(t *testing.T) {
 }
 
 func TestACertificateReusingTheIdentitysMLDSAHalfIsRefused(t *testing.T) {
+	t.Parallel()
 	id := newID(t)
 	reuse := componentCert(t, id)
 	c, err := x509.ParseCertificate(reuse.Certificate[0])

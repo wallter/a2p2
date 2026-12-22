@@ -34,6 +34,7 @@ func joinRequestOn(t *testing.T, a, b *machine) Request {
 }
 
 func TestConfirmWithTheTextShownRefusesARequestWhoseTextChanged(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, b := newPair(t)
 	q := joinRequestOn(t, a, b)
@@ -54,6 +55,7 @@ func TestConfirmWithTheTextShownRefusesARequestWhoseTextChanged(t *testing.T) {
 }
 
 func TestConfirmWithoutTheTextShownOrOfARequestNotWaitingDecidesNothing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, b := newPair(t)
 	q := joinRequestOn(t, a, b)

@@ -143,7 +143,7 @@ func newSNode(t *testing.T, name string, net *recNet) *snode {
 	t.Helper()
 	seed := sha256.Sum256([]byte("sched test " + name))
 	key := derive(seed[:])
-	st, err := store.Open(filepath.Join(t.TempDir(), "a2p2.db"))
+	st, err := store.OpenTest(filepath.Join(t.TempDir(), "a2p2.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

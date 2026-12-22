@@ -9,6 +9,7 @@ import (
 )
 
 func TestTheSecretLifetimeInMillisecondsIsCheckedBeforeItBecomesADuration(t *testing.T) {
+	t.Parallel()
 	max := node.SecretMaxTTL.Milliseconds()
 	for ms, want := range map[int64]time.Duration{0: 0, 1: time.Millisecond, max: node.SecretMaxTTL} {
 		if got, err := secretTTL(ms); err != nil || got != want {

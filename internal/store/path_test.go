@@ -15,6 +15,7 @@ func TestAStoreUnderADirectoryNamedWithURICharactersIsOpenedAtItsPath(t *testing
 	ctx := context.Background()
 	for _, name := range []string{"a#b", "a?b", "a b", "a%23b", "a%b", "a?_txlock=deferred#c", "é:ü&x=1", "é ü&x=1"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			if runtime.GOOS == "windows" && strings.ContainsAny(name, `?:`) {
 				t.Skip("not a file name on Windows")
 			}

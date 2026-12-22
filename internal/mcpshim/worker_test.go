@@ -168,6 +168,7 @@ func TestWorkerCanRetryOversizedMailAndReachTheNextPage(t *testing.T) {
 }
 
 func TestWorkerCanAskItsLeadAboutCutMail(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	lead := connect(t, c, "lead")
 	agentID(t, lead)

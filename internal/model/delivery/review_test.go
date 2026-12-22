@@ -6,6 +6,7 @@ import (
 )
 
 func TestReportHeldOnlyByANoHistoryNewcomerSurvivesTheLossOfItsAuthor(t *testing.T) {
+	t.Parallel()
 	w := room("A", "C")
 	m1 := send(t, w, "A", "C", "m1")
 	m2 := send(t, w, "A", "C", "m2")
@@ -39,6 +40,7 @@ func TestReportHeldOnlyByANoHistoryNewcomerSurvivesTheLossOfItsAuthor(t *testing
 }
 
 func TestRestoredAuthorThatCatchesUpBeforeWritingKeepsItsOrder(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	empty := w.Backup("A")
 	send(t, w, "A", "C", "m1")
@@ -51,6 +53,7 @@ func TestRestoredAuthorThatCatchesUpBeforeWritingKeepsItsOrder(t *testing.T) {
 }
 
 func TestRelayThatStripsTextAndClaimsWithdrawalCannotLoseIt(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	send(t, w, "A", "C", "keep")
 	pull(t, w, "B", "A")
@@ -71,6 +74,7 @@ func TestRelayThatStripsTextAndClaimsWithdrawalCannotLoseIt(t *testing.T) {
 }
 
 func TestARefusedStreamDoesNotStarveOthersUnderAPageLimit(t *testing.T) {
+	t.Parallel()
 	w := room("A", "Z", "B", "C")
 	a1 := send(t, w, "A", "C", "a1")
 	send(t, w, "A", "C", "a2")
@@ -87,6 +91,7 @@ func TestARefusedStreamDoesNotStarveOthersUnderAPageLimit(t *testing.T) {
 }
 
 func TestWithdrawDropsTheTextOfReplacementsToo(t *testing.T) {
+	t.Parallel()
 	w := room("A", "C")
 	m := send(t, w, "A", "C", "v1")
 	r := must(w.Replace("A", "a", m, "v2"))
@@ -101,6 +106,7 @@ func TestWithdrawDropsTheTextOfReplacementsToo(t *testing.T) {
 }
 
 func TestThreadAndBranchDoNotShowTextPastItsThirtyDays(t *testing.T) {
+	t.Parallel()
 	w := room("A", "C")
 	root := must(w.Send("A", "a", Msg{Body: "old"}))
 	pull(t, w, "C", "A")
@@ -113,6 +119,7 @@ func TestThreadAndBranchDoNotShowTextPastItsThirtyDays(t *testing.T) {
 }
 
 func TestNewestReplacementIsByTheAuthorsHistoryNotItsClock(t *testing.T) {
+	t.Parallel()
 	w := room("A", "C")
 	m := send(t, w, "A", "C", "v1")
 	w.Advance(Day)
@@ -125,6 +132,7 @@ func TestNewestReplacementIsByTheAuthorsHistoryNotItsClock(t *testing.T) {
 }
 
 func TestHeadFileOutsideTheBackupSavesStreamsButFailsWhenRestoredWithIt(t *testing.T) {
+	t.Parallel()
 
 	w := room("A", "B")
 	w.persistHeads = true

@@ -6,6 +6,7 @@ import (
 )
 
 func TestRemovedAdminsConcurrentRemovalOfCompromisedMachineStands(t *testing.T) {
+	t.Parallel()
 	r, h0 := threeAdmins(t)
 	k := r.add("A", "K", h0...)
 	h1 := r.all()
@@ -24,6 +25,7 @@ func TestRemovedAdminsConcurrentRemovalOfCompromisedMachineStands(t *testing.T) 
 }
 
 func TestCreatorKeyIsRemovableByTwoOtherAdmins(t *testing.T) {
+	t.Parallel()
 	r, h0 := threeAdmins(t)
 	r.remove("B", "A", h0...)
 	r.remove("C", "A", h0...)
@@ -45,6 +47,7 @@ func TestCreatorKeyIsRemovableByTwoOtherAdmins(t *testing.T) {
 }
 
 func TestNoRankAnyTwoAdminsRemoveTheThirdNoneAlone(t *testing.T) {
+	t.Parallel()
 	for _, target := range []string{"A", "B", "C"} {
 		var others []string
 		for _, k := range []string{"A", "B", "C"} {
@@ -68,6 +71,7 @@ func TestNoRankAnyTwoAdminsRemoveTheThirdNoneAlone(t *testing.T) {
 }
 
 func TestCascadeFromVoidAdminVoidsItsGrantsKeepsItsRemovals(t *testing.T) {
+	t.Parallel()
 	r, _ := threeAdmins(t)
 	r.admin("A", "D", r.all()...)
 	r.admin("B", "D", r.all()...)
@@ -93,6 +97,7 @@ func TestCascadeFromVoidAdminVoidsItsGrantsKeepsItsRemovals(t *testing.T) {
 }
 
 func TestIdleStolenKeyBackdatingCannotChangeAdminSet(t *testing.T) {
+	t.Parallel()
 	r, _ := threeAdmins(t)
 	r.add("A", "D", r.all()...)
 	old := r.all()
@@ -110,6 +115,7 @@ func TestIdleStolenKeyBackdatingCannotChangeAdminSet(t *testing.T) {
 }
 
 func TestRemovedAdminKeepsSigningGrantsVoidRemovalsCountOncePerTarget(t *testing.T) {
+	t.Parallel()
 	r, h0 := threeAdmins(t)
 	r.remove("A", "C", h0...)
 	r.remove("B", "C", h0...)
@@ -131,6 +137,7 @@ func TestRemovedAdminKeepsSigningGrantsVoidRemovalsCountOncePerTarget(t *testing
 }
 
 func TestTwoAdminsAddSameMachineAtOnce(t *testing.T) {
+	t.Parallel()
 	r, h0 := threeAdmins(t)
 	a := r.add("A", "D", h0...)
 	b := r.add("B", "D", h0...)
@@ -144,6 +151,7 @@ func TestTwoAdminsAddSameMachineAtOnce(t *testing.T) {
 }
 
 func TestConcurrentAddAndRemoveOfSameMachineRemovalWins(t *testing.T) {
+	t.Parallel()
 	r, h0 := threeAdmins(t)
 	rm := r.remove("A", "P", h0...)
 	add := r.add("B", "P", h0...)
@@ -172,6 +180,7 @@ func TestConcurrentAddAndRemoveOfSameMachineRemovalWins(t *testing.T) {
 }
 
 func TestMutualRemovalWithTwoThreeAndFourAdmins(t *testing.T) {
+	t.Parallel()
 
 	r := newRoom(t, "A")
 	r.admin("A", "B")
@@ -204,6 +213,7 @@ func TestMutualRemovalWithTwoThreeAndFourAdmins(t *testing.T) {
 }
 
 func TestLostAdminOfThreeIsReplacedByTheOtherTwo(t *testing.T) {
+	t.Parallel()
 	r, h0 := threeAdmins(t)
 	r.remove("A", "C", h0...)
 	r.remove("B", "C", r.all()...)
@@ -215,6 +225,7 @@ func TestLostAdminOfThreeIsReplacedByTheOtherTwo(t *testing.T) {
 }
 
 func TestLostAdminOfTwoLeavesMembersManageableAdminSetFixed(t *testing.T) {
+	t.Parallel()
 	r := newRoom(t, "A")
 	r.admin("A", "B")
 	a := r.add("A", "D", r.all()...)
@@ -230,6 +241,7 @@ func TestLostAdminOfTwoLeavesMembersManageableAdminSetFixed(t *testing.T) {
 }
 
 func TestAllAdminsLostFreezesMembershipNobodyPromoted(t *testing.T) {
+	t.Parallel()
 	r, h0 := threeAdmins(t)
 	ids := []string{
 		r.add("P", "Z", h0...),
@@ -244,6 +256,7 @@ func TestAllAdminsLostFreezesMembershipNobodyPromoted(t *testing.T) {
 }
 
 func TestOwnVoteOnOwnRemovalDoesNotCount(t *testing.T) {
+	t.Parallel()
 	r := newRoom(t, "A")
 	r.admin("A", "D")
 	r.admin("D", "C", r.all()...)
@@ -258,6 +271,7 @@ func TestOwnVoteOnOwnRemovalDoesNotCount(t *testing.T) {
 }
 
 func TestStolenKeyCompletingAPendingRemovalDecidesTheTargetsUnseenEntries(t *testing.T) {
+	t.Parallel()
 	build := func() (*room, []string) {
 		r, _ := threeAdmins(t)
 		r.admin("A", "D", r.all()...)
@@ -278,6 +292,7 @@ func TestStolenKeyCompletingAPendingRemovalDecidesTheTargetsUnseenEntries(t *tes
 }
 
 func TestStolenKeyCanCompleteAPromotionBeatenByAConcurrentRemoval(t *testing.T) {
+	t.Parallel()
 	r, h0 := threeAdmins(t)
 	rm := r.remove("B", "P", h0...)
 	c := r.admin("C", "P", h0...)
@@ -292,6 +307,7 @@ func TestStolenKeyCanCompleteAPromotionBeatenByAConcurrentRemoval(t *testing.T) 
 }
 
 func TestSecondRemovalOfReadmittedAdminDoesNotReopenEarlierPeriod(t *testing.T) {
+	t.Parallel()
 	r := newRoom(t, "A")
 	r.admin("A", "B")
 	r.add("A", "D")
@@ -313,6 +329,7 @@ func TestSecondRemovalOfReadmittedAdminDoesNotReopenEarlierPeriod(t *testing.T) 
 }
 
 func TestLateVoteOnCompletedRemovalDoesNotUndoReadmission(t *testing.T) {
+	t.Parallel()
 	r, _ := threeAdmins(t)
 	r.admin("A", "D", r.all()...)
 	r.admin("B", "D", r.all()...)
@@ -328,6 +345,7 @@ func TestLateVoteOnCompletedRemovalDoesNotUndoReadmission(t *testing.T) {
 }
 
 func TestExtraRemovalVoteRevivesOnlyWhatItsSignerCouldGrantItself(t *testing.T) {
+	t.Parallel()
 	build := func() (*room, []string, string) {
 		r, _ := threeAdmins(t)
 		r.admin("A", "D", r.all()...)
@@ -351,6 +369,7 @@ func TestExtraRemovalVoteRevivesOnlyWhatItsSignerCouldGrantItself(t *testing.T) 
 }
 
 func TestExtraRemovalVoteCannotUndoACompletedPromotion(t *testing.T) {
+	t.Parallel()
 	r, _ := threeAdmins(t)
 	r.add("A", "D", r.all()...)
 	r.admin("A", "D", r.all()...)
@@ -364,6 +383,7 @@ func TestExtraRemovalVoteCannotUndoACompletedPromotion(t *testing.T) {
 }
 
 func TestOneKeyCannotReviveAPromotionVoteAndSecondIt(t *testing.T) {
+	t.Parallel()
 	r, _ := threeAdmins(t)
 	r.admin("A", "D", r.all()...)
 	r.admin("B", "D", r.all()...)
@@ -380,6 +400,7 @@ func TestOneKeyCannotReviveAPromotionVoteAndSecondIt(t *testing.T) {
 }
 
 func TestStolenKeyCanSecondAVoidedPromotionVoteAndThenJoinTheRemoval(t *testing.T) {
+	t.Parallel()
 	r, _ := threeAdmins(t)
 	r.admin("A", "D", r.all()...)
 	r.admin("B", "D", r.all()...)
@@ -397,6 +418,7 @@ func TestStolenKeyCanSecondAVoidedPromotionVoteAndThenJoinTheRemoval(t *testing.
 }
 
 func TestExtraRemovalVoteCannotDropWhatARemoverSawTakeEffect(t *testing.T) {
+	t.Parallel()
 	r, _ := threeAdmins(t)
 	r.admin("A", "D", r.all()...)
 	r.admin("B", "D", r.all()...)
@@ -411,6 +433,7 @@ func TestExtraRemovalVoteCannotDropWhatARemoverSawTakeEffect(t *testing.T) {
 }
 
 func TestSecondRemovalDoesNotReviveGrantVoidedByFirst(t *testing.T) {
+	t.Parallel()
 	r, h0 := threeAdmins(t)
 	bad := r.add("A", "X", h0...)
 	r.remove("B", "A", h0...)
@@ -434,6 +457,7 @@ func TestSecondRemovalDoesNotReviveGrantVoidedByFirst(t *testing.T) {
 }
 
 func TestFirstThreeMachinesBecomeAdminsWithTwoAdminConfirmations(t *testing.T) {
+	t.Parallel()
 	r := newRoom(t, "A")
 	b := r.admin("A", "B")
 	c1 := r.admin("A", "C", r.all()...)
@@ -448,6 +472,7 @@ func TestFirstThreeMachinesBecomeAdminsWithTwoAdminConfirmations(t *testing.T) {
 }
 
 func TestAdmittedCanShrinkWhenMoreEntriesArrive(t *testing.T) {
+	t.Parallel()
 	r := newRoom(t, "A")
 	r.add("A", "B")
 	before := r.state(final)
@@ -476,6 +501,7 @@ func (r *room) grant(author string, kind entryKind, target string, history bool,
 }
 
 func TestPermissionComesFromCurrentGrantsAndTheMoreRestrictiveApplies(t *testing.T) {
+	t.Parallel()
 	r := newRoom(t, "A")
 	h := []string{r.root, r.admin("A", "B")}
 	gA := r.grant("A", kAdd, "C", true, nil, h...)
@@ -514,6 +540,7 @@ func TestPermissionComesFromCurrentGrantsAndTheMoreRestrictiveApplies(t *testing
 }
 
 func TestGrantWithoutEffectContributesNoPermission(t *testing.T) {
+	t.Parallel()
 	r := newRoom(t, "A")
 	r.add("A", "B")
 	g := r.grant("A", kAdd, "C", true, nil, r.all()...)

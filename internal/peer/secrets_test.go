@@ -104,6 +104,7 @@ func rawSecret(t *testing.T, from *Identity, to *pm, method, path string, hdr ma
 const notHeldBody = `{"error":"not_held"}`
 
 func TestOverTLSAListedMemberFetchesTheSecretAndAnUnlistedOneGetsNotHeld(t *testing.T) {
+	t.Parallel()
 	clk := newClock()
 	a := newSPM(t, "alice", true, clk)
 	b := newSPM(t, "bob", true, clk)
@@ -146,6 +147,7 @@ func TestOverTLSAListedMemberFetchesTheSecretAndAnUnlistedOneGetsNotHeld(t *test
 }
 
 func TestOverTLSAWithdrawnCarryingMessageIsNotServed(t *testing.T) {
+	t.Parallel()
 	clk := newClock()
 	a := newSPM(t, "alice", true, clk)
 	b := newSPM(t, "bob", true, clk)
@@ -165,6 +167,7 @@ func TestOverTLSAWithdrawnCarryingMessageIsNotServed(t *testing.T) {
 }
 
 func TestOverTLSTheAuthorPutsToARecipientAndARepeatDoesNotExtendTheExpiry(t *testing.T) {
+	t.Parallel()
 	clk := newClock()
 	a := newSPM(t, "alice", true, clk)
 	b := newSPM(t, "bob", true, clk)
@@ -193,6 +196,7 @@ func TestOverTLSTheAuthorPutsToARecipientAndARepeatDoesNotExtendTheExpiry(t *tes
 }
 
 func TestOverTLSAPutFromAMachineThatIsNotTheAuthorIsNotHeld(t *testing.T) {
+	t.Parallel()
 	clk := newClock()
 	a := newSPM(t, "alice", true, clk)
 	b := newSPM(t, "bob", true, clk)
@@ -216,6 +220,7 @@ func TestOverTLSAPutFromAMachineThatIsNotTheAuthorIsNotHeld(t *testing.T) {
 }
 
 func TestOverTLSAPutThatBreaksTheBoundsOrReachesAMachineWithSecretsOffKeepsNothing(t *testing.T) {
+	t.Parallel()
 	clk := newClock()
 	a := newSPM(t, "alice", true, clk)
 	b := newSPM(t, "bob", true, clk)
@@ -256,6 +261,7 @@ func TestOverTLSAPutThatBreaksTheBoundsOrReachesAMachineWithSecretsOffKeepsNothi
 }
 
 func TestOverTLSASecretRouteRefusesBadPathsAndOtherMethods(t *testing.T) {
+	t.Parallel()
 	clk := newClock()
 	a := newSPM(t, "alice", true, clk)
 	b := newSPM(t, "bob", true, clk)
@@ -284,6 +290,7 @@ func TestOverTLSASecretRouteRefusesBadPathsAndOtherMethods(t *testing.T) {
 }
 
 func TestOverTLSAWithdrawalOrReplacementAppliedOnTheRecipientEndsItsSecret(t *testing.T) {
+	t.Parallel()
 	for _, how := range []string{"withdraw", "replace"} {
 		t.Run(how, func(t *testing.T) {
 			clk := newClock()
@@ -323,6 +330,7 @@ func TestOverTLSAWithdrawalOrReplacementAppliedOnTheRecipientEndsItsSecret(t *te
 }
 
 func TestOverTLSAPutFailsOverToTheNextAddressWhenTheFirstDoesNotAnswer(t *testing.T) {
+	t.Parallel()
 	clk := newClock()
 	a := newSPM(t, "alice", true, clk)
 	b := newSPM(t, "bob", true, clk)
@@ -351,6 +359,7 @@ func TestOverTLSAPutFailsOverToTheNextAddressWhenTheFirstDoesNotAnswer(t *testin
 }
 
 func TestOverTLSASecretTransferErrorNamesNoRoomMessageOrSecretId(t *testing.T) {
+	t.Parallel()
 	clk := newClock()
 	a := newSPM(t, "alice", true, clk)
 	b := newSPM(t, "bob", true, clk)

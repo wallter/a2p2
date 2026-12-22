@@ -128,6 +128,7 @@ func machineOf(t *testing.T, log []*core.VerifiedEntry, order ...int) *Machine {
 }
 
 func TestSignedBootstrapMakesThreeAdmins(t *testing.T) {
+	t.Parallel()
 	a, b, c, log, mkC1 := bootstrap(t)
 	st := mustResolve(t, log[0].ID(), log)
 	want := sortedNodes(a, b, c)
@@ -162,6 +163,7 @@ func TestSignedBootstrapMakesThreeAdmins(t *testing.T) {
 }
 
 func TestSignedRemovalByTwoAdmins(t *testing.T) {
+	t.Parallel()
 	a, b, c, log, _ := bootstrap(t)
 	head := log[len(log)-1]
 	rA := a.sign(core.EntryRemove, c.id, core.EntryFields{}, head)
@@ -183,6 +185,7 @@ func TestSignedRemovalByTwoAdmins(t *testing.T) {
 }
 
 func TestSignedForkInTwoAdminRoomIsSettledByTheOtherAdmin(t *testing.T) {
+	t.Parallel()
 	a, b := newSigner(t, 1), newSigner(t, 2)
 	p, d, e := newSigner(t, 4), newSigner(t, 5), newSigner(t, 6)
 	create := a.sign(core.EntryCreate, "", core.EntryFields{})
@@ -221,6 +224,7 @@ func TestSignedForkInTwoAdminRoomIsSettledByTheOtherAdmin(t *testing.T) {
 }
 
 func TestDaemonMachineRefusesEntriesWithoutASignedID(t *testing.T) {
+	t.Parallel()
 	_, _, _, log, _ := bootstrap(t)
 	m := machineOf(t, log)
 	before := m.State()
@@ -241,6 +245,7 @@ func mustResolve(t *testing.T, root string, es []*core.VerifiedEntry) State {
 }
 
 func TestPermissionHidesAtOrBeforeTheHeadAndFailsClosed(t *testing.T) {
+	t.Parallel()
 	a, _, c, log, _ := bootstrap(t)
 	p := mustResolve(t, log[0].ID(), log).Permissions[c.id]
 	known := func(before map[string]bool) func(head, rec string) (bool, bool) {
@@ -266,6 +271,7 @@ func TestPermissionHidesAtOrBeforeTheHeadAndFailsClosed(t *testing.T) {
 }
 
 func TestSignedIngressChecksRoomPinAndSignature(t *testing.T) {
+	t.Parallel()
 	a, b, _, log, _ := bootstrap(t)
 	create := log[0]
 	other := a.sign(core.EntryAdd, newSigner(t, 9).id, core.EntryFields{Room: testRoom2}, log[len(log)-1])
@@ -322,6 +328,7 @@ func TestSignedIngressChecksRoomPinAndSignature(t *testing.T) {
 }
 
 func TestSequenceNumbersKeepSixtyFourBits(t *testing.T) {
+	t.Parallel()
 	a, _, _, log, _ := bootstrap(t)
 	big := a.sign(core.EntryAdd, newSigner(t, 7).id, core.EntryFields{Seq: 1 << 31, Prev: testRecord}, log[len(log)-1])
 	if e := fromCore(big); e.Seq != 1<<31 {
@@ -334,6 +341,7 @@ func TestSequenceNumbersKeepSixtyFourBits(t *testing.T) {
 }
 
 func TestOnlyVerifiedEntriesReachTheMachine(t *testing.T) {
+	t.Parallel()
 	var (
 		_ func(*core.VerifiedEntry) (*Machine, error)        = NewMachine
 		_ func(string, []*core.VerifiedEntry) (State, error) = ResolveRoom

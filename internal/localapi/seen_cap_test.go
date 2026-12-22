@@ -8,6 +8,7 @@ import (
 )
 
 func TestSeenRefusesMoreEntriesThanAnInboxPageBeforeDoingAnyWork(t *testing.T) {
+	t.Parallel()
 	a, _ := newPair(t)
 	bob := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "bob", Cwd: "/w/b"}).ID
 	entries := make([]SeenEntry, node.MaxInboxLimit+1)

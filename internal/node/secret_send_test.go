@@ -15,6 +15,7 @@ func secretRefused(err error) bool {
 }
 
 func TestASendWhoseTextHoldsAKeyIsRefusedUnlessAllowed(t *testing.T) {
+	t.Parallel()
 	p := surfacetest.NewPair(t)
 	ctx := t.Context()
 	me, err := p.Far.S.Register(ctx, "test", "me", "/w/me")
@@ -43,6 +44,7 @@ func TestASendWhoseTextHoldsAKeyIsRefusedUnlessAllowed(t *testing.T) {
 }
 
 func TestAReplaceWhoseTextHoldsAKeyIsRefusedAndTheOriginalStays(t *testing.T) {
+	t.Parallel()
 	p := surfacetest.NewPair(t)
 	ctx := t.Context()
 	me, err := p.Far.S.Register(ctx, "test", "me", "/w/me")

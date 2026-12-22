@@ -52,6 +52,7 @@ func BenchmarkViewSizing(b *testing.B) {
 }
 
 func TestViewFitMatchesRenderedBoundaries(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []pageKind{threadPage, historyPage} {
 		for _, count := range []int{0, 1, 2, 30} {
 			es := viewFixture(count, kind == threadPage)
@@ -96,6 +97,7 @@ func TestViewFitMatchesRenderedBoundaries(t *testing.T) {
 }
 
 func TestAThreadThatFitsWholeLeavesNothingOut(t *testing.T) {
+	t.Parallel()
 	es := viewFixture(3, true)
 	es[1].Text = "ok"
 	es[1].ParentLine = ""

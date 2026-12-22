@@ -167,6 +167,7 @@ func TestFallbackPublishersAfterAStaleLockEndWithOneIdentity(t *testing.T) {
 }
 
 func TestTheIdentityCleanupRemovesOnlyItsOwnTemporaryFiles(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	keep := []string{identityTemp + "backup", identityTemp + "12x", "identity.key-new-1"}
 	for _, n := range keep {

@@ -127,7 +127,7 @@ func TestOverTLSAnAddressOnLoopbackFromAnotherMachinesWordIsNeverDialled(t *test
 	room := group(t, a, b)
 	probe := newCounter(t)
 	ctx := context.Background()
-	st, err := store.Open(t.TempDir() + "/a2p2.db")
+	st, err := store.OpenTest(t.TempDir() + "/a2p2.db")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +231,7 @@ func TestOverTLSThreeMachinesOnOneComputerReachEachOtherThroughTheInviter(t *tes
 func TestAFileClientCannotDialAStoredAddressThatThePullsRefuse(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	st, err := store.Open(t.TempDir() + "/a2p2.db")
+	st, err := store.OpenTest(t.TempDir() + "/a2p2.db")
 	if err != nil {
 		t.Fatal(err)
 	}

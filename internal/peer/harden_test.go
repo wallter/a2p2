@@ -42,6 +42,7 @@ func (h *stalledPutHandler) ServePut(_ context.Context, _ string, _ node.FilePut
 }
 
 func TestHTTP1StalledFilePutUnblocksOnBodyClose(t *testing.T) {
+	t.Parallel()
 	h := &stalledPutHandler{
 		started: make(chan struct{}),
 		unblock: make(chan error, 1),
@@ -90,6 +91,7 @@ func TestHTTP1StalledFilePutUnblocksOnBodyClose(t *testing.T) {
 }
 
 func TestPullClientAcquireReleaseIsIdempotent(t *testing.T) {
+	t.Parallel()
 	key, err := core.GenerateKey()
 	if err != nil {
 		t.Fatal(err)
@@ -129,6 +131,7 @@ func TestPullClientAcquireReleaseIsIdempotent(t *testing.T) {
 }
 
 func TestRetryAfterCapsHostileValues(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		header string
 		want   time.Duration

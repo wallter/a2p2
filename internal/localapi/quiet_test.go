@@ -12,6 +12,7 @@ import (
 )
 
 func TestQuietTextNamesThreeMachinesAndCountsTheRest(t *testing.T) {
+	t.Parallel()
 	one := QuietText([]QuietMachine{{Machine: "2b802b12", LastHeard: "2026-11-28T19:51:23.719Z"}})
 	if !strings.Contains(one, "over 60 minutes") || !strings.HasSuffix(one, "saved and waits") || !strings.Contains(one, "with: 2b802b12 (last 2026-11-28T19:51Z).") {
 		t.Fatalf("one: %q", one)
@@ -31,6 +32,7 @@ func TestQuietTextNamesThreeMachinesAndCountsTheRest(t *testing.T) {
 }
 
 func TestASendNamesAQuietMachineByItsFullIDWhenShortIDsCollide(t *testing.T) {
+	t.Parallel()
 	sa, sb := sha256.Sum256([]byte("rooms test twin-111341")), sha256.Sum256([]byte("rooms test twin-23537"))
 	a, b := newPairSeeds(t, sa[:], sb[:])
 	room := call[Room](t, a.c, "room/create", RoomReq{Room: "team"})
@@ -64,6 +66,7 @@ func TestASendNamesAQuietMachineByItsFullIDWhenShortIDsCollide(t *testing.T) {
 }
 
 func TestQuietMachinesSkipsMissingRecipientIDs(t *testing.T) {
+	t.Parallel()
 	to := []core.Addressee{{Node: "one"}, {Node: "two"}}
 	quiet := []node.QuietMachine{{Node: "two"}, {Node: "other"}, {Node: "one"}}
 	got := quietMachinesOf(to, []string{"worker@1234abcd"}, quiet)

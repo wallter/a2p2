@@ -3,6 +3,7 @@ package core
 import "testing"
 
 func TestIsLowerHexAcceptsOnlyLowercaseHexAndIsRoomIDOnlyRoomsWithThePrefix(t *testing.T) {
+	t.Parallel()
 	for s, want := range map[string]bool{"": true, "0af9": true, "0AF9": false, "0g": false, "a b": false} {
 		if IsLowerHex(s) != want {
 			t.Errorf("IsLowerHex(%q) = %v", s, !want)

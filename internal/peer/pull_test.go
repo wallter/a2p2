@@ -54,7 +54,7 @@ func newPM(t *testing.T, name string, listen bool, wrap ...func(net.Listener) ne
 func newPMOpts(t *testing.T, name string, listen bool, o node.MachineOpts, wrap ...func(net.Listener) net.Listener) *pm {
 	t.Helper()
 	id := newID(t)
-	st, err := store.Open(filepath.Join(t.TempDir(), "a2p2.db"))
+	st, err := store.OpenTest(filepath.Join(t.TempDir(), "a2p2.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,6 +231,7 @@ func runSched(t *testing.T, ps ...*pm) {
 }
 
 func TestOverTLSAMessageReachesThreeMachinesAndItsHandledReportReturns(t *testing.T) {
+	t.Parallel()
 	a, b, c := newPM(t, "alice", true), newPM(t, "bob", true), newPM(t, "carol", true)
 	room := group(t, a, b, c)
 	for _, p := range []*pm{a, b, c} {

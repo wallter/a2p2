@@ -55,6 +55,7 @@ func outboundOnly(w *World, ids ...MachineID) {
 }
 
 func TestAFileIsSentOnlyAfterAPersonApprovesTheBytesStagedWhenTheAgentAsked(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	w.PutLocalFile("A", "report.txt", "draft one")
 	n := must(w.SendFiles("A", "a", Msg{Body: "see attached", To: []Addr{at("B")}}, "report.txt"))
@@ -102,6 +103,7 @@ func TestAFileIsSentOnlyAfterAPersonApprovesTheBytesStagedWhenTheAgentAsked(t *t
 }
 
 func TestAStagedSendExpiresAfterADayAndASelfVoidDropsIt(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	w.PutLocalFile("C", "x", "xxx")
 	n := must(w.SendFiles("C", "c", Msg{Body: "x"}, "x"))
@@ -128,6 +130,7 @@ func TestAStagedSendExpiresAfterADayAndASelfVoidDropsIt(t *testing.T) {
 }
 
 func TestAReaderGetsTheListAtOnceAndTheBytesOnlyWhenItsAgentAsks(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	m, h := sendFile(t, w, "A", "B", "logs", "build.log", "line 1\nline 2\n")
 	pull(t, w, "B", "A")
@@ -159,6 +162,7 @@ func TestAReaderGetsTheListAtOnceAndTheBytesOnlyWhenItsAgentAsks(t *testing.T) {
 }
 
 func TestAReaderIsToldAMessageHasFilesBeforeTheirListArrives(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	outboundOnly(w, "A", "B")
 	m, h := sendFile(t, w, "A", "B", "see list", "l.txt", "l")
@@ -175,6 +179,7 @@ func TestAReaderIsToldAMessageHasFilesBeforeTheirListArrives(t *testing.T) {
 }
 
 func TestAMemberServingWrongBytesIsRefusedAndAnHonestHolderStillServes(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	m, h := sendFile(t, w, "A", "", "all of you", "a.bin", "0123456789")
 	for _, x := range []MachineID{"B", "C"} {
@@ -211,6 +216,7 @@ func TestAMemberServingWrongBytesIsRefusedAndAnHonestHolderStillServes(t *testin
 }
 
 func TestAResumedFetchContinuesFromAnotherHolderAndChecksTheWhole(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	m, h := sendFile(t, w, "A", "", "big one", "big.bin", "abcdefghijklmnop")
 	for _, x := range []MachineID{"B", "C"} {
@@ -235,6 +241,7 @@ func TestAResumedFetchContinuesFromAnotherHolderAndChecksTheWhole(t *testing.T) 
 }
 
 func TestAFileWhoseOnlyHolderIsGoneIsUnavailableAndTheReaderIsToldSo(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	w.SetFileMode("C", FilesOff)
 	m, h := sendFile(t, w, "A", "", "the plan", "plan.md", "# plan")
@@ -259,6 +266,7 @@ func TestAFileWhoseOnlyHolderIsGoneIsUnavailableAndTheReaderIsToldSo(t *testing.
 }
 
 func TestAMachineSetToKeepFilesServesThemAfterTheAuthorIsGone(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "K")
 	w.SetFileMode("K", Keep)
 	m, h := sendFile(t, w, "A", "B", "for B only", "notes.txt", "hello B")
@@ -279,6 +287,7 @@ func TestAMachineSetToKeepFilesServesThemAfterTheAuthorIsGone(t *testing.T) {
 }
 
 func TestInARoomWithOneListenerAFileFromAnOutboundOnlyAuthorReachesAnOutboundOnlyReader(t *testing.T) {
+	t.Parallel()
 	w := room("A", "S", "R")
 	outboundOnly(w, "A", "R")
 	m, h := sendFile(t, w, "A", "R", "from the laptop", "diff.patch", "--- a\n+++ b\n")
@@ -314,6 +323,7 @@ func TestInARoomWithOneListenerAFileFromAnOutboundOnlyAuthorReachesAnOutboundOnl
 }
 
 func TestAReaderThatListensGetsAFileFromAnOutboundOnlyAuthorByUpload(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	outboundOnly(w, "A")
 	m, h := sendFile(t, w, "A", "B", "for B", "b.txt", "bee")
@@ -331,6 +341,7 @@ func TestAReaderThatListensGetsAFileFromAnOutboundOnlyAuthorByUpload(t *testing.
 }
 
 func TestWithCarryOffTheListenerAnswersNotHeldAndTheFileStaysUnavailable(t *testing.T) {
+	t.Parallel()
 	w := room("A", "S", "R")
 	outboundOnly(w, "A", "R")
 	w.SetFileMode("S", FilesOff)
@@ -350,6 +361,7 @@ func TestWithCarryOffTheListenerAnswersNotHeldAndTheFileStaysUnavailable(t *test
 }
 
 func TestAListenerOverItsBudgetDoesNotCarryAFile(t *testing.T) {
+	t.Parallel()
 	w := room("A", "S", "R")
 	outboundOnly(w, "A", "R")
 	w.SetFileBudget("S", 150)
@@ -368,6 +380,7 @@ func TestAListenerOverItsBudgetDoesNotCarryAFile(t *testing.T) {
 }
 
 func TestAListenerThatMayNotReadTheTextNeitherCarriesNorReceivesTheFile(t *testing.T) {
+	t.Parallel()
 	w := room("A", "R")
 	outboundOnly(w, "A", "R")
 	m, h := sendFile(t, w, "A", "R", "before S", "s.txt", "secret")
@@ -391,6 +404,7 @@ func TestAListenerThatMayNotReadTheTextNeitherCarriesNorReceivesTheFile(t *testi
 }
 
 func TestAnUploadNobodyAskedForIsRefused(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	m, h := sendFile(t, w, "A", "B", "x", "x", "xyz")
 	pull(t, w, "B", "A")
@@ -401,6 +415,7 @@ func TestAnUploadNobodyAskedForIsRefused(t *testing.T) {
 }
 
 func TestWithdrawDeletesAFileItsListAndAnyPartOrCopyOnEveryMachineThatLearnsOfIt(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	m, h := sendFile(t, w, "A", "", "oops", "secret.env", "TOKEN=abc123")
 	man := manifestHash(w, "A", m)
@@ -430,6 +445,7 @@ func TestWithdrawDeletesAFileItsListAndAnyPartOrCopyOnEveryMachineThatLearnsOfIt
 }
 
 func TestAWithdrawBetweenTwoPartsOfAFetchStopsTheRest(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	m, h := sendFile(t, w, "A", "", "large", "x.bin", "0123456789abcdef")
 	for _, x := range []MachineID{"B", "C"} {
@@ -450,6 +466,7 @@ func TestAWithdrawBetweenTwoPartsOfAFetchStopsTheRest(t *testing.T) {
 }
 
 func TestAReplacementListsOnlyTheFilesItsWriterListsAgain(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	m, h := sendFile(t, w, "A", "B", "v0", "a.txt", "aaa")
 	pull(t, w, "B", "A")
@@ -479,6 +496,7 @@ func TestAReplacementListsOnlyTheFilesItsWriterListsAgain(t *testing.T) {
 }
 
 func TestAnAgentMayNotFetchAFileOfAReplacementItWasNotShown(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	m, _ := sendFile(t, w, "A", "B", "v0", "a.txt", "aaa")
 	pull(t, w, "B", "A")
@@ -495,6 +513,7 @@ func TestAnAgentMayNotFetchAFileOfAReplacementItWasNotShown(t *testing.T) {
 }
 
 func TestAFileExpiresWithItsTextByEachHoldersClock(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	m, h := sendFile(t, w, "A", "B", "monthly", "m.csv", "1,2,3")
 	pull(t, w, "B", "A")
@@ -522,6 +541,7 @@ func TestAFileExpiresWithItsTextByEachHoldersClock(t *testing.T) {
 }
 
 func TestANewcomerWithoutHistoryGetsNeitherTheListNorTheBytesOfAnEarlierFile(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	m, h := sendFile(t, w, "A", "", "before D", "old.txt", "old")
 	pull(t, w, "B", "A")
@@ -551,6 +571,7 @@ func TestANewcomerWithoutHistoryGetsNeitherTheListNorTheBytesOfAnEarlierFile(t *
 }
 
 func TestANewReferenceToAKnownHashDoesNotWidenWhoIsServed(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	m1, h := sendFile(t, w, "A", "", "before D", "payroll.csv", "alice,100")
 	pull(t, w, "B", "A")
@@ -582,6 +603,7 @@ func TestANewReferenceToAKnownHashDoesNotWidenWhoIsServed(t *testing.T) {
 }
 
 func TestARemovedMachineIsNotServedAFile(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	m, h := sendFile(t, w, "A", "", "all", "f.txt", "data")
 	pull(t, w, "C", "A")
@@ -605,6 +627,7 @@ func TestARemovedMachineIsNotServedAFile(t *testing.T) {
 }
 
 func TestAFetchOverTheRoomsBudgetIsRefusedBeforeAnythingMoves(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	m1, h1 := sendFile(t, w, "A", "B", "one", "1.bin", "123456")
 	m2, h2 := sendFile(t, w, "A", "B", "two", "2.bin", "abcdef")
@@ -624,6 +647,7 @@ func TestAFetchOverTheRoomsBudgetIsRefusedBeforeAnythingMoves(t *testing.T) {
 }
 
 func TestAManifestThatMatchesItsHashButIsInvalidIsInvalidForGoodAndNothingIsFetched(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	h := hashBody("x")
 	man := encodeManifest("s", []FileRef{{Name: "huge", Size: MaxFileSize + 1, Hash: h}})
@@ -652,6 +676,7 @@ func TestAManifestThatMatchesItsHashButIsInvalidIsInvalidForGoodAndNothingIsFetc
 }
 
 func TestAManifestThatDoesNotArriveIsUnavailableAfterBoundedTriesUntilAskedAgain(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	m, h := sendFile(t, w, "A", "B", "x", "x", "xyz")
 	man := manifestHash(w, "A", m)
@@ -671,6 +696,7 @@ func TestAManifestThatDoesNotArriveIsUnavailableAfterBoundedTriesUntilAskedAgain
 }
 
 func TestAVoidedAuthorsFilesAreDeleted(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	m, h := sendFile(t, w, "C", "", "from C", "c.txt", "ccc")
 	pull(t, w, "B", "C")
@@ -685,6 +711,7 @@ func TestAVoidedAuthorsFilesAreDeleted(t *testing.T) {
 }
 
 func TestANarrowerGrantLearnedLaterDropsTheFilesItHides(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	m, h := sendFile(t, w, "A", "", "early", "e.txt", "eee")
 	pull(t, w, "B", "A")
@@ -699,6 +726,7 @@ func TestANarrowerGrantLearnedLaterDropsTheFilesItHides(t *testing.T) {
 }
 
 func TestACrashBetweenWritingAFileAndItsRowLeavesNothingAfterTheRestart(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	m, h := sendFile(t, w, "A", "B", "x", "x", "xyz")
 	pull(t, w, "B", "A")
@@ -718,6 +746,7 @@ func TestACrashBetweenWritingAFileAndItsRowLeavesNothingAfterTheRestart(t *testi
 }
 
 func TestACrashBetweenDroppingAFileAndDeletingItCompletesTheDeletionAtTheRestart(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	m, h := sendFile(t, w, "A", "B", "x", "x", "xyz")
 	pull(t, w, "B", "A")
@@ -737,6 +766,7 @@ func TestACrashBetweenDroppingAFileAndDeletingItCompletesTheDeletionAtTheRestart
 }
 
 func TestAWantGoesOnlyToTheMessagesAuthorNeverToAnotherHolder(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	m, h := sendFile(t, w, "A", "", "for all", "f.txt", "ffff")
 	pull(t, w, "C", "A")
@@ -761,6 +791,7 @@ func TestAWantGoesOnlyToTheMessagesAuthorNeverToAnotherHolder(t *testing.T) {
 }
 
 func TestAnUploadFromAMachineThatIsNotTheAuthorIsRefused(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B", "C")
 	outboundOnly(w, "A")
 	m, h := sendFile(t, w, "A", "", "x", "x", "xyz")
@@ -785,6 +816,7 @@ func TestAnUploadFromAMachineThatIsNotTheAuthorIsRefused(t *testing.T) {
 }
 
 func TestAWantTheAuthorDoesNotAnswerLapsesAndTheReaderIsToldUnavailable(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	outboundOnly(w, "A")
 	m, h := sendFile(t, w, "A", "B", "x", "x", "xyz")
@@ -820,6 +852,7 @@ func TestAWantTheAuthorDoesNotAnswerLapsesAndTheReaderIsToldUnavailable(t *testi
 }
 
 func TestAnEditDropsThePartOfACarryJobForTheVersionItReplaced(t *testing.T) {
+	t.Parallel()
 	w := room("A", "S", "R")
 	outboundOnly(w, "A", "R")
 	m, h := sendFile(t, w, "A", "R", "y", "y", "yyy")
@@ -846,6 +879,7 @@ func TestAnEditDropsThePartOfACarryJobForTheVersionItReplaced(t *testing.T) {
 }
 
 func TestACrashBeforeASendsBytesAreStoredPublishesNothing(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	w.PutLocalFile("A", "f", "abc")
 	n := must(w.SendFiles("A", "a", Msg{Body: "x"}, "f"))
@@ -867,6 +901,7 @@ func TestACrashBeforeASendsBytesAreStoredPublishesNothing(t *testing.T) {
 }
 
 func TestAQueuedDeletionNeverRemovesBytesALiveRowNames(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	m, h := sendFile(t, w, "A", "B", "x", "x", "xyz")
 	f := w.Machine("A").st.files
@@ -886,6 +921,7 @@ func TestAQueuedDeletionNeverRemovesBytesALiveRowNames(t *testing.T) {
 }
 
 func TestACrashWhileWritingAnAgentsCopyLeavesNoTemporaryFile(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	m, h := sendFile(t, w, "A", "B", "x", "x", "xyz")
 	pull(t, w, "B", "A")
@@ -907,6 +943,7 @@ func TestACrashWhileWritingAnAgentsCopyLeavesNoTemporaryFile(t *testing.T) {
 }
 
 func TestKeepingAFileFailsIfTheReplacedVersionChangesBeforeApproval(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	m, h := sendFile(t, w, "A", "B", "v0", "a.txt", "aaa")
 	n := must(w.ReplaceWithFiles("A", "a", m, "v1", "sha384:"+h))
@@ -926,6 +963,7 @@ func TestKeepingAFileFailsIfTheReplacedVersionChangesBeforeApproval(t *testing.T
 }
 
 func TestBytesKeptForAPendingReplacementEndWithTheOldVersionsExpiry(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	m, h := sendFile(t, w, "A", "B", "v0", "a.txt", "aaa")
 	pull(t, w, "B", "A")
@@ -953,6 +991,7 @@ func TestBytesKeptForAPendingReplacementEndWithTheOldVersionsExpiry(t *testing.T
 }
 
 func TestRandomSchedulesWithFilesKeepTheAttachmentRules(t *testing.T) {
+	t.Parallel()
 	runs, steps := 400, 100
 	if testing.Short() {
 		runs = 100

@@ -953,6 +953,7 @@ func BenchmarkToolListWire(b *testing.B) {
 }
 
 func TestASecretLookingSendThroughMCPIsRefusedUntilAllowed(t *testing.T) {
+	t.Parallel()
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
 	bob := agentID(t, b)

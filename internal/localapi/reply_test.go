@@ -13,6 +13,7 @@ import (
 )
 
 func TestLocalReplyLengthAndChunkedFallback(t *testing.T) {
+	t.Parallel()
 
 	text := strings.Repeat("<&>π", 2000)
 	want := strconv.Quote(text) + "\n"
@@ -65,6 +66,7 @@ func TestLocalReplyLengthAndChunkedFallback(t *testing.T) {
 }
 
 func TestLocalReplyEncodingFailureNeverReportsSuccess(t *testing.T) {
+	t.Parallel()
 	for code, want := range map[int]int{200: 500, 400: 400, 503: 503} {
 		w := httptest.NewRecorder()
 		writeJSON(w, code, make(chan int))
@@ -75,6 +77,7 @@ func TestLocalReplyEncodingFailureNeverReportsSuccess(t *testing.T) {
 }
 
 func TestLocalReplyLimitRejectsEvenAValidJSONPrefix(t *testing.T) {
+	t.Parallel()
 	const limit = 2
 	for _, size := range []int64{-1, limit} {
 		raw, err := readReply(strings.NewReader("{}"), size, limit)

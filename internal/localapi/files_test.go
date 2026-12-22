@@ -102,6 +102,7 @@ func (m *filesMachine) approve(t *testing.T, id string) ConfirmResp {
 }
 
 func TestAnApprovalWithoutTheTermsShownIsRefused(t *testing.T) {
+	t.Parallel()
 	m := newFilesMachine(t)
 	w := call[SendFilesResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "x", Files: []string{writeFile(t, "a.txt", "abc")}})
 	q := call[RequestsResp](t, m.c, "requests", Empty{}).Requests[0]
@@ -135,6 +136,7 @@ func TestAnApprovalWithoutTheTermsShownIsRefused(t *testing.T) {
 }
 
 func TestASendWithAFileWaitsForThePersonAndTheReaderFetchesIt(t *testing.T) {
+	t.Parallel()
 	m := newFilesMachine(t)
 	body := "line one\nline two\n"
 	p := writeFile(t, "build.log", body)
@@ -209,6 +211,7 @@ func TestASendWithAFileWaitsForThePersonAndTheReaderFetchesIt(t *testing.T) {
 }
 
 func TestAFileShownInHistoryMayBeFetchedButNotReportedHandled(t *testing.T) {
+	t.Parallel()
 	m := newFilesMachine(t)
 	w := call[SendFilesResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "for all", Files: []string{writeFile(t, "a.txt", "abc")}})
 	c := m.approve(t, w.Request)
@@ -223,6 +226,7 @@ func TestAFileShownInHistoryMayBeFetchedButNotReportedHandled(t *testing.T) {
 }
 
 func TestADeclinedSendWithAFileTellsTheAgentThatAsked(t *testing.T) {
+	t.Parallel()
 	m := newFilesMachine(t)
 	w := call[SendFilesResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "x", To: []string{m.bob},
 		Files: []string{writeFile(t, "a.txt", "a")}})
@@ -243,6 +247,7 @@ func TestADeclinedSendWithAFileTellsTheAgentThatAsked(t *testing.T) {
 }
 
 func TestASendWithFilesRefusesBadPathsAndTooManyFiles(t *testing.T) {
+	t.Parallel()
 	m := newFilesMachine(t)
 	userError(t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "x", Files: []string{"relative.txt"}})
 	userError(t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "x", Files: []string{filepath.Join(t.TempDir(), "missing")}})
@@ -263,6 +268,7 @@ func TestASendWithFilesRefusesBadPathsAndTooManyFiles(t *testing.T) {
 }
 
 func TestEveryRefusalOfAPathSaysItsOwnReason(t *testing.T) {
+	t.Parallel()
 	m := newFilesMachine(t)
 	big := filepath.Join(t.TempDir(), "big")
 	if err := os.WriteFile(big, nil, 0o600); err != nil {
@@ -306,6 +312,7 @@ func TestEveryRefusalOfAPathSaysItsOwnReason(t *testing.T) {
 }
 
 func TestASendListingTheSameBytesTwiceRaisesOneRequestWithOneFile(t *testing.T) {
+	t.Parallel()
 	m := newFilesMachine(t)
 	a := writeFile(t, "a.txt", "abc")
 	b := writeFile(t, "b.txt", "abc")
@@ -318,6 +325,7 @@ func TestASendListingTheSameBytesTwiceRaisesOneRequestWithOneFile(t *testing.T) 
 }
 
 func TestAnInternalFileErrorIsLoggedAndAnsweredWithoutItsPath(t *testing.T) {
+	t.Parallel()
 	secret := filepath.Join(t.TempDir(), "private-report.txt")
 	_, err := os.Open(secret)
 	for _, e := range []error{err, fmt.Errorf("stage: %w", err), &os.LinkError{Op: "link", Old: secret, New: secret + "2", Err: os.ErrExist}} {
@@ -328,6 +336,7 @@ func TestAnInternalFileErrorIsLoggedAndAnsweredWithoutItsPath(t *testing.T) {
 }
 
 func TestTheRequestEscapesBidiCharactersInThePathAndNamesTheReplacedMessage(t *testing.T) {
+	t.Parallel()
 	m := newFilesMachine(t)
 	first := call[SendFilesResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "first version\nmore",
 		Files: []string{writeFile(t, "a.txt", "a")}})
@@ -355,6 +364,7 @@ func TestTheRequestEscapesBidiCharactersInThePathAndNamesTheReplacedMessage(t *t
 }
 
 func TestEscapeDisplayWritesControlsAndBidiAsEscapes(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"plain/path.txt":           "plain/path.txt",
 		"a\nb\tc\x1b[2J":           `a\u{a}b\u{9}c\u{1b}[2J`,
@@ -371,6 +381,7 @@ func TestEscapeDisplayWritesControlsAndBidiAsEscapes(t *testing.T) {
 }
 
 func TestRoomFilesSetsTheSettingAndStatusShowsTheBudgets(t *testing.T) {
+	t.Parallel()
 	m := newFilesMachine(t)
 	rf := call[RoomFiles](t, m.c, "room/files", RoomFilesReq{Room: "team"})
 	if rf.Mode != store.FilesCarry || rf.Budget <= 0 || rf.Held != 0 {
@@ -394,6 +405,7 @@ func TestRoomFilesSetsTheSettingAndStatusShowsTheBudgets(t *testing.T) {
 }
 
 func TestTraceIncludesFormerFileHoldersInIDChecks(t *testing.T) {
+	t.Parallel()
 	m := newFilesMachine(t)
 	room, err := m.s.ResolveRoom(t.Context(), "team")
 	if err != nil {

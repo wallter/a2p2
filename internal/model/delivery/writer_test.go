@@ -6,6 +6,7 @@ import (
 )
 
 func TestReplaceAfterTheWinningReplacementExpiredNeverReusesItsVersion(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	m := send(t, w, "A", "B", "v0")
 	pull(t, w, "B", "A")
@@ -29,6 +30,7 @@ func TestReplaceAfterTheWinningReplacementExpiredNeverReusesItsVersion(t *testin
 }
 
 func TestWithdrawNamingAReplaceRatherThanAMessageHasNoEffect(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	m := send(t, w, "A", "B", "v0")
 	r1 := must(w.Replace("A", "a", m, "R1"))
@@ -52,6 +54,7 @@ func TestWithdrawNamingAReplaceRatherThanAMessageHasNoEffect(t *testing.T) {
 }
 
 func TestRoomWidePostAskingForHandledCannotNameAddressees(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	_, err := w.Send("A", "a", Msg{Body: "x", Everyone: true, AskHandled: true, To: []Addr{at("B")}})
 	if !errors.Is(err, ErrNotAllow) {
@@ -60,6 +63,7 @@ func TestRoomWidePostAskingForHandledCannotNameAddressees(t *testing.T) {
 }
 
 func TestMessageOrReplaceWithEmptyTextIsRefusedAtTheWriter(t *testing.T) {
+	t.Parallel()
 	w := room("A", "B")
 	if _, err := w.Send("A", "a", Msg{Body: "", To: []Addr{at("B")}}); !errors.Is(err, ErrNotAllow) {
 		t.Fatalf("empty message: %v", err)

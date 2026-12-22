@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -181,10 +182,15 @@ func bound() int {
 	return 4
 }
 
-var histCache = map[int][][]history{}
+var (
+	histCacheMu sync.Mutex
+	histCache   = map[int][][]history{}
+)
 
 func histories(t *testing.T) [][]history {
 	n := bound()
+	histCacheMu.Lock()
+	defer histCacheMu.Unlock()
 	if h, ok := histCache[n]; ok {
 		return h
 	}
@@ -400,6 +406,7 @@ func checkInvariants(es []entry, st State) error {
 }
 
 func TestEveryHonestHistoryResolvesSameInAnyOrderAndKeepsInvariants(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewSource(1))
 	c := cache{}
 	for _, level := range histories(t) {
@@ -428,6 +435,7 @@ func TestEveryHonestHistoryResolvesSameInAnyOrderAndKeepsInvariants(t *testing.T
 }
 
 func TestMachinesReceivingSameEntriesInAnyOrderAgree(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewSource(2))
 	levels := histories(t)
 	orders := 2
@@ -624,6 +632,7 @@ func searchP3With(rules ruleSet, levels [][]history, depth int, shared cache, mi
 }
 
 func TestOneKeyCannotChangeAdminSetOnceThereAreThreeAdmins(t *testing.T) {
+	t.Parallel()
 	depth := 1
 	if deep() {
 		depth = 2
@@ -636,6 +645,7 @@ func TestOneKeyCannotChangeAdminSetOnceThereAreThreeAdmins(t *testing.T) {
 }
 
 func TestLossOfAnyOneAdminIsSurvivable(t *testing.T) {
+	t.Parallel()
 	c := cache{}
 	for _, level := range histories(t) {
 		for _, h := range level {
@@ -681,6 +691,7 @@ func checkLossSurvivable(h history, c cache) error {
 }
 
 func TestResolveGivesEveryEntryAReasonOnArbitraryInput(t *testing.T) {
+	t.Parallel()
 	const seed = 3
 	rng := rand.New(rand.NewSource(seed))
 	keys := []string{"A", "B", "C", "Z", ""}
@@ -783,6 +794,7 @@ func historyOf(r *room) history {
 }
 
 func TestOneKeyCannotChangeAdminSetInLargerRooms(t *testing.T) {
+	t.Parallel()
 	var starts []history
 	r, _ := threeAdmins(t)
 	r.add("A", "D", r.all()...)
@@ -928,6 +940,7 @@ func settleBy(m *Machine, h history, y, k string) entry {
 }
 
 func TestOneKeyCannotChangeAdminSetByForkingItsOwnChain(t *testing.T) {
+	t.Parallel()
 	depth := 1
 	if deep() {
 		depth = 2
@@ -1090,6 +1103,7 @@ func checkLocalEffect(rules ruleSet, h history, c cache) error {
 }
 
 func TestSeededRoomsKeepEveryProperty(t *testing.T) {
+	t.Parallel()
 	steps, depth := 1, 1
 	if deep() {
 		steps, depth = 2, 2

@@ -242,6 +242,7 @@ func (c recConn) Read(b []byte) (int, error) {
 func (c recConn) Write(b []byte) (int, error) { c.l.record(b); return c.Conn.Write(b) }
 
 func TestWireIsEncrypted(t *testing.T) {
+	t.Parallel()
 	rec := &recLn{}
 	a := newPM(t, "alice", true, func(ln net.Listener) net.Listener { rec.Listener = ln; return rec })
 	b := newPM(t, "bob", false)

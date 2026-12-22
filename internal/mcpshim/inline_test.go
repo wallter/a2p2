@@ -378,6 +378,7 @@ func TestUnderClaudeCodeNoResultOfTheWorstTextExceedsTheCapInBytes(t *testing.T)
 }
 
 func TestAntigravityResultsStayUnderItsOutputLimit(t *testing.T) {
+	t.Parallel()
 	cl := startDaemon(t)
 	bob := newWriter(t, cl, "bob")
 	setLevelAll(t, cl, "agy", "alice")

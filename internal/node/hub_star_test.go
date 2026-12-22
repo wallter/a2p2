@@ -280,6 +280,7 @@ func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 	t.Parallel()
 	run := func(name string, nLaps int, f func(t *testing.T, s *star)) {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				s := newStar(t, 1, nLaps)
 				f(t, s)
@@ -550,6 +551,7 @@ func TestAfterAHubOutageEverythingSentMeanwhileArrivesWithinTheBackOffCeiling(t 
 		{"longest jitter", 0.9999, SchedBackoffMax*6/5 + 10*time.Second},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				s := newStarJitter(t, 1, 3, c.jitter)
 				hub := s.hubs[0]

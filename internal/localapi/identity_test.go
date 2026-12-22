@@ -13,6 +13,7 @@ import (
 )
 
 func TestEntriesSayWhetherThisMachineWroteThemAndWriteASharedShortIDInFull(t *testing.T) {
+	t.Parallel()
 	self := strings.Repeat("1a", 32)
 	twin := self[:8] + strings.Repeat("0", 56)
 	far := EntryOf(node.Entry{ID: "m1", From: "human@9f9f9f9f", FromNode: strings.Repeat("9f", 32)})
@@ -40,6 +41,7 @@ func TestEntriesSayWhetherThisMachineWroteThemAndWriteASharedShortIDInFull(t *te
 }
 
 func TestTwoMachinesSharingAShortIDAreMarkedThroughTheLocalAPI(t *testing.T) {
+	t.Parallel()
 	sa, sb := sha256.Sum256([]byte("rooms test twin-111341")), sha256.Sum256([]byte("rooms test twin-23537"))
 	a, b := newPairSeeds(t, sa[:], sb[:])
 	if a.id == b.id || a.id[:8] != b.id[:8] {
@@ -114,6 +116,7 @@ func pullFrom(t *testing.T, to, from *machine, room string) {
 }
 
 func TestLocalAgentLookupDoesNotRegisterOrRefreshTarget(t *testing.T) {
+	t.Parallel()
 	a, _ := newPair(t)
 	bob := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "bob", Cwd: "/private"})
 	caller := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "alice"})

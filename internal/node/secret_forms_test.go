@@ -8,6 +8,7 @@ import (
 )
 
 func TestSecretFormsHoldTheJSONAndQuotedEscapesOfASecretWithQuotesBackslashesAndNewlines(t *testing.T) {
+	t.Parallel()
 	secret := []byte("pa\"ss\\w<o>&rd\nline2\ttab")
 	printed := map[string]string{}
 	j, _ := json.Marshal(string(secret))

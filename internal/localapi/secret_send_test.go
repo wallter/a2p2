@@ -6,6 +6,7 @@ import (
 )
 
 func TestAllowSecretTravelsFromTheRequestToTheSendInput(t *testing.T) {
+	t.Parallel()
 	for _, allow := range []bool{false, true} {
 		raw, err := json.Marshal(SendReq{Agent: "a", Text: "hi", AllowSecret: allow})
 		if err != nil {

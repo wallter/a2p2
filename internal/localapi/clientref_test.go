@@ -12,6 +12,7 @@ import (
 )
 
 func TestSendClientRefThroughTheLocalAPI(t *testing.T) {
+	t.Parallel()
 	a, _ := newPair(t)
 	bot := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "bot"}).ID
 	req := SendReq{Agent: bot, Text: "answer", ClientRef: "slack:T1:C1:1.0:answer"}

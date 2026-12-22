@@ -70,7 +70,7 @@ func TestOverTLSAPeerWhoseOnlyAddressTheRuleRefusesGetsTheRefusalNotATransportFa
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	room := group(t, a, b)
 	other := newID(t).NodeID()
-	st, err := store.Open(t.TempDir() + "/a2p2.db")
+	st, err := store.OpenTest(t.TempDir() + "/a2p2.db")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -56,6 +56,7 @@ func forkedChainOf(t testing.TB, n int) []entry {
 }
 
 func TestRemovalVotesWithoutALoneGrantResolveNoPastAgain(t *testing.T) {
+	t.Parallel()
 	es := forkedChainOf(t, 200)
 	valid := validate(es, map[string]Effect{}, "", final.idOf)
 	g := newGraph(final, valid)

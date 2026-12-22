@@ -351,6 +351,7 @@ func TestQuestionWaitsForAMatchingSendReceipt(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []string{"truncated", "missing", "short", "invalid", "uppercase", "room", "refused"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			e, _ := needsEnv(t)
 			spec := needsSpec{Keys: "first question", BadReceipt: mode}
 			want := "Reply unconfirmed"

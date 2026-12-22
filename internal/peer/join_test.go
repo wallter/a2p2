@@ -35,7 +35,7 @@ func (h *joinH) Handle(ctx context.Context, key *core.PublicKey, source string, 
 
 func machine(t *testing.T, id *Identity) *node.Rooms {
 	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "a2p2.db"))
+	st, err := store.OpenTest(filepath.Join(t.TempDir(), "a2p2.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,6 +50,7 @@ func machine(t *testing.T, id *Identity) *node.Rooms {
 func noSleep(ctx context.Context, _ time.Duration) error { return ctx.Err() }
 
 func TestJoinOverTLSBetweenTwoMachines(t *testing.T) {
+	t.Parallel()
 	ida, idb := newID(t), newID(t)
 	a, b := machine(t, ida), machine(t, idb)
 	h := &joinH{js: node.NewJoinServer(a)}

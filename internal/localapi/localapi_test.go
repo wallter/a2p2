@@ -136,6 +136,7 @@ func userError(t *testing.T, c *Client, name string, req any) {
 }
 
 func TestEveryLocalCallRoundTripsAndRefusesAUserError(t *testing.T) {
+	t.Parallel()
 	a, b := newPair(t)
 	alice := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "alice", Cwd: "/w/alice"}).ID
 	bob := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "bob", Cwd: "/w/bob"}).ID
@@ -296,6 +297,7 @@ func TestEveryLocalCallRoundTripsAndRefusesAUserError(t *testing.T) {
 }
 
 func TestDeclinedJoinIsRefusedOnTheJoiner(t *testing.T) {
+	t.Parallel()
 	a, b := newPair(t)
 	room := call[Room](t, a.c, "room/create", RoomReq{Room: "team"})
 	inv := call[InviteResp](t, a.c, "room/invite", InviteReq{Room: room.ID, Role: node.RoleMember})
@@ -313,6 +315,7 @@ func TestDeclinedJoinIsRefusedOnTheJoiner(t *testing.T) {
 }
 
 func TestConfirmBeforeCatchingUpAnswersNotCaughtUpAndSignsOnlyWithTheOverride(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, b := newPair(t)
 	room := call[Room](t, a.c, "room/create", RoomReq{Room: "team"})
@@ -366,6 +369,7 @@ func TestConfirmBeforeCatchingUpAnswersNotCaughtUpAndSignsOnlyWithTheOverride(t 
 }
 
 func TestStatusJSONListsTheRoomsSetAside(t *testing.T) {
+	t.Parallel()
 	room := strings.Repeat("c", 64)
 	b, err := json.Marshal(StatusOf(node.StatusView{Quarantined: []node.Quarantine{{Room: room, Label: "team", Reason: "why"}}}, nil, Info{}))
 	if err != nil {
@@ -390,6 +394,7 @@ func TestStatusJSONListsTheRoomsSetAside(t *testing.T) {
 }
 
 func TestStatusCarriesTheRecordForkCountOfEachRoom(t *testing.T) {
+	t.Parallel()
 	room := "r_" + strings.Repeat("a", 32)
 	other := "r_" + strings.Repeat("b", 32)
 	st := StatusOf(node.StatusView{Rooms: []node.RoomInfo{{ID: room, Label: "a"}, {ID: other, Label: "b"}},
@@ -407,6 +412,7 @@ func TestStatusCarriesTheRecordForkCountOfEachRoom(t *testing.T) {
 }
 
 func TestStatusCarriesTheSizeOfUnknownFiles(t *testing.T) {
+	t.Parallel()
 	st := StatusOf(node.StatusView{Files: node.FilesUsage{Unknown: 3, UnknownBytes: 128}}, nil, Info{})
 	b, _ := json.Marshal(st.Files)
 	if !strings.Contains(string(b), `"unknown":3`) || !strings.Contains(string(b), `"unknown_bytes":128`) {
@@ -419,6 +425,7 @@ func TestStatusCarriesTheSizeOfUnknownFiles(t *testing.T) {
 }
 
 func TestRecordConflictFieldsInRoomJSON(t *testing.T) {
+	t.Parallel()
 	r := node.RoomInfo{MoreConflicts: true, Conflicts: []store.RecordConflict{{Author: "alice", Epoch: "epoch", Seq: 2, Refused: "other", At: time.UnixMilli(123)}}}
 	data, err := json.Marshal(RoomOf(r))
 	if err != nil || !strings.Contains(string(data), `"record_conflicts":[{"author":"alice","epoch":"epoch","seq":2,"refused":"other","observed_ms":123}],"more_record_conflicts":true`) {
@@ -431,6 +438,7 @@ func TestRecordConflictFieldsInRoomJSON(t *testing.T) {
 }
 
 func TestWithdrawalRequiresExplicitText(t *testing.T) {
+	t.Parallel()
 	a, _ := newPair(t)
 	bot := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "bot"}).ID
 	id := call[SendResp](t, a.c, "send", SendReq{Agent: bot, Text: "keep me"}).ID
@@ -456,6 +464,7 @@ func TestWithdrawalRequiresExplicitText(t *testing.T) {
 }
 
 func TestSendRejectsAnEmptyAudience(t *testing.T) {
+	t.Parallel()
 	offline := NewClient(filepath.Join(t.TempDir(), "absent"))
 	empty := SendReq{Agent: "bot", Text: "bad", To: []string{}}
 	for _, req := range []any{empty, &empty} {
@@ -496,6 +505,7 @@ func TestSendRejectsAnEmptyAudience(t *testing.T) {
 }
 
 func TestIncompleteSendOptionsCannotBecomeNewPosts(t *testing.T) {
+	t.Parallel()
 	a := newFilesMachine(t)
 	parent := call[SendResp](t, a.c, "send", SendReq{Agent: a.alice, Text: "original"})
 	for _, name := range []string{"room", "reply_to", "replaces", "reply_version", "client_ref"} {
@@ -562,6 +572,7 @@ func TestIncompleteSendOptionsCannotBecomeNewPosts(t *testing.T) {
 }
 
 func TestSeenEntriesKeepOnlyTheDisplayedKeysAndVersions(t *testing.T) {
+	t.Parallel()
 	p := InboxResp{}
 	if got := p.SeenEntries(); len(got) != 0 {
 		t.Fatalf("empty page: %v", got)

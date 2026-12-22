@@ -19,6 +19,7 @@ func notShown(t *testing.T, c *Client, name string, req any) {
 }
 
 func TestAReplyAndAnAckThroughTheLocalAPIToTextReplacedSinceTheReadAreRefused(t *testing.T) {
+	t.Parallel()
 	a, _ := newPair(t)
 	alice := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "alice"}).ID
 	bob := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "bob"}).ID
@@ -47,6 +48,7 @@ func TestAReplyAndAnAckThroughTheLocalAPIToTextReplacedSinceTheReadAreRefused(t 
 }
 
 func TestAReplyAndAnAckThroughTheLocalAPIToTextShownGoThrough(t *testing.T) {
+	t.Parallel()
 	a, _ := newPair(t)
 	alice := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "alice"}).ID
 	bob := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "bob"}).ID

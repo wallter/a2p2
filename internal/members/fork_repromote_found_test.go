@@ -6,6 +6,7 @@ import (
 )
 
 func TestForkSettledWhenRemovedAsAdminThoughRePromotedInOneBatch(t *testing.T) {
+	t.Parallel()
 	r, h0 := threeAdmins(t)
 	lastB := r.last["B"]
 	b1 := r.add("B", "D", h0...)
@@ -48,6 +49,7 @@ func TestForkSettledWhenRemovedAsAdminThoughRePromotedInOneBatch(t *testing.T) {
 }
 
 func TestAForkSignedAfterReadmissionWaitsForANewRemoval(t *testing.T) {
+	t.Parallel()
 	r, h0 := threeAdmins(t)
 	rm := r.remove("A", "B", h0...)
 	rm2 := r.remove("C", "B", append(h0, rm)...)
@@ -68,6 +70,7 @@ func TestAForkSignedAfterReadmissionWaitsForANewRemoval(t *testing.T) {
 }
 
 func TestAForkThatCompletesAPendingRemovalIsSettledByIt(t *testing.T) {
+	t.Parallel()
 	r, h0 := threeAdmins(t)
 	rmA := r.remove("A", "B", h0...)
 	seen := append(append([]string(nil), h0...), rmA)
@@ -90,6 +93,7 @@ func TestAForkThatCompletesAPendingRemovalIsSettledByIt(t *testing.T) {
 }
 
 func TestALateVoteForAnOldRemovalDoesNotSettleANewFork(t *testing.T) {
+	t.Parallel()
 	r, h0 := threeAdmins(t)
 	r.admin("A", "D", h0...)
 	r.admin("C", "D", r.all()...)

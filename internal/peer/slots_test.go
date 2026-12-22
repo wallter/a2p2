@@ -278,6 +278,7 @@ func TestStrangersFromManySourcesCannotTakeMembersSlots(t *testing.T) {
 }
 
 func TestAKeyThatSharesNoRoomIsDisconnectedAfterItsAnswer(t *testing.T) {
+	t.Parallel()
 	h := &memberH{}
 	addr := serveFrom(t, newID(t), h, "198.51.100.7")[0]
 	body := string(mustBody(t, opening()))
@@ -589,6 +590,7 @@ func TestOneAddressOfASharedSlash64KeepsItsOwnJoinBudget(t *testing.T) {
 }
 
 func TestJoinRouteReadsNoBodyOnceASourceSpentItsReads(t *testing.T) {
+	t.Parallel()
 	route := joinV3Route(&countH{})
 	var read atomic.Int64
 	do := func(op string) int {
@@ -642,6 +644,7 @@ func TestAFullJoinSourceTableForgetsTheOldestNotTheNewcomer(t *testing.T) {
 }
 
 func TestJoinPollsAreNotRefusedByOpensFromTheSameSource(t *testing.T) {
+	t.Parallel()
 	h := &countH{}
 	route := joinV3Route(h)
 	do := func(op string) int {

@@ -81,6 +81,7 @@ func checkRenaming(es []entry, salts ...string) bool {
 }
 
 func TestForkEvidenceSeenDoesNotDependOnIDOrder(t *testing.T) {
+	t.Parallel()
 	r, h0 := threeAdmins(t)
 	lastB := r.last["B"]
 	f1 := r.fork("B", lastB.Seq+1, lastB.ID, kAdd, "X", h0...)
@@ -101,6 +102,7 @@ func TestForkEvidenceSeenDoesNotDependOnIDOrder(t *testing.T) {
 }
 
 func TestEntriesReleasedBySettlementReserveTheirPositions(t *testing.T) {
+	t.Parallel()
 	r, h0 := threeAdmins(t)
 	lastB := r.last["B"]
 	b1 := r.add("B", "X", h0...)
@@ -133,6 +135,7 @@ func TestEntriesReleasedBySettlementReserveTheirPositions(t *testing.T) {
 }
 
 func TestPrevIsCheckedAgainstRefusedEntries(t *testing.T) {
+	t.Parallel()
 	r, h0 := threeAdmins(t)
 	lastB := r.last["B"]
 	b1 := r.add("B", "X", h0...)
@@ -153,6 +156,7 @@ func TestPrevIsCheckedAgainstRefusedEntries(t *testing.T) {
 }
 
 func TestReplayOfHeldCompetingEntriesPicksTheSameWinner(t *testing.T) {
+	t.Parallel()
 	for _, swap := range []bool{false, true} {
 		r, h0 := threeAdmins(t)
 		p := r.add("A", "P", h0...)

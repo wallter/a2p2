@@ -1007,16 +1007,12 @@ func TestRealExchangeAgreesWithTheDeliveryModelOnEveryShortSchedule(t *testing.T
 	}
 	start := time.Now()
 	founders, later := pullMachines()
-	h := newPullHarness(t, founders, later)
-	for _, o := range []op{
+	prefix := []op{
 		{kind: opSend, machine: "M", agent: "alice", to: "bob"},
 		{kind: opSend, machine: "P", agent: "pat"},
 		{kind: opPull, machine: "M", server: "P"},
 		{kind: opBackup, machine: "P"},
-	} {
-		h = h.apply(o)
 	}
-	defer h.close()
 	alpha, depth := pullAlphabet(), 2
 	switch {
 	case deepModel():
@@ -1034,11 +1030,39 @@ func TestRealExchangeAgreesWithTheDeliveryModelOnEveryShortSchedule(t *testing.T
 			return o.kind == opPull && o.machine == "P" && o.server == "N" || o.kind == opAdmit && o.n == 1
 		})
 	}
-	n := exhaust(h, alpha, depth)
-	h.px.report(t, fmt.Sprintf("depth %d over %d operations, states checked", depth, len(alpha)),
-		time.Since(start), n, h.c)
-	if h.c.stopped > 0 {
-		t.Errorf("%d schedules stopped at an id-order tie", h.c.stopped)
+	type branchRes struct {
+		n, retries, stopped int
+	}
+	results := make([]branchRes, len(alpha))
+	t.Run("branches", func(t *testing.T) {
+		for i, first := range alpha {
+			t.Run(fmt.Sprintf("op_%02d", i), func(t *testing.T) {
+				t.Parallel()
+				h := newPullHarness(t, founders, later)
+				for _, o := range prefix {
+					h = h.apply(o)
+				}
+				defer h.close()
+				c := h.clone().apply(first)
+				var n int
+				if !c.stopped {
+					n = exhaust(c, alpha, depth-1)
+				}
+				c.close()
+				results[i] = branchRes{n: n, retries: h.c.retries, stopped: h.c.stopped}
+			})
+		}
+	})
+	n, retries, stopped := 1, 0, 0
+	for _, r := range results {
+		n += r.n
+		retries += r.retries
+		stopped += r.stopped
+	}
+	t.Logf("depth %d over %d operations: %d states checked in %v; %d writes retried for id order, %d stopped",
+		depth, len(alpha), n, time.Since(start).Round(time.Millisecond), retries, stopped)
+	if stopped > 0 {
+		t.Errorf("%d schedules stopped at an id-order tie", stopped)
 	}
 }
 

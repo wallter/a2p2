@@ -6,6 +6,7 @@ import (
 )
 
 func TestTwoForksAtOnceSettleToOneState(t *testing.T) {
+	t.Parallel()
 	r, _ := threeAdmins(t)
 	r.admin("A", "D", r.all()...)
 	r.admin("B", "D", r.all()...)

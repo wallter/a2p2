@@ -12,6 +12,7 @@ func secretBase(kind Kind) RecordFields {
 }
 
 func TestASecretIdInAMessageHeaderRoundTrips(t *testing.T) {
+	t.Parallel()
 	f := secretBase(KindMessage)
 	plain := mustRecord(keyA, f)
 	f.Secret = vSecretID
@@ -30,6 +31,7 @@ func TestASecretIdInAMessageHeaderRoundTrips(t *testing.T) {
 }
 
 func TestAMalformedSecretFieldIsStoredAndReadAsNoSecret(t *testing.T) {
+	t.Parallel()
 	r := mustRecord(keyA, secretBase(KindMessage))
 	for _, v := range []string{`"secret":"abc"`, `"secret":["x"]`, `"secret":1`,
 		`"secret":"` + strings.ToUpper(vSecretID) + `"`, `"secret":"` + vSecretID + `0"`, `"secret":""`} {
@@ -45,6 +47,7 @@ func TestAMalformedSecretFieldIsStoredAndReadAsNoSecret(t *testing.T) {
 }
 
 func TestASecretIdOnAReplaceOrAnyOtherKindIsNeverRead(t *testing.T) {
+	t.Parallel()
 	rep := secretBase(KindReplace)
 	rep.Ref, rep.Version = fakeID("x"), 2
 	r := mustRecord(keyA, rep)

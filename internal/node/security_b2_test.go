@@ -124,6 +124,7 @@ func TestAnInvitesAddressesAreDialledAsGivenOnlyOnceTheJoinIsAccepted(t *testing
 }
 
 func TestNetCheckProbesMembersOnlyWhereThePullsWouldDial(t *testing.T) {
+	t.Parallel()
 	a, b, c, _, _ := dialBackRoom(t)
 	var room string
 	a.r.mu.Lock()

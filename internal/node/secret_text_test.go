@@ -6,6 +6,7 @@ import (
 )
 
 func TestLooksSecretTextSeesKeysAndLeavesProse(t *testing.T) {
+	t.Parallel()
 	pemBody := strings.Repeat("A1b2", 20)
 	for name, tc := range map[string]struct {
 		text string

@@ -360,6 +360,7 @@ type resetLink struct {
 func (l resetLink) ResetPeers() { l.n.Add(1) }
 
 func TestANetworkChangeAsksTheTransportToDropItsIdleConnections(t *testing.T) {
+	t.Parallel()
 	net := newRecNet()
 	a := newSNode(t, "a", net)
 	var n atomic.Int32
@@ -391,6 +392,7 @@ func TestAnAuthenticatedPullFromAMemberReportsContactAndOneFromAStrangerDoesNot(
 }
 
 func TestANetCheckThatReachesAPeerEndsItsBackOffAndPromotesTheAddressThatWorked(t *testing.T) {
+	t.Parallel()
 	a, b, _, _, _ := dialBackRoom(t)
 	book := NewAddrBook()
 	book.Replace(b.id, []string{"198.51.100.20:7423", "198.51.100.2:7423"}, *a.clock)
@@ -523,6 +525,7 @@ func TestTheContactAndResetRecordsExpireAndAreForgottenForMachinesThatLeft(t *te
 }
 
 func TestANetCheckThatReachesAPeerBringsItsNextPullForwardAndKeepsTheFailureCount(t *testing.T) {
+	t.Parallel()
 	a, b, _, _, _ := dialBackRoom(t)
 	rooms, _ := a.r.List(context.Background())
 	var room string

@@ -27,6 +27,7 @@ func sumHeld(s *secretRAM) int {
 }
 
 func TestASecretIsNotServedOrTakenAfterItsExpiryEvenIfNothingSweeps(t *testing.T) {
+	t.Parallel()
 	s := newSecretRAM()
 	if err := s.Hold(secretK, "A", []string{"B"}, []byte("pw"), time.Minute, secretT0); err != nil {
 		t.Fatal(err)
@@ -53,6 +54,7 @@ func TestASecretIsNotServedOrTakenAfterItsExpiryEvenIfNothingSweeps(t *testing.T
 }
 
 func TestOnlyAListedMachineIsServedAndOnlyByTheAuthor(t *testing.T) {
+	t.Parallel()
 	s := newSecretRAM()
 	_ = s.Hold(secretK, "A", []string{"B"}, []byte("pw"), time.Minute, secretT0)
 	if _, _, ok := s.Serve(secretK, "C", secretT0); ok {
@@ -76,6 +78,7 @@ func TestOnlyAListedMachineIsServedAndOnlyByTheAuthor(t *testing.T) {
 }
 
 func TestInvalidatingAMessageRefusesEveryUseAtOnceAndZeroesTheBytes(t *testing.T) {
+	t.Parallel()
 	for _, role := range []string{"author", "recipient"} {
 		s := newSecretRAM()
 		if role == "author" {
@@ -108,6 +111,7 @@ func TestInvalidatingAMessageRefusesEveryUseAtOnceAndZeroesTheBytes(t *testing.T
 }
 
 func TestAnInvalidatedSecretNeverReturnsButItsTombstoneEndsWithTheMaximumLifetime(t *testing.T) {
+	t.Parallel()
 	s := newSecretRAM()
 	s.Invalidate("r", "m", secretT0)
 	k := secretKey{"r", "m", "s"}
@@ -120,6 +124,7 @@ func TestAnInvalidatedSecretNeverReturnsButItsTombstoneEndsWithTheMaximumLifetim
 }
 
 func TestRepeatingAnAdmitNeverExtendsTheExpiryOrCountsTwice(t *testing.T) {
+	t.Parallel()
 	s := newSecretRAM()
 	if err := s.Admit(secretK, "A", []byte("pw"), time.Minute, secretT0); err != nil {
 		t.Fatal(err)
@@ -137,6 +142,7 @@ func TestRepeatingAnAdmitNeverExtendsTheExpiryOrCountsTwice(t *testing.T) {
 }
 
 func TestAnAdmittedLifetimeIsCappedAndAnExpiredOneRefused(t *testing.T) {
+	t.Parallel()
 	s := newSecretRAM()
 	if err := s.Admit(secretK, "A", []byte("pw"), 1000*time.Hour, secretT0); err != nil {
 		t.Fatal(err)
@@ -156,6 +162,7 @@ func TestAnAdmittedLifetimeIsCappedAndAnExpiredOneRefused(t *testing.T) {
 }
 
 func TestTheBudgetRefusesWithoutEvictingALiveSecretAndFreesOnExpiry(t *testing.T) {
+	t.Parallel()
 	s := newSecretRAM()
 	big := make([]byte, SecretMaxBytes)
 	n := secretRAMBudget / SecretMaxBytes
@@ -183,6 +190,7 @@ func TestTheBudgetRefusesWithoutEvictingALiveSecretAndFreesOnExpiry(t *testing.T
 }
 
 func TestTheBytesReturnedAreCopiesAndTheCallersBytesAreNotKept(t *testing.T) {
+	t.Parallel()
 	s := newSecretRAM()
 	in := []byte("pw")
 	_ = s.Hold(secretK, "A", []string{"B"}, in, time.Minute, secretT0)
@@ -197,6 +205,7 @@ func TestTheBytesReturnedAreCopiesAndTheCallersBytesAreNotKept(t *testing.T) {
 }
 
 func TestListShowsMetadataAndNeverTheBytes(t *testing.T) {
+	t.Parallel()
 	s := newSecretRAM()
 	_ = s.Hold(secretK, "A", []string{"B"}, []byte("hunter2-secret"), time.Minute, secretT0)
 	s.Mark(secretK, secretPutAttempted, "B", secretT0)
@@ -214,6 +223,7 @@ func TestListShowsMetadataAndNeverTheBytes(t *testing.T) {
 }
 
 func TestTheEventLogOfASecretIsBounded(t *testing.T) {
+	t.Parallel()
 	s := newSecretRAM()
 	_ = s.Hold(secretK, "A", []string{"B"}, []byte("pw"), time.Hour, secretT0)
 	for i := 0; i < 3*secretMaxEvents; i++ {
@@ -225,6 +235,7 @@ func TestTheEventLogOfASecretIsBounded(t *testing.T) {
 }
 
 func TestTwoAdmitsOfTheSameSecretAtOnceCountItOnce(t *testing.T) {
+	t.Parallel()
 	s := newSecretRAM()
 	var wg sync.WaitGroup
 	var ok atomic.Int32
@@ -245,6 +256,7 @@ func TestTwoAdmitsOfTheSameSecretAtOnceCountItOnce(t *testing.T) {
 }
 
 func TestRandomOperationsKeepTheBudgetExactAndNeverResurrectOrExtend(t *testing.T) {
+	t.Parallel()
 	for seed := int64(1); seed <= 40; seed++ {
 		rng := rand.New(rand.NewSource(seed))
 		s := newSecretRAM()
@@ -295,6 +307,7 @@ func TestRandomOperationsKeepTheBudgetExactAndNeverResurrectOrExtend(t *testing.
 func fmtAny(v any) string { return fmt.Sprintf("%+v", v) }
 
 func TestAnExpiredSecretCannotBeAdmittedAgainAtItsExpiry(t *testing.T) {
+	t.Parallel()
 	s := newSecretRAM()
 	if err := s.Admit(secretK, "A", []byte("pw"), time.Minute, secretT0); err != nil {
 		t.Fatal(err)
@@ -323,6 +336,7 @@ func fillTombs(s *secretRAM, now time.Time) {
 }
 
 func TestAFullTombstoneTableNeverForgetsAWithdrawalAndRefusesNewSecrets(t *testing.T) {
+	t.Parallel()
 	s := newSecretRAM()
 	fillTombs(s, secretT0)
 	late := secretT0.Add(time.Hour)
@@ -354,6 +368,7 @@ func TestAFullTombstoneTableNeverForgetsAWithdrawalAndRefusesNewSecrets(t *testi
 }
 
 func TestASecretIsRefusedForTooManyRecipients(t *testing.T) {
+	t.Parallel()
 	s := newSecretRAM()
 	many := make([]string, secretMaxRecipients+1)
 	if err := s.Hold(secretK, "A", many, []byte("x"), time.Minute, secretT0); !errors.Is(err, errSecretRecipients) {
@@ -365,6 +380,7 @@ func TestASecretIsRefusedForTooManyRecipients(t *testing.T) {
 }
 
 func TestTheStoreIsAllocatedOnlyWhenSecretsAreOn(t *testing.T) {
+	t.Parallel()
 	if m := NewMachine(nil, secretTestKey(t), MachineOpts{}); m.secrets != nil {
 		t.Fatal("store allocated with secrets off")
 	}

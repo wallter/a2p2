@@ -108,6 +108,7 @@ func TestInboundHistoryStaysBoundedWhenTheClockStallsOrStepsBack(t *testing.T) {
 }
 
 func TestInboundStatusCountsSharedMembersOnceAndOrdersTiesByID(t *testing.T) {
+	t.Parallel()
 	a, b, c, _, _ := dialBackRoom(t)
 	other := a.create("other")
 	for _, peer := range []*lnode{b, c} {

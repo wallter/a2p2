@@ -6,6 +6,7 @@ import (
 )
 
 func TestAHandledReportOfAnExpiredMessageWithALiveReplacementNeedsItShownOnlyAfterAConfirmedRead(t *testing.T) {
+	t.Parallel()
 	w := levelRoom()
 	read := post(w, Msg{Body: "v0", To: []Addr{{"A", "a"}}})
 	listed := post(w, Msg{Body: "w0", To: []Addr{{"A", "b"}}})

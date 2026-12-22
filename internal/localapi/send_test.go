@@ -34,6 +34,7 @@ func BenchmarkSendOptions(b *testing.B) {
 }
 
 func TestSendDecodingPreservesExplicitSelectors(t *testing.T) {
+	t.Parallel()
 	const body = `{"text":"hi","room":"café","reply_to":"ab\u0063","client_ref":" ","to":["bob","carol"],"files":["a\\b","c"]}`
 	var r incomingSend
 	if err := json.NewDecoder(strings.NewReader(body)).Decode(&r); err != nil {

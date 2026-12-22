@@ -19,6 +19,7 @@ func heldDraft(room string, data []byte, to ...string) Draft {
 }
 
 func TestASecretIsHeldBeforeItsCarryingRecordIsStoredAndServedAtOnce(t *testing.T) {
+	t.Parallel()
 	ns, ms := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a.fnode, b.fnode)
@@ -57,6 +58,7 @@ func TestASecretIsHeldBeforeItsCarryingRecordIsStoredAndServedAtOnce(t *testing.
 }
 
 func TestASendThatFailsAfterTheHoldDropsTheSecret(t *testing.T) {
+	t.Parallel()
 	ns, _ := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a.fnode, b.fnode)
@@ -90,6 +92,7 @@ func TestASendThatFailsAfterTheHoldDropsTheSecret(t *testing.T) {
 }
 
 func TestAHeldSendRefusedByTheStoreLeavesNoRecordAndNoSecret(t *testing.T) {
+	t.Parallel()
 	ns, _ := secretsNet(t, map[string]bool{"a": true, "b": true}, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a.fnode, b.fnode)
@@ -107,6 +110,7 @@ func TestAHeldSendRefusedByTheStoreLeavesNoRecordAndNoSecret(t *testing.T) {
 }
 
 func TestASecretSendIsRefusedWhenSecretsAreOff(t *testing.T) {
+	t.Parallel()
 	ns, _ := secretsNet(t, map[string]bool{"b": true}, "a", "b")
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a.fnode, b.fnode)

@@ -90,6 +90,7 @@ func serveProbeCert(t *testing.T, cert tls.Certificate) string {
 }
 
 func TestAnEd25519CertificateIsRefusedWhateverItNames(t *testing.T) {
+	t.Parallel()
 	pub, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -125,6 +126,7 @@ func TestAnEd25519CertificateIsRefusedWhateverItNames(t *testing.T) {
 }
 
 func TestProbeOfAnInspectedConnectionIsInterceptedWithItsIssuer(t *testing.T) {
+	t.Parallel()
 	p := NewProber(newID(t))
 	for _, c := range []struct {
 		name  string
@@ -145,6 +147,7 @@ func TestProbeOfAnInspectedConnectionIsInterceptedWithItsIssuer(t *testing.T) {
 }
 
 func TestAnInterceptedIssuerNameIsBoundedAndOnlyPlainCharactersSurvive(t *testing.T) {
+	t.Parallel()
 	in := startInspector(t, "Evil\" \u2028\u2029\u202e\n\x1b[2J CA (R&D) "+strings.Repeat("x", 300), true)
 	got := NewProber(newID(t)).Probe(bg, in.node, in.addr)
 	if got.Result != node.ProbeIntercepted {
@@ -162,6 +165,7 @@ func TestAnInterceptedIssuerNameIsBoundedAndOnlyPlainCharactersSurvive(t *testin
 }
 
 func TestAJoinThroughAnInspectingProxySaysSo(t *testing.T) {
+	t.Parallel()
 	in := startInspector(t, "Example Corp Inspection CA", true)
 	_, err := NewJoinClient(newID(t)).Join(bg, []string{in.addr}, func(string) error { return nil }, []byte("{}"))
 	var ic *Intercepted

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -18,20 +19,48 @@ import (
 
 var mcpHarnesses = []string{"codex", "claude", "agy", "opencode", "hermes", "other"}
 
+var (
+	cliBuildOnce sync.Once
+	cliBuildDir  string
+	cliBuildBin  string
+	cliBuildErr  string
+)
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if cliBuildDir != "" {
+		_ = os.RemoveAll(cliBuildDir)
+	}
+	os.Exit(code)
+}
+
 func buildCLI(t *testing.T) string {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("builds the binary")
 	}
-	bin := filepath.Join(t.TempDir(), "a2p2")
-	if runtime.GOOS == "windows" {
-		bin += ".exe"
+	cliBuildOnce.Do(func() {
+		dir, err := os.MkdirTemp("", "a2p2-mcpshim-cli-*")
+		if err != nil {
+			cliBuildErr = err.Error()
+			return
+		}
+		cliBuildDir = dir
+		bin := filepath.Join(dir, "a2p2")
+		if runtime.GOOS == "windows" {
+			bin += ".exe"
+		}
+		build := exec.Command("go", "build", "-o", bin, "github.com/wallter/a2p2/cmd/a2p2")
+		if out, err := build.CombinedOutput(); err != nil {
+			cliBuildErr = err.Error() + "\n" + string(out)
+			return
+		}
+		cliBuildBin = bin
+	})
+	if cliBuildErr != "" {
+		t.Fatalf("build: %s", cliBuildErr)
 	}
-	build := exec.Command("go", "build", "-o", bin, "github.com/wallter/a2p2/cmd/a2p2")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build: %v\n%s", err, out)
-	}
-	return bin
+	return cliBuildBin
 }
 
 func TestTheBuiltShimNegotiatesEachSupportedMCPRevision(t *testing.T) {

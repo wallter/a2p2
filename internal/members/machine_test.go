@@ -6,6 +6,7 @@ import (
 )
 
 func TestMalformedChainEntryReservesNoPosition(t *testing.T) {
+	t.Parallel()
 	r := newRoom(t, "A")
 	mkB := r.admin("A", "B")
 	b1 := r.add("B", "P", r.all()...)
@@ -40,6 +41,7 @@ func TestMalformedChainEntryReservesNoPosition(t *testing.T) {
 }
 
 func TestSecondCreateIsRefusedAndDoesNotEmptyTheRoom(t *testing.T) {
+	t.Parallel()
 	r, _ := threeAdmins(t)
 	want := r.state(final)
 	for _, k := range []string{"A", "B", "C", "Z"} {
@@ -67,6 +69,7 @@ func TestSecondCreateIsRefusedAndDoesNotEmptyTheRoom(t *testing.T) {
 }
 
 func TestOfferReplaysIntoAFreshMachineWithNothingHeld(t *testing.T) {
+	t.Parallel()
 	r, _ := threeAdmins(t)
 	r.admin("A", "D", r.all()...)
 	r.admin("B", "D", r.all()...)
@@ -110,6 +113,7 @@ func TestOfferReplaysIntoAFreshMachineWithNothingHeld(t *testing.T) {
 }
 
 func TestHeldEntriesAndBranchesAreBounded(t *testing.T) {
+	t.Parallel()
 	r, h0 := threeAdmins(t)
 	m := machineWith(r.entries(h0...))
 	var res []Result

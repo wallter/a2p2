@@ -10,6 +10,7 @@ import (
 )
 
 func TestAPersonsReplyClearsTheQuestionWithAndWithoutAFile(t *testing.T) {
+	t.Parallel()
 	m := newFilesMachine(t)
 	human := call[store.Agent](t, m.c, "register", RegisterReq{Harness: node.HumanLabel, Label: node.HumanLabel}).ID
 	open := func() int {
@@ -42,6 +43,7 @@ func TestAPersonsReplyClearsTheQuestionWithAndWithoutAFile(t *testing.T) {
 }
 
 func TestASendSaysALocalAddresseeHasBeenIdleForDaysAndSendsAnyway(t *testing.T) {
+	t.Parallel()
 	a, _ := newPair(t)
 	alice := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "alice", Cwd: "/w/alice"}).ID
 	call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "bob", Cwd: "/w/bob"})

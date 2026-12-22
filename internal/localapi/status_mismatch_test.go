@@ -8,6 +8,7 @@ import (
 )
 
 func TestStatusJSONCarriesTheMismatchRecordedInTheAddressBook(t *testing.T) {
+	t.Parallel()
 	a, b := newPair(t)
 	q := joinRequestOn(t, a, b)
 	call[ConfirmResp](t, a.c, "confirm", ConfirmReq{ID: q.ID, Approve: true, Text: q.Text})
