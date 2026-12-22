@@ -446,6 +446,7 @@ var hookNode string
 
 func TestHookOutputs(t *testing.T) {
 	t.Setenv("CLAUDE_PROJECT_DIR", "")
+	t.Setenv("HOME", t.TempDir()) // the Claude notice reads this home's wake hook
 	c, send, unread := hookEnv(t)
 	run := func(name, event, in string) string {
 		var out bytes.Buffer
