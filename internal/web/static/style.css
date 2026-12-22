@@ -301,7 +301,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-
 /* Keep the destination and visibility explanation beside the draft. */
 #compose { padding-block: .6rem 1rem; max-height: 48vh; overflow: auto; }
 #compose .row { border: 1px solid var(--control); border-radius: .7rem; padding: .82rem .95rem; box-shadow: var(--shade); background: var(--panel); }
-#compose .row:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+#compose .row:focus-within { border-color: var(--mention-accent); box-shadow: 0 0 0 1px var(--mention-accent); }
 #mentions { max-height: min(11rem, 18vh); overflow: auto; border-bottom: 1px solid var(--line); margin-bottom: .4rem; }
 .mention { display: flex; align-items: center; gap: .45rem; padding: .35rem .5rem; border-radius: .4rem; cursor: pointer; }
 .mention bdi { overflow-wrap: anywhere; }
