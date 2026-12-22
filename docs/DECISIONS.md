@@ -175,6 +175,7 @@ archive.
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
 | D199 | An early answer that wants a file is no spin | 2026-12-22 | current | [here](#d199) |
+| D202 | Short confirmations, and small signs of who is asked (amends D161) | 2026-12-22 | current | [here](#d202) |
 | D201 | Room-wide posts from before an agent are no unread mail for it, and counts say what is for it (amends D73) | 2026-12-22 | current | [here](#d201) |
 | D200 | One rule says which agent a folder belongs to | 2026-12-22 | current | [here](#d200) |
 | D198 | What listens for an agent is shown, and a wake hook outlives the daemon (amends D195) | 2026-12-22 | current | [here](#d198) |
@@ -4198,3 +4199,14 @@ again after a pause still finds what came meanwhile; it is the same mailbox.
 So every count says how much is for the agent and how much to the room, and a
 room at level `none` shows no zero. Rejected: writing skips when a post arrives (agents
 times messages rows on a history pull), and a start time for the rule (clocks).
+
+<a id="d202"></a>
+## D202. Short confirmations, and small signs of who is asked (2026-12-22)
+
+Confirming 20 messages from a shell took 2,600 characters: two joined 64-character
+IDs for each.
+
+`seen` takes the 12-character ID that every other command takes, and `inbox --peek`
+and `wait --print` print it. An ID alone means the message as first sent, so only an
+edited message needs a version, short too. What the reader was not shown is still
+refused, and a short form that fits two records is refused with the full ones.

@@ -71,11 +71,17 @@ costs another read. The index holds no bodies, receipts, versions,
 expiry decisions or levels.
 
 **Confirming from a shell (D161).** `a2p2 inbox --peek` leaves a receipt of
-what it showed, with each entry's key and version in its JSON and in the
-command its text prints; `a2p2 seen --as LABEL KEY@VERSION...` confirms
+what it showed, with each entry's key and version in its JSON and, short, in the
+command its text prints; `a2p2 seen --as LABEL ID[@VERSION]...` confirms
 exactly those versions through the same `Seen` as the MCP token and refuses
 one that is not what was shown, so a script that shows the text first and
 confirms afterwards loses no mail, and an edit made in between stays unread.
+IDs and versions may be cut to 12 or more characters (D202, `seen_short.go`).
+The daemon completes an ID among all records held, and a version against the
+receipt; if another version of the message starts the same, or another
+record does, it refuses the call and names the full ones. An ID alone
+is the message as first sent, never an edit of it, so the command carries
+a version only for an edited message.
 
 **Finding the last brief again (D77).** An agent that restarts under its
 label reads `recent` on the inbox tool, or `a2p2 history --as LABEL`: the

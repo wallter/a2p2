@@ -13,7 +13,7 @@ import (
 
 var errSeenNotAll = errors.New("some messages were not confirmed")
 
-const seenUsage = "a2p2 seen [--as LABEL] KEY@VERSION...: the key and version of each entry that a2p2 inbox --peek showed you (its JSON fields key and version, or the command its text output prints); it confirms exactly those versions and never anything else"
+const seenUsage = "a2p2 seen [--as LABEL] ID[@VERSION]...: the ids that a2p2 inbox --peek showed you, as in the command it prints (in JSON key and version); an edited message needs its version, and only the version named is confirmed"
 
 func seenCmd(c *cmd, args []string) error {
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil {
@@ -29,7 +29,7 @@ func seenCmd(c *cmd, args []string) error {
 	}
 	var r localapi.SeenResp
 	err = c.call("seen", localapi.SeenReq{Agent: me, Entries: entries}, &r, func(out io.Writer) {
-		fmt.Fprint(out, seenText(r))
+		fmt.Fprint(out, seenText(r, entries))
 	})
 	if err != nil {
 		return err
@@ -55,20 +55,25 @@ func seenEntries(args []string) ([]localapi.SeenEntry, error) {
 	entries := make([]localapi.SeenEntry, len(args))
 	for i, a := range args {
 		key, version, ok := strings.Cut(a, "@")
-		if !ok || key == "" || version == "" {
-			return nil, usagef("%q has no version: give KEY@VERSION as inbox --peek showed them, so that only the version you were shown is confirmed", display.EscapeDisplay(a))
+		if key == "" || ok && version == "" {
+			return nil, usagef("%q is no ID or ID@VERSION as a2p2 inbox --peek prints them", display.EscapeDisplay(a))
 		}
 		entries[i] = localapi.SeenEntry{Key: key, Version: version}
 	}
 	return entries, nil
 }
 
-func seenText(r localapi.SeenResp) string {
+// seenText names each entry as the caller did.
+func seenText(r localapi.SeenResp, asked []localapi.SeenEntry) string {
 	var out []byte
-	for _, x := range r.Results {
-		line := "confirmed " + display.EscapeDisplay(x.Key)
+	for i, x := range r.Results {
+		key := x.Key
+		if i < len(asked) {
+			key = asked[i].Key
+		}
+		line := "confirmed " + display.EscapeDisplay(key)
 		if !x.OK {
-			line = "not confirmed " + display.EscapeDisplay(x.Key) + ": " + seenReason(x.Reason)
+			line = "not confirmed " + display.EscapeDisplay(key) + ": " + seenReason(x.Reason)
 		}
 		out = append(out, line+"\n"...)
 	}

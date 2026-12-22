@@ -108,7 +108,7 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   out of its inbox. Without --as or --person, no shown-text receipt is kept
                                   for ack or fetch. With TEXT, the newest messages whose text holds it, a
                                   case-insensitive substring; every room without --room.
-  a2p2 seen KEY@VERSION...         confirm entries that inbox --peek showed you
+  a2p2 seen ID...                  confirm entries that inbox --peek showed you
   a2p2 level --as LABEL [--room R | --all-rooms] [addressed|all|none]
                                   show or set subscription level without reading mail or marking anything seen;
                                   setting requires --room R or --all-rooms; new agent labels default to addressed (people stay all).

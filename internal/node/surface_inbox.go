@@ -571,6 +571,10 @@ func (s *Surface) SeenNext(ctx context.Context, agent string, reads []store.Read
 }
 
 func (s *Surface) seen(ctx context.Context, label string, reads []store.Read) ([]SeenResult, error) {
+	reads, err := s.fullKeys(ctx, reads)
+	if err != nil {
+		return nil, err
+	}
 	ids := make([]string, 0, len(reads))
 	for _, rd := range reads {
 		if !strings.HasPrefix(rd.Key, "q_") {

@@ -262,7 +262,7 @@ for the local room.
 To wake once per burst, add `--settle 30`: after the first mail the wait
 keeps going until 30 quiet seconds pass and prints one line (up to 300).
 The line names how old the oldest unread message is. `--print` shows the
-unread messages instead, printing the `a2p2 seen --as NAME KEY@VERSION...`
+unread messages instead, printing the `a2p2 seen --as NAME ID...`
 command on stderr (or `key` and `version` in `--json`) for confirming later;
 it marks nothing seen. `--not-first FYI` (also on
 `inbox`) leaves out mail whose first word is `FYI`; it stays unread. `inbox`

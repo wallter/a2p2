@@ -43,6 +43,25 @@ func (s *Store) RecordRooms(ctx context.Context, ids []string) (map[string]strin
 	return found, nil
 }
 
+// RecordsWithPrefix is the room of each held record, of any kind, whose id
+// starts with prefix; more than limit of them are cut there.
+func (rd *Reader) RecordsWithPrefix(ctx context.Context, prefix string, limit int) (map[string]string, error) {
+	rows, err := rd.tx.QueryContext(ctx, "SELECT r.id, r.room "+heldRecords+" AND r.id >= ? AND r.id < ? LIMIT ?", prefix, prefix+"g", limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	found := map[string]string{}
+	for rows.Next() {
+		var id, room string
+		if err := rows.Scan(&id, &room); err != nil {
+			return nil, err
+		}
+		found[id] = room
+	}
+	return found, rows.Err()
+}
+
 const heldRecords = `FROM rooms h CROSS JOIN records r
 		WHERE h.create_id <> '' AND h.left_at = 0 AND r.room = h.id`
 

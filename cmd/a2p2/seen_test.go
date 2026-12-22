@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -69,7 +70,56 @@ func TestSeenConfirmsTheVersionAPeekShowedAndNeverANewerOne(t *testing.T) {
 	}
 }
 
-func TestSeenRefusesABareIDAndReportsResultsInInputOrder(t *testing.T) {
+func TestThePeekHintUsesShortIDsAndNamesAVersionOnlyForAnEditedMessage(t *testing.T) {
+	t.Parallel()
+	d := newDaemonForCLI(t)
+	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob"); err != nil {
+		t.Fatal(err)
+	}
+	plain, edited := d.mailBob(t, "alice", "plain"), d.mailBob(t, "alice", "to be edited")
+	if _, _, err := d.run(t, false, "", "send", "--as", "alice", "--replaces", edited, "edited"); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--json")
+	var page localapi.InboxResp
+	if err != nil || json.Unmarshal([]byte(out), &page) != nil || len(page.Entries) != 2 {
+		t.Fatalf("%q %v", out, err)
+	}
+	args := hintArgs(t, peekText(t, d))
+	want := []string{"--as", "bob", plain[:12], edited[:12] + "@" + page.Entries[1].Version[:12]}
+	if !slices.Equal(args, want) {
+		t.Fatalf("%v, want %v", args, want)
+	}
+	// A bare id is the message as first sent, never its edit.
+	if out, _, err := d.run(t, false, "", "seen", "--as", "bob", edited[:12]); exitCode(err) != 1 || !strings.Contains(out, "changed after it was shown") {
+		t.Fatalf("a bare id of an edited message: %q %v", out, err)
+	}
+	if out, _, err := d.run(t, false, "", "seen", args...); err != nil || out != "confirmed "+plain[:12]+"\nconfirmed "+edited[:12]+"\n" {
+		t.Fatalf("the printed command: %q %v", out, err)
+	}
+	if out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek"); err != nil || strings.Contains(out, "plain") || strings.Contains(out, "edited") {
+		t.Fatalf("after it: %q %v", out, err)
+	}
+
+	// Notices of an edit and a withdrawal are confirmed the same way.
+	for _, change := range [][]string{{"--replaces", plain, "changed"}, {"--replaces", edited, ""}} {
+		if _, _, err := d.run(t, false, "", "send", append([]string{"--as", "alice"}, change...)...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	args = hintArgs(t, peekText(t, d))
+	if len(args) != 4 || len(args[2]) != 12 || len(args[3]) != 12 {
+		t.Fatalf("notices: %v", args)
+	}
+	if out, _, err := d.run(t, false, "", "seen", args...); err != nil {
+		t.Fatalf("the notices: %q %v", out, err)
+	}
+	if hint := peekText(t, d); hint != "" {
+		t.Fatalf("still unread: %q", hint)
+	}
+}
+
+func TestSeenTakesABareIDOnlyIfShownAndReportsResultsInInputOrder(t *testing.T) {
 	t.Parallel()
 	d := newDaemonForCLI(t)
 	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob"); err != nil {
@@ -77,17 +127,16 @@ func TestSeenRefusesABareIDAndReportsResultsInInputOrder(t *testing.T) {
 	}
 	id := d.mailBob(t, "alice", "shown")
 	shown := hintArgs(t, peekText(t, d))
-	if _, _, err := d.run(t, false, "", "seen", "--as", "bob", id); exitCode(err) != 2 || !strings.Contains(err.Error(), "KEY@VERSION") {
-		t.Fatalf("a bare id: %v", err)
-	}
-	if _, _, err := d.run(t, false, "", "seen", "--as", "bob"); exitCode(err) != 2 {
-		t.Fatalf("no arguments: %v", err)
+	for _, bad := range [][]string{{}, {"@" + id}, {id + "@"}, {id[:8]}} {
+		if _, _, err := d.run(t, false, "", "seen", append([]string{"--as", "bob"}, bad...)...); exitCode(err) != 2 {
+			t.Fatalf("%q: %v", bad, err)
+		}
 	}
 	other := d.mailBob(t, "alice", "arrived after the peek")
-	args := append([]string{"--as", "bob", other + "@1"}, shown...)
+	args := append([]string{"--as", "bob", other}, shown[2:]...)
 	out, _, err := d.run(t, false, "", "seen", args...)
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if exitCode(err) != 1 || len(lines) != 2 || !strings.HasPrefix(lines[0], "not confirmed "+other) || !strings.HasPrefix(lines[1], "confirmed "+id) {
+	if exitCode(err) != 1 || len(lines) != 2 || !strings.HasPrefix(lines[0], "not confirmed "+other) || lines[1] != "confirmed "+id[:12] {
 		t.Fatalf("results out of order: %q %v", out, err)
 	}
 }

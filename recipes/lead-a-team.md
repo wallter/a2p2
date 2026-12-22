@@ -29,7 +29,7 @@ addressees (up to 32 in `to`) only when every worker gets identical text.
 - If `whoami` says that mail wakes this session, start no wait. Otherwise, if your tool reports background completion, run `a2p2 wait --as lead --room team-auth`
   (repeat `--room` for several rooms, add `--settle 30`, `--not-first FYI`, or
   `--watch --json --settle 30` for Claude Code Monitor; else poll `inbox` or `wait_seconds`
-  up to 30). On exit 0 confirm with `seen` (or the `a2p2 seen --as lead KEY@VERSION...`
+  up to 30). On exit 0 confirm with `seen` (or the `a2p2 seen --as lead ID...`
   command printed on stderr after `--print`); after exit 0 start the wait again; exit 3 (a wait of 7 days ran out) waits again; exit 7 re-runs after daemon upgrade ([exit codes](../README.md#waiting-for-messages)).
 - Tell workers the exact `label@machine` to reply to so filtered waits catch updates:
   `inbox {"room":"team-auth","from":["reviewer"],"first":["DONE","BLOCKED"],"wait_seconds":30}`.

@@ -90,6 +90,9 @@ func (m *Machine) Seen(ctx context.Context, room, agent string, reads []store.Re
 		if err != nil {
 			return store.SeenPlan{}, err
 		}
+		if reads, err = v.fullVersions(g, reads); err != nil {
+			return store.SeenPlan{}, err
+		}
 		byKey, err := v.confirmationItems(g, agent, reads)
 		if err != nil {
 			return store.SeenPlan{}, err
@@ -107,6 +110,9 @@ func (m *Machine) Seen(ctx context.Context, room, agent string, reads []store.Re
 			item := byKey[r.Key]
 			listed, receipt := g.receipts[r.Key]
 			switch {
+			case receipt && listed != "" && listed != r.Version && r.Version == r.Key:
+				results[i].Reason = SeenVersionChanged // an edit of it was shown since
+				continue
 			case item.h == nil || !receipt || listed != r.Version:
 				results[i].Reason = SeenNotShown
 				continue
