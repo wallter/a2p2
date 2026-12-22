@@ -175,7 +175,7 @@ func TestThePageMarksWhoChangedAMessageOnThisMachine(t *testing.T) {
 		want func(x *surfacetest.Changed) []string
 	}{
 		{surfacetest.PersonByAgent, "msg mine", func(x *surfacetest.Changed) []string {
-			return []string{"this machine's person", "edited", "changed by " + x.Editor}
+			return []string{"this machine", "edited", "changed by " + x.Editor}
 		}},
 		{surfacetest.AgentByPerson, "msg", func(x *surfacetest.Changed) []string {
 			return []string{"this machine", "edited", "changed by " + x.Editor + ", this machine's person"}

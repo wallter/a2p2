@@ -381,7 +381,10 @@ yours. The note names the `from` that the answer will show, which is the
 short id unless another machine shares it
 (`TestTheAskHumanNoteNamesTheFromThatTheAnswerReallyShows`). Any program run as the same OS user can still send as `human`
 through the local API, so `person` says where a message was written,
-not who typed it.
+not who typed it. A text that another agent wrote over the person's
+message loses the mark in the MCP results, the CLI and the page
+(`TestATextAnAgentChangedNeverCarriesThePersonsMark`), so an answer an
+agent replaced no longer counts as the person's.
 The same marks reach every other place that shows an author: a
 replaced, withdrawn or expired notice names the message's own label
 (any agent of the author's machine may replace it), a replaced notice

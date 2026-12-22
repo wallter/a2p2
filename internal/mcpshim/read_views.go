@@ -197,7 +197,7 @@ func peekLines(first []localapi.FirstLine, labels map[string]string) []peekLine 
 		}
 		out = append(out, peekLine{ID: id, Room: labels[f.Room], From: line(f.From, 0),
 			Edited: f.Edited, ChangedBy: line(f.ChangedBy, 0), ChangedByPerson: localapi.ToolChangedByPerson(f.ChangedBy, f.FromThisMachine),
-			FromThisMachine: f.FromThisMachine, Person: localapi.ToolPerson(f.From, f.FromThisMachine), IDShared: f.IDShared, Line: line(f.Line, 0)})
+			FromThisMachine: f.FromThisMachine, Person: localapi.ToolTextPerson(f.From, f.ChangedBy, f.FromThisMachine), IDShared: f.IDShared, Line: line(f.Line, 0)})
 	}
 	return out
 }

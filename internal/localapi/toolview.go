@@ -60,6 +60,16 @@ func ToolPerson(from string, here bool) string {
 	return PersonNot
 }
 
+// ToolTextPerson is ToolPerson for a text another agent may have changed: that
+// text is not the person's, whoever wrote the message first.
+func ToolTextPerson(from, changedBy string, here bool) string {
+	p := ToolPerson(from, here)
+	if p == PersonYours && changedBy != "" {
+		return ""
+	}
+	return p
+}
+
 func ToolChangedByPerson(changedBy string, here bool) string {
 	if changedBy == "" {
 		return ""
@@ -236,7 +246,7 @@ func toolEntry(e Entry) ToolEntry {
 	}
 	x := ToolEntry{ID: id(e.ID), Kind: e.Kind, Edited: e.Edited, Room: ToolLine(e.RoomLabel, 0), From: ToolLine(e.From, 0), ChangedBy: ToolLine(e.ChangedBy, 0),
 		ChangedByPerson: ToolChangedByPerson(e.ChangedBy, e.FromThisMachine),
-		FromThisMachine: e.FromThisMachine, Person: ToolPerson(e.From, e.FromThisMachine), IDShared: e.IDShared, AuthorRemoved: e.AuthorRemoved,
+		FromThisMachine: e.FromThisMachine, Person: ToolTextPerson(e.From, e.ChangedBy, e.FromThisMachine), IDShared: e.IDShared, AuthorRemoved: e.AuthorRemoved,
 		To: ToolLines(e.To), AskHandled: e.AskHandled, Skipped: e.Skipped, Parent: id(e.Parent), Thread: id(e.Thread), Re: ToolLine(e.ParentLine, 0), Late: e.Late, Created: e.Created,
 		Text: display.EscapeDisplayText(e.Text), TextCut: ToolCut(id(e.ID), e.TextCut), Choices: ToolLines(e.Choices),
 		Files: slices.Clone(e.Files), FilesPending: e.FilesPending, FilesNote: e.FilesNote, Request: e.Request, State: e.State, Reason: ToolLine(e.Reason, 0)}

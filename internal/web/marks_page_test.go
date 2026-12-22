@@ -35,6 +35,7 @@ func TestThePageMarksAnotherMachinesPersonThisMachineAndEdits(t *testing.T) {
 		From            string `json:"from,omitempty"`
 		FromThisMachine bool   `json:"from_this_machine"`
 		Edited          bool   `json:"edited,omitempty"`
+		ChangedBy       string `json:"changed_by,omitempty"`
 		IDShared        bool   `json:"id_shared,omitempty"`
 	}
 	cases := []struct {
@@ -46,6 +47,7 @@ func TestThePageMarksAnotherMachinesPersonThisMachineAndEdits(t *testing.T) {
 		{entry{From: "human@f4bd4652", FromThisMachine: true}, []string{"this machine's person"}},
 		{entry{From: "Human@f4bd4652", FromThisMachine: true}, []string{"this machine, not its person"}},
 		{entry{From: "bot@f4bd4652", FromThisMachine: true}, []string{"this machine"}},
+		{entry{From: "human@f4bd4652", FromThisMachine: true, Edited: true, ChangedBy: "bot@f4bd4652"}, []string{"this machine", "edited", "changed by bot@f4bd4652"}},
 		{entry{From: "bot@1a2b3c4d"}, []string{}},
 		{entry{From: "bot@1a2b3c4d", Edited: true}, []string{"edited"}},
 		{entry{From: "human@1a2b3c4d", Edited: true}, []string{"another machine's person, not you", "edited"}},
@@ -56,7 +58,7 @@ func TestThePageMarksAnotherMachinesPersonThisMachineAndEdits(t *testing.T) {
 		in = append(in, c.e)
 	}
 	arg, _ := json.Marshal(in)
-	script := string(fn) + "\nprocess.stdout.write(JSON.stringify(JSON.parse(process.argv[1]).flatMap(m => [authorMarks(m), authorMarks(m, false)])));"
+	script := "const escapeDisplay = String;\n" + string(fn) + "\nprocess.stdout.write(JSON.stringify(JSON.parse(process.argv[1]).flatMap(m => [authorMarks(m), authorMarks(m, false)])));"
 	out, err := exec.Command(nodeBin, "-e", script, string(arg)).Output()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, out)

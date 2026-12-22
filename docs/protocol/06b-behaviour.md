@@ -142,7 +142,8 @@ call returns a user refusal, MCP includes the known positive count in
 the error text.
 `changed_by` names another agent of the author's machine that wrote the
 text shown (every label on a machine signs with its key), and
-`changed_by_person` is `person` for it; `person` is about `from`.
+`changed_by_person` is `person` for it; `person` is about `from`, and is
+left out when it would say `yours` of a text another agent wrote.
 `whoami` returns `{"agent","machine","machine_id_shared"?,"machine_name","rooms":[{"room","room_label","local"?,"level","unread","wait"?}],"human","note","wake"?,"listening"?,"different_versions"?}`.
 The `agent` field uses the current display ID, including the full machine
 key when the short prefix is shared. Registration keeps its original ID.
@@ -191,8 +192,9 @@ appears when the author's label is `human` in any case: `yours: the
 person on this machine` only for `human` written here, `another
 machine's person, not yours` for one written elsewhere, `not yours: a
 look-alike label on this machine` otherwise. The mark belongs to the
-writer of the text shown: when an agent replaced another agent's
-message, `changed_by_person` carries it and `person` does not. Messages of inbox, thread,
+writer of the text shown: when the person replaced an agent's message,
+`changed_by_person` carries it and `person` does not, and when an agent
+replaced the person's message neither says `yours`. Messages of inbox, thread,
 recent, skipped and peek all carry these fields. `edited` (left out when
 false): the text is its author's replacement (D62).
 `key`, `version` and `from_node` stay inside the shim, which confirms

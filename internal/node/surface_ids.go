@@ -206,6 +206,17 @@ func AuthorMark(from string, here bool) string {
 	return ""
 }
 
+// TextMark is AuthorMark for a text with its author and, when set, the other
+// agent that changed it. A text an agent wrote never carries the mark of this
+// machine's person.
+func TextMark(from, changedBy string, here bool) string {
+	m := AuthorMark(from, here)
+	if m == MarkThisPerson && changedBy != "" {
+		return MarkThisMachine
+	}
+	return m
+}
+
 func roomTag(id string) string {
 	h := strings.TrimPrefix(id, "r_")
 	if len(h) > 8 {

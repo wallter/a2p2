@@ -154,7 +154,7 @@ func TestTheCLIMarksWhoChangedAMessageOnThisMachine(t *testing.T) {
 	ctx := context.Background()
 	for c, want := range map[surfacetest.Change]func(x *surfacetest.Changed) string{
 		surfacetest.PersonByAgent: func(x *surfacetest.Changed) string {
-			return x.Author + " [this machine's person] [edited] [changed by " + x.Editor + "]"
+			return x.Author + " [this machine] [edited] [changed by " + x.Editor + "]"
 		},
 		surfacetest.AgentByPerson: func(x *surfacetest.Changed) string {
 			return x.Author + " [this machine] [edited] [changed by " + x.Editor + ", this machine's person]"

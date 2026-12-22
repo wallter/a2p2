@@ -70,7 +70,7 @@ func TestWhatAModelReadsCarriesTheMarksOfStoredRecords(t *testing.T) {
 	}
 }
 
-func TestPeekCarriesTheEditorAndEditedOfAReplacement(t *testing.T) {
+func TestPeekAndInboxCarryTheEditorAndEditedOfAReplacement(t *testing.T) {
 	t.Parallel()
 	type line struct {
 		ID              string `json:"id"`
@@ -88,7 +88,7 @@ func TestPeekCarriesTheEditorAndEditedOfAReplacement(t *testing.T) {
 		person, changedPerson string
 		changed, here         bool
 	}{
-		{"the person's message replaced by a local agent", surfacetest.PersonByAgent, personYours, "", true, true},
+		{"the person's message replaced by a local agent", surfacetest.PersonByAgent, "", "", true, true},
 		{"an agent's message replaced by the person", surfacetest.AgentByPerson, "", personYours, true, true},
 		{"a remote author's message replaced by its author", surfacetest.RemoteByAuthor, "", "", false, false},
 	} {
@@ -114,6 +114,16 @@ func TestPeekCarriesTheEditorAndEditedOfAReplacement(t *testing.T) {
 					FromThisMachine: tc.here, Person: tc.person, Line: text}
 				if len(r.First) != 1 || r.First[0] != want {
 					t.Fatalf("%s: peek lines %+v\nwant %+v", reader, r.First, want)
+				}
+				var page struct {
+					Messages []line `json:"messages"`
+				}
+				if err := json.Unmarshal([]byte(ok(t, cs, "inbox", nil)), &page); err != nil {
+					t.Fatal(err)
+				}
+				want.Line = ""
+				if len(page.Messages) != 1 || page.Messages[0] != want {
+					t.Fatalf("%s: inbox %+v\nwant %+v", reader, page.Messages, want)
 				}
 			}
 		})

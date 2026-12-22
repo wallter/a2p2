@@ -891,8 +891,8 @@ function authorMarks(m, showLocal = true) {
   const person = label.toLowerCase() === "human";
   const out = [];
   if (from && person && !m.from_this_machine) out.push("another machine's person, not you");
-  else if (from && person && label === "human") out.push("this machine's person");
-  else if (from && person) out.push("this machine, not its person");
+  else if (from && person && label === "human" && !m.changed_by) out.push("this machine's person");
+  else if (from && person && label !== "human") out.push("this machine, not its person");
   else if (from && m.from_this_machine && showLocal) out.push("this machine");
   if (m.id_shared) out.push("id written in full: short id shared");
   if (m.edited) out.push("edited");

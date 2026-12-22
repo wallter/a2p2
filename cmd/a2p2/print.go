@@ -21,7 +21,10 @@ func clock(t string) string {
 }
 
 func authorMark(e localapi.Entry) string {
-	return marks(e.From, e.FromThisMachine, false)
+	if m := node.TextMark(e.From, e.ChangedBy, e.FromThisMachine); m != "" {
+		return " [" + m + "]"
+	}
+	return ""
 }
 
 func marks(from string, here, shared bool) string {
