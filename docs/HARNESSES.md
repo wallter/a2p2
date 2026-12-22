@@ -414,7 +414,7 @@ Conclusions drawn from this, and kept:
 ## Waking an idle Claude Code session (D195)
 
 `a2p2 install claude` adds a `Stop` hook with `asyncRewake: true` and a
-timeout of 604800 s: `a2p2 hook --harness claude --event Wake`. After a turn
+timeout of 604800 s: `exec a2p2 hook --harness claude --event Wake`. After a turn
 it waits in the background for mail addressed to the agent or to `@everyone`,
 also in rooms at level `all`. On mail it exits 2 with one fixed sentence on
 stderr, which starts a turn. Posts to the whole room wake nobody.
@@ -432,9 +432,29 @@ It waits only if all of this holds, and otherwise ends at once, silently, with 0
 - No other wait is open for the label. An `a2p2 wait` that opens later ends the
   hook's wait.
 
-The process ends with the session, or within about 5 s after the process that
-started it is gone. It survives a daemon restart. `a2p2 doctor` says whether the
+The process ends with the session, or within about 5 s after Claude Code
+crashed or was killed: `exec` makes Claude Code its direct parent, which it
+watches. It survives a daemon restart. `a2p2 doctor` says whether the
 hook is installed.
+
+Seen on Linux (2026-12-22) with Claude Code 2.1.355 in tmux, two a2p2 daemons on
+loopback, a new home and a stand-in model served on loopback. No real model was
+used, so how one acts on the sentence is not shown.
+
+| Case | Turns started |
+|---|---|
+| Mail to the idle agent from this machine, and from the second daemon | 1 each |
+| The same mail left unread; a post to the room, also at level `all` | 0 |
+| Mail before the agent's first a2p2 call | 0, no hook process |
+| Mail after `a2p2 stop` and a new start of the daemon | 1 |
+| Two sessions with one label | 1, one hook process |
+| `"wake": "off"`; a session that skips prompts | 0, no hook process |
+| The same session with `"wake": "always"` | 1 |
+
+`claude -p` ended with 0 and left no hook process. None was left after `/exit`,
+a killed terminal, or a SIGKILL of Claude Code (looked at after 7 s). The person
+sees "Stop hook feedback" above a turn that mail started. The model sees the
+sentence in a system reminder that says it is not the user's input.
 
 ## A Claude Code listener (D160)
 

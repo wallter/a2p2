@@ -138,6 +138,7 @@ func commands(entry json.RawMessage) []string {
 }
 
 func isOurs(name, cmd string) bool {
+	cmd = strings.TrimPrefix(cmd, wakeExec)
 	path, rest, ok := firstWord(cmd)
 	if !ok || strings.TrimSuffix(filepath.Base(path), ".exe") != "a2p2" {
 		return false
@@ -216,7 +217,7 @@ func (h *hookFile) set(name, event string, want bool, o Options) (bool, error) {
 	cmd := hookCmd(name, event, o)
 	cmdObj := map[string]any{"type": "command", "command": cmd, "timeout": 5}
 	if event == "Stop" {
-		cmd = hookCmd(name, WakeEvent, o)
+		cmd = wakeExec + hookCmd(name, WakeEvent, o)
 		cmdObj = map[string]any{"type": "command", "command": cmd, "timeout": wakeHookSeconds, "asyncRewake": true}
 	}
 	var keep []json.RawMessage

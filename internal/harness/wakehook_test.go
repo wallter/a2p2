@@ -11,7 +11,7 @@ import (
 	"github.com/wallter/a2p2/internal/localapi"
 )
 
-const wakeCmd = "/opt/a2p2 hook --harness claude --event Wake"
+const wakeCmd = "exec /opt/a2p2 hook --harness claude --event Wake"
 
 func stopEntries(t *testing.T, p string) []json.RawMessage {
 	t.Helper()

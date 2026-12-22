@@ -11,6 +11,10 @@ import (
 // Code session by exiting 2 (asyncRewake, D195).
 const WakeEvent = "Wake"
 
+// wakeExec makes the hook replace the shell Claude Code runs it in, so that
+// its parent is Claude Code and it notices when that is gone.
+const wakeExec = "exec "
+
 const wakeHookSeconds = 7 * 24 * 60 * 60 // the longest a2p2 waits anywhere
 
 // Wakes reports whether the wake hook waits in this session: an interactive
