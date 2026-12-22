@@ -398,12 +398,18 @@ func TestAnInviteAndANewRoomOnAMachineWhoseListenerFailedGetTheOutboundGuidance(
 	t.Parallel()
 	ctx := context.Background()
 	o := newSurfKey(t, 8, Network{State: NetworkOn, Listen: "127.0.0.1:7423"}, &recordingJoins{}, nil)
-	o.s.fault = func() string { return "address in use" }
+	o.s.fault = func() string { return "not listening: address in use" }
 	info, err := o.s.CreateRoom(ctx, "mine")
 	if err != nil || info.Note != RoomOutboundNote {
 		t.Fatalf("create: %q %v", info.Note, err)
 	}
-	if _, err := o.s.Invite(ctx, "mine", "member", false); err == nil || err.Error() != InviteOutboundText {
-		t.Fatalf("invite: %v", err)
+	_, err = o.s.Invite(ctx, "mine", "member", false)
+	if err == nil {
+		t.Fatal("invited with a listener that failed")
+	}
+	fault, port, hub := strings.Index(err.Error(), "not listening: address in use"), strings.Index(err.Error(), "a2p2 net on HOST:PORT"),
+		strings.Index(err.Error(), "from the hub")
+	if fault < 0 || port < fault || hub < port {
+		t.Fatalf("invite: %v; want the fault, then another port, then the hub", err)
 	}
 }

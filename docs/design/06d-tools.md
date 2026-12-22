@@ -680,8 +680,8 @@ free, within 10 seconds; past that it fails saying the daemon is still
 running.
 
 An outbound-only machine cannot issue an invite, since nobody can dial it
-to join; the refusal (code `networking_off`; the same when the listener asked for
-failed) says to issue the invite from the hub (a member that listens, is always on and is an
+to join; the refusal (code `networking_off`; when the listener asked for
+failed, it names that fault and `a2p2 net on HOST:PORT` first) says to issue the invite from the hub (a member that listens, is always on and is an
 admin of the room; INSTALL, Hub deployment) and approve the join there, and `room create` on such a machine adds a note
 that nobody can join the room until a member that listens is in it.
 ``net check` shows a peer with no address to dial, whose only

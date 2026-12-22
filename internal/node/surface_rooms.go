@@ -75,8 +75,9 @@ func (s *Surface) dialsOnly() bool {
 	return s.net.State == NetworkOutbound || s.net.State == NetworkOn && s.fault() != ""
 }
 
-const InviteOutboundText = "this machine only dials out, so no one can reach it to join; issue the invite from the hub: " +
-	"a member that listens, is always on, and is an admin of the room (docs/INSTALL.md, Hub deployment), and approve the join there"
+const InviteOutboundText = "this machine only dials out, so no one can reach it to join; " + inviteFromHub
+
+const inviteFromHub = "issue the invite from the hub: a member that listens, is always on, and is an admin of the room (docs/INSTALL.md, Hub deployment), and approve the join there"
 
 const RoomOutboundNote = "nobody can join this room until a member that listens is in it, or until this machine listens"
 
@@ -163,6 +164,10 @@ func (s *Surface) InviteMaking(ctx context.Context, room, role string, history b
 
 func (s *Surface) inviteAddrs() ([]string, error) {
 	addrs := s.addrs()
+	if fault := s.fault(); len(addrs) == 0 && s.net.State == NetworkOn && fault != "" {
+		return nil, codedErr(ErrorNetworkingOff, "networking is on, but %s; a2p2 tries again at least once a minute, or a person can "+
+			"choose another port at a terminal: a2p2 net on HOST:PORT. Until it listens, %s", fault, inviteFromHub)
+	}
 	if len(addrs) == 0 && s.dialsOnly() {
 		return nil, codedErr(ErrorNetworkingOff, InviteOutboundText)
 	}
