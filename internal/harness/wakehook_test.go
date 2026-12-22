@@ -78,6 +78,25 @@ func TestOnlyClaudeGetsAWakeHook(t *testing.T) {
 	}
 }
 
+func TestInstallRepairsAWakeHookThatCouldNotWake(t *testing.T) {
+	t.Parallel()
+	o, _ := setup(t)
+	p := hookPath("claude", o)
+	if _, err := Install("claude", o); err != nil {
+		t.Fatal(err)
+	}
+	good := readString(t, p)
+	for old, broken := range map[string]string{`"asyncRewake": true`: `"asyncRewake": false`, `"timeout": 604800`: `"timeout": 5`} {
+		writeHooks(t, p, strings.Replace(good, old, broken, 1))
+		if readString(t, p) == good || WakeInstalled(o) {
+			t.Fatalf("%s passed for a wake hook:\n%s", broken, readString(t, p))
+		}
+		if _, err := Install("claude", o); err != nil || !WakeInstalled(o) || len(stopEntries(t, p)) != 1 {
+			t.Fatalf("not repaired: %v\n%s", err, readString(t, p))
+		}
+	}
+}
+
 func TestDoctorSaysWhetherTheWakeHookIsThere(t *testing.T) {
 	t.Parallel()
 	o, _ := setup(t)
@@ -160,7 +179,7 @@ func TestTheNoticeAsksForNoWaitWhereTheWakeHookListens(t *testing.T) {
 		t.Error("not installed: the notice names no wait")
 	}
 	p := hookPath("claude", Options{HomeDir: home})
-	writeHooks(t, p, `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"`+wakeCmd+`"}]}]}}`)
+	writeHooks(t, p, `{"hooks":{"Stop":[{"hooks":[{"type":"command","asyncRewake":true,"timeout":604800,"command":"`+wakeCmd+`"}]}]}}`)
 	if asks("default", "") {
 		t.Error("the notice asks for a second wait")
 	}

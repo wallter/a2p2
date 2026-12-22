@@ -9,11 +9,11 @@ type AgentBoard struct {
 	mu     sync.Mutex
 	listen map[string]map[waitScope]int
 	wakes  map[string]context.CancelCauseFunc // the one wake wait of a label
-	users  sync.Map                           // labels that made a request in their own name
+	users  map[string]bool                    // labels that made a request in their own name
 }
 
 func NewAgentBoard() *AgentBoard {
-	return &AgentBoard{listen: make(map[string]map[waitScope]int), wakes: make(map[string]context.CancelCauseFunc)}
+	return &AgentBoard{listen: make(map[string]map[waitScope]int), wakes: make(map[string]context.CancelCauseFunc), users: make(map[string]bool)}
 }
 
 type waitScope struct {
@@ -81,8 +81,18 @@ func (b *AgentBoard) claimWake(ctx context.Context, label string) (context.Conte
 // UsesA2P2 reports whether the agent made a request in its own name since the
 // daemon started. Registering, as a2p2 mcp does in every session, is none.
 func (s *Surface) UsesA2P2(label string) bool {
-	_, ok := s.board.users.Load(label)
-	return ok
+	s.board.mu.Lock()
+	defer s.board.mu.Unlock()
+	return s.board.users[label]
+}
+
+func (b *AgentBoard) used(label string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if len(b.users) >= maxActiveMarks {
+		clear(b.users)
+	}
+	b.users[label] = true
 }
 
 func (s *Surface) Listening(label string) bool { return s.board.Listening(label) }

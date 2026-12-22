@@ -31,7 +31,9 @@ const (
 )
 
 func (w *Wake) UnmarshalJSON(b []byte) error {
-	if *w = Wake(strings.Trim(string(b), `"`)); *w != WakeOff && *w != WakeAlways {
+	var s string
+	_ = json.Unmarshal(b, &s)
+	if *w = Wake(s); *w != WakeOff && *w != WakeAlways {
 		return fmt.Errorf(`"wake" must be "off" or "always", or left out to wake every session that asks for permission (found %s)`, b)
 	}
 	return nil

@@ -779,6 +779,9 @@ func (r InboxReq) Filtered() bool {
 }
 
 func (r InboxReq) InboxRoute() string {
+	if r.Wake {
+		return "inbox_wake" // an older daemon refuses it instead of ignoring wake (D163)
+	}
 	if r.WaitMark {
 		return "inbox_mark"
 	}

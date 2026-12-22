@@ -120,7 +120,7 @@ func TestTheWakeHookRidesOutADaemonThatIsAwayWithoutSpinningAndStillWakes(t *tes
 	var refused atomic.Int32
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if away.Load() && strings.HasSuffix(r.URL.Path, "/inbox_mark") {
+			if away.Load() && strings.HasSuffix(r.URL.Path, "/inbox_wake") {
 				refused.Add(1)
 				localapi.StartingOrStopping(w)
 				return
@@ -158,4 +158,45 @@ func TestAWakeHookWhoseParentIsGoneEnds(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the hook outlived its parent")
 	}
+}
+
+func TestTheWakeHookEndsQuietlyAtADaemonThatKnowsNoWakeWait(t *testing.T) {
+	t.Parallel()
+	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/inbox_wake") {
+				r.URL.Path += "_unknown"
+			}
+			h.ServeHTTP(w, r)
+		})
+	})
+	hookEnds(t, d.startWake(t.Context(), d.wakeAgent(t, "reader")), false, "an older daemon")
+}
+
+func TestAWakeHookEndedBeforeItsReportLeavesTheMailForTheNextOne(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	d := newDaemonForCLI(t)
+	reader, writer := d.wakeAgent(t, "reader"), d.wakeAgent(t, "writer")
+	d.mail(t, writer, reader)
+	c := newCmd(ctx, "hook")
+	if c.waitToWake(ctx, endsAfterAnswer{d.cl, cancel}, reader) {
+		t.Fatal("a hook whose session is gone woke it")
+	}
+	hookEnds(t, d.startWake(t.Context(), reader), true, "the next hook")
+}
+
+// endsAfterAnswer ends the hook when the daemon has answered its wait.
+type endsAfterAnswer struct {
+	rawClient
+	end func()
+}
+
+func (e endsAfterAnswer) CallRaw(ctx context.Context, op string, in, out any) ([]byte, error) {
+	raw, err := e.rawClient.CallRaw(ctx, op, in, out)
+	if op == "inbox_wake" {
+		e.end()
+	}
+	return raw, err
 }

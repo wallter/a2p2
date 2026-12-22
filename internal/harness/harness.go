@@ -235,7 +235,7 @@ func (h *hookFile) set(name, event string, want bool, o Options) (bool, error) {
 		switch {
 		case ours == 0:
 			keep = append(keep, e)
-		case want && !current && ours == 1 && other == 0 && cs[0] == cmd:
+		case want && !current && ours == 1 && other == 0 && cs[0] == cmd && (event != "Stop" || canWake(e)):
 			current = true
 			keep = append(keep, e)
 		case other == 0:

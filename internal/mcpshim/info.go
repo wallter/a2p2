@@ -175,7 +175,7 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 		out["listening"] = true
 	}
 	how := wakeHint(sh.harness, id, st.AgentIdentity)
-	if sh.hookWakes && !st.AllRoomsAtNone() {
+	if sh.hookWakes != nil && sh.hookWakes() && !st.AllRoomsAtNone() {
 		how = hookWakeHint
 	}
 	if how != "" {

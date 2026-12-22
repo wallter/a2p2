@@ -1,7 +1,9 @@
 package harness
 
 import (
+	"encoding/json"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/daemon"
@@ -32,11 +34,23 @@ func WakeInstalled(o Options) bool {
 		return false
 	}
 	stop, _ := h.array("Stop")
-	for _, e := range stop {
-		for _, cmd := range commands(e) {
-			if isOurs("claude", cmd) && strings.HasSuffix(cmd, " "+WakeEvent) {
-				return true
-			}
+	return slices.ContainsFunc(stop, canWake)
+}
+
+// canWake reports whether a Stop entry holds a wake hook with all it needs.
+func canWake(entry json.RawMessage) bool {
+	var e struct {
+		Hooks []struct {
+			Type, Command string
+			Timeout       int
+			AsyncRewake   bool
+		}
+	}
+	_ = json.Unmarshal(entry, &e)
+	for _, h := range e.Hooks {
+		if h.Type == "command" && h.AsyncRewake && h.Timeout == wakeHookSeconds &&
+			isOurs("claude", h.Command) && strings.HasSuffix(h.Command, " "+WakeEvent) {
+			return true
 		}
 	}
 	return false

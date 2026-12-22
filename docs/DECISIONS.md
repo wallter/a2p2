@@ -4056,7 +4056,10 @@ starts a turn. No text or name from a message reaches it.
   wait made first ends in no wake.
 - **One wait per label.** The daemon grants a hook's wait only while nobody
   waits for the label, in one step, and ends it when an ordinary wait opens:
-  the agent's own `a2p2 wait` goes first.
+  the agent's own `a2p2 wait` goes first. The local API route is
+  `inbox_wake`, which an older daemon refuses (D163).
+- **It ends with the session.** The command starts with `exec`, so its parent is
+  Claude Code and not a shell, and it ends when that parent is gone.
 - **Only agents that use a2p2.** `a2p2 mcp` registers in every session. The
   daemon remembers, in memory, which labels made a request in their own name,
   and the hook waits only for those.
@@ -4081,7 +4084,9 @@ clears what was reported and who used a2p2, so unread mail can wake once more,
 and a session whose hook was not waiting then starts again after its agent's
 next a2p2 call. Sessions with one label share one wait, and one of them wakes.
 A session switched to skipping prompts while its hook waits can still be woken
-once. Agents that answer each other can keep waking each other.
+once. If another wait opens, or another session reads the mail, in the moment
+between the daemon's answer and the hook's report, the session is woken once too
+often; no mail is lost. Agents that answer each other can keep waking each other.
 
 Revisit if Claude Code documents a way for an MCP server to start a turn, if
 another harness gets a hook like this, or if such loops cost real money.

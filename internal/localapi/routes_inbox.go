@@ -46,7 +46,7 @@ func inboxRoutes(mux *route, s *node.Surface) {
 	}
 
 	handle(mux, "inbox", func(ctx context.Context, r InboxReq) (InboxResp, error) {
-		if r.WaitMark || r.SignalOnly || r.GroupMS != 0 {
+		if r.WaitMark || r.SignalOnly || r.GroupMS != 0 || r.Wake {
 			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "wait_mark, signal_only and group_ms require inbox_mark"}
 		}
 		if r.Filtered() {
@@ -55,12 +55,12 @@ func inboxRoutes(mux *route, s *node.Surface) {
 		return inbox(ctx, r)
 	})
 	handle(mux, "inbox_wait", func(ctx context.Context, r InboxReq) (InboxResp, error) {
-		if r.WaitMark || r.SignalOnly || r.GroupMS != 0 {
+		if r.WaitMark || r.SignalOnly || r.GroupMS != 0 || r.Wake {
 			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "wait_mark, signal_only and group_ms require inbox_mark"}
 		}
 		return inbox(ctx, r)
 	})
-	handle(mux, "inbox_mark", func(ctx context.Context, r InboxReq) (MarkResp, error) {
+	mark := func(ctx context.Context, r InboxReq) (MarkResp, error) {
 		if r.GroupMS < 0 || r.GroupMS > 8000 || r.GroupMS != 0 && !r.SignalOnly {
 			return MarkResp{}, userErr("group_ms requires signal_only and must be 0 to 8000")
 		}
@@ -80,6 +80,14 @@ func inboxRoutes(mux *route, s *node.Surface) {
 			out.Newest = &n[0]
 		}
 		return out, err
+	}
+	handle(mux, "inbox_mark", func(ctx context.Context, r InboxReq) (MarkResp, error) {
+		r.Wake = false
+		return mark(ctx, r)
+	})
+	handle(mux, "inbox_wake", func(ctx context.Context, r InboxReq) (MarkResp, error) {
+		r.Wake = true
+		return mark(ctx, r)
 	})
 	handle(mux, "inbox_mark_commit", func(ctx context.Context, r MarkCommitReq) (MarkCommitResp, error) {
 		ok, err := s.CommitMark(r.Agent, r.Mark)

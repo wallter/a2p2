@@ -506,7 +506,8 @@ does not wake a Codex session. The Claude Code hook leaves it out where the
 wake hook listens.
 
 The wake hook (D195) is Claude Code's `Stop` hook, `a2p2 hook --harness claude
---event Wake`. It waits with `inbox_mark` and `wake`, which needs `signal_only`.
+--event Wake`. It waits with `inbox_wake`, a route of its own so that an older
+daemon refuses it instead of ignoring what is different.
 Such a wait counts only what level `addressed` admits and what no listing has
 shown at its current version, and its commit keeps what other waits reported.
 `AgentBoard.claimWake` grants it in one step, only if nobody waits for the

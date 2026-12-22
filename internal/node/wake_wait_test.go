@@ -2,6 +2,7 @@ package node
 
 import (
 	"errors"
+	"strconv"
 	"testing"
 	"time"
 
@@ -87,5 +88,11 @@ func TestOnlyARequestInItsOwnNameMakesAnAgentAUser(t *testing.T) {
 	e.s.MarkActive(reader)
 	if !e.s.UsesA2P2("reader") || e.s.UsesA2P2("other") {
 		t.Fatal("the request did not count, or counted for another label")
+	}
+	for i := range 3 * maxActiveMarks {
+		e.s.MarkActive(e.s.agentID("made-up-"+strconv.Itoa(i), e.s.m.ID))
+	}
+	if n := len(e.s.board.users); n > maxActiveMarks {
+		t.Fatalf("%d labels kept", n)
 	}
 }

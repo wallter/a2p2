@@ -381,8 +381,10 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		if cwd == "" {
 			cwd, _ = os.Getwd()
 		}
-		cfg, _ := daemon.LoadConfig(c.home)
-		wakes := *h == "claude" && harness.Wakes(cfg.Wake, "") && harness.WakeInstalled(harness.Options{})
+		wakes := func() bool {
+			cfg, err := daemon.LoadConfig(c.home)
+			return err == nil && *h == "claude" && harness.Wakes(cfg.Wake, "") && harness.WakeInstalled(harness.Options{})
+		}
 		return mcpshim.Run(ctx, cl, ready, *h, *label, cwd, *lead, version, wakes)
 
 	case "hook":

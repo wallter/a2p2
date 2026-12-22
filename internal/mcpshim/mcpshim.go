@@ -17,7 +17,7 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-func Run(ctx context.Context, c *localapi.Client, ready localapi.BriefStatus, harness, label, cwd, lead, version string, hookWakes bool) error {
+func Run(ctx context.Context, c *localapi.Client, ready localapi.BriefStatus, harness, label, cwd, lead, version string, hookWakes func() bool) error {
 	sh := newShim(c, harness, label, cwd)
 	sh.hookWakes = hookWakes
 	s, err := sh.start(ctx, ready, lead, version)
@@ -57,8 +57,9 @@ type shim struct {
 
 	pinned bool
 
-	// hookWakes: the harness's own hook wakes this session on mail (D195).
-	hookWakes bool
+	// hookWakes, if set: does the harness's own hook wake this session on
+	// mail (D195)? Asked each time, since the person can turn it off.
+	hookWakes func() bool
 
 	maxWait int
 	mu      sync.Mutex

@@ -40,8 +40,11 @@ func (c *cmd) waitToWake(ctx context.Context, cl rawClient, agent string) bool {
 	for ctx.Err() == nil {
 		_, res, err := inboxPage(ctx, cl, q, turn, time.Now().Add(turn+waitMargin))
 		if err == nil && res.Unread > 0 {
+			if ctx.Err() != nil {
+				return false // not reported, so the next hook wakes
+			}
 			if err = commitMark(cl, agent, res.Mark); err == nil {
-				return ctx.Err() == nil
+				return true
 			}
 		}
 		if err == nil {
