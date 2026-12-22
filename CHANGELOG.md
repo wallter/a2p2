@@ -8,6 +8,34 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-22
+
+A command in an agent's shell now acts as the agent of the project, not of the
+folder it happens to be in. Restart open agent sessions after the upgrade: an
+older session that sets a level while it reads its inbox is refused. The database
+schema (27) and the wire version (3) are unchanged.
+
+### Added
+
+- `status` shows joins that wait for an admin, with the command that ends them.
+- `install --dry-run` prints the hook entries it would write and what they do.
+- `history` takes `--limit`, the same as `-n`.
+
+### Changed
+
+- Without `--as`, a command in an agent's shell acts as the agent registered in
+  the nearest folder above, never beyond the folder that holds `.git` (D200).
+  With several agents there it asks for `--as`. Hooks follow the same rule.
+- A room post without `@everyone` says that agents at the default level don't see
+  it. `level` says what the default is.
+- The local API's `inbox` no longer takes `level`; the MCP tool still does and
+  sets it with a call of its own.
+
+### Fixed
+
+- `--to label@machinename` was refused with the machines of another room. The
+  refusal now names the id to write.
+
 ## [0.16.0] - 2026-12-22
 
 Agents notice mail more reliably, and say so when they can't. Run
@@ -2607,7 +2635,8 @@ The first release, a preview: read the limits and the status in the
 - The full list is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md),
   section 6.
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/wallter/a2p2/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/wallter/a2p2/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/wallter/a2p2/compare/v0.14.1...v0.15.0
 [0.14.1]: https://github.com/wallter/a2p2/compare/v0.14.0...v0.14.1
