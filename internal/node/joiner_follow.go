@@ -30,6 +30,10 @@ func (j *Joiner) resume(ctx context.Context, wait time.Duration, book *AddrBook)
 		if !ok {
 			continue
 		}
+		if !j.pagingOf(jn.Invite).due(j.r.m.now()) {
+			release()
+			continue
+		}
 		o, err := j.follow(ctx, jn, wait, book)
 		release()
 		if err != nil {
@@ -91,13 +95,7 @@ func (j *Joiner) end(ctx context.Context, jn store.Join, o JoinOutcome) (JoinOut
 }
 
 func (j *Joiner) follow(ctx context.Context, jn store.Join, wait time.Duration, book *AddrBook) (JoinOutcome, error) {
-	j.mu.Lock()
-	pg := j.runs[jn.Invite]
-	if pg == nil {
-		pg = &paging{}
-		j.runs[jn.Invite] = pg
-	}
-	j.mu.Unlock()
+	pg := j.pagingOf(jn.Invite)
 	o, err := j.run(ctx, jn, pg, wait, book)
 	pg.stop(j.r.m.now())
 
@@ -158,6 +156,9 @@ func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.D
 		}
 		sent := j.r.m.now()
 		rp, a, err := j.call(ctx, jn.Addrs, check, JoinRequest{Op: JoinPoll, Invite: jn.Invite, After: pg.after})
+		if ctx.Err() == nil {
+			pg.tried(j.r.m.now(), err == nil && slices.Contains(joinPollStatuses, rp.Status))
+		}
 		var pause time.Duration
 		switch {
 		case errors.Is(err, ErrWrongKey):
