@@ -74,10 +74,9 @@ public-check:     ## scan every commit's patch, paths and message in origin/main
 
 .PHONY: pipeline-test
 pipeline-test: export MAKE := $(MAKE)
-pipeline-test:    ## gate budgets, chaos verdicts and network benchmark counts without Docker
+pipeline-test:    ## gate budgets and chaos verdicts without Docker
 	scripts/gate-test.sh
 	python3 scripts/chaos/test_chaos.py
-	python3 scripts/bench-net/test_bench_net.py
 
 .PHONY: browser-test
 browser-test: build ## test the console in Chrome with Node and playwright-core
@@ -112,13 +111,6 @@ fuzz:             ## short fuzz smoke run across all native fuzz targets; FUZZTI
 .PHONY: bench-local
 bench-local:      ## local send, send-to-visible, MCP shim, two daemons, scale, micro parts and a profile [BENCH_ARGS=--quick]
 	GO=$(GO) scripts/heavy.py scripts/bench.sh $(BENCH_ARGS)
-
-# The network benchmark (scripts/bench-net): daemons in Docker containers on
-# a private network, links shaped with tc netem; about 35 minutes, or five
-# with BENCH_ARGS=--quick. Results in .bench-net/ (git-ignored). Not part of check.
-.PHONY: bench-net
-bench-net:        ## throughput and latency between machines in Docker: delay, loss, rate, size, members, files [BENCH_ARGS=--quick]
-	scripts/heavy.py scripts/bench-net.sh $(BENCH_ARGS)
 
 # The deep random differential tests at other seeds, one after another
 # (about two minutes a seed). A failure logs its operations; reduce them
@@ -177,7 +169,7 @@ verify-release:   ## make verify-release VERSION=v1.2.3: waits for the release w
 	scripts/verify-release.sh $(VERSION)
 
 clean:            ## remove bin, dist and the results of the gate, chaos, benchmark and sweep runs (.prerelease holds the stamp make tag needs)
-	rm -rf bin dist .chaos .prerelease .bench-net .model-sweep
+	rm -rf bin dist .chaos .prerelease .model-sweep
 
 # Chaos: real daemons in Docker containers, killed, paused, disconnected and
 # partitioned from a seed (scripts/chaos). TOPOLOGY=mesh (default): every

@@ -375,8 +375,7 @@ In a separate [two-hour test with 1,400 local inboxes](docs/PERFORMANCE.md#two-h
 development build `9719d12` delivered all 72,000 messages. Time from send
 to wake was **2.65 ms at the median** and **6.19 ms at the 99th percentile**.
 
-[Full benchmarks, wire v3 breakdown and file fetch timings](docs/PERFORMANCE.md) ·
-[Network benchmark](scripts/bench-net.sh)
+[Full benchmarks, wire v3 breakdown and file fetch timings](docs/PERFORMANCE.md)
 
 ## Moving parts
 

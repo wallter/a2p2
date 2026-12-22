@@ -47,18 +47,17 @@ parallel through [`scripts/gate.sh`](../scripts/gate.sh). These include Go
 formatting, `go vet`, Windows builds and vetting, cryptographic imports,
 dependency licences and the allow-list, the requirement register, recipes,
 docs, the page script, installer, release scripts, demo and race tests.
-The `pipeline-test` step checks [time budgets](../scripts/gate-test.sh),
-[chaos hub verdicts](../scripts/chaos/test_chaos.py) and
-[network benchmark counts](../scripts/bench-net/test_bench_net.py)
-with synthetic inputs, without Docker.
+The `pipeline-test` step checks [time budgets](../scripts/gate-test.sh)
+and [chaos hub verdicts](../scripts/chaos/test_chaos.py) with synthetic
+inputs, without Docker.
 
 `make check` runs the whole Go suite with the race detector even when
 the shell exports `PKGS` or `RACE=0`. Use `make test PKGS=./internal/web`
 for a single package with race detection or `make quick` for a run
 without it.
 
-The heavy targets (`check`, `check-linux`, `prerelease`, `chaos`, `bench-local`
-and `bench-net`) run through [`scripts/heavy.py`](../scripts/heavy.py). When
+The heavy targets (`check`, `check-linux`, `prerelease`, `chaos` and
+`bench-local`) run through [`scripts/heavy.py`](../scripts/heavy.py). When
 `~/.heavy.lock` exists on the machine, they take an exclusive advisory `flock`
 on it before starting so heavy runs across worktrees and repositories take
 turns; when the default file is absent, they run immediately and create
