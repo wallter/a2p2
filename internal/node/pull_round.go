@@ -118,6 +118,9 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 		x.learnPeers(room, peer, resp.Peers)
 		if x.files != nil {
 			x.files.answerWants(room, peer, resp.Want)
+			if len(resp.Want) > 0 {
+				st.wants = resp.Want
+			}
 		}
 		moved := a.entries || a.stored+a.repaired > 0
 		if len(p.req.Log.Entries) > 0 && !resp.Same && p.heads != nil && !sameSet(p.heads, resp.Log.Heads) {

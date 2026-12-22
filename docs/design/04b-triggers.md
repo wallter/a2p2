@@ -114,6 +114,26 @@ so a peer that answers every wait at once gets one exchange per room per
 exchange that offered records or entries changed since the last one and
 stored nothing here neither counts nor ends the count: those are this
 machine's to deliver, and the budget bounds them while the room changes.
+Nor does an early answer that wants a file this machine is the author of
+and can upload: a listener that cannot dial it asks that way after every
+file message. Each want counts so at most `WantTries` times, at least
+half of `WantRepeat` apart (an honest peer sends no more, and spaces them by its own
+clock), and is forgotten after `WantLife`; a repeated, invented or unservable want is a spin like
+any other early answer (`Files.newWork`,
+`TestPlainMailAfterFileMessagesArrivesAtOnceInBothDirections`,
+`TestAMemberThatSendsWantsForEverIsBackedOff`,
+`TestAMemberThatWantsEveryFileForEverIsBackedOffOnceTheTriesAreSpent`,
+`TestAWantCountsAsWorkForItsTriesAndAgainAfterItsLife`).
+Up to 0.15.0 it was a spin, and mail in both directions waited up to 5
+minutes after a few file messages from an outbound-only machine.
+A change of the room, such as a new message to send, ends a spin back-off,
+but not before 1 s after the spin, and the count stays, so a peer that
+answers at once while the room keeps changing gets about one such exchange a
+second (`Scheduler.changed`,
+`TestAPeerThatAnswersAtOnceWhileTheRoomKeepsChangingGetsAboutOneExchangeASecond`).
+The count ends with the first wait that is held. A back-off after a failure
+or a refusal runs its time
+(`TestAChangeOfTheRoomEndsASpinBackOffButNotOneAfterARefusal`).
 Up to 0.2.3 every offer exchange was a spin, so a machine sending more
 often than about once a minute backed itself off from its peer, up to 5
 minutes.
@@ -202,10 +222,10 @@ the budget (0.2.3 and earlier) that writes many times a second, and each
 429 costs it at least 1 s. A peer that answers at once can still take up
 to 930 requests a minute from this machine while the room changes, per
 peer, so several such members add up; a write made while a peer is backed
-off waits for the back-off to end (up to 5 min if that peer was the only
-one). An honest listener that answers every wait at once (a want due for
-the requester, or a lasting difference in a three-member room) is backed
-off like a hostile one. On a link where a waiting pull takes over 1 s to
+off after a failure waits for the back-off to end (up to 5 min if that peer
+was the only one). An honest listener that answers every wait at once (a
+lasting difference in a three-member room) is backed off like a hostile
+one, and what it has for an outbound-only machine waits meanwhile. On a link where a waiting pull takes over 1 s to
 reach the listener, its slot is freed before it is held, and requests
 starting together could still draw a 429 `concurrent`. Messages of one author arrive in order; across
 authors no order is promised (D2).

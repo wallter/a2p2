@@ -44,6 +44,8 @@ type PullStats struct {
 	relog bool
 
 	resume string
+
+	wants []PullWant // of the last answer that had any
 }
 
 type refusal struct {

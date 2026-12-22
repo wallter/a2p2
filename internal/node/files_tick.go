@@ -147,7 +147,7 @@ func (f *Files) upload(ctx context.Context, room, peer string, w PullWant, taken
 	if err != nil {
 		return err
 	}
-	if !c.servable() || !c.selfAuth || c.mf.Winner.ID != w.V {
+	if !c.uploads(w.V) {
 		return nil
 	}
 	_ = f.m.hookAt("upload:take")

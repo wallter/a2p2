@@ -131,7 +131,7 @@ func TestASpinBackOffSurvivesANetworkChange(t *testing.T) {
 		s := NewScheduler(a.x, SchedOpts{Now: net.clock.Now, After: net.clock.After, Jitter: func() float64 { return 0.5 }})
 		s.failed(room, b.id, errUnreachable)
 		for range 3 {
-			s.spun(room, b.id, true)
+			s.spun(room, b.id, true, 0)
 		}
 		until := s.peers[[2]string{room, b.id}].until
 		s.NetChanged("network")

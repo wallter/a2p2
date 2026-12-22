@@ -53,6 +53,7 @@ type peerState struct {
 	until time.Time
 	offer int
 	spins int
+	seq   uint64 // the room's change counter before the last spin
 
 	transport bool
 	span      time.Duration
@@ -207,6 +208,7 @@ func (s *Scheduler) anchor(ctx context.Context, room string, gen int64, slot int
 		if g, err := s.x.r.Gen(room); err != nil || g != gen {
 			return
 		}
+		s.changed(room, seq)
 		peer, idle := s.pick(room, slot)
 		if peer == "" {
 			s.sleep(ctx, wake, poked, idle)
@@ -237,12 +239,12 @@ func (s *Scheduler) anchor(ctx context.Context, room string, gen int64, slot int
 		case err == nil && st.Capped && (st.Stored+st.Repaired+st.Entries > 0 || st.Offered > 0):
 
 			s.succeeded(room, peer)
-			s.spun(room, peer, false)
+			s.spun(room, peer, false, seq)
 			again = true
 		case err == nil && st.Capped:
 
 			s.succeeded(room, peer)
-			s.spun(room, peer, true)
+			s.spun(room, peer, true, seq)
 		case err == nil:
 			if offer && !st.Capped {
 				first, offered = false, seq
@@ -251,8 +253,12 @@ func (s *Scheduler) anchor(ctx context.Context, room string, gen int64, slot int
 
 			stored := st.Stored+st.Repaired+st.Entries > 0
 			early := s.o.Now().Sub(began) < wait/2
-			if gave := offer && st.Offered+st.Given > 0; stored || !gave {
-				s.spun(room, peer, !stored && (st.Same == 0 || early))
+			spun := !stored && (st.Same == 0 || early)
+			gave := offer && st.Offered+st.Given > 0
+			// An answer that came early for a file it wants is no spin, but
+			// does not end the count either.
+			if stored || !gave && !(spun && s.x.files != nil && s.x.files.newWork(ctx, room, peer, st.wants)) {
+				s.spun(room, peer, spun, seq)
 			}
 			if slot == slotRotating {
 				if probed {
@@ -444,7 +450,7 @@ func (s *Scheduler) offerOf(room, peer string) int {
 	return 0
 }
 
-func (s *Scheduler) spun(room, peer string, spun bool) {
+func (s *Scheduler) spun(room, peer string, spun bool, seq uint64) {
 	now := s.o.Now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -454,6 +460,7 @@ func (s *Scheduler) spun(room, peer string, spun bool) {
 		return
 	}
 	ps.spins++
+	ps.seq = seq
 	ps.transport = false
 	s.setUntil(ps, now, s.backoff(ps.spins))
 }
