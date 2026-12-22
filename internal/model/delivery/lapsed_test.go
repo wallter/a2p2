@@ -66,3 +66,34 @@ func TestAnAgentIsToldOfTheEndOfAMessageItWasShownWhateverItConfirmsFirst(t *tes
 	wantTexts(t, readAs(t, w, "A", "a"), "withdrawn:(late) replaced:v1(late)")
 	wantTexts(t, readAs(t, w, "A", "a"), "")
 }
+
+func TestAMessageTheCursorPassedWhileItWasListedIsNotRecordedAsShown(t *testing.T) {
+	t.Parallel()
+	w := levelRoom()
+	post(w, Msg{Body: "other", To: []Addr{{"A", "a"}}})
+	pull(t, w, "A", "B")
+	other, err := w.List("A", "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone := post(w, Msg{Body: "gone", To: []Addr{{"A", "a"}}})
+	pull(t, w, "A", "B")
+	page, err := w.Inbox("A", "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Withdraw("B", "b", gone); err != nil {
+		t.Fatal(err)
+	}
+	pull(t, w, "A", "B")
+	if err := w.Seen("A", "a", other.Entries); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Listed("A", "a", page.Entries); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := w.Confirm("A", "a", page.Entries[1:]); err != nil || ok[0] {
+		t.Fatalf("confirmed a message no read showed: %v %v", ok, err)
+	}
+	wantTexts(t, readAs(t, w, "A", "a"), "")
+}

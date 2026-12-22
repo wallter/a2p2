@@ -64,7 +64,7 @@ func TestReadingPagePreservesReceiptsAcrossBatches(t *testing.T) {
 	show := func(page []Shown, want bool) {
 		t.Helper()
 		before := s.InboxChanges()
-		changed, err := s.ShowAt(ctx, "reader", testRoom, 0, page)
+		changed, err := s.ShowAt(ctx, "reader", testRoom, 0, page, nil)
 		if err != nil || changed != want || (s.InboxChanges() != before) != want {
 			t.Fatalf("changed=%t want=%t err=%v", changed, want, err)
 		}

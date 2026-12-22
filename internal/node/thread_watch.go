@@ -277,7 +277,7 @@ func (s *Surface) threadView(ctx context.Context, agent, label string, w *thread
 	if es == nil {
 		es, err = s.Thread(ctx, agent, w.id, "")
 	} else {
-		err = s.showed(ctx, label, es, false)
+		_, err = s.showed(ctx, label, es, false)
 	}
 	if err != nil {
 		return err

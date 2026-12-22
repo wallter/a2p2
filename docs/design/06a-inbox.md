@@ -164,6 +164,11 @@ never shown brings neither. If the clock is set back, an expired text stays expi
 and a post the cursor passed stays gone. Levels and
 `history --skipped` don't look at the age.
 
+An inbox read leaves out a listed message that the cursor passed before its receipt,
+which the write of the receipts checks in its own transaction (`passed`): another
+session of the agent moved the cursor, perhaps also past the message's withdrawal,
+which would then never be told. If nothing is left, the read lists again.
+
 The cursor passes lapsed posts like mail for others, so they pile up for no reader.
 A plain inbox read that asks (`InboxOpts.Older`; no wait, filter or `snapshot`)
 and meets some moves the cursors past them (`passLapsed`) and says how many never

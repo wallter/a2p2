@@ -342,7 +342,7 @@ func TestReceiptsOfAReadBeforeALeaveAndARejoinAreNotWritten(t *testing.T) {
 	if now == read {
 		t.Fatalf("rejoin kept generation %d", now)
 	}
-	if _, err := s.ShowAt(ctx, "alice", logRoom, read, []Shown{{Key: "k", Version: "v", Msg: "m"}}); err != nil {
+	if _, err := s.ShowAt(ctx, "alice", logRoom, read, []Shown{{Key: "k", Version: "v", Msg: "m"}}, nil); err != nil {
 		t.Fatalf("show of an earlier generation: %v", err)
 	}
 	var got map[string]string
@@ -353,7 +353,7 @@ func TestReceiptsOfAReadBeforeALeaveAndARejoinAreNotWritten(t *testing.T) {
 		t.Fatalf("receipts %v written into the rejoined room from a read before the leave", got)
 	}
 
-	if _, err := s.ShowAt(ctx, "alice", logRoom, now, []Shown{{Key: "k", Version: "v", Msg: "m"}}); err != nil {
+	if _, err := s.ShowAt(ctx, "alice", logRoom, now, []Shown{{Key: "k", Version: "v", Msg: "m"}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.View(ctx, func(rd *Reader) (err error) { got, err = rd.Receipts("alice", logRoom); return err }); err != nil {

@@ -371,7 +371,12 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 				v, err = page(v)
 			}
 			if err == nil && watch == nil && !o.Snapshot {
-				err = s.showed(ctx, label, withoutRequests(v.Entries), true)
+				var gone map[string]bool
+				if gone, err = s.showed(ctx, label, withoutRequests(v.Entries), true); len(gone) > 0 && err == nil {
+					if v.Entries = withoutKeys(v.Entries, gone); len(v.Entries) == 0 {
+						continue
+					}
+				}
 			}
 			if err == nil && tell {
 				v.Older = o.passed + s.m.passLapsed(ctx, label, w.lapsed)
@@ -527,11 +532,12 @@ func (s *Surface) Listed(ctx context.Context, agent string, es []Entry) error {
 	if err != nil {
 		return err
 	}
-	return s.showed(ctx, label, es, true)
+	_, err = s.showed(ctx, label, es, true)
+	return err
 }
 
-func (s *Surface) showed(ctx context.Context, label string, es []Entry, inbox bool) error {
-	byRoom := map[string][]Entry{}
+func (s *Surface) showed(ctx context.Context, label string, es []Entry, inbox bool) (map[string]bool, error) {
+	byRoom, gone := map[string][]Entry{}, map[string]bool{}
 	var order []string
 	for _, e := range es {
 		if byRoom[e.Room] == nil {
@@ -540,11 +546,13 @@ func (s *Surface) showed(ctx context.Context, label string, es []Entry, inbox bo
 		byRoom[e.Room] = append(byRoom[e.Room], e)
 	}
 	for _, room := range order {
-		if err := s.m.Showed(ctx, room, label, byRoom[room], inbox); err != nil {
-			return err
+		keys, err := s.m.showed(ctx, room, label, byRoom[room], inbox)
+		if err != nil {
+			return nil, err
 		}
+		maps.Copy(gone, keys)
 	}
-	return nil
+	return gone, nil
 }
 
 func (s *Surface) Seen(ctx context.Context, agent string, reads []store.Read) ([]SeenResult, error) {

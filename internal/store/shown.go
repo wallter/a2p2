@@ -22,11 +22,13 @@ type Shown struct {
 }
 
 func (s *Store) Show(ctx context.Context, agent, room string, rows []Shown) error {
-	_, err := s.ShowAt(ctx, agent, room, 0, rows)
+	_, err := s.ShowAt(ctx, agent, room, 0, rows, nil)
 	return err
 }
 
-func (s *Store) ShowAt(ctx context.Context, agent, room string, gen int64, rows []Shown) (bool, error) {
+// ShowAt records what a read of generation gen showed the agent, or of that what
+// current returns, which runs in the same transaction.
+func (s *Store) ShowAt(ctx context.Context, agent, room string, gen int64, rows []Shown, current func(*Reader, []Shown) ([]Shown, error)) (bool, error) {
 	if len(rows) == 0 {
 		return false, nil
 	}
@@ -38,6 +40,12 @@ func (s *Store) ShowAt(ctx context.Context, agent, room string, gen int64, rows 
 			return nil
 		case err != nil:
 			return err
+		}
+		if current != nil {
+			var err error
+			if rows, err = current(&Reader{tx: tx}, rows); err != nil {
+				return err
+			}
 		}
 
 		for len(rows) > 0 {

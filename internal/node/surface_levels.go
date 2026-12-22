@@ -96,7 +96,7 @@ func (s *Surface) Skipped(ctx context.Context, agent, room, before string, limit
 	if err != nil {
 		return nil, err
 	}
-	if err := s.showed(ctx, label, es, false); err != nil {
+	if _, err := s.showed(ctx, label, es, false); err != nil {
 		return nil, err
 	}
 	return es, nil

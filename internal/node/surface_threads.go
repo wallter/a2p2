@@ -17,7 +17,7 @@ func (s *Surface) Thread(ctx context.Context, agent, id, after string) ([]Entry,
 	}
 	es, err := s.threadAfter(ctx, ViewOpts{Thread: id, After: after})
 	if err == nil {
-		err = s.showed(ctx, label, es, false)
+		_, err = s.showed(ctx, label, es, false)
 	}
 	return es, err
 }
@@ -119,7 +119,7 @@ func (s *Surface) history(ctx context.Context, agent, room string, limit int, r 
 	}
 
 	if label != "" && r.mark {
-		if err := s.showed(ctx, label, out, false); err != nil {
+		if _, err := s.showed(ctx, label, out, false); err != nil {
 			return nil, err
 		}
 	}

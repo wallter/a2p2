@@ -168,12 +168,26 @@ func (m *Machine) seen(ctx context.Context, room, agent string, reads []store.Re
 }
 
 func (m *Machine) Showed(ctx context.Context, room, agent string, es []Entry, inbox bool) error {
+	_, err := m.showed(ctx, room, agent, es, inbox)
+	return err
+}
+
+// showed records what a read showed the agent. Of an inbox read it leaves out,
+// and returns, the messages that passed says must not be shown.
+func (m *Machine) showed(ctx context.Context, room, agent string, es []Entry, inbox bool) (gone map[string]bool, err error) {
 	var rows []store.Shown
 	var gen int64
+	var current func(*store.Reader, []store.Shown) ([]store.Shown, error)
+	if inbox {
+		current = func(rd *store.Reader, rows []store.Shown) (_ []store.Shown, err error) {
+			gone, err = passed(rd, agent, room, es)
+			return slices.DeleteFunc(rows, func(r store.Shown) bool { return gone[r.Key] }), err
+		}
+	}
 	for _, e := range es {
 		if e.gen != 0 {
 			if gen != 0 && gen != e.gen {
-				return nil
+				return nil, nil
 			}
 			gen = e.gen
 		}
@@ -185,12 +199,12 @@ func (m *Machine) Showed(ctx context.Context, room, agent string, es []Entry, in
 			rows = append(rows, store.Shown{Key: store.TextMarkKey(e.ID), Version: e.Version, Msg: e.ID})
 		}
 	}
-	changed, err := m.st.ShowAt(ctx, agent, room, gen, rows)
+	changed, err := m.st.ShowAt(ctx, agent, room, gen, rows, current)
 	if changed {
 
 		m.wakes.touchInbox(room, agent)
 	}
-	return err
+	return gone, err
 }
 
 type PageInboxView struct {

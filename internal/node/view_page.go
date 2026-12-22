@@ -92,7 +92,7 @@ func (s *Surface) ViewPage(ctx context.Context, agent string, o ViewOpts) ([]Ent
 		}
 		n = 1
 	}
-	if err := s.showed(ctx, label, page(n), false); err != nil {
+	if _, err := s.showed(ctx, label, page(n), false); err != nil {
 		return nil, false, err
 	}
 	return page(n), n < len(es), nil
@@ -119,7 +119,7 @@ func (s *Surface) threadEnds(ctx context.Context, label string, es []Entry, o Vi
 	if tail < len(es)-1 {
 		shown = append([]Entry{es[0]}, es[len(es)-tail:]...)
 	}
-	if err := s.showed(ctx, label, shown, false); err != nil {
+	if _, err := s.showed(ctx, label, shown, false); err != nil {
 		return nil, false, err
 	}
 	return shown, len(shown) < len(es), nil

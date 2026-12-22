@@ -410,6 +410,9 @@ func (w *World) Listed(id MachineID, agent string, es []Entry) error {
 	if g == nil {
 		return ErrNoMachine
 	}
+	es = slices.DeleteFunc(slices.Clone(es), func(e Entry) bool { // a change of it may be passed too
+		return e.Kind == Shown && e.Pos.Seq <= g.cursor[e.Pos.Stream]
+	})
 	for _, e := range es {
 		g.receipts[e.Key] = e.Version
 	}
