@@ -194,6 +194,9 @@ Of the addressees' machines `send` names, in `quiet`, those not heard from
 for an hour (`QuietAfter`), with when they last were: the message is
 committed and waits for them (D96,
 `TestSendNamesTheAddresseesMachineThatHasBeenSilentSinceItsLastPull`).
+An agent registered before this rule existed keeps its cursors as they
+were.
+
 A send with files says the same once the message is written, and, when a
 thread reply names nobody, `to_omitted` counts the participants the limit
 left out (also while the send waits for the person). A send that the person
@@ -225,8 +228,6 @@ settles an immediate send and `Surface.Confirm` a confirmed one. The page's
 own send does neither: its answer button marks the question itself
 (`TestAPersonsReplyClearsTheQuestionWithAndWithoutAFile`,
 `TestAQuestionEditedWhileAFileReplyWaitsStaysOpen`).
-An agent registered before this rule existed keeps its cursors as they
-were.
 
 **Bounded inbox pages.** Once the walk has a full page, later candidates
 that sort after its last entry count toward the remaining total without

@@ -30,6 +30,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   on the winning verified connection, fall back if the winner fails, return
   `wrong_key` only if no address proved the expected key, and remember the
   winning address per address list (D180).
+- `fetch` accepts the first 8 or more characters of a file's sha384 when they
+  match exactly one file the agent was shown.
+- A send says when an addressee on this machine has not used a2p2 for 3 days
+  or more. The message is sent and waits.
+- `send` and `reply` say on stderr after 2 seconds that they are reading the
+  text from standard input.
 
 ### Fixed
 
@@ -62,6 +68,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   `a2p2` registration and leaves a project's own entry alone.
 - The install guide pins the current release, and the docs check fails when
   it falls behind.
+- A person's reply that carries files, sent at once or confirmed later, now
+  closes the question it answers, and a send with files reports about its
+  recipients what a text send reports.
+- A reply to an ordinary post no longer says that a handled report was not
+  sent, and a retried reply reports handled too.
+- The `ask_human` note names the sender as the inbox shows it.
 
 ## [0.11.4] - 2026-12-21
 
