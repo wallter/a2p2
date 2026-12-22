@@ -57,10 +57,11 @@ the shell exports `PKGS` or `RACE=0`. Use `make test PKGS=./internal/web`
 for a single package with race detection, or `make fast` for all packages
 without it.
 
-The delivery-model tests use smaller bounds under the race detector
+The delivery-model tests use small bounds unless `A2P2_MODEL_FULL=1` is set
 (exhaustive depth 2 instead of 3, 6 random runs instead of 60, 3 extra seeds
-instead of 14), so `make check` does not reach the full ones. `make model`
-runs them in full without the detector, and `make prerelease` includes it.
+instead of 14), so `make check` and `make fast` do not reach the full ones.
+`make model` sets it and runs them without the race detector, and
+`make prerelease` includes it.
 
 The heavy targets (`check`, `check-linux`, `prerelease`, `chaos` and
 `bench-local`) run through [`scripts/heavy.py`](../scripts/heavy.py). When
@@ -874,7 +875,7 @@ Rows marked "model" include tests of the rules in `internal/members` or
 | An all-room peek with busy and quiet rooms, or more than ten rooms | Take one line per room in order before the second round. Keep all counts. | `TestPeekRoundsFollowUnreadRoomOrder`, `TestPeekSharesFirstLinesAcrossRoomsBeforeTrimming` |
 | Every peek prefix at its exact byte budget and one byte short | Return the longest prefix that fits, including the omission count, or refuse if counts alone exceed the budget | `TestPeekBudgetFitsEveryPrefixExactly` |
 | `peek` for one room while another is busy | Counts and first lines come from that room only | `TestPeekForOneRoomTakesItsFirstLinesBeforeTheCap` |
-| Random schedules of the real exchange at seeds other than the fixed one | The implementation agrees with the delivery model after every step. Ordinary tests run 14 regression seeds. The race suite runs 3 and `A2P2_MODEL_DEEP=1` runs all 14. Use `make model-sweep` for other seeds | `TestRealExchangeAgreesWithTheDeliveryModelAtSeedsThatOnceDisagreed`, `TestRealExchangeAgreesWithTheDeliveryModelOnTheReducedSeedScenarios` |
+| Random schedules of the real exchange at seeds other than the fixed one | The implementation agrees with the delivery model after every step. Ordinary tests run 3 regression seeds; `make model` (`A2P2_MODEL_FULL=1`) and `A2P2_MODEL_DEEP=1` run all 14. Use `make model-sweep` for other seeds | `TestRealExchangeAgreesWithTheDeliveryModelAtSeedsThatOnceDisagreed`, `TestRealExchangeAgreesWithTheDeliveryModelOnTheReducedSeedScenarios` |
 | Lost reply to a request for detail on some authors (seed 16) | Compare the server’s copy reports and the next one-record offer. Omitted authors keep their prior report dates. An explicitly empty history retracts only the named author’s records. | `TestRealExchangeLostReplyOnlyReportsRequestedAuthors`, `TestPartialRequestRetainsOtherAuthorsAndTheirReportDates` |
 | Newcomer without history whose admitter's latest record is withheld by the only member holding it | Earlier text is held without text, undecided, until the head arrives, then `not_admitted` | `TestRealExchangeNewcomerWhoseFrontierHeadIsWithheldDecidesOnceItArrives`, model `TestNewcomerWithoutHistoryHoldsEarlierTextNotAdmittedWhileItsAdmittersHeadIsWithheld`, `TestRemovedNewcomerNotToldOfItsRemovalIsServedNothingMore` |
 | Offer cut by a limit of one, or a record offered and refused out of order after the server's restore | The rest of the round's one offer may repeat what the server holds (a wasted copy between members). When a peer reports losing a predecessor, retry the later records once in order within the exchange. Cut after requests one, two and three. Across each continuation, count only first offers as new work | `TestRealExchangeOfferCutByALimitOfOneMayOfferTheServerWhatItHolds`, `TestRealExchangeRepairsOutOfOrderOfferAfterRestore`, `TestRestoredPeerGetsTheWholeOfferedSuffixOnceInOrder`, `TestARefusedOfferIsNotProgress`, model `TestOfferLimitedToOneIsBuiltEachPullOnTheLastSummary`, `TestAPullWhoseReplyIsLostGivesThePullerNoSummaryToOfferOn` |

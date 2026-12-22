@@ -1430,7 +1430,7 @@ func TestImplementationAgreesWithTheDeliveryModelOnEveryShortSchedule(t *testing
 	start := time.Now()
 	ops := alphabet()
 	depth := 3
-	if raceDetector {
+	if !fullModel() {
 		depth = 2
 	}
 	type branchRes struct {
@@ -1477,7 +1477,7 @@ func TestImplementationAgreesWithTheDeliveryModelOnRandomSchedules(t *testing.T)
 	t.Parallel()
 	start := time.Now()
 	runs, steps := 60, 40
-	if raceDetector {
+	if !fullModel() {
 		runs = 6
 	}
 	if testing.Short() {

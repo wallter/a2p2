@@ -37,6 +37,10 @@ const (
 
 func deepModel() bool { return os.Getenv("A2P2_MODEL_DEEP") == "1" }
 
+// fullModel picks the full bounds of the delivery-model tests, which make
+// model sets; without it they use small ones. A2P2_MODEL_DEEP goes further.
+func fullModel() bool { return os.Getenv("A2P2_MODEL_FULL") == "1" || deepModel() }
+
 func modelSeed(t testing.TB, def uint64) uint64 {
 	v := os.Getenv("A2P2_MODEL_SEED")
 	if v == "" {
@@ -1017,7 +1021,7 @@ func TestRealExchangeAgreesWithTheDeliveryModelOnEveryShortSchedule(t *testing.T
 	switch {
 	case deepModel():
 		depth = 3
-	case raceDetector:
+	case !fullModel():
 
 		alpha = slices.DeleteFunc(alpha, func(o op) bool {
 			switch o.kind {
@@ -1074,7 +1078,7 @@ func TestRealExchangeAgreesWithTheDeliveryModelOnRandomSchedules(t *testing.T) {
 
 func randomPullSize() (runs, steps int) {
 	runs, steps = 6, 40
-	if raceDetector {
+	if !fullModel() {
 		runs = 1
 	}
 	if testing.Short() {

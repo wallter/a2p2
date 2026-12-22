@@ -149,11 +149,11 @@ check-linux:      ## go vet and the race tests on Linux in a container (needs Do
 	scripts/heavy.py docker run --rm -v "$(CURDIR)":/src:ro -v a2p2-gomod:/go/pkg/mod -v a2p2-gocache:/root/.cache/go-build \
 	  -w /work $(GO_IMAGE) sh -c 'tar -C /src --exclude=./bin --exclude=./dist --exclude=./.chaos --exclude=./.prerelease --exclude=./.a2p2-dev --exclude=./.claude --exclude=./.git -cf - . | tar -C /work --no-same-owner -xf - && go vet ./... && scripts/gotest.sh'
 
-# The delivery-model tests without the race detector, so at their full
-# bounds (the race runs in check and check-linux use smaller ones; docs/TESTING.md).
+# The delivery-model tests at their full bounds (A2P2_MODEL_FULL=1), without
+# the race detector; every other run uses smaller ones (docs/TESTING.md).
 .PHONY: model
 model:            ## the delivery-model tests at full bounds, without the race detector (under a minute alone)
-	$(GO) test -count=1 -timeout 30m -run AgreesWithTheDeliveryModel ./internal/node
+	A2P2_MODEL_FULL=1 $(GO) test -count=1 -timeout 30m -run AgreesWithTheDeliveryModel ./internal/node
 
 # check, lint, vuln, check-linux, model and chaos at the same time, each to its
 # own log in .prerelease/; on a pass on a clean tree it writes
