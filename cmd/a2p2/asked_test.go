@@ -54,3 +54,22 @@ func TestReplyAllOnTheCommandLineNamesTheSilentAddressees(t *testing.T) {
 		t.Fatalf("%q %v", serr, err)
 	}
 }
+
+func TestTheWaitHelpNamesInboxWaitWhichWaitsPrintsAndMarksSeenInOneCall(t *testing.T) {
+	t.Parallel()
+	if !strings.Contains(helpHeads["wait"], "marks it seen: a2p2 inbox --wait SECONDS") {
+		t.Fatalf("the help of wait: %q", helpHeads["wait"])
+	}
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	r := d.runBackground(t, "inbox", "--as", "bob", "--wait", "30")
+	d.untilListening(t, "bob")
+	d.mailBob(t, "alice", "one call")
+	r.finished(t)
+	if r.err != nil || !strings.Contains(r.out, "one call") {
+		t.Fatalf("%q %v", r.out, r.err)
+	}
+	if out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek"); err != nil || strings.Contains(out, "one call") {
+		t.Fatalf("still unread: %q %v", out, err)
+	}
+}

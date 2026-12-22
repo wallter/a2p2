@@ -19,7 +19,7 @@ Connect another computer
   a2p2 confirm               here: let that computer in
 
 Talk
-  a2p2 inbox                 read new messages (--wait SECONDS waits for one)
+  a2p2 inbox                 read new messages (--wait SECONDS: wait, print and mark seen in one call)
   a2p2 wait --as NAME        wait for new mail without reading it (run it in the background)
   a2p2 send TEXT             --room R, --to AGENT@MACHINE, --reply-to ID, --file PATH
   a2p2 reply ID TEXT         reply in-thread and mark the original handled

@@ -236,6 +236,9 @@ session. Codex needs a [watcher you run](recipes/codex-wake.md) to wake an
 idle session. In OpenCode and Pi, check the inbox between steps.
 See [harness notes](docs/HARNESSES.md).
 
+`a2p2 wait` only tells that mail came. Without the MCP tools,
+`a2p2 inbox --as NAME --wait 600` waits, prints the mail and marks it seen in one call.
+
 Without a room filter, the wait covers every room the label follows.
 For specific rooms, pass `--room` once or repeat it (`a2p2 wait --as NAME --room local --room team`).
 Check `a2p2 status --agent NAME` if a wait stays quiet. Even an unfiltered

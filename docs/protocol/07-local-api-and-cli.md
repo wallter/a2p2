@@ -235,7 +235,8 @@ default.
   `--before ID` (with `--after`) stops short of that message, and each page
   of the middle ends with the next command. `--max-bytes 0`, `--after`
   alone and the person's own reads are unbounded.
-- `inbox --wait S` accepts 0 to 604800 seconds (7 days). Each socket
+- `inbox --wait S` waits, prints the mail and marks it seen in one call; it
+  accepts 0 to 604800 seconds (7 days). Each socket
   call waits at most 120 seconds. An `inbox --wait` that ends without a message says `no unread messages
   (waited N s)`, and exits with status 3 (D117).
 - `inbox --after ID`, `--from LABEL`, `--first WORD`, `--not-from LABEL` and `--not-first WORD` narrow a read or
