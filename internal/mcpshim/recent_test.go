@@ -138,3 +138,37 @@ func TestPeersCountsOlderAgentsAndDaemonOmissions(t *testing.T) {
 		t.Fatalf("peers %s: %v", s, err)
 	}
 }
+
+func TestPeersSaysTheListsLimitCutOnlyWhenItDid(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	for _, tc := range []struct {
+		name           string
+		active, daemon int
+		cut            bool
+	}{
+		{"the person is one over the limit", maxLocalAgents, 0, false},
+		{"one agent over the limit", maxLocalAgents + 1, 0, true},
+		{"the daemon had cut already", maxLocalAgents, 3, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := localapi.Status{Node: strings.Repeat("a", 64), AgentsOmitted: tc.daemon}
+			for i := range tc.active {
+				st.Agents = append(st.Agents, store.Agent{ID: fmt.Sprintf("worker%d@aaaaaaaa", i), Label: fmt.Sprintf("worker%d", i), LastSeen: now})
+			}
+			st.Agents = append(st.Agents, store.Agent{ID: "human@aaaaaaaa", Label: node.HumanLabel, LastSeen: now},
+				store.Agent{ID: "old@aaaaaaaa", Label: "old", LastSeen: now.Add(-2 * node.IdleAfter)})
+			c := fakeDaemon(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var v any = st
+				if r.URL.Path == "/v2/register" {
+					v = store.Agent{ID: "alice@aaaaaaaa"}
+				}
+				_ = json.NewEncoder(w).Encode(v)
+			}))
+			s := ok(t, connect(t, c, "alice"), "peers", nil)
+			if !strings.Contains(s, localapi.NotActiveText) || strings.Contains(s, "past the list's limit") != tc.cut {
+				t.Fatalf("cut %v: %s", tc.cut, s)
+			}
+		})
+	}
+}

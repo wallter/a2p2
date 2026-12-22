@@ -94,3 +94,18 @@ func TestViewFitMatchesRenderedBoundaries(t *testing.T) {
 		}
 	}
 }
+
+func TestAThreadThatFitsWholeLeavesNothingOut(t *testing.T) {
+	es := viewFixture(3, true)
+	es[1].Text = "ok"
+	es[1].ParentLine = ""
+	r := ViewReq{Thread: es[0].ID}
+	budget := toolPageSize(renderView(es, "r", ""))
+	shown, gap := ends(es, 1)
+	if noted := toolPageSize(renderView(shown, "r", r.gapNote(gap))); noted <= budget {
+		t.Fatalf("the fixture needs the note to cost more than the middle message: %d <= %d", noted, budget)
+	}
+	if tail, need := r.fitEnds(es, budget, "r"); tail != 2 || need > budget {
+		t.Fatalf("tail %d, need %d, budget %d", tail, need, budget)
+	}
+}

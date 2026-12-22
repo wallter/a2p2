@@ -259,3 +259,32 @@ func BenchmarkThreadContinuation(b *testing.B) {
 		}
 	}
 }
+
+func TestAThreadOrBranchRefusesABeforeFromElsewhere(t *testing.T) {
+	t.Parallel()
+	e, ids := threadFixture(t, 3)
+	a := e.agent("alice")
+	reply := e.send(SendInput{Agent: a, Text: "under", ReplyTo: ids[1]}).ID
+	deeper := e.send(SendInput{Agent: a, Text: "deeper", ReplyTo: reply}).ID
+	other := e.send(SendInput{Agent: a, Text: "another root"}).ID
+	read := func(thread, after, before string) error {
+		o := threadBudget(thread, after)
+		o.Before = before
+		_, _, err := e.s.ViewPage(t.Context(), a, o)
+		return err
+	}
+	// The branch under ids[1] holds reply and deeper, not its sibling ids[2].
+	if err := read(ids[1], reply, deeper); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct{ thread, after, before string }{
+		"branch, another thread":  {ids[1], reply, other},
+		"branch, outside it":      {ids[1], reply, ids[2]},
+		"thread, another thread":  {ids[0], ids[1], other},
+		"branch, unknown message": {ids[1], reply, strings.Repeat("0", 64)},
+	} {
+		if err := read(tc.thread, tc.after, tc.before); err == nil || !strings.Contains(err.Error(), "not in this thread") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

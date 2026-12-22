@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -19,7 +20,7 @@ func TestAnAgentIsActiveWhileItWaitsOrForIdleAfterAndThePersonIsAlwaysListed(t *
 		{ID: "waits", Label: "waits", LastSeen: gone.Add(-time.Hour), Listening: true},
 		{ID: "human", Label: HumanLabel, LastSeen: gone.Add(-48 * time.Hour)},
 	}
-	for limit, want := range map[int][]string{25: {"edge", "waits", "human"}, 1: {"edge", "human"}, 0: {"human"}} {
+	for limit, want := range map[int][]string{25: {"waits", "edge", "human"}, 1: {"waits", "human"}, 0: {"human"}} {
 		got, omitted := ActiveAgents(all, now, limit)
 		var ids []string
 		for _, a := range got {
@@ -70,6 +71,22 @@ func TestAWriterIsInactiveByItsMessagesAloneOnAnotherMachine(t *testing.T) {
 	for _, w := range page {
 		if w.Inactive != (w.Node == a.id) {
 			t.Fatalf("page writer %+v", w)
+		}
+	}
+}
+
+func TestAListeningAgentIsNotCutByTheListLimit(t *testing.T) {
+	t.Parallel()
+	now := *lclock()
+	var all []store.Agent
+	for i := range 25 {
+		all = append(all, store.Agent{ID: fmt.Sprintf("busy%02d", i), LastSeen: now.Add(-time.Minute)})
+	}
+	all = append(all, store.Agent{ID: "watcher", LastSeen: now.Add(-4 * 24 * time.Hour), Listening: true})
+	for _, limit := range []int{15, 25} {
+		got, omitted := ActiveAgents(all, now, limit)
+		if len(got) != limit || omitted != len(all)-limit || got[0].ID != "watcher" {
+			t.Fatalf("limit %d: %d listed, %d left out, first %s", limit, len(got), omitted, got[0].ID)
 		}
 	}
 }

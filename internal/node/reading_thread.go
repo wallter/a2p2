@@ -1,6 +1,7 @@
 package node
 
 import (
+	"cmp"
 	"context"
 	"sort"
 	"time"
@@ -69,8 +70,8 @@ func (m *Machine) readThread(ctx context.Context, room, root string, scope threa
 			branch = held.f.Thread != ""
 		}
 		if r != nil && r.f.Kind != core.KindMessage {
-			if after != "" {
-				return threadAnchorError(after)
+			if id := cmp.Or(after, opts.Before); id != "" {
+				return threadAnchorError(id)
 			}
 			return nil
 		}
@@ -79,32 +80,45 @@ func (m *Machine) readThread(ctx context.Context, room, root string, scope threa
 			out, err = v.fullThread(root)
 			return err
 		}
-		var start store.Place
-		if after != "" {
-			a, err := v.get(after)
+		// anchor is a message the view can show, which after and before name.
+		// That a branch holds it is checked by walking from its place.
+		anchor := func(id string) (*rec, store.Place, error) {
+			a, err := v.get(id)
 			if err != nil {
-				return err
+				return nil, store.Place{}, err
 			}
 			if a == nil || a.f.Kind != core.KindMessage || (!branch && !inThread(a, root)) {
-				return threadAnchorError(after)
+				return nil, store.Place{}, threadAnchorError(id)
 			}
 			item, err := v.threadItem(a)
-			if err != nil {
+			if err == nil && item.h == nil {
+				err = threadAnchorError(id)
+			}
+			return a, store.Place{Created: a.f.Created, Author: a.author, Seq: a.f.Seq, ID: a.id}, err
+		}
+		var start store.Place
+		if after != "" {
+			if _, start, err = anchor(after); err != nil {
 				return err
 			}
-			if item.h == nil {
-				return threadAnchorError(after)
-			}
-			start = store.Place{Created: a.f.Created, Author: a.author, Seq: a.f.Seq, ID: a.id}
 		}
 		var end *entryPosition
 		if opts.Before != "" {
-			b, err := v.get(opts.Before)
+			b, place, err := anchor(opts.Before)
 			if err != nil {
 				return err
 			}
-			if b == nil || b.f.Kind != core.KindMessage || (!branch && !inThread(b, root)) {
-				return threadAnchorError(opts.Before)
+			if branch {
+				held := false
+				if err := v.rd.WalkBranchIDs(room, root, v.self, r == nil, place, func(id string) (bool, error) {
+					held = id == b.id
+					return false, nil
+				}); err != nil {
+					return err
+				}
+				if !held {
+					return threadAnchorError(opts.Before)
+				}
 			}
 			p := b.position()
 			end = &p

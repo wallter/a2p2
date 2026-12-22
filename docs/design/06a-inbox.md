@@ -94,9 +94,9 @@ background, for at most half a second, so a read never waits for the
 database's write lock, and a write that fails is tried again by the next
 call. An agent's id may be written with the short or the full machine key.
 The `peers` tool lists each local agent's `last_active` in `local_agents`
-(the 25 most recently registered or active in the last 7 days;
-the daemon selects the newest 25 and the shim applies the age cutoff;
-`local_agents_omitted` counts the rest, D96), and the CLI `status` and the local API's
+(at most 25 active ones, listening first, and the person;
+the daemon selects the newest 25, adds the listening ones, and the shim
+applies the rule of D187; `local_agents_omitted` counts the rest, D96), and the CLI `status` and the local API's
 `status` show it too; a label that registered long ago and is not active
 may be dead, which `last_seen` alone could not say. The unread hook accepts
 `--as LABEL` (preferring it over `A2P2_NAME`) so that sessions sharing a
@@ -271,9 +271,11 @@ burst is one wake. When that final read finds nothing unread, because the
 same agent read the mail (or another wait reported it) during the window, the
 wait prints nothing and goes on waiting until new mail or its own deadline
 (D189): a wake with nothing to read costs the agent a turn. One case still
-wakes: with `--print` (and without `--watch`), when the mail that started the
-burst was only reported, not read, the wait prints the unmarked read of D160
-(D172). `--watch` alone repeats that wake forever and
+wakes: with `--print` (and without `--watch`), when mail of this wait was
+only reported, not read, the wait prints the unmarked read of D160 (D172).
+That is the message that woke it, or any that was not unread when the wait
+began; to tell, the wait lists all unread mail page by page before it starts
+and again after the burst, within its deadline (D189). `--watch` alone repeats that wake forever and
 prints one line each (a timed-out round re-arms silently); `--print` follows
 the wake with an unmarked `inbox` read of the same filters. The daemon only
 adds `not_first` (the reverse of `first`, in the same filter), `snapshot` (an unread listing that records no shown receipt) and `oldest`

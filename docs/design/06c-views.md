@@ -20,7 +20,9 @@ History and skipped take the newest suffix. A thread takes its first
 message, which says what it is about, and the newest replies, which say
 where it stands, and names the call that reads the messages between
 (`after` and `before`), page by page, so that each comes once and in
-order. Paging with `after` alone goes forward as before. A default budget
+order. A thread that fits whole comes whole. `after` and `before` must name
+messages of the thread or branch read; any other is refused. Paging with
+`after` alone goes forward as before. A default budget
 never refuses: a message too large for it comes whole.
 Each response stays in reading order. A bounded recent history read
 still checks all candidate senders and recipients for ambiguous IDs.

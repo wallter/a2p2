@@ -3889,7 +3889,8 @@ Revisit if agents need the middle more often than the ends.
 Agents and people were offered names that would not answer.
 
 `node.AgentActive` is the one rule (open wait, or used or wrote within
-`IdleAfter`, 3 days), and the person is always listed. Lists count what they
+`IdleAfter`, 3 days), and the person is always listed. A list with a limit
+keeps the listening agents first. Lists count what they
 leave out; JSON listings keep everything and mark it. Nothing is deleted or
 refused.
 
@@ -3927,6 +3928,10 @@ A wait whose final read is empty now waits for new mail within the same
 `--wait`, and ends with exit 3 at its deadline like any wait. The
 `already_read` field is gone. Kept from D172: `--print` without `--watch`
 prints mail that is still unread and was only reported, by another wait or a
-hook, since somebody asked this wait for its text.
+hook, since somebody asked this wait for its text. It does so when any
+message that arrived since the wait began, or the one that woke it, is still
+unread: the wait lists the unread keys when it starts and compares after the
+settle, so no local API field was needed. Mail already unread at the start
+does not end the wait by itself.
 
 Revisit if a caller needs to know that mail came and was taken elsewhere.

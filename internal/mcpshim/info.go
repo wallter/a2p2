@@ -391,6 +391,16 @@ func (sh *shim) peers(ctx context.Context, in peersIn) (string, error) {
 	}
 	agents, omitted := node.ActiveAgents(st.Agents, now, maxLocalAgents)
 	omitted += st.AgentsOmitted
+	// The list's limit cut an agent here, or the daemon cut some before it and
+	// every one it kept is active, so one it left out may be active too.
+	active, _ := node.ActiveAgents(st.Agents, now, len(st.Agents))
+	eligible := len(active)
+	for _, a := range active {
+		if node.IsPerson(a.Label) {
+			eligible--
+		}
+	}
+	capped = capped || eligible > maxLocalAgents || st.AgentsOmitted > 0 && eligible >= maxLocalAgents
 	local := make([]peerAgent, 0, len(agents))
 	for _, a := range agents {
 		local = append(local, describeAgent(a, st))
@@ -419,7 +429,7 @@ func (sh *shim) peers(ctx context.Context, in peersIn) (string, error) {
 	for agent := range listed {
 		delete(quiet, agent)
 	}
-	if note := rosterNote(omitted+len(quiet), capped || len(local) > maxLocalAgents); note != "" {
+	if note := rosterNote(omitted+len(quiet), capped); note != "" {
 		out["note"] = note
 	}
 	return jsonOut(out)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -1178,6 +1179,11 @@ func settlingWait(t *testing.T, args ...string) (*syncDaemon, store.Agent, *wait
 	bob := d.registerBob(t)
 	r := d.runBackgroundWait(append([]string{"--as", "bob", "--settle", "2", "--wait", "15"}, args...)...)
 	d.untilListening(t, "bob")
+	// A printing wait has already looked once, before it began to listen.
+	select {
+	case <-peeked:
+	default:
+	}
 	d.mailBob(t, "alice", "taken behind the wait")
 	select {
 	case <-peeked:
@@ -1293,6 +1299,80 @@ func TestAWatchedBurstConfirmedWhileSettlingIsSilentAndTheNextOneWakes(t *testin
 		r.finished(t)
 		if r.err != nil {
 			t.Fatal(r.err)
+		}
+	})
+}
+
+// otherWait is a second wait of the same agent: it takes the report, so the
+// settling wait's final read is empty.
+func (d *syncDaemon) otherWait(t *testing.T) {
+	t.Helper()
+	if out, err := d.runWait("--as", "bob", "--wait", "5"); err != nil {
+		t.Fatalf("the other wait: %q %v", out, err)
+	}
+}
+
+func TestAPrintingWaitSeesNewMailBehindTwoHundredReportedMessages(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d, f := newSyncFlakyDaemon(t)
+		d.registerBob(t)
+		for i := range node.MaxInboxLimit {
+			d.mailBob(t, "alice", fmt.Sprintf("old %d", i))
+			time.Sleep(time.Millisecond)
+		}
+		d.otherWait(t)
+		peeked := make(chan struct{}, 1)
+		f.onSnapshot = func(string, localapi.InboxReq) {
+			select {
+			case peeked <- struct{}{}:
+			default:
+			}
+		}
+		r := d.runBackgroundWait("--as", "bob", "--settle", "2", "--wait", "15", "--print")
+		d.untilListening(t, "bob")
+		select {
+		case <-peeked:
+		default:
+		}
+		d.mailBob(t, "alice", "message 201")
+		<-peeked
+		d.otherWait(t)
+		r.finished(t)
+		if r.err != nil || !strings.Contains(r.out, "more unread") {
+			t.Fatalf("%q %v", r.out, r.err)
+		}
+	})
+}
+
+func TestAPrintingWaitShowsMailThatArrivedAfterTheMailThatWokeItWasRead(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d, bob, r := settlingWait(t, "--print")
+		d.readAll(t, bob)
+		d.mailBob(t, "alice", "came during the settle")
+		d.otherWait(t)
+		r.finished(t)
+		if r.err != nil || !strings.Contains(r.out, "came during the settle") {
+			t.Fatalf("%q %v", r.out, r.err)
+		}
+	})
+}
+
+func TestTheLastLookOfAPrintingWaitEndsAtItsDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d, f := newSyncFlakyDaemon(t)
+		d.registerBob(t)
+		start := time.Now()
+		r := d.runBackgroundWait("--as", "bob", "--settle", "60", "--wait", "3", "--print")
+		d.untilListening(t, "bob")
+		d.mailBob(t, "alice", "reported elsewhere")
+		time.Sleep(time.Second)
+		d.otherWait(t)
+		// Every look from here on stalls, past the settle's own cutoff.
+		time.Sleep(time.Until(start.Add(3*time.Second - 500*time.Millisecond)))
+		f.stallPeekAt.Store(1)
+		r.finished(t)
+		if took := time.Since(start); took > 3*time.Second+100*time.Millisecond {
+			t.Fatalf("the wait outlived its deadline: %s, %q %v", took, r.out, r.err)
 		}
 	})
 }

@@ -139,7 +139,9 @@ is open for it, or it used a2p2 (an agent of this machine) or wrote in the
 room (any other, whose messages are the only sign) within the last 3 days
 (`node.IdleAfter`, the time after which a send notes that an agent is
 idle). The person is always listed. Each list says how many it leaves out
-and how to see them. Nothing is deleted or refused: an inactive agent is
+and how to see them. A list with a limit keeps the listening agents first, so
+one that only waits is not cut for others that called lately. Nothing is
+deleted or refused: an inactive agent is
 addressed by its id as before and is listed again as soon as it is back.
 The rule is `node.AgentActive`; the daemon marks each writer in its reply, and the
 JSON of `status` and `room list` still lists every agent.

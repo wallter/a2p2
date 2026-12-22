@@ -33,9 +33,9 @@ func AgentActive(last time.Time, listening bool, now time.Time) bool {
 	return listening || now.Sub(last) < IdleAfter
 }
 
-// ActiveAgents returns the active agents, the most recent first and at most
-// limit of them, then the person if that leaves them out, and how many agents
-// are left out.
+// ActiveAgents returns the active agents, those an open wait listens for first
+// and then the most recent, at most limit of them, with the person added if
+// that leaves them out, and how many agents are left out.
 func ActiveAgents(agents []store.Agent, now time.Time, limit int) (active []store.Agent, omitted int) {
 	var person []store.Agent
 	for _, a := range agents {
@@ -46,9 +46,18 @@ func ActiveAgents(agents []store.Agent, now time.Time, limit int) (active []stor
 			active = append(active, a)
 		}
 	}
-	latestFirst := func(a, b store.Agent) int { return agentLatest(b).Compare(agentLatest(a)) }
-	slices.SortStableFunc(active, latestFirst)
+	// An agent that listens is never cut for one that only called lately.
+	order := func(a, b store.Agent) int {
+		switch {
+		case a.Listening == b.Listening:
+			return agentLatest(b).Compare(agentLatest(a))
+		case a.Listening:
+			return -1
+		}
+		return 1
+	}
+	slices.SortStableFunc(active, order)
 	active = append(active[:min(len(active), limit)], person...)
-	slices.SortStableFunc(active, latestFirst)
+	slices.SortStableFunc(active, order)
 	return active, len(agents) - len(active)
 }

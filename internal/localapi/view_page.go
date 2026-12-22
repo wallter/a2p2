@@ -120,11 +120,12 @@ func (r ViewReq) fitEnds(es []node.Entry, budget int, local string) (int, int) {
 		return toolPageSize(renderView(shown, local, r.gapNote(gap)))
 	}
 	rest := len(es) - 1
-	tail, need := node.FitPage(rest, budget, func(n int) int { return size(n) })
-	// The whole thread has no note, so it can fit where one message less did not.
-	if tail == rest-1 && size(rest) <= budget {
-		tail = rest
+	// The whole thread has no note, so it can fit where fewer messages with one
+	// do not: the sizes below are only monotonic while something is left out.
+	if size(rest) <= budget {
+		return rest, 0
 	}
+	tail, need := node.FitPage(rest-1, budget, size)
 	if tail == 0 {
 		if first := size(0); first > budget {
 			return 0, first

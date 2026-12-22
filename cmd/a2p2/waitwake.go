@@ -91,6 +91,16 @@ func (c *cmd) wakeRound(o wakeOpts, guard *versionGuard, down *outage) error {
 			return err
 		}
 	}
+	// What was unread before this wait, for one that prints after a settle.
+	var held unreadSet
+	if o.print && !o.watch && o.settle > 0 && o.waitFor > 0 {
+		ctx, cancel := context.WithDeadline(c.ctx, deadline)
+		held, err = c.unreadNow(ctx, o, guard, peekReq(q, me), ride, deadline)
+		cancel()
+		if err != nil {
+			return err
+		}
+	}
 	for {
 		var res localapi.InboxResp
 		if left := time.Until(deadline); left > 0 {
@@ -109,14 +119,15 @@ func (c *cmd) wakeRound(o wakeOpts, guard *versionGuard, down *outage) error {
 			}
 			// The mail was read or reported while the burst settled: a wake
 			// now would be for nothing, so the wait goes on (D189). Only
-			// --print still has text to give when it is reported but unread.
+			// --print still has text to give: mail of this wait that is
+			// reported but unread.
 			if b.unread == 0 {
-				if o.print && !o.watch {
-					unread, err := c.stillUnread(guard, peekReq(q, me), ride, woke)
+				if held != nil {
+					arrived, err := c.arrivedUnread(o, guard, peekReq(q, me), ride, held, woke, deadline)
 					if err != nil {
 						return err
 					}
-					if unread {
+					if arrived {
 						return c.printUnread(o, guard, ride, me, label)
 					}
 				}
@@ -134,14 +145,6 @@ func (c *cmd) wakeRound(o wakeOpts, guard *versionGuard, down *outage) error {
 // peekReq reads the unread listing that the wait selects, leaving no trace.
 func peekReq(q localapi.InboxReq, me string) localapi.InboxReq {
 	return localapi.InboxReq{Agent: me, Room: q.Room, Rooms: q.Rooms, From: q.From, First: q.First, NotFirst: q.NotFirst, Limit: node.MaxInboxLimit, Snapshot: true}
-}
-
-// stillUnread reports whether the message with this key is unread.
-func (c *cmd) stillUnread(g *versionGuard, peek localapi.InboxReq, ride waitRide, key string) (bool, error) {
-	ctx, cancel := context.WithTimeout(c.ctx, waitFinalTry)
-	defer cancel()
-	digest, err := c.peekOnce(ctx, g, peek, ride)
-	return strings.Contains(digest, "\n"+key+"@"), err
 }
 
 func (c *cmd) rideError(err error) error {
@@ -223,30 +226,33 @@ func (c *cmd) peekCutOff(peekCtx context.Context, err error) bool {
 }
 
 func (c *cmd) unreadDigest(ctx context.Context, o wakeOpts, g *versionGuard, peek localapi.InboxReq, ride waitRide, until time.Time) (string, error) {
+	return retryLook(ctx, o, until, func() (string, error) { return c.peekOnce(ctx, g, peek, ride) })
+}
+
+// retryLook repeats a look that failed because the daemon was away, for a
+// one-shot wait, up to until.
+func retryLook[T any](ctx context.Context, o wakeOpts, until time.Time, look func() (T, error)) (T, error) {
 	for {
-		digest, err := c.peekOnce(ctx, g, peek, ride)
+		got, err := look()
 		if err == nil || o.watch || ctx.Err() != nil || localapi.RefusalOf(err).Code != node.ErrorUnavailable || errors.Is(err, errDaemonUpgraded) {
-			return digest, err
+			return got, err
 		}
 		wait := min(waitRetry, time.Until(until))
 		if wait <= 0 {
-			return "", err
+			return got, err
 		}
 		select {
 		case <-ctx.Done():
-			return "", err
+			return got, err
 		case <-time.After(wait):
 		}
 	}
 }
 
 func (c *cmd) peekOnce(ctx context.Context, g *versionGuard, peek localapi.InboxReq, ride waitRide) (string, error) {
-	if err := g.check(ctx); err != nil {
-		return "", err
-	}
-	_, res, err := readInboxRide(ctx, g, peek, 0, ride)
+	res, err := c.peekPage(ctx, g, peek, ride)
 	if err != nil {
-		return "", c.rideError(err)
+		return "", err
 	}
 	keys := make([]string, 0, len(res.Entries)+1)
 	for _, e := range res.Entries {
