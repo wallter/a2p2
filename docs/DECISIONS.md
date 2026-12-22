@@ -174,6 +174,7 @@ archive.
 | D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
+| D195 | A `Stop` hook wakes an idle Claude Code session on addressed mail; config key `wake` (amends D112) | 2026-12-22 | current | [here](#d195) |
 | D194 | A waiting read holds back up to 1.5 s for a pending file list | 2026-12-22 | current | [here](#d194) |
 | D193 | `make model` in prerelease; `make quick` and `scripts/crypto-imports.sh` removed | 2026-12-22 | current | [here](#d193) |
 | D192 | Signatures of peer data are checked before the rooms lock; the decision stays inside | 2026-12-22 | current | [here](#d192) |
@@ -4035,3 +4036,52 @@ Rejected: storing when a message arrived, a schema change for an effect of a
 second; and retrying in the CLI and the MCP shim separately.
 
 Revisit if lists of machines behind slow links often take longer.
+
+<a id="d195"></a>
+## D195. A `Stop` hook wakes an idle Claude Code session on addressed mail (amends D112) (2026-12-22)
+
+An idle session noticed mail only while the agent kept `a2p2 wait` running in
+the background and started it again after each wake. Agents forget that, and
+mail then waits until somebody types. The owner decided that mail, also from
+another computer, may start a turn, by default and with a way to turn it off.
+
+`a2p2 install claude` adds a `Stop` hook, `a2p2 hook --harness claude --event
+Wake`, with Claude Code's documented `asyncRewake`: it runs in the background
+after a turn, waits for mail and exits 2 with the fixed `WakePrompt`, which
+starts a turn. No text or name from a message reaches it.
+
+- **Which mail.** What level `addressed` admits, also in a room at level
+  `all`, and only what no inbox call has listed yet. Mail left unread wakes
+  once. The hook commits its report before it wakes, so a report that another
+  wait made first ends in no wake.
+- **One wait per label.** The daemon grants a hook's wait only while nobody
+  waits for the label, in one step, and ends it when an ordinary wait opens:
+  the agent's own `a2p2 wait` goes first.
+- **Only agents that use a2p2.** `a2p2 mcp` registers in every session. The
+  daemon remembers, in memory, which labels made a request in their own name,
+  and the hook waits only for those.
+- **Only interactive sessions.** A waiting hook keeps `claude -p` from ending
+  (seen with 2.1.355). The hook waits only if `CLAUDE_CODE_ENTRYPOINT` is
+  `cli`. That variable is not documented; without it the hook does not wait.
+- **The config key `wake`.** Absent: wake, except in a session that skips
+  permission prompts (`permission_mode` is `bypassPermissions`), where nobody
+  sees what a turn started by mail does. `"off"`: never. `"always"`: there too.
+  A key is needed because only the person can decide this, for all sessions.
+
+Rejected: posting to the session's socket from `a2p2 mcp`. It worked, but the
+line it takes and its presence in an MCP server's environment are not
+documented, a dropped line looks like a delivered one, the text reaches the
+model as another session's request, and an MCP server is not told the
+permission mode. Channels: a research preview that needs a development flag
+and a confirmation at each start. Relying on the agent to restart a wait: that
+is what failed.
+
+Limits: a session that has not ended a turn yet does not wait. A daemon restart
+clears what was reported and who used a2p2, so unread mail can wake once more,
+and a session whose hook was not waiting then starts again after its agent's
+next a2p2 call. Sessions with one label share one wait, and one of them wakes.
+A session switched to skipping prompts while its hook waits can still be woken
+once. Agents that answer each other can keep waking each other.
+
+Revisit if Claude Code documents a way for an MCP server to start a turn, if
+another harness gets a hook like this, or if such loops cost real money.
