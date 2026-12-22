@@ -27,7 +27,7 @@ type paging struct {
 	from         time.Time
 	again        int
 
-	silent, next, looked time.Time
+	silent, next time.Time
 }
 
 const joinSilentShare = 10
@@ -35,7 +35,6 @@ const joinSilentShare = 10
 var joinPollStatuses = []int{joinStatusOK, joinStatusAccepted, joinStatusForbidden, joinStatusTooManyRequests, joinStatusServiceUnavailable}
 
 func (pg *paging) tried(now time.Time, answered bool) {
-	pg.looked = now
 	if answered {
 		pg.silent, pg.next = time.Time{}, time.Time{}
 		return
@@ -47,9 +46,9 @@ func (pg *paging) tried(now time.Time, answered bool) {
 }
 
 func (pg *paging) due(now time.Time) bool {
-	setBack := now.Before(pg.looked)
-	pg.looked = now
-	return setBack || !now.Before(pg.next)
+	// The scan itself runs every JoinRetry, so a poll due before the next scan is due now; a longer wait than the ceiling is a clock set back.
+	wait := pg.next.Sub(now)
+	return wait <= JoinRetry || wait > JoinRetryMax
 }
 
 func (j *Joiner) pagingOf(invite string) *paging {

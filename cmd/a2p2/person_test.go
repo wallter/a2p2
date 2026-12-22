@@ -473,6 +473,37 @@ func TestRoomLeaveCancelsAJoinThatStillWaitsForItsAdmin(t *testing.T) {
 	}
 }
 
+func TestCancellingAJoinThatCompletesDuringTheQuestionKeepsTheRoom(t *testing.T) {
+	t.Parallel()
+	var d *daemonForCLI
+	var room string
+	d = newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/v2/room/leave" {
+				info, err := d.s.CreateRoom(r.Context(), "far")
+				if err != nil {
+					t.Error(err)
+				}
+				room = info.ID
+				if err := d.st.EndJoin(r.Context(), "i1", store.JoinSigned, "", time.Now()); err != nil {
+					t.Error(err)
+				}
+			}
+			h.ServeHTTP(w, r)
+		})
+	})
+	if _, _, err := d.st.AddJoin(t.Context(), store.Join{Invite: "i1", Room: "r_" + strings.Repeat("ab", 16), Label: "far", Created: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := d.run(t, true, "yes\n", "room", "leave", "far")
+	if err == nil || !strings.Contains(err.Error(), "the join completed") || strings.Contains(out, "cancelled") {
+		t.Fatalf("%q %v", out, err)
+	}
+	if held, _, err := d.run(t, false, "", "room", "list", "far"); err != nil || !strings.Contains(held, room) {
+		t.Fatalf("the room is gone: %q %v", held, err)
+	}
+}
+
 func TestLeaveWithoutALookupAsksNothingAndLeavesNothing(t *testing.T) {
 	t.Parallel()
 	left := false

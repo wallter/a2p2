@@ -343,6 +343,10 @@ type (
 )
 
 type (
+	LeaveReq struct {
+		Room    string `json:"room"`
+		Pending bool   `json:"pending,omitempty"`
+	}
 	RoomReq struct {
 		Room string `json:"room"`
 	}
