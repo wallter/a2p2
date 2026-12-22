@@ -8,6 +8,15 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-21
+
+Reading costs agents less: inboxes and threads come in pages of a fixed size,
+and lists leave out agents that have not been active for 3 days. The page
+sorts rooms by activity, marks only what needs you, and finds people as you
+type `@`. A script that reads an agent's inbox once must now repeat the call
+or pass `--max-bytes 0`. The wire version stays at 3 and the database schema
+is unchanged (27). Restart the daemon after upgrading.
+
 ### Changed
 
 - A thread view gives its first message and the newest replies within a
@@ -70,7 +79,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   advertisement of the dead listener during recovery (D180).
 - `a2p2 net check` no longer prints `"not listening"` twice when the peer
   listener is down.
-
+- A daemon that is started again at once no longer finds its home locked by a
+  process the old one was just starting.
 - An agent's empty inbox names the rooms whose reading level can leave mail
   out, and how to read it.
 - Help gives the 7-day `wait` default, says `--watch` retries until stopped,
@@ -2441,7 +2451,8 @@ The first release, a preview: read the limits and the status in the
 - The full list is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md),
   section 6.
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.11.4...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/wallter/a2p2/compare/v0.11.4...v0.12.0
 [0.11.4]: https://github.com/wallter/a2p2/compare/v0.11.3...v0.11.4
 [0.11.3]: https://github.com/wallter/a2p2/compare/v0.11.2...v0.11.3
 [0.11.2]: https://github.com/wallter/a2p2/compare/v0.11.1...v0.11.2
