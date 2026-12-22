@@ -162,6 +162,27 @@ func TestAllowAgentCommandsWorkUnderThePermission(t *testing.T) {
 	}
 }
 
+func TestAnAllowedCommandWithSeveralAgentsInTheFolderAsksForAName(t *testing.T) {
+	inShell(t, nil)
+	d := newDaemonForCLISurface(t, nil, localapi.Info{Version: "t"}, func(_ *node.Rooms, o *node.SurfaceOpts) {
+		o.Network = node.Network{State: node.NetworkOn}
+		o.Addrs = func() []string { return []string{"192.0.2.1:7423"} }
+	})
+	if _, _, err := d.run(t, true, "yes\n", "allow", "setup", "--room", "team"); err != nil {
+		t.Fatal(err)
+	}
+	proj := t.TempDir()
+	inShell(t, map[string]string{"CLAUDECODE": "1", "CLAUDE_PROJECT_DIR": proj})
+	for _, label := range []string{"one", "two"} {
+		if _, err := d.s.Register(t.Context(), "claude", label, proj); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, _, err := d.run(t, false, "", "invite", "team"); err == nil || !strings.Contains(err.Error(), "give --as LABEL") {
+		t.Fatalf("invite: %v", err)
+	}
+}
+
 func TestAllowJoinTakesTheInviteFromStandardInputOnly(t *testing.T) {
 	inShell(t, nil)
 	d := newDaemonForCLISurface(t, nil, localapi.Info{Version: "t"}, func(r *node.Rooms, o *node.SurfaceOpts) {

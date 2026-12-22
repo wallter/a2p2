@@ -43,3 +43,24 @@ func TestStatusShowsAJoinThatWaitsForItsAdmin(t *testing.T) {
 		t.Fatalf("after cancel: %q", out)
 	}
 }
+
+func TestCancellingAJoinNamedLikeAJoinedRoomKeepsTheRoom(t *testing.T) {
+	t.Parallel()
+	d := newDaemonForCLI(t)
+	if _, err := d.s.CreateRoom(t.Context(), "team"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := d.st.AddJoin(t.Context(), store.Join{Invite: "i1", Room: "r_abc", Label: "team", Created: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := d.run(t, true, "", "status")
+	if err != nil || !strings.Contains(out, "cancel: a2p2 room leave r_abc\n") {
+		t.Fatalf("status %q %v", out, err)
+	}
+	if _, _, err := d.run(t, true, "yes\n", "room", "leave", "r_abc"); err != nil {
+		t.Fatal(err)
+	}
+	if out, _, err = d.run(t, true, "", "status"); err != nil || strings.Contains(out, "waiting to join") || !strings.Contains(out, "team") {
+		t.Fatalf("after cancel: %q %v", out, err)
+	}
+}

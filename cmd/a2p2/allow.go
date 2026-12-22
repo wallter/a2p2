@@ -173,20 +173,18 @@ func (c *cmd) asAgent() bool {
 	return env != "" || !c.isTerminal()
 }
 
-func (c *cmd) agentName() string {
+func (c *cmd) agentName() (string, error) {
 	h, _ := agentShell()
 	switch name := getenv("A2P2_NAME"); {
 	case *c.as != "":
-		return *c.as
+		return *c.as, nil
 	case name != "":
-		return name
+		return name, nil
 	case h != "":
-		if a, err := c.registerActor("allow", false); err == nil {
-			return a.Label
-		}
-		return h + "-" + agentDirName()
+		a, err := c.registerActor("allow", false)
+		return a.Label, err
 	}
-	return "script"
+	return "script", nil
 }
 
 func notAllowed(err error) bool {
@@ -217,7 +215,11 @@ const plainShell = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ01234567
 
 func allowedInvite(c *cmd, room string) (ok bool, err error) {
 	var inv localapi.InviteResp
-	err = c.call("allow/invite", localapi.AllowInviteReq{By: c.agentName(), Room: room}, &inv, func(out io.Writer) {
+	by, err := c.agentName()
+	if err != nil {
+		return true, err
+	}
+	err = c.call("allow/invite", localapi.AllowInviteReq{By: by, Room: room}, &inv, func(out io.Writer) {
 		fmt.Fprintln(out, inv.Token)
 		fmt.Fprintf(c.stderr(), "\nMade under a permission of the person here: for an ordinary member, without earlier messages. One use, expires %s.\n"+
 			"It is approved without asking anybody. Send it privately, and give it to a2p2 join on the other computer on standard input.\n",
@@ -248,7 +250,11 @@ func allowedJoin(c *cmd, cl *localapi.Client, token string, noWait bool) (ok boo
 	if token != "" && token != "-" {
 		return true, usagef("give the invite to a2p2 join on standard input: as an argument it shows in process lists and shell history")
 	}
-	req := localapi.AllowJoinReq{By: c.agentName(), Token: c.ask("")}
+	by, err := c.agentName()
+	if err != nil {
+		return true, err
+	}
+	req := localapi.AllowJoinReq{By: by, Token: c.ask("")}
 	return true, waitJoin(c, noWait, func(waitMS int64, o *localapi.AcceptResp) ([]byte, error) {
 		req.WaitMS = waitMS
 		return cl.CallRaw(c.ctx, "allow/join", req, o)

@@ -497,6 +497,26 @@ func strip(b []byte, keys ...string) []byte {
 	return out
 }
 
+func TestAReadRefusedForItsSizeAfterSettingALevelSaysTheLevelIsSet(t *testing.T) {
+	t.Parallel()
+	c := startDaemon(t)
+	bob := newWriter(t, c, "bob")
+	a := connectAll(t, c, "alice")
+	id := bob.send(localapi.SendReq{Text: strings.Repeat("v", 2000), To: []string{agentID(t, a)}})
+	ref := refusal(t, a, "inbox", map[string]any{"level": "addressed", "max_bytes": node.MinInboxBytes})
+	if ref.Code != node.ErrorTooLarge || !strings.Contains(ref.Error, "The level was set") {
+		t.Fatalf("refusal %+v", ref)
+	}
+	for _, r := range parseLevels(t, ok(t, a, "whoami", nil)).Rooms {
+		if r.Level != "addressed" {
+			t.Fatalf("%s is at %s", r.Room, r.Level)
+		}
+	}
+	if p, s := readPage(t, a, map[string]any{}); len(p.Messages) != 1 || p.Messages[0].ID != id {
+		t.Fatalf("still unread: %s", s)
+	}
+}
+
 func TestTheBudgetCoversTheLevelsOfTheSameCall(t *testing.T) {
 	t.Parallel()
 	c := startDaemon(t)

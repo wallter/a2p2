@@ -237,7 +237,7 @@ func status(c *cmd, all bool) error {
 		if st.Waiting > 0 {
 			fmt.Fprintf(out, "requests %d pending. Run a2p2 confirm to review.\n", st.Waiting)
 		}
-		printJoining(out, st.Joining)
+		printJoining(out, st)
 		if len(st.Permissions) > 0 {
 			fmt.Fprintln(out, "allowed  while you were away (a2p2 allow dismiss marks it as read, a2p2 allow stop ends it)")
 			printPermissions(out, st.Permissions)

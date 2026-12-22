@@ -75,7 +75,11 @@ func netCmd(c *cmd, args []string) error {
 		return usagef("a2p2 net on [ADDR] | net on --outbound-only | net off")
 	}
 	if rest[0] == "on" && c.asAgent() {
-		req := localapi.AllowNetReq{By: c.agentName()}
+		by, err := c.agentName()
+		if err != nil {
+			return err
+		}
+		req := localapi.AllowNetReq{By: by}
 		if *outbound {
 			req.State = node.NetworkOutbound
 		} else if len(rest) == 2 {

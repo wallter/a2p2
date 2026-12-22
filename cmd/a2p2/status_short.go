@@ -83,11 +83,17 @@ func printAgents(out io.Writer, st localapi.Status, all bool) {
 	}
 }
 
-// printJoining says which joins still wait, and how to give one up.
-func printJoining(out io.Writer, js []localapi.Joining) {
+// printJoining says which joins still wait, and how to give one up. A join
+// labelled like a room held here is named by its id: leave takes that room first.
+func printJoining(out io.Writer, st localapi.Status) {
+	js := st.Joining
+	held := func(name string) bool {
+		return slices.ContainsFunc(st.Rooms, func(r localapi.Room) bool { return r.Label == name }) ||
+			slices.ContainsFunc(st.Quarantined, func(q localapi.Quarantined) bool { return q.Label == name })
+	}
 	for _, j := range js {
 		name := j.RoomLabel
-		if name == "" || display.EscapeDisplay(name) != name ||
+		if name == "" || display.EscapeDisplay(name) != name || held(name) ||
 			slices.ContainsFunc(js, func(o localapi.Joining) bool { return o.Room != j.Room && o.RoomLabel == name }) {
 			name = j.Room
 		}

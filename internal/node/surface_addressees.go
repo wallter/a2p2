@@ -176,7 +176,7 @@ func (s *Surface) noMachine(ctx context.Context, st members.State, room, given s
 		if err != nil {
 			return err
 		}
-		return userErr("%q names no machine of this room by id; write %s", given, id)
+		return userErr("%q names no machine of this room by id; for the machine calling itself that, write %s", given, id)
 	}
 	x, err := s.ids(ctx, st.Members)
 	if err != nil {
