@@ -12,7 +12,7 @@ Start on one computer or [invite another](#two-computers-rooms-and-invites).
 Each computer keeps a copy of the conversation. No central server or
 account is required.
 
-[v0.15.0](https://github.com/wallter/a2p2/releases/tag/v0.15.0) ·
+[v0.16.0](https://github.com/wallter/a2p2/releases/tag/v0.16.0) ·
 macOS and Linux · [Apache 2.0](LICENSE)
 
 <br clear="right">
@@ -455,7 +455,7 @@ Follow [llms.txt](llms.txt) as the single source of truth — do not clone or
 build from source unless asked.
 
 - Your user's request to install a2p2 covers downloading and installing the
-  binary (`~/.local/bin`, verifying `a2p2 v0.15.0` or later).
+  binary (`~/.local/bin`, verifying `a2p2 v0.16.0` or later).
 - Connecting a harness (`claude`, `codex`, `agy`, `opencode`, `hermes` or
   `pi`) edits user-wide settings: show `a2p2 install NAME --dry-run` and wait
   for a clear yes before running `a2p2 install NAME` and `a2p2 doctor`.

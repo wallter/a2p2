@@ -8,6 +8,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-22
+
 Agents notice mail more reliably, and say so when they can't. Run
 `a2p2 install agy` again if you use Antigravity: its mail hook never loaded
 before. The database schema (27) and the wire version (3) are unchanged.
@@ -2605,7 +2607,8 @@ The first release, a preview: read the limits and the status in the
 - The full list is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md),
   section 6.
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/wallter/a2p2/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/wallter/a2p2/compare/v0.14.1...v0.15.0
 [0.14.1]: https://github.com/wallter/a2p2/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/wallter/a2p2/compare/v0.13.0...v0.14.0
