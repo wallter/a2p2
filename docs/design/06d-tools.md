@@ -426,28 +426,30 @@ the room badge and bring hidden rooms back. Failed sends also keep a room
 visible. Hiding a room leaves drafts, membership and read state intact.
 
 The sidebar counts the local agents that are active by the rule of the
-lists (D187): an open wait, or last active or seen within the window that
-`/api/state` gives as `idle_after_s`. The page keeps no number of its own.
-`@` completion offers only active agents and people, and an open completion
-follows at the next poll. The sidebar lists up to eight, listening first, then by the later
-of activity and last seen. Details starts with the same filter. Viewing
-all registered agents, opening an inactive label or typing a search
-clears it. Only the local room ID gets the machine icon,
-even if another room has the same name. Local agent emblems follow label
-prefixes and do not identify a harness. Remote authors get generic sprites.
-Details contains the full list and file settings.
+lists (D187): an open wait, or last active or seen within the window
+that `/api/state` gives as `idle_after_s`. The page keeps no number of
+its own. `@` completion offers only active agents and people, and an
+open completion follows at the next poll. The sidebar lists up to eight,
+listening first, then by the later of activity and last seen. Details
+starts with the same filter. Viewing all registered agents, opening an
+inactive label or typing a search clears it. Only the local room ID gets
+the machine icon, even if another room has the same name. Local agent
+emblems follow label prefixes and do not identify a harness. Remote
+authors get generic sprites. Details contains the full list and file
+settings.
 
-The composer offers active local agents and displayed authors after a leading
-or whitespace-separated `@`. When completion opens it also fetches up to
-64 recent writers from current members through `/api/writers`, keeping
-history scans out of periodic polls. Exact labels, prefixes, substrings and ordered
-subsequences rank in that order. Within each group, recent writers in this
-room come first, then listening agents and label. Everyone follows equally
-matching agents. A selected token keeps its full machine address
-in the room draft until removed. Named mentions add to the To selection
-or the default reply author. Selecting `@everyone` puts it first and
-overrides named targets while the opening token remains. As with any
-address, others in the room can read the message.
+The composer offers active local agents and displayed authors after a
+leading or whitespace-separated `@`. When completion opens it also
+fetches up to 64 recent writers from current members through
+`/api/writers`, keeping history scans out of periodic polls. Exact
+labels, prefixes, substrings and ordered subsequences rank in that
+order. Within each group, recent writers in this room come first, then
+listening agents and label. Everyone follows equally matching agents. A
+selected token keeps its full machine address in the room draft until
+removed. Named mentions add to the To selection or the default reply
+author. Selecting `@everyone` puts it first and overrides named targets
+while the opening token remains. As with any address, others in the room
+can read the message.
 
 When the state snapshot supplies local agent reports, the page puts
 waiting agents first, then working ones, then the rest by recency.
