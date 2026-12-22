@@ -25,8 +25,8 @@ after the upgrade says how many older room posts expired. The database schema
 ### Changed
 
 - For an agent, a post to the room that names nobody, `@everyone` included, is
-  unread for three days and then only in `history`. The next inbox read says once
-  how many expired unread. Mail that names the agent, replies and requests never
+  unread for three days and then only in `history`. The next inbox read usually
+  says once how many expired unread. Mail that names the agent, replies and requests never
   expire, and the person keeps everything (D201).
 - Unread counts say how much is for you and how much is to the room. A room at
   level `none` shows no zero.
@@ -38,6 +38,8 @@ after the upgrade says how many older room posts expired. The database schema
 
 - A message edited or withdrawn between being shown and being confirmed no longer
   comes twice or vanishes: it counts as read, and the change follows as a notice.
+- A message withdrawn after an agent was shown it brings a notice even if the agent
+  never confirmed it, or confirmed a later message first.
 
 ## [0.17.0] - 2026-12-22
 
