@@ -126,9 +126,21 @@ func TestAnEditOrWithdrawalOfAnExpiredPostBringsNothingBack(t *testing.T) {
 	for _, a := range []string{"bob", "carol"} {
 		wantKinds(t, r.inbox(a))
 	}
-	if res := r.confirm("bob", page[2:]); res[0].Confirmed || res[0].Reason != SeenVersionChanged {
-		t.Fatalf("the old version of an edited post: %+v", res)
+	// Confirmed as read, the reader is told of its edit, as of any other.
+	r.seen("bob", page[2:])
+	wantKinds(t, r.read("bob"), "replaced:new text")
+	wantKinds(t, r.inbox("carol"))
+}
+
+func TestAnUnreadPostWhoseTextExpiredDoesNotComeBackWhenTheClockIsSetBack(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.send("alice", Draft{Text: "post"})
+	r.now = r.now.Add(store.Retention)
+	if err := r.m.Prune(context.Background()); err != nil {
+		t.Fatal(err)
 	}
+	r.now = r.now.Add(-store.Retention)
 	wantKinds(t, r.inbox("bob"))
 }
 

@@ -155,9 +155,13 @@ decides it, inside `decide`, so the inbox, every count, waits and hooks agree. T
 walk passes such a post before it looks for the text, so a missing one holds back
 nothing. An expiry is no event: it wakes nothing, and an open wait goes on.
 
-`Seen` still confirms a post that was shown and lapsed since, wherever
-the cursor is (`lapsedShown`). An edit or a withdrawal of an unread lapsed post is no
-notice; for a post the agent has read, the notice comes as ever. Levels and
+`Seen` confirms a message at the version last shown, whatever became of it
+since and wherever the cursor is (`shownMessages`): it may have lapsed, or been
+edited or withdrawn, and then its notice follows, as after any read message. An edit or a withdrawal of an unread lapsed post is no
+notice; for a post the agent has read, the notice comes as ever, unless the
+cursor had passed the change before the post was confirmed. An expired text stays
+expired if the clock is set back; a younger post not yet told of is then
+unread again. Levels and
 `history --skipped` don't look at the age.
 
 A plain inbox read that asks (`InboxOpts.Older`; no wait, filter or `snapshot`)

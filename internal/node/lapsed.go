@@ -18,10 +18,11 @@ const entryLapsed = "lapsed"
 
 // lapsed is the one place that decides whether a post's time as unread mail is
 // over: it names nobody, answers nothing and is as old as RoomWideFor, its
-// author's clock against this machine's. The person's mail has no such end.
+// author's clock against this machine's, or its text expired, which stays so if
+// the clock is set back. The person's mail has no such end.
 func (v *roomView) lapsed(agent string, r *rec) bool {
 	return r.f.Kind == core.KindMessage && len(r.f.To) == 0 && r.f.Parent == "" &&
-		!IsPerson(agent) && v.now.Sub(r.f.Created) >= RoomWideFor
+		!IsPerson(agent) && (r.reason == store.ReasonExpired || v.now.Sub(r.f.Created) >= RoomWideFor)
 }
 
 // lapsedItem is empty for a post there is nothing to tell the agent about: it
@@ -31,36 +32,6 @@ func (g *agentState) lapsedItem(h *rec) inboxItem {
 		return inboxItem{}
 	}
 	return inboxItem{h: h, kind: entryLapsed, key: expiredMark + h.id}
-}
-
-// lapsedShown fills in the wanted items that were shown to the agent and have
-// lapsed since, which no walk visits, and says how many.
-func (v *roomView) lapsedShown(g *agentState, agent string, wanted map[string]inboxItem) (int, error) {
-	n := 0
-	for key := range wanted {
-		_, id := cutNotice(key)
-		h, err := v.get(id)
-		if err != nil {
-			return n, err
-		}
-		if h == nil || !v.lapsed(agent, h) || v.hidden(h.author) {
-			continue
-		}
-		if ok, err := v.unconfirmed(g, agent, h); err != nil {
-			return n, err
-		} else if !ok {
-			continue
-		}
-		item, _, err := v.messageItem(h)
-		if err != nil {
-			return n, err
-		}
-		if item.key == key {
-			wanted[key] = item
-			n++
-		}
-	}
-	return n, nil
 }
 
 func (w *inboxWindow) noteLapsed(room string, g *agentState) {

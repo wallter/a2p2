@@ -1581,6 +1581,45 @@ func TestImplementationAgreesWithTheDeliveryModelOnRandomSchedules(t *testing.T)
 		c.retries, c.stopped, c.injected, c.missing, c.repaired, c.lateRegs, c.remoteBriefs)
 }
 
+func TestImplementationAgreesWithTheDeliveryModelWhenTheClockIsSetBackPastAPostsExpiry(t *testing.T) {
+	t.Parallel()
+	const m = "M"
+	seen := func(agent string) op { return op{kind: opSeenAll, machine: m, agent: agent} }
+	back := op{kind: opSkew, machine: m, n: -40 * 24}
+	for name, ops := range map[string][]op{
+		"single_57": {
+			{kind: opSend, machine: m, agent: "carol", ask: true},
+			{kind: opSend, machine: m, agent: "carol", to: "alice"},
+			{kind: opSend, machine: m, agent: "alice", ask: true},
+			{kind: opReply, machine: m, agent: "dave", target: -3, everyone: true},
+			{kind: opReplace, machine: m, agent: "alice", target: -3},
+			{kind: opAdvance, n: 31 * 24}, seen("carol"), back, seen("carol"),
+		},
+		"single_27": {
+			{kind: opAdvance, n: 29 * 24},
+			{kind: opSend, machine: m, agent: "alice", ask: true},
+			{kind: opSend, machine: m, agent: "bob", ask: true},
+			{kind: opAdvance, n: 30*24 - 3}, seen("carol"), seen("bob"),
+			{kind: opSend, machine: m, agent: "bob", to: "bob"}, back, seen("bob"),
+		},
+		"four days, unconfirmed": {
+			{kind: opSend, machine: m, agent: "alice"},
+			{kind: opSend, machine: m, agent: "alice", to: "bob"},
+			{kind: opAdvance, n: 4 * 24}, seen("bob"),
+			{kind: opSkew, machine: m, n: -2 * 24}, seen("bob"), seen("bob"),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t, map[delivery.MachineID][]string{m: {"alice", "bob", "carol", lateAgent}})
+			defer func() { h.close() }()
+			for _, o := range ops {
+				h = h.apply(o)
+			}
+		})
+	}
+}
+
 func TestImplementationAgreesWithTheDeliveryModelOnBodyRepairAcrossMachines(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, map[delivery.MachineID][]string{"M": {"alice"}, "P": {"pat"}, "Q": {"quinn"}})

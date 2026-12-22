@@ -70,8 +70,9 @@ type View struct {
 // when it was written.
 const RoomWideFor = 3 * Day
 
-func (m *Machine) lapsed(r *Record, now Time) bool {
-	return r.Kind == Message && len(r.To) == 0 && r.Parent == "" && m.clock(now)-r.Created >= RoomWideFor
+func (m *Machine) lapsed(h *held, now Time) bool {
+	r := h.rec
+	return r.Kind == Message && len(r.To) == 0 && r.Parent == "" && (h.dropped == Expired || m.clock(now)-r.Created >= RoomWideFor)
 }
 
 func (g *agentState) inTime(r *Record, m MachineID, agent string) bool {
@@ -195,7 +196,7 @@ func (m *Machine) decide(g *agentState, agent string, h *held, heads map[Machine
 
 			return nil, nil
 		}
-		if m.lapsed(r, now) {
+		if m.lapsed(h, now) {
 			return nil, nil
 		}
 		var wait *Pos
@@ -243,6 +244,13 @@ func (m *Machine) decide(g *agentState, agent string, h *held, heads map[Machine
 	}
 	e.Late = m.late(heads, r)
 	return e, nil
+}
+
+// untold: a lapsed post that was never shown to the agent. No cursor passes it,
+// so that the agent can still be told how many there are.
+func (m *Machine) untold(g *agentState, agent string, h *held, now Time) bool {
+	return m.lapsed(h, now) && h.dropped != Withdrawn && h.dropped != NotAdmitted && !g.listed(h.rec) &&
+		relevant(h.rec, m.ID, agent) && !g.keptOut(h) && m.unconfirmed(g, agent, h.rec)
 }
 
 func (m *Machine) messageEntry(h *held) (*Entry, *Pos) {
@@ -338,6 +346,9 @@ func (m *Machine) walk(g *agentState, agent string, advance bool, now Time) ([]E
 					break
 				}
 				delete(wait, s)
+				if advance && e == nil && m.untold(g, agent, h, now) {
+					break
+				}
 				if e != nil {
 					if advance {
 						break
@@ -434,11 +445,11 @@ func (w *World) Confirm(id MachineID, agent string, entries []Entry) ([]bool, er
 		return nil, err
 	}
 	now := v.Entries
-	for _, e := range entries { // shown to the agent, and lapsed since
-		if h := m.get(e.Message); h != nil && m.lapsed(h.rec, w.Now) && m.unconfirmed(g, agent, h.rec) {
-			if x, _ := m.messageEntry(h); x != nil {
-				now = append(now, *x)
-			}
+	for _, e := range entries { // a message as it was shown, whatever became of it
+		if h := m.get(e.Message); h != nil && e.Kind == Shown && h.dropped != NotAdmitted && m.unconfirmed(g, agent, h.rec) {
+			x := m.entry(h, Shown, e.Key)
+			x.Version = e.Version
+			now = append(now, *x)
 		}
 	}
 	ok := make([]bool, len(entries))
@@ -470,6 +481,28 @@ func (w *World) Confirm(id MachineID, agent string, entries []Entry) ([]bool, er
 	_, pos, _ := m.walk(g, agent, true, w.Now)
 	g.cursor = pos
 	return ok, nil
+}
+
+// Told tells the agent of the posts that lapsed unread, once, and returns how
+// many there were.
+func (w *World) Told(id MachineID, agent string) (int, error) {
+	m, err := w.awake(id)
+	if err != nil {
+		return 0, err
+	}
+	g := m.st.agents[agent]
+	if g == nil {
+		return 0, ErrNoMachine
+	}
+	n := 0
+	for rid, h := range m.st.recs {
+		if m.untold(g, agent, h, w.Now) {
+			g.seen["x:"+string(rid)] = true
+			n++
+		}
+	}
+	_, g.cursor, _ = m.walk(g, agent, true, w.Now)
+	return n, nil
 }
 
 func (w *World) Showed(id MachineID, agent string, es []Entry) error {

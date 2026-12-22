@@ -336,7 +336,7 @@ func TestSurfaceInboxWaitReturnsWhenAMessageArrives(t *testing.T) {
 	}
 }
 
-func TestSurfaceSeenConfirmsOnlyWhatTheInboxShowsNow(t *testing.T) {
+func TestSurfaceSeenConfirmsOnlyWhatTheInboxLastShowed(t *testing.T) {
 	t.Parallel()
 	e := newSurf(t)
 	ctx := context.Background()
@@ -345,6 +345,7 @@ func TestSurfaceSeenConfirmsOnlyWhatTheInboxShowsNow(t *testing.T) {
 	m := e.send(SendInput{Agent: alice, Text: "v1"})
 	es := e.inbox(bob)
 	e.send(SendInput{Agent: alice, Replaces: m.ID, Text: "v2"})
+	e.inbox(bob)
 	res, err := e.s.Seen(ctx, bob, []store.Read{{Key: es[0].Key, Version: es[0].Version}, {Key: strings.Repeat("a", 32)}})
 	if err != nil || len(res) != 2 || res[0].Confirmed || res[0].Reason != SeenVersionChanged || res[1].Confirmed || res[1].Reason != SeenNotShown {
 		t.Fatalf("seen = %+v, %v", res, err)

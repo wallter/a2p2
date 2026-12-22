@@ -474,21 +474,29 @@ func TestCrashBetweenShowAndSeenShowsTheEntriesAgain(t *testing.T) {
 	wantKinds(t, r.inbox("bob"), "message:two")
 }
 
-func TestSeenOfAVersionNoLongerShownIsRefusedAndTheRestApplied(t *testing.T) {
+func TestAMessageEditedOrWithdrawnBetweenShowingAndConfirmingIsReadOnceAndTheReaderIsTold(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	m := r.send("alice", Draft{Text: "v0"})
-	n := r.send("alice", Draft{Text: "other"})
+	ctx := context.Background()
+	edited, gone := r.send("alice", Draft{Text: "v0"}), r.send("alice", Draft{Text: "secret"})
+	r.send("alice", Draft{Text: "other"})
 	es := r.inbox("bob")
 	r.tick()
-	if _, err := r.m.Replace(context.Background(), mRoom, "alice", m, "v1"); err != nil {
+	if _, err := r.m.Replace(ctx, mRoom, "alice", edited, "v1"); err != nil {
 		t.Fatal(err)
 	}
-	res := r.confirm("bob", es)
-	if res[0].Confirmed || res[0].Reason != SeenVersionChanged || !res[1].Confirmed || res[1].Key != n {
-		t.Fatalf("results %+v", res)
+	if _, err := r.m.Withdraw(ctx, mRoom, "alice", gone); err != nil {
+		t.Fatal(err)
 	}
-	wantKinds(t, r.inbox("bob"), "message:v1")
+	r.seen("bob", es)
+	wantKinds(t, r.read("bob"), "replaced:v1", "withdrawn:")
+	wantKinds(t, r.read("bob"))
+
+	// Not confirmed, it is a message still, as it is now.
+	wantKinds(t, r.inbox("carol"), "message:v1", "message:other")
+	if res := r.confirm("carol", es); res[0].Confirmed || res[0].Reason != SeenVersionChanged || res[1].Confirmed || !res[2].Confirmed {
+		t.Fatalf("carol was shown the edit, not the first text: %+v", res)
+	}
 }
 
 func TestSeenRefusesEntriesInboxWouldNotShowAndHandledStaysTiedToShownText(t *testing.T) {

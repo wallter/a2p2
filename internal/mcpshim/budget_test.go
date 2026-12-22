@@ -424,7 +424,7 @@ func TestAMessageReplacedOrWithdrawnBetweenPagesIsShownAsItIsNow(t *testing.T) {
 		}
 	}
 
-	if s := seen[ids[0]]; len(s) != 1 || s[0] != "message:m00 shown, then replaced" {
+	if s := seen[ids[0]]; len(s) != 1 || s[0] != "replaced:m00 shown, then replaced" {
 		t.Fatalf("shown then replaced: %q", s)
 	}
 	if s := seen[ids[n]]; len(s) != 1 || s[0] != "message:replaced before it was shown" {

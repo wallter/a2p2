@@ -114,7 +114,11 @@ func TestUnreadCountTracksEditsAndConfirmations(t *testing.T) {
 	e.inbox(b)
 	e.send(SendInput{Agent: a, Text: "revision", Replaces: root.ID})
 	check(1)
-	confirm(SeenVersionChanged)
+	// Confirming the draft as read leaves its edit unread, now as a notice.
+	if rs, err := e.s.Seen(ctx, b, read); err != nil || !rs[0].Confirmed {
+		t.Fatalf("%+v: %v", rs, err)
+	}
+	check(1)
 	e.read(b)
 	check(0)
 	e.send(SendInput{Agent: a, Text: "final", Replaces: root.ID})

@@ -88,9 +88,6 @@ func TestAShortVersionConfirmsOnlyTheVersionShown(t *testing.T) {
 	}
 	e.inbox(bob)
 	one := e.send(SendInput{Agent: alice, Replaces: m.ID, Text: "second"})
-	if r := seen(""); r.Confirmed || r.Reason != SeenVersionChanged {
-		t.Fatalf("edited after it was shown: %+v", r)
-	}
 	if r := seen(ShortID(one.ID)); r.Confirmed || r.Reason != SeenNotShown {
 		t.Fatalf("an edit not shown yet: %+v", r)
 	}

@@ -49,6 +49,7 @@ func TestSeenAcrossRoomsKeepsRequestOrderAndChecksVersions(t *testing.T) {
 		t.Fatalf("got %d entries", got)
 	}
 	e.send(SendInput{Agent: a, Replaces: local.ID, Text: "edited"})
+	e.inbox(b) // shows the edit: the first text is no longer what it was shown
 
 	reads := make([]store.Read, 257)
 	for i := range reads {

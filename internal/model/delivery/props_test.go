@@ -604,7 +604,7 @@ func (h *harness) check() {
 						continue
 					}
 					rid := x.rec.ID
-					if !relevant(x.rec, id, a) || !g.inTime(x.rec, id, a) || m.lapsed(x.rec, h.w.Now) || l.keys[string(rid)] ||
+					if !relevant(x.rec, id, a) || !g.inTime(x.rec, id, a) || m.lapsed(x, h.w.Now) || l.keys[string(rid)] ||
 						l.keys["x:"+string(rid)] || x.dropped == Withdrawn || x.dropped == NotAdmitted ||
 						h.handledBy[string(id)+"|"+string(rid)] {
 						continue
@@ -791,6 +791,9 @@ func (h *harness) quiesce() {
 	for _, id := range w.Members() {
 		m := w.Machine(id)
 		for _, a := range m.agents {
+			if _, err := w.Told(id, a); err != nil {
+				h.fail("Q3: %s/%s: %v", id, a, err)
+			}
 			g := m.st.agents[a]
 			for s := range m.st.contig {
 				if g.cursor[s] < m.contigOf(s) {

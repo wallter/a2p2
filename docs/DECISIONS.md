@@ -4216,7 +4216,9 @@ IDs for each.
 
 `seen` takes the 12-character ID that every other command takes, and `inbox --peek`
 and `wait --print` print it. An ID alone means the message as first sent, so only an
-edited message needs a version, short too. What the reader was not shown is still
+edited message needs a version, short too. A message edited or withdrawn after it was
+shown is confirmed as shown, and the change follows as a notice; before, the message
+came a second time, or a withdrawal went unsaid (D3, D9). What the reader was not shown is still
 refused, and a short form that fits two records is refused with the full ones.
 
 Nor could an agent tell a question to it alone from one to many. An unread entry
