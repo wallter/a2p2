@@ -422,6 +422,45 @@ func TestReachAsksAMemberThatDidNotAnswerAgainAfterTenMinutesAndOthersFirst(t *t
 	}
 }
 
+type slowDialBack struct {
+	first, second func() (*DialBackResponse, error)
+}
+
+func (s *slowDialBack) DialBack(context.Context, string, []string) (*DialBackResponse, error) {
+	f := s.first
+	s.first = s.second
+	return f()
+}
+
+func TestAnOlderReachabilityCheckThatEndsLaterDoesNotReplaceANewerOne(t *testing.T) {
+	t.Parallel()
+	const addr = "198.51.100.2:7423"
+	for name, late := range map[string]func() (*DialBackResponse, error){
+		"no answer": func() (*DialBackResponse, error) { return nil, errors.New("timeout") },
+		"no":        func() (*DialBackResponse, error) { return &DialBackResponse{V: PullVersion}, nil },
+	} {
+		now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
+		var r *Reacher
+		s := &slowDialBack{second: func() (*DialBackResponse, error) {
+			return &DialBackResponse{V: PullVersion, Reached: []string{addr}}, nil
+		}}
+		s.first = func() (*DialBackResponse, error) {
+			now = now.Add(time.Second)
+			if got := r.Check(t.Context(), []string{"p"}, true); got.State != ReachYes {
+				t.Errorf("the newer check: %+v", got)
+			}
+			return late()
+		}
+		r = NewReacher(s, ReachOpts{Addrs: func() []string { return []string{addr} }, Now: func() time.Time { return now }})
+		if got := r.Check(t.Context(), []string{"p"}, false); got.State != ReachYes {
+			t.Errorf("%s: the older check left %+v", name, got)
+		}
+		if len(r.silent) != 0 {
+			t.Errorf("%s: the member that answered last counts as silent: %v", name, r.silent)
+		}
+	}
+}
+
 func TestNetCheckTriesEachMemberAndAsksThoseReachedToDialBack(t *testing.T) {
 	a, b, c, _, _ := dialBackRoom(t)
 	rooms, _ := a.r.List(context.Background())
