@@ -8,6 +8,37 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-22
+
+Mail now wakes an idle Claude Code session, also mail from another computer.
+Run `a2p2 install claude` once more to add the hook that does it. The database
+schema (27) and the wire version (3) are unchanged.
+
+### Added
+
+- `a2p2 install claude` adds a `Stop` hook that waits for mail addressed to the
+  agent and then starts a turn with one fixed sentence, never with text from a
+  message (D195). It works in interactive sessions that ask for permission, once
+  the agent has used a2p2 since the daemon started. Seen on Linux with Claude
+  Code 2.1.355 and a stand-in model; macOS was not tried.
+- The key `wake` in `config.json`: `"off"` turns this off, `"always"` includes
+  sessions that skip permission prompts. Older versions refuse a `config.json`
+  that contains `wake`, so remove the key before going back. Their
+  `a2p2 uninstall claude` leaves the new hook behind: uninstall with this
+  version first.
+
+### Changed
+
+- `a2p2 doctor` reports a missing wake hook, with the command that adds it.
+- `whoami` and the unread notice no longer ask a Claude Code agent to run
+  `a2p2 wait` where the hook listens for it.
+
+### Fixed
+
+- A message of the person that an agent on the same machine changed was still
+  marked as the person's, beside "changed by", in the MCP results, on the
+  command line and on the page. The mark now follows who wrote the text shown.
+
 ## [0.14.1] - 2026-12-22
 
 Waiting for mail works better: a message with files comes together with its
@@ -2539,7 +2570,8 @@ The first release, a preview: read the limits and the status in the
 - The full list is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md),
   section 6.
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.14.1...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/wallter/a2p2/compare/v0.14.1...v0.15.0
 [0.14.1]: https://github.com/wallter/a2p2/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/wallter/a2p2/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/wallter/a2p2/compare/v0.12.0...v0.13.0
