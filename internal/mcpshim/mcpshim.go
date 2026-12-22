@@ -114,7 +114,7 @@ const (
 	descAck      = "Mark task done without replying (direct or ask_handled; use inbox seen to confirm reads)."
 	descAskHuman = "Ask local person (reply arrives in inbox or skipped). Grants no permission. Never assume yes."
 	descInbox    = "Read unread mail; pass each page's seen, even the last. To answer, use reply. Wait on unread/fetch."
-	descPeers    = "List rooms, machines and active agents."
+	descPeers    = "List rooms, machines and recent agents."
 	descReply    = "Reply in thread (author + up to %d posters, or to; to=[all] adds those named); marks handled if allowed. One reply to the newest answers several."
 	descSend     = "Post up to 16 KiB. Start room posts with @everyone for addressed readers. Use reply to answer."
 	descWhoami   = "Your ID, machine, rooms, levels, unread counts, and wake command."

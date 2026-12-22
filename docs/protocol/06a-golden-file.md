@@ -178,7 +178,7 @@ left out of the list (section 10.7).
       "idempotentHint": true,
       "readOnlyHint": true
     },
-    "description": "List rooms, machines and active agents.",
+    "description": "List rooms, machines and recent agents.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
