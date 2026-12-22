@@ -28,7 +28,14 @@ written. Copy and handled reports stay in `a2p2 trace` and the page.
 the configured command. It checks the executable and first argument, and
 reports explicit disable flags in the supported JSON and TOML entries.
 A broken or disabled registration still counts as present when deciding
-whether to keep an uninstall record. For Pi, it checks
+whether to keep an uninstall record. A harness whose command is not on `PATH`
+is `not_checked`, not `ok`. Each installed harness has a line on whether mail
+wakes its idle agent (`wakecheck.go`): `ok`, `no` with the reason and the next
+step, or failed when the wake hook runs a missing or another program. For
+Claude Code it reads the user's settings and the project's own
+`.claude/settings.json` and `settings.local.json`; it cannot see a session's
+permission mode. Lines with a `status` (`no`, `not_checked`) have `ok: false`
+in JSON but do not make the command fail. For Pi, it checks
 the binary path and the generated skill against one file snapshot. A
 template mismatch alone says nothing about the age of the file.
 

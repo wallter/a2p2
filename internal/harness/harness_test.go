@@ -319,12 +319,15 @@ func TestDoctor(t *testing.T) {
 	Install("claude", o)
 	Install("codex", o)
 	for _, c := range Doctor(o) {
-		if !c.OK {
+		if !c.OK && c.Name != "codex wakes when idle" {
 			t.Errorf("after install: %+v", c)
 		}
 	}
 	o.Binary = "/new/a2p2"
 	for _, c := range Doctor(o) {
+		if strings.HasSuffix(c.Name, "wakes when idle") { // wakecheck_test.go
+			continue
+		}
 		if c.Name == "codex tool approval" {
 			continue
 		}
@@ -350,7 +353,7 @@ func TestDoctorSaysWhenAnInstalledHarnessIsNotOnPATH(t *testing.T) {
 		if strings.HasPrefix(c.Name, "codex") {
 			t.Errorf("codex never installed, but reported: %+v", c)
 		}
-		if (c.Name == "claude" || c.Name == "opencode") && c.OK && strings.Contains(c.Info, "not on PATH") {
+		if (c.Name == "claude" || c.Name == "opencode") && !c.OK && c.Status == StatusNotChecked && strings.Contains(c.Info, "not on PATH") {
 			found[c.Name] = true
 		}
 	}

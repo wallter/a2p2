@@ -122,12 +122,17 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 			}
 		}
 	}
+	if cfg, err := daemon.LoadConfig(c.home); err != nil {
+		o.Wake = daemon.WakeOff // as the hook takes it
+	} else {
+		o.Wake = cfg.Wake
+	}
 	hs := harness.Doctor(o)
 	checks = append(checks, warns...)
 	checks = append(checks, hs...)
 	bad := 0
 	for _, ch := range checks {
-		if !ch.OK {
+		if !ch.OK && ch.Status == "" {
 			bad++
 		}
 	}
@@ -140,6 +145,10 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 		for _, ch := range checks {
 			mark := "ok  "
 			switch {
+			case ch.Status == harness.StatusNo:
+				mark = "no  "
+			case ch.Status == harness.StatusNotChecked:
+				mark = "skip"
 			case !ch.OK:
 				mark = "FAIL"
 			case strings.HasPrefix(ch.Info, "warning: "):

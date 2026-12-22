@@ -260,6 +260,15 @@ func configFile(o Options, rel []string) (string, error) {
 		dir, err := envOr(o, "CODEX_HOME", ".codex")
 		return filepath.Join(append([]string{dir}, rel[1:]...)...), err
 	}
+	if len(rel) > 0 && strings.HasPrefix(rel[0], ".claude") {
+		in := rel
+		if rel[0] == ".claude" {
+			in = rel[1:]
+		}
+		if dir := os.Getenv(claudeConfigDir); dir != "" && o.HomeDir == "" {
+			return filepath.Join(append([]string{dir}, in...)...), nil
+		}
+	}
 	home, err := o.home()
 	if err != nil {
 		return "", err

@@ -43,7 +43,7 @@ func (o Options) stateDir(checkHome bool) (string, error) {
 
 func recordPath(name string, o Options, checkHome bool) (string, error) {
 	d, err := o.stateDir(checkHome)
-	return filepath.Join(d, name+".json"), err
+	return filepath.Join(d, recordKey(name, o)+".json"), err
 }
 
 func loadRecord(name string, o Options) (*record, error) {

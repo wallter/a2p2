@@ -3,7 +3,6 @@ package harness
 import (
 	"encoding/json"
 	"os"
-	"slices"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/daemon"
@@ -25,16 +24,6 @@ const wakeHookSeconds = 7 * 24 * 60 * 60 // the longest a2p2 waits anywhere
 func Wakes(setting daemon.Wake, mode string) bool {
 	return os.Getenv("CLAUDE_CODE_ENTRYPOINT") == "cli" && setting != daemon.WakeOff &&
 		(mode != "bypassPermissions" || setting == daemon.WakeAlways)
-}
-
-// WakeInstalled reports whether the wake hook is in Claude Code's settings.
-func WakeInstalled(o Options) bool {
-	h, err := loadHooks("claude", o)
-	if err != nil {
-		return false
-	}
-	stop, _ := h.array("Stop")
-	return slices.ContainsFunc(stop, canWake)
 }
 
 // canWake reports whether a Stop entry holds a wake hook with all it needs.

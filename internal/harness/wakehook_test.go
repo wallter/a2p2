@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -179,7 +180,14 @@ func TestTheNoticeAsksForNoWaitWhereTheWakeHookListens(t *testing.T) {
 		t.Error("not installed: the notice names no wait")
 	}
 	p := hookPath("claude", Options{HomeDir: home})
-	writeHooks(t, p, `{"hooks":{"Stop":[{"hooks":[{"type":"command","asyncRewake":true,"timeout":604800,"command":"`+wakeCmd+`"}]}]}}`)
+	bin := filepath.Join(home, "a2p2")
+	writeHooks(t, p, `{"hooks":{"Stop":[{"hooks":[{"type":"command","asyncRewake":true,"timeout":604800,"command":"`+strings.Replace(wakeCmd, "/opt/a2p2", bin, 1)+`"}]}]}}`)
+	if !asks("default", "") {
+		t.Error("the hook's program is missing and the notice names no wait")
+	}
+	if err := os.WriteFile(bin, nil, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if asks("default", "") {
 		t.Error("the notice asks for a second wait")
 	}

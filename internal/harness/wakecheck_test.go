@@ -1,0 +1,160 @@
+package harness
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/wallter/a2p2/internal/daemon"
+)
+
+func wakeLine(t *testing.T, name string, o Options) Check {
+	t.Helper()
+	for _, c := range Doctor(o) {
+		if c.Name == name+" wakes when idle" {
+			return c
+		}
+	}
+	t.Fatalf("no wake line for %s: %+v", name, Doctor(o))
+	return Check{}
+}
+
+func TestDoctorSaysWhetherAnIdleClaudeSessionCanBeWoken(t *testing.T) {
+	t.Parallel()
+	o, _ := setup(t)
+	o.Run = fakeCLI(o.HomeDir)
+	o.Dir = t.TempDir()
+	if _, err := Install("claude", o); err != nil {
+		t.Fatal(err)
+	}
+	user, project := hookPath("claude", o), filepath.Join(o.Dir, ".claude", "settings.json")
+	good := readString(t, user)
+	other := filepath.Join(t.TempDir(), "a2p2")
+	if err := os.WriteFile(other, nil, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	reset := func() { writeHooks(t, user, good); os.Remove(project) }
+	for _, x := range []struct {
+		name       string
+		wake       daemon.Wake
+		set        func()
+		ok         bool
+		status     string
+		info, fix  string
+		hookListed bool // WakeInstalled, which knows no config key
+	}{
+		{"installed", "", func() {}, true, "", "skips permission prompts (doctor cannot see that)", "", true},
+		{"always", daemon.WakeAlways, func() {}, true, "", "yes, once the agent has used a2p2", "", true},
+		{"off", daemon.WakeOff, func() {}, false, StatusNo, `"off" in config.json`, "remove", true},
+		{"all hooks off", "", func() { writeHooks(t, user, strings.Replace(good, "{", `{"disableAllHooks":true,`, 1)) }, false, StatusNo, `"disableAllHooks" is on in ` + user, "remove", false},
+		{"all hooks off in the project", "", func() { writeHooks(t, project, `{"disableAllHooks":true}`) }, false, StatusNo, project, "remove", false},
+		{"the project turns hooks on again", "", func() {
+			writeHooks(t, user, strings.Replace(good, "{", `{"disableAllHooks":true,`, 1))
+			writeHooks(t, project, `{"disableAllHooks":false}`)
+		}, true, "", "yes", "", true},
+		{"missing program", "", func() { writeHooks(t, user, strings.ReplaceAll(good, o.Binary, "/gone/a2p2")) }, false, "", "/gone/a2p2, which is not there", "a2p2 install claude", false},
+		{"another program", "", func() { writeHooks(t, user, strings.ReplaceAll(good, o.Binary, other)) }, false, "", "runs another a2p2: " + other, "a2p2 install claude", true},
+		{"no hook", "", func() { writeHooks(t, user, `{}`) }, false, StatusNo, "no settings file", "a2p2 install claude", false},
+		{"only in the project", "", func() { writeHooks(t, user, `{}`); writeHooks(t, project, good) }, true, "", "by the hook in " + project, "", true},
+	} {
+		reset()
+		x.set()
+		o.Wake = x.wake
+		c := wakeLine(t, "claude", o)
+		if c.OK != x.ok || c.Status != x.status || !strings.Contains(c.Info, x.info) || !strings.Contains(c.Fix, x.fix) || (c.Fix == "") != (x.fix == "") {
+			t.Errorf("%s: %+v", x.name, c)
+		}
+		if x.wake == daemon.WakeAlways && strings.Contains(c.Info, "skips") {
+			t.Errorf("%s: %+v", x.name, c)
+		}
+		if got := WakeInstalled(o); got != x.hookListed {
+			t.Errorf("%s: WakeInstalled = %v", x.name, got)
+		}
+	}
+}
+
+func TestDoctorTakesTheHooksOfTheProjectsOwnSettings(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{"settings.json", "settings.local.json"} {
+		o, _ := setup(t)
+		o.Run = fakeCLI(o.HomeDir)
+		if _, err := Install("claude", o); err != nil {
+			t.Fatal(err)
+		}
+		user := hookPath("claude", o)
+		o.Dir = t.TempDir()
+		writeHooks(t, filepath.Join(o.Dir, ".claude", file), readString(t, user))
+		if err := os.Remove(user); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range Doctor(o) {
+			if strings.HasPrefix(c.Name, "claude") && !c.OK {
+				t.Errorf("%s: %+v", file, c)
+			}
+		}
+		if _, err := os.Stat(user); err == nil {
+			t.Error("doctor wrote the user's settings")
+		}
+	}
+}
+
+func TestDoctorSaysHowEachOtherHarnessCanBeWoken(t *testing.T) {
+	t.Parallel()
+	o, _ := setup(t)
+	o.Run = fakeCLI(o.HomeDir)
+	for name, want := range map[string]string{"codex": "a person runs", "agy": "a2p2 wait in the background", "opencode": "no way", "hermes": "notify_on_complete"} {
+		if _, err := Install(name, o); err != nil {
+			t.Fatal(name, err)
+		}
+		if c := wakeLine(t, name, o); c.OK || c.Status != StatusNo || !strings.HasPrefix(c.Info, "no") || !strings.Contains(c.Info, want) || c.Fix == "" {
+			t.Errorf("%s: %+v", name, c)
+		}
+	}
+	if c := wakeLine(t, "codex", o); !strings.Contains(c.Fix, codexRecipe) {
+		t.Errorf("%+v", c)
+	}
+	if _, err := os.Stat("../../recipes/codex-wake.md"); err != nil {
+		t.Error("the recipe the texts name is gone:", err)
+	}
+}
+
+func TestAnInstallFollowsClaudesConfigFolder(t *testing.T) {
+	home, second := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_PROJECT_DIR", t.TempDir())
+	o, _ := setup(t)
+	o.HomeDir = ""
+	run := func(dir string) {
+		t.Setenv(claudeConfigDir, dir)
+		if dir == "" {
+			dir = home
+		}
+		o.Run = fakeCLI(dir) // as Claude Code does, it keeps .claude.json there
+	}
+	hooks := func(p string) bool { b, _ := os.ReadFile(p); return strings.Contains(string(b), "--event Wake") }
+	first, other := filepath.Join(home, ".claude", "settings.json"), filepath.Join(second, "settings.json")
+	run("")
+	if _, err := Install("claude", o); err != nil || !hooks(first) {
+		t.Fatal(err)
+	}
+	run(second)
+	if WakeInstalled(o) {
+		t.Fatal("the first account's hook passed for the second's")
+	}
+	if _, err := Install("claude", o); err != nil || !hooks(other) || !WakeInstalled(o) {
+		t.Fatal(err, "no hooks in "+other)
+	}
+	for _, c := range Doctor(o) {
+		if strings.HasPrefix(c.Name, "claude") && !c.OK {
+			t.Errorf("%+v", c)
+		}
+	}
+	if rep, err := Uninstall("claude", o); err != nil || hooks(other) || !hooks(first) {
+		t.Fatalf("%v\n%s", err, rep)
+	}
+	run("")
+	if rep, err := Uninstall("claude", o); err != nil || hooks(first) {
+		t.Fatalf("the first install lost its record: %v\n%s", err, rep)
+	}
+}

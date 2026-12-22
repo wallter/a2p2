@@ -289,7 +289,9 @@ func TestDoctorChecksTheFileAdapters(t *testing.T) {
 	checks := func() map[string]Check {
 		m := map[string]Check{}
 		for _, c := range Doctor(o) {
-			m[c.Name] = c
+			if !strings.HasSuffix(c.Name, "wakes when idle") { // wakecheck_test.go
+				m[c.Name] = c
+			}
 		}
 		return m
 	}

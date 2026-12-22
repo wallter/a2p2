@@ -279,7 +279,7 @@ func TestDoctorSaysWhetherTheHookOrTheMCPRegistrationIsMissing(t *testing.T) {
 	}
 	check := func() (hook, reg Check) {
 		cs := Doctor(o)
-		if len(cs) != 2 {
+		if len(cs) != 3 {
 			t.Fatalf("checks: %+v", cs)
 		}
 		return cs[0], cs[1]

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/daemon"
 )
 
 var Names = append(append([]string{}, hookNames...), "opencode", "hermes", "pi")
@@ -25,6 +26,8 @@ type Options struct {
 	Run      func(name string, args ...string) error
 	LookPath func(file string) (string, error)
 	StateDir string
+	Dir      string      // whose project settings apply (default: the current one)
+	Wake     daemon.Wake // config.json's wake, for Doctor
 }
 
 var goos = runtime.GOOS
@@ -171,7 +174,12 @@ func loadHooks(name string, o Options) (*hookFile, error) {
 	if err != nil {
 		return nil, err
 	}
+	return loadHookFile(path, sp)
+}
+
+func loadHookFile(path string, sp spec) (*hookFile, error) {
 	h := &hookFile{path: path, spec: sp, doc: map[string]json.RawMessage{}}
+	var err error
 	h.orig, err = os.ReadFile(h.path)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
@@ -607,6 +615,10 @@ type Check struct {
 	Info string `json:"info"`
 	Fix  string `json:"fix,omitempty"`
 
+	// Status is StatusNo or StatusNotChecked for a line that is neither
+	// passed nor failed; OK is false then.
+	Status string `json:"status,omitempty"`
+
 	NotConnected bool `json:"-"`
 }
 
@@ -622,7 +634,7 @@ func AnyConnected(checks []Check) bool {
 func missingCLI(name, cli string, o Options) *Check {
 	rec, err := loadRecord(name, o)
 	if rec != nil && err == nil {
-		return &Check{Name: name, OK: true, Info: "installed by a2p2, but " + cli + " is not on PATH, so it was not checked"}
+		return notChecked(name, cli)
 	}
 	return nil
 }
@@ -658,8 +670,17 @@ func Doctor(o Options) []Check {
 				}
 			}
 		}
+		where, project := "", ""
+		if h != nil {
+			where = h.path
+		}
+		if name == "claude" && err == nil && found == "" {
+			if where, project = projectHook(o, h.path); project == "" {
+				where = h.path
+			}
+		}
 		isReg, command, regErr := registered(name, o)
-		if err == nil && regErr == nil && found == "" && !isReg {
+		if err == nil && regErr == nil && found == "" && project == "" && !isReg {
 
 			hook.OK, hook.Info, hook.Fix, hook.NotConnected = true, "not connected (to connect: a2p2 install "+name+")", "", true
 			reg.OK, reg.Info, reg.Fix, reg.NotConnected = true, "not connected", "", true
@@ -669,6 +690,12 @@ func Doctor(o Options) []Check {
 		switch want := hookCmd(name, specs[name].first, o); {
 		case err != nil:
 			hook.Info = err.Error()
+		case project != "":
+			if prog, _, same := program(project, o); !same {
+				hook.Info, hook.Fix = "hook in "+where+" points at a different a2p2 binary: "+prog, "correct that path"
+				break
+			}
+			hook.OK, hook.Info, hook.Fix = true, "unread-notice hook in "+where, ""
 		case found == "":
 			hook.Info = "the unread-notice hook is missing from " + h.path + " although the MCP server is registered"
 		case problem != "":
@@ -678,7 +705,7 @@ func Doctor(o Options) []Check {
 		default:
 			hook.OK, hook.Info, hook.Fix = true, "unread-notice hook installed in "+h.path, ""
 			if name == "claude" {
-				if WakeInstalled(o) {
+				if _, cmd := wakeHook(claudeSettings(o), o); cmd != "" {
 					hook.Info += ", and the hook that wakes an idle session on mail"
 				} else {
 					hook.OK, hook.Fix = false, "a2p2 install "+name
@@ -695,12 +722,15 @@ func Doctor(o Options) []Check {
 		} else {
 			reg.checkLaunch(command, o.Binary, regErr, "MCP server registered with "+name)
 		}
-		out = append(out, hook, reg)
+		out = append(out, hook, reg, wakeCheck(name, o))
 	}
 	for _, name := range Names[len(hookNames):] {
 		if a := adapters[name]; a.cli != "" {
 			if _, err := o.lookPath(a.cli); err == nil {
-				out = append(out, a.doctor(name, o))
+				c := a.doctor(name, o)
+				if out = append(out, c); !c.NotConnected {
+					out = append(out, wakeCheck(name, o))
+				}
 			} else if c := missingCLI(name, a.cli, o); c != nil {
 				out = append(out, *c)
 			}
