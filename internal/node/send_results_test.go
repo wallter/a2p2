@@ -3,7 +3,9 @@ package node
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
@@ -148,5 +150,71 @@ func TestASendWithFilesReportsWhatATextSendReports(t *testing.T) {
 	}
 	if text.ToOmitted == 0 || files.ToOmitted != text.ToOmitted {
 		t.Fatalf("left out: text %d, files %d", text.ToOmitted, files.ToOmitted)
+	}
+}
+
+func samePrefix(t *testing.T) (first, second string) {
+	t.Helper()
+	seen := map[string]string{}
+	for i := 0; i < 1<<21; i++ {
+		body := fmt.Sprintf("file %d", i)
+		p := core.SHA384Hex([]byte(body))[:MinFetchPrefix]
+		if prior, ok := seen[p]; ok {
+			return prior, body
+		}
+		seen[p] = body
+	}
+	t.Fatal("no two bodies share a prefix")
+	return "", ""
+}
+
+func TestFetchTakesAPrefixThatNamesOneFileTheAgentMayFetch(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	ns := filesNet(t, "a", "b")
+	a, b := ns[0], ns[1]
+	room := fileRoom(t, a, b)
+	s, err := OpenSurface(ctx, b.m, b.r, SurfaceOpts{Name: "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ag, err := s.Register(ctx, "test", "reader", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	one, two := samePrefix(t)
+	sha1, sha2 := core.SHA384Hex([]byte(one)), core.SHA384Hex([]byte(two))
+	shared := sha1[:MinFetchPrefix]
+	_, _ = a.sendFiles(room, "alice", "two files", writeSource(t, "one.txt", one), writeSource(t, "two.txt", two))
+	b.pullAll(room, a)
+	b.tickFiles()
+	fetch := func(sha string) (FetchResult, error) {
+		return s.Fetch(ctx, ag.ID, room, sha, "", time.Second)
+	}
+	refusal := func(sha string, want ...string) {
+		t.Helper()
+		_, err := fetch(sha)
+		for _, w := range want {
+			if err == nil || !strings.Contains(err.Error(), w) {
+				t.Fatalf("fetch %s: %v, want %q", sha, err, w)
+			}
+		}
+	}
+	refusal(sha1[:16], "no file shown to reader has a sha384 that starts "+sha1[:16])
+	es, err := s.History(ctx, ag.ID, room, "", 0)
+	if err != nil || len(es) != 1 {
+		t.Fatalf("history: %+v %v", es, err)
+	}
+	refusal(shared, "give more", sha1[:16], sha2[:16], "one.txt", "two.txt")
+	refusal(sha1[:MinFetchPrefix-1], "at least 8")
+	refusal(strings.Repeat("0", 16), "no file shown to reader")
+	long := MinFetchPrefix + 1
+	for sha1[:long] == sha2[:long] {
+		long++
+	}
+	r, err := fetch(sha1[:long])
+	b.f.Wait()
+	if err != nil || r.Name != "one.txt" {
+		t.Fatalf("fetch a unique prefix: %+v %v", r, err)
 	}
 }

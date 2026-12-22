@@ -33,10 +33,10 @@ func TestFetchGivenAMessageIdSaysFetchTakesTheSha384NotTheMessageId(t *testing.T
 		t.Fatalf("fetch a non-hex: %v", err)
 	}
 
-	if _, err := s.Fetch(ctx, agent, room, strings.Repeat("a", 95), "", time.Second); err == nil || !strings.Contains(err.Error(), "sha384 is 96 lowercase hex") {
+	if _, err := s.Fetch(ctx, agent, room, strings.Repeat("a", 95), "", time.Second); err == nil || !strings.Contains(err.Error(), "no file shown to reader has a sha384 that starts") {
 		t.Fatalf("fetch a cut sha384: %v", err)
 	}
-	if _, err := s.Fetch(ctx, agent, room, "abc", "", time.Second); err == nil || !strings.Contains(err.Error(), "sha384 is 96 lowercase hex") {
+	if _, err := s.Fetch(ctx, agent, room, "abc", "", time.Second); err == nil || !strings.Contains(err.Error(), "give at least 8 characters") {
 		t.Fatalf("fetch too short: %v", err)
 	}
 }

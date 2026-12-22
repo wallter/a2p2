@@ -370,3 +370,21 @@ func TestAFileSentToThePersonSaysWhereItShowsAsATextSendDoes(t *testing.T) {
 		t.Fatalf("send with a file to the person = %s", out)
 	}
 }
+
+func TestAFetchByAHashPrefixIsLeftToTheDaemon(t *testing.T) {
+	t.Parallel()
+	c := startDaemon(t)
+	a, b := connect(t, c, "alice"), connectAll(t, c, "bob")
+	agentID(t, b)
+	file := filepath.Join(t.TempDir(), "build.log")
+	if err := os.WriteFile(file, []byte("built"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ok(t, a, "send", map[string]any{"text": "the log", "files": []string{file}})
+	ok(t, b, "inbox", nil)
+	prefix := core.SHA384Hex([]byte("built"))[:node.MinFetchPrefix]
+	out := ok(t, b, "inbox", map[string]any{"fetch": prefix, "wait_seconds": 5})
+	if !strings.Contains(out, `"path":`) {
+		t.Fatalf("fetch by prefix = %s", out)
+	}
+}

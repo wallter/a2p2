@@ -33,8 +33,11 @@ The shim rejects empty lists, invalid lengths and combinations with
 
 **Inbox receipts.** A malformed `fetch` hash or a hex prefix shorter than
 12 characters in `thread`, `after` or `before` leaves the token and
-subscription unchanged. Use the file’s 96 lowercase hex `sha384` for
-`fetch`. It can be combined with `room`, `wait_seconds` and `seen`.
+subscription unchanged. `fetch` takes the file’s 96 lowercase hex `sha384`
+or its first 8 or more characters; the shim passes a prefix on and the
+daemon decides (see `fetch` in section 10), so a refusal of a prefix
+(a message id included) comes after `seen` is confirmed and says so.
+A malformed hash is not hex or is under 8 characters. `fetch` can be combined with `room`, `wait_seconds` and `seen`.
 
 After argument checks, `seen` confirms the previous page independently of the
 new request. The daemon resolves names and checks room membership after
