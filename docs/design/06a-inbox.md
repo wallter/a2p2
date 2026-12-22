@@ -255,8 +255,21 @@ version ends the wait before the CLI retries the read.
 
 **A long CLI wait (D99).** `a2p2 inbox --wait` accepts up to 7 days.
 Registration starts the daemon if needed. The wait never starts one.
-Above 120 seconds the CLI repeats calls of at most 120 seconds. A lost connection or a shutdown reply (`unavailable`)
-allows up to two minutes of retries. Other refusals end the wait.
+The CLI repeats calls of at most 120 seconds.
+
+**A daemon that is stopped or replaced during a wait.** One rule holds for
+`a2p2 wait` without `--watch` and every `a2p2 inbox --wait`, and one type
+(`versionGuard`) applies it. After a lost connection or a shutdown reply
+(`unavailable`) the wait tries again, so a restart or an upgrade to the same
+version goes unnoticed. When no call has succeeded for 10 seconds
+(`waitGone`), or the wait's own time runs out while the daemon is away, it ends
+with exit 7 and says to run the command again, which starts the daemon. When
+another version answers it ends with exit 7 too. Other refusals end it with
+exit 2, and so does a daemon that could not be started at all. A waiting
+command never starts a daemon that was stopped, so `a2p2 stop` holds until
+somebody runs a command or a tool call.
+`wait --watch` differs in one point: it never gives up on a daemon that is away
+(D166). A supervisor that restarts a watch which ended would undo `a2p2 stop`.
 
 **Waking once per burst (D160).** `a2p2 wait` is a CLI loop over the marked
 wait of D118. `--settle S` holds the first report uncommitted and peeks
@@ -339,10 +352,7 @@ index uses both ID and version.
 
 The oldest eligible set goes first. Preparing a report protects the
 committed mark it used while enforcing the shared limit. The wait marks
-nothing seen and counts as listening. The CLI (`readInboxRide`) reconnects
-to a daemon that stops or restarts, for the whole wait, and `inbox --peek
---wait` shares that code (for up to two minutes away); `wait --watch` never gives up on an
-away daemon (D166); `wait` prints one
+nothing seen and counts as listening. The CLI (`readInboxRide`) rides out a restart as `inbox --wait` does (above). `wait` prints one
 line, exit 0, or exit 3 when the time ran out. Both outcomes use the
 same JSON fields with `--json`. An expired wait has zero new reports
 and a null newest message. The README's "Waiting for
@@ -514,7 +524,13 @@ shown at its current version, and its commit keeps what other waits reported.
 label. An ordinary wait that opens ends it, and both refusals are `not_allowed`,
 on which the hook ends. It commits the report before it exits 2. If the commit
 is refused because another wait reported first, it keeps waiting. While the
-daemon is away it retries with the pauses of `a2p2 wait`. `uses_a2p2` in the
+daemon is away it retries for as long as the session lives, with pauses of 2 s
+growing to 30 s: it cannot tell the session anything without starting a turn,
+and ending would leave it deaf. It goes on at another version that still knows
+`inbox_wake`. If the new one refuses the call, the hook exits 2 once with a
+fixed text that sends the agent to its inbox, because only the end of a turn
+starts a hook of the new version. A daemon that refuses the call from the start
+wakes nobody. `uses_a2p2` in the
 `unread` answer says that the agent made a request in its own name since the
 daemon started. It is kept in memory only. `harness.Wakes` is the one place
 that looks at the config key `wake` and the permission mode.

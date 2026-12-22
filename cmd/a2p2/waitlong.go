@@ -30,15 +30,17 @@ type rawClient interface {
 }
 
 type waitRide struct {
-	Any, Forever bool
-	NoRetry      bool
-	GroupUntil   time.Time
-	Features     []string
-	pace         waitPace
+	NoRetry    bool
+	GroupUntil time.Time
+	Features   []string
+	pace       waitPace
 }
 
+var errNoBaseline = errors.New("the thread wait has no baseline")
+
+// readInboxRide reads the inbox, waiting up to wait. It rides out a daemon
+// that is away; cl, a versionGuard, decides when that has lasted too long.
 func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait time.Duration, ride waitRide) ([]byte, localapi.InboxResp, error) {
-	need := q.Filtered()
 	required := q.Needs()
 	if !ride.GroupUntil.IsZero() {
 		required = append(required, localapi.FeatureGroupWake)
@@ -59,8 +61,8 @@ func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait 
 
 		var err error
 		raw, res, err = inboxPage(ctx, cl, q, 0, minTime(end, time.Now().Add(waitMargin)))
-		if err != nil && ride.Any && unreachable(err) {
-			err = &localapi.Error{Msg: "interrupted while starting the thread wait, so the baseline is unknown: run the command again", Code: node.ErrorUnavailable, Retryable: true}
+		if err != nil && unreachable(err) {
+			err = &localapi.Error{Msg: "interrupted while starting the thread wait, so the baseline is unknown: run the command again", Code: node.ErrorUnavailable, Retryable: true, Cause: errNoBaseline}
 		}
 		if err != nil || res.ThreadNew || res.OtherNew {
 			return raw, res, err
@@ -70,15 +72,10 @@ func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait 
 		}
 		q.OtherAfter = res.OtherHead
 	}
-	limit := end
 	var last error
 	polled := false
-	if need && !ride.Forever && !baseline {
-
-		limit = minTime(end, time.Now().Add(pace.retryFor))
-	}
-	for time.Now().Before(limit) {
-		left := time.Until(limit)
+	for time.Now().Before(end) {
+		left := time.Until(end)
 		turn := min(pace.turn, left)
 		switch {
 		case turn == left && (!polled || last != nil):
@@ -96,7 +93,7 @@ func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait 
 		if !ride.GroupUntil.IsZero() {
 			q.GroupMS = max(0, time.Until(ride.GroupUntil).Milliseconds())
 		}
-		body, page, err := inboxPage(ctx, cl, q, turn, limit)
+		body, page, err := inboxPage(ctx, cl, q, turn, end)
 		if ctx.Err() != nil {
 			return nil, res, ctx.Err()
 		}
@@ -113,28 +110,19 @@ func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait 
 			if ended(q, res) {
 				break
 			}
-			limit = end
 			continue
 		}
-		if ride.NoRetry || !ride.Any && wait <= node.MaxWait || localapi.RefusalOf(err).Code != node.ErrorUnavailable {
+		if ride.NoRetry || localapi.RefusalOf(err).Code != node.ErrorUnavailable {
 			return nil, res, err
-		}
-		if last == nil && !ride.Forever {
-			if until := time.Now().Add(pace.retryFor); until.Before(end) {
-				limit = until
-			}
 		}
 		last = err
 		select {
 		case <-ctx.Done():
 			return nil, res, ctx.Err()
-		case <-time.After(pace.backoff(time.Until(limit))):
+		case <-time.After(pace.backoff(time.Until(end))):
 		}
 	}
 	if last != nil {
-		if limit.Before(end) && !ride.Forever {
-			last = fmt.Errorf("the daemon has not answered for %s: %w", pace.retryFor, last)
-		}
 		if localapi.RefusalOf(last).Code == node.ErrorUnavailable && !errors.As(last, new(*localapi.Error)) {
 
 			last = &localapi.Error{Msg: last.Error(), Code: node.ErrorUnavailable, Retryable: true, Cause: last}

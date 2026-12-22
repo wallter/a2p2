@@ -325,17 +325,17 @@ func TestInboxPeekWaitSurvivesADaemonRestartToo(t *testing.T) {
 	}
 }
 
-func TestWaitExitsTwoWhenTheDaemonStaysAwayForTheWholeWait(t *testing.T) {
+func TestWaitExitsSevenWhenTheDaemonStaysAwayForTheWholeWait(t *testing.T) {
 	t.Parallel()
 	d := newDaemonForCLI(t)
 	d.pace = shortTurns(time.Second, 20*time.Millisecond, time.Minute)
 	registerBob(t, d)
-	r := d.runBackground(t, "wait", "--as", "bob", "--wait", "2")
+	r := d.runBackground(t, "wait", "--as", "bob", "--wait", "1")
 	d.untilListening(t, "bob")
 	d.stopLocalAPI(t)
 	r.finished(t)
-	if exitCode(r.err) != 2 {
-		t.Fatalf("exit %d: %v", exitCode(r.err), r.err)
+	if exitStatus(r.err) != exitDaemonUpgraded || !errors.Is(r.err, errDaemonGone) {
+		t.Fatalf("exit %d: %v", exitStatus(r.err), r.err)
 	}
 }
 
@@ -656,7 +656,7 @@ func TestAReportWhoseCommitIsLostIsReportedAgainByTheNextWait(t *testing.T) {
 	}
 }
 
-func TestAStatusThatAnswersWhileInboxWaitStaysDownEndsAPeekWaitAtItsRetryCap(t *testing.T) {
+func TestAStatusThatAnswersWhileInboxWaitStaysDownEndsAPeekWaitWithExitSeven(t *testing.T) {
 	t.Parallel()
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -670,7 +670,7 @@ func TestAStatusThatAnswersWhileInboxWaitStaysDownEndsAPeekWaitAtItsRetryCap(t *
 	registerBob(t, d)
 	start := time.Now()
 	_, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--from", "alice", "--wait", "3600")
-	if exitCode(err) != 2 || time.Since(start) > 10*time.Second {
+	if exitStatus(err) != exitDaemonUpgraded || time.Since(start) > 10*time.Second {
 		t.Fatalf("exit %d after %s: %v", exitCode(err), time.Since(start), err)
 	}
 }

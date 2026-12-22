@@ -94,16 +94,15 @@ func checkWaitFlags(c *cmd, watch, printMail, adapter bool, settle int) error {
 	return nil
 }
 
-func (c *cmd) connectWait(deadline time.Time, giveUp time.Duration) (localapi.RegisterResp, *localapi.Client, error) {
+// connectWait registers the agent, starting the daemon if it is not running,
+// and tries again until retryEnd. A try may last until deadline, because a
+// daemon may take longer to start than one is worth trying again (D138).
+func (c *cmd) connectWait(deadline, retryEnd time.Time) (localapi.RegisterResp, *localapi.Client, error) {
 	var registration localapi.RegisterResp
 	var cl *localapi.Client
-	retryEnd := deadline
-	if giveUp > 0 {
-		retryEnd = minTime(deadline, time.Now().Add(giveUp))
-	}
 	outer := c.ctx
 	var cancel context.CancelFunc
-	c.ctx, cancel = context.WithDeadline(outer, retryEnd)
+	c.ctx, cancel = context.WithDeadline(outer, deadline)
 	err := c.pace.retryUntil(c.ctx, retryEnd, func() (err error) {
 		c.registerFor = c.pace.filled().registration
 		if registration, err = c.registerActor("wait", false); err == nil {
@@ -124,7 +123,12 @@ func (c *cmd) connectWait(deadline time.Time, giveUp time.Duration) (localapi.Re
 
 func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, delivery *wakeDelivery) error {
 	deadline := delivery.idleStart().Add(waitFor)
-	registration, cl, err := c.connectWait(deadline, 0)
+	retryEnd := deadline
+	if !delivery.watching {
+		delivery.guard.gone = c.pace.filled().gone
+		retryEnd = minTime(deadline, time.Now().Add(delivery.guard.gone))
+	}
+	registration, cl, err := c.connectWait(deadline, retryEnd)
 	if err != nil {
 		return delivery.transient(c, err)
 	}
@@ -133,19 +137,19 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, delivery *wake
 		if delivery.watching && c.ctx.Err() != nil {
 			return nil
 		}
-		return err
+		return delivery.guard.ended(c.ctx, err)
 	}
 	me := registration.ID
 	var res localapi.InboxResp
 	if waitFor = time.Until(deadline); waitFor > 0 {
 		q.Agent = me
-		ride := waitRide{Any: true, Forever: true, Features: registration.Features, GroupUntil: delivery.groupUntil, pace: c.pace}
+		ride := waitRide{Features: registration.Features, GroupUntil: delivery.groupUntil, pace: c.pace}
 		if _, res, err = readInboxRide(c.ctx, &delivery.guard, q, waitFor, ride); err != nil {
 			if c.ctx.Err() == nil && localapi.RefusalOf(err).Code == node.ErrorUnavailable && !errors.As(err, new(*localapi.Error)) {
 
 				err = &localapi.Error{Msg: "the daemon could not be reached for the rest of the wait: " + err.Error(), Code: node.ErrorUnavailable, Retryable: true}
 			}
-			return delivery.transient(c, err)
+			return delivery.transient(c, delivery.guard.ended(c.ctx, err))
 		}
 	}
 	if res.Unread <= 0 {

@@ -181,7 +181,7 @@ func TestAWakeHookEndedBeforeItsReportLeavesTheMailForTheNextOne(t *testing.T) {
 	reader, writer := d.wakeAgent(t, "reader"), d.wakeAgent(t, "writer")
 	d.mail(t, writer, reader)
 	c := newCmd(ctx, "hook")
-	if c.waitToWake(ctx, endsAfterAnswer{d.cl, cancel}, reader) {
+	if c.waitToWake(ctx, endsAfterAnswer{d.cl, cancel}, reader) == nil {
 		t.Fatal("a hook whose session is gone woke it")
 	}
 	hookEnds(t, d.startWake(t.Context(), reader), true, "the next hook")
@@ -199,4 +199,48 @@ func (e endsAfterAnswer) CallRaw(ctx context.Context, op string, in, out any) ([
 		e.end()
 	}
 	return raw, err
+}
+
+func (d *daemonForCLI) replaceWith(t *testing.T, wrap func(http.Handler) http.Handler) {
+	t.Helper()
+	d.stopLocalAPI(t)
+	d.h = wrap(localapi.Handler(d.s, localapi.Info{Version: "t-next"}))
+	d.startLocalAPI(t)
+}
+
+func TestTheWakeHookKeepsWaitingAcrossAnUpgradeThatStillKnowsItsCall(t *testing.T) {
+	t.Parallel()
+	d := newDaemonForCLI(t)
+	reader, writer := d.wakeAgent(t, "reader"), d.wakeAgent(t, "writer")
+	done := d.startWake(t.Context(), reader)
+	d.listening(t, "reader")
+	d.replaceWith(t, func(h http.Handler) http.Handler { return h })
+	d.listening(t, "reader")
+	d.mail(t, writer, reader)
+	hookEnds(t, done, true, "mail after the upgrade")
+}
+
+func TestTheWakeHookStartsATurnWhenAnUpgradeRefusesItsWait(t *testing.T) {
+	t.Parallel()
+	d := newDaemonForCLI(t)
+	reader := d.wakeAgent(t, "reader")
+	done := d.startWake(t.Context(), reader)
+	d.listening(t, "reader")
+	d.replaceWith(t, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/inbox_wake") {
+				r.URL.Path += "_unknown"
+			}
+			h.ServeHTTP(w, r)
+		})
+	})
+	select {
+	case r := <-done:
+		if exitStatus(r.err) != exitWake || r.stderr != replacedPrompt+"\n" {
+			t.Fatalf("%v %q", r.err, r.stderr)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the hook still waits")
+	}
+	hookEnds(t, d.startWake(t.Context(), reader), false, "the next hook, still refused, must not loop")
 }

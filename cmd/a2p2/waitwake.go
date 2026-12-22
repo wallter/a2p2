@@ -39,6 +39,9 @@ type burst struct {
 
 func (c *cmd) wakeLoop(o wakeOpts) error {
 	guard := &versionGuard{}
+	if !o.watch {
+		guard.gone = c.pace.filled().gone
+	}
 	if o.watch && !c.noSignals {
 		ctx, stop := signal.NotifyContext(c.ctx, syscall.SIGHUP)
 		defer stop()
@@ -49,7 +52,9 @@ func (c *cmd) wakeLoop(o wakeOpts) error {
 		err := c.wakeRound(o, guard, &down)
 		var out *outputError
 		switch {
-		case !o.watch, errors.As(err, &out), errors.Is(err, errDaemonUpgraded):
+		case !o.watch:
+			return guard.ended(c.ctx, err)
+		case errors.As(err, &out), errors.Is(err, errDaemonUpgraded):
 			return err
 		case err == nil, errors.Is(err, errWaitRanOut):
 			down.settled()
@@ -67,11 +72,12 @@ func (c *cmd) wakeLoop(o wakeOpts) error {
 
 func (c *cmd) wakeRound(o wakeOpts, guard *versionGuard, down *outage) error {
 	deadline := time.Now().Add(o.waitFor)
-	var giveUp time.Duration
+	tryEnd, retryEnd := deadline, minTime(deadline, time.Now().Add(c.pace.filled().gone))
 	if o.watch {
-		giveUp = c.pace.filled().retry
+		tryEnd = minTime(deadline, time.Now().Add(c.pace.filled().retry))
+		retryEnd = tryEnd
 	}
-	registration, cl, err := c.connectWait(deadline, giveUp)
+	registration, cl, err := c.connectWait(tryEnd, retryEnd)
 	if err != nil {
 		return err
 	}
@@ -84,7 +90,7 @@ func (c *cmd) wakeRound(o wakeOpts, guard *versionGuard, down *outage) error {
 	label := strings.SplitN(me, "@", 2)[0]
 	q := o.q
 	q.Agent = me
-	ride := waitRide{Any: true, Forever: !o.watch, NoRetry: o.watch, Features: registration.Features, pace: c.pace}
+	ride := waitRide{NoRetry: o.watch, Features: registration.Features, pace: c.pace}
 	if o.settle > 0 {
 		if err := localapi.RequireFeatures(ride.Features, localapi.FeatureInboxSnapshot); err != nil {
 			return err
@@ -233,7 +239,7 @@ func (c *cmd) unreadDigest(ctx context.Context, o wakeOpts, g *versionGuard, pee
 func retryLook[T any](ctx context.Context, o wakeOpts, pace waitPace, until time.Time, look func() (T, error)) (T, error) {
 	for {
 		got, err := look()
-		if err == nil || o.watch || ctx.Err() != nil || localapi.RefusalOf(err).Code != node.ErrorUnavailable || errors.Is(err, errDaemonUpgraded) {
+		if err == nil || o.watch || ctx.Err() != nil || localapi.RefusalOf(err).Code != node.ErrorUnavailable {
 			return got, err
 		}
 		wait := min(pace.filled().retry, time.Until(until))

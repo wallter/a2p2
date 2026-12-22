@@ -8,8 +8,8 @@ import (
 	"time"
 )
 
-func shortTurns(turn, retry, retryFor time.Duration) waitPace {
-	return waitPace{turn: turn, retry: retry, retryFor: retryFor}
+func shortTurns(turn, retry, gone time.Duration) waitPace {
+	return waitPace{turn: turn, retry: retry, gone: gone}
 }
 
 func TestInboxWaitsOverManyCallsAndEndsWhenAMessageArrives(t *testing.T) {
@@ -49,7 +49,7 @@ func TestALongWaitOutlivesARestartOfTheDaemonButNotItsEnd(t *testing.T) {
 	if out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--wait", "3600"); err != nil || !strings.Contains(out, "wake up") {
 		t.Fatalf("after a restart: %q %v", out, err)
 	}
-	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--wait", "3600"); err == nil || !strings.Contains(err.Error(), "has not answered for") {
+	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--wait", "3600"); exitStatus(err) != exitDaemonUpgraded || !strings.Contains(err.Error(), "run the same command again") {
 		t.Fatalf("a daemon that stays away: %v", err)
 	}
 }

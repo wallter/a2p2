@@ -270,7 +270,7 @@ func TestGroupWindowAcrossInboxTurns(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		start := time.Now()
-		ride := waitRide{Any: true, Forever: true, GroupUntil: start.Add(4 * time.Second), Features: []string{localapi.FeatureInboxFilters, localapi.FeatureWaitMark, localapi.FeatureGroupWake}}
+		ride := waitRide{GroupUntil: start.Add(4 * time.Second), Features: []string{localapi.FeatureInboxFilters, localapi.FeatureWaitMark, localapi.FeatureGroupWake}}
 		calls := 0
 		probe := groupProbe(func(q localapi.InboxReq) {
 			calls++
@@ -289,7 +289,7 @@ func TestGroupWindowAcrossInboxTurns(t *testing.T) {
 
 func TestAGroupWindowNeedsTheGroupWakeFeatureAndSendsNothingWithout(t *testing.T) {
 	t.Parallel()
-	ride := waitRide{Any: true, Forever: true, GroupUntil: time.Now().Add(4 * time.Second), Features: []string{localapi.FeatureInboxFilters, localapi.FeatureWaitMark}}
+	ride := waitRide{GroupUntil: time.Now().Add(4 * time.Second), Features: []string{localapi.FeatureInboxFilters, localapi.FeatureWaitMark}}
 	probe := groupProbe(func(localapi.InboxReq) { t.Error("read without group wake") })
 	if _, _, err := readInboxRide(t.Context(), probe, localapi.InboxReq{WaitMark: true, SignalOnly: true}, 5*time.Second, ride); !localapi.IsVersion(err) {
 		t.Fatal(err)
@@ -421,7 +421,7 @@ func TestThreadWaitKeepsBaselineAtDeadline(t *testing.T) {
 					return []byte("snapshot"), nil
 				})
 				q := localapi.InboxReq{Thread: "root"}
-				ride := waitRide{Any: true, Features: []string{localapi.FeatureInboxFilters}}
+				ride := waitRide{Features: []string{localapi.FeatureInboxFilters}}
 				raw, page, err := readInboxRide(t.Context(), call, q, wait, ride)
 				wantCalls, wantMore := 2, 1
 				switch scenario {
