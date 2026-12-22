@@ -4,7 +4,6 @@ import (
 	"context"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -15,9 +14,6 @@ const (
 	MaxInboxFilters = 16
 
 	MaxInboxFilterBytes = 256
-
-	MaxThreadCandidates = 64
-	MaxThreadDepth      = 256
 
 	ThreadNone = "none"
 )
@@ -182,14 +178,19 @@ func (s *Surface) anchor(ctx context.Context, id string) (*Entry, error) {
 		if err != nil || !ok {
 			return err
 		}
-		f := h.Record.Fields()
-		a = &Entry{Created: f.Created, FromNode: h.Record.Author(), Seq: f.Seq, Record: id, ID: id}
+		a = recordEntry(h)
 		return nil
 	})
 	if err == nil && a == nil {
 		err = codedErr(ErrorNotFound, "message %s is not held here: give the id of a message a read showed", id)
 	}
 	return a, err
+}
+
+// recordEntry holds the place of a message, without its text.
+func recordEntry(h store.Held) *Entry {
+	f, id := h.Record.Fields(), h.Record.ID()
+	return &Entry{Created: f.Created, FromNode: h.Record.Author(), Seq: f.Seq, Record: id, ID: id}
 }
 
 func normalFirst(ws []string) []string {
@@ -306,116 +307,117 @@ func (s *Surface) visibility(rd *store.Reader, room string) (visibility, error) 
 	return func(a string) bool { return a == s.m.ID || by[a].Admitted }, nil
 }
 
-func inBranch(rd *store.Reader, w *threadWatch, id string, memo map[string]bool) (bool, error) {
-	var path []string
-	cur, ok := id, false
-	for depth := 0; depth <= MaxThreadDepth; depth++ {
-		if v, known := memo[cur]; known {
-			ok = v
-			break
-		}
-		if cur == w.id {
-			ok = true
-			break
-		}
-		path = append(path, cur)
-		p, held, err := rd.ParentOf(w.room, cur)
+// walk visits the ids of the watched messages from the place on, in reading
+// order: the thread's, or the branch's as the branch view follows it.
+func (s *Surface) walk(rd *store.Reader, w *threadWatch, from store.Place, visit func(id string) (bool, error)) error {
+	if w.root {
+		return rd.WalkThreadIDs(w.room, w.thread, from, visit)
+	}
+	return rd.WalkBranchIDs(w.room, w.id, s.m.ID, false, from, visit)
+}
+
+// shows reports whether the thread view can list a message the walk visited.
+func (w *threadWatch) shows(vis visibility, h store.Held) bool {
+	return vis(h.Record.Author()) && (h.Effect != store.EffectBadReference || h.Record.ID() == w.thread)
+}
+
+// newest returns the last message the watch shows, or nil. A watch asks once,
+// when it starts, because the walk goes through every id.
+func (s *Surface) newest(ctx context.Context, w *threadWatch) (*Entry, error) {
+	var last *Entry
+	err := s.m.st.View(ctx, func(rd *store.Reader) error {
+		vis, err := s.visibility(rd, w.room)
 		if err != nil {
-			return false, err
+			return err
 		}
-		if !held || p == "" {
-			break
+		var ids []string
+		if err := s.walk(rd, w, store.Place{}, func(id string) (bool, error) {
+			ids = append(ids, id)
+			return true, nil
+		}); err != nil {
+			return err
 		}
-		cur = p
-	}
-	for _, x := range path {
-		memo[x] = ok
-	}
-	if _, known := memo[id]; !known {
-		memo[id] = ok
-	}
-	return memo[id], nil
-}
-
-func headEntry(h store.Head) Entry {
-	return Entry{Created: h.Created, FromNode: h.Author, Seq: h.Seq, Record: h.ID, ID: h.ID}
-}
-
-func (s *Surface) candidates(rd *store.Reader, w *threadWatch, after *Entry, label string, newestFirst bool) ([]Entry, error) {
-	vis, err := s.visibility(rd, w.room)
-	if err != nil {
-		return nil, err
-	}
-	var since time.Time
-	if after != nil {
-		since = after.Created
-	}
-	notAuthor, notAgent := s.m.ID, label
-	if newestFirst {
-		notAuthor, notAgent = "", ""
-	}
-	hs, err := rd.ThreadHeads(w.room, w.thread, since, notAuthor, notAgent, newestFirst, MaxThreadCandidates)
-	if err != nil {
-		return nil, err
-	}
-	memo := map[string]bool{}
-	var out []Entry
-	for _, h := range hs {
-		e := headEntry(h)
-		if !vis(h.Author) || h.Effect == store.EffectBadReference && h.ID != w.thread {
-			continue
-		}
-		if after != nil && !entryBefore(*after, e) {
-			continue
-		}
-		if !w.root {
-			if in, err := inBranch(rd, w, h.ID, memo); err != nil {
-				return nil, err
-			} else if !in {
-				continue
+		for _, id := range slices.Backward(ids) {
+			h, ok, err := rd.Record(w.room, id)
+			if err != nil {
+				return err
+			}
+			if ok && w.shows(vis, h) {
+				last = recordEntry(h)
+				return nil
 			}
 		}
-		out = append(out, e)
-	}
-	return out, nil
+		return nil
+	})
+	return last, err
 }
 
+// moved reports whether another agent's message follows the anchor, which
+// need not be a message of the branch. It asks the whole thread first: an idle
+// watch then ends its look without following the branch, and only what others
+// wrote is read.
 func (s *Surface) moved(ctx context.Context, w *threadWatch, label string) (bool, error) {
+	var from store.Place
+	if a := w.anchor; a != nil {
+		from = store.Place{Created: a.Created, Author: a.FromNode, Seq: a.Seq, ID: a.Record}
+	}
 	var found bool
 	err := s.m.st.View(ctx, func(rd *store.Reader) error {
-		es, err := s.candidates(rd, w, w.anchor, label, false)
-		found = len(es) > 0
-		return err
+		vis, err := s.visibility(rd, w.room)
+		if err != nil {
+			return err
+		}
+		look := func(id string) (bool, error) {
+			h, ok, err := rd.Record(w.room, id)
+			found = err == nil && ok && w.shows(vis, h)
+			return !found, err
+		}
+		if w.root {
+			return rd.WalkOthersThreadIDs(w.room, w.thread, from, s.m.ID, label, look)
+		}
+		others := map[string]bool{}
+		err = rd.WalkOthersThreadIDs(w.room, w.thread, from, s.m.ID, label, func(id string) (bool, error) {
+			others[id] = true
+			return true, nil
+		})
+		if err != nil || len(others) == 0 {
+			return err
+		}
+		return s.walk(rd, w, from, func(id string) (bool, error) {
+			if !others[id] {
+				return true, nil
+			}
+			return look(id)
+		})
 	})
 	return found, err
 }
 
+// inScope returns which of the unread entries belong to the watched thread or
+// branch. The rest is other mail.
 func (s *Surface) inScope(ctx context.Context, w *threadWatch, es []Entry) (map[string]bool, error) {
 	out := map[string]bool{}
-	if w == nil || len(es) == 0 {
+	unplaced := map[string]bool{}
+	for _, e := range es {
+		switch {
+		case e.Room != w.room:
+		case e.ID == w.id || w.root && e.Thread == w.thread:
+			out[e.ID] = true
+		case e.Thread == w.thread:
+			unplaced[e.ID] = true
+		}
+	}
+	if len(unplaced) == 0 {
 		return out, nil
 	}
-	memo := map[string]bool{}
 	err := s.m.st.View(ctx, func(rd *store.Reader) error {
-		for _, e := range es {
-			if e.Room != w.room {
-				continue
+		return s.walk(rd, w, store.Place{}, func(id string) (bool, error) {
+			if unplaced[id] {
+				out[id] = true
+				delete(unplaced, id)
 			}
-			switch {
-			case e.ID == w.id:
-				out[e.ID] = true
-			case e.Thread != w.thread:
-			case w.root:
-				out[e.ID] = true
-			default:
-				in, err := inBranch(rd, w, e.ID, memo)
-				if err != nil {
-					return err
-				}
-				out[e.ID] = in
-			}
-		}
-		return nil
+			return len(unplaced) > 0, nil
+		})
 	})
 	return out, err
 }
@@ -466,15 +468,7 @@ func (s *Surface) watchThread(ctx context.Context, agent, label string, o InboxO
 		}
 	default:
 
-		err = s.m.st.View(ctx, func(rd *store.Reader) error {
-			es, err := s.candidates(rd, w, nil, label, true)
-			if len(es) > 0 {
-				c := es[0]
-				w.anchor = &c
-			}
-			return err
-		})
-		if err != nil {
+		if w.anchor, err = s.newest(ctx, w); err != nil {
 			return nil, err
 		}
 	}

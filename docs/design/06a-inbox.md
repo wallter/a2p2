@@ -297,10 +297,14 @@ that mail keeps no receipt, since the command did not show it. The daemon
 returns the baseline it fixed at the start of the first call (the thread's
 newest message then, or none), and the CLI carries it, so a reply that lands
 between two calls of a long wait is not missed and the agent's own replies
-never move it. The wait is decided by a bounded look (an indexed query with the limit in
-it, over a few columns of at most 64 records newer than the baseline,
-skipping authors the thread view hides); a candidate whose text is missing
-does not end it, and the options travel on their own route, `inbox_wait`.
+never move it. Each look first asks, by index and without reading records,
+for the thread's messages after the baseline that the agent did not write.
+When there are any and a branch is watched, it follows the branch as the
+branch view does and keeps those that are in it. Neither step limits the
+number of replies or the depth. A baseline outside the branch counts by its
+place in the reading order. Messages the thread view hides are skipped; a
+candidate whose text is missing does not end the wait. The options travel
+on their own route, `inbox_wait`.
 The CLI prints the thread view returned by that same call. The CLI checks the features the query needs, once, before it sends
 any of this, and refuses with the restart error when one is missing (D163).
 The options go to `inbox_wait` so that a daemon without the route answers

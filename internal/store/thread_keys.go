@@ -5,6 +5,7 @@ const threadKeys = `SELECT id, author, agent, created, epoch, seq FROM records `
 const threadReadOrder = ` ORDER BY created, author, seq, id`
 const threadStart = `SELECT id FROM (` + threadKeys + `)` + threadReadOrder
 const threadAfter = `SELECT id FROM (` + threadKeys + `) WHERE (created, author, seq, id) > (?, ?, ?, ?)` + threadReadOrder
+const threadOthers = `SELECT id FROM (` + threadKeys + `) WHERE (created, author, seq, id) > (?, ?, ?, ?) AND NOT (author = ? AND agent = ?)` + threadReadOrder
 const threadWriters = `SELECT author, agent FROM (` + threadKeys + `) ORDER BY created DESC, author, epoch, seq`
 
 func (rd *Reader) WalkThreadIDs(room, root string, p Place, visit func(string) (bool, error)) error {
@@ -15,6 +16,14 @@ func (rd *Reader) WalkThreadIDs(room, root string, p Place, visit func(string) (
 		args = append(args, ms(p.Created), p.Author, p.Seq, p.ID)
 	}
 	return rd.walkIDs(q, args, visit)
+}
+
+// WalkOthersThreadIDs visits the messages of a thread after p, or all with a
+// zero p, that this agent did not write. It leaves them out in SQL, so an
+// agent's own replies cost a watch no record reads.
+func (rd *Reader) WalkOthersThreadIDs(room, root string, p Place, author, agent string, visit func(string) (bool, error)) error {
+	return rd.walkIDs(threadOthers, []any{room, root, room, root, root,
+		ms(p.Created), p.Author, p.Seq, p.ID, author, agent}, visit)
 }
 
 const branchKeys = `WITH RECURSIVE branch(key) AS (

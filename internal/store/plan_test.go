@@ -60,6 +60,7 @@ func TestPerRecordLookupsSeekOnTheirKeyNotOnTheWholeRoom(t *testing.T) {
 		{"full thread", fullThread, []step{{"records", "thread"}, {"t", "ref"}, {"records", "id"}, {"t", "ref"}}},
 		{"thread start", threadStart, []step{{"records", "thread"}, {"records", "id"}}},
 		{"thread after", threadAfter, []step{{"records", "thread"}, {"records", "id"}}},
+		{"thread others", threadOthers, []step{{"records", "thread"}, {"records", "id"}}},
 		{"thread writers", threadWriters, []step{{"records", "thread"}, {"records", "id"}}},
 		{"withdraw a message", sqlWithdrawMessage, []step{{"records", "id"}}},
 		{"withdraw its replacements", sqlWithdrawReplaces, []step{{"records", "ref"}, {"t", "id"}}},
@@ -252,6 +253,16 @@ func TestThreadKeysPreserveBothOrdersAcrossStreams(t *testing.T) {
 				if id != ordered[i+j].Record.ID() {
 					t.Fatalf("after %d: position %d: %s", i, j, id)
 				}
+			}
+			var others, wantOthers []string
+			for _, h := range ordered[i:] {
+				if h.Record.Author() != nodeOf(testKey("a")) || h.Record.Fields().Agent != "onee1" {
+					wantOthers = append(wantOthers, h.Record.ID())
+				}
+			}
+			err = rd.WalkOthersThreadIDs(testRoom, root.ID(), p, nodeOf(testKey("a")), "onee1", func(id string) (bool, error) { others = append(others, id); return true, nil })
+			if err != nil || !reflect.DeepEqual(others, wantOthers) {
+				t.Fatalf("others after %d: %v, want %v: %v", i, others, wantOthers, err)
 			}
 			if i < len(ordered) {
 				p = PlaceOf(ordered[i].Record)
