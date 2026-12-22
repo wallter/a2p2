@@ -248,6 +248,9 @@ func (s *Surface) Leave(ctx context.Context, room string) error {
 }
 
 func (s *Surface) cancelJoin(ctx context.Context, name string, none error) error {
+	if err := s.m.hookAt("leave:joins"); err != nil {
+		return err
+	}
 	js, err := s.m.st.Joins(ctx, store.JoinAccepted)
 	if err != nil {
 		return err
@@ -260,7 +263,11 @@ func (s *Surface) cancelJoin(ctx context.Context, name string, none error) error
 	}
 	switch len(ids) {
 	case 0:
-		return none
+		id, err := s.ResolveRoom(ctx, name)
+		if err != nil {
+			return none
+		}
+		return s.r.Leave(ctx, id)
 	case 1:
 	default:
 		return userErr("%q could name %d rooms this machine is joining: use one of their ids: %s", name, len(ids), strings.Join(ids, ", "))

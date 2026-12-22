@@ -24,6 +24,7 @@ import (
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/store"
 	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
@@ -441,6 +442,34 @@ func TestLeaveShowsTheRoomsIDAndLeavesThatID(t *testing.T) {
 	}
 	if len(left) != 1 || left[0] != id {
 		t.Fatalf("asked the daemon to leave %q, not %q", left, id)
+	}
+}
+
+func TestRoomLeaveCancelsAJoinThatStillWaitsForItsAdmin(t *testing.T) {
+	t.Parallel()
+	d := newDaemonForCLI(t)
+	room := "r_" + strings.Repeat("ab", 16)
+	if _, _, err := d.st.AddJoin(t.Context(), store.Join{Invite: "i1", Room: room, Label: "far", Created: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	state := func() string {
+		j, err := d.st.GetJoin(t.Context(), "i1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return j.State
+	}
+	if _, _, err := d.run(t, false, "yes\n", "room", "leave", "far"); err == nil || !strings.Contains(err.Error(), "terminal") || state() != store.JoinAccepted {
+		t.Fatalf("an agent: %v, join %s", err, state())
+	}
+	if _, serr, err := d.run(t, true, "no\n", "room", "leave", "far"); err == nil || !strings.Contains(serr, "join request") || state() != store.JoinAccepted {
+		t.Fatalf("answered no: %q %v, join %s", serr, err, state())
+	}
+	if out, _, err := d.run(t, true, "yes\n", "room", "leave", "far"); err != nil || !strings.Contains(out, "cancelled") || state() != store.JoinLeft {
+		t.Fatalf("answered yes: %q %v, join %s", out, err, state())
+	}
+	if out, _, err := d.run(t, true, "yes\n", "room", "leave", "far"); err == nil || !strings.Contains(err.Error(), "no room") || strings.Contains(out, "cancelled") {
+		t.Fatalf("again: %q %v", out, err)
 	}
 }
 

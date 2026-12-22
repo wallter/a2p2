@@ -92,17 +92,27 @@ func TestAJoinWhoseAdminIsAwayIsPolledOftenAtFirstAndThenOnceAMinute(t *testing.
 	}
 }
 
-func TestAClockSetBackDoesNotStopThePollsOfAJoin(t *testing.T) {
+func TestAJoinIsPolledAtItsTimeAndAtOnceAfterTheClockIsSetBack(t *testing.T) {
 	t.Parallel()
-	a, b, jn, j, link := pendingJoin(t)
-	jn.down[addrOf(a)] = true
-	*b.clock = b.clock.Add(time.Hour)
-	_, _ = j.Resume(context.Background(), 0)
-	*b.clock = b.clock.Add(-time.Hour)
-	before := link.dials
-	_, _ = j.Resume(context.Background(), 0)
-	if link.dials != before+1 {
-		t.Fatal("the join was not polled after the clock was set back")
+	start := lclock().Add(0)
+	pg := &paging{}
+	pg.tried(start, false)
+	last := start.Add(time.Hour)
+	pg.tried(last, false)
+	for _, c := range []struct {
+		after time.Duration
+		want  bool
+	}{{0, false}, {JoinRetryMax - JoinRetry, false}, {JoinRetryMax - time.Millisecond, false}, {JoinRetryMax, true}} {
+		if got := pg.due(last.Add(c.after)); got != c.want {
+			t.Errorf("%s after a poll: due %v, want %v", c.after, got, c.want)
+		}
+	}
+	for _, back := range []time.Duration{time.Second, 30 * time.Second, 2 * time.Hour} {
+		pg = &paging{silent: start}
+		pg.tried(last, false)
+		if at := last.Add(40 * time.Second); pg.due(at) || !pg.due(at.Add(-back)) {
+			t.Errorf("clock set back by %s: not polled at once", back)
+		}
 	}
 }
 
@@ -145,6 +155,27 @@ func TestLeavingARoomNotYetJoinedCancelsTheJoin(t *testing.T) {
 		}
 		a.confirm(a.onlyRequest(room).ID)
 		wantOutcome(t, b.resume(j, 0), JoinStateSigned, "")
+	}
+}
+
+func TestLeavingARoomWhoseJoinCompletesMeanwhileLeavesIt(t *testing.T) {
+	t.Parallel()
+	a, b, _, j, _ := pendingJoin(t)
+	ctx := context.Background()
+	s := &Surface{m: b.m, r: b.r, j: j, local: localRoomID(b.id), net: Network{State: NetworkOn}}
+	js, _ := b.st.Joins(ctx, store.JoinAccepted)
+	a.confirm(a.onlyRequest(js[0].Room).ID)
+	b.m.testHook = func(p string) error {
+		if p == "leave:joins" {
+			wantOutcome(t, b.resume(j, 0), JoinStateSigned, "")
+		}
+		return nil
+	}
+	if err := s.Leave(ctx, "team"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.r.State(js[0].Room); !errors.Is(err, ErrNoRoom) {
+		t.Fatalf("the room joined meanwhile is still held: %v", err)
 	}
 }
 
