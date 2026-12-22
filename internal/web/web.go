@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -139,7 +141,7 @@ func (sv *server) api(fn func(*http.Request) (any, error)) http.HandlerFunc {
 		defer cancel()
 		v, err := fn(r.WithContext(ctx))
 		if err != nil {
-			writeErr(w, err)
+			writeErr(w, r, err)
 			return
 		}
 		writeJSON(w, 200, v)
@@ -152,12 +154,21 @@ func (sv *server) raw(fn func(http.ResponseWriter, *http.Request) error) http.Ha
 			return
 		}
 		if err := fn(w, r); err != nil {
-			writeErr(w, err)
+			writeErr(w, r, err)
 		}
 	}
 }
 
-func writeErr(w http.ResponseWriter, err error) {
+// What the page shows for a failure that is not the person's to correct.
+const (
+	internalErrorText = "a2p2 could not do this (internal error). Try again; if it keeps failing, " +
+		"run `a2p2 doctor` and look in daemon.log in a2p2's home directory."
+	tooSlowText = "the a2p2 daemon took too long to answer. Try again; if it keeps happening, " +
+		"run `a2p2 doctor` and look in daemon.log in a2p2's home directory."
+	givenUpText = "the request ended before a2p2 could answer it; try again"
+)
+
+func writeErr(w http.ResponseWriter, r *http.Request, err error) {
 	var ue *node.UserError
 	var mbe *http.MaxBytesError
 	switch {
@@ -165,9 +176,38 @@ func writeErr(w http.ResponseWriter, err error) {
 		writeJSON(w, 400, map[string]string{"error": ue.Msg})
 	case errors.As(err, &mbe):
 		writeJSON(w, 413, map[string]string{"error": "request too large"})
+	case r.Context().Err() != nil || errors.Is(err, context.Canceled):
+		// The browser gave up or the daemon is stopping: not a fault to log.
+		writeJSON(w, 503, map[string]string{"error": givenUpText})
+	case errors.Is(err, context.DeadlineExceeded):
+		logErr(r, err)
+		writeJSON(w, 503, map[string]string{"error": tooSlowText})
 	default:
-		writeJSON(w, 500, map[string]string{"error": "internal error"})
+		logErr(r, err)
+		writeJSON(w, 500, map[string]string{"error": internalErrorText})
 	}
+}
+
+// logErr records a failed request by its path alone: the query, the headers and
+// the body can hold what a person wrote or a session token.
+func logErr(r *http.Request, err error) {
+	slog.Error("page", "path", r.URL.Path, "err", cleanError(err))
+}
+
+// cleanError drops the file names of a filesystem error, as the local API does.
+func cleanError(err error) string {
+	var pe *fs.PathError
+	var le *os.LinkError
+	var se *os.SyscallError
+	switch {
+	case errors.As(err, &pe):
+		return pe.Op + ": " + pe.Err.Error()
+	case errors.As(err, &le):
+		return le.Op + ": " + le.Err.Error()
+	case errors.As(err, &se):
+		return se.Syscall + ": " + se.Err.Error()
+	}
+	return err.Error()
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

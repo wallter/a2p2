@@ -453,6 +453,13 @@ state about every 15 seconds only to keep that count; it draws nothing, so
 nothing is marked shown or seen. Browsers may slow a hidden tab's timers to
 about once a minute. The page uses no notification API.
 
+When a request of the page fails for a reason that is not the person's to
+correct, the daemon log gets one line with the route path and the error, never
+the query, a header or a body. The page says to try again and then to run
+`a2p2 doctor` and read `daemon.log`; a request over the 10 s limit answers 503
+and says the daemon took too long. A request the browser gave up is not
+logged.
+
 The page still reads state on each poll, but it does not walk the unread
 mail at each one. The daemon keeps the last walk for the person, one per
 selected room and at most four, and uses it again while all of these hold: no

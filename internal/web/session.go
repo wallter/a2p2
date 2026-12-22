@@ -157,7 +157,7 @@ func (sv *server) session(w http.ResponseWriter, r *http.Request) {
 		Code string `json:"code"`
 	}
 	if err := decode(r, &in); err != nil {
-		writeErr(w, err)
+		writeErr(w, r, err)
 		return
 	}
 
