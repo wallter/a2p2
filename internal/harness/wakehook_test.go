@@ -1,0 +1,173 @@
+package harness
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/wallter/a2p2/internal/daemon"
+	"github.com/wallter/a2p2/internal/localapi"
+)
+
+const wakeCmd = "/opt/a2p2 hook --harness claude --event Wake"
+
+func stopEntries(t *testing.T, p string) []json.RawMessage {
+	t.Helper()
+	var doc struct {
+		Hooks map[string][]json.RawMessage `json:"hooks"`
+	}
+	if err := json.Unmarshal([]byte(readString(t, p)), &doc); err != nil {
+		t.Fatal(err)
+	}
+	return doc.Hooks["Stop"]
+}
+
+func TestInstallClaudeAddsTheWakeHookBesideForeignStopHooksAndUninstallTakesIt(t *testing.T) {
+	t.Parallel()
+	o, _ := setup(t)
+	p := hookPath("claude", o)
+	writeHooks(t, p, oddHooks)
+	if WakeInstalled(o) {
+		t.Fatal("the old Stop hook passed for the wake hook")
+	}
+	rep, err := Install("claude", o)
+	if err != nil || !strings.Contains(rep, "UserPromptSubmit, Stop") || !WakeInstalled(o) {
+		t.Fatalf("%v\n%s", err, rep)
+	}
+	stop := stopEntries(t, p)
+	if len(stop) != 3 || !strings.Contains(string(stop[0]), "my-wrapper") || !strings.Contains(string(stop[1]), "notify-send done") {
+		t.Fatalf("foreign Stop hooks: %s", stop)
+	}
+	var e struct{ Hooks []map[string]any }
+	if err := json.Unmarshal(stop[2], &e); err != nil || len(e.Hooks) != 1 || e.Hooks[0]["command"] != wakeCmd ||
+		e.Hooks[0]["asyncRewake"] != true || e.Hooks[0]["timeout"] != float64(604800) {
+		t.Fatalf("wake hook: %s %v", stop[2], err)
+	}
+	first := readString(t, p)
+	if rep, err = Install("claude", o); err != nil || !strings.Contains(rep, "already up to date") || readString(t, p) != first {
+		t.Fatalf("a second install changed the file: %v\n%s", err, rep)
+	}
+	if _, err := Uninstall("claude", o); err != nil || WakeInstalled(o) || strings.Contains(readString(t, p), "asyncRewake") {
+		t.Fatalf("uninstall left the wake hook: %v\n%s", err, readString(t, p))
+	}
+}
+
+func TestInstallLeavesAStopValueThatIsNoArrayAndSaysMailDoesNotWake(t *testing.T) {
+	t.Parallel()
+	o, _ := setup(t)
+	p := hookPath("claude", o)
+	writeHooks(t, p, `{"hooks":{"Stop":"mine"}}`)
+	rep, err := Install("claude", o)
+	if err != nil || !strings.Contains(rep, "does not wake") || !strings.Contains(readString(t, p), `"Stop":"mine"`) {
+		t.Fatalf("%v\n%s\n%s", err, rep, readString(t, p))
+	}
+}
+
+func TestOnlyClaudeGetsAWakeHook(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"codex", "agy"} {
+		o, _ := setup(t)
+		if _, err := Install(name, o); err != nil {
+			t.Fatal(err)
+		}
+		if got := readString(t, hookPath(name, o)); strings.Contains(got, WakeEvent) {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+}
+
+func TestDoctorSaysWhetherTheWakeHookIsThere(t *testing.T) {
+	t.Parallel()
+	o, _ := setup(t)
+	if _, err := Install("claude", o); err != nil {
+		t.Fatal(err)
+	}
+	look := func() Check {
+		for _, c := range Doctor(o) {
+			if c.Name == "claude hook" {
+				return c
+			}
+		}
+		t.Fatal("no claude hook line")
+		return Check{}
+	}
+	if c := look(); !c.OK || !strings.Contains(c.Info, "wakes an idle session") {
+		t.Fatalf("installed: %+v", c)
+	}
+	p := hookPath("claude", o)
+	writeHooks(t, p, strings.ReplaceAll(readString(t, p), "--event Wake", "--event Stop"))
+	if c := look(); c.OK || !strings.Contains(c.Info, "missing") || c.Fix != "a2p2 install claude" {
+		t.Fatalf("missing: %+v", c)
+	}
+}
+
+func TestTheWakeHookWaitsOnlyInAnInteractiveSessionOfAnAgentThatUsesA2P2(t *testing.T) {
+	t.Setenv("CLAUDE_PROJECT_DIR", "")
+	c, send, _ := hookEnv(t)
+	const manual, skips = "default", "bypassPermissions"
+	ask := func(entry, mode string, set daemon.Wake) string {
+		t.Helper()
+		t.Setenv("CLAUDE_CODE_ENTRYPOINT", entry)
+		var out bytes.Buffer
+		in := `{"cwd":"/work/proj","permission_mode":"` + mode + `","stop_hook_active":true,"hook_event_name":"Stop"}`
+		if err := HookWith(t.Context(), c, "claude", WakeEvent, "", set, strings.NewReader(in), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	send()
+	if got := ask("cli", manual, ""); got != "" {
+		t.Fatalf("an agent that only registered: %q", got)
+	}
+	agent := "claude-web@" + hookNode[:8]
+	if err := c.Call(t.Context(), "identity", localapi.IdentityReq{Agent: agent}, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range []struct {
+		entry, mode string
+		set         daemon.Wake
+		want        bool
+	}{
+		{"cli", manual, "", true}, {"cli", manual, daemon.WakeOff, false}, {"cli", manual, daemon.WakeAlways, true},
+		{"cli", skips, "", false}, {"cli", skips, daemon.WakeOff, false}, {"cli", skips, daemon.WakeAlways, true},
+		{"sdk-cli", manual, "", false}, {"sdk-cli", manual, daemon.WakeAlways, false}, {"", manual, "", false},
+	} {
+		if got := ask(x.entry, x.mode, x.set); (got == agent) != x.want || got != "" && got != agent {
+			t.Errorf("%+v: %q", x, got)
+		}
+	}
+}
+
+func TestTheNoticeAsksForNoWaitWhereTheWakeHookListens(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_PROJECT_DIR", "")
+	t.Setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
+	c, send, _ := hookEnv(t)
+	send()
+	asks := func(mode string, set daemon.Wake) bool {
+		t.Helper()
+		var out bytes.Buffer
+		in := `{"cwd":"/work/proj","permission_mode":"` + mode + `"}`
+		if err := HookWith(t.Context(), c, "claude", "UserPromptSubmit", "", set, strings.NewReader(in), &out); err != nil || !strings.Contains(out.String(), "unread") {
+			t.Fatalf("%v %q", err, out.String())
+		}
+		return strings.Contains(out.String(), "a2p2 wait")
+	}
+	if !asks("default", "") {
+		t.Error("not installed: the notice names no wait")
+	}
+	p := hookPath("claude", Options{HomeDir: home})
+	writeHooks(t, p, `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"`+wakeCmd+`"}]}]}}`)
+	if asks("default", "") {
+		t.Error("the notice asks for a second wait")
+	}
+	if !asks("bypassPermissions", "") || !asks("default", daemon.WakeOff) {
+		t.Error("the hook does not wait here and the notice names no wait")
+	}
+	if _, err := os.Stat(p); err != nil {
+		t.Fatal(err)
+	}
+}

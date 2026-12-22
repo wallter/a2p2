@@ -59,6 +59,10 @@ type InboxOpts struct {
 
 	SignalOnly bool
 
+	// Wake is the wait of a harness hook: only addressed mail that no listing
+	// has shown yet, and only while nobody else waits for the agent (D195).
+	Wake bool
+
 	Group time.Duration
 }
 

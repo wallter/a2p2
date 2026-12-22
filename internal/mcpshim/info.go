@@ -65,6 +65,8 @@ func wakeHint(harness, id string, st node.AgentIdentity) string {
 	return ""
 }
 
+const hookWakeHint = "Addressed mail wakes this session when it is idle. Start no `a2p2 wait`, unless this session skips permission prompts."
+
 type whoamiIn struct {
 	Name string `json:"name,omitempty" jsonschema:"adopt once before reading if unpinned"`
 }
@@ -172,7 +174,11 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 	if st.Listening {
 		out["listening"] = true
 	}
-	if how := wakeHint(sh.harness, id, st.AgentIdentity); how != "" {
+	how := wakeHint(sh.harness, id, st.AgentIdentity)
+	if sh.hookWakes && !st.AllRoomsAtNone() {
+		how = hookWakeHint
+	}
+	if how != "" {
 		out["wake"] = how
 	}
 	return jsonOut(out)

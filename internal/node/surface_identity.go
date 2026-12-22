@@ -118,7 +118,7 @@ func (b *AgentBoard) waitSnapshot(label string, rooms []IdentityRoom) bool {
 	defer b.mu.Unlock()
 	waits := b.listen[label]
 	if len(waits) == 0 {
-		return false
+		return b.wakes[label] != nil
 	}
 	for i := range rooms {
 		for _, kind := range [...]string{waitUnfiltered, waitFiltered} {

@@ -188,7 +188,7 @@ func NewHereNote(label string, earlier int, history string) string {
 	return display.EscapeDisplay(label) + " is new here; " + many + " in " + history + "."
 }
 
-func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts) (InboxView, error) {
+func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts) (out InboxView, err error) {
 	label, err := s.label(agent)
 	if err != nil {
 		return InboxView{}, err
@@ -197,6 +197,19 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		if room, err = s.ResolveRoom(ctx, room); err != nil {
 			return InboxView{}, err
 		}
+	}
+	if o.Wake && o.Wait > 0 {
+		wake, done, refused := s.board.claimWake(ctx, label)
+		if refused != nil {
+			return InboxView{}, refused
+		}
+		defer done()
+		ctx = wake
+		defer func() {
+			if err != nil && context.Cause(wake) == errOtherWait {
+				out, err = InboxView{}, errOtherWait
+			}
+		}()
 	}
 	limit, wait := o.Limit, o.Wait
 	switch {
@@ -220,7 +233,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 	mk := ""
 	if o.Mark {
 		f.mark = true
-		f.signalOnly = o.SignalOnly
+		f.signalOnly, f.wake = o.SignalOnly, o.Wake
 		keyRoom := room
 		if len(o.Rooms) > 0 {
 			keyRoom = strings.Join(o.Rooms, ",")
@@ -231,7 +244,7 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 	if err != nil {
 		return InboxView{}, err
 	}
-	if wait > 0 {
+	if wait > 0 && !o.Wake {
 
 		var scope waitScope
 		if o.Mark {
@@ -438,7 +451,7 @@ func (s *Surface) reportMarked(ctx context.Context, label, mk string, signalOnly
 	}
 	v.Unread = report.count
 	v.Oldest = w.oldest
-	v.Mark = s.prepare(label, mk, w.counted, report, len(v.Waiting) == 0)
+	v.Mark = s.prepare(label, mk, w.counted, report, len(v.Waiting) == 0 && !w.filter.wake)
 	return nil
 }
 

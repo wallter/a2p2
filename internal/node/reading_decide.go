@@ -121,9 +121,18 @@ func (v *roomView) addHead(heads map[string][]string, r *rec) (bool, error) {
 func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry, []Wait, error) {
 
 	if w != nil && w.filter.signalOnly {
+		if w.filter.wake && g.receipts == nil {
+			var err error
+			if g.receipts, err = v.rd.Receipts(agent, v.room); err != nil {
+				return nil, nil, err
+			}
+		}
 		_, ws, err := v.walk(g, agent, func(i inboxItem) error {
 
 			h := i.h
+			if w.filter.wake && (!admits(store.LevelAddressed, h) || i.ver != nil && g.receipts[i.key] == i.ver.id) {
+				return nil
+			}
 			if i.kind == EntryMessage && w.filter.matchesMessage(h.f.Agent, h.author, i.text.f.Text) {
 				if w.track(waitItem{h.position(), i.ver.id}) {
 					w.noteList(v, i.ver)

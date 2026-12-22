@@ -1,14 +1,19 @@
 package node
 
-import "sync"
+import (
+	"context"
+	"sync"
+)
 
 type AgentBoard struct {
 	mu     sync.Mutex
 	listen map[string]map[waitScope]int
+	wakes  map[string]context.CancelCauseFunc // the one wake wait of a label
+	users  sync.Map                           // labels that made a request in their own name
 }
 
 func NewAgentBoard() *AgentBoard {
-	return &AgentBoard{listen: make(map[string]map[waitScope]int)}
+	return &AgentBoard{listen: make(map[string]map[waitScope]int), wakes: make(map[string]context.CancelCauseFunc)}
 }
 
 type waitScope struct {
@@ -22,6 +27,9 @@ const (
 
 func (b *AgentBoard) openWait(label string, scope waitScope) (done func()) {
 	b.mu.Lock()
+	if end := b.wakes[label]; end != nil {
+		end(errOtherWait)
+	}
 	if b.listen[label] == nil {
 		b.listen[label] = make(map[waitScope]int)
 	}
@@ -47,7 +55,34 @@ func (b *AgentBoard) openWait(label string, scope waitScope) (done func()) {
 func (b *AgentBoard) Listening(label string) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return len(b.listen[label]) > 0
+	return len(b.listen[label]) > 0 || b.wakes[label] != nil
+}
+
+var errOtherWait = codedErr(ErrorNotAllowed, "another wait is open for this agent")
+
+// claimWake opens the wake wait of a label if nobody waits for it (D195). An
+// ordinary wait that opens later ends it through the context.
+func (b *AgentBoard) claimWake(ctx context.Context, label string) (context.Context, func(), error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if len(b.listen[label]) > 0 || b.wakes[label] != nil {
+		return nil, nil, errOtherWait
+	}
+	ctx, end := context.WithCancelCause(ctx)
+	b.wakes[label] = end
+	return ctx, func() {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		delete(b.wakes, label)
+		end(nil)
+	}, nil
+}
+
+// UsesA2P2 reports whether the agent made a request in its own name since the
+// daemon started. Registering, as a2p2 mcp does in every session, is none.
+func (s *Surface) UsesA2P2(label string) bool {
+	_, ok := s.board.users.Load(label)
+	return ok
 }
 
 func (s *Surface) Listening(label string) bool { return s.board.Listening(label) }

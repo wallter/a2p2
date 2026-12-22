@@ -18,6 +18,23 @@ type Config struct {
 	Advertise []string `json:"advertise,omitempty"`
 	UI        string   `json:"ui,omitempty"`
 	Secrets   bool     `json:"secrets,omitempty"`
+	Wake      Wake     `json:"wake,omitempty"`
+}
+
+// Wake says whether mail wakes an idle Claude Code session. Empty: all but
+// those that skip permission prompts (harness.Wakes, D195).
+type Wake string
+
+const (
+	WakeOff    Wake = "off"    // never
+	WakeAlways Wake = "always" // also in sessions that skip permission prompts
+)
+
+func (w *Wake) UnmarshalJSON(b []byte) error {
+	if *w = Wake(strings.Trim(string(b), `"`)); *w != WakeOff && *w != WakeAlways {
+		return fmt.Errorf(`"wake" must be "off" or "always", or left out to wake every session that asks for permission (found %s)`, b)
+	}
+	return nil
 }
 
 func (c Config) SecretsEnabled() bool { return c.Secrets }

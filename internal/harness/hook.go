@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -21,13 +22,16 @@ type hookInput struct {
 	Workspaces any `json:"workspacePaths,case:strict"`
 	StopActive any `json:"stop_hook_active,case:strict"`
 	Continuing any `json:"continuationActive,case:strict"`
+	Mode       any `json:"permission_mode,case:strict"`
 }
 
 func Hook(ctx context.Context, c *localapi.Client, name, event string, stdin io.Reader, stdout io.Writer) error {
-	return HookWith(ctx, c, name, event, "", stdin, stdout)
+	return HookWith(ctx, c, name, event, "", "", stdin, stdout)
 }
 
-func HookWith(ctx context.Context, c *localapi.Client, name, event, label string, stdin io.Reader, stdout io.Writer) error {
+// HookWith prints the unread notice or, for WakeEvent, the agent whose mail
+// the hook is to wait for, if any. wake is the config key of that name.
+func HookWith(ctx context.Context, c *localapi.Client, name, event, label string, wake daemon.Wake, stdin io.Reader, stdout io.Writer) error {
 	defer func() { _ = recover() }()
 	if c == nil {
 		return nil
@@ -74,11 +78,20 @@ func HookWith(ctx context.Context, c *localapi.Client, name, event, label string
 			return nil
 		}
 	}
-	var u localapi.Unread
-	if err := c.Call(ctx, "unread", localapi.UnreadReq{Harness: name, Label: label, Cwd: cwd}, &u); err != nil || u.Count == 0 || u.Agent == "" {
+	mode, _ := in.Mode.(string)
+	wakes := name == "claude" && Wakes(wake, mode)
+	if event == WakeEvent && !wakes {
 		return nil
 	}
-	u.NoListener = u.NoListener && name != "codex"
+	var u localapi.Unread
+	err := c.Call(ctx, "unread", localapi.UnreadReq{Harness: name, Label: label, Cwd: cwd}, &u)
+	if err == nil && event == WakeEvent && u.UsesA2P2 {
+		_, err = io.WriteString(stdout, u.Agent)
+	}
+	if err != nil || u.Count == 0 || u.Agent == "" || event == WakeEvent {
+		return nil
+	}
+	u.NoListener = u.NoListener && name != "codex" && !(wakes && WakeInstalled(Options{}))
 	notice := notice(u)
 	var out any
 	switch {

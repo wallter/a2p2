@@ -75,6 +75,21 @@ func TestAnUnknownConfigKeyIsRefusedNamingIt(t *testing.T) {
 	}
 }
 
+func TestTheWakeKeyTakesOffOrAlwaysAndNamesThemOtherwise(t *testing.T) {
+	t.Parallel()
+	for body, want := range map[string]Wake{`{}`: "", `{"wake":"off"}`: WakeOff, `{"wake":"always"}`: WakeAlways} {
+		if c, err := LoadConfig(writeConfig(t, body)); err != nil || c.Wake != want {
+			t.Errorf("%s: %q %v", body, c.Wake, err)
+		}
+	}
+	for _, v := range []string{`"on"`, `"Off"`, `""`, `false`, `true`, `null`, `1`, `["off"]`} {
+		c, err := LoadConfig(writeConfig(t, `{"wake":`+v+`}`))
+		if err == nil || !strings.Contains(err.Error(), `"wake" must be "off" or "always", or left out`) || c.Wake != "" {
+			t.Errorf("%s: %q %v", v, c.Wake, err)
+		}
+	}
+}
+
 func TestTheSecretsKeyIsABoolAndAnythingElseIsRefused(t *testing.T) {
 	t.Parallel()
 	for body, want := range map[string]bool{`{}`: false, `{"secrets":false}`: false, `{"secrets":true}`: true, `{"secrets":null}`: false} {

@@ -82,6 +82,7 @@ func (s *Surface) MarkActive(id string) {
 	if err != nil {
 		return
 	}
+	s.board.users.Store(label, true)
 	id = s.agentID(label, s.m.ID)
 	now := s.m.now()
 	a := &s.act

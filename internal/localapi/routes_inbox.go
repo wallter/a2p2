@@ -72,7 +72,7 @@ func inboxRoutes(mux *route, s *node.Surface) {
 			return MarkResp{}, err
 		}
 		o := node.InboxOpts{Rooms: r.Rooms, Limit: r.Limit, Wait: wait, MaxBytes: r.MaxBytes, Level: r.Level, Ceiling: r.Ceiling, After: r.After,
-			From: r.From, First: r.First, NotFirst: r.NotFirst, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: true, Snapshot: r.Snapshot, SignalOnly: r.SignalOnly, Group: time.Duration(r.GroupMS) * time.Millisecond}
+			From: r.From, First: r.First, NotFirst: r.NotFirst, Thread: r.Thread, ThreadAfter: r.ThreadAfter, OtherAfter: r.OtherAfter, Mark: true, Snapshot: r.Snapshot, SignalOnly: r.SignalOnly, Wake: r.Wake, Group: time.Duration(r.GroupMS) * time.Millisecond}
 		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
 		out := MarkResp{Unread: v.Unread, Mark: v.Mark, SignalOnly: r.SignalOnly, Batch: v.Batch, Overlap: v.Overlap, Oldest: Time(v.Oldest)}
 		if v.Newest != nil {
@@ -193,8 +193,9 @@ func inboxRoutes(mux *route, s *node.Surface) {
 		u, err := s.Unread(ctx, id, r.Room, r.Lines)
 		out := Unread{Agent: u.Agent, Count: u.Count, FileDecisions: u.FileDecisions,
 			From: u.From, FromHere: append([]string{}, u.FromHere...)}
-		if label, _, _ := strings.Cut(u.Agent, "@"); u.Count > 0 && label != "" {
-			out.NoListener = !s.Listening(label)
+		if label, _, _ := strings.Cut(u.Agent, "@"); label != "" {
+			out.NoListener = u.Count > 0 && !s.Listening(label)
+			out.UsesA2P2 = s.UsesA2P2(label)
 		}
 		for _, c := range u.Rooms {
 			out.Rooms = append(out.Rooms, RoomCount{Room: c.Room, Label: c.Label, Count: c.Count})

@@ -502,7 +502,21 @@ The hook notice adds "No listener is open: run a2p2 wait --as LABEL in the
 background." when the `unread` answer carries `no_listener` (D166): at least
 one unread message, not only file decisions, and no open wait for the label
 (any scope, per label). The Codex hook leaves it out because a background exit
-does not wake a Codex session.
+does not wake a Codex session. The Claude Code hook leaves it out where the
+wake hook listens.
+
+The wake hook (D195) is Claude Code's `Stop` hook, `a2p2 hook --harness claude
+--event Wake`. It waits with `inbox_mark` and `wake`, which needs `signal_only`.
+Such a wait counts only what level `addressed` admits and what no listing has
+shown at its current version, and its commit keeps what other waits reported.
+`AgentBoard.claimWake` grants it in one step, only if nobody waits for the
+label. An ordinary wait that opens ends it, and both refusals are `not_allowed`,
+on which the hook ends. It commits the report before it exits 2. If the commit
+is refused because another wait reported first, it keeps waiting. While the
+daemon is away it retries with the pauses of `a2p2 wait`. `uses_a2p2` in the
+`unread` answer says that the agent made a request in its own name since the
+daemon started. It is kept in memory only. `harness.Wakes` is the one place
+that looks at the config key `wake` and the permission mode.
 
 Hook summaries use the same walk and writer attribution. They collect
 distinct writers in order across all unread entries, even after the ten

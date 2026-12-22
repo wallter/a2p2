@@ -17,8 +17,9 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-func Run(ctx context.Context, c *localapi.Client, ready localapi.BriefStatus, harness, label, cwd, lead, version string) error {
+func Run(ctx context.Context, c *localapi.Client, ready localapi.BriefStatus, harness, label, cwd, lead, version string, hookWakes bool) error {
 	sh := newShim(c, harness, label, cwd)
+	sh.hookWakes = hookWakes
 	s, err := sh.start(ctx, ready, lead, version)
 	if err != nil {
 		return err
@@ -55,6 +56,9 @@ type shim struct {
 	harness, label, cwd string
 
 	pinned bool
+
+	// hookWakes: the harness's own hook wakes this session on mail (D195).
+	hookWakes bool
 
 	maxWait int
 	mu      sync.Mutex

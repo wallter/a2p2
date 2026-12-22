@@ -381,7 +381,9 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		if cwd == "" {
 			cwd, _ = os.Getwd()
 		}
-		return mcpshim.Run(ctx, cl, ready, *h, *label, cwd, *lead, version)
+		cfg, _ := daemon.LoadConfig(c.home)
+		wakes := *h == "claude" && harness.Wakes(cfg.Wake, "") && harness.WakeInstalled(harness.Options{})
+		return mcpshim.Run(ctx, cl, ready, *h, *label, cwd, *lead, version, wakes)
 
 	case "hook":
 		h := c.fs.String("harness", "", "harness running this hook")
@@ -405,10 +407,19 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		if _, err := os.Lstat(daemon.SockPath(c.home)); err != nil {
 			return nil
 		}
+		cfg, err := daemon.LoadConfig(c.home)
+		if err != nil {
+			cfg.Wake = daemon.WakeOff
+		}
 		cl := daemon.Client(c.home)
 		hctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
-		_ = harness.HookWith(hctx, cl, *h, *ev, *c.as, c.stdin(), c.stdout())
+		if *ev == harness.WakeEvent {
+			var agent strings.Builder
+			_ = harness.HookWith(hctx, cl, *h, *ev, *c.as, cfg.Wake, c.stdin(), &agent)
+			return c.hookWake(cl, agent.String())
+		}
+		_ = harness.HookWith(hctx, cl, *h, *ev, *c.as, cfg.Wake, c.stdin(), c.stdout())
 		return nil
 
 	case "install", "uninstall":

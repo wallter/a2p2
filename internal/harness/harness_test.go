@@ -88,6 +88,14 @@ func count(t *testing.T, p, name string) int {
 	return strings.Count(string(b), strings.TrimSpace(marker(name)))
 }
 
+// ownHooks is how many hooks install writes: Claude Code also gets the wake hook.
+func ownHooks(name string) int {
+	if name == "claude" {
+		return 2
+	}
+	return 1
+}
+
 func seed(t *testing.T, name string, o Options) string {
 
 	body := `{"model":"x","n":1.50,"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo hi"}]}],"UserPromptSubmit":[{"hooks":[{"type":"command","command":"other"}]}]}}`
@@ -120,8 +128,8 @@ func TestInstallFresh(t *testing.T) {
 			t.Errorf("claude flags: %q", r.calls[1])
 		}
 		p := hookPath(name, o)
-		if count(t, p, name) != 1 {
-			t.Errorf("%s: want one entry", name)
+		if count(t, p, name) != ownHooks(name) {
+			t.Errorf("%s: want %d entries", name, ownHooks(name))
 		}
 		var want any
 		cmd := `/opt/a2p2 hook --harness ` + name + ` --event `
@@ -130,6 +138,9 @@ func TestInstallFresh(t *testing.T) {
 			want = map[string]any{"PreInvocation": []any{map[string]any{"type": "command", "command": cmd + "PreInvocation", "timeout": 5.0}}}
 		default:
 			want = map[string]any{"UserPromptSubmit": []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": cmd + "UserPromptSubmit", "timeout": 5.0}}}}}
+			if name == "claude" {
+				want.(map[string]any)["Stop"] = []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": cmd + WakeEvent, "timeout": 604800.0, "asyncRewake": true}}}}
+			}
 			want = map[string]any{"hooks": want}
 		}
 		if got := readJSON(t, p); !reflect.DeepEqual(got, want) {
@@ -213,7 +224,7 @@ func TestExistingSurvivesIdempotentInstallAndUninstall(t *testing.T) {
 		if _, err := Install(name, o); err != nil {
 			t.Fatal(err)
 		}
-		if count(t, p, name) != 1 {
+		if count(t, p, name) != ownHooks(name) {
 			t.Errorf("%s: duplicated after double install", name)
 		}
 		if b, _ := os.ReadFile(p + ".a2p2.bak"); string(b) != body {

@@ -170,6 +170,9 @@ type (
 
 		SignalOnly bool  `json:"signal_only,omitempty"`
 		GroupMS    int64 `json:"group_ms,omitempty"`
+
+		// Wake, with signal_only: a harness hook's wait (node.InboxOpts.Wake).
+		Wake bool `json:"wake,omitempty"`
 	}
 	Entry struct {
 		Key       string `json:"key"`
@@ -681,6 +684,10 @@ type (
 		FileDecisions int    `json:"file_decisions,omitempty"`
 
 		NoListener bool `json:"no_listener,omitempty"`
+
+		// UsesA2P2: the agent made a request in its own name since the daemon
+		// started. A daemon that grants no wake wait leaves it out.
+		UsesA2P2 bool `json:"uses_a2p2,omitempty"`
 
 		From []string `json:"from,omitempty"`
 

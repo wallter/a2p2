@@ -26,7 +26,7 @@ addressees (up to 32 in `to`) only when every worker gets identical text.
 
 - Create a dedicated room (`a2p2 room create team-auth`) or use `local`.
   Post the plan once starting with `@everyone` (or addressing the workers), ending "No reply needed."
-- If your tool reports background completion, run `a2p2 wait --as lead --room team-auth`
+- If `whoami` says that mail wakes this session, start no wait. Otherwise, if your tool reports background completion, run `a2p2 wait --as lead --room team-auth`
   (repeat `--room` for several rooms, add `--settle 30`, `--not-first FYI`, or
   `--watch --json --settle 30` for Claude Code Monitor; else poll `inbox` or `wait_seconds`
   up to 30). On exit 0 confirm with `seen` (or the `a2p2 seen --as lead KEY@VERSION...`

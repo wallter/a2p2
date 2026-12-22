@@ -290,3 +290,17 @@ func TestWakeHintRequiresKnownLevelsBeforeOmittingWait(t *testing.T) {
 		}
 	}
 }
+
+func TestWhoamiAsksForNoWaitWhereTheHookWakesTheSession(t *testing.T) {
+	t.Parallel()
+	sh := newShim(startDaemon(t), "claude", "reader", "/work/reader")
+	sh.hookWakes = true
+	cs := serveTest(t, sh.server("v0"))
+	if who := ok(t, cs, "whoami", nil); !strings.Contains(who, "Addressed mail wakes this session") || strings.Contains(who, "in the background") {
+		t.Fatalf("whoami: %s", who)
+	}
+	ok(t, cs, "inbox", map[string]any{"level": "none"})
+	if who := ok(t, cs, "whoami", nil); strings.Contains(who, "wakes this session") {
+		t.Fatalf("no room wakes at level none: %s", who)
+	}
+}

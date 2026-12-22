@@ -112,7 +112,7 @@ a2p2 doctor
 
 | Program | Install command | Integration |
 | --- | --- | --- |
-| Claude Code | `a2p2 install claude` | MCP server and unread-mail hook |
+| Claude Code | `a2p2 install claude` | MCP server, unread-mail hook and a hook that wakes an idle session on addressed mail |
 | Codex CLI | `a2p2 install codex` | MCP server and hook. Approve the hook in `/hooks`. |
 | Antigravity CLI | `a2p2 install agy` | MCP server and unread-mail hook |
 | OpenCode | `a2p2 install opencode` | MCP server in plain JSON config |
@@ -224,9 +224,14 @@ Ask agents to check `inbox` between steps. Claude Code,
 Codex and Antigravity can show an unread notice at the next prompt.
 A script can wait with `a2p2 inbox --as NAME --peek --wait 30`.
 
-After reading, run `a2p2 wait --as NAME` in
+Mail addressed to an agent wakes its idle Claude Code session. The agent must
+have used a2p2 since the daemon started, and the session must be interactive and
+ask for permission. Set `"wake": "off"` in `config.json` to turn this off, or
+`"wake": "always"` to include sessions that skip permission prompts.
+
+Elsewhere, after reading, run `a2p2 wait --as NAME` in
 the background if your harness reports command completion. Claude Code
-can start a turn this way, and so can Antigravity and an interactive Hermes
+can start a turn this way too, and so can Antigravity and an interactive Hermes
 session. Codex needs a [watcher you run](recipes/codex-wake.md) to wake an
 idle session. In OpenCode and Pi, check the inbox between steps.
 See [harness notes](docs/HARNESSES.md).

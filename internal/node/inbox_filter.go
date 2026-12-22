@@ -26,6 +26,7 @@ type inboxFilter struct {
 	notFirst   []string
 	signalOnly bool
 	mark       bool
+	wake       bool
 }
 
 type fromSel struct{ label, node string }
@@ -46,6 +47,9 @@ func (o InboxOpts) checkFilters() error {
 	}
 	if o.SignalOnly && !o.Mark {
 		return userErr("signal_only requires wait_mark")
+	}
+	if o.Wake && !o.SignalOnly {
+		return userErr("wake requires signal_only")
 	}
 	if o.Mark && (o.After != "" || o.MaxBytes != 0 || o.Ceiling != 0 || o.Limit != 0) {
 		return userErr("wait_mark takes no after, limit, max_bytes or ceiling: it answers a count and the newest message")

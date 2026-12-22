@@ -142,7 +142,7 @@ func isOurs(name, cmd string) bool {
 	if !ok || strings.TrimSuffix(filepath.Base(path), ".exe") != "a2p2" {
 		return false
 	}
-	for _, ev := range hookEvents(specs[name]) {
+	for _, ev := range append(hookEvents(specs[name]), WakeEvent) {
 		if rest == marker(name)+"--event "+ev {
 			return true
 		}
@@ -214,6 +214,11 @@ func (h *hookFile) set(name, event string, want bool, o Options) (bool, error) {
 		return false, err
 	}
 	cmd := hookCmd(name, event, o)
+	cmdObj := map[string]any{"type": "command", "command": cmd, "timeout": 5}
+	if event == "Stop" {
+		cmd = hookCmd(name, WakeEvent, o)
+		cmdObj = map[string]any{"type": "command", "command": cmd, "timeout": wakeHookSeconds, "asyncRewake": true}
+	}
 	var keep []json.RawMessage
 	changed, current := false, false
 	for _, e := range arr {
@@ -254,7 +259,6 @@ func (h *hookFile) set(name, event string, want bool, o Options) (bool, error) {
 		}
 	}
 	if want && !current {
-		cmdObj := map[string]any{"type": "command", "command": cmd, "timeout": 5}
 		var entry any = cmdObj
 		if h.spec.nested {
 			entry = map[string]any{"hooks": []any{cmdObj}}
@@ -425,10 +429,19 @@ func installHooked(name string, o Options) (string, error) {
 	if c {
 		changed = append(changed, h.spec.first)
 	}
-	// Earlier versions could add an end-of-turn hook too (D112). A Stop
-	// value that is not an array is not one of those, and is left alone.
-	old, err := h.set(name, "Stop", false, o)
+	// Claude Code gets the wake hook (D195). Earlier versions could add
+	// another end-of-turn hook (D112), which goes. A Stop value that is not
+	// an array is left alone.
+	old, err := h.set(name, "Stop", name == "claude", o)
 	old = old && err == nil
+	if name == "claude" {
+		if err != nil {
+			rep = append(rep, err.Error()+", so mail does not wake an idle session")
+		}
+		if old {
+			changed, c, old = append(changed, "Stop"), true, false
+		}
+	}
 	existed := h.existed
 	if !c && !old {
 		rep = append(rep, fmt.Sprintf("hooks already up to date in %s", h.path))
@@ -652,6 +665,14 @@ func Doctor(o Options) []Check {
 			hook.Info = "hook in " + h.path + " points at a different a2p2 binary: " + found
 		default:
 			hook.OK, hook.Info, hook.Fix = true, "unread-notice hook installed in "+h.path, ""
+			if name == "claude" {
+				if WakeInstalled(o) {
+					hook.Info += ", and the hook that wakes an idle session on mail"
+				} else {
+					hook.OK, hook.Fix = false, "a2p2 install "+name
+					hook.Info = "the hook that wakes an idle session on mail is missing from " + h.path
+				}
+			}
 			if name == "codex" {
 
 				hook.Info += "; approve it in /hooks (Codex runs it only then; doctor cannot check that)"

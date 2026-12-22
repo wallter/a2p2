@@ -378,7 +378,8 @@ documentation.
 
 Conclusions drawn from this, and kept:
 
-- Waking an idle session is not portable, so it stays out of the core.
+- Waking an idle session is not portable, so it stays out of the core: for
+  Claude Code a [hook](#waking-an-idle-claude-code-session-d195) does it.
 - Waking a busy one needs no new mechanism where the harness runs shell
   commands in the background and tells the model when one exits: a lead
   starts `a2p2 wait --as LABEL` that way (default 604800 s, the longest a
@@ -403,15 +404,43 @@ Conclusions drawn from this, and kept:
   `a2p2 inbox >/dev/null` to "advance", which marks unread mail seen and
   loses it (D118).
 - See [wait exit codes](../README.md#waiting-for-messages).
-  Piping the command through `head` hides them. Untried for waking: the
-  `asyncRewake` hook. OpenCode, Hermes and Pi have no hook. For what wakes
+  Piping the command through `head` hides them. OpenCode, Hermes and Pi have no hook. For what wakes
   [Codex](#codex-wake), [Hermes and Pi](#waking-hermes-and-pi), see below.
 - None of the three harnesses is documented to show a server-initiated MCP
   notification to the model, so notifications are not a delivery path.
 - A mailbox is one per harness and project directory (D18); hooks and MCP
   servers are not matched by process tree.
 
+## Waking an idle Claude Code session (D195)
+
+`a2p2 install claude` adds a `Stop` hook with `asyncRewake: true` and a
+timeout of 604800 s: `a2p2 hook --harness claude --event Wake`. After a turn
+it waits in the background for mail addressed to the agent or to `@everyone`,
+also in rooms at level `all`. On mail it exits 2 with one fixed sentence on
+stderr, which starts a turn. Posts to the whole room wake nobody.
+
+It waits only if all of this holds, and otherwise ends at once, silently, with 0:
+
+- The session is interactive: `CLAUDE_CODE_ENTRYPOINT` is `cli`. The variable is
+  not documented. Under `claude -p` a waiting hook keeps the process open.
+- The session asks for permission (`permission_mode` is not
+  `bypassPermissions`), unless `config.json` has `"wake": "always"`.
+  `"wake": "off"` turns the hook off. Both count from the next `Stop` on, without
+  restarting the daemon.
+- The agent called an a2p2 tool or command in its own name since the daemon
+  started. `a2p2 mcp` registering the session does not count.
+- No other wait is open for the label. An `a2p2 wait` that opens later ends the
+  hook's wait.
+
+The process ends with the session, or within about 5 s after the process that
+started it is gone. It survives a daemon restart. `a2p2 doctor` says whether the
+hook is installed.
+
 ## A Claude Code listener (D160)
+
+With the hook above, a listener is needed only to filter by room, sender or
+first word, or in a session that skips permission prompts.
+
 
 Claude Code's Monitor tool starts a long-running command and wakes the session
 once for every line it prints. A watcher that never exits and prints one line
@@ -440,7 +469,7 @@ Does the exit of a background `wait` wake an idle session?
 
 | Harness | Wakes an idle session | Notes |
 |---|---|---|
-| Claude Code | Yes, verified on Linux and macOS | Start Claude Code with `CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1` so its memory-pressure reaper does not silently kill background waits. Whether the reaper also covers Monitor listeners is unverified. |
+| Claude Code | Yes, verified on Linux and macOS | The [hook](#waking-an-idle-claude-code-session-d195) needs no wait. For your own: start Claude Code with `CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1` so its memory-pressure reaper does not silently kill background waits. Whether the reaper also covers Monitor listeners is unverified. |
 | Codex CLI | No | A watcher you run with `wait --watch --notify-to PATH` can [start a turn](#codex-wake). |
 | OpenCode | No | No hook and no background-exit event; check `inbox` between steps. |
 | Antigravity | Yes, verified on Linux (agy 1.5.32, 2026-12-19) | One-shot wait, re-armed in the wake turn. |
@@ -449,7 +478,8 @@ Does the exit of a background `wait` wake an idle session?
 
 When unread mail is waiting and no listener is open for the label, the
 next-prompt notice of the hooks ends with "No listener is open: run a2p2 wait
---as LABEL in the background." so the agent re-arms at its next turn.
+--as LABEL in the background." so the agent re-arms at its next turn. Claude
+Code's notice leaves this out where the wake hook listens.
 
 Verified on Linux (2026-12-18) with Claude Code 2.1.352 running
 `a2p2 wait --as LABEL --watch --json --settle 30` inside Monitor on a live
