@@ -4,6 +4,9 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/store"
 )
 
 // manySiblings is more replies beside a watched branch than an ordinary
@@ -115,6 +118,67 @@ func TestABranchWatchTakesAnAnchorOutsideTheBranch(t *testing.T) {
 	e.send(SendInput{Agent: alice, Text: "reply", ReplyTo: top.ID, To: []string{carol}})
 	if v := e.look(bob, InboxOpts{Thread: top.ID, After: sibling.ID}); !v.ThreadNew {
 		t.Fatalf("the reply follows the anchor: %+v", v)
+	}
+}
+
+// arrives makes a reply of alice's to parent that this machine did not write
+// itself, and returns a function that stores it with or without its text.
+func (e *surfEnv) arrives(root, parent string, created time.Time, to ...core.Addressee) (id string, put func(text bool)) {
+	e.t.Helper()
+	rec, err := core.NewRecord(e.key, core.RecordFields{Room: e.s.LocalRoom(), Epoch: "00000000000000e1", Seq: 1,
+		Kind: core.KindMessage, Agent: "alice", Thread: root, Parent: parent, Created: created, Text: "late", To: to})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return rec.ID(), func(text bool) {
+		e.t.Helper()
+		r := rec
+		if !text {
+			r = rec.WithoutBody()
+		}
+		v, err := r.Verified(testKeys)
+		if err != nil {
+			e.t.Fatal(err)
+		}
+		if _, err := e.st.PutRecord(context.Background(), v, store.PutOpts{Now: time.Now(), MayRead: true}); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+}
+
+func TestAReplyWhoseTextComesAfterTheWatchBeganIsNew(t *testing.T) {
+	t.Parallel()
+	e := newSurf(t)
+	alice, bob := e.agent("alice"), e.agent("bob")
+	root, top := e.watchedBranch(alice, bob)
+	id, put := e.arrives(root.ID, top.ID, time.Now().Add(time.Second))
+	put(false)
+	first := e.look(bob, InboxOpts{Thread: top.ID})
+	if first.ThreadNew || first.ThreadHead != top.ID {
+		t.Fatalf("a reply without its text is the baseline: %+v", first)
+	}
+	put(true)
+	v := e.look(bob, InboxOpts{Thread: top.ID, ThreadAfter: first.ThreadHead})
+	if !v.ThreadNew || v.ThreadEntries[len(v.ThreadEntries)-1].ID != id {
+		t.Fatalf("the reply can be read now: %+v", v)
+	}
+}
+
+func TestAnUnreadReplyOfTheWatchedBranchHidesNoOtherMail(t *testing.T) {
+	t.Parallel()
+	e := newSurf(t)
+	alice, bob := e.agent("alice"), e.agent("bob")
+	root, top := e.watchedBranch(alice, bob)
+	_, put := e.arrives(root.ID, top.ID, time.Now().Add(time.Minute), core.Addressee{Node: e.s.m.ID, Agent: "bob"})
+	put(true)
+	first := e.look(bob, InboxOpts{Thread: top.ID})
+	if first.OtherNew || first.OtherHead != ThreadNone {
+		t.Fatalf("mail of the branch counts as other mail: %+v", first)
+	}
+	m := e.send(SendInput{Agent: alice, Text: "something else", To: []string{bob}})
+	v := e.look(bob, InboxOpts{Thread: top.ID, ThreadAfter: first.ThreadHead, OtherAfter: first.OtherHead})
+	if !v.OtherNew {
+		t.Fatalf("other mail %s did not end the wait: %+v", m.ID, v)
 	}
 }
 

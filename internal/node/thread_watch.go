@@ -2,7 +2,6 @@ package node
 
 import (
 	"context"
-	"slices"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/store"
@@ -75,34 +74,17 @@ func (w *threadWatch) shows(vis visibility, h store.Held) bool {
 	return vis(h.Record.Author()) && (h.Effect != store.EffectBadReference || h.Record.ID() == w.thread)
 }
 
-// newest returns the last message the watch shows, or nil. A watch asks once,
-// when it starts, because the walk goes through every id.
+// newest returns the last message the thread view lists, or nil. A held reply
+// whose text is still missing is not in it, so it ends the wait once it can
+// be read.
 func (s *Surface) newest(ctx context.Context, w *threadWatch) (*Entry, error) {
+	es, err := s.threadAfter(ctx, ViewOpts{Thread: w.id})
 	var last *Entry
-	err := s.m.st.View(ctx, func(rd *store.Reader) error {
-		vis, err := s.visibility(rd, w.room)
-		if err != nil {
-			return err
+	for i, e := range es {
+		if e.Kind == EntryMessage && (last == nil || entryBefore(*last, e)) {
+			last = &es[i]
 		}
-		var ids []string
-		if err := s.walk(rd, w, store.Place{}, func(id string) (bool, error) {
-			ids = append(ids, id)
-			return true, nil
-		}); err != nil {
-			return err
-		}
-		for _, id := range slices.Backward(ids) {
-			h, ok, err := rd.Record(w.room, id)
-			if err != nil {
-				return err
-			}
-			if ok && w.shows(vis, h) {
-				last = recordEntry(h)
-				return nil
-			}
-		}
-		return nil
-	})
+	}
 	return last, err
 }
 
@@ -253,7 +235,6 @@ func (s *Surface) watchThread(ctx context.Context, agent, label string, o InboxO
 // wait it returns the thread view, which has the last word: a reply whose
 // text is missing is not in it.
 func (s *Surface) lookAtThread(ctx context.Context, agent, label string, w *threadWatch, f inboxFilter, v *InboxView) ([]Entry, error) {
-	w.startOther(v.Entries)
 	inThread, err := s.inScope(ctx, w, v.Entries)
 	if err != nil {
 		return nil, err
@@ -262,6 +243,7 @@ func (s *Surface) lookAtThread(ctx context.Context, agent, label string, w *thre
 		return nil, err
 	}
 	v.Entries = f.narrow(v.Entries, inThread)
+	w.startOther(v.Entries) // without the thread's own mail, which could hide later mail
 	v.OtherNew = w.otherArrived(v.Entries)
 	if v.OtherNew || !v.ThreadNew {
 		return nil, nil

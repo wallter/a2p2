@@ -178,19 +178,14 @@ func (s *Surface) anchor(ctx context.Context, id string) (*Entry, error) {
 		if err != nil || !ok {
 			return err
 		}
-		a = recordEntry(h)
+		f := h.Record.Fields()
+		a = &Entry{Created: f.Created, FromNode: h.Record.Author(), Seq: f.Seq, Record: id, ID: id}
 		return nil
 	})
 	if err == nil && a == nil {
 		err = codedErr(ErrorNotFound, "message %s is not held here: give the id of a message a read showed", id)
 	}
 	return a, err
-}
-
-// recordEntry holds the place of a message, without its text.
-func recordEntry(h store.Held) *Entry {
-	f, id := h.Record.Fields(), h.Record.ID()
-	return &Entry{Created: f.Created, FromNode: h.Record.Author(), Seq: f.Seq, Record: id, ID: id}
 }
 
 func normalFirst(ws []string) []string {

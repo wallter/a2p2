@@ -12,7 +12,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 - `a2p2 inbox --thread ID --wait` on a branch missed replies, or reported
   something new when nothing was, once the thread had 64 other replies or the
-  branch was more than 256 replies deep.
+  branch was more than 256 replies deep. It also missed a reply whose text came
+  after the wait began, and other mail while an unread reply of the watched
+  thread had a later time.
 
 ## [0.14.0] - 2026-12-22
 
