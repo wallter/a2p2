@@ -284,6 +284,14 @@ func (s *Surface) statusForRooms(ctx context.Context, report roomReport, mode st
 	if err != nil {
 		return StatusView{}, err
 	}
+	held := make([]string, 0, len(rooms)+len(out.Quarantined))
+	for _, r := range rooms {
+		held = append(held, r.ID)
+	}
+	for _, q := range out.Quarantined {
+		held = append(held, q.Room)
+	}
+	levels = compactLevels(levels, held)
 	files, roomFiles, err := s.filesStatus(ctx, rooms)
 	if err != nil {
 		return StatusView{}, err

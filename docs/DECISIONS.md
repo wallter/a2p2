@@ -175,6 +175,7 @@ archive.
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
 | D199 | An early answer that wants a file is no spin | 2026-12-22 | current | [here](#d199) |
+| D204 | `status` gives an old agent's levels as a default and its exceptions (builds on D197) | 2026-12-22 | current | [here](#d204) |
 | D202 | Short confirmations, and small signs of who is asked (amends D161) | 2026-12-22 | current | [here](#d202) |
 | D201 | For an agent, a room-wide post is unread for three days, and counts say what is for it | 2026-12-22 | current | [here](#d201) |
 | D200 | One rule says which agent a folder belongs to | 2026-12-22 | current | [here](#d200) |
@@ -4231,3 +4232,23 @@ The answer to a send ends with `N new unread, newest from X` only when there is
 mail that no inbox read has shown the agent. Mail shown and not yet confirmed is left
 out, since every reply to a page would repeat it. Rejected: an urgency flag, file leases
 and one default room.
+
+<a id="d204"></a>
+## D204. `status` gives an old agent's levels as a default and its exceptions (builds on D197) (2026-12-22)
+
+On a home with 25 rooms and 250 agents, half of `status --json` was `levels`. An
+agent registered before D165 has no default level, so it holds one row of
+`addressed` for each room made since.
+
+`status` and the page now give such an agent the row it lacks, `room` empty and
+`addressed`, and one row for each room it reads at `all`, if that is shorter. The
+default is also what its next room starts at. The list is read as before: the row
+of the room, else the agent's row with `room` empty, else `all`. A program that
+looked only for rows of a room must look at the empty one too, as agents
+registered since D165 already need. On a generated home of that size, two thirds
+of the agents old, `status --json` fell from 179 to 115 KB, with `--all` from
+483 to 229 KB. Nothing changes in the database, and `level` and `whoami` answer
+as before.
+
+Rejected: leaving out `addressed` as the default of new agents, since a missing
+row means `all` to every reader of the list.
