@@ -1,9 +1,12 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -100,6 +103,45 @@ func (rd *Reader) EarlierPlaces(room string, before time.Time, limit int, visit 
 		limit--
 	}
 	return limit == 0, rows.Err()
+}
+
+const headersSince = `SELECT id, hdr FROM records ` + historyWhere + `AND created > ?`
+
+const recordsByID = messageSelect + `WHERE room = ? AND id IN (SELECT value FROM json_each(?))`
+
+// ReadNaming visits, in no order, the room's live messages written after since
+// whose header may name one of these agents: the caller still reads To. The
+// headers are searched here and not decoded, so that a long history costs
+// little. Without a backslash, a name is in a header as its own bytes.
+func (rd *Reader) ReadNaming(room string, agents []string, since time.Time, visit func(ReadRecord, bool)) error {
+	names := make([][]byte, len(agents))
+	for i, a := range agents {
+		names[i] = []byte(`"` + a + `"`)
+	}
+	rows, err := rd.tx.Query(headersSince, room, ReasonLive, ms(since))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var ids []string
+	var id string
+	var hdr sql.RawBytes
+	for rows.Next() {
+		if err := rows.Scan(&id, &hdr); err != nil {
+			return err
+		}
+		if bytes.IndexByte(hdr, '\\') >= 0 || slices.ContainsFunc(names, func(n []byte) bool { return bytes.Contains(hdr, n) }) {
+			ids = append(ids, id)
+		}
+	}
+	if err := rows.Err(); err != nil || len(ids) == 0 {
+		return err
+	}
+	list, err := json.Marshal(ids)
+	if err != nil {
+		return err
+	}
+	return rd.readMessages(visit, recordsByID, room, string(list))
 }
 
 func (rd *Reader) ReadHistory(room string, p Place, limit int, visit func(ReadRecord, bool)) error {

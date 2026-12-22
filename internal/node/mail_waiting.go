@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -15,8 +16,6 @@ type roster struct {
 	last    map[string]time.Time
 	waiting map[string]bool
 }
-
-const waitingBatch = 200
 
 func lastUses(agents []store.Agent) roster {
 	out := roster{last: make(map[string]time.Time, len(agents))}
@@ -53,12 +52,18 @@ func (s *Surface) roster(ctx context.Context, agents []store.Agent, rooms []Room
 		since = oldest
 	}
 	for _, r := range rooms {
+		// Those found waiting in an earlier room are not looked for again.
+		var seek []string
+		for label := range idle {
+			if !out.waiting[label] {
+				seek = append(seek, label)
+			}
+		}
+		if len(seek) == 0 {
+			break
+		}
 		err := s.m.viewWith(ctx, r.ID, (*roomView).loadForEntries, func(v *roomView) error {
-			return v.addressedSince(since, func(to core.Addressee, at time.Time) {
-				if last, ok := idle[to.Agent]; ok && to.Node == s.m.ID && at.After(last) {
-					out.waiting[to.Agent] = true
-				}
-			})
+			return v.markWaiting(s.m.ID, seek, since, idle, out.waiting)
 		})
 		if err != nil {
 			return roster{}, err
@@ -67,38 +72,38 @@ func (s *Surface) roster(ctx context.Context, agents []store.Agent, rooms []Room
 	return out, nil
 }
 
-// addressedSince visits every addressee of the room's messages written after
-// since that are still shown, newest first.
-func (v *roomView) addressedSince(since time.Time, visit func(core.Addressee, time.Time)) error {
-	var at store.Place
-	for {
-		var page []*rec
-		scanned, past := 0, false
-		err := v.rd.ReadHistory(v.room, at, waitingBatch, func(h store.ReadRecord, referenced bool) {
-			scanned++
-			at = store.Place{Created: h.Fields.Created, Author: h.Author, Seq: h.Fields.Seq, ID: h.ID}
-			past = past || !h.Fields.Created.After(since)
-			if !past && !v.hidden(h.Author) && len(h.Fields.To) > 0 {
-				page = append(page, v.cacheMessage(h, referenced))
-			}
-		})
+// markWaiting marks each of these agents that a message of the room, written
+// after its last use of a2p2 and still shown, names.
+func (v *roomView) markWaiting(node string, agents []string, since time.Time, lastUse map[string]time.Time, waiting map[string]bool) error {
+	var named []*rec
+	err := v.rd.ReadNaming(v.room, agents, since, func(h store.ReadRecord, referenced bool) {
+		if !v.hidden(h.Author) {
+			named = append(named, v.cacheMessage(h, referenced))
+		}
+	})
+	if err != nil {
+		return err
+	}
+	for _, h := range named {
+		isNews := func(to core.Addressee) bool {
+			last, ok := lastUse[to.Agent]
+			return ok && to.Node == node && !waiting[to.Agent] && h.f.Created.After(last)
+		}
+		if !slices.ContainsFunc(h.f.To, isNews) {
+			continue
+		}
+		item, err := v.threadItem(h)
 		if err != nil {
 			return err
 		}
-		for _, h := range page {
-			item, err := v.threadItem(h)
-			if err != nil {
-				return err
-			}
-			if item.kind != EntryMessage {
-				continue
-			}
-			for _, to := range h.f.To {
-				visit(to, h.f.Created)
-			}
+		if item.kind != EntryMessage {
+			continue
 		}
-		if past || scanned < waitingBatch {
-			return nil
+		for _, to := range h.f.To {
+			if isNews(to) {
+				waiting[to.Agent] = true
+			}
 		}
 	}
+	return nil
 }
