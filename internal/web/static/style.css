@@ -17,6 +17,8 @@ body {
   --accent: #ad390c;
   --accent-fg: white;
   --mine: #ffebde;
+  --mention-bg: #e8f1f8;
+  --mention-accent: #1e5f8a;
   --ok: #116d53;
   --warn: #89500c;
   --tint: #fff6dc;
@@ -44,6 +46,8 @@ body[data-theme=dark] {
   --accent: #ff956c;
   --accent-fg: #271b15;
   --mine: #41271b;
+  --mention-bg: #1f3242;
+  --mention-accent: #8cc8ff;
   --ok: #64e0ae;
   --warn: #ffce78;
   --tint: #3c3123;
@@ -301,10 +305,10 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-
 #mentions { max-height: min(11rem, 18vh); overflow: auto; border-bottom: 1px solid var(--line); margin-bottom: .4rem; }
 .mention { display: flex; align-items: center; gap: .45rem; padding: .35rem .5rem; border-radius: .4rem; cursor: pointer; }
 .mention bdi { overflow-wrap: anywhere; }
-.mention[aria-selected=true] bdi:first-child { font-weight: 600; color: var(--accent); }
+.mention[aria-selected=true] bdi:first-child { font-weight: 600; color: var(--mention-accent); }
 .mention .sub { margin-left: auto; }
 .mention:hover { background: var(--bg); }
-.mention[aria-selected=true] { background: var(--mine); box-shadow: inset 3px 0 var(--accent); }
+.mention[aria-selected=true] { background: var(--mention-bg); box-shadow: inset 3px 0 var(--mention-accent); }
 #text { display: block; width: 100%; font-size: 1rem; padding: .2rem; border: 0; resize: none; min-height: 3rem; max-height: 20vh; field-sizing: content; }
 #text:focus-visible { outline: none; }
 #text::placeholder { color: var(--muted); }
@@ -318,7 +322,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-
 .guidance .sub { font-size: .79rem; }
 #to-note { min-width: 0; }
 #to-note bdi { color: var(--fg); font-weight: 600; }
-#to-note code { color: var(--accent); font: .8rem var(--mono); }
+#to-note code { color: var(--mention-accent); font: .8rem var(--mono); }
 #send-help { flex: none; }
 #replying { background: var(--mine); padding: .5rem .75rem; border-radius: .6rem; color: var(--accent); font-size: .85rem; margin-bottom: .4rem; }
 #failed-send:not(:empty) { margin-bottom: .5rem; font-size: .875rem; overflow-wrap: anywhere; }
