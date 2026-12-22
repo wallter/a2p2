@@ -92,6 +92,7 @@ func TestTheCLIPrintsTheMarksOfStoredRecordsAndNeverLetsTextStandForOne(t *testi
 func Imitation() string { return surfacetest.Imitation }
 
 func TestTheCLIMarksAnIDWrittenInFull(t *testing.T) {
+	t.Parallel()
 	full := strings.Repeat("1a", 32)
 	var out bytes.Buffer
 	printEntry(&out, localapi.Entry{Kind: "message", ID: "m1", From: "bot@" + full, IDShared: true, Text: "x"}, "", false)

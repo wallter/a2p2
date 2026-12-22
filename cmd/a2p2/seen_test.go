@@ -32,6 +32,7 @@ func peekText(t *testing.T, d *daemonForCLI) string {
 }
 
 func TestSeenConfirmsTheVersionAPeekShowedAndNeverANewerOne(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob"); err != nil {
 		t.Fatal(err)
@@ -69,6 +70,7 @@ func TestSeenConfirmsTheVersionAPeekShowedAndNeverANewerOne(t *testing.T) {
 }
 
 func TestSeenRefusesABareIDAndReportsResultsInInputOrder(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob"); err != nil {
 		t.Fatal(err)
@@ -91,6 +93,7 @@ func TestSeenRefusesABareIDAndReportsResultsInInputOrder(t *testing.T) {
 }
 
 func TestSeenAgainstADaemonThatAnswersNoResultsFailsAndSaysToRestart(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasSuffix(r.URL.Path, "/seen") {

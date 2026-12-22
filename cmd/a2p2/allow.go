@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -43,7 +42,7 @@ func allowCmd(c *cmd, args []string) error {
 			printPermissions(out, r.Permissions)
 		})
 	case (sub == "stop" || sub == "dismiss") && len(rest) <= 2:
-		if err := personAtTerminal("allow " + sub); err != nil {
+		if err := c.personAtTerminal("allow " + sub); err != nil {
 			return err
 		}
 		if sub == "stop" {
@@ -53,7 +52,7 @@ func allowCmd(c *cmd, args []string) error {
 	case sub != "setup" || len(rest) != 1 || *join == (*room != "") || *join && (len(machines) > 0 || *places != 0) || !*join && *from != "":
 		return usagef(allowUsage)
 	}
-	if err := personAtTerminal("allow setup"); err != nil {
+	if err := c.personAtTerminal("allow setup"); err != nil {
 		return err
 	}
 	seconds, err := allowSeconds(*lasts)
@@ -99,18 +98,18 @@ func allowSetup(c *cmd, req localapi.AllowReq) error {
 	if req.Join {
 		other = "--machine"
 	}
-	fmt.Fprintf(os.Stderr, "This computer's full id, for %s on the other computer:\n  %s\n\n", other, st.Node)
+	fmt.Fprintf(c.stderr(), "This computer's full id, for %s on the other computer:\n  %s\n\n", other, st.Node)
 	var o localapi.AllowOfferResp
 	if err := cl.Call(c.ctx, "allow/offer", req, &o); err != nil {
 		return err
 	}
 
-	fmt.Fprintln(os.Stderr, o.Text)
+	fmt.Fprintln(c.stderr(), o.Text)
 	if !req.Join && len(req.Machines) == 0 {
-		fmt.Fprintln(os.Stderr, "Whoever holds such an invite can use it. Naming the computer with --machine prevents that.")
+		fmt.Fprintln(c.stderr(), "Whoever holds such an invite can use it. Naming the computer with --machine prevents that.")
 	}
-	fmt.Fprintln(os.Stderr, "Any program running as you can use a permission, not only the agent you have in mind.")
-	if !askYes("Allow this? Type yes: ") {
+	fmt.Fprintln(c.stderr(), "Any program running as you can use a permission, not only the agent you have in mind.")
+	if !c.askYes("Allow this? Type yes: ") {
 		return errors.New("nothing allowed")
 	}
 	req.Expires, req.Text = o.Expires, o.Text
@@ -138,7 +137,7 @@ func allowDismiss(c *cmd, id string) error {
 	if err := cl.Call(c.ctx, "allow/list", localapi.Empty{}, &r); err != nil {
 		return err
 	}
-	var out replyOutput
+	out := replyOutput{w: c.stdout()}
 	n := 0
 	for _, p := range r.Permissions {
 		if !p.New || id != "" && p.ID != id {
@@ -169,9 +168,9 @@ func printPermissions(out io.Writer, ps []localapi.Permission) {
 	}
 }
 
-func asAgent() bool {
+func (c *cmd) asAgent() bool {
 	_, env := agentShell()
-	return env != "" || !terminal()
+	return env != "" || !c.isTerminal()
 }
 
 func (c *cmd) agentName() string {
@@ -217,7 +216,7 @@ func allowedInvite(c *cmd, room string) (ok bool, err error) {
 	var inv localapi.InviteResp
 	err = c.call("allow/invite", localapi.AllowInviteReq{By: c.agentName(), Room: room}, &inv, func(out io.Writer) {
 		fmt.Fprintln(out, inv.Token)
-		fmt.Fprintf(os.Stderr, "\nMade under a permission of the person here: for an ordinary member, without earlier messages. One use, expires %s.\n"+
+		fmt.Fprintf(c.stderr(), "\nMade under a permission of the person here: for an ordinary member, without earlier messages. One use, expires %s.\n"+
 			"It is approved without asking anybody. Send it privately, and give it to a2p2 join on the other computer on standard input.\n",
 			clock(inv.Expires))
 	})
@@ -246,7 +245,7 @@ func allowedJoin(c *cmd, cl *localapi.Client, token string, noWait bool) (ok boo
 	if token != "" && token != "-" {
 		return true, usagef("give the invite to a2p2 join on standard input: as an argument it shows in process lists and shell history")
 	}
-	req := localapi.AllowJoinReq{By: c.agentName(), Token: ask("")}
+	req := localapi.AllowJoinReq{By: c.agentName(), Token: c.ask("")}
 	return true, waitJoin(c, noWait, func(waitMS int64, o *localapi.AcceptResp) ([]byte, error) {
 		req.WaitMS = waitMS
 		return cl.CallRaw(c.ctx, "allow/join", req, o)

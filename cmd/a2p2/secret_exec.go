@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -55,22 +54,22 @@ func secretExec(c *cmd, args []string) error {
 	if bytes.IndexByte(r.Data, 0) >= 0 {
 		return errSecretNul
 	}
-	return runScrubbed(c.ctx, command, *envName, r.Data)
+	return c.runScrubbed(command, *envName, r.Data)
 }
 
-func runScrubbed(ctx context.Context, command []string, name string, secret []byte) error {
+func (c *cmd) runScrubbed(command []string, name string, secret []byte) error {
 	forms := node.SecretForms(secret)
 	defer func() {
 		for _, f := range forms {
 			clear(f)
 		}
 	}()
-	child := exec.CommandContext(ctx, command[0], command[1:]...)
+	child := exec.CommandContext(c.ctx, command[0], command[1:]...)
 	env := slices.DeleteFunc(os.Environ(), func(kv string) bool { return len(kv) > len(name) && kv[:len(name)+1] == name+"=" })
 	child.WaitDelay = secretChildGrace
 	child.Env = append(env, name+"="+string(secret))
-	out, errw := newScrubber(os.Stdout, forms), newScrubber(os.Stderr, forms)
-	child.Stdin, child.Stdout, child.Stderr = os.Stdin, out, errw
+	out, errw := newScrubber(c.stdout(), forms), newScrubber(c.stderr(), forms)
+	child.Stdin, child.Stdout, child.Stderr = c.stdin(), out, errw
 	runErr := child.Run()
 	cerr := errors.Join(out.Close(), errw.Close())
 	clear(child.Env)

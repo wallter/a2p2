@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"io"
-	"os"
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
@@ -36,14 +35,14 @@ func history(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
-	warnHistoryLimit(*n)
+	c.warnHistoryLimit(*n)
 	req := localapi.HistoryReq{Agent: me, Room: *roomName, Limit: *n, Before: *before, Skipped: *skipped, Match: word}
 	return showHistory(c, req, word != "")
 }
 
-func warnHistoryLimit(n int) {
+func (c *cmd) warnHistoryLimit(n int) {
 	if n > node.MaxHistory {
-		fmt.Fprintf(os.Stderr, "note: -n %d exceeds the %d-message limit; showing at most %d\n", n, node.MaxHistory, node.MaxHistory)
+		fmt.Fprintf(c.stderr(), "note: -n %d exceeds the %d-message limit; showing at most %d\n", n, node.MaxHistory, node.MaxHistory)
 	}
 }
 

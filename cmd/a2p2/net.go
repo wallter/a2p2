@@ -74,7 +74,7 @@ func netCmd(c *cmd, args []string) error {
 		rest[0] == "off" && (len(rest) > 1 || *outbound) || *outbound && len(rest) > 1 {
 		return usagef("a2p2 net on [ADDR] | net on --outbound-only | net off")
 	}
-	if rest[0] == "on" && asAgent() {
+	if rest[0] == "on" && c.asAgent() {
 		req := localapi.AllowNetReq{By: c.agentName()}
 		if *outbound {
 			req.State = node.NetworkOutbound
@@ -93,7 +93,7 @@ func netCmd(c *cmd, args []string) error {
 			return netApplied(c, cl, res)
 		}
 	}
-	if asAgent() {
+	if c.asAgent() {
 		words := append([]string{"a2p2", "net"}, rest...)
 		if *outbound {
 			words = append(words, "--outbound-only")
@@ -120,12 +120,12 @@ func netCmd(c *cmd, args []string) error {
 			return err
 		}
 	case "outbound":
-		fmt.Fprintln(os.Stderr, "This machine will connect out to room members and to admins when joining a room. It will accept no incoming connections.")
+		fmt.Fprintln(c.stderr(), "This machine will connect out to room members and to admins when joining a room. It will accept no incoming connections.")
 	default:
-		fmt.Fprintln(os.Stderr, "This machine will stop listening for connections and connecting to other machines.")
+		fmt.Fprintln(c.stderr(), "This machine will stop listening for connections and connecting to other machines.")
 	}
-	fmt.Fprintln(os.Stderr, "The daemon applies it as soon as it is recorded.")
-	if !askYes("Apply this? Type yes: ") {
+	fmt.Fprintln(c.stderr(), "The daemon applies it as soon as it is recorded.")
+	if !c.askYes("Apply this? Type yes: ") {
 		return errors.New("nothing changed")
 	}
 	cl, err := c.client()
@@ -140,7 +140,7 @@ func netCmd(c *cmd, args []string) error {
 }
 
 func netApplied(c *cmd, cl *localapi.Client, res localapi.NetResp) error {
-	fmt.Fprintf(os.Stderr, "recorded as decision %s\n", res.Request)
+	fmt.Fprintf(c.stderr(), "recorded as decision %s\n", res.Request)
 	st, err := netWait(c, cl, res)
 	if err != nil {
 		return err
@@ -148,7 +148,7 @@ func netApplied(c *cmd, cl *localapi.Client, res localapi.NetResp) error {
 	if *c.json {
 		return status(c)
 	}
-	var out replyOutput
+	out := replyOutput{w: c.stdout()}
 	printNetwork(&out, st)
 	if err := notApplied(st.Network); err != nil {
 		return err

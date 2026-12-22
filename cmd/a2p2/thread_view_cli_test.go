@@ -47,6 +47,7 @@ func repliesIn(out string) (got []string) {
 }
 
 func TestAnAgentsThreadViewShowsTheEndsAndTheCommandsReadTheRest(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	ids := longThreadForCLI(t, d, 40)
 	out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--thread", ids[0][:12])

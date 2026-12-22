@@ -16,6 +16,7 @@ import (
 )
 
 func TestStatusFingerprintPrintsTheFullNodeIDAloneInGroupsOfFour(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	out, _, err := d.run(t, false, "", "status", "--fingerprint")
 	line := strings.TrimSuffix(out, "\n")
@@ -32,6 +33,7 @@ func TestStatusFingerprintPrintsTheFullNodeIDAloneInGroupsOfFour(t *testing.T) {
 }
 
 func TestStatusFingerprintWithJSONPrintsOnlyTheNodeAndTheFingerprint(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	out, _, err := d.run(t, false, "", "status", "--fingerprint", "--json")
 	var got map[string]string
@@ -57,6 +59,7 @@ func TestNetOnPrintsOnlyTheNetworkLinesAfterTheDecision(t *testing.T) {
 var idRE = regexp.MustCompile(`[0-9a-f]{8,}`)
 
 func TestTraceWaitReturnsWhenTheMessageIsHandledAndOtherwiseWhenTimeIsUp(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	if _, _, err := d.run(t, true, "", "room", "create", "r"); err != nil {
 		t.Fatal(err)

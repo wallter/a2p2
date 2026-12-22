@@ -9,6 +9,7 @@ import (
 )
 
 func TestRoomFilesRefusesAModeThatIsNotASetting(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	out, serr, err := d.run(t, true, "yes\n", "room", "files", "team", "bogus")
 	if err == nil || !errors.Is(err, errUsage) {

@@ -204,6 +204,7 @@ func TestAskHandledWithAnAddresseeExplainsWhy(t *testing.T) {
 }
 
 func TestInstallAndUninstallAcceptFlagsOnEitherSideOfTheHarnessName(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"install", "uninstall"} {
 		for _, args := range [][]string{
 			{"claude", "--dry-run"},
@@ -227,6 +228,7 @@ func TestInstallAndUninstallAcceptFlagsOnEitherSideOfTheHarnessName(t *testing.T
 }
 
 func TestFlagsAfterPositionalArgumentsAreParsed(t *testing.T) {
+	t.Parallel()
 	fs := flag.NewFlagSet("x", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	b := fs.Bool("b", false, "")
@@ -257,6 +259,7 @@ func TestFlagsAfterPositionalArgumentsAreParsed(t *testing.T) {
 }
 
 func TestTrailingFlagCannotConsumeTheSeparator(t *testing.T) {
+	t.Parallel()
 	for _, reorderArgs := range []func(*flag.FlagSet, []string) []string{permute, knownFlagsFirst} {
 		for _, args := range [][]string{{"--room"}, {"text", "--room"}} {
 			fs := flag.NewFlagSet("test", flag.ContinueOnError)
@@ -371,22 +374,13 @@ func TestAFlagErrorOfNetCheckPointsToNetCheckHelp(t *testing.T) {
 }
 
 func TestASecondPromptAfterInputEndedIsRefusedWithoutReading(t *testing.T) {
-	old, oldEnded := stdin, stdinEnded
-	stdin, stdinEnded = bufio.NewReader(&ttyEOF{in: "yes"}), false
-	defer func() { stdin, stdinEnded = old, oldEnded }()
-
-	devNull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	oldErr := os.Stderr
-	os.Stderr = devNull
-	defer func() { os.Stderr = oldErr; devNull.Close() }()
-	if got := ask("first? "); got != "yes" {
+	t.Parallel()
+	c := &cmd{in: bufio.NewReader(&ttyEOF{in: "yes"}), errOut: io.Discard}
+	if got := c.ask("first? "); got != "yes" {
 		t.Fatalf("first answer %q", got)
 	}
 	done := make(chan string, 1)
-	go func() { done <- ask("second? ") }()
+	go func() { done <- c.ask("second? ") }()
 	select {
 	case got := <-done:
 		if got != "" {
@@ -452,36 +446,27 @@ func TestCommandsRefuseUnusedArgumentsWithTheirUsageLine(t *testing.T) {
 }
 
 func TestAskYesTakesYOrYesInAnyCaseAndSaysWhenNoAnswerCame(t *testing.T) {
-	oldIn, oldEnded, oldErr := stdin, stdinEnded, os.Stderr
-	t.Cleanup(func() { stdin, stdinEnded, os.Stderr = oldIn, oldEnded, oldErr })
-	ro, wo, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	os.Stderr = wo
-	for _, c := range []struct {
+	t.Parallel()
+	var stderr strings.Builder
+	for _, tc := range []struct {
 		in   string
 		want bool
 	}{
 		{"y\n", true}, {"Y\n", true}, {"yes\n", true}, {"YES\n", true}, {"  Yes  \n", true},
 		{"n\n", false}, {"no\n", false}, {"maybe\n", false}, {"yeah\n", false}, {"\n", false},
 	} {
-		stdin, stdinEnded = bufio.NewReader(strings.NewReader(c.in)), false
-		if got := askYes("Type yes: "); got != c.want {
-			t.Errorf("askYes(%q) = %v, want %v", c.in, got, c.want)
+		c := &cmd{in: bufio.NewReader(strings.NewReader(tc.in)), errOut: &stderr}
+		if got := c.askYes("Type yes: "); got != tc.want {
+			t.Errorf("askYes(%q) = %v, want %v", tc.in, got, tc.want)
 		}
 	}
 
-	stdin, stdinEnded = bufio.NewReader(strings.NewReader("")), false
-	if got := askYes("Type yes: "); got {
+	c := &cmd{in: bufio.NewReader(strings.NewReader("")), errOut: &stderr}
+	if got := c.askYes("Type yes: "); got {
 		t.Error("an ended input answered yes")
 	}
-	wo.Close()
-	os.Stderr = oldErr
-	b, _ := io.ReadAll(ro)
-	ro.Close()
-	if !strings.Contains(string(b), "no answer: nothing changed") {
-		t.Errorf("stderr %q", b)
+	if !strings.Contains(stderr.String(), "no answer: nothing changed") {
+		t.Errorf("stderr %q", stderr.String())
 	}
 }
 

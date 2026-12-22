@@ -82,6 +82,7 @@ func contains(ss []string, s string) bool {
 }
 
 func TestAnAgentsInboxPrintsAPageAndMarksOnlyWhatItPrinted(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name string
 		body func(int) string
@@ -101,6 +102,7 @@ func TestAnAgentsInboxPrintsAPageAndMarksOnlyWhatItPrinted(t *testing.T) {
 }
 
 func TestAnAgentsOneLargeMessageComesCutWithTheCommandThatReadsItWhole(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	mailBobMany(t, d, 1, func(int) string { return "a" + strings.Repeat("\n", 7900) + "z" })
 	out, _, err := d.run(t, false, "", "inbox", "--as", "bob")
@@ -113,6 +115,7 @@ func TestAnAgentsOneLargeMessageComesCutWithTheCommandThatReadsItWhole(t *testin
 }
 
 func TestWaitPrintKeepsToAnAgentsPageAndThePersonsInboxPrintsEverything(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	alice, err := d.s.Register(t.Context(), "test", "alice", "/w/alice")
@@ -157,6 +160,7 @@ func TestAnAgentUnderAntigravityGetsASmallerPage(t *testing.T) {
 }
 
 func TestAnAgentsEmptyInboxNamesTheReadingLevelAndHowToSeeTheRest(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--room", "team"); err != nil {
 		t.Fatal(err)
@@ -208,6 +212,7 @@ func TestAnAgentsPageCountsChoicesAsTheTerminalPrintsThem(t *testing.T) {
 }
 
 func TestTheEmptyInboxHintStaysWithinTheRoomsRead(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	for _, room := range []string{"other", "third"} {
 		if _, err := d.s.CreateRoom(t.Context(), room); err != nil {

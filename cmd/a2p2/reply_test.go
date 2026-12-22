@@ -18,6 +18,7 @@ import (
 )
 
 func TestReplySendsToThreadAndMarksOriginalHandled(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	if _, err := d.s.Register(t.Context(), "test", "bob", "/w/bob"); err != nil {
 		t.Fatal(err)
@@ -83,6 +84,7 @@ func TestReplySendsToThreadAndMarksOriginalHandled(t *testing.T) {
 }
 
 func TestReplyJSONAndRoomPostWithoutAskHandled(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	out, _, err := d.run(t, false, "", "send", "--as", "alice", "--room", "team", "room broadcast")
 	if err != nil {
@@ -220,6 +222,7 @@ func TestSearchAndHistoryWithoutActorDoNotRegisterStrayLabels(t *testing.T) {
 }
 
 func TestHistoryAndSearchWarnWhenNExceedsLimit(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	for _, args := range [][]string{
 		{"history", "--room", "team", "-n", "501"},
@@ -318,6 +321,7 @@ func TestInstallJSONPreservesReportOnPartialFailure(t *testing.T) {
 }
 
 func TestReplyClientRefRetryDoesNotAckNewerVersion(t *testing.T) {
+	t.Parallel()
 	var dropSendOnce atomic.Bool
 	d := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -425,6 +429,7 @@ func (d discardResponseWriter) Write(p []byte) (int, error) { return len(p), nil
 func (d discardResponseWriter) WriteHeader(int)             {}
 
 func TestReplyWithFilePendingApprovalAndDeclined(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	if _, err := d.s.Register(t.Context(), "test", "bob", "/w/bob"); err != nil {
 		t.Fatal(err)
@@ -488,6 +493,7 @@ func TestReplyWithFilePendingApprovalAndDeclined(t *testing.T) {
 }
 
 func TestReplyAckUncertainReportsUnknownWithAsFlag(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/v2/ack" {
@@ -654,6 +660,7 @@ func TestReplyMatchesSendOnOverLimitAndRecipientWarnings(t *testing.T) {
 }
 
 func TestAReplyToAPlainPostSaysNothingAboutAHandledReport(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	post, _, err := d.run(t, false, "", "send", "--as", "alice", "--room", "team", "a plain post")
 	if err != nil {
@@ -669,6 +676,7 @@ func TestAReplyToAPlainPostSaysNothingAboutAHandledReport(t *testing.T) {
 }
 
 func TestARepeatedReplyAlsoReportsTheOriginalHandled(t *testing.T) {
+	t.Parallel()
 	var failAck atomic.Bool
 	d := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

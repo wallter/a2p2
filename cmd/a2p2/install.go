@@ -39,17 +39,17 @@ func runInstall(c *cmd, name string, args []string, fn func(string, harness.Opti
 	if err != nil {
 		if report != "" {
 			if *c.json {
-				_ = writeJSON(os.Stdout, installReport{Action: name, Harness: target, DryRun: o.DryRun, Report: report})
+				_ = writeJSON(c.stdout(), installReport{Action: name, Harness: target, DryRun: o.DryRun, Report: report})
 			} else {
-				_ = printReport(os.Stdout, report)
+				_ = printReport(c.stdout(), report)
 			}
 		}
 		return err
 	}
 	if *c.json {
-		return writeJSON(os.Stdout, installReport{Action: name, Harness: target, DryRun: o.DryRun, Report: report})
+		return writeJSON(c.stdout(), installReport{Action: name, Harness: target, DryRun: o.DryRun, Report: report})
 	}
-	return printReport(os.Stdout, report)
+	return printReport(c.stdout(), report)
 }
 
 func printReport(w io.Writer, report string) error {

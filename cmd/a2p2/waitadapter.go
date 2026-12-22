@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"time"
@@ -80,7 +81,7 @@ func (d *wakeDelivery) watchMail(ctx context.Context, once func() error) error {
 			if failures == 5 {
 				return fmt.Errorf("watch stopped after five consecutive failures: %w", err)
 			}
-			fmt.Fprintf(os.Stderr, "a2p2: %s. Retrying in five seconds.\n", errorText(err))
+			fmt.Fprintf(d.stderr(), "a2p2: %s. Retrying in five seconds.\n", errorText(err))
 			delay = 5 * time.Second
 		default:
 
@@ -103,6 +104,14 @@ type wakeDelivery struct {
 	guard        versionGuard
 	watching     bool
 	down         outage
+	errOut       io.Writer
+}
+
+func (d *wakeDelivery) stderr() io.Writer {
+	if d.errOut != nil {
+		return d.errOut
+	}
+	return os.Stderr
 }
 
 func (d *wakeDelivery) idleStart() time.Time {
@@ -119,7 +128,7 @@ func (d *wakeDelivery) accept(ctx context.Context, cl *localapi.Client, me strin
 	}
 	replay := batch != "" && batch == d.batch && me == d.agent
 	if !replay {
-		if err := deliverWake(ctx, d.path, 30*time.Second); err != nil {
+		if err := deliverWake(ctx, d.path, 30*time.Second, d.stderr()); err != nil {
 			return err
 		}
 	}
@@ -137,11 +146,11 @@ func (d *wakeDelivery) accept(ctx context.Context, cl *localapi.Client, me strin
 	return nil
 }
 
-func deliverWake(parent context.Context, path string, timeout time.Duration) error {
+func deliverWake(parent context.Context, path string, timeout time.Duration, errOut io.Writer) error {
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, harness.WakePrompt)
-	cmd.Stderr = os.Stderr
+	cmd.Stderr = errOut
 	if err := cmd.Run(); err != nil {
 
 		timedOut := ctx.Err() == context.DeadlineExceeded

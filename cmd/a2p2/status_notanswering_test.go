@@ -42,6 +42,7 @@ func statusWithPeers(t *testing.T, peers []localapi.Peer) string {
 }
 
 func TestStatusSaysAMachineThatIsNotAnsweringAndWhatTriesItNow(t *testing.T) {
+	t.Parallel()
 	far := strings.Repeat("cd", 32)
 	addr := "10.0.0.5:7443"
 	quiet := []localapi.Peer{{Node: far, Name: "far", Addrs: []string{addr},
@@ -59,6 +60,7 @@ func TestStatusSaysAMachineThatIsNotAnsweringAndWhatTriesItNow(t *testing.T) {
 }
 
 func TestStatusSaysAMachineWhoseJoinWaitsWaitsForYourConfirm(t *testing.T) {
+	t.Parallel()
 	far := strings.Repeat("ef", 32)
 	peers := []localapi.Peer{{Node: far, Name: "far", WaitsConfirm: true,
 		LastHeard: time.Now().Add(-2 * time.Hour).UTC().Format(time.RFC3339)}}
@@ -69,6 +71,7 @@ func TestStatusSaysAMachineWhoseJoinWaitsWaitsForYourConfirm(t *testing.T) {
 }
 
 func TestStatusSaysAMachineRecentlyAdmittedJoinedAndNotHeardFromYet(t *testing.T) {
+	t.Parallel()
 	far := strings.Repeat("ab", 32)
 	addr := "10.0.0.5:7443"
 	joined := time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)

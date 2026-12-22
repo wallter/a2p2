@@ -7,6 +7,7 @@ import (
 )
 
 func TestInboxSaysHowManyMoreAreUnreadWhenItsLimitLeftSomeOut(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	if _, _, err := d.run(t, false, "", "inbox", "--as", "reader", "--room", "team"); err != nil {
 		t.Fatal(err)

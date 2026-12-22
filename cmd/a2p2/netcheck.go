@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"runtime"
 	"strings"
 	"time"
@@ -38,7 +37,7 @@ func netCheck(c *cmd, args []string) error {
 		if len(rest) == 1 && rest[0] != "-" {
 			token = rest[0]
 		} else {
-			b, err := io.ReadAll(io.LimitReader(os.Stdin, 4096))
+			b, err := io.ReadAll(io.LimitReader(c.stdin(), 4096))
 			if err != nil {
 				return err
 			}
@@ -86,9 +85,9 @@ func addrCheck(c *cmd, addrs []string, want func(string) error, invite bool) (ad
 	}
 	out.Advice = addrAdvice(out)
 	if *c.json {
-		return out, writeJSON(os.Stdout, out)
+		return out, writeJSON(c.stdout(), out)
 	}
-	var reply replyOutput
+	reply := replyOutput{w: c.stdout()}
 	for _, r := range out.Addrs {
 		fmt.Fprintln(&reply, addrLine(r))
 		if r.Node != "" {

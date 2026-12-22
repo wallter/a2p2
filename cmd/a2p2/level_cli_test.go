@@ -14,6 +14,7 @@ import (
 )
 
 func TestRoomWideReplyCanRequestHandlingReports(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	parent := d.mailBob(t, "alice", "ready?")
@@ -35,6 +36,7 @@ func TestRoomWideReplyCanRequestHandlingReports(t *testing.T) {
 }
 
 func TestSendWithChoicesAsksAQuestion(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	ctx := context.Background()
 	if _, err := d.s.Register(ctx, "test", "w", "/w/w"); err != nil {
@@ -58,6 +60,7 @@ func TestSendWithChoicesAsksAQuestion(t *testing.T) {
 }
 
 func TestSendWithChoicesSaysWhereThePersonAnswers(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	ctx := context.Background()
 	if _, err := d.s.Register(ctx, "test", "w", "/w/w"); err != nil {
@@ -90,6 +93,7 @@ func TestSendWithChoicesSaysWhereThePersonAnswers(t *testing.T) {
 }
 
 func TestSendToANameWithoutItsMachine(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	bob, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
 	if err != nil {
@@ -124,6 +128,7 @@ func TestSendToANameWithoutItsMachine(t *testing.T) {
 }
 
 func TestSendReplacesSaysWhetherItReplacedOrWithdrew(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	if _, err := d.s.Register(context.Background(), "test", "w", "/w/w"); err != nil {
 		t.Fatal(err)

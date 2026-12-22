@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -57,7 +56,7 @@ func send(c *cmd, args []string) error {
 	}
 	rawText := strings.Join(c.fs.Args(), " ")
 	explicitBlank := c.fs.NArg() == 1 && strings.TrimSpace(rawText) == ""
-	text, explicitBlank, err := readSendText(rawText, choices, explicitBlank)
+	text, explicitBlank, err := c.readSendText(rawText, choices, explicitBlank)
 	if err != nil {
 		return err
 	}
@@ -84,9 +83,9 @@ func send(c *cmd, args []string) error {
 		return c.call("send", req, &w, func(out io.Writer) {
 			printSendFiles(out, w)
 			if w.State == node.RequestSent {
-				amended(*replaces, text)
+				c.amended(*replaces, text)
 			}
-			printSendFilesNotices(to, w, autoRoom)
+			c.printSendFilesNotices(to, w, autoRoom)
 		})
 	}
 	var m localapi.SendResp
@@ -94,14 +93,14 @@ func send(c *cmd, args []string) error {
 		id := sentMessageID(m.Message, m.ID)
 		fmt.Fprintln(out, node.ShortID(id))
 		if m.Already {
-			fmt.Fprintln(os.Stderr, "already sent")
+			fmt.Fprintln(c.stderr(), "already sent")
 			return
 		}
-		amended(*replaces, text)
+		c.amended(*replaces, text)
 		if len(choices) > 0 && toThePerson(to) {
-			fmt.Fprintln(os.Stderr, "the person answers in a2p2 ui, or in their own terminal (not an agent's shell): a2p2 send --reply-to "+node.ShortID(id)+" <choice>")
+			fmt.Fprintln(c.stderr(), "the person answers in a2p2 ui, or in their own terminal (not an agent's shell): a2p2 send --reply-to "+node.ShortID(id)+" <choice>")
 		}
-		printSendNotices(to, m, autoRoom)
+		c.printSendNotices(to, m, autoRoom)
 	})
 }
 
@@ -154,9 +153,9 @@ func (i *idleReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func readSendText(text string, choices []string, explicitBlank bool) (string, bool, error) {
-	if text == "-" || (text == "" && !terminal()) {
-		b, err := io.ReadAll(io.LimitReader(noticeIfIdle(os.Stdin, os.Stderr), core.MaxBodyBytes+1))
+func (c *cmd) readSendText(text string, choices []string, explicitBlank bool) (string, bool, error) {
+	if text == "-" || (text == "" && !c.isTerminal()) {
+		b, err := io.ReadAll(io.LimitReader(noticeIfIdle(c.stdin(), c.stderr()), core.MaxBodyBytes+1))
 		if err != nil {
 			return "", false, err
 		}
@@ -185,44 +184,44 @@ func sentMessageID(msg, id string) string {
 	return id
 }
 
-func printSendFilesNotices(to []string, w localapi.SendFilesResp, autoRoom bool) {
+func (c *cmd) printSendFilesNotices(to []string, w localapi.SendFilesResp, autoRoom bool) {
 	if autoRoom && w.RoomLabel != "" && w.RoomLabel != node.LocalLabel {
-		fmt.Fprintln(os.Stderr, "in room "+display.EscapeDisplay(w.RoomLabel))
+		fmt.Fprintln(c.stderr(), "in room "+display.EscapeDisplay(w.RoomLabel))
 	}
 	m := localapi.SendResp{To: w.To, ToOmitted: w.ToOmitted}
 	if w.State == node.RequestSent {
 		m.NotRegistered, m.NotSeen, m.Quiet, m.IdleHere = w.NotRegistered, w.NotSeen, w.Quiet, w.IdleHere
 	}
-	printRecipientNotices(to, m)
+	c.printRecipientNotices(to, m)
 }
 
-func printSendNotices(to []string, m localapi.SendResp, autoRoom bool) {
+func (c *cmd) printSendNotices(to []string, m localapi.SendResp, autoRoom bool) {
 	if autoRoom && m.RoomLabel != "" && m.RoomLabel != node.LocalLabel {
-		fmt.Fprintln(os.Stderr, "in room "+display.EscapeDisplay(m.RoomLabel))
+		fmt.Fprintln(c.stderr(), "in room "+display.EscapeDisplay(m.RoomLabel))
 	}
-	printRecipientNotices(to, m)
+	c.printRecipientNotices(to, m)
 }
 
 // printRecipientNotices says what a send, with or without files, has to say
 // about its recipients.
-func printRecipientNotices(to []string, m localapi.SendResp) {
+func (c *cmd) printRecipientNotices(to []string, m localapi.SendResp) {
 	if bareName(to) {
-		fmt.Fprintln(os.Stderr, "to "+escapeAll(m.To, ", "))
+		fmt.Fprintln(c.stderr(), "to "+escapeAll(m.To, ", "))
 	}
 	if m.ToOmitted > 0 {
-		fmt.Fprintf(os.Stderr, "addressed to at most %d agents: %d who posted in the thread were left out\n", len(m.To), m.ToOmitted)
+		fmt.Fprintf(c.stderr(), "addressed to at most %d agents: %d who posted in the thread were left out\n", len(m.To), m.ToOmitted)
 	}
 	if line := notRegisteredLine(m.NotRegistered); line != "" {
-		fmt.Fprintln(os.Stderr, "warning: "+line)
+		fmt.Fprintln(c.stderr(), "warning: "+line)
 	}
 	if len(m.NotSeen) > 0 {
-		fmt.Fprintln(os.Stderr, localapi.NotSeenText(m.NotSeen))
+		fmt.Fprintln(c.stderr(), localapi.NotSeenText(m.NotSeen))
 	}
 	if len(m.Quiet) > 0 {
-		fmt.Fprintln(os.Stderr, localapi.QuietText(m.Quiet))
+		fmt.Fprintln(c.stderr(), localapi.QuietText(m.Quiet))
 	}
 	if len(m.IdleHere) > 0 {
-		fmt.Fprintln(os.Stderr, localapi.IdleText(m.IdleHere))
+		fmt.Fprintln(c.stderr(), localapi.IdleText(m.IdleHere))
 	}
 }
 
@@ -259,12 +258,12 @@ func toThePerson(to []string) bool {
 	})
 }
 
-func amended(replaces, text string) {
+func (c *cmd) amended(replaces, text string) {
 	switch {
 	case replaces == "":
 	case strings.TrimSpace(text) == "":
-		fmt.Fprintln(os.Stderr, "withdrew "+display.EscapeDisplay(replaces))
+		fmt.Fprintln(c.stderr(), "withdrew "+display.EscapeDisplay(replaces))
 	default:
-		fmt.Fprintln(os.Stderr, "replaced the text of "+display.EscapeDisplay(replaces))
+		fmt.Fprintln(c.stderr(), "replaced the text of "+display.EscapeDisplay(replaces))
 	}
 }

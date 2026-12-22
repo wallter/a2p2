@@ -11,6 +11,7 @@ import (
 )
 
 func TestAckTakesSeveralIDsAndReportsEach(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	one := node.ShortID(d.mailBob(t, "alice", "one"))
@@ -48,6 +49,7 @@ func TestAckTakesSeveralIDsAndReportsEach(t *testing.T) {
 }
 
 func TestAckWithSeveralArgumentsRefusesANoteBeforeReportingAnything(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	id := node.ShortID(d.mailBob(t, "alice", "one"))
@@ -63,6 +65,7 @@ func TestAckWithSeveralArgumentsRefusesANoteBeforeReportingAnything(t *testing.T
 }
 
 func TestAckStopsWhenTheDaemonFailsAndKeepsEarlierRefusals(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []error{
 		&localapi.Error{Msg: "database is broken", Code: node.ErrorInternal},
 		&localapi.Error{Msg: "no daemon", Code: node.ErrorUnavailable, Retryable: true},

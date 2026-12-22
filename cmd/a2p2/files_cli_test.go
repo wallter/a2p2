@@ -64,7 +64,7 @@ func newDaemonForCLISurface(t *testing.T, wrap func(http.Handler) http.Handler, 
 	opts func(*node.Rooms, *node.SurfaceOpts)) *daemonForCLI {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(filepath.Join(t.TempDir(), "a2p2.db"))
+	st, err := store.OpenTest(filepath.Join(t.TempDir(), "a2p2.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,19 +106,11 @@ func newDaemonForCLISurface(t *testing.T, wrap func(http.Handler) http.Handler, 
 
 func (d *daemonForCLI) run(t *testing.T, atTerminal bool, answers string, name string, args ...string) (string, string, error) {
 	t.Helper()
-	if d.home != "" {
-		t.Setenv("A2P2_HOME", d.home)
-	}
-	oldTerm, oldIn, oldOut, oldErr := terminal, stdin, os.Stdout, os.Stderr
-	t.Cleanup(func() { terminal, stdin, stdinEnded, os.Stdout, os.Stderr = oldTerm, oldIn, false, oldOut, oldErr })
-	terminal = func() bool { return atTerminal }
-	stdin, stdinEnded = bufio.NewReader(strings.NewReader(answers)), false
 	ro, wo, _ := os.Pipe()
 	if d.brokenOut {
 		ro.Close()
 	}
 	re, we, _ := os.Pipe()
-	os.Stdout, os.Stderr = wo, we
 	outc, errc := make(chan string), make(chan string)
 	go func() {
 		var all strings.Builder
@@ -141,6 +133,13 @@ func (d *daemonForCLI) run(t *testing.T, atTerminal bool, answers string, name s
 		base = context.Background()
 	}
 	c := newCmd(base, name)
+	if d.home != "" {
+		c.home = d.home
+	}
+	c.term = func() bool { return atTerminal }
+	c.in = bufio.NewReader(strings.NewReader(answers))
+	c.out = wo
+	c.errOut = we
 	c.fs.SetOutput(io.Discard)
 	c.cl = d.cl
 	var err error
@@ -191,7 +190,6 @@ func (d *daemonForCLI) run(t *testing.T, atTerminal bool, answers string, name s
 	out, serr := <-outc, <-errc
 	ro.Close()
 	re.Close()
-	terminal, stdin, os.Stdout, os.Stderr = oldTerm, oldIn, oldOut, oldErr
 	return out, serr, err
 }
 
@@ -205,6 +203,7 @@ func (d *daemonForCLI) mode(t *testing.T) string {
 }
 
 func TestRoomFilesChangesTheSettingOnlyAtATerminalAfterAYes(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	if out, _, err := d.run(t, false, "", "room", "files", "team"); err != nil || !strings.Contains(out, "files carry") {
 		t.Fatalf("read without a terminal: %q %v", out, err)
@@ -256,6 +255,7 @@ func TestSendWithAFilePrintsTheRequestAloneAndSendsAnAbsolutePath(t *testing.T) 
 }
 
 func TestConfirmRendersAReplacementWithItsRecipientsVersionAndWholeText(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	if _, err := d.s.AskBeforeFiles(context.Background(), "team", true); err != nil {
 		t.Fatal(err)
@@ -313,6 +313,7 @@ func TestConfirmRendersAReplacementWithItsRecipientsVersionAndWholeText(t *testi
 }
 
 func TestConfirmSaysWhichFileLooksLikeASecret(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	dir := t.TempDir()
 	for _, n := range []string{"server.key", "plain.txt"} {
@@ -332,6 +333,7 @@ func TestConfirmSaysWhichFileLooksLikeASecret(t *testing.T) {
 }
 
 func TestHistoryWithTextFindsTheWordInEveryRoom(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	for _, text := range []string{"the Unicorn report", "a plain note"} {
 		if _, _, err := d.run(t, true, "", "send", "--room", "team", text); err != nil {
@@ -354,6 +356,7 @@ func TestHistoryWithTextFindsTheWordInEveryRoom(t *testing.T) {
 }
 
 func TestFetchRequestsDefaultAndZeroWait(t *testing.T) {
+	t.Parallel()
 	var (
 		mu    sync.Mutex
 		waits []int64
@@ -387,6 +390,7 @@ func TestFetchRequestsDefaultAndZeroWait(t *testing.T) {
 }
 
 func TestFetchRefusalNamesTheAgentAndTheAsWay(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	sha := strings.Repeat("ab", 48)
 	_, _, err := d.run(t, false, "", "fetch", "--as", "bob", sha)
@@ -398,6 +402,7 @@ func TestFetchRefusalNamesTheAgentAndTheAsWay(t *testing.T) {
 }
 
 func TestSendReplacesPrintsTheIdTheMessageKeeps(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	if _, _, err := d.run(t, true, "", "send", "--room", "team", "v1"); err != nil {
 		t.Fatal(err)
@@ -426,6 +431,7 @@ func TestSendReplacesPrintsTheIdTheMessageKeeps(t *testing.T) {
 }
 
 func TestSendWithAFileAndNoTextSaysAFileGoesWithAMessagesText(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	p := filepath.Join(t.TempDir(), "notes.txt")
 	if err := os.WriteFile(p, []byte("text"), 0o600); err != nil {
@@ -441,6 +447,7 @@ func TestSendWithAFileAndNoTextSaysAFileGoesWithAMessagesText(t *testing.T) {
 }
 
 func TestSendWithAFileToUnregisteredLabelPrintsHeldLine(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	p := filepath.Join(t.TempDir(), "notes.txt")
 	if err := os.WriteFile(p, []byte("text"), 0o600); err != nil {
@@ -456,6 +463,7 @@ func TestSendWithAFileToUnregisteredLabelPrintsHeldLine(t *testing.T) {
 }
 
 func TestCLISendClientRefRecoversLostOutput(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	args := []string{"--as", "builder", "--to", "reviewer", "--client-ref", "build-42"}
 	d.brokenOut = true
@@ -485,6 +493,7 @@ func TestCLISendClientRefRecoversLostOutput(t *testing.T) {
 }
 
 func TestCLISendClientRefReplaysEditWithOriginalMessageID(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	id, _, err := d.run(t, true, "", "send", "v1")
 	if err != nil {
@@ -501,6 +510,7 @@ func TestCLISendClientRefReplaysEditWithOriginalMessageID(t *testing.T) {
 }
 
 func TestCLISendRejectsInvalidClientRefs(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	for _, args := range [][]string{
 		{"--client-ref="},
@@ -520,6 +530,7 @@ func TestCLISendRejectsInvalidClientRefs(t *testing.T) {
 }
 
 func TestCLIReportsLostReplyOutput(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	id := d.mailBob(t, "alice", "test output")

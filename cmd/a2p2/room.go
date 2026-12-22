@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
@@ -125,7 +124,7 @@ func roomWith(c *cmd, args []string, invite bool) error {
 		if *admin {
 			req.Role = "admin"
 		}
-		if asAgent() {
+		if c.asAgent() {
 			if ok, err := allowedInvite(c, rest[1]); ok {
 				return err
 			}
@@ -140,14 +139,14 @@ func roomWith(c *cmd, args []string, invite bool) error {
 		var inv localapi.InviteResp
 		return c.call("room/invite", req, &inv, func(out io.Writer) {
 			if inv.Made {
-				fmt.Fprintf(os.Stderr, "No room had this name, so it was made: \"%s\" (%s).\n", display.EscapeDisplay(rest[1]), inv.Room)
+				fmt.Fprintf(c.stderr(), "No room had this name, so it was made: \"%s\" (%s).\n", display.EscapeDisplay(rest[1]), inv.Room)
 			}
 			fmt.Fprintln(out, inv.Token)
 			role := "It makes a member (--admin makes an admin)."
 			if *admin {
 				role = adminNote
 			}
-			fmt.Fprintf(os.Stderr, "\nOne use, expires %s. Anyone holding it can ask to join, so send it privately. %s\n"+
+			fmt.Fprintf(c.stderr(), "\nOne use, expires %s. Anyone holding it can ask to join, so send it privately. %s\n"+
 				"On the other machine, run a2p2 join and paste the invite (its networking must be on: a2p2 net on, or net on --outbound-only). "+
 				"Then run a2p2 confirm here to review the request.\n", clock(inv.Expires), role)
 		})
@@ -156,7 +155,7 @@ func roomWith(c *cmd, args []string, invite bool) error {
 		return c.call("room/"+rest[0], localapi.MemberReq{Room: rest[1], Node: rest[2]}, &r, func(out io.Writer) {
 			fmt.Fprintln(out, "Request awaiting a decision on this machine")
 			if rest[0] == "admin" {
-				fmt.Fprintln(os.Stderr, adminNote)
+				fmt.Fprintln(c.stderr(), adminNote)
 			}
 			printTerms(out, r.Terms)
 			fmt.Fprintf(out, "Decide it with: a2p2 confirm %s\n", r.Request)
@@ -165,7 +164,7 @@ func roomWith(c *cmd, args []string, invite bool) error {
 		req := localapi.RoomFilesReq{Room: rest[1]}
 		if len(rest) == 3 {
 
-			if asAgent() {
+			if c.asAgent() {
 				return personNeeded("a2p2", "room", "files", rest[1], rest[2])
 			}
 			what := rest[2]
@@ -177,8 +176,8 @@ func roomWith(c *cmd, args []string, invite bool) error {
 			} else {
 				req.Mode = what
 			}
-			fmt.Fprintf(os.Stderr, "Room %s: files %s (%s)\n", display.EscapeDisplay(rest[1]), display.EscapeDisplay(what), filesModeWords[what])
-			if !askYes("Change it? Type yes: ") {
+			fmt.Fprintf(c.stderr(), "Room %s: files %s (%s)\n", display.EscapeDisplay(rest[1]), display.EscapeDisplay(what), filesModeWords[what])
+			if !c.askYes("Change it? Type yes: ") {
 				return errors.New("nothing changed")
 			}
 		}

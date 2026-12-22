@@ -23,7 +23,7 @@ func doctor(c *cmd, args []string) error {
 		return usagef("a2p2 doctor: takes no arguments")
 	}
 	exe, _ := os.Executable()
-	return runDoctor(c, os.Stdout, harness.Options{Binary: exe})
+	return runDoctor(c, c.stdout(), harness.Options{Binary: exe})
 }
 
 func noHarnessHint() string {

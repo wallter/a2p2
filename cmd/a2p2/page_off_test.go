@@ -8,6 +8,7 @@ import (
 )
 
 func TestUIAndStatusSayWhyThePageIsOff(t *testing.T) {
+	t.Parallel()
 	const why = "listen tcp 127.0.0.1:0: bind: permission denied"
 	d := newDaemonForCLIInfo(t, nil, localapi.Info{Version: "t", UIFault: why})
 	out, _, err := d.run(t, true, "", "ui", "--print")

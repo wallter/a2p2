@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -19,7 +18,7 @@ func join(c *cmd, args []string) error {
 		return usagef("a2p2 join [TOKEN] [--no-wait]: one invite (starting with a2p2:), not several")
 	}
 	token := c.fs.Arg(0)
-	if asAgent() {
+	if c.asAgent() {
 		cl, err := c.client()
 		if err != nil {
 			return err
@@ -30,10 +29,10 @@ func join(c *cmd, args []string) error {
 	}
 	if token == "" || token == "-" {
 		prompt := ""
-		if !asAgent() {
+		if !c.asAgent() {
 			prompt = "Paste the full invite starting with a2p2: "
 		}
-		token = ask(prompt)
+		token = c.ask(prompt)
 		if token == "" && !*c.json {
 			return usagef("run a2p2 join in a terminal and paste the full invite starting with a2p2:")
 		}
@@ -59,24 +58,24 @@ func join(c *cmd, args []string) error {
 	if err := cl.Call(c.ctx, "room/join", localapi.JoinReq{Token: token}, &pv); err != nil {
 		return err
 	}
-	fmt.Fprintln(os.Stderr, previewText(pv))
+	fmt.Fprintln(c.stderr(), previewText(pv))
 	if pv.Member {
-		fmt.Fprintln(os.Stderr, "This machine is a member already: approving fetches the room's log and changes nothing.")
+		fmt.Fprintln(c.stderr(), "This machine is a member already: approving fetches the room's log and changes nothing.")
 	}
-	if asAgent() {
+	if c.asAgent() {
 		return errors.New("only a person can do this, at a terminal; ask yours to run: a2p2 join, and paste the invite " +
 			"(an invite is a secret: pasted, it stays out of the shell's history)")
 	}
-	if !askYes("Join on these terms? Type yes: ") {
+	if !c.askYes("Join on these terms? Type yes: ") {
 		return errors.New("not joined")
 	}
 	if !*noWait {
-		fmt.Fprintln(os.Stderr, "Waiting for approval. Run a2p2 confirm on the admin machine; it shows a fingerprint that must be this one:")
+		fmt.Fprintln(c.stderr(), "Waiting for approval. Run a2p2 confirm on the admin machine; it shows a fingerprint that must be this one:")
 		st, err := cl.BriefStatus(c.ctx)
 		if err != nil {
 			return err
 		}
-		fmt.Fprintln(os.Stderr, "  "+node.Fingerprint(st.Node))
+		fmt.Fprintln(c.stderr(), "  "+node.Fingerprint(st.Node))
 	}
 	return acceptAndWait(c, cl, localapi.AcceptReq{Token: token, Preview: pv.Preview}, *noWait, func(o localapi.AcceptResp) string {
 		return joinTokenTextLabeled(o, pv.Room.Label)
@@ -132,7 +131,7 @@ func waitJoin(c *cmd, noWait bool, accept func(waitMS int64, o *localapi.AcceptR
 
 		if m := int(joinNow().Sub(began) / time.Minute); m > said && !*c.json {
 			said = m
-			fmt.Fprintf(os.Stderr, "still waiting for the admin machine's person (%d min); stopping here is safe: "+
+			fmt.Fprintf(c.stderr(), "still waiting for the admin machine's person (%d min); stopping here is safe: "+
 				"the daemon keeps checking, and a2p2 room list shows the room once it is approved\n", m)
 		}
 		var o localapi.AcceptResp

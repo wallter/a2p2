@@ -98,6 +98,7 @@ func (d *daemonForCLI) hasRoom(t *testing.T, label string) bool {
 }
 
 func TestInviteTurnsNetworkingOnAndMakesTheRoom(t *testing.T) {
+	t.Parallel()
 	d := wholeDaemon(t)
 	out, serr, err := d.run(t, true, "yes\n", "invite", "design")
 	if err != nil || !strings.HasPrefix(out, "a2p2:") || strings.Count(strings.TrimSpace(out), "\n") != 0 {
@@ -131,6 +132,7 @@ func TestInviteFromAnAgentsShellMakesTheRoom(t *testing.T) {
 }
 
 func TestInviteAndJoinNeedThePersonForNetworking(t *testing.T) {
+	t.Parallel()
 	d := wholeDaemon(t)
 	for _, args := range [][]string{{"invite", "design"}, {"join", someInvite(t)}} {
 		for _, at := range []bool{true, false} {
@@ -154,6 +156,7 @@ func TestInviteOnAnOutboundOnlyMachineMakesNoRoom(t *testing.T) {
 }
 
 func TestInviteToAnUnknownIDMakesNoRoom(t *testing.T) {
+	t.Parallel()
 	d := wholeDaemon(t)
 	if _, _, err := d.run(t, true, "yes\n", "invite", "r_0123456789abcdef0123456789abcdef"); err == nil {
 		t.Fatal("invited to a room that is not here")
@@ -173,6 +176,7 @@ func someInvite(t *testing.T) string {
 }
 
 func TestTwoNewComputersConnect(t *testing.T) {
+	t.Parallel()
 	a, b := wholeDaemon(t), wholeDaemon(t)
 	out, serr, err := a.run(t, true, "yes\n", "invite", "design")
 	if err != nil {
@@ -202,6 +206,7 @@ func TestTwoNewComputersConnect(t *testing.T) {
 }
 
 func TestJoinRefusesABadInviteBeforeNetworking(t *testing.T) {
+	t.Parallel()
 	d := wholeDaemon(t)
 	_, serr, err := d.run(t, true, "yes\nyes\n", "join", "K7M2QX")
 	if err == nil || strings.Contains(serr, "Type yes") || d.network(t) != node.NetworkOff {
@@ -210,6 +215,7 @@ func TestJoinRefusesABadInviteBeforeNetworking(t *testing.T) {
 }
 
 func TestInviteMakesNoRoomWhenThePortIsTaken(t *testing.T) {
+	t.Parallel()
 	d := wholeDaemonListening(t, "127.0.0.1:1", func(string) (net.Listener, error) { return nil, errors.New("address already in use") })
 	if out, _, err := d.run(t, true, "yes\n", "invite", "design"); err == nil || out != "" {
 		t.Fatalf("out %q, err %v", out, err)
@@ -220,6 +226,7 @@ func TestInviteMakesNoRoomWhenThePortIsTaken(t *testing.T) {
 }
 
 func TestInvitesAtTheSameTimeMakeOneRoom(t *testing.T) {
+	t.Parallel()
 	d := wholeDaemon(t)
 	if _, serr, err := d.run(t, true, "yes\n", "invite", "first"); err != nil {
 		t.Fatalf("%q %v", serr, err)

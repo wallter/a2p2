@@ -10,6 +10,7 @@ import (
 )
 
 func TestStatusNamesTheAddressThePeerAndTheClaimedIssuerOfARefusedCertificate(t *testing.T) {
+	t.Parallel()
 	far := strings.Repeat("cd", 32)
 	bad, good := "203.0.113.7:7423", "198.51.100.2:7423"
 	peers := []localapi.Peer{{Node: far, Name: "far", Addrs: []string{bad, good},
@@ -27,6 +28,7 @@ func TestStatusNamesTheAddressThePeerAndTheClaimedIssuerOfARefusedCertificate(t 
 }
 
 func TestStatusEscapesAndCapsAHostileClaimedIssuer(t *testing.T) {
+	t.Parallel()
 	far := strings.Repeat("cd", 32)
 	hostile := "Evil\x1b[2J\u202e\n" + strings.Repeat("x", 300)
 	out := statusWithPeers(t, []localapi.Peer{{Node: far, Name: "far", Addrs: []string{"203.0.113.7:7423"},

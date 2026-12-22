@@ -29,6 +29,7 @@ func wakeAdapter(t *testing.T, body string) string {
 }
 
 func TestWaitCommitsOnlyAfterAdapterAccepts(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	d.mailBob(t, "alice", "untrusted message")
@@ -58,6 +59,7 @@ fi`)
 }
 
 func TestWaitRejectsAmbiguousAdaptersBeforeWaiting(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	path := wakeAdapter(t, "exit 0")
 	for _, args := range [][]string{
@@ -80,7 +82,7 @@ func TestWatchCanceledBeforeAdapterStartsExitsCleanly(t *testing.T) {
 	var d wakeDelivery
 	err := d.watchMail(ctx, func() error {
 		cancel()
-		return deliverWake(ctx, path, time.Second)
+		return deliverWake(ctx, path, time.Second, io.Discard)
 	})
 	if err != nil {
 		t.Fatalf("canceled before launch: %v", err)
@@ -90,12 +92,13 @@ func TestWatchCanceledBeforeAdapterStartsExitsCleanly(t *testing.T) {
 func TestWakeAdapterDeadline(t *testing.T) {
 	t.Parallel()
 	path := wakeAdapter(t, "exec sleep 20")
-	if err := deliverWake(t.Context(), path, 100*time.Millisecond); !errors.Is(err, context.DeadlineExceeded) || exitCode(err) != 2 {
+	if err := deliverWake(t.Context(), path, 100*time.Millisecond, io.Discard); !errors.Is(err, context.DeadlineExceeded) || exitCode(err) != 2 {
 		t.Fatalf("want deadline error with exit 2, got %v", err)
 	}
 }
 
 func TestWaitStopsWatcherWhenAcceptedWakeCannotBeRecorded(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name             string
 		drops, exit      int
@@ -109,6 +112,7 @@ func TestWaitStopsWatcherWhenAcceptedWakeCannotBeRecorded(t *testing.T) {
 		{"both commits stalled", 2, 2, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			var commits atomic.Int32
 			d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -154,6 +158,7 @@ func TestWaitStopsWatcherWhenAcceptedWakeCannotBeRecorded(t *testing.T) {
 }
 
 func TestWaitDoesNotWakeWithoutAReportToken(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasSuffix(r.URL.Path, "/inbox_mark") {
@@ -175,6 +180,7 @@ func TestWaitDoesNotWakeWithoutAReportToken(t *testing.T) {
 }
 
 func TestWaitStopsAfterDaemonForgetsAcceptedWake(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		drops int32
@@ -183,6 +189,7 @@ func TestWaitStopsAfterDaemonForgetsAcceptedWake(t *testing.T) {
 		{"after connection loss", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			var commits atomic.Int32
 			d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -212,6 +219,7 @@ func TestWaitStopsAfterDaemonForgetsAcceptedWake(t *testing.T) {
 }
 
 func TestWatcherRemembersOnlyConfirmedBatches(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	ctx := t.Context()
 	bob, err := d.s.Register(ctx, "test", "bob", "/w/bob")
@@ -267,10 +275,12 @@ echo accepted >> "$0.log"`)}
 }
 
 func TestWatchStopsWhenAdapterDiesAfterQueuing(t *testing.T) {
+	t.Parallel()
 	checkUncertainWake(t, `kill -TERM "$$"`, "--watch")
 }
 
 func TestWatchStopsWhenAdapterReportsUncertainDelivery(t *testing.T) {
+	t.Parallel()
 	t.Run("watch", func(t *testing.T) { checkUncertainWake(t, "exit 2", "--watch") })
 	t.Run("once", func(t *testing.T) { checkUncertainWake(t, "exit 2") })
 }

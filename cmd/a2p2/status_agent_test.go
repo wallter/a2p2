@@ -20,6 +20,7 @@ import (
 )
 
 func TestStatusAgentShowsWaitAndUnreadWithoutActingAsTheAgent(t *testing.T) {
+	t.Parallel()
 	var identities, statuses atomic.Int32
 	d := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -103,6 +104,7 @@ func TestStatusAgentShowsWaitAndUnreadWithoutActingAsTheAgent(t *testing.T) {
 }
 
 func TestStatusAgentNamesDifferentBuilds(t *testing.T) {
+	t.Parallel()
 	for _, build := range []string{"", version, "other-build"} {
 		d := newDaemonForCLIInfo(t, nil, localapi.Info{Version: build})
 		if _, err := d.s.Register(t.Context(), "test", "bob", "/w/bob"); err != nil {
@@ -118,6 +120,7 @@ func TestStatusAgentNamesDifferentBuilds(t *testing.T) {
 }
 
 func TestStatusAgentDoesNotInferRoomFromPlainInboxWait(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	a, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
 	if err != nil {
@@ -144,6 +147,7 @@ func TestStatusAgentDoesNotInferRoomFromPlainInboxWait(t *testing.T) {
 }
 
 func TestStatusAgentExplainsQuietWaitAtNone(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	a, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
 	if err != nil {
@@ -173,6 +177,7 @@ func TestStatusAgentExplainsQuietWaitAtNone(t *testing.T) {
 }
 
 func TestStatusAgentAcceptsTheDisplayedIDOnlyOnTheMatchingMachine(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	a, err := d.s.Register(t.Context(), "test", "reader", "/w/reader")
 	if err != nil {
@@ -203,6 +208,7 @@ func TestStatusAgentAcceptsTheDisplayedIDOnlyOnTheMatchingMachine(t *testing.T) 
 }
 
 func TestStatusAgentRefusesASharedShortID(t *testing.T) {
+	t.Parallel()
 	machine := strings.Repeat("a", 64)
 	full := "bob@" + machine
 	d := newDaemonForCLIWith(t, func(_ http.Handler) http.Handler {
@@ -234,6 +240,7 @@ func TestStatusAgentRefusesASharedShortID(t *testing.T) {
 }
 
 func TestStatusAgentRejectsAmbiguousLookups(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	for _, args := range [][]string{{"--listening"}, {"--agent", "bob", "--listening", "--fingerprint"}, {"--agent="}, {"--agent", "bad label"}, {"--agent", "bob@"}, {"--agent", "bob@1234567"}, {"--agent", "bob@bad-name"}, {"--agent", "bob@ABCDEF12"}, {"--agent", "bob", "--agent", "alice"}, {"--agent", "bob", "--fingerprint"}, {"--agent", "bob", "--as", "alice"}, {"--agent", "bob", "--person"}} {
 		if _, _, err := d.run(t, false, "", "status", args...); !errors.Is(err, errUsage) {
@@ -243,6 +250,7 @@ func TestStatusAgentRejectsAmbiguousLookups(t *testing.T) {
 }
 
 func TestStatusAgentKeepsTheDaemonsRefusal(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLIWith(t, func(_ http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != "/v2/identity" {
@@ -259,6 +267,7 @@ func TestStatusAgentKeepsTheDaemonsRefusal(t *testing.T) {
 }
 
 func TestListeningCheckSelectsOnlyTheRequestedAgent(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, reply, want, code string }{
 		{"open", `{"agents":[{"id":"bob@12345678","label":"bob","listening":true}]}`, `{"agent":"bob@12345678","listening":true}`, ""},
 		{"closed", `{"agents":[{"id":"bob@12345678","label":"bob"}]}`, `{"agent":"bob@12345678","listening":false}`, ""},
@@ -333,6 +342,7 @@ type refusedStatusOutput struct{}
 func (refusedStatusOutput) Write([]byte) (int, error) { return 0, syscall.ECONNREFUSED }
 
 func TestAgentStatusPreservesOutputErrors(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	if _, err := d.s.Register(t.Context(), "test", "bob", "/w/bob"); err != nil {
 		t.Fatal(err)
@@ -348,6 +358,7 @@ func TestAgentStatusPreservesOutputErrors(t *testing.T) {
 }
 
 func TestStatusAgentShowsWhenTheAgentWasLastActiveAndHowOldItsOldestUnreadIs(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	bob, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
 	if err != nil {

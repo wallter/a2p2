@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -191,7 +190,7 @@ func inbox(c *cmd, args []string) error {
 		raw = buf.Bytes()
 	}
 
-	if _, err := os.Stdout.Write(raw); err != nil {
+	if _, err := c.stdout().Write(raw); err != nil {
 		return err
 	}
 	if len(res.Entries) == 0 {
@@ -202,7 +201,7 @@ func inbox(c *cmd, args []string) error {
 	}
 	if *peek {
 		if hint := peekHint(res.Entries, me); hint != "" && !*c.json {
-			fmt.Fprintln(os.Stderr, hint)
+			fmt.Fprintln(c.stderr(), hint)
 		}
 		return nil
 	}
@@ -321,7 +320,7 @@ func (c *cmd) threadWait(cl *localapi.Client, q localapi.InboxReq, wait time.Dur
 		if entries == nil {
 			entries = []localapi.Entry{}
 		}
-		if err := newJSONEncoder(os.Stdout).Encode(struct {
+		if err := newJSONEncoder(c.stdout()).Encode(struct {
 			Entries     []localapi.Entry `json:"entries"`
 			OtherUnread int              `json:"other_unread"`
 			ThreadNew   bool             `json:"thread_new"`
@@ -340,7 +339,7 @@ func (c *cmd) threadWait(cl *localapi.Client, q localapi.InboxReq, wait time.Dur
 		if other > 0 {
 			fmt.Fprintf(buf, "(%d other unread message(s): run a2p2 inbox to read them)\n", other)
 		}
-		if _, err := os.Stdout.Write(buf.Bytes()); err != nil {
+		if _, err := c.stdout().Write(buf.Bytes()); err != nil {
 			return err
 		}
 	}

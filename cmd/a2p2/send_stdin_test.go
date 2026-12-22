@@ -10,24 +10,21 @@ import (
 
 func readFromPipe(t *testing.T, write func(w io.Writer)) (text, stdout, stderr string) {
 	t.Helper()
-	oldIn, oldOut, oldErr, oldTerm, oldAfter := os.Stdin, os.Stdout, os.Stderr, terminal, stdinNoticeAfter
-	t.Cleanup(func() {
-		os.Stdin, os.Stdout, os.Stderr, terminal, stdinNoticeAfter = oldIn, oldOut, oldErr, oldTerm, oldAfter
-	})
+	oldAfter := stdinNoticeAfter
+	t.Cleanup(func() { stdinNoticeAfter = oldAfter })
 	in, inW, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
 	}
 	outR, outW, _ := os.Pipe()
 	errR, errW, _ := os.Pipe()
-	os.Stdin, os.Stdout, os.Stderr = in, outW, errW
-	terminal = func() bool { return false }
 	stdinNoticeAfter = 20 * time.Millisecond
 	go func() {
 		write(inW)
 		inW.Close()
 	}()
-	text, _, err = readSendText("", nil, false)
+	c := &cmd{rawIn: in, out: outW, errOut: errW, term: func() bool { return false }}
+	text, _, err = c.readSendText("", nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}

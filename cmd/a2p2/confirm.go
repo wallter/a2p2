@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
@@ -18,7 +17,7 @@ func confirm(c *cmd, args []string) error {
 	}
 	var qs localapi.RequestsResp
 	id := c.fs.Arg(0)
-	if id == "" && !asAgent() && !*c.json {
+	if id == "" && !c.asAgent() && !*c.json {
 
 		if err := c.call("requests", localapi.Empty{}, &qs, nil); err != nil {
 			return err
@@ -41,7 +40,7 @@ func confirm(c *cmd, args []string) error {
 			}
 		})
 	}
-	if asAgent() {
+	if c.asAgent() {
 		words := []string{"a2p2", "confirm", id}
 		if *decline {
 			words = append(words, "--decline")
@@ -68,8 +67,8 @@ func confirm(c *cmd, args []string) error {
 	if *decline {
 		verb = "Decline"
 	}
-	printTerms(os.Stderr, *q)
-	if !askYes(verb + " request " + id + "? Type yes: ") {
+	printTerms(c.stderr(), *q)
+	if !c.askYes(verb + " request " + id + "? Type yes: ") {
 		return errors.New("nothing decided")
 	}
 	send := func(q localapi.ConfirmReq) (localapi.ConfirmResp, []byte, error) {
@@ -78,7 +77,7 @@ func confirm(c *cmd, args []string) error {
 		return r, raw, err
 	}
 
-	r, raw, err := decide(send, askYes, os.Stderr, localapi.ConfirmReq{ID: id, Approve: !*decline, Terms: q.Terms, Text: q.Text})
+	r, raw, err := decide(send, c.askYes, c.stderr(), localapi.ConfirmReq{ID: id, Approve: !*decline, Terms: q.Terms, Text: q.Text})
 	var ue *localapi.Error
 	if errors.As(err, &ue) && ue.Msg == node.RequestChangedText {
 		return errors.New("request " + id + " changed since it was shown; nothing was decided. Run a2p2 confirm " + id + " again to see it as it is now")

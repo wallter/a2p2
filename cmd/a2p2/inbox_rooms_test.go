@@ -46,6 +46,7 @@ func TestInboxRoomFlagsAndByteBounds(t *testing.T) {
 }
 
 func TestInboxMaxBytesPagesSelectedRooms(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	alice, err := d.s.Register(t.Context(), "test", "alice", "/w/alice")
@@ -82,6 +83,7 @@ func TestInboxMaxBytesPagesSelectedRooms(t *testing.T) {
 }
 
 func TestWaitPrintAndSettleKeepSelectedRooms(t *testing.T) {
+	t.Parallel()
 	f := &flakyDaemon{onSnapshot: func(path string, q localapi.InboxReq) {
 		if path != localapi.Prefix+"inbox_wait" || !slices.Equal(q.Rooms, []string{"team", "local"}) {
 			t.Errorf("snapshot on %s with rooms %v", path, q.Rooms)
@@ -114,6 +116,7 @@ func TestWaitPrintAndSettleKeepSelectedRooms(t *testing.T) {
 }
 
 func TestInboxRoomsRefuseReplacementDuringWait(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	f := &flakyDaemon{}
 	f.version.Store("initial")
@@ -136,6 +139,7 @@ func TestInboxRoomsRefuseReplacementDuringWait(t *testing.T) {
 }
 
 func TestInboxMaxBytesReportsTruncatedText(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	id := d.mailBob(t, "alice", strings.Repeat("\x7f", 12000))

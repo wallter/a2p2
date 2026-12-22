@@ -26,6 +26,7 @@ func answer(path string, v any) func(http.Handler) http.Handler {
 }
 
 func TestStatusLeavesOutFinishedAgentsAndJSONKeepsThem(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	st := localapi.Status{Agents: []store.Agent{{ID: "busy@0a0a0a0a", Harness: "claude", LastSeen: now}}}
 	for i := range 3 {
@@ -45,6 +46,7 @@ func TestStatusLeavesOutFinishedAgentsAndJSONKeepsThem(t *testing.T) {
 }
 
 func TestStatusCapsRecentAgentsAndDeduplicatesTimestamps(t *testing.T) {
+	t.Parallel()
 	now := time.Now().Truncate(time.Minute)
 	st := localapi.Status{}
 	for i := range maxStatusAgents + 4 {
@@ -87,6 +89,7 @@ func TestJoinTokenTextLabeledFormatsAndIsolatesRoomLabels(t *testing.T) {
 }
 
 func TestSendSaysOnStderrWhichMachineIsQuiet(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLIWith(t, answer("/v2/send", localapi.SendResp{ID: "m1", To: []string{"bob@2b802b12"},
 		Quiet: []localapi.QuietMachine{{Machine: "2b802b12", LastHeard: "2026-11-28T19:51:23.719Z"}}}))
 	out, serr, err := d.run(t, false, "", "send", "--as", "alice", "--to", "bob@2b802b12", "hi")

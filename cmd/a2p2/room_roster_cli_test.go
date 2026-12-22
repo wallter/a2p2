@@ -11,6 +11,7 @@ import (
 )
 
 func TestLiteralRoomNamedAllAndEveryRoomAndRoomTagInMultiRoomOutput(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	ctx := t.Context()
 	if _, err := d.s.CreateRoom(ctx, "all"); err != nil {
@@ -76,6 +77,7 @@ func TestLiteralRoomNamedAllAndEveryRoomAndRoomTagInMultiRoomOutput(t *testing.T
 }
 
 func TestRoomListShowsAgentRosterAndListeningState(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	ctx := t.Context()
 	alice, err := d.s.Register(ctx, "test", "alice", "/w/alice")

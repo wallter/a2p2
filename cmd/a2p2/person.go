@@ -59,7 +59,9 @@ var errNoTerminal = errors.New("not at a terminal")
 
 var stderrTerminal = func() bool { return isTerminalFile(os.Stderr) }
 
-func attended() bool { return terminal() || stderrTerminal() }
+func (c *cmd) attended() bool {
+	return c.isTerminal() || stderrTerminal()
+}
 
 func (c *cmd) actor(command string, writes bool) (localapi.RegisterReq, string, error) {
 	person := localapi.RegisterReq{Harness: "human", Label: "human"}
@@ -71,7 +73,7 @@ func (c *cmd) actor(command string, writes bool) (localapi.RegisterReq, string, 
 	case *c.as != "":
 		return localapi.RegisterReq{Harness: "cli", Label: *c.as}, "", nil
 	case *c.person:
-		if h, _ := agentShell(); h != "" || !attended() {
+		if h, _ := agentShell(); h != "" || !c.attended() {
 			person.Unattended = command
 		}
 		return person, "", nil
@@ -80,7 +82,7 @@ func (c *cmd) actor(command string, writes bool) (localapi.RegisterReq, string, 
 
 		return localapi.RegisterReq{Harness: h, Label: getenv("A2P2_NAME"), Cwd: agentDir()}, env, nil
 	}
-	if writes && !attended() {
+	if writes && !c.attended() {
 		peek := ""
 		if command == "inbox" {
 			peek = "; --peek reads without marking anything seen"
@@ -112,7 +114,7 @@ func uiCmd(c *cmd, args []string) error {
 			return fmt.Errorf("a2p2 ui gives the page that acts as the person, and this shell belongs to an agent (%s is set). "+
 				"A person runs it in their own terminal, or adds --person, which status counts", env)
 		}
-		if !attended() {
+		if !c.attended() {
 			return fmt.Errorf("%w: a2p2 ui gives the page that acts as the person, and so does the address it prints, "+
 				"so it needs a terminal (over SSH, ssh -t gives the command one). "+
 				"A script that must have it adds --person, which status counts", errNoTerminal)
@@ -122,7 +124,7 @@ func uiCmd(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
-	if *c.person && (h != "" || !attended()) {
+	if *c.person && (h != "" || !c.attended()) {
 		req := localapi.RegisterReq{Harness: "human", Label: "human", Unattended: "ui"}
 		if err := cl.Call(c.ctx, "register", req, &store.Agent{}); err != nil {
 			return err
@@ -133,7 +135,7 @@ func uiCmd(c *cmd, args []string) error {
 		return err
 	}
 	remote := !*printOnly && getenv("SSH_CONNECTION") != ""
-	return showUI(os.Stdout, os.Stderr, u.URL, *printOnly || remote, remote, openURL)
+	return showUI(c.stdout(), c.stderr(), u.URL, *printOnly || remote, remote, openURL)
 }
 
 var openURL = openBrowser
@@ -171,7 +173,7 @@ func (c *cmd) registerActor(command string, writes bool) (localapi.RegisterResp,
 	}
 	if shell != "" {
 
-		fmt.Fprintf(os.Stderr, "acting as %s (%s is set: an agent's shell; --as LABEL to act as another)\n", display.EscapeDisplay(a.ID), shell)
+		fmt.Fprintf(c.stderr(), "acting as %s (%s is set: an agent's shell; --as LABEL to act as another)\n", display.EscapeDisplay(a.ID), shell)
 	}
 	return a, nil
 }

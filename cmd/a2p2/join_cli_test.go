@@ -24,6 +24,7 @@ func TestJoinPendingTextSaysHowToSeeTheOutcome(t *testing.T) {
 }
 
 func TestJoinTakesAPasteWithoutTheHeadAndRefusesWhatIsNotAnInvite(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 
 	_, _, full := d.run(t, false, "", "join", someInvite(t))

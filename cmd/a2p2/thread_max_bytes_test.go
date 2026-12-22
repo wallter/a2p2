@@ -29,6 +29,7 @@ func extractThreadContinueArgs(t *testing.T, out string) []string {
 }
 
 func TestInboxThreadMaxBytesPagesAndPrintsExecutableContinuationHint(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	ctx := t.Context()
 	alice, err := d.s.Register(ctx, "test", "alice", "/w/alice")
@@ -98,6 +99,7 @@ func TestInboxThreadMaxBytesPagesAndPrintsExecutableContinuationHint(t *testing.
 }
 
 func TestMixedVersionDaemonGuardsThreadMaxBytesAndAllRoomsLevel(t *testing.T) {
+	t.Parallel()
 	var threadCalls atomic.Int32
 	strip := func(drop string) *daemonForCLI {
 		return newDaemonForCLIWith(t, func(h http.Handler) http.Handler {

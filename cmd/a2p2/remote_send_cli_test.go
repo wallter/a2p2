@@ -13,6 +13,7 @@ import (
 )
 
 func TestCLIRemoteSendAndSendFilesEchoAutoResolvedRoom(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	p := surfacetest.NewPair(t)
 	if err := node.NewFiles(p.Here.Rooms, nil, node.FilesOpts{}).Start(ctx); err != nil {

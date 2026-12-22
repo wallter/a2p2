@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/display"
@@ -29,7 +28,7 @@ func fetch(c *cmd, args []string) error {
 	}
 	req := localapi.FetchReq{Agent: me, Room: *roomName, SHA384: c.fs.Arg(0), Message: *msg, WaitMS: waitMS}
 	var r localapi.FetchResp
-	err = c.call("fetch", req, &r, func(out io.Writer) { printFetch(out, os.Stderr, r) })
+	err = c.call("fetch", req, &r, func(out io.Writer) { printFetch(out, c.stderr(), r) })
 
 	var apiErr *localapi.Error
 	if errors.As(err, &apiErr) && apiErr.Code == node.ErrorNotShown {

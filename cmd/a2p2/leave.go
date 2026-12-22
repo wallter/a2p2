@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"slices"
 
 	"github.com/wallter/a2p2/internal/display"
@@ -12,7 +11,7 @@ import (
 )
 
 func leave(c *cmd, room string) error {
-	if asAgent() {
+	if c.asAgent() {
 		return personNeeded("a2p2", "room", "leave", room)
 	}
 	cl, err := c.client()
@@ -29,7 +28,7 @@ func leave(c *cmd, room string) error {
 	} else if ok {
 
 		target = q.ID
-		fmt.Fprintln(os.Stderr, approvalText(fmt.Sprintf("Leave room %s (%s), set aside because its log does not load here? "+
+		fmt.Fprintln(c.stderr(), approvalText(fmt.Sprintf("Leave room %s (%s), set aside because its log does not load here? "+
 			"Its messages and files on this machine are deleted. Joining again needs a new invite.",
 			display.Isolate(display.EscapeDisplay(q.Label)), display.EscapeDisplay(q.ID)), "  "))
 	} else {
@@ -45,9 +44,9 @@ func leave(c *cmd, room string) error {
 			return errors.New("the local room cannot be left")
 		}
 		target = r.ID
-		leaveWarning(os.Stderr, r, st.Node)
+		leaveWarning(c.stderr(), r, st.Node)
 	}
-	if !askYes("Leave it? Type yes: ") {
+	if !c.askYes("Leave it? Type yes: ") {
 		return errors.New("nothing changed")
 	}
 	return c.call("room/leave", localapi.RoomReq{Room: target}, &localapi.Empty{}, func(out io.Writer) {

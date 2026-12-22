@@ -143,7 +143,7 @@ type syncDaemon struct {
 func newSyncDaemon(t *testing.T, wrap func(http.Handler) http.Handler) *syncDaemon {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(filepath.Join(t.TempDir(), "a2p2.db"))
+	st, err := store.OpenTest(filepath.Join(t.TempDir(), "a2p2.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,6 +284,7 @@ func (d *daemonForCLI) nextLine(t *testing.T) string {
 }
 
 func TestABurstOfMailWithinTheSettleWindowIsOneWake(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newSyncDaemon(t, nil)
 		d.registerBob(t)
@@ -305,6 +306,7 @@ func TestABurstOfMailWithinTheSettleWindowIsOneWake(t *testing.T) {
 }
 
 func TestSettleNeverWaitsPastTheDeadline(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newSyncDaemon(t, nil)
 		d.registerBob(t)
@@ -320,6 +322,7 @@ func TestSettleNeverWaitsPastTheDeadline(t *testing.T) {
 }
 
 func TestWaitNamesTheAgeOfTheOldestUnreadMessage(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{{}, {"--json"}} {
 		synctest.Test(t, func(t *testing.T) {
 			d := newSyncDaemon(t, nil)
@@ -362,6 +365,7 @@ func TestWakeLineIncludesUTCTimestampAndStaleNotice(t *testing.T) {
 }
 
 func TestPrintShowsTheUnreadMessagesAndLeavesThemUnread(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	d.mailBob(t, "alice", "please look at this")
@@ -383,6 +387,7 @@ func TestPrintShowsTheUnreadMessagesAndLeavesThemUnread(t *testing.T) {
 }
 
 func TestPrintHonoursJSONAndTheFilters(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	d.mailBob(t, "alice", "FYI: noise")
@@ -395,6 +400,7 @@ func TestPrintHonoursJSONAndTheFilters(t *testing.T) {
 }
 
 func TestWatchPrintsOneLinePerMessageAndKeepsRunningThroughQuietRounds(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newSyncDaemon(t, nil)
 		d.registerBob(t)
@@ -425,6 +431,7 @@ func TestWatchPrintsOneLinePerMessageAndKeepsRunningThroughQuietRounds(t *testin
 }
 
 func TestWatchWithASettleWindowPrintsOneLinePerBurst(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newSyncDaemon(t, nil)
 		d.registerBob(t)
@@ -445,6 +452,7 @@ func TestWatchWithASettleWindowPrintsOneLinePerBurst(t *testing.T) {
 }
 
 func TestMailWhoseFirstWordIsExcludedNeitherWakesNorGetsMarkedSeen(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	d.mailBob(t, "alice", "FYI: build finished")
@@ -464,6 +472,7 @@ func TestMailWhoseFirstWordIsExcludedNeitherWakesNorGetsMarkedSeen(t *testing.T)
 }
 
 func TestOtherMailStillWakesAWaitThatExcludesAFirstWord(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	r := d.runBackground(t, "wait", "--as", "bob", "--not-first", "FYI", "--wait", "10")
@@ -609,6 +618,7 @@ func TestAWatchStillExitsWithTheUpgradeCodeWhenTheDaemonReturnsNewAfterALongOuta
 }
 
 func TestAFailedWriteAfterSettlingLeavesTheBufferedMailForTheNextWait(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newSyncDaemon(t, nil)
 		d.registerBob(t)
@@ -689,6 +699,7 @@ func TestAPlainWaitExitsWithTheUpgradeCodeInsteadOfReportingMail(t *testing.T) {
 }
 
 func TestASettledBurstNamesTheOldestAgeAndTheNewestMessageWhateverOrderItArrivedIn(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newSyncDaemon(t, nil)
 		d.registerBob(t)
@@ -708,6 +719,7 @@ func TestASettledBurstNamesTheOldestAgeAndTheNewestMessageWhateverOrderItArrived
 }
 
 func TestAWatchSettleNeverWaitsPastTheRoundDeadline(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newSyncDaemon(t, nil)
 		d.registerBob(t)
@@ -849,6 +861,7 @@ func newFlakyDaemon(t *testing.T) (*daemonForCLI, *flakyDaemon) {
 }
 
 func TestMailArrivingInTheLastMomentsOfTheRoundJoinsTheBurst(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newSyncDaemon(t, nil)
 		d.registerBob(t)
@@ -940,6 +953,7 @@ func TestTheDefaultWaitIsTheLongestAWaitCanBe(t *testing.T) {
 }
 
 func TestAStalledFinalReadIsBoundedByTheRoundDeadline(t *testing.T) {
+	t.Parallel()
 	d, f := newFlakyDaemon(t)
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
@@ -957,6 +971,7 @@ func TestAStalledFinalReadIsBoundedByTheRoundDeadline(t *testing.T) {
 }
 
 func TestTheNotFirstFeatureIsAnnounced(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	var st localapi.Status
 	if err := d.cl.Call(t.Context(), "status", localapi.StatusReq{}, &st); err != nil {
@@ -974,6 +989,7 @@ func TestTheNotFirstFeatureIsAnnounced(t *testing.T) {
 }
 
 func TestEachNewMessageRestartsTheQuietWindow(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newSyncDaemon(t, nil)
 		d.registerBob(t)
@@ -1009,6 +1025,7 @@ func TestAOneShotSettleRetriesOneFailedPeekAndPrintsTheWholeBurstOnce(t *testing
 }
 
 func TestAStalledLastPeekDoesNotCostTheFinalRead(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d, f := newSyncFlakyDaemon(t)
 		d.registerBob(t)
@@ -1025,6 +1042,7 @@ func TestAStalledLastPeekDoesNotCostTheFinalRead(t *testing.T) {
 }
 
 func TestSettlingLeavesNoShownReceipt(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newSyncDaemon(t, nil)
 		bob := d.registerBob(t)
@@ -1048,6 +1066,7 @@ func TestSettlingLeavesNoShownReceipt(t *testing.T) {
 }
 
 func TestASnapshotReadRefusesWhatWouldMarkOrThread(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	bob, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
 	if err != nil {
@@ -1064,6 +1083,7 @@ func TestASnapshotReadRefusesWhatWouldMarkOrThread(t *testing.T) {
 }
 
 func TestAVersionProbeStalledThroughTheSettleCutoffPrintsAndCommitsNothing(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d, f := newSyncFlakyDaemon(t)
 		d.registerBob(t)
@@ -1092,6 +1112,7 @@ func TestAVersionProbeStalledThroughTheSettleCutoffPrintsAndCommitsNothing(t *te
 }
 
 func TestAVersionProbeStalledThroughTheSettleCutoffThenAnotherBuildExitsSeven(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d, f := newSyncFlakyDaemon(t)
 		d.registerBob(t)
@@ -1116,6 +1137,7 @@ func TestAVersionProbeStalledThroughTheSettleCutoffThenAnotherBuildExitsSeven(t 
 }
 
 func TestSettleRefusesBeforeAnyPeekWhenTheDaemonLacksSnapshotReads(t *testing.T) {
+	t.Parallel()
 	d, f := newFlakyDaemon(t)
 	f.noSnapshot.Store(true)
 	registerBob(t, d)
@@ -1127,6 +1149,7 @@ func TestSettleRefusesBeforeAnyPeekWhenTheDaemonLacksSnapshotReads(t *testing.T)
 }
 
 func TestQuietSettleOnADaemonWithoutSnapshotReadsRefusesBeforeAnyRead(t *testing.T) {
+	t.Parallel()
 	d, f := newFlakyDaemon(t)
 	f.noSnapshot.Store(true)
 	registerBob(t, d)
@@ -1137,6 +1160,7 @@ func TestQuietSettleOnADaemonWithoutSnapshotReadsRefusesBeforeAnyRead(t *testing
 }
 
 func TestAFinalReadAfterAStalledPeekEndsAtTheRoundDeadline(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d, f := newSyncFlakyDaemon(t)
 		d.registerBob(t)
@@ -1207,6 +1231,7 @@ func (d *syncDaemon) readAll(t *testing.T, agent store.Agent) {
 }
 
 func TestAWaitWhoseMailIsReadWhileItSettlesKeepsWaitingForNewMail(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{nil, {"--print"}, {"--json"}, {"--print", "--json"}} {
 		synctest.Test(t, func(t *testing.T) {
 			d, bob, r := settlingWait(t, args...)
@@ -1227,6 +1252,7 @@ func TestAWaitWhoseMailIsReadWhileItSettlesKeepsWaitingForNewMail(t *testing.T) 
 }
 
 func TestAWaitWhoseMailIsReadWhileItSettlesStillEndsAtItsTimeout(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		start := time.Now()
 		d, bob, r := settlingWait(t)
@@ -1245,6 +1271,7 @@ func TestAWaitWhoseMailIsReadWhileItSettlesStillEndsAtItsTimeout(t *testing.T) {
 // Another wait of the same agent reports the mail but nobody has read it:
 // --print still has its text to give (D172).
 func TestAPrintingWaitShowsMailThatAnotherWaitReportedWhileItSettled(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d, _, r := settlingWait(t, "--print")
 		if out, err := d.runWait("--as", "bob", "--wait", "5"); err != nil || !strings.Contains(out, "1 unread for bob") {
@@ -1258,6 +1285,7 @@ func TestAPrintingWaitShowsMailThatAnotherWaitReportedWhileItSettled(t *testing.
 }
 
 func TestAWatchedBurstConfirmedWhileSettlingIsSilentAndTheNextOneWakes(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		peeked := make(chan struct{}, 1)
 		f := &flakyDaemon{onSnapshot: func(string, localapi.InboxReq) {
@@ -1313,6 +1341,7 @@ func (d *syncDaemon) otherWait(t *testing.T) {
 }
 
 func TestAPrintingWaitSeesNewMailBehindTwoHundredReportedMessages(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d, f := newSyncFlakyDaemon(t)
 		d.registerBob(t)
@@ -1345,6 +1374,7 @@ func TestAPrintingWaitSeesNewMailBehindTwoHundredReportedMessages(t *testing.T) 
 }
 
 func TestAPrintingWaitShowsMailThatArrivedAfterTheMailThatWokeItWasRead(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d, bob, r := settlingWait(t, "--print")
 		d.readAll(t, bob)
@@ -1358,6 +1388,7 @@ func TestAPrintingWaitShowsMailThatArrivedAfterTheMailThatWokeItWasRead(t *testi
 }
 
 func TestTheLastLookOfAPrintingWaitEndsAtItsDeadline(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d, f := newSyncFlakyDaemon(t)
 		d.registerBob(t)

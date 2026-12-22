@@ -86,6 +86,7 @@ func TestTheJoinPreviewShowsARightToLeftLabelOnItsOwnLine(t *testing.T) {
 }
 
 func TestRoomListAndStatusEscapeARoomLabelFromAnotherMachine(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	hostile := "ops\x1b[2K\u202e\U000E0061"
 	if _, err := d.rooms.CreateRoom(context.Background(), hostile); err != nil {
@@ -104,6 +105,7 @@ func TestRoomListAndStatusEscapeARoomLabelFromAnotherMachine(t *testing.T) {
 }
 
 func TestStatusShowsTheIdsOfRoomsWhoseLabelsPrintAlike(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	ids := map[string]string{}
 	for _, l := range []string{"\u0e17\u0e35\u0e21", "\u0e17\u0e35\u200b\u0e21",
@@ -130,6 +132,7 @@ func TestStatusShowsTheIdsOfRoomsWhoseLabelsPrintAlike(t *testing.T) {
 }
 
 func TestRoomListJSONKeepsTheLabelAsStored(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	hostile := "ops\u202e🚀"
 	if _, err := d.rooms.CreateRoom(context.Background(), hostile); err != nil {
@@ -179,6 +182,7 @@ func (cb *confirmBodies) wrap(h http.Handler) http.Handler {
 }
 
 func TestConfirmSendsTheTextItShowedAndDecidesNothingWhenItChanged(t *testing.T) {
+	t.Parallel()
 	cb := &confirmBodies{stale: true}
 	d := newDaemonForCLIWith(t, cb.wrap)
 	if _, err := d.s.AskBeforeFiles(context.Background(), "team", true); err != nil {

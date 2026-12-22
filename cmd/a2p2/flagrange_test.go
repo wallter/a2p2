@@ -11,6 +11,7 @@ import (
 )
 
 func TestWaitOutOfRangeIsReportedInTheFlagsTerms(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	for _, args := range [][]string{{"inbox", "--as", "w", "--wait", "604801"}, {"inbox", "--as", "w", "--wait", "-1"}} {
 		_, _, err := d.run(t, false, "", args[0], args[1:]...)
@@ -36,6 +37,7 @@ func TestWaitOutOfRangeIsReportedInTheFlagsTerms(t *testing.T) {
 }
 
 func TestNegativeCountsNameTheFlagTyped(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	if _, _, err := d.run(t, false, "", "inbox", "--as", "w", "--limit", "-3"); err == nil || !strings.Contains(err.Error(), "--limit must not be negative") {
 		t.Fatalf("inbox --limit: %v", err)

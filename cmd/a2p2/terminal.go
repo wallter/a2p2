@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 )
 
@@ -13,19 +12,17 @@ const maxAskLineBytes = 64 << 10
 
 var terminal = isTerminal
 
-var stdin = bufio.NewReader(os.Stdin)
-
-var stdinEnded bool
-
-func ask(prompt string) string {
-	if stdinEnded {
+func (c *cmd) ask(prompt string) string {
+	if c.inEnded {
 		return ""
 	}
-	fmt.Fprint(os.Stderr, prompt)
+	errOut := c.stderr()
+	in := c.reader()
+	fmt.Fprint(errOut, prompt)
 	var out []byte
 	oversized := false
 	for {
-		frag, err := stdin.ReadSlice('\n')
+		frag, err := in.ReadSlice('\n')
 		if !oversized {
 			if len(out)+len(frag) > maxAskLineBytes {
 				oversized = true
@@ -41,32 +38,32 @@ func ask(prompt string) string {
 			continue
 		}
 		if errors.Is(err, io.EOF) || err != nil {
-			stdinEnded = true
+			c.inEnded = true
 			break
 		}
 	}
 	if oversized {
-		fmt.Fprintf(os.Stderr, "input line exceeds %d bytes\n", maxAskLineBytes)
+		fmt.Fprintf(errOut, "input line exceeds %d bytes\n", maxAskLineBytes)
 		return ""
 	}
 	return strings.TrimSpace(string(out))
 }
 
-func personAtTerminal(command string) error {
+func (c *cmd) personAtTerminal(command string) error {
 	if _, env := agentShell(); env != "" {
 		return fmt.Errorf("a2p2 %s is for the person at this machine, and this shell belongs to an agent (%s is set). "+
 			"Run it in your own terminal", command, env)
 	}
-	if !terminal() {
+	if !c.isTerminal() {
 		return fmt.Errorf("%w: a2p2 %s is for the person at this machine, so it needs a terminal", errNoTerminal, command)
 	}
 	return nil
 }
 
-func askYes(prompt string) bool {
-	a := ask(prompt)
-	if a == "" && stdinEnded {
-		fmt.Fprintln(os.Stderr, "no answer: nothing changed")
+func (c *cmd) askYes(prompt string) bool {
+	a := c.ask(prompt)
+	if a == "" && c.inEnded {
+		fmt.Fprintln(c.stderr(), "no answer: nothing changed")
 		return false
 	}
 	switch strings.ToLower(a) {

@@ -69,6 +69,7 @@ func TestAgentShellUsesItsA2P2NameAndSaysWhichIdentity(t *testing.T) {
 }
 
 func TestUnattendedPersonUseIsShownInStatusAndDoctor(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("doctor's state directory check is a Unix rule here")
 	}

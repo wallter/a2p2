@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/signal"
 	"slices"
 	"strings"
@@ -45,7 +44,7 @@ func (c *cmd) wakeLoop(o wakeOpts) error {
 		defer stop()
 		c.ctx = ctx
 	}
-	var down outage
+	down := outage{errOut: c.stderr()}
 	for {
 		err := c.wakeRound(o, guard, &down)
 		var out *outputError
@@ -362,7 +361,7 @@ func (c *cmd) printUnread(o wakeOpts, g *versionGuard, ride waitRide, me, label 
 		return outErr(err)
 	}
 	if hint := peekHint(res.Entries, me); hint != "" {
-		fmt.Fprintln(os.Stderr, hint)
+		fmt.Fprintln(c.stderr(), hint)
 	}
 	return nil
 }

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"slices"
 	"strings"
 
@@ -49,7 +48,7 @@ func ackEach(c *cmd, me string, ids []string) error {
 	if err != nil {
 		return err
 	}
-	return ackIDs(ids, *c.json, os.Stdout, func(id string) (r localapi.AckResp, err error) {
+	return ackIDs(ids, *c.json, c.stdout(), func(id string) (r localapi.AckResp, err error) {
 		err = cl.Call(c.ctx, "ack", localapi.AckReq{Agent: me, ID: id}, &r)
 		return r, err
 	})

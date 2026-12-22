@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"slices"
 	"strings"
 
@@ -60,7 +59,7 @@ func replyCmd(c *cmd, args []string) error {
 	if err := resolveSendFiles(files, false); err != nil {
 		return err
 	}
-	text, _, err := readSendText(strings.Join(c.fs.Args()[1:], " "), nil, false)
+	text, _, err := c.readSendText(strings.Join(c.fs.Args()[1:], " "), nil, false)
 	if err != nil {
 		return err
 	}
@@ -96,15 +95,15 @@ func replyCmd(c *cmd, args []string) error {
 			out.HandledReport = "not sent: file request awaits approval; after a2p2 confirm " + w.Request + ", run " + ackCmdHint(me, id)
 		}
 		if *c.json {
-			return writeJSON(os.Stdout, out)
+			return writeJSON(c.stdout(), out)
 		}
-		var sout replyOutput
+		sout := replyOutput{w: c.stdout()}
 		printSendFiles(&sout, w)
 		if sout.err != nil {
 			return sout.err
 		}
-		printSendFilesNotices(to, w, false)
-		printReplyHandled(os.Stderr, out.Handled, out.HandledReport, ackAlready)
+		c.printSendFilesNotices(to, w, false)
+		printReplyHandled(c.stderr(), out.Handled, out.HandledReport, ackAlready)
 		return nil
 	}
 
@@ -122,18 +121,18 @@ func replyCmd(c *cmd, args []string) error {
 		out.Handled, out.HandledReport, ackAlready = replyAck(c.ctx, cl, me, id)
 	}
 	if *c.json {
-		return writeJSON(os.Stdout, out)
+		return writeJSON(c.stdout(), out)
 	}
-	if _, err := fmt.Fprintln(os.Stdout, node.ShortID(sentMessageID(m.Message, m.ID))); err != nil {
+	if _, err := fmt.Fprintln(c.stdout(), node.ShortID(sentMessageID(m.Message, m.ID))); err != nil {
 		return err
 	}
 	if m.Already {
-		fmt.Fprintln(os.Stderr, "already sent")
-		printReplyHandled(os.Stderr, out.Handled, out.HandledReport, ackAlready)
+		fmt.Fprintln(c.stderr(), "already sent")
+		printReplyHandled(c.stderr(), out.Handled, out.HandledReport, ackAlready)
 		return nil
 	}
-	printSendNotices(to, m, false)
-	printReplyHandled(os.Stderr, out.Handled, out.HandledReport, ackAlready)
+	c.printSendNotices(to, m, false)
+	printReplyHandled(c.stderr(), out.Handled, out.HandledReport, ackAlready)
 	return nil
 }
 

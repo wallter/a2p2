@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -85,6 +86,11 @@ type cmd struct {
 	home        string
 	cl          *localapi.Client
 	out         io.Writer
+	errOut      io.Writer
+	in          *bufio.Reader
+	rawIn       io.Reader
+	inEnded     bool
+	term        func() bool
 	noSignals   bool
 	flags       flagSink
 	helpText    strings.Builder
@@ -130,6 +136,34 @@ func (c *cmd) stdout() io.Writer {
 		return c.out
 	}
 	return os.Stdout
+}
+
+func (c *cmd) stderr() io.Writer {
+	if c.errOut != nil {
+		return c.errOut
+	}
+	return os.Stderr
+}
+
+func (c *cmd) stdin() io.Reader {
+	if c.rawIn != nil {
+		return c.rawIn
+	}
+	return os.Stdin
+}
+
+func (c *cmd) reader() *bufio.Reader {
+	if c.in == nil {
+		c.in = bufio.NewReader(c.stdin())
+	}
+	return c.in
+}
+
+func (c *cmd) isTerminal() bool {
+	if c.term != nil {
+		return c.term()
+	}
+	return terminal()
 }
 
 func (c *cmd) helpName() string {
@@ -237,6 +271,7 @@ func (c *cmd) call(name string, req, resp any, human func(io.Writer)) error {
 }
 
 type replyOutput struct {
+	w   io.Writer
 	err error
 }
 
@@ -244,20 +279,21 @@ func (out *replyOutput) Write(p []byte) (int, error) {
 	if out.err != nil {
 		return 0, out.err
 	}
-	n, err := os.Stdout.Write(p)
+	n, err := out.w.Write(p)
 	out.err = err
 	return n, err
 }
 
 func (c *cmd) writeReply(raw []byte, human func(io.Writer)) error {
+	w := c.stdout()
 	if *c.json {
-		_, err := os.Stdout.Write(raw)
+		_, err := w.Write(raw)
 		return err
 	}
 	if human == nil {
 		return nil
 	}
-	var out replyOutput
+	out := replyOutput{w: w}
 	human(&out)
 	return out.err
 }
@@ -266,7 +302,7 @@ func run(ctx context.Context, name string, args []string) (err error) {
 	c := newCmd(ctx, name)
 	defer func() {
 		if c.help && errors.Is(err, errUsage) {
-			fmt.Fprint(os.Stderr, c.helpText.String())
+			fmt.Fprint(c.stderr(), c.helpText.String())
 			err = nil
 		}
 		if errors.Is(err, errUsage) && c.flags.msg != "" {
@@ -279,10 +315,10 @@ func run(ctx context.Context, name string, args []string) (err error) {
 	}()
 	switch name {
 	case "help", "-h", "--help":
-		_, err := fmt.Print(helpFor(args))
+		_, err := fmt.Fprint(c.stdout(), helpFor(args))
 		return err
 	case "version", "--version":
-		return versionCmd(c, args, os.Stdout)
+		return versionCmd(c, args, c.stdout())
 
 	case "daemon":
 		wait := c.fs.Bool("wait", false, "if a daemon runs already, wait for it to end and take over (for a service)")
@@ -303,14 +339,14 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		if !ok {
 
 			if _, err := os.Stat(c.home); err != nil || daemon.WaitStopped(c.home, 0) {
-				_, err := fmt.Println("not running")
+				_, err := fmt.Fprintln(c.stdout(), "not running")
 				return err
 			}
 		}
 		if err := stopDaemon(c, cl); err != nil {
 			return err
 		}
-		fmt.Fprintln(os.Stderr, "stopped; the next a2p2 command on this machine starts it again")
+		fmt.Fprintln(c.stderr(), "stopped; the next a2p2 command on this machine starts it again")
 		return nil
 
 	case "mcp":
@@ -353,12 +389,12 @@ func run(ctx context.Context, name string, args []string) (err error) {
 			if errors.Is(err, flag.ErrHelp) {
 				return errUsage
 			}
-			fmt.Fprintln(os.Stderr, "a2p2 hook:", c.flags.msg)
+			fmt.Fprintln(c.stderr(), "a2p2 hook:", c.flags.msg)
 			return nil
 		}
 		if c.fs.NArg() > 0 {
 
-			fmt.Fprintln(os.Stderr, "a2p2 hook: a2p2 hook --harness NAME --event EVENT takes no other arguments")
+			fmt.Fprintln(c.stderr(), "a2p2 hook: a2p2 hook --harness NAME --event EVENT takes no other arguments")
 			return nil
 		}
 
@@ -371,7 +407,7 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		cl := daemon.Client(c.home)
 		hctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
-		_ = harness.HookWith(hctx, cl, *h, *ev, *c.as, os.Stdin, os.Stdout)
+		_ = harness.HookWith(hctx, cl, *h, *ev, *c.as, c.stdin(), c.stdout())
 		return nil
 
 	case "install", "uninstall":

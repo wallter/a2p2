@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"path/filepath"
@@ -118,21 +119,17 @@ func TestStopDaemonBoundsWedgedSocketAndHonorsCancel(t *testing.T) {
 }
 
 func TestAskCapsOversizedLineAndDrainsToNewline(t *testing.T) {
-	origStdin, origEnded := stdin, stdinEnded
-	t.Cleanup(func() {
-		stdin, stdinEnded = origStdin, origEnded
-	})
-	stdinEnded = false
+	t.Parallel()
 	big := strings.Repeat("x", maxAskLineBytes+512) + "\nok\n"
-	stdin = bufio.NewReader(strings.NewReader(big))
+	c := &cmd{in: bufio.NewReader(strings.NewReader(big)), errOut: io.Discard}
 
-	if got := ask(""); got != "" {
+	if got := c.ask(""); got != "" {
 		t.Fatalf("oversized ask() = %q, want empty string", got)
 	}
-	if stdinEnded {
-		t.Fatal("oversized line followed by newline should not mark stdinEnded")
+	if c.inEnded {
+		t.Fatal("oversized line followed by newline should not mark inEnded")
 	}
-	if got := ask(""); got != "ok" {
+	if got := c.ask(""); got != "ok" {
 		t.Fatalf("next ask() after oversized line = %q, want %q", got, "ok")
 	}
 }

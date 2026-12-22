@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -70,10 +69,10 @@ func secretSend(c *cmd, args []string) error {
 		return usagef("name the machines with --to-machine ID, or use --room-members, not both and not neither")
 	case *ttl < secretMinTTL || *ttl > node.SecretMaxTTL:
 		return usagef("--ttl is a time such as 30m, from %s to %s", secretMinTTL, node.SecretMaxTTL)
-	case terminal():
+	case c.isTerminal():
 		return usagef("pipe the secret in on stdin so it is never typed as an argument: a2p2 secret send ... < FILE")
 	}
-	raw, err := io.ReadAll(io.LimitReader(stdin, node.SecretMaxBytes+1))
+	raw, err := io.ReadAll(io.LimitReader(c.reader(), node.SecretMaxBytes+1))
 	defer clear(raw)
 	switch {
 	case err != nil:
@@ -112,7 +111,7 @@ func secretSend(c *cmd, args []string) error {
 	var r localapi.SecretSendResp
 	return c.call("secret_send", req, &r, func(out io.Writer) {
 		fmt.Fprintf(out, "message %s\nsecret %s\n", node.ShortID(r.ID), r.Secret)
-		fmt.Fprintf(os.Stderr, "held here for %d machine(s) until %s; delivery happens in the background, a2p2 secret list shows it\n",
+		fmt.Fprintf(c.stderr(), "held here for %d machine(s) until %s; delivery happens in the background, a2p2 secret list shows it\n",
 			len(r.Machines), r.Expires.Local().Format(time.TimeOnly))
 	})
 }

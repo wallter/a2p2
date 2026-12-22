@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"time"
 
@@ -63,7 +62,7 @@ func statusCmd(c *cmd, args []string) error {
 		if *listening {
 			return agentListening(c, target)
 		}
-		return agentStatus(c, target, os.Stdout)
+		return agentStatus(c, target, c.stdout())
 	}
 	if *listening {
 		return flagError("--listening requires --agent AGENT")
@@ -80,9 +79,9 @@ func statusCmd(c *cmd, args []string) error {
 		return err
 	}
 	if *c.json {
-		return writeJSON(os.Stdout, map[string]string{"node": st.Node, "fingerprint": node.Fingerprint(st.Node)})
+		return writeJSON(c.stdout(), map[string]string{"node": st.Node, "fingerprint": node.Fingerprint(st.Node)})
 	}
-	_, err = fmt.Fprintln(os.Stdout, node.Fingerprint(st.Node))
+	_, err = fmt.Fprintln(c.stdout(), node.Fingerprint(st.Node))
 	return err
 }
 
@@ -112,7 +111,7 @@ func agentListening(c *cmd, target mailboxTarget) error {
 			return err
 		}
 		if *c.json {
-			return writeJSON(os.Stdout, struct {
+			return writeJSON(c.stdout(), struct {
 				Agent     string `json:"agent"`
 				Listening bool   `json:"listening"`
 			}{a.ID, a.Listening})
@@ -121,7 +120,7 @@ func agentListening(c *cmd, target mailboxTarget) error {
 		if a.Listening {
 			state = "inbox wait open"
 		}
-		_, err := fmt.Fprintf(os.Stdout, "%s  %s\n", display.EscapeDisplay(a.ID), state)
+		_, err := fmt.Fprintf(c.stdout(), "%s  %s\n", display.EscapeDisplay(a.ID), state)
 		return err
 	}
 	return missingMailbox(label)

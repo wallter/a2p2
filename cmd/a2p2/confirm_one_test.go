@@ -8,6 +8,7 @@ import (
 )
 
 func TestConfirmAsksAtOnceAboutASingleRequest(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	if _, err := d.s.AskBeforeFiles(t.Context(), "team", true); err != nil {
 		t.Fatal(err)

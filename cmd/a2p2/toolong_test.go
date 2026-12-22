@@ -11,6 +11,7 @@ import (
 )
 
 func TestATextOverTheLimitExitsWithItsOwnCodeAndSaysTheSizes(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	fits := strings.Repeat("x", core.MaxBodyBytes-(core.EncodedBodySize("x", nil)-1))
 	if core.EncodedBodySize(fits, nil) != core.MaxBodyBytes {

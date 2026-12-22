@@ -39,6 +39,7 @@ func TestAnAdapterNeverRunsWhileTheReplacementDaemonsVersionCannotBeVerified(t *
 }
 
 func TestOneFailedVersionProbeBeforeDeliveryDoesNotEndAnAdapterWatch(t *testing.T) {
+	t.Parallel()
 	d, f := newFlakyDaemon(t)
 	registerBob(t, d)
 	marker := filepath.Join(t.TempDir(), "ran")

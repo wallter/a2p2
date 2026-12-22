@@ -13,6 +13,7 @@ import (
 )
 
 func TestNewNonHumanLabelsDefaultToAddressedWhileHumanAndExistingStayAll(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 
 	if _, err := d.s.Register(t.Context(), "test", "legacy", "/w/legacy"); err != nil {
@@ -54,6 +55,7 @@ func TestNewNonHumanLabelsDefaultToAddressedWhileHumanAndExistingStayAll(t *test
 }
 
 func TestLevelCommandReadsAndSetsWithoutMarkingMailSeenAndCoversFutureRooms(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	if _, err := d.s.Register(t.Context(), "test", "worker", "/w/worker"); err != nil {
 		t.Fatal(err)
@@ -117,6 +119,7 @@ func TestLevelCommandReadsAndSetsWithoutMarkingMailSeenAndCoversFutureRooms(t *t
 }
 
 func TestLevelCommandRefusesOlderDaemonWithoutDefaultLevelFeature(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != localapi.Prefix+"register" {

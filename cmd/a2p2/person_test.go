@@ -121,6 +121,7 @@ func lastID(t *testing.T, out string) string {
 }
 
 func TestCLIRefusesAnEmptyAs(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	for _, args := range [][]string{
 		{"send", "--as", "", "--room", "team", "approved"},
@@ -143,6 +144,7 @@ func TestCLIRefusesAnEmptyAs(t *testing.T) {
 }
 
 func TestCLIWithoutATerminalDoesNotActAsThePerson(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	ask := d.askThePerson(t, "Ship it?")
 	if !d.asked(t, ask) {
@@ -171,6 +173,7 @@ func TestCLIWithoutATerminalDoesNotActAsThePerson(t *testing.T) {
 }
 
 func TestThePersonAtATerminalStillReadsAndAnswers(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	ask := d.askThePerson(t, "Ship it?")
 	out, _, err := d.run(t, true, "", "inbox", "--room", "team")
@@ -328,6 +331,7 @@ func TestUIGivesThePagesAddressOnlyWhereThePersonIs(t *testing.T) {
 }
 
 func TestRoomLeaveNeedsATerminalAndAYes(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	if _, _, err := d.run(t, false, "yes\n", "room", "leave", "team"); err == nil || !strings.Contains(err.Error(), "terminal") {
 		t.Fatalf("without a terminal: %v", err)
@@ -378,6 +382,7 @@ func TestLeaveAsTheLastAdminWarns(t *testing.T) {
 }
 
 func TestStatusCarriesNoUICode(t *testing.T) {
+	t.Parallel()
 	const url = "http://127.0.0.1:7422/#c=0123456789abcdef"
 	var made atomic.Int32
 	d := newDaemonForCLIInfo(t, nil, localapi.Info{Version: "t", UIURL: func() string { made.Add(1); return url }})
@@ -411,6 +416,7 @@ func TestNetOnSaysWhoGetsTheAdvertisedAddresses(t *testing.T) {
 }
 
 func TestLeaveShowsTheRoomsIDAndLeavesThatID(t *testing.T) {
+	t.Parallel()
 	var left []string
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -439,6 +445,7 @@ func TestLeaveShowsTheRoomsIDAndLeavesThatID(t *testing.T) {
 }
 
 func TestLeaveWithoutALookupAsksNothingAndLeavesNothing(t *testing.T) {
+	t.Parallel()
 	left := false
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -461,6 +468,7 @@ func TestLeaveWithoutALookupAsksNothingAndLeavesNothing(t *testing.T) {
 }
 
 func TestLeaveOfASetAsideRoomUsesItsID(t *testing.T) {
+	t.Parallel()
 	const qid = "r_setaside"
 	var left []string
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {

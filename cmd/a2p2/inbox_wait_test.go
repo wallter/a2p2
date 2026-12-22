@@ -74,6 +74,7 @@ func (w *waitWorld) reply(t *testing.T, from, text string, to ...string) {
 }
 
 func TestCLIInboxConfirmsOnlyAfterWritingThePage(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	for _, flags := range [][]string{nil, {"--json"}} {

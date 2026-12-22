@@ -68,7 +68,7 @@ func waitCmd(c *cmd, args []string) error {
 	if adapter == "" {
 		return c.wakeLoop(wakeOpts{q: q, waitFor: waitFor, print: *printMail, watch: *watch, settle: time.Duration(*settle) * time.Second})
 	}
-	delivery := wakeDelivery{path: adapter}
+	delivery := wakeDelivery{path: adapter, errOut: c.stderr(), down: outage{errOut: c.stderr()}}
 	once := func() error { return waitOnce(c, q, waitFor, &delivery) }
 	if *watch {
 		delivery.watching = true

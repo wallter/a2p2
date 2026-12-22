@@ -27,6 +27,7 @@ func runTop(t *testing.T, name string, args ...string) (string, error) {
 }
 
 func TestAckWithANoteSaysAckTakesNoneAndPointsToSend(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	_, _, err := d.run(t, false, "", "ack", "--as", "w", "abcd1234", "thanks, done")
 	if err == nil || !strings.Contains(err.Error(), "no note") || !strings.Contains(err.Error(), "send --reply-to ID TEXT") {
@@ -84,6 +85,7 @@ func TestUnknownCommandsNamedLikeMCPToolsPointToTheCLIEquivalent(t *testing.T) {
 }
 
 func TestNewLabelsFirstEmptyInboxSaysEarlierMessagesExist(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	for _, text := range []string{"one", "two"} {
 		if _, _, err := d.run(t, false, "", "send", "--as", "alice", "--room", "team", text); err != nil {
@@ -108,6 +110,7 @@ func TestNewLabelsFirstEmptyInboxSaysEarlierMessagesExist(t *testing.T) {
 }
 
 func TestNewLabelsFirstEmptyInboxWithoutRoomNamesTheRoomHoldingThem(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	for _, text := range []string{"one", "two", "three"} {
 		if _, _, err := d.run(t, false, "", "send", "--as", "alice", text); err != nil {
@@ -121,6 +124,7 @@ func TestNewLabelsFirstEmptyInboxWithoutRoomNamesTheRoomHoldingThem(t *testing.T
 }
 
 func TestTraceNamesRecipientsKnownHereAndReadForLocalOnes(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob"); err != nil {
 		t.Fatal(err)

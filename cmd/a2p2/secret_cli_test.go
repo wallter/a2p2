@@ -301,6 +301,7 @@ func TestSecretExecRefusesASecretHoldingANulByte(t *testing.T) {
 }
 
 func TestTheScrubberMasksEveryFormWhereverTheWritesSplit(t *testing.T) {
+	t.Parallel()
 	secret := []byte(theSecret)
 	forms := node.SecretForms(secret)
 	for _, form := range forms {
@@ -328,6 +329,7 @@ func TestTheScrubberMasksEveryFormWhereverTheWritesSplit(t *testing.T) {
 }
 
 func TestTheScrubberNeverRebuildsASecretFromTheTextAroundAMask(t *testing.T) {
+	t.Parallel()
 	forms := node.SecretForms([]byte("cret"))
 	text := "crcretet"
 	var one strings.Builder
@@ -351,6 +353,7 @@ func TestTheScrubberNeverRebuildsASecretFromTheTextAroundAMask(t *testing.T) {
 }
 
 func TestTheMarkerIsTheFirstCandidateWithAByteNoFormHolds(t *testing.T) {
+	t.Parallel()
 	for secret, want := range map[string]string{
 		theSecret:                  secretMask,
 		"[secret]":                 "[masked]",
@@ -363,6 +366,7 @@ func TestTheMarkerIsTheFirstCandidateWithAByteNoFormHolds(t *testing.T) {
 }
 
 func TestTheScrubberWritesAPromptWithoutANewlineAtOnce(t *testing.T) {
+	t.Parallel()
 	forms := node.SecretForms([]byte(theSecret))
 	var out strings.Builder
 	s := newScrubber(&out, forms)
@@ -386,7 +390,9 @@ func TestCancellingTheCommandEndsTheChildOfSecretExec(t *testing.T) {
 	t.Setenv(secretChildVar, "TOKEN")
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- runScrubbed(ctx, []string{os.Args[0]}, "TOKEN", []byte(theSecret)) }()
+	go func() {
+		done <- (&cmd{ctx: ctx}).runScrubbed([]string{os.Args[0]}, "TOKEN", []byte(theSecret))
+	}()
 	time.Sleep(300 * time.Millisecond)
 	cancel()
 	select {

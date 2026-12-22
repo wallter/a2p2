@@ -93,6 +93,7 @@ func registerBob(t *testing.T, d *daemonForCLI) {
 }
 
 func TestWaitEndsOnNewMailWithOneLineAndListensWhileItWaits(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	r := d.runBackground(t, "wait", "--as", "bob", "--wait", "60")
@@ -110,6 +111,7 @@ func TestWaitEndsOnNewMailWithOneLineAndListensWhileItWaits(t *testing.T) {
 }
 
 func TestWaitJSONNamesTheNewestAndCutsTheFirstLine(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	d.mailBob(t, "alice", "old")
@@ -130,6 +132,7 @@ func TestWaitJSONNamesTheNewestAndCutsTheFirstLine(t *testing.T) {
 }
 
 func TestWaitJSONTimeoutCountsOnlyUnreportedMail(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	const text = "<build> & still unread"
@@ -153,6 +156,7 @@ func TestWaitJSONTimeoutCountsOnlyUnreportedMail(t *testing.T) {
 }
 
 func TestRearmedWaitDoesNotFireOnTheSameMailButFiresOnNewer(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	d.mailBob(t, "alice", "one")
@@ -174,6 +178,7 @@ func TestRearmedWaitDoesNotFireOnTheSameMailButFiresOnNewer(t *testing.T) {
 }
 
 func TestWaitCountsOnlyMailPassingTheFilters(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	d.mailBob(t, "carol", "chatter")
@@ -193,6 +198,7 @@ func TestWaitCountsOnlyMailPassingTheFilters(t *testing.T) {
 }
 
 func TestWaitExitsThreeWhenTheTimeRunsOutAndRefusesBadUsage(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "1")
@@ -207,6 +213,7 @@ func TestWaitExitsThreeWhenTheTimeRunsOutAndRefusesBadUsage(t *testing.T) {
 }
 
 func TestWaitMarksNothingSeen(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	const text = "<build> & still unread"
@@ -237,6 +244,7 @@ func (d *daemonForCLI) restartDaemon(t *testing.T) {
 }
 
 func TestAfterADaemonRestartTheFirstWaitReportsStillUnreadMailOnceAndTheNextSuppressesIt(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	d.mailBob(t, "alice", "left unread")
@@ -256,6 +264,7 @@ func TestAfterADaemonRestartTheFirstWaitReportsStillUnreadMailOnceAndTheNextSupp
 }
 
 func TestWaitNamesTheExactNewestAndTotalOverMoreThanOnePage(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	var last string
@@ -328,6 +337,7 @@ func TestWaitExitsTwoWhenTheDaemonStaysAwayForTheWholeWait(t *testing.T) {
 }
 
 func TestAOneSecondWaitSeesABriefOutageAndReportsMailAfterRecovery(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	r := d.runBackground(t, "wait", "--as", "bob", "--wait", "1")
@@ -343,6 +353,7 @@ func TestAOneSecondWaitSeesABriefOutageAndReportsMailAfterRecovery(t *testing.T)
 }
 
 func TestAShortPeekThreadWaitSurvivesARestartFromItsBaseline(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	root := d.mailBob(t, "alice", "root")
@@ -365,6 +376,7 @@ func TestAShortPeekThreadWaitSurvivesARestartFromItsBaseline(t *testing.T) {
 }
 
 func TestAMarkedRequestTakesNoLimitBudgetCeilingOrAfterAndAnswersCountAndNewestOnly(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	bob, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
 	if err != nil {
@@ -405,6 +417,7 @@ func replaced(t *testing.T, d *daemonForCLI) string {
 }
 
 func TestWaitShowsTheEditorOfAReplacedMessage(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	replaced(t, d)
 	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5")
@@ -414,6 +427,7 @@ func TestWaitShowsTheEditorOfAReplacedMessage(t *testing.T) {
 }
 
 func TestWaitJSONCarriesTheFullIDAndTheEditorOfAReplacedMessage(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	id := replaced(t, d)
 	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5", "--json")
@@ -430,6 +444,7 @@ func TestWaitJSONCarriesTheFullIDAndTheEditorOfAReplacedMessage(t *testing.T) {
 }
 
 func TestWaitWithoutAsIsAUsageErrorBeforeAnythingIsRegistered(t *testing.T) {
+	t.Parallel()
 	var registered atomic.Int32
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -445,6 +460,7 @@ func TestWaitWithoutAsIsAUsageErrorBeforeAnythingIsRegistered(t *testing.T) {
 }
 
 func TestAOneSecondWaitRecoversAfterTheReservedRetryHasFailed(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	r := d.runBackground(t, "wait", "--as", "bob", "--wait", "2")
@@ -479,6 +495,7 @@ func TestADisconnectDuringRegistrationIsRetriedUntilTheDeadline(t *testing.T) {
 }
 
 func TestAThreadBaselineWhoseAnswerIsLostIsAnExplicitInterruptionAndNotAReplyHiddenByANewBaseline(t *testing.T) {
+	t.Parallel()
 	var root string
 	d := inboxSteps(t, func(x inboxStep) bool {
 		if x.n != 1 {
@@ -505,6 +522,7 @@ func TestAThreadBaselineWhoseAnswerIsLostIsAnExplicitInterruptionAndNotAReplyHid
 }
 
 func TestARegistrationThatStallsEndsAtTheDeadlineWithExitTwo(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasSuffix(r.URL.Path, "/register") {
@@ -522,6 +540,7 @@ func TestARegistrationThatStallsEndsAtTheDeadlineWithExitTwo(t *testing.T) {
 }
 
 func TestWaitWithTheDaemonUnreachableAtStartExitsTwo(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	d.stopLocalAPI(t)
 	_, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "1")
@@ -544,6 +563,7 @@ func TestAWaitWithAnUnusableHomeExitsTwoAtOnceThroughDaemonConnect(t *testing.T)
 }
 
 func TestAWaitThatRecoversWithAnEmptyInboxExitsThreeNotTwo(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	r := d.runBackground(t, "wait", "--as", "bob", "--wait", "3")
@@ -558,6 +578,7 @@ func TestAWaitThatRecoversWithAnEmptyInboxExitsThreeNotTwo(t *testing.T) {
 }
 
 func TestInboxMarkAnswersExactlyUnreadAndNewest(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	bob, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
 	if err != nil {
@@ -573,6 +594,7 @@ func TestInboxMarkAnswersExactlyUnreadAndNewest(t *testing.T) {
 }
 
 func TestAnEmptyInboxMarkAnswerCarriesNewestAsNull(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	bob, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
 	if err != nil {
@@ -610,6 +632,7 @@ func TestARegistrationAnswerCutShortIsRetriedAndTheMailReported(t *testing.T) {
 }
 
 func TestAReportWhoseCommitIsLostIsReportedAgainByTheNextWait(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasSuffix(r.URL.Path, "/inbox_mark_commit") {
@@ -662,6 +685,7 @@ func TestARestartWithAFreshSurfaceWhileTheCommandIsBlockedStillReportsTheMail(t 
 }
 
 func TestAFailedWriteToStdoutCommitsNothingSoTheNextWaitStillReportsTheMessage(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	d.mailBob(t, "alice", "not printed")
@@ -702,6 +726,7 @@ func TestARegistrationAttemptThatStallsIsRetriedWithinTheWait(t *testing.T) {
 }
 
 func TestAnEmptyWaitWithBrokenStdoutExitsOneNotThree(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	d.brokenOut = true
@@ -734,6 +759,7 @@ func TestAWaitGivesConnectTheWholeDeadlineNotTheRegistrationTimeout(t *testing.T
 }
 
 func TestAWaitAfterAReportReportsOnlyTheEditedVersion(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	id := d.mailBob(t, "alice", "one")
@@ -759,6 +785,7 @@ func TestAWaitAfterAReportReportsOnlyTheEditedVersion(t *testing.T) {
 }
 
 func TestSignalWaitOmitsContentAndSharesPreviewMark(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	ctx := t.Context()
 	bob, err := d.s.Register(ctx, "test", "bob", "/w/bob")
@@ -812,6 +839,7 @@ func TestSignalWaitOmitsContentAndSharesPreviewMark(t *testing.T) {
 }
 
 func TestSignalWaitRequiresAgreementAndToken(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		request bool
 		body    string
@@ -835,6 +863,7 @@ func TestSignalWaitRequiresAgreementAndToken(t *testing.T) {
 }
 
 func TestThreadRegistrationSkipsProbeAndNeverRepeatsLostBaseline(t *testing.T) {
+	t.Parallel()
 	var probes, baselines atomic.Int32
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -859,6 +888,7 @@ func TestThreadRegistrationSkipsProbeAndNeverRepeatsLostBaseline(t *testing.T) {
 }
 
 func TestSignalGroupsOnlyWhilePriorMailRemains(t *testing.T) {
+	t.Parallel()
 	d := newDaemonForCLI(t)
 	ctx := t.Context()
 	bob, err := d.s.Register(ctx, "test", "bob", "/w/bob")
