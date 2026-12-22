@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
@@ -29,12 +28,12 @@ type daemonStarter struct {
 	home    string
 	command string
 
-	mu   sync.Mutex
-	last string // the version of the daemon last seen
+	turn chan struct{} // held by the call that looks for the daemon
+	last string        // the version of the daemon last seen
 }
 
 func newDaemonStarter(ctx context.Context, cl *localapi.Client, home string) *daemonStarter {
-	s := &daemonStarter{cl: cl, home: home, command: startedAs(os.Args[0])}
+	s := &daemonStarter{cl: cl, home: home, command: startedAs(os.Args[0]), turn: make(chan struct{}, 1)}
 	_ = s.probe(ctx)
 	return s
 }
@@ -64,23 +63,32 @@ func startedAs(arg0 string) string {
 }
 
 // ensure returns once a daemon runs. A daemon that is slow to answer runs.
-func (s *daemonStarter) ensure(ctx context.Context) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	err := s.probe(ctx)
-	if ctx.Err() != nil {
-		return ctx.Err()
+// Calls that come together take turns, and daemonStartFor counts from the
+// moment a call begins, so none waits for the failed starts of the others.
+func (s *daemonStarter) ensure(call context.Context) error {
+	ctx, cancel := context.WithTimeout(call, daemonStartFor)
+	defer cancel()
+	var err error
+	select {
+	case s.turn <- struct{}{}:
+		defer func() { <-s.turn }()
+		if err = s.probe(ctx); err == nil || ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
+			return nil
+		}
+		if ctx.Err() == nil {
+			err = s.start(ctx)
+		}
+	case <-ctx.Done():
+		err = errors.New("another tool call is still trying")
 	}
-	if err == nil || errors.Is(err, context.DeadlineExceeded) {
+	switch {
+	case call.Err() != nil:
+		return call.Err()
+	case err == nil:
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, daemonStartFor)
-	defer cancel()
-	if err := s.start(ctx); err != nil {
-		return &localapi.Error{Code: node.ErrorUnavailable, Retryable: true, Cause: err,
-			Msg: "the a2p2 daemon is not running and this tool call could not start it: " + err.Error()}
-	}
-	return nil
+	return &localapi.Error{Code: node.ErrorUnavailable, Retryable: true, Cause: err,
+		Msg: "the a2p2 daemon is not running and this tool call could not start it: " + err.Error()}
 }
 
 func (s *daemonStarter) start(ctx context.Context) error {

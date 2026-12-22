@@ -256,7 +256,7 @@ for the local room.
 | 0 | New unread mail since the previous report | Read with the inbox tool, confirm with `seen`, then wait again |
 | 1 | Wait or adapter failed | Check the error and retry |
 | 3 | Timeout | Wait again |
-| 7 | The daemon was upgraded while waiting | Run the command again with the new binary |
+| 7 | The daemon was upgraded while waiting, or has been away for 10 seconds | Run the command again; it starts the daemon |
 | 2 | Usage, configuration or delivery issue (a `--watch` never exits 2 for a daemon that is away) | Check the error. If a wake may have been queued, check the session and inbox before restarting. |
 
 To wake once per burst, add `--settle 30`: after the first mail the wait

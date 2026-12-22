@@ -354,10 +354,11 @@ default.
   out messages whose first word is WORD, matched like `first`; they stay
   unread, never end a wait and belong to the wait-mark key. A daemon that
   lacks feature `inbox_not_first` is refused (D163). Exit codes
-  of `wait`: 0 mail, 1 failure, 2 usage error, refused request or daemon away
-  for the whole wait, 3 timeout, 7 the daemon came back as another build or
-  API prefix than the wait first saw (`/version`): "the daemon was upgraded;
-  re-run with the new binary".
+  of `wait`: 0 mail, 1 failure, 2 usage error, refused request or a daemon that
+  could not be started, 3 timeout, 7 the daemon went away for 10 seconds, or
+  came back as another build or API prefix than the wait first saw
+  (`/version`). The message says to run the command again. `inbox --wait`
+  ends the same way.
 - `--watch` without `--notify-to` never exits on mail: it prints one line (the
   wake line, or with `--json` `{"id","room","from","first_line","count",
   "oldest"}` with the first 12 hex characters of the newest message ID in `id`, or the full ID when `ids_full` is set) per mail or settled burst, re-arms silently when `--wait` (per

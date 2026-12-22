@@ -426,8 +426,8 @@ Conclusions drawn from this, and kept:
   commands in the background and tells the model when one exits: a lead
   starts `a2p2 wait --as LABEL` that way (default 604800 s, the longest a
   wait can be), and it exits 0 when mail newer than what an earlier
-  wait reported is unread for it, 3 when the time ran out, 2 for a usage
-  error or a daemon away for the whole wait (D118; recipe
+  wait reported is unread for it, 3 when the time ran out, 7 when the daemon
+  was stopped or upgraded, 2 for a usage error (D118; recipe
   [leading a team](../recipes/lead-a-team.md)). Claude Code 2.1.339's
   Bash tool does this (`run_in_background`, a notification on exit); a
   lead coordinating a dozen agents used it on 2026-12-07. Not checked in

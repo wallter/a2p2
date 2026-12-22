@@ -4,7 +4,9 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,7 +31,7 @@ func installedA2P2(t *testing.T, dir, version, status string) (path, ran string)
 }
 
 func stoppedStarter(dir, command, last string) *daemonStarter {
-	return &daemonStarter{cl: localapi.NewClient(filepath.Join(dir, "sock")), home: dir, command: command, last: last}
+	return &daemonStarter{cl: localapi.NewClient(filepath.Join(dir, "sock")), home: dir, command: command, last: last, turn: make(chan struct{}, 1)}
 }
 
 func TestAnMCPServerThatOutlivedAnUpgradeStartsTheInstalledVersion(t *testing.T) {
@@ -78,6 +80,22 @@ func TestAToolCallSaysWhyTheInstalledA2P2CouldNotStartTheDaemon(t *testing.T) {
 	command, _ := installedA2P2(t, dir, "v1.0.0", "echo 'a2p2: the disk is full' >&2; exit 1")
 	if err := stoppedStarter(dir, command, "").ensure(t.Context()); err == nil || !strings.HasSuffix(err.Error(), "could not start it: the disk is full") {
 		t.Fatal(err)
+	}
+}
+
+func TestACancelledToolCallDoesNotWaitForTheStartOfAnother(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	command, ran := installedA2P2(t, dir, "v1.0.0", "")
+	s := stoppedStarter(dir, command, "")
+	s.turn <- struct{}{}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := s.ensure(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(ran); err == nil {
+		t.Fatal("the cancelled call started a daemon")
 	}
 }
 

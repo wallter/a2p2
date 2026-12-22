@@ -49,6 +49,9 @@ func (g *versionGuard) CallRaw(ctx context.Context, name string, req, resp any) 
 	} else if unreachable(err) || localapi.RefusalOf(err).Code == node.ErrorUnavailable {
 		g.down = true
 		err = g.away(err)
+	} else if localapi.IsVersion(err) && errors.Is(g.check(ctx), errDaemonUpgraded) {
+		// Replaced between two calls, so that none of them failed.
+		err = errDaemonUpgraded
 	}
 	return raw, err
 }

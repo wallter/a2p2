@@ -88,3 +88,19 @@ func TestAWaitWhoseDaemonNeverStartsGivesUpWithExitTwo(t *testing.T) {
 		t.Fatalf("exit %d: %v", exitStatus(r.err), r.err)
 	}
 }
+
+// The daemon was replaced between two calls: nothing failed to connect, and
+// the new one refuses the call.
+func TestAWaitRefusedByAReplacementItNeverSawArriveEndsWithExitSeven(t *testing.T) {
+	t.Parallel()
+	d := newDaemonForCLI(t)
+	guard := &versionGuard{cl: d.cl}
+	if err := guard.check(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	guard.base = "another build|" + localapi.Prefix
+	_, err := guard.CallRaw(t.Context(), "no_such_call", struct{}{}, &struct{}{})
+	if exitStatus(err) != exitDaemonUpgraded {
+		t.Fatalf("exit %d: %v", exitStatus(err), err)
+	}
+}
