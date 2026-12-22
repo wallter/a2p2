@@ -11,7 +11,7 @@ import (
 )
 
 // longGone registers agents that last used a2p2 three weeks ago, and then the
-// ones that are here now; mail for old-2 arrives after it left.
+// ones that are here now; a message to old-2 arrives after it left.
 func longGone(t *testing.T, d *daemonForCLI) {
 	t.Helper()
 	t.Cleanup(func() { cliClockBehind.Store(0) })
@@ -54,12 +54,12 @@ func TestStatusAndRoomListLeaveOutAgentsThatAreNotActiveAndSaySo(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{"active-1@", "alice@", "3 not active", tc.seeAll, "mail is waiting for old-2@"} {
+		for _, want := range []string{"active-1@", "alice@", "3 not active", tc.seeAll} {
 			if !strings.Contains(out, want) {
 				t.Errorf("%s lacks %q:\n%s", tc.command, want, out)
 			}
 		}
-		for _, no := range []string{"old-1@", "old-3@"} {
+		for _, no := range []string{"old-1@", "old-2@", "old-3@"} {
 			if strings.Contains(out, no) {
 				t.Errorf("%s lists %s:\n%s", tc.command, no, out)
 			}
@@ -71,8 +71,8 @@ func TestStatusAndRoomListLeaveOutAgentsThatAreNotActiveAndSaySo(t *testing.T) {
 	if err != nil || json.Unmarshal([]byte(raw), &st) != nil {
 		t.Fatal(raw, err)
 	}
-	if len(st.Agents) != 6 || len(st.InactiveWithMail) != 1 || !strings.HasPrefix(st.InactiveWithMail[0], "old-2@") {
-		t.Fatalf("json: %d agents, waiting %v", len(st.Agents), st.InactiveWithMail)
+	if len(st.Agents) != 6 {
+		t.Fatalf("json: %d agents", len(st.Agents))
 	}
 	raw, _, err = d.run(t, false, "", "room", "list", "local", "--json")
 	var rl localapi.RoomsResp

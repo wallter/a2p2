@@ -309,9 +309,6 @@ func status(c *cmd) error {
 				fmt.Fprintf(out, "  and %d more (a2p2 status --json lists all)\n", omitted)
 			}
 		}
-		if w := localapi.MailWaitingText(st.InactiveWithMail); w != "" {
-			fmt.Fprintln(out, "  "+w)
-		}
 		if len(st.Peers) > 0 {
 			fmt.Fprintln(out, "other machines")
 			for _, p := range st.Peers {

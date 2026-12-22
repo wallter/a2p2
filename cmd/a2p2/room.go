@@ -85,13 +85,9 @@ func roomWith(c *cmd, args []string, invite bool) error {
 				if req.Room != "" && len(r.Agents) > 0 {
 					fmt.Fprintln(out, "  agents")
 					var inactive int
-					var waiting []string
 					for _, a := range r.Agents {
 						if a.Inactive {
 							inactive++
-							if a.MailWaiting {
-								waiting = append(waiting, a.Agent)
-							}
 							continue
 						}
 						when := "seen " + clock(a.LastSeen)
@@ -102,9 +98,6 @@ func roomWith(c *cmd, args []string, invite bool) error {
 					}
 					if inactive > 0 {
 						fmt.Fprintf(out, "    and %d %s (a2p2 room list %s --json lists all)\n", inactive, localapi.NotActiveText, display.EscapeDisplay(req.Room))
-					}
-					if w := localapi.MailWaitingText(waiting); w != "" {
-						fmt.Fprintln(out, "    "+w)
 					}
 				}
 

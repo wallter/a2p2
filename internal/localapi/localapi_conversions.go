@@ -248,8 +248,7 @@ func features() []string {
 func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	out := Status{Node: st.Node, Name: st.Name, Human: st.Human, Local: st.Local, IDShared: st.Shared[st.Node], Rooms: roomsOf(st.Rooms),
 		Agents: st.Agents, Peers: []Peer{}, Listen: listen, Version: info.Version, PID: info.PID, Features: features(),
-		InactiveWithMail: st.IdleWithMail,
-		Network:          statusNetwork(st), Waiting: st.Waiting, Levels: st.Levels, Reach: st.Reach}
+		Network: statusNetwork(st), Waiting: st.Waiting, Levels: st.Levels, Reach: st.Reach}
 	if out.Levels == nil {
 		out.Levels = []store.AgentLevel{}
 	}
@@ -300,5 +299,5 @@ func statusNetwork(st node.StatusView) Network {
 }
 
 func writerOf(w node.WriterView) Writer {
-	return Writer{Agent: w.Agent, LastSeen: Time(w.Last), Listening: w.Listening, Inactive: w.Inactive, MailWaiting: w.MailWaiting}
+	return Writer{Agent: w.Agent, LastSeen: Time(w.Last), Listening: w.Listening, Inactive: w.Inactive}
 }

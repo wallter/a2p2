@@ -16,6 +16,15 @@ func agentLatest(a store.Agent) time.Time {
 	return a.LastSeen
 }
 
+// lastUses gives each agent's latest use of a2p2 on this machine, by label.
+func lastUses(agents []store.Agent) map[string]time.Time {
+	out := make(map[string]time.Time, len(agents))
+	for _, a := range agents {
+		out[a.Label] = agentLatest(a)
+	}
+	return out
+}
+
 // AgentActive is the one rule for which agents a list shows by default: a wait
 // is open for it, or it used a2p2 (an agent of this machine) or wrote in the
 // room (any other) less than IdleAfter before now. An agent that is not active

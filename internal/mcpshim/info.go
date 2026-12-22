@@ -419,14 +419,14 @@ func (sh *shim) peers(ctx context.Context, in peersIn) (string, error) {
 	for agent := range listed {
 		delete(quiet, agent)
 	}
-	if note := rosterNote(omitted+len(quiet), capped || len(local) > maxLocalAgents, st.InactiveWithMail); note != "" {
+	if note := rosterNote(omitted+len(quiet), capped || len(local) > maxLocalAgents); note != "" {
 		out["note"] = note
 	}
 	return jsonOut(out)
 }
 
 // rosterNote says how many agents the lists leave out and how to see them.
-func rosterNote(omitted int, capped bool, waiting []string) string {
+func rosterNote(omitted int, capped bool) string {
 	if omitted == 0 {
 		return ""
 	}
@@ -434,9 +434,5 @@ func rosterNote(omitted int, capped bool, waiting []string) string {
 	if capped {
 		why += ", or past the list's limit"
 	}
-	note := fmt.Sprintf("%d agents %s are left out; a send to one works as before. a2p2 status --json lists all.", omitted, why)
-	if w := localapi.MailWaitingText(waiting); w != "" {
-		note += " M" + w[1:] + "."
-	}
-	return note
+	return fmt.Sprintf("%d agents %s are left out; a send to one works as before. a2p2 status --json lists all.", omitted, why)
 }

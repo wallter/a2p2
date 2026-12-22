@@ -14,9 +14,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   budget, and says how to read the rest (`--after` with `--before`). Recent
   and skipped views have the same default budget (D186).
 - `peers`, `status` and `room list` leave out agents that have not been active
-  for 3 days, say how many, and name the ones on this machine that have mail
-  waiting. JSON listings keep every agent, and a send to any id works as
-  before (D187).
+  for 3 days and say how many. JSON listings keep every agent, and a send to
+  any id works as before (D187).
 - `wait --settle` no longer ends when the mail that woke it was read before the
   settle time was over; it keeps waiting for new mail until its timeout. The
   `already_read` field of `wait --json` is gone (D189).

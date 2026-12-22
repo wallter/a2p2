@@ -3867,10 +3867,12 @@ Agents and people were offered names that would not answer.
 
 `node.AgentActive` is the one rule (open wait, or used or wrote within
 `IdleAfter`, 3 days), and the person is always listed. Lists count what they
-leave out and name local agents with waiting mail; JSON listings keep
-everything and mark it. Nothing is deleted or refused.
+leave out; JSON listings keep everything and mark it. Nothing is deleted or
+refused.
 
-Rejected: pruning agents, and a configurable window.
+Rejected: pruning agents, and a configurable window. Also rejected: naming
+left-out agents with waiting mail, which cost a scan of the history on every
+list, while a send to an inactive agent already says it is idle.
 
 <a id="d188"></a>
 ## D188. Heavy targets take turns on `~/.heavy.lock` through `scripts/heavy.py` (builds on D39) (2026-12-21)
