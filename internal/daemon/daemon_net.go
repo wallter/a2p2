@@ -34,24 +34,6 @@ func newToken() (string, error) {
 	return hex.EncodeToString(raw[:]), nil
 }
 
-func advertised(cfg Config, ln net.Listener, ipv4Only bool) (addrs, dropped []string) {
-	if ln == nil {
-		return nil, nil
-	}
-	tcp := ln.Addr().(*net.TCPAddr)
-	if len(cfg.Advertise) > 0 || tcp.IP.IsLoopback() || !tcp.IP.IsUnspecified() {
-		return advertisedFromAddr(cfg, tcp, ipv4Only, nil, nil)
-	}
-	return advertisedFromAddr(cfg, tcp, ipv4Only, localAddrs(), defaultSourceAddrs())
-}
-
-func advertisedFrom(cfg Config, ln net.Listener, ipv4Only bool, ifs []ifAddr, defaults []netip.Addr) (addrs, dropped []string) {
-	if ln == nil {
-		return nil, nil
-	}
-	return advertisedFromAddr(cfg, ln.Addr().(*net.TCPAddr), ipv4Only, ifs, defaults)
-}
-
 func advertisedFromAddr(cfg Config, tcp *net.TCPAddr, ipv4Only bool, ifs []ifAddr, defaults []netip.Addr) (addrs, dropped []string) {
 	if tcp == nil {
 		return nil, nil

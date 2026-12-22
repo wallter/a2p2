@@ -12,6 +12,10 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
+func newNetWatch(o node.SchedOpts, out func(string), targets func() []netip.AddrPort) netWatch {
+	return newNetWatchFrom(o, out, targets, localAddrs)
+}
+
 type watchRun struct {
 	elapsed time.Duration
 	sigs    []string

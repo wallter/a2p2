@@ -28,10 +28,6 @@ const routeProbeCap = 16
 
 var ignoredIfaces = []string{"awdl0", "llw0"}
 
-func newNetWatch(o node.SchedOpts, out func(string), targets func() []netip.AddrPort) netWatch {
-	return newNetWatchFrom(o, out, targets, localAddrs)
-}
-
 func newNetWatchFrom(o node.SchedOpts, out func(string), targets func() []netip.AddrPort, ifs func() []ifAddr) netWatch {
 	o = o.Filled()
 	if ifs == nil {
