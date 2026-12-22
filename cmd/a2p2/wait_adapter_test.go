@@ -61,10 +61,10 @@ func TestWaitRejectsAmbiguousAdaptersBeforeWaiting(t *testing.T) {
 	d := newDaemonForCLI(t)
 	path := wakeAdapter(t, "exit 0")
 	for _, args := range [][]string{
-		{"--watch", "--notify"}, {"--print", "--watch"}, {"--print", "--notify"}, {"--settle", "301"}, {"--settle", "5", "--notify"},
+		{"--print", "--watch"}, {"--settle", "301"},
 		{"--notify-to= "}, {"--notify-to="}, {"--notify-to", "sh"},
 		{"--notify-to", path + ".absent"}, {"--notify-to", filepath.Dir(path)},
-		{"--notify-to", path, "--json"}, {"--notify-to", path, "--notify"},
+		{"--notify-to", path, "--json"},
 		{"--notify-to", path, "--notify-to", path},
 	} {
 		if _, _, err := d.run(t, false, "", "wait", append([]string{"--as", "bob", "--wait", "1"}, args...)...); exitCode(err) != 2 {

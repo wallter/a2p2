@@ -344,7 +344,7 @@ same JSON fields with `--json`. An expired wait has zero new reports
 and a null newest message. The README's "Waiting for
 messages" is the one statement of the rule.
 
-For `--notify` and `--notify-to`, the CLI requests a signal without a
+For `--notify-to`, the CLI requests a signal without a
 preview. The daemon applies the same reading rules and filters and tracks
 the same versions. It matches the original sender and the current text
 directly, skipping display headers, late flags, parent lines and file details.
@@ -433,10 +433,8 @@ versions in inbox order. This includes partial scans where a stream is
 still fetching and its previous reports take up space. An unchanged
 scan stays quiet even when a visible ID fell out of the cache.
 
-A watcher can use `wait --notify` with the same report tracking. It
-prints a fixed prompt only for exit 0 and stays silent on timeout.
-With `--notify-to PATH` (D120), the CLI instead runs a caller-selected
-executable with that prompt as its sole argument. It commits the mark
+With `--notify-to PATH` (D120), the CLI runs a caller-selected
+executable with a fixed prompt as its sole argument. It commits the mark
 only on adapter exit 0. A later wait can retry a failed wake against
 current unread mail. Both modes use the same wait key. Every positive
 report needs a commit token before output or delivery. A preview is
@@ -467,8 +465,7 @@ the CLI returns the last empty answer or, if the daemon is away, the
 error. The `wake` hint in `whoami` uses the registered label. Claude Code
 can run a background wait. Antigravity can do so if its shell reports
 completion. Codex needs a watcher with a trusted adapter for the session.
-Its hint points to `--watch --notify-to` because `--notify` alone only
-writes the prompt. OpenCode, Hermes and Pi get a manual inbox reminder.
+Its hint points to `--watch --notify-to`. OpenCode, Hermes and Pi get a manual inbox reminder.
 
 The unread count in `whoami`, a full listing and `Seen` use the same walk
 from the agent's cursor. Only the listing builds parent previews, file

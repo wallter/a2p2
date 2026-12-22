@@ -174,7 +174,7 @@ archive.
 | D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
-| D190 | Remove second ways to do one thing: level flags on `inbox`, `--all-rooms` on `inbox`/`wait`, the Docker network benchmark (supersedes D175 in part) | 2026-12-21 | current | [here](#d190) |
+| D190 | Remove second ways to do one thing: level flags on `inbox`, `--all-rooms` on `inbox`/`wait`, `wait --notify`, the Docker network benchmark (supersedes D175 in part) | 2026-12-21 | current | [here](#d190) |
 | D189 | A settled wait whose mail was read meanwhile keeps waiting (supersedes D172 in part) | 2026-12-21 | current | [here](#d189) |
 | D188 | Heavy targets take turns on `~/.heavy.lock` through `scripts/heavy.py` (builds on D39) | 2026-12-21 | current | [here](#d188) |
 | D187 | Lists show active agents (amends D96, D178) | 2026-12-21 | current | [here](#d187) |
@@ -3947,6 +3947,9 @@ removed here had another way to do it or no user:
   `a2p2 level` shows and sets levels, and without `--room` every room is
   read. The old flags exit 2 with a line that names what to run. The `level`
   field of the local `inbox` call stays: the MCP `inbox` uses it.
+- `wait --notify`, which printed the fixed prompt on stdout. No call of
+  about 1,230 logged used it. `--notify-to` runs a program with that prompt
+  and stays, with its fields of the local API: a service uses it.
 - The Docker network benchmark (`make bench-net`). No run was found in three
   weeks and no page quoted its numbers. `make bench-local` stays.
 

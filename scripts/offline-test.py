@@ -239,16 +239,16 @@ def session():
 
             with subprocess.Popen(
                 ["./a2p2", "wait", "--as", "reviewer", "--room", "local",
-                 "--notify", "--wait", "20"], stdout=subprocess.PIPE, text=True,
+                 "--wait", "20"], stdout=subprocess.PIPE, text=True,
             ) as wait:
                 try:
                     listening(wait)
                     restart()
                     listening(wait)
                     posted = json.loads(cli("send", "--as", "author", "--json", "after reconnect"))
-                    prompt, _ = wait.communicate(timeout=5)
-                    if wait.returncode or prompt != WAKE:
-                        raise RuntimeError("expected one fixed wake after reconnect")
+                    line, _ = wait.communicate(timeout=5)
+                    if wait.returncode or "after reconnect" not in line:
+                        raise RuntimeError("expected one report of the mail after reconnect")
                 finally:
                     if wait.poll() is None:
                         wait.kill()

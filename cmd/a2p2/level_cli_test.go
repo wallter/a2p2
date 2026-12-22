@@ -248,7 +248,7 @@ func TestBlankScopeFlagsFailBeforeRegistration(t *testing.T) {
 		return nil, errUsage
 	}
 	for _, args := range [][]string{
-		{"wait", "--room", "", "--wait", "1", "--notify"},
+		{"wait", "--room", "", "--wait", "1"},
 		{"level", "--room", "", "none"},
 		{"inbox", "--thread", ""}, {"inbox", "--after", ""},
 		{"send", "--room", "", "hello"}, {"send", "--reply-to", "", "hello"},

@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/display"
-	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -26,7 +25,6 @@ const (
 )
 
 func waitCmd(c *cmd, args []string) error {
-	notify := c.fs.Bool("notify", false, "print only a fixed inbox prompt on new mail, silent on timeout")
 	watch := c.fs.Bool("watch", false, "keep waiting: with --notify-to repeat the adapter, else print one line per new mail (or settled burst) and never exit on mail")
 	printMail := c.fs.Bool("print", false, "on mail, print the unread messages as inbox --peek does and exit 0, marking nothing seen")
 	settle := c.fs.Int("settle", 0, "after the first mail keep waiting until this many seconds pass with no more mail, so a burst is one wake (0 to 300)")
@@ -49,11 +47,11 @@ func waitCmd(c *cmd, args []string) error {
 	if err := c.fs.Parse(args); err != nil {
 		return errUsage
 	}
-	if err := checkWaitFlags(c, *watch, *notify, *printMail, adapter != "", *settle); err != nil {
+	if err := checkWaitFlags(c, *watch, *printMail, adapter != "", *settle); err != nil {
 		return err
 	}
 	if c.fs.NArg() > 0 {
-		return usagef("a2p2 wait --as LABEL [--print] [--settle SECONDS] [--notify | --notify-to PATH] [--watch] [--wait SECONDS] [--room R]... [--from LABEL] [--first WORD] [--not-first WORD]: takes no arguments")
+		return usagef("a2p2 wait --as LABEL [--print] [--settle SECONDS] [--notify-to PATH] [--watch] [--wait SECONDS] [--room R]... [--from LABEL] [--first WORD] [--not-first WORD]: takes no arguments")
 	}
 	waitFor, err := inboxWait(*wait)
 	if err != nil {
@@ -66,8 +64,8 @@ func waitCmd(c *cmd, args []string) error {
 		return usagef("a2p2 wait needs --as LABEL: the mailbox it waits for")
 	}
 	room, names := rooms.scope()
-	q := localapi.InboxReq{Room: room, Rooms: names, From: from, First: first, NotFirst: notFirst, WaitMark: true, SignalOnly: *notify || adapter != ""}
-	if !*notify && adapter == "" {
+	q := localapi.InboxReq{Room: room, Rooms: names, From: from, First: first, NotFirst: notFirst, WaitMark: true, SignalOnly: adapter != ""}
+	if adapter == "" {
 		return c.wakeLoop(wakeOpts{q: q, waitFor: waitFor, print: *printMail, watch: *watch, settle: time.Duration(*settle) * time.Second})
 	}
 	delivery := wakeDelivery{path: adapter}
@@ -82,20 +80,16 @@ func waitCmd(c *cmd, args []string) error {
 	return once()
 }
 
-func checkWaitFlags(c *cmd, watch, notify, printMail, adapter bool, settle int) error {
+func checkWaitFlags(c *cmd, watch, printMail, adapter bool, settle int) error {
 	switch {
-	case adapter && (notify || *c.json):
-		return flagError("--notify-to cannot be combined with --notify or --json")
-	case notify && *c.json:
-		return flagError("--notify and --json cannot be combined")
-	case watch && notify:
-		return flagError("--watch takes --notify-to PATH or prints lines; --notify is for one wait")
-	case printMail && (watch || notify || adapter):
-		return flagError("--print cannot be combined with --watch, --notify or --notify-to")
+	case adapter && *c.json:
+		return flagError("--notify-to cannot be combined with --json")
+	case printMail && (watch || adapter):
+		return flagError("--print cannot be combined with --watch or --notify-to")
 	case settle < 0 || settle > waitSettleMax:
 		return flagError(fmt.Sprintf("--settle takes 0 to %d seconds", waitSettleMax))
-	case settle > 0 && (notify || adapter):
-		return flagError("--settle cannot be combined with --notify or --notify-to")
+	case settle > 0 && adapter:
+		return flagError("--settle cannot be combined with --notify-to")
 	}
 	return nil
 }
@@ -157,14 +151,7 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, delivery *wake
 	if res.Unread <= 0 {
 		return errWaitRanOut
 	}
-	if delivery.path != "" {
-		return delivery.accept(c.ctx, cl, me, res)
-	}
-	if _, err := fmt.Fprintln(c.stdout(), harness.WakePrompt); err != nil {
-		return err
-	}
-	commitMark(cl, me, res.Mark)
-	return nil
+	return delivery.accept(c.ctx, cl, me, res)
 }
 
 type waitReport struct {

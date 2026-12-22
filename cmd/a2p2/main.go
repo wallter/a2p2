@@ -108,6 +108,7 @@ func (e flagError) Is(target error) bool { return target == errUsage }
 
 // removedFlags says, for a flag a command once had, what to run instead.
 var removedFlags = map[string]string{
+	"wait -notify":     "--notify was removed: a plain wait prints a line on mail; --notify-to PATH gives the fixed prompt to your program",
 	"inbox -level":     "--level was removed: run a2p2 level --as LABEL (--room R | --all-rooms) addressed|all|none",
 	"inbox -levels":    "--levels was removed: run a2p2 level --as LABEL [--room R]",
 	"inbox -all-rooms": "--all-rooms was removed: every room is read without --room; to set levels run a2p2 level --as LABEL --all-rooms LEVEL",

@@ -669,12 +669,12 @@ func TestAnUpgradeAfterTheFirstSettleBatchExitsWithTheUpgradeCodeAndPrintsNothin
 	})
 }
 
-func TestANotifyWaitExitsWithTheUpgradeCodeInsteadOfPrintingThePrompt(t *testing.T) {
+func TestAPlainWaitExitsWithTheUpgradeCodeInsteadOfReportingMail(t *testing.T) {
 	shortTurns(t, time.Second, 20*time.Millisecond, 5*time.Second)
 	synctest.Test(t, func(t *testing.T) {
 		d := newSyncDaemon(t, nil)
 		d.registerBob(t)
-		r := d.runBackgroundWait("--as", "bob", "--notify", "--wait", "5")
+		r := d.runBackgroundWait("--as", "bob", "--wait", "5")
 		d.untilListening(t, "bob")
 		d.stopLocalAPI()
 		time.Sleep(200 * time.Millisecond)

@@ -93,14 +93,13 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   Only messages after message ID, from that author (LABEL or LABEL@MACHINE),
                                   or opening with that word (DONE or DONE:); each repeatable. Others stay unread.
                                   --not-first WORD (repeatable) is the reverse: leave out mail opening with WORD.
-  a2p2 wait --as LABEL [--print] [--settle SECONDS] [--notify | --notify-to PATH] [--watch] [--wait SECONDS] [--room R]... [--from LABEL] [--first WORD] [--not-first WORD]
+  a2p2 wait --as LABEL [--print] [--settle SECONDS] [--notify-to PATH] [--watch] [--wait SECONDS] [--room R]... [--from LABEL] [--first WORD] [--not-first WORD]
                                   Repeat --room for several rooms, or omit --room for every room.
                                   Wait up to 7 days by default for unreported mail, including edits.
                                   Mail stays unread. Exit 0 on mail, 3 on timeout, 7 if the daemon was upgraded meanwhile.
                                   The line names how old the oldest unread message is. --not-first WORD skips mail opening with WORD.
                                   --print shows the unread messages (nothing marked seen) and the IDs for a2p2 seen.
                                   --settle S waits for S quiet seconds after the first mail, so a burst is one wake.
-                                  --notify prints a fixed inbox prompt on mail and nothing on timeout.
                                   --notify-to PATH gives the prompt to your adapter. Adapter exits 0 if accepted, 1 to retry, 2 if uncertain.
                                   Add --watch to repeat after delivery or timeout until interrupted.
                                   --watch alone never exits on mail: one line per mail or burst (--json: one object each with a 12-character id or the full id on collision).

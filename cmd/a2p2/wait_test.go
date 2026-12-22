@@ -666,7 +666,7 @@ func TestAFailedWriteToStdoutCommitsNothingSoTheNextWaitStillReportsTheMessage(t
 	registerBob(t, d)
 	d.mailBob(t, "alice", "not printed")
 	d.brokenOut = true
-	for _, flags := range [][]string{{"--notify"}, {"--json"}, nil} {
+	for _, flags := range [][]string{{"--json"}, nil} {
 		args := append([]string{"--as", "bob", "--wait", "5"}, flags...)
 		if _, _, err := d.run(t, false, "", "wait", args...); exitCode(err) != 1 {
 			t.Fatalf("failed write with %v: want exit 1, got %v", flags, err)
@@ -733,34 +733,12 @@ func TestAWaitGivesConnectTheWholeDeadlineNotTheRegistrationTimeout(t *testing.T
 	}
 }
 
-func TestWaitNotifyIsFixedSilentOnTimeoutAndNeverReads(t *testing.T) {
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	d.mailBob(t, "alice", "untrusted payload")
-	args := []string{"--as", "bob", "--notify", "--wait", "2"}
-	if _, _, err := d.run(t, false, "", "wait", append(args, "--json")...); exitCode(err) != 2 {
-		t.Fatalf("mixed formats: %v", err)
-	}
-	out, _, err := d.run(t, false, "", "wait", args...)
-	if err != nil || out != "[a2p2] Check inbox. Confirm reviewed pages. Resume quietly.\n" {
-		t.Fatalf("%q %v", out, err)
-	}
-	out, _, err = d.run(t, false, "", "wait", args...)
-	if exitCode(err) != 3 || out != "" {
-		t.Fatalf("repeat %q %v", out, err)
-	}
-	out, _, err = d.run(t, false, "", "inbox", "--as", "bob", "--peek")
-	if err != nil || !strings.Contains(out, "untrusted payload") {
-		t.Fatalf("unread %q %v", out, err)
-	}
-}
-
-func TestWaitAfterNotifyReportsOnlyTheEditedVersion(t *testing.T) {
+func TestAWaitAfterAReportReportsOnlyTheEditedVersion(t *testing.T) {
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	id := d.mailBob(t, "alice", "one")
 	d.mailBob(t, "alice", "two")
-	if _, _, err := d.run(t, false, "", "wait", "--as", "bob", "--notify", "--wait", "5"); err != nil {
+	if _, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5"); err != nil {
 		t.Fatal(err)
 	}
 	editor, err := d.s.Register(t.Context(), "test", "alice", "/w/alice")

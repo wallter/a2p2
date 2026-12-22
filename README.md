@@ -310,8 +310,6 @@ Have the adapter exit 1 if the harness declined the prompt and a retry
 is safe. If the harness may already have the prompt, exit 2. The
 watcher stops on adapter exit 2, timeout or signal.
 Omit `--watch` for one delivery.
-For integrations that read stdout,
-`--notify` still prints the prompt and records delivery when it writes.
 
 Run the command directly. A pipe to `head` can hide exit 3. Never
 follow an MCP read with a plain `a2p2 inbox` to advance the mailbox.

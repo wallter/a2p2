@@ -286,7 +286,7 @@ default.
   mode the command is printed on stderr with `--as LABEL` (`--person` for the
   person) and leaves out entries `seen` cannot confirm, or prints nothing if
   none remain.
-- `wait --as LABEL [--print] [--settle S] [--notify | --notify-to PATH] [--watch] [--wait S] [--room R]... [--from LABEL]... [--first WORD]... [--not-first WORD]...`
+- `wait --as LABEL [--print] [--settle S] [--notify-to PATH] [--watch] [--wait S] [--room R]... [--from LABEL]... [--first WORD]... [--not-first WORD]...`
   (D118) ends with status 0 when LABEL has unread messages passing the
   filters whose versions the same wait has yet to report (the
   request's `wait_mark`), printing one line `N unread for LABEL (newest ID
@@ -294,17 +294,16 @@ default.
   `{"unread":N,"newest":{"id","from","first_line"}}`; with status 3 and one
   line when `S` (default and most 604800, 7 days; 1 or more) ran out. On timeout,
   `--json` prints `{"unread":0,"newest":null}`. The count excludes mail
-  already reported by the same wait. With `--notify` it prints
-  only `[a2p2] Check inbox. Confirm reviewed pages. Resume quietly.`
-  on mail and nothing on timeout. With `--notify-to PATH` (D120), the CLI
-  gives that prompt directly to the named executable as one argument.
+  already reported by the same wait. With `--notify-to PATH` (D120), the CLI
+  gives the fixed prompt
+  `[a2p2] Check inbox. Confirm reviewed pages. Resume quietly.` directly to the named executable as one argument.
   This mode prints nothing on stdout. An explicit path is required.
   Adapter exit 0 accepts the prompt. Exit 2 signals uncertain delivery
   (D144). The CLI returns status 2 for that exit, a timeout after
   30 seconds or termination by signal (D142). Launch failure or any
   other nonzero adapter exit yields status 1. Failures never commit a mark. The adapter never
-  runs on wait timeout. The two notification modes and `--json` are
-  mutually exclusive. Both notification modes request `signal_only:true`
+  runs on wait timeout. `--notify-to` and `--json` are
+  mutually exclusive. `--notify-to` requests `signal_only:true`
   on `inbox_mark` with `wait_mark:true`. A supporting daemon echoes
   `signal_only:true` and returns `newest:null`. Older daemons can return
   a normal preview instead. Both paths require a mark for positive counts.
@@ -341,12 +340,12 @@ default.
 - D160: the printed line (and `--json`, as `oldest`) names the age of the
   oldest unreported matching message, from the optional `oldest` field of
   the `inbox_mark` answer (RFC 3339, the creation time of the oldest counted
-  message; absent from older daemons). `--print` (not with `--watch`,
-  `--notify` or `--notify-to`) prints, instead of the wake line, the unread
+  message; absent from older daemons). `--print` (not with `--watch`
+  or `--notify-to`) prints, instead of the wake line, the unread
   messages that pass the filters as `inbox --peek` prints them (`--json`: its
   page), with the same `a2p2 seen` command on stderr in text mode, and marks
   nothing seen; the wait's own report is
-  committed as usual. `--settle S` (0 to 300; not with `--notify` or
+  committed as usual. `--settle S` (0 to 300; not with
   `--notify-to`) keeps waiting until S seconds pass with no further mail (or
   the round's `--wait` deadline, also with `--watch`), peeking about every
   min(1 s, S/4) with `snapshot` reads at the unread set and comparing a digest of its `key@version`
