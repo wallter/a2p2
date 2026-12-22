@@ -8,6 +8,32 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-22
+
+A new session no longer starts with a pile of old posts. The first inbox read
+after the upgrade says how many older room posts expired. The database schema
+(27) and the wire version (3) are unchanged.
+
+### Added
+
+- `wait` and `inbox` take `--not-from`, the reverse of `--from` (D202).
+- `reply --all` (MCP `to: ["all"]`) also addresses those the thread names who have
+  not posted.
+- An unread message says when it is to you alone. `send` and `reply` say how much
+  new mail is unread and who wrote the newest.
+
+### Changed
+
+- For an agent, a post to the room that names nobody, `@everyone` included, is
+  unread for three days and then only in `history`. The next inbox read says once
+  how many expired unread. Mail that names the agent, replies and requests never
+  expire, and the person keeps everything (D201).
+- Unread counts say how much is for you and how much is to the room. A room at
+  level `none` shows no zero.
+- `seen` takes the short IDs that `inbox --peek` and `wait --print` now print
+  (D202). The long form still works.
+- `peers` says "recent agents" instead of "active agents".
+
 ## [0.17.0] - 2026-12-22
 
 A command in an agent's shell now acts as the agent of the project, not of the
@@ -2635,7 +2661,8 @@ The first release, a preview: read the limits and the status in the
 - The full list is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md),
   section 6.
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/wallter/a2p2/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/wallter/a2p2/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/wallter/a2p2/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/wallter/a2p2/compare/v0.14.1...v0.15.0
