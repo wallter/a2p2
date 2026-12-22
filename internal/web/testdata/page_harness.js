@@ -261,6 +261,13 @@ const win = {
       return new Response(body, { status: r.status, headers: r.headers });
     }
     if (o && o.method === "POST" && path.startsWith("/api/send")) posts.push(JSON.parse(o.body));
+    // editBeforeAnswer: the message is sent, and before the page hears so the test edits what it replied to.
+    if (spec && spec.editBeforeAnswer && path === "/api/send") {
+      const r = await tracked(fetch(new URL(path, base), o));
+      process.stdout.write("PAUSE\n"); await stdinLine();
+      await inPage("refresh(true)");
+      return r;
+    }
     // asksLater: from the pause on, the daemon lists this reply as a question, at the same version.
     if (spec && spec.asksLater && paused && (path === "/api/state" || path.startsWith("/api/state?room="))) {
       return tracked(fetch(new URL(path, base), o).then(async (r) => {
@@ -509,6 +516,33 @@ async function needsScenario(out) {
   n.after = { cards: texts(), outcome: $("outcome").textContent, button: $("mark-all").hidden, requests: $("requests").children.length,
     errors: cards().map((c) => c.querySelector("div.question-error").textContent) };
   n.calls = calls.map((c) => c.path + " " + JSON.stringify(c.body));
+}
+
+// replyBoxScenario replies to the message whose text is spec.replyTo with the
+// message's Reply button and the page's own message box.
+async function replyBoxScenario(out) {
+  dropHistory = false; // the scenario before this one leaves the history off
+  inPage("switchTo(" + JSON.stringify(roomId) + "); S.shown = null; refresh(true)");
+  await idle("opening the room");
+  const row = $("stream")._all((c) => c.className.split(" ").includes("msg")).find((c) => c.textContent.includes(spec.replyTo));
+  row._all((c) => c.tagName === "BUTTON" && c.name === "reply")[0].dispatch("click");
+  // answering: the card's button is already at work on this question.
+  if (spec.answering) inPage("answering.add(S.questions.find((q) => q.text === " + JSON.stringify(spec.replyTo) + ").key)");
+  calls.length = 0;
+  $("text").value = "my answer";
+  $("compose").dispatch("submit");
+  await idle("the reply");
+  const shown = () => ({ cards: $("questions").children.map((c) => c.querySelector("div.txt").textContent),
+    outcome: $("outcome").textContent, retries: $("retries").children.map((c) => c.textContent),
+    draft: $("text").value, resend: $("send-status").textContent });
+  out.replyBox = { after: shown(), calls: calls.filter((c) => c.path === "/api/send" || c.path === "/api/ack").map((c) => c.path) };
+  if ($("retries").children.length) {
+    calls.length = 0;
+    $("retries").querySelectorAll("button")[0].dispatch("click");
+    await idle("the retry");
+    out.replyBox.retried = shown();
+    out.replyBox.retriedCalls = calls.filter((c) => c.path === "/api/send" || c.path === "/api/ack").map((c) => c.path);
+  }
 }
 
 // foryouScenario reports the page's "For you" list. With spec.clear it
@@ -1696,6 +1730,7 @@ async function titleScenario(server) {
     if (spec && spec.md) await markdownScenario(out);
     else if (spec && spec.readRoom) await readRoomScenario(out);
     else if (spec && spec.foryou) await foryouScenario(out);
+    else if (spec && spec.replyTo) await replyBoxScenario(out);
     else if (spec) await needsScenario(out);
   } catch (e) {
     errors.push("harness: " + (!base ? e.stack : e.message));

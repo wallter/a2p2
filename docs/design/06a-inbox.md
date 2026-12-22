@@ -225,9 +225,13 @@ files. A send with files that waits settles only when the person confirms
 it, and only the text that was current when the send was asked for (the
 draft records it): a question edited in between stays open. The local API
 settles an immediate send and `Surface.Confirm` a confirmed one. The page's
-own send does neither: its answer button marks the question itself
+own send is not settled by the daemon: the page marks the question itself,
+after its answer button and after a Reply sent from its message box, when the
+question is open at the version replied to. If that fails the reply stays
+sent and the page offers to mark it again
 (`TestAPersonsReplyClearsTheQuestionWithAndWithoutAFile`,
-`TestAQuestionEditedWhileAFileReplyWaitsStaysOpen`).
+`TestAQuestionEditedWhileAFileReplyWaitsStaysOpen`,
+`TestAReplyFromTheMessageBoxSettlesTheOpenQuestionItAnswers`).
 
 **Bounded inbox pages.** Once the walk has a full page, later candidates
 that sort after its last entry count toward the remaining total without

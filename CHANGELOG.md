@@ -80,6 +80,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - The `ask_human` note names the sender as the inbox shows it.
 - A page request that fails inside the daemon is logged in `daemon.log`, and
   the page says what to do next.
+- Answering an open question with Reply and the page's message box now closes
+  it, as the answer button does.
 
 ## [0.11.4] - 2026-12-21
 

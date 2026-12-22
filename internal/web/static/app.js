@@ -688,6 +688,17 @@ async function sendAnswer(m, text, error) {
     showQuestionError(m, error, message);
   } finally { answering.delete(m.key); }
 }
+// A reply sent from the message box settles the open question it answers, as
+// the card's button does. An edited question has another version and stays open.
+async function settleReplied(reply) {
+  const m = S.questions.find((q) => q.id === reply.id && q.version === reply.version);
+  if (!m || answering.has(m.key)) return;
+  answering.add(m.key);
+  try { await finishQuestion(m, () => true); } catch (e) {
+    const card = Array.from($("questions").children).find((c) => c.dataset.key === m.key);
+    showQuestionError(m, card?.querySelector("div.question-error") || {}, "Reply sent. Could not mark the question handled. " + e.message);
+  } finally { answering.delete(m.key); }
+}
 async function dismissQuestion(m, error) {
   if (answering.has(m.key)) return;
   answering.add(m.key);
@@ -1893,6 +1904,7 @@ async function submit() {
     sending.delete(dest);
     if (S.room === dest) updateCompose();
   }
+  if (reply) settleReplied(reply); // not awaited: the message box is cleared first
   try {
 
     const unchanged = (value, recipient, parent) => value === draft && recipient === to &&
