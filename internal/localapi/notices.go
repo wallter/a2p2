@@ -29,6 +29,23 @@ func HeldForText(ids []string, maxNamed int, prefix, until, suffix string) strin
 	return prefix + who + " until each " + until + ", then unread for each" + HeldWindowText + suffix
 }
 
+// maxIdleNamed bounds the idle agents a send names.
+const maxIdleNamed = 3
+
+// IdleText says which addressees on this machine have been idle for days.
+func IdleText(idle []IdleAgent) string {
+	named := idle[:min(len(idle), maxIdleNamed)]
+	who := make([]string, len(named))
+	for i, a := range named {
+		who[i] = fmt.Sprintf("%s (%d days)", a.Agent, a.IdleDays)
+	}
+	text := "Idle on this machine: " + strings.Join(who, ", ")
+	if more := len(idle) - len(named); more > 0 {
+		text += fmt.Sprintf(" and %d more", more)
+	}
+	return text + ". The message is saved and waits until read"
+}
+
 // ReplyAckReport words the outcome of the handled report that follows a reply.
 // It is empty when there was nothing to report.
 func ReplyAckReport(already bool, err error, onDaemonFailure string) (report string, daemonErr bool) {

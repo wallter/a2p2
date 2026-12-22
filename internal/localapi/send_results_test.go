@@ -1,7 +1,9 @@
 package localapi
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
@@ -37,4 +39,29 @@ func TestAPersonsReplyClearsTheQuestionWithAndWithoutAFile(t *testing.T) {
 	reply("text", false, nil)
 	reply("file sent at once", false, []string{writeFile(t, "a.log", "a log")})
 	reply("file confirmed later", true, []string{writeFile(t, "b.log", "b log")})
+}
+
+func TestASendSaysALocalAddresseeHasBeenIdleForDaysAndSendsAnyway(t *testing.T) {
+	a, _ := newPair(t)
+	alice := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "alice", Cwd: "/w/alice"}).ID
+	call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "bob", Cwd: "/w/bob"})
+	send := func() SendResp {
+		return call[SendResp](t, a.c, "send", SendReq{Agent: alice, Text: "still on it?", To: []string{"bob"}})
+	}
+	if r := send(); len(r.IdleHere) != 0 {
+		t.Fatalf("just registered: %+v", r.IdleHere)
+	}
+	a.ahead(node.IdleAfter - time.Hour)
+	if r := send(); len(r.IdleHere) != 0 {
+		t.Fatalf("under the limit: %+v", r.IdleHere)
+	}
+	a.ahead(3 * 24 * time.Hour)
+	r := send()
+	days := int((2*node.IdleAfter - time.Hour) / (24 * time.Hour))
+	if r.ID == "" || len(r.IdleHere) != 1 || r.IdleHere[0].Agent != r.To[0] || r.IdleHere[0].IdleDays != days {
+		t.Fatalf("idle: %+v", r)
+	}
+	if text := IdleText(r.IdleHere); !strings.Contains(text, r.To[0]+" (5 days)") {
+		t.Fatalf("text: %q", text)
+	}
 }

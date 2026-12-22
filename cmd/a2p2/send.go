@@ -191,7 +191,7 @@ func printSendFilesNotices(to []string, w localapi.SendFilesResp, autoRoom bool)
 	}
 	m := localapi.SendResp{To: w.To, ToOmitted: w.ToOmitted}
 	if w.State == node.RequestSent {
-		m.NotRegistered, m.NotSeen, m.Quiet = w.NotRegistered, w.NotSeen, w.Quiet
+		m.NotRegistered, m.NotSeen, m.Quiet, m.IdleHere = w.NotRegistered, w.NotSeen, w.Quiet, w.IdleHere
 	}
 	printRecipientNotices(to, m)
 }
@@ -220,6 +220,9 @@ func printRecipientNotices(to []string, m localapi.SendResp) {
 	}
 	if len(m.Quiet) > 0 {
 		fmt.Fprintln(os.Stderr, localapi.QuietText(m.Quiet))
+	}
+	if len(m.IdleHere) > 0 {
+		fmt.Fprintln(os.Stderr, localapi.IdleText(m.IdleHere))
 	}
 }
 

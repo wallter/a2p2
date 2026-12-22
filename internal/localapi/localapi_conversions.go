@@ -2,6 +2,9 @@ package localapi
 
 import (
 	"context"
+	"slices"
+
+	"github.com/wallter/a2p2/internal/core"
 
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
@@ -84,6 +87,7 @@ func SendRespOf(ctx context.Context, s *node.Surface, m node.Sent) SendResp {
 		out.NotSeen = s.AgentIDs(ctx, m.NotSeen)
 	}
 	out.Quiet = quietMachinesOf(m.To, out.To, m.Quiet)
+	out.IdleHere = idleAgentsOf(m.To, out.To, s.IdleHere(ctx, m.To))
 	return out
 }
 
@@ -102,6 +106,20 @@ func SendFilesRespOf(ctx context.Context, s *node.Surface, f node.FileSent) Send
 		out.NotSeen = s.AgentIDs(ctx, f.NotSeen)
 	}
 	out.Quiet = quietMachinesOf(f.To, out.To, f.Quiet)
+	if f.State == node.RequestSent && f.Replaces == "" {
+		out.IdleHere = idleAgentsOf(f.To, out.To, s.IdleHere(ctx, f.To))
+	}
+	return out
+}
+
+// idleAgentsOf names each idle agent as the answer's to does.
+func idleAgentsOf(to []core.Addressee, toIDs []string, idle []node.IdleAgent) []IdleAgent {
+	var out []IdleAgent
+	for _, a := range idle {
+		if i := slices.Index(to, a.To); i >= 0 && i < len(toIDs) {
+			out = append(out, IdleAgent{Agent: toIDs[i], LastActive: Time(a.LastActive), IdleDays: a.Days})
+		}
+	}
 	return out
 }
 

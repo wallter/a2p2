@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
@@ -263,6 +264,38 @@ func (s *Surface) Revised(ctx context.Context, id string) (bool, error) {
 		return err
 	})
 	return revised, err
+}
+
+// IdleAfter is how long an agent of this machine goes without using a2p2
+// before a send to it says so. Nothing is refused for it.
+const IdleAfter = 3 * 24 * time.Hour
+
+// IdleAgent is an addressee on this machine that has been idle for IdleAfter.
+type IdleAgent struct {
+	To         core.Addressee
+	LastActive time.Time
+	Days       int
+}
+
+// IdleHere reports the agents among to that live here and have not used a2p2
+// for IdleAfter. One that is waiting for mail, or never registered, is not idle.
+func (s *Surface) IdleHere(ctx context.Context, to []core.Addressee) []IdleAgent {
+	var out []IdleAgent
+	now := s.m.now()
+	for _, a := range to {
+		if a.Node != s.m.ID || IsPerson(a.Agent) || s.board.Listening(a.Agent) {
+			continue
+		}
+		ag, found, err := s.m.st.AgentByID(ctx, s.agentID(a.Agent, a.Node))
+		if err != nil || !found {
+			continue
+		}
+		last := agentLatest(ag)
+		if idle := now.Sub(last); idle >= IdleAfter {
+			out = append(out, IdleAgent{To: a, LastActive: last, Days: int(idle / (24 * time.Hour))})
+		}
+	}
+	return out
 }
 
 func (s *Surface) unregisteredHere(ctx context.Context, to []core.Addressee) []core.Addressee {

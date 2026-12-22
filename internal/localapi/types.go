@@ -50,6 +50,7 @@ type (
 		NotSeen       []string       `json:"not_seen,omitempty"`
 		OnlyMachine   bool           `json:"only_machine,omitempty"`
 		Quiet         []QuietMachine `json:"quiet,omitempty"`
+		IdleHere      []IdleAgent    `json:"idle_here,omitempty"`
 	}
 
 	FetchReq struct {
@@ -119,6 +120,14 @@ type (
 		ParentEdited bool `json:"parent_edited,omitempty"`
 
 		Quiet []QuietMachine `json:"quiet,omitempty"`
+		// IdleHere names the addressees on this machine idle for days.
+		IdleHere []IdleAgent `json:"idle_here,omitempty"`
+	}
+
+	IdleAgent struct {
+		Agent      string `json:"agent"`
+		LastActive string `json:"last_active"`
+		IdleDays   int    `json:"idle_days"`
 	}
 
 	QuietMachine struct {

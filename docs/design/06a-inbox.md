@@ -200,6 +200,13 @@ left out (also while the send waits for the person). A send that the person
 confirms later carries no notices: its sender reads the outcome as a
 `request` entry.
 
+**An idle addressee here.** `send` names, in `idle_here`, the addressees
+on this machine that have not used a2p2 for 3 days (`IdleAfter`), with the
+day count, and the CLI and the MCP note say so. It is only a note: the
+message is sent and waits. An agent with a wait open is not idle, and the
+person is never named
+(`TestASendSaysALocalAddresseeHasBeenIdleForDaysAndSendsAnyway`).
+
 **The handled report after a reply.** `a2p2 reply` and the MCP `reply`
 tool report the original handled after sending. They say nothing when
 there was nothing to report: a post that asked for no report. A retry of a
