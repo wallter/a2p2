@@ -124,6 +124,13 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 	if err := r.m.pruneIfDue(ctx); err != nil {
 		return nil, unavailable(err)
 	}
+	checked, err := x.check(ctx, q.Room, peer, q.Log.Entries, q.Offer)
+	if errors.Is(err, ErrNoRoom) {
+		return nil, notMember()
+	}
+	if err != nil {
+		return nil, unavailable(err)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	rl := r.rooms[q.Room]
@@ -163,7 +170,7 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 				return nil
 			}
 			var refused int
-			pl, err := r.place(tx, rl, st, look, keys, q.Offer, &refused, now)
+			pl, err := r.place(tx, rl, st, look, keys, checked.records, &refused, now)
 			if err != nil {
 				return err
 			}
@@ -200,7 +207,7 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 		}
 		return n, err
 	}
-	_, err := r.ingestWith(ctx, rl, 0, rawBytes(q.Log.Entries), nil, commit)
+	_, err = r.ingestWith(ctx, rl, 0, checked.entries, nil, commit)
 	if err != nil {
 		if isNotMember(err) {
 			return nil, notMember()
