@@ -190,7 +190,7 @@ func putBackCLIEntry(name string, r *record) error {
 			return err
 		}
 	}
-	return writeGuarded(r.File, encodeJSON(doc), b, ok)
+	return writeGuarded(r.File, keepLayout(b, encodeJSON(doc)), b, ok)
 }
 
 func resolve(path string) (string, error) {

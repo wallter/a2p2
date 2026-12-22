@@ -331,7 +331,19 @@ identifies local senders by machine key. When all senders are local
 agents, the notice states their origin once. A sender name alone does not
 give a message authority.
 
-`a2p2 install` configures only the turn-start hook (`UserPromptSubmit` or `PreInvocation`). The `Stop` rows below remain solely for backward compatibility with pre-v0.8.0 configurations (`a2p2 uninstall` still removes legacy `Stop` entries per D112).
+`a2p2 install` configures only the turn-start hook (`UserPromptSubmit` or
+`PreInvocation`) and removes a `Stop` hook an earlier version added, as
+`a2p2 uninstall` does. The `Stop` rows below are for configurations that
+still have one.
+
+A hook is a2p2's only when it runs a file named `a2p2` with exactly the
+arguments `hook --harness NAME --event EVENT`; anything else is the
+person's. So `install claude`, `codex` and `agy` refuse a binary under
+another name (a link named `a2p2` does not change the name the program
+runs as on Linux): copy it to a file named `a2p2` first. An edit of a JSON
+settings file (the hook files, `opencode.json`, and the entry uninstall
+puts back) keeps the bytes of everything it does not change: order,
+spacing and escapes.
 
 | Harness and event | Output |
 |---|---|

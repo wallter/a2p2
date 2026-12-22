@@ -53,7 +53,7 @@ func newWorkerServer(sh *shim, lead, version string) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "a2p2", Version: version}, &mcp.ServerOptions{Instructions: workerInstructions(lead)})
 	add(s, "send", descWorkerSend, adds, w.send)
 	add(s, "inbox", fmt.Sprintf("%s wait_seconds max %d.", descWorkerInbox, sh.maxWait), adds, w.inbox)
-	s.AddReceivingMiddleware(shortHints)
+	s.AddReceivingMiddleware(shimMiddleware)
 	return s
 }
 

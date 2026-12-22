@@ -46,6 +46,14 @@ non-nil empty slice before connecting to any daemon. The daemon
 checks raw requests before posting or staging files. The example checker
 runs the MCP selector checks after validating the schema.
 
+**Refused arguments.** The SDK checks a call against the tool's schema
+before the handler runs, and its message repeats values, which can be
+message text. The shim replaces it with one line, built from the same
+schema: each unknown argument, the one valid name it evidently means if
+there is one, each wrong type with the type expected, each missing
+argument, and, for an unknown or missing one, the valid names. No value is
+repeated, and an unknown key that does not look like a name is not either.
+
 **CLI scope.** Reject a blank selector while parsing flags. Otherwise
 a missing shell variable can turn a thread view into an inbox read that
 marks mail seen, change one room's subscription in every room, or turn a

@@ -130,15 +130,18 @@ func (sh *shim) server(version string) *mcp.Server {
 	add(s, "reply", fmt.Sprintf(descReply, core.MaxTo), adds, sh.reply)
 	add(s, "ack", descAck, addsOnce, sh.ack)
 	add(s, "ask_human", descAskHuman, adds, sh.askHuman)
-	s.AddReceivingMiddleware(shortHints)
+	s.AddReceivingMiddleware(shimMiddleware)
 	return s
 }
 
-func shortHints(next mcp.MethodHandler) mcp.MethodHandler {
+func shimMiddleware(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 		res, err := next(ctx, method, req)
 		if lt, _ := res.(*mcp.ListToolsResult); lt != nil && err == nil && method == "tools/list" {
 			return compactTools(lt), nil
+		}
+		if err == nil && method == "tools/call" {
+			explainRefusedArgs(ctx, next, req, res)
 		}
 		return res, err
 	}
