@@ -17,7 +17,9 @@ func TestWaitTakesItsNameFromAnAgentsShellAsInboxDoes(t *testing.T) {
 		t.Fatalf("outside an agent's shell: %v", err)
 	}
 	env["CLAUDECODE"], env["CLAUDE_PROJECT_DIR"] = "1", "/work/proj"
-	for name, want := range map[string]string{"": "claude-proj", "lead": "lead"} {
+	// The unnamed shell first: it would take over a name already used here.
+	for _, c := range [][2]string{{"", "claude-proj"}, {"lead", "lead"}} {
+		name, want := c[0], c[1]
 		env["A2P2_NAME"] = name
 		c := newCmd(t.Context(), "wait")
 		var out, errOut bytes.Buffer

@@ -163,6 +163,10 @@ func TestConsoleSkipsWriterHistoryButKeepsTheLocalDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Agents registered in one millisecond come in any order.
+	for _, as := range [][]store.Agent{page.Status.Agents, full.Agents} {
+		slices.SortFunc(as, func(a, b store.Agent) int { return strings.Compare(a.ID, b.ID) })
+	}
 	if len(page.Status.Writers) != 0 || len(page.Status.Agents) != 3 || !slices.Equal(page.Status.Agents, full.Agents) {
 		t.Fatalf("console writers %v agents %v", page.Status.Writers, page.Status.Agents)
 	}
