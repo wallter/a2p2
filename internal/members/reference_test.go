@@ -439,7 +439,7 @@ func (rs *refResolver) resolve(ids []string) *State {
 				grants = append(grants, g)
 			}
 		}
-		st.Permissions[x] = permissionOf(rs.e, grants)
+		st.Permissions[x] = PermissionOf(grants, grantsIn(rs.e))
 	}
 	admitted := map[string]bool{root.Author: true}
 	for _, id := range order[1:] {

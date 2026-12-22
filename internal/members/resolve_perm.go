@@ -15,16 +15,19 @@ func sortedKeys[V any](m map[string]V) []string {
 	return out
 }
 
-func permissionOf(es map[string]entry, grants []string) Permission {
+// PermissionOf is what the given grants let a machine read. grant returns the
+// history flag and the heads of one of them.
+func PermissionOf(grants []string, grant func(id string) (history bool, from map[string][]string)) Permission {
 	sort.Strings(grants)
 	p := Permission{Grants: grants, All: len(grants) > 0, Closed: len(grants) == 0}
 	heads := map[string]map[string]bool{}
 	for _, g := range grants {
-		if es[g].History {
+		history, from := grant(g)
+		if history {
 			continue
 		}
 		p.All = false
-		for a, ids := range es[g].From {
+		for a, ids := range from {
 			if heads[a] == nil {
 				heads[a] = map[string]bool{}
 			}
@@ -40,6 +43,10 @@ func permissionOf(es map[string]entry, grants []string) Permission {
 		}
 	}
 	return p
+}
+
+func grantsIn(es map[string]entry) func(string) (bool, map[string][]string) {
+	return func(id string) (bool, map[string][]string) { return es[id].History, es[id].From }
 }
 
 func roomOf(es []entry, root string) string {

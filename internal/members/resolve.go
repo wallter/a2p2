@@ -61,39 +61,10 @@ type Permission struct {
 	Grants []string
 }
 
-// SECURITY: a head the caller cannot relate hides everything by that author (fail closed).
-func (p Permission) Hidden(author, rec string, atOrBefore func(head, rec string) (yes, known bool)) bool {
-	if p.All {
-		return false
-	}
-	if p.Closed {
-		return true
-	}
-	for _, h := range p.From[author] {
-		if yes, known := atOrBefore(h, rec); yes || !known {
-			return true
-		}
-	}
-	return false
-}
-
+// ruleSet carries the id function every entry is checked against: the signed
+// bytes in the daemon, a hash of the fields in the model searches. It must be set.
 type ruleSet struct {
-	id func(entry) string
-}
-
-func (r ruleSet) idOf(e entry) string {
-	if r.id == nil {
-		return e.hash()
-	}
-	return r.id(e)
-}
-
-var final = ruleSet{}
-
-func resolveSet(entries []entry) State { return final.resolve(entries) }
-
-func (r ruleSet) resolve(entries []entry) State {
-	return r.resolveShared(entries, map[string]*State{}, "")
+	idOf func(entry) string
 }
 
 func (r ruleSet) resolveRoom(root string, entries []entry) State {

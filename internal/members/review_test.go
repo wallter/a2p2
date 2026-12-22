@@ -72,7 +72,7 @@ func checkRenaming(es []entry, salts ...string) bool {
 		id := salted(salt)
 		r2, m := renamed(es, id)
 		rules := final
-		rules.id = id
+		rules.idOf = id
 		if !sameUpToRenaming(a, rules.resolveRoom(m[root], r2), m) {
 			return false
 		}

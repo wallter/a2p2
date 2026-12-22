@@ -5,9 +5,10 @@ saved by the project lead. Built as `internal/model/members`; promoted to
 `internal/members` in step 2 (docs/DESIGN.md section 9). The rules are
 `resolve.go` (the pure function), `machine.go` (what one machine accepts),
 `adapter.go` (verified `core` entries in, with the signed-bytes id
-injected in place of the model hash) and the tests beside them. In the
-tests and below, `Resolve` and `ResolveRoom` mean the unexported model
-functions; the daemon calls `members.ResolveRoom(root, []*core.Entry)`.
+as its id function) and the tests beside them; `model_test.go` holds the
+model's hash id. Below, `Resolve` and `ResolveRoom` mean the unexported
+`resolve` (only the tests use it) and `resolveRoom`; the daemon calls
+`members.ResolveRoom(root, []*core.VerifiedEntry)`.
 
 ## Rules as implemented
 
@@ -398,4 +399,4 @@ has the two-admin weaknesses above.
 | A4 | `TestResolveGivesEveryEntryAReasonOnArbitraryInput`, `TestDaemonMachineRefusesEntriesWithoutASignedID`, `TestSignedIngressChecksRoomPinAndSignature`, `TestOnlyVerifiedEntriesReachTheMachine`, `TestSequenceNumbersKeepSixtyFourBits`, `TestHeldEntriesAndBranchesAreBounded`, `TestPrevIsCheckedAgainstRefusedEntries` |
 | T3 | `TestFirstThreeMachinesBecomeAdminsWithTwoAdminConfirmations`, `TestSignedBootstrapMakesThreeAdmins` |
 | D6 | `TestBackupRestoreForkIsSettledByRemovalOfTheForkingAdmin`, `TestSignedForkInTwoAdminRoomIsSettledByTheOtherAdmin`, `TestForkInTwoAdminRoomIsSettledByTheOtherAdminAlone`, `TestForkSettledByOneRemoverKeepsTheBranchItHadSeen`, `TestForkByMemberWhoIsNotAnAdminChangesNothing`, `TestMachinesReceivingSameEntriesInAnyOrderAgree`, `TestForkEvidenceSeenDoesNotDependOnIDOrder`, `TestEntriesReleasedBySettlementReserveTheirPositions`, `TestReplayOfHeldCompetingEntriesPicksTheSameWinner` |
-| RM2 | `TestPermissionComesFromCurrentGrantsAndTheMoreRestrictiveApplies`, `TestGrantWithoutEffectContributesNoPermission`, `TestSignedBootstrapMakesThreeAdmins`, `TestPermissionHidesAtOrBeforeTheHeadAndFailsClosed` |
+| RM2 | `TestPermissionComesFromCurrentGrantsAndTheMoreRestrictiveApplies`, `TestGrantWithoutEffectContributesNoPermission`, `TestSignedBootstrapMakesThreeAdmins`, `TestPermissionCarriesTheGrantHeads`, `TestAnUnknownHeadHidesEverythingByItsAuthor` (in `internal/node`) |

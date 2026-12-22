@@ -197,25 +197,10 @@ func (r *Rooms) removedPermission(rl *roomLog) members.Permission {
 			grants = append(grants, id)
 		}
 	}
-	p := members.Permission{Grants: grants, All: len(grants) > 0, Closed: len(grants) == 0}
-	for _, g := range grants {
-		ef := rl.ents[g].Fields()
-		if ef.History {
-			continue
-		}
-		p.All = false
-		for a, ids := range ef.From {
-			if p.From == nil {
-				p.From = map[string][]string{}
-			}
-			for _, id := range ids {
-				if !slices.Contains(p.From[a], id) {
-					p.From[a] = append(p.From[a], id)
-				}
-			}
-		}
-	}
-	return p
+	return members.PermissionOf(grants, func(id string) (bool, map[string][]string) {
+		f := rl.ents[id].Fields()
+		return f.History, f.From
+	})
 }
 
 func (r *Rooms) frontiers() map[string]readFront {

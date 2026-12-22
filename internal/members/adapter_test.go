@@ -244,29 +244,12 @@ func mustResolve(t *testing.T, root string, es []*core.VerifiedEntry) State {
 	return st
 }
 
-func TestPermissionHidesAtOrBeforeTheHeadAndFailsClosed(t *testing.T) {
+func TestPermissionCarriesTheGrantHeads(t *testing.T) {
 	t.Parallel()
 	a, _, c, log, _ := bootstrap(t)
 	p := mustResolve(t, log[0].ID(), log).Permissions[c.id]
-	known := func(before map[string]bool) func(head, rec string) (bool, bool) {
-		return func(head, rec string) (bool, bool) {
-			if head != testRecord {
-				return false, false
-			}
-			v, ok := before[rec]
-			return v, ok
-		}
-	}
-	rel := known(map[string]bool{testRecord: true, "early": true, "later": false})
-	if !p.Hidden(a.id, testRecord, rel) || !p.Hidden(a.id, "early", rel) || p.Hidden(a.id, "later", rel) {
-		t.Fatal("wrong records hidden")
-	}
-	if p.Hidden("someone-else", "x", rel) {
-		t.Fatal("an author without a head is hidden")
-	}
-	missing := func(string, string) (bool, bool) { return false, false }
-	if !p.Hidden(a.id, "later", missing) {
-		t.Fatal("a head the caller does not hold must hide everything by that author")
+	if p.All || p.Closed || !reflect.DeepEqual(p.From, map[string][]string{a.id: {testRecord}}) {
+		t.Fatalf("got %+v", p)
 	}
 }
 

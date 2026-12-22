@@ -322,7 +322,7 @@ func (g *graph) resolve(in bitset, top bool) (*pstate, *State) {
 				grants = append(grants, g.e[gr].ID)
 			}
 		}
-		st.Permissions[s] = permissionOf(g.valid, grants)
+		st.Permissions[s] = PermissionOf(grants, grantsIn(g.valid))
 	}
 	admitted := map[string]bool{g.names[rootAuthor]: true}
 	for _, i := range order[1:] {

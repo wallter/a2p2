@@ -14,11 +14,7 @@ func signedID(e entry) string {
 	return e.src.ID()
 }
 
-var daemon = func() ruleSet {
-	r := final
-	r.id = signedID
-	return r
-}()
+var daemon = ruleSet{idOf: signedID}
 
 func fromCore(c *core.VerifiedEntry) entry {
 	f := c.Fields()
