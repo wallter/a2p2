@@ -174,6 +174,9 @@ archive.
 | D158 | Retry promptly when the network changes or the machine wakes | 2026-12-18 | current | [here](#d158) |
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
+| D188 | Heavy targets take turns on `~/.heavy.lock` through `scripts/heavy.py` (builds on D39) | 2026-12-21 | current | [here](#d188) |
+| D187 | Lists show active agents (amends D96, D178) | 2026-12-21 | current | [here](#d187) |
+| D186 | Views have a default budget, and a thread view keeps both ends (amends D119, D174) | 2026-12-21 | current | [here](#d186) |
 | D184 | The page reuses the last walk of the person's unread mail for up to 15 seconds, and its tab title counts what waits for them | 2026-12-22 | current | [here](#d184) |
 | D183 | An idle wait scans once, secrets are screened in one pass, and Claude Code is unregistered from user scope only | 2026-12-21 | current | [here](#d183) |
 | D182 | A bare name known only on another machine is refused with the ids to use (amends D108, D173) | 2026-12-21 | current | [here](#d182) |
@@ -3842,3 +3845,44 @@ questions and requests wait for the person, never unread mail.
 Rejected: a memo that lists every cause of a change exactly (more to get
 wrong than the 15 seconds are worth) and server-sent events (the poll is
 enough). Browser notifications are left to the owner.
+
+<a id="d186"></a>
+## D186. Views have a default budget, and a thread view keeps both ends (amends D119, D174) (2026-12-21)
+
+Unlimited views filled an agent's context (133 KB for 61 messages), and
+forward paging showed only the oldest part.
+
+Recent, skipped and thread views now default to the unread page's budget,
+which never refuses. A thread gives its first message and the newest replies,
+and `after` with `before` reads the middle. Adds `before`, `soft`, `ends`,
+`gap`, `--before` and feature `thread_ends`; no schema or wire change.
+
+Revisit if agents need the middle more often than the ends.
+
+<a id="d187"></a>
+## D187. Lists show active agents (amends D96, D178) (2026-12-21)
+
+Agents and people were offered names that would not answer.
+
+`node.AgentActive` is the one rule (open wait, or used or wrote within
+`IdleAfter`, 3 days), and the person is always listed. Lists count what they
+leave out and name local agents with waiting mail; JSON listings keep
+everything and mark it. Nothing is deleted or refused.
+
+Rejected: pruning agents, and a configurable window.
+
+<a id="d188"></a>
+## D188. Heavy targets take turns on `~/.heavy.lock` through `scripts/heavy.py` (builds on D39) (2026-12-21)
+
+Heavy test runs of several worktrees and repositories on one machine slowed
+each other, and taking turns by messages in a room cost posts and was easy to
+get wrong.
+
+`check`, `check-linux`, `prerelease`, `chaos`, `bench-local` and `bench-net`
+run through `scripts/heavy.py`, which holds an exclusive `flock` on
+`~/.heavy.lock` for the run. It is opt-in: the file must exist, so a
+contributor's machine behaves as before. `HEAVY_LOCK` names another file or,
+empty, turns the lock off. Python 3 is already needed by `make check`. The
+recipe is `recipes/one-at-a-time.md`.
+
+Revisit if a machine needs more than one heavy run at a time.

@@ -10,6 +10,13 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Changed
 
+- A thread view gives its first message and the newest replies within a
+  budget, and says how to read the rest (`--after` with `--before`). Recent
+  and skipped views have the same default budget (D186).
+- `peers`, `status` and `room list` leave out agents that have not been active
+  for 3 days, say how many, and name the ones on this machine that have mail
+  waiting. JSON listings keep every agent, and a send to any id works as
+  before (D187).
 - **An agent's inbox comes in pages**: in an agent's shell or with `--as`,
   `a2p2 inbox` and `wait --print` return at most 18,000 bytes (9,500 under
   Antigravity), measured as printed, and mark only what they printed as seen.
