@@ -67,9 +67,10 @@ function avatar(id, kind) {
 }
 
 const recent = a => Math.max(+new Date(a.last_active || 0), +new Date(a.last_seen || 0));
+// The daemon's rule (node.AgentActive), with its window from /api/state.
 function isActive(a) {
   const last = recent(a);
-  return a.listening === true || (last > 0 && Date.now() - last <= 24 * 3600 * 1000);
+  return a.label === "human" || a.listening === true || (last > 0 && Date.now() - last < S.idleAfter);
 }
 function orderedAgents() {
   return (S.st.agents || []).slice().sort((a, b) => (b.listening ? 1 : 0) - (a.listening ? 1 : 0) || recent(b) - recent(a));

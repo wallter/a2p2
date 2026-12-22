@@ -904,14 +904,15 @@ async function historyScenario() {
 
 async function feedbackScenario() {
   const assert = require("node:assert/strict");
-  const now = Date.now(), day = 86400000;
+  // Not the daemon's own window, so that the page has to take it from the state.
+  const now = Date.now(), idleAfter = 2 * 86400000;
   ctx.now = now;
   inPage("Date.now = () => now; signedOut = ''");
   const agent = (label, fields) => ({ label, id: label + "@self", ...fields });
   const status = { node: "self", human: "human@self", local: "local",
     rooms: [{ id: "local", label: "Local", members: [] }, { id: "other", label: "Other", members: [] }],
-    agents: [agent("human", { last_seen: now }), agent("idle", { last_seen: now - day - 1 }),
-      agent("never"), agent("waiting", { listening: true }), agent("edge", { last_active: now - day }),
+    agents: [agent("human", { last_seen: now }), agent("idle", { last_seen: now - idleAfter - 1 }),
+      agent("never"), agent("waiting", { listening: true }), agent("edge", { last_active: now - idleAfter + 1 }),
       ...Array.from({ length: 8 }, (_, i) => agent("new" + i, { last_seen: now - i }))] };
   const msg = (id, text, fields) => ({ id, key: id, version: "1", kind: "message", room: "local",
     from: "alice@self", created: now, text, ...fields });
@@ -920,7 +921,8 @@ async function feedbackScenario() {
   let unread = [];
   const seenCalls = [];
   ctx.api = async (path, body) => {
-    if (path.startsWith("/api/state")) return { status, unread: unread.slice() };
+    if (path.startsWith("/api/writers?")) return [];
+    if (path.startsWith("/api/state")) return { status, unread: unread.slice(), idle_after_s: idleAfter / 1000 };
     if (path === "/api/seen") {
       seenCalls.push(body);
       return { results: (body.entries || []).map(e => ({ key: e.key, ok: true })) };
@@ -941,8 +943,17 @@ async function feedbackScenario() {
   assert.equal($("agents").firstChild.firstChild.dataset.agent, "waiting@self");
   assert.equal($("all-agents").textContent, "View all 12 agents");
   assert.ok(visible("edge") && !visible("idle") && !visible("never"));
+  // An open completion drops an agent that stops being active, at the next poll.
+  const ta = $("text");
+  ta.value = "@edge";
+  ta.selectionStart = ta.selectionEnd = ta.value.length;
+  ta.dispatch("input");
+  assert.ok(!$("mentions").hidden && $("mentions").children.length === 1);
   ctx.now++;
   await poll();
+  assert.ok($("mentions").hidden);
+  ta.value = "";
+  ta.dispatch("input");
   assert.equal($("agent-count").textContent, "9");
   assert.ok(!visible("edge"));
   $("all-agents").dispatch("click");
@@ -959,7 +970,7 @@ async function feedbackScenario() {
   assert.ok(!check.checked && visible("never"));
   $("info").close();
 
-  status.agents = [agent("idle", { last_seen: now - day - 1 })];
+  status.agents = [agent("idle", { last_seen: now - idleAfter - 1 })];
   await poll();
   assert.equal($("agent-count").textContent, "0");
   assert.ok(!$("roster").hidden && !$("all-agents").hidden && !$("agents").children.length);
@@ -1032,13 +1043,14 @@ async function mentionScenario() {
   const assert = require("node:assert/strict");
   const { state, writers, parent } = JSON.parse(fs.readFileSync(0, "utf8"));
   const st = state.status, node = st.node, remote = "12345678abcdef";
+  assert.equal(state.idle_after_s, 3 * 86400);
   assert.equal(writers.length, 1);
   assert.equal(writers[0].agent, "alice@" + node);
   const now = Date.now(), hour = 3600 * 1000, day = 24 * hour;
   const iso = t => new Date(t).toISOString();
   writers[0].last_seen = iso(now - 2 * hour);
   writers.push({ agent: "alice@" + remote, last_seen: iso(now - hour) });
-  writers.push({ agent: "stale-remote@" + remote, last_seen: iso(now - 3 * day) });
+  writers.push({ agent: "stale-remote@" + remote, last_seen: iso(now - 4 * day) });
   st.rooms.find(r => r.id === st.local).members.push({ node: remote });
   for (const a of st.agents) {
     a.listening = a.label === "zed";
@@ -1046,9 +1058,10 @@ async function mentionScenario() {
     a.last_active = a.label === "bob" ? iso(now - 3 * hour) : a.label === "alice" ? iso(now - 5 * 60 * 1000) : "";
   }
   st.agents.push({ label: "<img src=x>", last_seen: iso(now - 8 * hour) });
-  st.agents.push({ label: "stale-local", last_seen: iso(now - 3 * day) });
+  st.agents.push({ label: "stale-local", last_seen: iso(now - 4 * day) });
   ctx.fixture = st;
-  inPage("S.st = fixture; S.room = S.shown = S.st.local; signedOut = ''; renderHead()");
+  ctx.idleAfter = state.idle_after_s * 1000;
+  inPage("S.idleAfter = idleAfter; S.st = fixture; S.room = S.shown = S.st.local; signedOut = ''; renderHead()");
   const sends = [];
   ctx.refresh = async () => {};
   ctx.api = async (path, body) => {
@@ -1083,7 +1096,7 @@ async function mentionScenario() {
   // Stale agent stopped listening while menu was open: pickMention revalidates and rejects it.
   const zedAgent = st.agents.find(a => a.label === "zed");
   const prevZedSeen = zedAgent.last_seen;
-  zedAgent.last_seen = iso(now - 3 * day);
+  zedAgent.last_seen = iso(now - 4 * day);
   input("@zed");
   assert.equal(menu.children.length, 1);
   zedAgent.listening = false;

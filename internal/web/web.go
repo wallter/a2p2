@@ -258,6 +258,9 @@ func (sv *server) state(r *http.Request) (any, error) {
 		st.Agents[i].Cwd = ""
 	}
 	out := map[string]any{"status": localapi.StatusOf(st, sv.s.Addrs(), localapi.Info{}), "run": run}
+	// The page applies node.AgentActive's rule itself, to activity it combines
+	// from several places, so it takes the window from here.
+	out["idle_after_s"] = int(node.IdleAfter / time.Second)
 	out["room_activity"], out["human_mentions"] = page.RoomActivity, in.Mentions
 	out["history_version"] = fmt.Sprintf("%d/%d", page.HistoryVersion, page.ExpiredThrough)
 	unread := make([]localapi.Entry, 0, len(in.Entries))

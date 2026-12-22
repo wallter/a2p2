@@ -3862,8 +3862,9 @@ to pending questions, file requests, replies to the person and `@human`
 mentions, and auto-restores hidden rooms on any attention item or failed send.
 Ordinary unread counts and bulk mark-read move under a Read tools disclosure,
 and composer `@` completion ranks exact, prefix, substring and ordered
-subsequence matches by room recency while excluding inactive agents (not
-listening and last active more than 24 hours ago).
+subsequence matches by room recency while excluding inactive agents. Inactive
+is the rule of D187: `/api/state` gives the page its window (`idle_after_s`,
+from `node.IdleAfter`), so the sidebar, `@` completion and the lists agree.
 
 Rejected: storing hidden rooms in the daemon database (room hiding is a local
 view preference) and adding `@human` mentions to the receipt/question pipeline

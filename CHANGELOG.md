@@ -54,8 +54,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   fails), scopes room sidebar badges to human-attention items rather than
   ordinary agent chatter, moves room unread counts and mark-room-read under a
   Read tools control, updates the Updates toggle and Details icon, and ranks
-  composer `@` mentions by fuzzy match quality and current-room recency while
-  hiding stale agents (D185).
+  composer `@` mentions by fuzzy match quality and current-room recency. Its
+  Active agents and `@` mentions leave out the same agents as the lists
+  (D185).
 
 ### Fixed
 

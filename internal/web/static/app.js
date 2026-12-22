@@ -1245,7 +1245,7 @@ function mentionCandidates(query) {
   for (const a of S.st.agents || []) {
     if (a.label) add(a.label + "@" + S.st.node, a, false);
   }
-  const active = [...people.values()].filter(c => isActive({ listening: c.listening, last_active: c.activeTime }));
+  const active = [...people.values()].filter(c => isActive({ label: c.label, listening: c.listening, last_active: c.activeTime }));
   const candidates = [...active, { label: "everyone", hint: "Addressed readers", roomTime: 0, activeTime: 0, listening: false }];
   for (const c of candidates) c.score = mentionScore(c.label, query);
   return candidates.filter(c => c.score).sort((a, b) =>
@@ -1725,6 +1725,7 @@ async function refresh(force) {
     const d = await api(path);
     if (requested !== S.gen) { again = true; return; }
     S.activity = d.room_activity;
+    S.idleAfter = d.idle_after_s * 1000;
     S.humanMentions = d.human_mentions;
     S.counts = d.unread_counts || {};
     for (const [id, after] of pendingDecisions) {
