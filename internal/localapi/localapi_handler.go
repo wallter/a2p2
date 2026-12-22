@@ -58,7 +58,11 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		if err == nil && in.ReplyTo != "" && m.ReplyVersion != "" {
 			s.Answered(ctx, in.Agent, in.ReplyTo, m.ReplyVersion)
 		}
-		return SendRespOf(ctx, s, m), err
+		out := SendRespOf(ctx, s, m)
+		if err == nil && m.Already && in.ReplyTo != "" {
+			out.ParentEdited, err = s.Revised(ctx, in.ReplyTo)
+		}
+		return out, err
 	})
 	handle(mux, "fetch", func(ctx context.Context, r FetchReq) (FetchResp, error) {
 		if r.WaitMS < 0 || r.WaitMS > core.MaxFetchWaitMS {

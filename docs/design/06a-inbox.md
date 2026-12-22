@@ -200,6 +200,15 @@ left out (also while the send waits for the person). A send that the person
 confirms later carries no notices: its sender reads the outcome as a
 `request` entry.
 
+**The handled report after a reply.** `a2p2 reply` and the MCP `reply`
+tool report the original handled after sending. They say nothing when
+there was nothing to report: a post that asked for no report. A retry of a
+reply with `--client-ref` reports too, so a report lost the first time is
+made then, unless the original has been replaced or withdrawn since: the
+daemon answers `parent_edited`, and the CLI asks the sender to read it and
+run `a2p2 ack` (`TestARepeatedReplyAlsoReportsTheOriginalHandled`,
+`TestReplyClientRefRetryDoesNotAckNewerVersion`).
+
 **A reply settles the question.** When the person replies to the current
 text of a question, the question is marked seen for them, with or without
 files. A send with files that waits settles only when the person confirms

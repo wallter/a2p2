@@ -101,7 +101,7 @@ func TestReplyJSONAndRoomPostWithoutAskHandled(t *testing.T) {
 	if err := json.Unmarshal([]byte(jout), &resp); err != nil {
 		t.Fatalf("invalid json %q: %v", jout, err)
 	}
-	if resp.ID == "" || resp.Handled != "" || !strings.Contains(resp.HandledReport, "room post did not ask") {
+	if resp.ID == "" || resp.Handled != "" || resp.HandledReport != "" || strings.Contains(jout, "handled") {
 		t.Fatalf("unexpected room-post reply json: %+v", resp)
 	}
 
@@ -650,5 +650,56 @@ func TestReplyMatchesSendOnOverLimitAndRecipientWarnings(t *testing.T) {
 	}
 	if !strings.Contains(nserr, "warning:") || !strings.Contains(nserr, "ghost@11223344") {
 		t.Fatalf("expected not_seen warning on reply stderr, got %q", nserr)
+	}
+}
+
+func TestAReplyToAPlainPostSaysNothingAboutAHandledReport(t *testing.T) {
+	d := newDaemonForCLI(t)
+	post, _, err := d.run(t, false, "", "send", "--as", "alice", "--room", "team", "a plain post")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--room", "team"); err != nil {
+		t.Fatal(err)
+	}
+	_, serr, err := d.run(t, false, "", "reply", "--as", "bob", strings.TrimSpace(post), "noted")
+	if err != nil || strings.Contains(serr, "handled") {
+		t.Fatalf("reply: %v, stderr %q", err, serr)
+	}
+}
+
+func TestARepeatedReplyAlsoReportsTheOriginalHandled(t *testing.T) {
+	var failAck atomic.Bool
+	d := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/v2/ack" && failAck.Swap(false) {
+				http.Error(w, `{"error":"connection lost","code":"internal"}`, http.StatusInternalServerError)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	})
+	if _, err := d.s.Register(t.Context(), "test", "bob", "/w/bob"); err != nil {
+		t.Fatal(err)
+	}
+	task, _, err := d.run(t, false, "", "send", "--as", "alice", "--room", "team", "--to", "bob", "task")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--room", "team"); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"--as", "bob", "--client-ref", "k", strings.TrimSpace(task), "done"}
+	failAck.Store(true)
+	if _, _, err := d.run(t, false, "", "reply", args...); err != nil {
+		t.Fatal(err)
+	}
+	_, serr, err := d.run(t, false, "", "reply", args...)
+	if err != nil || !strings.Contains(serr, "already sent") || !strings.Contains(serr, "handled, report ") {
+		t.Fatalf("repeat: %v, stderr %q", err, serr)
+	}
+	_, serr, err = d.run(t, false, "", "reply", args...)
+	if err != nil || !strings.Contains(serr, "already reported handled") {
+		t.Fatalf("second repeat: %v, stderr %q", err, serr)
 	}
 }

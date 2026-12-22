@@ -114,8 +114,10 @@ func replyCmd(c *cmd, args []string) error {
 	}
 	out := replyResp{SendResp: m}
 	var ackAlready bool
-	if m.Already {
-		out.HandledReport = "not sent: original reply was already sent; run " + ackCmdHint(me, id) + " if the original still needs a handled report"
+	// A retry reports too, unless the message has changed since it may have
+	// been answered: ack would then report a text the reply never saw.
+	if m.Already && m.ParentEdited {
+		out.HandledReport = "not sent: the original has changed; read it, then run " + ackCmdHint(me, id) + " if it needs a handled report"
 	} else {
 		out.Handled, out.HandledReport, ackAlready = replyAck(c.ctx, cl, me, id)
 	}

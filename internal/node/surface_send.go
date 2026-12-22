@@ -239,6 +239,32 @@ func (s *Surface) noteRecipients(ctx context.Context, sent *Sent) {
 	sent.Quiet = s.quietMachines(ctx, sent.Room, sent.To)
 }
 
+// Revised reports whether a held message has had its text replaced or taken
+// back since it was written.
+func (s *Surface) Revised(ctx context.Context, id string) (bool, error) {
+	if err := s.resolveIDs(ctx, &id); err != nil {
+		return false, err
+	}
+	room, err := s.roomOf(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	var revised bool
+	err = s.m.view(ctx, room, func(v *roomView) error {
+		t, err := v.get(id)
+		if err != nil || t == nil {
+			return err
+		}
+		refs, err := v.refs(id)
+		for _, r := range refs {
+			k := r.f.Kind
+			revised = revised || r.author == t.author && r.effect == store.EffectOK && (k == core.KindReplace || k == core.KindWithdraw)
+		}
+		return err
+	})
+	return revised, err
+}
+
 func (s *Surface) unregisteredHere(ctx context.Context, to []core.Addressee) []core.Addressee {
 	var out []core.Addressee
 	_ = s.m.st.View(ctx, func(rd *store.Reader) error {

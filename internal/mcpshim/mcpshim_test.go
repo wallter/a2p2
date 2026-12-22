@@ -721,8 +721,7 @@ func TestReplySaysWhatItDidAndCanNameRecipients(t *testing.T) {
 	kick := idOf(t, ok(t, a, "send", map[string]any{"text": "kickoff"}))
 	ok(t, b, "inbox", nil)
 	r := parse(t, ok(t, b, "reply", map[string]any{"id": kick, "text": "finding"}))
-	if len(r.To) != 1 || r.To[0] != alice || r.RoomLabel != "local" || !strings.HasPrefix(r.HandledReport, "not sent: ") ||
-		!strings.Contains(r.HandledReport, "did not ask") {
+	if len(r.To) != 1 || r.To[0] != alice || r.RoomLabel != "local" || r.HandledReport != "" {
 		t.Fatalf("default reply = %+v", r)
 	}
 	r = parse(t, ok(t, b, "reply", map[string]any{"id": kick, "text": "for both", "to": []string{alice, carol}}))

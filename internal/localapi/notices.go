@@ -29,6 +29,8 @@ func HeldForText(ids []string, maxNamed int, prefix, until, suffix string) strin
 	return prefix + who + " until each " + until + ", then unread for each" + HeldWindowText + suffix
 }
 
+// ReplyAckReport words the outcome of the handled report that follows a reply.
+// It is empty when there was nothing to report.
 func ReplyAckReport(already bool, err error, onDaemonFailure string) (report string, daemonErr bool) {
 	var ue *Error
 	switch {
@@ -37,7 +39,7 @@ func ReplyAckReport(already bool, err error, onDaemonFailure string) (report str
 	case err == nil:
 		return "sent: the original is marked handled", false
 	case errors.As(err, &ue) && ue.User && ue.Code == node.ErrorNotAllowed && ue.Msg == node.ErrAckNotAddressed.Error():
-		return "not sent: room post did not ask for handled reports", false
+		return "", false
 	case errors.As(err, &ue) && ue.User:
 		return "not sent: " + ue.Msg, false
 	default:

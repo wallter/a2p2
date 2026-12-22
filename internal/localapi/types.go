@@ -114,6 +114,9 @@ type (
 		OnlyMachine bool `json:"only_machine,omitempty"`
 
 		Already bool `json:"already,omitempty"`
+		// ParentEdited is set with Already when the message replied to has been
+		// replaced or withdrawn, so that the retry reports nothing handled.
+		ParentEdited bool `json:"parent_edited,omitempty"`
 
 		Quiet []QuietMachine `json:"quiet,omitempty"`
 	}
