@@ -8,6 +8,13 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- A command whose output was read by a program that stopped early, such as
+  `a2p2 inbox --peek 2>&1 | grep -q TEXT` under `pipefail`, could end with exit
+  141 after its work was done, a `send` too. A hint on stderr that nobody reads
+  no longer changes the exit code.
+
 ## [0.19.0] - 2026-12-22
 
 When several agents share a folder, the hooks no longer guess whose mail it is.

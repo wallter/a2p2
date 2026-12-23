@@ -39,6 +39,18 @@ release candidates. Preview that block with `scripts/release-notes.sh <tag> --in
 `make verify-release` checks that the published notes contain that block.
 The release is titled `a2p2 <tag>`.
 
+Every update ends the open waits of a machine, so the notes help people skip
+a version:
+
+- The summary ends with who should update now: "Update now: ..." with the
+  reason (lost or repeated mail, security, a wire or schema change), or "No
+  hurry: ..." with whom the release concerns, such as only machines with
+  harness hooks.
+- New or changed text on stderr gets a line under Changed. Scripts that merge
+  stdout and stderr read it.
+
+Changes that nobody waits for are collected into one release.
+
 ## What is tested where
 
 Most testing runs locally to keep hosted CI small.

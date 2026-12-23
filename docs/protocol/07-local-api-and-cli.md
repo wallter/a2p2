@@ -536,6 +536,8 @@ record and any later ones remain pending.
 For each top-level command listed in `a2p2 help all`, `COMMAND -h` and
 `COMMAND --help` print its synopsis and flags to stderr and exit 0.
 This includes `hook`, which leaves stdout available for harness events.
+Text on stderr that cannot be written, because its reader is gone, does not
+change the exit code.
 
 Every command refuses an argument it does not read, with its usage line
 and exit 2; `hook` is the one exception and says so, exiting 0, because a

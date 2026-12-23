@@ -39,7 +39,7 @@ func main() {
 	err := run(ctx, os.Args[1], os.Args[2:])
 	var ce childExit
 	if err != nil && !errors.Is(err, errWaitRanOut) && !errors.As(err, &ce) {
-		fmt.Fprintln(os.Stderr, "a2p2:", errorText(err))
+		fmt.Fprintln(stderrFile(), "a2p2:", errorText(err))
 	}
 	if os.Args[1] == "daemon" {
 		switch {
@@ -145,7 +145,7 @@ func (c *cmd) stderr() io.Writer {
 	if c.errOut != nil {
 		return c.errOut
 	}
-	return os.Stderr
+	return stderrFile()
 }
 
 func (c *cmd) stdin() io.Reader {
