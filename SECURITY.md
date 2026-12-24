@@ -523,9 +523,9 @@ you pass `--allow-secret`. It is a guard rail and does not catch everything.
   harness takes a lock a2p2 could also take.
 - The hooks and plugins that wake an idle session give it one fixed sentence,
   never a word, name or count from a peer. But a peer's mail then starts a turn
-  nobody asked for. So by default a2p2 wakes only sessions that ask for
-  permission, as far as the harness tells it
-  ([what is seen](docs/HARNESSES.md#waking-antigravity)). `"wake": "off"` in
+  nobody asked for. So by default a2p2 wakes only sessions that it knows to ask
+  for permission; how it knows, and what it cannot see, is in the
+  [harness notes](docs/HARNESSES.md#waking-antigravity). `"wake": "off"` in
   `config.json` stops waking.
 - To wake Antigravity, a process keeps the session's token
   (`ANTIGRAVITY_CSRF_TOKEN`) in its environment, where programs running as you can

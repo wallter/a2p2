@@ -544,10 +544,13 @@ The wake hook (D195, D214) is `a2p2 hook --harness NAME --event Wake`. Claude
 Code runs it at `Stop`, `SessionStart` (a resumed session would else be deaf
 until a turn ends) and `StopFailure` (the model's API failed), Codex at `Stop`.
 In OpenCode, Pi and Hermes a small plugin (`internal/harness/plugins`) starts it
-when a turn ends, and stops it when the person stops the agent. Antigravity's
+when a turn ends and ends it, by closing its stdin, when the next turn starts or
+the person opens another session. So a wake never enters a running turn. After
+the person stopped a turn the plugin starts none. Antigravity's
 hooks block, so its turn-start hook leaves one detached waiter behind for each
 conversation (`cmd/a2p2/hookagy.go`). `$A2P2_HOME/agy-wake/ID` names the newest
-by its process ID; an older one sees that and ends. The session's token stays in
+by its process ID; an older one sees that and ends. These files change under one
+lock, so an old waiter never removes a new one's. The session's token stays in
 the environment that the waiter inherits.
 
 It is a wait with `hook` set: it counts only mail for the agent or for everyone
@@ -569,7 +572,18 @@ Every wake is the one fixed sentence `harness.WakePrompt`. Only the way in
 differs (`cmd/a2p2/hookwake.go`): in Claude Code the hook exits 2; for Codex it
 runs `codex queue` for the `session_id` it got on stdin; for a plugin it prints
 the sentence as a line and stays for the next mail; for Antigravity it runs `agy
-agentapi send-message` and stays unless that fails. In Claude Code the prompt
+agentapi send-message` and stays too.
+
+**When a wake counts.** The hook reports mail as signalled only once the harness
+took the wake: the command ended with 0, or the plugin answered `true` on stdin.
+Until then the next look, by this hook or the next one, finds the mail again,
+unless the agent has read it. After four tries in a row, with pauses of 2, 8 and
+32 s, the hook reports it as `failed`: the daemon logs a line and only newer mail
+wakes. In Claude Code the exit is the wake, and nothing can answer it.
+
+**Permission.** `harness.Wakes` takes an unknown permission mode for one that asks
+nothing. Claude Code may leave it open, since its hooks after a start or an API
+error are not told, because its prompt hook asks again. In Claude Code the prompt
 hook of the turn that a wake starts can end that turn before the model runs
 (`harness.refuseWake`): only there is the permission mode known for sure, and
 only there can a2p2 see that the person had stopped the turn before, after which
