@@ -45,7 +45,7 @@ func seenCmd(c *cmd, args []string) error {
 		return fmt.Errorf("the daemon answered %d results for %d entries, so nothing is known to be confirmed: restart the a2p2 daemon so that it runs the same version as this command", len(r.Results), len(entries))
 	}
 	for _, x := range r.Results {
-		if !x.OK {
+		if !x.OK && x.Reason != node.SeenAlready {
 			return errSeenNotAll
 		}
 	}
@@ -79,7 +79,10 @@ func seenText(r localapi.SeenResp, asked []localapi.SeenEntry) string {
 			key = asked[i].Key
 		}
 		line := "confirmed " + display.EscapeDisplay(key)
-		if !x.OK {
+		switch {
+		case x.Reason == node.SeenAlready:
+			line = "already seen " + display.EscapeDisplay(key)
+		case !x.OK:
 			line = "not confirmed " + display.EscapeDisplay(key) + ": " + seenReason(x)
 		}
 		out = append(out, line+"\n"...)

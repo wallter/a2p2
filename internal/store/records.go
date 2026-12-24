@@ -137,46 +137,57 @@ func (s *Store) Seen(ctx context.Context, agent, room string, plan func(*Reader)
 			return nil
 		}
 		stateOf(tx).inboxLabel = agent
-		for batch := range slices.Chunk(p.Reads, readingBatch) {
-			if _, err := writeReadingBatch(tx, putReads, agent, room, batch); err != nil {
-				return err
-			}
-
-			if err := deleteReceipts(tx, agent, room, batch); err != nil {
-				return err
-			}
-		}
-		if err := hook(tx, "seen:reads"); err != nil {
-			return err
-		}
-		for author, ids := range p.Heads {
-			if _, err := tx.Exec(`DELETE FROM read_heads WHERE agent = ? AND room = ? AND author = ?`,
-				agent, room, author); err != nil {
-				return err
-			}
-			for _, id := range ids {
-				if _, err := tx.Exec(`INSERT INTO read_heads (agent, room, author, record) VALUES (?,?,?,?)
-					ON CONFLICT DO NOTHING`, agent, room, author, id); err != nil {
-					return err
-				}
-			}
-		}
-		if err := hook(tx, "seen:heads"); err != nil {
-			return err
-		}
-		for _, c := range p.Cursors {
-			var early any
-			if c.Early != c.Start {
-				early = c.Early
-			}
-			if _, err := tx.Exec(`INSERT INTO cursors (agent, room, author, epoch, start, pos, early) VALUES (?,?,?,?,?,?,?)
-				ON CONFLICT (agent, room, author, epoch) DO UPDATE SET pos = excluded.pos`,
-				agent, room, c.Author, c.Epoch, c.Start, c.Pos, early); err != nil {
-				return err
-			}
-		}
-		return nil
+		return p.apply(tx, agent, room)
 	})
+}
+
+// SeenWithWrite has what an agent has seen by answering it recorded with the
+// record that the running build returns, or not at all.
+func (rd *Reader) SeenWithWrite(agent string, p SeenPlan) {
+	ts := stateOf(rd.tx)
+	ts.seenBy, ts.seen = agent, p
+}
+
+func (p SeenPlan) apply(tx *sql.Tx, agent, room string) error {
+	for batch := range slices.Chunk(p.Reads, readingBatch) {
+		if _, err := writeReadingBatch(tx, putReads, agent, room, batch); err != nil {
+			return err
+		}
+
+		if err := deleteReceipts(tx, agent, room, batch); err != nil {
+			return err
+		}
+	}
+	if err := hook(tx, "seen:reads"); err != nil {
+		return err
+	}
+	for author, ids := range p.Heads {
+		if _, err := tx.Exec(`DELETE FROM read_heads WHERE agent = ? AND room = ? AND author = ?`,
+			agent, room, author); err != nil {
+			return err
+		}
+		for _, id := range ids {
+			if _, err := tx.Exec(`INSERT INTO read_heads (agent, room, author, record) VALUES (?,?,?,?)
+				ON CONFLICT DO NOTHING`, agent, room, author, id); err != nil {
+				return err
+			}
+		}
+	}
+	if err := hook(tx, "seen:heads"); err != nil {
+		return err
+	}
+	for _, c := range p.Cursors {
+		var early any
+		if c.Early != c.Start {
+			early = c.Early
+		}
+		if _, err := tx.Exec(`INSERT INTO cursors (agent, room, author, epoch, start, pos, early) VALUES (?,?,?,?,?,?,?)
+			ON CONFLICT (agent, room, author, epoch) DO UPDATE SET pos = excluded.pos`,
+			agent, room, c.Author, c.Epoch, c.Start, c.Pos, early); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type ForkAuthor struct {

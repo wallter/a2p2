@@ -126,6 +126,9 @@ func sendDecide(d Draft, to *[]core.Addressee, replied *string) func(v *roomView
 			if *replied, _, err = currentVersion(v, d.Agent, p); err != nil {
 				return err
 			}
+			if err := v.answered(d.Agent, p, *replied); err != nil {
+				return err
+			}
 			f.Parent, f.Thread = p.id, p.f.Thread
 			if f.Thread == "" {
 				f.Thread = p.id

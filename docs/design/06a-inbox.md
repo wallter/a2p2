@@ -273,6 +273,14 @@ daemon answers `parent_edited`, and the CLI asks the sender to read it and
 run `a2p2 ack` (`TestARepeatedReplyAlsoReportsTheOriginalHandled`,
 `TestReplyClientRefRetryDoesNotAckNewerVersion`).
 
+**A reply marks what it answers as seen.** The transaction that writes an
+agent's reply also confirms the parent for that agent, if a read (inbox,
+thread, recent or skipped) showed it the current version. Unread stays a
+message no read showed, and one edited since; the new text is still news. An
+edit after the reply is told as usual. A reply with files that waits marks the
+parent when it is sent. A later `seen` of it answers `already_seen`
+(`TestAReplyMarksTheParentItAnswersSeenAtTheVersionShown`).
+
 **A reply settles the question.** When the person replies to the current
 text of a question, the question is marked seen for them, with or without
 files. A send with files that waits settles only when the person confirms

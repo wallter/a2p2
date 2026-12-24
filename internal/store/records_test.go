@@ -505,6 +505,21 @@ func TestFailureBetweenStatementsLeavesNoHalfAppliedWrite(t *testing.T) {
 			t.Fatalf("%s: state changed:\n%+v\n%+v", point, got, before)
 		}
 	}
+	reply := mk(t, a, core.RecordFields{Seq: 2, Prev: m.ID(), Parent: m.ID(), Thread: m.ID()})
+	s.testHook = func(p string) error {
+		if p == "seen:reads" {
+			return boom
+		}
+		return nil
+	}
+	_, err := s.Write(ctx, t0, func(rd *Reader) (*core.VerifiedRecord, error) {
+		rd.SeenWithWrite("bob", SeenPlan{Reads: []Read{{m.ID(), m.ID(), m.ID()}}})
+		return reply, nil
+	})
+	s.testHook = nil
+	if got := snapshot(t, s, "bob"); !errors.Is(err, boom) || !reflect.DeepEqual(got, before) {
+		t.Fatalf("a reply without what it confirms: %v\n%+v\n%+v", err, got, before)
+	}
 	plan := func(*Reader) (SeenPlan, error) {
 		return SeenPlan{Reads: []Read{{"k", "v", "k"}}, Heads: map[string][]string{"A": {"h"}},
 			Cursors: []Cursor{{"A", "e", 0, 1, 0}}}, nil
@@ -525,7 +540,7 @@ func TestFailureBetweenStatementsLeavesNoHalfAppliedWrite(t *testing.T) {
 			t.Fatalf("%s: state changed", point)
 		}
 	}
-	err := s.Seen(ctx, "bob", testRoom, func(*Reader) (SeenPlan, error) { return SeenPlan{}, boom })
+	err = s.Seen(ctx, "bob", testRoom, func(*Reader) (SeenPlan, error) { return SeenPlan{}, boom })
 	if !errors.Is(err, boom) {
 		t.Fatalf("plan failure: %v", err)
 	}

@@ -62,111 +62,6 @@ func (m *Machine) inboxAt(ctx context.Context, room, agent string, w *inboxWindo
 	return out, err
 }
 
-func (m *Machine) Seen(ctx context.Context, room, agent string, reads []store.Read) ([]SeenResult, error) {
-	res, _, err := m.seen(ctx, room, agent, reads)
-	return res, err
-}
-
-// seen also says how many posts whose time ended unread the cursors passed.
-func (m *Machine) seen(ctx context.Context, room, agent string, reads []store.Read) (results []SeenResult, older int, err error) {
-	if err := checkAgent(agent); err != nil {
-		return nil, 0, err
-	}
-	if m.setAside != nil {
-		if err := m.setAside(room); err != nil {
-			return nil, 0, err
-		}
-	}
-	if err := m.pruneIfDue(ctx); err != nil {
-		return nil, 0, err
-	}
-	now := m.now()
-	var expiredByClock bool
-	err = m.st.Seen(ctx, agent, room, func(rd *store.Reader) (store.SeenPlan, error) {
-		v := m.newView(rd, room, now)
-		defer func() { expiredByClock = v.expiry.clockOnly }()
-		if err := v.load(); err != nil {
-			return store.SeenPlan{}, err
-		}
-		if err := v.requireAgent(agent); err != nil {
-			return store.SeenPlan{}, err
-		}
-		g, err := v.agent(agent)
-		if err != nil {
-			return store.SeenPlan{}, err
-		}
-		reads, shared, err := v.fullVersions(g, reads)
-		if err != nil {
-			return store.SeenPlan{}, err
-		}
-		byKey, err := v.confirmationItems(g, agent, reads)
-		if err != nil {
-			return store.SeenPlan{}, err
-		}
-		heads, err := rd.ReadHeads(agent, room)
-		if err != nil {
-			return store.SeenPlan{}, err
-		}
-		before := copyCursor(g.cursor)
-		touched := map[string]bool{}
-		var p store.SeenPlan
-		results = make([]SeenResult, len(reads))
-		for i, r := range reads {
-			results[i] = SeenResult{Key: r.Key, Version: r.Version}
-			item := byKey[r.Key]
-			listed, receipt := g.receipts[r.Key]
-			switch {
-			case shared[i] != nil:
-				results[i].Reason, results[i].Full = SeenAmbiguous, shared[i]
-				continue
-			case receipt && listed != "" && listed != r.Version && r.Version == r.Key:
-				results[i].Reason = SeenVersionChanged // an edit of it was shown since
-				continue
-			case item.h == nil || !receipt || listed != r.Version:
-				results[i].Reason = SeenNotShown
-				continue
-			case item.read().Version != r.Version:
-				results[i].Reason = SeenVersionChanged
-				continue
-			}
-			results[i].Confirmed = true
-			read := item.read()
-			g.confirm(read)
-			p.Reads = append(p.Reads, read)
-			h, err := v.get(item.h.id)
-			if err != nil {
-				return store.SeenPlan{}, err
-			}
-			if h != nil {
-				if _, err := v.addHead(heads, h); err != nil {
-					return store.SeenPlan{}, err
-				}
-				touched[h.author] = true
-			}
-		}
-		g.lapsed = 0
-		pos, _, err := v.walk(g, agent, nil)
-		if err != nil {
-			return store.SeenPlan{}, err
-		}
-		older = g.lapsed
-		p.Heads = map[string][]string{}
-		for a := range touched {
-			p.Heads[a] = heads[a]
-		}
-		for s, n := range pos {
-			if before[s] != n {
-				p.Cursors = append(p.Cursors, store.Cursor{Author: s.author, Epoch: s.epoch, Start: g.start[s], Pos: n, Early: g.early[s]})
-			}
-		}
-		return p, nil
-	})
-	if expiredByClock {
-		m.pruneDue.Store(true)
-	}
-	return results, older, err
-}
-
 func (m *Machine) Showed(ctx context.Context, room, agent string, es []Entry, inbox bool) error {
 	_, err := m.showed(ctx, room, agent, es, inbox)
 	return err
@@ -195,7 +90,7 @@ func (m *Machine) showed(ctx context.Context, room, agent string, es []Entry, in
 		case inbox:
 			rows = append(rows, store.Shown{Key: e.Key, Version: e.Version, Msg: e.ID})
 
-		case e.Kind == EntryMessage && e.Version != "" && (mayHandle(e, m.ID, agent) || len(e.Files) > 0 || e.FilesPending):
+		case e.Kind == EntryMessage && e.Version != "" && (mailFor(e, m.ID, agent) || len(e.Files) > 0 || e.FilesPending):
 			rows = append(rows, store.Shown{Key: store.TextMarkKey(e.ID), Version: e.Version, Msg: e.ID})
 		}
 	}

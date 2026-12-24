@@ -79,7 +79,8 @@ func TestAgentAtNoneIsShownNothingUntilItAsks(t *testing.T) {
 		}
 	}
 
-	if _, err := e.s.Ack(context.Background(), bob, e.skipped(bob)[1].ID, ""); err != nil {
+	named := slices.IndexFunc(e.skipped(bob), func(x Entry) bool { return x.Text == "to bob" })
+	if _, err := e.s.Ack(context.Background(), bob, e.skipped(bob)[named].ID, ""); err != nil {
 		t.Fatalf("handled refused for a message skipped showed: %v", err)
 	}
 }

@@ -277,7 +277,7 @@ default.
   --peek` showed: it sends `seen` with those `entries`, so only the version
   named is confirmed and a newer one stays unread. Both may be short. A bare
   ID is the message as first sent. The results come in input order, a result
-  with `ok` false carries `reason` (`not_shown`, `version_changed` or `ambiguous`), and
+  with `ok` false carries `reason` (`not_shown`, `already_seen`, `version_changed` or `ambiguous`), and
   the CLI prints one line per entry and exits 1 if any was not confirmed, or
   nonzero with a request to restart the daemon if the answer does not hold
   one result per entry. A call takes at most 200 entries (`invalid_request`).
