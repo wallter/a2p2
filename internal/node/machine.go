@@ -36,6 +36,12 @@ func (r *ackRefusal) As(target any) bool {
 
 func refuse(code, msg string) error { return &ackRefusal{UserError{msg, code}} }
 
+// NotAddressed reports the refusal ErrAckNotAddressed, as Ack returns it.
+func NotAddressed(err error) bool {
+	var got, want *UserError
+	return errors.As(err, &got) && errors.As(ErrAckNotAddressed, &want) && got == want
+}
+
 func userErr(format string, a ...any) error { return &UserError{Msg: errorf(format, a...)} }
 
 func codedErr(code, format string, a ...any) error {

@@ -22,9 +22,9 @@ const signalledSettle = 4
 const MaxSignalled = 1000
 
 // hookSilence is how long hooks leave out unread mail that a wait has printed.
-// The next wait of the agent marks it seen, usually after seconds; the time
-// covers a long turn before that. It also bounds how long the mail of a session
-// that ended without another wait goes unsaid.
+// The next wait of the session marks it seen, usually after seconds; the time
+// covers a long turn before that. In a harness that names no session it also
+// bounds how long the mail of one that ended without another wait goes unsaid.
 const hookSilence = 4 * time.Hour
 
 // WaitOpts are the options of WaitMail.
@@ -34,6 +34,9 @@ type WaitOpts struct {
 	// Confirm says the agent has handled what its last wait printed. The first
 	// call of a wait marks that as seen, as far as this wait covers it.
 	Confirm bool
+	// Session is the ID of the harness session that waits, if known. What a wait
+	// of another one printed is mail that this one has not got.
+	Session string
 	// Signal is for a caller that shows no text: a program that wakes an agent.
 	Signal bool
 	// Hook, a signal too, is the wake hook of a harness: addressed mail that no
@@ -48,6 +51,7 @@ type WaitView struct {
 	Unread, ToYou int          // all of it, not only the page
 	Signal        []store.Read // instead of the page, for a signal
 	Replaced      bool         // a newer wait of the agent took over
+	NoWake        int          // when the time was up: unread mail that does not wake the agent
 }
 
 // WaitMail waits for mail that wakes the agent. What it returns counts as
@@ -82,7 +86,7 @@ func (s *Surface) WaitMail(ctx context.Context, agent, room string, o WaitOpts) 
 	older := 0
 	look := func(first bool) (*inboxWindow, InboxView, error) {
 		w := newInboxWindow(r.filter, r.limit)
-		w.look = &waitLook{wait: true, hook: o.Hook}
+		w.look = &waitLook{wait: true, hook: o.Hook, session: o.Session}
 		if o.Signal {
 			w.look.signalled = s.board.signalled(r.label)
 		}
@@ -93,8 +97,11 @@ func (s *Surface) WaitMail(ctx context.Context, agent, room string, o WaitOpts) 
 		return w, v, err
 	}
 	w, v, err := s.await(ctx, r, o.Settle, look)
-	if err != nil || !w.look.wakes {
+	if err != nil {
 		return WaitView{}, err
+	}
+	if !w.look.wakes {
+		return WaitView{NoWake: w.look.cut + len(w.look.fresh)}, nil
 	}
 	if err := s.m.hookAt("wait:found"); err != nil {
 		return WaitView{}, err
@@ -113,10 +120,10 @@ func (s *Surface) WaitMail(ctx context.Context, agent, room string, o WaitOpts) 
 	return out, nil
 }
 
-// Reported records that a wait's answer reached the agent: printed whole, or
-// only signalled. No later wait reports the same again, and hooks keep silent
-// about it (hookSilence). It all stays unread.
-func (s *Surface) Reported(ctx context.Context, agent string, reads []store.Read, signal bool) error {
+// Reported records that a wait's answer reached the agent: printed whole in a
+// harness session, or only signalled. No later wait of that session reports the
+// same again, and its hooks keep silent about it (hookSilence). It all stays unread.
+func (s *Surface) Reported(ctx context.Context, agent, session string, reads []store.Read, signal bool) error {
 	label, err := s.label(agent)
 	if err != nil {
 		return err
@@ -135,7 +142,7 @@ func (s *Surface) Reported(ctx context.Context, agent string, reads []store.Read
 			outcomes = append(outcomes, r)
 		}
 	}
-	if err := s.m.st.ChangeShown(ctx, label, reads, store.ShownListed, store.ShownPrinted); err != nil || len(outcomes) == 0 {
+	if err := s.m.st.Printed(ctx, label, session, reads); err != nil || len(outcomes) == 0 {
 		return err
 	}
 	_, _, err = s.seen(ctx, label, outcomes)
@@ -158,7 +165,8 @@ func checkReported(reads []store.Read) error {
 
 // waitLook is what one look for a waiting reader gathers besides the page.
 type waitLook struct {
-	wait      bool              // leave out and collect what a wait has printed
+	wait      bool              // leave out and collect what a wait of the session has printed
+	session   string            // "" if not known
 	hook      bool              // leave out what any read has shown
 	signalled map[string]string // leave out these versions, by key
 
@@ -167,6 +175,7 @@ type waitLook struct {
 	printed []store.Read
 	fresh   []store.Read
 	toYou   int
+	cut     int // left out: a wait showed only their start
 	wakes   bool
 	again   bool // mail of an earlier signal is still unread
 }
@@ -184,7 +193,7 @@ func (l *waitLook) take(v *roomView, g *agentState, agent string, e Entry) (bool
 	}
 	read := store.Read{Key: e.Key, Version: e.Version}
 	shown, ok := l.how[e.Key]
-	ok = ok && shown.Version == e.Version
+	ok = ok && shown.Version == e.Version && (shown.How != store.ShownPrinted || shown.PrintedFor(l.session))
 	switch version, told := l.signalled[e.Key]; {
 	case told && version == e.Version:
 		l.again = true
@@ -195,6 +204,7 @@ func (l *waitLook) take(v *roomView, g *agentState, agent string, e Entry) (bool
 		l.printed = append(l.printed, read)
 		return false, nil
 	case ok && shown.How >= store.ShownCut:
+		l.cut++
 		return false, nil
 	}
 	l.fresh = append(l.fresh, read)

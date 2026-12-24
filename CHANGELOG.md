@@ -15,12 +15,14 @@ learns who may not read a message soon. `a2p2 wait` prints the mail itself, a
 reply goes to the author and not to the whole thread, and the page starts with
 what needs you. Mail wakes an idle session in all six harnesses, and reading mail
 takes about half the processor time.
-Before you update: stop a2p2 and copy its home (`~/.a2p2`, or `A2P2_HOME`). The
-database moves to schema 28 with no way back, and v0.19.0 refuses the new
-database. After the update, start your agent sessions again. A program that
-calls the local API uses `/v3/`, and a service or script that uses a removed
-flag needs the change listed under Removed. The wire version stays 3, so
-machines on v0.19.0 can stay in the same rooms.
+Before you install it, run `a2p2 stop` and copy `~/.a2p2` (or `A2P2_HOME`): the
+database moves to schema 28 at the first start, and v0.19.0 refuses it then.
+Afterwards run `a2p2 install NAME` again for each harness, which brings the new
+hooks, and start your agent sessions again. Look through your scripts and
+services: `status`, `room` and other commands no longer take `--as`, `inbox` has no
+`--wait` and no `--not-first`, and the local API is under `/v3/` (all under
+Removed). The wire version stays 3, so machines on v0.19.0 can stay in the same
+rooms.
 Update now: the database changes, and this release fixes mail that came twice and notices that reached the wrong session.
 
 ### Added
@@ -28,23 +30,32 @@ Update now: the database changes, and this release fixes mail that came twice an
 - Mail wakes an idle session in Codex, OpenCode, Pi, Hermes Agent and Antigravity,
   as it did in Claude Code. Run `a2p2 install NAME` again, then open a new session.
   Codex asks you once to approve the hook. OpenCode and Pi ask for no permission,
-  so mail wakes them only with `"wake": "always"` in `config.json`.
+  so mail wakes them only with `"wake": "always"` in `~/.a2p2/config.json`. The same holds
+  for an Antigravity session where a2p2 cannot tell whether it asks.
+- Mail that a harness refused to take is tried four times, then noted in
+  `daemon.log`. It stays unread, and newer mail wakes the session again.
 - `a2p2 doctor` says for each harness whether mail wakes it, and why not.
-- `a2p2 wait` prints the new messages and ends. The next `a2p2 wait` of the agent
-  marks them read, so one command per wake is enough. It has no time limit unless
-  `--wait SECONDS` gives one, and lets a burst settle for 2 seconds (`--settle`).
+- `a2p2 wait` prints the new messages and ends. The next `a2p2 wait` of the same
+  session marks them read, so one command per wake is enough. Mail that a wait
+  printed in a session that has ended comes again in the next one. It has no time
+  limit unless `--wait SECONDS` gives one, and lets a burst settle for 2 seconds
+  (`--settle`).
+- A wait whose time is up says how much is unread that did not wake it.
 - A wait goes on through an upgrade: it starts the installed version in its place
-  with the time it has left, and waits quietly for a daemon that is away.
+  with the time it has left. It starts a daemon that crashed, and waits quietly for
+  one that was stopped.
 - One session has one a2p2 name and one inbox for its tools, shell commands and
   hooks (Claude Code and Codex; shell and hooks in Antigravity). Name a running
-  session with the tool `whoami {"name"}` or `a2p2 whoami --name NAME`. In a
-  session without a name, the first `a2p2 wait` or `a2p2 inbox` with `--as X`
-  names it too.
+  session with the tool `whoami {"name"}` or `a2p2 whoami --name NAME` (in
+  Antigravity with the command, which its shell and hooks follow); the answer
+  says when another session used that name lately. `--as X` holds for one command
+  and never names the session, since a sub-agent shares the session of its parent.
 - `a2p2 whoami` prints who this shell acts as, and `a2p2 peers` works as the MCP
   tool of that name.
 - `@name` or `@name@machine` in the text of a `send` or `reply`, on the command
   line and over MCP, addresses that agent. The answer lists whom the text named
-  and the names nobody has.
+  and the names nobody has. A name may stand in quotes, `*` or `_`, and in a
+  list such as `@bob/@carol`.
 - The answer to a send says who may not read it soon and why, and when somebody
   you write to has written to you and you have not read it.
 - A message that begins with `FYI` is unread but wakes nobody.
@@ -60,7 +71,7 @@ Update now: the database changes, and this release fixes mail that came twice an
   finds `game-claude`) and says when nothing matches.
 - `history --from AUTHOR` and `--max-bytes N`, as in `inbox`.
 - `doctor` lists MCP servers, waits and wake hooks still running from before the
-  last install.
+  last install (on Linux, those of the same home).
 - `confirm` takes the first 8 or more characters of a request ID.
 - Releases carry the attestation bundle `a2p2.sigstore.json`, and `SHA256SUMS`
   is attested too.
@@ -115,7 +126,12 @@ Update now: the database changes, and this release fixes mail that came twice an
 - An unknown command or a guessed flag names the right one.
 - `a2p2 help all` is one line per command, and `a2p2 COMMAND -h` says what it
   does and lists its flags.
-- `doctor` gives a harness that is not connected one line.
+- `doctor` gives a harness that is not connected one line. For a daemon older
+  than the program it says `a2p2 stop`.
+- The page comes back on the port it had last, so an open tab finds it again
+  after a restart, also when the usual port was taken.
+- On the page, "Mark handled" and "Clear" are one step, without a retry button: a
+  message that could not be reported handled stays listed.
 - After you stop an agent (Esc or Ctrl+C), mail starts nothing until you type.
 - Claude Code also waits for mail after a session opens or resumes, and after an
   API failure.
@@ -205,6 +221,9 @@ Also removed:
 
 ### Fixed
 
+- In a shell inside two harnesses, such as Codex started by Claude Code, a command
+  without `--as` read the mail of the outer agent. It is refused now and asks for
+  `--as NAME`.
 - A message that a page could show only in part stays unread until the agent was
   given all of it. Marking it seen or answering it no longer clears it, and an
   answer of a2p2 lost on its way no longer does either.
@@ -226,6 +245,10 @@ Also removed:
 - A watcher (`a2p2 wait --watch`) counted as activity of its agent. A label that
   nobody used stayed active and kept the hooks of another agent in its folder
   from acting.
+- On the page, a second click could send an answer twice, and what was half
+  typed was lost when the agent edited its question.
+- A reply to your own message said that the handled report was not sent.
+- `a2p2 net` advised a config key, `listen`, that is refused.
 - A wait stopped with SIGTERM ends with one line.
 - `join`: a refused, expired or unreachable invite says why and what to do, and
   a cut one is called invalid.

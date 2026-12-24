@@ -38,6 +38,10 @@ func trace(c *cmd, id string, wait time.Duration) error {
 	return c.writeReply(raw, func(out io.Writer) { printTrace(out, t) })
 }
 
+type rawClient interface {
+	CallRaw(context.Context, string, any, any) ([]byte, error)
+}
+
 func readTrace(parent context.Context, cl rawClient, id string, wait time.Duration) ([]byte, localapi.TraceResp, error) {
 	var t localapi.TraceResp
 	raw, err := cl.CallRaw(parent, "trace", localapi.IDReq{ID: id}, &t)

@@ -13,7 +13,9 @@ func HandledProblem(err error, onDaemonFailure string) (problem string, daemonEr
 	switch {
 	case err == nil:
 		return "", false
-	case errors.As(err, &ue) && ue.User && ue.Code == node.ErrorNotAllowed && ue.Msg == node.ErrAckNotAddressed.Error():
+	case errors.As(err, &ue) && ue.User && ue.Code == node.ErrorNotAllowed &&
+		// Nothing to report: a reply to a post, or to one's own message.
+		(ue.Msg == node.ErrAckNotAddressed.Error() || ue.Msg == node.ErrAckOwn.Error()):
 		return "", false
 	case errors.As(err, &ue) && ue.User:
 		return "not sent: " + ue.Msg, false

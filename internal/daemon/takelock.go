@@ -72,6 +72,22 @@ func serviceStands(home string) bool {
 	return false
 }
 
+// WithLock runs do while this process holds the lock file, which it waits for
+// up to within.
+func WithLock(dir, name string, within time.Duration, do func()) error {
+	for end := time.Now().Add(within); ; time.Sleep(5 * time.Millisecond) {
+		f, err := openLockFile(dir, name, os.O_CREATE)
+		if err == nil {
+			defer releaseLock(f)
+			do()
+			return nil
+		}
+		if !lockHeld(err) || time.Now().After(end) {
+			return err
+		}
+	}
+}
+
 func openLock(home string) (*os.File, error) { return openLockFile(home, "lock", os.O_CREATE) }
 
 func openLockFile(home, name string, create int) (*os.File, error) {

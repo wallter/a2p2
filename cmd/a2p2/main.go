@@ -104,7 +104,7 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		cl, ok := daemon.Running(ctx, c.home)
 		if !ok {
 
-			if _, err := os.Stat(c.home); err != nil || daemon.WaitStopped(c.home, 0) {
+			if _, err := os.Stat(c.home); err != nil || daemon.ForgetCrash(c.home) {
 				_, err := fmt.Fprintln(c.stdout(), "not running")
 				return err
 			}
@@ -151,7 +151,8 @@ func run(ctx context.Context, name string, args []string) (err error) {
 			if err != nil || !harness.WakeInstalled(*h, harness.Options{}) {
 				return false, ""
 			}
-			return harness.Wakes(*h, cfg.Wake, ""), harness.SettingNote(*h, cfg.Wake, "")
+			mode := harness.SessionMode(*h, harness.Options{})
+			return harness.Wakes(*h, cfg.Wake, mode), harness.SettingNote(*h, cfg.Wake, mode)
 		}
 		return mcpshim.Run(ctx, cl, ready, *h, *label, cwd, *lead, version, harness.ServerSession(*h), wakes, newDaemonStarter(ctx, cl, c.home).ensure)
 
@@ -182,14 +183,15 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		}
 		cl := daemon.Client(c.home)
 		if *ev == harness.WakeEvent {
-			agent, call := c.hookAgent(cl, *h, cfg.Wake)
-			return c.hookWake(cl, *h, agent, call)
+			in := c.hookInput()
+			agent, call := c.hookAgent(cl, *h, cfg.Wake, in)
+			return c.hookWake(cl, *h, agent, call, in)
 		}
 		hctx, cancel := context.WithTimeout(ctx, hookCallFor)
 		defer cancel()
 		stdin := c.stdin()
 		if *h == "agy" {
-			in, ok := readInput(hctx, stdin, hookCallFor)
+			in, ok := readInput(hctx, c.hookInput(), hookCallFor)
 			if !ok {
 				return nil
 			}

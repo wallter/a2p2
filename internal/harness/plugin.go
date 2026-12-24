@@ -94,8 +94,8 @@ func (a fileAdapter) writePlugin(rec *record, o Options) (string, error) {
 	return rep, nil
 }
 
-// removePlugin removes the files a2p2 wrote, and the folders it made if they
-// are empty now.
+// removePlugin removes the files a2p2 wrote with the bytecode Python made of
+// them, and then the folders it made, if they are empty.
 func (a fileAdapter) removePlugin(rec *record, o Options) (rep []string, err error) {
 	for _, p := range a.plugin {
 		path, err := a.pluginPath(p, o)
@@ -112,15 +112,30 @@ func (a fileAdapter) removePlugin(rec *record, o Options) (rep []string, err err
 			if err := os.Remove(path); err != nil {
 				return rep, err
 			}
+			removeBytecode(path)
 		}
 	}
 	if !o.DryRun {
 		made := slices.Clone(rec.Made)
 		slices.SortFunc(made, func(x, y string) int { return len(y) - len(x) })
 		for _, d := range made {
-			_ = os.RemoveAll(filepath.Join(d, "__pycache__")) // Python's own, of the file above
-			_ = os.Remove(d)                                  // fails if something else is in it
+			_ = os.Remove(d) // fails if something else is in it
 		}
 	}
 	return rep, nil
+}
+
+func removeBytecode(path string) {
+	module, isPython := strings.CutSuffix(filepath.Base(path), ".py")
+	if !isPython {
+		return
+	}
+	cache := filepath.Join(filepath.Dir(path), "__pycache__")
+	files, _ := os.ReadDir(cache)
+	for _, f := range files {
+		if strings.HasPrefix(f.Name(), module+".") && strings.HasSuffix(f.Name(), ".pyc") {
+			_ = os.Remove(filepath.Join(cache, f.Name()))
+		}
+	}
+	_ = os.Remove(cache)
 }

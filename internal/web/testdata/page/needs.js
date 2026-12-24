@@ -7,7 +7,9 @@ module.exports = ({ win, $, inPage, idle, sleep, stdinLine, calls, net, spec, er
   // of a question whose input gets a draft), replying (text of a question
   // whose reply is held in flight, its input emptied), failId (an ack of this
   // message id fails), pause (hold the first ack and print PAUSE; the test
-  // changes the room and writes a line to stdin).
+  // changes the room and writes a line to stdin). redraft (text of a question:
+  // type in its box, then PAUSE for the test to edit it) and twice (text of a
+  // question: answer it with states held back, then press again).
   async function needsScenario(out) {
     const cards = () => $("questions").children;
     const card = (t) => cards().find((c) => c.textContent.includes(t));
@@ -37,6 +39,42 @@ module.exports = ({ win, $, inPage, idle, sleep, stdinLine, calls, net, spec, er
       n.outcomeAtEnd = $("outcome").textContent;
       return;
     }
+    if (spec.redraft) {
+      card(spec.redraft).querySelector("textarea").value = "half an answer";
+      process.stdout.write("PAUSE\n"); await stdinLine();
+      inPage("refresh(true)");
+      await idle("the edit");
+      n.redraft = cards().map((c) => [c.querySelector("div.txt").textContent, c.querySelector("textarea").value]);
+      return;
+    }
+    if (spec.twice) {
+      const until = async (done) => { for (const end = Date.now() + 60000; !done() && Date.now() < end;) await sleep(10); };
+      // Each state is fetched at once and delivered when its gate opens.
+      const fetchPage = win.fetch, gates = [];
+      let gated = true;
+      win.fetch = async (path, opts) => {
+        const r = await fetchPage(path, opts);
+        if (gated && String(path).startsWith("/api/state") && !String(path).includes("check=")) await new Promise((open) => gates.push(open));
+        return r;
+      };
+      inPage("refresh(true)"); // asked for before the answer
+      await until(() => gates.length);
+      const c = card(spec.twice), send = c.querySelectorAll("button").find((b) => b.textContent === "Send reply");
+      c.querySelector("textarea").value = "yes";
+      calls.length = 0;
+      send.dispatch("click");
+      await until(() => !card(spec.twice));
+      n.twice = { listedAfterSend: !!card(spec.twice) };
+      if (card(spec.twice)) send.dispatch("click");
+      gates.shift()(); // the old state arrives
+      await sleep(100);
+      n.twice.listedByOldState = !!card(spec.twice);
+      gated = false; // also for one that is still being fetched
+      for (const open of gates) open();
+      await idle("the answer");
+      n.paths = calls.map((x) => x.path);
+      return;
+    }
     if (spec.draft) card(spec.draft).querySelector("textarea").value = "half a reply";
     if (spec.replying) {
       const c = card(spec.replying);
@@ -47,32 +85,7 @@ module.exports = ({ win, $, inPage, idle, sleep, stdinLine, calls, net, spec, er
       await sleep(50);
     }
     calls.length = 0;
-    if (spec.oldState) {
-      // Take the snapshot now. Deliver it only after the report failed.
-      const fetchPage = win.fetch;
-      win.fetch = async (...args) => {
-        win.fetch = fetchPage;
-        const state = await fetchPage(...args);
-        await inPage("dismissAll()");
-        return state;
-      };
-      await inPage("refresh(true)");
-    } else {
-      if (spec.pauseSeen) {
-        const fetchPage = win.fetch;
-        win.fetch = async (path, opts) => {
-          if (path === "/api/seen") {
-            win.fetch = fetchPage;
-            await inPage("refresh(true)");
-            const rows = $("retries").children.length;
-            await inPage("retryAck(S.retries[0])"); // even a stale click must do nothing
-            n.duringSeen = { rows, acks: calls.filter((c) => c.path === "/api/ack").length };
-          }
-          return fetchPage(path, opts);
-        };
-      }
-      $("mark-all").dispatch("click");
-    }
+    $("mark-all").dispatch("click");
     if (spec.pause) await pauseDone;
     await idle("mark all");
     n.acks = calls.filter((c) => c.path === "/api/ack").map((c) => c.body);
@@ -85,21 +98,9 @@ module.exports = ({ win, $, inPage, idle, sleep, stdinLine, calls, net, spec, er
       await idle("the held reply");
     }
     n.outcomeAtEnd = $("outcome").textContent;
-    if (spec.pauseBeforeRefresh) { process.stdout.write("PAUSE\n"); await stdinLine(); }
-    n.retryRows = $("retries").children.map((c) => c.textContent);
     inPage("S.sigs.n = ''");
     inPage("refresh(true)");
     await idle("a refresh after the press");
-    n.afterRefresh = { outcome: $("outcome").textContent, retries: $("retries").children.map((c) => c.textContent) };
-    if (spec.retry && $("retries").children.length) {
-      const b = $("retries").querySelectorAll("button")[0];
-      // staleRetry: the version it reports is not the message's any more
-      if (spec.staleRetry) inPage("S.retries[0].m = Object.assign({}, S.retries[0].m, { version: 'stale' })");
-      calls.length = 0;
-      b.dispatch("click");
-      await idle("the retry");
-      n.retried = { acks: calls.filter((c) => c.path === "/api/ack").map((c) => c.body), rows: $("retries").children.length, outcome: $("outcome").textContent };
-    }
     n.after = { cards: texts(), outcome: $("outcome").textContent, button: $("mark-all").hidden, requests: $("requests").children.length,
       errors: cards().map((c) => c.querySelector("div.question-error").textContent) };
     n.calls = calls.map((c) => c.path + " " + JSON.stringify(c.body));
@@ -118,8 +119,7 @@ module.exports = ({ win, $, inPage, idle, sleep, stdinLine, calls, net, spec, er
     $("compose").dispatch("submit");
     await idle("the reply");
     const shown = () => ({ cards: $("questions").children.map((c) => c.querySelector("div.txt").textContent),
-      outcome: $("outcome").textContent, retries: $("retries").children.map((c) => c.textContent),
-      draft: $("text").value, resend: $("send-status").textContent, notes: $("send-notes").textContent });
+      outcome: $("outcome").textContent, draft: $("text").value, resend: $("send-status").textContent, notes: $("send-notes").textContent });
     out.replyBox = { after: shown(), calls: calls.filter((c) => c.path === "/api/send" || c.path === "/api/ack").map((c) => c.path) };
   }
 
@@ -127,8 +127,7 @@ module.exports = ({ win, $, inPage, idle, sleep, stdinLine, calls, net, spec, er
   // presses "Clear all" and reports what it drew and the calls it made.
   // spec.pause holds the first handled report, so the test can send another
   // reply while the press is under way. With spec.twice it presses twice, with
-  // spec.row it presses that button of the newest row instead, and with
-  // spec.retry then the first button under "retries".
+  // spec.row it presses that button of the newest row instead.
   async function foryouScenario(out) {
     const rows = () => $("foryou-rows").children;
     const n = out.foryou = {
@@ -151,12 +150,6 @@ module.exports = ({ win, $, inPage, idle, sleep, stdinLine, calls, net, spec, er
     n.paths = calls.map((c) => c.path);
     n.outcome = $("outcome").textContent;
     n.dialog = $("tracebody").textContent;
-    if (spec.retry) {
-      calls.length = 0;
-      $("retries").querySelector("button").dispatch("click");
-      await idle("the retry");
-      n.retried = calls.map((c) => ({ path: c.path, ...c.body }));
-    }
     inPage("S.sigs.fy = ''");
     inPage("refresh(true)");
     await idle("a refresh after the press");

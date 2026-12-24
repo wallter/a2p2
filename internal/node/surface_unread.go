@@ -37,16 +37,20 @@ type FirstLine struct {
 
 // Unread counts the agent's unread mail.
 func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (UnreadView, error) {
-	return s.unread(ctx, agent, room, lines, false)
+	return s.unread(ctx, agent, room, lines, nil)
 }
 
 // HookUnread counts what a hook announces: mail that wakes the agent and that
-// no wait has printed for it.
-func (s *Surface) HookUnread(ctx context.Context, agent, room string, lines bool) (UnreadView, error) {
-	return s.unread(ctx, agent, room, lines, true)
+// no wait has printed in the hook's session.
+func (s *Surface) HookUnread(ctx context.Context, agent, session, room string, lines bool) (UnreadView, error) {
+	label, err := s.label(agent)
+	if err != nil {
+		return UnreadView{}, err
+	}
+	return s.unread(ctx, agent, room, lines, &waitLook{wait: s.board.hooksSilent(label), session: session})
 }
 
-func (s *Surface) unread(ctx context.Context, agent, room string, lines, hook bool) (UnreadView, error) {
+func (s *Surface) unread(ctx context.Context, agent, room string, lines bool, look *waitLook) (UnreadView, error) {
 	label, err := s.label(agent)
 	if err != nil {
 		return UnreadView{}, err
@@ -56,10 +60,6 @@ func (s *Surface) unread(ctx context.Context, agent, room string, lines, hook bo
 		return UnreadView{}, err
 	}
 	u := UnreadView{Agent: agent}
-	var look *waitLook
-	if hook {
-		look = &waitLook{wait: s.board.hooksSilent(label)}
-	}
 
 	nodes := map[string]bool{}
 	var previews previewLines

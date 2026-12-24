@@ -20,7 +20,13 @@ func TestASessionKeepsItsChosenNameAndADerivedOneNeverReplacesIt(t *testing.T) {
 	ctx := context.Background()
 	name := func(session, label string, named bool) {
 		t.Helper()
-		if err := s.NameSession(ctx, session, label, named, t0); err != nil {
+		var err error
+		if named {
+			err = s.NameSession(ctx, session, label, t0)
+		} else {
+			err = s.OfferSessionName(ctx, session, label, false, t0)
+		}
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -40,7 +46,7 @@ func TestASessionKeepsItsChosenNameAndADerivedOneNeverReplacesIt(t *testing.T) {
 	s = reopen(t, s)
 	wantSession(t, s, "claude:1", "bob", true)
 	wantSession(t, s, "codex:1", "carol", true)
-	if s.NameSession(ctx, "", "x", true, t0) == nil || s.NameSession(ctx, "claude:2", "", true, t0) == nil {
+	if s.NameSession(ctx, "", "x", t0) == nil || s.NameSession(ctx, "claude:2", "", t0) == nil {
 		t.Fatal("an empty session or label was stored")
 	}
 }
@@ -50,11 +56,11 @@ func TestTheNameOfASessionUnusedFor30DaysIsSweptAndAUsedOneKept(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
 	for _, session := range []string{"claude:old", "claude:used"} {
-		if err := s.NameSession(ctx, session, "alice", true, t0); err != nil {
+		if err := s.NameSession(ctx, session, "alice", t0); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := s.NameSession(ctx, "claude:used", "folder", false, t0.Add(time.Hour)); err != nil {
+	if err := s.NameSession(ctx, "claude:used", "alice", t0.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	sweep := func(at time.Time) {
@@ -74,7 +80,7 @@ func TestALookupThatRenewsASessionNeverUndoesARename(t *testing.T) {
 	t.Parallel()
 	s, _ := openTest(t)
 	ctx := t.Context()
-	if err := s.NameSession(ctx, "claude:1", "old", true, t0); err != nil {
+	if err := s.NameSession(ctx, "claude:1", "old", t0); err != nil {
 		t.Fatal(err)
 	}
 	later := t0.Add(25 * time.Hour)
@@ -83,7 +89,7 @@ func TestALookupThatRenewsASessionNeverUndoesARename(t *testing.T) {
 			return nil
 		}
 		s.testHook = nil
-		return s.NameSession(ctx, "claude:1", "new", true, later)
+		return s.NameSession(ctx, "claude:1", "new", later)
 	}
 	if _, _, err := s.SessionName(ctx, "claude:1", later); err != nil {
 		t.Fatal(err)
@@ -94,7 +100,7 @@ func TestALookupThatRenewsASessionNeverUndoesARename(t *testing.T) {
 func TestAskingForTheNameOfASessionKeepsItFromBeingSwept(t *testing.T) {
 	t.Parallel()
 	s, _ := openTest(t)
-	if err := s.NameSession(t.Context(), "claude:1", "alice", true, t0); err != nil {
+	if err := s.NameSession(t.Context(), "claude:1", "alice", t0); err != nil {
 		t.Fatal(err)
 	}
 	for day := range 40 {

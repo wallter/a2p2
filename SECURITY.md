@@ -350,7 +350,8 @@ rails against mistakes and steered agents.
   with `AI_AGENT` set; the Claude Code and Antigravity variables were seen
   in a real shell, `HERMES_SESSION_ID` was not seen live), it acts as that
   agent: under `A2P2_NAME`, else the name of the harness session, else the
-  agent of that folder. It says on stderr which id it used. A session's name
+  agent of that folder. It says on stderr which id it used. Inside two harnesses,
+  one started by the other, it asks for `--as`. A session's name
   is no proof: any program running as you can name a session or act as
   another agent with `--as`.
   Elsewhere `send`, `ack` and an `inbox` that marks messages seen act as
@@ -523,9 +524,9 @@ you pass `--allow-secret`. It is a guard rail and does not catch everything.
   harness takes a lock a2p2 could also take.
 - The hooks and plugins that wake an idle session give it one fixed sentence,
   never a word, name or count from a peer. But a peer's mail then starts a turn
-  nobody asked for. So by default a2p2 wakes only sessions that ask for
-  permission, as far as the harness tells it
-  ([what is seen](docs/HARNESSES.md#waking-antigravity)). `"wake": "off"` in
+  nobody asked for. So by default a2p2 wakes only sessions that it knows to ask
+  for permission; how it knows, and what it cannot see, is in the
+  [harness notes](docs/HARNESSES.md#waking-antigravity). `"wake": "off"` in
   `config.json` stops waking.
 - To wake Antigravity, a process keeps the session's token
   (`ANTIGRAVITY_CSRF_TOKEN`) in its environment, where programs running as you can

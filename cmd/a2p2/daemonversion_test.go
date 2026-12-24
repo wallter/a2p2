@@ -16,6 +16,7 @@ import (
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 	"github.com/wallter/a2p2/internal/surfacetest"
 )
@@ -97,6 +98,28 @@ func TestStatusAndDoctorSayWhenTheDaemonIsAnotherVersionThanTheBinary(t *testing
 				t.Errorf("newer daemon, doctor:\n%s", buf.String())
 			}
 		}
+	}
+}
+
+func TestDoctorSaysToStopADaemonThatIsTooOldToAnswer(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("state directory modes are a Unix rule")
+	}
+	connectDaemon = func(context.Context, string) (*localapi.Client, error) {
+		return nil, &localapi.Error{User: true, Code: node.ErrorVersion,
+			Msg: localapi.VersionText(localapi.VersionResp{Version: "v0.2.0"}, "v0.3.0")}
+	}
+	t.Cleanup(func() { connectDaemon = daemon.Connect })
+	c := newCmd(t.Context(), "doctor")
+	c.home = t.TempDir()
+	if err := os.Chmod(c.home, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	_ = runDoctor(c, &out, harness.Options{HomeDir: t.TempDir(), StateDir: t.TempDir(), Binary: "/opt/a2p2",
+		LookPath: func(string) (string, error) { return "", errors.New("not on PATH") }})
+	if !strings.Contains(out.String(), "fix: a2p2 stop\n") {
+		t.Errorf("doctor:\n%s", out.String())
 	}
 }
 

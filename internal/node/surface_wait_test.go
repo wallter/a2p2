@@ -59,7 +59,7 @@ func TestTheNextWaitMarksSeenWhatTheLastOnePrinted(t *testing.T) {
 	}
 	hook := func(want int) {
 		t.Helper()
-		if u, err := e.s.HookUnread(ctx, bob, "", true); err != nil || u.Count != want {
+		if u, err := e.s.HookUnread(ctx, bob, "", "", true); err != nil || u.Count != want {
 			t.Fatalf("a hook announces %+v (%v), want %d", u, err, want)
 		}
 	}
@@ -106,7 +106,7 @@ func TestHooksAnnouncePrintedMailAgainOnceNoWaitCameForLong(t *testing.T) {
 	e.send(SendInput{Agent: alice, Text: "one", To: []string{bob}})
 	e.printed(bob, e.wait(bob, WaitOpts{}))
 	count := func() int {
-		u, err := e.s.HookUnread(t.Context(), bob, "", true)
+		u, err := e.s.HookUnread(t.Context(), bob, "", "", true)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -195,7 +195,7 @@ func TestWhichMailWakesAnAgent(t *testing.T) {
 			if v := e.wait(a, WaitOpts{Signal: true}); (v.Unread > 0) != wakes {
 				t.Errorf("%s: %s woken %v, want %v", what, a, !wakes, wakes)
 			}
-			if u, err := e.s.HookUnread(ctx, a, "", true); err != nil || (u.Count > 0) != wakes {
+			if u, err := e.s.HookUnread(ctx, a, "", "", true); err != nil || (u.Count > 0) != wakes {
 				t.Errorf("%s: the hook of %s announces %d (%v), want %v", what, a, u.Count, err, wakes)
 			}
 			e.read(a)
@@ -225,13 +225,13 @@ func TestMailIsSignalledOnceUntilItIsRead(t *testing.T) {
 	if len(v.Signal) != 1 || len(e.wait(bob, o).Signal) != 1 {
 		t.Fatalf("a signal nobody took must come again: %+v", v)
 	}
-	if err := e.s.Reported(ctx, bob, v.Signal, true); err != nil {
+	if err := e.s.Reported(ctx, bob, "", v.Signal, true); err != nil {
 		t.Fatal(err)
 	}
 	if v := e.wait(bob, o); v.Unread != 0 {
 		t.Fatalf("signalled twice: %+v", v)
 	}
-	if u, err := e.s.HookUnread(ctx, bob, "", true); err != nil || u.Count != 1 {
+	if u, err := e.s.HookUnread(ctx, bob, "", "", true); err != nil || u.Count != 1 {
 		t.Fatalf("a hook still names mail that was only signalled: %+v %v", u, err)
 	}
 	two := e.send(SendInput{Agent: alice, Text: "two", To: []string{bob}})

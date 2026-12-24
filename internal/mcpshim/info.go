@@ -74,14 +74,14 @@ const hookWakeHint = "Addressed mail wakes this session when it is idle. Start n
 const hookOpenHint = "A wake hook waits for this agent's mail, maybe for another session. Start no `a2p2 wait`. Check inbox between steps."
 
 type whoamiIn struct {
-	Name string `json:"name,omitempty" jsonschema:"names this session"`
+	Name string `json:"name,omitempty" jsonschema:"names this whole session"`
 }
 
 func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
-	var before string
+	var before, alsoUsed string
 	if in.Name != "" {
 		var err error
-		if before, err = sh.rename(ctx, in.Name); err != nil {
+		if before, alsoUsed, err = sh.rename(ctx, in.Name); err != nil {
 			return "", err
 		}
 	}
@@ -155,6 +155,9 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 	}
 	if before != "" {
 		out["before"] = before
+	}
+	if alsoUsed != "" {
+		out["also_used"] = alsoUsed
 	}
 	if st.IDShared {
 		out["machine_id_shared"] = true

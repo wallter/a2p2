@@ -42,9 +42,10 @@ func TestPeersLeavesOutAgentsThatAreNotActiveAndSaysSo(t *testing.T) {
 		old1.send(localapi.SendReq{Room: room, Text: "done"})
 		old2.send(localapi.SendReq{Room: room, Text: "done"})
 	}
+	// A running daemon remembers calls, and records one just after it answers.
+	d.stop()
 	lastUsedWeeksAgo(t, home)
-	// The running daemon remembers the calls it has just recorded.
-	d.restart()
+	d.start()
 	ok(t, a, "send", map[string]any{"text": "are you there", "to": []string{"old-2"}})
 
 	type roster struct {

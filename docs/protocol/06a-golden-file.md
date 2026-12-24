@@ -279,12 +279,12 @@ left out of the list (section 10.7).
       "idempotentHint": true,
       "readOnlyHint": true
     },
-    "description": "Your ID, machine, rooms, levels, unread counts, and wake command.",
+    "description": "Your ID, machine, rooms, levels, unread counts, and wake command. A sub-agent acts as its parent here: give no name, use a2p2 commands with --as NAME.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
         "name": {
-          "description": "names this session",
+          "description": "names this whole session",
           "type": "string"
         }
       },

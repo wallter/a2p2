@@ -89,7 +89,7 @@ injects faults (`internal/node/memnet_test.go`).
   held position is a fork and is kept only as evidence.
 - **A message is read when its text was given whole.** `Inbox` returns entries
   and the caller confirms with `Seen` what it has shown. What `a2p2 wait`
-  printed is read at the agent's next wait. Cut messages, hooks, signals,
+  printed is read at the next wait of the same harness session. Cut messages, hooks, signals,
   `--peek` and history mark nothing (design 6a).
 - **A refused `confirm`.** If `confirm` returns `not_caught_up`, signing
   needs an explicit `not_caught_up_ok`, which is recorded.

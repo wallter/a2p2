@@ -249,3 +249,8 @@ func TestFitInboxMatchesEveryPrefix(t *testing.T) {
 		}
 	}
 }
+
+// ToolInboxSize is what a page of the inbox costs as a tool result.
+func ToolInboxSize(page []Entry, waiting, more int, levels []RoomLevel, local string) int {
+	return toolPageSize(budgetInbox(page, waiting, more, levels, local))
+}

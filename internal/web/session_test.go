@@ -377,3 +377,8 @@ func TestAPageOpenedWithAUsedLinkSaysWhy(t *testing.T) {
 		t.Fatalf("page after a used link: %+v", got)
 	}
 }
+
+func (ss *Sessions) valid(tok string) bool {
+	_, ok := ss.runOf(tok)
+	return ok
+}

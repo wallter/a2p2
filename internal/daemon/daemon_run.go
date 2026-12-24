@@ -156,19 +156,7 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 	if o.UIListen != nil {
 		uiListen = o.UIListen
 	}
-	var uiLn net.Listener
-	uiFault := ""
-	if uiLn, err = uiListen(uiAddr); err != nil {
-		host, _, _ := net.SplitHostPort(uiAddr)
-		if uiLn, err = uiListen(net.JoinHostPort(host, "0")); err != nil {
-			uiFault, uiLn = err.Error(), nil
-			slog.Warn("the page is off: it could not listen on its address or on any free port; "+
-				"the daemon runs without it", "wanted", uiAddr, "err", err)
-		} else {
-			slog.Warn("the page's address is taken, by another program or user; the page is on another port "+
-				"(a2p2 ui opens the right one)", "wanted", uiAddr, "ui", uiLn.Addr().String())
-		}
-	}
+	uiLn, uiFault := listenPage(home, cfg.UI, uiListen)
 	var uiLink func() string
 	if uiLn != nil {
 		uiLink = func() string { return sessions.Link(uiLn.Addr().String()) }

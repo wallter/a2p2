@@ -105,7 +105,7 @@ func TestThePageSendsTheVersionItDrewWithEachAnswerAndReport(t *testing.T) {
 	t.Parallel()
 	src := []byte(pageSource(t))
 	for _, use := range []string{
-		`await api("/api/ack", { id: m.id, version: m.version });`,
+		`await api("/api/ack", { id: m.id, version: m.version })`,
 		`await api("/api/send", { room: m.room, text, reply_to: m.id, reply_version: m.version });`,
 		`body.reply_to = S.reply.id; body.reply_version = S.reply.version || "";`,
 	} {

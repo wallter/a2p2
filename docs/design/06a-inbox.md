@@ -161,11 +161,20 @@ the table `sessions` keeps by `<harness>:<session id>`:
 
 - The MCP server gives the session the automatic name `<harness>-<folder>` when it
   registers, so that `peers` lists an agent that has said nothing yet (D205).
-- `whoami {"name"}`, `a2p2 whoami --name` and the first `a2p2 wait` or marking
-  `a2p2 inbox` with `--as X` choose another name. A later `--as Y` acts as Y for that
-  command only, since a sub-agent has the session ID of its parent; so does an `--as`
-  that names an agent of another harness. The last `whoami` wins, also over a call
-  that looked the name up before it and ends after it.
+- Only `whoami {"name"}` and `a2p2 whoami --name` choose another name. The last one
+  wins, also over a call that looked the name up before it and ends after it.
+  `--as X` acts as X for that command only, since a sub-agent has the session ID
+  of its parent (`TestNoCommandWithAsNamesTheSession`). While the session has only its
+  automatic name, `wait --as X` and a marking `inbox --as X` say so once, and how
+  the main agent gives X to the whole session.
+- A sub-agent that calls the MCP tools acts as its parent, since no call says
+  which of the two makes it. Its `inbox` reads and marks the parent's mail, its `send` and
+  `reply` carry the parent's name, and `whoami` with a name renames both; mail for
+  the former name stays there, which only the answer of that call says. So the skill
+  and the tool's text tell sub-agents to use the commands with `--as`.
+- Two sessions may take one name on purpose. The answer to `whoami` says when
+  another session went by it in the last 12 hours, from the daemon's memory
+  (`Registered.AlsoUsed`, `TestTakingANameThatAnotherSessionUsesIsSaid`).
 - Claude Code gives hooks and shells a new ID at `/clear`, and none to its running
   MCP server. The daemon remembers the last ID of each Claude Code process (the
   server's parent, `CLAUDE_PID` elsewhere). A shell or hook with a new ID and no name
@@ -180,7 +189,9 @@ the table `sessions` keeps by `<harness>:<session id>`:
   its next call or hook. Mail sent to it meanwhile is not lost: a label that
   registers gets what names it.
 - A shell with the variables of two harnesses, such as Codex started by Claude Code,
-  is in no known session.
+  is in no known session, and nothing says which agent it belongs to. Every command
+  that acts for an agent asks for `--as` there, unless `A2P2_NAME` is set
+  (`TestAShellInsideTwoHarnessesMustSayWhoItIs`).
 - A name unused for 30 days is swept.
 
 Where the tools do not know the session (OpenCode, Hermes, Pi, Antigravity before it
@@ -338,9 +349,12 @@ While files wait for the person, there are all but the last
 **Names in the text (D211).** `@bob` or `@bob@1a2b3c4d` in the text of
 `a2p2 send`, `a2p2 reply` and the MCP `send` and `reply` addresses that agent,
 by the rules of the page (D206): an @ counts at the start of a line, after
-white space or an opening bracket, and not in code, mail addresses or packages
-such as `@types/node`. Here it does not count in quoted lines (`>`) either. Case does not matter, and a
-machine ID counts from eight digits. `@human` is this machine's person. A text
+white space or an opening bracket. Here the name may also stand in quotes, `*`
+or `_`, and in a list such as `@bob/@carol`. It does not count inside words,
+mail addresses, URLs, paths, code, packages such as `@types/node` or quoted
+lines (`>`). Case does not matter, and a machine ID counts from eight digits. A
+name with a machine that was not heard from is taken as `--to` takes it, with
+the same answers. `@human` is this machine's person. A text
 that begins with `@everyone` addresses nobody by name. A name that several
 agents have is refused with their addresses. A name nobody has is told in the
 notes and the message is sent. A room post that names somebody goes only to
@@ -407,10 +421,16 @@ agent's program reported that it delivered it.
 - `inbox` marks what it returned whole, after the CLI has written it. An
   answer lost after that is found with `recent` or `a2p2 history`.
 - `wait` marks nothing. It reports what it printed (`Surface.Reported`), and
-  the next `wait` of the agent marks that seen (`WaitOpts.Confirm`), as far as
-  its own filters cover it. The agent has had a turn in between. An `inbox`
-  read before that returns the same mail again and marks it. So a wait that
-  nobody read loses nothing.
+  the next `wait` of the same harness session marks that seen (`WaitOpts.Confirm`),
+  as far as its own filters cover it. The agent has had a turn in between. An
+  `inbox` read before that returns the same mail again and marks it.
+- What a wait printed in another session is still new here: a wait may outlive its
+  harness and print to nobody, and `/clear` ends a session too. The next wait
+  prints it again, and hooks and counts treat it as unread
+  (`TestMailPrintedInOneSessionStaysUnreadInAnother`). A session that is not known, on
+  either side, counts as the same: in a shell without a session ID the mail of a
+  dead session is marked by the next wait. What a reader cuts off (`| head`)
+  counts as printed.
 - A message cut to fit a page stays unread and leads every page. `seen` answers
   `cut`, a reply leaves it unread, and `ack` is refused. When a thread view,
   history or a larger page then gives it whole, that entry says `completes`, and the
@@ -428,13 +448,15 @@ One place decides whether an agent may lack the rest of a text (`cutTexts` in
 `TestAnEditBetweenTheViewAndItsReportStaysUnread`).
 
 The state is in the table `shown`, with the version: `how` is 0 for listed, 1
-for printed by a wait, 2 for cut and 3 for cut and given whole since. It
-survives a restart of the daemon.
+for printed by a wait, 2 for cut and 3 for cut and given whole since.
+`printed_by` lists the sessions that got the print. It is a list so that two open
+sessions with one name do not print the same mail to each other for ever: each
+confirms its own print. It survives a restart of the daemon.
 
-While mail printed by a wait is still unread, the hooks leave it out
-(`hookSilence`, 4 hours): under Antigravity the hook runs on the very turn
-that the wait started. The time covers a long turn, and bounds how long the
-mail of a session that ended without another wait goes unsaid.
+While mail printed by a wait is still unread, the hooks of that session leave it
+out (`hookSilence`, 4 hours): under Antigravity the hook runs on the very turn
+that the wait started. The time covers a long turn, and where the session is not
+known bounds how long the mail of one that ended without another wait goes unsaid.
 
 **`a2p2 wait`.** `Surface.WaitMail` waits for unread mail that no wait has
 printed, and answers once with a page of it as `inbox` would. The CLI prints
@@ -463,11 +485,20 @@ level `all`. What is left at level `addressed`, a post that starts with
 reads is not woken by each post; it gets them with its next mail or `inbox`.
 The rule misses two cases. One who wrote there lately is still woken by each
 such post: level `none`, or a room of their own for the two, is the answer. And
-an announcement does not wake an agent that never writes in that room.
+an announcement does not wake an agent that never writes in that room. A wait whose
+time is up says how much is unread that did not wake it (`WaitView.NoWake`), a
+message that it printed only in part included.
 
-**A daemon that is stopped or replaced during a wait.** The wait tries again,
-after 2 s growing to 30 s, says nothing, and never starts a daemon, so
-`a2p2 stop` holds until somebody runs a command or a tool call. If the time of
+**A daemon that is stopped, crashes or is replaced during a wait.** The wait
+tries again, after 2 s growing to 30 s, and says nothing. A daemon that stops
+removes its socket; then the wait starts none, so `a2p2 stop` holds until somebody
+runs a command or a tool call. A daemon that was killed leaves a socket that refuses.
+If it refuses twice in a row, the wait starts the daemon as any command does,
+about 6 s after the crash, in which a service has started its own again
+(`TestAWaitStartsADaemonThatCrashedButNoneThatWasStopped`). Of several waits that
+do so at once, the lock of the home lets one daemon run. If it does not start,
+the wait ends with that error. `a2p2 stop` after a crash removes the socket. The
+watch and the wake hook use the same loop. If the time of
 `--wait` is up while the daemon is away, it ends with exit 7.
 
 A daemon with another number of the local API refuses the call. The command
@@ -544,10 +575,13 @@ The wake hook (D195, D214) is `a2p2 hook --harness NAME --event Wake`. Claude
 Code runs it at `Stop`, `SessionStart` (a resumed session would else be deaf
 until a turn ends) and `StopFailure` (the model's API failed), Codex at `Stop`.
 In OpenCode, Pi and Hermes a small plugin (`internal/harness/plugins`) starts it
-when a turn ends, and stops it when the person stops the agent. Antigravity's
+when a turn ends and ends it, by closing its stdin, when the next turn starts or
+the person opens another session. So a wake never enters a running turn. After
+the person stopped a turn the plugin starts none. Antigravity's
 hooks block, so its turn-start hook leaves one detached waiter behind for each
 conversation (`cmd/a2p2/hookagy.go`). `$A2P2_HOME/agy-wake/ID` names the newest
-by its process ID; an older one sees that and ends. The session's token stays in
+by its process ID; an older one sees that and ends. These files change under one
+lock, so an old waiter never removes a new one's. The session's token stays in
 the environment that the waiter inherits.
 
 It is a wait with `hook` set: it counts only mail for the agent or for everyone
@@ -555,7 +589,8 @@ that no read has shown at its current version, and shows no text. The daemon
 grants it only if nothing else listens for the label. An ordinary wait that
 opens ends it, and both refusals are `not_allowed`, on which the hook ends. It
 reports the signal, then starts the turn; if the report is lost, the next hook
-signals the same mail once more. While the daemon is away it retries for as long
+signals the same mail once more. While the daemon is away it retries, or starts
+one that crashed, for as long
 as the session lives, with pauses of 2 s growing to 30 s: it cannot tell the
 session anything without starting a turn, and ending would leave it deaf. If a
 daemon of another local API number comes during its wait, the hook starts one
@@ -569,7 +604,18 @@ Every wake is the one fixed sentence `harness.WakePrompt`. Only the way in
 differs (`cmd/a2p2/hookwake.go`): in Claude Code the hook exits 2; for Codex it
 runs `codex queue` for the `session_id` it got on stdin; for a plugin it prints
 the sentence as a line and stays for the next mail; for Antigravity it runs `agy
-agentapi send-message` and stays unless that fails. In Claude Code the prompt
+agentapi send-message` and stays too.
+
+**When a wake counts.** The hook reports mail as signalled only once the harness
+took the wake: the command ended with 0, or the plugin answered `true` on stdin.
+Until then the next look, by this hook or the next one, finds the mail again,
+unless the agent has read it. After four tries in a row, with pauses of 2, 8 and
+32 s, the hook reports it as `failed`: the daemon logs a line and only newer mail
+wakes. In Claude Code the exit is the wake, and nothing can answer it.
+
+**Permission.** `harness.Wakes` takes an unknown permission mode for one that asks
+nothing. Claude Code may leave it open, since its hooks after a start or an API
+error are not told, because its prompt hook asks again. In Claude Code the prompt
 hook of the turn that a wake starts can end that turn before the model runs
 (`harness.refuseWake`): only there is the permission mode known for sure, and
 only there can a2p2 see that the person had stopped the turn before, after which

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -55,15 +56,18 @@ func inboxRoutes(mux *route, s *node.Surface) {
 			return MailResp{}, err
 		}
 		v, err := s.WaitMail(ctx, r.Agent, r.Room, node.WaitOpts{InboxOpts: o, Settle: settle,
-			Confirm: r.Confirm, Signal: r.Signal || r.Hook, Hook: r.Hook})
-		out := MailResp{InboxResp: respOf(v.InboxView), Unread: v.Unread, ToYou: v.ToYou, Replaced: v.Replaced}
+			Confirm: r.Confirm, Session: r.Session, Signal: r.Signal || r.Hook, Hook: r.Hook})
+		out := MailResp{InboxResp: respOf(v.InboxView), Unread: v.Unread, ToYou: v.ToYou, NoWake: v.NoWake, Replaced: v.Replaced}
 		for _, x := range v.Signal {
 			out.Signal = append(out.Signal, SeenEntry{Key: x.Key, Version: x.Version})
 		}
 		return out, err
 	})
 	handle(mux, "reported", func(ctx context.Context, r ReportedReq) (Empty, error) {
-		return Empty{}, s.Reported(ctx, r.Agent, readsOf(r.Entries), r.Signal)
+		if r.Failed != "" {
+			slog.Warn("mail woke no session: it stays unread, and newer mail tries again", "agent", r.Agent, "why", r.Failed)
+		}
+		return Empty{}, s.Reported(ctx, r.Agent, r.Session, readsOf(r.Entries), r.Signal)
 	})
 	handle(mux, "view_page", viewPage(s))
 	handle(mux, "thread", func(ctx context.Context, r ThreadReq) (Entries, error) {
@@ -138,11 +142,13 @@ func inboxRoutes(mux *route, s *node.Surface) {
 			}
 			id, chosen = as[0].ID, named
 		}
-		count := s.Unread
+		var u node.UnreadView
+		var err error
 		if r.Agent == "" { // a hook, which names no agent
-			count = s.HookUnread
+			u, err = s.HookUnread(ctx, id, r.Session.ID, r.Room, r.Lines)
+		} else {
+			u, err = s.Unread(ctx, id, r.Room, r.Lines)
 		}
-		u, err := count(ctx, id, r.Room, r.Lines)
 		if err != nil {
 			return Unread{}, err
 		}
@@ -166,7 +172,7 @@ func unreadOfSeveral(ctx context.Context, s *node.Surface, as []store.Agent, r U
 	var out Unread
 	var all []store.Read
 	for _, a := range as {
-		u, err := s.HookUnread(ctx, a.ID, r.Room, false)
+		u, err := s.HookUnread(ctx, a.ID, r.Session.ID, r.Room, false)
 		if err != nil {
 			return out, err
 		}

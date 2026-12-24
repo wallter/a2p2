@@ -25,8 +25,8 @@ The step from 27 to 28 runs in one transaction. If it fails, the home stays at
   level a later room starts at.
 - `agents.last_active_at` becomes 0 where it equals `last_seen_at`: old versions
   wrote that at a registration, which is no call.
-- New: the table `sessions`, the column `shown.how` and the index
-  `records_writers`.
+- New: the table `sessions`, the columns `shown.how` and `shown.printed_by`, and
+  the index `records_writers`.
 - Dropped, as nothing read them: the tables `meta`, `relays` and `relay_marks`;
   the columns `name`, `addrs` and `reason` of `room_invites`, `joins.updated_at`
   and `room_files.decided_at`; the indexes `log_position`,
@@ -49,7 +49,7 @@ The step from 27 to 28 runs in one transaction. If it fails, the home stays at
 | `read_heads` | `agent`, `room`, `author`, `record` | (`agent`,`room`,`author`,`record`) |
 | `levels` | `agent` (label), `room` (`''` for the agent's default, else a room where its level differs from that; D165, D209), `level` (`all`, `addressed` or `none`). The person has no row and reads everything | (`agent`,`room`) |
 | `skips` | `agent` (label), `room`, `msg`: a message a level change marked skipped | (`agent`,`room`,`msg`) |
-| `shown` | `agent` (label), `room`, `key`, `version`, `msg` (indexed): a receipt of an entry a full `inbox` read listed (deleted when `seen` confirms it), or, with key `s:` and the message id, a mark that some read showed the agent that message's text; `how`: 0 listed, 1 reported by a wait, 2 cut to fit a page, 3 cut and given whole since | (`agent`,`room`,`key`) |
+| `shown` | `agent` (label), `room`, `key`, `version`, `msg` (indexed): a receipt of an entry a full `inbox` read listed (deleted when `seen` confirms it), or, with key `s:` and the message id, a mark that some read showed the agent that message's text; `how`: 0 listed, 1 reported by a wait, 2 cut to fit a page, 3 cut and given whole since; `printed_by`: the harness sessions whose waits reported it, with spaces between, empty if one was not known | (`agent`,`room`,`key`) |
 | `room_invites` | `secret_hash`, `room`, `role`, `history`, `created_at`, `expires_at`, `bound_key`, `state` (`issued`, `previewed`, `accepted`, `expired`, `revoked`; signed and declined are read from the request), `request`, `shown_member`, `shown_role`, `shown_history` (the terms the last preview showed), `secret` (hex, only while the invite can be opened or accepted, D78), `bound_pub` (the bound joiner's composite public key, from its TLS handshake), `allowance`, `allowed_by` | `secret_hash`; (`request`); (`allowance`) where not empty |
 | `joins` (joiner side) | `invite` (SHA-384 of the secret), `room`, `label`, `create_id`, `role`, `history`, `member`, `admin` (full key), `addrs`, `gen`, `expires_at`, `state`, `reason`, `created_at`, `pinned_gen`, `admin_name` (the admin machine's name from the preview, display only), `allowance`; written before `accept` is sent and kept afterwards, so an invite is used once | `invite`; (`room`,`state`); (`allowance`) where not empty |
 | `requests` | `id`, `kind`, `room`, `node`, `name`, `role`, `action` (admit, admit as admin, promote, remove, second, rejoin), `history`, `seconds` (the entry by another admin this request would match), `created_at`, `state`, `decided_at`, `entries`, `reason` (why it failed), `admins` (how many admins the room had when a request that makes an admin was raised; if that has changed at approval the request fails), `not_caught_up` (the person approved although this machine had not checked the room's log with another member since starting), `draft`, `terms`, `allowance`, `allowed_by` | `id`; (`room`,`state`) |
