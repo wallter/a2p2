@@ -7,32 +7,6 @@ import (
 	"testing"
 )
 
-func BenchmarkSendOptions(b *testing.B) {
-	for _, tc := range []struct{ name, body string }{
-		{"post", `{"agent":"alice","text":"hi"}`},
-		{"reply", `{"agent":"alice","room":"local","to":["bob"],"reply_to":"123456789abc","client_ref":"test:1","text":"ok"}`},
-		{"escaped", `{"agent":"alice","room":"lo\u0063al","to":["bob"],"reply_to":"123456789abc","client_ref":"test:\u0031","text":"ok"}`},
-		{"files", `{"agent":"alice","room":"local","to":["bob","carol"],"text":"review","files":["/tmp/report","/tmp/b"]}`},
-	} {
-		b.Run(tc.name, func(b *testing.B) {
-			raw := []byte(tc.body)
-			b.ReportAllocs()
-			for b.Loop() {
-				var r incomingSend
-				if err := json.Unmarshal(raw, &r); err != nil {
-					b.Fatal(err)
-				}
-				if _, err := r.input(); err != nil {
-					b.Fatal(err)
-				}
-				if _, err := r.Files.FilePaths(); err != nil {
-					b.Fatal(err)
-				}
-			}
-		})
-	}
-}
-
 func TestSendDecodingPreservesExplicitSelectors(t *testing.T) {
 	t.Parallel()
 	const body = `{"text":"hi","room":"café","reply_to":"ab\u0063","client_ref":" ","to":["bob","carol"],"files":["a\\b","c"]}`

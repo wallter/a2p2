@@ -327,6 +327,9 @@ func (x *Exchange) apply(ctx context.Context, room, peer string, gen int64, p pr
 		return appliedResp{}, ErrStaleGeneration
 	}
 	now := r.m.now()
+	if resp.pushed() { // it says what the peer holds now, not when the wait began
+		p.order = x.next()
+	}
 	var a appliedResp
 	refused := 0
 

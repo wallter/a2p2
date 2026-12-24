@@ -175,6 +175,7 @@ new entries.
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
 | D199 | An early answer that wants a file is no spin | 2026-12-22 | current | [here](#d199) |
+| D224 | The slot of a waiting pull follows the answer time of its peer | 2026-12-24 | current | [here](#d224) |
 | D223 | `alerts` becomes part of `doctor`; `whoami` names unanswered messages (supersedes D218 in part) | 2026-12-24 | current | [here](#d223) |
 | D222 | A copy before each upgrade, and `a2p2 backup` | 2026-12-24 | current | [here](#d222) |
 | D221 | An open MCP server replaces itself with the installed version | 2026-12-24 | current | [here](#d221) |
@@ -4589,3 +4590,15 @@ answer was not told.
 notes in `inbox` and `wait` (noise at each read).
 **Revisit if** a script needs the alert objects (the local API route `alerts` still gives
 them), or agents ignore the sentence.
+
+<a id="d224"></a>
+## D224. The slot of a waiting pull follows the answer time of its peer (2026-12-24)
+
+**What.** A waiting pull has no sign that the listener holds it, so its request slot was kept
+for a fixed second. It is now free after twice the time in which the peer answered lately,
+from 50 ms to 1 s. Listeners and the wire format do not change.
+**Why.** Three slots allowed three waits a second for each peer: with ten busy rooms a
+message took a second (now 32 ms).
+**Rejected.** More slots: listeners of earlier versions allow 4 at once.
+**Revisit if** uneven links draw many 429 answers. A guess that is too short makes the
+listener answer 429, and the requester backs off as before.

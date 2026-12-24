@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"time"
 
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -44,7 +45,7 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 			p.req.WaitMS = min(o.WaitMS, MaxWaitMS)
 			p.req.Push = true
 
-			ticket.admitAfter(pullAdmitAfter)
+			ticket.waits()
 		}
 		if base == nil {
 			base = p.old
@@ -64,10 +65,14 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 		st.Given += len(p.req.Log.Entries)
 		var resp *PullResponse
 		tctx := context.WithValue(ctx, attemptKey{}, ticket)
+		began := time.Now()
 		if waiting && o.Stop != nil {
 			resp, err = x.pullStoppable(tctx, peer, p.req, o.Stop)
 		} else {
 			resp, err = x.t.Pull(tctx, peer, p.req)
+		}
+		if err == nil && !waiting {
+			ticket.answeredIn(time.Since(began))
 		}
 		ticket.done()
 		if aerr := x.answered(ctx, room, peer, gen, p.req, err); aerr != nil {

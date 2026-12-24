@@ -178,29 +178,49 @@ func (m *Machine) Skipped(ctx context.Context, room, agent string) ([]Entry, err
 
 var errCounted = errors.New("counted enough")
 
-// countSkipped counts what Skipped lists, up to limit.
-func (m *Machine) countSkipped(ctx context.Context, room, agent string, limit int) (n int, err error) {
-	err = m.viewWith(ctx, room, (*roomView).loadForEntries, func(v *roomView) error {
+// countSkipped counts what Skipped lists, up to MaxLeftOut. The answer is kept
+// until the room, the agent's reading state or the age of a text changes it.
+func (m *Machine) countSkipped(ctx context.Context, room, agent string) (n int, err error) {
+	err = m.readView(ctx, room, func(v *roomView) error {
+		size, err := v.rd.RoomSize(room)
+		if err != nil {
+			return err
+		}
+		if kept, ok := v.keptOutAt(agent, size); ok {
+			n = kept
+			return nil
+		}
+		if err := v.loadForEntries(); err != nil {
+			return err
+		}
 		g, err := v.agent(agent)
-		if err != nil || g.level == store.LevelAll && len(g.skip) == 0 {
+		if err != nil {
 			return err
 		}
-		if err := v.loadStreams(); err != nil {
-			return err
+		sure := true
+		if g.level != store.LevelAll || len(g.skip) > 0 {
+			if err := v.loadStreams(); err != nil {
+				return err
+			}
+			err = v.forAgent(g, agent, func(r *rec) error {
+				if !g.keptOut(r) || r.reason != store.ReasonLive {
+					sure = sure && r.reason != store.ReasonMissing // its text may still come
+					return nil
+				}
+				ok, err := v.unconfirmed(g, agent, r)
+				if ok {
+					n++
+				}
+				if err == nil && n >= MaxLeftOut {
+					return errCounted
+				}
+				return err
+			})
 		}
-		return v.forAgent(g, agent, func(r *rec) error {
-			if !g.keptOut(r) || r.reason != store.ReasonLive {
-				return nil
-			}
-			ok, err := v.unconfirmed(g, agent, r)
-			if ok {
-				n++
-			}
-			if err == nil && n >= limit {
-				return errCounted
-			}
-			return err
-		})
+		if sure && (err == nil || errors.Is(err, errCounted)) {
+			v.noteKeptOut(agent, size, n)
+		}
+		return err
 	})
 	if errors.Is(err, errCounted) {
 		err = nil

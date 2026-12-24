@@ -6,7 +6,6 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -438,28 +437,6 @@ func TestPageShowsAgentLevelsAndThePersonReadsEverything(t *testing.T) {
 	}
 }
 
-func BenchmarkStateBacklog(b *testing.B) {
-	e := open(b, 1, nil)
-	a := e.agent(b, "alice")
-	sv := &server{s: e.s, ss: e.ss}
-	r := httptest.NewRequest(http.MethodGet, "/api/state", nil)
-	for i := range 200 {
-		in := node.SendInput{Agent: a, Text: "Hello"}
-		if i%5 == 0 {
-			in.To = []string{e.s.HumanID()}
-		}
-		if _, err := e.s.Send(e.ctx, in); err != nil {
-			b.Fatal(err)
-		}
-	}
-	b.ReportAllocs()
-	for b.Loop() {
-		if _, err := sv.state(r); err != nil {
-			b.Fatal(err)
-		}
-	}
-}
-
 func TestConsoleKeepsPendingFilesOutsideSelectedRoom(t *testing.T) {
 	t.Parallel()
 	e, alice := setupFiles(t)
@@ -493,41 +470,6 @@ func TestConsoleKeepsPendingFilesOutsideSelectedRoom(t *testing.T) {
 	selected := e.roomState(t, team)
 	check(selected.Unread, ordinary, "notes")
 	check(selected.Questions, pending, "details")
-}
-
-func BenchmarkStateRooms(b *testing.B) {
-	for _, count := range []int{1, 24} {
-		b.Run(strconv.Itoa(count), func(b *testing.B) {
-			e := open(b, 1, nil)
-			for i := range count {
-				room, err := e.s.CreateRoom(e.ctx, "team"+strconv.Itoa(i))
-				if err != nil {
-					b.Fatal(err)
-				}
-				for j := range 20 {
-					q := store.Request{Room: room.ID, ID: room.ID + strconv.Itoa(j), Created: time.Now(), Action: node.ActionPromote}
-					if err := e.st.CreateRequest(e.ctx, q); err != nil {
-						b.Fatal(err)
-					}
-					if err := e.st.DecideRequest(e.ctx, q.ID, store.RequestDeclined, "", q.Created); err != nil {
-						b.Fatal(err)
-					}
-				}
-			}
-			sv := &server{s: e.s, ss: e.ss}
-			r := httptest.NewRequest(http.MethodGet, "/api/state", nil)
-			b.ReportAllocs()
-			for b.Loop() {
-				v, err := sv.state(r)
-				if err != nil {
-					b.Fatal(err)
-				}
-				if _, err := json.Marshal(v); err != nil {
-					b.Fatal(err)
-				}
-			}
-		})
-	}
 }
 
 func TestConsoleKeepsRequestOrderAndInviteDeadlinesAcrossRooms(t *testing.T) {

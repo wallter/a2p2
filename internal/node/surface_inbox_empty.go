@@ -28,11 +28,11 @@ func (s *Surface) leftOut(ctx context.Context, r inboxRead, levels map[string]st
 	n := 0
 	for room := range levels {
 		if n < MaxLeftOut && includesRoom(r.Rooms, room) {
-			c, _ := s.m.countSkipped(ctx, room, r.label, MaxLeftOut-n)
+			c, _ := s.m.countSkipped(ctx, room, r.label)
 			n += c
 		}
 	}
-	return n
+	return min(n, MaxLeftOut)
 }
 
 // LeftOutText says how much mail the levels kept out, or nothing.

@@ -80,39 +80,27 @@ func (s *Store) RegisterWith(ctx context.Context, node string, a Agent, now time
 				return err
 			}
 		}
-		rows, err := tx.Query(`SELECT id FROM rooms WHERE gen > 0`)
-		if err != nil {
-			return err
-		}
-		var rooms []string
-		for rows.Next() {
-			var r string
-			if err := rows.Scan(&r); err != nil {
-				rows.Close()
-				return err
-			}
-			rooms = append(rooms, r)
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return err
-		}
 		var skip map[[2]string]bool
 		if undecided != nil {
 			if skip, err = undecided(&Reader{tx: tx}); err != nil {
 				return err
 			}
 		}
-		for _, r := range rooms {
-			err := seedCursors(tx, agent, r, func(st Stream) int64 {
-				if skip[[2]string{r, st.Author}] {
-					return 0
-				}
-				return currentEnd(st)
-			})
-			if err != nil {
-				return err
+		left := make([][2]string, 0, len(skip))
+		for k, is := range skip {
+			if is {
+				left = append(left, k)
 			}
+		}
+		if _, err := tx.Exec(sqlSeedNewAgent, agent, jsonText(left)); err != nil {
+			return err
+		}
+		rooms, err := queryStrings(tx, `SELECT id FROM rooms WHERE gen > 0`)
+		if err != nil {
+			return err
+		}
+		for _, room := range rooms {
+			readingChanged(tx, agent, room)
 		}
 		return s.seedAddressed(tx, node, agent, s.regWindow())
 	})
@@ -121,6 +109,14 @@ func (s *Store) RegisterWith(ctx context.Context, node string, a Agent, now time
 	}
 	return a, fresh, nil
 }
+
+// sqlSeedNewAgent sets a new agent's cursors to the end of every stream but those
+// of the given rooms and authors.
+const sqlSeedNewAgent = `INSERT INTO cursors (agent, room, author, epoch, start, pos)
+	SELECT ?1, s.room, s.author, s.epoch, s.contig, s.contig FROM streams s JOIN rooms r ON r.id = s.room
+	WHERE r.gen > 0 AND s.contig > 0
+	AND (s.room, s.author) NOT IN (SELECT value ->> 0, value ->> 1 FROM json_each(?2))
+	ON CONFLICT DO NOTHING`
 
 const RegisterWindow = 10000
 

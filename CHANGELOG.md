@@ -30,6 +30,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - A message reaches a waiting machine in one trip over the network, not three: 56
   instead of 159 ms at a round trip of 100 ms. Both machines need this version for
   it; others exchange messages as before.
+- With several busy rooms, messages arrive in tens of milliseconds, not in a second.
+- A new machine fetches a long room 2.5 times as fast, and the machine that gives it
+  spends a tenth of the processor time.
+- Reading an empty inbox costs a third to a half, and registering an agent a sixth, in
+  homes with many rooms.
 - You no longer have to stop a2p2 and copy `~/.a2p2` by hand before an upgrade. A
   systemd unit of your own needs `RestartPreventExitStatus=4 5 6`.
 - `a2p2 join` notices an approval within 5 seconds. Before, it asked less and less

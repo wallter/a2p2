@@ -39,30 +39,6 @@ func TestBriefStatusMatchesFullWithoutReadingStore(t *testing.T) {
 	t.Logf("full %d bytes, brief %d bytes", len(raw), len(reply))
 }
 
-func BenchmarkStatusProbe(b *testing.B) {
-	a, _ := newPair(b)
-	ctx := b.Context()
-	for i := range 32 {
-		if err := a.c.Call(ctx, "register", RegisterReq{Harness: "test", Label: fmt.Sprintf("reader%d", i)}, nil); err != nil {
-			b.Fatal(err)
-		}
-	}
-	for _, brief := range []bool{false, true} {
-		b.Run(fmt.Sprintf("brief=%t", brief), func(b *testing.B) {
-			req := StatusReq{Brief: brief}
-			var size int
-			for b.Loop() {
-				raw, err := a.c.CallRaw(ctx, "status", req, nil)
-				if err != nil {
-					b.Fatal(err)
-				}
-				size = len(raw)
-			}
-			b.ReportMetric(float64(size), "reply-B/op")
-		})
-	}
-}
-
 func TestPeerStatusMatchesRecentAgents(t *testing.T) {
 	t.Parallel()
 	a, _ := newPair(t)

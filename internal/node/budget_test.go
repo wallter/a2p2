@@ -207,31 +207,43 @@ func TestRequestsQueuedForASlotHoldNoTokenAndCannotLeaveTogether(t *testing.T) {
 	})
 }
 
-func TestAWaitingPullsSlotIsFreedAfterTheAdmissionIntervalOrItsAnswer(t *testing.T) {
+func TestAWaitingPullsSlotIsFreedAfterTwiceThePeersAnswerTimeOrItsOwnAnswer(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		b := newPullBudget(PullBudgetRate, PullBudgetBurst)
 		bg := context.Background()
+		slots := func(want int) {
+			t.Helper()
+			synctest.Wait()
+			if _, s, _ := b.state("p"); s != want {
+				t.Fatalf("slots %d, want %d", s, want)
+			}
+		}
+		for _, c := range []struct{ answer, free time.Duration }{
+			{0, pullAdmitMax}, // not known yet
+			{time.Millisecond, pullAdmitMin},
+			{100 * time.Millisecond, 200 * time.Millisecond}, // slower counts at once
+			{60 * time.Millisecond, 160 * time.Millisecond},  // faster by half
+			{time.Minute, pullAdmitMax},
+		} {
+			tk, _ := b.admit(bg, "p", nil)
+			if c.answer > 0 {
+				tk.answeredIn(c.answer)
+			}
+			tk.waits()
+			time.Sleep(c.free - time.Millisecond)
+			slots(1)
+			time.Sleep(time.Millisecond)
+			slots(0)
+			tk.done()
+			slots(0)
+		}
 		tk, _ := b.admit(bg, "p", nil)
-		tk.admitAfter(pullAdmitAfter)
-		time.Sleep(pullAdmitAfter - time.Millisecond)
-		wantState(t, b, "p", PullBudgetBurst, 1, 1)
-		time.Sleep(time.Millisecond)
-		synctest.Wait()
-		if _, s, _ := b.state("p"); s != 0 {
-			t.Fatalf("slots %d after the admission interval", s)
-		}
+		tk.waits()
 		tk.done()
-		if _, s, _ := b.state("p"); s != 0 {
-			t.Fatalf("slots %d", s)
-		}
-		tk2, _ := b.admit(bg, "p", nil)
-		tk2.admitAfter(pullAdmitAfter)
-		tk2.done()
-		time.Sleep(2 * pullAdmitAfter)
-		if _, s, _ := b.state("p"); s != 0 {
-			t.Fatalf("slots %d", s)
-		}
+		slots(0)
+		time.Sleep(2 * pullAdmitMax)
+		slots(0)
 	})
 }
 

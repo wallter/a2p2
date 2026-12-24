@@ -223,34 +223,6 @@ func BenchmarkLocalInboxWithOtherRooms(b *testing.B) {
 	}
 }
 
-func BenchmarkSkippedPage(b *testing.B) {
-	e := newSurf(b)
-	reader, writer := e.agent("reader"), e.agent("writer")
-	e.level(reader, "", store.LevelNone)
-	var middle string
-	for i := range 256 {
-		id := e.send(SendInput{Agent: writer, Text: fmt.Sprint(i)}).ID
-		if i == 128 {
-			middle = id
-		}
-	}
-	for _, before := range []string{"", middle} {
-		name := "latest"
-		if before != "" {
-			name = "older"
-		}
-		b.Run(name, func(b *testing.B) {
-			b.ReportAllocs()
-			for b.Loop() {
-				es, err := e.s.skipped(b.Context(), "reader", ViewOpts{Room: LocalLabel, Before: before, Limit: 10})
-				if err != nil || len(es) != 10 {
-					b.Fatal(len(es), err)
-				}
-			}
-		})
-	}
-}
-
 func TestSkippedPagesUseOriginalPositionAcrossEdits(t *testing.T) {
 	t.Parallel()
 	e := newSurf(t)
@@ -315,22 +287,6 @@ func BenchmarkHistoryRoomSelection(b *testing.B) {
 				}
 			}
 		})
-	}
-}
-
-func BenchmarkSkippedAtDefaultLevel(b *testing.B) {
-	e := newSurf(b)
-	reader, writer := e.agent("reader"), e.agent("writer")
-	e.level(reader, "", store.LevelAll)
-	for i := range 256 {
-		e.send(SendInput{Agent: writer, Text: fmt.Sprint(i)})
-	}
-	b.ReportAllocs()
-	for b.Loop() {
-		es, err := e.s.Skipped(b.Context(), reader, LocalLabel, "", 10)
-		if err != nil || len(es) != 0 {
-			b.Fatal(len(es), err)
-		}
 	}
 }
 

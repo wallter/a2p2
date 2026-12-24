@@ -303,41 +303,6 @@ func TestSearchAndEarlierUseTheSameVisibleHistory(t *testing.T) {
 	}
 }
 
-func BenchmarkHistoryAcrossRooms(b *testing.B) {
-	e := newSurf(b)
-	ctx := b.Context()
-	alice := e.agent("alice")
-	for i := range 16 {
-		r, err := e.s.CreateRoom(ctx, fmt.Sprintf("room%d", i))
-		if err != nil {
-			b.Fatal(err)
-		}
-		for range 8 {
-			e.send(SendInput{Agent: alice, Room: r.ID, Text: "progress report"})
-		}
-	}
-	bob := e.agent("bob")
-	for _, query := range []string{"report", "absent"} {
-		b.Run(query, func(b *testing.B) {
-			b.ReportAllocs()
-			for b.Loop() {
-				es, err := e.s.Search(ctx, "", "", query, "", 5)
-				if err != nil || query == "report" && len(es) != 5 || query == "absent" && len(es) != 0 {
-					b.Fatalf("search: %d, %v", len(es), err)
-				}
-			}
-		})
-	}
-	b.Run("earlier", func(b *testing.B) {
-		b.ReportAllocs()
-		for b.Loop() {
-			if got, _ := e.s.earlierMessages(ctx, bob, ""); got != 128 {
-				b.Fatalf("earlier: %d", got)
-			}
-		}
-	})
-}
-
 func TestSparseHistorySearchFollowsEditsAcrossBatches(t *testing.T) {
 	t.Parallel()
 	e := newSurf(t)
@@ -369,26 +334,5 @@ func TestSparseHistorySearchFollowsEditsAcrossBatches(t *testing.T) {
 		return nil
 	}); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func BenchmarkSparseHistorySearch(b *testing.B) {
-	e := newSurf(b)
-	alice := e.agent("alice")
-	e.send(SendInput{Agent: alice, Text: "oldest"})
-	for range 511 {
-		e.send(SendInput{Agent: alice, Text: "unrelated"})
-	}
-	e.send(SendInput{Agent: alice, Text: "latest"})
-	for _, query := range []string{"latest", "oldest", "absent"} {
-		b.Run(query, func(b *testing.B) {
-			b.ReportAllocs()
-			for b.Loop() {
-				es, err := e.s.Search(b.Context(), "", "local", query, "", 1)
-				if err != nil || query == "absent" && len(es) != 0 || query != "absent" && (len(es) != 1 || es[0].Text != query) {
-					b.Fatalf("search: %v, %v", es, err)
-				}
-			}
-		})
 	}
 }

@@ -26,31 +26,6 @@ func viewFixture(n int, forward bool) []node.Entry {
 	return es
 }
 
-func BenchmarkViewSizing(b *testing.B) {
-	for _, tc := range []struct {
-		name    string
-		count   int
-		forward bool
-	}{
-		{"thread", 180, true}, {"history", 50, false}, {"one", 1, true},
-	} {
-		b.Run(tc.name, func(b *testing.B) {
-			es := viewFixture(tc.count, tc.forward)
-			b.ReportAllocs()
-			for b.Loop() {
-				kind := historyPage
-				if tc.forward {
-					kind = threadPage
-				}
-				n, _ := kind.fit(es, 18000, "r")
-				if n == 0 {
-					b.Fatal(n)
-				}
-			}
-		})
-	}
-}
-
 func TestViewFitMatchesRenderedBoundaries(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []pageKind{threadPage, historyPage} {

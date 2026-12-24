@@ -921,23 +921,6 @@ func TestToolListOmitsOnlyDefaultHints(t *testing.T) {
 	}
 }
 
-func BenchmarkToolListWire(b *testing.B) {
-	data, err := os.ReadFile("testdata/tools.json")
-	if err != nil {
-		b.Fatal(err)
-	}
-	var list mcp.ListToolsResult
-	if err := json.Unmarshal(data, &list.Tools); err != nil {
-		b.Fatal(err)
-	}
-	b.ReportAllocs()
-	for b.Loop() {
-		if _, err := json.Marshal(compactTools(&list)); err != nil {
-			b.Fatal(err)
-		}
-	}
-}
-
 func TestASecretLookingSendThroughMCPIsRefusedAndNamesTheCommandThatAllowsIt(t *testing.T) {
 	t.Parallel()
 	c := startDaemon(t)

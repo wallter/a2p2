@@ -159,7 +159,7 @@ func agentSnapshot(t *testing.T, s *Store, agent string) agentDump {
 			return err
 		}
 		for _, st := range ss {
-			d.Streams = append(d.Streams, fmt.Sprintf("%s.%s:%d:%s", st.Author[:8], st.Epoch, st.Contig, st.First.Record.ID()))
+			d.Streams = append(d.Streams, fmt.Sprintf("%s.%s:%d:%s", st.Author[:8], st.Epoch, st.Contig, st.First.ID))
 		}
 		rows, err := rd.tx.Query(`SELECT id, reason, effect, body FROM records WHERE room = ? ORDER BY author, epoch, seq, id`, testRoom)
 		if err != nil {

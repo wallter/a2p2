@@ -72,7 +72,7 @@ type Stream struct {
 
 	Known   int64
 	KnownAt time.Time
-	First   Held
+	First   *StreamStart // nil without a record
 }
 
 type Cursor struct {

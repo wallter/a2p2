@@ -87,6 +87,13 @@ invalid): the latest of those leave the log in the batch's commit
 and offer. Text past expiry becomes `expired` permanently. The daemon
 deletes withdrawn text when it stores the withdraw [R6].
 
+**The starts of streams.** Every start of a daemon begins a stream in each
+room it writes in, and every view of a room needs the first record of each:
+its time and the streams it goes on from. The store keeps those links in
+memory by record id, for at most 55,000 streams (`startsMax`, about 8 MiB).
+The id is the hash of the header that holds them, so they are never out of
+date (`TestTheStartOfAStreamIsDecodedOnceAndAgainOnlyAfterARestart`).
+
 **An idle machine writes nothing.** The periodic work (the file sweep, the
 pruning pass, the invite secrets, the queued deletions) reads first and
 opens a write transaction only when something is due, so it commits

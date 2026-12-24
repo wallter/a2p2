@@ -49,10 +49,16 @@ further address one request tries takes another token
 - *Slots:* at most 3 requests to one peer are in flight and not yet
   admitted at the listener, below its 4 concurrent, which count a request
   until it is answered or held. One without a wait keeps its slot until
-  its answer; a waiting pull until its answer or 1 s, by when a listener
-  on a link under about 1 s each way holds it. On a slower link the slot
-  is freed before the listener holds the pull, so more than 4 requests
-  can then be in flight there and draw a 429 `concurrent`. Many rooms
+  its answer; a waiting pull until its answer, or for twice the time in
+  which the peer answered lately (a slower answer counts at once, a faster
+  one by half), by when the listener holds it: 50 ms to 1 s, and 1 s while
+  no answer is known
+  (`TestAWaitingPullsSlotIsFreedAfterTwiceThePeersAnswerTimeOrItsOwnAnswer`).
+  A fixed 1 s let three waits a second start, and with ten busy rooms a
+  message took over 1 s to arrive. On a link that takes over 1 s, or
+  suddenly becomes much slower, the slot is freed before the listener holds
+  the pull, so more than 4 requests can then be in flight there and draw a
+  429 `concurrent`. Many rooms
   sharing one peer, starting and writing together,
   draw no 429 of either kind over TLS
   (`TestOverTLSManyRoomsWithOnePeerStartingAndWritingTogetherDrawNo429`:
@@ -315,6 +321,7 @@ response starts, the log keeps its status even if the peer disconnects.
 That status alone cannot confirm delivery.
 
 **Cost (estimates).** About 130 transfers of about 2 KB deliver a 1 KiB
-message to 63 machines. Not yet measured: duplicate offers, 100 rooms,
-anchor load, and N1 behind a relay.
+message to 63 machines. Not yet measured: duplicate offers and N1 behind a
+relay. What a machine spends with up to 30 machines, 500 rooms and 50,000
+messages can be measured with `internal/scale`.
 

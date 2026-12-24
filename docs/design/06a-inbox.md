@@ -265,6 +265,11 @@ state changes the prepared query answers. The index holds positions only, at mos
 (`mailIndexMax`). To grow, it forgets other rooms at random, which costs each a walk.
 The model comparison and the room tests check it against a walk without it.
 
+An empty inbox also says how many messages the agent's levels left out. The index keeps
+that count for each room until the room gets a record or a log entry, the reading state
+changes or a counted text ends
+(`TestTheCountOfMailLeftOutIsKeptUntilSomethingChangesIt`).
+
 ### Sending and replying
 
 **Notes (D211).** The answer to a `send` or reply has `notes`, whole sentences that the

@@ -34,7 +34,7 @@ type roomView struct {
 	now      time.Time
 	streams  []store.Stream
 	contig   map[streamKey]int64
-	first    map[streamKey]*rec
+	first    map[streamKey]*store.StreamStart
 	byID     map[string]*rec
 	absent   map[string]bool
 	byPos    map[streamKey]map[int64]*rec
@@ -107,7 +107,7 @@ func (m *Machine) newView(rd *store.Reader, room string, now time.Time) *roomVie
 		front = m.fronts()[room]
 	}
 	return &roomView{keepHook: m.keepHook, mail: &m.mail, rd: rd, room: room, self: m.ID, now: now, front: front, contig: map[streamKey]int64{},
-		first: map[streamKey]*rec{}, byID: map[string]*rec{}, absent: map[string]bool{},
+		first: map[streamKey]*store.StreamStart{}, byID: map[string]*rec{}, absent: map[string]bool{},
 		byPos: map[streamKey]map[int64]*rec{}, byRef: map[string][]*rec{}}
 }
 
@@ -190,8 +190,8 @@ func (v *roomView) loadStreams() error {
 	for _, s := range ss {
 		k := streamKey{s.Author, s.Epoch}
 		v.contig[k] = s.Contig
-		if s.First.Record != nil {
-			v.first[k] = v.keep(s.First)
+		if s.First != nil {
+			v.first[k] = s.First
 		}
 	}
 	sort.SliceStable(ss, func(i, j int) bool {
@@ -203,8 +203,8 @@ func (v *roomView) loadStreams() error {
 		if (fa == nil) != (fb == nil) {
 			return fb == nil
 		}
-		if fa != nil && !fa.f.Created.Equal(fb.f.Created) {
-			return fa.f.Created.Before(fb.f.Created)
+		if fa != nil && !fa.Created.Equal(fb.Created) {
+			return fa.Created.Before(fb.Created)
 		}
 		return a.Epoch < b.Epoch
 	})
@@ -359,11 +359,11 @@ func (v *roomView) descends(a, b *rec) bool {
 		return b.f.Seq < a.f.Seq
 	}
 	first := v.first[a.stream()]
-	if first == nil || len(first.f.Links) == 0 {
+	if first == nil || len(first.Links) == 0 {
 		return false
 	}
 
-	for _, link := range first.f.Links {
+	for _, link := range first.Links {
 		if link.Epoch == b.f.Epoch && link.Seq >= b.f.Seq {
 			return true
 		}
@@ -387,7 +387,7 @@ func (v *roomView) includeHistory(positions map[string]int64, h *rec) {
 		if first == nil {
 			continue
 		}
-		for _, link := range first.f.Links {
+		for _, link := range first.Links {
 			if positions[link.Epoch] == 0 {
 				todo = append(todo, link.Epoch)
 			}
@@ -402,7 +402,7 @@ func (v *roomView) ownHeads(author string) ([]core.Link, error) {
 		if k.author != author {
 			continue
 		}
-		for _, link := range first.f.Links {
+		for _, link := range first.Links {
 
 			if link.Seq == v.contig[streamKey{author, link.Epoch}] {
 				covered[link.Epoch] = true

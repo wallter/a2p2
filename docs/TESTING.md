@@ -299,7 +299,9 @@ the Go version of go.mod, `make prerelease` skips `check-linux` unless
 - The chaos runs do not cut a file transfer in the middle of a chunk.
 - `install.sh`: a directory or link owned by another user (needs a second account) and
   ACLs. `install.ps1`: the ownership and junction refusals.
-- End-to-end throughput and memory. The gate checks query plans, not time:
+- Throughput and memory. `internal/scale` (build tag `scale`, how to run it is in its
+  package comment) makes large synthetic homes, starts real daemons on them and prints
+  tables; no test run includes it. The gate checks query plans, not time:
   `TestPerRecordLookupsSeekOnTheirKeyNotOnTheWholeRoom` (D56) and
   `TestPruningAndMissingTextSeekTheirIndexes` (D156) require index searches. The
   benchmarks that remain (`git grep 'func Benchmark'`) run with

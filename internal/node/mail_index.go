@@ -8,6 +8,7 @@ package node
 import (
 	"math/bits"
 	"sync"
+	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
@@ -39,6 +40,16 @@ type roomMail struct {
 	silent  int64 // the sum of the stream lengths when a walk found nothing, or -1
 	streams map[streamKey]*streamMail
 	size    int
+	keptOut keptOut
+}
+
+// keptOut is how many unread messages the agent's level and skips kept out of
+// the room when it had this size.
+type keptOut struct {
+	known bool
+	n     int
+	size  store.RoomSize
+	until time.Time // when the first of the texts ends, if not zero
 }
 
 // streamMail has a bit of each kind for the positions of a stream from the
@@ -66,7 +77,7 @@ func (v *roomView) openMail(agent string) (m *roomMail, done func()) {
 		}
 	}
 	if m.version != version {
-		m.version, m.silent = version, -1
+		m.version, m.silent, m.keptOut = version, -1, keptOut{}
 		for _, s := range m.streams {
 			for i := range s.words {
 				s.words[i].idle = 0
@@ -163,6 +174,24 @@ func (v *roomView) silentAt(agent string) int64 {
 	return -1
 }
 
+func (v *roomView) keptOutAt(agent string, size store.RoomSize) (int, bool) {
+	version := v.rd.ReadingVersion(agent, v.room)
+	v.mail.mu.Lock()
+	defer v.mail.mu.Unlock()
+	m := v.mail.rooms[mailKey{agent, v.room}]
+	if m == nil || m.version != version || !m.keptOut.known || m.keptOut.size != size ||
+		!m.keptOut.until.IsZero() && !v.now.Before(m.keptOut.until) {
+		return 0, false
+	}
+	return m.keptOut.n, true
+}
+
+func (v *roomView) noteKeptOut(agent string, size store.RoomSize, n int) {
+	m, done := v.openMail(agent)
+	defer done()
+	m.keptOut = keptOut{known: true, n: n, size: size, until: v.expiry.next}
+}
+
 // next is the first position from n on that has to be read: one not decided,
 // and with idle also an idle one.
 func (m *roomMail) next(k streamKey, n int64, idle bool) int64 {
@@ -243,11 +272,11 @@ func (v *roomView) idle(g *agentState, agent string, h *rec) (bool, error) {
 	return !unread, err
 }
 
-// linksPassed reports whether pos has passed what the record links to.
-func linksPassed(h *rec, pos map[streamKey]int64) bool {
-	if h != nil {
-		for _, l := range h.f.Links {
-			if pos[streamKey{h.author, l.Epoch}] < l.Seq {
+// linksPassed reports whether pos has passed what the author's stream goes on from.
+func linksPassed(author string, first *store.StreamStart, pos map[streamKey]int64) bool {
+	if first != nil {
+		for _, l := range first.Links {
+			if pos[streamKey{author, l.Epoch}] < l.Seq {
 				return false
 			}
 		}

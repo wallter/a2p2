@@ -679,38 +679,3 @@ func TestOnlyWaitingReadsRegisterBeforeScanning(t *testing.T) {
 		}
 	}
 }
-
-func BenchmarkImmediateInbox(b *testing.B) {
-	for _, rooms := range []int{1, 16} {
-		b.Run(fmt.Sprint(rooms), func(b *testing.B) {
-			e := newSurf(b)
-			sender, reader := e.agent("sender"), e.agent("reader")
-			for i := 1; i < rooms; i++ {
-				if _, err := e.s.CreateRoom(b.Context(), fmt.Sprintf("room%d", i)); err != nil {
-					b.Fatal(err)
-				}
-			}
-			e.send(SendInput{Agent: sender, Text: "hello", To: []string{reader}})
-			b.ReportAllocs()
-			for b.Loop() {
-				v, err := e.s.Inbox(b.Context(), reader, "", InboxOpts{})
-				if err != nil || len(v.Entries) != 1 || len(v.levels) != rooms {
-					b.Fatalf("got %d entries and %d levels: %v", len(v.Entries), len(v.levels), err)
-				}
-			}
-		})
-	}
-}
-
-func BenchmarkInboxRegistration(b *testing.B) {
-	var w roomWakes
-	other := w.waitInbox("other", "mail")
-	b.ReportAllocs()
-	for b.Loop() {
-		w.doneInbox(w.waitInbox("reader", "mail"))
-	}
-	w.doneInbox(other)
-	if len(w.inbox) != 0 {
-		b.Fatal("registration leaked")
-	}
-}

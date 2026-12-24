@@ -138,48 +138,6 @@ func TestThreadEntryFloorNeverExceedsRenderedBytes(t *testing.T) {
 	}
 }
 
-func BenchmarkInboxPageSizing(b *testing.B) {
-	for _, tc := range []struct {
-		name          string
-		count, budget int
-	}{
-		{"one", 1, node.DefaultInboxBytes},
-		{"default", node.DefaultInboxLimit, node.DefaultInboxBytes},
-		{"tight", node.MaxInboxLimit, 4096},
-		{"large", node.MaxInboxLimit, node.MaxInboxBytes},
-		{"mixed", node.MaxInboxLimit, node.MaxInboxBytes},
-		{"large-middle", node.MaxInboxLimit, node.MaxInboxBytes},
-		{"large-end", node.MaxInboxLimit, node.MaxInboxBytes},
-	} {
-		b.Run(tc.name, func(b *testing.B) {
-			es := make([]node.Entry, tc.count)
-			for i := range es {
-				es[i] = node.Entry{ID: strings.Repeat("b", 64), Kind: node.EntryMessage,
-					Room: "r", RoomLabel: "local", From: "reviewer@01234567", Here: true,
-					Text: "Change <a> & check the result.\nRun tests before merging."}
-			}
-			switch tc.name {
-			case "mixed":
-				for i := range es {
-					es[i].Text = strings.Repeat(es[i].Text, 1+(i*17)%13)
-				}
-			case "large-middle":
-				es[90].Text = strings.Repeat("x", 16384)
-			case "large-end":
-				es[180].Text = strings.Repeat("x", 16384)
-			}
-			v := node.InboxView{Entries: es, More: len(es)}
-			b.ReportAllocs()
-			for b.Loop() {
-				n, _ := fitInbox(v, tc.budget, "r", false)
-				if n == 0 {
-					b.Fatal("first message did not fit")
-				}
-			}
-		})
-	}
-}
-
 func TestToolPageSizeMatchesRenderedJSON(t *testing.T) {
 	t.Parallel()
 	entries := []Entry{
