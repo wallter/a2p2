@@ -234,9 +234,13 @@ func printedExtra(sent string, printed int) int {
 // fitting is how many of the newest entries a page of budget bytes holds, and
 // at least one.
 func fitting(es []node.Entry, budget int) int {
+	return fitCount(len(es), budget, func(i int) node.Entry { return es[len(es)-1-i] })
+}
+
+func fitCount(count, budget int, at func(int) node.Entry) int {
 	n := 0
-	for ; n < len(es); n++ {
-		b, err := json.Marshal(EntryOf(es[len(es)-1-n]))
+	for ; n < count; n++ {
+		b, err := json.Marshal(EntryOf(at(n)))
 		if budget -= len(b); err != nil || budget < 0 && n > 0 {
 			break
 		}

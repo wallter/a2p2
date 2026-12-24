@@ -3,6 +3,7 @@ package localapi
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/wallter/a2p2/internal/node"
@@ -68,10 +69,10 @@ func PermissionOf(v node.AllowanceView) Permission {
 	return Permission{ID: v.ID, Kind: v.Kind, Open: v.Open(), Rev: v.Rev, New: v.Shown(), Title: v.Title, Lines: v.Lines}
 }
 
-func permissionsOf(vs []node.AllowanceView) PermissionsResp {
-	out := PermissionsResp{Permissions: []Permission{}}
+func permissionsOf(vs []node.AllowanceView) []Permission {
+	out := make([]Permission, 0, len(vs))
 	for _, v := range vs {
-		out.Permissions = append(out.Permissions, PermissionOf(v))
+		out = append(out, PermissionOf(v))
 	}
 	return out
 }
@@ -100,14 +101,15 @@ func allowRoutes(calls CallTable, s *node.Surface) {
 		return PermissionOf(v), err
 	})
 	handle(calls, "allow/list", func(ctx context.Context, _ Empty) (PermissionsResp, error) {
-		vs, err := s.Allowances(ctx)
-		return permissionsOf(vs), err
+		return permissions(ctx, s)
 	})
 	handle(calls, "allow/stop", func(ctx context.Context, r AllowStopReq) (PermissionsResp, error) {
-		vs, err := s.StopAllow(ctx, r.ID)
-		return permissionsOf(vs), err
+		return stopPermissions(ctx, s, r.ID)
 	})
 	handle(calls, "allow/dismiss", func(ctx context.Context, r AllowDismissReq) (Empty, error) {
+		if strings.HasPrefix(r.ID, node.GrantPrefix) {
+			return Empty{}, s.DismissGrant(ctx, r.ID, r.Rev)
+		}
 		return Empty{}, s.DismissAllow(ctx, r.ID, r.Rev)
 	})
 	handle(calls, "allow/net", func(ctx context.Context, r AllowNetReq) (NetResp, error) {

@@ -112,14 +112,9 @@ func fieldsOf(r *http.Request, listed []string) (fields, error) {
 func (sv *server) replied(r *http.Request, in fields, out any) any {
 	var parent string
 	_ = json.Unmarshal(in["reply_to"], &parent)
-	if parent == "" {
-		return out
-	}
-	sent := out.(localapi.SendResp)
-	// The reply is written: a failed report is told, and fails nothing.
-	if _, err := sv.s.Ack(r.Context(), sv.s.HumanID(), parent, sent.ReplyVersion); err != nil && !node.NotAddressed(err) {
+	sent, err := localapi.PersonReplied(r.Context(), sv.s, parent, out.(localapi.SendResp))
+	if err != nil {
 		logErr(r, err)
-		sent.Notes = append(sent.Notes, "Your reply is sent, but the message is not reported handled.")
 	}
 	return sent
 }

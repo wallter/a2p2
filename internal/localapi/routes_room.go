@@ -78,31 +78,33 @@ func roomRoutes(calls CallTable, s *node.Surface) {
 		}
 		return Empty{}, s.Leave(ctx, r.Room)
 	})
-	handle(calls, "room/list", func(ctx context.Context, r RoomListReq) (RoomsResp, error) {
-		rs, err := s.RoomList(ctx, r.Room)
+	handle(calls, "room/list", func(ctx context.Context, r RoomListReq) (RoomsResp, error) { return roomList(ctx, s, r) })
+}
+
+func roomList(ctx context.Context, s *node.Surface, r RoomListReq) (RoomsResp, error) {
+	rs, err := s.RoomList(ctx, r.Room)
+	if err != nil {
+		return RoomsResp{}, err
+	}
+	shared, err := s.SharedIDs(ctx)
+	if err != nil {
+		return RoomsResp{}, err
+	}
+	var writers map[string][]node.WriterView
+	if r.Room != "" {
+		writers, err = s.RoomWriters(ctx, rs)
 		if err != nil {
 			return RoomsResp{}, err
 		}
-		shared, err := s.SharedIDs(ctx)
-		if err != nil {
-			return RoomsResp{}, err
+	}
+	out := roomsOf(rs)
+	for i := range out {
+		for k := range out[i].Members {
+			out[i].Members[k].IDShared = shared[out[i].Members[k].Node]
 		}
-		var writers map[string][]node.WriterView
-		if r.Room != "" {
-			writers, err = s.RoomWriters(ctx, rs)
-			if err != nil {
-				return RoomsResp{}, err
-			}
+		for _, w := range writers[out[i].ID] {
+			out[i].Agents = append(out[i].Agents, writerOf(w))
 		}
-		out := roomsOf(rs)
-		for i := range out {
-			for k := range out[i].Members {
-				out[i].Members[k].IDShared = shared[out[i].Members[k].Node]
-			}
-			for _, w := range writers[out[i].ID] {
-				out[i].Agents = append(out[i].Agents, writerOf(w))
-			}
-		}
-		return RoomsResp{out}, nil
-	})
+	}
+	return RoomsResp{out}, nil
 }

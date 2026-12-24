@@ -146,8 +146,8 @@ func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	if out.Levels == nil {
 		out.Levels = []store.AgentLevel{}
 	}
-	for _, a := range st.Allowances {
-		out.Permissions = append(out.Permissions, PermissionOf(a))
+	if len(st.Grants)+len(st.Allowances) > 0 {
+		out.Permissions = append(grantsOf(st.Grants), permissionsOf(st.Allowances)...)
 	}
 	out.Files = FilesUsage{Held: st.Files.Held, Budget: st.Files.Budget, Unknown: st.Files.Unknown, UnknownBytes: st.Files.UnknownBytes}
 	out.UIFault = info.UIFault

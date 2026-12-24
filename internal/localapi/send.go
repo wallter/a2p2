@@ -197,3 +197,16 @@ func send(ctx context.Context, s *node.Surface, r incomingSend) (SendResp, error
 	}
 	return out, err
 }
+
+// PersonReplied reports the message handled that a reply of the person
+// answers. If that fails, the reply is sent all the same and its notes say so.
+func PersonReplied(ctx context.Context, s *node.Surface, parent string, sent SendResp) (SendResp, error) {
+	if parent == "" || sent.Already && sent.ParentEdited {
+		return sent, nil
+	}
+	if _, err := s.Ack(ctx, s.HumanID(), parent, sent.ReplyVersion); err != nil && !node.NotAddressed(err) {
+		sent.Notes = append(sent.Notes, "Your reply is sent, but the message is not reported handled.")
+		return sent, err
+	}
+	return sent, nil
+}
