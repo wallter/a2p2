@@ -18,7 +18,8 @@ OpenCode, Pi, Hermes Agent), and reading mail takes about half the processor tim
 Before you install it, run `a2p2 stop` and copy `~/.a2p2` (or `A2P2_HOME`): the
 database moves to schema 28 at the first start, and v0.19.0 refuses it then.
 Afterwards run `a2p2 install NAME` again for each harness, which brings the new
-hooks, and start your agent sessions again. Look through your scripts and
+hooks, and start your agent sessions again, for the last time: from this version
+on an open session goes over to the next one by itself (not on Windows). Look through your scripts and
 services: `status`, `room` and other commands no longer take `--as`, `inbox` has no
 `--wait` and no `--not-first`, and the local API is under `/v3/` (all under
 Removed). The wire version stays 3, so machines on v0.19.0 can stay in the same
@@ -43,6 +44,11 @@ Update now: the database changes, and this release fixes mail that came twice an
   limit unless `--wait SECONDS` gives one, and lets a burst settle for 2 seconds
   (`--settle`).
 - A wait whose time is up says how much is unread that did not wake it.
+- An open agent session stays open through an upgrade: at its next tool call its MCP
+  server goes over to the installed version, in the same process, with its name and
+  without a lost call. A session opened by v0.19.0 or earlier, or on Windows, needs
+  a restart. A call that a restart of the daemon cuts short is tried again for up to
+  8 seconds.
 - A wait goes on through an upgrade: it starts the installed version in its place
   with the time it has left. It starts a daemon that crashed, and waits quietly for
   one that was stopped.

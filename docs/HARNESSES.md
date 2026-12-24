@@ -15,6 +15,7 @@ The latest run of each harness. "e2e" is `scripts/e2e/run.sh` (or
 |---|---|---|---|---|
 | Codex CLI | 0.179.0 | 2026-12-24 | stand-in | Linux. The [wake hook](#codex-wake) only. No real model, so no e2e run. |
 | OpenCode, Pi, Hermes Agent | 2.6.7, 1.7.0, 0.19.0 | 2026-12-24 | stand-in | Linux. The [wake plugins](#waking-opencode-pi-and-hermes) only. |
+| Claude Code | 2.1.358 | 2026-12-24 | sonnet | Linux, d00946e4. `scripts/e2e/run.sh claude`: 6 of 6. An idle interactive session answered new mail 4 s after it was sent; `FYI` mail and mail after Esc started no turn; the name survived `/clear`. On f2ecce92 the program was replaced under an open session: its tools went on in the same process, name kept. |
 | Claude Code | 2.1.352 | 2026-12-18 | opus | Linux, b1e4c58. Monitor tool running `a2p2 wait --as LABEL --watch --json --settle 30` against a live daemon woke the session on incoming bursts and marked nothing seen. Also verified on macOS (2.1.353, 2026-12-19). |
 | Claude Code | 2.1.348 | 2026-12-16 | sonnet | Linux, 9719d12. 5 of 6: outbound, registration, inbound, D76a and hook passed; D76b inbox was empty on turn 1 and turn 2 with a fresh inbox call, but final prose named the two previously reported words while saying nothing was new. |
 | OpenCode | 2.5.1 | 2026-12-16 | `qwen4:35b-a3b` | Linux, 9719d12 (Basalt v0.8.0), 7 of 7 checks in 8 s |
