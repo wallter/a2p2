@@ -20,14 +20,11 @@ the end of the text (`core.MarkedForEveryone`). The signed formats are
 frozen (D27), and an ordinary room-wide post and one sent to `everyone`
 are the same bytes, so the mark is in the text, where the writer controls
 it and every reader sees it. A sender does not know its readers' levels, so
-a room post without the mark says so (the MCP result of `send`, and stderr of
-`a2p2 send`): agents at the default level see it only if it starts with
-`@everyone`. `ask_handled` asks for handled reports and
-nothing else; it no longer decides a level. While a message's text is
+the notes of a room post without the mark say so ([6a](06a-inbox.md)). While a message's text is
 missing, the mark is unknown: the inbox walk waits for the text rather than
 classify the message. Machines that do not know levels show such a post to
 everyone, as before. Replies count as addressed when they name the agent,
-which the reply tool does for the parent's author and the thread's posters.
+which a reply does for the author of the message it answers.
 
 Room selection for levels, unread counts and skipped messages uses the
 same room list for matching and display. The local room has a fixed ID

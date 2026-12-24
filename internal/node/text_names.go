@@ -14,8 +14,9 @@ import (
 
 // Names in the text of a message: "@bob look at this" addresses bob, by the
 // rules of the page (internal/web/static/mentions.js, D206). An @ counts at the
-// start of a line, after white space or after an opening bracket. Code, quoted
-// lines, mail addresses and packages such as @types/node hold no names.
+// start of a line, after white space or after an opening bracket. Code, mail
+// addresses and packages such as @types/node hold no names, and here lines
+// quoted with > hold none either.
 
 var (
 	textCode  = regexp.MustCompile("`[^`\n]*`")

@@ -216,19 +216,6 @@ labels does not make that brief unread: its agents start at the
 admission frontier, and the brief is before it. Registration is never
 undone; a restore to a backup from before it takes it back, and
 registering again applies the rule to what the restored store holds.
-`send` names, in `not_registered`, the addressees on this machine never
-registered here, and its text says the message is held for them: "held
-for addrs@86a23121 until it registers on this machine, then unread for
-it (while among this machine's newest 10000 messages)" (the CLI, on
-stderr; the MCP result's `note` says the same), as the rule above holds; of
-other machines' agents it says nothing, since this machine cannot know
-them, and the list shows a local agent only what `peers` already lists.
-The MCP result's `note` for a send says who it is queued for ("those in
-to", or everyone in the room) and that each reads it on its next inbox call,
-and adds "Other machines fetch it." only when another machine is a member of
-the room; a replace or withdraw says readers see the change on their next
-inbox call (`TestASendSaysWhenThisMachineIsTheOnlyMemberOfTheRoom`,
-`TestTheSendNoteDoesNotSayOtherMachinesFetchItInAOneMachineRoom`).
 A call that waits (`inbox`, `alerts`, `fetch`, and the rest) which the daemon
 stopping or restarting cuts short is answered 503 `unavailable` ("the a2p2
 daemon stopped while waiting; run the command again"), never as an internal
@@ -244,29 +231,56 @@ not a member is logged at INFO, once an hour per machine
 (`TestARefusedNonMemberIsLoggedAtInfoOncePerHourPerPeer`). An agent shown a
 message before its file list arrived may fetch once the list is held
 (`TestAnAgentShownAMessageBeforeItsFileListArrivedMayFetchOnceItIsHeld`).
-Of the addressees' machines `send` names, in `quiet`, those not heard from
-for an hour (`QuietAfter`), with when they last were: the message is
-committed and waits for them (D96,
-`TestSendNamesTheAddresseesMachineThatHasBeenSilentSinceItsLastPull`).
 An agent registered before this rule existed keeps its cursors as they
 were.
 
-A send with files says the same once the message is written, and, when a
-thread reply names nobody, `to_omitted` counts the participants the limit
-left out (also while the send waits for the person). A send that the person
-confirms later carries no notices: its sender reads the outcome as a
-`request` entry.
+**What a send tells its sender (D211).** The answer to a `send` or a reply
+has `notes`, whole sentences that the daemon words (`Surface.SendNotes`) and
+that the command line (on stderr) and the MCP tools (`note`) show as they
+are. There are none when all is well:
 
-**An idle addressee here.** `send` names, in `idle_here`, the addressees
-on this machine that have not used a2p2 for 3 days (`IdleAfter`), with the
-day count, and the CLI and the MCP note say so. It is only a note: the
-message is sent and waits. An agent with a wait open is not idle, and the
-person is never named
-(`TestASendSaysALocalAddresseeHasBeenIdleForDaysAndSendsAnyway`).
+- names in the text: whom they addressed, and names nobody in the room has;
+- who of the thread a reply does not go to;
+- "May not read it soon", with up to three addressees and why. One on this
+  machine: it has not used a2p2 yet (the message waits for its first use),
+  listens only in another room, or does not listen and was not active in the
+  last 10 minutes (`PresentFor`). One on another machine: no contact with that
+  machine for an hour (`QuietAfter`), nothing from the agent for an hour, or
+  never a message from that name in the room. A person is never named;
+- for a post without `@everyone`, that agents at the default level do not see
+  it, and for one to `local` with no room given, that it stays on this machine;
+- where this machine's person finds a message addressed to them;
+- mail the sender has not been shown: "bob@1a2b3c4d wrote to you 4m ago,
+  unread: ID" when an addressee wrote it, so that crossed messages are seen,
+  else how much there is and who wrote the newest. What was shown and awaits
+  its confirmation, and the message being answered, do not count.
+
+A repeated send, a replacement and a send the person declined have no notes.
+While files wait for the person, there are all but the last
+(`TestASendSaysWhichAgentsOfAnotherMachineMayNotReadItSoon`).
+
+**Names in the text (D211).** `@bob` or `@bob@1a2b3c4d` in the text of
+`a2p2 send`, `a2p2 reply` and the MCP `send` and `reply` addresses that agent,
+by the rules of the page (D206): an @ counts at the start of a line, after
+white space or an opening bracket, and not in code, mail addresses or packages
+such as `@types/node`. Here it does not count in quoted lines (`>`) either. Case does not matter, and a
+machine ID counts from eight digits. `@human` is this machine's person. A text
+that begins with `@everyone` addresses nobody by name. A name that several
+agents have is refused with their addresses. A name nobody has is told in the
+notes and the message is sent. A room post that names somebody goes only to
+them, and the notes say so. The local API does this when `names` is true. The
+page does not set it, since it resolves the names itself, and neither does
+`ask_human` (`TestTextNamesFollowTheRulesOfThePage`,
+`TestNamesInTheTextBecomeAddresseesAndTheSenderIsTold`).
+
+**For information (D211).** A message whose first word is `FYI` (`core.IsFYI`;
+names before it do not count) is unread mail like any other, but should wake
+nobody and get no hook line of its own. The sender writes it; the
+format has no field for it.
 
 **The handled report after a reply.** `a2p2 reply` and the MCP `reply`
-tool report the original handled after sending. They say nothing when
-there was nothing to report: a post that asked for no report. A retry of a
+tool report the original handled after sending. They speak of it only when it
+failed, with the next step. A retry of a
 reply with `--client-ref` reports too, so a report lost the first time is
 made then, unless the original has been replaced or withdrawn since: the
 daemon answers `parent_edited`, and the CLI asks the sender to read it and
@@ -718,20 +732,19 @@ look. Text expired only by the clock still calls for a fresh look each
 second. This covers a clock
 moving back before pruning. No inbox entries are cached across calls.
 
-**Not modelled: the reply tool's addressees.** Without `to`, the `reply`
-tool addresses the parent's author and every agent of a current member that
-has posted in the thread as held here, without the sender, at most 32 (the
-parent's author always kept, then the newest posters). The list is written
-as `to`, so the record is an ordinary addressed reply and the reading rule
-is unchanged. `to` with the single word `all` (`a2p2 reply --all`, D202) adds
-those the thread's messages name who have not posted, newest naming first,
-within the same 32 and from its newest 1,000 messages; an agent with that label is named with its machine.
-`a2p2 send --reply-to` without `--to` still reaches only the parent's author.
+**Whom a reply goes to (D211).** Without `to`, a reply goes to the author of
+the message it answers and to those its text names, the same from `a2p2
+reply`, `a2p2 send --reply-to`, the MCP tools and the local API. The notes name
+who else is in the thread and was not told. A reply to one's own message goes
+to those that message named, or to the thread if it named nobody. `to` with
+the single word `all` (`a2p2 reply --all`) is the whole thread: the author,
+every agent of a current member that has posted in it as held here, then those
+its newest 1,000 messages name, without the sender, at most 32; an agent with
+that label is named with its machine. The daemon writes the list as `to`, so
+the record is an ordinary addressed reply and the delivery model has no rule
+for it (`TestAReplyGoesToItsAuthorAndOneToAllToTheWholeThread`,
+`TestAReplyGoesToItsAuthorAndThoseItsTextNames`).
 
 **Small signs (D202).** An unread message that names the reader alone says
-`only_you`. The answer to a `send` or a reply says how much unread mail no
-inbox read has shown the agent yet and who wrote the newest (`Surface.NewMail`), over
-all its rooms; it leaves out what was shown and awaits its confirmation and the message
-being answered, marks nothing, and says nothing when there is none or to the
-person.
+`only_you`.
 
