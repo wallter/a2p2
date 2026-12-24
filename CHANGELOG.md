@@ -34,8 +34,13 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - With several busy rooms, messages arrive in tens of milliseconds, not in a second.
 - A new machine fetches a long room 2.5 times as fast, and the machine that gives it
   spends a tenth of the processor time.
-- Reading an empty inbox costs a third to a half, and registering an agent a sixth, in
-  homes with many rooms.
+- In homes with many rooms the database is a third of the size, a send takes 6 ms
+  instead of 80, an empty inbox 11 instead of 54, and the hooks' look for unread mail 4
+  instead of 71 (500 rooms, 400 agents, 50,000 messages). Small homes gain a fifth
+  to six times the speed.
+- The database moves to schema 29 at the first start, in about a second for a usual home.
+  Older versions refuse it then. The file of an existing home does not shrink; what is
+  freed is used again.
 - You no longer have to stop a2p2 and copy `~/.a2p2` by hand before an upgrade. A
   systemd unit of your own needs `RestartPreventExitStatus=4 5 6`.
 - `a2p2 join` notices an approval within 5 seconds. Before, it asked less and less

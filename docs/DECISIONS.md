@@ -176,6 +176,7 @@ new entries.
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
 | D199 | An early answer that wants a file is no spin | 2026-12-22 | current | [here](#d199) |
 | D224 | The slot of a waiting pull follows the answer time of its peer | 2026-12-24 | current | [here](#d224) |
+| D225 | Read positions are marks; which rooms are silent is asked once | 2026-12-24 | current | [here](#d225) |
 | D223 | `alerts` becomes part of `doctor`; `whoami` names unanswered messages (supersedes D218 in part) | 2026-12-24 | current | [here](#d223) |
 | D222 | A copy before each upgrade, and `a2p2 backup` | 2026-12-24 | current | [here](#d222) |
 | D221 | An open MCP server replaces itself with the installed version | 2026-12-24 | current | [here](#d221) |
@@ -4602,3 +4603,18 @@ message took a second (now 32 ms).
 **Rejected.** More slots: listeners of earlier versions allow 4 at once.
 **Revisit if** uneven links draw many 429 answers. A guess that is too short makes the
 listener answer 429, and the requester backs off as before.
+
+<a id="d225"></a>
+## D225. Read positions are marks; which rooms are silent is asked once (2026-12-24)
+
+**What.** One rowid, the newest record when an agent registered or at its last Seen in a room, says
+its position in every stream. A row stays only for a stream where that would be wrong. One question
+finds the rooms that hold nothing for the agent; a room's part of the answer is kept for all agents.
+Schema 29.
+**Why.** There was a row for each agent and stream, and every daemon start begins a stream in each
+room: 2.6 million rows in a large home, 98 % of which never moved. Rowids already carried the
+register window, and copies keep them.
+**Rejected.** `WITHOUT ROWID` alone (half as large, still agents x streams); a number of its own on
+each record (rewrites all, says what the rowid says).
+**Revisit if** records are ever deleted singly, or the database must be compacted: `VACUUM` may
+number rows again.
