@@ -106,16 +106,18 @@ func (c *Client) versionError(ctx context.Context) error {
 	return &Error{Msg: VersionText(daemon, Program), User: true, Code: node.ErrorVersion}
 }
 
-// unknownCall explains a call that the daemon does not have. With the same
-// number on both sides it may be a call that one build added, or a mistake.
+// unknownCall explains a call that the daemon does not have. Builds with the
+// same number can differ by a call: that is a version matter too, but nothing
+// says which is older. In one build it is a mistake.
 func (c *Client) unknownCall(ctx context.Context, name string) error {
 	daemon, err := c.DaemonVersion(ctx)
 	if err != nil || daemon.API != API {
 		return c.versionError(ctx)
 	}
 	msg := fmt.Sprintf("the running a2p2 daemon (%s) has no call %s", daemon.Version, name)
-	if daemon.Version != Program {
-		msg += fmt.Sprintf(": if it is older than this a2p2 (%s), run a2p2 stop, then the command again", Program)
+	if daemon.Version == Program {
+		return &Error{Msg: msg, User: true, Code: node.ErrorInvalid}
 	}
-	return &Error{Msg: msg, User: true, Code: node.ErrorInvalid}
+	msg += fmt.Sprintf(": if it is older than this a2p2 (%s), run a2p2 stop, then the command again", Program)
+	return &Error{Msg: msg, User: true, Code: node.ErrorVersion}
 }

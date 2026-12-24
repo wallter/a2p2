@@ -12,8 +12,9 @@ A program and a daemon with different numbers refuse each other before
 anything is read or written: the daemon answers a path of another number with
 400 and code `version_mismatch`, and the client turns that into one sentence
 that says which of the two is older and what to do. If a daemon of the same
-number lacks a call, the client names the call and both builds
-(`invalid_request`). Two paths never change: `GET /version` answers
+number lacks a call, the client names the call and says what to do if the
+daemon is the older one (`version_mismatch`; `invalid_request` if both are the
+same build). Two paths never change: `GET /version` answers
 `{"version","api"}`, and `POST /v2/stop` stops the daemon, so any a2p2 can stop
 any daemon.
 
