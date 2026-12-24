@@ -411,3 +411,8 @@ func TestANarrowPageStartsAtTheConversation(t *testing.T) {
 	t.Parallel()
 	runScenario(t, "narrow")
 }
+
+func TestWhatWaitsShowsItsContextAndHandsTheFocusOn(t *testing.T) {
+	t.Parallel()
+	runScenario(t, "waiting")
+}

@@ -44,7 +44,7 @@
   <main>
     <div id="aside" role="region" aria-labelledby="updates-title">
       <header class="updates-head">
-        <h2 id="updates-title">Updates</h2>
+        <h2 id="updates-title" tabindex="-1">Updates</h2>
         <button id="close-updates" type="button" class="icon" aria-controls="aside" aria-label="Collapse updates" title="Collapse updates"></button>
       </header>
       <p id="updates-empty" class="sub" hidden>No pending updates.</p>
@@ -52,7 +52,6 @@
         <h2 id="needs-title">Needs you</h2>
         <div id="outcome" class="sub" role="status"></div>
         <div id="retries"></div>
-        <div id="requests"></div>
         <div id="alerts"></div>
         <div id="questions-head" class="qhead">
           <h3 id="questions-title" hidden>Questions</h3>
@@ -60,6 +59,8 @@
         </div>
         <p id="questions-note" class="sub" hidden>Messages addressed to you or everyone stay until you reply or mark them handled. Marking approves nothing.</p>
         <div id="questions"></div>
+        <h3 id="requests-title" hidden></h3>
+        <div id="requests"></div>
       </section>
       <section id="foryou" aria-labelledby="foryou-title" hidden>
         <details id="foryou-list">
@@ -172,6 +173,7 @@
 <script src="/requests.js"></script>
 <script src="/questions.js"></script>
 <script src="/replies.js"></script>
+<script src="/updates.js"></script>
 <script src="/composer.js"></script>
 <script src="/mentions.js"></script>
 <script src="/dialogs.js"></script>

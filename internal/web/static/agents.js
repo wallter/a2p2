@@ -37,7 +37,8 @@ function renderDirectory() {
   const activeIds = new Set((S.st.agents || []).filter(isActive).map(a => a.id));
   $("agents-omitted").hidden = !S.agentsOmitted;
   $("agents-omitted").textContent = S.agentsOmitted + " more, not active lately, not listed. a2p2 status --all lists every agent.";
-  const snapshot = JSON.stringify([[...activeIds], S.agentsOmitted, S.st.agents, S.st.listeners, S.st.levels, S.st.name, S.st.node, rooms().map(r => [r.id, r.label]),
+  const asked = new Map(S.questions.filter(q => q.from_this_machine).map(q => [q.from.split("@")[0], q.key]).reverse());
+  const snapshot = JSON.stringify([[...activeIds], [...asked], S.agentsOmitted, S.st.agents, S.st.listeners, S.st.levels, S.st.name, S.st.node, rooms().map(r => [r.id, r.label]),
     Math.floor(Date.now() / 60000)]);
   if (snapshot === S.sigs.agents) return;
   S.sigs.agents = snapshot;
@@ -45,7 +46,7 @@ function renderDirectory() {
   renderAgents(ordered, activeIds);
   const agents = ordered.filter(a => a.label !== "human");
   const active = agents.filter(a => activeIds.has(a.id));
-  const rows = active.slice(0, 8).map(a => [a.id, escapeDisplay(a.label || a.id), lastHere(a), a.listening === true, watcherOf(a.id)]);
+  const rows = active.slice(0, 8).map(a => [a.id, escapeDisplay(a.label || a.id), lastHere(a), a.listening === true, watcherOf(a.id), asked.get(a.label)]);
   const sig = JSON.stringify([rows, active.length, agents.length, S.agentsOmitted, S.st.name, S.st.node]);
   if (sig === S.sigs.directory) return;
   S.sigs.directory = sig;
@@ -55,15 +56,22 @@ function renderDirectory() {
   const list = $("agents");
   const focused = list.contains(document.activeElement) ? document.activeElement.dataset.agent : null;
   const old = new Map(Array.from(list.children, li => [li.firstChild.dataset.agent, li]));
-  rows.forEach(([id, label, age, listening, watcher], index) => {
-    const li = old.get(id) || el("li", "", btn("", "worker", () => openDetails("agents-tab", label)));
+  rows.forEach(([id, label, age, listening, watcher, question], index) => {
+    const li = old.get(id) || el("li", "", btn("", "worker", () => {
+      const key = li.firstChild.dataset.question;
+      if (!key) return openDetails("agents-tab", label);
+      showNav(false);
+      showNeed(key);
+    }));
     old.delete(id);
     const button = li.firstChild;
     button.dataset.agent = id;
-    button.setAttribute("aria-haspopup", "dialog");
+    if (question) button.dataset.question = question; else delete button.dataset.question;
+    button.setAttribute("aria-haspopup", question ? "false" : "dialog");
     const tag = el("span", "age", age);
     button.replaceChildren(avatar(id, "local"), iso(label), tag);
-    if (watcher) tag.replaceChildren(listeningMark(watcher), age);
+    if (question) tag.replaceChildren(el("span", "asked", "asked you"));
+    else if (watcher) tag.replaceChildren(listeningMark(watcher), age);
     else if (listening) tag.replaceChildren(listeningMark());
     if (list.children[index] !== li) list.insertBefore(li, list.children[index] || null);
   });
@@ -112,7 +120,7 @@ function renderAgents(agents, activeIds) {
     }
     const row = el("div", "agent", avatar(a.id, person ? "self" : "local"),
       el("div", "", el("strong", "", name), " ", el("span", "sub", escapeDisplay(a.harness) + " · " + age),
-        person ? null : el("div", "sub", "level " + (words.length ? words.join(", ") + "; other rooms: " + def : def + " in every room"))));
+        person || (!words.length && def === "all") ? null : el("div", "sub", "level " + (words.length ? words.join(", ") + "; other rooms: " + def : def + " in every room"))));
     row.activeAgent = active;
     row.agentSignature = sig;
     row.dataset.id = a.id;

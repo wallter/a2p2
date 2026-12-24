@@ -22,9 +22,11 @@ function btn(label, cls, fn, title) {
 }
 const fp = (id) => String(id || "").slice(0, 8);
 
+const plural = (n, word) => n + " " + word + (n === 1 ? "" : "s");
+
 function sizeText(n) {
   n = Number(n) || 0;
-  if (n < 1024) return n + " bytes";
+  if (n < 1024) return plural(n, "byte");
   const units = ["KiB", "MiB", "GiB"];
   let v = n / 1024, u = 0;
   while (v >= 1024 && u < units.length - 1) { v /= 1024; u++; }

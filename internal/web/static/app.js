@@ -180,44 +180,8 @@ function initWorkspace() {
   });
 }
 
-function initUpdates() {
-  const toggle = $("toggle-updates"), aside = $("aside");
-  const key = "a2p2.updatesCollapsed", narrow = matchMedia("(max-width: 48rem)");
-  let choice = recall(key);
-  function sync(focusWasInside = false) {
-    const sc = $("stream");
-    const wasHidden = aside.hidden;
-    const wasAtBottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 40;
-    const empty = $("needs").hidden && $("foryou").hidden && $("permissions").hidden;
-    const collapsed = choice === "true" || (choice !== "false" && (empty || narrow.matches));
-    $("updates-empty").hidden = !empty;
-    const returnFocus = collapsed && (focusWasInside || aside.contains(document.activeElement));
-    aside.hidden = collapsed;
-    toggle.setAttribute("aria-expanded", String(!collapsed));
-    const n = waitingForPerson(S), label = !collapsed ? "Hide updates" : "Show updates" + (n ? " (" + n + ")" : "");
-    if (toggle.textContent !== label) toggle.textContent = label;
-    if (returnFocus) toggle.focus();
-    if (wasAtBottom && wasHidden && !collapsed && !selectedMatch && !$("msgs").contains(document.activeElement)) {
-      sc.scrollTop = sc.scrollHeight;
-    }
-    if (wasHidden !== collapsed) trackScroll();
-  }
-  function change(collapsed) {
-    choice = String(collapsed);
-    sync();
-    remember(key, choice);
-  }
-  toggle.addEventListener("click", () => change(!aside.hidden));
-  $("close-updates").addEventListener("click", () => {
-    change(true);
-    toggle.focus();
-  });
-  sync();
-  return sync;
-}
-
 initWorkspace();
-const syncUpdates = initUpdates();
+syncUpdates();
 (async () => {
   if (code) {
     busy = true;

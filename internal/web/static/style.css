@@ -146,6 +146,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-
 .listening { position: relative; display: inline-flex; align-items: center; gap: .3rem; font-size: .78rem; color: var(--ok); }
 .listening svg { width: 1rem; height: 1rem; }
 .worker .listening { color: var(--ok); font: inherit; }
+.asked { color: var(--warn); font-weight: 650; }
 .listening.watcher { color: var(--muted); }
 .worker .age { display: inline-flex; align-items: center; gap: .3rem; min-height: 1rem; }
 #all-agents { margin: .45rem; }
@@ -323,9 +324,11 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-
 /* A choice sends a reply and cannot look like an approval. */
 .qcard.ask { border: 1px solid var(--line); }
 .qcard .sub + .sub { margin-top: .45rem; }
+.qcard details { margin-top: .45rem; font-size: .85rem; color: var(--muted); }
+#requests-title:not([hidden]) { margin-top: 1.4rem; font-size: .95rem; }
 .qcard.ask > .sub:first-child bdi:first-child { color: var(--fg); font-weight: 650; }
-.qcard.ask > .sub:nth-child(2) { border-bottom: 1px solid var(--line); padding-bottom: .75rem; }
-.qcard .txt { margin-top: .85rem; }
+.qcard .txt { margin-top: .6rem; }
+.qcard .send { font-weight: 650; }
 .qcard textarea { display: block; margin-top: .6rem; width: 100%; max-height: 12rem; resize: vertical; font-size: 1rem; }
 .qcard .choice { text-align: left; }
 .qcard .link { text-align: left; }

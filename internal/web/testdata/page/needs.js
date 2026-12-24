@@ -79,6 +79,7 @@ module.exports = ({ win, $, inPage, idle, sleep, stdinLine, calls, net, spec, er
     n.paths = calls.map((c) => c.path);
     if (spec.replying) {
       n.acksBeforeRelease = n.acks.length;
+      n.outcomeBeforeRelease = $("outcome").textContent;
       n.release();
       net.holdSend = null;
       await idle("the held reply");

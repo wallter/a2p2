@@ -69,8 +69,9 @@ type needsResult struct {
 			Rows int `json:"rows"`
 			Acks int `json:"acks"`
 		} `json:"duringSeen"`
-		AcksBeforeRelese int `json:"acksBeforeRelease"`
-		After            struct {
+		AcksBeforeRelese     int    `json:"acksBeforeRelease"`
+		OutcomeBeforeRelease string `json:"outcomeBeforeRelease"`
+		After                struct {
 			Cards    []string `json:"cards"`
 			Outcome  string   `json:"outcome"`
 			Button   bool     `json:"button"`
@@ -240,8 +241,11 @@ func TestMarkAllHandledLeavesAMessageWhoseReplyIsInProgress(t *testing.T) {
 	if c := got.Needs.After.Cards; len(c) != 0 {
 		t.Errorf("after the reply ended the list holds %q: the reply handles its own message", c)
 	}
-	if !strings.Contains(got.Needs.After.Outcome, "reply is being sent") {
-		t.Errorf("the outcome line does not say a reply was left: %q", got.Needs.After.Outcome)
+	if !strings.Contains(got.Needs.OutcomeBeforeRelease, "reply is being sent") {
+		t.Errorf("the outcome line does not say a reply was left: %q", got.Needs.OutcomeBeforeRelease)
+	}
+	if !strings.HasPrefix(got.Needs.After.Outcome, "Replied to alice@") {
+		t.Errorf("the outcome line does not say that the reply went out: %q", got.Needs.After.Outcome)
 	}
 }
 

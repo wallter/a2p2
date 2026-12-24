@@ -19,14 +19,16 @@ function requestCreatedText(r) {
 }
 
 function requestCard(r, row) {
-
-  const c = el("div", "qcard", el("div", "sub", "Request " + fp(r.id)), el("div", "txt", ...isolated(r.text)));
+  const files = r.kind === "send_files";
+  const c = el("div", "qcard", el("div", "sub", "Request " + fp(r.id)),
+    files ? el("div", "txt send", "Send " + plural((r.files || []).length, "file") + "?") : el("div", "txt", ...isolated(r.text)));
+  c.tabIndex = -1;
   const created = requestCreatedText(r);
   const ageEl = created ? el("div", "sub", created) : null;
   const due = r.deadline && !String(r.deadline).startsWith("0001") ? (fmt(r.deadline) || r.deadline) : "";
   if (r.warning) c.append(el("div", "warnline", "Warning: ", ...isolated(r.warning)));
-  if (r.kind === "send_files") {
-    c.append(sendTerms(r));
+  if (files) {
+    c.append(...sendTerms(r));
     if (ageEl) c.append(ageEl);
     if (due) c.append(el("div", "sub", "Expires " + due + ", declined unless approved"));
   } else {
@@ -58,30 +60,40 @@ const NAME_NOTES = {
   "": "Check the machine's fingerprint, not its name.",
 };
 
+// What a send with files sends, for whom and to whom. What a person cannot judge
+// is under Details; the approval sends all of it back as it came.
 function sendTerms(r) {
-  const t = el("dl", "terms");
-  const row = (k, ...v) => t.append(el("dt", "", k), el("dd", "", ...v));
-  row("agent", r.agent || "");
-  row("room", iso(escapeDisplay(r.room_label)), " (" + r.room + ")");
+  const shown = el("dl", "terms"), more = el("dl", "terms");
+  const row = (list, k, ...v) => list.append(el("dt", "", k), el("dd", "", ...v));
   const to = r.to || [];
-  if (to.length === 1 && to[0] === "everyone") row("to", "everyone in the room (" + (r.members || 0) + " members)");
-  else if (to.length) row("to", to.join(", "));
-  else if (r.reply_to) row("to", (r.reply_author ? r.reply_author + ", " : "") + "the author of message " + r.reply_to);
-  if (r.reply_to) row("reply to", r.reply_to);
-  if (r.replaces) row("replaces", r.replaces.id + ": \"" + r.replaces.line + "\"",
-    ...(r.replaces.version ? [el("div", "sub", "its version " + r.replaces.version)] : []),
+  row(shown, "agent", r.agent || "");
+  row(shown, "room", iso(escapeDisplay(r.room_label)));
+  if (to.length === 1 && to[0] === "everyone") row(shown, "to", "everyone in the room (" + plural(r.members || 0, "member") + ")");
+  else if (to.length) row(shown, "to", to.join(", "));
+  else if (r.reply_to) row(shown, "to", r.reply_author || "the author of message " + fp(r.reply_to));
+  if (r.reply_to) row(shown, "reply to", "message " + fp(r.reply_to));
+  if (r.replaces) row(shown, "replaces", "message " + fp(r.replaces.id) + ": \"" + r.replaces.line + "\"",
     el("div", "sub", "the replacement keeps its recipients and has only the files listed here"));
+  row(shown, "text", el("pre", "body", r.body || r.text_line || ""));
 
-  row("text", el("pre", "body", r.body || r.text_line || ""));
-  (r.files || []).forEach((f, i) => row("file " + (i + 1), el("div", "path", f.path),
-    el("div", "sub", f.name + ", " + sizeText(f.size) + ", sha384 " + f.sha384 + (f.kept ? ", kept from the message replaced" : ""))));
-  row("terms", r.terms || "");
-  return t;
+  row(more, "request", ...isolated(r.text));
+  row(more, "room id", r.room);
+  if (r.reply_to) row(more, "reply to", r.reply_to);
+  if (r.replaces) row(more, "replaces", r.replaces.id, r.replaces.version ? ", version " + r.replaces.version : "");
+  (r.files || []).forEach((f, i) => {
+    row(shown, "file " + (i + 1), el("div", "path", f.path),
+      el("div", "sub", f.name + ", " + sizeText(f.size) + (f.kept ? ", kept from the message replaced" : "")));
+    row(more, "file " + (i + 1) + " sha384", f.sha384);
+  });
+  row(more, "terms", r.terms || "");
+  return [shown, el("details", "", el("summary", "", "Details"), more)];
 }
 
 const pendingDecisions = new Map();
 function renderRequests() {
-  const box = $("requests");
+  const box = $("requests"), title = $("requests-title");
+  title.hidden = !S.requests.length;
+  title.textContent = "Requests (" + S.requests.length + ")";
   if (!S.requests.length && !box.firstChild) return;
   const focused = document.activeElement;
   const live = new Set(S.requests.map(r => r.id));

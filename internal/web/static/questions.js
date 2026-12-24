@@ -45,6 +45,7 @@ function renderNeeds() {
   al.replaceChildren();
   for (const a of alerts) al.append(el("div", "warnline", a.kind + " in ", ...roomNode(a.room), ": " + escapeDisplay(a.text) + (a.since ? " (since " + fmt(a.since) + ")" : "")));
   $("questions-title").hidden = !qs.length;
+  $("questions-title").textContent = "Questions (" + qs.length + ")";
   $("questions-note").hidden = !qs.length;
   $("mark-all").hidden = qs.length < 2;
   const box = $("questions");
@@ -58,7 +59,7 @@ function renderNeeds() {
     const prev = existing.get(m.key);
     existing.delete(m.key);
     if (prev && prev.dataset.version === m.version) {
-      prev.firstChild.replaceChildren(...askedBy(m), " ", prev.md.link);
+      prev.firstChild.replaceChildren(...askedBy(m));
       continue;
     }
     const input = el("textarea");
@@ -78,15 +79,29 @@ function renderNeeds() {
         ? showQuestionError(m, error, HIDDEN_CHOICE) : answer(c)));
     }
     row.append(input, btn("Send reply", "", () => answer(input.value)), btn("Mark handled without replying", "link", () => dismissQuestion(m, error)));
+    row.append(btn("Open thread", "link", () => { openRoom(m.room); openThread(m.thread || m.id, m.id); }));
     const md = messageBody(m, m.text || "", "txt", "card");
-    const card = el("div", "qcard ask", el("div", "sub", ...askedBy(m), " ", md.link), el("div", "sub", ASK_NOTE),
+    row.append(md.link);
+    const card = el("div", "qcard ask", el("div", "sub", ...askedBy(m)), m.choices?.length ? el("div", "sub", ASK_NOTE) : null,
       md.body, md.expand, row, error);
+    card.tabIndex = -1;
     card.md = md;
     card.dataset.key = m.key;
     card.dataset.version = m.version;
     if (prev) prev.replaceWith(card); else box.append(card);
   }
-  for (const obsolete of existing.values()) obsolete.remove();
+  // The card that held the focus is gone: go on with the one that takes its place.
+  let lost = -1;
+  for (const obsolete of existing.values()) {
+    if (obsolete.contains(document.activeElement)) lost = Array.from(box.children).indexOf(obsolete);
+    obsolete.remove();
+  }
+  if (lost >= 0) box.children[Math.min(lost, box.children.length - 1)]?.focus();
+}
+// tell says what an action did, for a while.
+function tell(text) {
+  S.outcome = text;
+  setTimeout(() => { if (S.outcome === text) S.outcome = ""; }, 15000);
 }
 
 const askedBy = (m) => [...sentBy(m), (m.to || []).includes(S.st.human) ? ", asked of you" : ", asked of everyone in the room"];
@@ -155,6 +170,7 @@ async function sendAnswer(m, text, error) {
     await api("/api/send", { room: m.room, text, reply_to: m.id, reply_version: m.version });
     sent = true;
     await finishQuestion(m);
+    tell("Replied to " + escapeDisplay(m.from) + " in " + roomLabel(m.room) + ".");
   } catch (e) {
     const message = sent ? "Reply sent. Could not mark the question handled. " + e.message
       : refused(e) ? "Reply refused. " + e.message
@@ -176,7 +192,10 @@ async function settleReplied(reply) {
 async function dismissQuestion(m, error) {
   if (answering.has(m.key)) return;
   answering.add(m.key);
-  try { await finishQuestion(m); } catch (e) {
+  try {
+    await finishQuestion(m);
+    tell("Marked handled: " + questionName(m) + ".");
+  } catch (e) {
     showQuestionError(m, error, e.message);
   } finally { answering.delete(m.key); }
 }
