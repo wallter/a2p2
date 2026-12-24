@@ -173,30 +173,13 @@ The rule is `node.AgentActive`; the daemon marks each writer in its reply.
 does not keep an agent listed. `status --all` lists every agent, and the JSON
 of `room list` every writer.
 
-**Filtered unread mail (D122).** The shim checks filter bounds and
-view conflicts before confirming a previous page. It sends `from`
-and `first` in `seen.next` when confirming and reading immediately,
-unless the call sets a level (D133). Otherwise, including when the daemon
-returns no next page field, the filtered read uses `inbox_wait`. An unknown route
-ends the call with a restart hint. Filtering before pagination keeps
-unrelated mail out of the byte budget, receipts and confirmation token.
-
 **Quiet inbox checks (D132).** An empty read, peek or history view
 needs the local room ID only if it lists subscription levels. The shim skips
 the status lookup otherwise. The daemon still reserves the peer notice
 in its byte budget. The shim omits it only when no messages, rooms,
-levels or notes are shown. A note about earlier mail can name a room.
-Counts, timeout flags and confirmation semantics stay the same.
-
-**Repeat reminders (D76).** The shim counts matching keys and versions
-and holds the new page under one lock. One list keeps up to eight pending
-offers in order. An exact repeat of the latest page shares its immutable
-keys and versions, with a separate token. Otherwise the shim indexes only
-the incoming page and counts each entry once across all pending offers
-before evicting the oldest. A reminder
-must fit the requested or default byte budget after the messages and
-token. An unknown token says nothing about whether another call already
-confirmed that page.
+levels or notes are shown. An empty inbox says in one note how many messages
+the reading level left out and how to read them, and in one about a new label where earlier
+mail is, each once in a session.
 
 **Session startup (D121).** The stdio launcher builds either the regular
 server or the two-tool worker server. It reuses the machine and local
@@ -210,8 +193,7 @@ After registration, `whoami` makes one `identity` call. The daemon resolves dupl
 rooms set aside. It checks each remaining inbox once for both the reading
 level and count, skipping the stream walk when the reader has caught up.
 Different rooms can reflect different instants. The shim keeps the machine key and local room ID so the next inbox can
-identify local messages without requesting machine status. A daemon
-that lacks the route is refused with the restart error (D163).
+identify local messages without requesting machine status.
 If the daemon reports `not_registered`, the shim registers again and
 retries identity once. Other errors reach the caller.
 
@@ -220,7 +202,7 @@ version in that identity response (D140).
 Only include `different_versions` when both are known and differ.
 
 **Open waits (D124).** After counting mail, the daemon takes one snapshot
-of the label’s open waits under the activity board lock. Each marked wait
+of the label’s open waits under the activity board lock. Each `a2p2 wait`
 counts against its resolved room ID or all rooms. For each room, look
 for an unfiltered wait in either scope before checking filtered waits.
 A plain inbox wait affects only `listening`. Ending a wait removes its
@@ -385,8 +367,7 @@ suggests asking the lead via `send`. This fits within the space the daemon
 reserved for the regular thread instructions. The full MCP server gives a
 runnable `inbox {"thread":"ID"}` request and the CLI equivalent. The
 message named comes first in that view and is given whole, however large
-(D186). Opening it without `seen` leaves the cut
-page unread. Both hints fit the space the daemon reserves for its own longer hint.
+(D186), and it is read then. Both hints fit the space the daemon reserves for its own longer hint.
 
 `ask_human` addresses this machine's person by
 its full key and names it in `answer_from` by the full key; the answer

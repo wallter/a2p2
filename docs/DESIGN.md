@@ -152,7 +152,7 @@ the corresponding protocol sections.
 | 4b. Pull: triggers | [04b-triggers.md](design/04b-triggers.md) | When and from whom machines pull: triggers, anchors, the budget, batching, spins, cost and inbound connections | internal/node, internal/peer |
 | 5. Storage | [05-storage.md](design/05-storage.md) | The SQLite home: the schema, what stage 1 keeps and the tables | internal/store |
 | 6a. Reading: the inbox | [06a-inbox.md](design/06a-inbox.md) | The inbox walk from the cursors, registration, what a new agent sees and waiting | internal/node, internal/localapi |
-| 6b. Reading: levels and pages | [06b-levels.md](design/06b-levels.md) | Reading levels, receipts, pages under a byte budget, the harness cap and seen tokens | internal/node, internal/localapi, internal/mcpshim |
+| 6b. Reading: levels and pages | [06b-levels.md](design/06b-levels.md) | Reading levels, receipts, pages under a byte budget and the harness cap | internal/node, internal/localapi, internal/mcpshim |
 | 6c. Reading: views | [06c-views.md](design/06c-views.md) | Handled reports, reading order, short ids, the API version, replies, thread and branch views, trace and fork alerts | internal/node, internal/localapi, internal/store |
 | 6d. Surfaces | [06d-tools.md](design/06d-tools.md) | The MCP tool set, the page's Needs you, alerts, one daemon per home, networking and client_ref | internal/mcpshim, internal/web, internal/harness, internal/localapi, cmd/a2p2 |
 | 7. Trust changes | [07-trust-changes.md](design/07-trust-changes.md) | Joining, invites, admin requests, permissions and removals | internal/node, internal/store, internal/peer |

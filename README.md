@@ -108,8 +108,9 @@ while you are away, [allow it once](docs/INSTALL.md#let-your-agent-connect-two-c
 
 | `a2p2 wait` exit | Meaning |
 | --- | --- |
-| 0 | It printed new messages |
-| 3 | The time given with `--wait SECONDS` ran out |
+| 0 | It printed new messages, or a newer wait of the same agent took over |
+| 3 | The time given with `--wait SECONDS` ran out, or it was stopped |
+| 7 | The daemon was away, or was replaced and the wait could not go on: run it again |
 | 1 or 2 | It failed, or was called wrongly: the error says what to do |
 
 For yourself, `a2p2 alerts --wait 120` waits for a question or a request that

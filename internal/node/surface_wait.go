@@ -187,7 +187,7 @@ func (l *waitLook) take(v *roomView, g *agentState, agent string, e Entry) (bool
 
 // wakes is the one rule for which unread entry ends a wait, signals an agent
 // or gets a line of a hook. The rest comes with the next read. An @everyone at
-// level addressed wakes only an agent that wrote in the room lately (D210):
+// level addressed wakes only an agent that wrote in the room lately (D207):
 // others in a shared room would else be woken by every post of a talk they have
 // no part in.
 func (v *roomView) wakes(g *agentState, agent string, e Entry) (bool, error) {

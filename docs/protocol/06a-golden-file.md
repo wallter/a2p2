@@ -21,20 +21,20 @@ checks that the SDK client receives this text on every supported revision.
 
 **A worker's server** (`a2p2 mcp --lead AGENT`, D105) has two tools instead
 of these seven, under 1,000 bytes: `send` (`text`, `reply_to`), to the lead
-and nobody else, and `inbox` (`wait_seconds`, `seen`, `max_bytes`). Both act
+and nobody else, and `inbox` (`wait_seconds`, `max_bytes`). Both act
 in the local room only. D149 applies the regular unread page budget and
 harness cap. Empty pages omit the suggestion to use `recent` because
 workers have no history view. For a cut message, `text_cut` gives the
 omitted byte count and suggests asking the lead via `send`. Workers
 cannot request a thread. The worker reads at level `addressed`, so messages from
 other senders can also arrive. The startup instructions name the lead.
-The worker confirms each reviewed page with `seen`, including the last.
+A page counts as read once it is returned, a cut message in it too.
 Results have the same shape as the regular tools.
 
 Annotations: `whoami` and `peers` are read-only (and idempotent). The
 others write and say so with an explicit `destructiveHint`: `send` is
 destructive, since `replaces` rewrites or withdraws an earlier message;
-`inbox` (it confirms a reviewed page when passed its `seen` token), `reply`, `ask_human` and `ack` only
+`inbox` (it marks what it returns seen), `reply`, `ask_human` and `ack` only
 add records; `ack` is idempotent, since a repeat changes nothing. A hint
 equal to the MCP default (`readOnlyHint` or `idempotentHint` false) is
 left out of the list (section 10.7).
