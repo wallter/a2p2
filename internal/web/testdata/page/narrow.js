@@ -14,10 +14,10 @@ module.exports = ({ win, ctx, $, inPage, preferences }) => async () => {
   await ctx.refresh(true);
   assert.equal(inPage("S.room"), last, "the page does not open the last room");
   assert.equal($("aside").hidden, true);
-  assert.equal($("toggle-updates").textContent, "Show updates (1)");
+  assert.equal($("toggle-updates").textContent, "Updates (1)");
   $("toggle-updates").click();
   assert.equal($("aside").hidden, false);
-  assert.equal($("toggle-updates").textContent, "Hide updates");
+  assert.equal($("toggle-updates").textContent, "Updates (1)");
   // What agents did while the person was away is one more section of Updates.
   sent = [{ request: "r", agent: "alice@a", room, at: "2026-12-24T10:00:00Z", files: [{ name: "log.txt", size: 3 }] }];
   await ctx.refresh(true);

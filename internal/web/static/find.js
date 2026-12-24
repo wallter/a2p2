@@ -92,9 +92,9 @@ function searchAll() {
   loadDialog("Messages with \u201c" + escapeDisplay(query) + "\u201d", "/api/history?limit=" + limit + "&q=" + encodeURIComponent(query), ({ entries }) => {
     const rows = entries.reverse().map(m => {
       const at = Math.max(0, m.text.toLowerCase().indexOf(query.toLowerCase()) - 30);
-      const line = (at ? "\u2026" : "") + m.text.slice(at, at + 160);
+      const line = (at ? "..." : "") + snippet(m.text.slice(at), 160);
       return el("div", "frow", el("div", "sub", iso(escapeDisplay(m.from)), " in ", ...roomNode(m.room), " \u00b7 ", fmt(m.created)),
-        el("div", "row", el("span", "ftext", escapeDisplay(line)), btn("Open thread", "link", () => showMessage(m))));
+        el("div", "row", el("span", "ftext", line), btn("Open thread", "link", () => showMessage(m))));
     });
     return [el("p", "sub", !rows.length ? "No message in any room holds this text." :
       rows.length < limit ? plural(rows.length, "message") + ", newest first." : "The " + limit + " newest."), ...rows];

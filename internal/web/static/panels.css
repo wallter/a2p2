@@ -55,6 +55,7 @@ dialog td, dialog th { text-align: left; border-bottom: 1px solid var(--line); p
 .thr.at { background: var(--tint); box-shadow: 0 0 0 .45rem var(--tint); }
 .thr .meta { padding-right: 0; }
 .thr .meta .link { margin-left: auto; }
+.thr .time { margin-left: .4rem; }
 .terms { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .2rem .75rem; margin: .45rem 0; font-size: .9rem; }
 .terms dt { color: var(--muted); }
 .terms dd { margin: 0; min-width: 0; }
@@ -91,6 +92,7 @@ dialog td, dialog th { text-align: left; border-bottom: 1px solid var(--line); p
   #panels, #node, #node > div, #info header { padding: .65rem; }
   #panels button { font-size: .84rem; padding: .5rem .52rem; }
   .terms { grid-template-columns: 1fr; }
+  #dialog-actions .sub:not(.refresh-error) { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) { dialog[open]::backdrop { animation: dim 150ms ease-out; } }
 @keyframes dim { from { opacity: 0; } }

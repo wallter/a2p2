@@ -59,7 +59,7 @@ function setReply(m, focus = true) {
   renderHead();
   const r = $("replying");
   r.hidden = false;
-  r.replaceChildren("Replying to " + escapeDisplay(m.from) + (m.text ? ": " + escapeDisplay(Array.from(m.text).slice(0, 60).join("")) : " · " + fp(m.id)) + " ", btn("Cancel reply", "link", () => { S.reply = null; r.hidden = true; renderHead(); $("text").focus(); }));
+  r.replaceChildren("Replying to " + escapeDisplay(m.from) + (m.text ? ": " + snippet(m.text, 60) : " · " + fp(m.id)) + " ", btn("Cancel reply", "link", () => { S.reply = null; r.hidden = true; renderHead(); $("text").focus(); }));
   if (focus) $("text").focus();
 }
 

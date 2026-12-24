@@ -16,7 +16,7 @@ function syncUpdates(focusWasInside = false) {
   const returnFocus = collapsed && (focusWasInside || aside.contains(document.activeElement));
   aside.hidden = collapsed;
   toggle.setAttribute("aria-expanded", String(!collapsed));
-  const n = waitingForPerson(S), label = !collapsed ? "Hide updates" : "Show updates" + (n ? " (" + n + ")" : "");
+  const n = waitingForPerson(S), label = "Updates" + (n ? " (" + n + ")" : "");
   if (toggle.textContent !== label) toggle.textContent = label;
   if (returnFocus) toggle.focus();
   if (wasAtBottom && wasHidden && !collapsed && !selectedMatch && !$("msgs").contains(document.activeElement)) {
@@ -33,7 +33,7 @@ function collapseUpdates(collapsed) {
 function showNeed(key) {
   if ($("aside").hidden) collapseUpdates(false);
   const cards = [...$("questions").children, ...$("requests").children];
-  (cards.find(c => c.dataset.key === key) || cards[0] || $("updates-title")).focus();
+  (cards.find(c => key && c.dataset.key === key) || cards[0] || $("updates-title")).focus();
 }
 
 $("skip-needs").addEventListener("click", () => showNeed());

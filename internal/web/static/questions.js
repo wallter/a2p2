@@ -80,7 +80,7 @@ function renderNeeds() {
       row.append(btn(escapeChoice(c), "choice", () => choiceHidden(c)
         ? showQuestionError(m, error, HIDDEN_CHOICE) : answer(c)));
     }
-    row.append(input, btn("Send reply", "", () => answer(input.value)), btn("Mark handled without replying", "link", () => dismissQuestion(m, error)));
+    row.append(input, btn("Send reply", "", () => answer(input.value)), btn("Mark handled", "link", () => dismissQuestion(m, error), "Without replying. It approves nothing."));
     row.append(btn("Open thread", "link", () => showMessage(m)));
     const md = messageBody(m, m.text || "", "txt", "card");
     row.append(md.link);
@@ -202,10 +202,7 @@ async function dismissQuestion(m, error) {
   } finally { answering.delete(m.key); }
 }
 
-function questionName(m) {
-  const cs = Array.from(m.text || "");
-  return escapeDisplay(m.from) + ' "' + escapeDisplay(cs.slice(0, 40).join("")) + (cs.length > 40 ? "..." : "") + '"';
-}
+const questionName = (m) => escapeDisplay(m.from) + ' "' + snippet(m.text || "", 40) + '"';
 async function retryAck(r) {
   if (r.busy || !S.retries.includes(r)) return;
   try {

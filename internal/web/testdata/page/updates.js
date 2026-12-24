@@ -10,7 +10,7 @@ module.exports = ({ ctx, document, $, inPage, preferences, errors }) => {
     function check(collapsed) {
       assert.equal($("aside").hidden, collapsed);
       assert.equal(toggle.getAttribute("aria-expanded"), String(!collapsed));
-      assert.equal(toggle.textContent, collapsed ? "Show updates" : "Hide updates");
+      assert.equal(toggle.textContent, "Updates");
     }
     check(true);
     toggle.dispatch("click");

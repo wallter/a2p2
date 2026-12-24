@@ -206,7 +206,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-
   main { display: flex; flex-direction: column; overflow-y: auto; }
   /* Updates scrolls on its own, so a draft stays in view. On a very short
      screen the whole page scrolls. */
-  #aside { width: 100%; flex: none; max-height: 40%; scroll-padding-top: 3.5rem; border: 0; border-bottom: 1px solid var(--line); }
+  #aside { width: 100%; flex: none; max-height: 55%; scroll-padding-top: 3.5rem; border: 0; border-bottom: 1px solid var(--line); }
   .updates-head { min-height: 3.5rem; padding-block: .3rem; }
   #conversation { flex: 1 0 min(20rem, 100%); }
   .avatar { width: 2rem; height: 2rem; }

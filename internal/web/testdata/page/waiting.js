@@ -41,6 +41,8 @@ module.exports = ({ ctx, document, Element, $, inPage }) => async () => {
   assert.ok(row("bob").textContent.includes("asked you") && !row("eve").textContent.includes("asked you"));
   row("bob").click();
   assert.equal(document.activeElement.dataset.key, "1");
+  ctx.showNeed();
+  assert.equal(document.activeElement, cards[0], "the skip link does not lead to the first question");
   assert.equal($("aside").hidden, false);
 
   const button = (card, text) => card.querySelectorAll("button").find(b => b.textContent === text);
