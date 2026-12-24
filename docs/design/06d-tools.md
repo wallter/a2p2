@@ -213,8 +213,8 @@ room.
   before the running binary was installed, and what to do about each. On Linux those of
   another `A2P2_HOME` are left out, elsewhere the line says they may be of one. Windows
   lists none.
-- **Open files (D145).** `doctor` warns when the daemon has under 20 % or fewer than 32
-  of its file descriptors free. The exit status stays. Without a finite limit or a
+- **Open files (D145).** `doctor` warns when the daemon has at most 20 % or fewer than
+  32 of its file descriptors free. The exit status stays. Without a finite limit or a
   usable count the check is left out.
 
 ### The daemon's life
