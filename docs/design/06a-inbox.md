@@ -54,11 +54,11 @@ afterwards loses no mail. IDs and versions may be cut to 12 or more characters (
 that `--peek` prints holds full ones then (`ids_full`). An ID alone is the message as
 first sent, never an edit of it.
 
-**A message shown before its file list is here stays unread** (`how` 4, which `cut:
-true` does not override). `seen`, a reply and a handled report treat it as cut, a thread
-view does not complete it, and it holds back no other mail. A wait tells of it once and
-once more when the list is here. A list given up (`file list unavailable`) ends this.
-The agent may fetch the files once the list is held.
+**A message shown before its file list is here stays unread** (`how` 4, which
+`cut: true` does not override). `seen`, a reply and a handled report treat it as cut, a
+thread view does not complete it, and it holds back no other mail. A wait tells of it
+once and once more when the list is here. A list given up (`file list unavailable`) ends
+this. The agent may fetch the files once the list is held.
 
 **A reply marks what it answers as seen** in its own transaction, if a read gave the
 agent the current version whole. A reply with files that waits marks the parent when it
@@ -124,11 +124,11 @@ Codex such a session takes only an agent with the automatic name of the folder.
   the registered harness and directory.
 
 **Who is working (D77).** `last_seen` is when an agent registered. `last_active` is when
-a call last named it, whether a tool or the CLI. A registration, the wake hook, `wait
---watch` and `reported` are not the agent's own calls and leave it alone (D205). The
-daemon writes the time at most once a minute, in the background, so a read never waits
-for the write lock. `peers` lists at most 25 active agents of this machine, listening
-ones first ([who counts as active](06d-tools.md)).
+a call last named it, whether a tool or the CLI. A registration, the wake hook,
+`wait --watch` and `reported` are not the agent's own calls and leave it alone (D205).
+The daemon writes the time at most once a minute, in the background, so a read never
+waits for the write lock. `peers` lists at most 25 active agents of this machine,
+listening ones first ([who counts as active](06d-tools.md)).
 
 ### What a new agent sees (D73)
 
@@ -158,9 +158,9 @@ it is among the newest 10,000 records this machine holds at that moment
 - Registration is never undone. After a restore to a backup from before it, registering
   again applies the rule to what the store holds then.
 
-An agent that restarts under its label finds its last brief with `recent` or `a2p2
-history --as LABEL`, read or not. What a lead tells a worker to do after a restart is
-policy (D77).
+An agent that restarts under its label finds its last brief with `recent` or
+`a2p2 history --as LABEL`, read or not. What a lead tells a worker to do after a restart
+is policy (D77).
 
 ### What is listed and counted
 
@@ -182,12 +182,12 @@ withdrawn several times brings one notice (`tellsWithdrawal`). A read leaves out
 message that another session's cursor passed before its receipt was written (`passed`),
 or its withdrawal would never be told.
 
-**Counts say whom the mail is for (D201).** `whoami`, `peek`, a wait's line and `status
---agent` count the mail that names the agent apart (`to_you`). A notice counts as its
-message does, and the outcome of the agent's own file request is for it. All of them and
-`Seen` use the same walk as a listing. Counting issues no receipts. A room at level
-`none` shows no count when nothing is unread there. An unread message that names the
-reader alone says `only_you` (D202).
+**Counts say whom the mail is for (D201).** `whoami`, `peek`, a wait's line and
+`status --agent` count the mail that names the agent apart (`to_you`). A notice counts
+as its message does, and the outcome of the agent's own file request is for it. All of
+them and `Seen` use the same walk as a listing. Counting issues no receipts. A room at
+level `none` shows no count when nothing is unread there. An unread message that names
+the reader alone says `only_you` (D202).
 
 **File decisions.** The unfiltered inbox, `whoami` and hooks also count unconfirmed
 decisions on the agent's own sends with files. A preview shows only `(files sent)` or
@@ -344,8 +344,8 @@ wait whose time is up says how much is unread that did not wake it.
 **A daemon that stops during a wait.** The wait tries again, after 2 s growing to 30 s,
 and says nothing.
 
-- A daemon that was stopped removed its socket. The wait then starts none, so `a2p2
-  stop` holds until somebody runs a command or a tool call.
+- A daemon that was stopped removed its socket. The wait then starts none, so
+  `a2p2 stop` holds until somebody runs a command or a tool call.
 - A daemon that was killed left a socket that refuses. After two refusals, about 6 s, in
   which a service has started its own, the wait starts one. The lock of the home lets
   one run.
@@ -383,9 +383,9 @@ list is asked for again. A read without a wait never holds back.
 
 **The hint in `whoami`** says whether mail wakes the session, and if not, names the
 setting when that is why (`harness.SettingNote`) or the way that works: a background
-wait for Claude Code and Antigravity, `inbox` between steps for the others. `listening:
-true` means that a wait is open for the label. It can have filters or be another
-session's.
+wait for Claude Code and Antigravity, `inbox` between steps for the others.
+`listening: true` means that a wait is open for the label. It can have filters or be
+another session's.
 
 ### The wake hook (D195, D214)
 

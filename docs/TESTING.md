@@ -56,11 +56,12 @@ detector, or `make fast` for all without it.
   [`scripts/heavy.py`](../scripts/heavy.py). When `~/.heavy.lock` exists, they take an
   exclusive `flock` on it, so that heavy runs of all worktrees take turns.
   `HEAVY_LOCK=PATH` names another existing file, `HEAVY_LOCK=` skips locking.
-- **Flags.** [`scripts/gotest.sh`](../scripts/gotest.sh) runs with `-race -count=1
-  -timeout 30m`. It turns `checkptr` off for `modernc.org/...` and the race detector off
-  for `modernc.org/libc` and `modernc.org/sqlite/lib` only, the C code translated to Go.
-  Do not turn it off for Go's `crypto/internal/fips140/...`: mixing causes false alarms
-  on recycled heap addresses and drops real detection on signature buffers.
+- **Flags.** [`scripts/gotest.sh`](../scripts/gotest.sh) runs with
+  `-race -count=1 -timeout 30m`. It turns `checkptr` off for `modernc.org/...` and the
+  race detector off for `modernc.org/libc` and `modernc.org/sqlite/lib` only, the C code
+  translated to Go. Do not turn it off for Go's `crypto/internal/fips140/...`: mixing
+  causes false alarms on recycled heap addresses and drops real detection on signature
+  buffers.
 
 The steps together load the machine, which exposes timing races. Rules for tests:
 
@@ -170,12 +171,12 @@ and reads.
   of fault or message never got through, so the run proves nothing.
 - **Variables:** `NODES`, `SEED`, `DURATION`, `TOPOLOGY`. Logs, the schedule, a snapshot
   and `summary.txt` go to `.chaos/`.
-- **Cleanup** removes only the objects of the run, by its label `a2p2chaos.run=<run
-  id>`. `--keep` leaves them.
+- **Cleanup** removes only the objects of the run, by its label
+  `a2p2chaos.run=<run id>`. `--keep` leaves them.
 - **The checker fails when it should:** `chaos.py check DIR` with `--drop n3:n1`,
   `--corrupt`, `--add-field NAME`, `--flip-local` or `--leak` gives violations on a
-  saved snapshot, `--unverify partition` and `--empty` are inconclusive, and `run
-  --sabotage isolate` fails.
+  saved snapshot, `--unverify partition` and `--empty` are inconclusive, and
+  `run --sabotage isolate` fails.
 
 ### The hub run
 
@@ -265,8 +266,8 @@ the Go version of go.mod, `make prerelease` skips `check-linux` unless
   `A2P2_MODEL_REDUCE=<file> A2P2_MODEL_MATCH=<text> go test -run
   TestReduceAFailingSchedule ./internal/node` shrinks them to a schedule that still
   fails that way. Seeds that once disagreed run in `internal/node/pull_seeds_test.go`.
-- `make fuzz` runs every fuzz target (`FUZZTIME=10m` for longer), `make
-  fuzz-core.FuzzParseRecord` one of them. `make prerelease` runs each for 8 s.
+- `make fuzz` runs every fuzz target (`FUZZTIME=10m` for longer),
+  `make fuzz-core.FuzzParseRecord` one of them. `make prerelease` runs each for 8 s.
 - `make e2e HARNESS=claude` uses a logged-in Claude Code CLI and spends model tokens.
   The end-to-end runner also accepts `codex`, `agy` or `all`. The [harness
   notes](HARNESSES.md) list the versions and runs.
@@ -301,6 +302,6 @@ the Go version of go.mod, `make prerelease` skips `check-linux` unless
 - End-to-end throughput and memory. The gate checks query plans, not time:
   `TestPerRecordLookupsSeekOnTheirKeyNotOnTheWholeRoom` (D56) and
   `TestPruningAndMissingTextSeekTheirIndexes` (D156) require index searches. The
-  benchmarks that remain (`git grep 'func Benchmark'`) run with `go test PACKAGE -run
-  '^$' -bench NAME -benchmem`; the last figures are in the [documentation
-  index](README.md).
+  benchmarks that remain (`git grep 'func Benchmark'`) run with
+  `go test PACKAGE -run '^$' -bench NAME -benchmem`; the last figures are in the
+  [documentation index](README.md).

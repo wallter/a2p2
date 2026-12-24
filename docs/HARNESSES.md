@@ -46,8 +46,8 @@ a2p2 status --agent reviewer@12ab34cd
 It shows what listens for the agent and since when, or when and why the last listener
 ended, and each room's level and unread count. It marks nothing read and does not start
 a stopped daemon (exit 1). `--listening --json` answers only whether a wait is open, in
-the `listening` field. That wait can belong to another session or have a filter. `a2p2
-doctor` says whether mail can wake the harness at all, and why not.
+the `listening` field. That wait can belong to another session or have a filter.
+`a2p2 doctor` says whether mail can wake the harness at all, and why not.
 
 | What you see | What to check |
 |---|---|
@@ -89,9 +89,9 @@ nothing (D44).
   the bytes of everything it does not change.
 - A plugin file that a2p2 did not write is never overwritten.
 - A hook is a2p2's only when it runs a file named `a2p2` with exactly the arguments
-  `hook --harness NAME --event EVENT`. Anything else is the person's. So `install
-  claude`, `codex` and `agy` refuse a binary under another name. Copy it to a file named
-  `a2p2` first. A link is not enough on Linux.
+  `hook --harness NAME --event EVENT`. Anything else is the person's. So
+  `install claude`, `codex` and `agy` refuse a binary under another name. Copy it to a
+  file named `a2p2` first. A link is not enough on Linux.
 - `$CLAUDE_CONFIG_DIR` and `$CODEX_HOME` are used when set, with one install record for
   each Claude folder. Neither was checked with a real run.
 - `install` removes a turn-end (`Stop`) hook for unread mail that an earlier version
@@ -109,8 +109,9 @@ agent and prints one line:
   once. Without news, or on any error, it prints nothing.
 - It holds no message text and no sender. Of room and agent names it keeps only letters,
   digits and `._@-`, and it names at most five rooms (`TestNoticeSanitisesLabels`).
-- In Antigravity a session that got its name in a shell reads `run a2p2 inbox --as
-  NAME`, because the MCP server there does not know which session calls it.
+- In Antigravity a session that got its name in a shell reads
+  `run a2p2 inbox --as NAME`, because the MCP server there does not know which session
+  calls it.
 
 | Harness | Output |
 |---|---|
@@ -219,8 +220,8 @@ model sees the sentence in a system reminder that says it is not the user's inpu
 ### Codex wake
 
 A `Stop` hook with `"async": true`, `exec a2p2 hook --harness codex --event Wake`, waits
-after a turn. On mail it queues the sentence for its own session (`codex queue --thread
-ID`) and ends.
+after a turn. On mail it queues the sentence for its own session
+(`codex queue --thread ID`) and ends.
 
 - **Approve the hook once.** When Codex starts it says "Hooks need review". Until you
   trust the hook, mail wakes nobody, and `a2p2 doctor` cannot see that.
@@ -255,11 +256,12 @@ a session from a service, see [one signal per wait](#one-signal-per-wait).
 server and the hook file exist, not that Codex lets a session call them. Three checks
 stand in the way.
 
-1. **MCP tool approval.** `MCP tool call requires approval, but approval policy is
-   never`. a2p2 approves no tool for you. For one run pass `-c
-   'mcp_servers.a2p2.default_tools_approval_mode="approve"'` (`"auto"` is not enough).
-   To keep it, add this to `~/.codex/config.toml`. It approves every a2p2 tool, `send`
-   included (verified: 0.171.0, 2026-12-07):
+1. **MCP tool approval.**
+   `MCP tool call requires approval, but approval policy is never`. a2p2 approves no
+   tool for you. For one run pass
+   `-c 'mcp_servers.a2p2.default_tools_approval_mode="approve"'` (`"auto"` is not
+   enough). To keep it, add this to `~/.codex/config.toml`. It approves every a2p2 tool,
+   `send` included (verified: 0.171.0, 2026-12-07):
 
    ```toml
    [mcp_servers.a2p2]
@@ -325,9 +327,9 @@ writes, and macOS.
 
 ### Limits and facts
 
-- Headless `agy` denies MCP tools unless allowed (`--settings
-  '{"permissions":{"allow":["mcp(a2p2/*)"]}}'`). A global server `a2p2` wins over a
-  workspace server of that name (1.5.31).
+- Headless `agy` denies MCP tools unless allowed
+  (`--settings '{"permissions":{"allow":["mcp(a2p2/*)"]}}'`). A global server `a2p2`
+  wins over a workspace server of that name (1.5.31).
 - As a reviewer (`scripts/ask.sh`): a refused permission ends the run with no answer and
   exit 0, and `--disable-slash-commands` makes `--mode plan` ineffective. Each was seen
   once. So `ask.sh` refuses a repository with `.agents/`, `.gemini/` or `GEMINI.md`,
@@ -448,9 +450,9 @@ and `local.sh` also its own `HOME` and `XDG_*`. Harnesses can still save session
 history.
 
 The commands in `run.sh` leave your own configuration alone: copy them from there to try
-something by hand (`--strict-mcp-config` for Claude Code, `--ignore-user-config` and `-c
-mcp_servers.a2p2...` for Codex, a workspace `.agents/mcp_config.json` and `--settings`
-for `agy`).
+something by hand (`--strict-mcp-config` for Claude Code, `--ignore-user-config` and
+`-c mcp_servers.a2p2...` for Codex, a workspace `.agents/mcp_config.json` and
+`--settings` for `agy`).
 
 Each harness starts its MCP server in the project directory, so the default label
 `<harness>-<directory>` is stable. Mail sent to that label before the first session is
@@ -466,5 +468,5 @@ found by its first `inbox` (D73).
 - What a harness does when the person interrupts a waiting tool call.
 - That a model follows `more` in Codex or Antigravity.
 - The check for an agent's shell (D66) in Gemini CLI, whose variables were read from its
-  binary, not seen in a shell.
+  binary, and in Hermes (`HERMES_SESSION_ID`): neither was seen in a shell.
 - Hermes shell hooks, and Hermes or Pi installed globally by a person.

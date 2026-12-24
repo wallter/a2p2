@@ -170,8 +170,8 @@ ever had. `peers`, `status`, the page and the text of `room list ROOM` list only
 agents (`node.AgentActive`): a wait is open for it, or it used a2p2 (on this machine) or
 wrote in the room (elsewhere) within the last 3 days. The person is always listed.
 
-- Each list says how many it leaves out and how to see them (`status --all`, `room list
-  --json`). One with a limit keeps listening agents first.
+- Each list says how many it leaves out and how to see them (`status --all`,
+  `room list --json`). One with a limit keeps listening agents first.
 - Nothing is deleted or refused: an inactive agent is addressed as before. Unread mail
   does not keep it listed.
 - `peers {"local_agent"}` looks up one label without the age and size limits and leaves

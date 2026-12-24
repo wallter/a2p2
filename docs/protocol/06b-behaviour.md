@@ -246,11 +246,12 @@ An empty `peek` keeps `marked_seen: false`, the zero count and both empty arrays
   has it.
 - `from_this_machine` is never left out: whether the author is this machine, by its full
   key.
-- `person` appears when the author's label is `human` in any case: `yours: the person on
-  this machine` only for `human` written here, `another machine's person, not yours` for
-  one written elsewhere, else `not yours: a look-alike label on this machine`. Any
-  program run by the same OS user can send as `human` through the local API, so it says
-  where a message was written, not who typed it.
+- `person` appears when the author's label is `human` in any case:
+  `yours: the person on this machine` only for `human` written here,
+  `another machine's person, not yours` for one written elsewhere, else
+  `not yours: a look-alike label on this machine`. Any program run by the same OS user
+  can send as `human` through the local API, so it says where a message was written, not
+  who typed it.
 - `changed_by` names another agent of the author's machine that wrote the text shown
   (every label on a machine signs with its key), and `changed_by_person` is `person` for
   it. When an agent replaced the person's message neither says `yours`.
