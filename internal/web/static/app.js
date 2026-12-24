@@ -104,7 +104,7 @@ async function refresh(force) {
       if (S.st) renderDirectory();
       $("machine-state").textContent = "Reconnecting";
       const status = $("connection");
-      const message = "Could not load the page data. Retrying. " + e.message;
+      const message = e.offline ? e.message + ". Retrying." : "Could not load the page data. Retrying. " + e.message;
       if (status.textContent !== message) status.textContent = message;
       status.hidden = false;
     }

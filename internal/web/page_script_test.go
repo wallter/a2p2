@@ -416,3 +416,8 @@ func TestWhatWaitsShowsItsContextAndHandsTheFocusOn(t *testing.T) {
 	t.Parallel()
 	runScenario(t, "waiting")
 }
+
+func TestARestartKeepsWhatWasWritten(t *testing.T) {
+	t.Parallel()
+	runScenario(t, "restart")
+}

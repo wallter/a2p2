@@ -135,7 +135,7 @@ func TestMarkRoomReadReportsWhatIsLeftFromTheDaemonWhenAResponseIsLost(t *testin
 	t.Parallel()
 	e, room := readRoomEnv(t, node.MaxInboxLimit+30)
 	n := readRoomRun(t, e, readRoomSpec{Offscreen: true, LoseSeen: "after"}).ReadRoom
-	if !strings.Contains(n.Outcome, "Stopped: network down.") || !strings.HasSuffix(n.Outcome, "30 still unread.") {
+	if !strings.Contains(n.Outcome, "Stopped: a2p2 is not answering.") || !strings.HasSuffix(n.Outcome, "30 still unread.") {
 		t.Errorf("outcome %q: the 200 committed before the response was lost must not count as unread", n.Outcome)
 	}
 	if st := e.roomState(t, room); st.Counts[room] != 30 {

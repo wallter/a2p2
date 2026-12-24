@@ -200,7 +200,7 @@ function switchTo(id) {
   if ($("trace").open) $("trace").close();
   const ta = $("text");
   if (S.room && ta.value && room()) {
-    drafts.set(S.room, {text: ta.value, mentions, to: S.toChosen, reply: replyTarget(S.reply)});
+    drafts.set(S.room, draftHere());
   }
   const draft = drafts.get(id);
   drafts.delete(id);

@@ -65,6 +65,8 @@ function renderNeeds() {
     const input = el("textarea");
     input.rows = 1;
     input.placeholder = "Write a reply";
+    input.value = keptAnswers.get(m.key) || "";
+    keptAnswers.delete(m.key);
     input.setAttribute("aria-label", "Reply to \u2068" + escapeDisplay(m.from) + "\u2069 in " + roomLabel(m.room));
     const error = el("div", "question-error");
     error.setAttribute("role", "alert");
@@ -172,9 +174,9 @@ async function sendAnswer(m, text, error) {
     await finishQuestion(m);
     tell("Replied to " + escapeDisplay(m.from) + " in " + roomLabel(m.room) + ".");
   } catch (e) {
-    const message = sent ? "Reply sent. Could not mark the question handled. " + e.message
+    const message = e.unsent ? notSent(e) : sent ? "Reply sent. Could not mark the question handled. " + e.message
       : refused(e) ? "Reply refused. " + e.message
-      : "Reply unconfirmed. " + e.message + " Check room history before resending.";
+      : "Reply unconfirmed. " + e.message.replace(/\.?$/, ".") + " Check room history before resending.";
     showQuestionError(m, error, message);
   } finally { answering.delete(m.key); }
 }

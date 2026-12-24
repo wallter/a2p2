@@ -342,7 +342,7 @@ func TestAPageWhoseListenerChangesMidRunSendsNothingThere(t *testing.T) {
 			if len(leaked) > 0 {
 				t.Fatalf("the replaced listener received: %q", leaked)
 			}
-			want := "nothing was sent"
+			want := "Not sent. a2p2 is not running on this computer; your text is kept."
 			if mode != "unavailable" {
 				want = "signed out"
 			}

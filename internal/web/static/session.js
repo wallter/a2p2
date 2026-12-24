@@ -3,7 +3,7 @@
 // what the person sees when the session is over.
 
 let token = "", run = "", code = "", signedOut = "", verified = false;
-const NOT_CONNECTED = "Not connected to this machine's a2p2 daemon, so nothing was sent. The page retries on its own.";
+const OTHER_RUN = "This page belongs to an earlier run of the a2p2 daemon, or something else answers on its port.";
 try { token = sessionStorage.getItem("a2p2.session") || ""; run = sessionStorage.getItem("a2p2.run") || ""; } catch (e) {  }
 if (location.hash.length > 1) {
   try {
@@ -30,11 +30,13 @@ async function api(path, body, stillCurrent, signal) {
     opt.body = JSON.stringify(body);
   }
   try {
-    const r = await fetch(path, opt);
+    const r = await fetch(path, opt).catch((e) => {
+      throw signal?.aborted ? e : Object.assign(new Error("a2p2 is not answering"), { offline: true });
+    });
     let j = null;
     try { j = await r.json(); } catch (e) { if (signal?.aborted) throw e; }
     if (signal?.aborted) throw signal.reason || new Error("aborted");
-    if (r.status === 401) { showAuthFail(); throw new Error("unauthorized"); }
+    if (r.status === 401) { showAuthFail("a2p2 restarted, so this tab is signed out."); throw new Error("unauthorized"); }
     if (!fromRun(r)) throw new Error(signedOut || "request failed (" + r.status + ")");
     if (!r.ok) throw Object.assign(new Error((j && j.error) || "request failed (" + r.status + ")"), { status: r.status });
 
@@ -43,7 +45,7 @@ async function api(path, body, stillCurrent, signal) {
       throw new Error("Missing or mismatched send receipt.");
     }
     if (isState && (!j || j.run !== run)) {
-      showAuthFail("This page belongs to an earlier run of the a2p2 daemon, or something else answers on its port.");
+      showAuthFail(OTHER_RUN);
       throw new Error(signedOut);
     }
     if (isState) verified = true;
@@ -61,14 +63,14 @@ async function checkRun(post, signal) {
   }
   if (signal?.aborted) throw signal.reason || new Error("aborted");
   if (signedOut) throw new Error(signedOut);
-  if (!verified) throw new Error(NOT_CONNECTED);
+  if (!verified) throw Object.assign(new Error("a2p2 is not running on this computer"), { unsent: true });
 }
 
 function fromRun(r) {
   const h = r.headers.get("A2P2-Run");
   if (h && h === run) return true;
   if (!h && !r.ok) return false;
-  showAuthFail("This page belongs to an earlier run of the a2p2 daemon, or something else answers on its port.");
+  showAuthFail(OTHER_RUN);
   return false;
 }
 
@@ -80,6 +82,7 @@ function showAuthFail(why) {
   token = "";
   try { sessionStorage.removeItem("a2p2.session"); sessionStorage.removeItem("a2p2.run"); } catch (e) {  }
   if (why) $("authwhy").textContent = why;
+  $("authkept").hidden = !keepDrafts();
   $("connection").hidden = true; $("app").hidden = true; $("authfail").hidden = false;
 }
 

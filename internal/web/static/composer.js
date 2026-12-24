@@ -63,7 +63,33 @@ function setReply(m, focus = true) {
   if (focus) $("text").focus();
 }
 
-const drafts = new Map();
+const drafts = new Map(), keptAnswers = new Map();
+// What is written and not sent outlives a reload and a restart of a2p2: this tab's
+// storage holds it from the end of one page to the start of the next.
+const draftsKey = "a2p2.drafts";
+try {
+  const kept = JSON.parse(sessionStorage.getItem(draftsKey) || "{}");
+  sessionStorage.removeItem(draftsKey);
+  for (const [id, d] of kept.rooms || []) drafts.set(id, { ...d, mentions: new Map(d.mentions) });
+  for (const [key, text] of kept.answers || []) keptAnswers.set(key, text);
+} catch {}
+const draftHere = () => ({ text: composer.value, mentions, to: S.toChosen, reply: replyTarget(S.reply) });
+// keepDrafts reports whether there was something to keep.
+function keepDrafts() {
+  const here = new Map(drafts), answers = new Map(keptAnswers);
+  if (S.room && composer.value) here.set(S.room, draftHere());
+  for (const card of $("questions").children) {
+    const text = card.querySelector("textarea").value;
+    if (text.trim()) answers.set(card.dataset.key, text);
+  }
+  if (!here.size && !answers.size) return false;
+  const kept = { rooms: [...here].map(([id, d]) => [id, { ...d, mentions: [...d.mentions] }]), answers: [...answers] };
+  try { sessionStorage.setItem(draftsKey, JSON.stringify(kept)); } catch { return false; }
+  return true;
+}
+addEventListener("pagehide", keepDrafts);
+const notSent = (e) => "Not sent. " + e.message + "; your text is kept.";
+
 const sending = new Set();
 
 const failedSends = new Map();
@@ -85,7 +111,7 @@ function renderFailedSend() {
     })), el("details", "", el("summary", "", "Review original message"),
       el("div", "sub", "To ", iso(escapeDisplay(target)),
         failed.reply ? " · Reply to message " + fp(failed.reply.id) : ""),
-      el("div", "sub", "Check room history before resending."), original));
+      failed.status === "Send refused" ? null : el("div", "sub", "Check room history before resending."), original));
 }
 function replyTarget(m) {
   return m && {
@@ -143,7 +169,9 @@ async function submit() {
   try {
     await api("/api/send", body);
   } catch (e) {
-    if (rooms().some(r => r.id === dest)) {
+    if (e.unsent) {
+      if (S.room === dest) $("err").textContent = notSent(e);
+    } else if (rooms().some(r => r.id === dest)) {
       const status = refused(e) ? "Send refused" : "Send unconfirmed";
       $("send-status").className = "sr";
       $("send-status").replaceChildren(status, " in ", ...roomNode(dest), ". ", e.message);
