@@ -400,13 +400,6 @@ func (sh *shim) peers(ctx context.Context, in peersIn) (string, error) {
 	}
 	now := time.Now()
 	rooms, quietRooms := []room{}, 0
-	// The daemon's status does not know the caller's unread mail.
-	unread := map[string]bool{}
-	if view, err := sh.identity(ctx, id); err == nil {
-		for _, r := range view.Rooms {
-			unread[r.ID] = r.Unread > 0
-		}
-	}
 	// The writers of other machines left out as not active, each once, unless
 	// another room lists them.
 	quiet, listed := map[string]bool{}, map[string]bool{}
@@ -442,7 +435,7 @@ func (sh *shim) peers(ctx context.Context, in peersIn) (string, error) {
 			}
 		}
 		x.AgentsOmitted = len(r.Agents) - len(x.Agents)
-		if r.Quiet && !unread[r.ID] {
+		if r.Quiet {
 			quietRooms++
 			continue
 		}

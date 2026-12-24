@@ -61,6 +61,7 @@ type StatusView struct {
 	RecordForks map[string]int
 
 	Allowances []AllowanceView
+	listed     []store.Agent // every agent, for PeerStatus
 }
 
 type WriterView struct {
@@ -157,12 +158,17 @@ func (s *Surface) Status(ctx context.Context) (StatusView, error) {
 	return s.statusForRooms(ctx, report, fullStatus)
 }
 
-func (s *Surface) PeerStatus(ctx context.Context) (StatusView, error) {
+// PeerStatus is what peers shows the agent caller.
+func (s *Surface) PeerStatus(ctx context.Context, caller string) (StatusView, error) {
 	rooms, err := s.r.List(ctx)
 	if err != nil {
 		return StatusView{}, err
 	}
-	return s.statusForRooms(ctx, roomReport{rooms: rooms}, peerStatus)
+	st, err := s.statusForRooms(ctx, roomReport{rooms: rooms}, peerStatus)
+	if err != nil {
+		return StatusView{}, err
+	}
+	return st, s.quietStatus(ctx, st.Rooms, st.listed, nil, caller)
 }
 
 type PageStatusView struct {
@@ -275,7 +281,8 @@ func (s *Surface) statusForRooms(ctx context.Context, report roomReport, mode st
 	out := StatusView{Node: s.m.ID, Name: s.name, Human: ids.agent(HumanLabel, s.m.ID), Shared: ids.shared, Local: s.local, Rooms: rooms,
 		Agents: agents, AgentsOmitted: omitted, Peers: peers, Waiting: waiting, Network: s.net, Decided: decided, Writers: writers, Quarantined: s.r.Quarantined()}
 	if peersOnly {
-		return out, s.quietStatus(ctx, rooms, all, nil)
+		out.listed = all
+		return out, nil
 	}
 	if out.Joining, err = s.joining(ctx); err != nil {
 		return StatusView{}, err
@@ -307,7 +314,7 @@ func (s *Surface) statusForRooms(ctx context.Context, report roomReport, mode st
 		return StatusView{}, err
 	}
 	if mode != consoleStatus {
-		if err := s.quietStatus(ctx, rooms, all, forks); err != nil {
+		if err := s.quietStatus(ctx, rooms, all, forks, ""); err != nil {
 			return StatusView{}, err
 		}
 	}

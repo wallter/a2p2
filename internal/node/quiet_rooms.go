@@ -89,8 +89,13 @@ func (r *Rooms) lastChanges() map[string]time.Time {
 }
 
 // quietStatus marks the quiet rooms of a status: those of the machine's listed
-// agents, unless something there waits for the person or is wrong.
-func (s *Surface) quietStatus(ctx context.Context, rooms []RoomInfo, agents []store.Agent, forks map[string]int) error {
+// agents, unless something there waits for the person or is wrong, or holds
+// unread mail of the agent caller, if one asks.
+func (s *Surface) quietStatus(ctx context.Context, rooms []RoomInfo, agents []store.Agent, forks map[string]int, caller string) error {
+	reader, err := s.label(caller)
+	if err != nil {
+		reader = HumanLabel // no agent of this machine asks
+	}
 	listed, _ := ActiveAgents(agents, s.m.now(), len(agents))
 	labels, ids := make([]string, 0, len(listed)), make([]string, 0, len(rooms))
 	for _, a := range listed {
@@ -108,9 +113,10 @@ func (s *Surface) quietStatus(ctx context.Context, rooms []RoomInfo, agents []st
 		if !quiet[r.ID] || len(r.Requests) > 0 || len(r.Pending) > 0 || r.MayBeRemoved || forks[r.ID] > 0 {
 			continue
 		}
-		// An error is that the person has no mail here to count yet.
-		mail, _, err := s.m.summarizeInbox(ctx, r.ID, HumanLabel, nil, nil)
-		r.Quiet = err != nil || mail.toYou == 0
+		// An error is that the reader has no mail here to count yet. The person
+		// keeps a room for mail to them, an agent for any unread.
+		mail, _, err := s.m.summarizeInbox(ctx, r.ID, reader, nil, nil)
+		r.Quiet = err != nil || mail.toYou == 0 && (reader == HumanLabel || mail.unread == 0)
 	}
 	return nil
 }

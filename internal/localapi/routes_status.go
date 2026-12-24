@@ -61,7 +61,7 @@ func statusRoutes(mux *route, s *node.Surface, info Info) {
 			if r.Brief || r.LocalAgent != "" {
 				return nil, userErr("choose only one of peers_only, brief or local_agent")
 			}
-			st, err := s.PeerStatus(ctx)
+			st, err := s.PeerStatus(ctx, r.Agent)
 			if err != nil {
 				return nil, err
 			}
