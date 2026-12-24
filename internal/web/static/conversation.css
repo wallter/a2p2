@@ -142,7 +142,11 @@
 @media (max-width: 48rem) {
   #stream { min-height: 6rem; overscroll-behavior: auto; }
   #toggle-updates { padding: .35rem .5rem; font-size: .8rem; }
-  .room-title { gap: .25rem; min-width: 5rem; }
+  /* The name takes what is left; a count of unread mail goes to a second row, so
+     that no lone button does. */
+  .room-title { gap: .25rem; min-width: 5rem; flex: 1 1 0; }
+  #unread, #read-room { order: 1; }
+  .bar .icon { width: 2.2rem; }
   .room-title svg { width: 1.25rem; }
   #roomhead { font-size: 1.15rem; }
   .bar, #search { gap: .12rem; padding-inline: .35rem; }

@@ -82,7 +82,7 @@ function renderRoomFiles() {
   box.replaceChildren();
   if (!f) return;
   box.append(el("h2", "", "Files in ", ...roomNode(r.id)),
-    el("div", "", "Setting: " + (FILE_MODES[f.mode] || f.mode)),
+    el("div", "", "Set to " + (FILE_MODES[f.mode] || f.mode)),
     el("div", "sub", sizeText(f.held) + " of " + sizeText(f.budget) + " held for this room"));
   const sel = el("select");
   sel.id = "files-mode";

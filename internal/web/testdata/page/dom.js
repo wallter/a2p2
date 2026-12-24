@@ -10,6 +10,11 @@ module.exports = (html, offscreen) => {
     constructor(s) { this.nodeType = 3; this.data = s; this.parentNode = null; }
     get textContent() { return this.data; }
   }
+  // As in a browser, an element taken out of the tree, also only to be moved,
+  // loses the focus.
+  const blur = (node) => {
+    if (node.parentNode && node.contains && node.contains(document.activeElement)) document.activeElement = null;
+  };
   class Element {
     constructor(tag) {
       this.nodeType = 1; this.tagName = String(tag).toUpperCase(); this.children = [];
@@ -30,6 +35,7 @@ module.exports = (html, offscreen) => {
     set value(v) { this._value = v; }
     _adopt(k) {
       if (!k.nodeType) return new Text(String(k));
+      blur(k);
       if (k.parentNode) k.parentNode.children = k.parentNode.children.filter((c) => c !== k);
       k.parentNode = this;
       return k;
@@ -43,7 +49,7 @@ module.exports = (html, offscreen) => {
     }
     appendChild(k) { this.append(k); return k; }
     replaceChildren(...kids) {
-      for (const child of this.children) child.parentNode = null;
+      for (const child of this.children) { blur(child); child.parentNode = null; }
       this.children = [];
       this.append(...kids);
     }

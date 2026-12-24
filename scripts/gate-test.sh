@@ -70,7 +70,7 @@ exit 0
 EOF
 chmod +x "$pre_repo/scripts/stub.sh" "$pre_repo/scripts/heavy.py" "$pre_repo/scripts/prerelease.sh"
 cat >> "$pre_repo/Makefile" <<'EOF'
-public-check check lint vuln check-linux model chaos:
+public-check check lint vuln check-linux model chaos build browser-test:
 	@scripts/stub.sh
 fuzz-%:
 	@scripts/stub.sh

@@ -1,7 +1,7 @@
 "use strict";
 // An old message is found from the find bar, and its thread is a place to answer.
 
-module.exports = ({ ctx, Element, $, inPage, idle }) => async () => {
+module.exports = ({ ctx, document, Element, $, inPage, idle }) => async () => {
   const assert = require("node:assert/strict");
   const a = "1".repeat(64), b = "2".repeat(64);
   const status = { node: "a".repeat(64), local: a, human: "human@a", rooms: [{ id: a, label: "team" }, { id: b, label: "ops" }], agents: [] };
@@ -39,8 +39,13 @@ module.exports = ({ ctx, Element, $, inPage, idle }) => async () => {
   await idle("the thread");
   assert.equal(inPage("S.room"), b);
   assert.match(scrolled.at(-1), /PELICAN/);
+  // A browser puts the focus on Close when the dialog opens; it stays there.
+  $("trace").close();
+  $("dialog-actions").replaceChildren($("traceclose"));
+  $("trace").showModal = () => { $("trace").open = true; document.activeElement = $("traceclose"); };
   scrolled.length = 0;
   ctx.openThread(root.id);
+  assert.equal(document.activeElement, $("traceclose"), "the dialog lost the focus");
   await idle("the thread alone");
   assert.match(scrolled.at(-1), /newest/);
   button($("dialog-actions"), "Reply").click();

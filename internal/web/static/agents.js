@@ -65,6 +65,7 @@ function renderDirectory() {
     }));
     old.delete(id);
     const button = li.firstChild;
+    button.title = label; // a long name is cut in the list
     button.dataset.agent = id;
     if (question) button.dataset.question = question; else delete button.dataset.question;
     button.setAttribute("aria-haspopup", question ? "false" : "dialog");

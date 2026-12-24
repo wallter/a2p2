@@ -55,7 +55,7 @@ dialog td, dialog th { text-align: left; border-bottom: 1px solid var(--line); p
 .thr.at { background: var(--tint); box-shadow: 0 0 0 .45rem var(--tint); }
 .thr .meta { padding-right: 0; }
 .thr .meta .link { margin-left: auto; }
-.thr .time { margin-left: .4rem; }
+.thr .time { order: 0; margin-inline-start: 0; }
 .terms { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .2rem .75rem; margin: .45rem 0; font-size: .9rem; }
 .terms dt { color: var(--muted); }
 .terms dd { margin: 0; min-width: 0; }
