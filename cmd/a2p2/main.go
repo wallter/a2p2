@@ -43,6 +43,8 @@ func main() {
 			os.Exit(daemon.ExitOldSchema)
 		case errors.Is(err, store.ErrNewSchema):
 			os.Exit(daemon.ExitNewSchema)
+		case errors.Is(err, store.ErrNoUpgradeCopy):
+			os.Exit(daemon.ExitNoUpgradeCopy)
 		}
 	}
 	if code := exitStatus(err); code != 0 {
@@ -212,6 +214,8 @@ func run(ctx context.Context, name string, args []string) (err error) {
 
 	case "doctor":
 		return doctor(c, args)
+	case "backup":
+		return backupCmd(c, args)
 	case "send":
 		return send(c, args)
 	case "reply":

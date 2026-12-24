@@ -39,7 +39,7 @@ func settleAllowed(ctx context.Context, s *node.Surface, r *node.Rooms) {
 	}
 }
 
-func prune(ctx context.Context, m *node.Machine) {
+func prune(ctx context.Context, m *node.Machine, home string) {
 	last := time.Now()
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
@@ -55,6 +55,7 @@ func prune(ctx context.Context, m *node.Machine) {
 		}
 		if m.PruneDue() || time.Since(last) >= time.Hour {
 			last = time.Now()
+			dropOldUpgradeCopy(home)
 			if err := m.Prune(ctx); err != nil && ctx.Err() == nil {
 				slog.Warn("pruning", "err", err)
 			}

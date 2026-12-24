@@ -3,12 +3,34 @@
 **Not modelled: schema.** [Protocol 8](../protocol/08-schema.md) has the
 versions, the tables and what the last step did. A new database is made in one
 step at the baseline; an older one that this version still opens is brought up
-by steps, each in one transaction. One that is older is refused, and so is
+by steps, all in one transaction, after a copy (below). One that is older is refused, and so is
 every database made before wire version 3 (and an older home's key); the
 refusal says what to do. If an older WAL-mode database has
 no write-ahead log, the header suffices to refuse it without creating
 an empty log. With a log, a read-only SQLite connection sees committed
 migrations that the header alone would miss.
+
+**The way back (D222).** Before a step the daemon writes the database as
+`before-upgrade-N.db` (`N` the old schema): SQLite's online backup into a
+temporary file, mode 0600, synced, then renamed. It is one file with what the
+write-ahead log held, and copies pages as they are (never `VACUUM`, which may
+renumber rowids). If that fails, nothing is migrated and the daemon exits 6. One
+transaction for all steps means a crash leaves the old schema, so the next
+start copies the same state again. Only the newest copy is kept;
+`store.UpgradeCopyKeep` (14 days) after it was made, a good start or the
+daemon's hourly pass removes it. It keeps text withdrawn or expired since, so it is short-lived;
+the start's log line and `doctor` name it.
+
+**Backup (D222).** `a2p2 backup` needs no daemon call: it takes the same kind
+of snapshot beside a running one, then puts it, `config.json`, the bytes under
+`blobs/` (without partial downloads) and last `identity.key` into one tar
+file. The bytes are read after the snapshot and never change once named, so
+one that is gone by then had its text withdrawn or expired, and a restored
+daemon drops it too. `--restore` takes the home's lock, wants a home with no
+database, log, key, config or bytes, unpacks beside them, checks the database
+and the key, and moves the key in last. A restored home needs no flag to be
+safe: every start begins a new record stream [R2] and signs no room change
+before it has caught up (section 3).
 
 The explicit `version --check-schema` check (D130) shares the startup reader.
 Both require an existing database path to be a regular file. It accepts a

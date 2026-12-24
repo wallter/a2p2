@@ -126,7 +126,7 @@ func TestSchemaCheckReadsMigrationPastOldHeader(t *testing.T) {
 	if r, err := InspectSchema(path); err != nil || r.Version != 27 || r.Status != "migration_required" {
 		t.Fatalf("uncheckpointed migration: %+v %v", r, err)
 	}
-	if err := checkSchemaRange(path); err != nil {
+	if _, err := checkSchemaRange(path); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -187,7 +187,7 @@ func TestInspectSchemaRefusesUnknownDatabase(t *testing.T) {
 			t.Fatal(err)
 		}
 		if v < 0 {
-			if err := checkSchemaRange(path); err == nil || !strings.Contains(err.Error(), "invalid schema version") {
+			if _, err := checkSchemaRange(path); err == nil || !strings.Contains(err.Error(), "invalid schema version") {
 				t.Fatalf("negative schema: %v", err)
 			}
 		}

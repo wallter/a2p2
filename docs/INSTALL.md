@@ -71,14 +71,13 @@ Connect harnesses with the installed copy: the configuration records its path.
 
 ## Upgrading
 
-**The upgrade to schema 28 has no way back.** Copy the home before it, and
-start your agent sessions again after it: an open session keeps the old MCP
-server, which the new daemon refuses.
+An upgrade that changes the database [copies it first](#going-back-after-an-upgrade).
+Start your agent sessions again after an upgrade: an open session keeps the
+old MCP server, which a newer daemon may refuse.
 
 1. Close the agent sessions that use a2p2 (they start the daemon).
 2. Stop the daemon with `a2p2 stop`. If a service runs it, stop the service
-   first (`systemctl --user stop a2p2`). Then copy the whole home
-   (`~/.a2p2`, or `A2P2_HOME`) somewhere safe.
+   first (`systemctl --user stop a2p2`).
 3. Run the installer again, or move the new binary into place (see [From a
    release binary](#from-a-release-binary)).
 4. Run any a2p2 command, which starts the new daemon (or start the service),
@@ -93,8 +92,7 @@ in the room meanwhile, and what else the release needs. Read it first.
 
 The installers run `version --check-schema` on the downloaded binary before
 they replace the old one. If the new build cannot read your database, the old
-binary stays. If it needs a migration, the installer asks you to back up; it
-makes no backup itself. No daemon starts and nothing is migrated by the check.
+binary stays. No daemon starts and nothing is migrated by the check.
 
 To look yourself, run the new binary against the home you use:
 
@@ -109,7 +107,7 @@ build. Neither starts a daemon or changes the database.
 | `schema.status` | Next step |
 |---|---|
 | `current` | Nothing to do for the schema. |
-| `migration_required` | Keep the old binary and a copy of the stopped home. Starting the new one migrates the database. |
+| `migration_required` | Starting the new one copies the database, then migrates it. |
 | an error, `outside this build's range` | An older home: install a release that can still read it (the [changelog](../CHANGELOG.md) names them), run one command, then upgrade again. A newer home: keep the newer a2p2. |
 
 `a2p2 version --daemon` compares the command with the running daemon and does
@@ -123,6 +121,51 @@ still exchange messages, in temporary homes
 ```sh
 make demo-test A2P2_TEST_PREVIOUS="$(command -v a2p2)"
 ```
+
+## Going back after an upgrade
+
+Before a version changes the database, its first start copies it to
+`before-upgrade-N.db` in the home, where `N` is the old schema. If it cannot,
+for lack of disk space or otherwise, it does not upgrade and says so; free the
+space, or keep the version you had. The copy is removed after 14 days. `a2p2 doctor` and the daemon log say where it
+is. To go back:
+
+1. Close the agent sessions, stop the service if there is one, and install the
+   older version.
+2. Run `a2p2 stop`. Then, in the home:
+
+   ```sh
+   cd ~/.a2p2 && rm -f a2p2.db-wal a2p2.db-shm && cp before-upgrade-27.db a2p2.db
+   ```
+
+3. Start a2p2 again.
+
+The copy knows nothing of what came after the upgrade. What other machines
+hold comes back from them.
+
+## Back up, or move to another computer
+
+`a2p2 backup [FILE]` writes one tar file, also while the daemon runs: the
+database, the machine's key, `config.json` and the stored file bytes. It does
+not take what can be fetched again or belongs to one computer (copies given to
+agents, partial downloads, harness install records, the log). The file holds
+the private key of this machine, unencrypted: keep it as you keep a password.
+
+To restore it, on the same computer after a loss or on a new one:
+
+1. **Never run one home on two computers.** Stop a2p2 on the old computer for
+   good and remove its home there.
+2. Install a2p2. The home must be empty; if one is there, `a2p2 stop` and move
+   it aside (`mv ~/.a2p2 ~/.a2p2-old`).
+3. `a2p2 backup --restore FILE`, then `a2p2 status`, then `a2p2 install NAME`
+   for each harness.
+
+A restored machine keeps its identity, rooms and messages as of the backup. It
+starts a new stream for what it writes, so it forks nothing, and signs no room
+change until it has [caught up](REQUIREMENTS.md#6-limits-in-plain-words) with
+another member. Agents may be shown a message again. If the new computer has
+another address, check it with `a2p2 net check`. A backup from an older
+version is upgraded as usual.
 
 ## Removing a2p2
 
@@ -148,7 +191,7 @@ Adjust the path if you installed the binary elsewhere.
 ExecStart=%h/.local/bin/a2p2 daemon --wait
 Restart=always
 RestartSec=3
-RestartPreventExitStatus=4 5
+RestartPreventExitStatus=4 5 6
 UMask=0077
 LimitNOFILE=4096
 LimitCORE=0
@@ -161,9 +204,10 @@ Run `systemctl --user daemon-reload` and `systemctl --user enable --now a2p2`.
 For startup at boot before login, a person runs `loginctl enable-linger "$USER"`.
 
 If a CLI command already started the daemon, the service waits until
-it exits. Run `a2p2 stop` to hand over to the service. Exit 4 means the database schema is too old and exit 5 means it
-is too new. The service above
-leaves it stopped so you can [check upgrade options](#upgrading).
+it exits. Run `a2p2 stop` to hand over to the service. Exit 4 means the database
+schema is too old, exit 5 that it is too new, and exit 6 that the copy before an
+upgrade could not be made. The service above leaves it stopped so you can
+[check upgrade options](#upgrading).
 
 Before replacing the binary, close agent sessions, run
 `systemctl --user stop a2p2`, then `a2p2 stop` for any daemon started
@@ -232,9 +276,8 @@ control.
   connection and rate-limit bucket (one abusive caller can starve every other
   client). Expose port `7423` directly, over a private overlay (Tailscale /
   WireGuard), or with host networking.
-- **Encrypt offline backups.** Stop the daemon before copying `~/.a2p2` (or
-  `A2P2_HOME`) so SQLite and its WAL stay consistent, and encrypt backups at
-  rest: `identity.key` is stored unencrypted on disk.
+- **Encrypt backups.** [`a2p2 backup`](#back-up-or-move-to-another-computer)
+  works while the hub runs; the file holds `identity.key` unencrypted.
 
 ### Set up the hub
 
@@ -266,7 +309,7 @@ out cannot issue an invite.
   refuses a laptop admitted since, until a pull brings it the missing log, and
   cannot dial one to ask: invite that laptop again, and approve only after
   pulls.
-- **Disk lost.** A new home is a new key, not a member: back the home up. Two
+- **Disk lost.** A new home is a new key, not a member: keep an `a2p2 backup`. Two
   laptop admins cannot vote a hub out without a path to each other.
 
 ## Reaching a machine

@@ -266,7 +266,7 @@ func TestVersionExplainsSchemaRangeOffline(t *testing.T) {
 			if err != nil || !strings.Contains(out, fmt.Sprintf("schema %d (%s,", tc.v, tc.status)) {
 				t.Fatalf("version %d: %q %v", tc.v, out, err)
 			}
-			if strings.Contains(out, "back up the entire a2p2 home") != (tc.status == "migration required") {
+			if strings.Contains(out, "a2p2 backup") != (tc.status == "migration required") {
 				t.Fatalf("unexpected backup guidance for %s: %q", tc.status, out)
 			}
 		} else if out != "" || exitCode(err) != 1 || !strings.Contains(err.Error(), "outside this build") ||

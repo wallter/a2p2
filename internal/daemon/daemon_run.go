@@ -178,7 +178,12 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 		}()
 	}
 
-	ready := o.Ready
+	ready := func() {
+		tendUpgradeCopy(home)
+		if o.Ready != nil {
+			o.Ready()
+		}
+	}
 	uiShown := "off"
 	if uiLn != nil {
 		uiShown = uiLn.Addr().String()
@@ -206,7 +211,7 @@ func InspectSchema(home string) (store.SchemaReport, error) {
 	return store.InspectSchema(databasePath(home))
 }
 
-func databasePath(home string) string { return filepath.Join(home, "a2p2.db") }
+func databasePath(home string) string { return filepath.Join(home, databaseFile) }
 
 const (
 	uiMaxConns             = 64

@@ -81,6 +81,7 @@ var commandGroups = []struct {
 		{"status", "a2p2 status [--all | --agent AGENT [--listening] | --fingerprint]", "Rooms, agent IDs and networking. Quiet rooms and agents are counted; --all lists every one. --agent shows one agent (a local label or the exact ID\n  from whoami) and leaves a stopped daemon alone; add --listening to check only for an open wait."},
 		{"whoami", "a2p2 whoami [--all] [--name NAME | --as LABEL]", "This agent's ID, rooms, levels and unread counts, as status --agent gives them. --name gives the session a name for its MCP tools, shell commands and hooks."},
 		{"peers", "a2p2 peers", "The same as status: rooms, agents and other machines."},
+		{"backup", "a2p2 backup [FILE] | backup --restore FILE", "Write this home to one new file (database, key, config, stored files), also while the daemon runs; FILE is a2p2-backup-DATE.tar here if not named, and is never overwritten. It holds this machine's private key.\n  --restore fills an empty home from such a file. Never run one home on two computers."},
 		{"version", "a2p2 version [--daemon] [--check-schema] [--json]", "Show the CLI version. --daemon compares it with the running daemon. --check-schema reads the home's database schema and fails\n  for one this build cannot use; a missing database passes. No mode starts a daemon or changes data."},
 		{"stop", "a2p2 stop", "Stop this machine's daemon; the next command starts it again."},
 	}},

@@ -70,16 +70,22 @@ func (s *Store) inboxSlot(label string) *atomic.Int64 {
 }
 
 func Open(path string) (*Store, error) {
-	return openWith(path, "FULL")
+	return openWith(path, "FULL", Snapshot)
 }
 
 func OpenTest(path string) (*Store, error) {
-	return openWith(path, "OFF")
+	return openWith(path, "OFF", Snapshot)
 }
 
-func openWith(path, syncMode string) (*Store, error) {
-	if err := checkSchemaRange(path); err != nil {
+func openWith(path, syncMode string, snapshot snapshotFunc) (*Store, error) {
+	v, err := checkSchemaRange(path)
+	if err != nil {
 		return nil, err
+	}
+	if v > 0 && v < latestVersion() {
+		if err := copyBeforeUpgrade(path, v, snapshot); err != nil {
+			return nil, fmt.Errorf("migrate %s: %w", path, err)
+		}
 	}
 	dsn := fileURI(path) + "?_txlock=immediate" +
 		"&_pragma=journal_mode(WAL)&_pragma=synchronous(" + syncMode + ")" +

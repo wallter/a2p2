@@ -137,6 +137,9 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 		o.Wake = cfg.Wake
 	}
 	hs := harness.Doctor(o)
+	if says, ok := daemon.UpgradeCopy(c.home); ok {
+		checks = append(checks, harness.Check{Name: "upgrade copy", OK: true, Info: display.EscapeDisplay(says)})
+	}
 	checks = append(checks, warns...)
 	checks = append(checks, hs...)
 	bad := 0
