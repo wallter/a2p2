@@ -147,6 +147,9 @@
   .room-title { gap: .25rem; min-width: 5rem; flex: 1 1 0; }
   #unread, #read-room { order: 1; }
   .bar .icon { width: 2.2rem; }
+  /* Only its arrow, at the edge: in the middle it covers the buttons of a message. */
+  .jump { justify-content: flex-end; }
+  #latest { font-size: 0; gap: 0; padding: .55rem; margin-right: .35rem; }
   .room-title svg { width: 1.25rem; }
   #roomhead { font-size: 1.15rem; }
   .bar, #search { gap: .12rem; padding-inline: .35rem; }

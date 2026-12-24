@@ -59,6 +59,9 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - `send local hello` is refused like any other room name typed as the first word.
 - `a2p2 status` no longer lists a waiting join for a room this computer is already
   in; following its advice left the room.
+- The page: opening a thread or a trace keeps the keyboard focus, and a tab whose
+  link was opened twice says so instead of blaming a restart. In a narrow window the
+  header has no lone button on a second row, and "Jump to latest" covers nothing.
 
 ### Removed
 

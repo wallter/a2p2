@@ -27,9 +27,9 @@ rm -f "$dir/stamp"
 head0=$(git rev-parse HEAD)
 clean0=$(git status --porcelain)
 [ -z "$clean0" ] || echo "prerelease: the tree is not clean, so no stamp will be written (git status)"
-# A release is never made with the web page's script unrun: without node
-# the web-js step of check fails here instead of being skipped.
-export A2P2_REQUIRE_NODE=1
+# A release is never made with the web page untested: without node, Chrome or
+# playwright-core those steps fail here instead of being skipped.
+export A2P2_REQUIRE_NODE=1 A2P2_REQUIRE_BROWSER=1
 
 linux=docker
 if [ "${A2P2_PRERELEASE_LINUX_DOCKER:-}" != 1 ] && [ "$(uname -s)" = Linux ] &&

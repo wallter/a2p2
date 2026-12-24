@@ -225,6 +225,7 @@ budget of wall time. Every step proves something the others don't:
 | `model` | the delivery-model tests at full bounds, without the race detector | 600 s |
 | `fuzz` | every decoder under random input, 8 s a target | 600 s |
 | `chaos` | the mesh: listeners that pull from listeners, three admins, a split into halves | 900 s |
+| `browser` | the page in Chrome at two widths: layout, focus, typing, files and pairing | 300 s |
 | `chaos-hub` | the hub: joins, a removal and files through one listener that is killed | 1200 s |
 
 If one chaos run has to go, it is the mesh: Go tests cover its topology over loopback.

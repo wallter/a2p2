@@ -55,7 +55,7 @@ Changes that nobody waits for are collected into one release.
 
 Most testing runs locally to keep hosted CI small.
 
-The browser step needs Google Chrome and `playwright-core`: run `npm install --prefix ~/.cache/a2p2-browser playwright-core` once and set `NODE_PATH=~/.cache/a2p2-browser/node_modules`, or the step is skipped (`A2P2_REQUIRE_BROWSER=1` makes that a failure).
+The browser step needs Google Chrome and `playwright-core`: run `npm install --prefix ~/.cache/a2p2-browser playwright-core` once and set `NODE_PATH=~/.cache/a2p2-browser/node_modules`. Without them `make prerelease` fails; `make browser-test` alone says that it skips.
 
 For a release expected to share rooms with the previous version, run
 [`make demo-test A2P2_TEST_PREVIOUS=/path/to/previous`](TESTING.md#test-two-versions-on-loopback)
