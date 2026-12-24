@@ -14,7 +14,12 @@ import tempfile
 import time
 
 
-WAKE = "[a2p2] Check inbox. Confirm reviewed pages. Resume quietly.\n"
+def wakes_seen():
+    """Count the prompts the adapter got: always the same one line, no mail text."""
+    lines = Path("prompts").read_text().splitlines()
+    if len(set(lines)) > 1 or not all(line.startswith("[a2p2] ") for line in lines):
+        raise RuntimeError("the adapter got something else than one fixed prompt")
+    return len(lines)
 
 
 def expect_schema_refusal(env):
@@ -148,10 +153,10 @@ def session():
         while time.monotonic() < deadline:
             if wait.poll() is not None:
                 raise RuntimeError("wait exited before delivery")
-            prompts = Path("prompts").read_text() if wakes else ""
-            if not (WAKE * wakes).startswith(prompts):
+            seen = wakes_seen() if wakes else 0
+            if seen > wakes:
                 raise RuntimeError(f"unexpected watcher output (expected {wakes} prompts)")
-            if prompts == WAKE * wakes:
+            if seen == wakes:
                 status = json.loads(cli("status", "--agent", "reviewer", "--listening", "--json"))
                 if status.get("listening"):
                     return
@@ -293,7 +298,7 @@ printf '%s\\n' "$1" >> prompts
                     except subprocess.TimeoutExpired:
                         watcher.kill()
                         raise
-            if watcher.returncode or Path("prompts").read_text() != WAKE * 3:
+            if watcher.returncode or wakes_seen() != 3:
                 raise RuntimeError("expected one wake each for the original, edit and next post")
             page = tool("inbox", room="local")
             if [m["text"] for m in page["messages"]] != ["after confirmation"]:

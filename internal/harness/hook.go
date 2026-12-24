@@ -14,7 +14,9 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-const WakePrompt = "[a2p2] Check inbox. Confirm reviewed pages. Resume quietly."
+// WakePrompt is all that a wake puts into a session, whatever the harness. No
+// other place holds the text; the prompt hook knows such a turn by it.
+const WakePrompt = "[a2p2] Check your mail: call the a2p2 inbox tool."
 
 type hookInput struct {
 	Cwd        any `json:"cwd,case:strict"`
