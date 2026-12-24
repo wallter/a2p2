@@ -36,8 +36,9 @@ windows:          ## build and vet (test files included) for Windows on amd64 an
 licences:         ## requirement I4 and D84: allowed direct dependencies, only allowed licences compiled in, THIRD_PARTY_NOTICES.md up to date; scripts/licences.sh --write regenerates it
 	scripts/licences.sh
 
-lint:             ## staticcheck (run without installing; needs network)
+lint:             ## staticcheck, and functions the program cannot reach (scripts/deadcode.sh; needs network)
 	$(GO) run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+	GO="$(GO)" scripts/deadcode.sh
 
 vuln:             ## govulncheck (needs network)
 	$(GO) run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...

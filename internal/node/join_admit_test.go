@@ -161,7 +161,7 @@ func TestJoinRequestsAreStrictAndOpensAreRateLimited(t *testing.T) {
 	if rp := learnHandle(s, ctx, b, "src", []byte(ok)); rp.Status != http.StatusOK {
 		t.Fatalf("a minute later: %d", rp.Status)
 	}
-	if strings.Contains(string(rp.Body), cr[len(cr)-97:len(cr)-1]) || strings.Contains(string(rp.Body), tok.SecretText()) {
+	if strings.Contains(string(rp.Body), cr[len(cr)-97:len(cr)-1]) || strings.Contains(string(rp.Body), secretText(tok)) {
 		t.Fatal("an answer carries the proof or the secret")
 	}
 }

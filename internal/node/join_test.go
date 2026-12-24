@@ -233,7 +233,7 @@ func TestJoinPreviewShowsTheRoomAndNothingIsSignedUntilTheAdminsPersonConfirms(t
 		}
 		for _, suf := range []string{"", "-wal"} {
 			raw, _ := os.ReadFile(n.path + suf)
-			if bytes.Contains(raw, []byte(mustToken(t, tok).SecretText())) || bytes.Contains(raw, sec[:]) ||
+			if bytes.Contains(raw, []byte(secretText(mustToken(t, tok)))) || bytes.Contains(raw, sec[:]) ||
 				bytes.Contains(raw, []byte(hex.EncodeToString(sec[:]))) {
 				t.Fatalf("the secret is stored on %s", n.name)
 			}
@@ -343,4 +343,11 @@ func TestJoinSecretPresentedByASecondKeyIsRefused(t *testing.T) {
 		t.Fatalf("poll by another key: %d", rp.Status)
 	}
 	wantNodes(t, "members", a.state(room).Members, a.id, b.id)
+}
+
+// secretText is the invite secret as the token spells it.
+func secretText(tok core.Token) string {
+	s, _ := core.EncodeToken(tok)
+	code := strings.ReplaceAll(strings.TrimPrefix(s, core.TokenPrefix), "-", "")
+	return code[:(core.TokenSecretBytes*8+4)/5]
 }

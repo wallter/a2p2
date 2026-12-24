@@ -10,7 +10,6 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -165,36 +164,33 @@ func TestTheClientOfARealLoopbackConnectionIsThisUser(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	client := http.DefaultClient
-	if runtime.GOOS == "linux" {
-		port := netip.MustParseAddrPort(srv.Listener.Addr().String()).Port()
+	port := netip.MustParseAddrPort(srv.Listener.Addr().String()).Port()
 
-		ln, err := net.Listen("tcp", netip.AddrPortFrom(netip.MustParseAddr("127.0.0.2"), port).String())
-		if err != nil {
-			t.Skipf("no 127.0.0.2 here: %v", err)
-		}
-		defer ln.Close()
-
-		dd := &net.Dialer{LocalAddr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 2)}}
-		var conn net.Conn
-		for try := 1; conn == nil; try++ {
-			decoy, err := dd.Dial("tcp", ln.Addr().String())
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer decoy.Close()
-			from := net.TCPAddrFromAddrPort(netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), netip.MustParseAddrPort(decoy.LocalAddr().String()).Port()))
-
-			conn, err = (&net.Dialer{LocalAddr: from}).Dial("tcp", srv.Listener.Addr().String())
-			if err != nil && (try == 20 || !errors.Is(err, syscall.EADDRINUSE)) {
-				t.Fatal(err)
-			}
-			if err != nil {
-				conn = nil
-			}
-		}
-		client = &http.Client{Transport: &http.Transport{DialContext: func(context.Context, string, string) (net.Conn, error) { return conn, nil }}}
+	ln, err := net.Listen("tcp", netip.AddrPortFrom(netip.MustParseAddr("127.0.0.2"), port).String())
+	if err != nil {
+		t.Skipf("no 127.0.0.2 here: %v", err)
 	}
+	defer ln.Close()
+
+	dd := &net.Dialer{LocalAddr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 2)}}
+	var conn net.Conn
+	for try := 1; conn == nil; try++ {
+		decoy, err := dd.Dial("tcp", ln.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer decoy.Close()
+		from := net.TCPAddrFromAddrPort(netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), netip.MustParseAddrPort(decoy.LocalAddr().String()).Port()))
+
+		conn, err = (&net.Dialer{LocalAddr: from}).Dial("tcp", srv.Listener.Addr().String())
+		if err != nil && (try == 20 || !errors.Is(err, syscall.EADDRINUSE)) {
+			t.Fatal(err)
+		}
+		if err != nil {
+			conn = nil
+		}
+	}
+	client := &http.Client{Transport: &http.Transport{DialContext: func(context.Context, string, string) (net.Conn, error) { return conn, nil }}}
 	res, err := client.Get(srv.URL)
 	if err != nil {
 		t.Fatal(err)
@@ -203,15 +199,11 @@ func TestTheClientOfARealLoopbackConnectionIsThisUser(t *testing.T) {
 	if !tuple {
 		t.Fatal("no four-tuple for a TCP connection")
 	}
-	if runtime.GOOS == "linux" {
-		if !known || uid != os.Getuid() {
-			t.Fatalf("the client of a loopback connection: uid %d, known %v", uid, known)
-		}
-		if byTuple != 1 || byPorts != 2 {
-			t.Fatalf("matches by four-tuple %d (want 1), by ports alone %d (want 2, with the decoy)", byTuple, byPorts)
-		}
-	} else if known {
-		t.Fatal("a user was found where the system does not say")
+	if !known || uid != os.Getuid() {
+		t.Fatalf("the client of a loopback connection: uid %d, known %v", uid, known)
+	}
+	if byTuple != 1 || byPorts != 2 {
+		t.Fatalf("matches by four-tuple %d (want 1), by ports alone %d (want 2, with the decoy)", byTuple, byPorts)
 	}
 }
 

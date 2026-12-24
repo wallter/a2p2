@@ -104,16 +104,12 @@ func (s *Secrets) Pump(ctx context.Context) {
 	}
 }
 
-func (s *Secrets) Started() <-chan struct{} { return s.up }
-
 func (s *Secrets) Close() {
 	s.mu.Lock()
 	s.stop()
 	s.mu.Unlock()
 	s.wg.Wait()
 }
-
-func (s *Secrets) Wait() { s.wg.Wait() }
 
 func (s *Secrets) Run(ctx context.Context, interval time.Duration) {
 	t := time.NewTicker(interval)

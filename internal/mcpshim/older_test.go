@@ -1,8 +1,9 @@
 package mcpshim
 
 import (
+	"net"
 	"net/http"
-	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,14 +14,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
-
-type handlerTrip struct{ h http.Handler }
-
-func (t handlerTrip) RoundTrip(r *http.Request) (*http.Response, error) {
-	w := httptest.NewRecorder()
-	t.h.ServeHTTP(w, r)
-	return w.Result(), nil
-}
 
 func TestTheInboxToolSaysOnceHowManyRoomPostsExpiredUnread(t *testing.T) {
 	t.Parallel()
@@ -39,7 +32,19 @@ func TestTheInboxToolSaysOnceHowManyRoomPostsExpiredUnread(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := localapi.NewClientWithTransport(handlerTrip{localapi.Handler(s, localapi.Info{Version: "v0"})})
+	dir, err := os.MkdirTemp("/tmp", "a2p2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	ln, err := net.Listen("unix", filepath.Join(dir, "s"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: localapi.Handler(s, localapi.Info{Version: "v0"})}
+	go srv.Serve(ln)
+	t.Cleanup(func() { srv.Close() })
+	c := localapi.NewClient(ln.Addr().String())
 	a, bob := connectAll(t, c, "alice"), newWriter(t, c, "bob")
 	empty := ok(t, a, "inbox", nil)
 	for range 12 {
