@@ -24,7 +24,12 @@ const (
 	waitSettleMax = 300
 )
 
-func waitCmd(c *cmd, args []string) error {
+func waitCmd(c *cmd, args []string) (err error) {
+	defer func() {
+		if err != nil {
+			err = waitFailed{err} // exitStatus keeps wait's codes
+		}
+	}()
 	watch := c.fs.Bool("watch", false, "keep waiting: with --notify-to repeat the adapter, else print one line per new mail (or settled burst) and never exit on mail")
 	printMail := c.fs.Bool("print", false, "on mail, print the unread messages as inbox --peek does and exit 0, marking nothing seen")
 	settle := c.fs.Int("settle", 0, "after the first mail keep waiting until this many seconds pass with no more mail, so a burst is one wake (0 to 300)")

@@ -412,10 +412,7 @@ func run(ctx context.Context, name string, args []string) (err error) {
 	case "inbox":
 		return inbox(c, args)
 	case "wait":
-		if err := waitCmd(c, args); err != nil {
-			return waitFailed{err}
-		}
-		return nil
+		return waitCmd(c, args)
 	case "history":
 		return history(c, args)
 	case "net":
