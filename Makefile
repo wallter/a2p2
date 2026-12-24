@@ -101,13 +101,6 @@ fuzz:             ## short fuzz smoke run across all native fuzz targets; FUZZTI
 	$(GO) test ./internal/display -run '^$$' -fuzz '^FuzzEscapeDisplay$$' -fuzztime $${FUZZTIME:-20s}
 	$(GO) test ./internal/display -run '^$$' -fuzz '^FuzzLabelKey$$' -fuzztime $${FUZZTIME:-20s}
 
-# The overhead benchmark (internal/bench, build tag bench): real daemons
-# from bin/a2p2 in throwaway /tmp homes, loopback only; about 30 minutes
-# for two runs. BENCH_ARGS=--quick for a smoke run. Not part of check.
-.PHONY: bench-local
-bench-local:      ## local send, send-to-visible, MCP shim, two daemons, scale, micro parts and a profile [BENCH_ARGS=--quick]
-	GO=$(GO) scripts/heavy.py scripts/bench.sh $(BENCH_ARGS)
-
 # The deep random differential tests at other seeds, one after another
 # (about two minutes a seed). A failure logs its operations; reduce them
 # with A2P2_MODEL_REDUCE=file A2P2_MODEL_MATCH=text go test -run
@@ -170,7 +163,7 @@ verify-release:   ## make verify-release VERSION=v1.2.3: waits for the release w
 	@[ "$(origin VERSION)" = "command line" ] || { echo "usage: make verify-release VERSION=v1.2.3"; exit 2; }
 	scripts/verify-release.sh $(VERSION)
 
-clean:            ## remove bin, dist and the results of the gate, chaos, benchmark and sweep runs (.prerelease holds the stamp make tag needs)
+clean:            ## remove bin, dist and the results of the gate, chaos and sweep runs (.prerelease holds the stamp make tag needs)
 	rm -rf bin dist .chaos .prerelease .model-sweep
 
 # Chaos: real daemons in Docker containers, killed, paused, disconnected and

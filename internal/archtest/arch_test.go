@@ -125,7 +125,7 @@ func checkImportDAG(pkgs []listPkg) []string {
 			continue
 		}
 		rel := strings.TrimPrefix(p.ImportPath, modulePath+"/")
-		if strings.HasPrefix(rel, "internal/bench") || strings.HasPrefix(rel, "internal/surfacetest") || strings.HasPrefix(rel, "internal/archtest") {
+		if strings.HasPrefix(rel, "internal/surfacetest") || strings.HasPrefix(rel, "internal/archtest") {
 			continue
 		}
 		for _, imp := range p.Imports {
@@ -250,7 +250,7 @@ func checkCryptoAndRNG(files []parsedFile, checkAllowlist bool) []string {
 			if path == "math/rand" || path == "math/rand/v2" {
 				if nonCryptoRandAllow[pf.rel] {
 					usedAllow[pf.rel] = true
-				} else if !strings.HasPrefix(pf.rel, "internal/bench/") && !strings.HasPrefix(pf.rel, "internal/model/") {
+				} else if !strings.HasPrefix(pf.rel, "internal/model/") {
 					errs = append(errs, fmt.Sprintf(
 						"[ARCH: crypto-rng] %s:%d imports %q. Why: security-sensitive paths must use crypto/rand. Fix: switch to crypto/rand, or add this file to nonCryptoRandAllow if used solely for non-security jitter.",
 						pf.rel, pos.Line, path))
@@ -318,9 +318,6 @@ func bad() { _ = sha256.New(); _ = rand.Int(); ecdsa.VerifyASN1(nil, nil, nil) }
 func checkNoDefaultHTTPClient(files []parsedFile) []string {
 	var errs []string
 	for _, pf := range files {
-		if strings.HasPrefix(pf.rel, "internal/bench/") {
-			continue
-		}
 		ast.Inspect(pf.file, func(n ast.Node) bool {
 			sel, ok := n.(*ast.SelectorExpr)
 			if !ok {
@@ -528,7 +525,7 @@ func bad(b []byte) { var x any; _ = json.Unmarshal(b, &x) }`),
 func checkHTTPServerReadHeaderTimeout(files []parsedFile) []string {
 	var errs []string
 	for _, pf := range files {
-		if strings.HasPrefix(pf.rel, "internal/surfacetest/") || strings.HasPrefix(pf.rel, "internal/bench/") {
+		if strings.HasPrefix(pf.rel, "internal/surfacetest/") {
 			continue
 		}
 		ast.Inspect(pf.file, func(n ast.Node) bool {
@@ -657,9 +654,6 @@ func checkPrivateFilePerms(files []parsedFile) []string {
 	var errs []string
 	constsByDir := packageConsts(files)
 	for _, pf := range files {
-		if strings.HasPrefix(pf.rel, "internal/bench/") {
-			continue
-		}
 		consts := constsByDir[filepath.ToSlash(filepath.Dir(pf.rel))]
 		ast.Inspect(pf.file, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
@@ -752,7 +746,7 @@ func other(dirPerm os.FileMode) { _ = os.MkdirAll("/tmp/cross", dirPerm) }`),
 func checkNoStdoutOrStdlibLog(files []parsedFile) []string {
 	var errs []string
 	for _, pf := range files {
-		if !strings.HasPrefix(pf.rel, "internal/") || strings.HasPrefix(pf.rel, "internal/bench/") {
+		if !strings.HasPrefix(pf.rel, "internal/") {
 			continue
 		}
 		for _, imp := range pf.file.Imports {
@@ -812,7 +806,7 @@ func bad() { _ = os.Stdout; fmt.Println("hi"); log.Println("hi") }`),
 func checkNoOpenTestInProd(files []parsedFile) []string {
 	var errs []string
 	for _, pf := range files {
-		if pf.rel == "internal/store/store.go" || strings.HasPrefix(pf.rel, "internal/surfacetest/") || strings.HasPrefix(pf.rel, "internal/bench/") {
+		if pf.rel == "internal/store/store.go" || strings.HasPrefix(pf.rel, "internal/surfacetest/") {
 			continue
 		}
 		ast.Inspect(pf.file, func(n ast.Node) bool {

@@ -117,9 +117,6 @@ func (s *Store) View(ctx context.Context, fn func(*Reader) error) error {
 	if err != nil {
 		return err
 	}
-	if h := s.txHook.Load(); h != nil {
-		defer (*h)(false, time.Now())
-	}
 	defer tx.Rollback()
 	txStates.Store(tx, &txState{s: s})
 	defer txStates.Delete(tx)
