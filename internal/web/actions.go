@@ -22,9 +22,21 @@ func (sv *server) send(r *http.Request) (any, error) {
 	if err := decode(r, &in); err != nil {
 		return nil, err
 	}
-	m, err := sv.s.Send(r.Context(), node.SendInput{Agent: sv.s.HumanID(), Room: in.Room, Text: in.Text, To: in.To, ReplyTo: in.ReplyTo,
-		ReplyVersion: in.ReplyVersion})
-	return localapi.SendResp{ID: m.ID, Room: m.Room}, err
+	msg := node.SendInput{Agent: sv.s.HumanID(), Room: in.Room, Text: in.Text, To: in.To, ReplyTo: in.ReplyTo,
+		ReplyVersion: in.ReplyVersion}
+	m, err := sv.s.Send(r.Context(), msg)
+	if err != nil {
+		return nil, err
+	}
+	notes := sv.s.SendNotes(r.Context(), msg, m)
+	if in.ReplyTo != "" {
+		// The reply is written: a failed report is told, and fails nothing.
+		if _, err := sv.s.Ack(r.Context(), msg.Agent, in.ReplyTo, m.ReplyVersion); err != nil && !notAddressed(err) {
+			logErr(r, err)
+			notes = append(notes, "Your reply is sent, but the message is not reported handled.")
+		}
+	}
+	return localapi.SendResp{ID: m.ID, Room: m.Room, To: sv.s.AgentIDs(r.Context(), m.To), Notes: notes}, nil
 }
 
 func (sv *server) seen(r *http.Request) (any, error) {
@@ -86,10 +98,14 @@ func (sv *server) ack(r *http.Request) (any, error) {
 	}
 	h, err := sv.s.Ack(r.Context(), sv.s.HumanID(), in.ID, in.Version)
 
-	if err != nil && err.Error() == node.ErrAckNotAddressed.Error() && sv.hasChoices(r.Context(), in.ID) {
+	if notAddressed(err) && sv.hasChoices(r.Context(), in.ID) {
 		return localapi.AckResp{}, nil
 	}
 	return localapi.AckResp{Handled: h.ID}, err
+}
+
+func notAddressed(err error) bool {
+	return err != nil && err.Error() == node.ErrAckNotAddressed.Error()
 }
 
 func (sv *server) hasChoices(ctx context.Context, id string) bool {

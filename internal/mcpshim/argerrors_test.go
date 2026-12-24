@@ -17,7 +17,7 @@ func TestARefusedArgumentNamesTheValidOnesAndNoValue(t *testing.T) {
 	lead := newWorkerServer(newShim(none, "h", "w", ""), "lead@00000000", "v")
 	workerSession := serveTest(t, lead)
 	const secret = "zqsecret"
-	const send = "allow_secret, ask_handled, client_ref, files, replaces, reply_to, room, text, to"
+	const send = "files, replaces, reply_to, room, text, to"
 	for _, c := range []struct {
 		cs   *mcp.ClientSession
 		tool string
@@ -32,7 +32,7 @@ func TestARefusedArgumentNamesTheValidOnesAndNoValue(t *testing.T) {
 		{full, "send", map[string]any{"text": 918273}, `argument "text" must be a string`},
 		{full, "send", map[string]any{"text": "x", "to": secret}, `argument "to" must be an array of strings`},
 		{full, "send", map[string]any{"text": "x", "to": []any{secret, 4}}, `argument "to" must be an array of strings`},
-		{full, "send", map[string]any{"text": "x", "ask_handled": secret}, `argument "ask_handled" must be a boolean`},
+		{full, "send", map[string]any{"text": "x", "replaces": 5}, `argument "replaces" must be a string`},
 		{full, "inbox", map[string]any{"limit": 1.5}, `argument "limit" must be an integer`},
 		{full, "reply", map[string]any{}, `missing argument "id"; missing argument "text"; valid: id, text, to`},
 		{full, "send", []any{secret}, `arguments must be a JSON object; valid: ` + send},

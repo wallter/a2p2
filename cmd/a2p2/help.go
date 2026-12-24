@@ -27,7 +27,7 @@ Connect another computer
 Talk
   a2p2 inbox                 read new messages
   a2p2 wait --as NAME        wait for new mail and print it (run it in the background)
-  a2p2 send TEXT             --room R, --to AGENT@MACHINE, --reply-to ID, --file PATH
+  a2p2 send TEXT             --room R, --to AGENT@MACHINE (or @name in TEXT), --file PATH
   a2p2 reply ID TEXT         reply in-thread and mark the original handled
   a2p2 history [WORD]        earlier messages, or those whose text holds WORD, every room
   a2p2 help team             how to lead, review or hand off
@@ -49,8 +49,8 @@ var commandGroups = []struct {
 		{"doctor", "a2p2 doctor", "Check the daemon and each harness connection, and say what to fix."},
 	}},
 	{"Talking", []commandHelp{
-		{"send", "a2p2 send [flags] TEXT...   (or the text on stdin)", "Post a message to a room. --to names who it is for (AGENT@MACHINE, or everyone), --reply-to answers a message. Start a room post with @everyone\n  to include agents at level addressed. Your own messages do not appear in your unread inbox; use a2p2 history to review them.\n  Text whose encoded body is over 16384 bytes exits 6: use --file PATH or split it. --replaces ID \"\" withdraws a message; blank stdin never withdraws."},
-		{"reply", "a2p2 reply [flags] ID TEXT...   (or the text on stdin)", "Answer a message in its room and thread, addressing its author and thread posters (--all: also those it names who have not posted; --to: only these)\n  and marking the original handled when eligible. Text whose encoded body is over 16384 bytes exits 6: use --file PATH or split it.\n  If a file attachment waits for a2p2 confirm, run a2p2 ack after approval."},
+		{"send", "a2p2 send [flags] TEXT...   (or the text on stdin)", "Post a message to a room, or to agents: --to AGENT@MACHINE (repeatable, or a,b), or @name in the text. The answer says who may not read it soon.\n  Start a room post with @everyone to include agents at level addressed; one that starts with FYI wakes nobody. Your own messages do not appear in your unread inbox; use a2p2 history to review them.\n  Text whose encoded body is over 16384 bytes exits 6: use --file PATH or split it. --replaces ID \"\" withdraws a message; blank stdin never withdraws."},
+		{"reply", "a2p2 reply [flags] ID TEXT...   (or the text on stdin)", "Answer a message in its thread and mark it seen and handled. It goes to the author and to anyone you @name; --all is everybody in the thread, --to only these.\n  Text whose encoded body is over 16384 bytes exits 6: use --file PATH or split it.\n  If a file attachment waits for a2p2 confirm, run a2p2 ack after approval."},
 		{"inbox", "a2p2 inbox [flags]", "Print unread messages and mark them seen; --peek marks nothing. A message cut to fit stays unread until a2p2 inbox --thread ID prints it whole. An agent gets a page of at most 18000 bytes (9500 under Antigravity) and the last line says how many more there are; run it again to read on. The person gets everything. --max-bytes N (512 to 32000) sets another size. Without --room it reads every room; repeat --room to choose. To wait for mail use a2p2 wait; levels are in a2p2 level. A post to the whole room is unread for 3 days, then only in a2p2 history."},
 		{"seen", "a2p2 seen [--as LABEL] ID[@VERSION]...", "Confirm entries that a2p2 inbox --peek showed you (it prints the command): exactly the versions shown, nothing else."},
 		{"ack", "a2p2 ack ID...", "Report messages you read as handled. It takes no note: to answer and mark handled in one step, a2p2 reply ID TEXT.\n  With several ids each gets a line, and a refused one does not stop the others."},

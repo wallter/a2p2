@@ -15,22 +15,19 @@ type replyBoxShown struct {
 	Retries []string `json:"retries"`
 	Draft   string   `json:"draft"`
 	Resend  string   `json:"resend"`
+	Notes   string   `json:"notes"`
 }
 
 type replyBoxSpec struct {
 	ReplyTo          string `json:"replyTo"`
 	EditBeforeAnswer bool   `json:"editBeforeAnswer,omitempty"`
-	Answering        bool   `json:"answering,omitempty"`
-	FailID           string `json:"failId,omitempty"`
 }
 
 type replyBoxResult struct {
 	Errors   []string `json:"errors"`
 	ReplyBox struct {
-		After        replyBoxShown  `json:"after"`
-		Calls        []string       `json:"calls"`
-		Retried      *replyBoxShown `json:"retried"`
-		RetriedCalls []string       `json:"retriedCalls"`
+		After replyBoxShown `json:"after"`
+		Calls []string      `json:"calls"`
 	} `json:"replyBox"`
 }
 
@@ -44,12 +41,10 @@ func TestAReplyFromTheMessageBoxSettlesTheOpenQuestionItAnswers(t *testing.T) {
 		cards []string
 		calls []string
 	}{
-		{"an open question", replyBoxSpec{ReplyTo: "second question"}, without, []string{"/api/send", "/api/ack"}},
+		{"an open question", replyBoxSpec{ReplyTo: "second question"}, without, []string{"/api/send"}},
 		{"a message that asks nothing", replyBoxSpec{ReplyTo: "just news"}, all, []string{"/api/send"}},
 		{"a question edited before the send is answered", replyBoxSpec{ReplyTo: "second question", EditBeforeAnswer: true},
 			[]string{"first question", "second question, edited", "third question"}, []string{"/api/send"}},
-		{"a question the card's button is at work on", replyBoxSpec{ReplyTo: "second question", Answering: true}, all, []string{"/api/send"}},
-		{"a handled report that fails", replyBoxSpec{ReplyTo: "second question", FailID: "second question"}, without, []string{"/api/send", "/api/ack"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -63,12 +58,11 @@ func TestAReplyFromTheMessageBoxSettlesTheOpenQuestionItAnswers(t *testing.T) {
 					asked = q.ID
 				}
 			}
-			spec := tc.spec
-			if spec.FailID != "" {
-				spec.FailID = asked
+			if _, err := e.s.Send(e.ctx, node.SendInput{Agent: e.agent(t, "bob"), ReplyTo: asked, Text: "I looked too"}); err != nil {
+				t.Fatal(err)
 			}
 			var got replyBoxResult
-			out := runHarness(t, e, spec, func() {
+			out := runHarness(t, e, tc.spec, func() {
 				if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: "team", Replaces: asked, Text: "second question, edited"}); err != nil {
 					t.Error(err)
 				}
@@ -78,7 +72,6 @@ func TestAReplyFromTheMessageBoxSettlesTheOpenQuestionItAnswers(t *testing.T) {
 			}
 			r := got.ReplyBox
 			cards := slices.Clone(r.After.Cards)
-			// A question whose report failed is read, so it has left the list.
 			slices.Sort(cards)
 			if !slices.Equal(cards, tc.cards) || !slices.Equal(r.Calls, tc.calls) {
 				t.Fatalf("cards %q, calls %q; want %q, %q", cards, r.Calls, tc.cards, tc.calls)
@@ -86,18 +79,11 @@ func TestAReplyFromTheMessageBoxSettlesTheOpenQuestionItAnswers(t *testing.T) {
 			if r.After.Draft != "" || r.After.Resend != "" {
 				t.Errorf("the sent text is offered again: %+v", r.After)
 			}
-			if tc.spec.FailID == "" {
-				if len(r.After.Retries) != 0 || strings.Contains(r.After.Outcome, "Could not") {
-					t.Errorf("after %+v", r.After)
-				}
-				return
+			if len(r.After.Retries) != 0 || strings.Contains(r.After.Outcome, "Could not") {
+				t.Errorf("after %+v", r.After)
 			}
-			if !strings.HasPrefix(r.After.Outcome, "Reply sent. Could not mark the question handled. ") || len(r.After.Retries) != 1 {
-				t.Fatalf("a failed report: %+v", r.After)
-			}
-			// The harness fails the report once: the retry reports it and sends nothing.
-			if r.Retried == nil || len(r.Retried.Retries) != 0 || !slices.Equal(r.RetriedCalls, []string{"/api/ack"}) {
-				t.Fatalf("retry: %+v, calls %q", r.Retried, r.RetriedCalls)
+			if tc.spec.ReplyTo == "second question" && !strings.Contains(r.After.Notes, "Not told: bob@") {
+				t.Errorf("the notes of the send are not under the box: %q", r.After.Notes)
 			}
 		})
 	}

@@ -87,20 +87,19 @@ func TestThePersonsAnswerClosesTheQuestion(t *testing.T) {
 		return e.send(SendInput{Agent: alice, Text: "Which?", Choices: []string{"a", "b"}, To: []string{human}}).ID
 	}
 	q, other := ask(), ask()
-	e.s.Answered(ctx, alice, q, open()[0].Version)
+	e.send(SendInput{Agent: e.agent("bob"), ReplyTo: q, Text: "a"})
 	if qs := open(); len(qs) != 2 {
 		t.Fatalf("before the answer: %+v", qs)
 	}
-	r := e.send(SendInput{Agent: human, ReplyTo: q[:12], Text: "a"})
-	e.s.Answered(ctx, human, q[:12], r.ReplyVersion)
+	e.send(SendInput{Agent: human, ReplyTo: q[:12], Text: "a"})
 	if qs := open(); len(qs) != 1 || qs[0].ID != other {
 		t.Fatalf("after the answer: %+v", qs)
 	}
 
-	r = e.send(SendInput{Agent: human, ReplyTo: other, Text: "b"})
+	r := e.send(SendInput{Agent: human, ReplyTo: other, Text: "b"})
 	e.send(SendInput{Agent: alice, Replaces: other, Text: "Which one now?"})
-	e.s.Answered(ctx, human, other, r.ReplyVersion)
-	e.s.Answered(ctx, human, other, "")
+	e.s.answered(ctx, human, other, r.ReplyVersion)
+	e.s.answered(ctx, human, other, "")
 	if qs := open(); len(qs) != 1 || qs[0].Text != "Which one now?" {
 		t.Fatalf("an answer to the older text: %+v", qs)
 	}

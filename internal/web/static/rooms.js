@@ -210,7 +210,7 @@ function switchTo(id) {
   S.askedNames = null;
   mentions = draft?.mentions || new Map();
   ta.value = draft ? draft.text : "";
-  $("err").textContent = "";
+  $("err").textContent = $("send-notes").textContent = "";
   toggleSearch(false);
   $("read-room-status").textContent = "";
   $("empty").hidden = true;

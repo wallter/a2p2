@@ -46,7 +46,7 @@ left out of the list (section 10.7).
       "destructiveHint": false,
       "idempotentHint": true
     },
-    "description": "Mark task done without replying (direct or ask_handled).",
+    "description": "Mark a message handled without replying.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -195,7 +195,7 @@ left out of the list (section 10.7).
     "annotations": {
       "destructiveHint": false
     },
-    "description": "Reply in thread (author + up to 32 posters, or to; to=[all] adds those named); marks handled if allowed. One reply to the newest answers several.",
+    "description": "Answer a message in its thread. Goes to its author and to anyone you @name; to replaces that, to=[\"all\"] is the whole thread. Marks it seen and handled. One reply to the newest answers several.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -227,21 +227,10 @@ left out of the list (section 10.7).
     "annotations": {
       "destructiveHint": true
     },
-    "description": "Post up to 16 KiB. Start room posts with @everyone for addressed readers. Use reply to answer.",
+    "description": "Post up to 16 KiB to a room, or to agents: in to, or as @name in the text. Start a room post with @everyone to reach all. Answer with reply.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
-        "allow_secret": {
-          "type": "boolean"
-        },
-        "ask_handled": {
-          "description": "request acks, room-wide only",
-          "type": "boolean"
-        },
-        "client_ref": {
-          "description": "Key for safe text retry, 30d.",
-          "type": "string"
-        },
         "files": {
           "description": "Absolute paths; relist kept files as sha384:hex on replace.",
           "items": {

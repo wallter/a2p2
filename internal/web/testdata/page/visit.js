@@ -183,7 +183,7 @@ module.exports = ({ document, $, inPage, idle, calls, posts, net, spec, errors, 
                 const fail = mode !== "success" && mode !== "different";
                 let finish;
                 api = () => new Promise((resolve, reject) => {
-                  finish = () => fail ? reject(new Error("parent changed")) : resolve();
+                  finish = () => fail ? reject(new Error("parent changed")) : resolve({});
                 });
                 S.shown = original;
                 setReply(parent);

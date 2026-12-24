@@ -1,6 +1,7 @@
 package localapi
 
 import (
+	"context"
 	"encoding/json"
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
@@ -27,13 +28,12 @@ type incomingSend struct {
 	Agent        string     `json:"agent"`
 	Text         *string    `json:"text"`
 	To           SendList   `json:"to"`
+	Names        bool       `json:"names"`
 	Room         sendOption `json:"room"`
 	ReplyTo      sendOption `json:"reply_to"`
 	Replaces     sendOption `json:"replaces"`
 	ReplyVersion sendOption `json:"reply_version"`
 	ClientRef    sendOption `json:"client_ref"`
-	AskHandled   bool       `json:"ask_handled"`
-	Thread       bool       `json:"thread"`
 	Choices      []string   `json:"choices"`
 	AllowSecret  bool       `json:"allow_secret"`
 	Files        SendList   `json:"files"`
@@ -54,8 +54,12 @@ func (r *incomingSend) input() (node.SendInput, error) {
 	if r.ClientRef.present && r.ClientRef.value == "" {
 		return node.SendInput{}, userErr("client_ref must be a nonempty string")
 	}
-	return node.SendInput{Agent: r.Agent, Room: r.Room.value, Text: *r.Text, To: to, ReplyTo: r.ReplyTo.value,
-		AskHandled: r.AskHandled, Replaces: r.Replaces.value, Choices: r.Choices, Thread: r.Thread,
+	files, err := r.Files.FilePaths()
+	if err != nil {
+		return node.SendInput{}, userErr(err.Error())
+	}
+	return node.SendInput{Agent: r.Agent, Room: r.Room.value, Text: *r.Text, To: to, Names: r.Names, Files: files, ReplyTo: r.ReplyTo.value,
+		Replaces: r.Replaces.value, Choices: r.Choices,
 		ReplyVersion: r.ReplyVersion.value, ClientRef: r.ClientRef.value, AllowSecret: r.AllowSecret}, nil
 }
 
@@ -85,7 +89,7 @@ func (r *SendReq) checkOptions() error {
 	if err := checkSendList(r.Files, "files", "file path"); err != nil {
 		return err
 	}
-	return node.CheckReplyOptions(r.ReplyTo, r.ReplyVersion, r.Thread, len(r.Files) > 0)
+	return node.CheckReplyOptions(r.ReplyTo, r.ReplyVersion, len(r.Files) > 0)
 }
 
 type SendList struct {
@@ -124,4 +128,24 @@ func checkSendList(values []string, field, item string) error {
 		}
 	}
 	return nil
+}
+
+func send(ctx context.Context, s *node.Surface, r incomingSend) (SendResp, error) {
+	in, err := r.input()
+	if err != nil {
+		return SendResp{}, err
+	}
+	m, err := s.Send(ctx, in)
+	if err != nil {
+		return SendResp{}, err
+	}
+	out := SendResp{State: m.State, Request: m.Request, ID: m.ID, Message: m.Message, Room: m.Room, RoomLabel: m.Label,
+		Already: m.Already, Notes: s.SendNotes(ctx, in, m)}
+	if len(m.To) > 0 {
+		out.To = s.AgentIDs(ctx, m.To)
+	}
+	if m.Already && in.ReplyTo != "" {
+		out.ParentEdited, err = s.Revised(ctx, in.ReplyTo)
+	}
+	return out, err
 }

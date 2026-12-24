@@ -33,7 +33,7 @@ func TestAnUnreadMessageSaysWhenItNamesTheReaderAlone(t *testing.T) {
 	}
 }
 
-func TestAReplyToAllAddressesThoseTheThreadNamesWhoHaveNotPosted(t *testing.T) {
+func TestAReplyGoesToItsAuthorAndOneToAllToTheWholeThread(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
@@ -43,7 +43,7 @@ func TestAReplyToAllAddressesThoseTheThreadNamesWhoHaveNotPosted(t *testing.T) {
 	r := e.send(SendInput{Agent: w1, Text: "ask late", ReplyTo: kick.ID, To: []string{lead, late}})
 	to := func(in SendInput) []string {
 		t.Helper()
-		in.Agent, in.ReplyTo, in.Thread = me, r.ID, true
+		in.Agent, in.ReplyTo = me, r.ID
 		if in.Text == "" {
 			in.Text = "mine"
 		}
@@ -51,8 +51,14 @@ func TestAReplyToAllAddressesThoseTheThreadNamesWhoHaveNotPosted(t *testing.T) {
 		slices.Sort(ids)
 		return ids
 	}
-	if got := to(SendInput{}); !slices.Equal(got, []string{lead, w1}) {
-		t.Fatalf("a reply goes to %v, want the writers", got)
+	if got := to(SendInput{}); !slices.Equal(got, []string{w1}) {
+		t.Fatalf("a reply goes to %v, want its author", got)
+	}
+	if n := notesOf(t, e.s, SendInput{Agent: me, ReplyTo: r.ID, Text: "mine"}); n != `Not told: `+lead+", "+late+", "+w2+`, in this thread; a reply to "all" reaches them too.|1 new unread, newest from `+lead+"." {
+		t.Fatalf("a reply says %q", n)
+	}
+	if got := e.s.AgentIDs(ctx, e.send(SendInput{Agent: lead, ReplyTo: kick.ID, Text: "more"}).To); !slices.Equal(got, []string{me, w1, w2}) {
+		t.Fatalf("a reply to one's own message goes to %v, want those it named", got)
 	}
 	if got, want := to(SendInput{To: []string{All}}), []string{late, lead, w1, w2}; !slices.Equal(got, want) {
 		t.Fatalf("a reply to all goes to %v, want %v", got, want)
@@ -69,39 +75,9 @@ func TestAReplyToAllAddressesThoseTheThreadNamesWhoHaveNotPosted(t *testing.T) {
 
 	// One client_ref stands for one of the two replies.
 	to(SendInput{Text: "keyed", ClientRef: "k", To: []string{All}})
-	_, err := e.s.Send(ctx, SendInput{Agent: me, ReplyTo: r.ID, Thread: true, Text: "keyed", ClientRef: "k"})
+	_, err := e.s.Send(ctx, SendInput{Agent: me, ReplyTo: r.ID, Text: "keyed", ClientRef: "k"})
 	if !isUser(err) {
 		t.Fatalf("the same key without all: %v", err)
-	}
-}
-
-func TestASendTellsOfUnreadMailTheAgentHasNotBeenShown(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	e := newSurf(t)
-	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
-	want := func(except string, count int, from string) {
-		t.Helper()
-		if got := e.s.NewMail(ctx, bob, except); got != (NewMail{count, from}) {
-			t.Fatalf("%+v, want %d from %q", got, count, from)
-		}
-	}
-	want("", 0, "")
-	q := e.send(SendInput{Agent: alice, Text: "one", To: []string{bob}})
-	want("", 1, alice)
-	want(ShortID(q.ID), 0, "") // the message being answered
-	e.inbox(bob)
-	want("", 0, "") // shown, still to confirm
-	e.send(SendInput{Agent: carol, Text: "two", To: []string{bob}})
-	e.send(SendInput{Agent: carol, Text: "for others"})
-	want("", 1, carol)
-	e.send(SendInput{Agent: alice, Replaces: q.ID, Text: "one, edited"})
-	want("", 2, carol) // the edit is news again
-	if e.s.NewMail(ctx, HumanLabel, "") != (NewMail{}) {
-		t.Fatal("the person was told")
-	}
-	if n := len(e.inbox(bob)); n != 2 {
-		t.Fatalf("%d unread after it: it marks nothing", n)
 	}
 }
 
@@ -115,9 +91,9 @@ func TestAReplyToAllKeepsTheNewestNamedWhenTheLimitCutsThem(t *testing.T) {
 		e.send(SendInput{Agent: e.agent(fmt.Sprintf("w%02d", i)), Text: "finding", ReplyTo: kick.ID})
 	}
 	last := e.send(SendInput{Agent: lead, Text: "and you", ReplyTo: kick.ID, To: []string{later}})
-	r := e.send(SendInput{Agent: me, Text: "all", ReplyTo: last.ID, Thread: true, To: []string{All}})
+	r := e.send(SendInput{Agent: me, Text: "all", ReplyTo: last.ID, To: []string{All}})
 	got := e.s.AgentIDs(context.Background(), r.To)
-	if len(got) != core.MaxTo || r.ToOmitted != 1 || !slices.Contains(got, later) || slices.Contains(got, early) {
-		t.Fatalf("%d addressed, %d left out: %v", len(got), r.ToOmitted, got)
+	if len(got) != core.MaxTo || len(r.NotTold) != 1 || !slices.Contains(got, later) || slices.Contains(got, early) {
+		t.Fatalf("%d addressed, %d left out: %v", len(got), len(r.NotTold), got)
 	}
 }

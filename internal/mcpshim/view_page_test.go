@@ -17,7 +17,7 @@ func TestViewBudgetPagesWholeMessagesInBothDirections(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			c := startDaemon(t)
 			a := connect(t, c, "alice")
-			agentID(t, a)
+			alice := agentID(t, a)
 			bob := newWriter(t, c, "bob")
 			args := map[string]any{"max_bytes": 1300}
 			if mode == "skipped" {
@@ -26,11 +26,9 @@ func TestViewBudgetPagesWholeMessagesInBothDirections(t *testing.T) {
 			}
 			var ids []string
 			for i := range 7 {
-				req := localapi.SendReq{Text: strings.Repeat("🍊<&\"\u200b", 30), AskHandled: true}
+				req := localapi.SendReq{Text: strings.Repeat("🍊<&\"\u200b", 30), To: []string{alice}}
 				if mode == "thread" && i > 0 {
 					req.ReplyTo = ids[0]
-					req.AskHandled = false
-					req.To = []string{agentID(t, a)}
 				}
 				ids = append(ids, bob.send(req))
 			}
@@ -112,9 +110,9 @@ func TestViewBudgetPagesWholeMessagesInBothDirections(t *testing.T) {
 func TestViewBudgetKeepsUnreadAndRefusesAnOversizeMessage(t *testing.T) {
 	c := startDaemon(t)
 	a := claudeSession(t, c, "alice", "2000")
-	agentID(t, a)
+	alice := agentID(t, a)
 	bob := newWriter(t, c, "bob")
-	id := bob.send(localapi.SendReq{Text: strings.Repeat("x", 1600), AskHandled: true})
+	id := bob.send(localapi.SendReq{Text: strings.Repeat("x", 1600), To: []string{alice}})
 	if r := refusal(t, a, "inbox", map[string]any{"recent": 1, "max_bytes": 32000}); r.Code != node.ErrorTooLarge {
 		t.Fatalf("inline cap: %+v", r)
 	}

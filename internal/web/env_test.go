@@ -151,7 +151,7 @@ func (e *env) sendFile(t *testing.T, alice, name, body string) localapi.Request 
 	if _, err := e.s.AskBeforeFiles(e.ctx, "team", true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.s.SendFiles(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: "the log\nmore"}, []string{p}); err != nil {
+	if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: "the log\nmore", Files: []string{p}}); err != nil {
 		t.Fatal(err)
 	}
 	st := e.state(t)

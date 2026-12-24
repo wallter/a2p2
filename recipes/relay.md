@@ -52,7 +52,7 @@ answers. Silence is not.
 
 - Send files with `files`, not as text. Send code as a commit.
 - Before you repeat a job, ask for its state. The answer may be on its way.
-- For a script that sends jobs, use one `client_ref` per job number: a second
-  try then posts nothing twice ([retry a send](retry-a-send.md)).
+- For a script that sends jobs, use `a2p2 send --client-ref` with one key per
+  job number: a second try then posts nothing twice ([retry a send](retry-a-send.md)).
 - The asking side checks the result with something it knows before it uses it.
 - If the other side will be off for a while, it says so: `FYI: off until ...`.

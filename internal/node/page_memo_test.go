@@ -129,7 +129,6 @@ func TestEveryChangeShowsAtTheNextLookAtThePage(t *testing.T) {
 			}
 			q := page.Questions[0]
 			r.e.send(SendInput{Agent: r.e.s.HumanID(), ReplyTo: q.ID, Text: "yes"})
-			r.e.s.Answered(t.Context(), r.e.s.HumanID(), q.ID, q.Version)
 		}, "entries[message:first post] questions[]"},
 		{"a room set aside, which changes only memory", func(t *testing.T, r *rig) {
 			r.e.s.r.quarantine(r.e.s.local, LocalLabel, "test")

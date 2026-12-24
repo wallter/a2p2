@@ -785,7 +785,7 @@ class Book:
             return any(e.get("id") == key for nm, es in self.drains.items() if nm != author for e in es)
 
 
-def send(cl, book, nm, kind, n=None, extra="", reply_to=None, ask=False, replaces=None, text=None):
+def send(cl, book, nm, kind, n=None, extra="", reply_to=None, replaces=None, text=None):
     """Sends as the workload agent on nm. Without n the node's next number
     is taken; the number and the send are under the node's lock."""
     with book.mu:
@@ -795,24 +795,22 @@ def send(cl, book, nm, kind, n=None, extra="", reply_to=None, ask=False, replace
             with book.mu:
                 book.counter[nm] += 1
                 n = book.counter[nm]
-        return _send(cl, book, nm, kind, n, extra, reply_to, ask, replaces, text)
+        return _send(cl, book, nm, kind, n, extra, reply_to, replaces, text)
 
 
-def _send(cl, book, nm, kind, n, extra, reply_to, ask, replaces, text):
+def _send(cl, book, nm, kind, n, extra, reply_to, replaces, text):
     if text is None:
         text = "%s %s %d%s" % (kind, nm, n, (" " + extra) if extra else "")
     args = ["send", "--json", "--as", AGENT, "--room", ROOM]
     if reply_to:
         args += ["--reply-to", reply_to]
-    if ask:
-        args.append("--ask-handled")
     if replaces:
         args += ["--replaces", replaces]
     t0, wall0 = now(), time.time()
     rc, res, err = cl.a2p2(nm, *args, text, timeout=60)
     rec = {"node": nm, "kind": kind, "n": n, "text": text, "ok": rc == 0 and bool(res and res.get("id")),
            "id": (res or {}).get("id"), "err": "" if rc == 0 else err[-300:], "reply_to": reply_to,
-           "ask": ask, "replaces": replaces, "t0": round(t0, 2), "t1": round(now(), 2),
+           "replaces": replaces, "t0": round(t0, 2), "t1": round(now(), 2),
            "wall0": wall0, "wall1": time.time()}
     if not replaces:
         book.add("sends", rec)
@@ -821,7 +819,7 @@ def _send(cl, book, nm, kind, n, extra, reply_to, ask, replaces, text):
 
 def drain(cl, book, nm, me):
     """Read the agent's inbox (and confirm it, as the CLI does), then report
-    handled what may be: room-wide posts that asked, and replies to us."""
+    handled what may be: replies to us."""
     with cl.busy[nm]:
         rc, res, err = cl.a2p2(nm, "inbox", "--json", "--as", AGENT, "--room", ROOM, "--limit", "100", timeout=60)
         if rc != 0:
@@ -840,8 +838,7 @@ def drain(cl, book, nm, me):
         for e in entries:
             if e.get("kind") != "message":
                 continue
-            m = TEXT_RE.match(e.get("text") or "")
-            if (m and m.group(1) == "a") or (me in (e.get("to") or [])):
+            if me in (e.get("to") or []):
                 rc, r, err = cl.a2p2(nm, "ack", "--json", "--as", AGENT, e["id"])
                 if rc == 0 and r and r.get("handled"):
                     book.add("acks", {"node": nm, "agent": me, "id": e["id"], "handled": r["handled"],
@@ -905,10 +902,8 @@ def workload(cl, book, nm, seed, duration, t0, stop, me, until_stop=False):
                                        "shown_before": shown, "t": x["t0"]})
             continue
         x = rng.random()
-        if x < 0.45:
+        if x < 0.55:
             send(cl, book, nm, "m")
-        elif x < 0.55:
-            send(cl, book, nm, "a", ask=True)
         elif x < 0.70 and seen:
             send(cl, book, nm, "r", reply_to=rng.choice(seen[-20:]))
         else:
@@ -1691,7 +1686,7 @@ def run_hub(o, cl, log):
             eff = ans.get("message") or ""
             mid = eff if rc == 0 and ans.get("state") == "sent" and re.fullmatch(r"[0-9a-f]{64}", eff) else None
             book.add("sends", {"node": sender, "kind": "d", "n": n, "text": text, "ok": bool(mid), "id": mid,
-                               "err": "" if mid else (err or json.dumps(ans))[-300:], "reply_to": None, "ask": False,
+                               "err": "" if mid else (err or json.dumps(ans))[-300:], "reply_to": None,
                                "replaces": None, "t0": round(t_send, 2), "t1": round(now(), 2),
                                "wall0": wall0, "wall1": time.time()})
         rec["id"] = mid

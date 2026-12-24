@@ -198,7 +198,7 @@ func TestConfirmSendsTheTextItShowedAndDecidesNothingWhenItChanged(t *testing.T)
 	if err := os.WriteFile(p, []byte("abc"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	req, err := d.s.SendFiles(ctx, node.SendInput{Agent: aliceID, Room: "team", Text: "the log"}, []string{p})
+	req, err := d.s.Send(ctx, node.SendInput{Agent: aliceID, Room: "team", Text: "the log", Files: []string{p}})
 	if err != nil {
 		t.Fatal(err)
 	}

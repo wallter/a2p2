@@ -34,7 +34,7 @@ func TestAReplyAndAnAckThroughTheLocalAPIToTextReplacedSinceTheReadAreRefused(t 
 
 	notShown(t, a.c, "send", SendReq{Agent: bob, Text: "yes", ReplyTo: q.ID})
 	notShown(t, a.c, "send", SendReq{Agent: bob, Text: "yes", ReplyTo: q.ID, ReplyVersion: old})
-	notShown(t, a.c, "send", SendReq{Agent: bob, Text: "yes", ReplyTo: q.ID, Thread: true})
+	notShown(t, a.c, "send", SendReq{Agent: bob, Text: "yes", ReplyTo: q.ID})
 	notShown(t, a.c, "ack", AckReq{Agent: bob, ID: q.ID})
 
 	in = call[InboxResp](t, a.c, "inbox", InboxReq{Agent: bob})
@@ -56,7 +56,7 @@ func TestAReplyAndAnAckThroughTheLocalAPIToTextShownGoThrough(t *testing.T) {
 	q := call[SendResp](t, a.c, "send", SendReq{Agent: alice, Text: "May I read the logs?", To: []string{bob, carol}})
 	in := call[InboxResp](t, a.c, "inbox", InboxReq{Agent: bob})
 	call[SendResp](t, a.c, "send", SendReq{Agent: bob, Text: "yes", ReplyTo: q.ID, ReplyVersion: in.Entries[0].Version})
-	call[SendResp](t, a.c, "send", SendReq{Agent: bob, Text: "and yes", ReplyTo: q.ID, Thread: true})
+	call[SendResp](t, a.c, "send", SendReq{Agent: bob, Text: "and yes", ReplyTo: q.ID})
 	call[AckResp](t, a.c, "ack", AckReq{Agent: bob, ID: q.ID})
 	call[SendResp](t, a.c, "send", SendReq{Agent: alice, Replaces: q.ID, Text: "May I read the logs today?"})
 	call[SendResp](t, a.c, "send", SendReq{Agent: carol, Text: "sure", ReplyTo: q.ID})

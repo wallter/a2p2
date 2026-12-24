@@ -113,23 +113,14 @@ module.exports = ({ win, $, inPage, idle, sleep, stdinLine, calls, net, spec, er
     await idle("opening the room");
     const row = $("stream")._all((c) => c.className.split(" ").includes("msg")).find((c) => c.textContent.includes(spec.replyTo));
     row._all((c) => c.tagName === "BUTTON" && c.name === "reply")[0].dispatch("click");
-    // answering: the card's button is already at work on this question.
-    if (spec.answering) inPage("answering.add(S.questions.find((q) => q.text === " + JSON.stringify(spec.replyTo) + ").key)");
     calls.length = 0;
     $("text").value = "my answer";
     $("compose").dispatch("submit");
     await idle("the reply");
     const shown = () => ({ cards: $("questions").children.map((c) => c.querySelector("div.txt").textContent),
       outcome: $("outcome").textContent, retries: $("retries").children.map((c) => c.textContent),
-      draft: $("text").value, resend: $("send-status").textContent });
+      draft: $("text").value, resend: $("send-status").textContent, notes: $("send-notes").textContent });
     out.replyBox = { after: shown(), calls: calls.filter((c) => c.path === "/api/send" || c.path === "/api/ack").map((c) => c.path) };
-    if ($("retries").children.length) {
-      calls.length = 0;
-      $("retries").querySelectorAll("button")[0].dispatch("click");
-      await idle("the retry");
-      out.replyBox.retried = shown();
-      out.replyBox.retriedCalls = calls.filter((c) => c.path === "/api/send" || c.path === "/api/ack").map((c) => c.path);
-    }
   }
 
   // foryouScenario reports the page's "For you" list. With spec.clear it

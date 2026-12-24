@@ -36,7 +36,7 @@ func (s *Surface) Confirm(ctx context.Context, id string, approve, notCaughtUpOK
 		return Confirmation{}, errNotWaiting
 	}
 	if err == nil && c.State == store.RequestApproved && v.Send != nil && v.Send.Replaces == "" {
-		s.Answered(ctx, v.Send.Agent, v.Send.Parent, v.Send.Base)
+		s.answered(ctx, v.Send.Agent, v.Send.Parent, v.Send.Base)
 	}
 	return c, err
 }

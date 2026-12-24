@@ -29,36 +29,19 @@ type (
 		Room  string `json:"room,omitempty"`
 		Text  string `json:"text"`
 
-		To         []string `json:"to,omitzero"`
-		ReplyTo    string   `json:"reply_to,omitempty"`
-		AskHandled bool     `json:"ask_handled,omitempty"`
-		Replaces   string   `json:"replaces,omitempty"`
-		Choices    []string `json:"choices,omitempty"`
+		To       []string `json:"to,omitzero"`
+		Names    bool     `json:"names,omitempty"` // the names after @ in the text are addressees too
+		ReplyTo  string   `json:"reply_to,omitempty"`
+		Replaces string   `json:"replaces,omitempty"`
+		Choices  []string `json:"choices,omitempty"`
 
 		AllowSecret bool `json:"allow_secret,omitempty"`
-
-		Thread bool `json:"thread,omitempty"`
 
 		ReplyVersion string `json:"reply_version,omitempty"`
 
 		Files []string `json:"files,omitzero"`
 
 		ClientRef string `json:"client_ref,omitempty"`
-	}
-
-	SendFilesResp struct {
-		Request       string         `json:"request"`
-		State         string         `json:"state"`
-		Message       string         `json:"message,omitempty"`
-		RoomLabel     string         `json:"room_label,omitempty"`
-		To            []string       `json:"to,omitempty"`
-		ToOmitted     int            `json:"to_omitted,omitempty"`
-		NotRegistered []string       `json:"not_registered,omitempty"`
-		NotSeen       []string       `json:"not_seen,omitempty"`
-		OnlyMachine   bool           `json:"only_machine,omitempty"`
-		Quiet         []QuietMachine `json:"quiet,omitempty"`
-		IdleHere      []IdleAgent    `json:"idle_here,omitempty"`
-		NewMail
 	}
 
 	FetchReq struct {
@@ -106,48 +89,26 @@ type (
 		UnknownBytes int64 `json:"unknown_bytes,omitempty"`
 	}
 
+	// SendResp answers every send. ID and Message are empty unless State is
+	// node.RequestSent; a send that waits for the person has only its Request.
 	SendResp struct {
-		ID string `json:"id"`
+		State   string `json:"state"`
+		Request string `json:"request,omitempty"`
+		ID      string `json:"id,omitempty"`
 
-		Message   string   `json:"message"`
+		Message   string   `json:"message,omitempty"`
 		Room      string   `json:"room"`
 		RoomLabel string   `json:"room_label"`
 		To        []string `json:"to,omitempty"`
 
-		ToOmitted int `json:"to_omitted,omitempty"`
-
-		NotRegistered []string `json:"not_registered,omitempty"`
-
-		NotSeen []string `json:"not_seen,omitempty"`
-
-		OnlyMachine bool `json:"only_machine,omitempty"`
+		// Notes is what the sender should know beyond that, one sentence each,
+		// as Surface.SendNotes words it.
+		Notes []string `json:"notes,omitempty"`
 
 		Already bool `json:"already,omitempty"`
 		// ParentEdited is set with Already when the message replied to has been
 		// replaced or withdrawn, so that the retry reports nothing handled.
 		ParentEdited bool `json:"parent_edited,omitempty"`
-
-		Quiet []QuietMachine `json:"quiet,omitempty"`
-		// IdleHere names the addressees on this machine idle for days.
-		IdleHere []IdleAgent `json:"idle_here,omitempty"`
-		NewMail
-	}
-
-	// NewMail is the sender's unread mail that no inbox read has shown it.
-	NewMail struct {
-		NewUnread  int    `json:"new_unread,omitempty"`
-		NewestFrom string `json:"newest_from,omitempty"`
-	}
-
-	IdleAgent struct {
-		Agent      string `json:"agent"`
-		LastActive string `json:"last_active"`
-		IdleDays   int    `json:"idle_days"`
-	}
-
-	QuietMachine struct {
-		Machine   string `json:"machine"`
-		LastHeard string `json:"last_heard,omitempty"`
 	}
 )
 

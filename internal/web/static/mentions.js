@@ -263,19 +263,3 @@ function useName(word, person) {
   renderToNote();
   composer.focus();
 }
-
-// The addressees on this machine that may not be there to read: those that
-// registered and never used a2p2, unless something listens for them or they
-// wrote a message shown here, and those that the state leaves out as not active.
-function absentAmong(addresses) {
-  const wrote = label => all().some(m => m.from_node === S.st.node && m.from?.split("@")[0] === label);
-  const out = [];
-  for (const address of addresses) {
-    const [label, node] = address.split("@");
-    if (node !== S.st.node || label === "human") continue;
-    const a = (S.st.agents || []).find(a => a.label === label);
-    if (!a) out.push([label, "lately"]);
-    else if (unused(a) && !a.listening && !wrote(label)) out.push([label, "yet"]);
-  }
-  return out;
-}

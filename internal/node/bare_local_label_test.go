@@ -21,8 +21,8 @@ func TestABareLabelInTheLocalRoomMeansThisMachinesAgentNotYetRegistered(t *testi
 	if err != nil {
 		t.Fatalf("send to neon in local: %v", err)
 	}
-	if len(s.To) != 1 || s.To[0].Node != p.Far.ID || s.To[0].Agent != "neon" || len(s.NotRegistered) != 1 {
-		t.Fatalf("to %+v, not registered %+v", s.To, s.NotRegistered)
+	if len(s.To) != 1 || s.To[0].Node != p.Far.ID || s.To[0].Agent != "neon" {
+		t.Fatalf("to %+v", s.To)
 	}
 }
 

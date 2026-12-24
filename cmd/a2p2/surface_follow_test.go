@@ -52,7 +52,7 @@ func TestAckWithANoteSaysAckTakesNoneAndPointsToSend(t *testing.T) {
 func TestSubcommandHelpListsArgumentsPurposeAndHarnesses(t *testing.T) {
 	for _, c := range []struct{ args, want []string }{
 		{[]string{"send", "-h"}, []string{"a2p2 send [flags] TEXT", "Post a message", "Flags:", "-reply-to"}},
-		{[]string{"reply", "-h"}, []string{"a2p2 reply [flags] ID TEXT", "marking the original handled", "Flags:", "-to"}},
+		{[]string{"reply", "-h"}, []string{"a2p2 reply [flags] ID TEXT", "mark it seen and handled", "Flags:", "-to"}},
 		{[]string{"install", "-h"}, []string{"a2p2 install <claude|codex|agy|opencode|hermes|pi>", "--dry-run"}},
 		{[]string{"uninstall", "-h"}, []string{"Remove what install added", "a2p2 uninstall <claude|"}},
 		{[]string{"trace", "-h"}, []string{"a2p2 trace ID", "-wait"}},

@@ -4,12 +4,10 @@
 synopsis between `a2p2 help COMMAND` and `a2p2 COMMAND --help`. The latter
 adds the flags and writes to stderr so help stays out of harness output.
 
-MCP tools stay seven (PROTOCOL 6): `send` with `reply_to`, `ask_handled`,
-`replaces` and `allow_secret` (text that looks like a secret is refused as
-`secret_in_plaintext` unless it is set, D168; `reply` has no such field, so
-an agent overriding a false positive in an answer uses `send` with
-`reply_to`, which addresses the parent's author and reports nothing
-handled); `inbox` with `thread`, `after`, `before`, `recent`,
+MCP tools stay seven (PROTOCOL 6): `send` with `reply_to`, `replaces` and
+`files` (text that looks like a secret is refused as `secret_in_plaintext`,
+D168; the refusal names the one way past a false alarm, `a2p2 send
+--allow-secret` in the shell); `inbox` with `thread`, `after`, `before`, `recent`,
 `from`, `first`, `level`, `peek`, `skipped`, `wait_seconds` and `max_bytes`; `reply` and `ack` taking `id`; `peers` showing each room's
 machines and the agents seen writing there; `ask_human` sending to `human`.
 Each tool carries annotations: `whoami` and `peers` are read-only; `send`
@@ -108,10 +106,15 @@ recipient limits first, verifies each remote prefix names at most one machine
 across all held rooms, and auto-resolves a unique matching shared room (D173).
 Without a remote addressee it uses the local room, unless a bare name is known
 only on another machine: that send is refused (D182, [6c](06c-views.md)).
-For a directed send or reply, remove
-`--ask-handled` to keep that audience. Named recipients can already
-report completion. The daemon checks the resolved recipients as well,
-including for sends from other clients.
+
+**A lost flag or room name in a text (D211).** In `a2p2 send` and `a2p2 reply`
+flags may follow the text, and words such as `-x` in it are text. An argument
+before `--` that is a lone `-m` or `--word`, with or without `=value`, and no
+flag of the command, is refused, since the text `--body ok` would reach its
+readers; a text of several arguments that begins with the name of a shared
+room is refused too when no `--room` is given. Both say what to write instead
+(`TestSendAndReplyRefuseWhatLooksLikeAFlagInTheirText`,
+`TestSendRefusesATextThatBeginsWithARoomName`).
 
 **Local client, CLI polling, and interactive input bounds.** `localapi.NewClient`
 uses a 5-second Unix dial timeout (`clientDialTimeout`) and a 30-second idle
@@ -419,8 +422,9 @@ originally shown.
 
 A send can succeed even if the response is incomplete. The composer and
 question cards check for the full message ID and the destination room ID
-in the response. Without both, the composer keeps the draft and a
-question stays open without a read or handled report from the answer.
+in the response. Without both, the composer keeps the draft and says that the
+send is unconfirmed. A question then leaves the list only if the daemon did
+write the answer.
 
 The composer distinguishes a refusal from an unconfirmed send and keeps
 the latest failed attempt per room in memory, separate from the draft.

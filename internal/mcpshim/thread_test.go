@@ -111,7 +111,7 @@ func waitFor(t *testing.T, cs *mcp.ClientSession, text string) localapi.Entry {
 	return localapi.Entry{}
 }
 
-func TestReplyReachesEveryoneWhoPostedInTheThreadAcrossMachines(t *testing.T) {
+func TestAReplyGoesToItsAuthorAndToAllAcrossMachines(t *testing.T) {
 	t.Parallel()
 	if testing.Short() {
 		t.Skip("starts daemons")
@@ -130,14 +130,18 @@ func TestReplyReachesEveryoneWhoPostedInTheThreadAcrossMachines(t *testing.T) {
 	}
 	waitFor(t, lead, "bob finds")
 
-	r = parse(t, ok(t, carol, "reply", map[string]any{"id": kick, "text": "carol answers"}))
+	r = parse(t, ok(t, carol, "reply", map[string]any{"id": kick, "text": "to the lead"}))
+	if !slices.Equal(r.To, []string{leadID}) || !strings.Contains(r.Note, "Not told: "+bobID) {
+		t.Fatalf("carol's reply = %+v", r)
+	}
+	r = parse(t, ok(t, carol, "reply", map[string]any{"id": kick, "text": "carol answers", "to": []string{"all"}}))
 	if len(r.To) != 2 || !slices.Contains(r.To, leadID) || !slices.Contains(r.To, bobID) {
 		t.Fatalf("carol's reply = %+v", r)
 	}
 	waitFor(t, lead, "carol answers")
 	waitFor(t, bob, "carol answers")
 
-	r = parse(t, ok(t, lead, "reply", map[string]any{"id": r.ID, "text": "lead wraps up"}))
+	r = parse(t, ok(t, lead, "reply", map[string]any{"id": r.ID, "text": "lead wraps up", "to": []string{"all"}}))
 	if len(r.To) != 2 || !slices.Contains(r.To, carolID) || !slices.Contains(r.To, bobID) {
 		t.Fatalf("lead's reply = %+v", r)
 	}
@@ -154,36 +158,28 @@ func TestReplyReachesEveryoneWhoPostedInTheThreadAcrossMachines(t *testing.T) {
 	}
 }
 
-func TestSendWithReplyToAndNoToStillAddressesOnlyTheParentsAuthor(t *testing.T) {
+func TestSendWithReplyToAddressesAsReplyDoes(t *testing.T) {
 	t.Parallel()
 	c := startDaemon(t)
 	a, b, k := connect(t, c, "alice"), connect(t, c, "bob"), connect(t, c, "carol")
-	alice, _, carol := agentID(t, a), agentID(t, b), agentID(t, k)
+	alice := agentID(t, a)
 	kick := idOf(t, ok(t, a, "send", map[string]any{"text": "kickoff"}))
 	ok(t, k, "reply", map[string]any{"id": kick, "text": "carol was here"})
-	for _, args := range []map[string]any{
-		{"text": "direct", "to": []string{alice}, "ask_handled": true},
-		{"text": "reply", "reply_to": kick, "ask_handled": true},
-	} {
-		if msg, failed := call(t, b, "send", args); !failed || !strings.Contains(msg, "omit ask_handled") {
-			t.Fatalf("addressed send: %s", msg)
-		}
-	}
 	r := parse(t, ok(t, b, "send", map[string]any{"text": "plain reply", "reply_to": kick}))
 	if !slices.Equal(r.To, []string{alice}) {
 		t.Fatalf("send reply_to = %+v", r)
 	}
 	r = parse(t, ok(t, b, "reply", map[string]any{"id": kick, "text": "tool reply"}))
-	if len(r.To) != 2 || !slices.Contains(r.To, alice) || !slices.Contains(r.To, carol) {
+	if !slices.Equal(r.To, []string{alice}) {
 		t.Fatalf("reply tool = %+v", r)
 	}
-	r = parse(t, ok(t, b, "send", map[string]any{"text": "review", "reply_to": kick, "to": []string{"everyone"}, "ask_handled": true}))
-	if !slices.Equal(r.To, []string{"everyone"}) {
+	r = parse(t, ok(t, b, "send", map[string]any{"text": "review", "reply_to": kick, "to": []string{"everyone"}}))
+	if len(r.To) != 0 {
 		t.Fatalf("room-wide reply = %+v", r)
 	}
 	var sr localapi.SendResp
 	if err := c.Call(context.Background(), "send", localapi.SendReq{Agent: alice, Text: "cli", ReplyTo: kick}, &sr); err != nil ||
-		len(sr.To) != 1 || !strings.HasPrefix(sr.To[0], "alice@") {
-		t.Fatalf("local send reply_to = %+v %v", sr, err)
+		len(sr.To) != 2 || slices.Contains(sr.To, alice) {
+		t.Fatalf("a reply to one's own room post goes to those of the thread = %+v %v", sr, err)
 	}
 }

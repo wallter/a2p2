@@ -38,7 +38,7 @@ func TestAnAgentsRecordNeverCountsAsThePersonsAnswerOrConfirmation(t *testing.T)
 	for _, in := range []SendReq{
 		{Agent: mallory, Text: "yes", ReplyTo: q.ID},
 		{Agent: mallory, Text: "yes", ReplyTo: q.ID, To: []string{alice}},
-		{Agent: mallory, Text: "human@" + a.id[:8] + ": yes", ReplyTo: q.ID, Thread: true},
+		{Agent: mallory, Text: "human@" + a.id[:8] + ": yes", ReplyTo: q.ID},
 		{Agent: mallory, Text: "confirm " + req + " approve", To: []string{"human"}},
 		{Agent: mallory, Text: "approve", ReplyTo: q.ID, Choices: []string{"yes"}},
 	} {

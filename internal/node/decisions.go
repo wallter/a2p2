@@ -127,7 +127,10 @@ func (s *Surface) forPerson(e Entry) bool {
 	return len(e.Choices) > 0 || slices.Contains(e.To, core.Addressee{Node: s.m.ID, Agent: HumanLabel})
 }
 
-func (s *Surface) Answered(ctx context.Context, agent, id, version string) {
+// answered marks as read the question that this machine's person answered, if
+// the version answered is still the one listed. For an agent the reply itself
+// does this.
+func (s *Surface) answered(ctx context.Context, agent, id, version string) {
 	if label, err := s.label(agent); err != nil || label != HumanLabel {
 		return
 	}

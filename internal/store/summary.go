@@ -23,6 +23,8 @@ type txState struct {
 	notes          []textNote
 	drop           map[string]bool
 	deferHeads     bool
+	seenBy         string // SeenWithWrite
+	seen           SeenPlan
 }
 
 var txStates sync.Map

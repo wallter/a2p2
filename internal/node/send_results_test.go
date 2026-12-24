@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -66,7 +67,12 @@ func (p *personAsked) confirm(request string) Confirmation {
 }
 
 func (p *personAsked) reply() SendInput {
-	return SendInput{Agent: p.human, ReplyTo: p.asked, Text: "this one", Thread: true}
+	return SendInput{Agent: p.human, ReplyTo: p.asked, Text: "this one"}
+}
+
+func withFiles(in SendInput, files ...string) SendInput {
+	in.Files = files
+	return in
 }
 
 func TestAPersonsReplyWithAFileConfirmedLaterClearsTheQuestionOnlyThen(t *testing.T) {
@@ -75,7 +81,7 @@ func TestAPersonsReplyWithAFileConfirmedLaterClearsTheQuestionOnlyThen(t *testin
 	if err := p.a.st.SetFilesAsk(p.ctx, p.room, true); err != nil {
 		t.Fatal(err)
 	}
-	res, err := p.s.SendFiles(p.ctx, p.reply(), []string{writeSource(t, "x.log", "a log")})
+	res, err := p.s.Send(p.ctx, withFiles(p.reply(), writeSource(t, "x.log", "a log")))
 	if err != nil || res.State == RequestSent {
 		t.Fatalf("send: %+v %v", res, err)
 	}
@@ -94,7 +100,7 @@ func TestAQuestionEditedWhileAFileReplyWaitsStaysOpen(t *testing.T) {
 	if err := p.a.st.SetFilesAsk(p.ctx, p.room, true); err != nil {
 		t.Fatal(err)
 	}
-	res, err := p.s.SendFiles(p.ctx, p.reply(), []string{writeSource(t, "x.log", "a log")})
+	res, err := p.s.Send(p.ctx, withFiles(p.reply(), writeSource(t, "x.log", "a log")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,12 +127,12 @@ func TestASendWithFilesReportsWhatATextSendReports(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := p.s.SendFiles(p.ctx, in, []string{file})
+	files, err := p.s.Send(p.ctx, withFiles(in, file))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(text.NotSeen) != 1 || fmt.Sprint(files.NotSeen) != fmt.Sprint(text.NotSeen) || files.OnlyMachine != text.OnlyMachine {
-		t.Fatalf("text %+v %v, files %+v %v", text.NotSeen, text.OnlyMachine, files.NotSeen, files.OnlyMachine)
+	if a, b := p.s.SendNotes(p.ctx, in, text), p.s.SendNotes(p.ctx, in, files); len(a) != 1 || !slices.Equal(a, b) {
+		t.Fatalf("text %q, files %q", a, b)
 	}
 
 	root := p.asked
@@ -139,17 +145,17 @@ func TestASendWithFilesReportsWhatATextSendReports(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	thread := SendInput{Agent: p.alice, ReplyTo: root, Text: "all of you", Thread: true}
+	thread := SendInput{Agent: p.alice, ReplyTo: root, Text: "all of you", To: []string{All}}
 	text, err = p.s.Send(p.ctx, thread)
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err = p.s.SendFiles(p.ctx, thread, []string{file})
+	files, err = p.s.Send(p.ctx, withFiles(thread, file))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if text.ToOmitted == 0 || files.ToOmitted != text.ToOmitted {
-		t.Fatalf("left out: text %d, files %d", text.ToOmitted, files.ToOmitted)
+	if len(text.NotTold) == 0 || !slices.Equal(files.NotTold, text.NotTold) {
+		t.Fatalf("left out: text %v, files %v", text.NotTold, files.NotTold)
 	}
 }
 

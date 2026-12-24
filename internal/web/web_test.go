@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -109,6 +110,12 @@ func TestSendAsHuman(t *testing.T) {
 	}
 	var m localapi.SendResp
 	json.Unmarshal(b, &m)
+	if !slices.Equal(m.To, []string{bob}) {
+		t.Errorf("sent to %v, want %s", m.To, bob)
+	}
+	if _, b = e.do(t, "POST", "/api/send", map[string]any{"room": "local", "text": "news"}, nil); !strings.Contains(string(b), "do not see it") {
+		t.Errorf("a room post without a note on whom it does not reach: %s", b)
+	}
 	_, hb := e.do(t, "GET", "/api/history?room=local", nil, nil)
 	if !strings.Contains(string(hb), "hello bob") || !strings.Contains(string(hb), e.s.HumanID()) {
 		t.Errorf("history: %s", hb)
@@ -143,13 +150,8 @@ func TestQuestionAnswerFlow(t *testing.T) {
 	if c, b := e.do(t, "POST", "/api/send", map[string]any{"text": "yes", "reply_to": q.ID}, nil); c != 200 {
 		t.Fatalf("answer: %d %s", c, b)
 	}
-	u := st.Questions[0]
-	if c, b := e.do(t, "POST", "/api/seen", map[string]any{"entries": []map[string]string{{"key": u.Key, "version": u.Version}}}, nil); c != 200 ||
-		!strings.Contains(string(b), `"ok":true`) {
-		t.Fatalf("seen: %d %s", c, b)
-	}
-	if c, b := e.do(t, "POST", "/api/ack", map[string]any{"id": q.ID}, nil); c != 200 {
-		t.Fatalf("ack: %d %s", c, b)
+	if a, err := e.s.Ack(e.ctx, e.s.HumanID(), q.ID, ""); err != nil || !a.Already {
+		t.Errorf("the answer did not report the question handled: %+v %v", a, err)
 	}
 	in, _ := e.s.Inbox(e.ctx, alice, "", node.InboxOpts{})
 	if len(in.Entries) != 1 || in.Entries[0].Parent != q.ID || in.Entries[0].Text != "yes" || in.Entries[0].From != e.s.HumanID() {
@@ -466,8 +468,8 @@ func TestConsoleKeepsPendingFilesOutsideSelectedRoom(t *testing.T) {
 	if err := os.WriteFile(path, []byte("details"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	in := node.SendInput{Agent: alice, Room: "team", Text: "Review?", To: []string{e.s.HumanID()}}
-	if _, err := e.s.SendFiles(e.ctx, in, []string{path}); err != nil {
+	in := node.SendInput{Agent: alice, Room: "team", Text: "Review?", To: []string{e.s.HumanID()}, Files: []string{path}}
+	if _, err := e.s.Send(e.ctx, in); err != nil {
 		t.Fatal(err)
 	}
 	st := e.state(t)

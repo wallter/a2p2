@@ -24,10 +24,6 @@ func TestAReplacedRoomWideQuestionWithChoicesDoesNotFailTheAnswer(t *testing.T) 
 	if c, b := e.do(t, "POST", "/api/send", map[string]any{"text": "red", "reply_to": q.ID, "reply_version": drawn.Version}, nil); c != 200 {
 		t.Fatalf("reply: %d %s", c, b)
 	}
-	if !e.seenOK(t, drawn) {
-		t.Fatal("seen was refused")
-	}
-
 	if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Replaces: q.ID, Text: "which one now?"}); err != nil {
 		t.Fatal(err)
 	}

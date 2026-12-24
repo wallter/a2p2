@@ -382,7 +382,7 @@ func TestPageScriptHistoryVersionAndReceipts(t *testing.T) {
 		t.Fatal(err)
 	}
 	last = version()
-	file, err := e.s.SendFiles(e.ctx, node.SendInput{Agent: alice, Room: room, Text: "attachment"}, []string{path})
+	file, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: room, Text: "attachment", Files: []string{path}})
 	if err != nil || file.Message == "" {
 		t.Fatalf("send file: %+v %v", file, err)
 	}

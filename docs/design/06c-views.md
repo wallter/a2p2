@@ -181,7 +181,7 @@ also mark beside the author a message this machine wrote and one from
 `human` on another machine ("another machine's person, not you"), from
 `from_this_machine`. The reply and ack
 tools name the message `id`. Entries say `ask_handled` when a room-wide
-post asks for handled reports.
+post of a version before 0.20 asks for handled reports; no command sets it now.
 
 **Reading order.** Every view (inbox, history, `recent`, `skipped`,
 thread and branch) orders messages by place: `created`, then the author

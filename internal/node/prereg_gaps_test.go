@@ -4,24 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
 )
-
-func TestSendNeverNamesALabelOfAnotherMachine(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	other, victim, s, room, agent := sharedRoom(t, "ops")
-	sent, err := s.Send(ctx, SendInput{Agent: agent, Room: room, Text: "briefs",
-		To: []string{"w9@" + short(other.id), "w1@" + short(victim.id)}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []core.Addressee{{Node: victim.id, Agent: "w1"}}
-	if len(sent.NotRegistered) != 1 || sent.NotRegistered[0] != want[0] {
-		t.Fatalf("not registered %+v, want %+v", sent.NotRegistered, want)
-	}
-}
 
 func TestABriefSentBeforeRegisteringIsMarkedSkippedInHistoryAtLevelNone(t *testing.T) {
 	t.Parallel()

@@ -79,6 +79,17 @@ func (e *surfEnv) send(in SendInput) Sent {
 	return s
 }
 
+// asks writes a room post that asks for handled reports, as versions before
+// v0.20.0 did.
+func (e *surfEnv) asks(label, text string) Sent {
+	e.t.Helper()
+	s, err := e.s.m.Send(context.Background(), Draft{Room: e.s.LocalRoom(), Agent: label, Text: text, AskHandled: true})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return s
+}
+
 func (e *surfEnv) inbox(agent string) []Entry {
 	e.t.Helper()
 	v, err := e.s.Inbox(context.Background(), agent, "", InboxOpts{})

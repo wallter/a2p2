@@ -151,7 +151,7 @@ func TestABareNameKnownOnlyOnAnotherMachineIsRefused(t *testing.T) {
 	}
 
 	held, err := x.s.Send(ctx, SendInput{Agent: x.alice, Room: LocalLabel, Text: "review this", To: []string{"planner"}})
-	if err != nil || held.Room != x.s.LocalRoom() || len(held.NotRegistered) != 1 {
+	if err != nil || held.Room != x.s.LocalRoom() {
 		t.Fatalf("--room local: %+v %v", held, err)
 	}
 }
@@ -180,7 +180,7 @@ func TestAFileSendToABareNameKnownElsewhereIsRefused(t *testing.T) {
 	x.farPosts(t, "planner")
 
 	src := writeSource(t, "note.txt", "hello")
-	_, err := x.s.SendFiles(ctx, SendInput{Agent: x.alice, Text: "see file", To: []string{"planner"}}, []string{src})
+	_, err := x.s.Send(ctx, SendInput{Agent: x.alice, Text: "see file", To: []string{"planner"}, Files: []string{src}})
 	if err == nil || err.Error() != x.refusal("planner") {
 		t.Fatalf("bare file send: %v", err)
 	}

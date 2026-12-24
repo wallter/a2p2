@@ -160,7 +160,7 @@ func TestInstallReportsEndWithANewline(t *testing.T) {
 	}
 }
 
-func TestAskHandledWithAnAddresseeExplainsWhy(t *testing.T) {
+func TestSendRefusesFlagsThatDoNotGoTogetherBeforeItReadsItsText(t *testing.T) {
 	t.Setenv("A2P2_HOME", t.TempDir())
 	in, err := os.CreateTemp(t.TempDir(), "input")
 	if err != nil {
@@ -180,12 +180,9 @@ func TestAskHandledWithAnAddresseeExplainsWhy(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"--to", "bob", "--ask-handled"}, "omit --ask-handled"},
-		{[]string{"--json", "--ask-handled", "--reply-to", "123456789abc"}, "omit --ask-handled"},
 		{[]string{"--to", "bob", "--to", "everyone"}, "--to everyone"},
 		{[]string{"--replaces", "123456789abc", "--to", "bob"}, "--replaces"},
 		{[]string{"--replaces", "123456789abc", "--reply-to", "abcdef123456"}, "--replaces"},
-		{[]string{"--replaces", "123456789abc", "--ask-handled"}, "--replaces"},
 		{[]string{"--replaces", "123456789abc", "--choice", "yes"}, "--replaces"},
 		{[]string{"--to", "everyone", "--to", "everyone"}, "--to everyone"},
 		{[]string{"--file", "report", "--choice", "yes"}, "--choice"},
@@ -260,7 +257,11 @@ func TestFlagsAfterPositionalArgumentsAreParsed(t *testing.T) {
 
 func TestTrailingFlagCannotConsumeTheSeparator(t *testing.T) {
 	t.Parallel()
-	for _, reorderArgs := range []func(*flag.FlagSet, []string) []string{permute, knownFlagsFirst} {
+	textArgs := func(fs *flag.FlagSet, args []string) []string {
+		args, _ = reorder(fs, args, func(string, bool) bool { return true })
+		return args
+	}
+	for _, reorderArgs := range []func(*flag.FlagSet, []string) []string{permute, textArgs} {
 		for _, args := range [][]string{{"--room"}, {"text", "--room"}} {
 			fs := flag.NewFlagSet("test", flag.ContinueOnError)
 			fs.SetOutput(io.Discard)
@@ -353,7 +354,7 @@ func TestMCPToolNameIsNotACommandButPointsAtTheCLIEquivalent(t *testing.T) {
 }
 
 func TestAnUnknownFlagIsAnsweredInOneLineNamingIt(t *testing.T) {
-	for _, name := range []string{"history", "send", "status", "room", "ack", "install"} {
+	for _, name := range []string{"history", "status", "room", "ack", "install"} {
 		err := run(context.Background(), name, []string{"--lines", "5"})
 		want := "unknown flag -lines; a2p2 " + name + " -h lists its flags"
 		if err == nil || !errors.Is(err, errUsage) || errorText(err) != want {

@@ -17,7 +17,7 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-func TestReplySendsToThreadAndMarksOriginalHandled(t *testing.T) {
+func TestAReplyGoesToTheAuthorOrToAllAndMarksTheOriginalHandled(t *testing.T) {
 	t.Parallel()
 	d := newDaemonForCLI(t)
 	if _, err := d.s.Register(t.Context(), "test", "bob", "/w/bob"); err != nil {
@@ -35,7 +35,7 @@ func TestReplySendsToThreadAndMarksOriginalHandled(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, serr, err := d.run(t, false, "", "reply", "--as", "bob", origID, "on it")
+	out, serr, err := d.run(t, false, "", "reply", "--as", "bob", "--all", origID, "on it")
 	if err != nil {
 		t.Fatalf("reply: %v\nstderr: %s", err, serr)
 	}
@@ -43,8 +43,8 @@ func TestReplySendsToThreadAndMarksOriginalHandled(t *testing.T) {
 	if len(replyID) != 12 {
 		t.Fatalf("expected 12-char short id, got %q", replyID)
 	}
-	if !strings.Contains(serr, "handled, report ") {
-		t.Fatalf("expected handled report on stderr, got %q", serr)
+	if strings.Contains(serr, "handled") {
+		t.Fatalf("a handled report that went well is told: %q", serr)
 	}
 
 	histOut, _, err := d.run(t, false, "", "history", "--room", "team", "--json")
@@ -83,7 +83,7 @@ func TestReplySendsToThreadAndMarksOriginalHandled(t *testing.T) {
 	}
 }
 
-func TestReplyJSONAndRoomPostWithoutAskHandled(t *testing.T) {
+func TestReplyJSONSaysHandledOnlyForMailToTheAgent(t *testing.T) {
 	t.Parallel()
 	d := newDaemonForCLI(t)
 	out, _, err := d.run(t, false, "", "send", "--as", "alice", "--room", "team", "room broadcast")
@@ -123,7 +123,7 @@ func TestReplyJSONAndRoomPostWithoutAskHandled(t *testing.T) {
 	if err := json.Unmarshal([]byte(jout2), &resp2); err != nil {
 		t.Fatalf("invalid json %q: %v", jout2, err)
 	}
-	if resp2.ID == "" || len(resp2.Handled) != 64 || !strings.Contains(resp2.HandledReport, "marked handled") {
+	if resp2.ID == "" || len(resp2.Handled) != 64 || resp2.HandledReport != "" {
 		t.Fatalf("unexpected direct reply json (want full 64-char handled id): %+v", resp2)
 	}
 }
@@ -462,7 +462,7 @@ func TestReplyWithFilePendingApprovalAndDeclined(t *testing.T) {
 	if err != nil {
 		t.Fatalf("file reply json: %v", err)
 	}
-	var pending replyFilesResp
+	var pending replyResp
 	if err := json.Unmarshal([]byte(jout), &pending); err != nil {
 		t.Fatalf("pending json %q: %v", jout, err)
 	}
@@ -473,7 +473,7 @@ func TestReplyWithFilePendingApprovalAndDeclined(t *testing.T) {
 	dDecline := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == localapi.Prefix+"send" {
-				_ = json.NewEncoder(w).Encode(localapi.SendFilesResp{Request: "q_dec", State: node.RequestDeclined})
+				_ = json.NewEncoder(w).Encode(localapi.SendResp{Request: "q_dec", State: node.RequestDeclined})
 				return
 			}
 			next.ServeHTTP(w, r)
@@ -483,7 +483,7 @@ func TestReplyWithFilePendingApprovalAndDeclined(t *testing.T) {
 	if err != nil {
 		t.Fatalf("declined file reply: %v", err)
 	}
-	var declined replyFilesResp
+	var declined replyResp
 	if err := json.Unmarshal([]byte(djout), &declined); err != nil {
 		t.Fatal(err)
 	}
@@ -593,69 +593,8 @@ func TestReplyMatchesSendOnOverLimitAndRecipientWarnings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reply to unregistered local label: %v", err)
 	}
-	if !strings.Contains(serr, "warning: held for ghost@"+d.s.MachineID()[:8]) {
-		t.Fatalf("expected warning prefix for unregistered recipient, got %q", serr)
-	}
-
-	att := filepath.Join(t.TempDir(), "note.txt")
-	if err := os.WriteFile(att, []byte("payload\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	dFileResp := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == localapi.Prefix+"send" {
-				var req localapi.SendReq
-				_ = json.NewDecoder(r.Body).Decode(&req)
-				state := node.RequestSent
-				if strings.Contains(req.Text, "pending") {
-					state = "waiting"
-				}
-				_ = json.NewEncoder(w).Encode(localapi.SendFilesResp{
-					Request:       "q_file",
-					State:         state,
-					Message:       "abcdef0123456789",
-					To:            []string{"ghost@11223344"},
-					NotRegistered: []string{"ghost@11223344"},
-				})
-				return
-			}
-			next.ServeHTTP(w, r)
-		})
-	})
-	_, fserrSent, err := dFileResp.run(t, false, "", "reply", "--as", "bob", "--to", "ghost@11223344", "--file", att, origID, "sent attachment")
-	if err != nil {
-		t.Fatalf("sent file reply with unregistered recipient: %v", err)
-	}
-	if !strings.Contains(fserrSent, "warning: held for ghost@11223344") {
-		t.Fatalf("expected warning prefix on sent file reply, got %q", fserrSent)
-	}
-	_, fserrPending, err := dFileResp.run(t, false, "", "reply", "--as", "bob", "--to", "ghost@11223344", "--file", att, origID, "pending attachment")
-	if err != nil {
-		t.Fatalf("pending file reply with unregistered recipient: %v", err)
-	}
-	if strings.Contains(fserrPending, "warning: held for") {
-		t.Fatalf("pending file reply should not print held warning before approval, got %q", fserrPending)
-	}
-
-	dNotSeen := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == localapi.Prefix+"send" {
-				_ = json.NewEncoder(w).Encode(localapi.SendResp{
-					ID:      "abcdef0123456789",
-					To:      []string{"ghost@11223344"},
-					NotSeen: []string{"ghost@11223344"},
-				})
-				return
-			}
-			next.ServeHTTP(w, r)
-		})
-	})
-	_, nserr, err := dNotSeen.run(t, false, "", "reply", "--as", "bob", "--to", "ghost@11223344", origID, "hi remote ghost")
-	if err != nil {
-		t.Fatalf("reply with not_seen: %v", err)
-	}
-	if !strings.Contains(nserr, "warning:") || !strings.Contains(nserr, "ghost@11223344") {
-		t.Fatalf("expected not_seen warning on reply stderr, got %q", nserr)
+	if !strings.Contains(serr, "ghost@"+d.s.MachineID()[:8]+" (has not used a2p2 yet)") {
+		t.Fatalf("an addressee that has never been here: %q", serr)
 	}
 }
 
@@ -699,15 +638,16 @@ func TestARepeatedReplyAlsoReportsTheOriginalHandled(t *testing.T) {
 	}
 	args := []string{"--as", "bob", "--client-ref", "k", strings.TrimSpace(task), "done"}
 	failAck.Store(true)
-	if _, _, err := d.run(t, false, "", "reply", args...); err != nil {
-		t.Fatal(err)
+	if _, serr, err := d.run(t, false, "", "reply", args...); err != nil || !strings.Contains(serr, "handled report unknown") {
+		t.Fatalf("a failed report: %v, stderr %q", err, serr)
+	}
+	out, _, err := d.run(t, false, "", "reply", append(args, "--json")...)
+	var again replyResp
+	if err != nil || json.Unmarshal([]byte(out), &again) != nil || !again.Already || again.Handled == "" {
+		t.Fatalf("repeat: %v, %s", err, out)
 	}
 	_, serr, err := d.run(t, false, "", "reply", args...)
-	if err != nil || !strings.Contains(serr, "already sent") || !strings.Contains(serr, "handled, report ") {
-		t.Fatalf("repeat: %v, stderr %q", err, serr)
-	}
-	_, serr, err = d.run(t, false, "", "reply", args...)
-	if err != nil || !strings.Contains(serr, "already reported handled") {
+	if err != nil || strings.TrimSpace(serr) != "already sent" {
 		t.Fatalf("second repeat: %v, stderr %q", err, serr)
 	}
 }

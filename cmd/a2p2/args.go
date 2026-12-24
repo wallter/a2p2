@@ -73,15 +73,17 @@ func printFlags(w io.Writer, fs *flag.FlagSet) {
 	})
 }
 
+// permute moves the flags before the other arguments, so that they may stand
+// anywhere. What follows -- stays as it is.
 func permute(fs *flag.FlagSet, args []string) []string {
-	return reorder(fs, args, false)
+	args, _ = reorder(fs, args, nil)
+	return args
 }
 
-func knownFlagsFirst(fs *flag.FlagSet, args []string) []string {
-	return reorder(fs, args, true)
-}
-
-func reorder(fs *flag.FlagSet, args []string, known bool) []string {
+// reorder is permute, with isText for a command whose last arguments are a
+// text: it says of an argument that is no flag of the command whether it is
+// part of the text. One that is not is returned as unknown.
+func reorder(fs *flag.FlagSet, args []string, isText func(arg string, first bool) bool) (ordered []string, unknown string) {
 	var flags, pos []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -95,7 +97,10 @@ func reorder(fs *flag.FlagSet, args []string, known bool) []string {
 		}
 		name, _, _ := strings.Cut(strings.TrimLeft(a, "-"), "=")
 		f := fs.Lookup(name)
-		if f == nil && known && len(pos) > 0 {
+		if f == nil && isText != nil && name != "h" && name != "help" {
+			if !isText(a, len(pos) == 0) {
+				return nil, a
+			}
 			pos = append(pos, a)
 			continue
 		}
@@ -111,15 +116,25 @@ func reorder(fs *flag.FlagSet, args []string, known bool) []string {
 		}
 		if i+1 == len(args) {
 
-			return flags
+			return flags, ""
 		}
 		i++
 		flags = append(flags, args[i])
 	}
-	return append(append(flags, "--"), pos...)
+	return append(append(flags, "--"), pos...), ""
 }
 
 type multi []string
 
 func (m *multi) String() string     { return strings.Join(*m, ",") }
 func (m *multi) Set(v string) error { *m = append(*m, v); return nil }
+
+// names is a repeatable flag that also takes several names with commas between.
+type names struct{ multi }
+
+func (n *names) Set(v string) error {
+	for part := range strings.SplitSeq(v, ",") {
+		n.multi = append(n.multi, strings.TrimSpace(part))
+	}
+	return nil
+}

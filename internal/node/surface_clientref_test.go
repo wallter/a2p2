@@ -57,7 +57,7 @@ func TestSendClientRefRetryPostsOnce(t *testing.T) {
 	b, c := e.agent("b"), e.agent("c")
 	q := e.send(SendInput{Agent: b, Text: "question"})
 	e.send(SendInput{Agent: c, Text: "me too", ReplyTo: q.ID})
-	th := SendInput{Agent: a, Text: "answer", ReplyTo: q.ID, Thread: true, ClientRef: "t1"}
+	th := SendInput{Agent: a, Text: "answer", ReplyTo: q.ID, ClientRef: "t1"}
 	t1 := e.send(th)
 	e.send(SendInput{Agent: e.agent("d"), Text: "and me", ReplyTo: t1.ID})
 	if t2 := e.send(th); !t2.Already || t2.ID != t1.ID {
@@ -83,7 +83,6 @@ func TestSendClientRefWithOtherTextIsRefused(t *testing.T) {
 	for _, in := range []SendInput{
 		{Agent: a, Text: "hello!", ClientRef: "k"},
 		{Agent: a, Text: "hello", ReplyTo: first.ID, ClientRef: "k"},
-		{Agent: a, Text: "hello", AskHandled: true, ClientRef: "k"},
 		{Agent: a, Replaces: first.ID, ClientRef: "k"},
 	} {
 		_, err := e.s.Send(context.Background(), in)

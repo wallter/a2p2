@@ -13,42 +13,35 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// All, as the only addressee of a thread reply, is everybody of the thread: the
-// writers a reply addresses anyway, and those its messages name who have not
-// written. An agent with this label is named with its machine.
+// All, as the only addressee of a reply, is everybody of the thread: the author
+// of the message answered, all who wrote in the thread and all whom its messages
+// name. An agent with this label is named with its machine.
 const All = "all"
 
-// takeAll reads All off the addressees of a thread reply.
-func (in *SendInput) takeAll() {
-	if in.Thread && in.ReplyTo != "" && len(in.To) == 1 && in.To[0] == All {
-		in.To, in.all = nil, true
-	}
-}
+func (in SendInput) toAll() bool { return in.ReplyTo != "" && len(in.To) == 1 && in.To[0] == All }
 
-func (s *Surface) participants(ctx context.Context, room, sender, parent string, all bool) ([]core.Addressee, int, error) {
+// addressReply addresses a reply that names nobody: to the author of the message
+// answered, or, with all, to everybody of its thread. notTold is who is in the
+// thread and does not get it. A reply to the sender's own message goes to those
+// that message named.
+func (s *Surface) addressReply(ctx context.Context, room, sender, parent string, all bool) (to, notTold []core.Addressee, err error) {
 	st, err := s.r.State(room)
 	if err != nil {
-		return nil, 0, err
-	}
-	member := map[string]bool{}
-	for _, m := range st.Members {
-		member[m] = true
+		return nil, nil, err
 	}
 	self := core.Addressee{Node: s.m.ID, Agent: sender}
 	seen := map[core.Addressee]bool{self: true}
-	var out []core.Addressee
-	omitted := 0
-	add := func(author, agent string, always bool) {
-		a := core.Addressee{Node: author, Agent: agent}
-		if seen[a] || !always && !member[a.Node] {
-			return
+	var rest []core.Addressee
+	add := func(list *[]core.Addressee, a core.Addressee) {
+		if !seen[a] {
+			seen[a] = true
+			*list = append(*list, a)
 		}
-		seen[a] = true
-		if len(out) == core.MaxTo {
-			omitted++
-			return
+	}
+	member := func(a core.Addressee) {
+		if slices.Contains(st.Members, a.Node) {
+			add(&rest, a)
 		}
-		out = append(out, a)
 	}
 	err = s.m.st.View(ctx, func(rd *store.Reader) error {
 		p, ok, err := rd.Record(room, parent)
@@ -60,17 +53,24 @@ func (s *Surface) participants(ctx context.Context, room, sender, parent string,
 		if root == "" {
 			root = parent
 		}
-		add(p.Record.Author(), f.Agent, true)
-		err = rd.ThreadWriters(room, root, func(author, agent string) { add(author, agent, false) })
-		if err != nil || !all {
+		add(&to, core.Addressee{Node: p.Record.Author(), Agent: f.Agent})
+		if len(to) == 0 {
+			for _, a := range f.To {
+				add(&to, a)
+			}
+		}
+		if err := rd.ThreadWriters(room, root, func(author, agent string) { member(core.Addressee{Node: author, Agent: agent}) }); err != nil {
 			return err
 		}
-		return rd.ThreadAddressees(room, root, func(a core.Addressee) { add(a.Node, a.Agent, false) })
+		return rd.ThreadAddressees(room, root, member)
 	})
-	if err != nil {
-		return nil, 0, err
+	if all || len(to) == 0 {
+		to, rest = append(to, rest...), nil
+		if len(to) > core.MaxTo {
+			to, rest = to[:core.MaxTo], to[core.MaxTo:]
+		}
 	}
-	return out, omitted, nil
+	return to, rest, err
 }
 
 func (s *Surface) addresseesWith(ctx context.Context, room string, to []string, route sendRoute) ([]core.Addressee, error) {

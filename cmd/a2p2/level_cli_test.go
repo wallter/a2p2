@@ -13,28 +13,6 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-func TestRoomWideReplyCanRequestHandlingReports(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	parent := d.mailBob(t, "alice", "ready?")
-	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob"); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := d.run(t, false, "", "send", "--as", "bob", "--reply-to", parent, "--to", "everyone", "--ask-handled", "please review"); err != nil {
-		t.Fatal(err)
-	}
-	es, err := d.s.History(t.Context(), "", "local", "", 10)
-	if err != nil || len(es) != 2 {
-		t.Fatalf("history: %+v %v", es, err)
-	}
-	for _, e := range es {
-		if e.ID != parent && (e.Parent != parent || len(e.To) != 0 || !e.AskHandled) {
-			t.Fatalf("room-wide reply: %+v", e)
-		}
-	}
-}
-
 func TestSendWithChoicesAsksAQuestion(t *testing.T) {
 	t.Parallel()
 	d := newDaemonForCLI(t)
@@ -116,7 +94,7 @@ func TestSendToANameWithoutItsMachine(t *testing.T) {
 		t.Fatalf("bob has %d messages, %v", len(v.Entries), err)
 	}
 
-	if _, serr, err := d.run(t, false, "", "send", "--as", "w", "--to", "nobody", "hi"); err != nil || !strings.Contains(serr, "until it first uses a2p2") {
+	if _, serr, err := d.run(t, false, "", "send", "--as", "w", "--to", "nobody", "hi"); err != nil || !strings.Contains(serr, "has not used a2p2 yet") {
 		t.Fatalf("--to nobody: %q %v", serr, err)
 	}
 	if _, serr, err := d.run(t, false, "", "send", "--as", "w", "--to", "nobody", "--file", p, "a file"); err != nil || !strings.Contains(serr, "to nobody@") {

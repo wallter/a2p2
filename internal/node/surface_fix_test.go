@@ -342,14 +342,6 @@ func TestQuestionsForThePersonAreListedUntilAnsweredWhateverTheBacklog(t *testin
 	}
 
 	e.send(SendInput{Agent: human, ReplyTo: q1.ID, Text: "main"})
-	qs, _ := e.s.Questions(ctx)
-	i := slices.IndexFunc(qs, func(q Entry) bool { return q.ID == q1.ID })
-	if err := e.s.Listed(ctx, human, qs); err != nil {
-		t.Fatal(err)
-	}
-	if res, err := e.s.Seen(ctx, human, []store.Read{{Key: qs[i].Key, Version: qs[i].Version}}); err != nil || !res[0].Confirmed {
-		t.Fatalf("seen: %+v %v", res, err)
-	}
 	if got := ids(); len(got) != 1 || got[0] != q2.ID {
 		t.Fatalf("after answering: %v", got)
 	}

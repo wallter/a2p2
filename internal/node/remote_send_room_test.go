@@ -30,7 +30,7 @@ func TestRemoteSendAndSendFilesAutoResolveUniqueSharedRoom(t *testing.T) {
 		!strings.Contains(err.Error(), "names no machine") || !strings.Contains(err.Error(), "shared room") {
 		t.Fatalf("0 matching rooms send: %v", err)
 	}
-	if _, err := s.SendFiles(ctx, SendInput{Agent: alice.ID, Text: "no room file", To: []string{farTarget}}, []string{src}); err == nil ||
+	if _, err := s.Send(ctx, SendInput{Agent: alice.ID, Text: "no room file", To: []string{farTarget}, Files: []string{src}}); err == nil ||
 		!strings.Contains(err.Error(), "names no machine") || !strings.Contains(err.Error(), "shared room") {
 		t.Fatalf("0 matching rooms send files: %v", err)
 	}
@@ -49,7 +49,7 @@ func TestRemoteSendAndSendFilesAutoResolveUniqueSharedRoom(t *testing.T) {
 	if err != nil || sent.Room != room1 || sent.Label != "team" {
 		t.Fatalf("1 matching room send: %+v %v", sent, err)
 	}
-	fileSent, err := s.SendFiles(ctx, SendInput{Agent: alice.ID, Text: "one shared room file", To: []string{farTarget}}, []string{src})
+	fileSent, err := s.Send(ctx, SendInput{Agent: alice.ID, Text: "one shared room file", To: []string{farTarget}, Files: []string{src}})
 	if err != nil || fileSent.Room != room1 || fileSent.Label != "team" || fileSent.State != RequestSent {
 		t.Fatalf("1 matching room send files: %+v %v", fileSent, err)
 	}
@@ -65,7 +65,7 @@ func TestRemoteSendAndSendFilesAutoResolveUniqueSharedRoom(t *testing.T) {
 			return err
 		},
 		"send_files": func() error {
-			_, err := s.SendFiles(ctx, SendInput{Agent: alice.ID, Text: "ambiguous file", To: []string{farTarget}}, []string{src})
+			_, err := s.Send(ctx, SendInput{Agent: alice.ID, Text: "ambiguous file", To: []string{farTarget}, Files: []string{src}})
 			return err
 		},
 	} {
@@ -120,7 +120,7 @@ func TestRemoteSendRefusesDisjointRoomsAmbiguousPrefixAcrossRoomsAndTooManyRecip
 		t.Fatalf("disjoint rooms send: %v", err)
 	}
 	src := writeSource(t, "disjoint.txt", "data")
-	if _, err := s.SendFiles(ctx, SendInput{Agent: alice.ID, Text: "disjoint file", To: disjoint}, []string{src}); err == nil ||
+	if _, err := s.Send(ctx, SendInput{Agent: alice.ID, Text: "disjoint file", To: disjoint, Files: []string{src}}); err == nil ||
 		!strings.Contains(err.Error(), "names no machine") || !strings.Contains(err.Error(), "shared room") {
 		t.Fatalf("disjoint rooms send files: %v", err)
 	}
@@ -279,7 +279,7 @@ func TestRemoteSendClientRefRetryAndMembershipSwapSafety(t *testing.T) {
 	}
 	swapped = false
 	src := writeSource(t, "swap.txt", "secret payload")
-	if _, err := hs.SendFiles(ctx, SendInput{Agent: sender.ID, Text: "file must not retarget", To: []string{"bob@" + t1.id[:8]}}, []string{src}); err == nil ||
+	if _, err := hs.Send(ctx, SendInput{Agent: sender.ID, Text: "file must not retarget", To: []string{"bob@" + t1.id[:8]}, Files: []string{src}}); err == nil ||
 		!strings.Contains(err.Error(), "names no machine") {
 		t.Fatalf("send files after membership swap should refuse retargeting: %v", err)
 	}

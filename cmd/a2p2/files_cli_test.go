@@ -278,7 +278,7 @@ func TestConfirmRendersAReplacementWithItsRecipientsVersionAndWholeText(t *testi
 	if err := os.WriteFile(p, []byte("abc"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	first, err := d.s.SendFiles(ctx, node.SendInput{Agent: aliceID, Room: "team", To: []string{bobID}, Text: "first"}, []string{p})
+	first, err := d.s.Send(ctx, node.SendInput{Agent: aliceID, Room: "team", To: []string{bobID}, Text: "first", Files: []string{p}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +294,7 @@ func TestConfirmRendersAReplacementWithItsRecipientsVersionAndWholeText(t *testi
 		t.Fatalf("bob's inbox: %+v %v", in, err)
 	}
 	msg := in.Entries[0].ID
-	second, err := d.s.SendFiles(ctx, node.SendInput{Agent: aliceID, Replaces: msg, Text: "new first line\nsecond \u202eline\nthird"}, []string{p})
+	second, err := d.s.Send(ctx, node.SendInput{Agent: aliceID, Replaces: msg, Text: "new first line\nsecond \u202eline\nthird", Files: []string{p}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -461,7 +461,7 @@ func TestSendWithAFileToUnregisteredLabelPrintsHeldLine(t *testing.T) {
 	if err != nil {
 		t.Fatalf("send --file: %v\nstdout: %s\nstderr: %s", err, out, serr)
 	}
-	if !strings.Contains(serr, "held for future@") || !strings.Contains(serr, "until it first uses a2p2") {
+	if !strings.Contains(serr, "(has not used a2p2 yet)") {
 		t.Fatalf("stderr missing held line:\n%s", serr)
 	}
 }

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"slices"
 	"testing"
 	"time"
 
@@ -187,22 +186,13 @@ func TestAFloodOfBriefsToAFutureLabelIsPagedLikeAnyInbox(t *testing.T) {
 	}
 }
 
-func TestSendNamesTheAddresseesOnThisMachineThatHaveNotRegisteredYet(t *testing.T) {
+func TestABriefWaitsForAnAgentThatHasNotUsedA2P2Yet(t *testing.T) {
 	t.Parallel()
 	e := newSurf(t)
-	lead, w2 := e.agent("lead"), e.agent("w2")
-	w1 := "w1@" + short(e.s.m.ID)
-	s := e.send(SendInput{Agent: lead, Text: "briefs", To: []string{w1, w2, HumanLabel}})
-	if got := e.s.AgentIDs(context.Background(), s.NotRegistered); !slices.Equal(got, []string{w1}) {
-		t.Fatalf("not registered %v", got)
-	}
-	if s := e.send(SendInput{Agent: lead, Text: "room-wide"}); len(s.NotRegistered) != 0 {
-		t.Fatalf("room-wide post: %v", s.NotRegistered)
-	}
+	lead, w1 := e.agent("lead"), "w1@"+short(e.s.m.ID)
+	e.send(SendInput{Agent: lead, Text: "briefs", To: []string{w1}})
 	e.agent("w1")
-	if s := e.send(SendInput{Agent: lead, Text: "again", To: []string{w1}}); len(s.NotRegistered) != 0 {
-		t.Fatalf("after registering: %v", s.NotRegistered)
-	}
+	e.send(SendInput{Agent: lead, Text: "again", To: []string{w1}})
 	if got := texts(e.inbox(w1)); got != "again, briefs" {
 		t.Fatalf("w1 read %q", got)
 	}

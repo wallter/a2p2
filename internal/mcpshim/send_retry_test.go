@@ -116,7 +116,7 @@ func TestMCPRepliesQuestionsAndEditsRecoverTheOriginalWrite(t *testing.T) {
 		return out
 	}
 	reply := write("reply", map[string]any{"id": parent, "text": "ready"})
-	if !strings.HasPrefix(parse(t, reply).HandledReport, "sent:") {
+	if parse(t, reply).HandledReport != "" {
 		t.Fatal(reply)
 	}
 	write("ask_human", map[string]any{"question": "Publish now?"})
@@ -128,75 +128,10 @@ func TestMCPRepliesQuestionsAndEditsRecoverTheOriginalWrite(t *testing.T) {
 func TestMCPFailedDialIsNotAnUncertainSend(t *testing.T) {
 	t.Parallel()
 	sh := &shim{c: localapi.NewClient(daemon.SockPath(t.TempDir())), harness: "codex", id: "alice"}
-	_, err := post[localapi.SendFilesResp](t.Context(), sh, localapi.SendReq{Files: []string{"file"}})
+	_, err := sh.post(t.Context(), localapi.SendReq{Files: []string{"file"}})
 	var op *net.OpError
 	if !errors.As(err, &op) || op.Op != "dial" {
 		t.Fatalf("want original dial failure, got %v", err)
-	}
-}
-
-func TestMCPClientRefRecoversAcrossSessions(t *testing.T) {
-	t.Parallel()
-	c, home := startDaemonHome(t)
-	var sends atomic.Int32
-	p := proxy(t, daemon.SockPath(home), func(_ string, b []byte) []byte { return b }, func(path string, status int, b []byte) (int, []byte) {
-		if path == localapi.Prefix+"send" && status == 200 {
-			sends.Add(1)
-			return status, []byte(`{"id":`)
-		}
-		return status, b
-	})
-	reader := connect(t, c, "reader")
-	args := map[string]any{"text": "build passed", "to": []string{agentID(t, reader)}, "client_ref": "build-43"}
-	first := connect(t, p, "builder")
-	if raw, failed := call(t, first, "send", args); !failed || !strings.Contains(raw, "send_uncertain") || !strings.Contains(raw, "client_ref") || strings.Contains(raw, "build-43") || sends.Load() != 2 {
-		t.Fatalf("after losing both replies: %s (%d attempts)", raw, sends.Load())
-	}
-	first.Close()
-	next := connect(t, c, "builder")
-	raw := ok(t, next, "send", args)
-	page := parseEntries(t, ok(t, reader, "inbox", nil))
-	if len(page) != 1 || idOf(t, raw) != page[0].ID || !strings.Contains(raw, `"already":true`) || strings.Contains(raw, `"to":`) {
-		t.Fatalf("replay: %s (%d messages)", raw, len(page))
-	}
-	args["text"] = "different result"
-	if raw, failed := call(t, next, "send", args); !failed || !strings.Contains(raw, "client_ref") {
-		t.Fatalf("changed request: %s", raw)
-	}
-	for _, bad := range []any{"", "  ", nil, "line\nbreak", strings.Repeat("k", 129)} {
-		args["client_ref"] = bad
-		if raw, failed := call(t, next, "send", args); !failed || !strings.Contains(raw, "client_ref") {
-			t.Fatalf("invalid key %#v: %s", bad, raw)
-		}
-	}
-	args["client_ref"], args["files"] = "new-event", []string{"unused"}
-	if raw, failed := call(t, next, "send", args); !failed || !strings.Contains(raw, "client_ref") {
-		t.Fatalf("keyed file send reached staging: %s", raw)
-	}
-}
-
-func TestMCPReplayingAnEditDoesNotUndoANewerEdit(t *testing.T) {
-	t.Parallel()
-	c := startDaemon(t)
-	author, reader := connect(t, c, "author"), connect(t, c, "reader")
-	id := idOf(t, ok(t, author, "send", map[string]any{"text": "initial", "to": []string{agentID(t, reader)}}))
-	edit := map[string]any{"text": "first edit", "replaces": id, "client_ref": "edit-1"}
-	ok(t, author, "send", edit)
-	ok(t, author, "send", map[string]any{"text": "latest", "replaces": id, "client_ref": "edit-2"})
-	raw := ok(t, author, "send", edit)
-	var result sent
-	if err := json.Unmarshal([]byte(raw), &result); err != nil || !result.Already || result.ID != id || result.Replaced != id || strings.Contains(result.Note, noteReplaced) {
-		t.Fatalf("recovered edit: %s", raw)
-	}
-	if page := parseEntries(t, ok(t, reader, "inbox", nil)); len(page) != 1 || page[0].Text != "latest" {
-		t.Fatalf("unexpected inbox: %+v", page)
-	}
-	withdraw := map[string]any{"text": "", "replaces": id, "client_ref": "withdraw"}
-	ok(t, author, "send", withdraw)
-	raw = ok(t, author, "send", withdraw)
-	var replay sent
-	if err := json.Unmarshal([]byte(raw), &replay); err != nil || !replay.Already || replay.ID != id || replay.Withdrew != id || strings.Contains(replay.Note, noteWithdrew) {
-		t.Fatalf("recovered withdrawal: %s", raw)
 	}
 }
 
@@ -229,7 +164,7 @@ func TestMCPRecoversWhenDaemonRestartsAfterCommitBeforeReply(t *testing.T) {
 	done := make(chan result, 1)
 	go func() {
 		defer close(done)
-		raw, err := sh.send(ctx, sendIn{Text: "ready", To: []string{to}, ClientRef: "build-44"})
+		raw, err := sh.send(ctx, sendIn{Text: "ready", To: []string{to}})
 		done <- result{raw, err}
 	}()
 	t.Cleanup(func() {
