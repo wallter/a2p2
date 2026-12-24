@@ -77,8 +77,8 @@ func TestADaemonAndAProgramOfOtherNumbersRefuseEachOtherButStillStop(t *testing.
 	if v, err := c.DaemonVersion(t.Context()); err != nil || v != (VersionResp{"t", API}) {
 		t.Fatalf("%+v %v", v, err)
 	}
-	if err := c.Call(t.Context(), "no/such", Empty{}, nil); !IsVersion(err) || !strings.Contains(err.Error(), "run a2p2 stop") {
-		t.Fatalf("a call the daemon lacks: %v", err)
+	if err := c.Call(t.Context(), "no/such", Empty{}, nil); err == nil || IsVersion(err) || !strings.Contains(err.Error(), "has no call no/such") {
+		t.Fatalf("a call that a daemon of the same number lacks: %v", err)
 	}
 	for _, path := range []string{StopPath, callPath("stop")} { // of any other a2p2, and of this one
 		if st, _ := post(path); st != http.StatusOK {
