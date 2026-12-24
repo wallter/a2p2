@@ -1205,6 +1205,7 @@ function updateCompose() {
 }
 
 let mentions = new Map(), writers = [], writersRequested = false;
+let writersFor = -1, namesTyped = false;
 let choices = [], highlighted = 0, completing = false, completionEnd = 0, navigated = false;
 const composer = $("text"), menu = $("mentions");
 
@@ -1213,7 +1214,7 @@ function mentionScore(label, query) {
   if (!query) return 1;
   if (name === query) return 5;
   if (name.startsWith(query)) return 4;
-  if (name.includes(query)) return 3;
+  if (name.includes(query) || partsMatch(name, query)) return 3;
   let pos = 0;
   for (const char of query) {
     const next = name.indexOf(char, pos);
@@ -1223,7 +1224,8 @@ function mentionScore(label, query) {
   return 2;
 }
 
-function mentionCandidates(query) {
+// Everyone the message box can address, by full address.
+function mentionPeople() {
   const people = new Map();
   const members = new Map((room()?.members || []).map(m => [m.node, m]));
   const localByLabel = new Map((S.st.agents || []).filter(a => a.label).map(a => [a.label, a]));
@@ -1247,8 +1249,13 @@ function mentionCandidates(query) {
   for (const a of S.st.agents || []) {
     if (a.label) add(a.label + "@" + S.st.node, a, false);
   }
+  return people;
+}
+
+function mentionCandidates(query) {
+  const people = mentionPeople(), here = new Set((S.st.agents || []).map(a => a.label));
   // An agent of this computer the short list leaves out is offered once its whole name is typed.
-  const named = c => c.node === S.st.node && !localByLabel.has(c.label) && c.label.toLowerCase() === query;
+  const named = c => c.node === S.st.node && !here.has(c.label) && c.label.toLowerCase() === query;
   const active = [...people.values()].filter(c => named(c) || isActive({ label: c.label, listening: c.listening, last_active: c.activeTime }));
   const candidates = [...active, { label: "everyone", hint: "Addressed readers", roomTime: 0, activeTime: 0, listening: false }];
   for (const c of candidates) c.score = mentionScore(c.label, query);
@@ -1288,7 +1295,12 @@ function showMentions() {
   choices = mentionCandidates(query.toLowerCase());
   completing = true;
   if (!choices.length) {
-    menu.hidden = true;
+    const near = nearestNames(query).map(p => "@" + escapeDisplay(p.label)).join(", ");
+    const none = el("div", "mention sub", "No active agent matches @" + query + "." + (near ? " Nearest: " + near : ""));
+    none.setAttribute("role", "option");
+    none.setAttribute("aria-disabled", "true");
+    menu.replaceChildren(none);
+    menu.hidden = false;
     composer.removeAttribute("aria-activedescendant");
     return;
   }
@@ -1309,11 +1321,13 @@ async function loadWriters() {
   if (writersRequested || !S.room) return;
   const gen = S.gen;
   writersRequested = true;
+  writersFor = gen;
   try {
     const list = await api("/api/writers?room=" + encodeURIComponent(S.room));
     if (gen !== S.gen) return;
     writers = list;
     if (completing) showMentions();
+    if (composer.value.includes("@")) renderToNote();
   } catch (e) {
     if (gen === S.gen) $("err").textContent = "Could not load recent writers. Showing known agents and visible authors.";
   } finally {
@@ -1328,8 +1342,7 @@ function pickMention(c) {
   if (!valid) { showMentions(); return; }
   const end = composer.selectionStart, start = end - query.length - 1;
   const before = composer.value.slice(0, start), after = composer.value.slice(end);
-  let token = "@everyone";
-  if (c.address) token = "@" + c.label + "@" + c.hint;
+  const token = c.address ? mentionToken(c) : "@everyone";
   mentions.set(token, c.address || "everyone");
   const prefix = c.address ? before + token + " " : token + " " + before.replace(/^@everyone\s+/, "");
   composer.value = prefix + after;
@@ -1347,6 +1360,7 @@ function recipients() {
   for (const [, token] of text.matchAll(/(?:^|\s)(@[\w.-]+@[a-f0-9]+)(?![\w@-])/g)) {
     if (mentions.has(token)) targets.add(mentions.get(token));
   }
+  for (const address of resolveNames().addresses) targets.add(address);
   if (!S.toChosen && S.reply && targets.size) targets.add(replyTarget(S.reply).from);
   return [...targets];
 }
@@ -1358,7 +1372,12 @@ function recipientName(address) {
 }
 
 composer.addEventListener("input", e => {
-  if (mentions.size) renderToNote();
+  const names = typedNames().length > 0;
+  if (mentions.size || names || namesTyped) renderToNote();
+  namesTyped = names;
+  // A pasted name opens no menu, which is what loads the writers otherwise.
+  if (names && writersFor !== S.gen) loadWriters();
+  if (S.askedNames) { S.askedNames = null; $("err").textContent = ""; }
   if (e.isComposing) return hideMentions();
   navigated = false;
   showMentions();
@@ -1369,15 +1388,9 @@ composer.addEventListener("keyup", e => {
   if (!e.isComposing && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) showMentions();
 });
 
-// The addressees on this machine that never used a2p2, that nothing listens for
-// and that wrote none of the messages here.
-function unusedAmong(addresses) {
-  const wrote = a => all().some(m => m.from_node === S.st.node && m.from?.split("@")[0] === a.label);
-  return (S.st.agents || []).filter(a => unused(a) && !a.listening && addresses.includes(a.label + "@" + S.st.node) && !wrote(a));
-}
 function renderToNote() {
   const sel = $("to"), b = $("compose").querySelector("button[type=submit]"), note = $("to-note");
-  const targets = mentions.size ? recipients() : [];
+  const targets = mentions.size || typedNames().length ? recipients() : [];
   const recipient = targets.length ? targets.map(recipientName).map(escapeDisplay).join(", ") :
     sel.value ? sel.options[sel.selectedIndex].textContent : S.reply && escapeDisplay(S.reply.from);
   note.replaceChildren();
@@ -1388,8 +1401,9 @@ function renderToNote() {
   } else if (recipient) {
     const action = S.reply ? "Reply" : "Send";
     note.append("Addressed to ", iso(recipient), ". Everyone in the room can read this.");
-    const absent = unusedAmong(targets.length ? targets : [sel.value || (S.reply ? replyTarget(S.reply).from : "")]);
-    if (absent.length) note.append(" ", iso(absent.map(a => escapeDisplay(a.label)).join(", ")), " has not used a2p2 yet and may not read it.");
+    for (const [label, when] of absentAmong(targets.length ? targets : [sel.value || (S.reply ? replyTarget(S.reply).from : "")])) {
+      note.append(" ", iso(escapeDisplay(label)), " has not used a2p2 " + when + " and may not read it.");
+    }
     b.textContent = action;
     b.setAttribute("aria-label", action + " to " + recipient);
   } else {
@@ -1974,6 +1988,13 @@ async function submit() {
     return;
   }
   hideMentions();
+  const { unknown } = resolveNames();
+  if (unknown.length && S.askedNames !== dest + "\n" + draft) {
+    askAboutNames(unknown);
+    S.askedNames = dest + "\n" + draft;
+    return;
+  }
+  S.askedNames = null;
   const targets = recipients();
   if (targets.length) body.to = targets;
   const targetNames = targets.map(recipientName).join(", ");
@@ -2041,7 +2062,7 @@ $("text").addEventListener("keydown", (e) => {
     hideMentions();
     return;
   }
-  if (!menu.hidden && !e.shiftKey && ["ArrowUp", "ArrowDown", "Tab", "Enter"].includes(e.key)) {
+  if (!menu.hidden && choices.length && !e.shiftKey && ["ArrowUp", "ArrowDown", "Tab", "Enter"].includes(e.key)) {
     e.preventDefault();
     if (e.key.startsWith("Arrow")) {
       navigated = true;

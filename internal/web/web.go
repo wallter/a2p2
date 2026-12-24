@@ -52,7 +52,7 @@ func Handler(s *node.Surface, ss *Sessions) http.Handler {
 
 func (sv *server) handler() http.Handler {
 	mux := http.NewServeMux()
-	for path, file := range map[string]string{"/": "index.html", "/escape.js": "escape.js", "/app.js": "app.js", "/workspace.js": "workspace.js", "/mark.svg": "mark.svg", "/markdown.js": "markdown.js", "/style.css": "style.css"} {
+	for path, file := range map[string]string{"/": "index.html", "/escape.js": "escape.js", "/app.js": "app.js", "/workspace.js": "workspace.js", "/mentions.js": "mentions.js", "/mark.svg": "mark.svg", "/markdown.js": "markdown.js", "/style.css": "style.css"} {
 		mux.HandleFunc("GET "+path, sv.static(file))
 	}
 

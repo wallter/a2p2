@@ -943,6 +943,8 @@ async function feedbackScenario() {
   assert.equal($("agents").firstChild.firstChild.dataset.agent, "waiting@self");
   assert.equal($("all-agents").textContent, "View all 12 agents");
   assert.ok(visible("edge") && !visible("idle") && !visible("never"));
+  const listed = $("agent-list").children.map(row => row.dataset.label);
+  assert.ok(listed.indexOf("edge") < listed.indexOf("new0"), "an agent that only registered is listed before one that was used");
   // An open completion drops an agent that stops being active, at the next poll.
   const ta = $("text");
   ta.value = "@edge";
@@ -951,7 +953,7 @@ async function feedbackScenario() {
   assert.ok(!$("mentions").hidden && $("mentions").children.length === 1);
   ctx.now++;
   await poll();
-  assert.ok($("mentions").hidden);
+  assert.match($("mentions").textContent, /^No active agent matches @edge\. Nearest: @edge$/);
   ta.value = "";
   ta.dispatch("input");
   assert.equal($("agent-count").textContent, "9");
@@ -1039,6 +1041,72 @@ async function feedbackScenario() {
   assert.equal(toggle.getAttribute("aria-pressed"), "false");
 }
 
+// Names typed by hand, with the labels of the report that led to D206.
+async function typedNameScenario({ assert, st, node, remote, iso, now, input, sends, send }) {
+  const ta = $("text"), menu = $("mentions"), err = $("err"), note = $("to-note");
+  const saved = st.agents.slice(), before = sends.length;
+  ["claude-A2P2", "claude-origin", "claude-dday-roblox", "claude-waketest", "game-claude"].forEach((label, i) =>
+    st.agents.push({ label, id: label + "@self", last_seen: iso(now - i * 1000), last_active: iso(now - i * 1000 + 1) }));
+  const names = () => menu.children.map(r => r.firstChild.textContent);
+  for (const typed of ["@claude-g", "@claude-ga", "@claude-game", "@game-claude", "@game", "@CLAUDE.GAME"]) {
+    input(typed);
+    assert.equal(names()[0], "@game-claude", typed);
+  }
+  input("@claude-");
+  assert.ok(names().includes("@game-claude") && names()[0] !== "@game-claude");
+  input("@claude-claude");
+  assert.ok(!names().includes("@game-claude"));
+
+  // A name that one agent has is addressed as if it had been picked.
+  const game = "game-claude@" + node;
+  for (const text of ["@game-claude hi", "hi @Game-Claude.", "hi (@game-claude)", "@game-claude's test", "hi @game-claude@" + node.slice(0, 8)]) {
+    input(text);
+    assert.deepEqual(Array.from(ctx.recipients()), [game], text);
+    assert.match(note.textContent, /^Addressed to game-claude/, text);
+    await send([game]);
+  }
+  sends.length = before;
+
+  // None of these is a name.
+  for (const text of ["mail a@game-claude.org", "`@claude-game` and ```\n@claude-game\n```", "npm i @types/node", "at @5pm", "tell @human", "@everyone ask @claude-game"]) {
+    input(text);
+    assert.deepEqual([ctx.recipients().length, ctx.resolveNames().unknown.length], [0, 0], text);
+    assert.match(note.textContent, /^Posting/, text);
+  }
+
+  // An unknown name stops the first send, and the nearest name is one click away.
+  input("@claude-game, please look");
+  await ctx.submit();
+  assert.equal(sends.length, before);
+  assert.equal(ta.value, "@claude-game, please look");
+  assert.match(err.textContent, /^@claude-game is no agent in this room\. Did you mean @game-claude, .*\? Nothing was sent\. Send again to post it as it is\.$/);
+  err.querySelector("button").dispatch("click");
+  assert.equal(ta.value, "@game-claude@" + node.slice(0, 8) + ", please look");
+  assert.equal(err.textContent, "");
+  await send([game]);
+  input("@nobody-here hi");
+  await ctx.submit();
+  assert.match(err.textContent, /^@nobody-here is no agent in this room\. Nothing/);
+  input("@nobody-here hi!"); // another text is asked about again
+  assert.equal(err.textContent, "");
+  await ctx.submit();
+  assert.equal(sends.length, before + 1);
+  await ctx.submit();
+  assert.equal(sends.length, before + 2);
+  assert.equal(sends.at(-1).to, undefined);
+
+  // Two agents have the name.
+  input("@alice hi");
+  await ctx.submit();
+  assert.equal(sends.length, before + 2);
+  assert.match(err.textContent, /^@alice is the name of 2 agents\. Choose one: @alice@[a-f0-9]{8}, @alice@[a-f0-9]{8}\. /);
+  input("@alice@" + remote.slice(0, 8) + " hi");
+  await send(["alice@" + remote]);
+  sends.length = before;
+  st.agents.splice(0, st.agents.length, ...saved);
+  input("");
+}
+
 async function mentionScenario() {
   const assert = require("node:assert/strict");
   const { state, writers, parent } = JSON.parse(fs.readFileSync(0, "utf8"));
@@ -1098,20 +1166,34 @@ async function mentionScenario() {
   assert.equal(menu.querySelector("img"), null);
   assert.match(menu.firstChild.textContent, /12345678/);
   input("@stale");
-  assert.ok(menu.hidden);
+  assert.match(menu.textContent, /^No active agent matches @stale\. Nearest: @stale-/);
+  key("Tab"); // chooses nothing
+  assert.equal(ta.value, "@stale");
   input("@old");
-  assert.ok(menu.hidden);
+  assert.match(menu.textContent, /^No active agent matches @old\. Nearest: @old-hand$/);
   input("@Old-Hand");
   assert.equal(menu.children.length, 1);
   key("Tab");
   assert.deepEqual(Array.from(ctx.recipients()), ["old-hand@" + node]);
+  assert.match($("to-note").textContent, /old-hand has not used a2p2 lately and may not read it\.$/);
   input("@unus");
   key("Tab");
   assert.match($("to-note").textContent, /unused has not used a2p2 yet and may not read it\.$/);
-  st.agents.find(a => a.label === "unused").listening = true;
+  const unused = st.agents.find(a => a.label === "unused");
+  input("");
+  inPage("renderHead()");
+  to.value = "unused@" + node;
+  to.dispatch("change");
+  assert.match($("to-note").textContent, /unused has not used a2p2 yet/);
+  unused.last_active = unused.last_seen; // as an earlier version stored a registration
+  ctx.renderToNote();
+  assert.match($("to-note").textContent, /unused has not used a2p2 yet/);
+  unused.listening = true;
   ctx.renderToNote();
   assert.doesNotMatch($("to-note").textContent, /not used a2p2/);
-  st.agents.splice(st.agents.findIndex(a => a.label === "unused"), 1);
+  st.agents.splice(st.agents.indexOf(unused), 1);
+  to.value = "";
+  to.dispatch("change");
   // Stale agent stopped listening while menu was open: pickMention revalidates and rejects it.
   const zedAgent = st.agents.find(a => a.label === "zed");
   const prevZedSeen = zedAgent.last_seen;
@@ -1121,9 +1203,10 @@ async function mentionScenario() {
   zedAgent.listening = false;
   key("Enter");
   assert.equal(ta.value, "@zed");
-  assert.ok(menu.hidden);
+  assert.match(menu.textContent, /^No active agent/);
   zedAgent.listening = true;
   zedAgent.last_seen = prevZedSeen;
+  await typedNameScenario({ assert, st, node, remote, iso, now, input, sends, send });
   input("@");
   key("ArrowUp");
   assert.equal(menu.children.at(-1).getAttribute("aria-selected"), "true");

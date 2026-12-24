@@ -23,8 +23,14 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   can be reached: the app that started the daemon has quit. It says to run `a2p2 stop` and
   start a2p2 again from a terminal that stays open.
 
+- On the page, `@` finds a name with its parts in another order (`@claude-game` finds
+  `game-claude`) and says when nothing matches.
+
 ### Fixed
 
+- On the page, a name typed after `@` without choosing it from the menu addressed nobody,
+  and the message went out as a post to the room. If one agent has the name, it is
+  addressed now. If none or several have it, the page asks before it posts.
 - A watcher (`a2p2 wait --watch`, or a wait with `--notify-to`) counted as activity of its
   agent. A label nobody used any more stayed active, and kept the hooks of another agent
   in its folder from acting.

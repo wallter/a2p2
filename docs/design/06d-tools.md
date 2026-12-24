@@ -454,10 +454,11 @@ that `/api/state` gives as `idle_after_s`. The page keeps no number of
 its own. An agent whose only open wait is `a2p2 wait --watch` gets a gray
 mark next to its own last activity and "Watcher since" in the details, not
 "Listening" (D205). An agent that registered and never made a call is marked "not
-active yet", sorted after the others, and named next to the message box when a
-person addresses it and nothing listens for it. `@` completion offers only active agents and people, and an
+active yet", and named next to the message box when a person addresses it and
+nothing listens for it. `@` completion offers only active agents and people, and an
 open completion follows at the next poll. The sidebar lists up to eight,
-listening first, then by the later of activity and last seen. Details
+those with an open wait first, then those that made a call, latest first,
+then those that only registered. Details
 starts with the same filter. Viewing all registered agents, opening an
 inactive label or typing a search clears it. Only the local room ID gets
 the machine icon, even if another room has the same name. Local agent
@@ -469,8 +470,10 @@ The composer offers active local agents and displayed authors after a
 leading or whitespace-separated `@`. When completion opens it also
 fetches up to 64 recent writers from current members through
 `/api/writers`, keeping history scans out of periodic polls. Exact
-labels, prefixes, substrings and ordered subsequences rank in that
-order. Within each group, recent writers in this room come first, then
+labels, prefixes, substrings or label parts in any order, and ordered
+subsequences rank in that order. If nothing matches, the menu says so and
+names the nearest. A name typed by hand is addressed if one agent has it, and
+otherwise asked about before the send (D206). Within each group, recent writers in this room come first, then
 listening agents and label. Everyone follows equally matching agents. A
 selected token keeps its full machine address in the room draft until
 removed. Named mentions add to the To selection or the default reply

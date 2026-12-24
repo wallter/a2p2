@@ -251,7 +251,7 @@ func (e *env) roomState(t *testing.T, room string) pageState {
 func TestStaticAssetsAndHeaders(t *testing.T) {
 	t.Parallel()
 	e := setup(t)
-	for _, p := range []string{"/", "/escape.js", "/app.js", "/workspace.js", "/mark.svg", "/markdown.js", "/style.css"} {
+	for _, p := range []string{"/", "/escape.js", "/app.js", "/workspace.js", "/mentions.js", "/mark.svg", "/markdown.js", "/style.css"} {
 		resp, err := http.Get(e.srv.URL + p)
 		if err != nil {
 			t.Fatal(err)

@@ -66,7 +66,8 @@ function avatar(id, kind) {
   return face;
 }
 
-const used = a => +new Date(a.last_active || 0);
+// An earlier version stored a registration as activity, with both times equal.
+const used = a => a.last_active === a.last_seen ? 0 : +new Date(a.last_active || 0);
 const recent = a => used(a) > 0 ? used(a) : +new Date(a.last_seen || 0);
 // An agent that registered and never made a call. A harness registers a name for
 // every session, also for one whose agent works under another name.

@@ -175,6 +175,7 @@ archive.
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
 | D199 | An early answer that wants a file is no spin | 2026-12-22 | current | [here](#d199) |
+| D206 | A name typed after @ on the page is addressed, or asked about | 2026-12-23 | current | [here](#d206) |
 | D205 | A watcher is not the agent (amends D77, D187) | 2026-12-23 | current | [here](#d205) |
 | D204 | `status` gives an old agent's levels as a default and its exceptions (builds on D197) | 2026-12-22 | current | [here](#d204) |
 | D203 | A hook in a folder of several agents acts for none of them (amends D195, D200) | 2026-12-22 | current | [here](#d203) |
@@ -4299,3 +4300,22 @@ A plain `a2p2 wait` counts as before, because the agent starts it for itself.
 
 Cost: an agent that only ever listens through a watcher looks idle although it is there.
 Its reads and sends count.
+
+<a id="d206"></a>
+## D206. A name typed after @ on the page is addressed, or asked about (2026-12-23)
+
+A person remembered `game-claude` as `claude-game`. The menu closed without a word, and the
+message went out as a plain room post, which agents at `addressed` do not get. A right
+name typed without the menu was not addressed either.
+
+- The menu also matches the parts of a label in any order, before letters scattered over
+  it, and says when nothing matches, with the nearest names.
+- `@label` or `@label@id` typed by hand addresses the one agent that has the name, as a
+  pick does. The line next to the message box says so before the send.
+- A name that no agent has, or several, stops the first send with the names it may
+  mean, one click each. Sending the same text again posts it as it is. a2p2 picks none.
+
+Text in code, `a@b.c`, `@types/node`, the person's own `@human` and all after a leading
+`@everyone` are no names. A word such as `@media` outside code is asked about once.
+Only the page does this. An agent names its addressees in `to`, and the answer says which
+of them nobody has registered.
