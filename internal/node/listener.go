@@ -178,19 +178,15 @@ func (s *Surface) listen(ctx context.Context, r inboxRead, kind string, scope wa
 		return ctx, nil, err
 	}
 	return ctx, func(mail bool, err error) error {
-		cause := context.Cause(ctx)
+		why := EndedClosed
 		switch {
-		case cause == errOtherWait || cause == errNewerWait:
-			end(EndedReplaced)
-			if err != nil {
-				return cause
-			}
 		case err == nil && mail:
-			end(EndedMail)
+			why = EndedMail
 		case err == nil, ctx.Err() != nil && (time.Now().After(nearly) || !l.Until.IsZero() && !time.Now().Before(l.Until)):
-			end(EndedTimeUp)
-		default:
-			end(EndedClosed)
+			why = EndedTimeUp
+		}
+		if replaced := end(why); replaced != nil {
+			return replaced
 		}
 		return err
 	}, nil

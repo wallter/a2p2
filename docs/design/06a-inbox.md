@@ -119,7 +119,8 @@ the table `sessions` keeps by `<harness>:<session id>`:
 - `whoami {"name"}`, `a2p2 whoami --name` and the first `a2p2 wait` or marking
   `a2p2 inbox` with `--as X` choose another name. A later `--as Y` acts as Y for that
   command only, since a sub-agent has the session ID of its parent; so does an `--as`
-  that names an agent of another harness. The last `whoami` wins.
+  that names an agent of another harness. The last `whoami` wins, also over a call
+  that looked the name up before it and ends after it.
 - Claude Code gives hooks and shells a new ID at `/clear`, and none to its running
   MCP server. The daemon remembers the last ID of each Claude Code process (the
   server's parent, `CLAUDE_PID` elsewhere). A shell or hook with a new ID and no name
@@ -390,7 +391,9 @@ read elsewhere meanwhile, the wait goes on.
 
 Two waits of an agent for the same rooms, authors and first words cover the
 same mail, so the newer one ends the older, which says so with exit 0 and
-tells the agent not to start it again. Waits with other filters stay.
+tells the agent not to start it again, and returns no mail, also if it had just
+found some (`TestAReplacedWaitDoesNotReturnTheMailItFound`). Waits with other
+filters stay.
 
 **What wakes an agent (D207).** `roomView.wakes` is the one rule, for `wait`,
 its adapters and the waiting `inbox`. A message that starts with FYI never
@@ -422,7 +425,8 @@ runs an adapter with one fixed line, `harness.WakePrompt`, for each batch of new
 mail, and goes on until it is stopped. It sends `signal`: the answer names
 the messages and has no text. After the adapter has accepted, the CLI
 reports them as signalled. The daemon keeps that in memory only, up to 4,000
-versions for a label, and the watch keeps its own list, so that a daemon which
+versions for a label and 20,000 for all (the label signalled longest ago goes
+first), and the watch keeps its own list, so that a daemon which
 restarts causes no second signal. While mail of an earlier signal is unread
 the agent is taken to be at work, and the next batch settles four times as long.
 Exit 1 of the adapter, or no start, is tried again after 5 seconds, five times

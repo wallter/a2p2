@@ -200,3 +200,11 @@ func waitOf(ms int64) (time.Duration, error) {
 	}
 	return time.Duration(ms) * time.Millisecond, nil
 }
+
+// settleOf checks before it converts: a huge count would wrap to a small time.
+func settleOf(ms int64) (time.Duration, error) {
+	if ms < 0 || ms > node.MaxSettle.Milliseconds() {
+		return 0, userErr("settle_ms is 0 to 300000")
+	}
+	return time.Duration(ms) * time.Millisecond, nil
+}

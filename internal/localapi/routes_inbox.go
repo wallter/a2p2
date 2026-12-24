@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/display"
@@ -51,7 +50,11 @@ func inboxRoutes(mux *route, s *node.Surface) {
 		if err != nil {
 			return MailResp{}, err
 		}
-		v, err := s.WaitMail(ctx, r.Agent, r.Room, node.WaitOpts{InboxOpts: o, Settle: time.Duration(r.SettleMS) * time.Millisecond,
+		settle, err := settleOf(r.SettleMS)
+		if err != nil {
+			return MailResp{}, err
+		}
+		v, err := s.WaitMail(ctx, r.Agent, r.Room, node.WaitOpts{InboxOpts: o, Settle: settle,
 			Confirm: r.Confirm, Signal: r.Signal || r.Hook, Hook: r.Hook})
 		out := MailResp{InboxResp: respOf(v.InboxView), Unread: v.Unread, ToYou: v.ToYou, Replaced: v.Replaced}
 		for _, x := range v.Signal {

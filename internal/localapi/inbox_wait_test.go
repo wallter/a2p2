@@ -3,6 +3,7 @@ package localapi
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -84,5 +85,30 @@ func TestStatusAndTheAgentBoardShowAnAgentListeningWhileItsWaitIsOpen(t *testing
 			t.Fatal("still listening after the wait was cancelled")
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestAWaitAndAReportOutOfBoundsAreRefused(t *testing.T) {
+	t.Parallel()
+	a, _ := newPair(t)
+	bob := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "bob", Cwd: "/w/b"}).ID
+	listen := &ListenReq{Kind: node.ListenWait, Since: time.Now()}
+	for _, ms := range []int64{-1, node.MaxSettle.Milliseconds() + 1, 18446744073710} { // the last one is 0.4 ms if it wraps
+		err := a.c.Call(t.Context(), "wait", MailReq{InboxReq: InboxReq{Agent: bob, Listen: listen}, SettleMS: ms}, nil)
+		if err == nil || RefusalOf(err).Code != node.ErrorInvalid {
+			t.Errorf("settle_ms %d: %v", ms, err)
+		}
+	}
+	many := make([]SeenEntry, node.MaxSignalled+1)
+	long := strings.Repeat("a", 1000)
+	for name, r := range map[string]ReportedReq{
+		"entries": {Entries: many}, "key": {Entries: []SeenEntry{{Key: long}}}, "version": {Entries: []SeenEntry{{Key: "a", Version: long}}},
+	} {
+		for _, r.Signal = range []bool{false, true} {
+			r.Agent = bob
+			if err := a.c.Call(t.Context(), "reported", r, nil); err == nil || RefusalOf(err).Code != node.ErrorInvalid {
+				t.Errorf("%s, signal %v: %v", name, r.Signal, err)
+			}
+		}
 	}
 }
