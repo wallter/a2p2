@@ -21,7 +21,7 @@ function renderForYou() {
     row.dataset.version = m.version;
     row.append(el("div", "sub", ...sentBy(m)),
       el("div", "row", el("span", "ftext", escapeDisplay(m.text || "")),
-        btn("Show", "link", () => { openRoom(m.room); openThread(m.thread || m.id, m.id); }),
+        btn("Show", "link", () => showMessage(m)),
         btn("Clear", "link", () => clearReply(m))));
     box.append(row);
   }

@@ -126,9 +126,15 @@ func entries(es []node.Entry, err error) (any, error) {
 	return map[string]any{"entries": out}, err
 }
 
+// history is the newest messages of a room or, with q, the newest that hold that
+// text, in every room unless one is named. A search only lists: it records nothing
+// as shown.
 func (sv *server) history(r *http.Request) (any, error) {
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit"))
+	if text := q.Get("q"); text != "" {
+		return entries(sv.s.Search(r.Context(), "", q.Get("room"), text, q.Get("before"), limit))
+	}
 	return entries(sv.s.History(r.Context(), sv.s.HumanID(), q.Get("room"), q.Get("before"), limit))
 }
 

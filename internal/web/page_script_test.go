@@ -421,3 +421,8 @@ func TestARestartKeepsWhatWasWritten(t *testing.T) {
 	t.Parallel()
 	runScenario(t, "restart")
 }
+
+func TestFindReachesEveryRoomAndAThreadTakesAReply(t *testing.T) {
+	t.Parallel()
+	runScenario(t, "find")
+}

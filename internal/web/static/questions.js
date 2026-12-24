@@ -81,7 +81,7 @@ function renderNeeds() {
         ? showQuestionError(m, error, HIDDEN_CHOICE) : answer(c)));
     }
     row.append(input, btn("Send reply", "", () => answer(input.value)), btn("Mark handled without replying", "link", () => dismissQuestion(m, error)));
-    row.append(btn("Open thread", "link", () => { openRoom(m.room); openThread(m.thread || m.id, m.id); }));
+    row.append(btn("Open thread", "link", () => showMessage(m)));
     const md = messageBody(m, m.text || "", "txt", "card");
     row.append(md.link);
     const card = el("div", "qcard ask", el("div", "sub", ...askedBy(m)), m.choices?.length ? el("div", "sub", ASK_NOTE) : null,

@@ -92,15 +92,16 @@
         <button id="unread" title="Show first unread" hidden></button>
         <button id="read-room" title="Mark every unread message in this room read" hidden>Mark read</button>
         <button id="toggle-updates" title="Toggle the updates panel" type="button" aria-expanded="true" aria-controls="aside">Hide updates</button>
-        <button id="find" class="icon" aria-label="Find in loaded messages" title="Find in loaded messages (/)" aria-controls="search" aria-expanded="false"></button>
+        <button id="find" class="icon" aria-label="Find messages" title="Find messages (/)" aria-controls="search" aria-expanded="false"></button>
         <button id="theme" class="icon" aria-label="Change theme"></button>
         <button id="details" aria-label="Room and machine details" aria-haspopup="dialog" title="Room and machine details"><span>Details</span></button>
       </header>
       <div id="search" role="search" hidden>
-        <input id="query" type="search" aria-label="Find in loaded messages" placeholder="Find in loaded messages">
+        <input id="query" type="search" aria-label="Find in this room" placeholder="Find in this room">
         <span id="matches" role="status"></span>
         <button id="prev" class="icon" title="Previous match" aria-label="Previous match"></button>
         <button id="next" class="icon" title="Next match" aria-label="Next match"></button>
+        <button id="find-all" type="button" title="Search every message of every room (Enter when nothing matches here)" hidden>All rooms</button>
         <button id="close-find" class="icon" title="Close search" aria-label="Close search"></button>
       </div>
       <div id="roomnote" class="notice" role="status" hidden></div>
@@ -160,8 +161,11 @@
     </div>
   </dialog>
   <dialog id="trace" aria-labelledby="dialog-title">
+    <header>
+      <h2 id="dialog-title"></h2>
+      <div id="dialog-actions"><button id="traceclose" type="button">Close</button></div>
+    </header>
     <div id="tracebody"></div>
-    <div id="dialog-actions"><button id="traceclose" type="button">Close</button></div>
   </dialog>
 </div>
 <script src="/escape.js"></script>

@@ -166,8 +166,11 @@ function initWorkspace() {
   $("close-find").addEventListener("click", () => { toggleSearch(false); $("find").focus(); });
   $("query").addEventListener("input", () => { selectedMatch = null; findMessages(0, true); });
   $("query").addEventListener("keydown", e => {
-    if (e.key === "Enter" && !e.isComposing) findMessages(e.shiftKey ? -1 : 1, true);
+    if (e.key !== "Enter" || e.isComposing) return;
+    if (selectedMatch) findMessages(e.shiftKey ? -1 : 1, true);
+    else searchAll();
   });
+  $("find-all").addEventListener("click", searchAll);
   $("next").addEventListener("click", () => findMessages(1, true));
   $("prev").addEventListener("click", () => findMessages(-1, true));
   document.addEventListener("keydown", e => {

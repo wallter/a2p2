@@ -159,6 +159,6 @@ $("unread").addEventListener("click", () => {
       mark.disabled = false;
     }
   });
-  showDialog(el("h2", "", m.kind === "message" ? "Unread message" : "Unread notice"), content, status);
+  showDialog(m.kind === "message" ? "Unread message" : "Unread notice", content, status);
   $("dialog-actions").insertBefore(mark, $("traceclose"));
 });
