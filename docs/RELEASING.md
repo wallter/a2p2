@@ -169,7 +169,10 @@ single change.
    and the site's `llms.txt` against the same tag. Review permissions for
    files, invitations, waiting for mail and optional network features.
    Keep the repository's `llms.txt` distinct if main has unreleased changes.
-2. Check the homepage illustration against `docs/assets/room.svg` and
+2. Make the recordings again with `make build VERSION=vX.Y.Z &&
+   scripts/record-demo.sh`, look at them, and copy the dark one to the site's
+   `assets/demo-full.gif`.
+   Check the homepage illustration against `docs/assets/room.svg` and
    refresh the social preview if the branding changed. Point code examples
    at the release tag. Rerun benchmarks before attributing results to the
    new version, or keep the original measurements labeled separately.
