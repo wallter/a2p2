@@ -177,7 +177,7 @@ Wants were first selected by "the puller said it holds", which disclosed
 a hash to a no-history former holder and let two carriers wait on each
 other; wanting only from the author removes both.
 
-Tests: 37 scenarios in `attach_test.go` and
+Tests: 37 scenarios in the `attach*_test.go` files and
 `TestRandomSchedulesWithFilesKeepTheAttachmentRules` (400 schedules of 100
 steps, with random outbound-only machines and modes, withdrawals,
 replacements, expiry, admissions without history, removals, lost disks,
@@ -340,4 +340,4 @@ requirements in a comment. Examples, and the membership tests:
 | U3, T3 (R2) | `TestNewMachineInboxStartsEmpty…`, `TestNoHistoryNewcomer…`, `TestTwoGrantsThatDiffer…`, `TestHeldResponseIsChecked…` |
 | T5 (R1, R2) | `TestMessageOfARemovedAuthor…`, `TestWithdrawWrittenBeforeRemoval…`, `TestRecordWrittenAfterRemoval…`, `TestVoidedAdmission…`, `TestStaleViewHands…`, `TestHeldResponseIsNotReleased…` |
 | N1 (R3) | `TestStaleOfferCosts…`, `TestOffersDoNotStarve…`, `TestMachineThatOnlyOpensRequests…` |
-| L1 (F1–F12) | `TestAFileIsSentOnlyAfterAPersonApproves…`, `TestInARoomWithOneListenerAFile…`, `TestANewcomerWithoutHistoryGetsNeither…`, `TestWithdrawDeletesAFile…`, `TestRandomSchedulesWithFiles…` and the rest of `attach_test.go` |
+| L1 (F1–F12) | `TestAFileIsSentOnlyAfterAPersonApproves…`, `TestInARoomWithOneListenerAFile…`, `TestANewcomerWithoutHistoryGetsNeither…`, `TestWithdrawDeletesAFile…`, `TestRandomSchedulesWithFiles…` and the rest of the `attach*_test.go` files |

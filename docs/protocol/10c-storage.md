@@ -123,7 +123,7 @@ directory not yet synced; retried at a start, as on Windows).
 
 ### 10.10 Tests
 
-Model tests (`internal/model/delivery/attach_test.go`):
+Model tests (`internal/model/delivery/attach*_test.go`):
 `TestAFileIsSentOnlyAfterAPersonApprovesTheBytesStagedWhenTheAgentAsked`,
 `TestAStagedSendExpiresAfterADayAndASelfVoidDropsIt`,
 `TestAReaderGetsTheListAtOnceAndTheBytesOnlyWhenItsAgentAsks`,
@@ -165,8 +165,8 @@ Model tests (`internal/model/delivery/attach_test.go`):
 checked against the sender's view and the true grants when it happens,
 and every upload came from the author).
 
-Code tests are in `internal/node` (`files_test.go`, `files_compat_test.go`,
-`files_differential_test.go`, `files_memnet_test.go`, `files_review_test.go`),
+Code tests are in `internal/node` (`files*_test.go`, among them
+`files_differential_test.go` and `files_memnet_test.go`),
 `internal/store` (`files_test.go`, `stage_unix_test.go`) and
 `internal/mcpshim` (`TestToolsGolden`, `TestToolDefinitionsFitTheTokenBudget`
 at 3,976 bytes). The scenarios above run there over the in-memory
