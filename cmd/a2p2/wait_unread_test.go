@@ -67,7 +67,7 @@ func TestAWaitSaysWhatItLeavesUnread(t *testing.T) {
 		t.Fatalf("%+v %v", m, err)
 	}
 	d.mailBob(t, "alice", "a"+strings.Repeat("\n", 7900)+"z") // indented lines pass the page
-	for range 2 { // the post first
+	for range 2 {                                             // the post first
 		out, _, err = d.run(t, false, "", "wait", "--as", "bob", "--settle", "0")
 	}
 	if err != nil || !strings.Contains(out, "\n(the cut ones stay unread until you read each whole: a2p2 inbox --as bob --thread ID)\n(run a2p2 wait again: it marks the uncut ones read") {
