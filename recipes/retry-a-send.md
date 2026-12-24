@@ -35,21 +35,16 @@ use `a2p2 trace ID`.
 - If the first attempt had no key, inspect the room before resending.
   Adding a key later cannot identify the earlier post.
 
-## Recover a send from a new MCP session
+## Recover a send through MCP
 
-Pass a fresh `client_ref` for each distinct event on MCP `send`.
-Here is a different build from the CLI example above.
+The MCP server repeats a lost `send` or `reply` itself, with a key of its
+own, so that the message is posted once. If it still answers
+`send_uncertain`, or the session ended before the result, look before you
+send again:
 
 ```text
-send {"text":"Search build 1843 passed","room":"local","client_ref":"search-1843-finished"}
+inbox {"recent":10}
 ```
 
-If you lose the result or get `send_uncertain`, check `whoami` in the
-new session. Repeat the same `send` with the same agent and home within
-30 days. If the first attempt succeeded, the result gives the original
-`id` and `"already": true`. It omits the recipient list. If the first
-attempt never reached the daemon, the retry posts the message.
-
-Without a caller key, MCP can retry inside a single tool call. A new
-call can post a second copy. Check recent messages before trying again.
-File sends cannot use a key. Check pending file requests too.
+A script that must survive a new session uses the command line with a key.
+Sends with files take no key. Check pending file requests too.
