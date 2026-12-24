@@ -1,7 +1,6 @@
 package harness
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,8 +10,8 @@ import (
 )
 
 // Antigravity's hooks.json maps a hook name to its events:
-// {"a2p2":{"PreInvocation":[handler]}}. An event at the top level, which an
-// earlier a2p2 wrote, makes agy reject the whole file (docs/HARNESSES.md).
+// {"a2p2":{"PreInvocation":[handler]}}. An event at the top level makes agy
+// reject the whole file (docs/HARNESSES.md).
 
 const agyHook = "a2p2"
 
@@ -22,10 +21,6 @@ func jsonObject(raw json.RawMessage) (events, bool) {
 	return m, json.Unmarshal(raw, &m) == nil && m != nil
 }
 
-func jsonArray(raw json.RawMessage) bool {
-	return bytes.HasPrefix(bytes.TrimSpace(raw), []byte("["))
-}
-
 // place is set for every place h's file can hold a2p2's entry for event. Where
 // hooks are named, want asks for it under the hook named a2p2 and nowhere else.
 func (h *hookFile) place(name, event string, want bool, o Options) (changed bool, err error) {
@@ -33,12 +28,6 @@ func (h *hookFile) place(name, event string, want bool, o Options) (changed bool
 		return h.set(name, event, want, o)
 	}
 	defer func() { h.evs = h.doc }()
-	if jsonArray(h.doc[event]) {
-		h.evs = h.doc
-		if changed, err = h.set(name, event, false, o); err != nil {
-			return false, err
-		}
-	}
 	keys := slices.Collect(maps.Keys(h.doc))
 	if _, ok := h.doc[agyHook]; !ok && want {
 		keys = append(keys, agyHook)
@@ -121,9 +110,6 @@ func (h *hookFile) namedHook(name string) (cmd, problem, fix string) {
 		if c := ours(evs[h.spec.first]); c != "" && (cmd == "" || key == agyHook) {
 			cmd, disabled = c, string(evs["enabled"]) == "false"
 		}
-	}
-	if flat := ours(h.doc[h.spec.first]); flat != "" {
-		return flat, "the hook in " + h.path + " is in the old form, which agy rejects: it runs no hook from that file", "a2p2 install " + name
 	}
 	switch {
 	case cmd != "" && h.rejection() != "":

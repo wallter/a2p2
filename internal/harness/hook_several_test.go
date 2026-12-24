@@ -61,9 +61,6 @@ func TestTheHookOfAFolderThatTwoSessionsShareWithoutNamesNamesNoMailboxAsYours(t
 		if got := hook(name, first, "one-"+name); got != "" {
 			t.Errorf("%s with the other name: %s", name, got)
 		}
-		if got := hook(name, "Stop", ""); got != "" {
-			t.Errorf("%s ends no turn for it: %s", name, got)
-		}
 	}
 	if got := hook("claude", WakeEvent, "two-claude"); !strings.HasPrefix(got, "two-claude@") {
 		t.Errorf("the wake hook of a named session waits for %q", got)

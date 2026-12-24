@@ -22,18 +22,6 @@ const agyFresh = `{
 }
 `
 
-// agyFlat is the file an earlier a2p2 wrote, which agy rejects.
-const agyFlat = `{
-  "PreInvocation": [
-    {
-      "command": "/opt/a2p2 hook --harness agy --event PreInvocation",
-      "timeout": 5,
-      "type": "command"
-    }
-  ]
-}
-`
-
 const agyMine = `{
   "mine": {
     "Stop": [
@@ -42,25 +30,6 @@ const agyMine = `{
   }
 }
 `
-
-// installedFlat leaves o as an earlier a2p2's install did: over the file
-// before, or creating it when before is empty.
-func installedFlat(t *testing.T, o Options, before string) string {
-	t.Helper()
-	p := hookPath("agy", o)
-	if err := saveRecord(&record{Harness: "agy", File: o.HomeDir + "/.gemini/config/mcp_config.json"}, o); err != nil {
-		t.Fatal(err)
-	}
-	if before == "" {
-		writeHooks(t, p, agyFlat)
-		writeHooks(t, p+newSuffix, "")
-		return p
-	}
-	old := strings.TrimSuffix(before, "\n}\n") + "," + strings.TrimPrefix(agyFlat, "{")
-	writeHooks(t, p, old)
-	writeHooks(t, p+bakSuffix, before)
-	return p
-}
 
 func gone(t *testing.T, paths ...string) {
 	t.Helper()
@@ -104,79 +73,13 @@ func TestAgyInstallWritesANamedHook(t *testing.T) {
 	gone(t, p, p+newSuffix, p+bakSuffix)
 }
 
-func TestAgyReinstallReplacesTheOldFlatForm(t *testing.T) {
-	t.Parallel()
-	o, _ := setup(t)
-	o.Run = fakeCLI(o.HomeDir)
-	p := installedFlat(t, o, "")
-	rep, err := Install("agy", o)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := readString(t, p); got != agyFresh {
-		t.Fatalf("%s\ngot:\n%s", rep, got)
-	}
-	if strings.Contains(rep, "rejects") {
-		t.Errorf("warns about a file that is now well formed: %s", rep)
-	}
-	if _, err := Uninstall("agy", o); err != nil {
-		t.Fatal(err)
-	}
-	gone(t, p, p+newSuffix, p+bakSuffix)
-}
-
-func TestAgyReinstallOverTheOldFormKeepsForeignHooks(t *testing.T) {
-	t.Parallel()
-	o, _ := setup(t)
-	o.Run = fakeCLI(o.HomeDir)
-	p := installedFlat(t, o, agyMine)
-	if _, err := Install("agy", o); err != nil {
-		t.Fatal(err)
-	}
-	want := strings.TrimSuffix(agyMine, "\n}\n") + "," + strings.TrimPrefix(agyFresh, "{")
-	if got := readString(t, p); got != want {
-		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
-	}
-	if _, err := Uninstall("agy", o); err != nil {
-		t.Fatal(err)
-	}
-	if got := readString(t, p); got != agyMine {
-		t.Fatalf("not restored:\n%s", got)
-	}
-	gone(t, p+bakSuffix)
-}
-
-func TestAgyUninstallRemovesTheOldFlatForm(t *testing.T) {
-	t.Parallel()
-	for name, before := range map[string]string{"created": "", "over a file": agyMine} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			o, _ := setup(t)
-			o.Run = fakeCLI(o.HomeDir)
-			p := installedFlat(t, o, before)
-			if _, err := Uninstall("agy", o); err != nil {
-				t.Fatal(err)
-			}
-			if before == "" {
-				gone(t, p, p+newSuffix)
-				return
-			}
-			if got := readString(t, p); got != before {
-				t.Fatalf("not restored:\n%s", got)
-			}
-			gone(t, p+bakSuffix)
-		})
-	}
-}
-
 func TestAgyInstallLeavesForeignFlatEntriesAndSaysAgyRejectsTheFile(t *testing.T) {
 	t.Parallel()
 	o, _ := setup(t)
 	o.Run = fakeCLI(o.HomeDir)
 	p := hookPath("agy", o)
-	const ours = `{"type":"command","command":"/old/a2p2 hook --harness agy --event PreInvocation"}`
 	const mine = `{"type":"command","command":"mine"}`
-	writeHooks(t, p, `{"PreInvocation":[`+mine+`,`+ours+`],"a2p2":{"PostInvocation":[`+mine+`]}}`)
+	writeHooks(t, p, `{"PreInvocation":[`+mine+`],"a2p2":{"PostInvocation":[`+mine+`]}}`)
 	rep, err := Install("agy", o)
 	if err != nil {
 		t.Fatal(err)
@@ -201,7 +104,7 @@ func TestAgyInstallLeavesForeignFlatEntriesAndSaysAgyRejectsTheFile(t *testing.T
 	}
 }
 
-func TestAgyUninstallTakesBothFormsWhereverTheyAre(t *testing.T) {
+func TestAgyUninstallTakesItsEntryFromEveryNamedHook(t *testing.T) {
 	t.Parallel()
 	o, _ := setup(t)
 	o.Run = fakeCLI(o.HomeDir)
@@ -210,9 +113,7 @@ func TestAgyUninstallTakesBothFormsWhereverTheyAre(t *testing.T) {
 	}
 	p := hookPath("agy", o)
 	const ours = `{"type":"command","command":"/opt/a2p2 hook --harness agy --event PreInvocation"}`
-	const stop = `{"type":"command","command":"/opt/a2p2 hook --harness agy --event Stop"}`
-	writeHooks(t, p, `{"PreInvocation":[`+ours+`],"Stop":[`+stop+`],"a2p2":{"enabled":false,"PreInvocation":[`+ours+
-		`],"Stop":[`+stop+`]},"mine":{"PreInvocation":[`+ours+`]},"empty":{}}`)
+	writeHooks(t, p, `{"a2p2":{"enabled":false,"PreInvocation":[`+ours+`]},"mine":{"PreInvocation":[`+ours+`]},"empty":{}}`)
 	if _, err := Uninstall("agy", o); err != nil {
 		t.Fatal(err)
 	}
@@ -237,17 +138,6 @@ func TestAgyInstallKeepsAHookThePersonDisabled(t *testing.T) {
 	}
 	if c := agyHookCheck(t, o); c.OK || !strings.Contains(c.Info, "disabled") {
 		t.Errorf("doctor: %+v", c)
-	}
-}
-
-func TestAgyDoctorNamesTheFixForTheOldFlatForm(t *testing.T) {
-	t.Parallel()
-	o, _ := setup(t)
-	o.Run = fakeCLI(o.HomeDir)
-	installedFlat(t, o, "")
-	c := agyHookCheck(t, o)
-	if c.OK || c.NotConnected || c.Fix != "a2p2 install agy" || !strings.Contains(c.Info, "old form") {
-		t.Fatalf("doctor: %+v", c)
 	}
 }
 

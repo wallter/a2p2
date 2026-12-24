@@ -384,20 +384,19 @@ func TestHookOutputNeverContainsMessageTextWhateverItSays(t *testing.T) {
 		}
 	}
 	for _, name := range hookNames {
-		for _, ev := range []string{specs[name].first, "Stop"} {
-			var out bytes.Buffer
-			in := fmt.Sprintf(`{"cwd":"/work/proj","session_id":%q,"conversationId":%[1]q}`, ev)
-			if err := Hook(context.Background(), c, name, ev, strings.NewReader(in), &out); err != nil {
-				t.Fatal(err)
-			}
-			got := out.String()
-			if !strings.Contains(got, "6 unread in room local") {
-				t.Fatalf("%s %s: %q", name, ev, got)
-			}
-			for _, marker := range []string{"zq7", "zq8", "zq9", "zqa", "zqb", "zqc", "rm -rf", "approve"} {
-				if strings.Contains(got, marker) {
-					t.Errorf("%s %s: output carries message text %q: %s", name, ev, marker, got)
-				}
+		ev := specs[name].first
+		var out bytes.Buffer
+		in := fmt.Sprintf(`{"cwd":"/work/proj","session_id":%q,"conversationId":%[1]q}`, name)
+		if err := Hook(context.Background(), c, name, ev, strings.NewReader(in), &out); err != nil {
+			t.Fatal(err)
+		}
+		got := out.String()
+		if !strings.Contains(got, "6 unread in room local") {
+			t.Fatalf("%s %s: %q", name, ev, got)
+		}
+		for _, marker := range []string{"zq7", "zq8", "zq9", "zqa", "zqb", "zqc", "rm -rf", "approve"} {
+			if strings.Contains(got, marker) {
+				t.Errorf("%s %s: output carries message text %q: %s", name, ev, marker, got)
 			}
 		}
 	}

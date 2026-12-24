@@ -499,15 +499,8 @@ func TestHookOutputs(t *testing.T) {
 		if text != n {
 			t.Errorf("%s: notice %q, want %q", name, text, n)
 		}
-		stop := run(name, "Stop", in[name])
-		var sv map[string]any
-		json.Unmarshal([]byte(stop), &sv)
-		want := "block"
-		if name == "agy" {
-			want = "continue"
-		}
-		if len(sv) != 2 || sv["decision"] != want || !strings.HasPrefix(sv["reason"].(string), "[a2p2] 2 unread") {
-			t.Errorf("%s: stop output %q", name, stop)
+		if got := run(name, "Stop", in[name]); got != "" {
+			t.Errorf("%s: a hook no a2p2 installs printed %q", name, got)
 		}
 	}
 
@@ -515,20 +508,8 @@ func TestHookOutputs(t *testing.T) {
 		t.Fatalf("after the hooks ran, %d unread, want 2", n)
 	}
 
-	if got := run("claude", "Stop", `{"cwd":"/work/proj","stop_hook_active":true}`); got != "" {
-		t.Errorf("loop guard: %q", got)
-	}
-	if got := run("agy", "Stop", `{"cwd":"/work/proj","continuationActive":true}`); got != "" {
-		t.Errorf("agy loop guard: %q", got)
-	}
-	if got := run("claude", "UserPromptSubmit", `{"cwd":"/work/proj","stop_hook_active":true}`); got == "" {
-		t.Errorf("guard must only apply to Stop")
-	}
-
 	for _, tc := range []struct{ name, event, input string }{
 		{"codex", "UserPromptSubmit", `{"metadata":{"cwd":"/nope"},"cwd":"/work/proj","CWD":"/nope","prompt":42}`},
-		{"codex", "Stop", `{"cwd":"/work/proj","STOP_HOOK_ACTIVE":true,"continuationActive":true}`},
-		{"agy", "Stop", `{"cwd":"/work/proj","workspacePaths":[null,"/nope"],"stop_hook_active":true}`},
 		{"agy", "PreInvocation", `{"workspacePaths":["/work/proj","/nope"],"cwd":false}`},
 	} {
 		if got := run(tc.name, tc.event, tc.input); !strings.Contains(got, "2 unread in") {
@@ -550,7 +531,7 @@ func TestHookOutputs(t *testing.T) {
 
 	dead := localapi.NewClient("/tmp/a2p2-does-not-exist.sock")
 	var out bytes.Buffer
-	if err := Hook(context.Background(), dead, "codex", "Stop", strings.NewReader(in["codex"]), &out); err != nil || out.Len() != 0 {
+	if err := Hook(context.Background(), dead, "codex", "UserPromptSubmit", strings.NewReader(in["codex"]), &out); err != nil || out.Len() != 0 {
 		t.Errorf("dead daemon: %v %q", err, out.String())
 	}
 }
@@ -901,11 +882,7 @@ func TestHookDoesNotEchoWatcherPrompt(t *testing.T) {
 			check(name, spec.first, prompt, false)
 		}
 		check(name, spec.first, WakePrompt+" and review this", true)
-		check(name, "Stop", WakePrompt, true)
 	}
-	check("agy", "UserPromptSubmit", WakePrompt, false)
-	check("claude", "PreInvocation", WakePrompt, true)
-	check("codex", "", WakePrompt, true)
 	if unread() != 1 {
 		t.Fatal("hook consumed the message")
 	}

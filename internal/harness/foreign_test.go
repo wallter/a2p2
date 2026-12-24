@@ -171,17 +171,3 @@ func TestInstallRefusesABinaryNotNamedA2P2(t *testing.T) {
 		}
 	}
 }
-
-func TestInstallRemovesAntigravitysOldStopHook(t *testing.T) {
-	t.Parallel()
-	o, _ := setup(t)
-	p := hookPath("agy", o)
-	const mine = `{"type":"command","command":"mine"}`
-	writeHooks(t, p, `{"Stop":[{"type":"command","command":"/old/a2p2 hook --harness agy --event Stop","timeout":5},`+mine+`],"other":"Stop"}`)
-	if _, err := Install("agy", o); err != nil {
-		t.Fatal(err)
-	}
-	if got := readString(t, p); strings.Contains(got, "/old/a2p2") || !strings.HasPrefix(got, `{"Stop":[`+mine+`],"other":"Stop",`) {
-		t.Fatal(got)
-	}
-}

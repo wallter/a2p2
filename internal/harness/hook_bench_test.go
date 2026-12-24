@@ -15,7 +15,6 @@ func BenchmarkHookInput(b *testing.B) {
 	const item = `{"kind":"text","index":123,"value":"some harness metadata"}`
 	for _, tc := range []struct{ name, event, body string }{
 		{"wake", "UserPromptSubmit", wake},
-		{"stop", "Stop", `{"cwd":"/work/proj","stop_hook_active":true}`},
 		{"metadata", "UserPromptSubmit", `{"metadata":[` + strings.Repeat(item+",", 1023) + item + `],` + wake[1:]},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
