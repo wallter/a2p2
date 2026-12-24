@@ -11,6 +11,7 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/members"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type pulling struct {
@@ -244,7 +245,7 @@ func (f *Files) getFrom(ctx context.Context, room, msg, sha, peer string) (bool,
 		if !l.valid() {
 			return false, nil
 		}
-		rep, err := f.t.GetFile(l.ctx, peer, FileGet{Room: room, Msg: msg, SHA384: sha, Offset: offset})
+		rep, err := f.t.GetFile(l.ctx, peer, wire.FileGet{Room: room, Msg: msg, SHA384: sha, Offset: offset})
 		if err != nil {
 			note(store.AnswerFailed)
 			return false, err
@@ -268,7 +269,7 @@ func (f *Files) getFrom(ctx context.Context, room, msg, sha, peer string) (bool,
 			}
 			continue
 		case 202:
-			if rep.State == FileGaveUp {
+			if rep.State == wire.FileGaveUp {
 				note(store.AnswerGaveUp)
 			} else {
 				note(store.AnswerNotYet)
@@ -304,7 +305,7 @@ func (f *Files) getFrom(ctx context.Context, room, msg, sha, peer string) (bool,
 		case err != nil:
 			offset = 0
 			switch {
-			case errors.Is(err, ErrSlow):
+			case errors.Is(err, wire.ErrSlow):
 				note(store.AnswerSlow)
 			case !isLocal(err):
 				note(store.AnswerFailed)

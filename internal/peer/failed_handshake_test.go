@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/addrbook"
 )
 
 func junk(t *testing.T, addr string) {
@@ -124,7 +124,7 @@ func TestAPartlySpentIPv6BucketSurvivesAFullTableAndKnownMembersSkipTheAggregate
 	set(t, &maxPerSource, 8)
 	set(t, &maxPerSlash56, 16)
 	set(t, &maxPerSlash48, 32)
-	l := &limitListener{recent: node.NewRecent[time.Time](8)}
+	l := &limitListener{recent: addrbook.NewRecent[time.Time](8)}
 	conn := func(addr string) *limitConn { return &limitConn{srcs: sourceCounts(addr)} }
 	known, neighbour, other := "[2001:db8:0:1::1]:1", "[2001:db8:0:2::1]:1", "[2001:db8:0:3::1]:1"
 	for i := 0; i < 3; i++ {

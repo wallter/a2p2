@@ -1,4 +1,4 @@
-package node
+package addrbook
 
 import (
 	"slices"
@@ -12,14 +12,14 @@ const (
 	MismatchOtherMachine = "other_machine"
 )
 
-type AddrMismatch struct {
+type Mismatch struct {
 	Addr   string    `json:"addr"`
 	Kind   string    `json:"kind"`
 	Issuer string    `json:"issuer,omitempty"`
 	At     time.Time `json:"at"`
 }
 
-func (b *AddrBook) Mismatch(node, addr, kind, issuer string, at time.Time) {
+func (b *Book) Mismatch(node, addr, kind, issuer string, at time.Time) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	e := b.m[node]
@@ -31,17 +31,17 @@ func (b *AddrBook) Mismatch(node, addr, kind, issuer string, at time.Time) {
 	}
 }
 
-func (b *AddrBook) Mismatches(node string, now time.Time) []AddrMismatch {
+func (b *Book) Mismatches(node string, now time.Time, within time.Duration) []Mismatch {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	e := b.m[node]
 	if e == nil {
 		return nil
 	}
-	var out []AddrMismatch
+	var out []Mismatch
 	for _, a := range e.addrs {
-		if !a.MismatchAt.IsZero() && now.Sub(a.MismatchAt) <= QuietAfter {
-			out = append(out, AddrMismatch{Addr: a.Addr, Kind: a.MismatchKind, Issuer: a.MismatchIssuer, At: a.MismatchAt})
+		if !a.MismatchAt.IsZero() && now.Sub(a.MismatchAt) <= within {
+			out = append(out, Mismatch{Addr: a.Addr, Kind: a.MismatchKind, Issuer: a.MismatchIssuer, At: a.MismatchAt})
 		}
 	}
 	return out

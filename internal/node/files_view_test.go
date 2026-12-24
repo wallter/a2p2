@@ -12,6 +12,7 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/members"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func wantOf(t *testing.T, n *fnode, room string) store.FileWant {
@@ -47,7 +48,7 @@ func TestARemovalCommittedBetweenTheMembershipAndTheRowsIsSeen(t *testing.T) {
 		return nil
 	}
 	defer func() { a.m.testHook = nil }()
-	fs, err := a.f.ServeGet(context.Background(), b.id, FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384})
+	fs, err := a.f.ServeGet(context.Background(), b.id, wire.FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384})
 	if !removed {
 		t.Fatal("the hook did not run")
 	}
@@ -107,7 +108,7 @@ func TestAResponseBlockedOnTheNetworkIsCutWhenItsPermissionEnds(t *testing.T) {
 	room := fileRoom(t, a, b)
 	msg, res := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", "a reader that stopped reading"))
 	b.pullAll(room, a)
-	fs, err := a.f.ServeGet(context.Background(), b.id, FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384})
+	fs, err := a.f.ServeGet(context.Background(), b.id, wire.FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +141,7 @@ func TestAnUploadBlockedOnTheNetworkIsCutWhenTheWantEnds(t *testing.T) {
 	body := &stallingReader{blockingReader: blockingReader{data: man[:5], done: make(chan struct{})}, stalled: make(chan struct{})}
 	done := make(chan error, 1)
 	go func() {
-		_, err := b.f.ServePut(context.Background(), a.id, FilePut{Room: room, Msg: msg, SHA384: w.SHA384,
+		_, err := b.f.ServePut(context.Background(), a.id, wire.FilePut{Room: room, Msg: msg, SHA384: w.SHA384,
 			Length: int64(len(man)), Total: int64(len(man))}, body)
 		done <- err
 	}()
@@ -155,7 +156,7 @@ func TestAnUploadBlockedOnTheNetworkIsCutWhenTheWantEnds(t *testing.T) {
 	}
 	select {
 	case err := <-done:
-		if err != ErrNotHeldFile {
+		if err != wire.ErrNotHeldFile {
 			t.Fatalf("an upload whose want ended: %v", err)
 		}
 	case <-time.After(5 * time.Second):
@@ -182,7 +183,7 @@ func TestTheDatabaseIsFreeWhileATransferWaitsOnTheNetwork(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, _ = b.f.ServePut(context.Background(), a.id, FilePut{Room: room, Msg: msg, SHA384: w.SHA384,
+		_, _ = b.f.ServePut(context.Background(), a.id, wire.FilePut{Room: room, Msg: msg, SHA384: w.SHA384,
 			Length: int64(len(man)), Total: int64(len(man))}, body)
 	}()
 	defer func() { body.Close(); <-done }()
@@ -247,9 +248,9 @@ func TestAnUploadWhoseWantEndsJustBeforeItGoesLiveIsNotPromoted(t *testing.T) {
 		return nil
 	}
 	defer func() { b.m.testHook = nil }()
-	_, err := b.f.ServePut(context.Background(), a.id, FilePut{Room: room, Msg: msg, SHA384: w.SHA384,
+	_, err := b.f.ServePut(context.Background(), a.id, wire.FilePut{Room: room, Msg: msg, SHA384: w.SHA384,
 		Length: int64(len(man)), Total: int64(len(man))}, strings.NewReader(string(man)))
-	if err != ErrNotHeldFile {
+	if err != wire.ErrNotHeldFile {
 		t.Fatalf("promoted after the want ended: %v", err)
 	}
 	if listHere(t, b, room, msg) || heldFor(t, b, room, w.SHA384, msg) != "" || b.hasPart(room, msg, w.SHA384) {
@@ -315,9 +316,9 @@ func TestAPromotionReadsTheClockInsideItsTransaction(t *testing.T) {
 		return nil
 	}
 	t.Cleanup(func() { b.m.testHook = nil })
-	_, err := b.f.ServePut(context.Background(), a.id, FilePut{Room: room, Msg: msg, SHA384: w.SHA384,
+	_, err := b.f.ServePut(context.Background(), a.id, wire.FilePut{Room: room, Msg: msg, SHA384: w.SHA384,
 		Length: int64(len(man)), Total: int64(len(man))}, strings.NewReader(string(man)))
-	if err != ErrNotHeldFile {
+	if err != wire.ErrNotHeldFile {
 		t.Fatalf("promoted after the want's life ended: %v", err)
 	}
 	if listHere(t, b, room, msg) || heldFor(t, b, room, w.SHA384, msg) != "" {
@@ -519,15 +520,15 @@ func TestTwoTransfersOfTheSameFileNeverWriteTheSamePart(t *testing.T) {
 	if done, err := b.f.getFrom(context.Background(), room, msg, w.SHA384, c.id); done || !errors.Is(err, errWriting) {
 		t.Fatalf("a second download of the same file: %v %v", done, err)
 	}
-	if _, err := b.f.ServePut(context.Background(), a.id, FilePut{Room: room, Msg: msg, SHA384: w.SHA384,
-		Length: int64(len(man)), Total: int64(len(man))}, strings.NewReader(string(man))); err != ErrNotHeldFile {
+	if _, err := b.f.ServePut(context.Background(), a.id, wire.FilePut{Room: room, Msg: msg, SHA384: w.SHA384,
+		Length: int64(len(man)), Total: int64(len(man))}, strings.NewReader(string(man))); err != wire.ErrNotHeldFile {
 		t.Fatalf("an upload of the same file: %v", err)
 	}
 	if b.hasPart(room, msg, w.SHA384) {
 		t.Fatal("a second writer wrote a part")
 	}
 	unlock()
-	if _, err := b.f.ServePut(context.Background(), a.id, FilePut{Room: room, Msg: msg, SHA384: w.SHA384,
+	if _, err := b.f.ServePut(context.Background(), a.id, wire.FilePut{Room: room, Msg: msg, SHA384: w.SHA384,
 		Length: int64(len(man)), Total: int64(len(man))}, strings.NewReader(string(man))); err != nil {
 		t.Fatalf("after the first ended: %v", err)
 	}

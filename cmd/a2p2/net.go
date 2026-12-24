@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
@@ -174,7 +175,7 @@ func notApplied(n localapi.Network) error {
 		n.Applied, display.EscapeDisplay(n.Reason))
 }
 
-func heldText(held []node.HeldAddr) string {
+func heldText(held []addrbook.HeldAddr) string {
 	if len(held) == 0 {
 		return ""
 	}

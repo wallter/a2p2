@@ -13,14 +13,14 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
-	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 const pathFileV3 = "/p/v3/file/"
 
 type FileHandler interface {
-	ServeGet(ctx context.Context, from string, q node.FileGet) (*node.FileServe, error)
-	ServePut(ctx context.Context, from string, q node.FilePut, body io.Reader) (int64, error)
+	ServeGet(ctx context.Context, from string, q wire.FileGet) (*wire.FileServe, error)
+	ServePut(ctx context.Context, from string, q wire.FilePut, body io.Reader) (int64, error)
 }
 
 var fileDeadline = core.FileResponseMax + 5*time.Second
@@ -32,7 +32,7 @@ func fileRoute(h FileHandler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		from := requestNode(r)
 		if !lims.of(strangerRequest(r)).allow(from) {
-			pullRefuse(w, &node.PullError{Status: http.StatusTooManyRequests, Code: node.CodeRateLimited, RetryAfter: time.Second})
+			pullRefuse(w, &wire.PullError{Status: http.StatusTooManyRequests, Code: wire.CodeRateLimited, RetryAfter: time.Second})
 			return
 		}
 		room, msg, sha, ok := filePath(r.URL.Path)
@@ -42,27 +42,27 @@ func fileRoute(h FileHandler) http.Handler {
 		switch r.Method {
 		case http.MethodGet:
 			if !ok {
-				pullRefuse(w, node.ErrNotHeldFile)
+				pullRefuse(w, wire.ErrNotHeldFile)
 				return
 			}
 			off, okRange := rangeStart(r.Header.Get("Range"))
 			if !okRange {
-				pullRefuse(w, &node.PullError{Status: http.StatusRequestedRangeNotSatisfiable, Code: node.CodeBadRange})
+				pullRefuse(w, &wire.PullError{Status: http.StatusRequestedRangeNotSatisfiable, Code: wire.CodeBadRange})
 				return
 			}
-			serveGet(w, r, h, from, node.FileGet{Room: room, Msg: msg, SHA384: sha, Offset: off})
+			serveGet(w, r, h, from, wire.FileGet{Room: room, Msg: msg, SHA384: sha, Offset: off})
 		case http.MethodPut:
 			if !ok {
-				pullRefuse(w, node.ErrNotHeldFile)
+				pullRefuse(w, wire.ErrNotHeldFile)
 				return
 			}
 			n, m, total, okRange := contentRange(r.Header.Get("Content-Range"))
 			if !okRange || r.ContentLength != m-n+1 {
-				pullRefuse(w, node.ErrNotHeldFile)
+				pullRefuse(w, wire.ErrNotHeldFile)
 				return
 			}
 			body := newDeadlineBody(http.MaxBytesReader(w, r.Body, m-n+1), rc)
-			have, err := h.ServePut(r.Context(), from, node.FilePut{Room: room, Msg: msg, SHA384: sha, Offset: n, Length: m - n + 1, Total: total}, body)
+			have, err := h.ServePut(r.Context(), from, wire.FilePut{Room: room, Msg: msg, SHA384: sha, Offset: n, Length: m - n + 1, Total: total}, body)
 			body.finish()
 			if err != nil {
 				refuseFile(w, err)
@@ -72,7 +72,7 @@ func fileRoute(h FileHandler) http.Handler {
 		default:
 
 			w.Header().Set("Allow", "GET, PUT")
-			pullRefuse(w, &node.PullError{Status: http.StatusMethodNotAllowed, Code: node.CodeBadRequest})
+			pullRefuse(w, &wire.PullError{Status: http.StatusMethodNotAllowed, Code: wire.CodeBadRequest})
 		}
 	})
 }
@@ -103,7 +103,7 @@ func (b *deadlineBody) Close() error {
 	return b.ReadCloser.Close()
 }
 
-func serveGet(w http.ResponseWriter, r *http.Request, h FileHandler, from string, q node.FileGet) {
+func serveGet(w http.ResponseWriter, r *http.Request, h FileHandler, from string, q wire.FileGet) {
 	fs, err := h.ServeGet(r.Context(), from, q)
 	if err != nil {
 		refuseFile(w, err)
@@ -125,9 +125,9 @@ func serveGet(w http.ResponseWriter, r *http.Request, h FileHandler, from string
 
 	limits := fs.Limits
 	if limits.Window <= 0 {
-		limits = node.TransferLimits()
+		limits = wire.TransferLimits()
 	}
-	rr := node.LimitRate(fs.Body, limits)
+	rr := wire.LimitRate(fs.Body, limits)
 	rc := http.NewResponseController(w)
 
 	var mu sync.Mutex
@@ -157,12 +157,12 @@ func serveGet(w http.ResponseWriter, r *http.Request, h FileHandler, from string
 }
 
 func refuseFile(w http.ResponseWriter, err error) {
-	var pe *node.PullError
+	var pe *wire.PullError
 	if errors.As(err, &pe) {
 		pullRefuse(w, pe)
 		return
 	}
-	pullRefuse(w, &node.PullError{Status: http.StatusServiceUnavailable, Code: node.CodeUnavailable, RetryAfter: time.Second})
+	pullRefuse(w, &wire.PullError{Status: http.StatusServiceUnavailable, Code: wire.CodeUnavailable, RetryAfter: time.Second})
 }
 
 func filePath(p string) (room, msg, sha string, ok bool) {
@@ -219,7 +219,7 @@ type FileClient struct {
 	pc *PullClient
 }
 
-var _ node.FileTransport = (*FileClient)(nil)
+var _ wire.FileTransport = (*FileClient)(nil)
 
 func NewFileClient(pc *PullClient) *FileClient { return &FileClient{pc: pc} }
 
@@ -281,7 +281,7 @@ func (c *FileClient) doOn(ctx context.Context, peer, method, path string, hdr ht
 
 func filePathOf(room, msg, sha string) string { return pathFileV3 + room + "/" + msg + "/" + sha }
 
-func (c *FileClient) GetFile(ctx context.Context, peer string, q node.FileGet) (*node.FileReply, error) {
+func (c *FileClient) GetFile(ctx context.Context, peer string, q wire.FileGet) (*wire.FileReply, error) {
 	ctx, cancel := context.WithTimeout(ctx, fileDeadline)
 	hdr := http.Header{}
 	if q.Offset > 0 {
@@ -292,7 +292,7 @@ func (c *FileClient) GetFile(ctx context.Context, peer string, q node.FileGet) (
 		cancel()
 		return nil, err
 	}
-	rep := &node.FileReply{Status: resp.StatusCode}
+	rep := &wire.FileReply{Status: resp.StatusCode}
 	switch resp.StatusCode {
 	case http.StatusOK, http.StatusPartialContent:
 		rep.Offset, rep.Length, rep.Total = 0, resp.ContentLength, resp.ContentLength
@@ -302,7 +302,7 @@ func (c *FileClient) GetFile(ctx context.Context, peer string, q node.FileGet) (
 				resp.Body.Close()
 				release()
 				cancel()
-				return &node.FileReply{Status: 0}, errors.New("peer: bad Content-Range")
+				return &wire.FileReply{Status: 0}, errors.New("peer: bad Content-Range")
 			}
 			rep.Offset, rep.Total = n, total
 		}
@@ -346,7 +346,7 @@ func retryAfter(resp *http.Response) time.Duration {
 	return time.Duration(s) * time.Second
 }
 
-func (c *FileClient) PutFile(ctx context.Context, peer string, q node.FilePut, body io.Reader) (int, int64, error) {
+func (c *FileClient) PutFile(ctx context.Context, peer string, q wire.FilePut, body io.Reader) (int, int64, error) {
 	ctx, cancel := context.WithTimeout(ctx, fileDeadline)
 	defer cancel()
 	hdr := http.Header{}

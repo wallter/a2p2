@@ -13,6 +13,7 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/peer"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type refuseAll struct{ peer.Handler } // a call of a route it lacks panics
@@ -20,10 +21,10 @@ type refuseAll struct{ peer.Handler } // a call of a route it lacks panics
 func (refuseAll) SharesRoom(string) bool { return true }
 func (refuseAll) Inbound(string, string) {}
 
-func (refuseAll) Handle(context.Context, *core.PublicKey, string, []byte) node.JoinReply {
-	return node.JoinReply{}
+func (refuseAll) Handle(context.Context, *core.PublicKey, string, []byte) wire.JoinReply {
+	return wire.JoinReply{}
 }
-func (refuseAll) Serve(context.Context, string, *node.PullRequest) (*node.PullResponse, error) {
+func (refuseAll) Serve(context.Context, string, *wire.PullRequest) (*wire.PullResponse, error) {
 	return nil, errors.New("not served")
 }
 
@@ -85,13 +86,13 @@ func TestNetCheckOfAnInviteOrAnAddressGoesThroughTheCommandsOwnParsing(t *testin
 		}
 		return got
 	}
-	if got := check("--invite", token(id)); !got.Invite || got.Addrs[0].Result != node.ProbeReached || got.Addrs[0].Node != id.NodeID() {
+	if got := check("--invite", token(id)); !got.Invite || got.Addrs[0].Result != wire.ProbeReached || got.Addrs[0].Node != id.NodeID() {
 		t.Fatalf("the invite's key: %+v", got)
 	}
-	if got := check("--invite", token(other)); got.Addrs[0].Result != node.ProbeWrongKey {
+	if got := check("--invite", token(other)); got.Addrs[0].Result != wire.ProbeWrongKey {
 		t.Fatalf("another key: %+v", got)
 	}
-	if got := check(addr); got.Addrs[0].Result != node.ProbeReached || got.Addrs[0].Node != id.NodeID() {
+	if got := check(addr); got.Addrs[0].Result != wire.ProbeReached || got.Addrs[0].Node != id.NodeID() {
 		t.Fatalf("HOST:PORT: %+v", got)
 	}
 	if _, err := cli(t, "net", "check", "--invite", "a2p2-not-a-token"); err == nil || !strings.Contains(err.Error(), "token") {

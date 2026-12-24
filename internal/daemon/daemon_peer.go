@@ -7,6 +7,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type peerHandler struct {
@@ -28,17 +29,17 @@ func (h peerHandler) Inbound(from, local string) {
 
 func (h peerHandler) OtherVersion(from string) { h.x.OtherVersion(from) }
 
-func (h peerHandler) MayAsk(from string) *node.PullError { return h.db.MayAsk(from) }
+func (h peerHandler) MayAsk(from string) *wire.PullError { return h.db.MayAsk(from) }
 
-func (h peerHandler) DialBack(ctx context.Context, from, source string, q *node.DialBackRequest) (*node.DialBackResponse, *node.PullError) {
+func (h peerHandler) DialBack(ctx context.Context, from, source string, q *wire.DialBackRequest) (*wire.DialBackResponse, *wire.PullError) {
 	if !h.g.enter() {
-		return nil, &node.PullError{Status: http.StatusServiceUnavailable, Code: node.CodeUnavailable, RetryAfter: time.Second}
+		return nil, &wire.PullError{Status: http.StatusServiceUnavailable, Code: wire.CodeUnavailable, RetryAfter: time.Second}
 	}
 	defer h.g.leave()
 	return h.db.DialBack(ctx, from, source, q)
 }
 
-func (h peerHandler) Serve(ctx context.Context, from string, q *node.PullRequest) (*node.PullResponse, error) {
+func (h peerHandler) Serve(ctx context.Context, from string, q *wire.PullRequest) (*wire.PullResponse, error) {
 	if !h.g.enter() {
 		return nil, errStopping
 	}
@@ -46,9 +47,9 @@ func (h peerHandler) Serve(ctx context.Context, from string, q *node.PullRequest
 	return h.x.Serve(ctx, from, q)
 }
 
-func (h peerHandler) Handle(ctx context.Context, key *core.PublicKey, source string, body []byte) node.JoinReply {
+func (h peerHandler) Handle(ctx context.Context, key *core.PublicKey, source string, body []byte) wire.JoinReply {
 	if !h.g.enter() {
-		return node.JoinReply{Status: http.StatusServiceUnavailable, RetryAfter: node.JoinRetry}
+		return wire.JoinReply{Status: http.StatusServiceUnavailable, RetryAfter: node.JoinRetry}
 	}
 	defer h.g.leave()
 	return h.JoinServer.Handle(ctx, key, source, body)

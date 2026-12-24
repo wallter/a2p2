@@ -13,8 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/core"
-	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func rawLink(t *testing.T, addr string, cert tls.Certificate) *tls.Conn {
@@ -175,7 +176,7 @@ func TestTheClientSendsNothingBeforeTheServerProvedItsSession(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			addr, after := fakeServer(t, cert, reply)
-			book := node.NewAddrBook()
+			book := addrbook.NewBook()
 			book.Replace(member.NodeID(), []string{addr}, time.Now())
 			cl := NewPullClient(client, book)
 			t.Cleanup(cl.Close)
@@ -193,7 +194,7 @@ func TestTheClientSendsNothingBeforeTheServerProvedItsSession(t *testing.T) {
 
 	h := &countH{}
 	addr := serve(t, member, h, nil)
-	book := node.NewAddrBook()
+	book := addrbook.NewBook()
 	book.Replace(member.NodeID(), []string{addr}, time.Now())
 	cl := NewPullClient(client, book)
 	t.Cleanup(cl.Close)
@@ -270,13 +271,13 @@ func TestAProbeIsReachedOnlyWithTheSessionProof(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := p.Probe(bg, member.NodeID(), addr); got.Result == node.ProbeReached {
+	if got := p.Probe(bg, member.NodeID(), addr); got.Result == wire.ProbeReached {
 		t.Fatal("a server without the identity was reached")
 	} else if !strings.Contains(got.Detail, "session") {
 		t.Errorf("detail %q does not say the session proof failed", got.Detail)
 	}
 	real := serve(t, member, &countH{}, nil)
-	if got := p.Probe(bg, member.NodeID(), real); got.Result != node.ProbeReached {
+	if got := p.Probe(bg, member.NodeID(), real); got.Result != wire.ProbeReached {
 		t.Fatalf("the real machine: %s %s", got.Result, got.Detail)
 	}
 }
@@ -340,7 +341,7 @@ func BenchmarkNewLink(b *testing.B) {
 
 type slowH struct{ countH }
 
-func (h *slowH) Serve(ctx context.Context, from string, q *node.PullRequest) (*node.PullResponse, error) {
+func (h *slowH) Serve(ctx context.Context, from string, q *wire.PullRequest) (*wire.PullResponse, error) {
 	time.Sleep(100 * time.Millisecond)
 	return h.countH.Serve(ctx, from, q)
 }
@@ -363,7 +364,7 @@ func TestPullsAtOnceShareOneProvenConnection(t *testing.T) {
 	var n atomic.Int64
 	srv := newID(t)
 	addr := serve(t, srv, &slowH{}, func(ln net.Listener) net.Listener { return countLn{ln, &n} })
-	book := node.NewAddrBook()
+	book := addrbook.NewBook()
 	book.Replace(srv.NodeID(), []string{addr}, time.Now())
 	cl := NewPullClient(newID(t), book)
 	t.Cleanup(cl.Close)

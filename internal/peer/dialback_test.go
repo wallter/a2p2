@@ -15,6 +15,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type dbH struct {
@@ -22,9 +23,9 @@ type dbH struct {
 	db *node.DialBackServer
 }
 
-func (h dbH) MayAsk(from string) *node.PullError { return h.db.MayAsk(from) }
+func (h dbH) MayAsk(from string) *wire.PullError { return h.db.MayAsk(from) }
 
-func (h dbH) DialBack(ctx context.Context, from, source string, q *node.DialBackRequest) (*node.DialBackResponse, *node.PullError) {
+func (h dbH) DialBack(ctx context.Context, from, source string, q *wire.DialBackRequest) (*wire.DialBackResponse, *wire.PullError) {
 	return h.db.DialBack(ctx, from, source, q)
 }
 
@@ -82,8 +83,8 @@ func closedPort(t *testing.T) string {
 func TestDialBackOverTLSReachesOnlyTheAskersOwnKey(t *testing.T) {
 	a, b := dialBackPair(t)
 	other := newPM(t, "x", true)
-	defer func(d time.Duration) { node.DialBackTimeout = d }(node.DialBackTimeout)
-	node.DialBackTimeout = time.Second
+	defer func(d time.Duration) { wire.DialBackTimeout = d }(wire.DialBackTimeout)
+	wire.DialBackTimeout = time.Second
 	asked := []string{other.addr, b.addr, closedPort(t), silent(t)}
 	start := time.Now()
 	got, err := b.cl.DialBack(bg, a.node(), asked)
@@ -112,7 +113,7 @@ func TestDialBackOverTLSRefusesNonMembersLimitsRateAndOldMachinesSay404(t *testi
 	a, b := dialBackPair(t)
 	stranger := newPM(t, "s", true)
 	stranger.book.Replace(a.node(), b.book.Addrs(a.node()), time.Now())
-	var pe *node.PullError
+	var pe *wire.PullError
 	if _, err := stranger.cl.DialBack(bg, a.node(), []string{stranger.addr}); !errors.As(err, &pe) || pe.Status != 403 {
 		t.Fatalf("stranger: %v", err)
 	}
@@ -122,7 +123,7 @@ func TestDialBackOverTLSRefusesNonMembersLimitsRateAndOldMachinesSay404(t *testi
 		}
 	}
 	_, err := b.cl.DialBack(bg, a.node(), []string{b.addr})
-	if !errors.As(err, &pe) || pe.Status != 429 || pe.Code != node.CodeRateLimited || pe.RetryAfter < time.Minute {
+	if !errors.As(err, &pe) || pe.Status != 429 || pe.Code != wire.CodeRateLimited || pe.RetryAfter < time.Minute {
 		t.Fatalf("over the limit: %v", err)
 	}
 
@@ -144,17 +145,17 @@ func TestProbeOutcomesOverRealSockets(t *testing.T) {
 	for _, c := range []struct {
 		addr, key, want string
 	}{
-		{a.addr, a.node(), node.ProbeReached},
-		{a.addr, newID(t).NodeID(), node.ProbeWrongKey},
-		{closedPort(t), a.node(), node.ProbeRefused},
-		{silent(t), a.node(), node.ProbeTimeout},
-		{strings.TrimPrefix(https.URL, "https://"), a.node(), node.ProbeNotA2P2},
+		{a.addr, a.node(), wire.ProbeReached},
+		{a.addr, newID(t).NodeID(), wire.ProbeWrongKey},
+		{closedPort(t), a.node(), wire.ProbeRefused},
+		{silent(t), a.node(), wire.ProbeTimeout},
+		{strings.TrimPrefix(https.URL, "https://"), a.node(), wire.ProbeNotA2P2},
 	} {
 		got := p.Probe(bg, c.key, c.addr)
 		if got.Result != c.want {
 			t.Errorf("%s: %+v, want %s", c.addr, got, c.want)
 		}
-		if c.want == node.ProbeReached || c.want == node.ProbeWrongKey {
+		if c.want == wire.ProbeReached || c.want == wire.ProbeWrongKey {
 			if got.Node != a.node() {
 				t.Errorf("%s: answered by %s", c.addr, core.ShortNode(got.Node))
 			}
@@ -168,15 +169,15 @@ func TestProbeOutcomesOverRealSockets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := tp.ProbeWith(bg, a.addr, nil); got.Result != node.ProbeReached || got.Node != a.node() {
+	if got := tp.ProbeWith(bg, a.addr, nil); got.Result != wire.ProbeReached || got.Node != a.node() {
 		t.Fatalf("throwaway: %+v", got)
 	}
 }
 
 func TestReachOverTLSIsYesThenNoWhenTheListenerGoes(t *testing.T) {
 	a, b := dialBackPair(t)
-	defer func(d time.Duration) { node.DialBackTimeout = d }(node.DialBackTimeout)
-	node.DialBackTimeout = time.Second
+	defer func(d time.Duration) { wire.DialBackTimeout = d }(wire.DialBackTimeout)
+	wire.DialBackTimeout = time.Second
 	addrs := []string{b.addr}
 	r := node.NewReacher(b.cl, node.ReachOpts{Members: func() []string { return []string{a.node()} },
 		Book: b.book, Addrs: func() []string { return addrs }})
@@ -191,9 +192,9 @@ func TestReachOverTLSIsYesThenNoWhenTheListenerGoes(t *testing.T) {
 
 func TestOverTLSAnAddressCountsAsReachedOnlyWhereTheAskersKeyAnswersAndIPv6Works(t *testing.T) {
 	a, b := dialBackPair(t)
-	defer func(d time.Duration) { node.DialBackTimeout = d }(node.DialBackTimeout)
+	defer func(d time.Duration) { wire.DialBackTimeout = d }(wire.DialBackTimeout)
 
-	node.DialBackTimeout = atLeast(time.Second, 20, linkTime(t))
+	wire.DialBackTimeout = atLeast(time.Second, 20, linkTime(t))
 	second := serve(t, b.id, b.h, nil)
 	other := newPM(t, "x", true)
 	addrs := []string{second, other.addr}
@@ -290,11 +291,11 @@ func TestAProbeShowsOnlyAThrowawayCertificateAndNoneToAWrongKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := tp.ProbeWith(bg, ln.Addr().String(), nil); got.Result != node.ProbeReached {
+	if got := tp.ProbeWith(bg, ln.Addr().String(), nil); got.Result != wire.ProbeReached {
 		t.Fatalf("throwaway: %+v", got)
 	}
 	wrong := func(string) error { return errors.New("not the invite's key") }
-	if got := tp.ProbeWith(bg, ln.Addr().String(), wrong); got.Result != node.ProbeWrongKey ||
+	if got := tp.ProbeWith(bg, ln.Addr().String(), wrong); got.Result != wire.ProbeWrongKey ||
 		!strings.Contains(got.Detail, "certificate key mismatch") {
 		t.Fatalf("wrong key: %+v", got)
 	}

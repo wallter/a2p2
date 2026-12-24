@@ -8,14 +8,15 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type countedJoins struct {
-	JoinTransport
+	wire.JoinTransport
 	dials int
 }
 
-func (c *countedJoins) Join(ctx context.Context, addrs []string, check func(string) error, body []byte) (JoinReply, error) {
+func (c *countedJoins) Join(ctx context.Context, addrs []string, check func(string) error, body []byte) (wire.JoinReply, error) {
 	c.dials++
 	return c.JoinTransport.Join(ctx, addrs, check, body)
 }
@@ -31,7 +32,7 @@ func pendingJoin(t *testing.T) (a, b *lnode, jn *joinNet, j *Joiner, link *count
 	room := a.create("team")
 	token := a.invite(room, RoleMember, false)
 	b.preview(j, token)
-	if o := b.accept(j, token, 0); o.State != JoinStateAccepted {
+	if o := b.accept(j, token, 0); o.State != wire.JoinStateAccepted {
 		t.Fatalf("accept: %+v", o)
 	}
 	link.dials = 0
@@ -142,11 +143,11 @@ func TestAPendingJoinCanBeCancelledByLabelOrID(t *testing.T) {
 
 		tok := a.invite(room, RoleMember, false)
 		b.preview(j, tok)
-		if o := b.accept(j, tok, 0); o.State != JoinStateAccepted {
+		if o := b.accept(j, tok, 0); o.State != wire.JoinStateAccepted {
 			t.Fatalf("a new invite after cancelling: %+v", o)
 		}
 		a.confirm(a.onlyRequest(room).ID)
-		wantOutcome(t, b.resume(j, 0), JoinStateSigned, "")
+		wantOutcome(t, b.resume(j, 0), wire.JoinStateSigned, "")
 	}
 }
 
@@ -158,7 +159,7 @@ func TestCancellingAJoinThatCompletedKeepsTheRoomAndItsMessages(t *testing.T) {
 	js, _ := b.st.Joins(ctx, store.JoinAccepted)
 	room := js[0].Room
 	a.confirm(a.onlyRequest(room).ID)
-	wantOutcome(t, b.resume(j, 0), JoinStateSigned, "")
+	wantOutcome(t, b.resume(j, 0), wire.JoinStateSigned, "")
 	b.register("bob")
 	b.send(room, "bob", "keep me")
 	for _, name := range []string{"team", room} {

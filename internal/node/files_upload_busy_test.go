@@ -11,10 +11,11 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type putGate struct {
-	FileTransport
+	wire.FileTransport
 	mu    sync.Mutex
 	puts  map[string]int
 	enter chan struct{}
@@ -22,7 +23,7 @@ type putGate struct {
 	once  sync.Once
 }
 
-func (g *putGate) PutFile(ctx context.Context, peer string, q FilePut, body io.Reader) (int, int64, error) {
+func (g *putGate) PutFile(ctx context.Context, peer string, q wire.FilePut, body io.Reader) (int, int64, error) {
 	g.mu.Lock()
 	g.puts[q.SHA384]++
 	g.mu.Unlock()
@@ -35,19 +36,19 @@ func (g *putGate) PutFile(ctx context.Context, peer string, q FilePut, body io.R
 	return g.FileTransport.PutFile(ctx, peer, q, body)
 }
 
-func uploadBusyScene(t *testing.T) (a, b *fnode, room string, ws []PullWant, g *putGate) {
+func uploadBusyScene(t *testing.T) (a, b *fnode, room string, ws []wire.PullWant, g *putGate) {
 	t.Helper()
 	a, b, _, room, ws, g = uploadBusySceneWith(t, 0)
 	return
 }
 
-func uploadBusySceneWith(t *testing.T, extra int) (a, b *fnode, more []*fnode, room string, ws []PullWant, g *putGate) {
+func uploadBusySceneWith(t *testing.T, extra int) (a, b *fnode, more []*fnode, room string, ws []wire.PullWant, g *putGate) {
 	t.Helper()
 	a, b, more, room, ws, g, _ = uploadBusySceneOf(t, extra, 3)
 	return
 }
 
-func uploadBusySceneOf(t *testing.T, extra, fetch int) (a, b *fnode, more []*fnode, room string, ws []PullWant, g *putGate, shas []string) {
+func uploadBusySceneOf(t *testing.T, extra, fetch int) (a, b *fnode, more []*fnode, room string, ws []wire.PullWant, g *putGate, shas []string) {
 	t.Helper()
 	names := []string{"a", "b"}
 	for i := range extra {
@@ -77,11 +78,11 @@ func uploadBusySceneOf(t *testing.T, extra, fetch int) (a, b *fnode, more []*fno
 	return
 }
 
-func (n *fnode) fileWants(t *testing.T, room string) (ws []PullWant) {
+func (n *fnode) fileWants(t *testing.T, room string) (ws []wire.PullWant) {
 	t.Helper()
 	for _, w := range n.wants(t, room) {
 		if !w.List {
-			ws = append(ws, PullWant{M: w.Msg, V: w.Version, H: w.SHA384})
+			ws = append(ws, wire.PullWant{M: w.Msg, V: w.Version, H: w.SHA384})
 		}
 	}
 	return ws
@@ -101,7 +102,7 @@ func (f *Files) waitIdle(t *testing.T) {
 	}
 }
 
-func allHere(t *testing.T, b *fnode, room string, ws []PullWant) {
+func allHere(t *testing.T, b *fnode, room string, ws []wire.PullWant) {
 	t.Helper()
 	for _, w := range ws {
 		if r := b.fileStateOf(t, room, w.H); r != "here" {
@@ -154,7 +155,7 @@ func TestAWantForANewerVersionIsNotHiddenByAnOlderOneOfTheSameFile(t *testing.T)
 	<-g.enter
 	old := ws[1]
 	old.V = strings.Repeat("e", 64)
-	a.f.answerWants(room, b.id, []PullWant{old})
+	a.f.answerWants(room, b.id, []wire.PullWant{old})
 	a.f.answerWants(room, b.id, ws[1:2])
 	if p, _, _ := a.f.upState(); p != 2 {
 		t.Fatalf("%d pending: the older version hid the newer", p)
@@ -180,13 +181,13 @@ func TestWantsBeyondTheUploadQueueCapsAreDroppedWhileAllSlotsAreBusy(t *testing.
 			}
 			defer release()
 		}
-		fake := func(i int) PullWant {
-			return PullWant{M: strings.Repeat("1", 64), V: strings.Repeat("2", 64), H: fmt.Sprintf("%096d", i)}
+		fake := func(i int) wire.PullWant {
+			return wire.PullWant{M: strings.Repeat("1", 64), V: strings.Repeat("2", 64), H: fmt.Sprintf("%096d", i)}
 		}
 		for _, peer := range []*fnode{b, c} {
 			a.f.answerWants(room, peer.id, ws[:1])
 			for r := range 3 {
-				var batch []PullWant
+				var batch []wire.PullWant
 				for i := range core.MaxWants {
 					batch = append(batch, fake(r*core.MaxWants+i))
 				}
@@ -212,7 +213,7 @@ func TestWantsBeyondTheUploadQueueCapsAreDroppedWhileAllSlotsAreBusy(t *testing.
 			t.Fatal("a fresh want of a third peer was taken beyond the global cap")
 		}
 		p0, k0, q0 := a.f.upState()
-		a.f.answerWants(room, b.id, []PullWant{fake(9999)})
+		a.f.answerWants(room, b.id, []wire.PullWant{fake(9999)})
 		if p, k, q := a.f.upState(); p != p0 || k != k0 || q != q0 {
 			t.Fatalf("a want at the caps changed the queues: %d,%d,%d to %d,%d,%d", p0, k0, q0, p, k, q)
 		}
@@ -327,8 +328,8 @@ func waitPuts(t *testing.T, g *putGate, n int) {
 	t.Fatalf("fewer than %d uploads began", n)
 }
 
-func fakeWant(i int) PullWant {
-	return PullWant{M: strings.Repeat("1", 64), V: strings.Repeat("2", 64), H: fmt.Sprintf("%096d", i)}
+func fakeWant(i int) wire.PullWant {
+	return wire.PullWant{M: strings.Repeat("1", 64), V: strings.Repeat("2", 64), H: fmt.Sprintf("%096d", i)}
 }
 
 func TestAWantThatExpiresBetweenItsCheckAndTheSlotIsNotUploaded(t *testing.T) {
@@ -371,7 +372,7 @@ func TestAnExpiredBacklogOfOtherPeersDoesNotFillTheGlobalCap(t *testing.T) {
 	}
 	waitPuts(t, g, 2)
 	for _, peer := range peers {
-		var batch []PullWant
+		var batch []wire.PullWant
 		for i := range core.MaxWants {
 			batch = append(batch, fakeWant(i))
 		}
@@ -405,13 +406,13 @@ func TestARepeatAfterAFreshWantAtAFullQueueStillRenewsTheWaitingOne(t *testing.T
 	a.f.upNow = clock.now
 	a.f.answerWants(room, b.id, ws[:1])
 	waitPuts(t, g, 1)
-	batch := []PullWant{ws[1]}
+	batch := []wire.PullWant{ws[1]}
 	for i := 1; i < core.UploadQueuePeer; i++ {
 		batch = append(batch, fakeWant(i))
 	}
 	a.f.answerWants(room, b.id, batch)
 	clock.add(core.WantRepeat - time.Second)
-	a.f.answerWants(room, b.id, []PullWant{fakeWant(9999), ws[1]})
+	a.f.answerWants(room, b.id, []wire.PullWant{fakeWant(9999), ws[1]})
 	a.f.mu.Lock()
 	it := a.f.upKnown[upKey(b.id, room, ws[1])]
 	renewed := it != nil && it.at.Equal(clock.now())
@@ -463,7 +464,7 @@ func TestExpiredWantsThatWorkersAreWaitingWithDoNotFillTheGlobalCap(t *testing.T
 		}
 		for _, peer := range []*fnode{b, more[0]} {
 			a.f.answerWants(room, peer.id, ws[:1])
-			var batch []PullWant
+			var batch []wire.PullWant
 			for i := range core.MaxWants - 1 {
 				batch = append(batch, fakeWant(i))
 			}
@@ -499,7 +500,7 @@ func TestWantsForFilesWeCannotServeExpireAndFreeTheirPlaces(t *testing.T) {
 	defer release()
 	a.f.busyRetry = time.Hour
 	a.f.answerWants(room, b.id, ws[:1])
-	var batch []PullWant
+	var batch []wire.PullWant
 	for i := range core.MaxWants - 1 {
 		batch = append(batch, fakeWant(i))
 	}
@@ -508,7 +509,7 @@ func TestWantsForFilesWeCannotServeExpireAndFreeTheirPlaces(t *testing.T) {
 		t.Fatalf("%d places held", p)
 	}
 	clock.add(core.WantRepeat + time.Second)
-	a.f.answerWants(room, b.id, []PullWant{fakeWant(500)})
+	a.f.answerWants(room, b.id, []wire.PullWant{fakeWant(500)})
 	a.f.mu.Lock()
 	n := len(a.f.upq[b.id].items)
 	a.f.mu.Unlock()

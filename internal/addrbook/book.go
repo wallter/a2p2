@@ -1,4 +1,4 @@
-package node
+package addrbook
 
 import (
 	"sync"
@@ -9,14 +9,12 @@ import (
 
 const maxBookNodes = 4096
 
-const timeFormat = "2006-01-02T15:04:05.000Z"
-
 const (
 	addrDropAfter = 24 * time.Hour
 	addrDropFails = 5
 )
 
-type AddrBook struct {
+type Book struct {
 	saveMu sync.Mutex
 	mu     sync.Mutex
 	m      map[string]*bookEntry
@@ -32,7 +30,7 @@ type bookEntry struct {
 	given map[string]bool
 }
 
-func (b *AddrBook) canDial(node string) bool {
+func (b *Book) CanDial(node string) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	e := b.m[node]
@@ -44,6 +42,6 @@ type DialAddr struct {
 	Good bool
 }
 
-func NewAddrBook() *AddrBook {
-	return &AddrBook{m: map[string]*bookEntry{}, otherVersion: map[string]bool{}}
+func NewBook() *Book {
+	return &Book{m: map[string]*bookEntry{}, otherVersion: map[string]bool{}}
 }

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type pullRecorder struct{ *httptest.ResponseRecorder }
@@ -25,9 +25,9 @@ func (b interruptedBody) Read([]byte) (int, error) {
 	return 0, io.ErrUnexpectedEOF
 }
 
-type pullAnswer func(context.Context) (*node.PullResponse, error)
+type pullAnswer func(context.Context) (*wire.PullResponse, error)
 
-func (answer pullAnswer) Serve(ctx context.Context, _ string, _ *node.PullRequest) (*node.PullResponse, error) {
+func (answer pullAnswer) Serve(ctx context.Context, _ string, _ *wire.PullRequest) (*wire.PullResponse, error) {
 	return answer(ctx)
 }
 
@@ -40,9 +40,9 @@ func TestAbandonedPullIsLoggedSeparatelyFromAnUnavailableServer(t *testing.T) {
 	}{
 		{"reading", true, nil, 0},
 		{"held", true, context.Canceled, 0},
-		{"rebuilding", true, &node.PullError{Status: 503, Code: node.CodeUnavailable}, 0},
+		{"rebuilding", true, &wire.PullError{Status: 503, Code: wire.CodeUnavailable}, 0},
 		{"ready", true, nil, 0},
-		{"unavailable", false, &node.PullError{Status: 503, Code: node.CodeUnavailable}, 503},
+		{"unavailable", false, &wire.PullError{Status: 503, Code: wire.CodeUnavailable}, 503},
 		{"closing", false, context.Canceled, 503},
 		{"answered", false, nil, 200},
 	} {
@@ -60,7 +60,7 @@ func TestAbandonedPullIsLoggedSeparatelyFromAnUnavailableServer(t *testing.T) {
 			}
 			listener, closeListener := context.WithCancel(t.Context())
 			defer closeListener()
-			h := newPullServer(listener, pullAnswer(func(serveCtx context.Context) (*node.PullResponse, error) {
+			h := newPullServer(listener, pullAnswer(func(serveCtx context.Context) (*wire.PullResponse, error) {
 				if tc.name == "reading" {
 					t.Fatal("interrupted body reached the node")
 				}
@@ -71,7 +71,7 @@ func TestAbandonedPullIsLoggedSeparatelyFromAnUnavailableServer(t *testing.T) {
 				if tc.cancel {
 					cancel()
 				}
-				return &node.PullResponse{V: node.PullVersion, Same: true, Log: node.PullLog{Heads: []string{tHead}}}, tc.err
+				return &wire.PullResponse{V: wire.PullVersion, Same: true, Log: wire.PullLog{Heads: []string{tHead}}}, tc.err
 			}))
 			w := pullRecorder{httptest.NewRecorder()}
 			guard(newLimiters(), h, nil).ServeHTTP(w, req)

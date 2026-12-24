@@ -10,6 +10,7 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestEntriesSayWhetherThisMachineWroteThemAndWriteASharedShortIDInFull(t *testing.T) {
@@ -101,7 +102,7 @@ type pullNet struct {
 	serve map[string]*node.Exchange
 }
 
-func (n pullNet) Pull(ctx context.Context, peer string, q *node.PullRequest) (*node.PullResponse, error) {
+func (n pullNet) Pull(ctx context.Context, peer string, q *wire.PullRequest) (*wire.PullResponse, error) {
 	return n.serve[peer].Serve(ctx, n.from, q)
 }
 

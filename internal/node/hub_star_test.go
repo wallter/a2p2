@@ -12,8 +12,10 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type star struct {
@@ -59,7 +61,7 @@ func newStarJitter(t *testing.T, nHubs, nLaps int, j float64) *star {
 	net.memNet.mu.Unlock()
 	all := slices.Concat(s.hubs, s.laps)
 	for _, n := range all {
-		n.x.book = NewAddrBook()
+		n.x.book = addrbook.NewBook()
 		for _, h := range s.hubs {
 			if h != n {
 				n.x.book.Learn(h.id, []string{s.addr(h)}, net.clock.Now())
@@ -218,7 +220,7 @@ type starJoinLink struct {
 	from *snode
 }
 
-func (l starJoinLink) Join(ctx context.Context, addrs []string, check func(string) error, body []byte) (JoinReply, error) {
+func (l starJoinLink) Join(ctx context.Context, addrs []string, check func(string) error, body []byte) (wire.JoinReply, error) {
 	j := l.j
 	for _, a := range addrs {
 		j.mu.Lock()
@@ -229,7 +231,7 @@ func (l starJoinLink) Join(ctx context.Context, addrs []string, check func(strin
 			continue
 		}
 		if err := check(n.id); err != nil {
-			return JoinReply{}, err
+			return wire.JoinReply{}, err
 		}
 		j.mu.Lock()
 		if j.srv == nil {
@@ -244,7 +246,7 @@ func (l starJoinLink) Join(ctx context.Context, addrs []string, check func(strin
 		j.mu.Unlock()
 		return sv.Handle(ctx, l.from.m.key.Public(), "src-"+l.from.name, bytes.Clone(body)), nil
 	}
-	return JoinReply{}, errUnreachable
+	return wire.JoinReply{}, errUnreachable
 }
 
 func (s *star) proposeAndConfirm(n *snode, c Change) store.Request {
@@ -394,8 +396,8 @@ func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 		s.net.run(t, 30*time.Second)
 
 		_, err := l3.x.Pull(context.Background(), s.room, s.hubs[0].id, PullOpts{Offer: true})
-		var perr *PullError
-		if !errors.As(err, &perr) || perr.Status != 403 || perr.Code != CodeNotMember {
+		var perr *wire.PullError
+		if !errors.As(err, &perr) || perr.Status != 403 || perr.Code != wire.CodeNotMember {
 			t.Fatalf("the hub answered a removed laptop: %v", err)
 		}
 		for _, n := range []*snode{s.hubs[0], l1, l2} {
@@ -478,7 +480,7 @@ func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 		if _, err := client.JoinPreview(ctx, inv.Token); err != nil {
 			t.Fatal(err)
 		}
-		if o, err := client.JoinAccept(ctx, inv.Token, previewOf(j, inv.Token), 0); err != nil || o.State != JoinStateAccepted {
+		if o, err := client.JoinAccept(ctx, inv.Token, previewOf(j, inv.Token), 0); err != nil || o.State != wire.JoinStateAccepted {
 			t.Fatalf("accept: %+v %v", o, err)
 		}
 
@@ -491,7 +493,7 @@ func TestInAHubRoomEveryFeatureWorksThroughTheHubAlone(t *testing.T) {
 			t.Fatal(err)
 		}
 		os, err := client.ResumeJoins(ctx, time.Minute)
-		if err != nil || len(os) != 1 || os[0].State != JoinStateSigned {
+		if err != nil || len(os) != 1 || os[0].State != wire.JoinStateSigned {
 			t.Fatalf("resume: %+v %v", os, err)
 		}
 		id := l3.send(s.room, "back again")

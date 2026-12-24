@@ -9,8 +9,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 const LocalLabel = "local"
@@ -32,7 +34,7 @@ const (
 type SurfaceOpts struct {
 	Name   string
 	Joiner *Joiner
-	Book   *AddrBook
+	Book   *addrbook.Book
 	Addrs  func() []string
 
 	Network Network
@@ -45,10 +47,10 @@ type SurfaceOpts struct {
 
 	NotMember func(room string) map[string]time.Time
 
-	Probe Prober
+	Probe wire.Prober
 	Reach *Reacher
 
-	Resolve Resolver
+	Resolve addrbook.Resolver
 
 	NotAdvertised func() []string
 
@@ -65,7 +67,7 @@ type Surface struct {
 	sessions  sessionMemory
 	r         *Rooms
 	j         *Joiner
-	book      *AddrBook
+	book      *addrbook.Book
 	name      string
 	addrs     func() []string
 	local     string
@@ -74,9 +76,9 @@ type Surface struct {
 	onNet     func(Network)
 	onReached func(node string)
 	notMb     func(room string) map[string]time.Time
-	probe     Prober
+	probe     wire.Prober
 	reach     *Reacher
-	resolve   Resolver
+	resolve   addrbook.Resolver
 	notAdv    func() []string
 
 	board *AgentBoard

@@ -12,6 +12,7 @@ import (
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 const allowUsage = "a2p2 allow setup --room ROOM [--machine ID]... [--machines N] [--for TIME] [--listen ADDR] | " +
@@ -257,7 +258,7 @@ func allowedJoin(c *cmd, cl *localapi.Client, token string, noWait bool) (ok boo
 		req.WaitMS = waitMS
 		return cl.CallRaw(c.ctx, "allow/join", req, o)
 	}, func(o localapi.AcceptResp) string {
-		if o.State != node.JoinStateSigned {
+		if o.State != wire.JoinStateSigned {
 			return joinPendingText
 		}
 		// The room is held here now, so the daemon knows its label.

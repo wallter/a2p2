@@ -6,12 +6,13 @@ import (
 	"testing"
 
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestNetCheckAdviceForAnInspectingProxyAndABlockedLocalNetwork(t *testing.T) {
 	t.Parallel()
-	proxy := addrCheckOut{Addrs: []node.AddrCheck{{Addr: "203.0.113.9:7423", Result: node.ProbeIntercepted, MS: 217,
-		Issuer: `Example Corp CA`, Detail: node.InterceptedDetail("Example Corp CA")}}}
+	proxy := addrCheckOut{Addrs: []wire.AddrCheck{{Addr: "203.0.113.9:7423", Result: wire.ProbeIntercepted, MS: 217,
+		Issuer: `Example Corp CA`, Detail: wire.InterceptedDetail("Example Corp CA")}}}
 	proxy.Advice = addrAdvice(proxy)
 	for _, want := range []string{`The address 203.0.113.9:7423 presented a certificate that is not an a2p2 machine's own. ` +
 		`Its certificate claims the issuer "Example Corp CA" (a name anyone can write). ` +
@@ -40,7 +41,7 @@ func TestNetCheckAdviceForAnInspectingProxyAndABlockedLocalNetwork(t *testing.T)
 	if got := addrAdvice(proxy); strings.Contains(got, "\x1b") || !strings.Contains(got, `Evil\u{1b}[2J`) {
 		t.Errorf("issuer reached the advice raw: %q", got)
 	}
-	local := addrCheckOut{Addrs: []node.AddrCheck{{Addr: "192.168.1.241:7423", Result: node.ProbeUnreachable,
+	local := addrCheckOut{Addrs: []wire.AddrCheck{{Addr: "192.168.1.241:7423", Result: wire.ProbeUnreachable,
 		Detail: "connect: no route to host", OnLink: true}}}
 	if got := addrAdvice(local); got != node.OnLinkAdviceFor(runtime.GOOS) {
 		t.Errorf("on-link advice %q", got)
@@ -49,7 +50,7 @@ func TestNetCheckAdviceForAnInspectingProxyAndABlockedLocalNetwork(t *testing.T)
 	if got := addrAdvice(local); !strings.HasPrefix(got, "The address cannot be reached from this network") {
 		t.Errorf("other unreachable advice %q", got)
 	}
-	plain := addrCheckOut{Addrs: []node.AddrCheck{{Addr: "h:1", Result: node.ProbeNotA2P2}}}
+	plain := addrCheckOut{Addrs: []wire.AddrCheck{{Addr: "h:1", Result: wire.ProbeNotA2P2}}}
 	if got := addrAdvice(plain); !strings.Contains(got, "not an a2p2 machine: check the port") {
 		t.Errorf("not a2p2 advice %q", got)
 	}

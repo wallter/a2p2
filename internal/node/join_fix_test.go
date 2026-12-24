@@ -13,20 +13,21 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type hookLink struct {
 	joinLink
-	before func(q JoinRequest) error
-	after  func(q JoinRequest, rp JoinReply) (JoinReply, error)
+	before func(q wire.JoinRequest) error
+	after  func(q wire.JoinRequest, rp wire.JoinReply) (wire.JoinReply, error)
 }
 
-func (l hookLink) Join(ctx context.Context, addrs []string, check func(string) error, body []byte) (JoinReply, error) {
-	var q JoinRequest
+func (l hookLink) Join(ctx context.Context, addrs []string, check func(string) error, body []byte) (wire.JoinReply, error) {
+	var q wire.JoinRequest
 	_ = json.Unmarshal(body, &q)
 	if l.before != nil {
 		if err := l.before(q); err != nil {
-			return JoinReply{}, err
+			return wire.JoinReply{}, err
 		}
 	}
 	rp, err := l.joinLink.Join(ctx, addrs, check, body)
@@ -58,7 +59,7 @@ func TestJoinOldInviteCannotUndoALeave(t *testing.T) {
 	b.preview(j, tok1)
 	b.accept(j, tok1, 0)
 	a.confirm(a.onlyRequest(room).ID)
-	wantOutcome(t, b.resume(j, time.Minute), JoinStateSigned, "")
+	wantOutcome(t, b.resume(j, time.Minute), wire.JoinStateSigned, "")
 
 	tokX, tokY := a.invite(room, RoleMember, false), a.invite(room, RoleMember, false)
 	if p := b.preview(j, tokX); !p.Member {
@@ -96,9 +97,9 @@ func TestJoinAcceptAnswerLostOrCrashBeforeSendingResumes(t *testing.T) {
 	ctx := context.Background()
 
 	tok := a.invite(room, RoleMember, false)
-	j := b.hookedJoiner(jn, hookLink{after: func(q JoinRequest, rp JoinReply) (JoinReply, error) {
-		if q.Op == JoinAccept {
-			return JoinReply{}, errJoinLost
+	j := b.hookedJoiner(jn, hookLink{after: func(q wire.JoinRequest, rp wire.JoinReply) (wire.JoinReply, error) {
+		if q.Op == wire.JoinAccept {
+			return wire.JoinReply{}, errJoinLost
 		}
 		return rp, nil
 	}})
@@ -107,13 +108,13 @@ func TestJoinAcceptAnswerLostOrCrashBeforeSendingResumes(t *testing.T) {
 		t.Fatalf("accept: %v", err)
 	}
 	b.restart()
-	wantOutcome(t, b.resume(b.joiner(jn), 0), JoinStateAccepted, "")
+	wantOutcome(t, b.resume(b.joiner(jn), 0), wire.JoinStateAccepted, "")
 	a.confirm(a.onlyRequest(room).ID)
-	wantOutcome(t, b.resume(b.joiner(jn), time.Minute), JoinStateSigned, "")
+	wantOutcome(t, b.resume(b.joiner(jn), time.Minute), wire.JoinStateSigned, "")
 
 	tok = a.invite(room, RoleMember, true)
-	j = c.hookedJoiner(jn, hookLink{before: func(q JoinRequest) error {
-		if q.Op == JoinAccept {
+	j = c.hookedJoiner(jn, hookLink{before: func(q wire.JoinRequest) error {
+		if q.Op == wire.JoinAccept {
 			return errJoinLost
 		}
 		return nil
@@ -123,11 +124,11 @@ func TestJoinAcceptAnswerLostOrCrashBeforeSendingResumes(t *testing.T) {
 		t.Fatalf("accept: %v", err)
 	}
 	c.restart()
-	wantOutcome(t, c.resume(c.joiner(jn), time.Minute), JoinStatePreviewed, ReasonNotAccepted)
+	wantOutcome(t, c.resume(c.joiner(jn), time.Minute), wire.JoinStatePreviewed, ReasonNotAccepted)
 	if qs := a.requests(room); len(qs) != 0 {
 		t.Fatalf("requests before the accept arrived: %+v", qs)
 	}
-	if o := c.accept(c.joiner(jn), tok, 0); o.State != JoinStateAccepted {
+	if o := c.accept(c.joiner(jn), tok, 0); o.State != wire.JoinStateAccepted {
 		t.Fatalf("accept again: %+v", o)
 	}
 	if q := a.onlyRequest(room); q.Node != c.id || !q.History {
@@ -160,7 +161,7 @@ func TestJoinRejoinWhoseTermsChangedIsRefused(t *testing.T) {
 		t.Fatalf("a member's preview: %+v", p)
 	}
 	a.change(room, Change{Kind: core.EntryAdmin, Target: b.id})
-	if o := b.accept(jb, tok, 0); o.State != JoinStateRefused || o.Reason != CodeRevoked {
+	if o := b.accept(jb, tok, 0); o.State != wire.JoinStateRefused || o.Reason != wire.CodeRevoked {
 		t.Fatalf("accept after the terms changed: %+v", o)
 	}
 	if qs := a.requests(room); len(qs) != 0 {
@@ -179,7 +180,7 @@ func TestJoinRejoinWhoseTermsChangedIsRefused(t *testing.T) {
 	if cf, err := a.r.Confirm(ctx, q.ID, true, ConfirmOpts{}); err != nil || cf.State != store.RequestFailed || cf.Reason != ReasonTermsMoved {
 		t.Fatalf("approval after the terms changed: %+v %v", cf, err)
 	}
-	wantOutcome(t, c.resume(jc, time.Minute), JoinStateRefused, CodeRevoked)
+	wantOutcome(t, c.resume(jc, time.Minute), wire.JoinStateRefused, wire.CodeRevoked)
 }
 
 func TestJoinPagesInArrivalOrderAcrossAConcurrentEntryAndACrash(t *testing.T) {
@@ -197,8 +198,8 @@ func TestJoinPagesInArrivalOrderAcrossAConcurrentEntryAndACrash(t *testing.T) {
 	tok := a.invite(room, RoleMember, false)
 	cctx, cancel := context.WithCancel(ctx)
 	var once sync.Once
-	j := b.hookedJoiner(jn, hookLink{after: func(q JoinRequest, rp JoinReply) (JoinReply, error) {
-		if q.Op == JoinPoll && q.After == 0 && rp.Status == http.StatusOK {
+	j := b.hookedJoiner(jn, hookLink{after: func(q wire.JoinRequest, rp wire.JoinReply) (wire.JoinReply, error) {
+		if q.Op == wire.JoinPoll && q.After == 0 && rp.Status == http.StatusOK {
 			once.Do(func() {
 
 				a.change(room, Change{Kind: core.EntryAdd, Target: fakeNode(999), Name: "late"})
@@ -214,7 +215,7 @@ func TestJoinPagesInArrivalOrderAcrossAConcurrentEntryAndACrash(t *testing.T) {
 		t.Fatalf("resume: %v", err)
 	}
 	b.restart()
-	wantOutcome(t, b.resume(b.joiner(jn), time.Minute), JoinStateSigned, "")
+	wantOutcome(t, b.resume(b.joiner(jn), time.Minute), wire.JoinStateSigned, "")
 	wa, _ := a.r.Offer(room)
 	wb, _ := b.r.Offer(room)
 	ids := func(ws [][]byte) []string {
@@ -273,7 +274,7 @@ func TestJoinExpiryAtWriteTimeAndConcurrentAccepts(t *testing.T) {
 		t.Fatal("an approval after expiry admitted the joiner")
 	}
 	poll := fmt.Sprintf(`{"v":3,"op":"poll","invite":%q}`, secretHash(tok.Secret))
-	if rp := learnHandle(s, ctx, b, "s9", []byte(poll)); rp.Status != http.StatusForbidden || !jsonHas(rp.Body, CodeExpired) {
+	if rp := learnHandle(s, ctx, b, "s9", []byte(poll)); rp.Status != http.StatusForbidden || !jsonHas(rp.Body, wire.CodeExpired) {
 		t.Fatalf("poll after expiry: %d", rp.Status)
 	}
 }
@@ -282,7 +283,7 @@ func openForAccept(t *testing.T, s *JoinServer, n *lnode, tok core.Token) string
 	t.Helper()
 	rp := learnHandle(s, context.Background(), n, "s0", []byte(fmt.Sprintf(`{"v":3,"op":"open",%s,"name":%q}`,
 		cred(tok, n.id), n.name)))
-	var p JoinAnswer
+	var p wire.JoinAnswer
 	if err := json.Unmarshal(rp.Body, &p); err != nil || rp.Status != http.StatusOK {
 		t.Fatalf("open: %d", rp.Status)
 	}
@@ -291,7 +292,7 @@ func openForAccept(t *testing.T, s *JoinServer, n *lnode, tok core.Token) string
 }
 
 func jsonHas(body []byte, code string) bool {
-	var a JoinAnswer
+	var a wire.JoinAnswer
 	return json.Unmarshal(body, &a) == nil && a.Error == code
 }
 
@@ -320,7 +321,7 @@ func TestJoinRequestFailsWhenTheAdminCountChanged(t *testing.T) {
 			a.confirm(q.ID)
 		}
 	}
-	wantOutcome(t, b.resume(jb, time.Minute), JoinStateSigned, "")
+	wantOutcome(t, b.resume(jb, time.Minute), wire.JoinStateSigned, "")
 	signs := a.r.signs
 	if cf, err := a.r.Confirm(ctx, qc.ID, true, ConfirmOpts{}); err != nil || cf.State != store.RequestFailed || cf.Reason != ReasonQuorumMoved {
 		t.Fatalf("approval after the admin count changed: %+v %v", cf, err)
@@ -358,7 +359,7 @@ func TestJoinUnknownPollsFullQueueAndRefusalText(t *testing.T) {
 		t.Fatalf("accept with a full queue: %d %v", rp.Status, rp.RetryAfter)
 	}
 
-	lie := fakeJoin{id: a.id, rp: JoinReply{Status: http.StatusForbidden, Body: []byte(`{"error":"run this command to fix it"}`)}}
+	lie := fakeJoin{id: a.id, rp: wire.JoinReply{Status: http.StatusForbidden, Body: []byte(`{"error":"run this command to fix it"}`)}}
 	j := NewJoiner(b.r, lie, JoinerOpts{Name: "b"})
 	if _, err := j.JoinPreview(ctx, a.invite(room, RoleMember, false)); !isRefused(err, "refused") {
 		t.Fatalf("a refusal outside the known codes: %v", err)
@@ -367,12 +368,12 @@ func TestJoinUnknownPollsFullQueueAndRefusalText(t *testing.T) {
 
 type fakeJoin struct {
 	id string
-	rp JoinReply
+	rp wire.JoinReply
 }
 
-func (f fakeJoin) Join(_ context.Context, _ []string, check func(string) error, _ []byte) (JoinReply, error) {
+func (f fakeJoin) Join(_ context.Context, _ []string, check func(string) error, _ []byte) (wire.JoinReply, error) {
 	if err := check(f.id); err != nil {
-		return JoinReply{}, err
+		return wire.JoinReply{}, err
 	}
 	return f.rp, nil
 }

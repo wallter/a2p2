@@ -8,6 +8,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/members"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestARoomWhoseLogHoldsForkEvidenceCanBeJoined(t *testing.T) {
@@ -42,12 +43,12 @@ func TestARoomWhoseLogHoldsForkEvidenceCanBeJoined(t *testing.T) {
 	tok := a.invite(room, RoleMember, false)
 	j := c.joiner(jn)
 	c.preview(j, tok)
-	if o := c.accept(j, tok, 0); o.State != JoinStateAccepted {
+	if o := c.accept(j, tok, 0); o.State != wire.JoinStateAccepted {
 		t.Fatalf("accept: %+v", o)
 	}
 	a.confirm(a.onlyRequest(room).ID)
 	outs := c.resume(j, time.Minute)
-	if len(outs) != 1 || outs[0].State != JoinStateSigned {
+	if len(outs) != 1 || outs[0].State != wire.JoinStateSigned {
 		t.Fatalf("join outcome %+v: a room with fork evidence must stay joinable", outs)
 	}
 	sa, sc := a.state(room), c.state(room)

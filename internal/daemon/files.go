@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type filesPeerHandler struct {
@@ -14,7 +15,7 @@ type filesPeerHandler struct {
 	s *node.SecretServer
 }
 
-func (h filesPeerHandler) ServeGet(ctx context.Context, from string, q node.FileGet) (*node.FileServe, error) {
+func (h filesPeerHandler) ServeGet(ctx context.Context, from string, q wire.FileGet) (*wire.FileServe, error) {
 	if !h.g.enter() {
 		return nil, errStopping
 	}
@@ -22,7 +23,7 @@ func (h filesPeerHandler) ServeGet(ctx context.Context, from string, q node.File
 	return h.f.ServeGet(ctx, from, q)
 }
 
-func (h filesPeerHandler) ServePut(ctx context.Context, from string, q node.FilePut, body io.Reader) (int64, error) {
+func (h filesPeerHandler) ServePut(ctx context.Context, from string, q wire.FilePut, body io.Reader) (int64, error) {
 	if !h.g.enter() {
 		return 0, errStopping
 	}

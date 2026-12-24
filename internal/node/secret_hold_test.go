@@ -10,6 +10,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func heldDraft(room string, data []byte, to ...string) Draft {
@@ -97,7 +98,7 @@ func TestAHeldSendRefusedByTheStoreLeavesNoRecordAndNoSecret(t *testing.T) {
 	a, b := ns[0], ns[1]
 	room := fileRoom(t, a.fnode, b.fnode)
 	a.tick()
-	big := make([]byte, SecretMaxBytes+1)
+	big := make([]byte, wire.SecretMaxBytes+1)
 	if _, err := a.m.Send(context.Background(), heldDraft(room, big, b.id)); !errors.Is(err, errSecretTooLarge) {
 		t.Fatalf("an oversize secret: %v", err)
 	}

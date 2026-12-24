@@ -13,6 +13,7 @@ import (
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func join(c *cmd, args []string) error {
@@ -143,7 +144,7 @@ const joinPendingText = "Accepted here. Waiting for the admin's approval; the da
 // joinText is what a join that was not refused says. label is the room's, if
 // the caller knows it.
 func joinText(o localapi.AcceptResp, label string) string {
-	if o.State != node.JoinStateSigned {
+	if o.State != wire.JoinStateSigned {
 		return joinPendingText
 	}
 	room, say := display.EscapeDisplay(o.Room), display.EscapeDisplay(o.Room)
@@ -189,10 +190,10 @@ func waitJoin(c *cmd, noWait bool, accept func(waitMS int64, o *localapi.AcceptR
 			return err
 		}
 		switch o.State {
-		case node.JoinStateRefused, node.JoinStateExpired, node.JoinStateRemoved:
+		case wire.JoinStateRefused, wire.JoinStateExpired, wire.JoinStateRemoved:
 			return refusal(node.ErrorNotAllowed, "%s", display.EscapeDisplay(node.JoinRefusedText(o.Reason)))
 		}
-		if o.State != node.JoinStateAccepted || noWait || joinNow().After(deadline) {
+		if o.State != wire.JoinStateAccepted || noWait || joinNow().After(deadline) {
 			return c.writeReply(raw, func(out io.Writer) { fmt.Fprintln(out, text(o)) })
 		}
 	}

@@ -6,16 +6,17 @@ import (
 
 	"github.com/wallter/a2p2/internal/members"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type summary struct {
 	authors []string
-	detail  map[string][]store.StreamDetail
+	detail  map[string][]wire.StreamDetail
 	digests map[string]string
 }
 
 func (r *Rooms) summarize(v *roomView, st members.State) (summary, error) {
-	s := summary{authors: slices.Sorted(slices.Values(st.Admitted)), detail: map[string][]store.StreamDetail{},
+	s := summary{authors: slices.Sorted(slices.Values(st.Admitted)), detail: map[string][]wire.StreamDetail{},
 		digests: map[string]string{}}
 	rows, err := v.rd.Summary(v.room, v.now)
 	if err != nil {
@@ -59,7 +60,7 @@ func (r *Rooms) summarize(v *roomView, st members.State) (summary, error) {
 		s.detail[row.Author] = append(s.detail[row.Author], streamDetail(row.Epoch, row.Contig, row.Floor, row.NoBody, wanted))
 	}
 	for a, d := range s.detail {
-		s.digests[a] = digestOf(d)
+		s.digests[a] = wire.Digest(d)
 	}
 	return s, nil
 }
@@ -84,8 +85,8 @@ func (v *roomView) ensure() error {
 	return v.load()
 }
 
-func streamDetail(epoch string, c, floor int64, noBody, wanted []int64) store.StreamDetail {
-	d := store.StreamDetail{E: epoch, C: c, W: wanted}
+func streamDetail(epoch string, c, floor int64, noBody, wanted []int64) wire.StreamDetail {
+	d := wire.StreamDetail{E: epoch, C: c, W: wanted}
 	if len(wanted) > 0 && wanted[0] <= floor {
 		d.X = wanted[0] - 1
 		for n := d.X + 1; n <= floor; n++ {
@@ -106,7 +107,7 @@ func streamDetail(epoch string, c, floor int64, noBody, wanted []int64) store.St
 	return d
 }
 
-func (s summary) sum() string { return sumOf(s.digests) }
+func (s summary) sum() string { return wire.Sum(s.digests) }
 
 func (s summary) rows() []store.Observation {
 	var out []store.Observation
@@ -116,9 +117,22 @@ func (s summary) rows() []store.Observation {
 	return out
 }
 
-func (s summary) detailOf(author string) []store.StreamDetail {
+func (s summary) detailOf(author string) []wire.StreamDetail {
 	if d, ok := s.detail[author]; ok {
 		return d
 	}
-	return []store.StreamDetail{}
+	return []wire.StreamDetail{}
+}
+
+func differingAuthors(own summary, resp *wire.PullResponse) []string {
+	var out []string
+	for _, a := range resp.Authors {
+		if own.digests[a] != resp.Digests[a] {
+			if _, ok := slices.BinarySearch(own.authors, a); ok {
+				out = append(out, a)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
 }

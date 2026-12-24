@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestAMemberThatConnectedInRecentlyMakesReachYesUntilTheWindowPassesOrItIsRemoved(t *testing.T) {
@@ -58,7 +59,7 @@ func TestNetCheckCountsAMemberThatConnectsInAndBlamesTheNetworkOnlyWhenAKnownAdd
 	if got := Advice(nc); strings.Contains(got, "lets connections out") {
 		t.Fatalf("no address known, none connected in: %q", got)
 	}
-	nc.Members[0].Addrs = []AddrCheck{{Addr: "192.0.2.7:7423", Result: ProbeTimeout}}
+	nc.Members[0].Addrs = []wire.AddrCheck{{Addr: "192.0.2.7:7423", Result: wire.ProbeTimeout}}
 	if got := Advice(nc); !strings.Contains(got, "lets connections out") {
 		t.Fatalf("a known address failed: %q", got)
 	}

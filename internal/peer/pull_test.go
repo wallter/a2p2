@@ -15,9 +15,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type pullH struct {
@@ -29,10 +31,10 @@ type pullH struct {
 
 func (h *pullH) OtherVersion(from string) { h.x.Load().OtherVersion(from) }
 
-func (h *pullH) Serve(ctx context.Context, from string, q *node.PullRequest) (*node.PullResponse, error) {
+func (h *pullH) Serve(ctx context.Context, from string, q *wire.PullRequest) (*wire.PullResponse, error) {
 	h.pulls.Add(1)
 	if h.busy.Load() {
-		return nil, &node.PullError{Status: http.StatusTooManyRequests, Code: node.CodeRateLimited, RetryAfter: time.Second}
+		return nil, &wire.PullError{Status: http.StatusTooManyRequests, Code: wire.CodeRateLimited, RetryAfter: time.Second}
 	}
 	return h.x.Load().Serve(ctx, from, q)
 }
@@ -44,7 +46,7 @@ type pm struct {
 	st    *store.Store
 	m     *node.Machine
 	r     *node.Rooms
-	book  *node.AddrBook
+	book  *addrbook.Book
 	cl    *PullClient
 	x     *node.Exchange
 	h     *pullH
@@ -70,7 +72,7 @@ func newPMOpts(t *testing.T, name string, listen bool, o node.MachineOpts, wrap 
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &pm{t: t, name: name, id: id, st: st, m: m, r: r, book: node.NewAddrBook(), agent: name}
+	p := &pm{t: t, name: name, id: id, st: st, m: m, r: r, book: addrbook.NewBook(), agent: name}
 	p.cl = NewPullClient(id, p.book)
 	t.Cleanup(p.cl.Close)
 	var addrs []string
@@ -159,9 +161,9 @@ type memJoin struct {
 	from   *core.PublicKey
 }
 
-func (l memJoin) Join(ctx context.Context, _ []string, check func(string) error, body []byte) (node.JoinReply, error) {
+func (l memJoin) Join(ctx context.Context, _ []string, check func(string) error, body []byte) (wire.JoinReply, error) {
 	if err := check(l.server); err != nil {
-		return node.JoinReply{}, err
+		return wire.JoinReply{}, err
 	}
 	return l.js.Handle(ctx, l.from, l.from.NodeID(), body), nil
 }
@@ -184,7 +186,7 @@ func group(t *testing.T, admin *pm, others ...*pm) string {
 		if err != nil {
 			t.Fatalf("%s previews: %v", o.name, err)
 		}
-		if out, err := j.JoinAccept(bg, inv.Token, pv.ID, 0); err != nil || out.State != node.JoinStateAccepted {
+		if out, err := j.JoinAccept(bg, inv.Token, pv.ID, 0); err != nil || out.State != wire.JoinStateAccepted {
 			t.Fatalf("%s accepts: %+v %v", o.name, out, err)
 		}
 		qs, err := admin.r.Requests(bg)
@@ -194,7 +196,7 @@ func group(t *testing.T, admin *pm, others ...*pm) string {
 		if c, err := admin.r.Confirm(bg, qs[0].ID, true, node.ConfirmOpts{}); err != nil || c.State != store.RequestApproved {
 			t.Fatalf("confirm: %+v %v", c, err)
 		}
-		if os, err := j.Resume(bg, time.Minute); err != nil || len(os) != 1 || os[0].State != node.JoinStateSigned {
+		if os, err := j.Resume(bg, time.Minute); err != nil || len(os) != 1 || os[0].State != wire.JoinStateSigned {
 			t.Fatalf("%s resumes: %+v %v", o.name, os, err)
 		}
 	}
@@ -331,8 +333,8 @@ func TestOverTLSAPeerRemovedWhileItsPullWaitsGetsNotMember(t *testing.T) {
 	}
 	id := a.send(room, "after the removal", false)
 	err = <-got
-	var pe *node.PullError
-	if !errors.As(err, &pe) || pe.Status != 403 || pe.Code != node.CodeNotMember || pe.Detail != "" {
+	var pe *wire.PullError
+	if !errors.As(err, &pe) || pe.Status != 403 || pe.Code != wire.CodeNotMember || pe.Detail != "" {
 		t.Fatalf("want a bare 403 not_member, got %v", err)
 	}
 	if b.holds(room, id) {
@@ -347,7 +349,7 @@ func TestOverTLSAStrangersHandshakeFailsAndItsRequestIsRefused(t *testing.T) {
 	forget(b.book, a.node())
 	b.book.Replace(a.node(), []string{s.addr}, time.Now())
 	_, err := b.pull(room, a, node.PullOpts{})
-	var pe *node.PullError
+	var pe *wire.PullError
 	if err == nil || errors.As(err, &pe) || !strings.Contains(err.Error(), "expected node") {
 		t.Fatalf("want a handshake failure, got %v", err)
 	}
@@ -356,10 +358,10 @@ func TestOverTLSAStrangersHandshakeFailsAndItsRequestIsRefused(t *testing.T) {
 	}
 
 	s.knows(a)
-	q := &node.PullRequest{V: node.PullVersion, Room: room, Sum: strings.Repeat("0", 96),
-		Log: node.PullLog{Heads: []string{strings.Repeat("1", 64)}}}
+	q := &wire.PullRequest{V: wire.PullVersion, Room: room, Sum: strings.Repeat("0", 96),
+		Log: wire.PullLog{Heads: []string{strings.Repeat("1", 64)}}}
 	_, err = s.cl.Pull(bg, a.node(), q)
-	if !errors.As(err, &pe) || pe.Status != 403 || pe.Code != node.CodeNotMember || pe.Detail != "" {
+	if !errors.As(err, &pe) || pe.Status != 403 || pe.Code != wire.CodeNotMember || pe.Detail != "" {
 		t.Fatalf("want 403 not_member, got %v", err)
 	}
 	status, body, _ := rawPost(t, s.id, a, mustBody(t, q), -1)
@@ -368,9 +370,9 @@ func TestOverTLSAStrangersHandshakeFailsAndItsRequestIsRefused(t *testing.T) {
 	}
 }
 
-func forget(book *node.AddrBook, n string) { book.Keep(func(o string) bool { return o != n }) }
+func forget(book *addrbook.Book, n string) { book.Keep(func(o string) bool { return o != n }) }
 
-func mustBody(t *testing.T, q *node.PullRequest) []byte {
+func mustBody(t *testing.T, q *wire.PullRequest) []byte {
 	t.Helper()
 	b, err := json.Marshal(q)
 	if err != nil {
@@ -420,7 +422,7 @@ func TestOverTLSAnOversizedBodyGets413BeforeItIsRead(t *testing.T) {
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	group(t, a, b)
 	before := a.h.pulls.Load()
-	status, body, _ := rawPost(t, b.id, a, nil, node.MaxRequestBytes+1)
+	status, body, _ := rawPost(t, b.id, a, nil, wire.MaxRequestBytes+1)
 	if status != 413 || string(body) != `{"error":"too_large"}` {
 		t.Fatalf("oversized: %d %s", status, body)
 	}
@@ -435,7 +437,7 @@ func TestOverTLSAnOversizedRequestOverItsRateGets413(t *testing.T) {
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	oversized := func(when string) {
 		t.Helper()
-		if st, body, _ := rawPost(t, b.id, a, nil, node.MaxRequestBytes+1); st != http.StatusRequestEntityTooLarge || string(body) != `{"error":"too_large"}` {
+		if st, body, _ := rawPost(t, b.id, a, nil, wire.MaxRequestBytes+1); st != http.StatusRequestEntityTooLarge || string(body) != `{"error":"too_large"}` {
 			t.Fatalf("oversized %s: %d %s; want 413 too_large", when, st, body)
 		}
 	}
@@ -478,19 +480,19 @@ func TestOverTLSTheRateLimitGives429WithRetryAfter(t *testing.T) {
 	set(t, &pullRatePerSec, 0.001)
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	b.knows(a)
-	q := &node.PullRequest{V: node.PullVersion, Room: "r_" + strings.Repeat("ab", 16), Sum: strings.Repeat("0", 96),
-		Log: node.PullLog{Heads: []string{strings.Repeat("1", 64)}}}
+	q := &wire.PullRequest{V: wire.PullVersion, Room: "r_" + strings.Repeat("ab", 16), Sum: strings.Repeat("0", 96),
+		Log: wire.PullLog{Heads: []string{strings.Repeat("1", 64)}}}
 	for i := range 40 {
 		_, err := b.cl.Pull(bg, a.node(), q)
-		var pe *node.PullError
-		if !errors.As(err, &pe) || pe.Status != http.StatusForbidden || pe.Code != node.CodeNotMember {
+		var pe *wire.PullError
+		if !errors.As(err, &pe) || pe.Status != http.StatusForbidden || pe.Code != wire.CodeNotMember {
 			t.Fatalf("request %d did not reach membership checking: %v", i+1, err)
 		}
 	}
 	_, err := b.cl.Pull(bg, a.node(), q)
-	var limited *node.PullError
+	var limited *wire.PullError
 	if !errors.As(err, &limited) || limited.Status != http.StatusTooManyRequests ||
-		limited.Code != node.CodeRateLimited || limited.RetryAfter < time.Second {
+		limited.Code != wire.CodeRateLimited || limited.RetryAfter < time.Second {
 		t.Fatalf("request 41: want 429 with Retry-After, got %v", err)
 	}
 
@@ -613,7 +615,7 @@ func TestOverTLSTheWriteDeadlineOfAWaitingPullIsItsWaitPlusTheSlack(t *testing.T
 	pullSlack = -80 * time.Millisecond
 	t0 := time.Now()
 	st, err = b.pull(room, a, node.PullOpts{WaitMS: 100})
-	var pe *node.PullError
+	var pe *wire.PullError
 	if err == nil || errors.As(err, &pe) {
 		t.Fatalf("past the deadline: %v %+v %v", err, st, time.Since(t0))
 	}

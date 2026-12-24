@@ -10,6 +10,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func restartedHub(t *testing.T) (h, l1, l2 *pnode, net *memNet, room string, q store.Request) {
@@ -123,13 +124,13 @@ func TestAPullThatAdvertisesHeadsItDoesNotHandOverDoesNotUnlockSigning(t *testin
 	a, b, net, room, q := restoredAdmin(t)
 	carried := 0
 
-	withheld := func(_, to string, r *PullRequest) {
+	withheld := func(_, to string, r *wire.PullRequest) {
 		if to == a.id {
 			carried += len(r.Log.Entries)
 			r.Log.Entries = nil
 		}
 	}
-	badSig := func(_, to string, r *PullRequest) {
+	badSig := func(_, to string, r *wire.PullRequest) {
 		if to == a.id {
 			carried += len(r.Log.Entries)
 			for i, w := range r.Log.Entries {
@@ -137,20 +138,20 @@ func TestAPullThatAdvertisesHeadsItDoesNotHandOverDoesNotUnlockSigning(t *testin
 			}
 		}
 	}
-	madeUp := func(_, to string, r *PullRequest) {
+	madeUp := func(_, to string, r *wire.PullRequest) {
 		if to == a.id {
 			r.Log.Heads, r.Log.Entries = []string{strings.Repeat("ab", 32)}, nil
 		}
 	}
 
-	oneHeld := func(_, to string, r *PullRequest) {
+	oneHeld := func(_, to string, r *wire.PullRequest) {
 		if to == a.id {
 			r.Log.Heads, r.Log.Entries = []string{a.r.rooms[room].createID, strings.Repeat("cd", 32)}, nil
 		}
 	}
 	for _, c := range []struct {
 		name   string
-		tamper func(from, to string, q *PullRequest)
+		tamper func(from, to string, q *wire.PullRequest)
 	}{{"entries withheld", withheld}, {"entries refused", badSig}, {"heads made up", madeUp}, {"one head of two held", oneHeld}} {
 		net.tamperReq, carried = c.tamper, 0
 		_, _ = b.pullFrom(room, a, PullOpts{})
@@ -189,7 +190,7 @@ func TestAPullFromANonMemberOrARefusedPullDoesNotUnlockSigning(t *testing.T) {
 	}
 	confirmRefused(t, h, q.ID, "after a removed member's pull")
 
-	net.tamperReq = func(_, _ string, r *PullRequest) { r.V = 0 }
+	net.tamperReq = func(_, _ string, r *wire.PullRequest) { r.V = 0 }
 	if _, err := l1.pullFrom(room, h, PullOpts{}); err == nil {
 		t.Fatal("the malformed request was served")
 	}
@@ -204,7 +205,7 @@ func TestAPullFromANonMemberOrARefusedPullDoesNotUnlockSigning(t *testing.T) {
 	}
 	l3.pin(room, h.lnode)
 
-	h.x.atRelease = func(_, p string, _ *PullRequest) {
+	h.x.atRelease = func(_, p string, _ *wire.PullRequest) {
 		if p != l1.id {
 			return
 		}
@@ -228,7 +229,7 @@ func TestAHeadListCutAtTheLimitDoesNotUnlockSigning(t *testing.T) {
 	t.Parallel()
 	h, l1, _, _, room, _ := restartedHub(t)
 	ctx := context.Background()
-	for i := range MaxLogHeads {
+	for i := range wire.MaxLogHeads {
 		q, err := proposeAnyKnown(h.r, ctx, room, Change{Kind: core.EntryAdd, Target: junkNode(100 + i), Name: "j", History: true})
 		if err != nil {
 			t.Fatal(err)
@@ -245,14 +246,14 @@ func TestAHeadListCutAtTheLimitDoesNotUnlockSigning(t *testing.T) {
 		}
 	}
 	h.r.mu.Unlock()
-	if len(held) < MaxLogHeads {
+	if len(held) < wire.MaxLogHeads {
 		t.Fatalf("only %d entries held", len(held))
 	}
-	h.r.caughtUp(room, l1.id, 0, held[:MaxLogHeads])
+	h.r.caughtUp(room, l1.id, 0, held[:wire.MaxLogHeads])
 	if h.pulled(room) {
 		t.Fatal("a list of MaxLogHeads held heads counted as caught up")
 	}
-	h.r.caughtUp(room, l1.id, 0, held[:MaxLogHeads-1])
+	h.r.caughtUp(room, l1.id, 0, held[:wire.MaxLogHeads-1])
 	if !h.pulled(room) {
 		t.Fatal("a shorter list of held heads did not count as caught up")
 	}

@@ -26,6 +26,7 @@ import (
 	"github.com/wallter/a2p2/internal/peer"
 	"github.com/wallter/a2p2/internal/store"
 	"github.com/wallter/a2p2/internal/surfacetest"
+	"github.com/wallter/a2p2/internal/wire"
 	_ "modernc.org/sqlite"
 )
 
@@ -327,7 +328,7 @@ func join(t *testing.T, a, j *machine, room string, inv localapi.InviteReq, rest
 		t.Fatalf("preview = %+v", pv)
 	}
 	acc := call[localapi.AcceptResp](j, "room/join/accept", localapi.AcceptReq{Token: tok.Token, Preview: pv.Preview})
-	if acc.State != node.JoinStateAccepted {
+	if acc.State != wire.JoinStateAccepted {
 		t.Fatalf("accept = %+v", acc)
 	}
 	if restart {
@@ -593,7 +594,7 @@ func TestNetworkStatesAfterARestart(t *testing.T) {
 	room2 := call[localapi.Room](a, "room/create", localapi.RoomReq{Room: "second"}).ID
 	tok2 := call[localapi.InviteResp](a, "room/invite", localapi.InviteReq{Room: room2}).Token
 	pv2 := call[localapi.PreviewResp](b, "room/join", localapi.JoinReq{Token: tok2})
-	if acc := call[localapi.AcceptResp](b, "room/join/accept", localapi.AcceptReq{Token: tok2, Preview: pv2.Preview}); acc.State != node.JoinStateAccepted {
+	if acc := call[localapi.AcceptResp](b, "room/join/accept", localapi.AcceptReq{Token: tok2, Preview: pv2.Preview}); acc.State != wire.JoinStateAccepted {
 		t.Fatalf("seeded join: %+v", acc)
 	}
 

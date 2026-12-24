@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type allowSide struct {
@@ -22,7 +23,7 @@ type countingJoin struct {
 	n *int
 }
 
-func (c countingJoin) Join(ctx context.Context, addrs []string, check func(string) error, body []byte) (JoinReply, error) {
+func (c countingJoin) Join(ctx context.Context, addrs []string, check func(string) error, body []byte) (wire.JoinReply, error) {
 	*c.n++
 	return c.joinLink.Join(ctx, addrs, check, body)
 }

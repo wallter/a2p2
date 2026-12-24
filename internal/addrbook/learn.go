@@ -1,20 +1,22 @@
-package node
+package addrbook
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
-func LoadAddrBook(ctx context.Context, st *store.Store) (*AddrBook, error) {
+func LoadBook(ctx context.Context, st *store.Store) (*Book, error) {
 	rows, err := st.PeerAddrs(ctx)
 	if err != nil {
 		return nil, err
 	}
-	b := NewAddrBook()
+	b := NewBook()
 	b.st = st
 	for _, a := range rows {
 		e := b.m[a.Node]
@@ -37,11 +39,11 @@ func LoadAddrBook(ctx context.Context, st *store.Store) (*AddrBook, error) {
 	return b, nil
 }
 
-func (b *AddrBook) Keep(member func(node string) bool) {
-	b.saveRemoved(b.removeNonmembers(member))
+func (b *Book) Keep(member func(node string) bool) {
+	b.SaveRemoved(b.RemoveNonmembers(member))
 }
 
-func (b *AddrBook) removeNonmembers(member func(string) bool) []string {
+func (b *Book) RemoveNonmembers(member func(string) bool) []string {
 	b.mu.Lock()
 	var gone []string
 	for n := range b.m {
@@ -50,14 +52,14 @@ func (b *AddrBook) removeNonmembers(member func(string) bool) []string {
 			gone = append(gone, n)
 		}
 	}
-	pruneKeys(b.otherVersion, member)
+	maps.DeleteFunc(b.otherVersion, func(n string, _ bool) bool { return !member(n) })
 	b.mu.Unlock()
 	return gone
 }
 
-func (b *AddrBook) saveRemoved(gone []string) {
+func (b *Book) SaveRemoved(gone []string) {
 	for _, n := range gone {
-		b.save(n)
+		b.Save(n)
 	}
 }
 
@@ -78,28 +80,28 @@ func order(as []store.PeerAddr) {
 	slices.SortStableFunc(as, func(x, y store.PeerAddr) int { return rank(x) - rank(y) })
 }
 
-func (b *AddrBook) learnJoin(j store.Join) {
+func (b *Book) LearnJoin(j store.Join) {
 	if b != nil && j.Admin != "" && len(j.Addrs) != 0 {
 		b.Learn(j.Admin, j.Addrs, time.Time{})
 	}
 }
 
-func (b *AddrBook) Learn(node string, addrs []string, seen time.Time) {
+func (b *Book) Learn(node string, addrs []string, seen time.Time) {
 	b.add(node, addrs, store.AddrPeer, seen, true, false)
 }
 
-func (b *AddrBook) Replace(node string, addrs []string, seen time.Time) {
+func (b *Book) Replace(node string, addrs []string, seen time.Time) {
 	b.add(node, addrs, store.AddrSelf, seen, true, false)
 }
 
-func (b *AddrBook) Heard(node string, addrs []string, seen time.Time) {
+func (b *Book) Heard(node string, addrs []string, seen time.Time) {
 	if len(addrs) == 0 {
 		return
 	}
 	b.add(node, remoteAddrs(addrs), store.AddrSelf, seen, false, true)
 }
 
-func (b *AddrBook) Listed(node string, addrs []string, seen time.Time) {
+func (b *Book) Listed(node string, addrs []string, seen time.Time) {
 	b.add(node, remoteAddrs(addrs), store.AddrPeer, seen, false, false)
 }
 
@@ -113,17 +115,17 @@ func remoteAddrs(addrs []string) []string {
 	return out
 }
 
-func (b *AddrBook) Rule(node, addr string) (given bool, refused string) {
+func (b *Book) Rule(node, addr string) (given bool, refused string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.rule(node, addr)
 }
 
-func (b *AddrBook) rule(node, addr string) (bool, string) {
+func (b *Book) rule(node, addr string) (bool, string) {
 	if e := b.m[node]; e != nil && e.given[addr] {
 		return true, ""
 	}
-	return false, AddrRefusal(addr)
+	return false, Refusal(addr)
 }
 
 type HeldAddr struct {
@@ -131,7 +133,7 @@ type HeldAddr struct {
 	Why  string `json:"why"`
 }
 
-func (b *AddrBook) Held(node string) []HeldAddr {
+func (b *Book) Held(node string) []HeldAddr {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	e := b.m[node]
@@ -147,13 +149,18 @@ func (b *AddrBook) Held(node string) []HeldAddr {
 	return out
 }
 
-func (b *AddrBook) add(node string, addrs []string, source string, seen time.Time, given, empty bool) {
+func (b *Book) add(node string, addrs []string, source string, seen time.Time, given, empty bool) {
 	if b.remember(node, addrs, source, seen, given, empty) {
-		b.save(node)
+		b.Save(node)
 	}
 }
 
-func (b *AddrBook) remember(node string, addrs []string, source string, seen time.Time, given, empty bool) bool {
+// LearnUnsaved is Learn without the write, for a caller that holds a lock of its own. It says whether Save is owed.
+func (b *Book) LearnUnsaved(node string, addrs []string) bool {
+	return b.remember(node, addrs, store.AddrPeer, time.Time{}, true, false)
+}
+
+func (b *Book) remember(node string, addrs []string, source string, seen time.Time, given, empty bool) bool {
 
 	addrs = slices.DeleteFunc(slices.Clone(addrs), func(a string) bool { return !core.ValidAddr(a) })
 	if len(addrs) == 0 && !empty {
@@ -179,7 +186,7 @@ func (b *AddrBook) remember(node string, addrs []string, source string, seen tim
 		})
 	}
 	for _, a := range addrs {
-		if a == "" || len(a) > MaxAddrBytes {
+		if a == "" || len(a) > wire.MaxAddrBytes {
 			continue
 		}
 		if given {
@@ -195,7 +202,7 @@ func (b *AddrBook) remember(node string, addrs []string, source string, seen tim
 			continue
 		}
 		pa := store.PeerAddr{Node: node, Addr: a, Source: source, Seen: seen}
-		if len(e.addrs) < MaxAddrs {
+		if len(e.addrs) < wire.MaxAddrs {
 			e.addrs = append(e.addrs, pa)
 			continue
 		}
@@ -222,7 +229,7 @@ func (b *AddrBook) remember(node string, addrs []string, source string, seen tim
 	return changed
 }
 
-func (b *AddrBook) evict() {
+func (b *Book) evict() {
 	var oldest string
 	for n, e := range b.m {
 		if oldest == "" || e.seen.Before(b.m[oldest].seen) {
@@ -232,7 +239,8 @@ func (b *AddrBook) evict() {
 	delete(b.m, oldest)
 }
 
-func (b *AddrBook) save(node string) {
+// Save writes what the book holds of node to the store.
+func (b *Book) Save(node string) {
 	if b.st == nil {
 		return
 	}

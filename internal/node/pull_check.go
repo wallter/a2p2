@@ -10,7 +10,18 @@ import (
 	"sync"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/wire"
 )
+
+// pageRecords is the answer's page, parsed at the first call.
+func pageRecords(r *wire.PullResponse) []checkedRecord {
+	p, ok := r.Parsed.([]checkedRecord)
+	if !ok {
+		p = parseRecords(r.Page)
+		r.Parsed = p
+	}
+	return p
+}
 
 type checkedRecord struct {
 	rec *core.Record

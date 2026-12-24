@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type versionH struct {
@@ -25,7 +26,7 @@ func TestAPullOfAnotherWireVersionIsNotedOnBothSidesUntilOneWorks(t *testing.T) 
 	room := group(t, a, b)
 	refused := func(what string, status int) {
 		t.Helper()
-		var pe *node.PullError
+		var pe *wire.PullError
 		if _, err := b.pull(room, a, node.PullOpts{}); !errors.As(err, &pe) || pe.Status != status {
 			t.Fatalf("%s: %v, want %d", what, err, status)
 		}
@@ -53,7 +54,7 @@ func TestAStrangersPullOfAnotherWireVersionIsNotNoted(t *testing.T) {
 	h := &versionH{stranger: c.node()}
 	c.book.Replace(a.node(), []string{serve(t, a.id, h, nil)}, time.Now())
 	c.cl.path = "/p/v4/pull"
-	var pe *node.PullError
+	var pe *wire.PullError
 	if _, err := c.cl.Pull(bg, a.node(), opening()); !errors.As(err, &pe) || pe.Status != 404 {
 		t.Fatalf("a stranger's pull of version 4: %v", err)
 	}

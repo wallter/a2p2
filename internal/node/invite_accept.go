@@ -11,6 +11,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 const (
@@ -23,27 +24,27 @@ func (r *Rooms) shownID(rl *roomLog, inv store.Invite) string {
 		History: inv.Shown.History, Member: inv.Shown.Member, Admin: r.m.ID, Expires: inv.Expires})
 }
 
-func (s *JoinServer) accept(ctx context.Context, h string, key *core.PublicKey, q JoinRequest, now time.Time) (JoinReply, error) {
+func (s *JoinServer) accept(ctx context.Context, h string, key *core.PublicKey, q wire.JoinRequest, now time.Time) (wire.JoinReply, error) {
 	r, from := s.r, key.NodeID()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err := s.r.m.hookAt("join:accept"); err != nil {
-		return JoinReply{}, err
+		return wire.JoinReply{}, err
 	}
 	st := r.m.st
 	inv, err := st.GetInvite(ctx, h)
 	if err != nil {
-		return JoinReply{}, err
+		return wire.JoinReply{}, err
 	}
 	if inv.State != store.InvitePreviewed || !inv.Undecided() {
 		return s.phaseLocked(inv, from), nil
 	}
-	revoke := func(reason string) (JoinReply, error) {
+	revoke := func(reason string) (wire.JoinReply, error) {
 		if err := st.RevokeInvite(ctx, h); err != nil {
-			return JoinReply{}, err
+			return wire.JoinReply{}, err
 		}
 		slog.Info("invite revoked while a computer was joining", "room", inv.Room, "why", reason)
-		return joinRefusal(CodeRevoked), nil
+		return wire.JoinRefusal(wire.CodeRevoked), nil
 	}
 	rl := r.rooms[inv.Room]
 	if rl == nil {
@@ -77,29 +78,29 @@ func (s *JoinServer) accept(ctx context.Context, h string, key *core.PublicKey, 
 	var ue *UserError
 	switch {
 	case errors.As(err, &ue) && ue.Msg == ReasonTooMany:
-		return limited(joinStatusServiceUnavailable, CodeUnavailable, queueFullRetry), nil
+		return limited(wire.JoinStatusServiceUnavailable, wire.CodeUnavailable, queueFullRetry), nil
 	case errors.As(err, &ue):
 		return revoke(ue.Msg)
 	case err != nil:
-		return JoinReply{}, err
+		return wire.JoinReply{}, err
 	}
 	err = st.AcceptInvite(ctx, h, from, key.Bytes(), terms, req, r.m.now)
 	switch {
 	case errors.Is(err, store.ErrTooManyPending):
 
-		return limited(joinStatusServiceUnavailable, CodeUnavailable, queueFullRetry), nil
+		return limited(wire.JoinStatusServiceUnavailable, wire.CodeUnavailable, queueFullRetry), nil
 	case errors.Is(err, store.ErrInviteExpired):
-		return joinRefusal(CodeExpired), nil
+		return wire.JoinRefusal(wire.CodeExpired), nil
 	case errors.Is(err, store.ErrInviteTerms):
 		return revoke(ReasonTermsChanged)
 	case errors.Is(err, store.ErrInviteState):
 		inv, err := st.GetInvite(ctx, h)
 		if err != nil {
-			return JoinReply{}, err
+			return wire.JoinReply{}, err
 		}
 		return s.phaseLocked(inv, from), nil
 	case err != nil:
-		return JoinReply{}, err
+		return wire.JoinReply{}, err
 	}
 	if inv.Allowance != "" {
 
@@ -107,7 +108,7 @@ func (s *JoinServer) accept(ctx context.Context, h string, key *core.PublicKey, 
 			slog.Warn("join not approved by its setup permission; it waits for a person", "room", rl.id, "request", req.ID, "err", err)
 		}
 	}
-	return joinReply(joinStatusAccepted, JoinAnswer{State: JoinStateAccepted, RetryMS: JoinRetry.Milliseconds()}), nil
+	return wire.NewJoinReply(wire.JoinStatusAccepted, wire.JoinAnswer{State: wire.JoinStateAccepted, RetryMS: JoinRetry.Milliseconds()}), nil
 }
 
 func withRequest(inv store.Invite, id string) store.Invite {
@@ -115,29 +116,29 @@ func withRequest(inv store.Invite, id string) store.Invite {
 	return inv
 }
 
-func (s *JoinServer) phaseLocked(inv store.Invite, from string) JoinReply {
-	if invitePhase(inv) == JoinStateSigned {
+func (s *JoinServer) phaseLocked(inv store.Invite, from string) wire.JoinReply {
+	if invitePhase(inv) == wire.JoinStateSigned {
 		return s.signedLocked(inv, from, 0)
 	}
 	return s.phase(inv, from, 0)
 }
 
-func (s *JoinServer) signed(inv store.Invite, from string, after int64) JoinReply {
+func (s *JoinServer) signed(inv store.Invite, from string, after int64) wire.JoinReply {
 	s.r.mu.Lock()
 	defer s.r.mu.Unlock()
 	return s.signedLocked(inv, from, after)
 }
 
-func (s *JoinServer) signedLocked(inv store.Invite, from string, after int64) JoinReply {
+func (s *JoinServer) signedLocked(inv store.Invite, from string, after int64) wire.JoinReply {
 	r := s.r
 	rl := r.rooms[inv.Room]
 	if rl == nil {
-		return joinRefusal(CodeRevoked)
+		return wire.JoinRefusal(wire.CodeRevoked)
 	}
 	if !slices.Contains(rl.st.Members, from) {
-		return joinRefusal(CodeRemoved)
+		return wire.JoinRefusal(wire.CodeRemoved)
 	}
-	a := JoinAnswer{State: JoinStateSigned, Room: &JoinRoom{ID: rl.id, Label: rl.label, Create: rl.createID}}
+	a := wire.JoinAnswer{State: wire.JoinStateSigned, Room: &wire.JoinRoom{ID: rl.id, Label: rl.label, Create: rl.createID}}
 	size := 0
 	for _, id := range arrivalOrder(rl) {
 		at := rl.state[id].Arrival
@@ -145,7 +146,7 @@ func (s *JoinServer) signedLocked(inv store.Invite, from string, after int64) Jo
 			continue
 		}
 		w := rl.ents[id].Wire()
-		if size += len(w) + 1; len(a.Entries) == MaxJoinEntries || size > maxJoinPageBytes && len(a.Entries) > 0 {
+		if size += len(w) + 1; len(a.Entries) == wire.MaxJoinEntries || size > maxJoinPageBytes && len(a.Entries) > 0 {
 			a.More = true
 			break
 		}
@@ -155,7 +156,7 @@ func (s *JoinServer) signedLocked(inv store.Invite, from string, after int64) Jo
 	if !a.More {
 		a.Heads = acceptedHeads(rl)
 	}
-	return joinReply(joinStatusOK, a)
+	return wire.NewJoinReply(wire.JoinStatusOK, a)
 }
 
 func arrivalOrder(rl *roomLog) []string {

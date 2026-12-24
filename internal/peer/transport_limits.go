@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/addrbook"
 )
 
 type srcCount struct {
@@ -18,7 +18,7 @@ type srcCount struct {
 }
 
 func sourceCounts(addr string) []srcCount {
-	g := node.SourceGroup(addr)
+	g := addrbook.SourceGroup(addr)
 	out := []srcCount{{g, maxPerSource}}
 	p, err := netip.ParsePrefix(g)
 	if err != nil || !p.Addr().Is6() {
@@ -50,7 +50,7 @@ type limitListener struct {
 	perKey             map[string]int
 	per                map[string]int
 	knownPer           map[string]int
-	recent             *node.Recent[time.Time]
+	recent             *addrbook.Recent[time.Time]
 	said               atomic.Int64
 	failMu             sync.Mutex
 	failSrc            map[string]*failBucket

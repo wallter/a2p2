@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/addrbook"
 )
 
 func warm(t *testing.T, addr string, id *Identity) {
@@ -188,7 +188,7 @@ func testConn(t *testing.T, pool connPool, member func(string) bool) *limitConn 
 	a, b := net.Pipe()
 	t.Cleanup(func() { a.Close(); b.Close() })
 	l := &limitListener{member: member, perKey: map[string]int{}, per: map[string]int{}, knownPer: map[string]int{},
-		recent: node.NewRecent[time.Time](4)}
+		recent: addrbook.NewRecent[time.Time](4)}
 	k := newTestKey().Public()
 	c := &limitConn{Conn: a, l: l, srcs: sourceCounts("198.51.100.7:1"), key: k.NodeID(), proven: k, pool: pool}
 	switch pool {

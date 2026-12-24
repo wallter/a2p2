@@ -1,4 +1,4 @@
-package node
+package addrbook
 
 import (
 	"context"
@@ -9,9 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
+
+var wNode = strings.Repeat("c", 64)
 
 var bookT0 = time.Date(2026, 4, 1, 9, 0, 0, 0, time.UTC)
 
@@ -25,7 +27,7 @@ func addrsN(prefix string, n int) []string {
 
 func TestALinkURLTakesNoPlaceOfAPeersAddresses(t *testing.T) {
 	t.Parallel()
-	b := NewAddrBook()
+	b := NewBook()
 	b.Learn(wNode, append(addrsN("self", 6), "https://a2p2.example/l", "http://a2p2.example/m"), bookT0)
 	b.Learn(wNode, []string{"ninth:7443"}, bookT0)
 	got := b.Addrs(wNode)
@@ -36,22 +38,22 @@ func TestALinkURLTakesNoPlaceOfAPeersAddresses(t *testing.T) {
 
 func TestAnAddressANodeGivesForItselfTakesASlotBeforeOneHeardFromAThirdParty(t *testing.T) {
 	t.Parallel()
-	b := NewAddrBook()
+	b := NewBook()
 	b.Learn(wNode, addrsN("gossip", 8), bookT0)
 	b.Replace(wNode, []string{"self:7443"}, bookT0)
 	got := b.Addrs(wNode)
-	if len(got) != MaxAddrs || got[0] != "self:7443" {
+	if len(got) != wire.MaxAddrs || got[0] != "self:7443" {
 		t.Fatalf("after its own word: %v", got)
 	}
 	b.Learn(wNode, addrsN("more", 8), bookT0)
-	if got := b.Addrs(wNode); !slices.Contains(got, "self:7443") || len(got) != MaxAddrs {
+	if got := b.Addrs(wNode); !slices.Contains(got, "self:7443") || len(got) != wire.MaxAddrs {
 		t.Fatalf("gossip pushed out its own address: %v", got)
 	}
 }
 
 func TestAFailingAddressGoesLastAndIsDroppedAfterADayAndFiveAttempts(t *testing.T) {
 	t.Parallel()
-	b := NewAddrBook()
+	b := NewBook()
 	b.Replace(wNode, []string{"one:1", "two:2"}, bookT0)
 	b.Failed(wNode, "one:1", bookT0)
 	if got := b.Addrs(wNode); got[0] != "two:2" {
@@ -81,7 +83,7 @@ func TestAddressesOfMembersSurviveARestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := LoadAddrBook(ctx, st)
+	b, err := LoadBook(ctx, st)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +97,7 @@ func TestAddressesOfMembersSurviveARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	b, err = LoadAddrBook(ctx, st)
+	b, err = LoadBook(ctx, st)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,69 +116,9 @@ func TestAddressesOfMembersSurviveARestart(t *testing.T) {
 	}
 }
 
-func TestPeersAreAskedForWhenAnAddressIsMissingOrHourlyAndListedOnlyWhenAsked(t *testing.T) {
-	t.Parallel()
-	clock := lclock()
-	net := newMemNet()
-	a := newPNode(t, net, "a", newLNode(t, "a", clock))
-	b := newPNode(t, net, "b", newLNode(t, "b", clock))
-	c := newPNode(t, net, "c", newLNode(t, "c", clock))
-	for _, p := range []*pnode{a, b, c} {
-		p.opts.Book = NewAddrBook()
-		addr := p.name + ".example:7443"
-		p.opts.Addrs = func() []string { return []string{addr} }
-		p.attach()
-	}
-	room := a.create("team")
-	a.change(room, Change{Kind: core.EntryAdd, Target: b.id, Name: "bee", History: true})
-	a.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "cee", History: true})
-	for _, p := range []*pnode{b, c} {
-		p.pin(room, a.lnode)
-		p.pull(room, a.lnode)
-		p.mustPull(room, a, PullOpts{})
-	}
-	var listed []bool
-	net.tamper = func(from, _ string, resp *PullResponse) {
-		if from == b.id {
-			listed = append(listed, resp.Peers != nil)
-		}
-	}
-	asked := func() []bool {
-		net.mu.Lock()
-		defer net.mu.Unlock()
-		var out []bool
-		for _, q := range net.heard {
-			if q.Sum != "" {
-				out = append(out, q.Peers)
-			}
-		}
-		return out
-	}
-	b.opts.Book.Keep(func(n string) bool { return n == a.id })
-	mark, listed := len(asked()), []bool(nil)
-	b.mustPull(room, a, PullOpts{})
-	if got := b.opts.Book.Addrs(c.id); len(got) != 1 || got[0] != "c.example:7443" {
-		t.Fatalf("b learned c at %v", got)
-	}
-	if q := asked()[mark:]; len(q) == 0 || !q[0] || len(listed) == 0 || !listed[0] {
-		t.Fatalf("missing c: asked %v, listed %v", q, listed)
-	}
-	mark, listed = len(asked()), nil
-	b.mustPull(room, a, PullOpts{})
-	if q := asked()[mark:]; len(q) == 0 || q[0] || slices.Contains(listed, true) {
-		t.Fatalf("with every address: asked %v, listed %v", q, listed)
-	}
-	*clock = clock.Add(askPeersEvery + time.Minute)
-	mark = len(asked())
-	b.mustPull(room, a, PullOpts{})
-	if q := asked()[mark:]; len(q) == 0 || !q[0] {
-		t.Fatalf("an hour later: asked %v", q)
-	}
-}
-
 func TestAMachinesOwnNewListReplacesItsOldOneAndAnEmptyListChangesNothing(t *testing.T) {
 	t.Parallel()
-	b := NewAddrBook()
+	b := NewBook()
 	b.Replace("n", []string{"198.51.100.7:40001", "192.168.1.5:7423"}, bookT0)
 	b.Learn("n", []string{"10.0.0.5:7423"}, bookT0)
 	b.Replace("n", []string{"192.168.1.5:7423"}, bookT0.Add(time.Hour))
@@ -198,19 +140,19 @@ func TestDelayedRemovalPreservesReadmittedAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	b, err := LoadAddrBook(ctx, st)
+	b, err := LoadBook(ctx, st)
 	if err != nil {
 		t.Fatal(err)
 	}
 	b.Learn(wNode, []string{"old:1"}, bookT0)
 
-	gone := b.removeNonmembers(func(string) bool { return false })
+	gone := b.RemoveNonmembers(func(string) bool { return false })
 	if len(gone) != 1 {
 		t.Fatal(gone)
 	}
 	b.Learn(wNode, []string{"new:2"}, bookT0)
-	b.saveRemoved(gone)
-	reloaded, err := LoadAddrBook(ctx, st)
+	b.SaveRemoved(gone)
+	reloaded, err := LoadBook(ctx, st)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +168,7 @@ func TestTheNoteOfAnotherVersionEndsWithAGoodPullOrTheMembership(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	b, err := LoadAddrBook(t.Context(), st)
+	b, err := LoadBook(t.Context(), st)
 	if err != nil {
 		t.Fatal(err)
 	}

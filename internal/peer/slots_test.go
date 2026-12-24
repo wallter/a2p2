@@ -9,7 +9,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"github.com/wallter/a2p2/internal/core"
 	"io"
 	"log/slog"
 	"net"
@@ -23,6 +22,9 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/wire"
 
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -602,10 +604,10 @@ func TestJoinRouteReadsNoBodyOnceASourceSpentItsReads(t *testing.T) {
 		return w.Code
 	}
 	for range joinReads {
-		do(node.JoinOpen)
+		do(wire.JoinOpen)
 	}
 	before := read.Load()
-	if code := do(node.JoinPoll); code != http.StatusTooManyRequests {
+	if code := do(wire.JoinPoll); code != http.StatusTooManyRequests {
 		t.Fatalf("a request past the reads budget: %d", code)
 	}
 	if read.Load() != before {
@@ -656,19 +658,19 @@ func TestJoinPollsAreNotRefusedByOpensFromTheSameSource(t *testing.T) {
 		return w.Code
 	}
 	for i := 0; i < joinAdmits; i++ {
-		if code := do(node.JoinOpen); code != http.StatusOK {
+		if code := do(wire.JoinOpen); code != http.StatusOK {
 			t.Fatalf("open %d: %d", i, code)
 		}
 	}
-	if code := do(node.JoinOpen); code != http.StatusTooManyRequests {
+	if code := do(wire.JoinOpen); code != http.StatusTooManyRequests {
 		t.Fatalf("an open past the budget: %d", code)
 	}
 	for i := 0; i < joinPolls; i++ {
-		if code := do(node.JoinPoll); code != http.StatusOK {
+		if code := do(wire.JoinPoll); code != http.StatusOK {
 			t.Fatalf("poll %d after the opens were spent: %d", i, code)
 		}
 	}
-	if code := do(node.JoinPoll); code != http.StatusTooManyRequests {
+	if code := do(wire.JoinPoll); code != http.StatusTooManyRequests {
 		t.Fatalf("a poll past its budget: %d", code)
 	}
 }
@@ -699,7 +701,7 @@ func TestAJoinerThatSharesNoRoomYetJoinsThroughTheStrangersPool(t *testing.T) {
 	if err != nil {
 		t.Fatalf("preview: %v", err)
 	}
-	if o, err := j.JoinAccept(bg, inv.Token, p.ID, 0); err != nil || o.State != node.JoinStateAccepted {
+	if o, err := j.JoinAccept(bg, inv.Token, p.ID, 0); err != nil || o.State != wire.JoinStateAccepted {
 		t.Fatalf("accept: %+v %v", o, err)
 	}
 	if a.SharesRoom(idb.NodeID()) {
@@ -712,7 +714,7 @@ func TestAJoinerThatSharesNoRoomYetJoinsThroughTheStrangersPool(t *testing.T) {
 	if _, err := a.Confirm(bg, qs[0].ID, true, node.ConfirmOpts{}); err != nil {
 		t.Fatal(err)
 	}
-	if os, err := j.Resume(bg, time.Minute); err != nil || len(os) != 1 || os[0].State != node.JoinStateSigned {
+	if os, err := j.Resume(bg, time.Minute); err != nil || len(os) != 1 || os[0].State != wire.JoinStateSigned {
 		t.Fatalf("resume: %+v %v", os, err)
 	}
 	if !a.SharesRoom(idb.NodeID()) {
@@ -944,7 +946,7 @@ func TestFileRateTableFullOfStrangersStillServesMembers(t *testing.T) {
 	set(t, &ratePerSec, 1e-6)
 	m := &memberH{}
 	h := memberFileH{m, &slowServe{size: 1, closed: make(chan struct{}),
-		limits: node.RateLimits{Total: time.Minute, Window: time.Second, MinRate: 1, Now: time.Now}}}
+		limits: wire.RateLimits{Total: time.Minute, Window: time.Second, MinRate: 1, Now: time.Now}}}
 	addr := serveFrom(t, newID(t), h, "198.51.100.7")[0]
 	url := "https://" + addr + filePathOf("r_"+strings.Repeat("0", 32), strings.Repeat("1", 64), strings.Repeat("e", 96))
 	get := func(c *http.Client) int {

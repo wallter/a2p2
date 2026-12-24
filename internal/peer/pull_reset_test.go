@@ -8,8 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestOverTLSWithTwoAddressesBlockingTheFirstMovesTheSamePullToTheSecondWithinOneDialAndOneTLSTimeout(t *testing.T) {
@@ -78,14 +80,14 @@ func TestOverTLSAPeerWhoseOnlyAddressTheRuleRefusesGetsTheRefusalNotATransportFa
 	if err := st.SetPeerAddrs(ctx, other, []store.PeerAddr{{Node: other, Addr: "127.0.0.1:9", Source: store.AddrPeer, Seen: time.Now()}}); err != nil {
 		t.Fatal(err)
 	}
-	book, err := node.LoadAddrBook(ctx, st)
+	book, err := addrbook.LoadBook(ctx, st)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cl := NewPullClient(b.id, book)
 	t.Cleanup(cl.Close)
-	_, err = cl.Pull(ctx, other, &node.PullRequest{V: node.PullVersion, Room: room})
-	if !errors.Is(err, node.ErrAddrRefused) || node.TransportFailure(err) {
+	_, err = cl.Pull(ctx, other, &wire.PullRequest{V: wire.PullVersion, Room: room})
+	if !errors.Is(err, wire.ErrAddrRefused) || node.TransportFailure(err) {
 		t.Fatalf("%v (transport %v)", err, node.TransportFailure(err))
 	}
 }
@@ -101,7 +103,7 @@ func TestOverTLSADeadAddressIsATransportFailure(t *testing.T) {
 	closed.Close()
 	other := newID(t).NodeID()
 	b.book.Replace(other, []string{addr}, time.Now())
-	_, err = b.cl.Pull(context.Background(), other, &node.PullRequest{V: node.PullVersion, Room: room})
+	_, err = b.cl.Pull(context.Background(), other, &wire.PullRequest{V: wire.PullVersion, Room: room})
 	if err == nil || !node.TransportFailure(err) {
 		t.Fatalf("%v", err)
 	}

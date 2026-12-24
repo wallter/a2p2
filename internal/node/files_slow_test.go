@@ -6,6 +6,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type dribbleBody struct {
@@ -35,11 +37,11 @@ func (b *dribbleBody) Close() error {
 }
 
 type slowLink struct {
-	FileTransport
+	wire.FileTransport
 	swapped bool
 }
 
-func (l *slowLink) GetFile(ctx context.Context, peer string, q FileGet) (*FileReply, error) {
+func (l *slowLink) GetFile(ctx context.Context, peer string, q wire.FileGet) (*wire.FileReply, error) {
 	rep, err := l.FileTransport.GetFile(ctx, peer, q)
 	if err != nil || l.swapped || q.Offset != 0 || rep.Body == nil {
 		return rep, err
@@ -63,9 +65,11 @@ func TestADownloadCutForBeingSlowIsCountedSlow(t *testing.T) {
 	b.inbox(room, "agent-b")
 	b.f.Wait()
 
-	oldWindow, oldRate := fileRateWindow, fileMinRate
-	fileRateWindow, fileMinRate = 200*time.Millisecond, 1<<20
-	t.Cleanup(func() { fileRateWindow, fileMinRate = oldWindow, oldRate })
+	b.f.limits = func() wire.RateLimits {
+		l := wire.TransferLimits()
+		l.Window, l.MinRate = 200*time.Millisecond, 1<<20
+		return l
+	}
 	b.f.t = &slowLink{FileTransport: b.f.t}
 
 	r, err := b.fetch(room, "agent-b", sha)

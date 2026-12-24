@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/wallter/a2p2/internal/display"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/wallter/a2p2/internal/addrbook"
+	"github.com/wallter/a2p2/internal/display"
+	"github.com/wallter/a2p2/internal/wire"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
@@ -18,18 +21,18 @@ import (
 
 type rewriteLink struct {
 	joinLink
-	fn    func(*JoinAnswer)
+	fn    func(*wire.JoinAnswer)
 	mu    sync.Mutex
 	shown map[string]string
 }
 
-func newRewriteLink(jn *joinNet, from *lnode, fn func(*JoinAnswer)) *rewriteLink {
+func newRewriteLink(jn *joinNet, from *lnode, fn func(*wire.JoinAnswer)) *rewriteLink {
 	return &rewriteLink{joinLink: joinLink{jn, from}, fn: fn, shown: map[string]string{}}
 }
 
-func (l *rewriteLink) Join(ctx context.Context, addrs []string, check func(string) error, body []byte) (JoinReply, error) {
-	var q JoinRequest
-	if json.Unmarshal(body, &q) == nil && q.Op == JoinAccept {
+func (l *rewriteLink) Join(ctx context.Context, addrs []string, check func(string) error, body []byte) (wire.JoinReply, error) {
+	var q wire.JoinRequest
+	if json.Unmarshal(body, &q) == nil && q.Op == wire.JoinAccept {
 		l.mu.Lock()
 		if real, ok := l.shown[q.Terms]; ok {
 			q.Terms = real
@@ -41,13 +44,13 @@ func (l *rewriteLink) Join(ctx context.Context, addrs []string, check func(strin
 	if err != nil {
 		return rp, err
 	}
-	var a JoinAnswer
+	var a wire.JoinAnswer
 	if json.Unmarshal(rp.Body, &a) != nil || a.Room == nil {
 		return rp, nil
 	}
 	real, _ := answerPreview(rp, a, a.Admin)
 	l.fn(&a)
-	if a.State == JoinStatePreviewed {
+	if a.State == wire.JoinStatePreviewed {
 		if seen, err := answerPreview(rp, a, a.Admin); err == nil {
 			l.mu.Lock()
 			l.shown[seen.ID] = real.ID
@@ -58,7 +61,7 @@ func (l *rewriteLink) Join(ctx context.Context, addrs []string, check func(strin
 	return rp, nil
 }
 
-func (n *lnode) linkJoiner(l JoinTransport) *Joiner {
+func (n *lnode) linkJoiner(l wire.JoinTransport) *Joiner {
 	return NewJoiner(n.r, l, JoinerOpts{Name: n.name, Addrs: func() []string { return []string{addrOf(n)} },
 		Sleep: func(ctx context.Context, d time.Duration) error {
 			*n.clock = n.clock.Add(d)
@@ -122,7 +125,7 @@ func TestJoinAnswerFromANonMemberCannotWriteIntoAHeldRoom(t *testing.T) {
 	}
 	v.accept(j, tok, 0)
 	x.confirm(x.onlyRequest(room).ID)
-	wantOutcome(t, v.resume(j, time.Minute), JoinStateRefused, ReasonJoinServerNotMember)
+	wantOutcome(t, v.resume(j, time.Minute), wire.JoinStateRefused, ReasonJoinServerNotMember)
 	wantNodes(t, "v's members after", v.state(room).Members, a.id, b.id, m.id, v.id)
 	if got := v.logRows(room); got != rows {
 		t.Fatalf("v's log has %d rows, had %d", got, rows)
@@ -147,13 +150,13 @@ func TestJoinWithEmptyHeadsDoesNotCountAsCaughtUp(t *testing.T) {
 	joinRoom(t, jn, a, b, room, RoleMember, false)
 	b.restart()
 
-	strip := newRewriteLink(jn, b, func(an *JoinAnswer) { an.Heads = nil })
+	strip := newRewriteLink(jn, b, func(an *wire.JoinAnswer) { an.Heads = nil })
 	j := b.linkJoiner(strip)
 	tok := a.invite(room, RoleMember, false)
 	b.preview(j, tok)
 	b.accept(j, tok, 0)
 	a.confirm(a.onlyRequest(room).ID)
-	wantOutcome(t, b.resume(j, time.Minute), JoinStateSigned, "")
+	wantOutcome(t, b.resume(j, time.Minute), wire.JoinStateSigned, "")
 	if b.pulled(room) {
 		t.Fatal("an answer with no heads opened the not_caught_up gate")
 	}
@@ -163,7 +166,7 @@ func TestJoinWithEmptyHeadsDoesNotCountAsCaughtUp(t *testing.T) {
 	b.preview(j, tok)
 	b.accept(j, tok, 0)
 	a.confirm(a.onlyRequest(room).ID)
-	wantOutcome(t, b.resume(j, time.Minute), JoinStateSigned, "")
+	wantOutcome(t, b.resume(j, time.Minute), wire.JoinStateSigned, "")
 	if !b.pulled(room) {
 		t.Fatal("a join through a member with its heads did not catch up")
 	}
@@ -177,7 +180,7 @@ func TestJoinPreviewOfAHeldRoomWithAnotherLabelIsRefusedAsAChange(t *testing.T) 
 	jn.serve(a)
 	room := a.create("team")
 	joinRoom(t, jn, a, b, room, RoleMember, false)
-	j := b.linkJoiner(newRewriteLink(jn, b, func(an *JoinAnswer) { an.Room.Label = "a-new-project" }))
+	j := b.linkJoiner(newRewriteLink(jn, b, func(an *wire.JoinAnswer) { an.Room.Label = "a-new-project" }))
 	_, err := j.JoinPreview(context.Background(), a.invite(room, RoleMember, false))
 	if err == nil || !strings.Contains(err.Error(), "held here as") || !strings.Contains(err.Error(), "team") {
 		t.Fatalf("preview of a held room under another label: %v", err)
@@ -192,7 +195,7 @@ func TestJoinWhoseCreateEntryLabelDiffersFromThePreviewIsRefused(t *testing.T) {
 	jn.serve(a)
 	for _, created := range []string{"team", LocalLabel} {
 		room := a.create(created)
-		j := b.linkJoiner(newRewriteLink(jn, b, func(an *JoinAnswer) { an.Room.Label = "trusted" }))
+		j := b.linkJoiner(newRewriteLink(jn, b, func(an *wire.JoinAnswer) { an.Room.Label = "trusted" }))
 		tok := a.invite(room, RoleMember, false)
 		if p := b.preview(j, tok); p.Label != "trusted" {
 			t.Fatalf("preview: %+v", p)
@@ -200,7 +203,7 @@ func TestJoinWhoseCreateEntryLabelDiffersFromThePreviewIsRefused(t *testing.T) {
 		b.accept(j, tok, 0)
 		a.confirm(a.onlyRequest(room).ID)
 		got := b.resume(j, time.Minute)
-		if len(got) != 1 || got[0].State != JoinStateRefused || !strings.Contains(got[0].Reason, "as the preview showed") {
+		if len(got) != 1 || got[0].State != wire.JoinStateRefused || !strings.Contains(got[0].Reason, "as the preview showed") {
 			t.Fatalf("%s: outcome %+v", created, got)
 		}
 		if _, held, _ := b.st.RoomGen(context.Background(), room); held {
@@ -228,7 +231,7 @@ func TestJoinOfARoomLabelledLocalOrWithControlsIsRefused(t *testing.T) {
 	tok := mustToken(t, a.invite(room, RoleMember, false))
 	var server string
 	j := b.joiner(jn)
-	rp, an, err := j.call(ctx, tok.Addrs, fingerprintCheck(tok, &server), JoinRequest{Op: JoinOpen, Invite: secretHash(tok.Secret), Proof: j.proof(tok)})
+	rp, an, err := j.call(ctx, tok.Addrs, fingerprintCheck(tok, &server), wire.JoinRequest{Op: wire.JoinOpen, Invite: secretHash(tok.Secret), Proof: j.proof(tok)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,12 +245,12 @@ func TestJoinOfARoomLabelledLocalOrWithControlsIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, _, err := j.call(ctx, tok.Addrs, func(string) error { return nil },
-		JoinRequest{Op: JoinAccept, Invite: secretHash(tok.Secret), Proof: j.proof(tok), Terms: p.ID}); err != nil {
+		wire.JoinRequest{Op: wire.JoinAccept, Invite: secretHash(tok.Secret), Proof: j.proof(tok), Terms: p.ID}); err != nil {
 		t.Fatal(err)
 	}
 	a.confirm(a.onlyRequest(room).ID)
 	got := b.resume(j, time.Minute)
-	if len(got) != 1 || got[0].State != JoinStateRefused || !strings.Contains(got[0].Reason, "reads as local") {
+	if len(got) != 1 || got[0].State != wire.JoinStateRefused || !strings.Contains(got[0].Reason, "reads as local") {
 		t.Fatalf("outcome %+v", got)
 	}
 	if _, held, _ := b.st.RoomGen(ctx, room); held {
@@ -349,20 +352,20 @@ type pollLink struct {
 	joinLink
 	mu     sync.Mutex
 	pages  int
-	before func(q JoinRequest) (JoinReply, bool)
+	before func(q wire.JoinRequest) (wire.JoinReply, bool)
 }
 
-func (l *pollLink) Join(ctx context.Context, addrs []string, check func(string) error, body []byte) (JoinReply, error) {
-	var q JoinRequest
+func (l *pollLink) Join(ctx context.Context, addrs []string, check func(string) error, body []byte) (wire.JoinReply, error) {
+	var q wire.JoinRequest
 	_ = json.Unmarshal(body, &q)
-	if l.before != nil && q.Op == JoinPoll {
+	if l.before != nil && q.Op == wire.JoinPoll {
 		if rp, ok := l.before(q); ok {
 			return rp, nil
 		}
 	}
 	rp, err := l.joinLink.Join(ctx, addrs, check, body)
-	var a JoinAnswer
-	if err == nil && json.Unmarshal(rp.Body, &a) == nil && a.State == JoinStateSigned {
+	var a wire.JoinAnswer
+	if err == nil && json.Unmarshal(rp.Body, &a) == nil && a.State == wire.JoinStateSigned {
 		l.mu.Lock()
 		l.pages++
 		l.mu.Unlock()
@@ -394,18 +397,18 @@ func TestJoinOfAHeldRoomThroughAnAdminItDoesNotKnowYetAcrossPages(t *testing.T) 
 	rows := b.logRows(room)
 	link := &pollLink{joinLink: joinLink{jn, b}}
 	var afterFirst []int
-	link.before = func(q JoinRequest) (JoinReply, bool) {
+	link.before = func(q wire.JoinRequest) (wire.JoinReply, bool) {
 		if q.After != 0 {
 			afterFirst = append(afterFirst, b.logRows(room))
 		}
-		return JoinReply{}, false
+		return wire.JoinReply{}, false
 	}
 	tok := c.invite(room, RoleMember, false)
 	j := b.linkJoiner(link)
 	b.preview(j, tok)
 	b.accept(j, tok, 0)
 	c.confirm(c.onlyRequest(room).ID)
-	wantOutcome(t, b.resume(j, time.Minute), JoinStateSigned, "")
+	wantOutcome(t, b.resume(j, time.Minute), wire.JoinStateSigned, "")
 	if len(afterFirst) == 0 || afterFirst[0] != rows {
 		t.Fatalf("after page one b's log has %v rows, had %d: page one must commit nothing", afterFirst, rows)
 	}
@@ -469,7 +472,7 @@ func TestResumedPinnedJoinFromANonMemberCannotWriteAfterJoiningAnotherWay(t *tes
 	got := v.resume(j, time.Minute)
 	signed := 0
 	for _, o := range got {
-		if o.State == JoinStateSigned {
+		if o.State == wire.JoinStateSigned {
 			signed++
 		}
 	}
@@ -482,7 +485,7 @@ func TestResumedPinnedJoinFromANonMemberCannotWriteAfterJoiningAnotherWay(t *tes
 	jn.down[addrOf(x)] = false
 	jn.mu.Unlock()
 	rows := v.logRows(room)
-	wantOutcome(t, v.resume(j, time.Minute), JoinStateRefused, ReasonJoinServerNotMember)
+	wantOutcome(t, v.resume(j, time.Minute), wire.JoinStateRefused, ReasonJoinServerNotMember)
 	wantNodes(t, "v's members after", v.state(room).Members, a.id, b.id, m.id, v.id)
 	if n := v.logRows(room); n != rows {
 		t.Fatalf("v's log has %d rows, had %d", n, rows)
@@ -498,7 +501,7 @@ func legacyJoin(t *testing.T, jn *joinNet, a, b *lnode, room, label string) {
 	tok := mustToken(t, a.invite(room, RoleMember, false))
 	var server string
 	j := b.joiner(jn)
-	rp, an, err := j.call(ctx, tok.Addrs, fingerprintCheck(tok, &server), JoinRequest{Op: JoinOpen, Invite: secretHash(tok.Secret), Proof: j.proof(tok)})
+	rp, an, err := j.call(ctx, tok.Addrs, fingerprintCheck(tok, &server), wire.JoinRequest{Op: wire.JoinOpen, Invite: secretHash(tok.Secret), Proof: j.proof(tok)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -516,7 +519,7 @@ func legacyJoin(t *testing.T, jn *joinNet, a, b *lnode, room, label string) {
 		t.Fatal(err)
 	}
 	if _, _, err := j.call(ctx, tok.Addrs, func(string) error { return nil },
-		JoinRequest{Op: JoinAccept, Invite: secretHash(tok.Secret), Proof: j.proof(tok), Terms: p.ID}); err != nil {
+		wire.JoinRequest{Op: wire.JoinAccept, Invite: secretHash(tok.Secret), Proof: j.proof(tok), Terms: p.ID}); err != nil {
 		t.Fatal(err)
 	}
 	a.confirm(a.onlyRequest(room).ID)
@@ -534,7 +537,7 @@ func TestPendingLegacyJoinUnderAnotherLabelIsRefusedAndTheRoomStays(t *testing.T
 	rows := b.logRows(room)
 	b.restart()
 	got := b.resume(b.joiner(jn), time.Minute)
-	if len(got) != 1 || got[0].State != JoinStateRefused || !strings.Contains(got[0].Reason, "held here as") {
+	if len(got) != 1 || got[0].State != wire.JoinStateRefused || !strings.Contains(got[0].Reason, "held here as") {
 		t.Fatalf("outcome %+v", got)
 	}
 	if n := b.logRows(room); n != rows {
@@ -558,8 +561,8 @@ func TestJoinPageThatDoesNotMoveOnIsRefused(t *testing.T) {
 		jn.serve(a)
 		room := a.create("team")
 		calls := 0
-		link := newRewriteLink(jn, b, func(an *JoinAnswer) {
-			if an.State != JoinStateSigned {
+		link := newRewriteLink(jn, b, func(an *wire.JoinAnswer) {
+			if an.State != wire.JoinStateSigned {
 				return
 			}
 			if calls++; calls > 20 {
@@ -577,7 +580,7 @@ func TestJoinPageThatDoesNotMoveOnIsRefused(t *testing.T) {
 		b.preview(j, tok)
 		b.accept(j, tok, 0)
 		a.confirm(a.onlyRequest(room).ID)
-		wantOutcome(t, b.resume(j, time.Minute), JoinStateRefused, ReasonJoinBadPage)
+		wantOutcome(t, b.resume(j, time.Minute), wire.JoinStateRefused, ReasonJoinBadPage)
 		if calls > 3 {
 			t.Fatalf("%s: %d signed pages read", mode, calls)
 		}
@@ -601,12 +604,12 @@ func TestJoinPageOverTheLimitsIsRefused(t *testing.T) {
 			}
 			return n
 		}
-		link := newRewriteLink(jn, b, func(an *JoinAnswer) {
-			if an.State != JoinStateSigned || len(an.Entries) == 0 {
+		link := newRewriteLink(jn, b, func(an *wire.JoinAnswer) {
+			if an.State != wire.JoinStateSigned || len(an.Entries) == 0 {
 				return
 			}
 			if limit == "entries" {
-				for len(an.Entries) <= MaxJoinEntries {
+				for len(an.Entries) <= wire.MaxJoinEntries {
 					an.Entries = append(an.Entries, an.Entries[len(an.Entries)-1])
 				}
 				return
@@ -614,7 +617,7 @@ func TestJoinPageOverTheLimitsIsRefused(t *testing.T) {
 			for size(an.Entries) <= maxJoinPageBytes {
 				an.Entries = append(an.Entries, an.Entries[len(an.Entries)-1])
 			}
-			if len(an.Entries) > MaxJoinEntries {
+			if len(an.Entries) > wire.MaxJoinEntries {
 				t.Errorf("%d entries: the bytes case must stay under the entry limit", len(an.Entries))
 			}
 		})
@@ -628,7 +631,7 @@ func TestJoinPageOverTheLimitsIsRefused(t *testing.T) {
 		b.preview(j, tok)
 		b.accept(j, tok, 0)
 		a.confirm(a.onlyRequest(room).ID)
-		wantOutcome(t, b.resume(j, time.Minute), JoinStateRefused, ReasonJoinBadPage)
+		wantOutcome(t, b.resume(j, time.Minute), wire.JoinStateRefused, ReasonJoinBadPage)
 	}
 }
 
@@ -672,7 +675,7 @@ func TestJoinOfAHeldRoomGivesUpWhenWhatItKeepsPassesTheLimit(t *testing.T) {
 		rows := v.logRows(room)
 		got := v.resume(j, time.Minute)
 
-		wantOutcome(t, got, JoinStateRefused, ReasonJoinServerNotMember)
+		wantOutcome(t, got, wire.JoinStateRefused, ReasonJoinServerNotMember)
 		if n := link.signedPages(); n > 2 {
 			t.Fatalf("%s: %d signed pages read of 3", limit, n)
 		}
@@ -696,12 +699,12 @@ func TestJoinOfAHeldRoomDoesNotChargeEntriesHeldHere(t *testing.T) {
 	joinRoom(t, jn, a, c, room, RoleAdmin, false)
 	link := &pollLink{joinLink: joinLink{jn, b}}
 	failed := false
-	link.before = func(q JoinRequest) (JoinReply, bool) {
+	link.before = func(q wire.JoinRequest) (wire.JoinReply, bool) {
 		if q.After != 0 && !failed {
 			failed = true
-			return JoinReply{Status: 503, RetryAfter: time.Second}, true
+			return wire.JoinReply{Status: 503, RetryAfter: time.Second}, true
 		}
-		return JoinReply{}, false
+		return wire.JoinReply{}, false
 	}
 	tok := c.invite(room, RoleMember, false)
 	j := b.linkJoiner(link)
@@ -712,7 +715,7 @@ func TestJoinOfAHeldRoomDoesNotChargeEntriesHeldHere(t *testing.T) {
 	j.pendingLimit = 100
 	got := b.resume(j, time.Minute)
 
-	wantOutcome(t, got, JoinStateSigned, "")
+	wantOutcome(t, got, wire.JoinStateSigned, "")
 	if !failed {
 		t.Fatal("no poll failed")
 	}
@@ -729,7 +732,7 @@ func TestLegacyRoomLabelledLocalIsShownWithItsIdEverywhere(t *testing.T) {
 	room := y.create(LocalLabel)
 	y.change(room, Change{Kind: core.EntryAdd, Target: b.id, Name: "bee", History: true})
 	b.pin(room, y.lnode)
-	s, err := OpenSurface(ctx, b.m, b.r, SurfaceOpts{Name: "b", Book: NewAddrBook()})
+	s, err := OpenSurface(ctx, b.m, b.r, SurfaceOpts{Name: "b", Book: addrbook.NewBook()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -815,7 +818,7 @@ func TestARoomLabelledLocalFromElsewhereIsShownOneWayEverywhere(t *testing.T) {
 	room := y.create(LocalLabel)
 	y.change(room, Change{Kind: core.EntryAdd, Target: b.id, Name: "bee", History: true})
 	b.pin(room, y.lnode)
-	s, err := OpenSurface(ctx, b.m, b.r, SurfaceOpts{Name: "b", Book: NewAddrBook()})
+	s, err := OpenSurface(ctx, b.m, b.r, SurfaceOpts{Name: "b", Book: addrbook.NewBook()})
 	if err != nil {
 		t.Fatal(err)
 	}

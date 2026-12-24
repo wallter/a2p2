@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func set[T any](t *testing.T, p *T, v T) {
@@ -26,7 +27,7 @@ type stubPull struct {
 	served  atomic.Int64
 }
 
-func (h *stubPull) Serve(ctx context.Context, _ string, q *node.PullRequest) (*node.PullResponse, error) {
+func (h *stubPull) Serve(ctx context.Context, _ string, q *wire.PullRequest) (*wire.PullResponse, error) {
 	if q.WaitMS == 0 {
 		h.entered <- struct{}{}
 		select {
@@ -36,7 +37,7 @@ func (h *stubPull) Serve(ctx context.Context, _ string, q *node.PullRequest) (*n
 		}
 	}
 	h.served.Add(1)
-	return &node.PullResponse{V: node.PullVersion, Same: true, Log: node.PullLog{Heads: q.Log.Heads}}, nil
+	return &wire.PullResponse{V: wire.PullVersion, Same: true, Log: wire.PullLog{Heads: q.Log.Heads}}, nil
 }
 
 var (
@@ -76,7 +77,7 @@ func TestOverTLSARequesterOverItsRateIsRefusedBeforeItsBodyIsRead(t *testing.T) 
 	if st != 429 {
 		t.Fatalf("second: %d, want 429", st)
 	}
-	wantPullError(t, "second", st, body, h, node.CodeRateLimited)
+	wantPullError(t, "second", st, body, h, wire.CodeRateLimited)
 }
 
 func TestOverTLSAWaitingPullCountsAgainstTheConcurrencyLimitUntilItIsHeld(t *testing.T) {
@@ -92,7 +93,7 @@ func TestOverTLSAWaitingPullCountsAgainstTheConcurrencyLimitUntilItIsHeld(t *tes
 	if st != 429 {
 		t.Fatalf("a waiting pull beside a busy request: %d, want 429", st)
 	}
-	wantPullError(t, "concurrent", st, body, hd, node.CodeRateLimited)
+	wantPullError(t, "concurrent", st, body, hd, wire.CodeRateLimited)
 	if st := <-busy; st != 200 {
 		t.Fatalf("the first: %d", st)
 	}
@@ -125,7 +126,7 @@ func TestOverTLSTheGuardRefusesAPullRequestWithThePullError(t *testing.T) {
 	if st != 429 {
 		t.Fatalf("status %d", st)
 	}
-	wantPullError(t, "guard", st, body, h, node.CodeRateLimited)
+	wantPullError(t, "guard", st, body, h, wire.CodeRateLimited)
 }
 
 func TestOverTLSShuttingDownReleasesAHeldPullAtOnce(t *testing.T) {
@@ -210,7 +211,7 @@ func TestOverTLSDialsToUnverifiedAddressesShareOneBudget(t *testing.T) {
 		peer := newID(t).NodeID()
 		peers = append(peers, peer)
 		var addrs []string
-		for j := 0; j < node.MaxAddrs; j++ {
+		for j := 0; j < wire.MaxAddrs; j++ {
 			ln, err := net.Listen("tcp", "127.0.0.1:0")
 			if err != nil {
 				t.Fatal(err)
@@ -231,8 +232,8 @@ func TestOverTLSDialsToUnverifiedAddressesShareOneBudget(t *testing.T) {
 		b.book.Replace(peer, addrs, time.Now())
 	}
 	for _, p := range peers {
-		_, _ = b.cl.Pull(bg, p, &node.PullRequest{V: node.PullVersion, Room: tRoom, Sum: strings.Repeat("0", 96),
-			Log: node.PullLog{Heads: []string{tHead}}})
+		_, _ = b.cl.Pull(bg, p, &wire.PullRequest{V: wire.PullVersion, Room: tRoom, Sum: strings.Repeat("0", 96),
+			Log: wire.PullLog{Heads: []string{tHead}}})
 	}
 	if n := accepted.Load(); n > 9 {
 		t.Fatalf("%d dials to unverified addresses at once", n)

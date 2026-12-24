@@ -9,6 +9,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 // answers records what the memory network gives to node, by the form of each answer.
@@ -20,10 +21,10 @@ type answers struct {
 
 func watchAnswers(net *memNet, node string) *answers {
 	got := &answers{}
-	net.tamper = func(from, _ string, r *PullResponse) {
+	net.tamper = func(from, _ string, r *wire.PullResponse) {
 		switch {
 		case from != node:
-		case r.pushed():
+		case r.Pushed():
 			got.pushed = append(got.pushed, pageIDs(r.Page))
 		case r.Digests != nil:
 			got.digests++
@@ -181,12 +182,12 @@ func TestARecordThatThePeerRefusesIsPushedOnce(t *testing.T) {
 
 func TestAPushThatIsLostCutOrSpoiledIsMadeGoodByAnOrdinaryRound(t *testing.T) {
 	t.Parallel()
-	for name, spoil := range map[string]func(*PullResponse){
-		"cut":      func(r *PullResponse) { r.Page = r.Page[:1] },
-		"no first": func(r *PullResponse) { r.Page = r.Page[1:] },
-		"repeated": func(r *PullResponse) { r.Page = append(r.Page, r.Page...) },
-		"wrong sum": func(r *PullResponse) {
-			r.Sum = sumOf(map[string]string{r.Sum: r.Sum})
+	for name, spoil := range map[string]func(*wire.PullResponse){
+		"cut":      func(r *wire.PullResponse) { r.Page = r.Page[:1] },
+		"no first": func(r *wire.PullResponse) { r.Page = r.Page[1:] },
+		"repeated": func(r *wire.PullResponse) { r.Page = append(r.Page, r.Page...) },
+		"wrong sum": func(r *wire.PullResponse) {
+			r.Sum = wire.Sum(map[string]string{r.Sum: r.Sum})
 		},
 		"lost": nil,
 	} {
@@ -199,14 +200,14 @@ func TestAPushThatIsLostCutOrSpoiledIsMadeGoodByAnOrdinaryRound(t *testing.T) {
 			}
 			hit := false
 			if spoil == nil {
-				net.lose = func(_, _ string, _ *PullRequest, r *PullResponse) bool {
-					first := r.pushed() && !hit
+				net.lose = func(_, _ string, _ *wire.PullRequest, r *wire.PullResponse) bool {
+					first := r.Pushed() && !hit
 					hit = hit || first
 					return first
 				}
 			} else {
-				net.tamper = func(_, _ string, r *PullResponse) {
-					if r.pushed() && !hit {
+				net.tamper = func(_, _ string, r *wire.PullResponse) {
+					if r.Pushed() && !hit {
 						hit = true
 						spoil(r)
 					}
@@ -233,13 +234,13 @@ func TestAMachineRemovedWhileItWaitsIsPushedNothing(t *testing.T) {
 	a, b, net, room := pairWithHistory(t)
 	b.mustPull(room, a, PullOpts{})
 	got := watchAnswers(net, b.id)
-	a.x.atRelease = func(r, _ string, _ *PullRequest) {
+	a.x.atRelease = func(r, _ string, _ *wire.PullRequest) {
 		a.x.atRelease = nil
 		a.change(r, Change{Kind: core.EntryRemove, Target: b.id})
 	}
 	_, err := waitedPull(t, a, b, room, func() { a.send(room, "alice", "x") })
-	var pe *PullError
-	if !errors.As(err, &pe) || pe.Code != CodeNotMember || len(got.pushed)+got.digests+got.other != 0 {
+	var pe *wire.PullError
+	if !errors.As(err, &pe) || pe.Code != wire.CodeNotMember || len(got.pushed)+got.digests+got.other != 0 {
 		t.Fatalf("%v, answers %+v; want a refusal and nothing else", err, got)
 	}
 }
@@ -250,7 +251,7 @@ func TestAChangeOfTheRoomWhileAPullWaitsIsAnsweredWithoutAPush(t *testing.T) {
 	b.mustPull(room, a, PullOpts{})
 	got := watchAnswers(net, b.id)
 	c := newLNode(t, "c", a.clock)
-	a.x.atRelease = func(r, _ string, _ *PullRequest) {
+	a.x.atRelease = func(r, _ string, _ *wire.PullRequest) {
 		a.x.atRelease = nil
 		a.change(r, Change{Kind: core.EntryAdd, Target: c.id, Name: "cee"})
 	}
@@ -293,7 +294,7 @@ func TestWithoutPushInTheRequestAWaitIsAnsweredWithDigests(t *testing.T) {
 	a, b, net, room := pairWithHistory(t)
 	b.mustPull(room, a, PullOpts{})
 	got := watchAnswers(net, b.id)
-	net.tamperReq = func(_, _ string, q *PullRequest) { q.Push = false }
+	net.tamperReq = func(_, _ string, q *wire.PullRequest) { q.Push = false }
 	st, err := waitedPull(t, a, b, room, func() { a.send(room, "alice", "x") })
 	if err != nil || len(got.pushed) != 0 || st.Requests != 3 || st.Stored != 1 {
 		t.Fatalf("%+v %v, answers %+v; want the three requests of before", st, err, got)
@@ -304,31 +305,31 @@ func TestAPushThatWasNotAskedForOrHasAnotherFormIsRefused(t *testing.T) {
 	t.Parallel()
 	a, b, net, room := pairWithHistory(t)
 	b.mustPull(room, a, PullOpts{})
-	var r *PullResponse
-	net.tamper = func(_, _ string, resp *PullResponse) { r = resp }
+	var r *wire.PullResponse
+	net.tamper = func(_, _ string, resp *wire.PullResponse) { r = resp }
 	if _, err := waitedPull(t, a, b, room, func() { a.send(room, "alice", "x") }); err != nil {
 		t.Fatal(err)
 	}
-	q := &PullRequest{Sum: r.Sum, WaitMS: 1000, Push: true}
-	if err := checkResponse(r, q, MaxResponseBytes); err != nil || !r.pushed() {
+	q := &wire.PullRequest{Sum: r.Sum, WaitMS: 1000, Push: true}
+	if err := checkResponse(r, q, wire.MaxResponseBytes); err != nil || !r.Pushed() {
 		t.Fatalf("the push itself: %v", err)
 	}
-	if checkResponse(r, &PullRequest{Sum: r.Sum, WaitMS: 1000}, MaxResponseBytes) == nil {
+	if checkResponse(r, &wire.PullRequest{Sum: r.Sum, WaitMS: 1000}, wire.MaxResponseBytes) == nil {
 		t.Error("a push that was not asked for was taken")
 	}
-	for name, change := range map[string]func(*PullResponse){
-		"more":        func(r *PullResponse) { r.More = true },
-		"same":        func(r *PullResponse) { r.Same = true },
-		"digests":     func(r *PullResponse) { r.Digests = map[string]string{a.id: r.Sum} },
-		"detail":      func(r *PullResponse) { r.Detail = map[string][]store.StreamDetail{} },
-		"log entries": func(r *PullResponse) { r.Log.Entries = []json.RawMessage{[]byte("{}")} },
-		"no sum":      func(r *PullResponse) { r.Sum = "" },
-		"bad sum":     func(r *PullResponse) { r.Sum = "xyz" },
-		"authors":     func(r *PullResponse) { r.Authors = []string{a.id} },
+	for name, change := range map[string]func(*wire.PullResponse){
+		"more":        func(r *wire.PullResponse) { r.More = true },
+		"same":        func(r *wire.PullResponse) { r.Same = true },
+		"digests":     func(r *wire.PullResponse) { r.Digests = map[string]string{a.id: r.Sum} },
+		"detail":      func(r *wire.PullResponse) { r.Detail = map[string][]wire.StreamDetail{} },
+		"log entries": func(r *wire.PullResponse) { r.Log.Entries = []json.RawMessage{[]byte("{}")} },
+		"no sum":      func(r *wire.PullResponse) { r.Sum = "" },
+		"bad sum":     func(r *wire.PullResponse) { r.Sum = "xyz" },
+		"authors":     func(r *wire.PullResponse) { r.Authors = []string{a.id} },
 	} {
 		c := *r
 		change(&c)
-		if checkResponse(&c, q, MaxResponseBytes) == nil {
+		if checkResponse(&c, q, wire.MaxResponseBytes) == nil {
 			t.Errorf("a push with %s was taken", name)
 		}
 	}

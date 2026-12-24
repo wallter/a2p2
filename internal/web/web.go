@@ -166,10 +166,10 @@ const (
 )
 
 func writeErr(w http.ResponseWriter, r *http.Request, err error) {
-	var ue *node.UserError
+	ue, refused := node.AsUserError(err)
 	var mbe *http.MaxBytesError
 	switch {
-	case errors.As(err, &ue):
+	case refused:
 		writeJSON(w, 400, map[string]string{"error": ue.Msg})
 	case errors.As(err, &mbe):
 		writeJSON(w, 413, map[string]string{"error": "request too large"})

@@ -14,15 +14,16 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type scriptLink struct {
-	FileTransport
-	answer func(ctx context.Context, peer string) (*FileReply, error)
+	wire.FileTransport
+	answer func(ctx context.Context, peer string) (*wire.FileReply, error)
 	gets   atomic.Int32
 }
 
-func (l *scriptLink) GetFile(ctx context.Context, peer string, q FileGet) (*FileReply, error) {
+func (l *scriptLink) GetFile(ctx context.Context, peer string, q wire.FileGet) (*wire.FileReply, error) {
 	l.gets.Add(1)
 	if r, err := l.answer(ctx, peer); r != nil || err != nil {
 		return r, err
@@ -62,13 +63,13 @@ func TestAnAuthorThatOnlyDialsOutIsAskedThoughTheFetchReturnedBeforeTheOthersAns
 	t.Parallel()
 	_, b, c, room, sha := outboundAuthor(t)
 	open := make(chan struct{})
-	b.f.t = &scriptLink{FileTransport: b.f.t, answer: func(ctx context.Context, peer string) (*FileReply, error) {
+	b.f.t = &scriptLink{FileTransport: b.f.t, answer: func(ctx context.Context, peer string) (*wire.FileReply, error) {
 		select {
 		case <-open:
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
-		return &FileReply{Status: 404}, nil
+		return &wire.FileReply{Status: 404}, nil
 	}}
 
 	c.pullAll(room, b)
@@ -125,7 +126,7 @@ func TestABusyCandidateIsNotHiddenByTheFailureOfALaterOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer release()
-	b.f.t = &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*FileReply, error) { return nil, errUnreachable }}
+	b.f.t = &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*wire.FileReply, error) { return nil, errUnreachable }}
 	msg := b.msgOf(t, room, sha)
 	if _, err := b.f.download(context.Background(), room, msg, sha, []string{"first", c.id}); !busyHere(err) {
 		t.Fatalf("download says %v", err)
@@ -158,8 +159,8 @@ func (n *fnode) msgOf(t *testing.T, room, sha string) string {
 func TestABusyHolderIsNotAskedBeforeTheDelayItAskedFor(t *testing.T) {
 	t.Parallel()
 	b, room, shas, _ := slowFile(t, "later")
-	l := &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*FileReply, error) {
-		return &FileReply{Status: 503, RetryAfter: time.Hour}, nil
+	l := &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*wire.FileReply, error) {
+		return &wire.FileReply{Status: 503, RetryAfter: time.Hour}, nil
 	}}
 	b.f.t = l
 	if r, err := b.f.Fetch(context.Background(), FetchOpts{Agent: "agent-b", Room: room, SHA384: shas[0]}); err != nil || r.State != FetchFetching {
@@ -174,8 +175,8 @@ func TestABusyHolderIsNotAskedBeforeTheDelayItAskedFor(t *testing.T) {
 func TestAHolderThatStaysBusyIsGivenUpAfterBusyTries(t *testing.T) {
 	t.Parallel()
 	b, room, shas, _ := slowFile(t, "never")
-	l := &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*FileReply, error) {
-		return &FileReply{Status: 429}, nil
+	l := &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*wire.FileReply, error) {
+		return &wire.FileReply{Status: 429}, nil
 	}}
 	b.f.t = l
 	r, err := b.fetch(room, "agent-b", shas[0])
@@ -215,9 +216,9 @@ func TestAStoreFailureDuringADownloadIsNotCalledUnavailable(t *testing.T) {
 	}
 	b, room, shas, _ := slowFile(t, "broken store")
 	l := &scriptLink{FileTransport: b.f.t}
-	l.answer = func(context.Context, string) (*FileReply, error) {
+	l.answer = func(context.Context, string) (*wire.FileReply, error) {
 		b.m.st.Close()
-		return &FileReply{Status: 429}, nil
+		return &wire.FileReply{Status: 429}, nil
 	}
 	b.f.t = l
 	p, err := b.f.pull(room, b.msgOf(t, room, shas[0]), shas[0], b.authorOf(t))
@@ -273,17 +274,17 @@ func TestAHolderThatAsksForALongPausePartWayEndsTheTransfer(t *testing.T) {
 }
 
 type offsetLink struct {
-	FileTransport
+	wire.FileTransport
 	after   time.Duration
 	offsets []int64
 	said    bool
 }
 
-func (l *offsetLink) GetFile(ctx context.Context, peer string, q FileGet) (*FileReply, error) {
+func (l *offsetLink) GetFile(ctx context.Context, peer string, q wire.FileGet) (*wire.FileReply, error) {
 	l.offsets = append(l.offsets, q.Offset)
 	if q.Offset > 0 && !l.said {
 		l.said = true
-		return &FileReply{Status: 503, RetryAfter: l.after}, nil
+		return &wire.FileReply{Status: 503, RetryAfter: l.after}, nil
 	}
 	return l.FileTransport.GetFile(ctx, peer, q)
 }
@@ -291,8 +292,8 @@ func (l *offsetLink) GetFile(ctx context.Context, peer string, q FileGet) (*File
 func TestATickDoesNotAskAHolderBeforeTheDelayItAskedFor(t *testing.T) {
 	t.Parallel()
 	b, room, shas, _ := slowFile(t, "wanted")
-	l := &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*FileReply, error) {
-		return &FileReply{Status: 503, RetryAfter: time.Hour}, nil
+	l := &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*wire.FileReply, error) {
+		return &wire.FileReply{Status: 503, RetryAfter: time.Hour}, nil
 	}}
 	b.f.t = l
 	if _, err := b.f.issueWant(context.Background(), store.FileWant{Room: room, Msg: b.msgOf(t, room, shas[0]), Version: b.msgOf(t, room, shas[0]),
@@ -348,8 +349,8 @@ func TestAFetchWithNetworkingOffQueuesAWantThoughAMemberSaidNotYet(t *testing.T)
 func TestADelayAskedOfOneDownloadHoldsForTheNextOneAlreadyUnderWay(t *testing.T) {
 	t.Parallel()
 	b, room, shas, _ := slowFile(t, "one delay")
-	l := &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*FileReply, error) {
-		return &FileReply{Status: 503}, nil
+	l := &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*wire.FileReply, error) {
+		return &wire.FileReply{Status: 503}, nil
 	}}
 	b.f.t = l
 	author := b.authorOf(t)
@@ -381,7 +382,7 @@ func TestAFailureAfterAHolderThatWasNotAskedIsNotTheAnswer(t *testing.T) {
 	b, room, shas, _ := slowFile(t, "order")
 	author, msg := b.authorOf(t), b.msgOf(t, room, shas[0])
 	other := strings.Repeat("ab", len(author)/2)
-	b.f.t = &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*FileReply, error) {
+	b.f.t = &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*wire.FileReply, error) {
 		return nil, errors.New("connection lost")
 	}}
 	b.f.delay(other, time.Minute)
@@ -425,7 +426,7 @@ func TestFetchRetriesShareOneDeadline(t *testing.T) {
 				open := make(chan struct{})
 				finished := make(chan error, 1)
 				link := &scriptLink{FileTransport: b.f.t}
-				link.answer = func(ctx context.Context, peer string) (*FileReply, error) {
+				link.answer = func(ctx context.Context, peer string) (*wire.FileReply, error) {
 					if link.gets.Load() > 1 {
 						select {
 						case <-open:
@@ -433,7 +434,7 @@ func TestFetchRetriesShareOneDeadline(t *testing.T) {
 						}
 						finished <- ctx.Err()
 					}
-					return &FileReply{Status: 404}, nil
+					return &wire.FileReply{Status: 404}, nil
 				}
 				b.f.t = link
 				if tc.wake > 0 {
@@ -491,8 +492,8 @@ func TestFetchIgnoresItsOwnWant(t *testing.T) {
 		_, b, c, room, sha := outboundAuthor(t)
 		c.pullAll(room, b)
 		b.mustPull(room, c.pnode, PullOpts{Offer: true})
-		link := &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*FileReply, error) {
-			return &FileReply{Status: 404}, nil
+		link := &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*wire.FileReply, error) {
+			return &wire.FileReply{Status: 404}, nil
 		}}
 		b.f.t = link
 		time.AfterFunc(250*time.Millisecond, func() { b.m.wakes.touch("other") })

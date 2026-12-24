@@ -14,6 +14,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 // wnode is a scheduled node with files.
@@ -106,7 +107,7 @@ func TestPlainMailAfterFileMessagesArrivesAtOnceInBothDirections(t *testing.T) {
 }
 
 // answerAtOnce makes a answer every waiting pull of b at once, with what want gives.
-func answerAtOnce(net *recNet, a, b *wnode, want func() []PullWant) {
+func answerAtOnce(net *recNet, a, b *wnode, want func() []wire.PullWant) {
 	a.x.after = func(time.Duration) <-chan time.Time {
 		ch := make(chan time.Time, 1)
 		ch <- time.Now()
@@ -114,7 +115,7 @@ func answerAtOnce(net *recNet, a, b *wnode, want func() []PullWant) {
 	}
 	net.memNet.mu.Lock()
 	defer net.memNet.mu.Unlock()
-	net.tamper = func(from, to string, resp *PullResponse) {
+	net.tamper = func(from, to string, resp *wire.PullResponse) {
 		if from == b.id && to == a.id {
 			resp.Want = want()
 		}
@@ -127,13 +128,13 @@ func TestAMemberThatWantsEveryFileForEverIsBackedOffOnceTheTriesAreSpent(t *test
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net, a, b, room := wantsPair(t, false)
-		var all []PullWant
+		var all []wire.PullWant
 		for i := range 10 {
 			all = append(all, b.manifestWant(room, b.sendFile(room, fmt.Sprint("file ", i))))
 			net.run(t, time.Second)
 		}
 		k := 0
-		answerAtOnce(net, a, b, func() []PullWant { k++; return []PullWant{all[k%len(all)]} })
+		answerAtOnce(net, a, b, func() []wire.PullWant { k++; return []wire.PullWant{all[k%len(all)]} })
 		start := net.clock.Now()
 		b.send(room, "one write")
 		net.run(t, 2*time.Hour)
@@ -152,7 +153,7 @@ func TestAPeerThatAnswersAtOnceWhileTheRoomKeepsChangingGetsAboutOneExchangeASec
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		net, a, b, room := wantsPair(t, false)
-		answerAtOnce(net, a, b, func() []PullWant { return nil })
+		answerAtOnce(net, a, b, func() []wire.PullWant { return nil })
 		net.run(t, 10*time.Minute)
 		start := net.clock.Now()
 		for range 600 {
@@ -174,17 +175,17 @@ func TestAMemberThatSendsWantsForEverIsBackedOff(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		// want gives the want of the k-th answer; real is one b can serve.
-		want func(k int, real PullWant) PullWant
+		want func(k int, real wire.PullWant) wire.PullWant
 	}{
-		{"the same want, already served", func(_ int, real PullWant) PullWant { return real }},
-		{"unknown messages", func(k int, _ PullWant) PullWant {
-			return PullWant{M: id(fmt.Sprint("m", k)), V: id(fmt.Sprint("v", k)), H: hash(fmt.Sprint(k))}
+		{"the same want, already served", func(_ int, real wire.PullWant) wire.PullWant { return real }},
+		{"unknown messages", func(k int, _ wire.PullWant) wire.PullWant {
+			return wire.PullWant{M: id(fmt.Sprint("m", k)), V: id(fmt.Sprint("v", k)), H: hash(fmt.Sprint(k))}
 		}},
-		{"files the message does not list", func(k int, real PullWant) PullWant {
-			return PullWant{M: real.M, V: real.V, H: hash(fmt.Sprint(k))}
+		{"files the message does not list", func(k int, real wire.PullWant) wire.PullWant {
+			return wire.PullWant{M: real.M, V: real.V, H: hash(fmt.Sprint(k))}
 		}},
-		{"versions the message does not have", func(k int, real PullWant) PullWant {
-			return PullWant{M: real.M, V: id(fmt.Sprint("v", k)), H: real.H}
+		{"versions the message does not have", func(k int, real wire.PullWant) wire.PullWant {
+			return wire.PullWant{M: real.M, V: id(fmt.Sprint("v", k)), H: real.H}
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -195,7 +196,7 @@ func TestAMemberThatSendsWantsForEverIsBackedOff(t *testing.T) {
 				net.run(t, 5*time.Minute)
 				real := b.manifestWant(room, msg)
 				k := 0
-				answerAtOnce(net, a, b, func() []PullWant { k++; return []PullWant{c.want(k, real)} })
+				answerAtOnce(net, a, b, func() []wire.PullWant { k++; return []wire.PullWant{c.want(k, real)} })
 				start := net.clock.Now()
 				b.send(room, "one write")
 				net.run(t, 30*time.Minute)
@@ -219,7 +220,7 @@ func TestAWantCountsAsWorkForItsTriesAndAgainAfterItsLife(t *testing.T) {
 		net.memNet.mu.Lock()
 		net.down[a.id] = true
 		net.memNet.mu.Unlock()
-		ws := []PullWant{b.manifestWant(room, b.sendFile(room, "a file"))}
+		ws := []wire.PullWant{b.manifestWant(room, b.sendFile(room, "a file"))}
 		counts := func(want bool, what string) {
 			t.Helper()
 			if got := b.f.newWork(t.Context(), room, a.id, ws); got != want {
@@ -265,7 +266,7 @@ func TestAChangeOfTheRoomEndsASpinBackOffButNotOneAfterARefusal(t *testing.T) {
 		if s.changed(room, 12); left() != 0 {
 			t.Fatalf("a change 5s after the spin left %v", left())
 		}
-		e := pullErr(429, CodeRateLimited, "")
+		e := wire.Refuse(429, wire.CodeRateLimited, "")
 		e.RetryAfter = time.Minute
 		s.failed(room, b.id, e)
 		if s.changed(room, 13); left() != time.Minute {
@@ -275,13 +276,13 @@ func TestAChangeOfTheRoomEndsASpinBackOffButNotOneAfterARefusal(t *testing.T) {
 }
 
 // manifestWant is the want of the file list of a message n sent.
-func (n *wnode) manifestWant(room, msg string) (w PullWant) {
+func (n *wnode) manifestWant(room, msg string) (w wire.PullWant) {
 	n.t.Helper()
 	if err := n.st.View(context.Background(), func(rd *store.Reader) error {
 		recs, err := rd.FileRecords(room)
 		for _, r := range recs {
 			if r.Msg == msg {
-				w = PullWant{M: msg, V: r.Record, H: r.Manifest}
+				w = wire.PullWant{M: msg, V: r.Record, H: r.Manifest}
 			}
 		}
 		return err

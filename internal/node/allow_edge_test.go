@@ -9,13 +9,14 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func waitingJoin(t *testing.T, a, b *allowSide, room string) (tok string, now func()) {
 	t.Helper()
 	hook(t, a.m, "allow:sign", func() error { return errors.New("not now") })
 	tok = a.allowedInvite(room)
-	if o, err := b.s.AllowedJoin(context.Background(), "codex-b", tok, 0); err != nil || o.State != JoinStateAccepted {
+	if o, err := b.s.AllowedJoin(context.Background(), "codex-b", tok, 0); err != nil || o.State != wire.JoinStateAccepted {
 		t.Fatalf("the join: %+v %v", o, err)
 	}
 	return tok, func() {
@@ -99,7 +100,7 @@ func TestAllowJoinRefusesALogThatGivesMoreThanThePreview(t *testing.T) {
 	sign()
 	a.change(room, Change{Kind: core.EntryAdmin, Target: b.id})
 	os, err := b.s.j.Resume(ctx, 0)
-	if err != nil || len(os) != 1 || os[0].State != JoinStateRefused || os[0].Reason != ReasonGaveMore {
+	if err != nil || len(os) != 1 || os[0].State != wire.JoinStateRefused || os[0].Reason != ReasonGaveMore {
 		t.Fatalf("outcome: %+v %v", os, err)
 	}
 	if _, ok := b.r.rooms[room]; ok {
@@ -142,7 +143,7 @@ func TestAllowAgentIsToldOfAJoinThatEndedMeanwhile(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantUsed(t, b, pb.ID, 1, store.EndedUsed)
-	if o, err := b.allowedJoin(tok); err != nil || o.State != JoinStateSigned || o.Room != room || o.Role != RoleMember {
+	if o, err := b.allowedJoin(tok); err != nil || o.State != wire.JoinStateSigned || o.Room != room || o.Role != RoleMember {
 		t.Fatalf("asked again: %+v %v", o, err)
 	}
 }
@@ -162,7 +163,7 @@ func TestAllowDeclinedJoinIsInTheRecord(t *testing.T) {
 	if _, err := b.s.j.Resume(ctx, 0); err != nil {
 		t.Fatal(err)
 	}
-	if x := b.record(pb.ID); x.Used != 0 || !x.Shown() || !strings.Contains(x.Refusal, CodeDeclined) {
+	if x := b.record(pb.ID); x.Used != 0 || !x.Shown() || !strings.Contains(x.Refusal, wire.CodeDeclined) {
 		t.Fatalf("record: %+v", x)
 	}
 }
@@ -272,8 +273,8 @@ func TestAllowAgentIsToldOfAJoinWhoseRoomWasLeft(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the join asked again: %v", err)
 	}
-	if o.State != JoinStateRefused {
+	if o.State != wire.JoinStateRefused {
 		t.Fatalf("the join asked again after its room was left: state %q reason %q, want %s",
-			o.State, o.Reason, JoinStateRefused)
+			o.State, o.Reason, wire.JoinStateRefused)
 	}
 }

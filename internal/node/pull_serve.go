@@ -9,6 +9,7 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/members"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type served struct {
@@ -23,7 +24,7 @@ type built struct {
 	gen      int64
 	ver      int64
 	sv       served
-	resp     *PullResponse
+	resp     *wire.PullResponse
 	items    []pageItem
 	blocked  map[streamKey]bool
 	unlisted []string
@@ -45,7 +46,7 @@ const (
 	answerSeen
 )
 
-func (x *Exchange) answer(rl *roomLog, q *PullRequest, own summary, needDigests bool, evidence func(string, bool) bool) int {
+func (x *Exchange) answer(rl *roomLog, q *wire.PullRequest, own summary, needDigests bool, evidence func(string, bool) bool) int {
 	if needDigests {
 		return answerDigests
 	}
@@ -61,15 +62,15 @@ func (x *Exchange) answer(rl *roomLog, q *PullRequest, own summary, needDigests 
 	return answerDigests
 }
 
-func (x *Exchange) Serve(ctx context.Context, peer string, q *PullRequest) (*PullResponse, error) {
-	if perr := q.validate(); perr != nil {
+func (x *Exchange) Serve(ctx context.Context, peer string, q *wire.PullRequest) (*wire.PullResponse, error) {
+	if perr := q.Validate(); perr != nil {
 		return nil, perr
 	}
 	if !core.ValidNode(peer) || peer == x.r.m.ID {
-		return nil, notMember()
+		return nil, wire.NotMember()
 	}
 	if x.isClosed() {
-		return nil, pullErr(503, CodeUnavailable, "closing")
+		return nil, wire.Refuse(503, wire.CodeUnavailable, "closing")
 	}
 	b, err := x.serve(ctx, peer, q)
 	if err != nil {
@@ -96,28 +97,28 @@ func (x *Exchange) Serve(ctx context.Context, peer string, q *PullRequest) (*Pul
 }
 
 func unavailable(err error) error {
-	var pe *PullError
+	var pe *wire.PullError
 	if errors.As(err, &pe) {
 		return pe
 	}
-	return pullErr(503, CodeUnavailable, "")
+	return wire.Refuse(503, wire.CodeUnavailable, "")
 }
 
 func isNotMember(err error) bool {
-	var pe *PullError
-	return errors.As(err, &pe) && pe.Code == CodeNotMember
+	var pe *wire.PullError
+	return errors.As(err, &pe) && pe.Code == wire.CodeNotMember
 }
 
-func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*built, error) {
+func (x *Exchange) serve(ctx context.Context, peer string, q *wire.PullRequest) (*built, error) {
 	r := x.r
 
 	if held, member := r.memberOf(q.Room, peer); !member {
 		if !held || len(q.Log.Entries) == 0 {
-			return nil, notMember()
+			return nil, wire.NotMember()
 		}
 		done, wait := x.strangerEntries(sourceGroup(ctx), len(q.Log.Entries))
 		if done == nil {
-			e := pullErr(429, CodeRateLimited, "")
+			e := wire.Refuse(429, wire.CodeRateLimited, "")
 			e.RetryAfter = wait
 			return nil, e
 		}
@@ -128,7 +129,7 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 	}
 	checked, err := x.check(ctx, q.Room, peer, q.Log.Entries, func() []checkedRecord { return parseRecords(q.Offer) })
 	if errors.Is(err, ErrNoRoom) {
-		return nil, notMember()
+		return nil, wire.NotMember()
 	}
 	if err != nil {
 		return nil, unavailable(err)
@@ -137,7 +138,7 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 	defer r.mu.Unlock()
 	rl := r.rooms[q.Room]
 	if rl == nil {
-		return nil, notMember()
+		return nil, wire.NotMember()
 	}
 	now := r.m.now()
 	wasMember := slices.Contains(rl.st.Members, peer)
@@ -157,7 +158,7 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 	commit := func(ctx context.Context, b *store.LogBatch, st members.State, look func(string) *core.VerifiedEntry, keys core.Keys) (int64, error) {
 		member = slices.Contains(st.Members, peer)
 		if !member && !wasMember {
-			return 0, notMember()
+			return 0, wire.NotMember()
 		}
 		var n int64
 		ver, err := r.m.st.Exchange(ctx, rl.id, rl.gen, func(tx *store.Tx) error {
@@ -216,12 +217,12 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 	_, err = r.ingestChecked(ctx, rl, 0, checked.entries, nil, commit)
 	if err != nil {
 		if isNotMember(err) {
-			return nil, notMember()
+			return nil, wire.NotMember()
 		}
 		return nil, unavailable(err)
 	}
 	if !member {
-		return nil, notMember()
+		return nil, wire.NotMember()
 	}
 	if !wasMember {
 		x.hear(rl.id, peer, q.Log.Heads, true)

@@ -12,6 +12,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func change(t *testing.T, admin *snode, room string, c Change) {
@@ -88,7 +89,7 @@ func TestAPullsAnswerFromAPeerRemovedWhileItWasOnTheWayStoresNothing(t *testing.
 		}
 		hit := false
 		net.memNet.mu.Lock()
-		net.lose = func(from, _ string, _ *PullRequest, resp *PullResponse) bool {
+		net.lose = func(from, _ string, _ *wire.PullRequest, resp *wire.PullResponse) bool {
 			if from == b.id && !hit {
 				hit = true
 				if len(resp.Log.Entries) == 0 {
@@ -133,7 +134,7 @@ func TestAPullWhoseLogRemovesThePeerAndAPageLaterAdmitsItAgainTakesTheWholeLog(t
 			t.Fatal(err)
 		}
 		change(t, z, room, Change{Kind: core.EntryRemove, Target: a.id})
-		for i := range MaxLogEntries + 44 {
+		for i := range wire.MaxLogEntries + 44 {
 			change(t, z, room, Change{Kind: core.EntryAdd, Target: junkNode(100 + i), Name: "filler", History: true})
 		}
 		change(t, z, room, Change{Kind: core.EntryAdd, Target: a.id, Name: "again", History: true})
@@ -173,7 +174,7 @@ func TestAPullWhoseLogRemovesThePeerTakesNothingAfterThePageThatRemovesIt(t *tes
 		}
 		before := len(offerOf(t, z, room))
 		change(t, z, room, Change{Kind: core.EntryRemove, Target: a.id})
-		for i := range MaxLogEntries + 44 {
+		for i := range wire.MaxLogEntries + 44 {
 			change(t, z, room, Change{Kind: core.EntryAdd, Target: junkNode(100 + i), Name: "filler", History: true})
 		}
 		if _, err := a.r.Receive(ctx, room, 0, offerOf(t, z, room)...); err != nil {
@@ -183,17 +184,17 @@ func TestAPullWhoseLogRemovesThePeerTakesNothingAfterThePageThatRemovesIt(t *tes
 		if !errors.Is(err, ErrPeerNotMember) {
 			t.Fatalf("pull: %v, want ErrPeerNotMember", err)
 		}
-		if got, want := len(offerOf(t, b, room)), before+MaxLogEntries; got != want {
+		if got, want := len(offerOf(t, b, room)), before+wire.MaxLogEntries; got != want {
 			t.Fatalf("b holds %d log entries, want %d (up to the first page)", got, want)
 		}
 	})
 }
 
-func requestsFrom(net *recNet, src string) func() []PullRequest {
+func requestsFrom(net *recNet, src string) func() []wire.PullRequest {
 	var mu sync.Mutex
-	var qs []PullRequest
+	var qs []wire.PullRequest
 	net.memNet.mu.Lock()
-	net.lose = func(from, _ string, q *PullRequest, _ *PullResponse) bool {
+	net.lose = func(from, _ string, q *wire.PullRequest, _ *wire.PullResponse) bool {
 		if from == src {
 			mu.Lock()
 			qs = append(qs, *q)
@@ -202,7 +203,7 @@ func requestsFrom(net *recNet, src string) func() []PullRequest {
 		return false
 	}
 	net.memNet.mu.Unlock()
-	return func() []PullRequest {
+	return func() []wire.PullRequest {
 		mu.Lock()
 		defer mu.Unlock()
 		return slices.Clone(qs)
@@ -253,7 +254,7 @@ func TestARemovedPeerIsSentOnlyTheReadAndAnInterveningPageIsNotTaken(t *testing.
 			defer b.r.mu.Unlock()
 			return b.r.rooms[room].logHeads()
 		}()
-		want := PullRequest{V: PullVersion, Room: room, Sum: sumOf(nil), Log: PullLog{Heads: heads, Extra: extra}}
+		want := wire.PullRequest{V: wire.PullVersion, Room: room, Sum: wire.Sum(nil), Log: wire.PullLog{Heads: heads, Extra: extra}}
 		if q := qs[1]; !reflect.DeepEqual(q, want) {
 			t.Fatalf("the request to the removed peer:\n got %+v\nwant %+v", q, want)
 		}

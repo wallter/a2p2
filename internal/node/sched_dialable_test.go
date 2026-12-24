@@ -5,6 +5,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/wallter/a2p2/internal/addrbook"
 )
 
 func requested(log []sent, from string) map[string]bool {
@@ -24,7 +26,7 @@ func TestTheRotatingAnchorSkipsMembersWithNoAddressAndTakesOneThatGainsOne(t *te
 		a := newSNode(t, "a", net)
 		b, c, d := newSNode(t, "b", net), newSNode(t, "c", net), newSNode(t, "d", net)
 		sgroup(t, a, b, c, d)
-		a.x.book = NewAddrBook()
+		a.x.book = addrbook.NewBook()
 		a.x.book.Learn(b.id, []string{"b.test:7443"}, net.clock.Now())
 		schedule(t, net, a)
 		net.run(t, 10*time.Minute)
@@ -45,7 +47,7 @@ func TestTheRotatingAnchorSkipsMembersWithNoAddressAndTakesOneThatGainsOne(t *te
 		net := newRecNet()
 		a, b, c := newSNode(t, "a", net), newSNode(t, "b", net), newSNode(t, "c", net)
 		sgroup(t, a, b, c)
-		a.x.book = NewAddrBook()
+		a.x.book = addrbook.NewBook()
 		schedule(t, net, a)
 		net.run(t, 10*time.Minute)
 		got := requested(net.sent(), a.id)

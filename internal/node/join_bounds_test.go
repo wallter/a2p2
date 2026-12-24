@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/wallter/a2p2/internal/display"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/wallter/a2p2/internal/addrbook"
+	"github.com/wallter/a2p2/internal/display"
+	"github.com/wallter/a2p2/internal/wire"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
@@ -67,8 +70,8 @@ func TestJoinAnswerThatPagesWithoutEndIsRefusedWithinTheBoundsOfOneJoin(t *testi
 				lower(t, &joinPagingMax, 5*time.Minute)
 			}
 			pages, next := 0, int64(0)
-			link := newRewriteLink(jn, b, func(an *JoinAnswer) {
-				if an.State != JoinStateSigned {
+			link := newRewriteLink(jn, b, func(an *wire.JoinAnswer) {
+				if an.State != wire.JoinStateSigned {
 					return
 				}
 				if pages++; pages > 300 {
@@ -89,7 +92,7 @@ func TestJoinAnswerThatPagesWithoutEndIsRefusedWithinTheBoundsOfOneJoin(t *testi
 			b.preview(j, tok)
 			b.accept(j, tok, 0)
 			a.confirm(a.onlyRequest(room).ID)
-			wantOutcome(t, b.resume(j, time.Minute), JoinStateRefused, ReasonJoinTooLong)
+			wantOutcome(t, b.resume(j, time.Minute), wire.JoinStateRefused, ReasonJoinTooLong)
 			if pages > pagingMost[mode] {
 				t.Fatalf("%d signed pages read", pages)
 			}
@@ -109,8 +112,8 @@ func TestJoinOfALongLogOverASlowLinkIsSignedWithinTheBounds(t *testing.T) {
 	room := a.create("team")
 	signChainAfter(t, a, room, 700)
 	pages := 0
-	link := newRewriteLink(jn, b, func(an *JoinAnswer) {
-		if an.State == JoinStateSigned {
+	link := newRewriteLink(jn, b, func(an *wire.JoinAnswer) {
+		if an.State == wire.JoinStateSigned {
 			pages++
 			*clock = clock.Add(time.Minute + 30*time.Second)
 		}
@@ -120,7 +123,7 @@ func TestJoinOfALongLogOverASlowLinkIsSignedWithinTheBounds(t *testing.T) {
 	b.preview(j, tok)
 	b.accept(j, tok, 0)
 	a.confirm(a.onlyRequest(room).ID)
-	wantOutcome(t, b.resume(j, time.Minute), JoinStateSigned, "")
+	wantOutcome(t, b.resume(j, time.Minute), wire.JoinStateSigned, "")
 	if pages < 3 {
 		t.Fatalf("%d signed pages: the log should take three", pages)
 	}
@@ -162,8 +165,8 @@ func TestJoinThatPagesOneEntryAtATimeFromANonMemberDoesNotCheckEverythingKeptEac
 			held := createWire(x, room)
 			lower(t, &maxJoinPages, map[string]int{"new": 600, "held": 30}[mode])
 			k := 0
-			link := newRewriteLink(jn, v, func(an *JoinAnswer) {
-				if an.State != JoinStateSigned {
+			link := newRewriteLink(jn, v, func(an *wire.JoinAnswer) {
+				if an.State != wire.JoinStateSigned {
 					return
 				}
 				k++
@@ -188,7 +191,7 @@ func TestJoinThatPagesOneEntryAtATimeFromANonMemberDoesNotCheckEverythingKeptEac
 			tries := countHook(t, v.m, "join:receive")
 			got := v.resume(j, time.Minute)
 			want := map[string]string{"new": ReasonJoinServerNotMember, "held": ReasonJoinTooLong}[mode]
-			wantOutcome(t, got, JoinStateRefused, want)
+			wantOutcome(t, got, wire.JoinStateRefused, want)
 			if n := tries(); n > len(chain)/joinTryAgain+3 {
 				t.Fatalf("what the join kept was given to the rooms %d times in %d pages", n, k)
 			}
@@ -214,7 +217,7 @@ func TestJoinWhoseHeadsAreOlderEntriesDoesNotCountAsCaughtUp(t *testing.T) {
 	createID := rl.createID
 	a.r.mu.Unlock()
 
-	stale := newRewriteLink(jn, b, func(an *JoinAnswer) {
+	stale := newRewriteLink(jn, b, func(an *wire.JoinAnswer) {
 		if len(an.Heads) > 0 {
 			an.Heads = []string{createID}
 		}
@@ -224,7 +227,7 @@ func TestJoinWhoseHeadsAreOlderEntriesDoesNotCountAsCaughtUp(t *testing.T) {
 	b.preview(j, tok)
 	b.accept(j, tok, 0)
 	a.confirm(a.onlyRequest(room).ID)
-	wantOutcome(t, b.resume(j, time.Minute), JoinStateSigned, "")
+	wantOutcome(t, b.resume(j, time.Minute), wire.JoinStateSigned, "")
 	if b.pulled(room) {
 		t.Fatal("an answer whose heads are older entries opened the not_caught_up gate")
 	}
@@ -234,7 +237,7 @@ func TestJoinWhoseHeadsAreOlderEntriesDoesNotCountAsCaughtUp(t *testing.T) {
 	b.preview(j, tok)
 	b.accept(j, tok, 0)
 	a.confirm(a.onlyRequest(room).ID)
-	wantOutcome(t, b.resume(j, time.Minute), JoinStateSigned, "")
+	wantOutcome(t, b.resume(j, time.Minute), wire.JoinStateSigned, "")
 	if !b.pulled(room) {
 		t.Fatal("a join through a member with its heads did not catch up")
 	}
@@ -252,7 +255,7 @@ func TestPendingApprovalTextOfALegacyLocalRoomDoesNotChangeWhenAnotherRoomArrive
 	y.change(room, Change{Kind: core.EntryAdmin, Target: b.id})
 	b.pin(room, y.lnode)
 	b.mustPull(room, y, PullOpts{})
-	s, err := OpenSurface(ctx, b.m, b.r, SurfaceOpts{Name: "b", Book: NewAddrBook()})
+	s, err := OpenSurface(ctx, b.m, b.r, SurfaceOpts{Name: "b", Book: addrbook.NewBook()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -292,7 +295,7 @@ func TestRefusedLegacyJoinNamesARoomLabelledLocalAsItIsShown(t *testing.T) {
 	b.pull(room, y)
 	legacyJoin(t, jn, y, b, room, "payroll")
 	got := b.resume(b.joiner(jn), time.Minute)
-	if len(got) != 1 || got[0].State != JoinStateRefused || !strings.Contains(got[0].Reason, "held here as") {
+	if len(got) != 1 || got[0].State != wire.JoinStateRefused || !strings.Contains(got[0].Reason, "held here as") {
 		t.Fatalf("outcome %+v", got)
 	}
 	if !strings.Contains(got[0].Reason, display.Isolate(LocalLabel+"#"+roomTag(room))) {
@@ -301,21 +304,21 @@ func TestRefusedLegacyJoinNamesARoomLabelledLocalAsItIsShown(t *testing.T) {
 }
 
 type cutLink struct {
-	JoinTransport
+	wire.JoinTransport
 	mu    sync.Mutex
 	polls int
 	cut   func(poll int) bool
 }
 
-func (l *cutLink) Join(ctx context.Context, addrs []string, check func(string) error, body []byte) (JoinReply, error) {
-	var q JoinRequest
-	if json.Unmarshal(body, &q) == nil && q.Op == JoinPoll {
+func (l *cutLink) Join(ctx context.Context, addrs []string, check func(string) error, body []byte) (wire.JoinReply, error) {
+	var q wire.JoinRequest
+	if json.Unmarshal(body, &q) == nil && q.Op == wire.JoinPoll {
 		l.mu.Lock()
 		l.polls++
 		n := l.polls
 		l.mu.Unlock()
 		if l.cut(n) {
-			return JoinReply{}, fmt.Errorf("the link dropped")
+			return wire.JoinReply{}, fmt.Errorf("the link dropped")
 		}
 	}
 	return l.JoinTransport.Join(ctx, addrs, check, body)
@@ -340,8 +343,8 @@ func TestJoinAnswerThatPagesWithoutEndIsRefusedAcrossResumes(t *testing.T) {
 				lower(t, &joinPagingMax, 5*time.Minute)
 			}
 			pages, next := 0, int64(0)
-			link := newRewriteLink(jn, b, func(an *JoinAnswer) {
-				if an.State != JoinStateSigned {
+			link := newRewriteLink(jn, b, func(an *wire.JoinAnswer) {
+				if an.State != wire.JoinStateSigned {
 					return
 				}
 				pages++
@@ -365,11 +368,11 @@ func TestJoinAnswerThatPagesWithoutEndIsRefusedAcrossResumes(t *testing.T) {
 			confirmed = true
 			var got []JoinOutcome
 			for range 100 {
-				if got = b.resume(j, 0); len(got) != 1 || got[0].State != JoinStateAccepted {
+				if got = b.resume(j, 0); len(got) != 1 || got[0].State != wire.JoinStateAccepted {
 					break
 				}
 			}
-			wantOutcome(t, got, JoinStateRefused, ReasonJoinTooLong)
+			wantOutcome(t, got, wire.JoinStateRefused, ReasonJoinTooLong)
 			if pages > pagingMost[mode] {
 				t.Fatalf("%d signed pages read", pages)
 			}
@@ -392,8 +395,8 @@ func TestJoinOfALongLogOverALinkThatDropsOnceThenReadsSlowlyIsSigned(t *testing.
 			room := a.create("team")
 			signChainAfter(t, a, room, 150)
 			pages := 0
-			link := newRewriteLink(jn, b, func(an *JoinAnswer) {
-				if an.State == JoinStateSigned {
+			link := newRewriteLink(jn, b, func(an *wire.JoinAnswer) {
+				if an.State == wire.JoinStateSigned {
 					pages++
 					*clock = clock.Add(150 * time.Second)
 				}
@@ -412,14 +415,14 @@ func TestJoinOfALongLogOverALinkThatDropsOnceThenReadsSlowlyIsSigned(t *testing.
 			b.accept(j, tok, 0)
 			a.confirm(a.onlyRequest(room).ID)
 			confirmed = true
-			wantOutcome(t, b.resume(j, 0), JoinStateAccepted, "")
+			wantOutcome(t, b.resume(j, 0), wire.JoinStateAccepted, "")
 			if !dropped {
 				t.Fatal("the link did not drop")
 			}
 			if mode == "restart" {
 				j = b.linkJoiner(cut)
 			}
-			wantOutcome(t, b.resume(j, 0), JoinStateSigned, "")
+			wantOutcome(t, b.resume(j, 0), wire.JoinStateSigned, "")
 			if want := map[string]int{"resume": 3, "restart": 5}[mode]; pages != want {
 				t.Fatalf("%d signed pages read, want %d", pages, want)
 			}

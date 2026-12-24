@@ -9,17 +9,12 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
-
-type PullWant struct {
-	M string `json:"m"`
-	V string `json:"v"`
-	H string `json:"h"`
-}
 
 const wantBytes = 64 + 64 + 96 + 24
 
-func (f *Files) wantsFor(ctx context.Context, room, puller string, room0 int) []PullWant {
+func (f *Files) wantsFor(ctx context.Context, room, puller string, room0 int) []wire.PullWant {
 	if f.t == nil || f.t.CanDial(puller) {
 		return nil
 	}
@@ -33,13 +28,13 @@ func (f *Files) wantsFor(ctx context.Context, room, puller string, room0 int) []
 	if err != nil {
 		return nil
 	}
-	out := make([]PullWant, 0, len(ws))
+	out := make([]wire.PullWant, 0, len(ws))
 	seen := map[[2]string]bool{}
 	for _, w := range ws {
 		k := [2]string{w.Msg, w.SHA384}
 		if !seen[k] {
 			seen[k] = true
-			out = append(out, PullWant{M: w.Msg, V: w.Version, H: w.SHA384})
+			out = append(out, wire.PullWant{M: w.Msg, V: w.Version, H: w.SHA384})
 		}
 	}
 	if len(out) == 0 {
@@ -106,7 +101,7 @@ func (f *Files) soonBusy(room string) {
 	})
 }
 
-func checkWants(ws []PullWant) bool {
+func checkWants(ws []wire.PullWant) bool {
 	if len(ws) > core.MaxWants {
 		return false
 	}
@@ -142,7 +137,7 @@ func (f *Files) Close() {
 
 func (f *Files) Wait() { f.wg.Wait() }
 
-func (f *Files) upload(ctx context.Context, room, peer string, w PullWant, taken func() bool) error {
+func (f *Files) upload(ctx context.Context, room, peer string, w wire.PullWant, taken func() bool) error {
 	c, err := f.check(ctx, room, w.M, w.H, peer)
 	if err != nil {
 		return err
@@ -180,7 +175,7 @@ func (f *Files) upload(ctx context.Context, room, peer string, w PullWant, taken
 			b.Close()
 			return err
 		}
-		status, got, err := f.t.PutFile(l.ctx, peer, FilePut{Room: room, Msg: w.M, SHA384: w.H, Offset: have, Length: n, Total: c.size},
+		status, got, err := f.t.PutFile(l.ctx, peer, wire.FilePut{Room: room, Msg: w.M, SHA384: w.H, Offset: have, Length: n, Total: c.size},
 			&leasedReader{r: io.LimitReader(b, n), l: l})
 		b.Close()
 		if err != nil || status != 200 || got <= have || !l.valid() {

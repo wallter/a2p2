@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestAllowRecordIsShownUntilDismissed(t *testing.T) {
@@ -44,7 +45,7 @@ func TestAllowRecordIsShownUntilDismissed(t *testing.T) {
 	if ids, _ := alerts(); len(ids) != 2 {
 		t.Fatalf("an invite made after a dismissal is not shown: %v", ids)
 	}
-	if o, err := b.allowedJoin(tok); err != nil || o.State != JoinStateSigned {
+	if o, err := b.allowedJoin(tok); err != nil || o.State != wire.JoinStateSigned {
 		t.Fatalf("join: %+v %v", o, err)
 	}
 	*clock = clock.Add(7 * 24 * time.Hour)

@@ -10,11 +10,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/peer"
 	"github.com/wallter/a2p2/internal/web"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func (r *run) serve(parent context.Context, ready func()) (again bool, err error) {
@@ -78,7 +80,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		slog.Warn("not advertised", "addrs", strings.Join(initDropped, "; "))
 	}
 
-	book, err := node.LoadAddrBook(parent, st)
+	book, err := addrbook.LoadBook(parent, st)
 	if err != nil {
 		return false, err
 	}
@@ -93,7 +95,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	prober := peer.NewProber(r.id)
 	prober.Usable = usable
 	x := node.NewExchange(rooms, pulls, node.ExchangeOpts{Book: book, Addrs: adv.addrsFn})
-	var fileTransport node.FileTransport
+	var fileTransport wire.FileTransport
 	if netw.State != node.NetworkOff {
 		fileTransport = peer.NewFileClient(pulls)
 	}
@@ -104,7 +106,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	}
 	var secrets *node.Secrets
 	if r.cfg.SecretsEnabled() {
-		var secretTransport node.SecretTransport
+		var secretTransport wire.SecretTransport
 		if netw.State != node.NetworkOff {
 			secretTransport = peer.NewSecretClient(pulls)
 		}

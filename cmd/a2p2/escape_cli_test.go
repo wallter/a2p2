@@ -16,6 +16,7 @@ import (
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 var rawHiding = []string{"\x1b", "\r", "\u202e", "\U000E0061"}
@@ -275,8 +276,8 @@ func TestNetCheckEscapesMemberAddressesDetailsAndEveryRemoteString(t *testing.T)
 	hostile := "203.0.113.9:1\x1b[2K\u202e\nforged line"
 	nc := node.NetCheck{State: node.NetworkOn, Fault: "listen\x1b[1A", Advertised: []string{"198.51.100.1:7423\x1b[2K"},
 		Members: []node.MemberCheck{{Room: "r_1", RoomLabel: "ops", Node: "0123456789abcdef", Name: "box",
-			Addrs: []node.AddrCheck{{Addr: hostile, Result: node.ProbeUnreachable, MS: 3, Detail: "dial tcp " + hostile},
-				{Addr: "203.0.113.10:7423", Result: node.ProbeRefused, MS: 4, Detail: "connect: connection refused"},
+			Addrs: []wire.AddrCheck{{Addr: hostile, Result: wire.ProbeUnreachable, MS: 3, Detail: "dial tcp " + hostile},
+				{Addr: "203.0.113.10:7423", Result: wire.ProbeRefused, MS: 4, Detail: "connect: connection refused"},
 				{Addr: "x:1", Result: "odd\x1b[2K", MS: 1}}}},
 		Reach: node.Reach{State: node.ReachUnknown, Reached: []string{"a\x1b:1"}, NotTried: []string{"b\u202e:1"},
 			Saw: []string{"192.0.2.1\x1b[2J\nforged saw"}, NotChecked: []string{"not checked\x1b"},

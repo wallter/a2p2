@@ -173,18 +173,9 @@ func (t *pullTicket) end() {
 	})
 }
 
-func (t *pullTicket) attempt(ctx context.Context) error {
+func (t *pullTicket) Attempt(ctx context.Context) error {
 	t.b.mu.Lock()
 	d := t.b.reserve(t.k, time.Now())
 	t.b.mu.Unlock()
 	return t.b.pay(ctx, t.k, d, nil)
-}
-
-type attemptKey struct{}
-
-func PullAttempt(ctx context.Context) error {
-	if t, ok := ctx.Value(attemptKey{}).(*pullTicket); ok {
-		return t.attempt(ctx)
-	}
-	return nil
 }

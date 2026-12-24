@@ -8,9 +8,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/members"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type JoinServer struct {
@@ -18,13 +20,13 @@ type JoinServer struct {
 	name    string
 	mu      sync.Mutex
 	opens   map[string][]time.Time
-	unknown *Recent[[]time.Time]
+	unknown *addrbook.Recent[[]time.Time]
 
 	getInvite func(context.Context, string) (store.Invite, error)
 }
 
 func NewJoinServer(r *Rooms) *JoinServer {
-	return &JoinServer{r: r, opens: map[string][]time.Time{}, unknown: NewRecent[[]time.Time](maxOpenSources),
+	return &JoinServer{r: r, opens: map[string][]time.Time{}, unknown: addrbook.NewRecent[[]time.Time](maxOpenSources),
 		getInvite: r.m.st.GetInvite}
 }
 
@@ -46,7 +48,7 @@ func (s *JoinServer) allow(source string, now time.Time) (bool, time.Duration) {
 	defer s.mu.Unlock()
 	ts, known := s.opens[source]
 	ts = lastMinute(ts, now)
-	if len(ts) >= OpensPerMinute {
+	if len(ts) >= wire.OpensPerMinute {
 		s.opens[source] = ts
 		return false, ts[0].Add(time.Minute).Sub(now)
 	}
@@ -76,18 +78,18 @@ func (s *JoinServer) takeUnknown(group string, now time.Time) bool {
 	return true
 }
 
-func (s *JoinServer) Handle(ctx context.Context, key *core.PublicKey, source string, body []byte) JoinReply {
-	q, bad := decodeJoinRequest(body)
+func (s *JoinServer) Handle(ctx context.Context, key *core.PublicKey, source string, body []byte) wire.JoinReply {
+	q, bad := wire.DecodeJoinRequest(body)
 	if bad != "" {
-		return badJoin(bad)
+		return wire.BadJoin(bad)
 	}
 	if key == nil || !core.ValidNode(key.NodeID()) {
-		return joinRefusal(CodeBadSecret)
+		return wire.JoinRefusal(wire.CodeBadSecret)
 	}
-	now, group := s.r.m.now(), SourceGroup(source)
+	now, group := s.r.m.now(), addrbook.SourceGroup(source)
 	rp, err := s.serve(ctx, key, group, q, now)
 	if err != nil {
-		return limited(joinStatusServiceUnavailable, CodeUnavailable, JoinRetry)
+		return limited(wire.JoinStatusServiceUnavailable, wire.CodeUnavailable, JoinRetry)
 	}
 	return rp
 }
@@ -106,59 +108,59 @@ func (s *JoinServer) proved(inv store.Invite, from, proof string) bool {
 	return core.CheckJoinProof(secret, from, s.r.m.ID, proof)
 }
 
-func limited(status int, code string, wait time.Duration) JoinReply {
-	rp := joinReply(status, JoinAnswer{Error: code})
+func limited(status int, code string, wait time.Duration) wire.JoinReply {
+	rp := wire.NewJoinReply(status, wire.JoinAnswer{Error: code})
 	rp.RetryAfter = wait
 	return rp
 }
 
-func (s *JoinServer) serve(ctx context.Context, key *core.PublicKey, group string, q JoinRequest, now time.Time) (JoinReply, error) {
+func (s *JoinServer) serve(ctx context.Context, key *core.PublicKey, group string, q wire.JoinRequest, now time.Time) (wire.JoinReply, error) {
 	st := s.r.m.st
 	from, h := key.NodeID(), q.Invite
 
 	inv, err := s.getInvite(ctx, h)
 	switch {
-	case errors.Is(err, store.ErrNotFound) && q.Op == JoinPoll && !s.takeUnknown(group, now):
-		return limited(joinStatusTooManyRequests, CodeRateLimited, time.Minute), nil
+	case errors.Is(err, store.ErrNotFound) && q.Op == wire.JoinPoll && !s.takeUnknown(group, now):
+		return limited(wire.JoinStatusTooManyRequests, wire.CodeRateLimited, time.Minute), nil
 	case errors.Is(err, store.ErrNotFound):
-		return joinRefusal(CodeBadSecret), nil
+		return wire.JoinRefusal(wire.CodeBadSecret), nil
 	case err != nil:
-		return JoinReply{}, err
-	case inv.BoundKey != "" && inv.BoundKey != from, inv.BoundKey == "" && q.Op == JoinPoll:
-		return joinRefusal(CodeBadSecret), nil
+		return wire.JoinReply{}, err
+	case inv.BoundKey != "" && inv.BoundKey != from, inv.BoundKey == "" && q.Op == wire.JoinPoll:
+		return wire.JoinRefusal(wire.CodeBadSecret), nil
 	}
-	if q.Op != JoinPoll {
+	if q.Op != wire.JoinPoll {
 		if !s.proved(inv, from, q.Proof) {
 
 			if inv.Secret == "" && inv.BoundKey == "" && (inv.State == store.InviteExpired || !now.Before(inv.Expires)) {
-				return joinRefusal(CodeExpired), nil
+				return wire.JoinRefusal(wire.CodeExpired), nil
 			}
-			return joinRefusal(CodeBadSecret), nil
+			return wire.JoinRefusal(wire.CodeBadSecret), nil
 		}
 
 		if ok, wait := s.allow(from, now); !ok {
-			return limited(joinStatusTooManyRequests, CodeRateLimited, wait), nil
+			return limited(wire.JoinStatusTooManyRequests, wire.CodeRateLimited, wait), nil
 		}
 	}
 	if inv.Undecided() && !now.Before(inv.Expires) {
 		if inv, err = st.ExpireInvite(ctx, h, now); err != nil {
-			return JoinReply{}, err
+			return wire.JoinReply{}, err
 		}
 	}
 	switch inv.State {
 	case store.InviteIssued:
 		switch q.Op {
-		case JoinPoll:
-			return joinRefusal(CodeBadSecret), nil
-		case JoinAccept:
-			return badJoin("accept needs a preview: open the invite first"), nil
+		case wire.JoinPoll:
+			return wire.JoinRefusal(wire.CodeBadSecret), nil
+		case wire.JoinAccept:
+			return wire.BadJoin("accept needs a preview: open the invite first"), nil
 		}
 		return s.open(ctx, inv, key, q)
 	case store.InvitePreviewed:
 		switch q.Op {
-		case JoinOpen:
+		case wire.JoinOpen:
 			return s.open(ctx, inv, key, q)
-		case JoinAccept:
+		case wire.JoinAccept:
 			return s.accept(ctx, h, key, q, now)
 		}
 		return s.preview(inv, inv.Shown), nil
@@ -166,32 +168,32 @@ func (s *JoinServer) serve(ctx context.Context, key *core.PublicKey, group strin
 	return s.phase(inv, from, q.After), nil
 }
 
-func (s *JoinServer) phase(inv store.Invite, from string, after int64) JoinReply {
+func (s *JoinServer) phase(inv store.Invite, from string, after int64) wire.JoinReply {
 	switch p := invitePhase(inv); p {
-	case JoinStateSigned:
+	case wire.JoinStateSigned:
 		return s.signed(inv, from, after)
-	case JoinStateAccepted:
-		return joinReply(joinStatusAccepted, JoinAnswer{State: JoinStateAccepted, RetryMS: JoinRetry.Milliseconds()})
-	case CodeExpired, CodeDeclined, CodeRevoked:
-		return joinRefusal(p)
+	case wire.JoinStateAccepted:
+		return wire.NewJoinReply(wire.JoinStatusAccepted, wire.JoinAnswer{State: wire.JoinStateAccepted, RetryMS: JoinRetry.Milliseconds()})
+	case wire.CodeExpired, wire.CodeDeclined, wire.CodeRevoked:
+		return wire.JoinRefusal(p)
 	}
-	return joinRefusal(CodeRevoked)
+	return wire.JoinRefusal(wire.CodeRevoked)
 }
 
 func invitePhase(inv store.Invite) string {
 	switch {
 	case inv.RequestState == store.RequestApproved:
-		return JoinStateSigned
+		return wire.JoinStateSigned
 	case inv.State == store.InviteExpired:
-		return CodeExpired
+		return wire.CodeExpired
 	case inv.State == store.InviteRevoked:
-		return CodeRevoked
+		return wire.CodeRevoked
 	case inv.RequestState == store.RequestDeclined:
-		return CodeDeclined
+		return wire.CodeDeclined
 	case inv.RequestState == store.RequestFailed && inv.RequestReason == store.ReasonInviteExpired:
-		return CodeExpired
+		return wire.CodeExpired
 	case inv.RequestState == store.RequestFailed:
-		return CodeRevoked
+		return wire.CodeRevoked
 	}
 	return inv.State
 }
@@ -207,7 +209,7 @@ func effectiveTerms(st members.State, role string, history bool, key string) sto
 	return t
 }
 
-func (s *JoinServer) open(ctx context.Context, inv store.Invite, key *core.PublicKey, q JoinRequest) (JoinReply, error) {
+func (s *JoinServer) open(ctx context.Context, inv store.Invite, key *core.PublicKey, q wire.JoinRequest) (wire.JoinReply, error) {
 	r, from := s.r, key.NodeID()
 	r.mu.Lock()
 	rl := r.rooms[inv.Room]
@@ -217,10 +219,10 @@ func (s *JoinServer) open(ctx context.Context, inv store.Invite, key *core.Publi
 	}
 	r.mu.Unlock()
 	if rl == nil {
-		return joinRefusal(CodeRevoked), nil
+		return wire.JoinRefusal(wire.CodeRevoked), nil
 	}
 	if err := s.r.m.hookAt("join:open"); err != nil {
-		return JoinReply{}, err
+		return wire.JoinReply{}, err
 	}
 	may := func(a store.Allowance, now time.Time) error { return mayOpen(a, from, now) }
 	permission := inv.Allowance
@@ -228,20 +230,20 @@ func (s *JoinServer) open(ctx context.Context, inv store.Invite, key *core.Publi
 	var no *AllowRefused
 	switch {
 	case errors.As(err, &no):
-		return joinRefusal(r.openRefused(ctx, permission, err)), nil
+		return wire.JoinRefusal(r.openRefused(ctx, permission, err)), nil
 	case errors.Is(err, store.ErrInviteBound):
-		return joinRefusal(CodeBadSecret), nil
+		return wire.JoinRefusal(wire.CodeBadSecret), nil
 	case errors.Is(err, store.ErrInviteExpired):
-		return joinRefusal(CodeExpired), nil
+		return wire.JoinRefusal(wire.CodeExpired), nil
 	case err != nil:
-		return JoinReply{}, err
+		return wire.JoinReply{}, err
 	case inv.State != store.InvitePreviewed:
 		return s.phase(inv, from, 0), nil
 	}
 	return s.preview(inv, terms), nil
 }
 
-func (s *JoinServer) preview(inv store.Invite, t store.Terms) JoinReply {
+func (s *JoinServer) preview(inv store.Invite, t store.Terms) wire.JoinReply {
 	r := s.r
 	s.mu.Lock()
 	name := s.name
@@ -250,9 +252,9 @@ func (s *JoinServer) preview(inv store.Invite, t store.Terms) JoinReply {
 	defer r.mu.Unlock()
 	rl := r.rooms[inv.Room]
 	if rl == nil {
-		return joinRefusal(CodeRevoked)
+		return wire.JoinRefusal(wire.CodeRevoked)
 	}
-	return joinReply(joinStatusOK, JoinAnswer{State: JoinStatePreviewed,
-		Room: &JoinRoom{ID: rl.id, Label: rl.label, Create: rl.createID},
+	return wire.NewJoinReply(wire.JoinStatusOK, wire.JoinAnswer{State: wire.JoinStatePreviewed,
+		Room: &wire.JoinRoom{ID: rl.id, Label: rl.label, Create: rl.createID},
 		Role: t.Role, History: t.History, Member: t.Member, Admin: r.m.ID, AdminName: name, Expires: joinTime(inv.Expires)})
 }

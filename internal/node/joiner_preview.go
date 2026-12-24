@@ -2,11 +2,16 @@ package node
 
 import (
 	"context"
+	"crypto/sha512"
+	"encoding/hex"
 	"errors"
-	"github.com/wallter/a2p2/internal/display"
 	"net"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/wallter/a2p2/internal/display"
+	"github.com/wallter/a2p2/internal/wire"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
@@ -30,7 +35,7 @@ func (j *Joiner) JoinPreview(ctx context.Context, token string) (Preview, error)
 	}
 	recorded := err == nil
 	var server string
-	rp, a, err := j.call(ctx, joinAddrs(tok), fingerprintCheck(tok, &server), JoinRequest{Op: JoinOpen, Invite: h, Proof: j.proof(tok)})
+	rp, a, err := j.call(ctx, joinAddrs(tok), fingerprintCheck(tok, &server), wire.JoinRequest{Op: wire.JoinOpen, Invite: h, Proof: j.proof(tok)})
 	if err != nil {
 		return Preview{}, unreachableAdmin(tok, err)
 	}
@@ -39,13 +44,13 @@ func (j *Joiner) JoinPreview(ctx context.Context, token string) (Preview, error)
 		return Preview{}, err
 	}
 	switch {
-	case recorded && p.State == JoinStatePreviewed && !sameTerms(rec, p):
+	case recorded && p.State == wire.JoinStatePreviewed && !sameTerms(rec, p):
 		return Preview{}, ErrTermsChanged
-	case recorded && p.State != JoinStatePreviewed:
+	case recorded && p.State != wire.JoinStatePreviewed:
 		p := recordPreview(rec)
-		p.State = JoinStateAccepted
+		p.State = wire.JoinStateAccepted
 		return p, nil
-	case p.State != JoinStatePreviewed:
+	case p.State != wire.JoinStatePreviewed:
 		return Preview{}, ErrNoRecord
 	}
 	gen, err := j.r.checkPreview(ctx, p)
@@ -83,30 +88,30 @@ func unreachableAdmin(tok core.Token, err error) error {
 func sameTerms(rec store.Join, p Preview) bool { return recordPreview(rec).ID == p.ID }
 
 func recordPreview(rec store.Join) Preview {
-	p := Preview{State: JoinStatePreviewed, Room: rec.Room, Label: rec.Label, Create: rec.CreateID, Role: rec.Role,
+	p := Preview{State: wire.JoinStatePreviewed, Room: rec.Room, Label: rec.Label, Create: rec.CreateID, Role: rec.Role,
 		History: rec.History, Member: rec.Member, Admin: rec.Admin, Expires: rec.Expires}
 	p.ID = previewID(p)
 	p.AdminName = rec.AdminName
 	return p
 }
 
-func answerPreview(rp JoinReply, a JoinAnswer, server string) (Preview, error) {
+func answerPreview(rp wire.JoinReply, a wire.JoinAnswer, server string) (Preview, error) {
 	switch {
-	case rp.Status == joinStatusTooManyRequests:
+	case rp.Status == wire.JoinStatusTooManyRequests:
 		return Preview{}, codedErr(ErrorRateLimited, "the admin machine is limiting invites; try again in %s", rp.RetryAfter.Round(time.Second))
-	case rp.Status == joinStatusForbidden:
+	case rp.Status == wire.JoinStatusForbidden:
 		return Preview{}, &JoinRefused{Code: a.Error}
-	case rp.Status == joinStatusAccepted && a.State == JoinStateAccepted,
-		rp.Status == joinStatusOK && a.State == JoinStateSigned:
+	case rp.Status == wire.JoinStatusAccepted && a.State == wire.JoinStateAccepted,
+		rp.Status == wire.JoinStatusOK && a.State == wire.JoinStateSigned:
 		return Preview{State: a.State}, nil
-	case rp.Status != joinStatusOK || a.State != JoinStatePreviewed || !validJoinRoom(a.Room):
+	case rp.Status != wire.JoinStatusOK || a.State != wire.JoinStatePreviewed || !validJoinRoom(a.Room):
 		return Preview{}, errors.New("join: unexpected answer from the admin machine")
 	}
-	exp, err := time.Parse(timeLayout, a.Expires)
+	exp, err := time.Parse(timeFormat, a.Expires)
 	if err != nil || a.Admin != server || a.Role != RoleMember && a.Role != RoleAdmin {
 		return Preview{}, errors.New("join: the preview is malformed or names another admin")
 	}
-	p := Preview{State: JoinStatePreviewed, Room: a.Room.ID, Label: a.Room.Label, Create: a.Room.Create,
+	p := Preview{State: wire.JoinStatePreviewed, Room: a.Room.ID, Label: a.Room.Label, Create: a.Room.Create,
 		Role: a.Role, History: a.History, Member: a.Member, Admin: a.Admin, Expires: exp}
 	p.ID = previewID(p)
 	if core.ValidLabel(a.AdminName) {
@@ -160,6 +165,17 @@ func (r *Rooms) unheld(room string, wires [][]byte) (out [][]byte, ids []string,
 	return out, ids, held, holds
 }
 
-func validJoinRoom(r *JoinRoom) bool {
+func validJoinRoom(r *wire.JoinRoom) bool {
 	return r != nil && core.ValidRoom(r.ID) && len(r.Create) == core.IDHexLen && core.IsLowerHex(r.Create)
 }
+
+func previewID(p Preview) string {
+	h := sha512.New384()
+	for _, l := range []string{"a2p2 join preview 3", p.Room, p.Label, p.Create, p.Role,
+		strconv.FormatBool(p.History), strconv.FormatBool(p.Member), p.Admin, joinTime(p.Expires)} {
+		h.Write([]byte(l + "\n"))
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func joinTime(t time.Time) string { return t.UTC().Format(timeFormat) }

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 var (
@@ -32,7 +34,7 @@ func TestPullRequestsAreCheckedAtEveryLevel(t *testing.T) {
 		fmt.Sprintf(`{"v":3,"room":%q,"snap":%q,"detail":{%q:[]},"log":{"heads":[%q]}}`, wRoom, wSum, wNode, wHead),
 	}
 	for _, b := range good {
-		if _, perr := DecodePullRequest([]byte(b)); perr != nil {
+		if _, perr := wire.DecodePullRequest([]byte(b)); perr != nil {
 			t.Errorf("refused %s: %v", b, perr)
 		}
 	}
@@ -50,7 +52,7 @@ func TestPullRequestsAreCheckedAtEveryLevel(t *testing.T) {
 		"v -0":             strings.Replace(openingBody(""), `"v":3`, `"v":-0`, 1),
 	}
 	for name, b := range bad {
-		if _, perr := DecodePullRequest([]byte(b)); perr == nil || perr.Status != 400 {
+		if _, perr := wire.DecodePullRequest([]byte(b)); perr == nil || perr.Status != 400 {
 			t.Errorf("%s: accepted", name)
 		}
 	}
@@ -58,13 +60,13 @@ func TestPullRequestsAreCheckedAtEveryLevel(t *testing.T) {
 
 func TestPullResponsesAreCheckedAgainstTheirRequest(t *testing.T) {
 	t.Parallel()
-	q := &PullRequest{V: PullVersion, Room: wRoom, Sum: wSum, Log: PullLog{Heads: []string{wHead}}}
+	q := &wire.PullRequest{V: wire.PullVersion, Room: wRoom, Sum: wSum, Log: wire.PullLog{Heads: []string{wHead}}}
 	asked := *q
 	asked.Peers = true
 	peer := fmt.Sprintf(`"peers":[{"node":%q,"addrs":["192.0.2.1:7443"],"seen":"2026-04-01T09:00:00.000Z"}]`, wNode)
 	cases := []struct {
 		name string
-		q    *PullRequest
+		q    *wire.PullRequest
 		body string
 		ok   bool
 	}{
@@ -79,9 +81,9 @@ func TestPullResponsesAreCheckedAgainstTheirRequest(t *testing.T) {
 		{"peer Node", &asked, fmt.Sprintf(`{"v":3,"same":true,"log":{"heads":[%q]},"peers":[{"Node":%q,"addrs":["a:1"]}]}`, wHead, wNode), false},
 	}
 	for _, c := range cases {
-		resp, err := DecodePullResponse([]byte(c.body))
+		resp, err := wire.DecodePullResponse([]byte(c.body))
 		if err == nil {
-			err = checkResponse(resp, c.q, MaxResponseBytes)
+			err = checkResponse(resp, c.q, wire.MaxResponseBytes)
 		}
 		if (err == nil) != c.ok {
 			t.Errorf("%s: %v", c.name, err)

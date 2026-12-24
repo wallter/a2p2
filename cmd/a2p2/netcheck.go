@@ -13,11 +13,12 @@ import (
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/peer"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type addrCheckOut struct {
 	Invite bool             `json:"invite,omitempty"`
-	Addrs  []node.AddrCheck `json:"addrs"`
+	Addrs  []wire.AddrCheck `json:"addrs"`
 	Advice string           `json:"advice"`
 }
 
@@ -61,7 +62,7 @@ func netCheck(c *cmd, args []string) error {
 			return err
 		}
 
-		if len(out.Addrs) == 0 || out.Addrs[0].Result != node.ProbeReached {
+		if len(out.Addrs) == 0 || out.Addrs[0].Result != wire.ProbeReached {
 			return fmt.Errorf("%s did not answer as an a2p2 machine", display.EscapeDisplay(rest[0]))
 		}
 		return nil
@@ -98,25 +99,25 @@ func addrCheck(c *cmd, addrs []string, want func(string) error, invite bool) (ad
 	return out, reply.err
 }
 
-func addrLine(r node.AddrCheck) string {
+func addrLine(r wire.AddrCheck) string {
 	what := map[string]string{
-		node.ProbeReached:     "an a2p2 machine answered",
-		node.ProbeRefused:     "refused",
-		node.ProbeTimeout:     "timed out",
-		node.ProbeWrongKey:    "certificate key mismatch",
-		node.ProbeNotA2P2:     "not an a2p2 machine",
-		node.ProbeIntercepted: "intercepted",
-		node.ProbeUnreachable: "unreachable",
-		node.ProbeNotTried:    "not tried",
+		wire.ProbeReached:     "an a2p2 machine answered",
+		wire.ProbeRefused:     "refused",
+		wire.ProbeTimeout:     "timed out",
+		wire.ProbeWrongKey:    "certificate key mismatch",
+		wire.ProbeNotA2P2:     "not an a2p2 machine",
+		wire.ProbeIntercepted: "intercepted",
+		wire.ProbeUnreachable: "unreachable",
+		wire.ProbeNotTried:    "not tried",
 	}[r.Result]
 	if what == "" {
 		what = display.EscapeDisplay(r.Result)
 	}
 	s := fmt.Sprintf("  %-28s %s", display.EscapeDisplay(r.Addr), what)
-	if r.Result != node.ProbeNotTried {
+	if r.Result != wire.ProbeNotTried {
 		s += fmt.Sprintf(" in %d ms", r.MS)
 	}
-	if r.Detail != "" && r.Result != node.ProbeReached {
+	if r.Detail != "" && r.Result != wire.ProbeReached {
 		s += ": " + display.EscapeDisplay(r.Detail)
 	}
 	return s
@@ -125,36 +126,36 @@ func addrLine(r node.AddrCheck) string {
 func addrAdvice(out addrCheckOut) string {
 	best := ""
 	addr := ""
-	var top node.AddrCheck
-	rank := map[string]int{node.ProbeReached: 8, node.ProbeWrongKey: 7, node.ProbeIntercepted: 5,
-		node.ProbeNotA2P2: 4, node.ProbeRefused: 3,
-		node.ProbeTimeout: 2, node.ProbeUnreachable: 1}
+	var top wire.AddrCheck
+	rank := map[string]int{wire.ProbeReached: 8, wire.ProbeWrongKey: 7, wire.ProbeIntercepted: 5,
+		wire.ProbeNotA2P2: 4, wire.ProbeRefused: 3,
+		wire.ProbeTimeout: 2, wire.ProbeUnreachable: 1}
 	for _, r := range out.Addrs {
 		if best == "" || rank[r.Result] > rank[best] {
 			best, addr, top = r.Result, display.EscapeDisplay(r.Addr), r
 		}
 	}
 	switch best {
-	case node.ProbeReached:
+	case wire.ProbeReached:
 		if out.Invite {
 			return "The invite's admin machine answers at " + addr + " with the key the invite names; the check " +
 				"stopped after the TLS handshake (a throwaway certificate, no request), and the invite is unused."
 		}
 		return "An a2p2 machine answers at " + addr + "; compare the key above with the one its person reads to you."
-	case node.ProbeWrongKey:
+	case wire.ProbeWrongKey:
 		return "The certificate offered at " + addr + " names another key than this invite's: do not use the " +
 			"invite there; ask its person for a new one."
-	case node.ProbeNotA2P2:
+	case wire.ProbeNotA2P2:
 		return "Something answers at " + addr + ", but it is not an a2p2 machine: check the port."
-	case node.ProbeIntercepted:
+	case wire.ProbeIntercepted:
 		return node.InterceptedAdvice(addr, top.Issuer, out.Invite, false)
-	case node.ProbeRefused:
+	case wire.ProbeRefused:
 		return "Nothing listens at " + addr + ": the other machine may have networking off or listen on another port."
-	case node.ProbeTimeout:
+	case wire.ProbeTimeout:
 		return "No answer from " + addr + ": a firewall or router drops the connection, or the machine is off; " +
 			"if it cannot accept connections, it can still take part by connecting out."
 	}
-	if best == node.ProbeUnreachable && top.OnLink {
+	if best == wire.ProbeUnreachable && top.OnLink {
 		return node.OnLinkAdviceFor(runtime.GOOS)
 	}
 	return "The address cannot be reached from this network; check the address and this machine's connection."

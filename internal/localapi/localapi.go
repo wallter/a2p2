@@ -121,9 +121,9 @@ func handle[Req, Resp any](mux *route, name string, fn func(context.Context, Req
 			mux.active(who)
 		}
 		resp, err := fn(r.Context(), req)
-		var ue *node.UserError
+		ue, refused := node.AsUserError(err)
 		switch {
-		case errors.As(err, &ue):
+		case refused:
 			writeJSON(w, http.StatusBadRequest, refusal(ue.Msg, ue.CodeOf()))
 		case err != nil && r.Context().Err() != nil:
 			slog.Debug("local api: the request ended before its answer", "call", name, "cause", context.Cause(r.Context()))

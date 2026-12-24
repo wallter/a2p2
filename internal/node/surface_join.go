@@ -49,7 +49,7 @@ func (s *Surface) SeedBook(ctx context.Context) error {
 		return err
 	}
 	for _, j := range js {
-		s.book.learnJoin(j)
+		s.book.LearnJoin(j)
 	}
 	return nil
 }

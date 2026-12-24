@@ -13,6 +13,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func (n *fnode) askSend(room string, paths ...string) (FileSendResult, error) {
@@ -131,14 +132,14 @@ func TestAnAuthorCannotMakeACarrierReserveItsOwnFile(t *testing.T) {
 	a.pullAll(room, b)
 	ctx := context.Background()
 	before := usage(t, b, room)
-	if _, err := b.f.ServeGet(ctx, a.id, FileGet{Room: room, Msg: msg, SHA384: sha}); !errors.Is(err, ErrNotHeldFile) {
+	if _, err := b.f.ServeGet(ctx, a.id, wire.FileGet{Room: room, Msg: msg, SHA384: sha}); !errors.Is(err, wire.ErrNotHeldFile) {
 		t.Fatalf("the author's own ask: %v", err)
 	}
 	if got := usage(t, b, room); got != before {
 		t.Fatalf("reserved %d for the author", got-before)
 	}
-	fs, err := b.f.ServeGet(ctx, c.id, FileGet{Room: room, Msg: msg, SHA384: sha})
-	if err != nil || fs.Status != 202 || fs.State != FileNotYet {
+	fs, err := b.f.ServeGet(ctx, c.id, wire.FileGet{Room: room, Msg: msg, SHA384: sha})
+	if err != nil || fs.Status != 202 || fs.State != wire.FileNotYet {
 		t.Fatalf("another member's ask: %+v %v", fs, err)
 	}
 }
@@ -172,7 +173,7 @@ func TestOneAuthorsUnansweredWantsDoNotStopThisMachinesOwnSendsWithFiles(t *test
 	ctx := context.Background()
 	carried := 0
 	for _, f := range res.Files {
-		fs, err := b.f.ServeGet(ctx, c.id, FileGet{Room: room, Msg: msg, SHA384: f.SHA384})
+		fs, err := b.f.ServeGet(ctx, c.id, wire.FileGet{Room: room, Msg: msg, SHA384: f.SHA384})
 		if err == nil && fs.Status == 202 {
 			carried++
 		}
@@ -204,12 +205,12 @@ func TestAnAuthorCannotHoldACarriersBudgetWithOneByteOfEachFile(t *testing.T) {
 	ctx := context.Background()
 	carried := 0
 	for _, f := range res.Files {
-		fs, err := b.f.ServeGet(ctx, c.id, FileGet{Room: room, Msg: msg, SHA384: f.SHA384})
+		fs, err := b.f.ServeGet(ctx, c.id, wire.FileGet{Room: room, Msg: msg, SHA384: f.SHA384})
 		if err != nil || fs.Status != 202 {
 			continue
 		}
 		carried++
-		if got, err := b.f.ServePut(ctx, a.id, FilePut{Room: room, Msg: msg, SHA384: f.SHA384, Offset: 0, Length: 1, Total: f.Size},
+		if got, err := b.f.ServePut(ctx, a.id, wire.FilePut{Room: room, Msg: msg, SHA384: f.SHA384, Offset: 0, Length: 1, Total: f.Size},
 			strings.NewReader("x")); err != nil || got != 1 {
 			t.Fatalf("one byte: %d, %v", got, err)
 		}
@@ -258,11 +259,11 @@ func carryOneByte(t *testing.T, a, b, c *fnode, room, msg string, res FileSendRe
 		if b.hasPart(room, msg, f.SHA384) {
 			continue
 		}
-		fs, err := b.f.ServeGet(ctx, c.id, FileGet{Room: room, Msg: msg, SHA384: f.SHA384})
+		fs, err := b.f.ServeGet(ctx, c.id, wire.FileGet{Room: room, Msg: msg, SHA384: f.SHA384})
 		if err != nil || fs.Status != 202 {
 			continue
 		}
-		if got, err := b.f.ServePut(ctx, a.id, FilePut{Room: room, Msg: msg, SHA384: f.SHA384, Length: 1, Total: f.Size},
+		if got, err := b.f.ServePut(ctx, a.id, wire.FilePut{Room: room, Msg: msg, SHA384: f.SHA384, Length: 1, Total: f.Size},
 			strings.NewReader("x")); err == nil && got == 1 {
 			n++
 		}
@@ -376,24 +377,24 @@ func TestLiveWantsAnOlderBinaryIssuedOverTheAuthorsShareStillWorkAndLapse(t *tes
 	}
 	b.tickFiles()
 	for _, f := range res.Files[:3] {
-		if fs, err := b.f.ServeGet(ctx, c.id, FileGet{Room: room, Msg: msg, SHA384: f.SHA384}); err != nil ||
-			fs.Status != 202 || fs.State != FileNotYet {
+		if fs, err := b.f.ServeGet(ctx, c.id, wire.FileGet{Room: room, Msg: msg, SHA384: f.SHA384}); err != nil ||
+			fs.Status != 202 || fs.State != wire.FileNotYet {
 			t.Fatalf("an older want, asked: %+v %v", fs, err)
 		}
 	}
-	if fs, err := b.f.ServeGet(ctx, c.id, FileGet{Room: room, Msg: msg, SHA384: res.Files[3].SHA384}); !errors.Is(err, ErrNotHeldFile) {
+	if fs, err := b.f.ServeGet(ctx, c.id, wire.FileGet{Room: room, Msg: msg, SHA384: res.Files[3].SHA384}); !errors.Is(err, wire.ErrNotHeldFile) {
 		t.Fatalf("a new carry job past the share: %+v %v", fs, err)
 	}
 	f0 := res.Files[0]
-	if got, err := b.f.ServePut(ctx, a.id, FilePut{Room: room, Msg: msg, SHA384: f0.SHA384, Length: 1, Total: f0.Size},
+	if got, err := b.f.ServePut(ctx, a.id, wire.FilePut{Room: room, Msg: msg, SHA384: f0.SHA384, Length: 1, Total: f0.Size},
 		strings.NewReader("0")); err != nil || got != 1 {
 		t.Fatalf("an upload against an older want: %d %v", got, err)
 	}
 	*b.clock = b.clock.Add(core.WantLife + time.Minute)
 	b.tickFiles()
 	for _, f := range res.Files[:3] {
-		if fs, err := b.f.ServeGet(ctx, c.id, FileGet{Room: room, Msg: msg, SHA384: f.SHA384}); err != nil ||
-			fs.Status != 202 || fs.State != FileGaveUp {
+		if fs, err := b.f.ServeGet(ctx, c.id, wire.FileGet{Room: room, Msg: msg, SHA384: f.SHA384}); err != nil ||
+			fs.Status != 202 || fs.State != wire.FileGaveUp {
 			t.Fatalf("an older want after its life: %+v %v", fs, err)
 		}
 	}

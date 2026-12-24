@@ -11,6 +11,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type memSecrets struct {
@@ -49,17 +50,17 @@ func (l memSecretLink) reach(peer string) (*SecretServer, error) {
 }
 
 func secretErr(err error) error {
-	var pe *PullError
+	var pe *wire.PullError
 	if !errors.As(err, &pe) {
 		return err
 	}
 	switch pe.Status {
 	case 404:
-		return ErrSecretNotHeld
+		return wire.ErrSecretNotHeld
 	case 403:
-		return ErrSecretNotMember
+		return wire.ErrSecretNotMember
 	}
-	return &SecretRetryError{After: pe.RetryAfter}
+	return &wire.SecretRetryError{After: pe.RetryAfter}
 }
 
 func (l memSecretLink) GetSecret(ctx context.Context, peer, room, msg, id string) ([]byte, time.Duration, error) {
@@ -69,7 +70,7 @@ func (l memSecretLink) GetSecret(ctx context.Context, peer, room, msg, id string
 	after := l.n.getRetryAfter
 	l.n.mu.Unlock()
 	if after > 0 {
-		return nil, 0, &SecretRetryError{After: after}
+		return nil, 0, &wire.SecretRetryError{After: after}
 	}
 	if fail {
 		return nil, 0, errUnreachable
@@ -88,7 +89,7 @@ func (l memSecretLink) PutSecret(ctx context.Context, peer, room, msg, id string
 	gate, started, after := l.n.gate, l.n.started, l.n.retryAfter
 	l.n.mu.Unlock()
 	if after > 0 {
-		return &SecretRetryError{After: after}
+		return &wire.SecretRetryError{After: after}
 	}
 	if gate != nil {
 		started <- struct{}{}
@@ -509,7 +510,7 @@ func TestARepairOnlyPullOfACarrierNeverHeldHandsItToDiscoveryAndItIsFetchedPromp
 	room := fileRoom(t, a.fnode, r.fnode, b.fnode)
 	msg, id := sendCarrier(t, a, room, []*xnode{b}, "pw", 3*time.Hour)
 	r.mustPull(room, a.pnode, PullOpts{})
-	a.net.tamper = func(from, to string, resp *PullResponse) {
+	a.net.tamper = func(from, to string, resp *wire.PullResponse) {
 		if to != r.id {
 			return
 		}

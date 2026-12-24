@@ -10,6 +10,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 var ErrNoPermission = &UserError{Msg: "a person must allow this on this computer", Code: ErrorNoPermission}
@@ -132,9 +133,9 @@ func (r *Rooms) openRefused(ctx context.Context, id string, err error) string {
 		slog.Warn("setup permissions", "err", serr)
 	}
 	if a, err := r.m.st.GetAllowance(ctx, id); err == nil && !a.Open() {
-		return CodeRevoked
+		return wire.CodeRevoked
 	}
-	return CodeBadSecret
+	return wire.CodeBadSecret
 }
 
 func (r *Rooms) approveAllowed(ctx context.Context, rl *roomLog, inv store.Invite, again bool) error {
@@ -203,9 +204,9 @@ func joinEnded(rec store.Join, admin string) (JoinOutcome, bool) {
 	if rec.Allowance == "" || rec.Admin != admin || rec.State == store.JoinAccepted {
 		return JoinOutcome{}, false
 	}
-	o := JoinOutcome{State: map[string]string{store.JoinSigned: JoinStateSigned, store.JoinExpired: JoinStateExpired,
-		store.JoinRemoved: JoinStateRemoved, store.JoinRefused: JoinStateRefused, store.JoinLeft: JoinStateRefused}[rec.State], Room: rec.Room, Reason: rec.Reason}
-	if o.State == JoinStateSigned {
+	o := JoinOutcome{State: map[string]string{store.JoinSigned: wire.JoinStateSigned, store.JoinExpired: wire.JoinStateExpired,
+		store.JoinRemoved: wire.JoinStateRemoved, store.JoinRefused: wire.JoinStateRefused, store.JoinLeft: wire.JoinStateRefused}[rec.State], Room: rec.Room, Reason: rec.Reason}
+	if o.State == wire.JoinStateSigned {
 		o.Role = RoleMember
 	}
 	return o, true
@@ -260,10 +261,10 @@ func (s *Surface) AllowedJoin(ctx context.Context, by, token string, wait time.D
 		return JoinOutcome{}, err
 	}
 	u.Check = func(f store.AllowanceFacts) error { return mayJoin(f, p) }
-	if began && p.State == JoinStatePreviewed {
+	if began && p.State == wire.JoinStatePreviewed {
 		u.Check = func(f store.AllowanceFacts) error { return mayUse(f, store.AllowJoin) }
 	}
-	if !began || p.State == JoinStatePreviewed {
+	if !began || p.State == wire.JoinStatePreviewed {
 		if err := s.m.st.CheckAllowance(ctx, u); err != nil {
 			return JoinOutcome{}, s.r.refused(ctx, u.ID, err, false)
 		}

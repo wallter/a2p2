@@ -7,6 +7,7 @@ import (
 	"maps"
 
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o PullOpts, st *PullStats,
@@ -19,8 +20,8 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 	clean := true
 
 	digest, detail, baseDetail := map[string]string{}, map[string]string{}, map[string]string{}
-	learned := map[string][]store.StreamDetail{}
-	send := func(chunk []string, snap string, first bool) (prepared, *PullResponse, error) {
+	learned := map[string][]wire.StreamDetail{}
+	send := func(chunk []string, snap string, first bool) (prepared, *wire.PullResponse, error) {
 
 		if st.Requests >= x.maxRequests {
 			return prepared{}, nil, errPullCapped
@@ -41,7 +42,7 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 		waiting := o.WaitMS > 0 && st.Requests == 0 && snap == "" && !p.relog && !p.probe &&
 			len(p.req.Offer) == 0 && len(p.req.Log.Entries) == 0
 		if waiting {
-			p.req.WaitMS = min(o.WaitMS, MaxWaitMS)
+			p.req.WaitMS = min(o.WaitMS, wire.MaxWaitMS)
 			p.req.Push = true
 
 			ticket.admitAfter(pullAdmitAfter)
@@ -62,8 +63,8 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 		st.Requests++
 		st.Offered += p.fresh
 		st.Given += len(p.req.Log.Entries)
-		var resp *PullResponse
-		tctx := context.WithValue(ctx, attemptKey{}, ticket)
+		var resp *wire.PullResponse
+		tctx := wire.WithAttempt(ctx, ticket)
 		if waiting && o.Stop != nil {
 			resp, err = x.pullStoppable(tctx, peer, p.req, o.Stop)
 		} else {
@@ -85,9 +86,9 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 		return p, resp, nil
 	}
 
-	apply := func(p prepared, resp *PullResponse) (appliedResp, bool, error) {
+	apply := func(p prepared, resp *wire.PullResponse) (appliedResp, bool, error) {
 
-		for _, r := range resp.records() {
+		for _, r := range pageRecords(resp) {
 			if r.rec != nil {
 				sent[r.rec.ID()] = true
 			}
@@ -200,7 +201,7 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 		same(p)
 		return progress, nil
 	}
-	if resp.pushed() {
+	if resp.Pushed() {
 		if a.closed {
 			st.Same++
 			st.Closed = true

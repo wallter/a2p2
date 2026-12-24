@@ -12,28 +12,6 @@ import (
 // this note a person would only see that nothing arrives. It is kept in memory: the next pull that is answered ends it.
 // A refusal does not: the rate limit, for one, refuses before it looks at the path.
 
-// OtherVersion notes that node speaks another wire version.
-func (b *AddrBook) OtherVersion(node string) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if len(b.otherVersion) < maxBookNodes {
-		b.otherVersion[node] = true
-	}
-}
-
-// SameVersion ends the note.
-func (b *AddrBook) SameVersion(node string) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	delete(b.otherVersion, node)
-}
-
-func (b *AddrBook) HasOtherVersion(node string) bool {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.otherVersion[node]
-}
-
 // OtherVersion is told by the listener that a member asked for a pull of another wire version.
 func (x *Exchange) OtherVersion(peer string) {
 	if x.book != nil {

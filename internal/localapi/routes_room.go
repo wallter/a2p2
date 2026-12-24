@@ -6,6 +6,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func roomRoutes(mux *route, s *node.Surface) {
@@ -40,7 +41,7 @@ func roomRoutes(mux *route, s *node.Surface) {
 		var ref *node.JoinRefused
 		if errors.As(err, &ref) {
 			code := node.ErrorNotAllowed
-			if ref.Code == node.CodeRateLimited {
+			if ref.Code == wire.CodeRateLimited {
 				code = node.ErrorRateLimited
 			}
 			err = &node.UserError{Msg: ref.Error(), Code: code}
@@ -55,7 +56,7 @@ func roomRoutes(mux *route, s *node.Surface) {
 		o, err := s.JoinAccept(ctx, r.Token, r.Preview, wait)
 		var ref *node.JoinRefused
 		if errors.As(err, &ref) {
-			return AcceptResp{State: node.JoinStateRefused, Reason: ref.Code}, nil
+			return AcceptResp{State: wire.JoinStateRefused, Reason: ref.Code}, nil
 		}
 		return AcceptResp{State: o.State, Room: o.Room, Reason: o.Reason, Role: o.Role, Note: o.Note}, err
 	})

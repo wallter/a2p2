@@ -11,16 +11,17 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type exchangeLog struct {
-	reqs  []*PullRequest
-	resps []*PullResponse
+	reqs  []*wire.PullRequest
+	resps []*wire.PullResponse
 }
 
 func capture(net *memNet) *exchangeLog {
 	l := &exchangeLog{}
-	net.lose = func(_, _ string, q *PullRequest, resp *PullResponse) bool {
+	net.lose = func(_, _ string, q *wire.PullRequest, resp *wire.PullResponse) bool {
 		l.reqs, l.resps = append(l.reqs, q), append(l.resps, resp)
 		return false
 	}
@@ -145,7 +146,7 @@ func TestPullRoundThatCannotMakeProgressEnds(t *testing.T) {
 	t.Parallel()
 	a, b, net, room := twoSynced(t)
 	a.send(room, "alice", "again")
-	net.tamper = func(_, _ string, resp *PullResponse) {
+	net.tamper = func(_, _ string, resp *wire.PullResponse) {
 		for i, w := range resp.Page {
 			if r, err := core.ParseRecord(w); err == nil && len(r.Body()) > 0 {
 				body := slices.Clone(r.Body())
@@ -300,7 +301,7 @@ func TestOfferWithConcurrentWriteNeedsDigests(t *testing.T) {
 	a, b, net, room := twoSynced(t)
 	var left string
 
-	a.x.atRelease = func(_, _ string, _ *PullRequest) {
+	a.x.atRelease = func(_, _ string, _ *wire.PullRequest) {
 		a.x.atRelease = nil
 		left = a.send(room, "alice", "left")
 	}
@@ -329,7 +330,7 @@ func TestStoredOfferKeepsDigestsUnlessComplete(t *testing.T) {
 			}
 			b.send(room, "bob", "ready")
 			l := capture(net)
-			net.tamperReq = func(_, _ string, q *PullRequest) {
+			net.tamperReq = func(_, _ string, q *wire.PullRequest) {
 				if len(q.Offer) == 0 {
 					return
 				}
@@ -360,10 +361,10 @@ func TestStoredOfferKeepsDigestsUnlessComplete(t *testing.T) {
 }
 
 func BenchmarkPullOpening(b *testing.B) {
-	for _, size := range []int{4, 64, MaxPullAuthors} {
+	for _, size := range []int{4, 64, wire.MaxPullAuthors} {
 		b.Run(fmt.Sprint(size), func(b *testing.B) {
-			q := &PullRequest{Sum: sumOf(nil)}
-			resp := &PullResponse{V: PullVersion, Log: PullLog{Heads: []string{fmt.Sprintf("%064x", 1)}}, Digests: map[string]string{}}
+			q := &wire.PullRequest{Sum: wire.Sum(nil)}
+			resp := &wire.PullResponse{V: wire.PullVersion, Log: wire.PullLog{Heads: []string{fmt.Sprintf("%064x", 1)}}, Digests: map[string]string{}}
 			for i := range size {
 				id := fmt.Sprintf("%064x", i)
 				resp.Authors = append(resp.Authors, id)
@@ -371,12 +372,12 @@ func BenchmarkPullOpening(b *testing.B) {
 					resp.Digests[id] = fmt.Sprintf("%096x", i)
 				}
 			}
-			resp.Sum = sumOf(resp.Digests)
+			resp.Sum = wire.Sum(resp.Digests)
 			own := summary{authors: slices.Clone(resp.Authors)}
 			slices.Reverse(resp.Authors)
 			b.ReportAllocs()
 			for b.Loop() {
-				if err := checkResponse(resp, q, MaxResponseBytes); err != nil {
+				if err := checkResponse(resp, q, wire.MaxResponseBytes); err != nil {
 					b.Fatal(err)
 				}
 				rows := openingRows(resp, own, nil)
@@ -391,46 +392,46 @@ func BenchmarkPullOpening(b *testing.B) {
 func TestPullOpeningUsesOnlySharedAuthorsWithDifferentDigests(t *testing.T) {
 	t.Parallel()
 	id := func(i int) string { return fmt.Sprintf("%064x", i) }
-	local := []store.StreamDetail{{E: "local", C: 1}}
-	prior := []store.StreamDetail{{E: "prior", C: 2}}
-	d := digestOf(local)
+	local := []wire.StreamDetail{{E: "local", C: 1}}
+	prior := []wire.StreamDetail{{E: "prior", C: 2}}
+	d := wire.Digest(local)
 	own := summary{
 		authors: []string{id(1), id(2), id(3), id(4)},
 		digests: map[string]string{id(1): d, id(2): d, id(3): d},
-		detail:  map[string][]store.StreamDetail{id(1): local, id(2): local, id(3): local},
+		detail:  map[string][]wire.StreamDetail{id(1): local, id(2): local, id(3): local},
 	}
-	q := &PullRequest{Sum: own.sum()}
-	resp := &PullResponse{
-		V: PullVersion, Log: PullLog{Heads: []string{id(1)}},
+	q := &wire.PullRequest{Sum: own.sum()}
+	resp := &wire.PullResponse{
+		V: wire.PullVersion, Log: wire.PullLog{Heads: []string{id(1)}},
 		Authors: []string{id(5), id(4), id(3), id(2)},
-		Digests: map[string]string{id(5): digestOf(prior), id(4): d, id(3): d},
+		Digests: map[string]string{id(5): wire.Digest(prior), id(4): d, id(3): d},
 	}
-	resp.Sum = sumOf(resp.Digests)
-	if err := checkResponse(resp, q, MaxResponseBytes); err != nil {
+	resp.Sum = wire.Sum(resp.Digests)
+	if err := checkResponse(resp, q, wire.MaxResponseBytes); err != nil {
 		t.Fatal(err)
 	}
 	if got := differingAuthors(own, resp); !slices.Equal(got, []string{id(2), id(4)}) {
 		t.Fatalf("differing authors: %v", got)
 	}
 	old := map[string]store.Observation{
-		id(5): {Digest: digestOf(prior), Detail: prior},
-		id(4): {Digest: digestOf(prior), Detail: prior},
+		id(5): {Digest: wire.Digest(prior), Detail: prior},
+		id(4): {Digest: wire.Digest(prior), Detail: prior},
 	}
 	rows := openingRows(resp, own, old)
-	if len(rows) != 4 || digestOf(rows[0].Detail) != digestOf(prior) || digestOf(rows[2].Detail) != d {
+	if len(rows) != 4 || wire.Digest(rows[0].Detail) != wire.Digest(prior) || wire.Digest(rows[2].Detail) != d {
 		t.Fatalf("expected prior detail for 5 and local detail for 3: %+v", rows)
 	}
 	if rows[3].Author != id(2) || rows[3].Detail == nil || len(rows[3].Detail) != 0 || rows[1].Detail != nil {
 		t.Fatalf("expected known empty detail for 2 and unknown detail for 4: %+v", rows)
 	}
 	resp.Authors[3] = id(3)
-	if checkResponse(resp, q, MaxResponseBytes) == nil {
+	if checkResponse(resp, q, wire.MaxResponseBytes) == nil {
 		t.Fatal("accepted a duplicate author")
 	}
 	resp.Authors[3] = id(2)
 	resp.Digests[id(1)] = d
-	resp.Sum = sumOf(resp.Digests)
-	if checkResponse(resp, q, MaxResponseBytes) == nil {
+	resp.Sum = wire.Sum(resp.Digests)
+	if checkResponse(resp, q, wire.MaxResponseBytes) == nil {
 		t.Fatal("accepted a digest for an unlisted author")
 	}
 }

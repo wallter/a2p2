@@ -6,6 +6,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 const (
@@ -352,7 +354,7 @@ func (s *Scheduler) dialable(in, members []string) []string {
 	}
 	some := false
 	for _, p := range members {
-		if p != s.x.r.m.ID && b.canDial(p) {
+		if p != s.x.r.m.ID && b.CanDial(p) {
 			some = true
 			break
 		}
@@ -362,7 +364,7 @@ func (s *Scheduler) dialable(in, members []string) []string {
 	}
 	var out []string
 	for _, p := range in {
-		if b.canDial(p) {
+		if b.CanDial(p) {
 			out = append(out, p)
 		}
 	}
@@ -481,7 +483,7 @@ func (s *Scheduler) failedAt(room, peer string, err error, gen int) {
 		gen = s.gen
 	}
 	ps := s.state(room, peer)
-	var pe *PullError
+	var pe *wire.PullError
 	errors.As(err, &pe)
 	switch {
 	case pe != nil && pe.Status == 403:

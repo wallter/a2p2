@@ -9,6 +9,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func (m *machine) allow(req localapi.AllowReq) (localapi.Permission, string) {
@@ -63,11 +64,11 @@ func TestAllowTwoDaemonsAreConnectedWithNobodyPresent(t *testing.T) {
 	inv := call[localapi.InviteResp](a, "allow/invite", localapi.AllowInviteReq{By: "claude-gpu", Room: "gpu"})
 	a.stop()
 	a.start()
-	if got := refusedCall(t, c, "room/join", localapi.JoinReq{Token: inv.Token}); got != node.JoinRefusedText(node.CodeBadSecret) {
+	if got := refusedCall(t, c, "room/join", localapi.JoinReq{Token: inv.Token}); got != node.JoinRefusedText(wire.CodeBadSecret) {
 		t.Fatalf("another computer's open: %s", got)
 	}
 	o := call[localapi.AcceptResp](b, "allow/join", localapi.AllowJoinReq{By: "codex-lab", Token: inv.Token, WaitMS: 60000})
-	if o.State != node.JoinStateSigned || o.Role != node.RoleMember {
+	if o.State != wire.JoinStateSigned || o.Role != node.RoleMember {
 		t.Fatalf("join: %+v", o)
 	}
 	for _, m := range []*machine{a, b} {

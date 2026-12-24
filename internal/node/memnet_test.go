@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type memNet struct {
@@ -15,19 +16,19 @@ type memNet struct {
 	down      map[string]bool
 	noInbound map[string]bool
 
-	lose func(from, to string, req *PullRequest, resp *PullResponse) bool
+	lose func(from, to string, req *wire.PullRequest, resp *wire.PullResponse) bool
 
-	tamper func(from, to string, resp *PullResponse)
+	tamper func(from, to string, resp *wire.PullResponse)
 
-	tamperReq func(from, to string, q *PullRequest)
+	tamperReq func(from, to string, q *wire.PullRequest)
 
 	reqBytes, respBytes []int
-	heard               []*PullRequest
+	heard               []*wire.PullRequest
 
 	pageText, offerText []string
 }
 
-var errUnreachable = &TransportError{Err: errors.New("peer unreachable")}
+var errUnreachable = &wire.TransportError{Err: errors.New("peer unreachable")}
 var errLost = errors.New("response lost")
 
 func newMemNet() *memNet {
@@ -40,14 +41,14 @@ func (n *memNet) attach(id string, x *Exchange) {
 	n.nodes[id] = x
 }
 
-func (n *memNet) link(from string) PullTransport { return memLink{n, from} }
+func (n *memNet) link(from string) wire.PullTransport { return memLink{n, from} }
 
 type memLink struct {
 	net  *memNet
 	from string
 }
 
-func (l memLink) Pull(ctx context.Context, peer string, req *PullRequest) (*PullResponse, error) {
+func (l memLink) Pull(ctx context.Context, peer string, req *wire.PullRequest) (*wire.PullResponse, error) {
 	n := l.net
 	n.mu.Lock()
 	x := n.nodes[peer]
@@ -64,10 +65,10 @@ func (l memLink) Pull(ctx context.Context, peer string, req *PullRequest) (*Pull
 	n.reqBytes = append(n.reqBytes, len(b))
 	n.mu.Unlock()
 	if len(b) > maxRequestBytes {
-		return nil, pullErr(413, CodeTooLarge, "")
+		return nil, wire.Refuse(413, wire.CodeTooLarge, "")
 	}
 
-	qp, perr := DecodePullRequest(b)
+	qp, perr := wire.DecodePullRequest(b)
 	if perr != nil {
 		return nil, perr
 	}
@@ -84,7 +85,7 @@ func (l memLink) Pull(ctx context.Context, peer string, req *PullRequest) (*Pull
 	n.mu.Unlock()
 	resp, err := x.Serve(ctx, l.from, &q)
 	if err != nil {
-		var pe *PullError
+		var pe *wire.PullError
 		if errors.As(err, &pe) {
 			c := *pe
 			return nil, &c
@@ -100,7 +101,7 @@ func (l memLink) Pull(ctx context.Context, peer string, req *PullRequest) (*Pull
 	n.pageText = append(n.pageText, withText(resp.Page)...)
 	lose, tamper := n.lose, n.tamper
 	n.mu.Unlock()
-	op, err := DecodePullResponse(rb)
+	op, err := wire.DecodePullResponse(rb)
 	if err != nil {
 		return nil, err
 	}

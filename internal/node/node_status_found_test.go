@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/core"
 )
 
@@ -31,7 +32,7 @@ func TestStatusWritersOfCurrentMembersSurviveRemovedMachinesFlood(t *testing.T) 
 	}
 
 	a.change(room, Change{Kind: core.EntryRemove, Target: b.id})
-	s, err := OpenSurface(context.Background(), a.m, a.r, SurfaceOpts{Name: "a", Book: NewAddrBook()})
+	s, err := OpenSurface(context.Background(), a.m, a.r, SurfaceOpts{Name: "a", Book: addrbook.NewBook()})
 	if err != nil {
 		t.Fatal(err)
 	}

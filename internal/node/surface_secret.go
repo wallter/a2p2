@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 const (
@@ -89,8 +90,8 @@ func (s *Surface) SendSecret(ctx context.Context, in SecretSendInput) (SecretSen
 	switch {
 	case len(in.Data) == 0:
 		return SecretSent{}, userErr("the secret is empty")
-	case len(in.Data) > SecretMaxBytes:
-		return SecretSent{}, userErr("the secret is over %d bytes", SecretMaxBytes)
+	case len(in.Data) > wire.SecretMaxBytes:
+		return SecretSent{}, userErr("the secret is over %d bytes", wire.SecretMaxBytes)
 	case in.TTL < 0 || in.TTL > secretMaxTTL:
 		return SecretSent{}, userErr("the lifetime is at most %s", secretMaxTTL)
 	case in.RoomMembers == (len(in.ToMachines) > 0):

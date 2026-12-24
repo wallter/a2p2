@@ -6,7 +6,6 @@ import (
 )
 
 const (
-	SecretMaxBytes   = 64 << 10
 	secretRAMBudget  = 1 << 20
 	secretMaxTTL     = 24 * time.Hour
 	secretDefaultTTL = 30 * time.Minute

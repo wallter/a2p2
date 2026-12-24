@@ -7,6 +7,15 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
+)
+
+const pullRoundsPerPull = 32
+
+// The limits a test lowers to reach them.
+var (
+	maxRequestBytes = wire.MaxRequestBytes
+	maxLogExtra     = wire.MaxLogExtra
 )
 
 type PullOpts struct {
@@ -45,7 +54,7 @@ type PullStats struct {
 
 	resume string
 
-	wants []PullWant // of the last answer that had any
+	wants []wire.PullWant // of the last answer that had any
 }
 
 type refusal struct {
@@ -138,7 +147,7 @@ func (r *Rooms) caughtUp(room, peer string, gen int64, heads []string) {
 func (r *Rooms) caughtUpLocked(room, peer string, gen int64, heads []string) {
 	rl := r.rooms[room]
 
-	if rl == nil || gen != 0 && rl.gen != gen || len(heads) == 0 || len(heads) >= MaxLogHeads ||
+	if rl == nil || gen != 0 && rl.gen != gen || len(heads) == 0 || len(heads) >= wire.MaxLogHeads ||
 		!slices.Contains(rl.st.Members, peer) {
 		return
 	}

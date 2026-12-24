@@ -12,10 +12,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
-	"github.com/wallter/a2p2/internal/node"
 )
 
 func withHeldPeer(p localapi.Peer) func(http.Handler) http.Handler {
@@ -45,7 +45,7 @@ func TestStatusAndDoctorPrintTheHeldAddressesTheLocalAPIReports(t *testing.T) {
 	}
 	held := "127.0.0.1:6379"
 	p := localapi.Peer{Node: strings.Repeat("c", 64), Name: "gamma", Addrs: []string{held, "198.51.100.7:7423"},
-		Held: []node.HeldAddr{{Addr: held, Why: node.AddrRefusal(held)}}}
+		Held: []addrbook.HeldAddr{{Addr: held, Why: addrbook.Refusal(held)}}}
 	d := newDaemonForCLIWith(t, withHeldPeer(p))
 	want := heldText(p.Held)
 	if !strings.Contains(want, "a2p2 join") || !strings.Contains(want, "loopback") {

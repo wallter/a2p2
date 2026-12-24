@@ -9,6 +9,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func restoredAdmin(t *testing.T) (a, b *pnode, net *memNet, room string, q store.Request) {
@@ -36,7 +37,7 @@ func notCaughtUp(err error) bool { return errors.Is(err, ErrNotCaughtUp) }
 func TestAnExchangeWhoseAdvertisedHeadsAreNotAcceptedDoesNotUnlockSigning(t *testing.T) {
 	t.Parallel()
 	a, b, net, room, q := restoredAdmin(t)
-	net.tamper = func(_, _ string, resp *PullResponse) { resp.Log.Entries, resp.Log.More = nil, false }
+	net.tamper = func(_, _ string, resp *wire.PullResponse) { resp.Log.Entries, resp.Log.More = nil, false }
 	if _, err := a.pullFrom(room, b, PullOpts{}); err != nil {
 		t.Fatalf("the withheld exchange: %v", err)
 	}
@@ -87,7 +88,7 @@ func TestAJoinUnlocksSigningOnlyWhenItCompletes(t *testing.T) {
 		t.Fatal("caught up before the join completed")
 	}
 	os, err := j.Resume(context.Background(), time.Minute)
-	if err != nil || len(os) != 1 || os[0].State != JoinStateSigned {
+	if err != nil || len(os) != 1 || os[0].State != wire.JoinStateSigned {
 		t.Fatalf("resume: %+v %v", os, err)
 	}
 	if !b.r.rooms[room].pulled {

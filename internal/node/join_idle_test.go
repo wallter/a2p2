@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestIdleResumeLeavesDroppedAddressesOut(t *testing.T) {
@@ -16,7 +18,7 @@ func TestIdleResumeLeavesDroppedAddressesOut(t *testing.T) {
 	a, b := newLNode(t, "a", clock), newLNode(t, "b", clock)
 	net := newJoinNet()
 	net.serve(a)
-	s := &Surface{m: b.m, j: b.joiner(net), book: NewAddrBook(), net: Network{State: NetworkOn}}
+	s := &Surface{m: b.m, j: b.joiner(net), book: addrbook.NewBook(), net: Network{State: NetworkOn}}
 	resume := func() []JoinOutcome {
 		t.Helper()
 		got, err := s.ResumeJoins(ctx, 0)
@@ -31,27 +33,27 @@ func TestIdleResumeLeavesDroppedAddressesOut(t *testing.T) {
 	room := a.create("team")
 	token := a.invite(room, RoleMember, false)
 	b.preview(s.j, token)
-	if o, err := s.JoinAccept(ctx, token, previewOf(s.j, token), 0); err != nil || o.State != JoinStateAccepted {
+	if o, err := s.JoinAccept(ctx, token, previewOf(s.j, token), 0); err != nil || o.State != wire.JoinStateAccepted {
 		t.Fatalf("accept: %+v %v", o, err)
 	}
 	exchange := &Exchange{r: b.r, book: s.book}
 	exchange.keepBook()
-	wantOutcome(t, resume(), JoinStateAccepted, "")
-	if s.book.canDial(a.id) {
+	wantOutcome(t, resume(), wire.JoinStateAccepted, "")
+	if s.book.CanDial(a.id) {
 		t.Fatal("pending poll restored a nonmember")
 	}
 
 	a.confirm(a.onlyRequest(room).ID)
-	wantOutcome(t, resume(), JoinStateSigned, "")
+	wantOutcome(t, resume(), wire.JoinStateSigned, "")
 	exchange.keepBook()
-	if !s.book.canDial(a.id) {
+	if !s.book.CanDial(a.id) {
 		t.Fatal("approval did not restore the admin address")
 	}
 	s.book.Keep(func(n string) bool { return n != a.id })
-	if s.book.canDial(a.id) {
+	if s.book.CanDial(a.id) {
 		t.Fatal("failed address still present")
 	}
-	if got := resume(); len(got) != 0 || s.book.canDial(a.id) {
+	if got := resume(); len(got) != 0 || s.book.CanDial(a.id) {
 		t.Fatalf("idle poll restored a dropped address: %v %+v", s.book.Addrs(a.id), got)
 	}
 	c := newLNode(t, "c", clock)
@@ -62,15 +64,15 @@ func TestIdleResumeLeavesDroppedAddressesOut(t *testing.T) {
 	if _, err := s.JoinAccept(ctx, token, previewOf(s.j, token), 0); err != nil {
 		t.Fatal(err)
 	}
-	if !s.book.canDial(c.id) || s.book.canDial(a.id) {
+	if !s.book.CanDial(c.id) || s.book.CanDial(a.id) {
 		t.Fatal("accept must learn only its own admin")
 	}
 	c.confirm(c.onlyRequest(other).ID)
-	wantOutcome(t, resume(), JoinStateSigned, "")
-	if !s.book.canDial(c.id) || s.book.canDial(a.id) {
+	wantOutcome(t, resume(), wire.JoinStateSigned, "")
+	if !s.book.CanDial(c.id) || s.book.CanDial(a.id) {
 		t.Fatal("admission must learn only its own admin")
 	}
-	if err := s.SeedBook(ctx); err != nil || !s.book.canDial(a.id) {
+	if err := s.SeedBook(ctx); err != nil || !s.book.CanDial(a.id) {
 		t.Fatalf("startup did not reload recorded joins: %v", err)
 	}
 }
@@ -94,7 +96,7 @@ func BenchmarkIdleJoinResume(b *testing.B) {
 				}
 			}
 			m := &Machine{st: st}
-			s := &Surface{m: m, j: NewJoiner(&Rooms{m: m}, nil, JoinerOpts{}), book: NewAddrBook(), net: Network{State: NetworkOn}}
+			s := &Surface{m: m, j: NewJoiner(&Rooms{m: m}, nil, JoinerOpts{}), book: addrbook.NewBook(), net: Network{State: NetworkOn}}
 			if err := s.SeedBook(ctx); err != nil {
 				b.Fatal(err)
 			}

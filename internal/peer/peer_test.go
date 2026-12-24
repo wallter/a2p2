@@ -25,8 +25,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 var bg = context.Background()
@@ -62,26 +64,26 @@ func serve(t *testing.T, id *Identity, h Handler, wrap func(net.Listener) net.Li
 // a member.
 type noRoutes struct{}
 
-func (noRoutes) MayAsk(string) *node.PullError { return &node.PullError{Status: http.StatusNotFound} }
+func (noRoutes) MayAsk(string) *wire.PullError { return &wire.PullError{Status: http.StatusNotFound} }
 
-func (noRoutes) DialBack(context.Context, string, string, *node.DialBackRequest) (*node.DialBackResponse, *node.PullError) {
+func (noRoutes) DialBack(context.Context, string, string, *wire.DialBackRequest) (*wire.DialBackResponse, *wire.PullError) {
 	panic("DialBack after a refusal")
 }
 
-func (noRoutes) ServeGet(context.Context, string, node.FileGet) (*node.FileServe, error) {
-	return nil, node.ErrNotHeldFile
+func (noRoutes) ServeGet(context.Context, string, wire.FileGet) (*wire.FileServe, error) {
+	return nil, wire.ErrNotHeldFile
 }
 
-func (noRoutes) ServePut(context.Context, string, node.FilePut, io.Reader) (int64, error) {
-	return 0, node.ErrNotHeldFile
+func (noRoutes) ServePut(context.Context, string, wire.FilePut, io.Reader) (int64, error) {
+	return 0, wire.ErrNotHeldFile
 }
 
 func (noRoutes) ServeSecretGet(context.Context, string, string, string, string) ([]byte, time.Duration, error) {
-	return nil, 0, node.ErrNotHeldFile
+	return nil, 0, wire.ErrNotHeldFile
 }
 
 func (noRoutes) ServeSecretPut(context.Context, string, string, string, string, []byte, time.Duration) error {
-	return node.ErrNotHeldFile
+	return wire.ErrNotHeldFile
 }
 
 func (noRoutes) Inbound(string, string) {}
@@ -96,24 +98,24 @@ type countH struct {
 	from  atomic.Value
 }
 
-func (h *countH) Serve(_ context.Context, from string, q *node.PullRequest) (*node.PullResponse, error) {
+func (h *countH) Serve(_ context.Context, from string, q *wire.PullRequest) (*wire.PullResponse, error) {
 	h.calls.Add(1)
 	h.from.Store(from)
-	return &node.PullResponse{V: node.PullVersion, Same: true, Log: node.PullLog{Heads: q.Log.Heads}}, nil
+	return &wire.PullResponse{V: wire.PullVersion, Same: true, Log: wire.PullLog{Heads: q.Log.Heads}}, nil
 }
 
-func (h *countH) Handle(_ context.Context, key *core.PublicKey, _ string, _ []byte) node.JoinReply {
+func (h *countH) Handle(_ context.Context, key *core.PublicKey, _ string, _ []byte) wire.JoinReply {
 	h.calls.Add(1)
 	from := ""
 	if key != nil {
 		from = key.NodeID()
 	}
 	h.from.Store(from)
-	return node.JoinReply{Status: http.StatusOK, Body: []byte(`{}`)}
+	return wire.JoinReply{Status: http.StatusOK, Body: []byte(`{}`)}
 }
 
-func opening() *node.PullRequest {
-	return &node.PullRequest{V: node.PullVersion, Room: tRoom, Sum: strings.Repeat("0", 96), Log: node.PullLog{Heads: []string{tHead}}}
+func opening() *wire.PullRequest {
+	return &wire.PullRequest{V: wire.PullVersion, Room: tRoom, Sum: strings.Repeat("0", 96), Log: wire.PullLog{Heads: []string{tHead}}}
 }
 
 func TestPinningRefusesWrongServerKey(t *testing.T) {
@@ -122,7 +124,7 @@ func TestPinningRefusesWrongServerKey(t *testing.T) {
 	y := newID(t)
 	addr := serve(t, y, h, nil)
 	client := newID(t)
-	book := node.NewAddrBook()
+	book := addrbook.NewBook()
 	cl := NewPullClient(client, book)
 	t.Cleanup(cl.Close)
 	x := newID(t).NodeID()

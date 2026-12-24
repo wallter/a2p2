@@ -10,20 +10,13 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/wire"
 )
-
-type StreamDetail struct {
-	E  string  `json:"e"`
-	C  int64   `json:"c"`
-	X  int64   `json:"x"`
-	NB []int64 `json:"nb,omitempty"`
-	W  []int64 `json:"w,omitempty"`
-}
 
 type Observation struct {
 	Author string
 	Digest string
-	Detail []StreamDetail
+	Detail []wire.StreamDetail
 	Log    *PeerLog
 	At     time.Time
 }
@@ -73,7 +66,7 @@ func (rd *Reader) Observed(room, peer string) ([]Observation, error) {
 					return nil, errors.New("stored peer log does not parse")
 				}
 			} else {
-				o.Detail = []StreamDetail{}
+				o.Detail = []wire.StreamDetail{}
 				if err := json.Unmarshal([]byte(detail.String), &o.Detail); err != nil {
 					return nil, errors.New("stored detail does not parse")
 				}
@@ -123,7 +116,7 @@ func (rd *Reader) Copies(room, author, epoch string, seq int64) ([]Copy, error) 
 		if err := rows.Scan(&peer, &detail, &at); err != nil {
 			return nil, err
 		}
-		var d []StreamDetail
+		var d []wire.StreamDetail
 		if err := json.Unmarshal([]byte(detail), &d); err != nil {
 			return nil, errors.New("stored detail does not parse")
 		}
@@ -134,7 +127,7 @@ func (rd *Reader) Copies(room, author, epoch string, seq int64) ([]Copy, error) 
 	return out, rows.Err()
 }
 
-func HoldsText(detail []StreamDetail, epoch string, seq int64) bool {
+func HoldsText(detail []wire.StreamDetail, epoch string, seq int64) bool {
 	for _, s := range detail {
 		if s.E != epoch {
 			continue
@@ -317,7 +310,7 @@ func (t *Tx) otherKnown(room, peer, author, epoch string, elig reportFilter) (kn
 		if err := rows.Scan(&p, &detail, &when); err != nil {
 			return 0, "", 0, err
 		}
-		var ds []StreamDetail
+		var ds []wire.StreamDetail
 		if !elig.ok(p, when) || json.Unmarshal([]byte(detail), &ds) != nil {
 			continue
 		}

@@ -11,8 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestAStoredVerifiedAddressOnLoopbackOrLinkLocalIsHeldAndNotDialled(t *testing.T) {
@@ -35,7 +37,7 @@ func TestAStoredVerifiedAddressOnLoopbackOrLinkLocalIsHeldAndNotDialled(t *testi
 	}); err != nil {
 		t.Fatal(err)
 	}
-	book, err := node.LoadAddrBook(ctx, st)
+	book, err := addrbook.LoadBook(ctx, st)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,8 +48,8 @@ func TestAStoredVerifiedAddressOnLoopbackOrLinkLocalIsHeldAndNotDialled(t *testi
 		}
 	}
 	held := book.Held(a.node())
-	if len(held) != 2 || !slices.ContainsFunc(held, func(h node.HeldAddr) bool { return h.Addr == loop && h.Why != "" }) ||
-		!slices.ContainsFunc(held, func(h node.HeldAddr) bool { return h.Addr == link && h.Why != "" }) {
+	if len(held) != 2 || !slices.ContainsFunc(held, func(h addrbook.HeldAddr) bool { return h.Addr == loop && h.Why != "" }) ||
+		!slices.ContainsFunc(held, func(h addrbook.HeldAddr) bool { return h.Addr == link && h.Why != "" }) {
 		t.Fatalf("held: %+v", held)
 	}
 	cl := NewPullClient(b.id, book)
@@ -89,7 +91,7 @@ func TestThePullLoopMakesNoRequestForAnAddressTheRuleRefuses(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	book, err := node.LoadAddrBook(ctx, st)
+	book, err := addrbook.LoadBook(ctx, st)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +101,7 @@ func TestThePullLoopMakesNoRequestForAnAddressTheRuleRefuses(t *testing.T) {
 	cl.mu.Lock()
 	cl.clients[peer] = &http.Client{Transport: rec}
 	cl.mu.Unlock()
-	if _, err := cl.Pull(ctx, peer, &node.PullRequest{V: node.PullVersion}); err == nil {
+	if _, err := cl.Pull(ctx, peer, &wire.PullRequest{V: wire.PullVersion}); err == nil {
 		t.Fatal("a pull answered by a transport that answers nothing")
 	}
 	rec.mu.Lock()
@@ -123,7 +125,7 @@ func TestTheDialRefusesAnAddressTheRuleRefusesForAnyRequest(t *testing.T) {
 	if err := st.SetPeerAddrs(ctx, peer, []store.PeerAddr{{Node: peer, Addr: addr, Source: store.AddrSelf, Seen: time.Now(), Good: true}}); err != nil {
 		t.Fatal(err)
 	}
-	book, err := node.LoadAddrBook(ctx, st)
+	book, err := addrbook.LoadBook(ctx, st)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +135,7 @@ func TestTheDialRefusesAnAddressTheRuleRefusesForAnyRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cl.client(peer).Do(req); !errors.Is(err, node.ErrAddrRefused) {
+	if _, err := cl.client(peer).Do(req); !errors.Is(err, wire.ErrAddrRefused) {
 		t.Fatalf("a request to a refused address: %v", err)
 	}
 	if !probe.none(t) {
@@ -154,7 +156,7 @@ func TestTheDialRefusesARefusedNameBeforeItChargesTheBudgets(t *testing.T) {
 	if err := st.SetPeerAddrs(ctx, peer, []store.PeerAddr{{Node: peer, Addr: name, Source: store.AddrSelf, Seen: time.Now(), Good: true}}); err != nil {
 		t.Fatal(err)
 	}
-	book, err := node.LoadAddrBook(ctx, st)
+	book, err := addrbook.LoadBook(ctx, st)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +171,7 @@ func TestTheDialRefusesARefusedNameBeforeItChargesTheBudgets(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 3 {
-		if _, err := cl.client(peer).Do(req); !errors.Is(err, node.ErrAddrRefused) {
+		if _, err := cl.client(peer).Do(req); !errors.Is(err, wire.ErrAddrRefused) {
 			t.Fatalf("a refused name: %v", err)
 		}
 	}
@@ -193,7 +195,7 @@ func TestAVerifiedNameIsChargedToTheDialBudgets(t *testing.T) {
 	if err := st.SetPeerAddrs(ctx, peer, []store.PeerAddr{{Node: peer, Addr: name, Source: store.AddrSelf, Seen: time.Now(), Good: true}}); err != nil {
 		t.Fatal(err)
 	}
-	book, err := node.LoadAddrBook(ctx, st)
+	book, err := addrbook.LoadBook(ctx, st)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +215,7 @@ func TestAVerifiedNameIsChargedToTheDialBudgets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cl.client(peer).Do(req); !errors.Is(err, node.ErrDialBudget) {
+	if _, err := cl.client(peer).Do(req); !errors.Is(err, wire.ErrDialBudget) {
 		t.Fatalf("a verified name with the budget spent: %v", err)
 	}
 	if lookups != 0 {
@@ -226,7 +228,7 @@ func TestAVerifiedLiteralAddressIsDialledWithTheBudgetsSpent(t *testing.T) {
 	a, b := newPM(t, "a", true), newPM(t, "b", true)
 	room := group(t, a, b)
 	b.mustPull(room, a, node.PullOpts{})
-	if !slices.ContainsFunc(b.book.Dial(a.node()), func(d node.DialAddr) bool { return d.Addr == a.addr && d.Good }) {
+	if !slices.ContainsFunc(b.book.Dial(a.node()), func(d addrbook.DialAddr) bool { return d.Addr == a.addr && d.Good }) {
 		t.Fatal("a's address is not marked verified")
 	}
 	b.cl.client(a.node()).CloseIdleConnections()
