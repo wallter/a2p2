@@ -199,6 +199,30 @@ func TestUninstallLeavesTheWholeHomeAsItWasBeforeInstall(t *testing.T) {
 	}
 }
 
+// On macOS a home under /var is one: /var is a link to /private/var.
+func TestUninstallRemovesTheFoldersItMadeInAHomeBehindALink(t *testing.T) {
+	for _, name := range hookNames {
+		o, _ := setup(t)
+		link := filepath.Join(t.TempDir(), "home")
+		if err := os.Symlink(o.HomeDir, link); err != nil {
+			t.Fatal(err)
+		}
+		o.HomeDir = link
+		o.Run = fakeCLI(o.HomeDir)
+		if _, err := Install(name, o); err != nil {
+			t.Fatal(err)
+		}
+		rep, err := Uninstall(name, o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		left, err := os.ReadDir(link)
+		if err != nil || len(left) > 0 {
+			t.Errorf("%s: uninstall left %v (%v)\n%s", name, left, err, rep)
+		}
+	}
+}
+
 func TestCodexInstallApprovesNothingAndSaysHowToDoItByHand(t *testing.T) {
 	o, _ := setup(t)
 	o.Run = fakeCLI(o.HomeDir)

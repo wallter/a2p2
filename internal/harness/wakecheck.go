@@ -1,6 +1,10 @@
 package harness
 
-import "github.com/wallter/a2p2/internal/daemon"
+import (
+	"strings"
+
+	"github.com/wallter/a2p2/internal/daemon"
+)
 
 // Check.Status of a line that is no pass or failure.
 const (
@@ -29,6 +33,14 @@ func wakeCheck(name string, o Options) Check {
 		c.Fix = "tell the agent to do that after each turn"
 	default:
 		c.Info, c.Fix = "no: a2p2 has no way to wake it yet", betweenSteps
+		return c
+	}
+	if on := o.Waiting[name]; name != "claude" && len(on) > 0 {
+		c.OK, c.Status, c.Fix = true, "", ""
+		c.Info = "yes, while a2p2 wait is open: now for " + strings.Join(on[:min(len(on), maxNamed)], ", ") + plusMore(len(on))
+		if name == "codex" {
+			c.Info += ", if it runs with --notify-to (doctor cannot see that)"
+		}
 	}
 	return c
 }

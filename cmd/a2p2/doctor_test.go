@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -12,6 +13,8 @@ import (
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/store"
 )
 
 func doctorOutput(t *testing.T, mode os.FileMode, onPath ...string) (string, error) {
@@ -132,5 +135,26 @@ func TestDoctorOpenFilesWarnsWithoutFailing(t *testing.T) {
 				t.Fatalf("invented a count: %s", c.Info)
 			}
 		})
+	}
+}
+
+func TestDoctorCountsOnlyOpenWaitsThatOutliveATurn(t *testing.T) {
+	t.Parallel()
+	var st localapi.Status
+	st.Listeners = map[string]node.Listener{}
+	for _, x := range []struct{ label, harness, state, kind string }{
+		{"watch", "codex", node.ListenerOpen, node.ListenWatch},
+		{"once", "codex", node.ListenerOpen, node.ListenWait},
+		{"in-turn", "codex", node.ListenerOpen, node.ListenInbox},
+		{"over", "codex", node.ListenerEnded, node.ListenWatch},
+		{"other", "agy", node.ListenerOpen, node.ListenWait},
+	} {
+		a := store.Agent{ID: x.label + "@m", Label: x.label, Harness: x.harness}
+		st.Agents = append(st.Agents, a)
+		st.Listeners[a.ID] = node.Listener{State: x.state, Kind: x.kind}
+	}
+	want := map[string][]string{"codex": {"once", "watch"}, "agy": {"other"}}
+	if got := openWaits(st); !reflect.DeepEqual(got, want) {
+		t.Fatalf("%v, want %v", got, want)
 	}
 }

@@ -8,12 +8,19 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Changed
+
+- `a2p2 doctor` says that mail wakes Codex, Antigravity or Hermes while `a2p2 wait` is
+  open for an agent of it, and names the agents. It said "no" before.
+
 ### Fixed
 
 - A command whose output was read by a program that stopped early, such as
   `a2p2 inbox --peek 2>&1 | grep -q TEXT` under `pipefail`, could end with exit
   141 after its work was done, a `send` too. A hint on stderr that nobody reads
   no longer changes the exit code.
+- `a2p2 uninstall` left an empty settings folder, such as `.claude`, that install had
+  made, if the path of the home goes through a link, as `/var` does on macOS.
 
 ## [0.19.0] - 2026-12-22
 

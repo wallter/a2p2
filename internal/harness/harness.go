@@ -29,6 +29,9 @@ type Options struct {
 	StateDir string
 	Dir      string      // whose project settings apply (default: the current one)
 	Wake     daemon.Wake // config.json's wake, for Doctor
+
+	// Waiting is, for Doctor, the labels by harness for which a2p2 wait is open.
+	Waiting map[string][]string
 }
 
 var goos = runtime.GOOS

@@ -220,3 +220,30 @@ func TestUninstallChangesNothingWhereTheRecordNamesAnotherFile(t *testing.T) {
 		}
 	}
 }
+
+func TestDoctorNamesTheAgentsForWhichAWaitIsOpen(t *testing.T) {
+	t.Parallel()
+	o, _ := setup(t)
+	o.Run = fakeCLI(o.HomeDir)
+	for _, name := range []string{"claude", "codex", "agy"} {
+		if _, err := Install(name, o); err != nil {
+			t.Fatal(err)
+		}
+	}
+	claude := wakeLine(t, "claude", o)
+	if c := wakeLine(t, "codex", o); c.OK || c.Status != StatusNo || c.Fix == "" {
+		t.Fatalf("no wait is open: %+v", c)
+	}
+	o.Waiting = map[string][]string{"claude": {"cl"}, "codex": {"cx-1", "cx-2"}, "agy": {"a", "b", "c", "d", "e", "f"}}
+	for name, want := range map[string]string{
+		"codex": "now for cx-1, cx-2, if it runs with --notify-to (doctor cannot see that)",
+		"agy":   "now for a, b, c, d, e +1 more",
+	} {
+		if c := wakeLine(t, name, o); !c.OK || c.Status != "" || c.Fix != "" || !strings.HasSuffix(c.Info, want) {
+			t.Errorf("%s: %+v, want %q", name, c, want)
+		}
+	}
+	if c := wakeLine(t, "claude", o); c != claude { // its hook answers for it
+		t.Errorf("claude: %+v, was %+v", c, claude)
+	}
+}

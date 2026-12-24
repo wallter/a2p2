@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/daemon"
@@ -59,6 +60,22 @@ func openFilesCheck(f localapi.OpenFiles) harness.Check {
 	return ch
 }
 
+// openWaits lists by harness the agents for which a2p2 wait is open. An inbox
+// call that waits ends with its turn, so it does not count.
+func openWaits(st localapi.Status) map[string][]string {
+	out := map[string][]string{}
+	for _, a := range st.Agents {
+		l := st.Listeners[a.ID]
+		if l.State == node.ListenerOpen && (l.Kind == node.ListenWait || l.Kind == node.ListenWatch) {
+			out[a.Harness] = append(out[a.Harness], a.Label)
+		}
+	}
+	for _, labels := range out {
+		slices.Sort(labels)
+	}
+	return out
+}
+
 func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 	checks := []harness.Check{}
 	add := func(name string, err error, info, fix string) {
@@ -95,6 +112,7 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 					warns = append(warns, harness.Check{Name: "daemon version", OK: true, Info: "warning: " + line})
 				}
 			}
+			o.Waiting = openWaits(st)
 			if u := st.Unattended; u != nil {
 				warns = append(warns, harness.Check{Name: "person", OK: true, Info: "warning: " + personUseText(*u)})
 			}

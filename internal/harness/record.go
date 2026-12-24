@@ -69,9 +69,7 @@ func loadRecord(name string, o Options) (*record, error) {
 // the record names, so that nothing is removed or put back in the wrong one.
 func (r *record) check(file string, o Options) error {
 	real := func(p string) string {
-		if dir, err := filepath.EvalSymlinks(filepath.Dir(p)); err == nil {
-			p = filepath.Join(dir, filepath.Base(p))
-		}
+		p = realFolder(p)
 		if p, err := resolve(p); err == nil {
 			return p
 		}
@@ -83,6 +81,16 @@ func (r *record) check(file string, o Options) error {
 	p, _ := recordPath(r.Harness, o, false)
 	return fmt.Errorf("a2p2 installed into %s, but %s uses %s here; nothing was changed. Run uninstall with the settings folder "+
 		"that install had, or, if that is gone, move %s aside", r.File, r.Harness, file, p)
+}
+
+// realFolder is p with the links in the path of its folder resolved, but not p
+// itself. A file that install creates is recorded as it was named, and has
+// another spelling once it is there and can be resolved.
+func realFolder(p string) string {
+	if dir, err := filepath.EvalSymlinks(filepath.Dir(p)); err == nil {
+		return filepath.Join(dir, filepath.Base(p))
+	}
+	return p
 }
 
 func saveRecord(r *record, o Options) error {

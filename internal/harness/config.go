@@ -363,8 +363,9 @@ func restoreRecorded(path string, cur, disk []byte, onDisk, empty bool, eq func(
 			}
 			if empty {
 
+				file := realFolder(path) // before its folders go
 				for _, d := range strings.Split(string(made), "\n") {
-					if !isStrictAncestorDir(path, d) {
+					if d == "" || !isStrictAncestorDir(file, realFolder(d)) {
 						continue
 					}
 					if st, err := os.Lstat(d); err == nil && st.IsDir() {
