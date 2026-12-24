@@ -233,7 +233,7 @@ an invite.
   message was written, not who typed it.
 - Room labels, machine names, file names and message text can come from
   another machine, and its owner may be someone else. Where a2p2
-  shows them (the text a person approves in `confirm`, `alerts` and on
+  shows them (the text a person approves in `confirm`, `doctor` and on
   the page, the join preview, the CLI's messages, alerts, room lists,
   status, `net check` (members' addresses and probe details among
   them), `confirm`, `join`, `fetch`, doctor and error lines, the page,

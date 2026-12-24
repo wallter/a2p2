@@ -6,7 +6,6 @@ import (
 
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
-	"github.com/wallter/a2p2/internal/node"
 )
 
 // What send and reply take as their text, and what they refuse as a mistake: a
@@ -36,7 +35,7 @@ func (c *cmd) parseWithText(args []string) error {
 // checkRoomWord refuses a text of several arguments whose first is a room: the
 // room was meant to be given with --room.
 func (c *cmd) checkRoomWord(words []string) error {
-	if len(words) < 2 || words[0] == node.LocalLabel || words[0] == "" {
+	if len(words) < 2 || words[0] == "" {
 		return nil
 	}
 	cl, err := c.client()

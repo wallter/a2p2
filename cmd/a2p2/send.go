@@ -41,8 +41,8 @@ func send(c *cmd, args []string) error {
 	switch {
 	case clientRef != "" && len(files) != 0:
 		return flagError("--client-ref cannot be combined with --file")
-	case *replaces != "" && (len(to.multi) > 0 || *replyTo != "" || len(choices) > 0):
-		return flagError("--replaces keeps the original recipients, parent and choices. Use a new message to change them")
+	case *replaces != "" && (*replyTo != "" || len(choices) > 0):
+		return flagError("--replaces takes new text and files, and the same --to or none; leave out --reply-to and --choice")
 	case len(files) > 0 && len(choices) > 0:
 		return flagError("--file cannot be combined with --choice")
 	case everyone && len(to.multi) != 1:

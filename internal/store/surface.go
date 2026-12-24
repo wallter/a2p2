@@ -177,6 +177,12 @@ const (
 		ORDER BY created DESC LIMIT 1`
 	wroteSince = `SELECT EXISTS (SELECT 1 FROM records
 		WHERE room = ? AND kind = 'message' AND created >= ? AND author = ? AND agent = ?)`
+	unanswered = `SELECT m.id FROM records m WHERE m.room = ?1 AND m.kind = 'message' AND m.created BETWEEN ?2 AND ?3
+		AND m.author = ?4 AND m.agent = ?5
+		AND NOT EXISTS (SELECT 1 FROM records r WHERE r.room = ?1 AND r.parent = m.id AND r.kind = 'message' AND r.effect = 'ok'
+			AND (r.author <> ?4 OR r.agent <> ?5))
+		AND NOT EXISTS (SELECT 1 FROM records h WHERE h.room = ?1 AND h.ref = m.id AND h.kind IN ('handled', 'withdraw') AND h.effect = 'ok')
+		ORDER BY m.created DESC`
 	roomWriters = `SELECT author, agent, MAX(created) AS last FROM records
 		WHERE room = ? AND kind = 'message' GROUP BY author, agent ORDER BY last DESC, author, agent`
 )
@@ -207,6 +213,25 @@ func (rd *Reader) LastWrote(room, node, label string) (time.Time, error) {
 		return time.Time{}, nil
 	}
 	return fromMS(at), err
+}
+
+// Unanswered lists the messages an agent wrote in a room between two times
+// that nobody else replied to, reported handled, or that were withdrawn, newest
+// first.
+func (rd *Reader) Unanswered(room, node, label string, from, to time.Time) (ids []string, err error) {
+	rows, err := rd.tx.Query(unanswered, room, ms(from), ms(to), node, label)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
 
 // WroteSince reports whether an agent posted in a room since then.

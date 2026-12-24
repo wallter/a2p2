@@ -12,7 +12,7 @@ import (
 func TestWaitOutOfRangeIsReportedInTheFlagsTerms(t *testing.T) {
 	t.Parallel()
 	d := newDaemonForCLI(t)
-	for name, fn := range map[string]func(*cmd, []string) error{"alerts": alerts, "fetch": fetch} {
+	for name, fn := range map[string]func(*cmd, []string) error{"doctor": doctor, "fetch": fetch} {
 		c := newCmd(context.Background(), name)
 		c.fs.SetOutput(io.Discard)
 		c.cl = d.cl

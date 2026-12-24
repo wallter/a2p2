@@ -78,9 +78,9 @@ func agentStatus(c *cmd, target mailboxTarget, all bool, out io.Writer) error {
 	if err := target.checkID(view.Agent); err != nil {
 		return err
 	}
-	rooms, quiet, level := view.Rooms, 0, ""
+	rooms, quiet := view.Rooms, 0
 	if !all {
-		rooms, quiet, level = shownRooms(view.Rooms)
+		rooms, quiet = shownRooms(view.Rooms)
 	}
 	if *c.json {
 		if quiet == 0 {
@@ -138,10 +138,10 @@ func agentStatus(c *cmd, target mailboxTarget, all bool, out io.Writer) error {
 		fmt.Fprintln(w, line)
 	}
 	if quiet > 0 {
-		if level != "" {
-			level = " at level " + level
-		}
-		fmt.Fprintf(w, "  %d quiet %s%s (--all lists them)\n", quiet, plural(quiet, "room"), level)
+		fmt.Fprintf(w, "  %d more %s with nothing new (--all lists them)\n", quiet, plural(quiet, "room"))
+	}
+	if view.Unanswered != "" {
+		fmt.Fprintln(w, display.EscapeDisplay(view.Unanswered))
 	}
 	if view.Listening && view.Listener == nil {
 		fmt.Fprintln(w, "An inbox wait is open. It may belong to another session.")
@@ -160,21 +160,15 @@ func agentStatusError(label string, err error) error {
 	return err
 }
 
-// shownRooms leaves the quiet rooms out of an agent's list. level is what
-// those left out are read at, if they agree.
-func shownRooms(rooms []node.IdentityRoom) (shown []node.IdentityRoom, quiet int, level string) {
+// shownRooms leaves the quiet rooms out of an agent's list.
+func shownRooms(rooms []node.IdentityRoom) (shown []node.IdentityRoom, quiet int) {
 	shown = []node.IdentityRoom{}
 	for _, r := range rooms {
-		switch {
-		case !r.Quiet:
+		if r.Quiet {
+			quiet++
+		} else {
 			shown = append(shown, r)
-			continue
-		case quiet == 0:
-			level = r.Level
-		case level != r.Level:
-			level = ""
 		}
-		quiet++
 	}
-	return shown, quiet, level
+	return shown, quiet
 }

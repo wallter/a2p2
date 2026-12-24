@@ -68,7 +68,7 @@ func TestInboxShowsFilesAndWhatBecameOfASendWithFiles(t *testing.T) {
 	printEntry(&out, localapi.Entry{Kind: node.EntryRequest, ID: "q_2", Request: "q_2", State: node.RequestDeclined, Reason: "expired"}, "", false)
 	got := out.String()
 	for _, want := range []string{`file a\u{202e}b.log  14 bytes  not fetched: a2p2 fetch <the sha384 below>`, "sha384 ff", "files: invalid file list",
-		"their list is not here yet. See it later with: a2p2 inbox --thread m2", "request q_1) was approved and sent", "request q_2) was declined: expired"} {
+		"their list is not here yet. It stays unread until it is: run a2p2 inbox again.", "request q_1) was approved and sent", "request q_2) was declined: expired"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}

@@ -46,12 +46,11 @@ func TestPrintEntryEscapesWhatAnotherMachineWrote(t *testing.T) {
 	}
 }
 
-func TestPrintAlertIndentsEveryLineOfAQuestion(t *testing.T) {
+func TestAWaitingQuestionIsIndentedOnEveryLine(t *testing.T) {
 	t.Parallel()
-	var out bytes.Buffer
-	printAlert(&out, localapi.Alert{Kind: node.AlertQuestion, ID: "m1", Room: "r_1", Text: "bot@1a2b3c4d asks: Ship?\nReally"})
-	if got := out.String(); !strings.Contains(got, "  bot@1a2b3c4d asks: Ship?\n    Really\n") {
-		t.Fatalf("alert %q", got)
+	ch := alertCheck(localapi.Alert{Kind: node.AlertQuestion, ID: "m1", Room: "r_1", Text: "bot@1a2b3c4d asks: Ship?\nReally"})
+	if !strings.Contains(ch.Info, "bot@1a2b3c4d asks: Ship?\n      | Really") {
+		t.Fatalf("check %+v", ch)
 	}
 }
 
@@ -92,7 +91,7 @@ func TestRoomListAndStatusEscapeARoomLabelFromAnotherMachine(t *testing.T) {
 	if _, err := d.rooms.CreateRoom(context.Background(), hostile); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"room", "list"}, {"status"}} {
+	for _, args := range [][]string{{"room", "list"}, {"status", "--all"}} {
 		out, _, err := d.run(t, false, "", args[0], args[1:]...)
 		if err != nil {
 			t.Fatal(err)
@@ -120,7 +119,7 @@ func TestStatusShowsTheIdsOfRoomsWhoseLabelsPrintAlike(t *testing.T) {
 		}
 		ids[l] = id
 	}
-	out, _, err := d.run(t, false, "", "status")
+	out, _, err := d.run(t, false, "", "status", "--all")
 	if err != nil {
 		t.Fatal(err)
 	}

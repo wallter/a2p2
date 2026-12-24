@@ -57,7 +57,7 @@ func TestCancellingAJoinNamedLikeAJoinedRoomKeepsTheRoom(t *testing.T) {
 	if _, _, err := d.run(t, true, "yes\n", "room", "leave", "r_abc"); err != nil {
 		t.Fatal(err)
 	}
-	if out, _, err = d.run(t, true, "", "status"); err != nil || strings.Contains(out, "waiting to join") || !strings.Contains(out, "team") {
+	if out, _, err = d.run(t, true, "", "status", "--all"); err != nil || strings.Contains(out, "waiting to join") || !strings.Contains(out, "team") {
 		t.Fatalf("after cancel: %q %v", out, err)
 	}
 }

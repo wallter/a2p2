@@ -304,18 +304,18 @@ messages or stand in for a member.
 
 ## Alerts with the console closed
 
-For the person. `a2p2 alerts --wait 120` returns at once if a question, a file
+For the person. `a2p2 doctor --wait 120` returns at once if a question, a file
 request or a room problem waits, and otherwise waits up to two minutes. Open
 `a2p2 ui` to see it. To keep message text out of the notification, print a
 bell and a fixed line (needs jq):
 
 ```sh
 set -o pipefail
-a2p2 alerts --wait 120 --json | jq -r 'if (.alerts | length) > 0 then "\u0007Check a2p2" else "No alerts." end'
+a2p2 doctor --wait 120 --json | jq -r 'if any(.[]; .name | startswith("waiting: ")) then "\u0007Check a2p2" else "Nothing waits." end'
 ```
 
 The command lists what is open and leaves it there, so do not repeat it in a
-tight loop.
+tight loop. Without `--wait`, `a2p2 doctor` lists the same among its checks.
 
 ## Going back to an older version
 

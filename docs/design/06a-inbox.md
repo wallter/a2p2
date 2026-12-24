@@ -303,7 +303,7 @@ labels does not make that brief unread: its agents start at the
 admission frontier, and the brief is before it. Registration is never
 undone; a restore to a backup from before it takes it back, and
 registering again applies the rule to what the restored store holds.
-A call that waits (`inbox`, `alerts`, `fetch`, and the rest) which the daemon
+A call that waits (`inbox`, `doctor`, `fetch`, and the rest) which the daemon
 stopping or restarting cuts short is answered 503 `unavailable` ("the a2p2
 daemon stopped while waiting; run the command again"), never as an internal
 error (`TestAWaitCutShortByTheDaemonStoppingSaysSoAndCanBeRepeated`), and neither is a request whose client hung up: whatever error its read ends with (including `sql: Rows are closed`, which the store turns into the context error) is logged at debug level without the error text, never as an internal error (`TestAnInboxWaitWhoseClientHangsUpIsNotLoggedAsAnInternalError`). A flag a
@@ -335,7 +335,10 @@ are. There are none when all is well:
   machine for an hour (`QuietAfter`), nothing from the agent for an hour, or
   never a message from that name in the room. A person is never named;
 - for a post without `@everyone`, that agents at the default level do not see
-  it, and for one to `local` with no room given, that it stays on this machine;
+  it, where that is true for somebody (the room has another machine, whose
+  levels are not known here, or an active agent of this one at level
+  `addressed`), and for one to `local` with no room given, that it stays on
+  this machine;
 - where this machine's person finds a message addressed to them;
 - mail the sender has not been shown: "bob@1a2b3c4d wrote to you 4m ago,
   unread: ID" when an addressee wrote it, so that crossed messages are seen,
@@ -345,6 +348,11 @@ are. There are none when all is well:
 A repeated send, a replacement and a send the person declined have no notes.
 While files wait for the person, there are all but the last
 (`TestASendSaysWhichAgentsOfAnotherMachineMayNotReadItSoon`).
+
+**Unanswered questions.** `whoami` and `status --agent` add one line about
+what the agent asked somebody by name and got nothing back for
+(`TestWhoamiSaysWhichOfItsQuestionsToSomebodyGotNoAnswer`). Inbox and wait say
+nothing about it.
 
 **Names in the text (D211).** `@bob` or `@bob@1a2b3c4d` in the text of
 `a2p2 send`, `a2p2 reply` and the MCP `send` and `reply` addresses that agent,
@@ -684,6 +692,18 @@ returned holds back a read. The hold is shorter than the
 never holds back (`TestAWaitingInboxReturnsAMessageWithItsFileListWhenTheListComesLater`,
 `TestAFileListThatNeverComesHoldsItsMessageBackOnce`,
 `TestMessagesWithoutTheirListsHoldOtherMailBackForOneLimitInTotal`).
+
+**A message shown without its list stays unread** (`shown.how` 4, which
+`cut: true` does not override). Every read (inbox, the
+MCP tool, a wait, the page) that shows a message before its list is here
+records so, and `seen`, a reply and a handled report treat it as a cut text:
+it is not confirmed, a thread view does not complete it, and the next inbox
+read shows it again. It holds back no other mail. A wait reports it once and
+once more when the list is here. A list given up (`file list unavailable`)
+ends this: the next read is an ordinary one
+(`TestAMessageReadBeforeItsFileListStaysUnreadUntilTheListIsThere`,
+`TestAWaitTellsOfAMessageAgainWhenItsFileListArrives`,
+`TestAMessageWhoseFileListIsGivenUpIsReadAsAnyOther`).
 
 A message or handled report this machine writes wakes only the waiters it
 can show something to: a message wakes the agents it is relevant to whose

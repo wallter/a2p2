@@ -396,7 +396,7 @@ tells what to ask its person (restored from a backup, or its
 folder copied to another computer) and says that otherwise its key may be
 stolen and it should be removed from the room. It is shown for 24 hours
 after the newest evidence of that author in that room was recorded, in
-`a2p2 alerts` and on the page. The console computes alerts and counts from
+`a2p2 doctor` and on the page. The console computes alerts and counts from
 one query grouped by room, author, epoch and sequence. Each record fork
 alert ID includes the full author key. For both record and membership log
 forks, the text expands a short machine ID when it matches another current
@@ -412,7 +412,7 @@ is not built
 `TestForkPositionsCountsPositionsNotRecordsAndOnlyOfTheRoom`,
 `TestStatusCarriesTheRecordForkCountOfEachRoom`). A fork of a log key is shown: in
 `room list` as conflicting membership entries, settled or unresolved, and
-while unresolved as a `fork` alert (`a2p2 alerts`, the page). Every
+while unresolved as a `fork` alert (`a2p2 doctor`, the page). Every
 refusal of the local API and the tools is a sentence, one of a few stable
 codes and whether repeating the call later may succeed (PROTOCOL 7).
 

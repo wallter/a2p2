@@ -11,7 +11,7 @@
 | Clock back / forward | Expired stays expired / expires early; future-dated records wait | `TestTextExpiredHereStaysExpiredWhenTheClockIsSetBack`, `TestExpiryWithDifferingClocksIsByEachHoldersOwnClockAndNeverResurrects`; waiting not covered |
 | Removed machine | Refused as a peer once known; its records kept, marked | `TestMessageOfARemovedAuthorReachesAMachineThatNeverMetItMarked`, `TestHeldResponseIsNotReleasedToAPeerRemovedWhileItWaited` |
 | Forked log key | First branch kept, evidence passed on, alert | `TestStolenCreatorKeyForkFromFirstEntryIsRefusedByEveryMember`; the alert not covered |
-| Forked record stream | Second record refused and kept as evidence; one `fork` alert per author machine and room for 24 hours after its newest evidence (`a2p2 alerts`, the page), and a count in `status`; agents are told nothing and nothing passes the evidence on to other members | Q8 checks closure only; passing the evidence on is not built |
+| Forked record stream | Second record refused and kept as evidence; one `fork` alert per author machine and room for 24 hours after its newest evidence (`a2p2 doctor`, the page), and a count in `status`; agents are told nothing and nothing passes the evidence on to other members | Q8 checks closure only; passing the evidence on is not built |
 | Relay alters or strips | Refused, or text repaired | `TestRelayThatAltersARecordIsRefused`, `TestRelayThatStripsTextAndClaimsWithdrawalCannotLoseIt` |
 | Peer withholds | Other streams progress; rotation reaches other holders | `TestARefusedStreamDoesNotStarveOthersUnderAPageLimit` covers paging; rotation not covered (G4) |
 

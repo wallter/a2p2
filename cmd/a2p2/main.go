@@ -234,8 +234,6 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		return invite(c, args)
 	case "confirm":
 		return confirm(c, args)
-	case "alerts":
-		return alerts(c, args)
 	case "ack":
 		return ack(c, args)
 	case "seen":

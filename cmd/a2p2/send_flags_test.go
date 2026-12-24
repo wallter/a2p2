@@ -55,7 +55,11 @@ func TestSendRefusesATextThatBeginsWithARoomName(t *testing.T) {
 	if exitCode(err) != 2 || !strings.Contains(err.Error(), "--room team") {
 		t.Fatalf("%v", err)
 	}
-	for _, args := range [][]string{{"team the build is green"}, {"the", "team", "is", "green"}, {"--room", "team", "team", "green"}, {"local", "green"}} {
+	_, _, err = d.run(t, false, "", "send", "--as", "alice", "local", "green")
+	if exitCode(err) != 2 || !strings.Contains(err.Error(), "--room local") {
+		t.Fatalf("local is a room too: %v", err)
+	}
+	for _, args := range [][]string{{"team the build is green"}, {"the", "team", "is", "green"}, {"--room", "team", "team", "green"}} {
 		if _, serr, err := d.run(t, false, "", "send", append([]string{"--as", "alice"}, args...)...); err != nil {
 			t.Fatalf("%v: %v %s", args, err, serr)
 		}

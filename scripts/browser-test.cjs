@@ -704,16 +704,16 @@ async function exercise(browser, width, height) {
     assert.deepEqual(errors, []);
     // The CLI must also wake a person who closed the page.
     await page.close();
-    assert.equal(json("alerts").alerts?.length ?? 0, 0);
-    const waiting = promisify(execFile)(binary, ["alerts", "--wait", "10", "--json"], {
+    const asked = checks => checks.filter(c => c.name.startsWith("waiting: "));
+    assert.equal(asked(json("doctor", "--wait", "0")).length, 0);
+    const waiting = promisify(execFile)(binary, ["doctor", "--wait", "10", "--json"], {
       cwd: home, env, timeout: 15000,
     });
     const [result, next] = await Promise.all([
       waiting,
       delay(250).then(() => send("--to", "human", "Which test should run next?")),
     ]);
-    const alerts = JSON.parse(result.stdout).alerts;
-    assert.ok(alerts.some(a => a.kind === "question" && a.id === next.id));
+    assert.ok(asked(JSON.parse(result.stdout)).some(c => c.name === "waiting: question" && c.info.includes(next.id)));
     console.log("browser-test: passed at " + width + "x" + height);
   } finally {
     try {

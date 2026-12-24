@@ -159,6 +159,9 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 	if alsoUsed != "" {
 		out["also_used"] = alsoUsed
 	}
+	if st.Unanswered != "" {
+		out["unanswered"] = line(st.Unanswered, 600)
+	}
 	if st.IDShared {
 		out["machine_id_shared"] = true
 	}

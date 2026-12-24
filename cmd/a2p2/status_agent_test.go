@@ -127,7 +127,7 @@ func TestStatusAgentDoesNotInferRoomFromPlainInboxWait(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.mailBob(t, "alice", "local mail")
-	closed, _, err := d.run(t, false, "", "status", "--agent", "bob")
+	closed, _, err := d.run(t, false, "", "status", "--all", "--agent", "bob")
 	if err != nil || strings.Count(closed, "no open a2p2 wait") != 2 || strings.Contains(closed, "wait scope unknown") {
 		t.Fatalf("closed: %q, %v", closed, err)
 	}
@@ -139,7 +139,7 @@ func TestStatusAgentDoesNotInferRoomFromPlainInboxWait(t *testing.T) {
 	}()
 	defer func() { cancel(); <-done }()
 	d.untilListening(t, "bob")
-	out, _, err := d.run(t, false, "", "status", "--agent", "bob")
+	out, _, err := d.run(t, false, "", "status", "--all", "--agent", "bob")
 	if err != nil || !strings.Contains(out, "1 unread") || !strings.Contains(out, "\nlistener open, inbox wait since ") ||
 		strings.Count(out, "wait scope unknown") != 2 || strings.Contains(out, "no open") || strings.Contains(out, "--room") {
 		t.Fatalf("plain wait: %q, %v", out, err)
@@ -386,7 +386,7 @@ func TestStatusAgentShowsWhenTheAgentWasLastActiveAndHowOldItsOldestUnreadIs(t *
 		t.Fatalf("output: %q, %v", out, err)
 	}
 
-	raw, _, err := d.run(t, false, "", "status", "--json", "--agent=bob")
+	raw, _, err := d.run(t, false, "", "status", "--all", "--json", "--agent=bob")
 	var got node.AgentIdentity
 	if err != nil || json.Unmarshal([]byte(raw), &got) != nil {
 		t.Fatalf("json: %q, %v", raw, err)

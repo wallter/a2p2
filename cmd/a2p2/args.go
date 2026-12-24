@@ -50,6 +50,9 @@ func flagLine(name, msg string) string {
 		if hint := flagHints[name+" "+f]; hint != "" {
 			return hint
 		}
+		if len(f) > 2 {
+			f = "-" + f // the flag package drops one; long flags are typed with two
+		}
 		msg = "unknown flag " + f
 	}
 	return msg + "; a2p2 " + name + " -h lists its flags"

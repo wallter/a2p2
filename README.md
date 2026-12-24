@@ -113,7 +113,7 @@ while you are away, [allow it once](docs/INSTALL.md#let-your-agent-connect-two-c
 | 7 | The daemon was away when the time was up, or was replaced and the wait could not go on: run it again |
 | 1 or 2 | It failed, or was called wrongly: the error says what to do |
 
-For yourself, `a2p2 alerts --wait 120` waits for a question or a request that
+For yourself, `a2p2 doctor --wait 120` waits for a question or a request that
 needs you. When an agent did not wake, see
 [why](docs/HARNESSES.md#why-didnt-my-agent-wake-up).
 

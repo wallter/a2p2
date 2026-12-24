@@ -20,6 +20,7 @@ type AgentIdentity struct {
 	Listener   *Listener      `json:"listener,omitempty"`
 	LastActive string         `json:"last_active,omitempty"`
 	Rooms      []IdentityRoom `json:"rooms"`
+	Unanswered string         `json:"unanswered,omitempty"` // what it asked and got nothing back for
 }
 
 type IdentityRoom struct {
@@ -109,6 +110,7 @@ func (s *Surface) Identity(ctx context.Context, agent string) (AgentIdentity, er
 	if err != nil {
 		return AgentIdentity{}, err
 	}
+	out.Unanswered = s.unanswered(ctx, label, roomIDs)
 	for _, r := range rs {
 		var oldest time.Time
 		n, level, err := s.m.summarizeInbox(ctx, r.ID, label, nil, nil, &oldest)

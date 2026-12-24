@@ -129,23 +129,18 @@ func TestTheCLIQuestionAlertKeepsABodyThatImitatesAnAskerLineBelowIt(t *testing.
 	if err := p.Here.C.Call(ctx, "alerts", localapi.WaitReq{}, &res); err != nil {
 		t.Fatal(err)
 	}
-	var out bytes.Buffer
+	var out string
 	for _, a := range res.Alerts {
 		if a.Kind == node.AlertQuestion {
-			printAlert(&out, a)
+			out += alertCheck(a).Info
 		}
 	}
-	var askers []string
-	for _, l := range strings.Split(out.String(), "\n") {
-		if strings.HasPrefix(l, "  ") && !strings.HasPrefix(l, "   ") && strings.Contains(l, " asks: ") {
-			askers = append(askers, l)
-		}
+	lines := strings.Split(out, "\n")
+	if want := " bot@" + p.Far.ID[:8] + " asks: hi"; !strings.HasSuffix(lines[0], want) {
+		t.Fatalf("asker line %q, want it to end %q", lines[0], want)
 	}
-	if want := "  bot@" + p.Far.ID[:8] + " asks: hi"; len(askers) != 1 || askers[0] != want {
-		t.Fatalf("asker lines %q, want only %q in\n%s", askers, want, out.String())
-	}
-	if !strings.Contains(out.String(), "\n    "+forged+"\n") {
-		t.Fatalf("the imitation is not on a deeper body line:\n%s", out.String())
+	if !strings.Contains(out, "\n"+quoted+forged) {
+		t.Fatalf("the imitation is not on a quoted line:\n%s", out)
 	}
 }
 

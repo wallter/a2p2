@@ -75,18 +75,41 @@ func TestConfirmShowsExactTermsOnceAndInviteDeadline(t *testing.T) {
 	}
 }
 
-func TestAlertsPointAtTheCommandForRequestsAndQuestions(t *testing.T) {
+func TestDoctorSaysWhatWaitsForThePersonAndTheCommandForIt(t *testing.T) {
 	t.Parallel()
-	var out bytes.Buffer
-	printAlert(&out, localapi.Alert{Kind: node.AlertRequest, ID: "q_1", Room: "r_1", Text: "add machine 0123"})
-	printAlert(&out, localapi.Alert{Kind: node.AlertQuestion, ID: "m1", Room: "r_1", Text: "bot@1a2b3c4d asks: Ship?"})
-	printAlert(&out, localapi.Alert{Kind: node.AlertNetwork, Text: "networking is on, not listening: busy"})
-	got := out.String()
-	for _, want := range []string{"Networking\n  networking is on, not listening: busy", "a2p2 net off", "Review with a2p2 confirm q_1", "Question m1 in room r_1", "bot@1a2b3c4d asks: Ship?",
-		"a2p2 send --room r_1 --reply-to m1"} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("alerts output %q lacks %q", got, want)
+	var got string
+	for _, a := range []localapi.Alert{
+		{Kind: node.AlertRequest, ID: "q_1", Room: "r_1", Text: "add machine 0123"},
+		{Kind: node.AlertQuestion, ID: "m1", Room: "r_1", Text: "bot@1a2b3c4d asks: Ship?"},
+		{Kind: node.AlertNetwork, Text: "networking is on, not listening: busy"},
+	} {
+		ch := alertCheck(a)
+		if !ch.OK || !strings.HasPrefix(ch.Info, "warning: ") {
+			t.Fatalf("something waiting fails doctor: %+v", ch)
 		}
+		got += ch.Name + " " + ch.Info + " | " + ch.Fix + "\n"
+	}
+	for _, want := range []string{"waiting: network warning: networking is on, not listening: busy", "a2p2 net off", "review with a2p2 confirm q_1",
+		"m1 in room r_1", "bot@1a2b3c4d asks: Ship?", "a2p2 send --room r_1 --reply-to m1"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("doctor lines %q lack %q", got, want)
+		}
+	}
+}
+
+func TestDoctorWaitEndsWithTheQuestionThatCame(t *testing.T) {
+	t.Parallel()
+	d := newDaemonForCLI(t)
+	out, _, err := d.run(t, false, "", "doctor", "--wait", "0")
+	if err != nil || !strings.Contains(out, "waiting for you") || !strings.Contains(out, "nothing") {
+		t.Fatalf("%q %v", out, err)
+	}
+	if _, _, err := d.run(t, false, "", "send", "--as", "bot", "--to", "human", "Ship it?"); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err = d.run(t, false, "", "doctor", "--wait", "10")
+	if err != nil || !strings.Contains(out, "waiting: question") || !strings.Contains(out, "Ship it?") || strings.Contains(out, "daemon") {
+		t.Fatalf("%q %v", out, err)
 	}
 }
 
@@ -181,7 +204,6 @@ func TestSendRefusesFlagsThatDoNotGoTogetherBeforeItReadsItsText(t *testing.T) {
 		want string
 	}{
 		{[]string{"--to", "bob", "--to", "everyone"}, "--to everyone"},
-		{[]string{"--replaces", "123456789abc", "--to", "bob"}, "--replaces"},
 		{[]string{"--replaces", "123456789abc", "--reply-to", "abcdef123456"}, "--replaces"},
 		{[]string{"--replaces", "123456789abc", "--choice", "yes"}, "--replaces"},
 		{[]string{"--to", "everyone", "--to", "everyone"}, "--to everyone"},
@@ -356,7 +378,7 @@ func TestMCPToolNameIsNotACommandButPointsAtTheCLIEquivalent(t *testing.T) {
 func TestAnUnknownFlagIsAnsweredInOneLineNamingIt(t *testing.T) {
 	for _, name := range []string{"history", "status", "room", "ack", "install"} {
 		err := run(context.Background(), name, []string{"--lines", "5"})
-		want := "unknown flag -lines; a2p2 " + name + " -h lists its flags"
+		want := "unknown flag --lines; a2p2 " + name + " -h lists its flags"
 		if err == nil || !errors.Is(err, errUsage) || errorText(err) != want {
 			t.Errorf("%s --lines 5: %v, want %q", name, err, want)
 		}
@@ -369,7 +391,7 @@ func TestAnUnknownFlagIsAnsweredInOneLineNamingIt(t *testing.T) {
 
 func TestAFlagErrorOfNetCheckPointsToNetCheckHelp(t *testing.T) {
 	err := run(context.Background(), "net", []string{"check", "--typo"})
-	if want := "unknown flag -typo; a2p2 net check -h lists its flags"; err == nil || errorText(err) != want {
+	if want := "unknown flag --typo; a2p2 net check -h lists its flags"; err == nil || errorText(err) != want {
 		t.Fatalf("got %v, want %q", err, want)
 	}
 }
@@ -435,7 +457,6 @@ func TestCommandsRefuseUnusedArgumentsWithTheirUsageLine(t *testing.T) {
 		{"version", []string{"extra"}},
 		{"doctor", []string{"extra"}},
 		{"inbox", []string{"extra"}},
-		{"alerts", []string{"extra"}},
 		{"ui", []string{"extra"}},
 		{"history", []string{"one", "two"}},
 	} {

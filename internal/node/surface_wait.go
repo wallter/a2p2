@@ -194,6 +194,13 @@ func (l *waitLook) take(v *roomView, g *agentState, agent string, e Entry) (bool
 	read := store.Read{Key: e.Key, Version: e.Version}
 	shown, ok := l.how[e.Key]
 	ok = ok && shown.Version == e.Version && (shown.How != store.ShownPrinted || shown.PrintedFor(l.session))
+	if ok && shown.How == store.ShownNoList { // once its list came, it is news
+		ver, err := v.get(e.Version)
+		if err != nil {
+			return false, err
+		}
+		_, ok = v.listState(ver)
+	}
 	switch version, told := l.signalled[e.Key]; {
 	case told && version == e.Version:
 		l.again = true

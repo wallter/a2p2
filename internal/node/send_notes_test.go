@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/store"
 )
 
 func quietRig(t *testing.T) (a, b *pnode, s *Surface, room, agent string, clock *time.Time) {
@@ -123,15 +124,30 @@ func TestARoomPostSaysWhomItDoesNotReach(t *testing.T) {
 		in              SendInput
 		unmarked, stays bool
 	}{
-		{SendInput{Text: "hello"}, true, true},
+		{SendInput{Text: "hello"}, false, true}, // nobody else here to miss it
 		{SendInput{Text: "@everyone hello"}, false, true},
-		{SendInput{Text: "hello", Room: LocalLabel}, true, false},
+		{SendInput{Text: "hello", Room: LocalLabel}, false, false},
 		{SendInput{Text: "hello", Room: room, To: []string{Everyone}}, true, false},
 		{SendInput{Text: "@everyone hello", Room: room}, false, false},
 	} {
 		tc.in.Agent = agent
 		if n := notesOf(t, s, tc.in); strings.Contains(n, unmarked) != tc.unmarked || strings.Contains(n, stays) != tc.stays {
 			t.Errorf("%+v: %q", tc.in, n)
+		}
+	}
+	// With another agent of this machine, the note is true while it is at
+	// level addressed and not once it reads all.
+	other, err := s.Register(t.Context(), "claude", "second", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, level := range []string{store.LevelAddressed, store.LevelAll} {
+		if _, err := s.Levels(t.Context(), other.ID, "", level); err != nil {
+			t.Fatal(err)
+		}
+		in := SendInput{Agent: agent, Text: "hello", Room: LocalLabel}
+		if n := notesOf(t, s, in); strings.Contains(n, unmarked) != (level == store.LevelAddressed) {
+			t.Errorf("level %s: %q", level, n)
 		}
 	}
 	e := newSurf(t) // a machine with no other room has nothing to mix up

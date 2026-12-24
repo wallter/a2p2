@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -22,6 +23,7 @@ const (
 	ShownPrinted = 1 // whole, by a wait: the next wait of the same session marks it seen
 	ShownCut     = 2 // only the start of its text: unread until a read gives it whole
 	ShownRest    = 3 // cut, and given whole since: read once the reader reports that
+	ShownNoList  = 4 // without its list of files: unread until a read gives it with the list
 )
 
 type Shown struct {
@@ -124,7 +126,7 @@ func writeReads(tx *sql.Tx, agent, room string, batch []Read) (sql.Result, error
 }
 
 // writeShown records rows. A new version starts as it was shown now; the same
-// version keeps what is already known of it, but for ShownCut and ShownRest.
+// version keeps what is already known of it, but for ShownCut, ShownRest and ShownNoList.
 func writeShown(tx *sql.Tx, agent, room string, batch []Shown) (sql.Result, error) {
 	args := make([]any, 4, 4+len(batch)*4)
 	args[0], args[1], args[2], args[3] = agent, room, ShownCut, ShownRest
@@ -135,7 +137,8 @@ func writeShown(tx *sql.Tx, agent, room string, batch []Shown) (sql.Result, erro
 		strings.Repeat(",(?1,?2,?,?,?,?)", len(batch)-1)+`
 		ON CONFLICT (agent, room, key) DO UPDATE SET version = excluded.version, msg = excluded.msg,
 			how = CASE WHEN version = excluded.version AND how = ?3 AND excluded.how < ?3 THEN ?4 ELSE excluded.how END
-		WHERE version <> excluded.version OR msg <> excluded.msg OR excluded.how > how OR how = ?3 AND excluded.how <> ?3`, args...)
+		WHERE version <> excluded.version OR msg <> excluded.msg OR excluded.how > how OR how = ?3 AND excluded.how <> ?3
+			OR how = `+strconv.Itoa(ShownNoList)+` AND excluded.how <> how`, args...)
 }
 
 // Printed says that a wait printed these versions, which a read listed, in a
@@ -179,8 +182,8 @@ func (s *Store) changeShown(ctx context.Context, agent string, reads []Read, set
 	})
 }
 
-// CutShown lists the receipts of the agent in a room whose text a read has cut:
-// ShownCut and ShownRest.
+// CutShown lists the receipts of the agent in a room that do not yet count as whole:
+// ShownCut, ShownRest and ShownNoList.
 func (rd *Reader) CutShown(agent, room string) ([]Shown, error) {
 	rows, err := rd.tx.Query(`SELECT key, version, msg, how FROM shown WHERE agent = ? AND room = ? AND how >= ?`, agent, room, ShownCut)
 	if err != nil {
