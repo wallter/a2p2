@@ -12,7 +12,7 @@ module.exports = ({ ctx, document, Element, $, inPage }) => async () => {
     to: ["human@a"], room, text: "Which?", choices });
   let questions = [ask("1", ["A", "B"]), ask("2")], opened;
   const requests = [{ id: "q_" + "3".repeat(32), kind: "send_files", room, room_label: "team", agent: "bob@a", to: ["everyone"], members: 1,
-    text: "THE SENTENCE", body: "report", terms, files: [{ path: "/tmp/r.txt", name: "r.txt", size: 1, sha384: sha }] }];
+    text: "THE SENTENCE", body: "report", terms, files: [{ path: "/tmp/r.txt", name: "r.txt", size: 1, sha384: sha, links: 2 }] }];
   ctx.api = async (path, body) => {
     if (path.startsWith("/api/state")) return { status, history_version: 1, questions, requests, idle_after_s: 1000 };
     if (path === "/api/seen") return { results: body.entries.map(e => ({ key: e.key, ok: true })) };
@@ -32,7 +32,7 @@ module.exports = ({ ctx, document, Element, $, inPage }) => async () => {
 
   // Who asks, what is sent and to whom shows; the digests and the ids are folded.
   const folded = cards[2].querySelector("details"), all = cards[2].textContent, shown = all.replace(folded.textContent, "");
-  for (const want of ["Send 1 file?", "bob@a", "everyone in the room (1 member)", "report", "/tmp/r.txt", "1 byte"]) assert.ok(shown.includes(want), want);
+  for (const want of ["Send 1 file?", "bob@a", "everyone in the room (1 member)", "report", "/tmp/r.txt", "1 byte", "2 names on disk"]) assert.ok(shown.includes(want), want);
   for (const want of [sha, terms, room, "THE SENTENCE"]) assert.ok(!shown.includes(want) && folded.textContent.includes(want), want);
   assert.ok(!folded.open);
 

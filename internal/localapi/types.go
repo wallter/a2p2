@@ -555,6 +555,8 @@ type (
 		SHA384 string `json:"sha384"`
 
 		Kept bool `json:"kept,omitempty"`
+		// Links counts the names the file had on disk when the agent asked.
+		Links int `json:"links,omitempty"`
 	}
 	RequestsResp struct {
 		Requests []Request `json:"requests"`

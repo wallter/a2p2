@@ -153,7 +153,8 @@ client socket another user owns is answered 403 and leaves the code
 untouched. Every other route requires a session
 as a bearer token, and every answer to one carries the session's run in
 the `A2P2-Run` header: `GET /api/state` (which also carries `run`, the
-value given with the presenting session; each session has its own), `/api/history`, `/api/thread` and
+value given with the presenting session; each session has its own), `/api/history` (`room`, `before`, `limit`; with `q`, the newest messages that
+hold that text, in any case of its letters, in every room or in `room`), `/api/thread` and
 `/api/trace`, and `POST /api/send`, `/api/seen`, `/api/ack`,
 and `/api/confirm`. `GET /api/state` reads the status as shown to a
 person. `questions` holds the messages that ask (they carry choices or are

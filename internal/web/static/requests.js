@@ -82,7 +82,8 @@ function sendTerms(r) {
   if (r.replaces) row(more, "replaces", r.replaces.id, r.replaces.version ? ", version " + r.replaces.version : "");
   (r.files || []).forEach((f, i) => {
     row(shown, "file " + (i + 1), el("div", "path", f.path),
-      el("div", "sub", f.name + ", " + sizeText(f.size) + (f.kept ? ", kept from the message replaced" : "")));
+      el("div", "sub", f.name + ", " + sizeText(f.size) + (f.kept ? ", kept from the message replaced" : "")),
+      f.links > 1 && !f.kept ? el("div", "warnline", "It has " + f.links + " names on disk, so you may know it by another path.") : "");
     row(more, "file " + (i + 1) + " sha384", f.sha384);
   });
   row(more, "terms", r.terms || "");
