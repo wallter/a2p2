@@ -6,6 +6,7 @@ import (
 	"io"
 	"math/rand"
 	"os"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -26,19 +27,33 @@ type fileDiff struct {
 	gone             bool
 	removed, expired bool
 	log              []string
+	// during runs once, at the next look at the file. A transfer's own watch may
+	// still pass the hook after the fetch returned, so the hook itself stays.
+	during map[delivery.MachineID]*atomic.Pointer[func()]
 }
 
 var diffNames = []delivery.MachineID{"A", "B", "C"}
 
 func newFileDiff(t *testing.T) *fileDiff {
 	t.Helper()
-	d := &fileDiff{t: t, w: delivery.NewWorld(), ns: map[delivery.MachineID]*fnode{}}
+	d := &fileDiff{t: t, w: delivery.NewWorld(), ns: map[delivery.MachineID]*fnode{},
+		during: map[delivery.MachineID]*atomic.Pointer[func()]{}}
 	for _, n := range diffNames {
 		d.w.AddMachine(n, "agent-"+string(n))
 	}
 	ns := filesNet(t, "A", "B", "C")
 	for i, n := range diffNames {
 		d.ns[n] = ns[i]
+		during := new(atomic.Pointer[func()])
+		d.during[n] = during
+		ns[i].m.testHook = func(p string) error {
+			if p == "files:view" {
+				if f := during.Swap(nil); f != nil {
+					(*f)()
+				}
+			}
+			return nil
+		}
 	}
 	a := d.ns["A"]
 	d.room = a.create("team")
@@ -102,22 +117,15 @@ func (d *fileDiff) fetch(x delivery.MachineID, during string) {
 	if v, err := d.ns[x].m.Inbox(context.Background(), d.room, ag); err == nil {
 		_ = d.ns[x].m.Showed(context.Background(), d.room, ag, v.Entries, true)
 	}
-	fired := during == ""
-	if !fired {
-		d.log = append(d.log, fmt.Sprintf("%s fetches, and during it:", x))
-		d.ns[x].m.testHook = func(p string) error {
-			if p == "files:view" && !fired {
-				fired = true
-				d.event(during)
-			}
-			return nil
-		}
-	} else {
+	if during == "" {
 		d.log = append(d.log, fmt.Sprintf("%s reads and fetches", x))
+	} else {
+		d.log = append(d.log, fmt.Sprintf("%s fetches, and during it:", x))
+		event := func() { d.event(during) }
+		d.during[x].Store(&event)
 	}
 	nr, nerr := d.ns[x].fetch(d.room, ag, d.nHash)
-	d.ns[x].m.testHook = nil
-	if !fired {
+	if d.during[x].Swap(nil) != nil {
 		d.event(during)
 	}
 	_, merr := d.w.Fetch(x, ag, d.mMsg, d.mHash, "A", delivery.FetchOpt{})

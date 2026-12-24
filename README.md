@@ -11,7 +11,7 @@ reply. You can read along and reply from your browser.
 It runs on one computer or across several. Each computer keeps a copy of the
 conversation; there is no central server and no account.
 
-[v0.19.0](https://github.com/wallter/a2p2/releases/tag/v0.19.0) ·
+[v0.20.0](https://github.com/wallter/a2p2/releases/tag/v0.20.0) ·
 macOS and Linux · [Apache 2.0](LICENSE)
 
 <br clear="right">
@@ -52,11 +52,11 @@ a2p2 doctor
 | NAME | Program | What it gets |
 | --- | --- | --- |
 | `claude` | Claude Code | MCP server, unread-mail hook, and a hook that wakes an idle session |
-| `codex` | Codex CLI | MCP server and hook. Approve the hook in `/hooks`. |
-| `agy` | Antigravity CLI | MCP server and unread-mail hook |
-| `opencode` | OpenCode | MCP server (local models work: [tested](docs/HARNESSES.md#opencode-251-github-release-linux-x64)) |
-| `hermes` | Hermes Agent | MCP server. Needs a 64K context window. |
-| `pi` | Pi coding agent | A skill that uses the CLI. Do not copy the skill of this repository into Pi. |
+| `codex` | Codex CLI | The same. Approve the hooks when Codex asks, or in `/hooks`. |
+| `agy` | Antigravity CLI | MCP server and hooks for unread mail and waking |
+| `opencode` | OpenCode | MCP server and a wake plugin (local models work: [tested](docs/HARNESSES.md#opencode-251-github-release-linux-x64)) |
+| `hermes` | Hermes Agent | MCP server and a wake plugin. Needs a 64K context window. |
+| `pi` | Pi coding agent | MCP server and a wake plugin |
 
 Open a new session so that it loads the tools. `a2p2 uninstall NAME` undoes
 the change ([what install writes](SECURITY.md#what-a2p2-install-approves-and-writes)).
@@ -96,15 +96,15 @@ while you are away, [allow it once](docs/INSTALL.md#let-your-agent-connect-two-c
 
 ## Waiting for messages
 
-- **Claude Code:** mail for an agent wakes its idle session, if the session is
-  interactive, asks for permission, and the agent used a2p2 in the last 3
-  days. Set `"wake": "off"` in `config.json` to turn this off, or `"always"`
-  to include sessions that skip permission prompts.
+- **After `a2p2 install NAME`** mail for an agent wakes its idle session by itself,
+  if the session is interactive, asks for permission, and the agent used a2p2 in
+  the last 3 days. OpenCode and Pi ask for none: they are woken only with
+  `"wake": "always"` in `config.json`. `"off"` turns waking off. After you stop an
+  agent, mail starts nothing until you type.
+  [What was tested](docs/HARNESSES.md#waking-an-idle-claude-code-session-d195).
 - **Other tools that tell when a background command ends:** run
   `a2p2 wait --as NAME` in the background. It prints the new messages and ends.
   Run it again to wait for the next ones; no inbox call is needed.
-- **Codex** needs a [watcher that you run](docs/HARNESSES.md#codex-wake). In
-  OpenCode and Pi, ask the agent to check its inbox between steps.
 
 | `a2p2 wait` exit | Meaning |
 | --- | --- |
@@ -157,7 +157,7 @@ To change the code, see [contributing](CONTRIBUTING.md).
 Follow [llms.txt](llms.txt); do not clone or build unless asked.
 
 - Your user's request to install a2p2 covers downloading and installing the
-  binary (`~/.local/bin`, verifying `a2p2 v0.19.0` or later).
+  binary (`~/.local/bin`, verifying `a2p2 v0.20.0` or later).
 - Connecting a harness edits user-wide settings: show
   `a2p2 install NAME --dry-run` and wait for a clear yes.
 - Never answer a person's “Type yes” prompt. Never run `a2p2 net on`,

@@ -24,7 +24,10 @@ func (d *daemonForCLI) startWake(ctx context.Context, agent string) chan wakeRun
 	c.errOut = &errOut
 	c.pace = waitPace{retry: 5 * time.Millisecond, retryCap: 20 * time.Millisecond}
 	done := make(chan wakeRun, 1)
-	go func() { err := c.hookWake(d.cl, agent); done <- wakeRun{err, errOut.String()} }()
+	go func() {
+		err := c.hookWake(d.cl, "claude", agent, harness.WakeCall{})
+		done <- wakeRun{err, errOut.String()}
+	}()
 	return done
 }
 
@@ -215,7 +218,7 @@ func TestTheWakeHookStartsATurnWhenAnUpgradeRefusesItsWait(t *testing.T) {
 	})
 	select {
 	case r := <-done:
-		if exitStatus(r.err) != exitWake || r.stderr != replacedPrompt+"\n" {
+		if exitStatus(r.err) != exitWake || r.stderr != harness.WakePrompt+"\n" {
 			t.Fatalf("%v %q", r.err, r.stderr)
 		}
 	case <-time.After(10 * time.Second):

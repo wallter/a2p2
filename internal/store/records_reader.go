@@ -69,7 +69,10 @@ func (rd *Reader) Record(room, id string) (Held, bool, error) {
 	return h, true, nil
 }
 
-const streamRange = `WHERE room = ? AND author = ? AND epoch = ? AND seq >= ? ORDER BY seq LIMIT ?`
+const (
+	streamRange = `WHERE room = ? AND author = ? AND epoch = ? AND seq >= ? ORDER BY seq LIMIT ?`
+	streamAt    = `WHERE room = ? AND author = ? AND epoch = ? AND seq IN (SELECT value FROM json_each(?)) ORDER BY seq`
+)
 
 func (rd *Reader) RecordsFromN(room, author, epoch string, from int64, n int) ([]Held, error) {
 	return rd.query(streamRange, room, author, epoch, from, n)
@@ -82,11 +85,12 @@ type ReadRecord struct {
 
 const localSelect = `SELECT hdr, octet_length(sig), body, reason, effect FROM records `
 
-func (rd *Reader) ReadStream(room, author, epoch string, from int64, n int) ([]ReadRecord, error) {
-	if n <= 0 {
+// ReadStream returns the records at these positions of a stream, in its order.
+func (rd *Reader) ReadStream(room, author, epoch string, at []int64) ([]ReadRecord, error) {
+	if len(at) == 0 {
 		return nil, nil
 	}
-	return rd.readLocal(min(n, 32), streamRange, room, author, epoch, from, n)
+	return rd.readLocal(len(at), streamAt, room, author, epoch, jsonText(at))
 }
 
 func (rd *Reader) readLocal(capacity int, where string, args ...any) ([]ReadRecord, error) {
@@ -246,19 +250,22 @@ func (rd *Reader) Registered(agent string) (bool, error) {
 }
 
 const caughtUp = `SELECT CASE WHEN NOT EXISTS (
+ SELECT 1 FROM streams s WHERE s.room = ?1 AND (s.known > s.contig OR (s.author != ?2 AND NOT EXISTS (
+  SELECT 1 FROM room_members m WHERE m.room = s.room AND m.node = s.author AND m.admitted = 1)))
+ ) AND (?3 >= 0 AND ?3 = (SELECT total(contig) FROM streams WHERE room = ?1) OR NOT EXISTS (
  SELECT 1 FROM streams s LEFT JOIN cursors c
  ON c.agent = r.agent AND c.room = s.room AND c.author = s.author AND c.epoch = s.epoch
- WHERE s.room = ? AND (
-  s.contig > coalesce(c.pos, 0) OR s.known > s.contig OR
-  (s.author != ? AND NOT EXISTS (
-   SELECT 1 FROM room_members m WHERE m.room = s.room AND m.node = s.author AND m.admitted = 1))
- )) THEN coalesce((SELECT level FROM levels WHERE agent = r.agent AND room = ?), (SELECT level FROM levels WHERE agent = r.agent AND room = ''), 'all')
+ WHERE s.room = ?1 AND s.contig > coalesce(c.pos, 0)))
+ THEN coalesce((SELECT level FROM levels WHERE agent = r.agent AND room = ?1), (SELECT level FROM levels WHERE agent = r.agent AND room = ''), 'all')
  ELSE '' END
- FROM registrations r WHERE r.agent = ?`
+ FROM registrations r WHERE r.agent = ?4`
 
-func (rd *Reader) CaughtUpLevel(agent, room, self string) (string, error) {
+// CaughtUpLevel is the agent's level in the room if no stream there can hold
+// anything for it, else empty. silentAt is the sum of the stream lengths up to
+// which the caller knows that nothing does, or -1.
+func (rd *Reader) CaughtUpLevel(agent, room, self string, silentAt int64) (string, error) {
 	var level string
-	err := rd.tx.Stmt(stateOf(rd.tx).s.caughtUp).QueryRow(room, self, room, agent).Scan(&level)
+	err := rd.tx.Stmt(stateOf(rd.tx).s.caughtUp).QueryRow(room, self, silentAt, agent).Scan(&level)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
 	}

@@ -219,8 +219,8 @@ type Machine struct {
 
 	setAside func(room string) error
 
-	wakes  roomWakes
-	routes inboxRoutes
+	wakes roomWakes
+	mail  mailIndex
 }
 
 type readFront struct {

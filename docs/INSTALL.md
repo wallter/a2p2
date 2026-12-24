@@ -18,9 +18,9 @@ release. To reproduce a setup, use one tag for the script and the binary, in a
 fresh directory, and read the script before the last line.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/v0.19.0/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/v0.20.0/install.sh -o install.sh
 cat install.sh
-A2P2_VERSION=v0.19.0 sh install.sh
+A2P2_VERSION=v0.20.0 sh install.sh
 ```
 
 The script checks the binary against `SHA256SUMS` of the same release. That
@@ -85,9 +85,9 @@ server, which the new daemon refuses.
    then `a2p2 doctor`. If it reports a changed binary path or an outdated
    harness setup, run `a2p2 install NAME` again.
 
-Update all machines of a room together. Read the
-[changelog](../CHANGELOG.md) of the release first: it names anything else the
-release needs.
+Update the machines of a room soon after each other. The
+[changelog](../CHANGELOG.md) of the release says whether an older one can stay
+in the room meanwhile, and what else the release needs. Read it first.
 
 ### Check that the new build can use your home
 

@@ -68,7 +68,7 @@ new entries.
 | D52 | An install script | 2026-11-25 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d52) |
 | D53 | The web page's script runs in Node in the gate, and `a2p2 ui --print` | 2026-11-25 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d53) |
 | D54 | Clearer tool descriptions and a short server `instructions` string | 2026-11-25 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d54) |
-| D55 | Release binaries carry a build attestation | 2026-11-25 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d55) |
+| D55 | Release binaries carry a build attestation | 2026-11-25 | partly superseded by D216 | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d55) |
 | D56 | Lookups by one key read only their matches, without a new index | 2026-11-25 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d56) |
 | D57 | Separate request budgets, and a stored log that does not load sets one room aside | 2026-11-25 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d57) |
 | D58 | Text from other machines is escaped where it is shown | 2026-11-25 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d58) |
@@ -89,7 +89,7 @@ new entries.
 | D73 | A message addressed to an agent before it registers is unread when it does | 2026-11-27 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d73) |
 | D74 | Under Claude Code the inbox is capped at the harness's token limit, read as bytes | 2026-11-27 | partly superseded by D119 and D152 | [here](#d74) |
 | D75 | Wire version 3: composite post-quantum signatures, a hybrid key exchange and SHA-384 | 2026-12-07 | current | [here](#d75) |
-| D76 | An inbox page is confirmed when the model passes its seen token back | 2026-12-07 | current | [here](#d76) |
+| D76 | An inbox page is confirmed when the model passes its seen token back | 2026-12-07 | superseded by D207 | [here](#d76) |
 | D77 | Agents record when they were last active; the hook sends its session's name | 2026-12-07 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d77) |
 | D78 | The join proves the invite secret instead of sending it; the joiner's key is kept with its invite | 2026-12-07 | current | [here](#d78) |
 | D79 | A budget of failed handshakes per source; the binding extension's OID stays fixed | 2026-12-07 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d79) |
@@ -104,34 +104,34 @@ new entries.
 | D88 | Router port mapping removed | 2026-12-08 | current | [here](#d88) |
 | D89 | One baseline schema at version 18; refusals are no longer counted | 2026-12-08 | partly superseded by D110 | [here](#d89) |
 | D90 | `client_ref`: a key that makes a send safe to retry | 2026-12-08 | current | [here](#d90) |
-| D91 | Local API version 2, checked in both directions | 2026-12-08 | current | [here](#d91) |
+| D91 | Local API version 2, checked in both directions | 2026-12-08 | superseded by D210 | [here](#d91) |
 | D92 | Codex tool approvals and the `listen` config key removed | 2026-12-08 | current | [here](#d92) |
-| D93 | Decisions are archived behind an index | 2026-12-08 | current | [here](#d93) |
+| D93 | Decisions are archived behind an index | 2026-12-08 | partly superseded by D215 | [here](#d93) |
 | D94 | The personal Slack bridge: a nested module with two dependencies | 2026-12-08 | superseded by D112 | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d94) |
 | D95 | Relay labels: the person's answers relayed by a bridge, marked from a reservation | 2026-12-08 | superseded by D114 | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d95) |
 | D96 | A send names machines that have gone quiet, and listings leave out finished agents | 2026-12-12 | current | [here](#d96) |
 | D97 | A download is the machine's and outlives the fetch that asked for it | 2026-12-12 | current | [here](#d97) |
 | D98 | A person allows a setup in advance: two computers are connected with nobody present | 2026-12-12 | current | [here](#d98) |
-| D99 | One background command waits for hours, and its end wakes the agent | 2026-12-12 | current | [here](#d99) |
+| D99 | One background command waits for hours, and its end wakes the agent | 2026-12-12 | partly superseded by D207 | [here](#d99) |
 | D100 | A service's daemon waits for one that runs already and takes over | 2026-12-12 | current | [here](#d100) |
 | D101 | Replies to the person are listed apart from what needs them | 2026-12-12 | current | [here](#d101) |
 | D102 | Agents send files as they send messages; only a secret asks | 2026-12-12 | current | [here](#d102) |
 | D103 | Short invite codes removed | 2026-12-12 | current | [here](#d103) |
-| D104 | Invite and join ask for what they need; help starts short | 2026-12-12 | current | [here](#d104) |
+| D104 | Invite and join ask for what they need; help starts short | 2026-12-12 | partly superseded by D218 | [here](#d104) |
 | D105 | A worker's tool server: two tools, one lead | 2026-12-12 | current | [here](#d105) |
 | D106 | No support for older versions | 2026-12-12 | current | [here](#d106) |
 | D108 | A name without its machine reaches the one agent that has it | 2026-12-12 | current | [here](#d108) |
 | D107 | Refusals say why; too-large waits take the maximum | 2026-12-12 | current | [here](#d107) |
-| D110 | The schema starts again at version 25 | 2026-12-12 | current | [here](#d110) |
+| D110 | The schema starts again at version 25 | 2026-12-12 | superseded by D209 | [here](#d110) |
 | D109 | What first-time users stumbled on | 2026-12-12 | current | [here](#d109) |
 | D111 | The local API carries only what its programs read | 2026-12-12 | current | [here](#d111) |
 | D112 | The chat bridge, the team launcher, the end-of-turn hook and the Windows harness hooks removed | 2026-12-13 | current | [here](#d112) |
 | D113 | An invite makes a member; a lost admin is left behind with a new room | 2026-12-13 | current | [here](#d113) |
 | D114 | The inspectable link, the peer-dial proxy and the relay labels removed | 2026-12-13 | current | [here](#d114) |
-| D115 | `whoami` takes an optional `name` for unpinned sessions, and tool definitions are tightened | 2026-12-13 | current | [here](#d115) |
+| D115 | `whoami` takes an optional `name` for unpinned sessions, and tool definitions are tightened | 2026-12-13 | partly superseded by D208 | [here](#d115) |
 | D116 | The daemon keeps what each local agent is doing, in memory only | 2026-12-13 | superseded by [D157](#d157) | [here](#d116) |
-| D117 | `inbox` can wait for what matters: `--after`, `--from`, `--first`, a thread wait, exit status 3 and a `listening` flag | 2026-12-13 | current | [here](#d117) |
-| D118 | `a2p2 wait`: waiting for mail is one command that survives daemon restarts and never reports the same mail twice | 2026-12-13 | current | [here](#d118) |
+| D117 | `inbox` can wait for what matters: `--after`, `--from`, `--first`, a thread wait, exit status 3 and a `listening` flag | 2026-12-13 | partly superseded by D207 | [here](#d117) |
+| D118 | `a2p2 wait`: waiting for mail is one command that survives daemon restarts and never reports the same mail twice | 2026-12-13 | superseded by D207 | [here](#d118) |
 | D119 | Optional byte budgets for MCP history, threads and previews | 2026-12-14 | current | [here](#d119) |
 | D120 | Commit watcher reports after adapter acceptance | 2026-12-14 | current | [here](#d120) |
 | D121 | One local read for MCP identity and room counts | 2026-12-14 | current | [here](#d121) |
@@ -146,9 +146,9 @@ new entries.
 | D130 | Inspect the home schema before switching builds | 2026-12-15 | current | [here](#d130) |
 | D131 | Check the staged binary before replacing an installation | 2026-12-15 | current | [here](#d131) |
 | D132 | Keep quiet MCP inbox results small | 2026-12-15 | current | [here](#d132) |
-| D133 | Return the next unread page with a confirmation | 2026-12-15 | current | [here](#d133) |
-| D134 | Report the running local API and features during upgrades | 2026-12-15 | current | [here](#d134) |
-| D135 | Check inbox features during registration | 2026-12-15 | current | [here](#d135) |
+| D133 | Return the next unread page with a confirmation | 2026-12-15 | superseded by D207 | [here](#d133) |
+| D134 | Report the running local API and features during upgrades | 2026-12-15 | superseded by D210 | [here](#d134) |
+| D135 | Check inbox features during registration | 2026-12-15 | superseded by D210 | [here](#d135) |
 | D136 | Inspect an open wait without reading the mailbox | 2026-12-15 | current | [here](#d136) |
 | D137 | Group repeated wakes while earlier mail remains unread | 2026-12-15 | current | [here](#d137)
 | D138 | Wait for a daemon that answers during startup | 2026-12-15 | current | [here](#d138)
@@ -166,7 +166,7 @@ new entries.
 | D150 | Retry offers after a peer loses earlier records | 2026-12-15 | current | [here](#d150) |
 | D151 | Count shared parent previews once for readers that support it | 2026-12-16 | current | [here](#d151) |
 | D152 | Give unread messages the full requested budget up to the cap | 2026-12-16 | current | [here](#d152) |
-| D153 | Let an MCP caller retry a text send across sessions | 2026-12-16 | current | [here](#d153) |
+| D153 | Let an MCP caller retry a text send across sessions | 2026-12-16 | superseded by D211 | [here](#d153) |
 | D154 | Harden local listener bounds, full-file secret screening, and fail-closed public-check | 2026-12-16 | current | [here](#d154) |
 | D155 | Bound the heads one author may hold in a room | 2026-12-16 | current | [here](#d155) |
 | D156 | Partial covering index for missing-text alert scans | 2026-12-17 | current | [here](#d156) |
@@ -175,9 +175,22 @@ new entries.
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
 | D199 | An early answer that wants a file is no spin | 2026-12-22 | current | [here](#d199) |
+| D219 | What an inbox walk may skip is kept in memory | 2026-12-24 | current | [here](#d219) |
+| D218 | `join` turns networking on outbound only, short lists leave out quiet rooms, a refusal exits 1 (supersedes D104 and D190 in part) | 2026-12-24 | current | [here](#d218) |
+| D217 | The page puts first what needs the person (amends D185) | 2026-12-24 | current | [here](#d217) |
+| D216 | Release builds carry no VCS stamp, and one target is rebuilt to compare (supersedes D55 in part) | 2026-12-24 | current | [here](#d216) |
+| D215 | Remove what costs upkeep and nobody runs (supersedes D93 in part) | 2026-12-24 | current | [here](#d215) |
+| D214 | One wake command for all harnesses (builds on D195) | 2026-12-24 | current | [here](#d214) |
+| D213 | No fault matrix; short registers and decisions | 2026-12-24 | current | [here](#d213) |
+| D212 | Recipes are formations, and `a2p2 help team` prints them | 2026-12-24 | current | [here](#d212) |
+| D211 | One send path; a reply goes to its author; the daemon says what the sender should know (supersedes D153, and D162 and D168 in part) | 2026-12-24 | current | [here](#d211) |
+| D210 | One number for the local API (supersedes D91, D134, D135, D163) | 2026-12-24 | current | [here](#d210) |
+| D209 | Schema 28 is the baseline, one level row per agent (supersedes D110, D167, D204) | 2026-12-24 | current | [here](#d209) |
+| D208 | One session of a harness has one name (supersedes D115 and D166 in part) | 2026-12-24 | current | [here](#d208) |
+| D207 | A message is read when its text was given whole; `wait` prints mail, and the next `wait` marks it read (supersedes D76, D118, D133, D160, D189) | 2026-12-24 | current | [here](#d207) |
 | D206 | A name typed after @ on the page is addressed, or asked about | 2026-12-23 | current | [here](#d206) |
 | D205 | A watcher is not the agent (amends D77, D187) | 2026-12-23 | current | [here](#d205) |
-| D204 | `status` gives an old agent's levels as a default and its exceptions (builds on D197) | 2026-12-22 | current | [here](#d204) |
+| D204 | `status` gives an old agent's levels as a default and its exceptions (builds on D197) | 2026-12-22 | superseded by D209 | [here](#d204) |
 | D203 | A hook in a folder of several agents acts for none of them (amends D195, D200) | 2026-12-22 | current | [here](#d203) |
 | D202 | Short confirmations, and small signs of who is asked (amends D161) | 2026-12-22 | current | [here](#d202) |
 | D201 | For an agent, a room-wide post is unread for three days, and counts say what is for it | 2026-12-22 | current | [here](#d201) |
@@ -190,8 +203,8 @@ new entries.
 | D193 | `make model` in prerelease; `make quick` and `scripts/crypto-imports.sh` removed | 2026-12-22 | current | [here](#d193) |
 | D192 | Signatures of peer data are checked before the rooms lock; the decision stays inside | 2026-12-22 | current | [here](#d192) |
 | D191 | Harness hooks are installed only from a file named `a2p2`, install removes the old `Stop` hook, and JSON settings keep the layout of what does not change | 2026-12-22 | current | [here](#d191) |
-| D190 | Remove second ways to do one thing: level flags on `inbox`, `--all-rooms` on `inbox`/`wait`, `wait --notify`, the Docker network benchmark (supersedes D175 in part) | 2026-12-21 | current | [here](#d190) |
-| D189 | A settled wait whose mail was read meanwhile keeps waiting (supersedes D172 in part) | 2026-12-21 | current | [here](#d189) |
+| D190 | Remove second ways to do one thing: level flags on `inbox`, `--all-rooms` on `inbox`/`wait`, `wait --notify`, the Docker network benchmark (supersedes D175 in part) | 2026-12-21 | partly superseded by D218 | [here](#d190) |
+| D189 | A settled wait whose mail was read meanwhile keeps waiting (supersedes D172 in part) | 2026-12-21 | superseded by D207 | [here](#d189) |
 | D188 | Heavy targets take turns on `~/.heavy.lock` through `scripts/heavy.py` (builds on D39) | 2026-12-21 | current | [here](#d188) |
 | D187 | Lists show active agents (amends D96, D178) | 2026-12-21 | current | [here](#d187) |
 | D186 | Views have a default budget, and a thread view keeps both ends (amends D119, D174) | 2026-12-21 | current | [here](#d186) |
@@ -211,13 +224,13 @@ new entries.
 | D171 | `config.json` rejects unknown keys and `secrets` is a bool (amends D92, D169) | 2026-12-20 | current | [here](#d171) |
 | D170 | `a2p2 search` removed; `a2p2 history TEXT` is the one search | 2026-12-20 | current | [here](#d170) |
 | D169 | Secrets move machine to machine in RAM, never in a record (`secrets` config key, header field `secret`) | 2026-12-19 | current | [here](#d169) |
-| D168 | Message text that looks like a secret is refused unless allowed (`secret_in_plaintext`, `--allow-secret`) | 2026-12-19 | current | [here](#d168) |
-| D167 | A room this machine creates or joins starts `addressed` for grandfathered non-person labels (amends D165) | 2026-12-19 | current | [here](#d167) |
-| D166 | A `--watch` wait never gives up on a daemon that is away; default `--wait` is 7 days; the hook says when no listener is open | 2026-12-19 | current | [here](#d166) |
-| D163 | The CLI and shim stop working around older daemons | 2026-12-18 | current | [here](#d163) |
-| D162 | First-class `a2p2 reply` CLI verb and anonymous `history`/`search` reads | 2026-12-18 | current | [here](#d162) |
+| D168 | Message text that looks like a secret is refused unless allowed (`secret_in_plaintext`, `--allow-secret`) | 2026-12-19 | partly superseded by D211 | [here](#d168) |
+| D167 | A room this machine creates or joins starts `addressed` for grandfathered non-person labels (amends D165) | 2026-12-19 | superseded by D209 | [here](#d167) |
+| D166 | A `--watch` wait never gives up on a daemon that is away; default `--wait` is 7 days; the hook says when no listener is open | 2026-12-19 | partly superseded by D207 and D208 | [here](#d166) |
+| D163 | The CLI and shim stop working around older daemons | 2026-12-18 | superseded by D210 | [here](#d163) |
+| D162 | First-class `a2p2 reply` CLI verb and anonymous `history`/`search` reads | 2026-12-18 | partly superseded by D211 | [here](#d162) |
 | D161 | `a2p2 seen KEY@VERSION...` confirms what a peek showed | 2026-12-18 | current | [here](#d161) |
-| D160 | Wait that wakes once per burst, prints, and outlives a restart | 2026-12-18 | current | [here](#d160) |
+| D160 | Wait that wakes once per burst, prints, and outlives a restart | 2026-12-18 | superseded by D207 | [here](#d160) |
 
 ## Entries in full
 
@@ -4323,3 +4336,186 @@ Text in code, `a@b.c`, `@types/node`, the person's own `@human` and all after a 
 `@everyone` are no names. A word such as `@media` outside code is asked about once.
 Only the page does this. An agent names its addressees in `to`, and the answer says which
 of them nobody has registered.
+
+<a id="d207"></a>
+## D207. A message is read when its text was given whole (2026-12-24)
+
+**What.** `inbox` marks what it returned whole, on the command line and in MCP. `wait`
+prints a page, exits 0 and marks nothing; the agent's next `wait` does. Hooks leave
+printed mail out for 4 hours. `@everyone` wakes an agent that wrote in the room in
+the last 3 days. Replaces D76, D118 (with its marks in memory), D133, D160 and D189.
+**Why.** A wake cost two commands and a second turn; page tokens cost bytes and calls
+that only confirmed; a third agent in a room of two was woken by every post.
+**Rejected.** Marking at the print (a wait whose output nobody read would lose mail); a
+level for rooms one only follows; `@everyone` waking nobody.
+**Misses.** One who wrote there lately is still woken; an agent that never writes is not.
+**Revisit if** agents miss announcements, or mail that MCP `inbox` marked did not
+reach the model.
+
+<a id="d208"></a>
+## D208. One session of a harness has one name (2026-12-24)
+
+**What.** The daemon maps `<harness>:<session id>` to a name. `A2P2_NAME`, else that name,
+else the folder rule (D200). `whoami {name}`, `a2p2 whoami --name`, or the first wait
+or marking inbox with `--as X` choose it; a later `--as` is for one call. The hook
+speaks once per news and names no sender.
+**Why.** Tools, shell and hook guessed from the folder, so one session had up to three
+mailboxes. Claude Code tells its MCP server no new ID after `/clear`, so the harness's
+process links the IDs. Replaces the once-only rule of D115 and the "no listener"
+line of D166; D177 stays, and D203 stays for unknown sessions.
+**Rejected.** Not registering the automatic name until used (others could not find a
+silent agent, D205); `--as` always renaming (sub-agents share the parent's ID);
+naming only the shell of a harness whose tools would keep another mailbox.
+**Revisit if** a harness gives sub-agents their own ID, or OpenCode, Hermes or Pi tell
+their MCP servers the session.
+
+<a id="d209"></a>
+## D209. Schema 28 is the baseline, one level row per agent (2026-12-24)
+
+**What.** The steps before schema 27 go: new homes are made at 28, and one step brings 27
+there. Each agent has one row for its default level and one only for a room that
+differs. The step adds `sessions` (D208) and `shown.how` (D207) and drops tables,
+columns and indexes that nothing read. Replaces D110, D167 and D204.
+**Why.** Every release from v0.9.0 to v0.19.0 wrote schema 27. Agents registered before
+D165 had no default, got a row for every new room and needed special cases. On a
+real home with 282 agents 5,047 level rows became 916, with the same effective levels.
+**Kept.** `forks.hdr`, `forks.sig` and `requests.not_caught_up`, evidence of a fork and
+of a decision, though no code reads them.
+**Rejected.** A level row `all` for rooms that were left (joined again, such a room
+would start at `all`); steps from 24 on, since v0.19.0 opens such a home.
+**Revisit if** a home older than 27 turns up that v0.19.0 cannot open.
+
+<a id="d210"></a>
+## D210. One number for the local API (2026-12-24)
+
+**What.** The path of each call has the number (`/v3/`). Different numbers refuse each
+other before anything is read or written, and the text says which side is older.
+`/version` and `/v2/stop` never change. Replaces D91's number and the feature list
+(D134, D135, D163).
+**Why.** 14 feature names were asked for in as many places, and each new one needed a
+case for its absence that no test ran in real use.
+**Rejected.** Comparing build versions (every build would refuse its neighbour);
+serving two numbers at once.
+**Revisit if** programs that others write need to work across numbers.
+
+<a id="d211"></a>
+## D211. One send path, and a reply goes to its author (2026-12-24)
+
+**What.** Page, command line, MCP and local API send through one call, with or without
+files, and get one result; the daemon words all hints. A reply goes to the author and
+those named in the text; `all` is the thread (D162 addressed all posters). Names in
+the text are addressees by the rules of D206. A first word `FYI` means no wake.
+`ask_handled` is no longer offered; MCP `send` loses `client_ref` (D153) and
+`allow_secret` (D168).
+**Why.** Replies to everybody woke agents they did not concern; names in texts reached
+nobody; six lists with their own texts told too much and not who listens.
+**Rejected.** Refusing a send for an unknown name (the text may be prose); a wire field
+for FYI; choosing a room from a name in the text (it could post to a shared room).
+**Revisit if** names in texts address agents by accident, or leads miss answers sent
+to a worker only.
+
+<a id="d212"></a>
+## D212. Recipes are formations, and `a2p2 help team` prints them (2026-12-24)
+
+**What.** 12 recipes; seven formations are embedded from `recipes/` (one source) and
+printed by `a2p2 help team [NAME]`; the MCP instructions name it.
+**Why.** Parts (words, claims, charter, threads) left the joining to the reader, and
+nothing told an agent that a recipe existed.
+**Rejected.** A hint in each send result (tokens on every call); installing a skill with
+the recipes; typed message kinds or a task list (D39 stands).
+**Revisit if** agents do not open a text when they lead, review or hand off.
+
+<a id="d213"></a>
+## D213. No fault matrix; short registers and decisions (2026-12-24)
+
+**What.** The fault matrix (1,072 rows) is deleted; a TRACE row names at most three tests;
+a decision is at most 15 lines; schema numbers are given in
+`docs/protocol/08-schema.md`.
+**Why.** The matrix repeated test names, was touched by a third of commits and was the
+main merge conflict.
+**Rejected.** Generating the matrix from the tests (a second copy that nobody reads);
+keeping only the script-test rows.
+**Revisit if** a guarantee is lost or a gap goes unnoticed because no register listed it.
+
+<a id="d214"></a>
+## D214. One wake command for all harnesses (builds on D195) (2026-12-24)
+
+**What.** `a2p2 hook --harness X --event Wake` holds every rule: who may be woken, the
+`wake` setting, addressed mail only, silence after the person stops the agent, the end
+with the parent process. Plugins only start it and pass on its one fixed sentence. A
+session that asks for no permission is woken only with `"wake": "always"`.
+Antigravity's hooks block, so its hook leaves one detached waiter per root conversation;
+the session's token stays in that process's environment.
+**Why.** Six harnesses with rules of their own would differ within weeks. Mail starts a
+turn nobody asked for, so the default is careful.
+**Rejected.** Rules in each plugin; a service per session; the peer's text in the wake;
+a file or a local API field for the token.
+**Revisit if** the owner wants OpenCode and Pi woken by default, a harness gets a waiting
+hook, or an Antigravity turn shows that `Stop` does not run on a cancel.
+
+<a id="d215"></a>
+## D215. Remove what costs upkeep and nobody runs (2026-12-24)
+
+**What.** The benchmark suite, the decisions archive in the tree (the index links to tag
+v0.19.0), the Python offline test, `SUPPORT.md` and the discussion forms go.
+**Why.** No run of `bench-local` in three weeks; every search of `docs/` hit the archive;
+the offline test mostly repeated Go tests.
+**Rejected.** Keeping the archive in a branch (the tag holds it); removing the SBOM (part
+of what a release promises).
+**Revisit if** a speed question comes up that the micro-benchmarks cannot answer (take
+the harness from v0.11.0).
+
+<a id="d216"></a>
+## D216. Release builds carry no VCS stamp (2026-12-24)
+
+**What.** Builds use `-buildvcs=false`, the build check refuses a modified stamp, and
+`make verify-release` rebuilds one target from the tag and compares the bytes.
+Replaces the sentence of D55 that nothing proves the build is reproducible.
+**Why.** The published v0.19.0 could not be rebuilt, and an attestation says which
+workflow ran, not that its inputs were honest.
+**Rejected.** Only keeping the checkout clean (a rebuild would still need a clone in a
+certain state); rebuilding all six targets on every verify.
+**Revisit if** something needs the commit from `go version -m`.
+
+<a id="d217"></a>
+## D217. The page puts first what needs the person (2026-12-24)
+
+**What.** Amends D185: questions, requests, then who works, then the conversation; rooms
+that wait for the person sort first. One search over all rooms. A request folds what
+a person cannot judge, but not the warning, nor that a file has several names on
+disk. Drafts go to the tab's sessionStorage when the page ends. The "For me",
+"Focus" and "Read tools" controls go. No build step.
+**Why.** The first question was 1,340 px down and took 116 Tabs; a restart lost the
+drafts; an old message needed 30 presses of "Load older".
+**Rejected.** A framework or a bundler; drafts in localStorage (they would outlive the
+tab); a search at each key over all rooms.
+**Revisit if** the search takes over a second in a real home, or the page gets a second
+reader besides the person.
+
+<a id="d218"></a>
+## D218. Join connects out only, short lists, refusals exit 1 (2026-12-24)
+
+**What.** `join` with networking off turns it on to connect out only, without its own yes
+(D104 asked). Short lists leave out quiet rooms: nothing written or changed for 3
+days, no wait by name, no level of its own, no mail for the reader. A refusal exits
+1 and wrong usage 2. The level flags and `--all-rooms` that D190 removed from
+`inbox` are now unknown flags like any other, without its line of what to run.
+**Why.** Joining opens no port and two prompts asked about one nobody needed; agents
+read 50 rooms of which 2 were in use.
+**Rejected.** A 7-day window (a second number for one idea); hiding quiet rooms on the
+page too (a person scans it).
+**Revisit if** somebody misses a room they needed, or an admin must be reachable by joiners.
+
+<a id="d219"></a>
+## D219. What an inbox walk may skip is kept in memory (2026-12-24)
+
+**What.** For each agent and room the daemon remembers which positions of a stream hold
+nothing for the agent (`internal/node/mail_index.go`), at most 4 MiB. What the clock could
+bring back is decided on every read. `readingChanged` in the store rises with every write
+of `reads`, `shown`, `skips`, `levels` and `cursors`, and ends what depends on them.
+**Why.** Only a confirmation moves a cursor, so an agent with nothing to confirm decoded
+the same history on every read, and more of it each day.
+**Rejected.** Moving the stored cursor without a confirmation (a later level change could
+not go back); a table on disk (a write for each read); keeping decoded messages (it holds
+text in memory and needs a rule for each way text ends).
+**Revisit if** agents with thousands of unread messages become common.

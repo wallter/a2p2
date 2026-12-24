@@ -84,6 +84,9 @@ func (s *Store) ShowAt(ctx context.Context, agent, room string, gen int64, rows 
 		}
 		stateOf(tx).inboxLabel = agent
 		stateOf(tx).inboxUnchanged = !changed
+		if changed {
+			readingChanged(tx, agent, room)
+		}
 		return nil
 	})
 	return changed && err == nil, err

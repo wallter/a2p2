@@ -13,8 +13,11 @@ import (
 func userEntry(t *testing.T, name string, o Options) (check func() bool) {
 	t.Helper()
 	switch name {
-	case "claude", "agy":
+	case "claude", "agy", "pi":
 		p := filepath.Join(append([]string{o.HomeDir}, mcpFiles[name]...)...)
+		if name == "pi" {
+			p = adapterPath(t, name, o)
+		}
 		writeFile(t, p, `{"theme":"dark","mcpServers":{"a2p2":{"command":"/usr/local/bin/mine","args":["--x"],"env":{"K":"v"}},"other":{"command":"o"}}}`)
 		return func() bool {
 			var d struct {
@@ -54,7 +57,7 @@ func userEntry(t *testing.T, name string, o Options) (check func() bool) {
 }
 
 func TestUninstallPutsBackTheEntryNamedA2P2ThatInstallReplaced(t *testing.T) {
-	for _, name := range []string{"claude", "codex", "agy", "opencode", "hermes"} {
+	for _, name := range Names {
 		for _, edited := range []bool{false, true} {
 			o, _ := setup(t)
 			o.Run = fakeCLI(o.HomeDir)
@@ -69,8 +72,11 @@ func TestUninstallPutsBackTheEntryNamedA2P2ThatInstallReplaced(t *testing.T) {
 			Install(name, o)
 			if edited {
 				switch name {
-				case "claude", "agy":
+				case "claude", "agy", "pi":
 					p := filepath.Join(append([]string{o.HomeDir}, mcpFiles[name]...)...)
+					if name == "pi" {
+						p = adapterPath(t, name, o)
+					}
 					d := readJSON(t, p).(map[string]any)
 					d["later"] = true
 					b, _ := json.Marshal(d)
@@ -128,11 +134,7 @@ func TestUninstallPutsBackTheEntryNamedA2P2ThatInstallReplaced(t *testing.T) {
 func TestUninstallWithoutARecordRemovesNothing(t *testing.T) {
 	for _, name := range Names {
 		o, r := setup(t)
-		if name != "pi" {
-			userEntry(t, name, o)
-		} else {
-			writeFile(t, adapterPath(t, name, o), PiSkill("/opt/a2p2", piTextEnd+"_0123abcd"))
-		}
+		userEntry(t, name, o)
 		if _, ok := adapters[name]; !ok {
 			writeFile(t, hookPath(name, o), `{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"/opt/a2p2 hook --harness `+name+` --event UserPromptSubmit"}]}]}}`)
 		}
@@ -280,7 +282,7 @@ func TestConfigSymlinksAreFollowedAndDanglingOnesRefused(t *testing.T) {
 		o2.Run = fakeCLI(o2.HomeDir)
 		p2 := strings.Replace(p, o.HomeDir, o2.HomeDir, 1)
 		target := filepath.Join(t.TempDir(), "dotfiles", "conf")
-		body := map[string]string{"hermes": "model:\n  default: x\n", "pi": PiSkill("/old/a2p2", piTextEnd+"_0123abcd")}[name]
+		body := map[string]string{"hermes": "model:\n  default: x\n"}[name]
 		if body == "" {
 			body = `{"theme":"dark"}`
 		}

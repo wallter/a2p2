@@ -23,7 +23,8 @@ var migrations = []string{
 // D165 has no default level and follows a held room without a row at `all`,
 // but gets `addressed` in each room that comes later: both become its rows.
 // Then only the exceptions from an agent's default stay. An activity time
-// equal to a registration's was never a call (versions before v0.19.0).
+// equal to a registration's was never a call (versions before v0.19.0). Who
+// wrote in a room, asked for every status and inbox, gets an index.
 const levelsStep = `
 INSERT INTO levels (agent, room, level)
   SELECT r.agent, o.id, 'all' FROM registrations r, rooms o
@@ -48,6 +49,7 @@ ALTER TABLE joins DROP COLUMN updated_at;
 ALTER TABLE room_files DROP COLUMN decided_at;
 ALTER TABLE shown ADD COLUMN how INTEGER NOT NULL DEFAULT 0;
 CREATE TABLE sessions (session TEXT PRIMARY KEY, label TEXT NOT NULL, named INTEGER NOT NULL, used_at INTEGER NOT NULL);
+CREATE INDEX records_writers ON records (room, agent, author, created) WHERE kind = 'message';
 `
 
 const appID = 0x61327033

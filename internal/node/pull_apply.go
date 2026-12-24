@@ -276,9 +276,9 @@ func checkResponse(resp *PullResponse, q *PullRequest, maxResponseBytes int) err
 			return bad("detail")
 		}
 	}
-	for _, w := range resp.Page {
-		if rec, err := core.ParseRecord(w); err == nil {
-			if _, ok := resp.Detail[rec.Author()]; !ok {
+	for _, r := range resp.records() {
+		if r.rec != nil {
+			if _, ok := resp.Detail[r.rec.Author()]; !ok {
 				return bad("page record of an author not in the detail")
 			}
 		}
@@ -307,7 +307,7 @@ var errPeerGone = errors.New("pull: the answering peer is not a member here")
 
 func (x *Exchange) apply(ctx context.Context, room, peer string, gen int64, p prepared, resp *PullResponse) (appliedResp, error) {
 	r := x.r
-	checked, err := x.check(ctx, room, peer, resp.Log.Entries, resp.Page)
+	checked, err := x.check(ctx, room, peer, resp.Log.Entries, resp.records)
 	if errors.Is(err, ErrNoRoom) {
 		return appliedResp{}, ErrStaleGeneration
 	}
@@ -342,7 +342,7 @@ func (x *Exchange) apply(ctx context.Context, room, peer string, gen int64, p pr
 				a.gone = true
 				return nil
 			}
-			pl, err := r.place(tx, rl, st, look, keys, checked.recordsOf(resp.Page), &refused, now)
+			pl, err := r.place(tx, rl, st, look, keys, checked.records(), &refused, now)
 			if err != nil {
 				return err
 			}

@@ -26,7 +26,7 @@ func (r *rec) stream() streamKey { return streamKey{r.author, r.f.Epoch} }
 
 type roomView struct {
 	keepHook func()
-	routes   *inboxRoutes
+	mail     *mailIndex
 	rd       *store.Reader
 	room     string
 	self     string
@@ -105,7 +105,7 @@ func (m *Machine) newView(rd *store.Reader, room string, now time.Time) *roomVie
 	if m.fronts != nil {
 		front = m.fronts()[room]
 	}
-	return &roomView{keepHook: m.keepHook, routes: &m.routes, rd: rd, room: room, self: m.ID, now: now, front: front, contig: map[streamKey]int64{},
+	return &roomView{keepHook: m.keepHook, mail: &m.mail, rd: rd, room: room, self: m.ID, now: now, front: front, contig: map[streamKey]int64{},
 		first: map[streamKey]*rec{}, byID: map[string]*rec{}, absent: map[string]bool{},
 		byPos: map[streamKey]map[int64]*rec{}, byRef: map[string][]*rec{}}
 }
@@ -280,23 +280,24 @@ func (v *roomView) get(id string) (*rec, error) {
 
 const walkBatch = 32
 
-func (v *roomView) readAt(k streamKey, n int64) (*rec, error) {
+// readAt returns the record at n. If that is not read yet it reads a batch of
+// those that m says are to be read, and returns their positions too.
+func (v *roomView) readAt(m *roomMail, k streamKey, n int64, idle bool) (*rec, []int64, error) {
 	if n < 1 || n > v.contig[k] {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if r := v.byPos[k][n]; r != nil {
-		return r, nil
+		return r, nil, nil
 	}
-	count := min(walkBatch, v.contig[k]-n+1)
-	hs, err := v.rd.ReadStream(v.room, k.author, k.epoch, n, int(count))
+	batch := m.batch(k, n, v.contig[k], idle)
+	hs, err := v.rd.ReadStream(v.room, k.author, k.epoch, batch)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	v.routes.remember(v, k, n, hs)
 	for _, h := range hs {
 		v.cache(h, nil)
 	}
-	return v.byPos[k][n], nil
+	return v.byPos[k][n], batch, nil
 }
 
 func (v *roomView) at(k streamKey, n int64, batch int) (*rec, error) {

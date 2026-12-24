@@ -45,7 +45,7 @@ func TestDoctorSaysWhetherAnIdleClaudeSessionCanBeWoken(t *testing.T) {
 		info, fix  string
 		hookListed bool // WakeInstalled, which knows no config key
 	}{
-		{"installed", "", func() {}, true, "", "skips permission prompts (doctor cannot see that)", "", true},
+		{"installed", "", func() {}, true, "", "asks for no permission (doctor cannot see that)", "", true},
 		{"always", daemon.WakeAlways, func() {}, true, "", "yes, once the agent has used a2p2", "", true},
 		{"off", daemon.WakeOff, func() {}, false, StatusNo, `"off" in config.json`, "remove", true},
 		{"all hooks off", "", func() { writeHooks(t, user, strings.Replace(good, "{", `{"disableAllHooks":true,`, 1)) }, false, StatusNo, `"disableAllHooks" is on in ` + user, "remove", false},
@@ -80,7 +80,7 @@ func TestDoctorSaysWhetherAnIdleClaudeSessionCanBeWoken(t *testing.T) {
 		if x.wake == daemon.WakeAlways && strings.Contains(c.Info, "skips") {
 			t.Errorf("%s: %+v", x.name, c)
 		}
-		if got := WakeInstalled(o); got != x.hookListed {
+		if got := WakeInstalled("claude", o); got != x.hookListed {
 			t.Errorf("%s: WakeInstalled = %v", x.name, got)
 		}
 	}
@@ -111,26 +111,6 @@ func TestDoctorTakesTheHooksOfTheProjectsOwnSettings(t *testing.T) {
 	}
 }
 
-func TestDoctorSaysHowEachOtherHarnessCanBeWoken(t *testing.T) {
-	t.Parallel()
-	o, _ := setup(t)
-	o.Run = fakeCLI(o.HomeDir)
-	for name, want := range map[string]string{"codex": "a person runs", "agy": "a2p2 wait in the background", "opencode": "calls inbox between steps", "hermes": "notify_on_complete"} {
-		if _, err := Install(name, o); err != nil {
-			t.Fatal(name, err)
-		}
-		if c := wakeLine(t, name, o); c.OK || c.Status != StatusNo || !strings.HasPrefix(c.Info, "no") || !strings.Contains(c.Info, want) || c.Fix == "" && name != "opencode" {
-			t.Errorf("%s: %+v", name, c)
-		}
-	}
-	if c := wakeLine(t, "codex", o); !strings.Contains(c.Fix, codexRecipe) {
-		t.Errorf("%+v", c)
-	}
-	if b, err := os.ReadFile("../../docs/HARNESSES.md"); err != nil || !strings.Contains(string(b), "\n## Codex wake\n") {
-		t.Error("the section the texts name is gone:", err)
-	}
-}
-
 func TestAnInstallFollowsClaudesConfigFolder(t *testing.T) {
 	home, second := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
@@ -151,10 +131,10 @@ func TestAnInstallFollowsClaudesConfigFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	run(second)
-	if WakeInstalled(o) {
+	if WakeInstalled("claude", o) {
 		t.Fatal("the first account's hook passed for the second's")
 	}
-	if _, err := Install("claude", o); err != nil || !hooks(other) || !WakeInstalled(o) {
+	if _, err := Install("claude", o); err != nil || !hooks(other) || !WakeInstalled("claude", o) {
 		t.Fatal(err, "no hooks in "+other)
 	}
 	for _, c := range Doctor(o) {
@@ -217,32 +197,5 @@ func TestUninstallChangesNothingWhereTheRecordNamesAnotherFile(t *testing.T) {
 		if r, err := loadRecord(harness, o); err != nil || r == nil {
 			t.Errorf("%s: the record is gone: %v", harness, err)
 		}
-	}
-}
-
-func TestDoctorNamesTheAgentsForWhichAWaitIsOpen(t *testing.T) {
-	t.Parallel()
-	o, _ := setup(t)
-	o.Run = fakeCLI(o.HomeDir)
-	for _, name := range []string{"claude", "codex", "agy"} {
-		if _, err := Install(name, o); err != nil {
-			t.Fatal(err)
-		}
-	}
-	claude := wakeLine(t, "claude", o)
-	if c := wakeLine(t, "codex", o); c.OK || c.Status != StatusNo || c.Fix == "" {
-		t.Fatalf("no wait is open: %+v", c)
-	}
-	o.Waiting = map[string][]string{"claude": {"cl"}, "codex": {"cx-1", "cx-2"}, "agy": {"a", "b", "c", "d", "e", "f"}}
-	for name, want := range map[string]string{
-		"codex": "now for cx-1, cx-2, if it runs with --notify-to (doctor cannot see that)",
-		"agy":   "now for a, b, c, d, e +1 more",
-	} {
-		if c := wakeLine(t, name, o); !c.OK || c.Status != "" || c.Fix != "" || !strings.HasSuffix(c.Info, want) {
-			t.Errorf("%s: %+v, want %q", name, c, want)
-		}
-	}
-	if c := wakeLine(t, "claude", o); c != claude { // its hook answers for it
-		t.Errorf("claude: %+v, was %+v", c, claude)
 	}
 }

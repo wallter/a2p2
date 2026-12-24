@@ -55,9 +55,13 @@ func flagLine(name, msg string) string {
 	return msg + "; a2p2 " + name + " -h lists its flags"
 }
 
-// printFlags lists a command's flags as the documents write them: --name.
+// printFlags lists a command's flags as the documents write them: --name. A
+// flag without a text is one that is only still accepted.
 func printFlags(w io.Writer, fs *flag.FlagSet) {
 	fs.VisitAll(func(f *flag.Flag) {
+		if f.Usage == "" {
+			return
+		}
 		value, about := flag.UnquoteUsage(f)
 		dash := "--"
 		if len(f.Name) == 1 {

@@ -34,6 +34,16 @@ func queryPlan(t *testing.T, s *Store, q string) []string {
 	return out
 }
 
+func TestWhoWroteInARoomIsReadFromItsIndexAlone(t *testing.T) {
+	t.Parallel()
+	s, _ := openTest(t)
+	for _, q := range []string{labelWriters, lastWrote, wroteSince, roomWriters} {
+		if plan := strings.Join(queryPlan(t, s, q), "; "); !strings.Contains(plan, "SEARCH records USING COVERING INDEX records_writers (room=?") {
+			t.Errorf("%s: %s", q, plan)
+		}
+	}
+}
+
 var recordsStep = regexp.MustCompile(`^(SCAN|SEARCH) (records|t)\b.*?(?:\((.*)\))?$`)
 
 type step struct{ table, key string }

@@ -21,20 +21,23 @@ type Config struct {
 	Wake      Wake     `json:"wake,omitempty"`
 }
 
-// Wake says whether mail wakes an idle Claude Code session. Empty: all but
-// those that skip permission prompts (harness.Wakes, D195).
+// Wake says whether mail wakes an idle session. Empty is "on": all but those
+// that ask for no permission (harness.Wakes, D195).
 type Wake string
 
 const (
 	WakeOff    Wake = "off"    // never
-	WakeAlways Wake = "always" // also in sessions that skip permission prompts
+	WakeAlways Wake = "always" // also in sessions that ask for no permission
 )
 
 func (w *Wake) UnmarshalJSON(b []byte) error {
 	var s string
 	_ = json.Unmarshal(b, &s)
+	if s == "on" {
+		return nil
+	}
 	if *w = Wake(s); *w != WakeOff && *w != WakeAlways {
-		return fmt.Errorf(`"wake" must be "off" or "always", or left out to wake every session that asks for permission (found %s)`, b)
+		return fmt.Errorf(`"wake" must be "on" (as when left out: every session that asks for permission), "off" or "always" (found %s)`, b)
 	}
 	return nil
 }

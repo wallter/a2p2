@@ -124,7 +124,7 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 	if err := r.m.pruneIfDue(ctx); err != nil {
 		return nil, unavailable(err)
 	}
-	checked, err := x.check(ctx, q.Room, peer, q.Log.Entries, q.Offer)
+	checked, err := x.check(ctx, q.Room, peer, q.Log.Entries, func() []checkedRecord { return parseRecords(q.Offer) })
 	if errors.Is(err, ErrNoRoom) {
 		return nil, notMember()
 	}
@@ -170,7 +170,7 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 				return nil
 			}
 			var refused int
-			pl, err := r.place(tx, rl, st, look, keys, checked.recordsOf(q.Offer), &refused, now)
+			pl, err := r.place(tx, rl, st, look, keys, checked.records(), &refused, now)
 			if err != nil {
 				return err
 			}

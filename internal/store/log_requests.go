@@ -239,6 +239,7 @@ func (s *Store) LeaveRoom(ctx context.Context, room string, now time.Time) (int6
 			return err
 		}
 		dropText(tx, room)
+		readingChanged(tx, everyAgent, room)
 		for _, q := range []string{
 			`DELETE FROM records WHERE room = ?`, `DELETE FROM streams WHERE room = ?`,
 			`DELETE FROM forks WHERE room = ?`, `DELETE FROM cursors WHERE room = ?`,

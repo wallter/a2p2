@@ -17,6 +17,8 @@ type record struct {
 	File    string `json:"file"`
 	Had     bool   `json:"had"`
 	Prior   string `json:"prior,omitempty"`
+
+	Made []string `json:"made,omitempty"` // folders made for the plugin
 }
 
 func (o Options) stateDir(checkHome bool) (string, error) {

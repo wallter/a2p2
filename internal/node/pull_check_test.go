@@ -37,6 +37,7 @@ func TestAnotherRoomCanSendWhileSignaturesOfPeerDataAreChecked(t *testing.T) {
 	for _, what := range []string{"offer", "page", "request entries", "answer entries"} {
 		t.Run(what, func(t *testing.T) {
 			a, b, net, room, _, _ := pairWithClocks(t)
+			a.x.helpers = &verifyHelpers{} // the checks made during a send are counted apart
 			other := a.create("other")
 			heads, _ := a.r.rooms[room].logHeads()
 			b.send(room, "bob", "held by b only")
@@ -220,9 +221,10 @@ func TestTheOfferOfAMachineThatIsNotAMemberIsNotLookedAtBeforeTheLock(t *testing
 		}
 		return nil
 	}
-	ch, err := a.x.check(context.Background(), room, c.id, entries, offer)
-	if err != nil || ch.records != nil || checks != 1 {
-		t.Fatalf("%d records parsed, %d signatures checked, %v; want none and the entry's", len(ch.records), checks, err)
+	parsed := 0
+	_, err := a.x.check(context.Background(), room, c.id, entries, func() []checkedRecord { parsed++; return parseRecords(offer) })
+	if err != nil || parsed != 0 || checks != 1 {
+		t.Fatalf("%d offers parsed, %d signatures checked, %v; want none and the entry's", parsed, checks, err)
 	}
 	if _, err := a.x.Serve(context.Background(), c.id, offering(room, heads, entries, offer)); !isNotMember(err) || len(a.records(room)) != 0 {
 		t.Fatalf("a stranger's offer: %v, %d stored", err, len(a.records(room)))

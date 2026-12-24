@@ -61,7 +61,8 @@ func seedFile(t *testing.T, name string, o Options) {
 	case "hermes":
 		writeFile(t, adapterPath(t, name, o), hermesSeed)
 	case "pi":
-		writeFile(t, filepath.Join(filepath.Dir(filepath.Dir(adapterPath(t, name, o))), "mine", "SKILL.md"), "---\nname: mine\n---\n")
+		writeFile(t, filepath.Join(filepath.Dir(adapterPath(t, name, o)), "extensions", "mine.js"), "export default () => {}\n")
+		writeFile(t, adapterPath(t, name, o), `{"mcpServers":{"other":{"command":"x"}}}`)
 	}
 }
 
@@ -116,8 +117,8 @@ func TestOpenCodeInstallSetsOnlyItsOwnServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]any{"theme": "dark", "n": 1.5, "mcp": map[string]any{
-		"other": map[string]any{"type": "remote", "url": "https://x"},
-		"a2p2":  map[string]any{"type": "local", "command": []any{"/opt/a2p2", "mcp", "--harness", "opencode"}, "enabled": true},
+		"other":   map[string]any{"type": "remote", "url": "https://x"},
+		"servers": map[string]any{"a2p2": map[string]any{"type": "local", "command": []any{"/opt/a2p2", "mcp", "--harness", "opencode"}}},
 	}}
 	if got := readJSON(t, p); !reflect.DeepEqual(got, want) {
 		t.Fatalf("opencode.json = %v", got)
@@ -154,7 +155,7 @@ func TestHermesInstallEditsOnlyItsEntryInConfigYAML(t *testing.T) {
 		t.Fatal(err)
 	}
 	entry := "    a2p2:\n        command: \"/opt/a2p2\"\n        args: [\"mcp\", \"--harness\", \"hermes\"]\n"
-	want := strings.Replace(hermesSeed, "mcp_servers:\n", "mcp_servers:\n"+entry, 1)
+	want := strings.Replace(hermesSeed, "mcp_servers:\n", "mcp_servers:\n"+entry, 1) + "plugins:\n  enabled: [a2p2]\n"
 	if b, _ := os.ReadFile(p); string(b) != want {
 		t.Fatalf("config.yaml:\n%s", b)
 	}
@@ -214,38 +215,6 @@ func TestHermesInstallEditsOnlyItsEntryInConfigYAML(t *testing.T) {
 		if b, _ := os.ReadFile(p); string(b) != body {
 			t.Errorf("%q: not restored: %q", body, b)
 		}
-	}
-}
-
-func TestPiInstallWritesOnlyItsSkill(t *testing.T) {
-	o, _ := setup(t)
-	o.Binary = "/opt/my tools/a2p2"
-	if _, err := Install("pi", o); err != nil {
-		t.Fatal(err)
-	}
-	b, err := os.ReadFile(adapterPath(t, "pi", o))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, s := range []string{"name: a2p2\n", "Binary: /opt/my tools/a2p2\n", `'/opt/my tools/a2p2' inbox --as "pi-$(basename -- "$PWD")" --json`, "ack --as", "--reply-to ID", piMarker} {
-		if !strings.Contains(string(b), s) {
-			t.Errorf("skill lacks %q:\n%s", s, b)
-		}
-	}
-	if ok, cmd, _ := piFind(o); !ok || cmd != o.Binary {
-		t.Fatalf("find: %v %q", ok, cmd)
-	}
-	o2, _ := setup(t)
-	p := adapterPath(t, "pi", o2)
-	writeFile(t, p, "my own a2p2 skill")
-	if _, err := Install("pi", o2); err == nil {
-		t.Fatal("foreign skill overwritten")
-	}
-	if rep, err := Uninstall("pi", o2); err != nil || !strings.Contains(rep, "no install record") {
-		t.Fatalf("%q %v", rep, err)
-	}
-	if b, _ := os.ReadFile(p); string(b) != "my own a2p2 skill" {
-		t.Fatalf("foreign skill changed: %s", b)
 	}
 }
 
