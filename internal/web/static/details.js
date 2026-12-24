@@ -56,11 +56,14 @@ function renderDetails() {
     machines.append(el("div", "sub", a + (loopback ? " (this machine only)" : "")));
   }
   machines.append(el("h2", "", "Other machines"));
-  if (!(S.st.peers || []).length) machines.append(el("div", "sub", "No other machines yet."));
   for (const p of S.st.peers || []) {
     machines.append(el("div", "", p.name ? escapeDisplay(p.name) : fp(p.node), p.name ? " " : null, p.name ? el("span", "muted", fp(p.node)) : null),
       el("div", "sub", p.last_heard ? "heard " + ago(p.last_heard) : "not heard from yet"));
   }
+  machines.append(el("h2", "", "Add a computer"), el("ol", "steps",
+    el("li", "", "Here: ", el("code", "", "a2p2 invite ROOM")),
+    el("li", "", "On the other computer: ", el("code", "", "a2p2 join"), " with the invitation it printed"),
+    el("li", "", "Here: ", el("code", "", "a2p2 confirm"), ", or approve the request on this page")));
 }
 
 const FILE_MODES = {

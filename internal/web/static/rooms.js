@@ -55,7 +55,8 @@ function renderSide() {
     }
   }
   if (changed) saveHiddenRooms();
-  const choices = rooms().slice().sort((a, b) =>
+  // Rooms that need the person come first, then the newest message.
+  const choices = rooms().slice().sort((a, b) => !!attention[b.id] - !!attention[a.id] ||
     (S.activity?.[b.id] || 0) - (S.activity?.[a.id] || 0))
     .map(r => [r.id, roomParts(r.id), attention[r.id] || 0,
       (r.members || []).length, !!r.may_be_removed, hiddenRooms.has(r.id)]);
@@ -76,8 +77,8 @@ function renderSide() {
       b.dataset.room = id;
       if (id === restored && !hidden) restoredBtn = b;
       if (id === S.room) b.setAttribute("aria-current", "true");
-      b.append(icon(roomIcon(id)), el("span", "l", iso(label[0]), label[1], el("span", "sub" + (removed ? " warn" : ""),
-        removed ? REMOVED : count === 1 ? "this machine only" : count + " machines")));
+      const about = removed ? REMOVED : count > 1 ? plural(count, "machine") : "";
+      b.append(icon(roomIcon(id)), el("span", "l", iso(label[0]), label[1], about ? el("span", "sub" + (removed ? " warn" : ""), about) : null));
       if (failedSends.has(id)) b.append(el("span", "draft-tag", "Check send"));
       else if (drafts.has(id)) b.append(el("span", "draft-tag", "Draft"));
       if (unread) {
@@ -85,29 +86,53 @@ function renderSide() {
         badge.setAttribute("aria-label", unread + " needing your attention");
         b.append(badge);
       }
-      const action = (hidden ? "Restore " : "Hide ") + roomLabel(id);
-      const toggle = btn("", "icon room-visibility", () => {
+      const row = el("li", id === S.room ? "sel" : "", b);
+      (hidden ? archived : ul).append(row);
+      if (id === focused && (!hidden || archive.open)) b.focus({ preventScroll: true });
+      if (unread || failedSends.has(id)) continue;
+      // Not a stop of the Tab key: the right arrow reaches it from the room.
+      const toggle = btn(hidden ? "Show" : "Hide", "link room-visibility", () => {
         if (hidden) hiddenRooms.delete(id);
         else hiddenRooms.add(id);
         saveHiddenRooms();
         renderSide();
         if (!hidden) $("archive-title").focus();
-      }, action);
-      toggle.append(icon(hidden ? "restore" : "close"));
-      toggle.setAttribute("aria-label", action);
+      }, hidden ? "" : "Hide this room in this browser. Agents still get the mail.");
+      toggle.setAttribute("aria-label", (hidden ? "Show " : "Hide ") + roomLabel(id));
       toggle.dataset.room = id;
-      toggle.disabled = !!unread || failedSends.has(id);
-      if (toggle.disabled) toggle.title = "Resolve pending items before hiding this room";
-      (hidden ? archived : ul).append(el("li", id === S.room ? "sel" : "", b, toggle));
-      if (id === focused && (!hidden || archive.open)) {
-        (focus.className === toggle.className && !toggle.disabled ? toggle : b).focus({ preventScroll: true });
-      }
+      toggle.tabIndex = -1;
+      row.append(toggle);
+      row.addEventListener("keydown", e => {
+        if (e.key === "ArrowRight") toggle.focus();
+        if (e.key === "ArrowLeft") b.focus();
+      });
+      if (id === focused && focus.className === toggle.className) toggle.focus({ preventScroll: true });
     }
+    filterRooms();
     if (archiveFocused && archive.hidden && restoredBtn) restoredBtn.focus({ preventScroll: true });
   }
   renderDirectory();
   renderDetails();
 }
+
+// The box over a long list keeps the rooms whose name holds its text.
+function filterRooms() {
+  const box = $("room-filter"), query = box.value.trim().toLowerCase();
+  box.hidden = !query && rooms().length <= 8;
+  for (const row of [...$("rooms").children, ...$("hidden-rooms").children]) {
+    row.hidden = !row.querySelector("bdi").textContent.toLowerCase().includes(query);
+  }
+}
+$("room-filter").addEventListener("input", filterRooms);
+$("room-filter").addEventListener("keydown", e => {
+  const first = Array.from($("rooms").children).find(row => !row.hidden);
+  if (e.isComposing || !e.target.value || !(e.key === "Escape" || (e.key === "Enter" && first))) return;
+  e.preventDefault();
+  e.stopPropagation();
+  $("room-filter").value = "";
+  filterRooms();
+  if (e.key === "Enter") openRoom(first.firstChild.dataset.room);
+});
 
 const REMOVED = "this machine may have been removed from this room; ask an admin";
 function renderHead() {
@@ -130,7 +155,7 @@ function renderHead() {
   }
   $("roomhead").replaceChildren(...(r ? [...roomNode(r.id), S.waiting ? " (fetching " + S.waiting + " more)" : ""] : []));
   const count = r && (r.members || []).length;
-  $("scope").textContent = !r ? "" : r.id === S.st.local ? "This machine only" : count === 1 ? "1 machine" : count + " machines";
+  $("scope").textContent = !r ? "" : r.id === S.st.local ? "This machine only" : plural(count, "machine");
   const note = $("roomnote");
   note.hidden = !(r && r.may_be_removed);
   if (note.textContent !== REMOVED) note.textContent = REMOVED;
@@ -169,7 +194,9 @@ function renderHead() {
   renderToNote();
 }
 
+const lastRoomKey = "a2p2.room";
 function switchTo(id) {
+  if (id) remember(lastRoomKey, id);
   if ($("trace").open) $("trace").close();
   const ta = $("text");
   if (S.room && ta.value && room()) {

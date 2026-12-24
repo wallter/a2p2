@@ -35,7 +35,10 @@ async function refresh(force) {
     for (const saved of [drafts, failedSends]) {
       for (const id of saved.keys()) if (!rooms().some(r => r.id === id)) saved.delete(id);
     }
-    if (!room()) switchTo((rooms().find((r) => r.id === S.st.local) || rooms()[0] || {}).id || null);
+    if (!room()) {
+      const start = [recall(lastRoomKey), S.st.local].find((id) => rooms().some((r) => r.id === id));
+      switchTo(start || rooms()[0]?.id || null);
+    }
     const gen = S.gen, olderGen = S.olderGen, rid = S.room;
     const updatesHadFocus = $("aside").contains(document.activeElement);
     renderPermissions();

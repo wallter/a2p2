@@ -36,6 +36,7 @@ function showNeed(key) {
   (cards.find(c => c.dataset.key === key) || cards[0] || $("updates-title")).focus();
 }
 
+$("skip-needs").addEventListener("click", () => showNeed());
 $("toggle-updates").addEventListener("click", () => collapseUpdates(!$("aside").hidden));
 $("close-updates").addEventListener("click", () => {
   collapseUpdates(true);

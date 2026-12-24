@@ -16,6 +16,8 @@
   <p>Run <code>a2p2 ui</code> in a terminal, or open the address <code>a2p2 ui --print</code> prints. An address works once, within 30 seconds.</p>
 </div>
 <div id="app" hidden>
+  <button id="skip-needs" class="skip" type="button">Skip to what needs you</button>
+  <button id="skip-text" class="skip" type="button">Skip to message</button>
   <aside id="side" aria-label="Rooms and machine details">
     <header class="brand">
       <img src="/mark.svg" width="40" height="40" alt="">
@@ -23,19 +25,23 @@
       <button id="close-nav" class="icon narrow" aria-label="Back to conversation"></button>
     </header>
     <div class="directory">
-      <nav aria-labelledby="rooms-title">
-        <h2 id="rooms-title">Rooms <span id="room-count"></span></h2>
-        <ul id="rooms" class="list"></ul>
-        <details id="archive" hidden>
-          <summary id="archive-title">Hidden rooms</summary>
-          <ul id="hidden-rooms" class="list"></ul>
-        </details>
-      </nav>
       <section id="roster" aria-labelledby="roster-title">
         <h2 id="roster-title">Active agents <span id="agent-count"></span></h2>
         <ul id="agents" class="list"></ul>
         <button id="all-agents" class="link" hidden>View all agents</button>
       </section>
+      <nav aria-labelledby="rooms-title">
+        <h2 id="rooms-title">Rooms <span id="room-count"></span></h2>
+        <input type="search" id="room-filter" placeholder="Find a room" aria-label="Find a room" hidden>
+        <div class="scroll">
+          <ul id="rooms" class="list"></ul>
+          <details id="archive" hidden>
+            <summary id="archive-title">Hidden rooms</summary>
+            <p class="sub">Hidden in this browser only. Agents still get the mail.</p>
+            <ul id="hidden-rooms" class="list"></ul>
+          </details>
+        </div>
+      </nav>
     </div>
     <button id="machine" aria-haspopup="dialog">
       <span><strong id="machine-name"></strong><span id="machine-state"></span></span>
@@ -98,7 +104,7 @@
       </div>
       <div id="roomnote" class="notice" role="status" hidden></div>
       <div id="read-room-status" role="status" aria-atomic="true"></div>
-      <button id="skip-history" type="button">Skip to message editor</button>
+      <button id="skip-history" class="skip" type="button">Skip to message editor</button>
       <span id="action-help" hidden>Use Left and Right Arrow to choose an action. Tab moves on.</span>
       <div id="stream" role="region" aria-label="Room history" tabindex="0">
         <button id="older" type="button" hidden>Load older messages</button>

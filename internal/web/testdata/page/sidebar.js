@@ -1,7 +1,7 @@
 "use strict";
 // The room list: order, badges, hiding a room; the theme is remembered.
 
-module.exports = ({ document, $, inPage, preferences }) => {
+module.exports = ({ ctx, document, $, inPage, preferences }) => {
   async function run() {
     const assert = require("node:assert/strict");
     inPage(`
@@ -34,7 +34,33 @@ module.exports = ({ document, $, inPage, preferences }) => {
     }
     assert.equal(preferences.get("a2p2.hiddenRooms"), "[]");
     assert.deepEqual(visible.querySelectorAll(".badge").map(b => b.textContent), ["2","2"]);
-    assert.ok(visible.firstChild.children[1].disabled);
+    assert.equal(visible.firstChild.children.length, 1, "a room that waits for the person can be hidden");
+
+    // Rooms that need the person come before busier ones; one machine is not worth a line.
+    inPage("S.questions = [{room:'a'}]; S.requests = S.replies = []; S.humanMentions = {}; renderSide()");
+    assert.deepEqual(visible.children.map(li => li.firstChild.dataset.room), ["a", "b"]);
+    assert.equal(visible.children[1].textContent, "betaHide");
+    const hide = visible.children[1].children[1];
+    assert.equal(hide.tabIndex, -1);
+    let reached = false;
+    hide.focus = () => { reached = true; };
+    visible.children[1].dispatch("keydown", { key: "ArrowRight" });
+    assert.ok(reached, "the right arrow does not reach Hide");
+
+    // A long list gets a box that narrows it; Enter opens the first room left.
+    const filter = $("room-filter");
+    assert.ok(filter.hidden);
+    inPage("for (let i = 0; i < 9; i++) S.st.rooms.push({id: 'r' + i, label: 'room ' + i}); renderSide()");
+    assert.ok(!filter.hidden);
+    filter.value = "M 7";
+    filter.dispatch("input");
+    assert.deepEqual(visible.children.filter(li => !li.hidden).map(li => li.firstChild.dataset.room), ["r7"]);
+    let opened;
+    ctx.openRoom = id => { opened = id; };
+    filter.dispatch("keydown", { key: "Enter" });
+    assert.deepEqual([opened, filter.value, visible.children.some(li => li.hidden)], ["r7", "", false]);
+    ctx.switchTo("b");
+    assert.equal(preferences.get("a2p2.room"), "b");
     assert.equal($("details").querySelector("path").getAttribute("d"), inPage("paths.details"));
     // The harness says the system prefers dark.
     const theme = () => inPage("document.body.dataset.theme");
