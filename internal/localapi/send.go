@@ -52,6 +52,10 @@ type (
 		// ParentEdited is set with Already when the message replied to has been
 		// replaced or withdrawn, so that the retry reports nothing handled.
 		ParentEdited bool `json:"parent_edited,omitempty"`
+
+		// ReplyVersion is the version that the reply answered, for a caller in
+		// this process.
+		ReplyVersion string `json:"-"`
 	}
 )
 
@@ -184,7 +188,7 @@ func send(ctx context.Context, s *node.Surface, r incomingSend) (SendResp, error
 		return SendResp{}, err
 	}
 	out := SendResp{State: m.State, Request: m.Request, ID: m.ID, Message: m.Message, Room: m.Room, RoomLabel: m.Label,
-		Already: m.Already, Notes: s.SendNotes(ctx, in, m)}
+		Already: m.Already, Notes: s.SendNotes(ctx, in, m), ReplyVersion: m.ReplyVersion}
 	if len(m.To) > 0 {
 		out.To = s.AgentIDs(ctx, m.To)
 	}

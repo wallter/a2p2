@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -61,7 +62,8 @@ func (sv *server) listed(c pageCall, call localapi.Call) func(*http.Request) (an
 			in["agent"], _ = json.Marshal(sv.s.HumanID())
 		}
 		out, err := call(r.Context(), func(req any) error {
-			if b, _ := json.Marshal(in); json.Unmarshal(b, req) != nil {
+			b, err := json.Marshal(in)
+			if err != nil || json.Unmarshal(b, req) != nil {
 				return errBody
 			}
 			return nil
@@ -81,36 +83,40 @@ func fieldsOf(r *http.Request, listed []string) (fields, error) {
 		if err := decode(r, &in); err != nil {
 			return nil, err
 		}
+		if in == nil { // the body null
+			in = fields{}
+		}
 	} else {
-		for name, vs := range r.URL.Query() {
-			if _, err := strconv.Atoi(vs[0]); name == "limit" && err == nil {
-				in[name] = json.RawMessage(vs[0])
-			} else {
-				in[name], _ = json.Marshal(vs[0])
+		q, err := url.ParseQuery(r.URL.RawQuery)
+		if err != nil {
+			return nil, &node.UserError{Msg: "bad query"}
+		}
+		for name, vs := range q {
+			var v any = vs[0]
+			if n, err := strconv.Atoi(vs[0]); name == "limit" && err == nil {
+				v = n
 			}
+			in[name], _ = json.Marshal(v)
 		}
 	}
-	kept := fields{}
-	for name, v := range in {
+	for name := range in {
 		if !slices.Contains(listed, name) {
 			return nil, &node.UserError{Msg: fmt.Sprintf("the page cannot set %.40q here", name)}
 		}
-		kept[name] = v
 	}
-	return kept, nil
+	return in, nil
 }
 
 // replied reports the message handled that a reply answers.
 func (sv *server) replied(r *http.Request, in fields, out any) any {
-	var parent, version string
+	var parent string
 	_ = json.Unmarshal(in["reply_to"], &parent)
-	_ = json.Unmarshal(in["reply_version"], &version)
 	if parent == "" {
 		return out
 	}
 	sent := out.(localapi.SendResp)
 	// The reply is written: a failed report is told, and fails nothing.
-	if _, err := sv.s.Ack(r.Context(), sv.s.HumanID(), parent, version); err != nil && !node.NotAddressed(err) {
+	if _, err := sv.s.Ack(r.Context(), sv.s.HumanID(), parent, sent.ReplyVersion); err != nil && !node.NotAddressed(err) {
 		logErr(r, err)
 		sent.Notes = append(sent.Notes, "Your reply is sent, but the message is not reported handled.")
 	}

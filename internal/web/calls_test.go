@@ -2,8 +2,10 @@ package web
 
 import (
 	"encoding/json"
+	"io"
 	"maps"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"reflect"
 	"slices"
@@ -18,20 +20,22 @@ func TestThePageServesNoCallOfTheLocalAPIThatIsNotOnItsList(t *testing.T) {
 	t.Parallel()
 	e := setup(t)
 	calls := localapi.Calls(e.s, localapi.Info{})
-	served := map[string]bool{"session": true, "seen": true, "ack": true} // the page's own
+	served := map[string]bool{"POST /api/session": true, "POST /api/seen": true, "POST /api/ack": true} // the page's own
 	for _, c := range pageCalls {
 		if calls[c.call] == nil {
 			t.Errorf("%s: the local API has no call %q", c.route, c.call)
 		}
-		served[strings.SplitN(c.route, "/api/", 2)[1]] = true
+		served[c.route] = true
 	}
 	for name := range maps.Keys(calls) {
 		for _, path := range []string{"/api/" + name, localapi.Prefix + name} {
-			if path == "/api/"+name && served[name] {
-				continue
-			}
-			if c, b := e.do(t, "POST", path, map[string]any{}, origin); c != http.StatusNotFound && c != http.StatusMethodNotAllowed {
-				t.Errorf("the page serves %s: %d %s", path, c, b)
+			for method, body := range map[string]any{"GET": nil, "POST": map[string]any{}} {
+				if served[method+" "+path] {
+					continue
+				}
+				if c, b := e.do(t, method, path, body, origin); c != http.StatusNotFound && c != http.StatusMethodNotAllowed {
+					t.Errorf("the page serves %s %s: %d %s", method, path, c, b)
+				}
 			}
 		}
 	}
@@ -139,6 +143,59 @@ func TestEveryPostOfThePageHasTheSmallLimit(t *testing.T) {
 				t.Errorf("%s: %d %s", path, code, b)
 			}
 		}
+	}
+}
+
+func TestABodyWithMoreThanOneValueIsRefusedBeforeAnythingIsDone(t *testing.T) {
+	t.Parallel()
+	e := setup(t)
+	for tail, want := range map[string]int{strings.Repeat(" ", maxBody): 413, `{"text":"b"}`: 400, "x": 400} {
+		code, b := e.do(t, "POST", "/api/send", nil, func(r *http.Request) {
+			body := `{"text":"must not be sent"}` + tail
+			r.Body, r.ContentLength = io.NopCloser(strings.NewReader(body)), int64(len(body))
+			r.Header.Set("Content-Type", "application/json")
+		})
+		if code != want {
+			t.Errorf("a send with %d bytes after it: %d %s, want %d", len(tail), code, b, want)
+		}
+	}
+	if _, b := e.do(t, "GET", "/api/history", nil, nil); strings.Contains(string(b), "must not be sent") {
+		t.Errorf("sent all the same: %s", b)
+	}
+}
+
+func TestAQueryThatCannotBeReadIsRefusedAndALimitMayHaveZerosInFront(t *testing.T) {
+	t.Parallel()
+	e := setup(t)
+	for q, want := range map[string]int{"limit=05": 200, "limit=x": 400, "room=local&agent=%ZZ": 400} {
+		if code, b := e.do(t, "GET", "/api/history?"+q, nil, nil); code != want {
+			t.Errorf("history?%s: %d %s, want %d", q, code, b, want)
+		}
+	}
+}
+
+// Another tab can show a newer text of the question between the send of an
+// answer and its report.
+func TestAnAnswerReportsHandledOnlyTheVersionItAnswered(t *testing.T) {
+	t.Parallel()
+	e, alice := setupFiles(t)
+	q, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: "deploy a?", Choices: []string{"yes", "no"}, To: []string{e.s.HumanID()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := e.state(t).Questions[0].Version
+	if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: "deploy b?", Replaces: q.ID}); err != nil {
+		t.Fatal(err)
+	}
+	now := e.state(t).Questions
+	if len(now) != 1 || now[0].Version == old {
+		t.Fatalf("the new text: %+v", now)
+	}
+	r := httptest.NewRequest("POST", "/api/send", nil)
+	id, _ := json.Marshal(q.ID)
+	out := e.web.replied(r, fields{"reply_to": id}, localapi.SendResp{ReplyVersion: old}).(localapi.SendResp)
+	if len(out.Notes) != 1 || len(e.state(t).Questions) != 1 {
+		t.Errorf("an answer to the first text settled the second: %+v", out)
 	}
 }
 
