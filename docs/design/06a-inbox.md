@@ -74,6 +74,7 @@ When what is remembered still holds:
 | A record or a text that arrives late | A stream grows only at its end, so a gap is never decided. A position without its text is open, unless its header alone decides it. |
 | A level change | It changes the reading state. |
 | A receipt written, confirmed or taken back | It changes the reading state, so an edit or a withdrawal of a message just shown is decided again. |
+| Only the start of a text was shown | The receipt confirms nothing, so the message stays open, also after a refused `seen`, an answer or a lower level (`TestAMessageShownOnlyInPartIsNeverSkipped`). |
 | An agent answers, which confirms the message answered | The same write as Seen, so the same change, in the transaction of the answer. |
 | An edit or a withdrawal | It is a new record. Of the message it changes, an open one is decided again; an idle one stays out, as its first text, level and time decide that. |
 | Text expires, a post lapses, the clock is set back | What the clock decides is open. A kept-out post is idle only if its text says so, whatever its age. |

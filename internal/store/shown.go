@@ -130,9 +130,15 @@ func (s *Store) ChangeShown(ctx context.Context, agent string, reads []Read, fro
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		stateOf(tx).inboxUnchanged = true
 		for _, r := range reads {
-			if _, err := tx.Exec(`UPDATE shown SET how = ? WHERE agent = ? AND key = ? AND version = ? AND how = ?`,
-				to, agent, r.Key, r.Version, from); err != nil {
+			var room string // a key names a record, which is of one room
+			err := tx.QueryRow(`UPDATE shown SET how = ? WHERE agent = ? AND key = ? AND version = ? AND how = ? RETURNING room`,
+				to, agent, r.Key, r.Version, from).Scan(&room)
+			switch {
+			case errors.Is(err, sql.ErrNoRows):
+			case err != nil:
 				return err
+			default:
+				readingChanged(tx, agent, room)
 			}
 		}
 		return nil

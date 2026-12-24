@@ -247,6 +247,48 @@ func TestAReplyConfirmsItsParentForTheNextRead(t *testing.T) {
 	r.again("bob", "replaced:a question, edited")
 }
 
+// A receipt of only the start of a text decides nothing: the message stays among
+// what a walk reads, and what happens to it later is told.
+func TestAMessageShownOnlyInPartIsNeverSkipped(t *testing.T) {
+	t.Parallel()
+	for _, change := range []string{"", EntryReplaced, EntryWithdrawn} {
+		e := newCut(t)
+		again := func(what string, want ...string) {
+			t.Helper()
+			for range 2 { // the second walk skips what the first settled
+				got := lookAgain(t, e.s.m, e.s.local, "bob")
+				if len(got) != len(want) || len(got) == 1 && got[0].Kind != want[0] {
+					t.Fatalf("%s: %q, want %q", what, kinds(got), want)
+				}
+			}
+		}
+		again("cut", EntryMessage)
+		e.seen(e.id)
+		again("a refused seen", EntryMessage)
+		e.send(SendInput{Agent: e.bob, Text: "answer", ReplyTo: e.id})
+		again("a reply", EntryMessage)
+		e.level(e.bob, "", store.LevelNone)
+		again("the lowest level", EntryMessage)
+		if _, err := e.s.Thread(t.Context(), e.bob, e.id, ""); err != nil {
+			t.Fatal(err)
+		}
+		again("given whole, not reported", EntryMessage)
+		switch change {
+		case EntryReplaced:
+			e.send(SendInput{Agent: e.alice, Replaces: e.id, Text: "edited"})
+			again("edited", EntryMessage)
+		case EntryWithdrawn:
+			e.send(SendInput{Agent: e.alice, Replaces: e.id})
+			again("withdrawn", EntryWithdrawn)
+		default:
+			if r := e.seen(e.id); !r.Confirmed {
+				t.Fatalf("%+v", r)
+			}
+			again("reported")
+		}
+	}
+}
+
 // The clock alone ends a text or a post, and gives it back when it is set back.
 func TestWhatOnlyTheClockEndedComesBackWithTheClock(t *testing.T) {
 	t.Parallel()
