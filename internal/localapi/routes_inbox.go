@@ -1,6 +1,7 @@
 package localapi
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -122,26 +123,25 @@ func inboxRoutes(mux *route, s *node.Surface) {
 		return out, err
 	})
 	handle(mux, "unread", func(ctx context.Context, r UnreadReq) (Unread, error) {
-		id := r.Agent
+		id, chosen := r.Agent, false
 		if id == "" {
-			as, err := s.AgentsFor(ctx, core.CleanLabel(r.Harness), r.Label, r.Cwd)
+			as, named, err := s.SessionAgents(ctx, core.CleanLabel(r.Harness), r.Label, r.Cwd, r.Session)
 			if err != nil || len(as) != 1 {
-				return unreadOfSeveral(ctx, s, as, r.Room, err)
+				return unreadOfSeveral(ctx, s, as, r, err)
 			}
-			id = as[0].ID
+			id, chosen = as[0].ID, named
 		}
 		count := s.Unread
 		if r.Agent == "" { // a hook, which names no agent
 			count = s.HookUnread
 		}
 		u, err := count(ctx, id, r.Room, r.Lines)
-		out := Unread{Agent: u.Agent, Count: u.Count, ToYou: u.ToYou, FileDecisions: u.FileDecisions,
-			From: u.From, FromHere: append([]string{}, u.FromHere...)}
+		if err != nil {
+			return Unread{}, err
+		}
+		out := Unread{Agent: u.Agent, Count: u.Count, Chosen: chosen}
+		out.Told = r.Tell && !s.News(cmp.Or(r.Session.ID, id), u.Reads)
 		if label, _, _ := strings.Cut(u.Agent, "@"); label != "" {
-			if out.NoListener = u.Count > 0 && !s.Listening(label); out.NoListener {
-				l := s.Listener(label)
-				out.Listener = &l
-			}
 			out.UsesA2P2 = s.UsesA2P2(ctx, label)
 		}
 		for _, c := range u.Rooms {
@@ -155,17 +155,20 @@ func inboxRoutes(mux *route, s *node.Surface) {
 }
 
 // unreadOfSeveral answers a hook of a folder that no single agent uses.
-func unreadOfSeveral(ctx context.Context, s *node.Surface, as []store.Agent, room string, err error) (Unread, error) {
-	out := Unread{FromHere: []string{}}
+func unreadOfSeveral(ctx context.Context, s *node.Surface, as []store.Agent, r UnreadReq, err error) (Unread, error) {
+	var out Unread
+	var all []store.Read
 	for _, a := range as {
-		u, err := s.HookUnread(ctx, a.ID, room, false)
+		u, err := s.HookUnread(ctx, a.ID, r.Room, false)
 		if err != nil {
 			return out, err
 		}
 		if u.Count > 0 {
 			out.Several = append(out.Several, AgentCount{Agent: a.ID, Count: u.Count})
+			all = append(all, u.Reads...)
 		}
 	}
+	out.Told = r.Tell && !s.News(cmp.Or(r.Session.ID, r.Harness+" in "+r.Cwd), all)
 	return out, err
 }
 

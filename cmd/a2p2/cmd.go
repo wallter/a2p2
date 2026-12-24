@@ -33,6 +33,7 @@ func notNegative(flagName string, n int) error {
 }
 
 type cmd struct {
+	naming     string // node.NameSet for whoami --name
 	ctx        context.Context
 	namedActor bool // said whom an agent's shell acts as
 	shellLabel string

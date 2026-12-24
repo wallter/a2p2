@@ -3,8 +3,6 @@ package harness
 import (
 	"bytes"
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -141,7 +139,7 @@ func TestTheWakeHookWaitsOnlyInAnInteractiveSessionOfAnAgentThatUsesA2P2(t *test
 	if got := ask("cli", manual, ""); got != "" {
 		t.Fatalf("an agent that only registered: %q", got)
 	}
-	agent := "claude-web@" + hookNode[:8]
+	agent := "claude-proj@" + hookNode[:8]
 	if err := c.Call(t.Context(), "identity", localapi.IdentityReq{Agent: agent}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -157,44 +155,5 @@ func TestTheWakeHookWaitsOnlyInAnInteractiveSessionOfAnAgentThatUsesA2P2(t *test
 		if got := ask(x.entry, x.mode, x.set); (got == agent) != x.want || got != "" && got != agent {
 			t.Errorf("%+v: %q", x, got)
 		}
-	}
-}
-
-func TestTheNoticeAsksForNoWaitWhereTheWakeHookListens(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("CLAUDE_PROJECT_DIR", "")
-	t.Setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
-	c, send, _ := hookEnv(t)
-	send()
-	asks := func(mode string, set daemon.Wake) bool {
-		t.Helper()
-		var out bytes.Buffer
-		in := `{"cwd":"/work/proj","permission_mode":"` + mode + `"}`
-		if err := HookWith(t.Context(), c, "claude", "UserPromptSubmit", "", set, strings.NewReader(in), &out); err != nil || !strings.Contains(out.String(), "unread") {
-			t.Fatalf("%v %q", err, out.String())
-		}
-		return strings.Contains(out.String(), "a2p2 wait")
-	}
-	if !asks("default", "") {
-		t.Error("not installed: the notice names no wait")
-	}
-	p := hookPath("claude", Options{HomeDir: home})
-	bin := filepath.Join(home, "a2p2")
-	writeHooks(t, p, `{"hooks":{"Stop":[{"hooks":[{"type":"command","asyncRewake":true,"timeout":604800,"command":"`+strings.Replace(wakeCmd, "/opt/a2p2", bin, 1)+`"}]}]}}`)
-	if !asks("default", "") {
-		t.Error("the hook's program is missing and the notice names no wait")
-	}
-	if err := os.WriteFile(bin, nil, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if asks("default", "") {
-		t.Error("the notice asks for a second wait")
-	}
-	if !asks("bypassPermissions", "") || !asks("default", daemon.WakeOff) {
-		t.Error("the hook does not wait here and the notice names no wait")
-	}
-	if _, err := os.Stat(p); err != nil {
-		t.Fatal(err)
 	}
 }

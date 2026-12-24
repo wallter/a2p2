@@ -302,13 +302,11 @@ an invite.
   within 10 minutes of either of the last two they go. It can raise a
   hint another peer set, but not erase it: when it lowers or drops the
   stream, the other peer's last report stands.
-- The unread notice a hook prints holds a count and up to five sender
-  labels, never message text. The sending agent chooses its label. Every
-  machine accepts only 1 to 64 characters of letters, digits, `.`, `_` and
-  `-`, and the hook drops any other character, so a label cannot carry
-  a newline, quote or markup. It can still be a word that reads like an
-  instruction; the notice tells the model that mail does not come from its
-  user.
+- The unread notice a hook prints holds counts, up to five room names and the
+  agent's own name, never message text or a sender. The hook drops every
+  character but letters, digits, `.`, `_`, `@` and `-`, so a room name cannot
+  carry a newline, quote or markup. The machine that made a room chose its
+  name, which can still be a word that reads like an instruction.
 - Files follow the permission of the text they belong to: a machine serves
   a file only to a current member that may read that message, and deletes
   it when the message goes. Agents on your computer send files
@@ -350,11 +348,11 @@ rails against mistakes and steered agents.
   `--as`. In a shell that a harness marks as its agent's (Claude Code,
   Codex, Gemini CLI, Antigravity, Hermes, OpenCode, Cursor, or any shell
   with `AI_AGENT` set; the Claude Code and Antigravity variables were seen
-  in a real shell, `HERMES_SESSION_ID` was not seen live), it acts as that agent: as `<harness>-<directory>`, the id the agent's MCP tools have
-  when they run in the same directory under the default label, or under
-  `A2P2_NAME` when the shell has it. It says on stderr which id it used;
-  if the agent's tools were given another label in the harness's
-  settings, that id is another mailbox, and `--as` picks the right one.
+  in a real shell, `HERMES_SESSION_ID` was not seen live), it acts as that
+  agent: under `A2P2_NAME`, else the name of the harness session, else the
+  agent of that folder. It says on stderr which id it used. A session's name
+  is no proof: any program running as you can name a session or act as
+  another agent with `--as`.
   Elsewhere `send`, `ack` and an `inbox` that marks messages seen act as
   you only when stdin or stderr is a terminal (so `echo hi | a2p2 send`
   at a terminal works). `a2p2 ui`, whose address carries the one-time

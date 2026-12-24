@@ -291,7 +291,7 @@ func TestSurfaceUnreadCountsAndFirstLinesNeverMarkSeen(t *testing.T) {
 	e.send(SendInput{Agent: alice, Text: strings.Repeat("y", 200)})
 	for range 3 {
 		u, err := e.s.Unread(ctx, bob, "", true)
-		if err != nil || u.Count != 2 || len(u.From) != 1 || u.From[0] != alice || len(u.Rooms) != 1 || u.Rooms[0].Count != 2 ||
+		if err != nil || u.Count != 2 || len(u.Rooms) != 1 || u.Rooms[0].Count != 2 ||
 			len(u.First) != 2 || u.First[0].Line != "line one" || !strings.HasSuffix(u.First[1].Line, "...") {
 			t.Fatalf("unread = %+v, %v", u, err)
 		}

@@ -304,7 +304,7 @@ that has just started says that it has seen none, not that one was lost. A
 listener makes many calls of at most 120 s; `listen` in the request says which
 one a call belongs to, since when, and whether it asks again. Between two calls
 it counts as open for 10 s, then as ended because its connection closed.
-`Listener.Text` words the state for `status`, `whoami` and the hook's notice.
+`Listener.Text` words the state for `status` and `whoami`.
 
 **Which local agents are listening (D157).** The daemon tracks open inbox waits
 per registered local agent in memory, never stored, replicated or logged, and

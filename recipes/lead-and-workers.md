@@ -12,7 +12,8 @@ name one [reviewer](build-and-review.md) for all parts.
 
 1. Split by files, not by topic. Two parts that need one file are one part.
 2. Give each worker its own git worktree and its own agent name. Set the
-   name when you start it, for example `A2P2_NAME=worker-a claude`.
+   name when you start it (`A2P2_NAME=worker-a claude`), or have the worker
+   call `whoami {"name":"worker-a"}` first.
 3. Look who is there: `peers`. A worker that has not started yet can be
    briefed. The message waits for it.
 4. Send one brief per worker, to that worker by name. Do not post briefs to

@@ -133,7 +133,7 @@ An explicitly empty `--as` is refused. In a shell whose environment shows
 a harness's agent (`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_THREAD_ID`,
 `CODEX_SANDBOX`, `GEMINI_CLI`, `OPENCODE`, `CURSOR_AGENT`,
 `ANTIGRAVITY_AGENT`, `HERMES_SESSION_ID`, `AI_AGENT`) it acts
-as that agent (the one of its folder, D200 in
+as that agent (by the name of its session, D208 in
 [the inbox](06a-inbox.md); `A2P2_NAME` first when the shell has it), and says
 on stderr which id it used. Person-only decisions (`confirm`, `net`, `join`, `room files`,
 `room leave`, `allow`, and `needNet`'s prompt) refuse in an agent's shell even

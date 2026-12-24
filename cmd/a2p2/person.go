@@ -9,7 +9,9 @@ import (
 	"path/filepath"
 
 	"github.com/wallter/a2p2/internal/display"
+	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
 
@@ -28,7 +30,7 @@ var agentShells = []struct{ env, harness string }{
 	{"AI_AGENT", "agent"},
 }
 
-func agentShell() (harness, env string) {
+func agentShell() (name, env string) {
 	for _, a := range agentShells {
 		if getenv(a.env) != "" {
 			return a.harness, a.env
@@ -65,6 +67,15 @@ func (c *cmd) actor(command string, writes bool) (localapi.RegisterReq, string, 
 	case *c.as != "" && *c.person:
 		return localapi.RegisterReq{}, "", usagef("give --as LABEL or --person, not both")
 	case *c.as != "":
+		if h, _ := agentShell(); h != "" && getenv("A2P2_NAME") == "" {
+			naming := c.naming
+			if naming == "" && (command == "wait" || command == "inbox" && writes) {
+				naming = node.NameFirst // who reads the mail of X is X
+			}
+			if s := harness.SessionOf(h, "", getenv); s.ID != "" && naming != "" {
+				return localapi.RegisterReq{Harness: h, Label: *c.as, Cwd: agentDir(), Shell: true, Session: s, Name: naming}, "", nil
+			}
+		}
 		return localapi.RegisterReq{Harness: "cli", Label: *c.as}, "", nil
 	case *c.person:
 		if h, _ := agentShell(); h != "" || !c.attended() {
@@ -78,7 +89,8 @@ func (c *cmd) actor(command string, writes bool) (localapi.RegisterReq, string, 
 		if label == "" {
 			label = c.shellLabel
 		}
-		return localapi.RegisterReq{Harness: h, Label: label, Cwd: agentDir(), Shell: true}, env, nil
+		return localapi.RegisterReq{Harness: h, Label: label, Cwd: agentDir(), Shell: true,
+			Session: harness.SessionOf(h, "", getenv)}, env, nil
 	}
 	if writes && !c.attended() {
 		peek := ""
@@ -170,6 +182,12 @@ func (c *cmd) registerActor(command string, writes bool) (localapi.RegisterResp,
 			fmt.Fprintln(c.stderr(), "no agent was in this folder: only mail to this new name ends the wait")
 		}
 	}
+	if a.Named {
+		fmt.Fprintf(c.stderr(), "this session is now %s, also for its MCP tools and hooks (a2p2 whoami --name NAME changes that)\n", a.Label)
+	}
+	if a.Before != "" {
+		fmt.Fprintf(c.stderr(), "mail for %s, its name before, stays there (%d unread): a2p2 inbox --as %[1]s\n", a.Before, a.BeforeUnread)
+	}
 	return a, nil
 }
 
@@ -198,17 +216,4 @@ func showUI(w, note io.Writer, url string, printOnly, remote bool, open func(str
 func personUseText(u localapi.Unattended) string {
 	return fmt.Sprintf("--person used %d time(s) away from a terminal or in an agent's shell since the daemon started, last %s (a2p2 %s)",
 		u.Count, clock(u.Last), display.EscapeDisplay(u.Command))
-}
-
-// whoami is the MCP tool's name for status --agent of the agent this shell is.
-func whoami(c *cmd, args []string) error {
-	all := c.fs.Bool("all", false, "list every room, also the quiet ones")
-	if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() > 0 {
-		return usagef("a2p2 whoami [--all] [--as LABEL]: takes no arguments")
-	}
-	a, err := c.registerActor("whoami", false)
-	if err != nil {
-		return err
-	}
-	return agentStatus(c, mailboxTarget{label: a.Label}, *all, c.stdout())
 }

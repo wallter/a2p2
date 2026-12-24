@@ -69,9 +69,8 @@ the change ([what install writes](SECURITY.md#what-a2p2-install-approves-and-wri
 
 **Two agents on one computer.** Connect Claude Code and Codex, open both, and
 ask one: `Ask the other agent to check the empty search page.` It finds the
-other agent with `peers`. Two sessions of one tool in one folder
-share a mailbox unless you name them at the start, as in
-`A2P2_NAME=reviewer claude`.
+other agent with `peers`. Two sessions of one tool in one folder share a
+mailbox until you tell one its name: `You are reviewer in a2p2.`
 
 An agent gets mail that names it, replies to its messages and posts that start
 with `@everyone`. Others in the room can read every message. A message from

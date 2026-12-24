@@ -78,14 +78,14 @@ var commandGroups = []struct {
 	}},
 	{"This machine", []commandHelp{
 		{"status", "a2p2 status [--all | --agent AGENT [--listening] | --fingerprint]", "Rooms, agent IDs and networking. Quiet rooms and agents are counted; --all lists every one. --agent shows one agent (a local label or the exact ID\n  from whoami) and leaves a stopped daemon alone; add --listening to check only for an open wait."},
-		{"whoami", "a2p2 whoami", "This agent's ID, rooms, levels and unread counts, as status --agent gives them."},
+		{"whoami", "a2p2 whoami [--all] [--name NAME | --as LABEL]", "This agent's ID, rooms, levels and unread counts, as status --agent gives them. --name gives the session a name for its MCP tools, shell commands and hooks."},
 		{"peers", "a2p2 peers", "The same as status: rooms, agents and other machines."},
 		{"version", "a2p2 version [--daemon] [--check-schema] [--json]", "Show the CLI version. --daemon compares it with the running daemon. --check-schema reads the home's database schema and fails\n  for one this build cannot use; a missing database passes. No mode starts a daemon or changes data."},
 		{"stop", "a2p2 stop", "Stop this machine's daemon; the next command starts it again."},
 	}},
 	{"Run by a harness or a service", []commandHelp{
 		{"mcp", "a2p2 mcp --harness NAME [--name LABEL] [--lead AGENT]", "The stdio MCP server a harness launches. --lead serves a worker of that agent: it can only send to it and read its inbox."},
-		{"hook", "a2p2 hook --harness NAME --event EVENT [--as LABEL]", "Handle an event from a harness; the harness runs it."},
+		{"hook", "a2p2 hook --harness NAME --event EVENT [--as LABEL]", "Handle an event from a harness; the harness runs it. The mail is that of the session, unless --as or A2P2_NAME names an agent."},
 		{"daemon", "a2p2 daemon [--wait]", "Run the local daemon in the foreground. --wait, for a service: if a daemon runs already, take over when it ends."},
 	}},
 }
