@@ -91,7 +91,7 @@ func TestASendSaysWhichAgentsHereDoNotListenInTheRoom(t *testing.T) {
 	if n := notes(bob, future); n != "May not read it soon: "+bob+" (not listening, last active 6h 9m ago), "+future+" (has not used a2p2 yet)." {
 		t.Fatalf("silent for hours: %q", n)
 	}
-	listen := func(kind string, rooms ...string) func(string) {
+	listen := func(kind string, rooms ...string) func(string) error {
 		t.Helper()
 		_, end, err := s.board.begin(ctx, "bob", ListenOpts{Kind: kind}, waitScope{rooms: rooms})
 		if err != nil {

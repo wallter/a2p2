@@ -177,6 +177,9 @@ type ToolInbox struct {
 	LevelsUnlisted int         `json:"levels_unlisted,omitempty"`
 
 	Note string `json:"note,omitempty"`
+
+	// Completed is Entries.Completed, for the program and not for its reader.
+	Completed []SeenEntry `json:"completed,omitempty"`
 }
 
 func ToolCut(id string, leftOut int) string {

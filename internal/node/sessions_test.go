@@ -221,3 +221,32 @@ func TestAHookSaysTheSameMailOnce(t *testing.T) {
 		}
 	}
 }
+
+// A name said while another call is on its way stays: that call read before it
+// that the session had none.
+func TestANameChosenMeanwhileIsNotReplaced(t *testing.T) {
+	t.Parallel()
+	for point, late := range map[string]func(x session) Registered{
+		"session:name": func(x session) Registered { return x.register(Registration{Label: "helper", Name: NameFirst}) },
+		"session:follow": func(x session) Registered {
+			x.at.ID = "claude:s2" // after /clear
+			return x.register(Registration{Shell: true})
+		},
+	} {
+		x := newSession(t)
+		x.server()
+		next := x
+		if point == "session:follow" {
+			x.register(Registration{Label: "first", Name: NameSet})
+			next.at.ID = "claude:s2"
+		}
+		hook(t, x.f.e.s.m, point, func() error {
+			x.f.e.s.m.testHook = nil
+			return x.f.e.s.m.st.NameSession(t.Context(), next.at.ID, "lead", true, x.f.e.s.m.now())
+		})
+		if got := late(x); got.Named {
+			t.Errorf("%s: %+v", point, got)
+		}
+		next.is("lead")
+	}
+}

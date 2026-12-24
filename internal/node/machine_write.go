@@ -56,7 +56,13 @@ func (m *Machine) handled(ctx context.Context, room, agent, ref, version string)
 		if !saw {
 			return ErrAckNotShown
 		}
-		handledVersion, err = shownCurrent(v, agent, t, version, ErrAckTextChanged, ErrAckTextPending)
+		if handledVersion, err = shownCurrent(v, agent, t, version, ErrAckTextChanged, ErrAckTextPending); err != nil {
+			return err
+		}
+		cut, err := v.cutTexts(agent)
+		if err == nil && cut.lacks(t.id, handledVersion, false) {
+			err = ErrAckCut
+		}
 		return err
 	})
 	var ex existing

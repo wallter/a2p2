@@ -954,6 +954,7 @@ ENTRY_LOCAL = (
     "skipped",            # this agent's level kept it out of its inbox
     "only_you",           # this unread entry names the reading agent alone
     "text_cut",           # this read's byte budget cut the text
+    "completes",          # an earlier read of this agent had cut the text
     "files_pending",      # this machine does not hold the file list yet
     "files_note",         # why this machine will not get the file list
     "parent_line",        # the parent's first words, only if this machine holds its text

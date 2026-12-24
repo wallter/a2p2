@@ -123,37 +123,6 @@ func TestHooksAnnouncePrintedMailAgainOnceNoWaitCameForLong(t *testing.T) {
 	}
 }
 
-func TestAMessageShownCutStaysUnreadUntilAReadGivesItWhole(t *testing.T) {
-	t.Parallel()
-	e := newSurf(t)
-	ctx := t.Context()
-	alice, bob := e.agent("alice"), e.agent("bob")
-	id := e.send(SendInput{Agent: alice, Text: strings.Repeat("long ", 2000), To: []string{bob}}).ID
-	o := InboxOpts{MaxBytes: 4000, Ceiling: 4000, Size: func(v InboxView) int {
-		n := 10
-		for _, x := range v.Entries {
-			n += len(x.Text) + 10
-		}
-		return n
-	}}
-	v := e.wait(bob, WaitOpts{InboxOpts: o})
-	if len(v.Entries) != 1 || len(v.Entries[0].Text) >= 10000 {
-		t.Fatalf("not one cut entry: %+v", v)
-	}
-	if v := e.wait(bob, WaitOpts{InboxOpts: o, Confirm: true}); v.Unread != 0 {
-		t.Fatal("a cut message ends every wait")
-	}
-	if n := len(e.look(bob, o).Entries); n != 1 {
-		t.Fatalf("%d entries unread after a cut page, want 1", n)
-	}
-	if es, err := e.s.Thread(ctx, bob, id, ""); err != nil || len(es) != 1 {
-		t.Fatalf("%+v %v", es, err)
-	}
-	if n := len(e.look(bob, o).Entries); n != 0 {
-		t.Fatal("still unread after a view gave it whole")
-	}
-}
-
 func TestANewerWaitOfAnAgentEndsTheOlderOneForTheSameMail(t *testing.T) {
 	t.Parallel()
 	e := newSurf(t)

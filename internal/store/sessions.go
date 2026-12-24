@@ -17,19 +17,37 @@ const SessionRetention = 30 * 24 * time.Hour
 // Asking is a use of the session, noted once a day.
 func (s *Store) SessionName(ctx context.Context, session string, now time.Time) (label string, named bool, err error) {
 	var used int64
+	old := ms(now.Add(-24 * time.Hour))
 	err = s.db.QueryRowContext(ctx, `SELECT label, named, used_at FROM sessions WHERE session = ?`, session).Scan(&label, &named, &used)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil
 	}
-	if err == nil && used < ms(now.Add(-24*time.Hour)) {
-		err = s.NameSession(ctx, session, label, named, now)
+	if err != nil || used >= old {
+		return label, named, err
 	}
-	return label, named, err
+	if s.testHook != nil {
+		err = s.testHook("session:renew")
+	}
+	return label, named, errors.Join(err, s.tx(ctx, func(tx *sql.Tx) error { // not the name: it may be another by now
+		stateOf(tx).inboxUnchanged = true
+		_, err := tx.Exec(`UPDATE sessions SET used_at = ? WHERE session = ? AND used_at < ?`, ms(now), session, old)
+		return err
+	}))
 }
 
 // NameSession stores the label of a session and that it is in use now. A
 // derived label never replaces a chosen one: such a call only renews the use.
 func (s *Store) NameSession(ctx context.Context, session, label string, named bool, now time.Time) error {
+	return s.nameSession(ctx, session, label, named, now, "")
+}
+
+// OfferSessionName is NameSession for a caller that read before that the
+// session has no chosen name: one that was chosen meanwhile stays.
+func (s *Store) OfferSessionName(ctx context.Context, session, label string, named bool, now time.Time) error {
+	return s.nameSession(ctx, session, label, named, now, " WHERE NOT named")
+}
+
+func (s *Store) nameSession(ctx context.Context, session, label string, named bool, now time.Time, unless string) error {
 	if session == "" || label == "" {
 		return errors.New("store: a session's name needs a session and a label")
 	}
@@ -38,7 +56,7 @@ func (s *Store) NameSession(ctx context.Context, session, label string, named bo
 		_, err := tx.Exec(`INSERT INTO sessions (session, label, named, used_at) VALUES (?,?,?,?)
 			ON CONFLICT (session) DO UPDATE SET
 				label = CASE WHEN excluded.named >= named THEN excluded.label ELSE label END,
-				named = max(named, excluded.named), used_at = excluded.used_at`, session, label, named, ms(now))
+				named = max(named, excluded.named), used_at = excluded.used_at`+unless, session, label, named, ms(now))
 		return err
 	})
 }

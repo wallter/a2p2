@@ -98,8 +98,18 @@ func (s *Surface) RegisterIn(ctx context.Context, r Registration) (out Registere
 	if err != nil || at.ID == "" || out.Label == at.Label && (at.Chosen || !names) || !names && (explicit || r.Shell) {
 		return out, err
 	}
-	if err := s.m.st.NameSession(ctx, at.ID, out.Label, names, s.m.now()); err != nil {
+	if err := s.m.hookAt("session:name"); err != nil {
 		return out, err
+	}
+	name := s.m.st.NameSession
+	if r.Name == NameFirst {
+		name = s.m.st.OfferSessionName
+	}
+	if err := name(ctx, at.ID, out.Label, names, s.m.now()); err != nil {
+		return out, err
+	}
+	if now, err := s.nameOf(ctx, at.ID); err != nil || now.Label != out.Label {
+		return out, err // named by another call meanwhile
 	}
 	out.Named = names
 	if at.Label == "" { // Codex and agy do not tell a server at its start
@@ -174,8 +184,13 @@ func (s *Surface) session(ctx context.Context, q Session, follow bool) (SessionN
 	if err != nil || was.Label == "" {
 		return at, err
 	}
-	was.ID = id
-	return was, s.m.st.NameSession(ctx, id, was.Label, was.Chosen, s.m.now())
+	if err := s.m.hookAt("session:follow"); err != nil {
+		return at, err
+	}
+	if err := s.m.st.OfferSessionName(ctx, id, was.Label, was.Chosen, s.m.now()); err != nil {
+		return at, err
+	}
+	return s.nameOf(ctx, id)
 }
 
 func (s *Surface) nameOf(ctx context.Context, id string) (SessionName, error) {

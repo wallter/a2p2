@@ -114,7 +114,7 @@ func TestTheDaemonSaysWhatListensForAnAgentAndHowTheLastListenerEnded(t *testing
 func TestAListenerThatWasReplacedIsNamedSoUntilTheOtherEnds(t *testing.T) {
 	t.Parallel()
 	b := NewAgentBoard()
-	begin := func(label string, o ListenOpts) func(string) {
+	begin := func(label string, o ListenOpts) func(string) error {
 		_, end, err := b.begin(t.Context(), label, o, waitScope{})
 		if err != nil {
 			t.Fatal(err)
@@ -172,5 +172,27 @@ func TestAListenerWhoseOwnTimeIsUpIsNotTakenForOneThatAsksAgainOrHungUp(t *testi
 		if l := e.s.Listener("reader"); err == nil || l.Why != why {
 			t.Errorf("a caller hung up: %+v, want %s (%v)", l, why, err)
 		}
+	}
+}
+
+func TestTheDaemonForgetsTheOldestReportsBeforeItKeepsTooMany(t *testing.T) {
+	t.Parallel()
+	b := NewAgentBoard()
+	reads := make([]store.Read, MaxSignalled)
+	for i := range reads {
+		reads[i] = store.Read{Key: strconv.Itoa(i), Version: "v"}
+	}
+	for i := range 2 * maxActiveMarks {
+		label := "made-up-" + strconv.Itoa(i)
+		b.printed(label)
+		b.signal(label, reads[:1+i%len(reads)])
+	}
+	b.signal("nothing", nil)
+	last := "made-up-" + strconv.Itoa(2*maxActiveMarks-1)
+	if n := b.toldSize(); n > maxToldAll || len(b.signalled(last)) == 0 || len(b.signalled("made-up-0")) != 0 || len(b.signalled("nothing")) != 0 {
+		t.Fatalf("%d signalled versions kept, %d of the last label", n, len(b.signalled(last)))
+	}
+	if _, ok := b.printAt[last]; !ok || len(b.printAt) > maxActiveMarks {
+		t.Fatalf("%d print times kept, the last %v", len(b.printAt), ok)
 	}
 }

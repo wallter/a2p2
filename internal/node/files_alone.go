@@ -258,13 +258,13 @@ func sentID(q store.Request, d store.SendDraft) string {
 
 var errLeftToPerson = errors.New("left to the person")
 
+// sendAlone sends without asking the person and returns the ID of the record.
 func (f *Files) sendAlone(ctx context.Context, q store.Request, d store.SendDraft) (string, error) {
 	if d.Secret != "" || hardLinkedFile(d) != "" {
 		return "", errLeftToPerson
 	}
 	c, err := f.confirmSend(ctx, q, sendApproval{yes: true, alone: d.Agent})
-	q.Entries = c.Entry
-	return sentID(q, d), err
+	return c.Entry, err
 }
 
 func asksFirst(v *roomView, room string) error {

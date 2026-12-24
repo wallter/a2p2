@@ -67,7 +67,12 @@ type Entry struct {
 	Text    string
 
 	TextCut int
-	Choices []string
+
+	// Completes, in a view that is no inbox page, is the key of the unread entry
+	// whose text a page cut and this one gives whole. The reader reports it with
+	// seen once it has the text.
+	Completes string
+	Choices   []string
 
 	Skipped bool
 	Epoch   string
@@ -145,6 +150,7 @@ const (
 	SeenNotShown       = "not_shown"
 	SeenAlready        = "already_seen" // this version, or a newer one
 	SeenVersionChanged = "version_changed"
+	SeenCut            = "cut"       // the page gave only the start of the text
 	SeenAmbiguous      = "ambiguous" // a short key or version that several share
 )
 

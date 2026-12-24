@@ -65,7 +65,8 @@ in between, or left and joined again (another generation), it writes
 none. `Seen` confirms only an entry with a
 receipt whose version is the one given, and deletes the receipt; anything
 else is refused as `not_shown`, so an id from `peek`, `recent`, `skipped`
-or a thread can never be marked seen. A receipt outlives a level change:
+or a thread can never be marked seen. The receipt of a text that was cut is
+refused as `cut` until a read gave it whole (6a, D207). A receipt outlives a level change:
 a message the inbox listed is never kept out or written to `skips`, so it
 can still be confirmed and its later notices (replaced, withdrawn) still
 arrive. Leaving a room deletes its receipts.

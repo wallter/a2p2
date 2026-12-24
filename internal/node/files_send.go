@@ -31,6 +31,7 @@ type FileSendResult struct {
 	Replaces string            `json:"replaces,omitempty"`
 	Files    []core.FileRef    `json:"files"`
 	Message  string            `json:"message,omitempty"`
+	Record   string            `json:"record,omitempty"` // Message, or what replaced its text
 	Draft    store.SendDraft   `json:"-"`
 	Terms    string            `json:"-"`
 	Paths    map[string]string `json:"-"`

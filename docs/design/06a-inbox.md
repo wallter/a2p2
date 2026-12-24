@@ -20,7 +20,7 @@ or one another user could replace ([security](../../SECURITY.md)). Replies carry
 follows `parent` down from the message, held or not, and misses replies
 below a reply not held (G3). The inbox tool's `recent` (1 to 50) reads a
 room's last messages through `history`. None of these three marks anything
-seen. A reply goes to its
+seen, but for a cut message it gives whole (D207, below). A reply goes to its
 parent's author unless the sender names addressees (D10).
 
 The inbox checks each message against its author's previous heads once
@@ -79,6 +79,7 @@ agent in the room; "open" means that such a record is never idle.
 | Text pruned or expired for good | Final: it never comes back. |
 | A withdrawal or an edit | It is a new record. Withdrawn is final. Of the message it changes, an open one is decided again; an idle one stays out, as its first text, level and time decide that. |
 | An edit, withdrawal or handled report whose message arrives later | It counts from then on, but tells an agent nothing until that agent was shown the message, which raises. |
+| The rest of a text of which only the start was shown | The receipt confirms nothing, so the message is open, also after a refused `seen`, an answer or a lower level (`TestAMessageShownOnlyInPartIsNeverSkipped`). |
 | A receipt written, confirmed or taken back; an answer, which confirms what it answers | Raises, in the same transaction. |
 | The agent's level or skips in the room, or its default level | Raises, for a default in every room held. |
 | A cursor set: the agent registers, or an author's history gets a start | Raises. A stream with no known start is not decided at all. |
@@ -163,7 +164,8 @@ the table `sessions` keeps by `<harness>:<session id>`:
 - `whoami {"name"}`, `a2p2 whoami --name` and the first `a2p2 wait` or marking
   `a2p2 inbox` with `--as X` choose another name. A later `--as Y` acts as Y for that
   command only, since a sub-agent has the session ID of its parent; so does an `--as`
-  that names an agent of another harness. The last `whoami` wins.
+  that names an agent of another harness. The last `whoami` wins, also over a call
+  that looked the name up before it and ends after it.
 - Claude Code gives hooks and shells a new ID at `/clear`, and none to its running
   MCP server. The daemon remembers the last ID of each Claude Code process (the
   server's parent, `CLAUDE_PID` elsewhere). A shell or hook with a new ID and no name
@@ -363,7 +365,7 @@ run `a2p2 ack` (`TestARepeatedReplyAlsoReportsTheOriginalHandled`,
 
 **A reply marks what it answers as seen.** The transaction that writes an
 agent's reply also confirms the parent for that agent, if a read (inbox,
-thread, recent or skipped) showed it the current version. Unread stays a
+thread, recent or skipped) gave it the current version whole. Unread stays a
 message no read showed, and one edited since; the new text is still news. An
 edit after the reply is told as usual. A reply with files that waits marks the
 parent when it is sent. A later `seen` of it answers `already_seen`
@@ -399,7 +401,8 @@ history hints. One page budget covers the merged entries. Multiple rooms
 cannot be combined with a thread or `a2p2 level`.
 
 **When a message counts as read (D207).** One rule for the CLI and MCP: a
-message is read when its text was given whole to the agent.
+message is read when its whole current text was given to the agent and the
+agent's program reported that it delivered it.
 
 - `inbox` marks what it returned whole, after the CLI has written it. An
   answer lost after that is found with `recent` or `a2p2 history`.
@@ -408,12 +411,25 @@ message is read when its text was given whole to the agent.
   its own filters cover it. The agent has had a turn in between. An `inbox`
   read before that returns the same mail again and marks it. So a wait that
   nobody read loses nothing.
-- A message cut to fit a page stays unread and leads every page, until a
-  thread view or a page with room for it gives it whole.
-- `--peek`, thread views, history, the hook and every signal mark nothing.
+- A message cut to fit a page stays unread and leads every page. `seen` answers
+  `cut`, a reply leaves it unread, and `ack` is refused. When a thread view,
+  history or a larger page then gives it whole, that entry says `completes`, and the
+  program sends `seen` once it has written the answer. An answer that was lost,
+  or an edit made in between, leaves it unread.
+- A worker's tool cannot read the rest, so its `seen` says `cut: true`: the
+  start then counts as the whole.
+- `--peek`, the hook and every signal mark nothing, and so do thread views and
+  history apart from the cut messages they complete.
+
+One place decides whether an agent may lack the rest of a text (`cutTexts` in
+`internal/node/cut.go`); `seen`, the next wait, a reply and `ack` ask it
+(`TestNothingMarksAMessageReadOfWhichOnlyTheStartWasGiven`,
+`TestAViewThatGivesACutMessageWholeMarksItReadOnlyOnceReported`,
+`TestAnEditBetweenTheViewAndItsReportStaysUnread`).
 
 The state is in the table `shown`, with the version: `how` is 0 for listed, 1
-for printed by a wait and 2 for cut. It survives a restart of the daemon.
+for printed by a wait, 2 for cut and 3 for cut and given whole since. It
+survives a restart of the daemon.
 
 While mail printed by a wait is still unread, the hooks leave it out
 (`hookSilence`, 4 hours): under Antigravity the hook runs on the very turn
@@ -434,7 +450,9 @@ read elsewhere meanwhile, the wait goes on.
 
 Two waits of an agent for the same rooms, authors and first words cover the
 same mail, so the newer one ends the older, which says so with exit 0 and
-tells the agent not to start it again. Waits with other filters stay.
+tells the agent not to start it again, and returns no mail, also if it had just
+found some (`TestAReplacedWaitDoesNotReturnTheMailItFound`). Waits with other
+filters stay.
 
 **What wakes an agent (D207).** `roomView.wakes` is the one rule, for `wait`,
 its adapters and the waiting `inbox`. A message that starts with FYI never
@@ -466,7 +484,8 @@ runs an adapter with one fixed line, `harness.WakePrompt`, for each batch of new
 mail, and goes on until it is stopped. It sends `signal`: the answer names
 the messages and has no text. After the adapter has accepted, the CLI
 reports them as signalled. The daemon keeps that in memory only, up to 4,000
-versions for a label, and the watch keeps its own list, so that a daemon which
+versions for a label and 20,000 for all (the label signalled longest ago goes
+first), and the watch keeps its own list, so that a daemon which
 restarts causes no second signal. While mail of an earlier signal is unread
 the agent is taken to be at work, and the next batch settles four times as long.
 Exit 1 of the adapter, or no start, is tried again after 5 seconds, five times

@@ -145,7 +145,8 @@ epoch and sequence, preserving the previous stable ordering at the
 recipient limit. Selecting recipients needs no other message bodies.
 
 **Handled reports.** Only an agent shown the text can report it handled
-[R7]. Every read that shows an agent a message's text counts: `inbox`, a
+[R7]. An agent that has only the start of a cut text is refused until it has
+the whole (6a, D207). Every read that shows an agent a message's text counts: `inbox`, a
 thread or branch view, `recent` and `skipped`. Those other views record
 that in `shown` as a text mark (key `s:` and the message id), which moves
 no cursor and marks nothing seen; only an agent the addressee rule allows
