@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -166,13 +165,7 @@ func (c *cmd) registerActor(command string, writes bool) (localapi.RegisterResp,
 	if err != nil {
 		return a, err
 	}
-	ctx := c.ctx
-	if c.registerFor > 0 {
-		var stop context.CancelFunc
-		ctx, stop = context.WithTimeout(ctx, c.registerFor)
-		defer stop()
-	}
-	if err := cl.Call(ctx, "register", req, &a); err != nil {
+	if err := cl.Call(c.ctx, "register", req, &a); err != nil {
 		return localapi.RegisterResp{}, err
 	}
 	if shell != "" && !c.namedActor {

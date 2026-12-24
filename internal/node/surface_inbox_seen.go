@@ -35,7 +35,29 @@ func (s *Surface) showed(ctx context.Context, label string, es []Entry, inbox bo
 		}
 		maps.Copy(gone, keys)
 	}
+	if !inbox {
+		return nil, s.gaveWhole(ctx, label, es)
+	}
 	return gone, nil
+}
+
+// gaveWhole marks seen the messages an unread page could only show cut and a
+// view has now shown whole.
+func (s *Surface) gaveWhole(ctx context.Context, label string, es []Entry) error {
+	cut, err := s.m.st.CutShown(ctx, label)
+	if err != nil || len(cut) == 0 {
+		return err
+	}
+	var reads []store.Read
+	for _, e := range es {
+		for _, c := range cut {
+			if c.Msg == e.ID && c.Version == e.Version && e.TextCut == 0 {
+				reads = append(reads, store.Read{Key: c.Key, Version: c.Version})
+			}
+		}
+	}
+	_, _, err = s.seen(ctx, label, reads)
+	return err
 }
 
 func (s *Surface) Seen(ctx context.Context, agent string, reads []store.Read) ([]SeenResult, error) {
@@ -44,27 +66,7 @@ func (s *Surface) Seen(ctx context.Context, agent string, reads []store.Read) ([
 		return nil, err
 	}
 	res, _, err := s.seen(ctx, label, reads)
-	if err == nil {
-		s.reported.confirmed(label, res)
-	}
 	return res, err
-}
-
-func (s *Surface) SeenNext(ctx context.Context, agent string, reads []store.Read, room string, o InboxOpts) ([]SeenResult, InboxView, error) {
-	label, err := s.label(agent)
-	if err != nil {
-		return nil, InboxView{}, err
-	}
-	res, passed, err := s.seen(ctx, label, reads)
-	if err != nil {
-		return nil, InboxView{}, err
-	}
-	o.passed = passed
-	next, err := s.Inbox(ctx, agent, room, o)
-	if err != nil || len(next.Entries) == 0 {
-		s.reported.confirmed(label, res)
-	}
-	return res, next, err
 }
 
 func (s *Surface) seen(ctx context.Context, label string, reads []store.Read) (out []SeenResult, older int, err error) {
@@ -129,5 +131,6 @@ func (s *Surface) seen(ctx context.Context, label string, reads []store.Read) (o
 			}
 		}
 	}
+	s.board.seen(label, out)
 	return out, older, nil
 }

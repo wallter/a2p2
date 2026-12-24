@@ -102,7 +102,7 @@ func (s *Surface) Identity(ctx context.Context, agent string) (AgentIdentity, er
 	}
 	for _, r := range rs {
 		var oldest time.Time
-		n, level, err := s.m.summarizeInbox(ctx, r.ID, label, nil, &oldest)
+		n, level, err := s.m.summarizeInbox(ctx, r.ID, label, nil, nil, &oldest)
 		if err != nil {
 			return AgentIdentity{}, s.notRegistered(label, err)
 		}
@@ -114,24 +114,6 @@ func (s *Surface) Identity(ctx context.Context, agent string) (AgentIdentity, er
 	}
 	out.Listening, out.Listener = s.board.waitSnapshot(label, out.Rooms)
 	return out, nil
-}
-
-func (b *AgentBoard) waitSnapshot(label string, rooms []IdentityRoom) (bool, *Listener) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	waits, listener := b.listen[label], b.listener(label)
-	if len(waits) == 0 {
-		return b.listening(label), &listener
-	}
-	for i := range rooms {
-		for _, kind := range [...]string{waitUnfiltered, waitFiltered} {
-			if waits[waitScope{"", kind}] > 0 || waits[waitScope{rooms[i].ID, kind}] > 0 {
-				rooms[i].Wait = kind
-				break
-			}
-		}
-	}
-	return true, &listener
 }
 
 // SplitUnread is the unread count of a room as a status line shows it, with
@@ -149,7 +131,9 @@ func (r IdentityRoom) SplitUnread() string {
 
 type inboxCount struct{ unread, toYou int }
 
-func (m *Machine) summarizeInbox(ctx context.Context, room, agent string, visit func(Entry), oldest *time.Time) (n inboxCount, level string, err error) {
+// summarizeInbox counts the unread mail of one room: with a look, only what the
+// look takes and would wake for.
+func (m *Machine) summarizeInbox(ctx context.Context, room, agent string, look *waitLook, visit func(Entry), oldest *time.Time) (n inboxCount, level string, err error) {
 	oldestAt := time.Time{}
 	keep := func(t time.Time) {
 		if oldest == nil || t.IsZero() || (!oldestAt.IsZero() && !t.Before(oldestAt)) {
@@ -164,6 +148,17 @@ func (m *Machine) summarizeInbox(ctx context.Context, room, agent string, visit 
 		}
 		level = g.level
 		_, _, err = v.walk(g, agent, func(i inboxItem) error {
+			if look != nil {
+				e, err := v.header(i)
+				if err != nil {
+					return err
+				}
+				e.ToYou = e.addressedTo(v.self, agent)
+				look.wakes = false
+				if ok, err := look.take(v, g, agent, e); err != nil || !ok || !look.wakes {
+					return err
+				}
+			}
 			keep(i.h.f.Created)
 			mine, err := v.itemFor(i, agent)
 			if err != nil {

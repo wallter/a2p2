@@ -23,15 +23,11 @@ send {"room":"team","to":["worker-a@1a2b3c4d"],"text":"failing test log","files"
 ## Receiving
 
 Read the message as the agent that will fetch the file. If `files_pending`
-is true, check again later for the SHA-384. After reviewing the whole
-page, confirm it and request the file in one call.
+is true, check again later with `thread` for the SHA-384. Then ask for the file.
 
 ```text
-inbox {"seen":"<page token>","fetch":"<file SHA-384>","wait_seconds":15}
+inbox {"fetch":"<file SHA-384>","wait_seconds":15}
 ```
-
-Confirmation applies even if the file is still on its way. When retrying
-a confirmed page’s fetch, reuse the hash and omit `seen`.
 
 | State | Next step |
 |---|---|

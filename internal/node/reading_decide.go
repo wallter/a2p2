@@ -149,30 +149,6 @@ func (v *roomView) addHead(heads map[string][]string, r *rec) (bool, error) {
 }
 
 func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry, []Wait, error) {
-
-	if w != nil && w.filter.signalOnly {
-		if w.filter.wake && g.receipts == nil {
-			var err error
-			if g.receipts, err = v.rd.Receipts(agent, v.room); err != nil {
-				return nil, nil, err
-			}
-		}
-		_, ws, err := v.walk(g, agent, func(i inboxItem) error {
-
-			h := i.h
-			if w.filter.wake && (!admits(store.LevelAddressed, h) || i.ver != nil && g.receipts[i.key] == i.ver.id) {
-				return nil
-			}
-			if i.kind == EntryMessage && w.filter.matchesMessage(h.f.Agent, h.author, i.text.f.Text) {
-				if w.track(waitItem{h.position(), i.ver.id}) {
-					w.noteList(v, i.ver)
-				}
-			}
-			return nil
-		})
-		return nil, ws, err
-	}
-
 	var heads map[string][]string
 	firstQuestion := len(w.questions())
 	var entries []Entry
@@ -199,12 +175,11 @@ func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry
 			entries = append(entries, e)
 			return nil
 		}
-		before := w.candidates
-		entries = w.add(entries, e)
-		if w.candidates > before {
-			w.noteList(v, i.ver)
+		ok, err := w.takes(v, g, agent, e)
+		if ok && err == nil {
+			entries = w.add(entries, e)
 		}
-		return nil
+		return err
 	})
 	if err != nil {
 		return nil, nil, err

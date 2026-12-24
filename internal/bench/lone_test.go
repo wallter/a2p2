@@ -131,7 +131,7 @@ func cliLone(t *testing.T, s, r *proc, from, to, what, cs string) {
 	defer cancel()
 	var l, sendL lat
 	for i := 0; i < scaled(10, 5); i++ {
-		cmd := exec.CommandContext(ctx, r.bin, "inbox", "--as", to, "--room", "bench", "--wait", "90", "--limit", "1")
+		cmd := exec.CommandContext(ctx, r.bin, "wait", "--as", to, "--room", "bench", "--wait", "90", "--settle", "0")
 		cmd.Env = env(r.home)
 		cmd.Dir = filepath.Join(r.home, "fakehome")
 		var stderr bytes.Buffer

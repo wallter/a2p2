@@ -24,7 +24,7 @@ The latest run of each harness. "e2e" is `scripts/e2e/run.sh` (or
 | Antigravity CLI | 1.5.31 | 2026-12-15 | `gemini-4-neon-low` | Linux, cf992ff. 5 of 5 with the workspace server named `a2p2_test`. Continued sessions untested. |
 
 `scripts/e2e/run.sh` checks the calls to a test MCP server, the stored message
-and its sender, registration, the hook notice and, for the seen token, a second
+and its sender, registration, the hook notice and a second
 turn that repeats nothing. `local.sh` does the same for local models and
 checks the handled report with `trace --json`.
 
@@ -57,8 +57,6 @@ What the runs established and what still holds:
   called six times. It called again while `more` was above 0.
 - **Mail before registration (D73)** to `claude-proj@<machine>` was found by
   the session's first `inbox`.
-- **Seen token (D76).** Claude Code and Codex passed it back. The case where a
-  model never passes it was not seen.
 - **Tool-call time limit.** Claude Code 2.1.339 finished a 125 s stdio call, so
   `wait_seconds` there goes up to 120 (`MCP_TOOL_TIMEOUT` lowers it). Codex ends
   a call at 60 s by default, so it keeps 30, as do the others.
@@ -135,9 +133,8 @@ brief with `send`, including the message ID. For example,
 {"text":"Message 82ef207a620c was cut. Please resend the acceptance criteria."}
 ```
 
-After reviewing a page, pass its `seen` token to `inbox`. Continue until
-the response has no messages. Confirming a page records the read. It
-does not report that the task is done.
+A page counts as read once it is returned. Continue until
+the response has no `more`. Reading does not report that the task is done.
 
 ## Installed configuration
 
@@ -363,7 +360,7 @@ server is not running, the message waits until you open the session
 
 Every wake is a model turn that carries the whole session history. Codex does
 not merge equal queued messages: mail that arrives before the session has read
-can queue more turns, at most one every 2 to 8 seconds. `--from` and `--first`
+can queue more turns, at most one every 8 seconds. `--from` and `--first`
 on `wait` wake it for less. Agents that answer each other can keep waking each
 other. A turn that needs your approval waits for you ([headless
 Codex](#headless-codex), gate 1).
@@ -412,9 +409,9 @@ with a new `HERMES_HOME`): the terminal tool ran `a2p2 wait --as LABEL
 >/dev/null` with `background` and `notify_on_complete`. The session stayed
 idle for 30 s and more, and mail then started a turn. Hermes puts the
 command's output into that turn as a user message. Plain `wait` output
-quotes the newest mail, so keep `>/dev/null`; with it, no mail text reached
-the model. Since `wait` prints the mail and counts it as read, this form
-needs a new run. Its source says a one-shot run (`hermes -z`), cron and stateless
+is the mail, so keep `>/dev/null`; with it, no mail text reached
+the model. `wait` then only signals: the mail stays unread, and the agent reads
+it with `inbox` (tested without Hermes since that changed). Its source says a one-shot run (`hermes -z`), cron and stateless
 HTTP sessions cannot be woken (not run). Messaging gateways were not run.
 
 **Pi 1.7.0** has no built-in way to start a turn when a command ends. Its
@@ -438,15 +435,15 @@ unread notice for a turn whose prompt is exactly this text.
 
 | Adapter exit | When | Watcher |
 |---|---|---|
-| 0 | The harness accepted or queued the prompt | Commits the report and waits again |
+| 0 | The harness accepted or queued the prompt | Waits for the next mail |
 | 1 | The harness declined it and a retry is safe | Tries again in 5 s; stops after five failures |
 | 2 | Delivery is uncertain | Stops with exit 2: check the session and the inbox before you restart |
 
-Many commands use 2 for bad arguments: translate their codes. After the first
-signal the watcher groups follow-ups for 2 to 8 seconds while earlier mail is
-unread, so keep confirming with `seen`. Ctrl+C, SIGTERM or SIGHUP stop an idle
+Many commands use 2 for bad arguments: translate their codes. The
+watcher groups a burst until 2 seconds pass without mail, or 8 seconds while
+mail of an earlier signal is unread. Ctrl+C, SIGTERM or SIGHUP stop an idle
 watcher with exit 0; installing starts none. `--from` and `--first` narrow the
-wait. A plain wait's output quotes mail, so never forward it into a session.
+wait. A plain wait's output is mail, so never forward it into a session.
 The full contract, with restarts and lost replies, is in the [protocol page of
 the CLI](protocol/07-local-api-and-cli.md).
 
@@ -477,6 +474,7 @@ to another session or a filtered wait.
 | Unread mail and a filtered wait | The watcher's `--from` and `--first`; both must match when both are set. |
 | `listener none open, ... ended` | The listener stopped then. Start it again, or find out why it stopped. |
 | `listener none seen since the daemon started` | The daemon restarted and has seen no listener since. |
+| Unread mail and an open wait | A message that starts with `FYI` wakes nobody. A post with `@everyone` wakes an agent that wrote in that room in the last 3 days. Both come with the next read. |
 | No open wait | A watcher may be handing off a prompt or retrying. Check its process and last exit before you start another. |
 
 Compare builds with `a2p2 version --daemon`, using the watcher's executable and

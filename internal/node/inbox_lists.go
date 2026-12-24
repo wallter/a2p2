@@ -98,27 +98,13 @@ func (h *listHold) wait(ctx context.Context, versions []string, wake <-chan stru
 	return true, ctx.Err()
 }
 
-// pendingLists returns the versions a look would answer with whose file list
-// has not arrived. A marked wait shows at most one message but reports all it
-// counted, a thread watch shows only what is new in the thread, and any other
-// read shows the page that fits.
-func (s *Surface) pendingLists(w *inboxWindow, watch *threadWatch, label string, v InboxView, thread []Entry, page func(InboxView) (InboxView, error)) []string {
-	if w != nil && w.filter.mark {
-		return w.unlisted
-	}
-	var out []string
-	if watch != nil {
-		for _, e := range thread {
-			if e.FilesPending && s.newInThread(e, watch, label) {
-				out = append(out, e.Version)
-			}
-		}
-		return out
-	}
+// pendingLists returns the versions on the page a look would answer with whose
+// file list has not arrived.
+func (s *Surface) pendingLists(r inboxRead, v InboxView) []string {
 	if len(unlisted(v.Entries)) == 0 {
 		return nil
 	}
-	v, err := page(v)
+	v, err := r.page(v, r.limit)
 	if err != nil {
 		return nil // the read is refused, which needs no list
 	}

@@ -33,7 +33,7 @@ func TestBriefStatusMatchesFullWithoutReadingStore(t *testing.T) {
 	}
 	var fields map[string]json.RawMessage
 	reply, err := a.c.CallRaw(ctx, "status", StatusReq{Brief: true}, &fields)
-	if err != nil || len(fields) != 3 || fields["node"] == nil || fields["local"] == nil || fields["features"] == nil {
+	if err != nil || len(fields) != 2 || fields["node"] == nil || fields["local"] == nil {
 		t.Fatalf("brief status fields %v: %v", fields, err)
 	}
 	t.Logf("full %d bytes, brief %d bytes", len(raw), len(reply))
@@ -113,16 +113,6 @@ func BenchmarkPeerStatus(b *testing.B) {
 			}
 			b.ReportMetric(float64(size), "reply-B/op")
 		})
-	}
-}
-
-func TestRegistrationFeaturesMatchStatus(t *testing.T) {
-	t.Parallel()
-	a, _ := newPair(t)
-	full := call[RegisterResp](t, a.c, "register", RegisterReq{Harness: "cli", Label: "reader"})
-	brief, err := a.c.BriefStatus(t.Context())
-	if err != nil || full.ID == "" || len(full.Features) == 0 || !reflect.DeepEqual(full.Features, brief.Features) {
-		t.Fatalf("registration %+v, status %+v, err %v", full, brief, err)
 	}
 }
 

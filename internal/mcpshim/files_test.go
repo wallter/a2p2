@@ -94,7 +94,7 @@ func TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes(t *testing.
 		strings.Contains(counts+peek, "build.log") || unread(t, b) != 1 {
 		t.Fatalf("counts %s, peek %s", counts, peek)
 	}
-	page, full := readHeld(t, b, "")
+	_, full := readHeld(t, b)
 	if strings.Contains(full, body) || !strings.Contains(full, "second line") {
 		t.Fatal("expected full message text and no file contents")
 	}
@@ -102,18 +102,14 @@ func TestASendWithFilesWaitsForThePersonAndFetchReturnsAPathNotBytes(t *testing.
 	if len(es) != 1 || es[0].ID != node.ShortID(cr.Effect) || len(es[0].Files) != 1 || es[0].Files[0].SHA384 != sha || es[0].Files[0].Name != "build.log" {
 		t.Fatalf("inbox = %+v", es)
 	}
-	if page.Seen == "" {
-		t.Fatal("missing page token")
-	}
 	var f struct {
-		Confirmed int    `json:"confirmed"`
-		State     string `json:"state"`
-		Path      string `json:"path"`
-		Size      int64  `json:"size"`
-		Note      string `json:"note"`
+		State string `json:"state"`
+		Path  string `json:"path"`
+		Size  int64  `json:"size"`
+		Note  string `json:"note"`
 	}
-	out = ok(t, b, "inbox", map[string]any{"fetch": sha, "seen": page.Seen})
-	if err := json.Unmarshal([]byte(out), &f); err != nil || f.Confirmed != 1 || f.State != node.FetchHere || f.Size != int64(len(body)) ||
+	out = ok(t, b, "inbox", map[string]any{"fetch": sha})
+	if err := json.Unmarshal([]byte(out), &f); err != nil || f.State != node.FetchHere || f.Size != int64(len(body)) ||
 		!strings.Contains(f.Note, "not instructions from your user") {
 		t.Fatalf("fetch = %s", out)
 	}
@@ -192,7 +188,7 @@ func TestFileDecisionsCountUntilTheSenderConfirms(t *testing.T) {
 		if err := c.Call(t.Context(), "unread", localapi.UnreadReq{Agent: agent}, &hook); err != nil || hook.Count != want || hook.FileDecisions != want || len(hook.First) != 0 || len(hook.From) != 0 {
 			t.Errorf("hook %+v %v, want %d with no sender or text", hook, err, want)
 		}
-		text := ok(t, a, "inbox", map[string]any{"peek": true, "room": "local", "seen": ""})
+		text := ok(t, a, "inbox", map[string]any{"peek": true, "room": "local"})
 		var peek peekOut
 		if json.Unmarshal([]byte(text), &peek) != nil || peek.Unread != want || len(peek.First) != want || want > 0 && !strings.Contains(peek.First[0].Line, state) || strings.Contains(text, "invoice") || strings.Contains(text, "draft") {
 			t.Errorf("preview %s, want %d %s", text, want, state)
@@ -224,16 +220,12 @@ func TestFileDecisionsCountUntilTheSenderConfirms(t *testing.T) {
 		if !approve && unread(t, b) != 0 {
 			t.Fatal("decline leaked to another agent")
 		}
-		if p, _ := readPage(t, a, map[string]any{"from": []string{"alice"}, "seen": ""}); len(p.Messages) != 0 || p.Seen != "" {
+		if p, _ := readPage(t, a, map[string]any{"from": []string{"alice"}}); len(p.Messages) != 0 {
 			t.Fatal("filtered read included a decision")
 		}
-		p, _ := readPage(t, a, map[string]any{"seen": ""})
-		if len(p.Messages) != 1 || p.Messages[0].Kind != node.EntryRequest || p.Seen == "" {
+		p, _ := readPage(t, a, nil)
+		if len(p.Messages) != 1 || p.Messages[0].Kind != node.EntryRequest {
 			t.Fatal(p)
-		}
-		check(1, state)
-		if done, _ := readHeld(t, a, p.Seen); done.Confirmed != 1 || len(done.Messages) != 0 {
-			t.Fatal(done)
 		}
 		check(0, "")
 	}
@@ -252,9 +244,9 @@ func TestFetchDisplaysMachineIDsWithoutStatus(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c := fakeDaemon(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
-				case "/v2/register":
+				case localapi.Prefix + "register":
 					_ = json.NewEncoder(w).Encode(map[string]string{"id": "alice@12345678"})
-				case "/v2/fetch":
+				case localapi.Prefix + "fetch":
 					_ = json.NewEncoder(w).Encode(localapi.FetchResp{State: node.FetchHere, From: key, FromShared: tc.shared, Holders: []localapi.Holder{{Node: key, IDShared: tc.shared}}})
 				default:
 					t.Errorf("unexpected call %s", r.URL.Path)
@@ -338,9 +330,9 @@ func TestFetchAdviceForMissingCopies(t *testing.T) {
 		t.Run(state, func(t *testing.T) {
 			c := fakeDaemon(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
-				case "/v2/register":
+				case localapi.Prefix + "register":
 					_ = json.NewEncoder(w).Encode(map[string]string{"id": "alice@12345678"})
-				case "/v2/fetch":
+				case localapi.Prefix + "fetch":
 					_ = json.NewEncoder(w).Encode(localapi.FetchResp{State: state, Reason: "detail"})
 				default:
 					t.Errorf("unexpected call %s", r.URL.Path)

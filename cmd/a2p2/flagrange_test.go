@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -13,12 +12,6 @@ import (
 func TestWaitOutOfRangeIsReportedInTheFlagsTerms(t *testing.T) {
 	t.Parallel()
 	d := newDaemonForCLI(t)
-	for _, args := range [][]string{{"inbox", "--as", "w", "--wait", "604801"}, {"inbox", "--as", "w", "--wait", "-1"}} {
-		_, _, err := d.run(t, false, "", args[0], args[1:]...)
-		if err == nil || !strings.Contains(err.Error(), "--wait takes 0 to 604800 seconds") || strings.Contains(err.Error(), "wait_ms") {
-			t.Fatalf("%v: %v", args, err)
-		}
-	}
 	for name, fn := range map[string]func(*cmd, []string) error{"alerts": alerts, "fetch": fetch} {
 		c := newCmd(context.Background(), name)
 		c.fs.SetOutput(io.Discard)
@@ -30,9 +23,6 @@ func TestWaitOutOfRangeIsReportedInTheFlagsTerms(t *testing.T) {
 		if err := fn(c, args); err == nil || !strings.Contains(err.Error(), "--wait takes 0 to 120 seconds") {
 			t.Fatalf("%s: %v", name, err)
 		}
-	}
-	if _, _, err := d.run(t, false, "", "inbox", "--as", "w", "--peek", "--wait", "1", "--limit", "1"); err != nil && !errors.Is(err, errWaitRanOut) {
-		t.Fatalf("a wait in range is allowed: %v", err)
 	}
 }
 

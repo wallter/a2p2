@@ -19,8 +19,7 @@ type (
 	}
 	RegisterResp struct {
 		store.Agent
-		Features []string `json:"features,omitzero"`
-		NewHere  bool     `json:"new_here,omitempty"` // no agent was in the shell's folder
+		NewHere bool `json:"new_here,omitempty"` // no agent was in the shell's folder
 	}
 	SendReq struct {
 		Agent string `json:"agent"`
@@ -150,44 +149,22 @@ type (
 )
 
 type (
+	// InboxReq asks for a page of unread mail. as_sent measures max_bytes on the
+	// response and its text rendering, not on a tool result.
 	InboxReq struct {
-		Agent  string   `json:"agent"`
-		Room   string   `json:"room,omitempty"`
-		Rooms  []string `json:"rooms,omitzero"`
-		Limit  int      `json:"limit,omitempty"`
-		WaitMS int64    `json:"wait_ms,omitempty"`
-
-		MaxBytes int    `json:"max_bytes,omitempty"`
-		Level    string `json:"level,omitempty"`
-
-		CompactPreviews bool `json:"compact_previews,omitempty"`
-
-		Ceiling int `json:"ceiling,omitempty"`
-
-		AsSent bool `json:"as_sent,omitempty"`
-
-		After string   `json:"after,omitempty"`
+		Agent string   `json:"agent"`
+		Room  string   `json:"room,omitempty"`
+		Rooms []string `json:"rooms,omitzero"`
 		From  []string `json:"from,omitempty"`
 		First []string `json:"first,omitempty"`
 
-		NotFirst []string `json:"not_first,omitempty"`
-		// NotFrom leaves out messages by author, named as in From.
-		NotFrom []string `json:"not_from,omitempty"`
-		Thread  string   `json:"thread,omitempty"`
+		Limit           int  `json:"limit,omitempty"`
+		MaxBytes        int  `json:"max_bytes,omitempty"`
+		Ceiling         int  `json:"ceiling,omitempty"`
+		CompactPreviews bool `json:"compact_previews,omitempty"`
+		AsSent          bool `json:"as_sent,omitempty"`
 
-		ThreadAfter string `json:"thread_after,omitempty"`
-
-		OtherAfter string `json:"other_after,omitempty"`
-
-		WaitMark bool `json:"wait_mark,omitempty"`
-
-		Snapshot bool `json:"snapshot,omitempty"`
-
-		SignalOnly bool  `json:"signal_only,omitempty"`
-		GroupMS    int64 `json:"group_ms,omitempty"`
-
-		// Wake, with signal_only: a harness hook's wait (node.InboxOpts.Wake).
-		Wake bool `json:"wake,omitempty"`
+		WaitMS int64 `json:"wait_ms,omitempty"`
 
 		// Older: the caller shows its reader how many room-wide posts lapsed
 		// unread (InboxResp.Older), so the daemon need not say it again.
@@ -196,6 +173,14 @@ type (
 		// Listen says which listener a waiting call belongs to. Without it the
 		// daemon takes each call for a listener of its own.
 		Listen *ListenReq `json:"listen,omitempty"`
+	}
+	// MailReq waits for mail (node.WaitOpts).
+	MailReq struct {
+		InboxReq
+		SettleMS int64 `json:"settle_ms,omitempty"`
+		Confirm  bool  `json:"confirm,omitempty"`
+		Signal   bool  `json:"signal,omitempty"`
+		Hook     bool  `json:"hook,omitempty"`
 	}
 	ListenReq struct {
 		Kind  string    `json:"kind"` // node.ListenWait and the others
@@ -259,28 +244,29 @@ type (
 		Entries []Entry `json:"entries"`
 		Waiting []Wait  `json:"waiting"`
 
-		More       int    `json:"more,omitempty"`
-		MoreToYou  int    `json:"more_to_you,omitempty"` // how many of more are for the reader itself
-		Older      int    `json:"older,omitempty"`       // room-wide posts that expired unread since the last read (D201)
-		ThreadNew  bool   `json:"thread_new,omitempty"`
-		ThreadHead string `json:"thread_head,omitempty"`
-		OtherNew   bool   `json:"other_new,omitempty"`
-		OtherHead  string `json:"other_head,omitempty"`
+		More      int `json:"more,omitempty"`
+		MoreToYou int `json:"more_to_you,omitempty"` // how many of more are for the reader itself
+		Older     int `json:"older,omitempty"`       // room-wide posts that expired unread since the last read (D201)
 
-		ThreadEntries []Entry     `json:"thread_entries,omitempty"`
-		SignalOnly    bool        `json:"signal_only,omitempty"`
-		Batch         string      `json:"batch,omitempty"`
-		Overlap       bool        `json:"overlap,omitempty"`
-		Newest        *Entry      `json:"newest,omitempty"`
-		Unread        int         `json:"unread,omitempty"`
-		ToYou         int         `json:"to_you,omitempty"`
-		Mark          string      `json:"mark,omitempty"`
-		Oldest        string      `json:"oldest,omitempty"`
-		Filtered      []RoomLevel `json:"filtered,omitempty"`
+		// LeftOut is how much mail levels keep out, for an empty read.
+		LeftOut int `json:"left_out,omitempty"`
 
-		Earlier int `json:"earlier,omitempty"`
-
+		Earlier      int           `json:"earlier,omitempty"`
 		EarlierRooms []EarlierRoom `json:"earlier_rooms,omitempty"`
+	}
+	// MailResp is what a wait found. unread is all of it, entries its page; both
+	// are empty when the time was up. The caller reports what it printed.
+	MailResp struct {
+		InboxResp
+		Unread   int         `json:"unread"`
+		ToYou    int         `json:"to_you,omitempty"`
+		Signal   []SeenEntry `json:"signal,omitempty"`
+		Replaced bool        `json:"replaced,omitempty"`
+	}
+	ReportedReq struct {
+		Agent   string      `json:"agent"`
+		Entries []SeenEntry `json:"entries"`
+		Signal  bool        `json:"signal,omitempty"` // only signalled, no text shown
 	}
 
 	EarlierRoom struct {
@@ -293,26 +279,6 @@ type (
 		More    bool    `json:"more,omitempty"`
 		// Gap is what a thread view of the first and newest messages left out.
 		Gap *ThreadGap `json:"gap,omitempty"`
-	}
-
-	MarkResp struct {
-		Unread     int    `json:"unread"`
-		ToYou      int    `json:"to_you,omitempty"` // how many of unread are for the agent itself
-		SignalOnly bool   `json:"signal_only,omitempty"`
-		Batch      string `json:"batch,omitempty"`
-		Overlap    bool   `json:"overlap,omitempty"`
-		Newest     *Entry `json:"newest"`
-		Mark       string `json:"mark,omitempty"`
-		Oldest     string `json:"oldest,omitempty"`
-	}
-
-	MarkCommitReq struct {
-		Agent string `json:"agent"`
-		Mark  string `json:"mark"`
-	}
-
-	MarkCommitResp struct {
-		Unconfirmed bool `json:"unconfirmed,omitempty"`
 	}
 
 	ThreadReq struct {
@@ -332,7 +298,6 @@ type (
 	SeenReq struct {
 		Agent   string      `json:"agent"`
 		Entries []SeenEntry `json:"entries"`
-		Next    *InboxReq   `json:"next,omitempty"`
 	}
 	SeenResult struct {
 		Key    string `json:"key"`
@@ -342,9 +307,7 @@ type (
 		Full []string `json:"full,omitempty"`
 	}
 	SeenResp struct {
-		Results   []SeenResult `json:"results"`
-		Confirmed int          `json:"confirmed,omitempty"`
-		Next      *InboxResp   `json:"next,omitempty"`
+		Results []SeenResult `json:"results"`
 	}
 	AckReq struct {
 		Agent string `json:"agent"`
@@ -765,9 +728,8 @@ type (
 	}
 
 	BriefStatus struct {
-		Node     string   `json:"node"`
-		Local    string   `json:"local"`
-		Features []string `json:"features"`
+		Node  string `json:"node"`
+		Local string `json:"local"`
 	}
 
 	Joining struct {
@@ -817,8 +779,6 @@ type (
 
 		Permissions []Permission `json:"permissions,omitempty"`
 
-		Features []string `json:"features"`
-
 		Unattended *Unattended `json:"unattended,omitempty"`
 
 		UIFault string `json:"ui_fault,omitempty"`
@@ -840,20 +800,3 @@ type (
 		URL string `json:"url"`
 	}
 )
-
-func (r InboxReq) Filtered() bool {
-	return len(r.Rooms) > 0 || r.After != "" || len(r.From) > 0 || len(r.First) > 0 || len(r.NotFirst) > 0 || len(r.NotFrom) > 0 || r.Snapshot || r.Thread != "" || r.ThreadAfter != "" || r.OtherAfter != "" || r.WaitMark
-}
-
-func (r InboxReq) InboxRoute() string {
-	if r.Wake {
-		return "inbox_wake" // an older daemon refuses it instead of ignoring wake (D163)
-	}
-	if r.WaitMark {
-		return "inbox_mark"
-	}
-	if r.Filtered() {
-		return "inbox_wait"
-	}
-	return "inbox"
-}

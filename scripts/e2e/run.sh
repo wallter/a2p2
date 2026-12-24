@@ -9,11 +9,9 @@
 # For each harness it proves two things:
 #   outbound: the model calls the a2p2 `send` tool and the message is stored
 #   inbound:  a message sent to the agent is returned by its `inbox` tool
-# It also checks D76 (the inbox `seen` token) per harness: whether the model
-# passes a page's token back so nothing is left unread, and what a continued
-# session (a new MCP server, so old tokens are unknown) does. Those two
-# scenarios are measurements of the model, not of a2p2; a FAIL names which
-# thing the model did.
+# It also checks D76, reading: whether the model reads all its mail, and what
+# a continued session (a new MCP server) does. Those two scenarios are
+# measurements of the model, not of a2p2; a FAIL names which thing it did.
 # With more than one harness it also proves a message from one reaches another.
 set -uo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -97,8 +95,8 @@ words() {
     echo "  missing code word in final answer"
     failed=1
   fi
-  if ! called "$work" inbox:seen; then
-    echo "  no inbox call with seen"
+  if ! called "$work" inbox; then
+    echo "  no inbox call"
     failed=1
   fi
   if called "$work" ack; then
@@ -115,9 +113,9 @@ words() {
 d76() {
   local h=$1 agent=$2 first="fern$RANDOM" second="moth$RANDOM" out
   if words "$h" "$agent" "plum$RANDOM" "lynx$RANDOM"; then
-    ok "D76a both words reported, seen returned and nothing unread"
+    ok "D76a both words reported and nothing unread"
   else
-    bad "D76a expected both words, a seen token and an empty inbox"
+    bad "D76a expected both words and an empty inbox"
   fi
   if [ "$h" = agy ]; then echo "  SKIP  D76b continued session: not tested for agy"; return; fi
   if ! words "$h" "$agent" "$first" "$second"; then

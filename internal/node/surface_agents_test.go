@@ -286,7 +286,7 @@ func TestMarkActiveRechecksThrottleForQueuedDuplicate(t *testing.T) {
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		s.act.mu.Lock()
-		idle := !s.act.running && len(s.act.pending) == 0
+		idle := !s.act.running
 		s.act.mu.Unlock()
 		if idle {
 			break

@@ -27,7 +27,7 @@ func TestARefusedArgumentNamesTheValidOnesAndNoValue(t *testing.T) {
 		{full, "send", map[string]any{"message": secret}, `unknown argument "message"; missing argument "text"; valid: ` + send},
 		{full, "send", map[string]any{"txt": secret}, `unknown argument "txt" (did you mean "text"?); missing argument "text"; valid: ` + send},
 		{full, "send", map[string]any{"text": "x", "Reply-To": secret}, `unknown argument "Reply-To" (did you mean "reply_to"?); valid: ` + send},
-		{full, "inbox", map[string]any{"wait": 7}, `unknown argument "wait" (did you mean "wait_seconds"?); valid: after, before, fetch, first, from, level, limit, max_bytes, peek, recent, room, seen, skipped, thread, wait_seconds`},
+		{full, "inbox", map[string]any{"wait": 7}, `unknown argument "wait" (did you mean "wait_seconds"?); valid: after, before, fetch, first, from, level, limit, max_bytes, peek, recent, room, skipped, thread, wait_seconds`},
 		{full, "ack", map[string]any{"id": "a", secret + " is my message": 1}, `unknown argument; valid: id`},
 		{full, "send", map[string]any{"text": 918273}, `argument "text" must be a string`},
 		{full, "send", map[string]any{"text": "x", "to": secret}, `argument "to" must be an array of strings`},
