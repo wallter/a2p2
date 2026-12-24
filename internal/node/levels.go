@@ -54,7 +54,11 @@ func (v *roomView) unconfirmed(g *agentState, agent string, r *rec) (bool, error
 	return !done, err
 }
 
+// forAgent visits every message to the agent since its time in the room began,
+// also those that the walk of the inbox passed.
 func (v *roomView) forAgent(g *agentState, agent string, fn func(*rec) error) error {
+	mail, done := v.openMail(agent)
+	defer done()
 	for _, s := range v.streams {
 		k := streamKey{s.Author, s.Epoch}
 		if u, err := v.unseeded(g, k); err != nil || u {
@@ -63,16 +67,15 @@ func (v *roomView) forAgent(g *agentState, agent string, fn func(*rec) error) er
 			}
 			continue
 		}
-		for n := g.early[k] + 1; n <= s.Contig; n++ {
-			n = v.nextCandidate(k, n, agent)
-			if n > s.Contig {
-				break
-			}
-			r, err := v.readAt(k, n)
-			if err != nil {
+		for n := mail.next(k, g.early[k]+1, true); n <= s.Contig; n = mail.next(k, n+1, true) {
+			r, _, err := v.readAt(mail, k, n, true)
+			switch {
+			case err != nil:
 				return err
-			}
-			if r != nil && relevant(r, v.self, agent) && g.inTime(r, v.self) {
+			case r == nil:
+			case neverFor(r, v.self, agent):
+				mail.at(k).never.set(n)
+			case r.f.Kind == core.KindMessage && g.inTime(r, v.self):
 				if err := fn(r); err != nil {
 					return err
 				}

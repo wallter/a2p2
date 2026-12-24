@@ -972,7 +972,7 @@ func TestBatchRecordsOwnTheirBytesAfterScan(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		local, err = rd.ReadStream(testRoom, nodeOf(k), want[0].Fields().Epoch, 1, len(want))
+		local, err = rd.ReadStream(testRoom, nodeOf(k), want[0].Fields().Epoch, []int64{1, 2, 3, 4, 5, 6, 7, 8})
 		return err
 	})
 	if err != nil || len(got) != len(want) || len(local) != len(want) {
@@ -1038,7 +1038,7 @@ func TestReadStreamDropsPartialBatchOnDecodeError(t *testing.T) {
 	}
 	execTest(t, s, "UPDATE records SET hdr = x'00' WHERE room = ? AND id = ?", testRoom, second.ID())
 	if err := s.View(t.Context(), func(rd *Reader) error {
-		got, err := rd.ReadStream(testRoom, nodeOf(k), first.Fields().Epoch, 1, 2)
+		got, err := rd.ReadStream(testRoom, nodeOf(k), first.Fields().Epoch, []int64{1, 2})
 		if err == nil || got != nil || rd.RecordsRead() != 1 {
 			t.Errorf("read %d rows, returned %d, error %v", rd.RecordsRead(), len(got), err)
 		}
@@ -1057,11 +1057,12 @@ func TestCaughtUpRequiresEveryPositionAndVisibleAuthor(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	silentAt := int64(-1)
 	read := func(agent string) (string, error) {
 		var level string
 		err := s.View(t.Context(), func(rd *Reader) error {
 			var err error
-			level, err = rd.CaughtUpLevel(agent, testRoom, "self")
+			level, err = rd.CaughtUpLevel(agent, testRoom, "self", silentAt)
 			return err
 		})
 		return level, err
@@ -1103,6 +1104,17 @@ func TestCaughtUpRequiresEveryPositionAndVisibleAuthor(t *testing.T) {
 	}
 	exec(`UPDATE levels SET level='none' WHERE room=? AND agent='alice'`)
 	check(LevelNone)
+	exec(`UPDATE cursors SET pos=0 WHERE room=?`)
+	check("")
+	silentAt = 2 // both streams end where a walk found nothing
+	check(LevelNone)
+	exec(`UPDATE streams SET contig=2, known=2 WHERE room=? AND author='remote'`)
+	check("")
+	silentAt = 3
+	check(LevelNone)
+	exec(`UPDATE streams SET known=3 WHERE room=? AND author='remote'`)
+	check("")
+	exec(`UPDATE streams SET known=2 WHERE room=? AND author='remote'`)
 	exec(`UPDATE room_members SET admitted=0 WHERE room=?`)
 	check("")
 }

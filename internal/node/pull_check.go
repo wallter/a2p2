@@ -7,6 +7,7 @@ package node
 import (
 	"context"
 	"encoding/json"
+	"sync"
 
 	"github.com/wallter/a2p2/internal/core"
 )
@@ -74,67 +75,52 @@ func parsedEntries(cs []checkedEntry) []*core.Entry {
 
 type checkedPull struct {
 	entries []checkedEntry
-	records []checkedRecord
-	member  bool
+	records func() []checkedRecord
 }
 
-func (c checkedPull) recordsOf(wires []json.RawMessage) []checkedRecord {
-	if c.member {
-		return c.records
+// check checks the signatures of what the peer sent. It calls records, which
+// parses them, only for a member; the caller of the result may do so later.
+func (x *Exchange) check(ctx context.Context, room, peer string, entries []json.RawMessage, records func() []checkedRecord) (checkedPull, error) {
+	c := checkedPull{entries: parseEntries(entries), records: sync.OnceValue(records)}
+	var recs []checkedRecord
+	if _, member := x.r.memberOf(room, peer); member {
+		recs = c.records()
 	}
-	return parseRecords(wires)
-}
-
-func (x *Exchange) check(ctx context.Context, room, peer string, entries, records []json.RawMessage) (checkedPull, error) {
-	c := checkedPull{entries: parseEntries(entries)}
-	if _, c.member = x.r.memberOf(room, peer); c.member {
-		c.records = parseRecords(records)
-	}
-	if len(c.entries)+len(c.records) == 0 {
+	if len(c.entries)+len(recs) == 0 {
 		return c, nil
 	}
 	keys, createID, held := x.r.checkKeys(room, parsedEntries(c.entries))
 	if !held {
 		return c, ErrNoRoom
 	}
-	step := func() error {
-		if err := x.r.m.hookAt("pull:check"); err != nil {
-			return err
-		}
-		return ctx.Err()
-	}
+	var jobs []func()
 	for i := range c.entries {
 		e := &c.entries[i]
 		if e.bad != nil || e.e.Fields().Room != room || e.e.Fields().Kind == core.EntryCreate && e.e.ID() != createID {
 			continue
 		}
-		key := entryKey(e.e, keys)
-		if key == nil {
-			continue
+		if e.key = entryKey(e.e, keys); e.key != nil {
+			jobs = append(jobs, func() { e.v, e.err = e.e.Verified(only(e.key)) })
 		}
-		if err := step(); err != nil {
-			return c, err
-		}
-		e.key = key
-		e.v, e.err = e.e.Verified(keys)
 	}
-	for i := range c.records {
-		r := &c.records[i]
+	for i := range recs {
+		r := &recs[i]
 		if r.rec == nil || r.rec.Fields().Room != room {
 			continue
 		}
-		key := keys(r.rec.Author())
-		if key == nil {
-			continue
+		if r.key = keys(r.rec.Author()); r.key != nil {
+			jobs = append(jobs, func() { r.v, _ = r.rec.Verified(only(r.key)) })
 		}
-		if err := step(); err != nil {
-			return c, err
-		}
-		r.key = key
-		r.v, _ = r.rec.Verified(keys)
 	}
-	return c, nil
+	return c, x.helpers.run(peer, jobs, func() error {
+		if err := x.r.m.hookAt("pull:check"); err != nil {
+			return err
+		}
+		return ctx.Err()
+	})
 }
+
+func only(k *core.PublicKey) core.Keys { return func(string) *core.PublicKey { return k } }
 
 func (r *Rooms) checkKeys(room string, entries []*core.Entry) (keys core.Keys, createID string, held bool) {
 	r.mu.Lock()

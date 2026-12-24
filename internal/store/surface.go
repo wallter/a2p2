@@ -170,9 +170,19 @@ type Writer struct {
 	Last  time.Time
 }
 
+// Who wrote in a room, all from the index records_writers alone.
+const (
+	labelWriters = `SELECT DISTINCT author FROM records WHERE room = ? AND kind = 'message' AND agent = ? ORDER BY author`
+	lastWrote    = `SELECT created FROM records WHERE room = ? AND kind = 'message' AND author = ? AND agent = ?
+		ORDER BY created DESC LIMIT 1`
+	wroteSince = `SELECT EXISTS (SELECT 1 FROM records
+		WHERE room = ? AND kind = 'message' AND created >= ? AND author = ? AND agent = ?)`
+	roomWriters = `SELECT author, agent, MAX(created) AS last FROM records
+		WHERE room = ? AND kind = 'message' GROUP BY author, agent ORDER BY last DESC, author, agent`
+)
+
 func (rd *Reader) WroteAs(room, label string) ([]string, error) {
-	rows, err := rd.tx.Query(`SELECT DISTINCT author FROM records
-		WHERE room = ? AND kind = 'message' AND agent = ? ORDER BY author`, room, label)
+	rows, err := rd.tx.Query(labelWriters, room, label)
 	if err != nil {
 		return nil, err
 	}
@@ -192,8 +202,7 @@ func (rd *Reader) WroteAs(room, label string) ([]string, error) {
 // written, or zero.
 func (rd *Reader) LastWrote(room, node, label string) (time.Time, error) {
 	var at int64
-	err := rd.tx.QueryRow(`SELECT created FROM records WHERE room = ? AND kind = 'message' AND author = ? AND agent = ?
-		ORDER BY created DESC LIMIT 1`, room, node, label).Scan(&at)
+	err := rd.tx.QueryRow(lastWrote, room, node, label).Scan(&at)
 	if errors.Is(err, sql.ErrNoRows) {
 		return time.Time{}, nil
 	}
@@ -203,8 +212,7 @@ func (rd *Reader) LastWrote(room, node, label string) (time.Time, error) {
 // WroteSince reports whether an agent posted in a room since then.
 func (rd *Reader) WroteSince(room, node, label string, since time.Time) (bool, error) {
 	var found bool
-	err := rd.tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM records
-		WHERE room = ? AND kind = 'message' AND created >= ? AND author = ? AND agent = ?)`, room, ms(since), node, label).Scan(&found)
+	err := rd.tx.QueryRow(wroteSince, room, ms(since), node, label).Scan(&found)
 	return found, err
 }
 
@@ -216,8 +224,7 @@ func (rd *Reader) Writers(room string, nodes []string, limit int) ([]Writer, err
 	for _, n := range nodes {
 		keep[n] = true
 	}
-	rows, err := rd.tx.Query(`SELECT author, agent, MAX(created) AS last FROM records
-		WHERE room = ? AND kind = 'message' GROUP BY author, agent ORDER BY last DESC, author, agent`, room)
+	rows, err := rd.tx.Query(roomWriters, room)
 	if err != nil {
 		return nil, err
 	}

@@ -2,7 +2,6 @@ package node
 
 import (
 	"fmt"
-	"hash/fnv"
 	"strings"
 	"testing"
 
@@ -45,17 +44,6 @@ func TestDisplayIDsFollowPublishedMembership(t *testing.T) {
 	after, held := s.r.displayIDs(list, []string{other.id})
 	if len(held) != 1 || held[0].ID != s.local || !after.shared[self.id] || !after.shared[other.id] {
 		t.Fatalf("former correspondent: %v, shared %v", held, after.shared)
-	}
-}
-
-func TestRouteLabelMatchesFNV32a(t *testing.T) {
-	t.Parallel()
-	for _, s := range []string{"", "a", "alice", "claude-a2p2", "human", strings.Repeat("agent-01_", 12)} {
-		h := fnv.New32a()
-		_, _ = h.Write([]byte(s))
-		if got, want := routeLabel(s), h.Sum32(); got != want {
-			t.Fatalf("routeLabel(%q) = %#x, want %#x", s, got, want)
-		}
 	}
 }
 

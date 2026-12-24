@@ -35,6 +35,7 @@ type Exchange struct {
 	after            func(time.Duration) <-chan time.Time
 	files            *Files
 	budget           *pullBudget
+	helpers          *verifyHelpers
 
 	mu      sync.Mutex
 	refused map[[2]string]*refusal
@@ -79,7 +80,7 @@ func (x *Exchange) ResetTransport() {
 }
 
 func NewExchange(r *Rooms, t PullTransport, o ExchangeOpts) *Exchange {
-	x := &Exchange{maxRequests: pullMaxRequests, maxResponseBytes: MaxResponseBytes, r: r, t: t, pageLimit: o.PageLimit, offerLimit: o.OfferLimit, refused: map[[2]string]*refusal{},
+	x := &Exchange{helpers: newVerifyHelpers(), maxRequests: pullMaxRequests, maxResponseBytes: MaxResponseBytes, r: r, t: t, pageLimit: o.PageLimit, offerLimit: o.OfferLimit, refused: map[[2]string]*refusal{},
 		heard: map[[2]string][]string{}, seen: map[[2]string]seenSums{}, resume: map[[2]string]string{}, carries: map[[2]string]carried{}, latest: map[[2]string]int64{},
 		evidence: map[[2]string]map[string]bool{}, pages: map[[2]string]*pageMemory{},
 		book: o.Book, addrs: o.Addrs, after: o.After, waiting: map[[2]string]chan struct{}{},

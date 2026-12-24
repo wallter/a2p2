@@ -242,6 +242,9 @@ func applyAccess(tx *sql.Tx, room string, a Access) error {
 		if err := rows.Err(); err != nil {
 			return err
 		}
+		if len(changes) > 0 {
+			readingChanged(tx, everyAgent, room)
+		}
 		for _, c := range changes {
 			if _, err := tx.Exec(`UPDATE records SET body = NULL, reason = ? WHERE room = ? AND id = ?`,
 				c.reason, room, c.id); err != nil {

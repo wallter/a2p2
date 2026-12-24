@@ -200,6 +200,9 @@ func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry
 }
 
 func (v *roomView) walk(g *agentState, agent string, visit func(inboxItem) error) (map[streamKey]int64, []Wait, error) {
+	mail, done := v.openMail(agent)
+	defer done()
+	silent := visit != nil && !v.hiddenAuthors
 	pos := copyCursor(g.cursor)
 	g.withdrawn = map[string]string{}
 	wait := map[streamKey]Wait{}
@@ -210,34 +213,32 @@ func (v *roomView) walk(g *agentState, agent string, visit func(inboxItem) error
 			if u, err := v.unseeded(g, k); err != nil {
 				return nil, nil, err
 			} else if u {
+				silent = false
 				continue
 			}
 			for {
-				n := v.nextCandidate(k, pos[k]+1, agent)
+				n := pos[k] + 1
+				if n > 1 || linksPassed(v.first[k], pos) {
+					n = mail.next(k, n, false)
+				}
 				if n-1 > pos[k] {
 					pos[k] = n - 1
+					delete(wait, k)
 					progress = true
 				}
-				cold := v.byPos[k][n] == nil
-				h, err := v.readAt(k, n)
+				h, batch, err := v.readAt(mail, k, n, false)
 				if err != nil {
 					return nil, nil, err
 				}
 				if h == nil {
 					break
 				}
-				linked := true
-				for _, l := range h.f.Links {
-					if pos[streamKey{h.author, l.Epoch}] < l.Seq {
-						linked = false
-					}
-				}
-				if !linked {
+				if !linksPassed(h, pos) {
 					wait[k] = Wait{Room: v.room, Author: k.author, Epoch: k.epoch, Have: s.Contig, Known: s.Contig, Reason: WaitLink}
 					break
 				}
-				if cold && visit != nil {
-					if err := v.primeUnread(g, k, n); err != nil {
+				if batch != nil && visit != nil {
+					if err := v.primeUnread(g, k, batch); err != nil {
 						return nil, nil, err
 					}
 				}
@@ -251,14 +252,18 @@ func (v *roomView) walk(g *agentState, agent string, visit func(inboxItem) error
 					break
 				}
 				delete(wait, k)
-				if item.h != nil {
-					if visit == nil {
-						break
-					}
-					if err := visit(item); err != nil {
-						return nil, nil, err
-					}
+				settled := false
+				if item.h == nil {
+					settled, err = v.settle(mail, g, agent, h, visit != nil && len(g.pending) == 0)
+				} else if visit == nil {
+					break
+				} else {
+					err = visit(item)
 				}
+				if err != nil {
+					return nil, nil, err
+				}
+				silent = silent && settled
 				pos[k] = n
 				progress = true
 			}
@@ -270,6 +275,7 @@ func (v *roomView) walk(g *agentState, agent string, visit func(inboxItem) error
 		}
 	}
 	var ws []Wait
+	var ends int64
 	for _, s := range v.streams {
 		if s.Known > s.Contig {
 			ws = append(ws, Wait{Room: v.room, Author: s.Author, Epoch: s.Epoch, Have: s.Contig, Known: s.Known,
@@ -278,48 +284,13 @@ func (v *roomView) walk(g *agentState, agent string, visit func(inboxItem) error
 		if w, ok := wait[streamKey{s.Author, s.Epoch}]; ok {
 			ws = append(ws, w)
 		}
+		silent = silent && pos[streamKey{s.Author, s.Epoch}] == s.Contig
+		ends += s.Contig
+	}
+	if silent { // so no stream waits
+		mail.silent = ends
 	}
 	return pos, ws, nil
-}
-
-func (v *roomView) voided(g *agentState, visit func(inboxItem) error) error {
-	if !v.hiddenAuthors {
-		return nil
-	}
-	rs, err := v.rd.Reads(g.agent, v.room)
-	if err != nil {
-		return err
-	}
-
-	done := map[string]bool{}
-	for _, r := range rs {
-		if r.Version == "" || done[r.Msg] {
-			continue
-		}
-		done[r.Msg] = true
-		h, ok, err := v.rd.Record(v.room, r.Msg)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			continue
-		}
-		x := v.keep(h)
-		if !v.hidden(x.author) {
-			continue
-		}
-		key := voidedMark + x.id
-		if seen, err := g.confirmed(key); err != nil || seen {
-			if err != nil {
-				return err
-			}
-			continue
-		}
-		if err := visit(inboxItem{h: x, kind: EntryVoided, key: key}); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func (v *roomView) threadEntry(h *rec) (*Entry, error) {

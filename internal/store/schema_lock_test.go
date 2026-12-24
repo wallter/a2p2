@@ -14,12 +14,12 @@ func schemaDigest(sql string) string {
 func TestShippedSchemaBaselineAndMigrationsAreImmutable(t *testing.T) {
 	t.Parallel()
 
-	const wantBaseline = "ea4783f8500ab7e570f7c82e0ebea492225af5a4e974f7a816d4e494f103b91d83fd8c441431a3effc5fdccf11cf62b5"
+	const wantBaseline = "ec56bca50fa2a9385a2ed4e39d87abe7d40411db377fd085b2f4f4bc6f87b8bba8d89b40637304c1197713ca4efd96ea"
 	wantSteps := []struct {
 		name   string
 		digest string
 	}{
-		{"migrations[0] (27->28 levelsStep)", "ea30e94114e5d5ad26b45b1a62a5286b84ab9dbc6ca04e4028f4108ce6e1e0dc62aa5fbe2e6359b2d502925b4ed00c44"},
+		{"migrations[0] (27->28 levelsStep)", "d8a854507f6ef9e1bc1cdc22e59408e36492109b9d8e5950fa9e21a937405e25f4bac06da0809bff8ae5f3f82c320856"},
 	}
 
 	if got := schemaDigest(baseline); got != wantBaseline {

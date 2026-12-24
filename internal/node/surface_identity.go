@@ -151,7 +151,7 @@ func (m *Machine) summarizeInbox(ctx context.Context, room, agent string, look *
 		oldestAt = t
 	}
 	err = m.readView(ctx, room, func(v *roomView) error {
-		g, err := v.inboxAgent(agent, "", (*roomView).loadMembers)
+		g, err := v.inboxAgent(agent, "", (*roomView).loadForEntries)
 		if err != nil {
 			return err
 		}

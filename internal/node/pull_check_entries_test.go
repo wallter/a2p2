@@ -36,7 +36,7 @@ func newEntryTwins(t *testing.T, a *lnode, room string) *entryTwins {
 
 func (tw *entryTwins) check(wires []json.RawMessage) checkedPull {
 	tw.t.Helper()
-	c, err := tw.ahead.x.check(context.Background(), tw.room, tw.peer, wires, nil)
+	c, err := tw.ahead.x.check(context.Background(), tw.room, tw.peer, wires, func() []checkedRecord { return nil })
 	if err != nil {
 		tw.t.Fatal(err)
 	}

@@ -225,9 +225,31 @@ func (h *harness) clone() *harness {
 		}
 		cs.st = st
 		c.start(cs, s.m.out)
+		cs.m.mail.copyFrom(h.t, s)
 		c.sims[n] = cs
 	}
 	return &c
+}
+
+// copyFrom gives the copy of a machine what the original remembers of the walks
+// before, as far as it still holds.
+func (x *mailIndex) copyFrom(t testing.TB, from *sim) {
+	t.Helper()
+	if err := from.st.View(t.Context(), func(rd *store.Reader) error {
+		for key, m := range from.m.mail.rooms {
+			c := &roomMail{gen: m.gen, silent: m.silent, streams: map[streamKey]*streamMail{}}
+			for k, s := range m.streams {
+				c.streams[k] = &streamMail{never: slices.Clone(s.never), idle: slices.Clone(s.idle)}
+			}
+			if m.version != rd.ReadingVersion(key.agent, key.room) {
+				c.version = -1
+			}
+			x.keep(key, c)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 type opKind uint8
@@ -1287,6 +1309,7 @@ func (h *harness) implListing(v InboxView) []string {
 func (h *harness) inboxFromStart(s *sim, agent string) []string {
 	var v InboxView
 	err := s.m.view(context.Background(), diffRoom, func(rv *roomView) error {
+		rv.mail = new(mailIndex) // decides every record again
 		g, err := rv.agent(agent)
 		if err != nil {
 			return err
@@ -1295,7 +1318,7 @@ func (h *harness) inboxFromStart(s *sim, agent string) []string {
 		// and an edit of it is told if it was shown.
 		for k, pos := range g.cursor {
 			for n := g.early[k] + 1; n <= pos; n++ {
-				r, err := rv.readAt(k, n)
+				r, _, err := rv.readAt(new(roomMail), k, n, false)
 				if err != nil {
 					return err
 				}

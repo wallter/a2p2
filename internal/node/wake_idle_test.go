@@ -48,16 +48,16 @@ func TestAnIdleInboxKeepsItsLookUntilAWrite(t *testing.T) {
 	onlyEntry(t, a.result(t), m.ID)
 }
 
-func TestEmptyWalkExpiresAtTheFirstClockBoundary(t *testing.T) {
+func TestAWalkOfOpenMailExpiresAtTheFirstClockBoundary(t *testing.T) {
 	t.Parallel()
 	e := newSurf(t)
 	now := time.Now().UTC().Truncate(time.Second)
 	e.s.m.now = func() time.Time { return now }
-	alice := e.agent("alice")
-	e.send(SendInput{Agent: alice, Text: "own message"})
-	v, err := e.s.inbox(context.Background(), "alice", "", nil)
-	if err != nil || len(v.Entries) != 0 {
-		t.Fatalf("empty walk: %v, %v", v.Entries, err)
+	alice, bob := e.agent("alice"), e.agent("bob")
+	e.send(SendInput{Agent: alice, Text: "unread", To: []string{bob}})
+	v, err := e.s.inbox(context.Background(), "bob", "", nil)
+	if err != nil || len(v.Entries) != 1 {
+		t.Fatalf("walk: %v, %v", v.Entries, err)
 	}
 	until := now.Add(store.Retention)
 	v.expiry.merge(inboxExpiry{next: until.Add(time.Hour)})
@@ -65,7 +65,7 @@ func TestEmptyWalkExpiresAtTheFirstClockBoundary(t *testing.T) {
 		t.Fatalf("expiry %+v, want %v", v.expiry, until)
 	}
 	now = until
-	v, err = e.s.inbox(context.Background(), "alice", "", nil)
+	v, err = e.s.inbox(context.Background(), "bob", "", nil)
 	if err != nil || v.expiry.stable(now.Add(-time.Hour)) {
 		t.Fatalf("clock-only expiry lost on rollback: %+v, %v", v.expiry, err)
 	}
