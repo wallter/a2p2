@@ -97,44 +97,34 @@ func (x *Exchange) check(ctx context.Context, room, peer string, entries, record
 	if !held {
 		return c, ErrNoRoom
 	}
-	step := func() error {
-		if err := x.r.m.hookAt("pull:check"); err != nil {
-			return err
-		}
-		return ctx.Err()
-	}
+	var jobs []func()
 	for i := range c.entries {
 		e := &c.entries[i]
 		if e.bad != nil || e.e.Fields().Room != room || e.e.Fields().Kind == core.EntryCreate && e.e.ID() != createID {
 			continue
 		}
-		key := entryKey(e.e, keys)
-		if key == nil {
-			continue
+		if e.key = entryKey(e.e, keys); e.key != nil {
+			jobs = append(jobs, func() { e.v, e.err = e.e.Verified(only(e.key)) })
 		}
-		if err := step(); err != nil {
-			return c, err
-		}
-		e.key = key
-		e.v, e.err = e.e.Verified(keys)
 	}
 	for i := range c.records {
 		r := &c.records[i]
 		if r.rec == nil || r.rec.Fields().Room != room {
 			continue
 		}
-		key := keys(r.rec.Author())
-		if key == nil {
-			continue
+		if r.key = keys(r.rec.Author()); r.key != nil {
+			jobs = append(jobs, func() { r.v, _ = r.rec.Verified(only(r.key)) })
 		}
-		if err := step(); err != nil {
-			return c, err
-		}
-		r.key = key
-		r.v, _ = r.rec.Verified(keys)
 	}
-	return c, nil
+	return c, x.helpers.run(peer, jobs, func() error {
+		if err := x.r.m.hookAt("pull:check"); err != nil {
+			return err
+		}
+		return ctx.Err()
+	})
 }
+
+func only(k *core.PublicKey) core.Keys { return func(string) *core.PublicKey { return k } }
 
 func (r *Rooms) checkKeys(room string, entries []*core.Entry) (keys core.Keys, createID string, held bool) {
 	r.mu.Lock()

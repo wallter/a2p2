@@ -37,6 +37,7 @@ func TestAnotherRoomCanSendWhileSignaturesOfPeerDataAreChecked(t *testing.T) {
 	for _, what := range []string{"offer", "page", "request entries", "answer entries"} {
 		t.Run(what, func(t *testing.T) {
 			a, b, net, room, _, _ := pairWithClocks(t)
+			a.x.helpers = &verifyHelpers{} // the checks made during a send are counted apart
 			other := a.create("other")
 			heads, _ := a.r.rooms[room].logHeads()
 			b.send(room, "bob", "held by b only")
