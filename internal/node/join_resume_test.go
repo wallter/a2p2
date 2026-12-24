@@ -96,7 +96,7 @@ func TestJoinWrongServerKeyStopsTheJoinerBeforeTheSecretLeaves(t *testing.T) {
 	if jn.bodies[addrOf(a)] != 0 || len(jn.heard) != 0 {
 		t.Fatalf("the server saw %d bodies", jn.bodies[addrOf(a)])
 	}
-	if strings.Contains(err.Error(), mustToken(t, tok).SecretText()[:10]) {
+	if strings.Contains(err.Error(), secretText(mustToken(t, tok))[:10]) {
 		t.Fatal("the error carries the secret")
 	}
 }

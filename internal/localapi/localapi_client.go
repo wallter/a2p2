@@ -48,10 +48,6 @@ func NewClient(sock string) *Client {
 	}}}
 }
 
-func NewClientWithTransport(rt http.RoundTripper) *Client {
-	return &Client{hc: &http.Client{Transport: rt}}
-}
-
 func (c *Client) Close() {
 	if c != nil && c.hc != nil {
 		c.hc.CloseIdleConnections()

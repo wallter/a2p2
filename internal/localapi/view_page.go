@@ -59,22 +59,11 @@ func (kind pageKind) note() string {
 	return "For older messages set before to the first id."
 }
 
-func (kind pageKind) render(es []node.Entry, local string, partial bool) ToolInbox {
-	if partial {
-		return renderView(es, local, kind.note())
-	}
-	return renderView(es, local, "")
-}
-
 func renderView(es []node.Entry, local, note string) ToolInbox {
 	out := ToolView(EntriesOf(es), local)
 	out.CompactPreviews()
 	out.Note = note
 	return out
-}
-
-func (kind pageKind) fit(es []node.Entry, budget int, local string) (int, int) {
-	return kind.fitNoted(es, budget, local, kind.note())
 }
 
 // fitNoted is fit for a view whose note, when something is left out, is note.

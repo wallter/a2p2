@@ -136,7 +136,7 @@ func TestJoinSecretNeverAppearsInAnyRequestBody(t *testing.T) {
 	}
 	ops := map[string]bool{}
 	for i, body := range jn.raw {
-		for _, form := range [][]byte{[]byte(tok.SecretText()), []byte(strings.ToLower(tok.SecretText())),
+		for _, form := range [][]byte{[]byte(secretText(tok)), []byte(strings.ToLower(secretText(tok))),
 			[]byte(hex.EncodeToString(tok.Secret[:])), tok.Secret[:]} {
 			if bytes.Contains(body, form) {
 				t.Fatalf("request %d carries the secret", i)

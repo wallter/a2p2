@@ -86,3 +86,14 @@ func TestAThreadThatFitsWholeLeavesNothingOut(t *testing.T) {
 		t.Fatalf("tail %d, need %d, budget %d", tail, need, budget)
 	}
 }
+
+func (kind pageKind) render(es []node.Entry, local string, partial bool) ToolInbox {
+	if partial {
+		return renderView(es, local, kind.note())
+	}
+	return renderView(es, local, "")
+}
+
+func (kind pageKind) fit(es []node.Entry, budget int, local string) (int, int) {
+	return kind.fitNoted(es, budget, local, kind.note())
+}

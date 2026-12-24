@@ -6,7 +6,6 @@ import (
 	"io"
 	neturl "net/url"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -77,8 +76,6 @@ func agentDir() string {
 	d, _ := os.Getwd()
 	return d
 }
-
-func agentDirName() string { return filepath.Base(agentDir()) }
 
 func (c *cmd) asSet() bool { return c.flagSet("as") }
 

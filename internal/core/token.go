@@ -102,8 +102,6 @@ func decodeBits(v []int, out []byte) error {
 	return nil
 }
 
-func encodeField(b [TokenSecretBytes]byte) string { return encodeBits(b[:]) }
-
 func EncodeToken(t Token) (string, error) {
 	if err := checkAddrs(t.Addrs); err != nil {
 		return "", err
@@ -164,8 +162,6 @@ func DecodeToken(s string) (Token, error) {
 	}
 	return t, nil
 }
-
-func (t Token) SecretText() string { return encodeField(t.Secret) }
 
 func checkAddrs(addrs []string) error {
 	if n := len(addrs); n < 1 || n > TokenMaxAddrs {

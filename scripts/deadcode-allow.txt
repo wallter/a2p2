@@ -1,0 +1,19 @@
+# Functions ./cmd/a2p2 cannot reach on any system, kept on purpose.
+# One line each: <file> <function> # <why>. scripts/deadcode.sh reads this.
+internal/core/keys.go DeriveKey                    # fixed test keys for the tests of many packages
+internal/core/verifymemo.go VerifyCounts           # tests of core and node count signature checks
+internal/daemon/daemon_client.go SockPath          # tests of cmd/a2p2 and mcpshim find a daemon's socket
+internal/display/escape.go ChoiceHidden            # what the page's script is compared with (web tests)
+internal/display/escape.go EscapeChoice            # what the page's script is compared with (web tests)
+internal/display/escape.go blankChoice             # used by EscapeChoice
+internal/display/escape.go EmojiRanges             # web tests compare the page's tables with these
+internal/display/escape.go HanRanges               # web tests compare the page's tables with these
+internal/display/escape.go HiddenRanges            # web tests compare the page's tables with these
+internal/display/escape.go JoiningRanges           # web tests compare the page's tables with these
+internal/display/escape.go RTLLetterRanges         # web tests compare the page's tables with these
+internal/display/escape.go SpacelessRanges         # web tests compare the page's tables with these
+internal/mcpshim/mcpshim.go CheckExample           # scripts/recipecheck checks the examples in the docs
+internal/node/joiner_accept.go Joiner.JoinAccept   # tests of node and peer join without a Surface
+internal/node/joiner_follow.go Joiner.Resume       # tests of node and peer resume without a Surface
+internal/store/store.go FileURI                    # tests of other packages open the database directly
+internal/store/store.go OpenTest                   # a store without fsync for tests; archtest bars it from the program

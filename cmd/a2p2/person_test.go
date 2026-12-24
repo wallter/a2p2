@@ -693,3 +693,5 @@ func TestDemoPTYClearsEveryAgentShellVar(t *testing.T) {
 		}
 	}
 }
+
+func agentDirName() string { return filepath.Base(agentDir()) }
