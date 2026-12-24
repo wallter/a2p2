@@ -1,0 +1,95 @@
+// doctor's look for a2p2 processes started before this binary was installed:
+// an MCP server or a wait keeps the old build until it is started again.
+// Windows has no ps, so nothing is listed there.
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/wallter/a2p2/internal/harness"
+)
+
+var listProcesses = func(ctx context.Context) ([]byte, error) {
+	if runtime.GOOS == "windows" {
+		return nil, nil
+	}
+	return exec.CommandContext(ctx, "ps", "-axww", "-o", "pid=,etime=,command=").Output()
+}
+
+// longRunning are the commands that stay: what each is and what to do about an
+// old one. %s takes the process IDs.
+var longRunning = []struct{ command, what, fix string }{
+	{"mcp", "MCP server", "reconnect the a2p2 MCP server in that session, or start a new session"},
+	{"wait", "a2p2 wait", "stop it (kill %s) and run the wait again"},
+	{"hook", "wake hook", "it ends with its session; start a new one, or kill %s"},
+}
+
+func staleChecks(ctx context.Context, binary string, now time.Time) []harness.Check {
+	installed, err := os.Stat(binary)
+	if err != nil {
+		return nil
+	}
+	out, err := listProcesses(ctx)
+	if err != nil {
+		return []harness.Check{{Name: "running a2p2", Status: harness.StatusNotChecked, Info: "cannot list processes: " + err.Error()}}
+	}
+	old := map[string][]string{}
+	for line := range strings.Lines(string(out)) {
+		f := strings.Fields(line)
+		if len(f) < 4 || !runsBinary(f[2], binary, installed) {
+			continue
+		}
+		age, err := elapsed(f[1])
+		if err != nil || !now.Add(-age+2*time.Second).Before(installed.ModTime()) {
+			continue
+		}
+		old[f[3]] = append(old[f[3]], f[0])
+	}
+	var checks []harness.Check
+	for _, k := range longRunning {
+		if pids := old[k.command]; len(pids) > 0 {
+			fix := k.fix
+			if strings.Contains(fix, "%s") {
+				fix = fmt.Sprintf(fix, strings.Join(pids, " "))
+			}
+			checks = append(checks, harness.Check{Name: "old " + k.what, OK: true, Fix: fix,
+				Info: fmt.Sprintf("warning: pid %s started before this a2p2 was installed", strings.Join(pids, ", "))})
+		}
+	}
+	return checks
+}
+
+// runsBinary reports whether a process's first word names this binary.
+func runsBinary(argv0, binary string, installed os.FileInfo) bool {
+	if argv0 == "a2p2" {
+		return filepath.Base(binary) == "a2p2"
+	}
+	it, err := os.Stat(argv0)
+	return err == nil && filepath.IsAbs(argv0) && os.SameFile(it, installed)
+}
+
+// elapsed reads ps's etime, [[days-]hours:]minutes:seconds.
+func elapsed(s string) (time.Duration, error) {
+	days, clock, found := strings.Cut(s, "-")
+	if !found {
+		days, clock = "0", s
+	}
+	d, err := strconv.Atoi(days)
+	total := 0
+	for part := range strings.SplitSeq(clock, ":") {
+		n, partErr := strconv.Atoi(part)
+		if partErr != nil {
+			return 0, partErr
+		}
+		total = total*60 + n
+	}
+	return time.Duration(d)*24*time.Hour + time.Duration(total)*time.Second, err
+}
