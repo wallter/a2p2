@@ -64,8 +64,8 @@ type RoomInfo struct {
 }
 
 const (
-	LimitOneAdmin = "While a room has had only one admin, that key is the room: a thief holding it can show a " +
-		"different history to a machine that never received the real one, and a fork it signs cannot be settled."
+	LimitOneAdmin = "one admin so far: if that machine is lost or stolen, the room cannot be repaired. " +
+		"Add a second: a2p2 room admin ROOM MACHINE"
 	LimitTwoAdmins = "With two admins, losing one still leaves an admin who can add and remove machines, but the " +
 		"lost key cannot be retired and no new admin can be named."
 )

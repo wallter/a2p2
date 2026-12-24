@@ -274,3 +274,15 @@ func TestBlankScopeFlagsFailBeforeRegistration(t *testing.T) {
 		})
 	}
 }
+
+func TestReadingALevelRegistersNobody(t *testing.T) {
+	t.Parallel()
+	d := newDaemonForCLI(t)
+	out, _, err := d.run(t, false, "", "level", "--as", "nobody-yet")
+	if err != nil || !strings.Contains(out, "no agent here is called nobody-yet") {
+		t.Fatalf("%q %v", out, err)
+	}
+	if out, _, err := d.run(t, false, "", "status", "--all"); err != nil || strings.Contains(out, "nobody-yet") {
+		t.Fatalf("%q %v", out, err)
+	}
+}

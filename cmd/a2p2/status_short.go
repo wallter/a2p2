@@ -59,15 +59,13 @@ func printAgents(out io.Writer, st localapi.Status, all bool) {
 		agents = st.Agents
 	}
 	for _, a := range agents {
-		seen := a.LastSeen.Local().Format("Jan 02 15:04")
-		when := "seen " + seen + " (no calls)"
-		if !a.LastActive.IsZero() {
-			active := a.LastActive.Local().Format("Jan 02 15:04")
-			if a.LastActive.Truncate(time.Minute).Equal(a.LastSeen.Truncate(time.Minute)) {
-				when = "active " + active
-			} else {
-				when = "seen " + seen + ", active " + active
+		// One time: the latest it was heard from.
+		when := "seen " + a.LastSeen.Local().Format("Jan 02 15:04") + " (no calls)"
+		if last := a.LastActive; !last.IsZero() {
+			if a.LastSeen.After(last) {
+				last = a.LastSeen
 			}
+			when = "active " + last.Local().Format("Jan 02 15:04")
 		}
 		if l, ok := st.Listeners[a.ID]; ok {
 			when += ", listener " + l.Text()

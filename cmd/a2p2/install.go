@@ -53,7 +53,16 @@ func runInstall(c *cmd, name string, args []string, fn func(string, harness.Opti
 	if *c.json {
 		return writeJSON(c.stdout(), installReport{Action: name, Harness: target, DryRun: o.DryRun, Report: report})
 	}
-	return printReport(c.stdout(), report)
+	if err := printReport(c.stdout(), report); err != nil {
+		return err
+	}
+	switch {
+	case o.DryRun:
+		_, err = fmt.Fprintf(c.stdout(), "Nothing was changed. To apply: a2p2 %s %s\n", name, target)
+	case name == "install":
+		_, err = fmt.Fprintf(c.stdout(), "Next: open a new %s session so it loads the a2p2 tools. a2p2 doctor checks the setup.\n", target)
+	}
+	return err
 }
 
 func printReport(w io.Writer, report string) error {

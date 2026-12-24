@@ -163,7 +163,7 @@ func TestLevelSaysWhereANewRoomAndANewLabelStart(t *testing.T) {
 		}
 		return out
 	}
-	if out := show(); !strings.Contains(out, "a new room starts at addressed; a new label starts at addressed") {
+	if out := show(); !strings.Contains(out, "no agent here is called worker yet; a new one reads each room at level addressed") {
 		t.Fatalf("the default: %q", out)
 	}
 	if _, _, err := d.run(t, false, "", "level", "--as", "worker", "--all-rooms", "all"); err != nil {
