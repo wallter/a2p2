@@ -333,8 +333,8 @@ func TestAnInternalFileErrorIsLoggedAndAnsweredWithoutItsPath(t *testing.T) {
 	secret := filepath.Join(t.TempDir(), "private-report.txt")
 	_, err := os.Open(secret)
 	for _, e := range []error{err, fmt.Errorf("stage: %w", err), &os.LinkError{Op: "link", Old: secret, New: secret + "2", Err: os.ErrExist}} {
-		if got := scrub(e); strings.Contains(got, "private-report") || got == "" {
-			t.Errorf("scrub(%v) = %q", e, got)
+		if got := Scrub(e); strings.Contains(got, "private-report") || got == "" {
+			t.Errorf("Scrub(%v) = %q", e, got)
 		}
 	}
 }

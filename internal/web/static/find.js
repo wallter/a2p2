@@ -89,7 +89,7 @@ function findMessages(step = 0, reveal = false) {
 function searchAll() {
   const query = $("query").value.trim(), limit = 50;
   if (!query) return;
-  loadDialog("Messages with \u201c" + escapeDisplay(query) + "\u201d", "/api/history?limit=" + limit + "&q=" + encodeURIComponent(query), ({ entries }) => {
+  loadDialog("Messages with \u201c" + escapeDisplay(query) + "\u201d", "/api/search?limit=" + limit + "&match=" + encodeURIComponent(query), ({ entries }) => {
     const rows = entries.reverse().map(m => {
       const at = Math.max(0, m.text.toLowerCase().indexOf(query.toLowerCase()) - 30);
       const line = (at ? "..." : "") + snippet(m.text.slice(at), 160);

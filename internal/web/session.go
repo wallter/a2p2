@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"strings"
 	"sync"
 	"time"
 )
@@ -143,11 +142,9 @@ func (sv *server) session(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "a link must be opened by the page itself (its exact Origin)"})
 		return
 	}
-	if mt, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";"); strings.TrimSpace(strings.ToLower(mt)) != "application/json" {
-		writeJSON(w, 415, map[string]string{"error": "content-type must be application/json"})
+	if !jsonBody(w, r) {
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 	var in struct {
 		Code string `json:"code"`
 	}

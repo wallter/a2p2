@@ -314,6 +314,10 @@ draws text](07-trust-changes.md) are described elsewhere. The script files are i
   the next page restores them. The daemon keeps the last port in `page.port` and tries
   it first, after `ui` in `config.json`. On another port the tab's storage does not
   follow.
+- The page has no implementation of its own for what the socket also does: it
+  runs a listed few of the socket's calls, with the fields it may set, and the
+  server names the person as the agent ([protocol 7](../protocol/07-local-api-and-cli.md)).
+  Only `state`, `session`, `file`, `writers`, `seen`, `ack` and `sent/seen` are the page's.
 - `@` offers active agents and recent writers (`/api/writers`, up to 64). A name typed
   by hand is addressed if one agent has it, and otherwise asked about before the send
   (D206). `@everyone` overrides named targets. Others in the room can read an addressed

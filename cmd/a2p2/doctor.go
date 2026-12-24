@@ -109,6 +109,9 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 				alerts, err := alertChecks(c, 0)
 				add("waiting for you", err, fmt.Sprintf("%d thing(s)", len(alerts)), "")
 				warns = append(warns, alerts...)
+				if st.Database > 0 {
+					add("database", nil, display.FormatBytes(st.Database), "")
+				}
 				if st.OpenFiles != nil {
 					checks = append(checks, openFilesCheck(*st.OpenFiles))
 				}

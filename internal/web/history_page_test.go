@@ -113,12 +113,12 @@ func TestHistorySearchFindsOldMessagesOfEveryRoom(t *testing.T) {
 	}
 	writes := e.st.Changes()
 	for query, want := range map[string]string{
-		"q=PELICAN":              "the Pelican lock|a pelican again",
-		"q=pelican&limit=1":      "a pelican again",
-		"q=pelican&room=local":   "the Pelican lock",
-		"q=" + "nothing+like+it": "",
+		"match=PELICAN":              "the Pelican lock|a pelican again",
+		"match=pelican&limit=1":      "a pelican again",
+		"match=pelican&room=local":   "the Pelican lock",
+		"match=" + "nothing+like+it": "",
 	} {
-		c, b := e.do(t, "GET", "/api/history?"+query, nil, nil)
+		c, b := e.do(t, "GET", "/api/search?"+query, nil, nil)
 		var h struct{ Entries []localapi.Entry }
 		if c != 200 || json.Unmarshal(b, &h) != nil {
 			t.Fatalf("%s: %d %s", query, c, b)

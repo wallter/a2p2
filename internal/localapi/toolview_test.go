@@ -130,7 +130,7 @@ func TestThreadEntryFloorNeverExceedsRenderedBytes(t *testing.T) {
 	t.Parallel()
 	for _, text := range []string{"", strings.Repeat("\r\n", 1000), strings.Repeat("🟠", 1000), "<a> & \"\u200b\t", strings.Repeat("x", 16384)} {
 		e := node.Entry{Text: text}
-		out := ToolView(entriesOf([]node.Entry{e}), "")
+		out := ToolView(EntriesOf([]node.Entry{e}), "")
 		b, err := ToolJSON(out.Messages[0])
 		if err != nil || len(b) < toolEntryFloor(e) {
 			t.Fatalf("text %d: got %d bytes, floor %d: %v", len(text), len(b), toolEntryFloor(e), err)
@@ -185,7 +185,7 @@ func TestFitInboxMatchesEveryPrefix(t *testing.T) {
 		for _, local := range []string{"", "a", "aaa"} {
 			for n := 1; n <= len(v.Entries); n++ {
 				for _, compact := range []bool{false, true} {
-					page := budgetInbox(entriesOf(v.Entries[:n]), node.Streams(v.Waiting), v.More, nil, local)
+					page := budgetInbox(EntriesOf(v.Entries[:n]), node.Streams(v.Waiting), v.More, nil, local)
 					if compact {
 						page.CompactPreviews()
 					}

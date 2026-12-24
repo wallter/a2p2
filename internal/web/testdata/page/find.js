@@ -12,7 +12,7 @@ module.exports = ({ ctx, Element, $, inPage, idle }) => async () => {
   ctx.api = async (path) => {
     if (path.startsWith("/api/state")) return { status, history_version: 1 };
     if (path.startsWith("/api/thread")) return { entries: [root, hit, last] };
-    if (path.includes("&q=")) { asked.push(path); return { entries: path.includes("none") ? [] : [root, hit] }; }
+    if (path.startsWith("/api/search")) { asked.push(path); return { entries: path.includes("none") ? [] : [root, hit] }; }
     return { entries: [msg("m1", a, "only this is loaded")] };
   };
   const scrolled = [];
@@ -30,7 +30,7 @@ module.exports = ({ ctx, Element, $, inPage, idle }) => async () => {
   assert.equal($("matches").textContent, "No matches");
   $("query").dispatch("keydown", { key: "Enter" });
   await idle("the search");
-  assert.deepEqual(asked, ["/api/history?limit=50&q=pelican"]);
+  assert.deepEqual(asked, ["/api/search?limit=50&match=pelican"]);
   assert.match($("tracebody").textContent, /^2 messages, newest first\.alice@a in ops · .*PELICAN found/);
 
   // Its thread opens at the message, in its room, and takes an answer.

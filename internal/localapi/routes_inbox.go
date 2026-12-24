@@ -14,9 +14,9 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-func inboxRoutes(mux *route, s *node.Surface) {
+func inboxRoutes(calls CallTable, s *node.Surface) {
 	respOf := func(v node.InboxView) InboxResp {
-		return InboxResp{Entries: entriesOf(v.Entries), Waiting: make([]Wait, node.Streams(v.Waiting)), More: v.More, MoreToYou: v.MoreToYou,
+		return InboxResp{Entries: EntriesOf(v.Entries), Waiting: make([]Wait, node.Streams(v.Waiting)), More: v.More, MoreToYou: v.MoreToYou,
 			Older: v.Older, LeftOut: v.LeftOut, Earlier: v.Earlier, EarlierRooms: earlierRoomsOf(v.EarlierRooms)}
 	}
 	optsOf := func(r InboxReq) (node.InboxOpts, error) {
@@ -38,7 +38,7 @@ func inboxRoutes(mux *route, s *node.Surface) {
 		}
 		return o, err
 	}
-	handle(mux, "inbox", func(ctx context.Context, r InboxReq) (InboxResp, error) {
+	handle(calls, "inbox", func(ctx context.Context, r InboxReq) (InboxResp, error) {
 		o, err := optsOf(r)
 		if err != nil {
 			return InboxResp{}, err
@@ -46,7 +46,7 @@ func inboxRoutes(mux *route, s *node.Surface) {
 		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
 		return respOf(v), err
 	})
-	handle(mux, "wait", func(ctx context.Context, r MailReq) (MailResp, error) {
+	handle(calls, "wait", func(ctx context.Context, r MailReq) (MailResp, error) {
 		o, err := optsOf(r.InboxReq)
 		if err != nil {
 			return MailResp{}, err
@@ -63,29 +63,29 @@ func inboxRoutes(mux *route, s *node.Surface) {
 		}
 		return out, err
 	})
-	handle(mux, "reported", func(ctx context.Context, r ReportedReq) (Empty, error) {
+	handle(calls, "reported", func(ctx context.Context, r ReportedReq) (Empty, error) {
 		if r.Failed != "" {
 			slog.Warn("mail woke no session: it stays unread, and newer mail tries again", "agent", r.Agent, "why", r.Failed)
 		}
 		return Empty{}, s.Reported(ctx, r.Agent, r.Session, readsOf(r.Entries), r.Signal)
 	})
-	handle(mux, "view_page", viewPage(s))
-	handle(mux, "thread", func(ctx context.Context, r ThreadReq) (Entries, error) {
+	handle(calls, "view_page", viewPage(s))
+	handle(calls, "thread", func(ctx context.Context, r ThreadReq) (Entries, error) {
 		if strings.TrimSpace(r.ID) == "" {
 			return Entries{}, &node.UserError{Code: node.ErrorInvalid, Msg: "thread requires a message id"}
 		}
 		if r.MaxBytes != 0 {
 			es, _, gap, partial, err := viewEntries(ctx, s, ViewReq{Agent: r.Agent, Thread: r.ID, After: r.After, Before: r.Before,
 				MaxBytes: r.MaxBytes, Soft: r.Soft, Ends: r.Ends}, s.LocalRoom())
-			return Entries{Entries: entriesOf(es), More: partial, Gap: gap}, err
+			return Entries{Entries: EntriesOf(es), More: partial, Gap: gap}, err
 		}
 		if r.Before != "" {
 			return Entries{}, &node.UserError{Code: node.ErrorInvalid, Msg: "thread before requires max_bytes"}
 		}
 		es, err := s.Thread(ctx, r.Agent, r.ID, r.After)
-		return Entries{Entries: entriesOf(es)}, err
+		return Entries{Entries: EntriesOf(es)}, err
 	})
-	handle(mux, "seen", func(ctx context.Context, r SeenReq) (SeenResp, error) {
+	handle(calls, "seen", func(ctx context.Context, r SeenReq) (SeenResp, error) {
 		if len(r.Entries) > node.MaxInboxLimit {
 			return SeenResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: fmt.Sprintf("seen takes at most %d entries in one call", node.MaxInboxLimit)}
 		}
@@ -103,14 +103,14 @@ func inboxRoutes(mux *route, s *node.Surface) {
 		}
 		return out, nil
 	})
-	handle(mux, "ack", func(ctx context.Context, r AckReq) (AckResp, error) {
+	handle(calls, "ack", func(ctx context.Context, r AckReq) (AckResp, error) {
 		h, err := s.Ack(ctx, r.Agent, r.ID, "")
 		return AckResp{Handled: h.ID, Already: h.Already}, err
 	})
-	handle(mux, "history", func(ctx context.Context, r HistoryReq) (Entries, error) {
+	handle(calls, "history", func(ctx context.Context, r HistoryReq) (Entries, error) {
 		if r.Skipped {
 			es, err := s.Skipped(ctx, r.Agent, r.Room, r.Before, r.Limit)
-			return Entries{Entries: entriesOf(es)}, err
+			return Entries{Entries: EntriesOf(es)}, err
 		}
 		var fit func([]node.Entry) int
 		if r.MaxBytes != 0 {
@@ -120,9 +120,9 @@ func inboxRoutes(mux *route, s *node.Surface) {
 			fit = func(es []node.Entry) int { return fitting(es, r.MaxBytes) }
 		}
 		es, cut, err := s.Page(ctx, r.Agent, r.Room, r.Match, r.Before, r.Limit, r.From, fit)
-		return Entries{Entries: entriesOf(es), More: cut}, err
+		return Entries{Entries: EntriesOf(es), More: cut}, err
 	})
-	handle(mux, "level", func(ctx context.Context, r LevelReq) (LevelResp, error) {
+	handle(calls, "level", func(ctx context.Context, r LevelReq) (LevelResp, error) {
 		ls, err := s.Levels(ctx, r.Agent, r.Room, r.Level)
 		out := LevelResp{Levels: roomLevelsOf(ls)}
 		if out.Levels == nil {
@@ -133,7 +133,7 @@ func inboxRoutes(mux *route, s *node.Surface) {
 		}
 		return out, err
 	})
-	handle(mux, "unread", func(ctx context.Context, r UnreadReq) (Unread, error) {
+	handle(calls, "unread", func(ctx context.Context, r UnreadReq) (Unread, error) {
 		id, chosen := r.Agent, false
 		if id == "" {
 			as, named, err := s.SessionAgents(ctx, core.CleanLabel(r.Harness), r.Label, r.Cwd, r.Session)

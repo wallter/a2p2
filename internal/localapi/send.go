@@ -11,6 +11,50 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
+type (
+	SendReq struct {
+		Agent string `json:"agent"`
+		Room  string `json:"room,omitempty"`
+		Text  string `json:"text"`
+
+		To       []string `json:"to,omitzero"`
+		Names    bool     `json:"names,omitempty"` // the names after @ in the text are addressees too
+		ReplyTo  string   `json:"reply_to,omitempty"`
+		Replaces string   `json:"replaces,omitempty"`
+		Choices  []string `json:"choices,omitempty"`
+
+		AllowSecret bool `json:"allow_secret,omitempty"`
+
+		ReplyVersion string `json:"reply_version,omitempty"`
+
+		Files []string `json:"files,omitzero"`
+
+		ClientRef string `json:"client_ref,omitempty"`
+	}
+
+	// SendResp answers every send. ID and Message are empty unless State is
+	// node.RequestSent; a send that waits for the person has only its Request.
+	SendResp struct {
+		State   string `json:"state"`
+		Request string `json:"request,omitempty"`
+		ID      string `json:"id,omitempty"`
+
+		Message   string   `json:"message,omitempty"`
+		Room      string   `json:"room"`
+		RoomLabel string   `json:"room_label"`
+		To        []string `json:"to,omitempty"`
+
+		// Notes is what the sender should know beyond that, one sentence each,
+		// as Surface.SendNotes words it.
+		Notes []string `json:"notes,omitempty"`
+
+		Already bool `json:"already,omitempty"`
+		// ParentEdited is set with Already when the message replied to has been
+		// replaced or withdrawn, so that the retry reports nothing handled.
+		ParentEdited bool `json:"parent_edited,omitempty"`
+	}
+)
+
 type sendOption struct {
 	value   string
 	present bool

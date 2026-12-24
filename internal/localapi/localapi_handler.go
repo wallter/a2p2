@@ -10,12 +10,22 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
+// Handler serves every call on the socket.
 func Handler(s *node.Surface, info Info) http.Handler {
-	mux := &route{http.NewServeMux(), s.MarkActive}
+	mux := http.NewServeMux()
+	for name, call := range Calls(s, info) {
+		mux.HandleFunc("POST "+callPath(name), serve(name, call, s.MarkActive))
+	}
+	serveVersions(mux, info.Version)
+	return mux
+}
+
+func Calls(s *node.Surface, info Info) CallTable {
+	calls := CallTable{}
 	if info.Uses == nil {
 		info.Uses = &PersonUses{}
 	}
-	handle(mux, "register", func(ctx context.Context, r RegisterReq) (RegisterResp, error) {
+	handle(calls, "register", func(ctx context.Context, r RegisterReq) (RegisterResp, error) {
 		a, err := s.RegisterIn(ctx, node.Registration{Harness: r.Harness, Label: r.Label, Cwd: r.Cwd,
 			Shell: r.Shell, Session: r.Session, Names: r.NameSession})
 		if err == nil && r.Unattended != "" && a.Label == node.HumanLabel {
@@ -25,20 +35,19 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		}
 		return a, err
 	})
-	handle(mux, "session", s.SessionName)
-	handle(mux, "send", func(ctx context.Context, r incomingSend) (SendResp, error) { return send(ctx, s, r) })
-	handle(mux, "fetch", func(ctx context.Context, r FetchReq) (FetchResp, error) {
+	handle(calls, "session", s.SessionName)
+	handle(calls, "send", func(ctx context.Context, r incomingSend) (SendResp, error) { return send(ctx, s, r) })
+	handle(calls, "fetch", func(ctx context.Context, r FetchReq) (FetchResp, error) {
 		if r.WaitMS < 0 || r.WaitMS > core.MaxFetchWaitMS {
 			return FetchResp{}, userErr("wait_ms is 0 to 120000")
 		}
 		res, err := s.Fetch(ctx, r.Agent, r.Room, r.SHA384, r.Message, time.Duration(r.WaitMS)*time.Millisecond)
 		return FetchOf(res), err
 	})
-	inboxRoutes(mux, s)
-	allowRoutes(mux, s)
-	secretRoutes(mux, s)
-	roomRoutes(mux, s)
-	statusRoutes(mux, s, info)
-	serveVersions(mux.ServeMux, info.Version)
-	return mux.ServeMux
+	inboxRoutes(calls, s)
+	allowRoutes(calls, s)
+	secretRoutes(calls, s)
+	roomRoutes(calls, s)
+	statusRoutes(calls, s, info)
+	return calls
 }

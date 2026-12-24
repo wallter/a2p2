@@ -247,7 +247,7 @@ func TestThePageReadsAndSetsTheRoomsFilesSetting(t *testing.T) {
 	if c != 200 || json.Unmarshal(b, &rf) != nil || rf.Mode != store.FilesKeep || rf.Budget <= 0 {
 		t.Fatalf("set keep: %d %s", c, b)
 	}
-	if c, b := e.do(t, "POST", "/api/room-files", map[string]string{"room": "team"}, nil); c != 200 || !strings.Contains(string(b), `"mode":"keep"`) {
+	if c, b := e.do(t, "POST", "/api/room-files", map[string]string{"room": "team"}, origin); c != 200 || !strings.Contains(string(b), `"mode":"keep"`) {
 		t.Fatalf("read: %d %s", c, b)
 	}
 

@@ -257,7 +257,7 @@ func TestComposerMentions(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	e := surfaceEnv(t, st, 1, nil)
+	e := openOn(t, st, 1, nil)
 	alice := e.agent(t, "alice")
 	bob := e.agent(t, "bob")
 	zed := e.agent(t, "zed")
@@ -270,7 +270,7 @@ func TestComposerMentions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sv := server{s: e.s, ss: e.ss}
+	sv := e.web
 	state, err := sv.state(httptest.NewRequest("GET", "/api/state", nil))
 	if err != nil {
 		t.Fatal(err)
@@ -292,8 +292,8 @@ func TestComposerMentions(t *testing.T) {
 		t.Fatalf("composer: %v %s", err, out)
 	}
 	for _, post := range posts {
-		if _, err := sv.send(httptest.NewRequest("POST", "/api/send", strings.NewReader(string(post)))); err != nil {
-			t.Fatalf("send %s: %v", post, err)
+		if c, b := e.do(t, "POST", "/api/send", post, nil); c != 200 {
+			t.Fatalf("send %s: %d %s", post, c, b)
 		}
 	}
 	for agent, want := range map[string]int{alice: 4, bob: 3, zed: 1} {

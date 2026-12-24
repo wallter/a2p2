@@ -3,6 +3,8 @@ package localapi
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -113,5 +115,20 @@ func TestStatusSamplesOpenFilesOnlyOnRequest(t *testing.T) {
 	}
 	if got.OpenFiles == nil || got.OpenFiles.Limit != sample.Limit || (got.OpenFiles.Exhausted == "" && got.OpenFiles.Used == 0) {
 		t.Fatalf("daemon sample %+v, expected limit %d", got.OpenFiles, sample.Limit)
+	}
+}
+
+func TestStatusGivesTheSizeOfTheDatabaseWithItsLog(t *testing.T) {
+	t.Parallel()
+	a, _ := newPair(t)
+	db := filepath.Join(t.TempDir(), "a2p2.db")
+	for name, n := range map[string]int{db: 300, db + "-wal": 20, db + "-shm": 7} {
+		if err := os.WriteFile(name, make([]byte, n), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := serveLocalAPI(t, Handler(a.s, Info{Version: "t", Database: db}))
+	if got := call[Status](t, c, "status", StatusReq{}).Database; got != 320 {
+		t.Fatalf("database %d bytes, want 320", got)
 	}
 }
