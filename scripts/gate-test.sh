@@ -7,6 +7,7 @@ set -u
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/a2p2gatetest.XXXXXX") || exit 2
 trap 'rm -rf "$tmp"' EXIT
+export TMPDIR="$tmp"  # a gate that is killed or fails here leaves its logs in our folder
 fail=0
 bad() { echo "gate-test: FAIL: $*"; fail=1; }
 
