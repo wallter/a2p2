@@ -159,7 +159,7 @@ func newSNode(t *testing.T, name string, net *recNet) *snode {
 	if _, err := m.Register(context.Background(), name); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.SetLevels(context.Background(), nil, name, store.LevelAll, true); err != nil {
+	if _, err := m.SetLevels(context.Background(), nil, name, store.LevelAll); err != nil {
 		t.Fatal(err)
 	}
 	return n

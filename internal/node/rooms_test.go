@@ -155,7 +155,7 @@ func (n *lnode) register(agent string) {
 	if _, err := n.m.Register(context.Background(), agent); err != nil {
 		n.t.Fatal(err)
 	}
-	if _, err := n.m.SetLevels(context.Background(), nil, agent, store.LevelAll, true); err != nil {
+	if _, err := n.m.SetLevels(context.Background(), nil, agent, store.LevelAll); err != nil {
 		n.t.Fatal(err)
 	}
 }
@@ -179,7 +179,7 @@ func (n *lnode) records(room string) []*core.VerifiedRecord {
 			return err
 		}
 		for _, s := range ss {
-			hs, err := rd.RecordsFrom(room, s.Author, s.Epoch, 1)
+			hs, err := rd.RecordsFromN(room, s.Author, s.Epoch, 1, 1<<20)
 			if err != nil {
 				return err
 			}

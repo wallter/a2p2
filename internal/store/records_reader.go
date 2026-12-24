@@ -69,11 +69,6 @@ func (rd *Reader) Record(room, id string) (Held, bool, error) {
 	return h, true, nil
 }
 
-func (rd *Reader) RecordsFrom(room, author, epoch string, from int64) ([]Held, error) {
-	return rd.query(`WHERE room = ? AND author = ? AND epoch = ? AND seq >= ? ORDER BY seq`,
-		room, author, epoch, from)
-}
-
 const streamRange = `WHERE room = ? AND author = ? AND epoch = ? AND seq >= ? ORDER BY seq LIMIT ?`
 
 func (rd *Reader) RecordsFromN(room, author, epoch string, from int64, n int) ([]Held, error) {

@@ -148,7 +148,7 @@ func TestEveryNotHeldAnswerOnTheWireIsTheSameBytes(t *testing.T) {
 	a, af := newFPM(t, "alice", true)
 	b, _ := newFPM(t, "bob", true)
 	room := group(t, a, b)
-	if err := a.st.SetFileMode(bg, room, store.FilesOff, time.Now()); err != nil {
+	if err := a.st.SetFileMode(bg, room, store.FilesOff); err != nil {
 		t.Fatal(err)
 	}
 	msg, sha := sendFile(t, a, af, room, "x.txt", "only some may read")

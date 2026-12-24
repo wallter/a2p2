@@ -314,7 +314,7 @@ func (h *harness) addSim(n delivery.MachineID, agents []string) *sim {
 		if _, err := s.m.Register(context.Background(), a); err != nil {
 			h.t.Fatal(err)
 		}
-		if _, err := s.m.SetLevels(context.Background(), nil, a, store.LevelAll, true); err != nil {
+		if _, err := s.m.SetLevels(context.Background(), nil, a, store.LevelAll); err != nil {
 			h.t.Fatal(err)
 		}
 		s.agents = append(s.agents, a)
@@ -770,7 +770,7 @@ func (p *pxState) sameCopies(h *harness, n delivery.MachineID, x written, model 
 		want = append(want, fmt.Sprintf("%s@%d", c.Machine, c.At+h.skewAt(n, c.At)))
 	}
 	f := h.held(s, x.impl).Record.Fields()
-	cs, err := s.st.Copies(context.Background(), diffRoom, h.sims[x.author].m.ID, f.Epoch, f.Seq)
+	cs, err := copiesOf(s.st, diffRoom, h.sims[x.author].m.ID, f)
 	if err != nil {
 		h.t.Fatal(err)
 	}

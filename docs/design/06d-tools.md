@@ -168,8 +168,7 @@ one that only waits is not cut for others that called lately. Nothing is
 deleted or refused: an inactive agent is
 addressed by its id as before and is listed again as soon as it is back.
 The rule is `node.AgentActive`; the daemon marks each writer in its reply.
-`status` and the page carry levels for the listed agents only, in few rows
-(`compactLevels`, D204). Unread mail
+`status` and the page carry levels for the listed agents only. Unread mail
 does not keep an agent listed. `status --all` lists every agent, and the JSON
 of `room list` every writer.
 

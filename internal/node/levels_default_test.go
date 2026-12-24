@@ -9,27 +9,17 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-func TestNewAgentsDefaultToAddressedAndGrandfatheredAgentsKeepAll(t *testing.T) {
+func TestNewAgentsDefaultToAddressedAndThePersonReadsEverything(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	e := newSurf(t)
 
-	if _, _, err := e.s.m.register(ctx, store.Agent{ID: e.s.agentID("legacy", e.s.m.ID), Label: "legacy", Harness: "test"}, store.LevelAll); err != nil {
-		t.Fatal(err)
-	}
-	legacy, err := e.s.Register(ctx, "test", "legacy", "/work/legacy")
-	if err != nil {
-		t.Fatal(err)
-	}
 	fresh := e.agent("fresh")
 	sender := e.agent("sender")
 
 	chatter := e.send(SendInput{Agent: sender, Text: "room-wide chatter"})
 	addressed := e.send(SendInput{Agent: sender, To: []string{fresh}, Text: "direct ping"})
 
-	if got := e.read(legacy.ID); len(got) != 1 || got[0].ID != chatter.ID {
-		t.Fatalf("grandfathered agent saw %+v, want room-wide %s", got, chatter.ID)
-	}
 	gotFresh := e.read(fresh)
 	if len(gotFresh) != 1 || gotFresh[0].ID != addressed.ID {
 		t.Fatalf("new agent saw %+v, want only addressed %s", gotFresh, addressed.ID)
@@ -45,9 +35,6 @@ func TestNewAgentsDefaultToAddressedAndGrandfatheredAgentsKeepAll(t *testing.T) 
 	e.send(SendInput{Agent: sender, Room: team.ID, Text: "team chatter"})
 	if got := e.read(fresh); len(got) != 0 {
 		t.Fatalf("new agent saw %d unaddressed entries in later room, want 0", len(got))
-	}
-	if got := e.read(legacy.ID); len(got) != 0 {
-		t.Fatalf("grandfathered agent saw %d unaddressed entries in later room, want 0 (D167)", len(got))
 	}
 
 	if _, err := e.s.Levels(ctx, fresh, "local", store.LevelAll); err != nil {
@@ -216,12 +203,12 @@ func TestSetLevelsRollsBackOnSecondRoomPlanFailure(t *testing.T) {
 	}
 	boom := errors.New("injected second room failure")
 	seenRooms := 0
-	_, err = e.s.m.st.SetLevels(ctx, "bob", nil, true, store.LevelAll, func(rd *store.Reader, room string) (store.LevelPlan, error) {
+	_, err = e.s.m.st.SetLevels(ctx, "bob", nil, store.LevelAll, func(rd *store.Reader, room string) ([]string, error) {
 		seenRooms++
 		if seenRooms == 1 {
-			return store.LevelPlan{Level: store.LevelAll, Skip: []string{msg.ID}}, nil
+			return []string{msg.ID}, nil
 		}
-		return store.LevelPlan{}, boom
+		return nil, boom
 	})
 	if !errors.Is(err, boom) {
 		t.Fatalf("got err %v, want %v", err, boom)

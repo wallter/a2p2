@@ -14,14 +14,12 @@ func schemaDigest(sql string) string {
 func TestShippedSchemaBaselineAndMigrationsAreImmutable(t *testing.T) {
 	t.Parallel()
 
-	const wantBaseline = "f998435a6ac319721f21fc40418d719518bf5b819fe52378f6ca4f8981967660d5acb2b612abc38de591d383fecabb04"
+	const wantBaseline = "ea4783f8500ab7e570f7c82e0ebea492225af5a4e974f7a816d4e494f103b91d83fd8c441431a3effc5fdccf11cf62b5"
 	wantSteps := []struct {
 		name   string
 		digest string
 	}{
-		{"migrations[0] (24->25 dropDeadStep)", "8b0b0bd067a898f937cedda87ad1fd66d73c03a681f1ec17fa05c273e9a99b0616e501b855886f1c57a9a4e03dcaf701"},
-		{"migrations[1] (25->26 headsStep)", "2f001c8fb6ef9bafec0188d64e4a4061135c1ae32771d0c2e31fdb8d6b16a7158a892f108a44f805286da34712977510"},
-		{"migrations[2] (26->27 missingStep)", "65c80e4f21bc0aceea68e5e9560a834f95984896afa2ea765ec4c9888eb7f2f4d9fbe572c810aaa24c4964690cac10f7"},
+		{"migrations[0] (27->28 levelsStep)", "ea30e94114e5d5ad26b45b1a62a5286b84ab9dbc6ca04e4028f4108ce6e1e0dc62aa5fbe2e6359b2d502925b4ed00c44"},
 	}
 
 	if got := schemaDigest(baseline); got != wantBaseline {
