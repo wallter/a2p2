@@ -9,7 +9,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"strconv"
 	"sync"
@@ -33,7 +32,9 @@ type PullClient struct {
 
 	Resolve addrbook.Resolver
 
-	path string
+	path       string
+	headerWait time.Duration // for the first line of an answer; 0 leaves it to the request
+	h2         *http.HTTP2Config
 
 	mu      sync.Mutex
 	clients map[string]*http.Client
@@ -44,7 +45,7 @@ var _ wire.PullTransport = (*PullClient)(nil)
 
 func NewPullClient(id *Identity, book *addrbook.Book) *PullClient {
 	cert, err := id.linkCert()
-	return &PullClient{path: pathPullV3, id: id, cert: cert, err: err, book: book, dials: newPullLimiter(pullDialRate, pullDialBurst),
+	return &PullClient{path: pathPullV3, h2: &http.HTTP2Config{SendPingTimeout: pullPingSend, PingTimeout: pullPingTimeout}, id: id, cert: cert, err: err, book: book, dials: newPullLimiter(pullDialRate, pullDialBurst),
 		peerDials: newPullLimiter(pullPeerDialRate, pullPeerDialBurst), clients: map[string]*http.Client{}, uses: map[*http.Client]*clientUse{}}
 }
 
@@ -132,75 +133,24 @@ func (c *PullClient) client(peer string) *http.Client {
 		}
 	}
 
-	cfg := clientTLS(c.cert, func(raw [][]byte) error {
-		got, err := certNode(raw)
-		if err != nil {
-			return err
-		}
-		if got != peer {
-			return &OtherMachine{Want: peer, Got: got}
-		}
-		return nil
-	})
-	cfg.NextProtos = []string{"h2"}
+	cfg := c.tlsFor(peer, "h2")
 	protos := new(http.Protocols)
 	protos.SetHTTP2(true)
-	dialer := &net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}
-	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
-
-		given, refused := c.book.Rule(peer, addr)
-		if refused != "" {
-			return nil, wire.ErrAddrRefused
-		}
-		_, perr := netip.ParseAddrPort(addr)
-		name := perr != nil
-		if name && !c.charge(peer) {
-			return nil, wire.ErrDialBudget
-		}
-		targets, err := addrbook.DialTargets(ctx, addr, given, c.Resolve)
-		if err != nil {
-			return nil, err
-		}
-		var last error
-		for i, t := range targets {
-			free := (name && i == 0) || c.verified(peer, t)
-			if !free && !c.charge(peer) {
-				if last == nil {
-					last = wire.ErrDialBudget
-				}
-				return nil, last
-			}
-			conn, err := dialer.DialContext(ctx, network, t)
-			if err == nil {
-				return conn, nil
-			}
-			last = err
-			if ctx.Err() != nil {
-				break
-			}
-		}
-		return nil, last
-	}
 	dialTLS := func(ctx context.Context, network, addr string) (net.Conn, error) {
-		raw, err := dial(ctx, network, addr)
+		tc, err := c.connect(ctx, peer, network, addr, cfg)
 		if err != nil {
-			return nil, err
-		}
-		tc := tls.Client(raw, cfg.Clone())
-		hctx, cancel := context.WithTimeout(ctx, pullTLSTimeout)
-		defer cancel()
-		if err := dialLink(hctx, tc, c.id); err != nil {
 			return nil, err
 		}
 		return tc, nil
 	}
 	hc := &http.Client{
 		Transport: &http.Transport{
-			DialTLSContext:  dialTLS,
-			TLSClientConfig: cfg,
-			IdleConnTimeout: pullIdleTimeout,
-			Protocols:       protos,
-			HTTP2:           &http.HTTP2Config{SendPingTimeout: pullPingSend, PingTimeout: pullPingTimeout},
+			DialTLSContext:        dialTLS,
+			TLSClientConfig:       cfg,
+			IdleConnTimeout:       pullIdleTimeout,
+			ResponseHeaderTimeout: c.headerWait,
+			Protocols:             protos,
+			HTTP2:                 c.h2,
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return errRedirect
@@ -208,42 +158,6 @@ func (c *PullClient) client(peer string) *http.Client {
 	}
 	c.clients[peer] = hc
 	return hc
-}
-
-func (c *PullClient) usable(addr string) bool {
-	return validAddr(addr) && (c.Usable == nil || c.Usable(addr))
-}
-
-func (c *PullClient) dialled(peer, addr string) bool {
-	if !c.usable(addr) {
-		return false
-	}
-	_, refused := c.book.Rule(peer, addr)
-	if refused != "" {
-		c.book.Failed(peer, addr, time.Now())
-		return false
-	}
-	return true
-}
-
-func (c *PullClient) charge(peer string) bool {
-	if ok, _ := c.peerDials.take(peer); !ok {
-		return false
-	}
-	if ok, _ := c.dials.take(""); !ok {
-		c.peerDials.give(peer)
-		return false
-	}
-	return true
-}
-
-func (c *PullClient) verified(peer, addr string) bool {
-	for _, d := range c.book.Dial(peer) {
-		if d.Addr == addr {
-			return d.Good
-		}
-	}
-	return false
 }
 
 func (c *PullClient) Pull(ctx context.Context, peer string, req *wire.PullRequest) (*wire.PullResponse, error) {
