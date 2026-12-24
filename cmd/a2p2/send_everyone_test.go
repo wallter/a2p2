@@ -8,7 +8,7 @@ import (
 func TestTheCLISaysThatARoomPostWithoutEveryoneMissesDefaultAgents(t *testing.T) {
 	t.Parallel()
 	d := newDaemonForCLI(t)
-	const hint = "see this only if it starts with @everyone"
+	const hint = "start it with @everyone"
 	for _, x := range []struct {
 		args []string
 		want bool

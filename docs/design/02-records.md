@@ -26,7 +26,8 @@ are `message`, `handled`, `withdraw` and `replace` (delivery FINDINGS,
   is stored and resolved when the target arrives. Then: a withdraw or
   replace needs a `message` by the same author machine (any agent there,
   T2); a handled needs a `message` its author's agent may report (an
-  addressee, or any agent on a room-wide post with `ask_handled`, the
+  addressee, or any agent on a room-wide post with `ask_handled`, which
+  nothing writes since 0.20, the
   model's `canHandle`); a reply's `thread` must equal its parent's thread
   (or the parent's id). One that fails has no effect; a reply that fails is
   shown without its parent. Records of other rooms are never targets.

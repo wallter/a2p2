@@ -188,6 +188,18 @@ func (rd *Reader) WroteAs(room, label string) ([]string, error) {
 	return out, rows.Err()
 }
 
+// LastWrote is when the newest message here of an agent in the room was
+// written, or zero.
+func (rd *Reader) LastWrote(room, node, label string) (time.Time, error) {
+	var at int64
+	err := rd.tx.QueryRow(`SELECT created FROM records WHERE room = ? AND kind = 'message' AND author = ? AND agent = ?
+		ORDER BY created DESC LIMIT 1`, room, node, label).Scan(&at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, nil
+	}
+	return fromMS(at), err
+}
+
 // WroteSince reports whether an agent posted in a room since then.
 func (rd *Reader) WroteSince(room, node, label string, since time.Time) (bool, error) {
 	var found bool

@@ -8,8 +8,8 @@ Usage: scripts/demo.sh [--pause] [--keep] [--history] [--file] [--help]
 
 Two a2p2 machines, "alpha" and "beta", on this computer. Alpha creates a
 room and invites beta. Beta joins, the fingerprints are compared and alpha
-confirms. An agent on alpha asks for a handled report; an agent on beta
-reads the message, replies and acks; alpha traces it.
+confirms. An agent on alpha asks a question; an agent on beta reads it and
+replies, which also reports it handled; alpha traces it.
 
   --history let beta read the note alpha posted before the invite
   --file    also send a small generated file from alpha and fetch it on beta
@@ -282,14 +282,14 @@ do_ alpha 3 level --as planner --room design-review all
 do_ beta 3 level --as reviewer --room design-review all
 check_unread
 
-step "7. The planner on alpha asks for a handled report"
-do_ alpha 3 send --as planner --room design-review --ask-handled "Is the migration finished?"
+step "7. The planner on alpha asks the reviewer on beta"
+do_ alpha 3 send --as planner --room design-review --to "reviewer@$(printf %s "$NODE" | cut -c1-8)" "Is the migration finished?"
 MID=$(printf '%s\n' "$OUT" | grep -Eo '^[0-9a-f]{12}$' | head -n 1)
 [ -n "$MID" ] || die "no message id"
 
-step "8. The reviewer on beta reads, checks history, replies and acks"
-show beta "inbox --as reviewer --room design-review --wait 5    (repeated until the message arrives)"
-poll beta 'migration|staging database' 20 inbox --as reviewer --room design-review --wait 5 || { emit "$OUT"; die "beta never received the message"; }
+step "8. The reviewer on beta reads, checks history and replies"
+show beta "inbox --as reviewer --room design-review    (repeated until the message arrives)"
+poll beta 'migration|staging database' 120 inbox --as reviewer --room design-review || { emit "$OUT"; die "beta never received the message"; }
 check_unread
 emit "$OUT"
 # Check history after a later post from the same writer has arrived.
@@ -310,12 +310,11 @@ fi
 # Shared history can finish syncing after the question. Check once more.
 do_ beta 3 inbox --as reviewer --room design-review
 check_unread
-do_ beta 3 send --as reviewer --room design-review --reply-to "$MID" "Yes, it is finished."
-do_ beta 3 ack --as reviewer "$MID"
+do_ beta 3 reply --as reviewer "$MID" "Yes, it is finished."
 
 step "9. Alpha reads the reply and traces the message"
-show alpha "inbox --as planner --room design-review --wait 5    (repeated until the reply arrives)"
-poll alpha 'Yes, it is finished[.]' 20 inbox --as planner --room design-review --wait 5 || { emit "$OUT"; die "alpha never received the reply"; }
+show alpha "inbox --as planner --room design-review    (repeated until the reply arrives)"
+poll alpha 'Yes, it is finished[.]' 120 inbox --as planner --room design-review || { emit "$OUT"; die "alpha never received the reply"; }
 emit "$OUT"
 show alpha "trace $MID    (repeated until the handled report arrives)"
 poll alpha 'by reviewer@' 40 trace "$MID" && ! printf '%s\n' "$OUT" | grep -q 'handled: no report yet' || { emit "$OUT"; die "no handled report arrived"; }
@@ -341,9 +340,9 @@ if [ "$withfile" = 1 ]; then
   # older one may not, so there --peek keeps the message unread until it is whole.
   peek=
   [ "$alpha_build" = "$beta_build" ] || peek=" --peek"
-  show beta "inbox$peek --as reviewer --room design-review --wait 5    (repeated until the message arrives)"
+  show beta "inbox$peek --as reviewer --room design-review    (repeated until the message arrives)"
   # shellcheck disable=SC2086 # empty or one flag
-  poll beta 'sha384' 40 inbox $peek --as reviewer --room design-review --wait 5 || { emit "$OUT"; die "beta never received the file message"; }
+  poll beta 'sha384' 120 inbox $peek --as reviewer --room design-review || { emit "$OUT"; die "beta never received the file message"; }
   emit "$OUT"
   SHA=$(printf '%s\n' "$OUT" | sed -n 's/^ *sha384 \([0-9a-f]\{96\}\)$/\1/p' | head -n 1)
   [ -n "$SHA" ] || die "no sha384 in the inbox"

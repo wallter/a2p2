@@ -132,8 +132,9 @@ func (s *Surface) SendSecret(ctx context.Context, in SecretSendInput) (SecretSen
 		}
 		return SecretSent{}, err
 	}
-	sent, err = s.labelled(ctx, sent, nil)
-	return SecretSent{Sent: sent, Secret: id, Machines: allowed, Expires: s.m.now().Add(ttl)}, err
+	sent.State = RequestSent
+	sent.Label, _ = s.roomLabel(ctx, room)
+	return SecretSent{Sent: sent, Secret: id, Machines: allowed, Expires: s.m.now().Add(ttl)}, nil
 }
 
 func (s *Surface) secretRecipients(room string, in SecretSendInput) ([]string, error) {

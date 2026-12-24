@@ -24,7 +24,7 @@ func TestTheReplyToolToTextReplacedSinceTheReadIsRefusedUntilTheNewTextIsShown(t
 		t.Fatalf("the new text was not shown: %s", out)
 	}
 	s = ok(t, b, "reply", map[string]any{"id": id, "text": "answer to the second text"})
-	if !strings.Contains(s, "the original is marked handled") {
+	if strings.Contains(s, "handled_report") {
 		t.Fatalf("reply after the new text was shown: %s", s)
 	}
 }

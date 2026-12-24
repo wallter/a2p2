@@ -3,7 +3,6 @@ package mcpshim
 import (
 	"fmt"
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -16,7 +15,7 @@ func entryIDs(t *testing.T, s string) []string {
 	return out
 }
 
-func TestWorkerThatJoinsAfterAKickoffReadsItWithRecentAndReportsItHandled(t *testing.T) {
+func TestWorkerThatJoinsAfterAKickoffReadsItWithRecentAndAnswersIt(t *testing.T) {
 	t.Parallel()
 	if testing.Short() {
 		t.Skip("starts daemons")
@@ -26,7 +25,7 @@ func TestWorkerThatJoinsAfterAKickoffReadsItWithRecentAndReportsItHandled(t *tes
 			var kick string
 			_, b := pairDaemonsWith(t, "team", history, func(a *netDaemon) {
 				lead := connect(t, a.c, "lead")
-				kick = idOf(t, ok(t, lead, "send", map[string]any{"text": "@everyone kickoff", "room": "team", "ask_handled": true}))
+				kick = idOf(t, ok(t, lead, "send", map[string]any{"text": "@everyone kickoff", "room": "team"}))
 			})
 			worker := connect(t, b.c, "worker")
 			if es := parseEntries(t, ok(t, worker, "inbox", map[string]any{"room": "team"})); len(es) != 0 {
@@ -38,14 +37,12 @@ func TestWorkerThatJoinsAfterAKickoffReadsItWithRecentAndReportsItHandled(t *tes
 				recent = entryIDs(t, s)
 				return !history || slices.Contains(recent, kick)
 			})
-			s, isErr := call(t, worker, "ack", map[string]any{"id": kick})
+			s, isErr := call(t, worker, "reply", map[string]any{"id": kick, "text": "read"})
 			switch {
-			case history && (isErr || !strings.Contains(s, kick)):
-				t.Fatalf("ack after recent showed the kickoff: %s", s)
-			case history && !strings.Contains(ok(t, worker, "inbox", map[string]any{"room": "team", "recent": 5}), `"ask_handled":true`):
-				t.Fatal("recent does not say the kickoff asked for handled reports")
-			case !history && (!isErr || !strings.Contains(s, "not_shown")) && !strings.Contains(s, "no message"):
-				t.Fatalf("ack of a kickoff never shown: %s", s)
+			case history && isErr:
+				t.Fatalf("reply after recent showed the kickoff: %s", s)
+			case !history && slices.Contains(recent, kick):
+				t.Fatal("recent shows a kickoff from before the machine joined")
 			}
 		})
 	}

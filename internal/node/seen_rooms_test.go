@@ -100,8 +100,11 @@ func TestSeenStopsAfterRequestedReceipts(t *testing.T) {
 			t.Fatalf("retry %v: %v %v", retry, res, err)
 		}
 		for i, r := range res {
-			want := !retry && reads[i] != wrong
-			if r.Confirmed != want || !want && r.Reason != SeenNotShown {
+			want, reason := !retry && reads[i] != wrong, SeenNotShown
+			if retry && reads[i] != wrong {
+				reason = SeenAlready
+			}
+			if r.Confirmed != want || !want && r.Reason != reason {
 				t.Fatalf("retry %v: result %d: %+v", retry, i, r)
 			}
 		}

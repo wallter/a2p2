@@ -83,23 +83,15 @@ func TestStatusCapsRecentAgentsAndDeduplicatesTimestamps(t *testing.T) {
 func TestJoinTokenTextLabeledFormatsAndIsolatesRoomLabels(t *testing.T) {
 	t.Parallel()
 	base := localapi.AcceptResp{State: "signed", Room: "r_abc", Role: "member"}
-	if got := joinTokenTextLabeled(base, "design-review"); got != `joined room "design-review" (r_abc) as member.` || strings.Contains(got, `\u`) {
+	if got := joinText(base, "design-review"); got != `joined room "design-review" (r_abc) as member.`+
+		"\nSay hello: a2p2 send --room design-review \"@everyone hello\"" || strings.Contains(got, `\u`) {
 		t.Fatalf("plain label = %q", got)
 	}
-	if got := joinTokenTextLabeled(base, "a\u202eb"); got != `joined room "a\u{202e}b" (r_abc) as member.` {
+	if got := joinText(base, "a\u202eb"); !strings.HasPrefix(got, `joined room "a\u{202e}b" (r_abc) as member.`) ||
+		!strings.Contains(got, "send --room r_abc ") {
 		t.Fatalf("bidi control = %q", got)
 	}
-	if got := joinTokenTextLabeled(base, "שלום"); !strings.Contains(got, `joined room "[1]" (r_abc) as member.`) || !strings.Contains(got, "\n  [1] שלום") {
+	if got := joinText(base, "שלום"); !strings.Contains(got, `joined room "[1]" (r_abc) as member.`) || !strings.Contains(got, "\n  [1] שלום") {
 		t.Fatalf("rtl label = %q", got)
-	}
-}
-
-func TestSendSaysOnStderrWhichMachineIsQuiet(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLIWith(t, answer(localapi.Prefix+"send", localapi.SendResp{ID: "m1", To: []string{"bob@2b802b12"},
-		Quiet: []localapi.QuietMachine{{Machine: "2b802b12", LastHeard: "2026-11-28T19:51:23.719Z"}}}))
-	out, serr, err := d.run(t, false, "", "send", "--as", "alice", "--to", "bob@2b802b12", "hi")
-	if err != nil || !strings.Contains(serr, "2b802b12 (last 2026-11-28T19:51Z)") || strings.Contains(out, "2026-11-28") {
-		t.Fatalf("send: %v\nstdout %s\nstderr %s", err, out, serr)
 	}
 }

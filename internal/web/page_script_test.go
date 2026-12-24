@@ -84,11 +84,12 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 
 	ids := []string{}
 	for i := 0; i < 2; i++ {
-		r, err := e.s.CreateRoom(e.ctx, "team")
+		// Two rooms of one name, as after a join; the surface makes only one.
+		id, err := e.rooms.CreateRoom(e.ctx, "team")
 		if err != nil {
 			t.Fatal(err)
 		}
-		ids = append(ids, r.ID)
+		ids = append(ids, id)
 	}
 	if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: ids[0], Text: "hello from alice"}); err != nil {
 		t.Fatal(err)
@@ -381,7 +382,7 @@ func TestPageScriptHistoryVersionAndReceipts(t *testing.T) {
 		t.Fatal(err)
 	}
 	last = version()
-	file, err := e.s.SendFiles(e.ctx, node.SendInput{Agent: alice, Room: room, Text: "attachment"}, []string{path})
+	file, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: room, Text: "attachment", Files: []string{path}})
 	if err != nil || file.Message == "" {
 		t.Fatalf("send file: %+v %v", file, err)
 	}

@@ -129,24 +129,15 @@ func TestNetCheckOfAnAddressExitsOneWhenItDidNotAnswerAsAnA2P2Machine(t *testing
 
 func TestPersonHelpKeepsTerminalRule(t *testing.T) {
 	t.Parallel()
-	for _, args := range [][]string{{"-h"}, {"on", "-h"}, {"off", "-h"}, {"check", "-h"}} {
+	for _, args := range [][]string{{"-h"}, {"on", "-h"}, {"off", "-h"}} {
 		c := newCmd(t.Context(), "net")
 		if err := netCmd(c, args); !errors.Is(err, errUsage) || !c.help {
 			t.Fatalf("net %v: expected help, got %v", args, err)
 		}
 		got := c.helpText.String()
-		if !strings.Contains(got, "net on and net off require a terminal") ||
-			!strings.Contains(got, "net check needs none") || strings.Contains(got, "without a terminal") {
+		if !strings.Contains(got, "on and off are decided at a terminal; net check needs none") || strings.Contains(got, "--person") {
 			t.Errorf("net %v: %s", args, got)
 		}
-	}
-	for _, name := range []string{"join", "confirm", "room"} {
-		if got := newCmd(t.Context(), name).fs.Lookup("person").Usage; !strings.Contains(got, "still require a terminal") {
-			t.Errorf("%s: %s", name, got)
-		}
-	}
-	if got := newCmd(t.Context(), "send").fs.Lookup("person").Usage; !strings.Contains(got, "without a terminal") {
-		t.Errorf("send: %s", got)
 	}
 }
 

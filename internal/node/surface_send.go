@@ -2,12 +2,8 @@ package node
 
 import (
 	"context"
-	"crypto/sha512"
-	"encoding/binary"
-	"encoding/hex"
 	"errors"
-	"slices"
-	"strconv"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -15,103 +11,187 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
+// SendInput is one message to write: a new one, a reply, or new text for one
+// already sent.
 type SendInput struct {
-	Agent      string
-	Room       string
-	Text       string
-	To         []string
-	ReplyTo    string
-	AskHandled bool
-	Replaces   string
-	Choices    []string
+	Agent    string
+	Room     string
+	Text     string
+	To       []string
+	Names    bool // the names after @ in the text are addressees too
+	ReplyTo  string
+	Replaces string
+	Choices  []string
+
+	// Files are absolute paths, or sha384:HEX to keep a file of the version
+	// replaced. A send with files may have to wait for the person.
+	Files []string
 
 	AllowSecret bool
-
-	Thread bool
 
 	ReplyVersion string
 
 	ClientRef string
-
-	all bool // To was All
 }
 
-const MaxClientRef = 128
+// What became of a send.
+const (
+	RequestSent     = "sent"
+	RequestWaiting  = "waiting" // a person must confirm its files
+	RequestDeclined = "declined"
+)
 
-func checkClientRef(ref string) error {
-	if len(ref) > MaxClientRef {
-		return userErr("client_ref is at most %d bytes", MaxClientRef)
-	}
-	for i := 0; i < len(ref); i++ {
-		if ref[i] < 0x20 || ref[i] > 0x7e {
-			return userErr("client_ref is printable ASCII only")
-		}
-	}
-	return nil
+// Sent is what a send came to. ID and Message are empty unless State is
+// RequestSent. Message is the message itself; ID differs from it only when
+// text was replaced, and is then the record that replaced it.
+type Sent struct {
+	ID      string
+	Room    string
+	Created time.Time
+
+	State   string
+	Request string // of a send with files
+
+	Message string
+
+	// ReplyVersion is the version of the parent that a reply answers.
+	ReplyVersion string
+
+	To []core.Addressee
+
+	Already bool
+
+	Label string
+
+	// NotTold are those of the thread that a reply does not go to. FromText are
+	// the addressees that the text named, and Unknown the names nobody has.
+	NotTold  []core.Addressee
+	FromText []core.Addressee
+	Unknown  []string
 }
 
-func sendKey(label, room string, in SendInput, to []core.Addressee, everyone bool) *store.ClientRef {
-	if in.ClientRef == "" {
-		return nil
+func (in *SendInput) check() error {
+	withFiles := len(in.Files) > 0
+	if err := CheckReplyOptions(in.ReplyTo, in.ReplyVersion, withFiles); err != nil {
+		return err
 	}
-	to = slices.Clone(to)
-	slices.SortFunc(to, func(a, b core.Addressee) int {
-		if c := strings.Compare(a.Node, b.Node); c != 0 {
-			return c
+	if err := checkClientRef(in.ClientRef); err != nil {
+		return err
+	}
+	blank := strings.TrimSpace(in.Text) == ""
+	switch {
+	case in.Replaces != "" && (in.ReplyTo != "" || len(in.To) > 0 || len(in.Choices) > 0):
+		return userErr("replaces takes only new text and files: the addressees, parent and choices stay as they were")
+	case withFiles && in.ClientRef != "":
+		return userErr("a send with files takes no client_ref")
+	case withFiles && len(in.Choices) > 0:
+		return userErr("a send with files carries no choices")
+	case withFiles && blank:
+		return userErr("text must not be empty: a send with files has text, and a withdraw has no files")
+	case blank && in.Replaces == "":
+		return userErr("text must not be empty")
+	case len(in.Files) > core.MaxFiles:
+		return codedErr(ErrorTooLarge, "at most %d files", core.MaxFiles)
+	}
+	for _, p := range in.Files {
+		if !strings.HasPrefix(p, KeptPrefix) && !filepath.IsAbs(p) {
+			return userErr("a file is an absolute path, or sha384:<hex> to keep one of the version replaced")
 		}
-		return strings.Compare(a.Agent, b.Agent)
-	})
-	to = slices.Compact(to)
-	h := sha512.New384()
-	field := func(s string) {
-		var n [8]byte
-		binary.BigEndian.PutUint64(n[:], uint64(len(s)))
-		h.Write(n[:])
-		h.Write([]byte(s))
 	}
-	flag := func(b bool) {
-		if b {
-			field("1")
-		} else {
-			field("0")
-		}
-	}
-	withdraw := in.Replaces != "" && strings.TrimSpace(in.Text) == ""
-	text := in.Text
-	if withdraw {
-		text = ""
-	}
-	field("a2p2 send key v2")
-	field(label)
-	field(room)
-	field(text)
-	field(in.ReplyTo)
-	field(in.ReplyVersion)
-	field(in.Replaces)
-	flag(withdraw)
-	flag(in.AskHandled)
-	flag(in.Thread)
-	flag(everyone)
-	field(strconv.Itoa(len(to)))
-	for _, a := range to {
-		field(a.Node)
-		field(a.Agent)
-	}
-	field(strconv.Itoa(len(in.Choices)))
-	for _, c := range in.Choices {
-		field(c)
-	}
-	if in.all {
-		field(All)
-	}
-	return &store.ClientRef{Agent: label, Ref: in.ClientRef, Digest: hex.EncodeToString(h.Sum(nil))}
+	return checkSecretText(in.Text, in.Choices, in.AllowSecret)
 }
 
-func keyed(sent Sent, err error) (Sent, error) {
-	if errors.Is(err, store.ErrClientRefOther) {
-		return Sent{}, userErr("client_ref is already used for a different message: use a new client_ref for a new message")
+// Send writes one message. Every way to send goes through it.
+func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
+	label, err := s.label(in.Agent)
+	if err != nil {
+		return Sent{}, err
 	}
-	return sent, err
+	if err := in.check(); err != nil {
+		return Sent{}, err
+	}
+	if len(in.Files) > 0 && s.r.files == nil {
+		return Sent{}, errNoFiles
+	}
+	if err := s.resolveIDs(ctx, &in.ReplyTo, &in.Replaces); err != nil {
+		return Sent{}, err
+	}
+	to := in.To
+	if in.toAll() {
+		to = nil
+	}
+	route, err := s.sendRoom(ctx, label, in.Room, in.Replaces, in.ReplyTo, in.ClientRef, to)
+	if err != nil {
+		return Sent{}, err
+	}
+	d := Draft{Room: route.room, Agent: label, Text: in.Text, Choices: in.Choices, ReplyTo: in.ReplyTo, ReplyVersion: in.ReplyVersion}
+	var told Sent
+	if in.Replaces == "" {
+		if err := s.addressTo(ctx, route, to, &d); err != nil {
+			return Sent{}, err
+		}
+		d.Key = sendKey(label, d.Room, in, d.To, d.Everyone)
+		if in.ReplyTo != "" && len(to) == 0 {
+			if d.To, told.NotTold, err = s.addressReply(ctx, d.Room, label, in.ReplyTo, in.toAll()); err != nil {
+				return Sent{}, err
+			}
+		}
+		if in.Names {
+			if err := s.addText(ctx, &d, &told); err != nil {
+				return Sent{}, err
+			}
+		}
+	}
+	sent, err := s.write(ctx, d, in)
+	if err != nil {
+		return Sent{}, err
+	}
+	if !sent.Already {
+		sent.NotTold, sent.FromText, sent.Unknown = told.NotTold, told.FromText, told.Unknown
+	}
+	if !sent.Already && sent.State == RequestSent && in.Replaces == "" {
+		s.board.seen(label, []SeenResult{{Key: in.ReplyTo, Version: sent.ReplyVersion, Confirmed: in.ReplyTo != ""}})
+	}
+	if sent.State == RequestSent && in.ReplyTo != "" && sent.ReplyVersion != "" {
+		s.answered(ctx, in.Agent, in.ReplyTo, sent.ReplyVersion)
+	}
+	sent.Label, _ = s.roomLabel(ctx, sent.Room)
+	return sent, nil
+}
+
+// write writes the draft, or in its place the new text and files of the
+// message that in replaces.
+func (s *Surface) write(ctx context.Context, d Draft, in SendInput) (Sent, error) {
+	if len(in.Files) > 0 {
+		return s.writeFiles(ctx, d, in)
+	}
+	var sent Sent
+	var err error
+	if in.Replaces != "" {
+		text := in.Text
+		if strings.TrimSpace(text) == "" {
+			text = ""
+		}
+		sent, err = s.m.AmendKeyed(ctx, d.Room, d.Agent, in.Replaces, text, sendKey(d.Agent, d.Room, in, nil, false))
+		sent.Message = in.Replaces
+	} else {
+		sent, err = s.m.Send(ctx, d)
+		sent.Message = sent.ID
+	}
+	sent.State = RequestSent
+	return keyed(sent, err)
+}
+
+func (s *Surface) writeFiles(ctx context.Context, d Draft, in SendInput) (Sent, error) {
+	r, err := s.r.files.RequestSend(ctx, FileSend{Draft: d, Replaces: in.Replaces, Files: in.Files})
+	if err != nil {
+		return Sent{}, cannotAttachErr(err, in.Files)
+	}
+	sent := Sent{ID: r.Message, Message: r.Message, Room: r.Room, State: r.State, Request: r.Request, To: r.To}
+	if in.Replaces == "" {
+		sent.ReplyVersion = r.Draft.Base
+	}
+	return sent, nil
 }
 
 func (s *Surface) sendRoom(ctx context.Context, label, room, replaces, replyTo, clientRef string, to []string) (sendRoute, error) {
@@ -146,74 +226,14 @@ func (s *Surface) sendRoom(ctx context.Context, label, room, replaces, replyTo, 
 	return sendRoute{room: out}, err
 }
 
-func CheckReplyOptions(parent, version string, thread, withFiles bool) error {
+func CheckReplyOptions(parent, version string, withFiles bool) error {
 	switch {
-	case thread && parent == "":
-		return userErr("thread requires reply_to")
 	case version != "" && parent == "":
 		return userErr("reply_version requires reply_to")
 	case version != "" && withFiles:
 		return userErr("a send with files cannot check reply_version")
 	}
 	return nil
-}
-
-func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
-	label, err := s.label(in.Agent)
-	if err != nil {
-		return Sent{}, err
-	}
-	if err := CheckReplyOptions(in.ReplyTo, in.ReplyVersion, in.Thread, false); err != nil {
-		return Sent{}, err
-	}
-	if err := checkClientRef(in.ClientRef); err != nil {
-		return Sent{}, err
-	}
-	if err := checkSecretText(in.Text, in.Choices, in.AllowSecret); err != nil {
-		return Sent{}, err
-	}
-	if err := s.resolveIDs(ctx, &in.ReplyTo, &in.Replaces); err != nil {
-		return Sent{}, err
-	}
-	in.takeAll()
-	route, err := s.sendRoom(ctx, label, in.Room, in.Replaces, in.ReplyTo, in.ClientRef, in.To)
-	if err != nil {
-		return Sent{}, err
-	}
-	room := route.room
-	if in.Replaces != "" {
-		if in.ReplyTo != "" || len(in.To) > 0 || in.AskHandled || len(in.Choices) > 0 {
-			return Sent{}, userErr("replaces takes only new text: the addressees, parent and choices stay as they were")
-		}
-		text := in.Text
-		if strings.TrimSpace(text) == "" {
-			text = ""
-		}
-		sent, err := keyed(s.m.AmendKeyed(ctx, room, label, in.Replaces, text, sendKey(label, room, in, nil, false)))
-		if err == nil {
-			sent.Message = in.Replaces
-		}
-		return s.labelled(ctx, sent, err)
-	}
-	if strings.TrimSpace(in.Text) == "" {
-		return Sent{}, userErr("text must not be empty")
-	}
-	d := Draft{Room: room, Agent: label, Text: in.Text, Choices: in.Choices, ReplyTo: in.ReplyTo, ReplyVersion: in.ReplyVersion,
-		AskHandled: in.AskHandled}
-	if err := s.addressTo(ctx, route, in.To, &d); err != nil {
-		return Sent{}, err
-	}
-	d.Key = sendKey(label, room, in, d.To, d.Everyone)
-	omitted, err := s.addressThread(ctx, label, in, &d)
-	if err != nil {
-		return Sent{}, err
-	}
-	sent, err := keyed(s.m.Send(ctx, d))
-	if err == nil && !sent.Already {
-		sent.ToOmitted = omitted
-		s.noteRecipients(ctx, &sent)
-	}
-	return s.labelled(ctx, sent, err)
 }
 
 // addressTo fills d with the recipients the sender named.
@@ -227,23 +247,6 @@ func (s *Surface) addressTo(ctx context.Context, route sendRoute, to []string, d
 		d.To, err = s.addresseesWith(ctx, d.Room, to, route)
 	}
 	return err
-}
-
-// addressThread fills d with the thread's participants when a thread reply
-// names nobody, and counts those the limit left out.
-func (s *Surface) addressThread(ctx context.Context, label string, in SendInput, d *Draft) (omitted int, err error) {
-	if len(in.To) == 0 && in.Thread && in.ReplyTo != "" {
-		d.To, omitted, err = s.participants(ctx, d.Room, label, in.ReplyTo, in.all)
-	}
-	return omitted, err
-}
-
-// noteRecipients adds what a written message owes its sender about the
-// recipients it went to.
-func (s *Surface) noteRecipients(ctx context.Context, sent *Sent) {
-	sent.NotRegistered = s.unregisteredHere(ctx, sent.To)
-	sent.NotSeen = s.notSeenThere(ctx, sent.Room, sent.To)
-	sent.Quiet = s.quietMachines(ctx, sent.Room, sent.To)
 }
 
 // Revised reports whether a held message has had its text replaced or taken
@@ -270,100 +273,4 @@ func (s *Surface) Revised(ctx context.Context, id string) (bool, error) {
 		return err
 	})
 	return revised, err
-}
-
-// IdleAfter is how long an agent of this machine goes without using a2p2
-// before a send to it says so. Nothing is refused for it.
-const IdleAfter = 3 * 24 * time.Hour
-
-// IdleAgent is an addressee on this machine that has been idle for IdleAfter.
-type IdleAgent struct {
-	To         core.Addressee
-	LastActive time.Time
-	Days       int
-}
-
-// IdleHere reports the agents among to that live here and have not used a2p2
-// for IdleAfter. One that is waiting for mail, or never registered, is not idle.
-func (s *Surface) IdleHere(ctx context.Context, to []core.Addressee) []IdleAgent {
-	var out []IdleAgent
-	now := s.m.now()
-	for _, a := range to {
-		if a.Node != s.m.ID || IsPerson(a.Agent) || s.board.Listening(a.Agent) {
-			continue
-		}
-		ag, found, err := s.m.st.AgentByID(ctx, s.agentID(a.Agent, a.Node))
-		if err != nil || !found {
-			continue
-		}
-		last := agentLatest(ag)
-		if idle := now.Sub(last); !AgentActive(last, false, now) {
-			out = append(out, IdleAgent{To: a, LastActive: last, Days: int(idle / (24 * time.Hour))})
-		}
-	}
-	return out
-}
-
-func (s *Surface) unregisteredHere(ctx context.Context, to []core.Addressee) []core.Addressee {
-	var out []core.Addressee
-	_ = s.m.st.View(ctx, func(rd *store.Reader) error {
-		for _, a := range to {
-			if a.Node != s.m.ID {
-				continue
-			}
-			ok, err := rd.Registered(a.Agent)
-			if err != nil {
-				out = nil
-				return err
-			}
-			if !ok {
-				out = append(out, a)
-			}
-		}
-		return nil
-	})
-	return out
-}
-
-func (s *Surface) quietMachines(ctx context.Context, room string, to []core.Addressee) []QuietMachine {
-	var nodes []string
-	for _, a := range to {
-		if a.Node != s.m.ID && !slices.Contains(nodes, a.Node) {
-			nodes = append(nodes, a.Node)
-		}
-	}
-	st, err := s.r.State(room)
-	if err != nil {
-		return nil
-	}
-	nodes = slices.DeleteFunc(nodes, func(n string) bool { return !slices.Contains(st.Members, n) })
-	if len(nodes) == 0 {
-		return nil
-	}
-	var out []QuietMachine
-	now := s.m.now()
-	_ = s.m.st.View(ctx, func(rd *store.Reader) error {
-		heard, err := rd.LastHeard(nodes...)
-		if err != nil {
-			return err
-		}
-		for _, n := range nodes {
-			if at := heard[n]; now.Sub(at) > QuietAfter {
-				out = append(out, QuietMachine{Node: n, LastHeard: at})
-			}
-		}
-		return nil
-	})
-	return out
-}
-
-func (s *Surface) labelled(ctx context.Context, sent Sent, err error) (Sent, error) {
-	if err == nil {
-
-		sent.Label, _ = s.roomLabel(ctx, sent.Room)
-		if st, serr := s.r.State(sent.Room); serr == nil {
-			sent.OnlyMachine = !slices.ContainsFunc(st.Members, func(n string) bool { return n != s.m.ID })
-		}
-	}
-	return sent, err
 }

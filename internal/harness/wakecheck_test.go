@@ -119,7 +119,7 @@ func TestDoctorSaysHowEachOtherHarnessCanBeWoken(t *testing.T) {
 		if _, err := Install(name, o); err != nil {
 			t.Fatal(name, err)
 		}
-		if c := wakeLine(t, name, o); c.OK || c.Status != StatusNo || !strings.HasPrefix(c.Info, "no") || !strings.Contains(c.Info, want) || c.Fix == "" {
+		if c := wakeLine(t, name, o); c.OK || c.Status != StatusNo || !strings.HasPrefix(c.Info, "no") || !strings.Contains(c.Info, want) || c.Fix == "" && name != "opencode" {
 			t.Errorf("%s: %+v", name, c)
 		}
 	}

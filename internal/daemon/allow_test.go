@@ -63,7 +63,7 @@ func TestAllowTwoDaemonsAreConnectedWithNobodyPresent(t *testing.T) {
 	inv := call[localapi.InviteResp](a, "allow/invite", localapi.AllowInviteReq{By: "claude-gpu", Room: "gpu"})
 	a.stop()
 	a.start()
-	if got := refusedCall(t, c, "room/join", localapi.JoinReq{Token: inv.Token}); !strings.Contains(got, node.CodeBadSecret) {
+	if got := refusedCall(t, c, "room/join", localapi.JoinReq{Token: inv.Token}); got != node.JoinRefusedText(node.CodeBadSecret) {
 		t.Fatalf("another computer's open: %s", got)
 	}
 	o := call[localapi.AcceptResp](b, "allow/join", localapi.AllowJoinReq{By: "codex-lab", Token: inv.Token, WaitMS: 60000})

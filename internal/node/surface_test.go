@@ -79,6 +79,17 @@ func (e *surfEnv) send(in SendInput) Sent {
 	return s
 }
 
+// asks writes a room post that asks for handled reports, as versions before
+// v0.20.0 did.
+func (e *surfEnv) asks(label, text string) Sent {
+	e.t.Helper()
+	s, err := e.s.m.Send(context.Background(), Draft{Room: e.s.LocalRoom(), Agent: label, Text: text, AskHandled: true})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return s
+}
+
 func (e *surfEnv) inbox(agent string) []Entry {
 	e.t.Helper()
 	v, err := e.s.Inbox(context.Background(), agent, "", InboxOpts{})
@@ -162,7 +173,10 @@ func TestSurfaceResolvesRoomsByLabelAndRefusesAmbiguousLabels(t *testing.T) {
 	if got, err := e.s.ResolveRoom(ctx, "team"); err != nil || got != a.ID {
 		t.Fatalf("by label: %q %v", got, err)
 	}
-	b, _ := e.s.CreateRoom(ctx, "team")
+	if _, err := e.s.CreateRoom(ctx, "team"); !isUser(err) || !strings.Contains(err.Error(), "already have a room called") {
+		t.Fatalf("a second room of one name: %v", err)
+	}
+	b := e.sameName(t, "team")
 	if _, err := e.s.ResolveRoom(ctx, "team"); !isUser(err) || !strings.Contains(err.Error(), a.ID) || !strings.Contains(err.Error(), b.ID) {
 		t.Fatalf("ambiguous: %v", err)
 	}
@@ -350,4 +364,19 @@ func TestSurfaceSeenConfirmsOnlyWhatTheInboxLastShowed(t *testing.T) {
 	if err != nil || len(res) != 2 || res[0].Confirmed || res[0].Reason != SeenVersionChanged || res[1].Confirmed || res[1].Reason != SeenNotShown {
 		t.Fatalf("seen = %+v, %v", res, err)
 	}
+}
+
+// sameName makes a room whether or not one here has the name, as a machine
+// that joins a room of another can end up with.
+func (e *surfEnv) sameName(t testing.TB, label string) RoomInfo {
+	t.Helper()
+	id, err := e.s.r.CreateRoom(context.Background(), label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := e.s.r.Info(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info
 }

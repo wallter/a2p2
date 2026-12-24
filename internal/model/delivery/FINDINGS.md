@@ -63,6 +63,9 @@
    one whose text expired; another is mail again (schedules `single_57` and
    `single_27`). The model has only agents, not the person, whose mail never
    lapses, and does not count what lapsed.
+8b2. A reply confirms its parent for the agent that writes it (`answered`,
+   D211), if the parent is mail for the agent and any view showed it the
+   current version. This is the one case besides Seen that moves the cursor.
 8c. `Confirm` takes a message at the version it was last shown at, also
    when it lapsed, was edited or was withdrawn since. It used to refuse, so
    the message came a second time, or, withdrawn, never again without a word

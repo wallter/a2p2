@@ -52,6 +52,9 @@ func placeLocal(tx *sql.Tx, r *core.VerifiedRecord, now time.Time) (core.RecordF
 	if err == nil && out != OutcomeStored {
 		err = &NotPlaced{out}
 	}
+	if ts := stateOf(tx); err == nil && ts.seenBy != "" {
+		err = ts.seen.apply(tx, ts.seenBy, f.Room)
+	}
 	return f, err
 }
 

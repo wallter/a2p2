@@ -31,7 +31,7 @@ func TestASendWhoseTextHoldsAKeyIsRefusedUnlessAllowed(t *testing.T) {
 	if !secretRefused(err) || strings.Contains(err.Error(), "ghp_") {
 		t.Fatalf("send of a key in a choice: %v", err)
 	}
-	_, err = p.Far.S.SendFiles(ctx, node.SendInput{Agent: me.ID, Room: node.LocalLabel, Text: leak}, []string{"/nonexistent/x"})
+	_, err = p.Far.S.Send(ctx, node.SendInput{Agent: me.ID, Room: node.LocalLabel, Text: leak, Files: []string{"/nonexistent/x"}})
 	if !secretRefused(err) {
 		t.Fatalf("send with files and a key: %v", err)
 	}

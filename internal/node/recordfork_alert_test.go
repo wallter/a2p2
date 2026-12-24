@@ -154,7 +154,7 @@ func TestForkAlertsDistinguishMatchingPrefixesAndKeepRoomCounts(t *testing.T) {
 	if err != nil || !maps.Equal(counts, full.RecordForks) {
 		t.Fatalf("status counts: %v %v", full.RecordForks, err)
 	}
-	peers, err := s.PeerStatus(ctx)
+	peers, err := s.PeerStatus(ctx, "")
 	if err != nil || len(peers.RecordForks) != 0 {
 		t.Fatalf("peer discovery: %v %v", peers.RecordForks, err)
 	}

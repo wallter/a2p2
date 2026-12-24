@@ -19,10 +19,7 @@ func TestRoomSelectionAcrossMailboxViews(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := e.s.CreateRoom(ctx, "ops")
-	if err != nil {
-		t.Fatal(err)
-	}
+	second := e.sameName(t, "ops")
 	reader, writer := e.agent("reader"), e.agent("writer")
 	if _, err := e.s.Levels(ctx, reader, "ops", store.LevelNone); !isUser(err) {
 		t.Fatalf("ambiguous room: %v", err)
@@ -128,10 +125,7 @@ func TestSkippedRoomPagesMatchSortedUnion(t *testing.T) {
 	ctx := t.Context()
 	rooms := []string{e.s.local}
 	for range 2 {
-		r, err := e.s.CreateRoom(ctx, "ops")
-		if err != nil {
-			t.Fatal(err)
-		}
+		r := e.sameName(t, "ops")
 		rooms = append(rooms, r.ID)
 	}
 	if _, err := e.s.CreateRoom(ctx, "quiet"); err != nil {

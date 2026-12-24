@@ -26,7 +26,7 @@ func TestTheToolsSayOnlyYouAndNewMailOnlyWhenTheyApply(t *testing.T) {
 		t.Fatal(s)
 	}
 	id := carol.send(localapi.SendReq{Text: "also this", To: []string{me, bob.id}})
-	if s := ok(t, a, "send", map[string]any{"text": "hello", "to": []string{bob.id}}); !strings.Contains(s, " 1 new unread, newest from carol@") {
+	if s := ok(t, a, "send", map[string]any{"text": "hello", "to": []string{bob.id}}); !strings.Contains(s, "1 new unread, newest from carol@") {
 		t.Fatal(s)
 	}
 	// carol wrote; bob was only named.

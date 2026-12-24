@@ -28,6 +28,9 @@ func roomWith(c *cmd, args []string, invite bool) error {
 		return errUsage
 	}
 	rest := c.fs.Args()
+	if invite && len(rest) != 2 {
+		return usagef("a2p2 invite ROOM [--history] [--member|--admin]: name the room; a new name makes it")
+	}
 	if len(rest) == 0 {
 		rest = []string{"list"}
 	}
@@ -116,7 +119,7 @@ func roomWith(c *cmd, args []string, invite bool) error {
 			}
 			fmt.Fprintf(out, "created \"%s\" (%s). Invite a machine with: a2p2 invite %s\n", display.EscapeDisplay(r.Label), r.ID, display.EscapeDisplay(r.Label))
 		})
-	case rest[0] == "invite" && len(rest) == 2:
+	case rest[0] == "invite":
 		if *member && *admin {
 			return usagef("--member or --admin, not both")
 		}
@@ -147,8 +150,7 @@ func roomWith(c *cmd, args []string, invite bool) error {
 				role = adminNote
 			}
 			fmt.Fprintf(c.stderr(), "\nOne use, expires %s. Anyone holding it can ask to join, so send it privately. %s\n"+
-				"On the other machine, run a2p2 join and paste the invite (its networking must be on: a2p2 net on, or net on --outbound-only). "+
-				"Then run a2p2 confirm here to review the request.\n", clock(inv.Expires), role)
+				"On the other computer, run a2p2 join and paste the invite. Then run a2p2 confirm here.\n", clock(inv.Expires), role)
 		})
 	case (rest[0] == "admin" || rest[0] == "remove") && len(rest) == 3:
 		var r localapi.ChangeResp
@@ -164,12 +166,12 @@ func roomWith(c *cmd, args []string, invite bool) error {
 		req := localapi.RoomFilesReq{Room: rest[1]}
 		if len(rest) == 3 {
 
-			if c.asAgent() {
-				return personNeeded("a2p2", "room", "files", rest[1], rest[2])
-			}
 			what := rest[2]
 			if _, ok := filesModeWords[what]; !ok {
 				return usagef("a2p2 room files ROOM [off|carry|keep|send|ask]")
+			}
+			if c.asAgent() {
+				return personNeeded("a2p2", "room", "files", rest[1], rest[2])
 			}
 			if ask := what == filesAskWord; ask || what == filesSendWord {
 				req.Ask = &ask
@@ -191,6 +193,9 @@ func roomWith(c *cmd, args []string, invite bool) error {
 		})
 	case rest[0] == "leave" && len(rest) == 2:
 		return leave(c, rest[1])
+	}
+	if rest[0] == "show" {
+		return usagef("there is no room show: a2p2 room list ROOM shows a room's machines and agents")
 	}
 	return usagef("a2p2 room create LABEL | admin ROOM MACHINE | remove ROOM MACHINE | " +
 		"files ROOM [off|carry|keep|send|ask] | leave ROOM | list [ROOM]")

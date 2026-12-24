@@ -104,7 +104,7 @@ func (m *filesMachine) approve(t *testing.T, id string) ConfirmResp {
 func TestAnApprovalWithoutTheTermsShownIsRefused(t *testing.T) {
 	t.Parallel()
 	m := newFilesMachine(t)
-	w := call[SendFilesResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "x", Files: []string{writeFile(t, "a.txt", "abc")}})
+	w := call[SendResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "x", Files: []string{writeFile(t, "a.txt", "abc")}})
 	q := call[RequestsResp](t, m.c, "requests", Empty{}).Requests[0]
 	for _, terms := range []string{"", strings.Repeat("0", 96), strings.ToUpper(q.Terms)} {
 		err := m.c.Call(context.Background(), "confirm", ConfirmReq{ID: w.Request, Approve: true, Terms: terms, Text: q.Text}, nil)
@@ -118,7 +118,7 @@ func TestAnApprovalWithoutTheTermsShownIsRefused(t *testing.T) {
 	if c := m.approve(t, w.Request); c.State != store.RequestApproved {
 		t.Fatalf("approve with the terms shown = %+v", c)
 	}
-	w = call[SendFilesResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "y", Files: []string{writeFile(t, "b.txt", "b")}})
+	w = call[SendResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "y", Files: []string{writeFile(t, "b.txt", "b")}})
 	text := shownText(t, m.c, w.Request)
 	if r := RefusalOf(m.c.Call(context.Background(), "confirm", ConfirmReq{ID: w.Request}, nil)); r.Code != node.ErrorInvalid {
 		t.Fatalf("decline without the text shown = %+v", r)
@@ -140,13 +140,14 @@ func TestASendWithAFileWaitsForThePersonAndTheReaderFetchesIt(t *testing.T) {
 	m := newFilesMachine(t)
 	body := "line one\nline two\n"
 	p := writeFile(t, "build.log", body)
-	var w SendFilesResp
+	var w SendResp
 	raw, err := m.c.CallRaw(context.Background(), "send", SendReq{Agent: m.alice, Room: "team", Text: "the log", Files: []string{p}}, &w)
 	if err != nil || w.State != "waiting" || w.Request == "" {
 		t.Fatalf("send = %+v %v", w, err)
 	}
 
-	if want := `{"request":"` + w.Request + `","state":"waiting","room_label":"team"}`; strings.TrimSpace(string(raw)) != want {
+	if want := `{"state":"waiting","request":"` + w.Request + `","room":"` + w.Room + `","room_label":"team",` +
+		`"notes":["Agents at the default level do not see it: start it with @everyone, or address them by name."]}`; strings.TrimSpace(string(raw)) != want {
 		t.Fatalf("send answered %s, want %s", raw, want)
 	}
 	if in := call[InboxResp](t, m.c, "inbox", InboxReq{Agent: m.bob}); len(in.Entries) != 0 {
@@ -213,7 +214,7 @@ func TestASendWithAFileWaitsForThePersonAndTheReaderFetchesIt(t *testing.T) {
 func TestAFileShownInHistoryMayBeFetchedButNotReportedHandled(t *testing.T) {
 	t.Parallel()
 	m := newFilesMachine(t)
-	w := call[SendFilesResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "for all", Files: []string{writeFile(t, "a.txt", "abc")}})
+	w := call[SendResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "for all", Files: []string{writeFile(t, "a.txt", "abc")}})
 	c := m.approve(t, w.Request)
 	h := call[Entries](t, m.c, "history", HistoryReq{Agent: m.bob, Room: "team"})
 	if len(h.Entries) != 1 || len(h.Entries[0].Files) != 1 {
@@ -228,7 +229,7 @@ func TestAFileShownInHistoryMayBeFetchedButNotReportedHandled(t *testing.T) {
 func TestADeclinedSendWithAFileTellsTheAgentThatAsked(t *testing.T) {
 	t.Parallel()
 	m := newFilesMachine(t)
-	w := call[SendFilesResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "x", To: []string{m.bob},
+	w := call[SendResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "x", To: []string{m.bob},
 		Files: []string{writeFile(t, "a.txt", "a")}})
 	q := call[RequestsResp](t, m.c, "requests", Empty{}).Requests[0]
 	if w.Request != q.ID || len(q.To) != 1 || q.To[0] != m.bob || q.Members != 0 {
@@ -319,7 +320,7 @@ func TestASendListingTheSameBytesTwiceRaisesOneRequestWithOneFile(t *testing.T) 
 	if err := os.Link(a, a+".other"); err != nil {
 		t.Fatal(err)
 	}
-	w := call[SendFilesResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "x", Files: []string{a, b}})
+	w := call[SendResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "x", Files: []string{a, b}})
 	qs := call[RequestsResp](t, m.c, "requests", Empty{}).Requests
 	if len(qs) != 1 || qs[0].ID != w.Request || len(qs[0].Files) != 1 || qs[0].Files[0].SHA384 != sha("abc") ||
 		qs[0].Files[0].Size != 3 || qs[0].Files[0].Links != 2 {
@@ -341,12 +342,12 @@ func TestAnInternalFileErrorIsLoggedAndAnsweredWithoutItsPath(t *testing.T) {
 func TestTheRequestEscapesBidiCharactersInThePathAndNamesTheReplacedMessage(t *testing.T) {
 	t.Parallel()
 	m := newFilesMachine(t)
-	first := call[SendFilesResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "first version\nmore",
+	first := call[SendResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "first version\nmore",
 		Files: []string{writeFile(t, "a.txt", "a")}})
 	c := m.approve(t, first.Request)
 
 	p := writeFile(t, "report\u202etxt.exe", "b")
-	w := call[SendFilesResp](t, m.c, "send", SendReq{Agent: m.alice, Text: "second", Replaces: c.Effect,
+	w := call[SendResp](t, m.c, "send", SendReq{Agent: m.alice, Text: "second", Replaces: c.Effect,
 		Files: []string{p, "sha384:" + sha("a")}})
 	q := call[RequestsResp](t, m.c, "requests", Empty{}).Requests[0]
 	if q.ID != w.Request {
@@ -395,7 +396,7 @@ func TestRoomFilesSetsTheSettingAndStatusShowsTheBudgets(t *testing.T) {
 	}
 	userError(t, m.c, "room/files", RoomFilesReq{Room: "team", Mode: "always"})
 	userError(t, m.c, "room/files", RoomFilesReq{Room: "nowhere"})
-	call[SendFilesResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "x", Files: []string{writeFile(t, "a", "abc")}})
+	call[SendResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "x", Files: []string{writeFile(t, "a", "abc")}})
 	st := call[Status](t, m.c, "status", StatusReq{})
 	if st.Files.Budget <= 0 || st.Files.Held != 3 {
 		t.Fatalf("status files = %+v", st.Files)
@@ -414,7 +415,7 @@ func TestTraceIncludesFormerFileHoldersInIDChecks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := call[SendFilesResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "log", Files: []string{writeFile(t, "build.log", "text")}})
+	w := call[SendResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "log", Files: []string{writeFile(t, "build.log", "text")}})
 	msg := m.approve(t, w.Request).Effect
 	former := m.id[:8] + strings.Repeat("0", 56)
 	if err := m.st.NoteFileObs(t.Context(), room, msg, sha("text"), former, store.AnswerNotYet, time.Now()); err != nil {

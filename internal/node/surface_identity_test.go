@@ -397,10 +397,7 @@ func TestIdentityOmitsRoomsSetAsideButKeepsTheirLabelsReserved(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := s.CreateRoom(ctx, "team")
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := e.sameName(t, "team")
 
 	s.r.setState(a.ID, nil)
 	who, err := s.Identity(ctx, user)

@@ -52,7 +52,7 @@ func TestAHandledReportOnAnOrdinaryRoomWidePostIsStillRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c, b := e.do(t, "POST", "/api/ack", map[string]any{"id": m.ID}, nil); c != 400 || !strings.Contains(string(b), "did not ask for handled reports") {
+	if c, b := e.do(t, "POST", "/api/ack", map[string]any{"id": m.ID}, nil); c != 400 || !strings.Contains(string(b), "not addressed to you") {
 		t.Fatalf("a report on a post that asked for none: %d %s", c, b)
 	}
 }

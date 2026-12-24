@@ -143,6 +143,7 @@ type EarlierRoom struct {
 
 const (
 	SeenNotShown       = "not_shown"
+	SeenAlready        = "already_seen" // this version, or a newer one
 	SeenVersionChanged = "version_changed"
 	SeenAmbiguous      = "ambiguous" // a short key or version that several share
 )
@@ -155,9 +156,9 @@ type SeenResult struct {
 	Full      []string // with SeenAmbiguous: those that start so
 }
 
-func mayHandle(e Entry, self, agent string) bool {
+func mailFor(e Entry, self, agent string) bool {
 	if len(e.To) == 0 {
-		return e.AskHandled && !(e.FromNode == self && e.From == core.AgentID(agent, self))
+		return e.FromNode != self || e.From != core.AgentID(agent, self)
 	}
 	return slices.Contains(e.To, core.Addressee{Node: self, Agent: agent})
 }

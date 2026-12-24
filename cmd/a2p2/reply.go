@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"slices"
 	"strings"
 
@@ -19,12 +18,6 @@ type replyResp struct {
 	HandledReport string `json:"handled_report,omitempty"`
 }
 
-type replyFilesResp struct {
-	localapi.SendFilesResp
-	Handled       string `json:"handled,omitempty"`
-	HandledReport string `json:"handled_report,omitempty"`
-}
-
 func replyCmd(c *cmd, args []string) error {
 	var clientRef string
 	c.fs.Func("client-ref", "reuse this `KEY` to retry the same text reply within 30 days (1 to 128 printable ASCII bytes, no files)", func(key string) error {
@@ -34,26 +27,26 @@ func replyCmd(c *cmd, args []string) error {
 		clientRef = key
 		return nil
 	})
-	allowSecret := c.fs.Bool("allow-secret", false, "send text the secret check refused (a false positive only)")
-	var to, files multi
-	c.fs.Var(&to, "to", "override thread recipients (repeatable), or everyone alone")
-	all := c.fs.Bool("all", false, "address also those the thread names who have not posted in it")
+	var to names
+	var files multi
+	c.fs.Var(&to, "to", "send to these instead of the author (repeatable, or a,b), or everyone alone")
+	all := c.fs.Bool("all", false, "send to everybody in the thread, the same as --to all")
 	c.fs.Var(&files, "file", "attach this file (repeatable, at most 8)")
-	if err := c.fs.Parse(knownFlagsFirst(c.fs, args)); err != nil {
-		return errUsage
+	if err := c.parseWithText(args); err != nil {
+		return err
 	}
 
-	everyone := slices.Contains(to, node.Everyone)
+	everyone := slices.Contains(to.multi, node.Everyone)
 	if *all {
-		if len(to) > 0 {
+		if len(to.multi) > 0 {
 			return flagError("--all and --to cannot be combined")
 		}
-		to = multi{node.All}
+		to.multi = multi{node.All}
 	}
 	switch {
 	case clientRef != "" && len(files) != 0:
 		return flagError("--client-ref cannot be combined with --file")
-	case everyone && len(to) != 1:
+	case everyone && len(to.multi) != 1:
 		return flagError("--to everyone must be the only --to")
 	case c.fs.NArg() == 0:
 		return usagef("a2p2 reply [flags] ID TEXT (or text on stdin): give the message ID to reply to and the reply text")
@@ -86,61 +79,35 @@ func replyCmd(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
-	req := localapi.SendReq{Agent: me, Text: text, To: to, ReplyTo: id, Thread: true, Files: files, ClientRef: clientRef, AllowSecret: *allowSecret}
-	if len(files) > 0 {
-		var w localapi.SendFilesResp
-		if err := cl.Call(c.ctx, "send", req, &w); err != nil {
-			return err
-		}
-		out := replyFilesResp{SendFilesResp: w}
-		var ackAlready bool
-		switch w.State {
-		case node.RequestSent:
-			out.Handled, out.HandledReport, ackAlready = replyAck(c.ctx, cl, me, id)
-		case node.RequestDeclined:
-			out.HandledReport = "not sent: file request was declined"
-		default:
-			out.HandledReport = "not sent: file request awaits approval; after a2p2 confirm " + w.Request + ", run " + ackCmdHint(me, id)
-		}
-		if *c.json {
-			return writeJSON(c.stdout(), out)
-		}
-		sout := replyOutput{w: c.stdout()}
-		printSendFiles(&sout, w)
-		if sout.err != nil {
-			return sout.err
-		}
-		c.printSendFilesNotices(to, w, false)
-		printReplyHandled(c.stderr(), out.Handled, out.HandledReport, ackAlready)
-		return nil
-	}
-
+	req := localapi.SendReq{Agent: me, Text: text, To: to.multi, Names: true, ReplyTo: id, Files: files, ClientRef: clientRef}
 	var m localapi.SendResp
 	if err := cl.Call(c.ctx, "send", req, &m); err != nil {
 		return err
 	}
 	out := replyResp{SendResp: m}
-	var ackAlready bool
-	// A retry reports too, unless the message has changed since it may have
-	// been answered: ack would then report a text the reply never saw.
-	if m.Already && m.ParentEdited {
+	switch {
+	case m.State == node.RequestDeclined:
+		out.HandledReport = "not sent: file request was declined"
+	case m.State == node.RequestWaiting:
+		out.HandledReport = "not sent: file request awaits approval; after a2p2 confirm " + m.Request + ", run " + ackCmdHint(me, id)
+	case m.Already && m.ParentEdited:
+		// A retry reports too, unless the message has changed since it may have
+		// been answered: ack would then report a text the reply never saw.
 		out.HandledReport = "not sent: the original has changed; read it, then run " + ackCmdHint(me, id) + " if it needs a handled report"
-	} else {
-		out.Handled, out.HandledReport, ackAlready = replyAck(c.ctx, cl, me, id)
+	default:
+		out.Handled, out.HandledReport = replyAck(c.ctx, cl, me, id)
 	}
 	if *c.json {
 		return writeJSON(c.stdout(), out)
 	}
-	if _, err := fmt.Fprintln(c.stdout(), node.ShortID(sentMessageID(m.Message, m.ID))); err != nil {
-		return err
+	sout := replyOutput{w: c.stdout()}
+	c.printSent(&sout, req, m)
+	if sout.err != nil {
+		return sout.err
 	}
-	if m.Already {
-		fmt.Fprintln(c.stderr(), "already sent")
-		printReplyHandled(c.stderr(), out.Handled, out.HandledReport, ackAlready)
-		return nil
+	if out.HandledReport != "" {
+		fmt.Fprintln(c.stderr(), "handled report "+display.EscapeDisplay(out.HandledReport))
 	}
-	c.printSendNotices(to, m, false)
-	printReplyHandled(c.stderr(), out.Handled, out.HandledReport, ackAlready)
 	return nil
 }
 
@@ -151,23 +118,11 @@ func ackCmdHint(agent, id string) string {
 	return "a2p2 ack " + id
 }
 
-func replyAck(ctx context.Context, cl *localapi.Client, agent, id string) (handled, report string, already bool) {
+// replyAck reports the message handled. It returns the report's ID, or why
+// there is none.
+func replyAck(ctx context.Context, cl *localapi.Client, agent, id string) (handled, problem string) {
 	var r localapi.AckResp
 	err := cl.Call(ctx, "ack", localapi.AckReq{Agent: agent, ID: id}, &r)
-	report, _ = localapi.ReplyAckReport(r.Already, err, "unknown: the daemon did not confirm the handled report; run "+ackCmdHint(agent, id)+" to check or retry")
-	if err != nil {
-		return "", report, false
-	}
-	return r.Handled, report, r.Already
-}
-
-func printReplyHandled(w io.Writer, handled, report string, already bool) {
-	switch {
-	case handled != "" && already:
-		fmt.Fprintln(w, "already reported handled, report "+node.ShortID(handled))
-	case handled != "":
-		fmt.Fprintln(w, "handled, report "+node.ShortID(handled))
-	case report != "":
-		fmt.Fprintln(w, "handled report "+display.EscapeDisplay(report))
-	}
+	problem, _ = localapi.HandledProblem(err, "unknown: the daemon did not confirm the handled report; run "+ackCmdHint(agent, id)+" to check or retry")
+	return r.Handled, problem
 }

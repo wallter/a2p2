@@ -37,7 +37,7 @@ func TestConfirmShowsTheReplacementOfABroadcastReplyAsABroadcast(t *testing.T) {
 	if err := os.WriteFile(p, []byte("abc"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	q, err := d.s.SendFiles(ctx, node.SendInput{Agent: alice.ID, Replaces: reply.ID, Text: "for all, with a file"}, []string{p})
+	q, err := d.s.Send(ctx, node.SendInput{Agent: alice.ID, Replaces: reply.ID, Text: "for all, with a file", Files: []string{p}})
 	if err != nil {
 		t.Fatal(err)
 	}

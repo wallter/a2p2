@@ -93,9 +93,8 @@ var (
 var (
 	ErrAckNotMessage   = refuse(ErrorInvalid, "that id is a report, withdrawal or replacement, not a message")
 	ErrAckOwn          = refuse(ErrorNotAllowed, "you wrote this message; only its readers report handling it")
-	ErrAckNotAddressed = refuse(ErrorNotAllowed, "this message is not addressed to you and did not ask for handled reports "+
-		"(ask_handled); reply to it instead")
-	ErrAckNotShown = refuse(ErrorNotShown, "you have not been shown this message's text yet: read it first "+
+	ErrAckNotAddressed = refuse(ErrorNotAllowed, "this message is not addressed to you; reply to it instead")
+	ErrAckNotShown     = refuse(ErrorNotShown, "you have not been shown this message's text yet: read it first "+
 		"(inbox, or its thread, recent or skipped view)")
 	ErrAckTextChanged = refuse(ErrorNotShown, "this message has new text since you were shown it: read it again "+
 		"(inbox, or its thread view) before you report it handled")

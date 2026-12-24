@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math/rand/v2"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -51,7 +52,7 @@ const (
 	randSteps     = 40
 )
 
-var randKinds = []string{"post", "post @everyone", "send", "reply", "thread reply", "replace", "withdraw",
+var randKinds = []string{"post", "post @everyone", "send", "reply", "reply to all", "replace", "withdraw",
 	"ask", "ack", "level all", "level addressed", "level none", "level one room", "returned"}
 
 const randMin = 15
@@ -168,7 +169,7 @@ func runWaitSchedule(t *testing.T, seed uint64, count func(string)) {
 		s, err := e.s.Send(ctx, in)
 		must(kind, what, err)
 		if in.Replaces == "" {
-			sent = append(sent, &randSent{id: s.ID, author: in.Agent, ask: in.AskHandled})
+			sent = append(sent, &randSent{id: s.ID, author: in.Agent})
 		}
 	}
 
@@ -282,13 +283,12 @@ func runWaitSchedule(t *testing.T, seed uint64, count func(string)) {
 				fmt.Sprintf("%s sends to %v in %s", from, to, room[:6]))
 		case op == 5:
 			if p := live(func(*randSent) bool { return true }); p != nil {
-				thread := rng.IntN(2) == 0
-				kind := "reply"
-				if thread {
-					kind = "thread reply"
+				kind, to := "reply", []string(nil)
+				if rng.IntN(2) == 0 {
+					kind, to = "reply to all", []string{All}
 				}
-				send(kind, SendInput{Agent: from, Text: fmt.Sprintf("reply %d", step), ReplyTo: p.id, Thread: thread},
-					fmt.Sprintf("%s replies to %s (thread %v)", from, p.id[:6], thread))
+				send(kind, SendInput{Agent: from, Text: fmt.Sprintf("reply %d", step), ReplyTo: p.id, To: to},
+					fmt.Sprintf("%s, %s to %s", from, kind, p.id[:6]))
 			}
 		case op == 6:
 			if p := live(func(*randSent) bool { return true }); p != nil {
@@ -301,8 +301,10 @@ func runWaitSchedule(t *testing.T, seed uint64, count func(string)) {
 				p.gone = true
 			}
 		case op == 8:
-			send("ask", SendInput{Agent: from, Room: room, Text: fmt.Sprintf("who handles %d?", step), AskHandled: true},
-				fmt.Sprintf("%s asks in %s", from, room[:6]))
+			label, _, _ := strings.Cut(from, "@")
+			s, err := e.s.m.Send(ctx, Draft{Room: room, Agent: label, Text: fmt.Sprintf("who handles %d?", step), AskHandled: true})
+			must("ask", fmt.Sprintf("%s asks in %s", from, room[:6]), err)
+			sent = append(sent, &randSent{id: s.ID, author: from, ask: true})
 		case op == 9 || op == 10:
 
 			var a string

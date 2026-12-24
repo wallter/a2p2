@@ -1,6 +1,7 @@
 package localapi
 
 import (
+	"crypto/sha256"
 	"strings"
 	"testing"
 	"time"
@@ -26,7 +27,7 @@ func TestAPersonsReplyClearsTheQuestionWithAndWithoutAFile(t *testing.T) {
 		if open() != 1 {
 			t.Fatalf("%s: the question is not open", name)
 		}
-		r := call[SendFilesResp](t, m.c, "send", SendReq{Agent: human, ReplyTo: q.ID, Thread: true, Text: "y", Files: files})
+		r := call[SendResp](t, m.c, "send", SendReq{Agent: human, ReplyTo: q.ID, Text: "y", Files: files})
 		if ask {
 			if n := open(); n != 1 {
 				t.Fatalf("%s: a reply that still waits closed the question (%d open)", name, n)
@@ -42,28 +43,33 @@ func TestAPersonsReplyClearsTheQuestionWithAndWithoutAFile(t *testing.T) {
 	reply("file confirmed later", true, []string{writeFile(t, "b.log", "b log")})
 }
 
-func TestASendSaysALocalAddresseeHasBeenIdleForDaysAndSendsAnyway(t *testing.T) {
+func TestASendNamesAnAbsentAddresseeByItsFullIDWhenShortIDsCollide(t *testing.T) {
 	t.Parallel()
-	a, _ := newPair(t)
+	sa, sb := sha256.Sum256([]byte("rooms test twin-111341")), sha256.Sum256([]byte("rooms test twin-23537"))
+	a, b := newPairSeeds(t, sa[:], sb[:])
+	room := call[Room](t, a.c, "room/create", RoomReq{Room: "team"})
+	inv := call[InviteResp](t, a.c, "room/invite", InviteReq{Room: room.ID, Role: node.RoleMember})
+	pv := call[PreviewResp](t, b.c, "room/join", JoinReq{Token: inv.Token})
+	call[AcceptResp](t, b.c, "room/join/accept", AcceptReq{Token: inv.Token, Preview: pv.Preview})
+	q := call[RequestsResp](t, a.c, "requests", Empty{}).Requests[0]
+	call[ConfirmResp](t, a.c, "confirm", ConfirmReq{ID: q.ID, Text: q.Text, Approve: true})
+	call[AcceptResp](t, b.c, "room/join/accept", AcceptReq{Token: inv.Token, Preview: pv.Preview})
 	alice := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "alice", Cwd: "/w/alice"}).ID
-	call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "bob", Cwd: "/w/bob"})
-	send := func() SendResp {
-		return call[SendResp](t, a.c, "send", SendReq{Agent: alice, Text: "still on it?", To: []string{"bob"}})
+	bob := call[store.Agent](t, b.c, "register", RegisterReq{Harness: "test", Label: "bob", Cwd: "/w/bob"}).ID
+	asked := call[SendResp](t, b.c, "send", SendReq{Agent: bob, Room: room.ID, Text: "ready?"})
+	pullFrom(t, a, b, room.ID)
+
+	if r := call[SendResp](t, a.c, "send", SendReq{Agent: alice, Text: "yes", ReplyTo: asked.ID}); len(r.Notes) != 0 {
+		t.Fatalf("heard from just now: %q", r.Notes)
 	}
-	if r := send(); len(r.IdleHere) != 0 {
-		t.Fatalf("just registered: %+v", r.IdleHere)
-	}
-	a.ahead(node.IdleAfter - time.Hour)
-	if r := send(); len(r.IdleHere) != 0 {
-		t.Fatalf("under the limit: %+v", r.IdleHere)
-	}
-	a.ahead(3 * 24 * time.Hour)
-	r := send()
-	days := int((2*node.IdleAfter - time.Hour) / (24 * time.Hour))
-	if r.ID == "" || len(r.IdleHere) != 1 || r.IdleHere[0].Agent != r.To[0] || r.IdleHere[0].IdleDays != days {
-		t.Fatalf("idle: %+v", r)
-	}
-	if text := IdleText(r.IdleHere); !strings.Contains(text, r.To[0]+" (5 days)") {
-		t.Fatalf("text: %q", text)
+	a.ahead(node.QuietAfter + time.Minute)
+	for name, req := range map[string]SendReq{
+		"addressed": {Agent: alice, Room: room.ID, Text: "still there?", To: []string{"bob@" + b.id}},
+		"reply":     {Agent: alice, Text: "still there?", ReplyTo: asked.ID},
+	} {
+		r := call[SendResp](t, a.c, "send", req)
+		if len(r.Notes) != 1 || !strings.Contains(r.Notes[0], "bob@"+b.id+" (no contact with its machine for 1h 1m)") {
+			t.Fatalf("%s: %q", name, r.Notes)
+		}
 	}
 }

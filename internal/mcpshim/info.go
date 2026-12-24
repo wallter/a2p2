@@ -119,7 +119,12 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 	rooms := make([]room, 0, len(st.Rooms))
 	action := "Use MCP inbox."
 	var filteredLevels bool
+	quiet := 0
 	for _, r := range st.Rooms {
+		if r.Quiet {
+			quiet++
+			continue
+		}
 
 		if r.Unread > 0 {
 			action = "Call MCP inbox now."
@@ -141,6 +146,9 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 	out := map[string]any{
 		"agent": id, "machine": machineID(st.Node, st.IDShared), "machine_name": line(st.Name, 64), "rooms": rooms, "human": st.Human,
 		"note": note,
+	}
+	if quiet > 0 {
+		out["quiet_rooms"] = quiet
 	}
 	if sh.version != "" && st.Version != "" && sh.version != st.Version {
 		out["different_versions"] = map[string]string{"mcp": sh.version, "daemon": st.Version}
@@ -360,7 +368,7 @@ func (sh *shim) peers(ctx context.Context, in peersIn) (string, error) {
 		Pending       int       `json:"changes_waiting_for_approval,omitempty"`
 	}
 	now := time.Now()
-	rooms := []room{}
+	rooms, quietRooms := []room{}, 0
 	// The writers of other machines left out as not active, each once, unless
 	// another room lists them.
 	quiet, listed := map[string]bool{}, map[string]bool{}
@@ -396,6 +404,10 @@ func (sh *shim) peers(ctx context.Context, in peersIn) (string, error) {
 			}
 		}
 		x.AgentsOmitted = len(r.Agents) - len(x.Agents)
+		if r.Quiet {
+			quietRooms++
+			continue
+		}
 		rooms = append(rooms, x)
 	}
 	agents, omitted := node.ActiveAgents(st.Agents, now, maxLocalAgents)
@@ -435,6 +447,9 @@ func (sh *shim) peers(ctx context.Context, in peersIn) (string, error) {
 	}
 	out := map[string]any{"machine": machineID(st.Node, st.IDShared), "machine_name": machineName(st.Node, st.Name, names, st.IDShared), "rooms": rooms,
 		"local_agents": local, "local_agents_omitted": omitted, "other_machines": others}
+	if quietRooms > 0 {
+		out["quiet_rooms"] = quietRooms
+	}
 	for agent := range listed {
 		delete(quiet, agent)
 	}

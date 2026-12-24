@@ -46,10 +46,7 @@ func TestStatusShowsAJoinThatWaitsForItsAdmin(t *testing.T) {
 
 func TestCancellingAJoinNamedLikeAJoinedRoomKeepsTheRoom(t *testing.T) {
 	t.Parallel()
-	d := newDaemonForCLI(t)
-	if _, err := d.s.CreateRoom(t.Context(), "team"); err != nil {
-		t.Fatal(err)
-	}
+	d := newDaemonForCLI(t) // it holds a room called team
 	if _, _, err := d.st.AddJoin(t.Context(), store.Join{Invite: "i1", Room: "r_abc", Label: "team", Created: time.Now()}); err != nil {
 		t.Fatal(err)
 	}

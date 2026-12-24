@@ -82,11 +82,30 @@ const inviteFromHub = "issue the invite from the hub: a member that listens, is 
 const RoomOutboundNote = "nobody can join this room until a member that listens is in it, or until this machine listens"
 
 func (s *Surface) CreateRoom(ctx context.Context, label string) (RoomInfo, error) {
+	s.making.Lock()
+	defer s.making.Unlock()
+	return s.createRoom(ctx, label)
+}
+
+// createRoom is CreateRoom with s.making held. It refuses a name that a room
+// here has: commands name rooms by it.
+func (s *Surface) createRoom(ctx context.Context, label string) (RoomInfo, error) {
 	if !core.ValidLabel(label) {
 		return RoomInfo{}, userErr("a room label is 1 to 64 letters, digits, '.', '_' or '-', starting with a letter or digit")
 	}
 	if reservedLocal(label) {
 		return RoomInfo{}, userErr("the label %q is reserved for this machine's own room: choose another", LocalLabel)
+	}
+	taken, err := s.ResolveRoom(ctx, label)
+	var ue *UserError
+	switch {
+	case err == nil:
+		return RoomInfo{}, codedErr(ErrorAlreadyDone, "you already have a room called %q (%s). "+
+			"Invite to it with a2p2 invite %s, or choose another name", label, taken, label)
+	case !errors.As(err, &ue):
+		return RoomInfo{}, err
+	case ue.Code != ErrorNotFound:
+		return RoomInfo{}, codedErr(ErrorAlreadyDone, "you already have rooms called %q; choose another name", label)
 	}
 	id, err := s.r.CreateRoom(ctx, label)
 	if err != nil {
@@ -152,7 +171,7 @@ func (s *Surface) InviteMaking(ctx context.Context, room, role string, history b
 		if _, err := s.inviteAddrs(); err != nil {
 			return Invitation{}, false, err
 		}
-		r, err := s.CreateRoom(ctx, room)
+		r, err := s.createRoom(ctx, room)
 		if err != nil {
 			return Invitation{}, false, err
 		}

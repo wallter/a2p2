@@ -119,7 +119,7 @@ func TestEveryToolMakesOnlyAgentCalls(t *testing.T) {
 		{"a", "send", map[string]any{"text": "v2", "replaces": id}},
 		{"a", "send", map[string]any{"text": "", "replaces": id}},
 		{"a", "send", map[string]any{"text": "x", "room": "nope"}},
-		{"a", "send", map[string]any{"text": "x", "reply_to": "nope", "ask_handled": true}},
+		{"a", "send", map[string]any{"text": "x", "reply_to": "nope"}},
 		{"a", "ack", map[string]any{"id": "nope"}},
 		{"a", "reply", map[string]any{"id": "nope", "text": "x"}},
 		{"a", "inbox", map[string]any{"room": "nope", "wait_seconds": 1, "limit": 3}},

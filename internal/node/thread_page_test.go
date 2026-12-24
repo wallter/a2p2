@@ -71,7 +71,7 @@ func BenchmarkLongThread(b *testing.B) {
 	b.Run("recipients", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
-			if to, _, err := e.s.participants(ctx, e.s.LocalRoom(), "reader", ids[511], false); err != nil || len(to) != 2 {
+			if to, _, err := e.s.addressReply(ctx, e.s.LocalRoom(), "reader", ids[511], true); err != nil || len(to) != 2 {
 				b.Fatalf("%v: %v", to, err)
 			}
 		}

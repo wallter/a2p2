@@ -179,6 +179,7 @@ type result struct {
 	RoomLabel     string           `json:"room_label"`
 	To            []string         `json:"to"`
 	HandledReport string           `json:"handled_report"`
+	Note          string           `json:"note"`
 	Notice        string           `json:"notice"`
 	MarkedSeen    bool             `json:"marked_seen"`
 	Messages      []localapi.Entry `json:"messages"`
@@ -424,7 +425,7 @@ func TestSendInboxReplyAckThroughTheDaemon(t *testing.T) {
 	}
 
 	out = ok(t, b, "reply", map[string]any{"id": id, "text": "pong"})
-	if r := parse(t, out); !strings.HasPrefix(r.HandledReport, "sent") || len(r.To) != 1 || r.To[0] != alice ||
+	if r := parse(t, out); r.HandledReport != "" || len(r.To) != 1 || r.To[0] != alice ||
 		r.RoomLabel != "local" {
 		t.Fatalf("reply = %q", out)
 	}
@@ -463,7 +464,6 @@ func TestSendInboxReplyAckThroughTheDaemon(t *testing.T) {
 	if es := parseEntries(t, ok(t, b, "inbox", nil)); len(es) != 1 || es[0].Kind != "withdrawn" {
 		t.Fatalf("withdrawn = %+v", es)
 	}
-	ok(t, a, "send", map[string]any{"text": "to all", "to": []string{"everyone"}, "ask_handled": true})
 }
 
 func TestInboxForgedHeadersStayInert(t *testing.T) {
@@ -645,7 +645,7 @@ func TestAckRefusalsSayWhy(t *testing.T) {
 		reason string
 	}{
 		{b, strings.Repeat("0", 32), "no message"},
-		{b, plain, "not addressed to you and did not ask"},
+		{b, plain, "not addressed to you; reply"},
 		{a, direct, "you wrote this message"},
 		{b, direct, "read it first"},
 	} {
@@ -675,7 +675,7 @@ func TestAckAfterReplySucceedsAndSaysItWasAlreadyReported(t *testing.T) {
 	bob := agentID(t, b)
 	id := idOf(t, ok(t, a, "send", map[string]any{"text": "please review", "to": []string{bob}}))
 	ok(t, b, "inbox", nil)
-	if r := parse(t, ok(t, b, "reply", map[string]any{"id": id, "text": "done"})); !strings.HasPrefix(r.HandledReport, "sent:") {
+	if r := parse(t, ok(t, b, "reply", map[string]any{"id": id, "text": "done"})); r.HandledReport != "" {
 		t.Fatalf("reply = %+v", r)
 	}
 	out := ok(t, b, "ack", map[string]any{"id": id})
@@ -687,7 +687,7 @@ func TestAckAfterReplySucceedsAndSaysItWasAlreadyReported(t *testing.T) {
 	if err := c.Call(context.Background(), "trace", localapi.IDReq{ID: id}, &tr); err != nil || len(tr.Handled) != 1 {
 		t.Fatalf("one report expected: %+v %v", tr, err)
 	}
-	if r2 := parse(t, ok(t, b, "reply", map[string]any{"id": id, "text": "and more"})); !strings.HasPrefix(r2.HandledReport, "sent before") {
+	if r2 := parse(t, ok(t, b, "reply", map[string]any{"id": id, "text": "and more"})); r2.HandledReport != "" {
 		t.Fatalf("second reply = %+v", r2)
 	}
 
@@ -716,7 +716,7 @@ func TestReplySaysWhatItDidAndCanNameRecipients(t *testing.T) {
 		t.Fatalf("carol's inbox = %+v", es)
 	}
 	r = parse(t, ok(t, k, "reply", map[string]any{"id": es[1].ID, "text": "ok"}))
-	if len(r.To) != 2 || !slices.Contains(r.To, bob) || !slices.Contains(r.To, alice) || !strings.HasPrefix(r.HandledReport, "sent") {
+	if !slices.Equal(r.To, []string{bob}) || r.HandledReport != "" {
 		t.Fatalf("carol's reply = %+v", r)
 	}
 }
@@ -938,7 +938,7 @@ func BenchmarkToolListWire(b *testing.B) {
 	}
 }
 
-func TestASecretLookingSendThroughMCPIsRefusedUntilAllowed(t *testing.T) {
+func TestASecretLookingSendThroughMCPIsRefusedAndNamesTheCommandThatAllowsIt(t *testing.T) {
 	t.Parallel()
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
@@ -946,14 +946,10 @@ func TestASecretLookingSendThroughMCPIsRefusedUntilAllowed(t *testing.T) {
 	text := "key ghp_" + strings.Repeat("a1B2", 9)
 
 	out, isErr := call(t, a, "send", map[string]any{"text": text, "to": []string{bob}})
-	if !isErr || !strings.Contains(out, "secret_in_plaintext") || strings.Contains(out, "ghp_") {
+	if !isErr || !strings.Contains(out, "secret_in_plaintext") || !strings.Contains(out, "a2p2 send --allow-secret") || strings.Contains(out, "ghp_") {
 		t.Fatalf("send = %q, error %v", out, isErr)
 	}
 	if s := ok(t, b, "inbox", nil); !isEmpty(t, s) {
 		t.Fatalf("a refused send reached the inbox: %s", s)
-	}
-	ok(t, a, "send", map[string]any{"text": text, "to": []string{bob}, "allow_secret": true})
-	if es := parseEntries(t, ok(t, b, "inbox", nil)); len(es) != 1 || es[0].Text != text {
-		t.Fatalf("inbox = %+v", es)
 	}
 }

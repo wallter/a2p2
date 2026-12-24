@@ -25,6 +25,8 @@ type Draft struct {
 
 	ReplyVersion string
 
+	// AskHandled asks the readers of a room post for handled reports. No
+	// command sets it since v0.20.0; records that do are still read.
 	AskHandled bool
 
 	Key *store.ClientRef
@@ -38,39 +40,6 @@ type SecretHold struct {
 	Data    []byte
 	Allowed []string
 	TTL     time.Duration
-}
-
-type Sent struct {
-	ID      string
-	Room    string
-	Created time.Time
-
-	Message string
-
-	ReplyVersion string
-
-	To []core.Addressee
-
-	Already bool
-
-	Label string
-
-	OnlyMachine bool
-
-	ToOmitted int
-
-	NotRegistered []core.Addressee
-
-	NotSeen []core.Addressee
-
-	Quiet []QuietMachine
-}
-
-const QuietAfter = time.Hour
-
-type QuietMachine struct {
-	Node      string
-	LastHeard time.Time
 }
 
 func (m *Machine) Send(ctx context.Context, d Draft) (Sent, error) {
@@ -150,6 +119,9 @@ func sendDecide(d Draft, to *[]core.Addressee, replied *string) func(v *roomView
 			if *replied, _, err = currentVersion(v, d.Agent, p); err != nil {
 				return err
 			}
+			if err := v.answered(d.Agent, p, *replied); err != nil {
+				return err
+			}
 			f.Parent, f.Thread = p.id, p.f.Thread
 			if f.Thread == "" {
 				f.Thread = p.id
@@ -166,7 +138,7 @@ func sendDecide(d Draft, to *[]core.Addressee, replied *string) func(v *roomView
 		})
 		f.To = slices.Compact(f.To)
 		if f.AskHandled && len(f.To) > 0 {
-			return userErr("omit ask_handled for an addressed message. Recipients can already report completion with ack")
+			return userErr("a message with addressees does not ask for handled reports")
 		}
 		*to = slices.Clone(f.To)
 		return nil

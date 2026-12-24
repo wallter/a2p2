@@ -40,9 +40,6 @@ function renderToNote() {
   } else if (recipient) {
     const action = S.reply ? "Reply" : "Send";
     note.append("Addressed to ", iso(recipient), ". Everyone in the room can read this.");
-    for (const [label, when] of absentAmong(targets.length ? targets : [sel.value || (S.reply ? replyTarget(S.reply).from : "")])) {
-      note.append(" ", iso(escapeDisplay(label)), " has not used a2p2 " + when + " and may not read it.");
-    }
     b.textContent = action;
     b.setAttribute("aria-label", action + " to " + recipient);
   } else {
@@ -162,12 +159,12 @@ async function submit() {
   const targetNames = targets.map(recipientName).join(", ");
 
   if (S.reply) { body.reply_to = S.reply.id; body.reply_version = S.reply.version || ""; }
-  $("err").textContent = "";
-  $("send-status").textContent = "";
+  $("err").textContent = $("send-notes").textContent = $("send-status").textContent = "";
   sending.add(dest);
   updateCompose();
+  let notes;
   try {
-    await api("/api/send", body);
+    notes = sendNotes(await api("/api/send", body)).join(" ");
   } catch (e) {
     if (e.unsent) {
       if (S.room === dest) $("err").textContent = notSent(e);
@@ -187,7 +184,8 @@ async function submit() {
     sending.delete(dest);
     if (S.room === dest) updateCompose();
   }
-  if (reply) settleReplied(reply); // not awaited: the message box is cleared first
+  if (S.room === dest) $("send-notes").textContent = notes;
+  else if (notes) tell("Sent in " + roomLabel(dest) + ". " + notes);
   try {
 
     const unchanged = (value, recipient, parent) => value === draft && recipient === to &&

@@ -159,34 +159,24 @@ async function finishQuestion(m, onScreen = questionOnScreen) {
 }
 
 const answering = new Set();
+// sendNotes is what the daemon says about a message sent: who may not read it
+// soon, who is not told.
+const sendNotes = (sent) => (sent.notes || []).map(escapeDisplay);
 
 const refused = e => e.status >= 400 && e.status < 500;
 async function sendAnswer(m, text, error) {
   if (answering.has(m.key)) return;
   answering.add(m.key);
-  let sent = false;
   try {
     if (!questionOnScreen(m)) return showQuestionError(m, error, "The question changed. Read the new version first.");
-    await api("/api/send", { room: m.room, text, reply_to: m.id, reply_version: m.version });
-    sent = true;
-    await finishQuestion(m);
-    tell("Replied to " + escapeDisplay(m.from) + " in " + roomLabel(m.room) + ".");
+    const sent = await api("/api/send", { room: m.room, text, reply_to: m.id, reply_version: m.version });
+    tell(["Replied to " + escapeDisplay(m.from) + " in " + roomLabel(m.room) + ".", ...sendNotes(sent)].join(" "));
+    S.sigs.n = "";
+    refresh(true);
   } catch (e) {
-    const message = e.unsent ? notSent(e) : sent ? "Reply sent. Could not mark the question handled. " + e.message
-      : refused(e) ? "Reply refused. " + e.message
+    const message = e.unsent ? notSent(e) : refused(e) ? "Reply refused. " + e.message
       : "Reply unconfirmed. " + e.message.replace(/\.?$/, ".") + " Check room history before resending.";
     showQuestionError(m, error, message);
-  } finally { answering.delete(m.key); }
-}
-// A reply sent from the message box settles the open question it answers, as
-// the card's button does. An edited question has another version and stays open.
-async function settleReplied(reply) {
-  const m = S.questions.find((q) => q.id === reply.id && q.version === reply.version);
-  if (!m || answering.has(m.key)) return;
-  answering.add(m.key);
-  try { await finishQuestion(m, () => true); } catch (e) {
-    const card = Array.from($("questions").children).find((c) => c.dataset.key === m.key);
-    showQuestionError(m, card?.querySelector("div.question-error") || {}, "Reply sent. Could not mark the question handled. " + e.message);
   } finally { answering.delete(m.key); }
 }
 async function dismissQuestion(m, error) {

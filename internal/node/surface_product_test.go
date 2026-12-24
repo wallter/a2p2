@@ -20,10 +20,10 @@ func TestSurfaceAckRefusalsSayWhyAndTheRuleIsUnchanged(t *testing.T) {
 	e.level(bob, "", store.LevelAll)
 	direct := e.send(SendInput{Agent: alice, Text: "for bob", To: []string{bob}})
 	plain := e.send(SendInput{Agent: alice, Text: "for all"})
-	asked := e.send(SendInput{Agent: alice, Text: "asked", AskHandled: true})
+	asked := e.asks("alice", "asked")
 	for _, c := range []struct{ agent, id, want string }{
 		{bob, strings.Repeat("0", 32), "no message"},
-		{bob, plain.ID, "not addressed to you and did not ask"},
+		{bob, plain.ID, "not addressed to you; reply"},
 		{alice, asked.ID, "you wrote this message"},
 		{bob, direct.ID, "read it first"},
 		{bob, asked.ID, "read it first"},
@@ -132,9 +132,9 @@ func TestSurfaceThreadReplyAddresseesAreCappedWithTheParentsAuthorKept(t *testin
 		}
 	}
 	me := e.agent("me")
-	r := e.send(SendInput{Agent: me, Text: "to all of you", ReplyTo: first.ID, Thread: true})
-	if len(r.To) != core.MaxTo || r.ToOmitted != 4 {
-		t.Fatalf("%d addressed, %d left out", len(r.To), r.ToOmitted)
+	r := e.send(SendInput{Agent: me, Text: "to all of you", ReplyTo: first.ID, To: []string{All}})
+	if len(r.To) != core.MaxTo || len(r.NotTold) != 4 {
+		t.Fatalf("%d addressed, %d left out", len(r.To), len(r.NotTold))
 	}
 	if !slices.ContainsFunc(r.To, func(a core.Addressee) bool { return AgentID(a) == e.s.agentID("w00", e.s.m.ID) }) {
 		t.Fatalf("the parent's author is not addressed: %+v", r.To)
@@ -159,7 +159,7 @@ func TestConsoleSkipsWriterHistoryButKeepsTheLocalDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	peers, err := e.s.PeerStatus(ctx)
+	peers, err := e.s.PeerStatus(ctx, "")
 	if err != nil {
 		t.Fatal(err)
 	}

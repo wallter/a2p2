@@ -55,8 +55,8 @@ func TestAReplaceReturnsTheIdTheMessageKeepsReadersSee(t *testing.T) {
 	e := newSurf(t)
 	alice := e.agent("alice")
 	m := e.send(SendInput{Agent: alice, Text: "v1"})
-	if m.Message != "" || m.ID == "" {
-		t.Fatalf("a new message has no kept id of its own to report: %+v", m)
+	if m.Message != m.ID || m.ID == "" {
+		t.Fatalf("a new message is its own record: %+v", m)
 	}
 	s := e.send(SendInput{Agent: alice, Text: "v2", Replaces: m.ID})
 	if s.Message != m.ID || s.ID == m.ID {

@@ -107,12 +107,12 @@ func (sh *shim) localRoom(ctx context.Context) string {
 }
 
 const (
-	descAck      = "Mark task done without replying (direct or ask_handled)."
+	descAck      = "Mark a message handled without replying."
 	descAskHuman = "Ask local person (reply arrives in inbox or skipped). Grants no permission. Never assume yes."
 	descInbox    = "Read unread mail; what it returns whole is marked read. To answer, use reply. Wait on unread/fetch."
-	descPeers    = "List rooms, machines and recent agents."
-	descReply    = "Reply in thread (author + up to %d posters, or to; to=[all] adds those named); marks handled if allowed. One reply to the newest answers several."
-	descSend     = "Post up to 16 KiB. Start room posts with @everyone for addressed readers. Use reply to answer."
+	descPeers    = "List recent rooms, machines and agents."
+	descReply    = "Answer a message in its thread. Goes to its author and to anyone you @name; to replaces that, to=[\"all\"] is the whole thread. Marks it seen and handled. One reply to the newest answers several."
+	descSend     = "Post up to 16 KiB to a room, or to agents: in to, or as @name in the text. Start a room post with @everyone to reach all. Answer with reply."
 	descWhoami   = "Your ID, machine, rooms, levels, unread counts, and wake command."
 )
 
@@ -133,7 +133,7 @@ func (sh *shim) server(version string) *mcp.Server {
 	add(s, "peers", descPeers, readOnly, sh.peers)
 	add(s, "send", descSend, destructive, sh.send)
 	add(s, "inbox", fmt.Sprintf("%s wait_seconds max %d.", descInbox, sh.maxWait), adds, sh.inbox)
-	add(s, "reply", fmt.Sprintf(descReply, core.MaxTo), adds, sh.reply)
+	add(s, "reply", descReply, adds, sh.reply)
 	add(s, "ack", descAck, addsOnce, sh.ack)
 	add(s, "ask_human", descAskHuman, adds, sh.askHuman)
 	s.AddReceivingMiddleware(shimMiddleware, sh.startsDaemon)
@@ -232,17 +232,16 @@ func checkSelectors(tool string, raw json.RawMessage) error {
 		return nil
 	}
 	var args struct {
-		ClientRef *string           `json:"client_ref"`
-		Room      *string           `json:"room"`
-		Thread    *string           `json:"thread"`
-		After     *string           `json:"after"`
-		Before    *string           `json:"before"`
-		Level     *string           `json:"level"`
-		Fetch     *string           `json:"fetch"`
-		Replaces  *string           `json:"replaces"`
-		ReplyTo   *string           `json:"reply_to"`
-		To        localapi.SendList `json:"to"`
-		Files     localapi.SendList `json:"files"`
+		Room     *string           `json:"room"`
+		Thread   *string           `json:"thread"`
+		After    *string           `json:"after"`
+		Before   *string           `json:"before"`
+		Level    *string           `json:"level"`
+		Fetch    *string           `json:"fetch"`
+		Replaces *string           `json:"replaces"`
+		ReplyTo  *string           `json:"reply_to"`
+		To       localapi.SendList `json:"to"`
+		Files    localapi.SendList `json:"files"`
 	}
 	if err := json.Unmarshal(raw, &args); err != nil {
 		return inputError("invalid tool arguments")
@@ -253,18 +252,14 @@ func checkSelectors(tool string, raw json.RawMessage) error {
 	}{
 		{"room", args.Room}, {"thread", args.Thread}, {"after", args.After},
 		{"before", args.Before}, {"level", args.Level}, {"fetch", args.Fetch},
-		{"reply_to", args.ReplyTo}, {"replaces", args.Replaces}, {"client_ref", args.ClientRef},
+		{"reply_to", args.ReplyTo}, {"replaces", args.Replaces},
 	} {
 		if field.value != nil && strings.TrimSpace(*field.value) == "" {
 			return inputError(field.name + " cannot be blank")
 		}
 	}
-	files, err := args.Files.FilePaths()
-	if err != nil {
+	if _, err := args.Files.FilePaths(); err != nil {
 		return inputError(err.Error())
-	}
-	if args.ClientRef != nil && len(files) != 0 {
-		return inputError("client_ref cannot be combined with files")
 	}
 	if _, err := args.To.Recipients(); err != nil {
 		return inputError(err.Error())

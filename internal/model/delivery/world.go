@@ -353,7 +353,42 @@ func (w *World) send(id MachineID, agent string, msg Msg, manifest string) (Reco
 		}
 	}
 	sort.Slice(r.To, func(i, j int) bool { return r.To[i].String() < r.To[j].String() })
+	if msg.Parent != "" {
+		if err := w.answered(m, agent, m.get(msg.Parent)); err != nil {
+			return "", err
+		}
+	}
 	return w.write(m, r, msg.Body).ID, nil
+}
+
+// answered confirms the message t for the agent that replies to it, if t is
+// mail for the agent and any view showed the agent its current version.
+func (w *World) answered(m *Machine, agent string, t *held) error {
+	g := m.st.agents[agent]
+	if g == nil || !relevant(t.rec, m.ID, agent) {
+		return nil
+	}
+	_, confirmed := g.seenMsg[t.rec.ID]
+	_, ver, wait := m.currentText(t)
+	if t.dropped != Live && (t.dropped != Expired || !confirmed) || wait != nil || m.newestExpired(ver) || !shownVersion(g, t.rec.ID, m.get(ver)) {
+		return nil
+	}
+	e := Entry{Key: string(t.rec.ID), Kind: Shown, Record: t.rec.ID, Message: t.rec.ID, Version: ver}
+	if confirmed {
+		e.Key, e.Kind, e.Record = string(ver), ReplacedNotice, ver
+	}
+	if g.seen[e.Key] {
+		return nil
+	}
+	listed, had := g.receipts[e.Key]
+	g.receipts[e.Key] = ver
+	ok, err := w.Confirm(m.ID, agent, []Entry{e})
+	if err == nil && !ok[0] {
+		if delete(g.receipts, e.Key); had {
+			g.receipts[e.Key] = listed
+		}
+	}
+	return err
 }
 
 func canHandle(msg *Record, m MachineID, agent string) bool {

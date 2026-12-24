@@ -11,6 +11,10 @@ import (
 const MaxPeerAgents = 25
 
 // agentLatest is the agent's own last call, or its registration if it made none.
+// IdleAfter is how long an agent of this machine goes without using a2p2
+// before it no longer counts as active.
+const IdleAfter = 3 * 24 * time.Hour
+
 func agentLatest(a store.Agent) time.Time {
 	if !a.LastActive.IsZero() {
 		return a.LastActive

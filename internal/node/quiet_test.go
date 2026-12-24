@@ -1,95 +1,12 @@
 package node
 
 import (
-	"context"
 	"fmt"
-	"slices"
 	"testing"
 	"time"
 
-	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
 )
-
-func quietRig(t *testing.T) (a, b *pnode, s *Surface, room, agent string, clock *time.Time) {
-	t.Helper()
-	clock = lclock()
-	net := newMemNet()
-	a, b = newPNode(t, net, "a", newLNode(t, "a", clock)), newPNode(t, net, "b", newLNode(t, "b", clock))
-	room = a.create("team")
-	a.change(room, Change{Kind: core.EntryAdd, Target: b.id, Name: "bee", History: true})
-	b.pin(room, a.lnode)
-	b.mustPull(room, a, PullOpts{})
-	s, err := OpenSurface(context.Background(), b.m, b.r, SurfaceOpts{Name: "bee"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ag, err := s.Register(context.Background(), "claude", "lead", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return a, b, s, room, ag.ID, clock
-}
-
-func TestSendNamesTheAddresseesMachineThatHasBeenSilentSinceItsLastPull(t *testing.T) {
-	t.Parallel()
-	a, b, s, room, agent, clock := quietRig(t)
-	heard := *clock
-	w1, w2 := "w1@"+short(a.id), "w2@"+short(a.id)
-	send := func(to ...string) []QuietMachine {
-		t.Helper()
-		sent, err := s.Send(context.Background(), SendInput{Agent: agent, Room: room, Text: "brief", To: to})
-		if err != nil || sent.ID == "" {
-			t.Fatalf("send: %+v %v", sent, err)
-		}
-		return sent.Quiet
-	}
-	*clock = heard.Add(QuietAfter)
-	if q := send(w1); len(q) != 0 {
-		t.Fatalf("at the limit: %+v", q)
-	}
-	*clock = heard.Add(QuietAfter + time.Minute)
-	if q := send(w1, "x@"+short(b.id), w2); len(q) != 1 || q[0].Node != a.id || !q[0].LastHeard.Equal(heard) {
-		t.Fatalf("past the limit: %+v, want %s once, last heard %v", q, short(a.id), heard)
-	}
-	if q := send("x@" + short(b.id)); len(q) != 0 {
-		t.Fatalf("this machine named as quiet: %+v", q)
-	}
-	if q := send(); len(q) != 0 {
-		t.Fatalf("a room-wide message: %+v", q)
-	}
-}
-
-func TestAnIdleMemberThatIsUpIsNeverCalledQuiet(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name  string
-		touch func(a, b *pnode, room string)
-	}{
-		{"this machine pulls", func(a, b *pnode, room string) { b.mustPull(room, a, PullOpts{}) }},
-		{"the member pulls from here", func(a, b *pnode, room string) { a.mustPull(room, b, PullOpts{}) }},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			a, b, s, room, agent, clock := quietRig(t)
-			*clock = clock.Add(3 * QuietAfter)
-			tc.touch(a, b, room)
-			*clock = clock.Add(QuietAfter / 2)
-			sent, err := s.Send(context.Background(), SendInput{Agent: agent, Room: room, Text: "brief", To: []string{"w1@" + short(a.id)}})
-			if err != nil || len(sent.Quiet) != 0 {
-				t.Fatalf("quiet %+v %v", sent.Quiet, err)
-			}
-		})
-	}
-}
-
-func TestSendToAMachineNeverHeardFromSaysSo(t *testing.T) {
-	t.Parallel()
-	other, _, s, room, agent := sharedRoom(t, "ops")
-	sent, err := s.Send(context.Background(), SendInput{Agent: agent, Room: room, Text: "brief", To: []string{"w1@" + short(other.id)}})
-	if err != nil || len(sent.Quiet) != 1 || sent.Quiet[0].Node != other.id || !sent.Quiet[0].LastHeard.IsZero() {
-		t.Fatalf("quiet %+v %v", sent.Quiet, err)
-	}
-}
 
 func TestRecentAgentsLeavesOutFinishedWorkersAndCountsThem(t *testing.T) {
 	t.Parallel()
@@ -113,37 +30,5 @@ func TestRecentAgentsLeavesOutFinishedWorkersAndCountsThem(t *testing.T) {
 	}
 	if all[0].ID != "old0" || all[6].ID != "me" {
 		t.Fatal("the caller's list was reordered")
-	}
-}
-
-func TestAMachineHeardFromInAnotherRoomIsNotQuiet(t *testing.T) {
-	t.Parallel()
-	a, b, s, room, agent, clock := quietRig(t)
-	other := a.create("other")
-	a.change(other, Change{Kind: core.EntryAdd, Target: b.id, Name: "bee", History: true})
-	b.pin(other, a.lnode)
-	*clock = clock.Add(3 * QuietAfter)
-	b.mustPull(other, a, PullOpts{})
-	sent, err := s.Send(context.Background(), SendInput{Agent: agent, Room: room, Text: "brief", To: []string{"w1@" + short(a.id)}})
-	if err != nil || len(sent.Quiet) != 0 {
-		t.Fatalf("quiet %+v %v", sent.Quiet, err)
-	}
-}
-
-func TestAMachineRemovedFromTheRoomIsNotCalledQuiet(t *testing.T) {
-	t.Parallel()
-	other, _, s, room, _ := sharedRoom(t, "ops")
-	to := []core.Addressee{{Agent: "w1", Node: other.id}}
-	if q := s.quietMachines(context.Background(), room, to); len(q) != 1 {
-		t.Fatalf("a member never heard from: %+v", q)
-	}
-	st, err := s.r.State(room)
-	if err != nil {
-		t.Fatal(err)
-	}
-	st.Members = slices.DeleteFunc(slices.Clone(st.Members), func(n string) bool { return n == other.id })
-	s.r.setState(room, &st)
-	if q := s.quietMachines(context.Background(), room, to); len(q) != 0 {
-		t.Fatalf("a removed machine: %+v", q)
 	}
 }

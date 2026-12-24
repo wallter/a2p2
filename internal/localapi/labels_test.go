@@ -217,28 +217,6 @@ func TestRegistrationsAndTheWakeHooksCallsAreNoActivityOfTheAgent(t *testing.T) 
 	}
 }
 
-func TestASendSaysWhenThisMachineIsTheOnlyMemberOfTheRoom(t *testing.T) {
-	t.Parallel()
-	a, b := newPair(t)
-	alice := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "alice", Cwd: "/w/alice"}).ID
-	if r := call[SendResp](t, a.c, "send", SendReq{Agent: alice, Text: "local"}); !r.OnlyMachine {
-		t.Fatalf("local room send: %+v", r)
-	}
-	room := call[Room](t, a.c, "room/create", RoomReq{Room: "team"})
-	if r := call[SendResp](t, a.c, "send", SendReq{Agent: alice, Room: "team", Text: "alone"}); !r.OnlyMachine {
-		t.Fatalf("new room send: %+v", r)
-	}
-	inv := call[InviteResp](t, a.c, "room/invite", InviteReq{Room: room.ID, Role: node.RoleMember})
-	pv := call[PreviewResp](t, b.c, "room/join", JoinReq{Token: inv.Token})
-	call[AcceptResp](t, b.c, "room/join/accept", AcceptReq{Token: inv.Token, Preview: pv.Preview})
-	q := call[RequestsResp](t, a.c, "requests", Empty{}).Requests[0]
-	call[ConfirmResp](t, a.c, "confirm", ConfirmReq{ID: q.ID, Approve: true, Text: q.Text})
-	if r := call[SendResp](t, a.c, "send", SendReq{Agent: alice, Room: "team", Text: "together"}); r.OnlyMachine {
-		t.Fatalf("send with a second member: %+v", r)
-	}
-}
-
-// A watcher may run for days with no agent behind it.
 func TestAWatchersCallsAreNoActivityOfTheAgent(t *testing.T) {
 	t.Parallel()
 	a, _ := newPair(t)

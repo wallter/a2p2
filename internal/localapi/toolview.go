@@ -52,25 +52,6 @@ func ToolChangedByPerson(changedBy string, here bool) string {
 	return ToolPerson(changedBy, here)
 }
 
-const maxQuietNamed = 3
-
-func QuietText(ms []QuietMachine) string {
-	var names []string
-	for _, m := range ms[:min(len(ms), maxQuietNamed)] {
-		last := "never"
-		if t, err := time.Parse(time.RFC3339, m.LastHeard); err == nil {
-			last = "last " + t.UTC().Format("2006-01-02T15:04Z")
-		}
-		names = append(names, display.EscapeDisplay(m.Machine)+" ("+last+")")
-	}
-	who := strings.Join(names, ", ")
-	if n := len(ms) - maxQuietNamed; n > 0 {
-		who += fmt.Sprintf(" and %d more", n)
-	}
-	return fmt.Sprintf("This machine has had no direct contact for over %d minutes with: %s. Perhaps asleep or offline, so an answer may take long; the message is saved and waits",
-		int(node.QuietAfter/time.Minute), who)
-}
-
 // NotActiveText is the rule of node.AgentActive, as a list says whom it left out.
 var NotActiveText = fmt.Sprintf("not active in %d days and with no open wait", int(node.IdleAfter/(24*time.Hour)))
 

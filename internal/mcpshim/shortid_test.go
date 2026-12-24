@@ -59,7 +59,7 @@ func TestAnInboxReplyNamesTheMessageItAnswersByShortIDAndFirstWords(t *testing.T
 	if err := json.Unmarshal([]byte(r), &a); err != nil || a.Handled != p.Messages[0].ID || len(a.Report) != node.ShortIDLen {
 		t.Fatalf("ack by short id: %s %v", r, err)
 	}
-	if out := ok(t, w, "reply", map[string]any{"id": p.Messages[1].ID, "text": "thanks"}); !strings.Contains(out, `"handled_report":"sent`) {
+	if out := ok(t, w, "reply", map[string]any{"id": p.Messages[1].ID, "text": "thanks"}); strings.Contains(out, "handled_report") {
 		t.Fatalf("reply by short id: %s", out)
 	}
 }

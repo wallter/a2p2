@@ -223,15 +223,14 @@ func (s *Store) stagingHeld(room string) (r, m int64) {
 }
 
 type SendDraft struct {
-	Agent      string           `json:"agent"`
-	Text       string           `json:"text"`
-	To         []core.Addressee `json:"to,omitempty"`
-	Everyone   bool             `json:"everyone,omitempty"`
-	Parent     string           `json:"parent,omitempty"`
-	AskHandled bool             `json:"ask_handled,omitempty"`
-	Replaces   string           `json:"replaces,omitempty"`
-	Base       string           `json:"base,omitempty"`
-	Members    int              `json:"members,omitempty"`
+	Agent    string           `json:"agent"`
+	Text     string           `json:"text"`
+	To       []core.Addressee `json:"to,omitempty"`
+	Everyone bool             `json:"everyone,omitempty"`
+	Parent   string           `json:"parent,omitempty"`
+	Replaces string           `json:"replaces,omitempty"`
+	Base     string           `json:"base,omitempty"`
+	Members  int              `json:"members,omitempty"`
 
 	MemberSet string      `json:"member_set,omitempty"`
 	Files     []DraftFile `json:"files"`

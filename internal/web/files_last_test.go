@@ -27,7 +27,7 @@ func TestThePageShowsTheReplacementOfABroadcastReplyAsABroadcast(t *testing.T) {
 	if _, err := e.s.AskBeforeFiles(e.ctx, "team", true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.s.SendFiles(e.ctx, node.SendInput{Agent: alice, Replaces: reply.ID, Text: "for all, with a file"}, []string{p}); err != nil {
+	if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Replaces: reply.ID, Text: "for all, with a file", Files: []string{p}}); err != nil {
 		t.Fatal(err)
 	}
 	st := e.state(t)
@@ -56,7 +56,7 @@ func TestAReplyWithAFileSaysItGoesToTheParentsAuthor(t *testing.T) {
 	if _, err := e.s.AskBeforeFiles(e.ctx, "team", true); err != nil {
 		t.Fatal(err)
 	}
-	r, err := e.s.SendFiles(e.ctx, node.SendInput{Agent: alice, ReplyTo: parent.ID, Text: "here"}, []string{p})
+	r, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, ReplyTo: parent.ID, Text: "here", Files: []string{p}})
 	if err != nil {
 		t.Fatal(err)
 	}

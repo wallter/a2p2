@@ -26,7 +26,7 @@ func sendFile(t *testing.T, m *machine, agent, room, name, data string) (string,
 	if err := os.WriteFile(p, []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	w := call[localapi.SendFilesResp](m, "send", localapi.SendReq{Agent: agent, Room: room, Text: "numbers attached", Files: []string{p}})
+	w := call[localapi.SendResp](m, "send", localapi.SendReq{Agent: agent, Room: room, Text: "numbers attached", Files: []string{p}})
 	if w.State != node.RequestSent {
 		t.Fatalf("send = %+v", w)
 	}

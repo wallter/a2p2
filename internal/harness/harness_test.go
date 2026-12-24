@@ -309,7 +309,7 @@ func TestDoctor(t *testing.T) {
 	o.Run = fakeCLI(o.HomeDir)
 	cs := Doctor(o)
 
-	if len(cs) != 4 || !cs[0].OK || !cs[1].OK || !strings.Contains(cs[0].Info, "a2p2 install claude") {
+	if len(cs) != 2 || !cs[0].OK || !cs[1].OK || !strings.Contains(cs[0].Info, "a2p2 install claude") {
 		t.Fatalf("before install: %+v", cs)
 	}
 	Install("claude", o)

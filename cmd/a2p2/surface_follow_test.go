@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"regexp"
@@ -51,9 +52,9 @@ func TestAckWithANoteSaysAckTakesNoneAndPointsToSend(t *testing.T) {
 func TestSubcommandHelpListsArgumentsPurposeAndHarnesses(t *testing.T) {
 	for _, c := range []struct{ args, want []string }{
 		{[]string{"send", "-h"}, []string{"a2p2 send [flags] TEXT", "Post a message", "Flags:", "-reply-to"}},
-		{[]string{"reply", "-h"}, []string{"a2p2 reply [flags] ID TEXT", "marking the original handled", "Flags:", "-to"}},
-		{[]string{"install", "-h"}, []string{"Harnesses: claude, codex, agy, opencode, hermes, pi.", "-dry-run"}},
-		{[]string{"uninstall", "-h"}, []string{"Remove what install added", "Harnesses: claude"}},
+		{[]string{"reply", "-h"}, []string{"a2p2 reply [flags] ID TEXT", "mark it seen and handled", "Flags:", "-to"}},
+		{[]string{"install", "-h"}, []string{"a2p2 install <claude|codex|agy|opencode|hermes|pi>", "--dry-run"}},
+		{[]string{"uninstall", "-h"}, []string{"Remove what install added", "a2p2 uninstall <claude|"}},
 		{[]string{"trace", "-h"}, []string{"a2p2 trace ID", "-wait"}},
 		{[]string{"room", "-h"}, []string{"list [ROOM]", "Invites are a2p2 invite"}},
 		{[]string{"net", "check", "-h"}, []string{"a2p2 net check", "-invite"}},
@@ -71,16 +72,22 @@ func TestSubcommandHelpListsArgumentsPurposeAndHarnesses(t *testing.T) {
 }
 
 func TestUnknownCommandsNamedLikeMCPToolsPointToTheCLIEquivalent(t *testing.T) {
+	t.Setenv("A2P2_HOME", t.TempDir())
 	for name, want := range map[string]string{
-		"ask_human": "send --to human@MACHINE", "peers": "a2p2 room list ROOM",
+		"ask_human": "send --to human@MACHINE", "rooms": "a2p2 room list ROOM", "read": "a2p2 inbox",
+		"search": "a2p2 history WORD", "upgrade": "run the installer again", "log": "a2p2 history",
+		"sned": "did you mean a2p2 send?", "histroy": "did you mean a2p2 history?", "stauts": "did you mean a2p2 status?",
+		"nonsense": "run a2p2 help",
 	} {
 		_, err := runTop(t, name)
-		if err == nil || !strings.Contains(err.Error(), want) {
+		if !errors.Is(err, errUsage) || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", name, err, want)
 		}
 	}
-	if _, err := runTop(t, "nonsense"); err == nil || !strings.Contains(err.Error(), "run a2p2 help") {
-		t.Errorf("nonsense: %v", err)
+	for _, args := range [][]string{{"bogus"}, {"room", "bogus"}} {
+		if _, err := runTop(t, "help", args...); !errors.Is(err, errUsage) {
+			t.Errorf("help %v: %v, want a usage error", args, err)
+		}
 	}
 }
 

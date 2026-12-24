@@ -11,7 +11,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/wallter/a2p2/internal/core"
-	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -20,7 +19,6 @@ func send(c *cmd, args []string) error {
 	roomName := c.scopeFlag("room", "room label or id (default: local)")
 	replyTo := c.scopeFlag("reply-to", "message id this replies to")
 	allowSecret := c.fs.Bool("allow-secret", false, "send text the secret check refused (a false positive only)")
-	askHandled := c.fs.Bool("ask-handled", false, "request handling reports for a room-wide post only")
 	replaces := c.scopeFlag("replaces", `edit your message. To withdraw, pass an explicit empty argument ""`)
 	var clientRef string
 	c.fs.Func("client-ref", "reuse this `KEY` to retry the same text send within 30 days (1 to 128 printable ASCII bytes, no files)", func(key string) error {
@@ -30,26 +28,25 @@ func send(c *cmd, args []string) error {
 		clientRef = key
 		return nil
 	})
-	var to, files, choices multi
-	c.fs.Var(&to, "to", "agent label or ID (repeatable), or everyone alone. Start room posts with @everyone to reach agents at level addressed")
+	var to names
+	var files, choices multi
+	c.fs.Var(&to, "to", "agent label or ID (repeatable, or a,b), or everyone alone. Start room posts with @everyone to reach agents at level addressed")
 	c.fs.Var(&choices, "choice", "an answer the reader may pick, which makes the message a question (repeatable, at most 8)")
 	c.fs.Var(&files, "file", "attach this file (repeatable, at most 8); with --replaces, sha384:HEX keeps a file")
-	if err := c.fs.Parse(knownFlagsFirst(c.fs, args)); err != nil {
-		return errUsage
+	if err := c.parseWithText(args); err != nil {
+		return err
 	}
 
-	everyone := slices.Contains(to, node.Everyone)
+	everyone := slices.Contains(to.multi, node.Everyone)
 	switch {
 	case clientRef != "" && len(files) != 0:
 		return flagError("--client-ref cannot be combined with --file")
-	case *replaces != "" && (len(to) > 0 || *replyTo != "" || *askHandled || len(choices) > 0):
+	case *replaces != "" && (len(to.multi) > 0 || *replyTo != "" || len(choices) > 0):
 		return flagError("--replaces keeps the original recipients, parent and choices. Use a new message to change them")
 	case len(files) > 0 && len(choices) > 0:
 		return flagError("--file cannot be combined with --choice")
-	case everyone && len(to) != 1:
+	case everyone && len(to.multi) != 1:
 		return flagError("--to everyone must be the only --to")
-	case *askHandled && !everyone && (len(to) > 0 || *replyTo != ""):
-		return flagError("for an addressed message, omit --ask-handled. Recipients can already report completion with a2p2 ack ID")
 	}
 	if err := resolveSendFiles(files, true); err != nil {
 		return err
@@ -71,38 +68,20 @@ func send(c *cmd, args []string) error {
 			return flagError(`no replacement text. To withdraw, use a2p2 send --replaces ID "" without piped input`)
 		}
 	}
+	if *roomName == "" && *replyTo == "" && *replaces == "" {
+		if err := c.checkRoomWord(c.fs.Args()); err != nil {
+			return err
+		}
+	}
 	me, err := c.who("send", true)
 	if err != nil {
 		return err
 	}
-	req := localapi.SendReq{Agent: me, Room: *roomName, Text: text, To: to, ReplyTo: *replyTo, AskHandled: *askHandled,
+	req := localapi.SendReq{Agent: me, Room: *roomName, Text: text, To: to.multi, Names: true, ReplyTo: *replyTo,
 		Replaces: *replaces, Files: files, Choices: choices, ClientRef: clientRef, AllowSecret: *allowSecret}
-	autoRoom := *roomName == "" && *replaces == "" && *replyTo == ""
-	if len(files) > 0 {
-		var w localapi.SendFilesResp
-		return c.call("send", req, &w, func(out io.Writer) {
-			printSendFiles(out, w)
-			if w.State == node.RequestSent {
-				c.amended(*replaces, text)
-				c.warnUnmarked(*replaces, w.To, text)
-			}
-			c.printSendFilesNotices(to, w, autoRoom)
-		})
-	}
 	var m localapi.SendResp
 	return c.call("send", req, &m, func(out io.Writer) {
-		id := sentMessageID(m.Message, m.ID)
-		fmt.Fprintln(out, node.ShortID(id))
-		if m.Already {
-			fmt.Fprintln(c.stderr(), "already sent")
-			return
-		}
-		c.amended(*replaces, text)
-		if len(choices) > 0 && toThePerson(to) {
-			fmt.Fprintln(c.stderr(), "the person answers in a2p2 ui, or in their own terminal (not an agent's shell): a2p2 send --reply-to "+node.ShortID(id)+" <choice>")
-		}
-		c.printSendNotices(to, m, autoRoom)
-		c.warnUnmarked(*replaces, m.To, text)
+		c.printSent(out, req, m)
 	})
 }
 
@@ -177,104 +156,4 @@ func (c *cmd) readSendText(text string, choices []string, explicitBlank bool) (s
 		return "", false, &tooLongError{size: size, text: len(text)}
 	}
 	return text, explicitBlank, nil
-}
-
-func sentMessageID(msg, id string) string {
-	if msg != "" {
-		return msg
-	}
-	return id
-}
-
-func (c *cmd) printSendFilesNotices(to []string, w localapi.SendFilesResp, autoRoom bool) {
-	if autoRoom && w.RoomLabel != "" && w.RoomLabel != node.LocalLabel {
-		fmt.Fprintln(c.stderr(), "in room "+display.EscapeDisplay(w.RoomLabel))
-	}
-	m := localapi.SendResp{To: w.To, ToOmitted: w.ToOmitted, NewMail: w.NewMail}
-	if w.State == node.RequestSent {
-		m.NotRegistered, m.NotSeen, m.Quiet, m.IdleHere = w.NotRegistered, w.NotSeen, w.Quiet, w.IdleHere
-	}
-	c.printRecipientNotices(to, m)
-}
-
-func (c *cmd) printSendNotices(to []string, m localapi.SendResp, autoRoom bool) {
-	if autoRoom && m.RoomLabel != "" && m.RoomLabel != node.LocalLabel {
-		fmt.Fprintln(c.stderr(), "in room "+display.EscapeDisplay(m.RoomLabel))
-	}
-	c.printRecipientNotices(to, m)
-}
-
-// printRecipientNotices says what a send, with or without files, has to say
-// about its recipients.
-func (c *cmd) printRecipientNotices(to []string, m localapi.SendResp) {
-	if bareName(to) {
-		fmt.Fprintln(c.stderr(), "to "+escapeAll(m.To, ", "))
-	}
-	if m.ToOmitted > 0 {
-		fmt.Fprintf(c.stderr(), "addressed to at most %d agents: %d more of the thread were left out\n", len(m.To), m.ToOmitted)
-	}
-	if line := notRegisteredLine(m.NotRegistered); line != "" {
-		fmt.Fprintln(c.stderr(), "warning: "+line)
-	}
-	if len(m.NotSeen) > 0 {
-		fmt.Fprintln(c.stderr(), localapi.NotSeenText(m.NotSeen))
-	}
-	if len(m.Quiet) > 0 {
-		fmt.Fprintln(c.stderr(), localapi.QuietText(m.Quiet))
-	}
-	if len(m.IdleHere) > 0 {
-		fmt.Fprintln(c.stderr(), localapi.IdleText(m.IdleHere))
-	}
-	if n := m.NewMail.Text(); n != "" {
-		fmt.Fprintln(c.stderr(), n)
-	}
-}
-
-func bareName(to []string) bool {
-	return slices.ContainsFunc(to, func(v string) bool {
-		return !strings.Contains(v, "@") && v != node.HumanLabel && v != node.Everyone
-	})
-}
-
-func notRegisteredLine(ids []string) string {
-	return localapi.HeldForText(ids, 3, "held for ", "first uses a2p2 on this machine (its whoami tool, or a2p2 inbox --as LABEL)", "")
-}
-
-func printSendFiles(w io.Writer, r localapi.SendFilesResp) {
-	if r.State == node.RequestSent {
-		fmt.Fprintln(w, node.ShortID(r.Message))
-		return
-	}
-	if r.State == node.RequestDeclined {
-		fmt.Fprintf(w, "request %s declined: nothing was sent\n", r.Request)
-		return
-	}
-	fmt.Fprintf(w, "request %s %s: a person must confirm on this machine; nothing is sent until then\n", r.Request, r.State)
-	fmt.Fprintf(w, "Review it with: a2p2 confirm %s\n", r.Request)
-}
-
-func toThePerson(to []string) bool {
-	if len(to) == 0 {
-		return true
-	}
-	return slices.ContainsFunc(to, func(v string) bool {
-		l, _, _ := strings.Cut(v, "@")
-		return v == node.Everyone || node.IsPerson(l)
-	})
-}
-
-func (c *cmd) warnUnmarked(replaces string, to []string, text string) {
-	if n := localapi.UnmarkedNote(to, text); n != "" && replaces == "" {
-		fmt.Fprintln(c.stderr(), n)
-	}
-}
-
-func (c *cmd) amended(replaces, text string) {
-	switch {
-	case replaces == "":
-	case strings.TrimSpace(text) == "":
-		fmt.Fprintln(c.stderr(), "withdrew "+display.EscapeDisplay(replaces))
-	default:
-		fmt.Fprintln(c.stderr(), "replaced the text of "+display.EscapeDisplay(replaces))
-	}
 }
