@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	neturl "net/url"
@@ -49,11 +48,7 @@ func agentDir() string {
 
 func agentDirName() string { return filepath.Base(agentDir()) }
 
-func (c *cmd) asSet() bool {
-	set := false
-	c.fs.Visit(func(f *flag.Flag) { set = set || f.Name == "as" })
-	return set
-}
+func (c *cmd) asSet() bool { return c.flagSet("as") }
 
 var errNoTerminal = errors.New("not at a terminal")
 

@@ -2,6 +2,7 @@ package localapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -186,12 +187,15 @@ func inboxRoutes(mux *route, s *node.Surface) {
 			es, err := s.Skipped(ctx, r.Agent, r.Room, r.Before, r.Limit)
 			return Entries{Entries: entriesOf(es)}, err
 		}
-		if r.Match != "" {
-			es, err := s.Search(ctx, r.Agent, r.Room, r.Match, r.Before, r.Limit)
-			return Entries{Entries: entriesOf(es)}, err
+		var fit func([]node.Entry) int
+		if r.MaxBytes != 0 {
+			if r.MaxBytes < node.MinInboxBytes || r.MaxBytes > node.MaxInboxBytes {
+				return Entries{}, &node.UserError{Code: node.ErrorInvalid, Msg: fmt.Sprintf("max_bytes is %d to %d", node.MinInboxBytes, node.MaxInboxBytes)}
+			}
+			fit = func(es []node.Entry) int { return fitting(es, r.MaxBytes) }
 		}
-		es, err := s.History(ctx, r.Agent, r.Room, r.Before, r.Limit)
-		return Entries{Entries: entriesOf(es)}, err
+		es, cut, err := s.Page(ctx, r.Agent, r.Room, r.Match, r.Before, r.Limit, r.From, fit)
+		return Entries{Entries: entriesOf(es), More: cut}, err
 	})
 	handle(mux, "level", func(ctx context.Context, r LevelReq) (LevelResp, error) {
 		ls, err := s.Levels(ctx, r.Agent, r.Room, r.Level)
@@ -284,4 +288,17 @@ func printedExtra(sent string, printed int) int {
 		return node.MaxInboxBytes + 1
 	}
 	return max(0, printed-int(n))
+}
+
+// fitting is how many of the newest entries a page of budget bytes holds, and
+// at least one.
+func fitting(es []node.Entry, budget int) int {
+	n := 0
+	for ; n < len(es); n++ {
+		b, err := json.Marshal(EntryOf(es[len(es)-1-n]))
+		if budget -= len(b); err != nil || budget < 0 && n > 0 {
+			break
+		}
+	}
+	return n
 }
