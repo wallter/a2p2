@@ -58,8 +58,8 @@ demo-test:        ## two loopback exchanges, optionally with A2P2_TEST_PREVIOUS=
 	scripts/demo-test.sh
 
 .PHONY: offline-test
-offline-test:     ## trace a Linux session from source or A2P2_TEST_CANDIDATE=PATH (Python 3, strace and GNU timeout)
-	GO=$(GO) python3 -I scripts/offline-test.py
+offline-test:     ## I6 on Linux: trace a session and the demo for network calls (strace; A2P2_TEST_CANDIDATE=PATH)
+	GO=$(GO) scripts/offline-test.sh
 
 .PHONY: install-test
 install-test:     ## install.sh against a fake release in a temporary directory, offline (under a minute)
