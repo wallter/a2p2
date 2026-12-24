@@ -50,12 +50,12 @@ func TestDoctorOnAFreshMachineSaysHowToConnectAHarness(t *testing.T) {
 	want := "No harness is connected. Run: a2p2 install claude (or codex, agy, opencode, hermes, pi), then a2p2 doctor again.\n"
 
 	got, _ := doctorOutput(t, 0o700)
-	if !strings.HasSuffix(got, want) || strings.Contains(got, "claude hook") {
+	if !strings.HasSuffix(got, want) || strings.Contains(got, "not connected") {
 		t.Fatalf("no harness on the PATH:\n%s", got)
 	}
 
 	got, _ = doctorOutput(t, 0o700, "claude")
-	if !strings.Contains(got, "claude hook") || !strings.HasSuffix(got, want) {
+	if !strings.Contains(got, "not connected (to connect: a2p2 install claude)") || !strings.HasSuffix(got, want) {
 		t.Fatalf("a harness not connected:\n%s", got)
 	}
 }

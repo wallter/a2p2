@@ -682,9 +682,8 @@ func Doctor(o Options) []Check {
 		isReg, command, regErr := registered(name, o)
 		if err == nil && regErr == nil && found == "" && project == "" && !isReg {
 
-			hook.OK, hook.Info, hook.Fix, hook.NotConnected = true, "not connected (to connect: a2p2 install "+name+")", "", true
-			reg.OK, reg.Info, reg.Fix, reg.NotConnected = true, "not connected", "", true
-			out = append(out, hook, reg)
+			// One line for a harness that is not connected.
+			out = append(out, Check{Name: name, OK: true, NotConnected: true, Info: "not connected (to connect: a2p2 install " + name + ")"})
 			continue
 		}
 		switch want := hookCmd(name, specs[name].first, o); {

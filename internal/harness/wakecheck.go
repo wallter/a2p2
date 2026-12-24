@@ -18,7 +18,6 @@ const codexRecipe = "https://github.com/wallter/a2p2/blob/main/docs/HARNESSES.md
 // a2p2 is installed in: how, or why not and what to do.
 func wakeCheck(name string, o Options) Check {
 	c := Check{Name: name + " wakes when idle", Status: StatusNo}
-	const betweenSteps = "nothing to set up: the agent calls inbox between steps"
 	switch name {
 	case "claude":
 		claudeWake(&c, o)
@@ -32,7 +31,7 @@ func wakeCheck(name string, o Options) Check {
 		c.Info = "no, unless the agent runs a2p2 wait >/dev/null in the background with notify_on_complete"
 		c.Fix = "tell the agent to do that after each turn"
 	default:
-		c.Info, c.Fix = "no: a2p2 has no way to wake it yet", betweenSteps
+		c.Info = "no: a2p2 cannot wake it yet; its agent calls inbox between steps"
 		return c
 	}
 	if on := o.Waiting[name]; name != "claude" && len(on) > 0 {
