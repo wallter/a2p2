@@ -416,7 +416,7 @@ func hookEnv(t *testing.T) (c *localapi.Client, send func(), unread func() int) 
 	t.Cleanup(func() { srv.Close() })
 	var codex string
 	for _, h := range hookNames {
-		a, err := s.Register(ctx, h, h+"-web", "/work/proj")
+		a, err := s.Register(ctx, h, h+"-proj", "/work/proj")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -485,7 +485,7 @@ func TestHookOutputs(t *testing.T) {
 		if strings.Contains(got, "SECRET BODY") || strings.Count(got, "\n") != 1 {
 			t.Errorf("%s: bad output %q", name, got)
 		}
-		n := "[a2p2] 2 unread in room local for " + name + "-web: call inbox"
+		n := "[a2p2] 2 unread in room local for " + name + "-proj: call inbox"
 		var v map[string]any
 		if err := json.Unmarshal([]byte(got), &v); err != nil {
 			t.Fatalf("%s: %v: %q", name, err, got)
@@ -640,7 +640,7 @@ func TestTheSessionOfAShellIsKnownUnlessTwoHarnessesAreAroundIt(t *testing.T) {
 		t.Errorf("no session: %+v", got)
 	}
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "a")
-	want := localapi.Session{ID: "claude:a", Process: "claude:7"}
+	want := localapi.Session{ID: "claude:a", Process: "claude:7", Shared: true}
 	if got := SessionOf("claude", "", os.Getenv); got != want {
 		t.Errorf("%+v", got)
 	}
@@ -847,7 +847,7 @@ func TestHookSendsItsSessionNameSoSessionsSharingADirectoryAreTold(t *testing.T)
 		}
 		return out.String()
 	}
-	if got := run("codex-web"); !strings.Contains(got, "unread") {
+	if got := run("codex-proj"); !strings.Contains(got, "unread") {
 		t.Fatalf("own label: %q", got)
 	}
 	if got := run("someone-else"); got != "" {

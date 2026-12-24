@@ -95,7 +95,7 @@ func TestReadingAsAnAgentOfAnotherHarnessDoesNotRenameTheSession(t *testing.T) {
 	if _, said, err := d.run(t, false, "", "inbox", "--as", "worker"); err != nil || strings.Contains(said, "this session") {
 		t.Fatalf("%q %v", said, err)
 	}
-	if as, err := d.s.AgentsFor(t.Context(), "codex", "worker", "/work"); err != nil || len(as) != 1 {
+	if as, err := d.s.AgentsFor(t.Context(), "codex", "worker", "/work", false); err != nil || len(as) != 1 {
 		t.Fatalf("it left its harness: %+v %v", as, err)
 	}
 }

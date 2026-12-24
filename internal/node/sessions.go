@@ -17,6 +17,9 @@ type Session struct {
 	// Process is the harness's process. It links the IDs that one session has
 	// after another.
 	Process string `json:"process,omitempty"`
+	// Shared: the harness's MCP server learns the ID too. So a session without a
+	// name here has none at all.
+	Shared bool `json:"shared,omitempty"`
 	// Stale: ID may be an old one, so a newer one of Process counts.
 	Stale bool `json:"stale,omitempty"`
 }
@@ -87,7 +90,7 @@ func (s *Surface) RegisterIn(ctx context.Context, r Registration) (out Registere
 		}
 	}
 	if r.Shell {
-		out.Agent, out.NewHere, err = s.RegisterShell(ctx, r.Harness, r.Label, r.Cwd)
+		out.Agent, out.NewHere, err = s.RegisterShell(ctx, r.Harness, r.Label, r.Cwd, r.Session.Shared)
 	} else {
 		out.Agent, err = s.Register(ctx, r.Harness, r.Label, r.Cwd)
 	}
@@ -144,7 +147,7 @@ func (s *Surface) SessionAgents(ctx context.Context, harness, label, cwd string,
 		return nil, false, err
 	}
 	if label != "" || at.Label == "" {
-		as, err = s.AgentsFor(ctx, harness, label, cwd)
+		as, err = s.AgentsFor(ctx, harness, label, cwd, q.Shared)
 		return as, false, err
 	}
 	a, found, err := s.m.st.AgentByID(ctx, s.agentID(at.Label, s.m.ID))

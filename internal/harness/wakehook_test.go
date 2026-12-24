@@ -139,7 +139,7 @@ func TestTheWakeHookWaitsOnlyInAnInteractiveSessionOfAnAgentThatUsesA2P2(t *test
 	if got := ask("cli", manual, ""); got != "" {
 		t.Fatalf("an agent that only registered: %q", got)
 	}
-	agent := "claude-web@" + hookNode[:8]
+	agent := "claude-proj@" + hookNode[:8]
 	if err := c.Call(t.Context(), "identity", localapi.IdentityReq{Agent: agent}, nil); err != nil {
 		t.Fatal(err)
 	}

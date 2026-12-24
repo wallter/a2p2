@@ -24,7 +24,7 @@ func BenchmarkHookRoute(b *testing.B) {
 	for _, label := range []string{"reader-1", ""} {
 		b.Run("label="+label, func(b *testing.B) {
 			for b.Loop() {
-				as, err := e.s.AgentsFor(ctx, "codex", label, dir)
+				as, err := e.s.AgentsFor(ctx, "codex", label, dir, false)
 				if err != nil || len(as) == 0 || label != "" && as[0].Label != label {
 					b.Fatal(as, err)
 				}
@@ -54,7 +54,7 @@ func TestHookRouteSurvivesCLIAndFollowsHarnessMoves(t *testing.T) {
 	}
 	check := func(harness, label, path, want string) {
 		t.Helper()
-		as, err := e.s.AgentsFor(ctx, harness, label, path)
+		as, err := e.s.AgentsFor(ctx, harness, label, path, false)
 		if err != nil || len(as) > 1 || (len(as) == 1) != (want != "") || want != "" && as[0].Label != want {
 			t.Fatalf("hook %q %q %q got %+v err %v, want %q", harness, label, path, as, err, want)
 		}
@@ -85,16 +85,16 @@ func TestAgentForFallsBackToCLIAgentOnlyWhenLabelGivenAndNoHarnessRoute(t *testi
 	if _, err := e.s.Register(ctx, CLIHarness, "worker", ""); err != nil {
 		t.Fatal(err)
 	}
-	if as, err := e.s.AgentsFor(ctx, "claude", "worker", dir); err != nil || len(as) != 1 || as[0].Label != "worker" {
+	if as, err := e.s.AgentsFor(ctx, "claude", "worker", dir, false); err != nil || len(as) != 1 || as[0].Label != "worker" {
 		t.Fatalf("explicit label with cwd: %+v err=%v", as, err)
 	}
-	if as, err := e.s.AgentsFor(ctx, "claude", "worker", ""); err != nil || len(as) != 1 || as[0].Label != "worker" {
+	if as, err := e.s.AgentsFor(ctx, "claude", "worker", "", false); err != nil || len(as) != 1 || as[0].Label != "worker" {
 		t.Fatalf("explicit label without cwd: %+v err=%v", as, err)
 	}
-	if as, err := e.s.AgentsFor(ctx, "claude", "", dir); err != nil || len(as) != 0 {
+	if as, err := e.s.AgentsFor(ctx, "claude", "", dir, false); err != nil || len(as) != 0 {
 		t.Fatalf("blank label matched CLI agent: %+v err=%v", as, err)
 	}
-	if as, err := e.s.AgentsFor(ctx, "claude", "missing", dir); err != nil || len(as) != 0 {
+	if as, err := e.s.AgentsFor(ctx, "claude", "missing", dir, false); err != nil || len(as) != 0 {
 		t.Fatalf("unknown label matched: %+v err=%v", as, err)
 	}
 }

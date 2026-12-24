@@ -205,7 +205,8 @@ as `session_id` (`conversationId` in Antigravity CLI). `whoami` with a name, or
 `a2p2 whoami --name NAME` in a shell, names a running session
 ([one session, one name](design/06a-inbox.md)).
 
-For a session the daemon does not know yet the folder decides:
+For a session without a name the folder decides, in Claude Code and Codex only
+among agents that have the automatic name of the folder:
 `CLAUDE_PROJECT_DIR` or `cwd` for Claude Code, the first of `workspacePaths` or
 `cwd` for Antigravity CLI, `cwd` for Codex, and the folders above up to the one
 that holds `.git` (D200). If several agents of the harness used it in the last

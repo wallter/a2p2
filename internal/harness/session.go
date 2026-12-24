@@ -50,7 +50,7 @@ func sessionIn(name, id, process string) localapi.Session {
 	if id == "" {
 		return localapi.Session{}
 	}
-	s := localapi.Session{ID: name + ":" + id}
+	s := localapi.Session{ID: name + ":" + id, Shared: toolsKnowSession(name)}
 	if process != "" {
 		s.Process = name + ":" + process
 	}

@@ -137,8 +137,9 @@ the table `sessions` keeps by `<harness>:<session id>`:
   is in no known session.
 - A name unused for 30 days is swept.
 
-Where the session is not known (OpenCode, Hermes, Pi, and before the first call of
-Codex) the folder decides.
+Where the tools do not know the session (OpenCode, Hermes, Pi, Antigravity before it
+has a name) the folder decides. In Claude Code and Codex a session without a name takes
+only an agent with the automatic name of the folder: the others belong to other sessions.
 
 **Which agent a folder belongs to (D200).** An agent's shell and its hooks use
 one rule: `--as`, then `A2P2_NAME`, then the agent of the same harness

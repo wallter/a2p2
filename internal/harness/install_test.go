@@ -342,7 +342,7 @@ func TestACLICallAsAHarnessAgentKeepsItsHookWorking(t *testing.T) {
 		t.Fatal("hook before the CLI call")
 	}
 	var a store.Agent
-	if err := c.Call(context.Background(), "register", localapi.RegisterReq{Harness: node.CLIHarness, Label: "codex-web"}, &a); err != nil {
+	if err := c.Call(context.Background(), "register", localapi.RegisterReq{Harness: node.CLIHarness, Label: "codex-proj"}, &a); err != nil {
 		t.Fatal(err)
 	}
 

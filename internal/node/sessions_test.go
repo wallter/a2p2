@@ -55,7 +55,7 @@ func (f folders) registered(label string) bool {
 
 func newSession(t *testing.T) session {
 	f := newFolders(t)
-	return session{f, Session{ID: "claude:s1", Process: "claude:100"}, f.repo("proj", false)}
+	return session{f, Session{ID: "claude:s1", Process: "claude:100", Shared: true}, f.repo("proj", false)}
 }
 
 func TestASessionThatIsToldItsNameHasOneMailboxOnEverySurface(t *testing.T) {
@@ -162,12 +162,33 @@ func TestASessionStillHearsMailAfterAnotherOneGaveUpTheNameTheyShared(t *testing
 func TestAShellBeforeTheSessionIsKnownStoresNoGuess(t *testing.T) {
 	t.Parallel()
 	x := newSession(t)
+	x.at.Shared = false
 	other := x.register(Registration{Label: "lead"})
 	if a := x.register(Registration{Shell: true}); a.ID != other.ID {
 		t.Fatalf("the shell takes the folder's agent, not %+v", a)
 	}
 	x.server()
 	x.is("claude-proj")
+}
+
+func TestAKnownSessionWithoutANameIsNoneOfTheNamedOnesInItsFolder(t *testing.T) {
+	t.Parallel()
+	x := newSession(t)
+	x.server()
+	x.register(Registration{Label: "lead", Name: NameSet})
+	x.at = Session{ID: "claude:s2", Shared: true} // Codex tells its server no session at the start
+	if as, _, err := x.f.e.s.SessionAgents(t.Context(), "claude", "", x.in, x.at); err != nil || len(as) != 0 {
+		t.Fatalf("before its server is there: %+v %v", as, err)
+	}
+	if a := x.register(Registration{Shell: true}); a.Label != "claude-proj" {
+		t.Fatalf("its shell acts as %s", a.Label)
+	}
+	x.server()
+	x.is("claude-proj")
+	x.at = Session{ID: "claude:s3"} // Antigravity: the server may have the name lead
+	if as, _, err := x.f.e.s.SessionAgents(t.Context(), "claude", "", x.in, x.at); err != nil || len(as) != 2 {
+		t.Fatalf("%+v %v", as, err)
+	}
 }
 
 func TestAnUnusedNameGoesButOneThatWroteOrReadStays(t *testing.T) {
