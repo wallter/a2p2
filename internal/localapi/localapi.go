@@ -18,6 +18,8 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
+type Empty struct{}
+
 const maxBody = 256 << 10
 
 var localReadTimeout = 15 * time.Second
