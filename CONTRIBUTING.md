@@ -36,13 +36,14 @@ the following files.
 
 - Before adding a direct dependency, protocol message, MCP tool, CLI
   command, config key or database table, append the reason to the
-  [decision log](docs/DECISIONS.md).
+  [decision log](docs/DECISIONS.md). An entry is at most 15 lines: what,
+  why, what was rejected, revisit if. How it works goes in the design page.
 - If behaviour changes, update the relevant [design page](docs/design/).
   If a user or agent would notice, add a line under `[Unreleased]` in the
   [changelog](CHANGELOG.md). See [releasing](docs/RELEASING.md) for version numbers.
 - For delivery, ordering, security or compatibility claims, name a test
-  after the scenario and add it to the [fault matrix](docs/TESTING.md).
-  Update the [trace register](docs/TRACE.md) when the evidence changes.
+  after the scenario. Update the [trace register](docs/TRACE.md) when the
+  evidence changes; a row names at most three tests.
 - For harness changes, see the [test guide](docs/TESTING.md). Only call
   behaviour verified after a real end-to-end run. Record each such run
   and the harness version in the [harness notes](docs/HARNESSES.md).

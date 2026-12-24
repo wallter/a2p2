@@ -16,5 +16,6 @@
 | Peer withholds | Other streams progress; rotation reaches other holders | `TestARefusedStreamDoesNotStarveOthersUnderAPageLimit` covers paging; rotation not covered (G4) |
 
 Where this table says "not covered", no model test covers the case. Tests
-of the daemon's code for each fault are in the [fault matrix](../TESTING.md#fault-matrix).
+of the daemon's code are named for their scenario, in the `_test.go` files
+(see [what the suite covers](../TESTING.md#what-the-suite-covers)).
 
