@@ -185,7 +185,7 @@ func inboxRoutes(mux *route, s *node.Surface) {
 		if err != nil {
 			return Unread{}, err
 		}
-		out := Unread{Agent: u.Agent, Count: u.Count, ToYou: u.ToYou, Chosen: chosen}
+		out := Unread{Agent: u.Agent, Count: u.Count, Chosen: chosen}
 		out.Told = r.Tell && !s.News(cmp.Or(r.Session.ID, id), u.Reads)
 		if label, _, _ := strings.Cut(u.Agent, "@"); label != "" {
 			out.UsesA2P2 = s.UsesA2P2(ctx, label)

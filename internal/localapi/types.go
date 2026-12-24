@@ -724,7 +724,6 @@ type (
 	Unread struct {
 		Agent string `json:"agent,omitempty"`
 		Count int    `json:"count"`
-		ToYou int    `json:"to_you,omitempty"` // how many of count are for the agent itself
 
 		// Chosen: the session was told its name, which is not that of its folder.
 		Chosen bool `json:"chosen,omitempty"`
