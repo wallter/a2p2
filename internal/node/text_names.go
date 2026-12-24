@@ -6,24 +6,37 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Names in the text of a message: "@bob look at this" addresses bob, by the
-// rules of the page (internal/web/static/mentions.js, D206). An @ counts at the
-// start of a line, after white space or after an opening bracket. Code, mail
-// addresses and packages such as @types/node hold no names, and here lines
-// quoted with > hold none either.
+// Names in the text of a message: "@bob look at this" addresses bob (D206). A
+// name may stand in brackets, quotes, * or _, and in a list such as
+// @bob/@carol. Words, mail addresses, URLs, paths, code, packages such as
+// @types/node and lines quoted with > hold none.
 
 var (
 	textCode  = regexp.MustCompile("`[^`\n]*`")
 	textQuote = regexp.MustCompile(`(?m)^[ \t]*>.*$`)
-	textAt    = regexp.MustCompile(`(?:^|[\s(\[{])@([A-Za-z0-9_][A-Za-z0-9_.-]*)(?:@([A-Za-z0-9_]+))?`)
-	nameGoes  = regexp.MustCompile(`^(?:[A-Za-z0-9_@/-]|\.[A-Za-z0-9_])`)
+	textURL   = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://\S+`)
+	textAt    = regexp.MustCompile(`@([A-Za-z0-9_][A-Za-z0-9_.-]*)(?:@([A-Za-z0-9_]+))?`)
+	// nameGoes matches what shows that the word goes on, as a package or path does.
+	nameGoes = regexp.MustCompile(`^(?:[A-Za-z0-9_@-]|\.[A-Za-z0-9_]|/[A-Za-z0-9_.*-])`)
 )
+
+// marks may stand around a name: emphasis and quotes.
+const marks = `*_"'`
+
+// startsName reports whether a name may start after before. It drops marks,
+// then wants the start, white space or an opening bracket or quote.
+func startsName(before string) bool {
+	p := strings.TrimRight(before, marks)
+	r, _ := utf8.DecodeLastRuneInString(p)
+	return p == "" || unicode.IsSpace(r) || strings.ContainsRune("([{<“‘«„", r)
+}
 
 // textName is a name after @, with the start of its machine's ID if given.
 type textName struct{ label, machine string }
@@ -45,15 +58,24 @@ func textNames(text string) []textName {
 	text = withoutFences(text)
 	text = textCode.ReplaceAllStringFunc(text, blank)
 	text = textQuote.ReplaceAllStringFunc(text, blank)
+	text = textURL.ReplaceAllStringFunc(text, blank)
 	var out []textName
+	end := 0 // of the name before
 	for _, m := range textAt.FindAllStringSubmatchIndex(text, -1) {
-		if nameGoes.MatchString(text[m[1]:]) {
+		listed := end > 0 && strings.Trim(text[end:m[0]], marks) == "/"
+		if !listed && !startsName(text[:m[0]]) || nameGoes.MatchString(text[m[1]:]) {
 			continue
+		}
+		end = m[1]
+		// A name opened with _ is closed with it: _@bob_ names bob.
+		closing := ""
+		if strings.HasSuffix(strings.TrimRight(text[:m[0]], `*"'`), "_") {
+			closing = "_"
 		}
 		n := textName{label: text[m[2]:m[3]]}
 		if m[4] >= 0 {
-			n.machine = strings.ToLower(text[m[4]:m[5]])
-		} else if n.label = strings.TrimRight(n.label, ".-"); strings.EqualFold(n.label, Everyone) {
+			n.machine = strings.TrimRight(strings.ToLower(text[m[4]:m[5]]), closing)
+		} else if n.label = strings.TrimRight(n.label, ".-"+closing); n.label == "" || strings.EqualFold(n.label, Everyone) {
 			continue
 		}
 		if !slices.Contains(out, n) {
@@ -128,8 +150,14 @@ func (s *Surface) addText(ctx context.Context, d *Draft, sent *Sent) error {
 				same = append(same, a)
 			}
 		}
-		if n.machine == "" && IsPerson(n.label) {
+		switch {
+		case n.machine == "" && IsPerson(n.label):
 			same = known[:1]
+		case n.machine != "" && len(same) == 0:
+			// An agent not heard from here is taken as --to takes it.
+			if same, err = s.addresseesWith(ctx, d.Room, []string{n.label + "@" + n.machine}, sendRoute{}); err != nil {
+				return err
+			}
 		}
 		switch {
 		case len(same) == 1:
@@ -139,7 +167,7 @@ func (s *Surface) addText(ctx context.Context, d *Draft, sent *Sent) error {
 		case len(same) > 1:
 			return userErr("%s could be %s: write one of them in full, or put the name in backticks if you address nobody; nothing was sent",
 				n, strings.Join(s.AgentIDs(ctx, same), " or "))
-		case n.machine != "" || !startsWithDigit(n.label):
+		case !startsWithDigit(n.label):
 			sent.Unknown = append(sent.Unknown, n.String())
 		}
 	}
