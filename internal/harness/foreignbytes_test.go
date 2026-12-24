@@ -26,25 +26,6 @@ const oddHooks = `{
 }
 `
 
-func writeHooks(t *testing.T, p, body string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func readString(t *testing.T, p string) string {
-	t.Helper()
-	b, err := os.ReadFile(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
-}
-
 func TestInstallRemovesTheOldStopHookAndKeepsForeignBytes(t *testing.T) {
 	t.Parallel()
 	o, _ := setup(t)
