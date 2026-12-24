@@ -99,7 +99,7 @@ func gatedHome(t *testing.T, home string) (gated string, held <-chan struct{}, r
 		}
 		defer res.Body.Close()
 		out, _ := io.ReadAll(res.Body)
-		if r.URL.Path == "/v2/inbox" {
+		if r.URL.Path == localapi.Prefix+"inbox" {
 			var v localapi.InboxResp
 			if json.Unmarshal(out, &v) == nil && len(v.Entries) > 0 {
 				first := false

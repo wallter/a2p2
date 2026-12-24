@@ -91,12 +91,7 @@ func (c *cmd) wakeRound(o wakeOpts, guard *versionGuard, down *outage) error {
 	label := strings.SplitN(me, "@", 2)[0]
 	q := o.q
 	q.Agent = me
-	ride := waitRide{NoRetry: o.watch, Features: registration.Features, pace: c.pace}
-	if o.settle > 0 {
-		if err := localapi.RequireFeatures(ride.Features, localapi.FeatureInboxSnapshot); err != nil {
-			return err
-		}
-	}
+	ride := waitRide{NoRetry: o.watch, pace: c.pace}
 	// What was unread before this wait, for one that prints after a settle.
 	var held unreadSet
 	if o.print && !o.watch && o.settle > 0 && o.waitFor > 0 {

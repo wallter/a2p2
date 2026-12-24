@@ -41,7 +41,7 @@ func TestPageDismissesAPermissionOnlyFromItself(t *testing.T) {
 	if !isNew() {
 		t.Fatal("dismissed by a refused call")
 	}
-	for _, path := range []string{"/api/allow/setup", "/api/permission/setup", "/api/permission/stop", "/v2/allow/setup"} {
+	for _, path := range []string{"/api/allow/setup", "/api/permission/setup", "/api/permission/stop", "/v3/allow/setup"} {
 		if c, _ := e.do(t, "POST", path, body, origin); c == 200 {
 			t.Fatalf("the page serves %s", path)
 		}

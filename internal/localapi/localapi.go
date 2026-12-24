@@ -106,7 +106,7 @@ func ofWatcher(req any) bool {
 }
 
 func handle[Req, Resp any](mux *route, name string, fn func(context.Context, Req) (Resp, error)) {
-	mux.HandleFunc("POST "+Prefix+name, func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST "+callPath(name), func(w http.ResponseWriter, r *http.Request) {
 		var req Req
 		rc := http.NewResponseController(w)
 		_ = rc.SetReadDeadline(time.Now().Add(localReadTimeout))

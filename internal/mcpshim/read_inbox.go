@@ -416,7 +416,7 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 			return sh.call(ctx, func(a string) error {
 				q.Agent = a
 				*res = localapi.InboxResp{}
-				return sh.c.Call(ctx, q.InboxRoute(), q, res)
+				return sh.c.Call(ctx, q.Route(), q, res)
 			})
 		}
 		err := read()

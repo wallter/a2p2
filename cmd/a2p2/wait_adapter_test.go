@@ -120,7 +120,7 @@ func TestWaitStopsWatcherWhenAcceptedWakeCannotBeRecorded(t *testing.T) {
 			var commits atomic.Int32
 			d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					if strings.HasSuffix(r.URL.Path, "/inbox_mark_commit") && int(commits.Add(1)) <= tc.drops {
+					if strings.HasSuffix(r.URL.Path, "/wait_commit") && int(commits.Add(1)) <= tc.drops {
 						if tc.lostReply {
 							h.ServeHTTP(httptest.NewRecorder(), r)
 						}
@@ -165,7 +165,7 @@ func TestWaitDoesNotWakeWithoutAReportToken(t *testing.T) {
 	t.Parallel()
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasSuffix(r.URL.Path, "/inbox_mark") {
+			if strings.HasSuffix(r.URL.Path, "/wait") {
 				w.Write([]byte(`{"unread":1,"newest":{"text":"no mark"}}`))
 				return
 			}
@@ -197,11 +197,11 @@ func TestWaitStopsAfterDaemonForgetsAcceptedWake(t *testing.T) {
 			var commits atomic.Int32
 			d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					if strings.HasSuffix(r.URL.Path, "/inbox_mark") {
+					if strings.HasSuffix(r.URL.Path, "/wait") {
 						w.Write([]byte(`{"unread":1,"newest":{"text":"private body"},"mark":"forgotten"}`))
 						return
 					}
-					if strings.HasSuffix(r.URL.Path, "/inbox_mark_commit") {
+					if strings.HasSuffix(r.URL.Path, "/wait_commit") {
 						if commits.Add(1) <= tc.drops {
 							panic(http.ErrAbortHandler)
 						}

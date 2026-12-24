@@ -91,7 +91,7 @@ func statusRoutes(mux *route, s *node.Surface, info Info) {
 			}{agents, listener}, nil
 		}
 		if r.Brief {
-			return BriefStatus{Node: s.MachineID(), Local: s.LocalRoom(), Features: features()}, nil
+			return BriefStatus{Node: s.MachineID(), Local: s.LocalRoom()}, nil
 		}
 		st, err := s.Status(ctx)
 		out := StatusOf(st, s.Addrs(), info)

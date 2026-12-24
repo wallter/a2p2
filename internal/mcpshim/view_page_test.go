@@ -140,12 +140,12 @@ func TestOlderDaemonCannotSilentlyIgnoreViewBudget(t *testing.T) {
 	_, home := startDaemonHome(t)
 
 	c := proxy(t, daemon.SockPath(home), func(path string, body []byte) []byte {
-		if path == "/v2/history" || path == "/v2/thread" {
+		if path == localapi.Prefix+"history" || path == localapi.Prefix+"thread" {
 			t.Errorf("retried without the budget on %s", path)
 		}
 		return body
 	}, func(path string, status int, body []byte) (int, []byte) {
-		if path == "/v2/view_page" {
+		if path == localapi.Prefix+"view_page" {
 			return 404, []byte(`{"error":"no such local API call","code":"invalid_request"}`)
 		}
 		return status, body

@@ -598,12 +598,12 @@ func TestMoreCountsEveryEntryTheReadLeavesUnread(t *testing.T) {
 		bob.send(localapi.SendReq{Text: fmt.Sprint("s", i)})
 	}
 	failing := proxy(t, daemon.SockPath(home), func(path string, b []byte) []byte {
-		if path == "/v2/seen" {
+		if path == localapi.Prefix+"seen" {
 			return strip(b, "entries")
 		}
 		return b
 	}, func(path string, status int, b []byte) (int, []byte) {
-		if path == "/v2/seen" {
+		if path == localapi.Prefix+"seen" {
 			return http.StatusInternalServerError, []byte(`{"error":"injected"}`)
 		}
 		return status, b

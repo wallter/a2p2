@@ -105,7 +105,7 @@ func TestTheWakeHookEndsQuietlyWhenAnotherWaitOpens(t *testing.T) {
 	own := make(chan error, 1)
 	go func() {
 		q := localapi.InboxReq{Agent: reader, WaitMark: true, WaitMS: 60000}
-		own <- d.cl.Call(t.Context(), q.InboxRoute(), q, nil)
+		own <- d.cl.Call(t.Context(), q.Route(), q, nil)
 	}()
 	hookEnds(t, done, false, "the agent's own wait")
 	d.mail(t, writer, reader)
@@ -120,7 +120,7 @@ func TestTheWakeHookRidesOutADaemonThatIsAwayWithoutSpinningAndStillWakes(t *tes
 	var refused atomic.Int32
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if away.Load() && strings.HasSuffix(r.URL.Path, "/inbox_wake") {
+			if away.Load() && strings.HasSuffix(r.URL.Path, "/wait") {
 				refused.Add(1)
 				localapi.StartingOrStopping(w)
 				return
@@ -164,7 +164,7 @@ func TestTheWakeHookEndsQuietlyAtADaemonThatKnowsNoWakeWait(t *testing.T) {
 	t.Parallel()
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasSuffix(r.URL.Path, "/inbox_wake") {
+			if strings.HasSuffix(r.URL.Path, "/wait") {
 				r.URL.Path += "_unknown"
 			}
 			h.ServeHTTP(w, r)
@@ -195,7 +195,7 @@ type endsAfterAnswer struct {
 
 func (e endsAfterAnswer) CallRaw(ctx context.Context, op string, in, out any) ([]byte, error) {
 	raw, err := e.rawClient.CallRaw(ctx, op, in, out)
-	if op == "inbox_wake" {
+	if op == "wait" {
 		e.end()
 	}
 	return raw, err
@@ -235,7 +235,7 @@ func TestTheWakeHookStartsATurnWhenAnUpgradeRefusesItsWait(t *testing.T) {
 	d.listening(t, "reader")
 	d.replaceWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasSuffix(r.URL.Path, "/inbox_wake") {
+			if strings.HasSuffix(r.URL.Path, "/wait") {
 				r.URL.Path += "_unknown"
 			}
 			h.ServeHTTP(w, r)

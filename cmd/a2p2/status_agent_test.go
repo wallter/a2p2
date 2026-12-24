@@ -25,9 +25,9 @@ func TestStatusAgentShowsWaitAndUnreadWithoutActingAsTheAgent(t *testing.T) {
 	d := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
-			case "/v2/identity":
+			case localapi.Prefix + "identity":
 				identities.Add(1)
-			case "/v2/status":
+			case localapi.Prefix + "status":
 				statuses.Add(1)
 			default:
 				t.Errorf("unexpected call %s", r.URL.Path)
@@ -214,9 +214,9 @@ func TestStatusAgentRefusesASharedShortID(t *testing.T) {
 	d := newDaemonForCLIWith(t, func(_ http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
-			case "/v2/identity":
+			case localapi.Prefix + "identity":
 				w.Write([]byte(`{"agent":"` + full + `","id_shared":true}`))
-			case "/v2/status":
+			case localapi.Prefix + "status":
 				w.Write([]byte(`{"agents":[{"id":"` + full + `","label":"bob"}]}`))
 			default:
 				t.Errorf("unexpected request: %s", r.URL.Path)
@@ -253,7 +253,7 @@ func TestStatusAgentKeepsTheDaemonsRefusal(t *testing.T) {
 	t.Parallel()
 	d := newDaemonForCLIWith(t, func(_ http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path != "/v2/identity" {
+			if r.URL.Path != localapi.Prefix+"identity" {
 				t.Errorf("unexpected request %s", r.URL.Path)
 			}
 			w.WriteHeader(http.StatusBadRequest)
@@ -282,7 +282,7 @@ func TestListeningCheckSelectsOnlyTheRequestedAgent(t *testing.T) {
 				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					calls.Add(1)
 					var req localapi.StatusReq
-					if r.URL.Path != "/v2/status" || json.NewDecoder(r.Body).Decode(&req) != nil || req != (localapi.StatusReq{LocalAgent: "bob"}) {
+					if r.URL.Path != localapi.Prefix+"status" || json.NewDecoder(r.Body).Decode(&req) != nil || req != (localapi.StatusReq{LocalAgent: "bob"}) {
 						t.Errorf("unexpected %s %+v", r.URL.Path, req)
 					}
 					_, _ = w.Write([]byte(tc.reply))

@@ -93,7 +93,7 @@ func TestRoomListShowsAgentRosterAndListeningState(t *testing.T) {
 	go func() {
 		defer close(waitDone)
 		var resp localapi.InboxResp
-		_ = d.cl.Call(waitCtx, "inbox_wait", localapi.InboxReq{Agent: alice.ID, Room: "team", WaitMS: 60000}, &resp)
+		_ = d.cl.Call(waitCtx, "inbox", localapi.InboxReq{Agent: alice.ID, Room: "team", WaitMS: 60000}, &resp)
 	}()
 	defer func() {
 		cancelWait()

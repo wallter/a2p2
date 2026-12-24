@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
@@ -88,7 +89,7 @@ func (g *versionGuard) check(ctx context.Context) error {
 		return nil
 	}
 	g.down = false
-	id := v.Version + "|" + v.APIPrefix
+	id := fmt.Sprintf("%s|%d", v.Version, v.API)
 	switch {
 	case g.base == "":
 		g.base = id
@@ -100,8 +101,8 @@ func (g *versionGuard) check(ctx context.Context) error {
 
 // guardedRead reads the inbox once or, with a wait, until it ends, by the one
 // rule for a daemon that goes away or is replaced meanwhile.
-func (c *cmd) guardedRead(cl *localapi.Client, q localapi.InboxReq, wait time.Duration, features []string) ([]byte, localapi.InboxResp, error) {
-	ride := waitRide{Features: features, pace: c.pace}
+func (c *cmd) guardedRead(cl *localapi.Client, q localapi.InboxReq, wait time.Duration) ([]byte, localapi.InboxResp, error) {
+	ride := waitRide{pace: c.pace}
 	if wait == 0 {
 		return readInboxRide(c.ctx, cl, q, 0, ride)
 	}

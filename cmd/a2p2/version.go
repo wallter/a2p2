@@ -45,12 +45,11 @@ func versionCmd(c *cmd, args []string, w io.Writer) error {
 		return usagef("choose --schema to inspect or --check-schema to check compatibility")
 	}
 	report := struct {
-		Version        string              `json:"version"`
-		Daemon         string              `json:"daemon_version,omitempty"`
-		Same           *bool               `json:"same_version,omitempty"`
-		DaemonAPI      string              `json:"daemon_api_prefix,omitempty"`
-		DaemonFeatures []string            `json:"daemon_features,omitzero"`
-		Schema         *store.SchemaReport `json:"schema,omitempty"`
+		Version   string              `json:"version"`
+		Daemon    string              `json:"daemon_version,omitempty"`
+		Same      *bool               `json:"same_version,omitempty"`
+		DaemonAPI int                 `json:"daemon_api,omitempty"`
+		Schema    *store.SchemaReport `json:"schema,omitempty"`
 	}{Version: version}
 	if *running {
 		var v localapi.VersionResp
@@ -64,7 +63,7 @@ func versionCmd(c *cmd, args []string, w io.Writer) error {
 		}
 		same := version == v.Version
 		report.Daemon, report.Same = v.Version, &same
-		report.DaemonAPI, report.DaemonFeatures = v.APIPrefix, v.Features
+		report.DaemonAPI = v.API
 	}
 	if *schema || *check {
 		info, err := daemon.InspectSchema(c.home)

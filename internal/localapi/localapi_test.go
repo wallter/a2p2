@@ -159,7 +159,7 @@ func TestEveryLocalCallRoundTripsAndRefusesAUserError(t *testing.T) {
 	}
 	userError(t, a.c, "inbox", InboxReq{Agent: bob, WaitMS: 200000})
 	for _, next := range []InboxReq{
-		{Agent: alice}, {Agent: bob, WaitMS: 1}, {Agent: bob, Level: "none"}, {Agent: bob, SignalOnly: true},
+		{Agent: alice}, {Agent: bob, WaitMS: 1}, {Agent: bob, SignalOnly: true},
 		{Agent: bob, Limit: -1}, {Agent: bob, MaxBytes: 1}, {Agent: bob, Ceiling: 512, MaxBytes: 1024},
 		{Agent: bob, First: []string{""}},
 	} {

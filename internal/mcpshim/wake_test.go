@@ -76,7 +76,7 @@ func TestWhoamiReflectsOnlyThisAgentsOpenWait(t *testing.T) {
 	defer cancel()
 	q := localapi.InboxReq{Agent: id, Room: "local", WaitMark: true, First: []string{"ready"}, WaitMS: 60000}
 	done := make(chan error, 1)
-	go func() { done <- c.Call(ctx, q.InboxRoute(), q, nil) }()
+	go func() { done <- c.Call(ctx, q.Route(), q, nil) }()
 	var who struct {
 		Note      string `json:"note"`
 		Listening bool   `json:"listening"`
@@ -152,7 +152,7 @@ func TestWhoamiPromptsForPreviouslyReportedUnreadMail(t *testing.T) {
 	signal := func() localapi.MarkResp {
 		t.Helper()
 		var r localapi.MarkResp
-		if err := c.Call(t.Context(), q.InboxRoute(), q, &r); err != nil {
+		if err := c.Call(t.Context(), q.Route(), q, &r); err != nil {
 			t.Fatal(err)
 		}
 		return r
@@ -163,7 +163,7 @@ func TestWhoamiPromptsForPreviouslyReportedUnreadMail(t *testing.T) {
 	}
 	req := localapi.MarkCommitReq{Agent: id, Mark: first.Mark}
 	var reply localapi.MarkCommitResp
-	if err := c.Call(t.Context(), "inbox_mark_commit", req, &reply); err != nil || reply.Unconfirmed {
+	if err := c.Call(t.Context(), "wait_commit", req, &reply); err != nil || reply.Unconfirmed {
 		t.Fatalf("commit: %+v, %v", reply, err)
 	}
 	if again := signal(); again.Unread != 0 {

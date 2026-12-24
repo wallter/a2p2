@@ -30,7 +30,7 @@ func TestNetOnWithoutAnAddressAsksForTheDefaultAddress(t *testing.T) {
 	var got localapi.NetReq
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/v2/net" {
+			if r.URL.Path == localapi.Prefix+"net" {
 				_ = json.NewDecoder(r.Body).Decode(&got)
 				http.Error(w, `{"error":"stop here"}`, http.StatusBadRequest)
 				return

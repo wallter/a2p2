@@ -186,7 +186,7 @@ type stalledMarkCommit struct {
 }
 
 func (s *stalledMarkCommit) CallRaw(ctx context.Context, name string, req, _ any) ([]byte, error) {
-	if name != "inbox_mark_commit" || req != (localapi.MarkCommitReq{Agent: "bob", Mark: "token"}) {
+	if name != "wait_commit" || req != (localapi.MarkCommitReq{Agent: "bob", Mark: "token"}) {
 		return nil, &localapi.Error{Msg: "unexpected commit"}
 	}
 	s.calls++
@@ -270,7 +270,7 @@ func TestGroupWindowAcrossInboxTurns(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		start := time.Now()
-		ride := waitRide{GroupUntil: start.Add(4 * time.Second), Features: []string{localapi.FeatureInboxFilters, localapi.FeatureWaitMark, localapi.FeatureGroupWake}}
+		ride := waitRide{GroupUntil: start.Add(4 * time.Second)}
 		calls := 0
 		probe := groupProbe(func(q localapi.InboxReq) {
 			calls++
@@ -285,15 +285,6 @@ func TestGroupWindowAcrossInboxTurns(t *testing.T) {
 			t.Fatalf("%d calls: %v", calls, err)
 		}
 	})
-}
-
-func TestAGroupWindowNeedsTheGroupWakeFeatureAndSendsNothingWithout(t *testing.T) {
-	t.Parallel()
-	ride := waitRide{GroupUntil: time.Now().Add(4 * time.Second), Features: []string{localapi.FeatureInboxFilters, localapi.FeatureWaitMark}}
-	probe := groupProbe(func(localapi.InboxReq) { t.Error("read without group wake") })
-	if _, _, err := readInboxRide(t.Context(), probe, localapi.InboxReq{WaitMark: true, SignalOnly: true}, 5*time.Second, ride); !localapi.IsVersion(err) {
-		t.Fatal(err)
-	}
 }
 
 func TestWatchGroupsPacedUnreadMail(t *testing.T) {
@@ -421,7 +412,7 @@ func TestThreadWaitKeepsBaselineAtDeadline(t *testing.T) {
 					return []byte("snapshot"), nil
 				})
 				q := localapi.InboxReq{Thread: "root"}
-				ride := waitRide{Features: []string{localapi.FeatureInboxFilters}}
+				ride := waitRide{}
 				raw, page, err := readInboxRide(t.Context(), call, q, wait, ride)
 				wantCalls, wantMore := 2, 1
 				switch scenario {

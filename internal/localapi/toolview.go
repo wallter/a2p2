@@ -12,37 +12,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-const FeatureSendClientRef = "send_client_ref"
-
-const FeatureInboxFilters = "inbox_filters"
-
-const FeatureInboxNotFirst = "inbox_not_first"
-
-const FeatureInboxNotFrom = "inbox_not_from"
-
-// FeatureReplyAll: a thread reply takes to: ["all"].
-const FeatureReplyAll = "reply_all"
-
-// FeatureSeenShort: seen takes short keys and versions, and a key alone.
-const FeatureSeenShort = "seen_short"
-
-const FeatureInboxRooms = "inbox_rooms"
-
-const FeatureDefaultLevel = "default_level"
-
-const FeatureThreadMaxBytes = "thread_max_bytes"
-
-// FeatureThreadEnds: thread takes before, soft and ends, and answers gap.
-const FeatureThreadEnds = "thread_ends"
-
-const FeatureInboxSnapshot = "inbox_snapshot"
-
-const FeatureWaitMark = "wait_mark"
-
-const FeatureGroupWake = "group_wake"
-
-const FeatureSeenNext = "seen_next"
-
 const ToolSeenLen = 10
 
 const MaxToolLevels = 20

@@ -252,9 +252,9 @@ func TestFetchDisplaysMachineIDsWithoutStatus(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c := fakeDaemon(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
-				case "/v2/register":
+				case localapi.Prefix + "register":
 					_ = json.NewEncoder(w).Encode(map[string]string{"id": "alice@12345678"})
-				case "/v2/fetch":
+				case localapi.Prefix + "fetch":
 					_ = json.NewEncoder(w).Encode(localapi.FetchResp{State: node.FetchHere, From: key, FromShared: tc.shared, Holders: []localapi.Holder{{Node: key, IDShared: tc.shared}}})
 				default:
 					t.Errorf("unexpected call %s", r.URL.Path)
@@ -338,9 +338,9 @@ func TestFetchAdviceForMissingCopies(t *testing.T) {
 		t.Run(state, func(t *testing.T) {
 			c := fakeDaemon(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
-				case "/v2/register":
+				case localapi.Prefix + "register":
 					_ = json.NewEncoder(w).Encode(map[string]string{"id": "alice@12345678"})
-				case "/v2/fetch":
+				case localapi.Prefix + "fetch":
 					_ = json.NewEncoder(w).Encode(localapi.FetchResp{State: state, Reason: "detail"})
 				default:
 					t.Errorf("unexpected call %s", r.URL.Path)

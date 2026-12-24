@@ -393,13 +393,13 @@ func TestAMarkedRequestTakesNoLimitBudgetCeilingOrAfterAndAnswersCountAndNewestO
 		{Agent: bob.ID, WaitMark: true, Limit: 1},
 		{Agent: bob.ID, WaitMark: true, After: big},
 	} {
-		if _, err := d.cl.CallRaw(t.Context(), q.InboxRoute(), q, nil); err == nil {
+		if _, err := d.cl.CallRaw(t.Context(), q.Route(), q, nil); err == nil {
 			t.Fatalf("%+v was accepted", q)
 		}
 	}
 	q := localapi.InboxReq{Agent: bob.ID, WaitMark: true}
 	var res localapi.InboxResp
-	raw, err := d.cl.CallRaw(t.Context(), q.InboxRoute(), q, &res)
+	raw, err := d.cl.CallRaw(t.Context(), q.Route(), q, &res)
 	if err != nil || len(res.Entries) != 0 || res.Unread != 2 || res.Newest == nil || res.Newest.ID != big || len(raw) > 2000 {
 		t.Fatalf("%+v (%d bytes) %v", res, len(raw), err)
 	}
@@ -590,7 +590,7 @@ func TestInboxMarkAnswersExactlyUnreadAndNewest(t *testing.T) {
 	}
 	last := d.mailBob(t, "alice", "one")
 	q := localapi.InboxReq{Agent: bob.ID, WaitMark: true}
-	raw, err := d.cl.CallRaw(t.Context(), q.InboxRoute(), q, nil)
+	raw, err := d.cl.CallRaw(t.Context(), q.Route(), q, nil)
 	var fields map[string]json.RawMessage
 	if err != nil || json.Unmarshal(raw, &fields) != nil || len(fields) != 5 || string(fields["to_you"]) != "1" || fields["oldest"] == nil || fields["mark"] == nil || fields["unread"] == nil || fields["newest"] == nil || !strings.Contains(string(fields["newest"]), last) {
 		t.Fatalf("%s %v", raw, err)
@@ -605,7 +605,7 @@ func TestAnEmptyInboxMarkAnswerCarriesNewestAsNull(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := localapi.InboxReq{Agent: bob.ID, WaitMark: true}
-	raw, err := d.cl.CallRaw(t.Context(), q.InboxRoute(), q, nil)
+	raw, err := d.cl.CallRaw(t.Context(), q.Route(), q, nil)
 	if err != nil || !strings.Contains(string(raw), `"newest":null`) || !strings.Contains(string(raw), `"unread":0`) {
 		t.Fatalf("%s %v", raw, err)
 	}
@@ -640,7 +640,7 @@ func TestAReportWhoseCommitIsLostIsReportedAgainByTheNextWait(t *testing.T) {
 	t.Parallel()
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasSuffix(r.URL.Path, "/inbox_mark_commit") {
+			if strings.HasSuffix(r.URL.Path, "/wait_commit") {
 				panic(http.ErrAbortHandler)
 			}
 			h.ServeHTTP(w, r)
@@ -660,7 +660,7 @@ func TestAStatusThatAnswersWhileInboxWaitStaysDownEndsAPeekWaitWithExitSeven(t *
 	t.Parallel()
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasSuffix(r.URL.Path, "/inbox_wait") {
+			if strings.HasSuffix(r.URL.Path, "/inbox") {
 				panic(http.ErrAbortHandler)
 			}
 			h.ServeHTTP(w, r)
@@ -801,7 +801,7 @@ func TestSignalWaitOmitsContentAndSharesPreviewMark(t *testing.T) {
 	d.mailBob(t, "alice", "READY: private details")
 	d.mailBob(t, "alice", "unrelated")
 	d.mailBob(t, "carol", "READY: another writer")
-	for _, route := range []string{"inbox", "inbox_wait", "inbox_mark"} {
+	for _, route := range []string{"inbox", "wait"} {
 		bad := localapi.InboxReq{Agent: bob.ID, SignalOnly: true}
 		if err := d.cl.Call(ctx, route, bad, nil); err == nil || localapi.RefusalOf(err).Code != node.ErrorInvalid {
 			t.Fatalf("%s without wait_mark: %v", route, err)
@@ -876,7 +876,7 @@ func TestThreadRegistrationSkipsProbeAndNeverRepeatsLostBaseline(t *testing.T) {
 			switch r.URL.Path {
 			case localapi.Prefix + "status":
 				probes.Add(1)
-			case localapi.Prefix + "inbox_wait":
+			case localapi.Prefix + "inbox":
 				baselines.Add(1)
 				h.ServeHTTP(httptest.NewRecorder(), r)
 				panic(http.ErrAbortHandler)
@@ -907,7 +907,7 @@ func TestSignalGroupsOnlyWhilePriorMailRemains(t *testing.T) {
 		{Agent: bob.ID, WaitMark: true, SignalOnly: true, GroupMS: -1},
 		{Agent: bob.ID, WaitMark: true, SignalOnly: true, GroupMS: 8001},
 	} {
-		if err := d.cl.Call(ctx, "inbox_mark", bad, nil); err == nil || localapi.RefusalOf(err).Code != node.ErrorInvalid {
+		if err := d.cl.Call(ctx, "wait", bad, nil); err == nil || localapi.RefusalOf(err).Code != node.ErrorInvalid {
 			t.Fatalf("accepted invalid window %+v: %v", bad, err)
 		}
 	}

@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -75,28 +74,6 @@ func TestInvalidInboxFiltersKeepSeenToken(t *testing.T) {
 	}
 	if got, _ := readHeld(t, a, p.Seen); got.Confirmed != 1 {
 		t.Fatal(got)
-	}
-}
-
-func TestOlderDaemonCannotIgnoreInboxFilters(t *testing.T) {
-	t.Parallel()
-	_, home := startDaemonHome(t)
-	c := proxy(t, daemon.SockPath(home), func(path string, body []byte) []byte {
-		if path == "/v2/inbox" {
-			t.Error("retried unfiltered")
-		}
-		return body
-	}, func(path string, status int, body []byte) (int, []byte) {
-		if path == "/v2/inbox_wait" {
-			return 404, []byte(`{"error":"no such local API call","code":"invalid_request"}`)
-		}
-		return status, body
-	})
-	a := connect(t, c, "lead")
-	for _, k := range []string{"from", "first"} {
-		if r := refusal(t, a, "inbox", map[string]any{k: []string{"bob"}}); r.Code != node.ErrorVersion || !strings.Contains(r.Error, "a2p2 stop") {
-			t.Fatal(r)
-		}
 	}
 }
 

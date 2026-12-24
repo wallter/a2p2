@@ -85,7 +85,7 @@ func TestInboxMaxBytesPagesSelectedRooms(t *testing.T) {
 func TestWaitPrintAndSettleKeepSelectedRooms(t *testing.T) {
 	t.Parallel()
 	f := &flakyDaemon{onSnapshot: func(path string, q localapi.InboxReq) {
-		if path != localapi.Prefix+"inbox_wait" || !slices.Equal(q.Rooms, []string{"team", "local"}) {
+		if path != localapi.Prefix+"inbox" || !slices.Equal(q.Rooms, []string{"team", "local"}) {
 			t.Errorf("snapshot on %s with rooms %v", path, q.Rooms)
 		}
 	}}
@@ -122,7 +122,7 @@ func TestInboxRoomsRefuseReplacementDuringWait(t *testing.T) {
 	f.version.Store("initial")
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return f.wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == localapi.Prefix+"inbox_wait" && calls.Add(1) == 1 {
+			if r.URL.Path == localapi.Prefix+"inbox" && calls.Add(1) == 1 {
 				f.version.Store("replacement")
 				http.Error(w, `{"error":"restart","code":"unavailable","retryable":true}`, http.StatusServiceUnavailable)
 				return

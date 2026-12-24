@@ -32,7 +32,6 @@ type rawClient interface {
 type waitRide struct {
 	NoRetry    bool
 	GroupUntil time.Time
-	Features   []string
 	pace       waitPace
 }
 
@@ -41,13 +40,6 @@ var errNoBaseline = errors.New("the thread wait has no baseline")
 // readInboxRide reads the inbox, waiting up to wait. It rides out a daemon
 // that is away; cl, a versionGuard, decides when that has lasted too long.
 func readInboxRide(ctx context.Context, cl rawClient, q localapi.InboxReq, wait time.Duration, ride waitRide) ([]byte, localapi.InboxResp, error) {
-	required := q.Needs()
-	if !ride.GroupUntil.IsZero() {
-		required = append(required, localapi.FeatureGroupWake)
-	}
-	if err := localapi.RequireFeatures(ride.Features, required...); err != nil {
-		return nil, localapi.InboxResp{}, err
-	}
 	pace := ride.pace.filled()
 	if wait == 0 {
 		return inboxPage(ctx, cl, q, 0, time.Now().Add(waitMargin))
@@ -151,7 +143,7 @@ func inboxPage(ctx context.Context, cl rawClient, q localapi.InboxReq, turn time
 	call, cancel := context.WithDeadline(ctx, limit)
 	defer cancel()
 	var page localapi.InboxResp
-	raw, err := cl.CallRaw(call, q.InboxRoute(), q, &page)
+	raw, err := cl.CallRaw(call, q.Route(), q, &page)
 	if err == nil && q.WaitMark && page.Unread > 0 {
 		signal := q.SignalOnly && page.SignalOnly
 		if page.Mark == "" || page.Newest == nil && !signal {

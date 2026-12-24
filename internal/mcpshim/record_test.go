@@ -46,7 +46,7 @@ func record(t *testing.T, real string) (*localapi.Client, *recorder) {
 	}}}
 	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		name := strings.TrimPrefix(r.URL.Path, "/v2/")
+		name := strings.TrimPrefix(r.URL.Path, localapi.Prefix)
 		rec.mu.Lock()
 		rec.calls = append(rec.calls, name)
 		if name == "status" && bytes.Contains(body, []byte("show_notice")) {
@@ -177,7 +177,7 @@ func TestWhoamiTracksTheDisplayedMailboxID(t *testing.T) {
 	var shared atomic.Bool
 	pc := proxy(t, daemon.SockPath(home), func(_ string, b []byte) []byte { return b },
 		func(path string, status int, b []byte) (int, []byte) {
-			if path == "/v2/identity" && shared.Load() {
+			if path == localapi.Prefix+"identity" && shared.Load() {
 				var v localapi.IdentityResp
 				if err := json.Unmarshal(b, &v); err != nil {
 					t.Error(err)
@@ -207,12 +207,12 @@ func TestWhoamiOnAnOlderDaemonRefusesToRestart(t *testing.T) {
 	t.Parallel()
 	_, home := startDaemonHome(t)
 	pc := proxy(t, daemon.SockPath(home), func(path string, body []byte) []byte {
-		if path == "/v2/status" || path == "/v2/level" || path == "/v2/unread" {
+		if path == localapi.Prefix+"status" || path == localapi.Prefix+"level" || path == localapi.Prefix+"unread" {
 			t.Errorf("rebuilt the identity from %s", path)
 		}
 		return body
 	}, func(path string, code int, body []byte) (int, []byte) {
-		if path == "/v2/identity" {
+		if path == localapi.Prefix+"identity" {
 			return 404, []byte(`{"error":"no such local API call","code":"invalid_request"}`)
 		}
 		return code, body
@@ -325,12 +325,12 @@ func TestNextPageFallbackAndRetry(t *testing.T) {
 			direct, home := startDaemonHome(t)
 			var dropped atomic.Bool
 			c := proxy(t, daemon.SockPath(home), func(path string, b []byte) []byte {
-				if path == "/v2/seen" && mode == "legacy" {
+				if path == localapi.Prefix+"seen" && mode == "legacy" {
 					return strip(b, "next")
 				}
 				return b
 			}, func(path string, status int, b []byte) (int, []byte) {
-				if path == "/v2/seen" && mode == "lost reply" && status == http.StatusOK && !dropped.Swap(true) {
+				if path == localapi.Prefix+"seen" && mode == "lost reply" && status == http.StatusOK && !dropped.Swap(true) {
 					return http.StatusInternalServerError, []byte(`{"error":"injected"}`)
 				}
 				return status, b
@@ -375,7 +375,7 @@ func TestWhoamiReportsOnlyKnownVersionDifferences(t *testing.T) {
 	var calls atomic.Int32
 	c := proxy(t, daemon.SockPath(home), func(_ string, body []byte) []byte { return body },
 		func(path string, status int, body []byte) (int, []byte) {
-			if path != "/v2/identity" {
+			if path != localapi.Prefix+"identity" {
 				return status, body
 			}
 			var snapshot localapi.IdentityResp
@@ -445,11 +445,11 @@ func TestStartupRegistrationRecovery(t *testing.T) {
 			c := proxy(t, daemon.SockPath(home), func(_ string, body []byte) []byte { return body },
 				func(path string, status int, body []byte) (int, []byte) {
 					switch path {
-					case "/v2/register":
+					case localapi.Prefix + "register":
 						if registrations.Add(1) == 1 && route == "register" {
 							return 500, []byte(`{"error":"temporarily unavailable","code":"unavailable"}`)
 						}
-					case "/v2/identity":
+					case localapi.Prefix + "identity":
 						if identities.Add(1) == 1 && route == "identity" {
 							return 400, []byte(`{"error":"forgotten","code":"not_registered"}`)
 						}

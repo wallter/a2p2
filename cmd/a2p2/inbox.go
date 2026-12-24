@@ -118,7 +118,7 @@ func inbox(c *cmd, args []string) error {
 	if threadView {
 		budget := threadBudget{bytes: *maxBytes, given: c.flagSet("max-bytes")}
 		req := localapi.ThreadReq{Agent: me, ID: *thread, After: *after, Before: *before}
-		if err := budget.apply(&req, registration.Features); err != nil {
+		if err := budget.apply(&req); err != nil {
 			return err
 		}
 		var th localapi.Entries
@@ -128,14 +128,14 @@ func inbox(c *cmd, args []string) error {
 	}
 	if *thread != "" {
 		q := localapi.InboxReq{Agent: me, Room: roomName, Limit: *limit, After: *after, From: from, First: first, NotFrom: notFrom, NotFirst: notFirst, Thread: *thread}
-		return c.threadWait(cl, q, waitFor, as, registration.Features)
+		return c.threadWait(cl, q, waitFor, as)
 	}
 
 	q := localapi.InboxReq{Agent: me, Room: roomName, Rooms: names, Older: !*peek, MaxBytes: *maxBytes, Limit: *limit, After: *after, From: from, First: first, NotFrom: notFrom, NotFirst: notFirst}
 	if !c.flagSet("max-bytes") {
 		agentPage(&q)
 	}
-	raw, res, err := c.guardedRead(cl, q, waitFor, registration.Features)
+	raw, res, err := c.guardedRead(cl, q, waitFor)
 	if err != nil {
 		return err
 	}
@@ -297,9 +297,9 @@ const (
 	exitTooLong    = 6
 )
 
-func (c *cmd) threadWait(cl *localapi.Client, q localapi.InboxReq, wait time.Duration, as string, features []string) error {
+func (c *cmd) threadWait(cl *localapi.Client, q localapi.InboxReq, wait time.Duration, as string) error {
 
-	raw, res, err := c.guardedRead(cl, q, wait, features)
+	raw, res, err := c.guardedRead(cl, q, wait)
 	if err != nil {
 		return err
 	}

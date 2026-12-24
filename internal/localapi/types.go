@@ -19,8 +19,7 @@ type (
 	}
 	RegisterResp struct {
 		store.Agent
-		Features []string `json:"features,omitzero"`
-		NewHere  bool     `json:"new_here,omitempty"` // no agent was in the shell's folder
+		NewHere bool `json:"new_here,omitempty"` // no agent was in the shell's folder
 	}
 	SendReq struct {
 		Agent string `json:"agent"`
@@ -157,8 +156,7 @@ type (
 		Limit  int      `json:"limit,omitempty"`
 		WaitMS int64    `json:"wait_ms,omitempty"`
 
-		MaxBytes int    `json:"max_bytes,omitempty"`
-		Level    string `json:"level,omitempty"`
+		MaxBytes int `json:"max_bytes,omitempty"`
 
 		CompactPreviews bool `json:"compact_previews,omitempty"`
 
@@ -763,9 +761,8 @@ type (
 	}
 
 	BriefStatus struct {
-		Node     string   `json:"node"`
-		Local    string   `json:"local"`
-		Features []string `json:"features"`
+		Node  string `json:"node"`
+		Local string `json:"local"`
 	}
 
 	Joining struct {
@@ -815,8 +812,6 @@ type (
 
 		Permissions []Permission `json:"permissions,omitempty"`
 
-		Features []string `json:"features"`
-
 		Unattended *Unattended `json:"unattended,omitempty"`
 
 		UIFault string `json:"ui_fault,omitempty"`
@@ -839,19 +834,10 @@ type (
 	}
 )
 
-func (r InboxReq) Filtered() bool {
-	return len(r.Rooms) > 0 || r.After != "" || len(r.From) > 0 || len(r.First) > 0 || len(r.NotFirst) > 0 || len(r.NotFrom) > 0 || r.Snapshot || r.Thread != "" || r.ThreadAfter != "" || r.OtherAfter != "" || r.WaitMark
-}
-
-func (r InboxReq) InboxRoute() string {
-	if r.Wake {
-		return "inbox_wake" // an older daemon refuses it instead of ignoring wake (D163)
-	}
+// Route is the call that serves the request: a wait that reports mail, or a read.
+func (r InboxReq) Route() string {
 	if r.WaitMark {
-		return "inbox_mark"
-	}
-	if r.Filtered() {
-		return "inbox_wait"
+		return "wait"
 	}
 	return "inbox"
 }

@@ -115,8 +115,7 @@ func (c *Client) CallRaw(ctx context.Context, name string, req, resp any) ([]byt
 			return nil, err
 		}
 	}
-	path := Prefix + name
-	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://a2p2"+path, &body)
+	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://a2p2"+callPath(name), &body)
 	if err != nil {
 		return nil, err
 	}
@@ -132,10 +131,8 @@ func (c *Client) CallRaw(ctx context.Context, name string, req, resp any) ([]byt
 		if ae.Error == "" {
 			ae.Error = res.Status
 		}
-		if res.StatusCode == http.StatusNotFound && ae.Error == UnknownCall {
-			return nil, restartError("the call " + name)
-		}
-		if ae.Code == node.ErrorVersion || res.StatusCode == http.StatusNotFound && ae.Code == "" {
+		unknown := res.StatusCode == http.StatusNotFound && (ae.Code == "" || ae.Error == UnknownCall)
+		if ae.Code == node.ErrorVersion || unknown {
 
 			return nil, c.versionError(ctx)
 		}

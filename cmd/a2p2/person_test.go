@@ -421,7 +421,7 @@ func TestLeaveShowsTheRoomsIDAndLeavesThatID(t *testing.T) {
 	var left []string
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/v2/room/leave" {
+			if r.URL.Path == localapi.Prefix+"room/leave" {
 				var req localapi.RoomReq
 				b, _ := io.ReadAll(r.Body)
 				_ = json.Unmarshal(b, &req)
@@ -479,7 +479,7 @@ func TestCancellingAJoinThatCompletesDuringTheQuestionKeepsTheRoom(t *testing.T)
 	var room string
 	d = newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/v2/room/leave" {
+			if r.URL.Path == localapi.Prefix+"room/leave" {
 				info, err := d.s.CreateRoom(r.Context(), "far")
 				if err != nil {
 					t.Error(err)
@@ -510,10 +510,10 @@ func TestLeaveWithoutALookupAsksNothingAndLeavesNothing(t *testing.T) {
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
-			case "/v2/room/list":
+			case localapi.Prefix + "room/list":
 				http.Error(w, `{"error":"lookup failed","code":"internal"}`, http.StatusInternalServerError)
 				return
-			case "/v2/room/leave":
+			case localapi.Prefix + "room/leave":
 				left = true
 			}
 			h.ServeHTTP(w, r)
@@ -534,7 +534,7 @@ func TestLeaveOfASetAsideRoomUsesItsID(t *testing.T) {
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
-			case "/v2/status":
+			case localapi.Prefix + "status":
 				rec := httptest.NewRecorder()
 				h.ServeHTTP(rec, r)
 				var st map[string]any
@@ -542,7 +542,7 @@ func TestLeaveOfASetAsideRoomUsesItsID(t *testing.T) {
 				st["quarantined"] = []localapi.Quarantined{{ID: qid, Label: "old", Reason: "test"}, {ID: "r_two", Label: "team", Reason: "test"}}
 				_ = json.NewEncoder(w).Encode(st)
 				return
-			case "/v2/room/leave":
+			case localapi.Prefix + "room/leave":
 				var req localapi.RoomReq
 				_ = json.NewDecoder(r.Body).Decode(&req)
 				left = append(left, req.Room)
@@ -623,11 +623,11 @@ func TestAgentShellCannotRunPersonOnlyCommandsEvenAtATerminal(t *testing.T) {
 	inShell(t, map[string]string{"CLAUDECODE": "1"})
 	dReq := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/v2/requests" {
+			if r.URL.Path == localapi.Prefix+"requests" {
 				_ = json.NewEncoder(w).Encode(localapi.RequestsResp{Requests: []localapi.Request{{ID: "req-1", Room: "team", Kind: "member"}}})
 				return
 			}
-			if r.URL.Path == "/v2/confirm" {
+			if r.URL.Path == localapi.Prefix+"confirm" {
 				t.Errorf("confirm endpoint called from an agent's shell")
 			}
 			h.ServeHTTP(w, r)
@@ -641,10 +641,10 @@ func TestAgentShellCannotRunPersonOnlyCommandsEvenAtATerminal(t *testing.T) {
 	dJoin := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
-			case "/v2/room/join":
+			case localapi.Prefix + "room/join":
 				_ = json.NewEncoder(w).Encode(localapi.PreviewResp{Preview: "p1", Room: localapi.JoinRoom{ID: "r1", Label: "team"}})
 				return
-			case "/v2/room/accept":
+			case localapi.Prefix + "room/accept":
 				t.Errorf("room/accept endpoint called from an agent's shell")
 			}
 			h.ServeHTTP(w, r)

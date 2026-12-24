@@ -366,7 +366,7 @@ func TestConfirmationDuringPendingPageEviction(t *testing.T) {
 	sh.c = proxy(t, daemon.SockPath(home), func(_ string, body []byte) []byte {
 		return body
 	}, func(path string, status int, body []byte) (int, []byte) {
-		if path == "/v2/seen" {
+		if path == localapi.Prefix+"seen" {
 			for i := range maxPending {
 				sh.hold([]localapi.SeenEntry{{Key: strconv.Itoa(i)}})
 			}

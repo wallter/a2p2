@@ -199,10 +199,10 @@ func TestRegistrationsAndTheWakeHooksCallsAreNoActivityOfTheAgent(t *testing.T) 
 		}
 		call[SendResp](t, a.c, "send", SendReq{Agent: writer, Text: "for w", To: []string{w}})
 		q := InboxReq{Agent: w, WaitMark: true, SignalOnly: true, Wake: true, WaitMS: 1000}
-		if m := call[MarkResp](t, a.c, "inbox_wake", q); m.Unread == 0 {
+		if m := call[MarkResp](t, a.c, "wait", q); m.Unread == 0 {
 			t.Fatal("no mail to report")
 		} else {
-			call[MarkCommitResp](t, a.c, "inbox_mark_commit", MarkCommitReq{Agent: w, Mark: m.Mark})
+			call[MarkCommitResp](t, a.c, "wait_commit", MarkCommitReq{Agent: w, Mark: m.Mark})
 		}
 		if !uses() {
 			t.Fatal("used less than IdleAfter ago")
@@ -259,18 +259,18 @@ func TestAWatchersCallsAreNoActivityOfTheAgent(t *testing.T) {
 		a.ahead(2 * store.ActiveEvery)
 		call[SendResp](t, a.c, "send", SendReq{Agent: writer, Text: "for w", To: []string{w}})
 		q.Agent, q.WaitMark, q.WaitMS = w, true, 1000
-		m := call[MarkResp](t, a.c, "inbox_mark", q)
+		m := call[MarkResp](t, a.c, "wait", q)
 		if m.Unread == 0 {
 			t.Fatal(name, "no mail to report")
 		}
-		call[InboxResp](t, a.c, "inbox_wait", InboxReq{Agent: w, Snapshot: true}) // as --settle does
-		call[MarkCommitResp](t, a.c, "inbox_mark_commit", MarkCommitReq{Agent: w, Mark: m.Mark})
+		call[InboxResp](t, a.c, "inbox", InboxReq{Agent: w, Snapshot: true}) // as --settle does
+		call[MarkCommitResp](t, a.c, "wait_commit", MarkCommitReq{Agent: w, Mark: m.Mark})
 	}
 	time.Sleep(50 * time.Millisecond) // a mark is written in the background
 	if v := lastActive(t, a, w); !v.Equal(used) {
 		t.Fatalf("last active moved from %v to %v", used, v)
 	}
 	a.ahead(2 * store.ActiveEvery)
-	call[MarkResp](t, a.c, "inbox_mark", InboxReq{Agent: w, WaitMark: true, WaitMS: 1, Listen: listen(node.ListenWait)})
+	call[MarkResp](t, a.c, "wait", InboxReq{Agent: w, WaitMark: true, WaitMS: 1, Listen: listen(node.ListenWait)})
 	waitActive(t, a, w, used) // the agent's own wait counts
 }

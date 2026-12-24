@@ -783,31 +783,11 @@ type flakyDaemon struct {
 	releaseFinal <-chan struct{}
 	stallProbes  atomic.Int32
 	swapTo       atomic.Value
-	noSnapshot   atomic.Bool
 }
 
 func (f *flakyDaemon) wrap(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case f.noSnapshot.Load() && (r.URL.Path == localapi.Prefix+"register" || r.URL.Path == localapi.Prefix+"status"):
-			rec := httptest.NewRecorder()
-			h.ServeHTTP(rec, r)
-			var m map[string]any
-			if json.Unmarshal(rec.Body.Bytes(), &m) != nil {
-				http.Error(w, "bad", http.StatusInternalServerError)
-				return
-			}
-			var kept []any
-			feats, _ := m["features"].([]any)
-			for _, x := range feats {
-				if x != localapi.FeatureInboxSnapshot {
-					kept = append(kept, x)
-				}
-			}
-			m["features"] = kept
-			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(m)
-			return
 		case r.URL.Path == localapi.VersionPath && f.stallProbes.Add(-1) >= 0:
 			if v, ok := f.swapTo.Load().(string); ok {
 				f.version.Store(v)
@@ -823,9 +803,9 @@ func (f *flakyDaemon) wrap(h http.Handler) http.Handler {
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
-			io.WriteString(w, `{"version":"`+f.version.Load().(string)+`","api_prefix":"/v2/"}`)
+			io.WriteString(w, `{"version":"`+f.version.Load().(string)+`","api":3}`)
 			return
-		case r.URL.Path == localapi.Prefix+"inbox" || r.URL.Path == localapi.Prefix+"inbox_wait":
+		case r.URL.Path == localapi.Prefix+"inbox":
 			body, _ := io.ReadAll(r.Body)
 			r.Body = io.NopCloser(strings.NewReader(string(body)))
 			var q localapi.InboxReq
@@ -846,7 +826,7 @@ func (f *flakyDaemon) wrap(h http.Handler) http.Handler {
 					return
 				}
 			}
-		case r.URL.Path == localapi.Prefix+"inbox_mark" && f.stallFinal.Load():
+		case r.URL.Path == localapi.Prefix+"wait" && f.stallFinal.Load():
 			body, _ := io.ReadAll(r.Body)
 			var q localapi.InboxReq
 			if json.Unmarshal(body, &q) == nil && q.WaitMS == 0 {
@@ -983,24 +963,6 @@ func TestAStalledFinalReadIsBoundedByTheRoundDeadline(t *testing.T) {
 	}
 }
 
-func TestTheNotFirstFeatureIsAnnounced(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	var st localapi.Status
-	if err := d.cl.Call(t.Context(), "status", localapi.StatusReq{}, &st); err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{localapi.FeatureInboxNotFirst} {
-		found := false
-		for _, f := range st.Features {
-			found = found || f == want
-		}
-		if !found {
-			t.Errorf("%s missing from %v", want, st.Features)
-		}
-	}
-}
-
 func TestEachNewMessageRestartsTheQuietWindow(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -1065,7 +1027,7 @@ func TestSettlingLeavesNoShownReceipt(t *testing.T) {
 			t.Fatalf("%q %v", out, err)
 		}
 		var page localapi.InboxResp
-		if err := d.cl.Call(t.Context(), "inbox_wait", localapi.InboxReq{Agent: bob.ID, Snapshot: true}, &page); err != nil || len(page.Entries) != 1 {
+		if err := d.cl.Call(t.Context(), "inbox", localapi.InboxReq{Agent: bob.ID, Snapshot: true}, &page); err != nil || len(page.Entries) != 1 {
 			t.Fatalf("%+v %v", page, err)
 		}
 		var seen localapi.SeenResp
@@ -1086,12 +1048,12 @@ func TestASnapshotReadRefusesWhatWouldMarkOrThread(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []localapi.InboxReq{{Agent: bob.ID, Snapshot: true, Level: "all"}, {Agent: bob.ID, Snapshot: true, MaxBytes: 1024}, {Agent: bob.ID, Snapshot: true, Thread: "x"}} {
-		if err := d.cl.Call(t.Context(), "inbox_wait", q, nil); err == nil {
+	for _, q := range []localapi.InboxReq{{Agent: bob.ID, Snapshot: true, MaxBytes: 1024}, {Agent: bob.ID, Snapshot: true, Thread: "x"}} {
+		if err := d.cl.Call(t.Context(), "inbox", q, nil); err == nil {
 			t.Errorf("accepted %+v", q)
 		}
 	}
-	if err := d.cl.Call(t.Context(), "inbox_mark", localapi.InboxReq{Agent: bob.ID, Snapshot: true, WaitMark: true}, nil); err == nil {
+	if err := d.cl.Call(t.Context(), "wait", localapi.InboxReq{Agent: bob.ID, Snapshot: true, WaitMark: true}, nil); err == nil {
 		t.Error("accepted a marked snapshot")
 	}
 }
@@ -1148,29 +1110,6 @@ func TestAVersionProbeStalledThroughTheSettleCutoffThenAnotherBuildExitsSeven(t 
 			t.Fatalf("exit %d out %q err %v", exitStatus(r.err), r.out, r.err)
 		}
 	})
-}
-
-func TestSettleRefusesBeforeAnyPeekWhenTheDaemonLacksSnapshotReads(t *testing.T) {
-	t.Parallel()
-	d, f := newFlakyDaemon(t)
-	f.noSnapshot.Store(true)
-	registerBob(t, d)
-	d.mailBob(t, "alice", "one")
-	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--settle", "1", "--wait", "5")
-	if !localapi.IsVersion(err) || out != "" || !strings.Contains(err.Error(), "inbox_snapshot") || !strings.Contains(err.Error(), "a2p2 stop") || f.peeks.Load() != 0 {
-		t.Fatalf("out %q err %v peeks %d", out, err, f.peeks.Load())
-	}
-}
-
-func TestQuietSettleOnADaemonWithoutSnapshotReadsRefusesBeforeAnyRead(t *testing.T) {
-	t.Parallel()
-	d, f := newFlakyDaemon(t)
-	f.noSnapshot.Store(true)
-	registerBob(t, d)
-	_, _, err := d.run(t, false, "", "wait", "--as", "bob", "--settle", "1", "--wait", "2")
-	if !localapi.IsVersion(err) || !strings.Contains(err.Error(), "inbox_snapshot") || f.peeks.Load() != 0 {
-		t.Fatalf("err %v peeks %d", err, f.peeks.Load())
-	}
 }
 
 func TestAFinalReadAfterAStalledPeekEndsAtTheRoundDeadline(t *testing.T) {

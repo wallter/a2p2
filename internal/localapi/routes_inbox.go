@@ -34,15 +34,9 @@ func inboxRoutes(mux *route, s *node.Surface) {
 		}
 		return o
 	}
-	noLevel := func(r InboxReq) error {
-		if r.Level == "" {
-			return nil
-		}
-		return userErr("inbox no longer sets a level: use the level call (restart a session that runs an older a2p2)")
-	}
-	inbox := func(ctx context.Context, r InboxReq) (InboxResp, error) {
-		if err := noLevel(r); err != nil {
-			return InboxResp{}, err
+	handle(mux, "inbox", func(ctx context.Context, r InboxReq) (InboxResp, error) {
+		if r.WaitMark || r.SignalOnly || r.GroupMS != 0 || r.Wake {
+			return InboxResp{}, userErr("wait_mark, signal_only, wake and group_ms go to wait")
 		}
 		wait, err := waitOf(r.WaitMS)
 		if err != nil {
@@ -52,32 +46,13 @@ func inboxRoutes(mux *route, s *node.Surface) {
 		o.Wait = wait
 		v, err := s.Inbox(ctx, r.Agent, r.Room, o)
 		return respOf(v), err
-	}
-
-	handle(mux, "inbox", func(ctx context.Context, r InboxReq) (InboxResp, error) {
-		if r.WaitMark || r.SignalOnly || r.GroupMS != 0 || r.Wake {
-			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "wait_mark, signal_only and group_ms require inbox_mark"}
-		}
-		if r.Filtered() {
-			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "rooms, after, from, first and thread go to inbox_wait"}
-		}
-		return inbox(ctx, r)
 	})
-	handle(mux, "inbox_wait", func(ctx context.Context, r InboxReq) (InboxResp, error) {
-		if r.WaitMark || r.SignalOnly || r.GroupMS != 0 || r.Wake {
-			return InboxResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "wait_mark, signal_only and group_ms require inbox_mark"}
-		}
-		return inbox(ctx, r)
-	})
-	mark := func(ctx context.Context, r InboxReq) (MarkResp, error) {
-		if err := noLevel(r); err != nil {
-			return MarkResp{}, err
-		}
+	handle(mux, "wait", func(ctx context.Context, r InboxReq) (MarkResp, error) {
 		if r.GroupMS < 0 || r.GroupMS > 8000 || r.GroupMS != 0 && !r.SignalOnly {
 			return MarkResp{}, userErr("group_ms requires signal_only and must be 0 to 8000")
 		}
 		if !r.WaitMark {
-			return MarkResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "inbox_mark takes wait_mark"}
+			return MarkResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "wait takes wait_mark"}
 		}
 		wait, err := waitOf(r.WaitMS)
 		if err != nil {
@@ -92,16 +67,8 @@ func inboxRoutes(mux *route, s *node.Surface) {
 			out.Newest = &n[0]
 		}
 		return out, err
-	}
-	handle(mux, "inbox_mark", func(ctx context.Context, r InboxReq) (MarkResp, error) {
-		r.Wake = false
-		return mark(ctx, r)
 	})
-	handle(mux, "inbox_wake", func(ctx context.Context, r InboxReq) (MarkResp, error) {
-		r.Wake = true
-		return mark(ctx, r)
-	})
-	handle(mux, "inbox_mark_commit", func(ctx context.Context, r MarkCommitReq) (MarkCommitResp, error) {
+	handle(mux, "wait_commit", func(ctx context.Context, r MarkCommitReq) (MarkCommitResp, error) {
 		ok, err := s.CommitMark(r.Agent, r.Mark)
 		return MarkCommitResp{Unconfirmed: !ok}, err
 	})
@@ -126,7 +93,7 @@ func inboxRoutes(mux *route, s *node.Surface) {
 			return SeenResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: fmt.Sprintf("seen takes at most %d entries in one call", node.MaxInboxLimit)}
 		}
 		if q := r.Next; q != nil {
-			if len(q.Rooms) > 0 || q.Agent != r.Agent || q.WaitMS != 0 || q.Level != "" || q.WaitMark || q.SignalOnly || q.GroupMS != 0 || q.After != "" || q.Thread != "" || q.ThreadAfter != "" || q.OtherAfter != "" {
+			if len(q.Rooms) > 0 || q.Agent != r.Agent || q.WaitMS != 0 || q.WaitMark || q.SignalOnly || q.GroupMS != 0 || q.After != "" || q.Thread != "" || q.ThreadAfter != "" || q.OtherAfter != "" {
 				return SeenResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: "seen next requires an immediate unread page for the same agent"}
 			}
 			if q.Limit < 0 {

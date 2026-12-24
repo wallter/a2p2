@@ -148,7 +148,7 @@ func waitOnce(c *cmd, q localapi.InboxReq, waitFor time.Duration, delivery *wake
 	var res localapi.InboxResp
 	if waitFor = time.Until(deadline); waitFor > 0 {
 		q.Agent = me
-		ride := waitRide{Features: registration.Features, GroupUntil: delivery.groupUntil, pace: c.pace}
+		ride := waitRide{GroupUntil: delivery.groupUntil, pace: c.pace}
 		if _, res, err = readInboxRide(c.ctx, &delivery.guard, q, waitFor, ride); err != nil {
 			if c.ctx.Err() == nil && localapi.RefusalOf(err).Code == node.ErrorUnavailable && !errors.As(err, new(*localapi.Error)) {
 
@@ -207,7 +207,7 @@ func commitReport(cl rawClient, req localapi.MarkCommitReq) error {
 	defer cancel()
 	commit := func(ctx context.Context) error {
 		var resp localapi.MarkCommitResp
-		if _, err := cl.CallRaw(ctx, "inbox_mark_commit", req, &resp); err != nil {
+		if _, err := cl.CallRaw(ctx, "wait_commit", req, &resp); err != nil {
 			return err
 		}
 		if resp.Unconfirmed {
