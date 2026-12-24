@@ -312,7 +312,8 @@ default.
   for a daemon that is away. A stop while it waits exits 0, a stop while the
   program runs exits 2.
 - `confirm [<id>] [--decline]` lists requests without an id.
-  `doctor [--wait <seconds>]` checks the set-up and lists the alerts; with `--wait` it only shows or waits for them.
+  `doctor [--wait <seconds>]` checks the set-up and lists the newest five alerts, one
+  line each; with `--wait` it only waits for and lists all. `--json` holds all their text.
 - Room commands include `room list [ROOM]`, `room admin <room> <machine>`
   and `room leave <room>`. `room create` refuses a name a room here has.
   `status` (also with `--json`) and the text of `room list ROOM` list active

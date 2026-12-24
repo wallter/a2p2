@@ -47,11 +47,24 @@ func TestPrintEntryEscapesWhatAnotherMachineWrote(t *testing.T) {
 	}
 }
 
-func TestAWaitingQuestionIsIndentedOnEveryLine(t *testing.T) {
+func TestAWaitingThingIsOneShortLineAndJSONHoldsAllOfIt(t *testing.T) {
 	t.Parallel()
-	ch := alertCheck(localapi.Alert{Kind: node.AlertQuestion, ID: "m1", Room: "r_1", Text: "bot@1a2b3c4d asks: Ship?\nReally"})
-	if !strings.Contains(ch.Info, "bot@1a2b3c4d asks: Ship?\n      | Really") {
-		t.Fatalf("check %+v", ch)
+	long := strings.Repeat("é", 100)
+	a := localapi.Alert{Kind: node.AlertQuestion, ID: strings.Repeat("ab", 32), Room: "r_1", Text: "bot@1a2b3c4d asks: " + long + "\nReally"}
+	short := alertCheck(a, "team", false)
+	if want := "warning: team abababababab bot@1a2b3c4d asks: " + long[:2*80] + "..."; short.Info != want ||
+		short.Fix != "answer with a2p2 send --room team --reply-to abababababab TEXT" {
+		t.Fatalf("short %+v", short)
+	}
+	if full := alertCheck(a, "r_1", true); full.Info != "warning: "+a.ID+" in room r_1: "+a.Text {
+		t.Fatalf("full %+v", full)
+	}
+	name := display.Isolate(strings.Repeat("x", 90))
+	q := localapi.Alert{Kind: node.AlertRequest, ID: "q_" + strings.Repeat("cd", 16), Room: "r_1", Text: "add machine " + name + " (r_1)\nmore"}
+	got := alertCheck(q, "team", false)
+	if !strings.HasSuffix(got.Info, "...\u2069") || !strings.HasPrefix(got.Info, "warning: team q_cdcdcdcdcdcd add machine ") ||
+		got.Fix != "review with a2p2 confirm q_cdcdcdcdcdcd" {
+		t.Fatalf("request %+v", got)
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,7 +31,7 @@ func doctor(c *cmd, args []string) error {
 		if err != nil {
 			return err
 		}
-		checks, err := alertChecks(c, waitMS)
+		checks, _, err := alertChecks(c, waitMS, false)
 		if err != nil {
 			return err
 		}
@@ -106,8 +107,8 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 			err = cl.Call(c.ctx, "status", localapi.StatusReq{OpenFiles: true}, &st)
 			add("local API", err, fmt.Sprintf("machine %s, %d room(s), %d agent(s)", machineShown(st.Node, st.IDShared), len(st.Rooms), len(st.Agents)), "")
 			if err == nil {
-				alerts, err := alertChecks(c, 0)
-				add("waiting for you", err, fmt.Sprintf("%d thing(s)", len(alerts)), "")
+				alerts, n, err := alertChecks(c, 0, true)
+				add("waiting for you", err, fmt.Sprintf("%d thing(s)", n), "")
 				warns = append(warns, alerts...)
 				if st.Database > 0 {
 					add("database", nil, display.FormatBytes(st.Database), "")
@@ -170,12 +171,14 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 	return c.printChecks(w, checks, hint)
 }
 
-// printChecks prints the lines, then hint, and fails if any line did.
+// printChecks prints the lines, then hint, and fails if any line did. Those
+// are printed last and named by the error.
 func (c *cmd) printChecks(w io.Writer, checks []harness.Check, hint string) error {
-	bad := 0
+	failed := func(ch harness.Check) bool { return !ch.OK && ch.Status == "" }
+	var bad []string
 	for _, ch := range checks {
-		if !ch.OK && ch.Status == "" {
-			bad++
+		if failed(ch) {
+			bad = append(bad, ch.Name)
 		}
 	}
 	if *c.json {
@@ -184,6 +187,15 @@ func (c *cmd) printChecks(w io.Writer, checks []harness.Check, hint string) erro
 		}
 	} else {
 		out := bufio.NewWriter(w)
+		slices.SortStableFunc(checks, func(a, b harness.Check) int {
+			switch {
+			case failed(a) == failed(b):
+				return 0
+			case failed(a):
+				return 1
+			}
+			return -1
+		})
 		for _, ch := range checks {
 			mark := "ok  "
 			switch {
@@ -208,8 +220,8 @@ func (c *cmd) printChecks(w io.Writer, checks []harness.Check, hint string) erro
 			return err
 		}
 	}
-	if bad > 0 {
-		return fmt.Errorf("%d check(s) failed", bad)
+	if len(bad) > 0 {
+		return fmt.Errorf("%d check(s) failed: %s", len(bad), strings.Join(bad, ", "))
 	}
 	return nil
 }

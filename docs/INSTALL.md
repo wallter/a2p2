@@ -368,7 +368,8 @@ a2p2 doctor --wait 120 --json | jq -r 'if any(.[]; .name | startswith("waiting: 
 ```
 
 The command lists what is open and leaves it there, so do not repeat it in a
-tight loop. Without `--wait`, `a2p2 doctor` lists the same among its checks.
+tight loop. Without `--wait`, `a2p2 doctor` shows the newest five among its checks,
+one short line each. `--json` has all of each text.
 
 ## Going back to an older version
 

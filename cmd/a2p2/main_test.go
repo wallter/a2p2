@@ -83,14 +83,14 @@ func TestDoctorSaysWhatWaitsForThePersonAndTheCommandForIt(t *testing.T) {
 		{Kind: node.AlertQuestion, ID: "m1", Room: "r_1", Text: "bot@1a2b3c4d asks: Ship?"},
 		{Kind: node.AlertNetwork, Text: "networking is on, not listening: busy"},
 	} {
-		ch := alertCheck(a)
+		ch := alertCheck(a, map[string]string{"r_1": "team"}[a.Room], false)
 		if !ch.OK || !strings.HasPrefix(ch.Info, "warning: ") {
 			t.Fatalf("something waiting fails doctor: %+v", ch)
 		}
 		got += ch.Name + " " + ch.Info + " | " + ch.Fix + "\n"
 	}
 	for _, want := range []string{"waiting: network warning: networking is on, not listening: busy", "a2p2 net off", "review with a2p2 confirm q_1",
-		"m1 in room r_1", "bot@1a2b3c4d asks: Ship?", "a2p2 send --room r_1 --reply-to m1"} {
+		"warning: team m1 bot@1a2b3c4d asks: Ship?", "a2p2 send --room team --reply-to m1 TEXT"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("doctor lines %q lack %q", got, want)
 		}

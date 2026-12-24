@@ -1,9 +1,11 @@
 // What waits for the person: questions, requests and room problems, each with
-// the next step, as doctor lists them.
+// the next step, as doctor lists them: a short line each, or with --json all.
 package main
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/display"
@@ -12,38 +14,99 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// quoted starts every further line of a text, so that none of it can pass for
-// a line of doctor's own.
-const quoted = "      | "
+const (
+	waitingShown = 5  // by doctor's checks; --wait and --json list all
+	waitingText  = 80 // characters of the first line of a question or request
+	listWaiting  = "a2p2 doctor --wait 0"
+)
 
 // alertChecks asks the daemon what waits, holding the call for waitMS while
-// there is nothing.
-func alertChecks(c *cmd, waitMS int64) ([]harness.Check, error) {
+// there is nothing, and returns the lines and how many things wait. With brief,
+// only the newest get a line.
+func alertChecks(c *cmd, waitMS int64, brief bool) ([]harness.Check, int, error) {
 	cl, err := c.client()
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	var res localapi.AlertsResp
 	if err := cl.Call(c.ctx, "alerts", localapi.WaitReq{WaitMS: waitMS}, &res); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	out := make([]harness.Check, 0, len(res.Alerts))
+	n, more := len(res.Alerts), 0
+	var rooms map[string]string
+	if !*c.json && n > 0 {
+		var st localapi.Status
+		if err := cl.Call(c.ctx, "status", localapi.StatusReq{}, &st); err != nil {
+			return nil, 0, err
+		}
+		rooms = roomNames(st)
+		if brief && n > waitingShown {
+			slices.SortStableFunc(res.Alerts, newerFirst)
+			res.Alerts, more = res.Alerts[:waitingShown], n-waitingShown
+		}
+	}
+	out := make([]harness.Check, 0, len(res.Alerts)+1)
 	for _, a := range res.Alerts {
-		out = append(out, alertCheck(a))
+		out = append(out, alertCheck(a, cmp.Or(rooms[a.Room], a.Room), *c.json))
 	}
-	return out, nil
+	if more > 0 {
+		out = append(out, harness.Check{Name: "waiting: more", OK: true,
+			Info: fmt.Sprintf("warning: %d more; list all with %s", more, listWaiting)})
+	}
+	return out, n, nil
 }
 
-func alertCheck(a localapi.Alert) harness.Check {
+// newerFirst puts what has no time first: it is the state of things now.
+func newerFirst(a, b localapi.Alert) int {
+	switch {
+	case a.Since == b.Since:
+		return 0
+	case a.Since == "":
+		return -1
+	case b.Since == "":
+		return 1
+	}
+	return strings.Compare(b.Since, a.Since)
+}
+
+// roomNames is each room's label, as a command takes it for --room.
+func roomNames(st localapi.Status) map[string]string {
+	labels, held := map[string]string{}, map[string]int{}
+	for _, r := range st.Rooms {
+		labels[r.ID] = r.Label
+	}
+	for _, q := range st.Quarantined {
+		labels[q.ID] = q.Label
+	}
+	for _, l := range labels {
+		held[l]++
+	}
+	for id, l := range labels {
+		if held[l] > 1 {
+			tag := strings.TrimPrefix(id, "r_")
+			labels[id] = l + "#" + tag[:min(len(tag), 8)]
+		}
+	}
+	if st.Local != "" {
+		labels[st.Local] = node.LocalLabel
+	}
+	return labels
+}
+
+// alertCheck is one waiting thing in the room of that name. With full it holds
+// every id and all of the text, for --json.
+func alertCheck(a localapi.Alert, room string, full bool) harness.Check {
 	ch := harness.Check{Name: "waiting: " + a.Kind, OK: true}
+	text, id := a.Text, a.ID
 	switch a.Kind {
 	case node.AlertRequest:
-		ch.Info, ch.Fix = approvalText(a.Text, quoted), "review with a2p2 confirm "+a.ID
+		id = a.ID[:min(len(a.ID), len("q_")+node.ShortIDLen)]
+		ch.Fix = "review with a2p2 confirm " + id
 	case node.AlertQuestion:
-		ch.Info = fmt.Sprintf("%s in room %s: %s", a.ID, a.Room, strings.ReplaceAll(a.Text, "\n", "\n"+quoted))
-		ch.Fix = fmt.Sprintf("answer with a2p2 send --room %s --reply-to %s TEXT", a.Room, a.ID)
+		id = a.ID[:min(len(a.ID), node.ShortIDLen)]
+		ch.Fix = "answer with " + shellLine([]string{"a2p2", "send", "--room", room, "--reply-to", id}) + " TEXT"
 	case node.AlertNetwork:
-		ch.Info = display.EscapeDisplay(a.Text)
+		text = display.EscapeDisplay(a.Text)
 		switch {
 		case a.Node != "":
 			ch.Fix = "a2p2 status shows each machine's transport; a2p2 net check tries them now"
@@ -53,12 +116,48 @@ func alertCheck(a localapi.Alert) harness.Check {
 			ch.Fix = "choose another address with a2p2 net on ADDR, or run a2p2 net off"
 		}
 	case node.AlertPermission:
-		ch.Info, ch.Fix = approvalText(a.Text, quoted), "mark it as read with a2p2 allow dismiss "+a.ID
+		ch.Fix = "mark it as read with a2p2 allow dismiss"
 	case node.AlertRemoved:
-		ch.Info = approvalText(a.Text, quoted)
 	default:
-		ch.Info = fmt.Sprintf("%s in room %s: %s", a.ID, a.Room, display.EscapeDisplay(a.Text))
+		text = display.EscapeDisplay(a.Text)
 	}
-	ch.Info = "warning: " + strings.ReplaceAll(strings.ReplaceAll(ch.Info, "\n"+quoted, "\n"), "\n", "\n"+quoted)
+	asked := a.Kind == node.AlertQuestion || a.Kind == node.AlertRequest || a.Kind == node.AlertPermission
+	switch {
+	case full:
+		if a.Kind == node.AlertQuestion || a.Kind == node.AlertFork || a.Kind == node.AlertMissing {
+			text = fmt.Sprintf("%s in room %s: %s", a.ID, a.Room, text)
+		}
+	case asked:
+		who, said, ok := strings.Cut(text, " asks: ")
+		if !ok || a.Kind != node.AlertQuestion {
+			who, said = "", strings.ReplaceAll(text, " ("+a.Room+")", "")
+		} else {
+			who += " asks: "
+		}
+		text = who + firstLine(said)
+		if a.Kind != node.AlertPermission {
+			text = id + " " + text
+		}
+		if room != "" {
+			text = room + " " + text
+		}
+	case room != "":
+		text = room + ": " + text
+	}
+	ch.Info = "warning: " + text
 	return ch
+}
+
+// firstLine is the start of a text, cut to one line's worth; a cut inside an
+// isolated name closes it.
+func firstLine(s string) string {
+	s, rest, _ := strings.Cut(strings.TrimSpace(s), "\n")
+	cut := localapi.Clip(s, waitingText)
+	if cut == s && rest != "" {
+		cut += "..."
+	}
+	if n := strings.Count(cut, "\u2068") - strings.Count(cut, "\u2069"); n > 0 {
+		cut += strings.Repeat("\u2069", n)
+	}
+	return cut
 }

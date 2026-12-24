@@ -132,15 +132,11 @@ func TestTheCLIQuestionAlertKeepsABodyThatImitatesAnAskerLineBelowIt(t *testing.
 	var out string
 	for _, a := range res.Alerts {
 		if a.Kind == node.AlertQuestion {
-			out += alertCheck(a).Info
+			out += alertCheck(a, "team", false).Info
 		}
 	}
-	lines := strings.Split(out, "\n")
-	if want := " bot@" + p.Far.ID[:8] + " asks: hi"; !strings.HasSuffix(lines[0], want) {
-		t.Fatalf("asker line %q, want it to end %q", lines[0], want)
-	}
-	if !strings.Contains(out, "\n"+quoted+forged) {
-		t.Fatalf("the imitation is not on a quoted line:\n%s", out)
+	if want := " bot@" + p.Far.ID[:8] + " asks: hi..."; !strings.HasSuffix(out, want) || strings.Contains(out, "\n") {
+		t.Fatalf("the question's line %q, want one that ends %q", out, want)
 	}
 }
 

@@ -46,7 +46,7 @@ var commandGroups = []struct {
 		{"install", installSynopsis("install"), "Connect a harness to a2p2: its MCP server and hooks."},
 		{"uninstall", installSynopsis("uninstall"), "Remove what install added to a harness's settings."},
 		{"ui", "a2p2 ui [--print]", "Open the local web page; --print only prints its address. The address works once, within 30 seconds: do not log or share it.\n  At a terminal only, never in an agent's shell, unless --person is given."},
-		{"doctor", "a2p2 doctor [--wait SECONDS]", "Check the daemon and each harness connection, say what waits for you and what to fix. --wait only waits for a question, request or room problem and prints it."},
+		{"doctor", "a2p2 doctor [--wait SECONDS]", "Check the daemon and each harness connection, say what waits for you and what to fix. It shows a short line for each of the newest waiting things; --json has all of their text. --wait only waits for a question, request or room problem and lists all."},
 	}},
 	{"Talking", []commandHelp{
 		{"send", "a2p2 send [flags] TEXT...   (or the text on stdin)", "Post a message to a room, or to agents: --to AGENT@MACHINE (repeatable, or a,b), or @name in the text. The answer says who may not read it soon.\n  Start a room post with @everyone to include agents at level addressed; one that starts with FYI wakes nobody. Your own messages do not appear in your unread inbox; use a2p2 history to review them.\n  Text whose encoded body is over 16384 bytes exits 6: use --file PATH or split it. --replaces ID \"\" withdraws a message; blank stdin never withdraws."},
