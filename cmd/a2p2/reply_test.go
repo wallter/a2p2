@@ -462,7 +462,7 @@ func TestReplyWithFilePendingApprovalAndDeclined(t *testing.T) {
 	if err != nil {
 		t.Fatalf("file reply json: %v", err)
 	}
-	var pending replyFilesResp
+	var pending replyResp
 	if err := json.Unmarshal([]byte(jout), &pending); err != nil {
 		t.Fatalf("pending json %q: %v", jout, err)
 	}
@@ -473,7 +473,7 @@ func TestReplyWithFilePendingApprovalAndDeclined(t *testing.T) {
 	dDecline := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/v2/send" {
-				_ = json.NewEncoder(w).Encode(localapi.SendFilesResp{Request: "q_dec", State: node.RequestDeclined})
+				_ = json.NewEncoder(w).Encode(localapi.SendResp{Request: "q_dec", State: node.RequestDeclined})
 				return
 			}
 			next.ServeHTTP(w, r)
@@ -483,7 +483,7 @@ func TestReplyWithFilePendingApprovalAndDeclined(t *testing.T) {
 	if err != nil {
 		t.Fatalf("declined file reply: %v", err)
 	}
-	var declined replyFilesResp
+	var declined replyResp
 	if err := json.Unmarshal([]byte(djout), &declined); err != nil {
 		t.Fatal(err)
 	}
@@ -593,7 +593,7 @@ func TestReplyMatchesSendOnOverLimitAndRecipientWarnings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reply to unregistered local label: %v", err)
 	}
-	if !strings.Contains(serr, "warning: held for ghost@"+d.s.MachineID()[:8]) {
+	if !strings.Contains(serr, "held for ghost@"+d.s.MachineID()[:8]) {
 		t.Fatalf("expected warning prefix for unregistered recipient, got %q", serr)
 	}
 
@@ -604,15 +604,9 @@ func TestReplyMatchesSendOnOverLimitAndRecipientWarnings(t *testing.T) {
 	dFileResp := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/v2/send" {
-				var req localapi.SendReq
-				_ = json.NewDecoder(r.Body).Decode(&req)
-				state := node.RequestSent
-				if strings.Contains(req.Text, "pending") {
-					state = "waiting"
-				}
-				_ = json.NewEncoder(w).Encode(localapi.SendFilesResp{
+				_ = json.NewEncoder(w).Encode(localapi.SendResp{
 					Request:       "q_file",
-					State:         state,
+					State:         node.RequestSent,
 					Message:       "abcdef0123456789",
 					To:            []string{"ghost@11223344"},
 					NotRegistered: []string{"ghost@11223344"},
@@ -626,22 +620,15 @@ func TestReplyMatchesSendOnOverLimitAndRecipientWarnings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sent file reply with unregistered recipient: %v", err)
 	}
-	if !strings.Contains(fserrSent, "warning: held for ghost@11223344") {
+	if !strings.Contains(fserrSent, "held for ghost@11223344") {
 		t.Fatalf("expected warning prefix on sent file reply, got %q", fserrSent)
 	}
-	_, fserrPending, err := dFileResp.run(t, false, "", "reply", "--as", "bob", "--to", "ghost@11223344", "--file", att, origID, "pending attachment")
-	if err != nil {
-		t.Fatalf("pending file reply with unregistered recipient: %v", err)
-	}
-	if strings.Contains(fserrPending, "warning: held for") {
-		t.Fatalf("pending file reply should not print held warning before approval, got %q", fserrPending)
-	}
-
 	dNotSeen := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/v2/send" {
 				_ = json.NewEncoder(w).Encode(localapi.SendResp{
-					ID:      "abcdef0123456789",
+					State:   node.RequestSent,
+					Message: "abcdef0123456789",
 					To:      []string{"ghost@11223344"},
 					NotSeen: []string{"ghost@11223344"},
 				})

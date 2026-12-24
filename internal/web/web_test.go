@@ -154,7 +154,7 @@ func (e *env) sendFile(t *testing.T, alice, name, body string) localapi.Request 
 	if _, err := e.s.AskBeforeFiles(e.ctx, "team", true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.s.SendFiles(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: "the log\nmore"}, []string{p}); err != nil {
+	if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: "the log\nmore", Files: []string{p}}); err != nil {
 		t.Fatal(err)
 	}
 	st := e.state(t)
@@ -996,8 +996,8 @@ func TestConsoleKeepsPendingFilesOutsideSelectedRoom(t *testing.T) {
 	if err := os.WriteFile(path, []byte("details"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	in := node.SendInput{Agent: alice, Room: "team", Text: "Review?", To: []string{e.s.HumanID()}}
-	if _, err := e.s.SendFiles(e.ctx, in, []string{path}); err != nil {
+	in := node.SendInput{Agent: alice, Room: "team", Text: "Review?", To: []string{e.s.HumanID()}, Files: []string{path}}
+	if _, err := e.s.Send(e.ctx, in); err != nil {
 		t.Fatal(err)
 	}
 	st := e.state(t)

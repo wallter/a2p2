@@ -44,21 +44,6 @@ type (
 		ClientRef string `json:"client_ref,omitempty"`
 	}
 
-	SendFilesResp struct {
-		Request       string         `json:"request"`
-		State         string         `json:"state"`
-		Message       string         `json:"message,omitempty"`
-		RoomLabel     string         `json:"room_label,omitempty"`
-		To            []string       `json:"to,omitempty"`
-		ToOmitted     int            `json:"to_omitted,omitempty"`
-		NotRegistered []string       `json:"not_registered,omitempty"`
-		NotSeen       []string       `json:"not_seen,omitempty"`
-		OnlyMachine   bool           `json:"only_machine,omitempty"`
-		Quiet         []QuietMachine `json:"quiet,omitempty"`
-		IdleHere      []IdleAgent    `json:"idle_here,omitempty"`
-		NewMail
-	}
-
 	FetchReq struct {
 		Agent   string `json:"agent"`
 		Room    string `json:"room,omitempty"`
@@ -104,10 +89,14 @@ type (
 		UnknownBytes int64 `json:"unknown_bytes,omitempty"`
 	}
 
+	// SendResp answers every send. ID and Message are empty unless State is
+	// node.RequestSent; a send that waits for the person has only its Request.
 	SendResp struct {
-		ID string `json:"id"`
+		State   string `json:"state"`
+		Request string `json:"request,omitempty"`
+		ID      string `json:"id,omitempty"`
 
-		Message   string   `json:"message"`
+		Message   string   `json:"message,omitempty"`
 		Room      string   `json:"room"`
 		RoomLabel string   `json:"room_label"`
 		To        []string `json:"to,omitempty"`

@@ -31,13 +31,24 @@ func TestASendWithFilesGoesOutAtOnceAndAnswersWithItsMessage(t *testing.T) {
 	if err := os.WriteFile(file, []byte("built"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	var w map[string]string
+	var w, plain map[string]any
 	out := ok(t, a, "send", map[string]any{"text": "@everyone the log", "files": []string{file}})
-	if err := json.Unmarshal([]byte(out), &w); err != nil || w["state"] != "sent" || len(w["message"]) != 64 || len(w) != 2 {
+	if err := json.Unmarshal([]byte(out), &w); err != nil {
 		t.Fatalf("send with files = %s", out)
 	}
+	if err := json.Unmarshal([]byte(ok(t, a, "send", map[string]any{"text": "@everyone no log", "replaces": w["id"]})), &plain); err != nil || plain["id"] != w["id"] {
+		t.Fatalf("replace: %v %v", plain, err)
+	}
+	if err := json.Unmarshal([]byte(ok(t, a, "send", map[string]any{"text": "@everyone text"})), &plain); err != nil {
+		t.Fatal(err)
+	}
+	for k := range w {
+		if _, ok := plain[k]; !ok {
+			t.Fatalf("a send with files answers with %q, a text send does not: %s", k, out)
+		}
+	}
 	es := parseEntries(t, ok(t, b, "inbox", nil))
-	if len(es) != 1 || es[0].ID != node.ShortID(w["message"]) || len(es[0].Files) != 1 {
+	if len(es) != 2 || es[0].ID != w["id"] {
 		t.Fatalf("inbox = %+v", es)
 	}
 	if s := ok(t, a, "inbox", nil); !isEmpty(t, s) {
@@ -155,18 +166,18 @@ func TestSendWithFilesNotesUnregisteredAddressee(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := ok(t, a, "send", map[string]any{"text": "here", "to": []string{"future"}, "files": []string{p}})
-	if !strings.Contains(out, `"state":"sent"`) || !strings.Contains(out, "Held for future@") {
+	if !strings.Contains(out, "held for future@") {
 		t.Fatalf("send with files = %s", out)
 	}
 	var sent struct {
-		Message string `json:"message"`
+		ID string `json:"id"`
 	}
-	if err := json.Unmarshal([]byte(out), &sent); err != nil || sent.Message == "" {
+	if err := json.Unmarshal([]byte(out), &sent); err != nil || sent.ID == "" {
 		t.Fatalf("parse sent: %v %s", err, out)
 	}
 
-	out2 := ok(t, a, "send", map[string]any{"text": "here v2", "replaces": sent.Message, "files": []string{p}})
-	if !strings.Contains(out2, `"state":"sent"`) || strings.Contains(out2, "Held for") {
+	out2 := ok(t, a, "send", map[string]any{"text": "here v2", "replaces": sent.ID, "files": []string{p}})
+	if !strings.Contains(out2, `"replaced":"`+sent.ID) || strings.Contains(out2, "held for") {
 		t.Fatalf("replace with files = %s", out2)
 	}
 }

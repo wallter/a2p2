@@ -1,6 +1,7 @@
 package localapi
 
 import (
+	"context"
 	"encoding/json"
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
@@ -54,7 +55,11 @@ func (r *incomingSend) input() (node.SendInput, error) {
 	if r.ClientRef.present && r.ClientRef.value == "" {
 		return node.SendInput{}, userErr("client_ref must be a nonempty string")
 	}
-	return node.SendInput{Agent: r.Agent, Room: r.Room.value, Text: *r.Text, To: to, ReplyTo: r.ReplyTo.value,
+	files, err := r.Files.FilePaths()
+	if err != nil {
+		return node.SendInput{}, userErr(err.Error())
+	}
+	return node.SendInput{Agent: r.Agent, Room: r.Room.value, Text: *r.Text, To: to, Files: files, ReplyTo: r.ReplyTo.value,
 		AskHandled: r.AskHandled, Replaces: r.Replaces.value, Choices: r.Choices, Thread: r.Thread,
 		ReplyVersion: r.ReplyVersion.value, ClientRef: r.ClientRef.value, AllowSecret: r.AllowSecret}, nil
 }
@@ -124,4 +129,27 @@ func checkSendList(values []string, field, item string) error {
 		}
 	}
 	return nil
+}
+
+func send(ctx context.Context, s *node.Surface, r incomingSend) (SendResp, error) {
+	in, err := r.input()
+	if err != nil {
+		return SendResp{}, err
+	}
+	m, err := s.Send(ctx, in)
+	if err != nil {
+		return SendResp{}, err
+	}
+	// A send still waiting for the person settles in Surface.Confirm.
+	if m.State == node.RequestSent && in.ReplyTo != "" && m.ReplyVersion != "" {
+		s.Answered(ctx, in.Agent, in.ReplyTo, m.ReplyVersion)
+	}
+	out := SendRespOf(ctx, s, m)
+	switch {
+	case !m.Already:
+		out.NewMail = newMailOf(s.NewMail(ctx, in.Agent, in.ReplyTo))
+	case in.ReplyTo != "":
+		out.ParentEdited, err = s.Revised(ctx, in.ReplyTo)
+	}
+	return out, err
 }

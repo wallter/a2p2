@@ -26,7 +26,7 @@ func TestAPersonsReplyClearsTheQuestionWithAndWithoutAFile(t *testing.T) {
 		if open() != 1 {
 			t.Fatalf("%s: the question is not open", name)
 		}
-		r := call[SendFilesResp](t, m.c, "send", SendReq{Agent: human, ReplyTo: q.ID, Thread: true, Text: "y", Files: files})
+		r := call[SendResp](t, m.c, "send", SendReq{Agent: human, ReplyTo: q.ID, Thread: true, Text: "y", Files: files})
 		if ask {
 			if n := open(); n != 1 {
 				t.Fatalf("%s: a reply that still waits closed the question (%d open)", name, n)
@@ -65,5 +65,23 @@ func TestASendSaysALocalAddresseeHasBeenIdleForDaysAndSendsAnyway(t *testing.T) 
 	}
 	if text := IdleText(r.IdleHere); !strings.Contains(text, r.To[0]+" (5 days)") {
 		t.Fatalf("text: %q", text)
+	}
+}
+
+func TestSendSaysAMessageToAnUnregisteredLabelIsHeldForIt(t *testing.T) {
+	t.Parallel()
+	held := func(ids ...string) string { return strings.Join(SendResp{NotRegistered: ids}.Notes(), "|") }
+	if one := held("a@1"); one != "held for a@1 until it first uses a2p2 on this machine, then unread for it (while among this machine's newest 10000 messages)" {
+		t.Fatalf("one: %q", one)
+	}
+	if got := held("a@1", "b@1", "c@1"); got != "held for a@1, b@1, c@1 until each first uses a2p2 on this machine, then unread for each"+HeldWindowText {
+		t.Fatalf("three: %q", got)
+	}
+	five := held("a@1", "b@1", "c@1", "d@1", "e@1")
+	if !strings.HasPrefix(five, "held for a@1, b@1, c@1 and 2 more until each first uses a2p2") || strings.Contains(five, "d@1") {
+		t.Fatalf("five: %q", five)
+	}
+	if held() != "" {
+		t.Fatal("none must say nothing")
 	}
 }

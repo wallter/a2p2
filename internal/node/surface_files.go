@@ -5,15 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/wallter/a2p2/internal/display"
 	"log/slog"
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/wallter/a2p2/internal/display"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
@@ -21,109 +21,16 @@ import (
 
 const EntryRequest = "request"
 
-const (
-	RequestSent     = "sent"
-	RequestDeclined = "declined"
-)
-
 var errNoFiles = codedErr(ErrorUnavailable, "files are not available on this daemon")
 
-type FileSent struct {
-	FileSendResult
-	Label         string
-	OnlyMachine   bool
-	ToOmitted     int
-	NotRegistered []core.Addressee
-	NotSeen       []core.Addressee
-	Quiet         []QuietMachine
-}
-
-func (s *Surface) SendFiles(ctx context.Context, in SendInput, files []string) (FileSent, error) {
-	if err := checkSecretText(in.Text, in.Choices, in.AllowSecret); err != nil {
-		return FileSent{}, err
-	}
-	if err := CheckReplyOptions(in.ReplyTo, in.ReplyVersion, in.Thread, true); err != nil {
-		return FileSent{}, err
-	}
-	if in.ClientRef != "" {
-
-		return FileSent{}, userErr("a send with files takes no client_ref")
-	}
-	if s.r.files == nil {
-		return FileSent{}, errNoFiles
-	}
-	label, err := s.label(in.Agent)
-	if err != nil {
-		return FileSent{}, err
-	}
-	if err := s.resolveIDs(ctx, &in.ReplyTo, &in.Replaces); err != nil {
-		return FileSent{}, err
-	}
-	if len(in.Choices) > 0 {
-		return FileSent{}, userErr("a send with files carries no choices")
-	}
-	if strings.TrimSpace(in.Text) == "" {
-		return FileSent{}, userErr("text must not be empty: a send with files has text, and a withdraw has no files")
-	}
-	in.takeAll()
-	route, err := s.sendRoom(ctx, label, in.Room, in.Replaces, in.ReplyTo, "", in.To)
-	if err != nil {
-		return FileSent{}, err
-	}
-	room := route.room
-	d := Draft{Room: room, Agent: label, Text: in.Text, ReplyTo: in.ReplyTo, AskHandled: in.AskHandled}
-	omitted := 0
-	if in.Replaces != "" {
-		if in.ReplyTo != "" || len(in.To) > 0 || in.AskHandled {
-			return FileSent{}, userErr("replaces takes only new text and files: the addressees and parent stay as they were")
-		}
-	} else {
-		if err := s.addressTo(ctx, route, in.To, &d); err != nil {
-			return FileSent{}, err
-		}
-		if omitted, err = s.addressThread(ctx, label, in, &d); err != nil {
-			return FileSent{}, err
-		}
-	}
-
-	if len(files) > core.MaxFiles {
-		return FileSent{}, codedErr(ErrorTooLarge, "at most %d files", core.MaxFiles)
-	}
-	for _, p := range files {
-		if !strings.HasPrefix(p, KeptPrefix) && !filepath.IsAbs(p) {
-			return FileSent{}, userErr("a file is an absolute path, or sha384:<hex> to keep one of the version replaced")
-		}
-	}
-
-	if _, err := s.roomLabel(ctx, room); err != nil {
-		return FileSent{}, err
-	}
-	res, err := s.r.files.RequestSend(ctx, FileSend{Draft: d, Replaces: in.Replaces, Files: files})
-	if err != nil {
-		return FileSent{}, cannotAttachErr(err, files)
-	}
-	sent := Sent{Room: res.Room, To: res.To, ToOmitted: omitted}
-	if res.State == RequestSent && in.Replaces == "" {
-		s.noteRecipients(ctx, &sent)
-	}
-	sent, err = s.labelled(ctx, sent, nil)
-	sent.OnlyMachine = sent.OnlyMachine && res.State == RequestSent
-	return FileSent{FileSendResult: res, Label: sent.Label, OnlyMachine: sent.OnlyMachine, ToOmitted: sent.ToOmitted,
-		NotRegistered: sent.NotRegistered, NotSeen: sent.NotSeen, Quiet: sent.Quiet}, err
-}
-
 func cannotAttachErr(err error, files []string) error {
-	paths := false
-	for _, p := range files {
-		paths = paths || !strings.HasPrefix(p, KeptPrefix)
-	}
 	var fe *store.FileError
 	var ue *UserError
 	var rr recordRefusal
 	switch {
 	case errors.As(err, &rr):
 		return rr.UserError
-	case !paths:
+	case !attaches(files):
 		return err
 	case errors.As(err, &fe):
 		slog.Debug("send with files refused", "op", fe.Op, "code", fe.Code)

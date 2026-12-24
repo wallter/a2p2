@@ -128,7 +128,7 @@ func TestMCPRepliesQuestionsAndEditsRecoverTheOriginalWrite(t *testing.T) {
 func TestMCPFailedDialIsNotAnUncertainSend(t *testing.T) {
 	t.Parallel()
 	sh := &shim{c: localapi.NewClient(daemon.SockPath(t.TempDir())), harness: "codex", id: "alice"}
-	_, err := post[localapi.SendFilesResp](t.Context(), sh, localapi.SendReq{Files: []string{"file"}})
+	_, err := sh.post(t.Context(), localapi.SendReq{Files: []string{"file"}})
 	var op *net.OpError
 	if !errors.As(err, &op) || op.Op != "dial" {
 		t.Fatalf("want original dial failure, got %v", err)

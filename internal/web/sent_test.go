@@ -18,7 +18,7 @@ func TestThePageListsFilesSentAloneAndSetsWhetherItAsksFirst(t *testing.T) {
 	if err := os.WriteFile(p, []byte("data"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	w, err := e.s.SendFiles(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: "the log"}, []string{p})
+	w, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: "the log", Files: []string{p}})
 	if err != nil || w.State != node.RequestSent {
 		t.Fatalf("%+v %v", w, err)
 	}
@@ -64,7 +64,7 @@ func TestThePageListsFilesSentAloneAndSetsWhetherItAsksFirst(t *testing.T) {
 	if c, b := e.do(t, "POST", "/api/room-files", ask, origin); c != 200 || json.Unmarshal(b, &f) != nil || !f.Ask || f.Mode != "carry" {
 		t.Fatalf("ask first: %d %s", c, b)
 	}
-	if w, err := e.s.SendFiles(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: "again"}, []string{p}); err != nil || w.State != "waiting" {
+	if w, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: "again", Files: []string{p}}); err != nil || w.State != "waiting" {
 		t.Fatalf("%+v %v", w, err)
 	}
 	if c, b := e.do(t, "POST", "/api/room-files", map[string]any{"room": "team", "ask": false}, origin); c != 200 || json.Unmarshal(b, &f) != nil || f.Ask {

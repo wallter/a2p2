@@ -69,13 +69,18 @@ func (p *personAsked) reply() SendInput {
 	return SendInput{Agent: p.human, ReplyTo: p.asked, Text: "this one", Thread: true}
 }
 
+func withFiles(in SendInput, files ...string) SendInput {
+	in.Files = files
+	return in
+}
+
 func TestAPersonsReplyWithAFileConfirmedLaterClearsTheQuestionOnlyThen(t *testing.T) {
 	t.Parallel()
 	p := askThePerson(t)
 	if err := p.a.st.SetFilesAsk(p.ctx, p.room, true, p.a.m.now()); err != nil {
 		t.Fatal(err)
 	}
-	res, err := p.s.SendFiles(p.ctx, p.reply(), []string{writeSource(t, "x.log", "a log")})
+	res, err := p.s.Send(p.ctx, withFiles(p.reply(), writeSource(t, "x.log", "a log")))
 	if err != nil || res.State == RequestSent {
 		t.Fatalf("send: %+v %v", res, err)
 	}
@@ -94,7 +99,7 @@ func TestAQuestionEditedWhileAFileReplyWaitsStaysOpen(t *testing.T) {
 	if err := p.a.st.SetFilesAsk(p.ctx, p.room, true, p.a.m.now()); err != nil {
 		t.Fatal(err)
 	}
-	res, err := p.s.SendFiles(p.ctx, p.reply(), []string{writeSource(t, "x.log", "a log")})
+	res, err := p.s.Send(p.ctx, withFiles(p.reply(), writeSource(t, "x.log", "a log")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +126,7 @@ func TestASendWithFilesReportsWhatATextSendReports(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := p.s.SendFiles(p.ctx, in, []string{file})
+	files, err := p.s.Send(p.ctx, withFiles(in, file))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +149,7 @@ func TestASendWithFilesReportsWhatATextSendReports(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err = p.s.SendFiles(p.ctx, thread, []string{file})
+	files, err = p.s.Send(p.ctx, withFiles(thread, file))
 	if err != nil {
 		t.Fatal(err)
 	}

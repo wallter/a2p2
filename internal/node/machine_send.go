@@ -40,32 +40,6 @@ type SecretHold struct {
 	TTL     time.Duration
 }
 
-type Sent struct {
-	ID      string
-	Room    string
-	Created time.Time
-
-	Message string
-
-	ReplyVersion string
-
-	To []core.Addressee
-
-	Already bool
-
-	Label string
-
-	OnlyMachine bool
-
-	ToOmitted int
-
-	NotRegistered []core.Addressee
-
-	NotSeen []core.Addressee
-
-	Quiet []QuietMachine
-}
-
 const QuietAfter = time.Hour
 
 type QuietMachine struct {

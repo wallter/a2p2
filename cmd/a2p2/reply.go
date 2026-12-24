@@ -19,12 +19,6 @@ type replyResp struct {
 	HandledReport string `json:"handled_report,omitempty"`
 }
 
-type replyFilesResp struct {
-	localapi.SendFilesResp
-	Handled       string `json:"handled,omitempty"`
-	HandledReport string `json:"handled_report,omitempty"`
-}
-
 func replyCmd(c *cmd, args []string) error {
 	var clientRef string
 	c.fs.Func("client-ref", "reuse this `KEY` to retry the same text reply within 30 days (1 to 128 printable ASCII bytes, no files)", func(key string) error {
@@ -90,59 +84,32 @@ func replyCmd(c *cmd, args []string) error {
 	if err := localapi.RequireFeatures(registration.Features, req.Needs()...); err != nil {
 		return err
 	}
-	if len(files) > 0 {
-		var w localapi.SendFilesResp
-		if err := cl.Call(c.ctx, "send", req, &w); err != nil {
-			return err
-		}
-		out := replyFilesResp{SendFilesResp: w}
-		var ackAlready bool
-		switch w.State {
-		case node.RequestSent:
-			out.Handled, out.HandledReport, ackAlready = replyAck(c.ctx, cl, me, id)
-		case node.RequestDeclined:
-			out.HandledReport = "not sent: file request was declined"
-		default:
-			out.HandledReport = "not sent: file request awaits approval; after a2p2 confirm " + w.Request + ", run " + ackCmdHint(me, id)
-		}
-		if *c.json {
-			return writeJSON(c.stdout(), out)
-		}
-		sout := replyOutput{w: c.stdout()}
-		printSendFiles(&sout, w)
-		if sout.err != nil {
-			return sout.err
-		}
-		c.printSendFilesNotices(to, w, false)
-		printReplyHandled(c.stderr(), out.Handled, out.HandledReport, ackAlready)
-		return nil
-	}
-
 	var m localapi.SendResp
 	if err := cl.Call(c.ctx, "send", req, &m); err != nil {
 		return err
 	}
 	out := replyResp{SendResp: m}
 	var ackAlready bool
-	// A retry reports too, unless the message has changed since it may have
-	// been answered: ack would then report a text the reply never saw.
-	if m.Already && m.ParentEdited {
+	switch {
+	case m.State == node.RequestDeclined:
+		out.HandledReport = "not sent: file request was declined"
+	case m.State == node.RequestWaiting:
+		out.HandledReport = "not sent: file request awaits approval; after a2p2 confirm " + m.Request + ", run " + ackCmdHint(me, id)
+	case m.Already && m.ParentEdited:
+		// A retry reports too, unless the message has changed since it may have
+		// been answered: ack would then report a text the reply never saw.
 		out.HandledReport = "not sent: the original has changed; read it, then run " + ackCmdHint(me, id) + " if it needs a handled report"
-	} else {
+	default:
 		out.Handled, out.HandledReport, ackAlready = replyAck(c.ctx, cl, me, id)
 	}
 	if *c.json {
 		return writeJSON(c.stdout(), out)
 	}
-	if _, err := fmt.Fprintln(c.stdout(), node.ShortID(sentMessageID(m.Message, m.ID))); err != nil {
-		return err
+	sout := replyOutput{w: c.stdout()}
+	c.printSent(&sout, req, m)
+	if sout.err != nil {
+		return sout.err
 	}
-	if m.Already {
-		fmt.Fprintln(c.stderr(), "already sent")
-		printReplyHandled(c.stderr(), out.Handled, out.HandledReport, ackAlready)
-		return nil
-	}
-	c.printSendNotices(to, m, false)
 	printReplyHandled(c.stderr(), out.Handled, out.HandledReport, ackAlready)
 	return nil
 }

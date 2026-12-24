@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -30,6 +31,35 @@ func HeldForText(ids []string, maxNamed int, prefix, until, suffix string) strin
 	return prefix + who + " until each " + until + ", then unread for each" + HeldWindowText + suffix
 }
 
+const maxHeldNamed = 3
+
+// Notes is what a send has to say to its sender beyond its id, one sentence
+// each and without a full stop, with every name safe to show. The CLI and the
+// MCP tools say the same.
+func (m SendResp) Notes() []string {
+	var notes []string
+	add := func(n string) {
+		if n != "" {
+			notes = append(notes, n)
+		}
+	}
+	if m.ToOmitted > 0 {
+		add(fmt.Sprintf("addressed to at most %d agents: %d more of the thread were left out", len(m.To), m.ToOmitted))
+	}
+	add(HeldForText(ToolLines(m.NotRegistered), maxHeldNamed, "held for ", "first uses a2p2 on this machine", ""))
+	if len(m.NotSeen) > 0 {
+		add(NotSeenText(m.NotSeen))
+	}
+	if len(m.Quiet) > 0 {
+		add(QuietText(m.Quiet))
+	}
+	if len(m.IdleHere) > 0 {
+		add(IdleText(m.IdleHere))
+	}
+	add(m.NewMail.Text())
+	return notes
+}
+
 // maxIdleNamed bounds the idle agents a send names.
 const maxIdleNamed = 3
 
@@ -38,7 +68,7 @@ func IdleText(idle []IdleAgent) string {
 	named := idle[:min(len(idle), maxIdleNamed)]
 	who := make([]string, len(named))
 	for i, a := range named {
-		who[i] = fmt.Sprintf("%s (%d days)", a.Agent, a.IdleDays)
+		who[i] = fmt.Sprintf("%s (%d days)", display.EscapeDisplay(a.Agent), a.IdleDays)
 	}
 	text := "Idle on this machine: " + strings.Join(who, ", ")
 	if more := len(idle) - len(named); more > 0 {

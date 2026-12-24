@@ -154,7 +154,7 @@ func mdSetup(t *testing.T) (*env, string) {
 	if _, err := e.s.AskBeforeFiles(e.ctx, "team", true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.s.SendFiles(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: "**not bold** `code` # not a heading"}, []string{p}); err != nil {
+	if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: "**not bold** `code` # not a heading", Files: []string{p}}); err != nil {
 		t.Fatal(err)
 	}
 	m, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: "# Heading\n\n**bold** text <b>x</b> [a](http://e.example/x)"})

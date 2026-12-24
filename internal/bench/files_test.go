@@ -108,7 +108,7 @@ func (p *proc) sendFile(agent, room string, size int64) (sha string, took time.D
 	}
 	f.Close()
 	start := time.Now()
-	w := call[localapi.SendFilesResp](p.t, p.c, "send", localapi.SendReq{Agent: agent, Room: room, Text: "a file", Files: []string{path}})
+	w := call[localapi.SendResp](p.t, p.c, "send", localapi.SendReq{Agent: agent, Room: room, Text: "a file", Files: []string{path}})
 	if w.State != node.RequestSent {
 		p.t.Fatalf("send = %+v", w)
 	}

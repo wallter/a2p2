@@ -8,6 +8,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
 )
 
 func TestALeadBriefsAWorkerBeforeItsSessionStartsAndTheWorkerReadsItFirst(t *testing.T) {
@@ -37,10 +38,9 @@ func briefWorkerFirst(t *testing.T, bare bool) {
 	if err := json.Unmarshal([]byte(s), &r); err != nil {
 		t.Fatal(err)
 	}
-	if want := "Held for " + worker + " until it registers on this machine, then unread for it (while among this machine's newest 10000 messages)."; !strings.HasSuffix(r.Note, want) {
+	if want := "held for " + worker + " until it first uses a2p2 on this machine, then unread for it (while among this machine's newest 10000 messages)."; !strings.HasSuffix(r.Note, want) {
 		t.Fatalf("send note %q, want it to end %q", r.Note, want)
 	}
-	t.Logf("bytes the note adds for one addressee: %d", len(" "+noteHeld([]string{worker})))
 	w := connect(t, c, "worker")
 	if who := ok(t, w, "whoami", nil); !strings.Contains(who, `"unread":1`) {
 		t.Fatalf("whoami %s", who)
@@ -49,7 +49,7 @@ func briefWorkerFirst(t *testing.T, bare bool) {
 	if len(es) != 1 || es[0].Text != "your brief" {
 		t.Fatalf("first inbox %+v", es)
 	}
-	if s := ok(t, lead, "send", map[string]any{"text": "again", "to": []string{to}}); strings.Contains(s, "Held for") {
+	if s := ok(t, lead, "send", map[string]any{"text": "again", "to": []string{to}}); strings.Contains(s, "held for") {
 		t.Fatalf("a send to a registered worker: %s", s)
 	}
 }
@@ -62,8 +62,8 @@ func TestTheLargestSendResultWithTheNotRegisteredNoteStaysSmall(t *testing.T) {
 		ids = append(ids, fmt.Sprintf("%064d@%064x", i, i))
 		quiet = append(quiet, localapi.QuietMachine{Machine: fmt.Sprintf("%064x", i), LastHeard: "2026-11-28T19:51:23.719Z"})
 	}
-	out, err := jsonOut(sentOf(localapi.SendResp{ID: strings.Repeat("a", 32), Room: "r_" + strings.Repeat("b", 32),
-		RoomLabel: strings.Repeat("c", 64), To: ids, NotRegistered: ids, Quiet: quiet}, ""))
+	out, err := jsonOut(sentOf(localapi.SendReq{}, localapi.SendResp{State: node.RequestSent, Message: strings.Repeat("a", 32), Room: "r_" + strings.Repeat("b", 32),
+		RoomLabel: strings.Repeat("c", 64), To: ids, NotRegistered: ids, Quiet: quiet}, "", ""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,11 +80,11 @@ func TestTheSendNoteDoesNotSayOtherMachinesFetchItInAOneMachineRoom(t *testing.T
 		m    localapi.SendResp
 		want string
 	}{
-		{localapi.SendResp{ID: id, Room: "r_x"}, "Queued for room; readers see it on their next inbox. Peers fetch it."},
-		{localapi.SendResp{ID: id, Room: "r_x", OnlyMachine: true}, "Queued for room; readers see it on their next inbox."},
-		{localapi.SendResp{ID: id, Room: "r_x", OnlyMachine: true, To: []string{"w@1a2b3c4d"}}, "Queued for recipients; they see it on their next inbox."},
+		{localapi.SendResp{State: node.RequestSent, Message: id, Room: "r_x"}, "Queued for room; readers see it on their next inbox. Peers fetch it."},
+		{localapi.SendResp{State: node.RequestSent, Message: id, Room: "r_x", OnlyMachine: true}, "Queued for room; readers see it on their next inbox."},
+		{localapi.SendResp{State: node.RequestSent, Message: id, Room: "r_x", OnlyMachine: true, To: []string{"w@1a2b3c4d"}}, "Queued for recipients; they see it on their next inbox."},
 	} {
-		if s := sentOf(x.m, ""); s.Note != x.want {
+		if s := sentOf(localapi.SendReq{Text: "@everyone"}, x.m, "", ""); s.Note != x.want {
 			t.Fatalf("%+v: note %q", x.m, s.Note)
 		}
 	}

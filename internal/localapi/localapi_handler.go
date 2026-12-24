@@ -43,41 +43,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		}
 		return RegisterResp{Agent: a, Features: features(), NewHere: newHere}, err
 	})
-	handle(mux, "send", func(ctx context.Context, r incomingSend) (any, error) {
-		in, err := r.input()
-		if err != nil {
-			return nil, err
-		}
-		files, err := r.Files.FilePaths()
-		if err != nil {
-			return nil, userErr(err.Error())
-		}
-		if len(files) > 0 {
-			f, err := s.SendFiles(ctx, in, files)
-			if err != nil {
-				return nil, err
-			}
-			// A send still waiting for the person settles in Surface.Confirm.
-			if f.State == node.RequestSent && f.Replaces == "" {
-				s.Answered(ctx, in.Agent, f.Draft.Parent, f.Draft.Base)
-			}
-			out := SendFilesRespOf(ctx, s, f)
-			out.NewMail = newMailOf(s.NewMail(ctx, in.Agent, in.ReplyTo))
-			return out, nil
-		}
-		m, err := s.Send(ctx, in)
-		if err == nil && in.ReplyTo != "" && m.ReplyVersion != "" {
-			s.Answered(ctx, in.Agent, in.ReplyTo, m.ReplyVersion)
-		}
-		out := SendRespOf(ctx, s, m)
-		if err == nil && m.Already && in.ReplyTo != "" {
-			out.ParentEdited, err = s.Revised(ctx, in.ReplyTo)
-		}
-		if err == nil && !m.Already {
-			out.NewMail = newMailOf(s.NewMail(ctx, in.Agent, in.ReplyTo))
-		}
-		return out, err
-	})
+	handle(mux, "send", func(ctx context.Context, r incomingSend) (SendResp, error) { return send(ctx, s, r) })
 	handle(mux, "fetch", func(ctx context.Context, r FetchReq) (FetchResp, error) {
 		if r.WaitMS < 0 || r.WaitMS > core.MaxFetchWaitMS {
 			return FetchResp{}, userErr("wait_ms is 0 to 120000")

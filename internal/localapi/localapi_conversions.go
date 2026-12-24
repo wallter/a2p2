@@ -69,13 +69,10 @@ func RoomFilesOf(v node.RoomFilesView) RoomFiles {
 	return RoomFiles{Mode: v.Mode, Held: v.Held, Budget: v.Budget, Ask: v.Ask}
 }
 
-// SendRespOf is the answer to a text send, with its recipients as agent ids.
+// SendRespOf is the answer to a send, with its recipients as agent ids.
 func SendRespOf(ctx context.Context, s *node.Surface, m node.Sent) SendResp {
-	out := SendResp{ID: m.ID, Message: m.Message, Room: m.Room, RoomLabel: m.Label, ToOmitted: m.ToOmitted,
+	out := SendResp{State: m.State, Request: m.Request, ID: m.ID, Message: m.Message, Room: m.Room, RoomLabel: m.Label, ToOmitted: m.ToOmitted,
 		OnlyMachine: m.OnlyMachine, Already: m.Already}
-	if out.Message == "" {
-		out.Message = out.ID
-	}
 	if len(m.To) == 0 {
 		return out
 	}
@@ -87,27 +84,8 @@ func SendRespOf(ctx context.Context, s *node.Surface, m node.Sent) SendResp {
 		out.NotSeen = s.AgentIDs(ctx, m.NotSeen)
 	}
 	out.Quiet = quietMachinesOf(m.To, out.To, m.Quiet)
-	out.IdleHere = idleAgentsOf(m.To, out.To, s.IdleHere(ctx, m.To))
-	return out
-}
-
-// SendFilesRespOf is the answer to a send with files.
-func SendFilesRespOf(ctx context.Context, s *node.Surface, f node.FileSent) SendFilesResp {
-	out := SendFilesResp{Request: f.Request, State: f.State, Message: f.Message, RoomLabel: f.Label,
-		ToOmitted: f.ToOmitted, OnlyMachine: f.OnlyMachine}
-	if len(f.To) == 0 {
-		return out
-	}
-	out.To = s.AgentIDs(ctx, f.To)
-	if len(f.NotRegistered) > 0 {
-		out.NotRegistered = s.AgentIDs(ctx, f.NotRegistered)
-	}
-	if len(f.NotSeen) > 0 {
-		out.NotSeen = s.AgentIDs(ctx, f.NotSeen)
-	}
-	out.Quiet = quietMachinesOf(f.To, out.To, f.Quiet)
-	if f.State == node.RequestSent && f.Replaces == "" {
-		out.IdleHere = idleAgentsOf(f.To, out.To, s.IdleHere(ctx, f.To))
+	if m.State == node.RequestSent {
+		out.IdleHere = idleAgentsOf(m.To, out.To, s.IdleHere(ctx, m.To))
 	}
 	return out
 }

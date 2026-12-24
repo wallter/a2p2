@@ -43,7 +43,7 @@ func TestPeersCapsRecentAgentsAndASendsNoteNamesAQuietMachine(t *testing.T) {
 		case "/v2/room/list":
 			v = localapi.RoomsResp{}
 		case "/v2/send":
-			v = localapi.SendResp{ID: "m1", To: []string{"bob@2b802b12"}, Quiet: []localapi.QuietMachine{{Machine: "2b802b12", LastHeard: "2026-11-28T19:51:23.719Z"}}}
+			v = localapi.SendResp{State: node.RequestSent, Message: "m1", To: []string{"bob@2b802b12"}, Quiet: []localapi.QuietMachine{{Machine: "2b802b12", LastHeard: "2026-11-28T19:51:23.719Z"}}}
 		}
 		_ = json.NewEncoder(w).Encode(v)
 	}))
