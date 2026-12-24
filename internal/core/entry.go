@@ -3,6 +3,7 @@ package core
 import (
 	"bytes"
 	"encoding/base64"
+	"maps"
 	"slices"
 	"time"
 	"unicode/utf8"
@@ -125,7 +126,7 @@ func NewEntry(key *PrivateKey, f EntryFields) (*Entry, error) {
 	w.bool("history", f.History)
 	if len(f.From) > 0 {
 		var fw jwriter
-		for _, node := range sorted(mapKeys(f.From)) {
+		for _, node := range slices.Sorted(maps.Keys(f.From)) {
 			fw.key(node)
 			fw.b = appendStrings(fw.b, sorted(f.From[node]))
 		}

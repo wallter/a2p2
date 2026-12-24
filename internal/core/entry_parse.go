@@ -207,14 +207,6 @@ func sorted(s []string) []string {
 	return out
 }
 
-func mapKeys(m map[string][]string) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	return out
-}
-
 func decodeKey(v jvalue) (*PublicKey, bool) {
 	if v.kind != jString {
 		return nil, false
