@@ -236,6 +236,11 @@ func checkResponse(resp *PullResponse, q *PullRequest, maxResponseBytes int) err
 	}
 	if q.Sum != "" {
 		switch {
+		case resp.pushed():
+			if !q.Push || !resp.goodPush() {
+				return bad("push")
+			}
+			return checkSize(resp, bad, maxResponseBytes)
 		case resp.Detail != nil || resp.Page != nil || resp.More:
 			return bad("page or detail to an opening")
 		case resp.Same && (resp.Authors != nil || resp.Digests != nil || resp.Sum != "" ||
@@ -300,6 +305,7 @@ type appliedResp struct {
 	refused          int
 	carriers         []store.SecretCarrier
 	gone             bool
+	closed           bool // a push left this machine with what the peer holds
 	observed         bool
 }
 
@@ -349,9 +355,19 @@ func (x *Exchange) apply(ctx context.Context, room, peer string, gen int64, p pr
 			a.stored, a.repaired, a.blocked, a.carriers = pl.stored, pl.repaired, pl.blocked, pl.carriers
 			plog := store.PeerLog{Heads: resp.Log.Heads, Extra: resp.Log.Extra}
 			a.observed = x.later(room, peer, p.order)
+			var own summary
+			if resp.pushed() {
+				if own, err = r.summarize(r.m.newView(tx.Reader(), room, now), st); err != nil {
+					return err
+				}
+				a.closed = own.sum() == resp.Sum
+			}
 			switch {
 			case !a.observed:
-
+			case a.closed:
+				err = observe(tx, room, peer, st, own.rows(), plog, p.at, true)
+			case resp.pushed():
+				err = tx.ObserveLog(room, peer, p.at, plog)
 			case resp.Same && (p.req.Seen == "" || p.req.Seen == p.req.Sum):
 				err = observe(tx, room, peer, st, p.own.rows(), plog, p.at, true)
 			case resp.Same:

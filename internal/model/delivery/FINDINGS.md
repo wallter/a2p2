@@ -306,6 +306,15 @@ Design work: summaries as changes; retire stream state after 30 days.
 - A member not yet told of a removal still serves the removed machine and
   relays its new records (marked) until it learns.
 
+## Push
+
+The answer to a waiting pull carries the records that came since the wait
+began, or since the last push if the puller shows that it holds all of that
+(`World.Wait`, `World.Answer`). All properties hold in random schedules,
+also with a machine that sends wrong, missing or repeated data. No rule
+rests on the push: what it misses, the next ordinary pull brings. No record
+is pushed twice to a machine.
+
 ## Requirements to revise
 
 D3 and D4 need the restore and crash exceptions; D4 the late-flag sentence.

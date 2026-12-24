@@ -30,6 +30,14 @@ type World struct {
 	Tick int
 
 	tamper func(server MachineID, it wire) wire
+	// tamperPage changes a whole page or offer on its way.
+	tamperPage func(server MachineID, items []wire) []wire
+
+	// pushed is what a server's last push would leave its puller with, by puller and server.
+	pushed map[[2]MachineID]Summary
+
+	// FutureSlack, when above 0, is how far ahead of its own clock a machine takes a record.
+	FutureSlack Time
 
 	localFiles map[MachineID]map[string]string
 	proposals  []*proposal
@@ -573,6 +581,9 @@ func (w *World) request(puller, server MachineID, opt PullOpt) (*exchange, error
 	x := &exchange{puller: puller, server: server, opt: opt}
 	if ob, seen := p.st.obs[server]; opt.Offer && seen {
 		offer := w.page(p, server, ob.Have, ob.Authors)
+		if w.tamperPage != nil {
+			offer = w.tamperPage(puller, offer)
+		}
 		if opt.Limit > 0 && len(offer) > opt.Limit {
 			offer = offer[:opt.Limit]
 		}
@@ -598,6 +609,9 @@ func (w *World) request(puller, server MachineID, opt PullOpt) (*exchange, error
 		s.observe(p.ID, x.req, takes, w.Now, w.Tick)
 	}
 	x.items = w.page(s, p.ID, x.req, takes)
+	if w.tamperPage != nil {
+		x.items = w.tamperPage(server, x.items)
+	}
 	if opt.Limit > 0 && len(x.items) > opt.Limit {
 		x.items = x.items[:opt.Limit]
 	}
@@ -639,17 +653,7 @@ func (w *World) release(x *exchange) (PullResult, error) {
 		return res, ErrNotAllow
 	}
 	resp := s.summary()
-	for _, it := range items {
-		ok, fork := p.accept(w, it)
-		if fork {
-			w.Forks++
-		}
-		if ok {
-			res.Stored++
-		} else {
-			res.Refused++
-		}
-	}
+	res.take(w, p, items)
 	p.observe(s.ID, resp, s.takes(), w.Now, w.Tick)
 	w.exchangeFiles(p, s)
 	return res, nil

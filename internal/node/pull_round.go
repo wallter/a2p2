@@ -43,6 +43,7 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 			len(p.req.Offer) == 0 && len(p.req.Log.Entries) == 0
 		if waiting {
 			p.req.WaitMS = min(o.WaitMS, MaxWaitMS)
+			p.req.Push = true
 
 			ticket.admitAfter(pullAdmitAfter)
 		}
@@ -196,6 +197,13 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 	if resp.Same && !needLog {
 		same(p)
 		return progress, nil
+	}
+	if resp.pushed() {
+		if a.closed {
+			st.Same++
+			st.Closed = true
+		}
+		return !a.closed, nil
 	}
 	open := resp
 	fresh := a.entries

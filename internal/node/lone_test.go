@@ -80,11 +80,11 @@ func TestALoneMessageCostsAFixedNumberOfRequestsAndNoTokenWait(t *testing.T) {
 				took, ab, ba := lone(t, net, a, b, room, a)
 				t.Logf("message %d: %v; b to a:%s", i+1, took, describe(ba))
 
-				if took != 3*loneLeg {
-					t.Fatalf("message %d held at b %v after it was sent, want %v (three legs)", i+1, took, 3*loneLeg)
+				if took != loneLeg {
+					t.Fatalf("message %d held at b %v after it was sent, want %v (one leg)", i+1, took, loneLeg)
 				}
-				if len(ab) != 0 || len(ba) != 3 || ba[0].wait != 0 || ba[1].wait != 0 || ba[2].wait == 0 {
-					t.Fatalf("message %d: a to b %d requests, b to a%s; want none, and a continuation, a closing opening and a waiting pull",
+				if len(ab) != 0 || len(ba) != 1 || ba[0].wait == 0 {
+					t.Fatalf("message %d: a to b %d requests, b to a%s; want none, and the next waiting pull",
 						i+1, len(ab), describe(ba))
 				}
 			}
@@ -105,9 +105,9 @@ func TestALoneMessageCostsAFixedNumberOfRequestsAndNoTokenWait(t *testing.T) {
 				if took != loneLeg {
 					t.Fatalf("message %d held at b %v after it was sent, want %v (the offer's first leg)", i+1, took, loneLeg)
 				}
-				if !offerThenWait(ab) || len(ba) < 2 || len(ba) > 3 || ba[len(ba)-1].wait == 0 {
+				if !offerThenWait(ab) || len(ba) < 1 || len(ba) > 3 || ba[len(ba)-1].wait == 0 {
 					t.Fatalf("message %d: a to b%s, b to a%s; want an offer and a waiting pull, "+
-						"and one or two requests followed by a waiting pull", i+1, describe(ab), describe(ba))
+						"and at most two requests followed by a waiting pull", i+1, describe(ab), describe(ba))
 				}
 			}
 		})

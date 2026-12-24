@@ -10,7 +10,7 @@ import (
 )
 
 var (
-	pullRequestFields  = []string{"v", "room", "sum", "seen", "snap", "log", "offer", "offer_more", "addrs", "wait_ms", "peers"}
+	pullRequestFields  = []string{"v", "room", "sum", "seen", "snap", "log", "offer", "offer_more", "addrs", "wait_ms", "push", "peers"}
 	pullResponseFields = []string{"v", "same", "authors", "digests", "sum", "log", "page", "more", "peers", "want"}
 	pullErrorFields    = []string{"error", "detail"}
 )
@@ -23,7 +23,7 @@ var (
 	logShape     = shape{"heads": nil, "extra": nil, "entries": nil, "more": nil}
 	recordsShape = shape{"[]": shape{"h": nil, "s": nil, "b": nil}}
 	requestShape = shape{"v": nil, "room": nil, "sum": nil, "seen": nil, "snap": nil, "detail": detailShape,
-		"log": logShape, "offer": recordsShape, "offer_more": nil, "addrs": nil, "wait_ms": nil, "peers": nil}
+		"log": logShape, "offer": recordsShape, "offer_more": nil, "addrs": nil, "wait_ms": nil, "push": nil, "peers": nil}
 	responseShape = shape{"v": nil, "same": nil, "authors": nil, "digests": shape{"*": nil}, "sum": nil,
 		"detail": detailShape, "log": logShape, "page": recordsShape, "more": nil,
 		"peers": shape{"[]": shape{"node": nil, "addrs": nil, "seen": nil}},

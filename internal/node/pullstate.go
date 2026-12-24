@@ -100,6 +100,7 @@ func (x *Exchange) forget(room, peer string) {
 	delete(x.heard, key)
 	delete(x.evidence, key)
 	delete(x.pages, key)
+	delete(x.known, key)
 }
 
 const ReachedFor = time.Hour
@@ -172,6 +173,7 @@ func (x *Exchange) tidy(ctx context.Context) {
 	pruneKeys(x.heard, keep)
 	pruneKeys(x.evidence, keep)
 	pruneKeys(x.pages, keep)
+	pruneKeys(x.known, keep)
 	pruneKeys(x.refused, keep)
 	pruneKeys(x.seen, keep)
 	pruneKeys(x.resume, keep)

@@ -128,6 +128,11 @@ func (x *Exchange) release(ctx context.Context, peer string, q *PullRequest, b *
 		}
 		b = nb
 	}
+	if q.Push && !b.resp.Same && len(b.resp.Log.Entries) == 0 {
+		if err := x.push(ctx, rl, peer, q.Sum, b); err != nil {
+			return nil, unavailable(err)
+		}
+	}
 	resp := b.resp
 	resp.Page = nil
 	for _, it := range b.items {

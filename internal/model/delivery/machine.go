@@ -458,6 +458,9 @@ func (m *Machine) accept(w *World, it wire) (stored, fork bool) {
 	if !m.st.view.ever[r.Author] || r.verify(w.keys, it.body, it.hasBody) != nil {
 		return false, false
 	}
+	if w.FutureSlack > 0 && r.Created > m.clock(w.Now)+w.FutureSlack {
+		return false, false
+	}
 	if h, ok := m.st.recs[r.ID]; ok {
 		if h.dropped == Missing && it.hasBody {
 			m.setBody(h, it.body, true, w.Now)

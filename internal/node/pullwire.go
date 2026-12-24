@@ -53,6 +53,7 @@ type PullRequest struct {
 	OfferMore bool                            `json:"offer_more,omitempty"`
 	Addrs     []string                        `json:"addrs,omitempty"`
 	WaitMS    int64                           `json:"wait_ms,omitempty"`
+	Push      bool                            `json:"push,omitempty"`
 
 	Peers bool `json:"peers,omitempty"`
 }
@@ -255,6 +256,8 @@ func (q *PullRequest) validate() *PullError {
 		return badRequest("addrs")
 	case q.WaitMS < 0 || q.WaitMS > MaxWaitMS:
 		return badRequest("wait_ms")
+	case q.Push && q.WaitMS == 0:
+		return badRequest("push goes with wait_ms")
 	case q.Sum == "" && (q.WaitMS != 0 || q.Peers):
 		return badRequest("wait_ms and peers go with sum")
 	}

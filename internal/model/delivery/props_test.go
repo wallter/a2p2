@@ -61,6 +61,9 @@ type op struct {
 
 func (o op) String() string {
 	n := "ABCD"
+	if o.k >= opWait {
+		return fmt.Sprintf("%s(%c,%c)", [...]string{"wait", "answer", "answerLost", "answerCut", "hostile", "honest", "burst"}[o.k-opWait], n[o.a], n[o.b])
+	}
 	switch o.k {
 	case opAdmit:
 		return fmt.Sprintf("admit(%c,history=%v)", n[o.a], o.b != 0)
@@ -124,6 +127,9 @@ type harness struct {
 	handledBy map[string]bool
 	outSlot   int
 	err       error
+
+	// hostile: a server that alters its pages; what it sends proves nothing about page use or completeness.
+	hostile map[MachineID]bool
 }
 
 func newHarness(skews [3]Time, advance Time, outSlot int) *harness {
@@ -157,19 +163,19 @@ func (h *harness) exchanged(p, s MachineID, r PullResult) {
 	}
 
 	for _, id := range r.TextTo {
-		if w.knows(s, p) && !mayRead(w.admission[p], h.recs[id]) {
+		if h.recs[id] != nil && w.knows(s, p) && !mayRead(w.admission[p], h.recs[id]) {
 			h.fail("Q14: %s gave %s text from before its admission", s, p)
 		}
 	}
 	for _, id := range r.TextFrom {
-		if w.knows(p, s) && !mayRead(w.admission[s], h.recs[id]) {
+		if h.recs[id] != nil && w.knows(p, s) && !mayRead(w.admission[s], h.recs[id]) {
 			h.fail("Q14: %s offered %s text from before its admission", p, s)
 		}
 	}
 }
 
 func (h *harness) completePull(a, b MachineID) {
-	if len(h.w.Machine(b).withhold) != 0 {
+	if len(h.w.Machine(b).withhold) != 0 || h.hostile[b] || h.hostile[a] {
 		return
 	}
 	for id := range h.should[b] {
@@ -282,7 +288,7 @@ func (h *harness) step(o op) {
 			opt.LostReply = true
 		}
 		r, err := w.Pull(a, b, opt)
-		if err == nil && !opt.LostReply && r.Sent != r.Stored {
+		if err == nil && !opt.LostReply && r.Sent != r.Stored && !h.hostile[b] {
 			h.fail("Q12: %s pulled from %s: %+v; a page slot went on something refused", a, b, r)
 		}
 		h.exchanged(a, b, r)
@@ -291,7 +297,7 @@ func (h *harness) step(o op) {
 		}
 	case opOffer:
 		r, err := w.Pull(a, b, PullOpt{Offer: true})
-		if err == nil && r.Sent != r.Stored {
+		if err == nil && r.Sent != r.Stored && !h.hostile[b] {
 			h.fail("Q12: %s pulled from %s with an offer: %+v", a, b, r)
 		}
 		h.exchanged(a, b, r)

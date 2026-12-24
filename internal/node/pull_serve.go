@@ -82,6 +82,9 @@ func (x *Exchange) Serve(ctx context.Context, peer string, q *PullRequest) (*Pul
 	}
 	if q.WaitMS > 0 && b.resp.Same && (x.files == nil || !x.files.wantsDue(ctx, q.Room, peer)) {
 
+		if q.Push {
+			x.remember(q.Room, peer, q.Sum, b.sv.own)
+		}
 		if b, err = x.hold(ctx, peer, q, b); err != nil {
 			return nil, err
 		}
@@ -144,6 +147,7 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 		if x.book != nil {
 
 			x.book.Heard(peer, q.Addrs, now)
+			x.book.SameVersion(peer)
 		}
 	} else {
 		x.forget(q.Room, peer)
@@ -186,6 +190,7 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 				len(q.Log.Entries) == 0 && q.WaitMS == 0 && q.Seen == ""
 			sv = served{own: own, ok: true, needDigests: stored && !complete}
 			plog := store.PeerLog{Heads: q.Log.Heads, Extra: q.Log.Extra}
+			pushed, all := x.knownHave(rl.id, peer, q.Sum)
 			switch {
 			case q.Sum == "":
 
@@ -193,6 +198,10 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 			case x.answer(rl, q, own, sv.needDigests, x.evidenceFor(rl.id, peer, false)) == answerSame:
 
 				err = observe(tx, rl.id, peer, st, own.rows(), plog, now, true)
+			case all && pushed.sum() == q.Sum:
+				// It took all of the last push, and more came since. Without this a sender would see no
+				// copy report for as long as messages follow each other closely.
+				err = observe(tx, rl.id, peer, st, pushed.rows(), plog, now, true)
 			default:
 				err = tx.ObserveLog(rl.id, peer, now, plog)
 			}
