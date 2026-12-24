@@ -390,6 +390,46 @@ there is no server.
   removed, cannot be recalled. A 0.1.0 member sees the text without the
   files. a2p2 never opens a file.
 
+### Where each limit is shown
+
+One line per limit above; `make trace` checks the names. "model" means the
+executable model shows it, not the daemon.
+
+| Limit | Constant | Test |
+|---|---|---|
+| Two machines that are never awake together | - | `TestTwoMachinesNeverAwakeTogetherExchangeNothingAndSenderSeesNoCopy` (model) |
+| Away longer than 30 days | `Retention` | `TestReaderAwayThirtyOneDaysGetsExpiredNoticesThroughRelayThenContinues` (model) |
+| Three admins | - | `TestLostAdminOfThreeIsReplacedByTheOtherTwo`, `TestLostAdminOfTwoLeavesMembersManageableAdminSetFixed`, `TestAllAdminsLostFreezesMembershipNobodyPromoted` |
+| A stolen admin key | - | `TestStolenKeyCompletingAPendingRemovalDecidesTheTargetsUnseenEntries`, `TestCreatorKeyIsRemovableByTwoOtherAdmins` |
+| A removed admin's key | - | `TestRemovedAdminKeepsSigningGrantsVoidRemovalsCountOncePerTarget` |
+| Admins who are out of touch | - | `TestConcurrentAddAndRemoveOfSameMachineRemovalWins` |
+| An admin machine restored from backup | - | `TestConfirmBeforeCatchingUpAnswersNotCaughtUpAndSignsOnlyWithTheOverride`, `TestBackupRestoreForkIsSettledByRemovalOfTheForkingAdmin` |
+| While a room has had only one admin | - | `TestStolenCreatorKeyForkFromFirstEntryIsRefusedByEveryMember` |
+| What a removed machine wrote | - | `TestWithdrawThatOnlyTheRemovedAuthorHoldsStillReachesMembers` (model) |
+| A removed machine's later messages | - | `TestRemovedMachinesRecordPulledFromThirdMachineIsAcceptedAndMarked` |
+| If a machine's permission | - | `TestAMoreRestrictiveGrantLearnedLaterDoesNotTakeBackTextAlreadyShown` (model) |
+| "May not read earlier history" | - | `TestANewcomerWithoutHistoryIsNeverGivenEarlierTextIncludingThroughAnOffer` |
+| A sudden power loss | - | no test |
+| A lost disk | - | `TestDiskLostOnOnlyOtherHolderRecordSurvivesOnAuthorAndRepairContinues` (model) |
+| After a restore from backup | - | `TestReaderRestoredMaySeeAgainButHandledIsNotDuplicatedAndNothingSkipped` (model) |
+| Repeated restores | `maxLinks`, `MaxHeadsPerAuthor` | `TestRestartLinksLateTailAndRestoredBranch`, `TestAMemberWithTooManyUnlinkedStreamsCannotBlockAnAdmission` |
+| Clocks matter | `Retention` | no test |
+| "Without earlier history" is drawn | - | `TestNewcomerWithoutHistoryIsNotHandedPostsItsAdmitterHadNotSeen` (model) |
+| A copy report | - | `TestCopyReportsDoNotOutliveAHolderRestoredToBeforeTheCopy` (model) |
+| A member that is not an admin | `MaxRefusedDependants` | `TestForkByMemberWhoIsNotAnAdminChangesNothing` |
+| Removal is not instant | - | `TestStaleViewHandsTextToARemovedMachineUntilTheServerLearns` (model) |
+| A machine receiving only its own mail | - | `TestWithholderThatUnderstatesWhatItHoldsIsDetected` (model) |
+| The confirmation step | - | `TestCLIWithoutATerminalDoesNotActAsThePerson` |
+| A machine restored from a very old backup | - | `TestJoinRestoredMachineThatKnowsNoCurrentMemberCatchesUp` |
+| An admin whose machine cannot reach | - | `TestConfirmNotCaughtUpShowsTheRiskAndNeedsASecondYes` |
+| A removed machine is not told | - | `TestTheThreeNotMemberRefusalsAreTheSameBytes` |
+| A faulty or dishonest machine | - | `TestKnownGapForkedStreamsLookEqualAndGiveAWrongCopyReport` (model) |
+| A question for the person | - | `TestQuestionsForThePersonAreListedUntilAnsweredWhateverTheBacklog` |
+| Every member can read everything | - | no test |
+| An agent may see a message again | - | `TestCrashBetweenShowAndSeenShowsTheEntriesAgain` |
+| Two machines that no member can reach | - | no test |
+| Files have limits | `MaxFiles`, `MaxFileSize`, `RoomFileBudget`, `MachineFileBudget` | `TestManifestRules`, `TestAFetchOverTheRoomsBudgetIsRefusedBeforeAnythingMoves` |
+
 ## 7. Scale
 
 The goal is rooms of thousands of machines (the owner's figure: 5,000 to
