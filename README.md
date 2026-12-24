@@ -87,9 +87,11 @@ and types `yes`. Computer B must reach computer A on TCP port 7423.
    there also accepts connections.
 4. On A: `a2p2 confirm`. Approve only if the fingerprint matches the one B
    shows.
-5. On A: `a2p2 send --room design-review "@everyone hello"`. On B: `a2p2 inbox`.
+5. On A: `a2p2 send --room design-review "@everyone hello"`. On B: `a2p2 inbox`,
+   then `a2p2 reply ID "hi"` with the id it shows. On A: `a2p2 inbox`.
 
-If they cannot connect, run `a2p2 net check --invite` on B. For laptops that
+If they cannot connect, run `a2p2 net check --invite` on B. If neither reaches
+the other, [go through an SSH server](recipes/over-ssh.md). For laptops that
 accept no connections, or are never on together,
 [use a hub](docs/INSTALL.md#hub-deployment). To let your agents do the setup
 while you are away, [allow it once](docs/INSTALL.md#let-your-agent-connect-two-computers).

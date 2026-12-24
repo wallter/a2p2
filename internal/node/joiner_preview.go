@@ -77,7 +77,7 @@ func unreachableAdmin(tok core.Token, err error) error {
 		return err
 	}
 	return codedErr(ErrorUnavailable, "cannot reach the admin machine of this invite (%s: %s). Check that a2p2 runs there "+
-		"with networking on, then run: a2p2 net check --invite. The invite still works", strings.Join(tok.Addrs, ", "), why)
+		"with networking on and that nothing blocks that TCP port from here, then run: a2p2 net check --invite. The invite still works", strings.Join(tok.Addrs, ", "), why)
 }
 
 func sameTerms(rec store.Join, p Preview) bool { return recordPreview(rec).ID == p.ID }

@@ -330,6 +330,8 @@ from outside, use one of these:
    `a2p2 net on`, and give out the address with `"advertise"` in `config.json`.
 3. **A private overlay network**, such as WireGuard or Tailscale. a2p2 runs
    over it unchanged and includes none. Overlays are not tried (TRACE, N3).
+4. **A third computer with SSH** that both reach: forward one of its ports
+   back ([recipe](../recipes/over-ssh.md)).
 
 Listen on one address with `a2p2 net on 100.64.0.5:7423` (a person runs it
 and types `yes`), which advertises only that address. Or listen everywhere
