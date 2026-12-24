@@ -68,8 +68,9 @@ type (
 		EarlierRooms []EarlierRoom `json:"earlier_rooms,omitempty"`
 	}
 
-	// MailResp is what a wait found. unread is all of it, entries its page; both
-	// are empty when the time was up. The caller reports what it printed.
+	// MailResp is what a wait found. unread is all of it, entries its page or, for
+	// a signal, signal its ids. All are empty when the time was up. The caller
+	// reports what it printed.
 	MailResp struct {
 		InboxResp
 		Unread   int         `json:"unread"`

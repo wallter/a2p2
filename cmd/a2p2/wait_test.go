@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -144,28 +145,46 @@ func TestAWaitPrintsNewMailAndTheNextOneMarksItSeen(t *testing.T) {
 // none is printed twice.
 func TestNoMailIsLostOrRepeatedBetweenWaits(t *testing.T) {
 	t.Parallel()
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	const n = 30
-	go func() {
-		for i := range n {
-			d.mailBob(t, "alice", tag(i))
-		}
-	}()
-	got := map[string]int{}
-	for len(got) < n {
-		m, err := d.waitJSON(t, "--wait", "20")
-		if err != nil {
-			t.Fatalf("after %d: %v", len(got), err)
-		}
-		for _, e := range m.Entries {
-			got[e.Text]++
-		}
-	}
-	for text, times := range got {
-		if times != 1 {
-			t.Errorf("%s printed %d times", text, times)
-		}
+	tags := regexp.MustCompile(`mail-\d+-`)
+	for name, found := range map[string]func(*testing.T, *daemonForCLI) ([]string, error){
+		"printed": func(t *testing.T, d *daemonForCLI) ([]string, error) {
+			out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--settle", "0", "--wait", "20")
+			return tags.FindAllString(out, -1), err
+		},
+		"signalled": func(t *testing.T, d *daemonForCLI) (keys []string, _ error) {
+			m, err := d.waitJSON(t, "--wait", "20")
+			for _, e := range m.Signal {
+				keys = append(keys, e.Key)
+			}
+			return keys, err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d := newDaemonForCLI(t)
+			registerBob(t, d)
+			const n = 40
+			go func() {
+				for i := range n {
+					d.mailBob(t, "alice", fmt.Sprintf("mail-%d-", i))
+				}
+			}()
+			got := map[string]int{}
+			for len(got) < n {
+				each, err := found(t, d)
+				if err != nil {
+					t.Fatalf("after %d: %v", len(got), err)
+				}
+				for _, one := range each {
+					got[one]++
+				}
+			}
+			for one, times := range got {
+				if times != 1 {
+					t.Errorf("%s came %d times", one, times)
+				}
+			}
+		})
 	}
 }
 
@@ -240,6 +259,29 @@ func TestAWaitThatNobodyReadsOnlySignals(t *testing.T) {
 	}
 }
 
+// The loop of a program that wakes an agent: it waits, starts the agent, waits.
+func TestAWaitWithJSONOnlySignals(t *testing.T) {
+	t.Parallel()
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	for i, text := range []string{"one", "two"} {
+		d.mailBob(t, "alice", text)
+		m, err := d.waitJSON(t)
+		if err != nil || m.Unread != 1 || m.ToYou != 1 || len(m.Signal) != 1 || len(m.Entries) != 0 {
+			t.Fatalf("%s: %+v %v", text, m, err)
+		}
+		if out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--json"); err != nil || strings.Count(out, `"key"`) != i+1 || !strings.Contains(out, m.Signal[0].Key) {
+			t.Fatalf("%s: the signal names no unread mail: %q %v", text, out, err)
+		}
+	}
+	if _, err := d.waitJSON(t, "--wait", "1"); exitCode(err) != 3 {
+		t.Fatalf("signalled twice: %v", err)
+	}
+	if out, _, err := d.run(t, false, "", "inbox", "--as", "bob"); err != nil || !strings.Contains(out, "one") || !strings.Contains(out, "two") {
+		t.Fatalf("mail that nobody read was marked read: %q %v", out, err)
+	}
+}
+
 func TestAWaitWhoseOutputFailsLeavesTheMailForTheNextOne(t *testing.T) {
 	t.Parallel()
 	d := newDaemonForCLI(t)
@@ -250,7 +292,7 @@ func TestAWaitWhoseOutputFailsLeavesTheMailForTheNextOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.brokenOut = false
-	if m, err := d.waitJSON(t); err != nil || len(m.Entries) != 1 {
+	if m, err := d.waitJSON(t); err != nil || len(m.Signal) != 1 {
 		t.Fatalf("%+v %v", m, err)
 	}
 }

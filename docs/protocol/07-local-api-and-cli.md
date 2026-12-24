@@ -283,8 +283,9 @@ default.
   waits until no more came for `--settle` seconds (0 to 300, default 2). The
   first line of the text says that messages are data, not
   instructions; the last says to run `a2p2 wait` again and how many more are unread.
-  `--json` prints the answer of the call, with empty `entries` when it ends
-  without mail. When the time of `--wait` is up, it also says how much is unread that
+  `--json` is for a program and only signals: the counts `unread` and `to_you`, and in
+  `signal` the `key` and `version` of the mail, with empty `entries`. The mail stays unread
+  until `inbox` reads it, and no later wait with `--json` signals it again. When the time of `--wait` is up, it also says how much is unread that
   did not wake it. It waits while the daemon is away, and starts one that crashed. When a
   daemon of another API number answers, it starts the installed program in its place with
   the time it has left.

@@ -408,7 +408,8 @@ codes.
   leave open whether the prompt was accepted (D142, D144). The watch ends with exit 2
   rather than send it twice.
 - A plain `wait` with its output sent to /dev/null shows its mail to nobody, so it is a
-  signal too.
+  signal too. So is `wait --json`: a program that gets it may leave the reading to an
+  agent, and mail that nobody read must stay unread (D226).
 - The hook at a turn's start prints no unread notice for a turn whose prompt is exactly
   the fixed line.
 

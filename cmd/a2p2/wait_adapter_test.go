@@ -113,7 +113,7 @@ exit 2`)
 	if exitStatus(r.err) != 2 || !strings.Contains(r.err.Error(), "may already be queued") || !strings.Contains(r.serr, "Retrying in five seconds") {
 		t.Fatalf("exit %d, %v, %q", exitStatus(r.err), r.err, r.serr)
 	}
-	if m, err := d.waitJSON(t, "--wait", "1"); err != nil || len(m.Entries) != 1 {
+	if m, err := d.waitJSON(t, "--wait", "1"); err != nil || len(m.Signal) != 1 {
 		t.Fatalf("mail of an uncertain signal must come again: %+v %v", m, err)
 	}
 }

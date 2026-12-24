@@ -8,6 +8,26 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-24
+
+Fixes one fault that v0.20.0 brought: a script that uses `a2p2 wait --json` only as a
+signal marked the mail as read. Nothing else changes; the database (schema 29) and the
+wire version (3) are those of v0.21.0. Coming from an older version, read the summary of
+v0.21.0, and that of v0.20.0 if you run v0.19.0 or older.
+Update now: from v0.20.0 to v0.21.0 a script that calls `a2p2 wait --json` in a loop can hide mail that no agent has read.
+
+### Fixed
+
+- `a2p2 wait --json` only signals, as it did up to v0.19.0. The mail stays unread until
+  `a2p2 inbox` reads it. In v0.20.0 to v0.21.0 the next wait marked it read. The messages
+  are still in `a2p2 history`.
+
+### Changed
+
+- `a2p2 wait --json` gives the counts `unread` and `to_you` and, in `signal`, the ids of the
+  mail; `entries` is empty. For the text, call `a2p2 inbox --json`. `newest`, which v0.20.0
+  removed, stays removed: a script that reads it has to change.
+
 ## [0.21.0] - 2026-12-24
 
 Messages arrive faster, large homes need a third of the space, and an upgrade
@@ -3053,7 +3073,8 @@ The first release, a preview: read the limits and the status in the
 - The full list is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md),
   section 6.
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.21.1...HEAD
+[0.21.1]: https://github.com/wallter/a2p2/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/wallter/a2p2/compare/v0.20.1...v0.21.0
 [0.20.1]: https://github.com/wallter/a2p2/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/wallter/a2p2/compare/v0.19.0...v0.20.0

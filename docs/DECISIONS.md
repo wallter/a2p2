@@ -177,6 +177,7 @@ new entries.
 | D199 | An early answer that wants a file is no spin | 2026-12-22 | current | [here](#d199) |
 | D224 | The slot of a waiting pull follows the answer time of its peer | 2026-12-24 | current | [here](#d224) |
 | D225 | Read positions are marks; which rooms are silent is asked once | 2026-12-24 | current | [here](#d225) |
+| D226 | `wait --json` only signals | 2026-12-24 | current | [here](#d226) |
 | D223 | `alerts` becomes part of `doctor`; `whoami` names unanswered messages (supersedes D218 in part) | 2026-12-24 | current | [here](#d223) |
 | D222 | A copy before each upgrade, and `a2p2 backup` | 2026-12-24 | current | [here](#d222) |
 | D221 | An open MCP server replaces itself with the installed version | 2026-12-24 | current | [here](#d221) |
@@ -4619,3 +4620,15 @@ register window, and copies keep them.
 each record (rewrites all, says what the rowid says).
 **Revisit if** records are ever deleted singly, or the database must be compacted: `VACUUM` may
 number rows again.
+
+<a id="d226"></a>
+## D226. `wait --json` only signals (2026-12-24)
+
+**What.** With `--json` a wait answers with counts and the ids of the mail, no text. The mail
+stays unread until `inbox` reads it, and a later `wait --json` does not signal it again.
+Text is for a reader, as before: the next wait marks it read.
+**Why.** Since D207 a program that took the answer as a signal and let an agent do the reading
+marked mail read that nobody had seen. It worked so up to v0.19.0.
+**Rejected.** Keeping the text in the answer and the mail unread: two ways to read, and a program
+has `inbox --json`. Marking read only from an agent's shell: the same command would do two things.
+**Revisit if** a program needs text and signal in one call.
