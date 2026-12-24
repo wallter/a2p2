@@ -114,6 +114,15 @@ func (e endedListener) openAt(now time.Time) bool {
 // ranOut reports whether the listener's own time was up at t.
 func (l listening) ranOut(t time.Time) bool { return !l.until.IsZero() && !t.Before(l.until) }
 
+// before orders open listeners: the oldest is named, but a watcher, which may
+// run without the agent, only if there is no other kind.
+func (l *listening) before(o *listening) bool {
+	if watch := l.kind == ListenWatch; watch != (o.kind == ListenWatch) {
+		return !watch
+	}
+	return l.since.Before(o.since)
+}
+
 func (b *AgentBoard) beginListener(label string, o ListenOpts) (end func(why string)) {
 	now := time.Now()
 	if o.Since.IsZero() || o.Since.After(now) {
@@ -160,7 +169,7 @@ func (b *AgentBoard) listener(label string) Listener {
 	stamp := func(t time.Time) string { return t.UTC().Format(timeFormat) }
 	var first *listening
 	for l := range b.open[label] {
-		if first == nil || l.since.Before(first.since) {
+		if first == nil || l.before(first) {
 			first = l
 		}
 	}

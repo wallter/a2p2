@@ -325,12 +325,13 @@ function renderAgents(agents, activeIds) {
     const def = defByAgent.get(a.id) || "all";
     const name = escapeDisplay(a.label || a.id);
     const listening = !person && a.listening === true;
+    const watcher = watcherOf(a.id);
     const prior = old.get(a.id);
     old.delete(a.id);
     const age = ago(recent(a));
 
     const active = activeIds.has(a.id);
-    const sig = JSON.stringify([name, age, a.harness, words, def, listening, active]);
+    const sig = JSON.stringify([name, age, a.harness, words, def, listening, watcher, active]);
     if (prior && prior.agentSignature === sig) {
       if (list.children[index] !== prior) list.insertBefore(prior, list.children[index]);
       index++;
@@ -342,7 +343,7 @@ function renderAgents(agents, activeIds) {
     row.activeAgent = active;
     row.agentSignature = sig;
     row.dataset.id = a.id;
-    if (listening) row.children[1].append(listeningMark());
+    if (listening) row.children[1].append(listeningMark(watcher, true));
     row.dataset.label = name.toLowerCase();
     if (prior) prior.remove();
     list.insertBefore(row, list.children[index++] || null);
@@ -1236,7 +1237,7 @@ function mentionCandidates(query) {
     const seen = recent(activity) || 0;
     const roomTime = Math.max(inRoom ? seen : 0, old?.roomTime || 0);
     const activeTime = Math.max(roomTime, seen, local ? recent(local) : 0, old?.activeTime || 0);
-    people.set(address, { address, label, node, hint: shared ? node : fp(node), listening, roomTime, activeTime });
+    people.set(address, { address, label, node, hint: shared ? node : fp(node), listening, watcher: local && watcherOf(local.id), roomTime, activeTime });
   }
   for (const w of writers) add(w.agent, w, true);
   for (const m of all()) {
@@ -1292,7 +1293,7 @@ function showMentions() {
   }
   menu.replaceChildren(...choices.map((c, i) => {
     const row = el("div", "mention", iso("@" + escapeDisplay(c.label)),
-      c.listening ? listeningMark() : null, el("bdi", "sub", escapeDisplay(c.hint)));
+      c.listening ? listeningMark(c.watcher, true) : null, el("bdi", "sub", escapeDisplay(c.hint)));
     row.id = "mention-" + i;
     row.setAttribute("role", "option");
     row.addEventListener("mousedown", e => e.preventDefault());

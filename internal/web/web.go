@@ -257,7 +257,9 @@ func (sv *server) state(r *http.Request) (any, error) {
 	for i := range st.Agents {
 		st.Agents[i].Cwd = ""
 	}
-	out := map[string]any{"status": localapi.StatusOf(st, sv.s.Addrs(), localapi.Info{}), "run": run}
+	status := localapi.StatusOf(st, sv.s.Addrs(), localapi.Info{})
+	status.Listeners, _ = sv.s.Listeners(st.Agents)
+	out := map[string]any{"status": status, "run": run}
 	out["agents_omitted"] = st.AgentsOmitted
 	// The page applies node.AgentActive's rule itself, to activity it combines
 	// from several places, so it takes the window from here.

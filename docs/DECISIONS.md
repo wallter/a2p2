@@ -175,6 +175,7 @@ archive.
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
 | D199 | An early answer that wants a file is no spin | 2026-12-22 | current | [here](#d199) |
+| D205 | A watcher is not the agent (amends D77, D187) | 2026-12-23 | current | [here](#d205) |
 | D204 | `status` gives an old agent's levels as a default and its exceptions (builds on D197) | 2026-12-22 | current | [here](#d204) |
 | D203 | A hook in a folder of several agents acts for none of them (amends D195, D200) | 2026-12-22 | current | [here](#d203) |
 | D202 | Short confirmations, and small signs of who is asked (amends D161) | 2026-12-22 | current | [here](#d202) |
@@ -4273,3 +4274,22 @@ as before.
 
 Rejected: leaving out `addressed` as the default of new agents, since a missing
 row means `all` to every reader of the list.
+
+<a id="d205"></a>
+## D205. A watcher is not the agent (amends D77, D187) (2026-12-23)
+
+`a2p2 wait --watch` can run as a service for days with no agent behind it. Each of its
+calls named the agent, so the agent never looked idle: the page showed "Listening" and
+recent activity for a label nobody used, and the hooks counted that label among those
+used in its folder (D203).
+
+The calls of a watcher (`listen.kind` `watch`), of a wait with an adapter (`signal_only`)
+and `inbox_mark_commit` no longer count as activity, like those of the wake hook. The
+`wake` field of `inbox_mark_commit` is gone. The page gives such an agent a gray
+mark and the time the agent itself was last active, and its details say "Watcher since". If a wait of another kind is open too, that one is named.
+
+An open watcher still keeps the agent in the lists: mail to it is reported to somebody.
+A plain `a2p2 wait` counts as before, because the agent starts it for itself.
+
+Cost: an agent that only ever listens through a watcher looks idle although it is there.
+Its reads and sends count.

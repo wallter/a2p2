@@ -148,6 +148,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-
 .listening { display: inline-flex; align-items: center; gap: .3rem; font-size: .78rem; color: var(--ok); }
 .listening svg { width: 1rem; height: 1rem; }
 .worker .listening { color: var(--ok); font: inherit; }
+.listening.watcher { color: var(--muted); }
 .worker .age { display: inline-flex; align-items: center; gap: .3rem; min-height: 1rem; }
 .age[data-state=Working] { color: var(--ok); }
 .age[data-state=Waiting], #agent-count.attention { color: var(--warn); background: var(--tint); border-radius: .3rem; padding: .12rem .3rem; }

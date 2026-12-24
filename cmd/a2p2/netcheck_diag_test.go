@@ -1,6 +1,7 @@
 package main
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 
@@ -41,7 +42,7 @@ func TestNetCheckAdviceForAnInspectingProxyAndABlockedLocalNetwork(t *testing.T)
 	}
 	local := addrCheckOut{Addrs: []node.AddrCheck{{Addr: "192.168.1.241:7423", Result: node.ProbeUnreachable,
 		Detail: "connect: no route to host", OnLink: true}}}
-	if got := addrAdvice(local); !strings.Contains(got, "a VPN or firewall on this machine is probably blocking local-network access") {
+	if got := addrAdvice(local); got != node.OnLinkAdviceFor(runtime.GOOS) {
 		t.Errorf("on-link advice %q", got)
 	}
 	local.Addrs[0].OnLink = false

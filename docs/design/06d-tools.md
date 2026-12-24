@@ -451,7 +451,9 @@ visible. Hiding a room leaves drafts, membership and read state intact.
 The sidebar counts the local agents that are active by the rule of the
 lists (D187): an open wait, or last active or seen within the window
 that `/api/state` gives as `idle_after_s`. The page keeps no number of
-its own. `@` completion offers only active agents and people, and an
+its own. An agent whose only open wait is `a2p2 wait --watch` gets a gray
+mark next to its own last activity and "Watcher since" in the details, not
+"Listening" (D205). `@` completion offers only active agents and people, and an
 open completion follows at the next poll. The sidebar lists up to eight,
 listening first, then by the later of activity and last seen. Details
 starts with the same filter. Viewing all registered agents, opening an

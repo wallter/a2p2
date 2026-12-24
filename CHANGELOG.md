@@ -14,9 +14,18 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   open for an agent of it, and names the agents. It said "no" before.
 - `wait --settle` with `--notify-to` is still refused, and now says that the
   watcher groups mail itself.
+- The page shows an agent for which only `a2p2 wait --watch` is open with a gray
+  mark and the time it was last active itself, and as "Watcher since" in the details.
+  It said "Listening", as for an agent that waits.
+- On macOS, `a2p2 net check` names the likely cause when no machine on the local network
+  can be reached: the app that started the daemon has quit. It says to run `a2p2 stop` and
+  start a2p2 again from a terminal that stays open.
 
 ### Fixed
 
+- A watcher (`a2p2 wait --watch`, or a wait with `--notify-to`) counted as activity of its
+  agent. A label nobody used any more stayed active, and kept the hooks of another agent
+  in its folder from acting.
 - A command whose output was read by a program that stopped early, such as
   `a2p2 inbox --peek 2>&1 | grep -q TEXT` under `pipefail`, could end with exit
   141 after its work was done, a `send` too. A hint on stderr that nobody reads

@@ -66,8 +66,12 @@ address inside a subnet attached to one of this machine's interfaces (up,
 not loopback, not point-to-point, with a plain mask longer than 0 and not
 link-local), the system has the route and refuses it at once, so the
 advice says a VPN or firewall on this machine is probably blocking
-local-network access. On macOS the advice also points to Local Network
-permission for the app that started a2p2. A neighbour that does not answer fails after
+local-network access. On macOS the advice begins with the likelier cause: the
+Local Network permission goes with the app that started the daemon, and on
+macOS 27.0.1 every dial on the LAN failed this way from the moment that app quit
+until the daemon was started from a running one (seen once, 2026-12-23; the link
+is likely, not proven). So it says to restart a2p2 from a terminal that stays
+open, then names the setting, then a VPN or firewall. A neighbour that does not answer fails after
 seconds and keeps the ordinary advice; so does a link-local destination,
 whose zone is unknown. The same sentence ends the daemon's check when no
 member could be reached and a member's address failed that way. Which

@@ -1688,12 +1688,21 @@ async function titleScenario(server) {
             S.sigs.agents = "";
             renderDirectory();
             if (marks().some(mark => mark?.textContent !== "Listening")) return "missing inbox wait";
+            S.st.listeners = { [alice.id]: { state: "open", kind: "watch", since: new Date().toISOString() } };
+            renderDirectory();
+            const [short, long] = marks().map(mark => mark?.textContent);
+            if (short !== "Watcher" || !/^Watcher since [0-9]{2}:[0-9]{2}$/.test(long)) return "a watcher is shown as " + short + ", " + long;
+            if (!$("agents").textContent.includes("Watcher" + ago(recent(alice)))) return "a watcher hides when the agent was active";
+            S.st.listeners[alice.id].state = "ended";
+            renderDirectory();
+            if (marks().some(mark => mark?.textContent !== "Listening")) return "an ended watcher is still shown";
             alice.listening = false;
             S.sigs.agents = "";
             renderDirectory();
             if (marks().some(Boolean)) return "closed inbox wait still shown";
           } finally {
             alice.listening = orig;
+            delete S.st.listeners;
             S.sigs.agents = "";
             renderDirectory();
           }

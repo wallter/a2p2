@@ -328,8 +328,10 @@ const OnLinkAdvice = "The address is on a network this machine is attached to, y
 
 func OnLinkAdviceFor(goos string) string {
 	if goos == "darwin" {
-		return OnLinkAdvice + " Check System Settings > Privacy & Security > Local Network. " +
-			"The permission belongs to the app that started a2p2."
+		return "The address is on a network this machine is attached to, yet cannot be reached. macOS ties local-network " +
+			"access to the app that started a2p2, and it was seen to end when that app quit: run a2p2 stop, then " +
+			"a2p2 status in a terminal that stays open. If that does not help, allow that app in System Settings > " +
+			"Privacy & Security > Local Network, and check for a VPN or firewall on this machine."
 	}
 	return OnLinkAdvice
 }

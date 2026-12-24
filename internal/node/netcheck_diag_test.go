@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -29,7 +30,7 @@ func TestMemberNetCheckClosesWithTheInterceptedAndOnLinkAdvice(t *testing.T) {
 		{"intercepted", AddrCheck{Result: ProbeIntercepted, Issuer: "Example Corp CA", Detail: InterceptedDetail("Example Corp CA")},
 			"No member could be reached. " + InterceptedAdvice(addr, "Example Corp CA", true, true)},
 		{"on a network this machine is attached to", AddrCheck{Result: ProbeUnreachable, OnLink: true, Detail: "connect: no route to host"},
-			"No member could be reached. " + OnLinkAdvice},
+			"No member could be reached. " + OnLinkAdviceFor(runtime.GOOS)},
 		{"unreachable elsewhere", AddrCheck{Result: ProbeUnreachable, Detail: "connect: no route to host"},
 			"No member could be reached from here: check that this network lets connections out"},
 	} {
@@ -61,9 +62,8 @@ func TestMemberNetCheckClosesWithTheInterceptedAndOnLinkAdvice(t *testing.T) {
 func TestOnLinkPermissionAdviceOnlyOnMacOS(t *testing.T) {
 	t.Parallel()
 	got := OnLinkAdviceFor("darwin")
-	if !strings.HasPrefix(got, OnLinkAdvice) ||
-		!strings.Contains(got, "System Settings > Privacy & Security > Local Network") ||
-		!strings.Contains(got, "app that started a2p2") {
+	restart, settings := strings.Index(got, "run a2p2 stop"), strings.Index(got, "System Settings > Privacy & Security > Local Network")
+	if !strings.Contains(got, "app that started a2p2") || restart < 0 || settings < restart || !strings.Contains(got, "VPN") {
 		t.Errorf("macOS advice: %q", got)
 	}
 	for _, platform := range []string{"linux", "windows", "freebsd"} {

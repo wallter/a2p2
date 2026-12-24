@@ -309,7 +309,6 @@ type (
 	MarkCommitReq struct {
 		Agent string `json:"agent"`
 		Mark  string `json:"mark"`
-		Wake  bool   `json:"wake,omitempty"` // from the wake hook, as inbox_wake
 	}
 
 	MarkCommitResp struct {

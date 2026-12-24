@@ -76,9 +76,18 @@ function isActive(a) {
 function orderedAgents() {
   return (S.st.agents || []).slice().sort((a, b) => (b.listening ? 1 : 0) - (a.listening ? 1 : 0) || recent(b) - recent(a));
 }
-function listeningMark(compact = false) {
-  const mark = el("span", "listening", icon("listen"), el("span", compact ? "sr" : "", "Listening"));
-  mark.title = "An inbox wait is open. Room and message filters may apply.";
+// The open a2p2 wait --watch of an agent of this machine. It may run with no
+// agent behind it, so it is not shown as one that listens (D205).
+function watcherOf(id) {
+  const l = S.st.listeners?.[id];
+  return l?.state === "open" && l.kind === "watch" ? l : null;
+}
+// In the narrow list of the sidebar a watcher is an icon, so that the name fits.
+function listeningMark(watcher, long) {
+  const text = !watcher ? "Listening" : long ? "Watcher since " + fmt(watcher.since) : "Watcher";
+  const mark = el("span", watcher ? "listening watcher" : "listening", icon("listen"), el("span", watcher && !long ? "sr" : "", text));
+  mark.title = watcher ? "a2p2 wait --watch has run since " + fmt(watcher.since) + ". The agent itself may not be running."
+    : "An inbox wait is open. Room and message filters may apply.";
   return mark;
 }
 function renderDirectory() {
@@ -87,7 +96,7 @@ function renderDirectory() {
   const activeIds = new Set((S.st.agents || []).filter(isActive).map(a => a.id));
   $("agents-omitted").hidden = !S.agentsOmitted;
   $("agents-omitted").textContent = S.agentsOmitted + " more, not active lately, not listed. a2p2 status --all lists every agent.";
-  const snapshot = JSON.stringify([[...activeIds], S.agentsOmitted, S.st.agents, S.st.levels, S.st.name, S.st.node, rooms().map(r => [r.id, r.label]),
+  const snapshot = JSON.stringify([[...activeIds], S.agentsOmitted, S.st.agents, S.st.listeners, S.st.levels, S.st.name, S.st.node, rooms().map(r => [r.id, r.label]),
     Math.floor(Date.now() / 60000)]);
   if (snapshot === S.sigs.agents) return;
   S.sigs.agents = snapshot;
@@ -95,7 +104,7 @@ function renderDirectory() {
   renderAgents(ordered, activeIds);
   const agents = ordered.filter(a => a.label !== "human");
   const active = agents.filter(a => activeIds.has(a.id));
-  const rows = active.slice(0, 8).map(a => [a.id, escapeDisplay(a.label || a.id), ago(recent(a)), a.listening === true]);
+  const rows = active.slice(0, 8).map(a => [a.id, escapeDisplay(a.label || a.id), ago(recent(a)), a.listening === true, watcherOf(a.id)]);
   const sig = JSON.stringify([rows, active.length, agents.length, S.agentsOmitted, S.st.name, S.st.node]);
   if (sig === S.sigs.directory) return;
   S.sigs.directory = sig;
@@ -106,7 +115,7 @@ function renderDirectory() {
   const list = $("agents");
   const focused = list.contains(document.activeElement) ? document.activeElement.dataset.agent : null;
   const old = new Map(Array.from(list.children, li => [li.firstChild.dataset.agent, li]));
-  rows.forEach(([id, label, age, listening], index) => {
+  rows.forEach(([id, label, age, listening, watcher], index) => {
     const li = old.get(id) || el("li", "", btn("", "worker", () => openDetails("agents-tab", label)));
     old.delete(id);
     const button = li.firstChild;
@@ -114,7 +123,8 @@ function renderDirectory() {
     button.setAttribute("aria-haspopup", "dialog");
     const tag = el("span", "age", age);
     button.replaceChildren(avatar(id, "local"), iso(label), tag);
-    if (listening) tag.replaceChildren(listeningMark());
+    if (watcher) tag.replaceChildren(listeningMark(watcher), age);
+    else if (listening) tag.replaceChildren(listeningMark());
     if (list.children[index] !== li) list.insertBefore(li, list.children[index] || null);
   });
   for (const li of old.values()) li.remove();

@@ -202,7 +202,7 @@ func TestRegistrationsAndTheWakeHooksCallsAreNoActivityOfTheAgent(t *testing.T) 
 		if m := call[MarkResp](t, a.c, "inbox_wake", q); m.Unread == 0 {
 			t.Fatal("no mail to report")
 		} else {
-			call[MarkCommitResp](t, a.c, "inbox_mark_commit", MarkCommitReq{Agent: w, Mark: m.Mark, Wake: true})
+			call[MarkCommitResp](t, a.c, "inbox_mark_commit", MarkCommitReq{Agent: w, Mark: m.Mark})
 		}
 		if !uses() {
 			t.Fatal("used less than IdleAfter ago")
@@ -237,4 +237,39 @@ func TestASendSaysWhenThisMachineIsTheOnlyMemberOfTheRoom(t *testing.T) {
 	if r := call[SendResp](t, a.c, "send", SendReq{Agent: alice, Room: "team", Text: "together"}); r.OnlyMachine {
 		t.Fatalf("send with a second member: %+v", r)
 	}
+}
+
+// A watcher may run for days with no agent behind it.
+func TestAWatchersCallsAreNoActivityOfTheAgent(t *testing.T) {
+	t.Parallel()
+	a, _ := newPair(t)
+	register := func(label string) string {
+		return call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: label, Cwd: "/w/" + label}).ID
+	}
+	w, writer := register("w"), register("writer")
+	call[Unread](t, a.c, "unread", UnreadReq{Agent: w})
+	used := waitActive(t, a, w, time.Time{})
+	listen := func(kind string) *ListenReq { return &ListenReq{Kind: kind, Since: time.Now(), Again: true} }
+	watchers := map[string]InboxReq{
+		"--watch":              {Listen: listen(node.ListenWatch)},
+		"--watch, an adapter":  {Listen: listen(node.ListenWatch), SignalOnly: true},
+		"one wait, an adapter": {Listen: listen(node.ListenWait), SignalOnly: true},
+	}
+	for name, q := range watchers {
+		a.ahead(2 * store.ActiveEvery)
+		call[SendResp](t, a.c, "send", SendReq{Agent: writer, Text: "for w", To: []string{w}})
+		q.Agent, q.WaitMark, q.WaitMS = w, true, 1000
+		m := call[MarkResp](t, a.c, "inbox_mark", q)
+		if m.Unread == 0 {
+			t.Fatal(name, "no mail to report")
+		}
+		call[MarkCommitResp](t, a.c, "inbox_mark_commit", MarkCommitReq{Agent: w, Mark: m.Mark})
+	}
+	time.Sleep(50 * time.Millisecond) // a mark is written in the background
+	if v := lastActive(t, a, w); !v.Equal(used) {
+		t.Fatalf("last active moved from %v to %v", used, v)
+	}
+	a.ahead(2 * store.ActiveEvery)
+	call[MarkResp](t, a.c, "inbox_mark", InboxReq{Agent: w, WaitMark: true, WaitMS: 1, Listen: listen(node.ListenWait)})
+	waitActive(t, a, w, used) // the agent's own wait counts
 }
