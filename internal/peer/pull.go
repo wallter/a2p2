@@ -32,9 +32,7 @@ type PullClient struct {
 
 	Resolve addrbook.Resolver
 
-	path       string
-	headerWait time.Duration // for the first line of an answer; 0 leaves it to the request
-	h2         *http.HTTP2Config
+	path string
 
 	mu      sync.Mutex
 	clients map[string]*http.Client
@@ -45,7 +43,7 @@ var _ wire.PullTransport = (*PullClient)(nil)
 
 func NewPullClient(id *Identity, book *addrbook.Book) *PullClient {
 	cert, err := id.linkCert()
-	return &PullClient{path: pathPullV3, h2: &http.HTTP2Config{SendPingTimeout: pullPingSend, PingTimeout: pullPingTimeout}, id: id, cert: cert, err: err, book: book, dials: newPullLimiter(pullDialRate, pullDialBurst),
+	return &PullClient{path: pathPullV3, id: id, cert: cert, err: err, book: book, dials: newPullLimiter(pullDialRate, pullDialBurst),
 		peerDials: newPullLimiter(pullPeerDialRate, pullPeerDialBurst), clients: map[string]*http.Client{}, uses: map[*http.Client]*clientUse{}}
 }
 
@@ -145,12 +143,11 @@ func (c *PullClient) client(peer string) *http.Client {
 	}
 	hc := &http.Client{
 		Transport: &http.Transport{
-			DialTLSContext:        dialTLS,
-			TLSClientConfig:       cfg,
-			IdleConnTimeout:       pullIdleTimeout,
-			ResponseHeaderTimeout: c.headerWait,
-			Protocols:             protos,
-			HTTP2:                 c.h2,
+			DialTLSContext:  dialTLS,
+			TLSClientConfig: cfg,
+			IdleConnTimeout: pullIdleTimeout,
+			Protocols:       protos,
+			HTTP2:           &http.HTTP2Config{SendPingTimeout: pullPingSend, PingTimeout: pullPingTimeout},
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return errRedirect
@@ -179,7 +176,6 @@ func (c *PullClient) Pull(ctx context.Context, peer string, req *wire.PullReques
 	defer cancel()
 	hc, release := c.acquire(peer)
 	defer release()
-	errNoAddr := errors.New("peer: no usable address")
 	lastErr := errNoAddr
 	refused, tried := false, false
 	for _, addr := range c.book.Addrs(peer) {

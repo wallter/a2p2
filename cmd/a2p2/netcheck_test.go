@@ -20,6 +20,7 @@ type refuseAll struct{ peer.Handler } // a call of a route it lacks panics
 
 func (refuseAll) SharesRoom(string) bool { return true }
 func (refuseAll) Inbound(string, string) {}
+func (refuseAll) Control() *peer.Control { return nil }
 
 func (refuseAll) Handle(context.Context, *core.PublicKey, string, []byte) wire.JoinReply {
 	return wire.JoinReply{}

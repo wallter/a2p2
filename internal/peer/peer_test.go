@@ -82,6 +82,8 @@ func (noRoutes) Inbound(string, string) {}
 
 func (noRoutes) OtherVersion(string) {}
 
+func (noRoutes) Control() *Control { return nil }
+
 func (noRoutes) SharesRoom(string) bool { return true }
 
 type countH struct {

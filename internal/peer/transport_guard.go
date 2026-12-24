@@ -101,7 +101,7 @@ func guard(lims limiters, next http.Handler, in func(from, local string)) http.H
 				w.Header().Set("Retry-After", "1")
 				http.Error(sw, "one request at a time", http.StatusTooManyRequests)
 			}
-		case r.URL.Path != pathJoinV3 && !isFileRoute(r.URL.Path) && !lim.allow(from):
+		case r.URL.Path != pathJoinV3 && r.URL.Path != pathControlV3 && !isFileRoute(r.URL.Path) && !lim.allow(from):
 			if r.URL.Path == pathPullV3 {
 				pullRefuse(sw, &wire.PullError{Status: http.StatusTooManyRequests, Code: wire.CodeRateLimited,
 					RetryAfter: time.Second})
