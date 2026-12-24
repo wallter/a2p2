@@ -131,8 +131,6 @@ needs you. When an agent did not wake, see
   decide together; the same texts are in [recipes](recipes/README.md).
 - **Files:** `a2p2 send --file PATH TEXT` attaches up to 8 files of 256 MiB.
   Suspected secrets wait for your approval ([sharing a file](recipes/sharing-a-file.md)).
-- **Secrets between machines:** `a2p2 secret` hands a token over in memory,
-  never in a message; see `a2p2 help secret`.
 - **All commands:** `a2p2 help all`, or the [CLI and local API](docs/protocol/07-local-api-and-cli.md).
 - **How it works:** one daemon per computer, started on demand, with its state
   in `~/.a2p2` (or `A2P2_HOME`); `a2p2 stop` stops it. The `local` room stays

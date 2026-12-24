@@ -92,7 +92,7 @@ func firstRecord(h []byte) bool {
 func recordFields(top jvalue, has map[string]bool) (*Record, *Refusal) {
 	r := &Record{}
 	f := &r.f
-	var files, secret *jvalue
+	var files *jvalue
 	for i, m := range top.obj {
 		k, v := m.key, m.val
 		ok := true
@@ -151,9 +151,6 @@ func recordFields(top jvalue, has map[string]bool) (*Record, *Refusal) {
 			}
 			if k == "files" {
 				files = &top.obj[i].val
-			}
-			if k == "secret" {
-				secret = &top.obj[i].val
 			}
 			continue
 		}
@@ -225,9 +222,6 @@ func recordFields(top jvalue, has map[string]bool) (*Record, *Refusal) {
 		if (f.Kind == KindMessage || f.Kind == KindReplace) && files.kind == jString && isHash(files.str) {
 			f.Files = files.str
 		}
-	}
-	if secret != nil && f.Kind == KindMessage && secret.kind == jString && isSecretID(secret.str) {
-		f.Secret = secret.str
 	}
 	return r, nil
 }

@@ -78,14 +78,6 @@ func (noRoutes) ServePut(context.Context, string, wire.FilePut, io.Reader) (int6
 	return 0, wire.ErrNotHeldFile
 }
 
-func (noRoutes) ServeSecretGet(context.Context, string, string, string, string) ([]byte, time.Duration, error) {
-	return nil, 0, wire.ErrNotHeldFile
-}
-
-func (noRoutes) ServeSecretPut(context.Context, string, string, string, string, []byte, time.Duration) error {
-	return wire.ErrNotHeldFile
-}
-
 func (noRoutes) Inbound(string, string) {}
 
 func (noRoutes) OtherVersion(string) {}

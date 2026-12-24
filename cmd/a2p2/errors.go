@@ -49,6 +49,11 @@ type reported struct{ error }
 
 func (r reported) Unwrap() error { return r.error }
 
+// childExit is an exit status with a meaning of its own, and nothing to say.
+type childExit int
+
+func (e childExit) Error() string { return fmt.Sprintf("exit status %d", int(e)) }
+
 // reportJSON writes {"error","code"} for a command that failed under --json
 // before it printed anything of its own.
 func reportJSON(w io.Writer, err error) error {

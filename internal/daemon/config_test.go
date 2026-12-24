@@ -26,10 +26,8 @@ func writeConfig(t *testing.T, body string) string {
 func TestAConfigErrorSaysWhatToChange(t *testing.T) {
 	t.Parallel()
 	for body, want := range map[string]string{
-		`{"secrets":"on"}`:  `config.json: "secrets" must be true or false (found "on"; change it to true)`,
-		`{"secrets":"off"}`: `config.json: "secrets" must be true or false (found "off"; change it to true or false)`,
-		`{"listen":"x"}`:    `config.json: "listen" is no longer used; remove it`,
-		`{"colour":"red"}`:  `config.json: "colour" is not a config key; remove it`,
+		`{"listen":"x"}`:   `config.json: "listen" is no longer used; remove it`,
+		`{"colour":"red"}`: `config.json: "colour" is not a config key; remove it`,
 	} {
 		if _, err := LoadConfig(writeConfig(t, body)); err == nil || err.Error() != want {
 			t.Errorf("%s: %v", body, err)
@@ -39,14 +37,14 @@ func TestAConfigErrorSaysWhatToChange(t *testing.T) {
 
 func TestConnectAndStartRefuseABadConfigWithItsMessage(t *testing.T) {
 	t.Parallel()
-	home := writeConfig(t, `{"secrets":"on"}`)
+	home := writeConfig(t, `{"colour":"red"}`)
 	if err := os.Chmod(home, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Connect(t.Context(), home); err == nil || !strings.Contains(err.Error(), `change it to true`) {
+	if _, err := Connect(t.Context(), home); err == nil || !strings.Contains(err.Error(), `"colour" is not a config key`) {
 		t.Fatalf("connect: %v", err)
 	}
-	if err := RunWith(t.Context(), home, "test", RunOpts{}); err == nil || !strings.Contains(err.Error(), `change it to true`) {
+	if err := RunWith(t.Context(), home, "test", RunOpts{}); err == nil || !strings.Contains(err.Error(), `"colour" is not a config key`) {
 		t.Fatalf("run: %v", err)
 	}
 }
@@ -90,17 +88,14 @@ func TestTheWakeKeyTakesOnOrOffAndStillReadsTheValueOfAnOlderVersion(t *testing.
 	}
 }
 
-func TestTheSecretsKeyIsABoolAndAnythingElseIsRefused(t *testing.T) {
+func TestAHomeThatStillSetsSecretsStarts(t *testing.T) {
 	t.Parallel()
-	for body, want := range map[string]bool{`{}`: false, `{"secrets":false}`: false, `{"secrets":true}`: true, `{"secrets":null}`: false} {
-		c, err := LoadConfig(writeConfig(t, body))
-		if err != nil || c.SecretsEnabled() != want {
-			t.Fatalf("%s: %+v %v", body, c, err)
-		}
-	}
-	for _, v := range []string{`"on"`, `"off"`, `"yes"`, `1`} {
-		if _, err := LoadConfig(writeConfig(t, `{"secrets":`+v+`}`)); err == nil || !strings.Contains(err.Error(), "secrets") {
-			t.Fatalf("%s: %v", v, err)
-		}
+	for _, v := range []string{"true", "false"} {
+		newMachineWith(t, "old", func(home string) {
+			body := `{"name":"old","ui":"127.0.0.1:0","secrets":` + v + `}`
+			if err := os.WriteFile(filepath.Join(home, "config.json"), []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }

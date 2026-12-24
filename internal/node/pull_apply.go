@@ -18,7 +18,6 @@ type placed struct {
 	blocked          map[streamKey]bool
 	tooManyHeads     bool
 	authors          map[string]bool
-	carriers         []store.SecretCarrier
 }
 
 func (r *Rooms) place(tx *store.Tx, rl *roomLog, st members.State, look func(string) *core.VerifiedEntry,
@@ -90,10 +89,8 @@ func (r *Rooms) placeEach(tx *store.Tx, rl *roomLog, st members.State, look func
 		case store.OutcomeStored:
 			p.stored++
 			p.authors[a] = true
-			p.carriers = secretCarrierOf(p.carriers, rec)
 		case store.OutcomeRepaired:
 			p.repaired++
-			p.carriers = secretCarrierOf(p.carriers, rec)
 		case store.OutcomeHeld:
 		case store.OutcomeTooManyHeads:
 			p.tooManyHeads = true
@@ -105,14 +102,6 @@ func (r *Rooms) placeEach(tx *store.Tx, rl *roomLog, st members.State, look func
 		}
 	}
 	return p, nil
-}
-
-func secretCarrierOf(cs []store.SecretCarrier, rec *core.Record) []store.SecretCarrier {
-	f := rec.Fields()
-	if f.Secret == "" || f.Kind != core.KindMessage {
-		return cs
-	}
-	return append(cs, store.SecretCarrier{Msg: rec.ID(), Author: rec.Author(), ID: f.Secret, Created: f.Created})
 }
 
 func refusalCodeOr(err error, def string) string {
@@ -304,7 +293,6 @@ type appliedResp struct {
 	stored, repaired int
 	blocked          map[streamKey]bool
 	refused          int
-	carriers         []store.SecretCarrier
 	gone             bool
 	closed           bool // a push left this machine with what the peer holds
 	observed         bool
@@ -353,7 +341,7 @@ func (x *Exchange) apply(ctx context.Context, room, peer string, gen int64, p pr
 			if err != nil {
 				return err
 			}
-			a.stored, a.repaired, a.blocked, a.carriers = pl.stored, pl.repaired, pl.blocked, pl.carriers
+			a.stored, a.repaired, a.blocked = pl.stored, pl.repaired, pl.blocked
 			plog := store.PeerLog{Heads: resp.Log.Heads, Extra: resp.Log.Extra}
 			a.observed = x.later(room, peer, p.order)
 			var own summary

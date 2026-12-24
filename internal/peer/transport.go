@@ -13,7 +13,6 @@ type Handler interface {
 	PullHandler
 	DialBackHandler
 	FileHandler
-	SecretHandler
 	// Inbound is told of each request of a known machine, with the local address it reached.
 	Inbound(from, local string)
 	// OtherVersion is told of a member that asked for a pull of another wire version.

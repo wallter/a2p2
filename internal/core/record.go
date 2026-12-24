@@ -44,8 +44,6 @@ type RecordFields struct {
 
 	Files string
 
-	Secret string
-
 	Text    string
 	Choices []string
 }
@@ -111,8 +109,6 @@ func NewRecord(key *PrivateKey, f RecordFields) (*Record, error) {
 		return nil, refuseWrite(CodeBadField, "to")
 	case f.Files != "" && (f.Kind != KindMessage && f.Kind != KindReplace || !isHash(f.Files)):
 		return nil, refuseWrite(CodeBadField, "files")
-	case f.Secret != "" && (f.Kind != KindMessage || !isSecretID(f.Secret)):
-		return nil, refuseWrite(CodeBadField, "secret")
 	}
 	var body []byte
 	if f.Kind == KindMessage || f.Kind == KindReplace {
@@ -174,7 +170,6 @@ func NewRecord(key *PrivateKey, f RecordFields) (*Record, error) {
 	w.str("body", HashHex(body))
 	w.int("size", int64(len(body)))
 	w.str("files", f.Files)
-	w.str("secret", f.Secret)
 	header := w.end()
 	switch {
 	case f.Seq == 1 && len(header) > maxFirstHeader:

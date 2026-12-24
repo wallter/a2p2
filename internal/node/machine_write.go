@@ -108,11 +108,8 @@ func (m *Machine) writeWith(ctx context.Context, room, agent string, decide func
 	} else {
 		m.wakes.touch(room)
 	}
-	if k := f.Kind; k == core.KindReplace || k == core.KindWithdraw {
-		if m.filesChanged != nil {
-			m.filesChanged(ctx, room)
-		}
-		m.invalidateSecretIfHeld(room, f.Ref)
+	if k := f.Kind; m.filesChanged != nil && (k == core.KindReplace || k == core.KindWithdraw) {
+		m.filesChanged(ctx, room)
 	}
 	return Sent{ID: r.ID(), Room: room, Created: f.Created}, nil
 }

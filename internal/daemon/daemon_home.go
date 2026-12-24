@@ -17,7 +17,7 @@ type Config struct {
 	Name      string   `json:"name,omitempty"`
 	Advertise []string `json:"advertise,omitempty"`
 	UI        string   `json:"ui,omitempty"`
-	Secrets   bool     `json:"secrets,omitempty"`
+	Secrets   any      `json:"secrets,omitempty"` // of a removed feature (D228): read, not used
 	Wake      Wake     `json:"wake,omitempty"`
 }
 
@@ -39,8 +39,6 @@ func (w *Wake) UnmarshalJSON(b []byte) error {
 	}
 	return nil
 }
-
-func (c Config) SecretsEnabled() bool { return c.Secrets }
 
 const (
 	DefaultUI     = "127.0.0.1:7422"
@@ -100,7 +98,7 @@ func LoadConfig(home string) (Config, error) {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&c); err != nil {
-		return Config{}, configError(b, err)
+		return Config{}, configError(err)
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return Config{}, errors.New("config.json: more than one JSON value")
@@ -110,7 +108,7 @@ func LoadConfig(home string) (Config, error) {
 
 var retiredConfigKeys = []string{"listen", "status_stale"}
 
-func configError(raw []byte, err error) error {
+func configError(err error) error {
 	if quoted, ok := strings.CutPrefix(err.Error(), `json: unknown field `); ok {
 		key, uerr := strconv.Unquote(quoted)
 		if uerr != nil {
@@ -121,25 +119,5 @@ func configError(raw []byte, err error) error {
 		}
 		return fmt.Errorf("config.json: %q is not a config key; remove it", key)
 	}
-	var te *json.UnmarshalTypeError
-	if errors.As(err, &te) && strings.EqualFold(te.Field, "secrets") {
-		var m map[string]json.RawMessage
-		_ = json.Unmarshal(raw, &m)
-		found := te.Value
-		for k, v := range m {
-			if strings.EqualFold(k, "secrets") {
-				found = string(v)
-			}
-		}
-		return fmt.Errorf("config.json: \"secrets\" must be true or false (found %s; change it to %s)", found, secretsFix(found))
-	}
 	return fmt.Errorf("config.json: %w", err)
-}
-
-func secretsFix(found string) string {
-	switch strings.Trim(strings.ToLower(found), `"`) {
-	case "on", "yes", "true":
-		return "true"
-	}
-	return "true or false"
 }

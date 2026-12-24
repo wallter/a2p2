@@ -33,8 +33,6 @@ func ValidNode(s string) bool  { return nodeRe.MatchString(s) }
 func ValidRoom(s string) bool  { return roomRe.MatchString(s) }
 func ValidLabel(s string) bool { return labelRe.MatchString(s) }
 
-func ValidSecretID(s string) bool { return isSecretID(s) }
-
 func CleanLabel(s string) string {
 	var b strings.Builder
 	for _, r := range s {

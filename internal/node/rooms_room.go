@@ -197,7 +197,6 @@ func (r *Rooms) leave(ctx context.Context, room string, gen int64) error {
 		r.fmu.Lock()
 		delete(r.fronts, room)
 		r.fmu.Unlock()
-		r.m.dropRoomSecrets(room)
 		r.m.wakes.touch(room, roomSet)
 		return nil
 	}
@@ -216,7 +215,6 @@ func (r *Rooms) leave(ctx context.Context, room string, gen int64) error {
 	r.fmu.Lock()
 	delete(r.fronts, room)
 	r.fmu.Unlock()
-	r.m.dropRoomSecrets(room)
 	r.m.wakes.touch(room, roomSet)
 	return nil
 }

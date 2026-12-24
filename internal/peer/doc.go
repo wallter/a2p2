@@ -1,5 +1,5 @@
 // Package peer is how machines reach each other: the machine key, pinned mutual
-// TLS 1.3 with a session proof, and the join, pull, dial-back, file and secret
+// TLS 1.3 with a session proof, and the join, pull, dial-back and file
 // routes under /p/v3 with their clients.
 //
 // Serve runs the listener for a Handler; JoinClient, PullClient, FileClient and

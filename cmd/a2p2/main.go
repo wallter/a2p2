@@ -242,8 +242,6 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		return uiCmd(c, args)
 	case "allow":
 		return allowCmd(c, args)
-	case "secret":
-		return secretCmd(c, args)
 	case "status", "peers":
 		return statusCmd(c, args)
 	case "whoami":

@@ -79,7 +79,3 @@ func (s *Surface) History(ctx context.Context, agent, room, before string, limit
 func (s *Surface) Search(ctx context.Context, agent, room, match, before string, limit int) ([]Entry, error) {
 	return s.history(ctx, agent, room, limit, histRead{before: before, match: match, all: room == "", mark: true})
 }
-
-func (s *Secrets) Started() <-chan struct{} { return s.up }
-
-func (s *Secrets) Wait() { s.wg.Wait() }

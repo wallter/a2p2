@@ -39,8 +39,6 @@ const emptyHash = "38b060a751ac96384cd9327eb1b1e36a21fdb71114be07434c0cc7bf63f6e
 const (
 	HashHexLen = 96
 	IDHexLen   = 64
-
-	SecretIDHexLen = 32
 )
 
 func RecordID(header []byte) string { return signedID(recordDomain, header) }
@@ -208,11 +206,10 @@ func IsLowerHex(s string) bool {
 
 func isHex(s string, n int) bool { return len(s) == n && IsLowerHex(s) }
 
-func isNode(s string) bool     { return isHex(s, IDHexLen) }
-func isID(s string) bool       { return isHex(s, IDHexLen) }
-func isHash(s string) bool     { return isHex(s, HashHexLen) }
-func isSecretID(s string) bool { return isHex(s, SecretIDHexLen) }
-func IsRoomID(s string) bool   { return len(s) == 34 && s[:2] == "r_" && isHex(s[2:], 32) }
+func isNode(s string) bool   { return isHex(s, IDHexLen) }
+func isID(s string) bool     { return isHex(s, IDHexLen) }
+func isHash(s string) bool   { return isHex(s, HashHexLen) }
+func IsRoomID(s string) bool { return len(s) == 34 && s[:2] == "r_" && isHex(s[2:], 32) }
 func isEpoch(s string) bool {
 	return isHex(s, 16) && s != "0000000000000000"
 }

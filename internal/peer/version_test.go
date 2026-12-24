@@ -2,6 +2,9 @@ package peer
 
 import (
 	"errors"
+	"io"
+	"net/http"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -60,5 +63,41 @@ func TestAStrangersPullOfAnotherWireVersionIsNotNoted(t *testing.T) {
 	}
 	if h.told.Load() != nil {
 		t.Fatal("a stranger's request left a note")
+	}
+}
+
+// Machines from v0.19.0 to v0.21.1 still ask for /p/v3/secret/ (D228). They take
+// a 404 as "not held there" and give up.
+func TestARequestOfAnOlderMachineToTheSecretRouteGetsTheAnswerForAnUnknownRoute(t *testing.T) {
+	t.Parallel()
+	c, addr := keyClient(t, newID(t)), serve(t, newID(t), &countH{}, nil)
+	ask := func(method, path string) (int, string) {
+		t.Helper()
+		var body io.Reader
+		if method == http.MethodPut {
+			body = strings.NewReader("hunter2")
+		}
+		q, err := http.NewRequestWithContext(bg, method, "https://"+addr+path, body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := c.Do(q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Body.Close()
+		b, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.StatusCode, string(b)
+	}
+	path := "/p/v3/secret/" + tRoom + "/" + strings.Repeat("b", 64) + "/" + strings.Repeat("0a", 16)
+	for _, method := range []string{http.MethodGet, http.MethodPut} {
+		code, body := ask(method, path)
+		unknown, unknownBody := ask(method, "/p/v3/nope")
+		if code != http.StatusNotFound || code != unknown || body != unknownBody {
+			t.Errorf("%s: %d %q, an unknown route %d %q", method, code, body, unknown, unknownBody)
+		}
 	}
 }

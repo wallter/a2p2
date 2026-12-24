@@ -46,7 +46,6 @@ func Calls(s *node.Surface, info Info) CallTable {
 	})
 	inboxRoutes(calls, s)
 	allowRoutes(calls, s)
-	secretRoutes(calls, s)
 	roomRoutes(calls, s)
 	statusRoutes(calls, s, info)
 	return calls
