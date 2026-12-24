@@ -1,3 +1,5 @@
+// The schema of a new database.
+
 package store
 
 const baselineVersion = 28
@@ -145,36 +147,5 @@ CREATE INDEX file_copies_msg ON file_copies (room, msg, sha256, agent);
 CREATE TABLE file_trash (
   path TEXT PRIMARY KEY, at INTEGER NOT NULL, kind TEXT NOT NULL, room TEXT NOT NULL DEFAULT '',
   msg TEXT NOT NULL DEFAULT '', sha256 TEXT NOT NULL DEFAULT '', size INTEGER NOT NULL DEFAULT 0, ident TEXT NOT NULL DEFAULT '', unlinked INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE sessions (session TEXT PRIMARY KEY, label TEXT NOT NULL, named INTEGER NOT NULL, used_at INTEGER NOT NULL);
-`
-
-// levelsStep brings a home of version 27 to 28. An agent registered before
-// D165 has no default level and follows a held room without a row at `all`,
-// but gets `addressed` in each room that comes later: both become its rows.
-// Then only the exceptions from an agent's default stay. An activity time
-// equal to a registration's was never a call (versions before v0.19.0).
-const levelsStep = `
-INSERT INTO levels (agent, room, level)
-  SELECT r.agent, o.id, 'all' FROM registrations r, rooms o
-  WHERE o.left_at = 0 AND lower(r.agent) <> 'human'
-    AND NOT EXISTS (SELECT 1 FROM levels l WHERE l.agent = r.agent AND l.room IN ('', o.id));
-INSERT INTO levels (agent, room, level)
-  SELECT agent, '', 'addressed' FROM registrations
-  WHERE lower(agent) <> 'human' AND agent NOT IN (SELECT agent FROM levels WHERE room = '');
-DELETE FROM levels WHERE room <> ''
-  AND level = (SELECT d.level FROM levels d WHERE d.agent = levels.agent AND d.room = '');
-UPDATE agents SET last_active_at = 0 WHERE last_active_at = last_seen_at;
-DROP TABLE meta;
-DROP TABLE relays;
-DROP TABLE relay_marks;
-DROP INDEX log_position;
-DROP INDEX log_arrival_position;
-DROP INDEX room_invites_room;
-ALTER TABLE room_invites DROP COLUMN name;
-ALTER TABLE room_invites DROP COLUMN addrs;
-ALTER TABLE room_invites DROP COLUMN reason;
-ALTER TABLE joins DROP COLUMN updated_at;
-ALTER TABLE room_files DROP COLUMN decided_at;
-ALTER TABLE shown ADD COLUMN how INTEGER NOT NULL DEFAULT 0;
 CREATE TABLE sessions (session TEXT PRIMARY KEY, label TEXT NOT NULL, named INTEGER NOT NULL, used_at INTEGER NOT NULL);
 `

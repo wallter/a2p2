@@ -1,3 +1,5 @@
+// The name each harness session goes by.
+
 package store
 
 import (
