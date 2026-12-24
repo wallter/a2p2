@@ -11,9 +11,10 @@ import (
 // whoami is the MCP tool's name for status --agent of the agent this shell is.
 // With --name it names the session, as that tool does.
 func whoami(c *cmd, args []string) error {
+	all := c.fs.Bool("all", false, "list every room, also the quiet ones")
 	name := c.fs.String("name", "", "name this session: its MCP tools, shell commands and hooks then share the inbox of `NAME`")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() > 0 || *name != "" && (c.asSet() || *c.person) {
-		return usagef("a2p2 whoami [--name NAME | --as LABEL]: takes no other arguments")
+		return usagef("a2p2 whoami [--all] [--name NAME | --as LABEL]: takes no other arguments")
 	}
 	if *name != "" {
 		if err := sessionCanBeNamed(*name); err != nil {
@@ -25,7 +26,7 @@ func whoami(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
-	return agentStatus(c, mailboxTarget{label: a.Label}, c.stdout())
+	return agentStatus(c, mailboxTarget{label: a.Label}, *all, c.stdout())
 }
 
 func sessionCanBeNamed(name string) error {

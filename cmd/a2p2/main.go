@@ -1,26 +1,20 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"log/slog"
 	"os"
 	"os/signal"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/wallter/a2p2/internal/daemon"
-	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/mcpshim"
-	"github.com/wallter/a2p2/internal/members"
-	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
 
@@ -38,7 +32,8 @@ func main() {
 	defer cancel()
 	err := run(ctx, os.Args[1], os.Args[2:])
 	var ce childExit
-	if err != nil && !errors.Is(err, errWaitRanOut) && !errors.As(err, &ce) {
+	var rep reported
+	if err != nil && !errors.Is(err, errWaitRanOut) && !errors.As(err, &ce) && !errors.As(err, &rep) {
 		fmt.Fprintln(stderrFile(), "a2p2:", errorText(err))
 	}
 	if os.Args[1] == "daemon" {
@@ -54,261 +49,13 @@ func main() {
 	}
 }
 
-var errUsage = errors.New("usage")
-
-func errorText(err error) string { return display.EscapeDisplay(err.Error()) }
-
-func usagef(format string, a ...any) error {
-	return fmt.Errorf("%w: %s", errUsage, fmt.Sprintf(format, a...))
-}
-
-func waitSeconds(sec int) (int64, error) {
-	if sec < 0 || sec > int(node.MaxWait/time.Second) {
-		return 0, &localapi.Error{User: true, Msg: fmt.Sprintf("--wait takes 0 to %d seconds, not %d", int(node.MaxWait/time.Second), sec)}
-	}
-	return int64(sec) * 1000, nil
-}
-
-func notNegative(flagName string, n int) error {
-	if n < 0 {
-		return &localapi.Error{User: true, Msg: fmt.Sprintf("%s must not be negative, not %d", flagName, n)}
-	}
-	return nil
-}
-
-type cmd struct {
-	ctx        context.Context
-	namedActor bool // said whom an agent's shell acts as
-	shellLabel string
-	naming     string // node.NameSet for whoami --name
-	fs         *flag.FlagSet
-	json       *bool
-	as         *string
-	person     *bool
-	home       string
-	cl         *localapi.Client
-	out        io.Writer
-	errOut     io.Writer
-	in         *bufio.Reader
-	rawIn      io.Reader
-	inEnded    bool
-	term       func() bool
-	restart    func(path string, args []string) error // startAgain, but for tests
-	pace       waitPace
-	flags      flagSink
-	helpText   strings.Builder
-	help       bool
-	sub        string
-}
-
-type flagSink struct{ msg string }
-
-func (k *flagSink) Write(p []byte) (int, error) {
-	if k.msg == "" {
-		k.msg, _, _ = strings.Cut(strings.TrimSpace(string(p)), "\n")
-	}
-	return len(p), nil
-}
-
-type flagError string
-
-func (e flagError) Error() string        { return string(e) }
-func (e flagError) Is(target error) bool { return target == errUsage }
-
-// removedFlags says, for a flag a command once had, what to run instead.
-var removedFlags = map[string]string{
-	"inbox -wait":      "--wait was removed: a2p2 wait --as LABEL waits for new mail and prints it",
-	"inbox -not-from":  notFlagsGone,
-	"inbox -not-first": notFlagsGone,
-	"wait -not-from":   notFlagsGone,
-	"wait -not-first":  notFlagsGone,
-	"inbox -level":     "--level was removed: run a2p2 level --as LABEL (--room R | --all-rooms) addressed|all|none",
-	"inbox -levels":    "--levels was removed: run a2p2 level --as LABEL [--room R]",
-	"inbox -all-rooms": "--all-rooms was removed: every room is read without --room; to set levels run a2p2 level --as LABEL --all-rooms LEVEL",
-	"wait -all-rooms":  "--all-rooms was removed: every room is waited for without --room; to set levels run a2p2 level --as LABEL --all-rooms LEVEL",
-}
-
-const notFlagsGone = "--not-from and --not-first were removed: a message that starts with FYI wakes nobody, and a2p2 level --as LABEL --room R none keeps a whole room out"
-
-func flagLine(name, msg string) string {
-	if f, ok := strings.CutPrefix(msg, "flag provided but not defined: "); ok {
-		if instead := removedFlags[name+" "+f]; instead != "" {
-			return instead
-		}
-		msg = "unknown flag " + f
-	}
-	return msg + "; a2p2 " + name + " -h lists its flags"
-}
-
-func (c *cmd) stdout() io.Writer {
-	if c.out != nil {
-		return c.out
-	}
-	return os.Stdout
-}
-
-func (c *cmd) stderr() io.Writer {
-	if c.errOut != nil {
-		return c.errOut
-	}
-	return stderrFile()
-}
-
-func (c *cmd) stdin() io.Reader {
-	if c.rawIn != nil {
-		return c.rawIn
-	}
-	return os.Stdin
-}
-
-func (c *cmd) reader() *bufio.Reader {
-	if c.in == nil {
-		c.in = bufio.NewReader(c.stdin())
-	}
-	return c.in
-}
-
-func (c *cmd) isTerminal() bool {
-	if c.term != nil {
-		return c.term()
-	}
-	return terminal()
-}
-
-func (c *cmd) helpName() string {
-	if c.sub != "" {
-		return c.sub
-	}
-	return c.fs.Name()
-}
-
-func (c *cmd) scopeFlag(name, usage string) *string {
-	var value string
-	c.selector(name, usage, func(s string) { value = s })
-	return &value
-}
-
-func (c *cmd) selector(name, usage string, set func(string)) {
-	c.fs.Func(name, usage, func(s string) error {
-		if strings.TrimSpace(s) == "" {
-			return errors.New("value cannot be blank")
-		}
-		set(s)
-		return nil
-	})
-}
-
-func newCmd(ctx context.Context, name string) *cmd {
-	c := &cmd{ctx: ctx, fs: flag.NewFlagSet(name, flag.ContinueOnError), home: daemon.Home()}
-	c.fs.SetOutput(&c.flags)
-
-	c.fs.Usage = func() {
-		if c.flags.msg == "" {
-			c.help = true
-			if head := helpHead(c.helpName()); head != "" {
-				fmt.Fprintf(&c.helpText, "%s\n\nFlags:\n", head)
-			} else {
-				fmt.Fprintf(&c.helpText, "Usage of %s:\n", name)
-			}
-			c.fs.SetOutput(&c.helpText)
-			c.fs.PrintDefaults()
-		}
-	}
-	c.json = c.fs.Bool("json", false, "print JSON")
-	c.as = c.fs.String("as", "", "act as this agent label instead of the person")
-	personHelp := "act as the person without a terminal or in an agent's shell; status counts it"
-	switch name {
-	case "net":
-		personHelp = "no effect here. net on and net off require a terminal. net check needs none."
-	case "join", "confirm", "room":
-		personHelp = "no effect here. Decisions still require a terminal."
-	}
-	c.person = c.fs.Bool("person", false, personHelp)
-	return c
-}
-
-var connectDaemon = daemon.Connect
-
-var homeWarnings = daemon.HomeWarnings
-
-func (c *cmd) client() (*localapi.Client, error) {
-	if c.cl != nil {
-		return c.cl, nil
-	}
-	cl, err := connectDaemon(c.ctx, c.home)
-	c.cl = cl
-	return cl, err
-}
-
-func (c *cmd) runningClient() (*localapi.Client, error) {
-	if c.cl != nil {
-		return c.cl, nil
-	}
-	if err := daemon.CheckHome(c.home); err != nil {
-		return nil, probeError(err)
-	}
-	return daemon.Client(c.home), nil
-}
-
-func (c *cmd) probeDaemon(probe func(context.Context, *localapi.Client) error) error {
-	cl, err := c.runningClient()
-	if err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(c.ctx, 2*time.Second)
-	defer cancel()
-	return probeError(probe(ctx, cl))
-}
-
-func probeError(err error) error {
-	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED) {
-		return errors.New("no daemon listening in this a2p2 home. The check did not start one")
-	}
-	return err
-}
-
-func (c *cmd) call(name string, req, resp any, human func(io.Writer)) error {
-	cl, err := c.client()
-	if err != nil {
-		return err
-	}
-	raw, err := cl.CallRaw(c.ctx, name, req, resp)
-	if err != nil {
-		return err
-	}
-	return c.writeReply(raw, human)
-}
-
-type replyOutput struct {
-	w   io.Writer
-	err error
-}
-
-func (out *replyOutput) Write(p []byte) (int, error) {
-	if out.err != nil {
-		return 0, out.err
-	}
-	n, err := out.w.Write(p)
-	out.err = err
-	return n, err
-}
-
-func (c *cmd) writeReply(raw []byte, human func(io.Writer)) error {
-	w := c.stdout()
-	if *c.json {
-		_, err := w.Write(raw)
-		return err
-	}
-	if human == nil {
-		return nil
-	}
-	out := replyOutput{w: w}
-	human(&out)
-	return out.err
-}
-
 func run(ctx context.Context, name string, args []string) (err error) {
 	c := newCmd(ctx, name)
+	if len(args) > 0 && helpHeads[name+" "+args[0]] != "" {
+		c.sub = name + " " + args[0] // room list -h, net check -h
+	}
+	out := &printed{w: c.stdout()}
+	c.out = out
 	defer func() {
 		if c.help && errors.Is(err, errUsage) {
 			fmt.Fprint(c.stderr(), c.helpText.String())
@@ -321,11 +68,17 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		if !*c.json && errors.As(err, &apiErr) && apiErr.User {
 			err = cliError(apiErr)
 		}
+		if *c.json && err != nil && !out.any {
+			err = reportJSON(c.stdout(), err)
+		}
 	}()
 	switch name {
 	case "help", "-h", "--help":
 		if len(args) > 0 && args[0] == "team" {
 			return helpTeam(c.stdout(), args[1:])
+		}
+		if what := strings.Join(args, " "); what != "" && what != "all" && helpHeads[what] == "" {
+			return unknownCommand(what)
 		}
 		_, err := fmt.Fprint(c.stdout(), helpFor(args))
 		return err
@@ -480,10 +233,7 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		return allowCmd(c, args)
 	case "secret":
 		return secretCmd(c, args)
-	}
-
-	switch name {
-	case "status":
+	case "status", "peers":
 		return statusCmd(c, args)
 	case "whoami":
 		return whoami(c, args)
@@ -491,28 +241,4 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		return traceCmd(c, args)
 	}
 	return unknownCommand(name)
-}
-
-const badAgentIDSuffix = " is not an agent id (label@machine, as peers and a2p2 status list them; or human, or everyone)"
-
-func cliError(err *localapi.Error) error {
-	switch {
-	case strings.HasPrefix(err.Msg, "no room ") && strings.HasSuffix(err.Msg, " here"):
-		return fmt.Errorf("%w. Run a2p2 room list to see rooms on this machine", err)
-	case strings.HasSuffix(err.Msg, badAgentIDSuffix):
-		id := strings.TrimSuffix(err.Msg, badAgentIDSuffix)
-		return &localapi.Error{User: true, Msg: id + " needs a full agent ID, such as human@1a2b3c4d. Run a2p2 room list ROOM for machine IDs"}
-	case strings.HasPrefix(err.Msg, "not an invite:"), strings.HasPrefix(err.Msg, "bad invite token:"):
-		return &localapi.Error{User: true, Msg: "that invite is not valid: it may be cut short or mistyped. " +
-			"Paste the whole invite, starting with a2p2:, or ask for a new one"}
-	case strings.HasPrefix(err.Msg, "no member ") && strings.HasSuffix(err.Msg, " in the room"):
-		return fmt.Errorf("%w. Run a2p2 room list ROOM to see its machines", err)
-	case err.Msg == "no such request":
-		return &localapi.Error{User: true, Msg: "no request with that ID is waiting. Run a2p2 confirm to list them"}
-	case err.Msg == members.ReasonAlreadyAdmin:
-		return &localapi.Error{User: true, Msg: "this machine already lists that member as an admin. Run a2p2 room list ROOM to see the members"}
-	case err.Msg == node.ErrNotHeld.Error():
-		return &localapi.Error{User: true, Msg: "this machine has no message with that ID. Run a2p2 history --room ROOM to find a message ID"}
-	}
-	return err
 }

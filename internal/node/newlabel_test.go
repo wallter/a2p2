@@ -82,10 +82,7 @@ func TestEarlierRoomsNameWhereTheEarlierMessagesAre(t *testing.T) {
 	alice := e.agent("alice")
 	rooms := map[string]string{}
 	for i, label := range []string{"team", "ops", "ops"} {
-		r, err := e.s.CreateRoom(ctx, label)
-		if err != nil {
-			t.Fatal(err)
-		}
+		r := e.sameName(t, label)
 		rooms[[]string{"team", "third", "fourth"}[i]] = r.ID
 	}
 	for range 3 {

@@ -289,15 +289,24 @@ default.
 - `confirm [<id>] [--decline]` lists requests without an id.
   `alerts [--wait <seconds>]` shows or waits for alerts.
 - Room commands include `room list [ROOM]`, `room admin <room> <machine>`
-  and `room leave <room>`. `status` (also with `--json`) and the text of
-  `room list ROOM` list active agents and the person and say how many they
-  leave out; `status --all` and `room list ROOM --json` list all (D187).
+  and `room leave <room>`. `room create` refuses a name a room here has.
+  `status` (also with `--json`) and the text of `room list ROOM` list active
+  agents and the person and say how many they leave out; `status --all` and
+  `room list ROOM --json` list all (D187). `status`, `status --agent` and MCP
+  `whoami` and `peers` also leave out quiet rooms and count them
+  (`quiet_rooms` in JSON): see [tools](../design/06d-tools.md).
   `invite <room> [--history] [--member|--admin]`
   prints an invite.
 - `join [TOKEN] [--no-wait]` reads the token on stdin when omitted. It
-  previews the invite, asks at the terminal and waits unless `--no-wait`
-  is set. A paste that lost the `a2p2:` head is taken when the rest parses
-  as an invite; what is not an invite is refused (D109).
+  previews the invite, asks once at the terminal and waits unless `--no-wait`
+  is set. With networking off it first turns it on to connect out only, which
+  opens no port, since the preview needs a connection; a join that does not
+  get a yes turns it off again. A paste that lost the `a2p2:` head is taken
+  when the rest parses as an invite; what is not an invite is refused (D109).
+  A refused or expired invite exits 1 and says what to do.
+- `confirm <id>` also takes the first 8 or more characters of a request ID.
+- `whoami` is `status --agent` for the acting agent, and `peers` is `status`
+  (the names of the MCP tools).
 - `send` supports `--to A,B` (repeatable), `--reply-to`, `--replaces` and
   `--choice TEXT` (repeatable, at most 8: offered answers, as `choices`).
   Names after @ in the text are addressees too. `reply ID TEXT` goes to the
@@ -337,6 +346,9 @@ default.
   TEXT, a case-insensitive substring, newest last, in
   every room without `--room`. Nothing
   is marked seen, and an empty answer names what was searched (D109).
+  `--from AUTHOR` (repeatable) and `--max-bytes N` mean what they mean for
+  `inbox`; the request carries `from` and `max_bytes`, and `more` says that
+  older messages did not fit. An agent gets its inbox page by default.
 - The line of a file not fetched yet ends with the exact command that
   gets it, `a2p2 fetch <the sha384 below>`, and ` --as <label>` when an
   agent reads it; the sha384 stays on its own line under it, as for every
@@ -350,29 +362,24 @@ default.
   The CLI that launched it reports the refusal as a startup failure
   (exit 1 for `status`). A service manager can use 4 and 5 to avoid restarting
   the same incompatible daemon.
-- `version [--daemon] [--schema | --check-schema] [--json]` prints the CLI version. With `--daemon`
+- `version [--daemon] [--check-schema] [--json]` prints the CLI version. With `--daemon`
   it also compares the running version using `GET /version` with a
   two-second timeout. No form starts a daemon. JSON has `version`,
   plus `daemon_version` and `same_version` (exact string equality) when
   requested, and `daemon_api`, the number of its local API, 0 for a daemon
   before number 3.
   A difference exits 0. An unavailable daemon or missing
-  version with `--daemon` exits 1 with no stdout. With `--schema` the
+  version with `--daemon` exits 1 with no stdout. With `--check-schema` the
   CLI also reads the home schema without migrating it. JSON adds
   `schema` with integer `version`, `oldest`, `latest` and a string
-  `status` of `current`, `migration_required`, `too_old` or `too_new`.
-  All four results exit 0. A missing or unreadable schema exits 1
-  without partial output, including when both flags are given.
-  Use `--check-schema` instead of `--schema` to check an installation
-  candidate. A supported schema gives the same output. A missing database
+  `status` of `current` or `migration_required`. A missing database
   exits 0 with a `schema absent` line in text or no `schema` field in JSON.
-  An unsupported or unreadable schema exits 1 with no stdout. Specifying
-  both schema modes is a usage error (exit 2).
+  An unsupported or unreadable schema exits 1 with no stdout.
 - `status --agent AGENT [--json]` accepts a local label or the exact
   displayed ID from `whoami`. Both this form and `--listening` require
   an exact match for a supplied ID, including the full 64 hex digits
   when the display expands a shared 8-digit prefix. A mismatch exits
-  2 with `not_registered` and no stdout. The CLI makes one `identity` call by label
+  1 with `not_registered`. The CLI makes one `identity` call by label
   to the running daemon. It never creates a home or starts a daemon.
   A missing daemon exits 1 with no stdout. If writing the result fails,
   the command reports the output error and exits 1.
@@ -383,9 +390,9 @@ default.
   the text says `wait scope unknown`. With room details, `no a2p2 wait shown`
   means no marked wait was reported for that room.
   Text names the daemon and CLI builds when the daemon reports a
-  different version. JSON returns the identity response. An unknown label returns
-  `not_registered`. The command refuses `--fingerprint`, `--as`
-  and `--person` with `--agent`.
+  different version. JSON returns the identity response, without the quiet
+  rooms unless `--all`. An unknown label returns
+  `not_registered`. The command refuses `--fingerprint` with `--agent`.
 - `status --agent AGENT --listening [--json]` checks only for an open
   inbox wait. It issues one `status` request with `local_agent` and a
   two-second timeout. It never starts a daemon. Both open and closed
@@ -401,7 +408,8 @@ default.
   failing (D109).
 - `level --as LABEL [--room R | --all-rooms] [addressed|all|none]` (D165, D175)
   shows or sets the acting agent's level without reading messages or marking
-  anything seen, using the existing `level` local API call. Newly registered
+  anything seen, using the existing `level` local API call. Showing the level
+  of a label nobody uses registers nothing. Newly registered
   non-person labels start at `addressed` (people stay `all`); setting a level
   requires `--room R` or `--all-rooms`, which also updates the agent's default
   for future rooms.
@@ -425,7 +433,7 @@ agent's shell the CLI registers as that
 harness instead (DESIGN 7) with `"shell":true`, `cwd`, `session` and `label` from
 `A2P2_NAME`: the daemon then takes the agent of the session, else of that folder
 (D200), refuses when several are in use, and answers `new_here` when there was
-none. `a2p2 whoami [--name NAME]` prints this agent as `status --agent` does; with
+none. `a2p2 whoami [--all] [--name NAME]` prints this agent as `status --agent` does; with
 `--name` it names the session first, and it refuses where the session is not known
 or `A2P2_NAME` says another name. An empty `--as` is refused. `status --json`
 leaves out `ui`; `ui --print` gives it, at a terminal outside an agent's
@@ -438,7 +446,11 @@ may already have taken effect. Retry a keyed send with its original
 before `allow dismiss` dismisses it. If that write fails, the current
 record and any later ones remain pending.
 
-For each top-level command listed in `a2p2 help all`, `COMMAND -h` and
+A command exits 0, or 1 when the daemon or a2p2 refuses, or 2 for wrong
+usage; `wait` has its own codes. With `--json` an error is also printed on
+stdout as `{"error","code"}`, with the codes above.
+
+For each command listed in `a2p2 help all`, `COMMAND -h` and
 `COMMAND --help` print its synopsis and flags to stderr and exit 0.
 This includes `hook`, which leaves stdout available for harness events.
 Text on stderr that cannot be written, because its reader is gone, does not

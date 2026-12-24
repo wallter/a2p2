@@ -133,7 +133,7 @@
       "idempotentHint": true,
       "readOnlyHint": true
     },
-    "description": "List rooms, machines and recent agents.",
+    "description": "List recent rooms, machines and agents.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

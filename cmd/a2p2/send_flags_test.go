@@ -39,7 +39,7 @@ func TestSendAndReplyRefuseWhatLooksLikeAFlagInTheirText(t *testing.T) {
 		{"send", "--as", "bob", "ok", "-m"},
 	} {
 		_, _, err := d.run(t, false, "", args[0], args[1:]...)
-		if exitCode(err) != 2 || !strings.Contains(err.Error(), "put -- before it") {
+		if exitCode(err) != 2 || !strings.Contains(err.Error(), "put -- before text") {
 			t.Fatalf("%v: %v", args, err)
 		}
 	}

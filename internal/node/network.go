@@ -89,7 +89,7 @@ func (s *Surface) SetNetwork(ctx context.Context, n Network) (Network, error) {
 	case NetworkOff, NetworkOutbound:
 		n.Listen = ""
 	case NetworkOn:
-		if err := checkListen(n.Listen); err != nil {
+		if err := CheckListen(n.Listen); err != nil {
 			return Network{}, err
 		}
 	default:

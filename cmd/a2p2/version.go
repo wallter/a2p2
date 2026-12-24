@@ -32,17 +32,13 @@ func resolveVersion(ldflags string, read func() (*debug.BuildInfo, bool)) string
 }
 
 func versionCmd(c *cmd, args []string, w io.Writer) error {
-	schema := c.fs.Bool("schema", false, "check the existing home schema without starting or migrating it")
-	check := c.fs.Bool("check-schema", false, "exit 1 if an existing database schema is unreadable or unsupported")
+	check := c.fs.Bool("check-schema", false, "report the home's database schema without starting or migrating it; exit 1 if this build cannot use it")
 	running := c.fs.Bool("daemon", false, "compare with the running daemon without starting it")
 	if err := c.fs.Parse(args); err != nil {
 		return errUsage
 	}
 	if c.fs.NArg() != 0 {
 		return usagef("a2p2 version: takes no arguments")
-	}
-	if *check && *schema {
-		return usagef("choose --schema to inspect or --check-schema to check compatibility")
 	}
 	report := struct {
 		Version   string              `json:"version"`
@@ -65,14 +61,13 @@ func versionCmd(c *cmd, args []string, w io.Writer) error {
 		report.Daemon, report.Same = v.Version, &same
 		report.DaemonAPI = v.API
 	}
-	if *schema || *check {
+	if *check {
 		info, err := daemon.InspectSchema(c.home)
 		switch {
-		case *check && errors.Is(err, os.ErrNotExist):
-
+		case errors.Is(err, os.ErrNotExist): // no database yet
 		case err != nil:
 			return fmt.Errorf("cannot read home schema: %w", err)
-		case *check && (info.Version < info.Oldest || info.Version > info.Latest):
+		case info.Version < info.Oldest || info.Version > info.Latest:
 			why := store.ErrNewSchema
 			if info.Version < info.Oldest {
 				why = store.ErrOldSchema

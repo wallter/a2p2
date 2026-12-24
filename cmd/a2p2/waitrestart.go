@@ -26,12 +26,25 @@ var errDaemonGone = &localapi.Error{Code: node.ErrorUnavailable, Msg: "the time 
 
 type restartError struct{ error }
 
+// exitStatus is the status a2p2 leaves with: 1 for a refusal and 2 for wrong
+// usage. a2p2 wait keeps exitCode's answer, where 2 also says to look before
+// starting it again.
 func exitStatus(err error) int {
-	if errors.Is(err, errDaemonGone) || errors.As(err, new(restartError)) {
+	var wf waitFailed
+	var le *localapi.Error
+	switch {
+	case errors.Is(err, errDaemonGone) || errors.As(err, new(restartError)):
 		return exitDaemonUpgraded
+	case !errors.As(err, &wf) && errors.As(err, &le) && le.Code != "" && le.Code != node.ErrorInvalid:
+		return 1
 	}
 	return exitCode(err)
 }
+
+// waitFailed marks what a2p2 wait ended with.
+type waitFailed struct{ error }
+
+func (w waitFailed) Unwrap() error { return w.error }
 
 func restarts() int {
 	n, _ := strconv.Atoi(os.Getenv(envRestarts))

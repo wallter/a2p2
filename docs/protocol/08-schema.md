@@ -1,6 +1,6 @@
 ## 8. Schema: version 28
 
-Use [`version --schema`](07-local-api-and-cli.md) to compare a home
+Use [`version --check-schema`](07-local-api-and-cli.md) to compare a home
 with the build's migration range before opening it for writes.
 
 The schema version is SQLite's `user_version`; `application_id` is

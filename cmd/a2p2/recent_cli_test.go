@@ -83,13 +83,15 @@ func TestStatusCapsRecentAgentsAndDeduplicatesTimestamps(t *testing.T) {
 func TestJoinTokenTextLabeledFormatsAndIsolatesRoomLabels(t *testing.T) {
 	t.Parallel()
 	base := localapi.AcceptResp{State: "signed", Room: "r_abc", Role: "member"}
-	if got := joinTokenTextLabeled(base, "design-review"); got != `joined room "design-review" (r_abc) as member.` || strings.Contains(got, `\u`) {
+	if got := joinText(base, "design-review"); got != `joined room "design-review" (r_abc) as member.`+
+		"\nSay hello: a2p2 send --room design-review \"@everyone hello\"" || strings.Contains(got, `\u`) {
 		t.Fatalf("plain label = %q", got)
 	}
-	if got := joinTokenTextLabeled(base, "a\u202eb"); got != `joined room "a\u{202e}b" (r_abc) as member.` {
+	if got := joinText(base, "a\u202eb"); !strings.HasPrefix(got, `joined room "a\u{202e}b" (r_abc) as member.`) ||
+		!strings.Contains(got, "send --room r_abc ") {
 		t.Fatalf("bidi control = %q", got)
 	}
-	if got := joinTokenTextLabeled(base, "שלום"); !strings.Contains(got, `joined room "[1]" (r_abc) as member.`) || !strings.Contains(got, "\n  [1] שלום") {
+	if got := joinText(base, "שלום"); !strings.Contains(got, `joined room "[1]" (r_abc) as member.`) || !strings.Contains(got, "\n  [1] שלום") {
 		t.Fatalf("rtl label = %q", got)
 	}
 }

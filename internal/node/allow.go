@@ -83,7 +83,7 @@ func (s *Surface) offer(ctx context.Context, ask AllowAsk, expires time.Time) (A
 	case ask.Join:
 		a.Net = NetworkOutbound
 	default:
-		if err := checkListen(ask.Listen); err != nil {
+		if err := CheckListen(ask.Listen); err != nil {
 			return AllowOffer{}, err
 		}
 		a.Net, a.Listen = NetworkOn, ask.Listen

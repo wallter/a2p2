@@ -2,6 +2,7 @@ package main
 
 import (
 	"regexp"
+	"strings"
 
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
@@ -19,7 +20,12 @@ var looksLikeFlag = regexp.MustCompile(`^(?:-m|--[a-z][a-z-]*(?:=.*)?)$`)
 func (c *cmd) parseWithText(args []string) error {
 	ordered, unknown := reorder(c.fs, args, func(a string, first bool) bool { return !first && !looksLikeFlag.MatchString(a) })
 	if unknown != "" {
-		return flagError("unknown flag " + unknown + "; the text is the last argument; for text that starts with a dash put -- before it")
+		name, _, _ := strings.Cut(strings.TrimLeft(unknown, "-"), "=")
+		line := flagLine(c.helpName(), "flag provided but not defined: -"+name)
+		if !strings.Contains(line, textIsAnArgument) {
+			line += "; put -- before text that starts with a dash"
+		}
+		return flagError(line)
 	}
 	if err := c.fs.Parse(ordered); err != nil {
 		return errUsage

@@ -80,7 +80,7 @@ func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait tim
 	for try := 1; ; try++ {
 		rp, a, err = j.call(ctx, joinAddrs(tok), check, JoinRequest{Op: JoinAccept, Invite: h, Proof: j.proof(tok), Terms: p.ID})
 		if err != nil {
-			return JoinOutcome{}, err
+			return JoinOutcome{}, unreachableAdmin(tok, err)
 		}
 		if rp.Status != joinStatusTooManyRequests && rp.Status != joinStatusServiceUnavailable {
 			break

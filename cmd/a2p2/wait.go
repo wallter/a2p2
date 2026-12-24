@@ -25,7 +25,12 @@ const (
 	settleDefault = 2 // seconds, which joins what a sender splits over several messages
 )
 
-func waitCmd(c *cmd, args []string) error {
+func waitCmd(c *cmd, args []string) (err error) {
+	defer func() {
+		if err != nil {
+			err = waitFailed{err} // exitStatus keeps wait's codes
+		}
+	}()
 	wait := c.fs.Int("wait", 0, "end after this many seconds without mail, with exit 3 (at most 604800; without it wait until mail comes)")
 	settle := c.fs.Int("settle", settleDefault, "after the first mail wait until this many seconds pass with no more (0 to 300)")
 	watch := c.fs.Bool("watch", false, "with --notify-to: go on after each signal, until stopped")

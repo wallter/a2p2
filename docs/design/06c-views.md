@@ -105,10 +105,9 @@ MCP agree: an agent's `inbox --thread ID` shows the same first and newest
 messages and prints the command for the rest (D186). The CLI uses the same
 continuation as MCP for an immediate `inbox --thread ID --after ID
 [--max-bytes N]` read (D174;
-with `--max-bytes`, the CLI requires `thread_max_bytes` and prints a resume
+with `--max-bytes`, it prints a resume
 command carrying `--as`/`--person` when more entries remain). The message
-selects the room. With a positive wait, `--after` instead sets the
-baseline for detecting new mail and the command prints the full thread.
+selects the room.
 
 The surface checks the starting message in the same snapshot it reads
 for display. A reply selects its branch. A message without a thread ID
@@ -268,10 +267,9 @@ for ever, so any a2p2 can name and stop any daemon. During an upgrade, `version 
 uses only the existing `GET /version` route. It checks the state directory
 without creating it and never starts a daemon or queries room state.
 Its answer holds the build and the API number.
-The optional `--schema` flag reads local metadata independently of
-the daemon (D130, [storage](05-storage.md)). Installers run
-`version --check-schema` on the staged executable after verification
-and before replacement. Its exit code decides whether to proceed.
+The optional `--check-schema` flag reads local metadata independently of
+the daemon (D130, [storage](05-storage.md)). Installers run it on the staged
+executable after verification and before replacement. Its exit code decides whether to proceed.
 Both installers refuse a directory at the executable path. Otherwise
 the move could put the staging file inside that directory and report
 success without installing an executable at the requested path.

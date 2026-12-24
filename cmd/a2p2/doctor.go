@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/display"
@@ -106,6 +107,7 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 				if st.OpenFiles != nil {
 					checks = append(checks, openFilesCheck(*st.OpenFiles))
 				}
+				warns = append(warns, staleChecks(c.ctx, o.Binary, time.Now())...)
 				if cmp, line := daemonVersionNote(st.Version, version); cmp < 0 {
 					checks = append(checks, harness.Check{Name: "daemon version", Info: line, Fix: "a2p2 stop"})
 				} else if line != "" {

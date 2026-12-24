@@ -159,7 +159,7 @@ func TestConsoleSkipsWriterHistoryButKeepsTheLocalDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	peers, err := e.s.PeerStatus(ctx)
+	peers, err := e.s.PeerStatus(ctx, "")
 	if err != nil {
 		t.Fatal(err)
 	}

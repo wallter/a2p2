@@ -50,7 +50,7 @@ func needNet(c *cmd, cl *localapi.Client) error {
 	if err := netTerms(c, daemon.DefaultListen); err != nil {
 		return err
 	}
-	fmt.Fprintln(c.stderr(), "Other choices: a2p2 help net. To undo: a2p2 net off.")
+	fmt.Fprintln(c.stderr(), "Other choice: stop here and run a2p2 net on HOST:PORT to choose the address. To undo: a2p2 net off.")
 	if !c.askYes("Turn networking on? Type yes: ") {
 		return errors.New("nothing changed")
 	}

@@ -100,7 +100,7 @@ func entriesOf(es []node.Entry) []Entry {
 func RoomOf(r node.RoomInfo) Room {
 	out := Room{ID: r.ID, Label: r.Label, Members: []Member{}, Admins: append([]string{}, r.Admins...), Pending: []Change{},
 		NoEffect: []NoEffect{}, Forks: []Fork{}, Limits: append([]string{}, r.Limits...), Waiting: len(r.Requests),
-		MayBeRemoved: r.MayBeRemoved, Note: r.Note}
+		MayBeRemoved: r.MayBeRemoved, Note: r.Note, Quiet: r.Quiet}
 	for _, m := range r.Members {
 		out.Members = append(out.Members, Member{Node: m.Node, Name: m.Name, Admin: m.Admin})
 	}
