@@ -7,7 +7,7 @@ harness are in the [harness notes](../HARNESSES.md).
 
 - [When a message counts as read](#when-a-message-counts-as-read-d207)
 - [Which agent acts](#which-agent-acts), [what a new agent
-  sees](#what-a-new-agent-sees-d73)
+  sees](#what-a-new-agent-sees-d73), [positions](#positions-d225)
 - [What is listed and counted](#what-is-listed-and-counted), [the walk](#the-walk)
 - [What a send tells its sender](#sending-and-replying)
 - [Waiting](#waiting), [the wake hook](#the-wake-hook-d195-d214), [who is woken by a
@@ -132,7 +132,7 @@ listening ones first ([who counts as active](06d-tools.md)).
 
 ### What a new agent sees (D73)
 
-A label is registered the first time it is used here. Profile and first cursors commit
+A label is registered the first time it is used here. Profile and first positions commit
 together, so a hook cannot find a half-registered agent. The cursors start at the end of
 every stream of every room: earlier room history is not unread (D35, `recent` reads it).
 
@@ -161,6 +161,29 @@ it is among the newest 10,000 records this machine holds at that moment
 An agent that restarts under its label finds its last brief with `recent` or
 `a2p2 history --as LABEL`, read or not. What a lead tells a worker to do after a restart
 is policy (D77).
+
+### Positions (D225)
+
+An agent has a position (cursor) in each stream, but few of them say anything of their
+own. The store keeps marks instead. A stream only grows at its end and SQLite's rowids
+follow the order in which this machine stored the records, so one rowid says a position
+in every stream: the last record there that is not newer than the mark.
+
+- `registrations.since` is the newest record when the agent registered. It is where the
+  agent's time began (`start`) in every stream, and its position until it confirms
+  something in a room.
+- A row of `cursors` with an empty author is the newest record at the agent's last Seen
+  in the room.
+- A row for a stream is there only where the marks would say something else: the stream
+  is not read to its end (missing text, unread mail), its start is another (a brief from
+  before the agent, an author whose history got its start later), or its position is not
+  known though a mark covers it (`pos` -1).
+
+A record that comes later, however old its date, has a rowid above every mark. SQLite
+gives the highest rowids again after a delete, so leaving a room lowers the marks to the
+newest record left (`lowerMarks`). A copy or backup keeps rowids; `VACUUM` may not, and
+an architecture test bans it. `TestMarksSayWhatARowForEachStreamWouldSay` compares the
+marks with a row for each agent and stream.
 
 ### What is listed and counted
 
@@ -219,8 +242,15 @@ preserves any head that already follows it. An error in reading a head fails the
 or confirmation. Once a page is full, later candidates only count toward the remaining
 total.
 
-**When the reader has caught up**, one prepared query answers for the room without
-loading members or heads. An unregistered reader gets an error even in an empty room.
+**Which rooms are silent** for a reader is asked once for all rooms
+(`Reader.SilentRooms`), without loading members or heads. What the answer needs of a room
+is the same for every agent and stays in memory until its streams or members change
+(`streamsChanged`): the sum of the stream lengths, the newest record, and whether a stream
+has a gap or a hidden author. The marks and rows of the agent, its levels and its
+unconfirmed sends take one query each. Inbox, waits, unread counts, `whoami`, `status` and
+the notes of a send open a view only of the other rooms. A store opened by a test reads
+the room again at every use and stops if what it kept is out of date. An unregistered
+reader gets an error even in an empty room.
 
 **Skipping what holds nothing for the reader (`mail_index.go`).** Only Seen moves
 cursors, so a reader with nothing to confirm would decode the same records on every
@@ -261,7 +291,7 @@ Seen decides on receipts it has not yet committed, so its walk marks nothing idl
 first record of an epoch links to earlier epochs of its author, and the walk skips it
 only once it has passed those links. If a walk leaves nothing open and waits for
 nothing, the index keeps the sum of the stream lengths, and until that or the reading
-state changes the prepared query answers. The index holds positions only, at most 4 MiB
+state changes the room is silent. The index holds positions only, at most 4 MiB
 (`mailIndexMax`). To grow, it forgets other rooms at random, which costs each a walk.
 The model comparison and the room tests check it against a walk without it.
 

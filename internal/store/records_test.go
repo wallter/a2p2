@@ -440,6 +440,16 @@ func TestSeenAppliesItsPlansReadsHeadsAndCursors(t *testing.T) {
 	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
+	if _, err := s.Register(ctx, "self", "bob", t0); err != nil {
+		t.Fatal(err)
+	}
+	a := testKey("a")
+	for i, prev := int64(1), ""; i <= 5; i++ {
+		r := mk(t, a, core.RecordFields{Seq: i, Prev: prev})
+		wantOutcome(t, put(t, s, r, t0), OutcomeStored)
+		prev = r.ID()
+	}
+	const e1 = "00000000000000e1"
 	err := s.Seen(ctx, "bob", testRoom, func(rd *Reader) (SeenPlan, error) {
 		reads, err := rd.Reads("bob", testRoom)
 		if err != nil || len(reads) != 0 {
@@ -447,20 +457,20 @@ func TestSeenAppliesItsPlansReadsHeadsAndCursors(t *testing.T) {
 		}
 		return SeenPlan{Reads: []Read{{"k1", "v1", "m1"}, {"x:k2", "", "k2"}},
 			Heads:   map[string][]string{"A": {"h1", "h2"}},
-			Cursors: []Cursor{{Author: "A", Epoch: "e", Start: 0, Pos: 2}}}, nil
+			Cursors: []Cursor{{Author: nodeOf(a), Epoch: e1, Start: 0, Pos: 2}}}, nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	err = s.Seen(ctx, "bob", testRoom, func(*Reader) (SeenPlan, error) {
 		return SeenPlan{Reads: []Read{{"k1", "v2", "m1"}}, Heads: map[string][]string{"A": {"h3"}},
-			Cursors: []Cursor{{Author: "A", Epoch: "e", Start: 0, Pos: 5}}}, nil
+			Cursors: []Cursor{{Author: nodeOf(a), Epoch: e1, Start: 0, Pos: 5}}}, nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	d := snapshot(t, s, "bob")
-	want := dump{Cursors: []Cursor{{"A", "e", 0, 5, 0}}, Reads: []Read{{"k1", "v2", "m1"}, {"x:k2", "", "k2"}},
+	want := dump{Cursors: []Cursor{{nodeOf(a), e1, 0, 5, 0}}, Reads: []Read{{"k1", "v2", "m1"}, {"x:k2", "", "k2"}},
 		Heads: map[string][]string{"A": {"h3"}}}
 	d.Streams, d.Records = nil, nil
 	if !reflect.DeepEqual(d, want) {
@@ -775,7 +785,7 @@ func TestExpiryAndConfirmationLookupsUseIndexesAndViewsDoNotWrite(t *testing.T) 
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`INSERT INTO registrations VALUES ('held')`); err != nil {
+	if _, err := tx.Exec(`INSERT INTO registrations (agent) VALUES ('held')`); err != nil {
 		t.Fatal(err)
 	}
 	cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -840,6 +850,7 @@ func TestRegisteringStartsACursorJustBeforeTheFirstMessageAddressedToTheAgent(t 
 	if d := snapshot(t, s, "dave"); !reflect.DeepEqual(d.Cursors, want) {
 		t.Fatalf("cursors %+v, want %+v", d.Cursors, want)
 	}
+	wantOutcome(t, put(t, s, mk(t, a, core.RecordFields{Epoch: "00000000000000e2"}), t0), OutcomeStored)
 	err := s.Seen(ctx, "dave", testRoom, func(*Reader) (SeenPlan, error) {
 		return SeenPlan{Cursors: []Cursor{{Author: nodeOf(a), Epoch: "00000000000000e1", Start: 6, Pos: 6, Early: 3},
 			{Author: nodeOf(a), Epoch: "00000000000000e2", Pos: 1}}}, nil
@@ -1046,75 +1057,4 @@ func TestReadStreamDropsPartialBatchOnDecodeError(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-}
-
-func TestCaughtUpRequiresEveryPositionAndVisibleAuthor(t *testing.T) {
-	t.Parallel()
-	s, _ := openTest(t)
-	exec := func(q string) {
-		t.Helper()
-		if _, err := s.db.Exec(q, testRoom); err != nil {
-			t.Fatal(err)
-		}
-	}
-	silentAt := int64(-1)
-	read := func(agent string) (string, error) {
-		var level string
-		err := s.View(t.Context(), func(rd *Reader) error {
-			var err error
-			level, err = rd.CaughtUpLevel(agent, testRoom, "self", silentAt)
-			return err
-		})
-		return level, err
-	}
-	check := func(want string) {
-		t.Helper()
-		if got, err := read("alice"); err != nil || got != want {
-			t.Fatalf("caught-up level = %q, want %q: %v", got, want, err)
-		}
-	}
-	if _, err := read("alice"); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("unregistered reader: %v", err)
-	}
-	if _, err := s.Register(t.Context(), "self", "alice", t0); err != nil {
-		t.Fatal(err)
-	}
-	check(LevelAll)
-	exec(`INSERT INTO levels(agent,room,level) VALUES('bob',?,'none'),('alice','other','none')`)
-	check(LevelAll)
-	exec(`INSERT INTO levels(agent,room,level) VALUES('alice',?,'addressed')`)
-	check(LevelAddressed)
-	exec(`INSERT INTO streams(room,author,epoch,contig) VALUES(?, 'self','e1',1)`)
-	check("")
-	exec(`INSERT INTO cursors(agent,room,author,epoch,start,pos) VALUES('bob',?,'self','e1',0,1)`)
-	check("")
-	exec(`INSERT INTO cursors(agent,room,author,epoch,start,pos) VALUES('alice',?,'self','e1',0,1)`)
-	check(LevelAddressed)
-	exec(`UPDATE streams SET known=2 WHERE room=?`)
-	check("")
-	exec(`UPDATE streams SET known=1 WHERE room=?`)
-	exec(`INSERT INTO streams(room,author,epoch,contig) VALUES(?,'remote','e1',1)`)
-	exec(`INSERT INTO cursors(agent,room,author,epoch,start,pos) VALUES('alice',?,'remote','e1',0,1)`)
-	check("")
-	exec(`INSERT INTO room_members(room,node,member,admin,admitted,name) VALUES(?,'remote',0,0,1,'peer')`)
-	check(LevelAddressed)
-
-	if _, err := read("bob"); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("another reader's registration admitted bob: %v", err)
-	}
-	exec(`UPDATE levels SET level='none' WHERE room=? AND agent='alice'`)
-	check(LevelNone)
-	exec(`UPDATE cursors SET pos=0 WHERE room=?`)
-	check("")
-	silentAt = 2 // both streams end where a walk found nothing
-	check(LevelNone)
-	exec(`UPDATE streams SET contig=2, known=2 WHERE room=? AND author='remote'`)
-	check("")
-	silentAt = 3
-	check(LevelNone)
-	exec(`UPDATE streams SET known=3 WHERE room=? AND author='remote'`)
-	check("")
-	exec(`UPDATE streams SET known=2 WHERE room=? AND author='remote'`)
-	exec(`UPDATE room_members SET admitted=0 WHERE room=?`)
-	check("")
 }

@@ -336,7 +336,7 @@ func TestManyPollsOfASilentRoomLoadItOnce(t *testing.T) {
 	r.send("alice", Draft{Text: "kept out"})
 	silent := func() (n int64) {
 		t.Helper()
-		if err := r.m.readView(t.Context(), mRoom, func(v *roomView) error { n = v.silentAt("bob"); return nil }); err != nil {
+		if err := r.m.readView(t.Context(), mRoom, func(v *roomView) error { n = v.mail.silentAt(v.rd, "bob", mRoom); return nil }); err != nil {
 			t.Fatal(err)
 		}
 		return n

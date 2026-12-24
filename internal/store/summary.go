@@ -25,6 +25,7 @@ type txState struct {
 	deferHeads     bool
 	seenBy         string // SeenWithWrite
 	seen           SeenPlan
+	seenAt         int64 // the newest record when it was planned
 }
 
 var txStates sync.Map

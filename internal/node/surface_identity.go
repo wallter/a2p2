@@ -102,20 +102,24 @@ func (s *Surface) Identity(ctx context.Context, agent string) (AgentIdentity, er
 	if found && !a.LastActive.IsZero() {
 		out.LastActive = a.LastActive.UTC().Format(timeFormat)
 	}
-	roomIDs := make([]string, 0, len(rs))
-	for _, r := range rs {
-		roomIDs = append(roomIDs, r.ID)
-	}
+	roomIDs := idsOf(rs)
 	quiet, err := s.quietRooms(ctx, roomIDs, []string{label})
 	if err != nil {
 		return AgentIdentity{}, err
 	}
 	out.Unanswered = s.unanswered(ctx, label, roomIDs)
+	silent, err := s.m.silentRooms(ctx, label, roomIDs)
+	if err != nil {
+		return AgentIdentity{}, err
+	}
 	for _, r := range rs {
 		var oldest time.Time
-		n, level, err := s.m.summarizeInbox(ctx, r.ID, label, nil, nil, &oldest)
-		if err != nil {
-			return AgentIdentity{}, s.notRegistered(label, err)
+		var n inboxCount
+		level, ok := silent[r.ID]
+		if !ok {
+			if n, level, err = s.m.summarizeInbox(ctx, r.ID, label, nil, nil, &oldest); err != nil {
+				return AgentIdentity{}, s.notRegistered(label, err)
+			}
 		}
 		room := IdentityRoom{ID: r.ID, Label: r.Label, Level: level, Unread: n.unread, ToYou: n.toYou, Quiet: quiet[r.ID] && n.unread == 0}
 		if n.unread > 0 && !oldest.IsZero() {

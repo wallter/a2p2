@@ -236,6 +236,7 @@ func (s *Store) ExpireText(ctx context.Context, now time.Time, undecided func(*R
 
 func (s *Store) NoteKnown(ctx context.Context, room, author, epoch string, known int64, at time.Time) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
+		streamsChanged(tx, room)
 		_, err := tx.Exec(`INSERT INTO streams (room, author, epoch, contig, known, known_at) VALUES (?,?,?,0,?,?)
 			ON CONFLICT (room, author, epoch) DO UPDATE SET known = excluded.known, known_at = excluded.known_at
 			WHERE excluded.known > streams.known`, room, author, epoch, known, ms(at))

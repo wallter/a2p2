@@ -168,6 +168,12 @@ func (t *Tx) write() *sql.Tx {
 	return t.read
 }
 
+func (t *Tx) writeStreams(room string) *sql.Tx {
+	tx := t.write()
+	streamsChanged(tx, room)
+	return tx
+}
+
 func (t *Tx) execObserved(query string, args ...any) error {
 	_, err := t.read.Exec(query, args...)
 	return err
@@ -240,7 +246,7 @@ func (t *Tx) NoteKnown(room, peer, author string, known map[string]int64, at tim
 			if c <= 0 || hinted >= MaxHintedStreams {
 				continue
 			}
-			if _, err := t.write().Exec(`INSERT INTO streams (room, author, epoch, contig, known, known_at, known_from)
+			if _, err := t.writeStreams(room).Exec(`INSERT INTO streams (room, author, epoch, contig, known, known_at, known_from)
 				VALUES (?,?,?,0,?,?,?)`, room, author, epoch, c, ms(at), peer); err != nil {
 				return err
 			}
@@ -262,7 +268,7 @@ func (t *Tx) NoteKnown(room, peer, author string, known map[string]int64, at tim
 			}
 			continue
 		}
-		if _, err := t.write().Exec(`UPDATE streams SET known = ?, known_at = ?, known_from = ? WHERE room = ? AND author = ? AND epoch = ?`,
+		if _, err := t.writeStreams(room).Exec(`UPDATE streams SET known = ?, known_at = ?, known_from = ? WHERE room = ? AND author = ? AND epoch = ?`,
 			c, ms(at), peer, room, author, epoch); err != nil {
 			return err
 		}
@@ -284,7 +290,7 @@ func (t *Tx) lowerKnown(room, peer, author, epoch string, contig, c int64, at ti
 			}
 		}
 		if n < MaxHintedStreams {
-			_, err := t.write().Exec(`UPDATE streams SET known = ?, known_at = ?, known_from = ? WHERE room = ? AND author = ? AND epoch = ?`,
+			_, err := t.writeStreams(room).Exec(`UPDATE streams SET known = ?, known_at = ?, known_from = ? WHERE room = ? AND author = ? AND epoch = ?`,
 				k, kat, from, room, author, epoch)
 			return err
 		}
@@ -292,7 +298,7 @@ func (t *Tx) lowerKnown(room, peer, author, epoch string, contig, c int64, at ti
 	if gone || c <= 0 && contig == 0 {
 		return t.dropKnown(room, author, epoch, contig)
 	}
-	_, err = t.write().Exec(`UPDATE streams SET known = ?, known_at = ?, known_from = ? WHERE room = ? AND author = ? AND epoch = ?`,
+	_, err = t.writeStreams(room).Exec(`UPDATE streams SET known = ?, known_at = ?, known_from = ? WHERE room = ? AND author = ? AND epoch = ?`,
 		c, ms(at), peer, room, author, epoch)
 	return err
 }
@@ -328,7 +334,7 @@ func (t *Tx) dropKnown(room, author, epoch string, contig int64) error {
 	if contig == 0 {
 		q = `DELETE FROM streams WHERE room = ? AND author = ? AND epoch = ? AND contig = 0`
 	}
-	_, err := t.write().Exec(q, room, author, epoch)
+	_, err := t.writeStreams(room).Exec(q, room, author, epoch)
 	return err
 }
 

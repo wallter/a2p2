@@ -30,7 +30,7 @@ type Store struct {
 
 	registerWindow int
 
-	caughtUp, sendDecisions *sql.Stmt
+	roomStreams, sendDecisions *sql.Stmt
 
 	changes        atomic.Int64
 	inboxChanges   atomic.Int64
@@ -56,6 +56,7 @@ type Store struct {
 
 	texts  textCache
 	starts streamStarts
+	rooms  roomsKept
 }
 
 func (s *Store) Changes() int64 { return s.changes.Load() }
@@ -75,7 +76,11 @@ func Open(path string) (*Store, error) {
 }
 
 func OpenTest(path string) (*Store, error) {
-	return openWith(path, "OFF", Snapshot)
+	s, err := openWith(path, "OFF", Snapshot)
+	if err == nil {
+		s.rooms.check = true
+	}
+	return s, err
 }
 
 func openWith(path, syncMode string, snapshot snapshotFunc) (*Store, error) {
@@ -104,7 +109,7 @@ func openWith(path, syncMode string, snapshot snapshotFunc) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate %s: %w", path, err)
 	}
-	if s.caughtUp, err = db.Prepare(caughtUp); err == nil {
+	if s.roomStreams, err = db.Prepare(sqlRoomStreams); err == nil {
 		s.sendDecisions, err = db.Prepare(sendDecisions)
 	}
 	if err != nil {

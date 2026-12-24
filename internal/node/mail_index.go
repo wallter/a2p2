@@ -163,11 +163,11 @@ func (m *roomMail) cover(s *streamMail, w int64) bool {
 
 // silentAt is the sum of the stream lengths at which the room held nothing for
 // the agent, or -1 if that is not known or its reading state changed since.
-func (v *roomView) silentAt(agent string) int64 {
-	version := v.rd.ReadingVersion(agent, v.room)
-	v.mail.mu.Lock()
-	defer v.mail.mu.Unlock()
-	if m := v.mail.rooms[mailKey{agent, v.room}]; m != nil && m.version == version {
+func (x *mailIndex) silentAt(rd *store.Reader, agent, room string) int64 {
+	version := rd.ReadingVersion(agent, room)
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if m := x.rooms[mailKey{agent, room}]; m != nil && m.version == version {
 		return m.silent
 	}
 	return -1

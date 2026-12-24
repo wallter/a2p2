@@ -77,9 +77,16 @@ func (s *Surface) quietStatus(ctx context.Context, rooms []RoomInfo, agents []st
 	if err != nil {
 		return err
 	}
+	silent, err := s.m.silentRooms(ctx, reader, ids)
+	if err != nil {
+		return err
+	}
 	for i := range rooms {
 		r := &rooms[i]
 		if !quiet[r.ID] || len(r.Members) > 1 || len(r.Requests) > 0 || len(r.Pending) > 0 || r.MayBeRemoved || forks[r.ID] > 0 {
+			continue
+		}
+		if _, r.Quiet = silent[r.ID]; r.Quiet {
 			continue
 		}
 		// An error is that the reader has no mail here to count yet. The person

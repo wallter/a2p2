@@ -69,7 +69,15 @@ func (s *Surface) rawInbox(ctx context.Context, label string, rs []store.LogRoom
 		defer s.scanned(len(rs), time.Now())
 	}
 	out := InboxView{levels: make(map[string]string, len(rs))}
+	silent, err := s.m.silentRooms(ctx, label, idsOf(rs))
+	if err != nil {
+		return InboxView{}, err
+	}
 	for _, r := range rs {
+		if level, ok := silent[r.ID]; ok {
+			out.levels[r.ID] = level
+			continue
+		}
 		v, err := s.m.inboxAt(ctx, r.ID, label, w, true, out.levels)
 		if errors.Is(err, ErrUnknownAgent) {
 			return InboxView{}, codedErr(ErrorNotRegistered, "agent %s is not registered; call register first", s.agentID(label, s.m.ID))
