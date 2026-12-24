@@ -1,8 +1,6 @@
 package harness
 
 import (
-	"strings"
-
 	"github.com/wallter/a2p2/internal/daemon"
 )
 
@@ -37,7 +35,7 @@ func wakeCheck(name string, o Options) Check {
 	}
 	if on := o.Waiting[name]; name != "claude" && len(on) > 0 {
 		c.OK, c.Status, c.Fix = true, "", ""
-		c.Info = "yes, while a2p2 wait is open: now for " + strings.Join(on[:min(len(on), maxNamed)], ", ") + plusMore(len(on))
+		c.Info = "yes, while a2p2 wait is open: now for " + listed("", on)
 		if name == "codex" {
 			c.Info += ", if it runs with --notify-to (doctor cannot see that)"
 		}
@@ -69,7 +67,7 @@ func claudeWake(c *Check, o Options) {
 		c.Info, c.Fix = "not sure: the wake hook in "+path+" runs another a2p2: "+prog, "a2p2 install claude, or correct that path"
 	default:
 		c.OK = true
-		c.Info = "yes, once the agent has used a2p2, by the hook in " + path + "; in a folder that several agents use, only a session started with A2P2_NAME"
+		c.Info = "yes, once the agent has used a2p2, by the hook in " + path
 		if o.Wake != daemon.WakeAlways {
 			c.Info += "; not a session that skips permission prompts (doctor cannot see that)"
 		}

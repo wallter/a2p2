@@ -34,17 +34,22 @@ func projectDirs(dir string) (dirs []string, project string) {
 	}
 }
 
-func (s *Surface) agentsHere(ctx context.Context, harness, cwd string) ([]store.Agent, string, error) {
+// agentsHere lists the agents of the folder. With unnamed, for a session known to
+// have no name, those with a name of their own are left out: they are others.
+func (s *Surface) agentsHere(ctx context.Context, harness, cwd string, unnamed bool) ([]store.Agent, string, error) {
 	dirs, project := projectDirs(cwd)
 	here, err := s.m.st.AgentsIn(ctx, core.CleanLabel(harness), dirs)
+	if unnamed {
+		here = slices.DeleteFunc(here, func(a store.Agent) bool { return a.Label != LabelOf(harness, "", a.Cwd) })
+	}
 	return here, project, err
 }
 
 // RegisterShell registers the agent a shell in cwd acts as. Without a label it
 // is the one registered here, such as by its MCP server under another name; with
 // several in use it refuses. newHere reports that there was none.
-func (s *Surface) RegisterShell(ctx context.Context, harness, label, cwd string) (a store.Agent, newHere bool, err error) {
-	here, dir, err := s.agentsHere(ctx, harness, cwd)
+func (s *Surface) RegisterShell(ctx context.Context, harness, label, cwd string, unnamed bool) (a store.Agent, newHere bool, err error) {
+	here, dir, err := s.agentsHere(ctx, harness, cwd, unnamed && label == "")
 	if err != nil {
 		return store.Agent{}, false, err
 	}
@@ -73,7 +78,7 @@ func oneOf(here []store.Agent, now time.Time) (store.Agent, error) {
 	for i, a := range in {
 		labels[i] = a.Label
 	}
-	return store.Agent{}, userErr("several agents use this folder (%s); give --as LABEL", strings.Join(labels, ", "))
+	return store.Agent{}, userErr("several agents use this folder (%s); give --as LABEL, or name this session once with a2p2 whoami --name LABEL", strings.Join(labels, ", "))
 }
 
 // inUse returns the agents of the nearest folder, by label. One that was not
@@ -98,8 +103,8 @@ func inUse(here []store.Agent, now time.Time) []store.Agent {
 
 // AgentsFor finds the agent a hook acts for: none, one, or without a label all
 // that use the folder, of which the hook then may take none for its own (D203).
-func (s *Surface) AgentsFor(ctx context.Context, harness, label, cwd string) ([]store.Agent, error) {
-	here, _, err := s.agentsHere(ctx, harness, cwd)
+func (s *Surface) AgentsFor(ctx context.Context, harness, label, cwd string, unnamed bool) ([]store.Agent, error) {
+	here, _, err := s.agentsHere(ctx, harness, cwd, unnamed && label == "")
 	if err != nil {
 		return nil, err
 	}

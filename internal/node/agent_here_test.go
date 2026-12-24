@@ -54,7 +54,7 @@ func (f folders) mcp(harness, label, dir string) {
 
 func (f folders) shell(harness, label, dir, want, wantDir string, wantNew bool) {
 	f.t.Helper()
-	a, fresh, err := f.e.s.RegisterShell(f.t.Context(), harness, label, dir)
+	a, fresh, err := f.e.s.RegisterShell(f.t.Context(), harness, label, dir, false)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func (f folders) shell(harness, label, dir, want, wantDir string, wantNew bool) 
 
 func (f folders) hook(harness, label, dir string, want ...string) {
 	f.t.Helper()
-	as, err := f.e.s.AgentsFor(f.t.Context(), harness, label, dir)
+	as, err := f.e.s.AgentsFor(f.t.Context(), harness, label, dir, false)
 	var got []string
 	for _, a := range as {
 		got = append(got, a.Label)
@@ -168,7 +168,7 @@ func TestWithSeveralNamesInAFolderAShellAsksForAs(t *testing.T) {
 	f.e.s.m.now = func() time.Time { return now }
 	f.mcp("claude", "", proj)
 	f.mcp("claude", "lead", proj)
-	_, _, err := f.e.s.RegisterShell(t.Context(), "claude", "", proj)
+	_, _, err := f.e.s.RegisterShell(t.Context(), "claude", "", proj, false)
 	if err == nil || !strings.Contains(err.Error(), "claude-proj, lead") || !strings.Contains(err.Error(), "--as") {
 		t.Fatalf("two names: %v", err)
 	}

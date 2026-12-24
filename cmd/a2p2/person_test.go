@@ -49,6 +49,9 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 
+	for _, v := range []string{"CLAUDE_CODE_SESSION_ID", "CODEX_SESSION_ID", "ANTIGRAVITY_CONVERSATION_ID"} {
+		_ = os.Unsetenv(v) // a hook reads these itself
+	}
 	getenv = func(string) string { return "" }
 	stderrTerminal = func() bool { return false }
 	homeWarnings = func(string) []string { return nil }

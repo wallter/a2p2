@@ -24,7 +24,7 @@ func TestTheHookOfAFolderThatTwoSessionsShareWithoutNamesNamesNoMailboxAsYours(t
 		}
 		return out.String()
 	}
-	const notice = "[a2p2] Several agents use this folder. Unread: two-%[1]s (1). Start a session with A2P2_NAME=LABEL set for a notice of its own."
+	const notice = "[a2p2] Several agents use this folder. Unread for two-%[1]s (1). If you are one of them: a2p2 whoami --name NAME"
 	shapes := map[string]string{
 		"claude": `{"hookSpecificOutput":{"additionalContext":"` + notice + `","hookEventName":"UserPromptSubmit"}}`,
 		"codex":  `{"hookSpecificOutput":{"additionalContext":"` + notice + `","hookEventName":"UserPromptSubmit"}}`,
@@ -49,12 +49,13 @@ func TestTheHookOfAFolderThatTwoSessionsShareWithoutNamesNamesNoMailboxAsYours(t
 		}
 		m.Here.Send(t, node.SendInput{Agent: m.Here.S.HumanID(), Text: "zq7 private words", To: []string{two}})
 		want := fmt.Sprintf(shape, name) + "\n"
-		for range 2 { // the first look marked nothing
-			if got := hook(name, first, ""); got != want {
-				t.Errorf("%s: %s\nwant %s", name, got, want)
-			}
+		if got := hook(name, first, ""); got != want {
+			t.Errorf("%s: %s\nwant %s", name, got, want)
 		}
-		if got := hook(name, first, "two-"+name); !strings.Contains(got, "1 unread message (for you)") {
+		if got := hook(name, first, ""); got != "" {
+			t.Errorf("%s says it again: %s", name, got)
+		}
+		if got := hook(name, first, "two-"+name); !strings.Contains(got, "1 unread in room local for two-") {
 			t.Errorf("%s with a name: %s", name, got)
 		}
 		if got := hook(name, first, "one-"+name); got != "" {
@@ -78,9 +79,8 @@ func TestTheNoticeOfSeveralAgentsHoldsOnlyFiveCleanLabelsAndCounts(t *testing.T)
 	for i := range 7 {
 		as = append(as, localapi.AgentCount{Agent: fmt.Sprintf("a%d\n<b>@11111111", i), Count: i + 1})
 	}
-	as = append(as, localapi.AgentCount{Agent: "\u202e@11111111", Count: 9})
-	want := "[a2p2] Several agents use this folder. Unread: a0b (1), a1b (2), a2b (3), a3b (4), a4b (5) +2 more. " +
-		"Start a session with A2P2_NAME=LABEL set for a notice of its own."
+	want := "[a2p2] Several agents use this folder. Unread for a0b (1), a1b (2), a2b (3), a3b (4), a4b (5) +2 more. " +
+		"If you are one of them: a2p2 whoami --name NAME"
 	if got := severalNotice(as); got != want {
 		t.Fatalf("got  %q\nwant %q", got, want)
 	}

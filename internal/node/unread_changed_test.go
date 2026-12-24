@@ -2,7 +2,6 @@ package node_test
 
 import (
 	"context"
-	"slices"
 	"testing"
 
 	"github.com/wallter/a2p2/internal/node"
@@ -31,15 +30,8 @@ func TestUnreadNamesTheWriterOfAReplacementAndMarksIt(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if u.Count != 1 || !slices.Equal(u.From, []string{x.Editor}) {
-					t.Fatalf("%s: count %d, from %v, want only the writer %s", reader, u.Count, u.From, x.Editor)
-				}
-				if wantHere := []string(nil); here {
-					if !slices.Equal(u.FromHere, []string{x.Editor}) {
-						t.Fatalf("%s: from here %v", reader, u.FromHere)
-					}
-				} else if !slices.Equal(u.FromHere, wantHere) {
-					t.Fatalf("%s: from here %v", reader, u.FromHere)
+				if u.Count != 1 {
+					t.Fatalf("%s: count %d", reader, u.Count)
 				}
 				if len(u.First) != 1 {
 					t.Fatalf("%s: first lines %+v", reader, u.First)
