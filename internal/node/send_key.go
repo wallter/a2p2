@@ -66,7 +66,7 @@ func sendKey(label, room string, in SendInput, to []core.Addressee, everyone boo
 	field(in.ReplyVersion)
 	field(in.Replaces)
 	flag(withdraw)
-	flag(in.AskHandled)
+	flag(false) // asked for handled reports, before v0.20.0
 	flag(in.Thread)
 	flag(everyone)
 	field(strconv.Itoa(len(to)))
@@ -90,4 +90,3 @@ func keyed(sent Sent, err error) (Sent, error) {
 	}
 	return sent, err
 }
-

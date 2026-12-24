@@ -67,7 +67,7 @@ func TestTraceWaitReturnsWhenTheMessageIsHandledAndOtherwiseWhenTimeIsUp(t *test
 	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob"); err != nil {
 		t.Fatal(err)
 	}
-	out, _, err := d.run(t, false, "", "send", "--as", "alice", "--room", "r", "--ask-handled", "@everyone hello")
+	out, _, err := d.run(t, false, "", "send", "--as", "alice", "--room", "r", "--to", "bob", "hello")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -83,7 +83,7 @@ func TestReplySendsToThreadAndMarksOriginalHandled(t *testing.T) {
 	}
 }
 
-func TestReplyJSONAndRoomPostWithoutAskHandled(t *testing.T) {
+func TestReplyJSONSaysHandledOnlyForMailToTheAgent(t *testing.T) {
 	t.Parallel()
 	d := newDaemonForCLI(t)
 	out, _, err := d.run(t, false, "", "send", "--as", "alice", "--room", "team", "room broadcast")

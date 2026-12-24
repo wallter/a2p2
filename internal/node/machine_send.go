@@ -25,6 +25,8 @@ type Draft struct {
 
 	ReplyVersion string
 
+	// AskHandled asks the readers of a room post for handled reports. No
+	// command sets it since v0.20.0; records that do are still read.
 	AskHandled bool
 
 	Key *store.ClientRef
@@ -140,7 +142,7 @@ func sendDecide(d Draft, to *[]core.Addressee, replied *string) func(v *roomView
 		})
 		f.To = slices.Compact(f.To)
 		if f.AskHandled && len(f.To) > 0 {
-			return userErr("omit ask_handled for an addressed message. Recipients can already report completion with ack")
+			return userErr("a message with addressees does not ask for handled reports")
 		}
 		*to = slices.Clone(f.To)
 		return nil

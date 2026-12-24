@@ -28,7 +28,6 @@ func replyCmd(c *cmd, args []string) error {
 		clientRef = key
 		return nil
 	})
-	allowSecret := c.fs.Bool("allow-secret", false, "send text the secret check refused (a false positive only)")
 	var to, files multi
 	c.fs.Var(&to, "to", "override thread recipients (repeatable), or everyone alone")
 	all := c.fs.Bool("all", false, "address also those the thread names who have not posted in it")
@@ -80,7 +79,7 @@ func replyCmd(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
-	req := localapi.SendReq{Agent: me, Text: text, To: to, ReplyTo: id, Thread: true, Files: files, ClientRef: clientRef, AllowSecret: *allowSecret}
+	req := localapi.SendReq{Agent: me, Text: text, To: to, ReplyTo: id, Thread: true, Files: files, ClientRef: clientRef}
 	if err := localapi.RequireFeatures(registration.Features, req.Needs()...); err != nil {
 		return err
 	}

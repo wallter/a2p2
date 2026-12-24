@@ -13,19 +13,14 @@ import (
 // post sends once, and again only when the daemon can tell that it is the
 // same send.
 func (sh *shim) post(ctx context.Context, req localapi.SendReq) (localapi.SendResp, error) {
-	callerKey := req.ClientRef != ""
-	if len(req.Files) == 0 && !callerKey {
+	if len(req.Files) == 0 {
 		req.ClientRef = rand.Text()
 	}
 	var result localapi.SendResp
-	if callerKey && len(req.Files) != 0 {
-		return result, inputError("client_ref cannot be combined with files")
-	}
 	var uncertain bool
 	err := sh.call(ctx, func(agent string) error {
 		if uncertain && agent != req.Agent {
-
-			return uncertainSend(callerKey)
+			return errSendUncertain
 		}
 		if err := ctx.Err(); err != nil {
 			return err
@@ -47,20 +42,15 @@ func (sh *shim) post(ctx context.Context, req localapi.SendReq) (localapi.SendRe
 		}
 		uncertain = true
 		if len(req.Files) != 0 {
-			return uncertainSend(callerKey)
+			return errSendUncertain
 		}
 		return err
 	})
 	if err != nil && uncertain {
-		return result, uncertainSend(callerKey)
+		return result, errSendUncertain
 	}
 	return result, err
 }
 
-func uncertainSend(callerKey bool) error {
-	msg := "The send may have succeeded. Check recent messages and any pending file request before sending again."
-	if callerKey {
-		msg = "The send may have succeeded. Retry the identical send with the same client_ref, agent and a2p2 home within 30 days of the first attempt."
-	}
-	return &localapi.Error{User: true, Code: node.ErrorSendUncertain, Msg: msg}
-}
+var errSendUncertain = &localapi.Error{User: true, Code: node.ErrorSendUncertain,
+	Msg: "The send may have succeeded. Check recent messages and any pending file request before sending again."}

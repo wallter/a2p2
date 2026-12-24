@@ -484,7 +484,6 @@ func TestSendInboxReplyAckThroughTheDaemon(t *testing.T) {
 	if es := parseEntries(t, ok(t, b, "inbox", nil)); len(es) != 1 || es[0].Kind != "withdrawn" {
 		t.Fatalf("withdrawn = %+v", es)
 	}
-	ok(t, a, "send", map[string]any{"text": "to all", "to": []string{"everyone"}, "ask_handled": true})
 }
 
 func TestInboxForgedHeadersStayInert(t *testing.T) {
@@ -666,7 +665,7 @@ func TestAckRefusalsSayWhy(t *testing.T) {
 		reason string
 	}{
 		{b, strings.Repeat("0", 32), "no message"},
-		{b, plain, "not addressed to you and did not ask"},
+		{b, plain, "not addressed to you; reply"},
 		{a, direct, "you wrote this message"},
 		{b, direct, "read it first"},
 	} {
@@ -960,7 +959,7 @@ func BenchmarkToolListWire(b *testing.B) {
 	}
 }
 
-func TestASecretLookingSendThroughMCPIsRefusedUntilAllowed(t *testing.T) {
+func TestASecretLookingSendThroughMCPIsRefusedAndNamesTheCommandThatAllowsIt(t *testing.T) {
 	t.Parallel()
 	c := startDaemon(t)
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
@@ -968,14 +967,10 @@ func TestASecretLookingSendThroughMCPIsRefusedUntilAllowed(t *testing.T) {
 	text := "key ghp_" + strings.Repeat("a1B2", 9)
 
 	out, isErr := call(t, a, "send", map[string]any{"text": text, "to": []string{bob}})
-	if !isErr || !strings.Contains(out, "secret_in_plaintext") || strings.Contains(out, "ghp_") {
+	if !isErr || !strings.Contains(out, "secret_in_plaintext") || !strings.Contains(out, "a2p2 send --allow-secret") || strings.Contains(out, "ghp_") {
 		t.Fatalf("send = %q, error %v", out, isErr)
 	}
 	if s := ok(t, b, "inbox", nil); !isEmpty(t, s) {
 		t.Fatalf("a refused send reached the inbox: %s", s)
-	}
-	ok(t, a, "send", map[string]any{"text": text, "to": []string{bob}, "allow_secret": true})
-	if es := parseEntries(t, ok(t, b, "inbox", nil)); len(es) != 1 || es[0].Text != text {
-		t.Fatalf("inbox = %+v", es)
 	}
 }

@@ -27,11 +27,10 @@ type (
 		Room  string `json:"room,omitempty"`
 		Text  string `json:"text"`
 
-		To         []string `json:"to,omitzero"`
-		ReplyTo    string   `json:"reply_to,omitempty"`
-		AskHandled bool     `json:"ask_handled,omitempty"`
-		Replaces   string   `json:"replaces,omitempty"`
-		Choices    []string `json:"choices,omitempty"`
+		To       []string `json:"to,omitzero"`
+		ReplyTo  string   `json:"reply_to,omitempty"`
+		Replaces string   `json:"replaces,omitempty"`
+		Choices  []string `json:"choices,omitempty"`
 
 		AllowSecret bool `json:"allow_secret,omitempty"`
 

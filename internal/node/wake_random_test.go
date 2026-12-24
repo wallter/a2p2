@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math/rand/v2"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -160,7 +161,7 @@ func runWaitSchedule(t *testing.T, seed uint64, count func(string)) {
 		s, err := e.s.Send(ctx, in)
 		must(kind, what, err)
 		if in.Replaces == "" {
-			sent = append(sent, &randSent{id: s.ID, author: in.Agent, ask: in.AskHandled})
+			sent = append(sent, &randSent{id: s.ID, author: in.Agent})
 		}
 	}
 
@@ -293,8 +294,10 @@ func runWaitSchedule(t *testing.T, seed uint64, count func(string)) {
 				p.gone = true
 			}
 		case op == 8:
-			send("ask", SendInput{Agent: from, Room: room, Text: fmt.Sprintf("who handles %d?", step), AskHandled: true},
-				fmt.Sprintf("%s asks in %s", from, room[:6]))
+			label, _, _ := strings.Cut(from, "@")
+			s, err := e.s.m.Send(ctx, Draft{Room: room, Agent: label, Text: fmt.Sprintf("who handles %d?", step), AskHandled: true})
+			must("ask", fmt.Sprintf("%s asks in %s", from, room[:6]), err)
+			sent = append(sent, &randSent{id: s.ID, author: from, ask: true})
 		case op == 9 || op == 10:
 
 			var a string

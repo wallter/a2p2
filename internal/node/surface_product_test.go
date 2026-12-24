@@ -20,10 +20,10 @@ func TestSurfaceAckRefusalsSayWhyAndTheRuleIsUnchanged(t *testing.T) {
 	e.level(bob, "", store.LevelAll)
 	direct := e.send(SendInput{Agent: alice, Text: "for bob", To: []string{bob}})
 	plain := e.send(SendInput{Agent: alice, Text: "for all"})
-	asked := e.send(SendInput{Agent: alice, Text: "asked", AskHandled: true})
+	asked := e.asks("alice", "asked")
 	for _, c := range []struct{ agent, id, want string }{
 		{bob, strings.Repeat("0", 32), "no message"},
-		{bob, plain.ID, "not addressed to you and did not ask"},
+		{bob, plain.ID, "not addressed to you; reply"},
 		{alice, asked.ID, "you wrote this message"},
 		{bob, direct.ID, "read it first"},
 		{bob, asked.ID, "read it first"},

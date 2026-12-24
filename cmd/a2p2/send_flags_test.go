@@ -10,10 +10,10 @@ func TestSendReadsItsFlagsAfterTheTextAndLeavesOtherDashesAsText(t *testing.T) {
 	t.Parallel()
 	fs := flag.NewFlagSet("send", flag.ContinueOnError)
 	room := fs.String("room", "", "")
-	ask := fs.Bool("ask-handled", false, "")
+	ask := fs.Bool("json", false, "")
 	var to multi
 	fs.Var(&to, "to", "")
-	args := []string{"hello", "--to", "bob", "use", "-x", "--room=team", "--ask-handled", "now", "--", "--to", "carol"}
+	args := []string{"hello", "--to", "bob", "use", "-x", "--room=team", "--json", "now", "--", "--to", "carol"}
 	if err := fs.Parse(knownFlagsFirst(fs, args)); err != nil {
 		t.Fatal(err)
 	}

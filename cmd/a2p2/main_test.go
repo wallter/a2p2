@@ -160,7 +160,7 @@ func TestInstallReportsEndWithANewline(t *testing.T) {
 	}
 }
 
-func TestAskHandledWithAnAddresseeExplainsWhy(t *testing.T) {
+func TestSendRefusesFlagsThatDoNotGoTogetherBeforeItReadsItsText(t *testing.T) {
 	t.Setenv("A2P2_HOME", t.TempDir())
 	in, err := os.CreateTemp(t.TempDir(), "input")
 	if err != nil {
@@ -180,12 +180,9 @@ func TestAskHandledWithAnAddresseeExplainsWhy(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"--to", "bob", "--ask-handled"}, "omit --ask-handled"},
-		{[]string{"--json", "--ask-handled", "--reply-to", "123456789abc"}, "omit --ask-handled"},
 		{[]string{"--to", "bob", "--to", "everyone"}, "--to everyone"},
 		{[]string{"--replaces", "123456789abc", "--to", "bob"}, "--replaces"},
 		{[]string{"--replaces", "123456789abc", "--reply-to", "abcdef123456"}, "--replaces"},
-		{[]string{"--replaces", "123456789abc", "--ask-handled"}, "--replaces"},
 		{[]string{"--replaces", "123456789abc", "--choice", "yes"}, "--replaces"},
 		{[]string{"--to", "everyone", "--to", "everyone"}, "--to everyone"},
 		{[]string{"--file", "report", "--choice", "yes"}, "--choice"},

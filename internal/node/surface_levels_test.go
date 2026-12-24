@@ -43,7 +43,7 @@ func TestAgentAtAddressedSeesWhatIsAddressedToItAndRepliesInItsThreadsButNotRoom
 	e.level(bob, "", store.LevelAddressed)
 	e.level(carol, "", store.LevelAll)
 	e.send(SendInput{Agent: alice, Text: "room-wide"})
-	e.send(SendInput{Agent: alice, Text: "asks", AskHandled: true})
+	e.asks("alice", "asks")
 	e.send(SendInput{Agent: alice, Text: "@everyone for everyone"})
 	e.send(SendInput{Agent: alice, Text: "to bob", To: []string{bob}})
 	e.send(SendInput{Agent: alice, Text: "to carol", To: []string{carol}})
@@ -69,7 +69,7 @@ func TestAgentAtNoneIsShownNothingUntilItAsks(t *testing.T) {
 	alice, bob := e.agent("alice"), e.agent("bob")
 	e.level(bob, "", store.LevelNone)
 	e.send(SendInput{Agent: alice, Text: "to bob", To: []string{bob}})
-	e.send(SendInput{Agent: alice, Text: "@everyone for everyone", AskHandled: true})
+	e.send(SendInput{Agent: alice, Text: "@everyone for everyone"})
 	if got := e.read(bob); len(got) != 0 {
 		t.Fatalf("bob at none was shown %q", texts(got))
 	}
@@ -79,7 +79,7 @@ func TestAgentAtNoneIsShownNothingUntilItAsks(t *testing.T) {
 		}
 	}
 
-	if _, err := e.s.Ack(context.Background(), bob, e.skipped(bob)[0].ID, ""); err != nil {
+	if _, err := e.s.Ack(context.Background(), bob, e.skipped(bob)[1].ID, ""); err != nil {
 		t.Fatalf("handled refused for a message skipped showed: %v", err)
 	}
 }

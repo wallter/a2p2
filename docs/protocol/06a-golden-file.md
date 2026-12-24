@@ -46,7 +46,7 @@ left out of the list (section 10.7).
       "destructiveHint": false,
       "idempotentHint": true
     },
-    "description": "Mark task done without replying (direct or ask_handled; use inbox seen to confirm reads).",
+    "description": "Mark task done without replying (use inbox seen to confirm reads).",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -234,17 +234,6 @@ left out of the list (section 10.7).
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
-        "allow_secret": {
-          "type": "boolean"
-        },
-        "ask_handled": {
-          "description": "request acks, room-wide only",
-          "type": "boolean"
-        },
-        "client_ref": {
-          "description": "Key for safe text retry, 30d.",
-          "type": "string"
-        },
         "files": {
           "description": "Absolute paths; relist kept files as sha384:hex on replace.",
           "items": {

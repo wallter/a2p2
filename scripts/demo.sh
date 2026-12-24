@@ -282,8 +282,8 @@ do_ alpha 3 level --as planner --room design-review all
 do_ beta 3 level --as reviewer --room design-review all
 check_unread
 
-step "7. The planner on alpha asks for a handled report"
-do_ alpha 3 send --as planner --room design-review --ask-handled "Is the migration finished?"
+step "7. The planner on alpha asks the reviewer on beta"
+do_ alpha 3 send --as planner --room design-review --to "reviewer@$(printf %s "$NODE" | cut -c1-8)" "Is the migration finished?"
 MID=$(printf '%s\n' "$OUT" | grep -Eo '^[0-9a-f]{12}$' | head -n 1)
 [ -n "$MID" ] || die "no message id"
 

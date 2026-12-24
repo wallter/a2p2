@@ -90,9 +90,7 @@ func longThread(t *testing.T, c *localapi.Client, n, size int, to string) []stri
 	var ids []string
 	for i := range n {
 		req := localapi.SendReq{Text: fmt.Sprintf("m%03d %s", i, strings.Repeat("x", size))}
-		if i == 0 {
-			req.AskHandled = true
-		} else {
+		if i > 0 {
 			req.ReplyTo, req.To = ids[0], []string{to}
 		}
 		ids = append(ids, bob.send(req))
@@ -176,7 +174,7 @@ func TestADefaultViewGivesAMessageTooLargeForItWhole(t *testing.T) {
 	bob := newWriter(t, c, "bob")
 	// Control characters print as six bytes each, past any default page.
 	big := strings.Repeat("\u200b", 5000)
-	root := bob.send(localapi.SendReq{Text: big, AskHandled: true})
+	root := bob.send(localapi.SendReq{Text: big})
 	reply := bob.send(localapi.SendReq{Text: big, ReplyTo: root, To: []string{aid}})
 	for _, args := range []map[string]any{{"thread": root}, {"recent": 1}} {
 		var p page

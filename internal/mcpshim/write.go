@@ -11,13 +11,10 @@ import (
 
 type sendIn struct {
 	Text        string   `json:"text"`
-	ClientRef   string   `json:"client_ref,omitempty" jsonschema:"Key for safe text retry, 30d."`
 	Room        string   `json:"room,omitempty" jsonschema:"label/ID, default local"`
 	To          []string `json:"to,omitempty" jsonschema:"Names, name@machine, human, or [\"everyone\"]. Omit: room (or parent author)."`
 	ReplyTo     string   `json:"reply_to,omitempty" jsonschema:"parent ID sets room"`
-	AskHandled  bool     `json:"ask_handled,omitempty" jsonschema:"request acks, room-wide only"`
 	Replaces    string   `json:"replaces,omitempty" jsonschema:"Your message ID. Withdraw with text=\"\"."`
-	AllowSecret bool     `json:"allow_secret,omitempty"`
 	Files       []string `json:"files,omitempty" jsonschema:"Absolute paths; relist kept files as sha384:hex on replace."`
 }
 
@@ -149,8 +146,8 @@ func (sh *shim) send(ctx context.Context, in sendIn) (string, error) {
 	if strings.TrimSpace(in.Text) == "" && in.Replaces == "" {
 		return "", inputError("text must not be empty")
 	}
-	out, err := sh.write(ctx, localapi.SendReq{Text: in.Text, Room: in.Room, To: in.To, ReplyTo: in.ReplyTo, ClientRef: in.ClientRef,
-		AskHandled: in.AskHandled, Replaces: in.Replaces, AllowSecret: in.AllowSecret, Files: in.Files})
+	out, err := sh.write(ctx, localapi.SendReq{Text: in.Text, Room: in.Room, To: in.To, ReplyTo: in.ReplyTo,
+		Replaces: in.Replaces, Files: in.Files})
 	if err != nil {
 		return "", err
 	}

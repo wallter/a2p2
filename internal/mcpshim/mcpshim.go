@@ -111,7 +111,7 @@ func (sh *shim) localRoom(ctx context.Context) string {
 }
 
 const (
-	descAck      = "Mark task done without replying (direct or ask_handled; use inbox seen to confirm reads)."
+	descAck      = "Mark task done without replying (use inbox seen to confirm reads)."
 	descAskHuman = "Ask local person (reply arrives in inbox or skipped). Grants no permission. Never assume yes."
 	descInbox    = "Read unread mail; pass each page's seen, even the last. To answer, use reply. Wait on unread/fetch."
 	descPeers    = "List rooms, machines and recent agents."
@@ -239,7 +239,6 @@ func checkSelectors(tool string, raw json.RawMessage) error {
 		return nil
 	}
 	var args struct {
-		ClientRef *string           `json:"client_ref"`
 		Room      *string           `json:"room"`
 		Thread    *string           `json:"thread"`
 		After     *string           `json:"after"`
@@ -260,18 +259,14 @@ func checkSelectors(tool string, raw json.RawMessage) error {
 	}{
 		{"room", args.Room}, {"thread", args.Thread}, {"after", args.After},
 		{"before", args.Before}, {"level", args.Level}, {"fetch", args.Fetch},
-		{"reply_to", args.ReplyTo}, {"replaces", args.Replaces}, {"client_ref", args.ClientRef},
+		{"reply_to", args.ReplyTo}, {"replaces", args.Replaces},
 	} {
 		if field.value != nil && strings.TrimSpace(*field.value) == "" {
 			return inputError(field.name + " cannot be blank")
 		}
 	}
-	files, err := args.Files.FilePaths()
-	if err != nil {
+	if _, err := args.Files.FilePaths(); err != nil {
 		return inputError(err.Error())
-	}
-	if args.ClientRef != nil && len(files) != 0 {
-		return inputError("client_ref cannot be combined with files")
 	}
 	if _, err := args.To.Recipients(); err != nil {
 		return inputError(err.Error())

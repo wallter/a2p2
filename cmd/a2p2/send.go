@@ -19,7 +19,6 @@ func send(c *cmd, args []string) error {
 	roomName := c.scopeFlag("room", "room label or id (default: local)")
 	replyTo := c.scopeFlag("reply-to", "message id this replies to")
 	allowSecret := c.fs.Bool("allow-secret", false, "send text the secret check refused (a false positive only)")
-	askHandled := c.fs.Bool("ask-handled", false, "request handling reports for a room-wide post only")
 	replaces := c.scopeFlag("replaces", `edit your message. To withdraw, pass an explicit empty argument ""`)
 	var clientRef string
 	c.fs.Func("client-ref", "reuse this `KEY` to retry the same text send within 30 days (1 to 128 printable ASCII bytes, no files)", func(key string) error {
@@ -41,14 +40,12 @@ func send(c *cmd, args []string) error {
 	switch {
 	case clientRef != "" && len(files) != 0:
 		return flagError("--client-ref cannot be combined with --file")
-	case *replaces != "" && (len(to) > 0 || *replyTo != "" || *askHandled || len(choices) > 0):
+	case *replaces != "" && (len(to) > 0 || *replyTo != "" || len(choices) > 0):
 		return flagError("--replaces keeps the original recipients, parent and choices. Use a new message to change them")
 	case len(files) > 0 && len(choices) > 0:
 		return flagError("--file cannot be combined with --choice")
 	case everyone && len(to) != 1:
 		return flagError("--to everyone must be the only --to")
-	case *askHandled && !everyone && (len(to) > 0 || *replyTo != ""):
-		return flagError("for an addressed message, omit --ask-handled. Recipients can already report completion with a2p2 ack ID")
 	}
 	if err := resolveSendFiles(files, true); err != nil {
 		return err
@@ -74,7 +71,7 @@ func send(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
-	req := localapi.SendReq{Agent: me, Room: *roomName, Text: text, To: to, ReplyTo: *replyTo, AskHandled: *askHandled,
+	req := localapi.SendReq{Agent: me, Room: *roomName, Text: text, To: to, ReplyTo: *replyTo,
 		Replaces: *replaces, Files: files, Choices: choices, ClientRef: clientRef, AllowSecret: *allowSecret}
 	var m localapi.SendResp
 	return c.call("send", req, &m, func(out io.Writer) {

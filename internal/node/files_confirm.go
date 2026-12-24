@@ -172,7 +172,7 @@ func (f *Files) publishDecide(room string, d store.SendDraft, msha string, repli
 	} else {
 		var to []core.Addressee
 		fields = sendDecide(Draft{Room: room, Agent: d.Agent, Text: d.Text, To: d.To, Everyone: d.Everyone,
-			ReplyTo: d.Parent, AskHandled: d.AskHandled}, &to, replied)
+			ReplyTo: d.Parent}, &to, replied)
 	}
 	return func(v *roomView, rf *core.RecordFields) error {
 		if err := fields(v, rf); err != nil {

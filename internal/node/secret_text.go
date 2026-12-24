@@ -20,7 +20,7 @@ var (
 )
 
 const secretTextMessage = "the text looks like it holds a secret (a key or token); do not paste secrets into messages. " +
-	"If this is a false positive, send again with --allow-secret (MCP: the send tool with allow_secret, and reply_to for a reply; reply and ask_human have none)"
+	"If it holds none, send it from the shell with a2p2 send --allow-secret (for an answer add --reply-to ID)"
 
 func checkSecretText(text string, choices []string, allow bool) error {
 	if allow {

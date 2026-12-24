@@ -83,7 +83,6 @@ func TestSendClientRefWithOtherTextIsRefused(t *testing.T) {
 	for _, in := range []SendInput{
 		{Agent: a, Text: "hello!", ClientRef: "k"},
 		{Agent: a, Text: "hello", ReplyTo: first.ID, ClientRef: "k"},
-		{Agent: a, Text: "hello", AskHandled: true, ClientRef: "k"},
 		{Agent: a, Replaces: first.ID, ClientRef: "k"},
 	} {
 		_, err := e.s.Send(context.Background(), in)

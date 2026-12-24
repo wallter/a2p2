@@ -54,13 +54,12 @@ Getting started
 Talking (as the person at a terminal, or --as <label> for a script)
   In an agent's shell these act as that agent. Away from a terminal, send, ack and
   inbox act as the person only with --person, which the daemon log records.
-  a2p2 send [--room R] [--to AGENT]... [--reply-to ID] [--ask-handled] [--replaces ID] [--allow-secret] TEXT...
+  a2p2 send [--room R] [--to AGENT]... [--reply-to ID] [--replaces ID] [--allow-secret] TEXT...
                                   Use --to label@machine, for example human@1a2b3c4d.
                                   Find machine IDs with a2p2 room list ROOM.
                                   --to everyone posts to the room. Start the text with @everyone
                                   to include agents at level addressed.
                                   Named recipients can already report completion with ack.
-                                  Use --ask-handled only for room-wide posts.
                                   Text whose encoded body is over 16384 bytes exits 6 and says its size: use --file or split it.
                                   Use --replaces ID "" to withdraw. Blank stdin never withdraws.
                                   --choice TEXT (repeatable) offers answers: a question.
@@ -70,7 +69,7 @@ Talking (as the person at a terminal, or --as <label> for a script)
                                   attach up to 8 files. One that looks as if it held a secret waits for
                                   a person's confirm. With --replaces, list kept files as sha384:HEX.
                                   Your own messages never appear in your own unread inbox; check a2p2 history.
-  a2p2 reply [--all | --to AGENT]... [--file PATH]... [--client-ref KEY] [--allow-secret] ID TEXT...
+  a2p2 reply [--all | --to AGENT]... [--file PATH]... [--client-ref KEY] ID TEXT...
                                   Reply to message ID in its room, addressing its author and thread posters
                                   (or --to) and marking the original handled when eligible (if a file
                                   attachment waits for confirm, run a2p2 ack after approval).

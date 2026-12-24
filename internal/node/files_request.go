@@ -42,7 +42,7 @@ func (s FileSend) check() error {
 		return badFile("a send with files names at least one file; a replacement without files is a plain replace")
 	case s.Everyone && len(s.To) > 0:
 		return userErr("a post to everyone names no addressees")
-	case s.Replaces != "" && (s.ReplyTo != "" || len(s.To) > 0 || s.Everyone || s.AskHandled || len(s.Choices) > 0):
+	case s.Replaces != "" && (s.ReplyTo != "" || len(s.To) > 0 || s.Everyone || len(s.Choices) > 0):
 		return userErr("a replacement takes only text and files")
 	case len(s.Choices) > 0:
 		return userErr("a send with files carries no choices")
@@ -60,7 +60,7 @@ func attaches(files []string) bool {
 // the draft without its files, and the files of the version replaced.
 func (f *Files) checkSend(ctx context.Context, s FileSend) (store.SendDraft, *store.MessageFiles, error) {
 	d := store.SendDraft{Agent: s.Agent, Text: s.Text, To: s.To, Everyone: s.Everyone, Parent: s.ReplyTo,
-		AskHandled: s.AskHandled, Replaces: s.Replaces}
+		Replaces: s.Replaces}
 	if err := s.check(); err != nil {
 		return d, nil, err
 	}

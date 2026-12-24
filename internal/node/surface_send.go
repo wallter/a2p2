@@ -14,14 +14,13 @@ import (
 // SendInput is one message to write: a new one, a reply, or new text for one
 // already sent.
 type SendInput struct {
-	Agent      string
-	Room       string
-	Text       string
-	To         []string
-	ReplyTo    string
-	AskHandled bool
-	Replaces   string
-	Choices    []string
+	Agent    string
+	Room     string
+	Text     string
+	To       []string
+	ReplyTo  string
+	Replaces string
+	Choices  []string
 
 	// Files are absolute paths, or sha384:HEX to keep a file of the version
 	// replaced. A send with files may have to wait for the person.
@@ -88,7 +87,7 @@ func (in *SendInput) check() error {
 	}
 	blank := strings.TrimSpace(in.Text) == ""
 	switch {
-	case in.Replaces != "" && (in.ReplyTo != "" || len(in.To) > 0 || in.AskHandled || len(in.Choices) > 0):
+	case in.Replaces != "" && (in.ReplyTo != "" || len(in.To) > 0 || len(in.Choices) > 0):
 		return userErr("replaces takes only new text and files: the addressees, parent and choices stay as they were")
 	case withFiles && in.ClientRef != "":
 		return userErr("a send with files takes no client_ref")
@@ -129,8 +128,7 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 	if err != nil {
 		return Sent{}, err
 	}
-	d := Draft{Room: route.room, Agent: label, Text: in.Text, Choices: in.Choices, ReplyTo: in.ReplyTo, ReplyVersion: in.ReplyVersion,
-		AskHandled: in.AskHandled}
+	d := Draft{Room: route.room, Agent: label, Text: in.Text, Choices: in.Choices, ReplyTo: in.ReplyTo, ReplyVersion: in.ReplyVersion}
 	omitted := 0
 	if in.Replaces == "" {
 		if err := s.addressTo(ctx, route, in.To, &d); err != nil {
@@ -280,4 +278,3 @@ func (s *Surface) Revised(ctx context.Context, id string) (bool, error) {
 	})
 	return revised, err
 }
-

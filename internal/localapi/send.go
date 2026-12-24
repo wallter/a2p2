@@ -33,7 +33,6 @@ type incomingSend struct {
 	Replaces     sendOption `json:"replaces"`
 	ReplyVersion sendOption `json:"reply_version"`
 	ClientRef    sendOption `json:"client_ref"`
-	AskHandled   bool       `json:"ask_handled"`
 	Thread       bool       `json:"thread"`
 	Choices      []string   `json:"choices"`
 	AllowSecret  bool       `json:"allow_secret"`
@@ -60,7 +59,7 @@ func (r *incomingSend) input() (node.SendInput, error) {
 		return node.SendInput{}, userErr(err.Error())
 	}
 	return node.SendInput{Agent: r.Agent, Room: r.Room.value, Text: *r.Text, To: to, Files: files, ReplyTo: r.ReplyTo.value,
-		AskHandled: r.AskHandled, Replaces: r.Replaces.value, Choices: r.Choices, Thread: r.Thread,
+		Replaces: r.Replaces.value, Choices: r.Choices, Thread: r.Thread,
 		ReplyVersion: r.ReplyVersion.value, ClientRef: r.ClientRef.value, AllowSecret: r.AllowSecret}, nil
 }
 

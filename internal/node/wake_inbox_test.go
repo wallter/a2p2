@@ -244,7 +244,7 @@ func TestAHandledReportWakesItsWriterAndNoOneElse(t *testing.T) {
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
 	e.level(bob, "", store.LevelAll)
 	e.level(carol, "", store.LevelAll)
-	q := e.send(SendInput{Agent: alice, Text: "who handles this?", AskHandled: true})
+	q := e.asks("alice", "who handles this?")
 	e.read(bob)
 	e.read(carol)
 	wa, wb, wc := e.arm(alice, ""), e.arm(bob, ""), e.arm(carol, "")
