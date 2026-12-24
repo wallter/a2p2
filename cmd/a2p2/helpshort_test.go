@@ -39,9 +39,8 @@ func TestTheShortHelpNamesOnlyRealCommands(t *testing.T) {
 func TestHelpAllDescribesWhatSendAndAskDoForRoomFiles(t *testing.T) {
 	t.Parallel()
 	for _, w := range []string{
-		"send: this machine's agents send files into the room as they send",
-		"messages; a file that looks like a secret asks you first; ask: you",
-		"are asked before this machine's agents send files into the room",
+		"send: its agents send files into the room without asking; a file that looks like a secret still asks you",
+		"ask: you are asked before they send files into the room",
 	} {
 		if !strings.Contains(helpHeads["room files"], w) {
 			t.Errorf("room files -h lacks %q", w)
