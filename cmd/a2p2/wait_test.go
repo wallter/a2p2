@@ -224,7 +224,8 @@ func TestAWaitThatNobodyReadsOnlySignals(t *testing.T) {
 	defer null.Close()
 	wait := func(args ...string) error {
 		c := newCmd(t.Context(), "wait")
-		c.cl, c.out, c.errOut = d.cl, null, io.Discard
+		// WHY: run wraps the output like this; a bare file hid that no real wait only signalled.
+		c.cl, c.out, c.errOut = d.cl, &printed{w: null}, io.Discard
 		return waitCmd(c, append([]string{"--as", "bob", "--settle", "0"}, args...))
 	}
 	d.mailBob(t, "alice", "one")

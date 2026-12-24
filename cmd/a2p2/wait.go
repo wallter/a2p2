@@ -97,6 +97,9 @@ func waitCmd(c *cmd, args []string) (err error) {
 // goesNowhere reports whether what is written to w is thrown away. A wait then
 // only signals by its end: nobody has read the mail it would print.
 func goesNowhere(w io.Writer) bool {
+	if p, ok := w.(*printed); ok {
+		w = p.w
+	}
 	f, ok := w.(*os.File)
 	if !ok {
 		return false
