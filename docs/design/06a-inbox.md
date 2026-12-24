@@ -442,8 +442,8 @@ The wake hook (D195) is Claude Code's `Stop` hook, `a2p2 hook --harness claude
 everyone that no read has shown at its current version, and shows no text.
 The daemon grants it only if nothing else listens for the label. An ordinary
 wait that opens ends it, and both refusals are `not_allowed`, on which the hook
-ends. It reports the signal before it exits 2; if that fails it goes on
-waiting. While the daemon is away it retries for as long as the session lives,
+ends. It reports the signal, then exits 2; if the report is lost, the next hook
+signals the same mail once more. While the daemon is away it retries for as long as the session lives,
 with pauses of 2 s growing to 30 s: it cannot tell the session anything without
 starting a turn, and ending would leave it deaf. If a daemon of another local
 API number comes during its wait, the hook exits 2 once with a fixed text that
