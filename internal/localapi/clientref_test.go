@@ -3,7 +3,6 @@ package localapi
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 	"testing"
 
@@ -33,8 +32,5 @@ func TestSendClientRefThroughTheLocalAPI(t *testing.T) {
 	err = a.c.Call(context.Background(), "send", SendReq{Agent: bot, Text: "f", Files: []string{"/nonexistent"}, ClientRef: "f1"}, nil)
 	if !errors.As(err, &ae) || ae.Code != node.ErrorInvalid {
 		t.Fatalf("files with a key: %v", err)
-	}
-	if st := call[Status](t, a.c, "status", Empty{}); !slices.Contains(st.Features, FeatureSendClientRef) {
-		t.Fatalf("features %v", st.Features)
 	}
 }

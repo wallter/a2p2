@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sort"
 
@@ -170,6 +171,38 @@ func (m *Machine) SetLevels(ctx context.Context, rooms []string, agent, level st
 
 func (m *Machine) Skipped(ctx context.Context, room, agent string) ([]Entry, error) {
 	return m.skippedPage(ctx, room, agent, nil, 0, viewWindow{})
+}
+
+var errCounted = errors.New("counted enough")
+
+// countSkipped counts what Skipped lists, up to limit.
+func (m *Machine) countSkipped(ctx context.Context, room, agent string, limit int) (n int, err error) {
+	err = m.viewWith(ctx, room, (*roomView).loadForEntries, func(v *roomView) error {
+		g, err := v.agent(agent)
+		if err != nil || g.level == store.LevelAll && len(g.skip) == 0 {
+			return err
+		}
+		if err := v.loadStreams(); err != nil {
+			return err
+		}
+		return v.forAgent(g, agent, func(r *rec) error {
+			if !g.keptOut(r) || r.reason != store.ReasonLive {
+				return nil
+			}
+			ok, err := v.unconfirmed(g, agent, r)
+			if ok {
+				n++
+			}
+			if err == nil && n >= limit {
+				return errCounted
+			}
+			return err
+		})
+	})
+	if errors.Is(err, errCounted) {
+		err = nil
+	}
+	return n, err
 }
 
 func (m *Machine) skippedPage(ctx context.Context, room, agent string, before *entryPosition, limit int, window viewWindow) ([]Entry, error) {

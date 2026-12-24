@@ -22,7 +22,7 @@ func BenchmarkReadingPage(b *testing.B) {
 		for i := range rows {
 			id := fmt.Sprintf("%096x", i)
 			rows[i] = Shown{Key: id, Version: id, Msg: id}
-			reads[i] = Read(rows[i])
+			reads[i] = Read{Key: id, Version: id, Msg: id}
 		}
 		show := func(b *testing.B) {
 			if err := s.Show(ctx, "reader", testRoom, rows); err != nil {
@@ -98,7 +98,7 @@ func TestReadingPagePreservesReceiptsAcrossBatches(t *testing.T) {
 			if listed[r.Key] != r.Version {
 				return SeenPlan{}, fmt.Errorf("receipt %q: got %q, want %q", r.Key, listed[r.Key], r.Version)
 			}
-			p.Reads = append(p.Reads, Read(r))
+			p.Reads = append(p.Reads, Read{Key: r.Key, Version: r.Version, Msg: r.Msg})
 		}
 		p.Reads = append(p.Reads, Read{Key: rows[0].Key, Version: "final", Msg: rows[0].Msg})
 		return p, nil

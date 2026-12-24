@@ -25,16 +25,24 @@ func (e flagError) Is(target error) bool { return target == errUsage }
 
 const textIsAnArgument = "there is no such flag: the text is the last argument (put -- before text that starts with a dash)"
 
+const notFlagsGone = "there is no --not-from or --not-first: a message that starts with FYI wakes nobody, " +
+	"and a2p2 level --as LABEL --room R none keeps a whole room out"
+
 // flagHints say what to run for a flag that agents guess.
 var flagHints = map[string]string{
-	"inbox -unread":  "a2p2 inbox reads the unread messages already; leave --unread out",
-	"history -last":  "give the number with -n N",
-	"send -body":     textIsAnArgument,
-	"send -message":  textIsAnArgument,
-	"send -m":        textIsAnArgument,
-	"reply -body":    textIsAnArgument,
-	"reply -message": textIsAnArgument,
-	"reply -m":       textIsAnArgument,
+	"inbox -wait":      "there is no inbox --wait: a2p2 wait --as LABEL waits for new mail and prints it",
+	"inbox -not-from":  notFlagsGone,
+	"inbox -not-first": notFlagsGone,
+	"wait -not-from":   notFlagsGone,
+	"wait -not-first":  notFlagsGone,
+	"inbox -unread":    "a2p2 inbox reads the unread messages already; leave --unread out",
+	"history -last":    "give the number with -n N",
+	"send -body":       textIsAnArgument,
+	"send -message":    textIsAnArgument,
+	"send -m":          textIsAnArgument,
+	"reply -body":      textIsAnArgument,
+	"reply -message":   textIsAnArgument,
+	"reply -m":         textIsAnArgument,
 }
 
 func flagLine(name, msg string) string {

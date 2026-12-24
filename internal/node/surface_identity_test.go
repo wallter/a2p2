@@ -172,7 +172,7 @@ func TestAMachineSharingThisMachinesShortIDIsShownInFull(t *testing.T) {
 		t.Fatalf("status human %q shared %v", sv.Human, sv.Shared)
 	}
 
-	if _, err := s.Inbox(ctx, b.ID, room, InboxOpts{Mark: true, From: []string{"claude-x", "claude-x@" + short(victim.id)}}); err == nil ||
+	if _, err := s.Inbox(ctx, b.ID, room, InboxOpts{From: []string{"claude-x", "claude-x@" + short(victim.id)}}); err == nil ||
 		!strings.Contains(err.Error(), "share that short id") {
 		t.Fatalf("a shared short id alongside a bare sender: %v", err)
 	}
@@ -428,20 +428,26 @@ func TestIdentityReportsWidestOpenWaitPerRoom(t *testing.T) {
 			t.Fatalf("want listening=%v local=%q team=%q, got %+v (%v)", listening, local, team, got, err)
 		}
 	}
-	plain := s.board.openWait(label, waitScope{})
+	open := func(kind string, rooms ...string) func() {
+		_, end, err := s.board.begin(t.Context(), label, ListenOpts{Kind: ListenWatch}, waitScope{kind: kind, rooms: rooms})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return func() { end(EndedClosed) }
+	}
+	plain := open("")
 	check(true, "", "")
-	filtered := s.board.openWait(label, waitScope{room, "filtered"})
+	filtered := open("filtered", room)
 	check(true, "", "filtered")
-	all := s.board.openWait(label, waitScope{"", "unfiltered"})
-	same := s.board.openWait(label, waitScope{"", "unfiltered"})
+	all := open("unfiltered")
+	same := open("unfiltered")
 	check(true, "unfiltered", "unfiltered")
-	all()
 	all()
 	check(true, "unfiltered", "unfiltered")
 	same()
 	check(true, "", "filtered")
-	broad := s.board.openWait(label, waitScope{"", "filtered"})
-	local := s.board.openWait(label, waitScope{s.local, "unfiltered"})
+	broad := open("filtered")
+	local := open("unfiltered", s.local)
 	check(true, "unfiltered", "filtered")
 	filtered()
 	local()

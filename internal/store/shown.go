@@ -15,10 +15,24 @@ const requestMarkPrefix = "q:"
 
 func RequestMarkKey(id string) string { return requestMarkPrefix + id }
 
+// How a message was shown to the agent.
+const (
+	ShownListed  = 0
+	ShownPrinted = 1 // whole, by a wait: the agent's next wait marks it seen
+	ShownCut     = 2 // only the start of its text: unread until a read gives it whole
+)
+
 type Shown struct {
 	Key     string
 	Version string
 	Msg     string
+	How     int
+}
+
+// Receipt is the version of a message that a read showed, and how.
+type Receipt struct {
+	Version string
+	How     int
 }
 
 func (s *Store) Show(ctx context.Context, agent, room string, rows []Shown) error {
@@ -54,7 +68,7 @@ func (s *Store) ShowAt(ctx context.Context, agent, room string, gen int64, rows 
 			for n < min(len(rows), readingBatch) && strings.HasPrefix(rows[n].Key, textMarkPrefix) == mark {
 				n++
 			}
-			res, err := writeReadingBatch(tx, putShown, agent, room, rows[:n])
+			res, err := writeShown(tx, agent, room, rows[:n])
 			if err != nil {
 				return err
 			}
@@ -77,25 +91,65 @@ func (s *Store) ShowAt(ctx context.Context, agent, room string, gen int64, rows 
 const (
 	readingBatch   = 128
 	readingColumns = " (agent, room, key, version, msg) VALUES (?1,?2,?,?,?)"
-	putShown       = "INSERT INTO shown" + readingColumns
 	putReads       = "INSERT INTO reads" + readingColumns
 	updateReading  = `
 		ON CONFLICT (agent, room, key) DO UPDATE SET version = excluded.version, msg = excluded.msg
 		WHERE version <> excluded.version OR msg <> excluded.msg`
 )
 
-func writeReadingBatch[T Shown | Read](tx *sql.Tx, insert, agent, room string, batch []T) (sql.Result, error) {
-	if len(batch) == 1 {
-		r := Read(batch[0])
-		return tx.Exec(insert+updateReading, agent, room, r.Key, r.Version, r.Msg)
-	}
+func writeReads(tx *sql.Tx, agent, room string, batch []Read) (sql.Result, error) {
 	args := make([]any, 2, 2+len(batch)*3)
 	args[0], args[1] = agent, room
-	for _, item := range batch {
-		r := Read(item)
+	for _, r := range batch {
 		args = append(args, r.Key, r.Version, r.Msg)
 	}
-	return tx.Exec(insert+strings.Repeat(",(?1,?2,?,?,?)", len(batch)-1)+updateReading, args...)
+	return tx.Exec(putReads+strings.Repeat(",(?1,?2,?,?,?)", len(batch)-1)+updateReading, args...)
+}
+
+// writeShown records rows. A new version starts as it was shown now; the same
+// version keeps what is already known of it, unless it is now shown cut.
+func writeShown(tx *sql.Tx, agent, room string, batch []Shown) (sql.Result, error) {
+	args := make([]any, 2, 2+len(batch)*4)
+	args[0], args[1] = agent, room
+	for _, r := range batch {
+		args = append(args, r.Key, r.Version, r.Msg, r.How)
+	}
+	return tx.Exec("INSERT INTO shown (agent, room, key, version, msg, how) VALUES (?1,?2,?,?,?,?)"+
+		strings.Repeat(",(?1,?2,?,?,?,?)", len(batch)-1)+`
+		ON CONFLICT (agent, room, key) DO UPDATE SET version = excluded.version, msg = excluded.msg, how = excluded.how
+		WHERE version <> excluded.version OR msg <> excluded.msg OR excluded.how > how`, args...)
+}
+
+// Printed records that a wait printed these versions, which a read listed whole.
+func (s *Store) Printed(ctx context.Context, agent string, reads []Read) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		stateOf(tx).inboxUnchanged = true
+		for _, r := range reads {
+			if _, err := tx.Exec(`UPDATE shown SET how = ? WHERE agent = ? AND key = ? AND version = ? AND how = ?`,
+				ShownPrinted, agent, r.Key, r.Version, ShownListed); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// CutShown lists the messages whose text no read has given the agent whole.
+func (s *Store) CutShown(ctx context.Context, agent string) ([]Shown, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT key, version, msg FROM shown WHERE agent = ? AND how = ?`, agent, ShownCut)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Shown
+	for rows.Next() {
+		r := Shown{How: ShownCut}
+		if err := rows.Scan(&r.Key, &r.Version, &r.Msg); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }
 
 func deleteReceipts(tx *sql.Tx, agent, room string, batch []Read) error {
@@ -140,6 +194,25 @@ func (rd *Reader) Receipts(agent, room string) (map[string]string, error) {
 			return nil, err
 		}
 		out[k] = v
+	}
+	return out, rows.Err()
+}
+
+// HowShown lists the agent's receipts in a room and how each was shown.
+func (rd *Reader) HowShown(agent, room string) (map[string]Receipt, error) {
+	rows, err := rd.tx.Query(`SELECT key, version, how FROM shown WHERE agent = ? AND room = ? AND key NOT LIKE 's:%'`, agent, room)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]Receipt{}
+	for rows.Next() {
+		var k string
+		var r Receipt
+		if err := rows.Scan(&k, &r.Version, &r.How); err != nil {
+			return nil, err
+		}
+		out[k] = r
 	}
 	return out, rows.Err()
 }

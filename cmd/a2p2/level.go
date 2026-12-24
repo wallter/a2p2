@@ -47,11 +47,6 @@ func levelCmd(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
-	if level != "" && *allRooms {
-		if err := localapi.RequireFeatures(actor.Features, localapi.FeatureDefaultLevel); err != nil {
-			return err
-		}
-	}
 	var ls localapi.LevelResp
 	err = c.call("level", localapi.LevelReq{Agent: actor.ID, Room: *roomName, Level: level}, &ls, func(out io.Writer) {
 		if level != "" {

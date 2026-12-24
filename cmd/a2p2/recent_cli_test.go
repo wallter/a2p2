@@ -32,7 +32,7 @@ func TestStatusLeavesOutFinishedAgentsAndAllKeepsThem(t *testing.T) {
 	for i := range 3 {
 		st.Agents = append(st.Agents, store.Agent{ID: fmt.Sprintf("done%d@0a0a0a0a", i), Harness: "claude", LastSeen: now.Add(-node.IdleAfter - time.Hour)})
 	}
-	d := newDaemonForCLIWith(t, answer("/v2/status", st))
+	d := newDaemonForCLIWith(t, answer(localapi.Prefix+"status", st))
 	out, _, err := d.run(t, false, "", "status")
 	if err != nil || !strings.Contains(out, "busy@0a0a0a0a") || strings.Contains(out, "done") || !strings.Contains(out, "and 3 not active in") {
 		t.Fatalf("status: %v\n%s", err, out)
@@ -64,7 +64,7 @@ func TestStatusCapsRecentAgentsAndDeduplicatesTimestamps(t *testing.T) {
 	st.Agents = append(st.Agents, store.Agent{
 		ID: "old0@0a0a0a0a", Harness: "opencode", LastSeen: now.Add(-node.IdleAfter - time.Hour),
 	})
-	d := newDaemonForCLIWith(t, answer("/v2/status", st))
+	d := newDaemonForCLIWith(t, answer(localapi.Prefix+"status", st))
 	out, _, err := d.run(t, false, "", "status")
 	if err != nil {
 		t.Fatalf("status: %v", err)
@@ -98,7 +98,7 @@ func TestJoinTokenTextLabeledFormatsAndIsolatesRoomLabels(t *testing.T) {
 
 func TestSendSaysOnStderrWhichMachineIsQuiet(t *testing.T) {
 	t.Parallel()
-	d := newDaemonForCLIWith(t, answer("/v2/send", localapi.SendResp{ID: "m1", To: []string{"bob@2b802b12"},
+	d := newDaemonForCLIWith(t, answer(localapi.Prefix+"send", localapi.SendResp{ID: "m1", To: []string{"bob@2b802b12"},
 		Quiet: []localapi.QuietMachine{{Machine: "2b802b12", LastHeard: "2026-11-28T19:51:23.719Z"}}}))
 	out, serr, err := d.run(t, false, "", "send", "--as", "alice", "--to", "bob@2b802b12", "hi")
 	if err != nil || !strings.Contains(serr, "2b802b12 (last 2026-11-28T19:51Z)") || strings.Contains(out, "2026-11-28") {

@@ -33,28 +33,27 @@ func notNegative(flagName string, n int) error {
 }
 
 type cmd struct {
-	ctx         context.Context
-	registerFor time.Duration
-	namedActor  bool // said whom an agent's shell acts as
-	shellLabel  string
-	fs          *flag.FlagSet
-	json        *bool
-	as          *string
-	person      *bool
-	home        string
-	cl          *localapi.Client
-	out         io.Writer
-	errOut      io.Writer
-	in          *bufio.Reader
-	rawIn       io.Reader
-	inEnded     bool
-	term        func() bool
-	noSignals   bool
-	pace        waitPace
-	flags       flagSink
-	helpText    strings.Builder
-	help        bool
-	sub         string
+	ctx        context.Context
+	namedActor bool // said whom an agent's shell acts as
+	shellLabel string
+	fs         *flag.FlagSet
+	json       *bool
+	as         *string
+	person     *bool
+	home       string
+	cl         *localapi.Client
+	out        io.Writer
+	errOut     io.Writer
+	in         *bufio.Reader
+	rawIn      io.Reader
+	inEnded    bool
+	term       func() bool
+	restart    func(path string, args []string) error // startAgain, but for tests
+	pace       waitPace
+	flags      flagSink
+	helpText   strings.Builder
+	help       bool
+	sub        string
 }
 
 func (c *cmd) stdout() io.Writer {

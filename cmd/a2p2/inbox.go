@@ -6,15 +6,12 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"regexp"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
-	"github.com/wallter/a2p2/internal/store"
 )
 
 func historyCommand(room string) string {
@@ -30,15 +27,6 @@ func (c *cmd) inboxFilters(from, first *[]string) {
 	})
 	c.selector("first", "only messages whose first word is WORD, a trailing colon optional, case-sensitive: DONE (repeatable: any of them)", func(s string) {
 		*first = append(*first, s)
-	})
-}
-
-func (c *cmd) excludeFilters(notFrom, notFirst *[]string) {
-	c.selector("not-from", "leave out messages from this author, LABEL or LABEL@MACHINE (repeatable): they stay unread", func(s string) {
-		*notFrom = append(*notFrom, s)
-	})
-	c.selector("not-first", "leave out messages whose first word is WORD, a trailing colon optional, case-sensitive (repeatable): they stay unread", func(s string) {
-		*notFirst = append(*notFirst, s)
 	})
 }
 
@@ -61,48 +49,34 @@ func (rooms multi) scope() (string, []string) {
 
 func inbox(c *cmd, args []string) error {
 	rooms := c.inboxRooms()
-	wait := c.fs.Int("wait", 0, "wait up to this many seconds (at most 604800, 7 days) for a message")
-	maxBytes := c.fs.Int("max-bytes", 0, "inbox page budget in bytes (without the flag: 18000 for an agent, 9500 under Antigravity, no limit for the person; 0 means no limit)")
+	maxBytes := c.fs.Int("max-bytes", 0, "page budget in bytes (default: 18000 for an agent, 9500 under Antigravity, no limit for the person)")
 	limit := c.fs.Int("limit", 0, "at most this many entries")
 	peek := c.fs.Bool("peek", false, "do not mark the entries as seen")
-	thread := c.scopeFlag("thread", "show this message's thread (or the replies under it); marks nothing")
-	after := c.scopeFlag("after", "only messages after ID (with --thread --wait, sets the wait baseline and prints the full thread)")
+	thread := c.scopeFlag("thread", "show this message's thread (or the replies under it)")
+	after := c.scopeFlag("after", "with --thread: only messages after ID")
 	before := c.scopeFlag("before", "with --thread and --after: stop before ID, as a thread view's hint says")
-	var from, first, notFrom, notFirst []string
+	var from, first []string
 	c.inboxFilters(&from, &first)
-	c.excludeFilters(&notFrom, &notFirst)
 	if err := c.fs.Parse(args); err != nil {
 		return errUsage
 	}
 	if c.fs.NArg() > 0 {
-		return usagef("a2p2 inbox [--room R]... [--wait SECONDS] [--limit N] [--max-bytes N] [--peek] [--thread ID] [--after ID] [--from LABEL] [--first WORD] [--not-first WORD]: takes no arguments")
-	}
-	waitFor, err := inboxWait(*wait)
-	if err != nil {
-		return err
+		return usagef("a2p2 inbox [--room R]... [--limit N] [--max-bytes N] [--peek] [--from LABEL] [--first WORD], or --thread ID [--after ID] [--max-bytes N]: takes no arguments")
 	}
 	if err := notNegative("--limit", *limit); err != nil {
 		return err
 	}
 	roomName, names := rooms.scope()
-	if len(names) > 0 && *thread != "" {
-		return flagError("use at most one --room with --thread")
+	if n := *maxBytes; n != 0 && (n < node.MinInboxBytes || n > node.MaxInboxBytes) {
+		return flagError(fmt.Sprintf("--max-bytes takes 0 or %d to %d", node.MinInboxBytes, node.MaxInboxBytes))
 	}
-	if *maxBytes != 0 {
-		if *maxBytes < node.MinInboxBytes || *maxBytes > node.MaxInboxBytes {
-			return flagError(fmt.Sprintf("--max-bytes takes 0 or %d to %d", node.MinInboxBytes, node.MaxInboxBytes))
-		}
-		if *thread != "" && waitFor > 0 {
-			return flagError("--max-bytes cannot be combined with --thread --wait")
-		}
-	}
-	filtered := *after != "" || len(from) > 0 || len(first) > 0 || len(notFrom) > 0 || len(notFirst) > 0
-	threadView := *thread != "" && waitFor == 0
-	if *before != "" && (!threadView || *after == "") {
+	switch {
+	case *before != "" && (*thread == "" || *after == ""):
 		return flagError("--before goes with --thread ID --after ID, as a thread view's hint gives them")
-	}
-	if threadView && (len(*rooms) > 0 || *limit > 0 || len(from) > 0 || len(first) > 0 || len(notFrom) > 0 || len(notFirst) > 0) {
-		return flagError("for a thread view use --thread ID [--after ID] [--max-bytes N]. Leave out --room, --limit, --from, --first, --not-from and --not-first")
+	case *after != "" && *thread == "":
+		return flagError("--after goes with --thread ID")
+	case *thread != "" && (len(*rooms) > 0 || *limit > 0 || len(from) > 0 || len(first) > 0):
+		return flagError("for a thread view use --thread ID [--after ID] [--max-bytes N]. Leave out --room, --limit, --from and --first")
 	}
 
 	registration, err := c.registerActor("inbox", !*peek && *thread == "")
@@ -115,10 +89,10 @@ func inbox(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
-	if threadView {
+	if *thread != "" {
 		budget := threadBudget{bytes: *maxBytes, given: c.flagSet("max-bytes")}
 		req := localapi.ThreadReq{Agent: me, ID: *thread, After: *after, Before: *before}
-		if err := budget.apply(&req, registration.Features); err != nil {
+		if err := budget.apply(&req); err != nil {
 			return err
 		}
 		var th localapi.Entries
@@ -126,16 +100,12 @@ func inbox(c *cmd, args []string) error {
 			printThread(out, th, req, budget, as)
 		})
 	}
-	if *thread != "" {
-		q := localapi.InboxReq{Agent: me, Room: roomName, Limit: *limit, After: *after, From: from, First: first, NotFrom: notFrom, NotFirst: notFirst, Thread: *thread}
-		return c.threadWait(cl, q, waitFor, as, registration.Features)
-	}
-
-	q := localapi.InboxReq{Agent: me, Room: roomName, Rooms: names, Older: !*peek, MaxBytes: *maxBytes, Limit: *limit, After: *after, From: from, First: first, NotFrom: notFrom, NotFirst: notFirst}
-	if !c.flagSet("max-bytes") {
+	q := localapi.InboxReq{Agent: me, Room: roomName, Rooms: names, Older: !*peek, MaxBytes: *maxBytes, Limit: *limit, From: from, First: first}
+	if *maxBytes == 0 {
 		agentPage(&q)
 	}
-	raw, res, err := c.guardedRead(cl, q, waitFor, registration.Features)
+	var res localapi.InboxResp
+	raw, err := cl.CallRaw(c.ctx, "inbox", q, &res)
 	if err != nil {
 		return err
 	}
@@ -143,47 +113,15 @@ func inbox(c *cmd, args []string) error {
 	if !*c.json {
 		buf := bytes.NewBuffer(raw[:0])
 		if len(res.Entries) == 0 {
-			none := "no unread messages"
-			if filtered {
-				none = "no matching unread messages"
-			}
-			if waitFor > 0 {
-
-				fmt.Fprintf(buf, "%s (waited %d s)\n", none, int(waitFor.Seconds()))
-			} else {
-				buf.WriteString(none + "\n")
-			}
-			if len(res.Filtered) > 0 {
-				buf.WriteString(filteredNote(res.Filtered, len(*rooms) > 0, me) + "\n")
-			}
-			if res.Earlier > 0 {
-				n, cmd := res.Earlier, historyCommand(roomName)
-
-				if len(res.EarlierRooms) > 0 {
-					n, cmd = res.EarlierRooms[0].Count, historyCommand(res.EarlierRooms[0].Select)
-				}
-				buf.WriteString(node.NewHereNote(strings.SplitN(me, "@", 2)[0], n, cmd) + "\n")
-			}
+			buf.WriteString(emptyInbox(res, len(from)+len(first) > 0, me, roomName) + "\n")
 		}
-		for _, e := range res.Entries {
-			printEntry(buf, e, as, roomName == "")
-		}
-		if res.Older > 0 {
-			fmt.Fprintf(buf, "(%s: see %s)\n", node.OlderPosts(res.Older), historyCommand(roomName))
-		}
-		if len(res.Waiting) > 0 {
-			fmt.Fprintf(buf, "(%d stream(s) still being fetched from other machines)\n", len(res.Waiting))
-		}
+		printUnread(buf, res, as, roomName)
 		if res.More > 0 {
-			more := moreUnread(res)
-			switch {
-			case !q.AsSent:
-				fmt.Fprintf(buf, "(%s: run a2p2 inbox again)\n", more)
-			case *peek:
-				fmt.Fprintf(buf, "(%s: --peek marks nothing, so run it without --peek to read on)\n", more)
-			default:
-				fmt.Fprintf(buf, "(%s: run the same command again to read them)\n", more)
+			next := "run a2p2 inbox again to read on"
+			if *peek {
+				next = "--peek marks nothing, so run it without --peek to read on"
 			}
+			fmt.Fprintf(buf, "(%s: %s)\n", moreUnread(res), next)
 		}
 		raw = buf.Bytes()
 	}
@@ -192,9 +130,6 @@ func inbox(c *cmd, args []string) error {
 		return err
 	}
 	if len(res.Entries) == 0 {
-		if waitFor > 0 {
-			return errWaitRanOut
-		}
 		return nil
 	}
 	if *peek {
@@ -205,6 +140,38 @@ func inbox(c *cmd, args []string) error {
 	}
 	seen := localapi.SeenReq{Agent: me, Entries: res.SeenEntries()}
 	return cl.Call(c.ctx, "seen", seen, nil)
+}
+
+// emptyInbox is the one line of a read that found nothing.
+func emptyInbox(res localapi.InboxResp, filtered bool, me, room string) string {
+	line := "no unread messages"
+	if filtered {
+		line = "no matching unread messages"
+	}
+	if res.Earlier > 0 {
+		n, cmd := res.Earlier, historyCommand(room)
+		if len(res.EarlierRooms) > 0 {
+			n, cmd = res.EarlierRooms[0].Count, historyCommand(res.EarlierRooms[0].Select)
+		}
+		return line + "; " + node.NewHereNote(strings.SplitN(me, "@", 2)[0], n, cmd)
+	}
+	if left := node.LeftOutText(res.LeftOut); left != "" {
+		line += "; " + left + ": a2p2 history --skipped " + actorFlag(me)
+	}
+	return line
+}
+
+// printUnread prints a page of unread mail, for inbox and wait alike.
+func printUnread(w io.Writer, res localapi.InboxResp, as, room string) {
+	for _, e := range res.Entries {
+		printEntry(w, e, as, room == "")
+	}
+	if res.Older > 0 {
+		fmt.Fprintf(w, "(%s: see %s)\n", node.OlderPosts(res.Older), historyCommand(room))
+	}
+	if len(res.Waiting) > 0 {
+		fmt.Fprintf(w, "(%d stream(s) still being fetched from other machines)\n", len(res.Waiting))
+	}
 }
 
 // moreUnread counts what a page left out.
@@ -227,37 +194,6 @@ func agentPage(q *localapi.InboxReq) {
 	harness, _ := agentShell()
 	n := node.AgentPageBytes(harness)
 	q.MaxBytes, q.Ceiling, q.AsSent = n, n, true
-}
-
-var plainRoomName = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
-
-func filteredNote(filtered []localapi.RoomLevel, chosen bool, me string) string {
-	const maxListed = 3
-	var names, levels []string
-	who := actorFlag(me)
-	for _, r := range filtered[:min(len(filtered), maxListed)] {
-		label := r.RoomLabel
-		if label == "" {
-			label = r.Room
-		}
-		what := "mail naming you, thread replies and @everyone"
-		if r.Level == store.LevelNone {
-			what = "new mail skipped"
-		}
-		names = append(names, fmt.Sprintf("%s is at level %s (%s)", display.EscapeDisplay(label), r.Level, what))
-		name := r.RoomLabel
-		if !plainRoomName.MatchString(name) {
-			name = r.Room
-		}
-		levels = append(levels, fmt.Sprintf("a2p2 level %s --room %s all", who, name))
-	}
-	if extra := len(filtered) - len(names); extra > 0 {
-		names = append(names, fmt.Sprintf("+%d more", extra))
-	}
-	if !chosen && len(filtered) > 1 {
-		levels = []string{fmt.Sprintf("a2p2 level %s --all-rooms all", who)}
-	}
-	return fmt.Sprintf("%s. What was left out: a2p2 history --skipped %s. To get everything from now on: %s", strings.Join(names, ", "), who, strings.Join(levels, "; "))
 }
 
 func actorFlag(me string) string {
@@ -296,45 +232,3 @@ const (
 	exitWaitRanOut = 3
 	exitTooLong    = 6
 )
-
-func (c *cmd) threadWait(cl *localapi.Client, q localapi.InboxReq, wait time.Duration, as string, features []string) error {
-
-	raw, res, err := c.guardedRead(cl, q, wait, features)
-	if err != nil {
-		return err
-	}
-
-	other := len(res.Entries) + res.More
-	if *c.json {
-		entries := res.ThreadEntries
-		if entries == nil {
-			entries = []localapi.Entry{}
-		}
-		if err := newJSONEncoder(c.stdout()).Encode(struct {
-			Entries     []localapi.Entry `json:"entries"`
-			OtherUnread int              `json:"other_unread"`
-			ThreadNew   bool             `json:"thread_new"`
-		}{entries, other, res.ThreadNew}); err != nil {
-			return err
-		}
-	} else {
-
-		buf := bytes.NewBuffer(raw[:0])
-		for _, e := range res.ThreadEntries {
-			printEntry(buf, e, as, false)
-		}
-		if !res.ThreadNew && !res.OtherNew {
-			fmt.Fprintf(buf, "(nothing new in this thread after waiting %d s)\n", int(wait.Seconds()))
-		}
-		if other > 0 {
-			fmt.Fprintf(buf, "(%d other unread message(s): run a2p2 inbox to read them)\n", other)
-		}
-		if _, err := c.stdout().Write(buf.Bytes()); err != nil {
-			return err
-		}
-	}
-	if !res.ThreadNew && !res.OtherNew {
-		return errWaitRanOut
-	}
-	return nil
-}

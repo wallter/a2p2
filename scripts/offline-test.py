@@ -130,12 +130,8 @@ def session():
         expected = cli("version", binary=binary).strip().removeprefix("a2p2 ")
         if versions["daemon_version"] != expected or status["version"] != expected:
             raise RuntimeError("unexpected daemon build")
-        if binary == "./a2p2" or "daemon_features" in versions:
-            if versions.get("daemon_features") != status["features"]:
-                raise RuntimeError("version and status disagree on daemon features")
-        if binary == "./a2p2" and (versions.get("daemon_api_prefix") != "/v2/"
-                                    or "seen_next" not in (versions.get("daemon_features") or [])):
-            raise RuntimeError("new daemon did not advertise combined paging")
+        if binary == "./a2p2" and not versions.get("daemon_api"):
+            raise RuntimeError("new daemon did not say the number of its local API")
         return status["node"]
 
     def restart(binary="./a2p2"):
@@ -176,7 +172,7 @@ def session():
         if (message["text"] != "build log" or file["name"] != source.name
                 or file["sha384"] != digest or file["size"] != len(body)):
             raise RuntimeError("unexpected attachment metadata after restart")
-        saved = tool("inbox", fetch=file["sha384"], seen=page["seen"])
+        saved = tool("inbox", fetch=file["sha384"])
         if saved["state"] != "here" or saved["size"] != len(body):
             raise RuntimeError("attachment unavailable after restart")
         copy = Path(saved["path"]).resolve()
@@ -185,12 +181,8 @@ def session():
         results = json.dumps([page, saved])
         if body.decode().strip() in results or base64.b64encode(body).decode() in results:
             raise RuntimeError("MCP included attachment contents in a tool result")
-        # Earlier MCP clients confirmed on fetch but omitted the count.
-        # Check the daemon independently before another MCP call can confirm.
-        if (first == "./a2p2" or "confirmed" in saved) and saved.get("confirmed") != 1:
-            raise RuntimeError("unexpected fetch confirmation count")
         if json.loads(cli("inbox", "--as", "reviewer", "--peek", "--json"))["entries"]:
-            raise RuntimeError("attachment message repeated after fetch")
+            raise RuntimeError("attachment message repeated after it was read")
 
     try:
         if "schema absent" not in cli("version", "--check-schema") or Path("state").exists():
@@ -198,44 +190,38 @@ def session():
         node = start(first)
         if "network off" not in " ".join(cli("net", "check", binary=first).split()):
             raise RuntimeError("expected networking off by default")
-        with mcp(first, "reviewer") as tool:
-            # A new agent starts at level addressed (D165).
-            cli("level", "--as", "reviewer", "--all-rooms", "all", binary=first)
-            cli("send", "--as", "author", "offline smoke", binary=first)
-            page = tool("inbox", room="local")
-            if [m["text"] for m in page["messages"]] != ["offline smoke"]:
-                raise RuntimeError("unexpected local page")
-            # Use the candidate CLI on both sides of the restart. The previous
-            # daemon understands client_ref even if its CLI lacks the flag.
-            send = ("send", "--client-ref", "build-42", "--as", "author", "--json", "build ready")
-            posted = json.loads(cli(*send))
-            if not posted.get("id") or posted.get("already"):
-                raise RuntimeError("first keyed send did not create a message")
-            # A fresh sender must recover the CLI post on either daemon.
-            # Keep the original reader and its unconfirmed page alive.
-            def recover(phase):
-                with mcp("./a2p2", "author") as author:
-                    recovered = author("send", client_ref="build-42", text="build ready")
-                if (recovered.get("already") is not True
-                        or recovered.get("id") not in (posted["id"], posted["id"][:12])):
-                    raise RuntimeError(f"MCP failed to recover the CLI send {phase} restart")
-
-            recover("before")
-            restart(first)
-            recover("after")
+        # A new agent starts at level addressed (D165).
+        cli("level", "--as", "reviewer", "--all-rooms", "all", binary=first)
+        cli("send", "--as", "author", "offline smoke", binary=first)
+        page = json.loads(cli("inbox", "--as", "reviewer", "--json", binary=first))
+        if [m["text"] for m in page["entries"]] != ["offline smoke"]:
+            raise RuntimeError("unexpected local page")
+        send = ("send", "--client-ref", "build-42", "--as", "author", "--json", "build ready")
+        posted = json.loads(cli(*send, binary=first))
+        if not posted.get("id") or posted.get("already"):
+            raise RuntimeError("first keyed send did not create a message")
+        # Programs and daemon of two versions do not talk to each other, so
+        # from here on everything is the candidate. The home is the same.
+        restart(first)
+        with mcp("./a2p2", "reviewer") as tool:
+            with mcp("./a2p2", "author") as author:
+                recovered = author("send", client_ref="build-42", text="build ready")
+            if (recovered.get("already") is not True
+                    or recovered.get("id") not in (posted["id"], posted["id"][:12])):
+                raise RuntimeError("MCP failed to recover the CLI send after restart")
             replay = json.loads(cli(*send))
             if replay.get("id") != posted["id"] or replay.get("already") is not True:
                 raise RuntimeError("retry did not recover the original send across restart")
             cli("send", "--as", "author", "after upgrade")
-            page = tool("inbox", room="local", seen=page["seen"])
+            page = tool("inbox", room="local")
             if sorted(m["text"] for m in page["messages"]) != ["after upgrade", "build ready"]:
                 raise RuntimeError("upgrade repeated or skipped mail")
             # MCP normally shows the first 12 hex digits, CLI JSON the full ID.
             received = next(m["id"] for m in page["messages"] if m["text"] == "build ready")
             if received not in (posted["id"], posted["id"][:12]):
                 raise RuntimeError("MCP received a different message for the retried send")
-            if tool("inbox", room="local", seen=page["seen"]).get("messages"):
-                raise RuntimeError("reviewed page repeated")
+            if tool("inbox", room="local").get("messages"):
+                raise RuntimeError("page repeated")
 
             with subprocess.Popen(
                 ["./a2p2", "wait", "--as", "reviewer", "--room", "local",
@@ -245,7 +231,7 @@ def session():
                     listening(wait)
                     restart()
                     listening(wait)
-                    posted = json.loads(cli("send", "--as", "author", "--json", "after reconnect"))
+                    cli("send", "--as", "author", "after reconnect")
                     line, _ = wait.communicate(timeout=5)
                     if wait.returncode or "after reconnect" not in line:
                         raise RuntimeError("expected one report of the mail after reconnect")
@@ -253,7 +239,12 @@ def session():
                     if wait.poll() is None:
                         wait.kill()
 
-            # A distinct filter owns a separate mark for the same unread mail.
+            # The next wait marks read what the last one printed.
+            again = subprocess.run(["./a2p2", "wait", "--as", "reviewer", "--wait", "1"])
+            if again.returncode != 3 or tool("inbox").get("messages"):
+                raise RuntimeError("mail that a wait printed came again")
+            posted = json.loads(cli("send", "--as", "author", "--json", "after the wait"))
+
             # Wait for the adapter AND the next open wait before stopping the
             # daemon. The adapter alone cannot tell us the mark was committed.
             Path("prompts").touch()
@@ -285,7 +276,7 @@ printf '%s\\n' "$1" >> prompts
                     page = tool("inbox", room="local")
                     if sorted(m["text"] for m in page["messages"]) != ["after edit", "unrelated update"]:
                         raise RuntimeError("wait consumed or repeated mail")
-                    if tool("inbox", room="local", seen=page["seen"]).get("messages"):
+                    if tool("inbox", room="local").get("messages"):
                         raise RuntimeError("reviewed edit or unrelated mail repeated")
                     # The second grouping window can grow to four seconds.
                     # A wake from confirmation must not count as the next post.
@@ -305,8 +296,8 @@ printf '%s\\n' "$1" >> prompts
             page = tool("inbox", room="local")
             if [m["text"] for m in page["messages"]] != ["after confirmation"]:
                 raise RuntimeError("unexpected mail after confirmation")
-            if tool("inbox", room="local", seen=page["seen"]).get("messages"):
-                raise RuntimeError("final confirmation failed")
+            if tool("inbox", room="local").get("messages"):
+                raise RuntimeError("last page repeated")
             attachment(tool)
     finally:
         subprocess.run(["./a2p2", "stop"], check=sys.exc_info()[0] is None)
@@ -392,8 +383,8 @@ def check(work):
         print("offline-test: incompatible database refused unchanged, original mail recovered.")
     print("offline-test: newer schema refused unchanged by daemon and CLI.")
     print("offline-test: CLI and MCP recovered the same send across restart. Reader received one copy.")
-    print("offline-test: MCP fetched and confirmed a local attachment after restart.")
-    print("offline-test: MCP confirmed mail across a daemon change. CLI wait reconnected. "
+    print("offline-test: MCP read and fetched a local attachment after restart.")
+    print("offline-test: MCP read mail once across a daemon change. CLI wait reconnected. "
           "Watcher ignored unrelated mail and signalled the edit and next post. "
           "No IP connection or send observed. Executables unchanged.")
 

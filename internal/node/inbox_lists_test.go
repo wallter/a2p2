@@ -3,13 +3,9 @@ package node
 import (
 	"context"
 	"errors"
-	"slices"
 	"strconv"
 	"testing"
-	"testing/synctest"
 	"time"
-
-	"github.com/wallter/a2p2/internal/store"
 )
 
 func TestAWaitingInboxReturnsAMessageWithItsFileListWhenTheListComesLater(t *testing.T) {
@@ -27,79 +23,16 @@ func TestAWaitingInboxReturnsAMessageWithItsFileListWhenTheListComesLater(t *tes
 	})
 }
 
-func TestAMarkedWaitReportsOnlyOnceTheFileListsAreHere(t *testing.T) {
-	for _, signal := range []bool{false, true} {
-		t.Run("signalOnly="+strconv.FormatBool(signal), func(t *testing.T) {
-			inListScene(t, !listGone, func(e *listScene) {
-				ch := e.start(context.Background(), InboxOpts{Wait: time.Minute, Mark: true, SignalOnly: signal})
-				e.file("with a file")
-				e.text("newer, without one")
-				e.wantHolding(ch)
-				time.Sleep(60 * time.Millisecond)
-				e.open()
-				r := <-ch
-				wantTook(e.t, r, 60*time.Millisecond)
-				if r.v.Unread != 2 || r.v.Mark == "" {
-					e.t.Fatalf("not one report of both messages: %+v", r.v)
-				}
-				if p := e.read(InboxOpts{}).v.Entries; len(p) != 2 || slices.ContainsFunc(p, func(e Entry) bool { return e.FilesPending }) {
-					e.t.Fatalf("the read after the wait lacks a list: %+v", p)
-				}
-			})
-		})
-	}
-}
-
-func TestAThreadWaitReturnsTheReplyWithItsFileList(t *testing.T) {
-	inListScene(t, !listGone, func(e *listScene) {
-		root := e.text("root")
-		r := e.read(InboxOpts{})
-		if _, err := e.s.Seen(context.Background(), e.agent, []store.Read{{Key: r.v.Entries[0].Key, Version: r.v.Entries[0].Version}}); err != nil {
-			e.t.Fatal(err)
-		}
-		before := len(e.receipts())
-		ch := e.start(context.Background(), InboxOpts{Wait: time.Minute, Thread: root})
-		e.idle()
-		e.a.tick()
-		res, err := e.a.f.RequestSend(context.Background(), FileSend{Draft: Draft{Room: e.room, Agent: "alice", Text: "reply", ReplyTo: root},
-			Files: []string{writeSource(e.t, "r.txt", "reply bytes")}})
-		if err != nil {
-			e.t.Fatal(err)
-		}
-		if res.State != RequestSent {
-			if _, err := e.a.f.ApproveSend(context.Background(), res.Request, res.Terms); err != nil {
-				e.t.Fatal(err)
-			}
-		}
-		e.pull()
-		synctest.Wait()
-		if n := len(e.receipts()); n != before {
-			e.t.Fatalf("%d receipts while holding back, %d before", n, before)
-		}
-		time.Sleep(60 * time.Millisecond)
-		e.open()
-		got := <-ch
-		wantTook(e.t, got, 60*time.Millisecond)
-		es := got.v.ThreadEntries
-		if len(es) != 2 || es[1].FilesPending || len(es[1].Files) != 1 {
-			e.t.Fatalf("the reply came without its list: %+v", es)
-		}
-	})
-}
-
 func TestAFileListThatNeverComesHoldsItsMessageBackOnce(t *testing.T) {
 	inListScene(t, listGone, func(e *listScene) {
-		ch := e.start(context.Background(), InboxOpts{Wait: time.Minute, Snapshot: true})
+		ch := e.start(context.Background(), InboxOpts{Wait: time.Minute})
 		id := e.file("with a file")
 		r := <-ch
 		wantTook(e.t, r, FileListHold)
 		if es := r.v.Entries; len(es) != 1 || es[0].ID != id || !es[0].FilesPending {
 			e.t.Fatalf("not the message without its list: %+v", es)
 		}
-		for _, o := range []InboxOpts{{Snapshot: true}, {Mark: true}, {Mark: true, SignalOnly: true}, {}} {
-			o.Wait = time.Minute
-			wantTook(e.t, e.read(o), 0)
-		}
+		wantTook(e.t, e.read(InboxOpts{Wait: time.Minute}), 0)
 	})
 }
 
@@ -133,20 +66,15 @@ func TestMessagesWithoutTheirListsHoldOtherMailBackForOneLimitInTotal(t *testing
 }
 
 func TestHoldingBackForAFileListEndsAtTheCallersDeadline(t *testing.T) {
-	for name, o := range map[string]InboxOpts{"inbox": {}, "marked": {Mark: true}} {
-		t.Run(name, func(t *testing.T) {
-			inListScene(t, listGone, func(e *listScene) {
-				o.Wait = FileListHold / 2
-				ch := e.start(context.Background(), o)
-				e.file("with a file")
-				r := <-ch
-				wantTook(e.t, r, FileListHold/2)
-				if len(r.v.Entries)+r.v.Unread != 1 {
-					e.t.Fatalf("the message was not delivered at the deadline: %+v", r.v)
-				}
-			})
-		})
-	}
+	inListScene(t, listGone, func(e *listScene) {
+		ch := e.start(context.Background(), InboxOpts{Wait: FileListHold / 2})
+		e.file("with a file")
+		r := <-ch
+		wantTook(e.t, r, FileListHold/2)
+		if len(r.v.Entries) != 1 {
+			e.t.Fatalf("the message was not delivered at the deadline: %+v", r.v)
+		}
+	})
 }
 
 func TestAWaitCancelledWhileHoldingBackRecordsNothing(t *testing.T) {

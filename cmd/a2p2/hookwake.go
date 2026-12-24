@@ -2,9 +2,7 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io"
 	"os"
 	"time"
 
@@ -31,51 +29,24 @@ func (c *cmd) hookWake(cl *localapi.Client, agent string) error {
 	if agent == "" {
 		return nil
 	}
-	guard := versionGuard{cl: cl}
-	_ = guard.check(ctx)
 	prompt := harness.WakePrompt
-	if err := c.waitToWake(ctx, cl, agent); err != nil {
-		// Only a change during this wait wakes: a session whose a2p2 never
-		// matches the daemon would else be woken after every turn.
-		if !localapi.IsVersion(err) || !errors.Is(guard.check(ctx), errDaemonUpgraded) {
-			return nil
-		}
+	w := mailWait{cl: cl, pace: c.pace, q: localapi.MailReq{Hook: true, SettleMS: settleDefault * 1000,
+		InboxReq: localapi.InboxReq{Agent: agent, Listen: &localapi.ListenReq{Kind: node.ListenHook, Since: time.Now()}}}}
+	res, _, err := w.next(ctx)
+	switch {
+	case ctx.Err() != nil:
+		return nil // not reported, so the next hook wakes
+	case localapi.IsVersion(err) && w.calls > 1:
+		// The daemon was replaced during this wait: that wakes once. A hook that
+		// is refused at once ends, or it would wake the session after every turn.
 		prompt = replacedPrompt
+	case err != nil: // another wait is open
+		return nil
+	default:
+		_ = w.reported(res.Signal, true)
 	}
 	fmt.Fprintln(c.stderr(), prompt)
 	return childExit(exitWake)
-}
-
-// waitToWake waits until the daemon has new mail for the agent and has taken
-// the report. It rides out a daemon that is away for as long as the session
-// lives, since ending would leave the session deaf, and never starts one. It
-// keeps waiting at another version that knows the call, and gives up with the
-// refusal when another wait is open or the daemon does not know it.
-func (c *cmd) waitToWake(ctx context.Context, cl rawClient, agent string) error {
-	q := localapi.InboxReq{Agent: agent, WaitMark: true, SignalOnly: true, Wake: true,
-		Listen: &localapi.ListenReq{Kind: node.ListenHook, Since: time.Now(), Again: true}}
-	down := outage{errOut: io.Discard, pace: c.pace}
-	turn := c.pace.filled().turn
-	for ctx.Err() == nil {
-		_, res, err := inboxPage(ctx, cl, q, turn, time.Now().Add(turn+waitMargin))
-		if err == nil && res.Unread > 0 {
-			if ctx.Err() != nil {
-				return ctx.Err() // not reported, so the next hook wakes
-			}
-			if err = commitReport(cl, localapi.MarkCommitReq{Agent: agent, Mark: res.Mark}); err == nil {
-				return nil
-			}
-		}
-		if err == nil {
-			down.settled()
-			continue
-		}
-		// not_found: another wait reported the mail first.
-		if code := localapi.RefusalOf(err).Code; code != node.ErrorUnavailable && code != node.ErrorNotFound || !down.pause(ctx, err) {
-			return err
-		}
-	}
-	return ctx.Err()
 }
 
 // whileParentLives ends the wait when the process that started the hook is

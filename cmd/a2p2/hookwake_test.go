@@ -104,8 +104,8 @@ func TestTheWakeHookEndsQuietlyWhenAnotherWaitOpens(t *testing.T) {
 	hookStays(t, done, "the first hook after a second Stop")
 	own := make(chan error, 1)
 	go func() {
-		q := localapi.InboxReq{Agent: reader, WaitMark: true, WaitMS: 60000}
-		own <- d.cl.Call(t.Context(), q.InboxRoute(), q, nil)
+		q := localapi.MailReq{InboxReq: localapi.InboxReq{Agent: reader, WaitMS: 60000}}
+		own <- d.cl.Call(t.Context(), "wait", q, nil)
 	}()
 	hookEnds(t, done, false, "the agent's own wait")
 	d.mail(t, writer, reader)
@@ -120,7 +120,7 @@ func TestTheWakeHookRidesOutADaemonThatIsAwayWithoutSpinningAndStillWakes(t *tes
 	var refused atomic.Int32
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if away.Load() && strings.HasSuffix(r.URL.Path, "/inbox_wake") {
+			if away.Load() && strings.HasSuffix(r.URL.Path, "/wait") {
 				refused.Add(1)
 				localapi.StartingOrStopping(w)
 				return
@@ -164,41 +164,13 @@ func TestTheWakeHookEndsQuietlyAtADaemonThatKnowsNoWakeWait(t *testing.T) {
 	t.Parallel()
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasSuffix(r.URL.Path, "/inbox_wake") {
+			if strings.HasSuffix(r.URL.Path, "/wait") {
 				r.URL.Path += "_unknown"
 			}
 			h.ServeHTTP(w, r)
 		})
 	})
 	hookEnds(t, d.startWake(t.Context(), d.wakeAgent(t, "reader")), false, "an older daemon")
-}
-
-func TestAWakeHookEndedBeforeItsReportLeavesTheMailForTheNextOne(t *testing.T) {
-	t.Parallel()
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	d := newDaemonForCLI(t)
-	reader, writer := d.wakeAgent(t, "reader"), d.wakeAgent(t, "writer")
-	d.mail(t, writer, reader)
-	c := newCmd(ctx, "hook")
-	if c.waitToWake(ctx, endsAfterAnswer{d.cl, cancel}, reader) == nil {
-		t.Fatal("a hook whose session is gone woke it")
-	}
-	hookEnds(t, d.startWake(t.Context(), reader), true, "the next hook")
-}
-
-// endsAfterAnswer ends the hook when the daemon has answered its wait.
-type endsAfterAnswer struct {
-	rawClient
-	end func()
-}
-
-func (e endsAfterAnswer) CallRaw(ctx context.Context, op string, in, out any) ([]byte, error) {
-	raw, err := e.rawClient.CallRaw(ctx, op, in, out)
-	if op == "inbox_wake" {
-		e.end()
-	}
-	return raw, err
 }
 
 func (d *daemonForCLI) replaceWith(t *testing.T, wrap func(http.Handler) http.Handler) {
@@ -235,7 +207,7 @@ func TestTheWakeHookStartsATurnWhenAnUpgradeRefusesItsWait(t *testing.T) {
 	d.listening(t, "reader")
 	d.replaceWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasSuffix(r.URL.Path, "/inbox_wake") {
+			if strings.HasSuffix(r.URL.Path, "/wait") {
 				r.URL.Path += "_unknown"
 			}
 			h.ServeHTTP(w, r)

@@ -32,7 +32,7 @@ func TestUnreadCountsSayHowMuchIsForTheAgentAndHowMuchToTheRoom(t *testing.T) {
 		}
 	}
 	check(7, 3)
-	if v := e.look(bob, InboxOpts{Mark: true}); v.Unread != 7 || v.ToYou != 3 {
+	if v := e.wait(bob, WaitOpts{Signal: true}); v.Unread != 7 || v.ToYou != 3 {
 		t.Fatalf("a wait reports %d, %d for the agent", v.Unread, v.ToYou)
 	}
 	for limit, want := range map[int][2]int{1: {6, 2}, 5: {2, 2}, 6: {1, 1}, 7: {0, 0}} {

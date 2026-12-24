@@ -15,24 +15,13 @@ type threadBudget struct {
 	given bool
 }
 
-func (b threadBudget) apply(req *localapi.ThreadReq, features []string) error {
-	ends := localapi.RequireFeatures(features, localapi.FeatureThreadEnds)
-	if req.Before != "" {
-		if ends != nil {
-			return ends
-		}
-		if b.given && b.bytes == 0 {
-			return flagError("--before needs a byte budget: leave out --max-bytes 0")
-		}
-	}
-	if b.given {
-		if b.bytes > 0 {
-			if err := localapi.RequireFeatures(features, localapi.FeatureThreadMaxBytes); err != nil {
-				return err
-			}
-		}
+func (b threadBudget) apply(req *localapi.ThreadReq) error {
+	switch {
+	case b.given && b.bytes == 0 && req.Before != "":
+		return flagError("--before needs a byte budget: leave out --max-bytes 0")
+	case b.given:
 		req.MaxBytes = b.bytes
-	} else if ends == nil && (req.After == "" || req.Before != "") {
+	case req.After == "" || req.Before != "":
 		// after alone reads all that follows, and the person reads it all.
 		page := localapi.InboxReq{Agent: req.Agent}
 		agentPage(&page)
@@ -41,7 +30,7 @@ func (b threadBudget) apply(req *localapi.ThreadReq, features []string) error {
 			return flagError("--before needs --max-bytes N")
 		}
 	}
-	req.Ends = req.MaxBytes > 0 && ends == nil
+	req.Ends = req.MaxBytes > 0
 	return nil
 }
 

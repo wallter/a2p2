@@ -149,7 +149,7 @@ func joinText(o localapi.AcceptResp, label string) string {
 	room, say := display.EscapeDisplay(o.Room), display.EscapeDisplay(o.Room)
 	if label != "" {
 		room = fmt.Sprintf("\"%s\" (%s)", display.Isolate(display.EscapeDisplay(label)), room)
-		if plainRoomName.MatchString(label) {
+		if core.ValidLabel(label) {
 			say = label
 		}
 	}

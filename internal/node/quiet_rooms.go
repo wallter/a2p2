@@ -54,8 +54,10 @@ func (b *AgentBoard) waitedRooms(labels []string) map[string]bool {
 	defer b.mu.Unlock()
 	out := map[string]bool{}
 	for _, label := range labels {
-		for scope := range b.listen[label] {
-			out[scope.room] = true
+		for _, l := range b.open[label] {
+			for _, room := range l.scope.rooms {
+				out[room] = true
+			}
 		}
 	}
 	return out
@@ -104,7 +106,7 @@ func (s *Surface) quietStatus(ctx context.Context, rooms []RoomInfo, agents []st
 		}
 		// An error is that the reader has no mail here to count yet. The person
 		// keeps a room for mail to them, an agent for any unread.
-		mail, _, err := s.m.summarizeInbox(ctx, r.ID, reader, nil, nil)
+		mail, _, err := s.m.summarizeInbox(ctx, r.ID, reader, nil, nil, nil)
 		r.Quiet = err != nil || mail.toYou == 0 && (reader == HumanLabel || mail.unread == 0)
 	}
 	return nil

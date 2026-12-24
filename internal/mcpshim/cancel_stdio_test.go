@@ -99,7 +99,7 @@ func gatedHome(t *testing.T, home string) (gated string, held <-chan struct{}, r
 		}
 		defer res.Body.Close()
 		out, _ := io.ReadAll(res.Body)
-		if r.URL.Path == "/v2/inbox" {
+		if r.URL.Path == localapi.Prefix+"inbox" {
 			var v localapi.InboxResp
 			if json.Unmarshal(out, &v) == nil && len(v.Entries) > 0 {
 				first := false
@@ -178,14 +178,11 @@ func TestACancelledInboxCallLeavesItsPageUnreadOnEachRevision(t *testing.T) {
 			t.Errorf("%s: the answer to the cancelled call was written", rev)
 		}
 		var p heldPage
-		s, err := tool(ctx, map[string]any{"seen": ""})
+		s, err := tool(ctx, nil)
 		if err != nil || json.Unmarshal([]byte(s), &p) != nil || !slices.Equal(ids(p), []string{id}) {
 			t.Fatalf("%s: after the cancel the page is not unread: %v %s", rev, err, s)
 		}
 		t.Logf("%s: cancelled after the page was produced; answer on the wire %v; the page came again", rev, onWire)
-		if _, err := tool(ctx, map[string]any{"peek": true, "seen": p.Seen}); err != nil {
-			t.Fatal(err)
-		}
 		cs.Close()
 		cancel()
 	}

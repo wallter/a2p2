@@ -20,9 +20,9 @@ func TestStatusCountsQuietRoomsInOneLine(t *testing.T) {
 		want   string
 		json   string
 	}{
-		{"/v2/status", localapi.Status{Rooms: rooms}, nil,
+		{localapi.Prefix + "status", localapi.Status{Rooms: rooms}, nil,
 			"and 2 quiet rooms (a2p2 status --all lists all)", `"quiet_rooms":2`},
-		{"/v2/identity", localapi.IdentityResp{Agent: "bob@aaaaaaaa", Rooms: of}, []string{"--agent", "bob"},
+		{localapi.Prefix + "identity", localapi.IdentityResp{Agent: "bob@aaaaaaaa", Rooms: of}, []string{"--agent", "bob"},
 			"2 quiet rooms at level addressed (--all lists them)", `"quiet_rooms":2`},
 	} {
 		d := newDaemonForCLIWith(t, answer(tc.path, tc.answer))

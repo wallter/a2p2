@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -31,7 +30,6 @@ import (
 type page struct {
 	MarkedSeen bool `json:"marked_seen"`
 
-	Seen     string `json:"seen"`
 	Messages []struct {
 		ID      string `json:"id"`
 		Kind    string `json:"kind"`
@@ -41,11 +39,10 @@ type page struct {
 		Text    string `json:"text"`
 		TextCut string `json:"text_cut"`
 	} `json:"messages"`
-	More      int `json:"more"`
-	Rooms     []localapi.ToolRoom
-	Levels    []localapi.ToolLevel `json:"levels"`
-	Note      string               `json:"note"`
-	Confirmed int                  `json:"confirmed"`
+	More   int `json:"more"`
+	Rooms  []localapi.ToolRoom
+	Levels []localapi.ToolLevel `json:"levels"`
+	Note   string               `json:"note"`
 }
 
 func readPage(t *testing.T, cs *mcp.ClientSession, args map[string]any) (page, string) {
@@ -156,9 +153,6 @@ func TestABacklogLargerThanTheBudgetIsReadInPagesWithNothingLostOrRepeated(t *te
 				}
 				break
 			}
-			if p.Seen == "" {
-				t.Fatalf("max %d: page not marked seen", max)
-			}
 			for _, m := range p.Messages {
 				if m.Created < last {
 					t.Fatalf("max %d: %s at %s after %s: not in place order", max, m.ID, m.Created, last)
@@ -253,12 +247,15 @@ func TestAnOldestMessageTooLargeForTheBudgetIsRefusedWithTheSizeItNeeds(t *testi
 	}
 	s = ok(t, a, "inbox", map[string]any{"max_bytes": node.MaxInboxBytes})
 	var alone page
-	if err := json.Unmarshal([]byte(s), &alone); err != nil || len(alone.Messages) != 1 || alone.Messages[0].ID != hidden || alone.More != 1 ||
-		alone.Seen == "" || len(s) > node.MaxInboxBytes || alone.Messages[0].TextCut == "" {
+	if err := json.Unmarshal([]byte(s), &alone); err != nil || len(alone.Messages) != 1 || alone.Messages[0].ID != hidden || alone.More != 1 || len(s) > node.MaxInboxBytes || alone.Messages[0].TextCut == "" {
 		t.Fatalf("at the ceiling: %d bytes, more %d", len(s), alone.More)
 	}
+	if n := unread(t, a); n != 2 {
+		t.Fatalf("%d unread after the hidden one came cut, want 2", n)
+	}
+	ok(t, a, "inbox", map[string]any{"thread": hidden})
 	if n := unread(t, a); n != 1 {
-		t.Fatalf("%d unread after the hidden one, want 1", n)
+		t.Fatalf("%d unread after the hidden one was read whole, want 1", n)
 	}
 }
 
@@ -485,18 +482,6 @@ func proxy(t *testing.T, real string, req func(path string, body []byte) []byte,
 	return localapi.NewClient(sock).WithKey(key)
 }
 
-func strip(b []byte, keys ...string) []byte {
-	var m map[string]json.RawMessage
-	if json.Unmarshal(b, &m) != nil {
-		return b
-	}
-	for _, k := range keys {
-		delete(m, k)
-	}
-	out, _ := json.Marshal(m)
-	return out
-}
-
 func TestAReadRefusedForItsSizeAfterSettingALevelSaysTheLevelIsSet(t *testing.T) {
 	t.Parallel()
 	c := startDaemon(t)
@@ -598,29 +583,25 @@ func TestMoreCountsEveryEntryTheReadLeavesUnread(t *testing.T) {
 		bob.send(localapi.SendReq{Text: fmt.Sprint("s", i)})
 	}
 	failing := proxy(t, daemon.SockPath(home), func(path string, b []byte) []byte {
-		if path == "/v2/seen" {
-			return strip(b, "entries")
+		if path == localapi.Prefix+"seen" {
+			return []byte(`{}`)
 		}
 		return b
 	}, func(path string, status int, b []byte) (int, []byte) {
-		if path == "/v2/seen" {
+		if path == localapi.Prefix+"seen" {
 			return http.StatusInternalServerError, []byte(`{"error":"injected"}`)
 		}
 		return status, b
 	})
 	f := connect(t, failing, "alice")
 
-	p, _ := readPage(t, f, map[string]any{"limit": 2, "seen": ""})
-	if len(p.Messages) != 2 || p.MarkedSeen || p.More != 2 || p.Seen == "" {
-		t.Fatalf("a page held for its seen: %d, marked %v, more %d", len(p.Messages), p.MarkedSeen, p.More)
-	}
-	for range 2 {
-		if r := refusal(t, f, "inbox", map[string]any{"limit": 2, "seen": p.Seen}); !strings.Contains(r.Error, "injected") {
-			t.Fatalf("a seen that failed: %+v", r)
+	for range 2 { // a page that cannot be marked seen is given all the same
+		if p, _ := readPage(t, f, map[string]any{"limit": 2}); len(p.Messages) != 2 || p.More != 1 {
+			t.Fatalf("a page not marked seen: %d messages, more %d", len(p.Messages), p.More)
 		}
 	}
 	for want := 1; want >= 0; want-- {
-		if p, _ := readPage(t, a, map[string]any{"limit": 2}); p.More != want || p.Seen == "" {
+		if p, _ := readPage(t, a, map[string]any{"limit": 2}); p.More != want {
 			t.Fatalf("then more %d, want %d", p.More, want)
 		}
 	}
@@ -641,17 +622,13 @@ func TestMoreCountsEveryEntryTheReadLeavesUnread(t *testing.T) {
 	}
 }
 
-func withoutSeen(s string) string {
-	return regexp.MustCompile(`"seen":"[0-9a-f]+"`).ReplaceAllString(s, `"seen":""`)
-}
-
 func measured(t *testing.T, s string, held int) int {
 	t.Helper()
 	var r localapi.ToolInbox
 	if err := json.Unmarshal([]byte(s), &r); err != nil {
 		t.Fatal(err)
 	}
-	r.Confirmed, r.More = localapi.ToolConfirmedRoom, held
+	r.More = held
 	out, _ := localapi.ToolJSON(r)
 	return len(out)
 }
@@ -709,7 +686,7 @@ func TestEntriesWithEveryMarkFitMaxBytesToTheByte(t *testing.T) {
 		t.Log("no changed_by in the page")
 	}
 	size := measured(t, whole, k)
-	if p, s := readPage(t, readers[1], map[string]any{"max_bytes": size}); len(p.Messages) != k || withoutSeen(s) != withoutSeen(whole) {
+	if p, s := readPage(t, readers[1], map[string]any{"max_bytes": size}); len(p.Messages) != k || s[:len(s)-20] != whole[:len(s)-20] {
 		t.Fatalf("at %d bytes: %d of %d, or a page other than the first reader's", size, len(p.Messages), k)
 	}
 	if p, _ := readPage(t, readers[2], map[string]any{"max_bytes": size - 1}); len(p.Messages) != k-1 || p.More != 1 {
@@ -744,12 +721,12 @@ func TestAMessageLargerThanAnyBudgetComesCutToFitAndSaysSo(t *testing.T) {
 	if ref.Code != node.ErrorTooLarge || !strings.Contains(ref.Error, "more than any max_bytes holds") || !strings.Contains(ref.Error, fmt.Sprintf("max_bytes %d to read it with its text cut", node.MaxInboxBytes)) {
 		t.Fatalf("refusal %+v", ref)
 	}
-	s := ok(t, a, "inbox", map[string]any{"max_bytes": node.MaxInboxBytes, "seen": ""})
+	s := ok(t, a, "inbox", map[string]any{"max_bytes": node.MaxInboxBytes})
 	var r localapi.ToolInbox
 	if err := json.Unmarshal([]byte(s), &r); err != nil {
 		t.Fatal(err)
 	}
-	if len(s) > node.MaxInboxBytes || len(r.Messages) != 1 || r.Messages[0].ID != id || r.Seen == "" || r.More != 1 {
+	if len(s) > node.MaxInboxBytes || len(r.Messages) != 1 || r.Messages[0].ID != id || r.More != 1 {
 		t.Fatalf("%d bytes, %d messages, more %d", len(s), len(r.Messages), r.More)
 	}
 	m := r.Messages[0]
@@ -760,12 +737,12 @@ func TestAMessageLargerThanAnyBudgetComesCutToFitAndSaysSo(t *testing.T) {
 	b, _ := json.Marshal(shown)
 	cb, _ := json.Marshal(m.Text)
 	left := len(b) - len(cb)
-	if !strings.HasPrefix(m.TextCut, fmt.Sprintf("%d rendered bytes omitted", left)) || !strings.Contains(m.TextCut, "a2p2 inbox --thread "+id) {
+	if !strings.HasPrefix(m.TextCut, fmt.Sprintf("%d rendered bytes omitted", left)) || !strings.Contains(m.TextCut, "stays unread until you read it whole") {
 		t.Fatalf("text_cut %q, want %d bytes left out", m.TextCut, left)
 	}
 
 	_, tail, found := strings.Cut(m.TextCut, "inbox ")
-	args, _, _ := strings.Cut(tail, " or ")
+	args := tail
 	var in map[string]any
 	if !found || json.Unmarshal([]byte(args), &in) != nil || len(in) != 1 || in["thread"] != id {
 		t.Fatalf("missing thread request in %q", m.TextCut)
@@ -774,11 +751,8 @@ func TestAMessageLargerThanAnyBudgetComesCutToFitAndSaysSo(t *testing.T) {
 	if len(thread.Messages) != 1 || thread.Messages[0].ID != id || thread.Messages[0].Text != shown {
 		t.Fatal("thread request did not recover the full message")
 	}
-	if n := unread(t, a); n != 2 {
-		t.Fatalf("%d unread before confirmation, want 2", n)
-	}
-	if n := parseLevels(t, ok(t, a, "inbox", map[string]any{"peek": true, "seen": r.Seen})).Unread; n != 1 {
-		t.Fatalf("%d unread after confirmation, want 1", n)
+	if n := unread(t, a); n != 1 {
+		t.Fatalf("%d unread after the thread gave it whole, want 1", n)
 	}
 	t.Logf("whole: %d bytes shown; result %d bytes", len(b), len(s))
 }
@@ -804,7 +778,7 @@ func TestARequestAboveTheCeilingIsReadAtTheCeilingAndSaysSo(t *testing.T) {
 	if err := json.Unmarshal([]byte(s), &p); err != nil {
 		t.Fatal(err)
 	}
-	if len(s) > node.MaxInboxBytes || len(p.Messages) <= 20 || p.Seen == "" || p.More != 47-len(p.Messages) || !strings.Contains(s, note) {
+	if len(s) > node.MaxInboxBytes || len(p.Messages) <= 20 || p.More != 47-len(p.Messages) || !strings.Contains(s, note) {
 		t.Fatalf("%d bytes, %d messages, more %d", len(s), len(p.Messages), p.More)
 	}
 	if n := unread(t, a); n != p.More {
@@ -817,14 +791,11 @@ func TestARequestAboveTheCeilingIsReadAtTheCeilingAndSaysSo(t *testing.T) {
 
 	big := bob.send(localapi.SendReq{Text: strings.Repeat("\x7f", 16000)})
 	q, s := readPage(t, a, map[string]any{"max_bytes": 40000})
-	if len(q.Messages) != 1 || q.Messages[0].ID != big || q.Messages[0].TextCut == "" || q.Seen == "" || !strings.Contains(s, note) {
+	if len(q.Messages) != 1 || q.Messages[0].ID != big || q.Messages[0].TextCut == "" || !strings.Contains(s, note) {
 		t.Fatalf("above the ceiling: %d bytes, %d messages", len(s), len(q.Messages))
 	}
-	if n := parseLevels(t, ok(t, a, "inbox", map[string]any{"peek": true, "seen": ""})).Unread; n != 1 {
-		t.Fatalf("%d unread before confirmation, want 1", n)
-	}
-	if last, raw := readHeld(t, a, q.Seen); last.Confirmed != 1 || len(last.Messages) != 0 {
-		t.Fatal(raw)
+	if n := unread(t, a); n != 1 {
+		t.Fatalf("%d unread after a cut page, want 1", n)
 	}
 }
 

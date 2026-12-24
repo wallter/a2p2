@@ -47,7 +47,7 @@ func TestShimRefusesOlderDaemon(t *testing.T) {
 	}{{"older", "of another version", older}, {"newer", "0.9.0", newer}} {
 		t.Run(x.name, func(t *testing.T) {
 			a := connect(t, fakeDaemon(t, x.h), "alice")
-			want := localapi.VersionText(x.version, localapi.Program)
+			want := localapi.VersionText(localapi.VersionResp{Version: x.version}, localapi.Program)
 			for _, tool := range []struct {
 				name string
 				args map[string]any

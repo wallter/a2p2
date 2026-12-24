@@ -71,9 +71,14 @@ Connect harnesses with the installed copy: the configuration records its path.
 
 ## Upgrading
 
+**The upgrade to schema 28 has no way back.** Copy the home before it, and
+start your agent sessions again after it: an open session keeps the old MCP
+server, which the new daemon refuses.
+
 1. Close the agent sessions that use a2p2 (they start the daemon).
 2. Stop the daemon with `a2p2 stop`. If a service runs it, stop the service
-   first (`systemctl --user stop a2p2`).
+   first (`systemctl --user stop a2p2`). Then copy the whole home
+   (`~/.a2p2`, or `A2P2_HOME`) somewhere safe.
 3. Run the installer again, or move the new binary into place (see [From a
    release binary](#from-a-release-binary)).
 4. Run any a2p2 command, which starts the new daemon (or start the service),

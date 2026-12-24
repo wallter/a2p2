@@ -14,6 +14,8 @@ func TestAGuessedFlagNamesWhatToRunInstead(t *testing.T) {
 	}{
 		{"inbox", []string{"--unread"}, flagHints["inbox -unread"]},
 		{"history", []string{"--last", "5"}, "give the number with -n N"},
+		{"inbox", []string{"--wait", "5"}, flagHints["inbox -wait"]},
+		{"wait", []string{"--not-from", "x"}, notFlagsGone},
 		{"send", []string{"--body", "hi"}, textIsAnArgument},
 		{"reply", []string{"-m", "x", "hi"}, textIsAnArgument},
 		{"history", []string{"--all-rooms"}, "unknown flag -all-rooms; a2p2 history -h lists its flags"},

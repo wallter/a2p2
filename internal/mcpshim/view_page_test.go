@@ -55,7 +55,7 @@ func TestViewBudgetPagesWholeMessagesInBothDirections(t *testing.T) {
 			var got []string
 			for range len(ids) + 1 {
 				p, text := readPage(t, a, args)
-				if len(p.Messages) == 0 || p.Seen != "" || p.More != 0 {
+				if len(p.Messages) == 0 || p.More != 0 {
 					t.Fatalf("bad view: %s", text)
 				}
 				if len(got) == 0 {
@@ -130,7 +130,7 @@ func TestViewBudgetKeepsUnreadAndRefusesAnOversizeMessage(t *testing.T) {
 		t.Fatal(text)
 	}
 	p, text := readPage(t, a, map[string]any{"recent": 1, "max_bytes": 18000})
-	if len(text) > 1000 || len(p.Messages) != 1 || p.Seen != "" || unread(t, a) != 11 {
+	if len(text) > 1000 || len(p.Messages) != 1 || unread(t, a) != 11 {
 		t.Fatal(text)
 	}
 }
@@ -140,12 +140,12 @@ func TestOlderDaemonCannotSilentlyIgnoreViewBudget(t *testing.T) {
 	_, home := startDaemonHome(t)
 
 	c := proxy(t, daemon.SockPath(home), func(path string, body []byte) []byte {
-		if path == "/v2/history" || path == "/v2/thread" {
+		if path == localapi.Prefix+"history" || path == localapi.Prefix+"thread" {
 			t.Errorf("retried without the budget on %s", path)
 		}
 		return body
 	}, func(path string, status int, body []byte) (int, []byte) {
-		if path == "/v2/view_page" {
+		if path == localapi.Prefix+"view_page" {
 			return 404, []byte(`{"error":"no such local API call","code":"invalid_request"}`)
 		}
 		return status, body
@@ -165,7 +165,7 @@ func TestEmptyViewAndRefusedPeekKeepLabelAvailable(t *testing.T) {
 	a := connectUnpinned(t, c, "agy", "/work/empty")
 	aid := agentID(t, a)
 	p, _ := readPage(t, a, map[string]any{"recent": 1, "max_bytes": 512})
-	if len(p.Messages) != 0 || p.Seen != "" {
+	if len(p.Messages) != 0 {
 		t.Fatal(p)
 	}
 	bob := newWriter(t, c, "bob")

@@ -36,13 +36,13 @@ func TestPeersCapsRecentAgentsAndASendsNoteNamesAQuietMachine(t *testing.T) {
 	c := fakeDaemon(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var v any = struct{}{}
 		switch r.URL.Path {
-		case "/v2/register":
+		case localapi.Prefix + "register":
 			v = store.Agent{ID: "alice@0a0a0a0a"}
-		case "/v2/status":
+		case localapi.Prefix + "status":
 			v = st
-		case "/v2/room/list":
+		case localapi.Prefix + "room/list":
 			v = localapi.RoomsResp{}
-		case "/v2/send":
+		case localapi.Prefix + "send":
 			v = localapi.SendResp{ID: "m1", To: []string{"bob@2b802b12"}, Quiet: []localapi.QuietMachine{{Machine: "2b802b12", LastHeard: "2026-11-28T19:51:23.719Z"}}}
 		}
 		_ = json.NewEncoder(w).Encode(v)
@@ -80,9 +80,9 @@ func TestPeersFindsOneOlderLocalAgentBeyondTheRoster(t *testing.T) {
 	})
 	c := fakeDaemon(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/v2/register":
+		case localapi.Prefix + "register":
 			_ = json.NewEncoder(w).Encode(store.Agent{ID: "alice@aaaaaaaa"})
-		case "/v2/status":
+		case localapi.Prefix + "status":
 			var req localapi.StatusReq
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Agent != "alice@aaaaaaaa" {
 				t.Errorf("caller lost: %+v %v", req, err)
@@ -116,7 +116,7 @@ func TestPeersFindsOneOlderLocalAgentBeyondTheRoster(t *testing.T) {
 func TestPeersCountsOlderAgentsAndDaemonOmissions(t *testing.T) {
 	t.Parallel()
 	c := fakeDaemon(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/v2/register" {
+		if r.URL.Path == localapi.Prefix+"register" {
 			_ = json.NewEncoder(w).Encode(store.Agent{ID: "alice@aaaaaaaa"})
 			return
 		}
@@ -160,7 +160,7 @@ func TestPeersSaysTheListsLimitCutOnlyWhenItDid(t *testing.T) {
 				store.Agent{ID: "old@aaaaaaaa", Label: "old", LastSeen: now.Add(-2 * node.IdleAfter)})
 			c := fakeDaemon(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				var v any = st
-				if r.URL.Path == "/v2/register" {
+				if r.URL.Path == localapi.Prefix+"register" {
 					v = store.Agent{ID: "alice@aaaaaaaa"}
 				}
 				_ = json.NewEncoder(w).Encode(v)
