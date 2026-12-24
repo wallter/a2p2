@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"github.com/wallter/a2p2/internal/display"
+	"net"
+	"strings"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -30,7 +32,7 @@ func (j *Joiner) JoinPreview(ctx context.Context, token string) (Preview, error)
 	var server string
 	rp, a, err := j.call(ctx, joinAddrs(tok), fingerprintCheck(tok, &server), JoinRequest{Op: JoinOpen, Invite: h, Proof: j.proof(tok)})
 	if err != nil {
-		return Preview{}, err
+		return Preview{}, unreachableAdmin(tok, err)
 	}
 	p, err := answerPreview(rp, a, server)
 	if err != nil {
@@ -60,6 +62,23 @@ func (j *Joiner) JoinPreview(ctx context.Context, token string) (Preview, error)
 }
 
 func joinAddrs(tok core.Token) []string { return tok.Addrs }
+
+// unreachableAdmin names the address and the next step when no connection to
+// the invite's machine was made. Nothing reached it, so the invite is unused.
+func unreachableAdmin(tok core.Token, err error) error {
+	var op *net.OpError
+	why := ""
+	switch {
+	case errors.As(err, &op) && op.Op == "dial":
+		why = op.Err.Error()
+	case errors.Is(err, context.DeadlineExceeded):
+		why = "no answer in time"
+	default:
+		return err
+	}
+	return codedErr(ErrorUnavailable, "cannot reach the admin machine of this invite (%s: %s). Check that a2p2 runs there "+
+		"with networking on, then run: a2p2 net check --invite. The invite still works", strings.Join(tok.Addrs, ", "), why)
+}
 
 func sameTerms(rec store.Join, p Preview) bool { return recordPreview(rec).ID == p.ID }
 

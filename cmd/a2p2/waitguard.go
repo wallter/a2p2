@@ -17,12 +17,25 @@ var errDaemonUpgraded = &localapi.Error{User: true, Code: node.ErrorVersion, Msg
 // Its code is not unavailable, so that no loop retries it.
 var errDaemonGone = &localapi.Error{User: true, Code: node.ErrorVersion, Msg: "the a2p2 daemon went away and is not back, so this wait ended; unless someone stopped it on purpose, run the same command again: it starts the daemon"}
 
+// exitStatus is the status a2p2 leaves with: 1 for a refusal and 2 for wrong
+// usage. a2p2 wait keeps exitCode's answer, where 2 also says to look before
+// starting it again.
 func exitStatus(err error) int {
-	if errors.Is(err, errDaemonUpgraded) || errors.Is(err, errDaemonGone) {
+	var wf waitFailed
+	var le *localapi.Error
+	switch {
+	case errors.Is(err, errDaemonUpgraded) || errors.Is(err, errDaemonGone):
 		return exitDaemonUpgraded
+	case !errors.As(err, &wf) && errors.As(err, &le) && le.Code != "" && le.Code != node.ErrorInvalid:
+		return 1
 	}
 	return exitCode(err)
 }
+
+// waitFailed marks what a2p2 wait ended with.
+type waitFailed struct{ error }
+
+func (w waitFailed) Unwrap() error { return w.error }
 
 const versionProbeFor = 2 * time.Second
 

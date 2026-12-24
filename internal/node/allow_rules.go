@@ -246,7 +246,7 @@ func mayTakeBack(x store.NetworkTaken, now time.Time) bool {
 		!x.Needed && !now.Before(x.Until)
 }
 
-func checkListen(listen string) error {
+func CheckListen(listen string) error {
 	host, port, err := net.SplitHostPort(listen)
 	if err != nil || port == "" || strings.ContainsAny(host, " /") {
 		return userErr("listen on host:port, for example 0.0.0.0:7423")

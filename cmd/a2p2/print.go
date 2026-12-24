@@ -207,7 +207,5 @@ func compactAge(t string) string {
 func newJSONEncoder(w io.Writer) *json.Encoder { return core.NewJSONEncoder(w) }
 
 func writeJSON(w io.Writer, v any) error {
-	enc := newJSONEncoder(w)
-	enc.SetIndent("", "  ")
-	return enc.Encode(v)
+	return newJSONEncoder(w).Encode(v)
 }

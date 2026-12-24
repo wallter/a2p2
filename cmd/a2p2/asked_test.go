@@ -103,7 +103,7 @@ func TestReplyAllAndShortSeenAreRefusedByAnOlderDaemonBeforeAnythingIsWritten(t 
 	id := d.mailBob(t, "alice", "question")
 	for _, args := range [][]string{{"reply", "--as", "bob", "--all", id, "x"}, {"seen", "--as", "bob", id[:12]}} {
 		_, _, err := d.run(t, false, "", args[0], args[1:]...)
-		if exitCode(err) != 2 || !strings.Contains(err.Error(), "older than this command") {
+		if exitStatus(err) != 1 || !strings.Contains(err.Error(), "older than this command") {
 			t.Fatalf("%v: %v", args, err)
 		}
 	}

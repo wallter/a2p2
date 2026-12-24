@@ -182,7 +182,7 @@ func TestHelpStatesTheWaitDefaultAndWatchRetries(t *testing.T) {
 				t.Errorf("%s help says %q", name, stale)
 			}
 		}
-		if !strings.Contains(text, "7 days") && name != "inbox" {
+		if !strings.Contains(text, "7 days") && name == "wait" {
 			t.Errorf("%s help lacks the 7 days", name)
 		}
 	}

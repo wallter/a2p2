@@ -4,10 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/store"
 )
 
 func confirm(c *cmd, args []string) error {
@@ -54,20 +56,16 @@ func confirm(c *cmd, args []string) error {
 	if err := cl.Call(c.ctx, "requests", localapi.Empty{}, &qs); err != nil {
 		return err
 	}
-	var q *localapi.Request
-	for i := range qs.Requests {
-		if qs.Requests[i].ID == id {
-			q = &qs.Requests[i]
-		}
+	q, err := findRequest(qs.Requests, id)
+	if err != nil {
+		return err
 	}
-	if q == nil {
-		return errors.New("no request " + id + " is waiting; run a2p2 confirm to list them")
-	}
+	id = q.ID
 	verb := "Approve"
 	if *decline {
 		verb = "Decline"
 	}
-	printTerms(c.stderr(), *q)
+	printTerms(c.stderr(), q)
 	if !c.askYes(verb + " request " + id + "? Type yes: ") {
 		return errors.New("nothing decided")
 	}
@@ -86,6 +84,10 @@ func confirm(c *cmd, args []string) error {
 		return err
 	}
 	return c.writeReply(raw, func(out io.Writer) {
+		if (q.Action == node.ActionAdmit || q.Action == node.ActionAdmitAdmin) && r.State == store.RequestApproved && r.Reason == "" {
+			fmt.Fprintf(out, "%s joined %s (request %s approved)\n", display.Isolate(display.EscapeDisplay(q.Name)), heldRoomName(c.ctx, cl, q.Room), r.ID)
+			return
+		}
 		fmt.Fprintf(out, "%s %s", r.ID, r.State)
 		if r.Effect != "" {
 			fmt.Fprintf(out, " (%s)", r.Effect)
@@ -109,4 +111,25 @@ func decide(send func(localapi.ConfirmReq) (localapi.ConfirmResp, []byte, error)
 	}
 	q.NotCaughtUpOK = true
 	return send(q)
+}
+
+// findRequest is the waiting request an ID, or the start of one, names.
+func findRequest(qs []localapi.Request, id string) (localapi.Request, error) {
+	var hit []localapi.Request
+	for _, q := range qs {
+		if q.ID == id {
+			return q, nil
+		}
+		hex, start := strings.TrimPrefix(q.ID, "q_"), strings.TrimPrefix(id, "q_")
+		if len(start) >= node.MinMachinePrefix && strings.HasPrefix(hex, start) {
+			hit = append(hit, q)
+		}
+	}
+	switch len(hit) {
+	case 1:
+		return hit[0], nil
+	case 0:
+		return localapi.Request{}, refusal(node.ErrorNotFound, "no request %s is waiting; run a2p2 confirm to list them", display.EscapeDisplay(id))
+	}
+	return localapi.Request{}, refusal(node.ErrorInvalid, "%s names %d requests; give more of the ID", display.EscapeDisplay(id), len(hit))
 }

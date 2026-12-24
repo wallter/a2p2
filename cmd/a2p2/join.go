@@ -1,6 +1,9 @@
+// a2p2 join: preview an invite, approve it at a terminal, wait for the admin.
+// With networking off, joining turns it on to connect out only.
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -32,9 +35,8 @@ func join(c *cmd, args []string) error {
 		if !c.asAgent() {
 			prompt = "Paste the full invite starting with a2p2: "
 		}
-		token = c.ask(prompt)
-		if token == "" && !*c.json {
-			return usagef("run a2p2 join in a terminal and paste the full invite starting with a2p2:")
+		if token = c.ask(prompt); token == "" {
+			return usagef("no invite on standard input: paste the full invite, starting with a2p2:, or give it as the argument")
 		}
 	}
 
@@ -44,17 +46,23 @@ func join(c *cmd, args []string) error {
 		}
 	}
 	if _, err := core.DecodeToken(token); err != nil {
-
-		return errors.New("an invite starts with a2p2: and is one line; paste all of it")
+		return refusal(node.ErrorInvalid, "%s", invalidInvite)
 	}
-	var pv localapi.PreviewResp
 	cl, err := c.client()
 	if err != nil {
 		return err
 	}
-	if err := needNet(c, cl); err != nil {
+	started, stop, err := c.dialOut(cl)
+	if err != nil {
 		return err
 	}
+	approved := false
+	defer func() {
+		if !approved {
+			stop()
+		}
+	}()
+	var pv localapi.PreviewResp
 	if err := cl.Call(c.ctx, "room/join", localapi.JoinReq{Token: token}, &pv); err != nil {
 		return err
 	}
@@ -63,12 +71,16 @@ func join(c *cmd, args []string) error {
 		fmt.Fprintln(c.stderr(), "This machine is a member already: approving fetches the room's log and changes nothing.")
 	}
 	if c.asAgent() {
-		return errors.New("only a person can do this, at a terminal; ask yours to run: a2p2 join, and paste the invite " +
+		return refusal(node.ErrorNotAllowed, "only a person can do this, at a terminal; ask yours to run: a2p2 join, and paste the invite "+
 			"(an invite is a secret: pasted, it stays out of the shell's history)")
+	}
+	if started {
+		fmt.Fprintln(c.stderr(), "Networking was off: joining leaves it on, outbound only (this machine connects out and opens no port). To undo: a2p2 net off.")
 	}
 	if !c.askYes("Join on these terms? Type yes: ") {
 		return errors.New("not joined")
 	}
+	approved = true
 	if !*noWait {
 		fmt.Fprintln(c.stderr(), "Waiting for approval. Run a2p2 confirm on the admin machine; it shows a fingerprint that must be this one:")
 		st, err := cl.BriefStatus(c.ctx)
@@ -77,40 +89,77 @@ func join(c *cmd, args []string) error {
 		}
 		fmt.Fprintln(c.stderr(), "  "+node.Fingerprint(st.Node))
 	}
-	return acceptAndWait(c, cl, localapi.AcceptReq{Token: token, Preview: pv.Preview}, *noWait, func(o localapi.AcceptResp) string {
-		return joinTokenTextLabeled(o, pv.Room.Label)
+	err = acceptAndWait(c, cl, localapi.AcceptReq{Token: token, Preview: pv.Preview}, *noWait, func(o localapi.AcceptResp) string {
+		return joinText(o, pv.Room.Label)
 	})
-}
-
-func joinTokenText(o localapi.AcceptResp) string {
-	return joinTokenTextLabeled(o, "")
-}
-
-func joinTokenTextLabeled(o localapi.AcceptResp, label string) string {
-	if o.State == "signed" {
-
-		room := display.EscapeDisplay(o.Room)
-		if label != "" {
-			room = fmt.Sprintf("\"%s\" (%s)", display.Isolate(display.EscapeDisplay(label)), room)
-		}
-		note := ""
-		if o.Note != "" {
-			note = " " + display.EscapeDisplay(o.Note)
-		}
-		return approvalText(fmt.Sprintf("joined room %s as %s.%s", room, display.EscapeDisplay(o.Role), note), "  ")
+	if err == nil && started {
+		fmt.Fprintln(c.stderr(), "To accept connections too: a2p2 net on")
 	}
-	return joinTokenOutcomeText(o)
+	return err
 }
 
-func joinTokenOutcomeText(o localapi.AcceptResp) string {
-	if o.State == "accepted" {
-		return joinPendingText
+// dialOut turns networking on to connect out only, if it is off and a person
+// is here: reading an invite's terms needs a connection to the admin. stop
+// puts it back.
+func (c *cmd) dialOut(cl *localapi.Client) (started bool, stop func(), err error) {
+	stop = func() {}
+	var st localapi.Status
+	if err := cl.Call(c.ctx, "status", localapi.StatusReq{}, &st); err != nil {
+		return false, stop, err
 	}
-	return display.EscapeDisplay(o.State) + ": " + display.EscapeDisplay(o.Reason)
+	if st.Network.State != node.NetworkOff || c.asAgent() {
+		return false, stop, nil
+	}
+	var res localapi.NetResp
+	if err := cl.Call(c.ctx, "net", localapi.NetReq{State: node.NetworkOutbound}, &res); err != nil {
+		return false, stop, err
+	}
+	stop = func() {
+		// Also after Ctrl-C, and waited for: the daemon restarts to apply it.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(c.ctx), netApplyWait)
+		defer cancel()
+		outer := c.ctx
+		c.ctx = ctx
+		defer func() { c.ctx = outer }()
+		var off localapi.NetResp
+		err := cl.Call(ctx, "net", localapi.NetReq{State: node.NetworkOff}, &off)
+		if err == nil {
+			_, err = netWait(c, cl, off)
+		}
+		if err != nil {
+			fmt.Fprintln(c.stderr(), "a2p2: networking may still be on, outbound only; turn it off with a2p2 net off:", errorText(err))
+		}
+	}
+	if _, err := netWait(c, cl, res); err != nil {
+		stop()
+		return false, func() {}, err
+	}
+	return true, stop, nil
 }
 
 const joinPendingText = "Accepted here. Waiting for the admin's approval; the daemon keeps checking. " +
 	"`a2p2 room list` shows the room once it is approved, or run this join again, without --no-wait, to wait here."
+
+// joinText is what a join that was not refused says. label is the room's, if
+// the caller knows it.
+func joinText(o localapi.AcceptResp, label string) string {
+	if o.State != node.JoinStateSigned {
+		return joinPendingText
+	}
+	room, say := display.EscapeDisplay(o.Room), display.EscapeDisplay(o.Room)
+	if label != "" {
+		room = fmt.Sprintf("\"%s\" (%s)", display.Isolate(display.EscapeDisplay(label)), room)
+		if plainRoomName.MatchString(label) {
+			say = label
+		}
+	}
+	note := ""
+	if o.Note != "" {
+		note = " " + display.EscapeDisplay(o.Note)
+	}
+	return approvalText(fmt.Sprintf("joined room %s as %s.%s", room, display.EscapeDisplay(o.Role), note), "  ") +
+		"\nSay hello: a2p2 send --room " + say + " \"@everyone hello\""
+}
 
 func acceptAndWait(c *cmd, cl *localapi.Client, req localapi.AcceptReq, noWait bool, text func(localapi.AcceptResp) string) error {
 	return waitJoin(c, noWait, func(waitMS int64, o *localapi.AcceptResp) ([]byte, error) {
@@ -139,7 +188,11 @@ func waitJoin(c *cmd, noWait bool, accept func(waitMS int64, o *localapi.AcceptR
 		if err != nil {
 			return err
 		}
-		if o.State != "accepted" || noWait || joinNow().After(deadline) {
+		switch o.State {
+		case node.JoinStateRefused, node.JoinStateExpired, node.JoinStateRemoved:
+			return refusal(node.ErrorNotAllowed, "%s", display.EscapeDisplay(node.JoinRefusedText(o.Reason)))
+		}
+		if o.State != node.JoinStateAccepted || noWait || joinNow().After(deadline) {
 			return c.writeReply(raw, func(out io.Writer) { fmt.Fprintln(out, text(o)) })
 		}
 	}
@@ -155,3 +208,12 @@ func previewText(pv localapi.PreviewResp) string {
 }
 
 var joinNow = time.Now
+
+// heldRoomName is "label" (ID) for a room held here, and the ID otherwise.
+func heldRoomName(ctx context.Context, cl *localapi.Client, id string) string {
+	var rs localapi.RoomsResp
+	if err := cl.Call(ctx, "room/list", localapi.RoomListReq{Room: id}, &rs); err != nil || len(rs.Rooms) != 1 || rs.Rooms[0].Label == "" {
+		return display.EscapeDisplay(id)
+	}
+	return fmt.Sprintf("\"%s\" (%s)", display.Isolate(display.EscapeDisplay(rs.Rooms[0].Label)), display.EscapeDisplay(id))
+}

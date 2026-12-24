@@ -9,6 +9,7 @@ import (
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/store"
 )
 
 const maxStatusAgents = 15
@@ -17,10 +18,11 @@ const maxStatusAgents = 15
 type shortStatus struct {
 	localapi.Status
 	AgentsOmitted int `json:"agents_omitted,omitempty"`
+	QuietRooms    int `json:"quiet_rooms,omitempty"`
 }
 
-// shorten keeps what node.ShortList keeps and, of each room's writers, the
-// active ones.
+// shorten keeps what node.ShortList keeps, the rooms that are not quiet with
+// their levels, and of each room's writers the active ones.
 func shorten(st localapi.Status, now time.Time) shortStatus {
 	var others int
 	st.Agents, st.Levels, others = node.ShortList(st.Agents, st.Levels, now)
@@ -34,7 +36,13 @@ func shorten(st localapi.Status, now time.Time) shortStatus {
 	for i := range st.Rooms {
 		st.Rooms[i].Agents = slices.DeleteFunc(st.Rooms[i].Agents, func(w localapi.Writer) bool { return w.Inactive })
 	}
-	return shortStatus{Status: st, AgentsOmitted: others}
+	quiet := map[string]bool{}
+	st.Rooms = slices.DeleteFunc(st.Rooms, func(r localapi.Room) bool {
+		quiet[r.ID] = r.Quiet
+		return r.Quiet
+	})
+	st.Levels = slices.DeleteFunc(st.Levels, func(l store.AgentLevel) bool { return quiet[l.Room] })
+	return shortStatus{Status: st, AgentsOmitted: others, QuietRooms: len(quiet) - len(st.Rooms)}
 }
 
 // printAgents writes the agents of this machine: the active ones up to

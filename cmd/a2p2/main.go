@@ -15,11 +15,9 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/daemon"
-	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/mcpshim"
-	"github.com/wallter/a2p2/internal/members"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -38,7 +36,8 @@ func main() {
 	defer cancel()
 	err := run(ctx, os.Args[1], os.Args[2:])
 	var ce childExit
-	if err != nil && !errors.Is(err, errWaitRanOut) && !errors.As(err, &ce) {
+	var rep reported
+	if err != nil && !errors.Is(err, errWaitRanOut) && !errors.As(err, &ce) && !errors.As(err, &rep) {
 		fmt.Fprintln(stderrFile(), "a2p2:", errorText(err))
 	}
 	if os.Args[1] == "daemon" {
@@ -52,14 +51,6 @@ func main() {
 	if code := exitStatus(err); code != 0 {
 		os.Exit(code)
 	}
-}
-
-var errUsage = errors.New("usage")
-
-func errorText(err error) string { return display.EscapeDisplay(err.Error()) }
-
-func usagef(format string, a ...any) error {
-	return fmt.Errorf("%w: %s", errUsage, fmt.Sprintf(format, a...))
 }
 
 func waitSeconds(sec int) (int64, error) {
@@ -99,39 +90,6 @@ type cmd struct {
 	helpText    strings.Builder
 	help        bool
 	sub         string
-}
-
-type flagSink struct{ msg string }
-
-func (k *flagSink) Write(p []byte) (int, error) {
-	if k.msg == "" {
-		k.msg, _, _ = strings.Cut(strings.TrimSpace(string(p)), "\n")
-	}
-	return len(p), nil
-}
-
-type flagError string
-
-func (e flagError) Error() string        { return string(e) }
-func (e flagError) Is(target error) bool { return target == errUsage }
-
-// removedFlags says, for a flag a command once had, what to run instead.
-var removedFlags = map[string]string{
-	"wait -notify":     "--notify was removed: a plain wait prints a line on mail; --notify-to PATH gives the fixed prompt to your program",
-	"inbox -level":     "--level was removed: run a2p2 level --as LABEL (--room R | --all-rooms) addressed|all|none",
-	"inbox -levels":    "--levels was removed: run a2p2 level --as LABEL [--room R]",
-	"inbox -all-rooms": "--all-rooms was removed: every room is read without --room; to set levels run a2p2 level --as LABEL --all-rooms LEVEL",
-	"wait -all-rooms":  "--all-rooms was removed: every room is waited for without --room; to set levels run a2p2 level --as LABEL --all-rooms LEVEL",
-}
-
-func flagLine(name, msg string) string {
-	if f, ok := strings.CutPrefix(msg, "flag provided but not defined: "); ok {
-		if instead := removedFlags[name+" "+f]; instead != "" {
-			return instead
-		}
-		msg = "unknown flag " + f
-	}
-	return msg + "; a2p2 " + name + " -h lists its flags"
 }
 
 func (c *cmd) stdout() io.Writer {
@@ -199,25 +157,21 @@ func newCmd(ctx context.Context, name string) *cmd {
 	c.fs.Usage = func() {
 		if c.flags.msg == "" {
 			c.help = true
-			if head := helpHead(c.helpName()); head != "" {
-				fmt.Fprintf(&c.helpText, "%s\n\nFlags:\n", head)
-			} else {
-				fmt.Fprintf(&c.helpText, "Usage of %s:\n", name)
-			}
-			c.fs.SetOutput(&c.helpText)
-			c.fs.PrintDefaults()
+			fmt.Fprintf(&c.helpText, "%s\n\nFlags:\n", helpHeads[c.helpName()])
+			printFlags(&c.helpText, c.fs)
 		}
 	}
 	c.json = c.fs.Bool("json", false, "print JSON")
-	c.as = c.fs.String("as", "", "act as this agent label instead of the person")
-	personHelp := "act as the person without a terminal or in an agent's shell; status counts it"
+	c.as, c.person = new(string), new(bool)
+	// Only commands that read or write mail take an actor.
 	switch name {
-	case "net":
-		personHelp = "no effect here. net on and net off require a terminal. net check needs none."
-	case "join", "confirm", "room":
-		personHelp = "no effect here. Decisions still require a terminal."
+	case "send", "reply", "inbox", "wait", "seen", "ack", "fetch", "history", "level", "secret", "whoami", "hook", "net", "invite", "join":
+		c.fs.StringVar(c.as, "as", "", "act as this agent label instead of the person")
 	}
-	c.person = c.fs.Bool("person", false, personHelp)
+	switch name {
+	case "send", "reply", "inbox", "wait", "seen", "ack", "fetch", "history", "level", "secret", "whoami", "ui":
+		c.fs.BoolVar(c.person, "person", false, "act as the person without a terminal or in an agent's shell; status counts it")
+	}
 	return c
 }
 
@@ -303,6 +257,11 @@ func (c *cmd) writeReply(raw []byte, human func(io.Writer)) error {
 
 func run(ctx context.Context, name string, args []string) (err error) {
 	c := newCmd(ctx, name)
+	if len(args) > 0 && helpHeads[name+" "+args[0]] != "" {
+		c.sub = name + " " + args[0] // room list -h, net check -h
+	}
+	out := &printed{w: c.stdout()}
+	c.out = out
 	defer func() {
 		if c.help && errors.Is(err, errUsage) {
 			fmt.Fprint(c.stderr(), c.helpText.String())
@@ -315,9 +274,15 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		if !*c.json && errors.As(err, &apiErr) && apiErr.User {
 			err = cliError(apiErr)
 		}
+		if *c.json && err != nil && !out.any {
+			err = reportJSON(c.stdout(), err)
+		}
 	}()
 	switch name {
 	case "help", "-h", "--help":
+		if what := strings.Join(args, " "); what != "" && what != "all" && helpHeads[what] == "" {
+			return unknownCommand(what)
+		}
 		_, err := fmt.Fprint(c.stdout(), helpFor(args))
 		return err
 	case "version", "--version":
@@ -444,7 +409,10 @@ func run(ctx context.Context, name string, args []string) (err error) {
 	case "inbox":
 		return inbox(c, args)
 	case "wait":
-		return waitCmd(c, args)
+		if err := waitCmd(c, args); err != nil {
+			return waitFailed{err}
+		}
+		return nil
 	case "history":
 		return history(c, args)
 	case "net":
@@ -471,88 +439,12 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		return allowCmd(c, args)
 	case "secret":
 		return secretCmd(c, args)
-	}
-
-	switch name {
-	case "status":
+	case "status", "peers":
 		return statusCmd(c, args)
+	case "whoami":
+		return whoami(c, args)
 	case "trace":
 		return traceCmd(c, args)
 	}
 	return unknownCommand(name)
 }
-
-const badAgentIDSuffix = " is not an agent id (label@machine, as peers and a2p2 status list them; or human, or everyone)"
-
-func cliError(err *localapi.Error) error {
-	switch {
-	case strings.HasPrefix(err.Msg, "no room ") && strings.HasSuffix(err.Msg, " here"):
-		return fmt.Errorf("%w. Run a2p2 room list to see rooms on this machine", err)
-	case strings.HasSuffix(err.Msg, badAgentIDSuffix):
-		id := strings.TrimSuffix(err.Msg, badAgentIDSuffix)
-		return &localapi.Error{User: true, Msg: id + " needs a full agent ID, such as human@1a2b3c4d. Run a2p2 room list ROOM for machine IDs"}
-	case strings.HasPrefix(err.Msg, "not an invite:"), strings.HasPrefix(err.Msg, "bad invite token:"):
-		return &localapi.Error{User: true, Msg: "that invite is not valid: it may be cut short or mistyped. " +
-			"Paste the whole invite, starting with a2p2:, or ask for a new one"}
-	case strings.HasPrefix(err.Msg, "no member ") && strings.HasSuffix(err.Msg, " in the room"):
-		return fmt.Errorf("%w. Run a2p2 room list ROOM to see its machines", err)
-	case err.Msg == "no such request":
-		return &localapi.Error{User: true, Msg: "no request with that ID is waiting. Run a2p2 confirm to list them"}
-	case err.Msg == members.ReasonAlreadyAdmin:
-		return &localapi.Error{User: true, Msg: "this machine already lists that member as an admin. Run a2p2 room list ROOM to see the members"}
-	case err.Msg == node.ErrNotHeld.Error():
-		return &localapi.Error{User: true, Msg: "this machine has no message with that ID. Run a2p2 history --room ROOM to find a message ID"}
-	}
-	return err
-}
-
-func permute(fs *flag.FlagSet, args []string) []string {
-	return reorder(fs, args, false)
-}
-
-func knownFlagsFirst(fs *flag.FlagSet, args []string) []string {
-	return reorder(fs, args, true)
-}
-
-func reorder(fs *flag.FlagSet, args []string, known bool) []string {
-	var flags, pos []string
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		if a == "--" {
-			pos = append(pos, args[i+1:]...)
-			break
-		}
-		if len(a) < 2 || a[0] != '-' {
-			pos = append(pos, a)
-			continue
-		}
-		name, _, _ := strings.Cut(strings.TrimLeft(a, "-"), "=")
-		f := fs.Lookup(name)
-		if f == nil && known && len(pos) > 0 {
-			pos = append(pos, a)
-			continue
-		}
-		flags = append(flags, a)
-		if strings.Contains(a, "=") {
-			continue
-		}
-		if f == nil {
-			continue
-		}
-		if b, ok := f.Value.(interface{ IsBoolFlag() bool }); ok && b.IsBoolFlag() {
-			continue
-		}
-		if i+1 == len(args) {
-
-			return flags
-		}
-		i++
-		flags = append(flags, args[i])
-	}
-	return append(append(flags, "--"), pos...)
-}
-
-type multi []string
-
-func (m *multi) String() string     { return strings.Join(*m, ",") }
-func (m *multi) Set(v string) error { *m = append(*m, v); return nil }

@@ -51,22 +51,22 @@ func statusCmd(c *cmd, args []string) error {
 	var target mailboxTarget
 	c.fs.Func("agent", "inspect `AGENT` by local label or exact ID without starting a daemon", target.set)
 	listening := c.fs.Bool("listening", false, "with --agent, check only for an open inbox wait")
-	all := c.fs.Bool("all", false, "list every registered agent, also those not active lately")
+	all := c.fs.Bool("all", false, "list every room and agent, also the quiet ones")
 	fp := c.fs.Bool("fingerprint", false, "print only this machine's full fingerprint, to send to the other admin")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() > 0 {
 		return usagef("a2p2 status takes no arguments. Use [--all | --agent AGENT [--listening] | --fingerprint] [--json]")
 	}
-	if *all && (*fp || target.label != "") {
-		return flagError("--all cannot be combined with --agent or --fingerprint")
+	if *all && (*fp || *listening) {
+		return flagError("--all cannot be combined with --listening or --fingerprint")
 	}
 	if target.label != "" {
-		if *fp || *c.as != "" || *c.person {
-			return flagError("--agent cannot be combined with --fingerprint, --as or --person")
+		if *fp {
+			return flagError("--agent cannot be combined with --fingerprint")
 		}
 		if *listening {
 			return agentListening(c, target)
 		}
-		return agentStatus(c, target, c.stdout())
+		return agentStatus(c, target, *all, c.stdout())
 	}
 	if *listening {
 		return flagError("--listening requires --agent AGENT")
@@ -140,7 +140,7 @@ func missingMailbox(label string) error {
 		Msg: fmt.Sprintf("agent %s is not registered on this machine. Check the label and machine with whoami in the receiving session", label)}
 }
 
-func agentStatus(c *cmd, target mailboxTarget, out io.Writer) error {
+func agentStatus(c *cmd, target mailboxTarget, all bool, out io.Writer) error {
 	label := target.label
 	cl, err := c.runningClient()
 	if err != nil {
@@ -154,9 +154,20 @@ func agentStatus(c *cmd, target mailboxTarget, out io.Writer) error {
 	if err := target.checkID(view.Agent); err != nil {
 		return err
 	}
+	rooms, quiet, level := view.Rooms, 0, ""
+	if !all {
+		rooms, quiet, level = shownRooms(view.Rooms)
+	}
 	if *c.json {
-		_, err := out.Write(raw)
-		return err
+		if quiet == 0 {
+			_, err := out.Write(raw)
+			return err
+		}
+		view.Rooms = rooms
+		return writeJSON(out, struct {
+			localapi.IdentityResp
+			QuietRooms int `json:"quiet_rooms"`
+		}{view, quiet})
 	}
 	w := bufio.NewWriter(out)
 	fmt.Fprintf(w, "agent    %s\n", display.EscapeDisplay(view.Agent))
@@ -171,7 +182,7 @@ func agentStatus(c *cmd, target mailboxTarget, out io.Writer) error {
 	}
 	scoped := view.HasMarkedWait()
 	hook := view.Listening && view.Listener != nil && view.Listener.Kind == node.ListenHook
-	for _, r := range view.Rooms {
+	for _, r := range rooms {
 		wait := "no open a2p2 wait"
 		switch {
 		case r.Wait != "":
@@ -201,6 +212,12 @@ func agentStatus(c *cmd, target mailboxTarget, out io.Writer) error {
 			line += "  oldest " + age
 		}
 		fmt.Fprintln(w, line)
+	}
+	if quiet > 0 {
+		if level != "" {
+			level = " at level " + level
+		}
+		fmt.Fprintf(w, "  %d quiet %s%s (--all lists them)\n", quiet, plural(quiet, "room"), level)
 	}
 	if view.Listening && view.Listener == nil {
 		fmt.Fprintln(w, "An inbox wait is open. It may belong to another session.")
@@ -267,7 +284,12 @@ func status(c *cmd, all bool) error {
 		for _, r := range st.Rooms {
 			labels[display.LabelKey(r.Label)]++
 		}
+		quiet := 0
 		for _, r := range st.Rooms {
+			if r.Quiet && !all {
+				quiet++
+				continue
+			}
 			name := display.EscapeDisplay(r.Label)
 			if labels[display.LabelKey(r.Label)] > 1 {
 				name += " (" + r.ID + ")"
@@ -283,6 +305,9 @@ func status(c *cmd, all bool) error {
 			if r.RecordForks > 0 {
 				fmt.Fprintln(out, "    "+node.RecordForkText(r.RecordForks))
 			}
+		}
+		if quiet > 0 {
+			fmt.Fprintf(out, "  and %d quiet %s (a2p2 status --all lists all)\n", quiet, plural(quiet, "room"))
 		}
 		for _, q := range st.Quarantined {
 			fmt.Fprintf(out, "  %-20s %s\n", display.EscapeDisplay(q.Label)+" ("+q.ID+")", node.QuarantineText)
@@ -328,4 +353,30 @@ func status(c *cmd, all bool) error {
 func quietSince(lastHeard string) bool {
 	at, err := time.Parse(time.RFC3339, lastHeard)
 	return err == nil && time.Since(at) > node.QuietAfter
+}
+
+// shownRooms leaves the quiet rooms out of an agent's list. level is what
+// those left out are read at, if they agree.
+func shownRooms(rooms []node.IdentityRoom) (shown []node.IdentityRoom, quiet int, level string) {
+	shown = []node.IdentityRoom{}
+	for _, r := range rooms {
+		switch {
+		case !r.Quiet:
+			shown = append(shown, r)
+			continue
+		case quiet == 0:
+			level = r.Level
+		case level != r.Level:
+			level = ""
+		}
+		quiet++
+	}
+	return shown, quiet, level
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return word
+	}
+	return word + "s"
 }

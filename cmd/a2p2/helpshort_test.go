@@ -43,8 +43,8 @@ func TestHelpAllDescribesWhatSendAndAskDoForRoomFiles(t *testing.T) {
 		"messages; a file that looks like a secret asks you first; ask: you",
 		"are asked before this machine's agents send files into the room",
 	} {
-		if !strings.Contains(usage, w) {
-			t.Errorf("help all lacks %q", w)
+		if !strings.Contains(helpHeads["room files"], w) {
+			t.Errorf("room files -h lacks %q", w)
 		}
 	}
 }

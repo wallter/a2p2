@@ -211,3 +211,16 @@ func personUseText(u localapi.Unattended) string {
 	return fmt.Sprintf("--person used %d time(s) away from a terminal or in an agent's shell since the daemon started, last %s (a2p2 %s)",
 		u.Count, clock(u.Last), display.EscapeDisplay(u.Command))
 }
+
+// whoami is the MCP tool's name for status --agent of the agent this shell is.
+func whoami(c *cmd, args []string) error {
+	all := c.fs.Bool("all", false, "list every room, also the quiet ones")
+	if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() > 0 {
+		return usagef("a2p2 whoami [--all] [--as LABEL]: takes no arguments")
+	}
+	a, err := c.registerActor("whoami", false)
+	if err != nil {
+		return err
+	}
+	return agentStatus(c, mailboxTarget{label: a.Label}, *all, c.stdout())
+}

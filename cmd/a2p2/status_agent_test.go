@@ -200,7 +200,7 @@ func TestStatusAgentAcceptsTheDisplayedIDOnlyOnTheMatchingMachine(t *testing.T) 
 			t.Fatalf("displayed ID %v: %q %v", flags, out, err)
 		}
 		for _, other := range []string{wrong, a.ID + strings.Repeat("a", 56)} {
-			if out, err := check(other); out != "" || exitCode(err) != 2 || localapi.RefusalOf(err).Code != node.ErrorNotRegistered {
+			if out, err := check(other); strings.Contains(out, a.ID+"  ") || exitStatus(err) != 1 || localapi.RefusalOf(err).Code != node.ErrorNotRegistered {
 				t.Fatalf("different ID %v: %q %v", flags, out, err)
 			}
 		}
@@ -232,7 +232,7 @@ func TestStatusAgentRefusesASharedShortID(t *testing.T) {
 				if err != nil || !strings.Contains(out, full) {
 					t.Fatalf("full ID: %q %v", out, err)
 				}
-			} else if out != "" || exitCode(err) != 2 || localapi.RefusalOf(err).Code != node.ErrorNotRegistered {
+			} else if strings.Contains(out, `"agent"`) || exitStatus(err) != 1 || localapi.RefusalOf(err).Code != node.ErrorNotRegistered {
 				t.Fatalf("shared short ID: %q %v", out, err)
 			}
 		}
@@ -319,7 +319,7 @@ func TestAgentStatusNeverStartsADaemon(t *testing.T) {
 		t.Helper()
 		for _, flags := range [][]string{nil, {"--listening"}, {"--json"}, {"--listening", "--json"}} {
 			out, _, err := d.run(t, false, "", "status", append([]string{"--agent", "reader"}, flags...)...)
-			if out != "" || exitCode(err) != 1 || !strings.Contains(err.Error(), "did not start") {
+			if out != "" || exitStatus(err) != 1 || !strings.Contains(err.Error(), "did not start") {
 				t.Fatalf("flags %v: %q, %v", flags, out, err)
 			}
 		}
@@ -351,7 +351,7 @@ func TestAgentStatusPreservesOutputErrors(t *testing.T) {
 		c := newCmd(t.Context(), "status")
 		c.cl = d.cl
 		*c.json = asJSON
-		if err := agentStatus(c, mailboxTarget{label: "bob"}, refusedStatusOutput{}); !errors.Is(err, syscall.ECONNREFUSED) {
+		if err := agentStatus(c, mailboxTarget{label: "bob"}, false, refusedStatusOutput{}); !errors.Is(err, syscall.ECONNREFUSED) {
 			t.Errorf("json=%t: wanted output error, got %v", asJSON, err)
 		}
 	}

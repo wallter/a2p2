@@ -74,6 +74,12 @@ func netCmd(c *cmd, args []string) error {
 		rest[0] == "off" && (len(rest) > 1 || *outbound) || *outbound && len(rest) > 1 {
 		return usagef("a2p2 net on [ADDR] | net on --outbound-only | net off")
 	}
+	if rest[0] == "on" && len(rest) == 2 {
+		// Checked before anybody is asked to say yes.
+		if err := node.CheckListen(rest[1]); err != nil {
+			return refusal(node.ErrorInvalid, "%v", err)
+		}
+	}
 	if rest[0] == "on" && c.asAgent() {
 		by, err := c.agentName()
 		if err != nil {

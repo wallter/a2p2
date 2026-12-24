@@ -31,8 +31,6 @@ func allowCmd(c *cmd, args []string) error {
 	}
 	sub, rest := c.fs.Arg(0), c.fs.Args()
 	switch {
-	case *c.person || c.asSet():
-		return usagef("a2p2 allow is the person's own at a terminal; it takes no --person and no --as")
 	case sub == "list" && len(rest) == 1:
 		var r localapi.PermissionsResp
 		return c.call("allow/list", localapi.Empty{}, &r, func(out io.Writer) {
@@ -193,7 +191,7 @@ func notAllowed(err error) bool {
 }
 
 func personNeeded(words ...string) error {
-	return errors.New("only a person can do this, at a terminal; ask yours to run: " + shellLine(words))
+	return refusal(node.ErrorNotAllowed, "only a person can do this, at a terminal; ask yours to run: %s", shellLine(words))
 }
 
 func shellLine(words []string) string {
@@ -258,5 +256,15 @@ func allowedJoin(c *cmd, cl *localapi.Client, token string, noWait bool) (ok boo
 	return true, waitJoin(c, noWait, func(waitMS int64, o *localapi.AcceptResp) ([]byte, error) {
 		req.WaitMS = waitMS
 		return cl.CallRaw(c.ctx, "allow/join", req, o)
-	}, joinTokenText)
+	}, func(o localapi.AcceptResp) string {
+		if o.State != node.JoinStateSigned {
+			return joinPendingText
+		}
+		// The room is held here now, so the daemon knows its label.
+		var rs localapi.RoomsResp
+		if cl.Call(c.ctx, "room/list", localapi.RoomListReq{Room: o.Room}, &rs) == nil && len(rs.Rooms) == 1 {
+			return joinText(o, rs.Rooms[0].Label)
+		}
+		return joinText(o, "")
+	})
 }

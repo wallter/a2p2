@@ -23,9 +23,9 @@ func TestWaitOutOfRangeIsReportedInTheFlagsTerms(t *testing.T) {
 		c := newCmd(context.Background(), name)
 		c.fs.SetOutput(io.Discard)
 		c.cl = d.cl
-		args := []string{"--as", "w", "--wait", "121"}
+		args := []string{"--wait", "121"}
 		if name == "fetch" {
-			args = append(args, strings.Repeat("a", 64))
+			args = append(args, "--as", "w", strings.Repeat("a", 64))
 		}
 		if err := fn(c, args); err == nil || !strings.Contains(err.Error(), "--wait takes 0 to 120 seconds") {
 			t.Fatalf("%s: %v", name, err)

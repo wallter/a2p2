@@ -175,6 +175,7 @@ func someInvite(t *testing.T) string {
 	return tok
 }
 
+// The joiner connects out only and opens no port; messages still go both ways.
 func TestTwoNewComputersConnect(t *testing.T) {
 	t.Parallel()
 	a, b := wholeDaemon(t), wholeDaemon(t)
@@ -183,14 +184,13 @@ func TestTwoNewComputersConnect(t *testing.T) {
 		t.Fatalf("invite: %q %v", serr, err)
 	}
 	token := strings.TrimSpace(out)
-	if _, serr, err := b.run(t, true, "yes\n", "join", token); err == nil || !strings.Contains(serr, "Join on these terms?") {
-		t.Fatalf("one yes joined: %q %v", serr, err)
+	if _, serr, err := b.run(t, true, "no\n", "join", token); err == nil || !strings.Contains(serr, "Join on these terms?") ||
+		strings.Contains(serr, "Turn networking on?") || b.network(t) != node.NetworkOff {
+		t.Fatalf("declined: %q %v, network %s", serr, err, b.network(t))
 	}
-	if b.network(t) != node.NetworkOn || b.hasRoom(t, "design") {
-		t.Fatal("after the first yes: networking is off, or the room is here")
-	}
-	if _, serr, err := b.run(t, true, "yes\n", "join", token, "--no-wait"); err != nil || strings.Contains(serr, "Turn networking on?") {
-		t.Fatalf("join: %q %v", serr, err)
+	if _, serr, err := b.run(t, true, "yes\n", "join", token, "--no-wait"); err != nil ||
+		!strings.Contains(serr, "To accept connections too: a2p2 net on") || b.network(t) != node.NetworkOutbound {
+		t.Fatalf("join: %q %v, network %s", serr, err, b.network(t))
 	}
 	if b.hasRoom(t, "design") {
 		t.Fatal("joined before the admin's person approved")
@@ -201,6 +201,23 @@ func TestTwoNewComputersConnect(t *testing.T) {
 	for deadline := time.Now().Add(netApplyWait); !b.hasRoom(t, "design"); time.Sleep(netApplyLook) {
 		if time.Now().After(deadline) {
 			t.Fatal("the room did not arrive after the approval")
+		}
+	}
+	for _, way := range []struct {
+		from, to *daemonForCLI
+		text     string
+	}{{a, b, "from the admin"}, {b, a, "from the joiner"}} {
+		if _, serr, err := way.from.run(t, true, "", "send", "--room", "design", "@everyone "+way.text); err != nil {
+			t.Fatalf("send: %q %v", serr, err)
+		}
+		for deadline := time.Now().Add(netApplyWait); ; time.Sleep(netApplyLook) {
+			out, serr, err := way.to.run(t, true, "", "history", "--room", "design")
+			if err == nil && strings.Contains(out, way.text) {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%q did not arrive: %q %q %v", way.text, out, serr, err)
+			}
 		}
 	}
 }
