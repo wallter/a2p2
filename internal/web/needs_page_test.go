@@ -332,7 +332,7 @@ func TestTheReplyBoxOfAQuestionCardIsATextareaThatEnterSendsAndShiftEnterBreaks(
 	if len(k.Sent) != 3 || len(k.Sent[0]) != 0 || len(k.Sent[1]) != 0 || len(k.Sent[2]) != 1 || k.Sent[2][0] != "line one\nline two" {
 		t.Errorf("sent after Shift+Enter, Enter while composing, Enter: %q; want nothing, nothing, the two lines", k.Sent)
 	}
-	if !slices.Equal(got.Needs.Paths, []string{"/api/send", "/api/seen", "/api/ack"}) || slices.Contains(k.After, "first question") {
+	if !slices.Equal(got.Needs.Paths, []string{"/api/send"}) || slices.Contains(k.After, "first question") {
 		t.Errorf("confirmed reply: posts %v, remaining questions %v", got.Needs.Paths, k.After)
 	}
 	if k.Height != "123px" {
@@ -340,7 +340,7 @@ func TestTheReplyBoxOfAQuestionCardIsATextareaThatEnterSendsAndShiftEnterBreaks(
 	}
 }
 
-func TestQuestionWaitsForAMatchingSendReceipt(t *testing.T) {
+func TestAReplyIsUnconfirmedWithoutAMatchingSendReceipt(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []string{"truncated", "missing", "short", "invalid", "uppercase", "room", "refused"} {
 		t.Run(mode, func(t *testing.T) {
@@ -356,10 +356,12 @@ func TestQuestionWaitsForAMatchingSendReceipt(t *testing.T) {
 			if n.Keys == nil {
 				t.Fatal("missing question card")
 			}
-			if n.Keys.Draft != "line one\nline two" {
+			// A reply that was written has settled the question, whatever the page heard of it.
+			listed := mode == "refused"
+			if listed && n.Keys.Draft != "line one\nline two" {
 				t.Errorf("reply draft changed: %q", n.Keys.Draft)
 			}
-			if !slices.Equal(n.Paths, []string{"/api/send"}) || !strings.Contains(n.OutcomeAtEnd, want) || !slices.Contains(n.Keys.After, "first question") {
+			if !slices.Equal(n.Paths, []string{"/api/send"}) || !strings.Contains(n.OutcomeAtEnd, want) || slices.Contains(n.Keys.After, "first question") != listed {
 				t.Fatalf("posts %v, notice %q, remaining questions %v", n.Paths, n.OutcomeAtEnd, n.Keys.After)
 			}
 		})

@@ -152,6 +152,9 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 	if !sent.Already && sent.State == RequestSent && in.Replaces == "" {
 		s.board.seen(label, []SeenResult{{Key: in.ReplyTo, Version: sent.ReplyVersion, Confirmed: in.ReplyTo != ""}})
 	}
+	if sent.State == RequestSent && in.ReplyTo != "" && sent.ReplyVersion != "" {
+		s.answered(ctx, in.Agent, in.ReplyTo, sent.ReplyVersion)
+	}
 	sent.Label, _ = s.roomLabel(ctx, sent.Room)
 	return sent, nil
 }

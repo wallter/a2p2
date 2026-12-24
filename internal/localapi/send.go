@@ -139,10 +139,6 @@ func send(ctx context.Context, s *node.Surface, r incomingSend) (SendResp, error
 	if err != nil {
 		return SendResp{}, err
 	}
-	// A send still waiting for the person settles in Surface.Confirm.
-	if m.State == node.RequestSent && in.ReplyTo != "" && m.ReplyVersion != "" {
-		s.Answered(ctx, in.Agent, in.ReplyTo, m.ReplyVersion)
-	}
 	out := SendResp{State: m.State, Request: m.Request, ID: m.ID, Message: m.Message, Room: m.Room, RoomLabel: m.Label,
 		Already: m.Already, Notes: s.SendNotes(ctx, in, m)}
 	if len(m.To) > 0 {

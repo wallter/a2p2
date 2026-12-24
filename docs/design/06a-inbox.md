@@ -299,12 +299,12 @@ parent when it is sent. A later `seen` of it answers `already_seen`
 text of a question, the question is marked seen for them, with or without
 files. A send with files that waits settles only when the person confirms
 it, and only the text that was current when the send was asked for (the
-draft records it): a question edited in between stays open. The local API
-settles an immediate send and `Surface.Confirm` a confirmed one. The page's
-own send is not settled by the daemon: the page marks the question itself,
-after its answer button and after a Reply sent from its message box, when the
-question is open at the version replied to. If that fails the reply stays
-sent and the page offers to mark it again
+draft records it): a question edited in between stays open. `Surface.Send`
+settles an immediate send, whoever calls it, and `Surface.Confirm` a confirmed
+one. A reply from the page also reports the message handled, in the same
+request; if that fails the reply stays sent and a note says so. The page shows
+the notes of a send under its message box, and after an answer button with the
+line that says to whom the answer went
 (`TestAPersonsReplyClearsTheQuestionWithAndWithoutAFile`,
 `TestAQuestionEditedWhileAFileReplyWaitsStaysOpen`,
 `TestAReplyFromTheMessageBoxSettlesTheOpenQuestionItAnswers`).

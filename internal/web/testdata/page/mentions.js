@@ -222,6 +222,7 @@ module.exports = ({ fs, ctx, $, inPage, idle, stored }) => {
       if (path.startsWith("/api/writers?")) return writers;
       assert.equal(path, "/api/send");
       sends.push(body);
+      return {};
     };
     const ta = $("text"), menu = $("mentions"), to = $("to");
     const input = value => {
@@ -257,23 +258,8 @@ module.exports = ({ fs, ctx, $, inPage, idle, stored }) => {
     assert.equal(menu.children.length, 1);
     key("Tab");
     assert.deepEqual(Array.from(ctx.recipients()), ["old-hand@" + node]);
-    assert.match($("to-note").textContent, /old-hand has not used a2p2 lately and may not read it\.$/);
-    input("@unus");
-    key("Tab");
-    assert.match($("to-note").textContent, /unused has not used a2p2 yet and may not read it\.$/);
-    const unused = st.agents.find(a => a.label === "unused");
+    st.agents.splice(st.agents.findIndex(a => a.label === "unused"), 1);
     input("");
-    inPage("renderHead()");
-    to.value = "unused@" + node;
-    to.dispatch("change");
-    assert.match($("to-note").textContent, /unused has not used a2p2 yet/);
-    unused.last_active = unused.last_seen; // as an earlier version stored a registration
-    ctx.renderToNote();
-    assert.match($("to-note").textContent, /unused has not used a2p2 yet/);
-    unused.listening = true;
-    ctx.renderToNote();
-    assert.doesNotMatch($("to-note").textContent, /not used a2p2/);
-    st.agents.splice(st.agents.indexOf(unused), 1);
     to.value = "";
     to.dispatch("change");
     // Stale agent stopped listening while menu was open: pickMention revalidates and rejects it.

@@ -412,8 +412,9 @@ originally shown.
 
 A send can succeed even if the response is incomplete. The composer and
 question cards check for the full message ID and the destination room ID
-in the response. Without both, the composer keeps the draft and a
-question stays open without a read or handled report from the answer.
+in the response. Without both, the composer keeps the draft and says that the
+send is unconfirmed. A question then leaves the list only if the daemon did
+write the answer.
 
 The composer distinguishes a refusal from an unconfirmed send and keeps
 the latest failed attempt per room in memory, separate from the draft.

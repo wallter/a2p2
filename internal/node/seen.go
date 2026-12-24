@@ -56,7 +56,7 @@ func (m *Machine) seen(ctx context.Context, room, agent string, reads []store.Re
 // transaction that writes the reply. It does so only if p is mail for the agent
 // and any view showed the agent its current version, ver.
 func (v *roomView) answered(agent string, p *rec, ver string) error {
-	if ver == "" || agent == HumanLabel || !relevant(p, v.self, agent) { // Surface.Answered settles the person's questions
+	if ver == "" || agent == HumanLabel || !relevant(p, v.self, agent) { // Surface.answered settles the person's questions
 		return nil
 	}
 	if shown, err := v.rd.ShownVersion(agent, v.room, p.id, ver); err != nil || !shown {

@@ -77,6 +77,9 @@ func (s *Surface) notToldNote(ctx context.Context, in SendInput, notTold []core.
 	if in.toAll() {
 		return note + fmt.Sprintf(": a message goes to at most %d.", core.MaxTo)
 	}
+	if in.Agent == s.HumanID() { // the page has no "all"
+		return note + ". Name them with @ to reach them too."
+	}
 	return note + `; a reply to "all" reaches them too.`
 }
 
