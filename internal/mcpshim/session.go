@@ -106,8 +106,8 @@ func (sh *shim) rename(ctx context.Context, name string) (before string, err err
 	defer sh.mu.Unlock()
 	at, _ := sh.sessionOf(ctx)
 	a, err := sh.register(ctx, localapi.RegisterReq{Label: name, Session: at, Name: node.NameSet})
-	if err != nil || a.BeforeUnread == 0 {
+	if err != nil || a.Before == "" {
 		return "", err
 	}
-	return fmt.Sprintf("%d unread for %s, your name before: a2p2 inbox --as %[2]s", a.BeforeUnread, a.Before), nil
+	return fmt.Sprintf("mail for %s, your name before, stays there (%d unread): a2p2 inbox --as %[1]s", a.Before, a.BeforeUnread), nil
 }

@@ -41,7 +41,8 @@ type Registered struct {
 	NewHere bool `json:"new_here,omitempty"` // no agent was in the shell's folder
 	Named   bool `json:"named,omitempty"`    // the session got this name now
 
-	// Before is the name it had until now, if mail for that is still unread.
+	// Before is the name it had until now, if that stays: its mail and the
+	// answers to what it sent go there.
 	Before       string `json:"before,omitempty"`
 	BeforeUnread int    `json:"before_unread,omitempty"`
 }
@@ -108,23 +109,26 @@ func (s *Surface) RegisterIn(ctx context.Context, r Registration) (out Registere
 }
 
 // leave ends the use of a session's former name. An automatic one that did
-// nothing yet goes, since nobody would read its mail. Mail that names it stays
-// and is said; what comes later waits for the next session with that name.
+// nothing yet goes, since nobody would read its mail; what comes later waits for
+// the next session with that name. A used one, or one with mail, is reported.
 func (s *Surface) leave(ctx context.Context, was SessionName) (string, int, error) {
 	id := s.agentID(was.Label, s.m.ID)
 	if _, found, err := s.m.st.AgentByID(ctx, id); err != nil || !found {
 		return "", 0, err
 	}
 	u, err := s.Unread(ctx, id, "", false)
-	switch {
-	case err != nil:
+	if err != nil {
 		return "", 0, err
-	case u.ToYou > 0:
-		return was.Label, u.ToYou, nil
-	case was.Chosen || s.Listening(was.Label): // or another session waits under it
-		return "", 0, nil
 	}
-	return "", 0, s.m.st.ForgetUnused(ctx, s.m.ID, id, was.Label)
+	if u.ToYou == 0 && !was.Chosen {
+		if s.Listening(was.Label) { // another session waits under it
+			return "", 0, nil
+		}
+		if gone, err := s.m.st.ForgetUnused(ctx, s.m.ID, id, was.Label); gone || err != nil {
+			return "", 0, err
+		}
+	}
+	return was.Label, u.ToYou, nil
 }
 
 // SessionName answers which name the session q goes by.

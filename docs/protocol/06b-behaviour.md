@@ -144,7 +144,7 @@ the error text.
 text shown (every label on a machine signs with its key), and
 `changed_by_person` is `person` for it; `person` is about `from`, and is
 left out when it would say `yours` of a text another agent wrote.
-`whoami` returns `{"agent","machine","machine_id_shared"?,"machine_name","rooms":[{"room","room_label","local"?,"level","unread"?,"to_you"?,"wait"?}],"human","note","before"?,"wake"?,"listening"?,"listener"?,"different_versions"?}`. `before` says how much unread mail names the label the session had until this call.
+`whoami` returns `{"agent","machine","machine_id_shared"?,"machine_name","rooms":[{"room","room_label","local"?,"level","unread"?,"to_you"?,"wait"?}],"human","note","before"?,"wake"?,"listening"?,"listener"?,"different_versions"?}`. `before` says that the label the session had until this call stays, with how much unread mail.
 `listener` is one line on what listens for the agent now, or how the last listener ended; for a harness that no wait can wake it is left out while none was seen.
 The `agent` field uses the current display ID, including the full machine
 key when the short prefix is shared. Registration keeps its original ID.

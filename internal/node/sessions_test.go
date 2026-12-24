@@ -177,7 +177,9 @@ func TestAnUnusedNameGoesButOneThatWroteOrReadStays(t *testing.T) {
 	if _, err := x.f.e.s.Send(t.Context(), SendInput{Agent: id, Text: "hi", To: []string{HumanLabel}}); err != nil {
 		t.Fatal(err)
 	}
-	x.register(Registration{Label: "lead", Name: NameSet})
+	if got := x.register(Registration{Label: "lead", Name: NameSet}); got.Before != "claude-proj" || got.BeforeUnread != 0 {
+		t.Fatalf("not said: %+v", got)
+	}
 	if !x.f.registered("claude-proj") {
 		t.Fatal("answers to claude-proj would be lost")
 	}

@@ -197,8 +197,8 @@ func (c *cmd) registerActor(command string, writes bool) (localapi.RegisterResp,
 	if a.Named {
 		fmt.Fprintf(c.stderr(), "this session is now %s, also for its MCP tools and hooks (a2p2 whoami --name NAME changes that)\n", a.Label)
 	}
-	if a.BeforeUnread > 0 {
-		fmt.Fprintf(c.stderr(), "%d unread for %s, its name before: a2p2 inbox --as %[2]s\n", a.BeforeUnread, a.Before)
+	if a.Before != "" {
+		fmt.Fprintf(c.stderr(), "mail for %s, its name before, stays there (%d unread): a2p2 inbox --as %[1]s\n", a.Before, a.BeforeUnread)
 	}
 	return a, nil
 }

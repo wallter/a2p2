@@ -49,10 +49,10 @@ func (s *Store) NameSession(ctx context.Context, session, label string, named bo
 // ForgetUnused takes back the registration of an agent of node that never sent,
 // listed or skipped a message and has no level of its own. Registered again, it gets what names it
 // (seedAddressed), so no mail to it is lost.
-func (s *Store) ForgetUnused(ctx context.Context, node, id, label string) error {
-	return s.tx(ctx, func(tx *sql.Tx) error {
+func (s *Store) ForgetUnused(ctx context.Context, node, id, label string) (forgotten bool, err error) {
+	var used bool
+	err = s.tx(ctx, func(tx *sql.Tx) error {
 		stateOf(tx).inboxLabel = label
-		var used bool
 		if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM shown WHERE agent = ?1) OR EXISTS (SELECT 1 FROM reads WHERE agent = ?1)
 			OR EXISTS (SELECT 1 FROM skips WHERE agent = ?1)
 			OR EXISTS (SELECT 1 FROM levels WHERE agent = ?1 AND NOT (room = ?3 AND level = ?4)) OR EXISTS (SELECT 1 FROM records WHERE author = ?2 AND agent = ?1)`,
@@ -69,6 +69,7 @@ func (s *Store) ForgetUnused(ctx context.Context, node, id, label string) error 
 		}
 		return nil
 	})
+	return err == nil && !used, err
 }
 
 func pruneSessions(tx *sql.Tx, now time.Time) error {

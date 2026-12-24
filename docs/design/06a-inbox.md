@@ -129,7 +129,7 @@ the table `sessions` keeps by `<harness>:<session id>`:
 - The tools of Claude Code and Codex ask for the session's name before each call.
 - When a session gets another name, its automatic one is taken back if it never
   sent, listed or skipped anything, has no level of its own, no open wait and no
-  unread mail that names it. With such mail it stays, and the answer says how much
+  unread mail that names it. Else it stays, and the answer says how much mail it has
   and how to read it. Another session with that automatic name registers it again at
   its next call or hook. Mail sent to it meanwhile is not lost: a label that
   registers gets what names it.

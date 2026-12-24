@@ -79,7 +79,7 @@ func TestWhoamiNameNamesTheSessionAndRefusesBadNames(t *testing.T) {
 	// name it went to, and is said.
 	ok(t, peer, "send", map[string]any{"text": "one more", "to": []string{"agy-improve"}})
 	out = ok(t, u, "whoami", map[string]any{"name": "agy-other"})
-	if !strings.Contains(out, `"before":"1 unread for agy-improve, your name before: a2p2 inbox --as agy-improve"`) {
+	if !strings.Contains(out, `"before":"mail for agy-improve, your name before, stays there (1 unread): a2p2 inbox --as agy-improve"`) {
 		t.Fatalf("second rename = %s", out)
 	}
 	if es := parseEntries(t, ok(t, u, "inbox", nil)); len(es) != 0 {
