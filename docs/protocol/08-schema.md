@@ -1,6 +1,6 @@
 ## 8. Schema: version 27
 
-Use [`version --schema`](07-local-api-and-cli.md) to compare a home
+Use [`version --check-schema`](07-local-api-and-cli.md) to compare a home
 with the build's migration range before opening it for writes.
 
 A new database is made in one step at schema version 25 (`user_version`;

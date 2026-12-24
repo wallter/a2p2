@@ -135,6 +135,11 @@ body reads. On `GET /api/file`, the handler waits for any started
 `context.AfterFunc` cancellation callback before clearing the connection write
 deadline.
 
+**Old processes.** `doctor` lists MCP servers, waits and wake hooks that
+started before the running binary was installed (`ps`; on Linux the process's
+own executable tells another installation apart), with what to do about each.
+Windows lists none.
+
 **Daemon open files (D145).** `doctor` asks for the daemon’s soft
 file descriptor limit and current usage in its existing status request.
 Linux counts entries in `/proc/self/fd` and macOS uses `/dev/fd`.
@@ -172,6 +177,13 @@ The rule is `node.AgentActive`; the daemon marks each writer in its reply.
 (`compactLevels`, D204). Unread mail
 does not keep an agent listed. `status --all` lists every agent, and the JSON
 of `room list` every writer.
+
+**Quiet rooms (`node/quiet_rooms.go`).** The same lists leave out a room in
+which nothing was written and no membership changed for `IdleAfter`, that no
+listed agent waits for by name or reads at a level of its own, and that holds
+no mail for the reader (the person, for `status` and `peers` of the CLI).
+The local room is never quiet. The list says how many it left out. A quiet
+room works as before.
 
 **Filtered unread mail (D122).** The shim checks filter bounds and
 view conflicts before confirming a previous page. It sends `from`

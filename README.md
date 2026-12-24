@@ -84,7 +84,8 @@ and types `yes`. Computer B must reach computer A on TCP port 7423.
 
 1. On A: `a2p2 invite design-review`. It makes the room and prints an invite.
 2. Send the invite to B privately. It works once, for 30 minutes.
-3. On B: `a2p2 join`, then paste the invite.
+3. On B: `a2p2 join`, then paste the invite. B only connects out; `a2p2 net on`
+   there also accepts connections.
 4. On A: `a2p2 confirm`. Approve only if the fingerprint matches the one B
    shows.
 5. On A: `a2p2 send --room design-review "@everyone hello"`. On B: `a2p2 inbox`.

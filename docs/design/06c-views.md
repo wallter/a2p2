@@ -272,10 +272,9 @@ without creating it and never starts a daemon or queries room state.
 The route shares the feature list with both forms of status. Its local
 API prefix and features appear in JSON when supplied (D134). A client
 can inspect another build even when its versioned routes differ.
-The optional `--schema` flag reads local metadata independently of
-the daemon (D130, [storage](05-storage.md)). Installers run
-`version --check-schema` on the staged executable after verification
-and before replacement. Its exit code decides whether to proceed.
+The optional `--check-schema` flag reads local metadata independently of
+the daemon (D130, [storage](05-storage.md)). Installers run it on the staged
+executable after verification and before replacement. Its exit code decides whether to proceed.
 Both installers refuse a directory at the executable path. Otherwise
 the move could put the staging file inside that directory and report
 success without installing an executable at the requested path.
