@@ -311,7 +311,10 @@ Design work: summaries as changes; retire stream state after 30 days.
 The answer to a waiting pull carries the records that came since the wait
 began, or since the last push if the puller shows that it holds all of that
 (`World.Wait`, `World.Answer`). All properties hold in random schedules,
-also with a machine that sends wrong, missing or repeated data. No rule
+also with a machine that sends wrong, missing or repeated data. A server
+pushes only if it knows what the puller lacks: both held the same, the
+puller said that it looked at just this state and it changed nothing, or it
+holds all of the last push. Otherwise the answer has no records. No rule
 rests on the push: what it misses, the next ordinary pull brings. No record
 is pushed twice to a machine.
 

@@ -49,6 +49,68 @@ func TestAPushedRecordThatIsRefusedIsNotPushedAgain(t *testing.T) {
 	}
 }
 
+func TestAWaitOfAMachineThatAlreadyLacksARecordIsAnsweredWithoutAPush(t *testing.T) {
+	t.Parallel()
+	w := room("A", "B")
+	send(t, w, "A", "B", "earlier")
+	x := wait(t, w, "B", "A")
+	send(t, w, "A", "B", "later")
+	if r := must(w.Answer(x, 0, false)); !r.Plain || r.Closed || len(r.Pushed) != 0 {
+		t.Fatalf("%+v; want an answer without records", r)
+	}
+	pull(t, w, "B", "A")
+	if n := len(w.Machine("B").st.recs); n != 2 {
+		t.Fatalf("B holds %d records after an ordinary pull, want 2", n)
+	}
+}
+
+// A was admitted without history, so the two never hold the same. It waits with what it last looked at.
+func TestAMachineWithoutHistoryIsPushedToOnlyAfterAPullThatChangedNothing(t *testing.T) {
+	t.Parallel()
+	w := room("A", "B")
+	send(t, w, "A", "B", "before")
+	must(w.Admit("C", "A", false, "c"))
+	for learned := true; learned; {
+		learned = must(w.Learn("C"))
+	}
+	pull(t, w, "C", "A")
+	x := wait(t, w, "C", "A")
+	send(t, w, "A", "C", "1")
+	if r := must(w.Answer(x, 0, false)); !r.Plain {
+		t.Fatalf("%+v; C did not yet say that it looked, want no push", r)
+	}
+	pull(t, w, "C", "A")
+	pull(t, w, "C", "A")
+	x = wait(t, w, "C", "A")
+	id := send(t, w, "A", "C", "2")
+	if r := must(w.Answer(x, 0, false)); len(r.Pushed) != 1 || !holdsText(w, "C", id) {
+		t.Fatalf("%+v; want a push of the new message alone", r)
+	}
+	pull(t, w, "C", "A")
+	pull(t, w, "C", "A")
+	w.Crash("A")
+	pull(t, w, "C", "A")
+	w.Advance(lookedFor)
+	x = wait(t, w, "C", "A")
+	send(t, w, "A", "C", "3")
+	if r := must(w.Answer(x, 0, false)); !r.Plain {
+		t.Fatalf("%+v; the look is too old and the server restarted, want no push", r)
+	}
+}
+
+func TestAnOverlappingWaitDoesNotPushARecordAgain(t *testing.T) {
+	t.Parallel()
+	w := room("A", "B")
+	first, second := wait(t, w, "B", "A"), wait(t, w, "B", "A")
+	send(t, w, "A", "B", "x")
+	if r := must(w.Answer(first, 0, true)); len(r.Pushed) != 1 {
+		t.Fatalf("%+v; want a push", r)
+	}
+	if r := must(w.Answer(second, 0, false)); !r.Plain || len(r.Pushed) != 0 {
+		t.Fatalf("%+v; want no second push", r)
+	}
+}
+
 func TestAMembershipChangeDuringAWaitStopsThePush(t *testing.T) {
 	t.Parallel()
 	w := room("A", "B", "C")

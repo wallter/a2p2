@@ -4,6 +4,7 @@ package delivery
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 )
@@ -33,8 +34,9 @@ type World struct {
 	// tamperPage changes a whole page or offer on its way.
 	tamperPage func(server MachineID, items []wire) []wire
 
-	// pushed is what a server's last push would leave its puller with, by puller and server.
-	pushed map[[2]MachineID]Summary
+	// By puller and server; see push.go.
+	pushed map[[2]MachineID]needsNothing
+	looked map[[2]MachineID]lookedAt
 
 	// FutureSlack, when above 0, is how far ahead of its own clock a machine takes a record.
 	FutureSlack Time
@@ -76,6 +78,7 @@ func (w *World) Clone() *World {
 	c.order = append([]MachineID(nil), w.order...)
 	c.changes = append([]Change(nil), w.changes...)
 	c.pending = append([]*exchange(nil), w.pending...)
+	c.pushed, c.looked = maps.Clone(w.pushed), maps.Clone(w.looked)
 	c.members = map[MachineID]bool{}
 	for k, v := range w.members {
 		c.members[k] = v
@@ -217,6 +220,7 @@ func (w *World) Crash(id MachineID) {
 	if m := w.machines[id]; m != nil && !m.Gone {
 		m.epoch, m.seq, m.last = 0, 0, nil
 		m.Awake = true
+		w.forgetPushes(id)
 		m.st.files.reconcile()
 		m.prune(w.Now)
 	}
@@ -249,6 +253,7 @@ func (w *World) SetSkew(id MachineID, skew Time) {
 func (w *World) Restore(id MachineID, s *Snapshot) {
 	m := w.machines[id]
 	m.st = s.st.clone()
+	w.forgetPushes(id)
 	m.st.files.reconcile()
 	m.epoch, m.seq, m.last = 0, 0, nil
 	m.Awake = true
@@ -522,7 +527,7 @@ type PullResult struct {
 type exchange struct {
 	puller, server MachineID
 	opt            PullOpt
-	req            Summary
+	req, own       Summary // what each side held as the page was built
 	items          []wire
 	res            PullResult
 }
@@ -590,7 +595,7 @@ func (w *World) request(puller, server MachineID, opt PullOpt) (*exchange, error
 		}
 		x.res.Offered = len(offer)
 		for _, it := range offer {
-			if it.hasBody {
+			if it.carriesText() {
 				x.res.TextFrom = append(x.res.TextFrom, it.rec.ID)
 			}
 			ok, fork := s.accept(w, it)
@@ -609,6 +614,7 @@ func (w *World) request(puller, server MachineID, opt PullOpt) (*exchange, error
 	} else {
 		s.observe(p.ID, x.req, takes, w.Now, w.Tick)
 	}
+	x.own = s.summary()
 	x.items = w.page(s, p.ID, x.req, takes)
 	if w.tamperPage != nil {
 		x.items = w.tamperPage(server, x.items)
@@ -641,7 +647,7 @@ func (w *World) release(x *exchange) (PullResult, error) {
 			}
 			it.body, it.hasBody = "", false
 		}
-		if it.hasBody {
+		if it.carriesText() {
 			res.TextTo = append(res.TextTo, it.rec.ID)
 		}
 		if x.opt.NoText {
@@ -658,6 +664,8 @@ func (w *World) release(x *exchange) (PullResult, error) {
 	}
 	resp := s.summary()
 	res.take(w, p, items)
+	x.res = res
+	w.lookedOver(x)
 	p.observe(s.ID, resp, s.takes(), w.Now, w.Tick)
 	w.exchangeFiles(p, s)
 	return res, nil

@@ -24,10 +24,16 @@ type pullH struct {
 	countH
 	x     atomic.Pointer[node.Exchange]
 	pulls atomic.Int64
+	busy  atomic.Bool // answer 429
 }
+
+func (h *pullH) OtherVersion(from string) { h.x.Load().OtherVersion(from) }
 
 func (h *pullH) Serve(ctx context.Context, from string, q *node.PullRequest) (*node.PullResponse, error) {
 	h.pulls.Add(1)
+	if h.busy.Load() {
+		return nil, &node.PullError{Status: http.StatusTooManyRequests, Code: node.CodeRateLimited, RetryAfter: time.Second}
+	}
 	return h.x.Load().Serve(ctx, from, q)
 }
 

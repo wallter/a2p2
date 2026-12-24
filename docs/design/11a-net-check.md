@@ -155,6 +155,8 @@ subsystems once, so it drops secrets held in memory and wait marks once.
 paths, and each answers the other's pull with 404. The one that dialled and,
 for a member's request, the one that listens note it in memory
 (`AddrBook.OtherVersion`), and `status`, `doctor` and the tool `peers` say in
-plain words that messages wait until the older a2p2 is updated. The next
-pull that works, in either direction, or the end of the membership removes the note
+plain words that messages wait until the older a2p2 is updated, and that a
+text is still deleted 30 days after it was sent. The next pull that is
+answered, in either direction, or the end of the membership removes the note;
+a refusal, for example by the rate limit, does not
 (`TestAPullOfAnotherWireVersionIsNotedOnBothSidesUntilOneWorks`).

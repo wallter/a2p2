@@ -75,16 +75,15 @@ func (x *Exchange) Serve(ctx context.Context, peer string, q *PullRequest) (*Pul
 	if err != nil {
 		return nil, err
 	}
+	if x.book != nil {
+		x.book.SameVersion(peer)
+	}
 	if x.OnContact != nil {
 		if _, member := x.r.memberOf(q.Room, peer); member {
 			x.OnContact(peer)
 		}
 	}
 	if q.WaitMS > 0 && b.resp.Same && (x.files == nil || !x.files.wantsDue(ctx, q.Room, peer)) {
-
-		if q.Push {
-			x.remember(q.Room, peer, q.Sum, b.sv.own)
-		}
 		if b, err = x.hold(ctx, peer, q, b); err != nil {
 			return nil, err
 		}
@@ -145,9 +144,7 @@ func (x *Exchange) serve(ctx context.Context, peer string, q *PullRequest) (*bui
 	if wasMember {
 		x.hear(q.Room, peer, q.Log.Heads, true)
 		if x.book != nil {
-
 			x.book.Heard(peer, q.Addrs, now)
-			x.book.SameVersion(peer)
 		}
 	} else {
 		x.forget(q.Room, peer)

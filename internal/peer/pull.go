@@ -556,8 +556,6 @@ func (c *PullClient) Pull(ctx context.Context, peer string, req *node.PullReques
 		c.book.Worked(peer, addr)
 		if resp.StatusCode == http.StatusNotFound {
 			c.book.OtherVersion(peer)
-		} else {
-			c.book.SameVersion(peer)
 		}
 		return readPull(resp)
 	}

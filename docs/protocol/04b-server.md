@@ -14,7 +14,7 @@
 | 8 | prune; build the response: `same`, or the digests answer, or for a continuing request the server's detail and the page for those authors: wanted text first, then later records per stream, predecessors and links first, stopping a stream at anything not sent, text only within the peer's current permission (section 3) | |
 | 9 | if `wait_ms` > 0 and the answer is `same`: hold until it would no longer be, or `wait_ms` passes | |
 | 10 | on release, repeat step 5; if anything was written since step 8, or text chosen for the page has passed its retention time, repeat step 8; the answer of a held request is always worked out again [RM2] | 403 `not_member` |
-| 11 | if the request has `push`, the answer is not `same` and has no log entries: answer with a push instead. The server remembers, in memory, what it held when it last knew that a peer needs nothing, and with which `sum` of the peer. If the request has another `sum`, or nothing readable is new since then, the answer of step 10 goes out | |
+| 11 | if the request has `push`, the answer is not `same` and has no log entries: answer with a push instead. The server remembers, in memory, what it held when it last knew that a peer needs nothing, and with which `sum` of the peer. If it has forgotten that, the request has another `sum`, or nothing readable is new since then, the answer of step 10 goes out | |
 
 Requester on 200: discard if the room's local generation changed since the
 request; otherwise in one transaction apply `log.entries`, then `page`

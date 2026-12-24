@@ -73,7 +73,10 @@ the requester applied an opening reply before losing the page.
 so a message reaches a machine that waits in one leg and one request, not
 three and two (`internal/node/pull_push.go`,
 `TestAWaitingPullIsAnsweredWithTheNewRecordInOneRequest`). The server remembers per
-room and peer what it held when the peer last needed nothing. It takes page
+room and peer what it held when the peer last needed nothing. Peers of a
+room with the same state share one such summary, all of them together are
+bounded by `PushMemoryBytes` (8 MiB; the one not used for longest goes
+first), and a peer that is no longer a member loses its entry. It takes page
 and `sum` from one view of the store, and checks membership and permission
 as for any page. The requester compares the `sum` with its own: equal ends
 the exchange, anything else starts an ordinary round. So a push that is
