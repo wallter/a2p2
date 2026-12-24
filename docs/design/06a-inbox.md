@@ -571,8 +571,13 @@ one unread message, not only file decisions, and no open wait for the label
 does not wake a Codex session. The Claude Code hook leaves it out where the
 wake hook listens.
 
-The wake hook (D195) is Claude Code's `Stop` hook, `a2p2 hook --harness claude
---event Wake`. It waits with `inbox_wake`, a route of its own so that an older
+The wake hook (D195) is `a2p2 hook --harness claude --event Wake`, which Claude
+Code runs at `Stop`, `SessionStart` (a resumed session would else be deaf until
+a turn ends) and `StopFailure` (the model's API failed). A second one for a label
+ends at once. The prompt hook of the turn that a wake starts can end that turn
+before the model runs (`harness.refuseWake`): only there is the permission mode
+known for sure, and only there can a2p2 see that the person had stopped the turn
+before, after which mail starts nothing until the person types. It waits with `inbox_wake`, a route of its own so that an older
 daemon refuses it instead of ignoring what is different.
 Such a wait counts only what level `addressed` admits and what no listing has
 shown at its current version, and its commit keeps what other waits reported.
@@ -593,7 +598,7 @@ a2p2. `uses_a2p2` in the
 days ago, by its `last_active` (`agentused.go`), so it outlives the daemon. A
 daemon that stops writes the times still queued, for at most 1 s. Sessions with
 one label share one mailbox and one waiting hook, so mail wakes only one of
-them. `harness.Wakes` is the one place
+them. The prompt hook adds no unread notice to such a turn. `harness.Wakes` is the one place
 that looks at the config key `wake` and the permission mode.
 
 Hook summaries use the same walk and writer attribution. They collect

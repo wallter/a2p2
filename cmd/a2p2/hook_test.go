@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"net"
 	"net/http"
 	"os"
@@ -71,7 +70,7 @@ func TestHookAsksOnlyForUnread(t *testing.T) {
 	}
 }
 
-func TestHookWithoutASocketNeitherStartsADaemonNorReadsStdin(t *testing.T) {
+func TestHookWithoutASocketStartsNoDaemon(t *testing.T) {
 	hookHome(t)
 	old := connectDaemon
 	t.Cleanup(func() { connectDaemon = old })
@@ -79,13 +78,9 @@ func TestHookWithoutASocketNeitherStartsADaemonNorReadsStdin(t *testing.T) {
 		t.Fatal("hook tried to start a daemon")
 		return nil, nil
 	}
-	r := hookInput(t, "")
-	out, err := cli(t, "hook", "--harness", "codex", "--event", "UserPromptSubmit")
-	if err != nil || out != "" {
+	hookInput(t, "")
+	if out, err := cli(t, "hook", "--harness", "codex", "--event", "UserPromptSubmit"); err != nil || out != "" {
 		t.Fatalf("hook without a daemon: output %q, error %v", out, err)
-	}
-	if b, err := io.ReadAll(r); err != nil || len(b) == 0 {
-		t.Fatalf("hook read stdin without a socket: remaining %q, error %v", b, err)
 	}
 }
 

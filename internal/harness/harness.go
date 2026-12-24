@@ -44,13 +44,15 @@ type spec struct {
 	wrapped bool
 	nested  bool
 	first   string
-	named   bool // events sit under a hook's name (agy.go)
+	named   bool     // events sit under a hook's name (agy.go)
+	wake    []string // the events that start the wake hook
 }
 
 var specs = map[string]spec{
-	"claude": {"claude", []string{".claude", "settings.json"}, true, true, "UserPromptSubmit", false},
-	"codex":  {"codex", []string{".codex", "hooks.json"}, true, true, "UserPromptSubmit", false},
-	"agy":    {"agy", []string{".gemini", "config", "hooks.json"}, false, false, "PreInvocation", true},
+	"claude": {"claude", []string{".claude", "settings.json"}, true, true, "UserPromptSubmit", false,
+		[]string{"Stop", "SessionStart", "StopFailure"}},
+	"codex": {"codex", []string{".codex", "hooks.json"}, true, true, "UserPromptSubmit", false, nil},
+	"agy":   {"agy", []string{".gemini", "config", "hooks.json"}, false, false, "PreInvocation", true, nil},
 }
 
 func (o Options) lookPath(f string) (string, error) {
@@ -242,7 +244,7 @@ func (h *hookFile) set(name, event string, want bool, o Options) (bool, error) {
 		switch {
 		case ours == 0:
 			keep = append(keep, e)
-		case want && !current && ours == 1 && other == 0 && cs[0] == cmd && (event != "Stop" || slices.ContainsFunc(claudeHooks(e), canWake)):
+		case want && !current && ours == 1 && other == 0 && cs[0] == cmd && (!slices.Contains(h.spec.wake, event) || slices.ContainsFunc(claudeHooks(e), canWake)):
 			current = true
 			keep = append(keep, e)
 		case other == 0:
@@ -321,7 +323,14 @@ func (h *hookFile) write(record bool) error {
 	return nil
 }
 
-func hookEvents(sp spec) []string { return []string{sp.first, "Stop"} }
+// hookEvents are the events a2p2 has ever used, for uninstall too: Stop had
+// another hook once (D112).
+func hookEvents(sp spec) []string {
+	if len(sp.wake) > 0 {
+		return append([]string{sp.first}, sp.wake...)
+	}
+	return []string{sp.first, "Stop"}
+}
 
 func mcpAdd(name string, o Options) []string {
 	switch name {
@@ -440,21 +449,23 @@ func installHooked(name string, o Options) (string, error) {
 	if c {
 		changed = append(changed, h.spec.first)
 	}
-	// Claude Code gets the wake hook (D195). Earlier versions could add
-	// another end-of-turn hook (D112), which goes. A Stop value that is not
-	// an array is left alone.
-	old, err := h.place(name, "Stop", name == "claude", o)
-	old = old && err == nil
-	if name == "claude" {
-		if err != nil {
+	// A value that is not an array is left alone.
+	old := false
+	for _, event := range hookEvents(h.spec)[1:] {
+		wakes := slices.Contains(h.spec.wake, event)
+		c, err := h.place(name, event, wakes, o)
+		switch {
+		case err != nil && wakes:
 			rep = append(rep, err.Error()+", so mail does not wake an idle session")
-		}
-		if old {
-			changed, c, old = append(changed, "Stop"), true, false
+		case err != nil || !c:
+		case wakes:
+			changed = append(changed, event)
+		default:
+			old = true
 		}
 	}
 	existed := h.existed
-	if !c && !old {
+	if len(changed) == 0 && !old {
 		rep = append(rep, fmt.Sprintf("hooks already up to date in %s", h.path))
 	} else {
 		if !o.DryRun {
@@ -705,11 +716,11 @@ func Doctor(o Options) []Check {
 		default:
 			hook.OK, hook.Info, hook.Fix = true, "unread-notice hook installed in "+h.path, ""
 			if name == "claude" {
-				if _, cmd := wakeHook(claudeSettings(o), o); cmd != "" {
+				if missing := missingWake(claudeSettings(o)); len(missing) == 0 {
 					hook.Info += ", and the hook that wakes an idle session on mail"
 				} else {
 					hook.OK, hook.Fix = false, "a2p2 install "+name
-					hook.Info = "the hook that wakes an idle session on mail is missing from " + h.path
+					hook.Info = "the hook that wakes an idle session on mail is missing for " + strings.Join(missing, ", ") + " from " + h.path
 				}
 			}
 			if name == "codex" {

@@ -89,12 +89,7 @@ func count(t *testing.T, p, name string) int {
 }
 
 // ownHooks is how many hooks install writes: Claude Code also gets the wake hook.
-func ownHooks(name string) int {
-	if name == "claude" {
-		return 2
-	}
-	return 1
-}
+func ownHooks(name string) int { return 1 + len(specs[name].wake) }
 
 func seed(t *testing.T, name string, o Options) string {
 
@@ -138,8 +133,8 @@ func TestInstallFresh(t *testing.T) {
 			want = map[string]any{"a2p2": map[string]any{"PreInvocation": []any{map[string]any{"type": "command", "command": cmd + "PreInvocation", "timeout": 5.0}}}}
 		default:
 			want = map[string]any{"UserPromptSubmit": []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": cmd + "UserPromptSubmit", "timeout": 5.0}}}}}
-			if name == "claude" {
-				want.(map[string]any)["Stop"] = []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": wakeExec + cmd + WakeEvent, "timeout": 604800.0, "asyncRewake": true}}}}
+			for _, event := range specs[name].wake {
+				want.(map[string]any)[event] = []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": wakeExec + cmd + WakeEvent, "timeout": 604800.0, "asyncRewake": true}}}}
 			}
 			want = map[string]any{"hooks": want}
 		}

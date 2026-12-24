@@ -413,9 +413,6 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		if daemon.CheckHome(c.home) != nil {
 			return nil
 		}
-		if _, err := os.Lstat(daemon.SockPath(c.home)); err != nil && *ev != harness.WakeEvent {
-			return nil
-		}
 		cfg, err := daemon.LoadConfig(c.home)
 		if err != nil {
 			cfg.Wake = daemon.WakeOff

@@ -34,7 +34,7 @@ func TestInstallClaudeAddsTheWakeHookBesideForeignStopHooksAndUninstallTakesIt(t
 		t.Fatal("the old Stop hook passed for the wake hook")
 	}
 	rep, err := Install("claude", o)
-	if err != nil || !strings.Contains(rep, "UserPromptSubmit, Stop") || !WakeInstalled(o) {
+	if err != nil || !strings.Contains(rep, "UserPromptSubmit, Stop, SessionStart, StopFailure") || !WakeInstalled(o) {
 		t.Fatalf("%v\n%s", err, rep)
 	}
 	stop := stopEntries(t, p)
@@ -89,10 +89,10 @@ func TestInstallRepairsAWakeHookThatCouldNotWake(t *testing.T) {
 	good := readString(t, p)
 	for old, broken := range map[string]string{`"asyncRewake": true`: `"asyncRewake": false`, `"timeout": 604800`: `"timeout": 5`} {
 		writeHooks(t, p, strings.Replace(good, old, broken, 1))
-		if readString(t, p) == good || WakeInstalled(o) {
+		if readString(t, p) == good || len(missingWake(claudeSettings(o))) != 1 {
 			t.Fatalf("%s passed for a wake hook:\n%s", broken, readString(t, p))
 		}
-		if _, err := Install("claude", o); err != nil || !WakeInstalled(o) || len(stopEntries(t, p)) != 1 {
+		if _, err := Install("claude", o); err != nil || len(missingWake(claudeSettings(o))) != 0 || len(stopEntries(t, p)) != 1 {
 			t.Fatalf("not repaired: %v\n%s", err, readString(t, p))
 		}
 	}
@@ -156,6 +156,56 @@ func TestTheWakeHookWaitsOnlyInAnInteractiveSessionOfAnAgentThatUsesA2P2(t *test
 	} {
 		if got := ask(x.entry, x.mode, x.set); (got == agent) != x.want || got != "" && got != agent {
 			t.Errorf("%+v: %q", x, got)
+		}
+	}
+}
+
+// The prompt that Claude Code 2.1.358 gave the hook in the turn that a wake
+// started (captured 2026-12-24). SessionStart and StopFailure hooks know no mode.
+func TestTheTurnOfAWakeGetsNoNoticeAndDoesNotStartWhereMailMustNotWake(t *testing.T) {
+	t.Setenv("CLAUDE_PROJECT_DIR", "")
+	t.Setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
+	c, send, _ := hookEnv(t)
+	send()
+	const woke = `<task-notification>\n<summary>Stop hook feedback</summary>\n</task-notification>\n<system-reminder>\nStop hook blocking error from command \"SessionStart:startup\": ` + WakePrompt + `\n\n</system-reminder>`
+	for _, x := range []struct {
+		mode    string
+		set     daemon.Wake
+		refused bool
+	}{{"default", "", false}, {"auto", "", false}, {"bypassPermissions", "", true}, {"bypassPermissions", daemon.WakeAlways, false}, {"default", daemon.WakeOff, true}} {
+		var out bytes.Buffer
+		in := `{"cwd":"/work/proj","permission_mode":"` + x.mode + `","prompt":"` + woke + `"}`
+		if err := HookWith(t.Context(), c, "claude", "UserPromptSubmit", "", x.set, strings.NewReader(in), &out); err != nil {
+			t.Fatal(err)
+		}
+		var got struct{ Decision, Reason string }
+		if out.Len() > 0 && json.Unmarshal(out.Bytes(), &got) != nil {
+			t.Errorf("%+v: %s", x, out.String())
+		}
+		if (got.Decision == "block") != x.refused || (out.Len() > 0) != x.refused {
+			t.Errorf("%+v: %q", x, out.String())
+		}
+	}
+}
+
+func TestAWakeAfterThePersonStoppedTheTurnStartsNoneUntilThePersonTypes(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
+	const stopped = `{"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}}` + "\n" + `{"type":"mode"}` + "\n"
+	path := filepath.Join(t.TempDir(), "t.jsonl")
+	for name, x := range map[string]struct {
+		transcript string
+		refused    bool
+	}{
+		"stopped": {stopped, true}, "stopped after much text": {`{"type":"assistant","message":{"content":"` + strings.Repeat("x", 100<<10) + `"}}` + "\n" + stopped, true},
+		"typed since": {stopped + `{"type":"user","message":{"content":"go on"}}` + "\n" + `{"type":"assistant","message":{"content":"ok"}}` + "\n", false},
+		"no file":     {"", false},
+	} {
+		_ = os.Remove(path)
+		if x.transcript != "" {
+			writeHooks(t, path, x.transcript)
+		}
+		if why := refuseWake(&hookInput{Mode: "default", Transcript: path}, ""); (why != "") != x.refused {
+			t.Errorf("%s: %q", name, why)
 		}
 	}
 }

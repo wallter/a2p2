@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/daemon"
@@ -94,6 +95,16 @@ func wakeHook(files []*hookFile, o Options) (path, cmd string) {
 		}
 	}
 	return path, cmd
+}
+
+// missingWake lists the events for which no settings file has the wake hook.
+func missingWake(files []*hookFile) (events []string) {
+	for _, event := range specs["claude"].wake {
+		if !slices.ContainsFunc(files, func(h *hookFile) bool { return len(h.ourCommands(event, canWake)) > 0 }) {
+			events = append(events, event)
+		}
+	}
+	return events
 }
 
 // WakeInstalled reports whether Claude Code's settings for this directory have

@@ -263,9 +263,9 @@ form (fix: `a2p2 install agy`) and a disabled a2p2 hook.
 
 ## Waking an idle Claude Code session (D195)
 
-`a2p2 install claude` adds a `Stop` hook with `asyncRewake: true` and a
-timeout of 604800 s: `exec a2p2 hook --harness claude --event Wake`. After a turn
-it waits in the background for mail addressed to the agent or to `@everyone`,
+`a2p2 install claude` adds one hook under `Stop`, `SessionStart` and
+`StopFailure`, with `asyncRewake: true` and a timeout of 604800 s:
+`exec a2p2 hook --harness claude --event Wake`. It waits in the background for mail addressed to the agent or to `@everyone`,
 also in rooms at level `all`. On mail it exits 2 with one fixed sentence on
 stderr, which starts a turn. Posts to the whole room wake nobody.
 
@@ -276,12 +276,18 @@ It waits only if all of this holds, and otherwise ends at once, silently, with 0
 - The session asks for permission (`permission_mode` is not
   `bypassPermissions`), unless `config.json` has `"wake": "always"`.
   `"wake": "off"` turns the hook off. Both count from the next `Stop` on, without
-  restarting the daemon.
+  restarting the daemon. `SessionStart` and `StopFailure` hooks are told no
+  mode, so there the prompt hook ends the turn before the model runs, and the
+  person sees why.
 - The agent called an a2p2 tool or command in its own name in the last 3 days.
   `a2p2 mcp` registering the session does not count.
 - No other wait is open for the label. Sessions with one label share one
   mailbox and one waiting hook, so mail wakes only one of them. An `a2p2 wait`
   that opens later ends the hook's wait.
+
+After the person stops a turn with Esc, mail starts no turn until the person
+types. This is on purpose: who stops an agent gets silence. The prompt hook sees
+the stop in the session's transcript, whose format is not documented.
 
 The process ends with the session, or within about 5 s after Claude Code
 crashed or was killed: `exec` makes Claude Code its direct parent, which it
@@ -306,6 +312,14 @@ used, so how one acts on the sentence is not shown.
 | Two sessions with one label | 1, one hook process |
 | `"wake": "off"`; a session that skips prompts | 0, no hook process |
 | The same session with `"wake": "always"` | 1 |
+
+With 2.1.358 on 2026-12-24 (one daemon, `claude mcp add` and the hooks as `install` writes them):
+
+| Case | Turns started |
+|---|---|
+| Mail after `--continue`, before a turn; mail after a turn whose API call failed | 1 each |
+| Mail after Esc, during a tool call; then the person types, then mail | 0, then 1 |
+| A session that skips prompts, resumed, then mail | 0; the person sees the reason |
 
 `claude -p` ended with 0 and left no hook process. None was left after `/exit`,
 a killed terminal, or a SIGKILL of Claude Code (looked at after 7 s). The person
