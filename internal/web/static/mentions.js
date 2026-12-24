@@ -20,42 +20,46 @@ function partsMatch(label, query) {
 
 const EVERYONE = /^@everyone(?![\w@-])(?:$|[\s\p{P}])/iu;
 const CODE = /```[\s\S]*?(?:```|$)|`[^`\n]*`/g;
-const TYPED = /(?:^|[\s(])@([a-z_][\w.-]*)(?:@([a-f0-9]+))?(?![\w@/-])/gi;
+const NAME = /(^|[\s(])@(\w[\w.-]*)(?:@([a-f0-9]+))?(?![\w@/-])/gi;
 
-// The names typed by hand outside code. An address such as a@b.c, a package
-// such as @types/node, the person's own name and a picked name are none.
-function typedNames() {
-  const text = composer.value.trimStart();
-  if (EVERYONE.test(text)) return [];
-  const out = new Map();
-  for (const [, raw, id] of text.replace(CODE, "x").matchAll(TYPED)) {
-    const label = id ? raw : raw.replace(/[.-]+$/, "");
-    const word = "@" + label + (id ? "@" + id : "");
-    if (mentions.has(word) || /^everyone$/i.test(label)) continue;
-    if (/^human$/i.test(label) && (!id || S.st.node.startsWith(id))) continue;
-    out.set(word, { word, label, id });
+// The names after @ in the message box, in order, with their place in the text.
+// Those chosen from the menu or a suggestion have an address. Code, a mail
+// address, a package such as @types/node and the person's own name hold none.
+function mentionTokens() {
+  const text = composer.value, all = EVERYONE.test(text.trimStart()), out = [];
+  for (const m of text.replace(CODE, c => "x".repeat(c.length)).matchAll(NAME)) {
+    const id = m[3], label = id ? m[2] : m[2].replace(/[.-]+$/, "");
+    const word = "@" + label + (id ? "@" + id : ""), start = m.index + m[1].length;
+    const address = mentions.get(word);
+    if (/^everyone$/i.test(label) || !address && all) continue;
+    if (!address && /^human$/i.test(label) && (!id || S.st.node.startsWith(id))) continue;
+    out.push({ word, label, id, start, end: start + word.length, address });
   }
-  return [...out.values()];
+  return out;
 }
+const namesTyped = () => mentionTokens().some(t => !t.address);
 
-// resolveNames gives the address of each typed name that exactly one agent
-// has, and for every other name the agents it may mean.
+// resolveNames gives the address of each name that was chosen or that exactly
+// one agent has, and the names that no agent has, or several. A machine ID
+// counts from eight digits. @5pm is no question to the person.
 function resolveNames() {
-  const addresses = [], unknown = [], typed = typedNames();
-  const people = typed.length ? [...mentionPeople().values()] : [];
-  for (const { word, label, id } of typed) {
-    const same = people.filter(p => p.label.toLowerCase() === label.toLowerCase() && (!id || p.node.startsWith(id.toLowerCase())));
+  const addresses = [], unknown = new Map(), tokens = mentionTokens();
+  const people = tokens.some(t => !t.address) ? [...mentionPeople().values()] : [];
+  for (const { word, label, id, address } of tokens) {
+    if (address) { addresses.push(address); continue; }
+    const same = people.filter(p => p.label.toLowerCase() === label.toLowerCase() &&
+      (!id || id.length >= 8 && p.node.startsWith(id.toLowerCase())));
     if (same.length === 1) addresses.push(same[0].address);
-    else unknown.push({ word, same: same.length, near: same.length ? same.slice(0, 5) : nearestNames(label, people) });
+    else if (same.length || !/^\d/.test(label)) unknown.set(word, { word, label, same });
   }
-  return { addresses, unknown };
+  return { addresses, unknown: [...unknown.values()] };
 }
 
-function nearestNames(label, people = [...mentionPeople().values()]) {
+function nearestNames(label) {
   const wanted = nameParts(label);
   const score = p => 10 * mentionScore(p.label, label.toLowerCase()) +
     nameParts(p.label).filter(part => wanted.some(w => w.length > 2 && part.startsWith(w) || part.length > 2 && w.startsWith(part))).length;
-  return people.map(p => [score(p), p]).filter(([n]) => n > 0)
+  return [...mentionPeople().values()].map(p => [score(p), p]).filter(([n]) => n > 0)
     .sort(([m, a], [n, b]) => n - m || b.activeTime - a.activeTime || a.address.localeCompare(b.address))
     .slice(0, 3).map(([, p]) => p);
 }
@@ -67,20 +71,21 @@ const mentionToken = p => "@" + p.label + "@" + p.hint;
 function askAboutNames(unknown) {
   const nodes = [];
   for (const u of unknown.slice(0, 3)) {
-    nodes.push(iso(u.word), u.same ? " is the name of " + u.same + " agents. " : " is no agent in this room. ");
-    if (u.near.length) {
-      nodes.push(u.same ? "Choose one: " : "Did you mean ");
-      u.near.forEach((p, i) => nodes.push(i ? ", " : "", btn(escapeDisplay(u.same ? mentionToken(p) : "@" + p.label), "link", () => useName(u.word, p))));
-      nodes.push(u.same ? ". " : "? ");
-    }
+    const several = u.same.length > 0, near = several ? u.same.slice(0, 5) : nearestNames(u.label);
+    nodes.push(iso(u.word), several ? " is the name of " + u.same.length + " agents. " : " is no agent in this room. ");
+    if (!near.length) continue;
+    nodes.push(several ? "Choose one: " : "Did you mean ");
+    near.forEach((p, i) => nodes.push(i ? ", " : "", btn(escapeDisplay(several ? mentionToken(p) : "@" + p.label), "link", () => useName(u.word, p))));
+    nodes.push(several ? ". " : "? ");
   }
   $("err").replaceChildren(...nodes, "Nothing was sent. Send again to post it as it is.");
 }
 
 function useName(word, person) {
-  const at = new RegExp("(^|[\\s(])" + word.replace(/[.]/g, "\\.") + "(?![\\w@/-])");
   const token = mentionToken(person);
-  composer.value = composer.value.replace(at, (_, before) => before + token);
+  for (const t of mentionTokens().filter(t => t.word === word).reverse()) {
+    composer.value = composer.value.slice(0, t.start) + token + composer.value.slice(t.end);
+  }
   mentions.set(token, person.address);
   S.askedNames = null;
   $("err").textContent = "";

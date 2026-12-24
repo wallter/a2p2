@@ -4314,6 +4314,9 @@ name typed without the menu was not addressed either.
   pick does. The line next to the message box says so before the send.
 - A name that no agent has, or several, stops the first send with the names it may
   mean, one click each. Sending the same text again posts it as it is. a2p2 picks none.
+- The send waits for the list of recent writers, which may hold another agent of the
+  name. That list is limited, so the line next to the message box, with the machine, is
+  what tells two agents of one name apart if the other has not written for long.
 
 Text in code, `a@b.c`, `@types/node`, the person's own `@human` and all after a leading
 `@everyone` are no names. A word such as `@media` outside code is asked about once.

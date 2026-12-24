@@ -1204,8 +1204,8 @@ function updateCompose() {
   b.setAttribute("aria-busy", String(pending));
 }
 
-let mentions = new Map(), writers = [], writersRequested = false;
-let writersFor = -1, namesTyped = false;
+let mentions = new Map(), writers = [], writersRequest = null, writersLoaded = -1;
+let namesNoted = false;
 let choices = [], highlighted = 0, completing = false, completionEnd = 0, navigated = false;
 const composer = $("text"), menu = $("mentions");
 
@@ -1317,21 +1317,24 @@ function showMentions() {
   highlightMention(Math.max(0, choices.findIndex(c => selected && selected.address === c.address)));
 }
 
-async function loadWriters() {
-  if (writersRequested || !S.room) return;
+// loadWriters fetches the recent writers of the room once at a time.
+function loadWriters() {
+  if (S.room) writersRequest ||= fetchWriters();
+  return writersRequest;
+}
+async function fetchWriters() {
   const gen = S.gen;
-  writersRequested = true;
-  writersFor = gen;
   try {
     const list = await api("/api/writers?room=" + encodeURIComponent(S.room));
     if (gen !== S.gen) return;
     writers = list;
+    writersLoaded = gen;
     if (completing) showMentions();
     if (composer.value.includes("@")) renderToNote();
   } catch (e) {
     if (gen === S.gen) $("err").textContent = "Could not load recent writers. Showing known agents and visible authors.";
   } finally {
-    if (gen === S.gen) writersRequested = false;
+    if (gen === S.gen) writersRequest = null;
   }
 }
 
@@ -1357,9 +1360,6 @@ function recipients() {
   if (mentions.has("@everyone") && /^@everyone(?![\w@-])(?:$|[\s\p{P}])/u.test(text)) return ["everyone"];
   const targets = new Set();
   if (S.toChosen) targets.add(S.toChosen);
-  for (const [, token] of text.matchAll(/(?:^|\s)(@[\w.-]+@[a-f0-9]+)(?![\w@-])/g)) {
-    if (mentions.has(token)) targets.add(mentions.get(token));
-  }
   for (const address of resolveNames().addresses) targets.add(address);
   if (!S.toChosen && S.reply && targets.size) targets.add(replyTarget(S.reply).from);
   return [...targets];
@@ -1372,11 +1372,11 @@ function recipientName(address) {
 }
 
 composer.addEventListener("input", e => {
-  const names = typedNames().length > 0;
-  if (mentions.size || names || namesTyped) renderToNote();
-  namesTyped = names;
+  const names = namesTyped();
+  if (mentions.size || names || namesNoted) renderToNote();
+  namesNoted = names;
   // A pasted name opens no menu, which is what loads the writers otherwise.
-  if (names && writersFor !== S.gen) loadWriters();
+  if (names && writersLoaded !== S.gen) loadWriters();
   if (S.askedNames) { S.askedNames = null; $("err").textContent = ""; }
   if (e.isComposing) return hideMentions();
   navigated = false;
@@ -1390,7 +1390,7 @@ composer.addEventListener("keyup", e => {
 
 function renderToNote() {
   const sel = $("to"), b = $("compose").querySelector("button[type=submit]"), note = $("to-note");
-  const targets = mentions.size || typedNames().length ? recipients() : [];
+  const targets = mentions.size || namesTyped() ? recipients() : [];
   const recipient = targets.length ? targets.map(recipientName).map(escapeDisplay).join(", ") :
     sel.value ? sel.options[sel.selectedIndex].textContent : S.reply && escapeDisplay(S.reply.from);
   note.replaceChildren();
@@ -1664,7 +1664,8 @@ function switchTo(id) {
   drafts.delete(id);
   hideMentions();
   writers = [];
-  writersRequested = false;
+  writersRequest = null;
+  S.askedNames = null;
   mentions = draft?.mentions || new Map();
   ta.value = draft ? draft.text : "";
   $("err").textContent = "";
@@ -1988,6 +1989,20 @@ async function submit() {
     return;
   }
   hideMentions();
+  // A name is judged by everyone who may have it, not before they are known.
+  if (namesTyped() && writersLoaded !== S.gen) {
+    sending.add(dest);
+    updateCompose();
+    try { await loadWriters(); } finally {
+      sending.delete(dest);
+      updateCompose();
+    }
+    if (S.shown !== dest || ta.value !== draft || $("to").value !== to || S.reply !== reply) return;
+    if (writersLoaded !== S.gen) {
+      $("err").textContent = "Could not check the names after @. Nothing was sent. Try again.";
+      return;
+    }
+  }
   const { unknown } = resolveNames();
   if (unknown.length && S.askedNames !== dest + "\n" + draft) {
     askAboutNames(unknown);

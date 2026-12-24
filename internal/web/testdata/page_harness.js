@@ -1102,6 +1102,60 @@ async function typedNameScenario({ assert, st, node, remote, iso, now, input, se
   assert.match(err.textContent, /^@alice is the name of 2 agents\. Choose one: @alice@[a-f0-9]{8}, @alice@[a-f0-9]{8}\. /);
   input("@alice@" + remote.slice(0, 8) + " hi");
   await send(["alice@" + remote]);
+  input("@game-claude@" + node.slice(0, 3) + " hi"); // too short for a machine ID
+  await ctx.submit();
+  assert.match(err.textContent, /is no agent in this room\. Did you mean @game-claude/);
+  st.agents.push({ label: "7bot", id: "7bot@self", last_seen: iso(now), last_active: iso(now - 1) });
+  input("@7bot hi");
+  await send(["7bot@" + node]);
+
+  // A suggestion replaces the name wherever it stands, but not in code.
+  input("`@claude-game` (@claude-game) then @claude-game.");
+  await ctx.submit();
+  err.querySelector("button").dispatch("click");
+  const token = "@game-claude@" + node.slice(0, 8);
+  assert.equal(ta.value, "`@claude-game` (" + token + ") then " + token + ".");
+  await send([game]);
+  input("(" + token + ")");
+  await send([game]);
+
+  // The question is asked again when the draft comes back without it.
+  const local = st.local, count = sends.length;
+  input("@nobody-here hi");
+  await ctx.submit();
+  ctx.switchTo("other");
+  ctx.switchTo(local);
+  inPage("S.shown = S.room");
+  assert.deepEqual([ta.value, err.textContent], ["@nobody-here hi", ""]);
+  await ctx.submit();
+  assert.equal(sends.length, count);
+  assert.match(err.textContent, /^@nobody-here is no agent/);
+
+  // A send waits for the writers: the other alice may be known only from them.
+  const api = ctx.api, visible = inPage("S.msgs");
+  inPage("S.msgs = []");
+  let arrive;
+  const slow = answer => (path, body) => path.startsWith("/api/writers?")
+    ? new Promise((resolve, reject) => { arrive = () => answer ? resolve(answer) : reject(new Error("down")); }) : api(path, body);
+  for (const [answer, want] of [[await api("/api/writers?"), /^@alice is the name of 2 agents/], [null, /^Could not check the names after @\. Nothing was sent/]]) {
+    ctx.api = slow(answer);
+    input("");
+    ctx.switchTo("other");
+    ctx.switchTo(local);
+    inPage("S.shown = S.room");
+    ta.value = "@alice hi"; // a restored draft fires no input
+    const sent = ctx.submit();
+    await ctx.submit(); // a second click while the first one waits
+    assert.equal(err.textContent, "");
+    arrive();
+    await sent;
+    assert.equal(sends.length, count);
+    assert.match(err.textContent, want);
+  }
+  ctx.api = api;
+  ctx.savedMsgs = visible;
+  inPage("S.msgs = savedMsgs");
+  await ctx.loadWriters();
   sends.length = before;
   st.agents.splice(0, st.agents.length, ...saved);
   input("");
