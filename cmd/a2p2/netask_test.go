@@ -277,3 +277,28 @@ func TestAnEmptyLeadIsRefused(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+// A join that cannot reach the admin says so and uses nothing up.
+func TestAnUnreachableAdminLeavesTheInviteUsable(t *testing.T) {
+	t.Parallel()
+	a, b := wholeDaemon(t), wholeDaemon(t)
+	out, serr, err := a.run(t, true, "yes\n", "invite", "design")
+	if err != nil {
+		t.Fatalf("invite: %q %v", serr, err)
+	}
+	token := strings.TrimSpace(out)
+	if _, serr, err := a.run(t, true, "yes\n", "net", "off"); err != nil {
+		t.Fatalf("net off: %q %v", serr, err)
+	}
+	_, _, err = b.run(t, true, "yes\n", "join", token, "--no-wait")
+	if err == nil || !strings.Contains(err.Error(), "cannot reach the admin machine of this invite (127.0.0.1:") ||
+		!strings.Contains(err.Error(), "The invite still works") || exitStatus(err) != 1 || b.network(t) != node.NetworkOff {
+		t.Fatalf("unreachable: %v, network %s", err, b.network(t))
+	}
+	if _, serr, err := a.run(t, true, "yes\n", "net", "on", "127.0.0.1:0"); err != nil {
+		t.Fatalf("net on: %q %v", serr, err)
+	}
+	if _, serr, err := b.run(t, true, "yes\n", "join", token, "--no-wait"); err != nil {
+		t.Fatalf("the same invite: %q %v", serr, err)
+	}
+}
