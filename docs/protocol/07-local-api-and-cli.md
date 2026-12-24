@@ -435,7 +435,7 @@ agent's shell the CLI registers as that
 harness instead (DESIGN 7) with `"shell":true`, `cwd`, `session` and `label` from
 `A2P2_NAME`: the daemon then takes the agent of the session, else of that folder
 (D200), refuses when several are in use, and answers `new_here` when there was
-none. `a2p2 whoami [--name NAME]` prints this agent as `status --agent` does; with
+none. `a2p2 whoami [--all] [--name NAME]` prints this agent as `status --agent` does; with
 `--name` it names the session first, and it refuses where the session is not known
 or `A2P2_NAME` says another name. An empty `--as` is refused. `status --json`
 leaves out `ui`; `ui --print` gives it, at a terminal outside an agent's
