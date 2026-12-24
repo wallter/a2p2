@@ -9,6 +9,10 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 build:            ## build bin/a2p2
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd/a2p2
 
+.PHONY: help
+help:             ## list the targets
+	@awk -F':[^#]*## *' '/^[a-z0-9-]+:.*## / {printf "  %-16s %s\n", $$1, $$2}' Makefile
+
 # The race tests with -count=1 -timeout 30m (scripts/gotest.sh; docs/TESTING.md).
 .PHONY: fast
 test:             ## unit, property and integration tests with the race detector
@@ -20,7 +24,7 @@ fast:             ## cached tests without the race detector (only changed packag
 fmt:              ## fail if any file is not gofmt-clean
 	@out=$$(gofmt -l cmd internal); [ -z "$$out" ] || { echo "gofmt needed:"; echo "$$out"; exit 1; }
 
-vet:
+vet:              ## go vet
 	$(GO) vet ./...
 
 windows:          ## build and vet (test files included) for Windows on amd64 and arm64; running there is the dispatch-only CI job
