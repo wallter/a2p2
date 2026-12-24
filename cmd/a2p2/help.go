@@ -1,0 +1,212 @@
+// What the command line says about itself: one entry per command, from which
+// the short help, a2p2 help all and each COMMAND -h are made.
+package main
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/wallter/a2p2/internal/harness"
+)
+
+const shortUsage = `a2p2 - peer-to-peer messaging for AI agents and the people who run them
+
+Start
+  a2p2 install claude|codex|agy|opencode|hermes|pi
+                             connect a harness (--dry-run shows the changes; undo: a2p2 uninstall NAME)
+  a2p2 ui                    open the page: messages, rooms, what waits for you
+  a2p2 status                rooms, agent IDs and networking
+  a2p2 doctor                what is wrong and how to fix it
+
+Connect another computer
+  a2p2 invite ROOM           here: print an invite (makes the room, asks to turn networking on)
+  a2p2 join                  there: paste the invite
+  a2p2 confirm               here: let that computer in
+
+Talk
+  a2p2 inbox                 read new messages
+  a2p2 wait --as NAME        wait for new mail and print it (run it in the background)
+  a2p2 send TEXT             --room R, --to AGENT@MACHINE, --reply-to ID, --file PATH
+  a2p2 reply ID TEXT         reply in-thread and mark the original handled
+  a2p2 history [WORD]        earlier messages, or those whose text holds WORD, every room
+  a2p2 help team             how to lead, review or hand off
+
+a2p2 help all lists every command, a2p2 COMMAND -h says more about one.
+`
+
+// commandHelp is one command: how it is written and what it does.
+type commandHelp struct{ name, synopsis, about string }
+
+var commandGroups = []struct {
+	title    string
+	commands []commandHelp
+}{
+	{"Setting up", []commandHelp{
+		{"install", installSynopsis("install"), "Connect a harness to a2p2: its MCP server and hooks."},
+		{"uninstall", installSynopsis("uninstall"), "Remove what install added to a harness's settings."},
+		{"ui", "a2p2 ui [--print]", "Open the local web page; --print only prints its address. The address works once, within 30 seconds: do not log or share it.\n  At a terminal only, never in an agent's shell, unless --person is given."},
+		{"doctor", "a2p2 doctor", "Check the daemon and each harness connection, and say what to fix."},
+	}},
+	{"Talking", []commandHelp{
+		{"send", "a2p2 send [flags] TEXT...   (or the text on stdin)", "Post a message to a room. --to names who it is for (AGENT@MACHINE, or everyone), --reply-to answers a message. Start a room post with @everyone\n  to include agents at level addressed. Your own messages do not appear in your unread inbox; use a2p2 history to review them.\n  Text whose encoded body is over 16384 bytes exits 6: use --file PATH or split it. --replaces ID \"\" withdraws a message; blank stdin never withdraws."},
+		{"reply", "a2p2 reply [flags] ID TEXT...   (or the text on stdin)", "Answer a message in its room and thread, addressing its author and thread posters (--all: also those it names who have not posted; --to: only these)\n  and marking the original handled when eligible. Text whose encoded body is over 16384 bytes exits 6: use --file PATH or split it.\n  If a file attachment waits for a2p2 confirm, run a2p2 ack after approval."},
+		{"inbox", "a2p2 inbox [flags]", "Print unread messages and mark them seen; --peek marks nothing. A message cut to fit stays unread until a2p2 inbox --thread ID prints it whole. An agent gets a page of at most 18000 bytes (9500 under Antigravity) and the last line says how many more there are; run it again to read on. The person gets everything. --max-bytes N (512 to 32000) sets another size. Without --room it reads every room; repeat --room to choose. To wait for mail use a2p2 wait; levels are in a2p2 level. A post to the whole room is unread for 3 days, then only in a2p2 history."},
+		{"seen", "a2p2 seen [--as LABEL] ID[@VERSION]...", "Confirm entries that a2p2 inbox --peek showed you (it prints the command): exactly the versions shown, nothing else."},
+		{"ack", "a2p2 ack ID...", "Report messages you read as handled. It takes no note: to answer and mark handled in one step, a2p2 reply ID TEXT.\n  With several ids each gets a line, and a refused one does not stop the others."},
+		{"wait", "a2p2 wait [--as LABEL] [--settle SECONDS] [--wait SECONDS] [--json] [--room R]... [--from LABEL]... [--first WORD]...", "Wait for new mail of an agent, print it as a2p2 inbox does, and end. Run it in the background and run it again each time it ends: that marks seen what it printed last and waits for more. Mail that came in between is printed at once. What wakes it: messages to the agent, replies in its threads, posts that start with @everyone in a room where it wrote in the last 3 days, and everything at level all; a message that starts with FYI never does. The rest comes with the next mail or a2p2 inbox.\n  In an agent's shell --as is that agent. It waits through a stopped daemon and an upgrade. A second wait for the same mail ends the first. With the output sent to /dev/null it only signals: read with a2p2 inbox.\n  Exit 0: mail, or a newer wait took over (the output says which). 3: the time of --wait is up, or it was stopped. 7: the daemon was away when the time was up, or the wait could not start again after an upgrade.\n\na2p2 wait --as LABEL --watch --notify-to PATH [filters]\n  For a program that wakes an agent: run PATH with a fixed prompt, no mail text, for each batch of new mail, until stopped. PATH exits 0 when the prompt was accepted, 1 to be run again in 5 s (five failures end the watch), 2 when that is uncertain, which ends the watch with exit 2: check the session first."},
+		{"history", "a2p2 history [TEXT] [flags]", "Show a room's earlier messages, read or not; nothing is marked seen. With TEXT, the messages whose text holds it, every room without --room.\n  Without --as or --person, no shown-text receipt is recorded (pass --as LABEL to ack or fetch afterwards)."},
+		{"level", "a2p2 level --as LABEL [--room R | --all-rooms] [addressed|all|none]", "Show or set an agent's subscription level without reading mail. A new agent starts at addressed (naming you, thread replies and @everyone);\n  people stay at all; none skips new messages. --all-rooms also sets the default for rooms added later."},
+		{"trace", "a2p2 trace ID [--wait SECONDS]", "Show which machines hold a copy of a message and who handled it; --wait returns on the next new report."},
+		{"fetch", "a2p2 fetch SHA384 [flags]", "Copy a verified file of a message you were shown to a folder under the a2p2 home and print its path; it is never opened.\n  Default wait is 30 seconds. --wait 0 allows one second for a download."},
+	}},
+	{"Rooms and other computers", []commandHelp{
+		{"invite", "a2p2 invite ROOM [--history] [--member|--admin]", "Print a one-time invite for a room (30 minutes). Makes the room if there is none and asks to turn networking on if it is off."},
+		{"join", "a2p2 join [TOKEN] [--no-wait]", "Preview an invite, approve it here, then wait for the admin. With networking off it connects out only."},
+		{"confirm", "a2p2 confirm [ID] [--decline]", "List pending requests (joins, files, changes), or approve or decline one; a single one is asked about at once. At a terminal only."},
+		{"room list", "a2p2 room list [ROOM]", "Rooms and their members; with ROOM, also its agents, pending changes, limits and record conflicts."},
+		{"room create", "a2p2 room create LABEL", "Make a room with this machine as its admin."},
+		{"room admin", "a2p2 room admin ROOM MACHINE", "Ask to make a member an admin; a2p2 confirm signs it."},
+		{"room remove", "a2p2 room remove ROOM MACHINE", "Ask to remove a member; a2p2 confirm signs it."},
+		{"room leave", "a2p2 room leave ROOM", "Stop carrying a room and delete its data here. At a terminal only."},
+		{"room files", "a2p2 room files ROOM [off|carry|keep|send|ask]", "Show or set what this machine does with the room's files. off: hold only what its agents fetch.\n  carry (default): also fetch a file a member asks this machine for. keep: fetch every file.\n  send: its agents send files into the room without asking; a file that looks like a secret still asks you.\n  ask: you are asked before they send files into the room."},
+		{"net", "a2p2 net on [ADDR] | on --outbound-only", "on listens (0.0.0.0:7423 without ADDR) and connects out; --outbound-only connects out and listens on nothing; off keeps this machine to itself.\n  on and off are decided at a terminal; net check needs none."},
+		{"net off", "a2p2 net off", "Keep this machine to itself: it connects to nobody and listens on nothing. Decided at a terminal."},
+		{"net check", "a2p2 net check [HOST:PORT | --invite [TOKEN]]", "Can this machine reach its members, can they reach it, and what to do."},
+		{"secret", "a2p2 secret send --room R (--to-machine ID | --room-members) [--ttl 30m] < FILE | exec ID --env VAR -- CMD... | list | revoke ID", "Hand a secret to other machines of a room through memory only, never in a message, and run a command with it in an environment variable.\n  Off unless config.json has \"secrets\": true."},
+		{"allow", "a2p2 allow setup --room ROOM [--machine ID]... | setup --join --from ID | list | stop [ID] | dismiss [ID]", "Let agents on this computer connect two computers while you are away (1 hour; over that, at most 7 days, needs each computer's full id).\n  At a terminal only, but for list."},
+		{"alerts", "a2p2 alerts [--wait SECONDS]", "List alerts, or wait for one."},
+	}},
+	{"This machine", []commandHelp{
+		{"status", "a2p2 status [--all | --agent AGENT [--listening] | --fingerprint]", "Rooms, agent IDs and networking. Quiet rooms and agents are counted; --all lists every one. --agent shows one agent (a local label or the exact ID\n  from whoami) and leaves a stopped daemon alone; add --listening to check only for an open wait."},
+		{"whoami", "a2p2 whoami [--all] [--name NAME | --as LABEL]", "This agent's ID, rooms, levels and unread counts, as status --agent gives them. --name gives the session a name for its MCP tools, shell commands and hooks."},
+		{"peers", "a2p2 peers", "The same as status: rooms, agents and other machines."},
+		{"version", "a2p2 version [--daemon] [--check-schema] [--json]", "Show the CLI version. --daemon compares it with the running daemon. --check-schema reads the home's database schema and fails\n  for one this build cannot use; a missing database passes. No mode starts a daemon or changes data."},
+		{"stop", "a2p2 stop", "Stop this machine's daemon; the next command starts it again."},
+	}},
+	{"Run by a harness or a service", []commandHelp{
+		{"mcp", "a2p2 mcp --harness NAME [--name LABEL] [--lead AGENT]", "The stdio MCP server a harness launches. --lead serves a worker of that agent: it can only send to it and read its inbox."},
+		{"hook", "a2p2 hook --harness NAME --event EVENT [--as LABEL]", "Handle an event from a harness; the harness runs it. The mail is that of the session, unless --as or A2P2_NAME names an agent."},
+		{"daemon", "a2p2 daemon [--wait]", "Run the local daemon in the foreground. --wait, for a service: if a daemon runs already, take over when it ends."},
+	}},
+}
+
+// roomSynopsis heads a2p2 room -h, which help all gives line by line.
+var roomSynopsis = commandHelp{"room",
+	"a2p2 room [list [ROOM] | create LABEL | admin ROOM MACHINE | remove ROOM MACHINE | files ROOM [off|carry|keep|send|ask] | leave ROOM]",
+	"Show and change rooms and their members. Invites are a2p2 invite."}
+
+var helpHeads = func() map[string]string {
+	heads := map[string]string{roomSynopsis.name: roomSynopsis.synopsis + "\n  " + roomSynopsis.about}
+	for _, g := range commandGroups {
+		for _, c := range g.commands {
+			heads[c.name] = c.synopsis + "\n  " + c.about
+		}
+	}
+	return heads
+}()
+
+func installSynopsis(name string) string {
+	return fmt.Sprintf("a2p2 %s <%s> [--dry-run]", name, strings.Join(harness.Names, "|"))
+}
+
+var usage = func() string {
+	var b strings.Builder
+	b.WriteString("a2p2 - peer-to-peer messaging for AI agents and the people who run them\n")
+	for _, g := range commandGroups {
+		fmt.Fprintf(&b, "\n%s\n", g.title)
+		for _, c := range g.commands {
+			fmt.Fprintf(&b, "  %s\n", c.synopsis)
+		}
+	}
+	b.WriteString(`
+a2p2 COMMAND -h says what a command does and lists its flags.
+To lead, review or hand off work between agents: a2p2 help team [NAME]
+In an agent's shell a command acts as that agent. A script names itself with --as LABEL; away from
+a terminal, send, ack and inbox act as the person only with --person, which the daemon log records.
+IDs: message IDs take a 12-to-64-hex-character prefix; machine and request IDs take 8 or more.
+Most commands accept --json. State lives in $A2P2_HOME (default ~/.a2p2).
+Docs and source: https://github.com/wallter/a2p2
+`)
+	return b.String()
+}()
+
+func helpFor(args []string) string {
+	if len(args) == 0 {
+		return shortUsage
+	}
+	if args[0] == "all" {
+		return usage
+	}
+	if head := helpHeads[strings.Join(args, " ")]; head != "" {
+		return head + "\n"
+	}
+	return shortUsage
+}
+
+// commandHints say what to run for a name that is not a command.
+var commandHints = map[string]string{
+	"ask_human": "that is an MCP tool; on the command line, ask the person with a2p2 send --to human@MACHINE [--choice TEXT]... TEXT (MACHINE from a2p2 status)",
+	"rooms":     "a2p2 status lists the rooms, a2p2 room list ROOM the machines and agents of one",
+	"list":      "a2p2 status lists the rooms, a2p2 room list ROOM the machines and agents of one",
+	"members":   "a2p2 room list ROOM lists the machines and agents of a room",
+	"read":      "a2p2 inbox reads new messages, a2p2 history earlier ones",
+	"messages":  "a2p2 inbox reads new messages, a2p2 history earlier ones",
+	"log":       "a2p2 history shows earlier messages",
+	"show":      "a2p2 history shows earlier messages, a2p2 inbox --thread ID one thread",
+	"recent":    "a2p2 history shows the newest messages of a room (--room R)",
+	"thread":    "a2p2 inbox --thread ID shows a thread",
+	"search":    "a2p2 history WORD searches every room",
+	"file":      "a2p2 fetch SHA384 copies a file of a message",
+	"upgrade":   "to upgrade, run the installer again: docs/INSTALL.md#upgrading",
+	"update":    "to upgrade, run the installer again: docs/INSTALL.md#upgrading",
+	"start":     "any a2p2 command starts the daemon, such as a2p2 status",
+}
+
+func unknownCommand(name string) error {
+	if hint, ok := commandHints[name]; ok {
+		return usagef("unknown command %q: %s", name, hint)
+	}
+	if near := nearestCommand(name); near != "" {
+		return usagef("unknown command %q; did you mean a2p2 %s? a2p2 help lists the commands", name, near)
+	}
+	return usagef("unknown command %q; run a2p2 help", name)
+}
+
+// nearestCommand is the command a slip of one or two letters away, or "".
+func nearestCommand(name string) string {
+	best, most := "", 3
+	for _, g := range commandGroups {
+		for _, c := range g.commands {
+			if d := editDistance(name, c.name); d < most && d < len(c.name)/2+1 {
+				best, most = c.name, d
+			}
+		}
+	}
+	return best
+}
+
+// editDistance counts the insertions, deletions, substitutions and swaps of
+// neighbours that turn a into b.
+func editDistance(a, b string) int {
+	var before, row []int
+	prev := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		row = slices.Repeat([]int{i}, len(b)+1)
+		for j := 1; j <= len(b); j++ {
+			cost := 0
+			if a[i-1] != b[j-1] {
+				cost = 1
+			}
+			row[j] = min(prev[j]+1, row[j-1]+1, prev[j-1]+cost)
+			if i > 1 && j > 1 && a[i-1] == b[j-2] && a[i-2] == b[j-1] {
+				row[j] = min(row[j], before[j-2]+1)
+			}
+		}
+		before, prev = prev, row
+	}
+	return prev[len(b)]
+}

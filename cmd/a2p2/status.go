@@ -1,8 +1,6 @@
 package main
 
 import (
-	"bufio"
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -51,22 +49,22 @@ func statusCmd(c *cmd, args []string) error {
 	var target mailboxTarget
 	c.fs.Func("agent", "inspect `AGENT` by local label or exact ID without starting a daemon", target.set)
 	listening := c.fs.Bool("listening", false, "with --agent, check only for an open inbox wait")
-	all := c.fs.Bool("all", false, "list every registered agent, also those not active lately")
+	all := c.fs.Bool("all", false, "list every room and agent, also the quiet ones")
 	fp := c.fs.Bool("fingerprint", false, "print only this machine's full fingerprint, to send to the other admin")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil || c.fs.NArg() > 0 {
 		return usagef("a2p2 status takes no arguments. Use [--all | --agent AGENT [--listening] | --fingerprint] [--json]")
 	}
-	if *all && (*fp || target.label != "") {
-		return flagError("--all cannot be combined with --agent or --fingerprint")
+	if *all && (*fp || *listening) {
+		return flagError("--all cannot be combined with --listening or --fingerprint")
 	}
 	if target.label != "" {
-		if *fp || *c.as != "" || *c.person {
-			return flagError("--agent cannot be combined with --fingerprint, --as or --person")
+		if *fp {
+			return flagError("--agent cannot be combined with --fingerprint")
 		}
 		if *listening {
 			return agentListening(c, target)
 		}
-		return agentStatus(c, target, c.stdout())
+		return agentStatus(c, target, *all, c.stdout())
 	}
 	if *listening {
 		return flagError("--listening requires --agent AGENT")
@@ -86,136 +84,6 @@ func statusCmd(c *cmd, args []string) error {
 		return writeJSON(c.stdout(), map[string]string{"node": st.Node, "fingerprint": node.Fingerprint(st.Node)})
 	}
 	_, err = fmt.Fprintln(c.stdout(), node.Fingerprint(st.Node))
-	return err
-}
-
-func agentListening(c *cmd, target mailboxTarget) error {
-	label := target.label
-
-	var st struct {
-		Agents []struct {
-			ID        string `json:"id"`
-			Label     string `json:"label"`
-			Listening bool   `json:"listening"`
-		} `json:"agents"`
-		Listener *node.Listener `json:"listener"`
-	}
-	err := c.probeDaemon(func(ctx context.Context, cl *localapi.Client) error {
-		return cl.Call(ctx, "status", localapi.StatusReq{LocalAgent: label}, &st)
-	})
-	if err != nil {
-		return err
-	}
-
-	for _, a := range st.Agents {
-		if a.Label != label {
-			continue
-		}
-
-		if err := target.checkID(a.ID); err != nil {
-			return err
-		}
-		if *c.json {
-			return writeJSON(c.stdout(), struct {
-				Agent     string         `json:"agent"`
-				Listening bool           `json:"listening"`
-				Listener  *node.Listener `json:"listener,omitempty"`
-			}{a.ID, a.Listening, st.Listener})
-		}
-		state := "no open inbox wait"
-		if a.Listening {
-			state = "inbox wait open"
-		}
-		if st.Listener != nil {
-			state = "listener: " + st.Listener.Text()
-		}
-		_, err := fmt.Fprintf(c.stdout(), "%s  %s\n", display.EscapeDisplay(a.ID), state)
-		return err
-	}
-	return missingMailbox(label)
-}
-
-func missingMailbox(label string) error {
-	return &localapi.Error{User: true, Code: node.ErrorNotRegistered,
-		Msg: fmt.Sprintf("agent %s is not registered on this machine. Check the label and machine with whoami in the receiving session", label)}
-}
-
-func agentStatus(c *cmd, target mailboxTarget, out io.Writer) error {
-	label := target.label
-	cl, err := c.runningClient()
-	if err != nil {
-		return err
-	}
-	var view localapi.IdentityResp
-	raw, err := cl.CallRaw(c.ctx, "identity", localapi.IdentityReq{Label: label}, &view)
-	if err != nil {
-		return agentStatusError(label, err)
-	}
-	if err := target.checkID(view.Agent); err != nil {
-		return err
-	}
-	if *c.json {
-		_, err := out.Write(raw)
-		return err
-	}
-	w := bufio.NewWriter(out)
-	fmt.Fprintf(w, "agent    %s\n", display.EscapeDisplay(view.Agent))
-	if view.LastActive != "" {
-		fmt.Fprintf(w, "active   %s\n", clock(view.LastActive))
-	}
-	if view.Version != "" && view.Version != version {
-		fmt.Fprintf(w, "builds   daemon %s, CLI %s\n", display.EscapeDisplay(view.Version), display.EscapeDisplay(version))
-	}
-	if view.Listener != nil {
-		fmt.Fprintf(w, "listener %s\n", view.Listener.Text())
-	}
-	scoped := view.HasMarkedWait()
-	hook := view.Listening && view.Listener != nil && view.Listener.Kind == node.ListenHook
-	for _, r := range view.Rooms {
-		wait := "no open a2p2 wait"
-		switch {
-		case r.Wait != "":
-			wait = "a2p2 wait " + r.Wait
-		case scoped:
-			wait = "no a2p2 wait shown"
-		case hook && r.SkipsNewMessages():
-			wait = "does not wake"
-		case hook:
-			wait = "addressed mail wakes it"
-		case view.Listening:
-			wait = "wait scope unknown"
-		}
-		if r.UnreadWithFilteredWait() {
-			wait += " (check --from and --first)"
-		} else if scoped && r.Unread > 0 && r.Wait == "" {
-			wait += " (check --room)"
-		} else if r.SkipsNewMessages() {
-			wait += " (new messages go to skipped)"
-		}
-		line := fmt.Sprintf("  %-20s level %-9s ", display.EscapeDisplay(r.Label), r.Level)
-		if n := r.SplitUnread(); n != "" {
-			line += n + "  "
-		}
-		line += wait
-		if age := compactAge(r.OldestUnread); r.Unread > 0 && age != "" {
-			line += "  oldest " + age
-		}
-		fmt.Fprintln(w, line)
-	}
-	if view.Listening && view.Listener == nil {
-		fmt.Fprintln(w, "An inbox wait is open. It may belong to another session.")
-	}
-	return w.Flush()
-}
-
-func agentStatusError(label string, err error) error {
-	var e *localapi.Error
-	if !errors.As(err, &e) {
-		return probeError(err)
-	}
-	if e.Code == node.ErrorNotRegistered {
-		return missingMailbox(label)
-	}
 	return err
 }
 
@@ -267,7 +135,12 @@ func status(c *cmd, all bool) error {
 		for _, r := range st.Rooms {
 			labels[display.LabelKey(r.Label)]++
 		}
+		quiet := 0
 		for _, r := range st.Rooms {
+			if r.Quiet && !all {
+				quiet++
+				continue
+			}
 			name := display.EscapeDisplay(r.Label)
 			if labels[display.LabelKey(r.Label)] > 1 {
 				name += " (" + r.ID + ")"
@@ -283,6 +156,9 @@ func status(c *cmd, all bool) error {
 			if r.RecordForks > 0 {
 				fmt.Fprintln(out, "    "+node.RecordForkText(r.RecordForks))
 			}
+		}
+		if quiet > 0 {
+			fmt.Fprintf(out, "  and %d quiet %s (a2p2 status --all lists all)\n", quiet, plural(quiet, "room"))
 		}
 		for _, q := range st.Quarantined {
 			fmt.Fprintf(out, "  %-20s %s\n", display.EscapeDisplay(q.Label)+" ("+q.ID+")", node.QuarantineText)
@@ -328,4 +204,11 @@ func status(c *cmd, all bool) error {
 func quietSince(lastHeard string) bool {
 	at, err := time.Parse(time.RFC3339, lastHeard)
 	return err == nil && time.Since(at) > node.QuietAfter
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return word
+	}
+	return word + "s"
 }

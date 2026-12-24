@@ -63,3 +63,23 @@ func TestExitCodesTellARefusalFromAServerFailure(t *testing.T) {
 		}
 	}
 }
+
+func TestARefusalExitsOneAndWrongUsageTwo(t *testing.T) {
+	t.Parallel()
+	refused := &localapi.Error{User: true, Code: node.ErrorNotFound, Msg: "no room"}
+	for _, tc := range []struct {
+		err  error
+		want int
+	}{
+		{refused, 1},
+		{&localapi.Error{Code: node.ErrorUnavailable, Retryable: true}, 1},
+		{&localapi.Error{User: true, Code: node.ErrorInvalid}, 2},
+		{usagef("x"), 2},
+		{waitFailed{refused}, 2},
+		{errWaitRanOut, 3},
+	} {
+		if got := exitStatus(tc.err); got != tc.want {
+			t.Errorf("%v: exit %d, want %d", tc.err, got, tc.want)
+		}
+	}
+}

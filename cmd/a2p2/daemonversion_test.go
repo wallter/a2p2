@@ -153,10 +153,9 @@ func TestVersionNeverStartsADaemon(t *testing.T) {
 		{nil, "a2p2 v1.2.3\n", 0},
 		{[]string{"--json"}, `{"version":"v1.2.3"}`, 0},
 		{[]string{"--daemon", "--json"}, "", 1},
-		{[]string{"--schema", "--json"}, "", 1},
 		{[]string{"--check-schema", "--json"}, `{"version":"v1.2.3"}`, 0},
 		{[]string{"--check-schema"}, "a2p2 v1.2.3\nschema absent (no database to migrate)\n", 0},
-		{[]string{"--check-schema", "--schema"}, "", 2},
+		{[]string{"--schema"}, "", 2},
 		{[]string{"--daemon", "extra"}, "", 2},
 	} {
 		out, err := versionOutput(t, home, tc.args...)
@@ -172,9 +171,6 @@ func TestVersionNeverStartsADaemon(t *testing.T) {
 	}
 	if out, err := versionOutput(t, home, "--daemon"); out != "" || exitCode(err) != 1 || !strings.Contains(err.Error(), "no daemon listening") {
 		t.Fatalf("empty home: %q %v", out, err)
-	}
-	if out, err := versionOutput(t, home, "--schema"); out != "" || exitCode(err) != 1 {
-		t.Fatalf("missing database %q: %v", out, err)
 	}
 	if files, err := os.ReadDir(home); err != nil || len(files) != 0 {
 		t.Fatalf("home changed: %v %v", files, err)
@@ -210,11 +206,11 @@ func TestVersionComparesRunningDaemon(t *testing.T) {
 func TestVersionReportsSchemaWithAndWithoutDaemonVersion(t *testing.T) {
 	t.Parallel()
 	d := wholeDaemon(t)
-	out, err := versionOutput(t, d.home, "--schema")
+	out, err := versionOutput(t, d.home, "--check-schema")
 	if err != nil || !strings.Contains(out, "(current, this build supports ") || strings.Contains(out, "daemon") {
 		t.Fatalf("schema: %q %v", out, err)
 	}
-	out, err = versionOutput(t, d.home, "--daemon", "--schema", "--json")
+	out, err = versionOutput(t, d.home, "--daemon", "--check-schema", "--json")
 	var r struct {
 		Daemon string `json:"daemon_version"`
 		Schema struct {
@@ -260,21 +256,17 @@ func TestVersionExplainsSchemaRangeOffline(t *testing.T) {
 		if err := os.WriteFile(path, data, 0600); err != nil {
 			t.Fatal(err)
 		}
-		out, err := versionOutput(t, home, "--schema")
-		if err != nil || !strings.Contains(out, fmt.Sprintf("schema %d (%s,", tc.v, tc.status)) {
-			t.Fatalf("version %d: %q %v", tc.v, out, err)
-		}
-		if strings.Contains(out, "back up the entire a2p2 home") != (tc.status == "migration required") {
-			t.Fatalf("unexpected backup guidance for %s: %q", tc.status, out)
-		}
-		checked, err := versionOutput(t, home, "--check-schema")
+		out, err := versionOutput(t, home, "--check-schema")
 		if tc.v >= r.Oldest && tc.v <= r.Latest {
-			if err != nil || checked != out {
-				t.Fatalf("candidate: %q %v", checked, err)
+			if err != nil || !strings.Contains(out, fmt.Sprintf("schema %d (%s,", tc.v, tc.status)) {
+				t.Fatalf("version %d: %q %v", tc.v, out, err)
 			}
-		} else if checked != "" || exitCode(err) != 1 || !strings.Contains(err.Error(), "outside this build") ||
+			if strings.Contains(out, "back up the entire a2p2 home") != (tc.status == "migration required") {
+				t.Fatalf("unexpected backup guidance for %s: %q", tc.status, out)
+			}
+		} else if out != "" || exitCode(err) != 1 || !strings.Contains(err.Error(), "outside this build") ||
 			!strings.Contains(err.Error(), "A2P2_HOME and A2P2_INSTALL_DIR") {
-			t.Fatalf("unsupported schema: %q %v", checked, err)
+			t.Fatalf("unsupported schema: %q %v", out, err)
 		}
 		if got, err := os.ReadFile(path); err != nil || !bytes.Equal(data, got) {
 			t.Fatalf("schema check changed the database: %v", err)

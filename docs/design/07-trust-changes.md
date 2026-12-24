@@ -117,7 +117,9 @@ naming exactly what is approved, given on the local page or by `a2p2 confirm` in
 terminal (always-on machines are often headless). Turning networking on
 and accepting a join invite are decided at a terminal, by `a2p2 net on`
 and `a2p2 join`, each with a typed `yes` that the daemon records; the page
-offers neither. Pasting the invite is the way the CLI asks for, so the
+offers neither. `join` on a machine with networking off turns it on to
+connect out only before the yes, to read the terms, and off again without one.
+Pasting the invite is the way the CLI asks for, so the
 secret stays out of the shell's history; `a2p2 join TOKEN` at a terminal
 works too. After the yes, `join` waits up to 30 minutes for the admin
 machine's person and says on stderr once a minute that it is still

@@ -69,7 +69,28 @@ func knownCode(s string) string {
 
 type JoinRefused struct{ Code string }
 
-func (e *JoinRefused) Error() string { return "the invite was refused: " + e.Code }
+func (e *JoinRefused) Error() string { return JoinRefusedText(e.Code) }
+
+const inviteWithdrawn = "the admin machine no longer accepts this invite; ask for a new one (a2p2 invite ROOM there)"
+
+var refusedTexts = map[string]string{
+	CodeBadSecret: "the invite was refused: it was already used, or it is not the one that was made. " +
+		"Each invite works once; ask for a new one (a2p2 invite ROOM there)",
+	CodeDeclined:    "the person on the admin machine declined the request; ask them, then join with a new invite",
+	CodeExpired:     "the invite has expired (30 minutes); ask for a new one (a2p2 invite ROOM there)",
+	CodeRevoked:     inviteWithdrawn,
+	CodeRemoved:     inviteWithdrawn,
+	CodeRateLimited: "the admin machine is limiting invites; try again in a minute",
+}
+
+// JoinRefusedText says why a join ended and what to do. reason is a code of the
+// admin machine, or a sentence about what it sent.
+func JoinRefusedText(reason string) string {
+	if t := refusedTexts[reason]; t != "" {
+		return t
+	}
+	return "the join failed: " + reason + "; ask for a new invite"
+}
 
 type JoinerOpts struct {
 	Name  string

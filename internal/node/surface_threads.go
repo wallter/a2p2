@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"strings"
@@ -51,13 +52,29 @@ func (s *Surface) Search(ctx context.Context, agent, room, match, before string,
 	return s.history(ctx, agent, room, limit, histRead{before: before, match: match, all: room == "", mark: true})
 }
 
+// Page is History or Search with more to choose: only messages of the authors
+// From names (LABEL or LABEL@MACHINE, as in an inbox), and only as many of the
+// newest as fit says one page holds. cut reports that fit left some out.
+func (s *Surface) Page(ctx context.Context, agent, room, match, before string, limit int, from []string, fit func([]Entry) int) (es []Entry, cut bool, err error) {
+	es, err = s.history(ctx, agent, room, limit, histRead{before: before, match: match, all: match != "" && room == "",
+		mark: true, from: from, fit: fit, cut: &cut})
+	return es, cut, err
+}
+
 type histRead struct {
 	before string
 	match  string
 	all    bool
 	mark   bool
 	window viewWindow
+	from   []string
+	only   []fromSel // from, resolved
+	fit    func([]Entry) int
+	cut    *bool
 }
+
+// errNotWanted leaves a message out of a history, and out of its count.
+var errNotWanted = errors.New("not wanted")
 
 func (s *Surface) history(ctx context.Context, agent, room string, limit int, r histRead) ([]Entry, error) {
 	limit, err := historyLimit(limit)
@@ -92,6 +109,15 @@ func (s *Surface) history(ctx context.Context, agent, room string, limit int, r 
 		}
 	}
 	r.match = strings.ToLower(r.match)
+	if len(r.from) > 0 {
+		scope := room
+		if r.all {
+			scope = ""
+		}
+		if r.only, err = s.fromSelectors(ctx, r.from, scope, nil); err != nil {
+			return nil, err
+		}
+	}
 	nodes := map[string]bool{}
 	var out []Entry
 	for _, room := range rs {
@@ -116,6 +142,12 @@ func (s *Surface) history(ctx context.Context, agent, room string, limit int, r 
 	}
 	if err := s.markShortShared(ctx, out); err != nil {
 		return nil, err
+	}
+
+	if r.fit != nil {
+		if n := r.fit(out); n < len(out) {
+			out, *r.cut = out[len(out)-n:], true
+		}
 	}
 
 	if label != "" && r.mark {
@@ -172,6 +204,9 @@ func (s *Surface) roomHistory(ctx context.Context, label, id string, limit int, 
 				return err
 			}
 
+			if len(r.from) > 0 && !fromMatches(e.From, e.FromNode, r.only) {
+				return errNotWanted
+			}
 			e.addNodes(nodes)
 			if full {
 				return nil
@@ -230,7 +265,9 @@ func (v *roomView) walkHistory(at store.Place, limit int, want string, visit fun
 				continue
 			}
 			if visit != nil {
-				if err := visit(item); err != nil {
+				if err := visit(item); errors.Is(err, errNotWanted) {
+					continue
+				} else if err != nil {
 					return 0, err
 				}
 			}

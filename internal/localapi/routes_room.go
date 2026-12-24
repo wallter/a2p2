@@ -39,7 +39,7 @@ func roomRoutes(mux *route, s *node.Surface) {
 		p, err := s.JoinPreview(ctx, r.Token)
 		var ref *node.JoinRefused
 		if errors.As(err, &ref) {
-			code := node.ErrorInvalid
+			code := node.ErrorNotAllowed
 			if ref.Code == node.CodeRateLimited {
 				code = node.ErrorRateLimited
 			}

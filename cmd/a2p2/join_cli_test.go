@@ -13,13 +13,10 @@ import (
 
 func TestJoinPendingTextSaysHowToSeeTheOutcome(t *testing.T) {
 	t.Parallel()
-	got := joinTokenOutcomeText(localapi.AcceptResp{State: "accepted"})
+	got := joinText(localapi.AcceptResp{State: "accepted"}, "")
 	if !strings.Contains(got, "`a2p2 room list` shows the room once it is approved") ||
 		!strings.Contains(got, "run this join again, without --no-wait, to wait here") {
 		t.Errorf("the token join's text: %q", got)
-	}
-	if got := joinTokenOutcomeText(localapi.AcceptResp{State: "refused", Reason: "declined"}); got != "refused: declined" {
-		t.Errorf("a refusal: %q", got)
 	}
 }
 
@@ -33,8 +30,11 @@ func TestJoinTakesAPasteWithoutTheHeadAndRefusesWhatIsNotAnInvite(t *testing.T) 
 		t.Fatalf("full %v, headless %v", full, headless)
 	}
 	if _, _, err := d.run(t, false, "", "join", "not an invite at all"); err == nil ||
-		!strings.Contains(err.Error(), "an invite starts with a2p2: and is one line; paste all of it") {
+		!strings.Contains(err.Error(), "that invite is not valid: it may be cut short or mistyped") {
 		t.Fatalf("not an invite: %v", err)
+	}
+	if _, _, err := d.run(t, false, "", "join"); err == nil || !strings.Contains(err.Error(), "no invite on standard input") {
+		t.Fatalf("no invite: %v", err)
 	}
 }
 

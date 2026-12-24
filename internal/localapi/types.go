@@ -329,6 +329,9 @@ type (
 		Agent   string `json:"agent,omitempty"`
 		Skipped bool   `json:"skipped,omitempty"`
 		Match   string `json:"match,omitempty"`
+		// From and MaxBytes mean what they mean for inbox.
+		From     []string `json:"from,omitempty"`
+		MaxBytes int      `json:"max_bytes,omitempty"`
 	}
 
 	LevelReq struct {
@@ -457,6 +460,9 @@ type (
 		Waiting int `json:"waiting"`
 
 		MayBeRemoved bool `json:"may_be_removed,omitempty"`
+
+		// Quiet marks a room a short status leaves out.
+		Quiet bool `json:"quiet,omitempty"`
 
 		Note string `json:"note,omitempty"`
 

@@ -49,6 +49,8 @@ type env struct {
 	st   *store.Store
 	seed byte
 	ss   *Sessions
+	// rooms makes a room whose name is taken, which the surface refuses.
+	rooms *node.Rooms
 }
 
 func testSessions() *Sessions {
@@ -87,7 +89,7 @@ func surfaceEnv(t testing.TB, st *store.Store, seed byte, peer *env) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{ctx: ctx, id: m.ID, js: node.NewJoinServer(rooms), peer: peer, st: st, seed: seed}
+	e := &env{ctx: ctx, id: m.ID, js: node.NewJoinServer(rooms), peer: peer, st: st, seed: seed, rooms: rooms}
 	var j *node.Joiner
 	if peer != nil {
 		j = node.NewJoiner(rooms, joinNet{from: m.ID, key: k.Public(), admin: &peer.js, id: &peer.id}, node.JoinerOpts{Name: "joiner"})

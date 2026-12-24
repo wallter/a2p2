@@ -71,9 +71,14 @@ Connect harnesses with the installed copy: the configuration records its path.
 
 ## Upgrading
 
+**The upgrade to schema 28 has no way back.** Copy the home before it, and
+start your agent sessions again after it: an open session keeps the old MCP
+server, which the new daemon refuses.
+
 1. Close the agent sessions that use a2p2 (they start the daemon).
 2. Stop the daemon with `a2p2 stop`. If a service runs it, stop the service
-   first (`systemctl --user stop a2p2`).
+   first (`systemctl --user stop a2p2`). Then copy the whole home
+   (`~/.a2p2`, or `A2P2_HOME`) somewhere safe.
 3. Run the installer again, or move the new binary into place (see [From a
    release binary](#from-a-release-binary)).
 4. Run any a2p2 command, which starts the new daemon (or start the service),
@@ -94,8 +99,8 @@ makes no backup itself. No daemon starts and nothing is migrated by the check.
 To look yourself, run the new binary against the home you use:
 
 ```sh
-bin/a2p2 version --schema
-bin/a2p2 version --schema --daemon --json
+bin/a2p2 version --check-schema
+bin/a2p2 version --check-schema --daemon --json
 ```
 
 The first works with the daemon stopped. The second also asks the running
@@ -105,8 +110,7 @@ build. Neither starts a daemon or changes the database.
 |---|---|
 | `current` | Nothing to do for the schema. |
 | `migration_required` | Keep the old binary and a copy of the stopped home. Starting the new one migrates the database. |
-| `too_old` | Install a release that can still read your home (the [changelog](../CHANGELOG.md) names them), run one command, then upgrade again. |
-| `too_new` | This home was opened by a newer a2p2. Keep that one. |
+| an error, `outside this build's range` | An older home: install a release that can still read it (the [changelog](../CHANGELOG.md) names them), run one command, then upgrade again. A newer home: keep the newer a2p2. |
 
 `a2p2 version --daemon` compares the command with the running daemon and does
 not start one. If `whoami` shows `different_versions` in an open harness,
@@ -245,8 +249,8 @@ Rooms, invites and approvals happen on the hub. A laptop that only connects
 out cannot issue an invite.
 
 1. Hub: `a2p2 invite team` (it makes the room). Send the invite privately.
-2. Laptop: `a2p2 net check --invite TOKEN` (tests the address), then
-   `a2p2 net on --outbound-only`, then `a2p2 join`.
+2. Laptop: `a2p2 join`, then paste the invite. With networking off it turns it
+   on to connect out only.
 3. Hub, over SSH: `a2p2 confirm`, and compare the full fingerprint with the
    laptop's. The hub's person approves every join.
 4. Laptop: `a2p2 net check` says whether it reaches the hub.

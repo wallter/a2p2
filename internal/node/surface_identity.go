@@ -28,6 +28,7 @@ type IdentityRoom struct {
 	Level        string `json:"level"`
 	Unread       int    `json:"unread"`
 	ToYou        int    `json:"to_you,omitempty"` // how many of them are for the agent itself
+	Quiet        bool   `json:"quiet,omitempty"`  // a short list leaves it out (quiet_rooms.go)
 	Wait         string `json:"wait,omitempty"`
 	OldestUnread string `json:"oldest_unread,omitempty"`
 }
@@ -100,13 +101,21 @@ func (s *Surface) Identity(ctx context.Context, agent string) (AgentIdentity, er
 	if found && !a.LastActive.IsZero() {
 		out.LastActive = a.LastActive.UTC().Format(timeFormat)
 	}
+	roomIDs := make([]string, 0, len(rs))
+	for _, r := range rs {
+		roomIDs = append(roomIDs, r.ID)
+	}
+	quiet, err := s.quietRooms(ctx, roomIDs, []string{label})
+	if err != nil {
+		return AgentIdentity{}, err
+	}
 	for _, r := range rs {
 		var oldest time.Time
 		n, level, err := s.m.summarizeInbox(ctx, r.ID, label, nil, nil, &oldest)
 		if err != nil {
 			return AgentIdentity{}, s.notRegistered(label, err)
 		}
-		room := IdentityRoom{ID: r.ID, Label: r.Label, Level: level, Unread: n.unread, ToYou: n.toYou}
+		room := IdentityRoom{ID: r.ID, Label: r.Label, Level: level, Unread: n.unread, ToYou: n.toYou, Quiet: quiet[r.ID] && n.unread == 0}
 		if n.unread > 0 && !oldest.IsZero() {
 			room.OldestUnread = oldest.UTC().Format(timeFormat)
 		}

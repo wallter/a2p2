@@ -35,6 +35,10 @@ func leave(c *cmd, room string) error {
 	} else {
 		var rs localapi.RoomsResp
 		if err := cl.Call(c.ctx, "room/list", localapi.RoomListReq{Room: room}, &rs); err != nil && localapi.RefusalOf(err).Code == node.ErrorNotFound {
+			// Ask only about a join that waits.
+			if !slices.ContainsFunc(st.Joining, func(j localapi.Joining) bool { return j.Room == room || j.RoomLabel == room }) {
+				return err
+			}
 			return cancelJoin(c, room)
 		} else if err != nil {
 			return err
