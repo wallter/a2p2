@@ -46,7 +46,7 @@ with the [inbox rules](design/06a-inbox.md) and then look up the
 | What does a2p2 promise, and where are the limits? | [Requirements](REQUIREMENTS.md) |
 | How do signed records, membership and pull work? | [Design](DESIGN.md) |
 | What goes over the wire, and what can a client call? | [Protocol](PROTOCOL.md), including MCP tools |
-| Why did the project choose this approach? | [Decision log](DECISIONS.md) and [archive](DECISIONS-ARCHIVE.md) |
+| Why did the project choose this approach? | [Decision log](DECISIONS.md), which links its archive |
 | How do I reproduce a failure or add a test? | [Testing](TESTING.md) |
 | Which tests cover a particular requirement? | [Trace register](TRACE.md), indexed by requirement ID |
 

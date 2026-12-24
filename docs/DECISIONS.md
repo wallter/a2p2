@@ -4,102 +4,102 @@ Append-only. One entry per decision: what, why, and what would change our mind.
 Supersede an entry by adding a new one that names it; do not rewrite history.
 
 The index lists every decision. The entries that still shape the code are in
-full below the index; the others are in the [archive](DECISIONS-ARCHIVE.md),
-verbatim. The entries are dated history: file and package names in one are
+full below the index; the others are in the [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md)
+of v0.19.0, verbatim; it is no longer in the tree. The entries are dated history: file and package names in one are
 those of its date and may since have moved or been renamed. Append a new
-entry at the end of the file. It joins the index when it moves to the
-archive.
+entry at the end of the file, with its index row. The archive takes no
+new entries.
 
 ## Index
 
 | Id | Decision | Date | Status | Text |
 |---|---|---|---|---|
-| D1 | Build a small new core; use existing projects as reference only | 2026-11-22 | current | [archive](DECISIONS-ARCHIVE.md#d1) |
-| D2 | Go, not Rust | 2026-11-22 | current | [archive](DECISIONS-ARCHIVE.md#d2) |
+| D1 | Build a small new core; use existing projects as reference only | 2026-11-22 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d1) |
+| D2 | Go, not Rust | 2026-11-22 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d2) |
 | D3 | Mutual TLS over TCP with Ed25519 node keys; plain HTTP+JSON on top | 2026-11-22 | partly superseded by D75 | [here](#d3) |
 | D4 | The node is the security principal; agents are labels | 2026-11-22 | current | [here](#d4) |
-| D5 | Owner-authoritative room membership, no signatures | 2026-11-22 | partly superseded by D12 | [archive](DECISIONS-ARCHIVE.md#d5) |
-| D6 | Outbox retry is the only recovery mechanism | 2026-11-22 | partly superseded by D14 | [archive](DECISIONS-ARCHIVE.md#d6) |
-| D7 | Every room member receives every room message | 2026-11-22 | current | [archive](DECISIONS-ARCHIVE.md#d7) |
+| D5 | Owner-authoritative room membership, no signatures | 2026-11-22 | partly superseded by D12 | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d5) |
+| D6 | Outbox retry is the only recovery mechanism | 2026-11-22 | partly superseded by D14 | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d6) |
+| D7 | Every room member receives every room message | 2026-11-22 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d7) |
 | D8 | Delivery modes are `pull`, `next_turn`, `wake`; default is the first two | 2026-11-22 | current | [here](#d8) |
-| D9 | Dependencies | 2026-11-22 | partly superseded by D17 | [archive](DECISIONS-ARCHIVE.md#d9) |
-| D10 | License: MIT (provisional) | 2026-11-22 | superseded by D23 | [archive](DECISIONS-ARCHIVE.md#d10) |
-| D11 | No self-update, no telemetry, no network calls except to room members | 2026-11-22 | current | [archive](DECISIONS-ARCHIVE.md#d11) |
-| D12 | Members pull the member list from the owner; nothing is pushed | 2026-11-22 | current | [archive](DECISIONS-ARCHIVE.md#d12) |
-| D13 | Dedup is keyed on the authenticated sender; local sends take a caller id | 2026-11-22 | partly superseded by D21 | [archive](DECISIONS-ARCHIVE.md#d13) |
-| D14 | `seq` is one counter per node, gaps allowed | 2026-11-22 | current | [archive](DECISIONS-ARCHIVE.md#d14) |
-| D15 | Reading is `inbox` then `seen`; only `handled` receipts cross the network | 2026-11-22 | current | [archive](DECISIONS-ARCHIVE.md#d15) |
-| D16 | Invites are bound to the first redeeming node key and are retry-safe | 2026-11-22 | current | [archive](DECISIONS-ARCHIVE.md#d16) |
-| D17 | No mDNS, no SSE | 2026-11-22 | current | [archive](DECISIONS-ARCHIVE.md#d17) |
-| D18 | One mailbox per harness and project; no process-tree matching | 2026-11-22 | current | [archive](DECISIONS-ARCHIVE.md#d18) |
-| D19 | Networking is off by default | 2026-11-22 | current | [archive](DECISIONS-ARCHIVE.md#d19) |
-| D20 | Message kinds are message, question, answer, receipt | 2026-11-22 | current | [archive](DECISIONS-ARCHIVE.md#d20) |
-| D21 | Message ids are scoped to their author | 2026-11-22 | current | [archive](DECISIONS-ARCHIVE.md#d21) |
-| D22 | Known gaps accepted for now | 2026-11-22 | current | [archive](DECISIONS-ARCHIVE.md#d22) |
-| D23 | License: Apache-2.0 with sign-off | 2026-11-23 | current | [archive](DECISIONS-ARCHIVE.md#d23) |
-| D24 | A requirement register checked by `make check` | 2026-11-23 | current | [archive](DECISIONS-ARCHIVE.md#d24) |
-| D25 | The delivery core will be reworked to the new requirements | 2026-11-23 | current | [archive](DECISIONS-ARCHIVE.md#d25) |
-| D26 | Rules are settled in executable models before the design | 2026-11-23 | current | [archive](DECISIONS-ARCHIVE.md#d26) |
+| D9 | Dependencies | 2026-11-22 | partly superseded by D17 | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d9) |
+| D10 | License: MIT (provisional) | 2026-11-22 | superseded by D23 | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d10) |
+| D11 | No self-update, no telemetry, no network calls except to room members | 2026-11-22 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d11) |
+| D12 | Members pull the member list from the owner; nothing is pushed | 2026-11-22 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d12) |
+| D13 | Dedup is keyed on the authenticated sender; local sends take a caller id | 2026-11-22 | partly superseded by D21 | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d13) |
+| D14 | `seq` is one counter per node, gaps allowed | 2026-11-22 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d14) |
+| D15 | Reading is `inbox` then `seen`; only `handled` receipts cross the network | 2026-11-22 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d15) |
+| D16 | Invites are bound to the first redeeming node key and are retry-safe | 2026-11-22 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d16) |
+| D17 | No mDNS, no SSE | 2026-11-22 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d17) |
+| D18 | One mailbox per harness and project; no process-tree matching | 2026-11-22 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d18) |
+| D19 | Networking is off by default | 2026-11-22 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d19) |
+| D20 | Message kinds are message, question, answer, receipt | 2026-11-22 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d20) |
+| D21 | Message ids are scoped to their author | 2026-11-22 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d21) |
+| D22 | Known gaps accepted for now | 2026-11-22 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d22) |
+| D23 | License: Apache-2.0 with sign-off | 2026-11-23 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d23) |
+| D24 | A requirement register checked by `make check` | 2026-11-23 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d24) |
+| D25 | The delivery core will be reworked to the new requirements | 2026-11-23 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d25) |
+| D26 | Rules are settled in executable models before the design | 2026-11-23 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d26) |
 | D27 | Signed formats frozen in `internal/core` | 2026-11-23 | partly superseded by D75 | [here](#d27) |
-| D28 | The membership model is the membership code | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d28) |
-| D29 | Records in the store and the local path, beside the old code | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d29) |
-| D30 | The room log, requests and membership-aware reading | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d30) |
-| D31 | The pull exchange and its request forms | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d31) |
-| D32 | Pairing: token, invites and the join exchange | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d32) |
-| D33 | The pull endpoint, waiting pulls, the scheduler and addresses | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d33) |
-| D34 | The surfaces run on the new path | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d34) |
-| D35 | What five agents using a2p2 together changed | 2026-11-24 | partly superseded by D73 | [archive](DECISIONS-ARCHIVE.md#d35) |
-| D36 | What the research on agent teams puts in and keeps out of the core | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d36) |
-| D37 | The working record is kept outside the repository | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d37) |
-| D38 | The last core items before publishing | 2026-11-24 | partly superseded by D60 | [archive](DECISIONS-ARCHIVE.md#d38) |
-| D39 | Team conventions ship as an optional skill and recipes | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d39) |
-| D40 | A team launcher as a separate layer on top of a2p2 | 2026-11-24 | superseded by D112 | [archive](DECISIONS-ARCHIVE.md#d40) |
-| D41 | Each agent chooses how closely it follows a room | 2026-11-24 | partly superseded by D45 | [archive](DECISIONS-ARCHIVE.md#d41) |
-| D42 | A chaos harness of real daemons in containers | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d42) |
-| D43 | Dropped text leaves the store's files, not only its tables | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d43) |
-| D44 | OpenCode, Hermes Agent and Pi, for agents on local models | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d44) |
-| D45 | What counts as shown, receipts for Seen, and "@everyone" | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d45) |
-| D46 | Versions, a changelog, a written release process, and small hosted CI | 2026-11-24 | partly superseded by D82 | [archive](DECISIONS-ARCHIVE.md#d46) |
-| D47 | a2p2 runs on Windows: the home's access list and a local key | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d47) |
-| D48 | Reachability: `a2p2 net check`, a dial-back message, IPv6 and port mapping | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d48) |
-| D49 | Attachments, built to DESIGN 12 and PROTOCOL 10 | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d49) |
-| D50 | A faster gate, tests run in shards, and a release workflow that does not repeat them | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d50) |
-| D51 | Attachments, the surfaces | 2026-11-24 | current | [archive](DECISIONS-ARCHIVE.md#d51) |
-| D52 | An install script | 2026-11-25 | current | [archive](DECISIONS-ARCHIVE.md#d52) |
-| D53 | The web page's script runs in Node in the gate, and `a2p2 ui --print` | 2026-11-25 | current | [archive](DECISIONS-ARCHIVE.md#d53) |
-| D54 | Clearer tool descriptions and a short server `instructions` string | 2026-11-25 | current | [archive](DECISIONS-ARCHIVE.md#d54) |
-| D55 | Release binaries carry a build attestation | 2026-11-25 | current | [archive](DECISIONS-ARCHIVE.md#d55) |
-| D56 | Lookups by one key read only their matches, without a new index | 2026-11-25 | current | [archive](DECISIONS-ARCHIVE.md#d56) |
-| D57 | Separate request budgets, and a stored log that does not load sets one room aside | 2026-11-25 | current | [archive](DECISIONS-ARCHIVE.md#d57) |
-| D58 | Text from other machines is escaped where it is shown | 2026-11-25 | current | [archive](DECISIONS-ARCHIVE.md#d58) |
-| D59 | Inbound slots by pool and join limits by source group | 2026-11-25 | current | [archive](DECISIONS-ARCHIVE.md#d59) |
-| D60 | Installers approve no a2p2 tool unless the person asks | 2026-11-25 | current | [archive](DECISIONS-ARCHIVE.md#d60) |
-| D61 | Pinned actions, a write job without repository code, and checks the installer can opt into | 2026-11-25 | current | [archive](DECISIONS-ARCHIVE.md#d61) |
-| D62 | Replaced text is marked, answers are tied to the text shown, and peer hints are bounded | 2026-11-25 | current | [archive](DECISIONS-ARCHIVE.md#d62) |
-| D63 | What may be staged, and what one author can reserve | 2026-11-25 | current | [archive](DECISIONS-ARCHIVE.md#d63) |
-| D64 | A join into a held room counts only from a member, and a joined room keeps the label approved | 2026-11-25 | current | [archive](DECISIONS-ARCHIVE.md#d64) |
-| D65 | What an agent reads says who wrote it and which room it is | 2026-11-25 | current | [archive](DECISIONS-ARCHIVE.md#d65) |
-| D66 | The CLI takes the person's identity only where a person is likely | 2026-11-25 | current | [archive](DECISIONS-ARCHIVE.md#d66) |
-| D67 | A one-time code opens the page, the daemon log is rotated, and a home under a shared directory is refused | 2026-11-25 | current | [archive](DECISIONS-ARCHIVE.md#d67) |
-| D68 | Port mapping checks what a host answering as the router says | 2026-11-25 | current | [archive](DECISIONS-ARCHIVE.md#d68) |
-| D69 | The team launcher keeps its state from other users and its options from manifest values | 2026-11-25 | superseded by D112 | [archive](DECISIONS-ARCHIVE.md#d69) |
+| D28 | The membership model is the membership code | 2026-11-24 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d28) |
+| D29 | Records in the store and the local path, beside the old code | 2026-11-24 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d29) |
+| D30 | The room log, requests and membership-aware reading | 2026-11-24 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d30) |
+| D31 | The pull exchange and its request forms | 2026-11-24 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d31) |
+| D32 | Pairing: token, invites and the join exchange | 2026-11-24 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d32) |
+| D33 | The pull endpoint, waiting pulls, the scheduler and addresses | 2026-11-24 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d33) |
+| D34 | The surfaces run on the new path | 2026-11-24 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d34) |
+| D35 | What five agents using a2p2 together changed | 2026-11-24 | partly superseded by D73 | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d35) |
+| D36 | What the research on agent teams puts in and keeps out of the core | 2026-11-24 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d36) |
+| D37 | The working record is kept outside the repository | 2026-11-24 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d37) |
+| D38 | The last core items before publishing | 2026-11-24 | partly superseded by D60 | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d38) |
+| D39 | Team conventions ship as an optional skill and recipes | 2026-11-24 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d39) |
+| D40 | A team launcher as a separate layer on top of a2p2 | 2026-11-24 | superseded by D112 | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d40) |
+| D41 | Each agent chooses how closely it follows a room | 2026-11-24 | partly superseded by D45 | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d41) |
+| D42 | A chaos harness of real daemons in containers | 2026-11-24 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d42) |
+| D43 | Dropped text leaves the store's files, not only its tables | 2026-11-24 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d43) |
+| D44 | OpenCode, Hermes Agent and Pi, for agents on local models | 2026-11-24 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d44) |
+| D45 | What counts as shown, receipts for Seen, and "@everyone" | 2026-11-24 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d45) |
+| D46 | Versions, a changelog, a written release process, and small hosted CI | 2026-11-24 | partly superseded by D82 | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d46) |
+| D47 | a2p2 runs on Windows: the home's access list and a local key | 2026-11-24 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d47) |
+| D48 | Reachability: `a2p2 net check`, a dial-back message, IPv6 and port mapping | 2026-11-24 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d48) |
+| D49 | Attachments, built to DESIGN 12 and PROTOCOL 10 | 2026-11-24 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d49) |
+| D50 | A faster gate, tests run in shards, and a release workflow that does not repeat them | 2026-11-24 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d50) |
+| D51 | Attachments, the surfaces | 2026-11-24 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d51) |
+| D52 | An install script | 2026-11-25 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d52) |
+| D53 | The web page's script runs in Node in the gate, and `a2p2 ui --print` | 2026-11-25 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d53) |
+| D54 | Clearer tool descriptions and a short server `instructions` string | 2026-11-25 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d54) |
+| D55 | Release binaries carry a build attestation | 2026-11-25 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d55) |
+| D56 | Lookups by one key read only their matches, without a new index | 2026-11-25 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d56) |
+| D57 | Separate request budgets, and a stored log that does not load sets one room aside | 2026-11-25 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d57) |
+| D58 | Text from other machines is escaped where it is shown | 2026-11-25 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d58) |
+| D59 | Inbound slots by pool and join limits by source group | 2026-11-25 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d59) |
+| D60 | Installers approve no a2p2 tool unless the person asks | 2026-11-25 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d60) |
+| D61 | Pinned actions, a write job without repository code, and checks the installer can opt into | 2026-11-25 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d61) |
+| D62 | Replaced text is marked, answers are tied to the text shown, and peer hints are bounded | 2026-11-25 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d62) |
+| D63 | What may be staged, and what one author can reserve | 2026-11-25 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d63) |
+| D64 | A join into a held room counts only from a member, and a joined room keeps the label approved | 2026-11-25 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d64) |
+| D65 | What an agent reads says who wrote it and which room it is | 2026-11-25 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d65) |
+| D66 | The CLI takes the person's identity only where a person is likely | 2026-11-25 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d66) |
+| D67 | A one-time code opens the page, the daemon log is rotated, and a home under a shared directory is refused | 2026-11-25 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d67) |
+| D68 | Port mapping checks what a host answering as the router says | 2026-11-25 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d68) |
+| D69 | The team launcher keeps its state from other users and its options from manifest values | 2026-11-25 | superseded by D112 | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d69) |
 | D70 | The reader sets a byte budget on the inbox, and the daemon pages by it | 2026-11-26 | partly superseded by D119 | [here](#d70) |
-| D71 | What a key that is not a member leaves behind, and what a member makes this machine dial | 2026-11-27 | current | [archive](DECISIONS-ARCHIVE.md#d71) |
-| D72 | The inbox's byte sizes follow measured tokens: 18,000 by default, 32,000 at most | 2026-11-27 | partly superseded by D152 | [archive](DECISIONS-ARCHIVE.md#d72) |
-| D73 | A message addressed to an agent before it registers is unread when it does | 2026-11-27 | current | [archive](DECISIONS-ARCHIVE.md#d73) |
+| D71 | What a key that is not a member leaves behind, and what a member makes this machine dial | 2026-11-27 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d71) |
+| D72 | The inbox's byte sizes follow measured tokens: 18,000 by default, 32,000 at most | 2026-11-27 | partly superseded by D152 | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d72) |
+| D73 | A message addressed to an agent before it registers is unread when it does | 2026-11-27 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d73) |
 | D74 | Under Claude Code the inbox is capped at the harness's token limit, read as bytes | 2026-11-27 | partly superseded by D119 and D152 | [here](#d74) |
 | D75 | Wire version 3: composite post-quantum signatures, a hybrid key exchange and SHA-384 | 2026-12-07 | current | [here](#d75) |
 | D76 | An inbox page is confirmed when the model passes its seen token back | 2026-12-07 | current | [here](#d76) |
-| D77 | Agents record when they were last active; the hook sends its session's name | 2026-12-07 | current | [archive](DECISIONS-ARCHIVE.md#d77) |
+| D77 | Agents record when they were last active; the hook sends its session's name | 2026-12-07 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d77) |
 | D78 | The join proves the invite secret instead of sending it; the joiner's key is kept with its invite | 2026-12-07 | current | [here](#d78) |
-| D79 | A budget of failed handshakes per source; the binding extension's OID stays fixed | 2026-12-07 | current | [archive](DECISIONS-ARCHIVE.md#d79) |
-| D80 | Peer dials can go through an HTTP proxy that a person names | 2026-12-07 | superseded by D114 | [archive](DECISIONS-ARCHIVE.md#d80) |
-| D81 | An inspectable link: HTTPS that an intermediary can read, every message signed by machine keys | 2026-12-07 | superseded by D114 | [archive](DECISIONS-ARCHIVE.md#d81) |
-| D82 | The release run is sized to the machine and tests the hub deployment | 2026-12-07 | current | [archive](DECISIONS-ARCHIVE.md#d82) |
-| D83 | Short invite codes for people: a 6-character code resolved at a machine the joiner already pins | 2026-12-07 | superseded by D103 | [archive](DECISIONS-ARCHIVE.md#d83) |
-| D84 | Releases publish third-party notices and an SBOM | 2026-12-07 | current | [archive](DECISIONS-ARCHIVE.md#d84) |
-| D85 | A bounded memo of composite signatures that verified | 2026-12-07 | current | [archive](DECISIONS-ARCHIVE.md#d85) |
-| D86 | Two flags and a shorter answer for scripts: status --fingerprint, trace --wait, net on's result | 2026-12-08 | current | [archive](DECISIONS-ARCHIVE.md#d86) |
+| D79 | A budget of failed handshakes per source; the binding extension's OID stays fixed | 2026-12-07 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d79) |
+| D80 | Peer dials can go through an HTTP proxy that a person names | 2026-12-07 | superseded by D114 | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d80) |
+| D81 | An inspectable link: HTTPS that an intermediary can read, every message signed by machine keys | 2026-12-07 | superseded by D114 | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d81) |
+| D82 | The release run is sized to the machine and tests the hub deployment | 2026-12-07 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d82) |
+| D83 | Short invite codes for people: a 6-character code resolved at a machine the joiner already pins | 2026-12-07 | superseded by D103 | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d83) |
+| D84 | Releases publish third-party notices and an SBOM | 2026-12-07 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d84) |
+| D85 | A bounded memo of composite signatures that verified | 2026-12-07 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d85) |
+| D86 | Two flags and a shorter answer for scripts: status --fingerprint, trace --wait, net on's result | 2026-12-08 | current | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d86) |
 | D87 | A record-stream fork is an alert; a failed start-up removal is queued; foreign files are sized | 2026-12-08 | current | [here](#d87) |
 | D88 | Router port mapping removed | 2026-12-08 | current | [here](#d88) |
 | D89 | One baseline schema at version 18; refusals are no longer counted | 2026-12-08 | partly superseded by D110 | [here](#d89) |
@@ -107,8 +107,8 @@ archive.
 | D91 | Local API version 2, checked in both directions | 2026-12-08 | current | [here](#d91) |
 | D92 | Codex tool approvals and the `listen` config key removed | 2026-12-08 | current | [here](#d92) |
 | D93 | Decisions are archived behind an index | 2026-12-08 | current | [here](#d93) |
-| D94 | The personal Slack bridge: a nested module with two dependencies | 2026-12-08 | superseded by D112 | [archive](DECISIONS-ARCHIVE.md#d94) |
-| D95 | Relay labels: the person's answers relayed by a bridge, marked from a reservation | 2026-12-08 | superseded by D114 | [archive](DECISIONS-ARCHIVE.md#d95) |
+| D94 | The personal Slack bridge: a nested module with two dependencies | 2026-12-08 | superseded by D112 | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d94) |
+| D95 | Relay labels: the person's answers relayed by a bridge, marked from a reservation | 2026-12-08 | superseded by D114 | [archive](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md#d95) |
 | D96 | A send names machines that have gone quiet, and listings leave out finished agents | 2026-12-12 | current | [here](#d96) |
 | D97 | A download is the machine's and outlives the fetch that asked for it | 2026-12-12 | current | [here](#d97) |
 | D98 | A person allows a setup in advance: two computers are connected with nobody present | 2026-12-12 | current | [here](#d98) |
@@ -1298,7 +1298,7 @@ editing the person's file, or people need a different default port often.
 
 The log had grown to 4,800 lines, and a reader looking for what still binds
 the code had to read all of it. Entries D1 to D86 now sit in
-[DECISIONS-ARCHIVE.md](DECISIONS-ARCHIVE.md), verbatim, each under an `dN`
+[DECISIONS-ARCHIVE.md](https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md), verbatim, each under an `dN`
 anchor. This file keeps an index with one line for every id (title, date,
 status, link) and the full text of the entries that still shape the code (D3,
 D4, D8, D27, D70, D74, D75, D76, D78, D81, D87). Every id keeps resolving:

@@ -8,12 +8,11 @@
 #    to run `a2p2 join`, nobody says `less install.sh`, and `room invite`
 #    (removed; it is `a2p2 invite`) is not written anywhere. The versions
 #    docs/INSTALL.md pins are the release README.md links to.
-# 2. docs/DECISIONS.md: every decision (a "## Dn." heading in the log, an
-#    `<a id="dn">` in the archive) has exactly one row in the index, and
-#    every row links to an anchor that exists in the file it names.
+# 2. docs/DECISIONS.md: every entry in the log has exactly one row in the
+#    index, and every row links to that entry or to the archive in tag v0.19.0.
 # 3. Every relative Markdown link in README.md, AGENTS.md, CONTRIBUTING.md,
 #    SECURITY.md, SUPPORT.md, llms.txt and Markdown in docs, recipes and skills
-#    (except DECISIONS-ARCHIVE.md) resolves. Each Markdown anchor is a heading or an
+#    resolves. Each Markdown anchor is a heading or an
 #    <a id> there. Links in code spans and fenced blocks are not links.
 # 4. No tracked file holds the conflict markers of a merge.
 #
@@ -63,17 +62,16 @@ done
 grep -qF -- '## If you are an AI agent asked to install a2p2' "$readme" || bad "$readme: the heading that llms.txt and the site link to is gone"
 
 # --- 2. the decision index ------------------------------------------------
-log=docs/DECISIONS.md arch=docs/DECISIONS-ARCHIVE.md
+log=docs/DECISIONS.md
+# the old entries are no longer in the tree: their rows link to this file
+arch=https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/a2p2docs.XXXXXX"); trap 'rm -rf "$tmp"' EXIT
 # anchors: a2p2 wrote one `<a id="dN"></a>` before each entry
 grep -oE '^<a id="d[0-9]+"></a>' "$log" | sed 's/.*id="\(d[0-9]*\)".*/\1/' | sort > "$tmp/log.anchors"
-grep -oE '^<a id="d[0-9]+"></a>' "$arch" | sed 's/.*id="\(d[0-9]*\)".*/\1/' | sort > "$tmp/arch.anchors"
 # every entry heading
 grep -oE '^## D[0-9]+\.' "$log" | sed 's/## D\([0-9]*\)\./d\1/' | sort > "$tmp/log.heads"
-grep -oE '^## D[0-9]+\.' "$arch" | sed 's/## D\([0-9]*\)\./d\1/' | sort > "$tmp/arch.heads"
 cmp -s "$tmp/log.anchors" "$tmp/log.heads" || bad "$log: the entry headings and the <a id> anchors differ: $(diff "$tmp/log.heads" "$tmp/log.anchors" | tr '\n' ' ')"
-cmp -s "$tmp/arch.anchors" "$tmp/arch.heads" || bad "$arch: the entry headings and the <a id> anchors differ: $(diff "$tmp/arch.heads" "$tmp/arch.anchors" | tr '\n' ' ')"
-# index rows: | Dn | title | date | status | [here](#dn) or [archive](DECISIONS-ARCHIVE.md#dn) |
+# index rows: | Dn | title | date | status | [here](#dn) or [archive]($arch#dn) |
 grep -E '^\| D[0-9]+ \|' "$log" > "$tmp/rows" || true
 : > "$tmp/row.ids"
 while IFS= read -r row; do
@@ -82,17 +80,14 @@ while IFS= read -r row; do
   link=$(printf '%s' "$row" | grep -oE '\[(here|archive)\]\([^)]*\)' | tail -n 1 || true)
   case "$link" in
     "[here](#$id)") grep -qx "$id" "$tmp/log.anchors" || bad "$log: row $id links here but the log has no entry $id" ;;
-    "[archive](DECISIONS-ARCHIVE.md#$id)") grep -qx "$id" "$tmp/arch.anchors" || bad "$log: row $id links to the archive but it has no entry $id" ;;
-    *) bad "$log: row $id has a link that is not [here](#$id) or [archive](DECISIONS-ARCHIVE.md#$id): '$link'" ;;
+    "[archive]($arch#$id)") ! grep -qx "$id" "$tmp/log.anchors" || bad "$log: row $id links to the archive but the log has the entry" ;;
+    *) bad "$log: row $id has a link that is not [here](#$id) or [archive]($arch#$id): '$link'" ;;
   esac
 done < "$tmp/rows"
 sort "$tmp/row.ids" > "$tmp/row.sorted"
 dups=$(uniq -d "$tmp/row.sorted" | tr '\n' ' ')
 [ -z "$dups" ] || bad "$log: more than one index row for: $dups"
-dupe=$(sort "$tmp/log.anchors" "$tmp/arch.anchors" | uniq -d | tr '\n' ' ')
-[ -z "$dupe" ] || bad "decisions in both the log and the archive: $dupe"
-sort -u "$tmp/log.anchors" "$tmp/arch.anchors" > "$tmp/all.anchors"
-missing=$(comm -13 "$tmp/row.sorted" "$tmp/all.anchors" | tr '\n' ' ')
+missing=$(comm -13 "$tmp/row.sorted" "$tmp/log.anchors" | tr '\n' ' ')
 [ -z "$missing" ] || bad "$log: entries with no index row: $missing"
 
 # --- 4. no conflict markers of a merge, in any tracked file -----------------
@@ -112,7 +107,7 @@ esac
 # --- 3. the documents' relative links ---------------------------------------
 scan_files=(README.md AGENTS.md CONTRIBUTING.md SECURITY.md SUPPORT.md llms.txt)
 while IFS= read -r f; do scan_files+=("$f"); done \
-  < <(find docs recipes skills -name '*.md' ! -name 'DECISIONS-ARCHIVE.md' | sort)
+  < <(find docs recipes skills -name '*.md' | sort)
 
 # the anchors of one file: heading slugs the way GitHub makes them (lower
 # case, punctuation dropped, spaces to hyphens) and <a id> or <a name>
