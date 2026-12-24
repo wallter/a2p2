@@ -12,6 +12,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 - `a2p2 sessions` lists the agent sessions open on this computer (Claude Code, Codex, OpenCode): what each is
   doing, whether it waits for you, and the agent to write to. The page has the same list under Details, Agents.
+- `a2p2 allow remote --computer ID` lets another computer of yours read all sessions and messages here and write as you, for 90 days
+  unless `--for` says otherwise; `--may see` allows only reading. `a2p2 allow list`, `status` and the page show it, `a2p2 allow stop` ends it.
+- `config.json` can hold the same as `"remote"`, for a computer that a script sets up. `a2p2 allow stop` wins over it.
+- `a2p2 remote log` shows what other computers did here: when, which, what and the result, no text.
+- Schema 30: two new tables. An older a2p2 refuses the home after the upgrade; the copy `before-upgrade-29.db` is the way back.
 
 ## [0.22.0] - 2026-12-24
 

@@ -181,6 +181,7 @@ new entries.
 | D227 | Mail wakes a session that asks for no permission too (changes D195, settles D214) | 2026-12-24 | current | [here](#d227) |
 | D228 | `a2p2 secret` is removed; the header field `secret` is an unknown field again (replaces D169, amends D171) | 2026-12-24 | current | [here](#d228) |
 | D229 | `a2p2 sessions` lists the open agent sessions of this computer (command, call, package) | 2026-12-24 | current | [here](#d229) |
+| D230 | Another computer sees and writes here only under a grant (tables, commands, config key, operations) | 2026-12-24 | current | [here](#d230) |
 | D223 | `alerts` becomes part of `doctor`; `whoami` names unanswered messages (supersedes D218 in part) | 2026-12-24 | current | [here](#d223) |
 | D222 | A copy before each upgrade, and `a2p2 backup` | 2026-12-24 | current | [here](#d222) |
 | D221 | An open MCP server replaces itself with the installed version | 2026-12-24 | current | [here](#d221) |
@@ -4549,3 +4550,15 @@ write to it or answer it.
 **Rejected.** Reading the harnesses' own files: their formats change with any release. Asking all the time: it
 costs a process each time. A WebSocket library for Codex's socket: the client part needed is about 100 lines.
 **Revisit if** a harness tells of changes itself, or Codex changes its protocol (its documents reserve that).
+
+<a id="d230"></a>
+## D230. Another computer sees and writes here only under a grant (2026-12-24)
+
+**What.** Tables `grants` and `remote_log` (schema 30), the commands `allow remote` and `remote log` with their calls, the config key
+`remote`, and a closed list of operations in `internal/remote`, each with one right (`see` or `write`) and its fields. The right is
+checked for each request against the id the connection proved. Reading marks nothing; a write is a normal message of the person, done once.
+**Why now.** A person away from a computer needs its sessions and messages. Sharing a room must not give that, as rooms are shared with others.
+**Rejected.** Passing the local API on: each new call would be open from outside. Roles, folders and a choice for each agent: whoever writes
+as the person reaches every agent anyway. A log line for each read: a page that asks every few seconds wears the disk and pushes the writes
+out. A config entry that gives again after a stop: the stop would last until the next start.
+**Revisit if** approvals or devices are built (the table has room for both), or a second person shares a computer.
