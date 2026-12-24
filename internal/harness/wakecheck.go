@@ -25,6 +25,10 @@ func wakeCheck(name string, o Options) Check {
 		disabled = hooksDisabled(files)
 	}
 	path, cmd := wakeHook(files, o)
+	settings := asks
+	if name == "agy" {
+		settings = agySettingsMode(o)
+	}
 	switch {
 	case o.Wake == daemon.WakeOff:
 		c.Info, c.Fix = `no: "wake" is "off" in config.json`, `remove "wake" from config.json`
@@ -34,6 +38,9 @@ func wakeCheck(name string, o Options) Check {
 		return c
 	case cmd == "":
 		c.Info = "no: no settings file has a working wake hook"
+		return c
+	case o.Wake != daemon.WakeAlways && asksNothing(name, settings):
+		c.Info, c.Fix = "no: "+agyNoPermission[settings], `to change that, set "wake": "always" in a2p2's config.json`
 		return c
 	}
 	c.Status = ""
@@ -49,10 +56,22 @@ func wakeCheck(name string, o Options) Check {
 			c.Info += "; after you approved the hook with /hooks"
 		}
 		if o.Wake != daemon.WakeAlways {
-			c.Info += "; not a session that asks for no permission (doctor cannot see that)"
+			c.Info += notEvery(name)
 		}
 	}
 	return c
+}
+
+func notEvery(name string) string {
+	if name == "agy" {
+		return "; not a session that asks for no permission, or where a2p2 cannot tell (whoami in the session says which)"
+	}
+	return "; not a session that asks for no permission (doctor cannot see that)"
+}
+
+var agyNoPermission = map[string]string{
+	bypass:  "agy's settings let every tool run without asking",
+	unknown: "a2p2 cannot read in agy's settings whether agy asks for permission",
 }
 
 // wakeCheck is the same answer for a harness that a plugin wakes.
@@ -73,13 +92,13 @@ func (a fileAdapter) wakeCheck(c Check, name string, o Options) Check {
 		c.Info = "not sure: the plugin is not the one this a2p2 writes"
 	case todo != "":
 		c.Info, c.Fix = "no: Hermes does not load the plugin", todo
-	case o.Wake != daemon.WakeAlways && asksNothing(name, ""):
+	case o.Wake != daemon.WakeAlways && SessionMode(name, o) == bypass:
 		c.Info, c.Fix = "no: its sessions ask for no permission", `to change that, set "wake": "always" in a2p2's config.json`
 	default:
 		c.OK, c.Status, c.Fix = true, "", ""
 		c.Info = "yes, a session started after the install, once the agent has used a2p2; by a plugin"
 		if o.Wake != daemon.WakeAlways {
-			c.Info += "; not a session that asks for no permission (doctor cannot see that)"
+			c.Info += notEvery(name)
 		}
 	}
 	return c

@@ -20,9 +20,10 @@ const waitMargin = 5 * time.Second // of a call, over what the daemon may take
 
 // waitPace is how long one call of a waiting command lasts and how it retries.
 // gone is how long a start may find the daemon away. The zero value is the pace
-// the program runs at; a test sets only what it has to shorten.
+// the program runs at; a test sets only what it has to shorten. settle is only
+// the wake hook's.
 type waitPace struct {
-	turn, retry, gone, retryCap time.Duration
+	turn, retry, gone, retryCap, settle time.Duration
 }
 
 func (p waitPace) filled() waitPace {
@@ -30,6 +31,7 @@ func (p waitPace) filled() waitPace {
 	p.retry = cmp.Or(p.retry, 2*time.Second)
 	p.gone = cmp.Or(p.gone, 10*time.Second) // more than a restart or an upgrade takes
 	p.retryCap = cmp.Or(p.retryCap, 30*time.Second)
+	p.settle = cmp.Or(p.settle, settleDefault*time.Second)
 	return p
 }
 
@@ -110,9 +112,13 @@ const reportFor = 2 * time.Second
 // reported tells the daemon that the agent got this mail, or a signal of it. It
 // is not stopped by a signal: what was printed must not be printed again.
 func (w *mailWait) reported(entries []localapi.SeenEntry, signal bool) error {
+	return w.report(localapi.ReportedReq{Entries: entries, Signal: signal})
+}
+
+func (w *mailWait) report(req localapi.ReportedReq) error {
 	ctx, cancel := context.WithTimeout(context.Background(), reportFor)
 	defer cancel()
-	req := localapi.ReportedReq{Agent: w.q.Agent, Entries: entries, Signal: signal}
+	req.Agent = w.q.Agent
 	err := w.cl.Call(ctx, "reported", req, nil)
 	if err != nil && unreachable(err) {
 		time.Sleep(min(reportFor/20, w.pace.filled().retry))

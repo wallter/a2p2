@@ -34,6 +34,10 @@ var adapters = map[string]fileAdapter{
 	"pi":       piAdapter,
 }
 
+// HasPlugin reports whether a plugin of a2p2 wakes the harness's sessions. It
+// answers each wake on the hook's stdin: true once the harness took it.
+func HasPlugin(name string) bool { return len(adapters[name].plugin) > 0 }
+
 func envOr(o Options, env string, def ...string) (string, error) {
 	if o.HomeDir == "" {
 		if v := os.Getenv(env); v != "" {

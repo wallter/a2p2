@@ -17,7 +17,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/wallter/a2p2/internal/daemon"
@@ -25,9 +24,8 @@ import (
 )
 
 const (
-	agyTakeover = 3 * parentEvery // how long a new waiter lets the one before it end
-	agyParents  = 4               // processes above the hook that are looked at
-	agyDial     = 2 * time.Second
+	agyDial    = 2 * time.Second
+	agyLockFor = 2 * time.Second
 )
 
 var agyID = regexp.MustCompile(`^[0-9A-Za-z-]{1,64}$`) // it becomes a file name
@@ -36,6 +34,16 @@ var agyID = regexp.MustCompile(`^[0-9A-Za-z-]{1,64}$`) // it becomes a file name
 // The newest waiter writes it, and one that finds another's ID there ends.
 func agyMarker(home, conversation string) string {
 	return filepath.Join(home, "agy-wake", conversation)
+}
+
+// agyMark changes markers under one lock, so that none is removed that another
+// process has just written.
+func agyMark(home string, change func()) error {
+	dir := filepath.Join(home, "agy-wake")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	return daemon.WithLock(dir, ".lock", agyLockFor, change)
 }
 
 func agyCurrent(home, conversation string) bool {
@@ -61,8 +69,8 @@ func (c *cmd) agyHook(event string, wake daemon.Wake, in []byte) {
 	}
 	marker := agyMarker(c.home, call.Conversation)
 	if event == harness.StoppedEvent {
-		if call.Canceled {
-			_ = os.Remove(marker)
+		if _, err := os.Stat(marker); err == nil && call.Canceled {
+			_ = agyMark(c.home, func() { _ = os.Remove(marker) })
 		}
 		return
 	}
@@ -71,7 +79,7 @@ func (c *cmd) agyHook(event string, wake daemon.Wake, in []byte) {
 	if _, err := os.Stat(marker); !agyRoot(os.Getenv, call.Conversation) || !call.TurnStart && err == nil {
 		return
 	}
-	mode := agyMode(os.Getppid(), processLine)
+	mode := harness.SessionMode("agy", harness.Options{})
 	if !harness.Wakes("agy", wake, mode) {
 		return
 	}
@@ -79,47 +87,36 @@ func (c *cmd) agyHook(event string, wake daemon.Wake, in []byte) {
 	if err != nil {
 		return
 	}
+	b, _ := json.Marshal(map[string]any{"conversationId": call.Conversation, "workspacePaths": call.Workspaces, "permission_mode": mode})
+	_ = startAgyWaiter(self, b)
+}
+
+// startAgyWaiter writes the input only once the waiter runs and can read it: a
+// pipe holds little.
+func startAgyWaiter(program string, input []byte) error {
 	r, w, err := os.Pipe()
 	if err != nil {
-		return
+		return err
 	}
-	defer r.Close()
-	b, _ := json.Marshal(map[string]any{"conversationId": call.Conversation, "workspacePaths": call.Workspaces, "permission_mode": mode})
-	_, _ = w.Write(b) // small enough for the pipe to hold
-	_ = w.Close()
-	waiter := exec.Command(self, "hook", "--harness", "agy", "--event", harness.WakeEvent)
+	defer w.Close()
+	waiter := exec.Command(program, "hook", "--harness", "agy", "--event", harness.WakeEvent)
 	waiter.Stdin = r
-	_, _ = daemon.StartDetached(waiter)
-}
-
-// agyMode looks for the flag that makes agy ask for no permission: its hooks
-// are not told. An approval in agy's settings is not seen.
-func agyMode(pid int, line func(int) (parent int, args string)) string {
-	for range agyParents {
-		parent, args := line(pid)
-		if strings.Contains(args, "--dangerously-skip-permissions") {
-			return "bypassPermissions"
-		}
-		if pid = parent; pid <= 1 {
-			break
-		}
+	_, err = daemon.StartDetached(waiter)
+	_ = r.Close()
+	if err == nil {
+		_, err = w.Write(input)
 	}
-	return "default"
-}
-
-func processLine(pid int) (parent int, args string) {
-	out, _ := exec.Command("ps", "-o", "ppid=,args=", "-p", strconv.Itoa(pid)).Output()
-	first, args, _ := strings.Cut(strings.TrimSpace(string(out)), " ")
-	parent, _ = strconv.Atoi(first)
-	return parent, args
+	return err
 }
 
 // agyWaits makes this process the conversation's waiter until another is, the
 // person stops the agent, or agy is gone.
 func agyWaits(ctx context.Context, end func(), home, conversation, address string, every time.Duration) (release func(), ok bool) {
 	marker := agyMarker(home, conversation)
-	if !agyRoot(os.Getenv, conversation) || os.MkdirAll(filepath.Dir(marker), 0o700) != nil ||
-		os.WriteFile(marker, []byte(strconv.Itoa(os.Getpid())), 0o600) != nil {
+	if !agyRoot(os.Getenv, conversation) {
+		return nil, false
+	}
+	if agyMark(home, func() { _ = os.WriteFile(marker, []byte(strconv.Itoa(os.Getpid())), 0o600) }) != nil || !agyCurrent(home, conversation) {
 		return nil, false
 	}
 	go func() {
@@ -135,9 +132,11 @@ func agyWaits(ctx context.Context, end func(), home, conversation, address strin
 		}
 	}()
 	return func() {
-		if agyCurrent(home, conversation) {
-			_ = os.Remove(marker)
-		}
+		_ = agyMark(home, func() {
+			if agyCurrent(home, conversation) {
+				_ = os.Remove(marker)
+			}
+		})
 	}, true
 }
 
