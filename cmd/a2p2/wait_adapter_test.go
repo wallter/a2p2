@@ -8,7 +8,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -18,7 +20,7 @@ import (
 func wakeAdapter(t *testing.T, body string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "adapter with spaces")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\nset -eu\n"+body+"\n"), 0700); err != nil {
+	if err := os.WriteFile(path, []byte("#!/bin/sh\nset -eu\necho $$ > \"$0.pid\"\n"+body+"\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	return path
@@ -44,7 +46,18 @@ func startWatch(t *testing.T, d *daemonForCLI, path string) (stop func() *waitRu
 			}
 		}
 	}
-	return func() *waitRun { cancel(); r.finished(t); d.ctx = nil; return r }, started
+	return func() *waitRun {
+		t.Helper()
+		// The log is written before the adapter ends, and an adapter that is stopped is uncertain.
+		b, _ := os.ReadFile(path + ".pid")
+		for pid, _ := strconv.Atoi(strings.TrimSpace(string(b))); pid > 0 && syscall.Kill(pid, 0) == nil; {
+			time.Sleep(time.Millisecond)
+		}
+		cancel()
+		r.finished(t)
+		d.ctx = nil
+		return r
+	}, started
 }
 
 func TestAWatchRunsItsAdapterOnceForEachBatchOfNewMail(t *testing.T) {

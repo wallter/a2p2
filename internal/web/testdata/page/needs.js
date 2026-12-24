@@ -48,26 +48,28 @@ module.exports = ({ win, $, inPage, idle, sleep, stdinLine, calls, net, spec, er
       return;
     }
     if (spec.twice) {
+      const until = async (done) => { for (const end = Date.now() + 60000; !done() && Date.now() < end;) await sleep(10); };
       // Each state is fetched at once and delivered when its gate opens.
       const fetchPage = win.fetch, gates = [];
+      let gated = true;
       win.fetch = async (path, opts) => {
         const r = await fetchPage(path, opts);
-        if (String(path).startsWith("/api/state") && !String(path).includes("check=")) await new Promise((open) => gates.push(open));
+        if (gated && String(path).startsWith("/api/state") && !String(path).includes("check=")) await new Promise((open) => gates.push(open));
         return r;
       };
       inPage("refresh(true)"); // asked for before the answer
-      await sleep(100);
+      await until(() => gates.length);
       const c = card(spec.twice), send = c.querySelectorAll("button").find((b) => b.textContent === "Send reply");
       c.querySelector("textarea").value = "yes";
       calls.length = 0;
       send.dispatch("click");
-      await sleep(200);
+      await until(() => !card(spec.twice));
       n.twice = { listedAfterSend: !!card(spec.twice) };
       if (card(spec.twice)) send.dispatch("click");
       gates.shift()(); // the old state arrives
       await sleep(100);
       n.twice.listedByOldState = !!card(spec.twice);
-      win.fetch = fetchPage;
+      gated = false; // also for one that is still being fetched
       for (const open of gates) open();
       await idle("the answer");
       n.paths = calls.map((x) => x.path);
