@@ -153,7 +153,8 @@ client socket another user owns is answered 403 and leaves the code
 untouched. Every other route requires a session
 as a bearer token, and every answer to one carries the session's run in
 the `A2P2-Run` header: `GET /api/state` (which also carries `run`, the
-value given with the presenting session; each session has its own), `/api/history`, `/api/thread` and
+value given with the presenting session; each session has its own), `/api/history` (`room`, `before`, `limit`; with `q`, the newest messages that
+hold that text, in any case of its letters, in every room or in `room`), `/api/thread` and
 `/api/trace`, and `POST /api/send`, `/api/seen`, `/api/ack`,
 and `/api/confirm`. `GET /api/state` reads the status as shown to a
 person. `questions` holds the messages that ask (they carry choices or are
@@ -506,11 +507,9 @@ default.
   shows or sets the acting agent's level without reading messages or marking
   anything seen, using the existing `level` local API call. Showing the level
   of a label nobody uses registers nothing. Newly registered
-  non-person labels start at `addressed` (people stay `all`; existing labels are
-  grandfathered); setting a level requires `--room R` or `--all-rooms`, which
-  also updates the agent's default for future rooms, and `all` is stored as an
-  explicit default row. A room this machine creates or joins starts `addressed`
-  for older non-person labels with no default row (D167).
+  non-person labels start at `addressed` (people stay `all`); setting a level
+  requires `--room R` or `--all-rooms`, which also updates the agent's default
+  for future rooms.
   `history --skipped [--as LABEL]` lists what that agent's
   level kept out (every room unless `--room` is given), paging with
   `--before ID`; `history` marks entries the acting agent's level kept out

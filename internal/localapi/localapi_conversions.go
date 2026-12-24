@@ -198,7 +198,7 @@ func RequestOf(q node.RequestView) Request {
 			out.Replaces = &Replaced{ID: s.Replaces, Version: s.Base, Line: s.ReplacesLine}
 		}
 		for _, f := range s.Files {
-			out.Files = append(out.Files, RequestFile{Path: f.Path, Name: f.Name, Size: f.Size, SHA384: f.SHA384, Kept: f.Kept})
+			out.Files = append(out.Files, RequestFile{Path: f.Path, Name: f.Name, Size: f.Size, SHA384: f.SHA384, Kept: f.Kept, Links: f.Links})
 		}
 	}
 	return out

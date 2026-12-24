@@ -212,7 +212,8 @@ against; formats are in
    SHA-384, the room, the recipients, and for a replacement which message
    it replaces. A file with several names on disk is said to have them:
    the path shown is only the name opened. The CLI and the page show the whole text, every line
-   escaped, and send back the terms digest they showed; an approval
+   escaped. The page shows who asks, what is sent and to whom, and folds the request's
+   sentence, the ids, the digests and the terms under Details. Both send back the terms digest they showed; an approval
    without it or with other terms is refused (`terms_changed`) and
    decides nothing. There is one way to approve a send with files
    (`Files.approveSend`, with the terms; `Surface.Confirm` also checks,

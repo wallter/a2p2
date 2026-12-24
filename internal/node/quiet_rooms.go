@@ -6,6 +6,7 @@ package node
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/wallter/a2p2/internal/store"
@@ -34,24 +35,12 @@ func (s *Surface) quietRooms(ctx context.Context, ids, labels []string) (map[str
 	return out, nil
 }
 
-// roomsWithOwnLevel names the rooms one of labels reads at another level than
-// the one it starts a room at.
+// roomsWithOwnLevel names the rooms one of labels has a level of its own in:
+// the store keeps a room's row only where it differs from the agent's default.
 func roomsWithOwnLevel(levels []store.AgentLevel, labels []string) map[string]bool {
-	usual := map[string]string{}
-	for _, label := range labels {
-		usual[label] = store.LevelAddressed
-		if IsPerson(label) {
-			usual[label] = store.LevelAll
-		}
-	}
-	for _, l := range levels {
-		if _, listed := usual[l.Agent]; listed && l.Room == store.DefaultLevelRoom {
-			usual[l.Agent] = l.Level
-		}
-	}
 	out := map[string]bool{}
 	for _, l := range levels {
-		if want, listed := usual[l.Agent]; listed && l.Room != store.DefaultLevelRoom && l.Level != want {
+		if l.Room != store.DefaultLevelRoom && slices.Contains(labels, l.Agent) {
 			out[l.Room] = true
 		}
 	}

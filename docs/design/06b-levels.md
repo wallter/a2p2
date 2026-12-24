@@ -3,15 +3,13 @@
 **Reading levels (U1 to U4, D165).** Each agent chooses, per room, how closely
 it follows the room: `all` (every message for it), `addressed` (messages whose
 `to` names it, thread replies naming it, and room-wide posts marked for
-everyone) or `none` (no message reaches its inbox). Newly registered non-human
-agents start with an agent-wide default row `(agent, '', 'addressed')`, while
-`human` and grandfathered pre-existing registrations with no default row fall
-back to `all`, except that a room this machine creates or joins later starts
-`addressed` for each such non-human label, written in the transaction that
-inserts the room and never over an existing per-room row (D167). An unscoped `all` is kept as an explicit default row, so it also holds in
-rooms created later. Level lookup checks the per-room override `(agent, room)`, then
-the agent-wide default `(agent, '')`, then legacy `all`; an all-room change
-commits every room's skip plan and the updated default row in one transaction.
+everyone) or `none` (no message reaches its inbox). An agent
+starts with one row, its default `addressed` (`(agent, '', 'addressed')`). A
+further row exists only for a room where its level differs. Lookup takes the
+row of the room, else the default, so the default also holds in rooms created
+or joined later (D209). Setting a level for all rooms replaces every row of the
+agent by the new default, in one transaction with the skip plan of every room.
+The person has no row and reads everything.
 The level is local reading state, like cursors: it lives in the agent's own
 machine's `levels` table, changes no record, entry or pull, and no other
 machine learns it. "Marked for everyone" means the message's text begins
@@ -218,5 +216,5 @@ room's level and unread count, and `peek` gives counts and first lines
 without marking anything; `peek` for one room resolves the room as every
 other read does and takes the first lines from that room only. The person (`human`) has no level: what is
 addressed to the person, and requests for a person, are never filtered, and
-the page reads every room in full and shows each local agent's level.
+the page reads every room in full and shows each local agent's level where it is not `addressed` everywhere.
 

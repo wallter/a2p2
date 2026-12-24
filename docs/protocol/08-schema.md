@@ -1,34 +1,40 @@
-## 8. Schema: version 27
+## 8. Schema: version 28
 
 Use [`version --check-schema`](07-local-api-and-cli.md) to compare a home
 with the build's migration range before opening it for writes.
 
-A new database is made in one step at schema version 25 (`user_version`;
-`application_id` 0x61327033, "a2p3"), the baseline in `store/baseline.go`
-(D110): the schema the code reads and writes, and nothing else. Never edit
-the baseline; a change is a step appended to `store.migrations`, which
-brings a home from the oldest version a2p2 opens, 24, up to it. A database
-below version 24 is refused — a2p2 cannot open a home that old — and one
-made by 0.4 or earlier is refused as well. The "migration N" in the code's
-file comments names the step that introduced a table or column before the
-baseline; it is history only. The tables for attachments are
-in [section 10.8](10c-storage.md#108-where-bytes-live-names-and-schema).
+The schema version is SQLite's `user_version`; `application_id` is
+0x61327033 ("a2p3"). A new database is made in one step from the baseline in
+`store/baseline.go`, version 28: the schema the code reads and writes, and
+nothing else. Never edit the baseline or a step that shipped. A change is a
+step appended to `store.migrations`, and a later baseline may take the steps
+in and raise `oldestVersion` (D110, D209).
 
-The step from 24 to 25 dropped what no code used any more: the `refusals`
-table, `rooms.joined_at`, `registrations.at`, `room_members.addrs` and
-`room_members.seen_at`, and `allowances.bytes_limit`, `bytes_used` and
-`members`. A home made new and one brought up from 24 hold the same schema
-(`TestAHomeOfVersion24BroughtTo25MatchesANewHomeAndKeepsItsRows` in
-`internal/store`).
+This version opens 27 and 28. Versions v0.9.0 to v0.19.0 wrote 27. An older
+database is refused unchanged. The refusal says what to do: one of version 24
+to 26 is opened once by v0.19.0, which brings it to 27. A version made before
+28 refuses a home of 28 as newer than it supports, so there is no way back:
+copy the home before you install. The tables for attachments are in
+[section 10.8](10c-storage.md#108-where-bytes-live-names-and-schema).
 
-The step from 25 to 26 added `streams.linked` and filled it from the `links` of the held first records, grouped once by room, author and target epoch. A home that already held more than 16 heads of an author keeps them (`TestAHomeOfVersion25WithManyHeadsKeepsThemThroughTheStep`).
+The step from 27 to 28 runs in one transaction. If it fails, the home stays at
+27 as it was (`TestAStepThatFailsLeavesTheHomeAtVersion27AsItWas`).
 
-The step from 26 to 27 added the partial covering index `records_missing` (`records(created, id, room) WHERE reason = 'missing'`) so `MissingBetween` seeks missing rows without scanning live records (D156).
+- Each agent gets one row in `levels` for its default, and keeps a row only for
+  a room where its level differs. Every level stays what it was, and so does the
+  level a later room starts at.
+- `agents.last_active_at` becomes 0 where it equals `last_seen_at`: old versions
+  wrote that at a registration, which is no call.
+- New: the table `sessions` and the column `shown.how`.
+- Dropped, as nothing read them: the tables `meta`, `relays` and `relay_marks`;
+  the columns `name`, `addrs` and `reason` of `room_invites`, `joins.updated_at`
+  and `room_files.decided_at`; the indexes `log_position`,
+  `log_arrival_position` and `room_invites_room`.
 
 | Table | Columns | Keys |
 |---|---|---|
 | `rooms` | `id`, `label`, `create_id` (pinned), `gen` int, `left_at` (0: held), `arrivals` int, the counter `log.arrival` is drawn from | `id` |
-| `log` | `room`, `id`, `author`, `seq`, `bytes`, `sig`, `state` (`accepted`, `held`, `refused`, `invalid`: kept for replay, never passed on), `reason` (explanation only), `batch` int, `batch_pos` int, `arrival` int | unique (`room`,`id`); unique (`room`,`batch`,`batch_pos`); index (`room`,`author`,`seq`), not unique, so both branches of a fork fit; (`room`,`arrival`) |
+| `log` | `room`, `id`, `author`, `seq`, `bytes`, `sig`, `state` (`accepted`, `held`, `refused`, `invalid`: kept for replay, never passed on), `reason` (explanation only), `batch` int, `batch_pos` int, `arrival` int | unique (`room`,`id`); unique (`room`,`batch`,`batch_pos`) |
 | `room_members` | `room`, `node`, `member`, `admin`, `admitted`, `name`: the member cache of the log, with rows of machines admitted but not members now, which the reading rules need | (`room`,`node`) |
 | `records` | `room`, `id`, `author`, `epoch`, `seq`, `kind`, `ref`, `parent`, `thread`, `agent`, `created`, `hdr`, `sig`, `body` nullable, `reason` (`live`, `expired`, `withdrawn`, `not_admitted`, `missing`), `effect` (`ok`, `bad_reference`, `unresolved`) | unique (`room`,`id`); unique (`room`,`author`,`epoch`,`seq`); (`room`,`ref`); (`room`,`parent`); (`room`,`thread`); (`room`,`kind`,`created`,`author`,`seq`,`id`); partial (`created`,`id`,`room`) where `reason = 'missing'` (`records_missing`, D156) |
 | `streams` | `room`, `author`, `epoch`, `contig`, `linked` (the highest position of this stream that a first record of the same author links, 0 if none; the stream is a head while `linked` differs from `contig`, D155), `known`, `known_at`, `known_from` (the peer whose report set `known`; its later report can lower it). A report makes, or takes over from another peer, at most 32 streams per author and peer that hold nothing here, and a stream that holds nothing is deleted when the peer that set `known` stops reporting it, also by leaving its author out of a whole report, unless another peer's last observed detail reports it: then `known` falls back to that report | (`room`,`author`,`epoch`) |
@@ -40,17 +46,16 @@ The step from 26 to 27 added the partial covering index `records_missing` (`reco
 | `cursors` | `agent`, `room`, `author`, `epoch`, `start`, `pos`, `early` (nullable, NULL is `start`: where the agent's time began for messages addressed to it, D73) | (`agent`,`room`,`author`,`epoch`) |
 | `reads` | `agent`, `room`, `key`, `version`, `msg` (indexed): what an agent has read | (`agent`,`room`,`key`) |
 | `read_heads` | `agent`, `room`, `author`, `record` | (`agent`,`room`,`author`,`record`) |
-| `levels` | `agent` (label), `room` (room id, or `''` for the agent's default level across new rooms; D165), `level` (`all`, `addressed`, or `none`; lookup checks `(agent,room)`, then `(agent,'')`, then legacy `all`) | (`agent`,`room`) |
+| `levels` | `agent` (label), `room` (`''` for the agent's default, else a room where its level differs from that; D165, D209), `level` (`all`, `addressed` or `none`). The person has no row and reads everything | (`agent`,`room`) |
 | `skips` | `agent` (label), `room`, `msg`: a message a level change marked skipped | (`agent`,`room`,`msg`) |
-| `shown` | `agent` (label), `room`, `key`, `version`, `msg` (indexed): a receipt of an entry a full `inbox` read listed (deleted when `seen` confirms it), or, with key `s:` and the message id, a mark that some read showed the agent that message's text | (`agent`,`room`,`key`) |
-| `room_invites` | `secret_hash`, `room`, `role`, `history`, `created_at`, `expires_at`, `bound_key`, `name`, `addrs`, `state` (`issued`, `previewed`, `accepted`, `expired`, `revoked`; signed and declined are read from the request), `request`, `reason`, `shown_member`, `shown_role`, `shown_history` (the terms the last preview showed), `secret` (hex, only while the invite can be opened or accepted, D78), `bound_pub` (the bound joiner's composite public key, from its TLS handshake), `allowance`, `allowed_by` | `secret_hash`; (`room`); (`request`); (`allowance`) where not empty |
-| `joins` (joiner side) | `invite` (SHA-384 of the secret), `room`, `label`, `create_id`, `role`, `history`, `member`, `admin` (full key), `addrs`, `gen`, `expires_at`, `state`, `reason`, `created_at`, `updated_at`, `pinned_gen`, `admin_name` (the admin machine's name from the preview, display only), `allowance`; written before `accept` is sent and kept afterwards, so an invite is used once | `invite`; (`room`,`state`); (`allowance`) where not empty |
+| `shown` | `agent` (label), `room`, `key`, `version`, `msg` (indexed): a receipt of an entry a full `inbox` read listed (deleted when `seen` confirms it), or, with key `s:` and the message id, a mark that some read showed the agent that message's text; `how`: 0 listed, 1 reported by a wait | (`agent`,`room`,`key`) |
+| `room_invites` | `secret_hash`, `room`, `role`, `history`, `created_at`, `expires_at`, `bound_key`, `state` (`issued`, `previewed`, `accepted`, `expired`, `revoked`; signed and declined are read from the request), `request`, `shown_member`, `shown_role`, `shown_history` (the terms the last preview showed), `secret` (hex, only while the invite can be opened or accepted, D78), `bound_pub` (the bound joiner's composite public key, from its TLS handshake), `allowance`, `allowed_by` | `secret_hash`; (`request`); (`allowance`) where not empty |
+| `joins` (joiner side) | `invite` (SHA-384 of the secret), `room`, `label`, `create_id`, `role`, `history`, `member`, `admin` (full key), `addrs`, `gen`, `expires_at`, `state`, `reason`, `created_at`, `pinned_gen`, `admin_name` (the admin machine's name from the preview, display only), `allowance`; written before `accept` is sent and kept afterwards, so an invite is used once | `invite`; (`room`,`state`); (`allowance`) where not empty |
 | `requests` | `id`, `kind`, `room`, `node`, `name`, `role`, `action` (admit, admit as admin, promote, remove, second, rejoin), `history`, `seconds` (the entry by another admin this request would match), `created_at`, `state`, `decided_at`, `entries`, `reason` (why it failed), `admins` (how many admins the room had when a request that makes an admin was raised; if that has changed at approval the request fails), `not_caught_up` (the person approved although this machine had not checked the room's log with another member since starting), `draft`, `terms`, `allowance`, `allowed_by` | `id`; (`room`,`state`) |
-| `relays`, `relay_marks` | the relay labels of D95, removed since (D114): the tables stay in the baseline schema, a shipped table is never dropped, but a2p2 no longer reads or writes them | `label`; (`room`,`record`) |
 | `allowances` | `id`, `kind` (`room`, `join`), `room` (id), `machines` (JSON list of full node ids), `places`, `used`, `net`, `listen`, `net_base` (the networking decision in force when it was given), `net_request` and `net_off` (the decisions made and taken back under it), `created`, `expires`, `seen` (the latest time noticed while open), `ended`, `why`, `invites`, `refusals`, `refusal` (the latest reason), `let_in` (JSON list of the places used), `label`, `rev`, `dismissed` (D98); times in milliseconds; local only, kept after it ended | `id` |
 | `client_refs` | `agent`, `ref`, `digest`, `room`, `record`, `created`, `at` (D90): a program's key for one send, so a send repeated after a lost answer writes no second message | (`agent`,`ref`); (`at`) |
-| `room_files` | `room`, `mode`, `decided_at`, `ask` (D102: whether the person is asked before agents here send files) | `room` |
-| `meta` | `key`, `value`; empty on a new database and nothing reads it, but its presence with `rooms` and `agents` marks a database as an a2p2 one | `key` |
+| `room_files` | `room`, `mode`, `ask` (D102: whether the person is asked before agents here send files) | `room` |
+| `sessions` | `session` (`<harness>:<id>`), `label` (the name it goes by), `named` (1: chosen, 0: derived; a derived name never replaces a chosen one), `used_at`; a row unused for 30 days is swept | `session` |
 
 `observed` holds what each peer last reported; `log.arrival` is a position
 allocated once per stored entry, from the counter `rooms.arrivals`, never

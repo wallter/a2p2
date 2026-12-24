@@ -155,8 +155,9 @@ func (s *Store) ExpireText(ctx context.Context, now time.Time, undecided func(*R
 	var due bool
 	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM client_refs WHERE at <= ?1)
 		OR EXISTS (SELECT 1 FROM requests WHERE kind = ?2 AND state != ?3 AND decided_at <= ?1)
-		OR EXISTS (SELECT 1 FROM records WHERE `+expiryCandidates+` AND created <= ?1)`,
-		cutoff, RequestSendFiles, RequestPending).Scan(&due); err != nil || !due {
+		OR EXISTS (SELECT 1 FROM records WHERE `+expiryCandidates+` AND created <= ?1)
+		OR EXISTS (SELECT 1 FROM sessions WHERE used_at <= ?4)`,
+		cutoff, RequestSendFiles, RequestPending, ms(now.Add(-SessionRetention))).Scan(&due); err != nil || !due {
 		return 0, err
 	}
 	err := s.tx(ctx, func(tx *sql.Tx) (err error) {
@@ -176,6 +177,9 @@ func (s *Store) ExpireText(ctx context.Context, now time.Time, undecided func(*R
 			return err
 		}
 		if err := pruneSends(tx, now); err != nil {
+			return err
+		}
+		if err := pruneSessions(tx, now); err != nil {
 			return err
 		}
 		var keep map[[2]string]bool

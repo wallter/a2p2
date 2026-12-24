@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"io"
 	"os"
-	"os/exec"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -71,8 +69,9 @@ type needsResult struct {
 			Rows int `json:"rows"`
 			Acks int `json:"acks"`
 		} `json:"duringSeen"`
-		AcksBeforeRelese int `json:"acksBeforeRelease"`
-		After            struct {
+		AcksBeforeRelese     int    `json:"acksBeforeRelease"`
+		OutcomeBeforeRelease string `json:"outcomeBeforeRelease"`
+		After                struct {
 			Cards    []string `json:"cards"`
 			Outcome  string   `json:"outcome"`
 			Button   bool     `json:"button"`
@@ -84,16 +83,7 @@ type needsResult struct {
 
 func runHarness(t *testing.T, e *env, spec any, onPause func()) string {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("not run on Windows: the harness has not been tried there")
-	}
-	nodeBin, err := exec.LookPath("node")
-	if err != nil {
-		if os.Getenv("A2P2_REQUIRE_NODE") != "" {
-			t.Fatal("A2P2_REQUIRE_NODE is set and node is not on PATH")
-		}
-		t.Skip("node is not on PATH: the page script was not run (make web-js reports this too)")
-	}
+	needNode(t)
 	room := ""
 	for _, r := range e.state(t).Status.Rooms {
 		if r.Label == "team" {
@@ -101,7 +91,7 @@ func runHarness(t *testing.T, e *env, spec any, onPause func()) string {
 		}
 	}
 	b, _ := json.Marshal(spec)
-	cmd := exec.Command(nodeBin, "testdata/page_harness.js", "static/index.html", "static/app.js", e.srv.URL, "c="+e.ss.Code(), room)
+	cmd := pageCmd(t, "visit", e.srv.URL, "c="+e.ss.Code(), room)
 	cmd.Env = append(os.Environ(), "NEEDS_SPEC="+string(b))
 	in, _ := cmd.StdinPipe()
 	outp, _ := cmd.StdoutPipe()
@@ -251,8 +241,11 @@ func TestMarkAllHandledLeavesAMessageWhoseReplyIsInProgress(t *testing.T) {
 	if c := got.Needs.After.Cards; len(c) != 0 {
 		t.Errorf("after the reply ended the list holds %q: the reply handles its own message", c)
 	}
-	if !strings.Contains(got.Needs.After.Outcome, "reply is being sent") {
-		t.Errorf("the outcome line does not say a reply was left: %q", got.Needs.After.Outcome)
+	if !strings.Contains(got.Needs.OutcomeBeforeRelease, "reply is being sent") {
+		t.Errorf("the outcome line does not say a reply was left: %q", got.Needs.OutcomeBeforeRelease)
+	}
+	if !strings.HasPrefix(got.Needs.After.Outcome, "Replied to alice@") {
+		t.Errorf("the outcome line does not say that the reply went out: %q", got.Needs.After.Outcome)
 	}
 }
 
@@ -267,7 +260,7 @@ func TestMarkAllHandledOneFailureNamesTheMessageKeepsItAfterARefreshAndCanBeRetr
 	}
 	n := got.Needs
 	for _, o := range []string{n.OutcomeAtEnd, n.AfterRefresh.Outcome} {
-		if !strings.Contains(o, "2 of 3 marked handled") || !strings.Contains(o, `Not handled: alice@`) || !strings.Contains(o, `"second question"`) {
+		if !strings.Contains(o, "2 of 3 marked handled") || !strings.Contains(o, `Not marked handled: alice@`) || !strings.Contains(o, `"second question"`) {
 			t.Errorf("the outcome line does not say which message failed: %q", o)
 		}
 	}

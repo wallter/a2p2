@@ -123,7 +123,7 @@ probes instead of blocking without cancellation. Interactive prompts in `ask`
 cap each line at `maxAskLineBytes` (64 KiB), draining oversized lines to the
 next newline rather than buffering unbounded piped stdin.
 
-**Console mark-room-read serialization and download deadlines.** In `app.js`,
+**Console mark-room-read serialization and download deadlines.** In `read.js` and `app.js`,
 `markRoomRead` and periodic `refresh` serialize so background polling cannot
 overlap `/api/state` or `/api/seen` batches during a multi-round clear: `refresh`
 skips while `readingRoom` is set, and `markRoomRead` awaits any in-flight
@@ -173,8 +173,7 @@ one that only waits is not cut for others that called lately. Nothing is
 deleted or refused: an inactive agent is
 addressed by its id as before and is listed again as soon as it is back.
 The rule is `node.AgentActive`; the daemon marks each writer in its reply.
-`status` and the page carry levels for the listed agents only, in few rows
-(`compactLevels`, D204). Unread mail
+`status` and the page carry levels for the listed agents only. Unread mail
 does not keep an agent listed. `status --all` lists every agent, and the JSON
 of `room list` every writer.
 
@@ -450,15 +449,30 @@ the latest failed attempt per room in memory, separate from the draft.
 the history and verify the recipient and reply target. The console never
 retries on its own. Dismiss the notice or
 successfully send the same text to the same target to clear it. Reloading
-drops drafts and notices. Removing a room drops its local drafts and notices too.
+drops notices. Removing a room drops its local drafts and notices too.
 
-The sidebar sorts rooms by the newest message creation time, keeping the
-server order for ties and preserving the current selection. The page saves
+A send or an answer while a2p2 is stopped leaves nothing to check: the page
+knows that nothing was sent, says so once and keeps the text. When a page of
+the tab ends, by a reload, a fresh link or a sign-out after a restart, it puts
+the drafts of all rooms and the half-written answers into the tab's
+`sessionStorage` under `a2p2.drafts`; the next page takes them out and restores
+them. The sign-out screen says that they are kept. If a2p2 comes back on
+another port, the tab's storage does not follow.
+
+The sidebar shows who works first: the roster of agents above the room list,
+each with its own scroll area. Rooms that wait for the person come first, then
+the newest message creation time; ties keep the server order, and the current
+selection stays. With more than 8 rooms a box narrows the list by name: Enter
+opens the first room left, Escape clears it. The page opens the room that was
+open last (`a2p2.room` in localStorage). It saves
 hidden room IDs in localStorage under `a2p2.hiddenRooms` when available.
 Hidden rooms remain accessible under Hidden rooms. Pending questions,
 direct mail to the local human and standalone @human mentions count toward
 the room badge and bring hidden rooms back. Failed sends also keep a room
-visible. Hiding a room leaves drafts, membership and read state intact.
+visible. Hiding a room leaves drafts, membership, read state and the mail of
+agents intact. Its button is not a stop of the Tab key: the right arrow reaches
+it from the room. The first two stops of the page are links to the first
+question and to the message box.
 
 The sidebar counts the local agents that are active by the rule of the
 lists (D187): an open wait, or last active or seen within the window
@@ -471,7 +485,8 @@ nothing listens for it. `@` completion offers only active agents and people, and
 open completion follows at the next poll. The sidebar lists up to eight,
 those with an open wait first, then those that made a call, latest first,
 then those that only registered. Details
-starts with the same filter. Viewing all registered agents, opening an
+starts with the same filter. An agent of this machine with an open question is
+marked "asked you", and its row leads to the question. Viewing all registered agents, opening an
 inactive label or typing a search clears it. Only the local room ID gets
 the machine icon, even if another room has the same name. Local agent
 emblems follow label prefixes and do not identify a harness. Remote
@@ -505,10 +520,9 @@ totals. Missing values do not count as zero. The page requests last
 messages only while the person opts in on the Agents panel. Leaving
 that panel clears previews and discards any still on the way.
 
-For me narrows the loaded room stream to messages addressed to this
-machine’s person, messages with choices and those starting with @everyone.
-Changing rooms or jumping to a hidden unread entry clears the filter.
-Threads stay complete. Bodies over 18 lines or 1,500 characters start
+A thread opens at its newest entry, or at the message it was opened for. Its
+title, Reply, Refresh and Close stay in sight. Reply answers the thread's first
+message from the message box of its room. Bodies over 18 lines or 1,500 characters start
 collapsed. Each view remembers expanded message IDs across polls.
 
 Find searches authors and bodies in the current stream and expands a
@@ -517,7 +531,13 @@ stepping through results reveals the first matching text where possible,
 including inside wide code blocks and tables. Refreshing the results leaves
 horizontal scrolling to the reader. A focused message control pauses automatic
 scrolling. The console pauses periodic refreshing in hidden tabs and refreshes
-on return. Appearance starts with the system preference.
+on return. Appearance starts with the system preference and then keeps the choice
+of the person (`a2p2.theme`).
+
+Enter without a match in the loaded messages, or "All rooms", asks the daemon
+(`/api/history?q=`) for the 50 newest messages of all rooms that hold the text,
+and lists them with a link to the thread of each. A search records nothing as
+shown.
 
 The tab's title says how much waits for the person: the open questions plus
 the pending requests of the state, as in `(2) a2p2 rooms`. It never counts
@@ -563,15 +583,13 @@ stream and the window. A hidden tab, open navigation drawer or modal
 dialog suspends these receipts. Explicit answers and dismissals use
 their own confirmation path.
 
-The Read tools disclosure in the header keeps ordinary mail counts and
-bulk read actions available on demand. It opens as a small panel over the
-page, so nothing moves; Escape closes it and returns focus to its button,
-and a press outside closes it. Selecting the count
+The header shows the count of ordinary unread mail and Mark read only while the
+room has some. Selecting the count
 focuses the first unread row by key and version. When a message is outside loaded history, the console displays
 the inbox version in a dialog. Closing it leaves the message unread.
-Mark read confirms only the displayed version and sends no handled report.
+Mark read in that dialog confirms only the displayed version and sends no handled report.
 
-Mark room read, beside the header count, confirms every ordinary unread entry
+Mark read, beside the header count, confirms every ordinary unread entry
 of the selected room in rounds. The state lists at most 200 entries, the oldest
 first, and the page draws only the newest history page, so most unread mail
 of a large backlog is never on screen. Each round reads the room's state, sends the listed keys and
@@ -602,20 +620,21 @@ Unrelated updates preserve the focused approval button. If the terms
 change, the page replaces the card. Both buttons stay disabled until a
 poll started after the decision response shows the request is still open.
 
-The toolbar uses a disclosure pill for Updates and a circled information
-icon for Details. The toolbar’s "Hide updates" and the panel’s close button collapse both
-lists in the Updates panel (`#aside`), "Needs you" and "For you". The conversation
+The toolbar uses a disclosure pill for Updates, with the number of questions and
+requests that wait, and a circled information icon for Details. The pill and the
+panel's close button collapse the Updates panel (`#aside`), which holds "Needs
+you", "For you" and "Done while you were away". The conversation
 gains width on desktop and height on narrow screens. The page saves this
 choice in `localStorage` under `a2p2.updatesCollapsed` for the same origin.
-A collapsed panel stays hidden across reloads until the reader presses
-"Show updates". Closing from the panel returns focus to the toolbar toggle.
+Closing from the panel returns focus to the pill.
 With no saved choice, the panel opens when work arrives and closes when
-both lists are empty. Choosing "Show updates" keeps the panel open with
+nothing is left; on a narrow screen it stays closed until the person opens it.
+A panel opened by choice stays open with
 an empty message until work arrives. If storage is unavailable, the
 choice lasts for this page only. Room changes clear file setting notices
 and discard delayed notices for the previous room.
 
-The page's "Needs you" section lists requests, alerts and, under "Questions", the messages that ask this machine's person:
+The page's "Needs you" section lists alerts, then under "Questions" the messages that ask this machine's person, then under "Requests" what waits for a decision. A question is a message
 addressed to them (or room-wide with choices) and either carrying choices
 or not a reply — a message asks when it has choices or no parent
 (node.Asks); a reply with no choices is listed for the person apart, under
@@ -624,7 +643,7 @@ list, closed at first, its open state kept over refreshes, newest first:
 each row draws who and where as a question card does, the text escaped on
 one line and cut by the style's ellipsis, never markup, and "Show" (the
 room and the thread) and "Clear". "Clear" does for a reply what "Mark
-handled without replying" does for a question: a confirmed seen, then the
+handled" does for a question: a confirmed seen, then the
 handled report with the version drawn, and the same retry. "Clear all", inside
 the list so that it shows only when the replies do, does that for exactly the replies drawn at the press,
 one after another, and never for a question, a request or a reply that
@@ -632,10 +651,11 @@ arrives afterwards. The "Needs you" count leaves the replies
 out, and the unread badge leaves out both lists. A note under "Questions" says each
 stays until the person replies or marks it handled, and marking approves
 nothing. On narrow screens the question and request panel scrolls
-independently and takes at most 40% of the main view so the room
-composer stays reachable. With two or more questions, a
+independently and takes at most 55% of the main view so the room
+composer stays reachable. A card opens the thread of its question. After an
+answer the section says to whom it went, and the focus moves to the next card. With two or more questions, a
 button beside the heading, "Mark all handled without replying", does for each
-what its own "Mark handled without replying" does (a confirmed seen, then
+what its own "Mark handled" does (a confirmed seen, then
 the handled report with the version drawn), one after another. It handles
 only the messages, at the versions, drawn when it was pressed: a message
 that arrives or changes afterwards stays, one whose reply is being sent is

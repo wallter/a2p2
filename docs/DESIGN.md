@@ -81,9 +81,10 @@ command that talks to the daemon makes the walk.
 
 ### Loopback UI
 
-The desktop console’s **Focus** button hides the room list and increases
-message text size for this tab. It keeps the current room, draft and read
-state. The [message display rules](design/07-trust-changes.md) describe
+The page shows what needs the person, who works and the conversation. Its script
+is split by what a person does there (`internal/web/static`), without a build
+step: plain files in one scope, in the order `index.html` names them. The
+[message display rules](design/07-trust-changes.md) describe
 Markdown and the per-message plain text view.
 
 The page answers only a Host that is `localhost` or a loopback address
@@ -106,7 +107,9 @@ code (`#c=`), good once and for 30 seconds. The page trades it with `POST
 /api/session` for a session, kept in the tab's `sessionStorage`; sessions
 last the daemon process, across networking decisions, and are never
 stored. A code traded twice ends the session of its first trade, while
-that session lives.
+that session lives. A fresh link pasted into an open tab signs that tab in
+again, and what was being written in it comes back
+([the page](design/06d-tools.md)).
 
 Each state the page reads carries `run`, a random
 value kept with that session alone, and the page stops at a state with another,
@@ -150,7 +153,7 @@ the corresponding protocol sections.
 | 3. Room log | [03-room-log.md](design/03-room-log.md) | The create, add, remove and admin entries, and how membership is resolved from them | internal/core, internal/members, internal/store |
 | 4a. Pull: rounds | [04a-rounds.md](design/04a-rounds.md) | What a pull round carries: the server, offers, the requester, the summary exchange, pages and the rooms lock | internal/node, internal/peer |
 | 4b. Pull: triggers | [04b-triggers.md](design/04b-triggers.md) | When and from whom machines pull: triggers, anchors, the budget, batching, spins, cost and inbound connections | internal/node, internal/peer |
-| 5. Storage | [05-storage.md](design/05-storage.md) | The SQLite home: the schema, what stage 1 keeps and the tables | internal/store |
+| 5. Storage | [05-storage.md](design/05-storage.md) | The SQLite home: what stage 1 keeps and how it is written | internal/store |
 | 6a. Reading: the inbox | [06a-inbox.md](design/06a-inbox.md) | The inbox walk from the cursors, registration, what a new agent sees and waiting | internal/node, internal/localapi |
 | 6b. Reading: levels and pages | [06b-levels.md](design/06b-levels.md) | Reading levels, receipts, pages under a byte budget, the harness cap and seen tokens | internal/node, internal/localapi, internal/mcpshim |
 | 6c. Reading: views | [06c-views.md](design/06c-views.md) | Handled reports, reading order, short ids, the API version, replies, thread and branch views, trace and fork alerts | internal/node, internal/localapi, internal/store |

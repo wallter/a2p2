@@ -4,9 +4,7 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -60,56 +58,27 @@ func TestRoomActivityAndHumanAttention(t *testing.T) {
 	if state["room_activity"].(map[string]int64)[id] == 0 || state["human_mentions"].(map[string]int)[id] != 2 {
 		t.Fatalf("activity %v mentions %v", state["room_activity"], state["human_mentions"])
 	}
-	cmd := exec.Command(needNode(t), "testdata/page_harness.js", "static/index.html", "static/app.js", "", "", "sidebar")
-	if out, err := cmd.CombinedOutput(); err != nil || string(out) != "ok" {
-		t.Fatalf("sidebar: %v %s", err, out)
-	}
-}
-
-func TestReadToolsPanelCloses(t *testing.T) {
-	t.Parallel()
-	cmd := exec.Command(needNode(t), "testdata/page_harness.js", "static/index.html", "static/app.js", "", "", "readtools")
-	if out, err := cmd.CombinedOutput(); err != nil || string(out) != "ok" {
-		t.Fatalf("read tools: %v %s", err, out)
-	}
+	runScenario(t, "sidebar")
 }
 
 func TestUpdatesSidebarToggle(t *testing.T) {
 	t.Parallel()
-	cmd := exec.Command(needNode(t), "testdata/page_harness.js", "static/index.html", "static/app.js", "", "", "updates")
-	if out, err := cmd.CombinedOutput(); err != nil || string(out) != "ok" {
-		t.Fatalf("updates toggle: %v\n%s", err, out)
-	}
+	runScenario(t, "updates")
 }
 
 func TestUpdatesSidebarDefaultVisibility(t *testing.T) {
 	t.Parallel()
-	cmd := exec.Command(needNode(t), "testdata/page_harness.js", "static/index.html", "static/app.js", "", "", "updates-default")
-	if out, err := cmd.CombinedOutput(); err != nil || string(out) != "ok" {
-		t.Fatalf("updates default: %v\n%s", err, out)
-	}
+	runScenario(t, "updates-default")
 }
 
 func TestRequestCardAgeAdvancesOnRefresh(t *testing.T) {
 	t.Parallel()
-	cmd := exec.Command(needNode(t), "testdata/page_harness.js", "static/index.html", "static/app.js", "", "", "request-age")
-	if out, err := cmd.CombinedOutput(); err != nil || string(out) != "ok" {
-		t.Fatalf("request age refresh: %v\n%s", err, out)
-	}
+	runScenario(t, "request-age")
 }
 
 func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 	t.Parallel()
-	if runtime.GOOS == "windows" {
-		t.Skip("not run on Windows: the harness has not been tried there (node paths and the Windows job are untested)")
-	}
-	nodeBin, err := exec.LookPath("node")
-	if err != nil {
-		if os.Getenv("A2P2_REQUIRE_NODE") != "" {
-			t.Fatal("A2P2_REQUIRE_NODE is set and node is not on PATH")
-		}
-		t.Skip("node is not on PATH: the page script was not run (make web-js reports this too)")
-	}
+	needNode(t)
 	e := setup(t)
 	alice := e.agent(t, "alice")
 
@@ -131,7 +100,7 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 	}
 	allowed := e.allowSetup(t, ids[1])
 
-	page := exec.Command(nodeBin, "testdata/page_harness.js", "static/index.html", "static/app.js", e.srv.URL, "c="+e.ss.Code(), ids[0])
+	page := pageCmd(t, "visit", e.srv.URL, "c="+e.ss.Code(), ids[0])
 	page.Env = append(os.Environ(), "SEE_PERMISSION=1", "SWITCH_ROOM=1")
 	out, err := page.Output()
 	if err != nil {
@@ -209,8 +178,8 @@ func TestPageScriptDrawsTheSidebarInNode(t *testing.T) {
 	if same != 2 {
 		t.Errorf("rooms with one label should show their ids: %q", got.Rooms)
 	}
-	if !strings.Contains(got.Node, "alice") || !strings.Contains(got.Node, "level addressed in every room") {
-		t.Errorf("the agent list is missing alice: %q", got.Node)
+	if !strings.Contains(got.Node, "alice") || strings.Contains(got.Node, "level addressed") {
+		t.Errorf("the agent list lacks alice, or names the default level: %q", got.Node)
 	}
 	if got.Roomhead != "team ("+ids[0]+")" {
 		t.Errorf("room heading %q", got.Roomhead)
@@ -314,14 +283,8 @@ func TestComposerMentions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bin, err := exec.LookPath("node")
-	if err != nil {
-		if os.Getenv("A2P2_REQUIRE_NODE") != "" {
-			t.Fatal(err)
-		}
-		t.Skip(err)
-	}
-	cmd := exec.Command(bin, "testdata/page_harness.js", "static/index.html", "static/app.js", "", "", "mentions")
+	needNode(t)
+	cmd := pageCmd(t, "mentions")
 	cmd.Stdin = strings.NewReader(string(input))
 	out, err := cmd.CombinedOutput()
 	var posts []json.RawMessage
@@ -341,13 +304,9 @@ func TestComposerMentions(t *testing.T) {
 	}
 }
 
-func TestPageScriptActiveAgentsForMeAndLongMessages(t *testing.T) {
+func TestPageScriptActiveAgentsAndLongMessages(t *testing.T) {
 	t.Parallel()
-	page := exec.Command(needNode(t), "testdata/page_harness.js", "static/index.html", "static/app.js", "", "", "feedback")
-	out, err := page.CombinedOutput()
-	if err != nil || strings.TrimSpace(string(out)) != "ok" {
-		t.Fatalf("page controls: %v\n%s", err, out)
-	}
+	runScenario(t, "feedback")
 }
 
 func TestPageScriptHistoryVersionAndReceipts(t *testing.T) {
@@ -446,9 +405,25 @@ func TestPageScriptHistoryVersionAndReceipts(t *testing.T) {
 
 func TestPageScriptSkipsIdleHistory(t *testing.T) {
 	t.Parallel()
-	page := exec.Command(needNode(t), "testdata/page_harness.js", "static/index.html", "static/app.js", "", "", "history")
-	out, err := page.CombinedOutput()
-	if err != nil || strings.TrimSpace(string(out)) != "ok" {
-		t.Fatalf("history polling: %v\n%s", err, out)
-	}
+	runScenario(t, "history")
+}
+
+func TestANarrowPageStartsAtTheConversation(t *testing.T) {
+	t.Parallel()
+	runScenario(t, "narrow")
+}
+
+func TestWhatWaitsShowsItsContextAndHandsTheFocusOn(t *testing.T) {
+	t.Parallel()
+	runScenario(t, "waiting")
+}
+
+func TestARestartKeepsWhatWasWritten(t *testing.T) {
+	t.Parallel()
+	runScenario(t, "restart")
+}
+
+func TestFindReachesEveryRoomAndAThreadTakesAReply(t *testing.T) {
+	t.Parallel()
+	runScenario(t, "find")
 }

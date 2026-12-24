@@ -1,16 +1,13 @@
 ## 5. Storage
 
-**Not modelled: schema** ([PROTOCOL 8](../protocol/08-schema.md), which
-alone gives the version numbers). A new database is made in one step at
-the baseline (D110) and then, like a home from the oldest version a2p2
-opens, takes the steps appended after it in `store.migrations`; the
-result is exactly the schema the code reads and writes, and nothing
-else. Wire version 3 refuses at start every database made before it (and
-an older home's key), saying to move the home aside; so does a database
-older than the oldest version a2p2 opens, since the steps that would
-upgrade it are gone (D106). If an older WAL-mode database has no
-write-ahead log, the header suffices to refuse it without creating an
-empty log. With a log, a read-only SQLite connection sees committed
+**Not modelled: schema.** [Protocol 8](../protocol/08-schema.md) has the
+versions, the tables and what the last step did. A new database is made in one
+step at the baseline; an older one that this version still opens is brought up
+by steps, each in one transaction. One that is older is refused, and so is
+every database made before wire version 3 (and an older home's key); the
+refusal says what to do. If an older WAL-mode database has
+no write-ahead log, the header suffices to refuse it without creating
+an empty log. With a log, a read-only SQLite connection sees committed
 migrations that the header alone would miss.
 
 The explicit `version --check-schema` check (D130) shares the startup reader.
@@ -27,10 +24,10 @@ for an older schema and 5 for a newer one. The launching client
 reports the refusal as soon as its child exits. Other child exits leave
 the socket wait active because another starter may have won the lock.
 The client neither reads the database nor copies log contents into
-its output. The identity file, the database and its write-ahead log are
-left unchanged (SQLite may make its `-shm` index, derived from the log).
-In stage 1, the machine keeps signed headers and read state for the
-room's life.
+its output. The identity
+file, the database and its write-ahead log are left unchanged (SQLite may
+make its `-shm` index, derived from the log). In stage 1,
+the machine keeps signed headers and read state for the room's life.
 `DECISIONS.md` entries justify the tables.
 
 Each send, response application, request log and offer application, Seen,

@@ -35,8 +35,8 @@ func TestAnIdleInboxKeepsItsLookUntilAWrite(t *testing.T) {
 		t.Fatalf("idle inbox walked %d times, want once", n)
 	}
 
-	if err := e.st.SetLevel(t.Context(), "bob", room, func(*store.Reader) (store.LevelPlan, error) {
-		return store.LevelPlan{Level: store.LevelAddressed}, nil
+	if _, err := e.st.SetLevels(t.Context(), "bob", []string{room}, store.LevelAddressed, func(*store.Reader, string) ([]string, error) {
+		return nil, nil
 	}); err != nil {
 		t.Fatal(err)
 	}

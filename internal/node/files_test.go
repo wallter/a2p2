@@ -306,7 +306,7 @@ func TestWithCarryOffTheListenerAnswersNotHeldAndTheFileStaysUnavailable(t *test
 	a.net.noInbound[a.id] = true
 	a.net.noInbound[c.id] = true
 	room := fileRoom(t, a, b, c)
-	if err := b.st.SetFileMode(context.Background(), room, store.FilesOff, *b.clock); err != nil {
+	if err := b.st.SetFileMode(context.Background(), room, store.FilesOff); err != nil {
 		t.Fatal(err)
 	}
 	_, res := a.sendFiles(room, "alice", "for c", writeSource(t, "c.txt", "not carried"))
@@ -433,7 +433,7 @@ func TestEveryNotHeldAnswerIsTheSameBytes(t *testing.T) {
 }
 
 func (f *Files) carryOffFor(ctx context.Context, room string, srv *Files) error {
-	return srv.m.st.SetFileMode(ctx, room, store.FilesOff, srv.m.now())
+	return srv.m.st.SetFileMode(ctx, room, store.FilesOff)
 }
 
 func TestARevocationStopsATransferInProgress(t *testing.T) {
