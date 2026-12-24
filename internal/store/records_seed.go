@@ -195,9 +195,15 @@ func seedCursors(tx *sql.Tx, agent, room string, frontier func(Stream) int64) er
 		if n <= 0 {
 			continue
 		}
-		if _, err := tx.Exec(`INSERT INTO cursors (agent, room, author, epoch, start, pos) VALUES (?,?,?,?,?,?)
-			ON CONFLICT DO NOTHING`, agent, room, st.Author, st.Epoch, n, n); err != nil {
+		res, err := tx.Exec(`INSERT INTO cursors (agent, room, author, epoch, start, pos) VALUES (?,?,?,?,?,?)
+			ON CONFLICT DO NOTHING`, agent, room, st.Author, st.Epoch, n, n)
+		if err != nil {
 			return err
+		}
+		if set, err := res.RowsAffected(); err != nil {
+			return err
+		} else if set > 0 {
+			readingChanged(tx, agent, room)
 		}
 	}
 	return nil

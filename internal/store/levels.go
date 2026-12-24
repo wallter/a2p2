@@ -82,6 +82,7 @@ func (s *Store) SetLevels(ctx context.Context, agent string, rooms []string, lev
 			if err != nil {
 				return err
 			}
+			readingChanged(tx, agent, room) // after what skip read
 			for _, id := range ids {
 				if _, err := tx.Exec(`INSERT INTO skips (agent, room, msg) VALUES (?,?,?) ON CONFLICT DO NOTHING`, agent, room, id); err != nil {
 					return err

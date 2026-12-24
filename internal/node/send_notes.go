@@ -227,7 +227,7 @@ func (s *Surface) newMail(ctx context.Context, agent, except string, to []core.A
 	}
 	for _, r := range rs {
 		err := s.m.readView(ctx, r.ID, func(v *roomView) error {
-			g, err := v.inboxAgent(label, "", (*roomView).loadMembers)
+			g, err := v.inboxAgent(label, "", (*roomView).loadForEntries)
 			if err != nil {
 				return err
 			}

@@ -226,8 +226,7 @@ func TestPackageImportDAG(t *testing.T) {
 func checkCryptoAndRNG(files []parsedFile, checkAllowlist bool) []string {
 	var errs []string
 	nonCryptoRandAllow := map[string]bool{
-		"internal/node/sched_net.go":    true,
-		"internal/node/inbox_routes.go": true,
+		"internal/node/sched_net.go": true,
 	}
 	usedAllow := map[string]bool{}
 	for _, pf := range files {

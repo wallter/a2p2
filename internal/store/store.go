@@ -38,6 +38,7 @@ type Store struct {
 
 	inboxShared atomic.Int64
 	inboxLabels [4096]atomic.Int64
+	reading     readingState
 
 	// INVARIANT [K4]: Lock order: Rooms.mu -> Machine.mu -> fileMu|stageMu (never both) -> DB tx -> leaf locks (smu, fmu, Files.mu, resMu, texts.mu; never wait while held).
 	root   string

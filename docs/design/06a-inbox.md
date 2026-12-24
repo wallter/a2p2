@@ -33,7 +33,8 @@ a head fails, the listing or confirmation returns the error.
 cursors, stream gaps and author visibility. An unregistered reader gets
 an error even in an empty room. If no stream can yield an entry or a wait,
 the query returns the current subscription without loading the member list,
-room generation or stream heads. Otherwise the inbox walks the streams in
+room generation or stream heads. The same holds if an earlier walk found
+nothing and nothing changed since (below). Otherwise the inbox walks the streams in
 the same transaction. File decisions still have their own check. A change
 to the subscription always loads the original positions.
 
@@ -46,24 +47,57 @@ in one query. Only messages with neither kind of receipt and no referring
 record can skip those individual lookups. Pending confirmations still
 take precedence.
 
-**Skipping unrelated traffic.** A signed header at a held stream
-position stays fixed for the lifetime of that room generation. After
-decoding a message with one recipient and no ordering links, the
-reader can remember a 32-bit hash of the recipient label. A different hash
-rules out the message for this reader. A matching hash, a collision,
-a missing hint or any other record takes the ordinary path. This also
-applies when confirming a page or walking messages for a level change.
-Skipping can advance the position within the walk. Only Seen can save it.
+**Skipping what holds nothing for the reader (`mail_index.go`).** A walk
+starts at the cursors, and only Seen moves those. So a reader that has
+nothing to confirm in a room would decode the same records on every read.
+The machine keeps in memory, for each agent and room, which positions of a
+stream it has decided and which of them can still matter. A later walk, or
+a look for skipped mail, reads only those and what is new. It returns the
+same entries in the same order as a walk without the index, and Seen saves
+the same cursors.
 
-The machine shares 256 blocks of 64 positions across rooms. Each
-lookup checks the room, generation, author, epoch and block number.
-Rejoining changes the generation. Streams can use any free block.
-As a stream grows it reuses its own block from 256 blocks earlier.
-If that block is absent and the index is full, the reader replaces
-a random block. This avoids repeatedly evicting the next block needed
-when a walk cycles through more than 256 blocks. Eviction or restart
-costs another read. The index holds no bodies, receipts, versions,
-expiry decisions or levels.
+A decided position is one of three kinds:
+
+- *Never for the agent*: mail for others, its own messages and handled
+  reports. The signed header says so, and a position holds one record for
+  the lifetime of a room generation. It is not kept at all.
+- *Idle*: nothing now, and nothing until the agent's reading state in the
+  room changes. That is a message its level or a skip keeps out, one from
+  before its time, one it has confirmed or handled, one withdrawn before it
+  was shown, and an edit or a withdrawal of a message it was never shown.
+- *Open*: everything else. It is decided again on every read.
+
+When what is remembered still holds:
+
+| What happens | Why no mail is lost or late |
+|---|---|
+| New records | They have positions after the decided ones, so the walk reads them. |
+| A record or a text that arrives late | A stream grows only at its end, so a gap is never decided. A position without its text is open, unless its header alone decides it. |
+| A level change | It changes the reading state. |
+| A receipt written, confirmed or taken back | It changes the reading state, so an edit or a withdrawal of a message just shown is decided again. |
+| An agent answers, which confirms the message answered | The same write as Seen, so the same change, in the transaction of the answer. |
+| An edit or a withdrawal | It is a new record. Of the message it changes, an open one is decided again; an idle one stays out, as its first text, level and time decide that. |
+| Text expires, a post lapses, the clock is set back | What the clock decides is open. A kept-out post is idle only if its text says so, whatever its age. |
+| History is granted or refused, or the log is replayed | A text that becomes readable, hidden or undecided, and every cursor set, changes the reading state of the room for all its agents. |
+| A room left or joined again | Leaving changes the reading state, and the new generation starts empty. |
+| The daemon restarts | The index is empty. |
+
+"Changes the reading state" is a counter in the store for each agent and
+room, raised inside the transaction that writes `reads`, `shown`, `skips`,
+`levels` or `cursors` (`readingChanged`). The one connection of the database
+keeps that transaction and every read apart. Seen decides on receipts it has
+not yet committed, so its walk marks nothing idle. The first record of an
+epoch links to earlier epochs of its author; the walk skips it only once it
+has passed those links.
+
+If a walk leaves nothing open and waits for nothing, the index also keeps
+the sum of the stream lengths. Until that sum or the reading state changes,
+the prepared query above answers for the room, as if the cursors were at
+the end. The index holds positions only, no text, and at most 4 MiB
+(`mailIndexMax`). When it is full it forgets other rooms at random, which
+costs a walk. A read does not meet the text of records it skips, so if that
+text has expired the hourly pruning removes it, as it does text nobody
+reads.
 
 **Confirming from a shell (D161).** `a2p2 inbox --peek` leaves a receipt of
 what it showed, with each entry's key and version in its JSON and, short, in the
