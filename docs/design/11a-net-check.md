@@ -69,7 +69,8 @@ advice says a VPN or firewall on this machine is probably blocking
 local-network access. On macOS the advice begins with the likelier cause: the
 Local Network permission goes with the app that started the daemon, and on
 macOS 27.0.1 every dial on the LAN failed this way from the moment that app quit
-until the daemon was started from a running one (seen once, 2026-12-23; the link
+until the daemon was started from a running one (seen once, 2026-12-23, with VS
+Code, where an agent's command had started the daemon; the link
 is likely, not proven). So it says to restart a2p2 from a terminal that stays
 open, then names the setting, then a VPN or firewall. A neighbour that does not answer fails after
 seconds and keeps the ordinary advice; so does a link-local destination,

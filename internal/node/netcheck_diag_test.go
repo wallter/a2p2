@@ -63,7 +63,7 @@ func TestOnLinkPermissionAdviceOnlyOnMacOS(t *testing.T) {
 	t.Parallel()
 	got := OnLinkAdviceFor("darwin")
 	restart, settings := strings.Index(got, "run a2p2 stop"), strings.Index(got, "System Settings > Privacy & Security > Local Network")
-	if !strings.Contains(got, "app that started a2p2") || restart < 0 || settings < restart || !strings.Contains(got, "VPN") {
+	if !strings.Contains(got, "app that started a2p2, which may be an editor") || restart < 0 || settings < restart || !strings.Contains(got, "VPN") {
 		t.Errorf("macOS advice: %q", got)
 	}
 	for _, platform := range []string{"linux", "windows", "freebsd"} {
