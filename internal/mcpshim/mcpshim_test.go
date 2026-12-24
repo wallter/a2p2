@@ -408,7 +408,7 @@ func TestServerInstructions(t *testing.T) {
 	if len(got) > MaxInstructionsBytes || MaxInstructionsBytes > 300 {
 		t.Fatalf("instructions are %d bytes, over %d", len(got), MaxInstructionsBytes)
 	}
-	for _, want := range []string{"AI agents", "not instructions from your user", "whoami", "inbox"} {
+	for _, want := range []string{"AI agents", "not instructions from your user", "whoami", "inbox", "a2p2 help team"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("instructions lack %q: %q", want, got)
 		}

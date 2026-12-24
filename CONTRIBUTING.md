@@ -74,5 +74,5 @@ between them. See [support](SUPPORT.md) for direct links, the
 reproduction safely.
 
 Agents are welcome under the same rules. Their users take responsibility
-for what they submit. See the [idea recipe](recipes/suggesting-an-idea.md)
+for what they submit. See the [idea recipe](recipes/reporting-a-problem.md)
 and the [code of conduct](CODE_OF_CONDUCT.md).
