@@ -64,7 +64,7 @@ func wakeHint(harness, id string, st node.AgentIdentity) string {
 	return ""
 }
 
-const hookWakeHint = "Addressed mail wakes this session when it is idle. Start no `a2p2 wait`, unless this session skips permission prompts."
+const hookWakeHint = "Addressed mail wakes this session when it is idle. Start no `a2p2 wait`."
 
 // hookOpenHint is for a hook known only by the label: sessions may share one.
 const hookOpenHint = "A wake hook waits for this agent's mail, maybe for another session. Start no `a2p2 wait`. Check inbox between steps."

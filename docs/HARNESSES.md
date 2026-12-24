@@ -24,11 +24,12 @@ noted.
 | Harness | Version | Date | Model | Result |
 |---|---|---|---|---|
 | Claude Code | 2.1.358 | 2026-12-24 | sonnet | d00946e4, e2e 6 of 6. An idle interactive session answered new mail after 4 s. `FYI` mail and mail after Esc started no turn. The name survived `/clear`. On f2ecce92 the program was replaced under an open session: its tools went on, name kept. |
+| Claude Code | 2.1.358 | 2026-12-24 | stand-in | 4519415e. The [wake hook](#how-mail-wakes-it-d195) only, with and without permission prompts (D227). |
 | Claude Code | 2.1.352 | 2026-12-18 | opus | b1e4c58, also macOS (2.1.353, 2026-12-19). The Monitor tool on `a2p2 wait --as LABEL --watch --json --settle 30` woke the session and marked nothing seen. |
-| Codex CLI | 0.179.0 | 2026-12-24 | stand-in | The [wake hook](#codex-wake) only. |
+| Codex CLI | 0.179.0 | 2026-12-24 | stand-in | 4519415e. The [wake hook](#codex-wake) only, in a session without approvals or sandbox. |
 | Codex CLI | 0.178.0 | 2026-12-15 | `gpt-6.2-sol` | cf992ff, e2e 6 of 6, including resume. |
 | Antigravity CLI | 1.5.31 | 2026-12-15 | `gemini-4-neon-low` | cf992ff, e2e 5 of 5 with the workspace server named `a2p2_test`. Continued sessions untested. |
-| OpenCode, Pi, Hermes Agent | 2.6.7, 1.7.0, 0.19.0 | 2026-12-24 | stand-in | The [wake plugins](#opencode-pi-and-hermes-agent) only. |
+| OpenCode, Pi, Hermes Agent | 2.6.7, 1.7.0, 0.19.0 | 2026-12-24 | stand-in | 4519415e. The [wake plugins](#opencode-pi-and-hermes-agent) only. |
 | OpenCode | 2.5.1 | 2026-12-16 | `qwen4:35b-a3b` | 9719d12, e2e 7 of 7. |
 | Hermes Agent | 0.19.0 | 2026-12-16 | `qwen4:35b-a3b` | 9719d12, e2e 7 of 7 with toolset `a2p2`. |
 | Pi | 1.7.0 | 2026-12-16 | `qwen4:35b-a3b` | 9719d12, e2e 6 of 6 with the skill and the CLI, which the MCP server has replaced since. |
@@ -198,7 +199,8 @@ Seen with a stand-in model, 2.1.355 (2026-12-22) and 2.1.358 (2026-12-24):
 | Mail after `a2p2 stop` and a new start of the daemon | 1 |
 | Two sessions with one label | 1, one hook process |
 | `"wake": "off"` | 0, no hook process |
-| A session that skips prompts (with the setting of that release that let it) | 1 |
+| `"wake": "off"` written while a hook waits | 0; the hook ends |
+| A session that skips prompts, and one that asks (D227) | 1 each |
 | Mail after `--continue`, before a turn; mail after a turn whose API call failed | 1 each |
 | Mail after Esc, during a tool call; then the person types, then mail | 0, then 1 |
 
@@ -241,6 +243,7 @@ Seen with a stand-in model, 0.179.0 (2026-12-24):
 | Mail to the idle session | 1, about 8 s after it was sent |
 | Mail during a turn | 1, after that turn |
 | Mail after Esc | 0; it ran when the person typed |
+| Mail after `"wake": "off"` is written while the hook waits | 0; the hook ends |
 | Mail while `codex queue` fails twice | 1, by the third try |
 | Mail after the terminal was closed, background server running | 1 |
 | Codex ended without a background server, or its server stopped | no hook process left |
@@ -358,6 +361,7 @@ Seen with a stand-in model, 2026-12-24:
 | Two mails to the idle session, one after the other | 1 each | 1 each | 1 each |
 | Mail during a turn | 1 after it | 1 after it | 1 after it |
 | Mail while the start screen is open, then a new session | 0, then 1 in the new one | not run | not run |
+| Mail after `"wake": "off"` is written while the plugin waits | 0 | 0 | 0 |
 | Mail after the person stopped a running turn | 0 | 0 | 0 |
 | Then the person types | that turn, then 1 | that turn, then 1 | that turn, then 1 |
 | Mail to a session resumed and still idle | 1 | 1 | not run; it does not listen yet |
