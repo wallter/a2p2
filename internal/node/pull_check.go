@@ -7,6 +7,7 @@ package node
 import (
 	"context"
 	"encoding/json"
+	"sync"
 
 	"github.com/wallter/a2p2/internal/core"
 )
@@ -74,23 +75,18 @@ func parsedEntries(cs []checkedEntry) []*core.Entry {
 
 type checkedPull struct {
 	entries []checkedEntry
-	records []checkedRecord
-	member  bool
+	records func() []checkedRecord
 }
 
-func (c checkedPull) recordsOf(wires []json.RawMessage) []checkedRecord {
-	if c.member {
-		return c.records
+// check checks the signatures of what the peer sent. It calls records, which
+// parses them, only for a member; the caller of the result may do so later.
+func (x *Exchange) check(ctx context.Context, room, peer string, entries []json.RawMessage, records func() []checkedRecord) (checkedPull, error) {
+	c := checkedPull{entries: parseEntries(entries), records: sync.OnceValue(records)}
+	var recs []checkedRecord
+	if _, member := x.r.memberOf(room, peer); member {
+		recs = c.records()
 	}
-	return parseRecords(wires)
-}
-
-func (x *Exchange) check(ctx context.Context, room, peer string, entries, records []json.RawMessage) (checkedPull, error) {
-	c := checkedPull{entries: parseEntries(entries)}
-	if _, c.member = x.r.memberOf(room, peer); c.member {
-		c.records = parseRecords(records)
-	}
-	if len(c.entries)+len(c.records) == 0 {
+	if len(c.entries)+len(recs) == 0 {
 		return c, nil
 	}
 	keys, createID, held := x.r.checkKeys(room, parsedEntries(c.entries))
@@ -107,8 +103,8 @@ func (x *Exchange) check(ctx context.Context, room, peer string, entries, record
 			jobs = append(jobs, func() { e.v, e.err = e.e.Verified(only(e.key)) })
 		}
 	}
-	for i := range c.records {
-		r := &c.records[i]
+	for i := range recs {
+		r := &recs[i]
 		if r.rec == nil || r.rec.Fields().Room != room {
 			continue
 		}

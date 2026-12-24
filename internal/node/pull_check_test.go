@@ -221,9 +221,10 @@ func TestTheOfferOfAMachineThatIsNotAMemberIsNotLookedAtBeforeTheLock(t *testing
 		}
 		return nil
 	}
-	ch, err := a.x.check(context.Background(), room, c.id, entries, offer)
-	if err != nil || ch.records != nil || checks != 1 {
-		t.Fatalf("%d records parsed, %d signatures checked, %v; want none and the entry's", len(ch.records), checks, err)
+	parsed := 0
+	_, err := a.x.check(context.Background(), room, c.id, entries, func() []checkedRecord { parsed++; return parseRecords(offer) })
+	if err != nil || parsed != 0 || checks != 1 {
+		t.Fatalf("%d offers parsed, %d signatures checked, %v; want none and the entry's", parsed, checks, err)
 	}
 	if _, err := a.x.Serve(context.Background(), c.id, offering(room, heads, entries, offer)); !isNotMember(err) || len(a.records(room)) != 0 {
 		t.Fatalf("a stranger's offer: %v, %d stored", err, len(a.records(room)))

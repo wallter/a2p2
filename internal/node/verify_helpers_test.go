@@ -90,7 +90,7 @@ func TestHelpersChangeNoResultOfACheck(t *testing.T) {
 	}
 	results := func(h *verifyHelpers) (out []bool) {
 		a.x.helpers = h
-		c, err := a.x.check(context.Background(), room, b.id, entries, records)
+		c, err := a.x.check(context.Background(), room, b.id, entries, func() []checkedRecord { return parseRecords(records) })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -98,7 +98,7 @@ func TestHelpersChangeNoResultOfACheck(t *testing.T) {
 		for _, e := range c.entries {
 			out = append(out, e.bad == nil && e.err == nil && e.v != nil)
 		}
-		for _, r := range c.records {
+		for _, r := range c.records() {
 			ok := false
 			if r.rec != nil {
 				var v *core.VerifiedRecord
