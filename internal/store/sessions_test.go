@@ -70,6 +70,27 @@ func TestTheNameOfASessionUnusedFor30DaysIsSweptAndAUsedOneKept(t *testing.T) {
 	wantSession(t, s, "claude:used", "alice", true)
 }
 
+func TestALookupThatRenewsASessionNeverUndoesARename(t *testing.T) {
+	t.Parallel()
+	s, _ := openTest(t)
+	ctx := t.Context()
+	if err := s.NameSession(ctx, "claude:1", "old", true, t0); err != nil {
+		t.Fatal(err)
+	}
+	later := t0.Add(25 * time.Hour)
+	s.testHook = func(point string) error {
+		if point != "session:renew" {
+			return nil
+		}
+		s.testHook = nil
+		return s.NameSession(ctx, "claude:1", "new", true, later)
+	}
+	if _, _, err := s.SessionName(ctx, "claude:1", later); err != nil {
+		t.Fatal(err)
+	}
+	wantSession(t, s, "claude:1", "new", true)
+}
+
 func TestAskingForTheNameOfASessionKeepsItFromBeingSwept(t *testing.T) {
 	t.Parallel()
 	s, _ := openTest(t)
