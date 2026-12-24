@@ -85,9 +85,9 @@ server, which the new daemon refuses.
    then `a2p2 doctor`. If it reports a changed binary path or an outdated
    harness setup, run `a2p2 install NAME` again.
 
-Update all machines of a room together. Read the
-[changelog](../CHANGELOG.md) of the release first: it names anything else the
-release needs.
+Update the machines of a room soon after each other. The
+[changelog](../CHANGELOG.md) of the release says whether an older one can stay
+in the room meanwhile, and what else the release needs. Read it first.
 
 ### Check that the new build can use your home
 
