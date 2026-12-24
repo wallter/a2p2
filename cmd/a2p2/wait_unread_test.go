@@ -81,10 +81,12 @@ func TestAWaitStartsADaemonThatCrashedButNoneThatWasStopped(t *testing.T) {
 	d.pace = waitPace{retry: 5 * time.Millisecond, retryCap: 20 * time.Millisecond}
 	registerBob(t, d)
 	var starts atomic.Int32
+	may := make(chan struct{}) // the server of d is this test's until then
 	old := connectDaemon
 	t.Cleanup(func() { connectDaemon = old })
 	connectDaemon = func(context.Context, string) (*localapi.Client, error) {
 		starts.Add(1)
+		<-may
 		d.startLocalAPI(t)
 		return d.cl, nil
 	}
@@ -95,6 +97,7 @@ func TestAWaitStartsADaemonThatCrashedButNoneThatWasStopped(t *testing.T) {
 	if n := starts.Load(); n != 0 {
 		t.Fatalf("%d starts after a2p2 stop", n)
 	}
+	close(may)
 	if err := os.WriteFile(daemon.SockPath(d.home), nil, 0o600); err != nil { // as a killed daemon leaves it
 		t.Fatal(err)
 	}
