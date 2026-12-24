@@ -482,18 +482,6 @@ func proxy(t *testing.T, real string, req func(path string, body []byte) []byte,
 	return localapi.NewClient(sock).WithKey(key)
 }
 
-func strip(b []byte, keys ...string) []byte {
-	var m map[string]json.RawMessage
-	if json.Unmarshal(b, &m) != nil {
-		return b
-	}
-	for _, k := range keys {
-		delete(m, k)
-	}
-	out, _ := json.Marshal(m)
-	return out
-}
-
 func TestAReadRefusedForItsSizeAfterSettingALevelSaysTheLevelIsSet(t *testing.T) {
 	t.Parallel()
 	c := startDaemon(t)
