@@ -24,6 +24,9 @@ func check(target, path string) error {
 	if info.Path != "github.com/wallter/a2p2/cmd/a2p2" {
 		return fmt.Errorf("unexpected main package %q", info.Path)
 	}
+	if err := checkStamp(info); err != nil {
+		return err
+	}
 	settings := map[string]string{}
 	for _, s := range info.Settings {
 		settings[s.Key] = s.Value
@@ -79,6 +82,20 @@ func check(target, path string) error {
 	default:
 		return fmt.Errorf("unsupported target %q", target)
 	}
+}
+
+// checkStamp refuses a release binary stamped as built from a changed tree:
+// nobody could rebuild it from the tag. make release passes -buildvcs=false.
+func checkStamp(info *buildinfo.BuildInfo) error {
+	if strings.HasSuffix(info.Main.Version, "+dirty") {
+		return fmt.Errorf("dirty module version %q", info.Main.Version)
+	}
+	for _, s := range info.Settings {
+		if s.Key == "vcs.modified" && s.Value == "true" {
+			return fmt.Errorf("built from a modified tree (vcs.modified=true)")
+		}
+	}
+	return nil
 }
 
 func checkELF(progs []*elf.Prog) error {

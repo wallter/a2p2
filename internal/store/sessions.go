@@ -22,7 +22,7 @@ func (s *Store) SessionName(ctx context.Context, session string, now time.Time) 
 		return "", false, nil
 	}
 	if err == nil && used < ms(now.Add(-24*time.Hour)) {
-		_, err = s.db.ExecContext(ctx, `UPDATE sessions SET used_at = ? WHERE session = ?`, ms(now), session)
+		err = s.NameSession(ctx, session, label, named, now)
 	}
 	return label, named, err
 }
@@ -44,8 +44,8 @@ func (s *Store) NameSession(ctx context.Context, session, label string, named bo
 }
 
 // ForgetUnused takes back the registration of an agent of node that never sent,
-// listed or skipped a message and has no level of its own. Registered again, it gets what names it
-// (seedAddressed), so no mail to it is lost.
+// listed or skipped a message and has no level of its own. Registered again, it
+// gets what names it (seedAddressed), so no mail to it is lost.
 func (s *Store) ForgetUnused(ctx context.Context, node, id, label string) (forgotten bool, err error) {
 	var used bool
 	err = s.tx(ctx, func(tx *sql.Tx) error {

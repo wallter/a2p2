@@ -21,7 +21,6 @@ import (
 var ErrNotFound = errors.New("not found")
 
 type Store struct {
-	txHook            atomic.Pointer[func(write bool, began time.Time)]
 	testHook          func(point string) error
 	summaryHook       func(point string)
 	seedAddressedHook func(decoded int)
@@ -172,9 +171,6 @@ func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
-	}
-	if h := s.txHook.Load(); h != nil {
-		defer (*h)(true, time.Now())
 	}
 	ts := &txState{s: s, write: true}
 	txStates.Store(tx, ts)

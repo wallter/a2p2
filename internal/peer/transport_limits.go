@@ -12,10 +12,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-type MemberHandler interface {
-	SharesRoom(node string) bool
-}
-
 type srcCount struct {
 	key string
 	max int

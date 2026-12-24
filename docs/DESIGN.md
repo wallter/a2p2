@@ -33,8 +33,7 @@ signed records directly.
 
 For a concrete check of step 3, run the [restart test](TESTING.md#run-one-scenario).
 The [requirement register](TRACE.md) links each [requirement](REQUIREMENTS.md)
-to the available evidence. See the [decisions](DECISIONS.md) and
-[build history](design/09-how-this-was-built.md) for the rationale.
+to the available evidence. See the [decisions](DECISIONS.md) for the rationale.
 
 **Reading the references.** D2 and N1 above are requirement IDs.
 [M4] is rule 4 of the [membership model](../internal/members/FINDINGS.md).
@@ -160,7 +159,6 @@ the corresponding protocol sections.
 | 6d. Surfaces | [06d-tools.md](design/06d-tools.md) | The MCP tool set, the page's Needs you, alerts, one daemon per home, networking and client_ref | internal/mcpshim, internal/web, internal/harness, internal/localapi, cmd/a2p2 |
 | 7. Trust changes | [07-trust-changes.md](design/07-trust-changes.md) | Joining, invites, admin requests, permissions and removals | internal/node, internal/store, internal/peer |
 | 8. Failure handling | [08-failure-handling.md](design/08-failure-handling.md) | The fault table: sleep, crash, lost disk, restore, clock, removal, forks, relay and withholder | internal/node, internal/model/delivery |
-| 9. How this was built | [09-how-this-was-built.md](design/09-how-this-was-built.md) | Build history: the decisions log | — |
 | 10. Known gaps and limits | [10-known-gaps-and-limits.md](design/10-known-gaps-and-limits.md) | The design review's findings and what was accepted | — |
 | 11a. Reachability: net check | [11a-net-check.md](design/11a-net-check.md) | net check, everything a2p2 contacts, connection diagnoses, dial-back and members that connect in | internal/peer, internal/node, cmd/a2p2 |
 | 11b. Reachability: addresses | [11b-addresses.md](design/11b-addresses.md) | N1, IPv6 and the rule for addresses from another machine's word | internal/node, internal/peer |

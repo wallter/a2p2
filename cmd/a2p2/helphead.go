@@ -33,7 +33,7 @@ var helpHeads = map[string]string{
 	"allow":     "a2p2 allow setup --room ROOM [--machine ID]... | setup --join --from ID | list | stop [ID] | dismiss [ID]\n  Let agents on this computer connect two computers while you are away. At a terminal only, but for list.",
 	"secret":    "a2p2 secret send --room R (--to-machine ID | --room-members) [--ttl 30m] < FILE | exec ID --env VAR -- CMD... | list | revoke ID\n  Hand a secret to other machines of a room through memory only, never in a message, and run a command with it in an environment variable. Off unless config.json has \"secrets\": true.",
 	"mcp":       "a2p2 mcp --harness NAME [--name LABEL] [--lead AGENT]\n  The stdio MCP server a harness launches; not run by hand.",
-	"hook":      "a2p2 hook --harness NAME --event EVENT [--as LABEL]\n  Handle an event from a harness. The harness runs this command automatically; The mail is that of the session, unless --as or A2P2_NAME names an agent.",
+	"hook":      "a2p2 hook --harness NAME --event EVENT [--as LABEL]\n  Handle an event from a harness. The harness runs this command automatically. The mail is that of the session, unless --as or A2P2_NAME names an agent.",
 	"daemon":    "a2p2 daemon [--wait]\n  Run the local daemon in the foreground. Use --wait in a service to take over when the current daemon exits.",
 	"stop":      "a2p2 stop\n  Stop this machine's daemon.",
 }

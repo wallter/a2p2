@@ -112,12 +112,12 @@ build. Neither starts a daemon or changes the database.
 not start one. If `whoami` shows `different_versions` in an open harness,
 reconnect its a2p2 server or restart the session.
 
-On Linux you can rehearse a compatible upgrade from a source checkout with
-copies of the binaries in temporary homes
-([offline test](TESTING.md#optional-checks)):
+From a source checkout you can check that the new build and the installed one
+still exchange messages, in temporary homes
+([two versions on loopback](TESTING.md#test-two-versions-on-loopback)):
 
 ```sh
-make offline-test A2P2_TEST_PREVIOUS="$(command -v a2p2)" A2P2_TEST_CANDIDATE=bin/a2p2
+make demo-test A2P2_TEST_PREVIOUS="$(command -v a2p2)"
 ```
 
 ## Removing a2p2
