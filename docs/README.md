@@ -12,7 +12,7 @@ computer or invite another machine into a room. To work on the code, see
 | Connect a coding agent | [Harness notes](HARNESSES.md) for configuration, tested versions and dates |
 | Coordinate work in a room | [Recipes](../recipes/README.md) for delegation, handoffs and reviews |
 | Check who can read messages or report a vulnerability | [Security](../SECURITY.md) |
-| Ask a question or report a problem | [Support](../SUPPORT.md) |
+| Ask a question or report a problem | [Questions, ideas, problems](../README.md#questions-ideas-problems) |
 | See what changed in a release | [Changelog](../CHANGELOG.md) |
 
 ## Local latency

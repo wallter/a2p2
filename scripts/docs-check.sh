@@ -11,7 +11,7 @@
 # 2. docs/DECISIONS.md: every entry in the log has exactly one row in the
 #    index, and every row links to that entry or to the archive in tag v0.19.0.
 # 3. Every relative Markdown link in README.md, AGENTS.md, CONTRIBUTING.md,
-#    SECURITY.md, SUPPORT.md, llms.txt and Markdown in docs, recipes and skills
+#    SECURITY.md, llms.txt and Markdown in docs, recipes and skills
 #    resolves. Each Markdown anchor is a heading or an
 #    <a id> there. Links in code spans and fenced blocks are not links.
 # 4. No tracked file holds the conflict markers of a merge.
@@ -105,7 +105,7 @@ case $rc in
 esac
 
 # --- 3. the documents' relative links ---------------------------------------
-scan_files=(README.md AGENTS.md CONTRIBUTING.md SECURITY.md SUPPORT.md llms.txt)
+scan_files=(README.md AGENTS.md CONTRIBUTING.md SECURITY.md llms.txt)
 while IFS= read -r f; do scan_files+=("$f"); done \
   < <(find docs recipes skills -name '*.md' | sort)
 
