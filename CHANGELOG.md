@@ -22,6 +22,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   machine to update. Before, it only looked quiet.
 - `whoami` and `status --agent` say in one line which messages you sent to
   somebody by name got no answer (1 hour to 3 days).
+- Recipe [through an SSH server](recipes/over-ssh.md), for two computers that
+  cannot reach each other.
 
 ### Changed
 
@@ -30,6 +32,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   it; others exchange messages as before.
 - You no longer have to stop a2p2 and copy `~/.a2p2` by hand before an upgrade. A
   systemd unit of your own needs `RestartPreventExitStatus=4 5 6`.
+- `a2p2 join` notices an approval within 5 seconds. Before, it asked less and less
+  often while the other person was still deciding, down to once a minute.
+- `a2p2 confirm` prints how to say hello after it let a computer in.
+- `a2p2 net check --invite` asks for the invite at a terminal instead of waiting
+  silently, and tells the joining side what to do.
 - Short lists show only rooms with something to say; the rest are counted.
 - `status` shows file sizes in one readable form. An unknown long flag is named
   with two dashes.
@@ -42,6 +49,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   is there or is given up, and `a2p2 wait` tells of it again.
 - `send --replaces` accepts the same `--to` again and refuses only a change.
 - `send local hello` is refused like any other room name typed as the first word.
+- `a2p2 status` no longer lists a waiting join for a room this computer is already
+  in; following its advice left the room.
 
 ### Removed
 
