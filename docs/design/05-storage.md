@@ -1,22 +1,16 @@
 ## 5. Storage
 
-**Not modelled: schema** (PROTOCOL 8). A new database is made in one step at
-schema version 25, the baseline (then step 25 to 26: `streams.linked`, and
-step 26 to 27: `records_missing`), which is exactly the schema the code reads
-and writes, and nothing else (D110). A home at version 24 is brought to 25 in
-one step; changes after the baseline are steps appended to
-`store.migrations`. Version 26 adds `streams.linked`, the highest position of a
-stream that a first record of the same author links; a stream is a head while
-it differs from `contig`, which keeps the head bound (PROTOCOL P7b, D155) one
-query. The step fills it from the held headers in one grouped pass. Version 27
-adds the partial covering index `records_missing` (`records(created, id, room)
-WHERE reason = 'missing'`) so `MissingBetween` seeks missing rows without
-scanning live records (D156). Wire version 3 refuses at start every
-database made before it (and an older home's key), saying to move the home
-aside; so does a database below schema version 24, since the steps that
-would upgrade it are gone (D106). If an older WAL-mode database has
-no write-ahead log, the header suffices to refuse it without creating
-an empty log. With a log, a read-only SQLite connection sees committed
+**Not modelled: schema** ([PROTOCOL 8](../protocol/08-schema.md), which
+alone gives the version numbers). A new database is made in one step at
+the baseline (D110) and then, like a home from the oldest version a2p2
+opens, takes the steps appended after it in `store.migrations`; the
+result is exactly the schema the code reads and writes, and nothing
+else. Wire version 3 refuses at start every database made before it (and
+an older home's key), saying to move the home aside; so does a database
+older than the oldest version a2p2 opens, since the steps that would
+upgrade it are gone (D106). If an older WAL-mode database has no
+write-ahead log, the header suffices to refuse it without creating an
+empty log. With a log, a read-only SQLite connection sees committed
 migrations that the header alone would miss.
 
 The explicit `version --schema` check (D130) shares the startup reader.
@@ -35,11 +29,10 @@ for an older schema and 5 for a newer one. The launching client
 reports the refusal as soon as its child exits. Other child exits leave
 the socket wait active because another starter may have won the lock.
 The client neither reads the database nor copies log contents into
-its output. The identity
-file, the database and its write-ahead log are left unchanged (SQLite may
-make its `-shm` index, derived from the log). Every database this version
-opens was made at version 24 or 25 (D75, D89, D110). In stage 1,
-the machine keeps signed headers and read state for the room's life.
+its output. The identity file, the database and its write-ahead log are
+left unchanged (SQLite may make its `-shm` index, derived from the log).
+In stage 1, the machine keeps signed headers and read state for the
+room's life.
 `DECISIONS.md` entries justify the tables.
 
 Each send, response application, request log and offer application, Seen,

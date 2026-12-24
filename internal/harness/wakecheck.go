@@ -12,7 +12,7 @@ const (
 	StatusNotChecked = "not_checked" // nothing is known
 )
 
-const codexRecipe = "https://github.com/wallter/a2p2/blob/main/recipes/codex-wake.md"
+const codexRecipe = "https://github.com/wallter/a2p2/blob/main/docs/HARNESSES.md#codex-wake"
 
 // wakeCheck answers whether mail can wake an idle session of a harness that
 // a2p2 is installed in: how, or why not and what to do.
