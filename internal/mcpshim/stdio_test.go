@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -133,15 +134,25 @@ func TestACancelledCallDoesNotHoldASwapAndABatchPreventsIt(t *testing.T) {
 // that the daemon posts it once.
 func TestASendCutShortByAnUpgradeIsHandedOverWithItsReference(t *testing.T) {
 	t.Parallel()
-	var refs []string
+	var mu sync.Mutex // the daemon answers calls of several connections
+	var sent []string
+	take := func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		was := sent
+		sent = nil
+		return was
+	}
 	c := fakeDaemon(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/send"):
 			var q localapi.SendReq
 			_ = json.NewDecoder(r.Body).Decode(&q)
-			refs = append(refs, q.ClientRef)
+			sent = append(sent, q.ClientRef)
 			panic(http.ErrAbortHandler)
-		case len(refs) > 0:
+		case len(sent) > 0:
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = io.WriteString(w, `{"error":"no","code":"`+node.ErrorVersion+`"}`)
 		default:
@@ -152,12 +163,12 @@ func TestASendCutShortByAnUpgradeIsHandedOverWithItsReference(t *testing.T) {
 		name string
 		meta mcp.Meta
 	}{{"first", nil}, {"handed over once before", mcp.Meta{metaAgain: map[string]any{"ref": "KNOWN"}}}} {
-		refs = nil
 		sh := newShim(c, "test", "a", "/w")
 		sh.ensureDaemon = func(context.Context) error { return nil }
 		sh.superseded = func(_ context.Context, must bool) bool { return must }
 		cs := serveTest(t, sh.server("v0"))
 		_, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Meta: tc.meta, Name: "send", Arguments: map[string]any{"text": "hi"}})
+		refs := take()
 		var e *jsonrpc.Error
 		var back struct{ Carried carried }
 		if !errors.As(err, &e) || e.Code != codeAgain || json.Unmarshal(e.Data, &back) != nil || len(refs) != 1 || back.Carried.Ref != refs[0] || refs[0] == "" {
@@ -168,10 +179,10 @@ func TestASendCutShortByAnUpgradeIsHandedOverWithItsReference(t *testing.T) {
 		}
 		sh.superseded = func(context.Context, bool) bool { return false }
 		if tc.meta == nil {
-			refs = nil
 			if r := refusal(t, cs, "send", map[string]any{"text": "hi"}); r.Code != node.ErrorSendUncertain {
 				t.Fatalf("with no newer program: %+v", r)
 			}
+			take()
 		}
 	}
 }
