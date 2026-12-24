@@ -80,12 +80,24 @@ func TestAWaitingPullIsAnsweredWithTheNewRecordInOneRequest(t *testing.T) {
 	b.mustPull(room, a, PullOpts{})
 	got := watchAnswers(net, b.id)
 	var id string
-	st, err := waitedPull(t, a, b, room, func() { id = a.send(room, "alice", "hello") })
+	st, err := waitedPull(t, a, b, room, func() {
+		*a.clock = a.clock.Add(30 * time.Second)
+		id = a.send(room, "alice", "hello")
+	})
 	if err != nil || st.Requests != 1 || st.Stored != 1 || !st.Closed || got.digests+got.other != 0 {
 		t.Fatalf("%+v %v, answers %+v; want one request that brings the record and closes", st, err, got)
 	}
 	if h, ok := b.held(room, id); !ok || h.Reason != store.ReasonLive {
 		t.Fatalf("b holds %+v %v", h, ok)
+	}
+	if err := b.st.View(context.Background(), func(rd *store.Reader) error {
+		heard, err := rd.LastHeard(a.id)
+		if !heard[a.id].Equal(*b.clock) {
+			t.Errorf("b heard from a at %v, want the time of the push %v", heard[a.id], *b.clock)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
 	if st := b.mustPull(room, a, PullOpts{}); st.Requests != 1 || st.Same != 1 {
 		t.Fatalf("the next pull: %+v, want one answer that nothing differs", st)

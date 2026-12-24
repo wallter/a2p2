@@ -364,10 +364,10 @@ func (x *Exchange) apply(ctx context.Context, room, peer string, gen int64, p pr
 			}
 			switch {
 			case !a.observed:
-			case a.closed:
-				err = observe(tx, room, peer, st, own.rows(), plog, p.at, true)
+			case a.closed: // dated now: the request is as old as the wait, older than what it brought
+				err = observe(tx, room, peer, st, own.rows(), plog, now, true)
 			case resp.pushed():
-				err = tx.ObserveLog(room, peer, p.at, plog)
+				err = tx.ObserveLog(room, peer, now, plog)
 			case resp.Same && (p.req.Seen == "" || p.req.Seen == p.req.Sum):
 				err = observe(tx, room, peer, st, p.own.rows(), plog, p.at, true)
 			case resp.Same:
