@@ -22,6 +22,7 @@ CREATE INDEX records_parent ON records (room, parent);
 CREATE INDEX records_thread ON records (room, thread);
 CREATE INDEX records_expiry ON records (created) WHERE reason IN ('live', 'missing');
 CREATE INDEX records_missing ON records(created, id, room) WHERE reason = 'missing';
+CREATE INDEX records_writers ON records (room, agent, author, created) WHERE kind = 'message';
 CREATE TABLE streams (
   room TEXT NOT NULL, author TEXT NOT NULL, epoch TEXT NOT NULL,
   contig INTEGER NOT NULL, known INTEGER NOT NULL DEFAULT 0, known_at INTEGER NOT NULL DEFAULT 0, known_from TEXT NOT NULL DEFAULT '', linked INTEGER NOT NULL DEFAULT 0,
