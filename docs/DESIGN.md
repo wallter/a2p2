@@ -164,3 +164,4 @@ the corresponding protocol sections.
 | 11a. Reachability: net check | [11a-net-check.md](design/11a-net-check.md) | net check, everything a2p2 contacts, connection diagnoses, dial-back and members that connect in | internal/peer, internal/node, cmd/a2p2 |
 | 11b. Reachability: addresses | [11b-addresses.md](design/11b-addresses.md) | N1, IPv6 and the rule for addresses from another machine's word | internal/addrbook, internal/node, internal/peer |
 | 12. Attachments | [12-attachments.md](design/12-attachments.md) | How a message carries files: the header commitment, the manifest, serving, upload and carry, and bounds | internal/node, internal/store, internal/core |
+| 13. Remote Control: rights | [13a-remote-rights.md](design/13a-remote-rights.md) | Who may see and write on this computer from another one: grants, the entries in `config.json`, the closed list of operations and the log | internal/remote, internal/node, internal/store, internal/localapi |

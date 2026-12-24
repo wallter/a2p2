@@ -1,0 +1,60 @@
+## 13. Remote Control: who may see and write here
+
+A person can let another computer of theirs read this one's sessions and messages and
+write as them (D230). This section is about the rights. How a request arrives is not part
+of it: `internal/remote` knows neither HTTP nor TLS nor SQL.
+
+**A grant.** `a2p2 allow remote --computer ID` stores a row in `grants`: the computer's
+full id, what it may do, and the date it ends (90 days unless `--for` says otherwise, at
+most 365). `see` reads; `write` also writes, and is not given without `see`. `approve` is
+kept for later and refused now. Only a person at a terminal can give a grant, and the two
+computers must share a room at that moment. Sharing a room gives no right by itself.
+
+**Every request is judged anew.** `remote.Serve` gets the id that the connection proved
+and asks `Surface.RemoteRights` before each operation. No grant, a stopped or expired one,
+no shared room any more and a missing right all get the same answer, "not allowed". An
+operation that began before the grant ended is finished.
+
+- A grant ends with its time, `a2p2 allow stop`, a newer grant for the same computer, or
+  the last shared room. The end is stored within a minute, and a clock set back does not
+  undo it.
+- `config.json` can hold grants for a computer that a script sets up:
+  `"remote": [{"computer": "FULL ID", "may": ["see", "write"], "until": "2027-03-31"}]`.
+  It is read when the daemon starts; a bad entry stops the daemon with the reason, a date
+  that is over does not. An entry may come before the shared room and counts while one is
+  shared. `until` includes that day, in UTC.
+- An entry counts once. `a2p2 allow stop` ends it for good, also after a restart and when
+  the same entry is written again. An entry with another date or other rights is a new
+  grant. One taken out of the file ends, and counts again when it is put back.
+
+**What can be asked.** `remote.Ops` is the whole list, each with its right and its fields.
+A field that is not listed is refused, and so is an operation that is not.
+
+| Right | Operations |
+|---|---|
+| `see` | `status` (short), `rooms`, `history`, `search`, `thread`, `trace`, `sessions`, `agents`, `requests` |
+| `write` | `send` (also an answer: `reply_to`, `reply_version`), `ack` |
+
+Nothing in it confirms a request, changes a setting or a room, gives a file's content or
+gives, extends or shows a grant. `Serve` has no way to a third computer.
+
+- **Reading marks nothing.** `see` gives what the page here shows, and no receipt and no
+  "seen" is recorded: the person's mail here stays unread. `ack` and an answer do mark
+  that one message, as they do on the page.
+- **A message from elsewhere is a normal message of the person here.** Its record does not
+  say where it was typed; the log does. It can direct agents, also those that ask for no
+  permission, and the offer says so.
+- **A write is done once.** Its key and the asking computer's id make the `client_ref` of
+  the send ([6d](06d-tools.md)), so a repeated one gets the first result for 30 days, also
+  after a restart. The same key with another text is refused.
+- **Limits.** Arguments 64 KiB, a result 1 MiB, 10 seconds. `history`, `search` and
+  `thread` stop at 256 KiB of messages and say `more`; the next page is asked with
+  `before` or `after`.
+
+**The log.** `a2p2 remote log` shows when, which computer, the operation, the room or the
+agents written to, and the result; never a text. Every write that was done has a line.
+Reads, refusals and repeats have one a day for each kind, so that a page that asks every
+few seconds neither wears the disk nor pushes the writes out. The last 2,000 lines are
+kept. A refused computer that shares no room gets no line.
+
+Grants show in `a2p2 allow list`, `a2p2 status`, the alerts and the page until dismissed.

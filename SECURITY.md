@@ -258,6 +258,23 @@ and `--person` does not override that.
   network, until `a2p2 net off`. If the permission ends unused, networking it turned on
   closes within a minute.
 
+### Another computer that may see and write
+
+`a2p2 allow remote` lets one other computer read all your sessions and messages here and
+write as you. No computer has this right because it shares a room.
+
+- **Whoever controls that computer has these rights**, also a program or an agent that runs
+  there as you. What it writes can direct your agents, also those that act without asking.
+  Give `--may see` if reading is enough.
+- It cannot confirm requests, change settings, get the content of files, or give itself
+  more or longer rights. It cannot pass a request on to a third computer.
+- The right is checked for each request. `a2p2 allow stop`, its date and leaving the last
+  shared room end it. The other computer keeps what it read.
+- `a2p2 remote log` lists each write, and reads once a day. A message's record does not say
+  that it was written from elsewhere.
+- Who can change `config.json` can give the same right, as they can run a2p2 as you. A
+  backup from before an `a2p2 allow stop` brings the grant back when it is restored.
+
 ### What an agent can attach
 
 Text in a room can steer an agent into naming a path for a send.

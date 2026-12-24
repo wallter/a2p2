@@ -261,6 +261,30 @@ early; `a2p2 net off` and `a2p2 room remove` undo what was set up. Without
 for security is in [SECURITY.md](../SECURITY.md). It works only for a room
 whose one admin is the first computer.
 
+## Let another computer of yours read and write here
+
+Two computers that share a room only exchange that room's messages. To let one of them
+also read everything on the other and write there as you, allow it on the computer that is
+to be seen, in your own terminal:
+
+```sh
+a2p2 allow remote --computer "FULL ID OF THE OTHER"
+```
+
+It shows what the other computer can do and until when (90 days; `--for 30d` changes that),
+and asks you to type yes. `--may see` allows only reading. `a2p2 allow list` shows it,
+`a2p2 remote log` what the other computer did, and `a2p2 allow stop` ends it at once.
+
+For a computer without a screen, put it into `config.json` in the home before the daemon
+starts:
+
+```json
+{"remote": [{"computer": "FULL ID", "may": ["see", "write"], "until": "2027-03-31"}]}
+```
+
+`a2p2 allow stop` wins over the file. What this means for security is in
+[SECURITY.md](../SECURITY.md#another-computer-that-may-see-and-write).
+
 ## Hub deployment
 
 One always-on member listens at an address everyone can reach. Laptops run

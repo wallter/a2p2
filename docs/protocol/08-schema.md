@@ -1,4 +1,4 @@
-## 8. Schema: version 29
+## 8. Schema: version 30
 
 Use [`version --check-schema`](07-local-api-and-cli.md) to compare a home
 with the build's migration range before opening it for writes.
@@ -9,7 +9,7 @@ The schema version is SQLite's `user_version`; `application_id` is
 step appended to `store.migrations`, and a later baseline may take the steps
 in and raise `oldestVersion` (D110, D209).
 
-This version opens 27 to 29. Versions v0.9.0 to v0.19.0 wrote 27, v0.20.0 wrote 28. An older
+This version opens 27 to 30. Versions v0.9.0 to v0.19.0 wrote 27, v0.20.0 wrote 28, v0.21.0 and v0.22.0 wrote 29. An older
 database is refused unchanged. The refusal says what to do: one of version 24
 to 26 is opened once by v0.19.0, which brings it to 27. An older
 version refuses a newer home as newer than it supports; the way back is the copy
@@ -19,6 +19,9 @@ version refuses a newer home as newer than it supports; the way back is the copy
 
 All due steps run in one transaction. If one fails, the home stays at its old
 version as it was (`TestAStepThatFailsLeavesTheHomeAtVersion27AsItWas`).
+
+The step from 29 to 30 (D230) adds the tables `grants` and `remote_log`, both empty
+(`TestTheStepTo30AddsTheGrantsAndKeepsAVersion29Home`).
 
 The step from 28 to 29 (D225) replaces the row of `cursors` for each agent and
 stream with marks ([DESIGN 6a](../design/06a-inbox.md#positions-d225)). It adds
@@ -66,7 +69,9 @@ The step from 27 to 28:
 | `joins` (joiner side) | `invite` (SHA-384 of the secret), `room`, `label`, `create_id`, `role`, `history`, `member`, `admin` (full key), `addrs`, `gen`, `expires_at`, `state`, `reason`, `created_at`, `pinned_gen`, `admin_name` (the admin machine's name from the preview, display only), `allowance`; written before `accept` is sent and kept afterwards, so an invite is used once | `invite`; (`room`,`state`); (`allowance`) where not empty |
 | `requests` | `id`, `kind`, `room`, `node`, `name`, `role`, `action` (admit, admit as admin, promote, remove, second, rejoin), `history`, `seconds` (the entry by another admin this request would match), `created_at`, `state`, `decided_at`, `entries`, `reason` (why it failed), `admins` (how many admins the room had when a request that makes an admin was raised; if that has changed at approval the request fails), `not_caught_up` (the person approved although this machine had not checked the room's log with another member since starting), `draft`, `terms`, `allowance`, `allowed_by` | `id`; (`room`,`state`) |
 | `allowances` | `id`, `kind` (`room`, `join`), `room` (id), `machines` (JSON list of full node ids), `places`, `used`, `net`, `listen`, `net_base` (the networking decision in force when it was given), `net_request` and `net_off` (the decisions made and taken back under it), `created`, `expires`, `seen` (the latest time noticed while open), `ended`, `why`, `invites`, `refusals`, `refusal` (the latest reason), `let_in` (JSON list of the places used), `label`, `rev`, `dismissed` (D98); times in milliseconds; local only, kept after it ended | `id` |
+| `grants` | `id`, `kind` (`computer`; `device` is kept for later), `who` (the full id), `may` (`see`, `see,write`), `origin` (`terminal`, `config`), `created`, `until`, `used`, `ended` (0: open), `why`, `rev`, `dismissed` (D230); times in milliseconds; local only, kept after it ended, which keeps a stopped entry of `config.json` stopped | `id`; one open row for each (`kind`,`who`) |
 | `client_refs` | `agent`, `ref`, `digest`, `room`, `record`, `created`, `at` (D90): a program's key for one send, so a send repeated after a lost answer writes no second message | (`agent`,`ref`); (`at`) |
+| `remote_log` | `at`, `who` (full id of the computer that asked), `op`, `about` (a room id or the agents written to), `result`: what other computers did here (D230), never a text; the newest 2,000 rows | none |
 | `room_files` | `room`, `mode`, `ask` (D102: whether the person is asked before agents here send files) | `room` |
 | `sessions` | `session` (`<harness>:<id>`), `label` (the name it goes by), `named` (1: chosen, 0: derived; a derived name never replaces a chosen one), `used_at`; a row unused for 30 days is swept | `session` |
 

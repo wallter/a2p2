@@ -1,6 +1,6 @@
 "use strict";
-// What needs a decision or a look: requests to approve, and what agents did under a
-// permission while the person was away.
+// What needs a decision or a look: requests to approve, the permissions the person
+// gave, and what was done under them.
 
 function approvalLabel(r) {
   if (r.kind === "send_files") return "Approve send with files";
