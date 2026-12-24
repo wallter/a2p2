@@ -30,11 +30,15 @@ Update now: the database changes, and this release fixes mail that came twice an
   Codex asks you once to approve the hook. OpenCode and Pi ask for no permission,
   so mail wakes them only with `"wake": "always"` in `config.json`.
 - `a2p2 doctor` says for each harness whether mail wakes it, and why not.
-- `a2p2 wait` prints the new messages and ends. The next `a2p2 wait` of the agent
-  marks them read, so one command per wake is enough. It has no time limit unless
-  `--wait SECONDS` gives one, and lets a burst settle for 2 seconds (`--settle`).
+- `a2p2 wait` prints the new messages and ends. The next `a2p2 wait` of the same
+  session marks them read, so one command per wake is enough. Mail that a wait
+  printed in a session that has ended comes again in the next one. It has no time
+  limit unless `--wait SECONDS` gives one, and lets a burst settle for 2 seconds
+  (`--settle`).
+- A wait whose time is up says how much is unread that did not wake it.
 - A wait goes on through an upgrade: it starts the installed version in its place
-  with the time it has left, and waits quietly for a daemon that is away.
+  with the time it has left. It starts a daemon that crashed, and waits quietly for
+  one that was stopped.
 - One session has one a2p2 name and one inbox for its tools, shell commands and
   hooks (Claude Code and Codex; shell and hooks in Antigravity). Name a running
   session with the tool `whoami {"name"}` or `a2p2 whoami --name NAME`; the answer
@@ -205,13 +209,13 @@ Also removed:
 
 ### Fixed
 
+- In a shell inside two harnesses, such as Codex started by Claude Code, a command
+  without `--as` read the mail of the outer agent. It is refused now and asks for
+  `--as NAME`.
 - A Claude Code session that skips permission prompts was told nothing when mail
   could not wake it. Now the person sees why.
 - A message answered with `reply` came back as unread until its page was
   confirmed.
-- In a shell inside two harnesses, such as Codex started by Claude Code, a command
-  without `--as` read the mail of the outer agent. It is refused now and asks for
-  `--as NAME`.
 - Two Claude Code or Codex sessions in one folder no longer get each other's
   notices.
 - On the page, a name typed after `@` without choosing it from the menu addressed

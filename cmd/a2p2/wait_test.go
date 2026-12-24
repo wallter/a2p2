@@ -282,7 +282,7 @@ func TestAStoppedWaitSaysSoInOneLine(t *testing.T) {
 	d.untilListening(t, "bob")
 	stop()
 	r.finished(t)
-	if exitCode(r.err) != 3 || r.out != "wait stopped: no new mail for bob\n" || r.serr != "" {
+	if exitCode(r.err) != 3 || r.out != "wait stopped\n" || r.serr != "" {
 		t.Fatalf("%q %q %v", r.out, r.serr, r.err)
 	}
 }

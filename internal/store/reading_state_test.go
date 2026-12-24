@@ -32,7 +32,7 @@ func TestEachWriteOfTheReadingStateChangesItsVersion(t *testing.T) {
 			_, err := s.ShowAt(ctx, "bob", testRoom, 0, []Shown{{Key: "k", Version: "v", Msg: "m"}}, nil)
 			return err
 		}},
-		{"a report of a receipt", func() error { return s.ChangeShown(ctx, "bob", read, ShownListed, ShownPrinted) }},
+		{"a report of a receipt", func() error { return s.Printed(ctx, "bob", "claude:s1", read) }},
 		{"a confirmation", func() error {
 			return s.Seen(ctx, "bob", testRoom, func(*Reader) (SeenPlan, error) { return SeenPlan{Reads: read}, nil })
 		}},

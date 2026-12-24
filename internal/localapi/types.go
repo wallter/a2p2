@@ -145,6 +145,8 @@ type (
 		Confirm  bool  `json:"confirm,omitempty"`
 		Signal   bool  `json:"signal,omitempty"`
 		Hook     bool  `json:"hook,omitempty"`
+		// Session is the ID of the harness session that waits, as in Session.ID.
+		Session string `json:"session,omitempty"`
 	}
 	ListenReq struct {
 		Kind  string    `json:"kind"` // node.ListenWait and the others
@@ -228,11 +230,13 @@ type (
 		ToYou    int         `json:"to_you,omitempty"`
 		Signal   []SeenEntry `json:"signal,omitempty"`
 		Replaced bool        `json:"replaced,omitempty"`
+		NoWake   int         `json:"no_wake,omitempty"` // unread, but it does not end a wait
 	}
 	ReportedReq struct {
 		Agent   string      `json:"agent"`
 		Entries []SeenEntry `json:"entries"`
-		Signal  bool        `json:"signal,omitempty"` // only signalled, no text shown
+		Signal  bool        `json:"signal,omitempty"`  // only signalled, no text shown
+		Session string      `json:"session,omitempty"` // of the wait
 	}
 
 	EarlierRoom struct {

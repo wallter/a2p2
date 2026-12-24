@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 )
 
@@ -18,7 +19,7 @@ func RequestMarkKey(id string) string { return requestMarkPrefix + id }
 // How a message was shown to the agent.
 const (
 	ShownListed  = 0
-	ShownPrinted = 1 // whole, by a wait: the agent's next wait marks it seen
+	ShownPrinted = 1 // whole, by a wait: the next wait of the same session marks it seen
 	ShownCut     = 2 // only the start of its text: unread until a read gives it whole
 	ShownRest    = 3 // cut, and given whole since: read once the reader reports that
 )
@@ -34,7 +35,19 @@ type Shown struct {
 type Receipt struct {
 	Version string
 	How     int
+	// printedBy lists the harness sessions whose waits printed it, "" if one of
+	// them is not known.
+	printedBy string
 }
+
+// PrintedFor says whether a wait printed the message in this session. A session
+// that is not known, on either side, counts as the same.
+func (r Receipt) PrintedFor(session string) bool {
+	return r.How == ShownPrinted && (session == "" || r.printedBy == "" || slices.Contains(strings.Fields(r.printedBy), session))
+}
+
+// maxPrintedBy bounds the list of sessions, in bytes; a longer one starts anew.
+const maxPrintedBy = 512
 
 func (s *Store) Show(ctx context.Context, agent, room string, rows []Shown) error {
 	_, err := s.ShowAt(ctx, agent, room, 0, rows, nil)
@@ -125,14 +138,35 @@ func writeShown(tx *sql.Tx, agent, room string, batch []Shown) (sql.Result, erro
 		WHERE version <> excluded.version OR msg <> excluded.msg OR excluded.how > how OR how = ?3 AND excluded.how <> ?3`, args...)
 }
 
-// ChangeShown says that these versions, shown as from says, now count as to.
-func (s *Store) ChangeShown(ctx context.Context, agent string, reads []Read, from, to int) error {
+// Printed says that a wait printed these versions, which a read listed, in a
+// harness session.
+func (s *Store) Printed(ctx context.Context, agent, session string, reads []Read) error {
+	if len(session) > maxPrintedBy || strings.ContainsAny(session, " \t\r\n") {
+		session = ""
+	}
+	return s.changeShown(ctx, agent, reads, `how = ?4, printed_by = CASE
+			WHEN how = ?5 THEN ?6
+			WHEN ?6 = '' OR printed_by = '' THEN ''
+			WHEN instr(' ' || printed_by || ' ', ' ' || ?6 || ' ') > 0 THEN printed_by
+			WHEN length(printed_by) + length(?6) >= ?7 THEN ?6
+			ELSE printed_by || ' ' || ?6 END`,
+		"how IN (?4, ?5)", ShownPrinted, ShownListed, session, maxPrintedBy)
+}
+
+// CutIsWhole says that the start of these versions stands for all of them.
+func (s *Store) CutIsWhole(ctx context.Context, agent string, reads []Read) error {
+	return s.changeShown(ctx, agent, reads, "how = ?4", "how = ?5", ShownRest, ShownCut)
+}
+
+// changeShown sets columns of the receipts of these versions for which where
+// holds. The arguments of both start at ?4.
+func (s *Store) changeShown(ctx context.Context, agent string, reads []Read, set, where string, args ...any) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		stateOf(tx).inboxUnchanged = true
 		for _, r := range reads {
 			var room string // a key names a record, which is of one room
-			err := tx.QueryRow(`UPDATE shown SET how = ? WHERE agent = ? AND key = ? AND version = ? AND how = ? RETURNING room`,
-				to, agent, r.Key, r.Version, from).Scan(&room)
+			err := tx.QueryRow("UPDATE shown SET "+set+" WHERE agent = ?1 AND key = ?2 AND version = ?3 AND "+where+" RETURNING room",
+				append([]any{agent, r.Key, r.Version}, args...)...).Scan(&room)
 			switch {
 			case errors.Is(err, sql.ErrNoRows):
 			case err != nil:
@@ -212,7 +246,7 @@ func (rd *Reader) Receipts(agent, room string) (map[string]string, error) {
 
 // HowShown lists the agent's receipts in a room and how each was shown.
 func (rd *Reader) HowShown(agent, room string) (map[string]Receipt, error) {
-	rows, err := rd.tx.Query(`SELECT key, version, how FROM shown WHERE agent = ? AND room = ? AND key NOT LIKE 's:%'`, agent, room)
+	rows, err := rd.tx.Query(`SELECT key, version, how, printed_by FROM shown WHERE agent = ? AND room = ? AND key NOT LIKE 's:%'`, agent, room)
 	if err != nil {
 		return nil, err
 	}
@@ -221,7 +255,7 @@ func (rd *Reader) HowShown(agent, room string) (map[string]Receipt, error) {
 	for rows.Next() {
 		var k string
 		var r Receipt
-		if err := rows.Scan(&k, &r.Version, &r.How); err != nil {
+		if err := rows.Scan(&k, &r.Version, &r.How, &r.printedBy); err != nil {
 			return nil, err
 		}
 		out[k] = r

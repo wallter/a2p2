@@ -407,10 +407,16 @@ agent's program reported that it delivered it.
 - `inbox` marks what it returned whole, after the CLI has written it. An
   answer lost after that is found with `recent` or `a2p2 history`.
 - `wait` marks nothing. It reports what it printed (`Surface.Reported`), and
-  the next `wait` of the agent marks that seen (`WaitOpts.Confirm`), as far as
-  its own filters cover it. The agent has had a turn in between. An `inbox`
-  read before that returns the same mail again and marks it. So a wait that
-  nobody read loses nothing.
+  the next `wait` of the same harness session marks that seen (`WaitOpts.Confirm`),
+  as far as its own filters cover it. The agent has had a turn in between. An
+  `inbox` read before that returns the same mail again and marks it.
+- What a wait printed in another session is still new here: a wait may outlive its
+  harness and print to nobody, and `/clear` ends a session too. The next wait
+  prints it again, and hooks and counts treat it as unread
+  (`TestMailPrintedInOneSessionStaysUnreadInAnother`). A session that is not known, on
+  either side, counts as the same: in a shell without a session ID the mail of a
+  dead session is marked by the next wait. What a reader cuts off (`| head`)
+  counts as printed.
 - A message cut to fit a page stays unread and leads every page. `seen` answers
   `cut`, a reply leaves it unread, and `ack` is refused. When a thread view,
   history or a larger page then gives it whole, that entry says `completes`, and the
@@ -428,13 +434,15 @@ One place decides whether an agent may lack the rest of a text (`cutTexts` in
 `TestAnEditBetweenTheViewAndItsReportStaysUnread`).
 
 The state is in the table `shown`, with the version: `how` is 0 for listed, 1
-for printed by a wait, 2 for cut and 3 for cut and given whole since. It
-survives a restart of the daemon.
+for printed by a wait, 2 for cut and 3 for cut and given whole since.
+`printed_by` lists the sessions that got the print. It is a list so that two open
+sessions with one name do not print the same mail to each other for ever: each
+confirms its own print. It survives a restart of the daemon.
 
-While mail printed by a wait is still unread, the hooks leave it out
-(`hookSilence`, 4 hours): under Antigravity the hook runs on the very turn
-that the wait started. The time covers a long turn, and bounds how long the
-mail of a session that ended without another wait goes unsaid.
+While mail printed by a wait is still unread, the hooks of that session leave it
+out (`hookSilence`, 4 hours): under Antigravity the hook runs on the very turn
+that the wait started. The time covers a long turn, and where the session is not
+known bounds how long the mail of one that ended without another wait goes unsaid.
 
 **`a2p2 wait`.** `Surface.WaitMail` waits for unread mail that no wait has
 printed, and answers once with a page of it as `inbox` would. The CLI prints
@@ -463,11 +471,20 @@ level `all`. What is left at level `addressed`, a post that starts with
 reads is not woken by each post; it gets them with its next mail or `inbox`.
 The rule misses two cases. One who wrote there lately is still woken by each
 such post: level `none`, or a room of their own for the two, is the answer. And
-an announcement does not wake an agent that never writes in that room.
+an announcement does not wake an agent that never writes in that room. A wait whose
+time is up says how much is unread that did not wake it (`WaitView.NoWake`), a
+message that it printed only in part included.
 
-**A daemon that is stopped or replaced during a wait.** The wait tries again,
-after 2 s growing to 30 s, says nothing, and never starts a daemon, so
-`a2p2 stop` holds until somebody runs a command or a tool call. If the time of
+**A daemon that is stopped, crashes or is replaced during a wait.** The wait
+tries again, after 2 s growing to 30 s, and says nothing. A daemon that stops
+removes its socket; then the wait starts none, so `a2p2 stop` holds until somebody
+runs a command or a tool call. A daemon that was killed leaves a socket that refuses.
+If it refuses twice in a row, the wait starts the daemon as any command does,
+about 6 s after the crash, in which a service has started its own again
+(`TestAWaitStartsADaemonThatCrashedButNoneThatWasStopped`). Of several waits that
+do so at once, the lock of the home lets one daemon run. If it does not start,
+the wait ends with that error. `a2p2 stop` after a crash removes the socket. The
+watch and the wake hook use the same loop. If the time of
 `--wait` is up while the daemon is away, it ends with exit 7.
 
 A daemon with another number of the local API refuses the call. The command
@@ -555,7 +572,8 @@ that no read has shown at its current version, and shows no text. The daemon
 grants it only if nothing else listens for the label. An ordinary wait that
 opens ends it, and both refusals are `not_allowed`, on which the hook ends. It
 reports the signal, then starts the turn; if the report is lost, the next hook
-signals the same mail once more. While the daemon is away it retries for as long
+signals the same mail once more. While the daemon is away it retries, or starts
+one that crashed, for as long
 as the session lives, with pauses of 2 s growing to 30 s: it cannot tell the
 session anything without starting a turn, and ending would leave it deaf. If a
 daemon of another local API number comes during its wait, the hook starts one

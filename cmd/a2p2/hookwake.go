@@ -43,7 +43,7 @@ func (c *cmd) hookWake(cl *localapi.Client, name, agent string, call harness.Wak
 	} else {
 		go whileParentLives(ctx, end, os.Getppid, parentEvery)
 	}
-	w := mailWait{cl: cl, pace: c.pace, q: localapi.MailReq{Hook: true, SettleMS: settleDefault * 1000,
+	w := mailWait{cl: cl, pace: c.pace, home: c.home, q: localapi.MailReq{Hook: true, Session: harness.SessionOf(name, call.Session, getenv).ID, SettleMS: settleDefault * 1000,
 		InboxReq: localapi.InboxReq{Agent: agent, Listen: &localapi.ListenReq{Kind: node.ListenHook, Since: time.Now()}}}}
 	for {
 		res, _, err := w.next(ctx)

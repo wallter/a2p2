@@ -104,7 +104,7 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		cl, ok := daemon.Running(ctx, c.home)
 		if !ok {
 
-			if _, err := os.Stat(c.home); err != nil || daemon.WaitStopped(c.home, 0) {
+			if _, err := os.Stat(c.home); err != nil || daemon.ForgetCrash(c.home) {
 				_, err := fmt.Fprintln(c.stdout(), "not running")
 				return err
 			}

@@ -52,7 +52,7 @@ func (e *surfEnv) printed(agent string, v WaitView) {
 	for _, x := range v.Entries {
 		reads = append(reads, store.Read{Key: x.Key, Version: x.Version})
 	}
-	if err := e.s.Reported(context.Background(), agent, reads, false); err != nil {
+	if err := e.s.Reported(context.Background(), agent, "", reads, false); err != nil {
 		e.t.Fatal(err)
 	}
 }
