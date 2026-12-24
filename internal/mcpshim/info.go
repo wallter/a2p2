@@ -74,48 +74,14 @@ const hookWakeHint = "Addressed mail wakes this session when it is idle. Start n
 const hookOpenHint = "A wake hook waits for this agent's mail, maybe for another session. Start no `a2p2 wait`. Check inbox between steps."
 
 type whoamiIn struct {
-	Name string `json:"name,omitempty" jsonschema:"adopt once before reading if unpinned"`
-}
-
-func (sh *shim) rename(ctx context.Context, name string) error {
-	name = strings.TrimSpace(name)
-	clean := core.CleanLabel(name)
-	if node.IsPerson(name) || node.IsPerson(clean) {
-		return inputError("the label \"human\" is reserved for the person on this machine")
-	}
-	if !core.ValidLabel(name) || clean != name {
-		return inputError("name must be a valid label (1-56 chars: letters, digits, . _ -; starting and ending with a letter or digit)")
-	}
-	sh.mu.Lock()
-	defer sh.mu.Unlock()
-	if sh.pinned {
-		return inputError("label is fixed by --name or A2P2_NAME for this session")
-	}
-	if sh.renamed {
-		if name == sh.label {
-			return nil
-		}
-		return inputError("label was already set for this session")
-	}
-	if sh.readMessages || sh.activeInbox > 0 {
-		return inputError("cannot change label after reading messages in this session")
-	}
-	if err := personHarness(sh.harness); err != nil {
-		return err
-	}
-	var a store.Agent
-	if err := sh.c.Call(ctx, "register", localapi.RegisterReq{Harness: sh.harness, Label: name, Cwd: sh.cwd}, &a); err != nil {
-		return err
-	}
-	sh.label = name
-	sh.id = a.ID
-	sh.renamed = true
-	return nil
+	Name string `json:"name,omitempty" jsonschema:"names this session"`
 }
 
 func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
+	var before string
 	if in.Name != "" {
-		if err := sh.rename(ctx, in.Name); err != nil {
+		var err error
+		if before, err = sh.rename(ctx, in.Name); err != nil {
 			return "", err
 		}
 	}
@@ -179,6 +145,9 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 	if sh.version != "" && st.Version != "" && sh.version != st.Version {
 		out["different_versions"] = map[string]string{"mcp": sh.version, "daemon": st.Version}
 	}
+	if before != "" {
+		out["before"] = before
+	}
 	if st.IDShared {
 		out["machine_id_shared"] = true
 	}
@@ -203,11 +172,14 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 	return jsonOut(out)
 }
 
-// hookFinds asks the daemon as the session's hook does. In a folder of several
-// agents a hook without a name waits for none of them (D203).
+// hookFinds asks the daemon as the session's hook does.
 func (sh *shim) hookFinds(ctx context.Context, id string) bool {
 	var u localapi.Unread
-	err := sh.c.Call(ctx, "unread", localapi.UnreadReq{Harness: sh.harness, Label: os.Getenv("A2P2_NAME"), Cwd: sh.cwd}, &u)
+	at, shared := sh.sessionOf(ctx)
+	if !shared {
+		at = localapi.Session{}
+	}
+	err := sh.c.Call(ctx, "unread", localapi.UnreadReq{Harness: sh.harness, Label: os.Getenv("A2P2_NAME"), Cwd: sh.cwd, Session: at}, &u)
 	return err == nil && u.Agent == id
 }
 

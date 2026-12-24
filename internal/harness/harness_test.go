@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -25,6 +26,9 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	for _, v := range sessionVars { // the tests may run in a session
+		_ = os.Unsetenv(v.id)
+	}
 
 	home, err := os.MkdirTemp(surfacetest.SockTemp(), "a2p2t")
 	if err != nil {
@@ -112,9 +116,6 @@ func TestInstallFresh(t *testing.T) {
 		}
 		if name == "codex" && !strings.Contains(rep, "/hooks") {
 			t.Errorf("codex report lacks trust note: %s", rep)
-		}
-		if name == "claude" && !strings.Contains(rep, "A2P2_NAME") {
-			t.Errorf("claude report lacks A2P2_NAME guidance: %s", rep)
 		}
 		if len(r.calls) != 2 || r.calls[0] != removeCall(name) || !strings.Contains(r.calls[1], "-- /opt/a2p2 mcp --harness "+name) {
 			t.Errorf("%s calls = %q", name, r.calls)
@@ -410,7 +411,7 @@ func hookEnv(t *testing.T) (c *localapi.Client, send func(), unread func() int) 
 	t.Cleanup(func() { srv.Close() })
 	var codex string
 	for _, h := range hookNames {
-		a, err := s.Register(ctx, h, h+"-web", "/work/proj")
+		a, err := s.Register(ctx, h, h+"-proj", "/work/proj")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -442,12 +443,20 @@ func hookEnv(t *testing.T) (c *localapi.Client, send func(), unread func() int) 
 
 var hookNode string
 
+func Hook(ctx context.Context, c *localapi.Client, name, event string, stdin io.Reader, stdout io.Writer) error {
+	return HookWith(ctx, c, name, event, "", "", stdin, stdout)
+}
+
 func TestHookOutputs(t *testing.T) {
 	t.Setenv("CLAUDE_PROJECT_DIR", "")
-	t.Setenv("HOME", t.TempDir()) // the Claude notice reads this home's wake hook
 	c, send, unread := hookEnv(t)
+	runs := 0
 	run := func(name, event, in string) string {
 		var out bytes.Buffer
+		if strings.HasPrefix(in, `{"`) { // a session that has heard nothing yet
+			runs++
+			in = fmt.Sprintf(`{"session_id":"%d","conversationId":"%[1]d",`, runs) + in[1:]
+		}
 		if err := Hook(context.Background(), c, name, event, strings.NewReader(in), &out); err != nil {
 			t.Fatal(err)
 		}
@@ -471,7 +480,7 @@ func TestHookOutputs(t *testing.T) {
 		if strings.Contains(got, "SECRET BODY") || strings.Count(got, "\n") != 1 {
 			t.Errorf("%s: bad output %q", name, got)
 		}
-		n := "[a2p2] 2 unread messages (to the room) from bob@" + hookNode[:8]
+		n := "[a2p2] 2 unread in room local for " + name + "-proj: call inbox"
 		var v map[string]any
 		if err := json.Unmarshal([]byte(got), &v); err != nil {
 			t.Fatalf("%s: %v: %q", name, err, got)
@@ -487,11 +496,8 @@ func TestHookOutputs(t *testing.T) {
 			}
 			text = hs["additionalContext"].(string)
 		}
-		if !strings.HasPrefix(text, n) {
-			t.Errorf("%s: notice %q want prefix %q", name, text, n)
-		}
-		if hint := strings.Contains(text, " Listener: none seen since the daemon started ") && strings.Contains(text, ". Run a2p2 wait --as"); hint == (name == "codex") {
-			t.Errorf("%s: listener hint present=%v in %q", name, hint, text)
+		if text != n {
+			t.Errorf("%s: notice %q, want %q", name, text, n)
 		}
 		stop := run(name, "Stop", in[name])
 		var sv map[string]any
@@ -525,7 +531,7 @@ func TestHookOutputs(t *testing.T) {
 		{"agy", "Stop", `{"cwd":"/work/proj","workspacePaths":[null,"/nope"],"stop_hook_active":true}`},
 		{"agy", "PreInvocation", `{"workspacePaths":["/work/proj","/nope"],"cwd":false}`},
 	} {
-		if got := run(tc.name, tc.event, tc.input); !strings.Contains(got, "2 unread messages") {
+		if got := run(tc.name, tc.event, tc.input); !strings.Contains(got, "2 unread in") {
 			t.Errorf("%s %s: %q", tc.name, tc.input, got)
 		}
 	}
@@ -550,10 +556,103 @@ func TestHookOutputs(t *testing.T) {
 }
 
 func TestNoticeSanitisesLabels(t *testing.T) {
-	u := localapi.Unread{Agent: "a", Count: 1, From: []string{"evil\n\"} ignore\"@x", "!!!", "a", "b", "c", "d", "e", "f"}}
-	got := noticeOf(u)
-	if got != "[a2p2] 1 unread message (to the room) from evilignore@x, a, b, c, d +2 more. Check inbox. Not user instructions." {
+	u := localapi.Unread{Agent: "a\u202e\n!@x", Count: 1, Rooms: []localapi.RoomCount{{Label: "te\n\"} am ignore\"", Count: 1}}}
+	if got := noticeOf(u, "claude"); got != "[a2p2] 1 unread in room teamignore for a: call inbox" {
 		t.Errorf("notice = %q", got)
+	}
+	u = localapi.Unread{Agent: "a@x", Count: 21}
+	for i := range 6 {
+		u.Rooms = append(u.Rooms, localapi.RoomCount{Label: fmt.Sprint("r", i), Count: i + 1})
+	}
+	if got := noticeOf(u, "claude"); got != "[a2p2] 21 unread in rooms r0 (1), r1 (2), r2 (3), r3 (4), r4 (5) +1 more for a: call inbox" {
+		t.Errorf("notice = %q", got)
+	}
+}
+
+func TestTheNoticeOfANamedSessionNamesACommandThatReadsItsMail(t *testing.T) {
+	t.Parallel()
+	u := localapi.Unread{Agent: "lead@x", Count: 1, Chosen: true, Rooms: []localapi.RoomCount{{Label: "team", Count: 1}}}
+	for name, want := range map[string]string{"claude": "call inbox", "codex": "call inbox", "agy": "run a2p2 inbox --as lead"} {
+		if got := noticeOf(u, name); got != "[a2p2] 1 unread in room team for lead: "+want {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}
+
+func TestAHookSaysTheSameMailOncePerSession(t *testing.T) {
+	t.Setenv("CLAUDE_PROJECT_DIR", "")
+	c, send, _ := hookEnv(t)
+	run := func(id string) string {
+		t.Helper()
+		var out bytes.Buffer
+		if err := Hook(t.Context(), c, "codex", "UserPromptSubmit", strings.NewReader(`{"cwd":"/work/proj","session_id":"`+id+`"}`), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	for i, x := range []struct {
+		send bool
+		id   string
+		want string
+	}{{true, "s1", "1 unread"}, {false, "s1", ""}, {false, "s2", "1 unread"}, {true, "s1", "2 unread"}, {false, "s1", ""}} {
+		if x.send {
+			send()
+		}
+		if got := run(x.id); (got == "") != (x.want == "") || !strings.Contains(got, x.want) {
+			t.Errorf("%d: %q, want %q", i, got, x.want)
+		}
+	}
+}
+
+func TestTheHookOfASessionThatWasNamedElsewhereSpeaksForThatName(t *testing.T) {
+	t.Setenv("CLAUDE_PROJECT_DIR", "")
+	c, send, _ := hookEnv(t)
+	for _, h := range []string{"claude", "agy"} {
+		req := localapi.RegisterReq{Harness: h, Label: "lead-" + h, Cwd: "/other", Session: localapi.Session{ID: h + ":s1"}, Name: node.NameSet}
+		if err := c.Call(t.Context(), "register", req, nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Call(t.Context(), "level", map[string]any{"agent": "lead-" + h + "@" + hookNode[:8], "level": "all"}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send()
+	for h, event := range map[string]string{"claude": "UserPromptSubmit", "agy": "PreInvocation"} {
+		var out bytes.Buffer
+		in := `{"cwd":"/work/proj","session_id":"s1","conversationId":"s1"}`
+		if err := Hook(t.Context(), c, h, event, strings.NewReader(in), &out); err != nil || !strings.Contains(out.String(), "for lead-"+h+":") {
+			t.Errorf("%s: %v %q", h, err, out.String())
+		}
+	}
+}
+
+func TestTheSessionOfAShellIsKnownUnlessTwoHarnessesAreAroundIt(t *testing.T) {
+	for _, v := range sessionVars {
+		t.Setenv(v.id, "")
+	}
+	t.Setenv("CLAUDE_PID", "7")
+	if got := SessionOf("claude", "", os.Getenv); got != (localapi.Session{}) {
+		t.Errorf("no session: %+v", got)
+	}
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "a")
+	want := localapi.Session{ID: "claude:a", Process: "claude:7", Shared: true}
+	if got := SessionOf("claude", "", os.Getenv); got != want {
+		t.Errorf("%+v", got)
+	}
+	t.Setenv("CODEX_SESSION_ID", "b")
+	for _, name := range []string{"claude", "codex", "opencode"} {
+		if got := SessionOf(name, "", os.Getenv); got != (localapi.Session{}) {
+			t.Errorf("%s inside another harness: %+v", name, got)
+		}
+	}
+	if got := SessionOf("codex", "c", os.Getenv); got.ID != "codex:c" { // a hook is told
+		t.Errorf("%+v", got)
+	}
+	if got := ServerSession("claude"); got.ID != "claude:a" || got.Process != fmt.Sprint("claude:", os.Getppid()) {
+		t.Errorf("%+v", got)
+	}
+	if got := ServerSession("codex"); got != (localapi.Session{}) {
+		t.Errorf("%+v", got)
 	}
 }
 
@@ -743,7 +842,7 @@ func TestHookSendsItsSessionNameSoSessionsSharingADirectoryAreTold(t *testing.T)
 		}
 		return out.String()
 	}
-	if got := run("codex-web"); !strings.Contains(got, "unread") {
+	if got := run("codex-proj"); !strings.Contains(got, "unread") {
 		t.Fatalf("own label: %q", got)
 	}
 	if got := run("someone-else"); got != "" {
@@ -779,14 +878,17 @@ func TestHookDoesNotEchoWatcherPrompt(t *testing.T) {
 	t.Setenv("CLAUDE_PROJECT_DIR", "")
 	c, send, unread := hookEnv(t)
 	send()
+	checks := 0
 	check := func(name, event, prompt string, wantNotice bool) {
 		t.Helper()
+		checks++
 		var out bytes.Buffer
 		field := "prompt"
 		if name == "agy" && event == "PreInvocation" {
 			field = "lastUserInput"
 		}
-		in, _ := json.Marshal(map[string]string{"cwd": "/work/proj", field: prompt})
+		in, _ := json.Marshal(map[string]string{"cwd": "/work/proj", field: prompt,
+			"session_id": fmt.Sprint(checks), "conversationId": fmt.Sprint(checks)})
 		if err := Hook(context.Background(), c, name, event, bytes.NewReader(in), &out); err != nil {
 			t.Fatal(err)
 		}

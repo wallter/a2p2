@@ -3,13 +3,8 @@
 The inbox is the model's walk from each agent's cursors [R7]: winning text,
 `expired`, withdraw and replace notices, `late`, and what it waits for. Only
 Seen moves a cursor, confirming exactly the keys and versions a full inbox
-read listed (its receipts, below); the hook prints a count and sender labels, never
-message text ([harness notes](../HARNESSES.md#what-the-hook-prints)). The hook counts
-nonempty sender labels and formats at most five. It keeps this machine’s
-person in the list even when their first message comes later. Attribution
-uses the original writer IDs before display sanitisation. Multiple
-local agents share a single origin label only when both sender lists
-match and every writer is an ordinary agent.
+read listed (its receipts, below); the hook prints one line, once for each piece
+of news ([harness notes](../HARNESSES.md#what-the-hook-prints)).
 
 Claude Code, Codex and Antigravity get the MCP server and a hook; OpenCode and Hermes
 Agent get the MCP server only, and Pi, which has no MCP, a skill that
@@ -106,9 +101,45 @@ The `peers` tool lists each local agent's `last_active` in `local_agents`
 the daemon selects the newest 25, adds the listening ones, and the shim
 applies the rule of D187; `local_agents_omitted` counts the rest, D96), and the CLI `status` and the local API's
 `status` show it too; a label that registered long ago and is not active
-may be dead, which `last_seen` alone could not say. The unread hook accepts
-`--as LABEL` (preferring it over `A2P2_NAME`) so that sessions sharing a
-harness and a directory are told apart (issue 9, D177).
+may be dead, which `last_seen` alone could not say.
+
+**One session, one name (D208).** The MCP tools, the shell commands and the hooks
+of one harness session act as one agent. `A2P2_NAME` at the start wins (`--as` on
+one command, `--name` for one MCP server). Else it is the name of the session, which
+the table `sessions` keeps by `<harness>:<session id>`:
+
+| Harness | The ID in a shell | in a hook (stdin) | in the MCP server |
+|---|---|---|---|
+| Claude Code | `CLAUDE_CODE_SESSION_ID` | `session_id` | the variable, at its start only |
+| Codex | `CODEX_SESSION_ID` | `session_id` | `_meta.sessionId` of each call |
+| Antigravity | `ANTIGRAVITY_CONVERSATION_ID` | `conversationId` | not known |
+
+- The MCP server gives the session the automatic name `<harness>-<folder>` when it
+  registers, so that `peers` lists an agent that has said nothing yet (D205).
+- `whoami {"name"}`, `a2p2 whoami --name` and the first `a2p2 wait` or marking
+  `a2p2 inbox` with `--as X` choose another name. A later `--as Y` acts as Y for that
+  command only, since a sub-agent has the session ID of its parent; so does an `--as`
+  that names an agent of another harness. The last `whoami` wins.
+- Claude Code gives hooks and shells a new ID at `/clear`, and none to its running
+  MCP server. The daemon remembers the last ID of each Claude Code process (the
+  server's parent, `CLAUDE_PID` elsewhere). A shell or hook with a new ID and no name
+  takes over the name of the ID before it; a server that starts does not, because a
+  process number may come back. After a daemon restart the next hook or command
+  tells it again.
+- The tools of Claude Code and Codex ask for the session's name before each call.
+- When a session gets another name, its automatic one is taken back if it never
+  sent, listed or skipped anything, has no level of its own, no open wait and no
+  unread mail that names it. Else it stays, and the answer says how much mail it has
+  and how to read it. Another session with that automatic name registers it again at
+  its next call or hook. Mail sent to it meanwhile is not lost: a label that
+  registers gets what names it.
+- A shell with the variables of two harnesses, such as Codex started by Claude Code,
+  is in no known session.
+- A name unused for 30 days is swept.
+
+Where the tools do not know the session (OpenCode, Hermes, Pi, Antigravity before it
+has a name) the folder decides. In Claude Code and Codex a session without a name takes
+only an agent with the automatic name of the folder: the others belong to other sessions.
 
 **Which agent a folder belongs to (D200).** An agent's shell and its hooks use
 one rule: `--as`, then `A2P2_NAME`, then the agent of the same harness
@@ -117,9 +148,9 @@ folder that holds `.git` (a worktree's `.git` is a file), then a new name after
 that project folder (outside a repository, after the current folder). Paths are
 compared with links resolved. A shell that finds several names in that folder
 takes the only one used in the last three days, and otherwise asks for `--as`
-and lists them. A hook that finds several takes none for its own (D203): the wake
-hook does not wait, and the unread notice says only which of them have unread mail
-and how much, at most five, and how to name a session. A `Stop` hook of an earlier
+or a name for the session, and lists them. A hook that finds several takes none for
+its own (D203): the wake hook does not wait, and the unread notice says only which of
+them have unread mail and how much, at most five, and how to name the session. A `Stop` hook of an earlier
 version stays silent then, so that no turn is started for another session's mail. A
 named hook finds the agent of that label within the same folders; if there is
 none, it falls back to a pure CLI registration (`harness = "cli"` with an empty
@@ -180,8 +211,7 @@ shown they passed, with those its own confirmation passed (`InboxView.Older`). I
 effort: if something else moved the cursor first, such as a plain `seen`, the line is
 missing. `inbox --peek` and a worker's tool, which has no history, don't ask.
 
-**Counts say whom the mail is for (D201).** `whoami`, `peek`, the hook's
-notice, the wait's line and `status --agent` count the unread mail that names
+**Counts say whom the mail is for (D201).** `whoami`, `peek`, the wait's line and `status --agent` count the unread mail that names
 the agent apart from what is to the whole room (`Entry.ToYou`, `to_you` in
 JSON, left out when 0). A notice of a change counts as its message does, and
 the outcome of the agent's own file request is for it. A room at level
@@ -412,9 +442,7 @@ details and late markers. Counting issues no receipts.
 The unfiltered inbox, `whoami` and hooks also count unconfirmed file
 decisions for the sender. Each room reads decisions and messages in
 the same snapshot. A preview shows only `(files sent)` or
-`(files declined)` for the decision. The local API includes
-`file_decisions` in the total and reports that subtotal when nonzero.
-The hook names writers only for the message count.
+`(files declined)` for the decision.
 With `--from` or `--first` only messages match.
 
 To confirm a page, the surface first finds rooms for all record keys in
@@ -428,15 +456,6 @@ input order, including duplicates and stale versions. The cursor walk
 always runs and stops each stream at its first unconfirmed item.
 Errors from either walk abort the transaction. A read error beyond
 both walks can surface later when a listing reaches that record.
-
-The hook notice adds "Listener: STATE. Run a2p2 wait --as LABEL in the
-background.", with the words of `Listener.Text` (DESIGN 6, which local agents
-are listening), when the `unread` answer carries `no_listener` (D166): at least
-one unread message, not only file decisions, and no open wait for the label
-(any scope, per label). The Codex hook leaves it out because a background exit
-does not wake a Codex session, and any hook does where the wake hook listens.
-Where only the setting `wake` keeps mail from waking the session, the notice and
-`whoami` say so and name the value that changes it (`harness.SettingNote`).
 
 The wake hook (D195, D214) is `a2p2 hook --harness NAME --event Wake`. Claude
 Code runs it at `Stop`, `SessionStart` (a resumed session would else be deaf
@@ -468,6 +487,9 @@ hook of the turn that a wake starts can end that turn before the model runs
 only there can a2p2 see that the person had stopped the turn before, after which
 mail starts nothing until the person types. For the others the hook reads the
 setting again before each turn.
+
+Where only the setting `wake` keeps mail from waking the session, `whoami` says
+so and names the value that changes it (`harness.SettingNote`).
 
 `uses_a2p2` in the `unread` answer says that the agent made a call in its own
 name less than 3 days ago, by its `last_active` (`agentused.go`), so it outlives the daemon. A

@@ -86,28 +86,3 @@ func TestStatusAndTheAgentBoardShowAnAgentListeningWhileItsWaitIsOpen(t *testing
 		time.Sleep(5 * time.Millisecond)
 	}
 }
-
-func TestUnreadReportsNoListenerOnlyForUnreadMailWhileNoWaitIsOpen(t *testing.T) {
-	t.Parallel()
-	a, _ := newPair(t)
-	alice := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "alice", Cwd: "/w/a"}).ID
-	bob := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "bob", Cwd: "/w/b"}).ID
-	unread := func() Unread { return call[Unread](t, a.c, "unread", UnreadReq{Agent: bob}) }
-	if u := unread(); u.Count != 0 || u.NoListener {
-		t.Fatalf("no mail: %+v", u)
-	}
-	call[SendResp](t, a.c, "send", SendReq{Agent: alice, Text: "hello", To: []string{bob}})
-	if u := unread(); u.Count != 1 || !u.NoListener {
-		t.Fatalf("unread mail and no wait: %+v", u)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go a.c.Call(ctx, "inbox", InboxReq{Agent: bob, WaitMS: 60000, First: []string{"NOPE"}}, nil)
-	deadline := time.Now().Add(10 * time.Second)
-	for unread().NoListener {
-		if time.Now().After(deadline) {
-			t.Fatal("still reported as not listening during an open wait")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-}

@@ -28,7 +28,7 @@ func TestAgyHookSpeaksOnlyAtTheStartOfATurn(t *testing.T) {
 		`"invocationNum":0,"surprise":{"a":1}`: true,
 	} {
 		var out bytes.Buffer
-		in := `{"workspacePaths":["/work/proj"],"lastUserInput":"fix the test",` + fields + `}`
+		in := `{"conversationId":` + string(mustJSON(t, fields)) + `,"workspacePaths":["/work/proj"],"lastUserInput":"fix the test",` + fields + `}`
 		if err := Hook(context.Background(), c, "agy", "PreInvocation", strings.NewReader(in), &out); err != nil {
 			t.Fatal(err)
 		}
@@ -51,7 +51,7 @@ func TestAgyHookSpeaksOnlyAtTheStartOfATurn(t *testing.T) {
 		}
 		text, _ := json.Marshal(v.Steps[0].Message.Text)
 		want := `{"injectSteps":[{"systemMessage":{"systemMessage":` + string(text) + `}}]}` + "\n"
-		if out.String() != want || !strings.HasPrefix(v.Steps[0].Message.Text, "[a2p2] 1 unread message (to the room) from bob@") {
+		if out.String() != want || !strings.HasPrefix(v.Steps[0].Message.Text, "[a2p2] 1 unread in room local for agy-proj: ") {
 			t.Errorf("%s: got %q", fields, out.String())
 		}
 	}

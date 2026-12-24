@@ -65,8 +65,7 @@ instead of 14), so `make check` and `make fast` do not reach the full ones.
 `make model` sets it and runs them without the race detector, and
 `make prerelease` includes it.
 
-The heavy targets (`check`, `check-linux`, `prerelease`, `chaos` and
-`bench-local`) run through [`scripts/heavy.py`](../scripts/heavy.py). When
+The heavy targets (`check`, `check-linux`, `prerelease` and `chaos`) run through [`scripts/heavy.py`](../scripts/heavy.py). When
 `~/.heavy.lock` exists on the machine, they take an exclusive advisory `flock`
 on it before starting so heavy runs across worktrees and repositories take
 turns; when the default file is absent, they run immediately and create
@@ -463,6 +462,7 @@ fails it (`scripts/gate.sh` `NAME/SECONDS`).
 | `check`: `windows`, `vet`, `fmt`, `licences`, `trace`, `recipes`, `release-test`, `web-js` | builds, vets, the register, the allow-list, workflows pinned, the page's script | I3, I4, I5, A3, A4 | 1 to 69 s each | about the same | | CI's `make check` on pull requests |
 | `check`: `install-test`, `demo-test` | the installer offline, the two-daemon demo | I1, I2 | 220 s, 18 s (about 60 and 15 s unloaded; slow only because `test` starved them) | 114 s, 14 s (188, 18 s beside the other worktrees) | | `demo-test` repeats a part of the daemon loopback tests through the CLI |
 | `model` | the delivery-model tests at full bounds, without the race detector | D1 to D10 | (none) | 48 s alone on the maintainer's Linux machine (2026-12-22) | 600 s | the `test` steps run the same tests at smaller bounds |
+| `fuzz` | every decoder under random input, 8 s a target, four at a time | no crash and no accepted malformed record, entry, token or page | (none) | (new) | 600 s | the seeds of each target run in the `test` steps |
 | `lint`, `vuln` | staticcheck, govulncheck | code health, known CVEs | 44 s, 25 s | about the same | 300 s each | CI's `make lint` |
 | `check-linux` | `go vet` and every race test on Linux | the Linux build and system calls (`tty_linux.go`, sockets, file modes) | 2282 s, failed (the same 10 s deadlines and two 30 m timeouts) | 999 s and 1054 s, passed | 1800 s | the whole `test` step, on another OS; the delivery model and budget tests are the same code on both |
 | `chaos` (mesh, 3 nodes) | real daemons kill -9'd, paused, disconnected and split; every member converges | D1, D3, D4, D6, D9, N1 (one outbound node), T9 (three admins) | 391 s: image 105 s (a Go build fighting the tests), containers 28 s, room 40 s, faults 110 s, settle 15 s, snapshot 92 s (75 s of it waiting for the scrub) | 144 s and 155 s, passed: image 4 s (cached layers), room 13 s, settle 2 s | 900 s | its message checks are repeated by the hub run; what only it covers: listeners pulling from listeners, three admins, a split into halves |
@@ -536,47 +536,11 @@ containers through kills, pauses and network splits (see
 
 ## Optional checks
 
-- `make offline-test` checks I6 on Linux with Python 3, GNU timeout and
-  `strace` installed. By default it builds from source. It traces the CLI,
-  daemon and MCP server in an empty home. The candidate CLI sends a
-  message with `--client-ref` and retries it after a daemon restart.
-  Fresh candidate MCP sessions also repeat the send before and after
-  the restart. Every retry must return the original ID with `already` set.
-  The original MCP reader confirms its earlier page and receives one copy alongside
-  a fresh post. A second restart tests an open CLI wait, which must
-  reconnect and signal once without consuming the message. A filtered
-  watcher then signals for that unread message. A third restart must
-  leave the watcher quiet through the grouping window, even when a
-  post outside its filter arrives. Editing the matching message must
-  trigger one more signal. MCP reads and confirms both messages while
-  the watcher stays open. The next matching post must wake the watcher
-  again and appear once in MCP. Finally the CLI attaches a file. The test
-  deletes the source and restarts the daemon. MCP checks the file metadata
-  and confirms the page while fetching the file. The test compares the
-  saved copy with the original, checks both results for the text and its
-  base64 encoding, then verifies the empty inbox with a separate CLI peek.
-  The test fails on an IPv4 or IPv6
-  connection attempt or send, or a change to the executable's SHA-256.
-  It covers that session only. Run it where tracing child processes is allowed.
-  The test prints the SHA-256 of each executable it ran. These optional
-  arguments take paths to trusted local Linux binaries. The test runs
-  copies in temporary homes. You can combine all three.
-  - `make offline-test A2P2_TEST_CANDIDATE=bin/a2p2` tests the specified
-    build without invoking Go. Use a candidate from current main that
-    supports schema checks, combined paging, CLI `--client-ref`, MCP
-    `client_ref`, `--listening`
-    and watcher replay suppression. Compare its printed
-    digest with the file you plan to install.
-  - `make offline-test A2P2_TEST_PREVIOUS=/path/to/previous` starts the
-    original daemon and MCP server with a compatible build, then switches
-    the daemon to the candidate. The original MCP server confirms its
-    earlier page, reads both messages and fetches the attachment. It must
-    support `fetch` with `seen`. Only older clients may omit the confirmation
-    count on fetch.
-  - `make offline-test A2P2_TEST_OLD=/path/to/v0.7.0` also creates a separate
-    home with an unsupported schema. It checks that the candidate explains
-    the refusal, preserves the database, log and identity, and leaves mail
-    readable by the original binary.
+- `make offline-test` checks I6 on Linux with `strace` and GNU timeout. It
+  traces every process of a session with networking off, which may not touch
+  IPv4 or IPv6, and of `scripts/demo.sh`, which may reach loopback only, and
+  checks that the executable is unchanged. `A2P2_TEST_CANDIDATE=bin/a2p2`
+  tests a built binary.
 - `A2P2_MODEL_DEEP=1 go test ./internal/members ./internal/model/delivery ./internal/node`
   uses larger search bounds and includes measurements. The last recorded
   deep membership run took 33 minutes.
@@ -597,9 +561,8 @@ containers through kills, pauses and network splits (see
   of the comparison); both are named there. The deep implementation test
   (`TestImplementationAgreesWithTheDeliveryModelOnRandomSchedules`) passed
   at seeds 1 to 12.
-- `go test ./internal/core -run '^$' -fuzz FuzzParseRecord -fuzztime 20s`
-  fuzzes the record parser. Use `FuzzParseEntry` for log entries and
-  `FuzzDecodeToken` for invite tokens.
+- `make fuzz` runs every fuzz target (`FUZZTIME=10m` for longer), `make
+  fuzz-core.FuzzParseRecord` one of them. `make prerelease` runs each for 8 s.
 - `make e2e HARNESS=claude` uses a logged-in Claude Code CLI and spends model
   tokens. The end-to-end runner also accepts `codex`, `agy` or `all`. The
   [harness notes](HARNESSES.md) list the versions and runs.
@@ -639,52 +602,9 @@ containers through kills, pauses and network splits (see
 - The chaos runs do not cut a file transfer in the middle of a chunk.
 - `install.sh`: a directory or link owned by another user (needs a second
   account) and ACLs. `install.ps1`: the ownership and junction refusals.
-- End-to-end throughput and memory. There are membership benchmarks and
-  measurements of request and response bytes, including
-  `TestPullSizesInASixtyFourMachineRoomAfterThirtyDaysOfDailyRestarts`.
-  The signature memo (D85), measured on 2026-12-07 on an M5 Pro under a
-  shared load of about 20 to 40, `internal/bench` before and after built
-  side by side and run alternately six times (medians): a full composite
-  verification 506 µs before, 512 µs after (the memo's hash and insert);
-  the same bytes verified again 505 µs before, 4.9 µs after; a record's
-  sign and self-check 1.04 ms and 1.05 ms; an in-process 200 B send
-  1.49 ms and 1.48 ms. In counts, a peer offered back 20 of its own
-  records checked all 20 in full before and none after
-  (`TestRecordsOfferedBackToTheirAuthorAreNotCheckedInFullAgain`).
-  `make bench-local` measures real daemons but is not in the gate. The
-  gate checks only query plans, not time:
-  `TestPerRecordLookupsSeekOnTheirKeyNotOnTheWholeRoom` (D56) requires
-  every step over `records`, including the withdraw guard's subquery, of
-  the lookups for a stored record's dependants and withdraws, what refers
-  to a message, its replies, its thread and its root, to be an index
-  search on the key. The pull summary no longer reads the room's records
-  (`internal/store/summary.go`); its cost by history is measured, not
-  gated, by `go test -tags bench -run TestBenchPullHistory ./internal/node/`.
-  `TestPruningAndMissingTextSeekTheirIndexes` checks that pruning and
-  `sqlMissingPairs` seek `records_expiry` and that `sqlMissingBetween` uses
-  the `records_missing` partial covering index with no temp B-tree (D156).
-  `TestMissingBetweenPagesByDateThenIDWithinTheWindow` checks the cursor when
-  dates tie. Missing-text searches skip both live and expired history.
-  Run `go test ./internal/node -run '^$' -bench '^BenchmarkPullOpening$' -benchmem`
-  to measure opening response checks, observation rows and selection of
-  differing authors for 4, 64 and 1,024 authors. Half have records.
-  This excludes storage, transport and subsequent detail requests.
-  Run `go test ./internal/node -run '^$' -bench '^BenchmarkWait(Rearm|Changed|Fingerprint)$' -benchmem`
-  to measure report tracking after the inbox scan. The quiet case checks
-  1,024 messages. The changed cases edit the first of 1,024 or 16,384
-  messages and include preparing the next mark. Fingerprint isolates
-  the batch ID calculation for 1, 16, 1,024 and 16,384 matches. Check
-  that allocations stay constant as the batch grows.
-  Run `go test ./internal/node -run '^$' -bench '^BenchmarkWaitMark(Fanout|Pressure)$' -benchmem`
-  to measure the cache in isolation. Fanout measures a single report at
-  14, 100 and 1,400 watchers. Pressure times eviction from a full cache
-  when a new report displaces 1, 2, 16 or 1,400 small sets. Both exclude
-  inbox reads, transport and adapter time.
-  Run `go test ./internal/node -run '^$' -bench '^Benchmark(LongThread|BranchPage)$' -benchmem`
-  to compare first, middle and final page costs and default recipient
-  selection on a 512-message thread. The branch benchmark reads a middle
-  page in both a chain and a set of direct replies. Both use a 4 KiB budget
-  with a fixed allowance for metadata. MCP measures the actual JSON.
-  `Writers` and the inbox's walk of unread stream tails
-  still grow with a room's history or its unread backlog, and nothing
-  bounds their time.
+- End-to-end throughput and memory. The gate checks query plans, not time:
+  `TestPerRecordLookupsSeekOnTheirKeyNotOnTheWholeRoom` (D56) and
+  `TestPruningAndMissingTextSeekTheirIndexes` (D156) require index searches.
+  The benchmarks that remain (`git grep 'func Benchmark'`) run with
+  `go test PACKAGE -run '^$' -bench NAME -benchmem`; the last figures are in
+  the [documentation index](README.md).

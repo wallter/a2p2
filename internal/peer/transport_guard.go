@@ -60,10 +60,6 @@ func (s *statusWriter) Write(p []byte) (int, error) {
 	return s.ResponseWriter.Write(p)
 }
 
-type InboundHandler interface {
-	Inbound(from, local string)
-}
-
 func routineStatus(code int) bool {
 	return code == http.StatusOK || code == http.StatusNoContent || code == http.StatusPartialContent
 }

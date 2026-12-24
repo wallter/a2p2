@@ -47,7 +47,6 @@ func TestDoctorSaysWhetherAnIdleClaudeSessionCanBeWoken(t *testing.T) {
 	}{
 		{"installed", "", func() {}, true, "", "asks for no permission (doctor cannot see that)", "", true},
 		{"always", daemon.WakeAlways, func() {}, true, "", "yes, once the agent has used a2p2", "", true},
-		{"a shared folder", "", func() {}, true, "", "in a folder that several agents use, only a session started with A2P2_NAME", "", true},
 		{"off", daemon.WakeOff, func() {}, false, StatusNo, `"off" in config.json`, "remove", true},
 		{"all hooks off", "", func() { writeHooks(t, user, strings.Replace(good, "{", `{"disableAllHooks":true,`, 1)) }, false, StatusNo, `"disableAllHooks" is on in ` + user, "remove", false},
 		{"all hooks off in the project", "", func() { writeHooks(t, project, `{"disableAllHooks":true}`) }, false, StatusNo, project, "remove", false},

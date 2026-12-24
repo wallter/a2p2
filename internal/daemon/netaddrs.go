@@ -68,10 +68,6 @@ func addrRank(a ifAddr, ip netip.Addr, defaults []netip.Addr) int {
 	}
 }
 
-func chooseAdvertised(addrs []ifAddr, port int) []string {
-	return chooseAdvertisedWith(addrs, port, nil)
-}
-
 func chooseAdvertisedWith(addrs []ifAddr, port int, defaults []netip.Addr) []string {
 	stable := map[string]bool{}
 	for _, a := range addrs {

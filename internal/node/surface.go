@@ -62,6 +62,7 @@ const MaybeRemovedText = "this machine may have been removed from this room; ask
 type Surface struct {
 	m         *Machine
 	act       activeMarks
+	sessions  sessionMemory
 	r         *Rooms
 	j         *Joiner
 	book      *AddrBook

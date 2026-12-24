@@ -473,10 +473,6 @@ func (s *Scheduler) succeeded(room, peer string) {
 	ps.ok++
 }
 
-func (s *Scheduler) failed(room, peer string, err error) {
-	s.failedAt(room, peer, err, -1)
-}
-
 func (s *Scheduler) failedAt(room, peer string, err error, gen int) {
 	now := s.o.Now()
 	s.mu.Lock()

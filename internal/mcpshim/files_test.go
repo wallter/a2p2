@@ -185,7 +185,7 @@ func TestFileDecisionsCountUntilTheSenderConfirms(t *testing.T) {
 			t.Errorf("identity counts %+v, want %d", rooms, want)
 		}
 		var hook localapi.Unread
-		if err := c.Call(t.Context(), "unread", localapi.UnreadReq{Agent: agent}, &hook); err != nil || hook.Count != want || hook.FileDecisions != want || len(hook.First) != 0 || len(hook.From) != 0 {
+		if err := c.Call(t.Context(), "unread", localapi.UnreadReq{Agent: agent}, &hook); err != nil || hook.Count != want || len(hook.First) != 0 {
 			t.Errorf("hook %+v %v, want %d with no sender or text", hook, err, want)
 		}
 		text := ok(t, a, "inbox", map[string]any{"peek": true, "room": "local"})

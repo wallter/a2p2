@@ -71,6 +71,8 @@ chmod +x "$pre_repo/scripts/stub.sh" "$pre_repo/scripts/heavy.py" "$pre_repo/scr
 cat >> "$pre_repo/Makefile" <<'EOF'
 public-check check lint vuln check-linux model chaos:
 	@scripts/stub.sh
+fuzz-%:
+	@scripts/stub.sh
 EOF
 (
   cd "$pre_repo" && git init -q && git config user.name test && git config user.email test@example.com &&
@@ -159,7 +161,7 @@ mkdir "$empty_home" || exit 2
 env -u HEAVY_LOCK -u HEAVY_HELD HOME="$empty_home" scripts/heavy.py true >/dev/null 2>&1; rc=$?
 [ "$rc" = 0 ] && [ ! -e "$empty_home/.heavy.lock" ] || bad "absent default lock created a file or failed (rc=$rc)"
 
-for target in check check-linux prerelease chaos bench-local; do
+for target in check check-linux prerelease chaos; do
   awk -v t="$target:" '$1 == t {found=1; next} found && /^\t/ {print; next} found {exit}' Makefile |
     grep -q 'scripts/heavy\.py' || bad "Makefile target $target does not call scripts/heavy.py"
 done

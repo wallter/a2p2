@@ -73,10 +73,6 @@ func (s *Surface) participants(ctx context.Context, room, sender, parent string,
 	return out, omitted, nil
 }
 
-func (s *Surface) addressees(ctx context.Context, room string, to []string) ([]core.Addressee, error) {
-	return s.addresseesWith(ctx, room, to, sendRoute{room: room})
-}
-
 func (s *Surface) addresseesWith(ctx context.Context, room string, to []string, route sendRoute) ([]core.Addressee, error) {
 	st, err := s.r.State(room)
 	if err != nil {

@@ -2,7 +2,6 @@ package harness
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/wallter/a2p2/internal/daemon"
 )
@@ -25,7 +24,7 @@ func wakeCheck(name string, o Options) Check {
 		c.Fix = "tell the agent to run a2p2 wait in the background after each turn"
 		if on := o.Waiting[name]; len(on) > 0 {
 			c.OK, c.Status, c.Fix = true, "", ""
-			c.Info = "yes, while a2p2 wait is open: now for " + strings.Join(on[:min(len(on), maxNamed)], ", ") + plusMore(len(on))
+			c.Info = "yes, while a2p2 wait is open: now for " + listed("", on)
 		}
 		return c
 	}
@@ -54,7 +53,7 @@ func wakeCheck(name string, o Options) Check {
 		c.Info, c.Fix = "not sure: the wake hook in "+path+" runs another a2p2: "+prog, c.Fix+", or correct that path"
 	default:
 		c.OK, c.Fix = true, ""
-		c.Info = "yes, once the agent has used a2p2, by the hook in " + path + "; in a folder that several agents use, only a session started with A2P2_NAME"
+		c.Info = "yes, once the agent has used a2p2, by the hook in " + path + ""
 		if name == "codex" {
 			c.Info += "; after you approved the hook with /hooks"
 		}

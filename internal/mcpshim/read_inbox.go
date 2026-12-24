@@ -146,14 +146,6 @@ func (in *inboxIn) prepare(maxWait int) (bool, error) {
 }
 
 func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
-	sh.mu.Lock()
-	sh.activeInbox++
-	sh.mu.Unlock()
-	defer func() {
-		sh.mu.Lock()
-		sh.activeInbox--
-		sh.mu.Unlock()
-	}()
 	viewOnly, err := in.prepare(sh.maxWait)
 	if err != nil {
 		return "", err
@@ -318,7 +310,6 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 	if err != nil || len(res.Entries) == 0 {
 		return text, err
 	}
-	sh.markRead()
 	seen := localapi.SeenReq{Agent: q.Agent, Entries: res.SeenEntries()}
 	if in.worker != nil { // which cannot read a cut message another way
 		seen.Entries = nil

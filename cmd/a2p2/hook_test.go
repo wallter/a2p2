@@ -55,7 +55,7 @@ func TestHookAsksOnlyForUnread(t *testing.T) {
 		if r.URL.Path != localapi.Prefix+"unread" {
 			t.Errorf("unexpected hook request %s", r.URL.Path)
 		}
-		_ = json.NewEncoder(w).Encode(localapi.Unread{Agent: "codex-project", Count: 1})
+		_ = json.NewEncoder(w).Encode(localapi.Unread{Agent: "codex-project", Count: 1, Rooms: []localapi.RoomCount{{Label: "team", Count: 1}}})
 	})}
 	defer srv.Close()
 	go srv.Serve(ln)
@@ -65,7 +65,7 @@ func TestHookAsksOnlyForUnread(t *testing.T) {
 	}
 	hookInput(t, "")
 	out, err := cli(t, "hook", "--harness", "codex", "--event", "UserPromptSubmit")
-	if err != nil || calls.Load() != 1 || !strings.Contains(out, "1 unread message") {
+	if err != nil || calls.Load() != 1 || !strings.Contains(out, "1 unread in room team for codex-project") {
 		t.Fatalf("hook made %d requests, output %q, error %v", calls.Load(), out, err)
 	}
 }
@@ -99,28 +99,33 @@ func TestHookHonorsAsFlagAndEnvForCLIRegisteredAgent(t *testing.T) {
 	if _, _, err := d.run(t, false, "", "inbox", "--as", "worker"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := d.run(t, false, "", "send", "--as", "alice", "--to", "worker", "wake up"); err != nil {
-		t.Fatal(err)
+	send := func() {
+		t.Helper()
+		if _, _, err := d.run(t, false, "", "send", "--as", "alice", "--to", "worker", "wake up"); err != nil {
+			t.Fatal(err)
+		}
 	}
-
+	send()
 	t.Setenv("A2P2_NAME", "")
 	hookInput(t, "")
 	out, err := cli(t, "hook", "--harness", "claude", "--event", "UserPromptSubmit", "--as", "worker")
-	if err != nil || !strings.Contains(out, "1 unread message") {
+	if err != nil || !strings.Contains(out, "1 unread in room local for worker") {
 		t.Fatalf("hook --as worker: output %q, error %v", out, err)
 	}
 
+	send()
 	t.Setenv("A2P2_NAME", "worker")
 	hookInput(t, "")
 	out, err = cli(t, "hook", "--harness", "claude", "--event", "UserPromptSubmit")
-	if err != nil || !strings.Contains(out, "1 unread message") {
+	if err != nil || !strings.Contains(out, "2 unread in room local for worker") {
 		t.Fatalf("A2P2_NAME=worker hook: output %q, error %v", out, err)
 	}
 
+	send()
 	t.Setenv("A2P2_NAME", "someone-else")
 	hookInput(t, "")
 	out, err = cli(t, "hook", "--harness", "claude", "--event", "UserPromptSubmit", "--as", "worker")
-	if err != nil || !strings.Contains(out, "1 unread message") {
+	if err != nil || !strings.Contains(out, "3 unread in room local for worker") {
 		t.Fatalf("hook --as should override A2P2_NAME: output %q, error %v", out, err)
 	}
 }

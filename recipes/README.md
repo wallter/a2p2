@@ -18,6 +18,7 @@ also without this repository.
 
 | Task | Recipe |
 |---|---|
+| Lose a computer, or replace its key | [Lost or stolen computer](lost-or-stolen-computer.md) |
 | Keep two heavy runs on one machine apart | [One at a time](one-at-a-time.md) |
 | Post once although a script retries | [Retry a send](retry-a-send.md) |
 | Attach a log or patch | [Sharing a file](sharing-a-file.md) |

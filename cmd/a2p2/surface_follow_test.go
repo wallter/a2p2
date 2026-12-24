@@ -72,7 +72,7 @@ func TestSubcommandHelpListsArgumentsPurposeAndHarnesses(t *testing.T) {
 
 func TestUnknownCommandsNamedLikeMCPToolsPointToTheCLIEquivalent(t *testing.T) {
 	for name, want := range map[string]string{
-		"whoami": "a2p2 status", "ask_human": "send --to human@MACHINE", "peers": "a2p2 room list ROOM",
+		"ask_human": "send --to human@MACHINE", "peers": "a2p2 room list ROOM",
 	} {
 		_, err := runTop(t, name)
 		if err == nil || !strings.Contains(err.Error(), want) {

@@ -22,7 +22,7 @@ func BenchmarkUnreadThread(b *testing.B) {
 	b.Run("hooks", func(b *testing.B) {
 		for b.Loop() {
 			u, err := e.s.Unread(ctx, reader, "", true)
-			if err != nil || u.Count != 256 || len(u.From) != 1 || len(u.First) != maxFirstLines {
+			if err != nil || u.Count != 256 || len(u.Reads) != 256 || len(u.First) != maxFirstLines {
 				b.Fatalf("%+v: %v", u, err)
 			}
 		}
@@ -137,7 +137,7 @@ func TestParentPreviewBoundaries(t *testing.T) {
 	}
 }
 
-func TestUnreadIncludesWritersBeyondPreviewLimit(t *testing.T) {
+func TestUnreadCountsMailBeyondPreviewLimit(t *testing.T) {
 	t.Parallel()
 	e := newSurf(t)
 	reader, a, b := e.agent("reader"), e.agent("alice"), e.agent("bob")
@@ -150,7 +150,7 @@ func TestUnreadIncludesWritersBeyondPreviewLimit(t *testing.T) {
 	e.send(SendInput{Agent: b, To: to, Text: "later"})
 	for _, lines := range []bool{false, true} {
 		u, err := e.s.Unread(t.Context(), reader, "", lines)
-		if err != nil || u.Count != maxFirstLines+1 || !slices.Equal(u.From, []string{a, b}) || !slices.Equal(u.FromHere, u.From) {
+		if err != nil || u.Count != maxFirstLines+1 || len(u.Reads) != u.Count {
 			t.Fatalf("%+v: %v", u, err)
 		}
 		if !lines {

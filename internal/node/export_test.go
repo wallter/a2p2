@@ -59,3 +59,15 @@ func (r *Rooms) CheckGen(room string, gen int64) error {
 	}
 	return nil
 }
+
+func (s *Scheduler) failed(room, peer string, err error) { s.failedAt(room, peer, err, -1) }
+
+func (w *roomWakes) inboxWoken() uint64 {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.woke
+}
+
+func (s *Surface) addressees(ctx context.Context, room string, to []string) ([]core.Addressee, error) {
+	return s.addresseesWith(ctx, room, to, sendRoute{room: room})
+}

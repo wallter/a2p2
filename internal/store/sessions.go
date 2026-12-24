@@ -14,10 +14,15 @@ const SessionRetention = 30 * 24 * time.Hour
 
 // SessionName is the label the session "<harness>:<id>" goes by, and whether it
 // was chosen (named) or only derived. A session without a row has the label "".
-func (s *Store) SessionName(ctx context.Context, session string) (label string, named bool, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT label, named FROM sessions WHERE session = ?`, session).Scan(&label, &named)
+// Asking is a use of the session, noted once a day.
+func (s *Store) SessionName(ctx context.Context, session string, now time.Time) (label string, named bool, err error) {
+	var used int64
+	err = s.db.QueryRowContext(ctx, `SELECT label, named, used_at FROM sessions WHERE session = ?`, session).Scan(&label, &named, &used)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil
+	}
+	if err == nil && used < ms(now.Add(-24*time.Hour)) {
+		err = s.NameSession(ctx, session, label, named, now)
 	}
 	return label, named, err
 }
@@ -36,6 +41,32 @@ func (s *Store) NameSession(ctx context.Context, session, label string, named bo
 				named = max(named, excluded.named), used_at = excluded.used_at`, session, label, named, ms(now))
 		return err
 	})
+}
+
+// ForgetUnused takes back the registration of an agent of node that never sent,
+// listed or skipped a message and has no level of its own. Registered again, it
+// gets what names it (seedAddressed), so no mail to it is lost.
+func (s *Store) ForgetUnused(ctx context.Context, node, id, label string) (forgotten bool, err error) {
+	var used bool
+	err = s.tx(ctx, func(tx *sql.Tx) error {
+		stateOf(tx).inboxLabel = label
+		if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM shown WHERE agent = ?1) OR EXISTS (SELECT 1 FROM reads WHERE agent = ?1)
+			OR EXISTS (SELECT 1 FROM skips WHERE agent = ?1)
+			OR EXISTS (SELECT 1 FROM levels WHERE agent = ?1 AND NOT (room = ?3 AND level = ?4)) OR EXISTS (SELECT 1 FROM records WHERE author = ?2 AND agent = ?1)`,
+			label, node, DefaultLevelRoom, LevelAddressed).Scan(&used); err != nil || used {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM agents WHERE id = ?`, id); err != nil {
+			return err
+		}
+		for _, table := range []string{"registrations", "cursors", "levels", "read_heads"} {
+			if _, err := tx.Exec(`DELETE FROM `+table+` WHERE agent = ?`, label); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return err == nil && !used, err
 }
 
 func pruneSessions(tx *sql.Tx, now time.Time) error {

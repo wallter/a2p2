@@ -502,9 +502,6 @@ func installHooked(name string, o Options) (string, error) {
 	if name == "codex" {
 		rep = append(rep, "Codex runs a new or changed hook only after you approve it: open Codex and type /hooks. Until then mail wakes no idle session")
 	}
-	if name == "claude" {
-		rep = append(rep, "Running multiple Claude Code sessions in one directory? Set a distinct A2P2_NAME in each session's environment so mailboxes and hooks stay separate.")
-	}
 	return strings.Join(rep, "\n"), nil
 }
 

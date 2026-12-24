@@ -22,31 +22,17 @@ func Serve(ctx context.Context, ln net.Listener, id *Identity, h Handler) error 
 	mux := http.NewServeMux()
 	mux.Handle("POST "+pathJoinV3, joinV3Route(h))
 	mux.Handle("POST "+pathPullV3, newPullServer(ctx, h))
-	if d, ok := h.(DialBackHandler); ok {
-		mux.Handle("POST "+pathDialBackV3, dialBackRoute(d))
-	}
-	if fh, ok := h.(FileHandler); ok {
-		mux.Handle(pathFileV3, fileRoute(fh))
-	}
-	if sh, ok := h.(SecretHandler); ok {
-		mux.Handle(pathSecretV3, secretRoute(sh))
-	}
+	mux.Handle("POST "+pathDialBackV3, dialBackRoute(h))
+	mux.Handle(pathFileV3, fileRoute(h))
+	mux.Handle(pathSecretV3, secretRoute(h))
 	protos := new(http.Protocols)
 	protos.SetHTTP1(true)
 	protos.SetHTTP2(true)
-	var in func(from, local string)
-	if i, ok := h.(InboundHandler); ok {
-		in = i.Inbound
-	}
-	var member func(string) bool
-	if m, ok := h.(MemberHandler); ok {
-		member = m.SharesRoom
-	}
 	tlsCfg := serverTLS(cert)
 
-	lln := newLimitListener(ln, tlsCfg, id, member)
+	lln := newLimitListener(ln, tlsCfg, id, h.SharesRoom)
 	srv := &http.Server{
-		Handler:           guard(newLimiters(), mux, in),
+		Handler:           guard(newLimiters(), mux, h.Inbound),
 		Protocols:         protos,
 		HTTP2:             &http.HTTP2Config{MaxConcurrentStreams: peerMaxConcurrentStreams},
 		ReadHeaderTimeout: 5 * time.Second,

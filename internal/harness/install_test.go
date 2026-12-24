@@ -331,18 +331,18 @@ func TestACLICallAsAHarnessAgentKeepsItsHookWorking(t *testing.T) {
 	t.Setenv("CLAUDE_PROJECT_DIR", "")
 	c, send, unread := hookEnv(t)
 	send()
-	hook := func() string {
+	hook := func(session string) string {
 		var out bytes.Buffer
-		if err := Hook(context.Background(), c, "codex", "UserPromptSubmit", strings.NewReader(`{"cwd":"/work/proj"}`), &out); err != nil {
+		if err := Hook(context.Background(), c, "codex", "UserPromptSubmit", strings.NewReader(`{"cwd":"/work/proj","session_id":"`+session+`"}`), &out); err != nil {
 			t.Fatal(err)
 		}
 		return out.String()
 	}
-	if !strings.Contains(hook(), "1 unread message") {
+	if !strings.Contains(hook("s1"), "1 unread in") {
 		t.Fatal("hook before the CLI call")
 	}
 	var a store.Agent
-	if err := c.Call(context.Background(), "register", localapi.RegisterReq{Harness: node.CLIHarness, Label: "codex-web"}, &a); err != nil {
+	if err := c.Call(context.Background(), "register", localapi.RegisterReq{Harness: node.CLIHarness, Label: "codex-proj"}, &a); err != nil {
 		t.Fatal(err)
 	}
 
@@ -353,7 +353,7 @@ func TestACLICallAsAHarnessAgentKeepsItsHookWorking(t *testing.T) {
 	if err := c.Call(context.Background(), "inbox", localapi.InboxReq{Agent: a.ID}, &in); err != nil || len(in.Entries) != 1 {
 		t.Fatalf("peek: %+v %v", in, err)
 	}
-	if got := hook(); !strings.Contains(got, "1 unread message") {
+	if got := hook("s2"); !strings.Contains(got, "1 unread in") {
 		t.Fatalf("after the CLI call the hook printed %q", got)
 	}
 	if unread() != 1 {
@@ -383,15 +383,15 @@ func TestHookOutputNeverContainsMessageTextWhateverItSays(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	in := map[string]string{"claude": `{"cwd":"/work/proj"}`, "codex": `{"cwd":"/work/proj"}`, "agy": `{"workspacePaths":["/work/proj"]}`}
 	for _, name := range hookNames {
 		for _, ev := range []string{specs[name].first, "Stop"} {
 			var out bytes.Buffer
-			if err := Hook(context.Background(), c, name, ev, strings.NewReader(in[name]), &out); err != nil {
+			in := fmt.Sprintf(`{"cwd":"/work/proj","session_id":%q,"conversationId":%[1]q}`, ev)
+			if err := Hook(context.Background(), c, name, ev, strings.NewReader(in), &out); err != nil {
 				t.Fatal(err)
 			}
 			got := out.String()
-			if !strings.Contains(got, "6 unread messages") {
+			if !strings.Contains(got, "6 unread in room local") {
 				t.Fatalf("%s %s: %q", name, ev, got)
 			}
 			for _, marker := range []string{"zq7", "zq8", "zq9", "zqa", "zqb", "zqc", "rm -rf", "approve"} {
@@ -402,9 +402,9 @@ func TestHookOutputNeverContainsMessageTextWhateverItSays(t *testing.T) {
 		}
 	}
 
-	u := localapi.Unread{Agent: "a", Count: 1, From: []string{bob}, Rooms: []localapi.RoomCount{{Label: "zqd", Count: 1}},
+	u := localapi.Unread{Agent: "a", Count: 1, Rooms: []localapi.RoomCount{{Label: "team", Count: 1}},
 		First: []localapi.FirstLine{{ID: "x", From: bob, Line: "zqe secret first line"}}}
-	if n := noticeOf(u); strings.Contains(n, "zqd") || strings.Contains(n, "zqe") {
+	if n := noticeOf(u, "claude"); strings.Contains(n, "zqe") || strings.Contains(n, "bob") {
 		t.Fatalf("notice = %q", n)
 	}
 }

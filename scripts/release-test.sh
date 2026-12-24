@@ -10,13 +10,16 @@
 #   SHA256SUMS line, or replaced by an attested build of another tag, when
 #   SHA256SUMS has an extra, missing, repeated or blank line, or when the
 #   release has another asset, or when the notices or the SBOM are missing,
-#   empty, unattested, for another tag or without the Go modules;
+#   empty, unattested, for another tag or without the Go modules, or without
+#   the attestation bundle;
 # - scripts/licences.sh: the licence type is read from the text (MIT, BSD-2,
 #   BSD-3, ISC, Apache-2.0, the SDK's mix, and a GPL text it refuses), and
 #   the notices check fails on a stale file;
 # - checkbuild accepts the native release build and refuses a wrong target;
 # - scripts/sbom.sh on a binary built here: valid SPDX JSON with one
 #   package for each module in the binary, each with a purl;
+# - a release can be rebuilt: make release leaves the VCS stamp out, and
+#   verify-release.sh compares a rebuild of one target from the tag;
 # - the publish job's file check in .github/workflows/release.yml, taken
 #   out of the file and run on fake dist/ directories.
 # Usage: scripts/release-test.sh
@@ -145,7 +148,8 @@ release() {
   (cd "$d" && for b in $all; do printf '%s  %s\n' "$(sum "$b")" "$b"; done) > "$d/SHA256SUMS"
   printf '## modernc.org/sqlite v1.0.0\n' > "$d/THIRD_PARTY_NOTICES.md"
   printf '{"spdxVersion": "SPDX-2.3", "documentNamespace": "https://example/releases/%s/sbom-x", "packages": [\n"pkg:golang/github.com/wallter/a2p2@%s", "pkg:golang/golang.org/x/sys@v1.0.0", "pkg:golang/modernc.org/sqlite@v1.0.0"]}\n' "$v" "$v" > "$d/sbom.spdx.json"
-  for f in THIRD_PARTY_NOTICES.md sbom.spdx.json; do
+  echo bundle > "$d/a2p2.sigstore.json"
+  for f in THIRD_PARTY_NOTICES.md sbom.spdx.json SHA256SUMS; do
     printf '%s refs/tags/%s\n' "$(sum "$d/$f")" "$v" >> "$work/$1.attested"
   done
   scripts/release-notes.sh "$v" --install > "$work/$1.notes" || exit 1
@@ -188,14 +192,22 @@ chmod +x "$work/ghbin/gh"
 # fake binaries.
 cat > "$work/ghbin/go" <<'STUBGO'
 #!/bin/sh
+[ "$1 $2" = "env GOVERSION" ] && { echo "${STUB_GOVERSION:-go1.0}"; exit; }
 [ "$1 $2" = "version -m" ] || exit 2
 printf '%s: go1.0\n\tpath\tgithub.com/wallter/a2p2/cmd/a2p2\n\tmod\tgithub.com/wallter/a2p2\tv9.9.9\t\n' "$3"
 printf '\tdep\tgolang.org/x/sys\tv1.0.0\th1:x\n\tdep\tmodernc.org/sqlite\tv1.0.0\th1:y\n'
 STUBGO
 chmod +x "$work/ghbin/go"
+# The repository verify-release.sh rebuilds from: its `make release` hands
+# out the file of the release named by REL, changed when REBUILD_DIFF is set.
+src=$work/srcrepo
+mkdir "$src"
+printf 'release:\n\tmkdir -p dist; t=$(TARGETS); b=a2p2_$${t%%/*}_$${t#*/}; cp "$$REL/$$b" dist/; [ -z "$$REBUILD_DIFF" ] || echo x >> dist/$$b\n' > "$src/Makefile"
+(cd "$src" && git init -q && git add Makefile &&
+  git -c user.name=t -c user.email=t@example.com commit -q -m t && git tag "$v")
 vr() { # vr REL: run verify-release.sh against $work/REL
   rc=0
-  env PATH="$work/ghbin:$PATH" REL="$work/$1" WAIT=0 TMPDIR="$work" \
+  env PATH="$work/ghbin:$PATH" REL="$work/$1" CLONE_FROM="$src" WAIT=0 TMPDIR="$work" \
     "$repo/scripts/verify-release.sh" "$v" > "$work/out" 2>&1 || rc=$?
 }
 
@@ -223,6 +235,9 @@ cp scripts/changelog.sh scripts/release-notes.sh scripts/release-notes-head.md "
 ok "long release notes keep the last change" $?
 vr honest; ok "an honest release passes" "$rc"
 [ "$(grep -c 'matches SHA256SUMS and its attestation' "$work/out")" = 6 ]; ok "all six binaries are checked" $?
+grep -q 'is identical to the published file' "$work/out"; ok "the rebuilt binary is compared" $?
+REBUILD_DIFF=1 vr honest; [ "$rc" -ne 0 ] && grep -q "differs from the published file" "$work/out"; ok "a rebuild that differs fails" $?
+STUB_GOVERSION=go0.9 vr honest; [ "$rc" -eq 0 ] && grep -q "skipped the rebuild" "$work/out"; ok "a missing Go version skips the rebuild" $?
 
 # A binary for a system other than this one is swapped, and its SHA256SUMS
 # line with it. Only its missing attestation shows it.
@@ -236,6 +251,10 @@ for other in a2p2_windows_arm64.exe a2p2_linux_arm64; do
   vr swap
   [ "$rc" -ne 0 ] && grep -q "$other has no valid attestation" "$work/out"; ok "a swapped $other with a matching SHA256SUMS line is refused" $?
 done
+
+release nobundle
+rm "$work/nobundle/a2p2.sigstore.json"
+vr nobundle; [ "$rc" -ne 0 ]; ok "a release without the attestation bundle is refused" $?
 
 release nonotices
 rm "$work/nonotices/THIRD_PARTY_NOTICES.md"
@@ -353,6 +372,11 @@ dc dnosbom; [ "$rc" -ne 0 ]; ok "the dist/ check refuses a missing SBOM" $?
 dist dbadsbom; echo '{}' > "$work/dbadsbom/sbom.spdx.json"
 dc dbadsbom; [ "$rc" -ne 0 ]; ok "the dist/ check refuses an SBOM that is not SPDX" $?
 
+# --- a release can be rebuilt from its tag --------------------------------
+# No VCS stamp, so the bytes do not depend on the state of the checkout.
+[ "$(make -n release TARGETS=linux/amd64 | grep -c 'for t in linux/amd64;')" = 1 ]; ok "make release takes one target" $?
+make -n release | grep -q -- '-buildvcs=false'; ok "make release leaves the VCS stamp out" $?
+
 # --- licences.sh ----------------------------------------------------------
 lt() { printf '%s\n' "$2" > "$work/lic.txt"; got=$(scripts/licences.sh --classify "$work/lic.txt"); [ "$got" = "$1" ]; ok "licence text classified as $1 (got $got)" $?; }
 lt MIT "Permission is hereby granted, free of charge, to any person obtaining a copy. The above copyright notice shall be included"
@@ -453,7 +477,7 @@ for reason in UNKNOWN NONE; do
 done
 
 # --- sbom.sh --------------------------------------------------------------
-CGO_ENABLED=0 go build -trimpath -o "$work/a2p2bin" ./cmd/a2p2; ok "a binary builds for the SBOM test" $?
+CGO_ENABLED=0 go build -trimpath -buildvcs=false -o "$work/a2p2bin" ./cmd/a2p2; ok "a binary builds for the SBOM test" $?
 # Reuse the native build on hosts in the release matrix.
 os=$(go env GOOS)
 arch=$(go env GOARCH)

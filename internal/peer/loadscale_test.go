@@ -10,6 +10,16 @@ import (
 
 func linkTime(t *testing.T) time.Duration {
 	t.Helper()
+	var worst time.Duration
+	// A subtest, so its server is gone before the caller changes any limit.
+	if !t.Run("link", func(t *testing.T) { worst = measureLink(t) }) {
+		t.FailNow()
+	}
+	t.Logf("one link setup takes %v here now", worst.Round(time.Millisecond))
+	return worst
+}
+
+func measureLink(t *testing.T) time.Duration {
 	addr := serve(t, newID(t), &countH{}, nil)
 	id := newID(t)
 	cert, err := id.linkCert()
@@ -36,7 +46,6 @@ func linkTime(t *testing.T) time.Duration {
 		}
 		worst = max(worst, took)
 	}
-	t.Logf("one link setup takes %v here now", worst.Round(time.Millisecond))
 	return worst
 }
 
