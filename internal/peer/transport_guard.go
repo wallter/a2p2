@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -124,12 +125,16 @@ func guard(lims limiters, next http.Handler, in func(from, local string)) http.H
 				lvl = slog.LevelInfo
 			}
 		}
-		path := r.URL.Path
-		if len(path) > 64 {
-			path = path[:64]
-		}
 		slog.LogAttrs(r.Context(), lvl, "peer request", slog.String("from", core.ShortNode(from)),
-			slog.String("route", path), slog.Int("status", sw.code),
+			slog.String("route", routeName(r.URL.Path)), slog.Int("status", sw.code),
 			slog.Int64("ms", time.Since(start).Milliseconds()), outcome)
 	})
+}
+
+// routeName is a path as the log shows it: what follows the route holds the ids
+// of a room and a message.
+func routeName(path string) string {
+	parts := strings.SplitN(path, "/", 5) // "", p, v3, pull, rest
+	name := strings.Join(parts[:min(len(parts), 4)], "/")
+	return name[:min(len(name), 64)]
 }

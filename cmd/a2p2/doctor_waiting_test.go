@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/wallter/a2p2/internal/harness"
+	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
 )
 
 func TestDoctorShowsTheNewestWaitingThingsAsShortLines(t *testing.T) {
@@ -59,5 +61,20 @@ func TestDoctorPrintsFailedChecksLastAndNamesThem(t *testing.T) {
 	}
 	if got := out.String(); strings.Index(got, "second") > strings.Index(got, "first") || strings.Index(got, "first") > strings.Index(got, "third") {
 		t.Fatalf("order:\n%s", got)
+	}
+}
+
+// allow dismiss without an id clears every notice, also those not shown.
+func TestAWaitingPermissionNamesTheOneNoticeThatItsCommandDismisses(t *testing.T) {
+	t.Parallel()
+	a := localapi.Alert{Kind: node.AlertPermission, ID: "p_" + strings.Repeat("ab", 16), Text: "used"}
+	for _, full := range []bool{false, true} {
+		if got := alertCheck(a, "", full).Fix; !strings.HasSuffix(got, "a2p2 allow dismiss "+a.ID) {
+			t.Errorf("full %v: %q", full, got)
+		}
+	}
+	q := localapi.Alert{Kind: node.AlertRequest, ID: "q_" + strings.Repeat("cd", 16), Text: "add"}
+	if got := alertCheck(q, "", true).Fix; !strings.HasSuffix(got, q.ID) {
+		t.Errorf("--json without the whole id: %q", got)
 	}
 }

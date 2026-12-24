@@ -31,7 +31,7 @@ func doctor(c *cmd, args []string) error {
 		if err != nil {
 			return err
 		}
-		checks, _, err := alertChecks(c, waitMS, false)
+		checks, _, err := alertChecks(c, waitMS, nil)
 		if err != nil {
 			return err
 		}
@@ -107,7 +107,7 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 			err = cl.Call(c.ctx, "status", localapi.StatusReq{OpenFiles: true}, &st)
 			add("local API", err, fmt.Sprintf("machine %s, %d room(s), %d agent(s)", machineShown(st.Node, st.IDShared), len(st.Rooms), len(st.Agents)), "")
 			if err == nil {
-				alerts, n, err := alertChecks(c, 0, true)
+				alerts, n, err := alertChecks(c, 0, &st)
 				add("waiting for you", err, fmt.Sprintf("%d thing(s)", n), "")
 				warns = append(warns, alerts...)
 				if st.Database > 0 {

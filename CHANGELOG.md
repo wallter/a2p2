@@ -27,6 +27,7 @@ No hurry: update when it suits you.
 - `a2p2 doctor` prints one short line for each waiting thing, the newest five only;
   `a2p2 doctor --wait 0` lists all. Failed checks come last, and the final line names them.
   `--json` still has all of the text, without the `|` before each line.
+- The daemon's log names the route of a request without the room and message ids behind it.
 
 ### Removed
 

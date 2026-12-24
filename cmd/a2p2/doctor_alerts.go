@@ -21,9 +21,9 @@ const (
 )
 
 // alertChecks asks the daemon what waits, holding the call for waitMS while
-// there is nothing, and returns the lines and how many things wait. With brief,
-// only the newest get a line.
-func alertChecks(c *cmd, waitMS int64, brief bool) ([]harness.Check, int, error) {
+// there is nothing, and returns the lines and how many things wait. With the
+// status of doctor's checks, only the newest get a line.
+func alertChecks(c *cmd, waitMS int64, st *localapi.Status) ([]harness.Check, int, error) {
 	cl, err := c.client()
 	if err != nil {
 		return nil, 0, err
@@ -35,15 +35,15 @@ func alertChecks(c *cmd, waitMS int64, brief bool) ([]harness.Check, int, error)
 	n, more := len(res.Alerts), 0
 	var rooms map[string]string
 	if !*c.json && n > 0 {
-		var st localapi.Status
-		if err := cl.Call(c.ctx, "status", localapi.StatusReq{}, &st); err != nil {
-			return nil, 0, err
-		}
-		rooms = roomNames(st)
-		if brief && n > waitingShown {
+		if st != nil && n > waitingShown {
 			slices.SortStableFunc(res.Alerts, newerFirst)
 			res.Alerts, more = res.Alerts[:waitingShown], n-waitingShown
 		}
+		if st == nil {
+			st = &localapi.Status{} // if the call fails, rooms are shown by id
+			_ = cl.Call(c.ctx, "status", localapi.StatusReq{}, st)
+		}
+		rooms = roomNames(*st)
 	}
 	out := make([]harness.Check, 0, len(res.Alerts)+1)
 	for _, a := range res.Alerts {
@@ -100,10 +100,14 @@ func alertCheck(a localapi.Alert, room string, full bool) harness.Check {
 	text, id := a.Text, a.ID
 	switch a.Kind {
 	case node.AlertRequest:
-		id = a.ID[:min(len(a.ID), len("q_")+node.ShortIDLen)]
+		if !full {
+			id = a.ID[:min(len(a.ID), len("q_")+node.ShortIDLen)]
+		}
 		ch.Fix = "review with a2p2 confirm " + id
 	case node.AlertQuestion:
-		id = a.ID[:min(len(a.ID), node.ShortIDLen)]
+		if !full {
+			id = a.ID[:min(len(a.ID), node.ShortIDLen)]
+		}
 		ch.Fix = "answer with " + shellLine([]string{"a2p2", "send", "--room", room, "--reply-to", id}) + " TEXT"
 	case node.AlertNetwork:
 		text = display.EscapeDisplay(a.Text)
@@ -116,7 +120,7 @@ func alertCheck(a localapi.Alert, room string, full bool) harness.Check {
 			ch.Fix = "choose another address with a2p2 net on ADDR, or run a2p2 net off"
 		}
 	case node.AlertPermission:
-		ch.Fix = "mark it as read with a2p2 allow dismiss"
+		ch.Fix = "mark it as read with a2p2 allow dismiss " + a.ID
 	case node.AlertRemoved:
 	default:
 		text = display.EscapeDisplay(a.Text)

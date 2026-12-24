@@ -91,11 +91,17 @@ func HookWith(ctx context.Context, c *localapi.Client, name, event, label string
 			return nil
 		}
 		if name == "claude" && strings.HasPrefix(prompt, hookTurn) && strings.Contains(prompt, WakePrompt) {
-			// A wake hook outlives a turn that the person stops, so the turn it
-			// starts ends here, before the model runs.
+			// A wake hook outlives a turn that the person stops, and the setting
+			// may change on the way: then the turn ends here, before the model runs.
+			why := ""
 			if path, _ := in.Transcript.(string); stoppedByPerson(path) {
-				_ = json.NewEncoder(stdout).Encode(map[string]string{"decision": "block",
-					"reason": "[a2p2] Mail is waiting. You stopped the last turn, so mail starts none until you type."})
+				why = "You stopped the last turn, so mail starts none until you type."
+			}
+			if wake == daemon.WakeOff {
+				why = `"wake" is "off" in a2p2's config.json.`
+			}
+			if why != "" {
+				_ = json.NewEncoder(stdout).Encode(map[string]string{"decision": "block", "reason": "[a2p2] Mail is waiting. " + why})
 			}
 			return nil
 		}

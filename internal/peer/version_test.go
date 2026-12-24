@@ -101,3 +101,16 @@ func TestARequestOfAnOlderMachineToTheSecretRouteGetsTheAnswerForAnUnknownRoute(
 		}
 	}
 }
+
+func TestTheRequestLogNamesTheRouteWithoutTheIdsBehindIt(t *testing.T) {
+	t.Parallel()
+	ids := tRoom + "/" + strings.Repeat("b", 64)
+	for path, want := range map[string]string{
+		"/p/v3/pull": "/p/v3/pull", "/p/v3/secret/" + ids: "/p/v3/secret", "/p/v3/files/" + ids: "/p/v3/files",
+		"/": "/", "": "", "/" + strings.Repeat("x", 100): "/" + strings.Repeat("x", 63),
+	} {
+		if got := routeName(path); got != want {
+			t.Errorf("%q: %q, want %q", path, got, want)
+		}
+	}
+}

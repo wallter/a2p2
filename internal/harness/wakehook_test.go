@@ -157,10 +157,11 @@ func TestTheTurnOfAWakeGetsNoNoticeAndDoesNotStartAfterThePersonStoppedOne(t *te
 	for name, x := range map[string]struct {
 		transcript string
 		refused    bool
+		wake       daemon.Wake
 	}{
-		"stopped": {stopped, true}, "stopped after much text": {`{"type":"assistant","message":{"content":"` + strings.Repeat("x", 100<<10) + `"}}` + "\n" + stopped, true},
-		"typed since": {stopped + `{"type":"user","message":{"content":"go on"}}` + "\n" + `{"type":"assistant","message":{"content":"ok"}}` + "\n", false},
-		"no file":     {"", false},
+		"stopped": {stopped, true, ""}, "stopped after much text": {`{"type":"assistant","message":{"content":"` + strings.Repeat("x", 100<<10) + `"}}` + "\n" + stopped, true, ""},
+		"typed since": {stopped + `{"type":"user","message":{"content":"go on"}}` + "\n" + `{"type":"assistant","message":{"content":"ok"}}` + "\n", false, ""},
+		"no file":     {"", false, ""}, "turned off since": {"", true, daemon.WakeOff},
 	} {
 		_ = os.Remove(path)
 		if x.transcript != "" {
@@ -168,7 +169,7 @@ func TestTheTurnOfAWakeGetsNoNoticeAndDoesNotStartAfterThePersonStoppedOne(t *te
 		}
 		var out bytes.Buffer
 		in := `{"cwd":"/work/proj","permission_mode":"bypassPermissions","transcript_path":"` + path + `","prompt":"` + woke + `"}`
-		if err := HookWith(t.Context(), c, "claude", "UserPromptSubmit", "", "", strings.NewReader(in), &out); err != nil {
+		if err := HookWith(t.Context(), c, "claude", "UserPromptSubmit", "", x.wake, strings.NewReader(in), &out); err != nil {
 			t.Fatal(err)
 		}
 		var got struct{ Decision, Reason string }
