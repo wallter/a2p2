@@ -58,6 +58,7 @@ first sent, never an edit of it.
 true` does not override). `seen`, a reply and a handled report treat it as cut, a thread
 view does not complete it, and it holds back no other mail. A wait tells of it once and
 once more when the list is here. A list given up (`file list unavailable`) ends this.
+The agent may fetch the files once the list is held.
 
 **A reply marks what it answers as seen** in its own transaction, if a read gave the
 agent the current version whole. A reply with files that waits marks the parent when it
