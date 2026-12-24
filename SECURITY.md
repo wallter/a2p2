@@ -674,7 +674,9 @@ one from the release vX.Y.Z, run `gh attestation verify a2p2_<os>_<arch>
 wallter/a2p2/.github/workflows/release.yml --source-ref refs/tags/vX.Y.Z
 --deny-self-hosted-runners` (needs the GitHub CLI). Without `--source-ref`
 an attested build of any other tag passes too. It proves which workflow
-and commit built the file, not that the code is safe. The binaries are not
+and commit built the file, not that the code is safe. `SHA256SUMS` is
+attested too, and each release carries the attestation as
+`a2p2.sigstore.json` (pass `--bundle a2p2.sigstore.json`). The binaries are not
 code-signed or notarised.
 
 The installer's checksum proves the download is intact, not that it is
@@ -702,8 +704,8 @@ and its checkout does not keep the token. The publish job holds the
 write, signing and attestation scopes, checks out nothing and runs no
 repository code: it checks the built files against `SHA256SUMS`, attests
 them and creates the release, after checking that the files are exactly
-the six binaries, `SHA256SUMS` and the notes, and that `SHA256SUMS` has
-exactly one line for each binary. `make check` refuses a workflow that
+the six binaries, `SHA256SUMS`, the licence notices, the SBOM and the
+release notes, and that `SHA256SUMS` has exactly one line for each binary. `make check` refuses a workflow that
 breaks these rules ([the rules](scripts/workflows.sh)). Still open: a
 build job that runs a compromised pinned action or toolchain makes a
 binary that the publish job attests, since an attestation says which

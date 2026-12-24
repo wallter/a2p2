@@ -4,14 +4,16 @@
 #   scripts/verify-release.sh v1.2.3        (make verify-release VERSION=v1.2.3)
 #
 # Waits for the release workflow run of the tag, then: the release has
-# exactly the six binaries, SHA256SUMS, THIRD_PARTY_NOTICES.md and
-# sbom.spdx.json; each of those nine is downloaded by name into a temporary
-# directory, which then holds those nine and nothing else; SHA256SUMS is exactly six lines `<sha256>  <name>`,
+# exactly the six binaries, SHA256SUMS, THIRD_PARTY_NOTICES.md,
+# sbom.spdx.json and the attestation bundle a2p2.sigstore.json; each of those
+# ten is downloaded by name into a temporary directory, which then holds
+# those ten and nothing else; SHA256SUMS is exactly six lines `<sha256>  <name>`,
 # one for each binary (no blank, repeated or other line); every binary
 # matches its line and has a GitHub artifact attestation (`gh attestation
 # verify`) made by this repository's release.yml from this tag
 # (--source-ref refs/tags/<tag>) on a GitHub-hosted runner; only then is
-# the notices and the SBOM have an attestation too, the SBOM is SPDX, names the tag
+# the notices, the SBOM and SHA256SUMS have an attestation too (SHA256SUMS
+# also against the bundle), the SBOM is SPDX, names the tag
 # and lists exactly the modules `go version -m` finds in the linux/amd64
 # binary, and the notices are not empty; only then is
 # the binary for this machine run, and its `version` must report the tag. The
@@ -42,6 +44,7 @@ gh run watch ${REPO:+--repo "$REPO"} "$id" --exit-status --interval 10 > /dev/nu
 
 want="SHA256SUMS
 THIRD_PARTY_NOTICES.md
+a2p2.sigstore.json
 a2p2_darwin_amd64
 a2p2_darwin_arm64
 a2p2_linux_amd64
@@ -51,7 +54,7 @@ a2p2_windows_arm64.exe
 sbom.spdx.json"
 got=$(gh release view ${REPO:+--repo "$REPO"} "$v" --json assets --jq '.assets[].name' | LC_ALL=C sort)
 echo "verify-release: assets of $v:"; printf '  %s\n' $got
-[ "$got" = "$want" ] || no "the assets are not exactly the six binaries, SHA256SUMS, the notices and the SBOM"
+[ "$got" = "$want" ] || no "the assets are not exactly the six binaries, SHA256SUMS, the notices, the SBOM and the bundle"
 
 case "$(uname -s)" in Darwin) os=darwin ;; Linux) os=linux ;; MINGW*|MSYS*|CYGWIN*) os=windows ;; *) no "unknown system $(uname -s)" ;; esac
 case "$(uname -m)" in arm64|aarch64) arch=arm64 ;; x86_64|amd64) arch=amd64 ;; *) no "unknown machine $(uname -m)" ;; esac
@@ -65,7 +68,7 @@ trap 'rm -rf "$dir"' EXIT
 for f in $want; do
   gh release download ${REPO:+--repo "$REPO"} "$v" -p "$f" -D "$dir" || no "cannot download $f"
 done
-[ "$(ls -A "$dir" | LC_ALL=C sort)" = "$want" ] || no "the downloaded files are not exactly the six binaries, SHA256SUMS, the notices and the SBOM"
+[ "$(ls -A "$dir" | LC_ALL=C sort)" = "$want" ] || no "the downloaded files are not exactly the six binaries, SHA256SUMS, the notices, the SBOM and the bundle"
 repo=${REPO:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)} || no "cannot work out the repository"
 bins=$(printf '%s\n' "$want" | grep '^a2p2_')
 # SHA256SUMS, one to one: every line is `<64 hex>  <name>` (so no blank
@@ -84,14 +87,17 @@ for b in $bins; do
     || no "$b has no valid attestation from $repo/.github/workflows/release.yml for $v"
   echo "verify-release: $b matches SHA256SUMS and its attestation (built by $repo release.yml from $v)"
 done
-# The notices and the SBOM are attested like the binaries, not listed in
-# SHA256SUMS. The SBOM is SPDX for this tag and lists the Go modules.
-for f in THIRD_PARTY_NOTICES.md sbom.spdx.json; do
+# The notices, the SBOM and SHA256SUMS are attested like the binaries; the
+# first two are not listed in SHA256SUMS. The SBOM is SPDX for this tag and lists the Go modules.
+for f in THIRD_PARTY_NOTICES.md sbom.spdx.json SHA256SUMS; do
   [ -s "$dir/$f" ] || no "$f is empty"
   gh attestation verify "$dir/$f" --repo "$repo" --signer-workflow "$repo/.github/workflows/release.yml" \
     --source-ref "refs/tags/$v" --deny-self-hosted-runners > /dev/null \
     || no "$f has no valid attestation from $repo/.github/workflows/release.yml for $v"
 done
+gh attestation verify "$dir/SHA256SUMS" --bundle "$dir/a2p2.sigstore.json" --repo "$repo" \
+  --signer-workflow "$repo/.github/workflows/release.yml" --source-ref "refs/tags/$v" > /dev/null \
+  || no "a2p2.sigstore.json does not attest SHA256SUMS"
 grep -q '"spdxVersion": "SPDX-2.3"' "$dir/sbom.spdx.json" || no "sbom.spdx.json is not SPDX 2.3"
 grep -q "/releases/$v/" "$dir/sbom.spdx.json" || no "sbom.spdx.json does not name $v"
 # SPDX that parses, with exactly the modules `go version -m` finds in the
@@ -99,7 +105,7 @@ grep -q "/releases/$v/" "$dir/sbom.spdx.json" || no "sbom.spdx.json does not nam
 command -v go > /dev/null || no "go is not installed (needed to read the module list of the binary)"
 "$(dirname "$0")/sbom-check.sh" "$dir/a2p2_linux_amd64" "$dir/sbom.spdx.json" || no "sbom.spdx.json does not match the modules in a2p2_linux_amd64"
 grep -q 'modernc.org/sqlite' "$dir/THIRD_PARTY_NOTICES.md" || no "THIRD_PARTY_NOTICES.md does not carry the module licences"
-echo "verify-release: the notices and the SBOM are attested"
+echo "verify-release: the notices, the SBOM and SHA256SUMS are attested"
 chmod +x "$dir/$asset"
 out=$("$dir/$asset" version) || no "$asset version failed"
 [ "$out" = "a2p2 $v" ] || no "$asset reports '$out', not 'a2p2 $v'"
