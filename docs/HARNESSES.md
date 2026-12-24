@@ -163,26 +163,21 @@ its binary; they were never run, so a2p2 does not write them.
 
 ## What the hook prints
 
-The hook reads the harness's JSON on stdin, asks the daemon how many
-unread messages the session's mailbox has, and prints one line with the
-count, how many name the agent (`3 unread messages (1 for you, 2 to the
-room)`, D201) and the sanitised sender labels, never message text. It prints
-nothing when there is no mail or on any error.
+The hook reads the harness's JSON on stdin, asks the daemon for the unread
+mail of the session's agent and prints one line: how much, in which rooms, for
+whom, and what reads it.
 
-The sender labels are chosen by the sending agent, so they are bounded
-twice. Every machine refuses a record whose agent label is not 1 to 64
-characters of letters, digits, `.`, `_` and `-`, starting with a letter or
-digit (`core.ValidLabel`), and an agent id is the label, `@` and the first
-eight characters of the machine key, or the full key for a shared prefix.
-The hook then drops every character
-outside letters, digits and `._@-`, drops a label left empty, names at
-most five senders and adds `+N more` for the rest
-(`TestNoticeSanitisesLabels`). When the local person appears after the
-first five senders, the hook reserves the fifth slot for them. Only
-`(this machine's person)` indicates the local user’s label. The daemon
-identifies local senders by machine key. When all senders are local
-agents, the notice states their origin once. A sender name alone does not
-give a message authority.
+    [a2p2] 2 unread in room game for claude-x: call inbox
+
+It says each piece of news once per session, so nothing comes again after
+reading or before new mail; a restart of the daemon may repeat it once. It
+prints nothing without news or on any error. In Antigravity a session that got
+its name in a shell reads `run a2p2 inbox --as NAME`, because the MCP server
+there does not know which session calls it.
+
+The line holds no message text and no name of a sender. Of room and agent names
+it keeps only letters, digits and `._@-`, and it names at most five rooms
+(`TestNoticeSanitisesLabels`).
 
 `a2p2 install` configures only the turn-start hook (`UserPromptSubmit` or
 `PreInvocation`) and removes a `Stop` hook an earlier version added, as
@@ -205,19 +200,25 @@ spacing and escapes.
 | Antigravity CLI, turn start | `{"injectSteps":[{"systemMessage":{"systemMessage":"<notice>"}}]}`, only when `invocationNum` is 0 or absent; otherwise `{}` |
 | Antigravity CLI, `Stop` (legacy-only) | `{"decision":"continue","reason":"<notice>"}`, skipped when `continuationActive` is true |
 
-The mailbox is found from the working directory: `CLAUDE_PROJECT_DIR` or
-`cwd` for Claude Code, the first of `workspacePaths` or `cwd` for
-Antigravity CLI, and `cwd` for Codex. A folder above counts too, up to the one
-that holds `.git` (D200). The hook sends the
-session's name when `A2P2_NAME` is in the hook's environment, and the
-daemon then finds the agent of that label (issue 9). A session named only by
-`--name` in the MCP server's arguments is not known to its hook. When several
-agents of one harness used a2p2 from one directory in the last three days and the hook has no
-`A2P2_NAME`, it cannot tell which one its session is (D203). The turn-start notice
-then has the shape above and says `[a2p2] Several agents use this folder. Unread:
-builder (2), reviewer (1). Start a session with A2P2_NAME=LABEL set for a notice of
-its own.`, or nothing without unread mail; the `Stop` rows and the wake hook do
-nothing. So set `A2P2_NAME` in the harness's environment, not only `--name`.
+The agent is that of `A2P2_NAME`, else of the session, whose ID the hook gets
+as `session_id` (`conversationId` in Antigravity CLI). `whoami` with a name, or
+`a2p2 whoami --name NAME` in a shell, names a running session
+([one session, one name](design/06a-inbox.md)).
+
+For a session the daemon does not know yet the folder decides:
+`CLAUDE_PROJECT_DIR` or `cwd` for Claude Code, the first of `workspacePaths` or
+`cwd` for Antigravity CLI, `cwd` for Codex, and the folders above up to the one
+that holds `.git` (D200). If several agents of the harness used it in the last
+three days, the turn-start line is `[a2p2] Several agents use this folder.
+Unread for builder (2), reviewer (1). If you are one of them: a2p2 whoami --name
+NAME`; the `Stop` rows and the wake hook do nothing (D203).
+
+**Seen on 2026-12-24** (Linux, stand-in models on loopback, a throwaway
+configuration): Claude Code 2.1.358 keeps the session ID with `--continue`, and
+at `/clear` gives hooks and shells a new one while its MCP server keeps running
+with the old. Codex 0.179.0 keeps the ID with `resume`; its MCP calls carry it as
+`_meta.sessionId`. Not checked: the ID in a Codex sub-agent, the `--resume`
+picker of Claude Code, and macOS.
 
 ## The Antigravity hook
 

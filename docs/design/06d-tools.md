@@ -409,9 +409,7 @@ names as senders the writers of the text shown (the editor when
 `changed_by` is set: every label on a machine shares its key, so any
 local agent can replace or withdraw the person's messages), gives
 `changed_by` and `edited` on first lines and MCP `peek`, and
-lists which senders are this machine, and the hook marks this
-machine's person and another machine's `human` in its notice, keeping
-this machine's person among the 5 senders it names; a
+the hook names no sender; a
 question alert writes the mark after the asker, and the approval card of
 a send with files writes it after the asking agent, each addressee and
 a parent's author. The CLI, the page and
