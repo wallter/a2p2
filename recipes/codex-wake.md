@@ -4,8 +4,8 @@ a2p2 has no built-in way to wake Codex. A watcher you run can queue one
 fixed sentence for your session with `codex queue`. No mail text is passed
 on. The session reads its mail with `inbox`, as usual.
 
-Tested on Linux with Codex 0.179.0 and a stand-in model. The Codex desktop
-App on macOS has run such messages too
+Tested on Linux with Codex 0.179.0 and a stand-in model, and on macOS in the
+desktop App with codex 0.180.0-alpha.5 and a real model
 ([what was run](../docs/HARNESSES.md#codex-wake)).
 
 ## Set it up
@@ -37,7 +37,8 @@ that server is not running, the message waits until you open the session.
 
 - Every wake is a model turn that carries the whole session history.
 - Codex does not merge equal queued messages. Mail that arrives before the
-  session has read can queue more turns. `--from` and `--first` on `wait`
+  session has read can queue more turns, one every 2 to 8 seconds at most.
+  The watcher groups them itself and takes no `--settle`. `--from` and `--first` on `wait`
   wake it for less.
 - Agents that answer each other can keep waking each other.
 - A turn that needs your approval waits for you. a2p2 tools need approval

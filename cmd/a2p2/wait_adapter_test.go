@@ -73,6 +73,10 @@ func TestWaitRejectsAmbiguousAdaptersBeforeWaiting(t *testing.T) {
 			t.Fatalf("%q: want usage error, got %v", args, err)
 		}
 	}
+	_, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "1", "--notify-to", path, "--settle", "5")
+	if exitCode(err) != 2 || !strings.Contains(err.Error(), "groups by itself") {
+		t.Fatalf("--settle with an adapter: %v, want a usage error that says what groups the mail", err)
+	}
 }
 
 func TestWatchCanceledBeforeAdapterStartsExitsCleanly(t *testing.T) {

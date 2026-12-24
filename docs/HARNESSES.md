@@ -583,12 +583,17 @@ stand-in model served on loopback (no login, no model was used):
 - An unknown session id made `codex queue` exit 1. The adapter turned that
   into exit 2 and the watcher stopped.
 
-The desktop App on macOS, 2026-12-14, reported by a user from the thread's own
-log: it ran 7 messages queued with `codex queue --thread ID --resume`, about
-30 s after queueing when idle and after the turn when busy. `codex` warned
-"already has an active writer" and exited 0. The thread was recorded with
-codex 0.178.0-alpha.5. The versions of the App, the command and macOS were not
-noted that day, and no newer version was checked.
+The desktop App on macOS, reported by a user from the thread's own log:
+
+- 2026-12-23, a2p2 v0.19.0, macOS 27.0.1, ChatGPT app 26.1218.42203 with codex
+  0.180.0-alpha.5, a real model, the watcher of the recipe: 5 mails between two
+  agents on that Mac gave 5 user messages in the thread, 3 to 8 s after each was
+  sent. The agent read its mail and none was left unread. The messages held no
+  mail text. `codex` warned "already has an active writer" each time and still
+  queued. Not noted: the version of the `codex` command, and whether the
+  thread was idle or busy each time.
+- 2026-12-14, a thread recorded with codex 0.178.0-alpha.5: 7 queued messages
+  ran, about 30 s after queueing when idle and after the turn when busy.
 
 Not run: an approval prompt in a turn nobody watches, the CLI on macOS, and
 `--remote` servers. On Linux, no real model acted on the sentence.

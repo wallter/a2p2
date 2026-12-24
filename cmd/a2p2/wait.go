@@ -93,7 +93,8 @@ func checkWaitFlags(c *cmd, watch, printMail, adapter bool, settle int) error {
 	case settle < 0 || settle > waitSettleMax:
 		return flagError(fmt.Sprintf("--settle takes 0 to %d seconds", waitSettleMax))
 	case settle > 0 && adapter:
-		return flagError("--settle cannot be combined with --notify-to")
+		return flagError("--settle cannot be combined with --notify-to, which groups by itself: " +
+			"with --watch, mail that comes while earlier mail is unread wakes again after 2 to 8 seconds, not at once")
 	}
 	return nil
 }

@@ -12,6 +12,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 - `a2p2 doctor` says that mail wakes Codex, Antigravity or Hermes while `a2p2 wait` is
   open for an agent of it, and names the agents. It said "no" before.
+- `wait --settle` with `--notify-to` is still refused, and now says that the
+  watcher groups mail itself.
 
 ### Fixed
 
