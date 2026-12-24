@@ -20,6 +20,7 @@ type rec struct {
 	id     string
 	author string
 	reason string
+	late   bool // expired by the clock alone while its text is missing: that may still come
 }
 
 func (r *rec) stream() streamKey { return streamKey{r.author, r.f.Epoch} }
@@ -242,6 +243,7 @@ func (v *roomView) cache(h store.ReadRecord, wire *core.Record) *rec {
 	r := &rec{wire: wire, effect: h.Effect, f: h.Fields, id: h.ID, author: h.Author, reason: h.Reason}
 	if r.reason == store.ReasonLive || r.reason == store.ReasonMissing && !v.undecidedAuthor(r.author) {
 		if store.TextExpired(r.f.Created, v.now) {
+			r.late = r.reason == store.ReasonMissing
 			r.reason = store.ReasonExpired
 			v.expiry.clockOnly = true
 		} else {

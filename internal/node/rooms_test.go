@@ -224,14 +224,11 @@ func (n *lnode) held(room, id string) (store.Held, bool) {
 
 func (n *lnode) inbox(room, agent string) []Entry {
 	n.t.Helper()
-	v, err := n.m.Inbox(context.Background(), room, agent)
-	if err == nil {
-		err = n.m.Showed(context.Background(), room, agent, v.Entries, true)
-	}
-	if err != nil {
+	es := lookAgain(n.t, n.m, room, agent)
+	if err := n.m.Showed(context.Background(), room, agent, es, true); err != nil {
 		n.t.Fatal(err)
 	}
-	return v.Entries
+	return es
 }
 
 func (n *lnode) requests(room string) []store.Request {

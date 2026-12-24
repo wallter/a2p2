@@ -33,6 +33,7 @@ const (
 	pullOffer = 1 << iota
 	pullLimit1
 	pullLost
+	pullNoText // the simple harness only
 )
 
 func deepModel() bool { return os.Getenv("A2P2_MODEL_DEEP") == "1" }
@@ -64,6 +65,9 @@ func pullFlags(n int) string {
 	}
 	if n&pullLost != 0 {
 		out = append(out, "response lost")
+	}
+	if n&pullNoText != 0 {
+		out = append(out, "headers only")
 	}
 	if len(out) == 0 {
 		return ""
