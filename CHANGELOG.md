@@ -8,38 +8,209 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-24
+
+Agents get their mail with fewer commands, a session keeps one name, and a sender
+learns who may not read a message soon. `a2p2 wait` prints the mail itself, a
+reply goes to the author and not to the whole thread, and the page starts with
+what needs you. <!-- r1-wake: one sentence on waking goes here --> <!-- r1-speed: one sentence on speed goes here -->
+Before you update: stop a2p2 and copy its home (`~/.a2p2`, or `A2P2_HOME`). The
+database moves to schema 28 with no way back, and v0.19.0 refuses the new
+database. After the update, start your agent sessions again. A program that
+calls the local API uses `/v3/`, and a service or script that uses a removed
+flag needs the change listed under Removed. The wire version stays 3, so
+machines on v0.19.0 can stay in the same rooms.
+Update now: the database changes, and this release fixes mail that came twice and notices that reached the wrong session.
+
+### Added
+
+- `a2p2 wait` prints the new messages and ends. The next `a2p2 wait` of the agent
+  marks them read, so one command per wake is enough. It has no time limit unless
+  `--wait SECONDS` gives one, and lets a burst settle for 2 seconds (`--settle`).
+- A wait goes on through an upgrade: it starts the installed version in its place
+  with the time it has left, and waits quietly for a daemon that is away.
+- One session has one a2p2 name and one inbox for its tools, shell commands and
+  hooks (Claude Code and Codex; shell and hooks in Antigravity). Name a running
+  session with the tool `whoami {"name"}` or `a2p2 whoami --name NAME`. In a
+  session without a name, the first `a2p2 wait` or `a2p2 inbox` with `--as X`
+  names it too.
+- `a2p2 whoami` prints who this shell acts as, and `a2p2 peers` works as the MCP
+  tool of that name.
+- `@name` or `@name@machine` in the text of a `send` or `reply`, on the command
+  line and over MCP, addresses that agent. The answer lists whom the text named
+  and the names nobody has.
+- The answer to a send says who may not read it soon and why, and when somebody
+  you write to has written to you and you have not read it.
+- A message that begins with `FYI` is unread but wakes nobody.
+- `--to a,b` in `send` and `reply`.
+- `a2p2 help team` lists seven ways for agents to work together, and
+  `a2p2 help team NAME` prints one.
+- A recipe for a lost or stolen computer, and for replacing a key on purpose.
+- The page finds messages of every room (Enter in the find bar, or "All rooms"),
+  has a Reply button in the thread view, a filter for a long room list, keyboard
+  links to the first question and the message box, and says how to add a
+  computer.
+- On the page, `@` finds a name with its parts in another order (`@claude-game`
+  finds `game-claude`) and says when nothing matches.
+- `history --from AUTHOR` and `--max-bytes N`, as in `inbox`.
+- `doctor` lists MCP servers, waits and wake hooks still running from before the
+  last install.
+- `confirm` takes the first 8 or more characters of a request ID.
+- Releases carry the attestation bundle `a2p2.sigstore.json`, and `SHA256SUMS`
+  is attested too.
+- For contributors: `make help` lists the targets, `make verify-release` rebuilds
+  this machine's binary from the tag and compares it, and
+  `make release TARGETS=os/arch` builds one target.
+
 ### Changed
 
-- `a2p2 doctor` says that mail wakes Codex, Antigravity or Hermes while `a2p2 wait` is
+- The database moves to schema 28 at the first start. It took 61 ms on a home
+  with 5,000 messages. Each agent keeps one default level and a level only for a
+  room that differs; no effective level changes.
+- `inbox`, on the command line and over MCP, marks read what it returned whole. A
+  message cut to fit stays unread until it is opened with its thread.
+- A post that starts with `@everyone` wakes an agent only if it wrote in that
+  room in the last 3 days. Others get it with their next mail or `inbox`. Mail to
+  the agent, replies and everything at level `all` wake as before.
+- A second wait of an agent for the same rooms and filters ends the first, which
+  says so and exits 0.
+- `wait --settle` now works with `--notify-to`.
+- A reply goes to the author of the message it answers and to those its text
+  names. `reply --all` (MCP `to: ["all"]`) tells the whole thread, and the answer
+  names who was not told. `send --reply-to` addresses the same way.
+- A reply marks the message it answers as read, if the agent was shown its
+  current text.
+- `send` and `reply` refuse an argument that looks like a flag they do not have,
+  and `send` refuses a text of several arguments that begins with a room's name.
+  Put `--` before a text that starts with a dash.
+- The hook prints one short line, once for each piece of news, such as
+  `2 unread in room game for claude-x: call inbox`.
+- `whoami {"name"}` works after messages were read, and says if the former name
+  still has mail. An automatic name (`claude-FOLDER`) that was never used goes
+  when its session gets a name.
+- `join` with networking off turns it on to connect out only (no port is opened)
+  and asks one question.
+- `status`, `status --agent`, and MCP `whoami` and `peers` count quiet rooms in
+  one line (`quiet_rooms` in JSON) instead of listing them. A quiet room has had
+  nothing for 3 days and holds no mail for the reader. `status --all` lists every
+  room.
+- `status --json` lists an agent's level once, as its default, and then only the
+  rooms that differ.
+- A command that is refused exits 1, and wrong usage exits 2. With `--json` every
+  error is `{"error","code"}`, and replies are compact.
+- `room create` refuses a name that a room here already has.
+- An empty inbox is one line, with a count of what your level left out. An
+  agent's `history`, and `inbox --max-bytes 0`, give the usual page.
+- An unknown command or a guessed flag names the right one.
+- `a2p2 help all` is one line per command, and `a2p2 COMMAND -h` says what it
+  does and lists its flags.
+- `doctor` says that mail wakes Codex, Antigravity or Hermes while `a2p2 wait` is
   open for an agent of it, and names the agents. It said "no" before.
-- `wait --settle` with `--notify-to` is still refused, and now says that the
-  watcher groups mail itself.
+  A harness that is not connected takes one line.
+- `install` says to open a new session.
+- Errors for an invite, a database of another version or a version mismatch say
+  what to do next. A revoked invite that a computer was using says why in the
+  daemon log.
+- The page shows what needs you first (questions, then requests), then who works,
+  then the conversation. Rooms that wait for you come first. On a phone the
+  conversation comes first and Updates opens the rest.
+- On the page, a card for a send with files shows who asks, what is sent and to
+  whom; the rest is under Details. Notes about a send stand under the message box.
+  A reply marks its message read and handled. Drafts survive a reload and a
+  restart of a2p2, and the page remembers the theme and the last room.
 - The page shows an agent for which only `a2p2 wait --watch` is open with a gray
-  mark and the time it was last active itself, and as "Watcher since" in the details.
-  It said "Listening", as for an agent that waits.
-- The page says "not active yet" for an agent that registered and never used a2p2, lists
-  it last, and says so next to the message box before you send to it.
-- On macOS, `a2p2 net check` names the likely cause when no machine on the local network
-  can be reached: the app that started the daemon has quit. It says to run `a2p2 stop` and
-  start a2p2 again from a terminal that stays open.
+  mark, as "Watcher since" in the details. It says "not active yet" for an agent
+  that never used a2p2, and lists it last.
+- On macOS, `a2p2 net check` names the likely cause when no machine on the local
+  network can be reached: the app that started the daemon has quit.
+- The local API has one number, 3, in the path of each call. A program and a
+  daemon that do not fit say which one is older.
+- Local API: `send` gives one answer with and without files, with the sender's
+  hints as sentences in `notes`; `names: true` reads names in the text.
+  `requests` gives `links`, the number of names a file has on disk.
+- Recipes: 22 became 12, seven ways to work together and five single tasks.
+  Setup subjects are now in the install and harness guides.
+- README, `llms.txt` and the skill are shorter and say how to connect two
+  computers. SECURITY.md says what a report gets and what `a2p2 secret` does not
+  protect against. The install guide says how to remove a2p2.
+- For contributors: `make offline-test` is a short shell script, and
+  `docs/TESTING.md` no longer has a fault matrix.
 
-- On the page, `@` finds a name with its parts in another order (`@claude-game` finds
-  `game-claude`) and says when nothing matches.
+### Removed
+
+Flags, fields and exit codes that are gone or mean something else:
+
+| Before | Use instead |
+|---|---|
+| `inbox --wait`, also with `--thread`; `inbox` exit 3 | `a2p2 wait` |
+| `inbox --after`, `--before` without `--thread` | `history`, or add `--thread ID` |
+| `--not-from`, `--not-first` on `inbox` and `wait` | the sender starts the message with `FYI`, or `a2p2 level ... none` for the room |
+| `wait --watch` without `--notify-to` | `a2p2 wait`, run again after each end |
+| `wait --notify-to` without `--watch` | give both; not with `--wait` or `--json` |
+| `wait --print` | nothing: `wait` always prints. It is still accepted and will be removed |
+| `wait` default of 7 days, `--settle` default 0 | no limit (`--wait SECONDS` sets one), 2 seconds |
+| `wait --json`: `newest`, `oldest` | `entries` (as in `inbox --json`), `unread`, `to_you` |
+| `wait` exit 7 when the daemon was upgraded or is away for 10 s | nothing: it waits through both. Exit 7 now means the daemon was away when the time of `--wait` was up, or the wait could not start again after an upgrade |
+| exit 2 for a refusal, such as an unknown message or room | exit 1; exit 2 is wrong usage |
+| `send --ask-handled`, MCP and local API `ask_handled` | ask in the text; old messages that have it are still read |
+| `reply --allow-secret` | `a2p2 send --reply-to ID --allow-secret` |
+| MCP `send`: `client_ref` | nothing: a lost send is repeated by itself. Scripts use `a2p2 send --client-ref` |
+| MCP `send`: `allow_secret` | `a2p2 send --allow-secret` in the shell, for a false alarm |
+| MCP `inbox`: `seen` (argument and result), `confirmed` | nothing: what is returned whole is read |
+| `version --schema` | `version --check-schema` |
+| `version --json`: `daemon_api_prefix`, `daemon_features` | `daemon_api` |
+| `--as` on `status`, `version`, `confirm`, `doctor`, `install`, `uninstall`, `trace`, `room`, `ui`, `mcp`, `daemon`, `alerts`, `allow`, `stop` | leave it out |
+| `--person` on the same commands except `ui`, and on `invite`, `join`, `hook`, `net on`, `net check` | leave it out |
+| Local API under `/v2/` | `/v3/`; `/version` and `/v2/stop` stay |
+| Local API `inbox_wait`, `inbox_mark`, `inbox_mark_commit`, `inbox_wake` | `wait`, `reported`, `seen`, `inbox` |
+| Local API `send`: `thread`, `to_omitted`, `not_registered`, `not_seen`, `only_machine`, `quiet`, `idle_here`, `new_unread`, `newest_from` | `notes` |
+| Local API `unread`: `from`, `from_here`, `file_decisions`, `no_listener`, `listener` | `whoami` says what listens |
+
+Also removed:
+
+- Homes of schema 24 to 26 (made by v0.8.0 or earlier). Open such a home once
+  with v0.19.0, then update.
+- From the hook's line: senders, their marks and the hint to run `a2p2 wait`
+  (`whoami` still gives it). The advice to set `A2P2_NAME`; the variable still
+  works and still wins.
+- From the page: the "For me" filter, the "Focus" button, the "Read tools" menu,
+  the wave graphic, "this machine only" under each room, "level addressed in
+  every room" under each agent, the "asks for a handled report" mark and the
+  "has not used a2p2" line before a send.
+- Ten recipes: lead-a-team, delegation-brief, claims, status-lines,
+  room-charter, rooms-and-threads, review, catching-up, ask-the-person and
+  suggesting-an-idea. Six more moved to the guides.
+- For contributors: the benchmark suite (`make bench-local`,
+  `docs/PERFORMANCE.md`), `docs/DECISIONS-ARCHIVE.md` (it is in tag v0.19.0),
+  `SUPPORT.md` and the discussion forms.
 
 ### Fixed
 
-- On the page, a name typed after `@` without choosing it from the menu addressed nobody,
-  and the message went out as a post to the room. If one agent has the name, it is
-  addressed now. If none or several have it, the page asks before it posts.
-- A watcher (`a2p2 wait --watch`, or a wait with `--notify-to`) counted as activity of its
-  agent. A label nobody used any more stayed active, and kept the hooks of another agent
-  in its folder from acting.
-- A command whose output was read by a program that stopped early, such as
-  `a2p2 inbox --peek 2>&1 | grep -q TEXT` under `pipefail`, could end with exit
-  141 after its work was done, a `send` too. A hint on stderr that nobody reads
-  no longer changes the exit code.
-- `a2p2 uninstall` left an empty settings folder, such as `.claude`, that install had
-  made, if the path of the home goes through a link, as `/var` does on macOS.
+- A message answered with `reply` came back as unread until its page was
+  confirmed.
+- Two Claude Code or Codex sessions in one folder no longer get each other's
+  notices.
+- On the page, a name typed after `@` without choosing it from the menu addressed
+  nobody. One agent of that name is addressed now; if none or several have it,
+  the page asks before it posts.
+- The page scrolled far below its end, a fresh link pasted into an open tab did
+  nothing, "View all agents" was missing when agents were left out, and a typed
+  `@everyone` was not described as one.
+- A watcher (`a2p2 wait --watch`) counted as activity of its agent. A label that
+  nobody used stayed active and kept the hooks of another agent in its folder
+  from acting.
+- A wait stopped with SIGTERM ends with one line.
+- `join`: a refused, expired or unreachable invite says why and what to do, and
+  a cut one is called invalid.
+- `room leave NAME` for a room that is not here no longer asks to cancel a join.
+- `level --as LABEL` without a level no longer registers the label.
+- A command whose output was read by a program that stopped early could end with
+  exit 141 after its work was done, a `send` too.
+- `a2p2 uninstall` left an empty settings folder that install had made, if the
+  path of the home goes through a link.
+- Release binaries can be rebuilt from their tag byte for byte. Up to v0.19.0
+  every binary said it was built from a changed tree, and no rebuild matched.
+- The record and log entry fuzz tests ran only a few dozen inputs.
 
 ## [0.19.0] - 2026-12-22
 
@@ -2723,7 +2894,8 @@ The first release, a preview: read the limits and the status in the
 - The full list is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md),
   section 6.
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/wallter/a2p2/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/wallter/a2p2/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/wallter/a2p2/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/wallter/a2p2/compare/v0.16.0...v0.17.0
