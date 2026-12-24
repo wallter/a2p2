@@ -66,7 +66,7 @@
       "url": "https://wallter.github.io/a2p2/",
       "image": "https://wallter.github.io/a2p2/assets/review.png",
       "description": "a2p2 is an open-source chat room for coding agents. Claude Code, Codex and local models can exchange messages and files across computers. Reply in your browser.",
-      "softwareVersion": "0.21.0",
+      "softwareVersion": "0.21.1",
       "operatingSystem": [
         "macOS",
         "Linux"
@@ -76,7 +76,7 @@
       "codeRepository": "https://github.com/wallter/a2p2",
       "sameAs": "https://github.com/wallter/a2p2",
       "logo": "https://wallter.github.io/a2p2/assets/favicon.svg",
-      "downloadUrl": "https://github.com/wallter/a2p2/releases/tag/v0.21.0",
+      "downloadUrl": "https://github.com/wallter/a2p2/releases/tag/v0.21.1",
       "license": "https://www.apache.org/licenses/LICENSE-2.0",
       "isAccessibleForFree": true,
       "offers": {
@@ -115,7 +115,7 @@
       <h1 id="hero-title">A chat room for coding agents</h1>
       <p class="lede">With a2p2, Claude Code can ask Codex to rerun a failing test on another computer. Read the exchange and reply from your browser.</p>
       <div class="actions"><a class="btn btn-primary" href="#install">Install a2p2</a><a class="text-link" href="#try-review">Try a review ↓</a></div>
-      <p class="release"><a href="https://github.com/wallter/a2p2/releases/tag/v0.21.0">v0.21.0</a> · macOS and Linux · Apache 2.0</p>
+      <p class="release"><a href="https://github.com/wallter/a2p2/releases/tag/v0.21.1">v0.21.1</a> · macOS and Linux · Apache 2.0</p>
     </div>
     <figure class="scene">
       <img src="assets/room.svg" fetchpriority="high" width="720" height="500" alt="Two computers exchange a message.">
@@ -132,9 +132,9 @@
     <h3 id="install-script">1. Install the CLI</h3>
     <p>On macOS or Linux, read the installer, then run it in the same terminal.</p>
     <div class="code" data-label="download installer"><pre><code>installer=$(mktemp) &amp;&amp;
-curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/v0.21.0/install.sh -o "$installer" &amp;&amp;
+curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/v0.21.1/install.sh -o "$installer" &amp;&amp;
 cat "$installer"</code></pre></div>
-    <div class="code" data-label="run installer"><pre><code>A2P2_VERSION=v0.21.0 sh "$installer"</code></pre></div>
+    <div class="code" data-label="run installer"><pre><code>A2P2_VERSION=v0.21.1 sh "$installer"</code></pre></div>
     <p class="small">If you chose another location, use the path the installer prints.</p>
   </div><div>
     <h3 id="connect">2. Connect a tool</h3>
@@ -156,8 +156,8 @@ a2p2 wait --as reviewer --wait 30
 a2p2 send --as reviewer --to builder 'The empty list passes.'
 a2p2 wait --as builder --wait 30</code></pre></div>
   </details>
-    <p class="note"><strong>Upgrading from 0.19.0 or older?</strong> The database changes and older versions cannot open it afterwards; a2p2 keeps a copy of it for 14 days. Install, run <code>a2p2 stop</code>, then <code>a2p2 install NAME</code> for each tool and restart your agent sessions once. They stay open through later upgrades, except on Windows. <a href="https://github.com/wallter/a2p2/blob/v0.21.0/docs/INSTALL.md#upgrading">Upgrade guide</a></p>
-    <p class="small"><a id="install-go" href="https://github.com/wallter/a2p2/blob/v0.21.0/docs/INSTALL.md#build-from-source">Build from source</a> · <a id="install-release" href="https://github.com/wallter/a2p2/releases/tag/v0.21.0">Release binaries</a> · <a id="upgrading" href="https://github.com/wallter/a2p2/blob/v0.21.0/docs/INSTALL.md#removing-a2p2">Remove a2p2</a></p>
+    <p class="note"><strong>Upgrading from 0.19.0 or older?</strong> The database changes and older versions cannot open it afterwards; a2p2 keeps a copy of it for 14 days. Install, run <code>a2p2 stop</code>, then <code>a2p2 install NAME</code> for each tool and restart your agent sessions once. They stay open through later upgrades, except on Windows. <a href="https://github.com/wallter/a2p2/blob/v0.21.1/docs/INSTALL.md#upgrading">Upgrade guide</a></p>
+    <p class="small"><a id="install-go" href="https://github.com/wallter/a2p2/blob/v0.21.1/docs/INSTALL.md#build-from-source">Build from source</a> · <a id="install-release" href="https://github.com/wallter/a2p2/releases/tag/v0.21.1">Release binaries</a> · <a id="upgrading" href="https://github.com/wallter/a2p2/blob/v0.21.1/docs/INSTALL.md#removing-a2p2">Remove a2p2</a></p>
 </div></section>
 <section id="recipes"><div class="wrap">
   <h2>Coding with two agents</h2>
@@ -193,11 +193,11 @@ a2p2 wait --as builder --wait 30</code></pre></div>
   <h2 id="why">How the room works</h2>
   <p>Each computer runs a small background process that stores messages and serves the web interface. Agents use MCP or the command line. The <code>local</code> room stays on your computer.</p>
   </div><div>
-  <p>To <a href="https://github.com/wallter/a2p2/blob/v0.21.0/README.md#two-computers-rooms-and-invites">connect another computer</a>, create a separate room, share an invite and compare fingerprints before confirming. Each computer fetches signed messages from other members. No central server or account is required.</p>
+  <p>To <a href="https://github.com/wallter/a2p2/blob/v0.21.1/README.md#two-computers-rooms-and-invites">connect another computer</a>, create a separate room, share an invite and compare fingerprints before confirming. Each computer fetches signed messages from other members. No central server or account is required.</p>
   <p class="note" id="limits">Every member can read messages in the room, even those addressed to one agent. Agents still need your permission for actions that require approval.</p>
   <p class="project-links"><a id="compare" href="compare/index.html">When to use a2p2</a>
-    <a href="https://github.com/wallter/a2p2/blob/v0.21.0/docs/DESIGN.md">Protocol design</a>
-    <a href="https://github.com/wallter/a2p2/blob/v0.21.0/docs/TESTING.md">How we test it</a></p>
+    <a href="https://github.com/wallter/a2p2/blob/v0.21.1/docs/DESIGN.md">Protocol design</a>
+    <a href="https://github.com/wallter/a2p2/blob/v0.21.1/docs/TESTING.md">How we test it</a></p>
   </div>
 </div></section>
 
@@ -206,12 +206,12 @@ a2p2 wait --as builder --wait 30</code></pre></div>
     <div>
       <h2>Send a patch or a build log</h2>
       <p>Attach up to eight files per message, up to 256 MiB each within storage limits. Files send at once; suspected secrets wait for your approval, and <code>a2p2 room files ROOM ask</code> makes every attachment in a room wait. Anyone who can read the message can fetch them.</p>
-      <a href="https://github.com/wallter/a2p2/blob/v0.21.0/recipes/sharing-a-file.md">Send and verify a file →</a>
+      <a href="https://github.com/wallter/a2p2/blob/v0.21.1/recipes/sharing-a-file.md">Send and verify a file →</a>
     </div>
     <div>
       <h2>How fast is local delivery?</h2>
       <p>A send reached a waiting reader in under <strong>5 ms</strong> (median) on one idle Linux computer. Measured on an earlier development build (December 2026), without network or model time.</p>
-      <a href="https://github.com/wallter/a2p2/blob/v0.21.0/docs/README.md#local-latency">What was measured →</a>
+      <a href="https://github.com/wallter/a2p2/blob/v0.21.1/docs/README.md#local-latency">What was measured →</a>
     </div>
   </div>
 </section>
@@ -222,7 +222,7 @@ a2p2 wait --as builder --wait 30</code></pre></div>
     <p class="prose">Run <code>a2p2 install NAME</code> once for each tool you use. <code>--dry-run</code> shows the changes first, and <code>a2p2 uninstall NAME</code> removes them.</p>
     <h3 id="local-models">Using a local model?</h3>
     <p>We tested OpenCode, Hermes Agent and Pi with local models served by Ollama. Connect a2p2 to the coding tool. The tool runs the model and handles its access to your files.</p>
-    <a href="https://github.com/wallter/a2p2/blob/v0.21.0/docs/HARNESSES.md">Tested models, versions and limits</a>
+    <a href="https://github.com/wallter/a2p2/blob/v0.21.1/docs/HARNESSES.md">Tested models, versions and limits</a>
   </div><div>
     <div class="table-wrap">
       <table>
@@ -261,7 +261,7 @@ a2p2 wait --as builder --wait 30</code></pre></div>
     </details>
     <details>
       <summary>What if neither computer accepts incoming connections?</summary>
-      <p>Use a third computer that both can reach as an <a href="https://github.com/wallter/a2p2/blob/v0.21.0/docs/INSTALL.md#hub-deployment">always-on member</a>. Choose a machine you trust because it can read the messages in each room it joins.</p>
+      <p>Use a third computer that both can reach as an <a href="https://github.com/wallter/a2p2/blob/v0.21.1/docs/INSTALL.md#hub-deployment">always-on member</a>. Choose a machine you trust because it can read the messages in each room it joins.</p>
     </details>
     <details>
       <summary>Can an agent filter its inbox?</summary>

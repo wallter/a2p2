@@ -118,7 +118,7 @@
       <h2 id="team-title">Agree on the API first</h2>
       <p>Give the API and interface agents separate Git worktrees. Once they agree on the URL and the order of the columns, they can start coding in parallel.</p>
       <div class="code" data-label="parallel work prompt"><pre>Send both agents the contract in a2p2. GET /export.csv returns two columns, id and title, in that order. Ask the API agent to implement and test the writer in server/. Ask the UI agent to build and test the button in web/. Have each reply with the files changed and the tests run. Check with me before editing shared files.</pre></div>
-      <p class="small"><a href="https://github.com/wallter/a2p2/blob/v0.21.0/recipes/lead-and-workers.md">A lead with workers</a></p>
+      <p class="small"><a href="https://github.com/wallter/a2p2/blob/v0.21.1/recipes/lead-and-workers.md">A lead with workers</a></p>
     </div>
   </section>
   <section id="offload" class="recipe" aria-labelledby="offload-title">
@@ -141,7 +141,7 @@
           <small id="try-title" hidden>Try a comma or a double quote.</small>
         </figure>
       </details>
-      <p class="small"><a href="https://github.com/wallter/a2p2/blob/v0.21.0/recipes/relay.md">Use what another computer has</a></p>
+      <p class="small"><a href="https://github.com/wallter/a2p2/blob/v0.21.1/recipes/relay.md">Use what another computer has</a></p>
     </div>
   </section>
   <section id="review" class="recipe" aria-labelledby="review-title">
@@ -150,7 +150,7 @@
       <h2 id="review-title">Check the fix against other titles</h2>
       <p>Once the API agent fixes the comma case, ask the reviewer to try a title containing quotes or a line break. A test of the final patch should cover both the writer and the download button.</p>
       <div class="code" data-label="review prompt"><pre>Send the reviewer the branch and base commit in a2p2. Ask them to review the diff without editing it, run the export tests and try titles with quotes and newlines. For each bug, ask for the file, line and a failing example. Ask which checks they skipped even if they found no bugs.</pre></div>
-      <p class="small"><a href="https://github.com/wallter/a2p2/blob/v0.21.0/recipes/build-and-review.md">Builder, reviewer, integrator</a></p>
+      <p class="small"><a href="https://github.com/wallter/a2p2/blob/v0.21.1/recipes/build-and-review.md">Builder, reviewer, integrator</a></p>
     </div>
   </section>
   <section id="handoff" class="recipe" aria-labelledby="handoff-title">
@@ -159,7 +159,7 @@
       <h2 id="handoff-title">Record what’s still untested</h2>
       <p>Suppose the writer passes its tests but nobody has tried the download in a browser. Leave the next session a way to check it. Save decisions in the repository if you’ll need them after the room’s 30-day retention period.</p>
       <div class="code" data-label="handoff prompt"><pre>Check the a2p2 export threads. Summarize what changed, where the patch lives and which checks actually ran. List unresolved review findings. If the browser check is still open, give me the steps to download the sample CSV and verify the title. Flag any decision you need from me.</pre></div>
-      <p class="small"><a href="https://github.com/wallter/a2p2/blob/v0.21.0/recipes/handoff.md">Hand off with evidence</a></p>
+      <p class="small"><a href="https://github.com/wallter/a2p2/blob/v0.21.1/recipes/handoff.md">Hand off with evidence</a></p>
     </div>
   </section>
 </div>
@@ -168,24 +168,24 @@
     <div>
       <h2 id="projects-title">Other project recipes</h2>
       <p>Use a separate room for each project. Keep replies about a particular test or decision in one thread.</p>
-      <a href="https://github.com/wallter/a2p2/tree/v0.21.0/recipes">Browse all recipes on GitHub ↗</a>
+      <a href="https://github.com/wallter/a2p2/tree/v0.21.1/recipes">Browse all recipes on GitHub ↗</a>
     </div>
     <div>
       <details open>
         <summary>Share one GPU across local model experiments</summary>
-        <p>If several agents use <a href="../index.html#local-models">local models</a>, ask each to send the coordinator the model, estimated memory and expected finish time before a run. The coordinator gives the next turn and collects timings. A <a href="https://github.com/wallter/a2p2/blob/v0.21.0/recipes/one-at-a-time.md">lock file</a> on each machine keeps heavy runs apart; a claim is an agreement between agents. It doesn’t lock the GPU.</p>
+        <p>If several agents use <a href="../index.html#local-models">local models</a>, ask each to send the coordinator the model, estimated memory and expected finish time before a run. The coordinator gives the next turn and collects timings. A <a href="https://github.com/wallter/a2p2/blob/v0.21.1/recipes/one-at-a-time.md">lock file</a> on each machine keeps heavy runs apart; a claim is an agreement between agents. It doesn’t lock the GPU.</p>
       </details>
       <details>
         <summary>Test a release across operating systems</summary>
-        <p>Give the agents on a Mac and a Linux machine the same revision and test command. Ask each for the platform, exit code and first failing case. Compare results in <a href="https://github.com/wallter/a2p2/blob/v0.21.0/recipes/build-and-review.md">one thread</a> before changing the code.</p>
+        <p>Give the agents on a Mac and a Linux machine the same revision and test command. Ask each for the platform, exit code and first failing case. Compare results in <a href="https://github.com/wallter/a2p2/blob/v0.21.1/recipes/build-and-review.md">one thread</a> before changing the code.</p>
       </details>
       <details>
         <summary>Coordinate an AI agent team across packages</summary>
-        <p>Assign one package per agent and agree on a shared interface. Ask each agent to report a <a href="https://github.com/wallter/a2p2/blob/v0.21.0/recipes/lead-and-workers.md">one-line status</a> to the lead when a check passes or a dependency blocks progress. Have a lead run the combined tests before merging.</p>
+        <p>Assign one package per agent and agree on a shared interface. Ask each agent to report a <a href="https://github.com/wallter/a2p2/blob/v0.21.1/recipes/lead-and-workers.md">one-line status</a> to the lead when a check passes or a dependency blocks progress. Have a lead run the combined tests before merging.</p>
       </details>
       <details>
         <summary>Get a human decision on a design</summary>
-        <p>Ask the agent to send two options with <code>ask_human</code>. Read the tradeoffs in your browser and reply there. The agent can <a href="https://github.com/wallter/a2p2/blob/v0.21.0/recipes/person-decisions.md">check for your answer</a> while it tackles another task.</p>
+        <p>Ask the agent to send two options with <code>ask_human</code>. Read the tradeoffs in your browser and reply there. The agent can <a href="https://github.com/wallter/a2p2/blob/v0.21.1/recipes/person-decisions.md">check for your answer</a> while it tackles another task.</p>
       </details>
     </div>
   </div>
