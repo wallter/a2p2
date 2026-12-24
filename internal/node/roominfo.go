@@ -43,6 +43,8 @@ type ForkInfo struct {
 
 type RoomInfo struct {
 	MayBeRemoved bool
+	// Quiet marks a room a short status leaves out (quiet_rooms.go).
+	Quiet bool
 
 	Note     string
 	ID       string

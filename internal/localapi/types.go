@@ -492,6 +492,9 @@ type (
 
 		MayBeRemoved bool `json:"may_be_removed,omitempty"`
 
+		// Quiet marks a room a short status leaves out.
+		Quiet bool `json:"quiet,omitempty"`
+
 		Note string `json:"note,omitempty"`
 
 		Agents []Writer `json:"agents,omitempty"`

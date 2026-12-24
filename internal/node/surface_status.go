@@ -275,7 +275,7 @@ func (s *Surface) statusForRooms(ctx context.Context, report roomReport, mode st
 	out := StatusView{Node: s.m.ID, Name: s.name, Human: ids.agent(HumanLabel, s.m.ID), Shared: ids.shared, Local: s.local, Rooms: rooms,
 		Agents: agents, AgentsOmitted: omitted, Peers: peers, Waiting: waiting, Network: s.net, Decided: decided, Writers: writers, Quarantined: s.r.Quarantined()}
 	if peersOnly {
-		return out, nil
+		return out, s.quietStatus(ctx, rooms, all, nil)
 	}
 	if out.Joining, err = s.joining(ctx); err != nil {
 		return StatusView{}, err
@@ -305,6 +305,11 @@ func (s *Surface) statusForRooms(ctx context.Context, report roomReport, mode st
 	allowances, err := s.shownAllowances(ctx)
 	if err != nil {
 		return StatusView{}, err
+	}
+	if mode != consoleStatus {
+		if err := s.quietStatus(ctx, rooms, all, forks); err != nil {
+			return StatusView{}, err
+		}
 	}
 	out.Allowances, out.RecordForks = allowances, forks
 	out.Fault, out.Levels, out.Reach = s.fault(), levels, s.ReachNow()
