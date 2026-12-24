@@ -15,6 +15,7 @@ import (
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/peer"
+	"github.com/wallter/a2p2/internal/sessions"
 	"github.com/wallter/a2p2/internal/web"
 	"github.com/wallter/a2p2/internal/wire"
 )
@@ -115,6 +116,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 			Addrs: adv.addrsFn})
 	}
 	surf, err := node.OpenSurface(parent, m, rooms, node.SurfaceOpts{Name: r.cfg.Name, Joiner: joiner, Book: book,
+		Live:  sessions.New(parent, r.home).List,
 		Addrs: adv.addrsFn, Network: netw, NetworkFault: r.getFault, NotMember: x.NotMemberSince,
 		Probe: prober, Reach: reach, NotAdvertised: adv.notAdvertisedFn, AgentStatus: r.board, OnReached: sched.PeerContact,
 		OnNetwork: func(node.Network) {

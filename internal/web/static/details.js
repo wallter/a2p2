@@ -122,9 +122,11 @@ function openDetails(panel, label = "") {
     $("active-only").checked = false;
   }
   $("agent-filter").value = label;
+  $("open-sessions").hidden = Boolean(label); // one agent was asked for
   filterAgents();
   selectPanel(panel);
   $("info").showModal();
+  refreshSessions();
 }
 function selectPanel(id) {
   for (const tab of $("panels").children) {
@@ -133,4 +135,5 @@ function selectPanel(id) {
     $(tab.getAttribute("aria-controls")).hidden = !active;
   }
   $("node").scrollTop = 0;
+  refreshSessions();
 }

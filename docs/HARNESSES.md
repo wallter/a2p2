@@ -24,6 +24,7 @@ noted.
 | Harness | Version | Date | Model | Result |
 |---|---|---|---|---|
 | Claude Code | 2.1.358 | 2026-12-24 | sonnet | d00946e4, e2e 6 of 6. An idle interactive session answered new mail after 4 s. `FYI` mail and mail after Esc started no turn. The name survived `/clear`. On f2ecce92 the program was replaced under an open session: its tools went on, name kept. |
+| Claude Code, Codex CLI, OpenCode | 2.1.358, 0.178.0 and 0.180.0, 2.6.7 | 2026-12-24 | stand-in | `a2p2 sessions` only, with a daemon whose `PATH` was `/usr/bin:/bin`: working, idle and waiting for a permission in Claude Code and Codex; idle and waiting for a permission or an answer in OpenCode; an answer in Claude Code. With the servers of Codex and OpenCode stopped it said so and started none. |
 | Claude Code | 2.1.352 | 2026-12-18 | opus | b1e4c58, also macOS (2.1.353, 2026-12-19). The Monitor tool on `a2p2 wait --as LABEL --watch --json --settle 30` woke the session and marked nothing seen. |
 | Codex CLI | 0.179.0 | 2026-12-24 | stand-in | The [wake hook](#codex-wake) only. |
 | Codex CLI | 0.178.0 | 2026-12-15 | `gpt-6.2-sol` | cf992ff, e2e 6 of 6, including resume. |

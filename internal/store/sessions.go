@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -88,4 +89,23 @@ func (s *Store) ForgetUnused(ctx context.Context, node, id, label string) (forgo
 func pruneSessions(tx *sql.Tx, now time.Time) error {
 	_, err := tx.Exec(`DELETE FROM sessions WHERE used_at <= ?`, ms(now.Add(-SessionRetention)))
 	return err
+}
+
+// SessionLabels gives the label of each session that has one. Unlike
+// SessionName it is no use of a session and writes nothing.
+func (s *Store) SessionLabels(ctx context.Context, sessions []string) (map[string]string, error) {
+	out := map[string]string{}
+	if len(sessions) == 0 {
+		return out, nil
+	}
+	args := make([]any, len(sessions))
+	for i, id := range sessions {
+		args[i] = id
+	}
+	rows, err := queryAllCtx(ctx, s.db, `SELECT session, label FROM sessions WHERE session IN (?`+strings.Repeat(",?", len(sessions)-1)+`)`,
+		func(rows *sql.Rows) (r [2]string, err error) { return r, rows.Scan(&r[0], &r[1]) }, args...)
+	for _, r := range rows {
+		out[r[0]] = r[1]
+	}
+	return out, err
 }

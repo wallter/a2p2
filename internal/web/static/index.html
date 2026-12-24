@@ -154,6 +154,13 @@
       <div id="room-panel"><div id="members"></div><div id="roomfiles"></div></div>
       <div id="machines-panel" hidden></div>
       <div id="agents-panel" hidden>
+        <section id="open-sessions" aria-labelledby="sessions-title">
+          <h2 id="sessions-title">Open sessions</h2>
+          <p id="sessions-state" class="sub" role="status"></p>
+          <ul id="sessions" class="list" aria-labelledby="sessions-title"></ul>
+          <div id="sessions-notes" class="sub"></div>
+        </section>
+        <h2>Agents</h2>
         <input type="search" id="agent-filter" placeholder="Find a local agent" aria-label="Find a local agent">
         <label><input id="active-only" type="checkbox" checked> Only active agents</label>
         <div id="agent-list"></div>
@@ -177,6 +184,7 @@
 <script src="/session.js"></script>
 <script src="/rooms.js"></script>
 <script src="/agents.js"></script>
+<script src="/sessions.js"></script>
 <script src="/details.js"></script>
 <script src="/messages.js"></script>
 <script src="/files.js"></script>

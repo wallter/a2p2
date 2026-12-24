@@ -98,6 +98,7 @@ func statusRoutes(calls CallTable, s *node.Surface, info Info) {
 		}
 		return out, err
 	})
+	handle(calls, "sessions", func(ctx context.Context, _ Empty) (node.LiveSessions, error) { return s.LiveSessions(ctx) })
 	handle(calls, "net", func(ctx context.Context, r NetReq) (NetResp, error) {
 		n, err := s.SetNetwork(ctx, node.Network{State: r.State, Listen: r.Listen})
 		return NetResp{Network: NetworkOf(n)}, err
