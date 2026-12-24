@@ -3,7 +3,6 @@
 // hold, lose, refuse or change an answer on the way.
 
 module.exports = ({ base, spec, net, calls, posts, errors, inPage, idle, sleep, stdinLine, tracked }) => {
-  const failures = new Map(); // id -> how many acks were failed
   return async (p, o) => {
     const path = String(p);
     if (o && o.method === "POST") calls.push({ path, body: JSON.parse(o.body || "null") });
@@ -30,13 +29,8 @@ module.exports = ({ base, spec, net, calls, posts, errors, inPage, idle, sleep, 
         // refreshPaused: the page sees the change while the report is still held.
         if (spec.refreshPaused) { inPage("refresh(true)"); await idle("a refresh during the press"); }
         net.pauseEnded(); }
-      // failId: the report of this message fails like a dropped connection, failTimes times (default 1).
-      if (spec.failId && JSON.parse(o.body).id === spec.failId && (failures.get(spec.failId) || 0) < (spec.failTimes || 1)) {
-        failures.set(spec.failId, (failures.get(spec.failId) || 0) + 1);
-        throw new Error("network down");
-      }
-      // refuseId: the daemon refuses it for good (an id it does not know).
-      if (spec.refuseId && JSON.parse(o.body).id === spec.refuseId) o = { ...o, body: JSON.stringify({ id: "zzzzzzzz" }) };
+      // failId: the report of this message fails like a dropped connection.
+      if (spec.failId && JSON.parse(o.body).id === spec.failId) throw new Error("network down");
     }
     // A browser sends the page's Origin with every POST; Node does not.
     if (o && o.method === "POST") o = { ...o, headers: { ...o.headers, Origin: new URL(base).origin } };
@@ -61,14 +55,12 @@ module.exports = ({ base, spec, net, calls, posts, errors, inPage, idle, sleep, 
       const run = (await tracked(fetch(new URL("/api/state", base), { headers: o.headers }))).headers.get("A2P2-Run");
       return new Response(JSON.stringify({ results }), { status: 200, headers: { "A2P2-Run": run } });
     }
-    if (spec && path === "/api/seen" && spec.loseSeen && !net.seenLost) {
-      net.seenLost = true;
-      if (spec.loseSeen === "before") throw new Error("network down");
-      const r = await tracked(fetch(new URL(path, base), o));
-      if (spec.loseSeen === "after") throw new Error("network down");
-      const { key } = JSON.parse(o.body).entries[0];
-      const body = spec.loseSeen === "truncated" ? '{"results":[' : JSON.stringify({ results: [{ key }] });
-      return new Response(body, { status: r.status, headers: r.headers });
+    // loseSeen, loseAck: the daemon does it and the answer is lost.
+    const lost = (spec?.loseSeen && path === "/api/seen") || (spec?.loseAck && path === "/api/ack");
+    if (lost && !net.lost) {
+      net.lost = true;
+      await tracked(fetch(new URL(path, base), { ...o, headers: { ...o.headers, Origin: new URL(base).origin } }));
+      throw new Error("network down");
     }
     if (o && o.method === "POST" && path.startsWith("/api/send")) posts.push(JSON.parse(o.body));
     // editBeforeAnswer: the message is sent, and before the page hears so the test edits what it replied to.

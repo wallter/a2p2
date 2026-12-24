@@ -12,7 +12,6 @@ import (
 type replyBoxShown struct {
 	Cards   []string `json:"cards"`
 	Outcome string   `json:"outcome"`
-	Retries []string `json:"retries"`
 	Draft   string   `json:"draft"`
 	Resend  string   `json:"resend"`
 	Notes   string   `json:"notes"`
@@ -79,7 +78,7 @@ func TestAReplyFromTheMessageBoxSettlesTheOpenQuestionItAnswers(t *testing.T) {
 			if r.After.Draft != "" || r.After.Resend != "" {
 				t.Errorf("the sent text is offered again: %+v", r.After)
 			}
-			if len(r.After.Retries) != 0 || strings.Contains(r.After.Outcome, "Could not") {
+			if strings.Contains(r.After.Outcome, "Could not") {
 				t.Errorf("after %+v", r.After)
 			}
 			if tc.spec.ReplyTo == "second question" && !strings.Contains(r.After.Notes, "Not told: bob@") {

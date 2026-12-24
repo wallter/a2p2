@@ -18,7 +18,6 @@ type foryouSpec struct {
 
 	Twice         bool   `json:"twice,omitempty"`
 	Row           string `json:"row,omitempty"`
-	Retry         bool   `json:"retry,omitempty"`
 	RefreshPaused bool   `json:"refreshPaused,omitempty"`
 	AsksLater     string `json:"asksLater,omitempty"`
 	MissThread    string `json:"missThread,omitempty"`
@@ -28,19 +27,18 @@ type foryouSpec struct {
 type foryouResult struct {
 	Errors []string `json:"errors"`
 	Foryou struct {
-		SectionHidden bool                                 `json:"sectionHidden"`
-		Open          bool                                 `json:"open"`
-		Title         string                               `json:"title"`
-		Rows          int                                  `json:"rows"`
-		Texts         []string                             `json:"texts"`
-		Questions     []string                             `json:"questions"`
-		Requests      int                                  `json:"requests"`
-		Acks          []struct{ ID, Version string }       `json:"acks"`
-		Seen          int                                  `json:"seen"`
-		Paths         []string                             `json:"paths"`
-		Outcome       string                               `json:"outcome"`
-		Dialog        string                               `json:"dialog"`
-		Retried       []struct{ Path, ID, Version string } `json:"retried"`
+		SectionHidden bool                           `json:"sectionHidden"`
+		Open          bool                           `json:"open"`
+		Title         string                         `json:"title"`
+		Rows          int                            `json:"rows"`
+		Texts         []string                       `json:"texts"`
+		Questions     []string                       `json:"questions"`
+		Requests      int                            `json:"requests"`
+		Acks          []struct{ ID, Version string } `json:"acks"`
+		Seen          int                            `json:"seen"`
+		Paths         []string                       `json:"paths"`
+		Outcome       string                         `json:"outcome"`
+		Dialog        string                         `json:"dialog"`
 		After         *struct {
 			Title     string   `json:"title"`
 			Hidden    bool     `json:"hidden"`
@@ -193,8 +191,8 @@ func TestClearAllForYouHandlesTheDrawnRepliesAndNoQuestion(t *testing.T) {
 	if len(want) != 0 {
 		t.Errorf("a drawn reply was not acked: %v", want)
 	}
-	if n.Seen != 2 {
-		t.Errorf("seen calls: %d, want one per reply", n.Seen)
+	if n.Seen != 0 {
+		t.Errorf("seen calls: %d, want the report alone", n.Seen)
 	}
 	if slices.Contains(n.Paths, "/api/confirm") {
 		t.Errorf("a request was decided by clear all: %v", n.Paths)
@@ -257,8 +255,8 @@ func TestClearAllForYouLeavesAReplyThatChangesAfterThePress(t *testing.T) {
 				}
 			}
 		}).Foryou
-		if len(n.Acks) != 1 || n.Acks[0].ID != rs[1].ID || n.Seen != 1 {
-			t.Errorf("asks %v: acked %v, seen calls %d, want only the reply that did not change", asks, n.Acks, n.Seen)
+		if len(n.Acks) != 1 || n.Acks[0].ID != rs[1].ID {
+			t.Errorf("asks %v: acked %v, want only the reply that did not change", asks, n.Acks)
 		}
 		if !strings.Contains(n.Outcome, "1 of 2 cleared.") || !strings.Contains(n.Outcome, "1 left because it changed") {
 			t.Errorf("asks %v: the outcome line: %q", asks, n.Outcome)
@@ -273,24 +271,21 @@ func TestClearAllForYouPressedTwiceRunsOnce(t *testing.T) {
 	t.Parallel()
 	e, _, _ := foryouEnv(t)
 	n := foryouRun(t, e, foryouSpec{Clear: true, Twice: true}, nil).Foryou
-	if len(n.Acks) != 2 || n.Seen != 2 || !strings.Contains(n.Outcome, "2 of 2 cleared.") {
-		t.Errorf("acks %v, seen calls %d, outcome %q", n.Acks, n.Seen, n.Outcome)
+	if len(n.Acks) != 2 || !strings.Contains(n.Outcome, "2 of 2 cleared.") {
+		t.Errorf("acks %v, outcome %q", n.Acks, n.Outcome)
 	}
 }
 
-func TestClearOfOneReplyIsRetriedForTheVersionDrawn(t *testing.T) {
+func TestClearOfOneReplyThatFailsKeepsItsRow(t *testing.T) {
 	t.Parallel()
 	e, _, _ := foryouEnv(t)
 	rs := e.replies(t)
-	n := foryouRun(t, e, foryouSpec{Row: "Clear", FailID: rs[1].ID, Retry: true}, nil).Foryou
-	if !strings.Contains(n.Outcome, "Could not clear") || !strings.Contains(n.Outcome, "retry below") {
-		t.Errorf("the outcome line: %q", n.Outcome)
+	n := foryouRun(t, e, foryouSpec{Row: "Clear", FailID: rs[1].ID}, nil).Foryou
+	if !strings.Contains(n.Outcome, "Could not clear") || n.After == nil || n.After.Rows != 2 {
+		t.Errorf("outcome %q, after %+v", n.Outcome, n.After)
 	}
-	if len(n.Retried) != 1 || n.Retried[0].Path != "/api/ack" || n.Retried[0].ID != rs[1].ID || n.Retried[0].Version != rs[1].Version {
-		t.Errorf("the retry: %+v, want the report of %s@%s", n.Retried, rs[1].ID, rs[1].Version)
-	}
-	if left := e.replies(t); len(left) != 1 || left[0].ID != rs[0].ID {
-		t.Errorf("replies left %+v, want the other one", left)
+	if left := e.replies(t); len(left) != 2 {
+		t.Errorf("replies left %+v, want both", left)
 	}
 }
 

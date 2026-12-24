@@ -156,6 +156,10 @@ room ID for `unread` (default local, up to 200 ordinary entries).
 `unread_counts` maps room IDs to ordinary unread totals, omitting zeros.
 Questions and replies cover all rooms. `POST /api/seen` takes the same
 `room` in the JSON body alongside `entries` to recheck the page.
+`POST /api/ack` takes `id` and `version` of a listed question or reply,
+sends its handled report and marks it read; if the report is refused the
+message stays unread and listed. A room-wide question with choices asks for
+no report and is only marked read.
 `GET /api/state?check=1` returns only `run` for the check before a
 change or download.
 

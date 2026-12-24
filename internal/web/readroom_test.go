@@ -15,7 +15,7 @@ type readRoomSpec struct {
 	Offscreen            bool   `json:"offscreen,omitempty"`
 	FailSeenAt           int    `json:"failSeenAt,omitempty"`
 	RefuseSeen           bool   `json:"refuseSeen,omitempty"`
-	LoseSeen             string `json:"loseSeen,omitempty"`
+	LoseSeen             bool   `json:"loseSeen,omitempty"`
 	PollDuring           bool   `json:"pollDuring,omitempty"`
 	ClickDuringRefresh   bool   `json:"clickDuringRefresh,omitempty"`
 	SwitchDuringCheckRun string `json:"switchDuringCheckRun,omitempty"`
@@ -134,7 +134,7 @@ func TestMarkRoomReadDoesNotLoopWhenNothingIsConfirmed(t *testing.T) {
 func TestMarkRoomReadReportsWhatIsLeftFromTheDaemonWhenAResponseIsLost(t *testing.T) {
 	t.Parallel()
 	e, room := readRoomEnv(t, node.MaxInboxLimit+30)
-	n := readRoomRun(t, e, readRoomSpec{Offscreen: true, LoseSeen: "after"}).ReadRoom
+	n := readRoomRun(t, e, readRoomSpec{Offscreen: true, LoseSeen: true}).ReadRoom
 	if !strings.Contains(n.Outcome, "Stopped: a2p2 is not answering.") || !strings.HasSuffix(n.Outcome, "30 still unread.") {
 		t.Errorf("outcome %q: the 200 committed before the response was lost must not count as unread", n.Outcome)
 	}
