@@ -71,3 +71,11 @@ func (w *roomWakes) inboxWoken() uint64 {
 func (s *Surface) addressees(ctx context.Context, room string, to []string) ([]core.Addressee, error) {
 	return s.addresseesWith(ctx, room, to, sendRoute{room: room})
 }
+
+func (s *Surface) History(ctx context.Context, agent, room, before string, limit int) ([]Entry, error) {
+	return s.history(ctx, agent, room, limit, histRead{before: before, mark: true})
+}
+
+func (s *Surface) Search(ctx context.Context, agent, room, match, before string, limit int) ([]Entry, error) {
+	return s.history(ctx, agent, room, limit, histRead{before: before, match: match, all: room == "", mark: true})
+}

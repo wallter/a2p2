@@ -44,17 +44,10 @@ func (s *Surface) threadAfter(ctx context.Context, opts ViewOpts) ([]Entry, erro
 	return s.withLabels(ctx, es, err)
 }
 
-func (s *Surface) History(ctx context.Context, agent, room, before string, limit int) ([]Entry, error) {
-	return s.history(ctx, agent, room, limit, histRead{before: before, mark: true})
-}
-
-func (s *Surface) Search(ctx context.Context, agent, room, match, before string, limit int) ([]Entry, error) {
-	return s.history(ctx, agent, room, limit, histRead{before: before, match: match, all: room == "", mark: true})
-}
-
-// Page is History or Search with more to choose: only messages of the authors
-// From names (LABEL or LABEL@MACHINE, as in an inbox), and only as many of the
-// newest as fit says one page holds. cut reports that fit left some out.
+// Page lists the newest messages of a room, or with match those that contain it
+// (in every room if room is empty). They are only of the authors that from names
+// (LABEL or LABEL@MACHINE, as in an inbox), and only as many of the newest as
+// fit says one page holds. cut reports that fit left some out.
 func (s *Surface) Page(ctx context.Context, agent, room, match, before string, limit int, from []string, fit func([]Entry) int) (es []Entry, cut bool, err error) {
 	es, err = s.history(ctx, agent, room, limit, histRead{before: before, match: match, all: match != "" && room == "",
 		mark: true, from: from, fit: fit, cut: &cut})

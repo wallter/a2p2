@@ -24,7 +24,7 @@ func TestSendWithChoicesAsksAQuestion(t *testing.T) {
 	if err != nil || len(strings.TrimSpace(strings.SplitN(out, "\n", 2)[0])) != 12 {
 		t.Fatalf("send --choice: %q %v", out, err)
 	}
-	es, err := d.s.History(ctx, "", "local", "", 10)
+	es, _, err := d.s.Page(ctx, "", "local", "", "", 10, nil, nil)
 	if err != nil || len(es) != 1 || strings.Join(es[0].Choices, "|") != "ship it|wait" {
 		t.Fatalf("history: %+v %v", es, err)
 	}
@@ -162,7 +162,7 @@ func TestPipedEditsRequireCompleteNonblankText(t *testing.T) {
 	}
 	check := func(want string) {
 		t.Helper()
-		es, err := d.s.History(t.Context(), "", "local", "", 10)
+		es, _, err := d.s.Page(t.Context(), "", "local", "", "", 10, nil, nil)
 		if err != nil || len(es) != 1 || es[0].Text != want {
 			t.Fatalf("want %q, got %+v, %v", want, es, err)
 		}
