@@ -83,7 +83,7 @@ func (sh *shim) send(ctx context.Context, in sendIn) (string, error) {
 	if strings.TrimSpace(in.Text) == "" && in.Replaces == "" {
 		return "", inputError("text must not be empty")
 	}
-	out, err := sh.write(ctx, localapi.SendReq{Text: in.Text, Room: in.Room, To: in.To, ReplyTo: in.ReplyTo,
+	out, err := sh.write(ctx, localapi.SendReq{Text: in.Text, Room: in.Room, To: in.To, Names: true, ReplyTo: in.ReplyTo,
 		Replaces: in.Replaces, Files: in.Files})
 	if err != nil {
 		return "", err
@@ -104,7 +104,7 @@ func (sh *shim) reply(ctx context.Context, in replyIn) (string, error) {
 	if strings.TrimSpace(in.Text) == "" {
 		return "", inputError("text must not be empty")
 	}
-	out, err := sh.write(ctx, localapi.SendReq{Text: in.Text, ReplyTo: in.ID, To: in.To})
+	out, err := sh.write(ctx, localapi.SendReq{Text: in.Text, ReplyTo: in.ID, To: in.To, Names: true})
 	if err != nil {
 		return "", err
 	}

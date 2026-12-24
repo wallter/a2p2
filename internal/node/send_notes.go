@@ -36,6 +36,7 @@ func (s *Surface) SendNotes(ctx context.Context, in SendInput, sent Sent) []stri
 		return nil
 	}
 	notes := slices.DeleteFunc([]string{
+		s.namesNote(ctx, in, sent),
 		s.notToldNote(ctx, in, sent.NotTold),
 		s.awayNote(ctx, sent.Room, sent.To),
 		s.postNote(ctx, in, sent),
@@ -48,6 +49,23 @@ func (s *Surface) SendNotes(ctx context.Context, in SendInput, sent Sent) []stri
 		notes = append(notes, n)
 	}
 	return notes
+}
+
+// namesNote says which addressees the text named, so that one named by chance
+// is seen at once, and which names nobody has.
+func (s *Surface) namesNote(ctx context.Context, in SendInput, sent Sent) string {
+	var notes []string
+	if len(sent.FromText) > 0 {
+		note := "Named in the text: " + nameSome(s.AgentIDs(ctx, sent.FromText)) + "."
+		if len(in.To) == 0 && in.ReplyTo == "" {
+			note += " It goes to nobody else in the room."
+		}
+		notes = append(notes, note)
+	}
+	if len(sent.Unknown) > 0 {
+		notes = append(notes, "Nobody in this room is called "+nameSome(sent.Unknown)+".")
+	}
+	return strings.Join(notes, " ")
 }
 
 // notToldNote names those of the thread that a reply does not reach.

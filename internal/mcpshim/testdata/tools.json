@@ -188,7 +188,7 @@
     "annotations": {
       "destructiveHint": true
     },
-    "description": "Post up to 16 KiB. Start room posts with @everyone for addressed readers. Use reply to answer.",
+    "description": "Post up to 16 KiB to a room, or to agents: in to, or as @name in the text. Start a room post with @everyone to reach all. Answer with reply.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

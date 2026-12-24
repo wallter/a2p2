@@ -28,6 +28,7 @@ type (
 		Text  string `json:"text"`
 
 		To       []string `json:"to,omitzero"`
+		Names    bool     `json:"names,omitempty"` // the names after @ in the text are addressees too
 		ReplyTo  string   `json:"reply_to,omitempty"`
 		Replaces string   `json:"replaces,omitempty"`
 		Choices  []string `json:"choices,omitempty"`

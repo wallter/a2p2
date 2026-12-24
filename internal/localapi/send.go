@@ -28,6 +28,7 @@ type incomingSend struct {
 	Agent        string     `json:"agent"`
 	Text         *string    `json:"text"`
 	To           SendList   `json:"to"`
+	Names        bool       `json:"names"`
 	Room         sendOption `json:"room"`
 	ReplyTo      sendOption `json:"reply_to"`
 	Replaces     sendOption `json:"replaces"`
@@ -57,7 +58,7 @@ func (r *incomingSend) input() (node.SendInput, error) {
 	if err != nil {
 		return node.SendInput{}, userErr(err.Error())
 	}
-	return node.SendInput{Agent: r.Agent, Room: r.Room.value, Text: *r.Text, To: to, Files: files, ReplyTo: r.ReplyTo.value,
+	return node.SendInput{Agent: r.Agent, Room: r.Room.value, Text: *r.Text, To: to, Names: r.Names, Files: files, ReplyTo: r.ReplyTo.value,
 		Replaces: r.Replaces.value, Choices: r.Choices,
 		ReplyVersion: r.ReplyVersion.value, ClientRef: r.ClientRef.value, AllowSecret: r.AllowSecret}, nil
 }

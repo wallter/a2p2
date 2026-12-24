@@ -18,6 +18,7 @@ type SendInput struct {
 	Room     string
 	Text     string
 	To       []string
+	Names    bool // the names after @ in the text are addressees too
 	ReplyTo  string
 	Replaces string
 	Choices  []string
@@ -62,8 +63,11 @@ type Sent struct {
 
 	Label string
 
-	// NotTold are those of the thread that a reply does not go to.
-	NotTold []core.Addressee
+	// NotTold are those of the thread that a reply does not go to. FromText are
+	// the addressees that the text named, and Unknown the names nobody has.
+	NotTold  []core.Addressee
+	FromText []core.Addressee
+	Unknown  []string
 }
 
 func (in *SendInput) check() error {
@@ -121,14 +125,19 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 		return Sent{}, err
 	}
 	d := Draft{Room: route.room, Agent: label, Text: in.Text, Choices: in.Choices, ReplyTo: in.ReplyTo, ReplyVersion: in.ReplyVersion}
-	var notTold []core.Addressee
+	var told Sent
 	if in.Replaces == "" {
 		if err := s.addressTo(ctx, route, to, &d); err != nil {
 			return Sent{}, err
 		}
 		d.Key = sendKey(label, d.Room, in, d.To, d.Everyone)
 		if in.ReplyTo != "" && len(to) == 0 {
-			if d.To, notTold, err = s.addressReply(ctx, d.Room, label, in.ReplyTo, in.toAll()); err != nil {
+			if d.To, told.NotTold, err = s.addressReply(ctx, d.Room, label, in.ReplyTo, in.toAll()); err != nil {
+				return Sent{}, err
+			}
+		}
+		if in.Names {
+			if err := s.addText(ctx, &d, &told); err != nil {
 				return Sent{}, err
 			}
 		}
@@ -138,7 +147,7 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 		return Sent{}, err
 	}
 	if !sent.Already {
-		sent.NotTold = notTold
+		sent.NotTold, sent.FromText, sent.Unknown = told.NotTold, told.FromText, told.Unknown
 	}
 	if !sent.Already && sent.State == RequestSent && in.Replaces == "" {
 		s.reported.confirmed(label, []SeenResult{{Key: in.ReplyTo, Version: sent.ReplyVersion, Confirmed: in.ReplyTo != ""}})

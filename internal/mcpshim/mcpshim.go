@@ -116,7 +116,7 @@ const (
 	descInbox    = "Read unread mail; pass each page's seen, even the last. To answer, use reply. Wait on unread/fetch."
 	descPeers    = "List rooms, machines and recent agents."
 	descReply    = "Answer a message in its thread. Goes to its author and to anyone you @name; to replaces that, to=[\"all\"] is the whole thread. Marks it seen and handled. One reply to the newest answers several."
-	descSend     = "Post up to 16 KiB. Start room posts with @everyone for addressed readers. Use reply to answer."
+	descSend     = "Post up to 16 KiB to a room, or to agents: in to, or as @name in the text. Start a room post with @everyone to reach all. Answer with reply."
 	descWhoami   = "Your ID, machine, rooms, levels, unread counts, and wake command."
 )
 
