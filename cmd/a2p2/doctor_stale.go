@@ -32,7 +32,8 @@ var longRunning = []struct{ command, what, fix string }{
 	{"hook", "wake hook", "it ends with its session; start a new one, or kill %s"},
 }
 
-func staleChecks(ctx context.Context, binary string, now time.Time) []harness.Check {
+// Those that work in another home than home are not this one's to stop.
+func staleChecks(ctx context.Context, binary, home string, now time.Time) []harness.Check {
 	installed, err := os.Stat(binary)
 	if err != nil {
 		return nil
@@ -41,7 +42,7 @@ func staleChecks(ctx context.Context, binary string, now time.Time) []harness.Ch
 	if err != nil {
 		return []harness.Check{{Name: "running a2p2", Status: harness.StatusNotChecked, Info: "cannot list processes: " + err.Error()}}
 	}
-	old := map[string][]string{}
+	old, unsure := map[string][]string{}, map[string]string{}
 	for line := range strings.Lines(string(out)) {
 		f := strings.Fields(line)
 		if len(f) < 4 || !runsBinary(f[0], f[2], binary, installed) {
@@ -49,6 +50,11 @@ func staleChecks(ctx context.Context, binary string, now time.Time) []harness.Ch
 		}
 		age, err := elapsed(f[1])
 		if err != nil || !now.Add(-age+2*time.Second).Before(installed.ModTime()) {
+			continue
+		}
+		if theirs, known := homeOf(f[0]); !known {
+			unsure[f[3]] = " (maybe of another A2P2_HOME)"
+		} else if filepath.Clean(theirs) != filepath.Clean(home) {
 			continue
 		}
 		old[f[3]] = append(old[f[3]], f[0])
@@ -61,10 +67,27 @@ func staleChecks(ctx context.Context, binary string, now time.Time) []harness.Ch
 				fix = fmt.Sprintf(fix, strings.Join(pids, " "))
 			}
 			checks = append(checks, harness.Check{Name: "old " + k.what, OK: true, Fix: fix,
-				Info: fmt.Sprintf("warning: pid %s started before this a2p2 was installed", strings.Join(pids, ", "))})
+				Info: fmt.Sprintf("warning: pid %s started before this a2p2 was installed", strings.Join(pids, ", ")) + unsure[k.command]})
 		}
 	}
 	return checks
+}
+
+// homeOf is the a2p2 home a process works in, where the system tells (Linux).
+var homeOf = func(pid string) (string, bool) {
+	env, err := os.ReadFile("/proc/" + pid + "/environ")
+	if err != nil {
+		return "", false
+	}
+	vars := map[string]string{}
+	for kv := range strings.SplitSeq(string(env), "\x00") {
+		k, v, _ := strings.Cut(kv, "=")
+		vars[k] = v
+	}
+	if h := vars["A2P2_HOME"]; h != "" {
+		return h, true
+	}
+	return filepath.Join(vars["HOME"], ".a2p2"), vars["HOME"] != ""
 }
 
 // executableOf is the file a process runs, where the system tells (Linux).

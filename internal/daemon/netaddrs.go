@@ -212,7 +212,7 @@ func FamiliesText(listen string) string {
 	} else {
 		s += "It advertises these IPv6 addresses beside its IPv4 ones: " + strings.Join(v6, ", ") + "."
 	}
-	return s + " For IPv4 only, set listen to one IPv4 address of this machine, for example 192.168.1.5:" + port + "."
+	return s + " For IPv4 only, name one IPv4 address of this machine, for example: a2p2 net on 192.168.1.5:" + port
 }
 
 func advertisable(addrs []ifAddr, port int, ipv4Only bool) []string {

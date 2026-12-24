@@ -20,18 +20,11 @@ type needsSpec struct {
 	Pause      bool   `json:"pause,omitempty"`
 	Keys       string `json:"keys,omitempty"`
 
-	FailSend       bool `json:"failSend,omitempty"`
-	ReleaseOnPause bool `json:"releaseOnPause,omitempty"`
-	Retry          bool `json:"retry,omitempty"`
-
-	FailTimes int    `json:"failTimes,omitempty"`
-	RefuseID  string `json:"refuseId,omitempty"`
-
-	OldState           bool   `json:"oldState,omitempty"`
-	PauseSeen          bool   `json:"pauseSeen,omitempty"`
-	LoseSeen           string `json:"loseSeen,omitempty"`
-	StaleRetry         bool   `json:"staleRetry,omitempty"`
-	PauseBeforeRefresh bool   `json:"pauseBeforeRefresh,omitempty"`
+	FailSend       bool   `json:"failSend,omitempty"`
+	ReleaseOnPause bool   `json:"releaseOnPause,omitempty"`
+	LoseAck        bool   `json:"loseAck,omitempty"`
+	Redraft        string `json:"redraft,omitempty"`
+	Twice          string `json:"twice,omitempty"`
 }
 
 type needsResult struct {
@@ -54,21 +47,12 @@ type needsResult struct {
 			Height string     `json:"height"`
 			After  []string   `json:"after"`
 		} `json:"keys"`
-		OutcomeAtEnd string   `json:"outcomeAtEnd"`
-		RetryRows    []string `json:"retryRows"`
-		AfterRefresh struct {
-			Outcome string   `json:"outcome"`
-			Retries []string `json:"retries"`
-		} `json:"afterRefresh"`
-		Retried struct {
-			Acks    []struct{ ID, Version string } `json:"acks"`
-			Rows    int                            `json:"rows"`
-			Outcome string                         `json:"outcome"`
-		} `json:"retried"`
-		DuringSeen *struct {
-			Rows int `json:"rows"`
-			Acks int `json:"acks"`
-		} `json:"duringSeen"`
+		OutcomeAtEnd string      `json:"outcomeAtEnd"`
+		Redraft      [][2]string `json:"redraft"`
+		Twice        *struct {
+			ListedAfterSend  bool `json:"listedAfterSend"`
+			ListedByOldState bool `json:"listedByOldState"`
+		} `json:"twice"`
 		AcksBeforeRelese     int    `json:"acksBeforeRelease"`
 		OutcomeBeforeRelease string `json:"outcomeBeforeRelease"`
 		After                struct {
@@ -249,29 +233,59 @@ func TestMarkAllHandledLeavesAMessageWhoseReplyIsInProgress(t *testing.T) {
 	}
 }
 
-func TestMarkAllHandledOneFailureNamesTheMessageKeepsItAfterARefreshAndCanBeRetried(t *testing.T) {
+func TestMarkAllHandledOneFailureNamesTheMessageAndKeepsItsCard(t *testing.T) {
 	t.Parallel()
 	e, _ := needsEnv(t)
 	qs := e.questions(t)
-	got := needsRun(t, e, needsSpec{FailID: qs[1].ID, Retry: true}, nil)
-
-	if len(got.Needs.Acks) != 3 {
+	got := needsRun(t, e, needsSpec{FailID: qs[1].ID}, nil)
+	n := got.Needs
+	if len(n.Acks) != 3 {
 		t.Errorf("tried %v, want all three", got.acked())
 	}
-	n := got.Needs
-	for _, o := range []string{n.OutcomeAtEnd, n.AfterRefresh.Outcome} {
+	for _, o := range []string{n.OutcomeAtEnd, n.After.Outcome} {
 		if !strings.Contains(o, "2 of 3 marked handled") || !strings.Contains(o, `Not marked handled: alice@`) || !strings.Contains(o, `"second question"`) {
 			t.Errorf("the outcome line does not say which message failed: %q", o)
 		}
 	}
-	if len(n.RetryRows) != 1 || len(n.AfterRefresh.Retries) != 1 || !strings.Contains(n.AfterRefresh.Retries[0], "second question") || !strings.Contains(n.AfterRefresh.Retries[0], "Retry") {
-		t.Errorf("the failed message is not offered again, or not after a refresh: %q, %q", n.RetryRows, n.AfterRefresh.Retries)
+	if len(n.After.Cards) != 1 || n.After.Cards[0] != "second question" {
+		t.Errorf("after a refresh the list holds %q, want the one that failed", n.After.Cards)
 	}
-	if len(n.Retried.Acks) != 1 || n.Retried.Acks[0].ID != qs[1].ID || n.Retried.Acks[0].Version != qs[1].Version || n.Retried.Rows != 0 {
-		t.Errorf("the retry: %+v, want one report of %s at %s and no row left", n.Retried, qs[1].ID, qs[1].Version)
+	if st := e.state(t); len(st.Requests) != 1 || len(st.Questions) != 1 {
+		t.Errorf("requests %+v, questions %+v", st.Requests, st.Questions)
 	}
-	if st := e.state(t); len(st.Requests) != 1 {
-		t.Errorf("requests %+v", st.Requests)
+}
+
+// The page marks read and reports in one call: an answer lost on the way
+// leaves nothing half done.
+func TestMarkAllHandledALostAnswerLeavesNothingHalfDone(t *testing.T) {
+	t.Parallel()
+	e, _ := needsEnv(t)
+	n := needsRun(t, e, needsSpec{LoseAck: true}, nil).Needs
+	if len(n.After.Cards) != 0 || len(e.questions(t)) != 0 || slices.Contains(n.Paths, "/api/seen") {
+		t.Errorf("cards %q, listed %+v, calls %v", n.After.Cards, e.questions(t), n.Paths)
+	}
+}
+
+func TestAHalfWrittenAnswerOutlivesAnEditOfItsQuestion(t *testing.T) {
+	t.Parallel()
+	e, alice := needsEnv(t)
+	qs := e.questions(t)
+	n := needsRun(t, e, needsSpec{Redraft: "second question"}, func() {
+		if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: "second question, edited", Replaces: qs[1].ID}); err != nil {
+			t.Error(err)
+		}
+	}).Needs
+	if !slices.Contains(n.Redraft, [2]string{"second question, edited", "half an answer"}) {
+		t.Errorf("cards and their boxes: %q", n.Redraft)
+	}
+}
+
+func TestAnAnsweredQuestionCannotBeAnsweredAgain(t *testing.T) {
+	t.Parallel()
+	e, _ := needsEnv(t)
+	n := needsRun(t, e, needsSpec{Twice: "first question"}, nil).Needs
+	if n.Twice == nil || n.Twice.ListedAfterSend || n.Twice.ListedByOldState || !slices.Equal(n.Paths, []string{"/api/send"}) {
+		t.Errorf("%+v, calls %v; want the card gone at once and one send", n.Twice, n.Paths)
 	}
 }
 
@@ -365,114 +379,5 @@ func TestAReplyIsUnconfirmedWithoutAMatchingSendReceipt(t *testing.T) {
 				t.Fatalf("posts %v, notice %q, remaining questions %v", n.Paths, n.OutcomeAtEnd, n.Keys.After)
 			}
 		})
-	}
-}
-
-func TestMarkAllHandledSeenCommittedButItsAnswerLostKeepsARetry(t *testing.T) {
-	t.Parallel()
-	e, _ := needsEnv(t)
-	qs := e.questions(t)
-	got := needsRun(t, e, needsSpec{LoseSeen: "after", Retry: true}, nil)
-	n := got.Needs
-	if len(n.AfterRefresh.Retries) != 1 || !strings.Contains(n.AfterRefresh.Retries[0], "first question") {
-		t.Fatalf("the question whose Seen answer was lost has left the list with no retry: %q", n.AfterRefresh.Retries)
-	}
-	if len(n.Retried.Acks) != 1 || n.Retried.Acks[0].ID != qs[0].ID || n.Retried.Rows != 0 {
-		t.Errorf("the retry: %+v", n.Retried)
-	}
-}
-
-func TestMarkAllHandledSeenLostBeforeTheDaemonGotItLeavesTheCardAsTheRetry(t *testing.T) {
-	t.Parallel()
-	e, _ := needsEnv(t)
-	got := needsRun(t, e, needsSpec{LoseSeen: "before"}, nil)
-	n := got.Needs
-	if len(n.AfterRefresh.Retries) != 0 {
-		t.Errorf("the question is still listed, so its card is the retry; a row is drawn too: %q", n.AfterRefresh.Retries)
-	}
-	if left := e.questions(t); len(left) != 1 || left[0].Text != "first question" {
-		t.Errorf("the daemon lists %+v, want only the first", left)
-	}
-}
-
-func TestMarkAllHandledARetryIsDroppedWhenTheQuestionWasEditedMeanwhile(t *testing.T) {
-	t.Parallel()
-	e, alice := needsEnv(t)
-	qs := e.questions(t)
-	got := needsRun(t, e, needsSpec{FailID: qs[1].ID, PauseBeforeRefresh: true}, func() {
-		if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: "second question, edited", Replaces: qs[1].ID}); err != nil {
-			t.Fatal(err)
-		}
-	})
-	if len(got.Needs.RetryRows) != 1 {
-		t.Fatalf("no retry offered before the edit: %q", got.Needs.RetryRows)
-	}
-	if len(got.Needs.AfterRefresh.Retries) != 0 {
-		t.Errorf("a newer version is listed, so the old version's retry must go: %q", got.Needs.AfterRefresh.Retries)
-	}
-}
-
-func TestMarkAllHandledARefusedForGoodReportIsSaidOnceAndNotOffered(t *testing.T) {
-	t.Parallel()
-	e, _ := needsEnv(t)
-	qs := e.questions(t)
-	got := needsRun(t, e, needsSpec{RefuseID: qs[1].ID}, nil)
-	if o := got.Needs.OutcomeAtEnd; strings.Count(o, "refused for good") != 1 {
-		t.Errorf("the outcome line: %q", o)
-	}
-	if len(got.Needs.RetryRows) != 0 || len(got.Needs.AfterRefresh.Retries) != 0 {
-		t.Errorf("a refusal that cannot pass is offered again: %q", got.Needs.RetryRows)
-	}
-
-	e, _ = needsEnv(t)
-	qs = e.questions(t)
-	got = needsRun(t, e, needsSpec{FailID: qs[1].ID, Retry: true, StaleRetry: true}, nil)
-	if got.Needs.Retried.Rows != 0 || !strings.Contains(got.Needs.Retried.Outcome, "refused for good") {
-		t.Errorf("a retry refused for good: %+v", got.Needs.Retried)
-	}
-}
-
-func TestMarkAllHandledARetryThatFailsAgainStaysAndSaysSo(t *testing.T) {
-	t.Parallel()
-	e, _ := needsEnv(t)
-	qs := e.questions(t)
-	got := needsRun(t, e, needsSpec{FailID: qs[1].ID, FailTimes: 2, Retry: true}, nil)
-	r := got.Needs.Retried
-	if r.Rows != 1 || !strings.HasPrefix(r.Outcome, "Could not mark") || !strings.Contains(r.Outcome, "second question") {
-		t.Errorf("a retry that failed again: %+v", r)
-	}
-}
-
-func TestMarkAllHandledOldStateCannotDropAFailedReport(t *testing.T) {
-	t.Parallel()
-	e, _ := needsEnv(t)
-	first := e.questions(t)[0]
-	n := needsRun(t, e, needsSpec{OldState: true, FailID: first.ID, Retry: true}, nil).Needs
-	if len(n.AfterRefresh.Retries) != 1 || len(n.Retried.Acks) != 1 || n.Retried.Acks[0].ID != first.ID || n.Retried.Rows != 0 {
-		t.Fatalf("after the old state and a fresh one: %+v, retry %+v", n.AfterRefresh, n.Retried)
-	}
-}
-
-func TestMarkAllHandledIncompleteSeenKeepsAUsableRetry(t *testing.T) {
-	t.Parallel()
-	for _, how := range []string{"truncated", "missing ok"} {
-		t.Run(how, func(t *testing.T) {
-			e, _ := needsEnv(t)
-			first := e.questions(t)[0]
-			n := needsRun(t, e, needsSpec{LoseSeen: how, Retry: true}, nil).Needs
-			if len(n.Acks) != 2 || len(n.AfterRefresh.Retries) != 1 || len(n.Retried.Acks) != 1 ||
-				n.Retried.Acks[0].ID != first.ID || n.Retried.Acks[0].Version != first.Version || n.Retried.Rows != 0 {
-				t.Fatalf("reports %v, after refresh %+v, retry %+v", n.Acks, n.AfterRefresh, n.Retried)
-			}
-		})
-	}
-}
-
-func TestMarkAllHandledNoRetryOrReportWhileSeenWaits(t *testing.T) {
-	t.Parallel()
-	e, _ := needsEnv(t)
-	n := needsRun(t, e, needsSpec{PauseSeen: true}, nil).Needs
-	if n.DuringSeen == nil || n.DuringSeen.Rows != 0 || n.DuringSeen.Acks != 0 || len(n.Acks) != 3 {
-		t.Fatalf("during Seen %+v, all reports %v", n.DuringSeen, n.Acks)
 	}
 }

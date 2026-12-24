@@ -18,8 +18,17 @@ func TestDoctorListsProcessesOlderThanTheBinary(t *testing.T) {
 	if err := os.Chtimes(binary, now, now.Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	real, realExe := listProcesses, executableOf
-	defer func() { listProcesses, executableOf = real, realExe }()
+	real, realExe, realHome := listProcesses, executableOf, homeOf
+	defer func() { listProcesses, executableOf, homeOf = real, realExe, realHome }()
+	homeOf = func(pid string) (string, bool) {
+		switch pid {
+		case "17": // works in another home
+			return "/elsewhere", true
+		case "12": // the system does not tell
+			return "", false
+		}
+		return "/mine", true
+	}
 	executableOf = func(pid string) (string, error) {
 		if pid == "16" { // another installation, run by its bare name
 			return "/other/a2p2", nil
@@ -32,15 +41,16 @@ func TestDoctorListsProcessesOlderThanTheBinary(t *testing.T) {
 			"  13       05:00 " + binary + " mcp\n" + // started since
 			"  14  1-00:00:00 /other/a2p2 mcp\n" +
 			"  15  1-00:00:00 " + binary + " daemon\n" +
-			"  16  1-00:00:00 a2p2 wait\n"), nil
+			"  16  1-00:00:00 a2p2 wait\n" +
+			"  17  1-00:00:00 " + binary + " wait\n"), nil
 	}
 	var got []string
-	for _, c := range staleChecks(t.Context(), binary, now) {
+	for _, c := range staleChecks(t.Context(), binary, "/mine/", now) {
 		got = append(got, c.Name+": "+c.Info+" / "+c.Fix)
 	}
 	want := []string{
 		"old MCP server: warning: pid 11 started before this a2p2 was installed / reconnect the a2p2 MCP server in that session, or start a new session",
-		"old a2p2 wait: warning: pid 12 started before this a2p2 was installed / stop it (kill 12) and run the wait again",
+		"old a2p2 wait: warning: pid 12 started before this a2p2 was installed (maybe of another A2P2_HOME) / stop it (kill 12) and run the wait again",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("got\n%s", strings.Join(got, "\n"))

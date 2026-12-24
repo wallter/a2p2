@@ -23,13 +23,13 @@ async function peekTitle() {
 }
 function renderNeeds() {
   renderTitle(waitingForPerson(S));
-  const qs = S.questions, retries = S.retries.filter((r) => !r.busy);
+  const qs = S.questions;
   const alerts = S.alerts.filter((a) => a.kind === "fork" || a.kind === "missing");
   const sig = JSON.stringify([
     S.requests, [...S.risky], alerts.map((a) => [a.id, roomLabel(a.room), a.text, a.since]),
-    qs.map((m) => [m.key, m.version, roomLabel(m.room)]), S.outcome, retries.map((r) => [r.m.key, r.m.version, r.message]),
+    qs.map((m) => [m.key, m.version, roomLabel(m.room)]), S.outcome,
   ]);
-  $("needs").hidden = !(qs.length || alerts.length || S.requests.length || S.outcome || retries.length);
+  $("needs").hidden = !(qs.length || alerts.length || S.requests.length || S.outcome);
   if (sig === S.sigs.n) {
     refreshRequestAges();
     return;
@@ -39,8 +39,6 @@ function renderNeeds() {
   const count = qs.length + alerts.length + S.requests.length;
   $("needs-title").textContent = count ? "Needs you (" + count + ")" : "Update";
   if ($("outcome").textContent !== S.outcome) $("outcome").textContent = S.outcome;
-  $("retries").replaceChildren(...retries.map((r) => el("div", "warnline", "Not marked handled: " + questionName(r.m) + ": " + r.message + " ",
-    btn("Retry marking handled", "", () => retryAck(r)))));
   const al = $("alerts");
   al.replaceChildren();
   for (const a of alerts) al.append(el("div", "warnline", a.kind + " in ", ...roomNode(a.room), ": " + escapeDisplay(a.text) + (a.since ? " (since " + fmt(a.since) + ")" : "")));
@@ -63,7 +61,8 @@ function renderNeeds() {
     const input = el("textarea");
     input.rows = 1;
     input.placeholder = "Write a reply";
-    input.value = keptAnswers.get(m.key) || "";
+    // What is typed outlives an edit of the question.
+    input.value = keptAnswers.get(m.key) || prev?.querySelector("textarea").value || "";
     keptAnswers.delete(m.key);
     input.setAttribute("aria-label", "Reply to \u2068" + escapeDisplay(m.from) + "\u2069 in " + roomLabel(m.room));
     const error = el("div", "question-error");
@@ -120,42 +119,23 @@ const questionOnScreen = (m) => S.qDrawn.get(m.key)?.version === m.version;
 const replyOnScreen = (m) => S.fyDrawn.get(m.key)?.version === m.version;
 
 let stateRequest = 0;
-const dropRetry = (r) => { S.retries = S.retries.filter((x) => x !== r); };
-async function reportHandled(r, needsSeen) {
-  const m = r.m;
-  r.busy = true;
-  try {
-    if (r.message) renderNeeds();
-    if (needsSeen) {
-      const ok = await confirmSeen([m]);
-      if (!ok.has(m.key)) {
-        dropRetry(r);
-        throw new Error("could not confirm the question as read; it stays listed");
-      }
-    }
-    needsSeen = false;
-    await api("/api/ack", { id: m.id, version: m.version });
-    dropRetry(r);
-  } catch (e) {
-    if (!needsSeen && e.status >= 400 && e.status < 500) {
-      dropRetry(r);
-      e.message += " (refused for good; not offered again)";
-    }
-    r.message = e.message;
-    throw e;
-  } finally {
-    r.after = stateRequest;
-    r.busy = false;
-  }
-}
-async function finishQuestion(m, onScreen = questionOnScreen) {
-  if (!onScreen(m)) throw new Error("the question changed; read the new version first");
-  let r = S.retries.find((x) => x.m.key === m.key && x.m.version === m.version);
-  if (!r) { r = { m }; S.retries.push(r); }
-  if (r.busy) throw new Error("already marking this question handled");
-  await reportHandled(r, true);
+// What this page answered or marked handled: a state asked for before may still list it.
+const gone = new Set();
+const stillOpen = (m) => !gone.has(m.key + "@" + m.version);
+// settled takes m off the lists at once, so that it cannot be answered twice.
+function settled(m) {
+  gone.add(m.key + "@" + m.version);
+  S.questions = S.questions.filter(stillOpen);
+  S.replies = S.replies.filter(stillOpen);
   S.sigs.n = "";
+  renderNeeds();
+  renderForYou();
   refresh(true);
+}
+async function markHandled(m, onScreen = questionOnScreen) {
+  if (!onScreen(m)) throw new Error("the question changed; read the new version first");
+  await api("/api/ack", { id: m.id, version: m.version });
+  settled(m);
 }
 
 const answering = new Set();
@@ -164,16 +144,23 @@ const answering = new Set();
 const sendNotes = (sent) => (sent.notes || []).map(escapeDisplay);
 
 const refused = e => e.status >= 400 && e.status < 500;
+// The buttons of a card stay disabled from the press until the card is gone.
+function disable(error, on) {
+  const card = error.parentNode;
+  if (on && card.contains(document.activeElement) && document.activeElement.tagName === "BUTTON") card.focus();
+  for (const b of card.querySelectorAll("button")) b.disabled = on;
+}
 async function sendAnswer(m, text, error) {
   if (answering.has(m.key)) return;
   answering.add(m.key);
   try {
     if (!questionOnScreen(m)) return showQuestionError(m, error, "The question changed. Read the new version first.");
+    disable(error, true);
     const sent = await api("/api/send", { room: m.room, text, reply_to: m.id, reply_version: m.version });
     tell(["Replied to " + escapeDisplay(m.from) + " in " + roomLabel(m.room) + ".", ...sendNotes(sent)].join(" "));
-    S.sigs.n = "";
-    refresh(true);
+    settled(m);
   } catch (e) {
+    disable(error, false);
     const message = e.unsent ? notSent(e) : refused(e) ? "Reply refused. " + e.message
       : "Reply unconfirmed. " + e.message.replace(/\.?$/, ".") + " Check room history before resending.";
     showQuestionError(m, error, message);
@@ -183,7 +170,7 @@ async function dismissQuestion(m, error) {
   if (answering.has(m.key)) return;
   answering.add(m.key);
   try {
-    await finishQuestion(m);
+    await markHandled(m);
     tell("Marked handled: " + questionName(m) + ".");
   } catch (e) {
     showQuestionError(m, error, e.message);
@@ -191,18 +178,6 @@ async function dismissQuestion(m, error) {
 }
 
 const questionName = (m) => escapeDisplay(m.from) + ' "' + snippet(m.text || "", 40) + '"';
-async function retryAck(r) {
-  if (r.busy || !S.retries.includes(r)) return;
-  try {
-    await reportHandled(r, false);
-    S.outcome = "Marked handled: " + questionName(r.m) + ".";
-  } catch (e) {
-    S.outcome = "Could not mark " + questionName(r.m) + " handled: " + e.message;
-  }
-  refresh(true);
-}
-
-const retryNote = (m) => S.retries.some((r) => r.m.key === m.key && r.m.version === m.version) ? " (retry below)." : ".";
 // settle reports each drawn message handled, one after another, and says how it
 // went. held says why one stays, as it was at the press; draft looks again.
 async function settle(drawn, done, onScreen) {
@@ -212,8 +187,8 @@ async function settle(drawn, done, onScreen) {
     const why = held || (answering.has(m.key) ? "a reply is being sent" : draft?.() || (onScreen(m) ? "" : "it changed after the press"));
     if (why) { left.set(why, (left.get(why) || 0) + 1); continue; }
     answering.add(m.key);
-    try { await finishQuestion(m, onScreen); handled++; } catch (e) {
-      failures.push("Not " + done + ": " + questionName(m) + ": " + e.message + retryNote(m));
+    try { await markHandled(m, onScreen); handled++; } catch (e) {
+      failures.push("Not " + done + ": " + questionName(m) + ": " + e.message.replace(/\.?$/, "."));
       if (error) showQuestionError(m, error, e.message);
     } finally { answering.delete(m.key); }
   }

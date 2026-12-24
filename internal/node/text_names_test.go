@@ -14,7 +14,7 @@ func TestTextNamesFollowTheRulesOfThePage(t *testing.T) {
 		{"first\n@bob\n\t@carol-2:", "@bob @carol-2"},
 		{"@bob@1A2B3C4D now", "@bob@1a2b3c4d"},
 		{"mail bob@example.com or @bob@mail.example.com", ""},
-		{"import @types/node, x@y, \"@bob\", /@bob", ""},
+		{"import @types/node, x@y, /@bob", ""},
 		{"run `@bob` and ``` @carol\n@dave ``` but @erin", "@erin"},
 		{"````\n```\n@bob\n````\n@carol", "@carol"},
 		{"``` never closed @bob", ""},
@@ -23,6 +23,21 @@ func TestTextNamesFollowTheRulesOfThePage(t *testing.T) {
 		{"@everyone and @bob", ""},
 		{"tell @everyone, @bob", "@bob"},
 		{"é@bob @ @-x", ""},
+		{"**@bob** look", "@bob"},
+		{"*@bob* and __@carol__", "@bob @carol"},
+		{"_@bob_, @carol_ kept", "@bob @carol_"},
+		{"_@bob@1A2B3C4D_", "@bob@1a2b3c4d"},
+		{"@bob/@carol", "@bob @carol"},
+		{"**@bob**/**@carol** and @dave/", "@bob @carol @dave"},
+		{"\"@bob\" '@carol' “@dave” «@erin»", "@bob @carol @dave @erin"},
+		{"(\"@bob\") <@carol> [**@dave**]", "@bob @carol @dave"},
+		{"a*@bob.com x_@bob y\"@carol don't@dave", ""},
+		{"*@types/node* **@scope/**", ""},
+		{"see https://x.example/@bob and ssh://git@host/@carol", ""},
+		{"(https://x.example/a?u=@bob) but @carol", "@carol"},
+		{"./@bob src/@carol ~/x/@dave C:\\@erin", ""},
+		{"node_modules/_@bob_", ""},
+		{"`x` `@bob` \"`@carol`\"", ""},
 	} {
 		var got []string
 		for _, n := range textNames(tc.text) {
@@ -66,6 +81,17 @@ func TestNamesInTheTextBecomeAddresseesAndTheSenderIsTold(t *testing.T) {
 	}
 	if n := say(SendInput{Text: "ask @human"}); !strings.HasPrefix(n, "Named in the text: human@"+short(b.id)) {
 		t.Fatalf("the person: %q", n)
+	}
+
+	// A name with its machine goes the same way as To, heard from or not.
+	if n := say(SendInput{Text: "@ghost@" + short(b.id) + " look"}); !strings.HasPrefix(n, "Named in the text: ghost@"+short(b.id)) {
+		t.Fatalf("an agent not heard from: %q", n)
+	}
+	stranger := "0badc0de0bad"
+	_, asTo := s.Send(t.Context(), SendInput{Agent: lead, Room: room, Text: "look", To: []string{"ghost@" + stranger}})
+	_, inText := s.Send(t.Context(), SendInput{Agent: lead, Room: room, Text: "@ghost@" + stranger + " look", Names: true})
+	if asTo == nil || inText == nil || inText.Error() != asTo.Error() {
+		t.Fatalf("no such machine: in the text %v, as To %v", inText, asTo)
 	}
 
 	a.register("twin")
