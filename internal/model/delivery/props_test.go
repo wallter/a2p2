@@ -62,7 +62,7 @@ type op struct {
 func (o op) String() string {
 	n := "ABCD"
 	if o.k >= opWait {
-		return fmt.Sprintf("%s(%c,%c)", [...]string{"wait", "answer", "answerLost", "answerCut", "hostile", "honest", "burst"}[o.k-opWait], n[o.a], n[o.b])
+		return fmt.Sprintf("%s(%c,%c)", [...]string{"wait", "answer", "answerLost", "answerCut", "hostile", "honest", "burst", "pullWait"}[o.k-opWait], n[o.a], n[o.b])
 	}
 	switch o.k {
 	case opAdmit:

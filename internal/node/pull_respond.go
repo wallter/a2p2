@@ -58,6 +58,9 @@ func (x *Exchange) respond(ctx context.Context, rl *roomLog, peer string, q *Pul
 		}
 		if x.answer(rl, q, own, sv.needDigests, x.evidenceFor(rl.id, peer, false)) != answerDigests {
 			resp.Same = true
+			if q.Push {
+				x.remember(rl.id, peer, q.Sum, own)
+			}
 			return b, nil
 		}
 		resp.Authors = slices.Sorted(slices.Values(st.Admitted))

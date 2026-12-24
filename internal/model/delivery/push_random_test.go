@@ -17,6 +17,7 @@ const (
 	opHostile
 	opHonest
 	opBurst
+	opPullWait
 )
 
 type pushes struct {
@@ -102,6 +103,11 @@ func (x *pushes) step(o op) {
 			h.step(op{opSendTo, o.a, o.b})
 		}
 		return
+	}
+	if o.k == opPullWait { // the second pull may change nothing, which a machine without history needs to be pushed to
+		x.step(op{opPull, o.a, o.b})
+		x.step(op{opPull, o.a, o.b})
+		o.k = opWait
 	}
 	w.Tick++
 	switch o.k {
@@ -220,7 +226,8 @@ func pushBag() []op {
 		add(1, op{k: opHostile, a: a})
 		for b := 0; b < 4; b++ {
 			if a != b {
-				add(6, op{opWait, a, b})
+				add(2, op{opWait, a, b})
+				add(6, op{opPullWait, a, b})
 				add(6, op{opAnswer, a, b})
 				add(1, op{opAnswerLost, a, b})
 				add(2, op{opAnswerCut, a, b})

@@ -575,6 +575,9 @@ func (m *Machine) otherKnown(sid StreamID, peer MachineID) (known, bool) {
 	return best, best.Seq > 0
 }
 
+// carriesText: a made-up text is not the author's, and handing it over tells nobody anything.
+func (it wire) carriesText() bool { return it.hasBody && hashBody(it.body) == it.rec.BodyHash }
+
 func (w *World) page(srv *Machine, puller MachineID, req Summary, takes map[MachineID]bool) []wire {
 	adm := srv.st.view.adm[puller]
 	var streams []StreamID

@@ -22,25 +22,28 @@ func (h *versionH) OtherVersion(from string) { h.told.Store(from) }
 func TestAPullOfAnotherWireVersionIsNotedOnBothSidesUntilOneWorks(t *testing.T) {
 	t.Parallel()
 	a, b := newPM(t, "a", true), newPM(t, "b", true)
-	h := &versionH{}
-	b.book.Replace(a.node(), []string{serve(t, a.id, h, nil)}, time.Now())
-	q := opening()
-
+	room := group(t, a, b)
+	refused := func(what string, status int) {
+		t.Helper()
+		var pe *node.PullError
+		if _, err := b.pull(room, a, node.PullOpts{}); !errors.As(err, &pe) || pe.Status != status {
+			t.Fatalf("%s: %v, want %d", what, err, status)
+		}
+		if !a.book.HasOtherVersion(b.node()) || !b.book.HasOtherVersion(a.node()) {
+			t.Fatalf("after %s the listener notes %v and the caller %v, want both", what,
+				a.book.HasOtherVersion(b.node()), b.book.HasOtherVersion(a.node()))
+		}
+	}
 	b.cl.path = "/p/v4/pull"
-	var pe *node.PullError
-	if _, err := b.cl.Pull(bg, a.node(), q); !errors.As(err, &pe) || pe.Status != 404 {
-		t.Fatalf("a pull of version 4: %v", err)
-	}
-	if got, _ := h.told.Load().(string); got != b.node() || !b.book.HasOtherVersion(a.node()) {
-		t.Fatalf("the listener was told %q, the caller noted %v", got, b.book.HasOtherVersion(a.node()))
-	}
-
+	refused("a pull of version 4", 404)
 	b.cl.path = pathPullV3
-	if _, err := b.cl.Pull(bg, a.node(), q); err != nil && !errors.As(err, &pe) {
-		t.Fatal(err)
-	}
-	if b.book.HasOtherVersion(a.node()) {
-		t.Fatal("the note stays after an answer to this version")
+	a.h.busy.Store(true)
+	refused("a pull over the rate", 429)
+	a.h.busy.Store(false)
+	b.mustPull(room, a, node.PullOpts{})
+	if a.book.HasOtherVersion(b.node()) || b.book.HasOtherVersion(a.node()) {
+		t.Fatalf("after a pull that worked the listener notes %v and the caller %v, want neither",
+			a.book.HasOtherVersion(b.node()), b.book.HasOtherVersion(a.node()))
 	}
 }
 
