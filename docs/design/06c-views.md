@@ -258,20 +258,16 @@ what they list. An inbox page with `max_bytes` is measured with short
 ids, as the MCP server shows it. `ack`, `replaced` and `withdrew` echo
 the id as the caller gave it.
 
-**One local API version at a time (D91).** The daemon serves version 2
-of the local API, under `/v2/`. The CLI, the MCP server and the hooks
-refuse a daemon of another API version, and the daemon refuses a program
-of another one, both with one sentence that names the two builds and says
-to run `a2p2 stop` (which every daemon takes, whatever its version) and to
-start the agent session again. Builds of the same API version work
-together: within a version fields are only added, and what a program must
-know before it asks is in `status.features`; `status` and `doctor` still
-say when the daemon is another build. During an upgrade, `version --daemon`
+**One number for the local API (D91, D210).** The path of every call
+starts with the number of the local API, now `/v3/`. A program and a daemon
+with different numbers refuse each other before anything is read or written,
+with one sentence that says which of the two is older and what to do. Builds
+with the same number work together; `status` and `doctor` still say when the
+daemon is another build. `GET /version` and `POST /v2/stop` keep their paths
+for ever, so any a2p2 can name and stop any daemon. During an upgrade, `version --daemon`
 uses only the existing `GET /version` route. It checks the state directory
 without creating it and never starts a daemon or queries room state.
-The route shares the feature list with both forms of status. Its local
-API prefix and features appear in JSON when supplied (D134). A client
-can inspect another build even when its versioned routes differ.
+Its answer holds the build and the API number.
 The optional `--schema` flag reads local metadata independently of
 the daemon (D130, [storage](05-storage.md)). Installers run
 `version --check-schema` on the staged executable after verification
@@ -289,10 +285,9 @@ the `ui` call makes a one-time code, so a status an agent runs into its
 transcript holds none.
 
 Connection checks and local ID lookups request
-`status` with `brief:true`. The daemon returns the full machine ID,
-local room ID and API feature list from memory. This checks that the
+`status` with `brief:true`. The daemon returns the full machine ID and
+local room ID from memory. This checks that the
 local API responds. It says nothing about the health of the store.
-Features come once from `register`; a client never asks again (D163).
 
 **Console refresh.** Each poll reads pending requests once with their
 invite deadlines. The cards keep creation order across rooms. Status
