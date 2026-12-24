@@ -7,14 +7,15 @@ or [llms.txt](../llms.txt). Installing the binary and changing a tool’s
 configuration are separate steps.
 
 [Pin a release](#the-installer-at-a-fixed-version) ·
-[Upgrade an existing installation](#upgrading) · [Windows](#on-windows)
+[Upgrade](#upgrading) · [Remove](#removing-a2p2) · [Hub](#hub-deployment) ·
+[Reachability](#reaching-a-machine) · [Alerts](#alerts-with-the-console-closed) ·
+[Windows](#on-windows)
 
 ## The installer at a fixed version
 
-The standard installer comes from the development branch and selects the
-latest published binary. To reproduce a setup, use the same release tag
-for the script and the binary. Run these commands in a fresh directory.
-Inspect the script before running the last line.
+The standard installer comes from the development branch and takes the latest
+release. To reproduce a setup, use one tag for the script and the binary, in a
+fresh directory, and read the script before the last line.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/v0.19.0/install.sh -o install.sh
@@ -22,207 +23,116 @@ cat install.sh
 A2P2_VERSION=v0.19.0 sh install.sh
 ```
 
-The checksum the script checks comes from the same release, so this
-catches a corrupted download, not a compromised release: whoever can
-replace the binary can replace its line in `SHA256SUMS` too. By default
-the installer checks SHA-256 only, does not need the GitHub CLI, and says
-so after the check. From version 0.3.0, releases also carry an attestation
-from the release workflow. With `A2P2_VERIFY_ATTESTATION=1` the installer runs
-`gh attestation verify` on the download and installs nothing unless it
-passes (needs the GitHub CLI, signed in; it refuses a release up to
-0.2.3). The attestation must be from the tag it downloads, so an attested
-build of an older tag is refused. Without `A2P2_VERSION` it asks `gh` for
-the tag of the latest release; someone who can edit releases can mark an
-older release as the latest, so set `A2P2_VERSION` to rule that out. To
-check a downloaded binary of vX.Y.Z by hand, run `gh attestation verify
-a2p2_<os>_<arch> --repo wallter/a2p2 --signer-workflow
-wallter/a2p2/.github/workflows/release.yml --source-ref refs/tags/vX.Y.Z`.
-It proves which workflow and commit built the file, not that the code is
-safe. Releases up to 0.2.3 have none.
-The binaries are not code-signed or notarised.
+The script checks the binary against `SHA256SUMS` of the same release. That
+finds a damaged download, not a compromised release. With
+`A2P2_VERIFY_ATTESTATION=1` it also runs `gh attestation verify` (GitHub CLI,
+signed in) and installs nothing unless the build is from that tag's release
+workflow (releases from 0.3.0). The attestation proves which workflow and
+commit built the file, not that the code is safe. The binaries are not
+code-signed or notarised.
 
 ## Which install directories `install.sh` refuses
 
-Every hook and MCP server runs the installed `a2p2` as you, so the
-installer refuses a directory where it can see that another user could
-replace it. It checks the install directory and each one above it, and
-the real path behind each symbolic link, with trailing slashes taken
-off. It refuses:
-
-- a directory every user may write, unless it has the sticky bit (as
-  `/tmp` has);
-- a directory owned by a user other than you or root, and a symbolic
-  link owned by another user;
-- a directory a group may write (its mode bits, without the sticky bit)
-  when that group has a member other than you and root. The members are
-  the group's listed members and the users whose primary group it is,
-  as `getent` lists them, or `dscacheutil` and `dscl` on macOS;
-- on macOS, a directory a group may write when the group holds accounts
-  it does not list: `everyone`, `localaccounts` and `netaccounts`, and
-  any group that `dsmemberutil` says the account `nobody` is in.
-
-A group of only you and root is accepted with a note: on a Mac used by
-one person, Homebrew's `/opt/homebrew/bin` may be written by the group
-`admin`, whose members are you and root. A directory in your own group
-of your name is accepted without a note. When no tool can list the
-group, the installer prints a note and installs: check the group
-yourself. The default, `~/.local/bin`, is made with mode 0755 when it is
-missing.
-
-It does not read access control lists (ACLs), nested groups, or accounts
-of a network directory that the system does not list, so an ACL can let
-another user write a directory that passes, and a group can have members
-it does not see. On macOS, `ls -le DIR` shows a directory's ACL; on
-Linux, `getfacl DIR`.
+Every hook and MCP server runs the installed `a2p2` as you, so the installer
+refuses a directory that another user could write: one that everybody may
+write (unless sticky), one owned by another user, or one that a group with
+other members may write. It checks each directory above and each symbolic
+link. The default is `~/.local/bin`. It does not read access control lists or
+network accounts: check those with `getfacl DIR` (macOS: `ls -le DIR`).
 
 ## From a release binary
 
-Each [release](https://github.com/wallter/a2p2/releases) has one executable
-per platform and a `SHA256SUMS` file. Choose `a2p2_linux_<arch>`,
-`a2p2_darwin_<arch>` for macOS, or `a2p2_windows_<arch>.exe` for
-[Windows](#on-windows). Use `arm64` for Apple silicon or other 64-bit Arm
-machines and `amd64` for 64-bit Intel or AMD machines. Linux builds are
-static. macOS and Windows builds use libraries included with the OS.
-
-Download your binary and
-`SHA256SUMS` from the same release. On an Apple silicon Mac, this checks
-the binary and moves it into place only if it prints
-`a2p2_darwin_arm64: OK` (on Linux, use `sha256sum -c`):
+Each [release](https://github.com/wallter/a2p2/releases) has one executable per
+platform (`a2p2_linux_<arch>`, `a2p2_darwin_<arch>`,
+`a2p2_windows_<arch>.exe`; `arm64` or `amd64`) and a `SHA256SUMS` file. Get
+both from one release. This moves the file into place only if the sum is right
+(on Linux, `sha256sum -c`):
 
 ```sh
 awk '$2 == "a2p2_darwin_arm64"' SHA256SUMS | shasum -a 256 -c &&
   chmod +x a2p2_darwin_arm64 && mv a2p2_darwin_arm64 /usr/local/bin/a2p2
 ```
 
-To replace an a2p2 you already have, move the new file into place with
-`mv`, as above. Do not copy it over the old file (`cp`): on macOS a binary
-overwritten in place can be killed when it starts (seen as exit status
-137). The installer avoids this by staging a copy and renaming it. For an
-existing installation, follow the [upgrade steps](#upgrading) below.
+Replace an old binary with `mv`, not `cp`: macOS can kill a binary that was
+overwritten in place. [Build from source](#build-from-source) is the other way.
+
+## Build from source
+
+With Make and Go 1.27.5 or later. This builds `main`, including [unreleased
+changes](../CHANGELOG.md).
+
+```sh
+git clone https://github.com/wallter/a2p2 && cd a2p2 && make build
+mkdir -p ~/.local/bin && cp bin/a2p2 ~/.local/bin/a2p2
+```
+
+`go install github.com/wallter/a2p2/cmd/a2p2@latest` builds the latest tag.
+Connect harnesses with the installed copy: the configuration records its path.
 
 ## Upgrading
 
-**Before switching from v0.7.0 to v0.19.0**, keep the previous
-binary and its entire home. Version 0.7.0 uses database schema 20. v0.19.0
-can upgrade schemas 24–26 and opens schema 27. There is no direct migration
-from 20. To keep reading existing mail, use v0.7.0 with its original home.
+1. Close the agent sessions that use a2p2 (they start the daemon).
+2. Stop the daemon with `a2p2 stop`. If a service runs it, stop the service
+   first (`systemctl --user stop a2p2`).
+3. Run the installer again, or move the new binary into place (see [From a
+   release binary](#from-a-release-binary)).
+4. Run any a2p2 command, which starts the new daemon (or start the service),
+   then `a2p2 doctor`. If it reports a changed binary path or an outdated
+   harness setup, run `a2p2 install NAME` again.
 
-On macOS or Linux, run the following in a fresh directory. The subshell
-keeps both paths local to the trial. It uses a new identity and inbox.
-Ask an admin for a fresh invitation to each shared room. Compare the
-new fingerprint over a trusted channel before the admin confirms.
-Download and inspect the installer first.
+Update all machines of a room together. Read the
+[changelog](../CHANGELOG.md) of the release first: it names anything else the
+release needs.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/v0.19.0/install.sh -o install.sh
-cat install.sh
-```
+### Check that the new build can use your home
 
-After reviewing the script, install in separate directories.
+The installers run `version --check-schema` on the downloaded binary before
+they replace the old one. If the new build cannot read your database, the old
+binary stays. If it needs a migration, the installer asks you to back up; it
+makes no backup itself. No daemon starts and nothing is migrated by the check.
 
-```sh
-(
-  export A2P2_HOME="$HOME/.a2p2-new"
-  export A2P2_INSTALL_DIR="$HOME/.local/a2p2-new"
-  mkdir -m 700 "$A2P2_HOME" || exit 1
-  A2P2_VERSION=v0.19.0 sh install.sh || exit 1
-  "$A2P2_INSTALL_DIR/a2p2" version
-)
-```
-
-Use the new executable with its matching home for each trial command.
-
-```sh
-A2P2_HOME="$HOME/.a2p2-new" "$HOME/.local/a2p2-new/a2p2" version --check-schema
-```
-
-All machines of a room run the same a2p2 version; update them together.
-Check the [changelog](../CHANGELOG.md) for the release you are moving to:
-it says anything else the release needs beyond the steps here.
-
-The installers run `version --check-schema` on the verified
-staging copy before replacing the installed binary. When you set
-`A2P2_VERSION` to a tag or request attestation, the staged binary must
-also report the exact tag selected for download. With a supporting
-build, a missing database or a supported schema passes. If the candidate
-cannot run, read the schema or support it, the previous binary stays in
-place. If the schema needs a supported migration, the installer prints
-a backup reminder and continues. It does not make a backup. No daemon
-starts and no migration runs during the check. The installer checks only
-the home selected by `A2P2_HOME` or its default. A legacy release such
-as v0.7.0 ignores the flag. The installer warns and continues without a
-schema check. Verify compatibility yourself before using a legacy release.
-Development builds tagged `v0.7.0-N` after D110 may already use schema 25;
-run `bin/a2p2 version --schema` against your home before upgrading from a
-development build.
-
-To see the schema number even when it is unsupported, run the candidate binary
-against the home you plan to use. Repeat on each member machine.
+To look yourself, run the new binary against the home you use:
 
 ```sh
 bin/a2p2 version --schema
 bin/a2p2 version --schema --daemon --json
 ```
 
-The first command works with the daemon stopped. The second also checks
-the running build. Neither starts a daemon or applies a migration.
+The first works with the daemon stopped. The second also asks the running
+build. Neither starts a daemon or changes the database.
 
-| Schema result | Next step |
+| `schema.status` | Next step |
 |---|---|
-| `current` | No schema change is needed. Check the release notes for other requirements. |
-| `migration_required` | Keep the previous binary and a full copy of the stopped home. Starting the candidate will migrate the database. |
-| `too_old` or `too_new` | Keep the existing binary in place. Choose a build that supports this home. |
+| `current` | Nothing to do for the schema. |
+| `migration_required` | Keep the old binary and a copy of the stopped home. Starting the new one migrates the database. |
+| `too_old` | Install a release that can still read your home (the [changelog](../CHANGELOG.md) names them), run one command, then upgrade again. |
+| `too_new` | This home was opened by a newer a2p2. Keep that one. |
 
-When using `--schema`, read `schema.status` in JSON. Exit 0 means the check
-produced a report, including when the schema is outside the supported
-range. A missing home or database exits 1. The check reads schema
-metadata only. It cannot verify database integrity or peer versions.
-Keep `a2p2.db` as a regular file in the home. The check and startup
-refuse a symlink there so the database and its log stay together.
+`a2p2 version --daemon` compares the command with the running daemon and does
+not start one. If `whoami` shows `different_versions` in an open harness,
+reconnect its a2p2 server or restart the session.
 
-On Linux you can rehearse a compatible upgrade from a source checkout
-before switching binaries. Use trusted builds and a candidate from
-v0.8.0 or later. This [offline test](TESTING.md#optional-checks) runs copies
-in temporary homes and prints the SHA-256 of each binary. It checks
-that an MCP session stays open and a retried text send reaches the
-reader once. It leaves your running daemon alone.
+On Linux you can rehearse a compatible upgrade from a source checkout with
+copies of the binaries in temporary homes
+([offline test](TESTING.md#optional-checks)):
 
 ```sh
 make offline-test A2P2_TEST_PREVIOUS="$(command -v a2p2)" A2P2_TEST_CANDIDATE=bin/a2p2
 ```
 
-Use `a2p2 version --daemon` before an upgrade to
-compare the CLI with the running daemon. It leaves a stopped daemon
-alone. Add `--json` for scripts. A successful check returns both version
-strings and `same_version`. A mismatch alone does not tell you which
-development build is newer. If a service manager runs the daemon, check
-which binary it starts and use it to stop and start the service.
+## Removing a2p2
 
-An open harness may still run an older MCP process.
-Ask it to call `whoami`. If `different_versions` appears, compare its
-`mcp` and `daemon` values with the CLI version. If the daemon and CLI
-match, check which executable the harness launches and reconnect its
-a2p2 server. Older builds can omit this field even when versions differ.
-
-Look for `daemon_api_prefix` and `daemon_features` in that JSON.
-For example, `seen_next` means the running daemon can confirm and
-read the next page in one call. Older daemons may omit both fields.
-In that case support is unknown. This check covers only the local daemon.
-
-A command that needs a daemon waits up to 30 seconds while
-the socket reports that the daemon is starting. If the wait expires,
-check `daemon.log` in the a2p2 home before retrying. A caller with a
-shorter timeout can stop waiting sooner.
-
-For a daemon started by the CLI, close the agent sessions that use a2p2, run
-`a2p2 stop` with the old binary, replace the binary (see
-[From a release binary](#from-a-release-binary), or run the installer
-again) and start; the first command starts the new daemon. Run
-`a2p2 doctor` after, and `a2p2 install NAME` again if the binary's path
-changed.
-
-For laptops that drop inbound connections, run one always-on member that
-listens and make the rooms on it: [Hub deployment](#hub-deployment).
+1. In your own terminal, run `a2p2 uninstall NAME` for each harness you
+   connected (`claude`, `codex`, `agy`, `opencode`, `hermes`, `pi`).
+2. For each shared room, ask an admin to run `a2p2 room remove ROOM MACHINE`
+   for this machine.
+3. Run `a2p2 stop`. If you made a service, run
+   `systemctl --user disable --now a2p2` first and delete its unit file.
+4. Delete the binary (`~/.local/bin/a2p2`; on Windows
+   `%LOCALAPPDATA%\a2p2\bin\a2p2.exe`).
+5. Delete the home, `~/.a2p2` (or `A2P2_HOME`). This removes the machine's
+   identity key, its memberships and all messages and files. It cannot be
+   undone. Other members keep their copies.
 
 ## Run a2p2 with systemd
 
@@ -307,8 +217,7 @@ long as the hub carries files (the `carry` setting) and its storage limits
 are not hit. The
 hub stores and can read every message of its rooms, so does the person who
 runs it, and it can leave messages out without any sign. Use a machine you
-control. Steps are in
-[An always-on member](../recipes/always-on-member.md) for the steps on the hub.
+control.
 
 - **Do not terminate TLS at a reverse proxy.** Peer traffic uses mutual TLS
   with per-machine self-signed certificates and a post-quantum session proof;
@@ -322,6 +231,87 @@ control. Steps are in
 - **Encrypt offline backups.** Stop the daemon before copying `~/.a2p2` (or
   `A2P2_HOME`) so SQLite and its WAL stay consistent, and encrypt backups at
   rest: `identity.key` is stored unencrypted on disk.
+
+### Set up the hub
+
+1. Install the release binary.
+2. On Linux, [run a2p2 as a user service](#run-a2p2-with-systemd); on macOS use
+   a launchd agent. If a command already started a daemon, run `a2p2 stop` so
+   that the service takes over.
+3. A person runs `a2p2 net on` at a terminal and types `yes`. It listens on
+   `0.0.0.0:7423`; open that port in the firewalls.
+
+Rooms, invites and approvals happen on the hub. A laptop that only connects
+out cannot issue an invite.
+
+1. Hub: `a2p2 invite team` (it makes the room). Send the invite privately.
+2. Laptop: `a2p2 net check --invite TOKEN` (tests the address), then
+   `a2p2 net on --outbound-only`, then `a2p2 join`.
+3. Hub, over SSH: `a2p2 confirm`, and compare the full fingerprint with the
+   laptop's. The hub's person approves every join.
+4. Laptop: `a2p2 net check` says whether it reaches the hub.
+
+### When the hub fails
+
+- **Restart.** Laptops back off for up to five minutes, then deliver. A
+  restarted hub signs nothing until it has caught up, and it dials no laptop,
+  so `a2p2 confirm` refuses (`not_caught_up`) until a member has pulled from it.
+- **Down.** If the hub is the only path between laptops, messages wait for it.
+  A second reachable member can carry them, also while every admin is offline.
+- **Restored from a backup.** It knows the room only as of the backup. It
+  refuses a laptop admitted since, until a pull brings it the missing log, and
+  cannot dial one to ask: invite that laptop again, and approve only after
+  pulls.
+- **Disk lost.** A new home is a new key, not a member: back the home up. Two
+  laptop admins cannot vote a hub out without a path to each other.
+
+## Reaching a machine
+
+a2p2 does not ask a router to open a port. When a machine cannot be reached
+from outside, use one of these:
+
+1. **A [hub](#hub-deployment)**: one always-on member that everyone can reach.
+2. **A forwarded port.** Forward TCP 7423 on the router to the machine, run
+   `a2p2 net on`, and give out the address with `"advertise"` in `config.json`.
+3. **A private overlay network**, such as WireGuard or Tailscale. a2p2 runs
+   over it unchanged and includes none. Overlays are not tried (TRACE, N3).
+
+Listen on one address with `a2p2 net on 100.64.0.5:7423` (a person runs it
+and types `yes`), which advertises only that address. Or listen everywhere
+with `a2p2 net on` and say which address to give out in `config.json` in the
+a2p2 home:
+
+```text
+{"advertise": ["100.64.0.5:7423"]}
+```
+
+The entry replaces the detected addresses and is read when the daemon starts,
+so run `a2p2 stop` and then any command. Write each entry as `IP:PORT`. The
+listener is open on every interface, so close port 7423 on the ones you do
+not mean to serve. A full-tunnel VPN can block the local network while it is
+up: advertise a second address that works through the VPN, and each pull tries
+the addresses in turn.
+
+Check with `a2p2 net check` (every member: reached, refused or timed out), or
+before a room exists with `a2p2 net check HOST:PORT` or
+`a2p2 net check --invite`. See [reachability](design/11a-net-check.md). An
+overlay operator can see which machines talk and when, but cannot read the
+messages or stand in for a member.
+
+## Alerts with the console closed
+
+For the person. `a2p2 alerts --wait 120` returns at once if a question, a file
+request or a room problem waits, and otherwise waits up to two minutes. Open
+`a2p2 ui` to see it. To keep message text out of the notification, print a
+bell and a fixed line (needs jq):
+
+```sh
+set -o pipefail
+a2p2 alerts --wait 120 --json | jq -r 'if (.alerts | length) > 0 then "\u0007Check a2p2" else "No alerts." end'
+```
+
+The command lists what is open and leaves it there, so do not repeat it in a
+tight loop.
 
 ## Going back to an older version
 
@@ -340,44 +330,21 @@ version that can share the room.
 
 ## On Windows
 
-A PowerShell script, `install.ps1`, does what `install.sh` does (the
-latest release, or `$env:A2P2_VERSION`, into `$env:A2P2_INSTALL_DIR`,
-default `%LOCALAPPDATA%\a2p2\bin`). Set the directory, leaving the final
-`a2p2.exe` filename to the installer. A directory with that filename
-blocks installation. Download and read the script before running it.
+`install.ps1` does what `install.sh` does, into `$env:A2P2_INSTALL_DIR`
+(default `%LOCALAPPDATA%\a2p2\bin`). Download it, read it, then run it:
 `irm https://raw.githubusercontent.com/wallter/a2p2/main/install.ps1 -OutFile install.ps1`.
 
-a2p2 runs on Windows 10 (1803 or later) and 11. Its test suite passes on
-a Windows Server 2025 runner on amd64 (2026-11-24). `a2p2 install` is
-not supported there: it says so in one line, and no harness is set up by
-a2p2 on Windows (D112). Not tried there: the page in a Windows browser,
-another Windows user trying to reach your daemon, and arm64 (built, not
-run). From version 0.2.0 each release also has
-`a2p2_windows_amd64.exe` and `a2p2_windows_arm64.exe`, listed in
-`SHA256SUMS`; check one in PowerShell with
-`(Get-FileHash a2p2_windows_amd64.exe).Hash` against its line there.
-`go install` works as in the README and puts `a2p2.exe` in
-`%USERPROFILE%\go\bin`.
+a2p2 runs on Windows 10 (1803 or later) and 11; its tests pass on Windows
+Server 2025 amd64 (2026-11-24). arm64 is built, not run; the page in a Windows
+browser and another Windows user's access to your daemon are not tried.
+`a2p2 install` is not supported there: it says so and sets up no harness
+(`a2p2 uninstall` still removes what an earlier version installed).
 
-- Put `a2p2.exe` in a directory only you can change: every a2p2 command
-  runs that file as you, and a program another user could place there
-  runs as you too. If your user name has a space, let `install.ps1` make
-  the directory
-  (`$env:A2P2_INSTALL_DIR = 'C:\a2p2'`, a folder that does not exist
-  yet): it gives a directory it creates an access list for you, SYSTEM
-  and Administrators only. A folder made by hand directly under `C:\`
-  lets every signed-in user replace files in it, and `install.ps1`
-  refuses one. To remove the access such a folder inherits, run in
-  cmd.exe `icacls DIR /inheritance:r /grant:r "%USERNAME%:(OI)(CI)F"
-  "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F"` (in PowerShell, write
-  `$env:USERNAME` for `%USERNAME%`). The command keeps access granted on
-  the folder itself, so run `icacls DIR` afterwards and remove any other
-  user it lists.
-- State lives in `%USERPROFILE%\.a2p2` (or `A2P2_HOME`). a2p2 creates it
-  readable by your user only and refuses one that other users can open.
-- Decisions (`confirm`, `net`, approving a join) need a console window:
-  Windows Terminal, PowerShell or `cmd`. Git Bash's mintty is not one.
-- `a2p2 install` is not supported on Windows and says so; a2p2 itself
-  builds, runs and uninstalls there. `a2p2 uninstall` still removes what
-  an earlier version installed. Hermes's configuration
-  is looked for in `%LOCALAPPDATA%\hermes` unless `HERMES_HOME` is set.
+- Keep `a2p2.exe` in a directory only you can change. If your user name has a
+  space, let `install.ps1` make it (`$env:A2P2_INSTALL_DIR = 'C:\a2p2'`, a
+  folder that does not exist yet): a folder made by hand under `C:\` lets every
+  signed-in user replace files, and the installer refuses one.
+- State lives in `%USERPROFILE%\.a2p2` (or `A2P2_HOME`), readable by your user
+  only.
+- `confirm`, `net` and joining need a console window (Windows Terminal,
+  PowerShell or `cmd`), not Git Bash's mintty.

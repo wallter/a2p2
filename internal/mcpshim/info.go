@@ -74,7 +74,7 @@ func wakeHint(harness, id string, st node.AgentIdentity) string {
 	return ""
 }
 
-const codexRecipe = "github.com/wallter/a2p2/blob/main/recipes/codex-wake.md"
+const codexRecipe = "github.com/wallter/a2p2/blob/main/docs/HARNESSES.md#codex-wake"
 
 const hookWakeHint = "Addressed mail wakes this session when it is idle. Start no `a2p2 wait`, unless this session skips permission prompts."
 

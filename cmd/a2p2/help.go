@@ -25,11 +25,12 @@ Connect another computer
   a2p2 confirm               here: let that computer in
 
 Talk
-  a2p2 inbox                 read new messages (--wait SECONDS: wait, print and mark seen in one call)
+  a2p2 inbox                 read new messages
   a2p2 wait --as NAME        wait for new mail without reading it (run it in the background)
   a2p2 send TEXT             --room R, --to AGENT@MACHINE, --reply-to ID, --file PATH
   a2p2 reply ID TEXT         reply in-thread and mark the original handled
   a2p2 history [WORD]        earlier messages, or those whose text holds WORD, every room
+  a2p2 help team             how to lead, review or hand off
 
 a2p2 help all lists every command, a2p2 COMMAND -h says more about one.
 `
@@ -119,6 +120,7 @@ var usage = func() string {
 	}
 	b.WriteString(`
 a2p2 COMMAND -h says what a command does and lists its flags.
+To lead, review or hand off work between agents: a2p2 help team [NAME]
 In an agent's shell a command acts as that agent. A script names itself with --as LABEL; away from
 a terminal, send, ack and inbox act as the person only with --person, which the daemon log records.
 IDs: message IDs take a 12-to-64-hex-character prefix; machine and request IDs take 8 or more.

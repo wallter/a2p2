@@ -9,7 +9,7 @@
 
 ## Checklist
 
-- [ ] Tests named for the scenario back each delivery, ordering, security or compatibility claim. The fault matrix and trace register reflect the evidence.
+- [ ] Tests named for the scenario back each delivery, ordering, security or compatibility claim. The trace register reflects the evidence.
 - [ ] For behaviour changes, I updated the relevant page in docs/design/.
 - [ ] For a new direct dependency, protocol message, MCP tool, CLI command, config key or database table, I added an entry to docs/DECISIONS.md.
 - [ ] For changes a user or agent would notice, I added a line under Unreleased in CHANGELOG.md.

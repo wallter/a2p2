@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Check docs/TRACE.md against docs/REQUIREMENTS.md and the test suite.
 # Fails if a requirement has no row, a row has no requirement, a named test
-# does not exist, or a row says "met" without naming a test of the built code
+# does not exist, a row names more than three tests, or a row says "met" without naming a test of the built code
 # (tests under internal/model check the rules, not the daemon).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -20,10 +20,12 @@ built=$(grep -rhoE '^func (Test|Fuzz)[A-Za-z0-9_]+' --include='*_test.go' --excl
 while IFS= read -r line; do
   id=$(printf '%s' "$line" | awk -F'|' '{gsub(/ /,"",$2); print $2}')
   status=$(printf '%s' "$line" | awk -F'|' '{gsub(/^ +| +$/,"",$3); print $3}')
-  named=$(printf '%s' "$line" | grep -oE '`(Test|Fuzz)[A-Za-z0-9_]+`' | tr -d '`' || true)
+  named=$(printf '%s' "$line" | grep -oE '`(Test|Fuzz|Benchmark)[A-Za-z0-9_]+`' | tr -d '`' || true)
   for t in $named; do
     grep -qx -- "$t" <<< "$tests" || { echo "trace: $id names $t, which does not exist"; fail=1; }
   done
+  count=$(printf '%s' "$named" | grep -c . || true)
+  [ "$count" -le 3 ] || { echo "trace: $id names $count tests; keep the three most telling"; fail=1; }
   if [ "$status" = met ]; then
     ok=0
     for t in $named; do grep -qx -- "$t" <<< "$built" && ok=1; done

@@ -7,7 +7,7 @@ does below widens who can be reached without a service run by anyone
 else; for the rest there is a hub that members reach
 ([INSTALL](../INSTALL.md#hub-deployment)), a port forwarded by hand and
 named in `advertise`, or an overlay network
-([recipe](../../recipes/overlay-network.md)). a2p2 asks no router to forward
+([guide](../INSTALL.md#reaching-a-machine)). a2p2 asks no router to forward
 a port (D88).
 
 - **Not classic hole punching.** Punching needs a rendezvous machine that

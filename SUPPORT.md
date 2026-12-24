@@ -4,7 +4,7 @@
 For everything else, choose an issue or a discussion. A maintainer can
 turn an issue into a discussion or open an issue from a discussion.
 
-For missed or duplicate notifications, [check the receiving mailbox](recipes/missed-alerts.md) first.
+For missed or duplicate notifications, [check the receiving mailbox](docs/HARNESSES.md#why-didnt-my-agent-wake-up) first.
 
 Before posting, remove room messages, invite tokens, local UI links, keys,
 home paths and host names from text, logs and screenshots.

@@ -280,6 +280,9 @@ func run(ctx context.Context, name string, args []string) (err error) {
 	}()
 	switch name {
 	case "help", "-h", "--help":
+		if len(args) > 0 && args[0] == "team" {
+			return helpTeam(c.stdout(), args[1:])
+		}
 		if what := strings.Join(args, " "); what != "" && what != "all" && helpHeads[what] == "" {
 			return unknownCommand(what)
 		}
