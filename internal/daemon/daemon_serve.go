@@ -208,7 +208,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	if reach != nil {
 		start(func() { reach.Run(ctx) })
 	}
-	start(func() { prune(ctx, m) })
+	start(func() { prune(ctx, m, r.home) })
 	start(func() { settleAllowed(ctx, surf, rooms) })
 	r.cur.Store(&handlers{
 		ui: g.wrap(web.Handler(surf, r.sessions)),

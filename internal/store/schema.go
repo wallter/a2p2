@@ -11,6 +11,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"strings"
 )
 
 const oldestVersion = 27
@@ -99,21 +100,23 @@ func InspectSchema(path string) (SchemaReport, error) {
 	return r, nil
 }
 
-func checkSchemaRange(path string) error {
+// checkSchemaRange returns the schema of the database at path, 0 if there is
+// none yet, and refuses one this build cannot use.
+func checkSchemaRange(path string) (int, error) {
 	v, err := readSchema(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+		return 0, nil
 	}
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if v > latestVersion() {
-		return newerSchema(v)
+		return 0, newerSchema(v)
 	}
 	if v > 0 && v < oldestVersion {
-		return fmt.Errorf("%s (schema %d): %w", path, v, ErrOldSchema)
+		return 0, fmt.Errorf("%s (schema %d): %w", path, v, ErrOldSchema)
 	}
-	return nil
+	return v, nil
 }
 
 func readSchema(path string) (int, error) {
@@ -209,12 +212,12 @@ func (s *Store) migrate() error {
 	} else if v < oldestVersion {
 		return ErrOldSchema
 	}
-	for ; v < latest; v++ {
-		if err := s.runStep(migrations[v-oldestVersion], v+1); err != nil {
-			return err
-		}
+	if v == latest {
+		return nil
 	}
-	return nil
+	// WHY: all steps in one transaction, so that a crash never leaves a schema between
+	// two releases, whose copy would take the place of the one from before the upgrade.
+	return s.runStep(strings.Join(migrations[v-oldestVersion:], ""), latest)
 }
 
 func (s *Store) runStep(sqlText string, version int) error {

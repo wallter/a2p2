@@ -95,7 +95,7 @@ func versionCmd(c *cmd, args []string, w io.Writer) error {
 	if r := report.Schema; r != nil {
 		fmt.Fprintf(&out, "schema %d (%s, this build supports %d to %d)\n", r.Version, strings.ReplaceAll(r.Status, "_", " "), r.Oldest, r.Latest)
 		if r.Status == "migration_required" {
-			fmt.Fprintln(&out, "Starting the new daemon will migrate the database. Stop the old daemon and back up the entire a2p2 home first.")
+			fmt.Fprintln(&out, "Starting the new daemon will migrate the database; it keeps a copy of the old one first. To copy the whole home: a2p2 backup.")
 		}
 	}
 	if *check && report.Schema == nil {

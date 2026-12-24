@@ -365,10 +365,16 @@ default.
   machine chooses its own name, so a name never routes a message (D109).
 - `daemon` exits 4 when the database has the current application ID and
   a positive schema version below the oldest supported migration. It
-  exits 5 for a schema newer than the last migration it knows.
+  exits 5 for a schema newer than the last migration it knows, and 6 when it
+  could not copy the database before an upgrade (D222).
   The CLI that launched it reports the refusal as a startup failure
-  (exit 1 for `status`). A service manager can use 4 and 5 to avoid restarting
-  the same incompatible daemon.
+  (exit 1 for `status`). A service manager can use 4, 5 and 6 to avoid
+  restarting a daemon that will refuse again.
+- `backup [FILE]` and `backup --restore FILE` (D222) work on the home itself,
+  with no local API call. `backup` prints the path and size; `--json` gives
+  `path` and `bytes`. `FILE` defaults to `a2p2-backup-DATE-TIME.tar` in the
+  current folder and an existing one is never replaced. `--restore` fills an
+  empty home and prints its machine id (`--json`: `home`, `node`).
 - `version [--daemon] [--check-schema] [--json]` prints the CLI version. With `--daemon`
   it also compares the running version using `GET /version` with a
   two-second timeout. No form starts a daemon. JSON has `version` and

@@ -22,8 +22,9 @@ const (
 )
 
 const (
-	ExitOldSchema = 4
-	ExitNewSchema = 5
+	ExitOldSchema     = 4
+	ExitNewSchema     = 5
+	ExitNoUpgradeCopy = 6
 )
 
 func Connect(ctx context.Context, home string) (*localapi.Client, error) {
@@ -145,6 +146,8 @@ var startDaemon = func(home string) (<-chan error, error) {
 			refused <- store.ErrOldSchema
 		case ExitNewSchema:
 			refused <- store.ErrNewSchema
+		case ExitNoUpgradeCopy:
+			refused <- store.ErrNoUpgradeCopy
 		}
 	}()
 	return refused, nil

@@ -13,11 +13,12 @@ in and raise `oldestVersion` (D110, D209).
 This version opens 27 and 28. Versions v0.9.0 to v0.19.0 wrote 27. An older
 database is refused unchanged. The refusal says what to do: one of version 24
 to 26 is opened once by v0.19.0, which brings it to 27. A version made before
-28 refuses a home of 28 as newer than it supports, so there is no way back:
-copy the home before you install. The tables for attachments are in
+28 refuses a home of 28 as newer than it supports; the way back is the copy
+`before-upgrade-27.db` that the daemon makes before the step
+([DESIGN 5](../design/05-storage.md), D222). The tables for attachments are in
 [section 10.8](10c-storage.md#108-where-bytes-live-names-and-schema).
 
-The step from 27 to 28 runs in one transaction. If it fails, the home stays at
+All due steps run in one transaction. If the step from 27 to 28 fails, the home stays at
 27 as it was (`TestAStepThatFailsLeavesTheHomeAtVersion27AsItWas`).
 
 - Each agent gets one row in `levels` for its default, and keeps a row only for
