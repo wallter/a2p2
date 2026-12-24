@@ -601,6 +601,8 @@ func TestTheCountOfMailLeftOutIsKeptUntilSomethingChangesIt(t *testing.T) {
 	r.now = r.now.Add(store.Retention)
 	count(0, true)
 	count(0, true) // the clock may be set back until a pruning pass
+	r.now = r.now.Add(-store.Retention)
+	count(3, false) // what was kept before holds again
 }
 
 func countLeftOut(t *testing.T, r *rig, want int) {

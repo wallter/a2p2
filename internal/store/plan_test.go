@@ -427,6 +427,14 @@ func TestRecipientReadsSeeksRegistrationsAndReadKeys(t *testing.T) {
 	}
 }
 
+func TestTheSendDecisionsOfARoomAreSoughtByRoom(t *testing.T) {
+	t.Parallel()
+	s, _ := openTest(t)
+	if plan := strings.Join(queryPlan(t, s, sendDecisions), "; "); !strings.Contains(plan, "SEARCH q USING INDEX requests_room (room=?") {
+		t.Fatalf("scans the requests of other rooms: %s", plan)
+	}
+}
+
 func TestTheQuestionForSilentRoomsSeeksWithinRoomAndAgent(t *testing.T) {
 	t.Parallel()
 	s, _ := openTest(t)

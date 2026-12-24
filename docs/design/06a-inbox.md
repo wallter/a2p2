@@ -248,7 +248,8 @@ is the same for every agent and stays in memory until its streams or members cha
 (`streamsChanged`): the sum of the stream lengths, the newest record, and whether a stream
 has a gap or a hidden author. The marks and rows of the agent, its levels and its
 unconfirmed sends take one query each. Inbox, waits, unread counts, `whoami`, `status` and
-the notes of a send open a view only of the other rooms. A store opened by a test reads
+the notes of a send open a view only of the other rooms, and that view asks again for its
+room, which may have changed. At most 4096 rooms are kept. A store opened by a test reads
 the room again at every use and stops if what it kept is out of date. An unregistered
 reader gets an error even in an empty room.
 

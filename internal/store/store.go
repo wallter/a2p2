@@ -30,7 +30,7 @@ type Store struct {
 
 	registerWindow int
 
-	roomStreams, sendDecisions *sql.Stmt
+	roomStreams, sendDecisions, allSendDecisions *sql.Stmt
 
 	changes        atomic.Int64
 	inboxChanges   atomic.Int64
@@ -109,12 +109,11 @@ func openWith(path, syncMode string, snapshot snapshotFunc) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate %s: %w", path, err)
 	}
-	if s.roomStreams, err = db.Prepare(sqlRoomStreams); err == nil {
-		s.sendDecisions, err = db.Prepare(sendDecisions)
-	}
-	if err != nil {
-		db.Close()
-		return nil, fmt.Errorf("prepare inbox queries: %w", err)
+	for q, st := range map[string]**sql.Stmt{sqlRoomStreams: &s.roomStreams, sendDecisions: &s.sendDecisions, allSendDecisions: &s.allSendDecisions} {
+		if *st, err = db.Prepare(q); err != nil {
+			db.Close()
+			return nil, fmt.Errorf("prepare inbox queries: %w", err)
+		}
 	}
 	return s, nil
 }

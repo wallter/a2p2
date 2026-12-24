@@ -10,11 +10,15 @@ import (
 
 // roomStreams is what the question needs to know of a room, the same for every agent.
 type roomStreams struct {
+	self    string
 	version int64 // of the slot streamsSlot when it was read
 	total   int64 // the sum of the stream lengths
 	newest  int64 // the rowid of the newest record
 	open    bool  // a stream has a gap, or an author whose mail is hidden
 }
+
+// roomsKeptMax bounds what is kept, also of rooms that this machine has left.
+const roomsKeptMax = 4096
 
 type roomsKept struct {
 	mu sync.Mutex
@@ -38,7 +42,7 @@ const sqlRoomStreams = `SELECT coalesce(sum(s.contig), 0), coalesce(max(l.rowid)
 	WHERE s.room = ?1`
 
 func (rd *Reader) readRoomStreams(room, self string) (r roomStreams, err error) {
-	r.version = rd.ReadingVersion(streamsSlot, room)
+	r.self, r.version = self, rd.ReadingVersion(streamsSlot, room)
 	err = rd.tx.Stmt(stateOf(rd.tx).s.roomStreams).QueryRow(room, self).Scan(&r.total, &r.newest, &r.open)
 	return r, err
 }
@@ -52,7 +56,7 @@ func (rd *Reader) roomStreams(room, self string) (roomStreams, error) {
 	k.mu.Lock()
 	kept, ok := k.m[room]
 	k.mu.Unlock()
-	ok = ok && kept.version == rd.ReadingVersion(streamsSlot, room)
+	ok = ok && kept.self == self && kept.version == rd.ReadingVersion(streamsSlot, room)
 	if ok && !k.check {
 		return kept, nil
 	}
@@ -67,6 +71,12 @@ func (rd *Reader) roomStreams(room, self string) (roomStreams, error) {
 	defer k.mu.Unlock()
 	if k.m == nil {
 		k.m = map[string]roomStreams{}
+	}
+	if _, held := k.m[room]; !held && len(k.m) >= roomsKeptMax {
+		for old := range k.m {
+			delete(k.m, old)
+			break
+		}
 	}
 	k.m[room] = r
 	return r, nil

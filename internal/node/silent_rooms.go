@@ -21,7 +21,14 @@ func (m *Machine) silentRooms(ctx context.Context, agent string, rooms []string)
 		if silent, err = m.mail.silentRooms(rd, agent, m.ID, rooms); err != nil {
 			return err
 		}
-		return rd.UnconfirmedSends("", agent, func(q store.Request, _ store.SendDraft) { delete(silent, q.Room) })
+		one := ""
+		switch {
+		case len(silent) == 0:
+			return nil
+		case len(rooms) == 1:
+			one = rooms[0]
+		}
+		return rd.UnconfirmedSends(one, agent, func(q store.Request, _ store.SendDraft) { delete(silent, q.Room) })
 	})
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, nil

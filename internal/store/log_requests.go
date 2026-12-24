@@ -134,14 +134,20 @@ const unseenSends = `SELECT q.id, q.room, q.state, q.decided_at, q.entries, q.re
 		FROM requests q WHERE q.kind=? AND NOT EXISTS
 		(SELECT 1 FROM shown s WHERE s.agent=? AND s.room=q.room AND s.key=? || q.id)`
 
-const sendDecisions = unseenSends + `
-		AND (?4='' OR q.room=?4) AND q.state<>?5 AND q.allowed_by=''
-		ORDER BY q.created_at, q.rowid`
+const (
+	allSendDecisions = unseenSends + ` AND q.state<>? AND q.allowed_by='' ORDER BY q.created_at, q.rowid`
+	sendDecisions    = unseenSends + ` AND q.state<>? AND q.allowed_by='' AND q.room=? ORDER BY q.created_at, q.rowid`
+)
 
 // UnconfirmedSends visits the outcomes that the agent has not confirmed of its
 // sends with files in the room, or in every room if it is empty.
 func (rd *Reader) UnconfirmedSends(room, agent string, visit func(Request, SendDraft)) error {
-	rows, err := rd.tx.Stmt(stateOf(rd.tx).s.sendDecisions).Query(RequestSendFiles, agent, requestMarkPrefix, room, RequestPending)
+	args := []any{RequestSendFiles, agent, requestMarkPrefix, RequestPending}
+	st := stateOf(rd.tx).s.allSendDecisions
+	if room != "" {
+		st, args = stateOf(rd.tx).s.sendDecisions, append(args, room)
+	}
+	rows, err := rd.tx.Stmt(st).Query(args...)
 	if err != nil {
 		return err
 	}
