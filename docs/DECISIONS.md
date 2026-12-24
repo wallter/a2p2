@@ -175,6 +175,7 @@ new entries.
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
 | D199 | An early answer that wants a file is no spin | 2026-12-22 | current | [here](#d199) |
+| D219 | What an inbox walk may skip is kept in memory | 2026-12-24 | current | [here](#d219) |
 | D218 | `join` turns networking on outbound only, short lists leave out quiet rooms, a refusal exits 1 (supersedes D104 and D190 in part) | 2026-12-24 | current | [here](#d218) |
 | D217 | The page puts first what needs the person (amends D185) | 2026-12-24 | current | [here](#d217) |
 | D216 | Release builds carry no VCS stamp, and one target is rebuilt to compare (supersedes D55 in part) | 2026-12-24 | current | [here](#d216) |
@@ -4504,3 +4505,17 @@ read 50 rooms of which 2 were in use.
 **Rejected.** A 7-day window (a second number for one idea); hiding quiet rooms on the
 page too (a person scans it).
 **Revisit if** somebody misses a room they needed, or an admin must be reachable by joiners.
+
+<a id="d219"></a>
+## D219. What an inbox walk may skip is kept in memory (2026-12-24)
+
+**What.** For each agent and room the daemon remembers which positions of a stream hold
+nothing for the agent (`internal/node/mail_index.go`), at most 4 MiB. What the clock could
+bring back is decided on every read. `readingChanged` in the store rises with every write
+of `reads`, `shown`, `skips`, `levels` and `cursors`, and ends what depends on them.
+**Why.** Only a confirmation moves a cursor, so an agent with nothing to confirm decoded
+the same history on every read, and more of it each day.
+**Rejected.** Moving the stored cursor without a confirmation (a later level change could
+not go back); a table on disk (a write for each read); keeping decoded messages (it holds
+text in memory and needs a rule for each way text ends).
+**Revisit if** agents with thousands of unread messages become common.
