@@ -212,6 +212,12 @@ Also removed:
 - In a shell inside two harnesses, such as Codex started by Claude Code, a command
   without `--as` read the mail of the outer agent. It is refused now and asks for
   `--as NAME`.
+- A message that a page could show only in part stays unread until the agent was
+  given all of it. Marking it seen or answering it no longer clears it, and an
+  answer of a2p2 lost on its way no longer does either.
+- A wait that another wait replaced no longer takes mail with it.
+- `send --client-ref` tells apart a send that addresses names in its text and one
+  that does not. A replacement with files returns its own record as `id`.
 - A Claude Code session that skips permission prompts was told nothing when mail
   could not wake it. Now the person sees why.
 - A message answered with `reply` came back as unread until its page was

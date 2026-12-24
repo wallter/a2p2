@@ -332,7 +332,7 @@ func TestAnEntryWhoseFieldsPassTheReadersCeilingComesAloneWithoutItsText(t *test
 	if got := wide(v); got <= 2000 || got > MaxInboxBytes {
 		t.Fatalf("result %d bytes", got)
 	}
-	if res, err := e.s.Seen(ctx, alice, []store.Read{{Key: sent.ID, Version: v.Entries[0].Version}}); err != nil || !res[0].Confirmed {
+	if res, err := e.s.Seen(ctx, alice, []store.Read{{Key: sent.ID, Version: v.Entries[0].Version}}); err != nil || res[0].Reason != SeenCut {
 		t.Fatalf("seen %+v %v", res, err)
 	}
 }

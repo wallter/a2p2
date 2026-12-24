@@ -66,21 +66,31 @@ A decided position is one of three kinds:
   was shown, and an edit or a withdrawal of a message it was never shown.
 - *Open*: everything else. It is decided again on every read.
 
-When what is remembered still holds:
+A decision rests on the record's header, which never changes, and on what
+follows, which can change without a new position in the stream. "Raises" means
+that the reading state changes (below), which ends every idle decision of the
+agent in the room; "open" means that such a record is never idle.
 
-| What happens | Why no mail is lost or late |
+| What can change | What ends or prevents the decision |
 |---|---|
-| New records | They have positions after the decided ones, so the walk reads them. |
-| A record or a text that arrives late | A stream grows only at its end, so a gap is never decided. A position without its text is open, unless its header alone decides it. |
-| A level change | It changes the reading state. |
-| A receipt written, confirmed or taken back | It changes the reading state, so an edit or a withdrawal of a message just shown is decided again. |
-| Only the start of a text was shown | The receipt confirms nothing, so the message stays open, also after a refused `seen`, an answer or a lower level (`TestAMessageShownOnlyInPartIsNeverSkipped`). |
-| An agent answers, which confirms the message answered | The same write as Seen, so the same change, in the transaction of the answer. |
-| An edit or a withdrawal | It is a new record. Of the message it changes, an open one is decided again; an idle one stays out, as its first text, level and time decide that. |
-| Text expires, a post lapses, the clock is set back | What the clock decides is open. A kept-out post is idle only if its text says so, whatever its age. |
-| History is granted or refused, or the log is replayed | A text that becomes readable, hidden or undecided, and every cursor set, changes the reading state of the room for all its agents. |
-| A room left or joined again | Leaving changes the reading state, and the new generation starts empty. |
-| The daemon restarts | The index is empty. |
+| New records | They have positions after the decided ones. |
+| A text that arrives late | A message whose text is missing is open, also while the clock says that its time is over (`rec.late`), unless its header alone decides it. An edit whose text is missing is open once the agent saw or was shown the message; before that its text decides nothing. |
+| The clock, forwards or set back | A post that lapsed is open, and so is a text that ended by the clock and is marked for everyone. A kept-out post that is not marked stays out whatever its age. |
+| Text pruned or expired for good | Final: it never comes back. |
+| A withdrawal or an edit | It is a new record. Withdrawn is final. Of the message it changes, an open one is decided again; an idle one stays out, as its first text, level and time decide that. |
+| An edit, withdrawal or handled report whose message arrives later | It counts from then on, but tells an agent nothing until that agent was shown the message, which raises. |
+| The rest of a text of which only the start was shown | The receipt confirms nothing, so the message is open, also after a refused `seen`, an answer or a lower level (`TestAMessageShownOnlyInPartIsNeverSkipped`). |
+| A receipt written, confirmed or taken back; an answer, which confirms what it answers | Raises, in the same transaction. |
+| The agent's level or skips in the room, or its default level | Raises, for a default in every room held. |
+| A cursor set: the agent registers, or an author's history gets a start | Raises. A stream with no known start is not decided at all. |
+| The room's history setting, or a log replay | Raises for all agents of the room if a text becomes readable, hidden or undecided. |
+| An author removed and admitted again | While its mail is hidden its streams are not walked, and the room is not known to be silent. Nothing decided before depends on its membership. |
+| The room left or joined again | Raises, and the new generation starts empty. |
+| A restart, or a restored copy of the home | The index is empty. |
+
+The model comparison runs with the index, over random schedules with texts
+that arrive after their headers and a clock that is wrong for a moment, and
+the room tests compare each inbox with a walk without it.
 
 "Changes the reading state" is a counter in the store for each agent and
 room, raised inside the transaction that writes `reads`, `shown`, `skips`,
@@ -94,8 +104,9 @@ If a walk leaves nothing open and waits for nothing, the index also keeps
 the sum of the stream lengths. Until that sum or the reading state changes,
 the prepared query above answers for the room, as if the cursors were at
 the end. The index holds positions only, no text, and at most 4 MiB
-(`mailIndexMax`). When it is full it forgets other rooms at random, which
-costs a walk. A read does not meet the text of records it skips, so if that
+(`mailIndexMax`), from the first position read of each stream on. Before it
+grows it forgets other rooms at random, which costs each a walk; what does not
+fit even then is read again each time. A read does not meet the text of records it skips, so if that
 text has expired the hourly pruning removes it, as it does text nobody
 reads.
 
