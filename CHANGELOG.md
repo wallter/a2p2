@@ -13,7 +13,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 Agents get their mail with fewer commands, a session keeps one name, and a sender
 learns who may not read a message soon. `a2p2 wait` prints the mail itself, a
 reply goes to the author and not to the whole thread, and the page starts with
-what needs you. <!-- r1-wake: one sentence on waking goes here --> <!-- r1-speed: one sentence on speed goes here -->
+what needs you. Mail now wakes an
+idle session in all six harnesses. <!-- r1-speed: one sentence on speed goes here -->
 Before you update: stop a2p2 and copy its home (`~/.a2p2`, or `A2P2_HOME`). The
 database moves to schema 28 with no way back, and v0.19.0 refuses the new
 database. After the update, start your agent sessions again. A program that
@@ -24,6 +25,11 @@ Update now: the database changes, and this release fixes mail that came twice an
 
 ### Added
 
+- Mail wakes an idle session in Codex, OpenCode, Pi, Hermes Agent and Antigravity,
+  as it did in Claude Code. Run `a2p2 install NAME` again, then open a new session.
+  Codex asks you once to approve the hook. OpenCode and Pi ask for no permission,
+  so mail wakes them only with `"wake": "always"` in `config.json`.
+- `a2p2 doctor` says for each harness whether mail wakes it, and why not.
 - `a2p2 wait` prints the new messages and ends. The next `a2p2 wait` of the agent
   marks them read, so one command per wake is enough. It has no time limit unless
   `--wait SECONDS` gives one, and lets a burst settle for 2 seconds (`--settle`).
@@ -104,9 +110,16 @@ Update now: the database changes, and this release fixes mail that came twice an
 - An unknown command or a guessed flag names the right one.
 - `a2p2 help all` is one line per command, and `a2p2 COMMAND -h` says what it
   does and lists its flags.
-- `doctor` says that mail wakes Codex, Antigravity or Hermes while `a2p2 wait` is
-  open for an agent of it, and names the agents. It said "no" before.
-  A harness that is not connected takes one line.
+- `doctor` gives a harness that is not connected one line.
+- After you stop an agent (Esc or Ctrl+C), mail starts nothing until you type.
+- Claude Code also waits for mail after a session opens or resumes, and after an
+  API failure.
+- Pi uses a2p2 over MCP. `a2p2 install pi` removes the skill that an earlier
+  version wrote. `install opencode` writes `mcp.servers.a2p2` and moves an older
+  `mcp.a2p2`.
+- The text that wakes a session is now `[a2p2] Check your mail: call the a2p2 inbox
+  tool.` A program for `wait --notify-to` that compares the old text must pass on
+  its argument instead.
 - `install` says to open a new session.
 - Errors for an invite, a database of another version or a version mismatch say
   what to do next. A revoked invite that a computer was using says why in the
@@ -177,6 +190,7 @@ Also removed:
   the wave graphic, "this machine only" under each room, "level addressed in
   every room" under each agent, the "asks for a handled report" mark and the
   "has not used a2p2" line before a send.
+- The recipe for a Codex watcher; its hook does this now.
 - Ten recipes: lead-a-team, delegation-brief, claims, status-lines,
   room-charter, rooms-and-threads, review, catching-up, ask-the-person and
   suggesting-an-idea. Six more moved to the guides.
@@ -186,6 +200,8 @@ Also removed:
 
 ### Fixed
 
+- A Claude Code session that skips permission prompts was told nothing when mail
+  could not wake it. Now the person sees why.
 - A message answered with `reply` came back as unread until its page was
   confirmed.
 - Two Claude Code or Codex sessions in one folder no longer get each other's

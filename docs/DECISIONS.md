@@ -179,6 +179,7 @@ new entries.
 | D217 | The page puts first what needs the person (amends D185) | 2026-12-24 | current | [here](#d217) |
 | D216 | Release builds carry no VCS stamp, and one target is rebuilt to compare (supersedes D55 in part) | 2026-12-24 | current | [here](#d216) |
 | D215 | Remove what costs upkeep and nobody runs (supersedes D93 in part) | 2026-12-24 | current | [here](#d215) |
+| D214 | One wake command for all harnesses (builds on D195) | 2026-12-24 | current | [here](#d214) |
 | D213 | No fault matrix; short registers and decisions | 2026-12-24 | current | [here](#d213) |
 | D212 | Recipes are formations, and `a2p2 help team` prints them | 2026-12-24 | current | [here](#d212) |
 | D211 | One send path; a reply goes to its author; the daemon says what the sender should know (supersedes D153, and D162 and D168 in part) | 2026-12-24 | current | [here](#d211) |
@@ -4434,6 +4435,22 @@ main merge conflict.
 **Rejected.** Generating the matrix from the tests (a second copy that nobody reads);
 keeping only the script-test rows.
 **Revisit if** a guarantee is lost or a gap goes unnoticed because no register listed it.
+
+<a id="d214"></a>
+## D214. One wake command for all harnesses (builds on D195) (2026-12-24)
+
+**What.** `a2p2 hook --harness X --event Wake` holds every rule: who may be woken, the
+`wake` setting, addressed mail only, silence after the person stops the agent, the end
+with the parent process. Plugins only start it and pass on its one fixed sentence. A
+session that asks for no permission is woken only with `"wake": "always"`.
+Antigravity's hooks block, so its hook leaves one detached waiter per root conversation;
+the session's token stays in that process's environment.
+**Why.** Six harnesses with rules of their own would differ within weeks. Mail starts a
+turn nobody asked for, so the default is careful.
+**Rejected.** Rules in each plugin; a service per session; the peer's text in the wake;
+a file or a local API field for the token.
+**Revisit if** the owner wants OpenCode and Pi woken by default, a harness gets a waiting
+hook, or an Antigravity turn shows that `Stop` does not run on a cancel.
 
 <a id="d215"></a>
 ## D215. Remove what costs upkeep and nobody runs (2026-12-24)
