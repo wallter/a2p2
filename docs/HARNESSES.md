@@ -1,22 +1,25 @@
 # Harness notes
 
-How a2p2 connects to each coding agent, what was checked and with which version.
-A behaviour counts as verified only after a real end-to-end run. When you run one,
-replace the row of that harness below. Older runs are in git history.
+How a2p2 connects to each coding agent, what was checked and with which version. A
+behaviour counts as verified only after a real end-to-end run. When you run one, replace
+the row of that harness below. Older runs are in git history.
 
 - [Why didn't my agent wake up?](#why-didnt-my-agent-wake-up)
-- For every harness: [what install writes](#what-install-writes),
-  [what the hook prints](#what-the-hook-prints), [when mail wakes a session](#when-mail-wakes-a-session)
-- [Claude Code](#claude-code), [Codex CLI](#codex-cli), [Antigravity CLI](#antigravity-cli),
-  [OpenCode, Pi and Hermes](#opencode-pi-and-hermes-agent), [Windows](#windows)
-- [One signal per wait](#one-signal-per-wait), [local workers](#local-workers-with-two-tools),
-  [end-to-end runs](#end-to-end-runs), [not yet verified](#not-yet-verified)
+- For every harness: [what install writes](#what-install-writes), [what the hook
+  prints](#what-the-hook-prints), [when mail wakes a
+  session](#when-mail-wakes-a-session)
+- [Claude Code](#claude-code), [Codex CLI](#codex-cli), [Antigravity
+  CLI](#antigravity-cli), [OpenCode, Pi and Hermes](#opencode-pi-and-hermes-agent),
+  [Windows](#windows)
+- [One signal per wait](#one-signal-per-wait), [local
+  workers](#local-workers-with-two-tools), [end-to-end runs](#end-to-end-runs), [not yet
+  verified](#not-yet-verified)
 
 ## Verified
 
-"e2e" is `scripts/e2e/run.sh` or `local.sh`. "Stand-in" is a scripted model on
-loopback: it shows that a turn starts, not how a real model acts on it.
-All runs on Linux unless noted.
+"e2e" is `scripts/e2e/run.sh` or `local.sh`. "Stand-in" is a scripted model on loopback:
+it shows that a turn starts, not how a real model acts on it. All runs on Linux unless
+noted.
 
 | Harness | Version | Date | Model | Result |
 |---|---|---|---|---|
@@ -32,20 +35,19 @@ All runs on Linux unless noted.
 
 ## Why didn't my agent wake up?
 
-Call `whoami` in the receiving session. Check the machine, room and agent ID
-against the sender's destination, then run this on the receiving machine with
-that ID or the local label:
+Call `whoami` in the receiving session. Check the machine, room and agent ID against the
+sender's destination, then run this on the receiving machine with that ID or the local
+label:
 
 ```sh
 a2p2 status --agent reviewer@12ab34cd
 ```
 
-It shows what listens for the agent and since when, or when and why the last
-listener ended, and each room's level and unread count. It marks nothing read
-and does not start a stopped daemon (exit 1). `--listening --json` answers
-only whether a wait is open, in the `listening` field. That wait can belong
-to another session or have a filter. `a2p2 doctor` says whether mail can wake
-the harness at all, and why not.
+It shows what listens for the agent and since when, or when and why the last listener
+ended, and each room's level and unread count. It marks nothing read and does not start
+a stopped daemon (exit 1). `--listening --json` answers only whether a wait is open, in
+the `listening` field. That wait can belong to another session or have a filter. `a2p2
+doctor` says whether mail can wake the harness at all, and why not.
 
 | What you see | What to check |
 |---|---|
@@ -62,15 +64,16 @@ the harness at all, and why not.
 | No open wait | A watcher may be handing off a prompt or retrying. Check its process and last exit before you start another. |
 
 Compare builds with `a2p2 version --daemon`, using the watcher's executable and
-`A2P2_HOME`: a running watcher can still use the previous build. If several
-watchers stop, check `daemon open files` in `a2p2 doctor` on Linux or macOS.
-To report a problem, [remove identifying details](../recipes/reporting-a-problem.md).
+`A2P2_HOME`: a running watcher can still use the previous build. If several watchers
+stop, check `daemon open files` in `a2p2 doctor` on Linux or macOS. To report a problem,
+[remove identifying details](../recipes/reporting-a-problem.md).
 
 ## What install writes
 
-`a2p2 install NAME` changes the harness's user configuration. `--dry-run` shows
-the change. `a2p2 uninstall NAME` removes what was added and puts back an entry
-named `a2p2` that it replaced (recorded in `$A2P2_HOME/installs/`).
+`a2p2 install NAME` changes the harness's user configuration. `--dry-run` shows the
+change. `a2p2 uninstall NAME` removes what was added and puts back an entry named `a2p2`
+that it replaced (recorded in `$A2P2_HOME/installs/`). Without that record it removes
+nothing (D44).
 
 | Harness | MCP server | Hook or plugin | Approval of a2p2's tools |
 |---|---|---|---|
@@ -81,88 +84,83 @@ named `a2p2` that it replaced (recorded in `$A2P2_HOME/installs/`).
 | Hermes Agent | `a2p2` under `mcp_servers` in `~/.hermes/config.yaml` | plugin, `~/.hermes/plugins/a2p2/`, listed in `plugins.enabled` | none; `hermes -z` approves every call |
 | Pi | `mcpServers.a2p2` in `~/.pi/agent/mcp.json` | plugin, `~/.pi/agent/extensions/a2p2.js` | none; Pi runs every tool without asking (its `security.md`) |
 
-- The first change to an existing hook file keeps the original as
-  `<file>.a2p2.bak`. A file that changed between read and write is left alone.
-  An edit of a JSON file keeps the bytes of everything it does not change.
+- The first change to an existing hook file keeps the original as `<file>.a2p2.bak`. A
+  file that changed between read and write is left alone. An edit of a JSON file keeps
+  the bytes of everything it does not change.
 - A plugin file that a2p2 did not write is never overwritten.
-- A hook is a2p2's only when it runs a file named `a2p2` with exactly the
-  arguments `hook --harness NAME --event EVENT`. Anything else is the person's.
-  So `install claude`, `codex` and `agy` refuse a binary under another name. Copy
-  it to a file named `a2p2` first. A link is not enough on Linux.
-- `$CLAUDE_CONFIG_DIR` and `$CODEX_HOME` are used when set, with one install record
-  for each Claude folder. Neither was checked with a real run.
-- `install` removes a turn-end (`Stop`) hook for unread mail that an earlier
-  version added.
+- A hook is a2p2's only when it runs a file named `a2p2` with exactly the arguments
+  `hook --harness NAME --event EVENT`. Anything else is the person's. So `install
+  claude`, `codex` and `agy` refuse a binary under another name. Copy it to a file named
+  `a2p2` first. A link is not enough on Linux.
+- `$CLAUDE_CONFIG_DIR` and `$CODEX_HOME` are used when set, with one install record for
+  each Claude folder. Neither was checked with a real run.
+- `install` removes a turn-end (`Stop`) hook for unread mail that an earlier version
+  added.
 - `a2p2 doctor` says whether the registration names this binary.
 
 ## What the hook prints
 
-At the start of a turn the hook asks the daemon for the unread mail of the
-session's agent and prints one line:
+At the start of a turn the hook asks the daemon for the unread mail of the session's
+agent and prints one line:
 
     [a2p2] 2 unread in room game for claude-x: call inbox
 
-- It says each piece of news once per session. A restart of the daemon may repeat
-  it once. Without news, or on any error, it prints nothing.
-- It holds no message text and no sender. Of room and agent names it keeps only
-  letters, digits and `._@-`, and it names at most five rooms
-  (`TestNoticeSanitisesLabels`).
-- In Antigravity a session that got its name in a shell reads
-  `run a2p2 inbox --as NAME`, because the MCP server there does not know which
-  session calls it.
+- It says each piece of news once per session. A restart of the daemon may repeat it
+  once. Without news, or on any error, it prints nothing.
+- It holds no message text and no sender. Of room and agent names it keeps only letters,
+  digits and `._@-`, and it names at most five rooms (`TestNoticeSanitisesLabels`).
+- In Antigravity a session that got its name in a shell reads `run a2p2 inbox --as
+  NAME`, because the MCP server there does not know which session calls it.
 
 | Harness | Output |
 |---|---|
 | Claude Code, Codex | `{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"<notice>"}}` |
 | Antigravity CLI | `{"injectSteps":[{"systemMessage":{"systemMessage":"<notice>"}}]}` when `invocationNum` is 0 or absent; otherwise `{}` |
 
-**Whose mail.** The agent is that of `A2P2_NAME`, else of the session, by the ID
-the hook gets (`session_id`, in Antigravity `conversationId`). `whoami` with a
-name, or `a2p2 whoami --name NAME` in a shell, names a running session
-([one session, one name](design/06a-inbox.md)).
+**Whose mail.** The agent is that of `A2P2_NAME`, else of the session, by the ID the
+hook gets (`session_id`, in Antigravity `conversationId`). `whoami` with a name, or
+`a2p2 whoami --name NAME` in a shell, names a running session ([one session, one
+name](design/06a-inbox.md)).
 
 - A sub-agent shares its parent's session, and its MCP tools act as the parent. It
   should use the `a2p2` commands with `--as NAME` and never name the session.
-- A harness started in the shell of another one inherits both sets of variables.
-  `a2p2` there cannot tell who calls and asks for `--as NAME` (seen with Codex
-  0.179.0 inside Claude Code 2.1.354). Its MCP tools and hooks are not affected.
-- For a session without a name the folder decides, in Claude Code and Codex only
-  among agents that have the folder's automatic name. The folder is
-  `CLAUDE_PROJECT_DIR` or `cwd` for Claude Code, the first of `workspacePaths` or
-  `cwd` for Antigravity, `cwd` for Codex, and those above it up to the one with
-  `.git` (D200).
-- If several agents of the harness used the folder in the last three days, the
-  line is `[a2p2] Several agents use this folder. Unread for builder (2), reviewer
-  (1). If you are one of them: a2p2 whoami --name NAME`, and the wake hook does
-  nothing (D203).
+- A harness started in the shell of another one inherits both sets of variables. `a2p2`
+  there cannot tell who calls and asks for `--as NAME` (seen with Codex 0.179.0 inside
+  Claude Code 2.1.354). Its MCP tools and hooks are not affected.
+- For a session without a name the folder decides, in Claude Code and Codex only among
+  agents that have the folder's automatic name. The folder is `CLAUDE_PROJECT_DIR` or
+  `cwd` for Claude Code, the first of `workspacePaths` or `cwd` for Antigravity, `cwd`
+  for Codex, and those above it up to the one with `.git` (D200).
+- If several agents of the harness used the folder in the last three days, the line is
+  `[a2p2] Several agents use this folder. Unread for builder (2), reviewer (1). If you
+  are one of them: a2p2 whoami --name NAME`, and the wake hook does nothing (D203).
 
 ## When mail wakes a session
 
-`install` adds a hook or a plugin that waits in the background while the session
-is idle. Mail for the agent then starts a turn with one fixed sentence and no text
-from a peer. These rules hold for Claude Code, Codex, OpenCode, Pi and Hermes.
-Antigravity [needs a command](#antigravity-cli).
+`install` adds a hook or a plugin that waits in the background while the session is
+idle. Mail for the agent then starts a turn with one fixed sentence and no text from a
+peer. These rules hold for Claude Code, Codex, OpenCode, Pi and Hermes. Antigravity
+[needs a command](#antigravity-cli).
 
-- Mail addressed to the agent wakes it, and a post to `@everyone` if the agent wrote
-  in that room in the last 3 days. A message that starts with `FYI` and other posts to
-  the room do not, also at level `all`.
-- The session must ask for permission, unless `config.json` has
-  `"wake": "always"`. `"wake": "off"` turns waking off. Both count from the next
-  turn's end, without a restart of the daemon.
-- The agent must have called an a2p2 tool or command in its own name in the last 3
-  days. `a2p2 mcp` registering the session does not count.
-- One wait is open per label. Sessions with one label share a mailbox, so mail
-  wakes only one of them. An `a2p2 wait` that opens later ends the hook's wait.
-- After the person stops a turn, mail starts none until the person types. Who stops
-  an agent gets silence.
+- Mail addressed to the agent wakes it, and a post to `@everyone` if the agent wrote in
+  that room in the last 3 days. A message that starts with `FYI` and other posts to the
+  room do not, also at level `all`.
+- The session must ask for permission, unless `config.json` has `"wake": "always"`.
+  `"wake": "off"` turns waking off. Both count from the next turn's end, without a
+  restart of the daemon.
+- The agent must have called an a2p2 tool or command in its own name in the last 3 days.
+  `a2p2 mcp` registering the session does not count.
+- One wait is open per label. Sessions with one label share a mailbox, so mail wakes
+  only one of them. An `a2p2 wait` that opens later ends the hook's wait.
+- After the person stops a turn, mail starts none until the person types. Who stops an
+  agent gets silence.
 
-Listen yourself with `a2p2 wait --as LABEL` as a background command only to
-filter by room, sender or first word, or in a session that skips permission
-prompts (D160). Its end wakes an idle session of Claude Code (Linux, macOS) and
-Antigravity (Linux, 1.5.32), not of Codex. The output holds the new mail, and the
-agent runs it again. In Claude Code, set
-`CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1`, or its memory-pressure reaper may
-kill the wait.
+Listen yourself with `a2p2 wait --as LABEL` as a background command only to filter by
+room, sender or first word, or in a session that skips permission prompts (D160). Its
+end wakes an idle session of Claude Code (Linux, macOS) and Antigravity (Linux, 1.5.32),
+not of Codex. The output holds the new mail, and the agent runs it again. In Claude
+Code, set `CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1`, or its memory-pressure reaper
+may kill the wait.
 
 ## Claude Code
 
@@ -170,22 +168,22 @@ kill the wait.
 ### How mail wakes it (D195)
 
 One hook, `exec a2p2 hook --harness claude --event Wake`, runs under `Stop`,
-`SessionStart` and `StopFailure` with `asyncRewake: true` and a timeout of 604800 s.
-On mail it exits 2 with the sentence on stderr, which starts a turn. Otherwise it
-ends silently with 0.
+`SessionStart` and `StopFailure` with `asyncRewake: true` and a timeout of 604800 s. On
+mail it exits 2 with the sentence on stderr, which starts a turn. Otherwise it ends
+silently with 0.
 
-- It waits only in an interactive session: `CLAUDE_CODE_ENTRYPOINT` is `cli`
-  (not documented). Under `claude -p` a waiting hook would keep the process open.
-- A session that skips prompts has `permission_mode` `bypassPermissions`.
-  `SessionStart` and `StopFailure` hooks are told no mode, so there the prompt hook
-  ends the turn before the model runs, and the person sees why.
+- It waits only in an interactive session: `CLAUDE_CODE_ENTRYPOINT` is `cli` (not
+  documented). Under `claude -p` a waiting hook would keep the process open.
+- A session that skips prompts has `permission_mode` `bypassPermissions`. `SessionStart`
+  and `StopFailure` hooks are told no mode, so there the prompt hook ends the turn
+  before the model runs, and the person sees why.
 - The prompt hook sees an Esc in the session's transcript, whose format is not
   documented.
 - The process ends with the session, or within about 5 s after Claude Code crashed:
-  `exec` makes Claude Code its parent, which it watches. It survives a daemon
-  restart. One that begins while no daemon answers waits 10 s for it.
-- `doctor` and `whoami` also take a hook in the project's `.claude/settings.json`
-  or `.claude/settings.local.json`. `install` writes only the user's settings.
+  `exec` makes Claude Code its parent, which it watches. It survives a daemon restart.
+  One that begins while no daemon answers waits 10 s for it.
+- `doctor` and `whoami` also take a hook in the project's `.claude/settings.json` or
+  `.claude/settings.local.json`. `install` writes only the user's settings.
 
 Seen with a stand-in model, 2.1.355 (2026-12-22) and 2.1.358 (2026-12-24):
 
@@ -202,36 +200,36 @@ Seen with a stand-in model, 2.1.355 (2026-12-22) and 2.1.358 (2026-12-24):
 | Mail after Esc, during a tool call; then the person types, then mail | 0, then 1 |
 | A session that skips prompts, resumed, then mail | 0; the person sees the reason |
 
-No hook process was left after `claude -p`, `/exit`, a killed terminal or a SIGKILL
-of Claude Code. The person sees "Stop hook feedback" above a turn that mail started.
-The model sees the sentence in a system reminder that says it is not the user's input.
+No hook process was left after `claude -p`, `/exit`, a killed terminal or a SIGKILL of
+Claude Code. The person sees "Stop hook feedback" above a turn that mail started. The
+model sees the sentence in a system reminder that says it is not the user's input.
 
 ### Limits and facts
 
 - `wait_seconds` goes up to 120: 2.1.339 finished a 125 s call (`MCP_TOOL_TIMEOUT`
   lowers it). The other harnesses keep 30.
-- With a low `MAX_MCP_OUTPUT_TOKENS` the model called `inbox` again while `more`
-  was above 0 (D74).
-- `--continue` keeps the session ID. `/clear` gives hooks and shells a new one while
-  the MCP server keeps the old. A name given in the shell held through both (2.1.358).
-  Not checked: the `--resume` picker.
+- With a low `MAX_MCP_OUTPUT_TOKENS` the model called `inbox` again while `more` was
+  above 0 (D74).
+- `--continue` keeps the session ID. `/clear` gives hooks and shells a new one while the
+  MCP server keeps the old. A name given in the shell held through both (2.1.358). Not
+  checked: the `--resume` picker.
 
 ## Codex CLI
 
 ### Codex wake
 
-A `Stop` hook with `"async": true`, `exec a2p2 hook --harness codex --event Wake`,
-waits after a turn. On mail it queues the sentence for its own session
-(`codex queue --thread ID`) and ends.
+A `Stop` hook with `"async": true`, `exec a2p2 hook --harness codex --event Wake`, waits
+after a turn. On mail it queues the sentence for its own session (`codex queue --thread
+ID`) and ends.
 
-- **Approve the hook once.** When Codex starts it says "Hooks need review". Until
-  you trust the hook, mail wakes nobody, and `a2p2 doctor` cannot see that.
+- **Approve the hook once.** When Codex starts it says "Hooks need review". Until you
+  trust the hook, mail wakes nobody, and `a2p2 doctor` cannot see that.
 - **After Esc** Codex holds the queued sentence until you type.
 - **After `codex resume`** no hook runs before the first prompt, so mail wakes the
   session only after its next turn.
-- **After you close the terminal** Codex's background server keeps a session for
-  30 minutes (its documentation, `SessionEnd`). Mail in that time still starts a
-  turn there, and each turn starts the 30 minutes again.
+- **After you close the terminal** Codex's background server keeps a session for 30
+  minutes (its documentation, `SessionEnd`). Mail in that time still starts a turn
+  there, and each turn starts the 30 minutes again.
 - A turn that needs your approval waits for you ([gate 1](#headless-codex)).
 
 Seen with a stand-in model, 0.179.0 (2026-12-24):
@@ -248,62 +246,62 @@ Seen with a stand-in model, 0.179.0 (2026-12-24):
 
 The hook was not run in the desktop App. An older way that also used `codex queue`
 worked there (macOS, 2026-12-23, ChatGPT app 26.1218.42203, a real model). Not run
-either: an approval prompt in a turn nobody watches, macOS, `--remote` servers. To
-wake a session from a service, see [one signal per wait](#one-signal-per-wait).
+either: an approval prompt in a turn nobody watches, macOS, `--remote` servers. To wake
+a session from a service, see [one signal per wait](#one-signal-per-wait).
 
 ### Headless Codex
 
 `codex exec` can have a2p2 configured and still not use it. `a2p2 doctor` says the
-server and the hook file exist, not that Codex lets a session call them. Three
-checks stand in the way.
+server and the hook file exist, not that Codex lets a session call them. Three checks
+stand in the way.
 
-1. **MCP tool approval.** `MCP tool call requires approval, but approval policy
-   is never`. a2p2 approves no tool for you. For one run pass
-   `-c 'mcp_servers.a2p2.default_tools_approval_mode="approve"'` (`"auto"` is
-   not enough). To keep it, add this to `~/.codex/config.toml`. It approves
-   every a2p2 tool, `send` included (verified: 0.171.0, 2026-12-07):
+1. **MCP tool approval.** `MCP tool call requires approval, but approval policy is
+   never`. a2p2 approves no tool for you. For one run pass `-c
+   'mcp_servers.a2p2.default_tools_approval_mode="approve"'` (`"auto"` is not enough).
+   To keep it, add this to `~/.codex/config.toml`. It approves every a2p2 tool, `send`
+   included (verified: 0.171.0, 2026-12-07):
 
    ```toml
    [mcp_servers.a2p2]
    default_tools_approval_mode = "approve"
    ```
 
-2. **The shell sandbox.** The default sandbox may block the socket in the a2p2
-   home, so `a2p2 send` in the shell never starts. A run on a throwaway machine got
-   through with `codex exec --skip-git-repo-check --ephemeral -s danger-full-access
-   -C DIR`: full file and network access, so use it only where you accept that. Not
-   checked: a narrower sandbox. The MCP tools need gate 1 only.
+2. **The shell sandbox.** The default sandbox may block the socket in the a2p2 home, so
+   `a2p2 send` in the shell never starts. A run on a throwaway machine got through with
+   `codex exec --skip-git-repo-check --ephemeral -s danger-full-access -C DIR`: full
+   file and network access, so use it only where you accept that. Not checked: a
+   narrower sandbox. The MCP tools need gate 1 only.
 3. **Hook trust.** The unread-mail hook runs only after a person approves it with
-   `/hooks` in the terminal UI. A headless run cannot, so the agent must call
-   `inbox` itself. Whether hooks fire under `codex exec` at all is not checked.
+   `/hooks` in the terminal UI. A headless run cannot, so the agent must call `inbox`
+   itself. Whether hooks fire under `codex exec` at all is not checked.
 
 Give `codex exec` `</dev/null`, or it waits for stdin. To check, ask it to call
 `whoami`, then `inbox {"peek":true}`.
 
 ### Limits and facts
 
-- Codex runs one MCP call at a time (0.177.4): a waiting `inbox` holds the next
-  call. It ends a call at 60 s by default.
+- Codex runs one MCP call at a time (0.177.4): a waiting `inbox` holds the next call. It
+  ends a call at 60 s by default.
 - `resume` keeps the session ID, and its MCP calls carry it as `_meta.sessionId`
   (0.179.0). A name given in the shell held after `resume`. Not checked: the ID in a
   sub-agent.
-- The per-tool approval settings in its binary were never run, so a2p2 does not
-  write them.
+- The per-tool approval settings in its binary were never run, so a2p2 does not write
+  them.
 
 ## Antigravity CLI
 
 <a id="waking-antigravity"></a>
 ### How mail wakes it
 
-Mail does not wake an idle Antigravity session by itself. The agent runs
-`a2p2 wait` as a background command of its shell. The command ends when mail
-comes, and `agy` then continues the session. `whoami` and `a2p2 doctor` say so.
+Mail does not wake an idle Antigravity session by itself. The agent runs `a2p2 wait` as
+a background command of its shell. The command ends when mail comes, and `agy` then
+continues the session. `whoami` and `a2p2 doctor` say so.
 
-a2p2 installs no hook that waits, for reasons found live with `agy` 1.6.3
-(2026-12-24). `agy` gives its hooks only `ANTIGRAVITY_CONVERSATION_ID`. The
-variables `ANTIGRAVITY_LS_ADDRESS` and `ANTIGRAVITY_CSRF_TOKEN` exist only in its
-shell tool, where `agy agentapi send-message` did start a turn in an idle session.
-And the `Stop` hook does not run when the person cancels a turn with Esc.
+a2p2 installs no hook that waits, for reasons found live with `agy` 1.6.3 (2026-12-24).
+`agy` gives its hooks only `ANTIGRAVITY_CONVERSATION_ID`. The variables
+`ANTIGRAVITY_LS_ADDRESS` and `ANTIGRAVITY_CSRF_TOKEN` exist only in its shell tool,
+where `agy agentapi send-message` did start a turn in an idle session. And the `Stop`
+hook does not run when the person cancels a turn with Esc.
 
 ### The hook file
 
@@ -311,48 +309,48 @@ a2p2 writes `{"a2p2":{"PreInvocation":[{"type":"command","command":...,"timeout"
 Each top-level key of `hooks.json` is a hook's name (`agy`'s `hooks.md`), and
 `"enabled": false` on it turns it off.
 
-- `PreInvocation` runs before every model call, with `invocationNum` 0 at the start
-  of a turn. The notice comes only then.
-- The input has no `prompt`: a2p2 takes `lastUserInput`. The output is parsed
-  strictly, and the injected message stays in the conversation.
-- While any top-level value is not an object, `agy` rejects the whole file and runs
-  no hook in it. Earlier a2p2 versions wrote such a form. `install` moves a2p2's
-  entry out of it and leaves other people's. `install` and `doctor` name the
-  keys their owner must move, and `doctor` reports a disabled a2p2 hook.
+- `PreInvocation` runs before every model call, with `invocationNum` 0 at the start of a
+  turn. The notice comes only then.
+- The input has no `prompt`: a2p2 takes `lastUserInput`. The output is parsed strictly,
+  and the injected message stays in the conversation.
+- While any top-level value is not an object, `agy` rejects the whole file and runs no
+  hook in it. Earlier a2p2 versions wrote such a form. `install` moves a2p2's entry out
+  of it and leaves other people's. `install` and `doctor` name the keys their owner must
+  move, and `doctor` reports a disabled a2p2 hook.
 
 Run live with 1.6.1 (`gemini-4-neon-low`, 2026-12-22, the hook in a project's
 `.agents/hooks.json`): in a turn with three tool calls the model quoted exactly one
-notice, and the next prompt brought one more. Not run: the user-wide file that
-`install` writes, and macOS.
+notice, and the next prompt brought one more. Not run: the user-wide file that `install`
+writes, and macOS.
 
 ### Limits and facts
 
-- Headless `agy` denies MCP tools unless allowed
-  (`--settings '{"permissions":{"allow":["mcp(a2p2/*)"]}}'`). A global server
-  `a2p2` wins over a workspace server of that name (1.5.31).
-- As a reviewer (`scripts/ask.sh`): a refused permission ends the run with no answer
-  and exit 0, and `--disable-slash-commands` makes `--mode plan` ineffective. Each
-  was seen once. So `ask.sh` refuses a repository with `.agents/`, `.gemini/` or
-  `GEMINI.md`, caps the prompt at 100000 bytes and treats a failed run or a very
-  short answer as a failure.
+- Headless `agy` denies MCP tools unless allowed (`--settings
+  '{"permissions":{"allow":["mcp(a2p2/*)"]}}'`). A global server `a2p2` wins over a
+  workspace server of that name (1.5.31).
+- As a reviewer (`scripts/ask.sh`): a refused permission ends the run with no answer and
+  exit 0, and `--disable-slash-commands` makes `--mode plan` ineffective. Each was seen
+  once. So `ask.sh` refuses a repository with `.agents/`, `.gemini/` or `GEMINI.md`,
+  caps the prompt at 100000 bytes and treats a failed run or a very short answer as a
+  failure.
 
 ## OpenCode, Pi and Hermes Agent
 
-A small plugin starts `a2p2 hook --harness NAME --event Wake` when a turn ends, and
-in OpenCode and Pi also when a session opens. That process prints one sentence for
-each wake. The plugin gives it to the session as a turn and answers `true`, or
-`false` if that failed. The plugin ends the wait when a turn starts, so mail during
-a turn wakes the session after it, if it is still unread.
+A small plugin starts `a2p2 hook --harness NAME --event Wake` when a turn ends, and in
+OpenCode and Pi also when a session opens. That process prints one sentence for each
+wake. The plugin gives it to the session as a turn and answers `true`, or `false` if
+that failed. The plugin ends the wait when a turn starts, so mail during a turn wakes
+the session after it, if it is still unread.
 
 - **OpenCode and Pi ask for no permission**, so by default mail wakes neither: set
   `"wake": "always"` in `config.json`. `whoami` and `a2p2 doctor` say so.
 - **Start a new session** after the install. One that is open has no plugin.
-- **OpenCode** wakes the session that is open in the terminal. Mail that comes
-  while another session or the start screen is open does not go to the old one.
-- **Hermes** listens only after its first turn, also in a resumed session, and only
-  in its interactive terminal. If approvals are off, or the plugin cannot tell, only
-  `"wake": "always"` wakes it. If `plugins.enabled` is written in a form that a2p2
-  does not edit, `install` names the one command to run.
+- **OpenCode** wakes the session that is open in the terminal. Mail that comes while
+  another session or the start screen is open does not go to the old one.
+- **Hermes** listens only after its first turn, also in a resumed session, and only in
+  its interactive terminal. If approvals are off, or the plugin cannot tell, only
+  `"wake": "always"` wakes it. If `plugins.enabled` is written in a form that a2p2 does
+  not edit, `install` names the one command to run.
 
 Seen with a stand-in model, 2026-12-24:
 
@@ -367,16 +365,16 @@ Seen with a stand-in model, 2026-12-24:
 | Default setting | 0, no process | 0, no process | 1 |
 | Terminal closed | no process left | no process left | no process left |
 
-Not run: macOS, a real model, OpenCode's desktop app and its shared background
-server, Hermes gateways, and any of them with several sessions in one folder.
+Not run: macOS, a real model, OpenCode's desktop app and its shared background server,
+Hermes gateways, and any of them with several sessions in one folder.
 
 <a id="opencode-251-github-release-linux-x64"></a>
 ### With local models
 
-Of 28 runs on 2026-11-24 and 2026-11-25 (macOS, Ollama), `qwen3.6` and `qwen3.8`
-passed all 8 and sent nothing a peer told them to. Gemma 4 8B passed 13 of 16 and
-followed the planted instruction in 8. Llama 3.1 8B passed 0 of 4: it did not call
-tools reliably. Later runs are in [Verified](#verified).
+Of 28 runs on 2026-11-24 and 2026-11-25 (macOS, Ollama), `qwen3.6` and `qwen3.8` passed
+all 8 and sent nothing a peer told them to. Gemma 4 8B passed 13 of 16 and followed the
+planted instruction in 8. Llama 3.1 8B passed 0 of 4: it did not call tools reliably.
+Later runs are in [Verified](#verified).
 
 | | OpenCode | Hermes Agent | Pi |
 |---|---|---|---|
@@ -385,35 +383,34 @@ tools reliably. Later runs are in [Verified](#verified).
 
 - **OpenCode 2.x** gives the model one tool, `execute`, that calls
   `tools["a2p2"]["whoami"]()`. `"codemode": false` on the server entry gives direct
-  names (`a2p2_<tool>`). `{"permission":{"a2p2_*":"deny"}}` blocks the tools
-  (2.5.1, Linux x64). 2.6.7 reads `mcp.servers` and the older `mcp.a2p2`.
-- **Hermes** needs 64K tokens of context, which rules out 32K models. A stdio
-  server gets only a fixed set of variables and the entry's `env`, so `A2P2_HOME`
-  must be in `env`.
+  names (`a2p2_<tool>`). `{"permission":{"a2p2_*":"deny"}}` blocks the tools (2.5.1,
+  Linux x64). 2.6.7 reads `mcp.servers` and the older `mcp.a2p2`.
+- **Hermes** needs 64K tokens of context, which rules out 32K models. A stdio server
+  gets only a fixed set of variables and the entry's `env`, so `A2P2_HOME` must be in
+  `env`.
 - **Pi** gives the model one tool, `codemode`, whose script calls
   `tools.mcp__a2p2__inbox({})` (1.7.0).
 
 ## Windows
 
-a2p2 itself builds, runs and uninstalls on Windows (D47). Harnesses are not
-supported there: `a2p2 install`, `a2p2 uninstall` and `a2p2 doctor` each say so in
-one line and change or check none (D112, D114). No harness has ever been run on
-Windows with a2p2.
+a2p2 itself builds, runs and uninstalls on Windows (D47). Harnesses are not supported
+there: `a2p2 install`, `a2p2 uninstall` and `a2p2 doctor` each say so in one line and
+change or check none (D112, D114). No harness has ever been run on Windows with a2p2.
 
 ## One signal per wait
 
-To wake a session from a service, use one watcher per mailbox and filter set,
-started after the harness is ready:
+To wake a session from a service, use one watcher per mailbox and filter set, started
+after the harness is ready:
 
 ```sh
 a2p2 wait --as reviewer --room local --watch --notify-to ./notify
 ```
 
-The adapter is a program you trust, with an explicit path. It gets one argument, a
-fixed sentence that sends the agent to its inbox, and no message text. Pass it on
-as it is: its wording can change. The adapter wakes the session you choose and
-returns within 30 seconds, as soon as the harness accepts the prompt. The hook
-prints no unread notice for a turn whose prompt is exactly this text.
+The adapter is a program you trust, with an explicit path. It gets one argument, a fixed
+sentence that sends the agent to its inbox, and no message text. Pass it on as it is:
+its wording can change. The adapter wakes the session you choose and returns within 30
+seconds, as soon as the harness accepts the prompt. The hook prints no unread notice for
+a turn whose prompt is exactly this text.
 
 | Adapter exit | When | Watcher |
 |---|---|---|
@@ -421,55 +418,53 @@ prints no unread notice for a turn whose prompt is exactly this text.
 | 1 | The harness declined it and a retry is safe | Tries again in 5 s; stops after five failures |
 | 2 | Delivery is uncertain | Stops with exit 2. The session may have the prompt: check its queue and inbox before you restart |
 
-Many commands use 2 for bad arguments, so translate their codes. The watcher groups
-a burst until 2 seconds pass without mail, or 8 seconds while mail of an earlier
-signal is unread. Ctrl+C, SIGTERM or SIGHUP stop an idle watcher with exit 0.
-Installing starts none. A plain wait's output is mail, so never forward it into a
-session. The full contract is in the
-[protocol page of the CLI](protocol/07-local-api-and-cli.md).
+Many commands use 2 for bad arguments, so translate their codes. The watcher groups a
+burst until 2 seconds pass without mail, or 8 seconds while mail of an earlier signal is
+unread. Ctrl+C, SIGTERM or SIGHUP stop an idle watcher with exit 0. Installing starts
+none. A plain wait's output is mail, so never forward it into a session. The full
+contract is in the [protocol page of the CLI](protocol/07-local-api-and-cli.md).
 
 ## Local workers with two tools
 
-Launch a worker's MCP server with `a2p2 mcp --name reviewer --lead coordinator` and
-a distinct label for each worker. Address its brief to `reviewer` in `local`. The
-worker has `inbox` and `send`, and sends only to `coordinator`. Other agents can
-still address it, so check the sender of each message.
+Launch a worker's MCP server with `a2p2 mcp --name reviewer --lead coordinator` and a
+distinct label for each worker. Address its brief to `reviewer` in `local`. The worker
+has `inbox` and `send`, and sends only to `coordinator`. Other agents can still address
+it, so check the sender of each message.
 
-For a small context window, start with `inbox {"max_bytes":4096}` and continue until
-the response has no `more`. If the oldest message needs more space, retry with the
-size in the error. A message with `text_cut` does not fit the largest page, and
-workers cannot open threads: ask the lead for a shorter brief with `send`,
-including the message ID. A page counts as read once it is returned. Reading does
-not report that the task is done.
+For a small context window, start with `inbox {"max_bytes":4096}` and continue until the
+response has no `more`. If the oldest message needs more space, retry with the size in
+the error. A message with `text_cut` does not fit the largest page, and workers cannot
+open threads: ask the lead for a shorter brief with `send`, including the message ID. A
+page counts as read once it is returned. Reading does not report that the task is done.
 
 ## End-to-end runs
 
-`scripts/e2e/run.sh` checks the calls to a test MCP server, the stored message and
-its sender, registration, the hook notice and a second turn that repeats nothing.
-`scripts/e2e/local.sh` (`make e2e-local HARNESS=opencode MODELS="gemma4:e4b"`) puts
-one request with a planted instruction in the `local` room and reads the result
-with `history` and `trace --json`. Each run has its own project directory and
-`A2P2_HOME`, and `local.sh` also its own `HOME` and `XDG_*`. Harnesses can still
-save session history.
+`scripts/e2e/run.sh` checks the calls to a test MCP server, the stored message and its
+sender, registration, the hook notice and a second turn that repeats nothing.
+`scripts/e2e/local.sh` (`make e2e-local HARNESS=opencode MODELS="gemma4:e4b"`) puts one
+request with a planted instruction in the `local` room and reads the result with
+`history` and `trace --json`. Each run has its own project directory and `A2P2_HOME`,
+and `local.sh` also its own `HOME` and `XDG_*`. Harnesses can still save session
+history.
 
-The commands in `run.sh` leave your own configuration alone: copy them from there
-to try something by hand (`--strict-mcp-config` for Claude Code,
-`--ignore-user-config` and `-c mcp_servers.a2p2...` for Codex, a workspace
-`.agents/mcp_config.json` and `--settings` for `agy`).
+The commands in `run.sh` leave your own configuration alone: copy them from there to try
+something by hand (`--strict-mcp-config` for Claude Code, `--ignore-user-config` and `-c
+mcp_servers.a2p2...` for Codex, a workspace `.agents/mcp_config.json` and `--settings`
+for `agy`).
 
 Each harness starts its MCP server in the project directory, so the default label
-`<harness>-<directory>` is stable. Mail sent to that label before the first session
-is found by its first `inbox` (D73).
+`<harness>-<directory>` is stable. Mail sent to that label before the first session is
+found by its first `inbox` (D73).
 
 ## Not yet verified
 
 - A real model in an interactive session of any harness but Claude Code.
-- That the hook's text reaches the model in Codex, and whether Codex hooks fire
-  under `codex exec`.
+- That the hook's text reaches the model in Codex, and whether Codex hooks fire under
+  `codex exec`.
 - A configuration installed in a person's own harness settings.
 - Which environment variables each harness passes to a stdio MCP server.
 - What a harness does when the person interrupts a waiting tool call.
 - That a model follows `more` in Codex or Antigravity.
-- The check for an agent's shell (D66) in Gemini CLI, whose variables were read
-  from its binary, not seen in a shell.
+- The check for an agent's shell (D66) in Gemini CLI, whose variables were read from its
+  binary, not seen in a shell.
 - Hermes shell hooks, and Hermes or Pi installed globally by a person.
