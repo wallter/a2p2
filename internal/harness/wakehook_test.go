@@ -113,7 +113,6 @@ func TestDoctorSaysWhetherTheWakeHookIsThere(t *testing.T) {
 func TestTheWakeHookWaitsOnlyInAnInteractiveSessionOfAnAgentThatUsesA2P2(t *testing.T) {
 	t.Setenv("CLAUDE_PROJECT_DIR", "")
 	c, send, _ := hookEnv(t)
-	const manual, skips = "default", "bypassPermissions"
 	ask := func(entry, mode string, set daemon.Wake) string {
 		t.Helper()
 		t.Setenv("CLAUDE_CODE_ENTRYPOINT", entry)
@@ -125,7 +124,7 @@ func TestTheWakeHookWaitsOnlyInAnInteractiveSessionOfAnAgentThatUsesA2P2(t *test
 		return out.String()
 	}
 	send()
-	if got := ask("cli", manual, ""); got != "" {
+	if got := ask("cli", "default", ""); got != "" {
 		t.Fatalf("an agent that only registered: %q", got)
 	}
 	agent := "claude-proj@" + hookNode[:8]
@@ -137,9 +136,8 @@ func TestTheWakeHookWaitsOnlyInAnInteractiveSessionOfAnAgentThatUsesA2P2(t *test
 		set         daemon.Wake
 		want        bool
 	}{
-		{"cli", manual, "", true}, {"cli", manual, daemon.WakeOff, false}, {"cli", manual, daemon.WakeAlways, true},
-		{"cli", skips, "", false}, {"cli", skips, daemon.WakeOff, false}, {"cli", skips, daemon.WakeAlways, true},
-		{"sdk-cli", manual, "", false}, {"sdk-cli", manual, daemon.WakeAlways, false}, {"", manual, "", false},
+		{"cli", "default", "", true}, {"cli", "bypassPermissions", "", true}, {"cli", "default", daemon.WakeOff, false},
+		{"cli", "bypassPermissions", daemon.WakeOff, false}, {"sdk-cli", "bypassPermissions", "", false}, {"", "default", "", false},
 	} {
 		if got := ask(x.entry, x.mode, x.set); (got == agent) != x.want || got != "" && got != agent {
 			t.Errorf("%+v: %q", x, got)
@@ -148,35 +146,12 @@ func TestTheWakeHookWaitsOnlyInAnInteractiveSessionOfAnAgentThatUsesA2P2(t *test
 }
 
 // The prompt that Claude Code 2.1.358 gave the hook in the turn that a wake
-// started (captured 2026-12-24). SessionStart and StopFailure hooks know no mode.
-func TestTheTurnOfAWakeGetsNoNoticeAndDoesNotStartWhereMailMustNotWake(t *testing.T) {
+// started (captured 2026-12-24).
+func TestTheTurnOfAWakeGetsNoNoticeAndDoesNotStartAfterThePersonStoppedOne(t *testing.T) {
 	t.Setenv("CLAUDE_PROJECT_DIR", "")
-	t.Setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
 	c, send, _ := hookEnv(t)
 	send()
 	const woke = `<task-notification>\n<summary>Stop hook feedback</summary>\n</task-notification>\n<system-reminder>\nStop hook blocking error from command \"SessionStart:startup\": ` + WakePrompt + `\n\n</system-reminder>`
-	for _, x := range []struct {
-		mode    string
-		set     daemon.Wake
-		refused bool
-	}{{"default", "", false}, {"auto", "", false}, {"bypassPermissions", "", true}, {"bypassPermissions", daemon.WakeAlways, false}, {"default", daemon.WakeOff, true}} {
-		var out bytes.Buffer
-		in := `{"cwd":"/work/proj","permission_mode":"` + x.mode + `","prompt":"` + woke + `"}`
-		if err := HookWith(t.Context(), c, "claude", "UserPromptSubmit", "", x.set, strings.NewReader(in), &out); err != nil {
-			t.Fatal(err)
-		}
-		var got struct{ Decision, Reason string }
-		if out.Len() > 0 && json.Unmarshal(out.Bytes(), &got) != nil {
-			t.Errorf("%+v: %s", x, out.String())
-		}
-		if (got.Decision == "block") != x.refused || (out.Len() > 0) != x.refused {
-			t.Errorf("%+v: %q", x, out.String())
-		}
-	}
-}
-
-func TestAWakeAfterThePersonStoppedTheTurnStartsNoneUntilThePersonTypes(t *testing.T) {
-	t.Setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
 	const stopped = `{"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}}` + "\n" + `{"type":"mode"}` + "\n"
 	path := filepath.Join(t.TempDir(), "t.jsonl")
 	for name, x := range map[string]struct {
@@ -191,28 +166,28 @@ func TestAWakeAfterThePersonStoppedTheTurnStartsNoneUntilThePersonTypes(t *testi
 		if x.transcript != "" {
 			writeHooks(t, path, x.transcript)
 		}
-		if why := refuseWake(&hookInput{Mode: "default", Transcript: path}, ""); (why != "") != x.refused {
-			t.Errorf("%s: %q", name, why)
+		var out bytes.Buffer
+		in := `{"cwd":"/work/proj","permission_mode":"bypassPermissions","transcript_path":"` + path + `","prompt":"` + woke + `"}`
+		if err := HookWith(t.Context(), c, "claude", "UserPromptSubmit", "", "", strings.NewReader(in), &out); err != nil {
+			t.Fatal(err)
+		}
+		var got struct{ Decision, Reason string }
+		if out.Len() > 0 && json.Unmarshal(out.Bytes(), &got) != nil {
+			t.Errorf("%s: %s", name, out.String())
+		}
+		if (got.Decision == "block") != x.refused || (out.Len() > 0) != x.refused {
+			t.Errorf("%s: %q", name, out.String())
 		}
 	}
 }
 
-func TestOnlyAlwaysWakesASessionThatAsksForNoPermission(t *testing.T) {
-	t.Setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
-	for _, x := range []struct {
-		name, mode string
-		asks       bool
-	}{
-		{"claude", "auto", true}, {"claude", "bypassPermissions", false}, {"codex", "default", true}, {"codex", "bypassPermissions", false},
-		{"hermes", "default", true}, {"hermes", "bypassPermissions", false}, {"opencode", "bypassPermissions", false},
-		// Not known is not "asks". Claude Code's prompt hook asks again in the turn.
-		{"hermes", "", false}, {"codex", "", false}, {"agy", "", false}, {"opencode", "", false}, {"pi", "", false}, {"claude", "", true},
-	} {
-		if Wakes(x.name, "", x.mode) != x.asks || !Wakes(x.name, daemon.WakeAlways, x.mode) || Wakes(x.name, daemon.WakeOff, x.mode) {
-			t.Errorf("%+v", x)
-		}
-		if note := SettingNote(x.name, "", x.mode); (note == "") != x.asks || SettingNote(x.name, daemon.WakeAlways, x.mode) != "" || SettingNote(x.name, daemon.WakeOff, x.mode) == "" {
-			t.Errorf("%+v: %q", x, note)
+func TestOnlyOffAndAnUnwatchedSessionStopAWake(t *testing.T) {
+	for entry, watched := range map[string]bool{"cli": true, "sdk-cli": false, "": false} {
+		t.Setenv("CLAUDE_CODE_ENTRYPOINT", entry)
+		for _, name := range Names {
+			if Wakes(name, "") != (name != "claude" || watched) || Wakes(name, daemon.WakeOff) {
+				t.Errorf("%s, entrypoint %q", name, entry)
+			}
 		}
 	}
 }

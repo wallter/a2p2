@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
@@ -130,7 +129,7 @@ func TestTheHookOfAFolderThatTwoSessionsShareWithoutNamesNamesNoMailboxAsYours(t
 	hook := func(name, event, label string) string {
 		t.Helper()
 		var out bytes.Buffer
-		if err := HookWith(t.Context(), m.Here.C, name, event, label, daemon.WakeAlways, strings.NewReader(`{"cwd":"/w/shared"}`), &out); err != nil {
+		if err := HookWith(t.Context(), m.Here.C, name, event, label, "", strings.NewReader(`{"cwd":"/w/shared"}`), &out); err != nil {
 			t.Fatal(err)
 		}
 		return out.String()

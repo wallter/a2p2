@@ -75,9 +75,9 @@ func TestAnUnknownConfigKeyIsRefusedNamingIt(t *testing.T) {
 	}
 }
 
-func TestTheWakeKeyTakesOnOffOrAlwaysAndNamesThemOtherwise(t *testing.T) {
+func TestTheWakeKeyTakesOnOrOffAndStillReadsTheValueOfAnOlderVersion(t *testing.T) {
 	t.Parallel()
-	for body, want := range map[string]Wake{`{}`: "", `{"wake":"on"}`: "", `{"wake":"off"}`: WakeOff, `{"wake":"\u006fff"}`: WakeOff, `{"wake":"always"}`: WakeAlways} {
+	for body, want := range map[string]Wake{`{}`: "", `{"wake":"on"}`: "", `{"wake":"off"}`: WakeOff, `{"wake":"\u006fff"}`: WakeOff, `{"wake":"always"}`: ""} {
 		if c, err := LoadConfig(writeConfig(t, body)); err != nil || c.Wake != want {
 			t.Errorf("%s: %q %v", body, c.Wake, err)
 		}

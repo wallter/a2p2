@@ -12,14 +12,12 @@ const (
 	StatusNotChecked = "not_checked" // nothing is known
 )
 
-const notEvery = "; not a session that asks for no permission (doctor cannot see that)"
-
 // wakeCheck answers whether mail can wake an idle session of a harness that
 // a2p2 is installed in: how, or why not and what to do.
 func wakeCheck(name string, o Options) Check {
 	c := Check{Name: name + " wakes when idle", Status: StatusNo, Fix: "a2p2 install " + name}
 	if a, ok := adapters[name]; ok {
-		return a.wakeCheck(c, name, o)
+		return a.wakeCheck(c, o)
 	}
 	if name == "agy" {
 		c.Info = "no: mail does not wake an idle session by itself; a2p2 wait does, run by the agent as a background command of its shell"
@@ -51,19 +49,16 @@ func wakeCheck(name string, o Options) Check {
 		c.Info, c.Fix = "not sure: the wake hook in "+path+" runs another a2p2: "+prog, c.Fix+", or correct that path"
 	default:
 		c.OK, c.Fix = true, ""
-		c.Info = "yes, once the agent has used a2p2, by the hook in " + path + ""
+		c.Info = "yes, once the agent has used a2p2, by the hook in " + path
 		if name == "codex" {
 			c.Info += "; after you approved the hook with /hooks"
-		}
-		if o.Wake != daemon.WakeAlways {
-			c.Info += notEvery
 		}
 	}
 	return c
 }
 
 // wakeCheck is the same answer for a harness that a plugin wakes.
-func (a fileAdapter) wakeCheck(c Check, name string, o Options) Check {
+func (a fileAdapter) wakeCheck(c Check, o Options) Check {
 	some, same, err := a.pluginState(o)
 	todo := ""
 	if a.todo != nil {
@@ -80,14 +75,9 @@ func (a fileAdapter) wakeCheck(c Check, name string, o Options) Check {
 		c.Info = "not sure: the plugin is not the one this a2p2 writes"
 	case todo != "":
 		c.Info, c.Fix = "no: Hermes does not load the plugin", todo
-	case o.Wake != daemon.WakeAlways && SessionMode(name) == bypass:
-		c.Info, c.Fix = "no: its sessions ask for no permission", `to change that, set "wake": "always" in a2p2's config.json`
 	default:
 		c.OK, c.Status, c.Fix = true, "", ""
 		c.Info = "yes, a session started after the install, once the agent has used a2p2; by a plugin"
-		if o.Wake != daemon.WakeAlways {
-			c.Info += notEvery
-		}
 	}
 	return c
 }

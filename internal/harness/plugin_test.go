@@ -98,12 +98,9 @@ func TestAPluginWakesOnlyTheIdleSessionThatIsOpenAndAnswers(t *testing.T) {
 					refused++
 				case isCall:
 					opened++
-					w := ReadWakeCall([]byte("{" + in))
-					if args != "hook --harness "+name+" --event Wake" || w.Session != "s1" && w.Session != "s2" || !strings.Contains(in, `"cwd"`) {
+					session := WakeSession([]byte("{" + in))
+					if args != "hook --harness "+name+" --event Wake" || session != "s1" && session != "s2" || !strings.Contains(in, `"cwd"`) {
 						t.Errorf("%s: called with %q", name, line)
-					}
-					if w.Mode != unknown { // no Hermes to ask here, and the others do not say
-						t.Errorf("an unknown approval state is passed on as %q", w.Mode)
 					}
 				}
 			}
@@ -141,18 +138,15 @@ func TestDoctorSaysWhetherAPluginWakesTheSession(t *testing.T) {
 			o.Wake = wake
 			return wakeLine(t, name, o)
 		}
-		if c := line(daemon.WakeAlways); !c.OK || !WakeInstalled(name, o) {
+		if c := line(""); !c.OK || !WakeInstalled(name, o) {
 			t.Errorf("%s: %+v", name, c)
 		}
 		if c := line(daemon.WakeOff); c.OK || !strings.Contains(c.Info, `"off"`) {
 			t.Errorf("%s: %+v", name, c)
 		}
-		if c := line(""); c.OK != (name == "hermes") || !c.OK && !strings.Contains(c.Fix, `"always"`) {
-			t.Errorf("%s: %+v", name, c)
-		}
 		path, _ := adapters[name].pluginPath(adapters[name].plugin[0], o)
 		writeFile(t, path, "// "+pluginMark)
-		if c := line(daemon.WakeAlways); c.OK || WakeInstalled(name, o) || c.Fix != "a2p2 install "+name {
+		if c := line(""); c.OK || WakeInstalled(name, o) || c.Fix != "a2p2 install "+name {
 			t.Errorf("%s: changed file: %+v", name, c)
 		}
 	}

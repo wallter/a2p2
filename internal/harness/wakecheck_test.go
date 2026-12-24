@@ -45,8 +45,7 @@ func TestDoctorSaysWhetherAnIdleClaudeSessionCanBeWoken(t *testing.T) {
 		info, fix  string
 		hookListed bool // WakeInstalled, which knows no config key
 	}{
-		{"installed", "", func() {}, true, "", "asks for no permission (doctor cannot see that)", "", true},
-		{"always", daemon.WakeAlways, func() {}, true, "", "yes, once the agent has used a2p2", "", true},
+		{"installed", "", func() {}, true, "", "yes, once the agent has used a2p2", "", true},
 		{"off", daemon.WakeOff, func() {}, false, StatusNo, `"off" in config.json`, "remove", true},
 		{"all hooks off", "", func() { writeHooks(t, user, strings.Replace(good, "{", `{"disableAllHooks":true,`, 1)) }, false, StatusNo, `"disableAllHooks" is on in ` + user, "remove", false},
 		{"all hooks off in the project", "", func() { writeHooks(t, project, `{"disableAllHooks":true}`) }, false, StatusNo, project, "remove", false},
@@ -75,9 +74,6 @@ func TestDoctorSaysWhetherAnIdleClaudeSessionCanBeWoken(t *testing.T) {
 		o.Wake = x.wake
 		c := wakeLine(t, "claude", o)
 		if c.OK != x.ok || c.Status != x.status || !strings.Contains(c.Info, x.info) || !strings.Contains(c.Fix, x.fix) || (c.Fix == "") != (x.fix == "") {
-			t.Errorf("%s: %+v", x.name, c)
-		}
-		if x.wake == daemon.WakeAlways && strings.Contains(c.Info, "skips") {
 			t.Errorf("%s: %+v", x.name, c)
 		}
 		if got := WakeInstalled("claude", o); got != x.hookListed {

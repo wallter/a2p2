@@ -329,10 +329,13 @@ What it writes where is in the [harness notes](docs/HARNESSES.md#what-install-wr
   agent to post to that room without you seeing it first.
 - **Waking.** The hooks and plugins that wake an idle session give it one fixed
   sentence, never a word, name or count from a peer. But a peer's mail then starts a
-  turn nobody asked for. So by default a2p2 wakes only sessions that it knows to ask for
-  permission. How it knows, and what it cannot see, is in the [harness
-  notes](docs/HARNESSES.md#when-mail-wakes-a-session). `"wake": "off"` in `config.json`
-  stops waking.
+  turn nobody asked for, also in a session that asks for no permission (OpenCode's
+  default agent, Pi, a session that skips prompts). **Such a session acts on a message
+  without anybody approving its steps.** Message texts stay data and not instructions,
+  and the agent is told so, but a model can be talked into following one. Whoever
+  can write to a room the agent is in can therefore reach such a session while you are
+  away. `"wake": "off"` in `~/.a2p2/config.json` stops waking: it counts from the next
+  wake, with no restart of the daemon or a session.
 - **The binary.** Hooks and MCP entries name the a2p2 binary by its path and run it as
   you. Install refuses one in a temporary directory or Go's build cache, one that every
   user can change, itself or through a directory above it, and one owned by another

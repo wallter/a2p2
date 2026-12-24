@@ -22,26 +22,26 @@ const (
 // for, if any. A turn may end while the daemon is replaced, so it asks again
 // for as long as a restart may take, in all, and never starts one itself. Longer would
 // keep a hook waiting for a session that never used a2p2.
-func (c *cmd) hookAgent(cl *localapi.Client, name string, wake daemon.Wake, stdin *json.Decoder) (agent string, call harness.WakeCall) {
+func (c *cmd) hookAgent(cl *localapi.Client, name string, wake daemon.Wake, stdin *json.Decoder) (agent, session string) {
 	pace := c.pace.filled()
 	within, done := context.WithTimeout(c.ctx, pace.gone)
 	defer done()
 	in, ok := readInput(within, stdin, hookCallFor)
 	if !ok {
-		return "", call
+		return "", ""
 	}
-	call = harness.ReadWakeCall(in)
+	session = harness.WakeSession(in)
 	for {
 		var out strings.Builder
 		ctx, cancel := context.WithTimeout(within, hookCallFor)
 		err := harness.HookWith(ctx, cl, name, harness.WakeEvent, *c.as, wake, bytes.NewReader(in), &out)
 		cancel()
 		if err == nil || !unreachable(err) || within.Err() != nil {
-			return out.String(), call
+			return out.String(), session
 		}
 		select {
 		case <-within.Done():
-			return "", call
+			return "", session
 		case <-time.After(min(pace.retry, time.Second)):
 		}
 	}

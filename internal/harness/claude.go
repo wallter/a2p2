@@ -9,8 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-
-	"github.com/wallter/a2p2/internal/daemon"
 )
 
 var claudeSpec = spec{
@@ -105,22 +103,6 @@ func projectHook(o Options, user string) (path, cmd string) {
 
 // hookTurn begins the prompt of a turn that a hook of Claude Code started.
 const hookTurn = "<task-notification>"
-
-// refuseWake says why the turn that a wake starts must end before the model
-// runs, or "". The prompt hook of that turn is the place to ask: Claude Code
-// tells SessionStart and StopFailure hooks no permission mode, the mode can
-// change while a hook waits, and a hook outlives a turn that the person stops.
-func refuseWake(in *hookInput, wake daemon.Wake) string {
-	mode, _ := in.Mode.(string)
-	path, _ := in.Transcript.(string)
-	switch note := SettingNote("claude", wake, mode); {
-	case note != "":
-		return "[a2p2] Mail is waiting. " + note
-	case stoppedByPerson(path):
-		return "[a2p2] Mail is waiting. You stopped the last turn, so mail starts none until you type."
-	}
-	return ""
-}
 
 // stoppedByPerson reports whether the last message of a Claude Code transcript
 // is the mark of an interrupted turn. The format is not documented (seen in

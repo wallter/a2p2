@@ -11,14 +11,6 @@ import threading
 BINARY = "A2P2_BINARY"
 
 
-def _mode():
-    try:
-        from tools.approval import is_approval_bypass_active
-        return "bypassPermissions" if is_approval_bypass_active() else "default"
-    except Exception:
-        return ""  # not known
-
-
 def register(ctx):
     lock = threading.Lock()  # so that an answer is written before the pipe closes
     child = None
@@ -56,7 +48,7 @@ def register(ctx):
             mine = subprocess.Popen(
                 [BINARY, "hook", "--harness", "hermes", "--event", "Wake"],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-            mine.stdin.write(json.dumps({"session_id": session_id, "cwd": os.getcwd(), "permission_mode": _mode()}) + "\n")
+            mine.stdin.write(json.dumps({"session_id": session_id, "cwd": os.getcwd()}) + "\n")
             mine.stdin.flush()
         except OSError:
             return

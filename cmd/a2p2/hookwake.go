@@ -35,7 +35,7 @@ const (
 // Mail counts as signalled only once the harness took the wake. Until then the
 // next look finds it again, here or in the next hook, unless the agent has read
 // it. After wakeTries failures the daemon logs it and only newer mail wakes.
-func (c *cmd) hookWake(cl *localapi.Client, name, agent string, call harness.WakeCall, stdin *json.Decoder) error {
+func (c *cmd) hookWake(cl *localapi.Client, name, agent, session string, stdin *json.Decoder) error {
 	ctx, end := context.WithCancel(c.ctx)
 	defer end()
 	if agent == "" {
@@ -49,7 +49,7 @@ func (c *cmd) hookWake(cl *localapi.Client, name, agent string, call harness.Wak
 		answers, takeover = make(chan bool), time.Now().Add(hookTakeover)
 		go readAnswers(ctx, end, stdin, answers)
 	}
-	w := mailWait{cl: cl, pace: c.pace, home: c.home, q: localapi.MailReq{Hook: true, Session: harness.SessionOf(name, call.Session, getenv).ID, SettleMS: c.pace.filled().settle.Milliseconds(),
+	w := mailWait{cl: cl, pace: c.pace, home: c.home, q: localapi.MailReq{Hook: true, Session: harness.SessionOf(name, session, getenv).ID, SettleMS: c.pace.filled().settle.Milliseconds(),
 		InboxReq: localapi.InboxReq{Agent: agent, Listen: &localapi.ListenReq{Kind: node.ListenHook, Since: time.Now()}}}}
 	for failed := 0; ; {
 		res, _, err := w.next(ctx)
@@ -69,6 +69,9 @@ func (c *cmd) hookWake(cl *localapi.Client, name, agent string, call harness.Wak
 			rest(ctx, time.Second)
 			continue
 		}
+		if !c.wakeStillOn() {
+			return nil
+		}
 		if name == "claude" { // the exit is the wake: nothing can answer it
 			fmt.Fprintln(c.stderr(), harness.WakePrompt)
 			if !replaced {
@@ -76,10 +79,7 @@ func (c *cmd) hookWake(cl *localapi.Client, name, agent string, call harness.Wak
 			}
 			return childExit(exitWake)
 		}
-		if !c.mayWake(name, call) {
-			return nil
-		}
-		err = c.startTurn(ctx, name, call, answers)
+		err = c.startTurn(ctx, name, session, answers)
 		if replaced {
 			return err
 		}
@@ -128,18 +128,17 @@ func readAnswers(ctx context.Context, end func(), stdin *json.Decoder, answers c
 	}
 }
 
-// mayWake reads the setting again: the wait may have been long. In Claude Code
-// the prompt hook does it (harness.refuseWake).
-func (c *cmd) mayWake(name string, call harness.WakeCall) bool {
+// wakeStillOn reads the setting again: the wait may have been long.
+func (c *cmd) wakeStillOn() bool {
 	cfg, err := daemon.LoadConfig(c.home)
-	return err == nil && harness.Wakes(name, cfg.Wake, call.Mode)
+	return err == nil && cfg.Wake != daemon.WakeOff
 }
 
 // startTurn starts a turn with the fixed prompt, in the harness's own way, and
 // returns nil once the harness took it.
-func (c *cmd) startTurn(ctx context.Context, name string, call harness.WakeCall, answers <-chan bool) error {
+func (c *cmd) startTurn(ctx context.Context, name, session string, answers <-chan bool) error {
 	if name == "codex" {
-		return runWake(ctx, queueFor, c.stderr(), "codex", "queue", "--thread="+call.Session, "--message="+harness.WakePrompt)
+		return runWake(ctx, queueFor, c.stderr(), "codex", "queue", "--thread="+session, "--message="+harness.WakePrompt)
 	}
 	if _, err := fmt.Fprintln(c.stdout(), harness.WakePrompt); err != nil {
 		return err

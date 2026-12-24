@@ -20,12 +20,13 @@ type wakeRun struct {
 
 func (d *daemonForCLI) startWake(ctx context.Context, agent string) chan wakeRun {
 	c := newCmd(ctx, "hook")
+	c.home = d.home // no config.json there; never the person's
 	var errOut bytes.Buffer
 	c.errOut = &errOut
 	c.pace = waitPace{retry: 5 * time.Millisecond, retryCap: 20 * time.Millisecond, settle: time.Millisecond}
 	done := make(chan wakeRun, 1)
 	go func() {
-		err := c.hookWake(d.cl, "claude", agent, harness.WakeCall{}, nil)
+		err := c.hookWake(d.cl, "claude", agent, "", nil)
 		done <- wakeRun{err, errOut.String()}
 	}()
 	return done

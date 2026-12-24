@@ -20,7 +20,6 @@ type hookInput struct {
 	Cwd        any `json:"cwd,case:strict"`
 	Prompt     any `json:"prompt,case:strict"`
 	Workspaces any `json:"workspacePaths,case:strict"`
-	Mode       any `json:"permission_mode,case:strict"`
 	Invocation any `json:"invocationNum,case:strict"`
 	LastInput  any `json:"lastUserInput,case:strict"`
 	Transcript any `json:"transcript_path,case:strict"`
@@ -92,13 +91,16 @@ func HookWith(ctx context.Context, c *localapi.Client, name, event, label string
 			return nil
 		}
 		if name == "claude" && strings.HasPrefix(prompt, hookTurn) && strings.Contains(prompt, WakePrompt) {
-			if why := refuseWake(in, wake); why != "" {
-				_ = json.NewEncoder(stdout).Encode(map[string]string{"decision": "block", "reason": why})
+			// A wake hook outlives a turn that the person stops, so the turn it
+			// starts ends here, before the model runs.
+			if path, _ := in.Transcript.(string); stoppedByPerson(path) {
+				_ = json.NewEncoder(stdout).Encode(map[string]string{"decision": "block",
+					"reason": "[a2p2] Mail is waiting. You stopped the last turn, so mail starts none until you type."})
 			}
 			return nil
 		}
 	}
-	if mode, _ := in.Mode.(string); event == WakeEvent && !Wakes(name, wake, mode) {
+	if event == WakeEvent && !Wakes(name, wake) {
 		return nil
 	}
 	var u localapi.Unread

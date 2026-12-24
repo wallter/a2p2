@@ -156,8 +156,10 @@ func run(ctx context.Context, name string, args []string) (err error) {
 			if err != nil || !harness.WakeInstalled(*h, harness.Options{}) {
 				return false, ""
 			}
-			mode := harness.SessionMode(*h)
-			return harness.Wakes(*h, cfg.Wake, mode), harness.SettingNote(*h, cfg.Wake, mode)
+			if cfg.Wake == daemon.WakeOff {
+				return false, `Mail does not wake this session: "wake" is "off" in a2p2's config.json.`
+			}
+			return harness.Wakes(*h, cfg.Wake), ""
 		}
 		return mcpshim.Run(ctx, cl, ready, *h, *label, cwd, *lead, version, harness.ServerSession(*h), wakes, newDaemonStarter(ctx, cl, c.home).daemon(), from)
 
@@ -189,8 +191,8 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		cl := daemon.Client(c.home)
 		if *ev == harness.WakeEvent {
 			in := c.hookInput()
-			agent, call := c.hookAgent(cl, *h, cfg.Wake, in)
-			return c.hookWake(cl, *h, agent, call, in)
+			agent, session := c.hookAgent(cl, *h, cfg.Wake, in)
+			return c.hookWake(cl, *h, agent, session, in)
 		}
 		hctx, cancel := context.WithTimeout(ctx, hookCallFor)
 		defer cancel()

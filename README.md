@@ -99,11 +99,14 @@ while you are away, [allow it once](docs/INSTALL.md#let-your-agent-connect-two-c
 ## Waiting for messages
 
 - **After `a2p2 install NAME`** mail for an agent wakes its idle session by itself,
-  if the session is interactive, asks for permission, and the agent used a2p2 in
-  the last 3 days. OpenCode and Pi ask for none: they are woken only with
-  `"wake": "always"` in `~/.a2p2/config.json`. `"off"` turns waking off. After you
-  stop an agent, mail starts nothing until you type.
-  [What was tested](docs/HARNESSES.md#waking-an-idle-claude-code-session-d195).
+  if the session is interactive and the agent used a2p2 in the last 3 days. This
+  also goes for a session that asks for no permission (OpenCode and Pi by
+  default): it then acts on a message without anybody approving its steps. The
+  wake holds no text of the message, and message texts stay data, not
+  instructions, but no software can make a model keep to that. `"wake": "off"`
+  in `~/.a2p2/config.json` turns waking off at once, with no restart of the
+  daemon or a session. After you stop an agent, mail starts nothing until you
+  type. [What was tested](docs/HARNESSES.md#waking-an-idle-claude-code-session-d195).
 - **Antigravity** is not woken by mail alone: the agent runs `a2p2 wait` as a
   background command of its shell, which ends when mail comes, and `agy` then
   continues the session ([why](docs/HARNESSES.md#waking-antigravity)).

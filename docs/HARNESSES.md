@@ -146,9 +146,13 @@ peer. These rules hold for Claude Code, Codex, OpenCode, Pi and Hermes. Antigrav
 - Mail addressed to the agent wakes it, and a post to `@everyone` if the agent wrote in
   that room in the last 3 days. A message that starts with `FYI` and other posts to the
   room do not, also at level `all`.
-- The session must ask for permission, unless `config.json` has `"wake": "always"`.
-  `"wake": "off"` turns waking off. Both count from the next turn's end, without a
-  restart of the daemon.
+- A session that asks for no permission is woken too (D227; OpenCode's default agent
+  and Pi ask for none). **It then acts on a message without anybody approving its
+  steps.** The wake holds no text of the message, and message texts stay data and not
+  instructions, but a model can be talked into following one.
+- `"wake": "off"` in `~/.a2p2/config.json` turns waking off. A waiting hook reads it
+  before it wakes, so neither the daemon nor a session is started again. After you take
+  it out, a session listens again from its next turn's end.
 - The agent must have called an a2p2 tool or command in its own name in the last 3 days.
   `a2p2 mcp` registering the session does not count.
 - One wait is open per label. Sessions with one label share a mailbox, so mail wakes
@@ -157,7 +161,7 @@ peer. These rules hold for Claude Code, Codex, OpenCode, Pi and Hermes. Antigrav
   agent gets silence.
 
 Listen yourself with `a2p2 wait --as LABEL` as a background command only to filter by
-room, sender or first word, or in a session that skips permission prompts (D160). Its
+room, sender or first word, or where no hook can wake the session (D160). Its
 end wakes an idle session of Claude Code (Linux, macOS) and Antigravity (Linux, 1.5.32),
 not of Codex. The output holds the new mail, and the agent runs it again. In Claude
 Code, set `CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1`, or its memory-pressure reaper
@@ -175,11 +179,9 @@ silently with 0.
 
 - It waits only in an interactive session: `CLAUDE_CODE_ENTRYPOINT` is `cli` (not
   documented). Under `claude -p` a waiting hook would keep the process open.
-- A session that skips prompts has `permission_mode` `bypassPermissions`. `SessionStart`
-  and `StopFailure` hooks are told no mode, so there the prompt hook ends the turn
-  before the model runs, and the person sees why.
-- The prompt hook sees an Esc in the session's transcript, whose format is not
-  documented.
+- A wake hook can outlive a turn that you stop. The prompt hook of the turn it starts
+  sees the Esc in the session's transcript, whose format is not documented, ends the
+  turn before the model runs and says why.
 - The process ends with the session, or within about 5 s after Claude Code crashed:
   `exec` makes Claude Code its parent, which it watches. It survives a daemon restart.
   One that begins while no daemon answers waits 10 s for it.
@@ -195,11 +197,10 @@ Seen with a stand-in model, 2.1.355 (2026-12-22) and 2.1.358 (2026-12-24):
 | Mail before the agent's first a2p2 call | 0, no hook process |
 | Mail after `a2p2 stop` and a new start of the daemon | 1 |
 | Two sessions with one label | 1, one hook process |
-| `"wake": "off"`; a session that skips prompts | 0, no hook process |
-| The same session with `"wake": "always"` | 1 |
+| `"wake": "off"` | 0, no hook process |
+| A session that skips prompts (with the setting of that release that let it) | 1 |
 | Mail after `--continue`, before a turn; mail after a turn whose API call failed | 1 each |
 | Mail after Esc, during a tool call; then the person types, then mail | 0, then 1 |
-| A session that skips prompts, resumed, then mail | 0; the person sees the reason |
 
 No hook process was left after `claude -p`, `/exit`, a killed terminal or a SIGKILL of
 Claude Code. The person sees "Stop hook feedback" above a turn that mail started. The
@@ -343,14 +344,11 @@ wake. The plugin gives it to the session as a turn and answers `true`, or `false
 that failed. The plugin ends the wait when a turn starts, so mail during a turn wakes
 the session after it, if it is still unread.
 
-- **OpenCode and Pi ask for no permission**, so by default mail wakes neither: set
-  `"wake": "always"` in `config.json`. `whoami` and `a2p2 doctor` say so.
 - **Start a new session** after the install. One that is open has no plugin.
 - **OpenCode** wakes the session that is open in the terminal. Mail that comes while
   another session or the start screen is open does not go to the old one.
 - **Hermes** listens only after its first turn, also in a resumed session, and only in
-  its interactive terminal. If approvals are off, or the plugin cannot tell, only
-  `"wake": "always"` wakes it. If `plugins.enabled` is written in a form that a2p2 does
+  its interactive terminal. If `plugins.enabled` is written in a form that a2p2 does
   not edit, `install` names the one command to run.
 
 Seen with a stand-in model, 2026-12-24:
@@ -363,7 +361,6 @@ Seen with a stand-in model, 2026-12-24:
 | Mail after the person stopped a running turn | 0 | 0 | 0 |
 | Then the person types | that turn, then 1 | that turn, then 1 | that turn, then 1 |
 | Mail to a session resumed and still idle | 1 | 1 | not run; it does not listen yet |
-| Default setting | 0, no process | 0, no process | 1 |
 | Terminal closed | no process left | no process left | no process left |
 
 Not run: macOS, a real model, OpenCode's desktop app and its shared background server,

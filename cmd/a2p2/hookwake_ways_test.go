@@ -22,7 +22,7 @@ type wakeHook struct {
 	done    chan error
 }
 
-func (d *daemonForCLI) wakeHookOf(t *testing.T, name, agent string, call harness.WakeCall) wakeHook {
+func (d *daemonForCLI) wakeHookOf(t *testing.T, name, agent, session string) wakeHook {
 	t.Helper()
 	c := newCmd(t.Context(), "hook")
 	c.home = t.TempDir()
@@ -31,7 +31,7 @@ func (d *daemonForCLI) wakeHookOf(t *testing.T, name, agent string, call harness
 	in, answers := io.Pipe()
 	c.out, c.rawIn = w, in
 	h := wakeHook{bufio.NewScanner(r), answers, c.home, make(chan error, 1)}
-	go func() { h.done <- c.hookWake(d.cl, name, agent, call, c.hookInput()); w.Close(); in.Close() }()
+	go func() { h.done <- c.hookWake(d.cl, name, agent, session, c.hookInput()); w.Close(); in.Close() }()
 	return h
 }
 
@@ -72,7 +72,7 @@ func TestThePluginsHookStaysAndPrintsOneFixedLineAWakeUntilTheSettingTurnsItOff(
 	t.Parallel()
 	d := newDaemonForCLI(t)
 	reader, writer := d.wakeAgent(t, "reader"), d.wakeAgent(t, "writer")
-	h := d.wakeHookOf(t, "hermes", reader, harness.WakeCall{Mode: "default"})
+	h := d.wakeHookOf(t, "hermes", reader, "")
 	for range 2 {
 		d.listening(t, "reader")
 		d.mail(t, writer, reader)
@@ -97,19 +97,18 @@ func TestAWakeThatThePluginDidNotAnswerComesAgainInTheNextHook(t *testing.T) {
 	d := newDaemonForCLI(t)
 	reader, writer := d.wakeAgent(t, "reader"), d.wakeAgent(t, "writer")
 	d.mail(t, writer, reader)
-	call := harness.WakeCall{Mode: "default"}
-	h := d.wakeHookOf(t, "hermes", reader, call)
+	h := d.wakeHookOf(t, "hermes", reader, "")
 	h.wake(t)
 	h.answers.Close()
 	quiet(t, h.done)
 
-	h = d.wakeHookOf(t, "hermes", reader, call)
+	h = d.wakeHookOf(t, "hermes", reader, "")
 	h.wake(t)
 	h.answer(t, "true")
 	h.answers.Close() // the turn starts at once
 	quiet(t, h.done)
 
-	h = d.wakeHookOf(t, "hermes", reader, call)
+	h = d.wakeHookOf(t, "hermes", reader, "")
 	d.listening(t, "reader")
 	h.answers.Close()
 	if h.lines.Scan() {
@@ -125,7 +124,7 @@ func TestAWakeThatIsRefusedIsTriedAFewTimesThenOnlyNewerMailWakes(t *testing.T) 
 	t.Cleanup(func() { slog.SetDefault(old) })
 	d := newDaemonForCLI(t)
 	reader, writer := d.wakeAgent(t, "reader"), d.wakeAgent(t, "writer")
-	h := d.wakeHookOf(t, "hermes", reader, harness.WakeCall{Mode: "default"})
+	h := d.wakeHookOf(t, "hermes", reader, "")
 	d.mail(t, writer, reader)
 	for range wakeTries {
 		h.wake(t)
@@ -171,27 +170,20 @@ func TestTheCodexHookQueuesTheFixedPromptForItsOwnSessionOnceAndEnds(t *testing.
 	d := newDaemonForCLI(t)
 	reader, writer := d.wakeAgent(t, "reader"), d.wakeAgent(t, "writer")
 	d.mail(t, writer, reader)
-	for _, mode := range []string{"bypassPermissions", ""} {
-		quiet(t, d.wakeHookOf(t, "codex", reader, harness.WakeCall{Session: "s-1", Mode: mode}).done)
-		if log() != "" {
-			t.Fatalf("a session without approvals was woken: %s", log())
-		}
-	}
 	const sent = "queue\n--thread=s-1\n--message=" + harness.WakePrompt + "\n"
-	call := harness.WakeCall{Session: "s-1", Mode: "default"}
-	quiet(t, d.wakeHookOf(t, "codex", reader, call).done)
+	quiet(t, d.wakeHookOf(t, "codex", reader, "s-1").done)
 	if log() != sent {
 		t.Fatalf("codex ran with %q", log())
 	}
 	// Codex fails once: the same mail is tried again, and queued once.
 	exits("1")
 	d.mail(t, writer, reader)
-	h := d.wakeHookOf(t, "codex", reader, call)
+	h := d.wakeHookOf(t, "codex", reader, "s-1")
 	until(t, func() bool { return strings.Count(log(), sent) >= 2 }, log)
 	exits("0")
 	quiet(t, h.done)
 	n := strings.Count(log(), sent)
-	h = d.wakeHookOf(t, "codex", reader, call)
+	h = d.wakeHookOf(t, "codex", reader, "s-1")
 	d.listening(t, "reader")
 	d.mail(t, writer, reader)
 	quiet(t, h.done)

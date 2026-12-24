@@ -420,7 +420,7 @@ version (up to 1,024 remembered). That is shorter than the 5 seconds before a fa
 list is asked for again. A read without a wait never holds back.
 
 **The hint in `whoami`** says whether mail wakes the session, and if not, names the
-setting when that is why (`harness.SettingNote`) or the way that works: a background
+setting when that is why, or the way that works: a background
 wait for Claude Code and Antigravity, `inbox` between steps for the others.
 `listening: true` means that a wait is open for the label. It can have filters or be
 another session's.
@@ -449,12 +449,11 @@ notes](../HARNESSES.md#when-mail-wakes-a-session).
   number comes, it starts one turn and ends, because only a turn starts a hook of the
   new version. A hook refused by its first call ends without a word, or it would wake
   after every turn. One that begins while no daemon answers asks for 10 s and then ends.
-- **Permission.** `harness.Wakes` is the one place that looks at the key `wake` and the
-  permission mode. An unknown mode counts as one that asks nothing. Claude Code may
-  leave it open, because its prompt hook asks again in the turn and can end it before
-  the model runs (`harness.refuseWake`). Only there can a2p2 see that the person had
-  stopped the turn before. For the others the hook reads the setting again before each
-  turn.
+- **Who is woken.** Every session, also one that asks for no permission (D227), unless
+  `config.json` has `"wake": "off"` or nobody watches it (`harness.Wakes`). The hook
+  reads the key when it starts and again before each wake. A Claude Code hook can
+  outlive a turn that the person stops, so the prompt hook of the turn a wake started
+  ends it before the model runs if the transcript ends in an interrupted turn.
 - **Used lately.** `uses_a2p2` in the `unread` answer says that the agent made a call in
   its own name less than 3 days ago (`agentused.go`). A stopping daemon writes the times
   still queued.

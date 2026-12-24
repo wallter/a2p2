@@ -36,14 +36,15 @@ func wholeDaemon(t *testing.T) *daemonForCLI {
 	})
 }
 
-func wholeDaemonListening(t *testing.T, addr string, listen func(string) (net.Listener, error)) *daemonForCLI {
+// keys is more for config.json, each with a comma after it.
+func wholeDaemonListening(t *testing.T, addr string, listen func(string) (net.Listener, error), keys ...string) *daemonForCLI {
 	t.Helper()
 	dir, err := os.MkdirTemp(surfacetest.SockTemp(), "a2p2")
 	if err != nil {
 		t.Fatal(err)
 	}
 	home := filepath.Join(dir, "h")
-	if err := errors.Join(os.Mkdir(home, 0o700), os.WriteFile(filepath.Join(home, "config.json"), []byte(`{"ui":"127.0.0.1:0","advertise":["`+addr+`"]}`), 0o600)); err != nil {
+	if err := errors.Join(os.Mkdir(home, 0o700), os.WriteFile(filepath.Join(home, "config.json"), []byte(`{`+strings.Join(keys, "")+`"ui":"127.0.0.1:0","advertise":["`+addr+`"]}`), 0o600)); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())

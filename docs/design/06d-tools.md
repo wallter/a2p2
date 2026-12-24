@@ -207,8 +207,8 @@ room.
   plugins with the ones this version writes. A broken or disabled registration still
   counts as present for uninstall. A harness whose command is not on `PATH` is
   `not_checked`. One line per harness says whether mail wakes its idle agent
-  (`wakecheck.go`). It cannot see a session's permission mode. Lines with a `status`
-  (`no`, `not_checked`) do not make the command fail. Failed lines are printed last and named by the final error.
+  (`wakecheck.go`). Lines with a `status` (`no`, `not_checked`) do not make the command
+  fail. Failed lines are printed last and named by the final error.
 - **What waits** is one line each: the room's label, who asks, the first line cut to 80
   characters, a short id and the command to answer. The checks show the newest 5 and
   count the rest; `doctor --wait 0` lists all. `--json` has every id and all text.
