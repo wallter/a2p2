@@ -9,7 +9,10 @@ func TestWaitBoardSurvivesANewSurface(t *testing.T) {
 	t.Parallel()
 	e := newSurf(t)
 	b := NewAgentBoard()
-	done := b.begin("alice", ListenOpts{Kind: ListenWait}, waitScope{kind: waitUnfiltered})
+	_, done, err := b.begin(t.Context(), "alice", ListenOpts{Kind: ListenWait}, waitScope{kind: waitUnfiltered})
+	if err != nil {
+		t.Fatal(err)
+	}
 	s2, err := OpenSurface(context.Background(), e.s.m, e.s.r, SurfaceOpts{Name: "solo", AgentStatus: b})
 	if err != nil {
 		t.Fatal(err)

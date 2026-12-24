@@ -172,7 +172,7 @@ func TestAMachineSharingThisMachinesShortIDIsShownInFull(t *testing.T) {
 		t.Fatalf("status human %q shared %v", sv.Human, sv.Shared)
 	}
 
-	if _, err := s.Inbox(ctx, b.ID, room, InboxOpts{Mark: true, From: []string{"claude-x", "claude-x@" + short(victim.id)}}); err == nil ||
+	if _, err := s.Inbox(ctx, b.ID, room, InboxOpts{From: []string{"claude-x", "claude-x@" + short(victim.id)}}); err == nil ||
 		!strings.Contains(err.Error(), "share that short id") {
 		t.Fatalf("a shared short id alongside a bare sender: %v", err)
 	}
@@ -432,7 +432,10 @@ func TestIdentityReportsWidestOpenWaitPerRoom(t *testing.T) {
 		}
 	}
 	open := func(kind string, rooms ...string) func() {
-		end := s.board.begin(label, ListenOpts{Kind: ListenWait}, waitScope{kind, rooms})
+		_, end, err := s.board.begin(t.Context(), label, ListenOpts{Kind: ListenWatch}, waitScope{kind: kind, rooms: rooms})
+		if err != nil {
+			t.Fatal(err)
+		}
 		return func() { end(EndedClosed) }
 	}
 	plain := open("")

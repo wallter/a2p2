@@ -30,49 +30,20 @@ const NeedSlack = 32
 type InboxOpts struct {
 	Rooms []string
 	Limit int
-
-	Wait time.Duration
+	Wait  time.Duration
 
 	MaxBytes int
+	Ceiling  int
+	Size     func(v InboxView) int
+	Fit      func(v InboxView, budget int) (n, need int)
 
-	Level string
-
-	Size func(v InboxView) int
-
-	Fit func(v InboxView, budget int) (n, need int)
-
-	Ceiling int
-
-	After       string
 	From, First []string
-	NotFrom     []string
-	NotFirst    []string
-
-	Thread string
-
-	ThreadAfter string
-
-	OtherAfter string
-
-	Mark bool
-
-	Snapshot bool
 
 	// Older asks for InboxView.Older, which is then not said again.
 	Older bool
-	// passed is what the confirmation just before this read already counted.
-	passed int
-
-	SignalOnly bool
-
-	// Wake is the wait of a harness hook: only addressed mail that no listing
-	// has shown yet, and only while nobody else waits for the agent (D195).
-	Wake bool
 
 	// Listen says which listener a waiting call belongs to.
 	Listen ListenOpts
-
-	Group time.Duration
 }
 
 func (o InboxOpts) ceiling() int {

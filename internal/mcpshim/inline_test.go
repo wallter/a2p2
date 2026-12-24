@@ -115,7 +115,7 @@ func TestUnderClaudeCodeARequestAboveTheCapIsReadAtTheCapAndALowCapLowersTheDefa
 			}
 			left := 120
 			p, s := readCapped(t, a, nil)
-			if len(s) > c.deflt || len(s) < c.deflt-1500 || p.Note != "" || p.Seen == "" {
+			if len(s) > c.deflt || len(s) < c.deflt-1500 || p.Note != "" {
 				t.Fatalf("default: %d bytes, note %q", len(s), p.Note)
 			}
 			left -= len(p.Messages)
@@ -124,7 +124,7 @@ func TestUnderClaudeCodeARequestAboveTheCapIsReadAtTheCapAndALowCapLowersTheDefa
 			}
 			for _, max := range c.aboveTheCaps {
 				p, s := readCapped(t, a, map[string]any{"max_bytes": max})
-				if len(s) > c.cap || len(s) < c.cap-1500 || p.Note != capNote(c.cap) || p.Seen == "" {
+				if len(s) > c.cap || len(s) < c.cap-1500 || p.Note != capNote(c.cap) {
 					t.Fatalf("max_bytes %d: %d bytes, note %q", max, len(s), p.Note)
 				}
 				left -= len(p.Messages)
@@ -137,6 +137,15 @@ func TestUnderClaudeCodeARequestAboveTheCapIsReadAtTheCapAndALowCapLowersTheDefa
 				t.Fatalf("at the cap: %d bytes, note %q", len(s), p.Note)
 			}
 		})
+	}
+}
+
+// readWhole does what the hint of a cut message says, so that the next page
+// goes on after it.
+func readWhole(t *testing.T, cs *mcp.ClientSession, id, cut string) {
+	t.Helper()
+	if cut != "" {
+		ok(t, cs, "inbox", map[string]any{"thread": id})
 	}
 }
 
@@ -170,6 +179,7 @@ func TestUnderClaudeCodeNoNoteTakesAResultOverTheCapNearTheFloor(t *testing.T) {
 					}
 					for _, m := range p.Messages {
 						got = append(got, m.ID)
+						readWhole(t, a, m.ID, m.TextCut)
 					}
 				}
 			}
@@ -201,12 +211,11 @@ func TestUnderClaudeCodeAnEntryThatFitsTheCeilingButNotTheCapComesCutAtTheCap(t 
 		t.Fatalf("%d unread after a refusal, want 2", n)
 	}
 	p, s := readCapped(t, a, map[string]any{"max_bytes": 40000})
-	if len(s) > 24000 || len(p.Messages) != 1 || p.Messages[0].ID != big || p.Messages[0].TextCut == "" || p.Messages[0].Text == "" ||
-		p.Seen == "" || p.More != 1 || p.Note != capNote(24000) {
+	if len(s) > 24000 || len(p.Messages) != 1 || p.Messages[0].ID != big || p.Messages[0].TextCut == "" || p.Messages[0].Text == "" || p.More != 1 || p.Note != capNote(24000) {
 		t.Fatalf("at the cap: %d bytes: %+v", len(s), p)
 	}
-	if n := unread(t, a); n != 1 {
-		t.Fatalf("%d unread, want 1", n)
+	if n := unread(t, a); n != 2 {
+		t.Fatalf("%d unread after a cut page, want 2", n)
 	}
 
 	b := claudeSession(t, cl, "carol", "8000")
@@ -220,7 +229,7 @@ func TestUnderClaudeCodeAnEntryThatFitsTheCeilingButNotTheCapComesCutAtTheCap(t 
 	for len(p.Messages) > 0 && p.Messages[0].ID != id {
 		p, s = readCapped(t, b, nil)
 	}
-	if len(s) > 7000 || len(p.Messages) != 1 || p.Messages[0].TextCut == "" || p.Seen == "" {
+	if len(s) > 7000 || len(p.Messages) != 1 || p.Messages[0].TextCut == "" {
 		t.Fatalf("control text at a cap of 7,000: %d bytes: %+v", len(s), p)
 	}
 	t.Logf("control text: %d bytes sent, %d rendered; result %d", len(ctrl), len(shown), len(s))
@@ -280,14 +289,14 @@ func TestUnderClaudeCodeAnEntryWhoseFieldsPassTheCapIsStillDeliveredAlone(t *tes
 			t.Fatal(err)
 		}
 		if len(s) > 1500 {
-			if len(p.Messages) != 1 || p.Messages[0].ID != wide || p.Messages[0].Text != "" || p.Messages[0].TextCut == "" || p.Note != overNote ||
-				p.Seen == "" || len(s) > node.MaxInboxBytes {
+			if len(p.Messages) != 1 || p.Messages[0].ID != wide || p.Messages[0].Text != "" || p.Messages[0].TextCut == "" || p.Note != overNote || len(s) > node.MaxInboxBytes {
 				t.Fatalf("a result of %d bytes over the cap: %s", len(s), s)
 			}
 			over = true
 		}
 		for _, m := range p.Messages {
 			got = append(got, m.ID)
+			readWhole(t, a, m.ID, m.TextCut)
 		}
 		if n := unread(t, a); n != p.More {
 			t.Fatalf("%d unread, more %d", n, p.More)
@@ -312,9 +321,10 @@ func TestUnderClaudeCodeBelowTheFloorEveryEntryIsStillDelivered(t *testing.T) {
 	for i, id := range sent {
 		p, s := readCapped(t, a, nil)
 		if len(p.Messages) != 1 || p.Messages[0].ID != id || p.Messages[0].TextCut == "" ||
-			len(s) > node.MinInboxBytes || p.Note != "" || p.Seen == "" || p.More != len(sent)-i-1 {
+			len(s) > node.MinInboxBytes || p.Note != "" || p.More != len(sent)-i-1 {
 			t.Fatalf("entry %d: %s", i, s)
 		}
+		readWhole(t, a, id, p.Messages[0].TextCut)
 	}
 }
 
@@ -366,6 +376,7 @@ func TestUnderClaudeCodeNoResultOfTheWorstTextExceedsTheCapInBytes(t *testing.T)
 		}
 		for _, m := range p.Messages {
 			got = append(got, m.ID)
+			readWhole(t, a, m.ID, m.TextCut)
 		}
 		if n := unread(t, a); n != p.More || n != before-len(p.Messages) {
 			t.Fatalf("unread %d after a page of %d from %d, more %d", n, len(p.Messages), before, p.More)
@@ -390,8 +401,8 @@ func TestAntigravityResultsStayUnderItsOutputLimit(t *testing.T) {
 	left := 80
 	for _, args := range []map[string]any{nil, {"max_bytes": 18000}, {"max_bytes": 32000}} {
 		p, s := readCapped(t, a, args)
-		if len(s) > 10240 || p.Seen == "" || len(p.Messages) == 0 {
-			t.Fatalf("%v: %d bytes, %d messages, seen %q", args, len(s), len(p.Messages), p.Seen)
+		if len(s) > 10240 || len(p.Messages) == 0 {
+			t.Fatalf("%v: %d bytes, %d messages", args, len(s), len(p.Messages))
 		}
 		left -= len(p.Messages)
 		if p.More != left || args != nil && p.Note != capNote(9500) {
@@ -469,7 +480,7 @@ func TestUnderClaudeCodeAnEntryArrivingDuringALevelReadsWaitComesWhole(t *testin
 	}()
 	p, s := readCapped(t, a, map[string]any{"level": "addressed", "wait_seconds": 5})
 	id := <-done
-	if len(p.Messages) != 1 || p.Messages[0].ID != id || p.Messages[0].Text != text || p.Messages[0].TextCut != "" || len(p.Levels) != 0 || len(s) > 1500 || p.Seen == "" {
+	if len(p.Messages) != 1 || p.Messages[0].ID != id || p.Messages[0].Text != text || p.Messages[0].TextCut != "" || len(p.Levels) != 0 || len(s) > 1500 {
 		t.Fatalf("%d bytes: %s", len(s), s)
 	}
 	if p.Note != "" && p.Note != levelsNotNote {
@@ -489,12 +500,9 @@ func TestCapNoteNeverDisplacesAWholeMessage(t *testing.T) {
 	const cap = 7000
 	text := strings.Repeat("x", 6610)
 	id := bob.send(localapi.SendReq{Text: text})
-	p, raw := readCapped(t, a, map[string]any{"max_bytes": cap + 1, "seen": ""})
+	p, raw := readCapped(t, a, map[string]any{"max_bytes": cap + 1})
 	if len(raw) > cap || len(raw)+noteBytes(capNote(cap)) <= cap || p.Note != "" ||
-		len(p.Messages) != 1 || p.Messages[0].ID != id || p.Messages[0].Text != text || p.Seen == "" {
+		len(p.Messages) != 1 || p.Messages[0].ID != id || p.Messages[0].Text != text {
 		t.Fatalf("expected the whole message with no room for the note, got %d bytes, note %q", len(raw), p.Note)
-	}
-	if last, raw := readHeld(t, a, p.Seen); last.Confirmed != 1 || len(last.Messages) != 0 {
-		t.Fatal(raw)
 	}
 }

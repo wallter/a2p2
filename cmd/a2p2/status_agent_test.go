@@ -59,7 +59,7 @@ func TestStatusAgentShowsWaitAndUnreadWithoutActingAsTheAgent(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, _ = d.s.Inbox(ctx, a.ID, "local", node.InboxOpts{Mark: true, First: []string{"important"}, Wait: time.Minute})
+		_, _ = d.s.WaitMail(ctx, a.ID, "local", node.WaitOpts{InboxOpts: node.InboxOpts{First: []string{"important"}, Wait: time.Minute}})
 	}()
 	d.untilListening(t, "bob")
 	out, _, err := d.run(t, false, "", "status", "--agent", "bob")
@@ -165,7 +165,7 @@ func TestStatusAgentExplainsQuietWaitAtNone(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, _ = d.s.Inbox(ctx, a.ID, "", node.InboxOpts{Mark: true, Wait: time.Minute})
+		_, _ = d.s.WaitMail(ctx, a.ID, "", node.WaitOpts{InboxOpts: node.InboxOpts{Wait: time.Minute}})
 	}()
 	defer func() { cancel(); <-done }()
 	d.untilListening(t, "bob")

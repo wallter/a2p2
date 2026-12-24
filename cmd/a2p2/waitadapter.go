@@ -1,12 +1,14 @@
+// The adapter side of a2p2 wait --watch --notify-to.
+
 package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/wallter/a2p2/internal/harness"
@@ -14,136 +16,59 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-func (d *wakeDelivery) verified(ctx context.Context) error {
-	if !d.watching {
-		return d.guard.check(ctx)
-	}
-	for {
-		err := d.guard.check(ctx)
-		if err == nil {
-			d.down.recovered()
+const (
+	adapterFor      = 30 * time.Second
+	adapterRetry    = 5 * time.Second
+	adapterFailures = 5 // in a row, then the watch stops
+)
+
+// watchMail gives the adapter a signal for each batch of new mail, until it is
+// stopped. It remembers what it signalled, so that a daemon that has restarted
+// and forgot makes no second signal.
+func (c *cmd) watchMail(w *mailWait, path string) error {
+	ctx, stop := signal.NotifyContext(c.ctx, syscall.SIGHUP)
+	defer stop()
+	told := map[localapi.SeenEntry]bool{}
+	for failures := 0; ; {
+		res, _, err := w.next(ctx)
+		if ctx.Err() != nil {
 			return nil
 		}
-		if errors.Is(err, errDaemonUpgraded) || ctx.Err() != nil || !d.down.pause(ctx, err) {
+		if err != nil {
 			return err
 		}
-	}
-}
-
-func (d *wakeDelivery) watchMail(ctx context.Context, once func() error) error {
-	const normal, longest = 2 * time.Second, 8 * time.Second
-	var pause time.Duration
-	failures := 0
-	for ctx.Err() == nil {
-		d.overlap = false
-
-		started := d.groupUntil
-		if started.IsZero() {
-			started = time.Now()
+		news := false
+		for _, e := range res.Signal {
+			news = news || !told[e]
 		}
-		err := once()
-		var delay time.Duration
-		var away *outageError
-		if errors.As(err, &away) {
-			if !d.down.pause(ctx, away.err) {
-				return nil
+		if news {
+			err := deliverWake(ctx, path, adapterFor, c.stderr())
+			if err != nil {
+				if failures++; exitCode(err) != 1 {
+					return err
+				} else if failures == adapterFailures {
+					return fmt.Errorf("watch stopped after %d failures in a row: %w", failures, err)
+				}
+				fmt.Fprintf(c.stderr(), "a2p2: %s. Retrying in five seconds.\n", errorText(err))
+				select {
+				case <-ctx.Done():
+					return nil
+				case <-time.After(adapterRetry):
+				}
+				continue
 			}
-			continue
 		}
-		switch exitCode(err) {
-		case 0:
-			failures = 0
-			d.down.settled()
-
-			if d.overlap && time.Since(started) < longest {
-				pause = min(longest, max(normal, 2*pause))
-			} else {
-				pause = normal
-			}
-			d.groupUntil = time.Now().Add(pause)
-			continue
-		case exitWaitRanOut:
-			d.down.settled()
-
-			if d.groupUntil.IsZero() || time.Since(d.groupUntil) >= longest {
-				d.groupUntil = time.Time{}
-				pause = 0
-			}
-			failures = 0
-			continue
-		case 1:
-			d.groupUntil = time.Time{}
-			pause = 0
-			if ctx.Err() != nil {
-				return nil
-			}
-			failures++
-			if failures == 5 {
-				return fmt.Errorf("watch stopped after five consecutive failures: %w", err)
-			}
-			fmt.Fprintf(d.stderr(), "a2p2: %s. Retrying in five seconds.\n", errorText(err))
-			delay = 5 * time.Second
-		default:
-
-			return err
+		failures = 0
+		if len(told) > node.MaxSignalled {
+			clear(told)
 		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-time.After(delay):
+		for _, e := range res.Signal {
+			told[e] = true
+		}
+		if err := w.reported(res.Signal, true); err != nil {
+			w.pause(ctx)
 		}
 	}
-	return nil
-}
-
-type wakeDelivery struct {
-	path         string
-	agent, batch string
-	overlap      bool
-	groupUntil   time.Time
-	guard        versionGuard
-	watching     bool
-	down         outage
-	errOut       io.Writer
-}
-
-func (d *wakeDelivery) stderr() io.Writer {
-	if d.errOut != nil {
-		return d.errOut
-	}
-	return os.Stderr
-}
-
-func (d *wakeDelivery) idleStart() time.Time {
-	now := time.Now()
-	if d.groupUntil.After(now) {
-		return d.groupUntil
-	}
-	return now
-}
-func (d *wakeDelivery) accept(ctx context.Context, cl *localapi.Client, me string, res localapi.InboxResp) error {
-	batch := res.Batch
-	if !res.SignalOnly {
-		batch = ""
-	}
-	replay := batch != "" && batch == d.batch && me == d.agent
-	if !replay {
-		if err := deliverWake(ctx, d.path, 30*time.Second, d.stderr()); err != nil {
-			return err
-		}
-	}
-	if err := commitMark(cl, me, res.Mark); err != nil {
-
-		msg := "wake accepted by adapter but daemon did not confirm the report"
-		if replay {
-			msg = "duplicate wake skipped but daemon did not confirm the replacement report"
-		}
-		return &localapi.Error{Code: localapi.RefusalOf(err).Code, Cause: err,
-			Msg: msg + ". Check a2p2 status and review the inbox before restarting the watcher"}
-	}
-	d.overlap = !replay && d.agent == me && res.SignalOnly && res.Overlap
-	d.agent, d.batch = me, batch
-	return nil
 }
 
 func deliverWake(parent context.Context, path string, timeout time.Duration, errOut io.Writer) error {
@@ -167,17 +92,4 @@ func deliverWake(parent context.Context, path string, timeout time.Duration, err
 		return fmt.Errorf("wake adapter failed: %w", err)
 	}
 	return nil
-}
-
-type outageError struct{ err error }
-
-func (e *outageError) Error() string { return e.err.Error() }
-
-func (e *outageError) Unwrap() error { return e.err }
-
-func (d *wakeDelivery) transient(c *cmd, err error) error {
-	if d.watching && c.ctx.Err() == nil && localapi.RefusalOf(err).Code == node.ErrorUnavailable && !errors.Is(err, errDaemonUpgraded) {
-		return &outageError{err}
-	}
-	return err
 }

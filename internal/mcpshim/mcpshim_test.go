@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -152,20 +151,8 @@ func serveTest(t *testing.T, srv *mcp.Server) *mcp.ClientSession {
 	return cs
 }
 
-var lastSeen sync.Map
-
 func call(t *testing.T, cs *mcp.ClientSession, tool string, args map[string]any) (string, bool) {
 	t.Helper()
-	_, given := args["seen"]
-	if tool == "inbox" && !given {
-		if tok, ok := lastSeen.LoadAndDelete(cs); ok {
-			args = maps.Clone(args)
-			if args == nil {
-				args = map[string]any{}
-			}
-			args["seen"] = tok
-		}
-	}
 	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tool, Arguments: args})
 	if err != nil {
 		t.Fatal(err)
@@ -173,14 +160,6 @@ func call(t *testing.T, cs *mcp.ClientSession, tool string, args map[string]any)
 	var b strings.Builder
 	for _, c := range res.Content {
 		b.WriteString(c.(*mcp.TextContent).Text)
-	}
-	if tool == "inbox" && !given && !res.IsError {
-		var r struct {
-			Seen string `json:"seen"`
-		}
-		if json.Unmarshal([]byte(b.String()), &r) == nil && r.Seen != "" {
-			lastSeen.Store(cs, r.Seen)
-		}
 	}
 	return b.String(), res.IsError
 }
@@ -753,9 +732,8 @@ func TestInboxEntriesAreCompact(t *testing.T) {
 	var m struct {
 		Messages []map[string]any `json:"messages"`
 		Rooms    []map[string]any `json:"rooms"`
-		Seen     string           `json:"seen"`
 	}
-	if err := json.Unmarshal([]byte(out), &m); err != nil || len(m.Messages) != 1 || m.Seen == "" || len(m.Rooms) != 1 {
+	if err := json.Unmarshal([]byte(out), &m); err != nil || len(m.Messages) != 1 || len(m.Rooms) != 1 {
 		t.Fatal(err, out)
 	}
 	for _, k := range []string{"key", "version", "kind", "room", "from_node", "thread", "parent_state"} {

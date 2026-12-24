@@ -2,7 +2,6 @@ package node
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -163,39 +162,29 @@ func (s *Surface) Listeners(agents []store.Agent) (map[string]Listener, time.Tim
 	return out, b.started
 }
 
-// listen opens the listener of one waiting inbox call. The call goes on with
-// the context returned, and the func takes its result: for a wake hook that
-// gave way to another listener it returns the refusal instead.
-func (s *Surface) listen(ctx context.Context, label string, o InboxOpts, scope waitScope) (context.Context, func(InboxView, error) (InboxView, error), error) {
-	l := o.Listen
-	switch {
-	case o.Wake:
-		l.Kind = ListenHook
-	case l.Kind == ListenWatch || l.Kind == ListenWait || l.Kind == ListenInbox:
-	case o.Mark:
-		l.Kind = ListenWait
-	default:
-		l.Kind = ListenInbox
+// listen opens the listener of one waiting call. The call goes on with the
+// context returned; end takes whether it found mail and its error, and returns
+// the reason instead if another listener ended this one.
+func (s *Surface) listen(ctx context.Context, r inboxRead, kind string, scope waitScope) (context.Context, func(mail bool, err error) error, error) {
+	l := r.Listen
+	if l.Kind = kind; r.Listen.Kind == ListenWatch {
+		l.Kind = ListenWatch
 	}
 	// A caller whose own time is up may hang up just before the answer. One
 	// that did not say when that is gets some leeway.
-	nearly := time.Now().Add(o.Wait - min(time.Second, o.Wait/10))
-	var end func(string)
-	if o.Wake {
-		var err error
-		if ctx, end, err = s.board.claimWake(ctx, label, l); err != nil {
-			return ctx, nil, err
-		}
-	} else {
-		end = s.board.begin(label, l, scope)
+	nearly := time.Now().Add(r.Wait - min(time.Second, r.Wait/10))
+	ctx, end, err := s.board.begin(ctx, r.label, l, scope)
+	if err != nil {
+		return ctx, nil, err
 	}
-	return ctx, func(v InboxView, err error) (InboxView, error) {
-		replaced := errors.Is(context.Cause(ctx), errOtherWait)
-		// A wait on a thread also carries the old unread mail when time is up.
-		mail := v.Unread > 0 || v.ThreadNew || v.OtherNew || o.Thread == "" && len(v.Entries) > 0
+	return ctx, func(mail bool, err error) error {
+		cause := context.Cause(ctx)
 		switch {
-		case replaced:
+		case cause == errOtherWait || cause == errNewerWait:
 			end(EndedReplaced)
+			if err != nil {
+				return cause
+			}
 		case err == nil && mail:
 			end(EndedMail)
 		case err == nil, ctx.Err() != nil && (time.Now().After(nearly) || !l.Until.IsZero() && !time.Now().Before(l.Until)):
@@ -203,9 +192,6 @@ func (s *Surface) listen(ctx context.Context, label string, o InboxOpts, scope w
 		default:
 			end(EndedClosed)
 		}
-		if err != nil && replaced {
-			return InboxView{}, errOtherWait
-		}
-		return v, err
+		return err
 	}, nil
 }

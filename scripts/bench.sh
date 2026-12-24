@@ -24,7 +24,7 @@ Measures a2p2 on this computer and prints one table per run:
   M9 a lone addressed message between two daemons on loopback, the reader
      waiting, 700 ms apart (the budget full): A listening and B outbound,
      then both listening, each way; ping-pong, 1 s apart; then through
-     `a2p2 send` and `a2p2 inbox --wait` processes, process start included.
+     `a2p2 send` and `a2p2 wait` processes, process start included.
      A2P2_BENCH_LONE_PAUSES=5ms,50ms: other pauses (short pauses can
      exhaust the budget once the initial burst is spent)
   M10 a file from a listening daemon to one that only dials out: 1, 64 and

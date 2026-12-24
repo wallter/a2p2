@@ -46,7 +46,7 @@ left out of the list (section 10.7).
       "destructiveHint": false,
       "idempotentHint": true
     },
-    "description": "Mark task done without replying (direct or ask_handled; use inbox seen to confirm reads).",
+    "description": "Mark task done without replying (direct or ask_handled).",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -97,7 +97,7 @@ left out of the list (section 10.7).
     "annotations": {
       "destructiveHint": false
     },
-    "description": "Read unread mail; pass each page's seen, even the last. To answer, use reply. Wait on unread/fetch. wait_seconds max 30.",
+    "description": "Read unread mail; what it returns whole is marked read. To answer, use reply. Wait on unread/fetch. wait_seconds max 30.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -140,7 +140,7 @@ left out of the list (section 10.7).
           "type": "integer"
         },
         "max_bytes": {
-          "description": "512-32000 (default 18000). Omit with fetch or view+seen/level.",
+          "description": "512-32000 (default 18000). Omit with fetch or view+level.",
           "type": "integer"
         },
         "peek": {
@@ -152,9 +152,6 @@ left out of the list (section 10.7).
           "type": "integer"
         },
         "room": {
-          "type": "string"
-        },
-        "seen": {
           "type": "string"
         },
         "skipped": {

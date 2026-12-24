@@ -119,8 +119,8 @@ func TestAThreadViewShowsItsFirstMessageAndTheNewestAndSaysHowToReadTheRest(t *t
 	if !slices.Equal(all, ids) {
 		t.Fatalf("following the notes gave %d messages: %v", len(all), all)
 	}
-	if first.Seen != "" || before == 0 || unread(t, a) != before {
-		t.Fatalf("a thread view marked something: seen %q unread %d", first.Seen, unread(t, a))
+	if before == 0 || unread(t, a) != before {
+		t.Fatalf("a thread view marked something: unread %d", unread(t, a))
 	}
 }
 
@@ -211,20 +211,13 @@ func TestDefaultRecentAndSkippedViewsAreBounded(t *testing.T) {
 	}
 }
 
-func TestAViewWithSeenOrLevelConfirmsFirstAndKeepsTheDefaultBound(t *testing.T) {
+func TestAViewWithALevelKeepsTheDefaultBound(t *testing.T) {
 	t.Parallel()
 	c := startDaemon(t)
 	a := connect(t, c, "alice")
 	aid := agentID(t, a)
-	ids := longThread(t, c, 30, 1500, aid)
-	// The test client returns the page's seen token by itself unless a call
-	// gives one.
-	held, _ := readPage(t, a, map[string]any{"seen": ""})
-	p, _ := readPage(t, a, map[string]any{"thread": ids[0], "seen": held.Seen})
-	if len(held.Messages) == 0 || p.Confirmed != len(held.Messages) || nextCall(t, p.Note) == nil {
-		t.Fatalf("confirmed %d of %d, note %q", p.Confirmed, len(held.Messages), p.Note)
-	}
-	p, _ = readPage(t, a, map[string]any{"recent": 50, "level": "all"})
+	longThread(t, c, 30, 1500, aid)
+	p, _ := readPage(t, a, map[string]any{"recent": 50, "level": "all"})
 	if len(p.Levels) == 0 || p.Note == "" {
 		t.Fatalf("levels %v note %q", p.Levels, p.Note)
 	}

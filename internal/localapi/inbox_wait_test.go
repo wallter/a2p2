@@ -15,11 +15,11 @@ func TestInboxRequestFiltersAndKeepsTheAnswerKeys(t *testing.T) {
 	a, _ := newPair(t)
 	alice := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "alice", Cwd: "/w/a"}).ID
 	bob := call[store.Agent](t, a.c, "register", RegisterReq{Harness: "test", Label: "bob", Cwd: "/w/b"}).ID
-	first := call[SendResp](t, a.c, "send", SendReq{Agent: alice, Text: "old", To: []string{bob}})
+	call[SendResp](t, a.c, "send", SendReq{Agent: alice, Text: "old", To: []string{bob}})
 	call[SendResp](t, a.c, "send", SendReq{Agent: alice, Text: "DONE: it", To: []string{bob}})
 	call[SendResp](t, a.c, "send", SendReq{Agent: alice, Text: "chat", To: []string{bob}})
-	got := call[InboxResp](t, a.c, "inbox", InboxReq{Agent: bob, After: first.ID, First: []string{"DONE:"}, From: []string{"alice"}})
-	if len(got.Entries) != 1 || got.Entries[0].Text != "DONE: it" || got.ThreadNew {
+	got := call[InboxResp](t, a.c, "inbox", InboxReq{Agent: bob, First: []string{"DONE:"}, From: []string{"alice"}})
+	if len(got.Entries) != 1 || got.Entries[0].Text != "DONE: it" {
 		t.Fatalf("%+v", got)
 	}
 	_, m, raw := rawCall(t, a.c, "inbox", `{"agent":"`+bob+`"}`)
@@ -27,9 +27,6 @@ func TestInboxRequestFiltersAndKeepsTheAnswerKeys(t *testing.T) {
 		if _, ok := m[k]; !ok {
 			t.Fatalf("key %q missing: %s", k, raw)
 		}
-	}
-	if _, ok := m["thread_new"]; ok {
-		t.Fatalf("thread_new is only added when true: %s", raw)
 	}
 	var e struct{ Entries []map[string]any }
 	if err := json.Unmarshal([]byte(raw), &e); err != nil || len(e.Entries) == 0 {
@@ -40,8 +37,6 @@ func TestInboxRequestFiltersAndKeepsTheAnswerKeys(t *testing.T) {
 			t.Errorf("entry key %q missing: %v", k, e.Entries[0])
 		}
 	}
-	userError(t, a.c, "inbox", InboxReq{Agent: bob, After: "0123456789abcdef0123456789abcdef"})
-
 }
 
 func TestStatusAndTheAgentBoardShowAnAgentListeningWhileItsWaitIsOpen(t *testing.T) {

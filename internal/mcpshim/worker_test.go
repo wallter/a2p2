@@ -45,9 +45,9 @@ func TestAWorkerAndItsLeadTalk(t *testing.T) {
 	}
 	ok(t, lead, "reply", map[string]any{"id": id, "text": "Call it box."})
 	ok(t, other, "send", map[string]any{"text": "Here is a note.", "to": []string{"worker"}})
-	in = ok(t, w, "inbox", map[string]any{"seen": ""})
+	in = ok(t, w, "inbox", nil)
 	var page localapi.ToolInbox
-	if err := json.Unmarshal([]byte(in), &page); err != nil || page.Seen == "" || len(page.Messages) != 2 {
+	if err := json.Unmarshal([]byte(in), &page); err != nil || len(page.Messages) != 2 {
 		t.Fatalf("the worker read %s", in)
 	}
 	senders := map[string]string{}
@@ -57,8 +57,8 @@ func TestAWorkerAndItsLeadTalk(t *testing.T) {
 	if !strings.HasPrefix(senders["Call it box."], "lead@") || !strings.HasPrefix(senders["Here is a note."], "other@") {
 		t.Fatalf("wrong authors: %s", in)
 	}
-	if next := ok(t, w, "inbox", map[string]any{"seen": page.Seen}); next != `{"confirmed":2,"messages":[]}` {
-		t.Fatalf("after final confirmation: %s", next)
+	if next := ok(t, w, "inbox", nil); next != `{"messages":[]}` {
+		t.Fatalf("after the page: %s", next)
 	}
 }
 
@@ -154,15 +154,15 @@ func TestWorkerCanRetryOversizedMailAndReachTheNextPage(t *testing.T) {
 	if r := refusal(t, w, "inbox", nil); r.Code != node.ErrorTooLarge || !strings.Contains(r.Error, "max_bytes") {
 		t.Fatalf("expected an actionable refusal: %+v", r)
 	}
-	first, _ := readPage(t, w, map[string]any{"max_bytes": node.MaxInboxBytes, "seen": ""})
-	if len(first.Messages) != 1 || first.Messages[0].ID != big || first.Messages[0].TextCut != "" || first.More != 1 || first.Seen == "" {
-		t.Fatal("expected the full first message and a receipt")
+	first, _ := readPage(t, w, map[string]any{"max_bytes": node.MaxInboxBytes})
+	if len(first.Messages) != 1 || first.Messages[0].ID != big || first.Messages[0].TextCut != "" || first.More != 1 {
+		t.Fatal("expected the full first message")
 	}
-	next, _ := readPage(t, w, map[string]any{"seen": first.Seen})
-	if len(next.Messages) != 1 || next.Messages[0].ID != tail || next.Seen == "" {
-		t.Fatal("expected the remaining message and a receipt")
+	next, _ := readPage(t, w, nil)
+	if len(next.Messages) != 1 || next.Messages[0].ID != tail {
+		t.Fatal("expected the remaining message")
 	}
-	if got := ok(t, w, "inbox", map[string]any{"seen": next.Seen}); got != `{"confirmed":1,"messages":[]}` {
+	if got := ok(t, w, "inbox", nil); got != `{"messages":[]}` {
 		t.Fatalf("last page: %s", got)
 	}
 }
@@ -177,9 +177,9 @@ func TestWorkerCanAskItsLeadAboutCutMail(t *testing.T) {
 	ok(t, w, "inbox", nil)
 	text := hiddenText(5000)
 	big := other.send(localapi.SendReq{To: []string{"worker"}, Text: text})
-	p, _ := readPage(t, w, map[string]any{"max_bytes": node.MaxInboxBytes, "seen": ""})
-	if len(p.Messages) != 1 || p.Messages[0].ID != big || p.Seen == "" {
-		t.Fatal("missing cut page or token")
+	p, _ := readPage(t, w, map[string]any{"max_bytes": node.MaxInboxBytes})
+	if len(p.Messages) != 1 || p.Messages[0].ID != big {
+		t.Fatal("missing cut page")
 	}
 	hint := p.Messages[0].TextCut
 	full, _ := json.Marshal(display.EscapeDisplayText(text))
@@ -195,16 +195,16 @@ func TestWorkerCanAskItsLeadAboutCutMail(t *testing.T) {
 	if err := c.Call(t.Context(), "unread", localapi.UnreadReq{Agent: other.id}, &u); err != nil || u.Count != 0 {
 		t.Fatalf("unexpected mail for original sender: %d, %v", u.Count, err)
 	}
-	mail, _ := readHeld(t, lead, "")
+	mail, _ := readHeld(t, lead)
 	if len(mail.Messages) != 1 || mail.Messages[0].Text != question {
 		t.Fatalf("lead got %d messages, expected only the question", len(mail.Messages))
 	}
 	ok(t, lead, "send", map[string]any{"text": "Run the tests.", "to": []string{"worker"}})
-	next, _ := readHeld(t, w, p.Seen)
-	if next.Confirmed != 1 || len(next.Messages) != 1 || next.Messages[0].Text != "Run the tests." || next.Seen == "" {
-		t.Fatal("worker did not confirm the cut page and receive the clarification")
+	next, _ := readHeld(t, w)
+	if len(next.Messages) != 1 || next.Messages[0].Text != "Run the tests." {
+		t.Fatal("a worker did not get past the cut message")
 	}
-	if done, _ := readHeld(t, w, next.Seen); done.Confirmed != 1 || len(done.Messages) != 0 {
+	if done, _ := readHeld(t, w); len(done.Messages) != 0 {
 		t.Fatal("clarification repeated or unconfirmed")
 	}
 }

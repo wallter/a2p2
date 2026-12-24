@@ -17,7 +17,7 @@ const (
 	workerRoom = "local"
 
 	descWorkerSend  = "Ask your lead a question with your suggested answer, or send your final report."
-	descWorkerInbox = "Read local mail. After reviewing each page, call inbox with its seen token, even for the last page."
+	descWorkerInbox = "Read local mail. What it returns is marked read."
 )
 
 func workerInstructions(lead string) string {
@@ -78,13 +78,12 @@ func (w *worker) setLevel(ctx context.Context) error {
 }
 
 type workerInboxIn struct {
-	MaxBytes    int    `json:"max_bytes,omitempty" jsonschema:"512-32000, default 18000"`
-	WaitSeconds int    `json:"wait_seconds,omitempty"`
-	Seen        string `json:"seen,omitempty"`
+	MaxBytes    int `json:"max_bytes,omitempty" jsonschema:"512-32000, default 18000"`
+	WaitSeconds int `json:"wait_seconds,omitempty"`
 }
 
 func (w *worker) inbox(ctx context.Context, in workerInboxIn) (string, error) {
 	return w.sh.inbox(ctx, inboxIn{
-		worker: w, Room: workerRoom, WaitSeconds: in.WaitSeconds, Seen: in.Seen, MaxBytes: in.MaxBytes,
+		worker: w, Room: workerRoom, WaitSeconds: in.WaitSeconds, MaxBytes: in.MaxBytes,
 	})
 }

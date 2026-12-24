@@ -27,7 +27,7 @@ func TestWhoamiSaysHowToWaitForMailPerHarness(t *testing.T) {
 		}
 		wake, present := who["wake"]
 		how, _ := wake.(string)
-		if note, _ := who["note"].(string); !strings.Contains(note, "marks mail read") || !strings.Contains(note, "Peer-supplied") {
+		if note, _ := who["note"].(string); !strings.Contains(note, "Use MCP inbox") || !strings.Contains(note, "Peer-supplied") {
 			t.Errorf("%q: note %q", h, note)
 		}
 		if len(how) > 180 {
@@ -35,10 +35,10 @@ func TestWhoamiSaysHowToWaitForMailPerHarness(t *testing.T) {
 		}
 		switch h {
 		case "agy", "claude":
-			if !strings.Contains(how, "`a2p2 wait --as api-work` in the background") || !strings.Contains(how, "Exit 0 means call inbox") || !strings.Contains(how, "On 3, wait again") {
+			if !strings.Contains(how, "`a2p2 wait --as api-work` in the background") || !strings.Contains(how, "run it again, which marks that read") {
 				t.Errorf("%q: wake %q", h, how)
 			}
-			if h == "agy" && (!strings.Contains(how, "If your shell reports completion") || !strings.Contains(how, "Otherwise call inbox between steps")) {
+			if h == "agy" && (!strings.Contains(how, "If your shell tells its end") || !strings.Contains(how, "Else call inbox between steps")) {
 				t.Errorf("%q: unconditional background wake %q", h, how)
 			}
 		case "codex":
@@ -74,9 +74,9 @@ func TestWhoamiReflectsOnlyThisAgentsOpenWait(t *testing.T) {
 	ok(t, b, "send", map[string]any{"text": "ordinary mail", "to": []string{id}})
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	q := localapi.InboxReq{Agent: id, Room: "local", WaitMark: true, First: []string{"ready"}, WaitMS: 60000}
+	q := localapi.MailReq{InboxReq: localapi.InboxReq{Agent: id, Room: "local", First: []string{"ready"}, WaitMS: 60000}}
 	done := make(chan error, 1)
-	go func() { done <- c.Call(ctx, q.Route(), q, nil) }()
+	go func() { done <- c.Call(ctx, "wait", q, nil) }()
 	var who struct {
 		Note      string `json:"note"`
 		Listening bool   `json:"listening"`
@@ -148,23 +148,21 @@ func TestWhoamiPromptsForPreviouslyReportedUnreadMail(t *testing.T) {
 	id := agentID(t, a)
 	b := connectAs(t, c, "claude", "writer")
 	ok(t, b, "send", map[string]any{"room": "team", "text": "pending", "to": []string{id}})
-	q := localapi.InboxReq{Agent: id, Room: "team", WaitMS: 50, WaitMark: true, SignalOnly: true}
-	signal := func() localapi.MarkResp {
+	q := localapi.MailReq{InboxReq: localapi.InboxReq{Agent: id, Room: "team"}, Signal: true}
+	signal := func() localapi.MailResp {
 		t.Helper()
-		var r localapi.MarkResp
-		if err := c.Call(t.Context(), q.Route(), q, &r); err != nil {
+		var r localapi.MailResp
+		if err := c.Call(t.Context(), "wait", q, &r); err != nil {
 			t.Fatal(err)
 		}
 		return r
 	}
 	first := signal()
-	if first.Unread != 1 || first.Mark == "" {
+	if first.Unread != 1 {
 		t.Fatalf("first signal: %+v", first)
 	}
-	req := localapi.MarkCommitReq{Agent: id, Mark: first.Mark}
-	var reply localapi.MarkCommitResp
-	if err := c.Call(t.Context(), "wait_commit", req, &reply); err != nil || reply.Unconfirmed {
-		t.Fatalf("commit: %+v, %v", reply, err)
+	if err := c.Call(t.Context(), "reported", localapi.ReportedReq{Agent: id, Entries: first.Signal, Signal: true}, nil); err != nil {
+		t.Fatal(err)
 	}
 	if again := signal(); again.Unread != 0 {
 		t.Fatalf("duplicate signal: %+v", again)
@@ -172,17 +170,12 @@ func TestWhoamiPromptsForPreviouslyReportedUnreadMail(t *testing.T) {
 	check := func(pending bool) {
 		t.Helper()
 		raw := ok(t, a, "whoami", nil)
-		if strings.Contains(raw, "Call MCP inbox now. Return seen after review.") != pending || strings.Contains(raw, "Use MCP inbox.") == pending {
+		if strings.Contains(raw, "Call MCP inbox now.") != pending || strings.Contains(raw, "Use MCP inbox.") == pending {
 			t.Fatalf("pending=%v: %s", pending, raw)
 		}
 	}
 	check(true)
-	page, raw := readHeld(t, a, "")
-	if len(page.Messages) != 1 || page.Seen == "" {
-		t.Fatal(raw)
-	}
-	check(true)
-	if next, raw := readHeld(t, a, page.Seen); next.Confirmed != 1 {
+	if page, raw := readHeld(t, a); len(page.Messages) != 1 {
 		t.Fatal(raw)
 	}
 	check(false)
