@@ -40,6 +40,9 @@ func TestAReplyGoesToTheAuthorOrToAllAndMarksTheOriginalHandled(t *testing.T) {
 		t.Fatalf("reply: %v\nstderr: %s", err, serr)
 	}
 	replyID := strings.TrimSpace(out)
+	if _, serr, err := d.run(t, false, "", "reply", "--as", "alice", origID, "and another thing"); err != nil || strings.Contains(serr, "handled report") {
+		t.Fatalf("a reply to one's own message: %v %q", err, serr)
+	}
 	if len(replyID) != 12 {
 		t.Fatalf("expected 12-char short id, got %q", replyID)
 	}
