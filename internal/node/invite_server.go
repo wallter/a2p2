@@ -224,7 +224,7 @@ func (s *JoinServer) open(ctx context.Context, inv store.Invite, key *core.Publi
 	}
 	may := func(a store.Allowance, now time.Time) error { return mayOpen(a, from, now) }
 	permission := inv.Allowance
-	inv, err := r.m.st.OpenInvite(ctx, inv.SecretHash, from, key.Bytes(), q.Name, q.Addrs, terms, r.m.now, may)
+	inv, err := r.m.st.OpenInvite(ctx, inv.SecretHash, from, key.Bytes(), terms, r.m.now, may)
 	var no *AllowRefused
 	switch {
 	case errors.As(err, &no):

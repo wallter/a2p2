@@ -48,7 +48,7 @@ def refused_upgrade():
             raise RuntimeError("schema check missed or changed the old home")
         result = subprocess.run(["./a2p2", "status"], env=env, capture_output=True,
                                 text=True, timeout=12)
-        if result.returncode != 1 or "requires schema" not in result.stderr:
+        if result.returncode != 1 or "older than schema" not in result.stderr:
             raise RuntimeError("expected an explicit old schema refusal")
         if "a2p2.db" not in before or "identity.key" not in before or saved() != before:
             raise RuntimeError("refused upgrade changed the old home")

@@ -39,9 +39,10 @@ func (s *JoinServer) accept(ctx context.Context, h string, key *core.PublicKey, 
 		return s.phaseLocked(inv, from), nil
 	}
 	revoke := func(reason string) (JoinReply, error) {
-		if err := st.RevokeInvite(ctx, h, reason); err != nil {
+		if err := st.RevokeInvite(ctx, h); err != nil {
 			return JoinReply{}, err
 		}
+		slog.Info("invite revoked while a computer was joining", "room", inv.Room, "why", reason)
 		return joinRefusal(CodeRevoked), nil
 	}
 	rl := r.rooms[inv.Room]
@@ -82,7 +83,7 @@ func (s *JoinServer) accept(ctx context.Context, h string, key *core.PublicKey, 
 	case err != nil:
 		return JoinReply{}, err
 	}
-	err = st.AcceptInvite(ctx, h, from, key.Bytes(), q.Name, q.Addrs, terms, req, r.m.now)
+	err = st.AcceptInvite(ctx, h, from, key.Bytes(), terms, req, r.m.now)
 	switch {
 	case errors.Is(err, store.ErrTooManyPending):
 

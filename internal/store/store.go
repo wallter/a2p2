@@ -3,12 +3,10 @@ package store
 import (
 	"context"
 	"database/sql"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/crc32"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -21,17 +19,6 @@ import (
 )
 
 var ErrNotFound = errors.New("not found")
-
-const oldestVersion = 24
-
-var migrations = []string{
-	dropDeadStep,
-	headsStep,
-	missingStep,
-	sessionsStep,
-}
-
-const missingStep = `CREATE INDEX IF NOT EXISTS records_missing ON records(created, id, room) WHERE reason = 'missing';`
 
 type Store struct {
 	txHook            atomic.Pointer[func(write bool, began time.Time)]
@@ -170,184 +157,6 @@ func (s *Store) Scrub(ctx context.Context) error {
 
 var ErrScrubIncomplete = errors.New("store: SQLite could not truncate the write-ahead log because it was busy")
 
-const appID = 0x61327033
-
-var ErrOldDatabase = errors.New("this a2p2 database was made by a2p2 0.4 or earlier, whose Ed25519 key and wire " +
-	"version 2 this version cannot use; neither it nor its write-ahead log was changed. Stop any a2p2 daemon using it, move the " +
-	"home aside (for example: mv ~/.a2p2 ~/.a2p2-v2) and start again: rooms are joined again with new invites")
-
-var ErrOldSchema = fmt.Errorf("this database needs an older a2p2. This build requires schema %d or later. "+
-	"The database is unchanged. Keep using the previous binary with this home, or stop a2p2 and move the home aside to start fresh", oldestVersion)
-
-var ErrNewSchema = errors.New("the database schema is newer than this build supports. Upgrade a2p2 before using this home")
-
-func newerSchema(v int) error {
-	return fmt.Errorf("database is version %d, this binary understands %d: %w", v, latestVersion(), ErrNewSchema)
-}
-
-type SchemaReport struct {
-	Version int    `json:"version"`
-	Oldest  int    `json:"oldest"`
-	Latest  int    `json:"latest"`
-	Status  string `json:"status"`
-}
-
-func latestVersion() int { return oldestVersion + len(migrations) }
-
-func InspectSchema(path string) (SchemaReport, error) {
-	v, err := readSchema(path)
-	if err != nil {
-		return SchemaReport{}, err
-	}
-	if v <= 0 {
-		return SchemaReport{}, fmt.Errorf("%s: missing or unrecognized a2p2 schema", path)
-	}
-	r := SchemaReport{Version: v, Oldest: oldestVersion, Latest: latestVersion(), Status: "current"}
-	switch {
-	case v < r.Oldest:
-		r.Status = "too_old"
-	case v > r.Latest:
-		r.Status = "too_new"
-	case v < r.Latest:
-		r.Status = "migration_required"
-	}
-	return r, nil
-}
-
-func checkSchemaRange(path string) error {
-	v, err := readSchema(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if v > latestVersion() {
-		return newerSchema(v)
-	}
-	if v > 0 && v < oldestVersion {
-		return fmt.Errorf("%s (schema %d): %w", path, v, ErrOldSchema)
-	}
-	return nil
-}
-
-func readSchema(path string) (int, error) {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return 0, err
-	}
-	if !info.Mode().IsRegular() {
-		return 0, fmt.Errorf("%s: expected a regular database file", path)
-	}
-
-	_, walErr := os.Lstat(path + "-wal")
-	if walErr != nil && !errors.Is(walErr, fs.ErrNotExist) {
-		return 0, walErr
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return 0, err
-	}
-	var head [100]byte
-	_, err = io.ReadFull(f, head[:])
-	f.Close()
-	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
-		return 0, err
-	}
-	if err != nil || string(head[:16]) != "SQLite format 3\x00" {
-		return 0, nil
-	}
-	// WHY: SQLite header offsets 60:64=user_version, 68:72=application_id, 18:20=WAL format (2,2).
-	v := int(int32(binary.BigEndian.Uint32(head[60:64])))
-	app := binary.BigEndian.Uint32(head[68:72])
-
-	if walErr != nil && head[18] == 2 && head[19] == 2 {
-		if _, err := os.Lstat(path + "-wal"); errors.Is(err, fs.ErrNotExist) {
-			return checkedVersion(path, v, app)
-		} else if err != nil {
-			return 0, err
-		}
-	}
-	db, err := sql.Open("sqlite", fileURI(path)+"?mode=ro&_pragma=busy_timeout(5000)")
-	if err != nil {
-		return 0, fmt.Errorf("%s: read its version: %w", path, err)
-	}
-	defer db.Close()
-
-	tx, err := db.Begin()
-	if err != nil {
-		return 0, fmt.Errorf("%s: read its version: %w", path, err)
-	}
-	defer tx.Rollback()
-	var ev int
-	var eapp int64
-	if err := tx.QueryRow("PRAGMA user_version").Scan(&ev); err != nil {
-		return 0, fmt.Errorf("%s: read its version: %w", path, err)
-	}
-	if err := tx.QueryRow("PRAGMA application_id").Scan(&eapp); err != nil {
-		return 0, fmt.Errorf("%s: read its application ID: %w", path, err)
-	}
-	return checkedVersion(path, ev, uint32(eapp))
-}
-
-func checkedVersion(path string, v int, app uint32) (int, error) {
-	if v < 0 {
-		return 0, fmt.Errorf("%s: invalid schema version %d", path, v)
-	}
-	if v > 0 && app != appID {
-		return 0, fmt.Errorf("%s: %w", path, ErrOldDatabase)
-	}
-	return v, nil
-}
-
-func (s *Store) migrate() error {
-	var v, app int
-	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil {
-		return err
-	}
-	if err := s.db.QueryRow(`PRAGMA application_id`).Scan(&app); err != nil {
-		return err
-	}
-	if v > 0 && app != appID {
-		return ErrOldDatabase
-	}
-	latest := latestVersion()
-	if v > latest {
-		return newerSchema(v)
-	}
-	if v == 0 {
-
-		if err := s.runStep(fmt.Sprintf("PRAGMA application_id = %d;\n", appID)+baseline, baselineVersion); err != nil {
-			return err
-		}
-		v = baselineVersion
-	} else if v < oldestVersion {
-		return ErrOldSchema
-	}
-	for ; v < latest; v++ {
-		if err := s.runStep(migrations[v-oldestVersion], v+1); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (s *Store) runStep(sqlText string, version int) error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	if _, err := tx.Exec(sqlText); err != nil {
-		tx.Rollback()
-		return err
-	}
-	if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, version)); err != nil {
-		tx.Rollback()
-		return err
-	}
-	return tx.Commit()
-}
-
 func (s *Store) Check(ctx context.Context) error {
 	var res string
 	if err := s.db.QueryRowContext(ctx, `PRAGMA integrity_check`).Scan(&res); err != nil {
@@ -414,65 +223,3 @@ func isRowsClosed(err error) bool { return err.Error() == rowsClosedText }
 func ms(t time.Time) int64     { return t.UnixMilli() }
 func fromMS(v int64) time.Time { return time.UnixMilli(v).UTC() }
 func jsonText(v any) string    { b, _ := json.Marshal(v); return string(b) }
-
-type Agent struct {
-	ID       string    `json:"id"`
-	Label    string    `json:"label"`
-	Harness  string    `json:"harness"`
-	Cwd      string    `json:"cwd,omitempty"`
-	LastSeen time.Time `json:"last_seen"`
-
-	LastActive time.Time `json:"last_active"`
-
-	Listening bool `json:"listening,omitempty"`
-}
-
-const ActiveEvery = time.Minute
-
-// touchAgent registers an agent. That is no activity: last_active_at is only
-// for calls the agent makes. Earlier versions set both times to one value at a
-// registration, which is cleared here.
-func touchAgent(tx *sql.Tx, a Agent, now time.Time, keepRoute bool) (Agent, error) {
-	seen := ms(now)
-	var active int64
-	err := tx.QueryRow(`INSERT INTO agents (id, label, harness, cwd, first_seen_at, last_seen_at, last_active_at)
-		VALUES (?,?,?,?,?,?,0)
-		ON CONFLICT (id) DO UPDATE SET
-			harness = CASE WHEN ? AND harness <> '' AND cwd <> '' THEN harness ELSE excluded.harness END,
-			cwd = CASE WHEN ? AND harness <> '' AND cwd <> '' THEN cwd ELSE excluded.cwd END,
-			last_seen_at = excluded.last_seen_at,
-			last_active_at = CASE WHEN last_active_at = last_seen_at THEN 0 ELSE last_active_at END
-		RETURNING harness, cwd, last_active_at`,
-		a.ID, a.Label, a.Harness, a.Cwd, seen, seen, keepRoute, keepRoute).
-		Scan(&a.Harness, &a.Cwd, &active)
-	if err != nil {
-		return Agent{}, err
-	}
-	a.LastSeen, a.LastActive = fromMS(seen), time.Time{}
-	if active > 0 {
-		a.LastActive = fromMS(active)
-	}
-	return a, nil
-}
-
-// MarkActive stores that the agent made a call. The time is never that of its
-// registration, see touchAgent.
-func (s *Store) MarkActive(ctx context.Context, id string, now time.Time, every time.Duration) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE agents SET last_active_at = ? + (last_seen_at = ?) WHERE id = ? AND last_active_at < ?`,
-		ms(now), ms(now), id, ms(now.Add(-every)))
-	return err
-}
-
-func (s *Store) Agents(ctx context.Context) ([]Agent, error) {
-	out, err := queryAllCtx(ctx, s.db, `SELECT `+agentColumns+` FROM agents ORDER BY last_seen_at DESC, id`, func(rows *sql.Rows) (Agent, error) {
-		a, _, err := scanAgent(rows)
-		return a, err
-	})
-	if err != nil {
-		return nil, err
-	}
-	if out == nil {
-		return []Agent{}, nil
-	}
-	return out, nil
-}

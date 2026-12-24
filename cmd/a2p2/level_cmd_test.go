@@ -13,10 +13,11 @@ func TestNewNonHumanLabelsDefaultToAddressedWhileHumanAndExistingStayAll(t *test
 	t.Parallel()
 	d := newDaemonForCLI(t)
 
-	if _, err := d.s.Register(t.Context(), "test", "legacy", "/w/legacy"); err != nil {
+	legacy, err := d.s.Register(t.Context(), "test", "legacy", "/w/legacy")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.st.SetLevels(t.Context(), "legacy", nil, true, store.LevelAll, nil); err != nil {
+	if _, err := d.s.Levels(t.Context(), legacy.ID, "", store.LevelAll); err != nil {
 		t.Fatal(err)
 	}
 

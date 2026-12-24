@@ -148,14 +148,6 @@ func HoldsText(detail []StreamDetail, epoch string, seq int64) bool {
 	return false
 }
 
-func (s *Store) Copies(ctx context.Context, room, author, epoch string, seq int64) (out []Copy, err error) {
-	err = s.View(ctx, func(rd *Reader) error {
-		out, err = rd.Copies(room, author, epoch, seq)
-		return err
-	})
-	return out, err
-}
-
 type Tx struct {
 	read  *sql.Tx
 	state *txState

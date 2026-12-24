@@ -17,7 +17,7 @@ func BenchmarkHookRoute(b *testing.B) {
 	for i := range 512 {
 		label := fmt.Sprintf("reader-%d", i)
 		agent := store.Agent{Label: label, ID: e.s.agentID(label, e.s.m.ID), Harness: "codex", Cwd: dir}
-		if _, _, err := e.s.m.st.RegisterWith(ctx, e.s.m.ID, agent, time.Now(), false, nil); err != nil {
+		if _, _, err := e.s.m.st.RegisterWith(ctx, e.s.m.ID, agent, time.Now(), false, store.LevelAll, nil); err != nil {
 			b.Fatal(err)
 		}
 	}
