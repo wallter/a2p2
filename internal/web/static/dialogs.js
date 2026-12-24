@@ -49,7 +49,8 @@ function loadDialog(title, path, render, failure, { first, fallback } = {}) {
     if (update.getAttribute("aria-disabled") !== "true") reload();
   });
   const shown = showDialog(title);
-  $("dialog-actions").replaceChildren(status, update, $("traceclose"));
+  // Beside Close, not around it: a button that is moved loses the focus.
+  for (const n of [status, update]) $("dialog-actions").insertBefore(n, $("traceclose"));
   async function reload() {
     const request = ++revision;
     const current = () => $("trace").open && shown === dialogNo && request === revision;

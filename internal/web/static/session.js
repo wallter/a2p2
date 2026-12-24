@@ -3,6 +3,7 @@
 // what the person sees when the session is over.
 
 let token = "", run = "", code = "", signedOut = "", verified = false;
+const SIGNED_OUT = "This tab is signed out: a2p2 restarted, or its link was opened a second time.";
 const OTHER_RUN = "This page belongs to an earlier run of the a2p2 daemon, or something else answers on its port.";
 try { token = sessionStorage.getItem("a2p2.session") || ""; run = sessionStorage.getItem("a2p2.run") || ""; } catch (e) {  }
 if (location.hash.length > 1) {
@@ -36,7 +37,7 @@ async function api(path, body, stillCurrent, signal) {
     let j = null;
     try { j = await r.json(); } catch (e) { if (signal?.aborted) throw e; }
     if (signal?.aborted) throw signal.reason || new Error("aborted");
-    if (r.status === 401) { showAuthFail("a2p2 restarted, so this tab is signed out."); throw new Error("unauthorized"); }
+    if (r.status === 401) { showAuthFail(SIGNED_OUT); throw new Error("unauthorized"); }
     if (!fromRun(r)) throw new Error(signedOut || "request failed (" + r.status + ")");
     if (!r.ok) throw Object.assign(new Error((j && j.error) || "request failed (" + r.status + ")"), { status: r.status });
 

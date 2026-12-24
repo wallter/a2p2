@@ -136,19 +136,29 @@ skips. CI has Node and `make prerelease` requires it.
 
 ### Console in Chrome
 
-`make browser-test` runs [the browser test](../scripts/browser-test.cjs), separately
-from `make check`. It needs Node with `Promise.withResolvers`, the optional
-`playwright-core` package, Google Chrome and Python 3. With Playwright Core installed
-outside the checkout:
+`make browser-test` runs [the browser test](../scripts/browser-test.cjs). It is a step
+of `make prerelease`, not of `make check`. It needs Node, `playwright-core` found
+through `NODE_PATH` ([releasing](RELEASING.md)), Google Chrome and Python 3, and
+downloads nothing. Without Node, `playwright-core` or Chrome it says `gate: skip:`;
+with `A2P2_REQUIRE_BROWSER=1` that fails.
 
 ```sh
-NODE_PATH=/path/to/node_modules make browser-test
+NODE_PATH=/path/to/node_modules make browser-test STAGES="write files"
 ```
 
-At 1440 × 900 and 390 × 844, two temporary daemons pair over loopback, and Chrome
-approves the joining machine after checking its fingerprint, role and history choice. A
-second home checks sending, answering, an attachment, unread marks and previews in dark
-mode. Last run on Linux with Node 24, Playwright Core 1.62.1 and Chrome 159.
+It holds only what the Go and Node tests of the page cannot show. Each stage runs on
+temporary daemons at 1440 × 900 and 390 × 844; without `STAGES` all of them run.
+
+| Stage | What a real browser shows |
+|---|---|
+| `look` | every section fits and can be reached, Find scrolls to its match, focus after the dialogs, the drawer |
+| `write` | the session address, typing and Enter, names after `@`, answering, drafts, a stopped daemon |
+| `files` | approving a send with a file, the download, thread and trace, focus |
+| `read` | what counts as read, Jump to latest, the unread count, Mark read |
+| `pair` | two daemons pair over loopback; Chrome approves after the fingerprint, role and history choice |
+
+`A2P2_BROWSER_SHOTS=DIR` keeps a light and a dark screenshot of every stage, and one of
+a stage that failed. Last run on Linux with Node 22, Playwright Core 1.61.1 and Chrome 159.
 
 ## Chaos runs of real daemons
 

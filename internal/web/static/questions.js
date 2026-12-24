@@ -37,7 +37,7 @@ function renderNeeds() {
   S.sigs.n = sig;
   renderRequests();
   const count = qs.length + alerts.length + S.requests.length;
-  $("needs-title").textContent = count ? "Needs you (" + count + ")" : "Update";
+  $("needs-title").textContent = count ? "Needs you (" + count + ")" : "Last action";
   if ($("outcome").textContent !== S.outcome) $("outcome").textContent = S.outcome;
   const al = $("alerts");
   al.replaceChildren();

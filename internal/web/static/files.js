@@ -82,7 +82,7 @@ async function download(m, f, redraw) {
     const q = "room=" + encodeURIComponent(m.room) + "&msg=" + encodeURIComponent(m.id) + "&sha=" + encodeURIComponent(f.sha384);
     await checkRun(true);
     const r = await fetch("/api/file?" + q, { headers: { Authorization: "Bearer " + token } });
-    if (r.status === 401) { showAuthFail("a2p2 restarted, so this tab is signed out."); return; }
+    if (r.status === 401) { showAuthFail(SIGNED_OUT); return; }
     if (!fromRun(r)) throw new Error(signedOut || "request failed (" + r.status + ")");
     const ct = r.headers.get("Content-Type") || "";
     if (!r.ok || !ct.startsWith("application/octet-stream")) {

@@ -46,7 +46,7 @@ module.exports = ({ win, stored, $, inPage, posts, idle, preferences }) => {
     mode = "restarted";
     await inPage("refresh(true)");
     assert.ok(!$("authfail").hidden && !$("authkept").hidden);
-    assert.equal($("authwhy").textContent, "a2p2 restarted, so this tab is signed out.");
+    assert.equal($("authwhy").textContent, "This tab is signed out: a2p2 restarted, or its link was opened a second time.");
     const kept = JSON.parse(stored.get("a2p2.drafts"));
     assert.deepEqual([kept.rooms[0][0], kept.rooms[0][1].text, kept.answers], [room, "a draft", [["q1", "kept answer"]]]);
     assert.ok(!stored.has("a2p2.session"));

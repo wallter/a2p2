@@ -79,8 +79,10 @@ pipeline-test:    ## gate budgets and chaos verdicts without Docker
 	python3 scripts/chaos/test_chaos.py
 
 .PHONY: browser-test
-browser-test: build ## test the console in Chrome with Node and playwright-core
-	node scripts/browser-test.cjs
+browser-test: build ## test the console in Chrome with Node and playwright-core (skips, and says so, without them)
+	@if command -v node >/dev/null 2>&1; then A2P2_BROWSER_BINARY='$(abspath $(BIN))' node scripts/browser-test.cjs $(STAGES); \
+	elif [ "$$A2P2_REQUIRE_BROWSER" = 1 ]; then echo "browser-test: node is not on PATH and A2P2_REQUIRE_BROWSER=1"; exit 1; \
+	else echo "gate: skip: node is not on PATH, so the page was not tested in a browser"; fi
 
 .PHONY: web-js
 web-js:           ## the web page's script runs in Node against the real handler (skips, and says so, without node)
@@ -151,7 +153,7 @@ check-linux:      ## go vet and the race tests on Linux in a container (needs Do
 model:            ## the delivery-model tests at full bounds, without the race detector (under a minute alone)
 	A2P2_MODEL_FULL=1 $(GO) test -count=1 -timeout 30m -run AgreesWithTheDeliveryModel ./internal/node
 
-# check, lint, vuln, check-linux, model, fuzz and chaos at the same time, each to its
+# check, lint, vuln, check-linux, model, fuzz, browser-test and chaos at the same time, each to its
 # own log in .prerelease/; on a pass on a clean tree it writes
 # .prerelease/stamp, which make tag requires (scripts/prerelease.sh).
 prerelease:       ## the local gate before a tag, steps at the same time; writes the stamp make tag needs
