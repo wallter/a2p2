@@ -175,7 +175,7 @@ func TestAWaitPrintsAPageAndSaysHowManyMoreThereAre(t *testing.T) {
 	mailBobMany(t, d, 15, func(i int) string { return tag(i) + strings.Repeat("x", 2000) })
 	read := 0
 	for read < 15 {
-		out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--settle", "0", "--print")
+		out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--settle", "0")
 		if err != nil || len(out) > node.DefaultInboxBytes+closingSlack {
 			t.Fatalf("%d bytes, %v", len(out), err)
 		}

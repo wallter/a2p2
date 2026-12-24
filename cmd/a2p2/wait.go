@@ -35,7 +35,6 @@ func waitCmd(c *cmd, args []string) (err error) {
 	wait := c.fs.Int("wait", 0, "end after this many seconds without mail, with exit 3 (at most 604800; without it wait until mail comes)")
 	settle := c.fs.Int("settle", settleDefault, "after the first mail wait until this many seconds pass with no more (0 to 300)")
 	watch := c.fs.Bool("watch", false, "with --notify-to: go on after each signal, until stopped")
-	c.fs.Bool("print", false, "") // no effect: a wait always prints. Remove after v0.20.
 	var adapter string
 	c.fs.Func("notify-to", "with --watch: run the program at `PATH` with a fixed prompt instead of printing mail (it exits 0 accepted, 1 try again, 2 uncertain)", func(path string) error {
 		if dir, _ := filepath.Split(path); dir == "" || adapter != "" {

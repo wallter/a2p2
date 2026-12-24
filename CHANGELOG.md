@@ -55,6 +55,12 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 ### Removed
 
 - `a2p2 alerts`: use `a2p2 doctor`, and `a2p2 doctor --wait N` to wait.
+- `a2p2 wait --print`: leave the flag out, a wait always prints.
+- `a2p2 hook` no longer answers a `Stop` event; no hook that a2p2 installs since
+  v0.14 sends one.
+- `a2p2 install agy` no longer rewrites a `hooks.json` from before v0.16. If
+  `a2p2 doctor` says that agy rejects the file, delete the a2p2 entries in it and
+  run `a2p2 install agy`.
 
 ## [0.20.1] - 2026-12-24
 
