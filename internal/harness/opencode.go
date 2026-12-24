@@ -2,26 +2,32 @@ package harness
 
 import (
 	"bytes"
-	"encoding/json"
-	"errors"
-	"fmt"
 	"path/filepath"
 
 	"github.com/wallter/a2p2/internal/core"
 )
 
+var opencodeServers = jsonServers{
+	at:  []string{"mcp", "servers"},
+	old: []string{"mcp"},
+	entry: func(o Options) map[string]any {
+		return map[string]any{"type": "local", "command": []any{o.Binary, "mcp", "--harness", "opencode"}}
+	},
+}
+
 var opencodeAdapter = fileAdapter{
-	cli:   "opencode",
-	path:  func(o Options) (string, error) { return opencodeFile(o, "opencode.json") },
-	what:  "MCP server",
-	add:   opencodeAdd,
-	del:   opencodeDel,
-	prior: opencodePrior,
-	put:   opencodePut,
-	empty: func(b []byte) bool { d, err := jsonDoc(b, ""); return err == nil && len(withoutSchema(d)) == 0 },
-	same:  same,
-	find:  opencodeFind,
-	notes: []string{"no hook: OpenCode has no turn-start hook a2p2 uses; the a2p2 tool descriptions tell the model to call inbox",
+	cli:    "opencode",
+	path:   func(o Options) (string, error) { return opencodeFile(o, "opencode.json") },
+	what:   "MCP server",
+	add:    opencodeServers.add,
+	del:    opencodeServers.del,
+	prior:  opencodeServers.prior,
+	put:    opencodeServers.put,
+	empty:  opencodeServers.empty,
+	same:   same,
+	find:   opencodeFind,
+	plugin: []pluginFile{{"opencode/index.js", "plugins/a2p2/index.js"}, {"opencode/tui.js", "plugins/a2p2/tui.js"}},
+	notes: []string{restartNote,
 		"tool approval: a2p2 approves none, but OpenCode's default agent runs every tool, a2p2's send included, without asking; its \"permission\" setting decides"},
 }
 
@@ -30,141 +36,9 @@ func opencodeFile(o Options, file string) (string, error) {
 	return filepath.Join(dir, "opencode", file), err
 }
 
-func withoutSchema(d map[string]json.RawMessage) map[string]json.RawMessage {
-	out := map[string]json.RawMessage{}
-	for k, v := range d {
-		if k != "$schema" {
-			out[k] = v
-		}
-	}
-	return out
-}
-
-func jsonDoc(b []byte, path string) (map[string]json.RawMessage, error) {
-	d := map[string]json.RawMessage{}
-	if len(bytes.TrimSpace(b)) == 0 {
-		return d, nil
-	}
-	if err := json.Unmarshal(b, &d); err != nil || d == nil {
-		return nil, fmt.Errorf("%s is not a plain JSON object (%v); a2p2 will not touch it. Add the a2p2 entry yourself, or move the file", path, err)
-	}
-	return d, nil
-}
-
 func encodeJSON(v any) []byte {
 	b, _ := core.MarshalJSONIndentNoEscape(v)
 	return b
-}
-
-func opencodeEntry(o Options) json.RawMessage {
-	b, _ := json.Marshal(map[string]any{"type": "local", "command": []string{o.Binary, "mcp", "--harness", "opencode"}, "enabled": true})
-	return b
-}
-
-func opencodeServers(d map[string]json.RawMessage) (map[string]json.RawMessage, error) {
-	m := map[string]json.RawMessage{}
-	if raw, ok := d["mcp"]; ok {
-		if err := json.Unmarshal(raw, &m); err != nil || m == nil {
-			return nil, errors.New("opencode.json: \"mcp\" is not an object; a2p2 will not touch it")
-		}
-	}
-	return m, nil
-}
-
-func opencodeAdd(b []byte, o Options) ([]byte, error) {
-	d, err := jsonDoc(b, "opencode.json")
-	if err != nil {
-		return nil, err
-	}
-	m, err := opencodeServers(d)
-	if err != nil {
-		return nil, err
-	}
-	want := opencodeEntry(o)
-	if cur, ok := m["a2p2"]; ok && same(cur, want) {
-		return b, nil
-	}
-	return opencodeWith(b, d, m, want)
-}
-
-func opencodeWith(orig []byte, d, m map[string]json.RawMessage, entry json.RawMessage) ([]byte, error) {
-	if entry != nil {
-		m["a2p2"] = entry
-	} else {
-		delete(m, "a2p2")
-	}
-	if len(m) == 0 {
-		delete(d, "mcp")
-	} else {
-		d["mcp"], _ = json.Marshal(m)
-	}
-	out := keepLayout(orig, encodeJSON(d))
-	d2, err := jsonDoc(out, "the computed opencode.json")
-	if err == nil {
-		var m2 map[string]json.RawMessage
-		m2, err = opencodeServers(d2)
-		for k, v := range d {
-			if k != "mcp" && !same(v, d2[k]) {
-				err = errors.New("lost key " + k)
-			}
-		}
-		for k, v := range m {
-			if !same(v, m2[k]) {
-				err = errors.New("lost server " + k)
-			}
-		}
-		if len(d2) != len(d) || len(m2) != len(m) {
-			err = errors.New("extra keys")
-		}
-	}
-	if err != nil {
-		return nil, fmt.Errorf("a2p2 computed an opencode.json it cannot read back (%v); nothing was written", err)
-	}
-	return out, nil
-}
-
-func opencodePrior(b []byte) (bool, string, error) {
-	d, err := jsonDoc(b, "opencode.json")
-	if err != nil {
-		return false, "", err
-	}
-	m, err := opencodeServers(d)
-	if err != nil {
-		return false, "", err
-	}
-	e, ok := m["a2p2"]
-	return ok, string(e), nil
-}
-
-func opencodePut(b []byte, prior string) ([]byte, error) {
-	d, err := jsonDoc(b, "opencode.json")
-	if err != nil {
-		return nil, err
-	}
-	m, err := opencodeServers(d)
-	if err != nil {
-		return nil, err
-	}
-	if !json.Valid([]byte(prior)) {
-		return nil, errors.New("the recorded a2p2 entry is not JSON; put it back yourself: " + prior)
-	}
-	return opencodeWith(b, d, m, json.RawMessage(prior))
-}
-
-func opencodeDel(b []byte) ([]byte, bool, error) {
-	d, err := jsonDoc(b, "opencode.json")
-	if err != nil {
-		return nil, false, err
-	}
-	m, err := opencodeServers(d)
-	if err != nil {
-		return nil, false, err
-	}
-	if _, ok := m["a2p2"]; !ok {
-		return b, false, nil
-	}
-	out, err := opencodeWith(b, d, m, nil)
-	return out, true, err
 }
 
 func opencodeFind(o Options) (bool, string, error) {
@@ -173,37 +47,13 @@ func opencodeFind(o Options) (bool, string, error) {
 		if err != nil {
 			return false, "", err
 		}
-		b, ok, err := readMaybe(path)
-		if err != nil || !ok {
-			if err != nil {
-				return false, "", err
-			}
-			continue
-		}
-		d, err := jsonDoc(stripJSONC(b), path)
+		b, _, err := readMaybe(path)
 		if err != nil {
 			return false, "", err
 		}
-		m, err := opencodeServers(d)
-		if err != nil {
-			return false, "", err
+		if found, command, err := opencodeServers.find(stripJSONC(b), o); found || err != nil {
+			return found, command, err
 		}
-		raw, ok := m["a2p2"]
-		if !ok {
-			continue
-		}
-		var e struct {
-			Command []string `json:"command"`
-			Enabled *bool    `json:"enabled"`
-		}
-		if err := json.Unmarshal(raw, &e); err != nil {
-			return true, "", err
-		}
-		var cmd string
-		if len(e.Command) > 0 {
-			cmd = e.Command[0]
-		}
-		return checkMCPCommand(o, cmd, len(e.Command) > 1 && e.Command[1] == "mcp", e.Enabled != nil && !*e.Enabled)
 	}
 	return false, "", nil
 }

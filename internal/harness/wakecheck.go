@@ -17,12 +17,12 @@ const (
 // a2p2 is installed in: how, or why not and what to do.
 func wakeCheck(name string, o Options) Check {
 	c := Check{Name: name + " wakes when idle", Status: StatusNo, Fix: "a2p2 install " + name}
+	if a, ok := adapters[name]; ok {
+		return a.wakeCheck(c, name, o)
+	}
 	if len(specs[name].wake) == 0 {
-		c.Info, c.Fix = "no: a2p2 has no way to wake it yet", "nothing to set up: the agent calls inbox between steps"
-		if name == "agy" {
-			c.Info = "no, unless the agent runs a2p2 wait in the background; nothing starts it for the agent"
-			c.Fix = "tell the agent to run a2p2 wait in the background after each turn"
-		}
+		c.Info = "no, unless the agent runs a2p2 wait in the background; nothing starts it for the agent"
+		c.Fix = "tell the agent to run a2p2 wait in the background after each turn"
 		if on := o.Waiting[name]; len(on) > 0 {
 			c.OK, c.Status, c.Fix = true, "", ""
 			c.Info = "yes, while a2p2 wait is open: now for " + strings.Join(on[:min(len(on), maxNamed)], ", ") + plusMore(len(on))
@@ -58,6 +58,36 @@ func wakeCheck(name string, o Options) Check {
 		if name == "codex" {
 			c.Info += "; after you approved the hook with /hooks"
 		}
+		if o.Wake != daemon.WakeAlways {
+			c.Info += "; not a session that asks for no permission (doctor cannot see that)"
+		}
+	}
+	return c
+}
+
+// wakeCheck is the same answer for a harness that a plugin wakes.
+func (a fileAdapter) wakeCheck(c Check, name string, o Options) Check {
+	some, same, err := a.pluginState(o)
+	todo := ""
+	if a.todo != nil {
+		todo = a.todo(o)
+	}
+	switch {
+	case o.Wake == daemon.WakeOff:
+		c.Info, c.Fix = `no: "wake" is "off" in config.json`, `remove "wake" from config.json`
+	case err != nil:
+		c.Info = "no: " + err.Error()
+	case !some:
+		c.Info = "no: the plugin that does it is not installed"
+	case !same:
+		c.Info = "not sure: the plugin is not the one this a2p2 writes"
+	case todo != "":
+		c.Info, c.Fix = "no: Hermes does not load the plugin", todo
+	case o.Wake != daemon.WakeAlways && asksNothing(name, ""):
+		c.Info, c.Fix = "no: its sessions ask for no permission", `to change that, set "wake": "always" in a2p2's config.json`
+	default:
+		c.OK, c.Status, c.Fix = true, "", ""
+		c.Info = "yes, a session started after the install, once the agent has used a2p2; by a plugin"
 		if o.Wake != daemon.WakeAlways {
 			c.Info += "; not a session that asks for no permission (doctor cannot see that)"
 		}
@@ -111,6 +141,10 @@ func missingWake(name string, o Options) (events []string) {
 // WakeInstalled reports whether a wake hook that can run is installed, for
 // Claude Code in the settings for this directory.
 func WakeInstalled(name string, o Options) bool {
+	if a, ok := adapters[name]; ok {
+		_, same, err := a.pluginState(o)
+		return err == nil && same && (a.todo == nil || a.todo(o) == "")
+	}
 	files := wakeFiles(name, o)
 	_, cmd := wakeHook(files, o)
 	if cmd == "" || name == "claude" && hooksDisabled(files) != "" {

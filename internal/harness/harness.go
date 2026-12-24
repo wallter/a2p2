@@ -365,7 +365,16 @@ func Install(name string, o Options) (string, error) {
 	}
 	var rep string
 	if a, ok := adapters[name]; ok {
+		var old string
+		if name == "pi" {
+			if old, err = dropPiSkill(o); err != nil {
+				return "", err
+			}
+		}
 		rep, err = a.install(name, o)
+		if old != "" && err == nil {
+			rep += "\n" + old
+		}
 	} else {
 		rep, err = installHooked(name, o)
 	}

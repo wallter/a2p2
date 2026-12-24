@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -150,36 +149,5 @@ func TestStateDirRejectsInsecureA2P2HomeOnWriteButAllowsUninstallAndDoctor(t *te
 	}
 	if _, err := Uninstall("pi", o); err != nil {
 		t.Fatalf("Uninstall blocked by insecure A2P2_HOME: %v", err)
-	}
-}
-
-func TestPiSkillUses64BitNonceAndHandlesLeadingDashDirectory(t *testing.T) {
-	sh, err := exec.LookPath("bash")
-	if err != nil || runtime.GOOS == "windows" {
-		t.Skip("needs bash")
-	}
-	o, _ := setup(t)
-	if _, err := Install("pi", o); err != nil {
-		t.Fatal(err)
-	}
-	p, _ := piPath(o)
-	skill, err := os.ReadFile(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	end := piEnd(skill)
-	if len(end) != len(piTextEnd)+1+16 {
-		t.Fatalf("expected 16-hex-char nonce in Pi skill end word, got %q", end)
-	}
-
-	dir := filepath.Join(t.TempDir(), "-oddproj")
-	if err := os.Mkdir(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.Command(sh, "-c", `printf '%s' "pi-$(basename -- "$PWD")"`)
-	cmd.Dir = dir
-	out, err := cmd.CombinedOutput()
-	if err != nil || string(out) != "pi--oddproj" {
-		t.Fatalf("basename -- on leading-dash dir: out=%q err=%v", out, err)
 	}
 }

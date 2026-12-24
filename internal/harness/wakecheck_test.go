@@ -116,7 +116,7 @@ func TestDoctorSaysHowEachOtherHarnessCanBeWoken(t *testing.T) {
 	t.Parallel()
 	o, _ := setup(t)
 	o.Run = fakeCLI(o.HomeDir)
-	for name, want := range map[string]string{"agy": "a2p2 wait in the background", "opencode": "no way"} {
+	for name, want := range map[string]string{"agy": "a2p2 wait in the background"} {
 		if _, err := Install(name, o); err != nil {
 			t.Fatal(name, err)
 		}
