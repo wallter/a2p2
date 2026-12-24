@@ -453,7 +453,9 @@ lists (D187): an open wait, or last active or seen within the window
 that `/api/state` gives as `idle_after_s`. The page keeps no number of
 its own. An agent whose only open wait is `a2p2 wait --watch` gets a gray
 mark next to its own last activity and "Watcher since" in the details, not
-"Listening" (D205). `@` completion offers only active agents and people, and an
+"Listening" (D205). An agent that registered and never made a call is marked "not
+active yet", sorted after the others, and named next to the message box when a
+person addresses it and nothing listens for it. `@` completion offers only active agents and people, and an
 open completion follows at the next poll. The sidebar lists up to eight,
 listening first, then by the later of activity and last seen. Details
 starts with the same filter. Viewing all registered agents, opening an

@@ -4288,6 +4288,12 @@ the snapshots a settling wait takes, and `inbox_mark_commit` no longer count as 
 `wake` field of `inbox_mark_commit` is gone. The page gives such an agent a gray
 mark and the time the agent itself was last active, and its details say "Watcher since". If a wait of another kind is open too, that one is named.
 
+For any agent that registered and never made a call, the page now says "not active
+yet" instead of the time of its registration, lists it after the others, and says so
+before a person sends to it, unless something listens for it. A harness registers a name for every session, also for one
+whose agent works under another name, and a person wrote to such a name that nobody
+read. It stays listed, because a new session is reachable through its hook.
+
 An open watcher still keeps the agent in the lists: mail to it is reported to somebody.
 A plain `a2p2 wait` counts as before, because the agent starts it for itself.
 

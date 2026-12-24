@@ -68,13 +68,16 @@ function avatar(id, kind) {
 
 const used = a => +new Date(a.last_active || 0);
 const recent = a => used(a) > 0 ? used(a) : +new Date(a.last_seen || 0);
+// An agent that registered and never made a call. A harness registers a name for
+// every session, also for one whose agent works under another name.
+const unused = a => a.label !== "human" && !(used(a) > 0);
 // The daemon's rule (node.AgentActive), with its window from /api/state.
 function isActive(a) {
   const last = recent(a);
   return a.label === "human" || a.listening === true || (last > 0 && Date.now() - last < S.idleAfter);
 }
 function orderedAgents() {
-  return (S.st.agents || []).slice().sort((a, b) => (b.listening ? 1 : 0) - (a.listening ? 1 : 0) || recent(b) - recent(a));
+  return (S.st.agents || []).slice().sort((a, b) => (b.listening ? 1 : 0) - (a.listening ? 1 : 0) || unused(a) - unused(b) || recent(b) - recent(a));
 }
 // The open a2p2 wait --watch of an agent of this machine. It may run with no
 // agent behind it, so it is not shown as one that listens (D205).
@@ -82,9 +85,7 @@ function watcherOf(id) {
   const l = S.st.listeners?.[id];
   return l?.state === "open" && l.kind === "watch" ? l : null;
 }
-// How long ago the agent was here. A watcher registers its agent each time it
-// starts, so a registration says nothing then.
-const lastHere = a => watcherOf(a.id) && !(used(a) > 0) ? "not active yet" : ago(recent(a));
+const lastHere = a => unused(a) ? "not active yet" : ago(recent(a));
 // In the narrow list of the sidebar a watcher is an icon, so that the name fits.
 function listeningMark(watcher, long) {
   const text = !watcher ? "Listening" : long ? "Watcher since " + fmt(watcher.since) : "Watcher";

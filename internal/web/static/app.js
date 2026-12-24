@@ -1237,7 +1237,8 @@ function mentionCandidates(query) {
     const seen = recent(activity) || 0;
     const roomTime = Math.max(inRoom ? seen : 0, old?.roomTime || 0);
     const activeTime = Math.max(roomTime, seen, local ? recent(local) : 0, old?.activeTime || 0);
-    people.set(address, { address, label, node, hint: shared ? node : fp(node), listening, watcher: local && watcherOf(local.id), roomTime, activeTime });
+    const idle = !!local && unused(local) && !listening && !roomTime;
+    people.set(address, { idle, address, label, node, hint: shared ? node : fp(node), listening, watcher: local && watcherOf(local.id), roomTime, activeTime });
   }
   for (const w of writers) add(w.agent, w, true);
   for (const m of all()) {
@@ -1252,7 +1253,7 @@ function mentionCandidates(query) {
   const candidates = [...active, { label: "everyone", hint: "Addressed readers", roomTime: 0, activeTime: 0, listening: false }];
   for (const c of candidates) c.score = mentionScore(c.label, query);
   return candidates.filter(c => c.score).sort((a, b) =>
-    b.score - a.score || Number(!a.address) - Number(!b.address) ||
+    b.score - a.score || Number(!a.address) - Number(!b.address) || Number(!!a.idle) - Number(!!b.idle) ||
     b.roomTime - a.roomTime || b.listening - a.listening || b.activeTime - a.activeTime ||
     a.label.localeCompare(b.label) || a.node.localeCompare(b.node));
 }
@@ -1293,7 +1294,7 @@ function showMentions() {
   }
   menu.replaceChildren(...choices.map((c, i) => {
     const row = el("div", "mention", iso("@" + escapeDisplay(c.label)),
-      c.listening ? listeningMark(c.watcher, true) : null, el("bdi", "sub", escapeDisplay(c.hint)));
+      c.listening ? listeningMark(c.watcher, true) : c.idle ? el("span", "sub", "not active yet") : null, el("bdi", "sub", escapeDisplay(c.hint)));
     row.id = "mention-" + i;
     row.setAttribute("role", "option");
     row.addEventListener("mousedown", e => e.preventDefault());
@@ -1368,6 +1369,12 @@ composer.addEventListener("keyup", e => {
   if (!e.isComposing && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) showMentions();
 });
 
+// The addressees on this machine that never used a2p2, that nothing listens for
+// and that wrote none of the messages here.
+function unusedAmong(addresses) {
+  const wrote = a => all().some(m => m.from_node === S.st.node && m.from?.split("@")[0] === a.label);
+  return (S.st.agents || []).filter(a => unused(a) && !a.listening && addresses.includes(a.label + "@" + S.st.node) && !wrote(a));
+}
 function renderToNote() {
   const sel = $("to"), b = $("compose").querySelector("button[type=submit]"), note = $("to-note");
   const targets = mentions.size ? recipients() : [];
@@ -1381,6 +1388,8 @@ function renderToNote() {
   } else if (recipient) {
     const action = S.reply ? "Reply" : "Send";
     note.append("Addressed to ", iso(recipient), ". Everyone in the room can read this.");
+    const absent = unusedAmong(targets.length ? targets : [sel.value || (S.reply ? replyTarget(S.reply).from : "")]);
+    if (absent.length) note.append(" ", iso(absent.map(a => escapeDisplay(a.label)).join(", ")), " has not used a2p2 yet and may not read it.");
     b.textContent = action;
     b.setAttribute("aria-label", action + " to " + recipient);
   } else {

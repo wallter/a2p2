@@ -1061,6 +1061,8 @@ async function mentionScenario() {
   }
   st.agents.push({ label: "<img src=x>", last_seen: iso(now - 8 * hour) });
   st.agents.push({ label: "stale-local", last_seen: iso(now - 4 * day) });
+  // Registered a moment ago by its harness, and never used.
+  st.agents.push({ label: "unused", last_seen: iso(now), last_active: "0001-01-01T00:00:00Z" });
   ctx.fixture = st;
   ctx.idleAfter = state.idle_after_s * 1000;
   inPage("S.idleAfter = idleAfter; S.st = fixture; S.room = S.shown = S.st.local; signedOut = ''; renderHead()");
@@ -1089,7 +1091,9 @@ async function mentionScenario() {
   input("@");
   await idle("writers");
   assert.deepEqual(menu.children.map(r => r.firstChild.textContent),
-    ["@alice", "@alice", "@zed", "@bob", "@<img src=x>", "@everyone"]);
+    ["@alice", "@alice", "@zed", "@bob", "@unused", "@<img src=x>", "@everyone"]);
+  assert.match(menu.children[4].textContent, /not active yet/);
+  assert.doesNotMatch(menu.children[3].textContent, /not active yet/);
   assert.match(menu.children[2].textContent, /Listening/);
   assert.equal(menu.querySelector("img"), null);
   assert.match(menu.firstChild.textContent, /12345678/);
@@ -1101,6 +1105,13 @@ async function mentionScenario() {
   assert.equal(menu.children.length, 1);
   key("Tab");
   assert.deepEqual(Array.from(ctx.recipients()), ["old-hand@" + node]);
+  input("@unus");
+  key("Tab");
+  assert.match($("to-note").textContent, /unused has not used a2p2 yet and may not read it\.$/);
+  st.agents.find(a => a.label === "unused").listening = true;
+  ctx.renderToNote();
+  assert.doesNotMatch($("to-note").textContent, /not used a2p2/);
+  st.agents.splice(st.agents.findIndex(a => a.label === "unused"), 1);
   // Stale agent stopped listening while menu was open: pickMention revalidates and rejects it.
   const zedAgent = st.agents.find(a => a.label === "zed");
   const prevZedSeen = zedAgent.last_seen;

@@ -17,6 +17,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - The page shows an agent for which only `a2p2 wait --watch` is open with a gray
   mark and the time it was last active itself, and as "Watcher since" in the details.
   It said "Listening", as for an agent that waits.
+- The page says "not active yet" for an agent that registered and never used a2p2, lists
+  it last, and says so next to the message box before you send to it.
 - On macOS, `a2p2 net check` names the likely cause when no machine on the local network
   can be reached: the app that started the daemon has quit. It says to run `a2p2 stop` and
   start a2p2 again from a terminal that stays open.
