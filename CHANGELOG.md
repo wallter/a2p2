@@ -22,6 +22,7 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   machine to update. Before, it only looked quiet.
 - `whoami` and `status --agent` say in one line which messages you sent to
   somebody by name got no answer (1 hour to 3 days).
+- `a2p2 doctor` and `a2p2 status --json` (`database`) give the size of the database.
 - Recipe [through an SSH server](recipes/over-ssh.md), for two computers that
   cannot reach each other.
 
@@ -42,6 +43,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - `a2p2 confirm` prints how to say hello after it let a computer in.
 - `a2p2 net check --invite` asks for the invite at a terminal instead of waiting
   silently, and tells the joining side what to do.
+- The page runs the same code as the command line for sending, history, search,
+  threads and decisions. It reaches only calls and fields on a fixed list.
 - Short lists show only rooms with something to say; the rest are counted.
 - `status` shows file sizes in one readable form. An unknown long flag is named
   with two dashes.

@@ -315,7 +315,7 @@ the two-step read (AGENTS.md), so it is fixed now.
   shim renders it: the envelope, `streams_still_fetching`, `waited`,
   `more` and the `levels` of a level set in the same call, measured even
   when no entry is returned. The rendering moved from `internal/mcpshim`
-  to `internal/localapi/toolview.go`, which the shim and the daemon's
+  to `internal/localapi/toolfit.go`, which the shim and the daemon's
   handler both use (the daemon cannot import the shim: the shim's tests
   import the daemon). `node` gets only a measure to call, so it still
   knows nothing of MCP. The measure takes `marked_seen` as false, one
