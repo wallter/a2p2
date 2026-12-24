@@ -22,6 +22,7 @@ func TestShippedSchemaBaselineAndMigrationsAreImmutable(t *testing.T) {
 		{"migrations[0] (24->25 dropDeadStep)", "8b0b0bd067a898f937cedda87ad1fd66d73c03a681f1ec17fa05c273e9a99b0616e501b855886f1c57a9a4e03dcaf701"},
 		{"migrations[1] (25->26 headsStep)", "2f001c8fb6ef9bafec0188d64e4a4061135c1ae32771d0c2e31fdb8d6b16a7158a892f108a44f805286da34712977510"},
 		{"migrations[2] (26->27 missingStep)", "65c80e4f21bc0aceea68e5e9560a834f95984896afa2ea765ec4c9888eb7f2f4d9fbe572c810aaa24c4964690cac10f7"},
+		{"migrations[3] (27->28 sessionsStep)", "7a925a172dd0b39f629da4ff396237684a081fcdf66077461e023f60aade25c4c39d5860baa37f789df12764e7155eb6"},
 	}
 
 	if got := schemaDigest(baseline); got != wantBaseline {
