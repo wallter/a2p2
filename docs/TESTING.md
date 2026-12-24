@@ -220,7 +220,7 @@ budget of wall time. Every step proves something the others don't:
 |---|---|---|
 | `public-check` | no private pattern in the commits | 60 s |
 | `check` | every Go test under the race detector, builds, the register, the installer offline, the demo of two daemons | 1500 s |
-| `lint`, `vuln` | staticcheck, known vulnerabilities | 300 s each |
+| `lint`, `vuln` | staticcheck, no function that the program cannot reach (`scripts/deadcode-allow.txt` lists the exceptions), known vulnerabilities | 300 s each |
 | `check-linux` | the same tests on Linux, when the host is not | 1800 s |
 | `model` | the delivery-model tests at full bounds, without the race detector | 600 s |
 | `fuzz` | every decoder under random input, 8 s a target | 600 s |

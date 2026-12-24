@@ -77,6 +77,8 @@ No hurry coming from v0.20.1: update when it suits you; a room gets the faster d
   is there or is given up, and `a2p2 wait` tells of it again.
 - `send --replaces` accepts the same `--to` again and refuses only a change.
 - `send local hello` is refused like any other room name typed as the first word.
+- In a terminal, two answers of a question that differ only in a look-alike space can be
+  told apart, as on the page.
 - `a2p2 status` no longer lists a waiting join for a room this computer is already
   in; following its advice left the room.
 - The page: opening a thread or a trace keeps the keyboard focus, and a tab whose

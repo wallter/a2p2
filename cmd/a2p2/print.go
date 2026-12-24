@@ -101,7 +101,11 @@ func printEntry(w io.Writer, e localapi.Entry, as string, showRoom bool) {
 		fmt.Fprintf(w, "    (cut, %d bytes left out. It stays unread until you read it whole: a2p2 inbox --thread %s)\n", e.TextCut, id(e.ID))
 	}
 	if len(e.Choices) > 0 {
-		fmt.Fprintf(w, "    choices: %s\n", escapeAll(e.Choices, " | "))
+		cs := make([]string, len(e.Choices))
+		for i, c := range e.Choices {
+			cs[i] = display.EscapeChoice(c)
+		}
+		fmt.Fprintf(w, "    choices: %s\n", strings.Join(cs, " | "))
 	}
 	if e.Kind == node.EntryRequest {
 		switch e.State {

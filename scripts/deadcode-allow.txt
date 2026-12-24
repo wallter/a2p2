@@ -4,8 +4,6 @@ internal/core/keys.go DeriveKey                    # fixed test keys for the tes
 internal/core/verifymemo.go VerifyCounts           # tests of core and node count signature checks
 internal/daemon/daemon_client.go SockPath          # tests of cmd/a2p2 and mcpshim find a daemon's socket
 internal/display/escape.go ChoiceHidden            # what the page's script is compared with (web tests)
-internal/display/escape.go EscapeChoice            # what the page's script is compared with (web tests)
-internal/display/escape.go blankChoice             # used by EscapeChoice
 internal/display/escape.go EmojiRanges             # web tests compare the page's tables with these
 internal/display/escape.go HanRanges               # web tests compare the page's tables with these
 internal/display/escape.go HiddenRanges            # web tests compare the page's tables with these
