@@ -187,3 +187,22 @@ func TestSendClientRefInARoomLeftSinceIsRefused(t *testing.T) {
 		t.Fatalf("a repeat in a room left: %+v", s)
 	}
 }
+
+func TestAClientRefIsOnlyForTheSameUseOfTheNamesInTheText(t *testing.T) {
+	t.Parallel()
+	e := newSurf(t)
+	a := e.agent("alice")
+	e.agent("bob")
+	post := e.send(SendInput{Agent: a, Text: "@bob review this", ClientRef: "k"})
+	if s, err := e.s.Send(t.Context(), SendInput{Agent: a, Text: "@bob review this", Names: true, ClientRef: "k"}); err == nil {
+		t.Fatalf("the room post answers for a message to bob: %+v", s)
+	}
+	if again := e.send(SendInput{Agent: a, Text: "@bob review this", ClientRef: "k"}); !again.Already || again.ID != post.ID {
+		t.Fatalf("%+v", again)
+	}
+	// Without a name in the text both address the same.
+	plain := e.send(SendInput{Agent: a, Text: "hello", ClientRef: "p"})
+	if again := e.send(SendInput{Agent: a, Text: "hello", Names: true, ClientRef: "p"}); !again.Already || again.ID != plain.ID {
+		t.Fatalf("%+v", again)
+	}
+}
