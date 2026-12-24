@@ -6,9 +6,18 @@ import (
 	"time"
 )
 
+// Handler is everything the peer listener serves. It is one interface so that
+// a forgotten method fails the build instead of dropping a route.
 type Handler interface {
 	JoinHandler
 	PullHandler
+	DialBackHandler
+	FileHandler
+	SecretHandler
+	// Inbound is told of each request of a known machine, with the local address it reached.
+	Inbound(from, local string)
+	// SharesRoom says whether a machine is a member of a room held here.
+	SharesRoom(node string) bool
 }
 
 var (
