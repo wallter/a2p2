@@ -178,6 +178,8 @@ new entries.
 | D224 | The slot of a waiting pull follows the answer time of its peer | 2026-12-24 | current | [here](#d224) |
 | D225 | Read positions are marks; which rooms are silent is asked once | 2026-12-24 | current | [here](#d225) |
 | D226 | `wait --json` only signals | 2026-12-24 | current | [here](#d226) |
+| D227 | Mail wakes a session that asks for no permission too (changes D195, settles D214) | 2026-12-24 | current | [here](#d227) |
+| D228 | `a2p2 secret` is removed; the header field `secret` is an unknown field again (replaces D169, amends D171) | 2026-12-24 | current | [here](#d228) |
 | D223 | `alerts` becomes part of `doctor`; `whoami` names unanswered messages (supersedes D218 in part) | 2026-12-24 | current | [here](#d223) |
 | D222 | A copy before each upgrade, and `a2p2 backup` | 2026-12-24 | current | [here](#d222) |
 | D221 | An open MCP server replaces itself with the installed version | 2026-12-24 | current | [here](#d221) |
@@ -187,7 +189,7 @@ new entries.
 | D217 | The page puts first what needs the person (amends D185) | 2026-12-24 | current | [here](#d217) |
 | D216 | Release builds carry no VCS stamp, and one target is rebuilt to compare (supersedes D55 in part) | 2026-12-24 | current | [here](#d216) |
 | D215 | Remove what costs upkeep and nobody runs (supersedes D93 in part) | 2026-12-24 | current | [here](#d215) |
-| D214 | One wake command for all harnesses (builds on D195) | 2026-12-24 | current | [here](#d214) |
+| D214 | One wake command for all harnesses (builds on D195) | 2026-12-24 | partly superseded by D227 | [here](#d214) |
 | D213 | No fault matrix; short registers and decisions | 2026-12-24 | current | [here](#d213) |
 | D212 | Recipes are formations, and `a2p2 help team` prints them | 2026-12-24 | current | [here](#d212) |
 | D211 | One send path; a reply goes to its author; the daemon says what the sender should know (supersedes D153, and D162 and D168 in part) | 2026-12-24 | current | [here](#d211) |
@@ -205,7 +207,7 @@ new entries.
 | D198 | What listens for an agent is shown, and a wake hook outlives the daemon (amends D195) | 2026-12-22 | current | [here](#d198) |
 | D197 | Status lists are short (amends D185, D187) | 2026-12-22 | current | [here](#d197) |
 | D196 | One rule for waits when the daemon goes away; tool calls start it (amends D99) | 2026-12-22 | current | [here](#d196) |
-| D195 | A `Stop` hook wakes an idle Claude Code session on addressed mail; config key `wake` (amends D112) | 2026-12-22 | current | [here](#d195) |
+| D195 | A `Stop` hook wakes an idle Claude Code session on addressed mail; config key `wake` (amends D112) | 2026-12-22 | partly superseded by D227 | [here](#d195) |
 | D194 | A waiting read holds back up to 1.5 s for a pending file list | 2026-12-22 | current | [here](#d194) |
 | D193 | `make model` in prerelease; `make quick` and `scripts/crypto-imports.sh` removed | 2026-12-22 | current | [here](#d193) |
 | D192 | Signatures of peer data are checked before the rooms lock; the decision stays inside | 2026-12-22 | current | [here](#d192) |
@@ -228,9 +230,9 @@ new entries.
 | D174 | `inbox --thread` accepts `--max-bytes` for budgeted thread paging | 2026-12-21 | current | [here](#d174) |
 | D173 | Remote `send` without `--room` auto-resolves a unique shared room | 2026-12-21 | current | [here](#d173) |
 | D172 | A one-shot settled wait whose burst was read meanwhile exits 0 (supersedes one clause of D160) | 2026-12-20 | partly superseded by D189 | [here](#d172) |
-| D171 | `config.json` rejects unknown keys and `secrets` is a bool (amends D92, D169) | 2026-12-20 | current | [here](#d171) |
+| D171 | `config.json` rejects unknown keys and `secrets` is a bool (amends D92, D169) | 2026-12-20 | partly superseded by D228 | [here](#d171) |
 | D170 | `a2p2 search` removed; `a2p2 history TEXT` is the one search | 2026-12-20 | current | [here](#d170) |
-| D169 | Secrets move machine to machine in RAM, never in a record (`secrets` config key, header field `secret`) | 2026-12-19 | current | [here](#d169) |
+| D169 | Secrets move machine to machine in RAM, never in a record (`secrets` config key, header field `secret`) | 2026-12-19 | superseded by D228 | [archive](https://github.com/wallter/a2p2/blob/v0.21.1/docs/DECISIONS.md#d169) |
 | D168 | Message text that looks like a secret is refused unless allowed (`secret_in_plaintext`, `--allow-secret`) | 2026-12-19 | partly superseded by D211 | [here](#d168) |
 | D167 | A room this machine creates or joins starts `addressed` for grandfathered non-person labels (amends D165) | 2026-12-19 | superseded by D209 | [here](#d167) |
 | D166 | A `--watch` wait never gives up on a daemon that is away; default `--wait` is 7 days; the hook says when no listener is open | 2026-12-19 | partly superseded by D207 and D208 | [here](#d166) |
@@ -3239,126 +3241,6 @@ API and MCP tools are unchanged; nothing in the daemon or the shim used it.
 
 Revisit when: a search that differs from history (ranking, body-only, regular
 expressions) is wanted.
-<a id="d169"></a>
-
-## D169. Secrets move machine to machine in RAM, never in a record (2026-12-19)
-
-The owner asked for a way to hand a secret (a token, a key file) from one
-machine to another through a room without it being signed into the log and
-copied to every member, which D168 now forbids in text. One entry precedes
-the config key, the header field, the routes and the commands because they
-only make sense together; each step of the work is named below.
-
-- **What a secret is.** An ordinary signed room message whose record header
-  carries an optional top-level field `secret`: 32 lowercase hex characters,
-  the secret's id. The bytes are never in the record, the body, a manifest or
-  SQLite (the schema stays 27). Only a `message` can carry the field; on any
-  other kind, or when malformed, readers ignore it and still accept the record
-  (as for `files`, D27), so machines never disagree about the room.
-- **RAM only.** The author's daemon holds the bytes in memory, at most 64 KiB
-  each and 1 MiB in all, with a local expiry (default 30 minutes, at most 24
-  hours). A recipient holds a copy in memory until its own non-renewable local
-  expiry (the remaining time the author states, capped, counted from receipt),
-  or until it learns that the carrying message was withdrawn or replaced. A
-  restart drops every secret. Bytes handed out are always copies; withdrawing
-  zeroes the stored bytes and leaves a tombstone, so a late delivery cannot
-  bring the secret back. An expiring secret leaves one too, so expiry cannot
-  be renewed by a repeat delivery. Tombstones fail closed: none is evicted,
-  and while 1,024 are held no new secret is accepted until some end. A secret
-  has at most 64 recipients. The store exists only when `secrets` is `on`.
-- **Machine config key `secrets`** in `config.json`: `off` (default, also
-  empty or absent) or `on`; any other value, `null` included, stops the daemon with an error.
-  Set by the person by editing the file; it applies to all rooms and is read
-  at daemon start. With `off` the daemon refuses to keep or use a secret
-  (the route answers 404, nothing is retained). No capability is advertised in
-  the pull exchange.
-- **Routes (step 2).** `GET` and `PUT /p/v3/secret/<room>/<msg>/<secret>` over
-  the existing pinned mutual TLS. The peer key is the identity: the author
-  serves a GET only to a machine listed as a recipient at send time, and a PUT
-  is accepted only from the author of the carrying record.
-- **Delivery (step 3).** Eager both ways: the author PUTs to each listed
-  recipient when it reaches it, and a recipient that sees the header GETs from
-  the author when it reaches it. Both are idempotent.
-- **Commands (step 4).** `a2p2 secret send --room R --to-machine M ... < file`,
-  `a2p2 secret exec ID --env VAR -- cmd` (reads only local RAM), `a2p2 secret
-  list` (metadata, never bytes) and `a2p2 secret revoke` (withdraws the
-  carrying message). CLI only; no MCP tool and no button in the page.
-- **Revoking is withdrawing the carrying message.** Machines that learn of
-  the withdrawal drop the secret. There is no instantaneous distributed
-  revocation: a machine that has not yet pulled the withdrawal keeps it until
-  its expiry.
-- **Honest limits.** Another process of the same operating-system user can
-  read a daemon's memory or its socket; `exec` is not a sandbox, the command
-  can do anything with the value; swap, core dumps and crash dumps can
-  expose RAM; an author restart drops secrets not yet delivered; turning networking off
-  or restarting the daemon drops every secret held; delivery
-  needs a direct path in one direction and overlapping uptime of both
-  machines. Relaying through other members, with the bytes sealed to the
-  recipient (HPKE), is deferred.
-- **Cut.** A pull capability flag, a `room_secrets` table, `stage`, `read`
-  and fd handoff, an admin revoke, notices to the person, and an MCP tool.
-- **Step 1 (this entry's first change).** The decision, the config key,
-  the header field and the in-memory store with its tests, not yet used by
-  any route or command.
-- **Step 2.** The route, its handler and the client (`peer.SecretClient`),
-  not yet called by anything: [PROTOCOL 10d](protocol/10d-secrets.md). A
-  `GET` or `PUT` that the answering machine may not serve is one `404
-  not_held`; `GET` of an unknown room or by a non-member is `403`. A `PUT` is
-  admitted only once the carrying message is stored, so the author retries.
-- **Step 4 (as built).** `a2p2 secret send | exec | list | revoke` over the
-  local calls `secret_send`, `secret_take`, `secret_list` and `secret_revoke`
-  (no MCP tool). The author holds the bytes inside the write's transaction,
-  after the record id is known and before the commit, so no pull sees the
-  carrier before the bytes are held; a failed write invalidates them; the
-  delivery wake follows the commit. `exec` masks the exact bytes and their
-  base64, URL-safe base64 and escaped forms in the child's output across write
-  boundaries and exits with the child's code, writing at once what cannot begin
-  a masked form, and its child ends when the CLI is cancelled. Revoking finds
-  the carrying message in the store (so it works after an author restart),
-  withdraws it first and drops the copy only after that succeeded; a message
-  already withdrawn is reported and succeeds. A custom text holding the secret
-  or a masked form of it is refused. The lifetime is validated as an integer in
-  range before it becomes a duration. A successful push resets the failure
-  count. Details: [design 12b section 6](design/12b-secrets.md).
-- **Step 3.** `node.Secrets`, run by the daemon only when `secrets` is `on`:
-  one tick every 15 seconds, and a wake for a room after a hold or after a
-  pull stores, repairs or applies entries. It pushes held secrets (PUT) to
-  each listed member not yet acknowledged and fetches (GET) from the author of
-  every live carrying message of the last 24 hours it does not hold. The
-  fetch set comes from what is applied: a pull that stores or repairs a
-  carrying message hands it to `Secrets` once committed, and one store read
-  per room at start fills it after a restart; a wake reads no store and there
-  is no periodic full pass. It holds only fetches in progress; finished keys
-  go to a small bounded set so a repair does not restart them. The decoder is
-  the record decoder with no page limit (no schema change). The tick zeroes any held
-  copy whose carrier is withdrawn, replaced, gone from the store or whose
-  room was left, and sweeps expired entries. A worker checks the carrier and
-  the recipient's membership again right before it sends or admits. A push
-  retries with a backoff of 5 seconds doubling to 2 minutes; a fetch from 10
-  seconds to 10 minutes; a retry-after answer is waited for in full when
-  longer; a not-member answer to a push stops it. Four transfers at once, one
-  per secret and machine and direction. A fetch that gets `not_held` three
-  times in a row (`secretFetchMaxNotHeld`) stops: once step 4 holds the bytes
-  before the carrying message is visible, `not_held` is permanent (not
-  listed, expired, withdrawn, author restarted, secrets off) apart from a tiny
-  race just after the send. Any other outcome resets the count; a not-member
-  answer (the author may not have learned of the member yet) keeps backing off
-  until 24 hours after the message. The fetch set holds at most 1,024
-  entries (a newcomer beyond that evicts the oldest; more live unheld
-  secrets than that addressed to one machine in 24 hours are not all
-  fetched). An author entry whose carrier is not yet stored is
-  kept for one minute; a dead carrier is dropped from the fetch set at once and
-  not fetched. A freed transfer slot wakes its room. An acknowledged push becomes due again
-  5 minutes after its acknowledgement (`secretRepushEvery`), until expiry, so a
-  recipient that restarted and lost its copy gets it again from a dial-out-only
-  author; `PUT` is idempotent. The pending-set insert of discovery runs inline
-  in the apply after its commit (cheap); only the transfers are off the pull's
-  path. Limit: a push that passed its last membership check before a
-  removal committed may still complete.
-
-Revisit when: relaying through members is wanted, a secret larger than 64 KiB
-is needed, or the same-user boundary stops being acceptable.
-
 <a id="d168"></a>
 
 ## D168. Message text that looks like a secret is refused unless allowed (2026-12-19)
@@ -4632,3 +4514,25 @@ marked mail read that nobody had seen. It worked so up to v0.19.0.
 **Rejected.** Keeping the text in the answer and the mail unread: two ways to read, and a program
 has `inbox --json`. Marking read only from an agent's shell: the same command would do two things.
 **Revisit if** a program needs text and signal in one call.
+
+<a id="d227"></a>
+## D227. Mail wakes a session that asks for no permission too (2026-12-24)
+
+**What.** Waking no longer looks at the permission mode. `wake` is `on` (default) or `off`.
+Kept: no unwatched session, one wait per label, only mail that wakes, one wake per batch,
+no mail text in the prompt, silence after the person stops the agent.
+**Why.** The owner decided it, with an off switch. The default sessions of OpenCode and Pi
+were never woken, and the modes cost code in three places that could not all see them.
+**Rejected.** A third value for the old default.
+**Revisit if** a message makes an unapproved session do harm, or agents that wake each other cost money.
+
+<a id="d228"></a>
+## D228. `a2p2 secret` is removed (2026-12-24)
+
+**What.** The commands, the store in memory, the route and the delivery of D169 go. The check of
+message text (D168) stays. For machines on v0.21.1 and older: a header with `secret` has an unknown
+field, so the message is verified, kept, passed on byte for byte and shown as its text; a request to
+the old route gets a 404. `"secrets"` in `config.json` is read and not used. The schema stays 29.
+**Why.** It was hardly used, for about 5,700 lines of code, tests and documents.
+**Rejected.** Refusing the config key: a home that set it would not start after the upgrade.
+**Revisit if** someone has to hand over a secret and a file or a secret manager does not serve.

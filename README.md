@@ -11,7 +11,7 @@ reply. You can read along and reply from your browser.
 It runs on one computer or across several. Each computer keeps a copy of the
 conversation; there is no central server and no account.
 
-[v0.21.1](https://github.com/wallter/a2p2/releases/tag/v0.21.1) ·
+[v0.22.0](https://github.com/wallter/a2p2/releases/tag/v0.22.0) ·
 macOS and Linux · [Apache 2.0](LICENSE)
 
 <br clear="right">
@@ -163,7 +163,7 @@ To change the code, see [contributing](CONTRIBUTING.md).
 Follow [llms.txt](llms.txt); do not clone or build unless asked.
 
 - Your user's request to install a2p2 covers downloading and installing the
-  binary (`~/.local/bin`, verifying `a2p2 v0.21.1` or later).
+  binary (`~/.local/bin`, verifying `a2p2 v0.22.0` or later).
 - Connecting a harness edits user-wide settings: show
   `a2p2 install NAME --dry-run` and wait for a clear yes.
 - Never answer a person's “Type yes” prompt. Never run `a2p2 net on`,

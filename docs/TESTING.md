@@ -306,7 +306,6 @@ the Go version of go.mod, `make prerelease` skips `check-linux` unless
   Tests cover restarts at chosen points and individual store failures. On macOS the
   store's commit does not flush the drive's cache ([requirements](REQUIREMENTS.md),
   section 6), so a power cut may lose the last sends.
-- The secrets model's random schedules run against the model, not the code.
 - The chaos runs do not cut a file transfer in the middle of a chunk.
 - `install.sh`: a directory or link owned by another user (needs a second account) and
   ACLs. `install.ps1`: the ownership and junction refusals.

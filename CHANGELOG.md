@@ -8,6 +8,33 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-24
+
+Mail now also wakes an idle session that asks for no permission, `a2p2 doctor` fits on one
+screen, and `a2p2 secret` is gone. **Such a session acts on a message without anybody approving
+its steps:** if you do not want that, put `"wake": "off"` into `~/.a2p2/config.json` before you
+update. The database (schema 29) and the wire version (3) are those of v0.21.0, and open agent
+sessions of v0.20.0 or later go over by themselves. Coming from v0.19.0 or older, read the
+summaries of v0.21.0 and v0.20.0 first.
+No hurry: update when it suits you.
+
+### Changed
+
+- Mail wakes an idle session also when it asks for no permission: OpenCode, Pi, and sessions
+  that skip prompts. The config key `"wake"` is `"on"` (or left out) or `"off"`; `"off"` counts
+  from the next wake, with no restart. For OpenCode and Hermes Agent run `a2p2 install NAME`
+  again, then open a new session.
+- `a2p2 doctor` prints one short line for each waiting thing, the newest five only;
+  `a2p2 doctor --wait 0` lists all. Failed checks come last, and the final line names them.
+  `--json` still has all of the text, without the `|` before each line.
+
+### Removed
+
+- `a2p2 secret` (send, exec, list, revoke). A `"secrets"` key in `config.json` is ignored; you
+  can delete it. A message that an older machine sent with a secret is kept and passed on as
+  before, and shows its text only. Secrets still held in memory end when the old daemon stops.
+  a2p2 still refuses to send text that looks like a key or token (`--allow-secret`).
+
 ## [0.21.1] - 2026-12-24
 
 Fixes one fault that v0.20.0 brought: a script that uses `a2p2 wait --json` only as a
@@ -3073,7 +3100,8 @@ The first release, a preview: read the limits and the status in the
 - The full list is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md),
   section 6.
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.21.1...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/wallter/a2p2/compare/v0.21.1...v0.22.0
 [0.21.1]: https://github.com/wallter/a2p2/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/wallter/a2p2/compare/v0.20.1...v0.21.0
 [0.20.1]: https://github.com/wallter/a2p2/compare/v0.20.0...v0.20.1

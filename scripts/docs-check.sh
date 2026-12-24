@@ -63,8 +63,10 @@ grep -qF -- '## If you are an AI agent asked to install a2p2' "$readme" || bad "
 
 # --- 2. the decision index ------------------------------------------------
 log=docs/DECISIONS.md
-# the old entries are no longer in the tree: their rows link to this file
-arch=https://github.com/wallter/a2p2/blob/v0.19.0/docs/DECISIONS-ARCHIVE.md
+# entries no longer in the tree: their rows link to this file, or to the
+# DECISIONS.md of a release that still had them
+blob=https://github.com/wallter/a2p2/blob
+arch=$blob/v0.19.0/docs/DECISIONS-ARCHIVE.md
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/a2p2docs.XXXXXX"); trap 'rm -rf "$tmp"' EXIT
 # anchors: a2p2 wrote one `<a id="dN"></a>` before each entry
 grep -oE '^<a id="d[0-9]+"></a>' "$log" | sed 's/.*id="\(d[0-9]*\)".*/\1/' | sort > "$tmp/log.anchors"
@@ -80,7 +82,7 @@ while IFS= read -r row; do
   link=$(printf '%s' "$row" | grep -oE '\[(here|archive)\]\([^)]*\)' | tail -n 1 || true)
   case "$link" in
     "[here](#$id)") grep -qx "$id" "$tmp/log.anchors" || bad "$log: row $id links here but the log has no entry $id" ;;
-    "[archive]($arch#$id)") ! grep -qx "$id" "$tmp/log.anchors" || bad "$log: row $id links to the archive but the log has the entry" ;;
+    "[archive]($arch#$id)" | "[archive]($blob/v"[0-9]*"/docs/DECISIONS.md#$id)") ! grep -qx "$id" "$tmp/log.anchors" || bad "$log: row $id links to the archive but the log has the entry" ;;
     *) bad "$log: row $id has a link that is not [here](#$id) or [archive]($arch#$id): '$link'" ;;
   esac
 done < "$tmp/rows"
