@@ -102,7 +102,7 @@ func HookWith(ctx context.Context, c *localapi.Client, name, event, label string
 		}
 	}
 	mode, _ := in.Mode.(string)
-	wakes := name == "claude" && Wakes(wake, mode)
+	wakes := Wakes(name, wake, mode)
 	if event == WakeEvent && !wakes {
 		return nil
 	}
@@ -114,15 +114,19 @@ func HookWith(ctx context.Context, c *localapi.Client, name, event, label string
 		}
 		return err
 	}
-	var notice string
+	var notice, setting string
 	switch {
 	case err != nil:
 		return nil
 	case u.Agent == "" && len(u.Several) > 0 && event != "Stop": // no turn for mail that may be another session's
 		notice = severalNotice(u.Several)
 	case u.Agent != "" && u.Count > 0:
-		u.NoListener = u.NoListener && name != "codex" && !(wakes && WakeInstalled(Options{}))
-		notice = noticeOf(u)
+		installed := u.NoListener && WakeInstalled(name, Options{})
+		if installed && !wakes {
+			setting = " " + SettingNote(name, wake, mode)
+		}
+		u.NoListener = u.NoListener && name != "codex" && !(wakes && installed)
+		notice = noticeOf(u) + strings.TrimRight(setting, " ")
 	}
 	if notice == "" {
 		return nil

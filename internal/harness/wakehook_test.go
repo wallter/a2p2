@@ -30,11 +30,11 @@ func TestInstallClaudeAddsTheWakeHookBesideForeignStopHooksAndUninstallTakesIt(t
 	o, _ := setup(t)
 	p := hookPath("claude", o)
 	writeHooks(t, p, oddHooks)
-	if WakeInstalled(o) {
+	if WakeInstalled("claude", o) {
 		t.Fatal("the old Stop hook passed for the wake hook")
 	}
 	rep, err := Install("claude", o)
-	if err != nil || !strings.Contains(rep, "UserPromptSubmit, Stop, SessionStart, StopFailure") || !WakeInstalled(o) {
+	if err != nil || !strings.Contains(rep, "UserPromptSubmit, Stop, SessionStart, StopFailure") || !WakeInstalled("claude", o) {
 		t.Fatalf("%v\n%s", err, rep)
 	}
 	stop := stopEntries(t, p)
@@ -50,7 +50,7 @@ func TestInstallClaudeAddsTheWakeHookBesideForeignStopHooksAndUninstallTakesIt(t
 	if rep, err = Install("claude", o); err != nil || !strings.Contains(rep, "already up to date") || readString(t, p) != first {
 		t.Fatalf("a second install changed the file: %v\n%s", err, rep)
 	}
-	if _, err := Uninstall("claude", o); err != nil || WakeInstalled(o) || strings.Contains(readString(t, p), "asyncRewake") {
+	if _, err := Uninstall("claude", o); err != nil || WakeInstalled("claude", o) || strings.Contains(readString(t, p), "asyncRewake") {
 		t.Fatalf("uninstall left the wake hook: %v\n%s", err, readString(t, p))
 	}
 }
@@ -66,9 +66,9 @@ func TestInstallLeavesAStopValueThatIsNoArrayAndSaysMailDoesNotWake(t *testing.T
 	}
 }
 
-func TestOnlyClaudeGetsAWakeHook(t *testing.T) {
+func TestInstallLeavesAgyWithoutAWakeHook(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{"codex", "agy"} {
+	for _, name := range []string{"agy"} {
 		o, _ := setup(t)
 		if _, err := Install(name, o); err != nil {
 			t.Fatal(err)
@@ -89,10 +89,10 @@ func TestInstallRepairsAWakeHookThatCouldNotWake(t *testing.T) {
 	good := readString(t, p)
 	for old, broken := range map[string]string{`"asyncRewake": true`: `"asyncRewake": false`, `"timeout": 604800`: `"timeout": 5`} {
 		writeHooks(t, p, strings.Replace(good, old, broken, 1))
-		if readString(t, p) == good || len(missingWake(claudeSettings(o))) != 1 {
+		if readString(t, p) == good || len(missingWake("claude", o)) != 1 {
 			t.Fatalf("%s passed for a wake hook:\n%s", broken, readString(t, p))
 		}
-		if _, err := Install("claude", o); err != nil || len(missingWake(claudeSettings(o))) != 0 || len(stopEntries(t, p)) != 1 {
+		if _, err := Install("claude", o); err != nil || len(missingWake("claude", o)) != 0 || len(stopEntries(t, p)) != 1 {
 			t.Fatalf("not repaired: %v\n%s", err, readString(t, p))
 		}
 	}
@@ -210,6 +210,24 @@ func TestAWakeAfterThePersonStoppedTheTurnStartsNoneUntilThePersonTypes(t *testi
 	}
 }
 
+func TestOnlyAlwaysWakesASessionThatAsksForNoPermission(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
+	for _, x := range []struct {
+		name, mode string
+		asks       bool
+	}{
+		{"claude", "auto", true}, {"claude", "bypassPermissions", false}, {"codex", "default", true}, {"codex", "bypassPermissions", false},
+		{"hermes", "", true}, {"hermes", "bypassPermissions", false}, {"opencode", "", false}, {"pi", "", false},
+	} {
+		if Wakes(x.name, "", x.mode) != x.asks || !Wakes(x.name, daemon.WakeAlways, x.mode) || Wakes(x.name, daemon.WakeOff, x.mode) {
+			t.Errorf("%+v", x)
+		}
+		if note := SettingNote(x.name, "", x.mode); (note == "") != x.asks || SettingNote(x.name, daemon.WakeAlways, x.mode) != "" || SettingNote(x.name, daemon.WakeOff, x.mode) == "" {
+			t.Errorf("%+v: %q", x, note)
+		}
+	}
+}
+
 func TestTheNoticeAsksForNoWaitWhereTheWakeHookListens(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -217,12 +235,16 @@ func TestTheNoticeAsksForNoWaitWhereTheWakeHookListens(t *testing.T) {
 	t.Setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
 	c, send, _ := hookEnv(t)
 	send()
+	installed := false
 	asks := func(mode string, set daemon.Wake) bool {
 		t.Helper()
 		var out bytes.Buffer
 		in := `{"cwd":"/work/proj","permission_mode":"` + mode + `"}`
 		if err := HookWith(t.Context(), c, "claude", "UserPromptSubmit", "", set, strings.NewReader(in), &out); err != nil || !strings.Contains(out.String(), "unread") {
 			t.Fatalf("%v %q", err, out.String())
+		}
+		if named := strings.Contains(out.String(), "Mail does not wake this session"); installed && named != (mode == bypass || set == daemon.WakeOff) {
+			t.Errorf("%s %q: %s", mode, set, out.String())
 		}
 		return strings.Contains(out.String(), "a2p2 wait")
 	}
@@ -238,6 +260,7 @@ func TestTheNoticeAsksForNoWaitWhereTheWakeHookListens(t *testing.T) {
 	if err := os.WriteFile(bin, nil, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	installed = true
 	if asks("default", "") {
 		t.Error("the notice asks for a second wait")
 	}

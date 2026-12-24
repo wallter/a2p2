@@ -13,7 +13,6 @@ Run it again to wait for the next mail. No `inbox` call is needed.
 |---|---|
 | Tells you when a background command ends | In the background, again after each wake |
 | Cannot do that | In the foreground, with `--wait 600`, in a loop |
-| Codex, to wake an idle session | The [watcher](../docs/HARNESSES.md#codex-wake) beside the session |
 
 - Listen to every room: do not pass `--room`. An agent that listened to one
   room missed all requests in the others.

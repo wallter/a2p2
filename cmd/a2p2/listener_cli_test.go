@@ -77,7 +77,7 @@ func TestAWakeHookThatBeginsWhileTheDaemonIsReplacedWaitsForIt(t *testing.T) {
 		c.pace = waitPace{retry: 5 * time.Millisecond, gone: gone}
 		c.rawIn = strings.NewReader(`{"cwd":"/work/reader","permission_mode":"default"}`)
 		out := make(chan string, 1)
-		go func() { out <- c.hookAgent(d.cl, "claude", "") }()
+		go func() { agent, _ := c.hookAgent(d.cl, "claude", ""); out <- agent }()
 		return out
 	}
 	get := func(out chan string) string {
@@ -128,7 +128,7 @@ func TestAWakeHookGivesUpInTimeOnADaemonThatTakesTheCallAndDoesNotAnswer(t *test
 		c.pace = pace
 		c.rawIn = strings.NewReader(`{"cwd":"/work/reader","permission_mode":"default"}`)
 		began := time.Now()
-		agent := c.hookAgent(d.cl, "claude", "")
+		agent, _ := c.hookAgent(d.cl, "claude", "")
 		if took := time.Since(began); agent != "" || took < pace.gone/2 || took > hookCallFor/2 {
 			t.Errorf("%d: %q after %v", i, agent, took)
 		}

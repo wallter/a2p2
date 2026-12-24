@@ -386,9 +386,12 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		if cwd == "" {
 			cwd, _ = os.Getwd()
 		}
-		wakes := func() bool {
+		wakes := func() (bool, string) {
 			cfg, err := daemon.LoadConfig(c.home)
-			return err == nil && *h == "claude" && harness.Wakes(cfg.Wake, "") && harness.WakeInstalled(harness.Options{})
+			if err != nil || !harness.WakeInstalled(*h, harness.Options{}) {
+				return false, ""
+			}
+			return harness.Wakes(*h, cfg.Wake, ""), harness.SettingNote(*h, cfg.Wake, "")
 		}
 		return mcpshim.Run(ctx, cl, ready, *h, *label, cwd, *lead, version, wakes, newDaemonStarter(ctx, cl, c.home).ensure)
 
@@ -419,7 +422,8 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		}
 		cl := daemon.Client(c.home)
 		if *ev == harness.WakeEvent {
-			return c.hookWake(cl, c.hookAgent(cl, *h, cfg.Wake))
+			agent, call := c.hookAgent(cl, *h, cfg.Wake)
+			return c.hookWake(cl, *h, agent, call)
 		}
 		hctx, cancel := context.WithTimeout(ctx, hookCallFor)
 		defer cancel()

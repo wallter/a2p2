@@ -18,7 +18,7 @@ import (
 
 // Run serves the tools on stdio. ensureDaemon is called before each tool call
 // and starts the daemon if it is stopped; it writes nothing to stdout.
-func Run(ctx context.Context, c *localapi.Client, ready localapi.BriefStatus, harness, label, cwd, lead, version string, hookWakes func() bool, ensureDaemon func(context.Context) error) error {
+func Run(ctx context.Context, c *localapi.Client, ready localapi.BriefStatus, harness, label, cwd, lead, version string, hookWakes func() (bool, string), ensureDaemon func(context.Context) error) error {
 	sh := newShim(c, harness, label, cwd)
 	sh.hookWakes, sh.ensureDaemon = hookWakes, ensureDaemon
 	s, err := sh.start(ctx, ready, lead, version)
@@ -58,9 +58,10 @@ type shim struct {
 
 	pinned bool
 
-	// hookWakes, if set: does the harness's own hook wake this session on
-	// mail (D195)? Asked each time, since the person can turn it off.
-	hookWakes func() bool
+	// hookWakes, if set: does the harness's hook or plugin wake this session on
+	// mail (D195), and if the setting is why it does not, the words that say so.
+	// Asked each time, since the person can change it.
+	hookWakes func() (on bool, note string)
 
 	// ensureDaemon, if set, starts a daemon that is stopped. Only the start of
 	// a tool call uses it, so that a wait a2p2 stop has cut short does not.

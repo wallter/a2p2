@@ -128,7 +128,7 @@ func (d *wakeDelivery) accept(ctx context.Context, cl *localapi.Client, me strin
 	}
 	replay := batch != "" && batch == d.batch && me == d.agent
 	if !replay {
-		if err := deliverWake(ctx, d.path, 30*time.Second, d.stderr()); err != nil {
+		if err := runWake(ctx, 30*time.Second, d.stderr(), d.path, harness.WakePrompt); err != nil {
 			return err
 		}
 	}
@@ -146,10 +146,11 @@ func (d *wakeDelivery) accept(ctx context.Context, cl *localapi.Client, me strin
 	return nil
 }
 
-func deliverWake(parent context.Context, path string, timeout time.Duration, errOut io.Writer) error {
+// runWake runs the program that starts a turn, and says if it is not certain that it did.
+func runWake(parent context.Context, timeout time.Duration, errOut io.Writer, path string, args ...string) error {
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, path, harness.WakePrompt)
+	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Stderr = errOut
 	if err := cmd.Run(); err != nil {
 

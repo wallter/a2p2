@@ -1,3 +1,6 @@
+// The wake hook, a2p2 hook --event Wake: one wait for the mail of a session,
+// and how a turn starts in each harness.
+
 package main
 
 import (
@@ -8,6 +11,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
@@ -16,34 +20,55 @@ import (
 const (
 	exitWake    = 2 // with asyncRewake, starts a turn
 	parentEvery = 5 * time.Second
-
-	replacedPrompt = "[a2p2] The a2p2 daemon was replaced by a version this wait cannot use. Check inbox once: waiting for mail starts again after this turn."
+	queueFor    = 30 * time.Second // of codex queue
 )
 
-// hookWake is the Stop hook that waits for mail (D195). It ends with exitWake
-// and a fixed prompt on stderr: for mail, or because the daemon was replaced
-// during the wait by one that refuses it, since only a new turn starts a hook
-// of the new version. In every other case it ends quietly with 0.
-func (c *cmd) hookWake(cl *localapi.Client, agent string) error {
+// hookWake waits for the agent's mail and starts a turn for it (D195, D214). It
+// also starts one when the daemon was replaced during the wait by one that
+// refuses it, since only a turn starts a hook of the new version. It ends
+// quietly in every other case: the session is gone, another wait is open, or the
+// setting has changed.
+func (c *cmd) hookWake(cl *localapi.Client, name, agent string, call harness.WakeCall) error {
 	ctx, end := context.WithCancel(c.ctx)
 	defer end()
 	go whileParentLives(ctx, end, os.Getppid, parentEvery)
-	if agent == "" {
-		return nil
-	}
 	guard := versionGuard{cl: cl}
 	_ = guard.check(ctx)
-	prompt := harness.WakePrompt
-	if err := c.waitToWake(ctx, cl, agent); err != nil {
+	for agent != "" {
 		// Only a change during this wait wakes: a session whose a2p2 never
 		// matches the daemon would else be woken after every turn.
-		if !localapi.IsVersion(err) || !errors.Is(guard.check(ctx), errDaemonUpgraded) {
+		err := c.waitToWake(ctx, cl, agent)
+		if err != nil && (!localapi.IsVersion(err) || !errors.Is(guard.check(ctx), errDaemonUpgraded)) {
 			return nil
 		}
-		prompt = replacedPrompt
+		if stay, werr := c.startTurn(ctx, name, call); !stay || werr != nil || err != nil {
+			return werr
+		}
 	}
-	fmt.Fprintln(c.stderr(), prompt)
-	return childExit(exitWake)
+	return nil
+}
+
+// mayWake reads the setting again: the wait may have been long. In Claude Code
+// the prompt hook does it (harness.refuseWake).
+func (c *cmd) mayWake(name string, call harness.WakeCall) bool {
+	cfg, err := daemon.LoadConfig(c.home)
+	return err == nil && harness.Wakes(name, cfg.Wake, call.Mode)
+}
+
+// startTurn starts a turn with the fixed prompt, in the harness's own way. A
+// plugin takes a line for each turn, so its hook stays.
+func (c *cmd) startTurn(ctx context.Context, name string, call harness.WakeCall) (stay bool, err error) {
+	switch {
+	case name == "claude":
+		fmt.Fprintln(c.stderr(), harness.WakePrompt)
+		return false, childExit(exitWake)
+	case !c.mayWake(name, call):
+		return false, nil
+	case name == "codex":
+		return false, runWake(ctx, queueFor, c.stderr(), "codex", "queue", "--thread="+call.Session, "--message="+harness.WakePrompt)
+	}
+	_, err = fmt.Fprintln(c.stdout(), harness.WakePrompt)
+	return err == nil, err
 }
 
 // waitToWake waits until the daemon has new mail for the agent and has taken

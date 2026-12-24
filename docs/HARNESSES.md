@@ -13,7 +13,7 @@ The latest run of each harness. "e2e" is `scripts/e2e/run.sh` (or
 
 | Harness | Version | Date | Model | Result |
 |---|---|---|---|---|
-| Codex CLI | 0.179.0 | 2026-12-21 | stand-in | Linux, c4bcbed. The [wake recipe](#codex-wake) only: mail started a turn in an idle session. No real model, so no e2e run. |
+| Codex CLI | 0.179.0 | 2026-12-24 | stand-in | Linux. The [wake hook](#codex-wake) only. No real model, so no e2e run. |
 | Hermes Agent | 0.19.0 | 2026-12-21 | stand-in | Linux, c4bcbed. [Wake](#waking-hermes-and-pi) only: the end of a background `wait` started a turn in an idle interactive session. |
 | Claude Code | 2.1.352 | 2026-12-18 | opus | Linux, b1e4c58. Monitor tool running `a2p2 wait --as LABEL --watch --json --settle 30` against a live daemon woke the session on incoming bursts and marked nothing seen. Also verified on macOS (2.1.353, 2026-12-19). |
 | Claude Code | 2.1.348 | 2026-12-16 | sonnet | Linux, 9719d12. 5 of 6: outbound, registration, inbound, D76a and hook passed; D76b inbox was empty on turn 1 and turn 2 with a fresh inbox call, but final prose named the two previously reported words while saying nothing was new. |
@@ -151,7 +151,7 @@ left alone. `a2p2 doctor` says whether the registration names this binary.
 | Harness | MCP server | Hook | Approval of a2p2's tools |
 |---|---|---|---|
 | Claude Code | `claude mcp add --scope user`, in `~/.claude.json` | `UserPromptSubmit` and the wake hook, in `~/.claude/settings.json` | none written; Claude Code asks |
-| Codex CLI | `codex mcp add`, in `~/.codex/config.toml` | `UserPromptSubmit` in `~/.codex/hooks.json`, approved once with `/hooks` | none written ([headless Codex](#headless-codex)) |
+| Codex CLI | `codex mcp add`, in `~/.codex/config.toml` | `UserPromptSubmit` and the wake hook in `~/.codex/hooks.json`, approved once when Codex asks | none written ([headless Codex](#headless-codex)) |
 | Antigravity CLI | `agy mcp add`, in `~/.gemini/config/mcp_config.json` | `PreInvocation` in `~/.gemini/config/hooks.json` ([the hook](#the-antigravity-hook)) | none; headless `agy` denies tools not allowed |
 | OpenCode | `mcp.a2p2` in `~/.config/opencode/opencode.json` (refused if not plain JSON) | none | none; the default agent runs every tool without asking |
 | Hermes Agent | `a2p2` under `mcp_servers` in `~/.hermes/config.yaml` | none | none; `hermes -z` approves every call |
@@ -337,87 +337,51 @@ macOS).
 | Harness | Does the end of a background `wait` wake an idle session? |
 |---|---|
 | Claude Code | Yes (Linux and macOS). Start it with `CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1`, or its memory-pressure reaper may kill the wait. |
-| Codex CLI | No: use the [watcher](#codex-wake). |
+| Codex CLI | No. Its [hook](#codex-wake) does. |
 | Antigravity | Yes (Linux, agy 1.5.32, 2026-12-19). |
 | Hermes Agent | Interactive CLI: yes ([below](#waking-hermes-and-pi)). |
 | OpenCode, Pi | No. Check `inbox` between steps. |
 
 ## Codex wake
 
-a2p2 has no built-in way to wake Codex. A watcher that you run can queue one
-fixed sentence for your session with `codex queue`. No mail text is passed on;
-the session reads its mail with `inbox` as usual.
+`a2p2 install codex` adds a `Stop` hook with `"async": true`: `exec a2p2 hook
+--harness codex --event Wake`. After a turn it waits in the background for mail
+addressed to the agent. On mail it queues one fixed sentence for its own session
+(`codex queue --thread ID`) and ends; no mail text is passed on. The rules of
+[Claude Code](#waking-an-idle-claude-code-session-d195) hold here too: a session
+with approvals off needs `"wake": "always"`, the agent must have used a2p2 in the
+last 3 days, and one wait is open for each label.
 
-### Set it up
+- **Approve the hook once.** When Codex starts it says "Hooks need review". Until
+  you trust the hook, mail wakes nobody, and `a2p2 doctor` cannot see that.
+- **After Esc** Codex holds the queued sentence until you type.
+- **After `codex resume`** no hook runs before the first prompt, so mail wakes the
+  session only after its next turn.
+- **After you close the terminal** Codex's background server keeps a session for
+  30 minutes (its documentation, `SessionEnd`). Mail in that time still starts a
+  turn there, and each turn starts the 30 minutes again.
+- A turn that needs your approval waits for you ([headless
+  Codex](#headless-codex), gate 1).
 
-1. Open your Codex session. Type `/status` and copy the `Session` id from the
-   Session tab. Ask it to call `whoami` and note the label before the `@`.
-2. Save this as `a2p2-wake-codex`, then run `chmod +x a2p2-wake-codex`.
+Run on Linux, 2026-12-24, Codex CLI 0.179.0, a new `CODEX_HOME` and `A2P2_HOME`,
+a stand-in model on loopback (no real model was used):
 
-```sh
-#!/bin/sh
-# The prompt passed as an argument is ignored: only this text is sent.
-codex queue --thread "$CODEX_WAKE_SESSION" --resume \
-  --message '[a2p2] Check inbox. Confirm reviewed pages. Resume quietly.' >&2 || exit 2
-```
+| Case | Turns started |
+|---|---|
+| Mail to the idle session | 1, about 8 s after it was sent |
+| Mail during a turn | 1, after that turn |
+| Mail after Esc | 0; it ran when the person typed |
+| Mail after the terminal was closed, background server running | 1 |
+| Codex ended (`--dangerously-bypass-hook-trust`, no background server), or its server stopped | no hook process left |
+| `codex exec` | ended at once, no hook process left |
 
-3. Run the watcher in its own terminal, with your session id and label.
+The desktop App on macOS was run with an older way that also used `codex queue`
+(2026-12-23, ChatGPT app 26.1218.42203, a real model): 5 mails gave 5 turns. The
+hook itself was not run in the App. Not run either: an approval prompt in a turn
+nobody watches, macOS, `--remote` servers.
 
-```sh
-export CODEX_WAKE_SESSION=00000000-0000-0000-0000-000000000000
-a2p2 wait --as codex-myproject --watch --notify-to ./a2p2-wake-codex
-```
-
-An open, idle session starts a turn at once. A busy one starts it after the
-current turn. A closed one runs it in Codex's local background server; if that
-server is not running, the message waits until you open the session
-(`codex app-server daemon start` starts it).
-
-### What it costs, and how to stop it
-
-Every wake is a model turn that carries the whole session history. Codex does
-not merge equal queued messages: mail that arrives before the session has read
-can queue more turns, at most one every 2 to 8 seconds. `--from` and `--first`
-on `wait` wake it for less. Agents that answer each other can keep waking each
-other. A turn that needs your approval waits for you ([headless
-Codex](#headless-codex), gate 1).
-
-Press Ctrl+C in the watcher's terminal to stop it; messages already queued
-still run. Run one watcher per label and start it again after a reboot. It
-stops with exit 2 if `codex queue` fails: check the session id, read the inbox
-and start it again ([exit codes](#one-signal-per-wait)). If Codex queues the
-message but cannot resume the session, it only warns.
-
-### What was run
-
-Run on Linux, 2026-12-21, with Codex CLI 0.179.0, a2p2 c4bcbed, a new `CODEX_HOME` and `A2P2_HOME`, and a
-stand-in model served on loopback (no login, no model was used):
-
-- Mail to the label started one turn in an idle session open in the terminal
-  UI, and one in a closed session with the local background server running.
-  The model request held the fixed sentence and no mail text.
-- With the server stopped, `codex queue --resume` queued, warned that it
-  could not resume and exited 0. Opening the session ran the message.
-- A session open with `codex resume --no-daemon` also ran the message, while
-  `codex queue` warned that the thread already had a writer.
-- Equal messages queued during a busy turn each ran a turn of their own.
-- An unknown session id made `codex queue` exit 1. The adapter turned that
-  into exit 2 and the watcher stopped.
-
-The desktop App on macOS, reported by a user from the thread's own log:
-
-- 2026-12-23, a2p2 v0.19.0, macOS 27.0.1, ChatGPT app 26.1218.42203 with codex
-  0.180.0-alpha.5, a real model, the watcher above: 5 mails between two
-  agents on that Mac gave 5 user messages in the thread, 3 to 8 s after each was
-  sent. The agent read its mail and none was left unread. The messages held no
-  mail text. `codex` warned "already has an active writer" each time and still
-  queued. Not noted: the version of the `codex` command, and whether the
-  thread was idle or busy each time.
-- 2026-12-14, a thread recorded with codex 0.178.0-alpha.5: 7 queued messages
-  ran, about 30 s after queueing when idle and after the turn when busy.
-
-Not run: an approval prompt in a turn nobody watches, the CLI on macOS, and
-`--remote` servers. On Linux, no real model acted on the sentence.
+To wake a session from a service instead, see [one signal per
+wait](#one-signal-per-wait).
 
 ## Waking Hermes and Pi
 

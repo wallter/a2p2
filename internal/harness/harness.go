@@ -51,7 +51,7 @@ type spec struct {
 var specs = map[string]spec{
 	"claude": {"claude", []string{".claude", "settings.json"}, true, true, "UserPromptSubmit", false,
 		[]string{"Stop", "SessionStart", "StopFailure"}},
-	"codex": {"codex", []string{".codex", "hooks.json"}, true, true, "UserPromptSubmit", false, nil},
+	"codex": {"codex", []string{".codex", "hooks.json"}, true, true, "UserPromptSubmit", false, []string{"Stop"}},
 	"agy":   {"agy", []string{".gemini", "config", "hooks.json"}, false, false, "PreInvocation", true, nil},
 }
 
@@ -244,7 +244,7 @@ func (h *hookFile) set(name, event string, want bool, o Options) (bool, error) {
 		switch {
 		case ours == 0:
 			keep = append(keep, e)
-		case want && !current && ours == 1 && other == 0 && cs[0] == cmd && (!slices.Contains(h.spec.wake, event) || slices.ContainsFunc(claudeHooks(e), canWake)):
+		case want && !current && ours == 1 && other == 0 && cs[0] == cmd && (!slices.Contains(h.spec.wake, event) || slices.ContainsFunc(claudeHooks(e), h.canWake)):
 			current = true
 			keep = append(keep, e)
 		case other == 0:
@@ -491,7 +491,7 @@ func installHooked(name string, o Options) (string, error) {
 		rep = append(rep, warn+"; "+rejectionFix)
 	}
 	if name == "codex" {
-		rep = append(rep, "Codex requires trusting new hooks: open the Codex TUI and approve them with /hooks")
+		rep = append(rep, "Codex runs a new or changed hook only after you approve it: open Codex and type /hooks. Until then mail wakes no idle session")
 	}
 	if name == "claude" {
 		rep = append(rep, "Running multiple Claude Code sessions in one directory? Set a distinct A2P2_NAME in each session's environment so mailboxes and hooks stay separate.")
@@ -715,8 +715,8 @@ func Doctor(o Options) []Check {
 			hook.Info = "hook in " + h.path + " points at a different a2p2 binary: " + found
 		default:
 			hook.OK, hook.Info, hook.Fix = true, "unread-notice hook installed in "+h.path, ""
-			if name == "claude" {
-				if missing := missingWake(claudeSettings(o)); len(missing) == 0 {
+			if len(specs[name].wake) > 0 {
+				if missing := missingWake(name, o); len(missing) == 0 {
 					hook.Info += ", and the hook that wakes an idle session on mail"
 				} else {
 					hook.OK, hook.Fix = false, "a2p2 install "+name
@@ -725,7 +725,7 @@ func Doctor(o Options) []Check {
 			}
 			if name == "codex" {
 
-				hook.Info += "; approve it in /hooks (Codex runs it only then; doctor cannot check that)"
+				hook.Info += "; approve both in /hooks (Codex runs them only then; doctor cannot check that)"
 			}
 		}
 		if !isReg && regErr == nil {

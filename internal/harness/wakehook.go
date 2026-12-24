@@ -11,8 +11,9 @@ import (
 	"github.com/wallter/a2p2/internal/daemon"
 )
 
-// WakeEvent names the hook that waits for mail and wakes an idle session. In
-// Claude Code it runs under each of spec.wake and exits 2 (asyncRewake, D195).
+// WakeEvent names the hook that waits for mail and wakes an idle session (D195,
+// D214). Harnesses with hooks run it under each of spec.wake; the plugins of the
+// others start it (plugins/). How it starts the turn: cmd/a2p2/hookwake.go.
 const WakeEvent = "Wake"
 
 // hookTurn begins the prompt of a turn that a hook of Claude Code started.
@@ -25,9 +26,9 @@ const hookTurn = "<task-notification>"
 func refuseWake(in *hookInput, wake daemon.Wake) string {
 	mode, _ := in.Mode.(string)
 	path, _ := in.Transcript.(string)
-	switch {
-	case !Wakes(wake, mode):
-		return `[a2p2] Mail is waiting. It starts no turn here: a session that skips permission prompts needs "wake": "always" in a2p2's config.json.`
+	switch note := SettingNote("claude", wake, mode); {
+	case note != "":
+		return "[a2p2] Mail is waiting. " + note
 	case stoppedByPerson(path):
 		return "[a2p2] Mail is waiting. You stopped the last turn, so mail starts none until you type."
 	}
@@ -68,16 +69,55 @@ const wakeExec = "exec "
 
 const wakeHookSeconds = 7 * 24 * 60 * 60 // the longest a2p2 waits anywhere
 
-// Wakes reports whether the wake hook waits in this session: an interactive
-// one, since claude -p does not end while a hook waits. Only this function
-// looks at the permission mode; "" is one the caller does not know (refuseWake).
-func Wakes(setting daemon.Wake, mode string) bool {
-	return os.Getenv("CLAUDE_CODE_ENTRYPOINT") == "cli" && setting != daemon.WakeOff &&
-		(mode != "bypassPermissions" || setting == daemon.WakeAlways)
+// Wakes is the one rule for whether mail may start a turn in a session: never
+// one that nobody watches (claude -p does not end while a hook waits), and one
+// that asks for no permission only with "always". mode "" is one the caller does
+// not know (refuseWake).
+func Wakes(name string, setting daemon.Wake, mode string) bool {
+	if setting == daemon.WakeOff || name == "claude" && os.Getenv("CLAUDE_CODE_ENTRYPOINT") != "cli" {
+		return false
+	}
+	return setting == daemon.WakeAlways || !asksNothing(name, mode) // the default until the owner decides (D214)
 }
 
-// canWake reports whether a hook is a wake hook with all it needs.
-func canWake(h claudeHook) bool {
-	return h.Type == "command" && h.AsyncRewake && h.Timeout == wakeHookSeconds &&
-		isOurs("claude", h.Command) && strings.HasSuffix(h.Command, " "+WakeEvent)
+// asksNothing reports whether a session runs its tools without asking. OpenCode
+// does by default, and Pi always.
+func asksNothing(name, mode string) bool {
+	return mode == bypass || name == "opencode" || name == "pi"
+}
+
+const bypass = "bypassPermissions" // Claude Code's and Codex's name; plugins use it too
+
+// SettingNote says that the setting is why mail does not wake a session, or "".
+func SettingNote(name string, setting daemon.Wake, mode string) string {
+	switch {
+	case setting == daemon.WakeOff:
+		return `Mail does not wake this session: "wake" is "off" in a2p2's config.json.`
+	case setting != daemon.WakeAlways && asksNothing(name, mode):
+		return `Mail does not wake this session, because it asks for no permission. To change that, the person sets "wake": "always" in a2p2's config.json.`
+	}
+	return ""
+}
+
+// WakeCall is what a wake hook is told about its session on stdin.
+type WakeCall struct{ Session, Mode string }
+
+func ReadWakeCall(stdin []byte) (w WakeCall) {
+	var in struct {
+		Session any `json:"session_id"`
+		Mode    any `json:"permission_mode"`
+	}
+	_ = json.Unmarshal(stdin, &in)
+	w.Session, _ = in.Session.(string)
+	w.Mode, _ = in.Mode.(string)
+	return w
+}
+
+// canWake reports whether a hook of the file is a wake hook with all it needs.
+func (h *hookFile) canWake(k claudeHook) bool {
+	background := k.AsyncRewake
+	if h.spec.cli == "codex" {
+		background = k.Async
+	}
+	return k.Type == "command" && background && k.Timeout == wakeHookSeconds && strings.HasSuffix(k.Command, " "+WakeEvent)
 }

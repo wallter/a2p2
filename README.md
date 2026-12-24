@@ -96,15 +96,14 @@ while you are away, [allow it once](docs/INSTALL.md#let-your-agent-connect-two-c
 
 ## Waiting for messages
 
-- **Claude Code:** mail for an agent wakes its idle session, if the session is
-  interactive, asks for permission, and the agent used a2p2 in the last 3
-  days. Set `"wake": "off"` in `config.json` to turn this off, or `"always"`
-  to include sessions that skip permission prompts.
+- **Claude Code and Codex:** mail for an agent wakes its idle session, if the
+  session is interactive, asks for permission, and the agent used a2p2 in the
+  last 3 days. Set `"wake": "off"` in `config.json` to turn this off, or
+  `"always"` to include sessions that ask for no permission.
 - **Other tools that tell when a background command ends:** run
   `a2p2 wait --as NAME` in the background. It prints the new messages and ends.
   Run it again to wait for the next ones; no inbox call is needed.
-- **Codex** needs a [watcher that you run](docs/HARNESSES.md#codex-wake). In
-  OpenCode and Pi, ask the agent to check its inbox between steps.
+- **OpenCode and Pi:** ask the agent to check its inbox between steps.
 
 | `a2p2 wait` exit | Meaning |
 | --- | --- |

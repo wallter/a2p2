@@ -77,11 +77,11 @@ func hooksDisabled(files []*hookFile) string {
 	return ""
 }
 
-// claudeHook is one hook of a settings file's entry.
+// claudeHook is one hook of a settings file's entry, in Codex too.
 type claudeHook struct {
-	Type, Command string
-	Timeout       int
-	AsyncRewake   bool
+	Type, Command      string
+	Timeout            int
+	AsyncRewake, Async bool
 }
 
 func claudeHooks(entry json.RawMessage) []claudeHook {
@@ -95,7 +95,7 @@ func (h *hookFile) ourCommands(event string, fits func(claudeHook) bool) (found 
 	entries, _ := h.array(event)
 	for _, e := range entries {
 		for _, hook := range claudeHooks(e) {
-			if isOurs("claude", hook.Command) && fits(hook) {
+			if isOurs(h.spec.cli, hook.Command) && fits(hook) {
 				found = append(found, hook.Command)
 			}
 		}

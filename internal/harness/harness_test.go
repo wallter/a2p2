@@ -134,7 +134,7 @@ func TestInstallFresh(t *testing.T) {
 		default:
 			want = map[string]any{"UserPromptSubmit": []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": cmd + "UserPromptSubmit", "timeout": 5.0}}}}}
 			for _, event := range specs[name].wake {
-				want.(map[string]any)[event] = []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": wakeExec + cmd + WakeEvent, "timeout": 604800.0, "asyncRewake": true}}}}
+				want.(map[string]any)[event] = []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": wakeExec + cmd + WakeEvent, "timeout": 604800.0, map[string]string{"claude": "asyncRewake", "codex": "async"}[name]: true}}}}
 			}
 			want = map[string]any{"hooks": want}
 		}
@@ -766,7 +766,7 @@ func TestDoctorForCodexSaysTheHookIsInstalledAndMustBeApprovedInHooks(t *testing
 	for _, c := range Doctor(o) {
 		seen[c.Name] = c.Info
 	}
-	if got := seen["codex hook"]; !strings.Contains(got, "unread-notice hook installed in") || !strings.Contains(got, "approve it in /hooks") ||
+	if got := seen["codex hook"]; !strings.Contains(got, "unread-notice hook installed in") || !strings.Contains(got, "approve both in /hooks") ||
 		strings.Contains(got, "trusted") {
 		t.Errorf("codex hook line: %q", got)
 	}

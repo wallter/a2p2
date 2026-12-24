@@ -41,18 +41,8 @@ func TestWhoamiSaysHowToWaitForMailPerHarness(t *testing.T) {
 			if h == "agy" && (!strings.Contains(how, "If your shell reports completion") || !strings.Contains(how, "Otherwise call inbox between steps")) {
 				t.Errorf("%q: unconditional background wake %q", h, how)
 			}
-		case "codex":
-			if !strings.Contains(how, "If no watcher runs") ||
-				!strings.Contains(how, "`a2p2 wait --as api-work --watch --notify-to ADAPTER` ("+codexRecipe+")") ||
-				strings.Contains(how, "a2p2 recipe") || !strings.Contains(how, "call inbox between steps") {
-				t.Errorf("%q: wake %q", h, how)
-			}
-		case "hermes":
-			if !strings.Contains(how, "`a2p2 wait --as api-work >/dev/null`") || !strings.Contains(how, "notify_on_complete") || !strings.Contains(how, "call inbox between steps") {
-				t.Errorf("%q: wake %q", h, how)
-			}
-		case "opencode", "pi":
-			if how != "No automatic wake. Call inbox between steps." {
+		case "codex", "hermes", "opencode", "pi":
+			if how != "Mail does not wake this session. Call inbox between steps." {
 				t.Errorf("%q: wake %q", h, how)
 			}
 		default:
@@ -67,7 +57,7 @@ func TestWhoamiReflectsOnlyThisAgentsOpenWait(t *testing.T) {
 	t.Parallel()
 	c := startDaemon(t)
 	createRoom(t, c, "team")
-	a := connectAs(t, c, "codex", "reader")
+	a := connectAs(t, c, "agy", "reader")
 	b := connectAs(t, c, "claude", "other")
 	id := agentID(t, a)
 	agentID(t, b)
@@ -257,7 +247,7 @@ func TestWhoamiPointsToSkippedBeforeStartingAWaitAtNone(t *testing.T) {
 	t.Parallel()
 	c := startDaemon(t)
 	createRoom(t, c, "team")
-	a := connectAs(t, c, "codex", "reader")
+	a := connectAs(t, c, "agy", "reader")
 	b := connectAs(t, c, "claude", "writer")
 	id := agentID(t, a)
 	ok(t, a, "inbox", map[string]any{"level": "none", "peek": true})
@@ -278,7 +268,7 @@ func TestWhoamiPointsToSkippedBeforeStartingAWaitAtNone(t *testing.T) {
 func TestWakeHintRequiresKnownLevelsBeforeOmittingWait(t *testing.T) {
 	t.Parallel()
 	muted := node.IdentityRoom{Level: "none"}
-	for _, h := range []string{"codex", "agy", "claude", "hermes"} {
+	for _, h := range []string{"agy", "claude"} {
 		for _, rooms := range [][]node.IdentityRoom{nil, {muted, {}}, {{Level: "all"}, muted}} {
 			if hint := wakeHint(h, "reader@12345678", node.AgentIdentity{Rooms: rooms}); !strings.Contains(hint, "a2p2 wait") {
 				t.Errorf("%s %+v: %q", h, rooms, hint)
@@ -295,7 +285,7 @@ func TestWhoamiAsksForNoWaitWhereTheHookWakesTheSession(t *testing.T) {
 	t.Parallel()
 	sh := newShim(startDaemon(t), "claude", "reader", "/work/reader")
 	on := true
-	sh.hookWakes = func() bool { return on }
+	sh.hookWakes = func() (bool, string) { return on, "" }
 	cs := serveTest(t, sh.server("v0"))
 	if who := ok(t, cs, "whoami", nil); !strings.Contains(who, "Addressed mail wakes this session") || strings.Contains(who, "in the background") {
 		t.Fatalf("whoami: %s", who)
@@ -319,6 +309,15 @@ func TestWhoamiAsksForNoWaitWhereTheHookWakesTheSession(t *testing.T) {
 	ok(t, cs, "inbox", map[string]any{"level": "none"})
 	if who := ok(t, cs, "whoami", nil); strings.Contains(who, "wakes this session") {
 		t.Fatalf("no room wakes at level none: %s", who)
+	}
+}
+
+func TestWhoamiNamesTheSettingThatKeepsMailFromWakingTheSession(t *testing.T) {
+	t.Parallel()
+	sh := newShim(startDaemon(t), "opencode", "reader", "/work/reader")
+	sh.hookWakes = func() (bool, string) { return false, "NOTE." }
+	if who := ok(t, serveTest(t, sh.server("v0")), "whoami", nil); !strings.Contains(who, `"wake":"NOTE. Call inbox between steps."`) {
+		t.Fatal(who)
 	}
 }
 

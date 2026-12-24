@@ -14,6 +14,10 @@ func (h *hookFile) entry(name, event string, o Options) (cmd string, entry any) 
 	if slices.Contains(h.spec.wake, event) {
 		cmd = wakeExec + hookCmd(name, WakeEvent, o)
 		obj = map[string]any{"type": "command", "command": cmd, "timeout": wakeHookSeconds, "asyncRewake": true}
+		if name == "codex" {
+			delete(obj, "asyncRewake")
+			obj["async"] = true
+		}
 	}
 	if h.spec.nested {
 		return cmd, map[string]any{"hooks": []any{obj}}
@@ -33,8 +37,8 @@ func (h *hookFile) preview(name string, events []string, o Options) []string {
 		lines = append(lines, "  "+event+": "+strings.TrimSpace(b.String()))
 	}
 	does := "The " + h.spec.first + " hook tells the agent of unread mail when a turn starts."
-	if name == "claude" {
-		does += " The others wait while the session is idle and start a turn when mail arrives (\"wake\": \"off\" in a2p2's config.json turns that off)."
+	if len(h.spec.wake) > 0 {
+		does += " The wake hook waits while the session is idle and starts a turn when mail arrives (\"wake\": \"off\" in a2p2's config.json turns that off)."
 	}
 	return append(lines, does)
 }

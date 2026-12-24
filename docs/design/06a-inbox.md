@@ -568,8 +568,9 @@ background.", with the words of `Listener.Text` (DESIGN 6, which local agents
 are listening), when the `unread` answer carries `no_listener` (D166): at least
 one unread message, not only file decisions, and no open wait for the label
 (any scope, per label). The Codex hook leaves it out because a background exit
-does not wake a Codex session. The Claude Code hook leaves it out where the
-wake hook listens.
+does not wake a Codex session, and any hook does where the wake hook listens.
+Where only the setting `wake` keeps mail from waking the session, the notice and
+`whoami` say so and name the value that changes it (`harness.SettingNote`).
 
 The wake hook (D195) is `a2p2 hook --harness claude --event Wake`, which Claude
 Code runs at `Stop`, `SessionStart` (a resumed session would else be deaf until
@@ -583,14 +584,13 @@ Such a wait counts only what level `addressed` admits and what no listing has
 shown at its current version, and its commit keeps what other waits reported.
 `AgentBoard.claimWake` grants it in one step, only if nobody waits for the
 label. An ordinary wait that opens ends it, and both refusals are `not_allowed`,
-on which the hook ends. It commits the report before it exits 2. If the commit
+on which the hook ends. It commits the report before it starts the turn. If the commit
 is refused because another wait reported first, it keeps waiting. While the
 daemon is away it retries for as long as the session lives, with pauses of 2 s
 growing to 30 s: it cannot tell the session anything without starting a turn,
 and ending would leave it deaf. It goes on at another version that still knows
-`inbox_wake`. If the new one refuses the call, the hook exits 2 once with a
-fixed text that sends the agent to its inbox, because only the end of a turn
-starts a hook of the new version. A daemon that refuses the call from the start
+`inbox_wake`. If the new one refuses the call, the hook starts one turn, because
+only the end of a turn starts a hook of the new version. A daemon that refuses the call from the start
 wakes nobody. A hook that begins while no daemon answers asks for 10 s, longer
 than a restart takes, and then ends: it cannot tell yet whether the agent uses
 a2p2. `uses_a2p2` in the
@@ -600,6 +600,11 @@ daemon that stops writes the times still queued, for at most 1 s. Sessions with
 one label share one mailbox and one waiting hook, so mail wakes only one of
 them. The prompt hook adds no unread notice to such a turn. `harness.Wakes` is the one place
 that looks at the config key `wake` and the permission mode.
+
+One command serves every harness (`cmd/a2p2/hookwake.go`), and only the way it
+starts a turn differs: in Claude Code it exits 2; for Codex it runs `codex queue`
+for the `session_id` it got on stdin; for a plugin it prints one fixed line for
+each wake and stays. A plugin's hook reads the setting again before each line.
 
 Hook summaries use the same walk and writer attribution. They collect
 distinct writers in order across all unread entries, even after the ten
