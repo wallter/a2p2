@@ -197,7 +197,7 @@ wait until it is spent:
   with the rate.
 
 Measured in tests with a fake clock and delays on both legs
-(`internal/node/sched_outbound_test.go`; the bounds are what each test
+(`internal/node/sched_outbound_test.go`, `sched_budget_test.go`; the bounds are what each test
 asserts): an outbound-only machine's messages reach a listener within
 50 ms at human pace with no delay, 60 ms with 50 ms each way, and two
 token gaps and 50 ms (184 ms) in a burst 5 ms apart once the budget's
