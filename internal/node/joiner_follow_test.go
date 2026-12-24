@@ -91,6 +91,25 @@ func TestAJoinWhoseAdminIsAwayIsPolledOftenAtFirstAndThenOnceAMinute(t *testing.
 	}
 }
 
+func TestAWaitingJoinKeepsAskingWhileAPersonDecides(t *testing.T) {
+	t.Parallel()
+	a, _, jn, j, link := pendingJoin(t)
+	polls := func() int {
+		link.dials = 0
+		if _, err := j.Resume(context.Background(), 5*time.Minute); err != nil {
+			t.Fatal(err)
+		}
+		return link.dials
+	}
+	if n := polls(); n < 55 {
+		t.Errorf("%d polls in 5 minutes, want one every 5 s: the approval is noticed late", n)
+	}
+	jn.down[addrOf(a)] = true
+	if n := polls(); n > 12 {
+		t.Errorf("%d polls in 5 minutes of a machine that does not answer, want them further and further apart", n)
+	}
+}
+
 func TestAClockSetBackDoesNotStopThePollsOfAJoin(t *testing.T) {
 	t.Parallel()
 	a, b, jn, j, link := pendingJoin(t)

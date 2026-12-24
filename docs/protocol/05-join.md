@@ -167,11 +167,11 @@ new grant is signed if it is still a member; approval returns the log).
 | 429 | `rate_limited`, `Retry-After` | per source address, a minute: 80 bodies read, counted before the body (at most 16 KiB) is read; then 10 opens and accepts, and separately 30 polls. The addresses of one IPv6 /64 together get 4 times each. 10 per minute per key that presented a valid proof. Polls by hash naming an invite not held here: 10 per minute per IPv4 address or IPv6 /64, charged after the lookup, so a poll for an invite held here is never refused by it. While a table of 4,096 addresses or /64s is full, the one heard from least recently is forgotten |
 | 503 | `unavailable`, `Retry-After` | the room already has 32 requests this machine started waiting for a person (requests raised to second another admin's entry are not counted) |
 
-While a person waits for `a2p2 join`, the joiner starts polling at an
-interval of `retry_ms` and doubles it up to 60 s. After that the daemon
-polls every 5 s while the admin machine answers. While it does not, or
-another key answers at its address, the interval is a tenth of the time
-since the first poll it missed, at least 5 s and at most 60 s. An accept answered 429 or 503 is sent again after its
+The joiner polls every `retry_ms` (5 s) while the admin machine answers, so it
+notices an approval within seconds. While that machine does not answer, a waiting
+`a2p2 join` doubles the interval up to 60 s. The daemon, which goes on after it,
+then takes a tenth of the time since the first poll it missed, at least 5 s and at
+most 60 s, also when another key answers at the address. An accept answered 429 or 503 is sent again after its
 `Retry-After` (at most 60 s), three times in all. It stops on signed with `more` false, refused or expired,
 and tells the person the outcome.
 
