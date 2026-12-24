@@ -35,34 +35,30 @@ func (s *Surface) showed(ctx context.Context, label string, es []Entry, inbox bo
 		}
 		maps.Copy(gone, keys)
 	}
-	if !inbox {
-		return nil, s.gaveWhole(ctx, label, es)
+	for i := range es { // in the order each room's entries were taken
+		room := es[i].Room
+		es[i].Completes, byRoom[room] = byRoom[room][0].Completes, byRoom[room][1:]
 	}
 	return gone, nil
-}
-
-// gaveWhole marks seen the messages an unread page could only show cut and a
-// view has now shown whole.
-func (s *Surface) gaveWhole(ctx context.Context, label string, es []Entry) error {
-	cut, err := s.m.st.CutShown(ctx, label)
-	if err != nil || len(cut) == 0 {
-		return err
-	}
-	var reads []store.Read
-	for _, e := range es {
-		for _, c := range cut {
-			if c.Msg == e.ID && c.Version == e.Version && e.TextCut == 0 {
-				reads = append(reads, store.Read{Key: c.Key, Version: c.Version})
-			}
-		}
-	}
-	_, _, err = s.seen(ctx, label, reads)
-	return err
 }
 
 func (s *Surface) Seen(ctx context.Context, agent string, reads []store.Read) ([]SeenResult, error) {
 	label, err := s.label(agent)
 	if err != nil {
+		return nil, err
+	}
+	res, _, err := s.seen(ctx, label, reads)
+	return res, err
+}
+
+// SeenCut is Seen for a reader that has no way to get the rest of a cut text,
+// as a worker's tool: the start then stands for the whole. Any other reader has.
+func (s *Surface) SeenCut(ctx context.Context, agent string, reads []store.Read) ([]SeenResult, error) {
+	label, err := s.label(agent)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.m.st.ChangeShown(ctx, label, reads, store.ShownCut, store.ShownRest); err != nil {
 		return nil, err
 	}
 	res, _, err := s.seen(ctx, label, reads)

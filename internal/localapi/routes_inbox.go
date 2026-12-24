@@ -86,7 +86,11 @@ func inboxRoutes(mux *route, s *node.Surface) {
 			return SeenResp{}, &node.UserError{Code: node.ErrorInvalid, Msg: fmt.Sprintf("seen takes at most %d entries in one call", node.MaxInboxLimit)}
 		}
 		out := SeenResp{Results: []SeenResult{}}
-		res, err := s.Seen(ctx, r.Agent, readsOf(r.Entries))
+		seen := s.Seen
+		if r.Cut {
+			seen = s.SeenCut
+		}
+		res, err := seen(ctx, r.Agent, readsOf(r.Entries))
 		if err != nil {
 			return SeenResp{}, err
 		}

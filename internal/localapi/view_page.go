@@ -193,7 +193,9 @@ func viewPage(s *node.Surface) func(context.Context, ViewReq) (ToolInbox, error)
 		if err != nil {
 			return ToolInbox{}, err
 		}
-		return renderView(es, local, note), nil
+		out := renderView(es, local, note)
+		out.Completed = (&Entries{Entries: entriesOf(es)}).Completed()
+		return out, nil
 	}
 }
 

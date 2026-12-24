@@ -4,6 +4,7 @@ package node
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -130,11 +131,11 @@ func (s *Surface) Reported(ctx context.Context, agent string, reads []store.Read
 	s.board.printed(label)
 	outcomes := reads[:0:0]
 	for _, r := range reads {
-		if r.Version == "" { // the outcome of a request has no other state than seen
+		if strings.HasPrefix(r.Key, "q_") { // the outcome of a request has no other state than seen
 			outcomes = append(outcomes, r)
 		}
 	}
-	if err := s.m.st.Printed(ctx, label, reads); err != nil || len(outcomes) == 0 {
+	if err := s.m.st.ChangeShown(ctx, label, reads, store.ShownListed, store.ShownPrinted); err != nil || len(outcomes) == 0 {
 		return err
 	}
 	_, _, err = s.seen(ctx, label, outcomes)
@@ -193,7 +194,7 @@ func (l *waitLook) take(v *roomView, g *agentState, agent string, e Entry) (bool
 	case ok && shown.How == store.ShownPrinted:
 		l.printed = append(l.printed, read)
 		return false, nil
-	case ok && shown.How == store.ShownCut:
+	case ok && shown.How >= store.ShownCut:
 		return false, nil
 	}
 	l.fresh = append(l.fresh, read)

@@ -56,7 +56,9 @@ func (sh *shim) view(ctx context.Context, in inboxIn) (string, error) {
 		return sh.peek(ctx, in.Room, levels, in.MaxBytes)
 	}
 	var es localapi.Entries
+	var agent string
 	err := sh.call(ctx, func(a string) error {
+		agent = a
 		switch {
 		case in.Thread != "":
 			return sh.c.Call(ctx, "thread", localapi.ThreadReq{Agent: a, ID: in.Thread, After: in.After}, &es)
@@ -68,8 +70,11 @@ func (sh *shim) view(ctx context.Context, in inboxIn) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	out := sh.renderPage(ctx, es.Entries, levels, 0, 0)
-	return pageJSON(out)
+	text, err := pageJSON(sh.renderPage(ctx, es.Entries, levels, 0, 0))
+	if err == nil {
+		sh.delivered(ctx, localapi.SeenReq{Agent: agent, Entries: es.Completed()})
+	}
+	return text, err
 }
 
 // boundedView is a view read without max_bytes: it sets the level, if one is
@@ -109,8 +114,9 @@ func (sh *shim) viewPage(ctx context.Context, in inboxIn, soft bool, levels []lo
 		budget = max(node.MinInboxBytes, budget-(len(with)-len(empty)))
 	}
 	var out inboxOut
-	err := sh.call(ctx, func(agent string) error {
-		out = inboxOut{}
+	var agent string
+	err := sh.call(ctx, func(a string) error {
+		agent, out = a, inboxOut{}
 		return sh.c.Call(ctx, "view_page", localapi.ViewReq{
 			Agent: agent, Room: in.Room, Before: in.Before, Limit: in.Recent,
 			Skipped: in.Skipped, Thread: in.Thread, After: in.After, MaxBytes: budget,
@@ -120,11 +126,16 @@ func (sh *shim) viewPage(ctx context.Context, in inboxIn, soft bool, levels []lo
 	if err != nil {
 		return "", err
 	}
-	out.Levels, out.LevelsUnlisted = head.Levels, head.LevelsUnlisted
+	seen := localapi.SeenReq{Agent: agent, Entries: out.Completed}
+	out.Levels, out.LevelsUnlisted, out.Completed = head.Levels, head.LevelsUnlisted, nil
 	if len(out.Messages) > 0 {
 		out.CompactPreviews()
 	}
-	return pageJSON(out)
+	text, err := pageJSON(out)
+	if err == nil {
+		sh.delivered(ctx, seen)
+	}
+	return text, err
 }
 
 func (sh *shim) peek(ctx context.Context, room string, levels []localapi.RoomLevel, budget int) (string, error) {

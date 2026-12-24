@@ -96,6 +96,8 @@ var (
 	ErrAckNotAddressed = refuse(ErrorNotAllowed, "this message is not addressed to you; reply to it instead")
 	ErrAckNotShown     = refuse(ErrorNotShown, "you have not been shown this message's text yet: read it first "+
 		"(inbox, or its thread, recent or skipped view)")
+	ErrAckCut = refuse(ErrorNotShown, "you have only the start of this message's text: read it whole first "+
+		"(inbox with its thread) before you report it handled")
 	ErrAckTextChanged = refuse(ErrorNotShown, "this message has new text since you were shown it: read it again "+
 		"(inbox, or its thread view) before you report it handled")
 	ErrReplyTextChanged = refuse(ErrorNotShown, "the message you reply to has new text since you were shown it: "+

@@ -21,7 +21,7 @@ bash only through a quoted heredoc ([security](../../SECURITY.md)). Replies carr
 follows `parent` down from the message, held or not, and misses replies
 below a reply not held (G3). The inbox tool's `recent` (1 to 50) reads a
 room's last messages through `history`. None of these three marks anything
-seen. A reply goes to its
+seen, but for a cut message it gives whole (D207, below). A reply goes to its
 parent's author unless the sender names addressees (D10).
 
 The inbox checks each message against its author's previous heads once
@@ -320,7 +320,7 @@ run `a2p2 ack` (`TestARepeatedReplyAlsoReportsTheOriginalHandled`,
 
 **A reply marks what it answers as seen.** The transaction that writes an
 agent's reply also confirms the parent for that agent, if a read (inbox,
-thread, recent or skipped) showed it the current version. Unread stays a
+thread, recent or skipped) gave it the current version whole. Unread stays a
 message no read showed, and one edited since; the new text is still news. An
 edit after the reply is told as usual. A reply with files that waits marks the
 parent when it is sent. A later `seen` of it answers `already_seen`
@@ -356,7 +356,8 @@ history hints. One page budget covers the merged entries. Multiple rooms
 cannot be combined with a thread or `a2p2 level`.
 
 **When a message counts as read (D207).** One rule for the CLI and MCP: a
-message is read when its text was given whole to the agent.
+message is read when its whole current text was given to the agent and the
+agent's program reported that it delivered it.
 
 - `inbox` marks what it returned whole, after the CLI has written it. An
   answer lost after that is found with `recent` or `a2p2 history`.
@@ -365,12 +366,25 @@ message is read when its text was given whole to the agent.
   its own filters cover it. The agent has had a turn in between. An `inbox`
   read before that returns the same mail again and marks it. So a wait that
   nobody read loses nothing.
-- A message cut to fit a page stays unread and leads every page, until a
-  thread view or a page with room for it gives it whole.
-- `--peek`, thread views, history, the hook and every signal mark nothing.
+- A message cut to fit a page stays unread and leads every page. `seen` answers
+  `cut`, a reply leaves it unread, and `ack` is refused. When a thread view,
+  history or a larger page then gives it whole, that entry says `completes`, and the
+  program sends `seen` once it has written the answer. An answer that was lost,
+  or an edit made in between, leaves it unread.
+- A worker's tool cannot read the rest, so its `seen` says `cut: true`: the
+  start then counts as the whole.
+- `--peek`, the hook and every signal mark nothing, and so do thread views and
+  history apart from the cut messages they complete.
+
+One place decides whether an agent may lack the rest of a text (`cutTexts` in
+`internal/node/cut.go`); `seen`, the next wait, a reply and `ack` ask it
+(`TestNothingMarksAMessageReadOfWhichOnlyTheStartWasGiven`,
+`TestAViewThatGivesACutMessageWholeMarksItReadOnlyOnceReported`,
+`TestAnEditBetweenTheViewAndItsReportStaysUnread`).
 
 The state is in the table `shown`, with the version: `how` is 0 for listed, 1
-for printed by a wait and 2 for cut. It survives a restart of the daemon.
+for printed by a wait, 2 for cut and 3 for cut and given whole since. It
+survives a restart of the daemon.
 
 While mail printed by a wait is still unread, the hooks leave it out
 (`hookSilence`, 4 hours): under Antigravity the hook runs on the very turn

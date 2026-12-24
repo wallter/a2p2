@@ -76,7 +76,8 @@ func (m *Machine) Showed(ctx context.Context, room, agent string, es []Entry, in
 }
 
 // showed records what a read showed the agent. Of an inbox read it leaves out,
-// and returns, the messages that passed says must not be shown.
+// and returns, the messages that passed says must not be shown. In any other
+// view it marks the entries that complete a cut one.
 func (m *Machine) showed(ctx context.Context, room, agent string, es []Entry, inbox bool) (gone map[string]bool, err error) {
 	var rows []store.Shown
 	var gen int64
@@ -85,6 +86,11 @@ func (m *Machine) showed(ctx context.Context, room, agent string, es []Entry, in
 		current = func(rd *store.Reader, rows []store.Shown) (_ []store.Shown, err error) {
 			gone, err = passed(rd, agent, room, es)
 			return slices.DeleteFunc(rows, func(r store.Shown) bool { return gone[r.Key] }), err
+		}
+	} else {
+		current = func(rd *store.Reader, rows []store.Shown) ([]store.Shown, error) {
+			cut, err := rd.CutShown(agent, room)
+			return append(rows, cutTexts(cut).complete(es)...), err
 		}
 	}
 	for _, e := range es {
