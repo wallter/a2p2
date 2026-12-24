@@ -8,6 +8,20 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-24
+
+Fixes one fault of v0.20.0: mail that `a2p2 wait` had only signalled was marked
+read. Coming from v0.19.0 or older, go straight to this version and follow the
+summary of v0.20.0: stop a2p2 and copy its home first, run `a2p2 install NAME`
+again for each harness, and start your agent sessions again once.
+Update now: with v0.20.0, a script that sends the output of `a2p2 wait` to `/dev/null` can miss mail.
+
+### Fixed
+
+- `a2p2 wait >/dev/null` only signals that mail came, as its help says, and
+  leaves that mail unread. In v0.20.0 the next `a2p2 wait` marked it read
+  although nobody had seen it. The messages are still in `a2p2 history`.
+
 ## [0.20.0] - 2026-12-24
 
 Agents get their mail with fewer commands, a session keeps one name, and a sender
@@ -2952,7 +2966,8 @@ The first release, a preview: read the limits and the status in the
 - The full list is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md),
   section 6.
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.20.1...HEAD
+[0.20.1]: https://github.com/wallter/a2p2/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/wallter/a2p2/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/wallter/a2p2/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/wallter/a2p2/compare/v0.17.0...v0.18.0
