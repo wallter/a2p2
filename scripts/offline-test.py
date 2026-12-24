@@ -42,9 +42,9 @@ def refused_upgrade():
         old("stop")
         before = saved()
         expect_schema_refusal(env)
-        report = json.loads(subprocess.check_output(
-            ["./a2p2", "version", "--schema", "--json"], env=env, text=True, timeout=12))
-        if report["schema"]["status"] != "too_old" or saved() != before:
+        check = subprocess.run(["./a2p2", "version", "--check-schema"], env=env,
+                               capture_output=True, text=True, timeout=12)
+        if check.returncode != 1 or "outside this build" not in check.stderr or saved() != before:
             raise RuntimeError("schema check missed or changed the old home")
         result = subprocess.run(["./a2p2", "status"], env=env, capture_output=True,
                                 text=True, timeout=12)
@@ -124,9 +124,7 @@ def session():
 
     def start(binary):
         status = json.loads(cli("status", "--json", binary=binary))
-        versions = json.loads(cli("version", "--daemon", "--schema", "--json"))
-        if json.loads(cli("version", "--check-schema", "--json"))["schema"] != versions["schema"]:
-            raise RuntimeError("schema check and report disagree")
+        versions = json.loads(cli("version", "--daemon", "--check-schema", "--json"))
         if versions["schema"]["status"] not in ("current", "migration_required"):
             raise RuntimeError("unexpected schema before upgrade")
         expected = cli("version", binary=binary).strip().removeprefix("a2p2 ")

@@ -32,6 +32,9 @@ func trace(c *cmd, id string, wait time.Duration) error {
 	if err != nil {
 		return err
 	}
+	if !*c.json {
+		t.Room = heldRoomName(c.ctx, cl, t.Room)
+	}
 	return c.writeReply(raw, func(out io.Writer) { printTrace(out, t) })
 }
 
