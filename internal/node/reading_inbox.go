@@ -103,9 +103,12 @@ func (m *Machine) showed(ctx context.Context, room, agent string, es []Entry, in
 		switch {
 		case inbox:
 			rows = append(rows, store.Shown{Key: e.Key, Version: e.Version, Msg: e.ID, How: howShown(e)})
+			if listed(e) { // a thread view may have shown it without the list
+				rows = append(rows, textMark(e))
+			}
 
-		case e.Kind == EntryMessage && e.Version != "" && (mailFor(e, m.ID, agent) || len(e.Files) > 0 || e.FilesPending):
-			rows = append(rows, store.Shown{Key: store.TextMarkKey(e.ID), Version: e.Version, Msg: e.ID})
+		case e.Kind == EntryMessage && e.Version != "" && (mailFor(e, m.ID, agent) || listed(e) || e.FilesPending):
+			rows = append(rows, textMark(e))
 		}
 	}
 	changed, err := m.st.ShowAt(ctx, agent, room, gen, rows, current)
@@ -116,8 +119,24 @@ func (m *Machine) showed(ctx context.Context, room, agent string, es []Entry, in
 	return gone, err
 }
 
+// listed reports whether the entry says what its files are, or that they will
+// not be known.
+func listed(e Entry) bool { return len(e.Files) > 0 || e.FilesNote != "" }
+
+// textMark is the receipt of a view that is no inbox read.
+func textMark(e Entry) store.Shown {
+	m := store.Shown{Key: store.TextMarkKey(e.ID), Version: e.Version, Msg: e.ID}
+	if e.FilesPending {
+		m.How = store.ShownNoList
+	}
+	return m
+}
+
 func howShown(e Entry) int {
-	if e.TextCut > 0 {
+	switch {
+	case e.FilesPending: // before a cut: nothing then stands for the whole of it
+		return store.ShownNoList
+	case e.TextCut > 0:
 		return store.ShownCut
 	}
 	return store.ShownListed

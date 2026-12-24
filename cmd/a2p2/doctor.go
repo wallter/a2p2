@@ -18,11 +18,26 @@ import (
 )
 
 func doctor(c *cmd, args []string) error {
-	if err := c.fs.Parse(args); err != nil {
+	wait := c.fs.Int("wait", 0, "instead of checking, wait up to this many seconds (at most 120) for something that needs you")
+	if err := c.fs.Parse(permute(c.fs, args)); err != nil {
 		return errUsage
 	}
 	if c.fs.NArg() > 0 {
-		return usagef("a2p2 doctor: takes no arguments")
+		return usagef("a2p2 doctor [--wait SECONDS]: takes no arguments")
+	}
+	if c.flagSet("wait") {
+		waitMS, err := waitSeconds(*wait)
+		if err != nil {
+			return err
+		}
+		checks, err := alertChecks(c, waitMS)
+		if err != nil {
+			return err
+		}
+		if len(checks) == 0 {
+			checks = []harness.Check{{Name: "waiting for you", OK: true, Info: "nothing"}}
+		}
+		return c.printChecks(c.stdout(), checks, "")
 	}
 	exe, _ := os.Executable()
 	return runDoctor(c, c.stdout(), harness.Options{Binary: exe})
@@ -91,6 +106,9 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 			err = cl.Call(c.ctx, "status", localapi.StatusReq{OpenFiles: true}, &st)
 			add("local API", err, fmt.Sprintf("machine %s, %d room(s), %d agent(s)", machineShown(st.Node, st.IDShared), len(st.Rooms), len(st.Agents)), "")
 			if err == nil {
+				alerts, err := alertChecks(c, 0)
+				add("waiting for you", err, fmt.Sprintf("%d thing(s)", len(alerts)), "")
+				warns = append(warns, alerts...)
 				if st.OpenFiles != nil {
 					checks = append(checks, openFilesCheck(*st.OpenFiles))
 				}
@@ -139,6 +157,15 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 	hs := harness.Doctor(o)
 	checks = append(checks, warns...)
 	checks = append(checks, hs...)
+	hint := ""
+	if !harness.AnyConnected(hs) {
+		hint = noHarnessHint()
+	}
+	return c.printChecks(w, checks, hint)
+}
+
+// printChecks prints the lines, then hint, and fails if any line did.
+func (c *cmd) printChecks(w io.Writer, checks []harness.Check, hint string) error {
 	bad := 0
 	for _, ch := range checks {
 		if !ch.OK && ch.Status == "" {
@@ -168,8 +195,8 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 				fmt.Fprintf(out, "      fix: %s\n", ch.Fix)
 			}
 		}
-		if !harness.AnyConnected(hs) {
-			fmt.Fprintln(out, noHarnessHint())
+		if hint != "" {
+			fmt.Fprintln(out, hint)
 		}
 		if err := out.Flush(); err != nil {
 			return err

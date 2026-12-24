@@ -180,12 +180,14 @@ The rule is `node.AgentActive`; the daemon marks each writer in its reply.
 does not keep an agent listed. `status --all` lists every agent, and the JSON
 of `room list` every writer.
 
-**Quiet rooms (`node/quiet_rooms.go`).** The same lists leave out a room in
-which nothing was written and no membership changed for `IdleAfter`, that no
-listed agent waits for by name or reads at a level of its own, and that holds
-no mail for the reader (the person, for `status` and `peers` of the CLI).
-The local room is never quiet. The list says how many it left out. A quiet
-room works as before.
+**Quiet rooms (`node/quiet_rooms.go`).** A list of rooms prints a line only
+for a room that says something, and counts the others in one. A room says
+nothing for an agent (`whoami`, `status --agent`) if it has no unread mail, no
+wait names it and the agent reads it at its usual level. `status` and `peers`
+also list every room shared with another machine and one that waits for the
+person. The local room is always listed. `--all` lists every
+room; the JSON of a short list has the count (`quiet_rooms`). A quiet room
+works as before.
 
 **Quiet inbox checks (D132).** An empty read, peek or history view
 needs the local room ID only if it lists subscription levels. The shim skips
@@ -549,7 +551,7 @@ aside; no text in it has passed its expiry; and it is under 15 seconds old.
 The version and the wake are read before the walk, so a change made during a
 walk ends it. Short-id marks are worked out on a copy at every use. Status,
 alerts, requests and sent files are not kept. `/api/seen` uses the same walk,
-and one `a2p2 alerts --wait` call keeps its own for its questions while it
+and one `a2p2 doctor --wait` call keeps its own for its questions while it
 checks faults and allowances each second.
 
 The page's history version combines the
@@ -693,7 +695,7 @@ the definitions match the protocol, and `TestToolDefinitionsFitTheTokenBudget`
 enforces the 4,000-byte limit. The count by each model family's own
 tokenizer has not been measured.
 
-**Not modelled: alerts (A3).** `a2p2 alerts --wait` returns on a request
+**Not modelled: alerts (A3).** `a2p2 doctor --wait` returns on a request
 for a person, a fork, text missing for a day, a question for the person,
 networking that is on but cannot listen, or a room whose other members
 have all refused this machine as not a member for at least 10 minutes.

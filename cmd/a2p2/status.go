@@ -115,9 +115,9 @@ func status(c *cmd, all bool) error {
 			fmt.Fprintln(out, "allowed  while you were away (a2p2 allow dismiss marks it as read, a2p2 allow stop ends it)")
 			printPermissions(out, st.Permissions)
 		}
-		fmt.Fprintf(out, "files    %s held of %s on this machine\n", sizeText(st.Files.Held), sizeText(st.Files.Budget))
+		fmt.Fprintf(out, "files    %s held of %s on this machine\n", display.FormatBytes(st.Files.Held), display.FormatBytes(st.Files.Budget))
 		if st.Files.Unknown > 0 {
-			fmt.Fprintf(out, "         %d unknown files (%s) under blobs/ in the state directory, left alone: a2p2 did not write them\n", st.Files.Unknown, sizeText(st.Files.UnknownBytes))
+			fmt.Fprintf(out, "         %d unknown files (%s) under blobs/ in the state directory, left alone: a2p2 did not write them\n", st.Files.Unknown, display.FormatBytes(st.Files.UnknownBytes))
 		}
 		if st.UIFault != "" {
 			fmt.Fprintln(out, "ui       off: "+display.EscapeDisplay(st.UIFault))
@@ -148,7 +148,7 @@ func status(c *cmd, all bool) error {
 			}
 			files := ""
 			if r.Files != nil {
-				files = fmt.Sprintf("  files: %s, %s held", r.Files.Mode, sizeText(r.Files.Held))
+				files = fmt.Sprintf("  files: %s, %s held", r.Files.Mode, display.FormatBytes(r.Files.Held))
 			}
 			fmt.Fprintf(out, "  %-20s machines: %d%s\n", name, len(r.Members), files)
 			if r.MayBeRemoved {
@@ -159,7 +159,7 @@ func status(c *cmd, all bool) error {
 			}
 		}
 		if quiet > 0 {
-			fmt.Fprintf(out, "  and %d quiet %s (a2p2 status --all lists all)\n", quiet, plural(quiet, "room"))
+			fmt.Fprintf(out, "  and %d more %s with nothing new (a2p2 status --all lists all)\n", quiet, plural(quiet, "room"))
 		}
 		for _, q := range st.Quarantined {
 			fmt.Fprintf(out, "  %-20s %s\n", display.EscapeDisplay(q.Label)+" ("+q.ID+")", node.QuarantineText)

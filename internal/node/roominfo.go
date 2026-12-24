@@ -31,7 +31,7 @@ type LogChange struct {
 
 func RecordForkText(n int) string {
 	return "Signed records conflict at " + positionsText(n) + " in this room. See a2p2 room list ROOM for record IDs. " +
-		"For 24 hours after each machine's latest conflict, a2p2 alerts lists the machine and what to check."
+		"For 24 hours after each machine's latest conflict, a2p2 doctor lists the machine and what to check."
 }
 
 type ForkInfo struct {

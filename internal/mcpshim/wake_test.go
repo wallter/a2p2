@@ -89,7 +89,7 @@ func TestWhoamiReflectsOnlyThisAgentsOpenWait(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if !strings.Contains(who.Wake, "filtered") || !strings.Contains(who.Wake, "--from") || !strings.Contains(who.Note, "Call MCP inbox now") || strings.Contains(who.Wake, "a2p2 wait") || strings.Contains(who.Wake, "--room") || len(who.Rooms) != 2 || who.Rooms[0].Unread != 1 || who.Rooms[0].Wait != "filtered" {
+	if !strings.Contains(who.Wake, "filtered") || !strings.Contains(who.Wake, "--from") || !strings.Contains(who.Note, "Call MCP inbox now") || strings.Contains(who.Wake, "a2p2 wait") || strings.Contains(who.Wake, "--room") || len(who.Rooms) != 1 || who.Rooms[0].Unread != 1 || who.Rooms[0].Wait != "filtered" {
 		t.Fatalf("during wait: %+v", who)
 	}
 	ok(t, b, "send", map[string]any{"room": "team", "text": "private team mail", "to": []string{id}})

@@ -144,8 +144,7 @@ func printFiles(w io.Writer, e localapi.Entry, as string) {
 		fmt.Fprintf(w, "    file %s  %s  %s\n         sha384 %s\n", display.EscapeDisplay(f.Name), sizeText(f.Size), state, f.SHA384)
 	}
 	if e.FilesPending {
-
-		fmt.Fprintf(w, "    files: has files; their list is not here yet. See it later with: a2p2 inbox --thread %s\n", entryID(e))
+		fmt.Fprintln(w, "    files: has files; their list is not here yet. It stays unread until it is: run a2p2 inbox again.")
 	}
 	if e.FilesNote != "" {
 		fmt.Fprintf(w, "    files: %s\n", e.FilesNote)

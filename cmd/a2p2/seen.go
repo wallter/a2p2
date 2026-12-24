@@ -89,7 +89,7 @@ func seenReason(x localapi.SeenResult) string {
 	case node.SeenVersionChanged:
 		return "the message changed after it was shown; read it again with a2p2 inbox --peek"
 	case node.SeenCut:
-		return "you have only the start of its text; read it whole with a2p2 inbox --thread " + node.ShortID(x.Key)
+		return "you have only the start of its text, or its list of files was not here; read it again with a2p2 inbox --thread " + node.ShortID(x.Key)
 	case node.SeenAmbiguous:
 		return "several start like this; give the full one: " + escapeAll(x.Full, ", ")
 	}

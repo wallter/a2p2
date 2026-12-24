@@ -68,7 +68,7 @@ func TestPeersLeavesOutAgentsThatAreNotActiveAndSaysSo(t *testing.T) {
 	}
 	p, s := read()
 	// alice and the person, who is listed however long ago they were here.
-	if len(p.Local) != 2 || !strings.Contains(s, `"agent":"`+aid) || !strings.Contains(s, `"agent":"human@`) || p.Omitted != 2 || len(p.Rooms) != 2 ||
+	if len(p.Local) != 2 || !strings.Contains(s, `"agent":"`+aid) || !strings.Contains(s, `"agent":"human@`) || p.Omitted != 2 || len(p.Rooms) != 1 ||
 		len(p.Rooms[0].Agents) != 1 || p.Rooms[0].Omitted != 2 || strings.Contains(s, "old-1@") || strings.Contains(s, "old-2@") {
 		t.Fatalf("roster: %s", s)
 	}

@@ -3,6 +3,8 @@ package main
 import (
 	"errors"
 	"fmt"
+
+	"github.com/wallter/a2p2/internal/node"
 )
 
 // whoami is the MCP tool's name for status --agent of the agent this shell is.
@@ -15,7 +17,7 @@ func whoami(c *cmd, args []string) error {
 	}
 	if *name != "" {
 		if err := sessionCanBeNamed(*name); err != nil {
-			return err
+			return refusal(node.ErrorNotAllowed, "%s", err)
 		}
 		c.nameSession = *name
 	}

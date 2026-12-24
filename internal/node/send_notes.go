@@ -182,13 +182,40 @@ func (s *Surface) postNote(ctx context.Context, in SendInput, sent Sent) string 
 	var note string
 	if in.Room == "" && in.ReplyTo == "" && sent.Room == s.local {
 		if shared, err := s.usableRooms(ctx); err == nil && len(shared) > 0 {
-			note = "Sent to local, which stays on this machine; for another machine name its room. "
+			note = "Sent to local, which stays on this machine; name a room to reach another. "
 		}
 	}
-	if !core.MarkedForEveryone(in.Text) {
+	if !core.MarkedForEveryone(in.Text) && s.someSkipPosts(ctx, in.Agent, sent.Room) {
 		note += "Agents at the default level do not see it: start it with " + core.EveryoneMark + ", or address them by name."
 	}
 	return strings.TrimSpace(note)
+}
+
+// someSkipPosts reports whether an unmarked post of the room is left out for
+// somebody: another machine, whose agents' levels are not known here, or an
+// active agent of this one at level addressed. A failure says yes.
+func (s *Surface) someSkipPosts(ctx context.Context, sender, room string) bool {
+	st, err := s.r.State(room)
+	if err != nil || slices.ContainsFunc(st.Members, func(n string) bool { return n != s.m.ID }) {
+		return true
+	}
+	label, err := s.label(sender)
+	if err != nil {
+		return true
+	}
+	agents, err := s.m.st.Agents(ctx)
+	if err != nil {
+		return true
+	}
+	for _, a := range agents {
+		if a.Label == label || IsPerson(a.Label) || a.ID != s.agentID(a.Label, s.m.ID) || s.m.now().Sub(agentLatest(a)) > IdleAfter {
+			continue
+		}
+		if level, err := s.m.Level(ctx, room, a.Label); err != nil || level == store.LevelAddressed {
+			return true
+		}
+	}
+	return false
 }
 
 // personNote says where this machine's person finds the message.

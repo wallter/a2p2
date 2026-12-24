@@ -46,7 +46,7 @@ var commandGroups = []struct {
 		{"install", installSynopsis("install"), "Connect a harness to a2p2: its MCP server and hooks."},
 		{"uninstall", installSynopsis("uninstall"), "Remove what install added to a harness's settings."},
 		{"ui", "a2p2 ui [--print]", "Open the local web page; --print only prints its address. The address works once, within 30 seconds: do not log or share it.\n  At a terminal only, never in an agent's shell, unless --person is given."},
-		{"doctor", "a2p2 doctor", "Check the daemon and each harness connection, and say what to fix."},
+		{"doctor", "a2p2 doctor [--wait SECONDS]", "Check the daemon and each harness connection, say what waits for you and what to fix. --wait only waits for a question, request or room problem and prints it."},
 	}},
 	{"Talking", []commandHelp{
 		{"send", "a2p2 send [flags] TEXT...   (or the text on stdin)", "Post a message to a room, or to agents: --to AGENT@MACHINE (repeatable, or a,b), or @name in the text. The answer says who may not read it soon.\n  Start a room post with @everyone to include agents at level addressed; one that starts with FYI wakes nobody. Your own messages do not appear in your unread inbox; use a2p2 history to review them.\n  Text whose encoded body is over 16384 bytes exits 6: use --file PATH or split it. --replaces ID \"\" withdraws a message; blank stdin never withdraws."},
@@ -75,10 +75,9 @@ var commandGroups = []struct {
 		{"net check", "a2p2 net check [HOST:PORT | --invite [TOKEN]]", "Can this machine reach its members, can they reach it, and what to do."},
 		{"secret", "a2p2 secret send --room R (--to-machine ID | --room-members) [--ttl 30m] < FILE | exec ID --env VAR -- CMD... | list | revoke ID", "Hand a secret to other machines of a room through memory only, never in a message, and run a command with it in an environment variable.\n  Off unless config.json has \"secrets\": true."},
 		{"allow", "a2p2 allow setup --room ROOM [--machine ID]... | setup --join --from ID | list | stop [ID] | dismiss [ID]", "Let agents on this computer connect two computers while you are away (1 hour; over that, at most 7 days, needs each computer's full id).\n  At a terminal only, but for list."},
-		{"alerts", "a2p2 alerts [--wait SECONDS]", "List alerts, or wait for one."},
 	}},
 	{"This machine", []commandHelp{
-		{"status", "a2p2 status [--all | --agent AGENT [--listening] | --fingerprint]", "Rooms, agent IDs and networking. Quiet rooms and agents are counted; --all lists every one. --agent shows one agent (a local label or the exact ID\n  from whoami) and leaves a stopped daemon alone; add --listening to check only for an open wait."},
+		{"status", "a2p2 status [--all | --agent AGENT [--listening] | --fingerprint]", "Rooms, agent IDs and networking. Rooms with nothing new and inactive agents are counted; --all lists every one. --agent shows one agent (a local label or the exact ID\n  from whoami) and leaves a stopped daemon alone; add --listening to check only for an open wait."},
 		{"whoami", "a2p2 whoami [--all] [--name NAME | --as LABEL]", "This agent's ID, rooms, levels and unread counts, as status --agent gives them. --name gives the session a name for its MCP tools, shell commands and hooks."},
 		{"peers", "a2p2 peers", "The same as status: rooms, agents and other machines."},
 		{"version", "a2p2 version [--daemon] [--check-schema] [--json]", "Show the CLI version. --daemon compares it with the running daemon. --check-schema reads the home's database schema and fails\n  for one this build cannot use; a missing database passes. No mode starts a daemon or changes data."},

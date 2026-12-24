@@ -18,7 +18,7 @@ func TestAGuessedFlagNamesWhatToRunInstead(t *testing.T) {
 		{"wait", []string{"--not-from", "x"}, notFlagsGone},
 		{"send", []string{"--body", "hi"}, textIsAnArgument},
 		{"reply", []string{"-m", "x", "hi"}, textIsAnArgument},
-		{"history", []string{"--all-rooms"}, "unknown flag -all-rooms; a2p2 history -h lists its flags"},
+		{"history", []string{"--all-rooms"}, "unknown flag --all-rooms; a2p2 history -h lists its flags"},
 		// Flags of another command are unknown here.
 		{"doctor", []string{"--person"}, "unknown flag -person; a2p2 doctor -h lists its flags"},
 	} {

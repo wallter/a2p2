@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -80,8 +81,8 @@ func (in *SendInput) check() error {
 	}
 	blank := strings.TrimSpace(in.Text) == ""
 	switch {
-	case in.Replaces != "" && (in.ReplyTo != "" || len(in.To) > 0 || len(in.Choices) > 0):
-		return userErr("replaces takes only new text and files: the addressees, parent and choices stay as they were")
+	case in.Replaces != "" && (in.ReplyTo != "" || len(in.Choices) > 0):
+		return userErr(replacesTakes)
 	case withFiles && in.ClientRef != "":
 		return userErr("a send with files takes no client_ref")
 	case withFiles && len(in.Choices) > 0:
@@ -101,6 +102,35 @@ func (in *SendInput) check() error {
 	return checkSecretText(in.Text, in.Choices, in.AllowSecret)
 }
 
+const replacesTakes = "replaces takes new text and files, and the same addressees or none; the parent and choices stay, " +
+	"so leave them out. To change who it is for, send a new message"
+
+// sameAddressees refuses a replacement that names others than the message has.
+func (s *Surface) sameAddressees(ctx context.Context, label string, in SendInput) error {
+	route, err := s.sendRoom(ctx, label, in.Room, in.Replaces, "", in.ClientRef, in.To)
+	if err != nil {
+		return err
+	}
+	var was []core.Addressee
+	if err := s.m.view(ctx, route.room, func(v *roomView) (err error) {
+		was, err = replacedAudience(v, in.Replaces)
+		return err
+	}); err != nil {
+		return err
+	}
+	d := Draft{Room: route.room}
+	if !in.toAll() {
+		if err := s.addressTo(ctx, route, in.To, &d); err != nil {
+			return err
+		}
+	}
+	same := !in.toAll() && len(d.To) == len(was) && !slices.ContainsFunc(d.To, func(a core.Addressee) bool { return !slices.Contains(was, a) })
+	if !same {
+		return userErr(replacesTakes)
+	}
+	return nil
+}
+
 // Send writes one message. Every way to send goes through it.
 func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 	label, err := s.label(in.Agent)
@@ -115,6 +145,12 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 	}
 	if err := s.resolveIDs(ctx, &in.ReplyTo, &in.Replaces); err != nil {
 		return Sent{}, err
+	}
+	if in.Replaces != "" && len(in.To) > 0 {
+		if err := s.sameAddressees(ctx, label, in); err != nil {
+			return Sent{}, err
+		}
+		in.To = nil
 	}
 	to := in.To
 	if in.toAll() {
