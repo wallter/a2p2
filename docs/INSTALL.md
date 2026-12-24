@@ -18,9 +18,9 @@ release. To reproduce a setup, use one tag for the script and the binary, in a
 fresh directory, and read the script before the last line.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/v0.20.1/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/wallter/a2p2/v0.21.0/install.sh -o install.sh
 cat install.sh
-A2P2_VERSION=v0.20.1 sh install.sh
+A2P2_VERSION=v0.21.0 sh install.sh
 ```
 
 The script checks the binary against `SHA256SUMS` of the same release. That

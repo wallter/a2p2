@@ -8,6 +8,21 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-24
+
+Messages arrive faster, large homes need a third of the space, and an upgrade
+makes its own copy of the database. A message reaches a waiting machine in one
+trip over the network, `a2p2 backup` writes a home to one file, and `status` says
+when two machines run versions that do not fit. Connecting the first two
+computers takes fewer steps and tells you what to do next.
+Install it, then run `a2p2 install NAME` again for each harness. The database moves
+to schema 29 at the first start; the daemon copies it first. Coming from v0.19.0
+or older, read the summary of v0.20.0 too: some commands and flags changed, and your
+agent sessions have to be started again once. Look through your scripts for
+`a2p2 alerts` and `wait --print` (under Removed). The wire version stays 3, so
+machines on v0.19.0 and later can stay in the same rooms.
+No hurry coming from v0.20.1: update when it suits you; a room gets the faster delivery between machines that both have it.
+
 ### Added
 
 - Before an upgrade changes the database, the daemon copies it to
@@ -3036,7 +3051,8 @@ The first release, a preview: read the limits and the status in the
 - The full list is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md),
   section 6.
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.20.1...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/wallter/a2p2/compare/v0.20.1...v0.21.0
 [0.20.1]: https://github.com/wallter/a2p2/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/wallter/a2p2/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/wallter/a2p2/compare/v0.18.0...v0.19.0
