@@ -67,6 +67,5 @@ the exact versions used in end-to-end runs.
 | I6 | partly | 1 | [`make offline-test`](TESTING.md#optional-checks) traces a session with networking off (no IP traffic) and the two-machine demo (loopback only), and checks that the executable is unchanged. Other platforms, delayed activity and networks beyond loopback are not tested. |
 | L1 | met | 5 | `TestASendWithAFileWaitsForThePersonAndTheReaderFetchesIt`, `TestAnAgentMayNotFetchAFileItWasNotShown`, `TestImplementationAgreesWithTheModelOnAttachmentSchedules` |
 
-Principles P1–P6 and the limits in section 6 are not rows. Each limit in
-section 6 becomes a scenario in step 0 that shows the limit behaving as
-described.
+Principles P1–P6 are not rows. The limits of section 6 have their own table
+at its end.

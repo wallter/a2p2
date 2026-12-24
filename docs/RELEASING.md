@@ -135,13 +135,14 @@ publish that commit untested. Do not tag by hand.
    None of these paths has been run yet.
 5. `make verify-release VERSION=vX.Y.Z` (needs `gh`, signed in). It waits
    for the release workflow, checks that the release has exactly the six
-   binaries, `SHA256SUMS`, `THIRD_PARTY_NOTICES.md` and `sbom.spdx.json`, downloads each of them by name into a
+   binaries, `SHA256SUMS`, `THIRD_PARTY_NOTICES.md`, `sbom.spdx.json` and
+   `a2p2.sigstore.json`, downloads each of them by name into a
    temporary directory, checks that `SHA256SUMS` has exactly one line for
    each binary and no other line, checks every binary's checksum, runs
    `gh attestation verify` on every binary (pinned to this repository's
    `release.yml`, the tag with `--source-ref` and a GitHub-hosted runner;
-   it fails if there is none), checks the notices and the SBOM for an
-   attestation too and the SBOM for SPDX 2.3, the tag and the Go modules,
+   it fails if there is none), checks the notices, the SBOM and `SHA256SUMS`
+   for an attestation too and the SBOM for SPDX 2.3, the tag and the Go modules,
    then checks that this machine's binary
    reports the tag, rebuilds that one target from a temporary clone of the
    tag with the Go version the binary names and compares the bytes (it says
@@ -190,6 +191,7 @@ has two files for the code inside the binaries (D84):
 (the BSD, MIT and Apache-2.0 licences ask for it with a binary), and
 `sbom.spdx.json`, an SPDX 2.3 SBOM of the built linux/amd64 binary from
 `go version -m`. Neither is in `SHA256SUMS`, which lists the binaries only.
+`a2p2.sigstore.json` is the attestation bundle of the release.
 
 Keep `modernc.org/libc` at the [exact version SQLite requires](https://pkg.go.dev/modernc.org/sqlite#hdr-Fragile_modernc_org_libc_dependency).
 Check the selected SQLite module’s `go.mod` before changing either version.
@@ -203,7 +205,8 @@ in both `make check` and the release build.
 
 From version 0.3.0,
 the release workflow also makes a GitHub artifact attestation (SLSA build
-provenance) for the binaries, the notices and the SBOM before it publishes. It is signed through the
+provenance) for the binaries, `SHA256SUMS`, the notices and the SBOM before
+it publishes. It is signed through the
 public Sigstore instance, so each release adds a public log entry that
 names the repository, the commit and the workflow. Every action in the
 workflows is pinned to a full commit SHA with its release tag in a

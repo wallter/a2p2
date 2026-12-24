@@ -92,18 +92,16 @@ CHECK_STEPS := fmt vet windows licences trace recipes docs web-js install-test r
 check:            ## everything CI runs except lint/vuln (which need network), steps at the same time
 	@scripts/heavy.py scripts/gate.sh $(foreach s,$(CHECK_STEPS),$(s)='$(MAKE) --no-print-directory PKGS=./... $(s)')
 
-fuzz:             ## short fuzz smoke run across all native fuzz targets; FUZZTIME=10m for a long one
-	$(GO) test ./internal/core -run '^$$' -fuzz '^FuzzParseRecord$$' -fuzztime $${FUZZTIME:-20s}
-	$(GO) test ./internal/core -run '^$$' -fuzz '^FuzzParseEntry$$' -fuzztime $${FUZZTIME:-20s}
-	$(GO) test ./internal/core -run '^$$' -fuzz '^FuzzDecodeToken$$' -fuzztime $${FUZZTIME:-20s}
-	$(GO) test ./internal/core -run '^$$' -fuzz '^FuzzStrictJSON$$' -fuzztime $${FUZZTIME:-20s}
-	$(GO) test ./internal/core -run '^$$' -fuzz '^FuzzParseManifestAndKey$$' -fuzztime $${FUZZTIME:-20s}
-	$(GO) test ./internal/node -run '^$$' -fuzz '^FuzzDecodePullWire$$' -fuzztime $${FUZZTIME:-20s}
-	$(GO) test ./internal/node -run '^$$' -fuzz '^FuzzDecodeDialBackAndJoin$$' -fuzztime $${FUZZTIME:-20s}
-	$(GO) test ./internal/store -run '^$$' -fuzz '^FuzzFileURI$$' -fuzztime $${FUZZTIME:-20s}
-	$(GO) test ./internal/daemon -run '^$$' -fuzz '^FuzzCheckSDDL$$' -fuzztime $${FUZZTIME:-20s}
-	$(GO) test ./internal/display -run '^$$' -fuzz '^FuzzEscapeDisplay$$' -fuzztime $${FUZZTIME:-20s}
-	$(GO) test ./internal/display -run '^$$' -fuzz '^FuzzLabelKey$$' -fuzztime $${FUZZTIME:-20s}
+FUZZ_TARGETS := core.FuzzParseRecord core.FuzzNewRecordRoundTrip core.FuzzParseEntry \
+  core.FuzzNewEntryRoundTrip core.FuzzDecodeToken core.FuzzStrictJSON \
+  core.FuzzParseManifestAndKey node.FuzzDecodePullWire node.FuzzDecodeDialBackAndJoin \
+  store.FuzzFileURI daemon.FuzzCheckSDDL display.FuzzEscapeDisplay \
+  display.FuzzLabelKey
+fuzz: $(FUZZ_TARGETS:%=fuzz-%) ## every fuzz target, FUZZTIME (20s) each; FUZZTIME=10m for a long run, -j4 side by side
+# Without -fuzzminimizetime=1x Go spends up to 60 s shrinking each new input
+# and counts none of it, so a short run tries almost nothing.
+fuzz-%:
+	$(GO) test ./internal/$(basename $*) -run '^$$' -fuzz '^$(patsubst .%,%,$(suffix $*))$$' -fuzztime $${FUZZTIME:-20s} -fuzzminimizetime=1x $(FUZZFLAGS)
 
 # The deep random differential tests at other seeds, one after another
 # (about two minutes a seed). A failure logs its operations; reduce them
@@ -153,7 +151,7 @@ check-linux:      ## go vet and the race tests on Linux in a container (needs Do
 model:            ## the delivery-model tests at full bounds, without the race detector (under a minute alone)
 	A2P2_MODEL_FULL=1 $(GO) test -count=1 -timeout 30m -run AgreesWithTheDeliveryModel ./internal/node
 
-# check, lint, vuln, check-linux, model and chaos at the same time, each to its
+# check, lint, vuln, check-linux, model, fuzz and chaos at the same time, each to its
 # own log in .prerelease/; on a pass on a clean tree it writes
 # .prerelease/stamp, which make tag requires (scripts/prerelease.sh).
 prerelease:       ## the local gate before a tag, steps at the same time; writes the stamp make tag needs

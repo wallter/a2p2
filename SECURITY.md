@@ -2,10 +2,18 @@
 
 ## Report a vulnerability
 
-Use GitHub's private vulnerability reporting for this repository. Include
-the output of `a2p2 version`, your OS, and steps to
-reproduce. Keep invite tokens, local UI links and private room content out of
-reports.
+Report it privately with GitHub's [private vulnerability
+reporting](https://github.com/wallter/a2p2/security/advisories/new). Include
+the output of `a2p2 version`, your OS, and steps to reproduce. Keep invite
+tokens, local UI links and private room content out of reports.
+
+Only the newest release gets fixes. A fix comes as a new release with a
+GitHub security advisory, and the changelog says who should update. a2p2
+does not check for updates, so watch the releases. The reporter is credited
+in the advisory unless they ask not to be. Testing on your own machines is
+welcome; do not test against other people's machines or rooms.
+
+A computer lost or stolen: [what to do](recipes/lost-or-stolen-computer.md).
 
 ## Trust and access
 
@@ -70,12 +78,14 @@ an invite.
   change starts full buckets. A member that hangs can hold this machine's
   3 slots for it for up to 30 s at a time, delaying other rooms' requests
   to it.
-- An admitted member can also fill your disk up to the stated limits:
-  there is no per-member quota, and its valid messages stay until the
-  30-day prune (D22). It can open record streams, which slow the room and
-  stay after its removal, and send badly signed data, which delays other
-  rooms. The remedy is to admit only people you trust, to remove the
-  member, and to leave the room.
+- An admitted member can also fill your disk. Files stop at the [stated
+  limits](docs/REQUIREMENTS.md#6-limits-in-plain-words). Message text has
+  no total limit: each message is bounded and pruned after 30 days (D22),
+  there is no per-member quota, and a2p2 does not watch free disk space. A
+  member can also open record streams, which slow the room and stay after
+  its removal, and send badly signed data, which delays other rooms. The
+  remedy is to admit only people you trust, to remove the member, and to
+  leave the room.
 - Anyone with a valid unused invite can present it. A person on the admin
   machine still approves the joining machine and the terms. Keep invites
   private and verify the joining machine's fingerprint before approval.
@@ -156,20 +166,6 @@ an invite.
   host name, which your resolver looks up, so that whoever runs that
   name's DNS sees when your machine is awake. Both are accepted for now.
 
-  Changed from 0.2.3: a listener on a port below 1024 other than 443, and
-  a plain link-local address (a direct cable or a bridge), are no longer
-  learned from another machine's word, only from an invite. An address
-  an older version stored that the rule refuses is kept and not dialled,
-  even one where the member's key completed a handshake, unless an
-  invite you accepted gave it; `a2p2 status`, `a2p2 doctor` and `a2p2 net
-  check` show it with why, and it goes once it has failed for a day and
-  5 tries. A member known only by such addresses is no longer dialled;
-  its own requests still carry messages both ways if it can reach you.
-  To have one dialled, ask that member's person for an invite and run
-  `a2p2 join` with it (a member can join again). Two machines on one
-  computer still work through the invite's address: the one that joined
-  dials the inviter, and a third reaches the others through the machine
-  it joined, not directly.
 - An admin can sign entries that wait for a second admin, and each other
   admin's machine asks its person about them: at most 32 at a time per
   room. One signing admin gets more than four of them only from places no
@@ -200,10 +196,9 @@ an invite.
   A new room's label may not read as `local` (in any case, with spaces
   around it) and may not hold control, direction or invisible
   characters, except those the display keeps (a joiner inside an emoji,
-  or between letters of a script that needs one). A room from an older
-  version that is labelled `local` still loads; it is shown with its id
-  (its label, `#` and 8 hex of the id, the same for the life of the
-  room) and never resolves as the local room. Lookalike letters of other
+  or between letters of a script that needs one). A stored room
+  labelled `local` is shown with its id and never resolves as the local
+  room. Lookalike letters of other
   scripts are not detected.
 - Any member machine can post under any label, `human` included, and an
   agent id names a machine by a short id of 32 bits. What an agent
@@ -347,7 +342,9 @@ rails against mistakes and steered agents.
 
 - The daemon's Unix socket is in a private directory. Any program running
   as your OS user can use the socket and read your machine's state.
-  Messages are stored unencrypted in `a2p2.db` in the state directory.
+  Messages (`a2p2.db`) and the machine's key (`identity.key`) are stored
+  unencrypted in the state directory: whoever copies it is your machine.
+  Encrypt the disk.
 - Without `--as`, the CLI acts as your person, `human@<machine id>`, the
   id other members and agents take for you. So it refuses an empty
   `--as`. In a shell that a harness marks as its agent's (Claude Code,
@@ -409,9 +406,7 @@ rails against mistakes and steered agents.
 - `room leave` deletes the room's data here and asks at a terminal
   first, naming the room by its id. `status --json` leaves out the
   page's address and its code; `ui --print` prints it. `ui` takes no
-  `--json`. With a daemon of 0.2.3 or earlier still running, `ui` neither
-  opens nor prints its address, which carries that daemon's long-lived
-  token, and says to run `a2p2 stop`.
+  `--json`.
 - What an agent can attach. Text in a room can steer an agent into
   naming a path for a send. a2p2 refuses a2p2's own files (the machine
   key, the local key, the database, anything under the home but agents'
@@ -493,6 +488,18 @@ rails against mistakes and steered agents.
   on the way are followed one at a time and each must be yours or root's. On Windows the directories above the
   home are not checked. A client checks the home when it connects, and
   does not check which user serves the socket it dials.
+
+## Secrets you hand over
+
+`a2p2 secret` moves a secret from one machine to others and keeps it in
+memory only; it is off unless `config.json` has `"secrets": true`. It does
+not protect the value from a program running as you, from the command
+`secret exec` runs, or from swap and core dumps. A revoke reaches a machine
+only when it next pulls; until then the secret lasts to its expiry. No
+member has its own share of the 1 MiB store.
+
+Separately, message text that looks like a key or token is refused unless
+you pass `--allow-secret`. It is a guard rail and does not catch everything.
 
 ## What `a2p2 install` approves and writes
 
@@ -631,9 +638,10 @@ reports. What a host can still do, by the numbers:
   lookups a minute and each /64 160; a host with many /64s (a /48 has
   65,536) can make that many more, bounded only by its connection slots,
   and refuses no one else.
-- Not fill the log at the default level. Refused requests from keys that
-  share no room, and refused connections, are logged at Debug; one Info
-  line a minute says connections are being refused. A member's refused
+- Not fill the log. A pull refused because its key is not a member is an
+  Info line once an hour for a key, for at most 1,024 keys an hour. Refused
+  connections are logged at Debug; one Info line a minute says connections
+  are being refused. A member's refused
   requests reach Info 5 at once, then one per 10 s per key. At Debug
   each refusal is a line. Once `daemon.log` is over 10 MiB (checked
   every 10 seconds) its last 10 MiB are moved to `daemon.log.1`, so the
@@ -659,14 +667,16 @@ a second; a refused one is retried under the client's back-off.
 Release binaries are built by GitHub Actions from the tag, with no module
 or build cache, with CGO off and with `-trimpath`. Each release carries a
 `SHA256SUMS` file made in the same run; verify a binary against it before
-installing (see the [README](README.md#install)). From version 0.3.0, releases also
-carry a GitHub artifact attestation made by the release workflow. To check
+installing (see the [README](README.md#install)). Each release also carries
+a GitHub artifact attestation made by the release workflow. To check
 one from the release vX.Y.Z, run `gh attestation verify a2p2_<os>_<arch>
 --repo wallter/a2p2 --signer-workflow
 wallter/a2p2/.github/workflows/release.yml --source-ref refs/tags/vX.Y.Z
 --deny-self-hosted-runners` (needs the GitHub CLI). Without `--source-ref`
 an attested build of any other tag passes too. It proves which workflow
-and commit built the file, not that the code is safe. Releases up to 0.2.3 have none. The binaries are not
+and commit built the file, not that the code is safe. `SHA256SUMS` is
+attested too, and each release carries the attestation as
+`a2p2.sigstore.json` (pass `--bundle a2p2.sigstore.json`). The binaries are not
 code-signed or notarised.
 
 From the release after 0.19.0 a binary can be rebuilt from its tag, byte for
@@ -702,8 +712,7 @@ for the tag of the latest release and downloads and checks that tag.
 Someone who can edit releases can mark an older attested release as the
 latest, so for `latest` the installer cannot rule out getting an older
 release; set `A2P2_VERSION` to rule that out. Without the setting, the
-installer says the checksum does not show who built the file; a release
-up to 0.2.3 is refused with it.
+installer says the checksum does not show who built the file.
 
 The release workflow pins every action to a full commit SHA, so moving a
 tag of an action does not change what runs. It has two jobs. The build
@@ -712,56 +721,21 @@ and its checkout does not keep the token. The publish job holds the
 write, signing and attestation scopes, checks out nothing and runs no
 repository code: it checks the built files against `SHA256SUMS`, attests
 them and creates the release, after checking that the files are exactly
-the six binaries, `SHA256SUMS` and the notes, and that `SHA256SUMS` has
-exactly one line for each binary. `make check` refuses a workflow that
-names an action by tag or branch, keeps the checkout token, grants a
-write scope at the top level, or gives a write scope (quoted or not) to
-a job that checks out code or sets up Go. Its check reads lines, not
-YAML, so it also refuses what it does not follow: a tab in the
-indentation, a quoted key, a flow mapping, an anchor or alias, a `uses:`
-that does not start its line, and a job not at two spaces under `jobs:`.
-It reads every `.yml` and `.yaml` file in `.github/workflows`. Still open: a build
-job that runs a compromised pinned action or toolchain makes a binary
-that the publish job attests, since an attestation says which workflow
-ran, not that its inputs were honest. Whether the repository has
-immutable releases, tag protection or a protected release environment
-is a repository setting, not shown in these files.
+the six binaries, `SHA256SUMS`, the licence notices, the SBOM and the
+release notes, and that `SHA256SUMS` has exactly one line for each binary. `make check` refuses a workflow that
+breaks these rules ([the rules](scripts/workflows.sh)). Still open: a
+build job that runs a compromised pinned action or toolchain makes a
+binary that the publish job attests, since an attestation says which
+workflow ran, not that its inputs were honest. Whether the repository has
+immutable releases, tag protection or a protected release environment is a
+repository setting, not shown in these files.
 
-Both installers check the install directory and every directory above
-it, and refuse these cases:
-
-- `install.sh`: a directory every user may write without the sticky bit;
-  one owned by another user than you or root; a symbolic link owned by
-  another user; and one a group may write (by its mode bits) when that
-  group has a member other than you and root. The members are the
-  group's listed members and the users whose primary group it is, as
-  `getent` lists them (on macOS, `dscacheutil` and `dscl`). On macOS it
-  also refuses a group whose members are implied rather than listed:
-  `everyone` (12), `localaccounts` (61), `netaccounts` (62), and any
-  group `dsmemberutil` says the account `nobody` is in. When it cannot
-  list a group's members it prints a note and installs. It checks each part of
-  the path as written, with trailing slashes taken off, and each symbolic
-  link it meets adds the path that link names, checked the same way, so
-  the real directories and those above them are checked too. It makes
-  missing directories with mode 0755 whatever the umask, and checks the
-  whole path again after it made them. It does not read access control
-  lists (ACLs), nested groups, or accounts of a network directory that
-  the system does not list, and it does not refuse a sticky directory
-  every user may write, such as `/tmp`: a directory you made there is
-  still yours.
-- `install.ps1`: a junction or symbolic link anywhere in the path; a
-  directory owned by an account other than you, SYSTEM, Administrators
-  or TrustedInstaller; a directory whose access list it cannot read; and
-  an install directory that any other account may write, delete, change
-  the access list of or take ownership of, including through entries
-  that pass only to new files. A directory above it is refused when
-  another account may delete a child, delete it, change its access list
-  or take ownership. It makes a missing directory with an access list of
-  its own already in place (you, SYSTEM, Administrators; nothing
-  inherited), checks that it is a real folder, still empty and yours, and
-  checks the whole path again before it copies the file. The
-  [installer rehearsal](scripts/install-test.ps1) covers fresh directory
-  creation and replacement. It does not test access by another account.
+Both installers refuse an install directory, or one above it, that another
+user could change ([what `install.sh`
+refuses](docs/INSTALL.md#which-install-directories-installsh-refuses)).
+`install.ps1` also refuses junctions and symbolic links in the path.
+Neither reads every access rule: `install.sh` reads no access control
+lists, and the Windows check is not tested with a second account.
 
 See the [design](docs/DESIGN.md), [protocol](docs/PROTOCOL.md)
 and [limits](docs/REQUIREMENTS.md#6-limits-in-plain-words).
