@@ -91,7 +91,6 @@ func TestOverTLSAPeerWhoseOnlyAddressTheRuleRefusesGetsTheRefusalNotATransportFa
 }
 
 func TestOverTLSADeadAddressIsATransportFailure(t *testing.T) {
-	set(t, &pullTLSTimeout, 300*time.Millisecond)
 	a, b := newPM(t, "alice", true), newPM(t, "bob", false)
 	room := group(t, a, b)
 	closed, err := net.Listen("tcp", "127.0.0.1:0")
