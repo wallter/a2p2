@@ -24,7 +24,6 @@ const agyFresh = `{
 }
 `
 
-
 func agyHookCheck(t *testing.T, o Options) Check {
 	t.Helper()
 	for _, c := range Doctor(o) {

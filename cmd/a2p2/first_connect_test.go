@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/wallter/a2p2/internal/core"
-	"github.com/wallter/a2p2/internal/surfacetest"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/surfacetest"
 	"github.com/wallter/a2p2/internal/wire"
 )
 
