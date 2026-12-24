@@ -140,7 +140,8 @@ deadline.
 **Old processes.** `doctor` lists MCP servers, waits and wake hooks that
 started before the running binary was installed (`ps`; on Linux the process's
 own executable tells another installation apart), with what to do about each.
-Windows lists none.
+On Linux those of another `A2P2_HOME` are left out; elsewhere the line says they
+may be of one. Windows lists none.
 
 **Daemon open files (D145).** `doctor` asks for the daemon’s soft
 file descriptor limit and current usage in its existing status request.
@@ -438,8 +439,11 @@ knows that nothing was sent, says so once and keeps the text. When a page of
 the tab ends, by a reload, a fresh link or a sign-out after a restart, it puts
 the drafts of all rooms and the half-written answers into the tab's
 `sessionStorage` under `a2p2.drafts`; the next page takes them out and restores
-them. The sign-out screen says that they are kept. If a2p2 comes back on
-another port, the tab's storage does not follow.
+them. The sign-out screen says that they are kept. The daemon keeps the page's
+last port in `page.port` in its home and tries it first, so the tab finds it
+again, also when the usual port was taken. With `ui` set in `config.json`, that
+address comes first. If a2p2 comes back on another port, the tab's storage does
+not follow.
 
 The sidebar shows who works first: the roster of agents above the room list,
 each with its own scroll area. Rooms that wait for the person come first, then
@@ -625,8 +629,8 @@ list, closed at first, its open state kept over refreshes, newest first:
 each row draws who and where as a question card does, the text escaped on
 one line and cut by the style's ellipsis, never markup, and "Show" (the
 room and the thread) and "Clear". "Clear" does for a reply what "Mark
-handled" does for a question: a confirmed seen, then the
-handled report with the version drawn, and the same retry. "Clear all", inside
+handled" does for a question: one call that sends the handled report for the
+version drawn and then marks it read. "Clear all", inside
 the list so that it shows only when the replies do, does that for exactly the replies drawn at the press,
 one after another, and never for a question, a request or a reply that
 arrives afterwards. The "Needs you" count leaves the replies
@@ -635,24 +639,18 @@ stays until the person replies or marks it handled, and marking approves
 nothing. On narrow screens the question and request panel scrolls
 independently and takes at most 55% of the main view so the room
 composer stays reachable. A card opens the thread of its question. After an
-answer the section says to whom it went, and the focus moves to the next card. With two or more questions, a
+answer the section says to whom it went, the card goes at once, so that it
+cannot be answered twice, and the focus moves to the next card. What is typed
+in a card stays when its question is edited. With two or more questions, a
 button beside the heading, "Mark all handled without replying", does for each
-what its own "Mark handled" does (a confirmed seen, then
-the handled report with the version drawn), one after another. It handles
+what its own "Mark handled" does, one after another. It handles
 only the messages, at the versions, drawn when it was pressed: a message
 that arrives or changes afterwards stays, one whose reply is being sent is
 left alone, and so is one with a draft reply typed in its card, which the
 outcome line says. The busy and draft state is taken at the press and looked
 at again before each card. A failure is shown as a single one is, named in the
-outcome line by who and first words, with a retry of its report when it has
-already left the list. The others are still handled. It never decides a
-request or touches an alert.
-
-A missing or malformed Seen result leaves the outcome unknown. The page
-keeps a retry unless Seen explicitly declined the key. While Seen or the
-report is in progress the retry is hidden and cannot run. Only a state
-request started after the last attempt ended can retire the retry by
-listing the question again. Its card then shows the same or newer text.
+outcome line by who and first words and stays listed, to be pressed again. The
+others are still handled. It never decides a request or touches an alert.
 
 The reply box of each message is a text area that grows with its text (to a
 limit set in the page's style, then scrolls); as in the message box, Enter

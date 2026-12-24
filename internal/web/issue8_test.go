@@ -21,7 +21,7 @@ func TestThePageAnswersAtAnyLoopbackAddressButNotAtANameOrAnOutsideAddress(t *te
 	}
 }
 
-func TestAnAnswerToARoomWideQuestionWithChoicesAndNoHandledRequestSucceeds(t *testing.T) {
+func TestARoomWideQuestionWithChoicesCanBeMarkedHandled(t *testing.T) {
 	t.Parallel()
 	e := setup(t)
 	alice := e.agent(t, "alice")
@@ -33,14 +33,11 @@ func TestAnAnswerToARoomWideQuestionWithChoicesAndNoHandledRequestSucceeds(t *te
 	if len(qs) != 1 || qs[0].ID != q.ID {
 		t.Fatalf("questions %+v", qs)
 	}
-	if !e.seenOK(t, qs[0]) {
-		t.Fatal("seen was refused")
+	if c, b := e.do(t, "POST", "/api/ack", map[string]any{"id": q.ID, "version": qs[0].Version}, nil); c != 200 {
+		t.Fatalf("marking handled a question that asks for no report: %d %s", c, b)
 	}
-	if c, b := e.do(t, "POST", "/api/send", map[string]any{"text": "red", "reply_to": q.ID, "reply_version": qs[0].Version}, nil); c != 200 {
-		t.Fatalf("reply: %d %s", c, b)
-	}
-	if c, b := e.do(t, "POST", "/api/ack", map[string]any{"id": q.ID, "version": qs[0].Version}, nil); c != 200 || strings.Contains(string(b), `"error"`) {
-		t.Fatalf("the report that nobody asked for must not fail the answer: %d %s", c, b)
+	if left := e.questions(t); len(left) != 0 {
+		t.Fatalf("still listed: %+v", left)
 	}
 }
 

@@ -142,7 +142,7 @@ func TestAnIPv4OnlyDecisionAdvertisesNoIPv6(t *testing.T) {
 	if got := FamiliesText("192.168.1.5:7423"); !strings.Contains(got, "IPv4 only") {
 		t.Fatalf("%q", got)
 	}
-	if got := FamiliesText("0.0.0.0:7423"); !strings.Contains(got, "IPv4 and IPv6") || !strings.Contains(got, "For IPv4 only") {
+	if got := FamiliesText("0.0.0.0:7423"); !strings.Contains(got, "IPv4 and IPv6") || !strings.Contains(got, "For IPv4 only") || !strings.Contains(got, "a2p2 net on ") {
 		t.Fatalf("%q", got)
 	}
 }

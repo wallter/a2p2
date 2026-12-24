@@ -28,9 +28,9 @@ async function clearReply(m) {
   if (answering.has(m.key)) return;
   answering.add(m.key);
   try {
-    await finishQuestion(m, replyOnScreen);
+    await markHandled(m, replyOnScreen);
   } catch (e) {
-    S.outcome = "Could not clear " + questionName(m) + ": " + e.message + retryNote(m);
+    S.outcome = "Could not clear " + questionName(m) + ": " + e.message;
     S.sigs.n = "";
     refresh(true);
   } finally {
