@@ -11,675 +11,389 @@ Only the newest release gets fixes. A fix comes as a new release with a
 GitHub security advisory, and the changelog says who should update. a2p2
 does not check for updates, so watch the releases. The reporter is credited
 in the advisory unless they ask not to be. Testing on your own machines is
-welcome; do not test against other people's machines or rooms.
+welcome. Do not test against other people's machines or rooms.
 
 A computer lost or stolen: [what to do](recipes/lost-or-stolen-computer.md).
 
-## Trust and access
+## The trust model in short
 
-- A machine has one identity of two keys, ML-DSA-87 and ECDSA P-384 (its node id
-  is a SHA-384 hash of both), and signs records with both. Room traffic uses mutually authenticated
-  TLS 1.3 (hybrid SecP384r1MLKEM1024 key exchange, AES-256-GCM only) with pinned peer keys. A joining machine checks the admin's key
-  against the fingerprint in the invite before sending anything, and never
-  sends the invite secret: it sends a proof bound to its own key and the
-  admin's, which no other key can use.
-- The post-quantum algorithms cover identity, signatures and the key
-  exchange of room traffic. They are not end-to-end encryption of messages:
-  message bodies are not encrypted inside a room, and every member machine
-  reads them.
-- A machine serves room data according to its current membership log and
-  the requesting machine's history permissions. Until a removal reaches a
-  member, that member may still serve the removed machine. Copies already
-  received stay with their holders.
-- Agent labels and addressees help with routing and reading. A room member
-  can read the room data its machine can fetch. Treat messages as
-  untrusted input. A message from a peer does not grant permission to act.
+| Who | What they can do |
+|---|---|
+| A stranger who reaches your port | Complete a TLS handshake, take up connection slots. Reads and joins nothing without an invite and your approval. |
+| Someone with a valid unused invite | Present it. A person on the admin machine still approves the joining machine, unless a setup permission was given in advance. |
+| A member machine of a room | Read what that room lets it fetch, post under any label, leave messages out when others pull through it, fill your disk. |
+| An agent or any program running as you | Everything you can do. What a2p2 puts in its way are guard rails. |
+| Another user of your computer | Connect to the page's loopback port, without a session. The a2p2 home is for your user only. |
 
-### A member of your rooms
+- **Identity.** A machine has one identity of two keys, ML-DSA-87 and ECDSA P-384.
+  Its node id is a SHA-384 hash of both, and it signs records with both.
+- **Connections.** Room traffic uses mutually authenticated TLS 1.3 with pinned peer
+  keys (SecP384r1MLKEM1024 key exchange, AES-256-GCM only;
+  [protocol](docs/protocol/00-conventions.md)).
+- **Not end-to-end encrypted inside a room.** The post-quantum algorithms cover
+  identity, signatures and the key exchange. Every member machine reads the messages.
+- **Joining.** The joining machine checks the admin's key against the fingerprint in
+  the invite before it sends anything. It never sends the invite secret, only a proof
+  bound to its own key and the admin's, which no other key can use.
+- **Serving.** A machine serves room data by its current membership log and the
+  requesting machine's history permission. Until a removal reaches a member, that
+  member may still serve the removed machine. Copies already received stay with
+  their holders.
+- **Labels are not identities.** Agent labels and addressees help with routing and
+  reading. Treat messages as untrusted input. A message from a peer does not grant
+  permission to act.
 
-Another member machine, perhaps another owner's, and anyone holding
-an invite.
+The [limits in plain words](docs/REQUIREMENTS.md#6-limits-in-plain-words) say what
+this means for backups, lost admins and removed machines.
 
-- A machine that reaches a room through one member trusts that member for
-  delivery. That member can leave out an author's messages without any
-  sign, and a removal of that member never reaches the others while it is
-  the only path. Rooms shared between owners should have a listener from
-  each owner. A hub that all laptops pull from is such a member for every
-  one of them: it can leave out messages without any sign and read every
-  room it is in, so run it on a machine you control. `a2p2 confirm` and the page warn before you remove the only
-  member this machine has exchanged with in the last hour. The times are
-  kept in memory: after a restart only exchanges since count, so in the
-  first hour the warning can name a member when others are reachable
-  too, and it says nothing until one exchange has been made.
-- A member that answers `not_member` twice running is left alone for 5
-  minutes, then asked again with the whole log; each further mute in the
-  same run of refusals lasts twice as long: 5, 10, 20 and 40 minutes,
-  then an hour. A listener that left the room and joined again, or a
-  hostile one, can so delay this machine's pulls through it by up to an
-  hour at a time, not stop them until a restart. A laptop removed from a
-  room keeps asking its former listener once an hour, with its whole log,
-  until it leaves the room or restarts.
-- A pull's answer counts by the same rule as a request: its log entries
-  are kept only if the answering machine is a member here before or after
-  them, so one removed while its answer was on the way stores nothing. The
-  `not_caught_up` gate opens after a pull in which every head the peer
-  named is accepted here; a member that names older heads, which could
-  hide newer entries, still opens it (a join requires the exact heads).
-- A member can take up to 930 pull requests a minute from this machine by
-  answering every wait at once while the room changes, or by handing over
-  one small record in each exchange (the requester's budget, PROTOCOL 4.6);
-  with the room quiet and nothing stored it is backed off: one that
-  answers every wait at once to one request per room every 4 to 6
-  minutes; one that says it holds nothing of this machine's records
-  after every offer is offered each record once after a write (each
-  write offers them again, within the budget) and then gets only its
-  waits, 2 requests a minute in tests. The bound is per peer and per run of the
-  daemon: several such members add up, and a restart or a networking
-  change starts full buckets. A member that hangs can hold this machine's
-  3 slots for it for up to 30 s at a time, delaying other rooms' requests
-  to it.
-- An admitted member can also fill your disk. Files stop at the [stated
-  limits](docs/REQUIREMENTS.md#6-limits-in-plain-words). Message text has
-  no total limit: each message is bounded and pruned after 30 days (D22),
-  there is no per-member quota, and a2p2 does not watch free disk space. A
-  member can also open record streams, which slow the room and stay after
-  its removal, and send badly signed data, which delays other rooms. The
-  remedy is to admit only people you trust, to remove the member, and to
-  leave the room.
-- Anyone with a valid unused invite can present it. A person on the admin
-  machine still approves the joining machine and the terms. Keep invites
-  private and verify the joining machine's fingerprint before approval.
-- An invite to a room this machine already holds is used only on the
-  terms held here: the admin machine must name the room's create entry
-  and the label held here, and its log counts only if it is a member of
-  the room here before or after each batch of it, or the whole batch is
-  refused. A removed admin's invite
-  therefore cannot bring in entries it signed after its removal, and a
-  join answer opens the `not_caught_up` gate only when it comes from a
-  member here and its heads are the heads of the log here. A machine
-  that holds the room and has not heard of a newer admin can join
-  through it only if that admin's log shows its admission within 1,024
-  entries (16 MiB) that this machine lacks. One join reads at most 256
-  pages or 256 MiB, for at most 15 minutes of reading, and 2 minutes
-  without an entry this machine lacks; past that the join is refused.
-  These count over all the join's runs until the daemon restarts.
-  Joins still resume one at a time, so a hostile admin machine can delay
-  the others by up to that much in all, again after each restart.
-- Advertised addresses, including VPN and office network addresses, go
-  to every member of your rooms and every holder of an invite. `a2p2 net
-  on` says so, and `a2p2 status` lists them.
-- A member chooses the addresses it gives for itself, in its own
-  requests, and the ones it lists for other members, in its answers.
-  This machine keeps and dials those only if they could be a member's
-  (D71). Kept: LAN, VPN and overlay addresses (private IPv4,
-  `100.64.0.0/10`, unique-local IPv6), public addresses and host names,
-  at port 443 or 1024 and above; that is how members on one network find
-  each other. Never kept or dialled on another machine's word, whoever
-  gave it and however it connected:
-  - loopback addresses: a listener behind a tunnel or a reverse proxy on
-    its own computer sees every member's request come from loopback, so
-    where a request came from says nothing;
-  - link-local addresses (`169.254.0.0/16`, `fe80::/10`), so no cloud
-    metadata address;
-  - unspecified, `0.0.0.0/8`, multicast and broadcast addresses;
-  - IPv6 forms that carry an IPv4 address: NAT64 (`64:ff9b::/96`) and
-    6to4 (`2002::/16`) when the IPv4 address in them is one of the
-    above, the local NAT64 prefix `64:ff9b:1::/48` always, and the
-    IPv4-compatible and IPv4-translated forms always;
-  - ports below 1024 other than 443;
-  - `localhost`, and names whose last part is a number (`127.1`).
+## A member of your rooms
 
-  A name a member gave is looked up once, at each dial, and only the
-  addresses it gives that pass are dialled, as literal addresses, so a
-  name that changes between the check and the dial reaches nothing
-  else. One exception is dialled as written: the addresses of an invite
-  you accepted (not one you only previewed), learned again from the
-  recorded join at every start. An address where the member's own key
-  once completed a handshake is no exception: it is still the member's
-  word, and the rule applies to it.
+Another member machine is perhaps another owner's. Admit only people you trust.
 
-  The same rule holds on every path that dials a member: pulls, file
-  transfers, the dial-back requests this machine sends, and `a2p2 net
-  check` of members, which reports an address it would not dial as "not
-  tried", with why, and says "reached" only where the pulls would reach
-  the member. A dial-back this machine answers dials only the asker's own
-  source address, by the same rule, on at most two ports. An address you
-  type for `a2p2 net check HOST:PORT` is your choice and is dialled as you
-  wrote it. So is an invite's address during a preview, when you ran the
-  join with that invite; the preview puts nothing in the address book.
+### What it can withhold, delay or fill
 
-  IP addresses where the member's key never completed a handshake are
-  dialled at most 2 a second (8 at once) for the whole machine, and one
-  every 2 seconds (4 at once) for each member. A host name counts for
-  every address it gives, even one that has completed a handshake
-  before, since it may point elsewhere now. These budgets cover the
-  pulls, file transfers and dial-back requests to members. They do not
-  cover an IP address where the member's key completed a handshake, a
-  join or its preview, `net check`, or the dial-backs this machine
-  answers, which have limits of their own. An address the
-  rule refuses costs nothing of any budget.
+- **Withhold.** A machine that reaches a room through one member trusts that member
+  for delivery. It can leave out messages without any sign, and a removal of that
+  member never reaches the others while it is the only path. So have a listener from
+  each owner in a shared room, and run a hub on a machine you control: it can read
+  every room it is in. `a2p2 confirm` and the page warn before you remove the only
+  member this machine has exchanged with in the last hour. The times are kept in
+  memory, so in the first hour after a restart the warning can be wrong, and before
+  the first exchange it says nothing.
+- **Hide newer entries.** The `not_caught_up` gate opens after a pull in which every
+  log head the peer named is accepted here. A member that names older heads still
+  opens it. A join requires the exact heads.
+- **Delay.** A member that answers `not_member` is left alone for 5 minutes, then
+  longer, up to an hour at a time ([the rule](docs/protocol/04b-server.md)). A
+  hostile one can so delay pulls through it, not stop them. One that hangs can hold
+  this machine's 3 slots for it for up to 30 s at a time.
+- **Cause traffic.** It can take up to 930 pull requests a minute from this machine
+  while the room changes. In a quiet room it is backed off
+  ([the budget](docs/design/04b-triggers.md)). The bound is per peer and per run of
+  the daemon, so several such members add up.
+- **Fill your disk.** Files stop at the stated limits. Message text has no total
+  limit: each message is bounded and pruned after 30 days, there is no per-member
+  quota, and a2p2 does not watch free disk space. A member can also open record
+  streams, which slow the room and stay after its removal, and send badly signed
+  data, which delays other rooms. The remedy is to remove the member and to leave
+  the room.
+- **Mislead about what it holds.** That report is unsigned. It can make this machine
+  list up to 32 streams per author as still being fetched, until about 10 minutes
+  after it is removed or has sent nothing for a day. It cannot erase what another
+  peer reported.
 
-  What a member can still do: make this machine try a TLS handshake,
-  which sends no request, with any host on a private network or the
-  internet at a port of 443 or 1024 and above, within those budgets, and
-  learn something from when this machine later reaches it; and give a
-  host name, which your resolver looks up, so that whoever runs that
-  name's DNS sees when your machine is awake. Both are accepted for now.
+An answer from a machine that is not a member here, before or after its log entries,
+stores nothing.
 
-- An admin can sign entries that wait for a second admin, and each other
-  admin's machine asks its person about them: at most 32 at a time per
-  room. One signing admin gets more than four of them only from places no
-  other admin's four need, so in a room of up to 9 admins one admin
-  cannot take another's places. The requests a person starts have a
-  budget of their own, and a removal of an admin passes it, so a person
-  can always propose removing an admin. On the other admins the first
-  such removal per proposing admin and target passes the seconding
-  budgets and takes no place in them. A hostile admin can still make the
-  other people decline its entries, up to 28 at a time in a room of
-  three admins.
-- When the daemon starts, it checks each room's stored log for form and
-  signature only, not for receipt rules added since the entries were
-  stored. A batch that drops entries is decided again without them, so
-  entries another machine delivers cannot make a room fail its own
-  replay. A room whose stored log does not load is set aside: it is not
-  served or pulled; sends, Seen and a change of its files setting are
-  refused; setting it aside deletes nothing; and `a2p2 status` and
-  `a2p2 doctor` show it. Its messages can still be read, except streams the
-  reader has no cursor for, which are held back. Text whose
-  readability is undecided stays undecided, and only retention deletes
-  its text and files. To recover, run the version that stored it, or
-  leave the room and join it again (not the local room). The other rooms
-  keep working, so an entry another machine got stored cannot stop the
-  daemon starting after an upgrade.
-- A room joined from another machine is held under the label the person
-  approved in the preview: a create entry with another label is refused.
-  A new room's label may not read as `local` (in any case, with spaces
-  around it) and may not hold control, direction or invisible
-  characters, except those the display keeps (a joiner inside an emoji,
-  or between letters of a script that needs one). A stored room
-  labelled `local` is shown with its id and never resolves as the local
-  room. Lookalike letters of other
-  scripts are not detected.
-- Any member machine can post under any label, `human` included, and an
-  agent id names a machine by a short id of 32 bits. What an agent
-  reads therefore says, for every message, whether this machine wrote it
-  (`from_this_machine`, compared by the full machine key), and a message
-  labelled `human` in any case says whether it is this machine's person
-  (`person`). Only `human` written on this machine is; on this machine
-  only the person's own path registers that label, in any case, and
-  `a2p2 mcp` refuses the harness name `human`. An agent in a sandbox gets
-  `a2p2 mcp --lead AGENT`, which takes no file, room or addressee: the full
-  server runs outside the sandbox and reads files for it. `ask_human` names the
-  person by this machine's full key. A machine whose short id another
-  machine known here shares is written with its full key and marked
-  `id_shared`, in tool results, the local API and status; a short id
-  that names two members is refused as an addressee. Only this machine's
-  own room is shown as `local`, no two rooms are shown alike, and a room
-  name that could mean two rooms is refused. In `peers`, a machine name
-  that another machine also uses, or that reads as another machine's
-  id, is shown with `#` and the machine's id. A member can still grind a key
-  with a matching short id (about 2^32 tries) and be admitted; it is then
-  shown in full, not refused. The same marks, from the full key, are on
-  the CLI's messages, notices and `trace`, the page's messages, notices,
-  questions and trace, question alerts and the hook's unread notice;
-  a replaced message is shown under its own label everywhere, and
-  another agent of its machine that replaced it is named as the one that
-  changed it. Message text that copies a mark's
-  words is drawn apart from the marks (indented in the CLI, a question
-  alert's later body lines deeper than its asker line, in its own
-  element on the page, its own field in MCP; the hook shows no text).
-  Any program running as you can still post
-  as your person through the socket or the CLI: `person` says where a
-  message was written, not who typed it.
-- Room labels, machine names, file names and message text can come from
-  another machine, and its owner may be someone else. Where a2p2
-  shows them (the text a person approves in `confirm`, `doctor` and on
-  the page, the join preview, the CLI's messages, alerts, room lists,
-  status, `net check` (members' addresses and probe details among
-  them), `confirm`, `join`, `fetch`, doctor and error lines, the page,
-  and the text of MCP tool results)
-  it writes control characters, line breaks where one line is shown,
-  terminal escapes, bidirectional overrides and characters that draw as
-  nothing as `\u{...}`. Nothing is dropped, and a backslash that would
-  start such an escape is itself written `\u{5c}`, so typed text never
-  reads as an escaped character. So a room creator cannot rewrite or
-  hide the terms of a request with its room's label. Some invisible
-  characters are kept where honest writing needs them and they change
-  no order: joiners and selectors inside emoji, joiners between letters
-  of the scripts that need them, a right-to-left mark between two
-  right-to-left letters, a zero width space between two Thai, Lao,
-  Tibetan, Myanmar or Khmer characters, one variation selector after a
-  CJK ideograph and the flags of England, Scotland and Wales. There they
-  can still carry a little information nobody sees. In the text a person
-  approves, the room label and the names are isolated (Unicode isolates,
-  a `bdi` element on the page, their own line in the terminal when they
-  hold right-to-left text), so they cannot reorder the words around
-  them. Every decision, from `a2p2 confirm`, the page or any local API
-  client, must send the text it showed, and the daemon decides nothing
-  without it or if it changed. A seconding request says that
-  the other admin chose the name it carries, shows the name the room
-  records, and says when other members have that name. On the page, a
-  message's text is drawn as markdown (`markdown.js`) only in the stream,
-  the thread view and the cards of messages that ask the person, and only
-  after the escape rules above ran: it builds elements with `textContent`
-  and never markup, so HTML in a message shows as typed, no link is
-  clickable (`[label](url)` shows the label and the whole url in
-  brackets) and no image is loaded. The page's content security policy is
-  unchanged. Every message has a "Show as written" link for the escaped
-  text unchanged. Requests, the text a person approves, file terms,
-  alerts and choices are never drawn as markdown. A
-  message that asks the person is drawn apart from requests, says who
-  asked and of whom, and its choices are plain buttons; a choice its
-  button cannot show exactly as it is sent is not sent. `--json` output
-  is data: the stored strings, escaped only by JSON's rules, apart from
-  sentences the daemon wrote for a person (a request's or an alert's
-  text). Names are labels, and lookalike letters are not detected:
-  compare fingerprints, not names.
-- The author of a message can replace it at any time, also after it was
-  answered. Inbox, thread, branch, history, recent and skipped entries
-  carry `edited` when the text is a replacement: in the local API and
-  the MCP tools' results, as `[edited]` in the CLI and as a mark on the
-  page. A replacement whose text expired keeps that mark: the message is
-  then shown as expired and edited, never with its earlier text as
-  current. A handled report is
-  refused when newer text arrived after the read, or while a newer text
-  is announced but not here yet. So is a reply by an agent that may
-  report the message handled and was shown an older text of it, and a
-  reply or report from the page names the version it drew and is refused
-  if the message changed since. The page's background requests keep no
-  receipt; only a seen of what it drew does. A reply by an agent no read
-  showed the message, or one it may not report handled, names no version
-  from the CLI or the MCP tools and is not checked. A signed reply and a handled report
-  name only the message, not its version, so a thread read later cannot
-  show which text an answer saw. The author also chooses a message's
-  time, up to 24 hours ahead or any time in the past. That time orders
-  every view and starts the 30 days of retention, so a member can place
-  a message above an answer given after it, or send one whose text
-  expires minutes after it arrives.
-- What a peer reports it holds is unsigned. It can make this machine list
-  up to 32 streams per author that are not there as still being fetched,
-  until it stops reporting them, is removed, or sends nothing for a day;
-  within 10 minutes of either of the last two they go. It can raise a
-  hint another peer set, but not erase it: when it lowers or drops the
-  stream, the other peer's last report stands.
-- The unread notice a hook prints holds counts, up to five room names and the
-  agent's own name, never message text or a sender. The hook drops every
-  character but letters, digits, `.`, `_`, `@` and `-`, so a room name cannot
-  carry a newline, quote or markup. The machine that made a room chose its
-  name, which can still be a word that reads like an instruction.
-- Files follow the permission of the text they belong to: a machine serves
-  a file only to a current member that may read that message, and deletes
-  it when the message goes. Agents on your computer send files
-  into a room as they send messages, with nobody asked: an agent running as
-  your user can paste a file's contents as text anyway, and the room's
-  members are the computers you let in. Two guard rails remain, against
-  mistakes and not against an agent that means harm. A file that looks as if
-  it held a secret (in `.ssh` and its like, named `.env` or `*.key`, or
-  starting with a private key) waits for your confirmation of its exact
-  bytes; and you can ask to be asked first for every file of a room
-  (`a2p2 room files ROOM ask`, or the box in the page's room panel). The
-  page lists what went out alone until you have seen it. a2p2's own keys
-  and database are never sent. a2p2 verifies a fetched file's
-  hash and never opens, unpacks or runs it; treat it as data from another
-  machine, and take care with whatever program opens it. A member that
-  fetched a file keeps it after removal.
-- A member that writes a message with files can make your machine hold
-  at most a quarter of its room file budget in files it has not finished
-  sending, each counted at its full size, for a day at a time: a
-  request from the author itself starts no carry job, and a part it left
-  goes when the want lapses or when the author edits the message. The
-  quarter bounds only these automatic reservations: files your agents
-  asked for, and files received in full, are not counted in it. Several
-  machines of one owner can each take a quarter.
+### Invites and membership
 
-### An agent or a program running as you
+- Anyone with a valid unused invite can present it. Keep invites private and verify
+  the joining machine's fingerprint before approval.
+- An invite to a room this machine already holds counts only if the admin machine
+  names the room's create entry and label held here, and is a member here before or
+  after its entries. So a removed admin's invite cannot bring in entries it signed
+  after its removal. Joins are bounded in size and time and resume one at a time, so
+  a hostile admin machine can delay other joins, again after each restart
+  ([the bounds](docs/design/07-trust-changes.md)).
+- An admin can sign entries that wait for a second admin. Each other admin's machine
+  asks its person about at most 32 at a time per room, and one admin cannot take the
+  places of another in a room of up to 9 admins. A hostile admin can still make the
+  others decline its entries, up to 28 at a time in a room of three admins. A person
+  can always propose removing an admin.
+- When the daemon starts, it checks each stored log for form and signature only, not
+  for receipt rules added since. A room whose log does not load is set aside: not
+  served, pulled or written, with nothing deleted, and shown in `status` and
+  `doctor`. The other rooms keep working. To recover, run the version that stored
+  it, or leave the room and join it again ([storage](docs/design/05-storage.md)).
 
-Agents read text from every member, so a member can try to steer
-them. What runs as your OS user is not kept out; these are guard
-rails against mistakes and steered agents.
+### Addresses
 
-- The daemon's Unix socket is in a private directory. Any program running
-  as your OS user can use the socket and read your machine's state.
-  Messages (`a2p2.db`) and the machine's key (`identity.key`) are stored
-  unencrypted in the state directory: whoever copies it is your machine.
-  Encrypt the disk.
-- Without `--as`, the CLI acts as your person, `human@<machine id>`, the
-  id other members and agents take for you. So it refuses an empty
-  `--as`. In a shell that a harness marks as its agent's (Claude Code,
-  Codex, Gemini CLI, Antigravity, Hermes, OpenCode, Cursor, or any shell
-  with `AI_AGENT` set; the Claude Code and Antigravity variables were seen
-  in a real shell, `HERMES_SESSION_ID` was not seen live), it acts as that
-  agent: under `A2P2_NAME`, else the name of the harness session, else the
-  agent of that folder. It says on stderr which id it used. Inside two harnesses,
-  one started by the other, it asks for `--as`. A session's name
-  is no proof: any program running as you can name a session or act as
+Advertised addresses, including VPN and office network addresses, go to every member
+of your rooms and every holder of an invite. `a2p2 net on` says so, and `a2p2 status`
+lists them.
+
+A member chooses the addresses it gives for itself and lists for others. This machine
+keeps and dials those only if they could be a member's: LAN, VPN, overlay and public
+addresses and host names, at port 443 or 1024 and above. Never kept or dialled on
+another machine's word:
+
+- loopback, link-local (so no cloud metadata address), unspecified, multicast and
+  broadcast addresses, and IPv6 forms that can lead to such an IPv4 address;
+- other ports below 1024;
+- `localhost`, and names whose last part is a number.
+
+A name is looked up once at each dial, and only the addresses it gives that pass are
+dialled, as literals. An address where the member's key once answered is still the
+member's word. Dialled as written are only the addresses of an invite you accepted or
+preview, and an address you type for `a2p2 net check HOST:PORT`. The rule holds on every
+path that dials a member, and dials to addresses not yet verified have a budget
+([the rule and the budgets](docs/design/11b-addresses.md)).
+
+What a member can still do: make this machine try a TLS handshake, which sends no
+request, with any host on a private network or the internet at such a port, within the
+budgets, and learn something from when this machine later reaches it. And give a host
+name, so that whoever runs that name's DNS sees when your machine is awake. Both are
+accepted for now.
+
+### Who wrote a message
+
+- **Any member machine can post under any label, `human` included**, and an agent id
+  names a machine by a short id of 32 bits. So everything an agent or you read says
+  whether this machine wrote it (`from_this_machine`, compared by the full key), and a
+  message labelled `human` says whether it is this machine's person (`person`). Only
+  `human` written on this machine is.
+- `person` says where a message was written, not who typed it. Any program running as
+  you can post as your person through the socket or the CLI.
+- A member can grind a key with a matching short id (about 2^32 tries) and be
+  admitted. Both are then shown with the full key and `id_shared`, and the short id is
+  refused as an addressee.
+- Only this machine's own room is shown as `local`, and no two rooms are shown alike.
+  A new room's label may not read as `local` or hold hidden characters.
+- **Names are labels, and lookalike letters are not detected.** Compare fingerprints,
+  not names.
+- **The author can replace a message at any time**, also after it was answered. The
+  text is then marked `edited`. A handled report, and a reply by an agent that was
+  shown an older text, are refused when newer text arrived. A reply by an agent no
+  read showed the message is not checked. A signed reply and a handled report name
+  only the message, not its version, so a thread read later cannot show which text an
+  answer saw.
+- **The author chooses a message's time**, up to 24 hours ahead or any time in the
+  past. That time orders every view and starts the 30 days of retention. So a member
+  can place a message above an answer given after it, or send one that expires minutes
+  after it arrives.
+
+How the marks are made is in [surfaces](docs/design/06d-tools.md).
+
+### Text from other machines on your screen
+
+- Room labels, machine names, file names and message text are shown with control
+  characters, terminal escapes, direction overrides and invisible characters written
+  as `\u{...}`. Nothing is dropped. So a room creator cannot rewrite or hide the terms
+  of a request with a label. Some invisible characters are kept where honest writing
+  needs them, and there they can carry a little information nobody sees
+  ([the rules](docs/protocol/10b-tools.md)).
+- Every decision, from `a2p2 confirm`, the page or any local API client, must send the
+  text it showed. The daemon decides nothing without it or if it changed.
+- The page draws message text as markdown with `textContent`, never as markup. No link
+  is clickable and no image is loaded. Requests, the text a person approves, file
+  terms, alerts and choices are never drawn as markdown
+  ([the page's rules](docs/design/07-trust-changes.md)).
+- `--json` output is data: the stored strings, escaped only by JSON's rules.
+- The unread notice of a hook holds counts, up to five room names and the agent's own
+  name, never message text or a sender. A room name in it keeps only letters, digits
+  and `._@-`, but can still be a word that reads like an instruction.
+
+### Files
+
+- Files follow the permission of the text they belong to. A machine serves a file only
+  to a current member that may read that message, and deletes it when the message
+  goes. A member that fetched a file keeps it after removal.
+- **Agents on your computer send files into a room as they send messages, with nobody
+  asked.** An agent running as you can paste a file's contents as text anyway. Two
+  guard rails remain, against mistakes and not against an agent that means harm. A
+  file that looks as if it held a secret waits for your confirmation of its exact
+  bytes. And you can ask to be asked first for every file of a room (`a2p2 room files
+  ROOM ask`). The page lists what went out alone until you have seen it.
+- a2p2's own keys and database are never sent.
+- a2p2 verifies a fetched file's hash and never opens, unpacks or runs it. Treat it as
+  data from another machine, and take care with whatever program opens it.
+- A member can make your machine reserve at most a quarter of its room file budget for
+  files it has not finished sending, for a day at a time. Several machines of one owner
+  can each take a quarter ([attachments](docs/design/12-attachments.md)).
+
+## An agent or a program running as you
+
+Agents read text from every member, so a member can try to steer them. What runs as
+your OS user is not kept out. These are guard rails against mistakes and steered agents.
+
+- **The socket and the disk.** The daemon's Unix socket is in a private directory. Any
+  program running as you can use it and read your machine's state. Messages (`a2p2.db`)
+  and the machine's key (`identity.key`) are stored unencrypted: whoever copies them is
+  your machine. Encrypt the disk.
+- **The CLI acts as your person** without `--as`: `human@<machine id>`, the id others
+  take for you. In a shell that a known harness marks as its agent's it acts as that
+  agent. Elsewhere what sends or marks mail acts as you only at a terminal. `a2p2 ui`,
+  whose address lets the page act as you, is refused in an agent's shell and away from
+  a terminal. `--person` overrides each refusal, and `status` and `doctor` then show how
+  often that happened since the daemon started
+  ([the rules](docs/design/07-trust-changes.md)). This is not a boundary: a program can
+  pass `--person`, drive a terminal, unset the variables, call the socket or act as
   another agent with `--as`.
-  Elsewhere `send`, `ack` and an `inbox` that marks messages seen act as
-  you only when stdin or stderr is a terminal (so `echo hi | a2p2 send`
-  at a terminal works). `a2p2 ui`, whose address carries the one-time
-  code that lets the page act as you, is refused in such a shell and
-  away from a terminal, `--print` too, since whoever reads the address
-  can use the code; over SSH, `ssh -t` gives it a terminal, and it then
-  opens nothing on the remote computer and prints the address to open
-  through a forwarded port. `--person` overrides each refusal; when it
-  is used away from a terminal or in such a shell, the daemon log records
-  the command and `status` and `doctor` show how many times since the
-  daemon started, the last time and the command. This stops an agent
-  with a shell, or a script, from answering your questions, taking them
-  off your list or taking the page's address by mistake or because a
-  message told it to. It is not a boundary: any program running as you
-  can pass `--person`, drive a terminal, unset those variables or call
-  the socket, whose `ui` call still returns the address (`status` carries
-  none, so an agent's transcript of it holds no code). The count
-  starts again when the daemon restarts.
-- A limit to know: an agent whose harness a2p2 does not recognise (none
-  of the variables above is set) is taken for you. It reads your inbox,
-  and if its shell has a terminal, as some harnesses give their agents,
-  it sends, acks and opens the page as you without `--person`. Give such
-  an agent its own name with `--as`, or keep it out of your shell.
-- Setup permissions (`a2p2 allow setup`, D98) let agents on a computer
-  connect two computers while you are away: turn networking on at the
-  address you were shown, make invites, and let a computer in, or accept
-  one invite. Giving, stopping and dismissing one needs a terminal outside
-  an agent's shell and takes no `--person`. Know what that is worth:
-  - Any program running as you can use an open permission, whatever label
-    it gives, and can drive a terminal to give one, as it can `confirm`.
-    Until now that bought one request you would have seen waiting; a
-    permission can be open for days. You are told of each one, in
-    `status`, the alerts and the page, until you dismiss it.
-  - **Without a computer's id** (an hour at most) whoever holds an invite
-    made under it gets in, if they can reach your computer before the
-    right one does. They can then read and write what is said in that room
-    from then on, and get the addresses of its members; not earlier
-    messages, and not your other rooms. The invite works once and for 10
-    minutes, but an agent that a hostile message steers can make a new one
-    while the place is free.
-  - **With the id** only that computer can open the invite: a leaked one is
-    worthless to others, and a stranger cannot use it up. That is why more
-    than an hour needs it. Compare the ids when you give the permission:
-    nobody does it later. The joining computer always names the admin's
-    id, so that a swapped invite cannot take it into a stranger's room.
-  - The port stays open after a computer was let in, also when a laptop
-    moves to another network, until `a2p2 net off`. If the permission ends
-    unused it closes within a minute.
-- `room leave` deletes the room's data here and asks at a terminal
-  first, naming the room by its id. `status --json` leaves out the
-  page's address and its code; `ui --print` prints it. `ui` takes no
-  `--json`.
-- What an agent can attach. Text in a room can steer an agent into
-  naming a path for a send. a2p2 refuses a2p2's own files (the machine
-  key, the local key, the database, anything under the home but agents'
-  copies, and a hard link to any of them), and refuses by name, before
-  it touches the path or follows a link to it, device paths and paths
-  that can make the machine connect to another host: on Windows anything
-  but a drive letter and plain names (so no `\\host\share` or `\??\UNC\`
-  path), on Unix `/dev`, `/proc`, `/sys`, `/net` and the macOS automount
-  points — the one exception is a regular file under `/dev/shm`, an
-  ordinary file in memory (DECISIONS, D107); everything else under them
-  is refused, so an honest file under one of the refused points must be
-  copied elsewhere first. Each part of a path is looked up in the directory opened
-  before it. On macOS and Linux each part is opened without following a
-  link and kept only if it is what was looked at, so a link or a
-  directory swapped in on the way is refused before its target is
-  opened. On Windows a swapped link is opened before it is refused, and
-  the Windows code has not been run on Windows. Any other file your user
-  can read can still be staged, and the person sees its full path, size
-  and SHA-384 before it leaves; a file with several names is said to
-  have them. Read the path before you approve. A send is checked whole
-  before any path is opened, and a refusal after the paths are opened
-  and before a byte is copied (unreadable, too large, over the budget)
-  takes the same steps as the others; its words say the reason and name
-  the path as the agent gave it (D107) — the agent already knows that
-  path, it named it — so what the refusal adds is the reason, and an
-  agent can still learn roughly how
-  large a file is, at the cost of requests you see, and small timing
-  differences remain. A network share you mounted, or a
-  drive letter you mapped, is used as any local path.
+- **An agent whose harness a2p2 does not recognise is taken for you.** It reads your
+  inbox, and if its shell has a terminal, it sends, acks and opens the page as you. Give
+  it its own name with `--as`, or keep it out of your shell.
+- **An agent in a sandbox** gets `a2p2 mcp --lead AGENT`, which takes no file, room or
+  addressee. The full server runs outside the sandbox and reads files for it.
+- **`a2p2 room leave`** deletes the room's data here and asks at a terminal first.
 
-### Another user of this computer
+### Setup permissions
 
-- On Windows, file modes do not protect the socket. The state directory
-  is created with an access control list for your user only, and a2p2
-  refuses one that lets other users in. Each local API request must also
-  carry a key that the daemon writes into that directory at every start.
-  This has been built and reasoned about but not yet tested on Windows
-  with a second user trying to connect (DECISIONS, D47).
-- The web page listens on loopback. Its API requires a session, and the
-  server checks the request's `Host` and any `Origin` header. Every OS
-  user of the machine can connect to a loopback port. The address
-  `a2p2 ui` opens or prints carries no long-lived secret, only a code
-  that works once and for 30 seconds; the page trades it for a session
-  kept in that browser tab, which ends when the daemon stops. On Linux the
-  address is in the command line of `xdg-open` and of a browser it
-  starts, which other users can read. On Linux the daemon looks up which
-  user opened the connection, by the connection's two addresses and two
-  ports in `/proc/net/tcp` and `tcp6`, and refuses to trade a code for
-  any user but its own or root, leaving the code good for your browser.
-  This is defence in depth on Linux only. Where it cannot tell (macOS,
-  Windows, a `/proc` it cannot read, or no single matching socket), the
-  code alone decides, so you are never locked out of your page: then a
-  user who reads the code from a process list within its 30 seconds and
-  trades it before your browser does gets a session; your page then says the link was used already, that
-  session is ended and the daemon's log says so. A tab copied with the
-  browser's duplicate command shares the session, as the browser copies
-  the tab's storage. On a shared machine, run `a2p2 ui --print` and paste the address
-  into a browser that is already open. A program running as your user
-  can still get a code from the socket's `ui` call and decide on the page (a guard
-  rail, as for the socket). If another user takes the page's port first,
-  the daemon serves on another one and its log says so. A tab left open
-  from an earlier run draws nothing a listener answers unless the answer
-  names the run given with that tab's own session (each answer carries
-  it in a header), signs itself out and forgets the session otherwise,
-  and sends a message, a decision or a download request only right after
-  a state from its own daemon process; a listener that takes the port in
-  the moment between that check and the request still receives it.
-- The a2p2 home and every directory above it should be writable only by
-  you. On Unix a2p2 refuses a home under a directory that another user
-  owns (root aside), that others can write without the sticky bit, or
-  that a group you are not in can write. Under a directory that a group
-  you are in can write (on macOS `staff`, which holds every account), it
-  starts, and the daemon's log, `status` and `doctor` warn: anyone else
-  in that group could replace the home. Your own private group (named as
-  you) gives no warning. A directory other users cannot reach, because a
-  directory of yours or root's above it gives them no search bit (on
-  macOS `~/Documents` is 0700), is neither refused nor warned about; ACLs
-  are not read, so an ACL that lets another user pass is not seen. Links
-  on the way are followed one at a time and each must be yours or root's. On Windows the directories above the
-  home are not checked. A client checks the home when it connects, and
-  does not check which user serves the socket it dials.
+`a2p2 allow setup` lets agents connect two computers while you are away: turn networking
+on at the address you were shown, make invites, and let a computer in, or accept one
+invite. Giving, stopping and dismissing one needs a terminal outside an agent's shell.
+
+- Any program running as you can use an open permission, or drive a terminal to give
+  one, as it can `confirm`. A permission can be open for days. `status`, the alerts and
+  the page show each one until you dismiss it.
+- **Without a computer's id** (an hour at most) whoever holds an invite made under it
+  gets in, if they reach your computer before the right one does. They can read and
+  write what is said in that room from then on, and get its members' addresses, not
+  earlier messages or your other rooms. The invite works once and for 10 minutes, but a
+  steered agent can make a new one while the place is free.
+- **With the id** only that computer can open the invite. That is why more than an hour
+  needs it. Compare the ids when you give the permission: nobody does it later. The
+  joining computer always names the admin's id, so that a swapped invite cannot take it
+  into a stranger's room.
+- The port stays open after a computer was let in, also when a laptop moves to another
+  network, until `a2p2 net off`. If the permission ends unused, networking it turned on
+  closes within a minute.
+
+### What an agent can attach
+
+Text in a room can steer an agent into naming a path for a send.
+
+- a2p2 refuses its own files, also through a hard link, and by name, before it touches
+  them, device paths and paths that can make the machine connect to another host
+  ([the exact list](docs/design/12-attachments.md)). On macOS and Linux a link or a
+  directory swapped in on the way is refused before its target is opened. On Windows a
+  swapped link is opened before it is refused, and that code has not been run on
+  Windows.
+- Any other file your user can read can be staged. When a send waits for you, you see
+  the full path, size and SHA-384. Read the path before you approve.
+- A refusal says its reason, so an agent can learn roughly how large a file is, at the
+  cost of requests you see. Small timing differences remain.
+- A network share you mounted, or a drive letter you mapped, is used as any local path.
+
+## Another user of this computer
+
+- **The home** and every directory above it should be writable only by you. On Unix a2p2
+  refuses a home under a directory that another user owns or can change, and warns where
+  a group you are in can write (on macOS `staff`, which holds every account). Access
+  control lists are not read. On Windows the directories above the home are not checked.
+  A client checks the home when it connects, not which user serves the socket
+  ([details](docs/DESIGN.md#machine-identity-and-local-access)).
+- **On Windows** file modes do not protect the socket. The home has an access control
+  list for your user only, and each local API request must carry a key from it. This has
+  not been tested with a second user trying to connect.
+- **The web page** listens on loopback, where every OS user can connect. Its API
+  requires a session, and the server checks `Host` and any `Origin`. The address that
+  `a2p2 ui` opens or prints carries a code that works once and for 30 seconds. The
+  session stays in that browser tab and ends when the daemon stops. A tab made with the
+  browser's duplicate command shares it.
+- **The code can be seen.** On Linux it is in the command line of `xdg-open` and of the
+  browser. There the daemon refuses a code from any user but its own or root, as defence
+  in depth. Where it cannot tell (macOS, Windows, an unreadable `/proc`), a user who
+  reads the code and trades it before your browser does gets a session. Your page then
+  says the link was used already, that session is ended and the daemon's log says so. On
+  a shared machine, run `a2p2 ui --print` and paste the address into an open browser.
+- **Another user can take the page's port** first. The daemon then serves on another one
+  and logs it. A tab left open draws nothing from a listener that does not name its run,
+  and acts only right after a state from its own daemon. A listener that takes the port
+  in the moment between that check and the request still receives it
+  ([the page](docs/DESIGN.md#loopback-ui)).
 
 ## Secrets you hand over
 
-`a2p2 secret` moves a secret from one machine to others and keeps it in
-memory only; it is off unless `config.json` has `"secrets": true`. It does
-not protect the value from a program running as you, from the command
-`secret exec` runs, or from swap and core dumps. A revoke reaches a machine
-only when it next pulls; until then the secret lasts to its expiry. No
-member has its own share of the 1 MiB store.
+`a2p2 secret` moves a secret from one machine to others and keeps it in memory only. It
+is off unless `config.json` has `"secrets": true`. It does not protect the value from a
+program running as you, from the command `secret exec` runs, or from swap and core dumps.
+A revoke reaches a machine only when it next pulls. Until then the secret lasts to its
+expiry. No member has its own share of the 1 MiB store.
 
-Separately, message text that looks like a key or token is refused unless
-you pass `--allow-secret`. It is a guard rail and does not catch everything.
+Separately, message text that looks like a key or token is refused unless you pass
+`--allow-secret`. It is a guard rail and does not catch everything.
 
 ## What `a2p2 install` approves and writes
 
-- `a2p2 install` approves no a2p2 tool by default, in any harness. Each
-  harness's own rules decide whether an agent's `send`, `reply`, `ack` or
-  `ask_human` waits for the person. As seen in the runs the
-  [harness notes](docs/HARNESSES.md) list: Claude Code asks unless you
-  allowed the tool, a headless Codex run refuses the call, and
-  Antigravity's headless runs deny MCP tools that are not allowed.
-  OpenCode's default agent and Pi run every tool without asking; a2p2 does
-  not change either.
-- a2p2 writes no tool approval to Codex. A person who wants Codex to run
-  a2p2's tools without prompts — headless `codex exec` needs this — adds
-  the line the install report gives by hand:
-  `default_tools_approval_mode = "approve"` under `[mcp_servers.a2p2]` in
-  Codex's config file. It lets every a2p2 tool run in Codex without a
-  prompt, `send` included, and any tool a later a2p2 adds. Text from any
-  member of a room, another owner's included, can then lead the agent to
-  post to that room without the person seeing it first.
-- Install and uninstall read each harness file again just before they
-  replace or remove it, and leave it as it is if it changed since they
-  read it. The instant between that read and the rename remains, since no
-  harness takes a lock a2p2 could also take.
-- The hooks and plugins that wake an idle session give it one fixed sentence,
-  never a word, name or count from a peer. But a peer's mail then starts a turn
-  nobody asked for. So by default a2p2 wakes only sessions that it knows to ask
-  for permission; how it knows, and what it cannot see, is in the
-  [harness notes](docs/HARNESSES.md#waking-an-idle-claude-code-session-d195).
-  `"wake": "off"` in `config.json` stops waking.
-- Hooks and MCP entries name the a2p2 binary by its path, and run it as
-  you. Install refuses a binary in a temporary directory or Go's build
-  cache, one that it or a directory above it lets every user change, and
-  one owned by another user, unless a directory higher up keeps other
-  users out. It checks the path as written and, for a symlink, where it
-  leads now; for a path that does not exist yet, the part that exists. A directory its group can change gives a warning. Access
-  control lists are not read. `a2p2 doctor` reports the same. On Windows this check is not
-  made yet: keep `a2p2.exe` in a folder only you can change. A new folder
-  directly under `C:\` can be changed by every signed-in user;
-  [the install notes](docs/INSTALL.md) say how to change that.
+What it writes where is in the [harness notes](docs/HARNESSES.md#what-install-writes).
+
+- **It approves no a2p2 tool, in any harness.** Each harness's own rules decide whether an
+  agent's `send`, `reply`, `ack` or `ask_human` waits for you. Claude Code asks unless you
+  allowed the tool. A headless Codex run refuses the call, and headless Antigravity denies
+  tools that are not allowed. OpenCode's default agent and Pi run every tool without asking.
+- **If you approve all of a2p2's tools yourself** (headless `codex exec` needs
+  [a line for that](docs/HARNESSES.md#headless-codex)), that covers `send` and any tool a
+  later a2p2 adds. Text from any member of a room, another owner's included, can then lead
+  the agent to post to that room without you seeing it first.
+- **Waking.** The hooks and plugins that wake an idle session give it one fixed sentence,
+  never a word, name or count from a peer. But a peer's mail then starts a turn nobody asked
+  for. So by default a2p2 wakes only sessions that it knows to ask for permission. How it
+  knows, and what it cannot see, is in the
+  [harness notes](docs/HARNESSES.md#when-mail-wakes-a-session). `"wake": "off"` in
+  `config.json` stops waking.
+- **The binary.** Hooks and MCP entries name the a2p2 binary by its path and run it as you.
+  Install refuses one in a temporary directory or Go's build cache, one that every user can
+  change, itself or through a directory above it, and one owned by another user, unless a
+  directory higher up keeps other users out. A directory its group can change gives a
+  warning. Access control lists are not read. `a2p2 doctor` reports the same. On Windows
+  this check is not made yet: keep `a2p2.exe` in a folder only you can change
+  ([how](docs/INSTALL.md)).
+- A harness file that changed since install or uninstall read it is left as it is. The
+  instant between that read and the rename remains.
 
 ## What a2p2 connects to
 
-a2p2 has no update check, no telemetry and no service of its own. The
-daemon and the CLI make these connections and no others:
+a2p2 has no update check, no telemetry and no service of its own. The daemon and the CLI
+make these connections and no others:
 
-- To the other members of your rooms, only while networking is on or
-  outbound only (`a2p2 net on`, which a person confirms at a terminal):
-  pulls and file transfers, pinned to each member's key, at the addresses
-  members give that pass the rule under "A member of your rooms". When
-  you preview and accept an invite, a2p2 connects to the addresses in the
-  invite you pasted, before the machine is a member. A member can also
-  ask this machine to connect back to the address the member's own
-  request came from, on at most two ports and by the same rule, for a TLS
-  handshake and no request.
-- Never to your router: a2p2 asks no router to forward a port.
-- To an address you name: `a2p2 net check HOST:PORT` and `a2p2 net check
-  --invite` make a TCP connection and a TLS handshake from the CLI under
-  a throwaway key, whatever the networking state, and send no request.
-  They dial what you wrote, as you wrote it. `a2p2 net check` alone
-  tries members' addresses by the rule above.
-- A host name in an address is looked up by your system's resolver: one
-  from an invite, and one a member gave, which is looked up once per dial
-  and checked as above.
-- A file an agent names for a send is read through your file systems. A
-  path that names another host or an automount point, or a link on the
-  way that leads to one, is refused before it is looked up. A share you
-  mounted or a drive letter you mapped is read as a local file, so
-  reading it reaches the host you chose.
-- `install.sh` and `install.ps1`, which you run yourself and which are not
-  part of the daemon, download one release and its `SHA256SUMS` from
-  `github.com/wallter/a2p2/releases`. With `A2P2_VERIFY_ATTESTATION=1`
-  they also run `gh attestation verify`, which asks GitHub's API for the
-  attestation.
+- **The other members of your rooms**, only while networking is on or outbound only
+  (`a2p2 net on`, which a person confirms at a terminal): pulls and file transfers, pinned
+  to each member's key, at [addresses that pass the rule](#addresses). When you preview and
+  accept an invite, a2p2 connects to the addresses in it before the machine is a member. A
+  member can also ask this machine to connect back to the address its own request came
+  from, on at most two ports and by the same rule, for a TLS handshake and no request.
+- **An address you name**: `a2p2 net check HOST:PORT` and `a2p2 net check --invite` make a
+  TCP connection and a TLS handshake from the CLI under a throwaway key, whatever the
+  networking state, and send no request. `a2p2 net check` alone tries members' addresses.
+- **Your system's resolver**, for a host name in an address.
+- **Never your router**: a2p2 asks no router to forward a port.
+- **A share you mounted**, when an agent names a file on it for a send.
+- **GitHub**, from `install.sh` and `install.ps1`, which you run yourself. They download one
+  release and its `SHA256SUMS` from `github.com/wallter/a2p2/releases`. With
+  `A2P2_VERIFY_ATTESTATION=1` they also run `gh attestation verify`, which asks GitHub's API.
 
 Hooks and the MCP server talk only to the daemon over its Unix socket.
 
 ## A host that reaches your listening port
 
-While networking is on, any host that can reach the peer port can open
-connections and complete a TLS handshake under a key it makes up. Such a
-key shares no room with you, so it reads nothing and joins nothing
-without an invite and your approval. A connection is placed in a pool
-only after its handshake has proved the client's key. A pull for a room
-from a key that is not a member of it keeps nothing in memory and is
-refused without waiting for any room. So is one for a room this machine
-does not hold. One for a room held here that carries log entries (only
-a machine those entries admit sends one honestly) is checked under the
-rooms lock and stores nothing unless they admit it. Those are admitted
-from a token bucket for the whole machine counted in entries, since each
-is a signature checked under the lock (1,024 after a quiet spell, 32 a
-second after that), at most 2 requests at a time, and each source (an
-IPv4 address or an IPv6 /64) has a share of two full batches (512
-entries: a first attempt and the whole log) refilled at 8 a second, each
-request charged at least 8 entries (so at most 4 a second); past
-that they are refused 429 with a time to retry. A host at one source
-therefore cannot keep out a joining machine at another; hosts at four
-or more sources can keep the machine's bucket empty and so delay one for
-as long as they keep it up. Such a delay hits only a machine whose
-admission this listener has not yet received from an admin. The requests of such keys are not recorded
-as connected in, so they cannot push members out of what `a2p2 status`
-reports. What a host can still do, by the numbers:
+While networking is on, any host that can reach the peer port can open connections and
+complete a TLS handshake under a key it makes up. Such a key shares no room with you, so
+it reads nothing and joins nothing without an invite and your approval. A pull
+from it stores nothing, unless it carries log entries that admit it. It cannot push members out of what `a2p2 status` reports, nor fill the
+log. What it can do, while it lasts:
 
-- Hold a few connection slots. One IPv4 address or one IPv6 /64 gets at
-  most 8 connections that are not members' connections, one IPv6 /56 at
-  most 16, and one IPv6 /48 at most 32. All keys that share no room get
-  32 between them, and each such connection serves one request at a
-  time. Connections still in the TLS handshake get 64 shared slots for
-  5 s each, membership lookup included, and a connection that finds no
-  slot is closed at once. Members of your rooms have 256 slots of their
-  own, at most 16 for one key, and rate buckets of their own.
-- Keep joiners out while it lasts. Joiners use the 32 slots of keys that
-  share no room. Hosts in 4 source groups fill them: 4 IPv4 addresses,
-  or 2 IPv6 /56s, or one /48. Members keep pulling.
-- Keep members from opening new connections while it lasts. Hosts in 8
-  source groups keep the 64 shared handshake slots full: 8 IPv4
-  addresses, or 4 IPv6 /56s, or 2 /48s. Connections members already have
-  keep working. A member whose IPv4 address or IPv6 /64 completed a
-  member's handshake here in the last 24 hours also has 16 handshake
-  slots kept for such addresses, at most 4 at once for one. Hosts at
-  other addresses and in other /64s cannot take them, whatever they hold
-  of the member's /56 or /48. A member that connects from a new address,
-  or for the first time since your daemon started, has no such slot and
-  is refused until the flood stops; so is one whose /56 or /48 share a
-  neighbour in another /64 holds.
-- Spend join budgets of its own address, and of its /64. Join requests
-  are counted per source address (80 bodies read, then 10 opens and
-  accepts and 30 polls, a minute) and per IPv6 /64 at 4 times each. A host
-  refuses no joiner at another IPv4 address or in another /64; in its own
-  /64, it refuses joiners only once it has spent the /64's budget. A
-  refused joiner is told when to try again, and an accept is sent again
-  after that delay. Polls naming unknown invites are counted per IPv4
-  address or IPv6 /64 after the lookup, so a joiner that resumes by its
-  invite's hash is never refused by them. Each address can make 40 invite
-  lookups a minute and each /64 160; a host with many /64s (a /48 has
-  65,536) can make that many more, bounded only by its connection slots,
-  and refuses no one else.
-- Not fill the log. A pull refused because its key is not a member is an
-  Info line once an hour for a key, for at most 1,024 keys an hour. Refused
-  connections are logged at Debug; one Info line a minute says connections
-  are being refused. A member's refused
-  requests reach Info 5 at once, then one per 10 s per key. At Debug
-  each refusal is a line. Once `daemon.log` is over 10 MiB (checked
-  every 10 seconds) its last 10 MiB are moved to `daemon.log.1`, so the
-  two files hold about 20 MiB plus what is written between checks; if
-  that copy cannot be made, the log is emptied anyway.
+- **Keep joiners out.** Keys that share no room get 32 connections between them. Hosts in
+  4 source groups fill them (4 IPv4 addresses, or 2 IPv6 /56s, or one /48).
+- **Keep members from opening new connections.** Hosts in 8 source groups keep the shared
+  handshake slots full. Connections members already have keep working, and a member whose
+  address was seen here in the last 24 hours has slots kept for it.
+- **Delay a machine whose admission has not reached this listener yet**, from 4 or more
+  sources.
 
-A member of one of your rooms is trusted more. One member key can hold
-16 connections, so 16 member keys together can fill the members' pool.
-A host behind the same IPv4 address as a member, or in the same /64,
-shares that member's 8 shared handshake slots and its 4 kept ones. A
-connection in a kept slot that does not prove a member's key, a key that
-shares no room or a handshake that fails, makes the address unknown, so
-the kept slots are gone until a member's next handshake there through
-the shared slots. While the host holds all 8 shared slots, the member
-cannot open a new connection; connections the member already has are not
-affected. Honest machines behind one address share the same 8 slots, and
-4 kept ones once a member came from there. A handshake holds its slot
-for about one round trip, so at 100 ms that is about 80 new connections
-a second; a refused one is retried under the client's back-off.
+A member is trusted more: 16 member keys together can fill the members' pool. A host behind
+the same IPv4 address as a member, or in the same IPv6 /64, shares that member's handshake
+slots and can keep it from opening a new connection. The pools, budgets and numbers are in
+[inbound connections](docs/design/04b-triggers.md) and
+[timing and limits](docs/protocol/04b-server.md).
 
 ## Release binaries
 
-Release binaries are built by GitHub Actions from the tag, with no module
-or build cache, with CGO off and with `-trimpath`. Each release carries a
-`SHA256SUMS` file made in the same run; verify a binary against it before
-installing (see the [README](README.md#install)). Each release also carries
-a GitHub artifact attestation made by the release workflow. To check
-one from the release vX.Y.Z, run `gh attestation verify a2p2_<os>_<arch>
---repo wallter/a2p2 --signer-workflow
-wallter/a2p2/.github/workflows/release.yml --source-ref refs/tags/vX.Y.Z
---deny-self-hosted-runners` (needs the GitHub CLI). Without `--source-ref`
-an attested build of any other tag passes too. It proves which workflow
-and commit built the file, not that the code is safe. `SHA256SUMS` is
-attested too, and each release carries the attestation as
-`a2p2.sigstore.json` (pass `--bundle a2p2.sigstore.json`). The binaries are not
-code-signed or notarised.
+Release binaries are built by GitHub Actions from the tag, with no module or build cache,
+with CGO off and with `-trimpath`. They are not code-signed or notarised. Each release
+carries `SHA256SUMS`, made in the same run, and a GitHub artifact attestation
+(`a2p2.sigstore.json`). To check a file from release vX.Y.Z (needs the GitHub CLI):
 
-From the release after 0.19.0 a binary can be rebuilt from its tag, byte for
-byte: the build leaves the version control stamp out and takes its version
-from the tag name. To check the linux/amd64 file of release vX.Y.Z that you
-downloaded next to a new clone (choose your own target the same way):
+```sh
+gh attestation verify a2p2_<os>_<arch> --repo wallter/a2p2 \
+  --signer-workflow wallter/a2p2/.github/workflows/release.yml \
+  --source-ref refs/tags/vX.Y.Z --deny-self-hosted-runners
+```
+
+Without `--source-ref` an attested build of any other tag passes too. The attestation proves
+which workflow and commit built the file, not that the code is safe.
+
+Releases after 0.19.0 can be rebuilt from their tag, byte for byte. To check the linux/amd64
+file that you downloaded next to a new clone (choose your own target the same way):
 
 ```sh
 git clone --depth 1 --branch vX.Y.Z https://github.com/wallter/a2p2 && cd a2p2
@@ -689,50 +403,26 @@ make release VERSION=vX.Y.Z TARGETS=linux/amd64
 cmp dist/a2p2_linux_amd64 ../a2p2_linux_amd64 && echo identical
 ```
 
-A match shows that the published file is what the tagged source and that Go
-release produce, whatever ran on the build runner. Releases up to 0.19.0
-were built from a checkout with an extra file in it and do not match.
+A match shows that the published file is what the tagged source and that Go release produce,
+whatever ran on the build runner.
 
-The installer's checksum proves the download is intact, not that it is
-authentic: `SHA256SUMS` comes from the same release page as the binary.
-Someone who can replace release files (a token with `contents: write`,
-or the maintainer's account) can replace a binary and its line together,
-and `install.sh` or `install.ps1` then installs it. Set
-`A2P2_VERIFY_ATTESTATION=1` and the installer also runs `gh attestation
-verify` and installs nothing without a valid attestation from this
-repository's `release.yml`, made from the tag of the release it
-downloads (`--source-ref refs/tags/<tag>`) on a GitHub-hosted runner.
-That attacker cannot make such an attestation without running the
-release workflow, and cannot pass off an attested build of an older tag
-as a newer release. Without `A2P2_VERSION` the installer asks `gh` once
-for the tag of the latest release and downloads and checks that tag.
-Someone who can edit releases can mark an older attested release as the
-latest, so for `latest` the installer cannot rule out getting an older
-release; set `A2P2_VERSION` to rule that out. Without the setting, the
-installer says the checksum does not show who built the file.
+**The installer's checksum proves the download is intact, not that it is authentic.**
+Someone who can replace release files can replace a binary and its line in `SHA256SUMS`
+together. With `A2P2_VERIFY_ATTESTATION=1` the installer installs nothing without a valid
+attestation from this repository's `release.yml`, made from the tag it downloads on a
+GitHub-hosted runner. That attacker cannot make one without running the release workflow,
+and cannot pass off an attested build of an older tag as a newer release. But someone who
+can edit releases can mark an older attested release as the latest: set `A2P2_VERSION` to
+rule that out.
 
-The release workflow pins every action to a full commit SHA, so moving a
-tag of an action does not change what runs. It has two jobs. The build
-job checks out the tag and runs the Go toolchain with a read-only token,
-and its checkout does not keep the token. The publish job holds the
-write, signing and attestation scopes, checks out nothing and runs no
-repository code: it checks the built files against `SHA256SUMS`, attests
-them and creates the release, after checking that the files are exactly
-the six binaries, `SHA256SUMS`, the licence notices, the SBOM and the
-release notes, and that `SHA256SUMS` has exactly one line for each binary. `make check` refuses a workflow that
-breaks these rules ([the rules](scripts/workflows.sh)). Still open: a
-build job that runs a compromised pinned action or toolchain makes a
-binary that the publish job attests, since an attestation says which
-workflow ran, not that its inputs were honest. Whether the repository has
-immutable releases, tag protection or a protected release environment is a
-repository setting, not shown in these files.
+**The release workflow** pins every action to a full commit SHA. The job that builds has a
+read-only token. The job that signs and publishes runs no repository code and checks the
+files it was given. `make check` refuses a workflow that breaks these rules
+([the rules](scripts/workflows.sh), [the workflow](docs/RELEASING.md)). Still open: a build
+job that runs a compromised pinned action or toolchain makes a binary that the publish job
+attests. Whether the repository has immutable releases, tag protection or a protected
+release environment is a repository setting, not shown in these files.
 
-Both installers refuse an install directory, or one above it, that another
-user could change ([what `install.sh`
-refuses](docs/INSTALL.md#which-install-directories-installsh-refuses)).
-`install.ps1` also refuses junctions and symbolic links in the path.
-Neither reads every access rule: `install.sh` reads no access control
-lists, and the Windows check is not tested with a second account.
-
-See the [design](docs/DESIGN.md), [protocol](docs/PROTOCOL.md)
-and [limits](docs/REQUIREMENTS.md#6-limits-in-plain-words).
+Both installers refuse an install directory, or one above it, that another user could change
+([which ones](docs/INSTALL.md#which-install-directories-installsh-refuses)). `install.sh`
+reads no access control lists, and the Windows check is not tested with a second account.

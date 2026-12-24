@@ -281,8 +281,31 @@ and each IPv6 /64 at 4 times as much, with budgets for bodies read
 (before the body is read), opens and polls (PROTOCOL 5.3). A poll by hash
 is looked up before it is charged to the budget for unknown invites, and
 a joiner sends an accept answered 429 or 503 again after the stated
-delay. What a flood from many source groups can still do is in
-SECURITY.md.
+delay.
+
+**What a flood can still do.** [Security](../../SECURITY.md#a-host-that-reaches-your-listening-port)
+has it in short. The numbers:
+
+- *Joiners* share the 32 places of strangers. Hosts in 4 source groups fill them: 4
+  IPv4 addresses, 2 IPv6 /56s or one /48. Members keep pulling.
+- *Members' new connections* need one of the 64 handshake slots. Hosts in 8 source
+  groups keep them full: 8 IPv4 addresses, 4 /56s or 2 /48s. The 16 kept slots help
+  only a member whose IPv4 address or /64 is known from the last 24 hours. One from a new
+  address, or the first since the daemon started, is refused until the flood stops, and
+  so is one whose /56 or /48 share a neighbour in another /64 holds.
+- *Join budgets* are spent for the host's own address and its own /64 only. Each address
+  can make 40 invite lookups a minute and each /64 160. A host with a /48 has 65,536 of
+  them, bounded only by its connection slots, and refuses no one else.
+- *A pull with log entries* from a stranger is a signature check under the rooms lock, so
+  it has the budget of PROTOCOL 4.4. Hosts at four or more sources can keep that bucket
+  empty and so delay a machine whose admission this listener has not received yet.
+- *A neighbour of a member*, behind the same IPv4 address or in the same /64, shares its 8
+  shared slots and its 4 kept ones. One connection in a kept slot that proves no member's
+  key ends the kept slots until a member's next handshake there. While the host holds all 8,
+  the member opens no new connection. Honest machines behind one address share them too: a
+  handshake holds a slot for about one round trip, so at 100 ms about 80 new connections a
+  second pass, and a refused one is retried under the back-off.
+- *Members* have 256 places, at most 16 for one key, so 16 member keys fill them.
 
 **Access logs.** If the handler returns without starting a response and
 the request context is canceled, the debug log records
