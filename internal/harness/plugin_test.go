@@ -11,15 +11,15 @@ import (
 	"github.com/wallter/a2p2/internal/daemon"
 )
 
-// installPlugin installs into a throwaway home with a stand-in a2p2 that logs
-// its input and prints one line for each wait it opens.
-func installPlugin(t *testing.T, name string) (o Options, calls func() []string) {
+// installPlugin installs into a throwaway home with a stand-in a2p2 that prints
+// one line for each wait it opens, and logs its input, the answer and the end.
+func installPlugin(t *testing.T, name string) (o Options, logged func() []string) {
 	t.Helper()
 	dir := t.TempDir()
 	log := filepath.Join(dir, "log")
 	o, _ = setup(t)
 	o.Binary = filepath.Join(dir, `a "b"`, "a2p2")
-	writeFile(t, o.Binary, "#!/bin/sh\necho \"$* $(cat)\" >> '"+log+"'\nsleep 0.2\necho WAKE\nexec sleep 20\n")
+	writeFile(t, o.Binary, "#!/bin/sh\nexec 3>&1 >> '"+log+"'\nread -r in\necho \"$* $in\"\nsleep 0.2\necho WAKE >&3\nread -r took && echo \"answer $took\"\ncat\necho closed\n")
 	if err := os.Chmod(o.Binary, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func installPlugin(t *testing.T, name string) (o Options, calls func() []string)
 
 // The plugins themselves, run by node and Python. The harness around them is a
 // stand-in; docs/HARNESSES.md says what was run in the real ones.
-func TestAPluginPassesWakesOnUntilThePersonStopsTheAgent(t *testing.T) {
+func TestAPluginWakesOnlyTheIdleSessionThatIsOpenAndAnswers(t *testing.T) {
 	for name, run := range map[string][]string{
 		"opencode": {"node", "testdata/drive.mjs", "opencode", "plugins/a2p2/tui.js"},
 		"pi":       {"node", "testdata/drive.mjs", "pi", "extensions/a2p2.js"},
@@ -50,7 +50,7 @@ func TestAPluginPassesWakesOnUntilThePersonStopsTheAgent(t *testing.T) {
 			t.Logf("%s: not run: no %s", name, run[0])
 			continue
 		}
-		o, calls := installPlugin(t, name)
+		o, logged := installPlugin(t, name)
 		last := len(run) - 1
 		file := filepath.Join(filepath.Dir(adapterPath(t, name, o)), run[last])
 		if strings.HasSuffix(file, ".js") { // as the harnesses load it: an ES module
@@ -62,42 +62,53 @@ func TestAPluginPassesWakesOnUntilThePersonStopsTheAgent(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s: %v\n%s\n%s", name, err, out, err.(*exec.ExitError).Stderr)
 			}
-			want := map[string]int{"start": 1, "typed": 1} // both steps open a wait
+			want := map[string]string{"start": "s1", "turn ended": "s1", "typed": "s1", "switched": "s2"}
+			steps := 0
 			for line := range strings.Lines(string(out)) {
 				var got struct {
 					Step string
 					Said []struct {
-						Text string
-						Turn bool
+						Text, To string
+						Turn     bool
 					}
 				}
 				if err := json.Unmarshal([]byte(line), &got); err != nil {
 					t.Fatalf("%s: %q", name, line)
 				}
-				if len(got.Said) != want[got.Step] {
-					t.Errorf("%s, %s: %d wakes, want %d", name, got.Step, len(got.Said), want[got.Step])
+				steps++
+				if to := want[got.Step]; to == "" && len(got.Said) != 0 || to != "" && len(got.Said) != 1 {
+					t.Errorf("%s, %s: %+v", name, got.Step, got.Said)
 				}
 				for _, s := range got.Said {
-					if s.Text != "WAKE" || !s.Turn {
+					if s.Text != "WAKE" || !s.Turn || s.To != want[got.Step] {
 						t.Errorf("%s, %s: %+v", name, got.Step, s)
 					}
 				}
 			}
-			if strings.Count(string(out), "\n") < 5 {
+			if steps < 7 {
 				t.Errorf("%s: the run ended early:\n%s", name, out)
 			}
-			if len(calls()) != 2 {
-				t.Errorf("%s: waits opened: %q", name, calls())
+			opened, closed, refused := 0, 0, 0
+			for _, line := range logged() {
+				args, in, isCall := strings.Cut(line, " {")
+				switch {
+				case line == "closed":
+					closed++
+				case line == "answer false":
+					refused++
+				case isCall:
+					opened++
+					w := ReadWakeCall([]byte("{" + in))
+					if args != "hook --harness "+name+" --event Wake" || w.Session != "s1" && w.Session != "s2" || !strings.Contains(in, `"cwd"`) {
+						t.Errorf("%s: called with %q", name, line)
+					}
+					if w.Mode != unknown { // no Hermes to ask here, and the others do not say
+						t.Errorf("an unknown approval state is passed on as %q", w.Mode)
+					}
+				}
 			}
-			for _, call := range calls() {
-				args, in, _ := strings.Cut(call, " {")
-				w := ReadWakeCall([]byte("{" + in))
-				if args != "hook --harness "+name+" --event Wake" || w.Session != "s1" || !strings.Contains(in, `"cwd"`) {
-					t.Errorf("%s: called with %q", name, call)
-				}
-				if name == "hermes" && w.Mode != bypass { // no Hermes to ask here
-					t.Errorf("an unknown approval state is passed on as %q", w.Mode)
-				}
+			if opened == 0 || closed != opened || refused != 1 {
+				t.Errorf("%s: %d waits, %d ended, %d refused wakes:\n%s", name, opened, closed, refused, strings.Join(logged(), "\n"))
 			}
 		})
 	}

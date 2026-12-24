@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -63,6 +64,9 @@ func inboxRoutes(mux *route, s *node.Surface) {
 		return out, err
 	})
 	handle(mux, "reported", func(ctx context.Context, r ReportedReq) (Empty, error) {
+		if r.Failed != "" {
+			slog.Warn("mail woke no session: it stays unread, and newer mail tries again", "agent", r.Agent, "why", r.Failed)
+		}
 		return Empty{}, s.Reported(ctx, r.Agent, readsOf(r.Entries), r.Signal)
 	})
 	handle(mux, "view_page", viewPage(s))
