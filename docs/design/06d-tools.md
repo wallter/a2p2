@@ -140,7 +140,8 @@ deadline.
 **Old processes.** `doctor` lists MCP servers, waits and wake hooks that
 started before the running binary was installed (`ps`; on Linux the process's
 own executable tells another installation apart), with what to do about each.
-Windows lists none.
+On Linux those of another `A2P2_HOME` are left out; elsewhere the line says they
+may be of one. Windows lists none.
 
 **Daemon open files (D145).** `doctor` asks for the daemon’s soft
 file descriptor limit and current usage in its existing status request.
@@ -438,8 +439,11 @@ knows that nothing was sent, says so once and keeps the text. When a page of
 the tab ends, by a reload, a fresh link or a sign-out after a restart, it puts
 the drafts of all rooms and the half-written answers into the tab's
 `sessionStorage` under `a2p2.drafts`; the next page takes them out and restores
-them. The sign-out screen says that they are kept. If a2p2 comes back on
-another port, the tab's storage does not follow.
+them. The sign-out screen says that they are kept. The daemon keeps the page's
+last port in `page.port` in its home and tries it first, so the tab finds it
+again, also when the usual port was taken. With `ui` set in `config.json`, that
+address comes first. If a2p2 comes back on another port, the tab's storage does
+not follow.
 
 The sidebar shows who works first: the roster of agents above the room list,
 each with its own scroll area. Rooms that wait for the person come first, then

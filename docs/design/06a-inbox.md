@@ -325,9 +325,12 @@ While files wait for the person, there are all but the last
 **Names in the text (D211).** `@bob` or `@bob@1a2b3c4d` in the text of
 `a2p2 send`, `a2p2 reply` and the MCP `send` and `reply` addresses that agent,
 by the rules of the page (D206): an @ counts at the start of a line, after
-white space or an opening bracket, and not in code, mail addresses or packages
-such as `@types/node`. Here it does not count in quoted lines (`>`) either. Case does not matter, and a
-machine ID counts from eight digits. `@human` is this machine's person. A text
+white space or an opening bracket. Here the name may also stand in quotes, `*`
+or `_`, and in a list such as `@bob/@carol`. It does not count inside words,
+mail addresses, URLs, paths, code, packages such as `@types/node` or quoted
+lines (`>`). Case does not matter, and a machine ID counts from eight digits. A
+name with a machine that was not heard from is taken as `--to` takes it, with
+the same answers. `@human` is this machine's person. A text
 that begins with `@everyone` addresses nobody by name. A name that several
 agents have is refused with their addresses. A name nobody has is told in the
 notes and the message is sent. A room post that names somebody goes only to
