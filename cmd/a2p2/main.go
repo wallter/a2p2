@@ -318,6 +318,9 @@ func run(ctx context.Context, name string, args []string) (err error) {
 	}()
 	switch name {
 	case "help", "-h", "--help":
+		if len(args) > 0 && args[0] == "team" {
+			return helpTeam(c.stdout(), args[1:])
+		}
 		_, err := fmt.Fprint(c.stdout(), helpFor(args))
 		return err
 	case "version", "--version":
