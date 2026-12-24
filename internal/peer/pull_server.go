@@ -24,7 +24,7 @@ var (
 	pullSlack             = 30 * time.Second
 	pullRatePerSec        = 20.0
 	pullRateBurst         = 40.0
-	pullConcurrent        = 4
+	pullConcurrent        = 8 // requesters aim at 3 (node.PullBudgetSlots)
 	pullTLSTimeout        = 5 * time.Second
 	pullIdleTimeout       = 120 * time.Second
 	pullPingSend          = 10 * time.Second

@@ -171,6 +171,15 @@ func (t *pullTicket) answeredIn(d time.Duration) {
 	t.k.answer = max(d, (t.k.answer+d)/2)
 }
 
+// refused notes that the peer had too much at once: it takes longer to hold a
+// request than its answers say, so the slots are kept for the longest time
+// until answers come fast again.
+func (t *pullTicket) refused() {
+	t.b.mu.Lock()
+	defer t.b.mu.Unlock()
+	t.k.answer = pullAdmitMax
+}
+
 func (t *pullTicket) cancel() {
 	t.b.mu.Lock()
 	t.b.refund(t.k)

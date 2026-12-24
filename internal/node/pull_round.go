@@ -75,6 +75,10 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 		if err == nil && !waiting {
 			ticket.answeredIn(time.Since(began))
 		}
+		var pe *wire.PullError
+		if errors.As(err, &pe) && pe.Status == 429 {
+			ticket.refused()
+		}
 		ticket.done()
 		if aerr := x.answered(ctx, room, peer, gen, p.req, err); aerr != nil {
 			return prepared{}, nil, errors.Join(err, aerr)

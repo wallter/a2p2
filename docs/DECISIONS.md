@@ -4597,12 +4597,13 @@ them), or agents ignore the sentence.
 
 **What.** A waiting pull has no sign that the listener holds it, so its request slot was kept
 for a fixed second. It is now free after twice the time in which the peer answered lately,
-from 50 ms to 1 s. Listeners and the wire format do not change.
+from 50 ms to 1 s, and after a 429 for 1 s again. Listeners take 8 requests of a peer at once
+instead of 4, because a loaded one can hold a request later than its answers say. The wire
+format does not change.
 **Why.** Three slots allowed three waits a second for each peer: with ten busy rooms a
 message took a second (now 32 ms).
 **Rejected.** More slots: listeners of earlier versions allow 4 at once.
-**Revisit if** uneven links draw many 429 answers. A guess that is too short makes the
-listener answer 429, and the requester backs off as before.
+**Revisit if** uneven links draw many 429 answers.
 
 <a id="d225"></a>
 ## D225. Read positions are marks; which rooms are silent is asked once (2026-12-24)

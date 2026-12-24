@@ -47,7 +47,7 @@ further address one request tries takes another token
   a new exchange), starts them full, so the bound holds within one run of
   the daemon (`TestARestartStartsTheBudgetFull`).
 - *Slots:* at most 3 requests to one peer are in flight and not yet
-  admitted at the listener, below its 4 concurrent, which count a request
+  admitted at the listener, below its 8 concurrent (4 before v0.21.0), which count a request
   until it is answered or held. One without a wait keeps its slot until
   its answer; a waiting pull until its answer, or for twice the time in
   which the peer answered lately (a slower answer counts at once, a faster
@@ -57,8 +57,9 @@ further address one request tries takes another token
   A fixed 1 s let three waits a second start, and with ten busy rooms a
   message took over 1 s to arrive. On a link that takes over 1 s, or
   suddenly becomes much slower, the slot is freed before the listener holds
-  the pull, so more than 4 requests can then be in flight there and draw a
-  429 `concurrent`. Many rooms
+  the pull, so more requests can then be in flight there and draw a
+  429 `concurrent`. After one, slots are kept for the full second until answers
+  come fast again. Many rooms
   sharing one peer, starting and writing together,
   draw no 429 of either kind over TLS
   (`TestOverTLSManyRoomsWithOnePeerStartingAndWritingTogetherDrawNo429`:
