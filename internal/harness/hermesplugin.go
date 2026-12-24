@@ -70,9 +70,13 @@ func findEnabled(lines []string) enabledList {
 		list, open := strings.CutPrefix(rest, "[")
 		list, shut := strings.CutSuffix(list, "]")
 		e.ok = open && shut && !strings.Contains(t, "#") && !strings.ContainsAny(list, "[]{}")
-		for name := range strings.SplitSeq(list, ",") {
-			if name = strings.TrimSpace(name); name != "" {
+		names := strings.Split(list, ",")
+		for i, name := range names {
+			switch name = strings.TrimSpace(name); {
+			case name != "":
 				e.names = append(e.names, plainName(name))
+			case i < len(names)-1: // only the last comma may have nothing after it
+				e.ok = false
 			}
 		}
 		break
@@ -106,7 +110,8 @@ func hermesEnable(b []byte) ([]byte, error) {
 	case len(e.names) == 0:
 		lines[e.at] = e.indent + "enabled: [a2p2]"
 	default:
-		lines[e.at] = strings.TrimSuffix(strings.TrimRight(lines[e.at], " "), "]") + ", a2p2]"
+		list := strings.TrimRight(strings.TrimSuffix(strings.TrimRight(lines[e.at], " "), "]"), " ")
+		lines[e.at] = strings.TrimSuffix(list, ",") + ", a2p2]"
 	}
 	return y.text(lines, true), nil
 }

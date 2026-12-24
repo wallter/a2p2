@@ -83,7 +83,7 @@ func (a fileAdapter) install(name string, o Options) (string, error) {
 		return "", err
 	}
 	var rep []string
-	if rec == nil {
+	if rec == nil || ofPiSkill(rec) {
 		had, prior, err := a.prior(orig)
 		if err != nil {
 			return "", err
