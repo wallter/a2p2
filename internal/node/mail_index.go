@@ -13,9 +13,16 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// mailIndexMax bounds the index, in bytes as mailSize estimates them. An agent
-// in 50 rooms with 5,000 records in 100 streams takes about 40 KB.
+// mailIndexMax bounds the index, in bytes. An agent in 50 rooms with 5,000
+// records in 100 streams takes about 40 KB.
 const mailIndexMax = 4 << 20
+
+// What a room and a stream take beside their words, estimated.
+const (
+	roomMailSize   = 256
+	streamMailSize = 256
+	mailWordSize   = 16
+)
 
 type mailIndex struct {
 	mu    sync.Mutex
@@ -26,6 +33,7 @@ type mailIndex struct {
 type mailKey struct{ agent, room string }
 
 type roomMail struct {
+	index   *mailIndex
 	gen     int64
 	version int64 // of the agent's reading state, when the idle positions were decided
 	silent  int64 // the sum of the stream lengths when a walk found nothing, or -1
@@ -33,34 +41,16 @@ type roomMail struct {
 	size    int
 }
 
-// streamMail has a bit for each position of a stream; bit 0 is unused.
+// streamMail has a bit of each kind for the positions of a stream from the
+// first one noted on, 64 to a word.
 type streamMail struct {
-	never bitmap // its header says it is not for the agent
-	idle  bitmap // nothing until the agent's reading state changes
+	from  int64 // the number of the first word
+	words []mailWord
 }
 
-type bitmap []uint64
-
-func (b bitmap) word(i int64) uint64 {
-	if i < int64(len(b)) {
-		return b[i]
-	}
-	return 0
-}
-
-func (b *bitmap) set(n int64) {
-	if short := int(n/64) + 1 - len(*b); short > 0 {
-		*b = append(*b, make(bitmap, short)...)
-	}
-	(*b)[n/64] |= 1 << (n % 64)
-}
-
-func mailSize(m *roomMail) int {
-	size := 256
-	for _, s := range m.streams {
-		size += 256 + 8*(cap(s.never)+cap(s.idle))
-	}
-	return size
+type mailWord struct {
+	never uint64 // the header says the record is not for the agent
+	idle  uint64 // nothing until the agent's reading state changes
 }
 
 // openMail returns what is known of the agent's mail in the room of v, held for
@@ -70,40 +60,95 @@ func (v *roomView) openMail(agent string) (m *roomMail, done func()) {
 	version := v.rd.ReadingVersion(agent, v.room)
 	x.mu.Lock()
 	if m = x.rooms[key]; m == nil || m.gen != v.gen {
-		m = &roomMail{gen: v.gen, version: version, silent: -1, streams: map[streamKey]*streamMail{}}
+		m = &roomMail{index: x, gen: v.gen, version: version, silent: -1, streams: map[streamKey]*streamMail{}}
+		if v.gen != 0 { // else no room was loaded
+			x.put(key, m)
+		}
 	}
 	if m.version != version {
 		m.version, m.silent = version, -1
 		for _, s := range m.streams {
-			clear(s.idle)
+			for i := range s.words {
+				s.words[i].idle = 0
+			}
 		}
 	}
-	return m, func() {
-		x.keep(key, m)
-		x.mu.Unlock()
-	}
+	return m, x.mu.Unlock
 }
 
-func (x *mailIndex) keep(key mailKey, m *roomMail) {
-	if m.gen == 0 {
-		return // not a held room
-	}
-	if old := x.rooms[key]; old != nil {
-		x.size -= old.size
-	}
+func (x *mailIndex) put(key mailKey, m *roomMail) {
+	x.drop(key)
 	if x.rooms == nil {
 		x.rooms = map[mailKey]*roomMail{}
 	}
-	m.size = mailSize(m)
 	x.rooms[key] = m
-	x.size += m.size
-	for k, old := range x.rooms {
-		if x.size <= mailIndexMax {
+	x.reserve(m, roomMailSize)
+}
+
+func (x *mailIndex) drop(key mailKey) {
+	if m := x.rooms[key]; m != nil {
+		x.size -= m.size
+		delete(x.rooms, key)
+	}
+}
+
+// reserve makes room for n more bytes of m, by forgetting other rooms, before
+// they are allocated. It reports false if m alone would pass the limit.
+func (x *mailIndex) reserve(m *roomMail, n int) bool {
+	if m.size+n > mailIndexMax {
+		return false
+	}
+	for k, other := range x.rooms {
+		if x.size+n <= mailIndexMax {
 			break
 		}
-		delete(x.rooms, k)
-		x.size -= old.size
+		if other != m {
+			x.drop(k)
+		}
 	}
+	x.size += n
+	m.size += n
+	return true
+}
+
+// note keeps that the position is never for the agent, or idle. Without space
+// it does not, and the position is read again.
+func (m *roomMail) note(k streamKey, n int64, idle bool) {
+	s := m.streams[k]
+	if s == nil {
+		if !m.index.reserve(m, streamMailSize) {
+			return
+		}
+		s = &streamMail{from: n / 64}
+		m.streams[k] = s
+	}
+	w := n / 64
+	if !m.cover(s, w) {
+		return
+	}
+	if idle {
+		s.words[w-s.from].idle |= 1 << (n % 64)
+	} else {
+		s.words[w-s.from].never |= 1 << (n % 64)
+	}
+}
+
+// cover extends s to the word w. A walk goes up, so it leaves a quarter free there.
+func (m *roomMail) cover(s *streamMail, w int64) bool {
+	from, end := min(s.from, w), max(s.from+int64(len(s.words)), w+1)
+	if from == s.from && end-from <= int64(cap(s.words)) {
+		s.words = s.words[:end-from]
+		return true
+	}
+	size := end - from
+	size += size / 4
+	if size > mailIndexMax/mailWordSize || !m.index.reserve(m, int(size-int64(cap(s.words)))*mailWordSize) {
+		return false
+	}
+	words := make([]mailWord, end-from, size)
+	copy(words[s.from-from:], s.words)
+	s.from, s.words = from, words
+	return true
 }
 
 // silentAt is the sum of the stream lengths at which the room held nothing for
@@ -126,9 +171,13 @@ func (m *roomMail) next(k streamKey, n int64, idle bool) int64 {
 		return n
 	}
 	for {
-		skip := s.never.word(n / 64)
+		i := n/64 - s.from
+		if i < 0 || i >= int64(len(s.words)) {
+			return n
+		}
+		skip := s.words[i].never
 		if !idle {
-			skip |= s.idle.word(n / 64)
+			skip |= s.words[i].idle
 		}
 		if left := ^skip >> (n % 64); left != 0 {
 			return n + int64(bits.TrailingZeros64(left))
@@ -146,15 +195,6 @@ func (m *roomMail) batch(k streamKey, n, end int64, idle bool) []int64 {
 	return out
 }
 
-func (m *roomMail) at(k streamKey) *streamMail {
-	s := m.streams[k]
-	if s == nil {
-		s = new(streamMail)
-		m.streams[k] = s
-	}
-	return s
-}
-
 // neverFor reports whether the signed header alone says that r is nothing for
 // the agent.
 func neverFor(r *rec, self, agent string) bool {
@@ -166,7 +206,7 @@ func neverFor(r *rec, self, agent string) bool {
 // is false) what the agent confirms may still be undone.
 func (v *roomView) settle(m *roomMail, g *agentState, agent string, h *rec, sure bool) (bool, error) {
 	if neverFor(h, v.self, agent) {
-		m.at(h.stream()).never.set(h.f.Seq)
+		m.note(h.stream(), h.f.Seq, false)
 		return true, nil
 	}
 	if !sure {
@@ -174,7 +214,7 @@ func (v *roomView) settle(m *roomMail, g *agentState, agent string, h *rec, sure
 	}
 	idle, err := v.idle(g, agent, h)
 	if idle && err == nil {
-		m.at(h.stream()).idle.set(h.f.Seq)
+		m.note(h.stream(), h.f.Seq, true)
 	}
 	return idle, err
 }
@@ -195,8 +235,8 @@ func (v *roomView) idle(g *agentState, agent string, h *rec) (bool, error) {
 	if !g.inTime(h, v.self) || h.reason == store.ReasonWithdrawn {
 		return true, nil
 	}
-	// Text that ended by the clock alone comes back if the clock is set back.
-	if g.keptOut(h) && (h.reason == store.ReasonLive || !core.MarkedForEveryone(h.f.Text)) {
+	// What ended by the clock alone is live again, or awaited, if that is set back.
+	if g.keptOut(h) && !h.late && (h.reason == store.ReasonLive || !core.MarkedForEveryone(h.f.Text)) {
 		return true, nil
 	}
 	unread, err := v.unconfirmed(g, agent, h)
