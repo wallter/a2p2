@@ -263,6 +263,7 @@ func TestAWatchersCallsAreNoActivityOfTheAgent(t *testing.T) {
 		if m.Unread == 0 {
 			t.Fatal(name, "no mail to report")
 		}
+		call[InboxResp](t, a.c, "inbox_wait", InboxReq{Agent: w, Snapshot: true}) // as --settle does
 		call[MarkCommitResp](t, a.c, "inbox_mark_commit", MarkCommitReq{Agent: w, Mark: m.Mark})
 	}
 	time.Sleep(50 * time.Millisecond) // a mark is written in the background

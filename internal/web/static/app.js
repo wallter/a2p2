@@ -328,7 +328,7 @@ function renderAgents(agents, activeIds) {
     const watcher = watcherOf(a.id);
     const prior = old.get(a.id);
     old.delete(a.id);
-    const age = ago(recent(a));
+    const age = lastHere(a);
 
     const active = activeIds.has(a.id);
     const sig = JSON.stringify([name, age, a.harness, words, def, listening, watcher, active]);

@@ -82,6 +82,9 @@ function watcherOf(id) {
   const l = S.st.listeners?.[id];
   return l?.state === "open" && l.kind === "watch" ? l : null;
 }
+// How long ago the agent was here. A watcher registers its agent each time it
+// starts, so a registration says nothing then.
+const lastHere = a => watcherOf(a.id) && !(used(a) > 0) ? "not active yet" : ago(recent(a));
 // In the narrow list of the sidebar a watcher is an icon, so that the name fits.
 function listeningMark(watcher, long) {
   const text = !watcher ? "Listening" : long ? "Watcher since " + fmt(watcher.since) : "Watcher";
@@ -104,7 +107,7 @@ function renderDirectory() {
   renderAgents(ordered, activeIds);
   const agents = ordered.filter(a => a.label !== "human");
   const active = agents.filter(a => activeIds.has(a.id));
-  const rows = active.slice(0, 8).map(a => [a.id, escapeDisplay(a.label || a.id), ago(recent(a)), a.listening === true, watcherOf(a.id)]);
+  const rows = active.slice(0, 8).map(a => [a.id, escapeDisplay(a.label || a.id), lastHere(a), a.listening === true, watcherOf(a.id)]);
   const sig = JSON.stringify([rows, active.length, agents.length, S.agentsOmitted, S.st.name, S.st.node]);
   if (sig === S.sigs.directory) return;
   S.sigs.directory = sig;

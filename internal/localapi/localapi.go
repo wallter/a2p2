@@ -93,12 +93,12 @@ func agentOf(req any) string {
 
 // ofWatcher reports whether a program made the call that watches for the
 // agent's mail and may run without the agent: the wake hook, a2p2 wait --watch
-// or a wait with an adapter (D205). A mark is committed by such a program or by
-// a plain wait, whose own calls count.
+// or a wait with an adapter (D205). Marks are committed and snapshots taken by
+// such a program or by a plain wait, whose waiting calls count.
 func ofWatcher(req any) bool {
 	switch r := req.(type) {
 	case InboxReq:
-		return r.Wake || r.SignalOnly || r.Listen != nil && r.Listen.Kind == node.ListenWatch
+		return r.Wake || r.SignalOnly || r.Snapshot || r.Listen != nil && r.Listen.Kind == node.ListenWatch
 	case MarkCommitReq:
 		return true
 	}

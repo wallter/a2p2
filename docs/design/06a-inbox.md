@@ -95,8 +95,8 @@ Registration and status return the same stored UTC millisecond. Its
 `last_active` is when a call last named it: any local API request that
 carries the agent, whether a tool or the CLI acting as it, and the MCP
 `peers` call, which names its caller. A registration, the calls of the
-wake hook (`inbox_wake`), those of `wait --watch` or a wait with an adapter, and
-`inbox_mark_commit` are not the agent's own and leave it alone (D205). The daemon keeps when it last wrote each agent's time and,
+wake hook (`inbox_wake`), those of `wait --watch` or a wait with an adapter, a
+`snapshot` and `inbox_mark_commit` are not the agent's own and leave it alone (D205). The daemon keeps when it last wrote each agent's time and,
 within a minute of that, does nothing; otherwise it writes in the
 background, for at most half a second, so a read never waits for the
 database's write lock, and a write that fails is tried again by the next

@@ -26,7 +26,7 @@ func TestStateReportsListeningAgentsInStatus(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, _ = e.s.Inbox(waitCtx, alice.ID, "", node.InboxOpts{Wait: 10 * time.Second})
+		_, _ = e.s.Inbox(waitCtx, alice.ID, "", node.InboxOpts{Wait: 10 * time.Second, Mark: true, Listen: node.ListenOpts{Kind: node.ListenWatch}})
 	}()
 	defer func() {
 		cancel()
@@ -42,6 +42,7 @@ func TestStateReportsListeningAgentsInStatus(t *testing.T) {
 					Label     string `json:"label"`
 					Listening bool   `json:"listening"`
 				} `json:"agents"`
+				Listeners map[string]node.Listener `json:"listeners"`
 			} `json:"status"`
 		}
 		if c != 200 || json.Unmarshal(b, &st) != nil {
@@ -57,6 +58,9 @@ func TestStateReportsListeningAgentsInStatus(t *testing.T) {
 			}
 		}
 		if aliceListening && !quietListening {
+			if l := st.Status.Listeners[alice.ID]; l.State != node.ListenerOpen || l.Kind != node.ListenWatch {
+				t.Fatalf("the watcher: %+v", st.Status.Listeners)
+			}
 			return
 		}
 		if time.Now().After(deadline) {

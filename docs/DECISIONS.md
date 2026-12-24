@@ -4284,7 +4284,7 @@ recent activity for a label nobody used, and the hooks counted that label among 
 used in its folder (D203).
 
 The calls of a watcher (`listen.kind` `watch`), of a wait with an adapter (`signal_only`)
-and `inbox_mark_commit` no longer count as activity, like those of the wake hook. The
+the snapshots a settling wait takes, and `inbox_mark_commit` no longer count as activity, like those of the wake hook. The
 `wake` field of `inbox_mark_commit` is gone. The page gives such an agent a gray
 mark and the time the agent itself was last active, and its details say "Watcher since". If a wait of another kind is open too, that one is named.
 
