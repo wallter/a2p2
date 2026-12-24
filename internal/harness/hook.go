@@ -20,8 +20,6 @@ type hookInput struct {
 	Cwd        any `json:"cwd,case:strict"`
 	Prompt     any `json:"prompt,case:strict"`
 	Workspaces any `json:"workspacePaths,case:strict"`
-	StopActive any `json:"stop_hook_active,case:strict"`
-	Continuing any `json:"continuationActive,case:strict"`
 	Mode       any `json:"permission_mode,case:strict"`
 	Invocation any `json:"invocationNum,case:strict"`
 	LastInput  any `json:"lastUserInput,case:strict"`
@@ -40,7 +38,8 @@ func turnStart(n any) bool { return n == nil || n == 0.0 || n == "0" }
 // for WakeEvent does it return an error, that of the call to the daemon.
 func HookWith(ctx context.Context, c *localapi.Client, name, event, label string, wake daemon.Wake, stdin io.Reader, stdout io.Writer) error {
 	defer func() { _ = recover() }()
-	if c == nil {
+	// Installed hooks name the turn-start event or WakeEvent; nothing else speaks.
+	if c == nil || event != WakeEvent && (event == "" || event != specs[name].first) {
 		return nil
 	}
 
@@ -60,14 +59,12 @@ func HookWith(ctx context.Context, c *localapi.Client, name, event, label string
 
 	cwd, _ := in.Cwd.(string)
 	session, _ := in.Session.(string)
-	active, _ := in.StopActive.(bool)
 	switch name {
 	case "claude":
 		if dir := os.Getenv("CLAUDE_PROJECT_DIR"); dir != "" {
 			cwd = dir
 		}
 	case "agy":
-		active, _ = in.Continuing.(bool)
 		session, _ = in.Chat.(string)
 		if ws, _ := in.Workspaces.([]any); len(ws) > 0 {
 			if dir, _ := ws[0].(string); dir != "" {
@@ -78,16 +75,16 @@ func HookWith(ctx context.Context, c *localapi.Client, name, event, label string
 	if label == "" {
 		label = os.Getenv("A2P2_NAME")
 	}
-	if cwd == "" && label == "" || active && event == "Stop" {
+	if cwd == "" && label == "" {
 		return nil
 	}
-	if name == "agy" && event == "PreInvocation" && !turnStart(in.Invocation) {
+	if name == "agy" && event != WakeEvent && !turnStart(in.Invocation) {
 		return nil
 	}
 
-	if event == "UserPromptSubmit" || (event != "" && event == specs[name].first) {
+	if event != WakeEvent {
 		said := in.Prompt
-		if name == "agy" && event == "PreInvocation" {
+		if name == "agy" {
 			said = in.LastInput
 		}
 		prompt, _ := said.(string)
@@ -117,7 +114,7 @@ func HookWith(ctx context.Context, c *localapi.Client, name, event, label string
 	switch {
 	case err != nil || u.Told:
 		return nil
-	case u.Agent == "" && len(u.Several) > 0 && event != "Stop": // no turn for mail that may be another session's
+	case u.Agent == "" && len(u.Several) > 0:
 		notice = severalNotice(u.Several)
 	case u.Agent != "" && u.Count > 0:
 		notice = noticeOf(u, name)
@@ -126,15 +123,10 @@ func HookWith(ctx context.Context, c *localapi.Client, name, event, label string
 		return nil
 	}
 	var out any
-	switch {
-	case name == "agy" && event == "Stop":
-		out = map[string]any{"decision": "continue", "reason": notice}
-	case name == "agy":
+	if name == "agy" {
 		step := map[string]any{"systemMessage": map[string]any{"systemMessage": notice}}
 		out = map[string]any{"injectSteps": []any{step}}
-	case event == "Stop":
-		out = map[string]any{"decision": "block", "reason": notice}
-	default:
+	} else {
 		out = map[string]any{"hookSpecificOutput": map[string]any{"hookEventName": "UserPromptSubmit", "additionalContext": notice}}
 	}
 	b, err := json.Marshal(out)

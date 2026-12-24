@@ -16,7 +16,7 @@ func TestTheDryRunShowsTheHookEntriesItWouldWrite(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if add := "would run: " + specs[name].cli + " mcp add "; !strings.Contains(rep, add) || !strings.Contains(rep, " mcp --harness "+name) {
+		if add := "would run: " + specs[name].name + " mcp add "; !strings.Contains(rep, add) || !strings.Contains(rep, " mcp --harness "+name) {
 			t.Errorf("%s: no command:\n%s", name, rep)
 		}
 		if wakes := strings.Contains(rep, `when mail arrives ("wake": "off"`); wakes != (len(specs[name].wake) > 0) {

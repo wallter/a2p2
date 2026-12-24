@@ -316,9 +316,8 @@ Each top-level key of `hooks.json` is a hook's name (`agy`'s `hooks.md`), and
 - The input has no `prompt`: a2p2 takes `lastUserInput`. The output is parsed strictly,
   and the injected message stays in the conversation.
 - While any top-level value is not an object, `agy` rejects the whole file and runs no
-  hook in it. Earlier a2p2 versions wrote such a form. `install` moves a2p2's entry out
-  of it and leaves other people's. `install` and `doctor` name the keys their owner must
-  move, and `doctor` reports a disabled a2p2 hook.
+  hook in it. `install` and `doctor` name the keys their owner must move, and `doctor`
+  reports a disabled a2p2 hook.
 
 Run live with 1.6.1 (`gemini-4-neon-low`, 2026-12-22, the hook in a project's
 `.agents/hooks.json`): in a turn with three tool calls the model quoted exactly one

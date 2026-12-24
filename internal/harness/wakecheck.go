@@ -150,21 +150,3 @@ func WakeInstalled(name string, o Options) bool {
 	_, exists, _ := program(cmd, o)
 	return exists
 }
-
-// projectHook returns the unread-notice hook of the project's own settings.
-func projectHook(o Options, user string) (path, cmd string) {
-	for _, h := range claudeSettings(o) {
-		if h.path == user {
-			continue
-		}
-		if cmds := h.ourCommands(specs["claude"].first, func(h claudeHook) bool { return h.Type == "command" }); len(cmds) > 0 {
-			return h.path, cmds[len(cmds)-1]
-		}
-	}
-	return "", ""
-}
-
-func notChecked(name, cli string) *Check {
-	return &Check{Name: name, Status: StatusNotChecked,
-		Info: "not checked: installed by a2p2, but " + cli + " is not on PATH", Fix: "run a2p2 doctor where " + cli + " is on PATH"}
-}

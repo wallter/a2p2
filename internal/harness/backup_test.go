@@ -105,7 +105,7 @@ func TestUninstallRefusesTamperedRecordPathAndInvalidJSONPrior(t *testing.T) {
 		t.Fatalf("the refused uninstall dropped the record: %+v %v", rec, err)
 	}
 
-	expected, err := configFile(o, mcpFiles["claude"])
+	expected, err := configFile(o, specs["claude"].mcpFile)
 	if err != nil {
 		t.Fatal(err)
 	}

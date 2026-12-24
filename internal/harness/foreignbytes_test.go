@@ -26,25 +26,6 @@ const oddHooks = `{
 }
 `
 
-func writeHooks(t *testing.T, p, body string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func readString(t *testing.T, p string) string {
-	t.Helper()
-	b, err := os.ReadFile(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
-}
-
 func TestInstallRemovesTheOldStopHookAndKeepsForeignBytes(t *testing.T) {
 	t.Parallel()
 	o, _ := setup(t)
@@ -169,19 +150,5 @@ func TestInstallRefusesABinaryNotNamedA2P2(t *testing.T) {
 		if len(r.calls) != 0 {
 			t.Fatalf("%s: ran %v", name, r.calls)
 		}
-	}
-}
-
-func TestInstallRemovesAntigravitysOldStopHook(t *testing.T) {
-	t.Parallel()
-	o, _ := setup(t)
-	p := hookPath("agy", o)
-	const mine = `{"type":"command","command":"mine"}`
-	writeHooks(t, p, `{"Stop":[{"type":"command","command":"/old/a2p2 hook --harness agy --event Stop","timeout":5},`+mine+`],"other":"Stop"}`)
-	if _, err := Install("agy", o); err != nil {
-		t.Fatal(err)
-	}
-	if got := readString(t, p); strings.Contains(got, "/old/a2p2") || !strings.HasPrefix(got, `{"Stop":[`+mine+`],"other":"Stop",`) {
-		t.Fatal(got)
 	}
 }

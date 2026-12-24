@@ -1,7 +1,9 @@
 package harness
 
 import (
-	"os"
+	"bytes"
+	"context"
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -22,18 +24,6 @@ const agyFresh = `{
 }
 `
 
-// agyFlat is the file an earlier a2p2 wrote, which agy rejects.
-const agyFlat = `{
-  "PreInvocation": [
-    {
-      "command": "/opt/a2p2 hook --harness agy --event PreInvocation",
-      "timeout": 5,
-      "type": "command"
-    }
-  ]
-}
-`
-
 const agyMine = `{
   "mine": {
     "Stop": [
@@ -42,34 +32,6 @@ const agyMine = `{
   }
 }
 `
-
-// installedFlat leaves o as an earlier a2p2's install did: over the file
-// before, or creating it when before is empty.
-func installedFlat(t *testing.T, o Options, before string) string {
-	t.Helper()
-	p := hookPath("agy", o)
-	if err := saveRecord(&record{Harness: "agy", File: o.HomeDir + "/.gemini/config/mcp_config.json"}, o); err != nil {
-		t.Fatal(err)
-	}
-	if before == "" {
-		writeHooks(t, p, agyFlat)
-		writeHooks(t, p+newSuffix, "")
-		return p
-	}
-	old := strings.TrimSuffix(before, "\n}\n") + "," + strings.TrimPrefix(agyFlat, "{")
-	writeHooks(t, p, old)
-	writeHooks(t, p+bakSuffix, before)
-	return p
-}
-
-func gone(t *testing.T, paths ...string) {
-	t.Helper()
-	for _, p := range paths {
-		if _, err := os.Lstat(p); !os.IsNotExist(err) {
-			t.Errorf("%s is still there (%v)", p, err)
-		}
-	}
-}
 
 func agyHookCheck(t *testing.T, o Options) Check {
 	t.Helper()
@@ -104,79 +66,13 @@ func TestAgyInstallWritesANamedHook(t *testing.T) {
 	gone(t, p, p+newSuffix, p+bakSuffix)
 }
 
-func TestAgyReinstallReplacesTheOldFlatForm(t *testing.T) {
-	t.Parallel()
-	o, _ := setup(t)
-	o.Run = fakeCLI(o.HomeDir)
-	p := installedFlat(t, o, "")
-	rep, err := Install("agy", o)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := readString(t, p); got != agyFresh {
-		t.Fatalf("%s\ngot:\n%s", rep, got)
-	}
-	if strings.Contains(rep, "rejects") {
-		t.Errorf("warns about a file that is now well formed: %s", rep)
-	}
-	if _, err := Uninstall("agy", o); err != nil {
-		t.Fatal(err)
-	}
-	gone(t, p, p+newSuffix, p+bakSuffix)
-}
-
-func TestAgyReinstallOverTheOldFormKeepsForeignHooks(t *testing.T) {
-	t.Parallel()
-	o, _ := setup(t)
-	o.Run = fakeCLI(o.HomeDir)
-	p := installedFlat(t, o, agyMine)
-	if _, err := Install("agy", o); err != nil {
-		t.Fatal(err)
-	}
-	want := strings.TrimSuffix(agyMine, "\n}\n") + "," + strings.TrimPrefix(agyFresh, "{")
-	if got := readString(t, p); got != want {
-		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
-	}
-	if _, err := Uninstall("agy", o); err != nil {
-		t.Fatal(err)
-	}
-	if got := readString(t, p); got != agyMine {
-		t.Fatalf("not restored:\n%s", got)
-	}
-	gone(t, p+bakSuffix)
-}
-
-func TestAgyUninstallRemovesTheOldFlatForm(t *testing.T) {
-	t.Parallel()
-	for name, before := range map[string]string{"created": "", "over a file": agyMine} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			o, _ := setup(t)
-			o.Run = fakeCLI(o.HomeDir)
-			p := installedFlat(t, o, before)
-			if _, err := Uninstall("agy", o); err != nil {
-				t.Fatal(err)
-			}
-			if before == "" {
-				gone(t, p, p+newSuffix)
-				return
-			}
-			if got := readString(t, p); got != before {
-				t.Fatalf("not restored:\n%s", got)
-			}
-			gone(t, p+bakSuffix)
-		})
-	}
-}
-
 func TestAgyInstallLeavesForeignFlatEntriesAndSaysAgyRejectsTheFile(t *testing.T) {
 	t.Parallel()
 	o, _ := setup(t)
 	o.Run = fakeCLI(o.HomeDir)
 	p := hookPath("agy", o)
-	const ours = `{"type":"command","command":"/old/a2p2 hook --harness agy --event PreInvocation"}`
 	const mine = `{"type":"command","command":"mine"}`
-	writeHooks(t, p, `{"PreInvocation":[`+mine+`,`+ours+`],"a2p2":{"PostInvocation":[`+mine+`]}}`)
+	writeHooks(t, p, `{"PreInvocation":[`+mine+`],"a2p2":{"PostInvocation":[`+mine+`]}}`)
 	rep, err := Install("agy", o)
 	if err != nil {
 		t.Fatal(err)
@@ -201,7 +97,7 @@ func TestAgyInstallLeavesForeignFlatEntriesAndSaysAgyRejectsTheFile(t *testing.T
 	}
 }
 
-func TestAgyUninstallTakesBothFormsWhereverTheyAre(t *testing.T) {
+func TestAgyUninstallTakesItsEntryFromEveryNamedHook(t *testing.T) {
 	t.Parallel()
 	o, _ := setup(t)
 	o.Run = fakeCLI(o.HomeDir)
@@ -210,9 +106,7 @@ func TestAgyUninstallTakesBothFormsWhereverTheyAre(t *testing.T) {
 	}
 	p := hookPath("agy", o)
 	const ours = `{"type":"command","command":"/opt/a2p2 hook --harness agy --event PreInvocation"}`
-	const stop = `{"type":"command","command":"/opt/a2p2 hook --harness agy --event Stop"}`
-	writeHooks(t, p, `{"PreInvocation":[`+ours+`],"Stop":[`+stop+`],"a2p2":{"enabled":false,"PreInvocation":[`+ours+
-		`],"Stop":[`+stop+`]},"mine":{"PreInvocation":[`+ours+`]},"empty":{}}`)
+	writeHooks(t, p, `{"a2p2":{"enabled":false,"PreInvocation":[`+ours+`]},"mine":{"PreInvocation":[`+ours+`]},"empty":{}}`)
 	if _, err := Uninstall("agy", o); err != nil {
 		t.Fatal(err)
 	}
@@ -237,17 +131,6 @@ func TestAgyInstallKeepsAHookThePersonDisabled(t *testing.T) {
 	}
 	if c := agyHookCheck(t, o); c.OK || !strings.Contains(c.Info, "disabled") {
 		t.Errorf("doctor: %+v", c)
-	}
-}
-
-func TestAgyDoctorNamesTheFixForTheOldFlatForm(t *testing.T) {
-	t.Parallel()
-	o, _ := setup(t)
-	o.Run = fakeCLI(o.HomeDir)
-	installedFlat(t, o, "")
-	c := agyHookCheck(t, o)
-	if c.OK || c.NotConnected || c.Fix != "a2p2 install agy" || !strings.Contains(c.Info, "old form") {
-		t.Fatalf("doctor: %+v", c)
 	}
 }
 
@@ -297,4 +180,82 @@ func TestAgyDoctorSaysThatMailDoesNotWakeIt(t *testing.T) {
 	if c.OK || c.Status != StatusNo || !strings.Contains(c.Info, "does not wake an idle session by itself") || !strings.Contains(c.Fix, "when mail comes") {
 		t.Errorf("%+v", c)
 	}
+}
+
+// These tests share hookEnv, which sets a package variable: not parallel.
+
+func TestAgyHookSpeaksOnlyAtTheStartOfATurn(t *testing.T) {
+	c, send, _ := hookEnv(t)
+	send()
+	for fields, speaks := range map[string]bool{
+		`"invocationNum":0,"initialNumSteps":4`: true,
+		`"invocationNum":"0"`:                   true,
+		// protojson leaves out a zero unless told otherwise.
+		`"initialNumSteps":4`:                  true,
+		`"invocationNum":null`:                 true,
+		`"invocationNum":1`:                    false,
+		`"invocationNum":2`:                    false,
+		`"invocationNum":"1"`:                  false,
+		`"invocationNum":-1`:                   false,
+		`"invocationNum":{}`:                   false,
+		`"invocationNum":false`:                false,
+		`"invocationNum":0,"surprise":{"a":1}`: true,
+	} {
+		var out bytes.Buffer
+		in := `{"conversationId":` + string(mustJSON(t, fields)) + `,"workspacePaths":["/work/proj"],"lastUserInput":"fix the test",` + fields + `}`
+		if err := Hook(context.Background(), c, "agy", "PreInvocation", strings.NewReader(in), &out); err != nil {
+			t.Fatal(err)
+		}
+		if !speaks {
+			if out.Len() != 0 {
+				t.Errorf("%s: printed %q", fields, out.String())
+			}
+			continue
+		}
+		var v struct {
+			Steps []struct {
+				Message struct {
+					Text string `json:"systemMessage"`
+				} `json:"systemMessage"`
+			} `json:"injectSteps"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &v); err != nil || len(v.Steps) != 1 {
+			t.Errorf("%s: %v: %q", fields, err, out.String())
+			continue
+		}
+		text, _ := json.Marshal(v.Steps[0].Message.Text)
+		want := `{"injectSteps":[{"systemMessage":{"systemMessage":` + string(text) + `}}]}` + "\n"
+		if out.String() != want || !strings.HasPrefix(v.Steps[0].Message.Text, "[a2p2] 1 unread in room local for agy-proj: ") {
+			t.Errorf("%s: got %q", fields, out.String())
+		}
+	}
+}
+
+func TestAgyHookStaysSilentOnInputItCannotUse(t *testing.T) {
+	t.Setenv("A2P2_NAME", "")
+	c, send, _ := hookEnv(t)
+	send()
+	for _, in := range []string{
+		"", "{", "[]", "null", "42", `"text"`, "{}",
+		`{"invocationNum":0}`,
+		`{"invocationNum":0,"workspacePaths":"/work/proj"}`,
+		`{"invocationNum":0,"workspacePaths":[7],"cwd":7}`,
+		`{"invocationNum":0,"cwd":"/unknown"}`,
+		`{"INVOCATIONNUM":0,"WorkspacePaths":["/work/proj"]}`,
+		`{"workspacePaths":["/work/proj"],"lastUserInput":` + string(mustJSON(t, WakePrompt+"\n")) + `}`,
+	} {
+		var out bytes.Buffer
+		if err := Hook(context.Background(), c, "agy", "PreInvocation", strings.NewReader(in), &out); err != nil || out.Len() != 0 {
+			t.Errorf("%q: %v %q", in, err, out.String())
+		}
+	}
+}
+
+func mustJSON(t *testing.T, v any) []byte {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }
