@@ -30,6 +30,9 @@ func Serve(ctx context.Context, ln net.Listener, id *Identity, h Handler) error 
 	})
 	mux.Handle("POST "+pathDialBackV3, dialBackRoute(h))
 	mux.Handle(pathFileV3, fileRoute(h))
+	if c := h.Control(); c != nil {
+		mux.Handle("POST "+pathControlV3, c)
+	}
 	protos := new(http.Protocols)
 	protos.SetHTTP1(true)
 	protos.SetHTTP2(true)

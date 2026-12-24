@@ -154,11 +154,19 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		surf.Close()
 		files.Close()
 	}()
+	side := newRemoteSide()
+	if o.remote != nil {
+		side = *o.remote
+	}
+	ctl, keepLinks := newControl(r.id, book, rooms, g, usable, side)
+	if netw.State == node.NetworkOff {
+		ctl.Close()
+	}
 	var h filesPeerHandler
 	if peerLn != nil {
 		js := node.NewJoinServer(rooms)
 		js.SetName(r.cfg.Name)
-		h = filesPeerHandler{peerHandler{JoinServer: js, rooms: rooms, x: x, g: g, db: node.NewDialBackServer(rooms, prober), reach: reach}, files}
+		h = filesPeerHandler{peerHandler{JoinServer: js, rooms: rooms, x: x, g: g, db: node.NewDialBackServer(rooms, prober), reach: reach, ctl: ctl}, files}
 	}
 	netChange := make(chan struct{}, 1)
 	if peerLn != nil {
@@ -180,6 +188,8 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	}
 	if netw.State != node.NetworkOff {
 		start(func() { sched.Run(ctx) })
+		linkChange := make(chan struct{}, 1)
+		start(func() { keepLinks(ctx, linkChange) })
 		start(func() {
 			onNetChange := func(reason string) {
 				adv.invalidate()
@@ -189,6 +199,11 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 				default:
 				}
 				sched.NetChanged(reason)
+				ctl.Reset()
+				select {
+				case linkChange <- struct{}{}:
+				default:
+				}
 			}
 			newNetWatchFrom(o.schedOpts, onNetChange, func() []netip.AddrPort { return memberTargets(rooms, book) }, getIfs).run(ctx)
 		})

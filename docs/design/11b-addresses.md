@@ -105,3 +105,12 @@ listening port: a router's answers carry no authentication, and the
 core case (laptops that connect out, a hub that listens) does not need
 it. A machine that must be reached forwards its port by hand and names
 the address in `advertise`, or lives behind a hub or an overlay network.
+
+**Remote control finds its way in both directions (D231).** A computer calls
+another on a connection it dials. If the controlled one can only connect out, it
+keeps a link open to each computer that has a permission from it, and is
+called over that ([Protocol 4c](../protocol/04c-control.md)). `remote.Keeper`
+decides when a link is opened again; `peer.Control` has the link, the calls and
+their limits. These are apart from those of messages, and so are the connections.
+What answers a call is given no way to call another computer, so control ends
+after one hop.

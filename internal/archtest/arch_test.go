@@ -237,6 +237,7 @@ func checkCryptoAndRNG(files []parsedFile, checkAllowlist bool) []string {
 	var errs []string
 	nonCryptoRandAllow := map[string]bool{
 		"internal/node/sched_net.go": true,
+		"internal/remote/keeper.go":  true,
 	}
 	usedAllow := map[string]bool{}
 	for _, pf := range files {

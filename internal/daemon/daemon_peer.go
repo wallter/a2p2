@@ -7,6 +7,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/peer"
 	"github.com/wallter/a2p2/internal/wire"
 )
 
@@ -17,7 +18,10 @@ type peerHandler struct {
 	g     *gate
 	db    *node.DialBackServer
 	reach *node.Reacher
+	ctl   *peer.Control
 }
+
+func (h peerHandler) Control() *peer.Control { return h.ctl }
 
 func (h peerHandler) SharesRoom(n string) bool { return h.rooms.SharesRoom(n) }
 

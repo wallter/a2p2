@@ -19,6 +19,8 @@ type Handler interface {
 	OtherVersion(from string)
 	// SharesRoom says whether a machine is a member of a room held here.
 	SharesRoom(node string) bool
+	// Control is the route of Remote Control; nil leaves it out.
+	Control() *Control
 }
 
 var (

@@ -24,6 +24,7 @@ covers and which packages it is about.
 | 3. Log entry | [03-log-entry.md](protocol/03-log-entry.md) | The fields of a room log entry, its kinds and its signing | internal/core, internal/members |
 | 4a. Pull: format | [04a-format.md](protocol/04a-format.md) | The pull request, the response and the summary exchange (4.1 to 4.3) | internal/wire, internal/node, internal/peer |
 | 4b. Pull: server | [04b-server.md](protocol/04b-server.md) | Server order, status codes, timing and limits, and dial-back (4.4 to 4.7) | internal/wire, internal/node, internal/peer |
+| 4c. Remote control | [04c-control.md](protocol/04c-control.md) | The control path: a call, the link in the other direction, timing and limits | internal/remote, internal/peer, internal/daemon |
 | 5. Join | [05-join.md](protocol/05-join.md) | The invite token, the join requests and their states | internal/wire, internal/node, internal/peer, internal/core |
 | 6a. MCP tools: golden file | [06a-golden-file.md](protocol/06a-golden-file.md) | The seven tool definitions as the server writes them, and the server instructions | internal/mcpshim |
 | 6b. MCP tools: behaviour | [06b-behaviour.md](protocol/06b-behaviour.md) | What each tool does through the local API and what the results carry | internal/mcpshim |
