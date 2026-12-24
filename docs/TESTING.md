@@ -265,7 +265,7 @@ the Go version of go.mod, `make prerelease` skips `check-linux` unless
   the log of each failing seed in `.model-sweep/`. A failure logs its operations;
   `A2P2_MODEL_REDUCE=<file> A2P2_MODEL_MATCH=<text> go test -run
   TestReduceAFailingSchedule ./internal/node` shrinks them to a schedule that still
-  fails that way. Seeds that once disagreed run in `internal/node/pull_seeds_test.go`.
+  fails that way (`A2P2_MODEL_DIRECT=1` for those of `TestImplementationAgrees...`). Seeds that once disagreed run in `internal/node/pull_seeds_test.go`.
 - `make fuzz` runs every fuzz target (`FUZZTIME=10m` for longer),
   `make fuzz-core.FuzzParseRecord` one of them. `make prerelease` runs each for 8 s.
 - `make e2e HARNESS=claude` uses a logged-in Claude Code CLI and spends model tokens.

@@ -479,7 +479,7 @@ func (h *harness) apply(o op) *harness {
 	}
 	write := o.kind == opSend || o.kind == opReply || o.kind == opReplace
 	if write && h.registered(o.machine, o.agent) {
-		for k := 1; k <= 40; k++ {
+		for k := 1; k <= 400; k++ { // the more records of one hour, the rarer a fitting id
 			c := h.clone()
 			c.do(o, k)
 			if c.agrees() && c.halves(len(h.writes)) {
@@ -1553,6 +1553,8 @@ func TestImplementationAgreesWithTheDeliveryModelOnEveryShortSchedule(t *testing
 	}
 }
 
+var directMachines = map[delivery.MachineID][]string{"M": {"alice", "bob", lateAgent}, "P": {"pat", lateAgent}, "Q": {"quinn"}}
+
 func TestImplementationAgreesWithTheDeliveryModelOnRandomSchedules(t *testing.T) {
 	t.Parallel()
 	start := time.Now()
@@ -1598,7 +1600,7 @@ func TestImplementationAgreesWithTheDeliveryModelOnRandomSchedules(t *testing.T)
 			ops:      ops,
 		})
 	}
-	machines := map[delivery.MachineID][]string{"M": {"alice", "bob", lateAgent}, "P": {"pat", lateAgent}, "Q": {"quinn"}}
+	machines := directMachines
 	names := []delivery.MachineID{"M", "P", "Q"}
 	for i := 0; i < runs; i++ {
 		var ops []op

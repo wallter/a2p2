@@ -106,7 +106,8 @@ fuzz-%:
 # The deep random differential tests at other seeds, one after another
 # (about two minutes a seed). A failure logs its operations; reduce them
 # with A2P2_MODEL_REDUCE=file A2P2_MODEL_MATCH=text go test -run
-# TestReduceAFailingSchedule ./internal/node. Not part of check.
+# TestReduceAFailingSchedule ./internal/node, and A2P2_MODEL_DIRECT=1 for those
+# of TestImplementationAgrees. Not part of check.
 .PHONY: model-sweep
 model-sweep:      ## make model-sweep [SEEDS="1 2 3"]: deep random differential runs per seed; exits 1 if any fails
 	@mkdir -p .model-sweep; fail=0; for s in $${SEEDS:-1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20}; do \
