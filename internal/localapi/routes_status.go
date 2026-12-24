@@ -88,6 +88,7 @@ func statusRoutes(calls CallTable, s *node.Surface, info Info) {
 		st, err := s.Status(ctx)
 		out := StatusOf(st, s.Addrs(), info)
 		out.Unattended = info.Uses.get()
+		out.Database = databaseSize(info.Database)
 		if err == nil {
 			listeners, since := s.Listeners(out.Agents)
 			out.Listeners, out.ListenersSince = listeners, Time(since)

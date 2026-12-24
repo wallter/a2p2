@@ -216,6 +216,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		ui: g.wrap(web.Handler(surf, r.sessions)),
 		api: g.wrap(localapi.Handler(surf, localapi.Info{
 			Version: r.version, UIURL: r.uiLink, UIFault: r.uiFault, PID: os.Getpid(), Stop: r.stop, Uses: r.uses,
+			Database: databasePath(r.home),
 		})),
 	})
 	slog.Info("a2p2 daemon started", "node", core.ShortNode(m.ID), "name", r.cfg.Name, "home", r.home,

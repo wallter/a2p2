@@ -1,6 +1,8 @@
 package localapi
 
 import (
+	"os"
+
 	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
@@ -104,6 +106,9 @@ type (
 
 		Files FilesUsage `json:"files"`
 
+		// Database is the size in bytes of the database with its write-ahead log.
+		Database int64 `json:"database,omitempty"`
+
 		Quarantined []Quarantined `json:"quarantined,omitempty"`
 
 		Permissions []Permission `json:"permissions,omitempty"`
@@ -186,6 +191,16 @@ func statusNetwork(st node.StatusView) Network {
 		n.Applied, n.Reason = st.Network.State, "being applied"
 	case st.Fault != "" && st.Network.State == node.NetworkOn:
 		n.Applied, n.Reason = node.NetworkOutbound, st.Fault
+	}
+	return n
+}
+
+func databaseSize(path string) int64 {
+	var n int64
+	for _, p := range []string{path, path + "-wal"} {
+		if st, err := os.Stat(p); err == nil {
+			n += st.Size()
+		}
 	}
 	return n
 }

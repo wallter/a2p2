@@ -38,6 +38,8 @@ type Info struct {
 	UIFault string
 	PID     int
 	Stop    func()
+	// Database is the path of the database.
+	Database string
 
 	Uses *PersonUses
 }
