@@ -173,7 +173,7 @@ func TestAnOldestEntryLargerThanAnyBudgetIsCutBetweenCharacters(t *testing.T) {
 	if escapedSize(InboxView{Entries: []Entry{longer}, More: 2}) <= MaxInboxBytes {
 		t.Fatalf("the cut leaves out a character that fits")
 	}
-	if res, err := e.s.Seen(ctx, alice, []store.Read{{Key: c.Key, Version: c.Version}}); err != nil || !res[0].Confirmed || c.Key != sent.ID {
+	if res, err := e.s.Seen(ctx, alice, []store.Read{{Key: c.Key, Version: c.Version}}); err != nil || res[0].Reason != SeenCut || c.Key != sent.ID {
 		t.Fatalf("the cut entry: %+v %v", res, err)
 	}
 }
@@ -298,7 +298,7 @@ func TestAnOldestEntryLargerThanTheReadersCeilingIsCutAtIt(t *testing.T) {
 		t.Fatalf("result %d bytes over the ceiling 7000", got)
 	}
 	c := v.Entries[0]
-	if res, err := e.s.Seen(ctx, alice, []store.Read{{Key: c.Key, Version: c.Version}}); err != nil || !res[0].Confirmed || c.Key != sent.ID {
+	if res, err := e.s.Seen(ctx, alice, []store.Read{{Key: c.Key, Version: c.Version}}); err != nil || res[0].Reason != SeenCut || c.Key != sent.ID {
 		t.Fatalf("the cut entry: %+v %v", res, err)
 	}
 }
@@ -332,7 +332,7 @@ func TestAnEntryWhoseFieldsPassTheReadersCeilingComesAloneWithoutItsText(t *test
 	if got := wide(v); got <= 2000 || got > MaxInboxBytes {
 		t.Fatalf("result %d bytes", got)
 	}
-	if res, err := e.s.Seen(ctx, alice, []store.Read{{Key: sent.ID, Version: v.Entries[0].Version}}); err != nil || !res[0].Confirmed {
+	if res, err := e.s.Seen(ctx, alice, []store.Read{{Key: sent.ID, Version: v.Entries[0].Version}}); err != nil || res[0].Reason != SeenCut {
 		t.Fatalf("seen %+v %v", res, err)
 	}
 }

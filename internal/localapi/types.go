@@ -183,8 +183,10 @@ type (
 		Created string `json:"created"`
 		Text    string `json:"text,omitempty"`
 
-		TextCut int      `json:"text_cut,omitempty"`
-		Choices []string `json:"choices,omitempty"`
+		TextCut int `json:"text_cut,omitempty"`
+		// Completes is node.Entry.Completes: a key to report with seen.
+		Completes string   `json:"completes,omitempty"`
+		Choices   []string `json:"choices,omitempty"`
 
 		Skipped bool `json:"skipped,omitempty"`
 
@@ -262,6 +264,9 @@ type (
 	SeenReq struct {
 		Agent   string      `json:"agent"`
 		Entries []SeenEntry `json:"entries"`
+		// Cut is for a reader that has no way to get the rest of a text that a
+		// page cut: the start then counts as the whole.
+		Cut bool `json:"cut,omitempty"`
 	}
 	SeenResult struct {
 		Key    string `json:"key"`

@@ -54,12 +54,15 @@ func (m *Machine) seen(ctx context.Context, room, agent string, reads []store.Re
 
 // answered confirms the message p for the agent that replies to it, in the
 // transaction that writes the reply. It does so only if p is mail for the agent
-// and any view showed the agent its current version, ver.
+// and any view gave the agent its current version, ver, whole.
 func (v *roomView) answered(agent string, p *rec, ver string) error {
 	if ver == "" || agent == HumanLabel || !relevant(p, v.self, agent) { // Surface.answered settles the person's questions
 		return nil
 	}
 	if shown, err := v.rd.ShownVersion(agent, v.room, p.id, ver); err != nil || !shown {
+		return err
+	}
+	if cut, err := v.cutTexts(agent); err != nil || cut.lacks(p.id, ver, false) {
 		return err
 	}
 	g, err := v.agent(agent)
@@ -87,6 +90,10 @@ func (v *roomView) planSeen(g *agentState, agent string, reads []store.Read) (p 
 		return p, nil, err
 	}
 	byKey, err := v.confirmationItems(g, agent, reads)
+	if err != nil {
+		return p, nil, err
+	}
+	cut, err := v.cutTexts(agent)
 	if err != nil {
 		return p, nil, err
 	}
@@ -120,6 +127,9 @@ func (v *roomView) planSeen(g *agentState, agent string, reads []store.Read) (p 
 			continue
 		case item.h == nil || listed != r.Version:
 			results[i].Reason = SeenNotShown
+			continue
+		case cut.lacks(r.Key, r.Version, true):
+			results[i].Reason = SeenCut
 			continue
 		case item.read().Version != r.Version:
 			results[i].Reason = SeenVersionChanged

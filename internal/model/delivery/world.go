@@ -507,6 +507,7 @@ func (w *World) amend(id MachineID, agent string, ref RecordID, k Kind, body, ma
 type PullOpt struct {
 	Limit         int
 	LostReply     bool
+	NoText        bool // the server sends only headers, as one that waits for the texts itself
 	Offer         bool
 	DetailAuthors map[MachineID]bool
 }
@@ -642,6 +643,9 @@ func (w *World) release(x *exchange) (PullResult, error) {
 		}
 		if it.hasBody {
 			res.TextTo = append(res.TextTo, it.rec.ID)
+		}
+		if x.opt.NoText {
+			it.body, it.hasBody = "", false
 		}
 		items = append(items, it)
 	}

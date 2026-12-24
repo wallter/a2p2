@@ -17,10 +17,22 @@ func (p *InboxResp) SeenEntries() []SeenEntry {
 	return page
 }
 
+// Completed lists the entries of a view that give whole what an inbox page had
+// cut. Their reader reports them with seen once it has the text.
+func (p *Entries) Completed() []SeenEntry {
+	var out []SeenEntry
+	for i := range p.Entries {
+		if e := &p.Entries[i]; e.Completes != "" {
+			out = append(out, SeenEntry{Key: e.Completes, Version: e.Version})
+		}
+	}
+	return out
+}
+
 func EntryOf(e node.Entry) Entry {
 	out := Entry{Key: e.Key, Version: e.Version, Edited: e.Edited, Kind: e.Kind, ID: e.ID, Room: e.Room, RoomLabel: e.RoomLabel,
 		From: e.From, FromNode: e.FromNode, ChangedBy: e.ChangedBy, FromThisMachine: e.Here, IDShared: e.IDShared, AuthorRemoved: e.AuthorRemoved, Parent: e.Parent, Thread: e.Thread,
-		ParentState: e.ParentState, ParentLine: e.ParentLine, IDsFull: e.IDsFull, OnlyYou: e.OnlyYou, Late: e.Late, Created: Time(e.Created), Text: e.Text, TextCut: e.TextCut, Choices: e.Choices,
+		ParentState: e.ParentState, ParentLine: e.ParentLine, IDsFull: e.IDsFull, OnlyYou: e.OnlyYou, Late: e.Late, Created: Time(e.Created), Text: e.Text, TextCut: e.TextCut, Completes: e.Completes, Choices: e.Choices,
 		AskHandled: e.AskHandled, Skipped: e.Skipped, FilesPending: e.FilesPending, FilesNote: e.FilesNote,
 		Request: e.Request, State: e.RequestState, Reason: e.RequestReason}
 	if e.ToIDs != nil {

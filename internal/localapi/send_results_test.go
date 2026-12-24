@@ -73,3 +73,22 @@ func TestASendNamesAnAbsentAddresseeByItsFullIDWhenShortIDsCollide(t *testing.T)
 		}
 	}
 }
+
+func TestAReplacementWithFilesNamesItsOwnRecordAndTheMessage(t *testing.T) {
+	t.Parallel()
+	m := newFilesMachine(t)
+	ask := false
+	call[RoomFiles](t, m.c, "room/files", RoomFilesReq{Room: "team", Ask: &ask})
+	first := call[SendResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "a", Files: []string{writeFile(t, "a.log", "a log")}})
+	if first.ID == "" || first.ID != first.Message {
+		t.Fatalf("%+v", first)
+	}
+	r := call[SendResp](t, m.c, "send", SendReq{Agent: m.alice, Replaces: first.ID, Text: "b", Files: []string{writeFile(t, "b.log", "b log")}})
+	if r.State != node.RequestSent || r.Message != first.ID || r.ID == "" || r.ID == first.ID {
+		t.Fatalf("%+v", r)
+	}
+	es := call[Entries](t, m.c, "thread", ThreadReq{Agent: m.alice, ID: first.ID}).Entries
+	if len(es) != 1 || es[0].Version != r.ID {
+		t.Fatalf("the replacement is %+v, answered %s", es, r.ID)
+	}
+}

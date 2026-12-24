@@ -96,9 +96,12 @@ func inbox(c *cmd, args []string) error {
 			return err
 		}
 		var th localapi.Entries
-		return c.call("thread", req, &th, func(out io.Writer) {
+		if err := c.call("thread", req, &th, func(out io.Writer) {
 			printThread(out, th, req, budget, as)
-		})
+		}); err != nil {
+			return err
+		}
+		return c.delivered(me, th.Completed())
 	}
 	q := localapi.InboxReq{Agent: me, Room: roomName, Rooms: names, Older: !*peek, MaxBytes: *maxBytes, Limit: *limit, From: from, First: first}
 	if *maxBytes == 0 {
@@ -138,8 +141,19 @@ func inbox(c *cmd, args []string) error {
 		}
 		return nil
 	}
-	seen := localapi.SeenReq{Agent: me, Entries: res.SeenEntries()}
-	return cl.Call(c.ctx, "seen", seen, nil)
+	return c.delivered(me, res.SeenEntries())
+}
+
+// delivered marks seen what the command has printed whole.
+func (c *cmd) delivered(me string, entries []localapi.SeenEntry) error {
+	if len(entries) == 0 {
+		return nil
+	}
+	cl, err := c.client()
+	if err != nil {
+		return err
+	}
+	return cl.Call(c.ctx, "seen", localapi.SeenReq{Agent: me, Entries: entries}, nil)
 }
 
 // emptyInbox is the one line of a read that found nothing.

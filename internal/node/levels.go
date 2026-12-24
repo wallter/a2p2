@@ -74,7 +74,7 @@ func (v *roomView) forAgent(g *agentState, agent string, fn func(*rec) error) er
 				return err
 			case r == nil:
 			case neverFor(r, v.self, agent):
-				mail.at(k).never.set(n)
+				mail.note(k, n, false)
 			case r.f.Kind == core.KindMessage && g.inTime(r, v.self):
 				if err := fn(r); err != nil {
 					return err

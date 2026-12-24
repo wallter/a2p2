@@ -312,16 +312,24 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 	}
 	seen := localapi.SeenReq{Agent: q.Agent, Entries: res.SeenEntries()}
 	if in.worker != nil { // which cannot read a cut message another way
-		seen.Entries = nil
+		seen.Cut, seen.Entries = true, nil
 		for _, e := range res.Entries {
 			seen.Entries = append(seen.Entries, localapi.SeenEntry{Key: e.Key, Version: e.Version})
 		}
 	}
-	if err := sh.c.Call(ctx, "seen", seen, nil); err != nil {
-		// The page is given all the same, and comes again with the next read.
-		slog.Warn("inbox page not marked seen", "code", localapi.RefusalOf(err).Code)
-	}
+	sh.delivered(ctx, seen)
 	return text, nil
+}
+
+// delivered marks seen what an answer gives whole, once the answer is made.
+func (sh *shim) delivered(ctx context.Context, seen localapi.SeenReq) {
+	if len(seen.Entries) == 0 {
+		return
+	}
+	if err := sh.c.Call(ctx, "seen", seen, nil); err != nil {
+		// The answer is given all the same, and the mail comes again.
+		slog.Warn("mail not marked seen", "code", localapi.RefusalOf(err).Code)
+	}
 }
 
 // inboxText renders a page of unread mail within bound. What a note says gives

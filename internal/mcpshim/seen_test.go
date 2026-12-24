@@ -69,16 +69,28 @@ func TestAMessageCutToFitStaysUnreadUntilItIsReadWhole(t *testing.T) {
 	a := connectAll(t, c, "alice")
 	agentID(t, a)
 	bob := newWriter(t, c, "bob")
-	id := bob.send(localapi.SendReq{Text: strings.Repeat("\x7f", 16000)})
 	most := map[string]any{"max_bytes": node.MaxInboxBytes}
-	for range 2 {
+	stillCut := func() {
+		t.Helper()
 		if p, s := readPage(t, a, most); len(p.Messages) != 1 || !strings.Contains(p.Messages[0].TextCut, "stays unread until you read it whole") {
 			t.Fatalf("%d bytes, %d messages", len(s), len(p.Messages))
 		}
 	}
-	ok(t, a, "inbox", map[string]any{"thread": id})
-	if p, _ := readHeld(t, a); len(p.Messages) != 0 {
-		t.Fatal("still unread after the thread gave it whole")
+	for _, view := range []map[string]any{{"thread": ""}, {"recent": 1}, {"recent": 1, "level": "all"}, {"thread": "", "level": "all"}} {
+		id := bob.send(localapi.SendReq{Text: strings.Repeat("\x7f", 16000)})
+		if _, ok := view["thread"]; ok {
+			view["thread"] = id
+		}
+		stillCut()
+		stillCut()
+		refusal(t, a, "inbox", map[string]any{"thread": id, "max_bytes": node.MinInboxBytes})
+		stillCut()
+		if s := ok(t, a, "inbox", view); strings.Contains(s, "completed") {
+			t.Fatalf("%v: the model is shown what is for the program", view)
+		}
+		if p, _ := readHeld(t, a); len(p.Messages) != 0 {
+			t.Fatalf("still unread after %v gave it whole", view)
+		}
 	}
 }
 

@@ -131,9 +131,10 @@ func (c *Client) CallRaw(ctx context.Context, name string, req, resp any) ([]byt
 		if ae.Error == "" {
 			ae.Error = res.Status
 		}
-		unknown := res.StatusCode == http.StatusNotFound && (ae.Code == "" || ae.Error == UnknownCall)
-		if ae.Code == node.ErrorVersion || unknown {
-
+		if res.StatusCode == http.StatusNotFound && (ae.Code == "" || ae.Error == UnknownCall) {
+			return nil, c.unknownCall(ctx, name)
+		}
+		if ae.Code == node.ErrorVersion {
 			return nil, c.versionError(ctx)
 		}
 
