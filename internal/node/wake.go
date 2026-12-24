@@ -241,9 +241,3 @@ func (w *roomWakes) doneInbox(x *inboxWaiter) {
 		w.removeInbox(x)
 	}
 }
-
-func (w *roomWakes) inboxWoken() uint64 {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.woke
-}

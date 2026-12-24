@@ -669,6 +669,23 @@ an attested build of any other tag passes too. It proves which workflow
 and commit built the file, not that the code is safe. Releases up to 0.2.3 have none. The binaries are not
 code-signed or notarised.
 
+From the release after 0.19.0 a binary can be rebuilt from its tag, byte for
+byte: the build leaves the version control stamp out and takes its version
+from the tag name. To check the linux/amd64 file of release vX.Y.Z that you
+downloaded next to a new clone (choose your own target the same way):
+
+```sh
+git clone --depth 1 --branch vX.Y.Z https://github.com/wallter/a2p2 && cd a2p2
+export GOENV=off GOFLAGS= GOWORK=off
+export GOTOOLCHAIN=$(go version -m ../a2p2_linux_amd64 | sed -n '1s/.*: //p')
+make release VERSION=vX.Y.Z TARGETS=linux/amd64
+cmp dist/a2p2_linux_amd64 ../a2p2_linux_amd64 && echo identical
+```
+
+A match shows that the published file is what the tagged source and that Go
+release produce, whatever ran on the build runner. Releases up to 0.19.0
+were built from a checkout with an extra file in it and do not match.
+
 The installer's checksum proves the download is intact, not that it is
 authentic: `SHA256SUMS` comes from the same release page as the binary.
 Someone who can replace release files (a token with `contents: write`,

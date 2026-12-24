@@ -211,7 +211,7 @@ Over TLS on loopback through the real listener, two machines each writing
 every 50 ms for a minute draw no 429 and deliver everything
 (`TestOverTLSAnHonestPairWritingEvery50MsForAMinuteDrawsNo429`).
 
-Over two daemons on loopback (`scripts/bench.sh --only M5`, one run),
+Over two daemons on loopback (one benchmark run, up to v0.11.0),
 messages sent one right after another are sustained writing and go at the
 budget's pace: median 61 ms each from an outbound-only machine and 128 ms
 the other way (about one and two token gaps a message); a burst of 2,000

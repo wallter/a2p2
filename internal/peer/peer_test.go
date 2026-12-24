@@ -12,6 +12,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/hex"
+	"io"
 	"math/big"
 	"net"
 	"net/http"
@@ -57,7 +58,38 @@ func serve(t *testing.T, id *Identity, h Handler, wrap func(net.Listener) net.Li
 	return addr
 }
 
+// noRoutes answers for the routes a test handler does not serve. Every key is
+// a member.
+type noRoutes struct{}
+
+func (noRoutes) MayAsk(string) *node.PullError { return &node.PullError{Status: http.StatusNotFound} }
+
+func (noRoutes) DialBack(context.Context, string, string, *node.DialBackRequest) (*node.DialBackResponse, *node.PullError) {
+	panic("DialBack after a refusal")
+}
+
+func (noRoutes) ServeGet(context.Context, string, node.FileGet) (*node.FileServe, error) {
+	return nil, node.ErrNotHeldFile
+}
+
+func (noRoutes) ServePut(context.Context, string, node.FilePut, io.Reader) (int64, error) {
+	return 0, node.ErrNotHeldFile
+}
+
+func (noRoutes) ServeSecretGet(context.Context, string, string, string, string) ([]byte, time.Duration, error) {
+	return nil, 0, node.ErrNotHeldFile
+}
+
+func (noRoutes) ServeSecretPut(context.Context, string, string, string, string, []byte, time.Duration) error {
+	return node.ErrNotHeldFile
+}
+
+func (noRoutes) Inbound(string, string) {}
+
+func (noRoutes) SharesRoom(string) bool { return true }
+
 type countH struct {
+	noRoutes
 	calls atomic.Int64
 	from  atomic.Value
 }
