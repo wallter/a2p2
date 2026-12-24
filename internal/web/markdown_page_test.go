@@ -401,9 +401,9 @@ func TestMarkdownShownAsWrittenKeepsEveryNewlineAndSpace(t *testing.T) {
 			t.Errorf("%s: shown as written with class %q", name, cls)
 		}
 	}
-	css, _ := os.ReadFile("static/style.css")
+	css, _ := os.ReadFile("static/conversation.css")
 	if !regexp.MustCompile(`(?m)^\.qcard \.txt, \.body \{[^}]*white-space: pre-wrap`).Match(css) {
-		t.Errorf("style.css: .body and .txt are not pre-wrap")
+		t.Errorf("conversation.css: .body and .txt are not pre-wrap")
 	}
 }
 
@@ -413,7 +413,7 @@ func TestEveryMarkdownClassHasAStyle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	css, err := os.ReadFile("static/style.css")
+	css, err := os.ReadFile("static/conversation.css")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -423,7 +423,7 @@ func TestEveryMarkdownClassHasAStyle(t *testing.T) {
 	}
 	for _, c := range classes {
 		if !strings.Contains(string(css), "."+string(c[1])+" {") {
-			t.Errorf("style.css has no rule for .%s", c[1])
+			t.Errorf("conversation.css has no rule for .%s", c[1])
 		}
 	}
 }

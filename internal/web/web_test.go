@@ -23,11 +23,11 @@ import (
 func TestStaticAssetsAndHeaders(t *testing.T) {
 	t.Parallel()
 	e := setup(t)
-	paths := []string{"/", "/mark.svg", "/style.css"}
+	paths := []string{"/", "/mark.svg", "/style.css", "/conversation.css", "/panels.css"}
 	for _, s := range pageScripts(t) {
 		paths = append(paths, "/"+s)
 	}
-	if files, _ := fs.Glob(assets, "static/*.js"); len(files) != len(paths)-3 {
+	if files, _ := fs.Glob(assets, "static/*"); len(files) != len(paths) {
 		t.Fatalf("index.html loads %v, static has %v", paths, files)
 	}
 	for _, p := range paths {
