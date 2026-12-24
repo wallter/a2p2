@@ -41,7 +41,6 @@ function entryMeta(m) {
   if (m.parent) meta.append(el("span", "", "reply to " + fp(m.parent) + (m.parent_state && m.parent_state !== "here" ? " (" + m.parent_state + ")" : "")));
   for (const t of removedMark(m)) meta.append(el("span", "mark", t));
   if (m.late) meta.append(el("span", "mark", "late"));
-  if (m.ask_handled) meta.append(el("span", "mark", "asks for handled reports"));
   return meta;
 }
 

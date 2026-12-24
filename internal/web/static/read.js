@@ -119,7 +119,6 @@ $("read-room").addEventListener("click", markRoomRead);
 $("unread").addEventListener("click", () => {
   const m = unreadFor(S.room)[0];
   if (!m || S.shown !== S.room) return;
-  if (!entryRow(m) && $("for-me").getAttribute("aria-pressed") === "true") filterStream(false);
   const row = entryRow(m);
   if (row) {
     row.tabIndex = -1;

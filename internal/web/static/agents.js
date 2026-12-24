@@ -51,7 +51,6 @@ function renderDirectory() {
   S.sigs.directory = sig;
   $("machine-name").textContent = escapeDisplay(S.st.name || fp(S.st.node));
   $("agent-count").textContent = active.length;
-  $("agent-count").classList.remove("attention");
   $("roster").hidden = !agents.length;
   const list = $("agents");
   const focused = list.contains(document.activeElement) ? document.activeElement.dataset.agent : null;

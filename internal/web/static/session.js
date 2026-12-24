@@ -74,7 +74,6 @@ function showAuthFail(why) {
   signedOut = "signed out";
   renderTitle(0);
   if ($("info").open) $("info").close();
-  $("read-tools").open = false;
   if ($("trace").open) $("trace").close();
   token = "";
   try { sessionStorage.removeItem("a2p2.session"); sessionStorage.removeItem("a2p2.run"); } catch (e) {  }

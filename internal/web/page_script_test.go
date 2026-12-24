@@ -61,11 +61,6 @@ func TestRoomActivityAndHumanAttention(t *testing.T) {
 	runScenario(t, "sidebar")
 }
 
-func TestReadToolsPanelCloses(t *testing.T) {
-	t.Parallel()
-	runScenario(t, "readtools")
-}
-
 func TestUpdatesSidebarToggle(t *testing.T) {
 	t.Parallel()
 	runScenario(t, "updates")
@@ -308,7 +303,7 @@ func TestComposerMentions(t *testing.T) {
 	}
 }
 
-func TestPageScriptActiveAgentsForMeAndLongMessages(t *testing.T) {
+func TestPageScriptActiveAgentsAndLongMessages(t *testing.T) {
 	t.Parallel()
 	runScenario(t, "feedback")
 }

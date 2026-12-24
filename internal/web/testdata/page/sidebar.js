@@ -1,5 +1,5 @@
 "use strict";
-// The room list: order, badges, hiding a room.
+// The room list: order, badges, hiding a room; the theme is remembered.
 
 module.exports = ({ document, $, inPage, preferences }) => {
   async function run() {
@@ -14,7 +14,6 @@ module.exports = ({ document, $, inPage, preferences }) => {
     const visible = $("rooms"), hidden = $("hidden-rooms");
     assert.equal(visible.firstChild.firstChild.dataset.room, "b");
     assert.equal(visible.querySelector(".badge"), null);
-    assert.ok(!$("read-tools").open);
     assert.equal(visible.children[1].firstChild.getAttribute("aria-current"), "true");
     visible.firstChild.children[1].click();
     assert.equal(preferences.get("a2p2.hiddenRooms"), '["b"]');
@@ -37,6 +36,11 @@ module.exports = ({ document, $, inPage, preferences }) => {
     assert.deepEqual(visible.querySelectorAll(".badge").map(b => b.textContent), ["2","2"]);
     assert.ok(visible.firstChild.children[1].disabled);
     assert.equal($("details").querySelector("path").getAttribute("d"), inPage("paths.details"));
+    // The harness says the system prefers dark.
+    const theme = () => inPage("document.body.dataset.theme");
+    assert.equal(theme(), "dark");
+    $("theme").click();
+    assert.deepEqual([theme(), preferences.get("a2p2.theme")], ["light", "light"]);
     assert.equal($("toggle-updates").getAttribute("aria-controls"), "aside");
   }
   return run;

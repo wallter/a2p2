@@ -126,23 +126,21 @@ function initWorkspace() {
     prev:"up", next:"down", details:"details", machine:"sliders", latest:"down",
   })) $(id).append(icon(name));
 
-  const focusMode = $("focus-mode");
-  focusMode.addEventListener("click", () => {
-    const on = focusMode.getAttribute("aria-pressed") !== "true";
-    focusMode.setAttribute("aria-pressed", String(on));
-    focusMode.title = on ? "Show the room list" : "Hide the room list";
-    $("app").dataset.focus = String(on);
-  });
-  const dark = matchMedia("(prefers-color-scheme: dark)");
+  const dark = matchMedia("(prefers-color-scheme: dark)"), themeKey = "a2p2.theme";
   function setTheme(night) {
     document.body.dataset.theme = night ? "dark" : "light";
     $("theme").replaceChildren(icon(night ? "sun" : "moon"));
     $("theme").title = night ? "Switch to light mode" : "Switch to dark mode";
     $("theme").setAttribute("aria-label", $("theme").title);
   }
-  setTheme(dark.matches);
-  dark.addEventListener("change", e => setTheme(e.matches));
-  $("theme").addEventListener("click", () => setTheme(document.body.dataset.theme !== "dark"));
+  // The system's choice, until the person makes one.
+  const chosen = recall(themeKey);
+  setTheme(chosen ? chosen === "dark" : dark.matches);
+  dark.addEventListener("change", e => { if (!recall(themeKey)) setTheme(e.matches); });
+  $("theme").addEventListener("click", () => {
+    setTheme(document.body.dataset.theme !== "dark");
+    remember(themeKey, document.body.dataset.theme);
+  });
   $("open-nav").addEventListener("click", () => showNav(true));
   $("close-nav").addEventListener("click", () => { showNav(false); $("open-nav").focus(); });
   matchMedia("(min-width: 64.001rem)").addEventListener("change", () => showNav(false));
@@ -169,19 +167,10 @@ function initWorkspace() {
   });
   $("next").addEventListener("click", () => findMessages(1, true));
   $("prev").addEventListener("click", () => findMessages(-1, true));
-  const closeReadTools = refocus => {
-    $("read-tools").open = false;
-    if (refocus) $("read-tools").querySelector("summary").focus();
-  };
-  // pointerdown, because the page's own buttons stop their click from bubbling.
-  document.addEventListener("pointerdown", e => {
-    if ($("read-tools").open && !$("read-tools").contains(e.target)) closeReadTools(false);
-  });
   document.addEventListener("keydown", e => {
     if (e.isComposing || e.ctrlKey || e.altKey || e.metaKey || $("trace").open || $("info").open || $("app").hidden) return;
     if (e.key === "Escape") {
       if ($("app").classList.contains("nav-open")) $("close-nav").click();
-      else if ($("read-tools").open) closeReadTools(true);
       else if (!$("search").hidden) $("close-find").click();
     }
     if (e.key === "/" && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && !$("app").classList.contains("nav-open")) {
@@ -194,8 +183,7 @@ function initWorkspace() {
 function initUpdates() {
   const toggle = $("toggle-updates"), aside = $("aside");
   const key = "a2p2.updatesCollapsed";
-  let choice = null;
-  try { choice = localStorage.getItem(key); } catch {}
+  let choice = recall(key);
   function sync(focusWasInside = false) {
     const sc = $("stream");
     const wasHidden = aside.hidden;
@@ -217,7 +205,7 @@ function initUpdates() {
   function change(collapsed) {
     choice = String(collapsed);
     sync();
-    try { localStorage.setItem(key, choice); } catch {}
+    remember(key, choice);
   }
   toggle.addEventListener("click", () => change(!aside.hidden));
   $("close-updates").addEventListener("click", () => {

@@ -43,3 +43,12 @@ function ago(t) {
   if (s < 86400) return Math.floor(s / 3600) + "h ago";
   return Math.floor(s / 86400) + "d ago";
 }
+
+// What this browser remembers of the page: hidden rooms, the theme, the last room.
+// Storage can be missing or refuse; the choice then lasts for this page only.
+function recall(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function remember(key, value) {
+  try { localStorage.setItem(key, value); } catch {}
+}

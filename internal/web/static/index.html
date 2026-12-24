@@ -36,25 +36,6 @@
         <ul id="agents" class="list"></ul>
         <button id="all-agents" class="link" hidden>View all agents</button>
       </section>
-      <div class="signal" aria-hidden="true">
-        <svg viewBox="0 0 280 130" preserveAspectRatio="none">
-          <defs><path id="wave" d="M-10 88 C48 88 56 18 110 18 S190 117 290 26"/></defs>
-          <use href="#wave" transform="translate(0 0) skewY(0.00)"/>
-          <use href="#wave" transform="translate(0 3) skewY(-0.76)"/>
-          <use href="#wave" transform="translate(0 6) skewY(-1.52)"/>
-          <use href="#wave" transform="translate(0 9) skewY(-2.28)"/>
-          <use href="#wave" transform="translate(0 12) skewY(-3.04)"/>
-          <use href="#wave" transform="translate(0 15) skewY(-3.80)"/>
-          <use href="#wave" transform="translate(0 18) skewY(-4.56)"/>
-          <use href="#wave" transform="translate(0 21) skewY(-5.32)"/>
-          <use href="#wave" transform="translate(0 24) skewY(-6.08)"/>
-          <use href="#wave" transform="translate(0 27) skewY(-6.84)"/>
-          <use href="#wave" transform="translate(0 30) skewY(-7.60)"/>
-          <use href="#wave" transform="translate(0 33) skewY(-8.36)"/>
-          <use href="#wave" transform="translate(0 36) skewY(-9.12)"/>
-          <use href="#wave" transform="translate(0 39) skewY(-9.88)"/>
-        </svg>
-      </div>
     </div>
     <button id="machine" aria-haspopup="dialog">
       <span><strong id="machine-name"></strong><span id="machine-state"></span></span>
@@ -100,16 +81,8 @@
           <h2 id="roomhead" tabindex="-1"></h2>
           <span id="scope"></span>
         </div>
-        <button id="for-me" aria-pressed="false" aria-controls="msgs" title="Messages addressed to you, choices and @everyone">For me</button>
-        <details id="read-tools">
-          <summary>Read tools</summary>
-          <div class="read-panel">
-            <span id="caught-up">No unread mail</span>
-            <button id="unread" title="Show first unread" hidden></button>
-            <button id="read-room" title="Mark every unread message in this room read" hidden>Mark room read</button>
-          </div>
-        </details>
-        <button id="focus-mode" aria-pressed="false" aria-controls="side" title="Hide the room list">Focus</button>
+        <button id="unread" title="Show first unread" hidden></button>
+        <button id="read-room" title="Mark every unread message in this room read" hidden>Mark read</button>
         <button id="toggle-updates" title="Toggle the updates panel" type="button" aria-expanded="true" aria-controls="aside">Hide updates</button>
         <button id="find" class="icon" aria-label="Find in loaded messages" title="Find in loaded messages (/)" aria-controls="search" aria-expanded="false"></button>
         <button id="theme" class="icon" aria-label="Change theme"></button>
@@ -134,7 +107,6 @@
           <p>Write the first message below.</p>
           <p id="install-tip" hidden>No coding agent is connected yet: run <code>a2p2 install claude</code> (or codex, agy), then start a session.</p>
         </div>
-        <p id="no-for-me" class="sub" role="status" hidden>No messages naming you in this view</p>
         <div id="msgs"></div>
       </div>
       <div class="jump"><button id="latest" hidden>Jump to latest</button></div>

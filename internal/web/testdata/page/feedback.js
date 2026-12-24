@@ -1,5 +1,5 @@
 "use strict";
-// Active agents, the For me filter, long messages and find.
+// Active agents, long messages and find.
 
 module.exports = ({ ctx, document, Element, $, inPage, idle }) => {
   async function feedbackScenario() {
@@ -76,10 +76,7 @@ module.exports = ({ ctx, document, Element, $, inPage, idle }) => {
     await poll();
     assert.equal($("agent-count").textContent, "0");
     assert.ok(!$("roster").hidden && !$("all-agents").hidden && !$("agents").children.length);
-    for (const suffix of ["", " ", ":", "_", "。"]) assert.ok(ctx.forMe({ text: "@EVERYONE" + suffix }));
-    for (const suffix of ["é", "+1", "Else"]) assert.ok(!ctx.forMe({ text: "@everyone" + suffix }));
-
-    const toggle = $("for-me"), rows = () => $("msgs").children;
+    const rows = () => $("msgs").children;
     const expand = () => rows()[0].querySelector(".expand");
     assert.equal(expand().textContent, "Show full message");
     assert.equal(expand().getAttribute("aria-expanded"), "false");
@@ -102,10 +99,6 @@ module.exports = ({ ctx, document, Element, $, inPage, idle }) => {
       document.activeElement = null;
     }
     assert.equal(expand().getAttribute("aria-expanded"), "true");
-    toggle.dispatch("click");
-    assert.equal(toggle.getAttribute("aria-pressed"), "true");
-    assert.ok(!$("no-for-me").hidden && !rows().length);
-    assert.ok(!ctx.entryRow(entries[0]));
     entries.push(msg("direct", "hello", { to: [status.human] }), msg("choice", "pick", { choices: ["a", "b"] }),
       msg("all", "@everyone " + "line\n".repeat(18)));
     unread = [entries[1], entries[2]];
@@ -119,13 +112,11 @@ module.exports = ({ ctx, document, Element, $, inPage, idle }) => {
       Element.prototype.getBoundingClientRect = oldRect;
       unread = [];
     }
-    assert.deepEqual(rows().map(r => r.dataset.key), ["direct", "choice", "all"]);
     assert.equal(seenCalls.length, 1);
-    assert.equal(JSON.stringify(seenCalls[0].entries), JSON.stringify([{ key: "direct", version: "1" }]));
-    assert.ok($("no-for-me").hidden && rows()[2].querySelector(".expand"));
+    assert.equal(JSON.stringify(seenCalls[0].entries), JSON.stringify([{ key: "other", version: "1" }, { key: "direct", version: "1" }]));
+    assert.ok(rows()[4].querySelector(".expand"));
     inPage("S.unread = [S.msgs[0]]");
     $("unread").dispatch("click");
-    assert.equal(toggle.getAttribute("aria-pressed"), "false");
     assert.equal(rows()[0].tabIndex, -1);
     assert.equal(expand().getAttribute("aria-expanded"), "true");
     expand().dispatch("click");
@@ -135,10 +126,9 @@ module.exports = ({ ctx, document, Element, $, inPage, idle }) => {
     $("query").dispatch("input");
     assert.equal($("matches").textContent, "1 of 1");
     assert.equal(expand().getAttribute("aria-expanded"), "true");
-    toggle.dispatch("click");
+    $("query").value = "absent";
+    $("query").dispatch("input");
     assert.equal($("matches").textContent, "No matches");
-    ctx.switchTo("other");
-    assert.equal(toggle.getAttribute("aria-pressed"), "false");
   }
   return feedbackScenario;
 };

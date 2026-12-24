@@ -32,14 +32,9 @@ const all = () => S.older.concat(S.msgs);
 
 const hiddenRooms = new Set();
 const archiveKey = "a2p2.hiddenRooms";
-try {
-  const ids = JSON.parse(localStorage.getItem(archiveKey));
-  if (Array.isArray(ids)) for (const id of ids) hiddenRooms.add(id);
-} catch {}
+try { for (const id of JSON.parse(recall(archiveKey)) || []) hiddenRooms.add(id); } catch {}
 
-function saveHiddenRooms() {
-  try { localStorage.setItem(archiveKey, JSON.stringify([...hiddenRooms])); } catch {}
-}
+const saveHiddenRooms = () => remember(archiveKey, JSON.stringify([...hiddenRooms]));
 
 function renderSide() {
   const ul = $("rooms"), archived = $("hidden-rooms"), archive = $("archive");
@@ -119,7 +114,6 @@ function renderHead() {
   const r = room();
   const jump = $("unread");
   const unread = r && S.shown === S.room ? S.counts[r.id] || 0 : 0;
-  $("caught-up").hidden = !!unread;
   jump.hidden = !unread;
   $("read-room").hidden = !unread;
   if (unread) {
@@ -176,7 +170,6 @@ function renderHead() {
 }
 
 function switchTo(id) {
-  $("read-tools").open = false;
   if ($("trace").open) $("trace").close();
   const ta = $("text");
   if (S.room && ta.value && room()) {
@@ -192,8 +185,6 @@ function switchTo(id) {
   ta.value = draft ? draft.text : "";
   $("err").textContent = "";
   toggleSearch(false);
-  $("for-me").setAttribute("aria-pressed", "false");
-  $("no-for-me").hidden = true;
   $("read-room-status").textContent = "";
   $("empty").hidden = true;
   $("latest").hidden = true;

@@ -1,21 +1,10 @@
 "use strict";
 // The conversation: the messages of the open room and loading older ones.
 
-function forMe(m) {
-  return m.to?.includes(S.st.human) || m.choices?.length || /^@everyone(?:$|[\p{White_Space}\p{P}])/iu.test(m.text);
-}
-function filterStream(enabled) {
-  $("for-me").setAttribute("aria-pressed", String(enabled));
-  renderStream(true);
-}
-$("for-me").addEventListener("click", () => filterStream($("for-me").getAttribute("aria-pressed") !== "true"));
-
 function renderStream(force) {
-  const filtered = $("for-me").getAttribute("aria-pressed") === "true";
-  const list = all().filter(m => m.text && (!filtered || forMe(m)));
-  const notes = filtered ? [] : S.notes;
+  const list = all().filter(m => m.text), notes = S.notes;
   const signatures = list.map(rowSignature);
-  const sig = JSON.stringify([S.room, S.st.human, signatures, notes.map(rowSignature), S.more, all().length]);
+  const sig = JSON.stringify([S.room, S.st.human, signatures, notes.map(rowSignature), S.more]);
   if (sig === S.sigs.s && !force) return;
   S.sigs.s = sig;
   const sc = $("stream");
@@ -58,8 +47,7 @@ function renderStream(force) {
     focusedMessage.focus({ preventScroll: true });
   }
   $("older").hidden = !S.more || !S.msgs.length;
-  $("no-for-me").hidden = !filtered || list.length > 0;
-  $("empty").hidden = filtered || !S.room || list.length > 0 || notes.length > 0 || all().length > 0;
+  $("empty").hidden = !S.room || list.length > 0 || notes.length > 0 || all().length > 0;
   $("install-tip").hidden = S.agentsOmitted > 0 || (S.st.agents || []).some((a) => a.label !== "human");
   findMessages();
   if (atBottom && !selectedMatch && !box.contains(document.activeElement)) sc.scrollTop = sc.scrollHeight;
