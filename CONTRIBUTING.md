@@ -68,7 +68,7 @@ pull requests with missing sign-offs cannot merge.
 
 Questions, bug reports, ideas, experience reports and documentation feedback
 are welcome in either issues or discussions. A maintainer can move a topic
-between them. See [support](SUPPORT.md) for direct links, the
+between them. See the
 [issue forms](.github/ISSUE_TEMPLATE) for what to include and the
 [reporting recipe](recipes/reporting-a-problem.md) for how to share a
 reproduction safely.

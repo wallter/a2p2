@@ -14,14 +14,16 @@
 # the notices and the SBOM have an attestation too, the SBOM is SPDX, names the tag
 # and lists exactly the modules `go version -m` finds in the linux/amd64
 # binary, and the notices are not empty; only then is
-# the binary for this machine run, and its `version` must report the tag. The
+# the binary for this machine run, and its `version` must report the tag, and
+# (after v0.19.0) rebuilt from the tag, it must be the same bytes. The
 # attestation is required: releases up to v0.2.3 have none, and this script
 # is only run for new tags. Prints the asset list and the first lines of the
 # notes. Exits non-zero on any mismatch. Needs gh, signed in.
 #
 # Environment: REPO (default: the repository of the current directory, from
 # `gh repo view`),
-# WAIT (seconds to wait for the run to appear, 300).
+# WAIT (seconds to wait for the run to appear, 300),
+# CLONE_FROM (what to rebuild from, default the repository on GitHub).
 set -euo pipefail
 v=${1:?usage: verify-release.sh vX.Y.Z}
 WAIT=${WAIT:-300}
@@ -104,6 +106,29 @@ chmod +x "$dir/$asset"
 out=$("$dir/$asset" version) || no "$asset version failed"
 [ "$out" = "a2p2 $v" ] || no "$asset reports '$out', not 'a2p2 $v'"
 echo "verify-release: $asset version: $out"
+
+# Rebuild this machine's binary from the tag, with the Go version it names
+# and the tag's own Makefile, and compare. GOENV and GOFLAGS of this machine
+# must not change the bytes.
+rebuild() {
+  if [ "$(printf '%s\n' "$v" v0.19.0 | sort -V | tail -n 1)" = v0.19.0 ]; then
+    echo "verify-release: no rebuild: releases up to v0.19.0 were built from a changed checkout and cannot match"
+    return
+  fi
+  unset GOFLAGS GOAMD64 GOARM64 GOEXPERIMENT GOFIPS140
+  export GOENV=off GOWORK=off
+  gv=$(go version -m "$dir/$asset" | sed -n '1s/.*: //p')
+  if [ "$(GOTOOLCHAIN=$gv go env GOVERSION 2>/dev/null)" != "$gv" ]; then
+    echo "verify-release: skipped the rebuild: $gv, which built $v, is not available here"
+    return
+  fi
+  git clone -q --depth 1 --branch "$v" "${CLONE_FROM:-https://github.com/$repo}" "$dir/src" 2> /dev/null || no "cannot clone $v"
+  GOTOOLCHAIN=$gv make -s -C "$dir/src" release VERSION="$v" TARGETS="$os/$arch" > "$dir/build.log" 2>&1 ||
+    { cat "$dir/build.log" >&2; no "the rebuild of $asset failed"; }
+  cmp -s "$dir/src/dist/$asset" "$dir/$asset" || no "$asset rebuilt from $v with $gv differs from the published file"
+  echo "verify-release: $asset rebuilt from $v with $gv is identical to the published file"
+}
+rebuild
 notes=$(gh release view ${REPO:+--repo "$REPO"} "$v" --json body --jq .body | tr -d '\r')
 head=$("$(dirname "$0")/release-notes.sh" "$v" --install)
 case "$notes" in

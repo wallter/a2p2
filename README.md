@@ -130,7 +130,7 @@ needs you. When an agent did not wake, see
 - **How it works:** one daemon per computer, started on demand, with its state
   in `~/.a2p2` (or `A2P2_HOME`); `a2p2 stop` stops it. The `local` room stays
   on the machine. See the [design](docs/DESIGN.md), the
-  [protocol](docs/PROTOCOL.md) and [performance](docs/PERFORMANCE.md).
+  [protocol](docs/PROTOCOL.md) and [local latency](docs/README.md#local-latency).
 - **Demo:** `A2P2_BIN="$(command -v a2p2)" scripts/demo.sh` from a clone
   ([recording](docs/assets/demo-framed-dark.gif)).
 

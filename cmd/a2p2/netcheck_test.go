@@ -15,7 +15,10 @@ import (
 	"github.com/wallter/a2p2/internal/peer"
 )
 
-type refuseAll struct{}
+type refuseAll struct{ peer.Handler } // a call of a route it lacks panics
+
+func (refuseAll) SharesRoom(string) bool { return true }
+func (refuseAll) Inbound(string, string) {}
 
 func (refuseAll) Handle(context.Context, *core.PublicKey, string, []byte) node.JoinReply {
 	return node.JoinReply{}

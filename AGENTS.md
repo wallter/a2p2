@@ -26,24 +26,11 @@ the `_test.go` files for the scenario or test name
 ## Commands
 
 ```bash
-make build                      # bin/a2p2 (CGO disabled)
-make check                      # gofmt, go vet, make trace, the race tests and more, at the same time; CI runs it with make lint
-make fast                       # while changing code: no race detector, and packages that did not change come from the cache
-make test                       # just the race tests
+make build                                     # bin/a2p2 (CGO disabled)
+make fast                                      # while changing code: no race detector, unchanged packages come from the cache
 go test -race -run TestName ./internal/node    # one test
-go test -race -count=20 ./internal/node        # hunt a flaky test
-make trace                      # docs/TRACE.md matches the requirements and the tests
-make fuzz                       # fuzz the record and entry decoders (FUZZTIME=10m for longer)
-make lint vuln                  # staticcheck, govulncheck (need network)
-make licences                   # only allow-listed direct dependencies; prints their licence files
-make check-linux                # go vet and the race tests on Linux in a Docker container
-make chaos                      # real daemons in Docker containers through kills and network splits
-make prerelease                 # before a tag: check, lint, vuln, check-linux, model and chaos runs at once; writes the stamp
-make tag VERSION=v1.2.3         # refuses without a passing prerelease on HEAD; tags and pushes
-make verify-release VERSION=v1.2.3  # waits for the release workflow; checks assets, checksum and version
-make demo-test                  # scripts/demo.sh, two runs at once: two daemons on one computer, loopback only (check runs it)
-make e2e HARNESS=claude         # real harness end to end; spends model tokens
-make review WHO=sol             # review of uncommitted changes by another model family
+make check                                     # what CI runs, with make lint
+make help                                      # every other target
 ```
 
 CI is one Linux job (`make check`, `make lint`) on pull requests that touch
@@ -51,7 +38,7 @@ code and on request; nothing runs on a push to `main`. A pushed `v*` tag
 runs the release workflow, which builds and publishes but does not repeat
 the tests. See [releasing](docs/RELEASING.md). On a machine with
 `~/.heavy.lock`, the heavy targets (`check`, `check-linux`, `prerelease`,
-`chaos`, `bench-local`) wait for each other across worktrees and
+`chaos`) wait for each other across worktrees and
 repositories via `scripts/heavy.py`. Run them in the background and do not
 announce start or end posts in a room.
 

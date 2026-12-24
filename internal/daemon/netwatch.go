@@ -75,10 +75,6 @@ func (a netSnap) changedFrom(old netSnap) bool {
 	return false
 }
 
-func fingerprint(targets []netip.AddrPort, route func(netip.AddrPort) string) netSnap {
-	return fingerprintWith(targets, route, localAddrs)
-}
-
 func fingerprintWith(targets []netip.AddrPort, route func(netip.AddrPort) string, ifs func() []ifAddr) netSnap {
 	byIP := map[netip.Addr]netip.AddrPort{}
 	for _, t := range targets {
