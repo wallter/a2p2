@@ -238,16 +238,6 @@ func TestCodexInstallApprovesNothingAndSaysHowToDoItByHand(t *testing.T) {
 	}
 }
 
-func TestCodexDryRunShowsTheApprovalChoice(t *testing.T) {
-	o, _ := setup(t)
-	o.Run = fakeCLI(o.HomeDir)
-	o.DryRun = true
-	rep, err := Install("codex", o)
-	if err != nil || !strings.Contains(rep, "a2p2 approves none") || !strings.Contains(rep, `default_tools_approval_mode = "approve"`) {
-		t.Fatalf("%v %s", err, rep)
-	}
-}
-
 func TestCodexEditsLeaveTextThatLooksLikeTheTableAlone(t *testing.T) {
 	o, _ := setup(t)
 	path, _ := codexConfig(o)

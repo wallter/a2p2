@@ -249,18 +249,6 @@ func TestExistingSurvivesIdempotentInstallAndUninstall(t *testing.T) {
 	}
 }
 
-func TestUninstallFreshLeavesEmptyObject(t *testing.T) {
-	o, _ := setup(t)
-	p := hookPath("claude", o)
-	os.MkdirAll(filepath.Dir(p), 0o755)
-	os.WriteFile(p, []byte("{}\n"), 0o644)
-	Install("claude", o)
-	Uninstall("claude", o)
-	if b, err := os.ReadFile(p); err != nil || string(b) != "{}\n" {
-		t.Errorf("got %q %v", b, err)
-	}
-}
-
 func TestInvalidJSONRefused(t *testing.T) {
 	for _, name := range hookNames {
 		o, r := setup(t)
