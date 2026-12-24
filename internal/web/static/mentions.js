@@ -19,8 +19,8 @@ function partsMatch(label, query) {
 }
 
 const EVERYONE = /^@everyone(?![\w@-])(?:$|[\s\p{P}])/iu;
-const CODE = /```[\s\S]*?(?:```|$)|`[^`\n]*`/g;
-const NAME = /(^|[\s(])@(\w[\w.-]*)(?:@([a-f0-9]+))?(?![\w@/-])/gi;
+const CODE = /(`{3,})[\s\S]*?(?:\1`*|$)|`[^`\n]*`/g;
+const NAME = /(^|[\s(])@(\w[\w.-]*)(?:@(\w+))?(?![\w@/-]|\.\w)/gi;
 
 // The names after @ in the message box, in order, with their place in the text.
 // Those chosen from the menu or a suggestion have an address. Code, a mail
@@ -75,7 +75,7 @@ function askAboutNames(unknown) {
     nodes.push(iso(u.word), several ? " is the name of " + u.same.length + " agents. " : " is no agent in this room. ");
     if (!near.length) continue;
     nodes.push(several ? "Choose one: " : "Did you mean ");
-    near.forEach((p, i) => nodes.push(i ? ", " : "", btn(escapeDisplay(several ? mentionToken(p) : "@" + p.label), "link", () => useName(u.word, p))));
+    near.forEach((p, i) => nodes.push(i ? ", " : "", btn(escapeDisplay(several || near.some(o => o !== p && o.label === p.label) ? mentionToken(p) : "@" + p.label), "link", () => useName(u.word, p))));
     nodes.push(several ? ". " : "? ");
   }
   $("err").replaceChildren(...nodes, "Nothing was sent. Send again to post it as it is.");

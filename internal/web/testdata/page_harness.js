@@ -1068,7 +1068,8 @@ async function typedNameScenario({ assert, st, node, remote, iso, now, input, se
   sends.length = before;
 
   // None of these is a name.
-  for (const text of ["mail a@game-claude.org", "`@claude-game` and ```\n@claude-game\n```", "npm i @types/node", "at @5pm", "tell @human", "@everyone ask @claude-game"]) {
+  for (const text of ["mail a@game-claude.org", "`@claude-game` and ```\n@claude-game\n```", "npm i @types/node", "npm i @game-claude.tools/node",
+    "````\n```\n@claude-game\n````", "at @5pm", "tell @human", "@everyone ask @claude-game"]) {
     input(text);
     assert.deepEqual([ctx.recipients().length, ctx.resolveNames().unknown.length], [0, 0], text);
     assert.match(note.textContent, /^Posting/, text);
@@ -1105,6 +1106,20 @@ async function typedNameScenario({ assert, st, node, remote, iso, now, input, se
   input("@game-claude@" + node.slice(0, 3) + " hi"); // too short for a machine ID
   await ctx.submit();
   assert.match(err.textContent, /is no agent in this room\. Did you mean @game-claude/);
+  input("@game-claude@zz hi");
+  await ctx.submit();
+  assert.match(err.textContent, /^@game-claude@zz is no agent in this room\. Did you mean/);
+  // The agent registers while the question is on screen.
+  input("@new-hand hi");
+  await ctx.submit();
+  assert.match(err.textContent, /^@new-hand is no agent/);
+  st.agents.push({ label: "new-hand", id: "new-hand@self", last_seen: iso(now), last_active: iso(now - 1) });
+  await ctx.submit();
+  assert.match(err.textContent, /^This is now addressed to new-hand@/);
+  await send(["new-hand@" + node]);
+  input("@the-alice hi"); // two machines have the nearest name
+  await ctx.submit();
+  assert.match(err.textContent, /Did you mean @alice@[a-f0-9]{8}, @alice@[a-f0-9]{8}/);
   st.agents.push({ label: "7bot", id: "7bot@self", last_seen: iso(now), last_active: iso(now - 1) });
   input("@7bot hi");
   await send(["7bot@" + node]);
@@ -1174,10 +1189,9 @@ async function typedNameScenario({ assert, st, node, remote, iso, now, input, se
   await loading;
   assert.equal(ctx.resolveNames().addresses.length, 1);
   ctx.api = slow(writers);
-  loading = ctx.loadWriters();
   let sent = ctx.submit();
   arrive();
-  await Promise.all([loading, sent]);
+  await sent;
   assert.equal(sends.length, count);
   assert.match(err.textContent, /^@alice is the name of 2 agents/);
   // The person left the room and came back while a send waited.
@@ -1191,7 +1205,7 @@ async function typedNameScenario({ assert, st, node, remote, iso, now, input, se
   await loading;
   late();
   await sent;
-  assert.deepEqual([sends.length, ta.value], [count, "@alice hi"]);
+  assert.deepEqual([sends.length, ta.value, err.textContent], [count, "@alice hi", ""]);
   // The line next to the box named nobody until the list came.
   enter();
   ta.value = "@old-hand hi";
@@ -1204,8 +1218,8 @@ async function typedNameScenario({ assert, st, node, remote, iso, now, input, se
   assert.equal(sends.length, count);
   assert.match(err.textContent, /^This is now addressed to old-hand@/);
   assert.match(note.textContent, /^Addressed to old-hand@/);
-  await send(["old-hand@" + node]);
   ctx.api = api;
+  await send(["old-hand@" + node]);
   ctx.savedMsgs = visible;
   inPage("S.msgs = savedMsgs");
   await ctx.loadWriters();

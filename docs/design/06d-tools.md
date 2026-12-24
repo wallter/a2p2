@@ -473,9 +473,9 @@ fetches up to 64 recent writers from current members through
 labels, prefixes, substrings or label parts in any order, and ordered
 subsequences rank in that order. If nothing matches, the menu says so and
 names the nearest. A name typed by hand is addressed if one agent has it, and
-otherwise asked about before the send (D206). A send with such a name waits for
-the writers. If they change whom it goes to, the page names them and waits for
-another send. Within each group, recent writers in this room come first, then
+otherwise asked about before the send (D206). A send with such a name first asks for the
+writers, for at most 10 seconds. If they change whom it goes to, the page says so
+and waits for another send. Within each group, recent writers in this room come first, then
 listening agents and label. Everyone follows equally matching agents. A
 selected token keeps its full machine address in the room draft until
 removed. Named mentions add to the To selection or the default reply

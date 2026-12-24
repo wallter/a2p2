@@ -1317,25 +1317,28 @@ function showMentions() {
   highlightMention(Math.max(0, choices.findIndex(c => selected && selected.address === c.address)));
 }
 
-// loadWriters fetches the recent writers of the room once at a time.
+// loadWriters fetches the recent writers of the room, once at a time, and
+// reports whether it could.
 function loadWriters() {
   if (S.room) writersRequest ||= fetchWriters();
   return writersRequest;
 }
 async function fetchWriters() {
-  const gen = S.gen;
+  const gen = S.gen, stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(new Error("no answer")), 10000);
   try {
-    const list = await api("/api/writers?room=" + encodeURIComponent(S.room));
-    if (gen !== S.gen) return;
+    const list = await api("/api/writers?room=" + encodeURIComponent(S.room), undefined, undefined, stop.signal);
+    if (gen !== S.gen) return false;
     writers = list;
     writersLoaded = gen;
     if (completing) showMentions();
     if (composer.value.includes("@")) renderToNote();
+    return true;
   } catch (e) {
-    if (gen !== S.gen) return;
-    writersLoaded = -1;
-    $("err").textContent = "Could not load recent writers. Showing known agents and visible authors.";
+    if (gen === S.gen) $("err").textContent = "Could not load recent writers. Showing known agents and visible authors.";
+    return false;
   } finally {
+    clearTimeout(timer);
     if (gen === S.gen) writersRequest = null;
   }
 }
@@ -1991,31 +1994,29 @@ async function submit() {
     return;
   }
   hideMentions();
-  // A name is judged by everyone who may have it, not before they are known.
-  if (namesTyped() && (writersRequest || writersLoaded !== S.gen)) {
+  // A name typed by hand is judged by everyone who may have it, asked for now.
+  // The send stops if that changes whom the line next to the box names, or what
+  // a question on screen said.
+  if (namesTyped()) {
     const gen = S.gen, noted = recipients().join();
     sending.add(dest);
     updateCompose();
-    try { await loadWriters(); } finally {
-      sending.delete(dest);
-      updateCompose();
-    }
+    const known = await loadWriters();
+    sending.delete(dest);
+    updateCompose();
     if (gen !== S.gen || S.shown !== dest || ta.value !== draft || $("to").value !== to || S.reply !== reply) return;
-    if (writersLoaded !== S.gen) {
+    if (!known) {
       $("err").textContent = "Could not check the names after @. Nothing was sent. Try again.";
       return;
     }
-    const found = recipients();
-    if (found.length && found.join() !== noted && !resolveNames().unknown.length) {
-      $("err").textContent = "This is now addressed to " + found.map(recipientName).map(escapeDisplay).join(", ") + ". Nothing was sent. Send again if that is right.";
+    const found = recipients(), { unknown } = resolveNames();
+    const question = [dest, draft, found.join(), ...unknown.map(u => u.word)].join("\n");
+    if (S.askedNames !== question && (S.askedNames || unknown.length || found.join() !== noted)) {
+      S.askedNames = question;
+      if (unknown.length) askAboutNames(unknown);
+      else $("err").textContent = "This is now addressed to " + found.map(recipientName).map(escapeDisplay).join(", ") + ". Nothing was sent. Send again if that is right.";
       return;
     }
-  }
-  const { unknown } = resolveNames();
-  if (unknown.length && S.askedNames !== dest + "\n" + draft) {
-    askAboutNames(unknown);
-    S.askedNames = dest + "\n" + draft;
-    return;
   }
   S.askedNames = null;
   const targets = recipients();
