@@ -20,6 +20,8 @@ type PeerView struct {
 	Held []HeldAddr
 
 	Mismatches []AddrMismatch
+	// OtherVersion: its wire version does not fit this machine's, so no messages pass.
+	OtherVersion bool
 
 	LastHeard time.Time
 
@@ -393,6 +395,9 @@ func (s *Surface) peers(ctx context.Context, rooms []RoomInfo, peersOnly bool) (
 					p = &PeerView{Node: m.Node, Name: m.Name, LastHeard: heard[m.Node], WaitsConfirm: waiting[m.Node]}
 					if p.LastHeard.IsZero() {
 						p.Joined = joined[m.Node]
+					}
+					if s.book != nil {
+						p.OtherVersion = s.book.HasOtherVersion(m.Node)
 					}
 					if !peersOnly && s.book != nil {
 						p.Addrs, p.Held = s.book.Addrs(m.Node), s.book.Held(m.Node)

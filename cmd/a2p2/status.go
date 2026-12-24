@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -189,9 +190,9 @@ func status(c *cmd, all bool) error {
 				if h := heldText(p.Held); h != "" {
 					fmt.Fprintln(out, "    "+h)
 				}
-				who := p.Name
-				if who == "" {
-					who = machineShown(p.Node, p.IDShared)
+				who := cmp.Or(p.Name, machineShown(p.Node, p.IDShared))
+				if p.OtherVersion {
+					fmt.Fprintln(out, "    "+node.OtherVersionText(who))
 				}
 				for _, m := range p.Mismatches {
 					fmt.Fprintln(out, "    "+node.MismatchText(m, who))

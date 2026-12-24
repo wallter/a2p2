@@ -21,6 +21,8 @@ type AddrBook struct {
 	mu     sync.Mutex
 	m      map[string]*bookEntry
 	st     *store.Store
+
+	otherVersion map[string]bool // machines that speak another wire version
 }
 
 type bookEntry struct {
@@ -42,4 +44,6 @@ type DialAddr struct {
 	Good bool
 }
 
-func NewAddrBook() *AddrBook { return &AddrBook{m: map[string]*bookEntry{}} }
+func NewAddrBook() *AddrBook {
+	return &AddrBook{m: map[string]*bookEntry{}, otherVersion: map[string]bool{}}
+}

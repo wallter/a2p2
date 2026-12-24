@@ -446,6 +446,9 @@ func (sh *shim) peers(ctx context.Context, in peersIn) (string, error) {
 		} else if p.LastHeard != "" {
 			state = "last heard " + p.LastHeard
 		}
+		if p.OtherVersion {
+			state = node.OtherVersionText(p.Name)
+		}
 		others = append(others, peer{machineID(p.Node, p.IDShared), machineName(p.Node, p.Name, names, p.IDShared), state, p.IDShared})
 	}
 	out := map[string]any{"machine": machineID(st.Node, st.IDShared), "machine_name": machineName(st.Node, st.Name, names, st.IDShared), "rooms": rooms,

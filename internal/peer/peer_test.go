@@ -86,6 +86,8 @@ func (noRoutes) ServeSecretPut(context.Context, string, string, string, string, 
 
 func (noRoutes) Inbound(string, string) {}
 
+func (noRoutes) OtherVersion(string) {}
+
 func (noRoutes) SharesRoom(string) bool { return true }
 
 type countH struct {

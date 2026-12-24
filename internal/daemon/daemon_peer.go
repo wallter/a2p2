@@ -26,6 +26,8 @@ func (h peerHandler) Inbound(from, local string) {
 	}
 }
 
+func (h peerHandler) OtherVersion(from string) { h.x.OtherVersion(from) }
+
 func (h peerHandler) MayAsk(from string) *node.PullError { return h.db.MayAsk(from) }
 
 func (h peerHandler) DialBack(ctx context.Context, from, source string, q *node.DialBackRequest) (*node.DialBackResponse, *node.PullError) {

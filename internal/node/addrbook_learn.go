@@ -49,6 +49,7 @@ func (b *AddrBook) removeNonmembers(member func(string) bool) []string {
 			gone = append(gone, n)
 		}
 	}
+	pruneKeys(b.otherVersion, member)
 	b.mu.Unlock()
 	return gone
 }

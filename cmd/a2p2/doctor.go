@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"fmt"
 	"io"
 	"os"
@@ -137,6 +138,9 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 				}
 				if h := heldText(p.Held); h != "" {
 					info += "; " + h
+				}
+				if p.OtherVersion {
+					info = "warning: " + node.OtherVersionText(cmp.Or(p.Name, machineShown(p.Node, p.IDShared)))
 				}
 				add("machine "+display.EscapeDisplay(p.Name)+" ("+machineShown(p.Node, p.IDShared)+")", nil, info, "")
 			}

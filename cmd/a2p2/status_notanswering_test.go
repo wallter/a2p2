@@ -59,6 +59,15 @@ func TestStatusSaysAMachineThatIsNotAnsweringAndWhatTriesItNow(t *testing.T) {
 	}
 }
 
+func TestStatusSaysThatMessagesWaitForAMachineWithAnotherVersion(t *testing.T) {
+	t.Parallel()
+	peers := []localapi.Peer{{Node: strings.Repeat("ef", 32), Name: "far", OtherVersion: true}}
+	if out := statusWithPeers(t, peers); !strings.Contains(out, "between this machine and far") ||
+		!strings.Contains(out, "Update a2p2 on the older one") {
+		t.Fatalf("a machine with another version:\n%s", out)
+	}
+}
+
 func TestStatusSaysAMachineWhoseJoinWaitsWaitsForYourConfirm(t *testing.T) {
 	t.Parallel()
 	far := strings.Repeat("ef", 32)

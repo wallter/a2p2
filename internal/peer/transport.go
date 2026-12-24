@@ -16,6 +16,8 @@ type Handler interface {
 	SecretHandler
 	// Inbound is told of each request of a known machine, with the local address it reached.
 	Inbound(from, local string)
+	// OtherVersion is told of a member that asked for a pull of another wire version.
+	OtherVersion(from string)
 	// SharesRoom says whether a machine is a member of a room held here.
 	SharesRoom(node string) bool
 }

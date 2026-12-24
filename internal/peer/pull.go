@@ -275,6 +275,8 @@ type PullClient struct {
 
 	Resolve node.Resolver
 
+	path string
+
 	mu      sync.Mutex
 	clients map[string]*http.Client
 	uses    map[*http.Client]*clientUse
@@ -284,7 +286,7 @@ var _ node.PullTransport = (*PullClient)(nil)
 
 func NewPullClient(id *Identity, book *node.AddrBook) *PullClient {
 	cert, err := id.linkCert()
-	return &PullClient{id: id, cert: cert, err: err, book: book, dials: newPullLimiter(pullDialRate, pullDialBurst),
+	return &PullClient{path: pathPullV3, id: id, cert: cert, err: err, book: book, dials: newPullLimiter(pullDialRate, pullDialBurst),
 		peerDials: newPullLimiter(pullPeerDialRate, pullPeerDialBurst), clients: map[string]*http.Client{}, uses: map[*http.Client]*clientUse{}}
 }
 
@@ -522,7 +524,7 @@ func (c *PullClient) Pull(ctx context.Context, peer string, req *node.PullReques
 			}
 		}
 		tried = true
-		u := url.URL{Scheme: "https", Host: addr, Path: pathPullV3}
+		u := url.URL{Scheme: "https", Host: addr, Path: c.path}
 		hr, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(payload))
 		if err != nil {
 			continue
@@ -552,6 +554,11 @@ func (c *PullClient) Pull(ctx context.Context, peer string, req *node.PullReques
 			continue
 		}
 		c.book.Worked(peer, addr)
+		if resp.StatusCode == http.StatusNotFound {
+			c.book.OtherVersion(peer)
+		} else {
+			c.book.SameVersion(peer)
+		}
 		return readPull(resp)
 	}
 	if refused && lastErr == errNoAddr {

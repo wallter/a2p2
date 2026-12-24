@@ -22,6 +22,12 @@ func Serve(ctx context.Context, ln net.Listener, id *Identity, h Handler) error 
 	mux := http.NewServeMux()
 	mux.Handle("POST "+pathJoinV3, joinV3Route(h))
 	mux.Handle("POST "+pathPullV3, newPullServer(ctx, h))
+	mux.HandleFunc("POST /p/{version}/pull", func(w http.ResponseWriter, r *http.Request) {
+		if !strangerRequest(r) {
+			h.OtherVersion(requestNode(r))
+		}
+		http.NotFound(w, r)
+	})
 	mux.Handle("POST "+pathDialBackV3, dialBackRoute(h))
 	mux.Handle(pathFileV3, fileRoute(h))
 	mux.Handle(pathSecretV3, secretRoute(h))

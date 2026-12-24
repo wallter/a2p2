@@ -694,6 +694,8 @@ type (
 		Joined string `json:"joined,omitempty"`
 
 		WaitsConfirm bool `json:"waits_confirm,omitempty"`
+
+		OtherVersion bool `json:"other_version,omitempty"`
 	}
 
 	BriefStatus struct {
