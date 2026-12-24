@@ -67,7 +67,7 @@ func (kind pageKind) render(es []node.Entry, local string, partial bool) ToolInb
 }
 
 func renderView(es []node.Entry, local, note string) ToolInbox {
-	out := ToolView(entriesOf(es), local)
+	out := ToolView(EntriesOf(es), local)
 	out.CompactPreviews()
 	out.Note = note
 	return out
@@ -194,7 +194,7 @@ func viewPage(s *node.Surface) func(context.Context, ViewReq) (ToolInbox, error)
 			return ToolInbox{}, err
 		}
 		out := renderView(es, local, note)
-		out.Completed = (&Entries{Entries: entriesOf(es)}).Completed()
+		out.Completed = (&Entries{Entries: EntriesOf(es)}).Completed()
 		return out, nil
 	}
 }

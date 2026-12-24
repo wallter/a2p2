@@ -158,7 +158,7 @@ async function submit() {
   if (targets.length) body.to = targets;
   const targetNames = targets.map(recipientName).join(", ");
 
-  if (S.reply) { body.reply_to = S.reply.id; body.reply_version = S.reply.version || ""; }
+  if (S.reply) { body.reply_to = S.reply.id; body.reply_version = S.reply.version; }
   $("err").textContent = $("send-notes").textContent = $("send-status").textContent = "";
   sending.add(dest);
   updateCompose();

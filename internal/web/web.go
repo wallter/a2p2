@@ -1,7 +1,8 @@
 // Package web serves the page for the person of this computer on a loopback
 // address: the plain files of static and the JSON routes under /api that they
-// call. web.go holds the routes and their guards, state.go what the page polls,
-// actions.go what the person does, download.go the files, session.go the sign-in.
+// call. web.go holds the routes and their guards, calls.go the calls of the local
+// API that the page may make, state.go what the page polls, actions.go what the
+// person does, download.go the files, session.go the sign-in.
 package web
 
 import (
@@ -9,15 +10,14 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
-	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
 	"path"
 	"strings"
 	"time"
 
+	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
 
@@ -61,17 +61,14 @@ func (sv *server) handler() http.Handler {
 	mux.HandleFunc("POST /api/session", sv.session)
 	mux.HandleFunc("GET /api/state", sv.api(sv.state))
 	mux.HandleFunc("GET /api/writers", sv.api(sv.writers))
-	mux.HandleFunc("GET /api/history", sv.api(sv.history))
-	mux.HandleFunc("GET /api/thread", sv.api(sv.thread))
-	mux.HandleFunc("GET /api/trace", sv.api(sv.trace))
-	mux.HandleFunc("POST /api/send", sv.api(sv.send))
 	mux.HandleFunc("POST /api/seen", sv.api(sv.seen))
 	mux.HandleFunc("POST /api/ack", sv.api(sv.ack))
-	mux.HandleFunc("POST /api/confirm", sv.api(sv.confirm))
-	mux.HandleFunc("POST /api/permission/dismiss", sv.api(sv.dismissPermission))
 	mux.HandleFunc("POST /api/sent/seen", sv.api(sv.seenSent))
 	mux.HandleFunc("GET /api/file", sv.raw(sv.file))
-	mux.HandleFunc("POST /api/room-files", sv.api(sv.roomFiles))
+	calls := localapi.Calls(sv.s, localapi.Info{})
+	for _, c := range pageCalls {
+		mux.HandleFunc(c.route, sv.api(sv.listed(c, calls[c.call])))
+	}
 	return sv.guard(mux)
 }
 
@@ -120,12 +117,18 @@ func (sv *server) allowed(w http.ResponseWriter, r *http.Request) bool {
 	}
 	w.Header().Set(runHeader, run)
 	if r.Method == http.MethodPost {
-		if mt, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";"); strings.TrimSpace(strings.ToLower(mt)) != "application/json" {
-			writeJSON(w, 415, map[string]string{"error": "content-type must be application/json"})
-			return false
-		}
-		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+		return jsonBody(w, r)
 	}
+	return true
+}
+
+// jsonBody bounds the body of a POST and refuses one that is not JSON.
+func jsonBody(w http.ResponseWriter, r *http.Request) bool {
+	if mt, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";"); strings.TrimSpace(strings.ToLower(mt)) != "application/json" {
+		writeJSON(w, 415, map[string]string{"error": "content-type must be application/json"})
+		return false
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 	return true
 }
 
@@ -188,23 +191,7 @@ func writeErr(w http.ResponseWriter, r *http.Request, err error) {
 // logErr records a failed request by its path alone: the query, the headers and
 // the body can hold what a person wrote or a session token.
 func logErr(r *http.Request, err error) {
-	slog.Error("page", "path", r.URL.Path, "err", cleanError(err))
-}
-
-// cleanError drops the file names of a filesystem error, as the local API does.
-func cleanError(err error) string {
-	var pe *fs.PathError
-	var le *os.LinkError
-	var se *os.SyscallError
-	switch {
-	case errors.As(err, &pe):
-		return pe.Op + ": " + pe.Err.Error()
-	case errors.As(err, &le):
-		return le.Op + ": " + le.Err.Error()
-	case errors.As(err, &se):
-		return se.Syscall + ": " + se.Err.Error()
-	}
-	return err.Error()
+	slog.Error("page", "path", r.URL.Path, "err", localapi.Scrub(err))
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -213,13 +200,15 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+var errBody = &node.UserError{Msg: "bad JSON body"}
+
 func decode(r *http.Request, v any) error {
 	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
 		var mbe *http.MaxBytesError
 		if errors.As(err, &mbe) {
 			return err
 		}
-		return &node.UserError{Msg: "bad JSON body"}
+		return errBody
 	}
 	return nil
 }

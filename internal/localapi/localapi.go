@@ -77,13 +77,25 @@ func StartingOrStopping(w http.ResponseWriter) {
 	writeJSON(w, http.StatusServiceUnavailable, refusal("the a2p2 daemon is starting or stopping. Try again", node.ErrorUnavailable))
 }
 
-type route struct {
-	*http.ServeMux
-	active func(agent string)
+// Call runs one call of the local API. decode fills in the request, a pointer.
+type Call func(ctx context.Context, decode func(req any) error) (any, error)
+
+// CallTable is every call by its name. Whoever serves one brings the way in:
+// the limits, the checks and the form of an error are not the call's.
+type CallTable map[string]Call
+
+func handle[Req, Resp any](calls CallTable, name string, fn func(context.Context, Req) (Resp, error)) {
+	calls[name] = func(ctx context.Context, decode func(any) error) (any, error) {
+		var req Req
+		if err := decode(&req); err != nil {
+			return nil, err
+		}
+		return fn(ctx, req)
+	}
 }
 
 func agentOf(req any) string {
-	v := reflect.ValueOf(req)
+	v := reflect.Indirect(reflect.ValueOf(req))
 	if v.Kind() != reflect.Struct {
 		return ""
 	}
@@ -98,31 +110,31 @@ func agentOf(req any) string {
 // wait (D205), and the report that follows such a call.
 func ofWatcher(req any) bool {
 	switch r := req.(type) {
-	case MailReq:
+	case *MailReq:
 		return r.Signal || r.Hook
-	case ReportedReq:
+	case *ReportedReq:
 		return true
 	}
 	return false
 }
 
-func handle[Req, Resp any](mux *route, name string, fn func(context.Context, Req) (Resp, error)) {
-	mux.HandleFunc("POST "+callPath(name), func(w http.ResponseWriter, r *http.Request) {
-		var req Req
-		rc := http.NewResponseController(w)
-		_ = rc.SetReadDeadline(time.Now().Add(localReadTimeout))
-		body := http.MaxBytesReader(w, r.Body, maxBody)
-		err := json.NewDecoder(body).Decode(&req)
-		if err != nil && !errors.Is(err, io.EOF) {
-			w.Header().Set("Connection", "close")
-			writeJSON(w, http.StatusBadRequest, refusal("bad request: "+err.Error(), node.ErrorInvalid))
-			return
-		}
-		_ = rc.SetReadDeadline(time.Time{})
-		if who := agentOf(req); who != "" && mux.active != nil && !ofWatcher(req) {
-			mux.active(who)
-		}
-		resp, err := fn(r.Context(), req)
+// serve is a call as the socket offers it. active hears which agent made it.
+func serve(name string, call Call, active func(agent string)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		resp, err := call(r.Context(), func(req any) error {
+			rc := http.NewResponseController(w)
+			_ = rc.SetReadDeadline(time.Now().Add(localReadTimeout))
+			err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(req)
+			if err != nil && !errors.Is(err, io.EOF) {
+				w.Header().Set("Connection", "close")
+				return &node.UserError{Code: node.ErrorInvalid, Msg: "bad request: " + err.Error()}
+			}
+			_ = rc.SetReadDeadline(time.Time{})
+			if who := agentOf(req); who != "" && !ofWatcher(req) {
+				active(who)
+			}
+			return nil
+		})
 		ue, refused := node.AsUserError(err)
 		switch {
 		case refused:
@@ -134,16 +146,18 @@ func handle[Req, Resp any](mux *route, name string, fn func(context.Context, Req
 
 			writeJSON(w, http.StatusServiceUnavailable, refusal(DaemonStoppedText, node.ErrorUnavailable))
 		case err != nil:
-			msg := scrub(err)
+			msg := Scrub(err)
 			slog.Error("local api", "call", name, "err", msg)
 			writeJSON(w, http.StatusInternalServerError, refusal("internal error: "+msg, node.ErrorInternal))
 		default:
 			writeJSON(w, http.StatusOK, resp)
 		}
-	})
+	}
 }
 
-func scrub(err error) string {
+// Scrub is the text of an error for a log, without the file names of a
+// filesystem error.
+func Scrub(err error) string {
 	var pe *fs.PathError
 	var le *os.LinkError
 	var se *os.SyscallError

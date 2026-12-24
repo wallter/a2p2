@@ -145,10 +145,8 @@ client socket another user owns is answered 403 and leaves the code
 untouched. Every other route requires a session
 as a bearer token, and every answer to one carries the session's run in
 the `A2P2-Run` header: `GET /api/state` (which also carries `run`, the
-value given with the presenting session; each session has its own), `/api/history` (`room`, `before`, `limit`; with `q`, the newest messages that
-hold that text, in any case of its letters, in every room or in `room`), `/api/thread` and
-`/api/trace`, and `POST /api/send`, `/api/seen`, `/api/ack`,
-and `/api/confirm`. `GET /api/state` reads the status as shown to a
+value given with the presenting session; each session has its own), `/api/writers` and `/api/file`; `POST /api/seen`, `/api/ack` and
+`/api/sent/seen`; and the calls in the next table. `GET /api/state` reads the status as shown to a
 person. `questions` holds the messages that ask (they carry choices or are
 not replies); `replies`, always an array, holds the messages addressed to
 the person that are replies (a parent, no choices), which the page lists
@@ -164,6 +162,25 @@ message stays unread and listed. A room-wide question with choices asks for
 no report and is only marked read.
 `GET /api/state?check=1` returns only `run` for the check before a
 change or download.
+
+These routes of the page run a call of the socket (`internal/web/calls.go`), and
+no other call can be reached from the page. A request may hold only the fields
+listed, spelled as here; any other is refused, also `agent`. The body is at
+most 64 KiB and the answer is that of the call.
+
+| Route | Call | Fields | Acts as | Refused, though the call takes them |
+|---|---|---|---|---|
+| `GET /api/history` | `history` | `room`, `before`, `limit` | the person | `skipped`, `match`, `from`, `max_bytes` |
+| `GET /api/search` | `history` | `match`, `room`, `before`, `limit` | nobody: nothing is recorded as shown | `skipped`, `from`, `max_bytes` |
+| `GET /api/thread` | `thread` | `id` | the person | `after`, `before`, `max_bytes`, `soft`, `ends` |
+| `GET /api/trace` | `trace` | `id` | | |
+| `POST /api/send` | `send` | `room`, `text`, `to`, `reply_to`, `reply_version` | the person | `names`, `replaces`, `choices`, `files`, `client_ref`, `allow_secret` |
+| `POST /api/confirm` | `confirm` | `id`, `approve`, `text`, `terms`, `not_caught_up_ok` | the person, by the call | |
+| `POST /api/permission/dismiss` | `allow/dismiss` | `id`, `rev` | | |
+| `POST /api/room-files` | `room/files` | `room`, `mode`, `ask` | | |
+
+The last three need the page's exact `Origin`, as `/api/sent/seen` does. A reply sent from the page also
+reports the message it answers handled; if that fails, `notes` says so.
 
 **Optional next page (D133).** Supply `seen.next` as an immediate inbox
 request with the same `agent` and optional `room`, `limit`, `max_bytes`,

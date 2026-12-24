@@ -27,7 +27,7 @@ func budgetInbox(page []Entry, waiting, more int, levels []RoomLevel, local stri
 }
 
 func inboxForSizing(v node.InboxView, local string, compact bool) ToolInbox {
-	out := budgetInbox(entriesOf(v.Entries), node.Streams(v.Waiting), v.More, nil, local)
+	out := budgetInbox(EntriesOf(v.Entries), node.Streams(v.Waiting), v.More, nil, local)
 	out.MoreToYou, out.Older = v.MoreToYou, ToolOlder(v.Older)
 	if compact && len(out.Messages) > 1 {
 		out.CompactPreviews()

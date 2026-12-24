@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -43,37 +42,18 @@ func (sv *server) state(r *http.Request) (any, error) {
 	out["idle_after_s"] = int(node.IdleAfter / time.Second)
 	out["room_activity"], out["human_mentions"] = page.RoomActivity, in.Mentions
 	out["history_version"] = fmt.Sprintf("%d/%d", page.HistoryVersion, page.ExpiredThrough)
-	unread := make([]localapi.Entry, 0, len(in.Entries))
-	for _, e := range in.Entries {
-		unread = append(unread, localapi.EntryOf(e))
-	}
-	alerts := []localapi.Alert{}
-	for _, a := range page.Alerts {
-		alerts = append(alerts, localapi.AlertOf(a))
-	}
-	requests := []localapi.Request{}
-	for _, q := range page.Requests {
-		requests = append(requests, localapi.RequestOf(q))
-	}
-	out["unread"], out["unread_counts"] = unread, in.Counts
-	out["alerts"], out["requests"] = alerts, requests
+	out["unread"], out["unread_counts"] = localapi.EntriesOf(in.Entries), in.Counts
+	out["alerts"], out["requests"] = localapi.AlertsOf(page.Alerts), localapi.RequestsOf(page.Requests)
 
-	n := 0
-	for i := range questions {
-		if node.Asks(questions[i]) {
-			n++
-		}
-	}
-	asked := make([]localapi.Entry, 0, n)
-	replies := make([]localapi.Entry, 0, len(questions)-n)
+	var asked, replies []node.Entry
 	for _, e := range questions {
 		if node.Asks(e) {
-			asked = append(asked, localapi.EntryOf(e))
+			asked = append(asked, e)
 		} else {
-			replies = append(replies, localapi.EntryOf(e))
+			replies = append(replies, e)
 		}
 	}
-	out["questions"], out["replies"] = asked, replies
+	out["questions"], out["replies"] = localapi.EntriesOf(asked), localapi.EntriesOf(replies)
 
 	if out["sent"], err = sv.sentAlone(ctx); err != nil {
 		return nil, err
@@ -116,33 +96,4 @@ func (sv *server) sentAlone(ctx context.Context) (any, error) {
 		out = append(out, o)
 	}
 	return out, err
-}
-
-func entries(es []node.Entry, err error) (any, error) {
-	out := make([]localapi.Entry, 0, len(es))
-	for _, e := range es {
-		out = append(out, localapi.EntryOf(e))
-	}
-	return map[string]any{"entries": out}, err
-}
-
-// history is the newest messages of a room or, with q, the newest that hold that
-// text, in every room unless one is named. A search only lists: it records nothing
-// as shown.
-func (sv *server) history(r *http.Request) (any, error) {
-	q := r.URL.Query()
-	limit, _ := strconv.Atoi(q.Get("limit"))
-	if text := q.Get("q"); text != "" {
-		return entries(sv.s.Search(r.Context(), "", q.Get("room"), text, q.Get("before"), limit))
-	}
-	return entries(sv.s.History(r.Context(), sv.s.HumanID(), q.Get("room"), q.Get("before"), limit))
-}
-
-func (sv *server) thread(r *http.Request) (any, error) {
-	return entries(sv.s.Thread(r.Context(), sv.s.HumanID(), r.URL.Query().Get("id"), ""))
-}
-
-func (sv *server) trace(r *http.Request) (any, error) {
-	t, err := sv.s.Trace(r.Context(), r.URL.Query().Get("id"))
-	return localapi.TraceOf(t), err
 }

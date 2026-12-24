@@ -103,7 +103,7 @@ func EntryOf(e node.Entry) Entry {
 	return out
 }
 
-func entriesOf(es []node.Entry) []Entry {
+func EntriesOf(es []node.Entry) []Entry {
 	out := make([]Entry, 0, len(es))
 	for _, e := range es {
 		out = append(out, EntryOf(e))

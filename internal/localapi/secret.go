@@ -69,8 +69,8 @@ const (
 
 func (r SecretTakeResp) Clear() { clear(r.Data) }
 
-func secretRoutes(mux *route, s *node.Surface) {
-	handle(mux, "secret_send", func(ctx context.Context, r SecretSendReq) (SecretSendResp, error) {
+func secretRoutes(calls CallTable, s *node.Surface) {
+	handle(calls, "secret_send", func(ctx context.Context, r SecretSendReq) (SecretSendResp, error) {
 		defer clear(r.Data)
 		ttl, err := secretTTL(r.TTLMS)
 		if err != nil {
@@ -83,11 +83,11 @@ func secretRoutes(mux *route, s *node.Surface) {
 		}
 		return SecretSendResp{ID: sent.ID, Room: sent.Room, RoomLabel: sent.Label, Secret: sent.Secret, Machines: sent.Machines, Expires: sent.Expires}, nil
 	})
-	handle(mux, "secret_take", func(ctx context.Context, r SecretRefReq) (SecretTakeResp, error) {
+	handle(calls, "secret_take", func(ctx context.Context, r SecretRefReq) (SecretTakeResp, error) {
 		data, err := s.TakeSecret(ctx, r.Agent, r.Room, r.Ref)
 		return SecretTakeResp{Data: data}, err
 	})
-	handle(mux, "secret_list", func(ctx context.Context, _ Empty) (SecretListResp, error) {
+	handle(calls, "secret_list", func(ctx context.Context, _ Empty) (SecretListResp, error) {
 		vs, err := s.ListSecrets(ctx)
 		out := SecretListResp{Secrets: make([]SecretEntry, 0, len(vs))}
 		for _, v := range vs {
@@ -106,7 +106,7 @@ func secretRoutes(mux *route, s *node.Surface) {
 		}
 		return out, err
 	})
-	handle(mux, "secret_revoke", func(ctx context.Context, r SecretRefReq) (SecretRevokeResp, error) {
+	handle(calls, "secret_revoke", func(ctx context.Context, r SecretRefReq) (SecretRevokeResp, error) {
 		v, err := s.RevokeSecret(ctx, r.Agent, r.Room, r.Ref)
 		return SecretRevokeResp{Msg: v.Msg, Room: v.Room, Withdrawn: v.Withdrawn, Already: v.AlreadyWithdrawn, Dropped: v.Dropped}, err
 	})

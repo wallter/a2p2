@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -15,14 +16,21 @@ func TestEveryMutatingAPIRouteRejectsCrossOriginAndSetsHeaders(t *testing.T) {
 		t.Fatal(err)
 	}
 	re := regexp.MustCompile(`mux\.(?:HandleFunc|Handle)\("POST (/api/[^"]+)"`)
-	matches := re.FindAllSubmatch(src, -1)
-	if len(matches) < 7 {
-		t.Fatalf("expected at least 7 POST /api/* routes in web.go, found %d", len(matches))
+	var routes []string
+	for _, m := range re.FindAllSubmatch(src, -1) {
+		routes = append(routes, string(m[1]))
+	}
+	for _, c := range pageCalls {
+		if post, ok := strings.CutPrefix(c.route, "POST "); ok {
+			routes = append(routes, post)
+		}
+	}
+	if len(routes) < 8 {
+		t.Fatalf("expected at least 8 POST /api/* routes, found %d", len(routes))
 	}
 
 	e := setup(t)
-	for _, m := range matches {
-		route := string(m[1])
+	for _, route := range routes {
 		t.Run("cross-origin "+route, func(t *testing.T) {
 			req, err := http.NewRequest(http.MethodPost, e.srv.URL+route, bytes.NewReader([]byte(`{}`)))
 			if err != nil {

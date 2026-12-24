@@ -113,6 +113,22 @@ func RequestOf(q node.RequestView) Request {
 	return out
 }
 
-func AlertOf(a node.Alert) Alert {
+func AlertsOf(as []node.Alert) []Alert {
+	out := make([]Alert, 0, len(as))
+	for _, a := range as {
+		out = append(out, alertOf(a))
+	}
+	return out
+}
+
+func RequestsOf(qs []node.RequestView) []Request {
+	out := make([]Request, 0, len(qs))
+	for _, q := range qs {
+		out = append(out, RequestOf(q))
+	}
+	return out
+}
+
+func alertOf(a node.Alert) Alert {
 	return Alert{Kind: a.Kind, ID: a.ID, Room: a.Room, Text: a.Text, Since: Time(a.Since), Node: a.Node}
 }

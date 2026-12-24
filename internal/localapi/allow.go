@@ -80,8 +80,8 @@ func (r AllowReq) ask() node.AllowAsk {
 	return node.AllowAsk{Join: r.Join, Room: r.Room, Machines: r.Machines, Places: r.Places, Listen: r.Listen}
 }
 
-func allowRoutes(mux *route, s *node.Surface) {
-	handle(mux, "allow/offer", func(ctx context.Context, r AllowReq) (AllowOfferResp, error) {
+func allowRoutes(calls CallTable, s *node.Surface) {
+	handle(calls, "allow/offer", func(ctx context.Context, r AllowReq) (AllowOfferResp, error) {
 
 		if r.Seconds < 0 || r.Seconds > int64(node.AllowMax/time.Second) {
 			return AllowOfferResp{}, userErr("a permission lasts at most 7 days")
@@ -91,7 +91,7 @@ func allowRoutes(mux *route, s *node.Surface) {
 		o, err := s.OfferAllow(ctx, ask)
 		return AllowOfferResp{Text: o.Text, Expires: Time(o.Allowance.Expires)}, err
 	})
-	handle(mux, "allow/setup", func(ctx context.Context, r AllowReq) (Permission, error) {
+	handle(calls, "allow/setup", func(ctx context.Context, r AllowReq) (Permission, error) {
 		expires, err := time.Parse(time.RFC3339, r.Expires)
 		if err != nil {
 			return Permission{}, userErr("name the date and time the offer gave")
@@ -99,26 +99,26 @@ func allowRoutes(mux *route, s *node.Surface) {
 		v, err := s.GiveAllow(ctx, r.ask(), expires, r.Text)
 		return PermissionOf(v), err
 	})
-	handle(mux, "allow/list", func(ctx context.Context, _ Empty) (PermissionsResp, error) {
+	handle(calls, "allow/list", func(ctx context.Context, _ Empty) (PermissionsResp, error) {
 		vs, err := s.Allowances(ctx)
 		return permissionsOf(vs), err
 	})
-	handle(mux, "allow/stop", func(ctx context.Context, r AllowStopReq) (PermissionsResp, error) {
+	handle(calls, "allow/stop", func(ctx context.Context, r AllowStopReq) (PermissionsResp, error) {
 		vs, err := s.StopAllow(ctx, r.ID)
 		return permissionsOf(vs), err
 	})
-	handle(mux, "allow/dismiss", func(ctx context.Context, r AllowDismissReq) (Empty, error) {
+	handle(calls, "allow/dismiss", func(ctx context.Context, r AllowDismissReq) (Empty, error) {
 		return Empty{}, s.DismissAllow(ctx, r.ID, r.Rev)
 	})
-	handle(mux, "allow/net", func(ctx context.Context, r AllowNetReq) (NetResp, error) {
+	handle(calls, "allow/net", func(ctx context.Context, r AllowNetReq) (NetResp, error) {
 		n, err := s.AllowedNet(ctx, r.By, node.Network{State: r.State, Listen: r.Listen})
 		return NetResp{Network: NetworkOf(n)}, err
 	})
-	handle(mux, "allow/invite", func(ctx context.Context, r AllowInviteReq) (InviteResp, error) {
+	handle(calls, "allow/invite", func(ctx context.Context, r AllowInviteReq) (InviteResp, error) {
 		inv, err := s.AllowedInvite(ctx, r.By, r.Room)
 		return InviteResp{Token: inv.Token, Expires: Time(inv.Expires), Room: inv.Room}, err
 	})
-	handle(mux, "allow/join", func(ctx context.Context, r AllowJoinReq) (AcceptResp, error) {
+	handle(calls, "allow/join", func(ctx context.Context, r AllowJoinReq) (AcceptResp, error) {
 		wait, err := waitOf(r.WaitMS)
 		if err != nil {
 			return AcceptResp{}, err

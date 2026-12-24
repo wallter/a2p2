@@ -9,8 +9,8 @@ import (
 	"github.com/wallter/a2p2/internal/wire"
 )
 
-func roomRoutes(mux *route, s *node.Surface) {
-	handle(mux, "room/files", func(ctx context.Context, r RoomFilesReq) (RoomFiles, error) {
+func roomRoutes(calls CallTable, s *node.Surface) {
+	handle(calls, "room/files", func(ctx context.Context, r RoomFilesReq) (RoomFiles, error) {
 		if r.Ask != nil {
 			if r.Mode != "" {
 				return RoomFiles{}, &node.UserError{Code: node.ErrorInvalid, Msg: "set mode or ask, not both at once"}
@@ -21,11 +21,11 @@ func roomRoutes(mux *route, s *node.Surface) {
 		v, err := s.RoomFiles(ctx, r.Room, r.Mode)
 		return RoomFilesOf(v), err
 	})
-	handle(mux, "room/create", func(ctx context.Context, r RoomReq) (Room, error) {
+	handle(calls, "room/create", func(ctx context.Context, r RoomReq) (Room, error) {
 		info, err := s.CreateRoom(ctx, r.Room)
 		return RoomOf(info), err
 	})
-	handle(mux, "room/invite", func(ctx context.Context, r InviteReq) (InviteResp, error) {
+	handle(calls, "room/invite", func(ctx context.Context, r InviteReq) (InviteResp, error) {
 		invite, made := s.InviteMaking, false
 		if !r.Make {
 			invite = func(ctx context.Context, room, role string, history bool) (node.Invitation, bool, error) {
@@ -36,7 +36,7 @@ func roomRoutes(mux *route, s *node.Surface) {
 		inv, made, err := invite(ctx, r.Room, r.Role, r.History)
 		return InviteResp{Token: inv.Token, Expires: Time(inv.Expires), Room: inv.Room, Made: made}, err
 	})
-	handle(mux, "room/join", func(ctx context.Context, r JoinReq) (PreviewResp, error) {
+	handle(calls, "room/join", func(ctx context.Context, r JoinReq) (PreviewResp, error) {
 		p, err := s.JoinPreview(ctx, r.Token)
 		var ref *node.JoinRefused
 		if errors.As(err, &ref) {
@@ -48,7 +48,7 @@ func roomRoutes(mux *route, s *node.Surface) {
 		}
 		return PreviewOf(p), err
 	})
-	handle(mux, "room/join/accept", func(ctx context.Context, r AcceptReq) (AcceptResp, error) {
+	handle(calls, "room/join/accept", func(ctx context.Context, r AcceptReq) (AcceptResp, error) {
 		wait, err := waitOf(r.WaitMS)
 		if err != nil {
 			return AcceptResp{}, err
@@ -70,15 +70,15 @@ func roomRoutes(mux *route, s *node.Surface) {
 			return ChangeResp{Request: q.ID, Terms: RequestOf(v)}, err
 		}
 	}
-	handle(mux, "room/admin", change(s.Admin))
-	handle(mux, "room/remove", change(s.Remove))
-	handle(mux, "room/leave", func(ctx context.Context, r LeaveReq) (Empty, error) {
+	handle(calls, "room/admin", change(s.Admin))
+	handle(calls, "room/remove", change(s.Remove))
+	handle(calls, "room/leave", func(ctx context.Context, r LeaveReq) (Empty, error) {
 		if r.Pending {
 			return Empty{}, s.CancelJoin(ctx, r.Room)
 		}
 		return Empty{}, s.Leave(ctx, r.Room)
 	})
-	handle(mux, "room/list", func(ctx context.Context, r RoomListReq) (RoomsResp, error) {
+	handle(calls, "room/list", func(ctx context.Context, r RoomListReq) (RoomsResp, error) {
 		rs, err := s.RoomList(ctx, r.Room)
 		if err != nil {
 			return RoomsResp{}, err

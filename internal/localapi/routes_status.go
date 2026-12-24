@@ -7,36 +7,28 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-func statusRoutes(mux *route, s *node.Surface, info Info) {
-	handle(mux, "trace", func(ctx context.Context, r IDReq) (TraceResp, error) {
+func statusRoutes(calls CallTable, s *node.Surface, info Info) {
+	handle(calls, "trace", func(ctx context.Context, r IDReq) (TraceResp, error) {
 		t, err := s.Trace(ctx, r.ID)
 		return TraceOf(t), err
 	})
-	handle(mux, "alerts", func(ctx context.Context, r WaitReq) (AlertsResp, error) {
+	handle(calls, "alerts", func(ctx context.Context, r WaitReq) (AlertsResp, error) {
 		wait, err := waitOf(r.WaitMS)
 		if err != nil {
 			return AlertsResp{}, err
 		}
 		as, err := s.Alerts(ctx, wait)
-		out := AlertsResp{Alerts: []Alert{}}
-		for _, a := range as {
-			out.Alerts = append(out.Alerts, AlertOf(a))
-		}
-		return out, err
+		return AlertsResp{Alerts: AlertsOf(as)}, err
 	})
-	handle(mux, "requests", func(ctx context.Context, _ Empty) (RequestsResp, error) {
+	handle(calls, "requests", func(ctx context.Context, _ Empty) (RequestsResp, error) {
 		qs, err := s.Waiting(ctx)
-		out := RequestsResp{Requests: []Request{}}
-		for _, q := range qs {
-			out.Requests = append(out.Requests, RequestOf(q))
-		}
-		return out, err
+		return RequestsResp{Requests: RequestsOf(qs)}, err
 	})
-	handle(mux, "confirm", func(ctx context.Context, r ConfirmReq) (ConfirmResp, error) {
+	handle(calls, "confirm", func(ctx context.Context, r ConfirmReq) (ConfirmResp, error) {
 		c, err := s.Confirm(ctx, r.ID, r.Approve, r.NotCaughtUpOK, r.Terms, r.Text)
 		return ConfirmResp{ID: c.ID, State: c.State, Reason: c.Reason, Effect: c.Effect}, err
 	})
-	handle(mux, "identity", func(ctx context.Context, r IdentityReq) (IdentityResp, error) {
+	handle(calls, "identity", func(ctx context.Context, r IdentityReq) (IdentityResp, error) {
 		var out IdentityResp
 		var err error
 		switch {
@@ -53,7 +45,7 @@ func statusRoutes(mux *route, s *node.Surface, info Info) {
 		out.Version = info.Version
 		return out, nil
 	})
-	handle(mux, "status", func(ctx context.Context, r StatusReq) (any, error) {
+	handle(calls, "status", func(ctx context.Context, r StatusReq) (any, error) {
 		if r.OpenFiles && (r.Brief || r.PeersOnly || r.LocalAgent != "") {
 			return nil, userErr("open_files requires full status")
 		}
@@ -105,14 +97,14 @@ func statusRoutes(mux *route, s *node.Surface, info Info) {
 		}
 		return out, err
 	})
-	handle(mux, "net", func(ctx context.Context, r NetReq) (NetResp, error) {
+	handle(calls, "net", func(ctx context.Context, r NetReq) (NetResp, error) {
 		n, err := s.SetNetwork(ctx, node.Network{State: r.State, Listen: r.Listen})
 		return NetResp{Network: NetworkOf(n)}, err
 	})
-	handle(mux, "net/check", func(ctx context.Context, _ Empty) (node.NetCheck, error) {
+	handle(calls, "net/check", func(ctx context.Context, _ Empty) (node.NetCheck, error) {
 		return s.NetCheck(ctx)
 	})
-	handle(mux, "ui", func(ctx context.Context, _ Empty) (UIResp, error) {
+	handle(calls, "ui", func(ctx context.Context, _ Empty) (UIResp, error) {
 		if info.UIURL == nil {
 			if info.UIFault != "" {
 				return UIResp{}, &node.UserError{Code: node.ErrorNotFound, Msg: "the page could not be opened: " + info.UIFault}
@@ -127,5 +119,5 @@ func statusRoutes(mux *route, s *node.Surface, info Info) {
 		}
 		return Empty{}, nil
 	}
-	handle(mux, "stop", stop)
+	handle(calls, "stop", stop)
 }
