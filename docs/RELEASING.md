@@ -59,10 +59,6 @@ For a release expected to share rooms with the previous version, run
 [`make demo-test A2P2_TEST_PREVIOUS=/path/to/previous`](TESTING.md#test-two-versions-on-loopback)
 with the earlier executable. This checks both listener roles on loopback.
 
-To rehearse an upgrade on Linux, use the [offline test](TESTING.md#optional-checks)
-with a compatible previous build or a release whose schema should be
-refused. It uses temporary homes and leaves the local service running.
-
 | Gate | Where | What |
 |---|---|---|
 | `make check` | locally, before every push | fmt, vet, the Windows build gate, licences, the requirement register, the recipes check, the race tests, all at the same time ([TESTING.md](TESTING.md#how-make-check-and-make-test-run)) |
@@ -82,7 +78,10 @@ Makefile, `scripts/`, the workflows or test data, and when started by
 hand. It runs `make check` and `make lint`. Nothing runs on a push to
 `main`, and no job runs on macOS.
 
-`make release` inspects each binary before writing `SHA256SUMS`.
+`make release` builds with `-trimpath -buildvcs=false`, so the bytes depend
+on the source, the Go version and the version name only, and inspects each
+binary before writing `SHA256SUMS`; `checkbuild` refuses one stamped as
+built from a changed tree.
 [`checkbuild`](../scripts/checkbuild/main.go) compares the Go package,
 OS, architecture, CGO and path settings with the intended build and
 checks the target CPU in the executable header. Linux binaries must be
@@ -144,7 +143,10 @@ publish that commit untested. Do not tag by hand.
    it fails if there is none), checks the notices and the SBOM for an
    attestation too and the SBOM for SPDX 2.3, the tag and the Go modules,
    then checks that this machine's binary
-   reports the tag, and prints the asset list and the first lines of the
+   reports the tag, rebuilds that one target from a temporary clone of the
+   tag with the Go version the binary names and compares the bytes (it says
+   so and skips when that Go cannot be had; see
+   [SECURITY.md](../SECURITY.md#release-binaries)), and prints the asset list and the first lines of the
    notes. Read the notes once.
 6. For a release candidate (wire protocol or database changes only), do
    steps 3 to 5 with `vX.Y.Z-rc.N`, try the binaries, then tag the final
