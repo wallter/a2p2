@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 // wantCount says how often a want counted as work, and when it last did.
@@ -26,7 +27,7 @@ const wantAgain = core.WantRepeat / 2
 // WantRepeat apart, so more than that counts for nothing, and neither does a
 // want for what this machine does not serve. A peer that sends wants for ever
 // thus gets WantTries early answers a file, and then the back-off.
-func (f *Files) newWork(ctx context.Context, room, peer string, ws []PullWant) bool {
+func (f *Files) newWork(ctx context.Context, room, peer string, ws []wire.PullWant) bool {
 	if len(ws) == 0 {
 		return false
 	}

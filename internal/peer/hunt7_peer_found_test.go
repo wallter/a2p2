@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestDialBackChecksMembershipBeforeTheBodySize(t *testing.T) {
@@ -45,9 +45,9 @@ func TestDialBackChecksMembershipBeforeTheBodySize(t *testing.T) {
 		t.Fatalf("non-member, request within the limit: status %d body %q, want 403", st, body)
 	}
 
-	over := append(append([]byte{}, good...), strings.Repeat(" ", int(node.MaxDialBackBody))...)
-	if int64(len(over)) <= node.MaxDialBackBody {
-		t.Fatalf("test bug: body is %d bytes, want more than %d", len(over), node.MaxDialBackBody)
+	over := append(append([]byte{}, good...), strings.Repeat(" ", int(wire.MaxDialBackBody))...)
+	if int64(len(over)) <= wire.MaxDialBackBody {
+		t.Fatalf("test bug: body is %d bytes, want more than %d", len(over), wire.MaxDialBackBody)
 	}
 	st, body := post(s.id, over)
 	if st != http.StatusForbidden {
@@ -57,7 +57,7 @@ func TestDialBackChecksMembershipBeforeTheBodySize(t *testing.T) {
 	var e struct {
 		Error string `json:"error"`
 	}
-	if json.Unmarshal(body, &e) != nil || e.Error != node.CodeNotMember {
+	if json.Unmarshal(body, &e) != nil || e.Error != wire.CodeNotMember {
 		t.Fatalf("non-member, request over the limit: body %q, want the 403 not_member body of 4.5", body)
 	}
 
@@ -77,18 +77,18 @@ func TestDialBackRefusesAStrangerWithoutReadingTheBody(t *testing.T) {
 	r := httptest.NewRequest(http.MethodPost, pathDialBackV3, unreadBody{t})
 	w := httptest.NewRecorder()
 	dialBackRoute(h).ServeHTTP(w, r)
-	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), node.CodeNotMember) {
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), wire.CodeNotMember) {
 		t.Fatalf("status %d body %q", w.Code, w.Body.String())
 	}
 }
 
 type strangerOnly struct{}
 
-func (strangerOnly) MayAsk(string) *node.PullError {
-	return &node.PullError{Status: http.StatusForbidden, Code: node.CodeNotMember}
+func (strangerOnly) MayAsk(string) *wire.PullError {
+	return &wire.PullError{Status: http.StatusForbidden, Code: wire.CodeNotMember}
 }
 
-func (strangerOnly) DialBack(context.Context, string, string, *node.DialBackRequest) (*node.DialBackResponse, *node.PullError) {
+func (strangerOnly) DialBack(context.Context, string, string, *wire.DialBackRequest) (*wire.DialBackResponse, *wire.PullError) {
 	panic("DialBack after a refusal")
 }
 

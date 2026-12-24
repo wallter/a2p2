@@ -2,10 +2,13 @@ package node
 
 import (
 	"context"
-	"github.com/wallter/a2p2/internal/core"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/wallter/a2p2/internal/addrbook"
+	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/wire"
 
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -18,7 +21,7 @@ type surfEnv struct {
 	s    *Surface
 
 	net   Network
-	tr    JoinTransport
+	tr    wire.JoinTransport
 	addrs []string
 	now   func() time.Time
 }
@@ -45,7 +48,7 @@ func (e *surfEnv) open() {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	o := SurfaceOpts{Name: "solo", Book: NewAddrBook(), Network: e.net, Addrs: func() []string { return e.addrs }}
+	o := SurfaceOpts{Name: "solo", Book: addrbook.NewBook(), Network: e.net, Addrs: func() []string { return e.addrs }}
 	if e.tr != nil {
 		o.Joiner = NewJoiner(r, e.tr, JoinerOpts{Name: "solo"})
 	}

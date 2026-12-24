@@ -1,23 +1,49 @@
-package node
+package wire
 
 import (
 	"context"
-	"crypto/sha512"
-	"encoding/hex"
 	"encoding/json"
-	"strconv"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
 )
 
+// The join protocol: its version, limits, operations, states and refusal codes.
+const JoinVersion = 3
+
 const (
-	joinStatusOK                 = 200
-	joinStatusAccepted           = 202
-	joinStatusBadRequest         = 400
-	joinStatusForbidden          = 403
-	joinStatusTooManyRequests    = 429
-	joinStatusServiceUnavailable = 503
+	OpensPerMinute     = 10
+	MaxJoinEntries     = 256
+	MaxJoinRequestSize = 16 << 10
+)
+
+const (
+	JoinOpen   = "open"
+	JoinAccept = "accept"
+	JoinPoll   = "poll"
+
+	JoinStatePreviewed = "previewed"
+	JoinStateAccepted  = "accepted"
+	JoinStateSigned    = "signed"
+	JoinStateRefused   = "refused"
+	JoinStateExpired   = "expired"
+	JoinStateRemoved   = "removed"
+
+	CodeBadSecret = "bad_secret"
+	CodeDeclined  = "declined"
+	CodeRevoked   = "revoked"
+	CodeExpired   = "expired"
+	CodeRemoved   = "removed"
+	CodeWrongKey  = "wrong_key"
+)
+
+const (
+	JoinStatusOK                 = 200
+	JoinStatusAccepted           = 202
+	JoinStatusBadRequest         = 400
+	JoinStatusForbidden          = 403
+	JoinStatusTooManyRequests    = 429
+	JoinStatusServiceUnavailable = 503
 )
 
 type JoinRequest struct {
@@ -63,15 +89,6 @@ type JoinAnswer struct {
 var joinAnswerFields = []string{"state", "room", "role", "history", "member", "admin", "admin_name", "expires", "retry_ms", "entries",
 	"more", "next", "heads", "error"}
 
-func previewID(p Preview) string {
-	h := sha512.New384()
-	for _, l := range []string{"a2p2 join preview 3", p.Room, p.Label, p.Create, p.Role,
-		strconv.FormatBool(p.History), strconv.FormatBool(p.Member), p.Admin, joinTime(p.Expires)} {
-		h.Write([]byte(l + "\n"))
-	}
-	return hex.EncodeToString(h.Sum(nil))
-}
-
 type JoinReply struct {
 	Status     int
 	Body       []byte
@@ -82,24 +99,25 @@ type JoinTransport interface {
 	Join(ctx context.Context, addrs []string, check func(server string) error, body []byte) (JoinReply, error)
 }
 
-const timeLayout = "2006-01-02T15:04:05.000Z"
+// DecodeJoinAnswer reads an answer strictly. a is filled as far as it could be read.
+func DecodeJoinAnswer(body []byte, a *JoinAnswer) bool {
+	return core.CheckStrictObject(body, joinAnswerFields...) == nil && json.Unmarshal(body, a) == nil
+}
 
-func joinTime(t time.Time) string { return t.UTC().Format(timeLayout) }
-
-func joinReply(status int, a JoinAnswer) JoinReply {
+func NewJoinReply(status int, a JoinAnswer) JoinReply {
 	b, _ := json.Marshal(a)
 	return JoinReply{Status: status, Body: b}
 }
 
-func joinRefusal(code string) JoinReply {
-	return joinReply(joinStatusForbidden, JoinAnswer{Error: code})
+func JoinRefusal(code string) JoinReply {
+	return NewJoinReply(JoinStatusForbidden, JoinAnswer{Error: code})
 }
 
-func badJoin(detail string) JoinReply {
-	return joinReply(joinStatusBadRequest, JoinAnswer{Error: CodeBadRequest + ": " + detail})
+func BadJoin(detail string) JoinReply {
+	return NewJoinReply(JoinStatusBadRequest, JoinAnswer{Error: CodeBadRequest + ": " + detail})
 }
 
-func decodeJoinRequest(body []byte) (JoinRequest, string) {
+func DecodeJoinRequest(body []byte) (JoinRequest, string) {
 	var q JoinRequest
 	if len(body) > MaxJoinRequestSize {
 		return q, "too large"
@@ -112,7 +130,7 @@ func decodeJoinRequest(body []byte) (JoinRequest, string) {
 		return q, "v"
 	case q.Op != JoinOpen && q.Op != JoinAccept && q.Op != JoinPoll:
 		return q, "op"
-	case !hash(q.Invite) || q.Invite == "":
+	case !ValidHash(q.Invite) || q.Invite == "":
 		return q, "invite"
 	case q.Op != JoinPoll && (q.Proof == "" || q.After != 0):
 		return q, "open and accept carry the proof and no after"
@@ -120,7 +138,7 @@ func decodeJoinRequest(body []byte) (JoinRequest, string) {
 		return q, "poll carries no proof"
 	case q.Proof != "" && !core.IsLowerHex(q.Proof) || q.Proof != "" && len(q.Proof) != 2*core.JoinProofBytes:
 		return q, "proof"
-	case (q.Op == JoinAccept) != (q.Terms != ""), !hash(q.Terms):
+	case (q.Op == JoinAccept) != (q.Terms != ""), !ValidHash(q.Terms):
 		return q, "accept, and only accept, carries terms"
 	case q.Op != JoinPoll && !core.ValidLabel(q.Name), q.Name != "" && !core.ValidLabel(q.Name):
 		return q, "name"

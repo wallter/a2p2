@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/node"
 )
 
@@ -178,7 +179,7 @@ func (w netWatch) flush(st *watchState, t time.Time) {
 	}
 }
 
-func memberTargets(rooms *node.Rooms, book *node.AddrBook) []netip.AddrPort {
+func memberTargets(rooms *node.Rooms, book *addrbook.Book) []netip.AddrPort {
 	var out []netip.AddrPort
 	for _, m := range rooms.OtherMembers() {
 		for _, a := range book.Addrs(m) {

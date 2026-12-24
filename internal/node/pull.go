@@ -1,14 +1,12 @@
 package node
 
 import (
-	"context"
 	"sync"
 	"time"
-)
 
-type PullTransport interface {
-	Pull(ctx context.Context, peer string, req *PullRequest) (*PullResponse, error)
-}
+	"github.com/wallter/a2p2/internal/addrbook"
+	"github.com/wallter/a2p2/internal/wire"
+)
 
 var ErrPeerNotMember = &UserError{"the peer is not a member of the room here", ErrorNotAllowed}
 
@@ -16,7 +14,7 @@ type ExchangeOpts struct {
 	PageLimit  int
 	OfferLimit int
 
-	Book *AddrBook
+	Book *addrbook.Book
 
 	Addrs func() []string
 
@@ -27,10 +25,10 @@ type Exchange struct {
 	maxResponseBytes int
 	maxRequests      int
 	r                *Rooms
-	t                PullTransport
+	t                wire.PullTransport
 	pageLimit        int
 	offerLimit       int
-	book             *AddrBook
+	book             *addrbook.Book
 	addrs            func() []string
 	after            func(time.Duration) <-chan time.Time
 	files            *Files
@@ -66,7 +64,7 @@ type Exchange struct {
 	closed   chan struct{}
 	closing  sync.Once
 
-	atRelease func(room, peer string, q *PullRequest)
+	atRelease func(room, peer string, q *wire.PullRequest)
 
 	OnContact func(peer string)
 	withhold  func(id string) bool
@@ -80,8 +78,8 @@ func (x *Exchange) ResetTransport() {
 	}
 }
 
-func NewExchange(r *Rooms, t PullTransport, o ExchangeOpts) *Exchange {
-	x := &Exchange{helpers: newVerifyHelpers(), maxRequests: pullMaxRequests, maxResponseBytes: MaxResponseBytes, r: r, t: t, pageLimit: o.PageLimit, offerLimit: o.OfferLimit, refused: map[[2]string]*refusal{},
+func NewExchange(r *Rooms, t wire.PullTransport, o ExchangeOpts) *Exchange {
+	x := &Exchange{helpers: newVerifyHelpers(), maxRequests: pullMaxRequests, maxResponseBytes: wire.MaxResponseBytes, r: r, t: t, pageLimit: o.PageLimit, offerLimit: o.OfferLimit, refused: map[[2]string]*refusal{},
 		heard: map[[2]string][]string{}, seen: map[[2]string]seenSums{}, resume: map[[2]string]string{}, carries: map[[2]string]carried{}, latest: map[[2]string]int64{},
 		evidence: map[[2]string]map[string]bool{}, pages: map[[2]string]*pageMemory{},
 		book: o.Book, addrs: o.Addrs, after: o.After, waiting: map[[2]string]chan struct{}{},
@@ -94,11 +92,11 @@ func NewExchange(r *Rooms, t PullTransport, o ExchangeOpts) *Exchange {
 	if x.addrs == nil {
 		x.addrs = func() []string { return nil }
 	}
-	if x.pageLimit <= 0 || x.pageLimit > MaxPageRecords {
-		x.pageLimit = MaxPageRecords
+	if x.pageLimit <= 0 || x.pageLimit > wire.MaxPageRecords {
+		x.pageLimit = wire.MaxPageRecords
 	}
-	if x.offerLimit <= 0 || x.offerLimit > MaxOfferRecords {
-		x.offerLimit = MaxOfferRecords
+	if x.offerLimit <= 0 || x.offerLimit > wire.MaxOfferRecords {
+		x.offerLimit = wire.MaxOfferRecords
 	}
 	return x
 }

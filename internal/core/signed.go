@@ -110,7 +110,7 @@ const (
 const (
 	recordDomain = "a2p2 record v3"
 	entryDomain  = "a2p2 entry v3"
-	timeLayout   = "2006-01-02T15:04:05.000Z"
+	TimeLayout   = "2006-01-02T15:04:05.000Z"
 )
 
 const emptyHash = "38b060a751ac96384cd9327eb1b1e36a21fdb71114be07434c0cc7bf63f6e1da274edebfe76f65fbd51ad2f14898b95b"
@@ -297,11 +297,11 @@ func isEpoch(s string) bool {
 }
 
 func parseTime(s string) (time.Time, bool) {
-	if len(s) != len(timeLayout) {
+	if len(s) != len(TimeLayout) {
 		return time.Time{}, false
 	}
-	t, err := time.Parse(timeLayout, s)
-	if err != nil || t.Format(timeLayout) != s {
+	t, err := time.Parse(TimeLayout, s)
+	if err != nil || t.Format(TimeLayout) != s {
 		return time.Time{}, false
 	}
 	return t, true
@@ -398,4 +398,4 @@ func appendJSONString(b []byte, s string) []byte {
 	return append(b, bytes.TrimSuffix(buf.Bytes(), []byte("\n"))...)
 }
 
-func formatTime(t time.Time) string { return t.UTC().Format(timeLayout) }
+func formatTime(t time.Time) string { return t.UTC().Format(TimeLayout) }

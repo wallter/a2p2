@@ -52,7 +52,7 @@ a port (D88).
   members passed on (not its own word) stays in a book, tried last, until
   it has failed for a day and five attempts; and a machine that stops
   listening altogether is still dialled at its last list until then.
-- **What is dialled on another machine's word** (`internal/node/addrrule.go`,
+- **What is dialled on another machine's word** (`internal/addrbook/rule.go`,
   F5 and F54 of the 2026-11-25 review, D71). An address a member gives
   for itself in its own request, or lists for another member in a
   response, is its free choice, so it is kept only if it could be a
@@ -66,7 +66,7 @@ a port (D88).
   listener behind a tunnel or a reverse proxy on its own computer sees
   every member's request come from loopback. Private ranges stay, since
   members on one LAN, VPN or overlay network find each other by them.
-  `AddrBook.Rule` is the one answer to "would this be dialled", asked by
+  `addrbook.Book.Rule` is the one answer to "would this be dialled", asked by
   pulls, file transfers, dial-back requests, net check and status; at
   the dial, `DialTargets` looks a name up once and dials only the
   addresses it gives that pass, as literal addresses, so a name cannot be
@@ -81,7 +81,7 @@ a port (D88).
   other stored address counts as another machine's word, so one an older
   version kept that the rule refuses, verified or not, is held, not
   dialled, shown by status, doctor and net check with why
-  (`AddrBook.Held`; status and doctor say to join with an invite from
+  (`addrbook.Book.Held`; status and doctor say to join with an invite from
   that machine to have it dialled), and goes as a failing address does. Two machines on one computer work through the
   invite: the joiner dials the inviter's address as given; the inviter
   never dials the joiner's loopback address and gets its messages from

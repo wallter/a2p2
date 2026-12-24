@@ -13,6 +13,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestJoinSignedAnswerReadBeforeALeaveNeverPins(t *testing.T) {
@@ -38,7 +39,7 @@ func TestJoinSignedAnswerReadBeforeALeaveNeverPins(t *testing.T) {
 		return nil
 	}
 	defer func() { b.m.testHook = nil }()
-	wantOutcome(t, b.resume(j, time.Minute), JoinStateRefused, ReasonJoinLeft)
+	wantOutcome(t, b.resume(j, time.Minute), wire.JoinStateRefused, ReasonJoinLeft)
 	if b.r.rooms[room] != nil {
 		t.Fatal("a signed answer read before the leave pinned the room after it")
 	}
@@ -70,16 +71,16 @@ func TestJoinAcceptNeedsTheApprovedPreviewIdentifier(t *testing.T) {
 	if _, err := j.JoinAccept(ctx, tok, p1.ID, 0); !errors.Is(err, ErrPreviewChanged) {
 		t.Fatalf("accept of a preview no longer stored: %v", err)
 	}
-	if o, err := j.JoinAccept(ctx, tok, p2.ID, 0); err != nil || o.State != JoinStateAccepted {
+	if o, err := j.JoinAccept(ctx, tok, p2.ID, 0); err != nil || o.State != wire.JoinStateAccepted {
 		t.Fatalf("accept: %+v %v", o, err)
 	}
-	if p := b.preview(j, tok); p.ID != p2.ID || p.State != JoinStateAccepted {
+	if p := b.preview(j, tok); p.ID != p2.ID || p.State != wire.JoinStateAccepted {
 		t.Fatalf("a preview after the accept: %+v", p)
 	}
 
 	s := NewJoinServer(a.r)
 	t2 := mustToken(t, a.invite(room, RoleMember, false))
-	accept := func(terms string) JoinReply {
+	accept := func(terms string) wire.JoinReply {
 		return learnHandle(s, ctx, c, "x", []byte(fmt.Sprintf(`{"v":3,"op":"accept",%s,"name":"c","terms":%q}`,
 			cred(t2, c.id), terms)))
 	}
@@ -89,7 +90,7 @@ func TestJoinAcceptNeedsTheApprovedPreviewIdentifier(t *testing.T) {
 	if rp := learnHandle(s, ctx, c, "x", []byte(fmt.Sprintf(`{"v":3,"op":"open",%s,"name":"c"}`, cred(t2, c.id)))); rp.Status != http.StatusOK {
 		t.Fatalf("open: %d", rp.Status)
 	}
-	if rp := accept(fmt.Sprintf("%096x", 1)); rp.Status != http.StatusForbidden || !jsonHas(rp.Body, CodeRevoked) {
+	if rp := accept(fmt.Sprintf("%096x", 1)); rp.Status != http.StatusForbidden || !jsonHas(rp.Body, wire.CodeRevoked) {
 		t.Fatalf("accept of terms never shown: %d", rp.Status)
 	}
 }
@@ -108,7 +109,7 @@ func TestJoinReportsTheRoleItsOwnLogShows(t *testing.T) {
 	a.confirm(a.onlyRequest(room).ID)
 	a.change(room, Change{Kind: core.EntryAdmin, Target: b.id})
 	os := b.resume(j, time.Minute)
-	if len(os) != 1 || os[0].State != JoinStateSigned || os[0].Role != RoleAdmin || os[0].History || os[0].Note == "" {
+	if len(os) != 1 || os[0].State != wire.JoinStateSigned || os[0].Role != RoleAdmin || os[0].History || os[0].Note == "" {
 		t.Fatalf("outcome: %+v", os)
 	}
 	sameState(t, "a and b", a.state(room), b.state(room))
@@ -151,10 +152,10 @@ func TestJoinPagingContinuesAcrossAnEvictedHeldRow(t *testing.T) {
 	tok := a.invite(room, RoleMember, false)
 	var nexts, afters []int64
 	var once sync.Once
-	j := b.hookedJoiner(jn, hookLink{after: func(q JoinRequest, rp JoinReply) (JoinReply, error) {
-		if q.Op == JoinPoll && rp.Status == http.StatusOK {
+	j := b.hookedJoiner(jn, hookLink{after: func(q wire.JoinRequest, rp wire.JoinReply) (wire.JoinReply, error) {
+		if q.Op == wire.JoinPoll && rp.Status == http.StatusOK {
 			afters = append(afters, q.After)
-			var a2 JoinAnswer
+			var a2 wire.JoinAnswer
 			_ = jsonDecode(rp.Body, &a2)
 			nexts = append(nexts, a2.Next)
 			once.Do(func() { receive(heldWires(t, a, room, 1, 1024)) })
@@ -165,7 +166,7 @@ func TestJoinPagingContinuesAcrossAnEvictedHeldRow(t *testing.T) {
 	b.accept(j, tok, 0)
 	a.confirm(a.onlyRequest(room).ID)
 	os := b.resume(j, time.Minute)
-	if len(os) != 1 || os[0].State != JoinStateSigned {
+	if len(os) != 1 || os[0].State != wire.JoinStateSigned {
 		t.Fatalf("outcome: %+v", os)
 	}
 	if _, held := a.r.rooms[room].state[mustID(t, heldWires(t, a, room, 0, 1)[0])]; held {
@@ -223,7 +224,7 @@ func TestJoinExpiryClockIsReadInsideTheWrite(t *testing.T) {
 	s := NewJoinServer(a.r)
 	tok := mustToken(t, a.invite(room, RoleMember, false))
 	rp := learnHandle(s, ctx, b, "x", []byte(fmt.Sprintf(`{"v":3,"op":"open",%s,"name":"b"}`, cred(tok, b.id))))
-	var p JoinAnswer
+	var p wire.JoinAnswer
 	if err := jsonDecode(rp.Body, &p); err != nil || rp.Status != http.StatusOK {
 		t.Fatalf("open: %d", rp.Status)
 	}
@@ -238,7 +239,7 @@ func TestJoinExpiryClockIsReadInsideTheWrite(t *testing.T) {
 	rp = learnHandle(s, ctx, b, "x", []byte(fmt.Sprintf(`{"v":3,"op":"accept",%s,"name":"b","terms":%q}`,
 		cred(tok, b.id), terms)))
 	a.m.testHook = nil
-	if rp.Status != http.StatusForbidden || !jsonHas(rp.Body, CodeExpired) {
+	if rp.Status != http.StatusForbidden || !jsonHas(rp.Body, wire.CodeExpired) {
 		t.Fatalf("accept that waited past the expiry: %d", rp.Status)
 	}
 	if qs := a.requests(room); len(qs) != 0 {
@@ -246,9 +247,9 @@ func TestJoinExpiryClockIsReadInsideTheWrite(t *testing.T) {
 	}
 }
 
-func answerToPreview(t *testing.T, a JoinAnswer) Preview {
+func answerToPreview(t *testing.T, a wire.JoinAnswer) Preview {
 	t.Helper()
-	p, err := answerPreview(JoinReply{Status: http.StatusOK}, a, a.Admin)
+	p, err := answerPreview(wire.JoinReply{Status: http.StatusOK}, a, a.Admin)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,8 +292,8 @@ func TestJoinStaleViewsReportWhatIsRecorded(t *testing.T) {
 	joinRoom(t, jn, a, b, room, RoleMember, false)
 	tok := a.invite(room, RoleMember, false)
 	var once sync.Once
-	j := b.hookedJoiner(jn, hookLink{after: func(q JoinRequest, rp JoinReply) (JoinReply, error) {
-		if q.Op == JoinAccept {
+	j := b.hookedJoiner(jn, hookLink{after: func(q wire.JoinRequest, rp wire.JoinReply) (wire.JoinReply, error) {
+		if q.Op == wire.JoinAccept {
 			once.Do(func() {
 				if err := b.r.Leave(ctx, room); err != nil {
 					t.Error(err)
@@ -302,7 +303,7 @@ func TestJoinStaleViewsReportWhatIsRecorded(t *testing.T) {
 		return rp, nil
 	}})
 	b.preview(j, tok)
-	if o := b.accept(j, tok, 0); o.State != JoinStateRefused || o.Reason != ReasonJoinLeft {
+	if o := b.accept(j, tok, 0); o.State != wire.JoinStateRefused || o.Reason != ReasonJoinLeft {
 		t.Fatalf("a join whose room was left while it polled: %+v", o)
 	}
 	qs, err := a.r.Requests(ctx)
@@ -335,7 +336,7 @@ func TestJoinConcurrentAcceptsForTheLastRequestSlot(t *testing.T) {
 	for i, n := range []*lnode{b, c} {
 		tok := mustToken(t, a.invite(room, RoleMember, false))
 		rp := learnHandle(s, ctx, n, "x", []byte(fmt.Sprintf(`{"v":3,"op":"open",%s,"name":%q}`, cred(tok, n.id), n.name)))
-		var p JoinAnswer
+		var p wire.JoinAnswer
 		if err := jsonDecode(rp.Body, &p); err != nil {
 			t.Fatal(err)
 		}
@@ -386,8 +387,8 @@ func TestJoinBootstrapRaceInBothConfirmationOrders(t *testing.T) {
 			if cf, err := a.r.Confirm(ctx, ql.ID, true, ConfirmOpts{}); err != nil || cf.State != store.RequestFailed || cf.Reason != ReasonQuorumMoved {
 				t.Fatalf("the loser: %+v %v", cf, err)
 			}
-			wantOutcome(t, win.resume(jw, time.Minute), JoinStateSigned, "")
-			wantOutcome(t, lose.resume(jl, time.Minute), JoinStateRefused, CodeRevoked)
+			wantOutcome(t, win.resume(jw, time.Minute), wire.JoinStateSigned, "")
+			wantOutcome(t, lose.resume(jl, time.Minute), wire.JoinStateRefused, wire.CodeRevoked)
 
 			tl = a.invite(room, "", false)
 			jl = lose.joiner(jn)
@@ -402,7 +403,7 @@ func TestJoinBootstrapRaceInBothConfirmationOrders(t *testing.T) {
 			win.confirm(win.onlyRequest(room).ID)
 			a.pull(room, win)
 			os := lose.resume(jl, time.Minute)
-			if len(os) != 1 || os[0].State != JoinStateSigned {
+			if len(os) != 1 || os[0].State != wire.JoinStateSigned {
 				t.Fatalf("outcome: %+v", os)
 			}
 			lose.pull(room, a)

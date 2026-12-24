@@ -7,6 +7,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func scheduleWith(t *testing.T, set func(*Scheduler), ns ...*snode) {
@@ -127,12 +129,12 @@ func TestAMutedPeerThatCatchesUpIsTriedAgainWhenItsRequestShowsNewHeads(t *testi
 			t.Fatal(err)
 		}
 		_, heads := s.roomNow(room)
-		q := &PullRequest{Room: room, Log: PullLog{Heads: heads}}
+		q := &wire.PullRequest{Room: room, Log: wire.PullLog{Heads: heads}}
 		for range 2 {
-			if err := a.x.answered(ctx, room, b.id, gen, q, notMember()); err != nil {
+			if err := a.x.answered(ctx, room, b.id, gen, q, wire.NotMember()); err != nil {
 				t.Fatal(err)
 			}
-			s.failed(room, b.id, notMember())
+			s.failed(room, b.id, wire.NotMember())
 		}
 		if has() {
 			t.Fatal("not muted after two refusals")

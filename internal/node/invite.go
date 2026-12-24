@@ -12,42 +12,16 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-const JoinVersion = 3
-
 const (
-	JoinInviteTTL      = 30 * time.Minute
-	JoinRetry          = 5 * time.Second
-	JoinRetryMax       = 60 * time.Second
-	OpensPerMinute     = 10
-	MaxJoinEntries     = 256
-	MaxJoinRequestSize = 16 << 10
-	maxOpenSources     = 4096
-	unknownPolls       = 10
-	queueFullRetry     = 60 * time.Second
+	JoinInviteTTL  = 30 * time.Minute
+	JoinRetry      = 5 * time.Second
+	JoinRetryMax   = 60 * time.Second
+	maxOpenSources = 4096
+	unknownPolls   = 10
+	queueFullRetry = 60 * time.Second
 )
 
 var maxJoinPageBytes = 8 << 20
-
-const (
-	JoinOpen   = "open"
-	JoinAccept = "accept"
-	JoinPoll   = "poll"
-
-	JoinStatePreviewed = "previewed"
-	JoinStateAccepted  = "accepted"
-	JoinStateSigned    = "signed"
-	JoinStateRefused   = "refused"
-	JoinStateExpired   = "expired"
-	JoinStateRemoved   = "removed"
-
-	CodeBadSecret   = "bad_secret"
-	CodeDeclined    = "declined"
-	CodeRevoked     = "revoked"
-	CodeExpired     = "expired"
-	CodeRemoved     = "removed"
-	CodeRateLimited = "rate_limited"
-	CodeWrongKey    = "wrong_key"
-)
 
 const (
 	RoleMember = "member"

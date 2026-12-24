@@ -9,21 +9,8 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/members"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
-
-var (
-	ErrSecretNotHeld   = errors.New("secret: the other machine does not hold it, or may not serve it")
-	ErrSecretNotMember = errors.New("secret: not a member of the room")
-)
-
-type SecretRetryError struct{ After time.Duration }
-
-func (e *SecretRetryError) Error() string { return "secret: the other machine is busy; try again" }
-
-type SecretTransport interface {
-	GetSecret(ctx context.Context, peer, room, msg, id string) ([]byte, time.Duration, error)
-	PutSecret(ctx context.Context, peer, room, msg, id string, data []byte, remaining time.Duration) error
-}
 
 type SecretServer struct {
 	m *Machine
@@ -34,46 +21,46 @@ func NewSecretServer(r *Rooms) *SecretServer { return &SecretServer{m: r.m, r: r
 
 func (s *SecretServer) ServeSecretGet(ctx context.Context, from, room, msg, id string) ([]byte, time.Duration, error) {
 	if s.m.secrets == nil || !validSecretPath(room, msg, id) {
-		return nil, 0, ErrNotHeldFile
+		return nil, 0, wire.ErrNotHeldFile
 	}
 	vd, err := s.r.checkSecret(ctx, room, msg, id)
 	if err != nil {
 		return nil, 0, unavailable(err)
 	}
 	if !vd.known || !slices.Contains(vd.members, from) {
-		return nil, 0, notMember()
+		return nil, 0, wire.NotMember()
 	}
 	if vd.state != carrierLive || vd.author != s.m.ID {
-		return nil, 0, ErrNotHeldFile
+		return nil, 0, wire.ErrNotHeldFile
 	}
 	data, remaining, ok := s.m.secrets.Serve(secretKey{Room: room, Msg: msg, ID: id}, from, s.m.now())
 	if !ok {
-		return nil, 0, ErrNotHeldFile
+		return nil, 0, wire.ErrNotHeldFile
 	}
 	return data, remaining, nil
 }
 
 func (s *SecretServer) ServeSecretPut(ctx context.Context, from, room, msg, id string, data []byte, remaining time.Duration) error {
 	if s.m.secrets == nil || !validSecretPath(room, msg, id) || from == s.m.ID {
-		return ErrNotHeldFile
+		return wire.ErrNotHeldFile
 	}
 	vd, err := s.r.checkSecret(ctx, room, msg, id)
 	if err != nil {
 		return unavailable(err)
 	}
 	if vd.state != carrierLive || vd.author != from || !slices.Contains(vd.members, from) {
-		return ErrNotHeldFile
+		return wire.ErrNotHeldFile
 	}
 	_ = s.m.hookAt("secrets:put_admit")
 	s.r.mu.Lock()
 	if s.r.rooms[room] == nil {
 		s.r.mu.Unlock()
-		return ErrNotHeldFile
+		return wire.ErrNotHeldFile
 	}
 	err = s.m.secrets.Admit(secretKey{Room: room, Msg: msg, ID: id}, from, data, remaining, s.m.now())
 	s.r.mu.Unlock()
 	if err != nil {
-		return ErrNotHeldFile
+		return wire.ErrNotHeldFile
 	}
 	return nil
 }

@@ -13,10 +13,11 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type gatedLink struct {
-	FileTransport
+	wire.FileTransport
 	open chan struct{}
 	mu   sync.Mutex
 	busy int
@@ -38,7 +39,7 @@ func (g *gatedLink) held(t *testing.T) {
 	t.Fatal("no second chunk was asked for")
 }
 
-func (g *gatedLink) GetFile(ctx context.Context, peer string, q FileGet) (*FileReply, error) {
+func (g *gatedLink) GetFile(ctx context.Context, peer string, q wire.FileGet) (*wire.FileReply, error) {
 	g.mu.Lock()
 	g.gets++
 	if q.Offset == 0 {
@@ -50,7 +51,7 @@ func (g *gatedLink) GetFile(ctx context.Context, peer string, q FileGet) (*FileR
 	}
 	g.mu.Unlock()
 	if busy {
-		return &FileReply{Status: 429, RetryAfter: time.Millisecond}, nil
+		return &wire.FileReply{Status: 429, RetryAfter: time.Millisecond}, nil
 	}
 	if q.Offset > 0 {
 		select {
@@ -176,15 +177,15 @@ func TestAHolderBusyPartWayIsAskedAgainForThatPart(t *testing.T) {
 }
 
 type busyLink struct {
-	FileTransport
+	wire.FileTransport
 	gets atomic.Int32
 }
 
 func (l *busyLink) asked() int32 { return l.gets.Load() }
 
-func (l *busyLink) GetFile(context.Context, string, FileGet) (*FileReply, error) {
+func (l *busyLink) GetFile(context.Context, string, wire.FileGet) (*wire.FileReply, error) {
 	l.gets.Add(1)
-	return &FileReply{Status: 503}, nil
+	return &wire.FileReply{Status: 503}, nil
 }
 
 func TestABusyHolderIsAskedAgainAfterAPauseNotAtOnce(t *testing.T) {

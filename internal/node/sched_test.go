@@ -13,6 +13,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type fakeClock struct{}
@@ -39,20 +40,20 @@ type recNet struct {
 
 	oneWay time.Duration
 
-	refuse func(from, to string, q *PullRequest) error
+	refuse func(from, to string, q *wire.PullRequest) error
 
 	inflight, peak map[[2]string]int
 }
 
-func (n *recNet) link(from string) PullTransport { return &recLink{n, n.memNet.link(from), from} }
+func (n *recNet) link(from string) wire.PullTransport { return &recLink{n, n.memNet.link(from), from} }
 
 type recLink struct {
 	n    *recNet
-	l    PullTransport
+	l    wire.PullTransport
 	from string
 }
 
-func (l *recLink) Pull(ctx context.Context, peer string, q *PullRequest) (*PullResponse, error) {
+func (l *recLink) Pull(ctx context.Context, peer string, q *wire.PullRequest) (*wire.PullResponse, error) {
 	l.n.mu.Lock()
 	l.n.log = append(l.n.log, sent{from: l.from, to: peer, room: q.Room, wait: q.WaitMS, offer: len(q.Offer), at: l.n.clock.Now()})
 	over := l.n.limit > 0 && len(l.n.log) > l.n.limit
@@ -482,11 +483,11 @@ func TestTheSchedulerFollowsEachRefusalAsItsStatusSays(t *testing.T) {
 		gen, _ := a.r.Gen(room)
 		_, heads := s.roomNow(room)
 		refuse := func() {
-			q := &PullRequest{Room: room, Log: PullLog{Heads: heads}}
-			if err := a.x.answered(context.Background(), room, b.id, gen, q, notMember()); err != nil {
+			q := &wire.PullRequest{Room: room, Log: wire.PullLog{Heads: heads}}
+			if err := a.x.answered(context.Background(), room, b.id, gen, q, wire.NotMember()); err != nil {
 				t.Fatal(err)
 			}
-			s.failed(room, b.id, notMember())
+			s.failed(room, b.id, wire.NotMember())
 		}
 		refuse()
 		if !has(b.id) {
@@ -507,15 +508,15 @@ func TestTheSchedulerFollowsEachRefusalAsItsStatusSays(t *testing.T) {
 		if !has(b.id) {
 			t.Fatal("still muted after the log changed")
 		}
-		s.failed(room, c.id, pullErr(413, CodeTooLarge, ""))
-		if got := s.offerOf(room, c.id); got != MaxOfferRecords/2 || !has(c.id) {
+		s.failed(room, c.id, wire.Refuse(413, wire.CodeTooLarge, ""))
+		if got := s.offerOf(room, c.id); got != wire.MaxOfferRecords/2 || !has(c.id) {
 			t.Fatalf("after a 413: offer %d, eligible %v", got, has(c.id))
 		}
-		s.failed(room, c.id, pullErr(413, CodeTooLarge, ""))
-		if got := s.offerOf(room, c.id); got != MaxOfferRecords/4 {
+		s.failed(room, c.id, wire.Refuse(413, wire.CodeTooLarge, ""))
+		if got := s.offerOf(room, c.id); got != wire.MaxOfferRecords/4 {
 			t.Fatalf("after a second 413: offer %d", got)
 		}
-		busy := pullErr(429, CodeRateLimited, "")
+		busy := wire.Refuse(429, wire.CodeRateLimited, "")
 		busy.RetryAfter = 7 * time.Second
 		s.failed(room, c.id, busy)
 		if until := s.peers[[2]string{room, c.id}].until.Sub(net.clock.Now()); until != 7*time.Second {

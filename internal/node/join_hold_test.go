@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestJoinsAreSerialisedPerInviteAndAWaitingCallerIsCancellable(t *testing.T) {
@@ -33,7 +34,7 @@ func TestJoinsAreSerialisedPerInviteAndAWaitingCallerIsCancellable(t *testing.T)
 	go func() { done <- b.accept(j, t2, 0) }()
 	select {
 	case o := <-done:
-		if o.State != JoinStateAccepted {
+		if o.State != wire.JoinStateAccepted {
 			t.Fatalf("other invite: %+v", o)
 		}
 	case <-time.After(10 * time.Second):
@@ -52,7 +53,7 @@ func TestJoinsAreSerialisedPerInviteAndAWaitingCallerIsCancellable(t *testing.T)
 		t.Fatalf("resume beside a busy invite: %v", err)
 	}
 	release()
-	if o := b.accept(j, t1, 0); o.State != JoinStateAccepted {
+	if o := b.accept(j, t1, 0); o.State != wire.JoinStateAccepted {
 		t.Fatalf("after release: %+v", o)
 	}
 }

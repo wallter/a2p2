@@ -11,25 +11,8 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
-
-func TestSourceGroupKeysIPv4ByAddressAndIPv6BySlash64(t *testing.T) {
-	t.Parallel()
-	for in, want := range map[string]string{
-		"198.51.100.7:4000":          "198.51.100.7",
-		"198.51.100.7":               "198.51.100.7",
-		"[::ffff:198.51.100.7]:4000": "198.51.100.7",
-		"[2001:db8:1:2::1]:7423":     "2001:db8:1:2::/64",
-		"[2001:db8:1:2:ffff::9]:1":   "2001:db8:1:2::/64",
-		"2001:db8:1:3::1":            "2001:db8:1:3::/64",
-		"[fe80::1%en0]:7423":         "fe80::/64",
-		"not an address":             "not an address",
-	} {
-		if got := SourceGroup(in); got != want {
-			t.Errorf("SourceGroup(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
 
 func TestUnknownHashPollsFromOneSlash64DoNotRefuseOtherJoiners(t *testing.T) {
 	t.Parallel()
@@ -54,7 +37,7 @@ func TestUnknownHashPollsFromOneSlash64DoNotRefuseOtherJoiners(t *testing.T) {
 	}
 	poll := []byte(`{"v":3,"op":"poll","invite":"` + secretHash(mustToken(t, tok).Secret) + `"}`)
 	for _, src := range []string{"198.51.100.9:7423", "[2001:db8:9::1]:7423"} {
-		if rp := learnHandle(s, ctx, b, src, poll); rp.Status != http.StatusAccepted || !strings.Contains(string(rp.Body), JoinStateAccepted) {
+		if rp := learnHandle(s, ctx, b, src, poll); rp.Status != http.StatusAccepted || !strings.Contains(string(rp.Body), wire.JoinStateAccepted) {
 			t.Fatalf("an honest resume by hash from %s: %d %s", src, rp.Status, rp.Body)
 		}
 	}
@@ -140,7 +123,7 @@ func TestAnAcceptAnswered429IsSentAgainAfterTheStatedDelay(t *testing.T) {
 	s := jn.srv[a.r]
 	jn.mu.Unlock()
 	open := []byte(`{"v":3,"op":"open","name":"b",` + cred(mustToken(t, tok), b.id) + `}`)
-	for i := 1; i < OpensPerMinute; i++ {
+	for i := 1; i < wire.OpensPerMinute; i++ {
 		if rp := learnHandle(s, ctx, b, "src-b", open); rp.Status != http.StatusOK {
 			t.Fatalf("open %d: %d %s", i, rp.Status, rp.Body)
 		}
@@ -149,7 +132,7 @@ func TestAnAcceptAnswered429IsSentAgainAfterTheStatedDelay(t *testing.T) {
 		t.Fatalf("the key's budget is not spent: %d", rp.Status)
 	}
 	start := *clock
-	if o := b.accept(j, tok, 0); o.State != JoinStateAccepted {
+	if o := b.accept(j, tok, 0); o.State != wire.JoinStateAccepted {
 		t.Fatalf("accept after a 429: %+v", o)
 	}
 	if waited := clock.Sub(start); waited <= 0 || waited > time.Minute {

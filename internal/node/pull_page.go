@@ -7,6 +7,7 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/members"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type pageItem struct {
@@ -21,7 +22,7 @@ func (it pageItem) wire() []byte {
 	return it.r.wire.WithoutBody().Wire()
 }
 
-func (x *Exchange) buildPage(v *roomView, readable func(*rec) (bool, error), want map[string][]store.StreamDetail,
+func (x *Exchange) buildPage(v *roomView, readable func(*rec) (bool, error), want map[string][]wire.StreamDetail,
 	authors []string, skip map[string]bool, blocked map[streamKey]bool, limit, maxBytes int) ([]pageItem, bool, error) {
 	if err := v.ensure(); err != nil {
 		return nil, false, err
@@ -161,8 +162,8 @@ func (rl *roomLog) logHeads() (heads, extra []string) {
 			extra = append(extra, id)
 		}
 	}
-	if len(heads) > MaxLogHeads {
-		heads = heads[:MaxLogHeads]
+	if len(heads) > wire.MaxLogHeads {
+		heads = heads[:wire.MaxLogHeads]
 	}
 	if len(extra) > maxLogExtra {
 		extra = extra[:maxLogExtra]
@@ -204,7 +205,7 @@ func (rl *roomLog) entriesFor(heads, extra []string, known bool, maxBytes int,
 			continue
 		}
 		w := v.Wire()
-		if size += len(w) + 1; len(out) == MaxLogEntries || size > maxBytes {
+		if size += len(w) + 1; len(out) == wire.MaxLogEntries || size > maxBytes {
 			return out, true, unlisted
 		}
 		out = append(out, json.RawMessage(w))

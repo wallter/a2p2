@@ -15,6 +15,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/surfacetest"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 const (
@@ -124,7 +125,7 @@ func TestSecretSendIsRefusedWhenSecretsAreOff(t *testing.T) {
 
 func TestSecretSendRefusesBadInputBeforeAnyCall(t *testing.T) {
 	d, p := secretDaemon(t)
-	long := strings.Repeat("a", node.SecretMaxBytes+1)
+	long := strings.Repeat("a", wire.SecretMaxBytes+1)
 	for name, c := range map[string]struct {
 		args  []string
 		in    string
@@ -134,7 +135,7 @@ func TestSecretSendRefusesBadInputBeforeAnyCall(t *testing.T) {
 		"a terminal":                     {[]string{"--to-machine", p.Far.ID}, "", true, true},
 		"empty stdin":                    {[]string{"--to-machine", p.Far.ID}, "", false, true},
 		"over the cap":                   {[]string{"--to-machine", p.Far.ID}, long, false, false},
-		"over the cap by one newline":    {[]string{"--to-machine", p.Far.ID}, long[:node.SecretMaxBytes] + "\nmore", false, false},
+		"over the cap by one newline":    {[]string{"--to-machine", p.Far.ID}, long[:wire.SecretMaxBytes] + "\nmore", false, false},
 		"no target":                      {nil, "x", false, true},
 		"both targets":                   {[]string{"--to-machine", p.Far.ID, "--room-members"}, "x", false, true},
 		"a long lifetime":                {[]string{"--to-machine", p.Far.ID, "--ttl", "25h"}, "x", false, true},

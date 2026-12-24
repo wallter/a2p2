@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func (r *Rooms) memberOf(room, peer string) (held, member bool) {
@@ -17,14 +18,8 @@ func (r *Rooms) memberOf(room, peer string) (held, member bool) {
 	return true, slices.Contains(st.Members, peer)
 }
 
-type sourceKey struct{}
-
-func WithSource(ctx context.Context, remoteAddr string) context.Context {
-	return context.WithValue(ctx, sourceKey{}, remoteAddr)
-}
-
 func sourceGroup(ctx context.Context) string {
-	s, _ := ctx.Value(sourceKey{}).(string)
+	s := wire.Source(ctx)
 	ap, err := netip.ParseAddrPort(s)
 	if err != nil {
 		return ""
@@ -38,10 +33,10 @@ func sourceGroup(ctx context.Context) string {
 }
 
 const (
-	strangerEntriesBurst    = 4 * MaxLogEntries
+	strangerEntriesBurst    = 4 * wire.MaxLogEntries
 	strangerEntriesEvery    = time.Second / 32
 	strangerEntriesInFlight = 2
-	strangerSourceBurst     = 2 * MaxLogEntries
+	strangerSourceBurst     = 2 * wire.MaxLogEntries
 	strangerSourceEvery     = time.Second / 8
 	maxStrangerSources      = 1024
 
@@ -49,7 +44,7 @@ const (
 )
 
 func (x *Exchange) strangerEntries(source string, n int) (done func(), wait time.Duration) {
-	cost := float64(min(max(n, strangerMinCost), MaxLogEntries))
+	cost := float64(min(max(n, strangerMinCost), wire.MaxLogEntries))
 	now := x.r.m.now()
 	x.mu.Lock()
 	defer x.mu.Unlock()

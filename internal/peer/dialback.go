@@ -15,8 +15,9 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/core"
-	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 const pathDialBackV3 = "/p/v3/dialback"
@@ -27,8 +28,8 @@ var (
 )
 
 type DialBackHandler interface {
-	MayAsk(from string) *node.PullError
-	DialBack(ctx context.Context, from, source string, q *node.DialBackRequest) (*node.DialBackResponse, *node.PullError)
+	MayAsk(from string) *wire.PullError
+	DialBack(ctx context.Context, from, source string, q *wire.DialBackRequest) (*wire.DialBackResponse, *wire.PullError)
 }
 
 func dialBackRoute(h DialBackHandler) http.Handler {
@@ -38,21 +39,21 @@ func dialBackRoute(h DialBackHandler) http.Handler {
 			pullRefuse(w, perr)
 			return
 		}
-		if r.ContentLength > node.MaxDialBackBody {
-			pullRefuse(w, &node.PullError{Status: http.StatusRequestEntityTooLarge, Code: node.CodeTooLarge})
+		if r.ContentLength > wire.MaxDialBackBody {
+			pullRefuse(w, &wire.PullError{Status: http.StatusRequestEntityTooLarge, Code: wire.CodeTooLarge})
 			return
 		}
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, node.MaxDialBackBody))
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, wire.MaxDialBackBody))
 		if err != nil {
 			var tooBig *http.MaxBytesError
 			if errors.As(err, &tooBig) {
-				pullRefuse(w, &node.PullError{Status: http.StatusRequestEntityTooLarge, Code: node.CodeTooLarge})
+				pullRefuse(w, &wire.PullError{Status: http.StatusRequestEntityTooLarge, Code: wire.CodeTooLarge})
 			} else {
-				pullRefuse(w, &node.PullError{Status: http.StatusBadRequest, Code: node.CodeBadRequest, Detail: "body"})
+				pullRefuse(w, &wire.PullError{Status: http.StatusBadRequest, Code: wire.CodeBadRequest, Detail: "body"})
 			}
 			return
 		}
-		q, perr := node.DecodeDialBackRequest(body)
+		q, perr := wire.DecodeDialBackRequest(body)
 		if perr != nil {
 			pullRefuse(w, perr)
 			return
@@ -66,29 +67,29 @@ func dialBackRoute(h DialBackHandler) http.Handler {
 	})
 }
 
-func (c *PullClient) DialBack(ctx context.Context, peer string, addrs []string) (*node.DialBackResponse, error) {
+func (c *PullClient) DialBack(ctx context.Context, peer string, addrs []string) (*wire.DialBackResponse, error) {
 	if c.err != nil {
 		return nil, c.err
 	}
 	if !core.ValidNode(peer) {
 		return nil, errors.New("peer: bad node id")
 	}
-	payload, err := json.Marshal(node.DialBackRequest{V: node.PullVersion, Addrs: addrs})
+	payload, err := json.Marshal(wire.DialBackRequest{V: wire.PullVersion, Addrs: addrs})
 	if err != nil {
 		return nil, err
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, node.DialBackTimeout+pullTimeout)
+	ctx, cancel := context.WithTimeout(ctx, wire.DialBackTimeout+pullTimeout)
 	defer cancel()
 	hc, release := c.acquire(peer)
 	defer release()
 	lastErr := errors.New("peer: no usable address")
 	fam := ""
 	if len(addrs) > 0 {
-		fam = node.AddrFamily(addrs[0])
+		fam = addrbook.Family(addrs[0])
 	}
 	for _, addr := range c.book.Addrs(peer) {
-		if node.AddrFamily(addr) != fam || !c.dialled(peer, addr) {
+		if addrbook.Family(addr) != fam || !c.dialled(peer, addr) {
 			continue
 		}
 		u := url.URL{Scheme: "https", Host: addr, Path: pathDialBackV3}
@@ -111,23 +112,23 @@ func (c *PullClient) DialBack(ctx context.Context, peer string, addrs []string) 
 	return nil, lastErr
 }
 
-func readDialBack(resp *http.Response, asked []string) (*node.DialBackResponse, error) {
+func readDialBack(resp *http.Response, asked []string) (*wire.DialBackResponse, error) {
 	defer resp.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(resp.Body, node.MaxDialBackBody+1))
+	b, err := io.ReadAll(io.LimitReader(resp.Body, wire.MaxDialBackBody+1))
 	if err != nil {
 		return nil, err
 	}
-	if int64(len(b)) > node.MaxDialBackBody {
+	if int64(len(b)) > wire.MaxDialBackBody {
 		return nil, errors.New("peer: dial-back answer too large")
 	}
 	if resp.StatusCode == http.StatusOK {
-		return node.DecodeDialBackResponse(b, asked)
+		return wire.DecodeDialBackResponse(b, asked)
 	}
 	var retry time.Duration
 	if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s > 0 && s <= 3600 {
 		retry = time.Duration(s) * time.Second
 	}
-	return nil, node.DecodePullError(resp.StatusCode, b, retry)
+	return nil, wire.DecodePullError(resp.StatusCode, b, retry)
 }
 
 type Prober struct {
@@ -139,8 +140,8 @@ type Prober struct {
 }
 
 var (
-	_ node.Prober     = (*Prober)(nil)
-	_ node.Handshaker = (*Prober)(nil)
+	_ wire.Prober     = (*Prober)(nil)
+	_ wire.Handshaker = (*Prober)(nil)
 )
 
 func NewProber(id *Identity) *Prober {
@@ -156,7 +157,7 @@ func NewThrowawayProber() (*Prober, error) {
 	return NewProber(&Identity{Key: key}), nil
 }
 
-func (p *Prober) Probe(ctx context.Context, key, addr string) node.AddrCheck {
+func (p *Prober) Probe(ctx context.Context, key, addr string) wire.AddrCheck {
 	return p.probeWith(ctx, addr, keyCheck(key))
 }
 
@@ -170,30 +171,30 @@ func keyCheck(key string) func(string) error {
 }
 
 func (p *Prober) Handshake(ctx context.Context, addr, key string) bool {
-	return p.probeWith(ctx, addr, keyCheck(key)).Result == node.ProbeReached
+	return p.probeWith(ctx, addr, keyCheck(key)).Result == wire.ProbeReached
 }
 
 var errWrongKey = errors.New("peer: certificate key mismatch")
 
-func (p *Prober) ProbeWith(ctx context.Context, addr string, check func(node string) error) node.AddrCheck {
+func (p *Prober) ProbeWith(ctx context.Context, addr string, check func(node string) error) wire.AddrCheck {
 	return p.probeWith(ctx, addr, check)
 }
 
-func (p *Prober) probeWith(ctx context.Context, addr string, check func(node string) error) node.AddrCheck {
-	out := node.AddrCheck{Addr: addr}
+func (p *Prober) probeWith(ctx context.Context, addr string, check func(node string) error) wire.AddrCheck {
+	out := wire.AddrCheck{Addr: addr}
 	start := time.Now()
-	done := func(result, detail string) node.AddrCheck {
+	done := func(result, detail string) wire.AddrCheck {
 		out.Result, out.Detail, out.MS = result, detail, time.Since(start).Milliseconds()
 		return out
 	}
 	if p.err != nil {
-		return done(node.ProbeUnreachable, p.err.Error())
+		return done(wire.ProbeUnreachable, p.err.Error())
 	}
 	if !validAddr(addr) {
-		return done(node.ProbeUnreachable, "not host:port")
+		return done(wire.ProbeUnreachable, "not host:port")
 	}
 	if p.Usable != nil && !p.Usable(addr) {
-		return done(node.ProbeNotTried, "a unique-local address of another site, which cannot be routed from here")
+		return done(wire.ProbeNotTried, "a unique-local address of another site, which cannot be routed from here")
 	}
 	dctx, cancel := context.WithTimeout(ctx, probeDialTimeout)
 	raw, err := (&net.Dialer{}).DialContext(dctx, "tcp", addr)
@@ -201,14 +202,14 @@ func (p *Prober) probeWith(ctx context.Context, addr string, check func(node str
 	if err != nil {
 		switch {
 		case isRefused(err):
-			return done(node.ProbeRefused, "connection refused: nothing listens there")
+			return done(wire.ProbeRefused, "connection refused: nothing listens there")
 		case isTimeout(err):
-			return done(node.ProbeTimeout, fmt.Sprintf("no TCP answer within %s", probeDialTimeout))
+			return done(wire.ProbeTimeout, fmt.Sprintf("no TCP answer within %s", probeDialTimeout))
 		}
 		if host, _, herr := net.SplitHostPort(addr); herr == nil && noRouteOnLink(err, host, attachedNets(), time.Since(start)) {
 			out.OnLink = true
 		}
-		return done(node.ProbeUnreachable, dialText(err))
+		return done(wire.ProbeUnreachable, dialText(err))
 	}
 	defer raw.Close()
 	var got string
@@ -241,20 +242,20 @@ func (p *Prober) probeWith(ctx context.Context, addr string, check func(node str
 	out.Node = got
 	switch {
 	case checkErr != nil:
-		return done(node.ProbeWrongKey, "certificate key mismatch: the certificate offered there names key "+
+		return done(wire.ProbeWrongKey, "certificate key mismatch: the certificate offered there names key "+
 			core.ShortNode(got)+" (not proven to be held)")
 	case icpt != nil:
 		out.Issuer = icpt.Issuer
-		return done(node.ProbeIntercepted, node.InterceptedDetail(icpt.Issuer))
+		return done(wire.ProbeIntercepted, wire.InterceptedDetail(icpt.Issuer))
 	case err != nil && got != "":
-		return done(node.ProbeNotA2P2, "handshake failed: "+err.Error())
+		return done(wire.ProbeNotA2P2, "handshake failed: "+err.Error())
 	case err != nil && isTimeout(err):
-		return done(node.ProbeTimeout, fmt.Sprintf("TCP connected, but no TLS answer within %s", probeTLSTimeout))
+		return done(wire.ProbeTimeout, fmt.Sprintf("TCP connected, but no TLS answer within %s", probeTLSTimeout))
 	case err != nil:
-		return done(node.ProbeNotA2P2, "TCP connected, but it is not an a2p2 machine: "+err.Error())
+		return done(wire.ProbeNotA2P2, "TCP connected, but it is not an a2p2 machine: "+err.Error())
 	}
 	_ = tc.Close()
-	return done(node.ProbeReached, "")
+	return done(wire.ProbeReached, "")
 }
 
 func isTimeout(err error) bool {

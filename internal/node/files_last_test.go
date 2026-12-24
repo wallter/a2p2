@@ -15,6 +15,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestApprovalForEveryoneBindsTheMemberSetNotItsSize(t *testing.T) {
@@ -293,14 +294,14 @@ type beforeGet struct {
 	before func()
 }
 
-func (l *beforeGet) GetFile(ctx context.Context, peer string, q FileGet) (*FileReply, error) {
+func (l *beforeGet) GetFile(ctx context.Context, peer string, q wire.FileGet) (*wire.FileReply, error) {
 	if peer == l.peer && l.before != nil {
 		l.memFileLink.n.mu.Lock()
 		l.memFileLink.n.asked = append(l.memFileLink.n.asked, [3]string{l.from, peer, q.SHA384})
 		l.memFileLink.n.mu.Unlock()
 		l.before()
 		l.before = nil
-		return &FileReply{Status: 404}, nil
+		return &wire.FileReply{Status: 404}, nil
 	}
 	return l.memFileLink.GetFile(ctx, peer, q)
 }
@@ -352,7 +353,7 @@ func TestAGetBetweenARemovalsCommitAndItsPublicationIsRefused(t *testing.T) {
 	a.m.testHook = func(p string) error {
 		if p == "ingest:publish" && armed.CompareAndSwap(true, false) {
 			go func() {
-				fs, err := a.f.ServeGet(context.Background(), b.id, FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384})
+				fs, err := a.f.ServeGet(context.Background(), b.id, wire.FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384})
 				if err != nil {
 					out <- got{err: err}
 					return

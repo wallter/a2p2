@@ -22,9 +22,9 @@ covers and which packages it is about.
 | 1. Record header | [01-record-header.md](protocol/01-record-header.md) | The fields of a record header and what each means | internal/core |
 | 2. Receiving a record | [02-receiving-a-record.md](protocol/02-receiving-a-record.md) | The wire object and the checks a record must pass, in order, with codes | internal/core, internal/store |
 | 3. Log entry | [03-log-entry.md](protocol/03-log-entry.md) | The fields of a room log entry, its kinds and its signing | internal/core, internal/members |
-| 4a. Pull: format | [04a-format.md](protocol/04a-format.md) | The pull request, the response and the summary exchange (4.1 to 4.3) | internal/node, internal/peer |
-| 4b. Pull: server | [04b-server.md](protocol/04b-server.md) | Server order, status codes, timing and limits, and dial-back (4.4 to 4.7) | internal/node, internal/peer |
-| 5. Join | [05-join.md](protocol/05-join.md) | The invite token, the join requests and their states | internal/node, internal/peer, internal/core |
+| 4a. Pull: format | [04a-format.md](protocol/04a-format.md) | The pull request, the response and the summary exchange (4.1 to 4.3) | internal/wire, internal/node, internal/peer |
+| 4b. Pull: server | [04b-server.md](protocol/04b-server.md) | Server order, status codes, timing and limits, and dial-back (4.4 to 4.7) | internal/wire, internal/node, internal/peer |
+| 5. Join | [05-join.md](protocol/05-join.md) | The invite token, the join requests and their states | internal/wire, internal/node, internal/peer, internal/core |
 | 6a. MCP tools: golden file | [06a-golden-file.md](protocol/06a-golden-file.md) | The seven tool definitions as the server writes them, and the server instructions | internal/mcpshim |
 | 6b. MCP tools: behaviour | [06b-behaviour.md](protocol/06b-behaviour.md) | What each tool does through the local API and what the results carry | internal/mcpshim |
 | 7. Local API and CLI | [07-local-api-and-cli.md](protocol/07-local-api-and-cli.md) | The socket, the calls, the error codes and the CLI syntax | internal/localapi, cmd/a2p2, internal/node |

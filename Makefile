@@ -94,7 +94,7 @@ check:            ## everything CI runs except lint/vuln (which need network), s
 
 FUZZ_TARGETS := core.FuzzParseRecord core.FuzzNewRecordRoundTrip core.FuzzParseEntry \
   core.FuzzNewEntryRoundTrip core.FuzzDecodeToken core.FuzzStrictJSON \
-  core.FuzzParseManifestAndKey node.FuzzDecodePullWire node.FuzzDecodeDialBackAndJoin \
+  core.FuzzParseManifestAndKey wire.FuzzDecodePullWire wire.FuzzDecodeDialBackAndJoin \
   store.FuzzFileURI daemon.FuzzCheckSDDL display.FuzzEscapeDisplay \
   display.FuzzLabelKey
 fuzz: $(FUZZ_TARGETS:%=fuzz-%) ## every fuzz target, FUZZTIME (20s) each; FUZZTIME=10m for a long run, -j4 side by side

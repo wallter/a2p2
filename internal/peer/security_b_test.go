@@ -9,8 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type inRec struct {
@@ -139,7 +141,7 @@ func TestOverTLSAnAddressOnLoopbackFromAnotherMachinesWordIsNeverDialled(t *test
 	}); err != nil {
 		t.Fatal(err)
 	}
-	book, err := node.LoadAddrBook(ctx, st)
+	book, err := addrbook.LoadBook(ctx, st)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +208,7 @@ func TestOverTLSTwoMachinesOnOneComputerWorkThroughTheInvitesAddress(t *testing.
 	if given, why := a.book.Rule(b.node(), b.addr); given || why == "" {
 		t.Fatalf("a would dial b's own loopback address: given %v, refused %q", given, why)
 	}
-	if got, err := node.DialTargets(bg, "192.168.1.5:7423", false, nil); err != nil || len(got) != 1 {
+	if got, err := addrbook.DialTargets(bg, "192.168.1.5:7423", false, nil); err != nil || len(got) != 1 {
 		t.Fatalf("a LAN address: %v %v", got, err)
 	}
 }
@@ -240,7 +242,7 @@ func TestAFileClientCannotDialAStoredAddressThatThePullsRefuse(t *testing.T) {
 	if err := st.SetPeerAddrs(ctx, n, []store.PeerAddr{{Node: n, Addr: "127.0.0.1:7423", Source: store.AddrSelf, Seen: time.Now()}}); err != nil {
 		t.Fatal(err)
 	}
-	book, err := node.LoadAddrBook(ctx, st)
+	book, err := addrbook.LoadBook(ctx, st)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,7 +259,7 @@ func TestAFileClientCannotDialAStoredAddressThatThePullsRefuse(t *testing.T) {
 
 func TestOverTLSOneMembersUnverifiedAddressesDoNotSpendAnothersDials(t *testing.T) {
 	t.Parallel()
-	cl := NewPullClient(newID(t), node.NewAddrBook())
+	cl := NewPullClient(newID(t), addrbook.NewBook())
 	t.Cleanup(cl.Close)
 	spent := 0
 	for range 20 {
@@ -285,7 +287,7 @@ func portOf(ln net.Listener) string {
 
 func TestADialTheMachinesBudgetRefusesCostsTheMemberNothing(t *testing.T) {
 	t.Parallel()
-	book := node.NewAddrBook()
+	book := addrbook.NewBook()
 	peer := newID(t).NodeID()
 	book.Listed(peer, []string{"192.0.2.1:7423"}, time.Now())
 	cl := NewPullClient(newID(t), book)
@@ -295,7 +297,7 @@ func TestADialTheMachinesBudgetRefusesCostsTheMemberNothing(t *testing.T) {
 			break
 		}
 	}
-	if _, err := cl.Pull(bg, peer, &node.PullRequest{V: node.PullVersion}); err == nil {
+	if _, err := cl.Pull(bg, peer, &wire.PullRequest{V: wire.PullVersion}); err == nil {
 		t.Fatal("a pull with the machine's budget spent was sent")
 	}
 	for i := range int(pullPeerDialBurst) {

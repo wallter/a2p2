@@ -15,6 +15,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 const budgetCeiling = int(PullBudgetBurst + 60*PullBudgetRate)
@@ -281,7 +282,7 @@ func TestAWriteDuringABackOffGoesWhenItEndsAndTheNextAtOnce(t *testing.T) {
 	}{
 		{"after a failure", func() error { return errUnreachable }, time.Second},
 		{"after a 429", func() error {
-			e := pullErr(429, CodeRateLimited, "")
+			e := wire.Refuse(429, wire.CodeRateLimited, "")
 			e.RetryAfter = 3 * time.Second
 			return e
 		}, 3 * time.Second},
@@ -291,7 +292,7 @@ func TestAWriteDuringABackOffGoesWhenItEndsAndTheNextAtOnce(t *testing.T) {
 				net, a, b, room := outboundPair(t, 0)
 				refusing := true
 				net.mu.Lock()
-				net.refuse = func(from, _ string, q *PullRequest) error {
+				net.refuse = func(from, _ string, q *wire.PullRequest) error {
 					if from == b.id && refusing && len(q.Offer) > 0 {
 						refusing = false
 						return c.err()
@@ -360,7 +361,7 @@ func TestAnOutboundOnlyAdminsMembershipChangesReachTheListenerAtOnce(t *testing.
 type hostile struct {
 	gap                      time.Duration
 	byOther, warm, heldFirst bool
-	tamper                   func(resp *PullResponse)
+	tamper                   func(resp *wire.PullResponse)
 }
 
 func (c hostile) run(t *testing.T) (minute, all int, tokens int64) {
@@ -390,7 +391,7 @@ func (c hostile) run(t *testing.T) (minute, all int, tokens int64) {
 		}
 		if c.tamper != nil {
 			net.memNet.mu.Lock()
-			net.tamper = func(from, to string, resp *PullResponse) {
+			net.tamper = func(from, to string, resp *wire.PullResponse) {
 				if from == a.id && to == h.id {
 					c.tamper(resp)
 				}
@@ -434,15 +435,15 @@ func (c hostile) check(t *testing.T, ceiling int) {
 func TestAHostilePeerGetsNoMoreThanTheBudget(t *testing.T) {
 	t.Parallel()
 	var k atomic.Int64
-	progress := func(resp *PullResponse) {
+	progress := func(resp *wire.PullResponse) {
 		if resp.Same {
 			resp.Same, resp.Authors, resp.Digests = false, []string{"00"}, map[string]string{}
-			resp.Sum = sumOf(resp.Digests)
+			resp.Sum = wire.Sum(resp.Digests)
 		}
 		sum := sha256.Sum256(fmt.Appendf(nil, "head %d", k.Add(1)))
 		resp.Log.Heads, resp.Log.More = []string{hex.EncodeToString(sum[:])}, true
 	}
-	more := func(resp *PullResponse) {
+	more := func(resp *wire.PullResponse) {
 		if resp.Detail != nil || resp.Page != nil {
 			resp.More = true
 			return
@@ -453,7 +454,7 @@ func TestAHostilePeerGetsNoMoreThanTheBudget(t *testing.T) {
 			resp.Authors = []string{"00"}
 		}
 		resp.Digests = map[string]string{resp.Authors[0]: hex.EncodeToString(sum[:])}
-		resp.Sum, resp.Log.More = sumOf(resp.Digests), true
+		resp.Sum, resp.Log.More = wire.Sum(resp.Digests), true
 	}
 	const gap = 50 * time.Millisecond
 	for _, c := range []struct {
@@ -489,7 +490,7 @@ func TestAfterARefusalAWholeLogResentDeliversTheNewEntry(t *testing.T) {
 			t.Fatal(err)
 		}
 		gen, _ := b.r.Gen(room)
-		if err := b.x.answered(ctx, room, a.id, gen, &PullRequest{Room: room}, notMember()); err != nil {
+		if err := b.x.answered(ctx, room, a.id, gen, &wire.PullRequest{Room: room}, wire.NotMember()); err != nil {
 			t.Fatal(err)
 		}
 		q, err := proposeAnyKnown(b.r, ctx, room, Change{Kind: core.EntryAdd, Target: junkNode(1), Name: "j", History: true})
@@ -533,10 +534,10 @@ func TestAPeerThatKeepsAnsweringWithNewHeadsDoesNotHoldAnExchangeInALoop(t *test
 		}
 		k := 0
 		net.memNet.mu.Lock()
-		net.tamper = func(_, _ string, resp *PullResponse) {
+		net.tamper = func(_, _ string, resp *wire.PullResponse) {
 			if resp.Same {
 				resp.Same, resp.Authors, resp.Digests = false, []string{b.id}, map[string]string{}
-				resp.Sum = sumOf(resp.Digests)
+				resp.Sum = wire.Sum(resp.Digests)
 			}
 			k++
 			sum := sha256.Sum256(fmt.Appendf(nil, "head %d", k))
@@ -571,7 +572,7 @@ func TestAPeerWhoseDigestsKeepChangingAfterAnOfferDoesNotHoldAnExchangeInALoop(t
 		b.send(room, "offered")
 		k := 0
 		net.memNet.mu.Lock()
-		net.tamper = func(_, _ string, resp *PullResponse) {
+		net.tamper = func(_, _ string, resp *wire.PullResponse) {
 			if resp.Detail != nil || resp.Page != nil || resp.More {
 				return
 			}
@@ -579,7 +580,7 @@ func TestAPeerWhoseDigestsKeepChangingAfterAnOfferDoesNotHoldAnExchangeInALoop(t
 			sum := sha512.Sum384(fmt.Appendf(nil, "digest %d", k))
 			resp.Same, resp.Authors = false, []string{b.id}
 			resp.Digests = map[string]string{b.id: hex.EncodeToString(sum[:])}
-			resp.Sum, resp.Log.More = sumOf(resp.Digests), true
+			resp.Sum, resp.Log.More = wire.Sum(resp.Digests), true
 		}
 		net.memNet.mu.Unlock()
 		n := len(net.sent())
@@ -824,12 +825,12 @@ func TestAPeerThatClaimsToHoldNothingAfterEveryOfferIsBackedOffAfterOneWrite(t *
 		}
 		k := 0
 		net.memNet.mu.Lock()
-		net.tamper = func(from, to string, resp *PullResponse) {
+		net.tamper = func(from, to string, resp *wire.PullResponse) {
 			if from != b.id || to != a.id {
 				return
 			}
 			if resp.Detail != nil {
-				resp.Detail = map[string][]store.StreamDetail{b.id: {}}
+				resp.Detail = map[string][]wire.StreamDetail{b.id: {}}
 				resp.Page, resp.More = nil, false
 				return
 			}
@@ -837,7 +838,7 @@ func TestAPeerThatClaimsToHoldNothingAfterEveryOfferIsBackedOffAfterOneWrite(t *
 			sum := sha512.Sum384(fmt.Appendf(nil, "digest %d", k))
 			resp.Same, resp.Authors = false, []string{b.id}
 			resp.Digests = map[string]string{b.id: hex.EncodeToString(sum[:])}
-			resp.Sum = sumOf(resp.Digests)
+			resp.Sum = wire.Sum(resp.Digests)
 		}
 		net.memNet.mu.Unlock()
 		schedule(t, net, a, b)

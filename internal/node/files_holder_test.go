@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestHolderDelayCapsTheOriginalDownloadAndTheNextOneTogether(t *testing.T) {
@@ -20,12 +21,12 @@ func TestHolderDelayCapsTheOriginalDownloadAndTheNextOneTogether(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), core.DownloadLife)
 		defer cancel()
 		var asks []time.Time
-		b.f.t = &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*FileReply, error) {
+		b.f.t = &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*wire.FileReply, error) {
 			asks = append(asks, time.Now())
 			if len(asks) == 1 {
-				return &FileReply{Status: 503, RetryAfter: 24 * time.Hour}, nil
+				return &wire.FileReply{Status: 503, RetryAfter: 24 * time.Hour}, nil
 			}
-			return &FileReply{Status: 404}, nil
+			return &wire.FileReply{Status: 404}, nil
 		}}
 		done := make(chan error, 1)
 		go func() {
@@ -46,7 +47,7 @@ func TestBusyHereTakesPriorityOverASkippedHolderAndAFailure(t *testing.T) {
 	t.Parallel()
 	b, room, shas, _ := slowFile(t, "order")
 	peer, msg := b.authorOf(t), b.msgOf(t, room, shas[0])
-	b.f.t = &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*FileReply, error) {
+	b.f.t = &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*wire.FileReply, error) {
 		return nil, errUnreachable
 	}}
 	b.f.delay("later", time.Minute)
@@ -74,15 +75,15 @@ func TestDownloadInTurnCapsHostileRetryAfterAndIgnoresUnrelatedLocalSlotFree(t *
 		defer cancel()
 		var mu sync.Mutex
 		var asks []time.Time
-		b.f.t = &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*FileReply, error) {
+		b.f.t = &scriptLink{FileTransport: b.f.t, answer: func(context.Context, string) (*wire.FileReply, error) {
 			mu.Lock()
 			asks = append(asks, time.Now())
 			n := len(asks)
 			mu.Unlock()
 			if n == 1 {
-				return &FileReply{Status: 503, RetryAfter: 24 * time.Hour}, nil
+				return &wire.FileReply{Status: 503, RetryAfter: 24 * time.Hour}, nil
 			}
-			return &FileReply{Status: 404}, nil
+			return &wire.FileReply{Status: 404}, nil
 		}}
 		done := make(chan error, 1)
 		go func() {

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestASummaryThatCountsTextPastRetentionAsksForPruningAndTheClockGoingBackDoesNotReviveIt(t *testing.T) {
@@ -16,8 +17,8 @@ func TestASummaryThatCountsTextPastRetentionAsksForPruningAndTheClockGoingBackDo
 	room := a.create("team")
 	a.register("alice")
 	a.send(room, "alice", "the first of its stream")
-	sum := func() (store.StreamDetail, error) {
-		var d store.StreamDetail
+	sum := func() (wire.StreamDetail, error) {
+		var d wire.StreamDetail
 		err := a.m.viewLazy(ctx, room, func(v *roomView) error {
 			s, err := a.r.summarize(v, a.state(room))
 			if err == nil && len(s.detail[a.id]) > 0 {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestACopiedCommitmentGetsNoListNoWantAndNoBytes(t *testing.T) {
@@ -43,7 +44,7 @@ func TestACopiedCommitmentGetsNoListNoWantAndNoBytes(t *testing.T) {
 	}
 	m2 := s.ID
 	var wants [][2]string
-	a.net.tamper = func(from, to string, resp *PullResponse) {
+	a.net.tamper = func(from, to string, resp *wire.PullResponse) {
 		for _, w := range resp.Want {
 			wants = append(wants, [2]string{to, w.H})
 		}
@@ -68,7 +69,7 @@ func TestACopiedCommitmentGetsNoListNoWantAndNoBytes(t *testing.T) {
 	for _, srv := range []*fnode{a, b} {
 		for _, msg := range []string{m1, m2} {
 			for _, sha := range []string{hidden, h} {
-				fs, err := srv.f.ServeGet(ctx, c.id, FileGet{Room: room, Msg: msg, SHA384: sha})
+				fs, err := srv.f.ServeGet(ctx, c.id, wire.FileGet{Room: room, Msg: msg, SHA384: sha})
 				if err == nil {
 					if fs.Body != nil {
 						fs.Body.Close()

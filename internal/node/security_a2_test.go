@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/members"
 	"github.com/wallter/a2p2/internal/store"
@@ -335,7 +336,7 @@ func TestSeenAndTheFilesSettingOfARoomSetAsideAreRefused(t *testing.T) {
 	bad := a.create("bad")
 	good := a.create("good")
 	quarantineBad(t, a, bad)
-	s, err := OpenSurface(ctx, a.m, a.r, SurfaceOpts{Name: "solo", Book: NewAddrBook()})
+	s, err := OpenSurface(ctx, a.m, a.r, SurfaceOpts{Name: "solo", Book: addrbook.NewBook()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -435,7 +436,7 @@ func TestSeenAcrossRoomsConfirmsTheOthersWhenOneRoomIsSetAside(t *testing.T) {
 	a.send(bad, "bob", "b2")
 	a.send(good, "bob", "g1")
 	quarantineBad(t, a, bad)
-	s, err := OpenSurface(ctx, a.m, a.r, SurfaceOpts{Name: "solo", Book: NewAddrBook()})
+	s, err := OpenSurface(ctx, a.m, a.r, SurfaceOpts{Name: "solo", Book: addrbook.NewBook()})
 	if err != nil {
 		t.Fatal(err)
 	}

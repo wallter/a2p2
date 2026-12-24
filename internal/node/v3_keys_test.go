@@ -12,6 +12,7 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/members"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestAnEntryWhoseOnlyKeySourceIsRefusedInItsBatchIsDeferredAndTheRoomReopens(t *testing.T) {
@@ -225,12 +226,12 @@ func TestANewAuthorsGrantAndFirstRecordInOneResponseCommitOnTheFirstPull(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := prepared{req: &PullRequest{V: PullVersion, Room: room, Snap: strings.Repeat("0", core.HashHexLen),
-		Detail: map[string][]store.StreamDetail{n.id: {}}}, at: *c.clock, order: c.x.next()}
-	resp := &PullResponse{V: PullVersion, Log: PullLog{Heads: []string{gid}, Entries: []json.RawMessage{grant}},
-		Detail: map[string][]store.StreamDetail{n.id: own.detailOf(n.id)},
+	p := prepared{req: &wire.PullRequest{V: wire.PullVersion, Room: room, Snap: strings.Repeat("0", core.HashHexLen),
+		Detail: map[string][]wire.StreamDetail{n.id: {}}}, at: *c.clock, order: c.x.next()}
+	resp := &wire.PullResponse{V: wire.PullVersion, Log: wire.PullLog{Heads: []string{gid}, Entries: []json.RawMessage{grant}},
+		Detail: map[string][]wire.StreamDetail{n.id: own.detailOf(n.id)},
 		Page:   []json.RawMessage{firstRecordWire(t, n, room)}}
-	if err := checkResponse(resp, p.req, MaxResponseBytes); err != nil {
+	if err := checkResponse(resp, p.req, wire.MaxResponseBytes); err != nil {
 		t.Fatalf("the fixture is not a response the pull path accepts: %v", err)
 	}
 	got, err := c.x.apply(context.Background(), room, a.id, c.r.rooms[room].gen, p, resp)
@@ -255,8 +256,8 @@ func TestANewAuthorsGrantAndFirstRecordInOneOfferCommitOnTheFirstExchange(t *tes
 			gid = id
 		}
 	}
-	q := &PullRequest{V: PullVersion, Room: room, Sum: strings.Repeat("0", core.HashHexLen),
-		Log:   PullLog{Heads: []string{gid}, Entries: []json.RawMessage{grant}},
+	q := &wire.PullRequest{V: wire.PullVersion, Room: room, Sum: strings.Repeat("0", core.HashHexLen),
+		Log:   wire.PullLog{Heads: []string{gid}, Entries: []json.RawMessage{grant}},
 		Offer: []json.RawMessage{firstRecordWire(t, n, room)}}
 	if _, err := c.x.Serve(context.Background(), n.id, q); err != nil {
 		t.Fatal(err)
@@ -293,8 +294,8 @@ func TestAMembersOfferCommitsBesideAnAllKeylessLogBatch(t *testing.T) {
 		}
 	}
 	add, carrier := strangerEntry(t, room, a.clock, gid)
-	q := &PullRequest{V: PullVersion, Room: room, Sum: strings.Repeat("0", core.HashHexLen),
-		Log:   PullLog{Heads: []string{gid}, Entries: []json.RawMessage{carrier, add}},
+	q := &wire.PullRequest{V: wire.PullVersion, Room: room, Sum: strings.Repeat("0", core.HashHexLen),
+		Log:   wire.PullLog{Heads: []string{gid}, Entries: []json.RawMessage{carrier, add}},
 		Offer: []json.RawMessage{firstRecordWire(t, n, room)}}
 	for _, r := range a.records(room) {
 		if r.Author() == n.id {

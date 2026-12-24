@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestAllowSetupConnectsTwoMachinesWithNobodyPresent(t *testing.T) {
@@ -20,7 +21,7 @@ func TestAllowSetupConnectsTwoMachinesWithNobodyPresent(t *testing.T) {
 		t.Fatalf("b's networking: %+v", n)
 	}
 	o, err := b.allowedJoin(a.allowedInvite("gpu"))
-	if err != nil || o.State != JoinStateSigned || o.Role != RoleMember || o.History {
+	if err != nil || o.State != wire.JoinStateSigned || o.Role != RoleMember || o.History {
 		t.Fatalf("join: %+v %v", o, err)
 	}
 	wantNodes(t, "members", a.state(room).Members, a.id, b.id)
@@ -55,7 +56,7 @@ func TestAllowStrangerOpeningTheInviteFirstCannotUseItUp(t *testing.T) {
 	pa, _ := ready(t, a, b, room)
 	tok := a.allowedInvite(room)
 	c := newLNode(t, "c", clock)
-	if _, err := c.joiner(jn).JoinPreview(context.Background(), tok); !isRefused(err, CodeBadSecret) {
+	if _, err := c.joiner(jn).JoinPreview(context.Background(), tok); !isRefused(err, wire.CodeBadSecret) {
 		t.Fatalf("the stranger's open: %v", err)
 	}
 	inv, err := a.st.GetInvite(context.Background(), secretHash(mustToken(t, tok).Secret))
@@ -66,7 +67,7 @@ func TestAllowStrangerOpeningTheInviteFirstCannotUseItUp(t *testing.T) {
 	if got := a.text(pa.ID); !strings.Contains(got, c.id) {
 		t.Fatalf("the refusal is not in the record:\n%s", got)
 	}
-	if o, err := b.allowedJoin(tok); err != nil || o.State != JoinStateSigned {
+	if o, err := b.allowedJoin(tok); err != nil || o.State != wire.JoinStateSigned {
 		t.Fatalf("the named machine: %+v %v", o, err)
 	}
 	wantNodes(t, "members", a.state(room).Members, a.id, b.id)
@@ -114,7 +115,7 @@ func TestAllowJoinRefusesAnotherAdminsInviteBeforeDialling(t *testing.T) {
 		t.Fatalf("an invite was accepted: %+v", qs)
 	}
 	wantUsed(t, b, pb.ID, 0, "")
-	if o, err := b.allowedJoin(a.allowedInvite(room)); err != nil || o.State != JoinStateSigned {
+	if o, err := b.allowedJoin(a.allowedInvite(room)); err != nil || o.State != wire.JoinStateSigned {
 		t.Fatalf("the right invite: %+v %v", o, err)
 	}
 }
@@ -130,7 +131,7 @@ func TestAllowLeavesOtherJoinsToThePerson(t *testing.T) {
 		c := newLNode(t, "c"+string(rune('0'+i)), clock)
 		j := c.joiner(jn)
 		c.preview(j, tok)
-		if o := c.accept(j, tok, 0); o.State != JoinStateAccepted {
+		if o := c.accept(j, tok, 0); o.State != wire.JoinStateAccepted {
 			t.Fatalf("invite %d: %+v", i, o)
 		}
 		if _, err := a.r.Confirm(ctx, a.onlyRequest(room).ID, false, ConfirmOpts{}); err != nil {
@@ -145,7 +146,7 @@ func TestAllowLeavesOtherJoinsToThePerson(t *testing.T) {
 		n.preview(j, tok)
 		return n.accept(j, tok, time.Minute)
 	}
-	if o := join(b.lnode); o.State != JoinStateSigned {
+	if o := join(b.lnode); o.State != wire.JoinStateSigned {
 		t.Fatalf("b: %+v", o)
 	}
 	if err := b.r.Leave(ctx, room); err != nil {

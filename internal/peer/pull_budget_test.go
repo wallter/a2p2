@@ -10,16 +10,17 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type refusals struct {
-	node.PullTransport
+	wire.PullTransport
 	n, concurrent atomic.Int64
 }
 
-func (c *refusals) Pull(ctx context.Context, peer string, q *node.PullRequest) (*node.PullResponse, error) {
+func (c *refusals) Pull(ctx context.Context, peer string, q *wire.PullRequest) (*wire.PullResponse, error) {
 	resp, err := c.PullTransport.Pull(ctx, peer, q)
-	var pe *node.PullError
+	var pe *wire.PullError
 	if errors.As(err, &pe) && pe.Status == http.StatusTooManyRequests {
 		c.n.Add(1)
 		if pe.Detail == "concurrent" {

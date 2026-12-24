@@ -1,13 +1,15 @@
-package node
+package addrbook
 
 import (
 	"slices"
 	"time"
 
+	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
-func (b *AddrBook) Addrs(node string) []string {
+func (b *Book) Addrs(node string) []string {
 	var out []string
 	for _, d := range b.Dial(node) {
 		out = append(out, d.Addr)
@@ -15,7 +17,7 @@ func (b *AddrBook) Addrs(node string) []string {
 	return out
 }
 
-func (b *AddrBook) Dial(node string) []DialAddr {
+func (b *Book) Dial(node string) []DialAddr {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	e := b.m[node]
@@ -29,7 +31,7 @@ func (b *AddrBook) Dial(node string) []DialAddr {
 	return out
 }
 
-func (b *AddrBook) Worked(node, addr string) {
+func (b *Book) Worked(node, addr string) {
 	b.mu.Lock()
 	e := b.m[node]
 	if e == nil {
@@ -48,10 +50,10 @@ func (b *AddrBook) Worked(node, addr string) {
 	a.Good, a.Fails, a.Failed = true, 0, time.Time{}
 	e.addrs = slices.Insert(slices.Delete(e.addrs, i, i+1), 0, a)
 	b.mu.Unlock()
-	b.save(node)
+	b.Save(node)
 }
 
-func (b *AddrBook) Failed(node, addr string, at time.Time) {
+func (b *Book) Failed(node, addr string, at time.Time) {
 	b.mu.Lock()
 	e := b.m[node]
 	if e == nil {
@@ -75,7 +77,7 @@ func (b *AddrBook) Failed(node, addr string, at time.Time) {
 	order(e.addrs)
 	e.trim()
 	b.mu.Unlock()
-	b.save(node)
+	b.Save(node)
 }
 
 func (e *bookEntry) trim() {
@@ -86,19 +88,19 @@ func (e *bookEntry) trim() {
 	}
 }
 
-func (b *AddrBook) peers(members []string) []PullPeer {
+func (b *Book) Peers(members []string) []wire.PullPeer {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	var out []PullPeer
+	var out []wire.PullPeer
 	var at []time.Time
 	for _, n := range members {
 		e := b.m[n]
 		if e == nil {
 			continue
 		}
-		p := PullPeer{Node: n}
+		p := wire.PullPeer{Node: n}
 		for _, a := range e.addrs {
-			if RemoteAddrOK(a.Addr) && len(p.Addrs) < MaxAddrs {
+			if RemoteAddrOK(a.Addr) && len(p.Addrs) < wire.MaxAddrs {
 				p.Addrs = append(p.Addrs, a.Addr)
 			}
 		}
@@ -106,7 +108,7 @@ func (b *AddrBook) peers(members []string) []PullPeer {
 			continue
 		}
 		if !e.seen.IsZero() {
-			p.Seen = e.seen.UTC().Format(timeFormat)
+			p.Seen = e.seen.UTC().Format(core.TimeLayout)
 		}
 		out, at = append(out, p), append(at, e.seen)
 	}
@@ -115,9 +117,9 @@ func (b *AddrBook) peers(members []string) []PullPeer {
 		idx[i] = i
 	}
 	slices.SortStableFunc(idx, func(i, j int) int { return at[j].Compare(at[i]) })
-	sorted := make([]PullPeer, 0, min(len(out), MaxPeersListed))
+	sorted := make([]wire.PullPeer, 0, min(len(out), wire.MaxPeersListed))
 	for _, i := range idx {
-		if len(sorted) == MaxPeersListed {
+		if len(sorted) == wire.MaxPeersListed {
 			break
 		}
 		sorted = append(sorted, out[i])

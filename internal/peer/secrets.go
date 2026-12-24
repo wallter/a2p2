@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
-	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 const (
@@ -37,7 +37,7 @@ func secretRoute(h SecretHandler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		from := requestNode(r)
 		if !lims.of(strangerRequest(r)).allow(from) {
-			pullRefuse(w, &node.PullError{Status: http.StatusTooManyRequests, Code: node.CodeRateLimited, RetryAfter: time.Second})
+			pullRefuse(w, &wire.PullError{Status: http.StatusTooManyRequests, Code: wire.CodeRateLimited, RetryAfter: time.Second})
 			return
 		}
 		room, msg, id, ok := secretPath(r.URL.Path)
@@ -47,7 +47,7 @@ func secretRoute(h SecretHandler) http.Handler {
 		switch r.Method {
 		case http.MethodGet:
 			if !ok {
-				pullRefuse(w, node.ErrNotHeldFile)
+				pullRefuse(w, wire.ErrNotHeldFile)
 				return
 			}
 			data, remaining, err := h.ServeSecretGet(r.Context(), from, room, msg, id)
@@ -62,14 +62,14 @@ func secretRoute(h SecretHandler) http.Handler {
 			_, _ = w.Write(data)
 		case http.MethodPut:
 			ms, err := strconv.ParseInt(r.Header.Get(headerSecretRemain), 10, 64)
-			if !ok || err != nil || ms < 1 || ms > secretMaxRemainingMs || r.ContentLength < 1 || r.ContentLength > node.SecretMaxBytes {
-				pullRefuse(w, node.ErrNotHeldFile)
+			if !ok || err != nil || ms < 1 || ms > secretMaxRemainingMs || r.ContentLength < 1 || r.ContentLength > wire.SecretMaxBytes {
+				pullRefuse(w, wire.ErrNotHeldFile)
 				return
 			}
 			data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, r.ContentLength))
 			defer clear(data)
 			if err != nil || int64(len(data)) != r.ContentLength {
-				pullRefuse(w, node.ErrNotHeldFile)
+				pullRefuse(w, wire.ErrNotHeldFile)
 				return
 			}
 			if err := h.ServeSecretPut(r.Context(), from, room, msg, id, data, time.Duration(ms)*time.Millisecond); err != nil {
@@ -79,7 +79,7 @@ func secretRoute(h SecretHandler) http.Handler {
 			w.WriteHeader(http.StatusNoContent)
 		default:
 			w.Header().Set("Allow", "GET, PUT")
-			pullRefuse(w, &node.PullError{Status: http.StatusMethodNotAllowed, Code: node.CodeBadRequest})
+			pullRefuse(w, &wire.PullError{Status: http.StatusMethodNotAllowed, Code: wire.CodeBadRequest})
 		}
 	})
 }
@@ -104,7 +104,7 @@ type SecretClient struct {
 	fc *FileClient
 }
 
-var _ node.SecretTransport = (*SecretClient)(nil)
+var _ wire.SecretTransport = (*SecretClient)(nil)
 
 func NewSecretClient(pc *PullClient) *SecretClient { return &SecretClient{fc: NewFileClient(pc)} }
 
@@ -136,8 +136,8 @@ func (c *SecretClient) GetSecret(ctx context.Context, peer, room, msg, id string
 	if err != nil || ms < 1 || ms > secretMaxRemainingMs {
 		return nil, 0, errors.New("peer: bad secret lifetime")
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, node.SecretMaxBytes+1))
-	if err != nil || len(data) == 0 || len(data) > node.SecretMaxBytes {
+	data, err := io.ReadAll(io.LimitReader(resp.Body, wire.SecretMaxBytes+1))
+	if err != nil || len(data) == 0 || len(data) > wire.SecretMaxBytes {
 		clear(data)
 		return nil, 0, errors.New("peer: bad secret body")
 	}
@@ -199,11 +199,11 @@ func (b *wipedBody) Close() error {
 func secretStatus(resp *http.Response) error {
 	switch resp.StatusCode {
 	case http.StatusNotFound:
-		return node.ErrSecretNotHeld
+		return wire.ErrSecretNotHeld
 	case http.StatusForbidden:
-		return node.ErrSecretNotMember
+		return wire.ErrSecretNotMember
 	case http.StatusTooManyRequests, http.StatusServiceUnavailable:
-		return &node.SecretRetryError{After: retryAfter(resp)}
+		return &wire.SecretRetryError{After: retryAfter(resp)}
 	}
 	return errors.New("peer: unexpected secret status " + strconv.Itoa(resp.StatusCode))
 }

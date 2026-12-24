@@ -6,13 +6,15 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func servedBy(t *testing.T, n *fnode, peer, room, msg, sha string) string {
 	t.Helper()
 	var out []byte
 	for {
-		fs, err := n.f.ServeGet(context.Background(), peer, FileGet{Room: room, Msg: msg, SHA384: sha, Offset: int64(len(out))})
+		fs, err := n.f.ServeGet(context.Background(), peer, wire.FileGet{Room: room, Msg: msg, SHA384: sha, Offset: int64(len(out))})
 		if err != nil || fs.Body == nil {
 			return string(out)
 		}

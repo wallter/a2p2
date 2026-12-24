@@ -18,6 +18,7 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/model/delivery"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 const (
@@ -455,8 +456,8 @@ func (p *pxState) pull(h *harness, o op) {
 	}
 	real := func() (PullStats, error) {
 		defer func() { p.offers = offers }()
-		ps.x.pageLimit, ps.x.offerLimit = MaxPageRecords, MaxOfferRecords
-		ss.x.pageLimit, ss.x.offerLimit = MaxPageRecords, MaxOfferRecords
+		ps.x.pageLimit, ps.x.offerLimit = wire.MaxPageRecords, wire.MaxOfferRecords
+		ss.x.pageLimit, ss.x.offerLimit = wire.MaxPageRecords, wire.MaxOfferRecords
 		if opt.Limit == 1 {
 			ss.x.pageLimit, ps.x.offerLimit = 1, 1
 		}
@@ -477,7 +478,7 @@ func (p *pxState) pull(h *harness, o op) {
 		if opt.LostReply {
 
 			lost := false
-			p.net.lose = func(_, _ string, q *PullRequest, resp *PullResponse) bool {
+			p.net.lose = func(_, _ string, q *wire.PullRequest, resp *wire.PullResponse) bool {
 				if !lost {
 					offers += len(q.Offer)
 				}
@@ -971,8 +972,8 @@ func (p *pxState) settle(h *harness) {
 				if a == b || sa == nil || sb == nil || !slices.Contains(members(sa), sb.m.ID) {
 					continue
 				}
-				sa.x.pageLimit, sa.x.offerLimit = MaxPageRecords, MaxOfferRecords
-				sb.x.pageLimit, sb.x.offerLimit = MaxPageRecords, MaxOfferRecords
+				sa.x.pageLimit, sa.x.offerLimit = wire.MaxPageRecords, wire.MaxOfferRecords
+				sb.x.pageLimit, sb.x.offerLimit = wire.MaxPageRecords, wire.MaxOfferRecords
 				st, _ := sa.x.Pull(ctx, diffRoom, sb.m.ID, PullOpts{Offer: true})
 				stored += st.Stored + st.Repaired + st.Entries
 			}

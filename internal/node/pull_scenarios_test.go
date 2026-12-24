@@ -13,6 +13,7 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/model/delivery"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func runPull(t *testing.T, founders, later map[delivery.MachineID][]string, ops ...op) *harness {
@@ -259,8 +260,8 @@ func TestARemovedMachineIsRefused(t *testing.T) {
 		t.Fatal("the removed machine was given a record")
 	}
 	_, err := h.sims["P"].x.Pull(context.Background(), diffRoom, h.sims["M"].m.ID, PullOpts{})
-	var pe *PullError
-	if !errors.As(err, &pe) || pe.Status != 403 || pe.Code != CodeNotMember {
+	var pe *wire.PullError
+	if !errors.As(err, &pe) || pe.Status != 403 || pe.Code != wire.CodeNotMember {
 		t.Fatalf("refusal: %v", err)
 	}
 }
@@ -294,15 +295,15 @@ func TestAHeldResponseIsNotReleasedToAPeerRemovedWhileItWaited(t *testing.T) {
 	a.register("alice")
 	id := a.send(room, "alice", "x")
 	released := 0
-	a.x.atRelease = func(r, peer string, q *PullRequest) {
+	a.x.atRelease = func(r, peer string, q *wire.PullRequest) {
 		if peer == b.id && q.Detail != nil && released == 0 {
 			released++
 			a.change(r, Change{Kind: core.EntryRemove, Target: b.id})
 		}
 	}
 	_, err = b.pullFrom(room, a, PullOpts{})
-	var pe *PullError
-	if !errors.As(err, &pe) || pe.Code != CodeNotMember {
+	var pe *wire.PullError
+	if !errors.As(err, &pe) || pe.Code != wire.CodeNotMember {
 		t.Fatalf("pull: %v", err)
 	}
 	if _, ok := b.held(room, id); ok {
@@ -372,7 +373,7 @@ func TestARelayThatAltersOrStripsTextIsNotBelieved(t *testing.T) {
 	m1 := a.send(room, "alice", "one")
 	relay.mustPull(room, a, PullOpts{})
 	alter := true
-	net.tamper = func(from, to string, resp *PullResponse) {
+	net.tamper = func(from, to string, resp *wire.PullResponse) {
 		if to != relay.id {
 			return
 		}

@@ -4,13 +4,15 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func observeAuthor(t *testing.T, s *Store, peer, author string, known map[string]int64, at time.Time) {
 	t.Helper()
-	detail := []StreamDetail{}
+	detail := []wire.StreamDetail{}
 	for e, c := range known {
-		detail = append(detail, StreamDetail{E: e, C: c})
+		detail = append(detail, wire.StreamDetail{E: e, C: c})
 	}
 	observeWhole(t, s, peer, []Observation{{Author: author, Digest: fmt.Sprint(known), Detail: detail}},
 		map[string]map[string]int64{author: known}, at)

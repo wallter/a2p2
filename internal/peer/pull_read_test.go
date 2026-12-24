@@ -8,12 +8,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestARedirectRefusalIsNotATransportFailure(t *testing.T) {
 	t.Parallel()
-	cl := NewPullClient(newID(t), node.NewAddrBook())
+	cl := NewPullClient(newID(t), addrbook.NewBook())
 	t.Cleanup(cl.Close)
 	hc := cl.client(newID(t).NodeID())
 	if err := hc.CheckRedirect(nil, nil); !errors.Is(err, errRedirect) {
@@ -44,7 +46,7 @@ func TestAnErrorStatusWhoseBodyBreaksKeepsItsStatusAndRetryAfter(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = readPull(resp)
-	var pe *node.PullError
+	var pe *wire.PullError
 	if !errors.As(err, &pe) || pe.Status != http.StatusTooManyRequests || pe.RetryAfter != 120*time.Second {
 		t.Fatalf("%#v", err)
 	}

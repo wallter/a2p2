@@ -10,10 +10,12 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type Machine struct {
@@ -35,13 +37,13 @@ type joinNet struct {
 	admin **Machine
 }
 
-func (n joinNet) Join(ctx context.Context, _ []string, check func(string) error, body []byte) (node.JoinReply, error) {
+func (n joinNet) Join(ctx context.Context, _ []string, check func(string) error, body []byte) (wire.JoinReply, error) {
 	a := *n.admin
 	if a == nil || a.js == nil {
-		return node.JoinReply{}, errors.New("unreachable")
+		return wire.JoinReply{}, errors.New("unreachable")
 	}
 	if err := check(a.ID); err != nil {
-		return node.JoinReply{}, err
+		return wire.JoinReply{}, err
 	}
 	return a.js.Handle(ctx, n.key, "127.0.0.1", body), nil
 }
@@ -51,7 +53,7 @@ type pullNet struct {
 	serve map[string]*node.Exchange
 }
 
-func (n pullNet) Pull(ctx context.Context, peer string, q *node.PullRequest) (*node.PullResponse, error) {
+func (n pullNet) Pull(ctx context.Context, peer string, q *wire.PullRequest) (*wire.PullResponse, error) {
 	return n.serve[peer].Serve(ctx, n.from, q)
 }
 
@@ -77,7 +79,7 @@ func start(t *testing.T, seed byte, admin **Machine, secrets bool) *Machine {
 	name := "m" + string('0'+seed)
 	x := &Machine{ID: m.ID, Rooms: rooms, js: node.NewJoinServer(rooms)}
 	x.js.SetName(name)
-	opts := node.SurfaceOpts{Name: name, Book: node.NewAddrBook(),
+	opts := node.SurfaceOpts{Name: name, Book: addrbook.NewBook(),
 		Addrs: func() []string { return []string{"127.0.0.1:7443"} }, Network: node.Network{State: node.NetworkOn, Listen: "127.0.0.1:7443"}}
 	if admin != nil {
 		opts.Joiner = node.NewJoiner(rooms, joinNet{from: m.ID, key: key.Public(), admin: admin}, node.JoinerOpts{Name: opts.Name})

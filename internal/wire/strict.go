@@ -1,8 +1,9 @@
-package node
+package wire
 
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
@@ -121,9 +122,9 @@ func strictPull(body []byte, known []string, sh shape) bool {
 func DecodePullRequest(body []byte) (*PullRequest, *PullError) {
 	var q PullRequest
 	if !strictPull(body, pullRequestFields, requestShape) || json.Unmarshal(body, &q) != nil {
-		return nil, badRequest("not strict json")
+		return nil, BadRequest("not strict json")
 	}
-	if perr := q.validate(); perr != nil {
+	if perr := q.Validate(); perr != nil {
 		return nil, perr
 	}
 	return &q, nil
@@ -137,7 +138,7 @@ func DecodePullResponse(body []byte) (*PullResponse, error) {
 	return &resp, nil
 }
 
-var errNotStrictResponse = &UserError{Msg: "pull: the response is not strict json"}
+var errNotStrictResponse = errors.New("pull: the response is not strict json")
 
 func DecodePullError(status int, body []byte, retry time.Duration) *PullError {
 	var e PullError
@@ -152,7 +153,7 @@ func DecodePullError(status int, body []byte, retry time.Duration) *PullError {
 	if e.Code != want {
 		e.Code, e.Detail = want, ""
 	}
-	out := pullErr(status, e.Code, e.Detail)
+	out := Refuse(status, e.Code, e.Detail)
 	if status == 403 {
 		out.Detail = ""
 	}
@@ -161,6 +162,6 @@ func DecodePullError(status int, body []byte, retry time.Duration) *PullError {
 }
 
 func PullErrorBody(e *PullError) []byte {
-	b, _ := json.Marshal(pullErr(e.Status, e.Code, e.Detail))
+	b, _ := json.Marshal(Refuse(e.Status, e.Code, e.Detail))
 	return b
 }

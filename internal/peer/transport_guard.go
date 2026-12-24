@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
-	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type connKey struct{}
@@ -89,12 +89,12 @@ func guard(lims limiters, next http.Handler, in func(from, local string)) http.H
 		sw := &statusWriter{ResponseWriter: w}
 		switch {
 		case from == "" && r.URL.Path == pathPullV3:
-			pullRefuse(sw, &node.PullError{Status: http.StatusForbidden, Code: node.CodeNotMember})
+			pullRefuse(sw, &wire.PullError{Status: http.StatusForbidden, Code: wire.CodeNotMember})
 		case from == "":
 			http.Error(sw, "no client identity", http.StatusForbidden)
 		case busy:
 			if r.URL.Path == pathPullV3 {
-				pullRefuse(sw, &node.PullError{Status: http.StatusTooManyRequests, Code: node.CodeRateLimited,
+				pullRefuse(sw, &wire.PullError{Status: http.StatusTooManyRequests, Code: wire.CodeRateLimited,
 					Detail: "concurrent", RetryAfter: time.Second})
 			} else {
 				w.Header().Set("Retry-After", "1")
@@ -102,7 +102,7 @@ func guard(lims limiters, next http.Handler, in func(from, local string)) http.H
 			}
 		case r.URL.Path != pathJoinV3 && !isFileRoute(r.URL.Path) && !isSecretRoute(r.URL.Path) && !lim.allow(from):
 			if r.URL.Path == pathPullV3 {
-				pullRefuse(sw, &node.PullError{Status: http.StatusTooManyRequests, Code: node.CodeRateLimited,
+				pullRefuse(sw, &wire.PullError{Status: http.StatusTooManyRequests, Code: wire.CodeRateLimited,
 					RetryAfter: time.Second})
 			} else {
 				http.Error(sw, "slow down", http.StatusTooManyRequests)

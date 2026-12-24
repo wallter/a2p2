@@ -118,6 +118,14 @@ type listPkg struct {
 	Deps       []string `json:"Deps"`
 }
 
+// mayImport is what the lower layers may import of this module: core <- wire <- store, addrbook <- node, peer.
+var mayImport = map[string][]string{
+	"internal/members":  {"core"},
+	"internal/wire":     {"core"},
+	"internal/store":    {"core", "wire"},
+	"internal/addrbook": {"core", "store", "wire"},
+}
+
 func checkImportDAG(pkgs []listPkg) []string {
 	var errs []string
 	for _, p := range pkgs {
@@ -155,14 +163,14 @@ func checkImportDAG(pkgs []listPkg) []string {
 						rel, imp))
 				}
 			}
-			if rel == "internal/members" && strings.HasPrefix(imp, modulePath+"/") && imp != modulePath+"/internal/core" {
+			if may, ok := mayImport[rel]; ok && strings.HasPrefix(imp, modulePath+"/") && !slices.Contains(may, strings.TrimPrefix(imp, modulePath+"/internal/")) {
 				errs = append(errs, fmt.Sprintf(
-					"[ARCH: layer-dag] %s imports %s. Why: internal/members is pure and may only import internal/core (AGENTS.md). Fix: invert the dependency or pass inputs via value types.",
-					rel, imp))
+					"[ARCH: layer-dag] %s imports %s. Why: of this module it may only import internal/{%s} (the package's doc comment). Fix: invert the dependency, or move the shared type down a layer.",
+					rel, imp, strings.Join(may, ",")))
 			}
-			if rel == "internal/store" && strings.HasPrefix(imp, modulePath+"/") && imp != modulePath+"/internal/core" {
+			if rel == "internal/peer" && imp == modulePath+"/internal/node" {
 				errs = append(errs, fmt.Sprintf(
-					"[ARCH: layer-dag] %s imports %s. Why: internal/store may only depend on internal/core (AGENTS.md). Fix: keep protocol/node behavior in internal/node.",
+					"[ARCH: peer-behaviour] %s imports %s. Why: the transport carries messages and knows nothing of what is done with them. Fix: use internal/wire or internal/addrbook, or add a method to a handler interface.",
 					rel, imp))
 			}
 			if rel == "internal/node" {
@@ -217,9 +225,11 @@ func TestPackageImportDAG(t *testing.T) {
 		{ImportPath: modulePath + "/internal/node", Imports: []string{"net/http"}},
 		{ImportPath: modulePath + "/internal/core", Imports: []string{"os"}},
 		{ImportPath: modulePath + "/internal/daemon", Imports: []string{modulePath + "/internal/model/delivery"}},
+		{ImportPath: modulePath + "/internal/wire", Imports: []string{modulePath + "/internal/store"}},
+		{ImportPath: modulePath + "/internal/peer", Imports: []string{modulePath + "/internal/node"}},
 	})
-	if len(neg) != 3 {
-		t.Fatalf("negative DAG check expected 3 violations, got %d: %v", len(neg), neg)
+	if len(neg) != 5 {
+		t.Fatalf("negative DAG check expected 5 violations, got %d: %v", len(neg), neg)
 	}
 }
 
@@ -479,7 +489,7 @@ func checkPeerJSONDecoding(files []parsedFile, checkAllowlist bool) []string {
 					}
 					pos := pf.fset.Position(call.Pos())
 					errs = append(errs, fmt.Sprintf(
-						"[ARCH: peer-strict-json] %s:%d (%s) calls %s.%s in internal/peer. Why: untrusted peer JSON must be size-bounded and decoded through strict wire validators in internal/core or internal/node. Fix: delegate wire decoding to internal/node or explicitly allowlist a bounded function.",
+						"[ARCH: peer-strict-json] %s:%d (%s) calls %s.%s in internal/peer. Why: untrusted peer JSON must be size-bounded and decoded through strict wire validators in internal/core or internal/wire. Fix: delegate wire decoding to internal/wire or explicitly allowlist a bounded function.",
 						pf.rel, pos.Line, scope, jsonAlias, sel.Sel.Name))
 				}
 				return true

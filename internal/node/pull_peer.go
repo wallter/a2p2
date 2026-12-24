@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func (x *Exchange) refusalOf(key [2]string, heads []string) *refusal {
@@ -42,7 +43,7 @@ func (x *Exchange) NotMemberSince(room string) map[string]time.Time {
 	return out
 }
 
-func (x *Exchange) answered(ctx context.Context, room, peer string, gen int64, q *PullRequest, err error) error {
+func (x *Exchange) answered(ctx context.Context, room, peer string, gen int64, q *wire.PullRequest, err error) error {
 	key := [2]string{room, peer}
 	x.mu.Lock()
 	switch rf := x.refused[key]; {
@@ -95,9 +96,9 @@ func (x *Exchange) keepBook() {
 		}
 	}
 
-	gone := x.book.removeNonmembers(func(n string) bool { return members[n] })
+	gone := x.book.RemoveNonmembers(func(n string) bool { return members[n] })
 	r.mu.Unlock()
-	x.book.saveRemoved(gone)
+	x.book.SaveRemoved(gone)
 }
 
 func (x *Exchange) evidenceFor(room, peer string, record bool) func(string, bool) bool {
@@ -126,7 +127,7 @@ type pageMemory struct {
 	blocked map[streamKey]bool
 }
 
-func (x *Exchange) blockedFor(room, peer string, q *PullRequest) map[streamKey]bool {
+func (x *Exchange) blockedFor(room, peer string, q *wire.PullRequest) map[streamKey]bool {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	out := map[streamKey]bool{}
@@ -145,7 +146,7 @@ func (x *Exchange) blockedFor(room, peer string, q *PullRequest) map[streamKey]b
 	return out
 }
 
-func (x *Exchange) paged(room, peer string, q *PullRequest, blocked map[streamKey]bool, items []pageItem) {
+func (x *Exchange) paged(room, peer string, q *wire.PullRequest, blocked map[streamKey]bool, items []pageItem) {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	key := [2]string{room, peer}
@@ -163,8 +164,8 @@ func (x *Exchange) paged(room, peer string, q *PullRequest, blocked map[streamKe
 	x.pages[key] = m
 }
 
-func detailC(d []store.StreamDetail, epoch string) int64 {
-	i, ok := slices.BinarySearchFunc(d, epoch, func(s store.StreamDetail, e string) int {
+func detailC(d []wire.StreamDetail, epoch string) int64 {
+	i, ok := slices.BinarySearchFunc(d, epoch, func(s wire.StreamDetail, e string) int {
 		return compareStr(s.E, e)
 	})
 	if ok {
@@ -268,7 +269,7 @@ func chunks(own summary, base int, differ []string) (out [][]string, tooLarge []
 			tooLarge = append(tooLarge, a)
 			continue
 		}
-		if len(cur) == MaxDetailAuthors || size+n > budget {
+		if len(cur) == wire.MaxDetailAuthors || size+n > budget {
 			out, cur, size = append(out, cur), nil, 0
 		}
 		cur, size = append(cur, a), size+n

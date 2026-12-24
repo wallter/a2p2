@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func secretNet(t *testing.T) (a, b *fnode, room, msg, id string) {
@@ -48,7 +49,7 @@ func TestAMemberRemovedWhileASecretGetWaitsReleasesNothing(t *testing.T) {
 	}
 	defer func() { a.r.m.testHook = nil }()
 	data, _, err := srv.ServeSecretGet(context.Background(), b.id, room, msg, id)
-	var pe *PullError
+	var pe *wire.PullError
 	if !fired || len(data) != 0 || !errors.As(err, &pe) || pe.Status != 403 {
 		t.Fatalf("removed in flight: fired %v, %q, %v", fired, data, err)
 	}
@@ -69,7 +70,7 @@ func TestARecipientRemovedWhileASecretPutWaitsStoresNothing(t *testing.T) {
 	}
 	defer func() { b.r.m.testHook = nil }()
 	err := srv.ServeSecretPut(context.Background(), a.id, room, msg, id, []byte("pw"), time.Hour)
-	if !fired || !errors.Is(err, ErrNotHeldFile) {
+	if !fired || !errors.Is(err, wire.ErrNotHeldFile) {
 		t.Fatalf("removed in flight: fired %v, %v", fired, err)
 	}
 	if b.m.secrets.Holds(room, msg) {
@@ -93,7 +94,7 @@ func TestASecretPutRacingLeaveStoresNothing(t *testing.T) {
 	}
 	defer func() { b.r.m.testHook = nil }()
 	err := srv.ServeSecretPut(context.Background(), a.id, room, msg, id, []byte("pw"), time.Hour)
-	if !fired || !errors.Is(err, ErrNotHeldFile) {
+	if !fired || !errors.Is(err, wire.ErrNotHeldFile) {
 		t.Fatalf("leave in flight: fired=%v err=%v", fired, err)
 	}
 	if b.m.secrets.Holds(room, msg) {

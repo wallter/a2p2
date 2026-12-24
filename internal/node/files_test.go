@@ -12,6 +12,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func filesNet(t *testing.T, names ...string) []*fnode {
@@ -334,9 +335,9 @@ func TestAnUploadNobodyAskedForIsRefused(t *testing.T) {
 	msg, res := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", "unasked"))
 	b.pullAll(room, a)
 	sha := res.Files[0].SHA384
-	_, err := b.f.ServePut(context.Background(), a.id, FilePut{Room: room, Msg: msg, SHA384: sha, Offset: 0, Length: 4, Total: 7},
+	_, err := b.f.ServePut(context.Background(), a.id, wire.FilePut{Room: room, Msg: msg, SHA384: sha, Offset: 0, Length: 4, Total: 7},
 		strings.NewReader("unas"))
-	if err != ErrNotHeldFile {
+	if err != wire.ErrNotHeldFile {
 		t.Fatalf("an upload nobody asked for: %v", err)
 	}
 	if heldFor(t, b, room, sha, msg) != "" {
@@ -365,8 +366,8 @@ func TestAnUploadFromAMachineThatIsNotTheAuthorIsRefused(t *testing.T) {
 		t.Fatalf("want %+v", w)
 	}
 	man := "{}"
-	if _, err := b.f.ServePut(context.Background(), c.id, FilePut{Room: room, Msg: msg, SHA384: w.SHA384, Length: int64(len(man)),
-		Total: int64(len(man))}, strings.NewReader(man)); err != ErrNotHeldFile {
+	if _, err := b.f.ServePut(context.Background(), c.id, wire.FilePut{Room: room, Msg: msg, SHA384: w.SHA384, Length: int64(len(man)),
+		Total: int64(len(man))}, strings.NewReader(man)); err != wire.ErrNotHeldFile {
 		t.Fatalf("an upload from a member that is not the author: %v", err)
 	}
 }
@@ -382,8 +383,8 @@ func TestAWantGoesOnlyToTheMessagesAuthorNeverToAnotherHolder(t *testing.T) {
 	a.pullAll(room, b)
 	c.pullAll(room, b)
 	b.tickFiles()
-	var sent []*PullResponse
-	b.net.tamper = func(from, to string, resp *PullResponse) {
+	var sent []*wire.PullResponse
+	b.net.tamper = func(from, to string, resp *wire.PullResponse) {
 		if len(resp.Want) > 0 {
 			sent = append(sent, resp)
 			if to != a.id && from != a.id {
@@ -409,7 +410,7 @@ func TestEveryNotHeldAnswerIsTheSameBytes(t *testing.T) {
 	ctx := context.Background()
 
 	b.pullAll(room, a)
-	for name, q := range map[string]FileGet{
+	for name, q := range map[string]wire.FileGet{
 		"unknown hash":    {Room: room, Msg: msg, SHA384: other},
 		"unknown message": {Room: room, Msg: strings.Repeat("1", 64), SHA384: sha},
 		"not held here":   {Room: room, Msg: msg, SHA384: sha},
@@ -422,11 +423,11 @@ func TestEveryNotHeldAnswerIsTheSameBytes(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err := srv.ServeGet(ctx, c.id, q)
-		if err != ErrNotHeldFile {
+		if err != wire.ErrNotHeldFile {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	body, _ := json.Marshal(ErrNotHeldFile)
+	body, _ := json.Marshal(wire.ErrNotHeldFile)
 	if string(body) != `{"error":"not_held"}` {
 		t.Fatalf("404 body %s", body)
 	}
@@ -444,7 +445,7 @@ func TestARevocationStopsATransferInProgress(t *testing.T) {
 	msg, res := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", "a longer file, several chunks"))
 	b.pullAll(room, a)
 	ctx := context.Background()
-	fs, err := a.f.ServeGet(ctx, b.id, FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384})
+	fs, err := a.f.ServeGet(ctx, b.id, wire.FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -490,10 +491,10 @@ func TestFileTransfersAreLimitedPerPeerAndInAll(t *testing.T) {
 	if _, err := tr.take("p9", dirOut); err != nil {
 		t.Fatalf("after one ended: %v", err)
 	}
-	if b := busy(errPeerBusy).(*PullError); b.Status != 429 || b.Code != CodeRateLimited {
+	if b := busy(errPeerBusy).(*wire.PullError); b.Status != 429 || b.Code != wire.CodeRateLimited {
 		t.Fatalf("%+v", b)
 	}
-	if b := busy(errAllBusy).(*PullError); b.Status != 503 {
+	if b := busy(errAllBusy).(*wire.PullError); b.Status != 503 {
 		t.Fatalf("%+v", b)
 	}
 }
@@ -526,7 +527,7 @@ func TestASlowTransferIsCut(t *testing.T) {
 	t.Parallel()
 
 	br := &blockingReader{data: []byte("ab"), done: make(chan struct{})}
-	rr := LimitRate(br, RateLimits{Total: time.Hour, Window: 20 * time.Millisecond, MinRate: 1 << 20})
+	rr := wire.LimitRate(br, wire.RateLimits{Total: time.Hour, Window: 20 * time.Millisecond, MinRate: 1 << 20})
 	stop := rr.Watch(func() { br.Close() })
 	defer stop()
 	done := make(chan error, 1)
@@ -541,10 +542,10 @@ func TestASlowTransferIsCut(t *testing.T) {
 	}
 
 	clock := time.Unix(0, 0)
-	rr = LimitRate(strings.NewReader("abc"), RateLimits{Total: time.Second, Window: time.Hour, MinRate: 1,
+	rr = wire.LimitRate(strings.NewReader("abc"), wire.RateLimits{Total: time.Second, Window: time.Hour, MinRate: 1,
 		Now: func() time.Time { return clock }})
 	clock = clock.Add(2 * time.Second)
-	if _, err := rr.Read(make([]byte, 3)); !errors.Is(err, ErrSlow) {
+	if _, err := rr.Read(make([]byte, 3)); !errors.Is(err, wire.ErrSlow) {
 		t.Fatalf("past the total time: %v", err)
 	}
 }
@@ -557,8 +558,8 @@ func TestAnOffsetPastTheSizeIsRefusedBeforeArithmetic(t *testing.T) {
 	msg, res := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", "ten bytes!"))
 	b.pullAll(room, a)
 	for _, off := range []int64{10, 1 << 62, -1} {
-		_, err := a.f.ServeGet(context.Background(), b.id, FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384, Offset: off})
-		var pe *PullError
+		_, err := a.f.ServeGet(context.Background(), b.id, wire.FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384, Offset: off})
+		var pe *wire.PullError
 		if !errors.As(err, &pe) || pe.Status != 416 {
 			t.Errorf("offset %d: %v", off, err)
 		}
@@ -574,7 +575,7 @@ func TestPullsAreAnsweredWhileFilesTransfer(t *testing.T) {
 	b.pullAll(room, a)
 
 	var bodies []io.Closer
-	fs, err := a.f.ServeGet(context.Background(), b.id, FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384})
+	fs, err := a.f.ServeGet(context.Background(), b.id, wire.FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -738,9 +739,9 @@ func TestARemovedMachineIsNotServedAFile(t *testing.T) {
 	msg, res := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", "members only"))
 	b.pullAll(room, a)
 	a.change(room, Change{Kind: core.EntryRemove, Target: b.id})
-	_, err := a.f.ServeGet(context.Background(), b.id, FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384})
-	var pe *PullError
-	if !errors.As(err, &pe) || pe.Code != CodeNotMember {
+	_, err := a.f.ServeGet(context.Background(), b.id, wire.FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384})
+	var pe *wire.PullError
+	if !errors.As(err, &pe) || pe.Code != wire.CodeNotMember {
 		t.Fatalf("a removed machine: %v", err)
 	}
 }
@@ -755,7 +756,7 @@ func TestANewcomerWithoutHistoryGetsNeitherTheListNorTheBytesOfAnEarlierFile(t *
 	a.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "c"})
 	c.pin(room, a.lnode)
 	for _, sha := range []string{res.Files[0].SHA384, a.manifestOf(room, msg)} {
-		if _, err := a.f.ServeGet(context.Background(), c.id, FileGet{Room: room, Msg: msg, SHA384: sha}); err != ErrNotHeldFile {
+		if _, err := a.f.ServeGet(context.Background(), c.id, wire.FileGet{Room: room, Msg: msg, SHA384: sha}); err != wire.ErrNotHeldFile {
 			t.Fatalf("a newcomer without history was served %s: %v", sha, err)
 		}
 	}

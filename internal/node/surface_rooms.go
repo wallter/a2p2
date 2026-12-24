@@ -3,9 +3,11 @@ package node
 import (
 	"context"
 	"errors"
-	"github.com/wallter/a2p2/internal/display"
 	"slices"
 	"strings"
+
+	"github.com/wallter/a2p2/internal/display"
+	"github.com/wallter/a2p2/internal/wire"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
@@ -199,9 +201,9 @@ func (s *Surface) inviteAddrs() ([]string, error) {
 			"a person can turn the listener on at a terminal: a2p2 net on", s.net.State)
 	}
 
-	out := make([]string, 0, MaxAddrs)
+	out := make([]string, 0, wire.MaxAddrs)
 	for _, a := range addrs {
-		if len(out) < MaxAddrs && !slices.Contains(out, a) {
+		if len(out) < wire.MaxAddrs && !slices.Contains(out, a) {
 			out = append(out, a)
 		}
 	}

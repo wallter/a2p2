@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func heldPull(t *testing.T, a, b *pnode, room string) <-chan error {
@@ -34,8 +35,8 @@ func TestAHeldAnswerIsBuiltAgainAtReleaseEvenWithNoWrite(t *testing.T) {
 	b.mustPull(room, a, PullOpts{})
 	timeout := make(chan time.Time)
 	a.x.after = func(time.Duration) <-chan time.Time { return timeout }
-	var released *PullResponse
-	net.tamper = func(from, to string, resp *PullResponse) {
+	var released *wire.PullResponse
+	net.tamper = func(from, to string, resp *wire.PullResponse) {
 		if from == b.id && released == nil {
 			released = resp
 		}
@@ -66,7 +67,7 @@ func TestClosingTheExchangeReleasesEveryHeldPullAtOnce(t *testing.T) {
 	a.x.Close()
 	select {
 	case err := <-done:
-		var pe *PullError
+		var pe *wire.PullError
 		if !errors.As(err, &pe) || pe.Status != 503 {
 			t.Fatalf("released with %v", err)
 		}
@@ -74,7 +75,7 @@ func TestClosingTheExchangeReleasesEveryHeldPullAtOnce(t *testing.T) {
 		t.Fatal("still held after Close")
 	}
 	_, err := b.x.Pull(context.Background(), room, a.id, PullOpts{WaitMS: 1000})
-	var pe *PullError
+	var pe *wire.PullError
 	if !errors.As(err, &pe) || pe.Status != 503 {
 		t.Fatalf("a request after Close: %v", err)
 	}
@@ -105,7 +106,7 @@ func TestAHeldPullForARoomJoinedAgainWithoutThePeerIsRefusedAsNotAMember(t *test
 	}
 }
 
-func opening(t *testing.T, net *memNet) *PullRequest {
+func opening(t *testing.T, net *memNet) *wire.PullRequest {
 	t.Helper()
 	net.mu.Lock()
 	defer net.mu.Unlock()

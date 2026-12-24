@@ -14,6 +14,7 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/members"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type entryTwins struct {
@@ -83,8 +84,8 @@ func (tw *entryTwins) apply(what string, wires []json.RawMessage, c checkedPull)
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp := &PullResponse{V: PullVersion, Log: PullLog{Entries: wires}}
-	a, err := x.apply(ctx, tw.room, tw.peer, gen, prepared{req: &PullRequest{}, order: x.next(), at: *tw.applied.clock}, resp)
+	resp := &wire.PullResponse{V: wire.PullVersion, Log: wire.PullLog{Entries: wires}}
+	a, err := x.apply(ctx, tw.room, tw.peer, gen, prepared{req: &wire.PullRequest{}, order: x.next(), at: *tw.applied.clock}, resp)
 	if err != nil || a.refused != refused {
 		t.Fatalf("%s: a pull counts %d refused (%v), want %d", what, a.refused, err, refused)
 	}

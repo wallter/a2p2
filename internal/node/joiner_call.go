@@ -7,6 +7,7 @@ import (
 	"errors"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func (j *Joiner) hold(ctx context.Context, h string, try bool) (release func(), ok bool, err error) {
@@ -34,24 +35,24 @@ func (j *Joiner) hold(ctx context.Context, h string, try bool) (release func(), 
 	}
 }
 
-func (j *Joiner) call(ctx context.Context, addrs []string, check func(string) error, q JoinRequest) (JoinReply, JoinAnswer, error) {
-	q.V = JoinVersion
-	if q.Op != JoinPoll {
+func (j *Joiner) call(ctx context.Context, addrs []string, check func(string) error, q wire.JoinRequest) (wire.JoinReply, wire.JoinAnswer, error) {
+	q.V = wire.JoinVersion
+	if q.Op != wire.JoinPoll {
 		q.Name, q.Addrs = j.o.Name, j.o.Addrs()
 	}
 	body, err := json.Marshal(q)
 	if err != nil {
-		return JoinReply{}, JoinAnswer{}, err
+		return wire.JoinReply{}, wire.JoinAnswer{}, err
 	}
 	rp, err := j.t.Join(ctx, addrs, check, body)
 	if err != nil {
 		if errors.Is(err, ErrWrongKey) {
-			return JoinReply{}, JoinAnswer{}, ErrWrongKey
+			return wire.JoinReply{}, wire.JoinAnswer{}, ErrWrongKey
 		}
-		return JoinReply{}, JoinAnswer{}, err
+		return wire.JoinReply{}, wire.JoinAnswer{}, err
 	}
-	var a JoinAnswer
-	if core.CheckStrictObject(rp.Body, joinAnswerFields...) != nil || json.Unmarshal(rp.Body, &a) != nil {
+	var a wire.JoinAnswer
+	if !wire.DecodeJoinAnswer(rp.Body, &a) {
 		return rp, a, errors.New("join: the admin machine's answer is not strict json")
 	}
 	a.Error = knownCode(a.Error)

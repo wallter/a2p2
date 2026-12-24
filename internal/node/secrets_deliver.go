@@ -10,6 +10,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 const (
@@ -45,7 +46,7 @@ type secretTry struct {
 type Secrets struct {
 	m *Machine
 	r *Rooms
-	t SecretTransport
+	t wire.SecretTransport
 
 	base context.Context
 	stop context.CancelFunc
@@ -70,7 +71,7 @@ type pendingFetch struct {
 
 var errSecretNotLive = errors.New("secret: the carrying message is not live here")
 
-func NewSecrets(r *Rooms, t SecretTransport) *Secrets {
+func NewSecrets(r *Rooms, t wire.SecretTransport) *Secrets {
 	s := &Secrets{m: r.m, r: r, t: t, kick: make(chan struct{}, 1), dirty: map[string]bool{},
 		slot: make(chan struct{}, secretTransfersAtOnce), pending: map[secretKey]pendingFetch{}, finished: map[secretKey]time.Time{}, up: make(chan struct{}),
 		busy: map[secretJob]bool{}, tries: map[secretJob]secretTry{}}
@@ -467,7 +468,7 @@ func (s *Secrets) put(ctx context.Context, j secretJob, expires time.Time) {
 			s.m.secrets.Mark(j.key, secretPutAcked, j.peer, s.m.now())
 		}
 	}
-	s.finish(j, err, errors.Is(err, ErrSecretNotMember))
+	s.finish(j, err, errors.Is(err, wire.ErrSecretNotMember))
 }
 
 func (s *Secrets) get(ctx context.Context, j secretJob) {
@@ -523,7 +524,7 @@ func (s *Secrets) finish(j secretJob, err error, done bool) {
 			return
 		}
 	default:
-		if j.get && errors.Is(err, ErrSecretNotHeld) {
+		if j.get && errors.Is(err, wire.ErrSecretNotHeld) {
 			st.notHeld++
 		} else {
 			st.notHeld = 0
@@ -533,7 +534,7 @@ func (s *Secrets) finish(j secretJob, err error, done bool) {
 			return
 		}
 		d := secretBackoff(st.tries, lo, hi)
-		var re *SecretRetryError
+		var re *wire.SecretRetryError
 		if errors.As(err, &re) {
 			d = max(d, min(re.After, core.HolderDelayMax))
 		}

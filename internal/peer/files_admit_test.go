@@ -9,17 +9,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type notHeld struct{}
 
-func (notHeld) ServeGet(context.Context, string, node.FileGet) (*node.FileServe, error) {
-	return nil, node.ErrNotHeldFile
+func (notHeld) ServeGet(context.Context, string, wire.FileGet) (*wire.FileServe, error) {
+	return nil, wire.ErrNotHeldFile
 }
 
-func (notHeld) ServePut(context.Context, string, node.FilePut, io.Reader) (int64, error) {
-	return 0, node.ErrNotHeldFile
+func (notHeld) ServePut(context.Context, string, wire.FilePut, io.Reader) (int64, error) {
+	return 0, wire.ErrNotHeldFile
 }
 
 func TestFileRequestsDoNotSpendThePullExchangesAdmission(t *testing.T) {

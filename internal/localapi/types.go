@@ -3,6 +3,7 @@ package localapi
 import (
 	"time"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -696,9 +697,9 @@ type (
 		IDShared bool     `json:"id_shared,omitempty"`
 		Addrs    []string `json:"addrs,omitempty"`
 
-		Held []node.HeldAddr `json:"held,omitempty"`
+		Held []addrbook.HeldAddr `json:"held,omitempty"`
 
-		Mismatches []node.AddrMismatch `json:"mismatches,omitempty"`
+		Mismatches []addrbook.Mismatch `json:"mismatches,omitempty"`
 		LastHeard  string              `json:"last_heard,omitempty"`
 
 		Joined string `json:"joined,omitempty"`

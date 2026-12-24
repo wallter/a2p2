@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func badRecord(t *testing.T, r *core.VerifiedRecord) json.RawMessage {
@@ -28,8 +29,8 @@ func badRecord(t *testing.T, r *core.VerifiedRecord) json.RawMessage {
 	return out
 }
 
-func offering(room string, heads []string, entries, offer []json.RawMessage) *PullRequest {
-	return &PullRequest{V: PullVersion, Room: room, Sum: sumOf(nil), Log: PullLog{Heads: heads, Entries: entries}, Offer: offer}
+func offering(room string, heads []string, entries, offer []json.RawMessage) *wire.PullRequest {
+	return &wire.PullRequest{V: wire.PullVersion, Room: room, Sum: wire.Sum(nil), Log: wire.PullLog{Heads: heads, Entries: entries}, Offer: offer}
 }
 
 func TestAnotherRoomCanSendWhileSignaturesOfPeerDataAreChecked(t *testing.T) {
@@ -62,7 +63,7 @@ func TestAnotherRoomCanSendWhileSignaturesOfPeerDataAreChecked(t *testing.T) {
 				bySends += after - before
 				return nil
 			}
-			net.tamper = func(from, _ string, resp *PullResponse) {
+			net.tamper = func(from, _ string, resp *wire.PullResponse) {
 				if from != a.id || resp.Detail == nil {
 					return
 				}

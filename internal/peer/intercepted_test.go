@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type inspector struct {
@@ -103,13 +103,13 @@ func TestAnEd25519CertificateIsRefusedWhateverItNames(t *testing.T) {
 	}
 	addr := serveProbeCert(t, cert)
 	p := NewProber(newID(t))
-	for _, got := range []node.AddrCheck{p.ProbeWith(bg, addr, nil), p.Probe(bg, id, addr)} {
-		if got.Result != node.ProbeIntercepted || got.Node != "" {
+	for _, got := range []wire.AddrCheck{p.ProbeWith(bg, addr, nil), p.Probe(bg, id, addr)} {
+		if got.Result != wire.ProbeIntercepted || got.Node != "" {
 			t.Errorf("probe of an Ed25519 certificate: %+v", got)
 		}
 	}
 	in := startInspector(t, "Example CA", false)
-	if got := p.Probe(bg, in.node, in.addr); got.Result != node.ProbeIntercepted {
+	if got := p.Probe(bg, in.node, in.addr); got.Result != wire.ProbeIntercepted {
 		t.Errorf("CA-issued leaf: %+v", got)
 	}
 	bad := append([]byte(nil), der...)
@@ -135,11 +135,11 @@ func TestProbeOfAnInspectedConnectionIsInterceptedWithItsIssuer(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			in := startInspector(t, "Example Corp Inspection CA", c.chain)
 			got := p.Probe(bg, in.node, in.addr)
-			if got.Result != node.ProbeIntercepted || got.Issuer != "Example Corp Inspection CA" ||
+			if got.Result != wire.ProbeIntercepted || got.Issuer != "Example Corp Inspection CA" ||
 				got.Detail != `the certificate there claims the issuer "Example Corp Inspection CA"; it is not the other machine's own` {
 				t.Fatalf("%+v", got)
 			}
-			if got := p.ProbeWith(bg, in.addr, nil); got.Result != node.ProbeIntercepted {
+			if got := p.ProbeWith(bg, in.addr, nil); got.Result != wire.ProbeIntercepted {
 				t.Fatalf("any key: %+v", got)
 			}
 		})
@@ -150,7 +150,7 @@ func TestAnInterceptedIssuerNameIsBoundedAndOnlyPlainCharactersSurvive(t *testin
 	t.Parallel()
 	in := startInspector(t, "Evil\" \u2028\u2029\u202e\n\x1b[2J CA (R&D) "+strings.Repeat("x", 300), true)
 	got := NewProber(newID(t)).Probe(bg, in.node, in.addr)
-	if got.Result != node.ProbeIntercepted {
+	if got.Result != wire.ProbeIntercepted {
 		t.Fatalf("%+v", got)
 	}
 	for _, s := range []string{got.Issuer, got.Detail, (&Intercepted{Issuer: got.Issuer}).Error()} {
@@ -179,15 +179,15 @@ func TestProbeKeepsItsOtherAnswersNextToIntercepted(t *testing.T) {
 	a := newPM(t, "a", true)
 	p := NewProber(newID(t))
 	plain := silent(t)
-	if got := p.Probe(bg, a.node(), a.addr); got.Result != node.ProbeReached {
+	if got := p.Probe(bg, a.node(), a.addr); got.Result != wire.ProbeReached {
 		t.Fatalf("a2p2 machine: %+v", got)
 	}
-	if got := p.Probe(bg, newID(t).NodeID(), a.addr); got.Result != node.ProbeWrongKey {
+	if got := p.Probe(bg, newID(t).NodeID(), a.addr); got.Result != wire.ProbeWrongKey {
 		t.Fatalf("wrong key: %+v", got)
 	}
 	defer func(d time.Duration) { probeTLSTimeout = d }(probeTLSTimeout)
 	probeTLSTimeout = time.Second
-	if got := p.Probe(bg, a.node(), plain); got.Result != node.ProbeTimeout {
+	if got := p.Probe(bg, a.node(), plain); got.Result != wire.ProbeTimeout {
 		t.Fatalf("plain TCP that never answers: %+v", got)
 	}
 

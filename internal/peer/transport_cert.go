@@ -16,7 +16,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/display"
-	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func selfSigned(id *Identity) (tls.Certificate, error) {
@@ -74,7 +74,7 @@ func (e *Intercepted) Error() string {
 		" (a TLS-inspecting proxy is one possible cause)"
 }
 
-const maxIssuerRunes = node.MaxIssuerRunes
+const maxIssuerRunes = wire.MaxIssuerRunes
 
 func issuerText(c *x509.Certificate) string {
 	s := c.Issuer.CommonName

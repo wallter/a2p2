@@ -4,7 +4,7 @@ import (
 	"context"
 	"reflect"
 
-	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 // A push is the answer that ends a waiting pull with the new records themselves, so that a message needs one leg and
@@ -91,7 +91,7 @@ func (x *Exchange) trimPushMemory(limit int) {
 }
 
 var (
-	streamBytes = int(reflect.TypeFor[store.StreamDetail]().Size())
+	streamBytes = int(reflect.TypeFor[wire.StreamDetail]().Size())
 	numberBytes = int(reflect.TypeFor[int64]().Size())
 	stringBytes = int(reflect.TypeFor[string]().Size())
 )
@@ -131,7 +131,7 @@ func (x *Exchange) push(ctx context.Context, rl *roomLog, peer, theirSum string,
 				authors = append(authors, a)
 			}
 		}
-		resp := &PullResponse{V: PullVersion, Sum: own.sum(), Log: b.resp.Log}
+		resp := &wire.PullResponse{V: wire.PullVersion, Sum: own.sum(), Log: b.resp.Log}
 		items, _, err := x.buildPage(v, readableBy(v, rl.st.Permissions[peer]), have.detail, authors, nil, nil,
 			x.pageLimit, x.maxResponseBytes-jsonSize(resp)-wireMargin)
 		if err != nil || len(items) == 0 {
@@ -141,12 +141,4 @@ func (x *Exchange) push(ctx context.Context, rl *roomLog, peer, theirSum string,
 		x.remember(rl.id, peer, resp.Sum, own)
 		return nil
 	})
-}
-
-// pushed says that an answer to an opening is a push. An answer to a continuing request has no sum.
-func (r *PullResponse) pushed() bool { return r.Sum != "" && len(r.Page) > 0 && r.Authors == nil }
-
-func (r *PullResponse) goodPush() bool {
-	return hash(r.Sum) && !r.Same && !r.More && r.Digests == nil && r.Detail == nil &&
-		len(r.Log.Entries) == 0 && !r.Log.More
 }

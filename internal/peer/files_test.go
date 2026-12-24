@@ -14,6 +14,7 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type fileH struct {
@@ -21,11 +22,11 @@ type fileH struct {
 	f atomic.Pointer[node.Files]
 }
 
-func (h *fileH) ServeGet(ctx context.Context, from string, q node.FileGet) (*node.FileServe, error) {
+func (h *fileH) ServeGet(ctx context.Context, from string, q wire.FileGet) (*wire.FileServe, error) {
 	return h.f.Load().ServeGet(ctx, from, q)
 }
 
-func (h *fileH) ServePut(ctx context.Context, from string, q node.FilePut, body io.Reader) (int64, error) {
+func (h *fileH) ServePut(ctx context.Context, from string, q wire.FilePut, body io.Reader) (int64, error) {
 	return h.f.Load().ServePut(ctx, from, q, body)
 }
 

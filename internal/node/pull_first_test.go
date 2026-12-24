@@ -5,11 +5,12 @@ import (
 	"testing"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestFirstContactComparesHeadsBeforeSendingTheLog(t *testing.T) {
 	t.Parallel()
-	opts := PullOpts{headsFirst: true, Offer: true, WaitMS: MaxWaitMS}
+	opts := PullOpts{headsFirst: true, Offer: true, WaitMS: wire.MaxWaitMS}
 	t.Run("equal", func(t *testing.T) {
 		a, b, net, room := pairWithHistory(t)
 		for i := range 18 {

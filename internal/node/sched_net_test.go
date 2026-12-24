@@ -7,6 +7,9 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/wallter/a2p2/internal/addrbook"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func scheduleOne(t *testing.T, net *recNet, n *snode) *Scheduler {
@@ -66,15 +69,15 @@ func TestARefusalBackOffSurvivesANetworkChange(t *testing.T) {
 		early bool
 	}{
 		"a transport failure is the control":  {errUnreachable, true},
-		"an address this machine refuses":     {ErrAddrRefused, false},
-		"the budget for unverified addresses": {ErrDialBudget, false},
+		"an address this machine refuses":     {wire.ErrAddrRefused, false},
+		"the budget for unverified addresses": {wire.ErrDialBudget, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				net := newRecNet()
 				a, b := newSNode(t, "a", net), newSNode(t, "b", net)
 				sgroup(t, a, b)
-				net.refuse = func(string, string, *PullRequest) error { return c.err }
+				net.refuse = func(string, string, *wire.PullRequest) error { return c.err }
 				s := scheduleOne(t, net, a)
 				net.run(t, 4*time.Second)
 				s.NetChanged("network")
@@ -103,9 +106,9 @@ func TestARetryAfterBackOffSurvivesANetworkChange(t *testing.T) {
 				net := newRecNet()
 				a, b := newSNode(t, "a", net), newSNode(t, "b", net)
 				sgroup(t, a, b)
-				busy := pullErr(status, CodeRateLimited, "")
+				busy := wire.Refuse(status, wire.CodeRateLimited, "")
 				busy.RetryAfter = 120 * time.Second
-				net.refuse = func(string, string, *PullRequest) error { return busy }
+				net.refuse = func(string, string, *wire.PullRequest) error { return busy }
 				s := scheduleOne(t, net, a)
 				net.run(t, 5*time.Second)
 				s.NetChanged("network")
@@ -317,7 +320,7 @@ func TestADeadlineFarBeyondItsOwnBackOffIsTreatedAsExpiredWhenTheClockGoesBack(t
 		if len(s.eligible(room)) != 1 {
 			t.Fatal("a clock set back an hour froze the peer")
 		}
-		busy := pullErr(429, CodeRateLimited, "")
+		busy := wire.Refuse(429, wire.CodeRateLimited, "")
 		busy.RetryAfter = time.Hour
 		s.failed(room, b.id, busy)
 		skew.Store(int64(-3 * time.Hour))
@@ -353,7 +356,7 @@ func TestAFailedRedialAfterAResetBacksOffFromTwoSecondsNotFiveMinutes(t *testing
 }
 
 type resetLink struct {
-	PullTransport
+	wire.PullTransport
 	n *atomic.Int32
 }
 
@@ -379,7 +382,7 @@ func TestAnAuthenticatedPullFromAMemberReportsContactAndOneFromAStrangerDoesNot(
 		room := sgroup(t, a, b)
 		var got atomic.Value
 		a.x.OnContact = func(p string) { got.Store(p) }
-		_, _ = a.x.Serve(context.Background(), c.id, &PullRequest{V: PullVersion, Room: room})
+		_, _ = a.x.Serve(context.Background(), c.id, &wire.PullRequest{V: wire.PullVersion, Room: room})
 		if got.Load() != nil {
 			t.Fatalf("contact reported for a stranger: %v", got.Load())
 		}
@@ -394,9 +397,9 @@ func TestAnAuthenticatedPullFromAMemberReportsContactAndOneFromAStrangerDoesNot(
 func TestANetCheckThatReachesAPeerEndsItsBackOffAndPromotesTheAddressThatWorked(t *testing.T) {
 	t.Parallel()
 	a, b, _, _, _ := dialBackRoom(t)
-	book := NewAddrBook()
+	book := addrbook.NewBook()
 	book.Replace(b.id, []string{"198.51.100.20:7423", "198.51.100.2:7423"}, *a.clock)
-	pr := fakeProber{b.id + " 198.51.100.2:7423": ProbeReached, b.id + " 198.51.100.20:7423": ProbeTimeout}
+	pr := fakeProber{b.id + " 198.51.100.2:7423": wire.ProbeReached, b.id + " 198.51.100.20:7423": wire.ProbeTimeout}
 	var reached []string
 	s, err := OpenSurface(context.Background(), a.m, a.r, SurfaceOpts{Name: "a", Book: book,
 		Addrs: func() []string { return nil }, Network: Network{State: NetworkOutbound}, Probe: pr,
@@ -538,11 +541,11 @@ func TestANetCheckThatReachesAPeerBringsItsNextPullForwardAndKeepsTheFailureCoun
 	for range 8 {
 		s.failed(room, b.id, errUnreachable)
 	}
-	book := NewAddrBook()
+	book := addrbook.NewBook()
 	book.Replace(b.id, []string{"198.51.100.2:7423"}, *a.clock)
 	sf, err := OpenSurface(context.Background(), a.m, a.r, SurfaceOpts{Name: "a", Book: book,
 		Addrs: func() []string { return nil }, Network: Network{State: NetworkOutbound},
-		Probe:     fakeProber{b.id + " 198.51.100.2:7423": ProbeReached},
+		Probe:     fakeProber{b.id + " 198.51.100.2:7423": wire.ProbeReached},
 		OnReached: s.PeerContact})
 	if err != nil {
 		t.Fatal(err)
@@ -561,13 +564,13 @@ func TestANetCheckThatReachesAPeerBringsItsNextPullForwardAndKeepsTheFailureCoun
 }
 
 type holeLink struct {
-	PullTransport
+	wire.PullTransport
 	hang *atomic.Bool
 	hung *atomic.Int32
 	kill chan struct{}
 }
 
-func (l *holeLink) Pull(ctx context.Context, peer string, q *PullRequest) (*PullResponse, error) {
+func (l *holeLink) Pull(ctx context.Context, peer string, q *wire.PullRequest) (*wire.PullResponse, error) {
 	if l.hang.Load() {
 		l.hung.Add(1)
 		select {

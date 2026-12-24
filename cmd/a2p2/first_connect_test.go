@@ -5,8 +5,9 @@ import (
 	"testing"
 
 	"github.com/wallter/a2p2/internal/core"
-	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/surfacetest"
+	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 // A second invite used while the first join still waits: once a member, the
@@ -69,7 +70,7 @@ func TestNetCheckOfAnInviteAsksForItAtATerminalAndSaysWhatToDo(t *testing.T) {
 	if err != nil || !strings.Contains(serr, "Paste the full invite") || !strings.Contains(out, "run a2p2 net on, then join again") {
 		t.Fatalf("out %q, stderr %q, err %v", out, serr, err)
 	}
-	slow := addrAdvice(addrCheckOut{Invite: true, Addrs: []node.AddrCheck{{Addr: "192.0.2.1:7423", Result: node.ProbeTimeout}}})
+	slow := addrAdvice(addrCheckOut{Invite: true, Addrs: []wire.AddrCheck{{Addr: "192.0.2.1:7423", Result: wire.ProbeTimeout}}})
 	for _, want := range []string{"must accept connections from this one", "invite from the other computer", "Reaching a machine"} {
 		if !strings.Contains(slow, want) {
 			t.Errorf("advice on a timeout lacks %q: %s", want, slow)

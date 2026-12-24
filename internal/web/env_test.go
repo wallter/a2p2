@@ -17,6 +17,7 @@ import (
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 const tok = "test-token-123"
@@ -28,12 +29,12 @@ type joinNet struct {
 	id    *string
 }
 
-func (n joinNet) Join(ctx context.Context, _ []string, check func(string) error, body []byte) (node.JoinReply, error) {
+func (n joinNet) Join(ctx context.Context, _ []string, check func(string) error, body []byte) (wire.JoinReply, error) {
 	if *n.admin == nil {
-		return node.JoinReply{}, errors.New("unreachable")
+		return wire.JoinReply{}, errors.New("unreachable")
 	}
 	if err := check(*n.id); err != nil {
-		return node.JoinReply{}, err
+		return wire.JoinReply{}, err
 	}
 	return (*n.admin).Handle(ctx, n.key, "127.0.0.1", body), nil
 }

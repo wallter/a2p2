@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestAllowNetworkingGoesBackToOffWhenUnused(t *testing.T) {
@@ -73,7 +75,7 @@ func TestAllowNetworkingStaysWhileAnotherPermissionIsOpen(t *testing.T) {
 		want := NetworkOff
 		if used {
 			want = NetworkOn
-			if o, err := b.allowedJoin(a.allowedInvite(room)); err != nil || o.State != JoinStateSigned {
+			if o, err := b.allowedJoin(a.allowedInvite(room)); err != nil || o.State != wire.JoinStateSigned {
 				t.Fatalf("join: %+v %v", o, err)
 			}
 		}

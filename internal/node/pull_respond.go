@@ -6,7 +6,7 @@ import (
 	"slices"
 
 	"github.com/wallter/a2p2/internal/core"
-	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func sameSet(a, b []string) bool {
@@ -35,12 +35,12 @@ func wiresSize(ws []json.RawMessage) int {
 
 const wireMargin = 1 << 10
 
-func (x *Exchange) respond(ctx context.Context, rl *roomLog, peer string, q *PullRequest, sv served) (*built, error) {
+func (x *Exchange) respond(ctx context.Context, rl *roomLog, peer string, q *wire.PullRequest, sv served) (*built, error) {
 	r := x.r
 	st := rl.st
 	heads, extra := rl.logHeads()
 	b := &built{rl: rl, gen: rl.gen, ver: r.m.st.Changes(), sv: sv}
-	resp := &PullResponse{V: PullVersion, Log: PullLog{Heads: heads, Extra: extra}}
+	resp := &wire.PullResponse{V: wire.PullVersion, Log: wire.PullLog{Heads: heads, Extra: extra}}
 	b.resp = resp
 	entries := func(budget int) {
 		resp.Log.Entries, resp.Log.More, b.unlisted = rl.entriesFor(q.Log.Heads, q.Log.Extra, true, budget,
@@ -77,7 +77,7 @@ func (x *Exchange) respond(ctx context.Context, rl *roomLog, peer string, q *Pul
 			return err
 		}
 
-		resp.Detail = map[string][]store.StreamDetail{}
+		resp.Detail = map[string][]wire.StreamDetail{}
 		budget := x.maxResponseBytes - jsonSize(resp) - wireMargin
 		whole := budget
 		var authors []string
@@ -107,7 +107,7 @@ func (x *Exchange) respond(ctx context.Context, rl *roomLog, peer string, q *Pul
 	return b, nil
 }
 
-func (x *Exchange) release(ctx context.Context, peer string, q *PullRequest, b *built) (*PullResponse, error) {
+func (x *Exchange) release(ctx context.Context, peer string, q *wire.PullRequest, b *built) (*wire.PullResponse, error) {
 	r := x.r
 	if err := r.m.pruneIfDue(ctx); err != nil {
 		return nil, unavailable(err)
@@ -117,9 +117,9 @@ func (x *Exchange) release(ctx context.Context, peer string, q *PullRequest, b *
 	rl := r.rooms[q.Room]
 	switch {
 	case rl == nil, !slices.Contains(rl.st.Members, peer):
-		return nil, notMember()
+		return nil, wire.NotMember()
 	case rl != b.rl || rl.gen != b.gen:
-		return nil, pullErr(503, CodeUnavailable, "room changed")
+		return nil, wire.Refuse(503, wire.CodeUnavailable, "room changed")
 	}
 	if b.held || r.m.st.Changes() != b.ver || b.expiresBy(r.m.now()) {
 
@@ -150,7 +150,7 @@ func (x *Exchange) release(ctx context.Context, peer string, q *PullRequest, b *
 				others = append(others, n)
 			}
 		}
-		if ps := x.book.peers(others); len(ps) > 0 && jsonSize(resp)+jsonSize(ps)+wireMargin <= x.maxResponseBytes {
+		if ps := x.book.Peers(others); len(ps) > 0 && jsonSize(resp)+jsonSize(ps)+wireMargin <= x.maxResponseBytes {
 			resp.Peers = ps
 		}
 	}

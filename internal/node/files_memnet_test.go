@@ -13,6 +13,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type memFiles struct {
@@ -46,7 +47,7 @@ func (l memFileLink) server(peer string) *Files {
 	return l.n.nodes[peer]
 }
 
-func (l memFileLink) GetFile(ctx context.Context, peer string, q FileGet) (*FileReply, error) {
+func (l memFileLink) GetFile(ctx context.Context, peer string, q wire.FileGet) (*wire.FileReply, error) {
 	l.n.mu.Lock()
 	l.n.asked = append(l.n.asked, [3]string{l.from, peer, q.SHA384})
 	l.n.mu.Unlock()
@@ -55,15 +56,15 @@ func (l memFileLink) GetFile(ctx context.Context, peer string, q FileGet) (*File
 		return nil, errUnreachable
 	}
 	fs, err := s.ServeGet(ctx, l.from, q)
-	var pe *PullError
+	var pe *wire.PullError
 	if errors.As(err, &pe) {
-		return &FileReply{Status: pe.Status, RetryAfter: pe.RetryAfter}, nil
+		return &wire.FileReply{Status: pe.Status, RetryAfter: pe.RetryAfter}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
 	if fs.Body == nil {
-		return &FileReply{Status: fs.Status, State: fs.State, RetryAfter: fs.RetryAfter}, nil
+		return &wire.FileReply{Status: fs.Status, State: fs.State, RetryAfter: fs.RetryAfter}, nil
 	}
 
 	b, err := io.ReadAll(fs.Body)
@@ -74,18 +75,18 @@ func (l memFileLink) GetFile(ctx context.Context, peer string, q FileGet) (*File
 	l.n.mu.Lock()
 	l.n.served = append(l.n.served, [3]string{peer, l.from, q.SHA384})
 	l.n.mu.Unlock()
-	return &FileReply{Status: fs.Status, Total: fs.Total, Offset: fs.Offset, Length: int64(len(b)),
+	return &wire.FileReply{Status: fs.Status, Total: fs.Total, Offset: fs.Offset, Length: int64(len(b)),
 		Body: io.NopCloser(bytes.NewReader(b))}, nil
 }
 
-func (l memFileLink) PutFile(ctx context.Context, peer string, q FilePut, body io.Reader) (int, int64, error) {
+func (l memFileLink) PutFile(ctx context.Context, peer string, q wire.FilePut, body io.Reader) (int, int64, error) {
 	s := l.server(peer)
 	if s == nil {
 		return 0, 0, errUnreachable
 	}
 
 	have, err := s.ServePut(ctx, l.from, q, body)
-	var pe *PullError
+	var pe *wire.PullError
 	if errors.As(err, &pe) {
 		return pe.Status, 0, nil
 	}

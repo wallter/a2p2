@@ -6,14 +6,16 @@ import (
 	"slices"
 	"time"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func (j *Joiner) Resume(ctx context.Context, wait time.Duration) ([]JoinOutcome, error) {
 	return j.resume(ctx, wait, nil)
 }
 
-func (j *Joiner) resume(ctx context.Context, wait time.Duration, book *AddrBook) ([]JoinOutcome, error) {
+func (j *Joiner) resume(ctx context.Context, wait time.Duration, book *addrbook.Book) ([]JoinOutcome, error) {
 	js, err := j.r.m.st.Joins(ctx, store.JoinAccepted)
 	if err != nil {
 		return nil, err
@@ -43,9 +45,9 @@ func (j *Joiner) resume(ctx context.Context, wait time.Duration, book *AddrBook)
 			}
 			continue
 		}
-		if o.State == JoinStateSigned {
+		if o.State == wire.JoinStateSigned {
 
-			book.learnJoin(jn)
+			book.LearnJoin(jn)
 		}
 		out = append(out, o)
 	}
@@ -73,20 +75,20 @@ func (j *Joiner) prune(ctx context.Context, js []store.Join) {
 
 func refusedOutcome(room, code string) JoinOutcome {
 	switch code {
-	case CodeExpired:
-		return JoinOutcome{State: JoinStateExpired, Room: room, Reason: code}
-	case CodeRemoved:
-		return JoinOutcome{State: JoinStateRemoved, Room: room, Reason: code}
+	case wire.CodeExpired:
+		return JoinOutcome{State: wire.JoinStateExpired, Room: room, Reason: code}
+	case wire.CodeRemoved:
+		return JoinOutcome{State: wire.JoinStateRemoved, Room: room, Reason: code}
 	}
-	return JoinOutcome{State: JoinStateRefused, Room: room, Reason: code}
+	return JoinOutcome{State: wire.JoinStateRefused, Room: room, Reason: code}
 }
 
 func (j *Joiner) end(ctx context.Context, jn store.Join, o JoinOutcome) (JoinOutcome, error) {
-	st := map[string]string{JoinStateSigned: store.JoinSigned, JoinStateExpired: store.JoinExpired,
-		JoinStateRemoved: store.JoinRemoved, JoinStateRefused: store.JoinRefused}[o.State]
+	st := map[string]string{wire.JoinStateSigned: store.JoinSigned, wire.JoinStateExpired: store.JoinExpired,
+		wire.JoinStateRemoved: store.JoinRemoved, wire.JoinStateRefused: store.JoinRefused}[o.State]
 	err := j.r.m.st.EndJoin(ctx, jn.Invite, st, o.Reason, j.r.m.now())
 	if errors.Is(err, store.ErrNotFound) {
-		return JoinOutcome{State: JoinStateRefused, Room: jn.Room, Reason: ReasonJoinLeft}, nil
+		return JoinOutcome{State: wire.JoinStateRefused, Room: jn.Room, Reason: ReasonJoinLeft}, nil
 	}
 	if err != nil {
 		return JoinOutcome{}, err
@@ -94,12 +96,12 @@ func (j *Joiner) end(ctx context.Context, jn store.Join, o JoinOutcome) (JoinOut
 	return o, nil
 }
 
-func (j *Joiner) follow(ctx context.Context, jn store.Join, wait time.Duration, book *AddrBook) (JoinOutcome, error) {
+func (j *Joiner) follow(ctx context.Context, jn store.Join, wait time.Duration, book *addrbook.Book) (JoinOutcome, error) {
 	pg := j.pagingOf(jn.Invite)
 	o, err := j.run(ctx, jn, pg, wait, book)
 	pg.stop(j.r.m.now())
 
-	if err == nil && o.State != JoinStateAccepted && o.State != JoinStatePreviewed {
+	if err == nil && o.State != wire.JoinStateAccepted && o.State != wire.JoinStatePreviewed {
 		j.mu.Lock()
 		delete(j.runs, jn.Invite)
 		j.mu.Unlock()
@@ -107,7 +109,7 @@ func (j *Joiner) follow(ctx context.Context, jn store.Join, wait time.Duration, 
 	return o, err
 }
 
-func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.Duration, book *AddrBook) (JoinOutcome, error) {
+func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.Duration, book *addrbook.Book) (JoinOutcome, error) {
 
 	pg.pinned = false
 	deadline := j.r.m.now().Add(wait)
@@ -128,9 +130,9 @@ func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.D
 		}
 		return err != nil || cur.State != store.JoinAccepted, nil
 	}
-	left := JoinOutcome{State: JoinStateRefused, Room: jn.Room, Reason: ReasonJoinLeft}
+	left := JoinOutcome{State: wire.JoinStateRefused, Room: jn.Room, Reason: ReasonJoinLeft}
 	fail := func(reason string) (JoinOutcome, error) {
-		o, err := j.end(ctx, jn, JoinOutcome{State: JoinStateRefused, Room: jn.Room, Reason: reason})
+		o, err := j.end(ctx, jn, JoinOutcome{State: wire.JoinStateRefused, Room: jn.Room, Reason: reason})
 
 		mine := pg.pinned || reason == ReasonGaveMore && jn.PinnedGen != 0
 		if err != nil || !mine || o.Reason != reason {
@@ -155,7 +157,7 @@ func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.D
 			return left, err
 		}
 		sent := j.r.m.now()
-		rp, a, err := j.call(ctx, jn.Addrs, check, JoinRequest{Op: JoinPoll, Invite: jn.Invite, After: pg.after})
+		rp, a, err := j.call(ctx, jn.Addrs, check, wire.JoinRequest{Op: wire.JoinPoll, Invite: jn.Invite, After: pg.after})
 		if ctx.Err() == nil {
 			pg.tried(j.r.m.now(), err == nil && slices.Contains(joinPollStatuses, rp.Status))
 		}
@@ -168,24 +170,24 @@ func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.D
 			return JoinOutcome{}, ctx.Err()
 		case err != nil:
 			pause = delay
-		case rp.Status == joinStatusForbidden:
+		case rp.Status == wire.JoinStatusForbidden:
 			return j.end(ctx, jn, refusedOutcome(jn.Room, a.Error))
-		case rp.Status == joinStatusTooManyRequests, rp.Status == joinStatusServiceUnavailable:
+		case rp.Status == wire.JoinStatusTooManyRequests, rp.Status == wire.JoinStatusServiceUnavailable:
 			pause = max(rp.RetryAfter, time.Second)
-		case rp.Status == joinStatusOK && a.State == JoinStatePreviewed:
+		case rp.Status == wire.JoinStatusOK && a.State == wire.JoinStatePreviewed:
 
 			p, err := answerPreview(rp, a, jn.Admin)
 			if err != nil || !sameTerms(jn, p) {
-				return j.end(ctx, jn, JoinOutcome{State: JoinStateRefused, Room: jn.Room, Reason: ErrTermsChanged.Msg})
+				return j.end(ctx, jn, JoinOutcome{State: wire.JoinStateRefused, Room: jn.Room, Reason: ErrTermsChanged.Msg})
 			}
-			return JoinOutcome{State: JoinStatePreviewed, Room: jn.Room, Reason: ReasonNotAccepted}, nil
-		case rp.Status == joinStatusAccepted:
+			return JoinOutcome{State: wire.JoinStatePreviewed, Room: jn.Room, Reason: ReasonNotAccepted}, nil
+		case rp.Status == wire.JoinStatusAccepted:
 			// The admin machine answers and a person is deciding: ask at its pace, as
 			// the daemon does, so that the approval is noticed within seconds.
 			delay = JoinRetry
 			pause = min(max(time.Duration(a.RetryMS)*time.Millisecond, JoinRetry), JoinRetryMax)
 			answered = true
-		case rp.Status == joinStatusOK && a.State == JoinStateSigned:
+		case rp.Status == wire.JoinStatusOK && a.State == wire.JoinStateSigned:
 
 			if pg.from.IsZero() {
 				pg.from = sent
@@ -234,7 +236,7 @@ func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.D
 			if done, err := ended(); err != nil || done {
 				return left, err
 			}
-			return JoinOutcome{State: JoinStateAccepted, Room: jn.Room}, nil
+			return JoinOutcome{State: wire.JoinStateAccepted, Room: jn.Room}, nil
 		}
 		if err := j.o.Sleep(ctx, pause); err != nil {
 			return JoinOutcome{}, err

@@ -3,7 +3,6 @@ package peer
 import (
 	"context"
 	"errors"
-	"github.com/wallter/a2p2/internal/core"
 	"io"
 	"net"
 	"path/filepath"
@@ -13,6 +12,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/wire"
 
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
@@ -25,7 +27,7 @@ type joinH struct {
 	from   atomic.Value
 }
 
-func (h *joinH) Handle(ctx context.Context, key *core.PublicKey, source string, body []byte) node.JoinReply {
+func (h *joinH) Handle(ctx context.Context, key *core.PublicKey, source string, body []byte) wire.JoinReply {
 	h.bodies.Add(1)
 	if key != nil {
 		h.from.Store(key.NodeID())
@@ -68,7 +70,7 @@ func TestJoinOverTLSBetweenTwoMachines(t *testing.T) {
 	if err != nil || p.Room != room || p.Admin != ida.NodeID() || p.Role != node.RoleAdmin || !p.History {
 		t.Fatalf("preview: %+v %v", p, err)
 	}
-	if o, err := j.JoinAccept(bg, inv.Token, p.ID, 0); err != nil || o.State != node.JoinStateAccepted {
+	if o, err := j.JoinAccept(bg, inv.Token, p.ID, 0); err != nil || o.State != wire.JoinStateAccepted {
 		t.Fatalf("accept: %+v %v", o, err)
 	}
 	qs, err := a.Requests(bg)
@@ -79,7 +81,7 @@ func TestJoinOverTLSBetweenTwoMachines(t *testing.T) {
 		t.Fatalf("confirm: %+v %v", c, err)
 	}
 	os, err := j.Resume(bg, time.Minute)
-	if err != nil || len(os) != 1 || os[0].State != node.JoinStateSigned {
+	if err != nil || len(os) != 1 || os[0].State != wire.JoinStateSigned {
 		t.Fatalf("resume: %+v %v", os, err)
 	}
 	sa, _ := a.State(room)
@@ -138,18 +140,18 @@ func TestJoinRouteLimitsEachSourceAddressBeforeReadingTheBody(t *testing.T) {
 	id := newID(t)
 	h := &joinH{js: node.NewJoinServer(machine(t, id))}
 	addr := serve(t, id, h, nil)
-	for i := 0; i <= node.OpensPerMinute; i++ {
+	for i := 0; i <= wire.OpensPerMinute; i++ {
 		c := keyClient(t, newID(t))
 		code, err := post(c, addr, pathJoinV3, `{"v":3,"op":"open"}`)
 		want := 400
-		if i == node.OpensPerMinute {
+		if i == wire.OpensPerMinute {
 			want = 429
 		}
 		if err != nil || code != want {
 			t.Fatalf("request %d: %d %v", i, code, err)
 		}
 	}
-	if n := h.bodies.Load(); n != int64(node.OpensPerMinute) {
+	if n := h.bodies.Load(); n != int64(wire.OpensPerMinute) {
 		t.Fatalf("bodies handed over: %d", n)
 	}
 }
@@ -278,7 +280,7 @@ func TestJoinRacesPastSevenSilentAddressesUnderFiveSeconds(t *testing.T) {
 
 	// Second call on the same JoinClient remembers the winning address and skips the 7 silent ones.
 	start2 := time.Now()
-	if o, err := j.JoinAccept(bg, inv.Token, p.ID, 0); err != nil || o.State != node.JoinStateAccepted {
+	if o, err := j.JoinAccept(bg, inv.Token, p.ID, 0); err != nil || o.State != wire.JoinStateAccepted {
 		t.Fatalf("accept = %+v, err = %v", o, err)
 	}
 	if d := time.Since(start2); d >= time.Second {
@@ -389,7 +391,7 @@ func TestJoinWithEightAddressesOfOneMachineSucceeds(t *testing.T) {
 	if got := arrived.Load(); got < 8 {
 		t.Fatalf("expected all 8 addresses to race concurrently, only %d arrived", got)
 	}
-	if o, err := j.JoinAccept(bg, inv.Token, p.ID, 0); err != nil || o.State != node.JoinStateAccepted {
+	if o, err := j.JoinAccept(bg, inv.Token, p.ID, 0); err != nil || o.State != wire.JoinStateAccepted {
 		t.Fatalf("accept = %+v, err = %v", o, err)
 	}
 	qs, err := a.Requests(bg)
@@ -400,7 +402,7 @@ func TestJoinWithEightAddressesOfOneMachineSucceeds(t *testing.T) {
 		t.Fatalf("confirm = %+v, err = %v", c, err)
 	}
 	os, err := j.Resume(bg, time.Minute)
-	if err != nil || len(os) != 1 || os[0].State != node.JoinStateSigned {
+	if err != nil || len(os) != 1 || os[0].State != wire.JoinStateSigned {
 		t.Fatalf("resume = %+v, err = %v", os, err)
 	}
 

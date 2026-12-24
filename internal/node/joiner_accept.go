@@ -5,15 +5,17 @@ import (
 	"errors"
 	"time"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func (j *Joiner) JoinAccept(ctx context.Context, token, preview string, wait time.Duration) (JoinOutcome, error) {
 	return j.joinAccept(ctx, token, preview, wait, nil, nil)
 }
 
-func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait time.Duration, under *store.Under, book *AddrBook) (JoinOutcome, error) {
+func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait time.Duration, under *store.Under, book *addrbook.Book) (JoinOutcome, error) {
 	tok, err := core.DecodeToken(token)
 	if err != nil {
 		return JoinOutcome{}, userErr("bad invite token: %v", err)
@@ -68,21 +70,21 @@ func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait tim
 		return JoinOutcome{}, ErrTermsChanged
 	}
 
-	defer book.learnJoin(rec)
+	defer book.LearnJoin(rec)
 	check := func(server string) error {
 		if server != rec.Admin {
 			return ErrWrongKey
 		}
 		return nil
 	}
-	var rp JoinReply
-	var a JoinAnswer
+	var rp wire.JoinReply
+	var a wire.JoinAnswer
 	for try := 1; ; try++ {
-		rp, a, err = j.call(ctx, joinAddrs(tok), check, JoinRequest{Op: JoinAccept, Invite: h, Proof: j.proof(tok), Terms: p.ID})
+		rp, a, err = j.call(ctx, joinAddrs(tok), check, wire.JoinRequest{Op: wire.JoinAccept, Invite: h, Proof: j.proof(tok), Terms: p.ID})
 		if err != nil {
 			return JoinOutcome{}, unreachableAdmin(tok, err)
 		}
-		if rp.Status != joinStatusTooManyRequests && rp.Status != joinStatusServiceUnavailable {
+		if rp.Status != wire.JoinStatusTooManyRequests && rp.Status != wire.JoinStatusServiceUnavailable {
 			break
 		}
 
@@ -95,10 +97,10 @@ func (j *Joiner) joinAccept(ctx context.Context, token, preview string, wait tim
 		}
 	}
 	switch {
-	case rp.Status == joinStatusForbidden:
+	case rp.Status == wire.JoinStatusForbidden:
 		j.forget(h)
 		return j.end(ctx, rec, refusedOutcome(rec.Room, a.Error))
-	case rp.Status == joinStatusAccepted, rp.Status == joinStatusOK && a.State == JoinStateSigned:
+	case rp.Status == wire.JoinStatusAccepted, rp.Status == wire.JoinStatusOK && a.State == wire.JoinStateSigned:
 	default:
 		return JoinOutcome{}, errors.New("join: unexpected answer from the admin machine")
 	}

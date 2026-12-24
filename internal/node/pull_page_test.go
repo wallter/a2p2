@@ -10,6 +10,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestAPageCutAtItsLimitIsTheStartOfTheWholePage(t *testing.T) {
@@ -77,13 +78,13 @@ func TestAPageCutAtItsLimitIsTheStartOfTheWholePage(t *testing.T) {
 		readable := readableBy(v, st.Permissions[ws[0].id])
 		cuts := 0
 		for i := 0; i < 400; i++ {
-			want := map[string][]store.StreamDetail{}
+			want := map[string][]wire.StreamDetail{}
 			for _, s := range v.streams {
 				if rng.Intn(4) == 0 {
 					continue
 				}
 				c := rng.Int63n(s.Contig + 1)
-				d := store.StreamDetail{E: s.Epoch, C: c}
+				d := wire.StreamDetail{E: s.Epoch, C: c}
 				for p := int64(1); p <= c; p++ {
 					if rng.Intn(5) == 0 {
 						d.NB = append(d.NB, p)
@@ -225,14 +226,14 @@ func TestACatchUpPageOfALongRecordStreamReadsOnTheOrderOfItsLimit(t *testing.T) 
 	const limit = 512
 	for _, c := range []struct {
 		name  string
-		want  store.StreamDetail
+		want  wire.StreamDetail
 		skip  int
 		bound int
 	}{
-		{"from position 1", store.StreamDetail{E: epoch}, 0, 2 * (limit + 1)},
-		{"text wanted far down", store.StreamDetail{E: epoch, C: int64(n - 600), NB: []int64{7, int64(n / 2)}, W: []int64{7, int64(n / 2)}},
+		{"from position 1", wire.StreamDetail{E: epoch}, 0, 2 * (limit + 1)},
+		{"text wanted far down", wire.StreamDetail{E: epoch, C: int64(n - 600), NB: []int64{7, int64(n / 2)}, W: []int64{7, int64(n / 2)}},
 			0, 2*(limit+1) + 2},
-		{"many sent already", store.StreamDetail{E: epoch}, 3 * limit, 3*limit + 2*(limit+1)},
+		{"many sent already", wire.StreamDetail{E: epoch}, 3 * limit, 3*limit + 2*(limit+1)},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			skip := map[string]bool{}
@@ -241,7 +242,7 @@ func TestACatchUpPageOfALongRecordStreamReadsOnTheOrderOfItsLimit(t *testing.T) 
 			}
 			if err := a.m.view(context.Background(), room, func(v *roomView) error {
 				read := v.rd.RecordsRead()
-				page, cut, err := a.x.buildPage(v, all, map[string][]store.StreamDetail{author: {c.want}}, []string{author},
+				page, cut, err := a.x.buildPage(v, all, map[string][]wire.StreamDetail{author: {c.want}}, []string{author},
 					skip, nil, limit, 1<<30)
 				if err != nil {
 					return err

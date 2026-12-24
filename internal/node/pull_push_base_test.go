@@ -6,21 +6,22 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestAnOverlappingWaitDoesNotPutAnOlderBaseBackAndPushAgain(t *testing.T) {
 	t.Parallel()
 	a, b, net, room := pairWithHistory(t)
 	b.mustPull(room, a, PullOpts{})
-	var q PullRequest
-	net.tamperReq = func(_, _ string, r *PullRequest) {
+	var q wire.PullRequest
+	net.tamperReq = func(_, _ string, r *wire.PullRequest) {
 		if r.WaitMS > 0 {
 			q = *r
 		}
 	}
 	built, goOn := make(chan struct{}), make(chan struct{})
 	type result struct {
-		r   *PullResponse
+		r   *wire.PullResponse
 		err error
 	}
 	second := make(chan result, 1)
@@ -36,7 +37,7 @@ func TestAnOverlappingWaitDoesNotPutAnOlderBaseBackAndPushAgain(t *testing.T) {
 		t.Fatalf("the first wait: %+v %v, want a push", st, err)
 	}
 	close(goOn)
-	if got := <-second; got.err != nil || got.r.pushed() || got.r.Digests == nil {
+	if got := <-second; got.err != nil || got.r.Pushed() || got.r.Digests == nil {
 		t.Fatalf("the second wait: %+v %v, want only what differs", got.r, got.err)
 	}
 }
@@ -48,7 +49,7 @@ func TestAPushCutAtThePageLimitOfTheServerIsMadeGoodByAnOrdinaryRound(t *testing
 	got := watchAnswers(net, b.id)
 	a.x.pageLimit = 1
 	var first, second string
-	a.x.atRelease = func(r, _ string, _ *PullRequest) {
+	a.x.atRelease = func(r, _ string, _ *wire.PullRequest) {
 		a.x.atRelease = nil
 		second = a.send(r, "alice", "2")
 	}
@@ -115,7 +116,7 @@ func TestThePushMemoryDropsWhatWasNotUsedForLongest(t *testing.T) {
 	a, _, _, room := pairWithHistory(t)
 	state := func(digest string) summary {
 		return summary{authors: []string{a.id}, digests: map[string]string{a.id: digest},
-			detail: map[string][]store.StreamDetail{a.id: {{E: "e", C: 9, NB: make([]int64, 1000)}}}}
+			detail: map[string][]wire.StreamDetail{a.id: {{E: "e", C: 9, NB: make([]int64, 1000)}}}}
 	}
 	a.x.remember(room, "p1", "s", state("old"))
 	a.x.remember(room, "p2", "s", state("middle"))

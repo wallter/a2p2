@@ -2,15 +2,17 @@ package node
 
 import (
 	"context"
-	"github.com/wallter/a2p2/internal/display"
 	"slices"
 	"sync"
 	"time"
 
+	"github.com/wallter/a2p2/internal/display"
+	"github.com/wallter/a2p2/internal/wire"
+
 	"github.com/wallter/a2p2/internal/core"
 )
 
-var ErrWrongKey = &UserError{Msg: CodeWrongKey + ": the machine at the invite's address is not the admin the invite names; nothing was sent"}
+var ErrWrongKey = &UserError{Msg: wire.CodeWrongKey + ": the machine at the invite's address is not the admin the invite names; nothing was sent"}
 
 var (
 	ErrInviteUsed     = &UserError{"this invite was used on this machine already; ask for a new one", ErrorAlreadyDone}
@@ -38,7 +40,7 @@ const (
 )
 
 const (
-	maxJoinPending      = 4 * MaxJoinEntries
+	maxJoinPending      = 4 * wire.MaxJoinEntries
 	maxJoinPendingBytes = 16 << 20
 )
 
@@ -49,7 +51,7 @@ var (
 	joinStallMax  = 2 * time.Minute
 )
 
-const joinTryAgain = MaxJoinEntries / 4
+const joinTryAgain = wire.MaxJoinEntries / 4
 
 func (r *Rooms) labelChanged(room, held, approved string) string {
 	return "the room is held here as " + display.Isolate(display.EscapeDisplay(r.ShownLabel(room, held))) + ", not " +
@@ -58,7 +60,7 @@ func (r *Rooms) labelChanged(room, held, approved string) string {
 
 const acceptTries = 3
 
-var joinCodes = []string{CodeBadSecret, CodeDeclined, CodeRevoked, CodeExpired, CodeRemoved}
+var joinCodes = []string{wire.CodeBadSecret, wire.CodeDeclined, wire.CodeRevoked, wire.CodeExpired, wire.CodeRemoved}
 
 func knownCode(s string) string {
 	if slices.Contains(joinCodes, s) {
@@ -74,13 +76,13 @@ func (e *JoinRefused) Error() string { return JoinRefusedText(e.Code) }
 const inviteWithdrawn = "the admin machine no longer accepts this invite; ask for a new one (a2p2 invite ROOM there)"
 
 var refusedTexts = map[string]string{
-	CodeBadSecret: "the invite was refused: it was already used, or it is not the one that was made. " +
+	wire.CodeBadSecret: "the invite was refused: it was already used, or it is not the one that was made. " +
 		"Each invite works once; ask for a new one (a2p2 invite ROOM there)",
-	CodeDeclined:    "the person on the admin machine declined the request; ask them, then join with a new invite",
-	CodeExpired:     "the invite has expired (30 minutes); ask for a new one (a2p2 invite ROOM there)",
-	CodeRevoked:     inviteWithdrawn,
-	CodeRemoved:     inviteWithdrawn,
-	CodeRateLimited: "the admin machine is limiting invites; try again in a minute",
+	wire.CodeDeclined:    "the person on the admin machine declined the request; ask them, then join with a new invite",
+	wire.CodeExpired:     "the invite has expired (30 minutes); ask for a new one (a2p2 invite ROOM there)",
+	wire.CodeRevoked:     inviteWithdrawn,
+	wire.CodeRemoved:     inviteWithdrawn,
+	wire.CodeRateLimited: "the admin machine is limiting invites; try again in a minute",
 }
 
 // JoinRefusedText says why a join ended and what to do. reason is a code of the
@@ -102,7 +104,7 @@ type JoinerOpts struct {
 type Joiner struct {
 	pendingLimit, pendingBytes int
 	r                          *Rooms
-	t                          JoinTransport
+	t                          wire.JoinTransport
 	o                          JoinerOpts
 
 	mu       sync.Mutex
@@ -145,7 +147,7 @@ type JoinOutcome struct {
 	Note    string
 }
 
-func NewJoiner(r *Rooms, t JoinTransport, o JoinerOpts) *Joiner {
+func NewJoiner(r *Rooms, t wire.JoinTransport, o JoinerOpts) *Joiner {
 	if o.Sleep == nil {
 		o.Sleep = func(ctx context.Context, d time.Duration) error {
 			tm := time.NewTimer(d)

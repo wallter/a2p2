@@ -32,6 +32,8 @@ P is [PROTOCOL](docs/PROTOCOL.md), the numbers are sections.
 | `cmd/a2p2` | CLI wiring only | P7 |
 | `internal/core` | Signed records and log entries, invite tokens, labels, limits. No I/O | D2, P0 to P3 |
 | `internal/display` | Display escaping and bidi isolation. Standard library only | P10.8 |
+| `internal/wire` | Messages between machines: limits, codes, strict decoding, transport interfaces. No behaviour | P4, P5, P10 |
+| `internal/addrbook` | Addresses of the other machines, and which of them are dialled | D11 |
 | `internal/members` | Members and admins of a room, from signed log entries. Pure | D3, P3 |
 | `internal/store` | SQLite: records, logs, requests, invites, peers, read state | D5, P8 |
 | `internal/node` | Behaviour: `Machine`, `Rooms`, `Joiner`, `JoinServer`, `Exchange`, `Scheduler`, `Surface` | pull D4 P4; inbox, views D6 P7; join, invites, permissions D7 P5; addresses D11; files D12 P10 |
@@ -43,9 +45,10 @@ P is [PROTOCOL](docs/PROTOCOL.md), the numbers are sections.
 | `internal/archtest` | Checks of the rules below | |
 | `internal/model/delivery` | Model of the delivery rules, for tests only | its [FINDINGS](internal/model/delivery/FINDINGS.md) |
 
-Imports point one way: `core`, then `members` and `store`, then `node`, then the
-rest. `node` knows nothing about HTTP, TLS or MCP. It uses `PullTransport` and
-`JoinTransport`, which tests replace with a network that injects faults
+Imports point one way: `core`, then `wire` and `members`, then `store`, then
+`addrbook`, then `node`, then the rest. `peer` does not import `node`. `node` knows
+nothing about HTTP, TLS or MCP. It uses `wire.PullTransport` and
+`wire.JoinTransport`, which tests replace with a network that injects faults
 (`internal/node/memnet_test.go`).
 
 For delivery changes also read the [requirements](docs/REQUIREMENTS.md) and the

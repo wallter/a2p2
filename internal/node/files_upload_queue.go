@@ -7,11 +7,12 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type upItem struct {
 	room    string
-	w       PullWant
+	w       wire.PullWant
 	at      time.Time
 	started bool
 }
@@ -22,7 +23,7 @@ type upQueue struct {
 
 var errStaleWant = errors.New("files: the want waited longer than its repeat time")
 
-func upKey(peer, room string, w PullWant) [5]string {
+func upKey(peer, room string, w wire.PullWant) [5]string {
 	return [5]string{peer, room, w.M, w.V, w.H}
 }
 
@@ -47,7 +48,7 @@ func (f *Files) pruneLocked(peer string, q *upQueue, now time.Time) {
 	}
 }
 
-func (f *Files) admitLocked(room, peer string, ws []PullWant) bool {
+func (f *Files) admitLocked(room, peer string, ws []wire.PullWant) bool {
 	if f.base.Err() != nil {
 		return false
 	}
@@ -90,7 +91,7 @@ func (f *Files) admitLocked(room, peer string, ws []PullWant) bool {
 	return !had
 }
 
-func (f *Files) answerWants(room, peer string, ws []PullWant) {
+func (f *Files) answerWants(room, peer string, ws []wire.PullWant) {
 	if len(ws) == 0 {
 		return
 	}

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type offeredRecord struct {
@@ -16,7 +17,7 @@ type offeredRecord struct {
 }
 
 type prepared struct {
-	req      *PullRequest
+	req      *wire.PullRequest
 	own      summary
 	old      map[string]store.Observation
 	at       time.Time
@@ -64,9 +65,9 @@ func (x *Exchange) prepare(ctx context.Context, room, peer string, gen int64, ch
 		}
 		var oldLog *store.PeerLog
 		p.old, oldLog = observedMap(obs)
-		q := &PullRequest{V: PullVersion, Room: room, Log: PullLog{Heads: heads, Extra: extra}}
+		q := &wire.PullRequest{V: wire.PullVersion, Room: room, Log: wire.PullLog{Heads: heads, Extra: extra}}
 		if p.relog {
-			q.Sum = sumOf(nil)
+			q.Sum = wire.Sum(nil)
 			p.req, p.base = q, jsonSize(q)
 			return nil
 		}
@@ -76,12 +77,12 @@ func (x *Exchange) prepare(ctx context.Context, room, peer string, gen int64, ch
 				q.Seen = s.server
 			}
 			q.Addrs = x.addrs()
-			if len(q.Addrs) > MaxAddrs {
-				q.Addrs = q.Addrs[:MaxAddrs]
+			if len(q.Addrs) > wire.MaxAddrs {
+				q.Addrs = q.Addrs[:wire.MaxAddrs]
 			}
 			q.Peers = x.wantPeers(rl, peer, p.at)
 		} else {
-			q.Snap, q.Detail = snap, map[string][]store.StreamDetail{}
+			q.Snap, q.Detail = snap, map[string][]wire.StreamDetail{}
 			for _, a := range chunk {
 				q.Detail[a] = own.detailOf(a)
 			}
@@ -109,7 +110,7 @@ func (x *Exchange) prepare(ctx context.Context, room, peer string, gen int64, ch
 			q.Log.Entries, p.logCut, _ = rl.entriesFor(nil, nil, false, budget, acceptedOnly)
 		case rf != nil:
 
-		case pl == nil && o.headsFirst && first && !offering && len(extra) == 0 && len(heads) < MaxLogHeads:
+		case pl == nil && o.headsFirst && first && !offering && len(extra) == 0 && len(heads) < wire.MaxLogHeads:
 
 			p.probe = true
 		case pl == nil:
@@ -124,7 +125,7 @@ func (x *Exchange) prepare(ctx context.Context, room, peer string, gen int64, ch
 		budget -= wiresSize(q.Log.Entries)
 		if offering {
 			if perm, ok := st.Permissions[peer]; ok {
-				want := map[string][]store.StreamDetail{}
+				want := map[string][]wire.StreamDetail{}
 				var authors []string
 				for _, a := range sortedIDs(base) {
 					if d := base[a].Detail; d != nil && slices.Contains(st.Admitted, a) {
@@ -161,7 +162,7 @@ func (x *Exchange) prepare(ctx context.Context, room, peer string, gen int64, ch
 	return p, err
 }
 
-func (x *Exchange) offerable(ctx context.Context, room, peer string, gen int64, detail map[string][]store.StreamDetail,
+func (x *Exchange) offerable(ctx context.Context, room, peer string, gen int64, detail map[string][]wire.StreamDetail,
 	sent map[string]bool) (bool, error) {
 	r := x.r
 	r.mu.Lock()

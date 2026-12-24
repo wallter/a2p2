@@ -1,4 +1,4 @@
-package node
+package addrbook
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 var (
@@ -20,9 +21,9 @@ var (
 	v4Trans     = netip.MustParsePrefix("::ffff:0:0:0/96")
 )
 
-func RemoteAddrOK(addr string) bool { return AddrRefusal(addr) == "" }
+func RemoteAddrOK(addr string) bool { return Refusal(addr) == "" }
 
-func AddrRefusal(addr string) string {
+func Refusal(addr string) string {
 	if !core.ValidAddr(addr) {
 		return "not host:port"
 	}
@@ -30,7 +31,7 @@ func AddrRefusal(addr string) string {
 	if err != nil {
 		return "not host:port"
 	}
-	if p, err := strconv.Atoi(port); err != nil || !remotePortOK(p) {
+	if p, err := strconv.Atoi(port); err != nil || !RemotePortOK(p) {
 		return "a port below 1024 other than 443"
 	}
 	if ip, err := netip.ParseAddr(host); err == nil {
@@ -42,7 +43,7 @@ func AddrRefusal(addr string) string {
 	return ""
 }
 
-func remotePortOK(p int) bool { return p == 443 || p >= 1024 && p <= 65535 }
+func RemotePortOK(p int) bool { return p == 443 || p >= 1024 && p <= 65535 }
 
 func RemoteIPOK(ip netip.Addr) bool { return IPRefusal(ip) == "" }
 
@@ -109,8 +110,6 @@ func DefaultResolver(ctx context.Context, host string) ([]netip.Addr, error) {
 	return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 }
 
-var ErrAddrRefused = &UserError{"an address another machine gave is not one this machine dials", ErrorNotAllowed}
-
 const RefusedNameDetail = "the name gives no address this machine dials on another machine's word"
 
 func DialTargets(ctx context.Context, addr string, given bool, resolve Resolver) ([]string, error) {
@@ -118,7 +117,7 @@ func DialTargets(ctx context.Context, addr string, given bool, resolve Resolver)
 		return []string{addr}, nil
 	}
 	if !RemoteAddrOK(addr) {
-		return nil, ErrAddrRefused
+		return nil, wire.ErrAddrRefused
 	}
 	host, port, _ := net.SplitHostPort(addr)
 	if _, err := netip.ParseAddr(host); err == nil {
@@ -133,12 +132,12 @@ func DialTargets(ctx context.Context, addr string, given bool, resolve Resolver)
 	}
 	var out []string
 	for _, ip := range ips {
-		if RemoteIPOK(ip) && len(out) < MaxAddrs {
+		if RemoteIPOK(ip) && len(out) < wire.MaxAddrs {
 			out = append(out, net.JoinHostPort(ip.Unmap().String(), port))
 		}
 	}
 	if len(out) == 0 {
-		return nil, ErrAddrRefused
+		return nil, wire.ErrAddrRefused
 	}
 	return out, nil
 }

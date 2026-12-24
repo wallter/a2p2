@@ -1,4 +1,4 @@
-package node
+package addrbook
 
 import (
 	"context"
@@ -17,7 +17,7 @@ func TestAPeersLastAddressIsNeverDroppedHoweverLongItFails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := LoadAddrBook(ctx, st)
+	b, err := LoadBook(ctx, st)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +34,7 @@ func TestAPeersLastAddressIsNeverDroppedHoweverLongItFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	if b, err = LoadAddrBook(ctx, st); err != nil {
+	if b, err = LoadBook(ctx, st); err != nil {
 		t.Fatal(err)
 	}
 	b.Keep(func(n string) bool { return n == wNode })

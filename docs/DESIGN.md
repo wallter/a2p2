@@ -150,7 +150,7 @@ the corresponding protocol sections.
 | 1. Summary | [Summary](#1-summary) | Message flow, machine identity, local access, loopback UI and logs | every package |
 | 2. Records | [02-records.md](design/02-records.md) | Signed record headers and bodies, the four kinds, streams, forks, expiry and repair | internal/core, internal/store, internal/node |
 | 3. Room log | [03-room-log.md](design/03-room-log.md) | The create, add, remove and admin entries, and how membership is resolved from them | internal/core, internal/members, internal/store |
-| 4a. Pull: rounds | [04a-rounds.md](design/04a-rounds.md) | What a pull round carries: the server, offers, the requester, the summary exchange, pages and the rooms lock | internal/node, internal/peer |
+| 4a. Pull: rounds | [04a-rounds.md](design/04a-rounds.md) | What a pull round carries: the server, offers, the requester, the summary exchange, pages and the rooms lock | internal/wire, internal/node, internal/peer |
 | 4b. Pull: triggers | [04b-triggers.md](design/04b-triggers.md) | When and from whom machines pull: triggers, anchors, the budget, batching, spins, cost and inbound connections | internal/node, internal/peer |
 | 5. Storage | [05-storage.md](design/05-storage.md) | The SQLite home: what stage 1 keeps and how it is written | internal/store |
 | 6a. Reading: the inbox | [06a-inbox.md](design/06a-inbox.md) | The inbox walk from the cursors, registration, what a new agent sees and waiting | internal/node, internal/localapi |
@@ -161,6 +161,6 @@ the corresponding protocol sections.
 | 8. Failure handling | [08-failure-handling.md](design/08-failure-handling.md) | The fault table: sleep, crash, lost disk, restore, clock, removal, forks, relay and withholder | internal/node, internal/model/delivery |
 | 10. Known gaps and limits | [10-known-gaps-and-limits.md](design/10-known-gaps-and-limits.md) | The design review's findings and what was accepted | — |
 | 11a. Reachability: net check | [11a-net-check.md](design/11a-net-check.md) | net check, everything a2p2 contacts, connection diagnoses, dial-back and members that connect in | internal/peer, internal/node, cmd/a2p2 |
-| 11b. Reachability: addresses | [11b-addresses.md](design/11b-addresses.md) | N1, IPv6 and the rule for addresses from another machine's word | internal/node, internal/peer |
+| 11b. Reachability: addresses | [11b-addresses.md](design/11b-addresses.md) | N1, IPv6 and the rule for addresses from another machine's word | internal/addrbook, internal/node, internal/peer |
 | 12. Attachments | [12-attachments.md](design/12-attachments.md) | How a message carries files: the header commitment, the manifest, serving, upload and carry, and bounds | internal/node, internal/store, internal/core |
 | 12b. Secrets | [12b-secrets.md](design/12b-secrets.md) | Secrets handed machine to machine in memory: the `secrets` setting, the header field, the in-memory store and the peer route (groundwork; D169 holds the rest) | internal/node, internal/core, internal/daemon |

@@ -14,6 +14,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func pairWithHistory(t *testing.T) (a, b *pnode, net *memNet, room string) {
@@ -33,7 +34,7 @@ func pairWithHistory(t *testing.T) (a, b *pnode, net *memNet, room string) {
 
 func onDetail(x *Exchange, peer string, fn func(room string)) *int {
 	n := 0
-	x.atRelease = func(room, p string, q *PullRequest) {
+	x.atRelease = func(room, p string, q *wire.PullRequest) {
 		if p == peer && q.Detail != nil && n == 0 {
 			n++
 			fn(room)
@@ -119,8 +120,8 @@ func TestALeaveAndRejoinBetweenBuildAndReleaseReleasesNothingOfTheOldGeneration(
 		}
 	})
 	_, err := b.pullFrom(room, a, PullOpts{})
-	var pe *PullError
-	if *fired != 1 || !errors.As(err, &pe) || pe.Code != CodeNotMember {
+	var pe *wire.PullError
+	if *fired != 1 || !errors.As(err, &pe) || pe.Code != wire.CodeNotMember {
 		t.Fatalf("pull: fired %d, %v", *fired, err)
 	}
 	if _, ok := b.held(room, id); ok {
@@ -159,7 +160,7 @@ func TestARestoredServerPagesTheLogFromAMemberThenServesANewPeer(t *testing.T) {
 		}
 		entries = append(entries, len(net.heard[i].Log.Entries))
 	}
-	if entries[1] != MaxLogEntries || entries[2] != 0 || entries[3] != 0 {
+	if entries[1] != wire.MaxLogEntries || entries[2] != 0 || entries[3] != 0 {
 		t.Fatalf("entries sent: %v", entries)
 	}
 	l := capture(net)
@@ -270,7 +271,7 @@ func TestReachingTheRoundCapIsCountedNotAnError(t *testing.T) {
 	t.Parallel()
 	a, b, net, room := pairWithHistory(t)
 	a.send(room, "alice", "0")
-	net.tamper = func(_, _ string, r *PullResponse) {
+	net.tamper = func(_, _ string, r *wire.PullResponse) {
 		if r.Detail != nil {
 			a.send(room, "alice", "more")
 		}
@@ -287,7 +288,7 @@ func TestAContinuationThatDoesNotAdvanceEndsQuietly(t *testing.T) {
 	a.send(room, "alice", "x")
 	b.mustPull(room, a, PullOpts{})
 	a.send(room, "alice", "y")
-	net.tamper = func(_, _ string, r *PullResponse) {
+	net.tamper = func(_, _ string, r *wire.PullResponse) {
 		if r.Detail != nil {
 			r.Page, r.More = nil, true
 		}
@@ -300,34 +301,34 @@ func TestAContinuationThatDoesNotAdvanceEndsQuietly(t *testing.T) {
 
 func TestAResponseThatDoesNotFitItsRequestIsRefusedBeforeAnythingIsApplied(t *testing.T) {
 	t.Parallel()
-	cases := map[string]func(q *PullRequest, r *PullResponse){
-		"page without detail asked": func(q *PullRequest, r *PullResponse) {
+	cases := map[string]func(q *wire.PullRequest, r *wire.PullResponse){
+		"page without detail asked": func(q *wire.PullRequest, r *wire.PullResponse) {
 			if q.Detail == nil {
 				r.Page = append(r.Page, json.RawMessage(`{}`))
 			}
 		},
-		"detail without detail asked": func(q *PullRequest, r *PullResponse) {
+		"detail without detail asked": func(q *wire.PullRequest, r *wire.PullResponse) {
 			if q.Detail == nil {
-				r.Detail = map[string][]store.StreamDetail{}
+				r.Detail = map[string][]wire.StreamDetail{}
 			}
 		},
-		"a sum that is not the digests' sum": func(q *PullRequest, r *PullResponse) {
+		"a sum that is not the digests' sum": func(q *wire.PullRequest, r *wire.PullResponse) {
 			if q.Sum != "" && !r.Same {
 				r.Sum = strings.Repeat("0", 96)
 			}
 		},
-		"a same with log entries": func(q *PullRequest, r *PullResponse) {
+		"a same with log entries": func(q *wire.PullRequest, r *wire.PullResponse) {
 			if q.Sum != "" && !r.Same {
 				r.Same, r.Authors, r.Digests, r.Sum = true, nil, nil, ""
 				r.Log.Entries = append(r.Log.Entries, json.RawMessage(`{}`))
 			}
 		},
-		"detail of an author not asked": func(q *PullRequest, r *PullResponse) {
+		"detail of an author not asked": func(q *wire.PullRequest, r *wire.PullResponse) {
 			if q.Detail != nil {
-				r.Detail[junkNode(1)] = []store.StreamDetail{}
+				r.Detail[junkNode(1)] = []wire.StreamDetail{}
 			}
 		},
-		"malformed detail": func(q *PullRequest, r *PullResponse) {
+		"malformed detail": func(q *wire.PullRequest, r *wire.PullResponse) {
 			for a, d := range r.Detail {
 				if len(d) > 0 {
 					d[0].X = d[0].C + 1
@@ -335,11 +336,11 @@ func TestAResponseThatDoesNotFitItsRequestIsRefusedBeforeAnythingIsApplied(t *te
 				}
 			}
 		},
-		"too large": func(q *PullRequest, r *PullResponse) {
+		"too large": func(q *wire.PullRequest, r *wire.PullResponse) {
 			if q.Detail != nil {
 				r.Peers = nil
 				r.Log.Extra = nil
-				big := strings.Repeat("a", MaxResponseBytes)
+				big := strings.Repeat("a", wire.MaxResponseBytes)
 				r.Page = append(r.Page, json.RawMessage(`"`+big+`"`))
 			}
 		},
@@ -348,9 +349,9 @@ func TestAResponseThatDoesNotFitItsRequestIsRefusedBeforeAnythingIsApplied(t *te
 		t.Run(name, func(t *testing.T) {
 			a, b, net, room := pairWithHistory(t)
 			id := a.send(room, "alice", "x")
-			var q *PullRequest
-			net.lose = func(_, _ string, req *PullRequest, _ *PullResponse) bool { q = req; return false }
-			net.tamper = func(_, _ string, r *PullResponse) { tamper(q, r) }
+			var q *wire.PullRequest
+			net.lose = func(_, _ string, req *wire.PullRequest, _ *wire.PullResponse) bool { q = req; return false }
+			net.tamper = func(_, _ string, r *wire.PullResponse) { tamper(q, r) }
 			if _, err := b.pullFrom(room, a, PullOpts{}); err == nil {
 				t.Fatal("accepted")
 			}
@@ -365,9 +366,9 @@ func TestKnownPositionsAreNotedOnlyForAdmittedAuthors(t *testing.T) {
 	t.Parallel()
 	a, b, _, room := pairWithHistory(t)
 	fake := junkNode(7)
-	d := []store.StreamDetail{{E: "0123456789abcdef", C: 9}}
-	q := &PullRequest{V: PullVersion, Room: room, Snap: sumOf(map[string]string{fake: digestOf(d)}),
-		Detail: map[string][]store.StreamDetail{fake: d}}
+	d := []wire.StreamDetail{{E: "0123456789abcdef", C: 9}}
+	q := &wire.PullRequest{V: wire.PullVersion, Room: room, Snap: wire.Sum(map[string]string{fake: wire.Digest(d)}),
+		Detail: map[string][]wire.StreamDetail{fake: d}}
 	q.Log.Heads, q.Log.Extra = a.r.rooms[room].logHeads()
 	if _, err := a.x.Serve(context.Background(), b.id, q); err != nil {
 		t.Fatal(err)
@@ -412,7 +413,7 @@ func TestRefusedRecordsAreNotStoredOnBothPaths(t *testing.T) {
 		}
 	}
 	a.change(room, Change{Kind: core.EntryAdd, Target: junkNode(3), Name: "j", History: true})
-	net.tamper = func(_, _ string, r *PullResponse) { strip(r.Page); strip(r.Log.Entries) }
+	net.tamper = func(_, _ string, r *wire.PullResponse) { strip(r.Page); strip(r.Log.Entries) }
 	_, _ = b.pullFrom(room, a, PullOpts{})
 	if stripped < 2 {
 		t.Fatalf("the response reached the requester with %d spoiled wires, want a page and an entry", stripped)
@@ -426,7 +427,7 @@ func TestRefusedRecordsAreNotStoredOnBothPaths(t *testing.T) {
 	net.tamper = nil
 	a.x.atRelease = nil
 	before := stripped
-	b2 := &tamperLink{PullTransport: b.net.link(b.id), fn: func(q *PullRequest) { strip(q.Offer) }}
+	b2 := &tamperLink{PullTransport: b.net.link(b.id), fn: func(q *wire.PullRequest) { strip(q.Offer) }}
 	b.x.t = b2
 	_, _ = b.pullFrom(room, a, PullOpts{Offer: true})
 	if stripped == before {
@@ -442,11 +443,11 @@ func TestRefusedRecordsAreNotStoredOnBothPaths(t *testing.T) {
 }
 
 type tamperLink struct {
-	PullTransport
-	fn func(*PullRequest)
+	wire.PullTransport
+	fn func(*wire.PullRequest)
 }
 
-func (l *tamperLink) Pull(ctx context.Context, peer string, q *PullRequest) (*PullResponse, error) {
+func (l *tamperLink) Pull(ctx context.Context, peer string, q *wire.PullRequest) (*wire.PullResponse, error) {
 	c := *q
 	c.Offer = slices.Clone(q.Offer)
 	l.fn(&c)
@@ -509,7 +510,7 @@ func TestAnOlderObservationNeverReplacesALaterOne(t *testing.T) {
 	a, b, _, room := pairWithHistory(t)
 	ctx := context.Background()
 	gen, _ := b.r.Gen(room)
-	build := func() (prepared, *PullResponse) {
+	build := func() (prepared, *wire.PullResponse) {
 		p, err := b.x.prepare(ctx, room, a.id, gen, nil, "", false, PullOpts{}, nil, &carried{sent: map[string]bool{}}, nil, false)
 		if err != nil {
 			t.Fatal(err)
@@ -573,15 +574,15 @@ func TestStreamDetailCarriesTheTextlessFloor(t *testing.T) {
 			t.Fatalf("floor %d: %+v, listed %+v", c.floor, got, flat)
 		}
 	}
-	if got := digestOf([]store.StreamDetail{d}); got != digestOf([]store.StreamDetail{{E: "e", C: 9, X: 3, NB: []int64{5, 7}, W: []int64{7}}}) {
+	if got := wire.Digest([]wire.StreamDetail{d}); got != wire.Digest([]wire.StreamDetail{{E: "e", C: 9, X: 3, NB: []int64{5, 7}, W: []int64{7}}}) {
 		t.Fatal("digest")
 	}
-	raw, _ := json.Marshal(store.StreamDetail{E: "e", C: 1})
+	raw, _ := json.Marshal(wire.StreamDetail{E: "e", C: 1})
 	if !strings.Contains(string(raw), `"x":0`) {
 		t.Fatalf("x not always present: %s", raw)
 	}
-	for _, bad := range []store.StreamDetail{{E: "e", C: 2, X: 3}, {E: "e", C: 5, X: 2, NB: []int64{2}}, {E: "e", C: 5, X: -1}} {
-		if checkDetail([]store.StreamDetail{bad}) == nil {
+	for _, bad := range []wire.StreamDetail{{E: "e", C: 2, X: 3}, {E: "e", C: 5, X: 2, NB: []int64{2}}, {E: "e", C: 5, X: -1}} {
+		if wire.CheckDetail([]wire.StreamDetail{bad}) == nil {
 			t.Fatalf("accepted %+v", bad)
 		}
 	}
@@ -654,7 +655,7 @@ func TestAWrongSameCannotMakeTheRequesterStoreOrDropAnything(t *testing.T) {
 	a, b, net, room := twoSynced(t)
 	id := a.send(room, "alice", "new")
 	before := len(b.records(room))
-	net.tamper = func(_, _ string, r *PullResponse) {
+	net.tamper = func(_, _ string, r *wire.PullResponse) {
 		if r.Authors != nil {
 			r.Same, r.Authors, r.Digests, r.Sum, r.Log.Entries, r.Log.More = true, nil, nil, "", nil, false
 		}
@@ -740,13 +741,13 @@ func TestTheThreeNotMemberRefusalsAreTheSameBytes(t *testing.T) {
 	a, b, _, room := pairWithHistory(t)
 	c := newLNode(t, "c", a.clock)
 	ctx := context.Background()
-	q := func(room string) *PullRequest {
+	q := func(room string) *wire.PullRequest {
 		heads, _ := a.r.rooms[room].logHeads()
-		return &PullRequest{V: PullVersion, Room: room, Sum: sumOf(nil), Log: PullLog{Heads: heads}}
+		return &wire.PullRequest{V: wire.PullVersion, Room: room, Sum: wire.Sum(nil), Log: wire.PullLog{Heads: heads}}
 	}
-	body := func(peer string, q *PullRequest) string {
+	body := func(peer string, q *wire.PullRequest) string {
 		_, err := a.x.Serve(ctx, peer, q)
-		var pe *PullError
+		var pe *wire.PullError
 		if !errors.As(err, &pe) || pe.Status != 403 {
 			t.Fatalf("not refused: %v", err)
 		}

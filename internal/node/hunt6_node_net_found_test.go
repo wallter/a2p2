@@ -5,7 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestNetCheckNamesTheRoomWithNoMemberReachedWhenTwoRoomsShareAName(t *testing.T) {
@@ -13,12 +15,12 @@ func TestNetCheckNamesTheRoomWithNoMemberReachedWhenTwoRoomsShareAName(t *testin
 	a, b, c, _, _ := dialBackRoom(t)
 	room2 := a.create("team")
 	a.change(room2, Change{Kind: core.EntryAdd, Target: c.id, Name: "cee", History: true})
-	book := NewAddrBook()
+	book := addrbook.NewBook()
 	book.Replace(b.id, []string{"198.51.100.2:7423"}, *a.clock)
 	book.Replace(c.id, []string{"198.51.100.3:7423"}, *a.clock)
 	pr := fakeProber{
-		b.id + " 198.51.100.2:7423": ProbeReached,
-		c.id + " 198.51.100.3:7423": ProbeRefused,
+		b.id + " 198.51.100.2:7423": wire.ProbeReached,
+		c.id + " 198.51.100.3:7423": wire.ProbeRefused,
 	}
 	s, err := OpenSurface(context.Background(), a.m, a.r, SurfaceOpts{Name: "a", Book: book, Probe: pr,
 		Network: Network{State: NetworkOutbound}})

@@ -41,7 +41,7 @@ a short form without the options, when no member could be reached and a
 member's address was intercepted. A join or a pull that meets the same
 condition fails with the same substance. A pull also remembers it at once,
 in memory only, on the peer's existing bounded address entry in the address
-book (`AddrBook.Mismatch`; nothing is kept for an address or peer no longer
+book (`addrbook.Book.Mismatch`; nothing is kept for an address or peer no longer
 in the book, and a replaced or evicted address takes its record with it): the
 time and the claimed issuer. `a2p2 status` shows it (text and `--json`,
 `mismatches` of each peer, from `PeerView.Mismatches`) as "The address A
@@ -53,7 +53,7 @@ presents a valid certificate of another a2p2 machine is recorded too, with
 other words and no mention of inspection: "The address A answered as a
 different a2p2 machine than PEER. It may now belong to someone else, and
 a2p2 refused it." The record is forgotten when that address next works
-(`AddrBook.Worked`: a pull that answers, or a `net check` that completes a
+(`addrbook.Book.Worked`: a pull that answers, or a `net check` that completes a
 verified handshake and session proof, which is enough) and ignored after
 `node.QuietAfter`; other addresses of the peer are not marked. The unpinned
 `a2p2 net check HOST:PORT` has no expected key, so its advice says the
@@ -154,7 +154,7 @@ subsystems once, so it drops secrets held in memory and wait marks once.
 **Another version.** Machines of different wire versions use different
 paths, and each answers the other's pull with 404. The one that dialled and,
 for a member's request, the one that listens note it in memory
-(`AddrBook.OtherVersion`), and `status`, `doctor` and the tool `peers` say in
+(`addrbook.Book.OtherVersion`), and `status`, `doctor` and the tool `peers` say in
 plain words that messages wait until the older a2p2 is updated, and that a
 text is still deleted 30 days after it was sent. The next pull that is
 answered, in either direction, or the end of the membership removes the note;

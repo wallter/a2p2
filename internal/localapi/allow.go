@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type (
@@ -125,7 +126,7 @@ func allowRoutes(mux *route, s *node.Surface) {
 		o, err := s.AllowedJoin(ctx, r.By, r.Token, wait)
 		var ref *node.JoinRefused
 		if errors.As(err, &ref) {
-			return AcceptResp{State: node.JoinStateRefused, Reason: ref.Code}, nil
+			return AcceptResp{State: wire.JoinStateRefused, Reason: ref.Code}, nil
 		}
 		return AcceptResp{State: o.State, Room: o.Room, Reason: o.Reason, Role: o.Role, Note: o.Note}, err
 	})

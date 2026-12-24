@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestAllowWhatEndsThePermissionBeforeSigning(t *testing.T) {
@@ -41,7 +42,7 @@ func TestAllowWhatEndsThePermissionBeforeSigning(t *testing.T) {
 			tok := a.allowedInvite(room)
 			*clock = clock.Add(4*time.Minute + 30*time.Second)
 			hook(t, a.m, "allow:sign", func() error { tc.do(a, clock); return nil })
-			if o, err := b.s.AllowedJoin(ctx, "b", tok, 0); err != nil || o.State != JoinStateAccepted && o.State != JoinStateExpired {
+			if o, err := b.s.AllowedJoin(ctx, "b", tok, 0); err != nil || o.State != wire.JoinStateAccepted && o.State != wire.JoinStateExpired {
 				t.Fatalf("join: %+v %v", o, err)
 			}
 			a.m.testHook = nil
@@ -61,7 +62,7 @@ func TestAllowCrashBetweenAcceptAndSigningIsDecidedAtStart(t *testing.T) {
 	pa, pb := ready(t, a, b, room)
 	tok := a.allowedInvite(room)
 	hook(t, a.m, "allow:sign", func() error { return errors.New("crash") })
-	if o, err := b.s.AllowedJoin(context.Background(), "b", tok, 0); err != nil || o.State != JoinStateAccepted {
+	if o, err := b.s.AllowedJoin(context.Background(), "b", tok, 0); err != nil || o.State != wire.JoinStateAccepted {
 		t.Fatalf("join: %+v %v", o, err)
 	}
 	wantUsed(t, a, pa.ID, 0, "")
@@ -71,7 +72,7 @@ func TestAllowCrashBetweenAcceptAndSigningIsDecidedAtStart(t *testing.T) {
 	a.m.testHook = nil
 	a.again()
 	wantUsed(t, a, pa.ID, 1, store.EndedUsed)
-	if o, err := b.allowedJoin(tok); err != nil || o.State != JoinStateSigned {
+	if o, err := b.allowedJoin(tok); err != nil || o.State != wire.JoinStateSigned {
 		t.Fatalf("after the restart: %+v %v", o, err)
 	}
 	wantUsed(t, b, pb.ID, 1, store.EndedUsed)
@@ -95,7 +96,7 @@ func TestAllowEndHoldsAcrossARestartAndAClockChange(t *testing.T) {
 		if x := a.record(pa.ID); x.Open() {
 			t.Fatalf("moved %v: still open", move)
 		}
-		if o, err := b.allowedJoin(tok); err == nil && o.State == JoinStateSigned {
+		if o, err := b.allowedJoin(tok); err == nil && o.State == wire.JoinStateSigned {
 			t.Fatalf("moved %v: joined", move)
 		}
 		wantNodes(t, "members", a.state(room).Members, a.id)

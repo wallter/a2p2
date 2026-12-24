@@ -13,9 +13,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type joinNet struct {
@@ -25,12 +27,12 @@ type joinNet struct {
 	admin  *string
 }
 
-func (n joinNet) Join(ctx context.Context, _ []string, check func(string) error, body []byte) (node.JoinReply, error) {
+func (n joinNet) Join(ctx context.Context, _ []string, check func(string) error, body []byte) (wire.JoinReply, error) {
 	if *n.server == nil {
-		return node.JoinReply{}, errors.New("unreachable")
+		return wire.JoinReply{}, errors.New("unreachable")
 	}
 	if err := check(*n.admin); err != nil {
-		return node.JoinReply{}, err
+		return wire.JoinReply{}, err
 	}
 	return (*n.server).Handle(ctx, n.key, "127.0.0.1", body), nil
 }
@@ -42,7 +44,7 @@ type machine struct {
 	c     *Client
 	human string
 	st    *store.Store
-	book  *node.AddrBook
+	book  *addrbook.Book
 	rooms *node.Rooms
 	db    string
 	skew  atomic.Int64
@@ -79,7 +81,7 @@ func newPairSeeds(t testing.TB, seedA, seedB []byte) (*machine, *machine) {
 			t.Fatal(err)
 		}
 		m.rooms = rooms
-		m.book = node.NewAddrBook()
+		m.book = addrbook.NewBook()
 		m.js = node.NewJoinServer(rooms)
 		j := node.NewJoiner(rooms, joinNet{from: mach.ID, key: key.Public(), server: &peer.js, admin: &peer.id}, node.JoinerOpts{Name: "m" + string('0'+seed)})
 		m.s, err = node.OpenSurface(ctx, mach, rooms, node.SurfaceOpts{Name: "m", Joiner: j, Book: m.book,
@@ -216,7 +218,7 @@ func TestEveryLocalCallRoundTripsAndRefusesAUserError(t *testing.T) {
 	userError(t, b.c, "room/join", JoinReq{Token: "not a token"})
 	userError(t, b.c, "room/join/accept", AcceptReq{Token: inv.Token})
 	acc := call[AcceptResp](t, b.c, "room/join/accept", AcceptReq{Token: inv.Token, Preview: pv.Preview})
-	if acc.State != node.JoinStateAccepted {
+	if acc.State != wire.JoinStateAccepted {
 		t.Fatalf("accept = %+v", acc)
 	}
 	qs := call[RequestsResp](t, a.c, "requests", Empty{})
@@ -238,7 +240,7 @@ func TestEveryLocalCallRoundTripsAndRefusesAUserError(t *testing.T) {
 	}
 	userError(t, a.c, "confirm", ConfirmReq{ID: "nope", Approve: true})
 	acc = call[AcceptResp](t, b.c, "room/join/accept", AcceptReq{Token: inv.Token, Preview: pv.Preview})
-	if acc.State != node.JoinStateSigned || acc.Room != room.ID || acc.Role != node.RoleAdmin {
+	if acc.State != wire.JoinStateSigned || acc.Room != room.ID || acc.Role != node.RoleAdmin {
 		t.Fatalf("accept after approval = %+v", acc)
 	}
 	rl := call[RoomsResp](t, b.c, "room/list", RoomListReq{Room: room.ID})
@@ -310,7 +312,7 @@ func TestDeclinedJoinIsRefusedOnTheJoiner(t *testing.T) {
 		t.Fatalf("decline = %+v", cf)
 	}
 	acc := call[AcceptResp](t, b.c, "room/join/accept", AcceptReq{Token: inv.Token, Preview: pv.Preview})
-	if acc.State != node.JoinStateRefused || acc.Reason != node.CodeDeclined {
+	if acc.State != wire.JoinStateRefused || acc.Reason != wire.CodeDeclined {
 		t.Fatalf("accept after decline = %+v", acc)
 	}
 }

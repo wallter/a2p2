@@ -13,6 +13,7 @@ import (
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 const secretMinTTL = time.Millisecond
@@ -72,13 +73,13 @@ func secretSend(c *cmd, args []string) error {
 	case c.isTerminal():
 		return usagef("pipe the secret in on stdin so it is never typed as an argument: a2p2 secret send ... < FILE")
 	}
-	raw, err := io.ReadAll(io.LimitReader(c.reader(), node.SecretMaxBytes+1))
+	raw, err := io.ReadAll(io.LimitReader(c.reader(), wire.SecretMaxBytes+1))
 	defer clear(raw)
 	switch {
 	case err != nil:
 		return err
-	case len(raw) > node.SecretMaxBytes:
-		return flagError(fmt.Sprintf("the secret is over %d bytes", node.SecretMaxBytes))
+	case len(raw) > wire.SecretMaxBytes:
+		return flagError(fmt.Sprintf("the secret is over %d bytes", wire.SecretMaxBytes))
 	}
 	data := trimOneNewline(raw)
 	if len(data) == 0 {

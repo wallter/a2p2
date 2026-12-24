@@ -17,15 +17,16 @@ import (
 	"sync"
 	"time"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/core"
-	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 const pathPullV3 = "/p/v3/pull"
 
 var (
-	maxPullBody     int64 = node.MaxRequestBytes
-	maxPullResp     int64 = node.MaxResponseBytes
+	maxPullBody     int64 = wire.MaxRequestBytes
+	maxPullResp     int64 = wire.MaxResponseBytes
 	pullTimeout           = 30 * time.Second
 	pullSlack             = 30 * time.Second
 	pullRatePerSec        = 20.0
@@ -43,7 +44,7 @@ var (
 )
 
 type PullHandler interface {
-	Serve(ctx context.Context, from string, q *node.PullRequest) (*node.PullResponse, error)
+	Serve(ctx context.Context, from string, q *wire.PullRequest) (*wire.PullResponse, error)
 }
 
 type pullServer struct {
@@ -92,7 +93,7 @@ func (s *pullServer) noteRefused(from string) {
 	}
 	s.noted[from] = t
 	s.mu.Unlock()
-	slog.Info("pull refused: not a member of the room asked for", "peer", node.ShortID(from))
+	slog.Info("pull refused: not a member of the room asked for", "peer", from[:min(len(from), 12)])
 }
 
 func newPullServer(closing context.Context, h PullHandler) *pullServer {
@@ -104,7 +105,7 @@ func (s *pullServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	from := requestNode(r)
 
 	if r.ContentLength > maxPullBody {
-		pullRefuse(w, &node.PullError{Status: http.StatusRequestEntityTooLarge, Code: node.CodeTooLarge})
+		pullRefuse(w, &wire.PullError{Status: http.StatusRequestEntityTooLarge, Code: wire.CodeTooLarge})
 		return
 	}
 	lim := s.lim
@@ -112,12 +113,12 @@ func (s *pullServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		lim = s.strangers
 	}
 	if ok, wait := lim.take(from); !ok {
-		pullRefuse(w, &node.PullError{Status: http.StatusTooManyRequests, Code: node.CodeRateLimited, RetryAfter: wait})
+		pullRefuse(w, &wire.PullError{Status: http.StatusTooManyRequests, Code: wire.CodeRateLimited, RetryAfter: wait})
 		return
 	}
 
 	if !s.enter(from) {
-		pullRefuse(w, &node.PullError{Status: http.StatusTooManyRequests, Code: node.CodeRateLimited,
+		pullRefuse(w, &wire.PullError{Status: http.StatusTooManyRequests, Code: wire.CodeRateLimited,
 			Detail: "concurrent", RetryAfter: time.Second})
 		return
 	}
@@ -132,49 +133,49 @@ func (s *pullServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
-			pullRefuse(w, &node.PullError{Status: http.StatusRequestEntityTooLarge, Code: node.CodeTooLarge})
+			pullRefuse(w, &wire.PullError{Status: http.StatusRequestEntityTooLarge, Code: wire.CodeTooLarge})
 		} else {
-			pullRefuse(w, &node.PullError{Status: http.StatusBadRequest, Code: node.CodeBadRequest, Detail: "body"})
+			pullRefuse(w, &wire.PullError{Status: http.StatusBadRequest, Code: wire.CodeBadRequest, Detail: "body"})
 		}
 		return
 	}
-	q, perr := node.DecodePullRequest(body)
+	q, perr := wire.DecodePullRequest(body)
 	if perr != nil {
 		pullRefuse(w, perr)
 		return
 	}
 
 	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(time.Duration(q.WaitMS)*time.Millisecond + pullSlack)); err != nil {
-		pullRefuse(w, &node.PullError{Status: http.StatusServiceUnavailable, Code: node.CodeUnavailable})
+		pullRefuse(w, &wire.PullError{Status: http.StatusServiceUnavailable, Code: wire.CodeUnavailable})
 		return
 	}
-	ctx, cancel := context.WithCancel(node.WithHoldNotice(r.Context(), leave))
+	ctx, cancel := context.WithCancel(wire.WithHoldNotice(r.Context(), leave))
 	defer cancel()
 	defer context.AfterFunc(s.closing, cancel)()
 
-	resp, err := s.h.Serve(node.WithSource(ctx, r.RemoteAddr), from, q)
+	resp, err := s.h.Serve(wire.WithSource(ctx, r.RemoteAddr), from, q)
 
 	if r.Context().Err() != nil {
 		return
 	}
 	if err != nil {
-		var pe *node.PullError
+		var pe *wire.PullError
 		switch {
 		case errors.As(err, &pe):
-			if pe.Code == node.CodeNotMember {
+			if pe.Code == wire.CodeNotMember {
 				s.noteRefused(from)
 			}
 		case s.closing.Err() != nil:
-			pe = &node.PullError{Status: http.StatusServiceUnavailable, Code: node.CodeUnavailable, Detail: "closing"}
+			pe = &wire.PullError{Status: http.StatusServiceUnavailable, Code: wire.CodeUnavailable, Detail: "closing"}
 		default:
-			pe = &node.PullError{Status: http.StatusServiceUnavailable, Code: node.CodeUnavailable}
+			pe = &wire.PullError{Status: http.StatusServiceUnavailable, Code: wire.CodeUnavailable}
 		}
 		pullRefuse(w, pe)
 		return
 	}
 	b, err := json.Marshal(resp)
 	if err != nil || int64(len(b)) > maxPullResp {
-		pullRefuse(w, &node.PullError{Status: http.StatusServiceUnavailable, Code: node.CodeUnavailable})
+		pullRefuse(w, &wire.PullError{Status: http.StatusServiceUnavailable, Code: wire.CodeUnavailable})
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -202,13 +203,13 @@ func (s *pullServer) leave(from string) {
 	}
 }
 
-func pullRefuse(w http.ResponseWriter, e *node.PullError) {
+func pullRefuse(w http.ResponseWriter, e *wire.PullError) {
 	w.Header().Set("Content-Type", "application/json")
 	if e.Status == http.StatusTooManyRequests || e.Status == http.StatusServiceUnavailable {
 		w.Header().Set("Retry-After", strconv.Itoa(retrySeconds(e.RetryAfter)))
 	}
 	w.WriteHeader(e.Status)
-	_, _ = w.Write(node.PullErrorBody(e))
+	_, _ = w.Write(wire.PullErrorBody(e))
 }
 
 func retrySeconds(d time.Duration) int {
@@ -266,14 +267,14 @@ type PullClient struct {
 	id    *Identity
 	cert  tls.Certificate
 	err   error
-	book  *node.AddrBook
+	book  *addrbook.Book
 	dials *pullLimiter
 
 	peerDials *pullLimiter
 
 	Usable func(addr string) bool
 
-	Resolve node.Resolver
+	Resolve addrbook.Resolver
 
 	path string
 
@@ -282,9 +283,9 @@ type PullClient struct {
 	uses    map[*http.Client]*clientUse
 }
 
-var _ node.PullTransport = (*PullClient)(nil)
+var _ wire.PullTransport = (*PullClient)(nil)
 
-func NewPullClient(id *Identity, book *node.AddrBook) *PullClient {
+func NewPullClient(id *Identity, book *addrbook.Book) *PullClient {
 	cert, err := id.linkCert()
 	return &PullClient{path: pathPullV3, id: id, cert: cert, err: err, book: book, dials: newPullLimiter(pullDialRate, pullDialBurst),
 		peerDials: newPullLimiter(pullPeerDialRate, pullPeerDialBurst), clients: map[string]*http.Client{}, uses: map[*http.Client]*clientUse{}}
@@ -340,7 +341,7 @@ func markDoError(err error) error {
 	if errors.Is(err, errRedirect) {
 		return err
 	}
-	return node.AsTransport(err)
+	return wire.AsTransport(err)
 }
 
 func (c *PullClient) ResetPeers() {
@@ -392,14 +393,14 @@ func (c *PullClient) client(peer string) *http.Client {
 
 		given, refused := c.book.Rule(peer, addr)
 		if refused != "" {
-			return nil, node.ErrAddrRefused
+			return nil, wire.ErrAddrRefused
 		}
 		_, perr := netip.ParseAddrPort(addr)
 		name := perr != nil
 		if name && !c.charge(peer) {
-			return nil, node.ErrDialBudget
+			return nil, wire.ErrDialBudget
 		}
-		targets, err := node.DialTargets(ctx, addr, given, c.Resolve)
+		targets, err := addrbook.DialTargets(ctx, addr, given, c.Resolve)
 		if err != nil {
 			return nil, err
 		}
@@ -408,7 +409,7 @@ func (c *PullClient) client(peer string) *http.Client {
 			free := (name && i == 0) || c.verified(peer, t)
 			if !free && !c.charge(peer) {
 				if last == nil {
-					last = node.ErrDialBudget
+					last = wire.ErrDialBudget
 				}
 				return nil, last
 			}
@@ -488,7 +489,7 @@ func (c *PullClient) verified(peer, addr string) bool {
 	return false
 }
 
-func (c *PullClient) Pull(ctx context.Context, peer string, req *node.PullRequest) (*node.PullResponse, error) {
+func (c *PullClient) Pull(ctx context.Context, peer string, req *wire.PullRequest) (*wire.PullResponse, error) {
 	caller := ctx
 	if c.err != nil {
 		return nil, c.err
@@ -501,7 +502,7 @@ func (c *PullClient) Pull(ctx context.Context, peer string, req *node.PullReques
 		return nil, err
 	}
 	if int64(len(payload)) > maxPullBody {
-		return nil, &node.PullError{Status: http.StatusRequestEntityTooLarge, Code: node.CodeTooLarge, Detail: "not sent"}
+		return nil, &wire.PullError{Status: http.StatusRequestEntityTooLarge, Code: wire.CodeTooLarge, Detail: "not sent"}
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(req.WaitMS)*time.Millisecond+pullTimeout)
 	defer cancel()
@@ -519,7 +520,7 @@ func (c *PullClient) Pull(ctx context.Context, peer string, req *node.PullReques
 		}
 
 		if tried {
-			if err := node.PullAttempt(ctx); err != nil {
+			if err := wire.PullAttempt(ctx); err != nil {
 				return nil, errors.Join(lastErr, err)
 			}
 		}
@@ -536,16 +537,16 @@ func (c *PullClient) Pull(ctx context.Context, peer string, req *node.PullReques
 			var other *OtherMachine
 			switch {
 			case errors.As(err, &icpt):
-				c.book.Mismatch(peer, addr, node.MismatchForeign, icpt.Issuer, time.Now())
+				c.book.Mismatch(peer, addr, addrbook.MismatchForeign, icpt.Issuer, time.Now())
 			case errors.As(err, &other):
-				c.book.Mismatch(peer, addr, node.MismatchOtherMachine, "", time.Now())
+				c.book.Mismatch(peer, addr, addrbook.MismatchOtherMachine, "", time.Now())
 			}
 			err = markDoError(err)
 			lastErr = err
 			if caller.Err() != nil {
 				break
 			}
-			if !errors.Is(err, node.ErrDialBudget) {
+			if !errors.Is(err, wire.ErrDialBudget) {
 				c.book.Failed(peer, addr, time.Now())
 			}
 			if ctx.Err() != nil {
@@ -560,12 +561,12 @@ func (c *PullClient) Pull(ctx context.Context, peer string, req *node.PullReques
 		return readPull(resp)
 	}
 	if refused && lastErr == errNoAddr {
-		return nil, node.ErrAddrRefused
+		return nil, wire.ErrAddrRefused
 	}
 	return nil, lastErr
 }
 
-func readPull(resp *http.Response) (*node.PullResponse, error) {
+func readPull(resp *http.Response) (*wire.PullResponse, error) {
 	defer resp.Body.Close()
 	var retry time.Duration
 	if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s > 0 && s <= 3600 {
@@ -574,15 +575,15 @@ func readPull(resp *http.Response) (*node.PullResponse, error) {
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxPullResp+1))
 	if err != nil {
 		if resp.StatusCode != http.StatusOK {
-			return nil, node.DecodePullError(resp.StatusCode, nil, retry)
+			return nil, wire.DecodePullError(resp.StatusCode, nil, retry)
 		}
-		return nil, node.AsTransport(err)
+		return nil, wire.AsTransport(err)
 	}
 	if int64(len(b)) > maxPullResp {
 		return nil, errors.New("peer: pull response too large")
 	}
 	if resp.StatusCode == http.StatusOK {
-		return node.DecodePullResponse(b)
+		return wire.DecodePullResponse(b)
 	}
-	return nil, node.DecodePullError(resp.StatusCode, b, retry)
+	return nil, wire.DecodePullError(resp.StatusCode, b, retry)
 }

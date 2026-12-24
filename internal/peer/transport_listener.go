@@ -8,7 +8,7 @@ import (
 	"net"
 	"time"
 
-	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/addrbook"
 )
 
 func (l *limitListener) throttled(srcs []srcCount) bool {
@@ -66,7 +66,7 @@ func newLimitListener(ln net.Listener, cfg *tls.Config, id *Identity, member fun
 	ctx, stop := context.WithCancel(context.Background())
 	l := &limitListener{raw: ln, cfg: cfg, id: id, member: member, ready: make(chan net.Conn), errc: make(chan error, 1),
 		ctx: ctx, stop: stop, perKey: map[string]int{}, per: map[string]int{}, knownPer: map[string]int{},
-		recent: node.NewRecent[time.Time](maxKnownSources)}
+		recent: addrbook.NewRecent[time.Time](maxKnownSources)}
 	l.wg.Go(l.run)
 	return l
 }

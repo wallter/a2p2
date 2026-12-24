@@ -1,4 +1,4 @@
-package node
+package wire
 
 import "testing"
 
@@ -10,6 +10,6 @@ func FuzzDecodeDialBackAndJoin(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte) {
 		_, _ = DecodeDialBackRequest(data)
 		_, _ = DecodeDialBackResponse(data, []string{"127.0.0.1:7423"})
-		_, _ = decodeJoinRequest(data)
+		_, _ = DecodeJoinRequest(data)
 	})
 }

@@ -10,7 +10,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 const (
@@ -42,10 +44,6 @@ type ConnectIn struct {
 	Local string `json:"local,omitempty"`
 }
 
-type DialBackTransport interface {
-	DialBack(ctx context.Context, peer string, addrs []string) (*DialBackResponse, error)
-}
-
 var (
 	ReachEvery = time.Hour
 
@@ -57,19 +55,22 @@ var (
 	InboundFor = 10 * time.Minute
 )
 
+// timeFormat is how a time is written in an answer of the local interface.
+const timeFormat = "2006-01-02T15:04:05.000Z"
+
 type ReachOpts struct {
 	Self string
 
 	Members func() []string
 
-	Book *AddrBook
+	Book *addrbook.Book
 
 	Addrs func() []string
 	Now   func() time.Time
 }
 
 type Reacher struct {
-	t DialBackTransport
+	t wire.DialBackTransport
 	o ReachOpts
 
 	mu    sync.Mutex
@@ -86,7 +87,7 @@ type inbound struct {
 	local string
 }
 
-func NewReacher(t DialBackTransport, o ReachOpts) *Reacher {
+func NewReacher(t wire.DialBackTransport, o ReachOpts) *Reacher {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
@@ -166,22 +167,6 @@ func (r *Reacher) ConnectedIn(node, local string) {
 
 const maxInbound = 1024
 
-const (
-	FamilyIPv4 = "IPv4"
-	FamilyIPv6 = "IPv6"
-)
-
-func AddrFamily(addr string) string {
-	ap, ok := literalAddr(addr)
-	switch {
-	case !ok:
-		return ""
-	case ap.Addr().Is4():
-		return FamilyIPv4
-	}
-	return FamilyIPv6
-}
-
 func (r *Reacher) Check(ctx context.Context, peers []string, force bool) Reach {
 	return r.CheckFamilies(ctx, r.candidates(peers), force)
 }
@@ -198,13 +183,13 @@ func (r *Reacher) candidates(peers []string) map[string][]string {
 			continue
 		}
 		if r.o.Book == nil {
-			by[FamilyIPv4] = append(by[FamilyIPv4], p)
-			by[FamilyIPv6] = append(by[FamilyIPv6], p)
+			by[addrbook.FamilyIPv4] = append(by[addrbook.FamilyIPv4], p)
+			by[addrbook.FamilyIPv6] = append(by[addrbook.FamilyIPv6], p)
 			continue
 		}
 		seen := map[string]bool{}
 		for _, d := range r.o.Book.Dial(p) {
-			f := AddrFamily(d.Addr)
+			f := addrbook.Family(d.Addr)
 			if f == "" || seen[f] {
 				continue
 			}
@@ -233,8 +218,8 @@ func (r *Reacher) CheckFamilies(ctx context.Context, by map[string][]string, for
 	var notChecked []string
 	asked := false
 	var addrs []string
-	for _, f := range []string{FamilyIPv4, FamilyIPv6} {
-		fam := slices.DeleteFunc(slices.Clone(all), func(a string) bool { return AddrFamily(a) != f })
+	for _, f := range []string{addrbook.FamilyIPv4, addrbook.FamilyIPv6} {
+		fam := slices.DeleteFunc(slices.Clone(all), func(a string) bool { return addrbook.Family(a) != f })
 		if len(fam) == 0 {
 			continue
 		}
@@ -308,7 +293,7 @@ func (r *Reacher) CheckFamilies(ctx context.Context, by map[string][]string, for
 func askList(base []string) []string {
 	var out []string
 	for _, a := range base {
-		if AddrFamily(a) != "" && !slices.Contains(out, a) && len(out) < MaxAddrs {
+		if addrbook.Family(a) != "" && !slices.Contains(out, a) && len(out) < wire.MaxAddrs {
 			out = append(out, a)
 		}
 	}
@@ -336,7 +321,7 @@ func (a *roundResult) merge(b roundResult) {
 func (r *Reacher) round(ctx context.Context, peers, addrs []string) roundResult {
 	type answer struct {
 		peer string
-		resp *DialBackResponse
+		resp *wire.DialBackResponse
 		err  error
 	}
 	answers := make([]answer, len(peers))
@@ -397,14 +382,14 @@ func (r *Reacher) set(x Reach, conclusive bool, from time.Time) {
 }
 
 func dialBackErrText(err error) string {
-	var pe *PullError
+	var pe *wire.PullError
 	if errors.As(err, &pe) {
 		switch {
 		case pe.Status == 404:
 			return "it runs an a2p2 without the dial-back"
-		case pe.Code == CodeRateLimited:
+		case pe.Code == wire.CodeRateLimited:
 			return "it asked to wait (rate limited)"
-		case pe.Code == CodeNotMember:
+		case pe.Code == wire.CodeNotMember:
 			return "it does not count this machine as a member"
 		}
 		return pe.Code

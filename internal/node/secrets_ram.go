@@ -6,6 +6,8 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type secretRAM struct {
@@ -56,7 +58,7 @@ func (s *secretRAM) addLocked(k secretKey, role secretRole, author string, allow
 	switch {
 	case len(data) == 0:
 		return errSecretEmpty
-	case len(data) > SecretMaxBytes:
+	case len(data) > wire.SecretMaxBytes:
 		return errSecretTooLarge
 	}
 	if _, dead := s.tombs[secretMsg{k.Room, k.Msg}]; dead {

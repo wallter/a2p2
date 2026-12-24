@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/wallter/a2p2/internal/display"
 	"net"
 	"net/netip"
 	"runtime"
@@ -14,17 +13,10 @@ import (
 	"strings"
 	"sync"
 	"time"
-)
 
-const (
-	ProbeReached     = "reached"
-	ProbeRefused     = "refused"
-	ProbeTimeout     = "timed_out"
-	ProbeWrongKey    = "wrong_key"
-	ProbeNotA2P2     = "not_a2p2"
-	ProbeIntercepted = "intercepted"
-	ProbeUnreachable = "unreachable"
-	ProbeNotTried    = "not_tried"
+	"github.com/wallter/a2p2/internal/addrbook"
+	"github.com/wallter/a2p2/internal/display"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 const (
@@ -32,30 +24,13 @@ const (
 	probeParallel = 8
 )
 
-type AddrCheck struct {
-	Addr   string `json:"addr"`
-	Result string `json:"result"`
-	MS     int64  `json:"ms"`
-
-	Node   string `json:"node,omitempty"`
-	Detail string `json:"detail,omitempty"`
-
-	Issuer string `json:"issuer,omitempty"`
-
-	OnLink bool `json:"on_link,omitempty"`
-}
-
-type Prober interface {
-	Probe(ctx context.Context, node, addr string) AddrCheck
-}
-
 type MemberCheck struct {
-	Room      string      `json:"room"`
-	RoomLabel string      `json:"room_label"`
-	Node      string      `json:"node"`
-	Name      string      `json:"name,omitempty"`
-	Reached   bool        `json:"reached"`
-	Addrs     []AddrCheck `json:"addrs"`
+	Room      string           `json:"room"`
+	RoomLabel string           `json:"room_label"`
+	Node      string           `json:"node"`
+	Name      string           `json:"name,omitempty"`
+	Reached   bool             `json:"reached"`
+	Addrs     []wire.AddrCheck `json:"addrs"`
 
 	ConnectsIn *ConnectIn `json:"connects_in,omitempty"`
 }
@@ -119,14 +94,14 @@ func (s *Surface) NetCheck(ctx context.Context) (NetCheck, error) {
 		}
 		for _, m := range r.Members {
 			if m.Node != s.m.ID {
-				mc := MemberCheck{Room: r.ID, RoomLabel: cmp.Or(shown[r.ID], r.Label), Node: m.Node, Name: m.Name, Addrs: []AddrCheck{}}
+				mc := MemberCheck{Room: r.ID, RoomLabel: cmp.Or(shown[r.ID], r.Label), Node: m.Node, Name: m.Name, Addrs: []wire.AddrCheck{}}
 				nc.Members = append(nc.Members, mc)
 			}
 		}
 	}
 
 	type key struct{ node, addr string }
-	results := map[key]AddrCheck{}
+	results := map[key]wire.AddrCheck{}
 	var todo []key
 	for _, m := range nc.Members {
 		if s.book == nil {
@@ -139,10 +114,10 @@ func (s *Surface) NetCheck(ctx context.Context) (NetCheck, error) {
 			}
 			if _, why := s.book.Rule(m.Node, a); why != "" {
 
-				results[k] = AddrCheck{Addr: a, Result: ProbeNotTried, Detail: NotDialledDetail(why)}
+				results[k] = wire.AddrCheck{Addr: a, Result: wire.ProbeNotTried, Detail: NotDialledDetail(why)}
 				continue
 			}
-			results[k] = AddrCheck{Addr: a, Result: ProbeNotTried, Detail: "over the limit of one check"}
+			results[k] = wire.AddrCheck{Addr: a, Result: wire.ProbeNotTried, Detail: "over the limit of one check"}
 			if len(todo) < maxProbes && s.probe != nil {
 				todo = append(todo, k)
 			}
@@ -172,11 +147,11 @@ func (s *Surface) NetCheck(ctx context.Context) (NetCheck, error) {
 			for _, a := range s.book.Addrs(m.Node) {
 				if r, ok := results[key{m.Node, a}]; ok {
 					m.Addrs = append(m.Addrs, r)
-					m.Reached = m.Reached || r.Result == ProbeReached
-					if r.Result == ProbeReached {
+					m.Reached = m.Reached || r.Result == wire.ProbeReached
+					if r.Result == wire.ProbeReached {
 						s.book.Worked(m.Node, a)
 					}
-					if f := AddrFamily(a); r.Result == ProbeReached && f != "" && !slices.Contains(byFamily[f], m.Node) {
+					if f := addrbook.Family(a); r.Result == wire.ProbeReached && f != "" && !slices.Contains(byFamily[f], m.Node) {
 						byFamily[f] = append(byFamily[f], m.Node)
 					}
 				}
@@ -211,26 +186,26 @@ func NotDialledDetail(why string) string {
 	return "not dialled: " + why + ", on another machine's word (only an invite's address is dialled as given)"
 }
 
-func (s *Surface) probeMember(ctx context.Context, node, addr string) AddrCheck {
+func (s *Surface) probeMember(ctx context.Context, node, addr string) wire.AddrCheck {
 	given, why := s.book.Rule(node, addr)
 	if why != "" {
-		return AddrCheck{Addr: addr, Result: ProbeNotTried, Detail: NotDialledDetail(why)}
+		return wire.AddrCheck{Addr: addr, Result: wire.ProbeNotTried, Detail: NotDialledDetail(why)}
 	}
-	targets, err := DialTargets(ctx, addr, given, s.resolve)
+	targets, err := addrbook.DialTargets(ctx, addr, given, s.resolve)
 	switch {
-	case errors.Is(err, ErrAddrRefused):
-		return AddrCheck{Addr: addr, Result: ProbeNotTried, Detail: RefusedNameDetail}
+	case errors.Is(err, wire.ErrAddrRefused):
+		return wire.AddrCheck{Addr: addr, Result: wire.ProbeNotTried, Detail: addrbook.RefusedNameDetail}
 	case err != nil:
-		return AddrCheck{Addr: addr, Result: ProbeUnreachable, Detail: "the name could not be looked up: " + err.Error()}
+		return wire.AddrCheck{Addr: addr, Result: wire.ProbeUnreachable, Detail: "the name could not be looked up: " + err.Error()}
 	}
-	var got AddrCheck
+	var got wire.AddrCheck
 	for _, t := range targets {
 		got = s.probe.Probe(ctx, node, t)
 		if t != addr {
 			got.Detail = strings.TrimSpace("at " + t + ": " + got.Detail)
 			got.Detail = strings.TrimSuffix(got.Detail, ":")
 		}
-		if got.Result == ProbeReached || ctx.Err() != nil {
+		if got.Result == wire.ProbeReached || ctx.Err() != nil {
 			break
 		}
 	}
@@ -253,8 +228,8 @@ func forwardLine(nc NetCheck) string {
 			continue
 		}
 		list := append([]string{a}, nc.Advertised...)
-		if len(list) > MaxAddrs {
-			list = list[:MaxAddrs]
+		if len(list) > wire.MaxAddrs {
+			list = list[:wire.MaxAddrs]
 		}
 		q := make([]string, len(list))
 		for i, l := range list {
@@ -270,22 +245,13 @@ var (
 	cgnat = netip.MustParsePrefix("100.64.0.0/10")
 )
 
-func InterceptedDetail(issuer string) string {
-	if issuer == "" {
-		return "the certificate there is not the other machine's own"
-	}
-	return "the certificate there claims the issuer \"" + issuer + "\"; it is not the other machine's own"
-}
-
-const MaxIssuerRunes = 64
-
 func issuerClause(issuer string) string {
 	if issuer == "" {
 		return ""
 	}
 	r := []rune(issuer)
-	if len(r) > MaxIssuerRunes {
-		issuer = string(r[:MaxIssuerRunes]) + "..."
+	if len(r) > wire.MaxIssuerRunes {
+		issuer = string(r[:wire.MaxIssuerRunes]) + "..."
 	}
 	return " Its certificate claims the issuer \"" + display.EscapeDisplay(issuer) + "\" (a name anyone can write)."
 }
@@ -305,8 +271,8 @@ func foreignBase(addr, peer, issuer string, pinned bool) string {
 
 const otherPeersMayWork = " Other addresses of this peer may still work: a2p2 net check tries each."
 
-func MismatchText(m AddrMismatch, peer string) string {
-	if m.Kind == MismatchOtherMachine {
+func MismatchText(m addrbook.Mismatch, peer string) string {
+	if m.Kind == addrbook.MismatchOtherMachine {
 		return "The address " + display.EscapeDisplay(m.Addr) + " answered as a different a2p2 machine than " +
 			display.EscapeDisplay(peer) + ". It may now belong to someone else, and a2p2 refused it." + otherPeersMayWork
 	}
@@ -393,10 +359,10 @@ func Advice(nc NetCheck) string {
 		return fmt.Sprintf("No member has said where it listens, and none has connected in within the last %d "+
 			"minutes: each may connect out only and be asleep or offline; nothing to fix on this machine.",
 			int(InboundFor/time.Minute))
-	case len(reached) == 0 && firstAddr(nc, ProbeIntercepted, false) != nil:
-		a := firstAddr(nc, ProbeIntercepted, false)
+	case len(reached) == 0 && firstAddr(nc, wire.ProbeIntercepted, false) != nil:
+		a := firstAddr(nc, wire.ProbeIntercepted, false)
 		return "No member could be reached. " + InterceptedAdvice(a.Addr, a.Issuer, true, true)
-	case len(reached) == 0 && firstAddr(nc, ProbeUnreachable, true) != nil:
+	case len(reached) == 0 && firstAddr(nc, wire.ProbeUnreachable, true) != nil:
 		return "No member could be reached. " + OnLinkAdviceFor(runtime.GOOS)
 	case len(reached) == 0:
 		return "No member could be reached from here: check that this network lets connections out (a firewall, " +
@@ -429,7 +395,7 @@ func Advice(nc NetCheck) string {
 	return "This machine reaches every member and they can reach it; nothing to do."
 }
 
-func firstAddr(nc NetCheck, result string, onLink bool) *AddrCheck {
+func firstAddr(nc NetCheck, result string, onLink bool) *wire.AddrCheck {
 	for _, m := range nc.Members {
 		for i := range m.Addrs {
 			if a := &m.Addrs[i]; a.Result == result && (!onLink || a.OnLink) {

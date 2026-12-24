@@ -10,7 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type fakeNet struct {
@@ -41,7 +43,7 @@ func (f *fakeNet) tried() [][2]string {
 	return slices.Clone(f.tries)
 }
 
-func init() { DialBackTimeout = 300 * time.Millisecond }
+func init() { wire.DialBackTimeout = 300 * time.Millisecond }
 
 func dialBackRoom(t *testing.T) (a, b, c *lnode, fn *fakeNet, srv *DialBackServer) {
 	clock := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
@@ -58,9 +60,9 @@ type memDialBack struct {
 	source string
 }
 
-func (m memDialBack) DialBack(ctx context.Context, peer string, addrs []string) (*DialBackResponse, error) {
-	b, _ := json.Marshal(DialBackRequest{V: PullVersion, Addrs: addrs})
-	q, perr := DecodeDialBackRequest(b)
+func (m memDialBack) DialBack(ctx context.Context, peer string, addrs []string) (*wire.DialBackResponse, error) {
+	b, _ := json.Marshal(wire.DialBackRequest{V: wire.PullVersion, Addrs: addrs})
+	q, perr := wire.DecodeDialBackRequest(b)
 	if perr != nil {
 		return nil, perr
 	}
@@ -69,7 +71,7 @@ func (m memDialBack) DialBack(ctx context.Context, peer string, addrs []string) 
 		return nil, perr
 	}
 	out, _ := json.Marshal(resp)
-	return DecodeDialBackResponse(out, addrs)
+	return wire.DecodeDialBackResponse(out, addrs)
 }
 
 func TestDialBackReachesOnlyTheAskersOwnKeyAndReportsTheSourceSeen(t *testing.T) {
@@ -119,11 +121,11 @@ func TestADialBackDialsOnlyTheSourceAddressOnAtMostTwoPorts(t *testing.T) {
 		[]string{"192.0.2.50:22"}); err != nil || !slices.Equal(got.NotTried, []string{"192.0.2.50:22"}) {
 		t.Fatalf("other address only: %+v %v", got, err)
 	}
-	if d := time.Since(start); d > 10*DialBackTimeout {
+	if d := time.Since(start); d > 10*wire.DialBackTimeout {
 		t.Fatalf("took %s", d)
 	}
 
-	if _, perr := DecodeDialBackRequest([]byte(`{"v":3,"addrs":["198.51.100.2:7423","[::ffff:198.51.100.2]:7423"]}`)); perr == nil {
+	if _, perr := wire.DecodeDialBackRequest([]byte(`{"v":3,"addrs":["198.51.100.2:7423","[::ffff:198.51.100.2]:7423"]}`)); perr == nil {
 		t.Fatal("accepted a repeat written two ways")
 	}
 }
@@ -134,18 +136,18 @@ func TestDialBackAnswersAtTheDeadlineUnlessEveryAddressWasReached(t *testing.T) 
 	ask := func(addrs ...string) time.Duration {
 		start := time.Now()
 		if _, perr := srv.DialBack(context.Background(), b.id, "203.0.113.9:1",
-			&DialBackRequest{V: PullVersion, Addrs: addrs}); perr != nil {
+			&wire.DialBackRequest{V: wire.PullVersion, Addrs: addrs}); perr != nil {
 			t.Fatal(perr)
 		}
 		return time.Since(start)
 	}
-	if d := ask("203.0.113.9:7424"); d < DialBackTimeout {
-		t.Fatalf("a refused port answered in %s, before the %s deadline", d, DialBackTimeout)
+	if d := ask("203.0.113.9:7424"); d < wire.DialBackTimeout {
+		t.Fatalf("a refused port answered in %s, before the %s deadline", d, wire.DialBackTimeout)
 	}
-	if d := ask("203.0.113.9:7423", "203.0.113.9:7424"); d < DialBackTimeout {
+	if d := ask("203.0.113.9:7423", "203.0.113.9:7424"); d < wire.DialBackTimeout {
 		t.Fatalf("one of two reached: answered in %s", d)
 	}
-	if d := ask("203.0.113.9:7423"); d >= DialBackTimeout {
+	if d := ask("203.0.113.9:7423"); d >= wire.DialBackTimeout {
 		t.Fatalf("all reached, yet answered at the deadline (%s)", d)
 	}
 }
@@ -161,11 +163,11 @@ func TestADialBackAnswerSaysOnlyAPlainIPAddressSeen(t *testing.T) {
 		`{"v":3,"not_tried":["192.0.2.9:1"]}`,
 		`{"v":3,"reached":["192.0.2.1:1"],"not_tried":["192.0.2.1:1"]}`,
 	} {
-		if _, err := DecodeDialBackResponse([]byte(body), asked); err == nil {
+		if _, err := wire.DecodeDialBackResponse([]byte(body), asked); err == nil {
 			t.Errorf("accepted %s", body)
 		}
 	}
-	got, err := DecodeDialBackResponse([]byte(`{"v":3,"saw":"::ffff:203.0.113.9","not_tried":["192.0.2.1:2"]}`), asked)
+	got, err := wire.DecodeDialBackResponse([]byte(`{"v":3,"saw":"::ffff:203.0.113.9","not_tried":["192.0.2.1:2"]}`), asked)
 	if err != nil || got.Saw != "203.0.113.9" {
 		t.Fatalf("%+v %v", got, err)
 	}
@@ -174,9 +176,9 @@ func TestADialBackAnswerSaysOnlyAPlainIPAddressSeen(t *testing.T) {
 func TestDialBackIsRefusedToAMachineThatSharesNoRoomAndDialsNothing(t *testing.T) {
 	a, _, c, fn, srv := dialBackRoom(t)
 	for _, from := range []string{c.id, a.id, "not a key"} {
-		q := &DialBackRequest{V: PullVersion, Addrs: []string{"198.51.100.3:7423"}}
+		q := &wire.DialBackRequest{V: wire.PullVersion, Addrs: []string{"198.51.100.3:7423"}}
 		if _, perr := srv.DialBack(context.Background(), from, "203.0.113.9:1", q); perr == nil || perr.Status != 403 ||
-			perr.Code != CodeNotMember {
+			perr.Code != wire.CodeNotMember {
 			t.Fatalf("from %s: %v", core.ShortNode(from), perr)
 		}
 	}
@@ -202,16 +204,16 @@ func TestDialBackRequestsAreStrictAndNameNoHosts(t *testing.T) {
 		`{"v":3,"Addrs":["198.51.100.1:7423"]}`,
 		`{"v":3,"addrs":null}`,
 	} {
-		if _, perr := DecodeDialBackRequest([]byte(body)); perr == nil || perr.Status != 400 {
+		if _, perr := wire.DecodeDialBackRequest([]byte(body)); perr == nil || perr.Status != 400 {
 			t.Errorf("accepted %s", body)
 		}
 	}
-	if q, perr := DecodeDialBackRequest([]byte(`{"v":3,"addrs":["198.51.100.1:7423","[2001:db8::1]:7423"],"x":1}`)); perr != nil ||
+	if q, perr := wire.DecodeDialBackRequest([]byte(`{"v":3,"addrs":["198.51.100.1:7423","[2001:db8::1]:7423"],"x":1}`)); perr != nil ||
 		len(q.Addrs) != 2 {
 		t.Fatalf("refused a good request: %v", perr)
 	}
 
-	if _, err := DecodeDialBackResponse([]byte(`{"v":3,"reached":["192.0.2.1:1"]}`), []string{"192.0.2.1:2"}); err == nil {
+	if _, err := wire.DecodeDialBackResponse([]byte(`{"v":3,"reached":["192.0.2.1:1"]}`), []string{"192.0.2.1:2"}); err == nil {
 		t.Fatal("accepted a reached address that was not asked")
 	}
 }
@@ -220,7 +222,7 @@ func TestDialBackNeverDialsLoopbackOrSpecialAddressesForARemoteAsker(t *testing.
 	_, b, _, fn, srv := dialBackRoom(t)
 	special := []string{"127.0.0.1:7423", "[::1]:7423", "0.0.0.0:7423", "224.0.0.1:7423", "169.254.1.1:7423",
 		"255.255.255.255:7423", "[ff02::1]:7423", "[fe80::1]:7423"}
-	q := &DialBackRequest{V: PullVersion, Addrs: special}
+	q := &wire.DialBackRequest{V: wire.PullVersion, Addrs: special}
 	if _, perr := srv.DialBack(context.Background(), b.id, "203.0.113.9:1", q); perr != nil {
 		t.Fatal(perr)
 	}
@@ -230,13 +232,13 @@ func TestDialBackNeverDialsLoopbackOrSpecialAddressesForARemoteAsker(t *testing.
 
 	fn.at["127.0.0.1:7423"] = b.id
 	resp, perr := srv.DialBack(context.Background(), b.id, "127.0.0.1:50000",
-		&DialBackRequest{V: PullVersion, Addrs: []string{"127.0.0.1:7423"}})
+		&wire.DialBackRequest{V: wire.PullVersion, Addrs: []string{"127.0.0.1:7423"}})
 	if perr != nil || len(resp.Reached) != 0 || len(fn.tried()) != 0 {
 		t.Fatalf("loopback asker: %+v %v, dialled %v", resp, perr, fn.tried())
 	}
 	fn.at["203.0.113.9:22"], fn.at["203.0.113.9:443"] = b.id, b.id
 	resp, perr = srv.DialBack(context.Background(), b.id, "203.0.113.9:1",
-		&DialBackRequest{V: PullVersion, Addrs: []string{"203.0.113.9:22", "203.0.113.9:443"}})
+		&wire.DialBackRequest{V: wire.PullVersion, Addrs: []string{"203.0.113.9:22", "203.0.113.9:443"}})
 	if perr != nil || !slices.Equal(resp.Reached, []string{"203.0.113.9:443"}) || len(fn.tried()) != 1 || fn.tried()[0][0] != "203.0.113.9:443" {
 		t.Fatalf("ports of the source address: %+v %v, dialled %v", resp, perr, fn.tried())
 	}
@@ -258,9 +260,9 @@ func TestDialBackIsRateLimitedPerPeerAndForTheWholeMachine(t *testing.T) {
 	defer func(v float64) { dialBackAllBurst = v }(dialBackAllBurst)
 	dialBackAllBurst = 6
 	fn.at["203.0.113.9:7423"] = b.id
-	ask := func(from string) *PullError {
+	ask := func(from string) *wire.PullError {
 		_, perr := srv.DialBack(context.Background(), from, "203.0.113.9:1",
-			&DialBackRequest{V: PullVersion, Addrs: []string{"203.0.113.9:7423"}})
+			&wire.DialBackRequest{V: wire.PullVersion, Addrs: []string{"203.0.113.9:7423"}})
 		return perr
 	}
 	for i := range 4 {
@@ -293,8 +295,8 @@ func TestDialBackIsRateLimitedPerPeerAndForTheWholeMachine(t *testing.T) {
 
 func TestDialBackServesAtMostFourRequestsAtOnce(t *testing.T) {
 	a, b, _, fn, srv := dialBackRoom(t)
-	defer func(d time.Duration) { DialBackTimeout = d }(DialBackTimeout)
-	DialBackTimeout = 10 * time.Second
+	defer func(d time.Duration) { wire.DialBackTimeout = d }(wire.DialBackTimeout)
+	wire.DialBackTimeout = 10 * time.Second
 	fn.block = make(chan struct{})
 
 	fn.at["203.0.113.9:7423"] = b.id
@@ -304,7 +306,7 @@ func TestDialBackServesAtMostFourRequestsAtOnce(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			_, _ = srv.DialBack(context.Background(), b.id, "203.0.113.9:1",
-				&DialBackRequest{V: PullVersion, Addrs: []string{"203.0.113.9:7423"}})
+				&wire.DialBackRequest{V: wire.PullVersion, Addrs: []string{"203.0.113.9:7423"}})
 		}()
 	}
 	for deadline := time.Now().Add(5 * time.Second); len(fn.tried()) < dialBackConcurrent; time.Sleep(time.Millisecond) {
@@ -314,7 +316,7 @@ func TestDialBackServesAtMostFourRequestsAtOnce(t *testing.T) {
 	}
 	*a.clock = a.clock.Add(time.Hour)
 	_, perr := srv.DialBack(context.Background(), b.id, "203.0.113.9:1",
-		&DialBackRequest{V: PullVersion, Addrs: []string{"203.0.113.9:7423"}})
+		&wire.DialBackRequest{V: wire.PullVersion, Addrs: []string{"203.0.113.9:7423"}})
 	close(fn.block)
 	wg.Wait()
 	if perr == nil || perr.Status != 429 {
@@ -324,12 +326,12 @@ func TestDialBackServesAtMostFourRequestsAtOnce(t *testing.T) {
 
 type fakeDialBack struct {
 	mu    sync.Mutex
-	resp  map[string]*DialBackResponse
+	resp  map[string]*wire.DialBackResponse
 	err   map[string]error
 	asked []string
 }
 
-func (f *fakeDialBack) DialBack(_ context.Context, peer string, addrs []string) (*DialBackResponse, error) {
+func (f *fakeDialBack) DialBack(_ context.Context, peer string, addrs []string) (*wire.DialBackResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.asked = append(f.asked, peer)
@@ -339,27 +341,27 @@ func (f *fakeDialBack) DialBack(_ context.Context, peer string, addrs []string) 
 	if r := f.resp[peer]; r != nil {
 		return r, nil
 	}
-	return &DialBackResponse{V: PullVersion}, nil
+	return &wire.DialBackResponse{V: wire.PullVersion}, nil
 }
 
 func TestReachIsYesNoOrUnknownFromTheAnswersAndAsksAPeerAtMostHourly(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
-	f := &fakeDialBack{resp: map[string]*DialBackResponse{}, err: map[string]error{}}
+	f := &fakeDialBack{resp: map[string]*wire.DialBackResponse{}, err: map[string]error{}}
 	r := NewReacher(f, ReachOpts{Members: func() []string { return []string{"p1", "p2"} },
 		Addrs: func() []string { return []string{"198.51.100.2:7423"} }, Now: func() time.Time { return now }})
 	if got := r.Get(); got.State != ReachUnknown {
 		t.Fatalf("before any check: %+v", got)
 	}
 
-	f.err["p1"], f.err["p2"] = pullErr(404, CodeUnavailable, ""), errors.New("refused")
+	f.err["p1"], f.err["p2"] = wire.Refuse(404, wire.CodeUnavailable, ""), errors.New("refused")
 	if got := r.Check(context.Background(), []string{"p1", "p2"}, false); got.State != ReachUnknown ||
 		!strings.Contains(got.Why, "without the dial-back") {
 		t.Fatalf("no answers: %+v", got)
 	}
 
 	f.err = map[string]error{}
-	f.resp["p1"] = &DialBackResponse{V: PullVersion, Reached: []string{"198.51.100.2:7423"}, Saw: "203.0.113.9"}
+	f.resp["p1"] = &wire.DialBackResponse{V: wire.PullVersion, Reached: []string{"198.51.100.2:7423"}, Saw: "203.0.113.9"}
 	asked := len(f.asked)
 	r.Check(context.Background(), []string{"p1", "p2"}, false)
 	if len(f.asked) != asked {
@@ -380,7 +382,7 @@ func TestReachIsYesNoOrUnknownFromTheAnswersAndAsksAPeerAtMostHourly(t *testing.
 
 	now = now.Add(ReachEvery)
 	f.err = map[string]error{}
-	f.resp = map[string]*DialBackResponse{}
+	f.resp = map[string]*wire.DialBackResponse{}
 	if got := r.Check(context.Background(), []string{"p1", "p2"}, false); got.State != ReachNo || !strings.Contains(got.Why, "2 member(s) tried") {
 		t.Fatalf("not reached: %+v", got)
 	}
@@ -390,8 +392,8 @@ func TestReachAsksAMemberThatDidNotAnswerAgainAfterTenMinutesAndOthersFirst(t *t
 	t.Parallel()
 	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 	const addr = "198.51.100.2:7423"
-	yes := &DialBackResponse{V: PullVersion, Reached: []string{addr}}
-	f := &fakeDialBack{resp: map[string]*DialBackResponse{"p4": yes}, err: map[string]error{}}
+	yes := &wire.DialBackResponse{V: wire.PullVersion, Reached: []string{addr}}
+	f := &fakeDialBack{resp: map[string]*wire.DialBackResponse{"p4": yes}, err: map[string]error{}}
 	for _, p := range []string{"p1", "p2", "p3", "p4"} {
 		f.err[p] = errors.New("down")
 	}
@@ -423,10 +425,10 @@ func TestReachAsksAMemberThatDidNotAnswerAgainAfterTenMinutesAndOthersFirst(t *t
 }
 
 type slowDialBack struct {
-	first, second func() (*DialBackResponse, error)
+	first, second func() (*wire.DialBackResponse, error)
 }
 
-func (s *slowDialBack) DialBack(context.Context, string, []string) (*DialBackResponse, error) {
+func (s *slowDialBack) DialBack(context.Context, string, []string) (*wire.DialBackResponse, error) {
 	f := s.first
 	s.first = s.second
 	return f()
@@ -435,16 +437,16 @@ func (s *slowDialBack) DialBack(context.Context, string, []string) (*DialBackRes
 func TestAnOlderReachabilityCheckThatEndsLaterDoesNotReplaceANewerOne(t *testing.T) {
 	t.Parallel()
 	const addr = "198.51.100.2:7423"
-	for name, late := range map[string]func() (*DialBackResponse, error){
-		"no answer": func() (*DialBackResponse, error) { return nil, errors.New("timeout") },
-		"no":        func() (*DialBackResponse, error) { return &DialBackResponse{V: PullVersion}, nil },
+	for name, late := range map[string]func() (*wire.DialBackResponse, error){
+		"no answer": func() (*wire.DialBackResponse, error) { return nil, errors.New("timeout") },
+		"no":        func() (*wire.DialBackResponse, error) { return &wire.DialBackResponse{V: wire.PullVersion}, nil },
 	} {
 		now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 		var r *Reacher
-		s := &slowDialBack{second: func() (*DialBackResponse, error) {
-			return &DialBackResponse{V: PullVersion, Reached: []string{addr}}, nil
+		s := &slowDialBack{second: func() (*wire.DialBackResponse, error) {
+			return &wire.DialBackResponse{V: wire.PullVersion, Reached: []string{addr}}, nil
 		}}
-		s.first = func() (*DialBackResponse, error) {
+		s.first = func() (*wire.DialBackResponse, error) {
 			now = now.Add(time.Second)
 			if got := r.Check(t.Context(), []string{"p"}, true); got.State != ReachYes {
 				t.Errorf("the newer check: %+v", got)
@@ -469,12 +471,12 @@ func TestNetCheckTriesEachMemberAndAsksThoseReachedToDialBack(t *testing.T) {
 			a.change(r.ID, Change{Kind: core.EntryAdd, Target: c.id, Name: "cee", History: true})
 		}
 	}
-	book := NewAddrBook()
+	book := addrbook.NewBook()
 	book.Replace(b.id, []string{"198.51.100.2:7423", "198.51.100.20:7423"}, *a.clock)
 	book.Replace(c.id, []string{"198.51.100.3:7423"}, *a.clock)
-	pr := fakeProber{b.id + " 198.51.100.2:7423": ProbeReached, b.id + " 198.51.100.20:7423": ProbeTimeout,
-		c.id + " 198.51.100.3:7423": ProbeRefused}
-	f := &fakeDialBack{resp: map[string]*DialBackResponse{b.id: {V: PullVersion, Reached: []string{"198.51.100.1:7423"}}}}
+	pr := fakeProber{b.id + " 198.51.100.2:7423": wire.ProbeReached, b.id + " 198.51.100.20:7423": wire.ProbeTimeout,
+		c.id + " 198.51.100.3:7423": wire.ProbeRefused}
+	f := &fakeDialBack{resp: map[string]*wire.DialBackResponse{b.id: {V: wire.PullVersion, Reached: []string{"198.51.100.1:7423"}}}}
 	reach := NewReacher(f, ReachOpts{Members: a.r.OtherMembers, Book: book,
 		Addrs: func() []string { return []string{"198.51.100.1:7423"} }})
 	s, err := OpenSurface(context.Background(), a.m, a.r, SurfaceOpts{Name: "a", Book: book,
@@ -493,11 +495,11 @@ func TestNetCheckTriesEachMemberAndAsksThoseReachedToDialBack(t *testing.T) {
 	for _, m := range nc.Members {
 		switch m.Node {
 		case b.id:
-			if !m.Reached || len(m.Addrs) != 2 || m.Addrs[0].Result != ProbeReached || m.Addrs[1].Result != ProbeTimeout {
+			if !m.Reached || len(m.Addrs) != 2 || m.Addrs[0].Result != wire.ProbeReached || m.Addrs[1].Result != wire.ProbeTimeout {
 				t.Fatalf("b: %+v", m)
 			}
 		case c.id:
-			if m.Reached || len(m.Addrs) != 1 || m.Addrs[0].Result != ProbeRefused {
+			if m.Reached || len(m.Addrs) != 1 || m.Addrs[0].Result != wire.ProbeRefused {
 				t.Fatalf("c: %+v", m)
 			}
 		}
@@ -513,7 +515,7 @@ func TestNetCheckTriesEachMemberAndAsksThoseReachedToDialBack(t *testing.T) {
 
 func TestNetCheckWithNetworkingOffTriesNothing(t *testing.T) {
 	a, b, _, _, _ := dialBackRoom(t)
-	book := NewAddrBook()
+	book := addrbook.NewBook()
 	book.Replace(b.id, []string{"198.51.100.2:7423"}, *a.clock)
 	pr := fakeProber{}
 	s, err := OpenSurface(context.Background(), a.m, a.r, SurfaceOpts{Name: "a", Book: book, Probe: pr})
@@ -531,12 +533,12 @@ func TestNetCheckWithNetworkingOffTriesNothing(t *testing.T) {
 
 type fakeProber map[string]string
 
-func (f fakeProber) Probe(_ context.Context, node, addr string) AddrCheck {
+func (f fakeProber) Probe(_ context.Context, node, addr string) wire.AddrCheck {
 	r, ok := f[node+" "+addr]
 	if !ok {
 		panic("probed " + addr + " unexpectedly")
 	}
-	return AddrCheck{Addr: addr, Result: r, MS: 1}
+	return wire.AddrCheck{Addr: addr, Result: r, MS: 1}
 }
 
 func TestNetCheckAdviceSaysWhatToDoInEachSituation(t *testing.T) {
@@ -569,7 +571,7 @@ func TestNetCheckAdviceSaysWhatToDoInEachSituation(t *testing.T) {
 
 func TestAutomaticDialBackSpreadsChecksAcrossThirtyMembers(t *testing.T) {
 	t.Parallel()
-	book := NewAddrBook()
+	book := addrbook.NewBook()
 	addrs := []string{"192.0.2.1:7423", "[2001:db8::1]:7423"}
 	var members []string
 	for i := range 30 {
@@ -581,7 +583,7 @@ func TestAutomaticDialBackSpreadsChecksAcrossThirtyMembers(t *testing.T) {
 		}
 	}
 	for _, addr := range addrs {
-		t.Run(AddrFamily(addr), func(t *testing.T) {
+		t.Run(addrbook.Family(addr), func(t *testing.T) {
 			load := map[string]int{}
 			for i, self := range members {
 				f := &fakeDialBack{}
@@ -606,7 +608,7 @@ func TestAutomaticDialBackSpreadsChecksAcrossThirtyMembers(t *testing.T) {
 
 func TestDialBackPrefersVerifiedAddressesInTheRequestedFamily(t *testing.T) {
 	t.Parallel()
-	book := NewAddrBook()
+	book := addrbook.NewBook()
 	const v4, v6 = "192.0.2.1:7423", "[2001:db8::1]:7423"
 	for _, p := range []string{"a", "b", "c", "d"} {
 		book.Learn(p, []string{v4, v6, "192.0.2.2:7423"}, time.Time{})
@@ -618,8 +620,8 @@ func TestDialBackPrefersVerifiedAddressesInTheRequestedFamily(t *testing.T) {
 	book.Failed("d", v4, time.Now())
 	r := NewReacher(&fakeDialBack{}, ReachOpts{Self: "b", Book: book})
 	by := r.candidates([]string{"d", "c", "b", "d", "a", "missing"})
-	if !slices.Equal(by[FamilyIPv4], []string{"a", "c", "d"}) ||
-		!slices.Equal(by[FamilyIPv6], []string{"d", "c", "a"}) {
+	if !slices.Equal(by[addrbook.FamilyIPv4], []string{"a", "c", "d"}) ||
+		!slices.Equal(by[addrbook.FamilyIPv6], []string{"d", "c", "a"}) {
 		t.Fatalf("candidates by family: %v", by)
 	}
 }

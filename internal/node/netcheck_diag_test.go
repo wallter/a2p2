@@ -5,11 +5,14 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/wallter/a2p2/internal/addrbook"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
-type answerProber map[string]AddrCheck
+type answerProber map[string]wire.AddrCheck
 
-func (f answerProber) Probe(_ context.Context, node, addr string) AddrCheck {
+func (f answerProber) Probe(_ context.Context, node, addr string) wire.AddrCheck {
 	r, ok := f[node+" "+addr]
 	if !ok {
 		panic("probed " + addr + " unexpectedly")
@@ -24,18 +27,18 @@ func TestMemberNetCheckClosesWithTheInterceptedAndOnLinkAdvice(t *testing.T) {
 	addr := "198.51.100.2:7423"
 	for _, c := range []struct {
 		name string
-		got  AddrCheck
+		got  wire.AddrCheck
 		want string
 	}{
-		{"intercepted", AddrCheck{Result: ProbeIntercepted, Issuer: "Example Corp CA", Detail: InterceptedDetail("Example Corp CA")},
+		{"intercepted", wire.AddrCheck{Result: wire.ProbeIntercepted, Issuer: "Example Corp CA", Detail: wire.InterceptedDetail("Example Corp CA")},
 			"No member could be reached. " + InterceptedAdvice(addr, "Example Corp CA", true, true)},
-		{"on a network this machine is attached to", AddrCheck{Result: ProbeUnreachable, OnLink: true, Detail: "connect: no route to host"},
+		{"on a network this machine is attached to", wire.AddrCheck{Result: wire.ProbeUnreachable, OnLink: true, Detail: "connect: no route to host"},
 			"No member could be reached. " + OnLinkAdviceFor(runtime.GOOS)},
-		{"unreachable elsewhere", AddrCheck{Result: ProbeUnreachable, Detail: "connect: no route to host"},
+		{"unreachable elsewhere", wire.AddrCheck{Result: wire.ProbeUnreachable, Detail: "connect: no route to host"},
 			"No member could be reached from here: check that this network lets connections out"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			book := NewAddrBook()
+			book := addrbook.NewBook()
 			book.Replace(b.id, []string{addr}, *a.clock)
 			s, err := OpenSurface(context.Background(), a.m, a.r, SurfaceOpts{Name: "a", Book: book,
 				Addrs:   func() []string { return []string{"198.51.100.1:7423"} },

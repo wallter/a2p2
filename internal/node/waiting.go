@@ -7,15 +7,16 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
-func (x *Exchange) hold(ctx context.Context, peer string, q *PullRequest, b *built) (*built, error) {
+func (x *Exchange) hold(ctx context.Context, peer string, q *wire.PullRequest, b *built) (*built, error) {
 	key := [2]string{q.Room, peer}
 	mine := make(chan struct{})
 	x.mu.Lock()
 	if x.isClosed() {
 		x.mu.Unlock()
-		return nil, pullErr(503, CodeUnavailable, "closing")
+		return nil, wire.Refuse(503, wire.CodeUnavailable, "closing")
 	}
 	if old := x.waiting[key]; old != nil {
 		close(old)
@@ -24,7 +25,7 @@ func (x *Exchange) hold(ctx context.Context, peer string, q *PullRequest, b *bui
 	notify := x.nextHold[key]
 	delete(x.nextHold, key)
 	x.mu.Unlock()
-	if f, _ := ctx.Value(holdNoticeKey{}).(func()); f != nil {
+	if f := wire.HoldNotice(ctx); f != nil {
 		f()
 	}
 
@@ -57,17 +58,11 @@ func (x *Exchange) hold(ctx context.Context, peer string, q *PullRequest, b *bui
 		case <-mine:
 			return b, nil
 		case <-x.closed:
-			return nil, pullErr(503, CodeUnavailable, "closing")
+			return nil, wire.Refuse(503, wire.CodeUnavailable, "closing")
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
 	}
-}
-
-type holdNoticeKey struct{}
-
-func WithHoldNotice(ctx context.Context, f func()) context.Context {
-	return context.WithValue(ctx, holdNoticeKey{}, f)
 }
 
 func (x *Exchange) NextHold(room, peer string) <-chan struct{} {
@@ -92,7 +87,7 @@ func (x *Exchange) isClosed() bool {
 	}
 }
 
-func (x *Exchange) stillSame(ctx context.Context, peer string, q *PullRequest, b *built) (*built, bool, error) {
+func (x *Exchange) stillSame(ctx context.Context, peer string, q *wire.PullRequest, b *built) (*built, bool, error) {
 	r := x.r
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -111,7 +106,7 @@ func (x *Exchange) stillSame(ctx context.Context, peer string, q *PullRequest, b
 	return nb, nb.resp.Same && (x.files == nil || !x.files.wantsDue(ctx, q.Room, peer)), nil
 }
 
-func (x *Exchange) pullStoppable(ctx context.Context, peer string, q *PullRequest, stop <-chan struct{}) (*PullResponse, error) {
+func (x *Exchange) pullStoppable(ctx context.Context, peer string, q *wire.PullRequest, stop <-chan struct{}) (*wire.PullResponse, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var stopped atomic.Bool
@@ -132,7 +127,7 @@ func (x *Exchange) pullStoppable(ctx context.Context, peer string, q *PullReques
 	return resp, err
 }
 
-func (x *Exchange) learnPeers(room, from string, ps []PullPeer) {
+func (x *Exchange) learnPeers(room, from string, ps []wire.PullPeer) {
 	if x.book == nil || len(ps) == 0 {
 		return
 	}
@@ -178,12 +173,12 @@ func (x *Exchange) wantPeers(rl *roomLog, peer string, now time.Time) bool {
 	return true
 }
 
-func validPeer(p PullPeer) bool {
-	if !core.ValidNode(p.Node) || len(p.Addrs) == 0 || len(p.Addrs) > MaxAddrs {
+func validPeer(p wire.PullPeer) bool {
+	if !core.ValidNode(p.Node) || len(p.Addrs) == 0 || len(p.Addrs) > wire.MaxAddrs {
 		return false
 	}
 	for _, a := range p.Addrs {
-		if a == "" || len(a) > MaxAddrBytes {
+		if a == "" || len(a) > wire.MaxAddrBytes {
 			return false
 		}
 	}

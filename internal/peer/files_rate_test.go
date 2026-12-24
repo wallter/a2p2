@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type slowServe struct {
 	size   int
-	limits node.RateLimits
+	limits wire.RateLimits
 	once   sync.Once
 	closed chan struct{}
 }
@@ -28,19 +28,19 @@ type closeBody struct {
 
 func (b closeBody) Close() error { b.s.once.Do(func() { close(b.s.closed) }); return nil }
 
-func (s *slowServe) ServeGet(context.Context, string, node.FileGet) (*node.FileServe, error) {
-	return &node.FileServe{Status: http.StatusOK, Total: int64(s.size), Length: int64(s.size),
+func (s *slowServe) ServeGet(context.Context, string, wire.FileGet) (*wire.FileServe, error) {
+	return &wire.FileServe{Status: http.StatusOK, Total: int64(s.size), Length: int64(s.size),
 		Body: closeBody{bytes.NewReader(make([]byte, s.size)), s}, Limits: s.limits}, nil
 }
 
-func (s *slowServe) ServePut(context.Context, string, node.FilePut, io.Reader) (int64, error) {
-	return 0, node.ErrNotHeldFile
+func (s *slowServe) ServePut(context.Context, string, wire.FilePut, io.Reader) (int64, error) {
+	return 0, wire.ErrNotHeldFile
 }
 
 func TestAnOutboundResponseToAReaderBelowTheMinimumRateIsCut(t *testing.T) {
 	t.Parallel()
 	s := &slowServe{size: 64 << 20, closed: make(chan struct{}),
-		limits: node.RateLimits{Total: time.Minute, Window: 300 * time.Millisecond, MinRate: 1 << 20, Now: time.Now}}
+		limits: wire.RateLimits{Total: time.Minute, Window: 300 * time.Millisecond, MinRate: 1 << 20, Now: time.Now}}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

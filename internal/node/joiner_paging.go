@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/wallter/a2p2/internal/display"
 	"slices"
 	"time"
+
+	"github.com/wallter/a2p2/internal/addrbook"
+	"github.com/wallter/a2p2/internal/display"
+	"github.com/wallter/a2p2/internal/wire"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
@@ -32,7 +35,7 @@ type paging struct {
 
 const joinSilentShare = 10
 
-var joinPollStatuses = []int{joinStatusOK, joinStatusAccepted, joinStatusForbidden, joinStatusTooManyRequests, joinStatusServiceUnavailable}
+var joinPollStatuses = []int{wire.JoinStatusOK, wire.JoinStatusAccepted, wire.JoinStatusForbidden, wire.JoinStatusTooManyRequests, wire.JoinStatusServiceUnavailable}
 
 func (pg *paging) tried(now time.Time, answered bool) {
 	if answered {
@@ -97,13 +100,13 @@ func (j *Joiner) overLimit(pg *paging) bool {
 	return len(pg.pending) > j.pendingLimit || size > j.pendingBytes
 }
 
-func pageProblem(pg *paging, a JoinAnswer) string {
+func pageProblem(pg *paging, a wire.JoinAnswer) string {
 	size := 0
 	for _, e := range a.Entries {
 		size += len(e) + 1
 	}
 	switch {
-	case len(a.Entries) > MaxJoinEntries, size > maxJoinPageBytes:
+	case len(a.Entries) > wire.MaxJoinEntries, size > maxJoinPageBytes:
 		return ReasonJoinBadPage
 	case a.More && (len(a.Entries) == 0 || a.Next <= pg.after):
 		return ReasonJoinBadPage
@@ -111,7 +114,7 @@ func pageProblem(pg *paging, a JoinAnswer) string {
 	return ""
 }
 
-func (j *Joiner) apply(ctx context.Context, jn store.Join, pg *paging, a JoinAnswer, book *AddrBook) (string, error) {
+func (j *Joiner) apply(ctx context.Context, jn store.Join, pg *paging, a wire.JoinAnswer, book *addrbook.Book) (string, error) {
 	if !validJoinRoom(a.Room) || a.Room.ID != jn.Room || a.Room.Create != jn.CreateID {
 		return "the admin machine's signed answer names another room", nil
 	}
@@ -239,7 +242,7 @@ func (j *Joiner) verify(jn store.Join, pg *paging, heads []string) (JoinOutcome,
 	if len(heads) > 0 && slices.Contains(st.Members, jn.Admin) && sameSet(heads, acceptedHeads(rl)) {
 		rl.pulled = true
 	}
-	o := JoinOutcome{State: JoinStateSigned, Room: jn.Room, Role: RoleMember, History: st.Permissions[self].All}
+	o := JoinOutcome{State: wire.JoinStateSigned, Room: jn.Room, Role: RoleMember, History: st.Permissions[self].All}
 	if slices.Contains(st.Admins, self) {
 		o.Role = RoleAdmin
 	}

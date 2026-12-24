@@ -10,42 +10,13 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
-)
-
-type FileGet struct {
-	Room, Msg, SHA384 string
-	Offset            int64
-}
-
-type FileReply struct {
-	Status int
-
-	Total, Offset, Length int64
-	Body                  io.ReadCloser
-	State                 string
-	RetryAfter            time.Duration
-}
-
-type FilePut struct {
-	Room, Msg, SHA384     string
-	Offset, Length, Total int64
-}
-
-type FileTransport interface {
-	GetFile(ctx context.Context, peer string, q FileGet) (*FileReply, error)
-	PutFile(ctx context.Context, peer string, q FilePut, body io.Reader) (status int, have int64, err error)
-	CanDial(peer string) bool
-}
-
-const (
-	FileNotYet = "not_yet"
-	FileGaveUp = "gave_up"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type Files struct {
 	m  *Machine
 	r  *Rooms
-	t  FileTransport
+	t  wire.FileTransport
 	tr *transfers
 
 	wg sync.WaitGroup
@@ -72,7 +43,7 @@ type Files struct {
 
 	later map[string]time.Time
 
-	limits func() RateLimits
+	limits func() wire.RateLimits
 
 	soon chan string
 
@@ -87,10 +58,10 @@ const StagingAtOnce = 4
 
 type FilesOpts struct {
 	Chunk  int64
-	Limits func() RateLimits
+	Limits func() wire.RateLimits
 }
 
-func NewFiles(r *Rooms, t FileTransport, o FilesOpts) *Files {
+func NewFiles(r *Rooms, t wire.FileTransport, o FilesOpts) *Files {
 	f := &Files{m: r.m, r: r, t: t, tr: newTransfers(core.FileTransfers), writing: map[[3]string]bool{}, upq: map[string]*upQueue{}, upKnown: map[[5]string]*upItem{}, wanted: map[[5]string]wantCount{}, upNow: time.Now, uploadLife: core.UploadLife, pulls: map[[3]string]*pulling{}, soonDue: map[string]bool{}, busyRetry: core.BusyRetry, life: core.DownloadLife, later: map[string]time.Time{},
 		chunk: o.Chunk, limits: o.Limits, soon: make(chan string, 64), tried: map[string]bool{},
 		staging: make(chan struct{}, StagingAtOnce)}
@@ -99,7 +70,7 @@ func NewFiles(r *Rooms, t FileTransport, o FilesOpts) *Files {
 		f.chunk = core.FileChunk
 	}
 	if f.limits == nil {
-		f.limits = TransferLimits
+		f.limits = wire.TransferLimits
 	}
 	r.files = f
 	r.m.filesChanged = f.sweepRoom
@@ -164,25 +135,7 @@ func (f *Files) writer(room, msg, sha string) (func(), bool) {
 	}, true
 }
 
-type FileServe struct {
-	Status                int
-	Total, Offset, Length int64
-	Body                  io.ReadCloser
-	State                 string
-	RetryAfter            time.Duration
-
-	Done   <-chan struct{}
-	Limits RateLimits
-}
-
-const (
-	CodeNotHeld  = "not_held"
-	CodeBadRange = "bad_range"
-)
-
-var ErrNotHeldFile = &PullError{Status: 404, Code: CodeNotHeld}
-
-func (f *Files) ServeGet(ctx context.Context, peer string, q FileGet) (*FileServe, error) {
+func (f *Files) ServeGet(ctx context.Context, peer string, q wire.FileGet) (*wire.FileServe, error) {
 	release, err := f.tr.take(peer, dirOut)
 	if err != nil {
 		return nil, busy(err)
@@ -199,17 +152,17 @@ func (f *Files) ServeGet(ctx context.Context, peer string, q FileGet) (*FileServ
 	}
 	switch {
 	case !c.known || !c.member:
-		return nil, notMember()
+		return nil, wire.NotMember()
 	case !c.listed || !c.mayRead:
-		return nil, ErrNotHeldFile
+		return nil, wire.ErrNotHeldFile
 	case !c.servable():
 		return f.carry(ctx, peer, q, c)
 	case q.Offset < 0 || q.Offset >= c.size:
-		return nil, &PullError{Status: 416, Code: CodeBadRange}
+		return nil, &wire.PullError{Status: 416, Code: wire.CodeBadRange}
 	}
 	l, err := f.grant(ctx, q.Room, f.serveRule(q.Msg, q.SHA384, peer))
 	if err != nil {
-		return nil, ErrNotHeldFile
+		return nil, wire.ErrNotHeldFile
 	}
 	b, err := f.m.st.OpenBlob(q.Room, q.SHA384)
 	if err != nil {
@@ -228,14 +181,14 @@ func (f *Files) ServeGet(ctx context.Context, peer string, q FileGet) (*FileServ
 	}
 	keep = true
 	body := &servedBody{file: b, left: n, lease: l, release: release}
-	return &FileServe{Status: status, Total: c.size, Offset: q.Offset, Length: n, Body: body, Done: l.ctx.Done(), Limits: f.limits()}, nil
+	return &wire.FileServe{Status: status, Total: c.size, Offset: q.Offset, Length: n, Body: body, Done: l.ctx.Done(), Limits: f.limits()}, nil
 }
 
 func busy(err error) error {
 	if errors.Is(err, errPeerBusy) {
-		return &PullError{Status: 429, Code: CodeRateLimited, Detail: "file transfer in progress", RetryAfter: time.Second}
+		return &wire.PullError{Status: 429, Code: wire.CodeRateLimited, Detail: "file transfer in progress", RetryAfter: time.Second}
 	}
-	return &PullError{Status: 503, Code: CodeUnavailable, Detail: "file transfers busy", RetryAfter: time.Second}
+	return &wire.PullError{Status: 503, Code: wire.CodeUnavailable, Detail: "file transfers busy", RetryAfter: time.Second}
 }
 
 type servedBody struct {
@@ -273,31 +226,31 @@ func (b *servedBody) Close() error {
 	return b.file.Close()
 }
 
-func (f *Files) carry(ctx context.Context, peer string, q FileGet, c fileCheck) (*FileServe, error) {
+func (f *Files) carry(ctx context.Context, peer string, q wire.FileGet, c fileCheck) (*wire.FileServe, error) {
 	if c.mode == store.FilesOff || c.isList || c.ref.Size < 1 || c.ref.Size > core.MaxFileSize || c.selfAuth ||
 		peer == c.mf.Author {
-		return nil, ErrNotHeldFile
+		return nil, wire.ErrNotHeldFile
 	}
 	switch {
 	case c.lapsed:
-		return &FileServe{Status: 202, State: FileGaveUp, RetryAfter: core.GaveUpLife}, nil
+		return &wire.FileServe{Status: 202, State: wire.FileGaveUp, RetryAfter: core.GaveUpLife}, nil
 	case c.wanting || c.hasPart:
-		return &FileServe{Status: 202, State: FileNotYet, RetryAfter: time.Minute}, nil
+		return &wire.FileServe{Status: 202, State: wire.FileNotYet, RetryAfter: time.Minute}, nil
 	case !c.fits:
-		return nil, ErrNotHeldFile
+		return nil, wire.ErrNotHeldFile
 	}
 	_, err := f.issueWant(ctx, store.FileWant{Room: q.Room, Msg: q.Msg, Version: c.mf.Winner.ID, SHA384: q.SHA384,
 		Author: c.mf.Author, Size: c.ref.Size, At: f.m.now(), Capped: true})
 	if errors.Is(err, store.ErrNoSpace) {
-		return nil, ErrNotHeldFile
+		return nil, wire.ErrNotHeldFile
 	}
 	if err != nil {
 		return nil, unavailable(err)
 	}
-	return &FileServe{Status: 202, State: FileNotYet, RetryAfter: time.Minute}, nil
+	return &wire.FileServe{Status: 202, State: wire.FileNotYet, RetryAfter: time.Minute}, nil
 }
 
-func (f *Files) ServePut(ctx context.Context, peer string, q FilePut, body io.Reader) (int64, error) {
+func (f *Files) ServePut(ctx context.Context, peer string, q wire.FilePut, body io.Reader) (int64, error) {
 	release, err := f.tr.take(peer, dirIn)
 	if err != nil {
 		return 0, busy(err)
@@ -313,17 +266,17 @@ func (f *Files) ServePut(ctx context.Context, peer string, q FilePut, body io.Re
 	}
 	switch {
 	case !putAllowed(peer)(c):
-		return 0, ErrNotHeldFile
+		return 0, wire.ErrNotHeldFile
 	case c.isList && (q.Total < 1 || q.Total > core.MaxManifestBytes || q.Offset != 0 || q.Length != q.Total):
-		return 0, ErrNotHeldFile
+		return 0, wire.ErrNotHeldFile
 	case !c.isList && (q.Total != c.ref.Size || q.Total > c.want.Size):
-		return 0, ErrNotHeldFile
+		return 0, wire.ErrNotHeldFile
 	case q.Offset != have && q.Offset != 0 || q.Length < 1 || !c.isList && q.Length > f.chunk || q.Offset+q.Length > q.Total:
-		return 0, ErrNotHeldFile
+		return 0, wire.ErrNotHeldFile
 	}
 	unlock, ok := f.writer(q.Room, q.Msg, q.SHA384)
 	if !ok {
-		return 0, ErrNotHeldFile
+		return 0, wire.ErrNotHeldFile
 	}
 	defer unlock()
 	if q.Offset == 0 && have > 0 {
@@ -335,15 +288,15 @@ func (f *Files) ServePut(ctx context.Context, peer string, q FilePut, body io.Re
 	r := f.putRule(q.Msg, q.SHA384, peer)
 	l, err := f.grant(ctx, q.Room, r)
 	if err != nil {
-		return 0, ErrNotHeldFile
+		return 0, wire.ErrNotHeldFile
 	}
 	defer l.end()
 	got, err := f.receive(peer, q.Room, q.Msg, q.SHA384, q.Total, q.Offset, q.Length, c.isList, body, l, r)
-	if errors.Is(err, ErrSlow) {
+	if errors.Is(err, wire.ErrSlow) {
 		_ = f.m.st.NoteFileObs(context.WithoutCancel(ctx), q.Room, q.Msg, q.SHA384, peer, store.AnswerSlow, f.m.now())
 	}
 	if err != nil {
-		return got, ErrNotHeldFile
+		return got, wire.ErrNotHeldFile
 	}
 	return got, nil
 }
@@ -369,7 +322,7 @@ func (f *Files) receive(peer, room, msg, sha string, total, offset, length int64
 	if err != nil {
 		return p.Have, ofStore(err)
 	}
-	rr := LimitRate(&leasedReader{r: io.LimitReader(body, length), l: l}, f.limits())
+	rr := wire.LimitRate(&leasedReader{r: io.LimitReader(body, length), l: l}, f.limits())
 	if cl, ok := body.(io.Closer); ok {
 
 		stop := rr.Watch(func() { cl.Close() })
@@ -394,7 +347,7 @@ func (f *Files) receive(peer, room, msg, sha string, total, offset, length int64
 		case l.ctx.Err() != nil:
 			err = errRevoked
 		case slow:
-			err = ErrSlow
+			err = wire.ErrSlow
 		}
 		return offset, err
 	}

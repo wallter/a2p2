@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func putUndecided(t *testing.T, s *Store, r *core.VerifiedRecord, now time.Time) {
@@ -256,15 +257,15 @@ func TestAWholeReportThatLeavesAnAuthorOutDropsThePeersHintsForIt(t *testing.T) 
 	for i := range 5 {
 		fake[epochN(i)] = 5
 	}
-	observeWhole(t, s, peer, []Observation{{Author: author, Digest: "d", Detail: []StreamDetail{{E: heldEpoch, C: 4}}},
-		{Author: other, Digest: "d2", Detail: []StreamDetail{{E: "00000000000000e9", C: 2}}}},
+	observeWhole(t, s, peer, []Observation{{Author: author, Digest: "d", Detail: []wire.StreamDetail{{E: heldEpoch, C: 4}}},
+		{Author: other, Digest: "d2", Detail: []wire.StreamDetail{{E: "00000000000000e9", C: 2}}}},
 		map[string]map[string]int64{author: fake, other: {"00000000000000e9": 2}}, t0)
 	noteKnown(t, s, p2, author, map[string]int64{"00000000000000e2": 3}, t0)
 	if n := len(streamsOf(t, s)); n != 8 {
 		t.Fatalf("%d streams before, want 8", n)
 	}
 
-	observeWhole(t, s, peer, []Observation{{Author: other, Digest: "d2", Detail: []StreamDetail{{E: "00000000000000e9", C: 2}}}},
+	observeWhole(t, s, peer, []Observation{{Author: other, Digest: "d2", Detail: []wire.StreamDetail{{E: "00000000000000e9", C: 2}}}},
 		map[string]map[string]int64{other: {"00000000000000e9": 2}}, t0.Add(time.Minute))
 	got := map[string]Stream{}
 	for _, st := range streamsOf(t, s) {
@@ -366,9 +367,9 @@ func TestReceiptsOfAReadBeforeALeaveAndARejoinAreNotWritten(t *testing.T) {
 
 func observeDetail(t *testing.T, s *Store, peer, author string, known map[string]int64, at time.Time) {
 	t.Helper()
-	var d []StreamDetail
+	var d []wire.StreamDetail
 	for e, c := range known {
-		d = append(d, StreamDetail{E: e, C: c})
+		d = append(d, wire.StreamDetail{E: e, C: c})
 	}
 	if _, err := s.Exchange(context.Background(), testRoom, 0, func(tx *Tx) error {
 		if err := tx.ObservePart(testRoom, peer, at, []Observation{{Author: author, Detail: d}}); err != nil {

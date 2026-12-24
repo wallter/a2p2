@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
-	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 var uiReadTimeout = 30 * time.Second
@@ -61,11 +61,11 @@ func advertisedFromAddr(cfg Config, tcp *net.TCPAddr, ipv4Only bool, ifs []ifAdd
 	} else {
 		addrs = advertisableWith(ifs, tcp.Port, ipv4Only, defaults)
 	}
-	if len(addrs) > node.MaxAddrs {
-		for _, a := range addrs[node.MaxAddrs:] {
+	if len(addrs) > wire.MaxAddrs {
+		for _, a := range addrs[wire.MaxAddrs:] {
 			dropped = append(dropped, a+" (past the 8-address limit)")
 		}
-		addrs = addrs[:node.MaxAddrs]
+		addrs = addrs[:wire.MaxAddrs]
 	}
 	return addrs, dropped
 }

@@ -2,22 +2,17 @@ package node
 
 import (
 	"context"
-	"encoding/json"
-	"net"
 	"net/netip"
 	"slices"
-	"strconv"
 	"sync"
 	"time"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 var (
-	MaxDialBackBody int64 = 4 << 10
-
-	DialBackTimeout = 3 * time.Second
-
 	dialBackPeerBurst = 4.0
 	dialBackPeerEvery = 10 * time.Minute
 
@@ -26,103 +21,13 @@ var (
 	dialBackConcurrent = 4
 )
 
-type DialBackRequest struct {
-	V     int      `json:"v"`
-	Addrs []string `json:"addrs"`
-}
-
-type DialBackResponse struct {
-	V        int      `json:"v"`
-	Reached  []string `json:"reached,omitempty"`
-	NotTried []string `json:"not_tried,omitempty"`
-	Saw      string   `json:"saw,omitempty"`
-}
-
 const NotTriedText = "a member dials only the address the request came from, on at most two ports"
 
 const dialBackPorts = 2
 
-var (
-	dialBackRequestFields  = []string{"v", "addrs"}
-	dialBackResponseFields = []string{"v", "reached", "not_tried", "saw"}
-	dialBackRequestShape   = shape{"v": nil, "addrs": nil}
-	dialBackResponseShape  = shape{"v": nil, "reached": nil, "not_tried": nil, "saw": nil}
-)
-
-func DecodeDialBackRequest(body []byte) (*DialBackRequest, *PullError) {
-	var q DialBackRequest
-	if !strictPull(body, dialBackRequestFields, dialBackRequestShape) || json.Unmarshal(body, &q) != nil {
-		return nil, badRequest("not strict json")
-	}
-	if q.V != PullVersion {
-		return nil, badRequest("v")
-	}
-	if len(q.Addrs) == 0 || len(q.Addrs) > MaxAddrs {
-		return nil, badRequest("addrs")
-	}
-	seen := map[netip.AddrPort]bool{}
-	for _, a := range q.Addrs {
-		ap, ok := literalAddr(a)
-		if !ok || seen[ap] {
-			return nil, badRequest("addrs")
-		}
-		seen[ap] = true
-	}
-	return &q, nil
-}
-
-func DecodeDialBackResponse(body []byte, asked []string) (*DialBackResponse, error) {
-	var r DialBackResponse
-	if !strictPull(body, dialBackResponseFields, dialBackResponseShape) || json.Unmarshal(body, &r) != nil ||
-		r.V != PullVersion || len(r.Reached)+len(r.NotTried) > len(asked) {
-		return nil, errNotStrictResponse
-	}
-	for _, a := range append(slices.Clone(r.Reached), r.NotTried...) {
-		if !slices.Contains(asked, a) {
-			return nil, errNotStrictResponse
-		}
-	}
-	for _, a := range r.NotTried {
-		if slices.Contains(r.Reached, a) {
-			return nil, errNotStrictResponse
-		}
-	}
-	if r.Saw != "" {
-		ip, err := netip.ParseAddr(r.Saw)
-		if err != nil || ip.Zone() != "" || len(r.Saw) > MaxAddrBytes {
-			return nil, errNotStrictResponse
-		}
-		r.Saw = ip.Unmap().String()
-	}
-	return &r, nil
-}
-
-func literalAddr(a string) (netip.AddrPort, bool) {
-	if a == "" || len(a) > MaxAddrBytes {
-		return netip.AddrPort{}, false
-	}
-	host, port, err := net.SplitHostPort(a)
-	if err != nil {
-		return netip.AddrPort{}, false
-	}
-	ip, err := netip.ParseAddr(host)
-	if err != nil || ip.Zone() != "" {
-		return netip.AddrPort{}, false
-	}
-	p, err := strconv.Atoi(port)
-	if err != nil || p < 1 || p > 65535 || strconv.Itoa(p) != port {
-		return netip.AddrPort{}, false
-	}
-	return netip.AddrPortFrom(ip.Unmap(), uint16(p)), true
-}
-
-type Handshaker interface {
-	Handshake(ctx context.Context, addr, key string) bool
-}
-
 type DialBackServer struct {
 	r   *Rooms
-	hs  Handshaker
+	hs  wire.Handshaker
 	now func() time.Time
 
 	LoopbackForTests bool
@@ -177,7 +82,7 @@ func (t *tokens) full(now time.Time, burst float64, every time.Duration) bool {
 
 const maxDialBackPeers = 1024
 
-func NewDialBackServer(r *Rooms, hs Handshaker) *DialBackServer {
+func NewDialBackServer(r *Rooms, hs wire.Handshaker) *DialBackServer {
 	return &DialBackServer{r: r, hs: hs, now: r.m.now, per: map[string]*tokens{}}
 }
 
@@ -212,14 +117,14 @@ func (r *Rooms) OtherMembers() []string {
 	return sortedIDs(seen)
 }
 
-func (s *DialBackServer) MayAsk(from string) *PullError {
+func (s *DialBackServer) MayAsk(from string) *wire.PullError {
 	if !core.ValidNode(from) || !s.r.SharesRoom(from) {
-		return pullErr(403, CodeNotMember, "")
+		return wire.Refuse(403, wire.CodeNotMember, "")
 	}
 	return nil
 }
 
-func (s *DialBackServer) DialBack(ctx context.Context, from, source string, q *DialBackRequest) (*DialBackResponse, *PullError) {
+func (s *DialBackServer) DialBack(ctx context.Context, from, source string, q *wire.DialBackRequest) (*wire.DialBackResponse, *wire.PullError) {
 	if perr := s.MayAsk(from); perr != nil {
 		return nil, perr
 	}
@@ -229,7 +134,7 @@ func (s *DialBackServer) DialBack(ctx context.Context, from, source string, q *D
 	defer s.leave()
 	src, _ := netip.ParseAddrPort(source)
 	srcIP := src.Addr().Unmap()
-	ctx, cancel := context.WithTimeout(ctx, DialBackTimeout)
+	ctx, cancel := context.WithTimeout(ctx, wire.DialBackTimeout)
 	defer cancel()
 	ok := make([]bool, len(q.Addrs))
 	tried := make([]bool, len(q.Addrs))
@@ -237,9 +142,9 @@ func (s *DialBackServer) DialBack(ctx context.Context, from, source string, q *D
 	ports := 0
 	for i, a := range q.Addrs {
 
-		ap, valid := literalAddr(a)
+		ap, valid := wire.LiteralAddr(a)
 		if !valid || ap.Addr() != srcIP || ports == dialBackPorts ||
-			!RemoteAddrOK(ap.String()) && !(s.LoopbackForTests && srcIP.IsLoopback() && remotePortOK(int(ap.Port()))) {
+			!addrbook.RemoteAddrOK(ap.String()) && !(s.LoopbackForTests && srcIP.IsLoopback() && addrbook.RemotePortOK(int(ap.Port()))) {
 			continue
 		}
 		ports++
@@ -251,7 +156,7 @@ func (s *DialBackServer) DialBack(ctx context.Context, from, source string, q *D
 		}()
 	}
 	wg.Wait()
-	resp := &DialBackResponse{V: PullVersion}
+	resp := &wire.DialBackResponse{V: wire.PullVersion}
 	n := 0
 	for i, a := range q.Addrs {
 		switch {
@@ -274,12 +179,12 @@ func (s *DialBackServer) DialBack(ctx context.Context, from, source string, q *D
 	return resp, nil
 }
 
-func (s *DialBackServer) enter(from string) *PullError {
+func (s *DialBackServer) enter(from string) *wire.PullError {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
-	limited := func(wait time.Duration) *PullError {
-		e := pullErr(429, CodeRateLimited, "dialback")
+	limited := func(wait time.Duration) *wire.PullError {
+		e := wire.Refuse(429, wire.CodeRateLimited, "dialback")
 		e.RetryAfter = max(wait, time.Second)
 		return e
 	}

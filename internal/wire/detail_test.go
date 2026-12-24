@@ -1,10 +1,8 @@
-package node
+package wire
 
 import (
 	"testing"
 	"time"
-
-	"github.com/wallter/a2p2/internal/store"
 )
 
 func TestAHugeDetailListIsCheckedInLinearTime(t *testing.T) {
@@ -16,13 +14,13 @@ func TestAHugeDetailListIsCheckedInLinearTime(t *testing.T) {
 		nb[i] = int64(i + 2)
 		w[i] = int64(i + 2)
 	}
-	d := func(nb, w []int64) []store.StreamDetail {
-		return []store.StreamDetail{{E: "00000000000000aa", C: n + 2, X: 1, NB: nb, W: w}}
+	d := func(nb, w []int64) []StreamDetail {
+		return []StreamDetail{{E: "00000000000000aa", C: n + 2, X: 1, NB: nb, W: w}}
 	}
-	timed := func(name string, dd []store.StreamDetail, wantErr bool) {
+	timed := func(name string, dd []StreamDetail, wantErr bool) {
 		t.Helper()
 		start := time.Now()
-		err := checkDetail(dd)
+		err := CheckDetail(dd)
 		if el := time.Since(start); el > 500*time.Millisecond {
 			t.Errorf("%s: took %v", name, el)
 		}

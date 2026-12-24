@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/wallter/a2p2/internal/display"
 	"net/netip"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/wallter/a2p2/internal/addrbook"
+	"github.com/wallter/a2p2/internal/display"
+	"github.com/wallter/a2p2/internal/wire"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
@@ -44,8 +47,8 @@ func exchangeSizes(x *Exchange) [4]int {
 	return [4]int{len(x.heard), len(x.evidence), len(x.pages), len(x.lastEx)}
 }
 
-func strangerOpening(room string, heads []string) *PullRequest {
-	return &PullRequest{V: PullVersion, Room: room, Sum: sumOf(nil), Log: PullLog{Heads: heads},
+func strangerOpening(room string, heads []string) *wire.PullRequest {
+	return &wire.PullRequest{V: wire.PullVersion, Room: room, Sum: wire.Sum(nil), Log: wire.PullLog{Heads: heads},
 		Addrs: []string{"127.0.0.1:22", "198.51.100.7:7423"}}
 }
 
@@ -53,7 +56,7 @@ func TestPullsFromKeysThatAreNotMembersKeepNoStateAndDoNotWaitForTheRoomsLock(t 
 	t.Parallel()
 	ctx := context.Background()
 	a, b, _, room := pairWithHistory(t)
-	a.opts.Book = NewAddrBook()
+	a.opts.Book = addrbook.NewBook()
 	a.attach()
 	b.mustPull(room, a, PullOpts{})
 	heads, _ := a.r.rooms[room].logHeads()
@@ -101,7 +104,7 @@ func TestRequestsWithEntriesFromKeysThatAreNotMembersShareOneBudgetAndLeaveNothi
 	for i := range 100 {
 		q := strangerOpening(fmt.Sprintf("r_%032x", 0xdead00+i), heads)
 		q.Log.Entries = entries
-		if _, err := a.x.Serve(WithSource(ctx, "198.51.100.1:5000"), junkNode(i), q); !isNotMember(err) {
+		if _, err := a.x.Serve(wire.WithSource(ctx, "198.51.100.1:5000"), junkNode(i), q); !isNotMember(err) {
 			t.Fatalf("a room not held: %v", err)
 		}
 	}
@@ -111,12 +114,12 @@ func TestRequestsWithEntriesFromKeysThatAreNotMembersShareOneBudgetAndLeaveNothi
 		q := strangerOpening(room, heads)
 		q.Log.Entries = entries
 		src := fmt.Sprintf("10.%d.%d.1:5000", i/256, i%256)
-		_, err := a.x.Serve(WithSource(ctx, src), junkNode(i), q)
-		var pe *PullError
+		_, err := a.x.Serve(wire.WithSource(ctx, src), junkNode(i), q)
+		var pe *wire.PullError
 		switch {
 		case isNotMember(err):
 			refused++
-		case errors.As(err, &pe) && pe.Code == CodeRateLimited && pe.RetryAfter > 0:
+		case errors.As(err, &pe) && pe.Code == wire.CodeRateLimited && pe.RetryAfter > 0:
 			limited++
 		default:
 			t.Fatalf("stranger %d: %v", i, err)
@@ -172,7 +175,7 @@ func TestTidyDropsWhatTheExchangeKeptOfAPeerRemovedHere(t *testing.T) {
 	b.mustPull(room, a, PullOpts{})
 	c.mustPull(room, a, PullOpts{})
 
-	fake := map[string][]store.StreamDetail{a.id: {{E: "00000000000000f1", C: 3}, {E: "00000000000000f2", C: 3}}}
+	fake := map[string][]wire.StreamDetail{a.id: {{E: "00000000000000f1", C: 3}, {E: "00000000000000f2", C: 3}}}
 	if _, err := a.st.Exchange(ctx, room, 0, func(tx *store.Tx) error {
 		return observe(tx, room, b.id, a.r.rooms[room].st, detailRows(fake), store.PeerLog{}, a.m.now(), false)
 	}); err != nil {
@@ -234,7 +237,7 @@ func TestAHintOfAMemberNotHeardFromForADayAgesOut(t *testing.T) {
 	a, b, _, room := pairWithHistory(t)
 	b.mustPull(room, a, PullOpts{})
 	report := func() {
-		fake := map[string][]store.StreamDetail{a.id: {{E: "00000000000000f1", C: 3}}}
+		fake := map[string][]wire.StreamDetail{a.id: {{E: "00000000000000f1", C: 3}}}
 		if _, err := a.st.Exchange(ctx, room, 0, func(tx *store.Tx) error {
 			return observe(tx, room, b.id, a.r.rooms[room].st, detailRows(fake), store.PeerLog{}, a.m.now(), false)
 		}); err != nil {
@@ -401,23 +404,25 @@ func TestTheAddressRuleForAddressesFromOtherMachines(t *testing.T) {
 		"[::ffff:169.254.169.254]:7423", "[::ffff:0.0.0.0]:7423",
 	}
 	for _, a := range ok {
-		if why := AddrRefusal(a); why != "" {
+		if why := addrbook.Refusal(a); why != "" {
 			t.Errorf("%q refused: %s", a, why)
 		}
 	}
 	for _, a := range bad {
-		if AddrRefusal(a) == "" {
+		if addrbook.Refusal(a) == "" {
 			t.Errorf("%q accepted", a)
 		}
 	}
-	if !strings.Contains(AddrRefusal("127.0.0.1:7423"), "loopback") || !strings.Contains(AddrRefusal("10.0.0.1:22"), "port") {
+	if !strings.Contains(addrbook.Refusal("127.0.0.1:7423"), "loopback") || !strings.Contains(addrbook.Refusal("10.0.0.1:22"), "port") {
 		t.Error("the reasons do not say why")
 	}
 }
 
+var bookT0 = time.Date(2026, 4, 1, 9, 0, 0, 0, time.UTC)
+
 func TestAddressesFromOtherMachinesAreFilteredAsTheyReachTheBook(t *testing.T) {
 	t.Parallel()
-	b := NewAddrBook()
+	b := addrbook.NewBook()
 	b.Heard(wNode, []string{"127.0.0.1:22", "192.168.1.5:7423", "evil.example:22", "laptop.ts.net:7423"}, bookT0)
 	if got := b.Addrs(wNode); !slices.Equal(got, []string{"192.168.1.5:7423", "laptop.ts.net:7423"}) {
 		t.Fatalf("its own word: %v", got)
@@ -445,7 +450,7 @@ func TestAddressesFromOtherMachinesAreFilteredAsTheyReachTheBook(t *testing.T) {
 	if len(b.Addrs(wNode)) != 0 || len(b.Addrs(third)) != 0 {
 		t.Fatalf("loopback kept: %v %v", b.Addrs(wNode), b.Addrs(third))
 	}
-	if ps := b.peers([]string{other}); len(ps) != 1 || !slices.Equal(ps[0].Addrs, []string{"10.1.2.3:7423"}) {
+	if ps := b.Peers([]string{other}); len(ps) != 1 || !slices.Equal(ps[0].Addrs, []string{"10.1.2.3:7423"}) {
 		t.Fatalf("listed to others: %+v", ps)
 	}
 }
@@ -458,7 +463,7 @@ func TestAMembersAddressesAndThePeersItListsAreFilteredInTheExchange(t *testing.
 	b := newPNode(t, net, "b", newLNode(t, "b", clock))
 	c := newPNode(t, net, "c", newLNode(t, "c", clock))
 	for _, p := range []*pnode{a, b, c} {
-		p.opts.Book = NewAddrBook()
+		p.opts.Book = addrbook.NewBook()
 		p.attach()
 	}
 	b.opts.Addrs = func() []string {
@@ -476,9 +481,9 @@ func TestAMembersAddressesAndThePeersItListsAreFilteredInTheExchange(t *testing.
 	if got := a.opts.Book.Addrs(b.id); !slices.Equal(got, []string{"10.0.0.7:7423", "bee.example:7423"}) {
 		t.Fatalf("a kept %v of b's own word", got)
 	}
-	net.tamper = func(from, _ string, resp *PullResponse) {
+	net.tamper = func(from, _ string, resp *wire.PullResponse) {
 		if from == c.id && resp.Peers != nil {
-			resp.Peers = []PullPeer{{Node: b.id, Addrs: []string{"127.0.0.1:7423", "[fe80::1]:7423", "10.9.9.9:139", "10.9.9.9:7423"}}}
+			resp.Peers = []wire.PullPeer{{Node: b.id, Addrs: []string{"127.0.0.1:7423", "[fe80::1]:7423", "10.9.9.9:139", "10.9.9.9:7423"}}}
 		}
 	}
 	c.mustPull(room, a, PullOpts{})
@@ -497,19 +502,19 @@ func TestANameFromAnotherMachineIsLookedUpOnceAndOnlyAddressesThatPassAreDialled
 		lookups++
 		return answer, nil
 	}
-	got, err := DialTargets(ctx, "hub.example:7423", false, resolve)
+	got, err := addrbook.DialTargets(ctx, "hub.example:7423", false, resolve)
 	if err != nil || lookups != 1 || !slices.Equal(got, []string{"192.168.1.9:7423", "10.0.0.3:7423"}) {
 		t.Fatalf("%v %v after %d lookups", got, err, lookups)
 	}
 	answer = []netip.Addr{netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("64:ff9b::7f00:1")}
-	if _, err := DialTargets(ctx, "hub.example:7423", false, resolve); !errors.Is(err, ErrAddrRefused) {
+	if _, err := addrbook.DialTargets(ctx, "hub.example:7423", false, resolve); !errors.Is(err, wire.ErrAddrRefused) {
 		t.Fatalf("a name that resolves to loopback: %v", err)
 	}
 	n := lookups
-	if _, err := DialTargets(ctx, "evil.example:22", false, resolve); !errors.Is(err, ErrAddrRefused) || lookups != n {
+	if _, err := addrbook.DialTargets(ctx, "evil.example:22", false, resolve); !errors.Is(err, wire.ErrAddrRefused) || lookups != n {
 		t.Fatalf("a refused port was looked up: %v", err)
 	}
-	if got, err := DialTargets(ctx, "localhost:7423", true, resolve); err != nil || !slices.Equal(got, []string{"localhost:7423"}) || lookups != n {
+	if got, err := addrbook.DialTargets(ctx, "localhost:7423", true, resolve); err != nil || !slices.Equal(got, []string{"localhost:7423"}) || lookups != n {
 		t.Fatalf("an invite's address: %v %v", got, err)
 	}
 }
@@ -528,7 +533,7 @@ func TestStoredAddressesTheRuleRefusesLoadAndCountAsAnotherMachinesWord(t *testi
 	}); err != nil {
 		t.Fatal(err)
 	}
-	b, err := LoadAddrBook(ctx, st)
+	b, err := addrbook.LoadBook(ctx, st)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -540,7 +545,7 @@ func TestStoredAddressesTheRuleRefusesLoadAndCountAsAnotherMachinesWord(t *testi
 		if (why == "") != (a == "192.168.1.5:7423") {
 			t.Errorf("%s: refused %q", a, why)
 		}
-		if _, err := DialTargets(ctx, a, given, nil); (err == nil) != (a == "192.168.1.5:7423") {
+		if _, err := addrbook.DialTargets(ctx, a, given, nil); (err == nil) != (a == "192.168.1.5:7423") {
 			t.Errorf("%s: %v", a, err)
 		}
 	}
@@ -555,7 +560,7 @@ func TestStoredAddressesTheRuleRefusesLoadAndCountAsAnotherMachinesWord(t *testi
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if b, err = LoadAddrBook(ctx, st); err != nil {
+	if b, err = addrbook.LoadBook(ctx, st); err != nil {
 		t.Fatal(err)
 	}
 	if given, why := b.Rule(vNode, "127.0.0.1:7423"); given || why == "" {
@@ -578,14 +583,14 @@ func TestStoredAddressesTheRuleRefusesLoadAndCountAsAnotherMachinesWord(t *testi
 
 func TestAListenerOfSixtyFourMembersOnALANKeepsAndListsEveryMembersAddress(t *testing.T) {
 	t.Parallel()
-	b := NewAddrBook()
+	b := addrbook.NewBook()
 	var nodes []string
 	for i := range 64 {
 		n := fmt.Sprintf("%064x", 0xbeef00+i)
 		nodes = append(nodes, n)
 		b.Heard(n, []string{fmt.Sprintf("192.168.%d.%d:7423", i/200, 10+i%200)}, bookT0)
 	}
-	if ps := b.peers(nodes); len(ps) != MaxPeersListed {
+	if ps := b.Peers(nodes); len(ps) != wire.MaxPeersListed {
 		t.Fatalf("%d of 64 members listed", len(ps))
 	}
 }
@@ -598,7 +603,7 @@ func TestGivenAddressesStayInMemoryAcrossRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := LoadAddrBook(ctx, st)
+	b, err := addrbook.LoadBook(ctx, st)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -614,7 +619,7 @@ func TestGivenAddressesStayInMemoryAcrossRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st2.Close()
-	b2, err := LoadAddrBook(ctx, st2)
+	b2, err := addrbook.LoadBook(ctx, st2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -625,7 +630,7 @@ func TestGivenAddressesStayInMemoryAcrossRestart(t *testing.T) {
 	if given || why == "" {
 		t.Fatalf("after restart: given=%v why=%q, want in-memory only", given, why)
 	}
-	if _, err := DialTargets(ctx, "127.0.0.1:7423", given, nil); !errors.Is(err, ErrAddrRefused) {
+	if _, err := addrbook.DialTargets(ctx, "127.0.0.1:7423", given, nil); !errors.Is(err, wire.ErrAddrRefused) {
 		t.Fatalf("DialTargets after restart: %v", err)
 	}
 }

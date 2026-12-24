@@ -7,6 +7,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 var testKeySet sync.Map
@@ -33,7 +34,7 @@ func testKeys(node string) *core.PublicKey {
 	return nil
 }
 
-func learnHandle(s *JoinServer, ctx context.Context, from *lnode, addr string, body []byte) JoinReply {
+func learnHandle(s *JoinServer, ctx context.Context, from *lnode, addr string, body []byte) wire.JoinReply {
 	return s.Handle(ctx, from.key.Public(), addr, body)
 }
 

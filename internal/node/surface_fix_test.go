@@ -5,7 +5,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"github.com/wallter/a2p2/internal/display"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,12 +13,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/display"
+	"github.com/wallter/a2p2/internal/wire"
+
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
 	_ "modernc.org/sqlite"
 )
 
-func newSurfKey(t *testing.T, b byte, net Network, tr JoinTransport, addrs []string) *surfEnv {
+func newSurfKey(t *testing.T, b byte, net Network, tr wire.JoinTransport, addrs []string) *surfEnv {
 	t.Helper()
 	seed := make([]byte, 32)
 	seed[0] = b
@@ -34,11 +36,11 @@ type recordingJoins struct {
 	calls [][]string
 }
 
-func (r *recordingJoins) Join(_ context.Context, addrs []string, _ func(string) error, _ []byte) (JoinReply, error) {
+func (r *recordingJoins) Join(_ context.Context, addrs []string, _ func(string) error, _ []byte) (wire.JoinReply, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.calls = append(r.calls, addrs)
-	return JoinReply{}, errors.New("recording transport: no machine answers")
+	return wire.JoinReply{}, errors.New("recording transport: no machine answers")
 }
 
 func (r *recordingJoins) n() int {

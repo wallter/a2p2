@@ -10,6 +10,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestAResponseInProgressStopsWhenItsTextExpiresByTheClock(t *testing.T) {
@@ -19,7 +20,7 @@ func TestAResponseInProgressStopsWhenItsTextExpiresByTheClock(t *testing.T) {
 	room := fileRoom(t, a, b)
 	msg, res := a.sendFiles(room, "alice", "x", writeSource(t, "x.txt", "a file that expires mid-way"))
 	b.pullAll(room, a)
-	fs, err := a.f.ServeGet(context.Background(), b.id, FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384})
+	fs, err := a.f.ServeGet(context.Background(), b.id, wire.FileGet{Room: room, Msg: msg, SHA384: res.Files[0].SHA384})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,8 +54,8 @@ func TestAnUploadInProgressStopsWhenTheWantEnds(t *testing.T) {
 	man := a.manifestBytes(room, msg)
 
 	body := &hookReader{data: man, before: func() { _ = b.st.DropWant(context.Background(), room, msg, w.SHA384) }}
-	if _, err := b.f.ServePut(context.Background(), a.id, FilePut{Room: room, Msg: msg, SHA384: w.SHA384,
-		Length: int64(len(man)), Total: int64(len(man))}, body); err != ErrNotHeldFile {
+	if _, err := b.f.ServePut(context.Background(), a.id, wire.FilePut{Room: room, Msg: msg, SHA384: w.SHA384,
+		Length: int64(len(man)), Total: int64(len(man))}, body); err != wire.ErrNotHeldFile {
 		t.Fatalf("an upload whose want ended: %v", err)
 	}
 	if listHere(t, b, room, msg) {

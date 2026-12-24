@@ -10,6 +10,7 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/members"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type placed struct {
@@ -121,14 +122,14 @@ func refusalCodeOr(err error, def string) string {
 	return def
 }
 
-func openingRows(resp *PullResponse, own summary, old map[string]store.Observation) []store.Observation {
+func openingRows(resp *wire.PullResponse, own summary, old map[string]store.Observation) []store.Observation {
 	rows := make([]store.Observation, len(resp.Authors))
 	for i, a := range resp.Authors {
 		d := resp.Digests[a]
 		rows[i] = store.Observation{Author: a, Digest: d}
 		switch {
 		case d == "":
-			rows[i].Detail = []store.StreamDetail{}
+			rows[i].Detail = []wire.StreamDetail{}
 		case own.digests[a] == d:
 			rows[i].Detail = own.detail[a]
 		case old[a].Digest == d:
@@ -138,14 +139,14 @@ func openingRows(resp *PullResponse, own summary, old map[string]store.Observati
 	return rows
 }
 
-func detailRows(detail map[string][]store.StreamDetail) []store.Observation {
+func detailRows(detail map[string][]wire.StreamDetail) []store.Observation {
 	var out []store.Observation
 	for _, a := range sortedIDs(detail) {
 		o := store.Observation{Author: a, Detail: detail[a]}
 		if len(o.Detail) > 0 {
-			o.Digest = digestOf(o.Detail)
+			o.Digest = wire.Digest(o.Detail)
 		} else {
-			o.Detail = []store.StreamDetail{}
+			o.Detail = []wire.StreamDetail{}
 		}
 		out = append(out, o)
 	}
@@ -211,20 +212,20 @@ func observe(tx *store.Tx, room, peer string, st members.State, rows []store.Obs
 	return nil
 }
 
-func checkResponse(resp *PullResponse, q *PullRequest, maxResponseBytes int) error {
+func checkResponse(resp *wire.PullResponse, q *wire.PullRequest, maxResponseBytes int) error {
 	bad := func(what string) error { return fmt.Errorf("pull: bad response: %s", what) }
-	if resp == nil || resp.V != PullVersion {
+	if resp == nil || resp.V != wire.PullVersion {
 		return bad("v")
 	}
 	switch {
-	case len(resp.Log.Entries) > MaxLogEntries || len(resp.Log.Heads) > MaxLogHeads || len(resp.Log.Extra) > MaxLogExtra ||
-		!uniqueIDs(resp.Log.Heads) || !uniqueIDs(resp.Log.Extra):
+	case len(resp.Log.Entries) > wire.MaxLogEntries || len(resp.Log.Heads) > wire.MaxLogHeads || len(resp.Log.Extra) > wire.MaxLogExtra ||
+		!wire.UniqueIDs(resp.Log.Heads) || !wire.UniqueIDs(resp.Log.Extra):
 		return bad("log")
-	case len(resp.Page) > MaxPageRecords:
+	case len(resp.Page) > wire.MaxPageRecords:
 		return bad("page")
 	case len(resp.Log.Heads) == 0:
 		return bad("log heads")
-	case len(resp.Peers) > MaxPeersListed, resp.Peers != nil && !q.Peers:
+	case len(resp.Peers) > wire.MaxPeersListed, resp.Peers != nil && !q.Peers:
 		return bad("peers")
 	case !checkWants(resp.Want):
 		return bad("want")
@@ -236,8 +237,8 @@ func checkResponse(resp *PullResponse, q *PullRequest, maxResponseBytes int) err
 	}
 	if q.Sum != "" {
 		switch {
-		case resp.pushed():
-			if !q.Push || !resp.goodPush() {
+		case resp.Pushed():
+			if !q.Push || !resp.GoodPush() {
 				return bad("push")
 			}
 			return checkSize(resp, bad, maxResponseBytes)
@@ -248,7 +249,7 @@ func checkResponse(resp *PullResponse, q *PullRequest, maxResponseBytes int) err
 			return bad("same with more than the log heads")
 		case resp.Same:
 			return checkSize(resp, bad, maxResponseBytes)
-		case len(resp.Authors) < 1 || len(resp.Authors) > MaxPullAuthors:
+		case len(resp.Authors) < 1 || len(resp.Authors) > wire.MaxPullAuthors:
 			return bad("authors")
 		}
 		authors := make(map[string]bool, len(resp.Authors))
@@ -263,7 +264,7 @@ func checkResponse(resp *PullResponse, q *PullRequest, maxResponseBytes int) err
 				return bad("digests")
 			}
 		}
-		if resp.Sum != sumOf(resp.Digests) {
+		if resp.Sum != wire.Sum(resp.Digests) {
 			return bad("sum")
 		}
 		return checkSize(resp, bad, maxResponseBytes)
@@ -277,11 +278,11 @@ func checkResponse(resp *PullResponse, q *PullRequest, maxResponseBytes int) err
 		return bad("detail")
 	}
 	for _, d := range resp.Detail {
-		if d == nil || checkDetail(d) != nil {
+		if d == nil || wire.CheckDetail(d) != nil {
 			return bad("detail")
 		}
 	}
-	for _, r := range resp.records() {
+	for _, r := range pageRecords(resp) {
 		if r.rec != nil {
 			if _, ok := resp.Detail[r.rec.Author()]; !ok {
 				return bad("page record of an author not in the detail")
@@ -291,7 +292,7 @@ func checkResponse(resp *PullResponse, q *PullRequest, maxResponseBytes int) err
 	return checkSize(resp, bad, maxResponseBytes)
 }
 
-func checkSize(resp *PullResponse, bad func(string) error, maxResponseBytes int) error {
+func checkSize(resp *wire.PullResponse, bad func(string) error, maxResponseBytes int) error {
 	if jsonSize(resp) > maxResponseBytes {
 		return bad("size")
 	}
@@ -311,9 +312,9 @@ type appliedResp struct {
 
 var errPeerGone = errors.New("pull: the answering peer is not a member here")
 
-func (x *Exchange) apply(ctx context.Context, room, peer string, gen int64, p prepared, resp *PullResponse) (appliedResp, error) {
+func (x *Exchange) apply(ctx context.Context, room, peer string, gen int64, p prepared, resp *wire.PullResponse) (appliedResp, error) {
 	r := x.r
-	checked, err := x.check(ctx, room, peer, resp.Log.Entries, resp.records)
+	checked, err := x.check(ctx, room, peer, resp.Log.Entries, func() []checkedRecord { return pageRecords(resp) })
 	if errors.Is(err, ErrNoRoom) {
 		return appliedResp{}, ErrStaleGeneration
 	}
@@ -327,7 +328,7 @@ func (x *Exchange) apply(ctx context.Context, room, peer string, gen int64, p pr
 		return appliedResp{}, ErrStaleGeneration
 	}
 	now := r.m.now()
-	if resp.pushed() { // it says what the peer holds now, not when the wait began
+	if resp.Pushed() { // it says what the peer holds now, not when the wait began
 		p.order = x.next()
 	}
 	var a appliedResp
@@ -359,7 +360,7 @@ func (x *Exchange) apply(ctx context.Context, room, peer string, gen int64, p pr
 			plog := store.PeerLog{Heads: resp.Log.Heads, Extra: resp.Log.Extra}
 			a.observed = x.later(room, peer, p.order)
 			var own summary
-			if resp.pushed() {
+			if resp.Pushed() {
 				if own, err = r.summarize(r.m.newView(tx.Reader(), room, now), st); err != nil {
 					return err
 				}
@@ -369,7 +370,7 @@ func (x *Exchange) apply(ctx context.Context, room, peer string, gen int64, p pr
 			case !a.observed:
 			case a.closed: // dated now: the request is as old as the wait, older than what it brought
 				err = observe(tx, room, peer, st, own.rows(), plog, now, true)
-			case resp.pushed():
+			case resp.Pushed():
 				err = tx.ObserveLog(room, peer, now, plog)
 			case resp.Same && (p.req.Seen == "" || p.req.Seen == p.req.Sum):
 				err = observe(tx, room, peer, st, p.own.rows(), plog, p.at, true)

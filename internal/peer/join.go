@@ -18,25 +18,26 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/core"
-	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 const pathJoinV3 = "/p/v3/join"
 
 var (
-	maxJoinV2Body int64 = node.MaxJoinRequestSize
+	maxJoinV2Body int64 = wire.MaxJoinRequestSize
 	maxJoinV3Resp int64 = 12 << 20
 )
 
 type JoinHandler interface {
-	Handle(ctx context.Context, key *core.PublicKey, source string, body []byte) node.JoinReply
+	Handle(ctx context.Context, key *core.PublicKey, source string, body []byte) wire.JoinReply
 }
 
 type sourceLimit struct {
 	mu            sync.Mutex
 	now           func() time.Time
-	addrs, groups *node.Recent[sourceUse]
+	addrs, groups *addrbook.Recent[sourceUse]
 }
 
 type sourceUse struct {
@@ -51,15 +52,15 @@ const (
 
 var (
 	maxJoinSources = 4096
-	joinAdmits     = node.OpensPerMinute
+	joinAdmits     = wire.OpensPerMinute
 	joinPolls      = 30
-	joinReads      = 2 * (node.OpensPerMinute + 30)
+	joinReads      = 2 * (wire.OpensPerMinute + 30)
 	joinGroupShare = 4
 )
 
 func newSourceLimit() *sourceLimit {
-	return &sourceLimit{now: time.Now, addrs: node.NewRecent[sourceUse](maxJoinSources),
-		groups: node.NewRecent[sourceUse](maxJoinSources)}
+	return &sourceLimit{now: time.Now, addrs: addrbook.NewRecent[sourceUse](maxJoinSources),
+		groups: addrbook.NewRecent[sourceUse](maxJoinSources)}
 }
 
 func (u *sourceUse) of(kind int) (*[]time.Time, int) {
@@ -76,7 +77,7 @@ func (l *sourceLimit) take(src string, kind int) (bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
-	group := node.SourceGroup(src)
+	group := addrbook.SourceGroup(src)
 	type level struct {
 		ts   *[]time.Time
 		most int
@@ -123,15 +124,15 @@ func joinOp(body []byte) string {
 }
 
 func joinV3Route(j JoinHandler) http.Handler {
-	return strangerRoute(j.Handle, maxJoinV2Body, func(body []byte) bool { return joinOp(body) == node.JoinPoll })
+	return strangerRoute(j.Handle, maxJoinV2Body, func(body []byte) bool { return joinOp(body) == wire.JoinPoll })
 }
 
-func strangerRoute(handle func(ctx context.Context, key *core.PublicKey, source string, body []byte) node.JoinReply,
+func strangerRoute(handle func(ctx context.Context, key *core.PublicKey, source string, body []byte) wire.JoinReply,
 	maxBody int64, poll func(body []byte) bool) http.Handler {
 	lim := newSourceLimit()
 	limited := func(w http.ResponseWriter, wait time.Duration) {
 		w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
-		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": node.CodeRateLimited})
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": wire.CodeRateLimited})
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		source, _, err := net.SplitHostPort(r.RemoteAddr)
@@ -143,16 +144,16 @@ func strangerRoute(handle func(ctx context.Context, key *core.PublicKey, source 
 			return
 		}
 		if r.ContentLength > maxBody {
-			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": node.CodeTooLarge})
+			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": wire.CodeTooLarge})
 			return
 		}
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 		if err != nil {
 			var tooBig *http.MaxBytesError
 			if errors.As(err, &tooBig) {
-				writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": node.CodeTooLarge})
+				writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": wire.CodeTooLarge})
 			} else {
-				writeJSON(w, http.StatusBadRequest, map[string]string{"error": node.CodeBadRequest})
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": wire.CodeBadRequest})
 			}
 			return
 		}
@@ -186,17 +187,17 @@ type JoinClient struct {
 	Usable func(addr string) bool
 
 	mu   sync.Mutex
-	wins *node.Recent[string]
+	wins *addrbook.Recent[string]
 }
 
-var _ node.JoinTransport = (*JoinClient)(nil)
+var _ wire.JoinTransport = (*JoinClient)(nil)
 
 func NewJoinClient(id *Identity) *JoinClient {
 	cert, err := id.linkCert()
-	return &JoinClient{id: id, cert: cert, err: err, wins: node.NewRecent[string](maxJoinWins)}
+	return &JoinClient{id: id, cert: cert, err: err, wins: addrbook.NewRecent[string](maxJoinWins)}
 }
 
-func (c *JoinClient) Join(ctx context.Context, addrs []string, check func(string) error, body []byte) (node.JoinReply, error) {
+func (c *JoinClient) Join(ctx context.Context, addrs []string, check func(string) error, body []byte) (wire.JoinReply, error) {
 	return c.post(ctx, pathJoinV3, addrs, check, body)
 }
 
@@ -216,7 +217,7 @@ func (c *JoinClient) setWin(key, addr string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.wins == nil {
-		c.wins = node.NewRecent[string](maxJoinWins)
+		c.wins = addrbook.NewRecent[string](maxJoinWins)
 	}
 	*c.wins.Use(key) = addr
 }
@@ -372,7 +373,7 @@ func (c *JoinClient) raceDial(ctx context.Context, addrs []string, check func(st
 	return nil, cleanup, wrongKeyErr, lastErr
 }
 
-func (c *JoinClient) postOnConn(ctx context.Context, addr string, conn net.Conn, path string, body []byte) (node.JoinReply, error) {
+func (c *JoinClient) postOnConn(ctx context.Context, addr string, conn net.Conn, path string, body []byte) (wire.JoinReply, error) {
 	var used atomic.Bool
 	tr := &http.Transport{
 		DialTLSContext: func(context.Context, string, string) (net.Conn, error) {
@@ -396,31 +397,31 @@ func (c *JoinClient) postOnConn(ctx context.Context, addr string, conn net.Conn,
 	u := url.URL{Scheme: "https", Host: addr, Path: path}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(body))
 	if err != nil {
-		return node.JoinReply{}, err
+		return wire.JoinReply{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := hc.Do(req)
 	if err != nil {
-		return node.JoinReply{}, err
+		return wire.JoinReply{}, err
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxJoinV3Resp+1))
 	resp.Body.Close()
 	if err != nil {
-		return node.JoinReply{}, err
+		return wire.JoinReply{}, err
 	}
 	if int64(len(b)) > maxJoinV3Resp {
-		return node.JoinReply{}, errJoinRespTooLarge
+		return wire.JoinReply{}, errJoinRespTooLarge
 	}
-	rp := node.JoinReply{Status: resp.StatusCode, Body: b}
+	rp := wire.JoinReply{Status: resp.StatusCode, Body: b}
 	if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s > 0 {
 		rp.RetryAfter = time.Duration(s) * time.Second
 	}
 	return rp, nil
 }
 
-func (c *JoinClient) post(parent context.Context, path string, addrs []string, check func(string) error, body []byte) (node.JoinReply, error) {
+func (c *JoinClient) post(parent context.Context, path string, addrs []string, check func(string) error, body []byte) (wire.JoinReply, error) {
 	if c.err != nil {
-		return node.JoinReply{}, c.err
+		return wire.JoinReply{}, c.err
 	}
 	candidates := make([]string, 0, len(addrs))
 	for _, addr := range addrs {
@@ -430,10 +431,10 @@ func (c *JoinClient) post(parent context.Context, path string, addrs []string, c
 		candidates = append(candidates, addr)
 	}
 	if len(candidates) == 0 {
-		return node.JoinReply{}, errors.New("peer: no usable address")
+		return wire.JoinReply{}, errors.New("peer: no usable address")
 	}
 	if err := parent.Err(); err != nil {
-		return node.JoinReply{}, err
+		return wire.JoinReply{}, err
 	}
 
 	key := strings.Join(candidates, "\x00")
@@ -496,20 +497,20 @@ func (c *JoinClient) post(parent context.Context, path string, addrs []string, c
 		}
 		c.clearWin(key, win.addr)
 		if errors.Is(err, errJoinRespTooLarge) {
-			return node.JoinReply{}, err
+			return wire.JoinReply{}, err
 		}
 		httpErr = err
 		lastErr = err
 		remaining = slices.DeleteFunc(remaining, func(a string) bool { return a == win.addr })
 	}
 	if err := parent.Err(); err != nil {
-		return node.JoinReply{}, err
+		return wire.JoinReply{}, err
 	}
 	if provedRightKey && httpErr != nil {
-		return node.JoinReply{}, httpErr
+		return wire.JoinReply{}, httpErr
 	}
 	if !provedRightKey && wrongKeyErr != nil {
-		return node.JoinReply{}, wrongKeyErr
+		return wire.JoinReply{}, wrongKeyErr
 	}
-	return node.JoinReply{}, lastErr
+	return wire.JoinReply{}, lastErr
 }

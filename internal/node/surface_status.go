@@ -2,10 +2,12 @@ package node
 
 import (
 	"context"
-	"github.com/wallter/a2p2/internal/display"
 	"slices"
 	"sort"
 	"time"
+
+	"github.com/wallter/a2p2/internal/addrbook"
+	"github.com/wallter/a2p2/internal/display"
 
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -17,9 +19,9 @@ type PeerView struct {
 	Name  string
 	Addrs []string
 
-	Held []HeldAddr
+	Held []addrbook.HeldAddr
 
-	Mismatches []AddrMismatch
+	Mismatches []addrbook.Mismatch
 	// OtherVersion: its wire version does not fit this machine's, so no messages pass.
 	OtherVersion bool
 
@@ -401,7 +403,7 @@ func (s *Surface) peers(ctx context.Context, rooms []RoomInfo, peersOnly bool) (
 					}
 					if !peersOnly && s.book != nil {
 						p.Addrs, p.Held = s.book.Addrs(m.Node), s.book.Held(m.Node)
-						p.Mismatches = s.book.Mismatches(m.Node, s.m.now())
+						p.Mismatches = s.book.Mismatches(m.Node, s.m.now(), QuietAfter)
 					}
 					byNode[m.Node] = p
 					order = append(order, m.Node)

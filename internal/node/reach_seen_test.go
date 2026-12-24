@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type liar struct {
@@ -18,11 +19,11 @@ type liar struct {
 	open  map[string]bool
 }
 
-func (l *liar) DialBack(_ context.Context, _ string, addrs []string) (*DialBackResponse, error) {
+func (l *liar) DialBack(_ context.Context, _ string, addrs []string) (*wire.DialBackResponse, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.asked = append(l.asked, slices.Clone(addrs))
-	r := &DialBackResponse{V: PullVersion, Saw: l.saw}
+	r := &wire.DialBackResponse{V: wire.PullVersion, Saw: l.saw}
 	for _, a := range addrs {
 		if l.open == nil || l.open[a] {
 			r.Reached = append(r.Reached, a)
@@ -52,7 +53,7 @@ func TestWhatAMemberSaysItSawIsShownAndNeverAdvertised(t *testing.T) {
 
 func TestReachIsUnknownWhenTheMembersThatAnsweredTriedNothing(t *testing.T) {
 	t.Parallel()
-	f := &fakeDialBack{resp: map[string]*DialBackResponse{"p": {V: PullVersion, NotTried: []string{"192.168.1.5:7423"}}}}
+	f := &fakeDialBack{resp: map[string]*wire.DialBackResponse{"p": {V: wire.PullVersion, NotTried: []string{"192.168.1.5:7423"}}}}
 	r := NewReacher(f, ReachOpts{Members: func() []string { return []string{"p"} },
 		Addrs: func() []string { return []string{"192.168.1.5:7423"} }})
 	got := r.Check(context.Background(), []string{"p"}, true)

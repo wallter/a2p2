@@ -24,14 +24,6 @@ const agyFresh = `{
 }
 `
 
-const agyMine = `{
-  "mine": {
-    "Stop": [
-      {"type": "command", "command": "say done"}
-    ]
-  }
-}
-`
 
 func agyHookCheck(t *testing.T, o Options) Check {
 	t.Helper()

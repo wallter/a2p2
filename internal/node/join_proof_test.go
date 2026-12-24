@@ -12,8 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestJoinAcceptedThenAdminRestartsBeforeApprovalStillSignsTheGrant(t *testing.T) {
@@ -26,7 +28,7 @@ func TestJoinAcceptedThenAdminRestartsBeforeApprovalStillSignsTheGrant(t *testin
 	tok := a.invite(room, RoleMember, true)
 	j := b.joiner(jn)
 	b.preview(j, tok)
-	if o := b.accept(j, tok, 0); o.State != JoinStateAccepted {
+	if o := b.accept(j, tok, 0); o.State != wire.JoinStateAccepted {
 		t.Fatalf("accept: %+v", o)
 	}
 	jn.mu.Lock()
@@ -46,7 +48,7 @@ func TestJoinAcceptedThenAdminRestartsBeforeApprovalStillSignsTheGrant(t *testin
 	}
 	jn.mu.Unlock()
 	b.restart()
-	wantOutcome(t, b.resume(b.joiner(jn), time.Minute), JoinStateSigned, "")
+	wantOutcome(t, b.resume(b.joiner(jn), time.Minute), wire.JoinStateSigned, "")
 	wantNodes(t, "members", b.state(room).Members, a.id, b.id)
 	sameState(t, "after join", a.state(room), b.state(room))
 }
@@ -70,7 +72,7 @@ func TestJoinCapturedProofCannotBeReplayedByAnotherKeyAndAWrongSecretIsRefused(t
 		}
 	}
 
-	if rp := learnHandle(s, ctx, c, "x", open); rp.Status != http.StatusForbidden || !jsonHas(rp.Body, CodeBadSecret) {
+	if rp := learnHandle(s, ctx, c, "x", open); rp.Status != http.StatusForbidden || !jsonHas(rp.Body, wire.CodeBadSecret) {
 		t.Fatalf("replay before the joiner: %d %s", rp.Status, rp.Body)
 	}
 	unbound("after the replay")
@@ -79,7 +81,7 @@ func TestJoinCapturedProofCannotBeReplayedByAnotherKeyAndAWrongSecretIsRefused(t
 	wrong.Secret[0] ^= 1
 	p, _ := core.JoinProof(wrong.Secret, b.id, a.id)
 	bad := fmt.Sprintf(`{"v":3,"op":"open","invite":%q,"proof":%q,"name":"b"}`, h, hex.EncodeToString(p[:]))
-	if rp := learnHandle(s, ctx, b, "x", []byte(bad)); rp.Status != http.StatusForbidden || !jsonHas(rp.Body, CodeBadSecret) {
+	if rp := learnHandle(s, ctx, b, "x", []byte(bad)); rp.Status != http.StatusForbidden || !jsonHas(rp.Body, wire.CodeBadSecret) {
 		t.Fatalf("wrong secret: %d %s", rp.Status, rp.Body)
 	}
 	unbound("after a wrong secret")
@@ -94,7 +96,7 @@ func TestJoinCapturedProofCannotBeReplayedByAnotherKeyAndAWrongSecretIsRefused(t
 	if rp := learnHandle(s, ctx, b, "x", open); rp.Status != http.StatusOK {
 		t.Fatalf("the joiner's own open: %d %s", rp.Status, rp.Body)
 	}
-	if rp := learnHandle(s, ctx, c, "x", open); rp.Status != http.StatusForbidden || !jsonHas(rp.Body, CodeBadSecret) {
+	if rp := learnHandle(s, ctx, c, "x", open); rp.Status != http.StatusForbidden || !jsonHas(rp.Body, wire.CodeBadSecret) {
 		t.Fatalf("replay after the joiner: %d", rp.Status)
 	}
 	inv, err := a.st.GetInvite(ctx, h)
@@ -126,7 +128,7 @@ func TestJoinSecretNeverAppearsInAnyRequestBody(t *testing.T) {
 	}
 	b.accept(j, text, 0)
 	a.confirm(a.onlyRequest(room).ID)
-	wantOutcome(t, b.resume(j, time.Minute), JoinStateSigned, "")
+	wantOutcome(t, b.resume(j, time.Minute), wire.JoinStateSigned, "")
 	jn.mu.Lock()
 	defer jn.mu.Unlock()
 	if len(jn.raw) < 3 {
@@ -140,16 +142,16 @@ func TestJoinSecretNeverAppearsInAnyRequestBody(t *testing.T) {
 				t.Fatalf("request %d carries the secret", i)
 			}
 		}
-		var q JoinRequest
+		var q wire.JoinRequest
 		if err := json.Unmarshal(body, &q); err != nil || q.Invite != secretHash(tok.Secret) {
 			t.Fatalf("request %d does not name the invite", i)
 		}
-		if (q.Proof != "") != (q.Op != JoinPoll) {
+		if (q.Proof != "") != (q.Op != wire.JoinPoll) {
 			t.Fatalf("request %d: op %s with proof %t", i, q.Op, q.Proof != "")
 		}
 		ops[q.Op] = true
 	}
-	if !ops[JoinOpen] || !ops[JoinAccept] || !ops[JoinPoll] {
+	if !ops[wire.JoinOpen] || !ops[wire.JoinAccept] || !ops[wire.JoinPoll] {
 		t.Fatalf("ops seen: %v", ops)
 	}
 	inv, err = a.st.GetInvite(context.Background(), secretHash(tok.Secret))
@@ -204,7 +206,7 @@ func TestJoinFloodOfRefusedRequestsKeepsNoKeyAndDoesNotEvictAPendingJoiner(t *te
 		t.Fatalf("the other invite: bound %q, %v", inv.BoundKey, err)
 	}
 	a.confirm(a.onlyRequest(room).ID)
-	wantOutcome(t, b.resume(j, time.Minute), JoinStateSigned, "")
+	wantOutcome(t, b.resume(j, time.Minute), wire.JoinStateSigned, "")
 	if !slices.Contains(a.state(room).Members, b.id) {
 		t.Fatal("b was not admitted")
 	}
@@ -222,7 +224,7 @@ func TestJoinRecordsTheAdminMachinesNameForStatus(t *testing.T) {
 	if err != nil || names[a.id] != "a" {
 		t.Fatalf("admin names: %v %v", names, err)
 	}
-	s, err := OpenSurface(context.Background(), b.m, b.r, SurfaceOpts{Name: "b", Book: NewAddrBook()})
+	s, err := OpenSurface(context.Background(), b.m, b.r, SurfaceOpts{Name: "b", Book: addrbook.NewBook()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,10 +240,10 @@ func TestJoinRecordsTheAdminMachinesNameForStatus(t *testing.T) {
 		t.Fatalf("member names: %v", got)
 	}
 
-	rp := joinReply(http.StatusOK, JoinAnswer{State: JoinStatePreviewed, Room: &JoinRoom{ID: room, Label: "team",
+	rp := wire.NewJoinReply(http.StatusOK, wire.JoinAnswer{State: wire.JoinStatePreviewed, Room: &wire.JoinRoom{ID: room, Label: "team",
 		Create: strings.Repeat("a", core.IDHexLen)}, Role: RoleMember, Admin: a.id, AdminName: "not a label!",
 		Expires: joinTime(*clock)})
-	var an JoinAnswer
+	var an wire.JoinAnswer
 	if err := json.Unmarshal(rp.Body, &an); err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +262,7 @@ func TestJoinSweptInviteRaisesNothingAfterTheClockGoesBack(t *testing.T) {
 	s := NewJoinServer(a.r)
 	tok := mustToken(t, a.invite(room, RoleMember, false))
 	rp := learnHandle(s, ctx, b, "x", []byte(`{"v":3,"op":"open",`+cred(tok, b.id)+`,"name":"b"}`))
-	var p JoinAnswer
+	var p wire.JoinAnswer
 	if err := json.Unmarshal(rp.Body, &p); err != nil || rp.Status != http.StatusOK {
 		t.Fatalf("open: %d", rp.Status)
 	}
@@ -278,7 +280,7 @@ func TestJoinSweptInviteRaisesNothingAfterTheClockGoesBack(t *testing.T) {
 	for _, proof := range []string{strings.Repeat("0", 96), cred(tok, b.id)[len(cred(tok, b.id))-97 : len(cred(tok, b.id))-1]} {
 		body := fmt.Sprintf(`{"v":3,"op":"accept","invite":%q,"proof":%q,"name":"b","terms":%q}`,
 			secretHash(tok.Secret), proof, terms)
-		if rp := learnHandle(s, ctx, b, "x", []byte(body)); rp.Status != http.StatusForbidden || !jsonHas(rp.Body, CodeExpired) {
+		if rp := learnHandle(s, ctx, b, "x", []byte(body)); rp.Status != http.StatusForbidden || !jsonHas(rp.Body, wire.CodeExpired) {
 			t.Fatalf("accept after the sweep: %d %s", rp.Status, rp.Body)
 		}
 	}

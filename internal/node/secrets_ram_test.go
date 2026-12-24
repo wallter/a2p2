@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 var (
@@ -164,8 +165,8 @@ func TestAnAdmittedLifetimeIsCappedAndAnExpiredOneRefused(t *testing.T) {
 func TestTheBudgetRefusesWithoutEvictingALiveSecretAndFreesOnExpiry(t *testing.T) {
 	t.Parallel()
 	s := newSecretRAM()
-	big := make([]byte, SecretMaxBytes)
-	n := secretRAMBudget / SecretMaxBytes
+	big := make([]byte, wire.SecretMaxBytes)
+	n := secretRAMBudget / wire.SecretMaxBytes
 	for i := 0; i < n; i++ {
 		k := secretKey{"r", "m", string(rune('a' + i))}
 		if err := s.Admit(k, "A", big, time.Minute, secretT0); err != nil {
@@ -181,7 +182,7 @@ func TestTheBudgetRefusesWithoutEvictingALiveSecretAndFreesOnExpiry(t *testing.T
 	if err := s.Admit(secretKey{"r", "fresh", "zz"}, "A", []byte("x"), time.Minute, secretT0.Add(time.Minute)); err != nil {
 		t.Fatalf("expired entries did not free the budget: %v", err)
 	}
-	if err := s.Admit(secretKey{"r", "m", "big"}, "A", make([]byte, SecretMaxBytes+1), time.Minute, secretT0); !errors.Is(err, errSecretTooLarge) {
+	if err := s.Admit(secretKey{"r", "m", "big"}, "A", make([]byte, wire.SecretMaxBytes+1), time.Minute, secretT0); !errors.Is(err, errSecretTooLarge) {
 		t.Fatalf("%v", err)
 	}
 	if err := s.Admit(secretKey{"r", "m", "nil"}, "A", nil, time.Minute, secretT0); !errors.Is(err, errSecretEmpty) {
@@ -266,7 +267,7 @@ func TestRandomOperationsKeepTheBudgetExactAndNeverResurrectOrExtend(t *testing.
 		for i := 0; i < 400; i++ {
 			now = now.Add(time.Duration(rng.Intn(120)) * time.Second)
 			k := secretKey{"r", string(rune('a' + rng.Intn(4))), string(rune('a' + rng.Intn(3)))}
-			data := make([]byte, 1+rng.Intn(SecretMaxBytes))
+			data := make([]byte, 1+rng.Intn(wire.SecretMaxBytes))
 			switch rng.Intn(7) {
 			case 0:
 				_ = s.Hold(k, "A", []string{"B"}, data, time.Duration(rng.Intn(3600))*time.Second, now)

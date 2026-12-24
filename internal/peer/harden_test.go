@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
-	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type stalledPutHandler struct {
@@ -20,11 +20,11 @@ type stalledPutHandler struct {
 	unblock chan error
 }
 
-func (h *stalledPutHandler) ServeGet(context.Context, string, node.FileGet) (*node.FileServe, error) {
-	return nil, node.ErrNotHeldFile
+func (h *stalledPutHandler) ServeGet(context.Context, string, wire.FileGet) (*wire.FileServe, error) {
+	return nil, wire.ErrNotHeldFile
 }
 
-func (h *stalledPutHandler) ServePut(_ context.Context, _ string, _ node.FilePut, body io.Reader) (int64, error) {
+func (h *stalledPutHandler) ServePut(_ context.Context, _ string, _ wire.FilePut, body io.Reader) (int64, error) {
 	close(h.started)
 	cl, ok := body.(io.Closer)
 	if !ok {
@@ -38,7 +38,7 @@ func (h *stalledPutHandler) ServePut(_ context.Context, _ string, _ node.FilePut
 	buf := make([]byte, 64)
 	_, err := body.Read(buf)
 	h.unblock <- err
-	return 0, node.ErrNotHeldFile
+	return 0, wire.ErrNotHeldFile
 }
 
 func TestHTTP1StalledFilePutUnblocksOnBodyClose(t *testing.T) {

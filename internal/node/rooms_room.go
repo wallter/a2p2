@@ -4,9 +4,10 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
-	"github.com/wallter/a2p2/internal/display"
 	"slices"
-	"time"
+
+	"github.com/wallter/a2p2/internal/addrbook"
+	"github.com/wallter/a2p2/internal/display"
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/members"
@@ -60,19 +61,19 @@ func shownLabel(_ context.Context, _ *store.Store, self, id, label string) strin
 
 var errServerNotMember = errors.New("the answering machine is not a member of the room here")
 
-func (r *Rooms) receiveJoin(ctx context.Context, jn store.Join, gen int64, book *AddrBook, held bool, wires ...[]byte) ([]EntryResult, error) {
+func (r *Rooms) receiveJoin(ctx context.Context, jn store.Join, gen int64, book *addrbook.Book, held bool, wires ...[]byte) ([]EntryResult, error) {
 	save := false
 	r.mu.Lock()
 	defer func() {
 		r.mu.Unlock()
 		if save {
-			book.save(jn.Admin)
+			book.Save(jn.Admin)
 		}
 	}()
 	results, err := r.receiveJoinLocked(ctx, jn.Room, gen, jn.Admin, held, wires...)
 
 	if rl := r.rooms[jn.Room]; err == nil && book != nil && rl != nil && slices.Contains(rl.st.Members, jn.Admin) {
-		save = book.remember(jn.Admin, jn.Addrs, store.AddrPeer, time.Time{}, true, false)
+		save = book.LearnUnsaved(jn.Admin, jn.Addrs)
 	}
 	return results, err
 }

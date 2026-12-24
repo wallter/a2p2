@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type secretH struct {
@@ -128,7 +129,7 @@ func TestOverTLSAListedMemberFetchesTheSecretAndAnUnlistedOneGetsNotHeld(t *test
 		t.Fatalf("client: %q %v %v", got, rem, err)
 	}
 	d.knows(a)
-	if _, _, err := NewSecretClient(d.cl).GetSecret(bg, a.node(), room, msg, id); !errors.Is(err, node.ErrSecretNotHeld) {
+	if _, _, err := NewSecretClient(d.cl).GetSecret(bg, a.node(), room, msg, id); !errors.Is(err, wire.ErrSecretNotHeld) {
 		t.Fatalf("unlisted member: %v", err)
 	}
 	code, _, body = rawSecret(t, d.id, a, http.MethodGet, path, nil, nil)
@@ -176,7 +177,7 @@ func TestOverTLSTheAuthorPutsToARecipientAndARepeatDoesNotExtendTheExpiry(t *tes
 	msg := a.sendSecret(room, id)
 	a.knows(b)
 	c := NewSecretClient(a.cl)
-	if err := c.PutSecret(bg, b.node(), room, msg, id, data, time.Minute); !errors.Is(err, node.ErrSecretNotHeld) {
+	if err := c.PutSecret(bg, b.node(), room, msg, id, data, time.Minute); !errors.Is(err, wire.ErrSecretNotHeld) {
 		t.Fatalf("before the carrying message is stored: %v", err)
 	}
 	b.mustPull(room, a, node.PullOpts{})
@@ -206,12 +207,12 @@ func TestOverTLSAPutFromAMachineThatIsNotTheAuthorIsNotHeld(t *testing.T) {
 	msg := a.sendSecret(room, id)
 	b.mustPull(room, a, node.PullOpts{})
 	d.knows(b)
-	if err := NewSecretClient(d.cl).PutSecret(bg, b.node(), room, msg, id, data, time.Minute); !errors.Is(err, node.ErrSecretNotHeld) {
+	if err := NewSecretClient(d.cl).PutSecret(bg, b.node(), room, msg, id, data, time.Minute); !errors.Is(err, wire.ErrSecretNotHeld) {
 		t.Fatalf("not the author: %v", err)
 	}
 	other := newSecretID(t)
 	a.knows(b)
-	if err := NewSecretClient(a.cl).PutSecret(bg, b.node(), room, msg, other, data, time.Minute); !errors.Is(err, node.ErrSecretNotHeld) {
+	if err := NewSecretClient(a.cl).PutSecret(bg, b.node(), room, msg, other, data, time.Minute); !errors.Is(err, wire.ErrSecretNotHeld) {
 		t.Fatalf("wrong secret id: %v", err)
 	}
 	if _, ok := b.m.TakeSecret(bg, room, msg, id); ok {
@@ -232,7 +233,7 @@ func TestOverTLSAPutThatBreaksTheBoundsOrReachesAMachineWithSecretsOffKeepsNothi
 	off.mustPull(room, a, node.PullOpts{})
 	path := secretPathOf(room, msg, id)
 	ok := map[string]string{headerSecretRemain: "60000"}
-	big := bytes.Repeat([]byte("x"), node.SecretMaxBytes+1)
+	big := bytes.Repeat([]byte("x"), wire.SecretMaxBytes+1)
 	for name, c := range map[string]struct {
 		hdr  map[string]string
 		body []byte
@@ -322,7 +323,7 @@ func TestOverTLSAWithdrawalOrReplacementAppliedOnTheRecipientEndsItsSecret(t *te
 			if _, ok := b.m.TakeSecret(bg, room, msg, id); ok {
 				t.Fatal("took a secret whose message was " + how + "n")
 			}
-			if err := c.PutSecret(bg, b.node(), room, msg, id, data, time.Hour); !errors.Is(err, node.ErrSecretNotHeld) {
+			if err := c.PutSecret(bg, b.node(), room, msg, id, data, time.Hour); !errors.Is(err, wire.ErrSecretNotHeld) {
 				t.Fatalf("repeat put: %v", err)
 			}
 		})

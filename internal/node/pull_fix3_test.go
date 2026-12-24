@@ -13,6 +13,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func pairWithClocks(t *testing.T) (a, b *pnode, net *memNet, room string, aclock, bclock *time.Time) {
@@ -393,7 +394,7 @@ func TestEveryNotMemberRefusalForgetsTheLogAndMutesEntriesAndOffers(t *testing.T
 	b.send(room, "bob", "a backlog")
 	a.send(room, "alice", "x")
 	removed := false
-	net.lose = func(_, _ string, q *PullRequest, _ *PullResponse) bool {
+	net.lose = func(_, _ string, q *wire.PullRequest, _ *wire.PullResponse) bool {
 		if q.Sum != "" && !removed {
 			removed = true
 			a.change(room, Change{Kind: core.EntryRemove, Target: b.id})
@@ -470,7 +471,7 @@ func TestAPageRecordOfAnAuthorNotAskedIsRefusedBeforeAnythingIsApplied(t *testin
 			extra = r.Wire()
 		}
 	}
-	net.tamper = func(_, _ string, r *PullResponse) {
+	net.tamper = func(_, _ string, r *wire.PullResponse) {
 		if r.Detail != nil {
 			if _, asked := r.Detail[c.id]; !asked {
 				r.Page = append(r.Page, extra)
@@ -493,7 +494,7 @@ func TestARecordThatIsNotNextIsNotStored(t *testing.T) {
 	a.send(room, "alice", "one")
 	two := a.send(room, "alice", "two")
 	dropped := false
-	net.tamper = func(_, _ string, r *PullResponse) {
+	net.tamper = func(_, _ string, r *wire.PullResponse) {
 		if len(r.Page) > 1 {
 			r.Page = r.Page[1:]
 			dropped = true
@@ -520,7 +521,7 @@ func TestAKnownPositionIsLoweredByTheSamePeersLaterReport(t *testing.T) {
 	b.send(room, "bob", "one")
 	a.mustPull(room, b, PullOpts{})
 	ctx := context.Background()
-	var d []store.StreamDetail
+	var d []wire.StreamDetail
 	if err := b.m.view(ctx, room, func(v *roomView) error {
 		own, err := b.r.summarize(v, b.state(room))
 		d = own.detailOf(b.id)
@@ -529,8 +530,8 @@ func TestAKnownPositionIsLoweredByTheSamePeersLaterReport(t *testing.T) {
 		t.Fatal(err)
 	}
 	report := func(c int64) {
-		dd := []store.StreamDetail{{E: d[0].E, C: c, X: 0}}
-		q := &PullRequest{V: PullVersion, Room: room, Snap: strings.Repeat("0", 96), Detail: map[string][]store.StreamDetail{b.id: dd}}
+		dd := []wire.StreamDetail{{E: d[0].E, C: c, X: 0}}
+		q := &wire.PullRequest{V: wire.PullVersion, Room: room, Snap: strings.Repeat("0", 96), Detail: map[string][]wire.StreamDetail{b.id: dd}}
 		q.Log.Heads, q.Log.Extra = b.r.rooms[room].logHeads()
 		if _, err := a.x.Serve(ctx, b.id, q); err != nil {
 			t.Fatal(err)

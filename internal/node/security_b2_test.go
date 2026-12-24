@@ -10,7 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func TestRequestsWithEntriesFromKeysThatAreNotMembersAreCappedInFlight(t *testing.T) {
@@ -29,7 +32,7 @@ func TestRequestsWithEntriesFromKeysThatAreNotMembersAreCappedInFlight(t *testin
 		go func() {
 			q := strangerOpening(room, heads)
 			q.Log.Entries = []json.RawMessage{json.RawMessage(ws[0])}
-			_, err := a.x.Serve(WithSource(ctx, "198.51.100."+string(rune('1'+i))+":5000"), junkNode(i), q)
+			_, err := a.x.Serve(wire.WithSource(ctx, "198.51.100."+string(rune('1'+i))+":5000"), junkNode(i), q)
 			errs <- err
 		}()
 	}
@@ -37,8 +40,8 @@ func TestRequestsWithEntriesFromKeysThatAreNotMembersAreCappedInFlight(t *testin
 	for range n - strangerEntriesInFlight {
 		select {
 		case err := <-errs:
-			var pe *PullError
-			if !errors.As(err, &pe) || pe.Code != CodeRateLimited {
+			var pe *wire.PullError
+			if !errors.As(err, &pe) || pe.Code != wire.CodeRateLimited {
 				a.r.mu.Unlock()
 				t.Fatalf("while %d wait for the lock: %v", strangerEntriesInFlight, err)
 			}
@@ -69,9 +72,9 @@ func TestAFloodFromOneSourceDoesNotKeepOutAMachineItsOwnEntriesAdmit(t *testing.
 	for i := range 2 * strangerSourceBurst {
 		q := strangerOpening(room, heads)
 		q.Log.Entries = []json.RawMessage{json.RawMessage(ws[0])}
-		if _, err := b.x.Serve(WithSource(ctx, "203.0.113.5:5000"), junkNode(i), q); isNotMember(err) {
+		if _, err := b.x.Serve(wire.WithSource(ctx, "203.0.113.5:5000"), junkNode(i), q); isNotMember(err) {
 			served++
-		} else if pe := (*PullError)(nil); !errors.As(err, &pe) || pe.Code != CodeRateLimited {
+		} else if pe := (*wire.PullError)(nil); !errors.As(err, &pe) || pe.Code != wire.CodeRateLimited {
 			t.Fatalf("request %d: %v", i, err)
 		}
 	}
@@ -99,7 +102,7 @@ func TestAnInvitesAddressesAreDialledAsGivenOnlyOnceTheJoinIsAccepted(t *testing
 	room := a.create("team")
 	jn.serve(a)
 	token := a.invite(room, "member", true)
-	book := NewAddrBook()
+	book := addrbook.NewBook()
 	j := b.joiner(jn)
 	s, err := OpenSurface(ctx, b.m, b.r, SurfaceOpts{Name: "b", Book: book, Joiner: j, Network: Network{State: NetworkOutbound}})
 	if err != nil {
@@ -135,14 +138,22 @@ func TestNetCheckProbesMembersOnlyWhereThePullsWouldDial(t *testing.T) {
 	}
 	a.r.mu.Unlock()
 	a.change(room, Change{Kind: core.EntryAdd, Target: c.id, Name: "cee", History: true})
-	book := NewAddrBook()
-	book.Listed(b.id, []string{"hub.example:7423"}, *a.clock)
-	book.add(b.id, []string{"127.0.0.1:6379"}, "self", *a.clock, false, false)
+	// As stored rows: an address that was never given to this machine, as a store of an older run can hold.
+	if err := a.m.st.SetPeerAddrs(t.Context(), b.id, []store.PeerAddr{
+		{Node: b.id, Addr: "hub.example:7423", Source: store.AddrPeer, Seen: *a.clock},
+		{Node: b.id, Addr: "127.0.0.1:6379", Source: store.AddrSelf, Seen: *a.clock},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	book, err := addrbook.LoadBook(t.Context(), a.m.st)
+	if err != nil {
+		t.Fatal(err)
+	}
 	book.Learn(c.id, []string{"127.0.0.1:7424"}, *a.clock)
 	lookups := 0
 	pr := answerProber{
-		b.id + " 192.168.1.9:7423": {Result: ProbeReached},
-		c.id + " 127.0.0.1:7424":   {Result: ProbeReached},
+		b.id + " 192.168.1.9:7423": {Result: wire.ProbeReached},
+		c.id + " 127.0.0.1:7424":   {Result: wire.ProbeReached},
 	}
 	s, err := OpenSurface(context.Background(), a.m, a.r, SurfaceOpts{Name: "a", Book: book, Probe: pr,
 		Network: Network{State: NetworkOutbound},
@@ -157,7 +168,7 @@ func TestNetCheckProbesMembersOnlyWhereThePullsWouldDial(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := map[string]AddrCheck{}
+	got := map[string]wire.AddrCheck{}
 	for _, m := range nc.Members {
 		if !m.Reached {
 			t.Errorf("%s not reached", m.Name)
@@ -166,13 +177,13 @@ func TestNetCheckProbesMembersOnlyWhereThePullsWouldDial(t *testing.T) {
 			got[ac.Addr] = ac
 		}
 	}
-	if r := got["127.0.0.1:6379"]; r.Result != ProbeNotTried || !strings.Contains(r.Detail, "loopback") {
+	if r := got["127.0.0.1:6379"]; r.Result != wire.ProbeNotTried || !strings.Contains(r.Detail, "loopback") {
 		t.Errorf("a refused stored address: %+v", r)
 	}
-	if r := got["hub.example:7423"]; r.Result != ProbeReached || !strings.Contains(r.Detail, "192.168.1.9") {
+	if r := got["hub.example:7423"]; r.Result != wire.ProbeReached || !strings.Contains(r.Detail, "192.168.1.9") {
 		t.Errorf("a name: %+v", r)
 	}
-	if r := got["127.0.0.1:7424"]; r.Result != ProbeReached {
+	if r := got["127.0.0.1:7424"]; r.Result != wire.ProbeReached {
 		t.Errorf("an invite's address: %+v", r)
 	}
 	if lookups != 1 {
@@ -189,19 +200,19 @@ func TestAStrangersEntriesAreChargedPerEntryAndAFullBatchIsAdmitted(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	full := make([]json.RawMessage, MaxLogEntries)
+	full := make([]json.RawMessage, wire.MaxLogEntries)
 	for i := range full {
 		full[i] = json.RawMessage(ws[i%len(ws)])
 	}
 	ask := func(i int, src string, entries []json.RawMessage) error {
 		q := strangerOpening(room, heads)
 		q.Log.Entries = entries
-		_, err := b.x.Serve(WithSource(ctx, src), junkNode(i), q)
+		_, err := b.x.Serve(wire.WithSource(ctx, src), junkNode(i), q)
 		return err
 	}
 	limited := func(err error) bool {
-		var pe *PullError
-		return errors.As(err, &pe) && pe.Code == CodeRateLimited && pe.RetryAfter > 0
+		var pe *wire.PullError
+		return errors.As(err, &pe) && pe.Code == wire.CodeRateLimited && pe.RetryAfter > 0
 	}
 	for i, src := range []string{"198.51.100.1:5000", "198.51.100.2:5000"} {
 		for j := range 2 {
@@ -227,7 +238,7 @@ func TestAStrangersRetryAfterIsTheLongerOfTheSourceAndMachineWaits(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	full := make([]json.RawMessage, MaxLogEntries)
+	full := make([]json.RawMessage, wire.MaxLogEntries)
 	for i := range full {
 		full[i] = json.RawMessage(ws[i%len(ws)])
 	}
@@ -236,7 +247,7 @@ func TestAStrangersRetryAfterIsTheLongerOfTheSourceAndMachineWaits(t *testing.T)
 		n++
 		q := strangerOpening(room, heads)
 		q.Log.Entries = entries
-		_, err := b.x.Serve(WithSource(ctx, src), junkNode(n), q)
+		_, err := b.x.Serve(wire.WithSource(ctx, src), junkNode(n), q)
 		return err
 	}
 	const a, c, d = "198.51.100.1:5000", "198.51.100.2:5000", "198.51.100.3:5000"
@@ -244,15 +255,15 @@ func TestAStrangersRetryAfterIsTheLongerOfTheSourceAndMachineWaits(t *testing.T)
 	for _, step := range []struct {
 		src     string
 		entries []json.RawMessage
-	}{{a, full}, {a, full}, {c, full}, {c, full[:strangerMinCost]}, {d, full[:MaxLogEntries-strangerMinCost]}} {
+	}{{a, full}, {a, full}, {c, full}, {c, full[:strangerMinCost]}, {d, full[:wire.MaxLogEntries-strangerMinCost]}} {
 		if err := ask(step.src, step.entries); !isNotMember(err) {
 			t.Fatalf("%s with %d entries: %v", step.src, len(step.entries), err)
 		}
 	}
 
 	err = ask(c, full)
-	var pe *PullError
-	if !errors.As(err, &pe) || pe.Code != CodeRateLimited {
+	var pe *wire.PullError
+	if !errors.As(err, &pe) || pe.Code != wire.CodeRateLimited {
 		t.Fatalf("a full batch past both budgets: %v", err)
 	}
 	if pe.RetryAfter < 7*time.Second {
@@ -266,7 +277,7 @@ func TestAStrangersRetryAfterIsTheLongerOfTheSourceAndMachineWaits(t *testing.T)
 	b.x.mu.Lock()
 	b.x.strangerBusy = 0
 	b.x.mu.Unlock()
-	if !errors.As(err, &pe) || pe.Code != CodeRateLimited || pe.RetryAfter < 31*time.Second {
+	if !errors.As(err, &pe) || pe.Code != wire.CodeRateLimited || pe.RetryAfter < 31*time.Second {
 		t.Fatalf("in flight full, a source 32 s short: %v", err)
 	}
 	*b.clock = b.clock.Add(8 * time.Second)
@@ -292,9 +303,9 @@ func TestOneEntryRequestsFromStrangersAreAdmittedAtMostFourASecond(t *testing.T)
 			q := strangerOpening(room, heads)
 			q.Log.Entries = []json.RawMessage{json.RawMessage(ws[0])}
 			src := fmt.Sprintf("10.%d.%d.1:5000", n/256, n%256)
-			if _, err := b.x.Serve(WithSource(ctx, src), junkNode(n), q); isNotMember(err) {
+			if _, err := b.x.Serve(wire.WithSource(ctx, src), junkNode(n), q); isNotMember(err) {
 				got++
-			} else if pe := (*PullError)(nil); !errors.As(err, &pe) || pe.Code != CodeRateLimited {
+			} else if pe := (*wire.PullError)(nil); !errors.As(err, &pe) || pe.Code != wire.CodeRateLimited {
 				t.Fatalf("request %d: %v", n, err)
 			}
 		}
