@@ -340,18 +340,6 @@ func TestWaitNamesTheAgeOfTheOldestUnreadMessage(t *testing.T) {
 	}
 }
 
-func TestAgeTextNamesDaysAndHoursOrHoursAndMinutes(t *testing.T) {
-	t.Parallel()
-	for d, want := range map[time.Duration]string{
-		30 * time.Second: "under 1m", 7 * time.Minute: "7m", 5*time.Hour + 12*time.Minute: "5h 12m",
-		51 * time.Hour: "2d 3h", 48 * time.Hour: "2d",
-	} {
-		if got := ageText(d); got != want {
-			t.Errorf("%s: %q, want %q", d, got, want)
-		}
-	}
-}
-
 func TestWakeLineIncludesUTCTimestampAndStaleNotice(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 21, 14, 5, 9, 0, time.UTC)

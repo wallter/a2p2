@@ -593,56 +593,8 @@ func TestReplyMatchesSendOnOverLimitAndRecipientWarnings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reply to unregistered local label: %v", err)
 	}
-	if !strings.Contains(serr, "held for ghost@"+d.s.MachineID()[:8]) {
-		t.Fatalf("expected warning prefix for unregistered recipient, got %q", serr)
-	}
-
-	att := filepath.Join(t.TempDir(), "note.txt")
-	if err := os.WriteFile(att, []byte("payload\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	dFileResp := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/v2/send" {
-				_ = json.NewEncoder(w).Encode(localapi.SendResp{
-					Request:       "q_file",
-					State:         node.RequestSent,
-					Message:       "abcdef0123456789",
-					To:            []string{"ghost@11223344"},
-					NotRegistered: []string{"ghost@11223344"},
-				})
-				return
-			}
-			next.ServeHTTP(w, r)
-		})
-	})
-	_, fserrSent, err := dFileResp.run(t, false, "", "reply", "--as", "bob", "--to", "ghost@11223344", "--file", att, origID, "sent attachment")
-	if err != nil {
-		t.Fatalf("sent file reply with unregistered recipient: %v", err)
-	}
-	if !strings.Contains(fserrSent, "held for ghost@11223344") {
-		t.Fatalf("expected warning prefix on sent file reply, got %q", fserrSent)
-	}
-	dNotSeen := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/v2/send" {
-				_ = json.NewEncoder(w).Encode(localapi.SendResp{
-					State:   node.RequestSent,
-					Message: "abcdef0123456789",
-					To:      []string{"ghost@11223344"},
-					NotSeen: []string{"ghost@11223344"},
-				})
-				return
-			}
-			next.ServeHTTP(w, r)
-		})
-	})
-	_, nserr, err := dNotSeen.run(t, false, "", "reply", "--as", "bob", "--to", "ghost@11223344", origID, "hi remote ghost")
-	if err != nil {
-		t.Fatalf("reply with not_seen: %v", err)
-	}
-	if !strings.Contains(nserr, "warning:") || !strings.Contains(nserr, "ghost@11223344") {
-		t.Fatalf("expected not_seen warning on reply stderr, got %q", nserr)
+	if !strings.Contains(serr, "ghost@"+d.s.MachineID()[:8]+" (has not used a2p2 yet)") {
+		t.Fatalf("an addressee that has never been here: %q", serr)
 	}
 }
 

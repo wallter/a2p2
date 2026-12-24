@@ -38,24 +38,26 @@ func (c *cmd) printSent(out io.Writer, req localapi.SendReq, m localapi.SendResp
 	if len(req.Choices) > 0 && toThePerson(req.To) {
 		say("the person answers in a2p2 ui, or in their own terminal (not an agent's shell): a2p2 send --reply-to " + node.ShortID(m.Message) + " <choice>")
 	}
-	if req.Room == "" && req.ReplyTo == "" && m.RoomLabel != "" && m.RoomLabel != node.LocalLabel {
-		say("in room " + display.EscapeDisplay(m.RoomLabel))
+	if where := sentTo(req, m); where != "" {
+		say(where)
 	}
-	if bareName(req.To) {
-		say("to " + escapeAll(m.To, ", "))
-	}
-	for _, n := range m.Notes() {
-		say(n)
-	}
-	if n := localapi.UnmarkedNote(m.To, req.Text); n != "" && m.State == node.RequestSent {
-		say(n)
+	for _, n := range m.Notes {
+		say(display.EscapeDisplay(n))
 	}
 }
 
-func bareName(to []string) bool {
-	return slices.ContainsFunc(to, func(v string) bool {
-		return !strings.Contains(v, "@") && v != node.HumanLabel && v != node.Everyone
-	})
+// sentTo names what the command left open: the agents it did not give with
+// their machine, and the room.
+func sentTo(req localapi.SendReq, m localapi.SendResp) string {
+	var parts []string
+	given := slices.DeleteFunc(slices.Clone(req.To), func(v string) bool { return !strings.Contains(v, "@") })
+	if len(m.To) > len(given) || len(given) < len(req.To) && len(m.To) > 0 {
+		parts = append(parts, "to "+escapeAll(m.To, ", "))
+	}
+	if req.Room == "" && req.ReplyTo == "" && m.RoomLabel != "" && m.RoomLabel != node.LocalLabel {
+		parts = append(parts, "in room "+display.EscapeDisplay(m.RoomLabel))
+	}
+	return strings.Join(parts, " ")
 }
 
 func toThePerson(to []string) bool {

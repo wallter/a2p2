@@ -170,7 +170,7 @@ func TestSendWithReplyToAndNoToStillAddressesOnlyTheParentsAuthor(t *testing.T) 
 		t.Fatalf("reply tool = %+v", r)
 	}
 	r = parse(t, ok(t, b, "send", map[string]any{"text": "review", "reply_to": kick, "to": []string{"everyone"}}))
-	if !slices.Equal(r.To, []string{"everyone"}) {
+	if len(r.To) != 0 {
 		t.Fatalf("room-wide reply = %+v", r)
 	}
 	var sr localapi.SendResp

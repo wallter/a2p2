@@ -2,110 +2,246 @@ package node
 
 import (
 	"context"
+	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// noteRecipients adds what a written message owes its sender about the
-// recipients it went to.
-func (s *Surface) noteRecipients(ctx context.Context, sent *Sent) {
-	sent.NotRegistered = s.unregisteredHere(ctx, sent.To)
-	sent.NotSeen = s.notSeenThere(ctx, sent.Room, sent.To)
-	sent.Quiet = s.quietMachines(ctx, sent.Room, sent.To)
-}
+// What a send tells its sender beyond the names it went to. The daemon words
+// it, so the command line and the MCP tools say the same.
 
-// IdleAfter is how long an agent of this machine goes without using a2p2
-// before a send to it says so. Nothing is refused for it.
-const IdleAfter = 3 * 24 * time.Hour
+const (
+	// PresentFor is how long after its last use of a2p2 an agent of this
+	// machine counts as there to read, even with no open listener.
+	PresentFor = 10 * time.Minute
 
-// IdleAgent is an addressee on this machine that has been idle for IdleAfter.
-type IdleAgent struct {
-	To         core.Addressee
-	LastActive time.Time
-	Days       int
-}
+	// QuietAfter is how long another machine, or an agent of it, may say
+	// nothing before a send to it says so.
+	QuietAfter = time.Hour
 
-// IdleHere reports the agents among to that live here and have not used a2p2
-// for IdleAfter. One that is waiting for mail, or never registered, is not idle.
-func (s *Surface) IdleHere(ctx context.Context, to []core.Addressee) []IdleAgent {
-	var out []IdleAgent
-	now := s.m.now()
-	for _, a := range to {
-		if a.Node != s.m.ID || IsPerson(a.Agent) || s.board.Listening(a.Agent) {
-			continue
-		}
-		ag, found, err := s.m.st.AgentByID(ctx, s.agentID(a.Agent, a.Node))
-		if err != nil || !found {
-			continue
-		}
-		last := agentLatest(ag)
-		if idle := now.Sub(last); !AgentActive(last, false, now) {
-			out = append(out, IdleAgent{To: a, LastActive: last, Days: int(idle / (24 * time.Hour))})
-		}
-	}
-	return out
-}
+	// maxNoted bounds the agents that one note names.
+	maxNoted = 3
+)
 
-func (s *Surface) unregisteredHere(ctx context.Context, to []core.Addressee) []core.Addressee {
-	var out []core.Addressee
-	_ = s.m.st.View(ctx, func(rd *store.Reader) error {
-		for _, a := range to {
-			if a.Node != s.m.ID {
-				continue
-			}
-			ok, err := rd.Registered(a.Agent)
-			if err != nil {
-				out = nil
-				return err
-			}
-			if !ok {
-				out = append(out, a)
-			}
-		}
+// SendNotes is what the sender of a message should know: who of the addressees
+// may not read it soon, what a room post does not reach, and mail from an
+// addressee that crossed it. It is empty when all is well.
+func (s *Surface) SendNotes(ctx context.Context, in SendInput, sent Sent) []string {
+	if sent.Already || in.Replaces != "" || sent.State == RequestDeclined {
 		return nil
-	})
-	return out
+	}
+	notes := slices.DeleteFunc([]string{
+		s.awayNote(ctx, sent.Room, sent.To),
+		s.postNote(ctx, in, sent),
+		s.personNote(in, sent.To),
+	}, func(n string) bool { return n == "" })
+	if sent.State != RequestSent {
+		return notes
+	}
+	if n := s.newMail(ctx, in.Agent, in.ReplyTo, sent.To); n != "" {
+		notes = append(notes, n)
+	}
+	return notes
 }
 
-func (s *Surface) quietMachines(ctx context.Context, room string, to []core.Addressee) []QuietMachine {
-	var nodes []string
+// awayNote names the addressees that may not read the message soon, and why.
+func (s *Surface) awayNote(ctx context.Context, room string, to []core.Addressee) string {
+	var away []string
 	for _, a := range to {
-		if a.Node != s.m.ID && !slices.Contains(nodes, a.Node) {
-			nodes = append(nodes, a.Node)
+		if IsPerson(a.Agent) {
+			continue
+		}
+		look := s.awayThere
+		if a.Node == s.m.ID {
+			look = s.awayHere
+		}
+		why, err := look(ctx, room, a)
+		if err != nil {
+			return ""
+		}
+		if why != "" {
+			away = append(away, s.AgentIDs(ctx, []core.Addressee{a})[0]+" ("+why+")")
 		}
 	}
+	if len(away) == 0 {
+		return ""
+	}
+	return "May not read it soon: " + nameSome(away) + "."
+}
+
+func (s *Surface) awayHere(ctx context.Context, room string, a core.Addressee) (string, error) {
+	if s.listensIn(a.Agent, room) {
+		return "", nil
+	}
+	ag, found, err := s.m.st.AgentByID(ctx, s.agentID(a.Agent, a.Node))
+	if err != nil {
+		return "", err
+	}
+	idle := s.m.now().Sub(agentLatest(ag))
+	switch {
+	case !found:
+		return "has not used a2p2 yet", nil
+	case s.board.Listening(a.Agent):
+		return "listens only in another room", nil
+	case idle < PresentFor:
+		return "", nil
+	}
+	return "not listening, last active " + display.Age(idle) + " ago", nil
+}
+
+func (s *Surface) awayThere(ctx context.Context, room string, a core.Addressee) (string, error) {
 	st, err := s.r.State(room)
 	if err != nil {
-		return nil
+		return "", err
 	}
-	nodes = slices.DeleteFunc(nodes, func(n string) bool { return !slices.Contains(st.Members, n) })
-	if len(nodes) == 0 {
-		return nil
-	}
-	var out []QuietMachine
-	now := s.m.now()
-	_ = s.m.st.View(ctx, func(rd *store.Reader) error {
-		heard, err := rd.LastHeard(nodes...)
-		if err != nil {
+	var wrote, heard time.Time
+	if err := s.m.st.View(ctx, func(rd *store.Reader) error {
+		at, err := rd.LastHeard(a.Node)
+		if heard = at[a.Node]; err != nil {
 			return err
 		}
-		for _, n := range nodes {
-			if at := heard[n]; now.Sub(at) > QuietAfter {
-				out = append(out, QuietMachine{Node: n, LastHeard: at})
-			}
-		}
-		return nil
-	})
-	return out
+		wrote, err = rd.LastWrote(room, a.Node, a.Agent)
+		return err
+	}); err != nil {
+		return "", err
+	}
+	now := s.m.now()
+	switch {
+	case !slices.Contains(st.Members, a.Node):
+		return "its machine left the room", nil
+	case heard.IsZero():
+		return "no contact with its machine yet", nil
+	case now.Sub(heard) > QuietAfter:
+		return "no contact with its machine for " + display.Age(now.Sub(heard)), nil
+	case wrote.IsZero():
+		return "has not written in this room; check the name", nil
+	case now.Sub(wrote) > QuietAfter:
+		return "last wrote " + display.Age(now.Sub(wrote)) + " ago", nil
+	}
+	return "", nil
 }
 
-func (s *Surface) labelled(ctx context.Context, sent Sent) Sent {
-	sent.Label, _ = s.roomLabel(ctx, sent.Room)
-	if st, err := s.r.State(sent.Room); err == nil {
-		sent.OnlyMachine = sent.State == RequestSent && !slices.ContainsFunc(st.Members, func(n string) bool { return n != s.m.ID })
+// listensIn reports whether a listener is open for the label that mail in the
+// room ends.
+func (s *Surface) listensIn(label, room string) bool {
+	b := s.board
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for scope := range b.listen[label] {
+		if scope.room == "" || scope.room == room {
+			return true
+		}
 	}
-	return sent
+	return len(b.listen[label]) == 0 && b.listening(label)
+}
+
+// postNote says whom a post to the whole room does not reach.
+func (s *Surface) postNote(ctx context.Context, in SendInput, sent Sent) string {
+	if len(sent.To) > 0 {
+		return ""
+	}
+	var note string
+	if in.Room == "" && in.ReplyTo == "" && sent.Room == s.local {
+		if shared, err := s.usableRooms(ctx); err == nil && len(shared) > 0 {
+			note = "Sent to local, which stays on this machine; for another machine name its room. "
+		}
+	}
+	if !core.MarkedForEveryone(in.Text) {
+		note += "Agents at the default level do not see it: start it with " + core.EveryoneMark + ", or address them by name."
+	}
+	return strings.TrimSpace(note)
+}
+
+// personNote says where this machine's person finds the message.
+func (s *Surface) personNote(in SendInput, to []core.Addressee) string {
+	if label, err := s.label(in.Agent); err != nil || IsPerson(label) || !slices.Contains(to, core.Addressee{Node: s.m.ID, Agent: HumanLabel}) {
+		return ""
+	}
+	if in.ReplyTo != "" {
+		return "It is on your person's For you list until they clear it."
+	}
+	return "It stays on your person's Needs you list until they answer or you withdraw it."
+}
+
+// newMail tells of the agent's own unread mail that no inbox read has shown
+// it: that an addressee wrote to it meanwhile, else how much there is and who
+// wrote the newest. What it was shown and is still to confirm is no news, nor
+// is the message with the ID except, which it is answering. The person has a
+// page for this. A failure costs the note, never the send.
+func (s *Surface) newMail(ctx context.Context, agent, except string, to []core.Addressee) string {
+	label, err := s.label(agent)
+	if err != nil || IsPerson(label) || except != "" && s.resolveIDs(ctx, &except) != nil {
+		return ""
+	}
+	rs, err := s.rooms(ctx, "")
+	if err != nil {
+		return ""
+	}
+	count := 0
+	var newest, crossed *rec
+	self := core.Addressee{Node: s.m.ID, Agent: label}
+	later := func(was, h *rec) *rec {
+		if was == nil || was.position().before(h.position()) {
+			return h
+		}
+		return was
+	}
+	for _, r := range rs {
+		err := s.m.readView(ctx, r.ID, func(v *roomView) error {
+			g, err := v.inboxAgent(label, "", (*roomView).loadMembers)
+			if err != nil {
+				return err
+			}
+			shown := g.receipts
+			if shown == nil {
+				if shown, err = v.rd.Receipts(label, r.ID); err != nil {
+					return err
+				}
+			}
+			_, _, err = v.walk(g, label, func(i inboxItem) error {
+				read := i.read()
+				if version, ok := shown[i.key]; ok && version == read.Version || read.Msg == except {
+					return nil
+				}
+				count++
+				newest = later(newest, i.h)
+				if i.kind == EntryMessage && slices.Contains(i.h.f.To, self) && slices.Contains(to, writerOf(i.h)) {
+					crossed = later(crossed, i.h)
+				}
+				return nil
+			})
+			return err
+		})
+		if err != nil {
+			return ""
+		}
+	}
+	name := func(h *rec) string { return s.AgentIDs(ctx, []core.Addressee{writerOf(h)})[0] }
+	switch {
+	case crossed != nil:
+		note := fmt.Sprintf("%s wrote to you %s ago, unread: %s", name(crossed), display.Age(max(0, s.m.now().Sub(crossed.f.Created))), ShortID(crossed.id))
+		if count > 1 {
+			note += fmt.Sprintf(" (%d unread in all)", count)
+		}
+		return note + "."
+	case newest != nil:
+		return fmt.Sprintf("%d new unread, newest from %s.", count, name(newest))
+	}
+	return ""
+}
+
+func writerOf(h *rec) core.Addressee { return core.Addressee{Node: h.author, Agent: h.f.Agent} }
+
+// nameSome lists the first few names and counts the rest.
+func nameSome(names []string) string {
+	more := ""
+	if n := len(names) - maxNoted; n > 0 {
+		names, more = names[:maxNoted], fmt.Sprintf(" and %d more", n)
+	}
+	return strings.Join(names, ", ") + more
 }

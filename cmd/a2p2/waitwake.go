@@ -270,7 +270,10 @@ func (c *cmd) peekOnce(ctx context.Context, g *versionGuard, peek localapi.Inbox
 
 func (c *cmd) report(o wakeOpts, g *versionGuard, ride waitRide, me, label string, b burst) error {
 	now := time.Now()
-	age, _ := oldestAge(b.oldest, now)
+	age := ""
+	if oldest, err := time.Parse(time.RFC3339Nano, b.oldest); err == nil {
+		age = display.Age(max(0, now.Sub(oldest)))
+	}
 	switch {
 	case o.print:
 		return c.printUnread(o, g, ride, me, label)

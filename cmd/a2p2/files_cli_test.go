@@ -459,7 +459,7 @@ func TestSendWithAFileToUnregisteredLabelPrintsHeldLine(t *testing.T) {
 	if err != nil {
 		t.Fatalf("send --file: %v\nstdout: %s\nstderr: %s", err, out, serr)
 	}
-	if !strings.Contains(serr, "held for future@") || !strings.Contains(serr, "until it first uses a2p2") {
+	if !strings.Contains(serr, "(has not used a2p2 yet)") {
 		t.Fatalf("stderr missing held line:\n%s", serr)
 	}
 }

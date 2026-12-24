@@ -43,7 +43,7 @@ func TestPeersCapsRecentAgentsAndASendsNoteNamesAQuietMachine(t *testing.T) {
 		case "/v2/room/list":
 			v = localapi.RoomsResp{}
 		case "/v2/send":
-			v = localapi.SendResp{State: node.RequestSent, Message: "m1", To: []string{"bob@2b802b12"}, Quiet: []localapi.QuietMachine{{Machine: "2b802b12", LastHeard: "2026-11-28T19:51:23.719Z"}}}
+			v = localapi.SendResp{State: node.RequestSent, Message: "m1", To: []string{"bob@2b802b12"}, Notes: []string{"One.", "Two."}}
 		}
 		_ = json.NewEncoder(w).Encode(v)
 	}))
@@ -62,7 +62,7 @@ func TestPeersCapsRecentAgentsAndASendsNoteNamesAQuietMachine(t *testing.T) {
 		len(p.Rooms[1].Agents) != 1 || p.Rooms[1].Agents[0].Agent != "remote@deadbeef" {
 		t.Fatalf("%v: %d listed, %d omitted, rooms %+v\n%s", err, len(p.Local), p.Omitted, p.Rooms, s)
 	}
-	if s := ok(t, cs, "send", map[string]any{"text": "hi", "to": []string{"bob@2b802b12"}}); !strings.Contains(s, "2b802b12 (last 2026-11-28T19:51Z)") {
+	if s := ok(t, cs, "send", map[string]any{"text": "hi", "to": []string{"bob@2b802b12"}}); !strings.Contains(s, `"note":"One. Two."`) {
 		t.Fatalf("send: %s", s)
 	}
 }

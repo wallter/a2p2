@@ -66,15 +66,8 @@ type Sent struct {
 
 	Label string
 
-	OnlyMachine bool
-
 	ToOmitted int
 
-	NotRegistered []core.Addressee
-
-	NotSeen []core.Addressee
-
-	Quiet []QuietMachine
 }
 
 func (in *SendInput) check() error {
@@ -148,9 +141,9 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 	}
 	if !sent.Already && sent.State == RequestSent && in.Replaces == "" {
 		s.reported.confirmed(label, []SeenResult{{Key: in.ReplyTo, Version: sent.ReplyVersion, Confirmed: in.ReplyTo != ""}})
-		s.noteRecipients(ctx, &sent)
 	}
-	return s.labelled(ctx, sent), nil
+	sent.Label, _ = s.roomLabel(ctx, sent.Room)
+	return sent, nil
 }
 
 // write writes the draft, or in its place the new text and files of the

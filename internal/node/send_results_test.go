@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -130,8 +131,8 @@ func TestASendWithFilesReportsWhatATextSendReports(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(text.NotSeen) != 1 || fmt.Sprint(files.NotSeen) != fmt.Sprint(text.NotSeen) || files.OnlyMachine != text.OnlyMachine {
-		t.Fatalf("text %+v %v, files %+v %v", text.NotSeen, text.OnlyMachine, files.NotSeen, files.OnlyMachine)
+	if a, b := p.s.SendNotes(p.ctx, in, text), p.s.SendNotes(p.ctx, in, files); len(a) != 1 || !slices.Equal(a, b) {
+		t.Fatalf("text %q, files %q", a, b)
 	}
 
 	root := p.asked

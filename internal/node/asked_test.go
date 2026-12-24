@@ -75,36 +75,6 @@ func TestAReplyToAllAddressesThoseTheThreadNamesWhoHaveNotPosted(t *testing.T) {
 	}
 }
 
-func TestASendTellsOfUnreadMailTheAgentHasNotBeenShown(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	e := newSurf(t)
-	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
-	want := func(except string, count int, from string) {
-		t.Helper()
-		if got := e.s.NewMail(ctx, bob, except); got != (NewMail{count, from}) {
-			t.Fatalf("%+v, want %d from %q", got, count, from)
-		}
-	}
-	want("", 0, "")
-	q := e.send(SendInput{Agent: alice, Text: "one", To: []string{bob}})
-	want("", 1, alice)
-	want(ShortID(q.ID), 0, "") // the message being answered
-	e.inbox(bob)
-	want("", 0, "") // shown, still to confirm
-	e.send(SendInput{Agent: carol, Text: "two", To: []string{bob}})
-	e.send(SendInput{Agent: carol, Text: "for others"})
-	want("", 1, carol)
-	e.send(SendInput{Agent: alice, Replaces: q.ID, Text: "one, edited"})
-	want("", 2, carol) // the edit is news again
-	if e.s.NewMail(ctx, HumanLabel, "") != (NewMail{}) {
-		t.Fatal("the person was told")
-	}
-	if n := len(e.inbox(bob)); n != 2 {
-		t.Fatalf("%d unread after it: it marks nothing", n)
-	}
-}
-
 func TestMailFromAnExcludedAuthorIsLeftOutAndStaysUnread(t *testing.T) {
 	t.Parallel()
 	e := newSurf(t)

@@ -1,11 +1,12 @@
-package main
+package display
 
 import (
 	"fmt"
 	"time"
 )
 
-func ageText(d time.Duration) string {
+// Age is how long something took or is ago, in at most two units.
+func Age(d time.Duration) string {
 	switch {
 	case d < time.Minute:
 		return "under 1m"
@@ -22,12 +23,4 @@ func unitPair(a int, au string, b int, bu string) string {
 		return fmt.Sprintf("%d%s", a, au)
 	}
 	return fmt.Sprintf("%d%s %d%s", a, au, b, bu)
-}
-
-func oldestAge(stamp string, now time.Time) (string, time.Time) {
-	t, err := time.Parse(time.RFC3339Nano, stamp)
-	if err != nil {
-		return "", time.Time{}
-	}
-	return ageText(max(0, now.Sub(t))), t
 }

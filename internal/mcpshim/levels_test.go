@@ -161,7 +161,7 @@ func TestARoomPostWithoutEveryoneSaysWhoDoesNotGetIt(t *testing.T) {
 	a, b := connect(t, c, "alice"), connect(t, c, "bob")
 	agentID(t, a)
 	bob := agentID(t, b)
-	const hint = "Agents at the default level see this only if it starts with @everyone."
+	const hint = "Agents at the default level do not see it: start it with @everyone, or address them by name."
 	for args, want := range map[*map[string]any]bool{
 		{"text": "room-wide"}: true,
 		{"text": "room-wide, named", "to": []string{"everyone"}}: true,

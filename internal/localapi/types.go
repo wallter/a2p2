@@ -100,40 +100,14 @@ type (
 		RoomLabel string   `json:"room_label"`
 		To        []string `json:"to,omitempty"`
 
-		ToOmitted int `json:"to_omitted,omitempty"`
-
-		NotRegistered []string `json:"not_registered,omitempty"`
-
-		NotSeen []string `json:"not_seen,omitempty"`
-
-		OnlyMachine bool `json:"only_machine,omitempty"`
+		// Notes is what the sender should know beyond that, one sentence each,
+		// as Surface.SendNotes words it.
+		Notes []string `json:"notes,omitempty"`
 
 		Already bool `json:"already,omitempty"`
 		// ParentEdited is set with Already when the message replied to has been
 		// replaced or withdrawn, so that the retry reports nothing handled.
 		ParentEdited bool `json:"parent_edited,omitempty"`
-
-		Quiet []QuietMachine `json:"quiet,omitempty"`
-		// IdleHere names the addressees on this machine idle for days.
-		IdleHere []IdleAgent `json:"idle_here,omitempty"`
-		NewMail
-	}
-
-	// NewMail is the sender's unread mail that no inbox read has shown it.
-	NewMail struct {
-		NewUnread  int    `json:"new_unread,omitempty"`
-		NewestFrom string `json:"newest_from,omitempty"`
-	}
-
-	IdleAgent struct {
-		Agent      string `json:"agent"`
-		LastActive string `json:"last_active"`
-		IdleDays   int    `json:"idle_days"`
-	}
-
-	QuietMachine struct {
-		Machine   string `json:"machine"`
-		LastHeard string `json:"last_heard,omitempty"`
 	}
 )
 

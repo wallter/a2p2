@@ -5,12 +5,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
-	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -58,27 +55,4 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	statusRoutes(mux, s, info)
 	serveVersions(mux.ServeMux, info.Version)
 	return mux.ServeMux
-}
-
-func newMailOf(m node.NewMail) NewMail { return NewMail{NewUnread: m.Count, NewestFrom: m.From} }
-
-// Text is what a send says about the sender's own new mail, or nothing.
-func (m NewMail) Text() string {
-	if m.NewUnread == 0 {
-		return ""
-	}
-	return fmt.Sprintf("%d new unread, newest from %s", m.NewUnread, display.EscapeDisplay(m.NewestFrom))
-}
-
-func quietMachinesOf(to []core.Addressee, toIDs []string, quiet []node.QuietMachine) []QuietMachine {
-	var out []QuietMachine
-	for _, q := range quiet {
-		i := slices.IndexFunc(to, func(a core.Addressee) bool { return a.Node == q.Node })
-		if i < 0 || i >= len(toIDs) {
-			continue
-		}
-		_, id, _ := strings.Cut(toIDs[i], "@")
-		out = append(out, QuietMachine{Machine: id, LastHeard: Time(q.LastHeard)})
-	}
-	return out
 }

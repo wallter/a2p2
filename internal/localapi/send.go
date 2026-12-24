@@ -143,11 +143,12 @@ func send(ctx context.Context, s *node.Surface, r incomingSend) (SendResp, error
 	if m.State == node.RequestSent && in.ReplyTo != "" && m.ReplyVersion != "" {
 		s.Answered(ctx, in.Agent, in.ReplyTo, m.ReplyVersion)
 	}
-	out := SendRespOf(ctx, s, m)
-	switch {
-	case !m.Already:
-		out.NewMail = newMailOf(s.NewMail(ctx, in.Agent, in.ReplyTo))
-	case in.ReplyTo != "":
+	out := SendResp{State: m.State, Request: m.Request, ID: m.ID, Message: m.Message, Room: m.Room, RoomLabel: m.Label,
+		Already: m.Already, Notes: s.SendNotes(ctx, in, m)}
+	if len(m.To) > 0 {
+		out.To = s.AgentIDs(ctx, m.To)
+	}
+	if m.Already && in.ReplyTo != "" {
 		out.ParentEdited, err = s.Revised(ctx, in.ReplyTo)
 	}
 	return out, err

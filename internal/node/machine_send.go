@@ -42,13 +42,6 @@ type SecretHold struct {
 	TTL     time.Duration
 }
 
-const QuietAfter = time.Hour
-
-type QuietMachine struct {
-	Node      string
-	LastHeard time.Time
-}
-
 func (m *Machine) Send(ctx context.Context, d Draft) (Sent, error) {
 	if d.Secret != "" && !m.secretsOn {
 		return Sent{}, userErr("secrets are off on this machine")

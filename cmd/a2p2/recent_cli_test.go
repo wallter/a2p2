@@ -94,12 +94,3 @@ func TestJoinTokenTextLabeledFormatsAndIsolatesRoomLabels(t *testing.T) {
 	}
 }
 
-func TestSendSaysOnStderrWhichMachineIsQuiet(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLIWith(t, answer("/v2/send", localapi.SendResp{State: node.RequestSent, Message: "m1", To: []string{"bob@2b802b12"},
-		Quiet: []localapi.QuietMachine{{Machine: "2b802b12", LastHeard: "2026-11-28T19:51:23.719Z"}}}))
-	out, serr, err := d.run(t, false, "", "send", "--as", "alice", "--to", "bob@2b802b12", "hi")
-	if err != nil || !strings.Contains(serr, "2b802b12 (last 2026-11-28T19:51Z)") || strings.Contains(out, "2026-11-28") {
-		t.Fatalf("send: %v\nstdout %s\nstderr %s", err, out, serr)
-	}
-}

@@ -166,7 +166,7 @@ func TestSendWithFilesNotesUnregisteredAddressee(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := ok(t, a, "send", map[string]any{"text": "here", "to": []string{"future"}, "files": []string{p}})
-	if !strings.Contains(out, "held for future@") {
+	if !strings.Contains(out, "(has not used a2p2 yet)") {
 		t.Fatalf("send with files = %s", out)
 	}
 	var sent struct {
@@ -177,7 +177,7 @@ func TestSendWithFilesNotesUnregisteredAddressee(t *testing.T) {
 	}
 
 	out2 := ok(t, a, "send", map[string]any{"text": "here v2", "replaces": sent.ID, "files": []string{p}})
-	if !strings.Contains(out2, `"replaced":"`+sent.ID) || strings.Contains(out2, "held for") {
+	if !strings.Contains(out2, `"replaced":"`+sent.ID) || strings.Contains(out2, "has not used") {
 		t.Fatalf("replace with files = %s", out2)
 	}
 }
@@ -377,7 +377,7 @@ func TestAFileSentToThePersonSaysWhereItShowsAsATextSendDoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := ok(t, a, "send", map[string]any{"text": "the log", "to": []string{"human"}, "files": []string{file}})
-	if !strings.Contains(noteOf(t, out), needsYouNote) {
+	if !strings.Contains(out, "Needs you list") {
 		t.Fatalf("send with a file to the person = %s", out)
 	}
 }

@@ -37,8 +37,8 @@ func TestEveryCountLeavesAnExpiredPostOut(t *testing.T) {
 		if u, err := e.s.Unread(ctx, bob, "", true); err != nil || u.Count != want || len(u.First) != want {
 			t.Fatalf("hook %+v %v, want %d", u, err, want)
 		}
-		if n := e.s.NewMail(ctx, bob, ""); n.Count != want {
-			t.Fatalf("new mail %+v, want %d", n, want)
+		if n := e.s.newMail(ctx, bob, "", nil); (n != "") != (want > 0) {
+			t.Fatalf("new mail %q, want %d", n, want)
 		}
 		for _, o := range []InboxOpts{{Mark: true}, {Mark: true, SignalOnly: true}} {
 			if v := e.look(bob, o); v.Unread != want {
