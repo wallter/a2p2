@@ -336,13 +336,10 @@ if [ "$withfile" = 1 ]; then
     FMID=$(printf '%s\n' "$OUT" | sed -n 's/^\([0-9a-f]\{12,64\}\)$/\1/p' | head -n 1)
   fi
   [ -n "$FMID" ] || die "no message id for the file"
-  # A waiting inbox holds back for the file list. In a test of two builds the
-  # older one may not, so there --peek keeps the message unread until it is whole.
-  peek=
-  [ "$alpha_build" = "$beta_build" ] || peek=" --peek"
-  show beta "inbox$peek --as reviewer --room design-review    (repeated until the message arrives)"
-  # shellcheck disable=SC2086 # empty or one flag
-  poll beta 'sha384' 120 inbox $peek --as reviewer --room design-review || { emit "$OUT"; die "beta never received the file message"; }
+  # The message can arrive before its list of files. An inbox shows it then too
+  # and marks it read, so look with --peek until the list is there.
+  show beta "inbox --peek --as reviewer --room design-review    (repeated until the message arrives)"
+  poll beta 'sha384' 120 inbox --peek --as reviewer --room design-review || { emit "$OUT"; die "beta never received the file message"; }
   emit "$OUT"
   SHA=$(printf '%s\n' "$OUT" | sed -n 's/^ *sha384 \([0-9a-f]\{96\}\)$/\1/p' | head -n 1)
   [ -n "$SHA" ] || die "no sha384 in the inbox"

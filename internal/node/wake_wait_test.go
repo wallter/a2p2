@@ -19,6 +19,8 @@ func TestOnlyARequestInItsOwnNameMakesAnAgentAUser(t *testing.T) {
 	for i := range 3 * maxActiveMarks {
 		e.s.MarkActive(e.s.agentID("made-up-"+strconv.Itoa(i), e.s.m.ID))
 	}
+	e.s.act.mu.Lock() // the writer of the marks still runs
+	defer e.s.act.mu.Unlock()
 	if n := len(e.s.act.marks); n > maxActiveMarks {
 		t.Fatalf("%d labels kept", n)
 	}
