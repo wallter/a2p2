@@ -583,8 +583,15 @@ stand-in model served on loopback (no login, no model was used):
 - An unknown session id made `codex queue` exit 1. The adapter turned that
   into exit 2 and the watcher stopped.
 
-Not run: a real model acting on the sentence, an approval prompt in a turn
-nobody watches, macOS, and `--remote` servers.
+The desktop App on macOS, 2026-12-14, reported by a user from the thread's own
+log: it ran 7 messages queued with `codex queue --thread ID --resume`, about
+30 s after queueing when idle and after the turn when busy. `codex` warned
+"already has an active writer" and exited 0. The thread was recorded with
+codex 0.178.0-alpha.5. The versions of the App, the command and macOS were not
+noted that day, and no newer version was checked.
+
+Not run: an approval prompt in a turn nobody watches, the CLI on macOS, and
+`--remote` servers. On Linux, no real model acted on the sentence.
 
 ## Waking Hermes and Pi
 

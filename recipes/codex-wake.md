@@ -4,7 +4,8 @@ a2p2 has no built-in way to wake Codex. A watcher you run can queue one
 fixed sentence for your session with `codex queue`. No mail text is passed
 on. The session reads its mail with `inbox`, as usual.
 
-Tested on Linux with Codex 0.179.0 and a stand-in model
+Tested on Linux with Codex 0.179.0 and a stand-in model. The Codex desktop
+App on macOS has run such messages too
 ([what was run](../docs/HARNESSES.md#codex-wake)).
 
 ## Set it up
