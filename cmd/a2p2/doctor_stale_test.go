@@ -18,14 +18,21 @@ func TestDoctorListsProcessesOlderThanTheBinary(t *testing.T) {
 	if err := os.Chtimes(binary, now, now.Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	real := listProcesses
-	defer func() { listProcesses = real }()
+	real, realExe := listProcesses, executableOf
+	defer func() { listProcesses, executableOf = real, realExe }()
+	executableOf = func(pid string) (string, error) {
+		if pid == "16" { // another installation, run by its bare name
+			return "/other/a2p2", nil
+		}
+		return "", os.ErrPermission
+	}
 	listProcesses = func(context.Context) ([]byte, error) {
 		return []byte("  11  1-02:00:00 " + binary + " mcp\n" +
 			"  12    02:00:00 a2p2 wait --as bob\n" +
 			"  13       05:00 " + binary + " mcp\n" + // started since
 			"  14  1-00:00:00 /other/a2p2 mcp\n" +
-			"  15  1-00:00:00 " + binary + " daemon\n"), nil
+			"  15  1-00:00:00 " + binary + " daemon\n" +
+			"  16  1-00:00:00 a2p2 wait\n"), nil
 	}
 	var got []string
 	for _, c := range staleChecks(t.Context(), binary, now) {

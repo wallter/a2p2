@@ -44,7 +44,7 @@ func staleChecks(ctx context.Context, binary string, now time.Time) []harness.Ch
 	old := map[string][]string{}
 	for line := range strings.Lines(string(out)) {
 		f := strings.Fields(line)
-		if len(f) < 4 || !runsBinary(f[2], binary, installed) {
+		if len(f) < 4 || !runsBinary(f[0], f[2], binary, installed) {
 			continue
 		}
 		age, err := elapsed(f[1])
@@ -67,8 +67,18 @@ func staleChecks(ctx context.Context, binary string, now time.Time) []harness.Ch
 	return checks
 }
 
-// runsBinary reports whether a process's first word names this binary.
-func runsBinary(argv0, binary string, installed os.FileInfo) bool {
+// executableOf is the file a process runs, where the system tells (Linux).
+var executableOf = func(pid string) (string, error) {
+	path, err := os.Readlink("/proc/" + pid + "/exe")
+	return strings.TrimSuffix(path, " (deleted)"), err
+}
+
+// runsBinary reports whether a process runs this binary, or one that stood
+// where it is now.
+func runsBinary(pid, argv0, binary string, installed os.FileInfo) bool {
+	if path, err := executableOf(pid); err == nil {
+		return path == binary
+	}
 	if argv0 == "a2p2" {
 		return filepath.Base(binary) == "a2p2"
 	}

@@ -215,5 +215,5 @@ func heldRoomName(ctx context.Context, cl *localapi.Client, id string) string {
 	if err := cl.Call(ctx, "room/list", localapi.RoomListReq{Room: id}, &rs); err != nil || len(rs.Rooms) != 1 || rs.Rooms[0].Label == "" {
 		return display.EscapeDisplay(id)
 	}
-	return fmt.Sprintf("\"%s\" (%s)", display.Isolate(display.EscapeDisplay(rs.Rooms[0].Label)), display.EscapeDisplay(id))
+	return approvalText(fmt.Sprintf("\"%s\" (%s)", display.Isolate(display.EscapeDisplay(rs.Rooms[0].Label)), display.EscapeDisplay(id)), "  ")
 }
