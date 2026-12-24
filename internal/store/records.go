@@ -134,18 +134,24 @@ func (s *Store) Seen(ctx context.Context, agent, room string, plan func(*Reader)
 			return nil
 		}
 		stateOf(tx).inboxLabel = agent
-		return p.apply(tx, agent, room)
+		at, err := newestRowid(tx)
+		if err != nil {
+			return err
+		}
+		return p.apply(tx, agent, room, at)
 	})
 }
 
 // SeenWithWrite has what an agent has seen by answering it recorded with the
 // record that the running build returns, or not at all.
-func (rd *Reader) SeenWithWrite(agent string, p SeenPlan) {
+func (rd *Reader) SeenWithWrite(agent string, p SeenPlan) error {
+	at, err := newestRowid(rd.tx)
 	ts := stateOf(rd.tx)
-	ts.seenBy, ts.seen = agent, p
+	ts.seenBy, ts.seen, ts.seenAt = agent, p, at
+	return err
 }
 
-func (p SeenPlan) apply(tx *sql.Tx, agent, room string) error {
+func (p SeenPlan) apply(tx *sql.Tx, agent, room string, mark int64) error {
 	readingChanged(tx, agent, room)
 	for batch := range slices.Chunk(p.Reads, readingBatch) {
 		if _, err := writeReads(tx, agent, room, batch); err != nil {
@@ -174,18 +180,7 @@ func (p SeenPlan) apply(tx *sql.Tx, agent, room string) error {
 	if err := hook(tx, "seen:heads"); err != nil {
 		return err
 	}
-	for _, c := range p.Cursors {
-		var early any
-		if c.Early != c.Start {
-			early = c.Early
-		}
-		if _, err := tx.Exec(`INSERT INTO cursors (agent, room, author, epoch, start, pos, early) VALUES (?,?,?,?,?,?,?)
-			ON CONFLICT (agent, room, author, epoch) DO UPDATE SET pos = excluded.pos`,
-			agent, room, c.Author, c.Epoch, c.Start, c.Pos, early); err != nil {
-			return err
-		}
-	}
-	return nil
+	return moveCursors(tx, agent, room, mark, p.Cursors)
 }
 
 type ForkAuthor struct {

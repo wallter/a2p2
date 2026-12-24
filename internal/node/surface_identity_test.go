@@ -545,6 +545,16 @@ func TestIdentityReportsTheOldestUnreadMessageAndTheStoredLastActive(t *testing.
 	if err := e.st.DecideSend(ctx, qID, store.RequestDeclined, "declined", decidedAt); err != nil {
 		t.Fatal(err)
 	}
+	// The outcome alone, in a room whose streams hold nothing for bob.
+	if alone, err := e.s.IdentityByLabel(ctx, "bob"); err != nil || alone.Rooms[0].Unread != 1 {
+		t.Fatalf("only the declined send: %+v %v", alone, err)
+	}
+	if u, err := e.s.Unread(ctx, bob, "", false); err != nil || u.Count != 1 {
+		t.Fatalf("only the declined send: %+v %v", u, err)
+	}
+	if v, err := e.s.Inbox(ctx, bob, "", InboxOpts{}); err != nil || len(v.Entries) != 1 || v.Entries[0].Kind != EntryRequest {
+		t.Fatalf("only the declined send: %+v %v", v.Entries, err)
+	}
 	now = base.Add(4 * time.Hour)
 	e.send(SendInput{Agent: alice, Text: "fourth"})
 	withDec, err := e.s.IdentityByLabel(ctx, "bob")

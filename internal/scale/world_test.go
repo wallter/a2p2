@@ -9,7 +9,7 @@
 // SCALE_SIZE is machines, rooms, agents, messages. The tests are TestOne (the calls
 // of one machine), TestWaiting (100 agents wait), TestIdle, TestCatchUp and
 // TestArrival (several machines on loopback). SCALE_DIR keeps the homes for the
-// next run (1.2 GB for the size above), SCALE_PROFILE takes a CPU profile of each row.
+// next run (0.4 GB for the size above), SCALE_PROFILE takes a CPU profile of each row.
 package scale
 
 import (

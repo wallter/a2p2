@@ -71,9 +71,9 @@ version counters before it commits, so with a second connection a reader
 could see the new version, read the old rows and miss the change.
 
 **Tested sizes.** Synthetic homes on one computer (`internal/scale`): 3 machines, 500 rooms,
-400 agents and 50,000 messages. There a send takes about 0.1 s, an empty inbox 0.1 to 0.3 s,
-a search 1 s, and the web page 1.7 s after each message. The daemon uses 120 MiB of memory.
-The database has 1.2 GB, of which 750 MiB are read positions (agents times streams). A new
+400 agents and 50,000 messages. There a send takes about 10 ms, an empty inbox 0.01 to 0.2 s
+(the most for an agent registered a moment ago), a search 1 s, and the web page 1.2 s after
+each message. The daemon uses 120 MiB of memory. The database has 0.4 GB. A new
 machine fetches a room of 50,000 messages in about 15 s on a fast link. With 50 quiet rooms
 a machine uses 20 s of processor time an hour among 3 machines, about a minute among 30.
 Larger homes are not tested.

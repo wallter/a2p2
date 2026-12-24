@@ -1,25 +1,36 @@
-## 8. Schema: version 28
+## 8. Schema: version 29
 
 Use [`version --check-schema`](07-local-api-and-cli.md) to compare a home
 with the build's migration range before opening it for writes.
 
 The schema version is SQLite's `user_version`; `application_id` is
-0x61327033 ("a2p3"). A new database is made in one step from the baseline in
-`store/baseline.go`, version 28: the schema the code reads and writes, and
-nothing else. Never edit the baseline or a step that shipped. A change is a
+0x61327033 ("a2p3"). A new database is made from the baseline in
+`store/baseline.go`, version 28, and the steps after it. Never edit the baseline or a step that shipped. A change is a
 step appended to `store.migrations`, and a later baseline may take the steps
 in and raise `oldestVersion` (D110, D209).
 
-This version opens 27 and 28. Versions v0.9.0 to v0.19.0 wrote 27. An older
+This version opens 27 to 29. Versions v0.9.0 to v0.19.0 wrote 27, v0.20.0 wrote 28. An older
 database is refused unchanged. The refusal says what to do: one of version 24
-to 26 is opened once by v0.19.0, which brings it to 27. A version made before
-28 refuses a home of 28 as newer than it supports; the way back is the copy
-`before-upgrade-27.db` that the daemon makes before the step
+to 26 is opened once by v0.19.0, which brings it to 27. An older
+version refuses a newer home as newer than it supports; the way back is the copy
+`before-upgrade-N.db` (`N` the old schema) that the daemon makes before the step
 ([DESIGN 5](../design/05-storage.md), D222). The tables for attachments are in
 [section 10.8](10c-storage.md#108-where-bytes-live-names-and-schema).
 
-All due steps run in one transaction. If the step from 27 to 28 fails, the home stays at
-27 as it was (`TestAStepThatFailsLeavesTheHomeAtVersion27AsItWas`).
+All due steps run in one transaction. If one fails, the home stays at its old
+version as it was (`TestAStepThatFailsLeavesTheHomeAtVersion27AsItWas`).
+
+The step from 28 to 29 (D225) replaces the row of `cursors` for each agent and
+stream with marks ([DESIGN 6a](../design/06a-inbox.md#positions-d225)). It adds
+`registrations.since`, set just below the first record that some stream holds
+beyond the agent's start there, and gives each room where an agent moved the
+mark a Seen would set. A row that the marks do not imply is kept, so every
+position stays what it was (`TestTheStepTo29KeepsEveryPositionOfAVersion28Home`).
+The table is made anew, without rowids. The pages of the old one become free
+pages of the file, which later writes use; the file does not shrink, and its
+copies hold them too. With 2.6 million rows the step takes about 16 s.
+
+The step from 27 to 28:
 
 - Each agent gets one row in `levels` for its default, and keeps a row only for
   a room where its level differs. Every level stays what it was, and so does the
@@ -44,8 +55,8 @@ All due steps run in one transaction. If the step from 27 to 28 fails, the home 
 | `forks` | `room`, `author`, `epoch`, `seq`, `id`, `hdr`, `sig` (at most 3 refused records per position, as evidence) | (`room`,`id`) |
 | `peer_addrs` | `node`, `addr`, `source` (`self`, `peer`), `seen_at`, `failed_at`, `fails`, `good`; only for members of a room this machine is in | (`node`,`addr`) |
 | `agents` | `id`, `label`, `harness`, `cwd`, `first_seen_at`, `last_seen_at`, `last_active_at` (D77: milliseconds, 0 until the agent makes a call; a registration is none) | `id` |
-| `registrations` | `agent`: the agents registered here | `agent` |
-| `cursors` | `agent`, `room`, `author`, `epoch`, `start`, `pos`, `early` (nullable, NULL is `start`: where the agent's time began for messages addressed to it, D73) | (`agent`,`room`,`author`,`epoch`) |
+| `registrations` | `agent`: the agents registered here; `since`: the rowid of the newest record then | `agent` |
+| `cursors` | `agent`, `room`, `author`, `epoch`, `start`, `pos` (-1: not known), `early` (nullable, NULL is `start`: where the agent's time began for messages addressed to it, D73): only the streams of which the marks do not say it. With an empty `author` and `epoch`, `pos` is the rowid of the newest record at the agent's last Seen in the room (D225). Without rowid | (`agent`,`room`,`author`,`epoch`) |
 | `reads` | `agent`, `room`, `key`, `version`, `msg` (indexed): what an agent has read | (`agent`,`room`,`key`) |
 | `read_heads` | `agent`, `room`, `author`, `record` | (`agent`,`room`,`author`,`record`) |
 | `levels` | `agent` (label), `room` (`''` for the agent's default, else a room where its level differs from that; D165, D209), `level` (`all`, `addressed` or `none`). The person has no row and reads everything | (`agent`,`room`) |

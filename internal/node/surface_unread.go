@@ -76,7 +76,14 @@ func (s *Surface) unread(ctx context.Context, agent, room string, lines bool, lo
 			round++
 		}
 	}
+	silent, err := s.m.silentRooms(ctx, label, idsOf(rs))
+	if err != nil {
+		return UnreadView{}, err
+	}
 	for _, r := range rs {
+		if _, ok := silent[r.ID]; ok {
+			continue
+		}
 		round = 0
 		n, _, err := s.m.summarizeInbox(ctx, r.ID, label, look, collect, nil)
 		if err != nil {

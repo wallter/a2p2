@@ -200,7 +200,7 @@ func (v *roomView) listing(g *agentState, agent string, w *inboxWindow) ([]Entry
 }
 
 func (v *roomView) walk(g *agentState, agent string, visit func(inboxItem) error) (map[streamKey]int64, []Wait, error) {
-	mail, done := v.openMail(agent)
+	mail, done := v.openMail(agent, g.version)
 	defer done()
 	silent := visit != nil && !v.hiddenAuthors
 	pos := copyCursor(g.cursor)

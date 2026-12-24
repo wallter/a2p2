@@ -1,8 +1,8 @@
 ## 5. Storage
 
 **Not modelled: schema.** [Protocol 8](../protocol/08-schema.md) has the
-versions, the tables and what the last step did. A new database is made in one
-step at the baseline; an older one that this version still opens is brought up
+versions, the tables and what the last step did. A new database is made at the
+baseline and brought up by the steps after it; an older one that this version still opens is brought up
 by steps, all in one transaction, after a copy (below). One that is older is refused, and so is
 every database made before wire version 3 (and an older home's key); the
 refusal says what to do. If an older WAL-mode database has
@@ -90,9 +90,16 @@ deletes withdrawn text when it stores the withdraw [R6].
 **The starts of streams.** Every start of a daemon begins a stream in each
 room it writes in, and every view of a room needs the first record of each:
 its time and the streams it goes on from. The store keeps those links in
-memory by record id, for at most 55,000 streams (`startsMax`, about 8 MiB).
+memory by record id, at most 8 MiB of them (`startsMax`), each charged what it
+holds: a first record may link up to 100 streams.
 The id is the hash of the header that holds them, so they are never out of
 date (`TestTheStartOfAStreamIsDecodedOnceAndAgainOnlyAfterARestart`).
+
+**What an agent has read** is a mark, the rowid of the newest record then, for
+each agent and room, and a row for a stream only where the mark does not say it
+([section 6a](06a-inbox.md#positions-d225)). So the order of rowids carries
+meaning: nothing may run `VACUUM`. What a step or a leave frees stays in the
+file as free pages, which later writes use.
 
 **An idle machine writes nothing.** The periodic work (the file sweep, the
 pruning pass, the invite secrets, the queued deletions) reads first and

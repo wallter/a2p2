@@ -252,7 +252,14 @@ func (s *Surface) newMail(ctx context.Context, agent, except string, to []core.A
 		}
 		return was
 	}
+	silent, err := s.m.silentRooms(ctx, label, idsOf(rs))
+	if err != nil {
+		return ""
+	}
 	for _, r := range rs {
+		if _, ok := silent[r.ID]; ok {
+			continue
+		}
 		err := s.m.readView(ctx, r.ID, func(v *roomView) error {
 			g, err := v.inboxAgent(label, "", (*roomView).loadForEntries)
 			if err != nil {

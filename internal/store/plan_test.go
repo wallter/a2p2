@@ -427,13 +427,13 @@ func TestRecipientReadsSeeksRegistrationsAndReadKeys(t *testing.T) {
 	}
 }
 
-func TestCaughtUpSeeksWithinRoomAndAgent(t *testing.T) {
+func TestTheQuestionForSilentRoomsSeeksWithinRoomAndAgent(t *testing.T) {
 	t.Parallel()
 	s, _ := openTest(t)
-	plan := strings.Join(queryPlan(t, s, caughtUp), "; ")
+	plan := strings.Join(append(append(queryPlan(t, s, sqlRoomStreams), queryPlan(t, s, sqlAgentRows)...), queryPlan(t, s, sqlPlaces)...), "; ")
 	for _, want := range []string{
-		"SEARCH r ", "(agent=?)", "SEARCH levels ", "(agent=? AND room=?)",
-		"SEARCH s ", "(room=?)", "SEARCH c ", "(agent=? AND room=? AND author=? AND epoch=?)",
+		"SEARCH s ", "(room=?)", "SEARCH c ", "(agent=? AND room>? AND room<?)", "(agent=? AND room=? AND author=? AND epoch=?)",
+		"SEARCH f ", "SEARCH l ", "(room=? AND author=? AND epoch=? AND seq=?)",
 		"SEARCH m ", "(room=? AND node=?)",
 	} {
 		if !strings.Contains(plan, want) {

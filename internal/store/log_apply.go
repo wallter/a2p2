@@ -145,6 +145,7 @@ func applyLog(tx *sql.Tx, b LogBatch) (int64, error) {
 				return err
 			}
 		}
+		streamsChanged(tx, b.Room)
 		for _, n := range b.MembersGone {
 			if _, err := tx.Exec(`DELETE FROM room_members WHERE room = ? AND node = ?`, b.Room, n); err != nil {
 				return err
@@ -254,26 +255,19 @@ func applyAccess(tx *sql.Tx, room string, a Access) error {
 		}
 	}
 	if a.Frontier != nil {
-		agents, err := registered(tx)
+		ss, err := (&Reader{tx: tx}).streamRows(room)
 		if err != nil {
 			return err
 		}
-
-		ss, err := (&Reader{tx: tx}).Streams(room)
-		if err != nil {
-			return err
-		}
-		at := map[[2]string]int64{}
 		for _, st := range ss {
 			n, err := a.Frontier(st)
 			if err != nil {
 				return err
 			}
-			at[[2]string{st.Author, st.Epoch}] = n
-		}
-		for _, ag := range agents {
-			if err := seedCursors(tx, ag, room, func(st Stream) int64 { return at[[2]string{st.Author, st.Epoch}] }); err != nil {
-				return err
+			if n > 0 {
+				if err := startStream(tx, room, st, n); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -281,23 +275,6 @@ func applyAccess(tx *sql.Tx, room string, a Access) error {
 }
 
 func hasText(k core.Kind) bool { return k == core.KindMessage || k == core.KindReplace }
-
-func registered(tx *sql.Tx) ([]string, error) {
-	rows, err := tx.Query(`SELECT agent FROM registrations ORDER BY agent`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var a string
-		if err := rows.Scan(&a); err != nil {
-			return nil, err
-		}
-		out = append(out, a)
-	}
-	return out, rows.Err()
-}
 
 type RecordPlan struct {
 	Refuse Outcome

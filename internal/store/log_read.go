@@ -75,6 +75,7 @@ func (s *Store) ReplaceMembers(ctx context.Context, room string, members []RoomM
 }
 
 func replaceMembers(tx *sql.Tx, room string, members []RoomMember) error {
+	streamsChanged(tx, room)
 	if _, err := tx.Exec(`DELETE FROM room_members WHERE room = ?`, room); err != nil {
 		return err
 	}

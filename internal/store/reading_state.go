@@ -19,6 +19,10 @@ func (r *readingState) slot(agent, room string) *atomic.Int64 {
 
 const everyAgent = ""
 
+// textsEnded is the slot of a room, no agent's, that counts the pruning passes
+// that ended texts there.
+const textsEnded = "\x00"
+
 // readingChanged must be called in every transaction that writes reads, shown,
 // skips, levels or cursors, or changes which text of the room is readable. It
 // takes effect before the commit: no read runs meanwhile, as the database has

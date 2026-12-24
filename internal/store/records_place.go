@@ -53,7 +53,7 @@ func placeLocal(tx *sql.Tx, r *core.VerifiedRecord, now time.Time) (core.RecordF
 		err = &NotPlaced{out}
 	}
 	if ts := stateOf(tx); err == nil && ts.seenBy != "" {
-		err = ts.seen.apply(tx, ts.seenBy, f.Room)
+		err = ts.seen.apply(tx, ts.seenBy, f.Room, ts.seenAt)
 	}
 	return f, err
 }
@@ -145,6 +145,7 @@ func place(tx *sql.Tx, r *core.VerifiedRecord, o PutOpts) (Outcome, error) {
 			return "", err
 		}
 	}
+	streamsChanged(tx, f.Room)
 	if _, err := tx.Exec(`INSERT INTO streams (room, author, epoch, contig) VALUES (?,?,?,?)
 		ON CONFLICT (room, author, epoch) DO UPDATE SET contig = excluded.contig`,
 		f.Room, r.Author(), f.Epoch, f.Seq); err != nil {

@@ -12,37 +12,9 @@ import (
 
 func (s *Store) AddRoom(ctx context.Context, id, label, createID string, now time.Time) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.Exec(`INSERT INTO rooms (id, label, create_id, gen)
+		_, err := tx.Exec(`INSERT INTO rooms (id, label, create_id, gen)
 			VALUES (?,?,?,1) ON CONFLICT (id) DO NOTHING`, id, label, createID)
-		if err != nil {
-			return err
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return nil
-		}
-		rows, err := tx.Query(`SELECT agent FROM registrations`)
-		if err != nil {
-			return err
-		}
-		var agents []string
-		for rows.Next() {
-			var a string
-			if err := rows.Scan(&a); err != nil {
-				rows.Close()
-				return err
-			}
-			agents = append(agents, a)
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		for _, a := range agents {
-			if err := seedCursors(tx, a, id, currentEnd); err != nil {
-				return err
-			}
-		}
-		return nil
+		return err
 	})
 }
 
@@ -62,7 +34,7 @@ func (s *Store) RegisterWith(ctx context.Context, node string, a Agent, now time
 				return err
 			}
 		}
-		res, err := tx.Exec(`INSERT INTO registrations (agent) VALUES (?) ON CONFLICT DO NOTHING`, agent)
+		res, err := tx.Exec(`INSERT INTO registrations (agent, since) VALUES (?, `+newestRow+`) ON CONFLICT DO NOTHING`, agent)
 		if err != nil {
 			return err
 		}
@@ -92,7 +64,7 @@ func (s *Store) RegisterWith(ctx context.Context, node string, a Agent, now time
 				left = append(left, k)
 			}
 		}
-		if _, err := tx.Exec(sqlSeedNewAgent, agent, jsonText(left)); err != nil {
+		if _, err := tx.Exec(sqlNoPositions, agent, jsonText(left)); err != nil {
 			return err
 		}
 		rooms, err := queryStrings(tx, `SELECT id FROM rooms WHERE gen > 0`)
@@ -110,13 +82,11 @@ func (s *Store) RegisterWith(ctx context.Context, node string, a Agent, now time
 	return a, fresh, nil
 }
 
-// sqlSeedNewAgent sets a new agent's cursors to the end of every stream but those
-// of the given rooms and authors.
-const sqlSeedNewAgent = `INSERT INTO cursors (agent, room, author, epoch, start, pos)
-	SELECT ?1, s.room, s.author, s.epoch, s.contig, s.contig FROM streams s JOIN rooms r ON r.id = s.room
-	WHERE r.gen > 0 AND s.contig > 0
-	AND (s.room, s.author) NOT IN (SELECT value ->> 0, value ->> 1 FROM json_each(?2))
-	ON CONFLICT DO NOTHING`
+// sqlNoPositions leaves a new agent without a position in the streams of the
+// given rooms and authors.
+const sqlNoPositions = `INSERT INTO cursors (agent, room, author, epoch, start, pos)
+	SELECT ?1, s.room, s.author, s.epoch, 0, -1 FROM json_each(?2) j
+	JOIN streams s ON s.room = j.value ->> 0 AND s.author = j.value ->> 1 WHERE s.contig > 0`
 
 const RegisterWindow = 10000
 
@@ -171,35 +141,11 @@ func (s *Store) seedAddressed(tx *sql.Tx, node, agent string, window int) error 
 	}
 	for k, n := range first {
 
-		if _, err := tx.Exec(`UPDATE cursors SET pos = ?, early = ? WHERE agent = ? AND room = ? AND author = ? AND epoch = ?
-			AND pos = start AND early IS NULL AND start >= ?`, n-1, n-1, agent, k.room, k.author, k.epoch, n); err != nil {
+		if _, err := tx.Exec(`INSERT INTO cursors (agent, room, author, epoch, start, pos, early)
+			SELECT ?1, room, author, epoch, contig, ?5, ?5 FROM streams
+			WHERE room = ?2 AND author = ?3 AND epoch = ?4 AND contig > ?5
+			ON CONFLICT DO NOTHING`, agent, k.room, k.author, k.epoch, n-1); err != nil {
 			return err
-		}
-	}
-	return nil
-}
-
-func currentEnd(s Stream) int64 { return s.Contig }
-
-func seedCursors(tx *sql.Tx, agent, room string, frontier func(Stream) int64) error {
-	ss, err := (&Reader{tx: tx}).Streams(room)
-	if err != nil {
-		return err
-	}
-	for _, st := range ss {
-		n := frontier(st)
-		if n <= 0 {
-			continue
-		}
-		res, err := tx.Exec(`INSERT INTO cursors (agent, room, author, epoch, start, pos) VALUES (?,?,?,?,?,?)
-			ON CONFLICT DO NOTHING`, agent, room, st.Author, st.Epoch, n, n)
-		if err != nil {
-			return err
-		}
-		if set, err := res.RowsAffected(); err != nil {
-			return err
-		} else if set > 0 {
-			readingChanged(tx, agent, room)
 		}
 	}
 	return nil

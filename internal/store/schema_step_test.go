@@ -91,7 +91,7 @@ func columnsOf(t *testing.T, db *sql.DB, table string) []string {
 	return ns
 }
 
-func TestAHomeOfVersion27IsBroughtTo28WithEveryRowAndMatchesANewHome(t *testing.T) {
+func TestAHomeOfVersion27IsBroughtUpWithEveryRowAndMatchesANewHome(t *testing.T) {
 	t.Parallel()
 	path := home27(t, "")
 	before := map[string][]string{}
@@ -124,7 +124,7 @@ func TestAHomeOfVersion27IsBroughtTo28WithEveryRowAndMatchesANewHome(t *testing.
 	for table, want := range before {
 		got := rowsOf(t, m.db, `SELECT `+columns[table]+` FROM `+table)
 		switch table {
-		case "levels": // the next test
+		case "levels", "cursors": // tests of their own
 			continue
 		case "agents": // a time equal to the registration's was no call
 			var active int
@@ -166,7 +166,7 @@ func TestTheStepKeepsEveryLevelInOneRowPerAgentAndItsExceptions(t *testing.T) {
 	inRoom := func(room string) (out []string) {
 		t.Helper()
 		if err := s.View(context.Background(), func(rd *Reader) error {
-			agents, err := registered(rd.tx)
+			agents, err := queryStrings(rd.tx, `SELECT agent FROM registrations ORDER BY agent`)
 			for _, a := range agents {
 				l, err := rd.Level(a, room)
 				if err != nil {

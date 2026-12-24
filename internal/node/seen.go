@@ -80,8 +80,10 @@ func (v *roomView) answered(agent string, p *rec, ver string) error {
 	}
 	g.receipts[key] = ver // it may have been shown in another view than the inbox
 	plan, _, err := v.planSeen(g, agent, []store.Read{{Key: key, Version: ver}})
-	v.rd.SeenWithWrite(agent, plan)
-	return err
+	if err != nil {
+		return err
+	}
+	return v.rd.SeenWithWrite(agent, plan)
 }
 
 func (v *roomView) planSeen(g *agentState, agent string, reads []store.Read) (p store.SeenPlan, results []SeenResult, err error) {

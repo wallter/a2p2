@@ -216,47 +216,6 @@ func (rd *Reader) Registered(agent string) (bool, error) {
 	return n > 0, err
 }
 
-const caughtUp = `SELECT CASE WHEN NOT EXISTS (
- SELECT 1 FROM streams s WHERE s.room = ?1 AND (s.known > s.contig OR (s.author != ?2 AND NOT EXISTS (
-  SELECT 1 FROM room_members m WHERE m.room = s.room AND m.node = s.author AND m.admitted = 1)))
- ) AND (?3 >= 0 AND ?3 = (SELECT total(contig) FROM streams WHERE room = ?1) OR NOT EXISTS (
- SELECT 1 FROM streams s LEFT JOIN cursors c
- ON c.agent = r.agent AND c.room = s.room AND c.author = s.author AND c.epoch = s.epoch
- WHERE s.room = ?1 AND s.contig > coalesce(c.pos, 0)))
- THEN coalesce((SELECT level FROM levels WHERE agent = r.agent AND room = ?1), (SELECT level FROM levels WHERE agent = r.agent AND room = ''), 'all')
- ELSE '' END
- FROM registrations r WHERE r.agent = ?4`
-
-// CaughtUpLevel is the agent's level in the room if no stream there can hold
-// anything for it, else empty. silentAt is the sum of the stream lengths up to
-// which the caller knows that nothing does, or -1.
-func (rd *Reader) CaughtUpLevel(agent, room, self string, silentAt int64) (string, error) {
-	var level string
-	err := rd.tx.Stmt(stateOf(rd.tx).s.caughtUp).QueryRow(room, self, silentAt, agent).Scan(&level)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrNotFound
-	}
-	return level, err
-}
-
-func (rd *Reader) Cursors(agent, room string) ([]Cursor, error) {
-	rows, err := rd.tx.Query(`SELECT author, epoch, start, pos, coalesce(early, start) FROM cursors
-		WHERE agent = ? AND room = ? ORDER BY author, epoch`, agent, room)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []Cursor
-	for rows.Next() {
-		var c Cursor
-		if err := rows.Scan(&c.Author, &c.Epoch, &c.Start, &c.Pos, &c.Early); err != nil {
-			return nil, err
-		}
-		out = append(out, c)
-	}
-	return out, rows.Err()
-}
-
 func (rd *Reader) Read(agent, room, key string) (Read, bool, error) {
 	r := Read{Key: key}
 	err := rd.tx.QueryRow(`SELECT version, msg FROM reads WHERE agent = ? AND room = ? AND key = ?`,

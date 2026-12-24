@@ -864,7 +864,7 @@ func checkNoVacuum(files []parsedFile) []string {
 			}
 			pos := pf.fset.Position(lit.Pos())
 			errs = append(errs, fmt.Sprintf(
-				"[ARCH: no-vacuum] %s:%d has a string literal with the SQL keyword VACUUM. Why: records has an implicit rowid, and the newest-records window in records_seed.go depends on rowid staying in arrival order; VACUUM may renumber it. Fix: do not compact the database; if space must be reclaimed, design it in DECISIONS.md first.",
+				"[ARCH: no-vacuum] %s:%d has a string literal with the SQL keyword VACUUM. Why: records has an implicit rowid, and the marks of what agents have read (positions.go) and the newest-records window (records_seed.go) depend on rowid staying in arrival order; VACUUM may renumber it. Fix: do not compact the database; if space must be reclaimed, design it in DECISIONS.md first.",
 				pf.rel, pos.Line))
 			return true
 		})

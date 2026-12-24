@@ -135,9 +135,11 @@ const unseenSends = `SELECT q.id, q.room, q.state, q.decided_at, q.entries, q.re
 		(SELECT 1 FROM shown s WHERE s.agent=? AND s.room=q.room AND s.key=? || q.id)`
 
 const sendDecisions = unseenSends + `
-		AND q.room=? AND q.state<>? AND q.allowed_by=''
+		AND (?4='' OR q.room=?4) AND q.state<>?5 AND q.allowed_by=''
 		ORDER BY q.created_at, q.rowid`
 
+// UnconfirmedSends visits the outcomes that the agent has not confirmed of its
+// sends with files in the room, or in every room if it is empty.
 func (rd *Reader) UnconfirmedSends(room, agent string, visit func(Request, SendDraft)) error {
 	rows, err := rd.tx.Stmt(stateOf(rd.tx).s.sendDecisions).Query(RequestSendFiles, agent, requestMarkPrefix, room, RequestPending)
 	if err != nil {
@@ -240,6 +242,7 @@ func (s *Store) LeaveRoom(ctx context.Context, room string, now time.Time) (int6
 		}
 		dropText(tx, room)
 		readingChanged(tx, everyAgent, room)
+		streamsChanged(tx, room)
 		for _, q := range []string{
 			`DELETE FROM records WHERE room = ?`, `DELETE FROM streams WHERE room = ?`,
 			`DELETE FROM forks WHERE room = ?`, `DELETE FROM cursors WHERE room = ?`,
@@ -254,6 +257,9 @@ func (s *Store) LeaveRoom(ctx context.Context, room string, now time.Time) (int6
 			if _, err := tx.Exec(q, room); err != nil {
 				return err
 			}
+		}
+		if err := lowerMarks(tx); err != nil {
+			return err
 		}
 		if err := endAllowances(tx, now, EndedLeft, `kind = 'room' AND room = ?`, room); err != nil {
 			return err
