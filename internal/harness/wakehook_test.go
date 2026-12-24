@@ -204,7 +204,9 @@ func TestOnlyAlwaysWakesASessionThatAsksForNoPermission(t *testing.T) {
 		asks       bool
 	}{
 		{"claude", "auto", true}, {"claude", "bypassPermissions", false}, {"codex", "default", true}, {"codex", "bypassPermissions", false},
-		{"hermes", "", true}, {"hermes", "bypassPermissions", false}, {"opencode", "", false}, {"pi", "", false},
+		{"hermes", "default", true}, {"hermes", "bypassPermissions", false}, {"opencode", "bypassPermissions", false},
+		// Not known is not "asks". Claude Code's prompt hook asks again in the turn.
+		{"hermes", "", false}, {"codex", "", false}, {"agy", "", false}, {"opencode", "", false}, {"pi", "", false}, {"claude", "", true},
 	} {
 		if Wakes(x.name, "", x.mode) != x.asks || !Wakes(x.name, daemon.WakeAlways, x.mode) || Wakes(x.name, daemon.WakeOff, x.mode) {
 			t.Errorf("%+v", x)

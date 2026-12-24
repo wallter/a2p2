@@ -22,11 +22,11 @@ const (
 // for, if any. A turn may end while the daemon is replaced, so it asks again
 // for as long as a restart may take, in all, and never starts one itself. Longer would
 // keep a hook waiting for a session that never used a2p2.
-func (c *cmd) hookAgent(cl *localapi.Client, name string, wake daemon.Wake) (agent string, call harness.WakeCall) {
+func (c *cmd) hookAgent(cl *localapi.Client, name string, wake daemon.Wake, stdin *json.Decoder) (agent string, call harness.WakeCall) {
 	pace := c.pace.filled()
 	within, done := context.WithTimeout(c.ctx, pace.gone)
 	defer done()
-	in, ok := readInput(within, c.stdin(), hookCallFor)
+	in, ok := readInput(within, stdin, hookCallFor)
 	if !ok {
 		return "", call
 	}
@@ -47,12 +47,18 @@ func (c *cmd) hookAgent(cl *localapi.Client, name string, wake daemon.Wake) (age
 	}
 }
 
+// hookInput decodes what a harness writes to a hook: one JSON value, and from a
+// plugin one more for each wake.
+func (c *cmd) hookInput() *json.Decoder {
+	return json.NewDecoder(io.LimitReader(c.stdin(), hookInputMax))
+}
+
 // readInput reads a hook's JSON input. A harness may leave the pipe open.
-func readInput(ctx context.Context, r io.Reader, within time.Duration) ([]byte, bool) {
+func readInput(ctx context.Context, stdin *json.Decoder, within time.Duration) ([]byte, bool) {
 	read := make(chan json.RawMessage, 1)
 	go func() {
 		var in json.RawMessage
-		_ = json.NewDecoder(io.LimitReader(r, hookInputMax)).Decode(&in)
+		_ = stdin.Decode(&in)
 		read <- in
 	}()
 	select {

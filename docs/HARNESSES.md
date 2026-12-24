@@ -381,6 +381,7 @@ a stand-in model on loopback (no real model was used):
 | Mail to the idle session | 1, about 8 s after it was sent |
 | Mail during a turn | 1, after that turn |
 | Mail after Esc | 0; it ran when the person typed |
+| Mail while `codex queue` fails twice | 1, by the third try |
 | Mail after the terminal was closed, background server running | 1 |
 | Codex ended (`--dangerously-bypass-hook-trust`, no background server), or its server stopped | no hook process left |
 | `codex exec` | ended at once, no hook process left |
@@ -397,17 +398,21 @@ wait](#one-signal-per-wait).
 
 `a2p2 install` adds a small plugin to each. When a turn ends, and in OpenCode and
 Pi also when a session opens, it starts `a2p2 hook --harness NAME --event Wake`.
-That process prints one fixed sentence for each wake, and the plugin gives it to
-the session as a turn. All rules are in a2p2, those of [Claude
-Code](#waking-an-idle-claude-code-session-d195). After the person stops a turn the
-plugin ends the wait, so mail starts nothing until the person types.
+That process prints one fixed sentence for each wake. The plugin gives it to the
+session as a turn and answers `true`, or `false` if that failed. All rules are in
+a2p2, those of [Claude Code](#waking-an-idle-claude-code-session-d195). The plugin
+ends the wait when a turn starts, so mail during a turn wakes the session after
+it, if it is still unread. After the person stops a turn the plugin starts no wait
+until the next one ends.
 
 - **OpenCode and Pi ask for no permission**, so by default mail wakes neither: set
   `"wake": "always"` in `config.json`. `whoami` and `a2p2 doctor` say so.
 - **Start a new session** after the install. One that is open has no plugin.
+- **OpenCode** wakes the session that is open in the terminal. Mail that comes
+  while another session or the start screen is open does not go to the old one.
 - **Hermes** listens only after its first turn, also in a resumed session, and only
-  in its interactive terminal. It counts as asking for no permission if approvals
-  are off for the session, or if the plugin cannot tell. If `plugins.enabled` is
+  in its interactive terminal. If approvals are off for the session, or the plugin
+  cannot tell, only `"wake": "always"` wakes it. If `plugins.enabled` is
   written in a form that a2p2 does not edit, `install` names the one command to run.
 - A file in one of these places that a2p2 did not write is never overwritten.
 
@@ -417,10 +422,12 @@ model on loopback. No real model was used:
 | Case, turns started | OpenCode 2.6.7 | Pi 1.7.0 | Hermes 0.19.0 |
 |---|---|---|---|
 | Two mails to the idle session, one after the other | 1 each | 1 each | 1 each |
+| Mail during a turn | 1 after it, 0 in it | 1 after it, 0 in it | 1 after it, 0 in it |
+| Mail while the start screen is open, then a new session | 0, then 1 in the new one | not run | not run |
 | Mail after the person stopped a running turn | 0 | 0 | 0 |
 | Then the person types | that turn, then 1 | that turn, then 1 | that turn, then 1 |
 | Mail to a session resumed and still idle | 1 | 1 | not run; it does not listen yet |
-| Default setting | 0, no process | not run | 1 |
+| Default setting | 0, no process | 0, no process | 1 |
 | Terminal closed | no process left | no process left | no process left |
 
 Not run: macOS, a real model, OpenCode's desktop app and its shared background
@@ -437,18 +444,29 @@ a system message. The rules are those of the others, and:
   (`ANTIGRAVITY_CSRF_TOKEN`). a2p2 never writes, sends, logs or prints it.
 - Only the root conversation is woken, not a sub-agent.
 - Each new turn replaces the process, so it has the newest address and token. It
-  ends when nothing listens at the address of `agy` any more, and after a failed
-  send. The next turn starts another.
+  ends when nothing listens at the address of `agy` any more, and after four
+  failed sends. The next turn starts another.
 - When the person stops a turn, the `Stop` hook ends the wait
   (`terminationReason` `USER_CANCELED`).
-- `agy` tells hooks no permission mode. a2p2 sees the flag
-  `--dangerously-skip-permissions` on the processes above the hook, and does not
-  wake such a session by default. An approval in `agy`'s settings is not seen.
+- `agy` tells hooks no permission mode, so a2p2 reads two things. One is the
+  command line of the `agy` above the hook. The other is `toolPermission` in
+  `~/.gemini/antigravity-cli/settings.json`, read again before each wake.
+
+| What a2p2 finds | By default |
+|---|---|
+| `agy` with ordinary flags, and `toolPermission` absent (`agy`'s documentation says it then asks), `request-review`, `strict` or `proceed-in-sandbox` | woken |
+| `--dangerously-skip-permissions`, or `toolPermission` `always-proceed` | not woken |
+| Unknown: another value, a file that is not JSON, `--settings`, `--remote-agent`, a shared `agy server`, or no `agy` process above the hook | not woken |
+
+`"wake": "always"` wakes them all. `whoami` in the session and `a2p2 doctor` say
+which it is; `doctor` sees only the settings. Rules under `permissions.allow` are not
+looked at, and neither are Claude Code's. The key is from `agy`'s documentation and
+the program (1.6.3). No session was run with it.
 
 | What | How it was checked |
 |---|---|
 | `agy agentapi send-message` starts a turn in an idle session, and reaches a busy one at its next step | Live, agy 1.6.3, 2026-12-24, by hand and not through a2p2 |
-| The whole chain in a2p2: wake, new token, stop, `agy` gone | With a stand-in for `agy`, Linux, 2026-12-24 |
+| The whole chain in a2p2 with the default setting: wake, new token, stop, `agy` gone | With a stand-in for `agy`, Linux, 2026-12-24 |
 | The hooks that `install` writes, in a real session; that the `Stop` hook runs when a person cancels | Not run |
 
 ## One signal per wait

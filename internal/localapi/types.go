@@ -236,6 +236,7 @@ type (
 		Agent   string      `json:"agent"`
 		Entries []SeenEntry `json:"entries"`
 		Signal  bool        `json:"signal,omitempty"`  // only signalled, no text shown
+		Failed  string      `json:"failed,omitempty"`  // with signal: why no wake was accepted; goes to the log
 		Session string      `json:"session,omitempty"` // of the wait
 	}
 

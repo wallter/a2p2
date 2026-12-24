@@ -28,7 +28,10 @@ Update now: the database changes, and this release fixes mail that came twice an
 - Mail wakes an idle session in Codex, OpenCode, Pi, Hermes Agent and Antigravity,
   as it did in Claude Code. Run `a2p2 install NAME` again, then open a new session.
   Codex asks you once to approve the hook. OpenCode and Pi ask for no permission,
-  so mail wakes them only with `"wake": "always"` in `config.json`.
+  so mail wakes them only with `"wake": "always"` in `config.json`. The same holds
+  for an Antigravity session where a2p2 cannot tell whether it asks.
+- Mail that a harness refused to take is tried four times, then noted in
+  `daemon.log`. It stays unread, and newer mail wakes the session again.
 - `a2p2 doctor` says for each harness whether mail wakes it, and why not.
 - `a2p2 wait` prints the new messages and ends. The next `a2p2 wait` of the same
   session marks them read, so one command per wake is enough. Mail that a wait

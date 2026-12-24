@@ -45,8 +45,14 @@ func piFind(o Options) (bool, string, error) {
 	return piServers.find(b, o)
 }
 
-// dropPiSkill removes the skill that a2p2 gave Pi before Pi had MCP, with its
-// record. It returns what it did, or "".
+// ofPiSkill reports whether a record is that of the skill that a2p2 gave Pi
+// before Pi had MCP. An install starts a new record then.
+func ofPiSkill(r *record) bool {
+	return r != nil && r.Harness == "pi" && filepath.Base(r.File) == "SKILL.md"
+}
+
+// dropPiSkill removes that skill, once its replacement is in. It returns what
+// it did, or "".
 func dropPiSkill(o Options) (string, error) {
 	path, err := piFile(o, "skills", "a2p2", "SKILL.md")
 	if err != nil {
@@ -56,17 +62,12 @@ func dropPiSkill(o Options) (string, error) {
 	if err != nil || !ok || !strings.Contains(string(b), pluginMark) {
 		return "", err
 	}
-	rep := prefixed(o.DryRun, "remove the skill of an earlier a2p2: "+path)
-	if o.DryRun {
-		return rep, nil
+	if !o.DryRun {
+		if err := os.Remove(path); err != nil {
+			return "", err
+		}
+		_ = os.Remove(path + newSuffix)
+		_ = os.Remove(filepath.Dir(path)) // fails if the person put something there
 	}
-	if err := os.Remove(path); err != nil {
-		return "", err
-	}
-	_ = os.Remove(path + newSuffix)
-	_ = os.Remove(filepath.Dir(path)) // fails if the person put something there
-	if rec, err := loadRecord("pi", o); err != nil || rec == nil || filepath.Base(rec.File) != "SKILL.md" {
-		return rep, err
-	}
-	return rep, dropRecord("pi", o)
+	return "\n" + prefixed(o.DryRun, "remove the skill of an earlier a2p2: "+path), nil
 }

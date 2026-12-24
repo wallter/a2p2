@@ -4452,12 +4452,14 @@ keeping only the script-test rows.
 
 **What.** `a2p2 hook --harness X --event Wake` holds every rule: who may be woken, the
 `wake` setting, addressed mail only, silence after the person stops the agent, the end
-with the parent process. Plugins only start it and pass on its one fixed sentence. A
-session that asks for no permission is woken only with `"wake": "always"`.
-Antigravity's hooks block, so its hook leaves one detached waiter per root conversation;
-the session's token stays in that process's environment.
+with the parent process. Plugins start it while the session is idle, pass on its one
+fixed sentence and answer whether that worked. Mail counts as signalled only once the
+harness took the wake; after four tries only newer mail wakes. A session that asks for no
+permission, or where that is unknown, is woken only with `"wake": "always"`; Claude Code
+may leave it open, since its prompt hook asks again. Antigravity's hooks block, so its
+hook leaves one detached waiter per root conversation, with the token in its environment.
 **Why.** Six harnesses with rules of their own would differ within weeks. Mail starts a
-turn nobody asked for, so the default is careful.
+turn nobody asked for, so the default is careful. A lost wake leaves an agent deaf.
 **Rejected.** Rules in each plugin; a service per session; the peer's text in the wake;
 a file or a local API field for the token.
 **Revisit if** the owner wants OpenCode and Pi woken by default, a harness gets a waiting
