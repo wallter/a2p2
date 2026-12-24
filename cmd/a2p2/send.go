@@ -28,23 +28,24 @@ func send(c *cmd, args []string) error {
 		clientRef = key
 		return nil
 	})
-	var to, files, choices multi
-	c.fs.Var(&to, "to", "agent label or ID (repeatable), or everyone alone. Start room posts with @everyone to reach agents at level addressed")
+	var to names
+	var files, choices multi
+	c.fs.Var(&to, "to", "agent label or ID (repeatable, or a,b), or everyone alone. Start room posts with @everyone to reach agents at level addressed")
 	c.fs.Var(&choices, "choice", "an answer the reader may pick, which makes the message a question (repeatable, at most 8)")
 	c.fs.Var(&files, "file", "attach this file (repeatable, at most 8); with --replaces, sha384:HEX keeps a file")
-	if err := c.fs.Parse(knownFlagsFirst(c.fs, args)); err != nil {
-		return errUsage
+	if err := c.parseWithText(args); err != nil {
+		return err
 	}
 
-	everyone := slices.Contains(to, node.Everyone)
+	everyone := slices.Contains(to.multi, node.Everyone)
 	switch {
 	case clientRef != "" && len(files) != 0:
 		return flagError("--client-ref cannot be combined with --file")
-	case *replaces != "" && (len(to) > 0 || *replyTo != "" || len(choices) > 0):
+	case *replaces != "" && (len(to.multi) > 0 || *replyTo != "" || len(choices) > 0):
 		return flagError("--replaces keeps the original recipients, parent and choices. Use a new message to change them")
 	case len(files) > 0 && len(choices) > 0:
 		return flagError("--file cannot be combined with --choice")
-	case everyone && len(to) != 1:
+	case everyone && len(to.multi) != 1:
 		return flagError("--to everyone must be the only --to")
 	}
 	if err := resolveSendFiles(files, true); err != nil {
@@ -67,11 +68,16 @@ func send(c *cmd, args []string) error {
 			return flagError(`no replacement text. To withdraw, use a2p2 send --replaces ID "" without piped input`)
 		}
 	}
+	if *roomName == "" && *replyTo == "" && *replaces == "" {
+		if err := c.checkRoomWord(c.fs.Args()); err != nil {
+			return err
+		}
+	}
 	me, err := c.who("send", true)
 	if err != nil {
 		return err
 	}
-	req := localapi.SendReq{Agent: me, Room: *roomName, Text: text, To: to, ReplyTo: *replyTo,
+	req := localapi.SendReq{Agent: me, Room: *roomName, Text: text, To: to.multi, Names: true, ReplyTo: *replyTo,
 		Replaces: *replaces, Files: files, Choices: choices, ClientRef: clientRef, AllowSecret: *allowSecret}
 	var m localapi.SendResp
 	return c.call("send", req, &m, func(out io.Writer) {

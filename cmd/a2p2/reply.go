@@ -27,25 +27,26 @@ func replyCmd(c *cmd, args []string) error {
 		clientRef = key
 		return nil
 	})
-	var to, files multi
-	c.fs.Var(&to, "to", "send to these instead of the author (repeatable), or everyone alone")
+	var to names
+	var files multi
+	c.fs.Var(&to, "to", "send to these instead of the author (repeatable, or a,b), or everyone alone")
 	all := c.fs.Bool("all", false, "send to everybody in the thread, the same as --to all")
 	c.fs.Var(&files, "file", "attach this file (repeatable, at most 8)")
-	if err := c.fs.Parse(knownFlagsFirst(c.fs, args)); err != nil {
-		return errUsage
+	if err := c.parseWithText(args); err != nil {
+		return err
 	}
 
-	everyone := slices.Contains(to, node.Everyone)
+	everyone := slices.Contains(to.multi, node.Everyone)
 	if *all {
-		if len(to) > 0 {
+		if len(to.multi) > 0 {
 			return flagError("--all and --to cannot be combined")
 		}
-		to = multi{node.All}
+		to.multi = multi{node.All}
 	}
 	switch {
 	case clientRef != "" && len(files) != 0:
 		return flagError("--client-ref cannot be combined with --file")
-	case everyone && len(to) != 1:
+	case everyone && len(to.multi) != 1:
 		return flagError("--to everyone must be the only --to")
 	case c.fs.NArg() == 0:
 		return usagef("a2p2 reply [flags] ID TEXT (or text on stdin): give the message ID to reply to and the reply text")
@@ -78,7 +79,7 @@ func replyCmd(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
-	req := localapi.SendReq{Agent: me, Text: text, To: to, ReplyTo: id, Files: files, ClientRef: clientRef}
+	req := localapi.SendReq{Agent: me, Text: text, To: to.multi, Names: true, ReplyTo: id, Files: files, ClientRef: clientRef}
 	var m localapi.SendResp
 	if err := cl.Call(c.ctx, "send", req, &m); err != nil {
 		return err

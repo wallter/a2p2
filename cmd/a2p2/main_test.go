@@ -257,7 +257,11 @@ func TestFlagsAfterPositionalArgumentsAreParsed(t *testing.T) {
 
 func TestTrailingFlagCannotConsumeTheSeparator(t *testing.T) {
 	t.Parallel()
-	for _, reorderArgs := range []func(*flag.FlagSet, []string) []string{permute, knownFlagsFirst} {
+	textArgs := func(fs *flag.FlagSet, args []string) []string {
+		args, _ = reorder(fs, args, func(string, bool) bool { return true })
+		return args
+	}
+	for _, reorderArgs := range []func(*flag.FlagSet, []string) []string{permute, textArgs} {
 		for _, args := range [][]string{{"--room"}, {"text", "--room"}} {
 			fs := flag.NewFlagSet("test", flag.ContinueOnError)
 			fs.SetOutput(io.Discard)
@@ -350,7 +354,7 @@ func TestMCPToolNameIsNotACommandButPointsAtTheCLIEquivalent(t *testing.T) {
 }
 
 func TestAnUnknownFlagIsAnsweredInOneLineNamingIt(t *testing.T) {
-	for _, name := range []string{"history", "send", "status", "room", "ack", "install"} {
+	for _, name := range []string{"history", "status", "room", "ack", "install"} {
 		err := run(context.Background(), name, []string{"--lines", "5"})
 		want := "unknown flag -lines; a2p2 " + name + " -h lists its flags"
 		if err == nil || !errors.Is(err, errUsage) || errorText(err) != want {
