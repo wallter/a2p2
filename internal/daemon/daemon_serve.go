@@ -125,6 +125,9 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 			default:
 			}
 		}})
+	if err == nil {
+		err = r.useRemoteEntries(parent, surf)
+	}
 	if err != nil {
 		files.Close()
 		return false, err

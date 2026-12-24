@@ -182,6 +182,8 @@ func (d *daemonForCLI) run(t *testing.T, atTerminal bool, answers string, name s
 		err = invite(c, args)
 	case "allow":
 		err = allowCmd(c, args)
+	case "remote":
+		err = remoteCmd(c, args)
 	case "sessions":
 		err = sessionsCmd(c, args)
 	case "whoami":

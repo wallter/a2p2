@@ -112,7 +112,7 @@ func status(c *cmd, all bool) error {
 		}
 		printJoining(out, st)
 		if len(st.Permissions) > 0 {
-			fmt.Fprintln(out, "allowed  while you were away (a2p2 allow dismiss marks it as read, a2p2 allow stop ends it)")
+			fmt.Fprintln(out, "allowed  by you (a2p2 allow dismiss marks it as read, a2p2 allow stop ends it)")
 			printPermissions(out, st.Permissions)
 		}
 		fmt.Fprintf(out, "files    %s held of %s on this machine\n", display.FormatBytes(st.Files.Held), display.FormatBytes(st.Files.Budget))

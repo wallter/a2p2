@@ -19,6 +19,9 @@ type Config struct {
 	UI        string   `json:"ui,omitempty"`
 	Secrets   any      `json:"secrets,omitempty"` // of a removed feature (D228): read, not used
 	Wake      Wake     `json:"wake,omitempty"`
+
+	// Remote lists the computers that may see and write here (D230).
+	Remote []RemoteEntry `json:"remote,omitempty"`
 }
 
 // Wake says whether mail wakes an idle session (harness.Wakes, D227). Empty is "on".
@@ -102,6 +105,9 @@ func LoadConfig(home string) (Config, error) {
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return Config{}, errors.New("config.json: more than one JSON value")
+	}
+	if _, err := remoteGrants(c.Remote); err != nil {
+		return Config{}, err
 	}
 	return c, nil
 }

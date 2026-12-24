@@ -28,6 +28,9 @@ func settleAllowed(ctx context.Context, s *node.Surface, r *node.Rooms) {
 		if err := s.SettleAllowances(ctx); err != nil && ctx.Err() == nil {
 			slog.Warn("looking at the setup permissions", "err", err)
 		}
+		if err := s.SettleGrants(ctx); err != nil && ctx.Err() == nil {
+			slog.Warn("looking at the permissions of other computers", "err", err)
+		}
 		if err := r.DecideAllowed(ctx); err != nil && ctx.Err() == nil {
 			slog.Warn("deciding the joins under setup permissions", "err", err)
 		}
