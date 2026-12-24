@@ -218,5 +218,5 @@ room's level and unread count, and `peek` gives counts and first lines
 without marking anything; `peek` for one room resolves the room as every
 other read does and takes the first lines from that room only. The person (`human`) has no level: what is
 addressed to the person, and requests for a person, are never filtered, and
-the page reads every room in full and shows each local agent's level.
+the page reads every room in full and shows each local agent's level where it is not `addressed` everywhere.
 
