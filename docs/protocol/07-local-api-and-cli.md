@@ -111,12 +111,6 @@ Linux the daemon writes no key and ignores the header (D47).
 | `room/remove` (changed) | `{"room","node"}` | as `room/admin` |
 | `room/leave` (new) | `{"room","pending"?}` | `{}`; with `pending` it cancels only a join in progress and never leaves a held room (section 5) |
 | `room/list` (new) | `{"room"?}` | `{"rooms":[{"id","label","members":[…],"admins":[…],"pending":[…],"no_effect":[{"entry","reason"}],"forks":[…],"limits":[…],"waiting","may_be_removed"?,"agents"?,"record_conflicts"?,"more_record_conflicts"?}]}`; only with a room specified, `agents` lists known writers of current members as `[{"agent","last_seen","listening"?,"inactive"?}]` newest first (D178, D187) and `record_conflicts` lists up to 20 retained refusals as `{"author","epoch","seq","refused","held"?,"observed_ms"}` ordered by local observation time (Unix milliseconds, newest first), then refused ID ascending. `held` is the ID currently at that position if occupied. `more_record_conflicts` is true only when truncated; `waiting` counts the room's requests for this machine's person; `may_be_removed: true` when every other member has refused this machine as not a member for at least 10 minutes (never for `local`). It only changes what the surfaces show |
-| `secret_send` (new, D169) | `{"agent","room","text"?,"to_machines"?,"room_members"?,"ttl_ms"?,"data"}`; `data` is base64 in JSON, 1 to 65,536 bytes; exactly one of `to_machines` (machine ids of current members other than this one, or unique prefixes of at least 8 characters) and `room_members` (a snapshot of the other current members); 1 to 64 machines; `ttl_ms` an integer from 1 to 86,400,000, or absent or 0 for 30 minutes (anything else is refused `invalid_request`); a `text` holding the secret or a masked form is refused | `{"id","room","room_label","secret","machines","expires"}`; the bytes are never echoed. Refused when `secrets` is `off` (the message says to set `"secrets": true` and restart). The daemon makes the 32-hex secret id and holds the bytes before the carrying message can be pulled (DESIGN 12b section 6). The text defaults to a neutral line and passes the D168 guard |
-| `secret_take` (new, D169) | `{"agent","room"?,"ref"}`; `ref` is a message id, a secret id or a prefix of at least 8 characters | `{"data"}` (base64); only for `a2p2 secret exec`; checks validity as any read does. Refused when nothing live matches or the match is ambiguous |
-| `secret_list` (new, D169) | `{}` | `{"secrets":[{"room","room_label","msg","secret","role":"author"\|"recipient","author","allowed","expires","events":[{"kind","machine","at"}]}]}`, metadata only |
-| `secret_revoke` (new, D169) | `{"agent","room"?,"ref"}` | `{"msg","room","withdrawn","already_withdrawn"?,"dropped"}`; `ref` is a message id (any case; a full one is one indexed read) or a secret id, or a prefix of 8 or more characters of either, looked up in the live and withdrawn carrying messages, not in RAM; only carriers sent from this machine count towards an ambiguous prefix; only the author's machine may; the local copy is dropped first, then the carrying message withdrawn; if the withdrawal cannot be sent the copy stays dropped, the error says so, and a repeat sends it. Withdrawing a message already withdrawn succeeds with `already_withdrawn`. Refused for a copy this machine only received |
-
-No MCP tool and no page route reaches the `secret_*` calls.
 
 At first start each machine creates `local` with itself as the only
 member. The room cannot be shared by invite or left. `room create`
@@ -500,12 +494,3 @@ nothing changed". A refusal away from a terminal names what is needed and
 the exact command line to run there, never a way around the terminal, and
 never repeats an invite (D109). `stop` says on stderr that it stopped and
 that the next `a2p2` command on this machine starts it again.
-
-`a2p2 secret send --room R (--to-machine ID[,ID]... | --room-members) [--ttl 30m]
-[--text T]` reads the secret from stdin (refusing a terminal, empty input and
-more than 65,536 bytes) and prints `message ID` and `secret ID`. `a2p2 secret
-exec ID [--room R] --env VAR -- CMD [ARGS...]` runs CMD with `VAR` set,
-masks the secret as `[secret]` (or the first of `[masked]`, `<secret>`, NUL that holds a byte no masked form holds and holds no form whole, when `[secret]` could be rebuilt around a mask) in its stdout and stderr, and exits with CMD's
-status (1 if it was killed by a signal). `a2p2 secret list` prints a table
-and `a2p2 secret revoke ID` withdraws a secret this machine sent. They act as
-the person at a terminal or as `--as LABEL`, like `send`.

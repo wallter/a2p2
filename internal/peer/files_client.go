@@ -33,11 +33,7 @@ func (c *FileClient) CanDial(peer string) bool {
 	return false
 }
 
-func (c *FileClient) do(ctx context.Context, peer, method, path string, hdr http.Header, body func() io.Reader, n int64) (*http.Response, func(), error) {
-	return c.doOn(ctx, peer, method, path, hdr, body, n, body == nil)
-}
-
-func (c *FileClient) doOn(ctx context.Context, peer, method, path string, hdr http.Header, body func() io.Reader, n int64, failover bool) (*http.Response, func(), error) {
+func (c *FileClient) do(ctx context.Context, peer, method, path string, hdr http.Header, body io.Reader, n int64) (*http.Response, func(), error) {
 	if c.pc.err != nil {
 		return nil, nil, c.pc.err
 	}
@@ -51,22 +47,18 @@ func (c *FileClient) doOn(ctx context.Context, peer, method, path string, hdr ht
 			continue
 		}
 		u := url.URL{Scheme: "https", Host: addr, Path: path}
-		var b io.Reader
-		if body != nil {
-			b = body()
-		}
-		hr, err := http.NewRequestWithContext(ctx, method, u.String(), b)
+		hr, err := http.NewRequestWithContext(ctx, method, u.String(), body)
 		if err != nil {
 			continue
 		}
 		hr.Header = hdr.Clone()
-		if b != nil {
+		if body != nil {
 			hr.ContentLength = n
 		}
 		resp, err := hc.Do(hr)
 		if err != nil {
 			lastErr = err
-			if ctx.Err() != nil || !failover {
+			if ctx.Err() != nil || body != nil {
 				break
 			}
 			continue
@@ -151,7 +143,7 @@ func (c *FileClient) PutFile(ctx context.Context, peer string, q wire.FilePut, b
 	hdr := http.Header{}
 	hdr.Set("Content-Type", "application/octet-stream")
 	hdr.Set("Content-Range", "bytes "+core.FormatOffset(q.Offset)+"-"+core.FormatOffset(q.Offset+q.Length-1)+"/"+core.FormatOffset(q.Total))
-	resp, release, err := c.do(ctx, peer, http.MethodPut, filePathOf(q.Room, q.Msg, q.SHA384), hdr, func() io.Reader { return body }, q.Length)
+	resp, release, err := c.do(ctx, peer, http.MethodPut, filePathOf(q.Room, q.Msg, q.SHA384), hdr, body, q.Length)
 	if err != nil {
 		return 0, 0, err
 	}

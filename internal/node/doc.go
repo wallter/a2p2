@@ -1,5 +1,5 @@
 // Package node is what a machine does: rooms and their logs, join and invites,
-// pull and scheduling, delivery to agents, files and secrets.
+// pull and scheduling, delivery to agents, and files.
 //
 // Its main types are Machine, Rooms, Joiner, JoinServer, Exchange, Scheduler
 // and Surface. It knows nothing of HTTP, TLS or MCP and reaches other machines

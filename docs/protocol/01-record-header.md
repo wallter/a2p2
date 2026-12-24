@@ -20,7 +20,6 @@
 | `created` | time | author's clock |
 | `body` | hash | SHA-384 of the body bytes |
 | `size` | integer ≥ 1 | body length in bytes |
-| `secret` | 32 lowercase hex | optional, `message` only: id of a secret held in memory by the author and handed machine to machine (D169); never the bytes |
 
 Required (R), optional (O), forbidden (–), per kind. Every kind requires
 `v`, `room`, `author`, `epoch`, `seq`, `kind`, `agent`, `created`, `body`.
@@ -36,12 +35,12 @@ forbidden otherwise.
 | `ref` | – | R | R | R |
 | `version` | – | – | – | R |
 | `size` | R | – | – | R |
-| `secret` | O | – | – | – |
 | `body` | hash of the body | `38b060a7…b95b` (SHA-384 of zero bytes) | `38b060a7…b95b` | hash of the body |
 
 `links`: 1 or more, sorted by `id`, unique by `id` and by (`epoch`,`seq`),
 each `epoch` and `seq` valid; ≤ 100. Unknown top-level fields: any non-null
-value, kept and ignored. No unknown fields inside `links`, `to` or bodies.
+value, kept and ignored. `secret`, which versions up to v0.21.1 wrote on some
+messages, is one of them (D228). No unknown fields inside `links`, `to` or bodies.
 
 Bodies (strict JSON, ≤ 16,384 bytes encoded):
 
@@ -56,10 +55,7 @@ bytes exactly. (v2 had 4,096, 8,192 and 64. Ids and hashes are 32 hex
 longer in v3: 512 bytes cover a reply's `prev`, `parent`, `thread`,
 `body` and `files`; 100 links of `{"epoch":…,"seq":…,"id":…}` at about
 115 bytes each fit 12,288.)
-A `secret` that is malformed, or on a kind other than `message`, is stored
-and ignored when read, never refused, provided the header passes the
-syntax checks every field passes (a `null` is refused, as for every field), so machines never disagree about the
-room; a writer refuses to emit one (`bad_field`). Count limits and byte limits both apply. A writer that would exceed either
+Count limits and byte limits both apply. A writer that would exceed either
 refuses, naming which, and never drops addressees, links or heads.
 
 **Writer rules, not checked on receipt.** `version` = one above the

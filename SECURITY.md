@@ -303,16 +303,11 @@ Text in a room can steer an agent into naming a path for a send.
   in the moment between that check and the request still receives it ([the
   page](docs/DESIGN.md#loopback-ui)).
 
-## Secrets you hand over
+## Secrets in messages
 
-`a2p2 secret` moves a secret from one machine to others and keeps it in memory only. It
-is off unless `config.json` has `"secrets": true`. It does not protect the value from a
-program running as you, from the command `secret exec` runs, or from swap and core
-dumps. A revoke reaches a machine only when it next pulls. Until then the secret lasts
-to its expiry. No member has its own share of the 1 MiB store.
-
-Separately, message text that looks like a key or token is refused unless you pass
+Message text that looks like a key or token is refused unless you pass
 `--allow-secret`. It is a guard rail and does not catch everything.
+Hand a secret over outside a2p2, and send only its name or path.
 
 ## What `a2p2 install` approves and writes
 

@@ -22,7 +22,7 @@ import (
 func (r *run) serve(parent context.Context, ready func()) (again bool, err error) {
 	st, o := r.st, r.o
 
-	m := node.NewMachine(st, r.id.Key, node.MachineOpts{Secrets: r.cfg.SecretsEnabled()})
+	m := node.NewMachine(st, r.id.Key, node.MachineOpts{})
 	rooms, err := node.OpenRooms(parent, m)
 	if err != nil {
 		return false, err
@@ -104,20 +104,6 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	if err := files.Start(parent); err != nil {
 		return false, err
 	}
-	var secrets *node.Secrets
-	if r.cfg.SecretsEnabled() {
-		var secretTransport wire.SecretTransport
-		if netw.State != node.NetworkOff {
-			secretTransport = peer.NewSecretClient(pulls)
-		}
-		secrets = node.NewSecrets(rooms, secretTransport)
-	}
-	closeSubsystems := func() {
-		files.Close()
-		if secrets != nil {
-			secrets.Close()
-		}
-	}
 	if o.Exchange != nil {
 		o.Exchange(x)
 	}
@@ -138,7 +124,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 			}
 		}})
 	if err != nil {
-		closeSubsystems()
+		files.Close()
 		return false, err
 	}
 
@@ -161,13 +147,13 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		g.close()
 		wg.Wait()
 		surf.Close()
-		closeSubsystems()
+		files.Close()
 	}()
 	var h filesPeerHandler
 	if peerLn != nil {
 		js := node.NewJoinServer(rooms)
 		js.SetName(r.cfg.Name)
-		h = filesPeerHandler{peerHandler{JoinServer: js, rooms: rooms, x: x, g: g, db: node.NewDialBackServer(rooms, prober), reach: reach}, files, node.NewSecretServer(rooms)}
+		h = filesPeerHandler{peerHandler{JoinServer: js, rooms: rooms, x: x, g: g, db: node.NewDialBackServer(rooms, prober), reach: reach}, files}
 	}
 	netChange := make(chan struct{}, 1)
 	if peerLn != nil {
@@ -204,9 +190,6 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		start(func() { resumeJoins(ctx, surf) })
 	}
 	start(func() { files.Run(ctx, time.Minute) })
-	if secrets != nil {
-		start(func() { secrets.Run(ctx, node.SecretsInterval) })
-	}
 	if reach != nil {
 		start(func() { reach.Run(ctx) })
 	}

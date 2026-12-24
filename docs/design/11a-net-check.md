@@ -150,7 +150,7 @@ wait up to 60 s, and at once on a network change. Once a trial bind works,
 the daemon closes the trial socket and restarts its networking run (leaving
 at least 5 s between restarts) so the listener comes up without a person
 restarting the daemon by hand. Such a restart rebuilds the in-memory
-subsystems once, so it drops secrets held in memory and wait marks once.
+subsystems once, so it drops wait marks once.
 
 **Another version.** Machines of different wire versions use different
 paths, and each answers the other's pull with 404. The one that dialled and,

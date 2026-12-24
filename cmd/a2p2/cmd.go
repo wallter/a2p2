@@ -130,11 +130,11 @@ func newCmd(ctx context.Context, name string) *cmd {
 	c.as, c.person = new(string), new(bool)
 	// Only commands that read or write mail take an actor.
 	switch name {
-	case "send", "reply", "inbox", "wait", "seen", "ack", "fetch", "history", "level", "secret", "whoami", "hook", "net", "invite", "join":
+	case "send", "reply", "inbox", "wait", "seen", "ack", "fetch", "history", "level", "whoami", "hook", "net", "invite", "join":
 		c.fs.StringVar(c.as, "as", "", "act as this agent label instead of the person")
 	}
 	switch name {
-	case "send", "reply", "inbox", "wait", "seen", "ack", "fetch", "history", "level", "secret", "whoami", "ui":
+	case "send", "reply", "inbox", "wait", "seen", "ack", "fetch", "history", "level", "whoami", "ui":
 		c.fs.BoolVar(c.person, "person", false, "act as the person without a terminal or in an agent's shell; status counts it")
 	}
 	return c

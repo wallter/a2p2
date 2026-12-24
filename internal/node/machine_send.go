@@ -30,73 +30,16 @@ type Draft struct {
 	AskHandled bool
 
 	Key *store.ClientRef
-
-	Secret string
-
-	Hold *SecretHold
-}
-
-type SecretHold struct {
-	Data    []byte
-	Allowed []string
-	TTL     time.Duration
 }
 
 func (m *Machine) Send(ctx context.Context, d Draft) (Sent, error) {
-	if d.Secret != "" && !m.secretsOn {
-		return Sent{}, userErr("secrets are off on this machine")
-	}
 	if d.Everyone && len(d.To) > 0 {
 		return Sent{}, userErr("a post to everyone names no addressees")
 	}
 	var to []core.Addressee
 	var replied string
-	if d.Hold != nil {
-		return m.sendHeld(ctx, d, &to, &replied)
-	}
 	s, err := m.writeKeyed(ctx, d.Room, d.Agent, d.Key, sendDecide(d, &to, &replied))
 	s.To, s.ReplyVersion = to, replied
-	return s, err
-}
-
-func (m *Machine) sendHeld(ctx context.Context, d Draft, to *[]core.Addressee, replied *string) (Sent, error) {
-	if d.Secret == "" || m.secrets == nil || d.Key != nil || d.Everyone {
-		return Sent{}, userErr("a secret needs its id, secrets on and no client reference")
-	}
-	var held string
-	release := func() {
-		if held != "" {
-			m.secrets.Invalidate(d.Room, held, m.now())
-			held = ""
-		}
-	}
-	s, err := m.writeWith(ctx, d.Room, d.Agent, sendDecide(d, to, replied), func(ctx context.Context, now time.Time,
-		build func(*store.Reader) (*core.VerifiedRecord, error)) (*core.VerifiedRecord, error) {
-		r, err := m.st.Write(ctx, now, func(rd *store.Reader) (*core.VerifiedRecord, error) {
-			release()
-			rec, err := build(rd)
-			if err != nil {
-				return nil, err
-			}
-			k := secretKey{Room: d.Room, Msg: rec.ID(), ID: d.Secret}
-			if err := m.secrets.Hold(k, m.ID, d.Hold.Allowed, d.Hold.Data, d.Hold.TTL, now); err != nil {
-				return nil, err
-			}
-			held = rec.ID()
-			if err := m.hookAt("secret:held"); err != nil {
-				return nil, err
-			}
-			return rec, nil
-		})
-		if err != nil {
-			release()
-		}
-		return r, err
-	})
-	s.To, s.ReplyVersion = *to, *replied
-	if err == nil {
-		m.wakeSecrets(d.Room)
-	}
 	return s, err
 }
 
@@ -104,7 +47,6 @@ func sendDecide(d Draft, to *[]core.Addressee, replied *string) func(v *roomView
 	return func(v *roomView, f *core.RecordFields) error {
 		f.Kind, f.Text, f.Choices, f.AskHandled = core.KindMessage, d.Text, d.Choices, d.AskHandled
 		f.To = slices.Clone(d.To)
-		f.Secret = d.Secret
 		if d.ReplyTo != "" {
 			p, err := v.get(d.ReplyTo)
 			if err != nil {
