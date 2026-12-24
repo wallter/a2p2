@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -142,12 +143,42 @@ func TestAPushedRecordIsNotOfferedBackThoughThePeerAskedDuringTheWait(t *testing
 	}
 }
 
-func reportedCopy(t *testing.T, n *pnode, peer, room string) (c int64) {
+func TestAPushThatIsCheckedLateDoesNotHideWhatItsSenderSaidSince(t *testing.T) {
+	t.Parallel()
+	a, b, _, room := pairWithHistory(t)
+	b.mustPull(room, a, PullOpts{})
+	var once sync.Once
+	var told int64
+	b.m.testHook = func(point string) error {
+		if point == "pull:check" {
+			once.Do(func() { // the push has arrived; a writes more and tells b before b applies it
+				a.send(room, "alice", "two")
+				a.mustPull(room, b, PullOpts{})
+				told = seenAt(t, b, a.id, a.id, room)
+			})
+		}
+		return nil
+	}
+	if _, err := waitedPull(t, a, b, room, func() { a.send(room, "alice", "one") }); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := seenAt(t, b, a.id, a.id, room), told; got != want || want == 0 {
+		t.Fatalf("b believes that a holds %d of its own records, but a said %d last", got, want)
+	}
+}
+
+func reportedCopy(t *testing.T, n *pnode, peer, room string) int64 {
+	t.Helper()
+	return seenAt(t, n, peer, n.id, room)
+}
+
+// seenAt is how many records of an author n believes the peer to hold.
+func seenAt(t *testing.T, n *pnode, peer, author, room string) (c int64) {
 	t.Helper()
 	err := n.m.view(context.Background(), room, func(v *roomView) error {
 		obs, err := v.rd.Observed(room, peer)
 		m, _ := observedMap(obs)
-		for _, s := range m[n.id].Detail {
+		for _, s := range m[author].Detail {
 			c += s.C
 		}
 		return err

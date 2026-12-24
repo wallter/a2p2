@@ -269,6 +269,12 @@ func TestABucketInUseIsNeverDroppedAndPeersPastTheCapShareOne(t *testing.T) {
 			}
 			over = append(over, tk)
 		}
+		over[0].answeredIn(time.Millisecond) // says nothing about the others that share the bucket
+		over[1].waits()
+		time.Sleep(pullAdmitMax - time.Millisecond)
+		if n := len(b.overflow.slots); n != PullBudgetSlots {
+			t.Fatalf("a wait through the overflow bucket gave its slot up early: %d of %d held", n, PullBudgetSlots)
+		}
 		if len(b.m) != pullBudgetKeys {
 			t.Fatalf("%d buckets, cap %d", len(b.m), pullBudgetKeys)
 		}

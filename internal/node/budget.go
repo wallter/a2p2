@@ -156,7 +156,7 @@ func (t *pullTicket) admitted() { t.release.Do(func() { <-t.k.slots }) }
 func (t *pullTicket) waits() {
 	t.b.mu.Lock()
 	d := pullAdmitMax
-	if t.k.answer > 0 {
+	if t.k.answer > 0 && t.k != t.b.overflow { // peers that share a bucket answer at different speeds
 		d = min(max(2*t.k.answer, pullAdmitMin), pullAdmitMax)
 	}
 	t.b.mu.Unlock()

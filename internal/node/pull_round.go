@@ -82,6 +82,9 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 		if err != nil {
 			return p, nil, err
 		}
+		if resp.Pushed() { // it says what the peer held when it answered, not when the wait began
+			p.order = x.next()
+		}
 		if err := checkResponse(resp, p.req, x.maxResponseBytes); err != nil {
 			return p, nil, err
 		}

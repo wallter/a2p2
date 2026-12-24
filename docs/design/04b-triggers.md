@@ -52,7 +52,7 @@ further address one request tries takes another token
   its answer; a waiting pull until its answer, or for twice the time in
   which the peer answered lately (a slower answer counts at once, a faster
   one by half), by when the listener holds it: 50 ms to 1 s, and 1 s while
-  no answer is known
+  no answer is known or the peer shares the bucket of those past the cap
   (`TestAWaitingPullsSlotIsFreedAfterTwiceThePeersAnswerTimeOrItsOwnAnswer`).
   A fixed 1 s let three waits a second start, and with ten busy rooms a
   message took over 1 s to arrive. On a link that takes over 1 s, or
