@@ -68,7 +68,7 @@ function renderDirectory() {
     if (list.children[index] !== li) list.insertBefore(li, list.children[index] || null);
   });
   for (const li of old.values()) li.remove();
-  $("all-agents").hidden = agents.length <= rows.length;
+  $("all-agents").hidden = agents.length <= rows.length && !S.agentsOmitted;
   $("all-agents").textContent = "View " + (S.agentsOmitted ? "" : "all ") + agents.length + " agents";
   if (focused) {
     const item = Array.from(list.children).find(li => li.firstChild.dataset.agent === focused);

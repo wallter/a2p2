@@ -4,7 +4,6 @@
 // send.
 
 let mentions = new Map(), writers = [], writersRequest = null, writersLoaded = -1;
-let namesNoted = false;
 let choices = [], highlighted = 0, completing = false, completionEnd = 0, navigated = false;
 const composer = $("text"), menu = $("mentions");
 
@@ -161,8 +160,7 @@ function pickMention(c) {
 
 composer.addEventListener("input", e => {
   const names = namesTyped();
-  if (mentions.size || names || namesNoted) renderToNote();
-  namesNoted = names;
+  renderToNote();
   // A pasted name opens no menu, which is what loads the writers otherwise.
   if (names && writersLoaded !== S.gen) loadWriters();
   if (S.askedNames) { S.askedNames = null; $("err").textContent = ""; }

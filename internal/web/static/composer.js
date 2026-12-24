@@ -13,7 +13,7 @@ function updateCompose() {
 
 function recipients() {
   const text = composer.value.trimStart();
-  if (mentions.has("@everyone") && /^@everyone(?![\w@-])(?:$|[\s\p{P}])/u.test(text)) return ["everyone"];
+  if (EVERYONE.test(text)) return ["everyone"];
   const targets = new Set();
   if (S.toChosen) targets.add(S.toChosen);
   for (const address of resolveNames().addresses) targets.add(address);
@@ -29,7 +29,7 @@ function recipientName(address) {
 
 function renderToNote() {
   const sel = $("to"), b = $("compose").querySelector("button[type=submit]"), note = $("to-note");
-  const targets = mentions.size || namesTyped() ? recipients() : [];
+  const targets = mentions.size || composer.value.includes("@") ? recipients() : [];
   const recipient = targets.length ? targets.map(recipientName).map(escapeDisplay).join(", ") :
     sel.value ? sel.options[sel.selectedIndex].textContent : S.reply && escapeDisplay(S.reply.from);
   note.replaceChildren();

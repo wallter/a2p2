@@ -406,3 +406,8 @@ func TestPageScriptSkipsIdleHistory(t *testing.T) {
 	t.Parallel()
 	runScenario(t, "history")
 }
+
+func TestANarrowPageStartsAtTheConversation(t *testing.T) {
+	t.Parallel()
+	runScenario(t, "narrow")
+}

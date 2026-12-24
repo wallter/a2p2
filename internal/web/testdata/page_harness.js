@@ -40,16 +40,19 @@ function tracked(p) {
   }).finally(() => { inflight--; });
 }
 
+// A narrow window in the scenario "narrow", else a wide one.
+const narrow = scenario === "narrow";
 const win = {
   innerHeight: 800,
   document,
-  location: { hash: "#" + encodeURIComponent(token), pathname: "/", search: "" },
+  location: { hash: "#" + encodeURIComponent(token), pathname: "/", search: "", reload() { this.reloaded = true; } },
   history: { replaceState() {} },
   // The tab's storage starts empty, as a new tab's does.
   sessionStorage: { getItem: (k) => (stored.has(k) ? stored.get(k) : null), setItem: (k, v) => stored.set(k, String(v)), removeItem: (k) => stored.delete(k) },
-  matchMedia: () => ({ matches: true, addEventListener() {} }),
+  matchMedia: (q) => ({ matches: narrow || !q.includes("max-width"), addEventListener() {} }),
   requestAnimationFrame: (f) => setTimeout(f, 0),
   // the script's own polling is not started; the scenario calls refresh, or runs what was registered
+  listeners: {}, addEventListener: (ev, fn) => { win.listeners[ev] = fn; },
   setInterval: (fn, ms) => { intervals.push({ fn, ms }); return 0; },
   setTimeout, clearTimeout, AbortController, console, Date, JSON, Promise, Set, Map, Math, URL,
   Error, String, Number, Array, Object, RegExp, Boolean, isNaN, parseInt,
@@ -58,7 +61,7 @@ const win = {
 win.window = win;
 process.on("uncaughtException", (e) => errors.push("uncaught: " + e.message));
 process.on("unhandledRejection", (e) => errors.push("unhandled: " + (e && e.message)));
-const preferences = new Map(scenario === "updates-default" ? [] : [["a2p2.updatesCollapsed", "true"]]);
+const preferences = new Map(/^(updates-default|narrow)$/.test(scenario) ? [] : [["a2p2.updatesCollapsed", "true"]]);
 if (!base) win.localStorage = {
   getItem: (k) => preferences.has(k) ? preferences.get(k) : null,
   setItem: (k, v) => preferences.set(k, String(v)),

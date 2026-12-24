@@ -11,6 +11,8 @@ if (location.hash.length > 1) {
     if (h.startsWith("c=")) code = h.slice(2);
   } catch (e) {}
 }
+// A fresh link pasted into this tab changes only the part after #.
+addEventListener("hashchange", () => { if (location.hash.startsWith("#c=")) location.reload(); });
 history.replaceState(null, "", location.pathname + location.search);
 
 const skipped = Symbol("view changed");

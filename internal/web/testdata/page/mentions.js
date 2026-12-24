@@ -32,8 +32,8 @@ module.exports = ({ fs, ctx, $, inPage, idle, stored }) => {
     for (const text of ["mail a@game-claude.org", "`@claude-game` and ```\n@claude-game\n```", "npm i @types/node", "npm i @game-claude.tools/node",
       "````\n```\n@claude-game\n````", "at @5pm", "tell @human", "@everyone ask @claude-game"]) {
       input(text);
-      assert.deepEqual([ctx.recipients().length, ctx.resolveNames().unknown.length], [0, 0], text);
-      assert.match(note.textContent, /^Posting/, text);
+      assert.deepEqual([ctx.recipients().length, ctx.resolveNames().unknown.length], [text.startsWith("@everyone ") ? 1 : 0, 0], text);
+      assert.match(note.textContent, text.startsWith("@everyone ") ? /^Posting to everyone/ : /^Posting in/, text);
     }
 
     // An unknown name stops the first send, and the nearest name is one click away.

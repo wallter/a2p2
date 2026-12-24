@@ -18,11 +18,11 @@ module.exports = ({ ctx, document, Element, $, inPage, idle }) => {
       from: "alice@self", created: now, text, ...fields });
     const probe = msg("probe", "<img src=x>" + "x".repeat(12000) + "needle");
     const entries = [probe, msg("other", "@everyoneElse", { to: ["human@remote"] })];
-    let unread = [];
+    let unread = [], omitted = 0;
     const seenCalls = [];
     ctx.api = async (path, body) => {
       if (path.startsWith("/api/writers?")) return [];
-      if (path.startsWith("/api/state")) return { status, unread: unread.slice(), idle_after_s: idleAfter / 1000 };
+      if (path.startsWith("/api/state")) return { status, unread: unread.slice(), agents_omitted: omitted, idle_after_s: idleAfter / 1000 };
       if (path === "/api/seen") {
         seenCalls.push(body);
         return { results: (body.entries || []).map(e => ({ key: e.key, ok: true })) };
@@ -75,6 +75,13 @@ module.exports = ({ ctx, document, Element, $, inPage, idle }) => {
     status.agents = [agent("idle", { last_seen: now - idleAfter - 1 })];
     await poll();
     assert.equal($("agent-count").textContent, "0");
+    status.agents = [agent("waiting", { listening: true })];
+    omitted = 240;
+    await poll();
+    assert.equal($("all-agents").hidden, false, "agents are left out and no button says so");
+    omitted = 0;
+    status.agents = [agent("idle", { last_seen: now - idleAfter - 1 })];
+    await poll();
     assert.ok(!$("roster").hidden && !$("all-agents").hidden && !$("agents").children.length);
     const rows = () => $("msgs").children;
     const expand = () => rows()[0].querySelector(".expand");

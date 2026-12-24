@@ -95,11 +95,10 @@ button.danger { color: var(--bad); border-color: currentColor; }
 /* The room list, stream and pending work scroll independently. */
 #app, main, #conversation, #side, #aside, #stream { min-width: 0; min-height: 0; }
 #app { display: grid; grid-template-columns: clamp(15rem, 19vw, 18rem) minmax(0, 1fr); flex: 1; }
-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); }
-#permissions { grid-area: 1 / 1 / 2 / -1; max-height: 30vh; overflow: auto; }
-#conversation { grid-area: 2 / 1; display: flex; flex-direction: column; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr); }
+#conversation { grid-area: 1 / 1; display: flex; flex-direction: column; }
 #aside {
-  grid-area: 2 / 2; width: clamp(20rem, 27vw, 28rem);
+  grid-area: 1 / 2; width: clamp(20rem, 27vw, 28rem);
   overflow: auto; background: var(--bg); border-inline-start: 1px solid var(--line);
   scroll-padding-top: 4.9rem;
 }
@@ -143,7 +142,8 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-
   align-items: center; column-gap: .6rem; text-align: left; border: 0; font-weight: 450; background: transparent; font-size: .91rem; color: var(--fg); padding: .55rem .55rem; }
 #agents bdi, #machine-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .age { color: var(--muted); font: .72rem var(--mono); white-space: nowrap; margin-left: auto; }
-.listening { display: inline-flex; align-items: center; gap: .3rem; font-size: .78rem; color: var(--ok); }
+/* Positioned, or its text for screen readers makes the page itself scroll. */
+.listening { position: relative; display: inline-flex; align-items: center; gap: .3rem; font-size: .78rem; color: var(--ok); }
 .listening svg { width: 1rem; height: 1rem; }
 .worker .listening { color: var(--ok); font: inherit; }
 .listening.watcher { color: var(--muted); }
@@ -309,8 +309,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-
 
 /* Requests, alerts and questions */
 #needs, #permissions, #foryou { padding: 1rem; }
-#permissions { border-bottom: 1px solid var(--line); }
-#needs:not([hidden]) + #foryou { border-top: 1px solid var(--line); }
+#aside > section:not([hidden]) ~ section { border-top: 1px solid var(--line); }
 #needs-title { font-size: 1.05rem; }
 #foryou-list { padding: .75rem 1rem; border-radius: .55rem; background: var(--panel); border: 1px solid var(--line); }
 .qhead { justify-content: space-between; }
@@ -419,7 +418,6 @@ dialog td, dialog th { text-align: left; border-bottom: 1px solid var(--line); p
   #aside { width: 100%; flex: none; max-height: 40%; scroll-padding-top: 3.5rem; border: 0; border-bottom: 1px solid var(--line); }
   .updates-head { min-height: 3.5rem; padding-block: .3rem; }
   #aside > section { width: 100%; padding: .85rem 1rem; }
-  #permissions { flex: none; overflow: visible; max-height: none; }
   #conversation { flex: 1 0 min(20rem, 100%); }
   #stream { min-height: 6rem; overscroll-behavior: auto; }
   #toggle-updates { padding: .35rem .5rem; font-size: .8rem; }

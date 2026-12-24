@@ -1,0 +1,30 @@
+"use strict";
+// A phone: Updates starts closed and its button says how much waits. A fresh
+// link pasted into the tab is taken.
+
+module.exports = ({ win, ctx, $, inPage }) => async () => {
+  const assert = require("node:assert/strict");
+  const room = "1".repeat(64);
+  const status = { node: "a".repeat(64), local: room, human: "human@a", rooms: [{ id: room, label: "alpha" }], agents: [] };
+  const questions = [{ id: "q1", key: "q1", version: "1", from: "alice@a", room, text: "Which one?" }];
+  let sent = [];
+  ctx.api = async (path) => path.startsWith("/api/state") ? { status, history_version: 1, questions, sent } : { entries: [] };
+  inPage("signedOut = ''");
+  await ctx.refresh(true);
+  assert.equal($("aside").hidden, true);
+  assert.equal($("toggle-updates").textContent, "Show updates (1)");
+  $("toggle-updates").click();
+  assert.equal($("aside").hidden, false);
+  assert.equal($("toggle-updates").textContent, "Hide updates");
+  // What agents did while the person was away is one more section of Updates.
+  sent = [{ request: "r", agent: "alice@a", room, at: "2026-12-24T10:00:00Z", files: [{ name: "log.txt", size: 3 }] }];
+  await ctx.refresh(true);
+  assert.ok($("aside").contains($("permissions")) && !$("permissions").hidden);
+
+  win.location.hash = "#x=1";
+  win.listeners.hashchange();
+  assert.ok(!win.location.reloaded);
+  win.location.hash = "#c=fresh";
+  win.listeners.hashchange();
+  assert.ok(win.location.reloaded);
+};

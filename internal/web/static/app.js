@@ -182,19 +182,19 @@ function initWorkspace() {
 
 function initUpdates() {
   const toggle = $("toggle-updates"), aside = $("aside");
-  const key = "a2p2.updatesCollapsed";
+  const key = "a2p2.updatesCollapsed", narrow = matchMedia("(max-width: 48rem)");
   let choice = recall(key);
   function sync(focusWasInside = false) {
     const sc = $("stream");
     const wasHidden = aside.hidden;
     const wasAtBottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 40;
-    const empty = $("needs").hidden && $("foryou").hidden;
-    const collapsed = choice === "true" || (choice !== "false" && empty);
+    const empty = $("needs").hidden && $("foryou").hidden && $("permissions").hidden;
+    const collapsed = choice === "true" || (choice !== "false" && (empty || narrow.matches));
     $("updates-empty").hidden = !empty;
     const returnFocus = collapsed && (focusWasInside || aside.contains(document.activeElement));
     aside.hidden = collapsed;
     toggle.setAttribute("aria-expanded", String(!collapsed));
-    const label = collapsed ? "Show updates" : "Hide updates";
+    const n = waitingForPerson(S), label = !collapsed ? "Hide updates" : "Show updates" + (n ? " (" + n + ")" : "");
     if (toggle.textContent !== label) toggle.textContent = label;
     if (returnFocus) toggle.focus();
     if (wasAtBottom && wasHidden && !collapsed && !selectedMatch && !$("msgs").contains(document.activeElement)) {
