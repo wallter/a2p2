@@ -156,6 +156,10 @@ Requests and decisions
                                   what was allowed and what it was used for; end it; mark it as read
 
 This machine
+  a2p2 whoami [--name NAME | --as LABEL]
+                                  this agent's ID, rooms, levels and unread counts;
+                                  --name names the session: its MCP tools, shell
+                                  commands and hooks then share one inbox
   a2p2 status [--all | --agent AGENT [--listening] | --fingerprint]
                                   list rooms, agent IDs and network settings;
                                   agents: the active ones, --all every one

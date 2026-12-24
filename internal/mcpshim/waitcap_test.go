@@ -138,7 +138,7 @@ func TestEarlierTipRespectsBudgetAndChanges(t *testing.T) {
 		json.NewEncoder(w).Encode(map[string]int32{"earlier": count.Load()})
 	}))
 	sh := newShim(c, "test", "reader", "/work")
-	sh.id = "reader@12345678"
+	sh.id, sh.in = "reader@12345678", "test:mcp-"+sh.own
 	read := func(room string, budget int, wantTip bool) {
 		t.Helper()
 		raw, err := sh.inbox(t.Context(), inboxIn{Room: room, MaxBytes: budget})

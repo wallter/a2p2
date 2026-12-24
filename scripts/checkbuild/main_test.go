@@ -1,9 +1,25 @@
 package main
 
 import (
+	"debug/buildinfo"
 	"debug/elf"
+	"runtime/debug"
 	"testing"
 )
+
+func TestAReleaseBinaryStampedAsModifiedIsRefused(t *testing.T) {
+	if err := checkStamp(&buildinfo.BuildInfo{Main: debug.Module{Version: "(devel)"}}); err != nil {
+		t.Fatalf("a build without a stamp: %v", err)
+	}
+	for _, info := range []*buildinfo.BuildInfo{
+		{Main: debug.Module{Version: "v1.2.3+dirty"}},
+		{Settings: []debug.BuildSetting{{Key: "vcs.modified", Value: "true"}}},
+	} {
+		if checkStamp(info) == nil {
+			t.Fatalf("accepted %+v", info)
+		}
+	}
+}
 
 func TestLinuxReleaseNeedsNoDynamicLoader(t *testing.T) {
 	load := &elf.Prog{ProgHeader: elf.ProgHeader{Type: elf.PT_LOAD}}

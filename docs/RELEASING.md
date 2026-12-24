@@ -59,10 +59,6 @@ For a release expected to share rooms with the previous version, run
 [`make demo-test A2P2_TEST_PREVIOUS=/path/to/previous`](TESTING.md#test-two-versions-on-loopback)
 with the earlier executable. This checks both listener roles on loopback.
 
-To rehearse an upgrade on Linux, use the [offline test](TESTING.md#optional-checks)
-with a compatible previous build or a release whose schema should be
-refused. It uses temporary homes and leaves the local service running.
-
 | Gate | Where | What |
 |---|---|---|
 | `make check` | locally, before every push | fmt, vet, the Windows build gate, licences, the requirement register, the recipes check, the race tests, all at the same time ([TESTING.md](TESTING.md#how-make-check-and-make-test-run)) |
@@ -82,7 +78,10 @@ Makefile, `scripts/`, the workflows or test data, and when started by
 hand. It runs `make check` and `make lint`. Nothing runs on a push to
 `main`, and no job runs on macOS.
 
-`make release` inspects each binary before writing `SHA256SUMS`.
+`make release` builds with `-trimpath -buildvcs=false`, so the bytes depend
+on the source, the Go version and the version name only, and inspects each
+binary before writing `SHA256SUMS`; `checkbuild` refuses one stamped as
+built from a changed tree.
 [`checkbuild`](../scripts/checkbuild/main.go) compares the Go package,
 OS, architecture, CGO and path settings with the intended build and
 checks the target CPU in the executable header. Linux binaries must be
@@ -136,15 +135,19 @@ publish that commit untested. Do not tag by hand.
    None of these paths has been run yet.
 5. `make verify-release VERSION=vX.Y.Z` (needs `gh`, signed in). It waits
    for the release workflow, checks that the release has exactly the six
-   binaries, `SHA256SUMS`, `THIRD_PARTY_NOTICES.md` and `sbom.spdx.json`, downloads each of them by name into a
+   binaries, `SHA256SUMS`, `THIRD_PARTY_NOTICES.md`, `sbom.spdx.json` and
+   `a2p2.sigstore.json`, downloads each of them by name into a
    temporary directory, checks that `SHA256SUMS` has exactly one line for
    each binary and no other line, checks every binary's checksum, runs
    `gh attestation verify` on every binary (pinned to this repository's
    `release.yml`, the tag with `--source-ref` and a GitHub-hosted runner;
-   it fails if there is none), checks the notices and the SBOM for an
-   attestation too and the SBOM for SPDX 2.3, the tag and the Go modules,
+   it fails if there is none), checks the notices, the SBOM and `SHA256SUMS`
+   for an attestation too and the SBOM for SPDX 2.3, the tag and the Go modules,
    then checks that this machine's binary
-   reports the tag, and prints the asset list and the first lines of the
+   reports the tag, rebuilds that one target from a temporary clone of the
+   tag with the Go version the binary names and compares the bytes (it says
+   so and skips when that Go cannot be had; see
+   [SECURITY.md](../SECURITY.md#release-binaries)), and prints the asset list and the first lines of the
    notes. Read the notes once.
 6. For a release candidate (wire protocol or database changes only), do
    steps 3 to 5 with `vX.Y.Z-rc.N`, try the binaries, then tag the final
@@ -188,6 +191,7 @@ has two files for the code inside the binaries (D84):
 (the BSD, MIT and Apache-2.0 licences ask for it with a binary), and
 `sbom.spdx.json`, an SPDX 2.3 SBOM of the built linux/amd64 binary from
 `go version -m`. Neither is in `SHA256SUMS`, which lists the binaries only.
+`a2p2.sigstore.json` is the attestation bundle of the release.
 
 Keep `modernc.org/libc` at the [exact version SQLite requires](https://pkg.go.dev/modernc.org/sqlite#hdr-Fragile_modernc_org_libc_dependency).
 Check the selected SQLite module’s `go.mod` before changing either version.
@@ -201,7 +205,8 @@ in both `make check` and the release build.
 
 From version 0.3.0,
 the release workflow also makes a GitHub artifact attestation (SLSA build
-provenance) for the binaries, the notices and the SBOM before it publishes. It is signed through the
+provenance) for the binaries, `SHA256SUMS`, the notices and the SBOM before
+it publishes. It is signed through the
 public Sigstore instance, so each release adds a public log entry that
 names the repository, the commit and the workflow. Every action in the
 workflows is pinned to a full commit SHA with its release tag in a

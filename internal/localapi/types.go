@@ -15,13 +15,16 @@ type (
 		// Shell asks for the agent of the folder Cwd (D200).
 		Shell bool `json:"shell,omitempty"`
 
+		Session Session `json:"session,omitzero"`
+		// Name gives the label to the session too: node.NameSet or NameFirst.
+		Name string `json:"name,omitempty"`
+
 		Unattended string `json:"unattended,omitempty"`
 	}
-	RegisterResp struct {
-		store.Agent
-		NewHere bool `json:"new_here,omitempty"` // no agent was in the shell's folder
-	}
-	SendReq struct {
+	RegisterResp = node.Registered
+	Session      = node.Session
+	SessionName  = node.SessionName
+	SendReq      struct {
 		Agent string `json:"agent"`
 		Room  string `json:"room,omitempty"`
 		Text  string `json:"text"`
@@ -621,6 +624,10 @@ type (
 
 		Label string `json:"label,omitempty"`
 
+		Session Session `json:"session,omitzero"`
+		// Tell asks for Told: the caller prints what is new.
+		Tell bool `json:"tell,omitempty"`
+
 		Room string `json:"room,omitempty"`
 	}
 	RoomCount struct {
@@ -643,26 +650,21 @@ type (
 	}
 
 	Unread struct {
-		Agent         string `json:"agent,omitempty"`
-		Count         int    `json:"count"`
-		ToYou         int    `json:"to_you,omitempty"` // how many of count are for the agent itself
-		FileDecisions int    `json:"file_decisions,omitempty"`
+		Agent string `json:"agent,omitempty"`
+		Count int    `json:"count"`
 
-		NoListener bool `json:"no_listener,omitempty"`
-
-		// Listener goes with NoListener: how the last one ended, if known.
-		Listener *node.Listener `json:"listener,omitempty"`
+		// Chosen: the session was told its name, which is not that of its folder.
+		Chosen bool `json:"chosen,omitempty"`
+		// Told: an earlier request with Tell got all of this.
+		Told bool `json:"told,omitempty"`
 
 		// UsesA2P2: the agent made a request in its own name lately
 		// (node.Surface.UsesA2P2). A daemon that grants no wake wait leaves
 		// it out.
 		UsesA2P2 bool `json:"uses_a2p2,omitempty"`
 
-		From []string `json:"from,omitempty"`
-
-		FromHere []string    `json:"from_this_machine"`
-		Rooms    []RoomCount `json:"rooms,omitempty"`
-		First    []FirstLine `json:"first,omitempty"`
+		Rooms []RoomCount `json:"rooms,omitempty"`
+		First []FirstLine `json:"first,omitempty"`
 
 		// Several, without Agent and Count: a hook gave no name and these of the
 		// agents that use its folder have unread mail (D203).

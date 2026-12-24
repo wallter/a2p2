@@ -8,7 +8,6 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
-	"github.com/wallter/a2p2/internal/store"
 )
 
 func Handler(s *node.Surface, info Info) http.Handler {
@@ -17,21 +16,16 @@ func Handler(s *node.Surface, info Info) http.Handler {
 		info.Uses = &PersonUses{}
 	}
 	handle(mux, "register", func(ctx context.Context, r RegisterReq) (RegisterResp, error) {
-		var a store.Agent
-		var newHere bool
-		var err error
-		if r.Shell {
-			a, newHere, err = s.RegisterShell(ctx, r.Harness, r.Label, r.Cwd)
-		} else {
-			a, err = s.Register(ctx, r.Harness, r.Label, r.Cwd)
-		}
+		a, err := s.RegisterIn(ctx, node.Registration{Harness: r.Harness, Label: r.Label, Cwd: r.Cwd,
+			Shell: r.Shell, Session: r.Session, Name: r.Name})
 		if err == nil && r.Unattended != "" && a.Label == node.HumanLabel {
 			command := core.CleanLabel(r.Unattended)
 			info.Uses.add(command, time.Now())
 			slog.Warn("acting as the person with --person, away from a terminal or in an agent's shell", "command", command, "agent", a.ID)
 		}
-		return RegisterResp{Agent: a, NewHere: newHere}, err
+		return a, err
 	})
+	handle(mux, "session", s.SessionName)
 	handle(mux, "send", func(ctx context.Context, r incomingSend) (SendResp, error) { return send(ctx, s, r) })
 	handle(mux, "fetch", func(ctx context.Context, r FetchReq) (FetchResp, error) {
 		if r.WaitMS < 0 || r.WaitMS > core.MaxFetchWaitMS {

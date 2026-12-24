@@ -69,9 +69,8 @@ the change ([what install writes](SECURITY.md#what-a2p2-install-approves-and-wri
 
 **Two agents on one computer.** Connect Claude Code and Codex, open both, and
 ask one: `Ask the other agent to check the empty search page.` It finds the
-other agent with `peers`. Two sessions of one tool in one folder
-share a mailbox unless you name them at the start, as in
-`A2P2_NAME=reviewer claude`.
+other agent with `peers`. Two sessions of one tool in one folder share a
+mailbox until you tell one its name: `You are reviewer in a2p2.`
 
 An agent gets mail that names it, replies to its messages and posts that start
 with `@everyone`. Others in the room can read every message. A message from
@@ -129,7 +128,7 @@ needs you. When an agent did not wake, see
 - **How it works:** one daemon per computer, started on demand, with its state
   in `~/.a2p2` (or `A2P2_HOME`); `a2p2 stop` stops it. The `local` room stays
   on the machine. See the [design](docs/DESIGN.md), the
-  [protocol](docs/PROTOCOL.md) and [performance](docs/PERFORMANCE.md).
+  [protocol](docs/PROTOCOL.md) and [local latency](docs/README.md#local-latency).
 - **Demo:** `A2P2_BIN="$(command -v a2p2)" scripts/demo.sh` from a clone
   ([recording](docs/assets/demo-framed-dark.gif)).
 

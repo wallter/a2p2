@@ -9,6 +9,10 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 build:            ## build bin/a2p2
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd/a2p2
 
+.PHONY: help
+help:             ## list the targets
+	@awk -F':[^#]*## *' '/^[a-z0-9-]+:.*## / {printf "  %-16s %s\n", $$1, $$2}' Makefile
+
 # The race tests with -count=1 -timeout 30m (scripts/gotest.sh; docs/TESTING.md).
 .PHONY: fast
 test:             ## unit, property and integration tests with the race detector
@@ -20,7 +24,7 @@ fast:             ## cached tests without the race detector (only changed packag
 fmt:              ## fail if any file is not gofmt-clean
 	@out=$$(gofmt -l cmd internal); [ -z "$$out" ] || { echo "gofmt needed:"; echo "$$out"; exit 1; }
 
-vet:
+vet:              ## go vet
 	$(GO) vet ./...
 
 windows:          ## build and vet (test files included) for Windows on amd64 and arm64; running there is the dispatch-only CI job
@@ -54,8 +58,8 @@ demo-test:        ## two loopback exchanges, optionally with A2P2_TEST_PREVIOUS=
 	scripts/demo-test.sh
 
 .PHONY: offline-test
-offline-test:     ## trace a Linux session from source or A2P2_TEST_CANDIDATE=PATH (Python 3, strace and GNU timeout)
-	GO=$(GO) python3 -I scripts/offline-test.py
+offline-test:     ## I6 on Linux: trace a session and the demo for network calls (strace; A2P2_TEST_CANDIDATE=PATH)
+	GO=$(GO) scripts/offline-test.sh
 
 .PHONY: install-test
 install-test:     ## install.sh against a fake release in a temporary directory, offline (under a minute)
@@ -88,25 +92,16 @@ CHECK_STEPS := fmt vet windows licences trace recipes docs web-js install-test r
 check:            ## everything CI runs except lint/vuln (which need network), steps at the same time
 	@scripts/heavy.py scripts/gate.sh $(foreach s,$(CHECK_STEPS),$(s)='$(MAKE) --no-print-directory PKGS=./... $(s)')
 
-fuzz:             ## short fuzz smoke run across all native fuzz targets; FUZZTIME=10m for a long one
-	$(GO) test ./internal/core -run '^$$' -fuzz '^FuzzParseRecord$$' -fuzztime $${FUZZTIME:-20s}
-	$(GO) test ./internal/core -run '^$$' -fuzz '^FuzzParseEntry$$' -fuzztime $${FUZZTIME:-20s}
-	$(GO) test ./internal/core -run '^$$' -fuzz '^FuzzDecodeToken$$' -fuzztime $${FUZZTIME:-20s}
-	$(GO) test ./internal/core -run '^$$' -fuzz '^FuzzStrictJSON$$' -fuzztime $${FUZZTIME:-20s}
-	$(GO) test ./internal/core -run '^$$' -fuzz '^FuzzParseManifestAndKey$$' -fuzztime $${FUZZTIME:-20s}
-	$(GO) test ./internal/node -run '^$$' -fuzz '^FuzzDecodePullWire$$' -fuzztime $${FUZZTIME:-20s}
-	$(GO) test ./internal/node -run '^$$' -fuzz '^FuzzDecodeDialBackAndJoin$$' -fuzztime $${FUZZTIME:-20s}
-	$(GO) test ./internal/store -run '^$$' -fuzz '^FuzzFileURI$$' -fuzztime $${FUZZTIME:-20s}
-	$(GO) test ./internal/daemon -run '^$$' -fuzz '^FuzzCheckSDDL$$' -fuzztime $${FUZZTIME:-20s}
-	$(GO) test ./internal/display -run '^$$' -fuzz '^FuzzEscapeDisplay$$' -fuzztime $${FUZZTIME:-20s}
-	$(GO) test ./internal/display -run '^$$' -fuzz '^FuzzLabelKey$$' -fuzztime $${FUZZTIME:-20s}
-
-# The overhead benchmark (internal/bench, build tag bench): real daemons
-# from bin/a2p2 in throwaway /tmp homes, loopback only; about 30 minutes
-# for two runs. BENCH_ARGS=--quick for a smoke run. Not part of check.
-.PHONY: bench-local
-bench-local:      ## local send, send-to-visible, MCP shim, two daemons, scale, micro parts and a profile [BENCH_ARGS=--quick]
-	GO=$(GO) scripts/heavy.py scripts/bench.sh $(BENCH_ARGS)
+FUZZ_TARGETS := core.FuzzParseRecord core.FuzzNewRecordRoundTrip core.FuzzParseEntry \
+  core.FuzzNewEntryRoundTrip core.FuzzDecodeToken core.FuzzStrictJSON \
+  core.FuzzParseManifestAndKey node.FuzzDecodePullWire node.FuzzDecodeDialBackAndJoin \
+  store.FuzzFileURI daemon.FuzzCheckSDDL display.FuzzEscapeDisplay \
+  display.FuzzLabelKey
+fuzz: $(FUZZ_TARGETS:%=fuzz-%) ## every fuzz target, FUZZTIME (20s) each; FUZZTIME=10m for a long run, -j4 side by side
+# Without -fuzzminimizetime=1x Go spends up to 60 s shrinking each new input
+# and counts none of it, so a short run tries almost nothing.
+fuzz-%:
+	$(GO) test ./internal/$(basename $*) -run '^$$' -fuzz '^$(patsubst .%,%,$(suffix $*))$$' -fuzztime $${FUZZTIME:-20s} -fuzzminimizetime=1x $(FUZZFLAGS)
 
 # The deep random differential tests at other seeds, one after another
 # (about two minutes a seed). A failure logs its operations; reduce them
@@ -130,11 +125,12 @@ e2e-local: build  ## OpenCode, Hermes, Pi on local Ollama models: make e2e-local
 review:           ## independent review of uncommitted changes: make review WHO=sol
 	scripts/review.sh $${WHO:-sol}
 
-release:          ## checked binaries a2p2_<os>_<arch> (.exe on Windows) and SHA256SUMS in dist/ (VERSION=v1.2.3 to name it)
-	@set -e; rm -rf dist; mkdir dist; set --; for t in darwin/arm64 darwin/amd64 linux/arm64 linux/amd64 windows/arm64 windows/amd64; do \
+TARGETS ?= darwin/arm64 darwin/amd64 linux/arm64 linux/amd64 windows/arm64 windows/amd64
+release:          ## checked binaries a2p2_<os>_<arch> (.exe on Windows) and SHA256SUMS in dist/ (VERSION=v1.2.3, TARGETS=os/arch)
+	@set -e; rm -rf dist; mkdir dist; set --; for t in $(TARGETS); do \
 	  os=$${t%/*}; arch=$${t#*/}; ext=""; if [ "$$os" = windows ]; then ext=.exe; fi; \
 	  out=dist/a2p2_$${os}_$$arch$$ext; \
-	  CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o "$$out" ./cmd/a2p2; \
+	  CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch $(GO) build -trimpath -buildvcs=false -ldflags '$(LDFLAGS)' -o "$$out" ./cmd/a2p2; \
 	  set -- "$$@" "$$t" "$$out"; \
 	done; \
 	$(GO) run ./scripts/checkbuild "$$@"; \
@@ -155,7 +151,7 @@ check-linux:      ## go vet and the race tests on Linux in a container (needs Do
 model:            ## the delivery-model tests at full bounds, without the race detector (under a minute alone)
 	A2P2_MODEL_FULL=1 $(GO) test -count=1 -timeout 30m -run AgreesWithTheDeliveryModel ./internal/node
 
-# check, lint, vuln, check-linux, model and chaos at the same time, each to its
+# check, lint, vuln, check-linux, model, fuzz and chaos at the same time, each to its
 # own log in .prerelease/; on a pass on a clean tree it writes
 # .prerelease/stamp, which make tag requires (scripts/prerelease.sh).
 prerelease:       ## the local gate before a tag, steps at the same time; writes the stamp make tag needs
@@ -170,7 +166,7 @@ verify-release:   ## make verify-release VERSION=v1.2.3: waits for the release w
 	@[ "$(origin VERSION)" = "command line" ] || { echo "usage: make verify-release VERSION=v1.2.3"; exit 2; }
 	scripts/verify-release.sh $(VERSION)
 
-clean:            ## remove bin, dist and the results of the gate, chaos, benchmark and sweep runs (.prerelease holds the stamp make tag needs)
+clean:            ## remove bin, dist and the results of the gate, chaos and sweep runs (.prerelease holds the stamp make tag needs)
 	rm -rf bin dist .chaos .prerelease .model-sweep
 
 # Chaos: real daemons in Docker containers, killed, paused, disconnected and

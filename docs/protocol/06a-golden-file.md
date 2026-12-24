@@ -284,7 +284,7 @@ left out of the list (section 10.7).
       "additionalProperties": false,
       "properties": {
         "name": {
-          "description": "adopt once before reading if unpinned",
+          "description": "names this session",
           "type": "string"
         }
       },

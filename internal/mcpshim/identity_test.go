@@ -134,7 +134,7 @@ func TestAnMCPServerRefusesThePersonsHarness(t *testing.T) {
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
-		if err := Run(ctx, c, localapi.BriefStatus{}, h, "", "/w", "", "v0", nil, nil); err == nil || !strings.Contains(err.Error(), "reserved for the person") {
+		if err := Run(ctx, c, localapi.BriefStatus{}, h, "", "/w", "", "v0", localapi.Session{}, nil, nil); err == nil || !strings.Contains(err.Error(), "reserved for the person") {
 			t.Errorf("harness %q: Run: %v", h, err)
 		}
 	}

@@ -242,7 +242,7 @@
       "additionalProperties": false,
       "properties": {
         "name": {
-          "description": "adopt once before reading if unpinned",
+          "description": "names this session",
           "type": "string"
         }
       },

@@ -135,30 +135,6 @@ func TestTraceMarksTheAuthorAndEachHandlerFromTheFullKey(t *testing.T) {
 	}
 }
 
-func TestUnreadSaysWhichSendersAreThisMachine(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	other, victim, s, room, agent := sharedRoom(t, "team")
-	if _, err := s.Levels(ctx, agent, "", store.LevelAll); err != nil {
-		t.Fatal(err)
-	}
-	other.register("human")
-	other.send(room, "human", "from far")
-	deliver(victim, other, room)
-	victim.tick()
-	if _, err := s.Send(ctx, SendInput{Agent: s.HumanID(), Room: room, Text: "from here"}); err != nil {
-		t.Fatal(err)
-	}
-	u, err := s.Unread(ctx, agent, "", false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	far := "human@" + short(other.id)
-	if len(u.From) != 2 || len(u.FromHere) != 1 || u.FromHere[0] != s.HumanID() || !strings.Contains(strings.Join(u.From, " "), far) {
-		t.Fatalf("unread from %v, here %v", u.From, u.FromHere)
-	}
-}
-
 func TestAQuestionAlertMarksAHumanOnAnotherMachine(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
