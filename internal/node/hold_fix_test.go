@@ -47,7 +47,7 @@ func TestAHeldAnswerIsBuiltAgainAtReleaseEvenWithNoWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	fresh := *opening(t, net)
-	fresh.WaitMS = 0
+	fresh.WaitMS, fresh.Push = 0, false
 	want, err := a.x.Serve(context.Background(), b.id, &fresh)
 	if err != nil {
 		t.Fatal(err)
