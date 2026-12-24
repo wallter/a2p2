@@ -61,7 +61,9 @@ func (c *catcher) Fatal(a ...any)                 { c.msg = fmt.Sprint(a...); pa
 func (c *catcher) Errorf(format string, a ...any) { c.msg = fmt.Sprintf(format, a...); panic(caught{}) }
 func (c *catcher) Logf(string, ...any)            {}
 
-func replayPull(t *testing.T, ops []op) (msg string) {
+// replay runs the operations over real exchanges, or with direct as the
+// schedules that write into the stores do.
+func replay(t *testing.T, ops []op, direct bool) (msg string) {
 	c := &catcher{TB: t}
 	founders := map[delivery.MachineID][]string{"M": {"alice", "bob"}, "P": {"pat"}, "Q": {"quinn"}}
 	later := map[delivery.MachineID][]string{"N": {"nina"}, "O": {"otto"}}
@@ -77,11 +79,15 @@ func replayPull(t *testing.T, ops []op) (msg string) {
 			func() { defer func() { _ = recover() }(); h.close() }()
 		}
 	}()
-	h = newPullHarness(c, founders, later)
+	if direct {
+		h = newHarness(c, directMachines)
+	} else {
+		h = newPullHarness(c, founders, later)
+	}
 	for _, o := range ops {
 		h = h.apply(o)
 	}
-	if !h.stopped {
+	if !direct && !h.stopped {
 		h.px.settle(h)
 	}
 	return ""
@@ -98,8 +104,9 @@ func TestReduceAFailingSchedule(t *testing.T) {
 		t.Fatal(err)
 	}
 	ops := parseOps(t, string(b))
+	direct := os.Getenv("A2P2_MODEL_DIRECT") == "1"
 	fails := func(ops []op) bool {
-		m := replayPull(t, ops)
+		m := replay(t, ops, direct)
 		return m != "" && strings.Contains(m, match)
 	}
 	if !fails(ops) {
@@ -123,5 +130,5 @@ func TestReduceAFailingSchedule(t *testing.T) {
 			chunk /= 2
 		}
 	}
-	t.Logf("%d operations; failure:\n%s\n%s", len(ops), replayPull(t, ops), goOps(ops))
+	t.Logf("%d operations; failure:\n%s\n%s", len(ops), replay(t, ops, direct), goOps(ops))
 }

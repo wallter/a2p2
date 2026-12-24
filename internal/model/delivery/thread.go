@@ -9,11 +9,15 @@ func (m *Machine) threadEntry(h *held) *Entry {
 	case Expired:
 		return m.entry(h, ExpiredNotice, "x:"+string(h.rec.ID))
 	case Live:
-		if _, ver, _ := m.currentText(h); m.newestExpired(ver) {
+		text, ver, wait := m.currentText(h)
+		if wait != nil {
+			return nil // an edit is known and its text is not here: the old one is not shown
+		}
+		if m.newestExpired(ver) {
 			return m.entry(h, ExpiredNotice, "x:"+string(h.rec.ID))
 		}
 		e := m.entry(h, Shown, string(h.rec.ID))
-		e.Text, e.Version, _ = m.currentText(h)
+		e.Text, e.Version = text, ver
 		e.Files, e.FilesPending = m.filesOf(e.Version)
 		return e
 	}

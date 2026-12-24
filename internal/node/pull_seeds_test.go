@@ -174,7 +174,7 @@ func TestRealExchangeRepairsOutOfOrderOfferAfterRestore(t *testing.T) {
 	if stats.Offered != 2 || stats.Capped {
 		t.Fatalf("expected two distinct offers and a bounded retry: %+v", stats)
 	}
-	if msg := replayPull(t, append(ops, op{kind: opPull, machine: "O", server: "M", n: pullOffer | pullLimit1})); msg != "" {
+	if msg := replay(t, append(ops, op{kind: opPull, machine: "O", server: "M", n: pullOffer | pullLimit1}), false); msg != "" {
 		t.Fatal(msg)
 	}
 }
@@ -192,7 +192,7 @@ func TestRealExchangeLostReplyOnlyReportsRequestedAuthors(t *testing.T) {
 		{kind: opPull, machine: "O", server: "P", n: pullOffer | pullLimit1},
 		{kind: opPull, machine: "Q", server: "M", n: pullOffer | pullLimit1 | pullLost},
 	}
-	if msg := replayPull(t, ops); msg != "" {
+	if msg := replay(t, ops, false); msg != "" {
 		t.Fatal(msg)
 	}
 }

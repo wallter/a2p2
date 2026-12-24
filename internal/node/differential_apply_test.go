@@ -18,7 +18,7 @@ func (h *harness) apply(o op) *harness {
 	}
 	write := o.kind == opSend || o.kind == opReply || o.kind == opReplace
 	if write && h.registered(o.machine, o.agent) {
-		for k := 1; k <= 40; k++ {
+		for k := 1; k <= 400; k++ { // the more records of one hour, the rarer a fitting id
 			c := h.clone()
 			c.do(o, k)
 			if c.agrees() && c.halves(len(h.writes)) {
