@@ -123,7 +123,7 @@ func TestPuttingBackTheEntryKeepsAnEditMadeJustBefore(t *testing.T) {
 	for _, name := range []string{"claude", "codex"} {
 		t.Run(name, func(t *testing.T) {
 			o, _ := setup(t)
-			p := filepath.Join(append([]string{o.HomeDir}, mcpFiles[name]...)...)
+			p := filepath.Join(append([]string{o.HomeDir}, specs[name].mcpFile...)...)
 			body, prior := `{"mcpServers":{}}`, `{"command":"/mine"}`
 			if name == "codex" {
 				body, prior = "model = \"o3\"\n", codexTable+"\ncommand = \"/mine\"\n"
@@ -191,7 +191,7 @@ func TestInstallLeavesOptionalGuidanceOut(t *testing.T) {
 			p := target(t, name, o)
 			allowed := map[string]bool{p: true, p + newSuffix: true}
 			if _, ok := adapters[name]; !ok {
-				allowed[filepath.Join(append([]string{o.HomeDir}, mcpFiles[name]...)...)] = true
+				allowed[filepath.Join(append([]string{o.HomeDir}, specs[name].mcpFile...)...)] = true
 			}
 			for _, f := range adapters[name].plugin {
 				path, _ := adapters[name].pluginPath(f, o)

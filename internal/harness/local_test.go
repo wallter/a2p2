@@ -355,8 +355,8 @@ func TestDoctorChecksMCPLaunchWithoutRunningIt(t *testing.T) {
 			}
 			o.Run = func(string, ...string) error { t.Fatal("doctor ran a harness"); return nil }
 			var path string
-			if rel, ok := mcpFiles[tc.name]; ok {
-				path = filepath.Join(append([]string{o.HomeDir}, rel...)...)
+			if sp, ok := specs[tc.name]; ok {
+				path = filepath.Join(append([]string{o.HomeDir}, sp.mcpFile...)...)
 			} else {
 				path = adapterPath(t, tc.name, o)
 			}

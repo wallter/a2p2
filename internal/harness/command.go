@@ -116,22 +116,27 @@ func isOurs(name, cmd string) bool {
 	return false
 }
 
+// ourCommand is the command of a2p2's hook among the entries of an event, or "".
+func ourCommand(name string, entries []json.RawMessage) (found string) {
+	for _, e := range entries {
+		for _, c := range commands(e) {
+			if isOurs(name, c) {
+				found = c
+			}
+		}
+	}
+	return found
+}
+
 func hookEvents(sp spec) []string { return append([]string{sp.first}, sp.wake...) }
 
 func mcpAdd(name string, o Options) []string {
-	switch name {
-	case "claude":
-		return []string{"mcp", "add", "--transport", "stdio", "--scope", "user", "a2p2", "--", o.Binary, "mcp", "--harness", name}
-	default:
-		return []string{"mcp", "add", "a2p2", "--", o.Binary, "mcp", "--harness", name}
-	}
+	args := append([]string{"mcp", "add"}, specs[name].add...)
+	return append(args, "a2p2", "--", o.Binary, "mcp", "--harness", name)
 }
 
 func mcpRemove(name string) []string {
-	if name == "claude" {
-		return []string{"mcp", "remove", "--scope", "user", "a2p2"}
-	}
-	return []string{"mcp", "remove", "a2p2"}
+	return append(append([]string{"mcp", "remove"}, specs[name].remove...), "a2p2")
 }
 
 func quoteAll(words []string) string {

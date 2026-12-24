@@ -13,6 +13,16 @@ import (
 	"github.com/wallter/a2p2/internal/daemon"
 )
 
+var claudeSpec = spec{
+	name:    "claude",
+	file:    []string{".claude", "settings.json"},
+	mcpFile: []string{".claude.json"},
+	add:     []string{"--transport", "stdio", "--scope", "user"},
+	remove:  []string{"--scope", "user"},
+	first:   "UserPromptSubmit",
+	wake:    []string{"Stop", "SessionStart", "StopFailure"},
+}
+
 // claudeConfigDir is Claude Code's variable for another configuration folder,
 // such as that of a second account. It then keeps .claude.json there too.
 const claudeConfigDir = "CLAUDE_CONFIG_DIR"
@@ -47,7 +57,7 @@ func (o Options) projectDir() string {
 // the one that wins first. Install writes only the last, the user's. Files
 // that cannot be read are left out.
 func claudeSettings(o Options) []*hookFile {
-	user, err := configFile(o, specs["claude"].file)
+	user, err := configFile(o, claudeSpec.file)
 	if err != nil {
 		return nil
 	}
@@ -58,7 +68,7 @@ func claudeSettings(o Options) []*hookFile {
 	paths = append(slices.DeleteFunc(paths, func(p string) bool { return p == user }), user)
 	var out []*hookFile
 	for _, p := range paths {
-		if h, err := loadHookFile(p, specs["claude"]); err == nil && h.existed {
+		if h, err := loadHookFile(p, claudeSpec); err == nil && h.existed {
 			out = append(out, h)
 		}
 	}
@@ -86,7 +96,7 @@ func projectHook(o Options, user string) (path, cmd string) {
 		if h.path == user {
 			continue
 		}
-		if cmds := h.ourCommands(specs["claude"].first, func(h claudeHook) bool { return h.Type == "command" }); len(cmds) > 0 {
+		if cmds := h.ourCommands(claudeSpec.first, func(h claudeHook) bool { return h.Type == "command" }); len(cmds) > 0 {
 			return h.path, cmds[len(cmds)-1]
 		}
 	}

@@ -14,7 +14,7 @@ func userEntry(t *testing.T, name string, o Options) (check func() bool) {
 	t.Helper()
 	switch name {
 	case "claude", "agy", "pi":
-		p := filepath.Join(append([]string{o.HomeDir}, mcpFiles[name]...)...)
+		p := filepath.Join(append([]string{o.HomeDir}, specs[name].mcpFile...)...)
 		if name == "pi" {
 			p = adapterPath(t, name, o)
 		}
@@ -29,7 +29,7 @@ func userEntry(t *testing.T, name string, o Options) (check func() bool) {
 				d.MCPServers["other"] != nil
 		}
 	case "codex":
-		p := filepath.Join(append([]string{o.HomeDir}, mcpFiles[name]...)...)
+		p := filepath.Join(append([]string{o.HomeDir}, specs[name].mcpFile...)...)
 		table := "[mcp_servers.a2p2]\ncommand = \"/usr/local/bin/mine\"\n\n[mcp_servers.a2p2.env]\nK = \"v\"\n"
 		writeFile(t, p, "model = \"o3\"\n\n"+table)
 		return func() bool {
@@ -73,7 +73,7 @@ func TestUninstallPutsBackTheEntryNamedA2P2ThatInstallReplaced(t *testing.T) {
 			if edited {
 				switch name {
 				case "claude", "agy", "pi":
-					p := filepath.Join(append([]string{o.HomeDir}, mcpFiles[name]...)...)
+					p := filepath.Join(append([]string{o.HomeDir}, specs[name].mcpFile...)...)
 					if name == "pi" {
 						p = adapterPath(t, name, o)
 					}
@@ -82,7 +82,7 @@ func TestUninstallPutsBackTheEntryNamedA2P2ThatInstallReplaced(t *testing.T) {
 					b, _ := json.Marshal(d)
 					writeFile(t, p, string(b))
 				case "codex":
-					p := filepath.Join(append([]string{o.HomeDir}, mcpFiles[name]...)...)
+					p := filepath.Join(append([]string{o.HomeDir}, specs[name].mcpFile...)...)
 					b, _ := os.ReadFile(p)
 					writeFile(t, p, "later = 1\n"+string(b))
 				case "opencode":
@@ -102,7 +102,7 @@ func TestUninstallPutsBackTheEntryNamedA2P2ThatInstallReplaced(t *testing.T) {
 				t.Fatal(err)
 			}
 			if !back() {
-				p := filepath.Join(append([]string{o.HomeDir}, mcpFiles[name]...)...)
+				p := filepath.Join(append([]string{o.HomeDir}, specs[name].mcpFile...)...)
 				if adapters[name].path != nil {
 					p = adapterPath(t, name, o)
 				}
@@ -113,7 +113,7 @@ func TestUninstallPutsBackTheEntryNamedA2P2ThatInstallReplaced(t *testing.T) {
 				t.Errorf("%s: record left", name)
 			}
 			if edited {
-				p := filepath.Join(append([]string{o.HomeDir}, mcpFiles[name]...)...)
+				p := filepath.Join(append([]string{o.HomeDir}, specs[name].mcpFile...)...)
 				if adapters[name].path != nil {
 					p = adapterPath(t, name, o)
 				}

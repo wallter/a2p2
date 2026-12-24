@@ -14,7 +14,7 @@ func TestUninstallKeepsTheRecordWhenMcpRemoveFails(t *testing.T) {
 	if _, err := Install("claude", o); err != nil {
 		t.Fatal(err)
 	}
-	reg := filepath.Join(append([]string{o.HomeDir}, mcpFiles["claude"]...)...)
+	reg := filepath.Join(append([]string{o.HomeDir}, specs["claude"].mcpFile...)...)
 
 	inner := fakeCLI(o.HomeDir)
 	o.Run = func(cli string, args ...string) error {
@@ -49,7 +49,7 @@ func TestUninstallRetriesAfterTheRegistrationCouldNotBeRead(t *testing.T) {
 	if _, err := Install("claude", o); err != nil {
 		t.Fatal(err)
 	}
-	reg := filepath.Join(append([]string{o.HomeDir}, mcpFiles["claude"]...)...)
+	reg := filepath.Join(append([]string{o.HomeDir}, specs["claude"].mcpFile...)...)
 	inner := fakeCLI(o.HomeDir)
 	o.Run = func(cli string, args ...string) error {
 		if len(args) >= 2 && args[1] == "remove" {

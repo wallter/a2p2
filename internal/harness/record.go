@@ -116,7 +116,7 @@ func noRecord(name string, o Options) string {
 }
 
 func cliEntry(name string, o Options) (path string, had bool, prior string, err error) {
-	path, err = configFile(o, mcpFiles[name])
+	path, err = configFile(o, specs[name].mcpFile)
 	if err != nil {
 		return "", false, "", err
 	}

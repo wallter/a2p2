@@ -15,6 +15,14 @@ import (
 
 const agyHook = "a2p2"
 
+var agySpec = spec{
+	name:    "agy",
+	file:    []string{".gemini", "config", "hooks.json"},
+	mcpFile: []string{".gemini", "config", "mcp_config.json"},
+	first:   "PreInvocation",
+	named:   true,
+}
+
 // jsonObject reports whether raw is an object, and returns its members.
 func jsonObject(raw json.RawMessage) (events, bool) {
 	var m events
@@ -23,9 +31,9 @@ func jsonObject(raw json.RawMessage) (events, bool) {
 
 // place is set for every place h's file can hold a2p2's entry for event. Where
 // hooks are named, want asks for it under the hook named a2p2 and nowhere else.
-func (h *hookFile) place(name, event string, want bool, o Options) (changed bool, err error) {
+func (h *hookFile) place(event string, want bool, o Options) (changed bool, err error) {
 	if !h.spec.named {
-		return h.set(name, event, want, o)
+		return h.set(event, want, o)
 	}
 	defer func() { h.evs = h.doc }()
 	keys := slices.Collect(maps.Keys(h.doc))
@@ -45,7 +53,7 @@ func (h *hookFile) place(name, event string, want bool, o Options) (changed bool
 			continue
 		}
 		h.evs = evs
-		c, err := h.set(name, event, mine, o)
+		c, err := h.set(event, mine, o)
 		if err != nil && mine {
 			return false, err
 		}
@@ -86,28 +94,21 @@ func (h *hookFile) rejection() string {
 
 const rejectionFix = "move each of them under a hook name, as in {\"NAME\":{\"PreInvocation\":[...]}}"
 
+func jsonList(raw json.RawMessage) (list []json.RawMessage) {
+	_ = json.Unmarshal(raw, &list)
+	return list
+}
+
 // namedHook returns a2p2's command for the turn-start event in a file of named
 // hooks, and what stops agy from running it with the way to mend that.
-func (h *hookFile) namedHook(name string) (cmd, problem, fix string) {
-	ours := func(raw json.RawMessage) (found string) {
-		var arr []json.RawMessage
-		_ = json.Unmarshal(raw, &arr)
-		for _, e := range arr {
-			for _, c := range commands(e) {
-				if isOurs(name, c) {
-					found = c
-				}
-			}
-		}
-		return found
-	}
+func (h *hookFile) namedHook() (cmd, problem, fix string) {
 	disabled := false
 	for _, key := range slices.Sorted(maps.Keys(h.doc)) {
 		evs, ok := jsonObject(h.doc[key])
 		if !ok {
 			continue
 		}
-		if c := ours(evs[h.spec.first]); c != "" && (cmd == "" || key == agyHook) {
+		if c := ourCommand(h.spec.name, jsonList(evs[h.spec.first])); c != "" && (cmd == "" || key == agyHook) {
 			cmd, disabled = c, string(evs["enabled"]) == "false"
 		}
 	}

@@ -31,7 +31,7 @@ func (h *hookFile) ourCommands(event string, fits func(claudeHook) bool) (found 
 	entries, _ := h.array(event)
 	for _, e := range entries {
 		for _, hook := range claudeHooks(e) {
-			if isOurs(h.spec.cli, hook.Command) && fits(hook) {
+			if isOurs(h.spec.name, hook.Command) && fits(hook) {
 				found = append(found, hook.Command)
 			}
 		}
@@ -79,7 +79,7 @@ func loadHookFile(path string, sp spec) (*hookFile, error) {
 		}
 	}
 	h.evs = h.doc
-	if sp.wrapped {
+	if !sp.named {
 		h.evs = events{}
 		if raw, ok := h.doc["hooks"]; ok {
 			if err := json.Unmarshal(raw, &h.evs); err != nil || h.evs == nil {
@@ -102,19 +102,19 @@ func (h *hookFile) array(event string) ([]json.RawMessage, error) {
 	return arr, nil
 }
 
-func (h *hookFile) set(name, event string, want bool, o Options) (bool, error) {
+func (h *hookFile) set(event string, want bool, o Options) (bool, error) {
 	arr, err := h.array(event)
 	if err != nil {
 		return false, err
 	}
-	cmd, entry := h.entry(name, event, o)
+	cmd, entry := h.entry(event, o)
 	var keep []json.RawMessage
 	changed, current := false, false
 	for _, e := range arr {
 		cs := commands(e)
 		ours, other := 0, 0
 		for _, c := range cs {
-			if isOurs(name, c) {
+			if isOurs(h.spec.name, c) {
 				ours++
 			} else {
 				other++
@@ -137,7 +137,7 @@ func (h *hookFile) set(name, event string, want bool, o Options) (bool, error) {
 			}
 			var rest []json.RawMessage
 			for _, ih := range inner {
-				if cs := commands(ih); len(cs) == 0 || !isOurs(name, cs[0]) {
+				if cs := commands(ih); len(cs) == 0 || !isOurs(h.spec.name, cs[0]) {
 					rest = append(rest, ih)
 				}
 			}
@@ -164,7 +164,7 @@ func (h *hookFile) set(name, event string, want bool, o Options) (bool, error) {
 }
 
 func (h *hookFile) encode() ([]byte, error) {
-	if h.spec.wrapped {
+	if !h.spec.named {
 		if len(h.evs) == 0 {
 			delete(h.doc, "hooks")
 		} else {
@@ -216,28 +216,28 @@ func same(a, b []byte) bool {
 }
 
 // entry is what a2p2 writes into the array of event, and its command.
-func (h *hookFile) entry(name, event string, o Options) (cmd string, entry any) {
-	cmd = hookCmd(name, event, o)
+func (h *hookFile) entry(event string, o Options) (cmd string, entry any) {
+	cmd = hookCmd(h.spec.name, event, o)
 	obj := map[string]any{"type": "command", "command": cmd, "timeout": 5}
 	if slices.Contains(h.spec.wake, event) {
-		cmd = wakeExec + hookCmd(name, WakeEvent, o)
+		cmd = wakeExec + hookCmd(h.spec.name, WakeEvent, o)
 		obj = map[string]any{"type": "command", "command": cmd, "timeout": wakeHookSeconds, "asyncRewake": true}
-		if name == "codex" {
+		if h.spec.name == "codex" {
 			delete(obj, "asyncRewake")
 			obj["async"] = true
 		}
 	}
-	if h.spec.nested {
+	if !h.spec.named {
 		return cmd, map[string]any{"hooks": []any{obj}}
 	}
 	return cmd, obj
 }
 
 // preview shows a dry run the entries and says what they do.
-func (h *hookFile) preview(name string, events []string, o Options) []string {
+func (h *hookFile) preview(events []string, o Options) []string {
 	var lines []string
 	for _, event := range events {
-		_, entry := h.entry(name, event, o)
+		_, entry := h.entry(event, o)
 		var b bytes.Buffer
 		enc := json.NewEncoder(&b)
 		enc.SetEscapeHTML(false)

@@ -4,14 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"strings"
 )
-
-var mcpFiles = map[string][]string{
-	"claude": {".claude.json"},
-	"codex":  {".codex", "config.toml"},
-	"agy":    {".gemini", "config", "mcp_config.json"},
-}
 
 func checkMCPCommand(o Options, command string, startsMCP, disabled bool) (bool, string, error) {
 	if disabled {
@@ -29,7 +22,7 @@ var (
 )
 
 func registered(name string, o Options) (found bool, command string, err error) {
-	path, err := configFile(o, mcpFiles[name])
+	path, err := configFile(o, specs[name].mcpFile)
 	if err != nil {
 		return false, "", err
 	}
@@ -41,36 +34,7 @@ func registered(name string, o Options) (found bool, command string, err error) 
 		return false, "", err
 	}
 	if name == "codex" {
-		lines := strings.Split(string(b), "\n")
-		kind := tomlLines(lines)
-		for i, l := range lines {
-			if kind[i] != tomlHeader || tomlHeaderName(l) != codexTable {
-				continue
-			}
-			var startsMCP, disabled bool
-			for j := i + 1; j < len(lines); j++ {
-				x := strings.TrimSpace(lines[j])
-				if kind[j] == tomlHeader {
-					break
-				}
-				if kind[j] == tomlInside {
-					continue
-				}
-				if key, v, ok := tomlKey(x); ok && len(key) == 1 {
-					switch key[0] {
-					case "command":
-						command, _ = tomlValue(v)
-					case "args":
-						startsMCP = tomlStartsMCP(v, lines[j+1:])
-					case "enabled":
-						raw, _, _ := strings.Cut(v, "#")
-						disabled = strings.TrimSpace(raw) == "false"
-					}
-				}
-			}
-			return checkMCPCommand(o, command, startsMCP, disabled)
-		}
-		return false, "", nil
+		return codexRegistered(string(b), o)
 	}
 	var doc struct {
 		MCPServers map[string]json.RawMessage `json:"mcpServers"`

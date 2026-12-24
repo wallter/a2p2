@@ -70,8 +70,8 @@ func Doctor(o Options) []Check {
 	}
 	var out []Check
 	for _, name := range hookNames {
-		if _, err := o.lookPath(specs[name].cli); err != nil {
-			if c := missingCLI(name, specs[name].cli, o); c != nil {
+		if _, err := o.lookPath(specs[name].name); err != nil {
+			if c := missingCLI(name, specs[name].name, o); c != nil {
 				out = append(out, *c)
 			}
 			continue
@@ -82,17 +82,11 @@ func Doctor(o Options) []Check {
 		var found, problem, fix string
 		h, err := loadHooks(name, o)
 		if err == nil && h.spec.named {
-			found, problem, fix = h.namedHook(name)
+			found, problem, fix = h.namedHook()
 		} else if err == nil {
 			var arr []json.RawMessage
 			if arr, err = h.array(h.spec.first); err == nil {
-				for _, e := range arr {
-					for _, cmd := range commands(e) {
-						if isOurs(name, cmd) {
-							found = cmd
-						}
-					}
-				}
+				found = ourCommand(name, arr)
 			}
 		}
 		where, project := "", ""

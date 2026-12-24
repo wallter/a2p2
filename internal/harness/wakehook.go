@@ -86,7 +86,7 @@ func ReadWakeCall(stdin []byte) (w WakeCall) {
 // canWake reports whether a hook of the file is a wake hook with all it needs.
 func (h *hookFile) canWake(k claudeHook) bool {
 	background := k.AsyncRewake
-	if h.spec.cli == "codex" {
+	if h.spec.name == "codex" {
 		background = k.Async
 	}
 	return k.Type == "command" && background && k.Timeout == wakeHookSeconds && strings.HasSuffix(k.Command, " "+WakeEvent)

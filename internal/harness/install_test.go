@@ -47,7 +47,7 @@ func fakeCLI(home string) func(string, ...string) error {
 		}
 	}
 	return func(cli string, args ...string) error {
-		path := filepath.Join(append([]string{home}, mcpFiles[cli]...)...)
+		path := filepath.Join(append([]string{home}, specs[cli].mcpFile...)...)
 		add := len(args) >= 2 && args[1] == "add"
 		var command string
 		var cmdArgs []string
@@ -154,7 +154,7 @@ func TestUninstallLeavesTheWholeHomeAsItWasBeforeInstall(t *testing.T) {
 			o.Run = fakeCLI(o.HomeDir)
 			if seeded {
 				seed(t, name, o)
-				reg := filepath.Join(append([]string{o.HomeDir}, mcpFiles[name]...)...)
+				reg := filepath.Join(append([]string{o.HomeDir}, specs[name].mcpFile...)...)
 				os.MkdirAll(filepath.Dir(reg), 0o755)
 
 				b, _ := json.MarshalIndent(map[string]any{"theme": "dark",
