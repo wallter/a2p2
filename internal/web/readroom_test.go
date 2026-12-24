@@ -177,7 +177,7 @@ func TestAbortDuringStateBodyReadDoesNotSignOut(t *testing.T) {
 	t.Parallel()
 	script := `
 const fs = require('node:fs'), vm = require('node:vm');
-const app = fs.readFileSync('static/app.js', 'utf8');
+const app = fs.readFileSync('static/session.js', 'utf8');
 const source = app.slice(app.indexOf('const skipped'), app.indexOf('async function trade'));
 const ac = new AbortController();
 let clearSession = false;

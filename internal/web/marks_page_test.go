@@ -2,10 +2,8 @@ package web
 
 import (
 	"encoding/json"
-	"os"
 	"os/exec"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -13,23 +11,11 @@ import (
 
 func TestThePageMarksAnotherMachinesPersonThisMachineAndEdits(t *testing.T) {
 	t.Parallel()
-	if runtime.GOOS == "windows" {
-		t.Skip("not run on Windows: the harness has not been tried there")
-	}
-	nodeBin, err := exec.LookPath("node")
-	if err != nil {
-		if os.Getenv("A2P2_REQUIRE_NODE") != "" {
-			t.Fatal("A2P2_REQUIRE_NODE is set and node is not on PATH")
-		}
-		t.Skip("node is not on PATH: the page script was not run (make web-js reports this too)")
-	}
-	src, err := os.ReadFile("static/app.js")
-	if err != nil {
-		t.Fatal(err)
-	}
+	needNode(t)
+	src := []byte(pageSource(t))
 	fn := regexp.MustCompile(`(?ms)^function authorMarks\([^)]*\) \{.*?^\}`).Find(src)
 	if fn == nil {
-		t.Fatal("app.js has no authorMarks")
+		t.Fatal("the page has no authorMarks")
 	}
 	type entry struct {
 		From            string `json:"from,omitempty"`
@@ -59,7 +45,7 @@ func TestThePageMarksAnotherMachinesPersonThisMachineAndEdits(t *testing.T) {
 	}
 	arg, _ := json.Marshal(in)
 	script := "const escapeDisplay = String;\n" + string(fn) + "\nprocess.stdout.write(JSON.stringify(JSON.parse(process.argv[1]).flatMap(m => [authorMarks(m), authorMarks(m, false)])));"
-	out, err := exec.Command(nodeBin, "-e", script, string(arg)).Output()
+	out, err := exec.Command(needNode(t), "-e", script, string(arg)).Output()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, out)
 	}
@@ -84,7 +70,7 @@ func TestThePageMarksAnotherMachinesPersonThisMachineAndEdits(t *testing.T) {
 	for _, use := range []string{`for (const k of authorMarks(m)) meta.append(el("span", "mark", k));`, `const marks = authorMarks(m, false);`,
 		`for (const k of authorMarks(n)) line.append(" ", el("span", "mark", k));`} {
 		if !regexp.MustCompile(regexp.QuoteMeta(use)).Match(src) {
-			t.Errorf("app.js no longer draws the marks with %q", use)
+			t.Errorf("the page no longer draws the marks with %q", use)
 		}
 	}
 }

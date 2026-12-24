@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the web page's script (internal/web/static/app.js) in Node against the
+# Run the web page's scripts (internal/web/static) in Node against the
 # real handler: the test TestPageScriptDrawsTheSidebarInNode. Needs node on
 # PATH. Without it this prints a line "gate: skip: REASON" and exits 0, and
 # scripts/gate.sh shows the step as "skip" and counts it as skipped, so a

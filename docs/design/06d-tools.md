@@ -123,7 +123,7 @@ probes instead of blocking without cancellation. Interactive prompts in `ask`
 cap each line at `maxAskLineBytes` (64 KiB), draining oversized lines to the
 next newline rather than buffering unbounded piped stdin.
 
-**Console mark-room-read serialization and download deadlines.** In `app.js`,
+**Console mark-room-read serialization and download deadlines.** In `read.js` and `app.js`,
 `markRoomRead` and periodic `refresh` serialize so background polling cannot
 overlap `/api/state` or `/api/seen` batches during a multi-round clear: `refresh`
 skips while `readingRoom` is set, and `markRoomRead` awaits any in-flight

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 	"testing"
@@ -14,10 +13,7 @@ import (
 
 func TestOlderHistoryPreservesLoadedMessagesAcrossPolls(t *testing.T) {
 	t.Parallel()
-	nodeBin, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node not on PATH")
-	}
+	needNode(t)
 
 	type step struct {
 		Tag         string `json:"tag"`
@@ -56,7 +52,7 @@ func TestOlderHistoryPreservesLoadedMessagesAcrossPolls(t *testing.T) {
 			}
 		}
 		t.Run(fmt.Sprintf("n=%d", total), func(t *testing.T) {
-			cmd := exec.Command(nodeBin, "testdata/page_harness.js", "static/index.html", "static/app.js", e.srv.URL, "c="+e.ss.Code(), room.ID)
+			cmd := pageCmd(t, "visit", e.srv.URL, "c="+e.ss.Code(), room.ID)
 			cmd.Env = append(os.Environ(), `NEEDS_SPEC={"history":true,"clicks":12}`)
 			out, err := cmd.CombinedOutput()
 			if err != nil {

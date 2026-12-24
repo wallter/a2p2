@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"io"
 	"os"
-	"os/exec"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -84,16 +82,7 @@ type needsResult struct {
 
 func runHarness(t *testing.T, e *env, spec any, onPause func()) string {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("not run on Windows: the harness has not been tried there")
-	}
-	nodeBin, err := exec.LookPath("node")
-	if err != nil {
-		if os.Getenv("A2P2_REQUIRE_NODE") != "" {
-			t.Fatal("A2P2_REQUIRE_NODE is set and node is not on PATH")
-		}
-		t.Skip("node is not on PATH: the page script was not run (make web-js reports this too)")
-	}
+	needNode(t)
 	room := ""
 	for _, r := range e.state(t).Status.Rooms {
 		if r.Label == "team" {
@@ -101,7 +90,7 @@ func runHarness(t *testing.T, e *env, spec any, onPause func()) string {
 		}
 	}
 	b, _ := json.Marshal(spec)
-	cmd := exec.Command(nodeBin, "testdata/page_harness.js", "static/index.html", "static/app.js", e.srv.URL, "c="+e.ss.Code(), room)
+	cmd := pageCmd(t, "visit", e.srv.URL, "c="+e.ss.Code(), room)
 	cmd.Env = append(os.Environ(), "NEEDS_SPEC="+string(b))
 	in, _ := cmd.StdinPipe()
 	outp, _ := cmd.StdoutPipe()

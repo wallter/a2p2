@@ -170,7 +170,7 @@ label the same way.
 
 On the page, room labels, machine names, agent ids, message text,
 notices, thread entries, reply previews and choices are escaped when
-drawn (`escapeDisplay`, `escapeText`, `escapeChoice` in `app.js`, the
+drawn (`escapeDisplay`, `escapeText`, `escapeChoice` in `escape.js`, the
 same tables as the daemon's). Two rooms whose labels may be drawn the
 same (escaped, in Unicode normal form C, with each run of Unicode white
 space or blank braille as one space, without the invisible characters
