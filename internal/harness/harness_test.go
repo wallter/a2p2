@@ -609,7 +609,7 @@ func TestTheHookOfASessionThatWasNamedElsewhereSpeaksForThatName(t *testing.T) {
 	t.Setenv("CLAUDE_PROJECT_DIR", "")
 	c, send, _ := hookEnv(t)
 	for _, h := range []string{"claude", "agy"} {
-		req := localapi.RegisterReq{Harness: h, Label: "lead-" + h, Cwd: "/other", Session: localapi.Session{ID: h + ":s1"}, Name: node.NameSet}
+		req := localapi.RegisterReq{Harness: h, Label: "lead-" + h, Cwd: "/other", Session: localapi.Session{ID: h + ":s1"}, NameSession: true}
 		if err := c.Call(t.Context(), "register", req, nil); err != nil {
 			t.Fatal(err)
 		}

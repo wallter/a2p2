@@ -4356,15 +4356,17 @@ reach the model.
 ## D208. One session of a harness has one name (2026-12-24)
 
 **What.** The daemon maps `<harness>:<session id>` to a name. `A2P2_NAME`, else that name,
-else the folder rule (D200). `whoami {name}`, `a2p2 whoami --name`, or the first wait
-or marking inbox with `--as X` choose it; a later `--as` is for one call. The hook
-speaks once per news and names no sender.
+else the folder rule (D200). Only `whoami {name}` or `a2p2 whoami --name` choose it;
+`--as` is for one call. The answer says when another session used the name in the last
+12 hours. A shell inside two harnesses must give `--as`. The hook speaks once per news and
+names no sender.
 **Why.** Tools, shell and hook guessed from the folder, so one session had up to three
 mailboxes. Claude Code tells its MCP server no new ID after `/clear`, so the harness's
 process links the IDs. Replaces the once-only rule of D115 and the "no listener"
 line of D166; D177 stays, and D203 stays for unknown sessions.
 **Rejected.** Not registering the automatic name until used (others could not find a
-silent agent, D205); `--as` always renaming (sub-agents share the parent's ID);
+silent agent, D205); `--as` naming the session, always or the first time (sub-agents share
+the parent's ID, and took its mailbox away); refusing a name in use (sessions end unseen);
 naming only the shell of a harness whose tools would keep another mailbox.
 **Revisit if** a harness gives sub-agents their own ID, or OpenCode, Hermes or Pi tell
 their MCP servers the session.

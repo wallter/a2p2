@@ -350,7 +350,8 @@ rails against mistakes and steered agents.
   with `AI_AGENT` set; the Claude Code and Antigravity variables were seen
   in a real shell, `HERMES_SESSION_ID` was not seen live), it acts as that
   agent: under `A2P2_NAME`, else the name of the harness session, else the
-  agent of that folder. It says on stderr which id it used. A session's name
+  agent of that folder. It says on stderr which id it used. Inside two harnesses,
+  one started by the other, it asks for `--as`. A session's name
   is no proof: any program running as you can name a session or act as
   another agent with `--as`.
   Elsewhere `send`, `ack` and an `inbox` that marks messages seen act as

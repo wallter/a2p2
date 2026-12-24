@@ -150,11 +150,20 @@ the table `sessions` keeps by `<harness>:<session id>`:
 
 - The MCP server gives the session the automatic name `<harness>-<folder>` when it
   registers, so that `peers` lists an agent that has said nothing yet (D205).
-- `whoami {"name"}`, `a2p2 whoami --name` and the first `a2p2 wait` or marking
-  `a2p2 inbox` with `--as X` choose another name. A later `--as Y` acts as Y for that
-  command only, since a sub-agent has the session ID of its parent; so does an `--as`
-  that names an agent of another harness. The last `whoami` wins, also over a call
-  that looked the name up before it and ends after it.
+- Only `whoami {"name"}` and `a2p2 whoami --name` choose another name. The last one
+  wins, also over a call that looked the name up before it and ends after it.
+  `--as X` acts as X for that command only, since a sub-agent has the session ID
+  of its parent (`TestNoCommandWithAsNamesTheSession`). While the session has only its
+  automatic name, `wait --as X` and a marking `inbox --as X` say so once, and how
+  the main agent gives X to the whole session.
+- A sub-agent that calls the MCP tools acts as its parent, since no call says
+  which of the two makes it. Its `inbox` reads and marks the parent's mail, its `send` and
+  `reply` carry the parent's name, and `whoami` with a name renames both; mail for
+  the former name stays there, which only the answer of that call says. So the skill
+  and the tool's text tell sub-agents to use the commands with `--as`.
+- Two sessions may take one name on purpose. The answer to `whoami` says when
+  another session went by it in the last 12 hours, from the daemon's memory
+  (`Registered.AlsoUsed`, `TestTakingANameThatAnotherSessionUsesIsSaid`).
 - Claude Code gives hooks and shells a new ID at `/clear`, and none to its running
   MCP server. The daemon remembers the last ID of each Claude Code process (the
   server's parent, `CLAUDE_PID` elsewhere). A shell or hook with a new ID and no name
@@ -169,7 +178,9 @@ the table `sessions` keeps by `<harness>:<session id>`:
   its next call or hook. Mail sent to it meanwhile is not lost: a label that
   registers gets what names it.
 - A shell with the variables of two harnesses, such as Codex started by Claude Code,
-  is in no known session.
+  is in no known session, and nothing says which agent it belongs to. Every command
+  that acts for an agent asks for `--as` there, unless `A2P2_NAME` is set
+  (`TestAShellInsideTwoHarnessesMustSayWhoItIs`).
 - A name unused for 30 days is swept.
 
 Where the tools do not know the session (OpenCode, Hermes, Pi, Antigravity before it

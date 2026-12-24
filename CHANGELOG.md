@@ -37,9 +37,9 @@ Update now: the database changes, and this release fixes mail that came twice an
   with the time it has left, and waits quietly for a daemon that is away.
 - One session has one a2p2 name and one inbox for its tools, shell commands and
   hooks (Claude Code and Codex; shell and hooks in Antigravity). Name a running
-  session with the tool `whoami {"name"}` or `a2p2 whoami --name NAME`. In a
-  session without a name, the first `a2p2 wait` or `a2p2 inbox` with `--as X`
-  names it too.
+  session with the tool `whoami {"name"}` or `a2p2 whoami --name NAME`; the answer
+  says when another session used that name lately. `--as X` holds for one command
+  and never names the session, since a sub-agent shares the session of its parent.
 - `a2p2 whoami` prints who this shell acts as, and `a2p2 peers` works as the MCP
   tool of that name.
 - `@name` or `@name@machine` in the text of a `send` or `reply`, on the command
@@ -209,6 +209,9 @@ Also removed:
   could not wake it. Now the person sees why.
 - A message answered with `reply` came back as unread until its page was
   confirmed.
+- In a shell inside two harnesses, such as Codex started by Claude Code, a command
+  without `--as` read the mail of the outer agent. It is refused now and asks for
+  `--as NAME`.
 - Two Claude Code or Codex sessions in one folder no longer get each other's
   notices.
 - On the page, a name typed after `@` without choosing it from the menu addressed

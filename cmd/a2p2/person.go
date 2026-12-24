@@ -7,6 +7,8 @@ import (
 	neturl "net/url"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/harness"
@@ -39,6 +41,35 @@ func agentShell() (name, env string) {
 	return "", ""
 }
 
+// shellHarnesses names every harness around this shell. Codex started by Claude
+// Code gives its shells the variables of both, and nothing tells which is the
+// inner one. AI_AGENT names no harness, so it counts only alone.
+func shellHarnesses() (names []string) {
+	for _, a := range agentShells {
+		if getenv(a.env) != "" && !slices.Contains(names, a.harness) && (a.env != "AI_AGENT" || len(names) == 0) {
+			names = append(names, a.harness)
+		}
+	}
+	return names
+}
+
+// shellSession is the harness session of this shell, if it is known.
+func shellSession() localapi.Session {
+	if hs := shellHarnesses(); len(hs) == 1 {
+		return harness.SessionOf(hs[0], "", getenv)
+	}
+	return localapi.Session{}
+}
+
+// pageBytes is what an agent in this shell can read of a command's output.
+func pageBytes() int {
+	n := node.AgentPageBytes("")
+	for _, h := range shellHarnesses() {
+		n = min(n, node.AgentPageBytes(h))
+	}
+	return n
+}
+
 func agentDir() string {
 	if d := getenv("CLAUDE_PROJECT_DIR"); d != "" {
 		return d
@@ -67,16 +98,11 @@ func (c *cmd) actor(command string, writes bool) (localapi.RegisterReq, string, 
 	case *c.as != "" && *c.person:
 		return localapi.RegisterReq{}, "", usagef("give --as LABEL or --person, not both")
 	case *c.as != "":
-		if h, _ := agentShell(); h != "" && getenv("A2P2_NAME") == "" {
-			naming := c.naming
-			if naming == "" && (command == "wait" || command == "inbox" && writes) {
-				naming = node.NameFirst // who reads the mail of X is X
-			}
-			if s := harness.SessionOf(h, "", getenv); s.ID != "" && naming != "" {
-				return localapi.RegisterReq{Harness: h, Label: *c.as, Cwd: agentDir(), Shell: true, Session: s, Name: naming}, "", nil
-			}
+		req := localapi.RegisterReq{Harness: node.CLIHarness, Label: *c.as}
+		if command == "wait" || command == "inbox" && writes {
+			req.Session = shellSession() // which may still need this name
 		}
-		return localapi.RegisterReq{Harness: "cli", Label: *c.as}, "", nil
+		return req, "", nil
 	case *c.person:
 		if h, _ := agentShell(); h != "" || !c.attended() {
 			person.Unattended = command
@@ -84,13 +110,21 @@ func (c *cmd) actor(command string, writes bool) (localapi.RegisterReq, string, 
 		return person, "", nil
 	}
 	if h, env := agentShell(); h != "" {
-
 		label := getenv("A2P2_NAME")
+		if hs := shellHarnesses(); len(hs) > 1 {
+			if label == "" {
+				return localapi.RegisterReq{}, "", insideTwo(hs)
+			}
+			return localapi.RegisterReq{Harness: node.CLIHarness, Label: label}, "A2P2_NAME", nil
+		}
 		if label == "" {
 			label = c.shellLabel
 		}
-		return localapi.RegisterReq{Harness: h, Label: label, Cwd: agentDir(), Shell: true,
-			Session: harness.SessionOf(h, "", getenv)}, env, nil
+		req := localapi.RegisterReq{Harness: h, Label: label, Cwd: agentDir(), Shell: true, Session: shellSession()}
+		if c.nameSession != "" {
+			req.Label, req.NameSession, env = c.nameSession, true, ""
+		}
+		return req, env, nil
 	}
 	if writes && !c.attended() {
 		peek := ""
@@ -102,6 +136,11 @@ func (c *cmd) actor(command string, writes bool) (localapi.RegisterReq, string, 
 			"which status counts%s", errNoTerminal, command, peek)
 	}
 	return person, "", nil
+}
+
+func insideTwo(harnesses []string) error {
+	return fmt.Errorf("this shell has the variables of %s, one started by the other, so a2p2 cannot tell which of them you are. "+
+		"Add --as NAME to each command, with your own name", strings.Join(harnesses, " and "))
 }
 
 func uiCmd(c *cmd, args []string) error {
@@ -184,6 +223,13 @@ func (c *cmd) registerActor(command string, writes bool) (localapi.RegisterResp,
 	}
 	if a.Named {
 		fmt.Fprintf(c.stderr(), "this session is now %s, also for its MCP tools and hooks (a2p2 whoami --name NAME changes that)\n", a.Label)
+	}
+	if a.AlsoUsed != "" {
+		fmt.Fprintln(c.stderr(), a.AlsoUsed)
+	}
+	if a.Unnamed && c.asSet() {
+		fmt.Fprintf(c.stderr(), "--as %s holds for this command only. A sub-agent leaves it so and gives --as each time. "+
+			"The main agent of a session can give its MCP tools and hooks this name too: a2p2 whoami --name %[1]s\n", a.Label)
 	}
 	if a.Before != "" {
 		fmt.Fprintf(c.stderr(), "mail for %s, its name before, stays there (%d unread): a2p2 inbox --as %[1]s\n", a.Before, a.BeforeUnread)

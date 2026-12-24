@@ -135,7 +135,8 @@ a harness's agent (`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_THREAD_ID`,
 `ANTIGRAVITY_AGENT`, `HERMES_SESSION_ID`, `AI_AGENT`) it acts
 as that agent (by the name of its session, D208 in
 [the inbox](06a-inbox.md); `A2P2_NAME` first when the shell has it), and says
-on stderr which id it used. Person-only decisions (`confirm`, `net`, `join`, `room files`,
+on stderr which id it used. With the variables of two harnesses and no `A2P2_NAME`
+it refuses and asks for `--as`. Person-only decisions (`confirm`, `net`, `join`, `room files`,
 `room leave`, `allow`, and `needNet`'s prompt) refuse in an agent's shell even
 when stdin is a pseudo-terminal. Elsewhere `send`, `ack` and an `inbox` that marks
 entries seen act as the person only with stdin or stderr a terminal; `inbox

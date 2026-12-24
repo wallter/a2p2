@@ -1,7 +1,9 @@
 package node
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -63,7 +65,7 @@ func TestASessionThatIsToldItsNameHasOneMailboxOnEverySurface(t *testing.T) {
 	x := newSession(t)
 	x.server()
 	x.is("claude-proj") // listed before it says a word, so that others find it
-	if got := x.register(Registration{Label: "lead", Name: NameSet}); !got.Named || got.Before != "" {
+	if got := x.register(Registration{Label: "lead", Names: true}); !got.Named || got.Before != "" {
 		t.Fatalf("%+v", got)
 	}
 	x.is("lead")
@@ -78,21 +80,56 @@ func TestASessionThatIsToldItsNameHasOneMailboxOnEverySurface(t *testing.T) {
 	x.is("lead")
 }
 
-func TestTheFirstReadUnderANameNamesTheSessionAndALaterOneDoesNot(t *testing.T) {
+// A sub-agent has the session ID of its parent, so --as never names a session.
+func TestALabelForOneCallNeverNamesTheSession(t *testing.T) {
 	t.Parallel()
 	x := newSession(t)
 	x.server()
-	for _, c := range []struct {
-		as    string
-		named bool
-	}{{"lead", true}, {"helper", false}, {"lead", false}} {
-		if got := x.register(Registration{Label: c.as, Name: NameFirst}); got.Label != c.as || got.Named != c.named {
-			t.Fatalf("--as %s: %+v", c.as, got)
+	for i, c := range []struct {
+		as      string
+		unnamed bool
+	}{{"claude-proj", false}, {"worker", true}, {"worker", false}, {"other", true}} {
+		if got := x.register(Registration{Label: c.as}); got.Label != c.as || got.Named || got.Unnamed != c.unnamed {
+			t.Fatalf("%d: --as %s: %+v", i, c.as, got)
 		}
-		x.is("lead")
+		x.is("claude-proj")
 	}
-	x.register(Registration{Label: "boss", Name: NameSet}) // said again, it wins
-	x.is("boss")
+	x.register(Registration{Label: "lead", Names: true})
+	if got := x.register(Registration{Label: "third"}); got.Unnamed {
+		t.Fatalf("the session has a name: %+v", got)
+	}
+	x.is("lead")
+	x.at.ID = "claude:after-clear"
+	x.register(Registration{Label: "worker"}) // the first call after /clear
+	x.is("lead")
+}
+
+func TestTakingANameThatAnotherSessionUsesIsSaid(t *testing.T) {
+	t.Parallel()
+	x := newSession(t)
+	now := time.Now()
+	x.f.e.s.m.now = func() time.Time { return now }
+	y := x
+	y.at = Session{ID: "claude:s2", Process: "claude:200"}
+	if got := x.register(Registration{Label: "lead", Names: true}); got.AlsoUsed != "" {
+		t.Fatalf("%+v", got)
+	}
+	x.at.ID = "claude:after-clear"
+	x.is("lead")
+	if got := x.register(Registration{Label: "lead", Names: true}); got.AlsoUsed != "" {
+		t.Fatalf("its own session before /clear: %+v", got)
+	}
+	now = now.Add(4 * time.Minute)
+	for range 2 {
+		if got := y.register(Registration{Label: "lead", Names: true}); !strings.HasPrefix(got.AlsoUsed, "another session used the name lead 4m ago.") {
+			t.Fatalf("%+v", got)
+		}
+	}
+	now = now.Add(sameNameFor + time.Minute)
+	y.at.ID = "claude:next-day"
+	if got := y.register(Registration{Label: "lead", Names: true}); got.AlsoUsed != "" {
+		t.Fatalf("a session that ended long ago: %+v", got)
+	}
 }
 
 func TestMailForTheNameASessionHadBeforeIsSaidAndKept(t *testing.T) {
@@ -102,7 +139,7 @@ func TestMailForTheNameASessionHadBeforeIsSaidAndKept(t *testing.T) {
 	if _, err := x.f.e.s.Send(t.Context(), SendInput{Agent: x.f.e.s.HumanID(), Text: "look here", To: []string{"claude-proj"}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := x.register(Registration{Label: "lead", Name: NameSet}); got.Before != "claude-proj" || got.BeforeUnread != 1 {
+	if got := x.register(Registration{Label: "lead", Names: true}); got.Before != "claude-proj" || got.BeforeUnread != 1 {
 		t.Fatalf("%+v", got)
 	}
 	if !x.f.registered("claude-proj") {
@@ -117,7 +154,7 @@ func TestASessionKeepsItsNameWhenTheHarnessGivesItANewID(t *testing.T) {
 	t.Parallel()
 	x := newSession(t)
 	x.server()
-	x.register(Registration{Label: "lead", Name: NameSet})
+	x.register(Registration{Label: "lead", Names: true})
 	x.at.ID = "claude:after-clear"
 	x.is("lead")
 	// A process that got the same number later is another session.
@@ -131,7 +168,7 @@ func TestAnUnnamedSessionThatIsClearedAndThenNamedLeavesNoAutomaticName(t *testi
 	x := newSession(t)
 	x.server()
 	x.at.ID = "claude:after-clear"
-	x.register(Registration{Label: "lead", Name: NameFirst, Shell: true})
+	x.register(Registration{Label: "lead", Names: true, Shell: true})
 	x.is("lead")
 	if x.f.registered("claude-proj") {
 		t.Fatal("the automatic name still collects mail")
@@ -145,7 +182,7 @@ func TestASessionStillHearsMailAfterAnotherOneGaveUpTheNameTheyShared(t *testing
 	y.at = Session{ID: "claude:s2", Process: "claude:200"}
 	x.server()
 	y.server()
-	x.register(Registration{Label: "lead", Name: NameSet})
+	x.register(Registration{Label: "lead", Names: true})
 	if x.f.registered("claude-proj") {
 		t.Fatal("the name was not given up")
 	}
@@ -175,7 +212,7 @@ func TestAKnownSessionWithoutANameIsNoneOfTheNamedOnesInItsFolder(t *testing.T) 
 	t.Parallel()
 	x := newSession(t)
 	x.server()
-	x.register(Registration{Label: "lead", Name: NameSet})
+	x.register(Registration{Label: "lead", Names: true})
 	x.at = Session{ID: "claude:s2", Shared: true} // Codex tells its server no session at the start
 	if as, _, err := x.f.e.s.SessionAgents(t.Context(), "claude", "", x.in, x.at); err != nil || len(as) != 0 {
 		t.Fatalf("before its server is there: %+v %v", as, err)
@@ -198,7 +235,7 @@ func TestAnUnusedNameGoesButOneThatWroteOrReadStays(t *testing.T) {
 	if _, err := x.f.e.s.Send(t.Context(), SendInput{Agent: id, Text: "hi", To: []string{HumanLabel}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := x.register(Registration{Label: "lead", Name: NameSet}); got.Before != "claude-proj" || got.BeforeUnread != 0 {
+	if got := x.register(Registration{Label: "lead", Names: true}); got.Before != "claude-proj" || got.BeforeUnread != 0 {
 		t.Fatalf("not said: %+v", got)
 	}
 	if !x.f.registered("claude-proj") {
@@ -227,22 +264,21 @@ func TestAHookSaysTheSameMailOnce(t *testing.T) {
 func TestANameChosenMeanwhileIsNotReplaced(t *testing.T) {
 	t.Parallel()
 	for point, late := range map[string]func(x session) Registered{
-		"session:name": func(x session) Registered { return x.register(Registration{Label: "helper", Name: NameFirst}) },
+		"session:name": func(x session) Registered { return x.server() },
 		"session:follow": func(x session) Registered {
 			x.at.ID = "claude:s2" // after /clear
 			return x.register(Registration{Shell: true})
 		},
 	} {
 		x := newSession(t)
-		x.server()
 		next := x
 		if point == "session:follow" {
-			x.register(Registration{Label: "first", Name: NameSet})
+			x.register(Registration{Label: "first", Names: true})
 			next.at.ID = "claude:s2"
 		}
 		hook(t, x.f.e.s.m, point, func() error {
 			x.f.e.s.m.testHook = nil
-			return x.f.e.s.m.st.NameSession(t.Context(), next.at.ID, "lead", true, x.f.e.s.m.now())
+			return x.f.e.s.m.st.NameSession(t.Context(), next.at.ID, "lead", x.f.e.s.m.now())
 		})
 		if got := late(x); got.Named {
 			t.Errorf("%s: %+v", point, got)

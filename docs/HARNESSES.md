@@ -200,7 +200,17 @@ spacing and escapes.
 The agent is that of `A2P2_NAME`, else of the session, whose ID the hook gets
 as `session_id` (`conversationId` in Antigravity CLI). `whoami` with a name, or
 `a2p2 whoami --name NAME` in a shell, names a running session
-([one session, one name](design/06a-inbox.md)).
+([one session, one name](design/06a-inbox.md)). A sub-agent shares the session of
+its parent: its MCP tools act as the parent, so it should use the `a2p2` commands with
+`--as NAME`, and never name the session.
+
+A harness started in the shell of another one passes both sets of variables on, so
+`a2p2` cannot tell there who calls and asks for `--as NAME`. Seen on 2026-12-24
+(Linux, a stand-in model): the shell of Codex 0.179.0, started with `codex exec`
+in a shell of Claude Code 2.1.354, had `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` and
+`CLAUDE_PID` beside `CODEX_THREAD_ID` and `CODEX_SESSION_ID`. Antigravity in such a
+shell was not checked. The MCP tools and hooks of the inner harness are not
+affected: they are started for one harness by name.
 
 For a session without a name the folder decides, in Claude Code and Codex only
 among agents that have the automatic name of the folder:

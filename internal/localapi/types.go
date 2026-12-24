@@ -16,8 +16,8 @@ type (
 		Shell bool `json:"shell,omitempty"`
 
 		Session Session `json:"session,omitzero"`
-		// Name gives the label to the session too: node.NameSet or NameFirst.
-		Name string `json:"name,omitempty"`
+		// NameSession gives the label to the session too.
+		NameSession bool `json:"name_session,omitempty"`
 
 		Unattended string `json:"unattended,omitempty"`
 	}

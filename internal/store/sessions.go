@@ -35,14 +35,13 @@ func (s *Store) SessionName(ctx context.Context, session string, now time.Time) 
 	}))
 }
 
-// NameSession stores the label of a session and that it is in use now. A
-// derived label never replaces a chosen one: such a call only renews the use.
-func (s *Store) NameSession(ctx context.Context, session, label string, named bool, now time.Time) error {
-	return s.nameSession(ctx, session, label, named, now, "")
+// NameSession gives a session the name chosen for it, in place of any other.
+func (s *Store) NameSession(ctx context.Context, session, label string, now time.Time) error {
+	return s.nameSession(ctx, session, label, true, now, "")
 }
 
-// OfferSessionName is NameSession for a caller that read before that the
-// session has no chosen name: one that was chosen meanwhile stays.
+// OfferSessionName names a session that has no chosen name: a derived one, or
+// that of the session before it. A name chosen meanwhile stays.
 func (s *Store) OfferSessionName(ctx context.Context, session, label string, named bool, now time.Time) error {
 	return s.nameSession(ctx, session, label, named, now, " WHERE NOT named")
 }
@@ -54,9 +53,8 @@ func (s *Store) nameSession(ctx context.Context, session, label string, named bo
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		stateOf(tx).inboxUnchanged = true
 		_, err := tx.Exec(`INSERT INTO sessions (session, label, named, used_at) VALUES (?,?,?,?)
-			ON CONFLICT (session) DO UPDATE SET
-				label = CASE WHEN excluded.named >= named THEN excluded.label ELSE label END,
-				named = max(named, excluded.named), used_at = excluded.used_at`+unless, session, label, named, ms(now))
+			ON CONFLICT (session) DO UPDATE SET label = excluded.label, named = excluded.named, used_at = excluded.used_at`+unless,
+			session, label, named, ms(now))
 		return err
 	})
 }
