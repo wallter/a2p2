@@ -192,6 +192,13 @@ with bad signatures costs processor time, but other rooms go on sending
 of a request is still checked: giving up after some bad ones would refuse
 good records of other authors that a relay sent along.
 
+They are checked side by side (`verify_helpers.go`). The caller goes through
+the page in order and gives a signature to a helper, or checks it itself if
+none is free, so nobody waits for one. There are fewer helpers than
+processors, and the data of one peer gets at most half of them, over all its
+requests (`TestAPeerGetsOnlyItsShareOfTheHelpers`). Results stay in the order
+of the page.
+
 A request for a room not held here, or from a key that is not a member
 of the room by the membership last published (`Rooms.State`, a leaf
 lock) and that carries no log entries, is refused `not_member` before

@@ -100,7 +100,7 @@ func TestPeerPageAfterLocalWalkKeepsOriginalBytes(t *testing.T) {
 	msg := r.put(peer, core.RecordFields{Epoch: epoch, Seq: 2, Prev: first, Kind: core.KindMessage, Agent: "lead", Text: "second"})
 	k := streamKey{msg.Author(), epoch}
 	err := r.m.view(t.Context(), mRoom, func(v *roomView) error {
-		local, err := v.readAt(k, 2)
+		local, _, err := v.readAt(new(roomMail), k, 2, false)
 		if err != nil {
 			return err
 		}
@@ -118,7 +118,7 @@ func TestPeerPageAfterLocalWalkKeepsOriginalBytes(t *testing.T) {
 			t.Fatal("peer bytes changed")
 		}
 		reads := v.rd.RecordsRead()
-		if again, err := v.readAt(k, 2); err != nil || again != full || v.rd.RecordsRead() != reads {
+		if again, _, err := v.readAt(new(roomMail), k, 2, false); err != nil || again != full || v.rd.RecordsRead() != reads {
 			t.Fatal("local read missed full record")
 		}
 		return nil

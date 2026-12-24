@@ -78,6 +78,16 @@ type PullResponse struct {
 	Peers   []PullPeer                      `json:"peers,omitempty"`
 
 	Want []PullWant `json:"want,omitempty"`
+
+	page []checkedRecord // see records
+}
+
+// records is Page, parsed at the first call.
+func (r *PullResponse) records() []checkedRecord {
+	if r.page == nil {
+		r.page = parseRecords(r.Page)
+	}
+	return r.page
 }
 
 type PullPeer struct {

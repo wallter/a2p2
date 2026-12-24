@@ -19,7 +19,7 @@ func TestTheDryRunShowsTheHookEntriesItWouldWrite(t *testing.T) {
 		if add := "would run: " + specs[name].cli + " mcp add "; !strings.Contains(rep, add) || !strings.Contains(rep, " mcp --harness "+name) {
 			t.Errorf("%s: no command:\n%s", name, rep)
 		}
-		if wakes := strings.Contains(rep, `starts a new one when mail arrives ("wake": "off"`); wakes != (name == "claude") {
+		if wakes := strings.Contains(rep, `when mail arrives ("wake": "off"`); wakes != (len(specs[name].wake) > 0) {
 			t.Errorf("%s: what wakes:\n%s", name, rep)
 		}
 		o.DryRun = false
@@ -34,11 +34,7 @@ func TestTheDryRunShowsTheHookEntriesItWouldWrite(t *testing.T) {
 		if err := json.Unmarshal(b, &doc); err != nil {
 			t.Fatal(err)
 		}
-		events := []string{specs[name].first}
-		if name == "claude" {
-			events = append(events, "Stop")
-		}
-		for _, event := range events {
+		for _, event := range append([]string{specs[name].first}, specs[name].wake...) {
 			_, line, found := strings.Cut(rep, "\n  "+event+": ")
 			line, _, _ = strings.Cut(line, "\n")
 			var want any

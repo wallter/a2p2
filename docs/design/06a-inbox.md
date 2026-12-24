@@ -6,16 +6,15 @@ Seen moves a cursor, confirming exactly the keys and versions a full inbox
 read listed (its receipts, below); the hook prints one line, once for each piece
 of news ([harness notes](../HARNESSES.md#what-the-hook-prints)).
 
-Claude Code, Codex and Antigravity get the MCP server and a hook; OpenCode and Hermes
-Agent get the MCP server only, and Pi, which has no MCP, a skill that
-points its model at the CLI ([harness notes](../HARNESSES.md)). Install
+Every harness gets the MCP server. Claude Code, Codex and Antigravity also get
+hooks, and OpenCode, Pi and Hermes Agent a small plugin that only wakes the
+session ([harness notes](../HARNESSES.md)). Install
 records any entry named `a2p2` it replaces in `$A2P2_HOME/installs/`, and
 uninstall puts it back; without a record uninstall removes nothing
 (D44). Install and uninstall write a harness file only if it still holds
 what they read (D60). Install approves no a2p2 tool, so whether `send` waits for the person
 is the harness's own rule; it refuses a binary in a temporary directory
-or one another user could replace, and Pi's skill passes message text to
-bash only through a quoted heredoc ([security](../../SECURITY.md)). Replies carry
+or one another user could replace ([security](../../SECURITY.md)). Replies carry
 `parent_state`. The thread view lists held messages of a thread, or with
 `after` only those that follow a given message of it; the branch view
 follows `parent` down from the message, held or not, and misses replies
@@ -33,7 +32,8 @@ a head fails, the listing or confirmation returns the error.
 cursors, stream gaps and author visibility. An unregistered reader gets
 an error even in an empty room. If no stream can yield an entry or a wait,
 the query returns the current subscription without loading the member list,
-room generation or stream heads. Otherwise the inbox walks the streams in
+room generation or stream heads. The same holds if an earlier walk found
+nothing and nothing changed since (below). Otherwise the inbox walks the streams in
 the same transaction. File decisions still have their own check. A change
 to the subscription always loads the original positions.
 
@@ -46,24 +46,57 @@ in one query. Only messages with neither kind of receipt and no referring
 record can skip those individual lookups. Pending confirmations still
 take precedence.
 
-**Skipping unrelated traffic.** A signed header at a held stream
-position stays fixed for the lifetime of that room generation. After
-decoding a message with one recipient and no ordering links, the
-reader can remember a 32-bit hash of the recipient label. A different hash
-rules out the message for this reader. A matching hash, a collision,
-a missing hint or any other record takes the ordinary path. This also
-applies when confirming a page or walking messages for a level change.
-Skipping can advance the position within the walk. Only Seen can save it.
+**Skipping what holds nothing for the reader (`mail_index.go`).** A walk
+starts at the cursors, and only Seen moves those. So a reader that has
+nothing to confirm in a room would decode the same records on every read.
+The machine keeps in memory, for each agent and room, which positions of a
+stream it has decided and which of them can still matter. A later walk, or
+a look for skipped mail, reads only those and what is new. It returns the
+same entries in the same order as a walk without the index, and Seen saves
+the same cursors.
 
-The machine shares 256 blocks of 64 positions across rooms. Each
-lookup checks the room, generation, author, epoch and block number.
-Rejoining changes the generation. Streams can use any free block.
-As a stream grows it reuses its own block from 256 blocks earlier.
-If that block is absent and the index is full, the reader replaces
-a random block. This avoids repeatedly evicting the next block needed
-when a walk cycles through more than 256 blocks. Eviction or restart
-costs another read. The index holds no bodies, receipts, versions,
-expiry decisions or levels.
+A decided position is one of three kinds:
+
+- *Never for the agent*: mail for others, its own messages and handled
+  reports. The signed header says so, and a position holds one record for
+  the lifetime of a room generation. It is not kept at all.
+- *Idle*: nothing now, and nothing until the agent's reading state in the
+  room changes. That is a message its level or a skip keeps out, one from
+  before its time, one it has confirmed or handled, one withdrawn before it
+  was shown, and an edit or a withdrawal of a message it was never shown.
+- *Open*: everything else. It is decided again on every read.
+
+When what is remembered still holds:
+
+| What happens | Why no mail is lost or late |
+|---|---|
+| New records | They have positions after the decided ones, so the walk reads them. |
+| A record or a text that arrives late | A stream grows only at its end, so a gap is never decided. A position without its text is open, unless its header alone decides it. |
+| A level change | It changes the reading state. |
+| A receipt written, confirmed or taken back | It changes the reading state, so an edit or a withdrawal of a message just shown is decided again. |
+| An agent answers, which confirms the message answered | The same write as Seen, so the same change, in the transaction of the answer. |
+| An edit or a withdrawal | It is a new record. Of the message it changes, an open one is decided again; an idle one stays out, as its first text, level and time decide that. |
+| Text expires, a post lapses, the clock is set back | What the clock decides is open. A kept-out post is idle only if its text says so, whatever its age. |
+| History is granted or refused, or the log is replayed | A text that becomes readable, hidden or undecided, and every cursor set, changes the reading state of the room for all its agents. |
+| A room left or joined again | Leaving changes the reading state, and the new generation starts empty. |
+| The daemon restarts | The index is empty. |
+
+"Changes the reading state" is a counter in the store for each agent and
+room, raised inside the transaction that writes `reads`, `shown`, `skips`,
+`levels` or `cursors` (`readingChanged`). The one connection of the database
+keeps that transaction and every read apart. Seen decides on receipts it has
+not yet committed, so its walk marks nothing idle. The first record of an
+epoch links to earlier epochs of its author; the walk skips it only once it
+has passed those links.
+
+If a walk leaves nothing open and waits for nothing, the index also keeps
+the sum of the stream lengths. Until that sum or the reading state changes,
+the prepared query above answers for the room, as if the cursors were at
+the end. The index holds positions only, no text, and at most 4 MiB
+(`mailIndexMax`). When it is full it forgets other rooms at random, which
+costs a walk. A read does not meet the text of records it skips, so if that
+text has expired the hourly pruning removes it, as it does text nobody
+reads.
 
 **Confirming from a shell (D161).** `a2p2 inbox --peek` leaves a receipt of
 what it showed, with each entry's key and version in its JSON and, short, in the
@@ -450,12 +483,10 @@ time.
 While a wait is open, from the CLI or the MCP `wait_seconds`, the daemon
 counts the agent as listening, in memory only, and drops it on every way
 out, a cancelled request included. The `wake` hint in `whoami` uses the
-registered label. Claude Code can run a background wait. Antigravity can do so
-if its shell reports completion. Codex needs a watcher with a trusted adapter
-for the session; its hint names the recipe for one. An interactive Hermes
-session can run the wait in its terminal tool with `notify_on_complete`; that
-hint discards the output, which holds mail and would enter a user turn.
-OpenCode and Pi get a manual inbox reminder.
+registered label. If the installed hook or plugin will wake the session, the
+hint says so. If not, it names the setting when that is why. It names a
+background wait for Claude Code and Antigravity, and for the others `inbox`
+between steps.
 
 The unread count in `whoami`, a full listing and `Seen` use the same walk
 from the agent's cursor. Only the listing builds parent previews, file
@@ -479,26 +510,50 @@ always runs and stops each stream at its first unconfirmed item.
 Errors from either walk abort the transaction. A read error beyond
 both walks can surface later when a listing reaches that record.
 
-The wake hook (D195) is Claude Code's `Stop` hook, `a2p2 hook --harness claude
---event Wake`. It is a wait with `hook` set: it counts only mail for the agent or for
-everyone that no read has shown at its current version, and shows no text.
-The daemon grants it only if nothing else listens for the label. An ordinary
-wait that opens ends it, and both refusals are `not_allowed`, on which the hook
-ends. It reports the signal, then exits 2; if the report is lost, the next hook
-signals the same mail once more. While the daemon is away it retries for as long as the session lives,
-with pauses of 2 s growing to 30 s: it cannot tell the session anything without
-starting a turn, and ending would leave it deaf. If a daemon of another local
-API number comes during its wait, the hook exits 2 once with a fixed text that
-sends the agent to its inbox, because only the end of a turn starts a hook of
-the new version. A hook refused by its first call ends without a word, so it
-cannot wake the session after every turn. A hook that begins while no daemon
-answers asks for 10 s, longer than a restart takes, and then ends: it cannot
-tell yet whether the agent uses a2p2. `uses_a2p2` in the
-`unread` answer says that the agent made a call in its own name less than 3
-days ago, by its `last_active` (`agentused.go`), so it outlives the daemon. A
+The wake hook (D195, D214) is `a2p2 hook --harness NAME --event Wake`. Claude
+Code runs it at `Stop`, `SessionStart` (a resumed session would else be deaf
+until a turn ends) and `StopFailure` (the model's API failed), Codex at `Stop`.
+In OpenCode, Pi and Hermes a small plugin (`internal/harness/plugins`) starts it
+when a turn ends, and stops it when the person stops the agent. Antigravity's
+hooks block, so its turn-start hook leaves one detached waiter behind for each
+conversation (`cmd/a2p2/hookagy.go`). `$A2P2_HOME/agy-wake/ID` names the newest
+by its process ID; an older one sees that and ends. The session's token stays in
+the environment that the waiter inherits.
+
+It is a wait with `hook` set: it counts only mail for the agent or for everyone
+that no read has shown at its current version, and shows no text. The daemon
+grants it only if nothing else listens for the label. An ordinary wait that
+opens ends it, and both refusals are `not_allowed`, on which the hook ends. It
+reports the signal, then starts the turn; if the report is lost, the next hook
+signals the same mail once more. While the daemon is away it retries for as long
+as the session lives, with pauses of 2 s growing to 30 s: it cannot tell the
+session anything without starting a turn, and ending would leave it deaf. If a
+daemon of another local API number comes during its wait, the hook starts one
+turn and ends, because only a turn starts a hook of the new version. A hook
+refused by its first call ends without a word, so it cannot wake the session
+after every turn. A hook that begins while no daemon answers asks for 10 s,
+longer than a restart takes, and then ends: it cannot tell yet whether the agent
+uses a2p2.
+
+Every wake is the one fixed sentence `harness.WakePrompt`. Only the way in
+differs (`cmd/a2p2/hookwake.go`): in Claude Code the hook exits 2; for Codex it
+runs `codex queue` for the `session_id` it got on stdin; for a plugin it prints
+the sentence as a line and stays for the next mail; for Antigravity it runs `agy
+agentapi send-message` and stays unless that fails. In Claude Code the prompt
+hook of the turn that a wake starts can end that turn before the model runs
+(`harness.refuseWake`): only there is the permission mode known for sure, and
+only there can a2p2 see that the person had stopped the turn before, after which
+mail starts nothing until the person types. For the others the hook reads the
+setting again before each turn.
+
+Where only the setting `wake` keeps mail from waking the session, `whoami` says
+so and names the value that changes it (`harness.SettingNote`).
+
+`uses_a2p2` in the `unread` answer says that the agent made a call in its own
+name less than 3 days ago, by its `last_active` (`agentused.go`), so it outlives the daemon. A
 daemon that stops writes the times still queued, for at most 1 s. Sessions with
 one label share one mailbox and one waiting hook, so mail wakes only one of
-them. `harness.Wakes` is the one place
+them. The prompt hook adds no unread notice to such a turn. `harness.Wakes` is the one place
 that looks at the config key `wake` and the permission mode.
 
 Hook summaries use the same walk and writer attribution. They collect

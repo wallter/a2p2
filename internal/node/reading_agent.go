@@ -69,14 +69,10 @@ func (v *roomView) loadAgent(agent string, needReceipts bool) (*agentState, erro
 	return g, nil
 }
 
-func (v *roomView) primeUnread(g *agentState, k streamKey, start int64) error {
+func (v *roomView) primeUnread(g *agentState, k streamKey, batch []int64) error {
 	var ids []string
-	for i := range walkBatch {
-		r := v.byPos[k][start+int64(i)]
-		if r == nil {
-			break
-		}
-		if r.f.Kind == core.KindMessage && relevant(r, v.self, g.agent) && g.inTime(r, v.self) && !g.keptOut(r) {
+	for _, n := range batch {
+		if r := v.byPos[k][n]; r != nil && r.f.Kind == core.KindMessage && relevant(r, v.self, g.agent) && g.inTime(r, v.self) && !g.keptOut(r) {
 			ids = append(ids, r.id)
 		}
 	}
@@ -235,4 +231,44 @@ func (v *roomView) currentText(h *rec) (text *rec, ver *rec, wait *rec, err erro
 		text, ver = best, best
 	}
 	return text, ver, wait, nil
+}
+
+func (v *roomView) voided(g *agentState, visit func(inboxItem) error) error {
+	if !v.hiddenAuthors {
+		return nil
+	}
+	rs, err := v.rd.Reads(g.agent, v.room)
+	if err != nil {
+		return err
+	}
+
+	done := map[string]bool{}
+	for _, r := range rs {
+		if r.Version == "" || done[r.Msg] {
+			continue
+		}
+		done[r.Msg] = true
+		h, ok, err := v.rd.Record(v.room, r.Msg)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			continue
+		}
+		x := v.keep(h)
+		if !v.hidden(x.author) {
+			continue
+		}
+		key := voidedMark + x.id
+		if seen, err := g.confirmed(key); err != nil || seen {
+			if err != nil {
+				return err
+			}
+			continue
+		}
+		if err := visit(inboxItem{h: x, kind: EntryVoided, key: key}); err != nil {
+			return err
+		}
+	}
+	return nil
 }

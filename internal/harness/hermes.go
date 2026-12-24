@@ -12,17 +12,32 @@ import (
 )
 
 var hermesAdapter = fileAdapter{
-	cli:   "hermes",
-	path:  hermesPath,
-	what:  "MCP server",
-	add:   hermesAdd,
-	del:   hermesDel,
-	prior: hermesPrior,
-	put:   hermesPut,
-	empty: func(b []byte) bool { return len(bytes.TrimSpace(b)) == 0 },
-	same:  hermesSame,
-	find:  hermesFind,
-	notes: []string{"no hook installed for Hermes; its tools appear as mcp_a2p2_<tool>, and it needs a model context of at least 64K tokens"},
+	cli:  "hermes",
+	path: hermesPath,
+	what: "MCP server",
+	add: func(b []byte, o Options) ([]byte, error) {
+		b, err := hermesAdd(b, o)
+		if err != nil {
+			return nil, err
+		}
+		return hermesEnable(b)
+	},
+	del: func(b []byte) ([]byte, bool, error) {
+		on, had, err := hermesDel(b)
+		if err != nil {
+			return nil, false, err
+		}
+		off, err := hermesDisable(on)
+		return off, had || !bytes.Equal(on, off), err
+	},
+	prior:  hermesPrior,
+	put:    hermesPut,
+	empty:  func(b []byte) bool { return len(bytes.TrimSpace(b)) == 0 },
+	same:   hermesSame,
+	find:   hermesFind,
+	todo:   hermesTodo,
+	plugin: []pluginFile{{"hermes/plugin.yaml", "plugins/a2p2/plugin.yaml"}, {"hermes/__init__.py", "plugins/a2p2/__init__.py"}},
+	notes:  []string{restartNote, "its tools appear as mcp_a2p2_<tool>, and it needs a model context of at least 64K tokens"},
 }
 
 func hermesDir(o Options) (string, error) {
@@ -365,7 +380,7 @@ func hermesSame(a, b []byte) bool {
 		if y.head >= 0 && y.indent == "" {
 			lines = slices.Delete(slices.Clone(lines), y.head, y.head+1)
 		}
-		return strings.Join(lines, "\n")
+		return strings.Join(dropEmptyEnabled(lines), "\n")
 	}
 	return norm(a) == norm(b)
 }

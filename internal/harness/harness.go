@@ -29,9 +29,6 @@ type Options struct {
 	StateDir string
 	Dir      string      // whose project settings apply (default: the current one)
 	Wake     daemon.Wake // config.json's wake, for Doctor
-
-	// Waiting is, for Doctor, the labels by harness for which a2p2 wait is open.
-	Waiting map[string][]string
 }
 
 var goos = runtime.GOOS
@@ -44,13 +41,15 @@ type spec struct {
 	wrapped bool
 	nested  bool
 	first   string
-	named   bool // events sit under a hook's name (agy.go)
+	named   bool     // events sit under a hook's name (agy.go)
+	wake    []string // the events that start the wake hook
 }
 
 var specs = map[string]spec{
-	"claude": {"claude", []string{".claude", "settings.json"}, true, true, "UserPromptSubmit", false},
-	"codex":  {"codex", []string{".codex", "hooks.json"}, true, true, "UserPromptSubmit", false},
-	"agy":    {"agy", []string{".gemini", "config", "hooks.json"}, false, false, "PreInvocation", true},
+	"claude": {"claude", []string{".claude", "settings.json"}, true, true, "UserPromptSubmit", false,
+		[]string{"Stop", "SessionStart", "StopFailure"}},
+	"codex": {"codex", []string{".codex", "hooks.json"}, true, true, "UserPromptSubmit", false, []string{"Stop"}},
+	"agy":   {"agy", []string{".gemini", "config", "hooks.json"}, false, false, "PreInvocation", true, []string{"Stop"}},
 }
 
 func (o Options) lookPath(f string) (string, error) {
@@ -150,7 +149,7 @@ func isOurs(name, cmd string) bool {
 	if !ok || strings.TrimSuffix(filepath.Base(path), ".exe") != "a2p2" {
 		return false
 	}
-	for _, ev := range append(hookEvents(specs[name]), WakeEvent) {
+	for _, ev := range append(hookEvents(specs[name]), WakeEvent, StoppedEvent) {
 		if rest == marker(name)+"--event "+ev {
 			return true
 		}
@@ -242,7 +241,7 @@ func (h *hookFile) set(name, event string, want bool, o Options) (bool, error) {
 		switch {
 		case ours == 0:
 			keep = append(keep, e)
-		case want && !current && ours == 1 && other == 0 && cs[0] == cmd && (event != "Stop" || slices.ContainsFunc(claudeHooks(e), canWake)):
+		case want && !current && ours == 1 && other == 0 && cs[0] == cmd && (!slices.Contains(h.spec.wake, event) || slices.ContainsFunc(claudeHooks(e), h.canWake)):
 			current = true
 			keep = append(keep, e)
 		case other == 0:
@@ -321,7 +320,8 @@ func (h *hookFile) write(record bool) error {
 	return nil
 }
 
-func hookEvents(sp spec) []string { return []string{sp.first, "Stop"} }
+// hookEvents are the events a2p2 uses, and every one it ever used.
+func hookEvents(sp spec) []string { return append([]string{sp.first}, sp.wake...) }
 
 func mcpAdd(name string, o Options) []string {
 	switch name {
@@ -356,7 +356,16 @@ func Install(name string, o Options) (string, error) {
 	}
 	var rep string
 	if a, ok := adapters[name]; ok {
+		var old string
+		if name == "pi" {
+			if old, err = dropPiSkill(o); err != nil {
+				return "", err
+			}
+		}
 		rep, err = a.install(name, o)
+		if old != "" && err == nil {
+			rep += "\n" + old
+		}
 	} else {
 		rep, err = installHooked(name, o)
 	}
@@ -440,21 +449,16 @@ func installHooked(name string, o Options) (string, error) {
 	if c {
 		changed = append(changed, h.spec.first)
 	}
-	// Claude Code gets the wake hook (D195). Earlier versions could add
-	// another end-of-turn hook (D112), which goes. A Stop value that is not
-	// an array is left alone.
-	old, err := h.place(name, "Stop", name == "claude", o)
-	old = old && err == nil
-	if name == "claude" {
-		if err != nil {
+	// A value that is not an array is left alone.
+	for _, event := range h.spec.wake {
+		if c, err := h.place(name, event, true, o); err != nil {
 			rep = append(rep, err.Error()+", so mail does not wake an idle session")
-		}
-		if old {
-			changed, c, old = append(changed, "Stop"), true, false
+		} else if c {
+			changed = append(changed, event)
 		}
 	}
 	existed := h.existed
-	if !c && !old {
+	if len(changed) == 0 {
 		rep = append(rep, fmt.Sprintf("hooks already up to date in %s", h.path))
 	} else {
 		if !o.DryRun {
@@ -462,14 +466,9 @@ func installHooked(name string, o Options) (string, error) {
 				return strings.Join(rep, "\n"), err
 			}
 		}
-		if len(changed) > 0 {
-			rep = append(rep, fmt.Sprintf("%supdate hook(s) %s in %s", p, strings.Join(changed, ", "), h.path))
-			if o.DryRun {
-				rep = append(rep, h.preview(name, changed, o)...)
-			}
-		}
-		if old {
-			rep = append(rep, fmt.Sprintf("%sremove the Stop hook an earlier a2p2 added to %s", p, h.path))
+		rep = append(rep, fmt.Sprintf("%supdate hook(s) %s in %s", p, strings.Join(changed, ", "), h.path))
+		if o.DryRun {
+			rep = append(rep, h.preview(name, changed, o)...)
 		}
 		if existed {
 			rep = append(rep, "the file as it was before a2p2 first changed it is kept at "+h.path+bakSuffix+
@@ -480,7 +479,7 @@ func installHooked(name string, o Options) (string, error) {
 		rep = append(rep, warn+"; "+rejectionFix)
 	}
 	if name == "codex" {
-		rep = append(rep, "Codex requires trusting new hooks: open the Codex TUI and approve them with /hooks")
+		rep = append(rep, "Codex runs a new or changed hook only after you approve it: open Codex and type /hooks. Until then mail wakes no idle session")
 	}
 	return strings.Join(rep, "\n"), nil
 }
@@ -700,17 +699,17 @@ func Doctor(o Options) []Check {
 			hook.Info = "hook in " + h.path + " points at a different a2p2 binary: " + found
 		default:
 			hook.OK, hook.Info, hook.Fix = true, "unread-notice hook installed in "+h.path, ""
-			if name == "claude" {
-				if _, cmd := wakeHook(claudeSettings(o), o); cmd != "" {
+			if len(specs[name].wake) > 0 {
+				if missing := missingWake(name, o); len(missing) == 0 {
 					hook.Info += ", and the hook that wakes an idle session on mail"
 				} else {
 					hook.OK, hook.Fix = false, "a2p2 install "+name
-					hook.Info = "the hook that wakes an idle session on mail is missing from " + h.path
+					hook.Info = "the hook that wakes an idle session on mail is missing for " + strings.Join(missing, ", ") + " from " + h.path
 				}
 			}
 			if name == "codex" {
 
-				hook.Info += "; approve it in /hooks (Codex runs it only then; doctor cannot check that)"
+				hook.Info += "; approve both in /hooks (Codex runs them only then; doctor cannot check that)"
 			}
 		}
 		if !isReg && regErr == nil {

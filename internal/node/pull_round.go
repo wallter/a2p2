@@ -6,7 +6,6 @@ import (
 	"errors"
 	"maps"
 
-	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/store"
 )
 
@@ -85,9 +84,9 @@ func (x *Exchange) round(ctx context.Context, room, peer string, gen int64, o Pu
 
 	apply := func(p prepared, resp *PullResponse) (appliedResp, bool, error) {
 
-		for _, w := range resp.Page {
-			if rec, err := core.ParseRecord(w); err == nil {
-				sent[rec.ID()] = true
+		for _, r := range resp.records() {
+			if r.rec != nil {
+				sent[r.rec.ID()] = true
 			}
 		}
 		peerLog = &store.PeerLog{Heads: resp.Log.Heads, Extra: resp.Log.Extra}

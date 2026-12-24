@@ -175,10 +175,12 @@ new entries.
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
 | D199 | An early answer that wants a file is no spin | 2026-12-22 | current | [here](#d199) |
+| D219 | What an inbox walk may skip is kept in memory | 2026-12-24 | current | [here](#d219) |
 | D218 | `join` turns networking on outbound only, short lists leave out quiet rooms, a refusal exits 1 (supersedes D104 and D190 in part) | 2026-12-24 | current | [here](#d218) |
 | D217 | The page puts first what needs the person (amends D185) | 2026-12-24 | current | [here](#d217) |
 | D216 | Release builds carry no VCS stamp, and one target is rebuilt to compare (supersedes D55 in part) | 2026-12-24 | current | [here](#d216) |
 | D215 | Remove what costs upkeep and nobody runs (supersedes D93 in part) | 2026-12-24 | current | [here](#d215) |
+| D214 | One wake command for all harnesses (builds on D195) | 2026-12-24 | current | [here](#d214) |
 | D213 | No fault matrix; short registers and decisions | 2026-12-24 | current | [here](#d213) |
 | D212 | Recipes are formations, and `a2p2 help team` prints them | 2026-12-24 | current | [here](#d212) |
 | D211 | One send path; a reply goes to its author; the daemon says what the sender should know (supersedes D153, and D162 and D168 in part) | 2026-12-24 | current | [here](#d211) |
@@ -4435,6 +4437,22 @@ main merge conflict.
 keeping only the script-test rows.
 **Revisit if** a guarantee is lost or a gap goes unnoticed because no register listed it.
 
+<a id="d214"></a>
+## D214. One wake command for all harnesses (builds on D195) (2026-12-24)
+
+**What.** `a2p2 hook --harness X --event Wake` holds every rule: who may be woken, the
+`wake` setting, addressed mail only, silence after the person stops the agent, the end
+with the parent process. Plugins only start it and pass on its one fixed sentence. A
+session that asks for no permission is woken only with `"wake": "always"`.
+Antigravity's hooks block, so its hook leaves one detached waiter per root conversation;
+the session's token stays in that process's environment.
+**Why.** Six harnesses with rules of their own would differ within weeks. Mail starts a
+turn nobody asked for, so the default is careful.
+**Rejected.** Rules in each plugin; a service per session; the peer's text in the wake;
+a file or a local API field for the token.
+**Revisit if** the owner wants OpenCode and Pi woken by default, a harness gets a waiting
+hook, or an Antigravity turn shows that `Stop` does not run on a cancel.
+
 <a id="d215"></a>
 ## D215. Remove what costs upkeep and nobody runs (2026-12-24)
 
@@ -4487,3 +4505,17 @@ read 50 rooms of which 2 were in use.
 **Rejected.** A 7-day window (a second number for one idea); hiding quiet rooms on the
 page too (a person scans it).
 **Revisit if** somebody misses a room they needed, or an admin must be reachable by joiners.
+
+<a id="d219"></a>
+## D219. What an inbox walk may skip is kept in memory (2026-12-24)
+
+**What.** For each agent and room the daemon remembers which positions of a stream hold
+nothing for the agent (`internal/node/mail_index.go`), at most 4 MiB. What the clock could
+bring back is decided on every read. `readingChanged` in the store rises with every write
+of `reads`, `shown`, `skips`, `levels` and `cursors`, and ends what depends on them.
+**Why.** Only a confirmation moves a cursor, so an agent with nothing to confirm decoded
+the same history on every read, and more of it each day.
+**Rejected.** Moving the stored cursor without a confirmation (a later level change could
+not go back); a table on disk (a write for each read); keeping decoded messages (it holds
+text in memory and needs a rule for each way text ends).
+**Revisit if** agents with thousands of unread messages become common.

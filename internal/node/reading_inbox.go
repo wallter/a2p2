@@ -20,7 +20,7 @@ func (v *roomView) inboxAgent(agent, level string, load func(*roomView) error) (
 		if err := checkAgent(agent); err != nil {
 			return nil, err
 		}
-		current, err := v.rd.CaughtUpLevel(agent, v.room, v.self)
+		current, err := v.rd.CaughtUpLevel(agent, v.room, v.self, v.silentAt(agent))
 		if errors.Is(err, store.ErrNotFound) {
 			return nil, ErrUnknownAgent
 		}

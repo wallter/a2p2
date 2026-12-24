@@ -39,9 +39,8 @@ step, or failed when the wake hook runs a missing or another program. For
 Claude Code it reads the user's settings and the project's own
 `.claude/settings.json` and `settings.local.json`; it cannot see a session's
 permission mode. Lines with a `status` (`no`, `not_checked`) have `ok: false`
-in JSON but do not make the command fail. For Pi, it checks
-the binary path and the generated skill against one file snapshot. A
-template mismatch alone says nothing about the age of the file.
+in JSON but do not make the command fail. For OpenCode,
+Pi and Hermes it compares the plugin with the one this version writes.
 
 **MCP scope.** The SDK gives omitted and empty strings the same Go
 value. Check the supplied selectors before the handler confirms a page,

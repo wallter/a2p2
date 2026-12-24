@@ -17,6 +17,13 @@ const agyFresh = `{
         "timeout": 5,
         "type": "command"
       }
+    ],
+    "Stop": [
+      {
+        "command": "/opt/a2p2 hook --harness agy --event Stopped",
+        "timeout": 5,
+        "type": "command"
+      }
     ]
   }
 }
@@ -185,7 +192,7 @@ func TestAgyInstallLeavesForeignFlatEntriesAndSaysAgyRejectsTheFile(t *testing.T
 		t.Errorf("report: %s", rep)
 	}
 	want := `{"PreInvocation":[` + mine + `],"a2p2":{"PostInvocation":[` + mine +
-		`],"PreInvocation":[{"command":"` + agyCmd + `PreInvocation","timeout":5,"type":"command"}]}}`
+		`],"PreInvocation":[{"command":"` + agyCmd + `PreInvocation","timeout":5,"type":"command"}],"Stop":[{"command":"` + agyCmd + `Stopped","timeout":5,"type":"command"}]}}`
 	if got := readString(t, p); got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
 	}
