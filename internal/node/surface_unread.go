@@ -3,19 +3,17 @@ package node
 import (
 	"context"
 	"strings"
+
+	"github.com/wallter/a2p2/internal/store"
 )
 
 type UnreadView struct {
-	Agent         string
-	Count         int
-	ToYou         int // how many of Count are for the agent itself
-	FileDecisions int
-
-	From []string
-
-	FromHere []string
-	Rooms    []RoomCount
-	First    []FirstLine
+	Agent string
+	Count int
+	ToYou int // how many of Count are for the agent itself
+	Reads []store.Read
+	Rooms []RoomCount
+	First []FirstLine
 }
 
 type RoomCount struct {
@@ -48,9 +46,6 @@ func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (U
 	}
 	u := UnreadView{Agent: agent}
 
-	type writer struct{ label, node string }
-	var writers []writer
-	seen := map[writer]bool{}
 	nodes := map[string]bool{}
 	var previews previewLines
 	var round int
@@ -60,16 +55,7 @@ func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (U
 			nodes[a.Node] = true
 		}
 
-		if e.Kind == EntryRequest {
-			u.FileDecisions++
-		} else {
-			name, _, _ := strings.Cut(e.Writer(), "@")
-			w := writer{name, e.FromNode}
-			if !seen[w] {
-				seen[w] = true
-				writers = append(writers, w)
-			}
-		}
+		u.Reads = append(u.Reads, store.Read{Key: e.Key, Version: e.Version})
 		if lines && round < maxFirstLines {
 			previews.add(e, round)
 			round++
@@ -97,13 +83,6 @@ func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (U
 	x, err := s.ids(ctx, extra)
 	if err != nil {
 		return UnreadView{}, err
-	}
-	for _, w := range writers {
-		id := x.agent(w.label, w.node)
-		u.From = append(u.From, id)
-		if w.node == s.m.ID {
-			u.FromHere = append(u.FromHere, id)
-		}
 	}
 	if err := s.markShortShared(ctx, previews.entries); err != nil {
 		return UnreadView{}, err

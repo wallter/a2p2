@@ -29,10 +29,11 @@ var helpHeads = map[string]string{
 	"net":       "a2p2 net on [ADDR] | on --outbound-only [...] | off | check [HOST:PORT | --invite [TOKEN]]\n  Choose how this machine reaches other machines; a2p2 help all lists the forms.",
 	"net check": "a2p2 net check [HOST:PORT | --invite [TOKEN]]\n  Can this machine reach its members, can they reach it, and what to do.",
 	"ui":        "a2p2 ui [--print]\n  Open the local web page; --print only prints its address.",
+	"whoami":    "a2p2 whoami [--name NAME | --as LABEL]\n  This agent's ID, rooms, levels and unread counts, as status --agent gives them. --name gives the session a name for its MCP tools, shell commands and hooks.",
 	"allow":     "a2p2 allow setup --room ROOM [--machine ID]... | setup --join --from ID | list | stop [ID] | dismiss [ID]\n  Let agents on this computer connect two computers while you are away. At a terminal only, but for list.",
 	"secret":    "a2p2 secret send --room R (--to-machine ID | --room-members) [--ttl 30m] < FILE | exec ID --env VAR -- CMD... | list | revoke ID\n  Hand a secret to other machines of a room through memory only, never in a message, and run a command with it in an environment variable. Off unless config.json has \"secrets\": true.",
 	"mcp":       "a2p2 mcp --harness NAME [--name LABEL] [--lead AGENT]\n  The stdio MCP server a harness launches; not run by hand.",
-	"hook":      "a2p2 hook --harness NAME --event EVENT [--as LABEL]\n  Handle an event from a harness. The harness runs this command automatically; --as or A2P2_NAME names a CLI agent identity.",
+	"hook":      "a2p2 hook --harness NAME --event EVENT [--as LABEL]\n  Handle an event from a harness. The harness runs this command automatically; The mail is that of the session, unless --as or A2P2_NAME names an agent.",
 	"daemon":    "a2p2 daemon [--wait]\n  Run the local daemon in the foreground. Use --wait in a service to take over when the current daemon exits.",
 	"stop":      "a2p2 stop\n  Stop this machine's daemon.",
 }
@@ -53,7 +54,6 @@ func helpHead(name string) string {
 }
 
 var mcpToolCommands = map[string]string{
-	"whoami":    "a2p2 status --agent AGENT checks a local label or exact agent ID. Run a2p2 status to list agent IDs",
 	"peers":     "a2p2 status lists agent IDs and a2p2 room list ROOM the members of a room",
 	"ask_human": "to ask the person, run a2p2 send --to human@MACHINE [--choice TEXT]... TEXT (MACHINE from a2p2 status)",
 }

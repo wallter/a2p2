@@ -11,7 +11,9 @@ import (
 	"path/filepath"
 
 	"github.com/wallter/a2p2/internal/display"
+	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
 
@@ -30,7 +32,7 @@ var agentShells = []struct{ env, harness string }{
 	{"AI_AGENT", "agent"},
 }
 
-func agentShell() (harness, env string) {
+func agentShell() (name, env string) {
 	for _, a := range agentShells {
 		if getenv(a.env) != "" {
 			return a.harness, a.env
@@ -71,6 +73,15 @@ func (c *cmd) actor(command string, writes bool) (localapi.RegisterReq, string, 
 	case *c.as != "" && *c.person:
 		return localapi.RegisterReq{}, "", usagef("give --as LABEL or --person, not both")
 	case *c.as != "":
+		if h, _ := agentShell(); h != "" && getenv("A2P2_NAME") == "" {
+			naming := c.naming
+			if naming == "" && (command == "wait" || command == "inbox" && writes) {
+				naming = node.NameFirst // who reads the mail of X is X
+			}
+			if s := harness.SessionOf(h, "", getenv); s.ID != "" && naming != "" {
+				return localapi.RegisterReq{Harness: h, Label: *c.as, Cwd: agentDir(), Shell: true, Session: s, Name: naming}, "", nil
+			}
+		}
 		return localapi.RegisterReq{Harness: "cli", Label: *c.as}, "", nil
 	case *c.person:
 		if h, _ := agentShell(); h != "" || !c.attended() {
@@ -84,7 +95,8 @@ func (c *cmd) actor(command string, writes bool) (localapi.RegisterReq, string, 
 		if label == "" {
 			label = c.shellLabel
 		}
-		return localapi.RegisterReq{Harness: h, Label: label, Cwd: agentDir(), Shell: true}, env, nil
+		return localapi.RegisterReq{Harness: h, Label: label, Cwd: agentDir(), Shell: true,
+			Session: harness.SessionOf(h, "", getenv)}, env, nil
 	}
 	if writes && !c.attended() {
 		peek := ""
@@ -181,6 +193,12 @@ func (c *cmd) registerActor(command string, writes bool) (localapi.RegisterResp,
 		if command == "wait" && a.NewHere {
 			fmt.Fprintln(c.stderr(), "no agent was in this folder: only mail to this new name ends the wait")
 		}
+	}
+	if a.Named {
+		fmt.Fprintf(c.stderr(), "this session is now %s, also for its MCP tools and hooks (a2p2 whoami --name NAME changes that)\n", a.Label)
+	}
+	if a.BeforeUnread > 0 {
+		fmt.Fprintf(c.stderr(), "%d unread for %s, its name before: a2p2 inbox --as %[2]s\n", a.BeforeUnread, a.Before)
 	}
 	return a, nil
 }

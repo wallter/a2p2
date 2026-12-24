@@ -152,14 +152,6 @@ func (in *inboxIn) prepare(maxWait int) (bool, error) {
 }
 
 func (sh *shim) inbox(ctx context.Context, in inboxIn) (string, error) {
-	sh.mu.Lock()
-	sh.activeInbox++
-	sh.mu.Unlock()
-	defer func() {
-		sh.mu.Lock()
-		sh.activeInbox--
-		sh.mu.Unlock()
-	}()
 	viewOnly, err := in.prepare(sh.maxWait)
 	if err != nil {
 		return "", err
@@ -441,8 +433,6 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 	out.Waited = in.WaitSeconds > 0 && len(res.Entries) == 0
 	out.Confirmed = receipt.Confirmed
 	if len(res.Entries) > 0 {
-		sh.markRead()
-
 		var again int
 		out.Seen, again = sh.hold(res.SeenEntries())
 		if known && note == "" && again > 0 {

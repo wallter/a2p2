@@ -8,7 +8,7 @@ import (
 
 func wantSession(t *testing.T, s *Store, session, label string, named bool) {
 	t.Helper()
-	l, n, err := s.SessionName(context.Background(), session)
+	l, n, err := s.SessionName(context.Background(), session, t0)
 	if err != nil || l != label || n != named {
 		t.Fatalf("%s: %q %v %v, want %q %v", session, l, n, err, label, named)
 	}
@@ -68,6 +68,23 @@ func TestTheNameOfASessionUnusedFor30DaysIsSweptAndAUsedOneKept(t *testing.T) {
 	sweep(t0.Add(SessionRetention))
 	wantSession(t, s, "claude:old", "", false)
 	wantSession(t, s, "claude:used", "alice", true)
+}
+
+func TestAskingForTheNameOfASessionKeepsItFromBeingSwept(t *testing.T) {
+	t.Parallel()
+	s, _ := openTest(t)
+	if err := s.NameSession(t.Context(), "claude:1", "alice", true, t0); err != nil {
+		t.Fatal(err)
+	}
+	for day := range 40 {
+		at := t0.Add(time.Duration(day) * 25 * time.Hour)
+		if l, _, err := s.SessionName(t.Context(), "claude:1", at); err != nil || l != "alice" {
+			t.Fatalf("day %d: %q %v", day, l, err)
+		}
+		if _, err := s.ExpireText(t.Context(), at, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func TestAReceiptIsStoredAsListed(t *testing.T) {

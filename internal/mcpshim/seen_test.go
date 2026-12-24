@@ -361,7 +361,7 @@ func TestConfirmationDuringPendingPageEviction(t *testing.T) {
 	t.Parallel()
 	c, home := startDaemonHome(t)
 	setLevelAll(t, c, "test", "reader")
-	sh := &shim{id: newWriter(t, c, "reader").id}
+	sh := newShim(nil, "test", "reader", "")
 	newWriter(t, c, "writer").send(localapi.SendReq{Text: "first"})
 	sh.c = proxy(t, daemon.SockPath(home), func(_ string, body []byte) []byte {
 		return body

@@ -69,9 +69,6 @@ func (sh *shim) view(ctx context.Context, in inboxIn, confirmed int) (string, er
 	if err != nil {
 		return "", err
 	}
-	if len(es.Entries) > 0 {
-		sh.markRead()
-	}
 	out := sh.renderPage(ctx, es.Entries, levels, 0, 0)
 	out.Confirmed = confirmed
 	return pageJSON(out)
@@ -127,7 +124,6 @@ func (sh *shim) viewPage(ctx context.Context, in inboxIn, soft bool, confirmed i
 	}
 	out.Confirmed, out.Levels, out.LevelsUnlisted = head.Confirmed, head.Levels, head.LevelsUnlisted
 	if len(out.Messages) > 0 {
-		sh.markRead()
 		out.CompactPreviews()
 	}
 	return pageJSON(out)
@@ -159,11 +155,7 @@ func (sh *shim) peek(ctx context.Context, room string, levels []localapi.RoomLev
 		out.Rooms = append(out.Rooms, peekRoom{r, c.Count, c.ToYou})
 	}
 	out.First = peekLines(u.First, labels)
-	text, err := out.encode(budget)
-	if err == nil && (len(u.First) > 0 || out.Unread > 0) {
-		sh.markRead()
-	}
-	return text, err
+	return out.encode(budget)
 }
 
 func (out peekOut) encode(budget int) (string, error) {
@@ -214,7 +206,6 @@ func (sh *shim) fetch(ctx context.Context, room, sha string, wait, confirmed int
 		return "", err
 	}
 
-	sh.markRead()
 	type holder struct {
 		Machine string `json:"machine"`
 		At      string `json:"at"`

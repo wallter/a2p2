@@ -266,8 +266,12 @@ func TestEveryLocalCallRoundTripsAndRefusesAUserError(t *testing.T) {
 	if u := call[Unread](t, a.c, "unread", UnreadReq{Harness: "test", Cwd: "/elsewhere"}); u.Agent != "" {
 		t.Fatalf("unread for nobody = %+v", u)
 	}
-	if _, m, raw := rawCall(t, a.c, "unread", `{"harness":"test","cwd":"/elsewhere"}`); m["from_this_machine"] == nil {
-		t.Fatalf("from_this_machine is always a list, also for nobody: %s", raw)
+	call[RegisterResp](t, a.c, "register", RegisterReq{Harness: "test", Label: "lead", Session: Session{ID: "test:1"}, Name: node.NameSet})
+	if s := call[SessionName](t, a.c, "session", Session{ID: "test:1"}); s != (SessionName{ID: "test:1", Label: "lead", Chosen: true}) {
+		t.Fatalf("session = %+v", s)
+	}
+	if u := call[Unread](t, a.c, "unread", UnreadReq{Harness: "test", Cwd: "/elsewhere", Session: Session{ID: "test:1"}}); !strings.HasPrefix(u.Agent, "lead@") || !u.Chosen {
+		t.Fatalf("unread of a named session = %+v", u)
 	}
 	st := call[Status](t, a.c, "status", Empty{})
 	if st.Node != a.id || st.Human != a.human || len(st.Rooms) != 2 || st.Rooms[0].ID != a.s.LocalRoom() || len(st.Peers) != 1 || st.Peers[0].Node != b.id {

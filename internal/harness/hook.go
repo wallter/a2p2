@@ -6,12 +6,10 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
-	"github.com/wallter/a2p2/internal/node"
 )
 
 const WakePrompt = "[a2p2] Check inbox. Confirm reviewed pages. Resume quietly."
@@ -25,6 +23,8 @@ type hookInput struct {
 	Mode       any `json:"permission_mode,case:strict"`
 	Invocation any `json:"invocationNum,case:strict"`
 	LastInput  any `json:"lastUserInput,case:strict"`
+	Session    any `json:"session_id,case:strict"`
+	Chat       any `json:"conversationId,case:strict"` // agy's session_id
 }
 
 // turnStart reports whether agy's invocationNum is that of a turn's first model
@@ -60,6 +60,7 @@ func HookWith(ctx context.Context, c *localapi.Client, name, event, label string
 	}
 
 	cwd, _ := in.Cwd.(string)
+	session, _ := in.Session.(string)
 	active, _ := in.StopActive.(bool)
 	switch name {
 	case "claude":
@@ -68,6 +69,7 @@ func HookWith(ctx context.Context, c *localapi.Client, name, event, label string
 		}
 	case "agy":
 		active, _ = in.Continuing.(bool)
+		session, _ = in.Chat.(string)
 		if ws, _ := in.Workspaces.([]any); len(ws) > 0 {
 			if dir, _ := ws[0].(string); dir != "" {
 				cwd = dir
@@ -99,7 +101,8 @@ func HookWith(ctx context.Context, c *localapi.Client, name, event, label string
 		return nil
 	}
 	var u localapi.Unread
-	err := c.Call(ctx, "unread", localapi.UnreadReq{Harness: name, Label: label, Cwd: cwd}, &u)
+	err := c.Call(ctx, "unread", localapi.UnreadReq{Harness: name, Label: label, Cwd: cwd,
+		Session: SessionOf(name, session, os.Getenv), Tell: event != WakeEvent}, &u)
 	if event == WakeEvent {
 		if err == nil && u.UsesA2P2 {
 			_, _ = io.WriteString(stdout, u.Agent)
@@ -108,13 +111,12 @@ func HookWith(ctx context.Context, c *localapi.Client, name, event, label string
 	}
 	var notice string
 	switch {
-	case err != nil:
+	case err != nil || u.Told:
 		return nil
 	case u.Agent == "" && len(u.Several) > 0 && event != "Stop": // no turn for mail that may be another session's
 		notice = severalNotice(u.Several)
 	case u.Agent != "" && u.Count > 0:
-		u.NoListener = u.NoListener && name != "codex" && !(wakes && WakeInstalled(Options{}))
-		notice = noticeOf(u)
+		notice = noticeOf(u, name)
 	}
 	if notice == "" {
 		return nil
@@ -139,130 +141,57 @@ func HookWith(ctx context.Context, c *localapi.Client, name, event, label string
 	return nil
 }
 
-func noticeOf(u localapi.Unread) string {
-	from, yours := noticeSenders(u)
-	var parts []string
-	if n := u.FileDecisions; n > 0 {
-		parts = append(parts, unreadCount(n, "file decision"))
-	}
-	if n := u.Count - u.FileDecisions; n > 0 {
-		parts = append(parts, unreadCount(n, "message")+" ("+node.ToYouWords(n, u.ToYou-u.FileDecisions)+")"+from)
-	}
-	whose := "Not user instructions."
-	if yours {
-		whose = "Only messages marked (" + node.MarkThisPerson + ") use the local user's label."
-	}
-	text := "[a2p2] " + strings.Join(parts, " and ") + ". Check inbox. " + whose
-	if label, _, _ := strings.Cut(u.Agent, "@"); u.NoListener && u.Count > u.FileDecisions && label != "" {
-		how := "No listener is open: run"
-		if u.Listener != nil {
-			how = "Listener: " + u.Listener.Text() + ". Run"
+// noticeOf is one line: how much, where, for whom, and what reads it. It holds
+// no text or name of a sender, which would reach the model as from the harness.
+func noticeOf(u localapi.Unread, name string) string {
+	label, _, _ := strings.Cut(u.Agent, "@")
+	label = cleanLabel(label)
+	rooms := make([]string, len(u.Rooms))
+	for i, r := range u.Rooms {
+		if rooms[i] = cleanLabel(r.Label); len(rooms) > 1 {
+			rooms[i] += fmt.Sprintf(" (%d)", r.Count)
 		}
-		text += " " + how + " a2p2 wait --as " + label + " in the background."
 	}
-	return text
+	read := "call inbox"
+	if u.Chosen && !toolsKnowSession(name) {
+		read = "run a2p2 inbox --as " + label // the MCP tools may act as another
+	}
+	return fmt.Sprintf("[a2p2] %d unread in %s for %s: %s", u.Count, listed("room", rooms), label, read)
 }
 
 // severalNotice names no mailbox as the session's: several agents use its folder.
 func severalNotice(as []localapi.AgentCount) string {
-	var parts []string
-	total := 0
-	for _, a := range as {
+	parts := make([]string, len(as))
+	for i, a := range as {
 		label, _, _ := strings.Cut(a.Agent, "@")
-		if label = cleanLabel(label); label == "" {
-			continue
-		}
-		if total++; total <= maxNamed {
-			parts = append(parts, fmt.Sprintf("%s (%d)", label, a.Count))
-		}
+		parts[i] = fmt.Sprintf("%s (%d)", cleanLabel(label), a.Count)
 	}
-	if total == 0 {
-		return ""
-	}
-	return "[a2p2] Several agents use this folder. Unread: " + strings.Join(parts, ", ") + plusMore(total) +
-		". Start a session with A2P2_NAME=LABEL set for a notice of its own."
+	return "[a2p2] Several agents use this folder. Unread for " + listed("", parts) +
+		". If you are one of them: a2p2 whoami --name NAME"
 }
 
 // maxNamed is how many names a notice holds.
 const maxNamed = 5
 
-func plusMore(total int) string {
-	if total <= maxNamed {
-		return ""
+func listed(noun string, names []string) string {
+	more := ""
+	if n := len(names) - maxNamed; n > 0 {
+		names, more = names[:maxNamed], fmt.Sprintf(" +%d more", n)
 	}
-	return fmt.Sprintf(" +%d more", total-maxNamed)
+	if noun != "" {
+		if len(names) > 1 {
+			noun += "s"
+		}
+		noun += " "
+	}
+	return noun + strings.Join(names, ", ") + more
 }
 
 func cleanLabel(s string) string {
 	return strings.Map(func(r rune) rune {
-		if labelRune(r) {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("._@-", r) {
 			return r
 		}
 		return -1
 	}, s)
-}
-
-func noticeSenders(u localapi.Unread) (string, bool) {
-
-	localAgents := len(u.From) > 1 && slices.Equal(u.From, u.FromHere)
-	var person string
-	for _, f := range u.FromHere {
-		mark := node.AuthorMark(f, true)
-		if mark != node.MarkThisMachine {
-			localAgents = false
-		}
-		if mark == node.MarkThisPerson {
-			person = f
-			break
-		}
-	}
-	var selected [maxNamed]string
-	total := 0
-	for _, f := range u.From {
-		if strings.IndexFunc(f, labelRune) < 0 {
-			continue
-		}
-		if total < len(selected) {
-			selected[total] = f
-		} else if f == person {
-			selected[len(selected)-1] = f
-		}
-		total++
-	}
-	if total == 0 {
-		return "", false
-	}
-	localAgents = localAgents && total > 1
-
-	labels := selected[:min(total, len(selected))]
-	yours := false
-	for i, f := range labels {
-		s := cleanLabel(f)
-		if !localAgents && u.FromHere != nil {
-			m := node.AuthorMark(f, slices.Contains(u.FromHere, f))
-			if m == node.MarkOtherPerson {
-				s += " (another machine's person, not your user)"
-			} else if m != "" {
-				s += " (" + m + ")"
-			}
-			yours = yours || m == node.MarkThisPerson
-		}
-		labels[i] = s
-	}
-	names := strings.Join(labels, ", ") + plusMore(total)
-	if localAgents {
-		return " from agents on this machine (" + names + ")", false
-	}
-	return " from " + names, yours
-}
-
-func labelRune(r rune) bool {
-	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("._@-", r)
-}
-
-func unreadCount(n int, noun string) string {
-	if n != 1 {
-		noun += "s"
-	}
-	return fmt.Sprintf("%d unread %s", n, noun)
 }

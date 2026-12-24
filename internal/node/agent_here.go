@@ -73,7 +73,7 @@ func oneOf(here []store.Agent, now time.Time) (store.Agent, error) {
 	for i, a := range in {
 		labels[i] = a.Label
 	}
-	return store.Agent{}, userErr("several agents use this folder (%s); give --as LABEL", strings.Join(labels, ", "))
+	return store.Agent{}, userErr("several agents use this folder (%s); give --as LABEL, or name this session once with a2p2 whoami --name LABEL", strings.Join(labels, ", "))
 }
 
 // inUse returns the agents of the nearest folder, by label. One that was not
