@@ -1,0 +1,265 @@
+package node
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/wallter/a2p2/internal/addrbook"
+	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/wire"
+)
+
+const maxInbound = 1024
+
+func (r *Reacher) Check(ctx context.Context, peers []string, force bool) Reach {
+	return r.CheckFamilies(ctx, r.candidates(peers), force)
+}
+
+func (r *Reacher) candidates(peers []string) map[string][]string {
+	peers = slices.Clone(peers)
+	slices.Sort(peers)
+	peers = slices.Compact(peers)
+	start, _ := slices.BinarySearch(peers, r.o.Self)
+	by, rest := map[string][]string{}, map[string][]string{}
+	for i := range peers {
+		p := peers[(start+i)%len(peers)]
+		if p == r.o.Self {
+			continue
+		}
+		if r.o.Book == nil {
+			by[addrbook.FamilyIPv4] = append(by[addrbook.FamilyIPv4], p)
+			by[addrbook.FamilyIPv6] = append(by[addrbook.FamilyIPv6], p)
+			continue
+		}
+		seen := map[string]bool{}
+		for _, d := range r.o.Book.Dial(p) {
+			f := addrbook.Family(d.Addr)
+			if f == "" || seen[f] {
+				continue
+			}
+			seen[f] = true
+			if d.Good {
+				by[f] = append(by[f], p)
+			} else {
+				rest[f] = append(rest[f], p)
+			}
+		}
+	}
+	for f, ps := range rest {
+		by[f] = append(by[f], ps...)
+	}
+	return by
+}
+
+func (r *Reacher) CheckFamilies(ctx context.Context, by map[string][]string, force bool) Reach {
+	all := askList(r.o.Addrs())
+	if len(all) == 0 {
+		r.set(Reach{State: ReachNo, Why: "this machine advertises no address"}, true, r.o.Now())
+		return r.Get()
+	}
+	now := r.o.Now()
+	var rd roundResult
+	var notChecked []string
+	asked := false
+	var addrs []string
+	for _, f := range []string{addrbook.FamilyIPv4, addrbook.FamilyIPv6} {
+		fam := slices.DeleteFunc(slices.Clone(all), func(a string) bool { return addrbook.Family(a) != f })
+		if len(fam) == 0 {
+			continue
+		}
+		var ask []string
+		r.mu.Lock()
+		peers := slices.Clone(by[f])
+		slices.SortStableFunc(peers, func(p, q string) int { return r.silent[p+" "+f].Compare(r.silent[q+" "+f]) })
+		for _, p := range peers {
+			if len(ask) == reachAsk {
+				break
+			}
+			k, every := p+" "+f, ReachEvery
+			if !r.silent[k].IsZero() {
+				every = reachRetry
+			}
+			if last, ok := r.asked[k]; !force && ok && now.Sub(last) < every {
+				continue
+			}
+			r.asked[k] = now
+			ask = append(ask, p)
+		}
+		r.mu.Unlock()
+		if len(ask) == 0 {
+			if len(by[f]) == 0 {
+				notChecked = append(notChecked, "not checked: no member reachable over "+f)
+			}
+			continue
+		}
+		asked = true
+		addrs = append(addrs, fam...)
+		got := r.round(ctx, ask, fam)
+		r.mu.Lock()
+		for _, p := range ask {
+			if r.asked[p+" "+f].After(now) {
+				continue
+			}
+			if slices.Contains(got.by, p) {
+				delete(r.silent, p+" "+f)
+			} else {
+				r.silent[p+" "+f] = now
+			}
+		}
+		r.mu.Unlock()
+		rd.merge(got)
+	}
+	if !asked {
+		r.mu.Lock()
+		r.cur.NotChecked = notChecked
+		r.mu.Unlock()
+		return r.Get()
+	}
+	at := r.o.Now()
+	stamp := at.UTC().Format(timeFormat)
+	switch {
+	case len(rd.reached) > 0:
+		r.set(Reach{State: ReachYes, Checked: stamp, Reached: rd.reached, NotTried: rd.notTried, Saw: rd.saw,
+			NotChecked: notChecked}, true, now)
+	case len(rd.tried) > 0:
+		r.set(Reach{State: ReachNo, Checked: stamp, NotTried: rd.notTried, Saw: rd.saw, NotChecked: notChecked,
+			Why: fmt.Sprintf("%d member(s) tried %s and could not connect", len(rd.by), strings.Join(rd.tried, ", "))}, true, now)
+	case len(rd.by) > 0:
+		r.set(Reach{State: ReachUnknown, Checked: stamp, NotTried: rd.notTried, Saw: rd.saw, NotChecked: notChecked,
+			Why: "the members that answered tried none of " + strings.Join(addrs, ", ") + ": " + NotTriedText}, false, now)
+	default:
+		r.set(Reach{State: ReachUnknown, NotChecked: notChecked,
+			Why: "no member answered the dial-back: " + strings.Join(rd.failed, "; ")}, false, now)
+	}
+	return r.Get()
+}
+
+func askList(base []string) []string {
+	var out []string
+	for _, a := range base {
+		if addrbook.Family(a) != "" && !slices.Contains(out, a) && len(out) < wire.MaxAddrs {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+type roundResult struct{ by, reached, tried, notTried, saw, failed []string }
+
+func (a *roundResult) merge(b roundResult) {
+	add := func(to *[]string, from []string) {
+		for _, x := range from {
+			if !slices.Contains(*to, x) {
+				*to = append(*to, x)
+			}
+		}
+	}
+	add(&a.by, b.by)
+	add(&a.reached, b.reached)
+	add(&a.tried, b.tried)
+	add(&a.notTried, b.notTried)
+	add(&a.saw, b.saw)
+	a.failed = append(a.failed, b.failed...)
+}
+
+func (r *Reacher) round(ctx context.Context, peers, addrs []string) roundResult {
+	type answer struct {
+		peer string
+		resp *wire.DialBackResponse
+		err  error
+	}
+	answers := make([]answer, len(peers))
+	var wg sync.WaitGroup
+	for i, p := range peers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			resp, err := r.t.DialBack(ctx, p, addrs)
+			answers[i] = answer{p, resp, err}
+		}()
+	}
+	wg.Wait()
+	var rd roundResult
+	add := func(to *[]string, x string) {
+		if !slices.Contains(*to, x) {
+			*to = append(*to, x)
+		}
+	}
+	for _, a := range answers {
+		if a.err != nil {
+			rd.failed = append(rd.failed, core.ShortNode(a.peer)+": "+dialBackErrText(a.err))
+			continue
+		}
+		rd.by = append(rd.by, a.peer)
+		for _, x := range a.resp.Reached {
+			add(&rd.reached, x)
+		}
+		for _, x := range addrs {
+			if !slices.Contains(a.resp.NotTried, x) {
+				add(&rd.tried, x)
+			}
+		}
+		if a.resp.Saw != "" {
+			add(&rd.saw, a.resp.Saw)
+		}
+	}
+	for _, x := range addrs {
+		if len(rd.by) > 0 && !slices.Contains(rd.tried, x) {
+			rd.notTried = append(rd.notTried, x)
+		}
+	}
+	return rd
+}
+
+func (r *Reacher) set(x Reach, conclusive bool, from time.Time) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if conclusive {
+		if from.Before(r.from) {
+			return
+		}
+		r.from = from
+	}
+	if conclusive || r.cur.State == ReachUnknown {
+		r.cur = x
+	}
+}
+
+func dialBackErrText(err error) string {
+	var pe *wire.PullError
+	if errors.As(err, &pe) {
+		switch {
+		case pe.Status == 404:
+			return "it runs an a2p2 without the dial-back"
+		case pe.Code == wire.CodeRateLimited:
+			return "it asked to wait (rate limited)"
+		case pe.Code == wire.CodeNotMember:
+			return "it does not count this machine as a member"
+		}
+		return pe.Code
+	}
+	return "not reached"
+}
+
+func (r *Reacher) Run(ctx context.Context) {
+	wait := reachFirst
+	for {
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+		got := r.Check(ctx, r.o.Members(), false)
+		wait = ReachEvery
+		if got.State == ReachUnknown {
+			wait = reachRetry
+		}
+	}
+}

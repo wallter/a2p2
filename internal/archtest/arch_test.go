@@ -449,9 +449,9 @@ func checkPeerJSONDecoding(files []parsedFile, checkAllowlist bool) []string {
 	var errs []string
 
 	allowFuncs := map[string]bool{
-		"internal/peer/join.go:joinOp":   true,
-		"internal/peer/files.go:GetFile": true,
-		"internal/peer/files.go:PutFile": true,
+		"internal/peer/join_server.go:joinOp":   true,
+		"internal/peer/files_client.go:GetFile": true,
+		"internal/peer/files_client.go:PutFile": true,
 	}
 	usedAllow := map[string]bool{}
 	for _, pf := range files {
@@ -522,7 +522,7 @@ func TestPeerJSONDecodingIsBounded(t *testing.T) {
 		t.Error(msg)
 	}
 	neg := checkPeerJSONDecoding([]parsedFile{
-		parseSnippet(t, "internal/peer/join.go", `package peer
+		parseSnippet(t, "internal/peer/join_server.go", `package peer
 import "encoding/json"
 func bad(b []byte) { var x any; _ = json.Unmarshal(b, &x) }`),
 	}, false)
