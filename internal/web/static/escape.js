@@ -103,8 +103,6 @@ function escapeRules(s, lines, literal = true) {
 
 const escapeDisplay = (s) => escapeRules(s, false);
 
-const displayHidden = (s) => escapeDisplay(s) !== str(s);
-
 const escapeText = (s) => escapeRules(s, true);
 
 const blankChoice = (c) => c === 0x2800 || c === 0xa0 || c === 0x1680 || (c >= 0x2000 && c <= 0x200a) ||

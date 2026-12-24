@@ -4,20 +4,17 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
 
 func TestOlderHistoryPreservesLoadedMessagesAcrossPolls(t *testing.T) {
 	t.Parallel()
-	nodeBin, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node not on PATH")
-	}
+	needNode(t)
 
 	type step struct {
 		Tag         string `json:"tag"`
@@ -56,7 +53,7 @@ func TestOlderHistoryPreservesLoadedMessagesAcrossPolls(t *testing.T) {
 			}
 		}
 		t.Run(fmt.Sprintf("n=%d", total), func(t *testing.T) {
-			cmd := exec.Command(nodeBin, "testdata/page_harness.js", "static/index.html", "static/app.js", e.srv.URL, "c="+e.ss.Code(), room.ID)
+			cmd := pageCmd(t, "visit", e.srv.URL, "c="+e.ss.Code(), room.ID)
 			cmd.Env = append(os.Environ(), `NEEDS_SPEC={"history":true,"clicks":12}`)
 			out, err := cmd.CombinedOutput()
 			if err != nil {
@@ -97,5 +94,44 @@ func TestOlderHistoryPreservesLoadedMessagesAcrossPolls(t *testing.T) {
 				t.Fatalf("final state = %+v, want oldest=msg-1 count=%d olderHidden=true", last, total)
 			}
 		})
+	}
+}
+
+func TestHistorySearchFindsOldMessagesOfEveryRoom(t *testing.T) {
+	t.Parallel()
+	e := setup(t)
+	alice := e.agent(t, "alice")
+	room, err := e.s.CreateRoom(e.ctx, "ops")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, in := range []node.SendInput{{Text: "the Pelican lock"}, {Room: room.ID, Text: "a pelican again"}, {Room: room.ID, Text: "something else"}} {
+		in.Agent = alice
+		if _, err := e.s.Send(e.ctx, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writes := e.st.Changes()
+	for query, want := range map[string]string{
+		"q=PELICAN":              "the Pelican lock|a pelican again",
+		"q=pelican&limit=1":      "a pelican again",
+		"q=pelican&room=local":   "the Pelican lock",
+		"q=" + "nothing+like+it": "",
+	} {
+		c, b := e.do(t, "GET", "/api/history?"+query, nil, nil)
+		var h struct{ Entries []localapi.Entry }
+		if c != 200 || json.Unmarshal(b, &h) != nil {
+			t.Fatalf("%s: %d %s", query, c, b)
+		}
+		var texts []string
+		for _, m := range h.Entries {
+			texts = append(texts, m.Text)
+		}
+		if got := strings.Join(texts, "|"); got != want {
+			t.Errorf("%s: %q, want %q", query, got, want)
+		}
+	}
+	if e.st.Changes() != writes {
+		t.Error("a search wrote to the store")
 	}
 }

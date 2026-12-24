@@ -5,10 +5,8 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -135,16 +133,7 @@ func escapeProbe(cases []escapeCase) []string {
 
 func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T) {
 	t.Parallel()
-	if runtime.GOOS == "windows" {
-		t.Skip("not run on Windows: the harness has not been tried there")
-	}
-	nodeBin, err := exec.LookPath("node")
-	if err != nil {
-		if os.Getenv("A2P2_REQUIRE_NODE") != "" {
-			t.Fatal("A2P2_REQUIRE_NODE is set and node is not on PATH")
-		}
-		t.Skip("node is not on PATH: the page script was not run (make web-js reports this too)")
-	}
+	needNode(t)
 	e, rooms := openWithRooms(t)
 	label := "ops\u202e\n\x1b[2Kx"
 	id, err := rooms.CreateRoom(e.ctx, label)
@@ -213,7 +202,7 @@ func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T)
 	if err := os.WriteFile(probePath, b, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	out, err := exec.Command(nodeBin, "testdata/page_harness.js", "static/index.html", "static/app.js", e.srv.URL, "c="+e.ss.Code(), id, probePath).Output()
+	out, err := pageCmd(t, "visit", e.srv.URL, "c="+e.ss.Code(), id, probePath).Output()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, out)
 	}
@@ -249,7 +238,7 @@ func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T)
 	}
 	for i, s := range probe {
 		p := got.Probe[i]
-		want := []any{display.EscapeDisplay(s), display.EscapeDisplayText(s), display.DisplayHidden(s), display.EscapeChoice(s), display.ChoiceHidden(s),
+		want := []any{display.EscapeDisplay(s), display.EscapeDisplayText(s), display.EscapeChoice(s), display.ChoiceHidden(s),
 			display.LabelKey(s)}
 		if len(p) != len(want)+1 {
 			t.Fatalf("probe %q: page %v", s, p)
@@ -272,7 +261,7 @@ func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T)
 	}
 	for _, c := range cases {
 		p := page[c.In]
-		for k, want := range map[int]*string{0: c.Line, 1: c.Text, 3: c.Choice, 5: c.Label} {
+		for k, want := range map[int]*string{0: c.Line, 1: c.Text, 2: c.Choice, 4: c.Label} {
 			if want != nil && p[k] != *want {
 				t.Errorf("%s: the page gives %q, the table %q", c.Name, p[k], *want)
 			}

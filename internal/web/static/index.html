@@ -6,6 +6,8 @@
 <title>a2p2 rooms</title>
 <link rel="icon" href="/mark.svg">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/conversation.css">
+<link rel="stylesheet" href="/panels.css">
 </head>
 <body>
 <div id="connection" role="status">Connecting to this machine…</div>
@@ -13,9 +15,12 @@
   <img src="/mark.svg" width="44" height="44" alt="a2p2">
   <h1>Open a fresh link</h1>
   <p id="authwhy"></p>
+  <p id="authkept" hidden>What you were writing is kept in this tab: paste the fresh link into its address bar.</p>
   <p>Run <code>a2p2 ui</code> in a terminal, or open the address <code>a2p2 ui --print</code> prints. An address works once, within 30 seconds.</p>
 </div>
 <div id="app" hidden>
+  <button id="skip-needs" class="skip" type="button">Skip to what needs you</button>
+  <button id="skip-text" class="skip" type="button">Skip to message</button>
   <aside id="side" aria-label="Rooms and machine details">
     <header class="brand">
       <img src="/mark.svg" width="40" height="40" alt="">
@@ -23,38 +28,23 @@
       <button id="close-nav" class="icon narrow" aria-label="Back to conversation"></button>
     </header>
     <div class="directory">
-      <nav aria-labelledby="rooms-title">
-        <h2 id="rooms-title">Rooms <span id="room-count"></span></h2>
-        <ul id="rooms" class="list"></ul>
-        <details id="archive" hidden>
-          <summary id="archive-title">Hidden rooms</summary>
-          <ul id="hidden-rooms" class="list"></ul>
-        </details>
-      </nav>
       <section id="roster" aria-labelledby="roster-title">
         <h2 id="roster-title">Active agents <span id="agent-count"></span></h2>
         <ul id="agents" class="list"></ul>
         <button id="all-agents" class="link" hidden>View all agents</button>
       </section>
-      <div class="signal" aria-hidden="true">
-        <svg viewBox="0 0 280 130" preserveAspectRatio="none">
-          <defs><path id="wave" d="M-10 88 C48 88 56 18 110 18 S190 117 290 26"/></defs>
-          <use href="#wave" transform="translate(0 0) skewY(0.00)"/>
-          <use href="#wave" transform="translate(0 3) skewY(-0.76)"/>
-          <use href="#wave" transform="translate(0 6) skewY(-1.52)"/>
-          <use href="#wave" transform="translate(0 9) skewY(-2.28)"/>
-          <use href="#wave" transform="translate(0 12) skewY(-3.04)"/>
-          <use href="#wave" transform="translate(0 15) skewY(-3.80)"/>
-          <use href="#wave" transform="translate(0 18) skewY(-4.56)"/>
-          <use href="#wave" transform="translate(0 21) skewY(-5.32)"/>
-          <use href="#wave" transform="translate(0 24) skewY(-6.08)"/>
-          <use href="#wave" transform="translate(0 27) skewY(-6.84)"/>
-          <use href="#wave" transform="translate(0 30) skewY(-7.60)"/>
-          <use href="#wave" transform="translate(0 33) skewY(-8.36)"/>
-          <use href="#wave" transform="translate(0 36) skewY(-9.12)"/>
-          <use href="#wave" transform="translate(0 39) skewY(-9.88)"/>
-        </svg>
-      </div>
+      <nav aria-labelledby="rooms-title">
+        <h2 id="rooms-title">Rooms <span id="room-count"></span></h2>
+        <input type="search" id="room-filter" placeholder="Find a room" aria-label="Find a room" hidden>
+        <div class="scroll">
+          <ul id="rooms" class="list"></ul>
+          <details id="archive" hidden>
+            <summary id="archive-title">Hidden rooms</summary>
+            <p class="sub">Hidden in this browser only. Agents still get the mail.</p>
+            <ul id="hidden-rooms" class="list"></ul>
+          </details>
+        </div>
+      </nav>
     </div>
     <button id="machine" aria-haspopup="dialog">
       <span><strong id="machine-name"></strong><span id="machine-state"></span></span>
@@ -63,7 +53,7 @@
   <main>
     <div id="aside" role="region" aria-labelledby="updates-title">
       <header class="updates-head">
-        <h2 id="updates-title">Updates</h2>
+        <h2 id="updates-title" tabindex="-1">Updates</h2>
         <button id="close-updates" type="button" class="icon" aria-controls="aside" aria-label="Collapse updates" title="Collapse updates"></button>
       </header>
       <p id="updates-empty" class="sub" hidden>No pending updates.</p>
@@ -71,7 +61,6 @@
         <h2 id="needs-title">Needs you</h2>
         <div id="outcome" class="sub" role="status"></div>
         <div id="retries"></div>
-        <div id="requests"></div>
         <div id="alerts"></div>
         <div id="questions-head" class="qhead">
           <h3 id="questions-title" hidden>Questions</h3>
@@ -79,6 +68,8 @@
         </div>
         <p id="questions-note" class="sub" hidden>Messages addressed to you or everyone stay until you reply or mark them handled. Marking approves nothing.</p>
         <div id="questions"></div>
+        <h3 id="requests-title" hidden></h3>
+        <div id="requests"></div>
       </section>
       <section id="foryou" aria-labelledby="foryou-title" hidden>
         <details id="foryou-list">
@@ -87,11 +78,11 @@
           <div id="foryou-rows"></div>
         </details>
       </section>
+      <section id="permissions" aria-labelledby="permissions-title" hidden>
+        <h2 id="permissions-title">Done while you were away</h2>
+        <div id="permission-list"></div>
+      </section>
     </div>
-    <section id="permissions" aria-labelledby="permissions-title" hidden>
-      <h2 id="permissions-title">Done while you were away</h2>
-      <div id="permission-list"></div>
-    </section>
     <section id="conversation" aria-labelledby="roomhead">
       <header class="bar">
         <button id="open-nav" aria-expanded="false" class="icon narrow" aria-label="Rooms and agents" aria-controls="side"></button>
@@ -100,31 +91,24 @@
           <h2 id="roomhead" tabindex="-1"></h2>
           <span id="scope"></span>
         </div>
-        <button id="for-me" aria-pressed="false" aria-controls="msgs" title="Messages addressed to you, choices and @everyone">For me</button>
-        <details id="read-tools">
-          <summary>Read tools</summary>
-          <div class="read-panel">
-            <span id="caught-up">No unread mail</span>
-            <button id="unread" title="Show first unread" hidden></button>
-            <button id="read-room" title="Mark every unread message in this room read" hidden>Mark room read</button>
-          </div>
-        </details>
-        <button id="focus-mode" aria-pressed="false" aria-controls="side" title="Hide the room list">Focus</button>
-        <button id="toggle-updates" title="Toggle the updates panel" type="button" aria-expanded="true" aria-controls="aside">Hide updates</button>
-        <button id="find" class="icon" aria-label="Find in loaded messages" title="Find in loaded messages (/)" aria-controls="search" aria-expanded="false"></button>
+        <button id="unread" title="Show first unread" hidden></button>
+        <button id="read-room" title="Mark every unread message in this room read" hidden>Mark read</button>
+        <button id="toggle-updates" title="Toggle the updates panel" type="button" aria-expanded="true" aria-controls="aside">Updates</button>
+        <button id="find" class="icon" aria-label="Find messages" title="Find messages (/)" aria-controls="search" aria-expanded="false"></button>
         <button id="theme" class="icon" aria-label="Change theme"></button>
         <button id="details" aria-label="Room and machine details" aria-haspopup="dialog" title="Room and machine details"><span>Details</span></button>
       </header>
       <div id="search" role="search" hidden>
-        <input id="query" type="search" aria-label="Find in loaded messages" placeholder="Find in loaded messages">
+        <input id="query" type="search" aria-label="Find in this room" placeholder="Find in this room">
         <span id="matches" role="status"></span>
         <button id="prev" class="icon" title="Previous match" aria-label="Previous match"></button>
         <button id="next" class="icon" title="Next match" aria-label="Next match"></button>
+        <button id="find-all" type="button" title="Search every message of every room (Enter when nothing matches here)" hidden>All rooms</button>
         <button id="close-find" class="icon" title="Close search" aria-label="Close search"></button>
       </div>
       <div id="roomnote" class="notice" role="status" hidden></div>
       <div id="read-room-status" role="status" aria-atomic="true"></div>
-      <button id="skip-history" type="button">Skip to message editor</button>
+      <button id="skip-history" class="skip" type="button">Skip to message editor</button>
       <span id="action-help" hidden>Use Left and Right Arrow to choose an action. Tab moves on.</span>
       <div id="stream" role="region" aria-label="Room history" tabindex="0">
         <button id="older" type="button" hidden>Load older messages</button>
@@ -134,7 +118,6 @@
           <p>Write the first message below.</p>
           <p id="install-tip" hidden>No coding agent is connected yet: run <code>a2p2 install claude</code> (or codex, agy), then start a session.</p>
         </div>
-        <p id="no-for-me" class="sub" role="status" hidden>No messages naming you in this view</p>
         <div id="msgs"></div>
       </div>
       <div class="jump"><button id="latest" hidden>Jump to latest</button></div>
@@ -180,14 +163,33 @@
     </div>
   </dialog>
   <dialog id="trace" aria-labelledby="dialog-title">
+    <header>
+      <h2 id="dialog-title"></h2>
+      <div id="dialog-actions"><button id="traceclose" type="button">Close</button></div>
+    </header>
     <div id="tracebody"></div>
-    <div id="dialog-actions"><button id="traceclose" type="button">Close</button></div>
   </dialog>
 </div>
 <script src="/escape.js"></script>
 <script src="/markdown.js"></script>
-<script src="/workspace.js"></script>
+<script src="/base.js"></script>
+<script src="/icons.js"></script>
+<script src="/session.js"></script>
+<script src="/rooms.js"></script>
+<script src="/agents.js"></script>
+<script src="/details.js"></script>
+<script src="/messages.js"></script>
+<script src="/files.js"></script>
+<script src="/stream.js"></script>
+<script src="/find.js"></script>
+<script src="/read.js"></script>
+<script src="/requests.js"></script>
+<script src="/questions.js"></script>
+<script src="/replies.js"></script>
+<script src="/updates.js"></script>
+<script src="/composer.js"></script>
 <script src="/mentions.js"></script>
+<script src="/dialogs.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>
