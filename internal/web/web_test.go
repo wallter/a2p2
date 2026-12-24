@@ -2,14 +2,11 @@ package web
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -18,240 +15,22 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
 )
 
-const tok = "test-token-123"
-
-type joinNet struct {
-	from  string
-	key   *core.PublicKey
-	admin **node.JoinServer
-	id    *string
-}
-
-func (n joinNet) Join(ctx context.Context, _ []string, check func(string) error, body []byte) (node.JoinReply, error) {
-	if *n.admin == nil {
-		return node.JoinReply{}, errors.New("unreachable")
-	}
-	if err := check(*n.id); err != nil {
-		return node.JoinReply{}, err
-	}
-	return (*n.admin).Handle(ctx, n.key, "127.0.0.1", body), nil
-}
-
-type env struct {
-	web  *server
-	srv  *httptest.Server
-	s    *node.Surface
-	js   *node.JoinServer
-	id   string
-	ctx  context.Context
-	peer *env
-	st   *store.Store
-	seed byte
-	ss   *Sessions
-}
-
-func testSessions() *Sessions {
-	ss := NewSessions()
-	ss.add(hashOf(tok), session{run: random(16)})
-	return ss
-}
-
-func open(t testing.TB, seed byte, peer *env) *env {
-	t.Helper()
-	st, err := store.OpenTest(filepath.Join(t.TempDir(), "a2p2.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { st.Close() })
-	return openOn(t, st, seed, peer)
-}
-
-func (e *env) restart(t *testing.T) *env { return openOn(t, e.st, e.seed, e.peer) }
-
-func openOn(t testing.TB, st *store.Store, seed byte, peer *env) *env {
-	t.Helper()
-	e := surfaceEnv(t, st, seed, peer)
-	e.web = &server{s: e.s, ss: e.ss}
-	e.srv = httptest.NewServer(e.web.handler())
-	t.Cleanup(e.srv.Close)
-	return e
-}
-
-func surfaceEnv(t testing.TB, st *store.Store, seed byte, peer *env) *env {
-	t.Helper()
-	ctx := context.Background()
-	k := core.DeriveKey(append([]byte{seed}, make([]byte, 31)...))
-	m := node.NewMachine(st, k, node.MachineOpts{})
-	rooms, err := node.OpenRooms(ctx, m)
-	if err != nil {
-		t.Fatal(err)
-	}
-	e := &env{ctx: ctx, id: m.ID, js: node.NewJoinServer(rooms), peer: peer, st: st, seed: seed}
-	var j *node.Joiner
-	if peer != nil {
-		j = node.NewJoiner(rooms, joinNet{from: m.ID, key: k.Public(), admin: &peer.js, id: &peer.id}, node.JoinerOpts{Name: "joiner"})
-	}
-	e.s, err = node.OpenSurface(ctx, m, rooms, node.SurfaceOpts{Name: "box", Joiner: j,
-		Addrs: func() []string { return []string{"127.0.0.1:7443"} }, Network: node.Network{State: node.NetworkOn, Listen: "127.0.0.1:7443"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	e.ss = testSessions()
-	return e
-}
-
-func setup(t *testing.T) *env { return open(t, 1, nil) }
-
-func setupFiles(t *testing.T) (*env, string) {
-	t.Helper()
-	e, alice := fileSurface(t, node.MachineOpts{})
-	e.web = &server{s: e.s, ss: e.ss}
-	e.srv = httptest.NewServer(e.web.handler())
-	t.Cleanup(e.srv.Close)
-	return e, alice
-}
-
-func fileSurface(t *testing.T, opts node.MachineOpts) (*env, string) {
-	t.Helper()
-	ctx := context.Background()
-	st, err := store.OpenTest(filepath.Join(t.TempDir(), "a2p2.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { st.Close() })
-	m := node.NewMachine(st, core.DeriveKey(append([]byte{9}, make([]byte, 31)...)), opts)
-	rooms, err := node.OpenRooms(ctx, m)
-	if err != nil {
-		t.Fatal(err)
-	}
-	files := node.NewFiles(rooms, nil, node.FilesOpts{})
-	if err := files.Start(ctx); err != nil {
-		t.Fatal(err)
-	}
-	e := &env{ctx: ctx, id: m.ID, st: st, seed: 9}
-	if e.s, err = node.OpenSurface(ctx, m, rooms, node.SurfaceOpts{Name: "box"}); err != nil {
-		t.Fatal(err)
-	}
-	e.ss = testSessions()
-	if _, err := e.s.CreateRoom(ctx, "team"); err != nil {
-		t.Fatal(err)
-	}
-	return e, e.agent(t, "alice")
-}
-
-func (e *env) sendFile(t *testing.T, alice, name, body string) localapi.Request {
-	t.Helper()
-	p := filepath.Join(t.TempDir(), name)
-	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.s.AskBeforeFiles(e.ctx, "team", true); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.s.SendFiles(e.ctx, node.SendInput{Agent: alice, Room: "team", Text: "the log\nmore"}, []string{p}); err != nil {
-		t.Fatal(err)
-	}
-	st := e.state(t)
-	if len(st.Requests) != 1 {
-		t.Fatalf("requests on the page: %+v", st.Requests)
-	}
-	return st.Requests[0]
-}
-
-func (e *env) approve(t *testing.T, q localapi.Request) string {
-	t.Helper()
-	c, b := e.do(t, "POST", "/api/confirm", map[string]any{"id": q.ID, "approve": true, "text": q.Text, "terms": q.Terms}, origin)
-	var cf localapi.ConfirmResp
-	if c != 200 || json.Unmarshal(b, &cf) != nil || cf.State != store.RequestApproved || cf.Effect == "" {
-		t.Fatalf("approve: %d %s", c, b)
-	}
-	return cf.Effect
-}
-
-func (e *env) shown(t *testing.T) {
-	t.Helper()
-	if c, b := e.do(t, "GET", "/api/history?room=team", nil, nil); c != 200 {
-		t.Fatalf("history: %d %s", c, b)
-	}
-}
-
-func shaOf(body string) string {
-	return core.SHA384Hex([]byte(body))
-}
-
-func (e *env) do(t *testing.T, method, path string, body any, mod func(*http.Request)) (int, []byte) {
-	t.Helper()
-	var rd io.Reader
-	if body != nil {
-		b, _ := json.Marshal(body)
-		rd = bytes.NewReader(b)
-	}
-	req, _ := http.NewRequest(method, e.srv.URL+path, rd)
-	req.Header.Set("Authorization", "Bearer "+tok)
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	if mod != nil {
-		mod(req)
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	b, _ := io.ReadAll(resp.Body)
-	return resp.StatusCode, b
-}
-
-func (e *env) agent(t testing.TB, label string) string {
-	t.Helper()
-	a, err := e.s.Register(e.ctx, "test", label, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return a.ID
-}
-
-type pageState struct {
-	HistoryVersion string             `json:"history_version"`
-	Counts         map[string]int     `json:"unread_counts"`
-	Questions      []localapi.Entry   `json:"questions"`
-	Replies        []localapi.Entry   `json:"replies"`
-	Status         localapi.Status    `json:"status"`
-	Unread         []localapi.Entry   `json:"unread"`
-	Alerts         []localapi.Alert   `json:"alerts"`
-	Requests       []localapi.Request `json:"requests"`
-}
-
-func (e *env) state(t *testing.T) pageState {
-	t.Helper()
-	return e.roomState(t, "")
-}
-
-func (e *env) roomState(t *testing.T, room string) pageState {
-	t.Helper()
-	path := "/api/state"
-	if room != "" {
-		path += "?room=" + room
-	}
-	c, b := e.do(t, "GET", path, nil, nil)
-	var st pageState
-	if c != 200 || json.Unmarshal(b, &st) != nil {
-		t.Fatalf("state: %d %s", c, b)
-	}
-	return st
-}
-
 func TestStaticAssetsAndHeaders(t *testing.T) {
 	t.Parallel()
 	e := setup(t)
-	for _, p := range []string{"/", "/escape.js", "/app.js", "/workspace.js", "/mentions.js", "/mark.svg", "/markdown.js", "/style.css"} {
+	paths := []string{"/", "/mark.svg", "/style.css", "/conversation.css", "/panels.css"}
+	for _, s := range pageScripts(t) {
+		paths = append(paths, "/"+s)
+	}
+	if files, _ := fs.Glob(assets, "static/*"); len(files) != len(paths) {
+		t.Fatalf("index.html loads %v, static has %v", paths, files)
+	}
+	for _, p := range paths {
 		resp, err := http.Get(e.srv.URL + p)
 		if err != nil {
 			t.Fatal(err)
@@ -428,23 +207,6 @@ func TestNoUnsafeDOMSinks(t *testing.T) {
 	}
 }
 
-func joinRequest(t *testing.T, admin, joiner *env, room, role string) {
-	t.Helper()
-	inv, err := admin.s.Invite(admin.ctx, room, role, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, err := joiner.s.JoinPreview(joiner.ctx, inv.Token)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := joiner.s.JoinAccept(joiner.ctx, inv.Token, p.ID, 0); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func origin(r *http.Request) { r.Header.Set("Origin", "http://"+r.Host) }
-
 func TestPageApprovesAndDeclinesRequestsNamingExactlyWhatIsApproved(t *testing.T) {
 	admin := setup(t)
 	room, err := admin.s.CreateRoom(admin.ctx, "team")
@@ -541,23 +303,23 @@ func TestPageAsksASecondApprovalBeforeSigningWhenNotCaughtUp(t *testing.T) {
 	if got, err := admin.st.GetRequest(admin.ctx, q.ID); err != nil || !got.NotCaughtUp {
 		t.Fatalf("the override was not recorded: %+v %v", got, err)
 	}
-	js, _ := assets.ReadFile("static/app.js")
-	page := strings.Join(strings.Fields(strings.NewReplacer("\" +", "", "\"", "").Replace(string(js))), " ")
-	if !strings.Contains(page, node.NotCaughtUpWarning) || !strings.Contains(string(js), "not_caught_up_ok") {
+	js := pageSource(t)
+	page := strings.Join(strings.Fields(strings.NewReplacer("\" +", "", "\"", "").Replace(js)), " ")
+	if !strings.Contains(page, node.NotCaughtUpWarning) || !strings.Contains(js, "not_caught_up_ok") {
 		t.Fatal("the page does not show node.NotCaughtUpWarning before sending not_caught_up_ok")
 	}
 }
 
 func TestPageTraceUsesTheCLIWords(t *testing.T) {
 	t.Parallel()
-	b, _ := assets.ReadFile("static/app.js")
+	b := pageSource(t)
 	for _, want := range []string{
 		"machines that reported holding the author's messages up to this one, as this machine observed",
 		"available on this machine", "waiting for a copy", "outside this machine's permitted room history",
 		"withdrawn by its author", "expired (text is kept 30 days)",
 	} {
-		if !strings.Contains(string(b), want) {
-			t.Errorf("app.js lacks %q", want)
+		if !strings.Contains(b, want) {
+			t.Errorf("the page lacks %q", want)
 		}
 	}
 }
@@ -578,14 +340,11 @@ func TestPageRendersOneAgentsOppositeLevelsInTwoRoomsFromItsState(t *testing.T) 
 	if _, err := e.s.CreateRoom(e.ctx, "team"); err != nil {
 		t.Fatal(err)
 	}
-	js, err := assets.ReadFile("static/app.js")
-	if err != nil {
-		t.Fatal(err)
-	}
+	js := pageSource(t)
 	for _, use := range []string{"S.st = d.status", "byAgent.get(a.id)", "byAgent.get(l.agent).push",
 		`escapeDisplay(labels.get(l.room) || l.room) + ": " + l.level`, `"; other rooms: " + def : def + " in every room"`, "rooms().map(r => [r.id, r.label])"} {
-		if !strings.Contains(string(js), use) {
-			t.Fatalf("app.js no longer renders levels with %q: update this test", use)
+		if !strings.Contains(js, use) {
+			t.Fatalf("the page no longer renders levels with %q: update this test", use)
 		}
 	}
 	render := func() string {
@@ -674,295 +433,6 @@ func TestPageShowsAgentLevelsAndThePersonReadsEverything(t *testing.T) {
 	}
 	if in, _ := e.s.Inbox(e.ctx, bob, "", node.InboxOpts{}); len(in.Entries) != 0 {
 		t.Fatalf("bob at none was shown %+v", in.Entries)
-	}
-}
-
-func (e *env) get(t *testing.T, path string) (*http.Response, []byte) {
-	t.Helper()
-	req, _ := http.NewRequest("GET", e.srv.URL+path, nil)
-	req.Header.Set("Authorization", "Bearer "+tok)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	b, _ := io.ReadAll(resp.Body)
-	return resp, b
-}
-
-func fileURL(room, msg, sha string) string {
-	return "/api/file?" + url.Values{"room": {room}, "msg": {msg}, "sha": {sha}}.Encode()
-}
-
-func TestFileRoutesRefuseWithoutTokenWithForeignOriginAndBadHost(t *testing.T) {
-	t.Parallel()
-	e, alice := setupFiles(t)
-	body := "abc"
-	msg := e.approve(t, e.sendFile(t, alice, "a.txt", body))
-	routes := []struct {
-		method, path string
-		body         any
-	}{
-		{"GET", fileURL("team", msg, shaOf(body)), nil},
-		{"POST", "/api/room-files", map[string]string{"room": "team", "mode": "keep"}},
-	}
-	for _, rt := range routes {
-		if c, b := e.do(t, rt.method, rt.path, rt.body, func(r *http.Request) { r.Header.Del("Authorization") }); c != 401 || bytes.Contains(b, []byte(body)) {
-			t.Errorf("%s without a token: %d", rt.path, c)
-		}
-		if c, _ := e.do(t, rt.method, rt.path, rt.body, func(r *http.Request) { r.Header.Set("Authorization", "Bearer nope") }); c != 401 {
-			t.Errorf("%s with a wrong token: %d", rt.path, c)
-		}
-		if c, _ := e.do(t, rt.method, rt.path, rt.body, func(r *http.Request) { r.Header.Set("Origin", "http://evil.example") }); c != 403 {
-			t.Errorf("%s from a foreign origin: %d", rt.path, c)
-		}
-		if c, _ := e.do(t, rt.method, rt.path, rt.body, func(r *http.Request) { r.Host = "evil.example:80" }); c != 403 {
-			t.Errorf("%s with a bad host: %d", rt.path, c)
-		}
-	}
-
-	if c, b := e.do(t, "POST", "/api/room-files", map[string]string{"room": "team", "mode": "keep"}, nil); c != 400 {
-		t.Errorf("room-files without the page's Origin: %d %s", c, b)
-	}
-	if rf, _ := e.s.RoomFiles(e.ctx, "team", ""); rf.Mode != store.FilesCarry {
-		t.Errorf("a refused request changed the setting to %s", rf.Mode)
-	}
-}
-
-func TestThePageListsASendWithFilesWithEveryTermAndApprovesIt(t *testing.T) {
-	t.Parallel()
-	e, alice := setupFiles(t)
-	body := "line one\nline two\n"
-	q := e.sendFile(t, alice, "build.log", body)
-	if q.Kind != store.RequestSendFiles || q.Agent != alice || q.RoomLabel != "team" || q.TextLine != "the log" ||
-		len(q.To) != 1 || q.To[0] != node.Everyone || q.Members != 1 || len(q.Terms) != 96 || len(q.Files) != 1 || q.Created == "" {
-		t.Fatalf("request = %+v", q)
-	}
-	if f := q.Files[0]; !filepath.IsAbs(f.Path) || !strings.HasSuffix(f.Path, "build.log") || f.Name != "build.log" ||
-		f.Size != int64(len(body)) || f.SHA384 != shaOf(body) {
-		t.Fatalf("request file = %+v", f)
-	}
-	msg := e.approve(t, q)
-	if st := e.state(t); len(st.Requests) != 0 {
-		t.Fatalf("a decided request is still listed: %+v", st.Requests)
-	}
-	_, hb := e.do(t, "GET", "/api/history?room=team", nil, nil)
-	var h struct{ Entries []localapi.Entry }
-	if err := json.Unmarshal(hb, &h); err != nil || len(h.Entries) != 1 || h.Entries[0].ID != msg || len(h.Entries[0].Files) != 1 {
-		t.Fatalf("history: %v %s", err, hb)
-	}
-	if f := h.Entries[0].Files[0]; f.Name != "build.log" || f.Size != int64(len(body)) || f.SHA384 != shaOf(body) || f.State != node.FileStateHere {
-		t.Fatalf("history file = %+v", f)
-	}
-
-	js, _ := assets.ReadFile("static/app.js")
-	for _, want := range []string{`r.kind === "send_files"`, "everyone in the room (", "the author of message ",
-		"the replacement keeps its recipients and has only the files listed here", "r.body", "reply_author", "terms: r.terms", "kept from the message replaced", "r.terms", "f.path", "f.sha384",
-		"declined unless approved"} {
-		if !strings.Contains(string(js), want) {
-			t.Errorf("app.js lacks %q", want)
-		}
-	}
-}
-
-func TestTheFileRouteServesAHereFileAsAnAttachmentWithItsExactBytes(t *testing.T) {
-	t.Parallel()
-	e, alice := setupFiles(t)
-	body := "<html><script>alert(1)</script>\x00\xff"
-	msg := e.approve(t, e.sendFile(t, alice, "résumé page.html", body))
-	e.shown(t)
-	resp, b := e.get(t, fileURL("team", msg, shaOf(body)))
-	if resp.StatusCode != 200 || string(b) != body {
-		t.Fatalf("file: %d %q", resp.StatusCode, b)
-	}
-	for k, v := range map[string]string{
-		"Content-Type":            "application/octet-stream",
-		"Content-Disposition":     "attachment; filename*=UTF-8''r%C3%A9sum%C3%A9%20page.html",
-		"X-Content-Type-Options":  "nosniff",
-		"Content-Security-Policy": "default-src 'none'; sandbox",
-		"Content-Length":          strconv.Itoa(len(body)),
-	} {
-		if got := resp.Header.Get(k); got != v {
-			t.Errorf("%s = %q, want %q", k, got, v)
-		}
-	}
-
-	if resp, b := e.get(t, fileURL("", "", shaOf(body))); resp.StatusCode != 200 || string(b) != body {
-		t.Fatalf("by hash: %d %q", resp.StatusCode, b)
-	}
-
-	res, err := e.s.Fetch(e.ctx, e.s.HumanID(), "team", shaOf(body), msg, 0)
-	if err != nil || res.State != node.FetchHere {
-		t.Fatalf("fetch: %+v %v", res, err)
-	}
-	if err := os.WriteFile(res.Path, []byte("tampered"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if resp, b := e.get(t, fileURL("team", msg, shaOf(body))); resp.StatusCode != 200 || string(b) != body {
-		t.Fatalf("after an earlier copy was changed: %d %q", resp.StatusCode, b)
-	}
-
-	e.web.fileHook = func(stage, path string) {
-		if stage == "fetched" {
-			_ = os.WriteFile(path, []byte("tampered"), 0o600)
-		}
-	}
-	if resp, b := e.get(t, fileURL("team", msg, shaOf(body))); resp.StatusCode != 404 || bytes.Contains(b, []byte("tampered")) ||
-		resp.Header.Get("Content-Type") != "application/json" {
-		t.Fatalf("a changed copy: %d %s", resp.StatusCode, b)
-	}
-}
-
-func TestADownloadRacedWithAChangeServesOnlyVerifiedBytes(t *testing.T) {
-	e, alice := setupFiles(t)
-	tmp := t.TempDir()
-	t.Setenv("TMPDIR", tmp)
-	t.Setenv("TMP", tmp)
-	t.Setenv("TEMP", tmp)
-	for _, stage := range []string{"opened", "verified"} {
-		body := "the verified bytes of " + stage
-		evil := strings.ToUpper(body)
-		msg := e.approve(t, e.sendFile(t, alice, stage+".txt", body))
-		e.shown(t)
-		e.web.fileHook = func(s, path string) {
-			if s != stage {
-				return
-			}
-			f, err := os.OpenFile(path, os.O_WRONLY, 0)
-			if err != nil {
-				t.Errorf("%s: %v", stage, err)
-				return
-			}
-			_, _ = f.WriteAt([]byte(evil), 0)
-			f.Close()
-		}
-		resp, b := e.get(t, fileURL("team", msg, shaOf(body)))
-		switch {
-		case bytes.Contains(b, []byte(evil)):
-			t.Errorf("changed at %s: served the changed bytes", stage)
-		case stage == "opened" && resp.StatusCode != 404:
-			t.Errorf("changed after the open: %d %s", resp.StatusCode, b)
-		case stage == "verified" && (resp.StatusCode != 200 || string(b) != body):
-			t.Errorf("changed after the check: %d %q", resp.StatusCode, b)
-		}
-		if left, _ := os.ReadDir(tmp); len(left) != 0 {
-			t.Errorf("changed at %s: %d files in the system's temporary directory", stage, len(left))
-		}
-		if left := e.snapshots(t); len(left) != 0 {
-			t.Errorf("changed at %s: snapshots left %v", stage, left)
-		}
-	}
-}
-
-func TestTheFileRouteDoesNotServeAFileThatIsNotHere(t *testing.T) {
-	t.Parallel()
-	e, alice := setupFiles(t)
-	body := "old bytes"
-	msg := e.approve(t, e.sendFile(t, alice, "a.txt", body))
-	e.shown(t)
-
-	if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Replaces: msg, Text: "no file now"}); err != nil {
-		t.Fatal(err)
-	}
-	resp, b := e.get(t, fileURL("team", msg, shaOf(body)))
-	var fr localapi.FetchResp
-	if resp.StatusCode != 409 || resp.Header.Get("Content-Type") != "application/json" || json.Unmarshal(b, &fr) != nil ||
-		fr.State != node.FetchGone || fr.Path != "" || bytes.Contains(b, []byte(body)) {
-		t.Fatalf("a replaced file: %d %s", resp.StatusCode, b)
-	}
-	if resp, b := e.get(t, fileURL("team", msg, shaOf("never sent"))); resp.StatusCode != 400 || resp.Header.Get("Content-Disposition") != "" {
-		t.Fatalf("a file no message lists: %d %s", resp.StatusCode, b)
-	}
-	if resp, _ := e.get(t, fileURL("team", msg, "nothex")); resp.StatusCode != 400 {
-		t.Fatalf("a bad hash: %d", resp.StatusCode)
-	}
-
-	unseen := "never shown"
-	msg2 := e.approve(t, e.sendFile(t, alice, "b.txt", unseen))
-	if resp, b := e.get(t, fileURL("team", msg2, shaOf(unseen))); resp.StatusCode != 400 ||
-		!strings.Contains(string(b), "read it first") || bytes.Contains(b, []byte(unseen)) {
-		t.Fatalf("a file never shown: %d %s", resp.StatusCode, b)
-	}
-	e.shown(t)
-	if resp, b := e.get(t, fileURL("team", msg2, shaOf(unseen))); resp.StatusCode != 200 || string(b) != unseen {
-		t.Fatalf("the same file once shown: %d %q", resp.StatusCode, b)
-	}
-}
-
-func TestThePageApprovesASendWithFilesOnlyWithTheTermsItShowed(t *testing.T) {
-	t.Parallel()
-	e, alice := setupFiles(t)
-	q := e.sendFile(t, alice, "a.txt", "abc")
-	if q.Body != "the log\nmore" {
-		t.Fatalf("body = %q", q.Body)
-	}
-	for _, terms := range []string{"", strings.Repeat("0", 96)} {
-		if c, b := e.do(t, "POST", "/api/confirm", map[string]any{"id": q.ID, "approve": true, "text": q.Text, "terms": terms}, origin); c != 400 {
-			t.Fatalf("terms %q: %d %s", terms, c, b)
-		}
-	}
-	if st := e.state(t); len(st.Requests) != 1 {
-		t.Fatalf("a refused approval decided the request: %+v", st.Requests)
-	}
-	e.approve(t, q)
-}
-
-func TestThePageReadsAndSetsTheRoomsFilesSetting(t *testing.T) {
-	t.Parallel()
-	e, alice := setupFiles(t)
-	team := func() *localapi.RoomFiles {
-		for _, r := range e.state(t).Status.Rooms {
-			if r.Label == "team" {
-				return r.Files
-			}
-		}
-		return nil
-	}
-	if f := team(); f == nil || f.Mode != store.FilesCarry || f.Budget <= 0 || f.Held != 0 {
-		t.Fatalf("state files = %+v", f)
-	}
-	c, b := e.do(t, "POST", "/api/room-files", map[string]string{"room": "team", "mode": "keep"}, origin)
-	var rf localapi.RoomFiles
-	if c != 200 || json.Unmarshal(b, &rf) != nil || rf.Mode != store.FilesKeep || rf.Budget <= 0 {
-		t.Fatalf("set keep: %d %s", c, b)
-	}
-	if c, b := e.do(t, "POST", "/api/room-files", map[string]string{"room": "team"}, nil); c != 200 || !strings.Contains(string(b), `"mode":"keep"`) {
-		t.Fatalf("read: %d %s", c, b)
-	}
-
-	e.sendFile(t, alice, "a.txt", "abc")
-	if f := team(); f == nil || f.Mode != store.FilesKeep || f.Held != 3 {
-		t.Fatalf("state files after a send = %+v", f)
-	}
-	if c, _ := e.do(t, "POST", "/api/room-files", map[string]string{"room": "team", "mode": "always"}, origin); c != 400 {
-		t.Fatalf("a bad mode: %d", c)
-	}
-	if c, _ := e.do(t, "POST", "/api/room-files", map[string]string{"room": "nowhere", "mode": "off"}, origin); c != 400 {
-		t.Fatalf("an unknown room: %d", c)
-	}
-}
-
-func TestADownloadNameIsSanitisedAndPercentEncoded(t *testing.T) {
-	t.Parallel()
-	for in, want := range map[string]string{
-		"report.txt":             "report.txt",
-		`a"b'c.txt`:              "a_b_c.txt",
-		"../../etc/passwd":       "_.._etc_passwd",
-		`dir\file:x`:             "dir_file_x",
-		"line\nbreak\x00.txt":    "line_break_.txt",
-		"report\u202etxt.exe":    "report_txt.exe",
-		" .hidden. ":             "hidden",
-		"":                       "file",
-		"...":                    "file",
-		"bad\xffbyte":            "bad_byte",
-		strings.Repeat("é", 150): strings.Repeat("é", 100),
-	} {
-		if got := safeName(in); got != want {
-			t.Errorf("safeName(%q) = %q, want %q", in, got, want)
-		}
-	}
-	if got := percentName("a b;é\"%.txt"); got != "a%20b%3B%C3%A9%22%25.txt" {
-		t.Errorf("percentName = %q", got)
 	}
 }
 

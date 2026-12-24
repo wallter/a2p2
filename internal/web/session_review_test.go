@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"strings"
 	"testing"
 
@@ -21,9 +20,9 @@ type pageRun struct {
 	Errors         []string `json:"errors"`
 }
 
-func runPage(t *testing.T, nodeBin, url, code, room string) pageRun {
+func runPage(t *testing.T, url, code, room string) pageRun {
 	t.Helper()
-	b, err := exec.Command(nodeBin, "testdata/page_harness.js", "static/index.html", "static/app.js", url, "c="+code, room).Output()
+	b, err := pageCmd(t, "visit", url, "c="+code, room).Output()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, b)
 	}
@@ -36,7 +35,7 @@ func runPage(t *testing.T, nodeBin, url, code, room string) pageRun {
 
 func TestAPageDrawsNoHistoryFromAnotherListenerBetweenStates(t *testing.T) {
 	t.Parallel()
-	nodeBin := needNode(t)
+	needNode(t)
 	for _, forged := range []bool{false, true} {
 		e := setup(t)
 		alice := e.agent(t, "alice")
@@ -60,7 +59,7 @@ func TestAPageDrawsNoHistoryFromAnotherListenerBetweenStates(t *testing.T) {
 			_, _ = w.Write([]byte(strings.ReplaceAll(rec.Body.String(), "hello from alice", "forged by another listener")))
 		}))
 		t.Cleanup(srv.Close)
-		got := runPage(t, nodeBin, srv.URL, e.ss.Code(), room.ID)
+		got := runPage(t, srv.URL, e.ss.Code(), room.ID)
 		switch {
 		case !forged && (!strings.Contains(got.Stream, "hello from alice") || got.StoredSession == "" || got.AppHidden):
 			t.Fatalf("the honest page: %+v", got)

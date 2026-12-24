@@ -9,7 +9,6 @@ import (
 
 type peekOut struct {
 	Notice       string     `json:"notice,omitempty"`
-	Confirmed    int        `json:"confirmed,omitempty"`
 	MarkedSeen   bool       `json:"marked_seen"`
 	Unread       int        `json:"unread"`
 	ToYou        int        `json:"to_you,omitempty"`
@@ -41,9 +40,9 @@ type peekLine struct {
 	Line            string `json:"line"`
 }
 
-func (sh *shim) view(ctx context.Context, in inboxIn, confirmed int) (string, error) {
+func (sh *shim) view(ctx context.Context, in inboxIn) (string, error) {
 	if in.Fetch != "" {
-		return sh.fetch(ctx, in.Room, in.Fetch, in.WaitSeconds, confirmed)
+		return sh.fetch(ctx, in.Room, in.Fetch, in.WaitSeconds)
 	}
 
 	var levels []localapi.RoomLevel
@@ -54,7 +53,7 @@ func (sh *shim) view(ctx context.Context, in inboxIn, confirmed int) (string, er
 		}
 	}
 	if in.Peek {
-		return sh.peek(ctx, in.Room, levels, in.MaxBytes, confirmed)
+		return sh.peek(ctx, in.Room, levels, in.MaxBytes)
 	}
 	var es localapi.Entries
 	err := sh.call(ctx, func(a string) error {
@@ -73,13 +72,12 @@ func (sh *shim) view(ctx context.Context, in inboxIn, confirmed int) (string, er
 		sh.markRead()
 	}
 	out := sh.renderPage(ctx, es.Entries, levels, 0, 0)
-	out.Confirmed = confirmed
 	return pageJSON(out)
 }
 
 // boundedView is a view read without max_bytes: it sets the level, if one is
 // given, and pages within the budget the unread inbox has by default.
-func (sh *shim) boundedView(ctx context.Context, in inboxIn, confirmed int) (string, error) {
+func (sh *shim) boundedView(ctx context.Context, in inboxIn) (string, error) {
 	var levels []localapi.RoomLevel
 	if in.Level != "" {
 		var err error
@@ -91,18 +89,18 @@ func (sh *shim) boundedView(ctx context.Context, in inboxIn, confirmed int) (str
 	if sh.inline > 0 {
 		in.MaxBytes = min(in.MaxBytes, sh.inline)
 	}
-	return sh.viewPage(ctx, in, true, confirmed, levels)
+	return sh.viewPage(ctx, in, true, levels)
 }
 
 // viewPage reads one budgeted view. soft marks the budget as a default, and
-// confirmed and levels, done before it, are reported within it.
-func (sh *shim) viewPage(ctx context.Context, in inboxIn, soft bool, confirmed int, levels []localapi.RoomLevel) (string, error) {
-	head := inboxOut{Confirmed: confirmed}
+// levels, set before it, are listed within it.
+func (sh *shim) viewPage(ctx context.Context, in inboxIn, soft bool, levels []localapi.RoomLevel) (string, error) {
+	var head inboxOut
 	if len(levels) > 0 {
 		head.Levels, head.LevelsUnlisted = localapi.ToolLevels(levels, sh.localRoom(ctx))
 	}
 	budget := in.MaxBytes
-	if soft && (confirmed > 0 || len(levels) > 0) {
+	if soft && len(levels) > 0 {
 		with, err := jsonOut(head)
 		if err != nil {
 			return "", err
@@ -125,7 +123,7 @@ func (sh *shim) viewPage(ctx context.Context, in inboxIn, soft bool, confirmed i
 	if err != nil {
 		return "", err
 	}
-	out.Confirmed, out.Levels, out.LevelsUnlisted = head.Confirmed, head.Levels, head.LevelsUnlisted
+	out.Levels, out.LevelsUnlisted = head.Levels, head.LevelsUnlisted
 	if len(out.Messages) > 0 {
 		sh.markRead()
 		out.CompactPreviews()
@@ -133,7 +131,7 @@ func (sh *shim) viewPage(ctx context.Context, in inboxIn, soft bool, confirmed i
 	return pageJSON(out)
 }
 
-func (sh *shim) peek(ctx context.Context, room string, levels []localapi.RoomLevel, budget, confirmed int) (string, error) {
+func (sh *shim) peek(ctx context.Context, room string, levels []localapi.RoomLevel, budget int) (string, error) {
 	var u localapi.Unread
 	err := sh.call(ctx, func(a string) error {
 		return sh.c.Call(ctx, "unread", localapi.UnreadReq{Agent: a, Room: room, Lines: true}, &u)
@@ -142,7 +140,7 @@ func (sh *shim) peek(ctx context.Context, room string, levels []localapi.RoomLev
 		return "", err
 	}
 
-	out := peekOut{Confirmed: confirmed, Rooms: []peekRoom{}}
+	out := peekOut{Rooms: []peekRoom{}}
 
 	var local string
 	if len(u.Rooms) > 0 || len(u.First) > 0 || len(levels) > 0 {
@@ -205,7 +203,7 @@ func peekLines(first []localapi.FirstLine, labels map[string]string) []peekLine 
 	return out
 }
 
-func (sh *shim) fetch(ctx context.Context, room, sha string, wait, confirmed int) (string, error) {
+func (sh *shim) fetch(ctx context.Context, room, sha string, wait int) (string, error) {
 	var r localapi.FetchResp
 	err := sh.call(ctx, func(agent string) error {
 		return sh.c.Call(ctx, "fetch", localapi.FetchReq{Agent: agent, Room: room, SHA384: sha, WaitMS: int64(wait) * 1000}, &r)
@@ -221,20 +219,19 @@ func (sh *shim) fetch(ctx context.Context, room, sha string, wait, confirmed int
 		Answer  string `json:"answer"`
 	}
 	type out struct {
-		Confirmed int      `json:"confirmed,omitempty"`
-		State     string   `json:"state"`
-		Path      string   `json:"path,omitempty"`
-		Name      string   `json:"name,omitempty"`
-		Message   string   `json:"message,omitempty"`
-		Size      int64    `json:"size"`
-		Have      int64    `json:"have,omitempty"`
-		From      string   `json:"from,omitempty"`
-		Reason    string   `json:"reason,omitempty"`
-		Holders   []holder `json:"holders,omitempty"`
-		Note      string   `json:"note,omitempty"`
+		State   string   `json:"state"`
+		Path    string   `json:"path,omitempty"`
+		Name    string   `json:"name,omitempty"`
+		Message string   `json:"message,omitempty"`
+		Size    int64    `json:"size"`
+		Have    int64    `json:"have,omitempty"`
+		From    string   `json:"from,omitempty"`
+		Reason  string   `json:"reason,omitempty"`
+		Holders []holder `json:"holders,omitempty"`
+		Note    string   `json:"note,omitempty"`
 	}
 
-	o := out{Confirmed: confirmed, State: r.State, Path: r.Path, Name: line(r.Name, 0), Message: r.Message, Size: r.Size, Have: r.Have,
+	o := out{State: r.State, Path: r.Path, Name: line(r.Name, 0), Message: r.Message, Size: r.Size, Have: r.Have,
 		From: machineID(r.From, r.FromShared == nil || *r.FromShared), Reason: r.Reason}
 	for i, h := range r.Holders {
 		if i >= maxListed {

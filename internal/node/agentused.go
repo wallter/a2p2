@@ -13,6 +13,5 @@ func (s *Surface) UsesA2P2(ctx context.Context, label string) bool {
 		return true
 	}
 	a, found, err := s.m.st.AgentByID(ctx, id)
-	// Equal times are a registration by an older version (store.touchAgent).
-	return err == nil && found && !a.LastActive.Equal(a.LastSeen) && AgentActive(a.LastActive, false, now)
+	return err == nil && found && AgentActive(a.LastActive, false, now)
 }

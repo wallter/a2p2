@@ -57,9 +57,9 @@ func TestLiteralRoomNamedAllAndEveryRoomAndRoomTagInMultiRoomOutput(t *testing.T
 		t.Fatalf("single-room inbox should not tag room: %q %v", out, err)
 	}
 
-	out, _, err = d.run(t, false, "", "wait", "--as", "bob", "--wait", "5", "--print")
+	out, _, err = d.run(t, false, "", "wait", "--as", "bob", "--settle", "0")
 	if err != nil || !strings.Contains(out, "[room:local]") || !strings.Contains(out, "[room:team]") {
-		t.Fatalf("wait --print: %q %v", out, err)
+		t.Fatalf("wait: %q %v", out, err)
 	}
 
 	out, _, err = d.run(t, false, "", "history", "needle")

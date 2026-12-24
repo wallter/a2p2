@@ -6,9 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"os/exec"
-	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -235,7 +232,7 @@ func TestCodesAndSessionsAreBounded(t *testing.T) {
 
 func TestAPageRefusesStateFromAnotherRun(t *testing.T) {
 	t.Parallel()
-	nodeBin := needNode(t)
+	needNode(t)
 	e := setup(t)
 	other := Handler(e.s, testSessions())
 	mux := http.NewServeMux()
@@ -250,7 +247,7 @@ func TestAPageRefusesStateFromAnotherRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := exec.Command(nodeBin, "testdata/page_harness.js", "static/index.html", "static/app.js", srv.URL, "c="+e.ss.Code(), room.ID).Output()
+	b, err := pageCmd(t, "visit", srv.URL, "c="+e.ss.Code(), room.ID).Output()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, b)
 	}
@@ -272,7 +269,7 @@ func TestAPageRefusesStateFromAnotherRun(t *testing.T) {
 
 func TestAPageWhoseListenerChangesMidRunSendsNothingThere(t *testing.T) {
 	t.Parallel()
-	nodeBin := needNode(t)
+	needNode(t)
 	for _, mode := range []string{"unavailable", "another run", "another session"} {
 		t.Run(mode, func(t *testing.T) {
 			e := setup(t)
@@ -322,7 +319,7 @@ func TestAPageWhoseListenerChangesMidRunSendsNothingThere(t *testing.T) {
 				other.ServeHTTP(w, r)
 			}))
 			t.Cleanup(srv.Close)
-			b, err := exec.Command(nodeBin, "testdata/page_harness.js", "static/index.html", "static/app.js", srv.URL, "c="+e.ss.Code(), room.ID).Output()
+			b, err := pageCmd(t, "visit", srv.URL, "c="+e.ss.Code(), room.ID).Output()
 			if err != nil {
 				t.Fatalf("node: %v\n%s", err, b)
 			}
@@ -345,7 +342,7 @@ func TestAPageWhoseListenerChangesMidRunSendsNothingThere(t *testing.T) {
 			if len(leaked) > 0 {
 				t.Fatalf("the replaced listener received: %q", leaked)
 			}
-			want := "nothing was sent"
+			want := "Not sent. a2p2 is not running on this computer; your text is kept."
 			if mode != "unavailable" {
 				want = "signed out"
 			}
@@ -358,13 +355,13 @@ func TestAPageWhoseListenerChangesMidRunSendsNothingThere(t *testing.T) {
 
 func TestAPageOpenedWithAUsedLinkSaysWhy(t *testing.T) {
 	t.Parallel()
-	nodeBin := needNode(t)
+	needNode(t)
 	e := setup(t)
 	code := e.ss.Code()
 	if st, _ := e.trade(t, code, e.srv.URL); st != 200 {
 		t.Fatal(st)
 	}
-	b, err := exec.Command(nodeBin, "testdata/page_harness.js", "static/index.html", "static/app.js", e.srv.URL, "c="+code, "r_none").Output()
+	b, err := pageCmd(t, "visit", e.srv.URL, "c="+code, "r_none").Output()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, b)
 	}
@@ -379,19 +376,4 @@ func TestAPageOpenedWithAUsedLinkSaysWhy(t *testing.T) {
 	if !got.AppHidden || got.AuthfailHidden || !strings.Contains(got.Authwhy, "used already") {
 		t.Fatalf("page after a used link: %+v", got)
 	}
-}
-
-func needNode(t *testing.T) string {
-	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("the page harness is not run on Windows")
-	}
-	nodeBin, err := exec.LookPath("node")
-	if err != nil {
-		if os.Getenv("A2P2_REQUIRE_NODE") != "" {
-			t.Fatal("A2P2_REQUIRE_NODE is set and node is not on PATH")
-		}
-		t.Skip("node is not on PATH")
-	}
-	return nodeBin
 }

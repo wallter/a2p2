@@ -73,7 +73,11 @@ func versionCmd(c *cmd, args []string, w io.Writer) error {
 		case err != nil:
 			return fmt.Errorf("cannot read home schema: %w", err)
 		case *check && (info.Version < info.Oldest || info.Version > info.Latest):
-			return fmt.Errorf("home schema %d is outside this build's range of %d to %d. Keep using a compatible build with this home. For a separate trial install, set both A2P2_HOME and A2P2_INSTALL_DIR to new directories", info.Version, info.Oldest, info.Latest)
+			why := store.ErrNewSchema
+			if info.Version < info.Oldest {
+				why = store.ErrOldSchema
+			}
+			return fmt.Errorf("home schema %d is outside this build's range of %d to %d: %w. To try this build beside it, set both A2P2_HOME and A2P2_INSTALL_DIR to new directories", info.Version, info.Oldest, info.Latest, why)
 		default:
 			report.Schema = &info
 		}

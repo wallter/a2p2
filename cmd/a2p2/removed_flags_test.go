@@ -18,10 +18,11 @@ func TestARemovedFlagNamesWhatReplacedIt(t *testing.T) {
 		{"inbox", []string{"--levels"}, "--levels"},
 		{"inbox", []string{"--all-rooms"}, "--all-rooms"},
 		{"wait", []string{"--all-rooms"}, "--all-rooms"},
-		{"wait", []string{"--notify"}, "--notify"},
+		{"inbox", []string{"--wait", "5"}, "--wait"},
+		{"wait", []string{"--not-from", "x"}, "--not-from"},
 	} {
 		err := run(t.Context(), tc.name, append([]string{"--as", "bob"}, tc.args...))
-		if !errors.Is(err, errUsage) || !strings.HasPrefix(errorText(err), tc.flag+" was removed: ") || tc.flag != "--notify" && !strings.Contains(errorText(err), "a2p2 level --as LABEL") {
+		if !errors.Is(err, errUsage) || !strings.HasPrefix(errorText(err), tc.flag+" ") || !strings.Contains(errorText(err), "--as LABEL") {
 			t.Errorf("%s %v: %v", tc.name, tc.args, err)
 		}
 	}

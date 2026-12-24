@@ -139,18 +139,6 @@ func (s *Store) CheckStaged(req string, n int, sha string, size int64) error {
 	return nil
 }
 
-func (s *Store) StagedHead(req string, n, max int) ([]byte, error) {
-	if !validReqID(req) {
-		return nil, ErrBadPath
-	}
-	f, err := s.openStoreLeaf(false, os.O_RDONLY, 0, "blobs", ".staging", req, strconv.Itoa(n))
-	if err != nil {
-		return nil, fileErr("read", err)
-	}
-	defer f.Close()
-	return io.ReadAll(io.LimitReader(f, int64(max)))
-}
-
 func (s *Store) ScanStaged(req string, n, chunkSize, overlap int, match func([]byte) bool) (bool, error) {
 	if !validReqID(req) || chunkSize <= 0 || overlap < 0 {
 		return false, ErrBadPath

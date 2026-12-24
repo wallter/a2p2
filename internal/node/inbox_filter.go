@@ -4,8 +4,6 @@ import (
 	"context"
 	"slices"
 	"strings"
-
-	"github.com/wallter/a2p2/internal/store"
 )
 
 const (
@@ -14,60 +12,18 @@ const (
 	MaxInboxFilters = 16
 
 	MaxInboxFilterBytes = 256
-
-	ThreadNone = "none"
 )
 
+// inboxFilter picks messages by author and first word, in the rooms given.
 type inboxFilter struct {
-	rooms      []string
-	after      *Entry
-	from       []fromSel
-	notFrom    []fromSel
-	first      []string
-	notFirst   []string
-	signalOnly bool
-	mark       bool
-	wake       bool
+	rooms []string
+	from  []fromSel
+	first []string
 }
 
 type fromSel struct{ label, node string }
 
-func (f inboxFilter) active() bool {
-	return f.mark || f.after != nil || f.selects()
-}
-
-// selects says whether the filter picks messages by author or first word.
-func (f inboxFilter) selects() bool {
-	return len(f.from) > 0 || len(f.notFrom) > 0 || len(f.first) > 0 || len(f.notFirst) > 0
-}
-
-func (o InboxOpts) checkFilters() error {
-	if len(o.Rooms) > 0 && o.Thread != "" {
-		return userErr("rooms cannot be combined with thread")
-	}
-	if o.Snapshot && (o.Mark || o.Thread != "" || o.ThreadAfter != "" || o.OtherAfter != "" || o.MaxBytes != 0 || o.Ceiling != 0) {
-		return userErr("snapshot takes no wait_mark, thread, max_bytes or ceiling: it lists unread mail and records nothing shown")
-	}
-	if o.SignalOnly && !o.Mark {
-		return userErr("signal_only requires wait_mark")
-	}
-	if o.Wake && !o.SignalOnly {
-		return userErr("wake requires signal_only")
-	}
-	if o.Mark && (o.After != "" || o.MaxBytes != 0 || o.Ceiling != 0 || o.Limit != 0) {
-		return userErr("wait_mark takes no after, limit, max_bytes or ceiling: it answers a count and the newest message")
-	}
-	if o.Mark && (o.Thread != "" || o.ThreadAfter != "" || o.OtherAfter != "") {
-		return userErr("wait_mark takes no thread")
-	}
-	if err := CheckInboxFilters(o.From, o.First); err != nil {
-		return err
-	}
-	if err := checkFromList("not_from", o.NotFrom); err != nil {
-		return err
-	}
-	return checkFilterList("not_first", o.NotFirst)
-}
+func (f inboxFilter) active() bool { return len(f.from) > 0 || len(f.first) > 0 }
 
 func inboxRoomNames(rooms []string) ([]string, error) {
 	if len(rooms) > MaxInboxRooms {
@@ -114,27 +70,12 @@ func checkFilterList(name string, values []string) error {
 	return nil
 }
 
-func (s *Surface) filter(ctx context.Context, o InboxOpts, room string) (inboxFilter, error) {
-	if err := o.checkFilters(); err != nil {
-		return inboxFilter{}, err
-	}
-	f := inboxFilter{rooms: o.Rooms, first: normalFirst(o.First), notFirst: normalFirst(o.NotFirst)}
-	var err error
-	if f.from, err = s.fromSelectors(ctx, o.From, room, o.Rooms); err != nil {
+func (s *Surface) filter(ctx context.Context, o InboxOpts, room string) (f inboxFilter, err error) {
+	if err := CheckInboxFilters(o.From, o.First); err != nil {
 		return f, err
 	}
-	if f.notFrom, err = s.fromSelectors(ctx, o.NotFrom, room, o.Rooms); err != nil {
-		return f, err
-	}
-	if o.After == "" {
-		return f, nil
-	}
-	id := o.After
-	if err := s.resolveIDs(ctx, &id); err != nil {
-		return f, err
-	}
-	a, err := s.anchor(ctx, id)
-	f.after = a
+	f = inboxFilter{rooms: o.Rooms, first: normalFirst(o.First)}
+	f.from, err = s.fromSelectors(ctx, o.From, room, o.Rooms)
 	return f, err
 }
 
@@ -197,28 +138,6 @@ func (s *Surface) machinesOf(ctx context.Context, room string, rooms []string) (
 	return out, nil
 }
 
-func (s *Surface) anchor(ctx context.Context, id string) (*Entry, error) {
-	_, id = cutNotice(id)
-	room, err := s.roomOf(ctx, id)
-	if err != nil {
-		return nil, codedErr(ErrorNotFound, "message %s is not held here: give the id of a message a read showed", id)
-	}
-	var a *Entry
-	err = s.m.st.View(ctx, func(rd *store.Reader) error {
-		h, ok, err := rd.Record(room, id)
-		if err != nil || !ok {
-			return err
-		}
-		f := h.Record.Fields()
-		a = &Entry{Created: f.Created, FromNode: h.Record.Author(), Seq: f.Seq, Record: id, ID: id}
-		return nil
-	})
-	if err == nil && a == nil {
-		err = codedErr(ErrorNotFound, "message %s is not held here: give the id of a message a read showed", id)
-	}
-	return a, err
-}
-
 func normalFirst(ws []string) []string {
 	out := make([]string, len(ws))
 	for i, w := range ws {
@@ -231,32 +150,8 @@ func (f inboxFilter) match(e Entry) bool {
 	if !f.active() {
 		return true
 	}
-	if e.Kind != EntryMessage {
-		return false
-	}
-	if f.after != nil && !entryBefore(*f.after, e) {
-		return false
-	}
-	return f.matchesMessage(e.From, e.FromNode, e.Text)
-}
-
-func (f inboxFilter) matchesMessage(from, node, text string) bool {
-	if len(f.from) > 0 && !fromMatches(from, node, f.from) {
-		return false
-	}
-	if fromMatches(from, node, f.notFrom) {
-		return false
-	}
-	if len(f.first) > 0 || len(f.notFirst) > 0 {
-		w := firstWord(text)
-		if len(f.first) > 0 && (w == "" || !slices.Contains(f.first, w)) {
-			return false
-		}
-		if w != "" && slices.Contains(f.notFirst, w) {
-			return false
-		}
-	}
-	return true
+	return e.Kind == EntryMessage && (len(f.from) == 0 || fromMatches(e.From, e.FromNode, f.from)) &&
+		(len(f.first) == 0 || slices.Contains(f.first, firstWord(e.Text)))
 }
 
 func firstWord(text string) string {
@@ -268,19 +163,5 @@ func firstWord(text string) string {
 
 func fromMatches(from, node string, names []fromSel) bool {
 	label, _, _ := strings.Cut(from, "@")
-	for _, n := range names {
-		if n.label == label && (n.node == "" || n.node == node) {
-			return true
-		}
-	}
-	return false
-}
-
-func (f inboxFilter) narrow(es []Entry, skip map[string]bool) []Entry {
-	if !f.active() && len(skip) == 0 {
-		return es
-	}
-	return slices.DeleteFunc(es, func(e Entry) bool {
-		return skip[e.ID] || !f.match(e)
-	})
+	return slices.ContainsFunc(names, func(n fromSel) bool { return n.label == label && (n.node == "" || n.node == node) })
 }

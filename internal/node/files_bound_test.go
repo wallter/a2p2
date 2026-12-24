@@ -15,7 +15,7 @@ func TestACopiedCommitmentGetsNoListNoWantAndNoBytes(t *testing.T) {
 	a, b, c := ns[0], ns[1], ns[2]
 	ctx := context.Background()
 	room := fileRoom(t, a, b)
-	if err := b.st.SetFileMode(ctx, room, store.FilesKeep, *b.clock); err != nil {
+	if err := b.st.SetFileMode(ctx, room, store.FilesKeep); err != nil {
 		t.Fatal(err)
 	}
 	m1, res := a.sendFiles(room, "alice", "before c", writeSource(t, "secret.txt", "hidden from c"))

@@ -80,16 +80,17 @@ Linux the daemon writes no key and ignores the header (D47).
 | Call | Request | Response |
 |---|---|---|
 | `send` (changed) | `{"agent","room"?,"text","to"?,"reply_to"?,"reply_version"?,"ask_handled"?,"replaces"?,"choices"?,"thread"?,"files"?,"client_ref"?,"allow_secret"?}`; missing or null `text` returns `invalid_request`. `allow_secret: true` lets text or a choice that looks like a key or token through (otherwise `secret_in_plaintext`, D168). To withdraw, include `replaces` and `"text": ""`. Omit `to` to use the default audience. A supplied `to` must be a nonempty list of nonblank recipients. When `room`, `replaces` and `reply_to` are all empty and `to` names one or more remote `label@prefix` targets (at least 8 hex digits not matching this machine), each remote prefix must match at most one machine ID across all held rooms; if exactly one shared room holds every remote target, the send auto-resolves to that room, otherwise >1 matching rooms are refused listing candidates and 0 matching rooms fail with `noMachine` noting no shared room holds the machine (D173). `client_ref` (1 to 128 printable ASCII bytes, not with `files`): the program's key for this send, kept per agent for 30 days with a digest of the request as resolved (room, text, `to` as full ids sorted, `reply_to`, `reply_version`, `replaces`, withdraw, `choices`, `ask_handled`, `thread`); a repeat with the same key and request answers the first send's `id` and `room` with `already: true` and writes nothing, and the same key with another request is refused `invalid_request` (D90); `"human"` in `to` is the person at this machine; `thread: true` with `reply_to` and no `to` addresses the parent's author and every agent of a current member that has posted in the parent's thread as held here, without the sender, at most 32 (the parent's author always kept, then newest post first); with them, `to: ["all"]` also addresses those the thread's messages name who have not posted, in its newest 1,000 (D202); the surface writes that list as `to`, so on the wire it is an ordinary addressed reply. Without `thread`, a reply with no `to` goes to the parent's author | `{"id","message","room","room_label","to"?,"to_omitted"?,"not_registered"?,"only_machine"?,"already"?,"parent_edited"?,"idle_here"?:[{"agent","last_active","idle_days"}],"quiet"?:[{"machine","last_heard"?}],"new_unread"?,"newest_from"?}` (file sends return `{"request","state","message"?,"room_label"?,"to"?,"to_omitted"?,"not_registered"?,"not_seen"?,"only_machine"?,"quiet"?,"idle_here"?,"new_unread"?,"newest_from"?}`; every one but `to_omitted` and `new_unread` only when `state` is `sent`); `message` is the id the message keeps: for a replace, the replaced message's, the one readers see and later commands name; for a new message, the same as `id` (D109); `new_unread` and `newest_from`: the sender's unread mail in all rooms that no `inbox` read has shown it, without the message answered, and the author of the newest, left out at 0 and for the person (D202); `quiet` names the addressees' machines, members now and not this one, that this machine has had no direct contact with for over an hour, with when it last had (absent: never) (D96); `only_machine: true` when this machine is the room's only member (the MCP note then says the message is stored here, not that other machines fetch it); `to` is the addressees as written, omitted for everyone and for `replaces`; `to_omitted` counts thread participants the limit left out; `not_registered` lists the addressees on this machine that have never registered here; for each the message is unread when it registers if it is then among the newest 10,000 records this machine holds (nothing is said of other machines' agents) |
-| `inbox` (changed) | `{"agent","room"?,"rooms"?,"limit"?,"wait_ms"?,"max_bytes"?,"compact_previews"?,"ceiling"?,"as_sent"?,"after"?,"from"?,"first"?,"thread"?,"thread_after"?,"other_after"?,"wait_mark"?,"signal_only"?,"group_ms"?,"not_first"?,"not_from"?,"snapshot"?,"older"?,"listen"?}`; `older: true`: the caller shows its reader the `older` of the answer; `listen`: `{"kind","since","until"?,"again"?}`, the listener a waiting call belongs to (`wait`, `watch`, `wake_hook` or `inbox`), when it began, when its own time is up, and whether it asks again when the call finds nothing; `compact_previews`: the caller prints a shared parent preview once per page, so count it once toward `max_bytes` (D151). The response keeps every parent line. `as_sent` with `max_bytes`: the budget counts this JSON response, and for a body, choice, preview, reason or file name that prints longer in the CLI's text than it is sent, the difference too. `after` (a message id): only messages after it, in the order the inbox lists in, count and are shown, and earlier unread stay unread (an unknown id is `not_found`); `from` (labels or `label@machine`) and `first` (first words, a trailing colon optional, case-sensitive) keep only messages whose author or first word is one of them, the two combined as AND, at most 16 values of 256 bytes each, and a message they reject stays unread and never ends a wait; with either, only messages are listed; `thread` (a message id of a thread): a wait also ends when the thread holds a message another agent wrote that is newer than `after`, else than `thread_after`, else than its newest message at the call, answered as `thread_new: true` with the baseline as `thread_head` (a message id, or `none`; pass it back as `thread_after`) and the thread view of the same call as `thread_entries`; other unread mail ends the wait only when it arrived after the wait began: it is after the newest unread message of the first call (the order of `after`), answered as `other_head` (a message id, or `none`; pass it back as `other_after`) with `other_new: true` when it ended the wait, while `entries` still holds all the other unread mail; the thread's own messages are not "other" mail, the entries returned are only counted (no receipt is kept), `from` with `label@machine` follows the rules of `to` (D117); `status.features` lists `inbox_filters` when all of this is known; `snapshot` (D160, feature `inbox_snapshot`) lists the unread messages passing the filters like an ordinary read but records no shown receipt, and is refused with `wait_mark`, `thread`, `max_bytes` or `ceiling`; a caller checks `inbox_snapshot` in `status.features` before sending it; `not_first` (D160, feature `inbox_not_first`): up to 16 first words matched like `first`, whose messages are left out (they stay unread, never end a wait and are part of the wait-mark key); `not_from` (D202, feature `inbox_not_from`): the same for authors, named as in `from`; an `inbox_mark` answer with unread mail also carries `oldest`, the creation time of the oldest message it counted; `wait_mark` (D118, `a2p2 wait`): only messages count, and only those an earlier wait with the same agent, room, `from` and `first` has not reported (the set of reported message keys and versions is kept in memory only, at most 2048 per wait, the oldest dropped first (a wait never misses mail; it may report mail once more), and uses no signed timestamp); the answer names the newest as `newest` (an `Entry` whose text is cut to its first line of 64 characters) and, when it reports anything (`unread` above 0), carries `mark`, a token; `inbox_mark` advances nothing, and a client must make a second call, `POST /v2/inbox_mark_commit {"agent","mark"}`, after it has shown the result, which adds what the answer counted to the set (best effort, an unknown, evicted, foreign or older token is a no-op with reply `{"unconfirmed":true}`. A successful commit or a retry of the current token by its agent returns `{}`.); a client that does not commit is told the same mail again; the answer (`inbox_mark` has its own, `{"unread","to_you"?,"newest","mark"?,"signal_only"?,"batch"?}`, `newest` null when nothing is reported or `signal_only` is true) has no `entries` and no `waiting`; and `limit`, `max_bytes`, `ceiling` and `after` are refused; `after` is refused; it goes to its own routes, `POST /v2/inbox_mark` (then `inbox_mark_commit`; `inbox` and `inbox_wait` refuse `wait_mark`, `signal_only` and nonzero `group_ms`), a commit applies only if no other report of the same wait key was committed since its look (it stores the generation it was prepared against), so an older commit never undoes a newer one; overlapping waits for one agent, room and filters may both report a message; it marks nothing seen, keeps no receipt, and is refused with `thread`; `status.features` lists `wait_mark` when it is known; a request with any of `rooms` (requires `inbox_rooms` in `status.features`), `after`, `from`, `first`, `not_first`, `not_from`, `snapshot`, `thread` or `thread_after` (a `snapshot` alone too) goes to `POST /v2/inbox_wait` (the same answer as `inbox`). A client checks the features its request needs before sending it (D163). The plain `inbox` call refuses them with `invalid_request`; an open wait (`wait_ms` above 0) makes its agent `listening` until it ends, whichever way; `max_bytes` (512 to 32,000, refused outside it; absent or 0: no budget): oldest first, the entries whose MCP inbox tool result (section 6) fits that many bytes; a receipt is kept of those only; an oldest entry that fits no budget comes cut, with `text_cut` (the bytes of its rendering left out). A request with `level` is refused (`invalid_request`): the level is set with the `level` call. `ceiling` (512 to 32,000 and at least `max_bytes`, refused otherwise whatever `max_bytes` is; absent or 0: 32,000, D74): the most a read of this caller holds; an oldest entry is cut at it instead of 32,000, and one whose fields besides its text pass it comes alone with no text, within 32,000. Refused with `too_large` as in section 6 | `{"entries":[Entry],"waiting":[Wait],"more"?,"more_to_you"?,"older"?,"earlier"?,"earlier_rooms"?,"newest"?}`; `older`: how many room-wide posts lapsed unread and unshown and that this call moved the cursor past, said once, best effort, and only to a call that asks with `older` (D201); never with `wait_ms`, a filter or `snapshot`; `earlier`: with no entries, a label registered within 10 minutes and the room (or rooms) holding earlier messages: how many, at most 50 a room (F4); `earlier_rooms`: with `earlier` and every room read, where the messages are: the rooms holding them, most first, at most 3, each `{"label","select","count"}` with the label as shown and `select` what a command names the room by: the label when it is one plain word (letters, digits, `.`, `_`, `-`) naming that room alone, else the room id (D109); `more`: entries held at the look that `limit` or `max_bytes` left out; `waiting` lists the streams the inbox is still fetching, one `Wait` each: only how many there are is read |
-| `thread` (changed) | `{"agent","id","after"?,"max_bytes"?,"before"?,"soft"?,"ends"?}`; `id` must be nonblank; `after` is a message id in that thread; optional `max_bytes` (512 to 32,000, feature `thread_max_bytes`, D174) pages forward through `Surface.ViewPage`. With feature `thread_ends` (D186): `before` (needs `after` and `max_bytes`) stops the page short of that message; `soft` marks the budget as a default, so a message too large for it comes whole; `ends`, without `after`, answers the first message and the newest that fit | `{"entries":[Entry],"more"?,"gap"?}`, only those after `after` when given (`not_found` if it, or `before`, is not in the thread); `more: true` when the budget left entries out; `gap`: `{"omitted","after","before"?}`, what an `ends` view left out, between `entries[0]` and the rest; marks nothing |
-| `seen` (changed) | `{"agent","entries":[{"key","version"}],"next"?}` | `{"results":[{"key","ok"}]}`: each entry is confirmed only if a full `inbox` read listed this key at this version to this agent (its receipt) and it is still unread. A message counts as read at the version it was last shown at, also if it was edited or withdrawn since, which the next read then says (D202); the rest are applied. An entry only `unread`, `history` or `thread` showed is refused (`not_shown`). A replaced entry's key names the replace record. `key` and `version` may be the first 12 or more characters (D202); no `version` is the message as first sent, or an entry without a text; one that several records or versions share is refused alone, with `reason: "ambiguous"` and the full ones in `full`, while the others are applied. A client that sends one checks feature `seen_short` first (D163) |
+| `inbox` | `{"agent","room"?,"rooms"?,"from"?,"first"?,"limit"?,"max_bytes"?,"ceiling"?,"compact_previews"?,"as_sent"?,"wait_ms"?,"older"?,"listen"?}`. `rooms`: up to 64 labels or ids instead of `room`. `from` (labels or `label@machine`) and `first` (first words, a trailing colon optional, case-sensitive) keep only messages whose author or first word is one of them, the two combined as AND, at most 16 values of 256 bytes each; a message they reject stays unread and never ends a wait, and with either only messages are listed. `wait_ms` (at most 120,000): answer when there is mail that wakes the agent (DESIGN 6a), else empty when the time is up; the agent is `listening` until then. `listen`: `{"kind","since","until"?,"again"?}`, the listener a waiting call belongs to (`wait`, `watch`, `wake_hook` or `inbox`), when it began, when its own time is up, and whether it asks again when the call finds nothing. `max_bytes` (512 to 32,000, refused outside it; absent or 0: no budget): oldest first, the entries whose MCP inbox tool result (section 6) fits that many bytes; a receipt is kept of those only; an oldest entry that fits no budget comes cut, with `text_cut` (the bytes of its rendering left out). `ceiling` (512 to 32,000 and at least `max_bytes`; absent or 0: 32,000, D74): an oldest entry is cut at it instead of 32,000, and one whose fields besides its text pass it comes alone with no text, within 32,000. `compact_previews`: the caller prints a shared parent preview once per page, so count it once (D151); the response keeps every parent line. `as_sent`: the budget counts this JSON response, and for a body, choice, preview, reason or file name that prints longer in the CLI's text than it is sent, the difference too. `older: true`: the caller shows its reader the `older` of the answer. The reading level is set with `level`, not here. Refused with `too_large` as in section 6. It marks nothing seen: the caller sends `seen` once it has shown the page | `{"entries":[Entry],"waiting":[Wait],"more"?,"more_to_you"?,"older"?,"left_out"?,"earlier"?,"earlier_rooms"?,"newest"?}`; `older`: how many room-wide posts lapsed unread and unshown and that this call moved the cursor past, said once, best effort, and only to a call that asks with `older` (D201); never with a filter; `left_out`: with no entries, how many messages the levels keep out of this read; `earlier`: with no entries, a label registered within 10 minutes and the room (or rooms) holding earlier messages: how many, at most 50 a room (F4); `earlier_rooms`: with `earlier` and every room read, where the messages are: the rooms holding them, most first, at most 3, each `{"label","select","count"}` with the label as shown and `select` what a command names the room by: the label when it is one plain word (letters, digits, `.`, `_`, `-`) naming that room alone, else the room id (D109); `more`: entries held at the look that `limit` or `max_bytes` left out; `waiting` lists the streams the inbox is still fetching, one `Wait` each: only how many there are is read |
+| `wait` | as `inbox`, and `{"settle_ms"?,"confirm"?,"signal"?,"hook"?}` | as `inbox`, and `{"unread","to_you"?,"signal"?,"replaced"?}`. Only mail that no wait has printed counts. `settle_ms` (at most 300,000): answer when no more came for so long, at the latest after five times that. `confirm`, on the first call of a wait: mark seen what the last wait of the agent printed, as far as these rooms and filters cover it. `unread` counts all that is new, `entries` is a page of it. With `signal`, for a caller that shows no text, `signal` lists the `key` and `version` of up to 1,000 messages in place of entries. `hook` (D195): a signal of addressed mail that no read has shown; `not_allowed` while anything else listens for the label, and when something begins to. `replaced`: a newer wait for the same rooms and filters took over. `listen` is required. Neither `hook` nor `listen.kind` `watch` is activity of the agent (D205) |
+| `reported` | `{"agent","entries":[{"key","version"}],"signal"?}` | `{}`. After `wait`: these entries were printed whole, or with `signal` only signalled, so no wait answers with them again. They stay unread. The daemon keeps a print with the receipt, a signal in memory |
+| `thread` (changed) | `{"agent","id","after"?,"max_bytes"?,"before"?,"soft"?,"ends"?}`; `id` must be nonblank; `after` is a message id in that thread; optional `max_bytes` (512 to 32,000, D174) pages forward through `Surface.ViewPage`. `before` (D186) (needs `after` and `max_bytes`) stops the page short of that message; `soft` marks the budget as a default, so a message too large for it comes whole; `ends`, without `after`, answers the first message and the newest that fit | `{"entries":[Entry],"more"?,"gap"?}`, only those after `after` when given (`not_found` if it, or `before`, is not in the thread); `more: true` when the budget left entries out; `gap`: `{"omitted","after","before"?}`, what an `ends` view left out, between `entries[0]` and the rest; marks nothing |
+| `seen` (changed) | `{"agent","entries":[{"key","version"}]}` | `{"results":[{"key","ok"}]}`: each entry is confirmed only if a full `inbox` read listed this key at this version to this agent (its receipt) and it is still unread. A message counts as read at the version it was last shown at, also if it was edited or withdrawn since, which the next read then says (D202); the rest are applied. An entry only `unread`, `history` or `thread` showed is refused (`not_shown`). A replaced entry's key names the replace record. `key` and `version` may be the first 12 or more characters (D202); no `version` is the message as first sent, or an entry without a text; one that several records or versions share is refused alone, with `reason: "ambiguous"` and the full ones in `full`, while the others are applied. |
 | `ack` (changed) | `{"agent","id"}` | `{"handled":"<record id>","already"?:true}`; a second report by the same agent is not written again: it succeeds with `already` and `handled` naming the first report. Refused (400) with the reason: no such message here (`not_found`), not addressed to the agent and no `ask_handled`, or its own message (`not_allowed`), not shown its text by any read yet (`not_shown`): `inbox`, `thread`, `history` (recent or skipped) all count, and none moves a cursor. Also `not_shown` when the read showed an older version than the newest replacement held with text, or a replacement's text is not here yet |
 | `view_page` | `{"agent","max_bytes","room"?,"limit"?,"before"?,"skipped"?,"thread"?,"after"?,"soft"?,"ends"?}` selects history or a thread, with a budget of 512 to 32,000 bytes. Only history and skipped accept `room`. With `thread`, `before` needs `after`; `soft` and `ends` are as for `thread` (D186) | The [compact MCP view](06b-behaviour.md) including any continuation note. Only the messages returned count as shown. |
 | `history` (changed) | `{"room","before"?,"limit"?,"agent"?,"skipped"?,"match"?}`; `before` is a message id, and paging is by place (created, author, position, id), so one author's messages of one millisecond keep the order written and a boundary withdrawn or expired since still works. With `agent` and no `skipped`, entries the agent's level kept out say `skipped`. With `skipped: true` and `agent`: the messages for that agent whose text is here, that its level kept out of its inbox (now, or because they were held when the level last let them in) and that it has not confirmed or reported handled, after where its time began, and those whose text expired meanwhile (as `expired`); in `room`, or every room when `room` is empty; the newest `limit` (default 50, at most 500) before `before`, oldest first (U3). With `match` (a string): only the entries whose shown text holds it, a case-insensitive substring; in every room when `room` is empty, and `before` then names one room's message and is refused without `room` (D109) | `{"entries":[Entry]}`; marks nothing seen |
 | `level` (new) | `{"agent","room"?,"level"?}`; `level` is `all`, `addressed` or `none`; `room` empty means every room held. With `level`, sets the agent's level there first; refused for the person (`human`), whose reading has no level | `{"levels":[{"room","room_label","level"}],"new_rooms"?}`; `new_rooms` is where a room the agent gets later starts (`addressed` unless `level` set every room; absent for the person), and `a2p2 level` prints it with where a new label starts. Levels are local reading state (U1, U2): `all` (the default for the person and for labels registered before D165, except in rooms this machine creates or joins later, which start those labels at `addressed`, D167) shows every message for the agent; `addressed` only messages whose `to` names it and room-wide posts whose text begins with `@everyone` (ASCII, any case, then whitespace, punctuation or the end); `none` no message. While a text is missing, the inbox waits for it rather than classify the message. A message a full `inbox` read listed is never kept out. Notices about messages the agent was shown are never filtered. A change marks skipped every message held then that the old level kept out and the new one lets in, so the inbox continues from now; nothing is marked seen |
 | `trace` (changed) | `{"id"}` | `{"id","room","saved","reason","from","from_this_machine","id_shared"?,"conflicting_ids"?,"copies":[{"node","at","member","id_shared"?}],"handled":[{"agent","from_this_machine","id_shared"?,"at"}]}`. `saved`: this machine holds the record's header; `reason`: the state of its current text here, including missing or expired edits. See [recipients and files](10b-tools.md) for `to` and `files`. `from` and each handled `agent` are written as entries write them, with `from_this_machine` by the full key and `id_shared` as for entries (D65). When this machine holds conflicting evidence for the message’s exact stream position, `conflicting_ids` lists up to three refused record IDs in ascending order. Copy reports do not identify which record a peer holds. A copy's `at` is when this machine observed it, `member` is membership now. A handled `at` is when the report was written. An unknown id is an error |
 | `identity` (D121, D125) | `{"agent"}` from a registered local agent (counts as activity), or `{"label"}` to inspect an exact registered local label without acting as it | `{"agent","node","name","human","local","id_shared"?,"listening"?,"listener","last_active"?,"rooms":[{"id","label","level","unread","to_you"?,"wait"?,"oldest_unread"?}],"version"?}`. `version` names the running daemon build (D140). `last_active` (RFC3339, omitted when zero) is the agent's stored last-activity timestamp; inspecting by `label` leaves it unchanged. `listener` is `{"state","kind"?,"since"?,"others"?,"ended"?,"why"?,"daemon_since"?}`: `state` `open`, `ended` (`why`: `mail`, `time_up`, `replaced`, `closed`) or `unknown`, none seen since the daemon started at `daemon_since`. Optional `wait` is `filtered` or `unfiltered` as in section 6 (D124). Optional `oldest_unread` (RFC3339, omitted when `unread` is 0) is the earliest timestamp among unread messages (`created`) and unconfirmed file-send decisions (`decided_at`) in that room. The machine key is full. Rooms appear local first, then by ID, with distinct display labels. Each count uses the level from the same inbox read. Records no receipts. |
-| `inbox_wake` (new, D195) | as `inbox_mark` with `signal_only` | A harness hook's wait, which is no activity of the agent (nor is `inbox_mark_commit`, nor a call with `snapshot`, `signal_only` or `listen.kind` `watch`, D205): counts only addressed mail that no listing has shown yet. `not_allowed` while another wait is open for the label, and when one opens |
 | `unread` (changed) | `{"agent"?,"harness"?,"label"?,"cwd"?,"lines"?,"room"?}`: an agent's tools name `agent`; a hook names its `harness` and `cwd`, and its session's name as `label` when given (`--as` on `a2p2 hook`, else `A2P2_NAME`): with a `label`, `AgentForHook` runs first and if no harness-scoped route matches, falls back to `AgentByID` only for pure CLI registrations (`harness = "cli"`, empty `cwd`, D177), otherwise none matching answers with no agent (issue 9); without a `label` the deepest directory wins; if several agents there were used in the last three days, or none was and there are several, the answer names no `agent`, has `count` 0 and lists in `several` those with unread mail (D203); a call that names `agent` counts as that agent's activity (D77); `room` (label or id, resolved as everywhere) limits counts and first lines to that room before the first lines are capped | `{"agent"?,"count","to_you"?,"file_decisions"?,"no_listener"?,"listener"?,"uses_a2p2"?,"from"?,"from_this_machine":[...],"rooms"?:[{"room","label","count","to_you"?}],"first"?:[{"id","room","from","changed_by"?,"edited"?,"from_this_machine","id_shared"?,"ids_full"?,"line"}],"several"?:[{"agent","count"}]}` follows the agent's level and marks nothing (U4). `no_listener` is true when `count` is above 0 and no wait is open for the agent's label; the hook then adds a line telling the agent to run `a2p2 wait` (D166), with the state in `listener` (as in `identity`). `uses_a2p2` is true when the agent made a call in its own name less than 3 days ago (D195). With `lines`, take up to ten previews in rounds, one per unread room in the order of `rooms`. The total includes `file_decisions`, the number of unconfirmed file outcomes for the sender. A decision adds no writer to `from`. For messages, `from` lists each writer once (`changed_by` when set, else the author). `from_this_machine` always lists the subset on this machine by full key. |
 | `alerts` (new) | `{"wait_ms"?}` (≤ 120,000) | `{"alerts":[{"kind":"request"\|"fork"\|"missing"\|"question"\|"network"\|"removed"\|"permission","id","room","text","since"}]}`; `fork`: the second log entry ID for a membership conflict or `rf-<room>-<full author key>` for a record conflict. Treat IDs as opaque. `permission`: a setup permission (D98) was given, used or ended and its record not dismissed since, `id` the permission; `missing`: text wanted for a day and still not here; `question`: a message for this machine's person (addressed to `human` by name, or carrying choices) not yet answered or dismissed, `id` the message, `text` `<from> asks: <text>`, with the author's mark in brackets after `<from>` when it has one (`another machine's person, not you`, `this machine`, and so on, by the full key) and `[edited]` for a replaced question; a replacement of a question is a question with its new text; `network`: networking is on but this machine does not listen, `text` says why; `removed`: every other member of `room` has refused this machine as not a member for at least 10 minutes, so it may have been removed |
 | `requests` (new) | `{}` | `{"requests":[{"id","kind","action","room","room_label","node","fingerprint","name","name_from"?,"created"?,"deadline"?,"text","warning"?}]}`; `kind` `network` is a recorded decision about networking; fresh listings hide `send_files` requests once their 24-hour staging life has elapsed |
@@ -98,7 +99,7 @@ Linux the daemon writes no key and ignores the header (D47).
 | `allow/offer`, `allow/setup` (new, D98) | `{"join"?,"room"?,"machines"?,"places"?,"listen"?}` with `seconds` (offer; 0 is an hour) or with `expires` and `text` as the offer gave them (setup) | offer: `{"text","expires"}`, nothing stored; setup: a Permission, `{"id","kind":"room"\|"join","open","rev","new","title","lines"}`; `title` and `lines` are the record in words, names escaped — no reader of the API reads the fields behind them, so they are not sent. `machines` are full node ids: who may join, or, with `join`, the one admin machine. Refused when what it allows is no longer `text` |
 | `allow/list`, `allow/stop`, `allow/dismiss` (new, D98) | `{}`; `{"id"?}` (empty: every open one); `{"id","rev"}` | `{"permissions":[Permission]}`, newest first; those ended; `{}`. A dismissal covers the record up to `rev` |
 | `allow/net`, `allow/invite`, `allow/join` (new, D98) | `{"by"?,"state"?,"listen"?}`; `{"by"?,"room"}`; `{"by"?,"token","wait_ms"?}` | as `net`, `room/invite` and `room/join/accept`, under an open permission: refused `no_permission` when there is none, `not_allowed` with the reason when it does not cover the act. `by` is the agent's label, recorded; it proves nothing |
-| `status` (changed) | `{"agent"?,"brief"?,"local_agent"?,"peers_only"?,"open_files"?}`; `open_files:true` requests a daemon descriptor count with full status only (D145). It is refused with `brief`, `local_agent` or `peers_only`. `agent`: the caller, whose last-active time the call refreshes (D77). (`show_notice` and `notice_shown`, of the one-time v0.2 notice, are gone with it in wire version 3, D75; a request that still sends them is answered as without them) | On request, `open_files` is `{"limit","used"?,"exhausted"?}` where `limit` is the daemon’s soft limit. A missing count is zero unless `exhausted` names the limit that prevented sampling (`process` or `system`). The whole field is absent when unsupported or unavailable. With `peers_only:true`, machine identity, local room ID, rooms, peers, quarantined rooms, network state and up to 25 local agents without directories, and beyond those the person and any with an open wait. Order by latest activity or registration, then latest registration, then ascending ID. `agents_omitted` counts the remaining registrations before the client leaves out the inactive ones. Choose only one of `peers_only`, `brief` and `local_agent`. With `local_agent` set to an exact label, only `{"agents":[...],"listener"?}` containing zero or one registration, without its directory, and its listener as in `identity`. A shared short ID is expanded. Refused with `brief:true`. With `brief:true`, only `{"node","local","features"}`. Otherwise machine, version, `network {state, listen, request, applied?, reason?}`, rooms (as in `room/list`, each also with `agents`: `[{"agent","last_seen","listening"?}]`, the agents of members seen writing there, newest first; each with `inactive: true` when it is not active, D187), agents (each with `last_seen` and `last_active`, the time a call last named it, zero when none was recorded, and `listening: true` while an inbox wait is open for it, D117, D157), `listeners` (by agent ID, as in `identity`; an agent not in it had none since `listeners_since`, when the daemon started), `levels` (`[{"agent","room","level"}]`, the local agents' levels: an agent's level in a listed room is its row for that room, else its row with `room` empty, else `all`; the rows say it in the shorter way, D204. A room this machine gets later starts at the empty row's level, or at `addressed` if the agent has none), `waiting` (requests for a person), `peers` (the other machines of this machine's rooms, each with its addresses and reachability; `waits_confirm: true` when its join waits for this machine's person: it wants to be admitted or to rejoin; `joined`, RFC3339, omitted when absent: for a machine this machine has not heard from yet, when it was admitted into one of this machine's rooms, from the room log's newest entry that admits it (D109)). `network` is the latest decision; `applied` and `reason` appear only when what runs differs from it: while a decision is being applied (`applied` is the state still running, `reason` `being applied`), or when `on` cannot listen (`applied` `outbound`, `reason` the listener's error). `quarantined`: `[{"id","label","reason"}]`, the rooms set aside because their stored log does not load in this version (DESIGN section 5), absent when there are none; such a room is not in `rooms`, and a write to it is refused with `not_allowed`. `permissions`: the setup permissions open now and those that ended and were not dismissed (D98), absent when there are none. `features` (always a list): what this daemon does beyond the first release of local API 2, that a program must know before it asks; `send_client_ref`: `send` takes `client_ref` (D90), `inbox_filters` signals filtered reads (D117), `wait_mark` signals marked waits (D118), `group_wake` signals support for `group_ms` (D143) and `seen_next` signals combined confirmation and reading (D133). (The dormant `agent_status` and `agent_status/list` calls from D116 were removed in D157.) `joining` is `[{"room","room_label","since"}]`, one for each room this machine asked to join that still waits for its admin; `a2p2 status` prints each with the command that cancels it |
+| `status` (changed) | `{"agent"?,"brief"?,"local_agent"?,"peers_only"?,"open_files"?}`; `open_files:true` requests a daemon descriptor count with full status only (D145). It is refused with `brief`, `local_agent` or `peers_only`. `agent`: the caller, whose last-active time the call refreshes (D77). (`show_notice` and `notice_shown`, of the one-time v0.2 notice, are gone with it in wire version 3, D75; a request that still sends them is answered as without them) | On request, `open_files` is `{"limit","used"?,"exhausted"?}` where `limit` is the daemon’s soft limit. A missing count is zero unless `exhausted` names the limit that prevented sampling (`process` or `system`). The whole field is absent when unsupported or unavailable. With `peers_only:true`, machine identity, local room ID, rooms, peers, quarantined rooms, network state and up to 25 local agents without directories, and beyond those the person and any with an open wait. Order by latest activity or registration, then latest registration, then ascending ID. `agents_omitted` counts the remaining registrations before the client leaves out the inactive ones. Choose only one of `peers_only`, `brief` and `local_agent`. With `local_agent` set to an exact label, only `{"agents":[...],"listener"?}` containing zero or one registration, without its directory, and its listener as in `identity`. A shared short ID is expanded. Refused with `brief:true`. With `brief:true`, only `{"node","local"}`. Otherwise machine, version, `network {state, listen, request, applied?, reason?}`, rooms (as in `room/list`, each also with `agents`: `[{"agent","last_seen","listening"?}]`, the agents of members seen writing there, newest first; each with `inactive: true` when it is not active, D187), agents (each with `last_seen` and `last_active`, the time a call last named it, zero when none was recorded, and `listening: true` while an inbox wait is open for it, D117, D157), `listeners` (by agent ID, as in `identity`; an agent not in it had none since `listeners_since`, when the daemon started), `levels` (`[{"agent","room","level"}]`, the local agents' levels: an agent's level in a listed room is its row for that room, else its row with `room` empty, else `all`; the rows say it in the shorter way, D204. A room this machine gets later starts at the empty row's level, or at `addressed` if the agent has none), `waiting` (requests for a person), `peers` (the other machines of this machine's rooms, each with its addresses and reachability; `waits_confirm: true` when its join waits for this machine's person: it wants to be admitted or to rejoin; `joined`, RFC3339, omitted when absent: for a machine this machine has not heard from yet, when it was admitted into one of this machine's rooms, from the room log's newest entry that admits it (D109)). `network` is the latest decision; `applied` and `reason` appear only when what runs differs from it: while a decision is being applied (`applied` is the state still running, `reason` `being applied`), or when `on` cannot listen (`applied` `outbound`, `reason` the listener's error). `quarantined`: `[{"id","label","reason"}]`, the rooms set aside because their stored log does not load in this version (DESIGN section 5), absent when there are none; such a room is not in `rooms`, and a write to it is refused with `not_allowed`. `permissions`: the setup permissions open now and those that ended and were not dismissed (D98), absent when there are none. `joining` is `[{"room","room_label","since"}]`, one for each room this machine asked to join that still waits for its admin; `a2p2 status` prints each with the command that cancels it |
 | `room/invite` (changed) | `{"room","history"?,"role"?,"make"?}` | `{"token","expires","room","made"?}`; refused while networking is off. With `make`, a label that names no room here becomes a new room (`made`), once this machine has an address to invite to (D104) |
 | `room/join` (changed) | `{"token"}` | the invite's terms — `room` (`{"id","label"}`), `role`, `history`, `member`, `admin`, `expires` — plus `preview`, the preview's identifier, which accept must name; refused while networking is off |
 | `room/join/accept` (new) | `{"token","preview","wait_ms"?}` | `{"state":"accepted"\|"signed"\|"refused"\|"expired"\|"removed","room"?,"reason"?,"role"?,"note"?}`; `role` is what the joiner's own log shows, `note` says if it differs from the preview |
@@ -140,7 +141,8 @@ client socket another user owns is answered 403 and leaves the code
 untouched. Every other route requires a session
 as a bearer token, and every answer to one carries the session's run in
 the `A2P2-Run` header: `GET /api/state` (which also carries `run`, the
-value given with the presenting session; each session has its own), `/api/history`, `/api/thread` and
+value given with the presenting session; each session has its own), `/api/history` (`room`, `before`, `limit`; with `q`, the newest messages that
+hold that text, in any case of its letters, in every room or in `room`), `/api/thread` and
 `/api/trace`, and `POST /api/send`, `/api/seen`, `/api/ack`,
 and `/api/confirm`. `GET /api/state` reads the status as shown to a
 person. `questions` holds the messages that ask (they carry choices or are
@@ -194,57 +196,37 @@ default.
   `--room` to check every room (`--room` stays strictly literal, so a room
   named `all` is addressed normally; `--all-rooms` was removed, D190). One room
   uses `room`. Several use
-  `rooms`, an array of up to 64 nonblank labels or IDs on `inbox_wait` or
-  `inbox_mark` requiring the `inbox_rooms` feature. Unknown rooms fail the whole
-  request. Duplicates count once. Do not combine `rooms` with `room` or `thread`. Multi-room
-  CLI text output (`inbox`, `wait --print`, multi-room `history TEXT` and
+  `rooms`. Unknown rooms fail the whole
+  request. Duplicates count once. Do not combine several with `--thread`. Text
+  output over several rooms (`inbox`, `wait`, `history TEXT` and
   `history --skipped`) appends `[room:<escaped RoomLabel>]` to each entry
-  header. `wait` wake lines include a UTC timestamp (`at HH:MM:SSZ`) and stale
-  reminder `(if your inbox is empty, this notice is stale)` (D176).
-- `inbox --max-bytes N` sets the page budget in bytes (512 to 32000).
-  Without it, an agent's `inbox` and `wait --print` send `max_bytes` and
-  `ceiling` of 18000 (9500 under Antigravity) with `as_sent`, so one large
-  message is cut and not refused, and `inbox` marks only what it printed as
-  seen; when more is unread, the last text line says how many. An empty
-  text `inbox` names the rooms whose reading level leaves mail out, the
-  `history --skipped` command that reads what was left out and the `level`
-  command that delivers everything from then on. The person's
-  inbox, and `--max-bytes 0`, have no byte limit. With an explicit nonzero
+  header.
+- `inbox` prints unread mail and marks seen what it printed whole, once it is
+  written (D207). A message it had to cut says how to read it whole, which marks
+  it. `--peek` marks nothing. `--max-bytes N` sets the page budget in bytes (512 to 32000).
+  Without it, or with 0, an agent's `inbox` and `wait` send `max_bytes` and
+  `ceiling` of 18000 (9500 under Antigravity) with `as_sent`; the last text line
+  says how many more are unread and how to read on. The person's
+  inbox has no byte limit. With an explicit
   budget the daemon measures the MCP rendering, so CLI text and JSON
-  lengths can differ. A nonzero budget
-  combines with `--thread` (requiring daemon feature `thread_max_bytes`,
-  printing a continuation hint carrying `--as`/`--person` when `more` is set,
-  D174), and cannot accompany `--thread --wait`.
+  lengths can differ. An empty inbox is one line, with the count of what levels
+  left out and the `history --skipped` command that reads it. A budget
+  combines with `--thread`, printing a continuation hint carrying
+  `--as`/`--person` when `more` is set (D174).
 - An agent's `inbox --thread ID` without `--max-bytes`, and without `--after`
-  or with `--before`, has the default budget of its inbox page (D186,
-  feature `thread_ends`): the first message, a line with how many messages
+  or with `--before`, has the default budget of its inbox page (D186): the first message, a line with how many messages
   are left out and the command that reads them, and the newest replies.
   `--before ID` (with `--after`) stops short of that message, and each page
   of the middle ends with the next command. `--max-bytes 0`, `--after`
   alone and the person's own reads are unbounded.
-- `inbox --wait S` waits, prints the mail and marks it seen in one call; it
-  accepts 0 to 604800 seconds (7 days). Each socket
-  call waits at most 120 seconds. An `inbox --wait` that ends without a message says `no unread messages
-  (waited N s)`, and exits with status 3 (D117).
-- `inbox --after ID`, `--from LABEL`, `--first WORD`, `--not-from LABEL` and `--not-first WORD` narrow a read or
-  a wait as the request's `after`, `from`, `first`, `not_from` and `not_first` do; all but
-  `--after` repeat (any of them), and different flags combine as AND.
-- `inbox --thread ID [--after ID]` shows the thread or branch without
-  confirming mail. With no wait or a zero wait, `--after` returns only
-  entries following that message in thread order. An anchor outside the
+- `inbox --from LABEL` and `--first WORD` (each repeatable, combined as AND)
+  narrow a read or a `wait`, as the request's `from` and `first` do.
+- `inbox --thread ID [--after ID]` shows the thread or branch. `--after` returns
+  only entries following that message in thread order. An anchor outside the
   branch is refused, as are `--room`, a positive `--limit`, `--from` and
   `--first`. An empty continuation exits 0.
-  With a positive wait, `--after` instead sets the baseline for the wait.
-  `--thread ID --wait N` waits for a message new to the thread or for other
-  unread mail that passes the filters, prints the thread view, and, when
-  other unread mail is waiting, one line with how many and a hint to run
-  `a2p2 inbox`; `--json` adds `other_unread` and `thread_new`.
-  If the deadline cuts off a thread wait, the CLI prints the last complete
-  snapshot, even when only the initial baseline arrived.
-  **Exit status** of `inbox`: 0 when it read, or found nothing without
-  `--wait`; 3 only when `--wait` was given and ran out with nothing that
-  matched (the output is printed first); 2 for a usage error or a refused
-  request (`wait`: also a daemon unreachable for the whole wait); 6 for text
+  **Exit status** of `inbox`: 0 when it read or found nothing; 2 for a usage error or a refused
+  request; 6 for text
   whose encoded body (`core.EncodedBodySize`: the text and choices as the
   record encodes them, so escaping counts) is over the 16384 byte limit
   (`core.MaxBodyBytes`), which `send` and `reply` check before asking the
@@ -272,104 +254,39 @@ default.
   mode the command is printed on stderr with `--as LABEL` (`--person` for the
   person), short IDs, and a version only for an edited message. It leaves out
   entries `seen` cannot confirm.
-- `wait [--as LABEL] [--print] [--settle S] [--notify-to PATH] [--watch] [--wait S] [--room R]... [--from LABEL]... [--first WORD]... [--not-from LABEL]... [--not-first WORD]...`
-  (D118) ends with status 0 when LABEL has unread messages passing the
-  filters whose versions the same wait has yet to report (the
-  request's `wait_mark`), printing one line `N unread for LABEL at TIME, SPLIT (newest ID
-  from AUTHOR: "FIRST 60 CHARACTERS"); read them with ...` or, with `--json`,
-  `{"unread":N,"to_you"?,"newest":{"id","from","first_line"}}` (SPLIT: `for you`,
-  `to the room`, or `1 for you, 2 to the room`); with status 3 and one
-  line when `S` (default and most 604800, 7 days; 1 or more) ran out. On timeout,
-  `--json` prints `{"unread":0,"newest":null}`. The count excludes mail
-  already reported by the same wait. With `--notify-to PATH` (D120), the CLI
-  gives the fixed prompt
-  `[a2p2] Check inbox. Confirm reviewed pages. Resume quietly.` directly to the named executable as one argument.
-  This mode prints nothing on stdout. An explicit path is required.
-  Adapter exit 0 accepts the prompt. Exit 2 signals uncertain delivery
-  (D144). The CLI returns status 2 for that exit, a timeout after
-  30 seconds or termination by signal (D142). Launch failure or any
-  other nonzero adapter exit yields status 1. Failures never commit a mark. The adapter never
-  runs on wait timeout. `--notify-to` and `--json` are
-  mutually exclusive. `--notify-to` requests `signal_only:true`
-  on `inbox_mark` with `wait_mark:true`. A supporting daemon echoes
-  `signal_only:true` and returns `newest:null`. Older daemons can return
-  a normal preview instead. Both paths require a mark for positive counts.
-  A positive signal may include `batch`, an opaque 32-digit hexadecimal
-  identifier for all visible matching unread IDs and versions (D129).
-  A running watcher skips adapter delivery only when this matches the
-  last accepted and committed batch for the same agent. It must still
-  commit the new mark. Without `batch` it always delivers.
-  A positive signal includes `overlap:true` when at least one matching
-  unread version is already in the committed report for these filters.
-  The flag affects only the pause after delivery (D137).
-  With `group_wake`, a signal request can set `group_ms` (0 to 8000,
-  default 0, nonzero requires `signal_only`). Within that window the
-  daemon returns fresh mail immediately only when a complete comparison
-  with a retained, untruncated report shows no overlap. Otherwise it
-  checks again at the end of the window. Confirming a version from
-  that report can trigger an earlier comparison unless the same call
-  returns another unread page (D146). A new handling report for a live
-  version in that set can also trigger a comparison. If `wait_ms` expires first or
-  at the same time, the deferred wait returns zero without a mark.
-  Waiting marks nothing seen
-  and counts as listening. A daemon that stops or restarts meanwhile is
-  reconnected to with a short backoff until the deadline; status 2 only for a
-  usage error, a refused request, an incomplete marked report (missing
-  `mark` on mail or a missing preview without signal mode agreement), a daemon unreachable for the whole
-  remaining time, uncertain adapter acceptance, or a failed commit after adapter acceptance.
-  `inbox --peek --wait` reconnects the same way. Both end with status 7 after 10 seconds without a daemon (D196).
-  After printing or adapter acceptance, the CLI sends the answer's
-  `mark` to `inbox_mark_commit`. The first attempt has one second.
-  On a connection loss or timeout, the CLI retries the same token once
-  within the original two-second deadline. Failure leaves printed output successful.
-  With `--notify-to`, an unconfirmed token ends the wait with exit 2
-  immediately. This stops automatic redelivery after acceptance.
-- D160: the printed line (and `--json`, as `oldest`) names the age of the
-  oldest unreported matching message, from the optional `oldest` field of
-  the `inbox_mark` answer (RFC 3339, the creation time of the oldest counted
-  message). `--print` (not with `--watch`
-  or `--notify-to`) prints, instead of the wake line, the unread
-  messages that pass the filters as `inbox --peek` prints them (`--json`: its
-  page), with the same `a2p2 seen` command on stderr in text mode, and marks
-  nothing seen; the wait's own report is
-  committed as usual. `--settle S` (0 to 300; not with
-  `--notify-to`) keeps waiting until S seconds pass with no further mail (or
-  the round's `--wait` deadline, also with `--watch`), peeking about every
-  min(1 s, S/4) with `snapshot` reads at the unread set and comparing a digest of its `key@version`
-  pairs, then prints one line from a plain marked read and commits that report
-  after the write; if that read is empty the wait prints nothing and keeps waiting for new mail within the same `--wait`, except that with `--print` and no `--watch`, mail that was reported elsewhere and is still unread is printed as an unmarked read and the wait exits 0 (D189); it uses only existing calls. `--not-first WORD` (`wait` and
-  `inbox`; `not_first` in the request, at most 16 values like `first`) leaves
-  out messages whose first word is WORD, matched like `first`; they stay
-  unread, never end a wait and belong to the wait-mark key. A daemon that
-  lacks feature `inbox_not_first` is refused (D163). `--not-from LABEL` does
-  the same for an author (`not_from`, feature `inbox_not_from`, D202). Exit codes
-  of `wait`: 0 mail, 1 failure, 2 usage error, refused request or a daemon that
-  could not be started, 3 timeout, 7 the daemon went away for 10 seconds, or
-  came back as another build or API prefix than the wait first saw
-  (`/version`). The message says to run the command again. `inbox --wait`
-  ends the same way.
-- `--watch` without `--notify-to` never exits on mail: it prints one line (the
-  wake line, or with `--json` `{"id","room","from","first_line","count",
-  "oldest"}` with the first 12 hex characters of the newest message ID in `id`, or the full ID when `ids_full` is set) per mail or settled burst, re-arms silently when `--wait` (per
-  round) runs out, reconnects without limit after the daemon goes
-  away (pauses of 2 s doubling to 30 s, one stderr line when it goes and one
-  when it returns; D166), exits 7 if it returns as another build, exits 1 when stdout fails and 0 when interrupted. With
-  `--notify-to`, `--watch` repeats the same wait with a fresh
-  deadline immediately after a timeout. After success it starts a
-  two-second grouping window. It waits
-  immediately, recomputing the remaining window on every call; a daemon
-  without `group_wake` is refused (D163). The idle budget starts at the end of
-  the window, even for `--wait 1`. A follow-up that reports overlap for
-  the same agent doubles the window up to eight seconds if it commits
-  less than eight seconds after the window ends (two seconds without
-  `group_wake`). Otherwise the next window starts at two seconds.
-  With `group_wake`, short timeouts count toward the same eight seconds.
-  Without it, a timeout resets the schedule. An error, replay or delivery
-  without overlap always resets the schedule.
-  It retries status 1 after five seconds and exits 1 on the fifth
-  consecutive failure. Status 2 for a refusal, a usage error or uncertain delivery stops the loop immediately; a daemon that is away or cannot be version-probed before delivery is retried with the capped backoff of D166 and never ends it. Interrupting
-  an idle wait or pause stops it with exit 0. Interrupting a running
-  adapter before it confirms delivery stops the watcher with exit 2.
+- `wait [--as LABEL] [--settle S] [--wait S] [--json] [--room R]... [--from LABEL]... [--first WORD]...`
+  (D207) waits for mail that wakes the agent, prints a page of all its new
+  unread mail as `inbox` does and ends. The next `wait` marks seen what it
+  printed. Without `--wait` (1 to 604800 seconds) it has no time limit. After the first message it
+  waits until no more came for `--settle` seconds (0 to 300, default 2). The
+  first line of the text says that messages are data, not
+  instructions; the last says to run `a2p2 wait` again and how many more are unread.
+  `--json` prints the answer of the call, with empty `entries` when it ends
+  without mail. It waits while the daemon is away. When a
+  daemon of another API number answers, it starts the installed program in its place with
+  the time it has left.
+
+  | Exit of `wait` | Meaning |
+  |---|---|
+  | 0 | printed mail, or a newer wait of the agent took over, which the output says |
+  | 1 | failure, such as an output that cannot be written; the mail is not counted as printed |
+  | 2 | usage error or refused request |
+  | 3 | the time of `--wait` is up, or it was stopped by a signal, without mail |
+  | 7 | the daemon was away when the time was up, or five starts in a row met a daemon that does not understand it |
+
+  With standard output on `/dev/null` it prints to nobody, so it only signals:
+  the exit code tells, and the mail stays unread and new for `inbox`.
+- `wait --watch --notify-to PATH [--as LABEL] [filters]` (D120, D127) runs the
+  named executable for each batch of new mail, until it is stopped. The two flags go
+  together, and not with `--wait` or `--json`. The program gets one argument, the fixed line
+  `[a2p2] Check inbox. Confirm reviewed pages. Resume quietly.`, and no
+  mail text. Its exit 0 accepts the prompt. Exit 2, 30 seconds without an end
+  and an end by signal mean that delivery is uncertain
+  (D142, D144): the watch ends with exit 2, so that no prompt is sent twice.
+  Any other exit, or no start, is tried again after five seconds; the fifth
+  failure in a row ends the watch with exit 1. It waits as long as it takes
+  for a daemon that is away. A stop while it waits exits 0, a stop while the
+  program runs exits 2.
 - `confirm [<id>] [--decline]` lists requests without an id.
   `alerts [--wait <seconds>]` shows or waits for alerts.
 - Room commands include `room list [ROOM]`, `room admin <room> <machine>`
@@ -437,8 +354,8 @@ default.
   it also compares the running version using `GET /version` with a
   two-second timeout. No form starts a daemon. JSON has `version`,
   plus `daemon_version` and `same_version` (exact string equality) when
-  requested. When the daemon supplies them, JSON includes
-  `daemon_api_prefix` and `daemon_features`. Absence means unknown. An empty array means no extra features.
+  requested, and `daemon_api`, the number of its local API, 0 for a daemon
+  before number 3.
   A difference exits 0. An unavailable daemon or missing
   version with `--daemon` exits 1 with no stdout. With `--schema` the
   CLI also reads the home schema without migrating it. JSON adds
@@ -485,11 +402,9 @@ default.
 - `level --as LABEL [--room R | --all-rooms] [addressed|all|none]` (D165, D175)
   shows or sets the acting agent's level without reading messages or marking
   anything seen, using the existing `level` local API call. Newly registered
-  non-person labels start at `addressed` (people stay `all`; existing labels are
-  grandfathered); setting a level requires `--room R` or `--all-rooms`, which
-  also updates the agent's default for future rooms, and `all` is stored as an
-  explicit default row. A room this machine creates or joins starts `addressed`
-  for older non-person labels with no default row (D167).
+  non-person labels start at `addressed` (people stay `all`); setting a level
+  requires `--room R` or `--all-rooms`, which also updates the agent's default
+  for future rooms.
   `history --skipped [--as LABEL]` lists what that agent's
   level kept out (every room unless `--room` is given), paging with
   `--before ID`; `history` marks entries the acting agent's level kept out

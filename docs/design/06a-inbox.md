@@ -73,7 +73,7 @@ expiry decisions or levels.
 **Confirming from a shell (D161).** `a2p2 inbox --peek` leaves a receipt of
 what it showed, with each entry's key and version in its JSON and, short, in the
 command its text prints; `a2p2 seen --as LABEL ID[@VERSION]...` confirms
-exactly those versions through the same `Seen` as the MCP token and refuses
+exactly those versions and refuses
 one that is not what was shown, so a script that shows the text first and
 confirms afterwards loses no mail, and an edit made in between stays unread.
 IDs and versions may be cut to 12 or more characters (D202, `seen_short.go`).
@@ -95,8 +95,8 @@ Registration and status return the same stored UTC millisecond. Its
 `last_active` is when a call last named it: any local API request that
 carries the agent, whether a tool or the CLI acting as it, and the MCP
 `peers` call, which names its caller. A registration, the calls of the
-wake hook (`inbox_wake`), those of `wait --watch` or a wait with an adapter, a
-`snapshot` and `inbox_mark_commit` are not the agent's own and leave it alone (D205). The daemon keeps when it last wrote each agent's time and,
+wake hook, those of `wait --watch` and `reported` are not the agent's own and
+leave it alone (D205). The daemon keeps when it last wrote each agent's time and,
 within a minute of that, does nothing; otherwise it writes in the
 background, for at most half a second, so a read never waits for the
 database's write lock, and a write that fails is tried again by the next
@@ -174,11 +174,11 @@ session of the agent moved the cursor, perhaps also past the message's withdrawa
 which would then never be told. If nothing is left, the read lists again.
 
 The cursor passes lapsed posts like mail for others, so they pile up for no reader.
-A plain inbox read that asks (`InboxOpts.Older`; no wait, filter or `snapshot`)
+A read or a wait that asks (`InboxOpts.Older`) and has no filter
 and meets some moves the cursors past them (`passLapsed`) and says how many never
 shown they passed, with those its own confirmation passed (`InboxView.Older`). It is best
 effort: if something else moved the cursor first, such as a plain `seen`, the line is
-missing. `inbox --peek`, `wait --print` and a worker's tool, which has no history, don't ask.
+missing. `inbox --peek` and a worker's tool, which has no history, don't ask.
 
 **Counts say whom the mail is for (D201).** `whoami`, `peek`, the hook's
 notice, the wait's line and `status --agent` count the unread mail that names
@@ -291,253 +291,119 @@ sent and the page offers to mark it again
 that sort after its last entry count toward the remaining total without
 growing the page. Earlier entries can still displace it, including those
 from rooms visited later. All authors and recipients participate in the
-short ID check. A marked wait selects the newest fresh match separately.
-Watcher JSON uses the first 12 hex characters of its ID unless `ids_full`
-requires all 64. For a truncated inbox entry the CLI prints the omitted
+short ID check. For a truncated inbox entry the CLI prints the omitted
 byte count and an `a2p2 inbox --thread` command to read the full text.
 
 **Room selection.** On `inbox` and `wait`, repeat `--room` to check several
 rooms or omit it to check every room. The daemon accepts up to 64 nonblank selectors
 per `rooms` array. It resolves each distinct name once before reading,
 rejects unknown rooms and uses the sorted distinct IDs for the
-wait key. Only selected rooms contribute entries, counts and earlier
-history hints. One page budget covers the merged entries. Snapshots and
-`wait --print` use the same selection. Multiple rooms cannot be combined
-with thread or subscription commands. A multi-room inbox wait checks the
-daemon version before waiting and again after an outage. A changed
-version ends the wait before the CLI retries the read.
+filter. Only selected rooms contribute entries, counts and earlier
+history hints. One page budget covers the merged entries. Multiple rooms
+cannot be combined with a thread or `a2p2 level`.
 
-**A long CLI wait (D99).** `a2p2 inbox --wait` accepts up to 7 days.
-Registration starts the daemon if needed. The wait never starts one.
-The CLI repeats calls of at most 120 seconds.
+**When a message counts as read (D207).** One rule for the CLI and MCP: a
+message is read when its text was given whole to the agent.
 
-**A daemon that is stopped or replaced during a wait.** One rule holds for
-`a2p2 wait` without `--watch` and every `a2p2 inbox --wait`, and one type
-(`versionGuard`) applies it. After a lost connection or a shutdown reply
-(`unavailable`) the wait tries again, so a restart or an upgrade to the same
-version goes unnoticed. When no call has succeeded for 10 seconds
-(`waitGone`), or the wait's own time runs out while the daemon is away, it ends
-with exit 7 and says to run the command again, which starts the daemon. When
-another version answers it ends with exit 7 too. Other refusals end it with
-exit 2, and so does a daemon that could not be started at all. A waiting
-command never starts a daemon that was stopped, so `a2p2 stop` holds until
-somebody runs a command or a tool call.
-`wait --watch` differs in one point: it never gives up on a daemon that is away
-(D166). A supervisor that restarts a watch which ended would undo `a2p2 stop`.
+- `inbox` marks what it returned whole, after the CLI has written it. An
+  answer lost after that is found with `recent` or `a2p2 history`.
+- `wait` marks nothing. It reports what it printed (`Surface.Reported`), and
+  the next `wait` of the agent marks that seen (`WaitOpts.Confirm`), as far as
+  its own filters cover it. The agent has had a turn in between. An `inbox`
+  read before that returns the same mail again and marks it. So a wait that
+  nobody read loses nothing.
+- A message cut to fit a page stays unread and leads every page, until a
+  thread view or a page with room for it gives it whole.
+- `--peek`, thread views, history, the hook and every signal mark nothing.
 
-**Waking once per burst (D160).** `a2p2 wait` is a CLI loop over the marked
-wait of D118. `--settle S` holds the first report uncommitted and peeks
-(a `snapshot` read: the unread listing without shown receipts) about every second, comparing a digest
-of the unread key and version pairs; when it has not changed for S seconds, or
-the round's deadline is near, it takes the plain report for count, newest and
-oldest and commits it after the line is written, so a
-burst is one wake. When that final read finds nothing unread, because the
-same agent read the mail (or another wait reported it) during the window, the
-wait prints nothing and goes on waiting until new mail or its own deadline
-(D189): a wake with nothing to read costs the agent a turn. One case still
-wakes: with `--print` (and without `--watch`), when mail of this wait was
-only reported, not read, the wait prints the unmarked read of D160 (D172).
-That is the message that woke it, or any that was not unread when the wait
-began; to tell, the wait lists all unread mail page by page before it starts
-and again after the burst, within its deadline (D189). `--watch` alone repeats that wake forever and
-prints one line each (a timed-out round re-arms silently); `--print` follows
-the wake with an unmarked `inbox` read of the same filters. The daemon only
-adds `not_first` and `not_from` (the reverse of `first` and `from`, in the same filter), `snapshot` (an unread listing that records no shown receipt) and `oldest`
-(the creation time of the oldest message a report counted). A reconnect after
-a daemon restart compares `/version` with the first one seen and ends the
-wait with exit 7 when it differs.
+The state is in the table `shown`, with the version: `how` is 0 for listed, 1
+for printed by a wait and 2 for cut. It survives a restart of the daemon.
 
-**Waiting for what matters (D117).** `a2p2 inbox` can narrow what counts.
-`--after ID` leaves out every message that is not after message ID in the
-order the inbox lists in (created time, machine, position); the earlier
-unread stay unread and untouched, and an unknown ID is an error. `--from`
-(an author's label, or label@machine) and `--first` (the first word of the
-text, case-sensitive, a trailing colon optional) keep only matching
-messages, repeated values meaning any of them and the two flags together
-meaning both. The daemon applies them before it pages, so a wait never ends
-on a message they reject, and the message stays unread. With `--wait`,
-`--thread ID` waits until the thread holds a message another agent wrote
-that is newer than its newest at the start (or than `--after`), or until
-other unread mail that passes the filters arrives, then prints the thread
-view and, when other mail ended it, how many other messages are unread;
-that mail keeps no receipt, since the command did not show it. The daemon
-returns the baseline it fixed at the start of the first call (the thread's
-newest message then, or none), and the CLI carries it, so a reply that lands
-between two calls of a long wait is not missed and the agent's own replies
-never move it. Each look first asks, by index and without reading records,
-for the thread's messages after the baseline that the agent did not write.
-When there are any and a branch is watched, it follows the branch as the
-branch view does and keeps those that are in it. Neither step limits the
-number of replies or the depth. A baseline outside the branch counts by its
-place in the reading order. Messages the thread view hides are skipped; a
-candidate whose text is missing does not end the wait. The options travel
-on their own route, `inbox_wait`.
-The CLI prints the thread view returned by that same call. The CLI checks the features the query needs, once, before it sends
-any of this, and refuses with the restart error when one is missing (D163).
-The options go to `inbox_wait` so that a daemon without the route answers
-404 and is never read as "no filter". A `--wait` that ran
-out with nothing that matched exits with status 3; a read without `--wait`
-that finds nothing exits 0. While an inbox wait is open, from the CLI or
-the MCP `wait_seconds`, the daemon counts the agent as listening, in
-memory only, and drops the count on every way out, a cancelled request
-included; `status`, `peers` and the agent status board show it.
-"After" follows the author's created time: a machine with a badly wrong
-clock can place a message before the one it answers.
+While mail printed by a wait is still unread, the hooks leave it out
+(`hookSilence`, 4 hours): under Antigravity the hook runs on the very turn
+that the wait started. The time covers a long turn, and bounds how long the
+mail of a session that ended without another wait goes unsaid.
 
-**`a2p2 wait` (D118).** The CLI command for waiting without reading. It
-sends the same wait with `wait_mark` to its own route, `inbox_mark`: the daemon keeps, in memory only and
-per agent, room and filters, the set of messages (key and version) a wait
-reported, counts only messages not in it (and only messages, as any filter
-does), and adds to it when the CLI, having printed, commits the answer's token (`inbox_mark_commit`; a lost commit reports the mail once more), answering with `unread` and `newest` (first line
-only) and no entries, page or budget. No signed timestamp orders it. A restart forgets the mark, so
-the first wait afterwards may report old unread mail once. Eviction can
-also repeat a report. The daemon keeps up to 2,048 committed marks and
-2,048 pending reports. They share a limit of 65,536 IDs, with at most
-2,048 per set. Large backlogs can exhaust the shared limit first.
-Sender filters match any listed sender. A wait for `alice` already covers
-`alice@machine`, so adding that address shares the same report history.
-The daemon still checks every machine prefix before dropping redundant
-selectors. A wait for the address alone keeps its own history.
+**`a2p2 wait`.** `Surface.WaitMail` waits for unread mail that no wait has
+printed, and answers once with a page of it as `inbox` would. The CLI prints
+it and ends with exit 0; the agent starts it again. What came in between is
+printed at once, so no order of the two loses mail
+(`TestNoMailIsLostOrRepeatedBetweenWaits`). It waits without limit unless
+`--wait` gives one, in calls of at most 120 seconds.
 
-Small reports use a linear scan. Larger reports from a complete scan
-index each message ID once and check its version in the ordered list.
-An incomplete scan can retain several versions of one message, so its
-index uses both ID and version.
+After the first message that wakes, the daemon answers when no more came for
+`settle_ms` (the CLI sends 2 s), at the latest after five times that and never
+past the caller's own limit. A burst is one turn of the model. If the mail is
+read elsewhere meanwhile, the wait goes on.
 
-The oldest eligible set goes first. Preparing a report protects the
-committed mark it used while enforcing the shared limit. The wait marks
-nothing seen and counts as listening. The CLI (`readInboxRide`) rides out a restart as `inbox --wait` does (above). `wait` prints one
-line, exit 0, or exit 3 when the time ran out. Both outcomes use the
-same JSON fields with `--json`. An expired wait has zero new reports
-and a null newest message. The README's "Waiting for
-messages" is the one statement of the rule.
+Two waits of an agent for the same rooms, authors and first words cover the
+same mail, so the newer one ends the older, which says so with exit 0 and
+tells the agent not to start it again. Waits with other filters stay.
 
-For `--notify-to`, the CLI requests a signal without a
-preview. The daemon applies the same reading rules and filters and tracks
-the same versions. It matches the original sender and the current text
-directly, skipping display headers, late flags, parent lines and file details.
-Both modes share the ordinary wait's mark so switching formats cannot
-repeat the same batch.
+**What wakes an agent (D207).** `roomView.wakes` is the one rule, for `wait`,
+its adapters and the waiting `inbox`. A message that starts with FYI never
+does. Mail to the agent does, as do all mail for the person and everything at
+level `all`. What is left at level `addressed`, a post that starts with
+`@everyone`, wakes an agent that wrote in that room within the last 3 days
+(`IdleAfter`). In a room that two agents use for their talk, a third that only
+reads is not woken by each post; it gets them with its next mail or `inbox`.
+The rule misses two cases. One who wrote there lately is still woken by each
+such post: level `none`, or a room of their own for the two, is the answer. And
+an announcement does not wake an agent that never writes in that room.
 
-With `--watch` (D127) the CLI parses filters once, then repeats the
-adapter wait with a fresh deadline. After a successful handoff and commit
-the watcher immediately listens again on daemons with `group_wake` (D143).
-The CLI gives the daemon the remaining time in a two-second window.
-When fresh mail arrives, a complete scan with no versions from the
-previous report can return at once. Otherwise the daemon unregisters
-the inbox waiter and groups arrivals until the window ends. A separate
-listener registered before the scan can interrupt this pause (D146).
-The listener stays active through grouped rechecks. An idle wait drops
-it and subscribes again before the next scan only if the window is still
-open. It coalesces confirmations of versions in this agent’s committed report
-for these filters. A new handling report also counts the message as
-read. After the write commits, the surface signals the same listener
-with the original ID and the live text version checked during the write.
-This includes reports from replies. Refused or repeated reports and
-messages without live text do not signal. The watcher checks the inbox
-again before preparing a mark. A combined confirmation and read that returns more
-mail leaves the pause in place, even if that page has different filters.
-No recheck extends the deadline. Missing or truncated prior sets
-and streams still fetching keep the pause.
+**A daemon that is stopped or replaced during a wait.** The wait tries again,
+after 2 s growing to 30 s, says nothing, and never starts a daemon, so
+`a2p2 stop` holds until somebody runs a command or a tool call. If the time of
+`--wait` is up while the daemon is away, it ends with exit 7.
 
-The daemon reports overlap when visible matches outnumber fresh ones.
-If the next handoff through commit reports overlap, double the window
-up to eight seconds (D137). Reset to two seconds after a replay, a
-delivery without overlap, or a gap of at least eight seconds beyond
-the window. Short timeouts rearm immediately and count toward the same
-eight seconds. An expired window adds no delay to the next wait.
-A launch failure or nonzero adapter
-exit other than 2 retries from the inbox after five seconds. A timeout
-or signal during handoff (D142) or adapter exit 2 (D144) leaves
-acceptance unknown. This includes a watcher stop that interrupts a running
-adapter. A stop before launch leaves no prompt to check and the watcher
-exits cleanly. Uncertain acceptance and an unconfirmed
-commit both stop the loop with exit 2. The daemon has no adapter path or persistent scheduling state.
+A daemon with another number of the local API refuses the call. The command
+then starts the installed program anew in its place (`exec`; on Windows a
+child whose exit code it passes on), with the same arguments and what is left
+of `--wait`. Linux names a replaced program file "(deleted)", so it takes the
+path as it was before. Up to five such starts may follow each other, for an
+upgrade whose daemon is not up yet; then it ends with exit 7
+(`TestAWaitRefusedByANewDaemonStartsTheNewVersionWithTheTimeLeft`). A daemon
+of another build with the same number is served as before.
 
-Each committed mark keeps its token and agent label until replacement
-or eviction. If the commit reply was lost, retrying that token for the
-same label succeeds without advancing the mark again. The daemon
-reports an unknown, foreign or superseded token as unconfirmed.
-After adapter acceptance this stops the watcher (D120). Printed reports
-remain best effort. For a positive signal the daemon hashes the ordered
-message IDs and winning versions of all visible matches, including
-previously reported ones. After a restart those all count as fresh.
-A running watcher remembers the last batch and agent after a successful
-handoff and commit (D129). On an exact repeat it commits the new token
-silently. The batch ID cannot commit a report or mark a message seen.
+**A signal instead of text (D120, D127).** `a2p2 wait --watch --notify-to PATH`
+runs an adapter with one fixed line, `harness.WakePrompt`, for each batch of new
+mail, and goes on until it is stopped. It sends `signal`: the answer names
+the messages and has no text. After the adapter has accepted, the CLI
+reports them as signalled. The daemon keeps that in memory only, up to 4,000
+versions for a label, and the watch keeps its own list, so that a daemon which
+restarts causes no second signal. While mail of an earlier signal is unread
+the agent is taken to be at work, and the next batch settles four times as long.
+Exit 1 of the adapter, or no start, is tried again after 5 seconds, five times
+in a row at most. Exit 2, 30 seconds without an end, or an end by signal leave
+open whether the prompt was accepted (D142, D144), and end the watch with exit 2
+rather than send it twice. A stop while the adapter runs does the same.
+A plain `wait` with its output sent to /dev/null shows its mail to nobody, so
+it is a signal too: exit 0, and the agent reads with `inbox`.
 
-The daemon filters message headers while walking each room. It keeps
-each matching message’s inbox position and version. The record ID in
-the position doubles as the message key. An edit keeps that ID and
-changes the version. If the first item was previously reported, its
-position in the old batch sets the offset for the rest of the scan.
-A reader can clear the oldest messages without forcing an index lookup
-for every remaining message. Both the scan and the rebuild
-of a partially read batch verify each predicted ID and version and fall
-back to the index on a miss.
-The scanner counts new versions during that walk. Sorting changes their positions
-but preserves the count, so the report can reuse it. When building the
-next mark, the daemon walks back from the end until it has enough new
-versions. If all versions are new it skips the previous index entirely
-during this step.
+At the turn-start event configured for each harness, an exact match of the
+fixed line in the `prompt` field (`lastUserInput` on Antigravity's
+`PreInvocation`, which acts only on a turn's first model call) after trimming
+whitespace skips the unread request. Normal prompts and Stop hooks still check
+unread mail.
 
-After a reader catches up, one remaining match need not
-reserve space for the previous backlog. The first known match suggests
-how much of the previous batch remains, even if the mark overflowed.
-An unknown first match after overflow might be an evicted ID, so the
-scanner reserves the prior size. This estimate affects allocation
-only. Matches from other rooms and earlier positions still count.
-If every matching version is already in the mark, the scan skips sorting
-and keeps the mark for the stability check. Otherwise, the signed record
-ID breaks ties between distinct messages, so sorting needs no stability
-guarantee. Only the newest fresh candidate in each room needs parent
-and file details. The newest of those candidates supplies the preview.
-Machine ID disambiguation still considers every author and addressee.
-If a simultaneous commit or eviction changes the mark during the scan,
-the daemon repeats the selection once under the same wake registration.
-It keeps only the bounded suffix of IDs for a pending report. If the set
-would overflow, it also remembers a fingerprint of the visible IDs and
-versions in inbox order. This includes partial scans where a stream is
-still fetching and its previous reports take up space. An unchanged
-scan stays quiet even when a visible ID fell out of the cache.
+**Narrowing (D117).** `--from` (an author's label, or label@machine) and
+`--first` (the first word of the text, case-sensitive, a trailing colon
+optional) keep only matching messages; repeated values mean any of them, the two
+flags together both. The daemon applies them before it pages, so a wait never
+ends on a message they reject, and that message stays unread. With
+either, only messages count. A machine with a badly wrong clock can place a
+message before the one it answers, because inbox order follows the author's
+time.
 
-With `--notify-to PATH` (D120), the CLI runs a caller-selected
-executable with a fixed prompt as its sole argument. It commits the mark
-only on adapter exit 0. A later wait can retry a failed wake against
-current unread mail. Both modes use the same wait key. Every positive
-report needs a commit token before output or delivery. A preview is
-required unless both sides agree to omit it. After adapter acceptance a
-failed commit returns exit 2 so a watcher stops before it can resend
-the accepted prompt.
-The CLI gives the first commit one second. On a dropped connection or
-timeout it waits 100 ms and retries the same token once within the
-original two-second deadline. The daemon accepts a retry of the current
-committed token even if the first reply never arrived.
-Printed reports still use best-effort commits.
-The line is the same for every room and filter. It contains no report data. At the turn-start
-event configured for each harness, an exact match in the `prompt` field (`lastUserInput` on Antigravity's
-`PreInvocation`, which acts only on a turn's first model call)
-after trimming whitespace skips the unread request. Normal prompts and Stop hooks
-still check unread mail.
-
-The CLI requests the feature list at registration for `wait`, filtered
-inbox reads and thread waits (D135). A missing list triggers a brief
-status check. An explicit list missing a required feature ends the
-command before it can read. After a disconnect the CLI checks status
-again. The thread baseline is still taken only once.
-
-The registration of `wait` is tried again every 5 seconds (that call only; connecting gets the whole deadline, so the daemon-start fallback works), and for a peek wait the outage cap of two minutes covers the first inbox call and any preceding feature probe.
-
-Each call has five seconds beyond its own wait for the socket and reply.
-The overall deadline bounds calls, pauses and retries. At that deadline
-the CLI returns the last empty answer or, if the daemon is away, the
-error. The `wake` hint in `whoami` uses the registered label. Claude Code
-can run a background wait. Antigravity can do so if its shell reports
-completion. Codex needs a watcher with a trusted adapter for the session.
-Its hint points to `--watch --notify-to` and names the recipe for one. An
-interactive Hermes session can run the wait in its terminal tool with
-`notify_on_complete`. That hint discards the wait's output, which quotes mail
-and would enter a user turn. OpenCode and Pi get a manual inbox reminder.
+While a wait is open, from the CLI or the MCP `wait_seconds`, the daemon
+counts the agent as listening, in memory only, and drops it on every way
+out, a cancelled request included. The `wake` hint in `whoami` uses the
+registered label. Claude Code can run a background wait. Antigravity can do so
+if its shell reports completion. Codex needs a watcher with a trusted adapter
+for the session; its hint names the recipe for one. An interactive Hermes
+session can run the wait in its terminal tool with `notify_on_complete`; that
+hint discards the output, which holds mail and would enter a user turn.
+OpenCode and Pi get a manual inbox reminder.
 
 The unread count in `whoami`, a full listing and `Seen` use the same walk
 from the agent's cursor. Only the listing builds parent previews, file
@@ -549,7 +415,7 @@ the same snapshot. A preview shows only `(files sent)` or
 `(files declined)` for the decision. The local API includes
 `file_decisions` in the total and reports that subtotal when nonzero.
 The hook names writers only for the message count.
-Sender and status filters and `a2p2 wait` still match messages only.
+With `--from` or `--first` only messages match.
 
 To confirm a page, the surface first finds rooms for all record keys in
 a single snapshot. The existing room and record ID index answers this
@@ -572,39 +438,43 @@ does not wake a Codex session, and any hook does where the wake hook listens.
 Where only the setting `wake` keeps mail from waking the session, the notice and
 `whoami` say so and name the value that changes it (`harness.SettingNote`).
 
-The wake hook (D195) is `a2p2 hook --harness claude --event Wake`, which Claude
-Code runs at `Stop`, `SessionStart` (a resumed session would else be deaf until
-a turn ends) and `StopFailure` (the model's API failed). A second one for a label
-ends at once. The prompt hook of the turn that a wake starts can end that turn
-before the model runs (`harness.refuseWake`): only there is the permission mode
-known for sure, and only there can a2p2 see that the person had stopped the turn
-before, after which mail starts nothing until the person types. It waits with `inbox_wake`, a route of its own so that an older
-daemon refuses it instead of ignoring what is different.
-Such a wait counts only what level `addressed` admits and what no listing has
-shown at its current version, and its commit keeps what other waits reported.
-`AgentBoard.claimWake` grants it in one step, only if nobody waits for the
-label. An ordinary wait that opens ends it, and both refusals are `not_allowed`,
-on which the hook ends. It commits the report before it starts the turn. If the commit
-is refused because another wait reported first, it keeps waiting. While the
-daemon is away it retries for as long as the session lives, with pauses of 2 s
-growing to 30 s: it cannot tell the session anything without starting a turn,
-and ending would leave it deaf. It goes on at another version that still knows
-`inbox_wake`. If the new one refuses the call, the hook starts one turn, because
-only the end of a turn starts a hook of the new version. A daemon that refuses the call from the start
-wakes nobody. A hook that begins while no daemon answers asks for 10 s, longer
-than a restart takes, and then ends: it cannot tell yet whether the agent uses
-a2p2. `uses_a2p2` in the
-`unread` answer says that the agent made a call in its own name less than 3
-days ago, by its `last_active` (`agentused.go`), so it outlives the daemon. A
+The wake hook (D195, D214) is `a2p2 hook --harness NAME --event Wake`. Claude
+Code runs it at `Stop`, `SessionStart` (a resumed session would else be deaf
+until a turn ends) and `StopFailure` (the model's API failed), Codex at `Stop`.
+In OpenCode, Pi and Hermes a small plugin (`internal/harness/plugins`) starts it
+when a turn ends, and stops it when the person stops the agent.
+
+It is a wait with `hook` set: it counts only mail for the agent or for everyone
+that no read has shown at its current version, and shows no text. The daemon
+grants it only if nothing else listens for the label. An ordinary wait that
+opens ends it, and both refusals are `not_allowed`, on which the hook ends. It
+reports the signal, then starts the turn; if the report is lost, the next hook
+signals the same mail once more. While the daemon is away it retries for as long
+as the session lives, with pauses of 2 s growing to 30 s: it cannot tell the
+session anything without starting a turn, and ending would leave it deaf. If a
+daemon of another local API number comes during its wait, the hook starts one
+turn and ends, because only a turn starts a hook of the new version. A hook
+refused by its first call ends without a word, so it cannot wake the session
+after every turn. A hook that begins while no daemon answers asks for 10 s,
+longer than a restart takes, and then ends: it cannot tell yet whether the agent
+uses a2p2.
+
+Every wake is the one fixed sentence `harness.WakePrompt`. Only the way in
+differs (`cmd/a2p2/hookwake.go`): in Claude Code the hook exits 2; for Codex it
+runs `codex queue` for the `session_id` it got on stdin; for a plugin it prints
+the sentence as a line and stays for the next mail. In Claude Code the prompt
+hook of the turn that a wake starts can end that turn before the model runs
+(`harness.refuseWake`): only there is the permission mode known for sure, and
+only there can a2p2 see that the person had stopped the turn before, after which
+mail starts nothing until the person types. For the others the hook reads the
+setting again before each turn.
+
+`uses_a2p2` in the `unread` answer says that the agent made a call in its own
+name less than 3 days ago, by its `last_active` (`agentused.go`), so it outlives the daemon. A
 daemon that stops writes the times still queued, for at most 1 s. Sessions with
 one label share one mailbox and one waiting hook, so mail wakes only one of
 them. The prompt hook adds no unread notice to such a turn. `harness.Wakes` is the one place
 that looks at the config key `wake` and the permission mode.
-
-One command serves every harness (`cmd/a2p2/hookwake.go`), and only the way it
-starts a turn differs: in Claude Code it exits 2; for Codex it runs `codex queue`
-for the `session_id` it got on stdin; for a plugin it prints one fixed line for
-each wake and stays. A plugin's hook reads the setting again before each line.
 
 Hook summaries use the same walk and writer attribution. They collect
 distinct writers in order across all unread entries, even after the ten
@@ -648,16 +518,14 @@ a message whose list is still to come holds back until the list is stored,
 for at most 1.5 seconds (`FileListHold`) and never past the caller's
 deadline, then answers with what it has. This is in the daemon's wait
 loop, before anything is recorded as shown or reported, so it covers
-`inbox --wait`, `wait` in all its forms, thread waits and the MCP
-`wait_seconds`. The limit counts once per wait, whatever arrives
+`a2p2 wait`, the hook and the MCP `wait_seconds`. The limit counts once per wait, whatever arrives
 meanwhile, and once per message version: the daemon remembers, in memory,
 until when each version holds back reads, so a list that never comes
 delays its message once, and once more after a restart or when more than
 1,024 later ones pushed it out. Only a message on the page that will be
 returned holds back a read. The hold is shorter than the
 5 seconds before a failed list is asked for again. A read without a wait
-never holds back, so the peeks and the final read of `--settle` do not
-(`TestAWaitingInboxReturnsAMessageWithItsFileListWhenTheListComesLater`,
+never holds back (`TestAWaitingInboxReturnsAMessageWithItsFileListWhenTheListComesLater`,
 `TestAFileListThatNeverComesHoldsItsMessageBackOnce`,
 `TestMessagesWithoutTheirListsHoldOtherMailBackForOneLimitInTotal`).
 
@@ -669,13 +537,7 @@ writer, the only inbox it changes.
 
 Each room indexes waits by agent. An inbox wait stores its main
 registration inline. Each additional selected room gets another registration.
-A thread watch also registers under
-its root ID in the thread's room. A local reply wakes watches of that
-root even when the inbox is muted or the reply is addressed to another
-machine. Branch watches check ancestry when they look again. Ordinary
-mail still wakes the agent through its inbox registration. If the watch
-and inbox cover different rooms, the watch also listens for level and
-receipt changes in the thread's room. A wake or cancellation removes all
+A wake or cancellation removes all
 registrations together under one lock.
 
 A waiter whose look has not yet told

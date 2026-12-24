@@ -47,15 +47,11 @@ func (s *Store) AddRoom(ctx context.Context, id, label, createID string, now tim
 }
 
 func (s *Store) Register(ctx context.Context, node, agent string, now time.Time) (bool, error) {
-	_, fresh, err := s.RegisterWithLevel(ctx, node, Agent{Label: agent}, now, false, LevelAll, nil)
+	_, fresh, err := s.RegisterWith(ctx, node, Agent{Label: agent}, now, false, LevelAll, nil)
 	return fresh, err
 }
 
-func (s *Store) RegisterWith(ctx context.Context, node string, a Agent, now time.Time, keepRoute bool, undecided func(*Reader) (map[[2]string]bool, error)) (Agent, bool, error) {
-	return s.RegisterWithLevel(ctx, node, a, now, keepRoute, LevelAll, undecided)
-}
-
-func (s *Store) RegisterWithLevel(ctx context.Context, node string, a Agent, now time.Time, keepRoute bool, defaultLevel string, undecided func(*Reader) (map[[2]string]bool, error)) (Agent, bool, error) {
+func (s *Store) RegisterWith(ctx context.Context, node string, a Agent, now time.Time, keepRoute bool, defaultLevel string, undecided func(*Reader) (map[[2]string]bool, error)) (Agent, bool, error) {
 	agent := a.Label
 	fresh := false
 	err := s.tx(ctx, func(tx *sql.Tx) error {

@@ -35,8 +35,8 @@ func TestAnIdleInboxKeepsItsLookUntilAWrite(t *testing.T) {
 		t.Fatalf("idle inbox walked %d times, want once", n)
 	}
 
-	if err := e.st.SetLevel(t.Context(), "bob", room, func(*store.Reader) (store.LevelPlan, error) {
-		return store.LevelPlan{Level: store.LevelAddressed}, nil
+	if _, err := e.st.SetLevels(t.Context(), "bob", []string{room}, store.LevelAddressed, func(*store.Reader, string) ([]string, error) {
+		return nil, nil
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -91,39 +91,6 @@ func TestAlertSubscriptionWakesOnAnyRoom(t *testing.T) {
 	}
 }
 
-func TestReportedAndFilteredMailDoesNotPollTheBacklog(t *testing.T) {
-	t.Parallel()
-	e := newSurf(t)
-	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
-	e.level(bob, "", store.LevelAll)
-	e.level(carol, "", store.LevelAll)
-	old := e.send(SendInput{Agent: alice, Text: "old"})
-	if v := e.lookCommit(bob, InboxOpts{Mark: true}); v.Unread != 1 {
-		t.Fatal("expected one message before rearming")
-	}
-	looks := e.looks()
-	marked, _ := e.armOpts(bob, InboxOpts{Mark: true})
-	filtered, _ := e.armOpts(carol, InboxOpts{First: []string{"ready"}})
-	time.Sleep(1100 * time.Millisecond)
-	if n := looks.Load(); n != 2 {
-		t.Fatalf("got %d walks for two idle waits, want two", n)
-	}
-
-	e.s.reported.mu.Lock()
-	e.s.reported.dropOldest(true, false, "")
-	e.s.reported.mu.Unlock()
-	select {
-	case r := <-marked.ch:
-		if r.err != nil || r.v.Unread != 1 || r.v.Newest == nil || r.v.Newest.ID != old.ID {
-			t.Fatalf("after eviction: %+v, %v", r.v.Newest, r.err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("mark eviction was missed")
-	}
-	next := e.send(SendInput{Agent: alice, Text: "ready now"})
-	onlyEntry(t, filtered.result(t), next.ID)
-}
-
 func TestUnrelatedDirectMailDoesNotRescanAnIdleInbox(t *testing.T) {
 	t.Parallel()
 	e := newSurf(t)
@@ -167,8 +134,12 @@ func TestDirectMailMarkedEveryoneStillOnlyReachesItsAddressee(t *testing.T) {
 		t.Fatal(err)
 	}
 	readers := []string{all, addressed, person}
+	for _, id := range readers {
+		e.send(SendInput{Agent: id, Text: "takes part"})
+	}
 	var waits []*armedInbox
 	for _, id := range readers {
+		e.read(id)
 		waits = append(waits, e.arm(id, ""))
 	}
 	direct := e.send(SendInput{Agent: alice, To: []string{bob}, Text: "@everyone for bob only"})

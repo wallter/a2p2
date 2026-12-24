@@ -42,7 +42,7 @@ func wantsPair(t *testing.T, bothDial bool) (net *recNet, a, b *wnode, room stri
 		if err := f.Start(context.Background()); err != nil {
 			t.Fatal(err)
 		}
-		if err := n.st.SetFilesAsk(context.Background(), room, false, n.m.now()); err != nil {
+		if err := n.st.SetFilesAsk(context.Background(), room, false); err != nil {
 			t.Fatal(err)
 		}
 		ctx, cancel := context.WithCancel(context.Background())

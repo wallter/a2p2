@@ -61,17 +61,6 @@ func noteLinks(tx *sql.Tx, f core.RecordFields, author string) error {
 	return nil
 }
 
-const headsStep = `
-ALTER TABLE streams ADD COLUMN linked INTEGER NOT NULL DEFAULT 0;
-WITH l AS (
-  SELECT r.room AS room, r.author AS author, j.value ->> 'epoch' AS epoch, max(j.value ->> 'seq') AS seq
-  FROM records r, json_each(CASE WHEN json_valid(CAST(r.hdr AS TEXT)) THEN CAST(r.hdr AS TEXT) ELSE '{}' END, '$.links') j
-  WHERE r.seq = 1
-  GROUP BY 1, 2, 3)
-UPDATE streams SET linked = l.seq FROM l
-  WHERE l.room = streams.room AND l.author = streams.author AND l.epoch = streams.epoch;
-`
-
 func (t *Tx) DeferHeads(on bool) { t.state.deferHeads = on }
 
 func (t *Tx) OverHeads(room string, authors []string) (bool, error) {

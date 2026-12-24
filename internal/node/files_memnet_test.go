@@ -193,7 +193,7 @@ func fileRoom(t *testing.T, a, b *fnode, more ...*fnode) string {
 
 func (n *fnode) askFirst(room string, ask bool) {
 	n.t.Helper()
-	if err := n.st.SetFilesAsk(context.Background(), room, ask, n.m.now()); err != nil {
+	if err := n.st.SetFilesAsk(context.Background(), room, ask); err != nil {
 		n.t.Fatal(err)
 	}
 }

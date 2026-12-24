@@ -35,58 +35,34 @@ func (e *surfEnv) look(agent string, o InboxOpts) InboxView {
 	return v
 }
 
+// wait is one look of a wait for the agent's mail.
+func (e *surfEnv) wait(agent string, o WaitOpts) WaitView {
+	e.t.Helper()
+	v, err := e.s.WaitMail(context.Background(), agent, "", o)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return v
+}
+
+// printed tells the daemon that the agent has this page of a wait.
+func (e *surfEnv) printed(agent string, v WaitView) {
+	e.t.Helper()
+	var reads []store.Read
+	for _, x := range v.Entries {
+		reads = append(reads, store.Read{Key: x.Key, Version: x.Version})
+	}
+	if err := e.s.Reported(context.Background(), agent, reads, false); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
 func (a *armedInbox) still(t *testing.T) {
 	t.Helper()
 	select {
 	case r := <-a.ch:
 		t.Fatalf("the wait ended: %+v %v", r.v, r.err)
 	default:
-	}
-}
-
-func TestInboxAfterLeavesEarlierUnreadUntouchedForAReadAndAPeek(t *testing.T) {
-	t.Parallel()
-	e := newSurf(t)
-	alice, bob := e.agent("alice"), e.agent("bob")
-	m1 := e.send(SendInput{Agent: alice, Text: "one", To: []string{bob}})
-	m2 := e.send(SendInput{Agent: alice, Text: "two", To: []string{bob}})
-	m3 := e.send(SendInput{Agent: alice, Text: "three", To: []string{bob}})
-	v := e.look(bob, InboxOpts{After: m1.ID})
-	if len(v.Entries) != 2 || v.Entries[0].ID != m2.ID || v.Entries[1].ID != m3.ID {
-		t.Fatalf("after m1: %+v", v.Entries)
-	}
-
-	var reads []store.Read
-	for _, x := range v.Entries {
-		reads = append(reads, store.Read{Key: x.Key, Version: x.Version})
-	}
-	if _, err := e.s.Seen(context.Background(), bob, reads); err != nil {
-		t.Fatal(err)
-	}
-	rest := e.inbox(bob)
-	if len(rest) != 1 || rest[0].ID != m1.ID {
-		t.Fatalf("still unread: %+v", rest)
-	}
-}
-
-func TestInboxAfterDoesNotEndAWaitOnOldUnreadMail(t *testing.T) {
-	t.Parallel()
-	e := newSurf(t)
-	alice, bob := e.agent("alice"), e.agent("bob")
-	m1 := e.send(SendInput{Agent: alice, Text: "old", To: []string{bob}})
-	a, _ := e.armOpts(bob, InboxOpts{After: m1.ID})
-	a.still(t)
-	m2 := e.send(SendInput{Agent: alice, Text: "new", To: []string{bob}})
-	onlyEntry(t, a.result(t), m2.ID)
-}
-
-func TestInboxAfterAnUnknownMessageIsAnError(t *testing.T) {
-	t.Parallel()
-	e := newSurf(t)
-	bob := e.agent("bob")
-	_, err := e.s.Inbox(context.Background(), bob, "", InboxOpts{After: strings.Repeat("ab", 16)})
-	if err == nil || !strings.Contains(err.Error(), "not held") {
-		t.Fatalf("err = %v", err)
 	}
 }
 
@@ -136,71 +112,6 @@ func TestAWaitDoesNotEndOnAMessageTheFiltersReject(t *testing.T) {
 
 	if es := e.inbox(bob); len(es) != 2 {
 		t.Fatalf("unread: %+v", es)
-	}
-}
-
-func TestThreadWaitEndsOnAReplyAddressedToAnotherAgent(t *testing.T) {
-	t.Parallel()
-	e := newSurf(t)
-	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
-	root := e.send(SendInput{Agent: bob, Text: "start"})
-	a, _ := e.armOpts(bob, InboxOpts{Thread: root.ID})
-	a.still(t)
-	other := e.send(SendInput{Agent: alice, Text: "other", To: []string{carol}})
-	e.send(SendInput{Agent: alice, Text: "unrelated reply", ReplyTo: other.ID, To: []string{carol}})
-	if a.woken() {
-		t.Fatal("traffic in another thread woke the watch")
-	}
-	e.send(SendInput{Agent: alice, Text: "reply", ReplyTo: root.ID, To: []string{carol}})
-	r := <-a.ch
-	if r.err != nil || !r.v.ThreadNew || len(r.v.Entries) != 0 {
-		t.Fatalf("%+v %v", r.v, r.err)
-	}
-}
-
-func TestThreadWaitEndsOnOtherUnreadMail(t *testing.T) {
-	t.Parallel()
-	e := newSurf(t)
-	alice, bob := e.agent("alice"), e.agent("bob")
-	root := e.send(SendInput{Agent: bob, Text: "start"})
-	a, _ := e.armOpts(bob, InboxOpts{Thread: root.ID})
-	m := e.send(SendInput{Agent: alice, Text: "other", To: []string{bob}})
-	r := <-a.ch
-	if r.err != nil || r.v.ThreadNew {
-		t.Fatalf("%+v %v", r.v, r.err)
-	}
-	onlyEntry(t, r.v.Entries, m.ID)
-
-	if es := e.inbox(bob); len(es) != 1 {
-		t.Fatalf("unread: %+v", es)
-	}
-}
-
-func TestThreadWaitIgnoresTheAgentsOwnReplyAndTimesOut(t *testing.T) {
-	t.Parallel()
-	e := newSurf(t)
-	bob := e.agent("bob")
-	root := e.send(SendInput{Agent: bob, Text: "start"})
-	a, _ := e.armOpts(bob, InboxOpts{Thread: root.ID, Wait: 300 * time.Millisecond})
-	e.send(SendInput{Agent: bob, Text: "my own", ReplyTo: root.ID})
-	r := <-a.ch
-	if r.err != nil || r.v.ThreadNew || len(r.v.Entries) != 0 {
-		t.Fatalf("%+v %v", r.v, r.err)
-	}
-}
-
-func TestThreadWaitAfterCountsAReplyHeldAlready(t *testing.T) {
-	t.Parallel()
-	e := newSurf(t)
-	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
-	root := e.send(SendInput{Agent: bob, Text: "start"})
-	r1 := e.send(SendInput{Agent: alice, Text: "r1", ReplyTo: root.ID, To: []string{carol}})
-	e.send(SendInput{Agent: alice, Text: "r2", ReplyTo: root.ID, To: []string{carol}})
-	if v := e.look(bob, InboxOpts{Thread: root.ID}); v.ThreadNew {
-		t.Fatalf("without after, what is held is not new: %+v", v)
-	}
-	if v := e.look(bob, InboxOpts{Thread: root.ID, After: r1.ID}); !v.ThreadNew {
-		t.Fatalf("after r1, r2 is new: %+v", v)
 	}
 }
 
@@ -260,26 +171,6 @@ func TestListeningShowsInTheStatusAndTheAgentBoard(t *testing.T) {
 	}
 }
 
-func TestThreadWaitKeepsItsBaselineAcrossCallsWithTheHeadOfTheFirstAnswer(t *testing.T) {
-	t.Parallel()
-	e := newSurf(t)
-	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
-	root := e.send(SendInput{Agent: bob, Text: "start"})
-	first := e.look(bob, InboxOpts{Thread: root.ID})
-	if first.ThreadNew || first.ThreadHead != root.ID {
-		t.Fatalf("%+v", first)
-	}
-
-	reply := e.send(SendInput{Agent: alice, Text: "late", ReplyTo: root.ID, To: []string{carol}})
-	if v := e.look(bob, InboxOpts{Thread: root.ID}); v.ThreadNew {
-		t.Fatalf("a call without the baseline starts afresh: %+v", v)
-	}
-	v := e.look(bob, InboxOpts{Thread: root.ID, ThreadAfter: first.ThreadHead})
-	if !v.ThreadNew || v.ThreadHead != root.ID || len(v.ThreadEntries) != 2 || v.ThreadEntries[1].ID != reply.ID {
-		t.Fatalf("%+v", v)
-	}
-}
-
 func TestTwoWaitsForOneAgentCountTwiceAndEachEndsItsOwn(t *testing.T) {
 	t.Parallel()
 	e := newSurf(t)
@@ -300,112 +191,6 @@ func TestTwoWaitsForOneAgentCountTwiceAndEachEndsItsOwn(t *testing.T) {
 	}
 	if e.s.Listening("bob") {
 		t.Fatal("bob listens after both waits ended")
-	}
-}
-
-func TestMailCountedByAThreadWatchIsRefusedBySeenUntilANormalRead(t *testing.T) {
-	t.Parallel()
-	e := newSurf(t)
-	alice, bob := e.agent("alice"), e.agent("bob")
-	root := e.send(SendInput{Agent: bob, Text: "start"})
-	m := e.send(SendInput{Agent: alice, Text: "other", To: []string{bob}})
-	v := e.look(bob, InboxOpts{Thread: root.ID})
-	onlyEntry(t, v.Entries, m.ID)
-	res, err := e.s.Seen(context.Background(), bob, []store.Read{{Key: v.Entries[0].Key, Version: v.Entries[0].Version}})
-	if err != nil || res[0].Confirmed || res[0].Reason != SeenNotShown {
-		t.Fatalf("%+v %v", res, err)
-	}
-	if es := e.read(bob); len(es) != 1 {
-		t.Fatalf("a normal read still shows and confirms it: %+v", es)
-	}
-}
-
-func TestUnreadRepliesOfTheWatchedThreadAreNotOtherMail(t *testing.T) {
-	t.Parallel()
-	e := newSurf(t)
-	alice, bob := e.agent("alice"), e.agent("bob")
-	root := e.send(SendInput{Agent: bob, Text: "start"})
-	e.send(SendInput{Agent: alice, Text: "an old unread reply", ReplyTo: root.ID, To: []string{bob}})
-	v := e.look(bob, InboxOpts{Thread: root.ID, Wait: 150 * time.Millisecond})
-	if len(v.Entries) != 0 || v.ThreadNew || v.More != 0 {
-		t.Fatalf("%+v", v)
-	}
-	if len(v.ThreadEntries) != 2 {
-		t.Fatalf("the view comes with the answer: %+v", v.ThreadEntries)
-	}
-}
-
-func TestTheThreadBaselineIsFixedAtTheStartAndOwnRepliesNeverMoveIt(t *testing.T) {
-	t.Parallel()
-	e := newSurf(t)
-	bob := e.agent("bob")
-	e.agent("alice")
-	root := e.send(SendInput{Agent: bob, Text: "start"})
-	first := e.look(bob, InboxOpts{Thread: root.ID})
-	if first.ThreadHead != root.ID {
-		t.Fatalf("%+v", first)
-	}
-	e.send(SendInput{Agent: bob, Text: "my own", ReplyTo: root.ID})
-	v := e.look(bob, InboxOpts{Thread: root.ID, ThreadAfter: first.ThreadHead})
-	if v.ThreadNew || v.ThreadHead != root.ID {
-		t.Fatalf("an own reply moved the baseline: %+v", v)
-	}
-}
-
-func TestAnEmptyThreadBaselineCountsEveryoneElsesMessage(t *testing.T) {
-	t.Parallel()
-	e := newSurf(t)
-	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
-	root := e.send(SendInput{Agent: bob, Text: "start"})
-	e.send(SendInput{Agent: alice, Text: "r", ReplyTo: root.ID, To: []string{carol}})
-	if v := e.look(bob, InboxOpts{Thread: root.ID, ThreadAfter: ThreadNone}); !v.ThreadNew || v.ThreadHead != ThreadNone {
-		t.Fatalf("%+v", v)
-	}
-}
-
-func TestAFilteredReadNeverCountsANoticeEvenWithAfterAlone(t *testing.T) {
-	t.Parallel()
-	e := newSurf(t)
-	alice, bob := e.agent("alice"), e.agent("bob")
-	m0 := e.send(SendInput{Agent: alice, Text: "first", To: []string{bob}})
-	m1 := e.send(SendInput{Agent: alice, Text: "second", To: []string{bob}})
-	e.read(bob)
-
-	e.send(SendInput{Agent: alice, Replaces: m1.ID})
-	hasNotice := func(es []Entry) bool {
-		for _, x := range es {
-			if x.Kind != EntryMessage {
-				return true
-			}
-		}
-		return false
-	}
-	if !hasNotice(e.inbox(bob)) {
-		t.Fatalf("an unfiltered read must list the notice: %+v", e.inbox(bob))
-	}
-	if v := e.look(bob, InboxOpts{After: m0.ID}); len(v.Entries) != 0 {
-		t.Fatalf("a notice counted: %+v", v.Entries)
-	}
-	if !hasNotice(e.inbox(bob)) {
-		t.Fatal("the notice stays unread")
-	}
-}
-
-func TestAThreadOfMoreRepliesThanOneLookReadsStillSeparatesItsMailFromOthers(t *testing.T) {
-	t.Parallel()
-	e := newSurf(t)
-	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
-	root := e.send(SendInput{Agent: bob, Text: "start"})
-	for i := 0; i < manySiblings; i++ {
-		e.send(SendInput{Agent: alice, Text: "unread reply", ReplyTo: root.ID, To: []string{bob}})
-	}
-	v := e.look(bob, InboxOpts{Thread: root.ID, Wait: 100 * time.Millisecond})
-	if len(v.Entries) != 0 || v.More != 0 || v.ThreadNew {
-		t.Fatalf("old replies are not other mail: %d entries, %+v", len(v.Entries), v.ThreadNew)
-	}
-	e.send(SendInput{Agent: alice, Text: "fresh", ReplyTo: root.ID, To: []string{carol}})
-	if v := e.look(bob, InboxOpts{Thread: root.ID, ThreadAfter: v.ThreadHead}); !v.ThreadNew {
-		t.Fatal("a fresh reply is found past the first page")
 	}
 }
 

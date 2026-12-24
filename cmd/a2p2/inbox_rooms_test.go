@@ -3,10 +3,8 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"net/http"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/wallter/a2p2/internal/localapi"
@@ -19,9 +17,9 @@ func TestInboxRoomFlagsAndByteBounds(t *testing.T) {
 		{"--max-bytes", "-1"},
 		{"--max-bytes", "511"},
 		{"--max-bytes", "32001"},
-		{"--max-bytes", "512", "--thread", "id", "--wait", "1"},
+		{"--thread", "id", "--limit", "1"},
 		{"--room", " "},
-		{"--room", "a", "--room", "b", "--thread", "id", "--wait", "1"},
+		{"--room", "a", "--room", "b", "--thread", "id"},
 	} {
 		if err := inbox(newCmd(t.Context(), "inbox"), args); !errors.Is(err, errUsage) {
 			t.Errorf("%v: %v", args, err)
@@ -82,84 +80,13 @@ func TestInboxMaxBytesPagesSelectedRooms(t *testing.T) {
 	}
 }
 
-func TestWaitPrintAndSettleKeepSelectedRooms(t *testing.T) {
-	t.Parallel()
-	f := &flakyDaemon{onSnapshot: func(path string, q localapi.InboxReq) {
-		if path != localapi.Prefix+"inbox" || !slices.Equal(q.Rooms, []string{"team", "local"}) {
-			t.Errorf("snapshot on %s with rooms %v", path, q.Rooms)
-		}
-	}}
-	f.version.Store("t")
-	d := newDaemonForCLIWith(t, f.wrap)
-	registerBob(t, d)
-	if _, err := d.s.CreateRoom(t.Context(), "outside"); err != nil {
-		t.Fatal(err)
-	}
-	d.mailBob(t, "alice", "one")
-	alice, err := d.s.Register(t.Context(), "test", "alice", "/w/alice")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, room := range []string{"team", "outside"} {
-		if _, err := d.s.Send(t.Context(), node.SendInput{Agent: alice.ID, Room: room, Text: room, To: []string{"bob"}}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--room", "team", "--room", "local", "--wait", "5", "--settle", "1", "--print", "--json")
-	var page localapi.InboxResp
-	if err != nil || json.Unmarshal([]byte(out), &page) != nil || len(page.Entries) != 2 || strings.Contains(out, "outside") {
-		t.Fatalf("%s %v", out, err)
-	}
-	if f.peeks.Load() == 0 {
-		t.Fatal("no snapshot during settle")
-	}
-}
-
-func TestInboxRoomsRefuseReplacementDuringWait(t *testing.T) {
-	t.Parallel()
-	var calls atomic.Int32
-	f := &flakyDaemon{}
-	f.version.Store("initial")
-	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
-		return f.wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == localapi.Prefix+"inbox" && calls.Add(1) == 1 {
-				f.version.Store("replacement")
-				http.Error(w, `{"error":"restart","code":"unavailable","retryable":true}`, http.StatusServiceUnavailable)
-				return
-			}
-			h.ServeHTTP(w, r)
-		}))
-	})
-	registerBob(t, d)
-	d.mailBob(t, "alice", "pending")
-	out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--room", "local", "--room", "team", "--wait", "121")
-	if !errors.Is(err, errDaemonUpgraded) || out != "" || calls.Load() != 1 {
-		t.Fatalf("calls %d, output %q, error %v", calls.Load(), out, err)
-	}
-}
-
 func TestInboxMaxBytesReportsTruncatedText(t *testing.T) {
 	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	id := d.mailBob(t, "alice", strings.Repeat("\x7f", 12000))
 	out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--max-bytes", "32000")
-	if err != nil || !strings.Contains(out, "bytes omitted") || !strings.Contains(out, "a2p2 inbox --thread "+id[:12]) {
+	if err != nil || !strings.Contains(out, "bytes left out") || !strings.Contains(out, "a2p2 inbox --thread "+id[:12]) {
 		t.Fatalf("error %v, output tail %q", err, out[max(0, len(out)-250):])
-	}
-}
-
-func TestWatchJSONUsesFullIDForCollisions(t *testing.T) {
-	t.Parallel()
-	id := strings.Repeat("ab", 32)
-	for _, full := range []bool{false, true} {
-		b := burst{newest: localapi.Entry{ID: id, IDsFull: full}}
-		want := id[:12]
-		if full {
-			want = id
-		}
-		if got := b.watchLine("").ID; got != want {
-			t.Fatalf("IDsFull %t: got %s, want %s", full, got, want)
-		}
 	}
 }

@@ -20,7 +20,7 @@ Connect another computer
 
 Talk
   a2p2 inbox                 read new messages
-  a2p2 wait --as NAME        wait for new mail without reading it (run it in the background)
+  a2p2 wait --as NAME        wait for new mail and print it (run it in the background)
   a2p2 send TEXT             --room R, --to AGENT@MACHINE, --reply-to ID, --file PATH
   a2p2 reply ID TEXT         reply in-thread and mark the original handled
   a2p2 history [WORD]        earlier messages, or those whose text holds WORD, every room
@@ -79,32 +79,22 @@ Talking (as the person at a terminal, or --as <label> for a script)
   a2p2 fetch SHA384 [--room R] [--message ID] [--wait SECONDS]
                                   copy a verified file of a message you were shown; never opened.
                                   Default wait is 30 seconds. --wait 0 allows one second for a download.
-  a2p2 inbox [--room R]... [--wait SECONDS] [--limit N] [--max-bytes N] [--peek]
-                                  Repeat --room for several rooms, or omit --room for every room.
-                                  --max-bytes budgets the page (512 to 32000). Default: 18000 for an agent
-                                  (9500 under Antigravity), no limit for the person. 0 is no limit.
-                                  Read unread messages. Use --peek to leave them unread.
-                                  An empty wait exits 3. Without --wait, finding nothing exits 0.
+  a2p2 inbox [--room R]... [--limit N] [--max-bytes N] [--peek] [--from LABEL]... [--first WORD]...
+                                  Read unread messages; --peek leaves them unread.
+                                  An agent gets a page (18000 bytes, 9500 under Antigravity); the last line
+                                  says how many more there are. --from (LABEL or LABEL@MACHINE) and
+                                  --first (DONE or DONE:) choose; other messages stay unread.
   a2p2 inbox --thread ID [--after ID] [--max-bytes N]
-                                  Show a thread or branch without marking it read. Use --after to
+                                  Show a thread or branch, read or not. Use --after to
                                   continue from the last message you saw, and --max-bytes to page it.
-  a2p2 inbox --thread ID --wait SECONDS [--after ID] [--room R] [--from LABEL] [--first WORD]
-                                  Wait for a reply or other matching mail. Here --after sets the
-                                  starting point for the wait. The output includes the full thread.
-  a2p2 inbox --after ID [--from LABEL] [--first WORD]
-                                  Only messages after message ID, from that author (LABEL or LABEL@MACHINE),
-                                  or opening with that word (DONE or DONE:); each repeatable. Others stay unread.
-                                  --not-first WORD (repeatable) is the reverse, as --not-from LABEL is of --from.
-  a2p2 wait [--as LABEL] [--print] [--settle SECONDS] [--notify-to PATH] [--watch] [--wait SECONDS] [--room R]... [--from LABEL] [--first WORD] [--not-from LABEL] [--not-first WORD]
-                                  Repeat --room for several rooms, or omit --room for every room.
-                                  Wait up to 7 days by default for unreported mail, including edits.
-                                  Mail stays unread. Exit 0 on mail, 3 on timeout, 7 if the daemon was upgraded meanwhile.
-                                  The line names how old the oldest unread message is. --not-from LABEL and --not-first WORD skip mail.
-                                  --print shows the unread messages (nothing marked seen) and the IDs for a2p2 seen.
-                                  --settle S waits for S quiet seconds after the first mail, so a burst is one wake.
-                                  --notify-to PATH gives the prompt to your adapter. Adapter exits 0 if accepted, 1 to retry, 2 if uncertain.
-                                  Add --watch to repeat after delivery or timeout until interrupted.
-                                  --watch alone never exits on mail: one line per mail or burst (--json: one object each with a 12-character id or the full id on collision).
+  a2p2 wait [--as LABEL] [--settle SECONDS] [--wait SECONDS] [--room R]... [--from LABEL]... [--first WORD]...
+                                  Wait for new mail, print it and end. Run it again: that marks seen what it
+                                  printed and waits for more. It waits until mail comes and then
+                                  2 s for the rest of a burst (--settle, 0 to 300). With --wait it ends
+                                  with exit 3 when the time is up without mail.
+  a2p2 wait --as LABEL --watch --notify-to PATH
+                                  For a program that wakes an agent: run PATH for each batch of new mail.
+                                  It exits 0 if accepted, 1 to retry, 2 if uncertain, which ends the watch.
   a2p2 history [TEXT] [--room R] [-n 50] [--before ID] [--skipped --as LABEL]
                                   At most 500 messages per call. --skipped lists what that agent's level kept
                                   out of its inbox. Without --as or --person, no shown-text receipt is kept

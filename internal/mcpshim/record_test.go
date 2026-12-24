@@ -222,7 +222,7 @@ func TestWhoamiOnAnOlderDaemonRefusesToRestart(t *testing.T) {
 	}
 }
 
-func TestQuietInboxSkipsStatusAndKeepsConfirmation(t *testing.T) {
+func TestQuietInboxSkipsStatus(t *testing.T) {
 	t.Parallel()
 	direct, home := startDaemonHome(t)
 	setLevelAll(t, direct, "test", "reader")
@@ -254,18 +254,17 @@ func TestQuietInboxSkipsStatusAndKeepsConfirmation(t *testing.T) {
 	}
 	writer := newWriter(t, direct, "writer")
 	writer.send(localapi.SendReq{Text: "READY for review"})
-	page, raw := readHeld(t, reader, "")
-	if len(page.Messages) != 1 || page.Seen == "" || !strings.Contains(raw, notice) || !strings.Contains(raw, `"local":true`) {
-		t.Fatalf("mail lost notice, token or room: %s", raw)
+	page, raw := readHeld(t, reader)
+	if len(page.Messages) != 1 || !strings.Contains(raw, notice) || !strings.Contains(raw, `"local":true`) {
+		t.Fatalf("mail lost notice or room: %s", raw)
 	}
-	for _, args := range []map[string]any{{"recent": 2}, {"recent": 2, "max_bytes": 512}, {"peek": true}} {
+	for _, args := range []map[string]any{{"recent": 2}, {"recent": 2, "max_bytes": 512}, {"recent": 1}} {
 		if s := ok(t, reader, "inbox", args); !strings.Contains(s, notice) || !strings.Contains(s, "READY for review") {
 			t.Errorf("missing message or notice for %v: %s", args, s)
 		}
 	}
-	_, ack := readHeld(t, reader, page.Seen)
-	if ack != `{"confirmed":1,"messages":[]}` {
-		t.Errorf("confirmation: %d bytes %s", len(ack), ack)
+	if _, next := readHeld(t, reader); next != `{"messages":[]}` {
+		t.Errorf("after the page: %d bytes %s", len(next), next)
 	}
 	if s := ok(t, reader, "inbox", map[string]any{"wait_seconds": 1}); s != `{"messages":[],"waited":true}` {
 		t.Errorf("timeout: %s", s)
@@ -275,93 +274,6 @@ func TestQuietInboxSkipsStatusAndKeepsConfirmation(t *testing.T) {
 	}
 	if s := ok(t, reader, "inbox", map[string]any{"peek": true, "level": "all"}); !strings.Contains(s, notice) || !strings.Contains(s, `"local":true`) {
 		t.Errorf("peek with level needs room and notice: %s", s)
-	}
-	writer.send(localapi.SendReq{Text: "second review"})
-	next, _ := readHeld(t, reader, "")
-	got := ok(t, reader, "inbox", map[string]any{"peek": true, "seen": next.Seen})
-	if got != `{"confirmed":1,`+quietPeek[1:] {
-		t.Errorf("peek confirmation: %s", got)
-	}
-}
-
-func TestImmediateConfirmationReturnsNextPageInOneCall(t *testing.T) {
-	t.Parallel()
-	direct, home := startDaemonHome(t)
-	setLevelAll(t, direct, "test", "reader")
-	c, rec := record(t, daemon.SockPath(home))
-	reader := connect(t, c, "reader")
-	agentID(t, reader)
-	writer := newWriter(t, direct, "writer")
-	for _, s := range []string{"READY one", "later", "READY two"} {
-		writer.send(localapi.SendReq{Text: s})
-	}
-	first, _ := readPage(t, reader, map[string]any{"limit": 1, "max_bytes": 512})
-	if len(first.Messages) != 1 || first.Messages[0].Text != "READY one" || first.More != 2 || first.Seen == "" {
-		t.Fatal(first)
-	}
-	second, raw := readPage(t, reader, map[string]any{"seen": first.Seen, "first": []string{"READY"}, "max_bytes": 512})
-	if len(second.Messages) != 1 || second.Messages[0].Text != "READY two" || len(raw) > 512 || second.Seen == "" || !strings.Contains(raw, `"confirmed":1`) {
-		t.Fatal(raw)
-	}
-	third, raw := readPage(t, reader, map[string]any{"seen": second.Seen})
-	if len(third.Messages) != 1 || third.Messages[0].Text != "later" || third.Seen == "" {
-		t.Fatal(raw)
-	}
-	last, raw := readHeld(t, reader, third.Seen)
-	if last.Confirmed != 1 || len(last.Messages) != 0 {
-		t.Fatal(raw)
-	}
-	rec.mu.Lock()
-	defer rec.mu.Unlock()
-	if !slices.Equal(rec.calls, []string{"register", "identity", "inbox", "seen", "seen", "seen"}) {
-		t.Fatalf("daemon calls %v", rec.calls)
-	}
-}
-
-func TestNextPageFallbackAndRetry(t *testing.T) {
-	t.Parallel()
-	for _, mode := range []string{"legacy", "lost reply"} {
-		t.Run(mode, func(t *testing.T) {
-			direct, home := startDaemonHome(t)
-			var dropped atomic.Bool
-			c := proxy(t, daemon.SockPath(home), func(path string, b []byte) []byte {
-				if path == localapi.Prefix+"seen" && mode == "legacy" {
-					return strip(b, "next")
-				}
-				return b
-			}, func(path string, status int, b []byte) (int, []byte) {
-				if path == localapi.Prefix+"seen" && mode == "lost reply" && status == http.StatusOK && !dropped.Swap(true) {
-					return http.StatusInternalServerError, []byte(`{"error":"injected"}`)
-				}
-				return status, b
-			})
-			setLevelAll(t, direct, "test", "reader")
-			reader := connect(t, c, "reader")
-			agentID(t, reader)
-			writer := newWriter(t, direct, "writer")
-			for _, msg := range []string{"one", "later", "READY two"} {
-				writer.send(localapi.SendReq{Text: msg})
-			}
-			first, _ := readPage(t, reader, map[string]any{"limit": 1})
-			second, raw := readPage(t, reader, map[string]any{"seen": first.Seen, "first": []string{"READY"}})
-			if len(second.Messages) != 1 || second.Messages[0].Text != "READY two" || second.Seen == "" {
-				t.Fatal(raw)
-			}
-			if mode == "legacy" && !strings.Contains(raw, `"confirmed":1`) {
-				t.Fatal(raw)
-			}
-			if mode == "lost reply" && strings.Contains(raw, `"confirmed":`) {
-				t.Fatalf("retry counted an already confirmed page: %s", raw)
-			}
-			if mode == "lost reply" && !dropped.Load() {
-				t.Fatal("did not drop a reply")
-			}
-
-			again, raw := readPage(t, reader, map[string]any{"seen": ""})
-			if len(again.Messages) != 2 || again.Messages[0].Text != "later" || again.Messages[1].Text != "READY two" {
-				t.Fatal(raw)
-			}
-		})
 	}
 }
 
@@ -513,76 +425,6 @@ func TestWorkerReusesOnlyCompleteReadinessIDs(t *testing.T) {
 	}
 }
 
-func TestOversizedNextPageKeepsPreviousConfirmation(t *testing.T) {
-	t.Parallel()
-	c := startDaemon(t)
-	reader := connectAll(t, c, "reader")
-	agentID(t, reader)
-	writer := newWriter(t, c, "writer")
-	writer.send(localapi.SendReq{Text: "first"})
-	writer.send(localapi.SendReq{Text: "second"})
-	first, _ := readHeld(t, reader, "")
-	if len(first.Messages) != 2 || first.Seen == "" {
-		t.Fatal(first)
-	}
-	large := writer.send(localapi.SendReq{Text: strings.Repeat("x", 2000)})
-	tail := writer.send(localapi.SendReq{Text: "last"})
-	args := map[string]any{"seen": first.Seen, "max_bytes": 512}
-	ref := refusal(t, reader, "inbox", args)
-	if ref.Code != "too_large" || !strings.Contains(ref.Error, "2 confirmed from the previous page") ||
-		!strings.Contains(ref.Error, "this page stays unread") || !strings.Contains(ref.Error, "max_bytes") {
-		t.Fatalf("ambiguous refusal: %+v", ref)
-	}
-	if n := unread(t, reader); n != 2 {
-		t.Fatalf("after refusal: %d unread, want 2", n)
-	}
-
-	ref = refusal(t, reader, "inbox", args)
-	if ref.Code != "too_large" || strings.Contains(ref.Error, "confirmed from the previous page") {
-		t.Fatalf("repeated confirmation: %+v", ref)
-	}
-	next, _ := readHeld(t, reader, first.Seen)
-	if next.Confirmed != 0 || next.Seen == "" || !slices.Equal(ids(next), []string{large, tail}) {
-		t.Fatal("retry skipped mail or counted an old confirmation")
-	}
-	last, _ := readHeld(t, reader, next.Seen)
-	if last.Confirmed != 2 || len(last.Messages) != 0 {
-		t.Fatal(last)
-	}
-}
-
-func TestInboxReportsConfirmationBeforeARefusedRead(t *testing.T) {
-	t.Parallel()
-	c := startDaemon(t)
-	reader := connectAll(t, c, "reader")
-	agentID(t, reader)
-	writer := newWriter(t, c, "writer")
-	for _, args := range []map[string]any{
-		{"room": "missing"},
-		{"room": "missing", "wait_seconds": 1},
-		{"room": "missing", "recent": 1},
-	} {
-		writer.send(localapi.SendReq{Text: "reviewed"})
-		p, _ := readHeld(t, reader, "")
-		if len(p.Messages) != 1 || p.Seen == "" {
-			t.Fatal(p)
-		}
-		writer.send(localapi.SendReq{Text: "still unread"})
-		args["seen"] = p.Seen
-		first := refusal(t, reader, "inbox", args)
-		again := refusal(t, reader, "inbox", args)
-		const prefix = "1 confirmed from the previous page. "
-		if first.Error != prefix+again.Error || first.Code != again.Code || first.Retryable != again.Retryable || !strings.Contains(again.Error, "missing") {
-			t.Errorf("args %v: first %+v, replay %+v", args, first, again)
-		}
-		next, _ := readHeld(t, reader, "")
-		if len(next.Messages) != 1 || next.Messages[0].Text != "still unread" {
-			t.Fatal(next)
-		}
-		readHeld(t, reader, next.Seen)
-	}
-}
-
 func TestMalformedInboxSelectorsPreservePageAndLevel(t *testing.T) {
 	t.Parallel()
 	direct, home := startDaemonHome(t)
@@ -592,10 +434,6 @@ func TestMalformedInboxSelectorsPreservePageAndLevel(t *testing.T) {
 	agentID(t, reader)
 	writer := newWriter(t, direct, "writer")
 	id := writer.send(localapi.SendReq{Text: "review this"})
-	page, _ := readHeld(t, reader, "")
-	if page.Seen == "" {
-		t.Fatal("missing receipt")
-	}
 	rec.mu.Lock()
 	rec.calls = nil
 	rec.mu.Unlock()
@@ -617,9 +455,8 @@ func TestMalformedInboxSelectorsPreservePageAndLevel(t *testing.T) {
 		{map[string]any{"recent": 1, "before": "x:123"}, "too short"},
 		{map[string]any{"skipped": true, "before": "v:abc"}, "too short"},
 	} {
-		tc.args["seen"] = page.Seen
 		r := refusal(t, reader, "inbox", tc.args)
-		if r.Code != "invalid_request" || r.Retryable || !strings.Contains(r.Error, tc.hint) || strings.Contains(r.Error, "confirmed") {
+		if r.Code != "invalid_request" || r.Retryable || !strings.Contains(r.Error, tc.hint) {
 			t.Errorf("%v: %+v", tc.args, r)
 		}
 	}
@@ -632,8 +469,8 @@ func TestMalformedInboxSelectorsPreservePageAndLevel(t *testing.T) {
 	if len(rooms) != 1 || rooms[0].Level != "all" || rooms[0].Unread != 1 {
 		t.Errorf("mailbox changed: %+v", rooms)
 	}
-	if next, _ := readHeld(t, reader, page.Seen); next.Confirmed != 1 {
-		t.Fatal("invalid selector consumed the receipt")
+	if next, _ := readHeld(t, reader); len(next.Messages) != 1 {
+		t.Fatal("an invalid selector marked the message seen")
 	}
 }
 

@@ -26,37 +26,37 @@ func TestInviteStatesAndExpiry(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	inv, err := s.OpenInvite(ctx, h1, kb, nil, "bee", []string{"b:1"}, memberTerms, func() time.Time { return t0 }, nil)
+	inv, err := s.OpenInvite(ctx, h1, kb, nil, memberTerms, func() time.Time { return t0 }, nil)
 	if err != nil || inv.State != InvitePreviewed || inv.BoundKey != kb || inv.Shown != memberTerms {
 		t.Fatalf("open: %+v %v", inv, err)
 	}
-	if _, err := s.OpenInvite(ctx, h1, kc, nil, "sea", nil, memberTerms, func() time.Time { return t0 }, nil); !errors.Is(err, ErrInviteBound) {
+	if _, err := s.OpenInvite(ctx, h1, kc, nil, memberTerms, func() time.Time { return t0 }, nil); !errors.Is(err, ErrInviteBound) {
 		t.Fatalf("second key: %v", err)
 	}
-	if err := s.AcceptInvite(ctx, h1, kb, nil, "bee", nil, Terms{Role: "admin"}, Request{ID: "q_0", Room: logRoom, Created: t0}, func() time.Time { return t0 }); !errors.Is(err, ErrInviteTerms) {
+	if err := s.AcceptInvite(ctx, h1, kb, nil, Terms{Role: "admin"}, Request{ID: "q_0", Room: logRoom, Created: t0}, func() time.Time { return t0 }); !errors.Is(err, ErrInviteTerms) {
 		t.Fatalf("accept on other terms: %v", err)
 	}
 	q := Request{ID: "q_1", Kind: "add", Action: "admit", Room: logRoom, Node: kb, Name: "bee", Created: t0}
-	if err := s.AcceptInvite(ctx, h1, kb, nil, "bee", nil, memberTerms, q, func() time.Time { return t0 }); err != nil {
+	if err := s.AcceptInvite(ctx, h1, kb, nil, memberTerms, q, func() time.Time { return t0 }); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AcceptInvite(ctx, h1, kb, nil, "bee", nil, memberTerms, Request{ID: "q_2", Room: logRoom, Created: t0}, func() time.Time { return t0 }); !errors.Is(err, ErrInviteState) {
+	if err := s.AcceptInvite(ctx, h1, kb, nil, memberTerms, Request{ID: "q_2", Room: logRoom, Created: t0}, func() time.Time { return t0 }); !errors.Is(err, ErrInviteState) {
 		t.Fatalf("second accept: %v", err)
 	}
 	if qs, _ := s.Requests(ctx, logRoom, RequestPending); len(qs) != 1 {
 		t.Fatalf("requests: %+v", qs)
 	}
-	if _, err := s.OpenInvite(ctx, h2, kc, nil, "sea", nil, memberTerms, func() time.Time { return exp }, nil); !errors.Is(err, ErrInviteExpired) {
+	if _, err := s.OpenInvite(ctx, h2, kc, nil, memberTerms, func() time.Time { return exp }, nil); !errors.Is(err, ErrInviteExpired) {
 		t.Fatalf("open after expiry: %v", err)
 	}
 
 	for i, h := range []string{h3, h4} {
 		key := nodeOf(testKey(h[:1]))
-		if _, err := s.OpenInvite(ctx, h, key, nil, "m", nil, memberTerms, func() time.Time { return t0 }, nil); err != nil {
+		if _, err := s.OpenInvite(ctx, h, key, nil, memberTerms, func() time.Time { return t0 }, nil); err != nil {
 			t.Fatal(err)
 		}
 		q := Request{ID: "q_" + h[:1], Kind: "add", Action: "admit", Room: logRoom, Node: key, Name: "m", Created: t0}
-		if err := s.AcceptInvite(ctx, h, key, nil, "m", nil, memberTerms, q, func() time.Time { return t0 }); err != nil {
+		if err := s.AcceptInvite(ctx, h, key, nil, memberTerms, q, func() time.Time { return t0 }); err != nil {
 			t.Fatal(err)
 		}
 		if i == 0 {
@@ -100,11 +100,11 @@ func TestApprovalWrittenAfterTheInviteExpiredFails(t *testing.T) {
 	if err := s.CreateInvite(ctx, Invite{SecretHash: h, Room: logRoom, Role: "member", Created: t0, Expires: exp}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.OpenInvite(ctx, h, kb, nil, "bee", nil, memberTerms, func() time.Time { return t0 }, nil); err != nil {
+	if _, err := s.OpenInvite(ctx, h, kb, nil, memberTerms, func() time.Time { return t0 }, nil); err != nil {
 		t.Fatal(err)
 	}
 	q := Request{ID: "q_1", Kind: "add", Action: "admit", Room: logRoom, Node: kb, Name: "bee", Created: t0}
-	if err := s.AcceptInvite(ctx, h, kb, nil, "bee", nil, memberTerms, q, func() time.Time { return t0 }); err != nil {
+	if err := s.AcceptInvite(ctx, h, kb, nil, memberTerms, q, func() time.Time { return t0 }); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.ApplyLog(ctx, LogBatch{Room: logRoom, Complete: q.ID, Now: exp}); !errors.Is(err, ErrInviteExpired) {
@@ -221,10 +221,10 @@ func TestApprovalClockIsReadInsideTheWrite(t *testing.T) {
 	if err := s.CreateInvite(ctx, Invite{SecretHash: h, Room: logRoom, Role: "member", Created: t0, Expires: exp}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.OpenInvite(ctx, h, kb, nil, "bee", nil, memberTerms, func() time.Time { return t0 }, nil); err != nil {
+	if _, err := s.OpenInvite(ctx, h, kb, nil, memberTerms, func() time.Time { return t0 }, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AcceptInvite(ctx, h, kb, nil, "bee", nil, memberTerms, Request{ID: "q_9", Room: logRoom, Created: t0},
+	if err := s.AcceptInvite(ctx, h, kb, nil, memberTerms, Request{ID: "q_9", Room: logRoom, Created: t0},
 		func() time.Time { return t0 }); err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +232,7 @@ func TestApprovalClockIsReadInsideTheWrite(t *testing.T) {
 	if _, err := s.ApplyLog(ctx, b); !errors.Is(err, ErrInviteExpired) {
 		t.Fatalf("approval written after the expiry: %v", err)
 	}
-	if err := s.AcceptInvite(ctx, h, kb, nil, "bee", nil, memberTerms, Request{ID: "q_8", Room: logRoom, Created: t0},
+	if err := s.AcceptInvite(ctx, h, kb, nil, memberTerms, Request{ID: "q_8", Room: logRoom, Created: t0},
 		func() time.Time { return exp }); !errors.Is(err, ErrInviteExpired) && !errors.Is(err, ErrInviteState) {
 		t.Fatalf("accept judged by its clock: %v", err)
 	}
@@ -255,14 +255,14 @@ func TestInviteSecretIsKeptOnlyWhileLiveAndTheJoinersKeySurvivesAReopen(t *testi
 	}
 	kb := nodeOf(testKey("b"))
 	pub := []byte("the composite key of b")
-	if inv, err := s.OpenInvite(ctx, h1, kb, pub, "bee", nil, memberTerms, func() time.Time { return t0 }, nil); err != nil || string(inv.BoundPub) != string(pub) || inv.Secret == "" {
+	if inv, err := s.OpenInvite(ctx, h1, kb, pub, memberTerms, func() time.Time { return t0 }, nil); err != nil || string(inv.BoundPub) != string(pub) || inv.Secret == "" {
 		t.Fatalf("open: %+v %v", inv, err)
 	}
 	q := Request{ID: "q_1", Kind: "add", Action: "admit", Room: logRoom, Node: kb, Name: "bee", Created: t0}
-	if err := s.AcceptInvite(ctx, h1, kb, pub, "bee", nil, memberTerms, q, func() time.Time { return t0 }); err != nil {
+	if err := s.AcceptInvite(ctx, h1, kb, pub, memberTerms, q, func() time.Time { return t0 }); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.RevokeInvite(ctx, h2, "test"); err != nil {
+	if err := s.RevokeInvite(ctx, h2); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()

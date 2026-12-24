@@ -1,7 +1,178 @@
 "use strict";
 // Names typed after @ in the message box: which agent each one means, and what
-// the person is told when it means none or several (D206). app.js holds the
-// completion menu and the send.
+// the person is told when it means none or several (D206). composer.js holds the
+// send.
+
+let mentions = new Map(), writers = [], writersRequest = null, writersLoaded = -1;
+let choices = [], highlighted = 0, completing = false, completionEnd = 0, navigated = false;
+const composer = $("text"), menu = $("mentions");
+
+function mentionScore(label, query) {
+  const name = label.toLowerCase();
+  if (!query) return 1;
+  if (name === query) return 5;
+  if (name.startsWith(query)) return 4;
+  if (name.includes(query) || partsMatch(name, query)) return 3;
+  let pos = 0;
+  for (const char of query) {
+    const next = name.indexOf(char, pos);
+    if (next < 0) return 0;
+    pos = next + char.length;
+  }
+  return 2;
+}
+
+// Everyone the message box can address, by full address.
+function mentionPeople() {
+  const people = new Map();
+  const members = new Map((room()?.members || []).map(m => [m.node, m]));
+  const localByLabel = new Map((S.st.agents || []).filter(a => a.label).map(a => [a.label, a]));
+  function add(address, activity, inRoom) {
+    const [label, node] = address.split("@");
+    if (!label || !node || (node === S.st.node ? label === "human" : !members.has(node))) return;
+    const old = people.get(address);
+    const shared = members.get(node)?.id_shared || (node === S.st.node && S.st.id_shared);
+    const local = node === S.st.node ? localByLabel.get(label) : null;
+    const listening = !!(activity.listening ?? local?.listening ?? old?.listening);
+    const seen = recent(activity) || 0;
+    const roomTime = Math.max(inRoom ? seen : 0, old?.roomTime || 0);
+    const activeTime = Math.max(roomTime, seen, local ? recent(local) : 0, old?.activeTime || 0);
+    const idle = !!local && unused(local) && !listening && !roomTime;
+    people.set(address, { idle, address, label, node, hint: shared ? node : fp(node), listening, watcher: local && watcherOf(local.id), roomTime, activeTime });
+  }
+  for (const w of writers) add(w.agent, w, true);
+  for (const m of all()) {
+    if (m.from && m.from_node) add(replyTarget(m).from, { last_seen: m.created }, true);
+  }
+  for (const a of S.st.agents || []) {
+    if (a.label) add(a.label + "@" + S.st.node, a, false);
+  }
+  return people;
+}
+
+function mentionCandidates(query) {
+  const people = mentionPeople(), here = new Set((S.st.agents || []).map(a => a.label));
+  // An agent of this computer the short list leaves out is offered once its whole name is typed.
+  const named = c => c.node === S.st.node && !here.has(c.label) && c.label.toLowerCase() === query;
+  const active = [...people.values()].filter(c => named(c) || isActive({ label: c.label, listening: c.listening, last_active: c.activeTime }));
+  const candidates = [...active, { label: "everyone", hint: "Addressed readers", roomTime: 0, activeTime: 0, listening: false }];
+  for (const c of candidates) c.score = mentionScore(c.label, query);
+  return candidates.filter(c => c.score).sort((a, b) =>
+    b.score - a.score || Number(!a.address) - Number(!b.address) || Number(!!a.idle) - Number(!!b.idle) ||
+    b.roomTime - a.roomTime || b.listening - a.listening || b.activeTime - a.activeTime ||
+    a.label.localeCompare(b.label) || a.node.localeCompare(b.node));
+}
+
+function mentionQuery() {
+  if (composer.selectionStart !== composer.selectionEnd) return null;
+  if (/[\w@.-]/.test(composer.value.charAt(composer.selectionEnd))) return null;
+  return /(?:^|\s)@([\w.-]*)$/.exec(composer.value.slice(0, composer.selectionStart))?.[1] ?? null;
+}
+
+function hideMentions() {
+  completing = navigated = false;
+  menu.hidden = true;
+  choices = [];
+  composer.removeAttribute("aria-activedescendant");
+}
+
+function highlightMention(index) {
+  highlighted = (index + choices.length) % choices.length;
+  Array.from(menu.children).forEach((row, i) => row.setAttribute("aria-selected", String(i === highlighted)));
+  const row = menu.children[highlighted];
+  composer.setAttribute("aria-activedescendant", row.id);
+  row.scrollIntoView({ block: "nearest" });
+}
+
+function showMentions() {
+  const query = mentionQuery();
+  if (query === null || !S.room) return hideMentions();
+  if (!completing) loadWriters();
+  completionEnd = composer.selectionEnd;
+  const selected = navigated && choices[highlighted];
+  choices = mentionCandidates(query.toLowerCase());
+  completing = true;
+  if (!choices.length) {
+    const near = nearestNames(query).map(p => "@" + escapeDisplay(p.label)).join(", ");
+    const none = el("div", "mention sub", "No active agent matches @" + query + "." + (near ? " Nearest: " + near : ""));
+    none.setAttribute("role", "option");
+    none.setAttribute("aria-disabled", "true");
+    menu.replaceChildren(none);
+    menu.hidden = false;
+    composer.removeAttribute("aria-activedescendant");
+    return;
+  }
+  menu.replaceChildren(...choices.map((c, i) => {
+    const row = el("div", "mention", iso("@" + escapeDisplay(c.label)),
+      c.listening ? listeningMark(c.watcher, true) : c.idle ? el("span", "sub", "not active yet") : null, el("bdi", "sub", escapeDisplay(c.hint)));
+    row.id = "mention-" + i;
+    row.setAttribute("role", "option");
+    row.addEventListener("mousedown", e => e.preventDefault());
+    row.addEventListener("click", () => pickMention(c));
+    return row;
+  }));
+  menu.hidden = false;
+  highlightMention(Math.max(0, choices.findIndex(c => selected && selected.address === c.address)));
+}
+
+// loadWriters fetches the recent writers of the room, once at a time, and
+// reports whether it could.
+function loadWriters() {
+  if (S.room) writersRequest ||= fetchWriters();
+  return writersRequest;
+}
+async function fetchWriters() {
+  const gen = S.gen, stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(new Error("no answer")), 10000);
+  try {
+    const list = await api("/api/writers?room=" + encodeURIComponent(S.room), undefined, undefined, stop.signal);
+    if (gen !== S.gen) return false;
+    writers = list;
+    writersLoaded = gen;
+    if (completing) showMentions();
+    if (composer.value.includes("@")) renderToNote();
+    return true;
+  } catch (e) {
+    if (gen === S.gen) $("err").textContent = "Could not load recent writers. Showing known agents and visible authors.";
+    return false;
+  } finally {
+    clearTimeout(timer);
+    if (gen === S.gen) writersRequest = null;
+  }
+}
+
+function pickMention(c) {
+  const query = mentionQuery();
+  if (query === null || completionEnd !== composer.selectionEnd || !choices.includes(c)) return hideMentions();
+  const valid = mentionCandidates(query.toLowerCase()).some(x => x.address === c.address && x.label === c.label);
+  if (!valid) { showMentions(); return; }
+  const end = composer.selectionStart, start = end - query.length - 1;
+  const before = composer.value.slice(0, start), after = composer.value.slice(end);
+  const token = c.address ? mentionToken(c) : "@everyone";
+  mentions.set(token, c.address || "everyone");
+  const prefix = c.address ? before + token + " " : token + " " + before.replace(/^@everyone\s+/, "");
+  composer.value = prefix + after;
+  composer.selectionStart = composer.selectionEnd = prefix.length;
+  hideMentions();
+  renderToNote();
+  composer.focus();
+}
+
+composer.addEventListener("input", e => {
+  const names = namesTyped();
+  renderToNote();
+  // A pasted name opens no menu, which is what loads the writers otherwise.
+  if (names && writersLoaded !== S.gen) loadWriters();
+  if (S.askedNames) { S.askedNames = null; $("err").textContent = ""; }
+  if (e.isComposing) return hideMentions();
+  navigated = false;
+  showMentions();
+});
+composer.addEventListener("blur", hideMentions);
+composer.addEventListener("click", showMentions);
+composer.addEventListener("keyup", e => {
+  if (!e.isComposing && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) showMentions();
+});
 
 const nameParts = s => s.toLowerCase().split(/[-_.]+/).filter(Boolean);
 

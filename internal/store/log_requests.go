@@ -218,8 +218,8 @@ func (s *Store) CancelJoins(ctx context.Context, room string, now time.Time) err
 		case err == nil && !left:
 			return ErrStaleGeneration
 		}
-		_, err := tx.Exec(`UPDATE joins SET state = ?, reason = 'the join was cancelled here', updated_at = ? WHERE room = ? AND state = ?`,
-			JoinLeft, ms(now), room, JoinAccepted)
+		_, err := tx.Exec(`UPDATE joins SET state = ?, reason = 'the join was cancelled here' WHERE room = ? AND state = ?`,
+			JoinLeft, room, JoinAccepted)
 		return err
 	})
 }
@@ -248,7 +248,6 @@ func (s *Store) LeaveRoom(ctx context.Context, room string, now time.Time) (int6
 			`DELETE FROM observed WHERE room = ?`,
 			`DELETE FROM room_invites WHERE room = ?`,
 			`DELETE FROM levels WHERE room = ?`, `DELETE FROM skips WHERE room = ?`, `DELETE FROM shown WHERE room = ?`,
-			`DELETE FROM relay_marks WHERE room = ?`,
 			`UPDATE joins SET state = '` + JoinLeft + `', reason = 'the room was left here' WHERE room = ? AND state = '` + JoinAccepted + `'`,
 		} {
 			if _, err := tx.Exec(q, room); err != nil {

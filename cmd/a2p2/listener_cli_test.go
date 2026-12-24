@@ -54,7 +54,10 @@ func TestStatusSaysWhatListensForAnAgentInTheSameWords(t *testing.T) {
 	d.mail(t, writer, reader)
 	hookEnds(t, hook, true, "mail")
 	see("the hook woke", "none open, wake hook ended ", node.Listener{State: node.ListenerEnded, Kind: node.ListenHook, Why: node.EndedMail})
-	wait := d.runBackground(t, "wait", "--as", "reader", "--wait", "60")
+	if _, _, err := d.run(t, false, "", "inbox", "--as", "reader"); err != nil {
+		t.Fatal(err)
+	}
+	wait := d.runBackground(t, "wait", "--as", "reader", "--settle", "0")
 	d.untilListening(t, "reader")
 	see("a wait", "open, a2p2 wait since ", node.Listener{State: node.ListenerOpen, Kind: node.ListenWait})
 	d.mail(t, writer, reader)

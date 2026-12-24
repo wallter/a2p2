@@ -188,6 +188,14 @@ func (rd *Reader) WroteAs(room, label string) ([]string, error) {
 	return out, rows.Err()
 }
 
+// WroteSince reports whether an agent posted in a room since then.
+func (rd *Reader) WroteSince(room, node, label string, since time.Time) (bool, error) {
+	var found bool
+	err := rd.tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM records
+		WHERE room = ? AND kind = 'message' AND created >= ? AND author = ? AND agent = ?)`, room, ms(since), node, label).Scan(&found)
+	return found, err
+}
+
 func (rd *Reader) Writers(room string, nodes []string, limit int) ([]Writer, error) {
 	if len(nodes) == 0 || limit <= 0 {
 		return nil, nil

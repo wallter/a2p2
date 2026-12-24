@@ -16,6 +16,7 @@ func TestAReceiptThatRestoresVisibilityWakesTheAgentsOtherSession(t *testing.T) 
 	alice, bob := e.agent("alice"), e.agent("bob")
 	e.level(bob, "", store.LevelAll)
 	label, _ := e.s.label(bob)
+	e.send(SendInput{Agent: bob, Text: "takes part"})
 	m := e.send(SendInput{Agent: alice, Text: "room-wide"})
 	a, err := e.s.m.Inbox(ctx, m.Room, label)
 	if err != nil || len(a.Entries) != 1 {
@@ -49,7 +50,7 @@ func TestAReceiptThatRestoresVisibilityWakesTheAgentsOtherSession(t *testing.T) 
 }
 
 func fileWaiter(n *fnode, agent, room string) *inboxWaiter {
-	x := n.r.m.wakes.waitInbox(agent, room, nil)
+	x := n.r.m.wakes.waitInbox(agent, room)
 	n.r.m.wakes.setLevels(x, map[string]string{room: store.LevelAll})
 	return x
 }

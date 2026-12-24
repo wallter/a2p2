@@ -163,6 +163,8 @@ func TestAWaitingInboxAtLevelAddressedIsWokenOnlyByWhatTheLevelLetsIn(t *testing
 	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
 	e.level(bob, "", store.LevelAddressed)
 	e.level(carol, "", store.LevelAll)
+	e.send(SendInput{Agent: bob, Text: "takes part"})
+	e.read(carol)
 	b, c := e.arm(bob, ""), e.arm(carol, "")
 	plain := e.send(SendInput{Agent: alice, Text: "room-wide, not marked"})
 	if b.woken() || !c.woken() {
@@ -608,13 +610,13 @@ func BenchmarkDirectInboxWake(b *testing.B) {
 				var w roomWakes
 				levels := map[string]string{"room": store.LevelAll}
 				for i := 0; i < n; i++ {
-					x := w.waitInbox(fmt.Sprintf("a%d", i), "", nil)
+					x := w.waitInbox(fmt.Sprintf("a%d", i), "")
 					w.setLevels(x, levels)
 				}
 				f := core.RecordFields{Kind: core.KindMessage, Agent: "sender", To: []core.Addressee{{Node: "self", Agent: "reader"}}}
 				for b.Loop() {
 					if hit {
-						w.setLevels(w.waitInbox("reader", "room", nil), levels)
+						w.setLevels(w.waitInbox("reader", "room"), levels)
 					}
 					w.touchWrite("room", "self", f)
 				}
@@ -656,86 +658,17 @@ func TestDirectThenBroadcastWithOneHundredWaitingInboxes(t *testing.T) {
 	}
 }
 
-func TestInboxGroupsKeepOtherSessionsAndThreadWatches(t *testing.T) {
-	t.Parallel()
-	var w roomWakes
-	watch := &threadWatch{room: "second", thread: "root"}
-	tail := w.waitInbox("a", "first", watch)
-	canceled := w.waitInbox("b", "first", watch)
-	head := w.waitInbox("c", "first", watch)
-	all := w.waitInbox("d", "", watch)
-	w.doneInbox(canceled)
-	w.touchInbox("second", "a")
-	if !isClosed(tail) || isClosed(head) || isClosed(all) {
-		t.Fatal("level change must wake only a")
-	}
-	w.touchWrite("second", "here", core.RecordFields{Kind: core.KindMessage, Agent: "sender", Thread: "root", To: []core.Addressee{{Node: "remote", Agent: "other"}}})
-	if !isClosed(head) || !isClosed(all) || isClosed(canceled) || len(w.inbox) != 0 {
-		t.Fatal("remote-only reply must wake remaining thread watches and release both rooms")
-	}
-
-	first := w.waitInbox("reader", "first", nil)
-	muted := w.waitInbox("reader", "first", nil)
-	w.setLevels(muted, map[string]string{"first": store.LevelNone})
-	last := w.waitInbox("reader", "first", nil)
-	other := w.waitInbox("other", "", nil)
-	w.touchWrite("first", "here", core.RecordFields{Kind: core.KindMessage, Agent: "sender", To: []core.Addressee{{Node: "here", Agent: "reader"}, {Node: "remote", Agent: "other"}}})
-	if !isClosed(first) || !isClosed(last) || isClosed(muted) || isClosed(other) {
-		t.Fatal("direct wake skipped a session or woke a muted or remote recipient")
-	}
-	w.touchAll()
-	if !isClosed(muted) || !isClosed(other) || len(w.inbox) != 0 || w.inboxWoken() != 7 {
-		t.Fatal("expected seven wakes and no remaining registrations")
-	}
-}
-
-func TestThreadWakeSelectsTheRootAndTheInboxIndependently(t *testing.T) {
-	t.Parallel()
-	var w roomWakes
-	const n = 1400
-	var waits [n]*inboxWaiter
-	for i := range waits {
-		waits[i] = w.waitInbox(fmt.Sprintf("a%d", i), "mail", &threadWatch{room: "threads", thread: fmt.Sprint(i)})
-	}
-	f := core.RecordFields{Kind: core.KindMessage, Agent: "sender", Thread: "2", To: []core.Addressee{{Node: "here", Agent: "a0"}}}
-	w.touchWrite("threads", "here", f)
-	if got := w.inboxWoken(); got != 1 || !isClosed(waits[2]) {
-		t.Fatalf("reply woke %d watches, want only root 2", got)
-	}
-	f.Thread = ""
-	w.touchWrite("mail", "here", f)
-	if got := w.inboxWoken(); got != 2 || !isClosed(waits[0]) {
-		t.Fatalf("direct mail: %d total wakes, want root 2 and agent a0", got)
-	}
-	muted := w.waitInbox("reader", "threads", &threadWatch{room: "threads", thread: "root"})
-	w.setLevels(muted, map[string]string{"threads": store.LevelNone})
-	w.touchWrite("threads", "here", core.RecordFields{Kind: core.KindHandled, Agent: "other"})
-	w.touchWrite("threads", "here", core.RecordFields{Kind: core.KindMessage, Agent: "sender"})
-	if w.inboxWoken() != 2 {
-		t.Fatal("a handled report or broadcast woke an unrelated watch")
-	}
-	f.Thread = "root"
-	w.touchWrite("threads", "here", f)
-	if !isClosed(muted) {
-		t.Fatal("a muted inbox must still see the reply it watches")
-	}
-	w.touchAll()
-	if w.inboxWoken() != n+1 || len(w.inbox) != 0 {
-		t.Fatal("global wake did not release all registrations")
-	}
-}
-
 func TestOnlyWaitingReadsRegisterBeforeScanning(t *testing.T) {
 	t.Parallel()
 	e := newSurf(t)
 	sender, reader := e.agent("sender"), e.agent("reader")
-	root := e.send(SendInput{Agent: sender, Text: "hello", To: []string{reader}})
-	for _, o := range []InboxOpts{{}, {Thread: root.ID}, {Mark: true}, {Wait: time.Minute}} {
+	e.send(SendInput{Agent: sender, Text: "hello", To: []string{reader}})
+	for _, o := range []InboxOpts{{}, {Wait: time.Minute}} {
 		scanned := false
 		e.s.scanned = func(_ int, _ time.Time) {
 			scanned = true
 			if registered := e.s.m.wakes.findWaiter("reader", nil, false) != nil; registered != (o.Wait > 0) {
-				t.Errorf("wait %v, thread %q, mark %t: registered %t", o.Wait, o.Thread, o.Mark, registered)
+				t.Errorf("wait %v: registered %t", o.Wait, registered)
 			}
 		}
 		if _, err := e.s.Inbox(t.Context(), reader, "", o); err != nil {
@@ -770,25 +703,14 @@ func BenchmarkImmediateInbox(b *testing.B) {
 }
 
 func BenchmarkInboxRegistration(b *testing.B) {
-	for _, tc := range []struct {
-		name  string
-		watch *threadWatch
-	}{
-		{"mail", nil},
-		{"thread", &threadWatch{room: "mail", thread: "root"}},
-		{"other-room", &threadWatch{room: "other", thread: "root"}},
-	} {
-		b.Run(tc.name, func(b *testing.B) {
-			var w roomWakes
-			other := w.waitInbox("other", "mail", tc.watch)
-			b.ReportAllocs()
-			for b.Loop() {
-				w.doneInbox(w.waitInbox("reader", "mail", tc.watch))
-			}
-			w.doneInbox(other)
-			if len(w.inbox) != 0 {
-				b.Fatal("registration leaked")
-			}
-		})
+	var w roomWakes
+	other := w.waitInbox("other", "mail")
+	b.ReportAllocs()
+	for b.Loop() {
+		w.doneInbox(w.waitInbox("reader", "mail"))
+	}
+	w.doneInbox(other)
+	if len(w.inbox) != 0 {
+		b.Fatal("registration leaked")
 	}
 }

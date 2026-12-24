@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sort"
 
@@ -119,11 +120,13 @@ func (m *Machine) Level(ctx context.Context, room, agent string) (string, error)
 }
 
 func (m *Machine) SetLevel(ctx context.Context, room, agent, level string) error {
-	_, err := m.SetLevels(ctx, []string{room}, agent, level, false)
+	_, err := m.SetLevels(ctx, []string{room}, agent, level)
 	return err
 }
 
-func (m *Machine) SetLevels(ctx context.Context, rooms []string, agent, level string, setDefault bool) ([]store.LogRoom, error) {
+// SetLevels sets the agent's level in the given rooms, or with nil in every
+// room and for later ones. It returns the rooms held if rooms is nil.
+func (m *Machine) SetLevels(ctx context.Context, rooms []string, agent, level string) ([]store.LogRoom, error) {
 	if !store.ValidLevel(level) {
 		return nil, userErr("level is all, addressed or none")
 	}
@@ -135,44 +138,71 @@ func (m *Machine) SetLevels(ctx context.Context, rooms []string, agent, level st
 	}
 	now := m.now()
 	var expiredByClock bool
-	committed, err := m.st.SetLevels(ctx, agent, rooms, setDefault, level, func(rd *store.Reader, room string) (store.LevelPlan, error) {
+	held, err := m.st.SetLevels(ctx, agent, rooms, level, func(rd *store.Reader, room string) (skip []string, err error) {
 		v := m.newView(rd, room, now)
 		defer func() { expiredByClock = expiredByClock || v.expiry.clockOnly }()
 		if err := v.load(); err != nil {
-			return store.LevelPlan{}, err
+			return nil, err
 		}
 		if err := v.requireAgent(agent); err != nil {
-			return store.LevelPlan{}, err
+			return nil, err
 		}
 		g, err := v.agent(agent)
 		if err != nil {
-			return store.LevelPlan{}, err
+			return nil, err
 		}
-		p := store.LevelPlan{Level: level}
-		err = v.newlyAdmitted(g, agent, level, func(id string) {
-			p.Skip = append(p.Skip, id)
-		})
-		return p, err
+		err = v.newlyAdmitted(g, agent, level, func(id string) { skip = append(skip, id) })
+		return skip, err
 	})
 	if expiredByClock {
 		m.pruneDue.Store(true)
 	}
-	if err == nil {
-		if setDefault {
-			for _, r := range committed {
-				m.wakes.touchInbox(r.ID, agent)
-			}
-		} else {
-			for _, room := range rooms {
-				m.wakes.touchInbox(room, agent)
-			}
-		}
+	if err != nil {
+		return nil, err
 	}
-	return committed, err
+	for _, r := range held {
+		m.wakes.touchInbox(r.ID, agent)
+	}
+	for _, room := range rooms {
+		m.wakes.touchInbox(room, agent)
+	}
+	return held, nil
 }
 
 func (m *Machine) Skipped(ctx context.Context, room, agent string) ([]Entry, error) {
 	return m.skippedPage(ctx, room, agent, nil, 0, viewWindow{})
+}
+
+var errCounted = errors.New("counted enough")
+
+// countSkipped counts what Skipped lists, up to limit.
+func (m *Machine) countSkipped(ctx context.Context, room, agent string, limit int) (n int, err error) {
+	err = m.viewWith(ctx, room, (*roomView).loadForEntries, func(v *roomView) error {
+		g, err := v.agent(agent)
+		if err != nil || g.level == store.LevelAll && len(g.skip) == 0 {
+			return err
+		}
+		if err := v.loadStreams(); err != nil {
+			return err
+		}
+		return v.forAgent(g, agent, func(r *rec) error {
+			if !g.keptOut(r) || r.reason != store.ReasonLive {
+				return nil
+			}
+			ok, err := v.unconfirmed(g, agent, r)
+			if ok {
+				n++
+			}
+			if err == nil && n >= limit {
+				return errCounted
+			}
+			return err
+		})
+	})
+	if errors.Is(err, errCounted) {
+		err = nil
+	}
+	return n, err
 }
 
 func (m *Machine) skippedPage(ctx context.Context, room, agent string, before *entryPosition, limit int, window viewWindow) ([]Entry, error) {
