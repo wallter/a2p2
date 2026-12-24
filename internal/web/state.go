@@ -56,7 +56,7 @@ func (sv *server) state(r *http.Request) (any, error) {
 		requests = append(requests, localapi.RequestOf(q))
 	}
 	out["unread"], out["unread_counts"] = unread, in.Counts
-	out["waiting"], out["alerts"], out["requests"] = in.Waiting, alerts, requests
+	out["alerts"], out["requests"] = alerts, requests
 
 	n := 0
 	for i := range questions {

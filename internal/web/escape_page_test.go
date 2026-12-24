@@ -238,7 +238,7 @@ func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T)
 	}
 	for i, s := range probe {
 		p := got.Probe[i]
-		want := []any{display.EscapeDisplay(s), display.EscapeDisplayText(s), display.DisplayHidden(s), display.EscapeChoice(s), display.ChoiceHidden(s),
+		want := []any{display.EscapeDisplay(s), display.EscapeDisplayText(s), display.EscapeChoice(s), display.ChoiceHidden(s),
 			display.LabelKey(s)}
 		if len(p) != len(want)+1 {
 			t.Fatalf("probe %q: page %v", s, p)
@@ -261,7 +261,7 @@ func TestThePageEscapesRemoteTextAndDoesNotDrawAQuestionAsARequest(t *testing.T)
 	}
 	for _, c := range cases {
 		p := page[c.In]
-		for k, want := range map[int]*string{0: c.Line, 1: c.Text, 3: c.Choice, 5: c.Label} {
+		for k, want := range map[int]*string{0: c.Line, 1: c.Text, 2: c.Choice, 4: c.Label} {
 			if want != nil && p[k] != *want {
 				t.Errorf("%s: the page gives %q, the table %q", c.Name, p[k], *want)
 			}

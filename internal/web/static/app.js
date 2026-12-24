@@ -26,7 +26,7 @@ async function refresh(force) {
         S.sigs.n = "";
       }
     }
-    S.st = d.status; S.unread = d.unread || []; S.waiting = d.waiting || 0; S.alerts = d.alerts || []; S.requests = d.requests || [];
+    S.st = d.status; S.unread = d.unread || []; S.alerts = d.alerts || []; S.requests = d.requests || [];
     S.questions = d.questions || []; S.replies = d.replies || []; S.sent = d.sent || [];
 
     const listed = (m) => S.questions.some((q) => q.id === m.id) || S.replies.some((q) => q.id === m.id);

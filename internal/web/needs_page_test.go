@@ -260,7 +260,7 @@ func TestMarkAllHandledOneFailureNamesTheMessageKeepsItAfterARefreshAndCanBeRetr
 	}
 	n := got.Needs
 	for _, o := range []string{n.OutcomeAtEnd, n.AfterRefresh.Outcome} {
-		if !strings.Contains(o, "2 of 3 marked handled") || !strings.Contains(o, `Not handled: alice@`) || !strings.Contains(o, `"second question"`) {
+		if !strings.Contains(o, "2 of 3 marked handled") || !strings.Contains(o, `Not marked handled: alice@`) || !strings.Contains(o, `"second question"`) {
 			t.Errorf("the outcome line does not say which message failed: %q", o)
 		}
 	}

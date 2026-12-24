@@ -60,12 +60,11 @@ async function markRoomRead() {
   if (!rid || readingRoom) return;
   readingRoom = true;
   readingRoomGen = gen;
-  const ac = typeof AbortController === "function" ? new AbortController() : null;
+  const ac = new AbortController();
   readRoomAbort = ac;
   $("read-room").disabled = true;
   const here = () => S.room === rid && S.gen === gen;
   const withDeadline = async (fn) => {
-    if (!ac) return await fn();
     const timer = setTimeout(() => ac.abort(new Error("request timed out")), READ_ROOM_REQUEST_TIMEOUT_MS);
     try { return await fn(); } finally { clearTimeout(timer); }
   };
@@ -74,7 +73,7 @@ async function markRoomRead() {
     await refreshDone;
     if (!here()) return;
     const read = async () => {
-      const d = await withDeadline(() => api("/api/state?room=" + encodeURIComponent(rid), undefined, here, ac?.signal));
+      const d = await withDeadline(() => api("/api/state?room=" + encodeURIComponent(rid), undefined, here, ac.signal));
       if (d === skipped || !here()) throw new Error(ROOM_CHANGED);
       S.counts = d.unread_counts || {};
       S.unread = d.unread || [];
@@ -87,7 +86,7 @@ async function markRoomRead() {
         const batch = unreadFor(rid);
         if (!batch.length || !S.counts[rid]) break;
         fresh = false;
-        const ok = await withDeadline(() => confirmSeen(batch, here, ac?.signal));
+        const ok = await withDeadline(() => confirmSeen(batch, here, ac.signal));
         if (!here()) throw new Error(ROOM_CHANGED);
         marked += ok.size;
         if (!ok.size) { stop = "the daemon confirmed none of the next " + batch.length; break; }
@@ -97,7 +96,7 @@ async function markRoomRead() {
       stop = here() ? e.message : ROOM_CHANGED;
     }
     try {
-      if (!fresh && stop !== ROOM_CHANGED && here() && !ac?.signal?.aborted) await read();
+      if (!fresh && stop !== ROOM_CHANGED && here() && !ac.signal.aborted) await read();
       if (here()) left = S.counts[rid] || 0;
     } catch (e) {
       if (!stop) stop = e.message;

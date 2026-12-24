@@ -51,10 +51,8 @@ function renderNeeds() {
   const box = $("questions");
 
   const existing = new Map(Array.from(box.children, (card) => [card.dataset.key, card]));
-  S.qShown = new Map();
   S.qDrawn = new Map();
   for (const m of qs) {
-    S.qShown.set(m.key, m.version);
     S.qDrawn.set(m.key, m);
     const prev = existing.get(m.key);
     existing.delete(m.key);
@@ -118,8 +116,8 @@ const HIDDEN_CHOICE = "This choice holds characters that do not show, that chang
   "would not be sent as shown (written \\u{...}). " +
   "It was not sent. Type your reply instead.";
 
-const questionOnScreen = (m) => S.qShown.get(m.key) === m.version;
-const replyOnScreen = (m) => S.fyShown.get(m.key) === m.version;
+const questionOnScreen = (m) => S.qDrawn.get(m.key)?.version === m.version;
+const replyOnScreen = (m) => S.fyDrawn.get(m.key)?.version === m.version;
 
 let stateRequest = 0;
 const dropRetry = (r) => { S.retries = S.retries.filter((x) => x !== r); };
@@ -214,33 +212,35 @@ async function retryAck(r) {
   refresh(true);
 }
 
-async function dismissAll() {
+const retryNote = (m) => S.retries.some((r) => r.m.key === m.key && r.m.version === m.version) ? " (retry below)." : ".";
+// settle reports each drawn message handled, one after another, and says how it
+// went. held says why one stays, as it was at the press; draft looks again.
+async function settle(drawn, done, onScreen) {
+  const left = new Map(), failures = [];
+  let handled = 0;
+  for (const { m, held, draft, error } of drawn) {
+    const why = held || (answering.has(m.key) ? "a reply is being sent" : draft?.() || (onScreen(m) ? "" : "it changed after the press"));
+    if (why) { left.set(why, (left.get(why) || 0) + 1); continue; }
+    answering.add(m.key);
+    try { await finishQuestion(m, onScreen); handled++; } catch (e) {
+      failures.push("Not " + done + ": " + questionName(m) + ": " + e.message + retryNote(m));
+      if (error) showQuestionError(m, error, e.message);
+    } finally { answering.delete(m.key); }
+  }
+  S.outcome = [handled + " of " + drawn.length + " " + done + ".", ...failures,
+    ...[...left].map(([why, n]) => n + " left because " + why + ".")].join(" ");
+  S.sigs.n = "";
+  refresh(true);
+}
+function dismissAll() {
   const drawn = [];
   for (const card of $("questions").children) {
     const m = S.qDrawn.get(card.dataset.key);
-    if (!m || m.version !== card.dataset.version) continue;
-    const draft = () => { const t = card.querySelector("textarea"); return !!t && !!t.value.trim(); };
-    drawn.push({ m, card, draft, held: answering.has(m.key) ? "reply" : draft() ? "draft" : "" });
+    if (m?.version !== card.dataset.version) continue;
+    const draft = () => card.querySelector("textarea").value.trim() ? "a draft reply is typed in its card" : "";
+    drawn.push({ m, draft, held: answering.has(m.key) ? "a reply is being sent" : draft(), error: card.querySelector("div.question-error") });
   }
-  const left = { reply: 0, draft: 0, changed: 0 }, failures = [];
-  let handled = 0;
-  for (const { m, card, draft, held } of drawn) {
-    const why = held || (answering.has(m.key) ? "reply" : draft() ? "draft" : !questionOnScreen(m) ? "changed" : "");
-    if (why) { left[why]++; continue; }
-    answering.add(m.key);
-    try { await finishQuestion(m); handled++; } catch (e) {
-      failures.push({ m, message: e.message });
-      showQuestionError(m, card.querySelector("div.question-error"), e.message);
-    } finally { answering.delete(m.key); }
-  }
-  const parts = [handled + " of " + drawn.length + " marked handled."];
-  for (const f of failures) parts.push("Not handled: " + questionName(f.m) + ": " + f.message + (S.retries.some((r) => r.m.key === f.m.key && r.m.version === f.m.version) ? " (retry below)." : "."));
-  if (left.draft) parts.push(left.draft + " left because a draft reply is typed in " + (left.draft === 1 ? "it" : "them") + ".");
-  if (left.reply) parts.push(left.reply + " left because a reply is being sent.");
-  if (left.changed) parts.push(left.changed + " left because it changed after the press.");
-  S.outcome = parts.join(" ");
-  S.sigs.n = "";
-  refresh(true);
+  return settle(drawn, "marked handled", questionOnScreen);
 }
 $("mark-all").addEventListener("click", dismissAll);
 function showQuestionError(m, error, message) {

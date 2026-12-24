@@ -5,7 +5,7 @@ module.exports = ({ fs, win, ctx, document, root, Element, $, inPage, idle, post
   // escapeScenario runs with PROBE_JSON, a JSON object: strings, an array
   // of strings, and sentences, an array of sentences the daemon wrote with
   // node.Isolate. It writes the page's escapeDisplay, escapeText,
-  // displayHidden, escapeChoice, choiceHidden and drawnLabel of each
+  // escapeChoice, choiceHidden and drawnLabel of each
   // string, and whether its escapeDisplay is in NFC; how the
   // page draws each sentence (its text, and the text of each bdi element);
   // the bdi elements of each request card's text and of the line that says
@@ -14,7 +14,7 @@ module.exports = ({ fs, win, ctx, document, root, Element, $, inPage, idle, post
   // made by clicking each choice, the ones the page shows escaped first.
   async function escapeScenario(out) {
     const probe = JSON.parse(fs.readFileSync(probePath, "utf8"));
-    const fns = ["escapeDisplay", "escapeText", "displayHidden", "escapeChoice", "choiceHidden", "drawnLabel"].map(inPage);
+    const fns = ["escapeDisplay", "escapeText", "escapeChoice", "choiceHidden", "drawnLabel"].map(inPage);
     // and whether the label as escaped is already in NFC, which drawnLabel
     // normalises to and display.LabelKey does not
     const nfc = (s) => { const e = fns[0](s); return e.normalize("NFC") === e; };
