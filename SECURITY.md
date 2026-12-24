@@ -13,6 +13,8 @@ does not check for updates, so watch the releases. The reporter is credited
 in the advisory unless they ask not to be. Testing on your own machines is
 welcome; do not test against other people's machines or rooms.
 
+A computer lost or stolen: [what to do](recipes/lost-or-stolen-computer.md).
+
 ## Trust and access
 
 - A machine has one identity of two keys, ML-DSA-87 and ECDSA P-384 (its node id
