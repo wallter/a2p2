@@ -78,7 +78,7 @@ func withFiles(in SendInput, files ...string) SendInput {
 func TestAPersonsReplyWithAFileConfirmedLaterClearsTheQuestionOnlyThen(t *testing.T) {
 	t.Parallel()
 	p := askThePerson(t)
-	if err := p.a.st.SetFilesAsk(p.ctx, p.room, true, p.a.m.now()); err != nil {
+	if err := p.a.st.SetFilesAsk(p.ctx, p.room, true); err != nil {
 		t.Fatal(err)
 	}
 	res, err := p.s.Send(p.ctx, withFiles(p.reply(), writeSource(t, "x.log", "a log")))
@@ -97,7 +97,7 @@ func TestAPersonsReplyWithAFileConfirmedLaterClearsTheQuestionOnlyThen(t *testin
 func TestAQuestionEditedWhileAFileReplyWaitsStaysOpen(t *testing.T) {
 	t.Parallel()
 	p := askThePerson(t)
-	if err := p.a.st.SetFilesAsk(p.ctx, p.room, true, p.a.m.now()); err != nil {
+	if err := p.a.st.SetFilesAsk(p.ctx, p.room, true); err != nil {
 		t.Fatal(err)
 	}
 	res, err := p.s.Send(p.ctx, withFiles(p.reply(), writeSource(t, "x.log", "a log")))
@@ -119,7 +119,7 @@ func TestASendWithFilesReportsWhatATextSendReports(t *testing.T) {
 	p := askThePerson(t)
 	file := writeSource(t, "x.log", "a log")
 	bob := core.Addressee{Node: p.b.id, Agent: "bob"}
-	if err := p.a.st.SetFilesAsk(p.ctx, p.room, false, p.a.m.now()); err != nil {
+	if err := p.a.st.SetFilesAsk(p.ctx, p.room, false); err != nil {
 		t.Fatal(err)
 	}
 	in := SendInput{Agent: p.alice, Room: p.room, Text: "see", To: []string{bob.Agent + "@" + bob.Node}}

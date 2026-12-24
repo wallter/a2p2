@@ -163,12 +163,12 @@ func (s *Surface) listensIn(label, room string) bool {
 	b := s.board
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	for scope := range b.listen[label] {
-		if scope.room == "" || scope.room == room {
+	for _, l := range b.open[label] {
+		if l.scope.covers(room) {
 			return true
 		}
 	}
-	return len(b.listen[label]) == 0 && b.listening(label)
+	return len(b.open[label]) == 0 && b.listening(label)
 }
 
 // postNote says whom a post to the whole room does not reach.

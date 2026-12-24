@@ -150,7 +150,7 @@ func (rd *Reader) SeenWithWrite(agent string, p SeenPlan) {
 
 func (p SeenPlan) apply(tx *sql.Tx, agent, room string) error {
 	for batch := range slices.Chunk(p.Reads, readingBatch) {
-		if _, err := writeReadingBatch(tx, putReads, agent, room, batch); err != nil {
+		if _, err := writeReads(tx, agent, room, batch); err != nil {
 			return err
 		}
 

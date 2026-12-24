@@ -37,7 +37,18 @@ type FirstLine struct {
 	Line      string
 }
 
+// Unread counts the agent's unread mail.
 func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (UnreadView, error) {
+	return s.unread(ctx, agent, room, lines, false)
+}
+
+// HookUnread counts what a hook announces: mail that wakes the agent and that
+// no wait has printed for it.
+func (s *Surface) HookUnread(ctx context.Context, agent, room string, lines bool) (UnreadView, error) {
+	return s.unread(ctx, agent, room, lines, true)
+}
+
+func (s *Surface) unread(ctx context.Context, agent, room string, lines, hook bool) (UnreadView, error) {
 	label, err := s.label(agent)
 	if err != nil {
 		return UnreadView{}, err
@@ -47,6 +58,10 @@ func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (U
 		return UnreadView{}, err
 	}
 	u := UnreadView{Agent: agent}
+	var look *waitLook
+	if hook {
+		look = &waitLook{wait: s.board.hooksSilent(label)}
+	}
 
 	type writer struct{ label, node string }
 	var writers []writer
@@ -77,7 +92,7 @@ func (s *Surface) Unread(ctx context.Context, agent, room string, lines bool) (U
 	}
 	for _, r := range rs {
 		round = 0
-		n, _, err := s.m.summarizeInbox(ctx, r.ID, label, collect, nil)
+		n, _, err := s.m.summarizeInbox(ctx, r.ID, label, look, collect, nil)
 		if err != nil {
 			return UnreadView{}, err
 		}

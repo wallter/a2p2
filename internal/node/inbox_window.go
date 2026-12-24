@@ -1,34 +1,24 @@
 package node
 
 import (
-	"slices"
-	"sort"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 )
 
 type inboxWindow struct {
-	limit  int
-	filter inboxFilter
-	more   int
-	// moreToYou and toYou: how many of more, and of a marked wait's
-	// candidates, are for the agent itself.
-	moreToYou, toYou int
-	nodes            map[string]bool
-	page             *pageWindow
-	cutoff           entryPosition
-	full             bool
+	limit     int
+	filter    inboxFilter
+	more      int
+	moreToYou int // how many of more are for the agent itself
+	nodes     map[string]bool
+	page      *pageWindow
+	look      *waitLook // of a waiting reader, or one that may wait
+	cutoff    entryPosition
+	full      bool
 
-	prior       *reportedSet
-	priorOffset int
-	counted     []waitItem
-	candidates  int
-	oldest      time.Time
 	// lapsed: the rooms where the look met posts whose time ended unread.
-	lapsed   []string
-	unlisted []string // versions among the candidates whose file list is still to come
+	lapsed []string
 }
 
 func isMentionIdent(r rune) bool {
@@ -115,19 +105,6 @@ func (w *inboxWindow) add(es []Entry, e Entry) []Entry {
 	if !w.filter.match(e) {
 		return es
 	}
-	if w.filter.mark {
-		if !w.track(waitItem{e.position(), e.Version}) {
-			return es
-		}
-		if e.ToYou {
-			w.toYou++
-		}
-		if !e.Created.IsZero() && (w.oldest.IsZero() || e.Created.Before(w.oldest)) {
-			w.oldest = e.Created
-		}
-		return keepNewest(es, e)
-	}
-
 	if !w.full && len(es) == w.limit {
 		w.order(es)
 	}
@@ -146,72 +123,23 @@ func (w *inboxWindow) add(es []Entry, e Entry) []Entry {
 	return es
 }
 
-func (w *inboxWindow) track(item waitItem) bool {
-	var known bool
-	if prior := w.prior; prior != nil {
-		n := len(w.counted)
-		pos := prior.lookup(reportedID(&item), n+w.priorOffset)
-		known = pos >= 0
-
-		if n == 0 && known {
-			w.priorOffset = pos
-		}
-
-		if n == cap(w.counted) && (known || prior.fp != "" || n >= DefaultInboxLimit) {
-			size := len(prior.order) + 1
-			if n == 0 && known {
-				size -= pos
-			}
-			w.counted = slices.Grow(w.counted, max(0, size-n))
-		}
-	}
-	w.counted = append(w.counted, item)
-	if !known {
-		w.candidates++
-	}
-	return !known
-}
-
-// noteList records a version that just became a candidate of a marked wait
-// and has no file list yet. The page's details cover only its newest message.
-func (w *inboxWindow) noteList(v *roomView, ver *rec) {
-	if _, pending := v.listState(ver); pending {
-		w.unlisted = append(w.unlisted, ver.id)
-	}
-}
-
-func keepNewest(es []Entry, e Entry) []Entry {
-	if len(es) == 0 {
-		return append(es, e)
-	}
-	if entryBefore(es[0], e) {
-		es[0] = e
-	}
-	return es
-}
-
 func (w *inboxWindow) merge(all, room []Entry) []Entry {
-	if w != nil && w.filter.mark && len(room) > 0 {
-		return keepNewest(all, room[0])
-	}
 	if len(all) == 0 {
 		return w.trim(room)
 	}
 	return w.trim(append(all, room...))
 }
 
-func (w *inboxWindow) report() waitReport {
-
-	if w.candidates == 0 {
-		return waitReport{prior: w.prior}
+// takes says whether the entry is one for this window's page, and lets a
+// waiting reader's look note it.
+func (w *inboxWindow) takes(v *roomView, g *agentState, agent string, e Entry) (bool, error) {
+	if w == nil || w.look == nil {
+		return true, nil
 	}
-
-	if len(w.counted) > 1 {
-		sort.Slice(w.counted, func(i, j int) bool {
-			return w.counted[i].position.before(w.counted[j].position)
-		})
+	if !w.filter.match(e) {
+		return false, nil
 	}
-	return w.prior.report(w.counted, w.candidates)
+	return w.look.take(v, g, agent, e)
 }
 
 func (w *inboxWindow) order(es []Entry) {

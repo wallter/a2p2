@@ -170,9 +170,8 @@ Code tests are in `internal/node` (`files_test.go`, `files_compat_test.go`,
 `internal/store` (`files_test.go`, `stage_unix_test.go`) and
 `internal/mcpshim` (`TestToolsGolden`, `TestToolDefinitionsFitTheTokenBudget`
 at 3,976 bytes). The scenarios above run there over the in-memory
-transport and are compared with the model by a differential test. Fault
-matrix rows are in [TESTING.md](../TESTING.md) and rows in
-[TRACE.md](../TRACE.md).
+transport and are compared with the model by a differential test.
+[TRACE.md](../TRACE.md) names the tests of the requirement.
 
 ### 10.11 Properties of the implementation
 

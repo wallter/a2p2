@@ -28,13 +28,8 @@ type inboxSlot struct {
 	*inboxWaiter
 	room, group string
 	prev, next  *inboxSlot
-	also        *inboxSlot
-	extraRoom   bool
+	also        *inboxSlot // the same waiter in another room
 }
-
-func (s *inboxSlot) primary() bool { return s == &s.mail || s.extraRoom }
-
-func threadGroup(root string) string { return "\x00" + root }
 
 type inboxWaiter struct {
 	mail inboxSlot
@@ -108,22 +103,19 @@ func (w *roomWakes) touchWrite(room, self string, f core.RecordFields) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.bump(room)
-	if f.Kind == core.KindMessage && f.Thread != "" {
-		w.wakeInbox(room, threadGroup(f.Thread), nil)
-	}
 	switch {
 	case f.Kind == core.KindMessage && len(f.To) > 0:
 		for _, a := range f.To {
 			if a.Node == self && a.Agent != f.Agent {
-				w.wakeInbox(room, a.Agent, func(x *inboxSlot) bool { return x.primary() && x.levels[room] != store.LevelNone })
+				w.wakeInbox(room, a.Agent, func(x *inboxSlot) bool { return x.levels[room] != store.LevelNone })
 			}
 		}
 	case f.Kind == core.KindHandled:
-		w.wakeInbox(room, f.Agent, (*inboxSlot).primary)
+		w.wakeInbox(room, f.Agent, nil)
 	case f.Kind == core.KindMessage:
 		everyone := core.MarkedForEveryone(f.Text)
 		w.wakeInbox(room, "", func(x *inboxSlot) bool {
-			if !x.primary() || x.group == f.Agent {
+			if x.group == f.Agent {
 				return false
 			}
 			switch x.levels[room] {
@@ -204,31 +196,15 @@ func (w *roomWakes) removeInbox(x *inboxWaiter) {
 	}
 }
 
-func (w *roomWakes) waitInbox(agent, room string, watch *threadWatch, rooms ...string) *inboxWaiter {
+func (w *roomWakes) waitInbox(agent, room string, rooms ...string) *inboxWaiter {
 	if len(rooms) > 0 {
 		room = rooms[0]
 	} else if room == "" {
 		room = everyRoom
 	}
-	var x *inboxWaiter
-	if watch == nil {
-		x = new(inboxWaiter)
-		for i := 1; i < len(rooms); i++ {
-			x.mail.also = &inboxSlot{inboxWaiter: x, room: rooms[i], extraRoom: true, group: agent, also: x.mail.also}
-		}
-	} else {
-
-		t := new(struct {
-			inboxWaiter
-			reply inboxSlot
-		})
-		x = &t.inboxWaiter
-		t.reply = inboxSlot{inboxWaiter: x, room: watch.room, group: threadGroup(watch.thread)}
-		x.mail.also = &t.reply
-		if room != everyRoom && room != watch.room {
-
-			t.reply.also = &inboxSlot{inboxWaiter: x, room: watch.room, group: agent}
-		}
+	x := new(inboxWaiter)
+	for i := 1; i < len(rooms); i++ {
+		x.mail.also = &inboxSlot{inboxWaiter: x, room: rooms[i], group: agent, also: x.mail.also}
 	}
 	x.ch = make(chan struct{})
 	x.mail.inboxWaiter, x.mail.room, x.mail.group = x, room, agent

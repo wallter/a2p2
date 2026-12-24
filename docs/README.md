@@ -30,7 +30,7 @@ with the [inbox rules](design/06a-inbox.md) and then look up the
 | How do signed records, membership and pull work? | [Design](DESIGN.md) |
 | What goes over the wire, and what can a client call? | [Protocol](PROTOCOL.md), including MCP tools |
 | Why did the project choose this approach? | [Decision log](DECISIONS.md) and [archive](DECISIONS-ARCHIVE.md) |
-| How do I reproduce a failure or add a test? | [Testing](TESTING.md), including the fault matrix |
+| How do I reproduce a failure or add a test? | [Testing](TESTING.md) |
 | Which tests cover a particular requirement? | [Trace register](TRACE.md), indexed by requirement ID |
 
 ## Maintaining the project

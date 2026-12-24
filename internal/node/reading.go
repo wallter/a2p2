@@ -128,33 +128,11 @@ type InboxView struct {
 
 	EarlierRooms []EarlierRoom
 
-	Filtered []RoomLevel
+	// LeftOut is how much mail the agent's levels keep out, for an empty read.
+	LeftOut int
 
-	ThreadNew bool
-
-	ThreadHead string
-
-	OtherNew  bool
-	OtherHead string
-
-	ThreadEntries []Entry
-
-	Newest *Entry
-
-	Unread int
-
-	// ToYou is how many of Unread are for the agent itself.
-	ToYou int
-
-	Mark string
-
-	Oldest time.Time
-
-	Batch string
-
-	Overlap bool
-
-	levels map[string]string
+	allGone bool // what the page held was settled before it was shown
+	levels  map[string]string
 }
 
 type EarlierRoom struct {

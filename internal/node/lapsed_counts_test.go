@@ -40,13 +40,8 @@ func TestEveryCountLeavesAnExpiredPostOut(t *testing.T) {
 		if n := e.s.newMail(ctx, bob, "", nil); (n != "") != (want > 0) {
 			t.Fatalf("new mail %q, want %d", n, want)
 		}
-		for _, o := range []InboxOpts{{Mark: true}, {Mark: true, SignalOnly: true}} {
-			if v := e.look(bob, o); v.Unread != want {
-				t.Fatalf("wait %+v reports %d, want %d", o, v.Unread, want)
-			}
-		}
-		if v := e.look(bob, InboxOpts{Snapshot: true}); len(v.Entries) != want {
-			t.Fatalf("snapshot %+v, want %d", v.Entries, want)
+		if v := e.wait(bob, WaitOpts{Signal: true}); v.Unread != want {
+			t.Fatalf("a wait reports %d, want %d", v.Unread, want)
 		}
 	}
 	check(1)
@@ -62,21 +57,34 @@ func TestAnExpiryEndsNoOpenWaitAndWakesNoLaterOne(t *testing.T) {
 	e.send(SendInput{Agent: alice, Text: "expires"})
 	pass(time.Hour)
 	e.send(SendInput{Agent: alice, Text: "stays a while"})
-	if v := e.lookCommit(bob, InboxOpts{Mark: true}); v.Unread != 2 {
+	v := e.wait(bob, WaitOpts{})
+	if v.Unread != 2 {
 		t.Fatalf("reported %d", v.Unread)
 	}
-	a, cancel := e.armOpts(bob, InboxOpts{Mark: true})
+	e.printed(bob, v)
+	ch := make(chan WaitView, 1)
+	ctx, cancel := context.WithCancel(t.Context())
+	go func() {
+		v, _ := e.s.WaitMail(ctx, bob, "", WaitOpts{InboxOpts: InboxOpts{Wait: time.Minute}})
+		ch <- v
+	}()
+	x := e.waiterAfter(bob, nil)
 	pass(RoomWideFor - time.Hour)
 	// Look again, as any change for bob makes it do.
 	e.s.m.wakes.touchInbox(e.s.LocalRoom(), "bob")
-	e.waiterAfter(bob, a.x)
-	a.still(t)
+	e.waiterAfter(bob, x)
+	select {
+	case v := <-ch:
+		t.Fatalf("the wait ended: %+v", v)
+	default:
+	}
 	cancel()
-	if v := e.lookCommit(bob, InboxOpts{Mark: true}); v.Unread != 0 {
+	<-ch
+	if v := e.wait(bob, WaitOpts{}); v.Unread != 0 {
 		t.Fatalf("a new wait reports %d", v.Unread)
 	}
 	last := e.send(SendInput{Agent: alice, Text: "fresh"})
-	if v := e.lookCommit(bob, InboxOpts{Mark: true}); v.Unread != 1 || v.Newest.ID != last.ID {
+	if v := e.wait(bob, WaitOpts{}); v.Unread != 1 || v.Entries[0].ID != last.ID {
 		t.Fatalf("fresh mail: %+v", v)
 	}
 }
@@ -105,7 +113,7 @@ func TestAnAgentIsToldOnceHowManyPostsExpiredUnread(t *testing.T) {
 	brief := e.send(SendInput{Agent: alice, Text: "brief", To: []string{bob}})
 
 	// Only a plain read says it, and only that ends it.
-	for _, o := range []InboxOpts{{}, {Older: true, Snapshot: true}, {Older: true, Mark: true}, {Older: true, From: []string{"alice"}}, {Older: true, Wait: time.Second}} {
+	for _, o := range []InboxOpts{{}, {Older: true, From: []string{"alice"}}, {Older: true, Wait: time.Second}} {
 		if v := e.look(bob, o); v.Older != 0 {
 			t.Fatalf("%+v says %d older", o, v.Older)
 		}
@@ -120,42 +128,29 @@ func TestAnAgentIsToldOnceHowManyPostsExpiredUnread(t *testing.T) {
 	older(bob, 0)
 	older(person, 0)
 
-	// Behind unread mail it is said once that is confirmed, by a call that reads on.
+	// A confirmation that passes them says nothing.
 	brief = e.send(SendInput{Agent: alice, Text: "brief", To: []string{bob}})
 	e.send(SendInput{Agent: alice, Text: "expires too"})
 	pass(RoomWideFor)
 	older(bob, 0)
 	confirm := []store.Read{{Key: brief.ID, Version: brief.ID}}
-	if _, next, err := e.s.SeenNext(ctx, bob, confirm, "", InboxOpts{Older: true}); err != nil || next.Older != 1 {
-		t.Fatalf("%+v %v", next, err)
-	}
-	older(bob, 0)
-
-	// Best effort: a plain confirmation that passes them says nothing.
-	e.send(SendInput{Agent: alice, Text: "expires unsaid"})
-	pass(RoomWideFor)
-	brief = e.send(SendInput{Agent: alice, Text: "brief", To: []string{bob}})
-	e.look(bob, InboxOpts{})
-	if _, err := e.s.Seen(ctx, bob, []store.Read{{Key: brief.ID, Version: brief.ID}}); err != nil {
+	if _, err := e.s.Seen(ctx, bob, confirm); err != nil {
 		t.Fatal(err)
 	}
 	older(bob, 0)
+
 }
 
-func TestAPageCutShortAndReadOnDaysLaterStillSaysWhatExpiredMeanwhile(t *testing.T) {
+func TestAWaitSaysWhatExpiredBehindTheMailItConfirms(t *testing.T) {
 	t.Parallel()
 	e, alice, bob, pass := clockSurf(t)
 	for range 5 {
 		e.send(SendInput{Agent: alice, Text: "post"})
 	}
-	v := e.look(bob, InboxOpts{Limit: 2})
+	e.printed(bob, e.wait(bob, WaitOpts{InboxOpts: InboxOpts{Limit: 2}}))
 	pass(RoomWideFor)
-	var reads []store.Read
-	for _, x := range v.Entries {
-		reads = append(reads, store.Read{Key: x.Key, Version: x.Version})
-	}
-	res, next, err := e.s.SeenNext(context.Background(), bob, reads, "", InboxOpts{Older: true})
-	if err != nil || !res[0].Confirmed || !res[1].Confirmed || next.Older != 3 || len(next.Entries) != 0 {
-		t.Fatalf("%+v %+v %v", res, next, err)
+	e.send(SendInput{Agent: alice, Text: "fresh"})
+	if v := e.wait(bob, WaitOpts{Confirm: true, InboxOpts: InboxOpts{Older: true}}); v.Unread != 1 || v.Older != 3 {
+		t.Fatalf("%+v", v)
 	}
 }

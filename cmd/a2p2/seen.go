@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"slices"
 	"strings"
 
 	"github.com/wallter/a2p2/internal/display"
@@ -27,11 +26,6 @@ func seenCmd(c *cmd, args []string) error {
 	registration, err := c.registerActor("seen", true)
 	if err != nil {
 		return err
-	}
-	if slices.ContainsFunc(entries, localapi.SeenEntry.Short) {
-		if err := localapi.RequireFeatures(registration.Features, localapi.FeatureSeenShort); err != nil {
-			return err
-		}
 	}
 	me := registration.ID
 	var r localapi.SeenResp

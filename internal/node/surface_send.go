@@ -150,7 +150,7 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 		sent.NotTold, sent.FromText, sent.Unknown = told.NotTold, told.FromText, told.Unknown
 	}
 	if !sent.Already && sent.State == RequestSent && in.Replaces == "" {
-		s.reported.confirmed(label, []SeenResult{{Key: in.ReplyTo, Version: sent.ReplyVersion, Confirmed: in.ReplyTo != ""}})
+		s.board.seen(label, []SeenResult{{Key: in.ReplyTo, Version: sent.ReplyVersion, Confirmed: in.ReplyTo != ""}})
 	}
 	sent.Label, _ = s.roomLabel(ctx, sent.Room)
 	return sent, nil

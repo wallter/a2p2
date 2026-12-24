@@ -3,7 +3,6 @@ package node
 import (
 	"context"
 	"errors"
-	"slices"
 
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -41,7 +40,7 @@ func (s *Surface) Levels(ctx context.Context, agent, room, level string) ([]Room
 			return nil, err
 		}
 		if room == "" {
-			rs, err := s.m.SetLevels(ctx, nil, label, level, true)
+			rs, err := s.m.SetLevels(ctx, nil, label, level)
 			if err != nil {
 				return nil, s.notRegistered(label, err)
 			}
@@ -70,7 +69,7 @@ func (s *Surface) Levels(ctx context.Context, agent, room, level string) ([]Room
 		for i, r := range rs {
 			ids[i] = r.ID
 		}
-		if _, err := s.m.SetLevels(ctx, ids, label, level, false); err != nil {
+		if _, err := s.m.SetLevels(ctx, ids, label, level); err != nil {
 			return nil, s.notRegistered(label, err)
 		}
 		for _, r := range rs {
@@ -169,13 +168,12 @@ func (s *Surface) NewRoomLevel(ctx context.Context, agent string) (string, error
 	if err != nil || IsPerson(label) {
 		return "", err
 	}
-	ls, err := s.m.st.Levels(ctx)
-	for _, l := range ls {
-		if l.Agent == label && l.Room == store.DefaultLevelRoom {
-			return l.Level, err
-		}
-	}
-	return store.LevelAddressed, err
+	var level string
+	err = s.m.st.View(ctx, func(rd *store.Reader) error {
+		level, err = rd.Level(label, store.DefaultLevelRoom)
+		return err
+	})
+	return level, err
 }
 
 func (s *Surface) AgentLevels(ctx context.Context) ([]store.AgentLevel, error) {
@@ -184,39 +182,4 @@ func (s *Surface) AgentLevels(ctx context.Context) ([]store.AgentLevel, error) {
 		ls[i].Agent = s.agentID(ls[i].Agent, s.m.ID)
 	}
 	return ls, err
-}
-
-// compactLevels says the same in fewer rows. An agent registered before D165
-// has no default row, and got one of `addressed` for every room since. It gets
-// that as its default, which is what its next room starts at too, and a row
-// for each of the held rooms that stayed at `all`. The rows come sorted by agent.
-func compactLevels(ls []store.AgentLevel, held []string) []store.AgentLevel {
-	out := make([]store.AgentLevel, 0, len(ls))
-	for len(ls) > 0 {
-		agent := ls[0].Agent
-		n := slices.IndexFunc(ls, func(l store.AgentLevel) bool { return l.Agent != agent })
-		if n < 0 {
-			n = len(ls)
-		}
-		mine := ls[:n]
-		ls = ls[n:]
-		short := []store.AgentLevel{{Agent: agent, Room: store.DefaultLevelRoom, Level: store.LevelAddressed}}
-		named := map[string]bool{}
-		for _, l := range mine {
-			named[l.Room] = true
-			if l.Level != store.LevelAddressed {
-				short = append(short, l)
-			}
-		}
-		for _, room := range held {
-			if !named[room] {
-				short = append(short, store.AgentLevel{Agent: agent, Room: room, Level: store.LevelAll})
-			}
-		}
-		if named[store.DefaultLevelRoom] || len(short) >= len(mine) {
-			short = mine
-		}
-		out = append(out, short...)
-	}
-	return out
 }

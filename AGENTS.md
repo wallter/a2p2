@@ -17,8 +17,8 @@ section is a page under `docs/design/` or `docs/protocol/`, and each
 index says what its pages cover and which packages they are about.
 Before changing direction, read the index of [the decisions](docs/DECISIONS.md)
 and the entries that concern you. Search
-[TESTING](docs/TESTING.md) for the scenario or test name; do not read its
-fault matrix through. For delivery changes, also read the
+the `_test.go` files for the scenario or test name
+([TESTING](docs/TESTING.md) says how they run). For delivery changes, also read the
 [requirements](docs/REQUIREMENTS.md) and the findings of the two models,
 [`internal/model/delivery`](internal/model/delivery/FINDINGS.md) and
 [`internal/members`](internal/members/FINDINGS.md).
@@ -100,9 +100,10 @@ injects faults (`internal/node/memnet_test.go`).
 - **A record is stored only at the next position of its author's stream**,
   with a matching `prev` (PROTOCOL section 2). A second record at a
   held position is a fork and is kept only as evidence.
-- **Reading is two steps.** `Inbox` returns entries and `Seen` confirms the
-  keys and versions shown. Hooks, summaries and thread views never mark
-  anything seen.
+- **A message is read when its text was given whole.** `Inbox` returns entries
+  and the caller confirms with `Seen` what it has shown. What `a2p2 wait`
+  printed is read at the agent's next wait. Cut messages, hooks, signals,
+  `--peek` and history mark nothing (design 6a).
 - **A refused `confirm`.** If `confirm` returns `not_caught_up`, signing
   needs an explicit `not_caught_up_ok`, which is recorded.
 - **`a2p2 mcp` owns stdout** for the MCP protocol. Log to stderr only, and
@@ -112,14 +113,17 @@ injects faults (`internal/node/memnet_test.go`).
 
 - Before adding a direct dependency, protocol message, MCP tool, CLI
   command, config key or database table, append an entry to
-  [DECISIONS.md](docs/DECISIONS.md) saying why it is needed now. The
-  baseline is schema version 25 (a home below 24 is refused; D110); append
-  schema changes to `store.migrations`; never edit a shipped one. Change the
-  wire version for changes old machines cannot ignore.
+  [DECISIONS.md](docs/DECISIONS.md) saying why it is needed now.
+- A decision is at most 15 lines: what, why, what was rejected, revisit
+  if. How it works goes in the design page only.
+- Append schema changes to `store.migrations`; never edit a shipped one.
+  [The schema page](docs/protocol/08-schema.md) is the only place for the
+  version numbers. Change the wire version for changes old machines cannot
+  ignore.
 - Back delivery, ordering, security and compatibility claims with a test
-  named for the scenario. Add the row to the fault matrix in
-  [TESTING.md](docs/TESTING.md), and update the requirement's row in
-  [TRACE.md](docs/TRACE.md) when its evidence changes.
+  named for the scenario, and update the requirement's row in
+  [TRACE.md](docs/TRACE.md) when its evidence changes (three tests at
+  most).
 - If behaviour changes, update the page of its section in
   [the design](docs/design/) in the same change.
 - Tests never touch real state or harness settings. Use `t.TempDir()`, and

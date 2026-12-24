@@ -31,24 +31,6 @@ func loadV02(t *testing.T) string {
 	return path
 }
 
-func tables(t *testing.T, s *Store) []string {
-	t.Helper()
-	rows, err := s.db.Query(`SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var n string
-		if err := rows.Scan(&n); err != nil {
-			t.Fatal(err)
-		}
-		out = append(out, n)
-	}
-	return out
-}
-
 func TestADatabaseFromBeforeVersion3IsRefusedAndLeftAsItWas(t *testing.T) {
 	t.Parallel()
 	v04 := func(t *testing.T) string {
@@ -88,7 +70,7 @@ func TestADatabaseFromBeforeVersion3IsRefusedAndLeftAsItWas(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if ts := tables(t, s); slices.Contains(ts, "messages") || !slices.Contains(ts, "agents") || !slices.Contains(ts, "meta") {
+	if ts := tablesOf(t, s.db); slices.Contains(ts, "messages") || !slices.Contains(ts, "agents") {
 		t.Fatalf("tables of a new database: %v", ts)
 	}
 }

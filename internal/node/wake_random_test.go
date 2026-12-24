@@ -52,7 +52,7 @@ const (
 	randSteps     = 40
 )
 
-var randKinds = []string{"post", "post @everyone", "send", "reply", "thread reply", "replace", "withdraw",
+var randKinds = []string{"post", "post @everyone", "send", "reply", "reply to all", "replace", "withdraw",
 	"ask", "ack", "level all", "level addressed", "level none", "level one room", "returned"}
 
 const randMin = 15
@@ -110,6 +110,14 @@ func runWaitSchedule(t *testing.T, seed uint64, count func(string)) {
 		fmu.Lock()
 		fell[label] = append(fell[label], at)
 		fmu.Unlock()
+	}
+	for _, a := range everyone { // so that @everyone wakes them (D207)
+		for _, r := range rooms {
+			e.send(SendInput{Agent: a, Room: r, Text: "here"})
+		}
+	}
+	for _, a := range everyone {
+		e.read(a)
 	}
 	ws := []*randWaiter{
 		{agent: w0}, {agent: w1, room: local, scope: local}, {agent: w2, room: team.ID, scope: team.ID},

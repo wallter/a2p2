@@ -81,36 +81,6 @@ func TestAReplyGoesToItsAuthorAndOneToAllToTheWholeThread(t *testing.T) {
 	}
 }
 
-func TestMailFromAnExcludedAuthorIsLeftOutAndStaysUnread(t *testing.T) {
-	t.Parallel()
-	e := newSurf(t)
-	alice, bob, carol := e.agent("alice"), e.agent("bob"), e.agent("carol")
-	e.send(SendInput{Agent: alice, Text: "noise", To: []string{bob}})
-	for _, name := range []string{"alice", alice} {
-		if v := e.look(bob, InboxOpts{NotFrom: []string{name}, Mark: true}); v.Unread != 0 {
-			t.Fatalf("not from %s: a wait reports %d", name, v.Unread)
-		}
-	}
-	e.send(SendInput{Agent: carol, Text: "news", To: []string{bob}})
-	if v := e.look(bob, InboxOpts{NotFrom: []string{alice}}); len(v.Entries) != 1 || v.Entries[0].Text != "news" {
-		t.Fatalf("%+v", v.Entries)
-	}
-	if v := e.look(bob, InboxOpts{From: []string{"alice", "carol"}, NotFrom: []string{"alice"}}); len(v.Entries) != 1 {
-		t.Fatalf("with from: %+v", v.Entries)
-	}
-	if n := len(e.inbox(bob)); n != 2 {
-		t.Fatalf("%d unread, want both", n)
-	}
-	if _, err := e.s.Inbox(context.Background(), bob, "", InboxOpts{NotFrom: []string{"alice@00000000"}}); !isUser(err) {
-		t.Fatalf("an unknown machine: %v", err)
-	}
-	a := reportedKey("bob", "", inboxFilter{notFrom: []fromSel{{label: "x"}}})
-	b := reportedKey("bob", "", inboxFilter{notFirst: []string{"x@"}})
-	if a == b {
-		t.Fatalf("two different waits share the key %s", a)
-	}
-}
-
 func TestAReplyToAllKeepsTheNewestNamedWhenTheLimitCutsThem(t *testing.T) {
 	t.Parallel()
 	e := newSurf(t)

@@ -52,7 +52,15 @@ func (m *Machine) inboxAt(ctx context.Context, room, agent string, w *inboxWindo
 		es, ws, err := v.listing(g, agent, w)
 
 		if err == nil && withRequests && (w == nil || !w.filter.active()) {
-			err = v.requestEntries(agent, func(e Entry) { e.ToYou = true; es = w.add(es, e) })
+			var ok bool
+			var failed error
+			err = v.requestEntries(agent, func(e Entry) {
+				e.ToYou = true
+				if ok, failed = w.takes(v, g, agent, e); ok {
+					es = w.add(es, e)
+				}
+			})
+			err = errors.Join(err, failed)
 			es = w.trim(es)
 		}
 		levels[room] = g.level
@@ -88,7 +96,7 @@ func (m *Machine) showed(ctx context.Context, room, agent string, es []Entry, in
 		}
 		switch {
 		case inbox:
-			rows = append(rows, store.Shown{Key: e.Key, Version: e.Version, Msg: e.ID})
+			rows = append(rows, store.Shown{Key: e.Key, Version: e.Version, Msg: e.ID, How: howShown(e)})
 
 		case e.Kind == EntryMessage && e.Version != "" && (mailFor(e, m.ID, agent) || len(e.Files) > 0 || e.FilesPending):
 			rows = append(rows, store.Shown{Key: store.TextMarkKey(e.ID), Version: e.Version, Msg: e.ID})
@@ -100,6 +108,13 @@ func (m *Machine) showed(ctx context.Context, room, agent string, es []Entry, in
 		m.wakes.touchInbox(room, agent)
 	}
 	return gone, err
+}
+
+func howShown(e Entry) int {
+	if e.TextCut > 0 {
+		return store.ShownCut
+	}
+	return store.ShownListed
 }
 
 type PageInboxView struct {

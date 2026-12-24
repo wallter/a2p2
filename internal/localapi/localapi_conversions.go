@@ -5,11 +5,14 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
+// SeenEntries lists what a reader of the page has read: all but a message
+// whose text was cut, which stays unread until a read gives it whole.
 func (p *InboxResp) SeenEntries() []SeenEntry {
-	page := make([]SeenEntry, len(p.Entries))
+	page := make([]SeenEntry, 0, len(p.Entries))
 	for i := range p.Entries {
-		e := &p.Entries[i]
-		page[i] = SeenEntry{Key: e.Key, Version: e.Version}
+		if e := &p.Entries[i]; e.TextCut == 0 {
+			page = append(page, SeenEntry{Key: e.Key, Version: e.Version})
+		}
 	}
 	return page
 }
@@ -139,7 +142,7 @@ func RequestOf(q node.RequestView) Request {
 			out.Replaces = &Replaced{ID: s.Replaces, Version: s.Base, Line: s.ReplacesLine}
 		}
 		for _, f := range s.Files {
-			out.Files = append(out.Files, RequestFile{Path: f.Path, Name: f.Name, Size: f.Size, SHA384: f.SHA384, Kept: f.Kept})
+			out.Files = append(out.Files, RequestFile{Path: f.Path, Name: f.Name, Size: f.Size, SHA384: f.SHA384, Kept: f.Kept, Links: f.Links})
 		}
 	}
 	return out
@@ -182,13 +185,9 @@ func PreviewOf(p node.Preview) PreviewResp {
 		History: p.History, Member: p.Member, Admin: p.Admin, Expires: Time(p.Expires), Preview: p.ID}
 }
 
-func features() []string {
-	return []string{FeatureSendClientRef, FeatureInboxFilters, FeatureWaitMark, FeatureSeenNext, FeatureGroupWake, FeatureInboxNotFirst, FeatureInboxNotFrom, FeatureSeenShort, FeatureInboxSnapshot, FeatureInboxRooms, FeatureDefaultLevel, FeatureThreadMaxBytes, FeatureThreadEnds}
-}
-
 func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	out := Status{Node: st.Node, Name: st.Name, Human: st.Human, Local: st.Local, IDShared: st.Shared[st.Node], Rooms: roomsOf(st.Rooms),
-		Agents: st.Agents, Peers: []Peer{}, Listen: listen, Version: info.Version, PID: info.PID, Features: features(),
+		Agents: st.Agents, Peers: []Peer{}, Listen: listen, Version: info.Version, PID: info.PID,
 		Network: statusNetwork(st), Waiting: st.Waiting, Levels: st.Levels, Reach: st.Reach}
 	if out.Levels == nil {
 		out.Levels = []store.AgentLevel{}

@@ -127,8 +127,8 @@ func TestDoctorSaysHowEachOtherHarnessCanBeWoken(t *testing.T) {
 	if c := wakeLine(t, "codex", o); !strings.Contains(c.Fix, codexRecipe) {
 		t.Errorf("%+v", c)
 	}
-	if _, err := os.Stat("../../recipes/codex-wake.md"); err != nil {
-		t.Error("the recipe the texts name is gone:", err)
+	if b, err := os.ReadFile("../../docs/HARNESSES.md"); err != nil || !strings.Contains(string(b), "\n## Codex wake\n") {
+		t.Error("the section the texts name is gone:", err)
 	}
 }
 

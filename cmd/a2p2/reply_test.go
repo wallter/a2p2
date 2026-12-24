@@ -325,7 +325,7 @@ func TestReplyClientRefRetryDoesNotAckNewerVersion(t *testing.T) {
 	var dropSendOnce atomic.Bool
 	d := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/v2/send" && dropSendOnce.Swap(false) {
+			if r.URL.Path == localapi.Prefix+"send" && dropSendOnce.Swap(false) {
 				next.ServeHTTP(discardResponseWriter{header: make(http.Header)}, r)
 				http.Error(w, `{"error":"connection lost","code":"internal"}`, http.StatusInternalServerError)
 				return
@@ -472,7 +472,7 @@ func TestReplyWithFilePendingApprovalAndDeclined(t *testing.T) {
 
 	dDecline := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/v2/send" {
+			if r.URL.Path == localapi.Prefix+"send" {
 				_ = json.NewEncoder(w).Encode(localapi.SendResp{Request: "q_dec", State: node.RequestDeclined})
 				return
 			}
@@ -496,7 +496,7 @@ func TestReplyAckUncertainReportsUnknownWithAsFlag(t *testing.T) {
 	t.Parallel()
 	d := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/v2/ack" {
+			if r.URL.Path == localapi.Prefix+"ack" {
 				http.Error(w, `{"error":"broken pipe","code":"internal"}`, http.StatusInternalServerError)
 				return
 			}
@@ -557,7 +557,7 @@ func TestReplyMatchesSendOnOverLimitAndRecipientWarnings(t *testing.T) {
 	var sendCalled atomic.Bool
 	dNoSend := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/v2/send" {
+			if r.URL.Path == localapi.Prefix+"send" {
 				sendCalled.Store(true)
 			}
 			next.ServeHTTP(w, r)
@@ -619,7 +619,7 @@ func TestARepeatedReplyAlsoReportsTheOriginalHandled(t *testing.T) {
 	var failAck atomic.Bool
 	d := newDaemonForCLIWith(t, func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/v2/ack" && failAck.Swap(false) {
+			if r.URL.Path == localapi.Prefix+"ack" && failAck.Swap(false) {
 				http.Error(w, `{"error":"connection lost","code":"internal"}`, http.StatusInternalServerError)
 				return
 			}

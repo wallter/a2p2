@@ -32,7 +32,7 @@ func TestStatusLeavesOutFinishedAgentsAndAllKeepsThem(t *testing.T) {
 	for i := range 3 {
 		st.Agents = append(st.Agents, store.Agent{ID: fmt.Sprintf("done%d@0a0a0a0a", i), Harness: "claude", LastSeen: now.Add(-node.IdleAfter - time.Hour)})
 	}
-	d := newDaemonForCLIWith(t, answer("/v2/status", st))
+	d := newDaemonForCLIWith(t, answer(localapi.Prefix+"status", st))
 	out, _, err := d.run(t, false, "", "status")
 	if err != nil || !strings.Contains(out, "busy@0a0a0a0a") || strings.Contains(out, "done") || !strings.Contains(out, "and 3 not active in") {
 		t.Fatalf("status: %v\n%s", err, out)
@@ -64,7 +64,7 @@ func TestStatusCapsRecentAgentsAndDeduplicatesTimestamps(t *testing.T) {
 	st.Agents = append(st.Agents, store.Agent{
 		ID: "old0@0a0a0a0a", Harness: "opencode", LastSeen: now.Add(-node.IdleAfter - time.Hour),
 	})
-	d := newDaemonForCLIWith(t, answer("/v2/status", st))
+	d := newDaemonForCLIWith(t, answer(localapi.Prefix+"status", st))
 	out, _, err := d.run(t, false, "", "status")
 	if err != nil {
 		t.Fatalf("status: %v", err)

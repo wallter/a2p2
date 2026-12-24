@@ -1,5 +1,5 @@
-// What a read with nothing to show says instead: earlier mail and the levels
-// that keep mail out.
+// What a read with nothing to show says instead: earlier mail, and how much the
+// levels keep out.
 
 package node
 
@@ -19,40 +19,31 @@ const MaxEarlier = 50
 
 const maxEarlierRooms = 3
 
-func (s *Surface) filteredLevels(ctx context.Context, levels map[string]string) []RoomLevel {
-	has := false
-	for _, l := range levels {
-		if l != "" && l != store.LevelAll {
-			has = true
-			break
+// MaxLeftOut is how far mail that levels keep out is counted.
+const MaxLeftOut = 100
+
+// leftOut counts the unread mail that the agent's levels keep out of the rooms
+// read, for a read that found nothing else. It is best effort.
+func (s *Surface) leftOut(ctx context.Context, r inboxRead, levels map[string]string) int {
+	n := 0
+	for room := range levels {
+		if n < MaxLeftOut && includesRoom(r.Rooms, room) {
+			c, _ := s.m.countSkipped(ctx, room, r.label, MaxLeftOut-n)
+			n += c
 		}
 	}
-	if !has {
-		return nil
+	return n
+}
+
+// LeftOutText says how much mail the levels kept out, or nothing.
+func LeftOutText(n int) string {
+	switch {
+	case n == 0:
+		return ""
+	case n >= MaxLeftOut:
+		return strconv.Itoa(n) + " or more left out by your level"
 	}
-	rs, err := s.readRooms(ctx, "")
-	if err != nil {
-		return nil
-	}
-	shown := s.shownLabels(rs)
-	out := make([]RoomLevel, 0, len(levels))
-	for _, r := range rs {
-		l, ok := levels[r.ID]
-		if !ok || l == "" || l == store.LevelAll {
-			continue
-		}
-		out = append(out, RoomLevel{Room: r.ID, Label: shown[r.ID], Level: l})
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if (out[i].Room == s.local) != (out[j].Room == s.local) {
-			return out[i].Room == s.local
-		}
-		if out[i].Label != out[j].Label {
-			return out[i].Label < out[j].Label
-		}
-		return out[i].Room < out[j].Room
-	})
-	return out
+	return strconv.Itoa(n) + " left out by your level"
 }
 
 func (s *Surface) earlierMessages(ctx context.Context, agent, room string, rooms ...string) (int, []EarlierRoom) {

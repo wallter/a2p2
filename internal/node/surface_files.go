@@ -55,7 +55,7 @@ func (s *Surface) RoomFiles(ctx context.Context, room, mode string) (RoomFilesVi
 				return RoomFilesView{}, err
 			}
 		}
-		if err := s.m.st.SetFileMode(ctx, id, mode, s.m.now()); err != nil {
+		if err := s.m.st.SetFileMode(ctx, id, mode); err != nil {
 			return RoomFilesView{}, err
 		}
 	default:

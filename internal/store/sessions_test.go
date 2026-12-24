@@ -1,0 +1,83 @@
+package store
+
+import (
+	"context"
+	"testing"
+	"time"
+)
+
+func wantSession(t *testing.T, s *Store, session, label string, named bool) {
+	t.Helper()
+	l, n, err := s.SessionName(context.Background(), session)
+	if err != nil || l != label || n != named {
+		t.Fatalf("%s: %q %v %v, want %q %v", session, l, n, err, label, named)
+	}
+}
+
+func TestASessionKeepsItsChosenNameAndADerivedOneNeverReplacesIt(t *testing.T) {
+	t.Parallel()
+	s, _ := openTest(t)
+	ctx := context.Background()
+	name := func(session, label string, named bool) {
+		t.Helper()
+		if err := s.NameSession(ctx, session, label, named, t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wantSession(t, s, "claude:1", "", false)
+	before := s.InboxChanges()
+	name("claude:1", "folder", false)
+	wantSession(t, s, "claude:1", "folder", false)
+	name("claude:1", "alice", true)
+	name("claude:1", "folder", false)
+	wantSession(t, s, "claude:1", "alice", true)
+	name("claude:1", "bob", true)
+	name("codex:1", "carol", true)
+	if s.InboxChanges() != before {
+		t.Fatal("naming a session woke the inbox")
+	}
+	s.Close()
+	s = reopen(t, s)
+	wantSession(t, s, "claude:1", "bob", true)
+	wantSession(t, s, "codex:1", "carol", true)
+	if s.NameSession(ctx, "", "x", true, t0) == nil || s.NameSession(ctx, "claude:2", "", true, t0) == nil {
+		t.Fatal("an empty session or label was stored")
+	}
+}
+
+func TestTheNameOfASessionUnusedFor30DaysIsSweptAndAUsedOneKept(t *testing.T) {
+	t.Parallel()
+	s, _ := openTest(t)
+	ctx := context.Background()
+	for _, session := range []string{"claude:old", "claude:used"} {
+		if err := s.NameSession(ctx, session, "alice", true, t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.NameSession(ctx, "claude:used", "folder", false, t0.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	sweep := func(at time.Time) {
+		t.Helper()
+		if _, err := s.ExpireText(ctx, at, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sweep(t0.Add(SessionRetention - time.Millisecond))
+	wantSession(t, s, "claude:old", "alice", true)
+	sweep(t0.Add(SessionRetention))
+	wantSession(t, s, "claude:old", "", false)
+	wantSession(t, s, "claude:used", "alice", true)
+}
+
+func TestAReceiptIsStoredAsListed(t *testing.T) {
+	t.Parallel()
+	s, _ := openTest(t)
+	if err := s.Show(context.Background(), "alice", testRoom, []Shown{{Key: "k", Version: "v", Msg: "m"}}); err != nil {
+		t.Fatal(err)
+	}
+	var how int
+	if err := s.db.QueryRow(`SELECT how FROM shown WHERE agent = 'alice' AND key = 'k'`).Scan(&how); err != nil || how != 0 {
+		t.Fatalf("how = %d, %v; want 0, listed", how, err)
+	}
+}

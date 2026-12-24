@@ -21,7 +21,7 @@ func (rd *Reader) FileMode(room string) (string, error) {
 	return m, err
 }
 
-func (s *Store) SetFileMode(ctx context.Context, room, mode string, now time.Time) error {
+func (s *Store) SetFileMode(ctx context.Context, room, mode string) error {
 	if mode != FilesOff && mode != FilesCarry && mode != FilesKeep {
 		return errors.New("files: the setting is off, carry or keep")
 	}
@@ -29,19 +29,19 @@ func (s *Store) SetFileMode(ctx context.Context, room, mode string, now time.Tim
 		if err := checkGen(tx, room, 0); err != nil {
 			return err
 		}
-		_, err := tx.Exec(`INSERT INTO room_files (room, mode, decided_at) VALUES (?,?,?)
-			ON CONFLICT (room) DO UPDATE SET mode = excluded.mode, decided_at = excluded.decided_at`, room, mode, ms(now))
+		_, err := tx.Exec(`INSERT INTO room_files (room, mode) VALUES (?,?)
+			ON CONFLICT (room) DO UPDATE SET mode = excluded.mode`, room, mode)
 		return err
 	})
 }
 
-func (s *Store) SetFilesAsk(ctx context.Context, room string, ask bool, now time.Time) error {
+func (s *Store) SetFilesAsk(ctx context.Context, room string, ask bool) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if err := checkGen(tx, room, 0); err != nil {
 			return err
 		}
-		_, err := tx.Exec(`INSERT INTO room_files (room, mode, ask, decided_at) VALUES (?,?,?,?)
-			ON CONFLICT (room) DO UPDATE SET ask = excluded.ask, decided_at = excluded.decided_at`, room, FilesCarry, ask, ms(now))
+		_, err := tx.Exec(`INSERT INTO room_files (room, mode, ask) VALUES (?,?,?)
+			ON CONFLICT (room) DO UPDATE SET ask = excluded.ask`, room, FilesCarry, ask)
 		return err
 	})
 }

@@ -37,33 +37,23 @@ func BenchmarkUnreadThread(b *testing.B) {
 	})
 	for _, tc := range []struct {
 		name string
-		opts InboxOpts
+		opts WaitOpts
 		want int
 	}{
-		{"wake", InboxOpts{Mark: true}, 256},
-		{"signal", InboxOpts{Mark: true, SignalOnly: true}, 256},
-		{"filtered", InboxOpts{Mark: true, First: []string{"READY"}}, 0},
-		{"rearmed", InboxOpts{Mark: true}, 0},
+		{"wait", WaitOpts{}, 256},
+		{"signal", WaitOpts{Signal: true}, 256},
+		{"filtered", WaitOpts{InboxOpts: InboxOpts{First: []string{"READY"}}}, 0},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
-			e.s.reported = reportedMarks{}
-			if tc.name == "rearmed" {
-				v, err := e.s.Inbox(ctx, reader, room, tc.opts)
-				if err != nil || v.Unread != 256 {
-					b.Fatalf("preparing wait: %d unread: %v", v.Unread, err)
-				}
-				if ok, err := e.s.CommitMark(reader, v.Mark); err != nil || !ok {
-					b.Fatalf("commit confirmed=%v: %v", ok, err)
-				}
-			}
 			for b.Loop() {
-				v, err := e.s.Inbox(ctx, reader, room, tc.opts)
+				v, err := e.s.WaitMail(ctx, reader, room, tc.opts)
 				if err != nil || v.Unread != tc.want {
 					b.Fatalf("%d unread: %v", v.Unread, err)
 				}
 			}
 		})
 	}
+
 	b.Run("inbox", func(b *testing.B) {
 		for b.Loop() {
 			view, err := e.s.m.Inbox(ctx, room, "reader")
@@ -322,7 +312,7 @@ func BenchmarkIdleRooms(b *testing.B) {
 	b.Run("wait", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
-			v, err := e.s.Inbox(b.Context(), reader, "", InboxOpts{Mark: true, SignalOnly: true})
+			v, err := e.s.WaitMail(b.Context(), reader, "", WaitOpts{Signal: true})
 			if err != nil || v.Unread != 0 {
 				b.Fatal(v, err)
 			}

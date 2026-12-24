@@ -189,10 +189,7 @@ func TestToolPageSizeMatchesRenderedJSON(t *testing.T) {
 	}
 	for n := 0; n <= len(entries); n++ {
 		out := ToolInboxOf(entries[:n], 1, len(entries)-n, []RoomLevel{{Room: "a", RoomLabel: "one", Level: "all"}}, "a")
-		out.Confirmed, out.Waited = ToolConfirmedRoom, n == 0
-		if n > 0 {
-			out.Seen = strings.Repeat("0", ToolSeenLen)
-		}
+		out.Waited = n == 0
 		size := ToolInboxSize(entries[:n], 1, len(entries)-n, []RoomLevel{{Room: "a", RoomLabel: "one", Level: "all"}}, "a")
 		for _, compact := range []bool{false, true} {
 			if compact {

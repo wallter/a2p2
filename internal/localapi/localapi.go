@@ -92,21 +92,20 @@ func agentOf(req any) string {
 }
 
 // ofWatcher reports whether a program made the call that watches for the
-// agent's mail and may run without the agent: the wake hook, a2p2 wait --watch
-// or a wait with an adapter (D205). Marks are committed and snapshots taken by
-// such a program or by a plain wait, whose waiting calls count.
+// agent's mail and may run without the agent: the wake hook or an adapter's
+// wait (D205), and the report that follows such a call.
 func ofWatcher(req any) bool {
 	switch r := req.(type) {
-	case InboxReq:
-		return r.Wake || r.SignalOnly || r.Snapshot || r.Listen != nil && r.Listen.Kind == node.ListenWatch
-	case MarkCommitReq:
+	case MailReq:
+		return r.Signal || r.Hook
+	case ReportedReq:
 		return true
 	}
 	return false
 }
 
 func handle[Req, Resp any](mux *route, name string, fn func(context.Context, Req) (Resp, error)) {
-	mux.HandleFunc("POST "+Prefix+name, func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST "+callPath(name), func(w http.ResponseWriter, r *http.Request) {
 		var req Req
 		rc := http.NewResponseController(w)
 		_ = rc.SetReadDeadline(time.Now().Add(localReadTimeout))

@@ -170,7 +170,7 @@ label the same way.
 
 On the page, room labels, machine names, agent ids, message text,
 notices, thread entries, reply previews and choices are escaped when
-drawn (`escapeDisplay`, `escapeText`, `escapeChoice` in `app.js`, the
+drawn (`escapeDisplay`, `escapeText`, `escapeChoice` in `escape.js`, the
 same tables as the daemon's). Two rooms whose labels may be drawn the
 same (escaped, in Unicode normal form C, with each run of Unicode white
 space or blank braille as one space, without the invisible characters
@@ -191,7 +191,7 @@ line of at least as many backticks and blanks, and shows its info string; a
 link url keeps balanced parentheses). Quotes nest to 4 and inline
 marks to 2, and one budget of 8 scan steps per character (and a floor)
 bounds the work, after which the rest of the text shows as typed. A "Show as written"
-link in each message's meta line (in the first line of a card) shows the
+link in each message's meta line (beside the buttons of a card) shows the
 escaped text unchanged, as plain pre-wrapped text, the choice kept per view
 (stream, thread, card); replying uses the raw text. Requests, file terms,
 alerts and choices stay literal text, and the CLI and MCP output do not
@@ -199,7 +199,8 @@ change. The stream keeps what it drew for a message at its version, so a
 redraw does not render it again. A message that asks the person (choices, or addressed
 to `human`) is drawn under its own heading, apart from requests, with who asked, from which machine as
 that room records it, and whether it was asked of the person or of
-everyone; it says it approves nothing, and its choices are plain buttons.
+everyone; its choices are plain buttons, and the card says that they approve
+nothing.
 A choice whose button would not show it exactly as it is sent (a hidden
 character, a line break, a blank other than U+0020, a space at either
 end or next to another) is not sent: the person types the reply instead.

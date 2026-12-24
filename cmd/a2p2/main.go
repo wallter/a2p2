@@ -77,28 +77,27 @@ func notNegative(flagName string, n int) error {
 }
 
 type cmd struct {
-	ctx         context.Context
-	registerFor time.Duration
-	namedActor  bool // said whom an agent's shell acts as
-	shellLabel  string
-	fs          *flag.FlagSet
-	json        *bool
-	as          *string
-	person      *bool
-	home        string
-	cl          *localapi.Client
-	out         io.Writer
-	errOut      io.Writer
-	in          *bufio.Reader
-	rawIn       io.Reader
-	inEnded     bool
-	term        func() bool
-	noSignals   bool
-	pace        waitPace
-	flags       flagSink
-	helpText    strings.Builder
-	help        bool
-	sub         string
+	ctx        context.Context
+	namedActor bool // said whom an agent's shell acts as
+	shellLabel string
+	fs         *flag.FlagSet
+	json       *bool
+	as         *string
+	person     *bool
+	home       string
+	cl         *localapi.Client
+	out        io.Writer
+	errOut     io.Writer
+	in         *bufio.Reader
+	rawIn      io.Reader
+	inEnded    bool
+	term       func() bool
+	restart    func(path string, args []string) error // startAgain, but for tests
+	pace       waitPace
+	flags      flagSink
+	helpText   strings.Builder
+	help       bool
+	sub        string
 }
 
 type flagSink struct{ msg string }
@@ -117,12 +116,18 @@ func (e flagError) Is(target error) bool { return target == errUsage }
 
 // removedFlags says, for a flag a command once had, what to run instead.
 var removedFlags = map[string]string{
-	"wait -notify":     "--notify was removed: a plain wait prints a line on mail; --notify-to PATH gives the fixed prompt to your program",
+	"inbox -wait":      "--wait was removed: a2p2 wait --as LABEL waits for new mail and prints it",
+	"inbox -not-from":  notFlagsGone,
+	"inbox -not-first": notFlagsGone,
+	"wait -not-from":   notFlagsGone,
+	"wait -not-first":  notFlagsGone,
 	"inbox -level":     "--level was removed: run a2p2 level --as LABEL (--room R | --all-rooms) addressed|all|none",
 	"inbox -levels":    "--levels was removed: run a2p2 level --as LABEL [--room R]",
 	"inbox -all-rooms": "--all-rooms was removed: every room is read without --room; to set levels run a2p2 level --as LABEL --all-rooms LEVEL",
 	"wait -all-rooms":  "--all-rooms was removed: every room is waited for without --room; to set levels run a2p2 level --as LABEL --all-rooms LEVEL",
 }
+
+const notFlagsGone = "--not-from and --not-first were removed: a message that starts with FYI wakes nobody, and a2p2 level --as LABEL --room R none keeps a whole room out"
 
 func flagLine(name, msg string) string {
 	if f, ok := strings.CutPrefix(msg, "flag provided but not defined: "); ok {
@@ -318,6 +323,9 @@ func run(ctx context.Context, name string, args []string) (err error) {
 	}()
 	switch name {
 	case "help", "-h", "--help":
+		if len(args) > 0 && args[0] == "team" {
+			return helpTeam(c.stdout(), args[1:])
+		}
 		_, err := fmt.Fprint(c.stdout(), helpFor(args))
 		return err
 	case "version", "--version":

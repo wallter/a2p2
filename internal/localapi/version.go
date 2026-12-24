@@ -6,44 +6,61 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 
-	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
 )
 
+// API numbers the local API, and every call has it in its path. Raise it, and
+// Prefix with it, when a program of the old number would misread an answer or
+// have a request misread; a new call or an optional field needs no new number.
+// A program and a daemon of different numbers refuse each other in one place:
+// Client.versionError, and serveVersions for the daemon.
 const (
-	Prefix = "/v2/"
+	API    = 3
+	Prefix = "/v3/"
 
+	// The paths below stay the same for ever: any a2p2 can ask any daemon for
+	// its version and stop it.
 	VersionPath = "/version"
+	StopPath    = "/v2/stop"
 )
+
+func callPath(name string) string {
+	if name == "stop" {
+		return StopPath
+	}
+	return Prefix + name
+}
 
 const UnknownCall = "no such local API call"
 
 var Program = "dev"
 
 type VersionResp struct {
-	Version   string   `json:"version"`
-	APIPrefix string   `json:"api_prefix,omitempty"`
-	Features  []string `json:"features,omitzero"`
+	Version string `json:"version"`
+	API     int    `json:"api"` // 0 for a daemon before number 3
 }
 
-func VersionText(daemon, program string) string {
-	return fmt.Sprintf("the a2p2 daemon is version %s and this program is %s: run `a2p2 stop` and start your agent session again", daemon, program)
+// VersionText is the refusal of a program and a daemon that do not understand
+// each other, for the one who reads it at the program.
+func VersionText(daemon VersionResp, program string) string {
+	if daemon.API > API {
+		return fmt.Sprintf("this a2p2 (%s) is older than the running a2p2 daemon (%s): start it again, or the agent session it belongs to", program, daemon.Version)
+	}
+	return fmt.Sprintf("the running a2p2 daemon (%s) is older than this a2p2 (%s): run a2p2 stop, then the command again", daemon.Version, program)
 }
 
 func serveVersions(mux *http.ServeMux, version string) {
 	mux.HandleFunc("GET "+VersionPath, func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, VersionResp{Version: version, APIPrefix: Prefix, Features: features()})
+		writeJSON(w, http.StatusOK, VersionResp{Version: version, API: API})
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, Prefix) {
-
 			writeJSON(w, http.StatusNotFound, refusal(UnknownCall, node.ErrorInvalid))
 			return
 		}
-		writeJSON(w, http.StatusBadRequest, refusal(VersionText(version, "older or newer"), node.ErrorVersion))
+		writeJSON(w, http.StatusBadRequest, refusal("the a2p2 daemon ("+version+") serves another version of the local API: start your agent session again, or run a2p2 stop if this program is the newer one", node.ErrorVersion))
 	})
 }
 
@@ -86,52 +103,5 @@ func (c *Client) versionError(ctx context.Context) error {
 	if err != nil {
 		daemon.Version = "of another version"
 	}
-	return &Error{Msg: VersionText(daemon.Version, Program), User: true, Code: node.ErrorVersion}
-}
-
-func RequireFeatures(have []string, need ...string) error {
-	var missing []string
-	for _, n := range need {
-		if !slices.Contains(have, n) {
-			missing = append(missing, n)
-		}
-	}
-	if len(missing) == 0 {
-		return nil
-	}
-	return restartError(strings.Join(missing, ", "))
-}
-
-// Short says whether the entry is in a form an older daemon refuses as not
-// shown. A notice without a version has always had none.
-func (e SeenEntry) Short() bool {
-	short := func(id string) bool { return len(id) < core.IDHexLen && core.IsLowerHex(strings.ToLower(id)) }
-	return e.Version == "" || short(e.Key) || short(e.Version)
-}
-
-func restartError(lacks string) error {
-	return &Error{User: true, Code: node.ErrorVersion, Msg: "the daemon is older than this command and lacks " + lacks + ": restart it (run a2p2 stop, then the command again)"}
-}
-
-func (r InboxReq) Needs() []string {
-	if !r.Filtered() {
-		return nil
-	}
-	need := []string{FeatureInboxFilters}
-	if len(r.Rooms) > 0 {
-		need = append(need, FeatureInboxRooms)
-	}
-	if len(r.NotFirst) > 0 {
-		need = append(need, FeatureInboxNotFirst)
-	}
-	if len(r.NotFrom) > 0 {
-		need = append(need, FeatureInboxNotFrom)
-	}
-	if r.WaitMark {
-		need = append(need, FeatureWaitMark)
-	}
-	if r.Snapshot {
-		need = append(need, FeatureInboxSnapshot)
-	}
-	return need
+	return &Error{Msg: VersionText(daemon, Program), User: true, Code: node.ErrorVersion}
 }

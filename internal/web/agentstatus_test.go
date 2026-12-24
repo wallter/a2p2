@@ -26,7 +26,7 @@ func TestStateReportsListeningAgentsInStatus(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, _ = e.s.Inbox(waitCtx, alice.ID, "", node.InboxOpts{Wait: 10 * time.Second, Mark: true, Listen: node.ListenOpts{Kind: node.ListenWatch}})
+		_, _ = e.s.WaitMail(waitCtx, alice.ID, "", node.WaitOpts{Signal: true, InboxOpts: node.InboxOpts{Wait: 10 * time.Second, Listen: node.ListenOpts{Kind: node.ListenWatch}}})
 	}()
 	defer func() {
 		cancel()

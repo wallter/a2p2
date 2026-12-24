@@ -36,7 +36,7 @@ func TestMCPDroppedSendResponseDoesNotPostTwice(t *testing.T) {
 			}
 			var sends atomic.Int32
 			p := proxy(t, daemon.SockPath(home), func(_ string, b []byte) []byte { return b }, func(path string, status int, b []byte) (int, []byte) {
-				if path == "/v2/send" && sends.Add(1) <= tc.lost && status == 200 {
+				if path == localapi.Prefix+"send" && sends.Add(1) <= tc.lost && status == 200 {
 					return status, []byte(`{"id":`)
 				}
 				return status, b
@@ -88,7 +88,7 @@ func TestMCPRepliesQuestionsAndEditsRecoverTheOriginalWrite(t *testing.T) {
 	recovered := make(chan localapi.SendResp, 8)
 	p := proxy(t, daemon.SockPath(home), func(_ string, b []byte) []byte { return b },
 		func(path string, status int, b []byte) (int, []byte) {
-			if path == "/v2/send" && status == 200 {
+			if path == localapi.Prefix+"send" && status == 200 {
 				var m localapi.SendResp
 				if err := json.Unmarshal(b, &m); err != nil {
 					t.Error(err)
@@ -146,7 +146,7 @@ func TestMCPRecoversWhenDaemonRestartsAfterCommitBeforeReply(t *testing.T) {
 	resume := make(chan struct{})
 	var sends atomic.Int32
 	p := proxy(t, daemon.SockPath(d.home), func(_ string, b []byte) []byte { return b }, func(path string, status int, b []byte) (int, []byte) {
-		if path == "/v2/send" && sends.Add(1) == 1 && status == 200 {
+		if path == localapi.Prefix+"send" && sends.Add(1) == 1 && status == 200 {
 			committed <- string(b)
 			select {
 			case <-resume:

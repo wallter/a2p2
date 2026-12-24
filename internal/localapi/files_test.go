@@ -317,10 +317,13 @@ func TestASendListingTheSameBytesTwiceRaisesOneRequestWithOneFile(t *testing.T) 
 	m := newFilesMachine(t)
 	a := writeFile(t, "a.txt", "abc")
 	b := writeFile(t, "b.txt", "abc")
+	if err := os.Link(a, a+".other"); err != nil {
+		t.Fatal(err)
+	}
 	w := call[SendResp](t, m.c, "send", SendReq{Agent: m.alice, Room: "team", Text: "x", Files: []string{a, b}})
 	qs := call[RequestsResp](t, m.c, "requests", Empty{}).Requests
 	if len(qs) != 1 || qs[0].ID != w.Request || len(qs[0].Files) != 1 || qs[0].Files[0].SHA384 != sha("abc") ||
-		qs[0].Files[0].Size != 3 {
+		qs[0].Files[0].Size != 3 || qs[0].Files[0].Links != 2 {
 		t.Fatalf("requests = %+v", qs)
 	}
 }

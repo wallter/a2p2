@@ -45,12 +45,11 @@ func versionCmd(c *cmd, args []string, w io.Writer) error {
 		return usagef("choose --schema to inspect or --check-schema to check compatibility")
 	}
 	report := struct {
-		Version        string              `json:"version"`
-		Daemon         string              `json:"daemon_version,omitempty"`
-		Same           *bool               `json:"same_version,omitempty"`
-		DaemonAPI      string              `json:"daemon_api_prefix,omitempty"`
-		DaemonFeatures []string            `json:"daemon_features,omitzero"`
-		Schema         *store.SchemaReport `json:"schema,omitempty"`
+		Version   string              `json:"version"`
+		Daemon    string              `json:"daemon_version,omitempty"`
+		Same      *bool               `json:"same_version,omitempty"`
+		DaemonAPI int                 `json:"daemon_api,omitempty"`
+		Schema    *store.SchemaReport `json:"schema,omitempty"`
 	}{Version: version}
 	if *running {
 		var v localapi.VersionResp
@@ -64,7 +63,7 @@ func versionCmd(c *cmd, args []string, w io.Writer) error {
 		}
 		same := version == v.Version
 		report.Daemon, report.Same = v.Version, &same
-		report.DaemonAPI, report.DaemonFeatures = v.APIPrefix, v.Features
+		report.DaemonAPI = v.API
 	}
 	if *schema || *check {
 		info, err := daemon.InspectSchema(c.home)
@@ -74,7 +73,11 @@ func versionCmd(c *cmd, args []string, w io.Writer) error {
 		case err != nil:
 			return fmt.Errorf("cannot read home schema: %w", err)
 		case *check && (info.Version < info.Oldest || info.Version > info.Latest):
-			return fmt.Errorf("home schema %d is outside this build's range of %d to %d. Keep using a compatible build with this home. For a separate trial install, set both A2P2_HOME and A2P2_INSTALL_DIR to new directories", info.Version, info.Oldest, info.Latest)
+			why := store.ErrNewSchema
+			if info.Version < info.Oldest {
+				why = store.ErrOldSchema
+			}
+			return fmt.Errorf("home schema %d is outside this build's range of %d to %d: %w. To try this build beside it, set both A2P2_HOME and A2P2_INSTALL_DIR to new directories", info.Version, info.Oldest, info.Latest, why)
 		default:
 			report.Schema = &info
 		}

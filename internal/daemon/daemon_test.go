@@ -675,7 +675,7 @@ func TestStopDuringAWaitingCallEndsItBeforeTheStoreCloses(t *testing.T) {
 	entered, left := make(chan struct{}), make(chan struct{})
 	m.mu.Lock()
 	m.onHandler = func(path string, enter bool) {
-		if path != "/v2/inbox" {
+		if path != localapi.Prefix+"inbox" {
 			return
 		}
 		if enter {

@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"maps"
 	"path/filepath"
 	"sync"
 	"time"
@@ -53,16 +54,22 @@ func cleanDir(dir string) string {
 	return filepath.Clean(dir)
 }
 
+// activeMarks holds when each local agent last made a call in its own name,
+// and writes that to the store in the background.
 type activeMarks struct {
 	mu          sync.Mutex
-	at          map[string]time.Time
-	pending     map[string]time.Time
+	marks       map[string]activeMark // by agent ID
 	running     bool
 	closed      bool
 	ctx         context.Context
 	cancel      context.CancelFunc
 	wg          sync.WaitGroup
 	beforeWrite func()
+}
+
+type activeMark struct {
+	called, stored time.Time
+	queued         bool // called is to be written
 }
 
 const (
@@ -77,28 +84,19 @@ func (s *Surface) MarkActive(id string) {
 	}
 	id = s.agentID(label, s.m.ID)
 	now := s.m.now()
-	s.board.used(label, now)
 	a := &s.act
 	a.mu.Lock()
-	if a.closed {
-		a.mu.Unlock()
+	defer a.mu.Unlock()
+	m, known := a.marks[id]
+	if a.closed || !known && !a.room() {
 		return
 	}
-	if last, ok := a.at[id]; ok && now.Sub(last) < store.ActiveEvery {
-		a.mu.Unlock()
-		return
+	if now.After(m.called) {
+		m.called = now
 	}
-	if a.pending == nil {
-		a.pending = map[string]time.Time{}
-	}
-	if prev, ok := a.pending[id]; ok {
-		if now.After(prev) {
-			a.pending[id] = now
-		}
-	} else if len(a.pending) < maxActiveMarks {
-		a.pending[id] = now
-	}
-	if !a.running {
+	m.queued = m.queued || now.Sub(m.stored) >= store.ActiveEvery
+	a.marks[id] = m
+	if m.queued && !a.running {
 		if a.ctx == nil {
 			a.ctx, a.cancel = context.WithCancel(context.Background())
 		}
@@ -106,62 +104,62 @@ func (s *Surface) MarkActive(id string) {
 		a.wg.Add(1)
 		go s.drainActive(a.ctx)
 	}
-	a.mu.Unlock()
 }
 
-func (a *activeMarks) stale(id string, at time.Time) bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	last, ok := a.at[id]
-	return ok && at.Sub(last) < store.ActiveEvery
+// room makes place for one more mark. It drops what the store knows already.
+func (a *activeMarks) room() bool {
+	if a.marks == nil {
+		a.marks = map[string]activeMark{}
+	}
+	if len(a.marks) >= maxActiveMarks {
+		maps.DeleteFunc(a.marks, func(_ string, m activeMark) bool { return !m.queued })
+	}
+	return len(a.marks) < maxActiveMarks
 }
 
-func (a *activeMarks) advance(id string, t time.Time) {
+func (a *activeMarks) calledAt(id string) time.Time {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.at == nil || len(a.at) >= maxActiveMarks {
-		a.at = map[string]time.Time{}
+	return a.marks[id].called
+}
+
+// next returns a mark to write. Without one, or after the end, the writer stops.
+func (a *activeMarks) next(base context.Context) (string, time.Time, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if base.Err() == nil {
+		for id, m := range a.marks {
+			if m.queued {
+				return id, m.called, true
+			}
+		}
 	}
-	if last, ok := a.at[id]; ok && t.Sub(last) < store.ActiveEvery {
-		return
-	}
-	a.at[id] = t
+	a.running = false
+	return "", time.Time{}, false
 }
 
 func (s *Surface) drainActive(base context.Context) {
 	a := &s.act
 	defer a.wg.Done()
 	for {
-		a.mu.Lock()
-		if len(a.pending) == 0 {
-			a.running = false
-			a.mu.Unlock()
+		id, at, ok := a.next(base)
+		if !ok {
 			return
 		}
-		batch := a.pending
-		a.pending = nil
-		hook := a.beforeWrite
-		a.mu.Unlock()
-		for id, at := range batch {
-			if base.Err() != nil {
-				a.mu.Lock()
-				a.running = false
-				a.mu.Unlock()
-				return
-			}
-			if a.stale(id, at) {
-				continue
-			}
-			if hook != nil {
-				hook()
-			}
-			ctx, cancel := context.WithTimeout(base, time.Second)
-			err := s.m.st.MarkActive(ctx, id, at, store.ActiveEvery)
-			cancel()
-			if err == nil {
-				a.advance(id, at)
-			}
+		if a.beforeWrite != nil {
+			a.beforeWrite()
 		}
+		ctx, cancel := context.WithTimeout(base, time.Second)
+		err := s.m.st.MarkActive(ctx, id, at, store.ActiveEvery)
+		cancel()
+		a.mu.Lock()
+		m := a.marks[id]
+		m.queued = false // after a failure the next call queues it again
+		if err == nil {
+			m.stored = at
+		}
+		a.marks[id] = m
+		a.mu.Unlock()
 	}
 }
 

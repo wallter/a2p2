@@ -20,7 +20,7 @@ func (s *Surface) Ack(ctx context.Context, agent, id, version string) (Sent, err
 		var handledVersion string
 		if h, handledVersion, err = s.m.handled(ctx, room, label, id, version); err == nil {
 			if handledVersion != "" {
-				s.reported.confirmed(label, []SeenResult{{Key: id, Version: handledVersion, Confirmed: true}})
+				s.board.seen(label, []SeenResult{{Key: id, Confirmed: true}})
 			}
 			return h, nil
 		}

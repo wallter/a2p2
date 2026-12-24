@@ -374,8 +374,8 @@ there is no server.
   reached, but not behind carrier-grade NAT, a router that does not forward,
   or a corporate network that drops inbound connections. Such a room
   needs one member that others can reach, usually an always-on hub (the
-  [recipe](../recipes/always-on-member.md)) or an
-  [overlay network](../recipes/overlay-network.md). a2p2 does not ask a
+  [guide](INSTALL.md#hub-deployment)) or an
+  [overlay network](INSTALL.md#reaching-a-machine). a2p2 does not ask a
   router for a mapping (D88).
 - **Files have limits and take longer than text.** A message carries up to
   8 files of up to 256 MiB each; a room holds 1 GiB of files on a machine

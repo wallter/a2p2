@@ -36,8 +36,6 @@ else:
     tool("inbox")
     flags = ["--peek"] if mode == "unread" else []
     entries = json.loads(cli("inbox", "--json", *flags))["entries"]
-    if entries and mode != "no-seen":
-        tool("inbox", seen="123456789a")
     if entries and mode == "ack":
         tool("ack", id=entries[0]["id"])
     words = " ".join(e["text"] for e in entries)
@@ -59,7 +57,6 @@ check() {
 }
 check good    0 'passed 6, failed 0'
 check stderr  1 'missing code word in final answer'
-check no-seen 1 'no inbox call with seen'
 check ack     1 'reported handling for a read-only request'
 check unread  1 'inbox still has mail'
 check exit    1 'codex exited with status 1'

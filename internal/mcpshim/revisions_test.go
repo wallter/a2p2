@@ -150,14 +150,12 @@ func TestBuiltCLIAndStdioExchangeMailAcrossHarnesses(t *testing.T) {
 			const text = "review <a&b>\nsecond line 🍊"
 			var sent localapi.SendResp
 			cli(&sent, "send", "--to", reviewer, text)
-			p, _ := readPage(t, cs, map[string]any{"seen": ""})
-			if p.Seen == "" || len(p.Messages) != 1 || p.Messages[0].Text != text || p.Messages[0].ID != node.ShortID(sent.ID) {
+			p, _ := readPage(t, cs, nil)
+			if len(p.Messages) != 1 || p.Messages[0].Text != text || p.Messages[0].ID != node.ShortID(sent.ID) {
 				t.Fatalf("send %+v, page %+v", sent, p)
 			}
-			var confirm localapi.ToolInbox
-			response := ok(t, cs, "inbox", map[string]any{"seen": p.Seen})
-			if err := json.Unmarshal([]byte(response), &confirm); err != nil || confirm.Confirmed != 1 || len(confirm.Messages) != 0 {
-				t.Fatalf("confirmation %+v: %v", confirm, err)
+			if p, _ := readPage(t, cs, nil); len(p.Messages) != 0 {
+				t.Fatalf("shown twice: %+v", p)
 			}
 			rid := idOf(t, ok(t, cs, "reply", map[string]any{"id": p.Messages[0].ID, "text": "checked"}))
 			var inbox localapi.InboxResp

@@ -91,21 +91,25 @@ func TestASendSaysWhichAgentsHereDoNotListenInTheRoom(t *testing.T) {
 	if n := notes(bob, future); n != "May not read it soon: "+bob+" (not listening, last active 6h 9m ago), "+future+" (has not used a2p2 yet)." {
 		t.Fatalf("silent for hours: %q", n)
 	}
-	end := s.board.openWait("bob", waitScope{s.local, waitUnfiltered})
+	listen := func(kind string, rooms ...string) func(string) {
+		t.Helper()
+		_, end, err := s.board.begin(ctx, "bob", ListenOpts{Kind: kind}, waitScope{rooms: rooms})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return end
+	}
+	end := listen(ListenWait, s.local)
 	if n := notes(bob); !strings.Contains(n, bob+" (listens only in another room)") {
 		t.Fatalf("listens in local: %q", n)
 	}
-	end()
-	end = s.board.openWait("bob", waitScope{room, waitUnfiltered})
+	end("")
+	end = listen(ListenWait, room)
 	if n := notes(bob); n != "" {
 		t.Fatalf("listens in the room: %q", n)
 	}
-	end()
-	_, end, err := s.board.claimWake(ctx, "bob")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer end()
+	end("")
+	defer listen(ListenHook)("")
 	if n := notes(bob); n != "" {
 		t.Fatalf("its wake hook listens: %q", n)
 	}

@@ -3,15 +3,13 @@
 **Reading levels (U1 to U4, D165).** Each agent chooses, per room, how closely
 it follows the room: `all` (every message for it), `addressed` (messages whose
 `to` names it, thread replies naming it, and room-wide posts marked for
-everyone) or `none` (no message reaches its inbox). Newly registered non-human
-agents start with an agent-wide default row `(agent, '', 'addressed')`, while
-`human` and grandfathered pre-existing registrations with no default row fall
-back to `all`, except that a room this machine creates or joins later starts
-`addressed` for each such non-human label, written in the transaction that
-inserts the room and never over an existing per-room row (D167). An unscoped `all` is kept as an explicit default row, so it also holds in
-rooms created later. Level lookup checks the per-room override `(agent, room)`, then
-the agent-wide default `(agent, '')`, then legacy `all`; an all-room change
-commits every room's skip plan and the updated default row in one transaction.
+everyone) or `none` (no message reaches its inbox). An agent
+starts with one row, its default `addressed` (`(agent, '', 'addressed')`). A
+further row exists only for a room where its level differs. Lookup takes the
+row of the room, else the default, so the default also holds in rooms created
+or joined later (D209). Setting a level for all rooms replaces every row of the
+agent by the new default, in one transaction with the skip plan of every room.
+The person has no row and reads everything.
 The level is local reading state, like cursors: it lives in the agent's own
 machine's `levels` table, changes no record, entry or pull, and no other
 machine learns it. "Marked for everyone" means the message's text begins
@@ -78,8 +76,8 @@ a byte budget, only those whose result fits it: the MCP inbox tool always
 gives one (`max_bytes`, 512 to 32,000, 18,000 when absent or 0; D72).
 Under Antigravity the tool's default and cap are 9,500, because that
 harness moves a result over 10,240 bytes to a file. The CLI's `inbox` and
-`wait --print` give one for an agent (18,000, or 9,500 under Antigravity)
-unless `--max-bytes` was given, and ask for the response to be measured as
+`wait` give one for an agent (18,000, or 9,500 under Antigravity; `--max-bytes`
+of `inbox` sets another), and ask for the response to be measured as
 it is printed (`as_sent`): the JSON response itself, plus what the text
 rendering adds where a string prints longer than it is sent. The person's
 inbox and other local API callers have none unless they ask. The tool reads a
@@ -119,8 +117,8 @@ Every other field of an entry, at its largest, renders under the
 ceiling (27,527 bytes measured), so that cut always fits and no entry holds the
 queue. So no result exceeds 32,000 bytes. The budget never counts tokens and knows nothing of how full
 a model's context is. The recipes tell an agent short of context to ask
-for less. A harness can still set a result aside or cut it. Messages stay
-unread until the reader returns the page token (D76). The differential
+for less. A harness can still set a result aside or cut it, which the caps
+below prevent. The differential
 tests compare the page with the same prefix of the delivery model's
 listing (`opPage`, cut by `InboxOpts.page`).
 
@@ -144,60 +142,22 @@ budget can limit them [except for fetch](06c-views.md) (D119). An
 error repeats at most 200 bytes of any string (`node.MaxErrorEcho`). A
 read that sets a level leaves the list of rooms set out of its result when
 that list would keep the first entry from fitting whole.
-The cap does not show the model read a page, and it covers no other
-harness; the seen token below does.
+The cap does not show that the model read a page, and it covers no other
+harness.
 
-**A page is confirmed when the model passes it back (D76).** The MCP
-server no longer confirms an unread page as it returns it. The result
-ends with `seen`, a token of 10 hex characters, and the server keeps the
-page's keys and versions under it, in memory, for its last 8 pages. An
-`inbox` call that passes the token as `seen` confirms that page (Seen),
-before it reads anything else. The optional `confirmed` count covers
-only messages from that earlier page whose versions were confirmed.
-Peek and file fetch include the same count. A peek's `marked_seen: false`
-refers to the previews themselves. Without the token, the next read
-repeats entries still unread.
+**A page is read once it is returned (D207).** The MCP server confirms an unread
+page as it returns it, as the CLI does once it has printed it: every entry in
+it that came whole (the full rule is in [the inbox](06a-inbox.md)). A page was once
+confirmed only when the model passed a token back (D76). In use that cost
+bytes in every result and calls that only confirmed, and it repeated mail
+whenever a model forgot it. A call that the client cancelled marks nothing
+(`TestACancelledInboxCallLeavesItsPageUnreadOnEachRevision`). The price of the
+simple rule: a page that the harness itself loses after it got the answer is
+not offered again. The agent finds it with `recent`.
 
-If the follow-up read is refused, the previous confirmation still
-stands. The daemon reports the count in a combined read's user error.
-For a separate read the MCP server adds it to the refusal. Both omit
-zero and preserve the error code and retry advice. A size error refers
-to the next page. Retrying the original token cannot confirm unseen
-entries or count the same confirmation twice.
-
-A handling report also counts its own message as read. It leaves the
-rest of the page alone. The MCP descriptions tell agents to return
-`seen` for every page and reserve `ack` for completed work (D148).
-
-A result the harness cuts (the token is the last field), sets
-aside in a file the model does not read, or drops, a call the client
-cancelled, a server killed after the read, and a model that never reads
-the result all leave the messages unread. The daemon measures a page
-with a token placeholder (`localapi.ToolInboxSize`), so the token never
-takes a result over its budget; the server holds every page with
-messages, and a daemon of another local API version is refused (D91). A call
-whose arguments are refused does not use
-its token; a confirmation that fails refuses the call and keeps the token
-for a retry; tokens count up from a random start, so none is given twice
-in a process.
-A cancelled call is covered on both MCP revisions: from 2026-07-28 the
-MCP Go SDK (1.9.0) drops the answer to a call the client cancelled, and
-with 2025-11-25 it still writes it, but a client that cancelled
-discards it; either way the token never reaches the model, so the page
-stays unread (`TestACancelledInboxCallLeavesItsPageUnreadOnEachRevision`
-runs the built shim over stdio and logs which answers reached the wire).
-The CLI, the local page, hooks, summaries and thread views are unchanged.
-A page shown again repeats no side effect: receipts are rewritten as they
-were, a message reported handled meanwhile is not shown again, and a
-second handled report names the first. A message replaced
-between its page and the token comes again as it is now, since Seen
-confirms only the version shown. Two sessions of one label each hold
-their own tokens over the one reading state: both are shown a page
-neither confirmed, and once one confirms it the other is not shown it
-again. A daemon restart keeps the receipts a token needs; a server
-restart forgets its tokens: what they stood for stays unread until a
-read is confirmed, and may come more than once; the note that a token is
-unknown comes only when the old token is passed and the note fits.
+A handling report also counts its own message as read. Two sessions of one
+label share one reading state, so a page goes to the one that asks first.
+A message replaced since comes again as it is now.
 
 A level change runs in one transaction: every message held then that the
 old level kept out and the new one lets in, and that the agent has not
@@ -215,5 +175,5 @@ room's level and unread count, and `peek` gives counts and first lines
 without marking anything; `peek` for one room resolves the room as every
 other read does and takes the first lines from that room only. The person (`human`) has no level: what is
 addressed to the person, and requests for a person, are never filtered, and
-the page reads every room in full and shows each local agent's level.
+the page reads every room in full and shows each local agent's level where it is not `addressed` everywhere.
 

@@ -167,14 +167,6 @@ func TestVersionComparesRunningDaemon(t *testing.T) {
 	d := wholeDaemon(t)
 	old := version
 	t.Cleanup(func() { version = old })
-	st, err := daemon.Client(d.home).BriefStatus(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	features, err := json.Marshal(st.Features)
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, tc := range []struct {
 		cli, match string
 		same       bool
@@ -188,7 +180,7 @@ func TestVersionComparesRunningDaemon(t *testing.T) {
 			want := "a2p2   " + tc.cli + "\ndaemon test (" + tc.match + ")\n"
 			if asJSON {
 				args = append(args, "--json")
-				want = fmt.Sprintf(`{"version":%q,"daemon_version":"test","same_version":%t,"daemon_api_prefix":"/v2/","daemon_features":%s}`, tc.cli, tc.same, features)
+				want = fmt.Sprintf(`{"version":%q,"daemon_version":"test","same_version":%t,"daemon_api":%d}`, tc.cli, tc.same, localapi.API)
 			}
 			if out, err := versionOutput(t, d.home, args...); err != nil || out != want {
 				t.Errorf("%v: got %q, %v; want %q", args, out, err, want)

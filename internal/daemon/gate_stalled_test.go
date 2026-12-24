@@ -23,7 +23,7 @@ func TestStopWithStalledLocalReaderEndsWithinThreeSeconds(t *testing.T) {
 	entered := make(chan struct{})
 	m.mu.Lock()
 	m.onHandler = func(path string, enter bool) {
-		if path == "/v2/history" && enter {
+		if path == localapi.Prefix+"history" && enter {
 			select {
 			case <-entered:
 			default:
