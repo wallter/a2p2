@@ -74,53 +74,42 @@ func (x *Exchange) buildPage(v *roomView, readable func(*rec) (bool, error), wan
 		}
 	}
 
-	per := map[streamKey][]pageItem{}
-	inPage := map[string]bool{}
-	for _, k := range streams {
-		from := reqC(k) + 1
-		for n := from; n <= v.contig[k] && len(per[k]) <= limit; n++ {
-			h, err := v.at(k, n, limit+1)
-			if err != nil {
-				return nil, false, err
-			}
-			if h == nil || withheld(h.id) {
-				break
-			}
-			if skip[h.id] {
-				continue
-			}
-			text, err := textOf(h)
-			if err != nil {
-				return nil, false, err
-			}
-			per[k] = append(per[k], pageItem{h, text})
-			inPage[h.id] = true
-		}
-	}
-
-	idx := map[streamKey]int{}
+	next := map[streamKey]int64{}
 	emitted := map[string]bool{}
 	for id, held := range skip {
 		emitted[id] = held
 	}
+	// ready says that the peer has all that r links to, or gets it earlier in the page.
+	ready := func(r *rec) bool {
+		for _, l := range r.f.Links {
+			if !emitted[l.ID] && l.Seq > reqC(streamKey{r.author, l.Epoch}) {
+				return false
+			}
+		}
+		return true
+	}
 	for progress := true; progress; {
 		progress = false
 		for _, k := range streams {
-			for idx[k] < len(per[k]) {
-				it := per[k][idx[k]]
-				ready := true
-				for _, l := range it.r.f.Links {
-					if !emitted[l.ID] && (inPage[l.ID] || l.Seq > reqC(streamKey{k.author, l.Epoch})) {
-						ready = false
-					}
+			// A stream is read when its turn comes, and one record past the limit shows that there is more.
+			for n := max(next[k], reqC(k)+1); n <= v.contig[k] && len(out) <= limit; n++ {
+				h, err := v.at(k, n, limit+1-len(out))
+				if err != nil {
+					return nil, false, err
 				}
-				if !ready {
+				if h == nil || withheld(h.id) || !skip[h.id] && !ready(h) {
 					break
 				}
-				out = append(out, it)
-				emitted[it.r.id] = true
-				idx[k]++
-				progress = true
+				next[k] = n + 1
+				if skip[h.id] {
+					continue
+				}
+				text, err := textOf(h)
+				if err != nil {
+					return nil, false, err
+				}
+				out = append(out, pageItem{h, text})
+				emitted[h.id], progress = true, true
 			}
 		}
 	}
