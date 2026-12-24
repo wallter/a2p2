@@ -1,0 +1,142 @@
+package node
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/display"
+	"github.com/wallter/a2p2/internal/remote"
+	"github.com/wallter/a2p2/internal/store"
+)
+
+func grantDate(t time.Time) string { return t.UTC().Format("2 January 2006, 15:04 UTC") }
+
+const (
+	grantDirects = "What it writes can direct your agents, also those that ask for no permission before they act."
+	grantNever   = "It cannot confirm requests, change settings or get the content of files."
+)
+
+// grantAllows completes "computer X can ...".
+func grantAllows(may string) string {
+	if slices.Contains(remote.SplitRights(may), remote.Write) {
+		return "read all your sessions and messages here and write as you"
+	}
+	return "read all your sessions and messages here"
+}
+
+func (s *Surface) grantOffer(g store.Grant) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Computer %s can %s until %s.\n  its full id: %s\n", s.computerName(g.Who), grantAllows(g.May), grantDate(g.Until), g.Who)
+	if slices.Contains(remote.SplitRights(g.May), remote.Write) {
+		b.WriteString(grantDirects + "\n")
+	}
+	b.WriteString(grantNever + " It replaces an earlier permission for that computer.")
+	return b.String()
+}
+
+// computerName is the name that a computer gave itself, for people, with the
+// start of its id.
+func (s *Surface) computerName(id string) string {
+	name := s.r.nameOf(id)
+	if name == "" {
+		return core.ShortNode(id)
+	}
+	return display.Isolate(display.EscapeDisplay(name)) + " (" + core.ShortNode(id) + ")"
+}
+
+func (r *Rooms) nameOf(node string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, id := range sortedIDs(r.rooms) {
+		if name := r.rooms[id].cache[node].Name; name != "" {
+			return name
+		}
+	}
+	return ""
+}
+
+// GrantView is a grant with its record in words, names escaped.
+type GrantView struct {
+	store.Grant
+	Title string
+	Lines []string
+}
+
+func (s *Surface) grantView(g store.Grant) GrantView {
+	v := GrantView{Grant: g}
+	add := func(format string, x ...any) { v.Lines = append(v.Lines, fmt.Sprintf(format, x...)) }
+	what := "computer " + s.computerName(g.Who) + " can " + grantAllows(g.May)
+	if g.Open() {
+		v.Title = what + " until " + grantDate(g.Until)
+	} else {
+		v.Title = "ended " + grantDate(g.Ended) + ", because " + g.Why + ": " + what
+	}
+	add("its full id: %s", g.Who)
+	how := "at a terminal"
+	if g.Origin == store.GrantByConfig {
+		how = "by config.json"
+	}
+	add("given %s %s, until %s", how, grantDate(g.Created), grantDate(g.Until))
+	if g.Open() && slices.Contains(remote.SplitRights(g.May), remote.Write) {
+		add("%s", grantDirects)
+	}
+	if g.Open() && !s.r.SharesRoom(g.Who) {
+		add("not in effect: it shares no room with this computer")
+	}
+	if g.Used.IsZero() {
+		add("not used")
+	} else {
+		add("last used on %s (a2p2 remote log)", g.Used.UTC().Format("2 January 2006"))
+	}
+	return v
+}
+
+func grantAlerts(gs []GrantView) []Alert {
+	var out []Alert
+	for _, g := range gs {
+		if g.Shown() {
+			out = append(out, Alert{Kind: AlertPermission, ID: g.ID, Since: g.Created, Text: g.Title + "; " + strings.Join(g.Lines, "; ")})
+		}
+	}
+	return out
+}
+
+// RemoteLine is a line of the log of Remote Control. Computer and About are
+// escaped for a person.
+type RemoteLine struct {
+	At       time.Time
+	Computer string
+	ID       string // the computer's full id
+	Op       string
+	About    string
+	Result   string
+}
+
+// RemoteLog lists what other computers did here, the newest first.
+func (s *Surface) RemoteLog(ctx context.Context) ([]RemoteLine, error) {
+	ls, err := s.m.st.RemoteLog(ctx)
+	if err != nil {
+		return nil, err
+	}
+	labels, err := s.roomLabels(ctx)
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]string{}
+	out := make([]RemoteLine, 0, len(ls))
+	for _, l := range ls {
+		if names[l.Who] == "" {
+			names[l.Who] = s.computerName(l.Who)
+		}
+		about := display.EscapeDisplay(l.About)
+		if label := labels[l.About]; label != "" {
+			about = "room " + display.Isolate(display.EscapeDisplay(label))
+		}
+		out = append(out, RemoteLine{At: l.At, Computer: names[l.Who], ID: l.Who, Op: l.Op, About: about, Result: l.Result})
+	}
+	return out, nil
+}

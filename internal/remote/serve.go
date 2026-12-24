@@ -1,0 +1,204 @@
+package remote
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"log/slog"
+	"maps"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+)
+
+// The codes of a Reply without a result.
+const (
+	CodeNotAllowed = "not_allowed"
+	CodeUnknownOp  = "unknown_op"
+	CodeBadRequest = "bad_request"
+	CodeTooBig     = "too_big"
+	CodeFailed     = "failed"
+)
+
+const (
+	// MaxArgs bounds the arguments of a request, as the page's bodies are.
+	MaxArgs = 64 << 10
+	// MaxResult bounds the result of an answer. A list of messages stops at
+	// PageBytes and says that there is more.
+	MaxResult = 1 << 20
+	PageBytes = 256 << 10
+	// MaxKey bounds the key of a write.
+	MaxKey = 128
+	// Timeout is how long one operation may take, as on the page.
+	Timeout = 10 * time.Second
+
+	maxNoted = 4096 // lines remembered as written today
+)
+
+// What the log says beside a code.
+const (
+	ResultOK       = "ok"
+	ResultRepeated = "repeated" // a write whose key was used before: nothing was written
+)
+
+// Line is one line of the log: who did what, never a text.
+type Line struct {
+	Computer, Op, About, Result string
+}
+
+// Done is what a handler did.
+type Done struct {
+	Result any
+	About  string // for the log: a room's id, or whom a message went to
+	Again  bool   // the key was used before
+}
+
+// Handler does one operation as the person of this computer. args hold only
+// the fields that the operation lists. key is unique to the computer and
+// request of a write, and empty for a read.
+type Handler func(ctx context.Context, args json.RawMessage, key string) (Done, error)
+
+// Host is the computer that is seen and written to.
+type Host struct {
+	// Rights says what a computer may do here now. It is asked for each request.
+	Rights func(ctx context.Context, computer string) ([]Right, error)
+	// Handlers has one for each operation of Ops.
+	Handlers map[string]Handler
+	// Refusal is the text of an error that the asker can correct.
+	Refusal func(error) (text string, ok bool)
+	Note    func(ctx context.Context, l Line) error
+	Now     func() time.Time
+}
+
+var (
+	notAllowed = Reply{Error: "not allowed", Code: CodeNotAllowed}
+	unknownOp  = Reply{Error: "that computer does not know this operation: its a2p2 is another version", Code: CodeUnknownOp}
+	tooBig     = Reply{Error: "this is too much for one answer: ask for less", Code: CodeTooBig}
+	failed     = Reply{Error: "a2p2 on that computer could not do this; its daemon.log says why", Code: CodeFailed}
+)
+
+// NewServe answers the requests of other computers. Nothing but Ops can be
+// asked, and it has no way to a third computer.
+func NewServe(h Host) Serve {
+	sv := &server{h: h, noted: map[Line]string{}}
+	return sv.serve
+}
+
+type server struct {
+	h     Host
+	mu    sync.Mutex
+	noted map[Line]string // the day a line that repeats was written last
+}
+
+func (sv *server) serve(ctx context.Context, from string, q Request) Reply {
+	ctx, cancel := context.WithTimeout(ctx, Timeout)
+	defer cancel()
+	op, known := Find(q.Op)
+	name := op.Name
+	if !known {
+		name = "unknown"
+	}
+	reply, done := sv.answer(ctx, from, op, q)
+	l := Line{Computer: from, Op: name, About: done.About, Result: ResultOK}
+	switch {
+	case reply.Code != "":
+		l.Result = reply.Code
+	case done.Again:
+		l.Result = ResultRepeated
+	}
+	sv.note(ctx, l, op.Needs == Write && l.Result == ResultOK)
+	return reply
+}
+
+func (sv *server) answer(ctx context.Context, from string, op Op, q Request) (Reply, Done) {
+	rights, err := sv.h.Rights(ctx, from)
+	switch {
+	case err != nil:
+		slog.Error("remote control: reading the rights", "err", err)
+		return failed, Done{}
+	case len(rights) == 0:
+		return notAllowed, Done{}
+	case op.Name == "":
+		return unknownOp, Done{}
+	case !slices.Contains(rights, op.Needs):
+		return notAllowed, Done{}
+	case len(q.Args) > MaxArgs:
+		return tooBig, Done{}
+	}
+	args, bad := fieldsOf(op, q)
+	if bad != "" {
+		return Reply{Error: bad, Code: CodeBadRequest}, Done{}
+	}
+	key := ""
+	if op.Needs == Write {
+		key = from + " " + q.Key
+	}
+	done, err := sv.h.Handlers[op.Name](ctx, args, key)
+	if err != nil {
+		if text, ok := sv.h.Refusal(err); ok {
+			return Reply{Error: text, Code: CodeBadRequest}, Done{}
+		}
+		slog.Error("remote control", "op", op.Name, "err", err)
+		return failed, Done{}
+	}
+	b, err := json.Marshal(done.Result)
+	switch {
+	case err != nil:
+		slog.Error("remote control", "op", op.Name, "err", err)
+		return failed, Done{}
+	case len(b) > MaxResult && op.Needs != Write: // a write is done: it must not look refused
+		return tooBig, Done{}
+	}
+	return Reply{Result: b}, done
+}
+
+// fieldsOf checks a request against its operation. Names count as written:
+// encoding/json would take "Text" for text.
+func fieldsOf(op Op, q Request) (args json.RawMessage, bad string) {
+	if op.Needs == Write && (q.Key == "" || len(q.Key) > MaxKey) {
+		return nil, "a write needs a key, so that a repeated one is done once"
+	}
+	in := map[string]json.RawMessage{}
+	if len(bytes.TrimSpace(q.Args)) > 0 {
+		if err := json.Unmarshal(q.Args, &in); err != nil {
+			return nil, "the arguments are not a JSON object"
+		}
+	}
+	listed := strings.Fields(op.Fields)
+	for name := range in {
+		if !slices.Contains(listed, name) {
+			return nil, "this operation takes no such field from another computer"
+		}
+	}
+	args, err := json.Marshal(in)
+	if err != nil {
+		return nil, "the arguments are not a JSON object"
+	}
+	return args, ""
+}
+
+// note writes a line of the log: each write that was done, and anything else
+// once a day. A page that asks every few seconds must neither wear the disk
+// nor push the writes out of the log.
+func (sv *server) note(ctx context.Context, l Line, always bool) {
+	if day := sv.h.Now().UTC().Format(time.DateOnly); !always {
+		sv.mu.Lock()
+		said := sv.noted[l] == day
+		if !said {
+			maps.DeleteFunc(sv.noted, func(_ Line, on string) bool { return on != day })
+			if len(sv.noted) >= maxNoted {
+				clear(sv.noted)
+			}
+			sv.noted[l] = day
+		}
+		sv.mu.Unlock()
+		if said {
+			return
+		}
+	}
+	// The asker may be gone; what it did is noted all the same.
+	if err := sv.h.Note(context.WithoutCancel(ctx), l); err != nil {
+		slog.Error("remote control: writing the log", "op", l.Op, "err", err)
+	}
+}

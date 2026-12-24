@@ -16,11 +16,16 @@ func (s *Surface) Thread(ctx context.Context, agent, id, after string) ([]Entry,
 	if err != nil {
 		return nil, err
 	}
-	es, err := s.threadAfter(ctx, ViewOpts{Thread: id, After: after})
+	es, err := s.LookAtThread(ctx, id, after)
 	if err == nil {
 		_, err = s.showed(ctx, label, es, false)
 	}
 	return es, err
+}
+
+// LookAtThread is Thread for no agent: it records nothing as shown.
+func (s *Surface) LookAtThread(ctx context.Context, id, after string) ([]Entry, error) {
+	return s.threadAfter(ctx, ViewOpts{Thread: id, After: after})
 }
 
 func threadAnchorError(after string) error {

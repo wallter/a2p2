@@ -2,6 +2,7 @@ package node
 
 import (
 	"cmp"
+	"context"
 	"slices"
 	"time"
 
@@ -81,6 +82,20 @@ func ShortList(agents []store.Agent, levels []store.AgentLevel, now time.Time) (
 	}
 	kept := slices.DeleteFunc(slices.Clone(levels), func(l store.AgentLevel) bool { return hidden[l.Agent] })
 	return append([]store.Agent{}, shown...), kept, others
+}
+
+// PageAgents is the list of agents that the page shows: the short one, without
+// their folders. omitted counts the others.
+func (s *Surface) PageAgents(ctx context.Context) (agents []store.Agent, omitted int, err error) {
+	if agents, err = s.Agents(ctx); err != nil {
+		return nil, 0, err
+	}
+	for i := range agents {
+		agents[i].Listening = s.board.Listening(agents[i].Label)
+		agents[i].Cwd = ""
+	}
+	agents, _, omitted = ShortList(agents, nil, s.m.now())
+	return agents, omitted, nil
 }
 
 // withHidden adds to writers the agents of this machine that are not active and

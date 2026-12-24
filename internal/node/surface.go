@@ -59,6 +59,9 @@ type SurfaceOpts struct {
 	// Live asks the harnesses for their open sessions. Its answer is shared: do
 	// not change it.
 	Live func(context.Context) (LiveSessions, error)
+
+	// OnGrants hears that GrantedComputers changed. It must not block.
+	OnGrants func()
 }
 
 const MaybeRemovedAfter = 10 * time.Minute
@@ -88,7 +91,8 @@ type Surface struct {
 	board *AgentBoard
 	live  func(context.Context) (LiveSessions, error)
 
-	lists listHolds
+	lists  listHolds
+	grants grantSignal
 
 	waiting func()
 
@@ -106,6 +110,7 @@ func OpenSurface(ctx context.Context, m *Machine, r *Rooms, o SurfaceOpts) (*Sur
 		net: o.Network, fault: o.NetworkFault, onNet: o.OnNetwork, onReached: o.OnReached, notMb: o.NotMember,
 		probe: o.Probe, reach: o.Reach, resolve: o.Resolve, notAdv: o.NotAdvertised,
 		board: o.AgentStatus, live: o.Live}
+	s.grants.tell = o.OnGrants
 	if s.board == nil {
 		s.board = NewAgentBoard()
 	}
@@ -161,6 +166,8 @@ func (s *Surface) createLocal(ctx context.Context) error {
 }
 
 func (s *Surface) MachineID() string { return s.m.ID }
+
+func (s *Surface) Name() string { return s.name }
 
 func (s *Surface) LocalRoom() string { return s.local }
 

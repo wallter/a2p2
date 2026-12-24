@@ -65,6 +65,7 @@ type StatusView struct {
 	RecordForks map[string]int
 
 	Allowances []AllowanceView
+	Grants     []GrantView
 	listed     []store.Agent // every agent, for PeerStatus
 }
 
@@ -220,7 +221,7 @@ func (s *Surface) PageStatus(ctx context.Context, questions []Entry) (PageStatus
 	if err != nil {
 		return PageStatusView{}, err
 	}
-	return PageStatusView{RoomActivity: activity, HistoryVersion: version, ExpiredThrough: expired, Status: st, Alerts: s.appendAlerts(alerts, st.Allowances, st.Fault, questions), Requests: requests}, nil
+	return PageStatusView{RoomActivity: activity, HistoryVersion: version, ExpiredThrough: expired, Status: st, Alerts: s.appendAlerts(alerts, st.Allowances, st.Grants, st.Fault, questions), Requests: requests}, nil
 }
 
 type statusMode uint8
@@ -313,6 +314,9 @@ func (s *Surface) statusForRooms(ctx context.Context, report roomReport, mode st
 		if err := s.quietStatus(ctx, rooms, all, forks, ""); err != nil {
 			return StatusView{}, err
 		}
+	}
+	if out.Grants, err = s.shownGrants(ctx); err != nil {
+		return StatusView{}, err
 	}
 	out.Allowances, out.RecordForks = allowances, forks
 	out.Fault, out.Levels, out.Reach = s.fault(), levels, s.ReachNow()
@@ -446,7 +450,11 @@ func (s *Surface) Alerts(ctx context.Context, wait time.Duration) ([]Alert, erro
 		if err != nil {
 			return nil, err
 		}
-		as = s.appendAlerts(as, vs, s.fault(), qs)
+		gs, err := s.shownGrants(ctx)
+		if err != nil {
+			return nil, err
+		}
+		as = s.appendAlerts(as, vs, gs, s.fault(), qs)
 		if len(as) > 0 || wait == 0 {
 			return as, nil
 		}
@@ -469,8 +477,9 @@ func (s *Surface) roomAlerts(ctx context.Context, report roomReport) ([]Alert, e
 	return as, nil
 }
 
-func (s *Surface) appendAlerts(as []Alert, vs []AllowanceView, f string, qs []Entry) []Alert {
+func (s *Surface) appendAlerts(as []Alert, vs []AllowanceView, gs []GrantView, f string, qs []Entry) []Alert {
 	as = append(as, allowanceAlerts(vs)...)
+	as = append(as, grantAlerts(gs)...)
 	if f != "" && s.net.State == NetworkOn {
 		as = append(as, Alert{Kind: AlertNetwork, Text: "networking is on, " + f})
 	}
