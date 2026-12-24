@@ -1109,6 +1109,13 @@ async function typedNameScenario({ assert, st, node, remote, iso, now, input, se
   input("@7bot hi");
   await send(["7bot@" + node]);
 
+  input("@7bot@abc hi");
+  await ctx.submit();
+  assert.match(err.textContent, /^@7bot@abc is no agent in this room/);
+  st.agents.push({ label: "everyone", id: "everyone@self", last_seen: iso(now), last_active: iso(now - 1) });
+  input("@everyone@" + node.slice(0, 8) + " hi"); // an agent of that name
+  await send(["everyone@" + node]);
+
   // A suggestion replaces the name wherever it stands, but not in code.
   input("`@claude-game` (@claude-game) then @claude-game.");
   await ctx.submit();
@@ -1152,6 +1159,52 @@ async function typedNameScenario({ assert, st, node, remote, iso, now, input, se
     assert.equal(sends.length, count);
     assert.match(err.textContent, want);
   }
+  const writers = await api("/api/writers?"), alone = writers.filter(w => !w.agent.startsWith("alice@" + remote));
+  const enter = () => {
+    ctx.switchTo("other");
+    ctx.switchTo(local);
+    inPage("S.shown = S.room");
+    ta.value = "@alice hi";
+  };
+  // The list was loaded, and a newer one with the other alice is under way.
+  enter();
+  ctx.api = slow(alone);
+  let loading = ctx.loadWriters();
+  arrive();
+  await loading;
+  assert.equal(ctx.resolveNames().addresses.length, 1);
+  ctx.api = slow(writers);
+  loading = ctx.loadWriters();
+  let sent = ctx.submit();
+  arrive();
+  await Promise.all([loading, sent]);
+  assert.equal(sends.length, count);
+  assert.match(err.textContent, /^@alice is the name of 2 agents/);
+  // The person left the room and came back while a send waited.
+  enter();
+  sent = ctx.submit();
+  const late = arrive;
+  enter();
+  ctx.api = slow(alone);
+  loading = ctx.loadWriters();
+  arrive();
+  await loading;
+  late();
+  await sent;
+  assert.deepEqual([sends.length, ta.value], [count, "@alice hi"]);
+  // The line next to the box named nobody until the list came.
+  enter();
+  ta.value = "@old-hand hi";
+  ctx.api = slow(writers);
+  ctx.renderToNote();
+  assert.match(note.textContent, /^Posting/);
+  sent = ctx.submit();
+  arrive();
+  await sent;
+  assert.equal(sends.length, count);
+  assert.match(err.textContent, /^This is now addressed to old-hand@/);
+  assert.match(note.textContent, /^Addressed to old-hand@/);
+  await send(["old-hand@" + node]);
   ctx.api = api;
   ctx.savedMsgs = visible;
   inPage("S.msgs = savedMsgs");

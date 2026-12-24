@@ -31,7 +31,7 @@ function mentionTokens() {
     const id = m[3], label = id ? m[2] : m[2].replace(/[.-]+$/, "");
     const word = "@" + label + (id ? "@" + id : ""), start = m.index + m[1].length;
     const address = mentions.get(word);
-    if (/^everyone$/i.test(label) || !address && all) continue;
+    if (!id && /^everyone$/i.test(label) || !address && all) continue;
     if (!address && /^human$/i.test(label) && (!id || S.st.node.startsWith(id))) continue;
     out.push({ word, label, id, start, end: start + word.length, address });
   }
@@ -50,7 +50,7 @@ function resolveNames() {
     const same = people.filter(p => p.label.toLowerCase() === label.toLowerCase() &&
       (!id || id.length >= 8 && p.node.startsWith(id.toLowerCase())));
     if (same.length === 1) addresses.push(same[0].address);
-    else if (same.length || !/^\d/.test(label)) unknown.set(word, { word, label, same });
+    else if (same.length || id || !/^\d/.test(label)) unknown.set(word, { word, label, same });
   }
   return { addresses, unknown: [...unknown.values()] };
 }
