@@ -94,7 +94,7 @@ func TestSendToANameWithoutItsMachine(t *testing.T) {
 		t.Fatalf("bob has %d messages, %v", len(v.Entries), err)
 	}
 
-	if _, serr, err := d.run(t, false, "", "send", "--as", "w", "--to", "nobody", "hi"); err != nil || !strings.Contains(serr, "until it first uses a2p2") {
+	if _, serr, err := d.run(t, false, "", "send", "--as", "w", "--to", "nobody", "hi"); err != nil || !strings.Contains(serr, "has not used a2p2 yet") {
 		t.Fatalf("--to nobody: %q %v", serr, err)
 	}
 	if _, serr, err := d.run(t, false, "", "send", "--as", "w", "--to", "nobody", "--file", p, "a file"); err != nil || !strings.Contains(serr, "to nobody@") {

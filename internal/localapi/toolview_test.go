@@ -252,4 +252,3 @@ func TestFitInboxMatchesEveryPrefix(t *testing.T) {
 		}
 	}
 }
-

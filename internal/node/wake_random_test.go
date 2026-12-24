@@ -275,13 +275,12 @@ func runWaitSchedule(t *testing.T, seed uint64, count func(string)) {
 				fmt.Sprintf("%s sends to %v in %s", from, to, room[:6]))
 		case op == 5:
 			if p := live(func(*randSent) bool { return true }); p != nil {
-				thread := rng.IntN(2) == 0
-				kind := "reply"
-				if thread {
-					kind = "thread reply"
+				kind, to := "reply", []string(nil)
+				if rng.IntN(2) == 0 {
+					kind, to = "reply to all", []string{All}
 				}
-				send(kind, SendInput{Agent: from, Text: fmt.Sprintf("reply %d", step), ReplyTo: p.id, Thread: thread},
-					fmt.Sprintf("%s replies to %s (thread %v)", from, p.id[:6], thread))
+				send(kind, SendInput{Agent: from, Text: fmt.Sprintf("reply %d", step), ReplyTo: p.id, To: to},
+					fmt.Sprintf("%s, %s to %s", from, kind, p.id[:6]))
 			}
 		case op == 6:
 			if p := live(func(*randSent) bool { return true }); p != nil {

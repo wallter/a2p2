@@ -482,7 +482,7 @@ func TestSendRejectsAnEmptyAudience(t *testing.T) {
 		map[string]any{"agent": bot, "text": "bad", "to": []any{nil}},
 		map[string]any{"agent": bot, "text": "bad", "to": []string{}},
 		map[string]any{"agent": bot, "text": "bad", "to": []string{other, " "}},
-		map[string]any{"agent": bot, "text": "bad", "to": []string{}, "reply_to": parent.ID, "thread": true},
+		map[string]any{"agent": bot, "text": "bad", "to": []string{}, "reply_to": parent.ID},
 		SendReq{Agent: bot, Text: "bad", To: []string{}},
 		map[string]any{"agent": bot, "room": "team", "text": "bad", "to": []string{}, "files": []string{writeFile(t, "test.txt", "test")}},
 	} {
@@ -527,7 +527,6 @@ func TestIncompleteSendOptionsCannotBecomeNewPosts(t *testing.T) {
 		}
 	}
 	for _, req := range []map[string]any{
-		{"agent": a.bob, "text": "no parent", "thread": true},
 		{"agent": a.bob, "text": "no parent", "reply_version": parent.ID},
 	} {
 		if err := a.c.Call(t.Context(), "send", req, nil); err == nil || RefusalOf(err).Code != node.ErrorInvalid || !strings.Contains(err.Error(), "reply_to") {
@@ -554,7 +553,7 @@ func TestIncompleteSendOptionsCannotBecomeNewPosts(t *testing.T) {
 	offline := NewClient(filepath.Join(t.TempDir(), "absent"))
 	for _, req := range []SendReq{
 		fileReply, {Files: []string{}}, {Files: []string{" "}}, {To: []string{" "}},
-		{Thread: true}, {ReplyVersion: parent.ID}, {ReplyTo: " ", Thread: true},
+		{ReplyVersion: parent.ID}, {ReplyTo: " "},
 		{Replaces: " "}, {Room: " "}, {ReplyTo: parent.ID, ReplyVersion: " "},
 	} {
 		for _, arg := range []any{req, &req} {

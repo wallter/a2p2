@@ -116,7 +116,7 @@ func TestMCPRepliesQuestionsAndEditsRecoverTheOriginalWrite(t *testing.T) {
 		return out
 	}
 	reply := write("reply", map[string]any{"id": parent, "text": "ready"})
-	if !strings.HasPrefix(parse(t, reply).HandledReport, "sent:") {
+	if parse(t, reply).HandledReport != "" {
 		t.Fatal(reply)
 	}
 	write("ask_human", map[string]any{"question": "Publish now?"})

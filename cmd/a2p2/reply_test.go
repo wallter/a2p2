@@ -17,7 +17,7 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-func TestReplySendsToThreadAndMarksOriginalHandled(t *testing.T) {
+func TestAReplyGoesToTheAuthorOrToAllAndMarksTheOriginalHandled(t *testing.T) {
 	t.Parallel()
 	d := newDaemonForCLI(t)
 	if _, err := d.s.Register(t.Context(), "test", "bob", "/w/bob"); err != nil {
@@ -35,7 +35,7 @@ func TestReplySendsToThreadAndMarksOriginalHandled(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, serr, err := d.run(t, false, "", "reply", "--as", "bob", origID, "on it")
+	out, serr, err := d.run(t, false, "", "reply", "--as", "bob", "--all", origID, "on it")
 	if err != nil {
 		t.Fatalf("reply: %v\nstderr: %s", err, serr)
 	}
@@ -43,8 +43,8 @@ func TestReplySendsToThreadAndMarksOriginalHandled(t *testing.T) {
 	if len(replyID) != 12 {
 		t.Fatalf("expected 12-char short id, got %q", replyID)
 	}
-	if !strings.Contains(serr, "handled, report ") {
-		t.Fatalf("expected handled report on stderr, got %q", serr)
+	if strings.Contains(serr, "handled") {
+		t.Fatalf("a handled report that went well is told: %q", serr)
 	}
 
 	histOut, _, err := d.run(t, false, "", "history", "--room", "team", "--json")
@@ -123,7 +123,7 @@ func TestReplyJSONSaysHandledOnlyForMailToTheAgent(t *testing.T) {
 	if err := json.Unmarshal([]byte(jout2), &resp2); err != nil {
 		t.Fatalf("invalid json %q: %v", jout2, err)
 	}
-	if resp2.ID == "" || len(resp2.Handled) != 64 || !strings.Contains(resp2.HandledReport, "marked handled") {
+	if resp2.ID == "" || len(resp2.Handled) != 64 || resp2.HandledReport != "" {
 		t.Fatalf("unexpected direct reply json (want full 64-char handled id): %+v", resp2)
 	}
 }
@@ -638,15 +638,16 @@ func TestARepeatedReplyAlsoReportsTheOriginalHandled(t *testing.T) {
 	}
 	args := []string{"--as", "bob", "--client-ref", "k", strings.TrimSpace(task), "done"}
 	failAck.Store(true)
-	if _, _, err := d.run(t, false, "", "reply", args...); err != nil {
-		t.Fatal(err)
+	if _, serr, err := d.run(t, false, "", "reply", args...); err != nil || !strings.Contains(serr, "handled report unknown") {
+		t.Fatalf("a failed report: %v, stderr %q", err, serr)
+	}
+	out, _, err := d.run(t, false, "", "reply", append(args, "--json")...)
+	var again replyResp
+	if err != nil || json.Unmarshal([]byte(out), &again) != nil || !again.Already || again.Handled == "" {
+		t.Fatalf("repeat: %v, %s", err, out)
 	}
 	_, serr, err := d.run(t, false, "", "reply", args...)
-	if err != nil || !strings.Contains(serr, "already sent") || !strings.Contains(serr, "handled, report ") {
-		t.Fatalf("repeat: %v, stderr %q", err, serr)
-	}
-	_, serr, err = d.run(t, false, "", "reply", args...)
-	if err != nil || !strings.Contains(serr, "already reported handled") {
+	if err != nil || strings.TrimSpace(serr) != "already sent" {
 		t.Fatalf("second repeat: %v, stderr %q", err, serr)
 	}
 }

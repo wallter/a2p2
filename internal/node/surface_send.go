@@ -28,13 +28,9 @@ type SendInput struct {
 
 	AllowSecret bool
 
-	Thread bool
-
 	ReplyVersion string
 
 	ClientRef string
-
-	all bool // To was All
 }
 
 // What became of a send.
@@ -66,13 +62,13 @@ type Sent struct {
 
 	Label string
 
-	ToOmitted int
-
+	// NotTold are those of the thread that a reply does not go to.
+	NotTold []core.Addressee
 }
 
 func (in *SendInput) check() error {
 	withFiles := len(in.Files) > 0
-	if err := CheckReplyOptions(in.ReplyTo, in.ReplyVersion, in.Thread, withFiles); err != nil {
+	if err := CheckReplyOptions(in.ReplyTo, in.ReplyVersion, withFiles); err != nil {
 		return err
 	}
 	if err := checkClientRef(in.ClientRef); err != nil {
@@ -116,20 +112,25 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 	if err := s.resolveIDs(ctx, &in.ReplyTo, &in.Replaces); err != nil {
 		return Sent{}, err
 	}
-	in.takeAll()
-	route, err := s.sendRoom(ctx, label, in.Room, in.Replaces, in.ReplyTo, in.ClientRef, in.To)
+	to := in.To
+	if in.toAll() {
+		to = nil
+	}
+	route, err := s.sendRoom(ctx, label, in.Room, in.Replaces, in.ReplyTo, in.ClientRef, to)
 	if err != nil {
 		return Sent{}, err
 	}
 	d := Draft{Room: route.room, Agent: label, Text: in.Text, Choices: in.Choices, ReplyTo: in.ReplyTo, ReplyVersion: in.ReplyVersion}
-	omitted := 0
+	var notTold []core.Addressee
 	if in.Replaces == "" {
-		if err := s.addressTo(ctx, route, in.To, &d); err != nil {
+		if err := s.addressTo(ctx, route, to, &d); err != nil {
 			return Sent{}, err
 		}
 		d.Key = sendKey(label, d.Room, in, d.To, d.Everyone)
-		if omitted, err = s.addressThread(ctx, label, in, &d); err != nil {
-			return Sent{}, err
+		if in.ReplyTo != "" && len(to) == 0 {
+			if d.To, notTold, err = s.addressReply(ctx, d.Room, label, in.ReplyTo, in.toAll()); err != nil {
+				return Sent{}, err
+			}
 		}
 	}
 	sent, err := s.write(ctx, d, in)
@@ -137,7 +138,7 @@ func (s *Surface) Send(ctx context.Context, in SendInput) (Sent, error) {
 		return Sent{}, err
 	}
 	if !sent.Already {
-		sent.ToOmitted = omitted
+		sent.NotTold = notTold
 	}
 	if !sent.Already && sent.State == RequestSent && in.Replaces == "" {
 		s.reported.confirmed(label, []SeenResult{{Key: in.ReplyTo, Version: sent.ReplyVersion, Confirmed: in.ReplyTo != ""}})
@@ -213,10 +214,8 @@ func (s *Surface) sendRoom(ctx context.Context, label, room, replaces, replyTo, 
 	return sendRoute{room: out}, err
 }
 
-func CheckReplyOptions(parent, version string, thread, withFiles bool) error {
+func CheckReplyOptions(parent, version string, withFiles bool) error {
 	switch {
-	case thread && parent == "":
-		return userErr("thread requires reply_to")
 	case version != "" && parent == "":
 		return userErr("reply_version requires reply_to")
 	case version != "" && withFiles:
@@ -236,15 +235,6 @@ func (s *Surface) addressTo(ctx context.Context, route sendRoute, to []string, d
 		d.To, err = s.addresseesWith(ctx, d.Room, to, route)
 	}
 	return err
-}
-
-// addressThread fills d with the thread's participants when a thread reply
-// names nobody, and counts those the limit left out.
-func (s *Surface) addressThread(ctx context.Context, label string, in SendInput, d *Draft) (omitted int, err error) {
-	if len(in.To) == 0 && in.Thread && in.ReplyTo != "" {
-		d.To, omitted, err = s.participants(ctx, d.Room, label, in.ReplyTo, in.all)
-	}
-	return omitted, err
 }
 
 // Revised reports whether a held message has had its text replaced or taken

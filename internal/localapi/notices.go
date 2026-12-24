@@ -6,15 +6,13 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-// ReplyAckReport words the outcome of the handled report that follows a reply.
-// It is empty when there was nothing to report.
-func ReplyAckReport(already bool, err error, onDaemonFailure string) (report string, daemonErr bool) {
+// HandledProblem says why the handled report that follows a reply was not sent.
+// It is empty when it was, and when there was nothing to report.
+func HandledProblem(err error, onDaemonFailure string) (problem string, daemonErr bool) {
 	var ue *Error
 	switch {
-	case err == nil && already:
-		return "sent before: the original was already marked handled", false
 	case err == nil:
-		return "sent: the original is marked handled", false
+		return "", false
 	case errors.As(err, &ue) && ue.User && ue.Code == node.ErrorNotAllowed && ue.Msg == node.ErrAckNotAddressed.Error():
 		return "", false
 	case errors.As(err, &ue) && ue.User:

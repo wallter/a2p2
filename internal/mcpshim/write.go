@@ -10,12 +10,12 @@ import (
 )
 
 type sendIn struct {
-	Text        string   `json:"text"`
-	Room        string   `json:"room,omitempty" jsonschema:"label/ID, default local"`
-	To          []string `json:"to,omitempty" jsonschema:"Names, name@machine, human, or [\"everyone\"]. Omit: room (or parent author)."`
-	ReplyTo     string   `json:"reply_to,omitempty" jsonschema:"parent ID sets room"`
-	Replaces    string   `json:"replaces,omitempty" jsonschema:"Your message ID. Withdraw with text=\"\"."`
-	Files       []string `json:"files,omitempty" jsonschema:"Absolute paths; relist kept files as sha384:hex on replace."`
+	Text     string   `json:"text"`
+	Room     string   `json:"room,omitempty" jsonschema:"label/ID, default local"`
+	To       []string `json:"to,omitempty" jsonschema:"Names, name@machine, human, or [\"everyone\"]. Omit: room (or parent author)."`
+	ReplyTo  string   `json:"reply_to,omitempty" jsonschema:"parent ID sets room"`
+	Replaces string   `json:"replaces,omitempty" jsonschema:"Your message ID. Withdraw with text=\"\"."`
+	Files    []string `json:"files,omitempty" jsonschema:"Absolute paths; relist kept files as sha384:hex on replace."`
 }
 
 // sent answers send, reply and ask_human. State and Request appear only for a
@@ -104,27 +104,16 @@ func (sh *shim) reply(ctx context.Context, in replyIn) (string, error) {
 	if strings.TrimSpace(in.Text) == "" {
 		return "", inputError("text must not be empty")
 	}
-	req := localapi.SendReq{Text: in.Text, ReplyTo: in.ID, To: in.To, Thread: true}
-	if need := req.Needs(); need != nil {
-		var daemon localapi.RegisterResp // asked now, since another daemon may have come
-		if err := sh.c.Call(ctx, "register", localapi.RegisterReq{Harness: sh.harness, Label: sh.label, Cwd: sh.cwd}, &daemon); err != nil {
-			return "", err
-		}
-		if err := localapi.RequireFeatures(daemon.Features, need...); err != nil {
-			return "", err
-		}
-	}
-	out, err := sh.write(ctx, req)
+	out, err := sh.write(ctx, localapi.SendReq{Text: in.Text, ReplyTo: in.ID, To: in.To})
 	if err != nil {
 		return "", err
 	}
 
-	var ack localapi.AckResp
 	err = sh.call(ctx, func(agent string) error {
-		return sh.c.Call(ctx, "ack", localapi.AckReq{Agent: agent, ID: in.ID}, &ack)
+		return sh.c.Call(ctx, "ack", localapi.AckReq{Agent: agent, ID: in.ID}, nil)
 	})
 	var daemonErr bool
-	out.HandledReport, daemonErr = localapi.ReplyAckReport(ack.Already, err, "not sent: the daemon failed; call ack to try again")
+	out.HandledReport, daemonErr = localapi.HandledProblem(err, "not sent: the daemon failed; call ack to try again")
 	if daemonErr {
 		slog.Warn("reporting handled after a reply failed", "err", err)
 	}

@@ -115,7 +115,7 @@ const (
 	descAskHuman = "Ask local person (reply arrives in inbox or skipped). Grants no permission. Never assume yes."
 	descInbox    = "Read unread mail; pass each page's seen, even the last. To answer, use reply. Wait on unread/fetch."
 	descPeers    = "List rooms, machines and recent agents."
-	descReply    = "Reply in thread (author + up to %d posters, or to; to=[all] adds those named); marks handled if allowed. One reply to the newest answers several."
+	descReply    = "Answer a message in its thread. Goes to its author and to anyone you @name; to replaces that, to=[\"all\"] is the whole thread. Marks it seen and handled. One reply to the newest answers several."
 	descSend     = "Post up to 16 KiB. Start room posts with @everyone for addressed readers. Use reply to answer."
 	descWhoami   = "Your ID, machine, rooms, levels, unread counts, and wake command."
 )
@@ -137,7 +137,7 @@ func (sh *shim) server(version string) *mcp.Server {
 	add(s, "peers", descPeers, readOnly, sh.peers)
 	add(s, "send", descSend, destructive, sh.send)
 	add(s, "inbox", fmt.Sprintf("%s wait_seconds max %d.", descInbox, sh.maxWait), adds, sh.inbox)
-	add(s, "reply", fmt.Sprintf(descReply, core.MaxTo), adds, sh.reply)
+	add(s, "reply", descReply, adds, sh.reply)
 	add(s, "ack", descAck, addsOnce, sh.ack)
 	add(s, "ask_human", descAskHuman, adds, sh.askHuman)
 	s.AddReceivingMiddleware(shimMiddleware, sh.startsDaemon)
@@ -239,16 +239,16 @@ func checkSelectors(tool string, raw json.RawMessage) error {
 		return nil
 	}
 	var args struct {
-		Room      *string           `json:"room"`
-		Thread    *string           `json:"thread"`
-		After     *string           `json:"after"`
-		Before    *string           `json:"before"`
-		Level     *string           `json:"level"`
-		Fetch     *string           `json:"fetch"`
-		Replaces  *string           `json:"replaces"`
-		ReplyTo   *string           `json:"reply_to"`
-		To        localapi.SendList `json:"to"`
-		Files     localapi.SendList `json:"files"`
+		Room     *string           `json:"room"`
+		Thread   *string           `json:"thread"`
+		After    *string           `json:"after"`
+		Before   *string           `json:"before"`
+		Level    *string           `json:"level"`
+		Fetch    *string           `json:"fetch"`
+		Replaces *string           `json:"replaces"`
+		ReplyTo  *string           `json:"reply_to"`
+		To       localapi.SendList `json:"to"`
+		Files    localapi.SendList `json:"files"`
 	}
 	if err := json.Unmarshal(raw, &args); err != nil {
 		return inputError("invalid tool arguments")

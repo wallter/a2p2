@@ -27,7 +27,7 @@ func TestAPersonsReplyClearsTheQuestionWithAndWithoutAFile(t *testing.T) {
 		if open() != 1 {
 			t.Fatalf("%s: the question is not open", name)
 		}
-		r := call[SendResp](t, m.c, "send", SendReq{Agent: human, ReplyTo: q.ID, Thread: true, Text: "y", Files: files})
+		r := call[SendResp](t, m.c, "send", SendReq{Agent: human, ReplyTo: q.ID, Text: "y", Files: files})
 		if ask {
 			if n := open(); n != 1 {
 				t.Fatalf("%s: a reply that still waits closed the question (%d open)", name, n)

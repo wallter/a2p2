@@ -132,9 +132,9 @@ func TestSurfaceThreadReplyAddresseesAreCappedWithTheParentsAuthorKept(t *testin
 		}
 	}
 	me := e.agent("me")
-	r := e.send(SendInput{Agent: me, Text: "to all of you", ReplyTo: first.ID, Thread: true})
-	if len(r.To) != core.MaxTo || r.ToOmitted != 4 {
-		t.Fatalf("%d addressed, %d left out", len(r.To), r.ToOmitted)
+	r := e.send(SendInput{Agent: me, Text: "to all of you", ReplyTo: first.ID, To: []string{All}})
+	if len(r.To) != core.MaxTo || len(r.NotTold) != 4 {
+		t.Fatalf("%d addressed, %d left out", len(r.To), len(r.NotTold))
 	}
 	if !slices.ContainsFunc(r.To, func(a core.Addressee) bool { return AgentID(a) == e.s.agentID("w00", e.s.m.ID) }) {
 		t.Fatalf("the parent's author is not addressed: %+v", r.To)

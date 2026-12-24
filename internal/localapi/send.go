@@ -33,7 +33,6 @@ type incomingSend struct {
 	Replaces     sendOption `json:"replaces"`
 	ReplyVersion sendOption `json:"reply_version"`
 	ClientRef    sendOption `json:"client_ref"`
-	Thread       bool       `json:"thread"`
 	Choices      []string   `json:"choices"`
 	AllowSecret  bool       `json:"allow_secret"`
 	Files        SendList   `json:"files"`
@@ -59,7 +58,7 @@ func (r *incomingSend) input() (node.SendInput, error) {
 		return node.SendInput{}, userErr(err.Error())
 	}
 	return node.SendInput{Agent: r.Agent, Room: r.Room.value, Text: *r.Text, To: to, Files: files, ReplyTo: r.ReplyTo.value,
-		Replaces: r.Replaces.value, Choices: r.Choices, Thread: r.Thread,
+		Replaces: r.Replaces.value, Choices: r.Choices,
 		ReplyVersion: r.ReplyVersion.value, ClientRef: r.ClientRef.value, AllowSecret: r.AllowSecret}, nil
 }
 
@@ -89,7 +88,7 @@ func (r *SendReq) checkOptions() error {
 	if err := checkSendList(r.Files, "files", "file path"); err != nil {
 		return err
 	}
-	return node.CheckReplyOptions(r.ReplyTo, r.ReplyVersion, r.Thread, len(r.Files) > 0)
+	return node.CheckReplyOptions(r.ReplyTo, r.ReplyVersion, len(r.Files) > 0)
 }
 
 type SendList struct {

@@ -18,7 +18,7 @@ func TestAReplyMarksTheParentItAnswersSeenAtTheVersionShown(t *testing.T) {
 		q := e.send(SendInput{Agent: alice, Text: "ready?", To: []string{bob}})
 		other := e.send(SendInput{Agent: alice, Text: "and this", To: []string{bob}})
 		e.inbox(bob)
-		e.send(SendInput{Agent: bob, Text: "yes", ReplyTo: q.ID, Thread: true})
+		e.send(SendInput{Agent: bob, Text: "yes", ReplyTo: q.ID})
 		if es := e.inbox(bob); len(es) != 1 || es[0].ID != other.ID {
 			t.Fatalf("after the reply: %+v", es)
 		}

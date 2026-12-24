@@ -78,20 +78,19 @@ func TestTheWaitHelpNamesInboxWaitWhichWaitsPrintsAndMarksSeenInOneCall(t *testi
 	}
 }
 
-// An older daemon would take all for a label and a short id for one it never
-// showed.
-func TestReplyAllAndShortSeenAreRefusedByAnOlderDaemonBeforeAnythingIsWritten(t *testing.T) {
+// An older daemon would take a short id for one it never showed.
+func TestAShortSeenIsRefusedByAnOlderDaemonBeforeAnythingIsWritten(t *testing.T) {
 	t.Parallel()
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
-			case "/v2/send", "/v2/seen":
+			case "/v2/seen":
 				t.Errorf("it reached %s", r.URL.Path)
 			case "/v2/register":
 				rec := httptest.NewRecorder()
 				h.ServeHTTP(rec, r)
 				w.Header().Set("Content-Type", "application/json")
-				body := strings.NewReplacer(localapi.FeatureReplyAll, "x", localapi.FeatureSeenShort, "y").Replace(rec.Body.String())
+				body := strings.NewReplacer(localapi.FeatureSeenShort, "y").Replace(rec.Body.String())
 				w.WriteHeader(rec.Code)
 				w.Write([]byte(body))
 				return
@@ -101,7 +100,7 @@ func TestReplyAllAndShortSeenAreRefusedByAnOlderDaemonBeforeAnythingIsWritten(t 
 	})
 	registerBob(t, d)
 	id := d.mailBob(t, "alice", "question")
-	for _, args := range [][]string{{"reply", "--as", "bob", "--all", id, "x"}, {"seen", "--as", "bob", id[:12]}} {
+	for _, args := range [][]string{{"seen", "--as", "bob", id[:12]}} {
 		_, _, err := d.run(t, false, "", args[0], args[1:]...)
 		if exitCode(err) != 2 || !strings.Contains(err.Error(), "older than this command") {
 			t.Fatalf("%v: %v", args, err)

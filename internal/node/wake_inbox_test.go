@@ -256,7 +256,7 @@ func TestAHandledReportWakesItsWriterAndNoOneElse(t *testing.T) {
 	}
 }
 
-func TestAThreadReplyWakesAWaiterAtLevelAddressedThatPostedInTheThread(t *testing.T) {
+func TestAReplyToAllWakesAWaiterAtLevelAddressedThatPostedInTheThread(t *testing.T) {
 	t.Parallel()
 	e := newSurf(t)
 	alice, bob, carol, dave := e.agent("alice"), e.agent("bob"), e.agent("carol"), e.agent("dave")
@@ -267,7 +267,7 @@ func TestAThreadReplyWakesAWaiterAtLevelAddressedThatPostedInTheThread(t *testin
 	e.level(bob, "", store.LevelAddressed)
 	e.level(carol, "", store.LevelAddressed)
 	b, c := e.arm(bob, ""), e.arm(carol, "")
-	r := e.send(SendInput{Agent: dave, Text: "to the thread", ReplyTo: root.ID, Thread: true})
+	r := e.send(SendInput{Agent: dave, Text: "to the thread", ReplyTo: root.ID, To: []string{All}})
 	if !b.woken() || c.woken() {
 		t.Fatalf("a thread reply: bob (in the thread) woken %v, carol (not) woken %v", b.woken(), c.woken())
 	}

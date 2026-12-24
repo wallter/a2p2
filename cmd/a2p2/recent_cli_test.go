@@ -93,4 +93,3 @@ func TestJoinTokenTextLabeledFormatsAndIsolatesRoomLabels(t *testing.T) {
 		t.Fatalf("rtl label = %q", got)
 	}
 }
-

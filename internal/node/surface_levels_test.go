@@ -48,8 +48,8 @@ func TestAgentAtAddressedSeesWhatIsAddressedToItAndRepliesInItsThreadsButNotRoom
 	e.send(SendInput{Agent: alice, Text: "to bob", To: []string{bob}})
 	e.send(SendInput{Agent: alice, Text: "to carol", To: []string{carol}})
 	root := e.send(SendInput{Agent: bob, Text: "bob asks"})
-	e.send(SendInput{Agent: carol, Text: "carol answers", ReplyTo: root.ID, Thread: true})
-	e.send(SendInput{Agent: alice, Text: "alice adds", ReplyTo: root.ID, Thread: true})
+	e.send(SendInput{Agent: carol, Text: "carol answers", ReplyTo: root.ID, To: []string{All}})
+	e.send(SendInput{Agent: alice, Text: "alice adds", ReplyTo: root.ID, To: []string{All}})
 	e.send(SendInput{Agent: alice, Text: "alice to the room", ReplyTo: root.ID, To: []string{Everyone}})
 	if got := texts(e.read(bob)); got != "@everyone for everyone, alice adds, carol answers, to bob" {
 		t.Fatalf("bob at addressed was shown %q", got)

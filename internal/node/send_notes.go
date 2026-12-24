@@ -36,6 +36,7 @@ func (s *Surface) SendNotes(ctx context.Context, in SendInput, sent Sent) []stri
 		return nil
 	}
 	notes := slices.DeleteFunc([]string{
+		s.notToldNote(ctx, in, sent.NotTold),
 		s.awayNote(ctx, sent.Room, sent.To),
 		s.postNote(ctx, in, sent),
 		s.personNote(in, sent.To),
@@ -47,6 +48,18 @@ func (s *Surface) SendNotes(ctx context.Context, in SendInput, sent Sent) []stri
 		notes = append(notes, n)
 	}
 	return notes
+}
+
+// notToldNote names those of the thread that a reply does not reach.
+func (s *Surface) notToldNote(ctx context.Context, in SendInput, notTold []core.Addressee) string {
+	if len(notTold) == 0 {
+		return ""
+	}
+	note := "Not told: " + nameSome(s.AgentIDs(ctx, notTold)) + ", in this thread"
+	if in.toAll() {
+		return note + fmt.Sprintf(": a message goes to at most %d.", core.MaxTo)
+	}
+	return note + `; a reply to "all" reaches them too.`
 }
 
 // awayNote names the addressees that may not read the message soon, and why.

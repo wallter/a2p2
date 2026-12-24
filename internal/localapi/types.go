@@ -34,8 +34,6 @@ type (
 
 		AllowSecret bool `json:"allow_secret,omitempty"`
 
-		Thread bool `json:"thread,omitempty"`
-
 		ReplyVersion string `json:"reply_version,omitempty"`
 
 		Files []string `json:"files,omitzero"`

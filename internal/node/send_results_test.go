@@ -67,7 +67,7 @@ func (p *personAsked) confirm(request string) Confirmation {
 }
 
 func (p *personAsked) reply() SendInput {
-	return SendInput{Agent: p.human, ReplyTo: p.asked, Text: "this one", Thread: true}
+	return SendInput{Agent: p.human, ReplyTo: p.asked, Text: "this one"}
 }
 
 func withFiles(in SendInput, files ...string) SendInput {
@@ -145,7 +145,7 @@ func TestASendWithFilesReportsWhatATextSendReports(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	thread := SendInput{Agent: p.alice, ReplyTo: root, Text: "all of you", Thread: true}
+	thread := SendInput{Agent: p.alice, ReplyTo: root, Text: "all of you", To: []string{All}}
 	text, err = p.s.Send(p.ctx, thread)
 	if err != nil {
 		t.Fatal(err)
@@ -154,8 +154,8 @@ func TestASendWithFilesReportsWhatATextSendReports(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if text.ToOmitted == 0 || files.ToOmitted != text.ToOmitted {
-		t.Fatalf("left out: text %d, files %d", text.ToOmitted, files.ToOmitted)
+	if len(text.NotTold) == 0 || !slices.Equal(files.NotTold, text.NotTold) {
+		t.Fatalf("left out: text %v, files %v", text.NotTold, files.NotTold)
 	}
 }
 

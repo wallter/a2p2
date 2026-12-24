@@ -67,7 +67,7 @@ func sendKey(label, room string, in SendInput, to []core.Addressee, everyone boo
 	field(in.Replaces)
 	flag(withdraw)
 	flag(false) // asked for handled reports, before v0.20.0
-	flag(in.Thread)
+	flag(false) // a reply by the reply command, before v0.20.0
 	flag(everyone)
 	field(strconv.Itoa(len(to)))
 	for _, a := range to {
@@ -78,7 +78,7 @@ func sendKey(label, room string, in SendInput, to []core.Addressee, everyone boo
 	for _, c := range in.Choices {
 		field(c)
 	}
-	if in.all {
+	if in.toAll() {
 		field(All)
 	}
 	return &store.ClientRef{Agent: label, Ref: in.ClientRef, Digest: hex.EncodeToString(h.Sum(nil))}

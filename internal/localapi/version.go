@@ -109,15 +109,6 @@ func (e SeenEntry) Short() bool {
 	return e.Version == "" || short(e.Key) || short(e.Version)
 }
 
-// Needs names what a send asks of the daemon that an older one would misread:
-// it would take All for an agent's label.
-func (r SendReq) Needs() []string {
-	if r.Thread && len(r.To) == 1 && r.To[0] == node.All {
-		return []string{FeatureReplyAll}
-	}
-	return nil
-}
-
 func restartError(lacks string) error {
 	return &Error{User: true, Code: node.ErrorVersion, Msg: "the daemon is older than this command and lacks " + lacks + ": restart it (run a2p2 stop, then the command again)"}
 }
