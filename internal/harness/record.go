@@ -85,16 +85,6 @@ func (r *record) check(file string, o Options) error {
 		"that install had, or, if that is gone, move %s aside", r.File, r.Harness, file, p)
 }
 
-// realFolder is p with the links in the path of its folder resolved, but not p
-// itself. A file that install creates is recorded as it was named, and has
-// another spelling once it is there and can be resolved.
-func realFolder(p string) string {
-	if dir, err := filepath.EvalSymlinks(filepath.Dir(p)); err == nil {
-		return filepath.Join(dir, filepath.Base(p))
-	}
-	return p
-}
-
 func saveRecord(r *record, o Options) error {
 	p, err := recordPath(r.Harness, o, true)
 	if err != nil {
@@ -157,30 +147,6 @@ func cliEntry(name string, o Options) (path string, had bool, prior string, err 
 	return path, false, "", nil
 }
 
-func isCodexA2P2Header(l string) bool {
-	t := tomlHeaderName(l)
-	return t == codexTable || strings.HasPrefix(t, "[mcp_servers.a2p2.")
-}
-
-func codexTables(s string) (rest, table string) {
-	var keep, ours []string
-	in := false
-	lines := strings.SplitAfter(s, "\n")
-	kind := tomlLines(lines)
-	for i, l := range lines {
-		if kind[i] == tomlHeader {
-			in = isCodexA2P2Header(l)
-		}
-		switch {
-		case in:
-			ours = append(ours, l)
-		default:
-			keep = append(keep, l)
-		}
-	}
-	return strings.Join(keep, ""), strings.Join(ours, "")
-}
-
 func putBackCLIEntry(name string, r *record) error {
 	b, ok, err := readMaybe(r.File)
 	if err != nil {
@@ -221,16 +187,4 @@ func putBackCLIEntry(name string, r *record) error {
 		}
 	}
 	return writeGuarded(r.File, keepLayout(b, encodeJSON(doc)), b, ok)
-}
-
-func resolve(path string) (string, error) {
-	st, err := os.Lstat(path)
-	if err != nil || st.Mode()&os.ModeSymlink == 0 {
-		return path, nil
-	}
-	r, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return "", fmt.Errorf("%s is a symlink to a missing file; a2p2 will not replace the link. Fix or remove it, then run again", path)
-	}
-	return r, nil
 }

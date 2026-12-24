@@ -1,13 +1,16 @@
 package harness
 
 import (
+	"bytes"
 	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
+
+	"github.com/wallter/a2p2/internal/daemon"
 )
 
 // claudeConfigDir is Claude Code's variable for another configuration folder,
@@ -77,57 +80,62 @@ func hooksDisabled(files []*hookFile) string {
 	return ""
 }
 
-// claudeHook is one hook of a settings file's entry, in Codex too.
-type claudeHook struct {
-	Type, Command      string
-	Timeout            int
-	AsyncRewake, Async bool
-}
-
-func claudeHooks(entry json.RawMessage) []claudeHook {
-	var e struct{ Hooks []claudeHook }
-	_ = json.Unmarshal(entry, &e)
-	return e.Hooks
-}
-
-// ourCommands returns the commands of a file's a2p2 hooks of an event that fit.
-func (h *hookFile) ourCommands(event string, fits func(claudeHook) bool) (found []string) {
-	entries, _ := h.array(event)
-	for _, e := range entries {
-		for _, hook := range claudeHooks(e) {
-			if isOurs(h.spec.cli, hook.Command) && fits(hook) {
-				found = append(found, hook.Command)
-			}
+// projectHook returns the unread-notice hook of the project's own settings.
+func projectHook(o Options, user string) (path, cmd string) {
+	for _, h := range claudeSettings(o) {
+		if h.path == user {
+			continue
+		}
+		if cmds := h.ourCommands(specs["claude"].first, func(h claudeHook) bool { return h.Type == "command" }); len(cmds) > 0 {
+			return h.path, cmds[len(cmds)-1]
 		}
 	}
-	return found
+	return "", ""
 }
 
-// program resolves the program a hook's command runs: ok is false if there is
-// none, and same tells whether it is this a2p2.
-func program(cmd string, o Options) (path string, ok, same bool) {
-	path, _, _ = firstWord(strings.TrimPrefix(cmd, wakeExec))
-	if o.Binary != "" && path == o.Binary {
-		return path, true, true
+// hookTurn begins the prompt of a turn that a hook of Claude Code started.
+const hookTurn = "<task-notification>"
+
+// refuseWake says why the turn that a wake starts must end before the model
+// runs, or "". The prompt hook of that turn is the place to ask: Claude Code
+// tells SessionStart and StopFailure hooks no permission mode, the mode can
+// change while a hook waits, and a hook outlives a turn that the person stops.
+func refuseWake(in *hookInput, wake daemon.Wake) string {
+	mode, _ := in.Mode.(string)
+	path, _ := in.Transcript.(string)
+	switch note := SettingNote("claude", wake, mode); {
+	case note != "":
+		return "[a2p2] Mail is waiting. " + note
+	case stoppedByPerson(path):
+		return "[a2p2] Mail is waiting. You stopped the last turn, so mail starts none until you type."
 	}
-	for _, prefix := range []string{"~/", "$HOME/", "${HOME}/"} {
-		if rest, cut := strings.CutPrefix(path, prefix); cut {
-			if home, err := o.home(); err == nil {
-				path = filepath.Join(home, rest)
-			}
+	return ""
+}
+
+// stoppedByPerson reports whether the last message of a Claude Code transcript
+// is the mark of an interrupted turn. The format is not documented (seen in
+// 2.1.358); a file that cannot be read counts as not stopped.
+func stoppedByPerson(path string) bool {
+	const tail = 64 << 10
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	if size, err := f.Seek(0, io.SeekEnd); err != nil || size > tail {
+		_, _ = f.Seek(-tail, io.SeekEnd)
+	} else {
+		_, _ = f.Seek(0, io.SeekStart)
+	}
+	b, _ := io.ReadAll(io.LimitReader(f, tail))
+	for _, line := range slices.Backward(bytes.Split(b, []byte("\n"))) {
+		var e struct {
+			Type    string
+			Message struct{ Content json.RawMessage }
+		}
+		if json.Unmarshal(line, &e) == nil && (e.Type == "user" || e.Type == "assistant") {
+			return e.Type == "user" && bytes.Contains(e.Message.Content, []byte(`"[Request interrupted by user`))
 		}
 	}
-	if !strings.Contains(path, "/") {
-		found, err := o.lookPath(path)
-		if err != nil {
-			return path, false, false
-		}
-		path = found
-	}
-	fi, err := os.Stat(path)
-	if err != nil || fi.IsDir() || fi.Mode()&0o111 == 0 {
-		return path, false, false
-	}
-	own, err := os.Stat(o.Binary)
-	return path, true, err == nil && os.SameFile(fi, own)
+	return false
 }
