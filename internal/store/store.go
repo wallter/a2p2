@@ -28,6 +28,7 @@ var migrations = []string{
 	dropDeadStep,
 	headsStep,
 	missingStep,
+	sessionsStep,
 }
 
 const missingStep = `CREATE INDEX IF NOT EXISTS records_missing ON records(created, id, room) WHERE reason = 'missing';`

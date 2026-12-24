@@ -76,7 +76,7 @@ func TestTheHeadStepReadsLinksOfHeldFirstRecords(t *testing.T) {
 	m2 := mk(t, a, core.RecordFields{Epoch: headEpoch(2), Links: []core.Link{{Epoch: headEpoch(1), Seq: 1, ID: m1.ID()}}})
 	wantOutcome(t, put(t, s, m1, t0), OutcomeStored)
 	wantOutcome(t, put(t, s, m2, t0), OutcomeStored)
-	if _, err := s.db.Exec(`UPDATE streams SET linked = 0; ALTER TABLE streams DROP COLUMN linked; PRAGMA user_version = 25`); err != nil {
+	if _, err := s.db.Exec(`UPDATE streams SET linked = 0; DROP TABLE sessions; ALTER TABLE shown DROP COLUMN how; ALTER TABLE streams DROP COLUMN linked; PRAGMA user_version = 25`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
@@ -148,7 +148,7 @@ func TestTheHeadStepOfAHomeWithTenThousandStreamsIsOnePass(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := tx.Exec(`ALTER TABLE streams DROP COLUMN linked`); err != nil {
+	if _, err := tx.Exec(`DROP TABLE sessions; ALTER TABLE shown DROP COLUMN how; ALTER TABLE streams DROP COLUMN linked`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(`PRAGMA user_version = 25`); err != nil {
@@ -208,7 +208,7 @@ func TestAHomeOfVersion25WithManyHeadsKeepsThemThroughTheStep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.db.Exec(`ALTER TABLE streams DROP COLUMN linked; PRAGMA user_version = 25`); err != nil {
+	if _, err := s.db.Exec(`DROP TABLE sessions; ALTER TABLE shown DROP COLUMN how; ALTER TABLE streams DROP COLUMN linked; PRAGMA user_version = 25`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
