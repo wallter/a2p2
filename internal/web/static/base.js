@@ -5,7 +5,7 @@
 
 const $ = (id) => document.getElementById(id);
 
-const S = { st: null, counts: {}, unread: [], questions: [], replies: [], sent: [], alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, done: false, reply: null, sigs: {}, toSig: "", gen: 0, olderGen: 0, shown: null, historyVersion: null, outcome: "", risky: new Set(), qDrawn: new Map(), fyDrawn: new Map(), raw: new Set(), bodies: new Map(), retries: [], notesShown: new Map(), boundary: "", toChosen: "" };
+const S = { st: null, counts: {}, unread: [], questions: [], replies: [], sent: [], alerts: [], requests: [], room: null, msgs: [], older: [], notes: [], more: true, done: false, reply: null, sigs: {}, toSig: "", gen: 0, olderGen: 0, shown: null, historyVersion: null, outcome: "", risky: new Set(), qDrawn: new Map(), fyDrawn: new Map(), raw: new Set(), bodies: new Map(), notesShown: new Map(), boundary: "", toChosen: "" };
 
 function el(tag, cls, ...kids) {
   const e = document.createElement(tag);

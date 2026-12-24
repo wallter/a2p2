@@ -27,10 +27,8 @@ async function refresh(force) {
       }
     }
     S.st = d.status; S.unread = d.unread || []; S.alerts = d.alerts || []; S.requests = d.requests || [];
-    S.questions = d.questions || []; S.replies = d.replies || []; S.sent = d.sent || [];
+    S.questions = (d.questions || []).filter(stillOpen); S.replies = (d.replies || []).filter(stillOpen); S.sent = d.sent || [];
 
-    const listed = (m) => S.questions.some((q) => q.id === m.id) || S.replies.some((q) => q.id === m.id);
-    S.retries = S.retries.filter((r) => r.busy || request <= r.after || !listed(r.m));
     $("app").hidden = false; $("authfail").hidden = true;
     for (const saved of [drafts, failedSends]) {
       for (const id of saved.keys()) if (!rooms().some(r => r.id === id)) saved.delete(id);

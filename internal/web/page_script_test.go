@@ -44,7 +44,7 @@ func TestRoomActivityAndHumanAttention(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	inbox, err := e.s.PageInbox(e.ctx, "")
+	inbox, err := e.s.LookAtPage(e.ctx, nil, "")
 	if err != nil || len(inbox.Questions) != 2 || inbox.Mentions[e.s.LocalRoom()] != 2 {
 		t.Fatalf("human attention: %v, %d direct or choice, mentions %v", err, len(inbox.Questions), inbox.Mentions)
 	}

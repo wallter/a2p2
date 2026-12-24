@@ -128,11 +128,6 @@ func (ss *Sessions) end(h string) {
 	}
 }
 
-func (ss *Sessions) valid(tok string) bool {
-	_, ok := ss.runOf(tok)
-	return ok
-}
-
 func (ss *Sessions) runOf(tok string) (string, bool) {
 	if tok == "" {
 		return "", false

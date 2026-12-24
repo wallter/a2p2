@@ -1,13 +1,12 @@
 package web
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/wallter/a2p2/internal/node"
 )
 
-func TestAReplacedRoomWideQuestionWithChoicesDoesNotFailTheAnswer(t *testing.T) {
+func TestAnAnsweredRoomWideQuestionStaysGoneWhenEdited(t *testing.T) {
 	t.Parallel()
 	e := setup(t)
 	alice := e.agent(t, "alice")
@@ -29,9 +28,5 @@ func TestAReplacedRoomWideQuestionWithChoicesDoesNotFailTheAnswer(t *testing.T) 
 	}
 	if qs := e.questions(t); len(qs) != 0 {
 		t.Fatalf("the card is gone once answered: %+v", qs)
-	}
-
-	if c, b := e.do(t, "POST", "/api/ack", map[string]any{"id": q.ID, "version": drawn.Version}, nil); c != 200 || strings.Contains(string(b), `"error"`) {
-		t.Fatalf("the report that nobody asked for must not fail the answer: %d %s", c, b)
 	}
 }

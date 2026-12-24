@@ -66,6 +66,9 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 		ch := harness.Check{Name: name, OK: err == nil, Info: info}
 		if err != nil {
 			ch.Info, ch.Fix = display.EscapeDisplay(err.Error()), fix
+			if localapi.IsVersion(err) && strings.Contains(err.Error(), "a2p2 stop") {
+				ch.Fix = "a2p2 stop"
+			}
 		}
 		checks = append(checks, ch)
 	}
@@ -90,7 +93,7 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 				if st.OpenFiles != nil {
 					checks = append(checks, openFilesCheck(*st.OpenFiles))
 				}
-				warns = append(warns, staleChecks(c.ctx, o.Binary, time.Now())...)
+				warns = append(warns, staleChecks(c.ctx, o.Binary, c.home, time.Now())...)
 				if cmp, line := daemonVersionNote(st.Version, version); cmp < 0 {
 					checks = append(checks, harness.Check{Name: "daemon version", Info: line, Fix: "a2p2 stop"})
 				} else if line != "" {

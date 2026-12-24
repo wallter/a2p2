@@ -12,7 +12,6 @@ import (
 func history(c *cmd, args []string) error {
 	roomName := c.scopeFlag("room", "room label or id (default: local)")
 	n := c.fs.Int("n", 50, fmt.Sprintf("how many messages (max %d)", node.MaxHistory))
-	c.fs.IntVar(n, "limit", 50, "the same as -n")
 	before := c.scopeFlag("before", "only messages before this message id")
 	skipped := c.fs.Bool("skipped", false, "only what the acting agent's level kept out of its inbox (every room unless --room)")
 	var from []string
