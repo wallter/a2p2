@@ -27,7 +27,7 @@ func claudeSession(t *testing.T) (d *daemonForCLI, env map[string]string, hook f
 		t.Helper()
 		var out bytes.Buffer
 		in := strings.NewReader(`{"session_id":"` + env["CLAUDE_CODE_SESSION_ID"] + `","cwd":"/"}`)
-		if err := harness.Hook(t.Context(), d.cl, "claude", "UserPromptSubmit", in, &out); err != nil {
+		if err := harness.HookWith(t.Context(), d.cl, "claude", "UserPromptSubmit", "", "", in, &out); err != nil {
 			t.Fatal(err)
 		}
 		return out.String()

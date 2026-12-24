@@ -32,10 +32,6 @@ type hookInput struct {
 // field counts as 0 too.
 func turnStart(n any) bool { return n == nil || n == 0.0 || n == "0" }
 
-func Hook(ctx context.Context, c *localapi.Client, name, event string, stdin io.Reader, stdout io.Writer) error {
-	return HookWith(ctx, c, name, event, "", "", stdin, stdout)
-}
-
 // HookWith prints the unread notice or, for WakeEvent, the agent whose mail
 // the hook is to wait for, if any. wake is the config key of that name. Only
 // for WakeEvent does it return an error, that of the call to the daemon.

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -446,6 +447,10 @@ func hookEnv(t *testing.T) (c *localapi.Client, send func(), unread func() int) 
 }
 
 var hookNode string
+
+func Hook(ctx context.Context, c *localapi.Client, name, event string, stdin io.Reader, stdout io.Writer) error {
+	return HookWith(ctx, c, name, event, "", "", stdin, stdout)
+}
 
 func TestHookOutputs(t *testing.T) {
 	t.Setenv("CLAUDE_PROJECT_DIR", "")
