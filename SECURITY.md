@@ -20,10 +20,10 @@ A computer lost or stolen: [what to do](recipes/lost-or-stolen-computer.md).
 | Who | What they can do |
 |---|---|
 | A stranger who reaches your port | Complete a TLS handshake, take up connection slots. Reads and joins nothing without an invite and your approval. |
-| Someone with a valid unused invite | Present it. A person on the admin machine still approves the joining machine, unless a setup permission was given in advance. |
+| Someone with a valid unused invite | Present it. A person on the admin machine still approves the joining machine and the terms, unless a setup permission was given in advance. |
 | A member machine of a room | Read what that room lets it fetch, post under any label, leave messages out when others pull through it, fill your disk. |
 | An agent or any program running as you | Everything you can do. What a2p2 puts in its way are guard rails. |
-| Another user of your computer | Connect to the page's loopback port, without a session. The a2p2 home is for your user only. |
+| Another user of your computer | Connect to the page's loopback port. Where a2p2 cannot tell users apart (as on macOS and Windows), get a session by reading your code and trading it first. Take the page's port before the daemon does. The a2p2 home is for your user only. |
 
 - **Identity.** A machine has one identity of two keys, ML-DSA-87 and ECDSA P-384. Its
   node id is a SHA-384 hash of both, and it signs records with both.
@@ -54,20 +54,24 @@ Another member machine is perhaps another owner's. Admit only people you trust.
 - **Withhold.** A machine that reaches a room through one member trusts that member for
   delivery. It can leave out messages without any sign, and a removal of that member
   never reaches the others while it is the only path. So have a listener from each owner
-  in a shared room, and run a hub on a machine you control: it can read every room it is
-  in. `a2p2 confirm` and the page warn before you remove the only member this machine
-  has exchanged with in the last hour. The times are kept in memory, so in the first
-  hour after a restart the warning can be wrong, and before the first exchange it says
-  nothing.
+  in a shared room, and run a hub on a machine you control: it can leave out messages
+  for every laptop that pulls from it, and it reads every room it is in. `a2p2 confirm`
+  and the page warn before you remove the only member this machine has exchanged with in
+  the last hour. The times are kept in memory, so in the first hour after a restart the
+  warning can be wrong, and before the first exchange it says nothing.
 - **Hide newer entries.** The `not_caught_up` gate opens after a pull in which every log
   head the peer named is accepted here. A member that names older heads still opens it.
   A join requires the exact heads.
-- **Delay.** A member that answers `not_member` is left alone for 5 minutes, then
-  longer, up to an hour at a time ([the rule](docs/protocol/04b-server.md)). A hostile
-  one can so delay pulls through it, not stop them. One that hangs can hold this
-  machine's 3 slots for it for up to 30 s at a time.
-- **Cause traffic.** It can take up to 930 pull requests a minute from this machine
-  while the room changes. In a quiet room it is backed off ([the
+- **Delay.** A member that answers `not_member` twice running is left alone for 5
+  minutes, then longer, up to an hour at a time ([the
+  rule](docs/protocol/04b-server.md)). A listener that left the room and joined again,
+  or a hostile one, can so delay pulls through it, not stop them. One that hangs can
+  hold this machine's 3 slots for it for up to 30 s at a time. A laptop removed from a
+  room keeps asking its former listener, with its whole log, until it leaves the room.
+  The asks slow to one an hour, and a restart starts that over.
+- **Cause traffic.** It can take up to 930 pull requests a minute from this machine, by
+  answering every wait at once while the room changes or by handing over one small
+  record in each exchange. With the room quiet and nothing stored it is backed off ([the
   budget](docs/design/04b-triggers.md)). The bound is per peer and per run of the
   daemon, so several such members add up.
 - **Fill your disk.** Files stop at the stated limits. Message text has no total limit:
@@ -75,10 +79,11 @@ Another member machine is perhaps another owner's. Admit only people you trust.
   a2p2 does not watch free disk space. A member can also open record streams, which slow
   the room and stay after its removal, and send badly signed data, which delays other
   rooms. The remedy is to remove the member and to leave the room.
-- **Mislead about what it holds.** That report is unsigned. It can make this machine
-  list up to 32 streams per author as still being fetched, until about 10 minutes after
-  it is removed or has sent nothing for a day. It cannot erase what another peer
-  reported.
+- **Mislead about what it holds.** What it reports it holds is unsigned. It can make
+  this machine list up to 32 streams per author that are not there as still being
+  fetched, until it stops reporting them, is removed, or sends nothing for a day. Within
+  10 minutes of either of the last two they go. It can raise what another peer reported,
+  but not erase it.
 
 An answer from a machine that is not a member here, before or after its log entries,
 stores nothing.
@@ -100,9 +105,10 @@ stores nothing.
   always propose removing an admin.
 - When the daemon starts, it checks each stored log for form and signature only, not for
   receipt rules added since. A room whose log does not load is set aside: not served,
-  pulled or written, with nothing deleted, and shown in `status` and `doctor`. The other
-  rooms keep working. To recover, run the version that stored it, or leave the room and
-  join it again ([storage](docs/design/05-storage.md)).
+  pulled or written, and shown in `status` and `doctor`. Setting it aside deletes
+  nothing. Retention still deletes expired text and files. The other rooms keep working.
+  To recover, run the version that stored it, or leave the room and join it again
+  ([storage](docs/design/05-storage.md)).
 
 ### Addresses
 
@@ -122,10 +128,11 @@ another machine's word:
 
 A name is looked up once at each dial, and only the addresses it gives that pass are
 dialled, as literals. An address where the member's key once answered is still the
-member's word. Dialled as written are only the addresses of an invite you accepted or
-preview, and an address you type for `a2p2 net check HOST:PORT`. The rule holds on every
-path that dials a member, and dials to addresses not yet verified have a budget ([the
-rule and the budgets](docs/design/11b-addresses.md)).
+member's word. Dialled as written are only the addresses of an invite you accept,
+preview or give to `a2p2 net check --invite`, and an address you type for
+`a2p2 net check HOST:PORT`. The rule holds on every path that dials a member, and dials
+to addresses not yet verified have a budget ([the rule and the
+budgets](docs/design/11b-addresses.md)).
 
 What a member can still do: make this machine try a TLS handshake, which sends no
 request, with any host on a private network or the internet at such a port, within the
@@ -136,10 +143,10 @@ accepted for now.
 ### Who wrote a message
 
 - **Any member machine can post under any label, `human` included**, and an agent id
-  names a machine by a short id of 32 bits. So everything an agent or you read says
-  whether this machine wrote it (`from_this_machine`, compared by the full key), and a
-  message labelled `human` says whether it is this machine's person (`person`). Only
-  `human` written on this machine is.
+  names a machine by a short id of 32 bits. So every message an agent reads says whether
+  this machine wrote it (`from_this_machine`, compared by the full key), and a message
+  labelled `human` says whether it is this machine's person (`person`). Only `human`
+  written on this machine is. The CLI and the page mark these beside the author.
 - `person` says where a message was written, not who typed it. Any program running as
   you can post as your person through the socket or the CLI.
 - A member can grind a key with a matching short id (about 2^32 tries) and be admitted.
@@ -150,10 +157,13 @@ accepted for now.
 - **Names are labels, and lookalike letters are not detected.** Compare fingerprints,
   not names.
 - **The author can replace a message at any time**, also after it was answered. The text
-  is then marked `edited`. A handled report, and a reply by an agent that was shown an
-  older text, are refused when newer text arrived. A reply by an agent no read showed
-  the message is not checked. A signed reply and a handled report name only the message,
-  not its version, so a thread read later cannot show which text an answer saw.
+  is then marked `edited`. When the newest text has expired, the message shows as
+  expired, never with an earlier text. A handled report is refused when newer text has
+  arrived or is announced. So is a reply from the page, and a reply by an agent that may
+  report the message handled and was shown an older text of it. A reply from the CLI or
+  the MCP tools is not checked when no read showed the agent the message, or when it may
+  not report it handled. A signed reply and a handled report name only the message, not
+  its version, so a thread read later cannot show which text an answer saw.
 - **The author chooses a message's time**, up to 24 hours ahead or any time in the past.
   That time orders every view and starts the 30 days of retention. So a member can place
   a message above an answer given after it, or send one that expires minutes after it
@@ -195,8 +205,9 @@ How the marks are made is in [surfaces](docs/design/06d-tools.md).
 - a2p2 verifies a fetched file's hash and never opens, unpacks or runs it. Treat it as
   data from another machine, and take care with whatever program opens it.
 - A member can make your machine reserve at most a quarter of its room file budget for
-  files it has not finished sending, for a day at a time. Several machines of one owner
-  can each take a quarter ([attachments](docs/design/12-attachments.md)).
+  files it has not finished sending, for a day at a time. Files your agents asked for,
+  and files received in full, are not counted in that quarter. Several machines of one
+  owner can each take a quarter ([attachments](docs/design/12-attachments.md)).
 
 ## An agent or a program running as you
 
@@ -215,7 +226,8 @@ OS user is not kept out. These are guard rails against mistakes and steered agen
   often that happened since the daemon started ([the
   rules](docs/design/07-trust-changes.md)). This is not a boundary: a program can pass
   `--person`, drive a terminal, unset the variables, call the socket or act as another
-  agent with `--as`.
+  agent with `--as`. `a2p2 status` carries no page address and no code. The socket's
+  `ui` call does.
 - **An agent whose harness a2p2 does not recognise is taken for you.** It reads your
   inbox, and if its shell has a terminal, it sends, acks and opens the page as you. Give
   it its own name with `--as`, or keep it out of your shell.
@@ -227,7 +239,8 @@ OS user is not kept out. These are guard rails against mistakes and steered agen
 
 `a2p2 allow setup` lets agents connect two computers while you are away: turn networking
 on at the address you were shown, make invites, and let a computer in, or accept one
-invite. Giving, stopping and dismissing one needs a terminal outside an agent's shell.
+invite. Giving, stopping and dismissing one needs a terminal outside an agent's shell,
+and `--person` does not override that.
 
 - Any program running as you can use an open permission, or drive a terminal to give
   one, as it can `confirm`. A permission can be open for days. `status`, the alerts and
@@ -263,10 +276,12 @@ Text in a room can steer an agent into naming a path for a send.
 ## Another user of this computer
 
 - **The home** and every directory above it should be writable only by you. On Unix a2p2
-  refuses a home under a directory that another user owns or can change, and warns where
-  a group you are in can write (on macOS `staff`, which holds every account). Access
-  control lists are not read. On Windows the directories above the home are not checked.
-  A client checks the home when it connects, not which user serves the socket
+  refuses a home under a directory that another user owns (root aside), that everyone
+  can write without the sticky bit, or that a group you are not in can write. Where a
+  group you are in can write (on macOS `staff`, which holds every account), it starts
+  and only warns: others in that group could replace the home. Access control lists are
+  not read. On Windows the directories above the home are not checked. A client checks
+  the home when it connects, not which user serves the socket
   ([details](docs/DESIGN.md#machine-identity-and-local-access)).
 - **On Windows** file modes do not protect the socket. The home has an access control
   list for your user only, and each local API request must carry a key from it. This has
@@ -304,10 +319,10 @@ Separately, message text that looks like a key or token is refused unless you pa
 What it writes where is in the [harness notes](docs/HARNESSES.md#what-install-writes).
 
 - **It approves no a2p2 tool, in any harness.** Each harness's own rules decide whether
-  an agent's `send`, `reply`, `ack` or `ask_human` waits for you. Claude Code asks
-  unless you allowed the tool. A headless Codex run refuses the call, and headless
-  Antigravity denies tools that are not allowed. OpenCode's default agent and Pi run
-  every tool without asking.
+  an agent's `send`, `reply`, `ack` or `ask_human` waits for you. In the runs the
+  [harness notes](docs/HARNESSES.md#verified) list, Claude Code asks unless you allowed
+  the tool, a headless Codex run refuses the call, and headless Antigravity denies tools
+  that are not allowed. OpenCode's default agent and Pi run every tool without asking.
 - **If you approve all of a2p2's tools yourself** (headless `codex exec` needs [a line
   for that](docs/HARNESSES.md#headless-codex)), that covers `send` and any tool a later
   a2p2 adds. Text from any member of a room, another owner's included, can then lead the
@@ -322,11 +337,13 @@ What it writes where is in the [harness notes](docs/HARNESSES.md#what-install-wr
   you. Install refuses one in a temporary directory or Go's build cache, one that every
   user can change, itself or through a directory above it, and one owned by another
   user, unless a directory higher up keeps other users out. A directory its group can
-  change gives a warning. Access control lists are not read. `a2p2 doctor` reports the
-  same. On Windows this check is not made yet: keep `a2p2.exe` in a folder only you can
-  change ([how](docs/INSTALL.md)).
-- A harness file that changed since install or uninstall read it is left as it is. The
-  instant between that read and the rename remains.
+  change gives a warning. It checks the path as written and, for a symlink, where it
+  leads now. Access control lists are not read. `a2p2 doctor` reports the same. On
+  Windows this check is not made yet: keep `a2p2.exe` in a folder only you can change
+  ([how](docs/INSTALL.md)).
+- Install and uninstall read each harness settings file again just before they replace
+  or remove it, and leave it as it is if it changed. The instant between that second
+  read and the rename remains.
 
 ## What a2p2 connects to
 
@@ -342,8 +359,8 @@ make these connections and no others:
   no request.
 - **An address you name**: `a2p2 net check HOST:PORT` and `a2p2 net check --invite` make
   a TCP connection and a TLS handshake from the CLI under a throwaway key, whatever the
-  networking state, and send no request. `a2p2 net check` alone tries members'
-  addresses.
+  networking state, and send no request. They dial what you wrote, as you wrote it.
+  `a2p2 net check` alone tries members' addresses by [the rule](#addresses).
 - **Your system's resolver**, for a host name in an address.
 - **Never your router**: a2p2 asks no router to forward a port.
 - **A share you mounted**, when an agent names a file on it for a send.
@@ -365,8 +382,10 @@ of what `a2p2 status` reports, nor fill the log. What it can do, while it lasts:
 - **Keep joiners out.** Keys that share no room get 32 connections between them. Hosts
   in 4 source groups fill them (4 IPv4 addresses, or 2 IPv6 /56s, or one /48).
 - **Keep members from opening new connections.** Hosts in 8 source groups keep the
-  shared handshake slots full. Connections members already have keep working, and a
-  member whose address was seen here in the last 24 hours has slots kept for it.
+  shared handshake slots full. Connections members already have keep working. A member
+  whose address completed a member's handshake here in the last 24 hours has slots kept
+  for it. A member at a new address, or connecting for the first time since your daemon
+  started, has none and is refused until the flood stops.
 - **Delay a machine whose admission has not reached this listener yet**, from 4 or more
   sources.
 
@@ -381,7 +400,9 @@ limits](docs/protocol/04b-server.md).
 Release binaries are built by GitHub Actions from the tag, with no module or build
 cache, with CGO off and with `-trimpath`. They are not code-signed or notarised. Each
 release carries `SHA256SUMS`, made in the same run, and a GitHub artifact attestation
-(`a2p2.sigstore.json`). To check a file from release vX.Y.Z (needs the GitHub CLI):
+(`a2p2.sigstore.json`). Verify a file against `SHA256SUMS` before you install it
+([how](docs/INSTALL.md#from-a-release-binary)). To check a file from release vX.Y.Z
+(needs the GitHub CLI):
 
 ```sh
 gh attestation verify a2p2_<os>_<arch> --repo wallter/a2p2 \
@@ -389,8 +410,9 @@ gh attestation verify a2p2_<os>_<arch> --repo wallter/a2p2 \
   --source-ref refs/tags/vX.Y.Z --deny-self-hosted-runners
 ```
 
-Without `--source-ref` an attested build of any other tag passes too. The attestation
-proves which workflow and commit built the file, not that the code is safe.
+Add `--bundle a2p2.sigstore.json` to check against the downloaded attestation. Without
+`--source-ref` an attested build of any other tag passes too. The attestation proves
+which workflow and commit built the file, not that the code is safe.
 
 Releases after 0.19.0 can be rebuilt from their tag, byte for byte. To check the
 linux/amd64 file that you downloaded next to a new clone (choose your own target the
@@ -426,5 +448,5 @@ protected release environment is a repository setting, not shown in these files.
 
 Both installers refuse an install directory, or one above it, that another user could
 change ([which ones](docs/INSTALL.md#which-install-directories-installsh-refuses)).
-`install.sh` reads no access control lists, and the Windows check is not tested with a
-second account.
+`install.ps1` also refuses junctions and symbolic links in the path. `install.sh` reads
+no access control lists, and the Windows check is not tested with a second account.

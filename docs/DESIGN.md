@@ -100,14 +100,14 @@ need it. The log holds one warning naming what was wanted and the error,
 says on its ui line, and in its JSON (`ui_fault`), that the page is off and
 why.
 
-The loopback page has no long-lived secret in any address. Each `status`
-call (and so `a2p2 ui`) gives the page's address with a new one-time
-code (`#c=`), good once and for 30 seconds. The page trades it with `POST
-/api/session` for a session, kept in the tab's `sessionStorage`; sessions
-last the daemon process, across networking decisions, and are never
-stored. A code traded twice ends the session of its first trade, while
-that session lives. A fresh link pasted into an open tab signs that tab in
-again, and what was being written in it comes back
+The loopback page has no long-lived secret in any address. Each `ui` call
+(`a2p2 ui`) gives the page's address with a new one-time code (`#c=`), good
+once and for 30 seconds; `status` gives neither. The page trades the code
+with `POST /api/session` for a session, kept in the tab's `sessionStorage`;
+sessions last the daemon process, across networking decisions, and are
+never stored. A code traded twice ends the session of its first trade,
+while that session lives. A fresh link pasted into an open tab signs that
+tab in again, and what was being written in it comes back
 ([the page](design/06d-tools.md)).
 
 Each state the page reads carries `run`, a random
