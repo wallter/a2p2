@@ -84,7 +84,7 @@ func newPMOpts(t *testing.T, name string, listen bool, o node.MachineOpts, wrap 
 	if _, err := m.Register(bg, name); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.SetLevels(bg, nil, name, store.LevelAll, true); err != nil {
+	if _, err := m.SetLevels(bg, nil, name, store.LevelAll); err != nil {
 		t.Fatal(err)
 	}
 	return p

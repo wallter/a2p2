@@ -1,9 +1,8 @@
 package store
 
-const baselineVersion = 25
+const baselineVersion = 28
 
 const baseline = `
-CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
 CREATE TABLE rooms (
   id TEXT PRIMARY KEY, label TEXT NOT NULL, create_id TEXT NOT NULL DEFAULT '', gen INTEGER NOT NULL DEFAULT 0, left_at INTEGER NOT NULL DEFAULT 0, arrivals INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE agents (
@@ -20,9 +19,10 @@ CREATE INDEX records_ref ON records (room, ref);
 CREATE INDEX records_parent ON records (room, parent);
 CREATE INDEX records_thread ON records (room, thread);
 CREATE INDEX records_expiry ON records (created) WHERE reason IN ('live', 'missing');
+CREATE INDEX records_missing ON records(created, id, room) WHERE reason = 'missing';
 CREATE TABLE streams (
   room TEXT NOT NULL, author TEXT NOT NULL, epoch TEXT NOT NULL,
-  contig INTEGER NOT NULL, known INTEGER NOT NULL DEFAULT 0, known_at INTEGER NOT NULL DEFAULT 0, known_from TEXT NOT NULL DEFAULT '',
+  contig INTEGER NOT NULL, known INTEGER NOT NULL DEFAULT 0, known_at INTEGER NOT NULL DEFAULT 0, known_from TEXT NOT NULL DEFAULT '', linked INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (room, author, epoch));
 CREATE TABLE forks (
   room TEXT NOT NULL, author TEXT NOT NULL, epoch TEXT NOT NULL, seq INTEGER NOT NULL,
@@ -47,7 +47,6 @@ CREATE TABLE log (
   bytes BLOB NOT NULL, sig BLOB NOT NULL, state TEXT NOT NULL, reason TEXT NOT NULL,
   batch INTEGER NOT NULL, batch_pos INTEGER NOT NULL, arrival INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (room, id));
-CREATE INDEX log_position ON log (room, author, seq);
 CREATE UNIQUE INDEX log_arrival ON log (room, batch, batch_pos);
 CREATE TABLE room_members (
   room TEXT NOT NULL, node TEXT NOT NULL, member INTEGER NOT NULL, admin INTEGER NOT NULL,
@@ -66,20 +65,17 @@ CREATE TABLE observed (
 CREATE TABLE room_invites (
   secret_hash TEXT PRIMARY KEY, room TEXT NOT NULL, role TEXT NOT NULL, history INTEGER NOT NULL,
   created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, bound_key TEXT NOT NULL DEFAULT '',
-  name TEXT NOT NULL DEFAULT '', addrs TEXT NOT NULL DEFAULT '[]',
-  state TEXT NOT NULL, request TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT '',
+  state TEXT NOT NULL, request TEXT NOT NULL DEFAULT '',
   shown_member INTEGER NOT NULL DEFAULT 0, shown_role TEXT NOT NULL DEFAULT '', shown_history INTEGER NOT NULL DEFAULT 0, secret TEXT NOT NULL DEFAULT '', bound_pub BLOB NOT NULL DEFAULT x'', allowance TEXT NOT NULL DEFAULT '', allowed_by TEXT NOT NULL DEFAULT '');
-CREATE INDEX room_invites_room ON room_invites (room);
 CREATE INDEX room_invites_request ON room_invites (request);
 CREATE INDEX room_invites_allowance ON room_invites (allowance) WHERE allowance != '';
 CREATE TABLE joins (
   invite TEXT PRIMARY KEY, room TEXT NOT NULL, label TEXT NOT NULL, create_id TEXT NOT NULL,
   role TEXT NOT NULL, history INTEGER NOT NULL, member INTEGER NOT NULL, admin TEXT NOT NULL, addrs TEXT NOT NULL,
   gen INTEGER NOT NULL, expires_at INTEGER NOT NULL, state TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '',
-  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, pinned_gen INTEGER NOT NULL DEFAULT 0, admin_name TEXT NOT NULL DEFAULT '', allowance TEXT NOT NULL DEFAULT '');
+  created_at INTEGER NOT NULL, pinned_gen INTEGER NOT NULL DEFAULT 0, admin_name TEXT NOT NULL DEFAULT '', allowance TEXT NOT NULL DEFAULT '');
 CREATE INDEX joins_room ON joins (room, state);
 CREATE INDEX joins_allowance ON joins (allowance) WHERE allowance != '';
-CREATE INDEX log_arrival_position ON log (room, arrival);
 CREATE TABLE peer_addrs (
   node TEXT NOT NULL, addr TEXT NOT NULL, source TEXT NOT NULL,
   seen_at INTEGER NOT NULL, failed_at INTEGER NOT NULL DEFAULT 0, fails INTEGER NOT NULL DEFAULT 0,
@@ -93,13 +89,9 @@ CREATE TABLE skips (
   PRIMARY KEY (agent, room, msg));
 CREATE INDEX records_reading ON records (room, kind, created, author, seq, id);
 CREATE TABLE shown (
-  agent TEXT NOT NULL, room TEXT NOT NULL, key TEXT NOT NULL, version TEXT NOT NULL, msg TEXT NOT NULL,
+  agent TEXT NOT NULL, room TEXT NOT NULL, key TEXT NOT NULL, version TEXT NOT NULL, msg TEXT NOT NULL, how INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (agent, room, key));
 CREATE INDEX shown_msg ON shown (agent, room, msg);
-CREATE TABLE relays (label TEXT PRIMARY KEY, added INTEGER NOT NULL);
-CREATE TABLE relay_marks (
-  room TEXT NOT NULL, record TEXT NOT NULL, label TEXT NOT NULL,
-  PRIMARY KEY (room, record));
 CREATE TABLE allowances (
   id TEXT PRIMARY KEY, kind TEXT NOT NULL, room TEXT NOT NULL, machines TEXT NOT NULL,
   places INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0, net TEXT NOT NULL, listen TEXT NOT NULL,
@@ -114,7 +106,7 @@ CREATE TABLE client_refs (
   created INTEGER NOT NULL, at INTEGER NOT NULL,
   PRIMARY KEY (agent, ref));
 CREATE INDEX client_refs_at ON client_refs (at);
-CREATE TABLE room_files (room TEXT PRIMARY KEY, mode TEXT NOT NULL, decided_at INTEGER NOT NULL, ask INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE room_files (room TEXT PRIMARY KEY, mode TEXT NOT NULL, ask INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE file_sets (
   room TEXT NOT NULL, record TEXT NOT NULL, manifest TEXT NOT NULL, ok INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (room, record));
@@ -153,16 +145,36 @@ CREATE INDEX file_copies_msg ON file_copies (room, msg, sha256, agent);
 CREATE TABLE file_trash (
   path TEXT PRIMARY KEY, at INTEGER NOT NULL, kind TEXT NOT NULL, room TEXT NOT NULL DEFAULT '',
   msg TEXT NOT NULL DEFAULT '', sha256 TEXT NOT NULL DEFAULT '', size INTEGER NOT NULL DEFAULT 0, ident TEXT NOT NULL DEFAULT '', unlinked INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE sessions (session TEXT PRIMARY KEY, label TEXT NOT NULL, named INTEGER NOT NULL, used_at INTEGER NOT NULL);
 `
 
-const dropDeadStep = `
-DROP TABLE refusals;
-ALTER TABLE rooms DROP COLUMN joined_at;
-ALTER TABLE registrations DROP COLUMN at;
-ALTER TABLE room_members DROP COLUMN addrs;
-ALTER TABLE room_members DROP COLUMN seen_at;
-ALTER TABLE allowances DROP COLUMN bytes_limit;
-ALTER TABLE allowances DROP COLUMN bytes_used;
-ALTER TABLE allowances DROP COLUMN members;
-UPDATE requests SET ` + draftDone + ` WHERE kind = 'send_files' AND state != 'pending';
+// levelsStep brings a home of version 27 to 28. An agent registered before
+// D165 has no default level and follows a held room without a row at `all`,
+// but gets `addressed` in each room that comes later: both become its rows.
+// Then only the exceptions from an agent's default stay. An activity time
+// equal to a registration's was never a call (versions before v0.19.0).
+const levelsStep = `
+INSERT INTO levels (agent, room, level)
+  SELECT r.agent, o.id, 'all' FROM registrations r, rooms o
+  WHERE o.left_at = 0 AND lower(r.agent) <> 'human'
+    AND NOT EXISTS (SELECT 1 FROM levels l WHERE l.agent = r.agent AND l.room IN ('', o.id));
+INSERT INTO levels (agent, room, level)
+  SELECT agent, '', 'addressed' FROM registrations
+  WHERE lower(agent) <> 'human' AND agent NOT IN (SELECT agent FROM levels WHERE room = '');
+DELETE FROM levels WHERE room <> ''
+  AND level = (SELECT d.level FROM levels d WHERE d.agent = levels.agent AND d.room = '');
+UPDATE agents SET last_active_at = 0 WHERE last_active_at = last_seen_at;
+DROP TABLE meta;
+DROP TABLE relays;
+DROP TABLE relay_marks;
+DROP INDEX log_position;
+DROP INDEX log_arrival_position;
+DROP INDEX room_invites_room;
+ALTER TABLE room_invites DROP COLUMN name;
+ALTER TABLE room_invites DROP COLUMN addrs;
+ALTER TABLE room_invites DROP COLUMN reason;
+ALTER TABLE joins DROP COLUMN updated_at;
+ALTER TABLE room_files DROP COLUMN decided_at;
+ALTER TABLE shown ADD COLUMN how INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE sessions (session TEXT PRIMARY KEY, label TEXT NOT NULL, named INTEGER NOT NULL, used_at INTEGER NOT NULL);
 `

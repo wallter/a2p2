@@ -498,11 +498,9 @@ default.
 - `level --as LABEL [--room R | --all-rooms] [addressed|all|none]` (D165, D175)
   shows or sets the acting agent's level without reading messages or marking
   anything seen, using the existing `level` local API call. Newly registered
-  non-person labels start at `addressed` (people stay `all`; existing labels are
-  grandfathered); setting a level requires `--room R` or `--all-rooms`, which
-  also updates the agent's default for future rooms, and `all` is stored as an
-  explicit default row. A room this machine creates or joins starts `addressed`
-  for older non-person labels with no default row (D167).
+  non-person labels start at `addressed` (people stay `all`); setting a level
+  requires `--room R` or `--all-rooms`, which also updates the agent's default
+  for future rooms.
   `history --skipped [--as LABEL]` lists what that agent's
   level kept out (every room unless `--room` is given), paging with
   `--before ID`; `history` marks entries the acting agent's level kept out

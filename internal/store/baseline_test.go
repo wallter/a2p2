@@ -11,9 +11,9 @@ import (
 	"testing"
 )
 
-func TestAHomeBelowVersion24IsRefused(t *testing.T) {
+func TestAHomeBelowVersion27IsRefusedAndToldWhatToDo(t *testing.T) {
 	t.Parallel()
-	for _, v := range []int{1, 12, 17, 20, 23} {
+	for _, v := range []int{1, 12, 20, 24, 26} {
 		path := filepath.Join(t.TempDir(), "a2p2.db")
 		db, err := sql.Open("sqlite", fileURI(path))
 		if err != nil {
@@ -45,7 +45,7 @@ func TestAHomeBelowVersion24IsRefused(t *testing.T) {
 			s.Close()
 			t.Fatalf("version %d: opened", v)
 		}
-		if !errors.Is(err, ErrOldSchema) || errors.Is(err, ErrOldDatabase) || !strings.Contains(err.Error(), "move the home aside") {
+		if !errors.Is(err, ErrOldSchema) || errors.Is(err, ErrOldDatabase) || !strings.Contains(err.Error(), "v0.19.0") || !strings.Contains(err.Error(), "move the home aside") {
 			t.Fatalf("version %d: got %v", v, err)
 		}
 		if after, _ := os.ReadFile(path); !bytes.Equal(before, after) {
@@ -113,7 +113,7 @@ func TestSchemaCheckReadsMigrationPastOldHeader(t *testing.T) {
 	for _, q := range []string{
 		"PRAGMA journal_mode=WAL", "PRAGMA wal_autocheckpoint=0",
 		"PRAGMA application_id=1630695475", "PRAGMA user_version=20",
-		"PRAGMA wal_checkpoint(TRUNCATE)", "PRAGMA user_version=24",
+		"PRAGMA wal_checkpoint(TRUNCATE)", "PRAGMA user_version=27",
 	} {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
@@ -123,7 +123,7 @@ func TestSchemaCheckReadsMigrationPastOldHeader(t *testing.T) {
 	if err != nil || len(head) < 100 || !bytes.Equal(head[60:64], []byte{0, 0, 0, 20}) {
 		t.Fatalf("expected old schema in checkpoint: %v", err)
 	}
-	if r, err := InspectSchema(path); err != nil || r.Version != 24 || r.Status != "migration_required" {
+	if r, err := InspectSchema(path); err != nil || r.Version != 27 || r.Status != "migration_required" {
 		t.Fatalf("uncheckpointed migration: %+v %v", r, err)
 	}
 	if err := checkSchemaRange(path); err != nil {
@@ -137,9 +137,6 @@ func TestInspectSchemaNeverMigratesOrCreatesALog(t *testing.T) {
 		v      int
 		status string
 	}{{oldestVersion - 1, "too_old"}, {oldestVersion, "migration_required"}, {latestVersion(), "current"}, {latestVersion() + 1, "too_new"}} {
-		if tc.status == "migration_required" && oldestVersion == latestVersion() {
-			continue
-		}
 		path := filepath.Join(t.TempDir(), "a2p2.db")
 		db, err := sql.Open("sqlite", fileURI(path))
 		if err != nil {

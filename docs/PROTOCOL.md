@@ -28,7 +28,7 @@ covers and which packages it is about.
 | 6a. MCP tools: golden file | [06a-golden-file.md](protocol/06a-golden-file.md) | The seven tool definitions as the server writes them, and the server instructions | internal/mcpshim |
 | 6b. MCP tools: behaviour | [06b-behaviour.md](protocol/06b-behaviour.md) | What each tool does through the local API and what the results carry | internal/mcpshim |
 | 7. Local API and CLI | [07-local-api-and-cli.md](protocol/07-local-api-and-cli.md) | The socket, the calls, the error codes and the CLI syntax | internal/localapi, cmd/a2p2, internal/node |
-| 8. Schema | [08-schema.md](protocol/08-schema.md) | Baseline 25 and the migration steps appended after it (current: 27) | internal/store |
+| 8. Schema | [08-schema.md](protocol/08-schema.md) | The database schema: versions, the last step and every table | internal/store |
 | 9. Golden vectors | [09-golden-vectors.md](protocol/09-golden-vectors.md) | Fixed test keys and the vectors the decoder tests check | internal/core |
 | 10a. Attachments: transfer | [10a-transfer.md](protocol/10a-transfer.md) | The header commitment, the manifest, the file route, wants in the pull response, and upload and carry | internal/core, internal/peer, internal/node |
 | 10b. Attachments: tools | [10b-tools.md](protocol/10b-tools.md) | The local API and CLI and the MCP tools for files | internal/localapi, cmd/a2p2, internal/mcpshim |

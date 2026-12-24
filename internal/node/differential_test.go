@@ -939,7 +939,7 @@ func (h *harness) all(s *sim) map[string]store.Held {
 			return err
 		}
 		for _, st := range ss {
-			hs, err := rd.RecordsFrom(diffRoom, st.Author, st.Epoch, 1)
+			hs, err := rd.RecordsFromN(diffRoom, st.Author, st.Epoch, 1, 1<<20)
 			if err != nil {
 				return err
 			}

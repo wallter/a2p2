@@ -268,7 +268,7 @@ func (s *Store) AddAllowedJoin(ctx context.Context, j Join, u Under) (got Join, 
 			return err
 		}
 		got, added = j, true
-		got.State, got.Updated = JoinAccepted, j.Created
+		got.State = JoinAccepted
 		return u.used(tx, f.Now, "")
 	})
 	return got, added, err

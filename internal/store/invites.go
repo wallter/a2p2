@@ -43,11 +43,8 @@ type Invite struct {
 	Created       time.Time
 	Expires       time.Time
 	BoundKey      string
-	Name          string
-	Addrs         []string
 	State         string
 	Request       string
-	Reason        string
 	Shown         Terms
 	RequestState  string
 	RequestReason string
@@ -77,16 +74,15 @@ func insertInvite(tx *sql.Tx, inv Invite) error {
 	return err
 }
 
-const inviteCols = `i.secret_hash, i.room, i.role, i.history, i.created_at, i.expires_at, i.bound_key, i.name, i.addrs,
-	i.state, i.request, i.reason, i.shown_member, i.shown_role, i.shown_history, coalesce(q.state, ''), coalesce(q.reason, ''),
+const inviteCols = `i.secret_hash, i.room, i.role, i.history, i.created_at, i.expires_at, i.bound_key,
+	i.state, i.request, i.shown_member, i.shown_role, i.shown_history, coalesce(q.state, ''), coalesce(q.reason, ''),
 	i.secret, i.bound_pub, i.allowance, i.allowed_by`
 
 func scanInvite(sc interface{ Scan(...any) error }) (Invite, error) {
 	var inv Invite
 	var created, expires int64
-	var addrs string
-	err := sc.Scan(&inv.SecretHash, &inv.Room, &inv.Role, &inv.History, &created, &expires, &inv.BoundKey, &inv.Name,
-		&addrs, &inv.State, &inv.Request, &inv.Reason, &inv.Shown.Member, &inv.Shown.Role, &inv.Shown.History,
+	err := sc.Scan(&inv.SecretHash, &inv.Room, &inv.Role, &inv.History, &created, &expires, &inv.BoundKey,
+		&inv.State, &inv.Request, &inv.Shown.Member, &inv.Shown.Role, &inv.Shown.History,
 		&inv.RequestState, &inv.RequestReason, &inv.Secret, &inv.BoundPub,
 		&inv.Allowance, &inv.AllowedBy)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -95,7 +91,7 @@ func scanInvite(sc interface{ Scan(...any) error }) (Invite, error) {
 	if err != nil {
 		return Invite{}, err
 	}
-	inv.Created, inv.Expires, inv.Addrs = fromMS(created), fromMS(expires), parseAddrs(addrs)
+	inv.Created, inv.Expires = fromMS(created), fromMS(expires)
 	return inv, nil
 }
 
@@ -158,7 +154,7 @@ func (s *Store) ExpireInvite(ctx context.Context, hash string, now time.Time) (i
 	return inv, err
 }
 
-func (s *Store) OpenInvite(ctx context.Context, hash, key string, pub []byte, name string, addrs []string, shown Terms, clock func() time.Time, may func(Allowance, time.Time) error) (inv Invite, err error) {
+func (s *Store) OpenInvite(ctx context.Context, hash, key string, pub []byte, shown Terms, clock func() time.Time, may func(Allowance, time.Time) error) (inv Invite, err error) {
 	expired := false
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		if inv, err = getInvite(tx, `i.secret_hash = ?`, hash); err != nil {
@@ -187,12 +183,12 @@ func (s *Store) OpenInvite(ctx context.Context, hash, key string, pub []byte, na
 		if pub == nil {
 			pub = []byte{}
 		}
-		if _, err := tx.Exec(`UPDATE room_invites SET bound_key = ?, bound_pub = ?, name = ?, addrs = ?, state = ?,
+		if _, err := tx.Exec(`UPDATE room_invites SET bound_key = ?, bound_pub = ?, state = ?,
 			shown_member = ?, shown_role = ?, shown_history = ? WHERE secret_hash = ?`,
-			key, pub, name, jsonText(addrs), InvitePreviewed, shown.Member, shown.Role, shown.History, hash); err != nil {
+			key, pub, InvitePreviewed, shown.Member, shown.Role, shown.History, hash); err != nil {
 			return err
 		}
-		inv.BoundKey, inv.BoundPub, inv.Name, inv.Addrs, inv.State, inv.Shown = key, pub, name, addrs, InvitePreviewed, shown
+		inv.BoundKey, inv.BoundPub, inv.State, inv.Shown = key, pub, InvitePreviewed, shown
 		return nil
 	})
 	if err == nil && expired {
@@ -201,7 +197,7 @@ func (s *Store) OpenInvite(ctx context.Context, hash, key string, pub []byte, na
 	return inv, err
 }
 
-func (s *Store) AcceptInvite(ctx context.Context, hash, key string, pub []byte, name string, addrs []string, now Terms, q Request, clock func() time.Time) error {
+func (s *Store) AcceptInvite(ctx context.Context, hash, key string, pub []byte, now Terms, q Request, clock func() time.Time) error {
 	expired := false
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		inv, err := getInvite(tx, `i.secret_hash = ?`, hash)
@@ -229,8 +225,8 @@ func (s *Store) AcceptInvite(ctx context.Context, hash, key string, pub []byte, 
 		if pub == nil {
 			pub = inv.BoundPub
 		}
-		_, err = tx.Exec(`UPDATE room_invites SET state = ?, request = ?, name = ?, addrs = ?, bound_pub = ?, secret = ''
-			WHERE secret_hash = ?`, InviteAccepted, q.ID, name, jsonText(addrs), pub, hash)
+		_, err = tx.Exec(`UPDATE room_invites SET state = ?, request = ?, bound_pub = ?, secret = ''
+			WHERE secret_hash = ?`, InviteAccepted, q.ID, pub, hash)
 		return err
 	})
 	if err == nil && expired {
@@ -239,10 +235,10 @@ func (s *Store) AcceptInvite(ctx context.Context, hash, key string, pub []byte, 
 	return err
 }
 
-func (s *Store) RevokeInvite(ctx context.Context, hash, reason string) error {
+func (s *Store) RevokeInvite(ctx context.Context, hash string) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.Exec(`UPDATE room_invites SET state = ?, reason = ?, secret = '' WHERE secret_hash = ? AND state IN (?, ?)`,
-			InviteRevoked, reason, hash, InviteIssued, InvitePreviewed)
+		res, err := tx.Exec(`UPDATE room_invites SET state = ?, secret = '' WHERE secret_hash = ? AND state IN (?, ?)`,
+			InviteRevoked, hash, InviteIssued, InvitePreviewed)
 		if err != nil {
 			return err
 		}
@@ -372,12 +368,9 @@ type Join struct {
 	State     string
 	Reason    string
 	Created   time.Time
-	Updated   time.Time
 
 	Allowance string
 }
-
-func (j Join) Terms() Terms { return Terms{Member: j.Member, Role: j.Role, History: j.History} }
 
 func (s *Store) AddJoin(ctx context.Context, j Join) (got Join, added bool, err error) {
 	err = s.tx(ctx, func(tx *sql.Tx) error {
@@ -390,7 +383,7 @@ func (s *Store) AddJoin(ctx context.Context, j Join) (got Join, added bool, err 
 			return err
 		}
 		got, added = j, true
-		got.State, got.Updated = JoinAccepted, j.Created
+		got.State = JoinAccepted
 		return nil
 	})
 	return got, added, err
@@ -398,9 +391,9 @@ func (s *Store) AddJoin(ctx context.Context, j Join) (got Join, added bool, err 
 
 func insertJoin(tx *sql.Tx, j Join) error {
 	_, err := tx.Exec(`INSERT INTO joins (invite, room, label, create_id, role, history, member, admin, addrs, gen,
-		expires_at, state, reason, created_at, updated_at, admin_name, allowance) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		expires_at, state, reason, created_at, admin_name, allowance) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		j.Invite, j.Room, j.Label, j.CreateID, j.Role, j.History, j.Member, j.Admin, jsonText(j.Addrs), j.Gen,
-		ms(j.Expires), JoinAccepted, "", ms(j.Created), ms(j.Created), j.AdminName, j.Allowance)
+		ms(j.Expires), JoinAccepted, "", ms(j.Created), j.AdminName, j.Allowance)
 	return err
 }
 
@@ -410,8 +403,8 @@ func (s *Store) GetJoin(ctx context.Context, invite string) (Join, error) {
 
 func (s *Store) EndJoin(ctx context.Context, invite, state, reason string, now time.Time) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.Exec(`UPDATE joins SET state = ?, reason = ?, updated_at = ? WHERE invite = ? AND state = ?`,
-			state, reason, ms(now), invite, JoinAccepted)
+		res, err := tx.Exec(`UPDATE joins SET state = ?, reason = ? WHERE invite = ? AND state = ?`,
+			state, reason, invite, JoinAccepted)
 		if err != nil {
 			return err
 		}
@@ -427,21 +420,21 @@ func (s *Store) EndJoin(ctx context.Context, invite, state, reason string, now t
 }
 
 const joinCols = `invite, room, label, create_id, role, history, member, admin, addrs, gen, expires_at,
-	state, reason, created_at, updated_at, pinned_gen, admin_name, allowance`
+	state, reason, created_at, pinned_gen, admin_name, allowance`
 
 func scanJoin(sc interface{ Scan(...any) error }) (Join, error) {
 	var j Join
 	var addrs string
-	var exp, created, updated int64
+	var exp, created int64
 	err := sc.Scan(&j.Invite, &j.Room, &j.Label, &j.CreateID, &j.Role, &j.History, &j.Member, &j.Admin, &addrs, &j.Gen,
-		&exp, &j.State, &j.Reason, &created, &updated, &j.PinnedGen, &j.AdminName, &j.Allowance)
+		&exp, &j.State, &j.Reason, &created, &j.PinnedGen, &j.AdminName, &j.Allowance)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Join{}, ErrNotFound
 	}
 	if err != nil {
 		return Join{}, err
 	}
-	j.Addrs, j.Expires, j.Created, j.Updated = parseAddrs(addrs), fromMS(exp), fromMS(created), fromMS(updated)
+	j.Addrs, j.Expires, j.Created = parseAddrs(addrs), fromMS(exp), fromMS(created)
 	return j, nil
 }
 
@@ -521,7 +514,7 @@ func (s *Store) JoinLogRoom(ctx context.Context, invite string, gen int64, label
 		if got, err = createLogRoom(tx, j.Room, label, root, members, now); err != nil {
 			return err
 		}
-		_, err = tx.Exec(`UPDATE joins SET pinned_gen = ?, updated_at = ? WHERE invite = ?`, got, ms(now), invite)
+		_, err = tx.Exec(`UPDATE joins SET pinned_gen = ? WHERE invite = ?`, got, invite)
 		return err
 	})
 	return got, err

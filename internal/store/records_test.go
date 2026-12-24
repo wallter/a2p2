@@ -150,7 +150,7 @@ func snapshot(t *testing.T, s *Store, agent string) dump {
 		}
 		for _, st := range ss {
 			d.Streams = append(d.Streams, fmt.Sprintf("%s.%s:%d:%s", st.Author[:8], st.Epoch, st.Contig, st.First.Record.ID()))
-			hs, err := rd.RecordsFrom(testRoom, st.Author, st.Epoch, 1)
+			hs, err := rd.RecordsFromN(testRoom, st.Author, st.Epoch, 1, 1<<20)
 			if err != nil {
 				return err
 			}
@@ -394,7 +394,7 @@ func TestReadersReturnRecordsByStreamRefParentAndThread(t *testing.T) {
 		return out
 	}
 	err := s.View(context.Background(), func(rd *Reader) error {
-		from, err := rd.RecordsFrom(testRoom, nodeOf(a), "00000000000000e1", 3)
+		from, err := rd.RecordsFromN(testRoom, nodeOf(a), "00000000000000e1", 3, 1<<20)
 		if err != nil {
 			return err
 		}
@@ -760,7 +760,7 @@ func TestExpiryAndConfirmationLookupsUseIndexesAndViewsDoNotWrite(t *testing.T) 
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`INSERT INTO meta VALUES ('held', 1)`); err != nil {
+	if _, err := tx.Exec(`INSERT INTO registrations VALUES ('held')`); err != nil {
 		t.Fatal(err)
 	}
 	cctx, cancel := context.WithTimeout(ctx, 2*time.Second)

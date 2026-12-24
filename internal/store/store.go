@@ -22,16 +22,11 @@ import (
 
 var ErrNotFound = errors.New("not found")
 
-const oldestVersion = 24
+const oldestVersion = 27
 
 var migrations = []string{
-	dropDeadStep,
-	headsStep,
-	missingStep,
-	sessionsStep,
+	levelsStep,
 }
-
-const missingStep = `CREATE INDEX IF NOT EXISTS records_missing ON records(created, id, room) WHERE reason = 'missing';`
 
 type Store struct {
 	txHook            atomic.Pointer[func(write bool, began time.Time)]
@@ -176,8 +171,10 @@ var ErrOldDatabase = errors.New("this a2p2 database was made by a2p2 0.4 or earl
 	"version 2 this version cannot use; neither it nor its write-ahead log was changed. Stop any a2p2 daemon using it, move the " +
 	"home aside (for example: mv ~/.a2p2 ~/.a2p2-v2) and start again: rooms are joined again with new invites")
 
-var ErrOldSchema = fmt.Errorf("this database needs an older a2p2. This build requires schema %d or later. "+
-	"The database is unchanged. Keep using the previous binary with this home, or stop a2p2 and move the home aside to start fresh", oldestVersion)
+var ErrOldSchema = fmt.Errorf("this home's database is older than schema %d, the oldest this a2p2 opens. It was not changed. "+
+	"For schema 24 to 26: install a2p2 v0.19.0, run a2p2 status once and then a2p2 stop, and install this version again. "+
+	"For an older schema: keep the a2p2 that made it, or stop a2p2 and move the home aside to start fresh "+
+	"(for example: mv ~/.a2p2 ~/.a2p2-old)", oldestVersion)
 
 var ErrNewSchema = errors.New("the database schema is newer than this build supports. Upgrade a2p2 before using this home")
 
@@ -430,8 +427,7 @@ type Agent struct {
 const ActiveEvery = time.Minute
 
 // touchAgent registers an agent. That is no activity: last_active_at is only
-// for calls the agent makes. Earlier versions set both times to one value at a
-// registration, which is cleared here.
+// for calls the agent makes.
 func touchAgent(tx *sql.Tx, a Agent, now time.Time, keepRoute bool) (Agent, error) {
 	seen := ms(now)
 	var active int64
@@ -440,8 +436,7 @@ func touchAgent(tx *sql.Tx, a Agent, now time.Time, keepRoute bool) (Agent, erro
 		ON CONFLICT (id) DO UPDATE SET
 			harness = CASE WHEN ? AND harness <> '' AND cwd <> '' THEN harness ELSE excluded.harness END,
 			cwd = CASE WHEN ? AND harness <> '' AND cwd <> '' THEN cwd ELSE excluded.cwd END,
-			last_seen_at = excluded.last_seen_at,
-			last_active_at = CASE WHEN last_active_at = last_seen_at THEN 0 ELSE last_active_at END
+			last_seen_at = excluded.last_seen_at
 		RETURNING harness, cwd, last_active_at`,
 		a.ID, a.Label, a.Harness, a.Cwd, seen, seen, keepRoute, keepRoute).
 		Scan(&a.Harness, &a.Cwd, &active)
@@ -455,11 +450,10 @@ func touchAgent(tx *sql.Tx, a Agent, now time.Time, keepRoute bool) (Agent, erro
 	return a, nil
 }
 
-// MarkActive stores that the agent made a call. The time is never that of its
-// registration, see touchAgent.
+// MarkActive stores that the agent made a call.
 func (s *Store) MarkActive(ctx context.Context, id string, now time.Time, every time.Duration) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE agents SET last_active_at = ? + (last_seen_at = ?) WHERE id = ? AND last_active_at < ?`,
-		ms(now), ms(now), id, ms(now.Add(-every)))
+	_, err := s.db.ExecContext(ctx, `UPDATE agents SET last_active_at = ? WHERE id = ? AND last_active_at < ?`,
+		ms(now), id, ms(now.Add(-every)))
 	return err
 }
 
