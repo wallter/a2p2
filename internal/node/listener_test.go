@@ -106,8 +106,11 @@ func TestTheDaemonSaysWhatListensForAnAgentAndHowTheLastListenerEnded(t *testing
 func TestAListenerThatWasReplacedIsNamedSoUntilTheOtherEnds(t *testing.T) {
 	t.Parallel()
 	b := NewAgentBoard()
-	hook := b.beginListener("reader", ListenOpts{Kind: ListenHook, Again: true})
-	wait := b.beginListener("reader", ListenOpts{Kind: ListenWait})
+	_, hook, err := b.claimWake(t.Context(), "reader", ListenOpts{Kind: ListenHook, Again: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait := b.begin("reader", ListenOpts{Kind: ListenWait}, waitScope{})
 	if l := b.listener("reader"); l.State != ListenerOpen || l.Others != 1 {
 		t.Fatalf("%+v", l)
 	}
@@ -116,12 +119,12 @@ func TestAListenerThatWasReplacedIsNamedSoUntilTheOtherEnds(t *testing.T) {
 	if l := b.listener("reader"); l.Kind != ListenWait || l.Why != EndedMail {
 		t.Fatalf("the replaced hook hides the wait that ended after it: %+v", l)
 	}
-	b.beginListener("other", ListenOpts{Kind: ListenHook, Again: true})(EndedReplaced)
+	b.begin("other", ListenOpts{Kind: ListenHook, Again: true}, waitScope{})(EndedReplaced)
 	if l := b.listener("other"); l.State != ListenerEnded || !strings.Contains(l.Text(), "wake hook ended ") || !strings.Contains(l.Text(), "another listener took over") {
 		t.Fatalf("%+v %q", l, l.Text())
 	}
 	for i := range 2 * maxActiveMarks {
-		b.beginListener("made-up-"+strconv.Itoa(i), ListenOpts{Kind: ListenWait})(EndedMail)
+		b.begin("made-up-"+strconv.Itoa(i), ListenOpts{Kind: ListenWait}, waitScope{})(EndedMail)
 	}
 	if len(b.last) > maxActiveMarks || len(b.open) != 0 {
 		t.Fatalf("%d kept, %d open", len(b.last), len(b.open))
@@ -132,8 +135,8 @@ func TestAListenerWhoseOwnTimeIsUpIsNotTakenForOneThatAsksAgainOrHungUp(t *testi
 	t.Parallel()
 	b := NewAgentBoard()
 	now := time.Now()
-	b.beginListener("done", ListenOpts{Kind: ListenWait, Until: now.Add(-time.Second), Again: true})(EndedTimeUp)
-	b.beginListener("between", ListenOpts{Kind: ListenWait, Until: now.Add(time.Hour), Again: true})(EndedTimeUp)
+	b.begin("done", ListenOpts{Kind: ListenWait, Until: now.Add(-time.Second), Again: true}, waitScope{})(EndedTimeUp)
+	b.begin("between", ListenOpts{Kind: ListenWait, Until: now.Add(time.Hour), Again: true}, waitScope{})(EndedTimeUp)
 	if l := b.listener("done"); l.State != ListenerEnded || l.Why != EndedTimeUp {
 		t.Errorf("%+v", l)
 	}

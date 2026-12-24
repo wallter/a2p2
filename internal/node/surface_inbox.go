@@ -48,19 +48,6 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 			return InboxView{}, err
 		}
 	}
-	if o.Wake && o.Wait > 0 {
-		wake, done, refused := s.board.claimWake(ctx, label)
-		if refused != nil {
-			return InboxView{}, refused
-		}
-		defer done()
-		ctx = wake
-		defer func() {
-			if err != nil && context.Cause(wake) == errOtherWait {
-				out, err = InboxView{}, errOtherWait
-			}
-		}()
-	}
 	limit, wait := o.Limit, o.Wait
 	switch {
 	case limit < 0:
@@ -95,26 +82,21 @@ func (s *Surface) inboxRead(ctx context.Context, agent, room string, o InboxOpts
 		return InboxView{}, err
 	}
 	if wait > 0 {
-		ended := s.listen(ctx, label, o)
-		defer func() { ended(out, err) }()
-	}
-	if wait > 0 && !o.Wake {
-
 		var scope waitScope
-		if o.Mark {
-			scope = waitScope{room, waitUnfiltered}
+		if o.Mark && !o.Wake {
+			scope = waitScope{waitUnfiltered, o.Rooms}
 			if f.selects() {
 				scope.kind = waitFiltered
 			}
-		}
-		if o.Mark && len(o.Rooms) > 0 {
-			for _, id := range o.Rooms {
-				scope.room = id
-				defer s.board.openWait(label, scope)()
+			if room != "" {
+				scope.rooms = []string{room}
 			}
-		} else {
-			defer s.board.openWait(label, scope)()
 		}
+		var ended func(InboxView, error) (InboxView, error)
+		if ctx, ended, err = s.listen(ctx, label, o, scope); err != nil {
+			return InboxView{}, err
+		}
+		defer func() { out, err = ended(out, err) }()
 	}
 	// Only a plain read says what lapsed, not a wait or a filtered look.
 	tell := o.Older && wait == 0 && watch == nil && !o.Snapshot && !f.active()

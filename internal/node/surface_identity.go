@@ -116,24 +116,6 @@ func (s *Surface) Identity(ctx context.Context, agent string) (AgentIdentity, er
 	return out, nil
 }
 
-func (b *AgentBoard) waitSnapshot(label string, rooms []IdentityRoom) (bool, *Listener) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	waits, listener := b.listen[label], b.listener(label)
-	if len(waits) == 0 {
-		return b.listening(label), &listener
-	}
-	for i := range rooms {
-		for _, kind := range [...]string{waitUnfiltered, waitFiltered} {
-			if waits[waitScope{"", kind}] > 0 || waits[waitScope{rooms[i].ID, kind}] > 0 {
-				rooms[i].Wait = kind
-				break
-			}
-		}
-	}
-	return true, &listener
-}
-
 // SplitUnread is the unread count of a room as a status line shows it, with
 // ToYouWords. It is empty for a room at level none, which counts no new mail,
 // unless a notice of mail shown before is unread there.

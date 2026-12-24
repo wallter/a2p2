@@ -431,20 +431,23 @@ func TestIdentityReportsWidestOpenWaitPerRoom(t *testing.T) {
 			t.Fatalf("want listening=%v local=%q team=%q, got %+v (%v)", listening, local, team, got, err)
 		}
 	}
-	plain := s.board.openWait(label, waitScope{})
+	open := func(kind string, rooms ...string) func() {
+		end := s.board.begin(label, ListenOpts{Kind: ListenWait}, waitScope{kind, rooms})
+		return func() { end(EndedClosed) }
+	}
+	plain := open("")
 	check(true, "", "")
-	filtered := s.board.openWait(label, waitScope{room, "filtered"})
+	filtered := open("filtered", room)
 	check(true, "", "filtered")
-	all := s.board.openWait(label, waitScope{"", "unfiltered"})
-	same := s.board.openWait(label, waitScope{"", "unfiltered"})
+	all := open("unfiltered")
+	same := open("unfiltered")
 	check(true, "unfiltered", "unfiltered")
-	all()
 	all()
 	check(true, "unfiltered", "unfiltered")
 	same()
 	check(true, "", "filtered")
-	broad := s.board.openWait(label, waitScope{"", "filtered"})
-	local := s.board.openWait(label, waitScope{s.local, "unfiltered"})
+	broad := open("filtered")
+	local := open("unfiltered", s.local)
 	check(true, "unfiltered", "filtered")
 	filtered()
 	local()

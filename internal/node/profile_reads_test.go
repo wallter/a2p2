@@ -24,7 +24,7 @@ func BenchmarkProfileReads(b *testing.B) {
 				e.agent(fmt.Sprintf("worker%d", i))
 			}
 			now = now.Add(NewLabelWindow + time.Minute)
-			defer e.s.board.openWait("reader", waitScope{})()
+			defer e.s.board.begin("reader", ListenOpts{Kind: ListenInbox}, waitScope{})(EndedClosed)
 			b.Run("empty", func(b *testing.B) {
 				for b.Loop() {
 					v, err := e.s.Inbox(ctx, reader, e.s.local, InboxOpts{})
@@ -86,7 +86,7 @@ func TestListenerHarnessesIncludeOnlyOpenWaitsAndReports(t *testing.T) {
 		}
 	}
 	for _, label := range []string{"cam", "bea", "anna", "anna"} {
-		defer e.s.board.openWait(label, waitScope{})()
+		defer e.s.board.begin(label, ListenOpts{Kind: ListenInbox}, waitScope{})(EndedClosed)
 	}
 	st, err := e.s.Status(t.Context())
 	if err != nil {

@@ -11,7 +11,7 @@ func TestAWatcherIsNamedOnlyIfNoOtherListenerIsOpen(t *testing.T) {
 	b := NewAgentBoard()
 	now := time.Now()
 	begin := func(kind string, ago time.Duration) func(string) {
-		return b.beginListener("w", ListenOpts{Kind: kind, Since: now.Add(-ago)})
+		return b.begin("w", ListenOpts{Kind: kind, Since: now.Add(-ago)}, waitScope{})
 	}
 	begin(ListenWatch, 3*time.Hour)
 	if l := b.listener("w"); l.Kind != ListenWatch || l.Others != 0 {

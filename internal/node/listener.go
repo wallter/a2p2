@@ -93,12 +93,6 @@ func (l Listener) Text() string {
 	return "none seen since the daemon started " + at(l.DaemonSince)
 }
 
-type listening struct {
-	kind         string
-	since, begun time.Time // of the listener, and of its current call
-	until        time.Time
-}
-
 type endedListener struct {
 	listening
 	at    time.Time
@@ -123,52 +117,11 @@ func (l *listening) before(o *listening) bool {
 	return l.since.Before(o.since)
 }
 
-func (b *AgentBoard) beginListener(label string, o ListenOpts) (end func(why string)) {
-	now := time.Now()
-	if o.Since.IsZero() || o.Since.After(now) {
-		o.Since = now
-	}
-	l := &listening{o.Kind, o.Since, now, o.Until}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.open[label] == nil {
-		b.open[label] = make(map[*listening]bool)
-	}
-	b.open[label][l] = true
-	return func(why string) {
-		b.mu.Lock()
-		defer b.mu.Unlock()
-		delete(b.open[label], l)
-		if len(b.open[label]) == 0 {
-			delete(b.open, label)
-		}
-		last, known := b.last[label]
-		if known && why == EndedReplaced && last.at.After(l.begun) {
-			return // the one that replaced it has ended already
-		}
-		if !known && len(b.last) >= maxActiveMarks {
-			b.dropOldest()
-		}
-		again := o.Again && (why == EndedTimeUp || why == EndedMail && o.Kind == ListenWatch)
-		b.last[label] = endedListener{*l, time.Now(), why, again}
-	}
-}
-
-func (b *AgentBoard) dropOldest() {
-	oldest := ""
-	for label, e := range b.last {
-		if oldest == "" || e.at.Before(b.last[oldest].at) {
-			oldest = label
-		}
-	}
-	delete(b.last, oldest)
-}
-
 func (b *AgentBoard) listener(label string) Listener {
 	now := time.Now()
 	stamp := func(t time.Time) string { return t.UTC().Format(timeFormat) }
 	var first *listening
-	for l := range b.open[label] {
+	for _, l := range b.open[label] {
 		if first == nil || l.before(first) {
 			first = l
 		}
@@ -177,8 +130,6 @@ func (b *AgentBoard) listener(label string) Listener {
 	switch {
 	case first != nil:
 		return Listener{State: ListenerOpen, Kind: first.kind, Since: stamp(first.since), Others: len(b.open[label]) - 1}
-	case b.wakes[label] != nil: // granted, and noted in a moment
-		return Listener{State: ListenerOpen, Kind: ListenHook, Since: stamp(now)}
 	case !known:
 		return Listener{State: ListenerUnknown, DaemonSince: stamp(b.started)}
 	case last.openAt(now):
@@ -212,9 +163,10 @@ func (s *Surface) Listeners(agents []store.Agent) (map[string]Listener, time.Tim
 	return out, b.started
 }
 
-// listen notes the listener of one waiting inbox call. The func it returns
-// takes the call's result.
-func (s *Surface) listen(ctx context.Context, label string, o InboxOpts) func(InboxView, error) {
+// listen opens the listener of one waiting inbox call. The call goes on with
+// the context returned, and the func takes its result: for a wake hook that
+// gave way to another listener it returns the refusal instead.
+func (s *Surface) listen(ctx context.Context, label string, o InboxOpts, scope waitScope) (context.Context, func(InboxView, error) (InboxView, error), error) {
 	l := o.Listen
 	switch {
 	case o.Wake:
@@ -228,12 +180,21 @@ func (s *Surface) listen(ctx context.Context, label string, o InboxOpts) func(In
 	// A caller whose own time is up may hang up just before the answer. One
 	// that did not say when that is gets some leeway.
 	nearly := time.Now().Add(o.Wait - min(time.Second, o.Wait/10))
-	end := s.board.beginListener(label, l)
-	return func(v InboxView, err error) {
+	var end func(string)
+	if o.Wake {
+		var err error
+		if ctx, end, err = s.board.claimWake(ctx, label, l); err != nil {
+			return ctx, nil, err
+		}
+	} else {
+		end = s.board.begin(label, l, scope)
+	}
+	return ctx, func(v InboxView, err error) (InboxView, error) {
+		replaced := errors.Is(context.Cause(ctx), errOtherWait)
 		// A wait on a thread also carries the old unread mail when time is up.
 		mail := v.Unread > 0 || v.ThreadNew || v.OtherNew || o.Thread == "" && len(v.Entries) > 0
 		switch {
-		case errors.Is(context.Cause(ctx), errOtherWait):
+		case replaced:
 			end(EndedReplaced)
 		case err == nil && mail:
 			end(EndedMail)
@@ -242,5 +203,9 @@ func (s *Surface) listen(ctx context.Context, label string, o InboxOpts) func(In
 		default:
 			end(EndedClosed)
 		}
-	}
+		if err != nil && replaced {
+			return InboxView{}, errOtherWait
+		}
+		return v, err
+	}, nil
 }

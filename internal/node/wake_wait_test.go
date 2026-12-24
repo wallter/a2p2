@@ -92,7 +92,7 @@ func TestOnlyARequestInItsOwnNameMakesAnAgentAUser(t *testing.T) {
 	for i := range 3 * maxActiveMarks {
 		e.s.MarkActive(e.s.agentID("made-up-"+strconv.Itoa(i), e.s.m.ID))
 	}
-	if n := len(e.s.board.users); n > maxActiveMarks {
+	if n := len(e.s.act.marks); n > maxActiveMarks {
 		t.Fatalf("%d labels kept", n)
 	}
 }
