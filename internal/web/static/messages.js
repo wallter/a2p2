@@ -1,23 +1,25 @@
 "use strict";
 // One message as it is drawn: author, marks, text and its buttons.
 
+// Seen from another computer, a third one's person may well be you.
+const NOT_YOU = far ? "" : ", not you";
 const removedMark = (m) => m.author_removed ? ["removed machine"] : [];
 function authorMarks(m, showLocal = true) {
   const from = String(m.from || "");
   const label = from.split("@")[0];
   const person = label.toLowerCase() === "human";
   const out = [];
-  if (from && person && !m.from_this_machine) out.push("another machine's person, not you");
-  else if (from && person && label === "human" && !m.changed_by) out.push("this machine's person");
-  else if (from && person && label !== "human") out.push("this machine, not its person");
-  else if (from && m.from_this_machine && showLocal) out.push("this machine");
+  if (from && person && !m.from_this_machine) out.push("another machine's person" + NOT_YOU);
+  else if (from && person && label === "human" && !m.changed_by) out.push(HERE + "'s person");
+  else if (from && person && label !== "human") out.push(HERE + ", not its person");
+  else if (from && m.from_this_machine && showLocal) out.push(HERE);
   if (m.id_shared) out.push("id written in full: short id shared");
   if (m.edited) out.push("edited");
 
   if (m.changed_by) {
     const c = String(m.changed_by).split("@")[0];
-    const who = c.toLowerCase() !== "human" ? "" : !m.from_this_machine ? ", another machine's person, not you"
-      : c === "human" ? ", this machine's person" : ", this machine, not its person";
+    const who = c.toLowerCase() !== "human" ? "" : !m.from_this_machine ? ", another machine's person" + NOT_YOU
+      : c === "human" ? ", " + HERE + "'s person" : ", " + HERE + ", not its person";
     out.push("changed by " + escapeDisplay(m.changed_by) + who);
   }
   return out;
@@ -109,7 +111,7 @@ function messageRow(m, b) {
     const action = btn(label, "link", run, label);
     action.name = name;
     action.append(icon(name));
-    actions.append(action);
+    if (name !== "reply" || document.body.dataset.may !== "see") actions.append(action);
   }
   b.link.name = "format";
   actions.append(b.link);

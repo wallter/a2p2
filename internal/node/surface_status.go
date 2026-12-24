@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"sort"
 	"time"
@@ -178,8 +179,7 @@ func (s *Surface) PeerStatus(ctx context.Context, caller string) (StatusView, er
 
 type PageStatusView struct {
 	RoomActivity   map[string]int64
-	HistoryVersion int64
-	ExpiredThrough int64
+	HistoryVersion string
 	Status         StatusView
 	Alerts         []Alert
 	Requests       []RequestView
@@ -212,16 +212,28 @@ func (s *Surface) PageStatus(ctx context.Context, questions []Entry) (PageStatus
 	if err != nil {
 		return PageStatusView{}, err
 	}
+	version, err := s.HistoryVersion(ctx)
+	if err != nil {
+		return PageStatusView{}, err
+	}
+	activity, err := s.RoomActivity(ctx)
+	if err != nil {
+		return PageStatusView{}, err
+	}
+	return PageStatusView{RoomActivity: activity, HistoryVersion: version, Status: st, Alerts: s.appendAlerts(alerts, st.Allowances, st.Grants, st.Fault, questions), Requests: requests}, nil
+}
+
+// HistoryVersion is another text once a message, a room or a request may have
+// changed. It begins anew with each start of the daemon.
+func (s *Surface) HistoryVersion(ctx context.Context) (string, error) {
 	version := s.m.st.InboxChanges()
 	expired, err := s.m.st.LatestExpiredCreation(ctx, s.m.now())
-	if err != nil {
-		return PageStatusView{}, err
-	}
-	activity, err := s.m.st.RoomActivity(ctx)
-	if err != nil {
-		return PageStatusView{}, err
-	}
-	return PageStatusView{RoomActivity: activity, HistoryVersion: version, ExpiredThrough: expired, Status: st, Alerts: s.appendAlerts(alerts, st.Allowances, st.Grants, st.Fault, questions), Requests: requests}, nil
+	return fmt.Sprintf("%d/%d", version, expired), err
+}
+
+// RoomActivity is the time of the newest message of each room.
+func (s *Surface) RoomActivity(ctx context.Context) (map[string]int64, error) {
+	return s.m.st.RoomActivity(ctx)
 }
 
 type statusMode uint8

@@ -2,7 +2,8 @@
 // address: the plain files of static and the JSON routes under /api that they
 // call. web.go holds the routes and their guards, calls.go the calls of the local
 // API that the page may make, state.go what the page polls, actions.go what the
-// person does, download.go the files, session.go the sign-in.
+// person does, remote.go the calls to other computers, download.go the files,
+// session.go the sign-in.
 package web
 
 import (
@@ -20,6 +21,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/remote"
 )
 
 //go:embed static
@@ -39,12 +41,14 @@ type server struct {
 	// looks spares the polls of the page a walk of the unread mail when
 	// nothing changed.
 	looks node.PageMemo
+	// others are the computers that can be controlled from here.
+	others *remote.Computers
 }
 
 func sameOrigin(r *http.Request) bool { return r.Header.Get("Origin") == "http://"+r.Host }
 
-func Handler(s *node.Surface, ss *Sessions) http.Handler {
-	return (&server{s: s, ss: ss, snapSem: make(chan struct{}, maxSnapshots)}).handler()
+func Handler(s *node.Surface, ss *Sessions, others *remote.Computers) http.Handler {
+	return (&server{s: s, ss: ss, others: others, snapSem: make(chan struct{}, maxSnapshots)}).handler()
 }
 
 func (sv *server) handler() http.Handler {
@@ -66,6 +70,9 @@ func (sv *server) handler() http.Handler {
 	mux.HandleFunc("POST /api/ack", sv.api(sv.ack))
 	mux.HandleFunc("POST /api/sent/seen", sv.api(sv.seenSent))
 	mux.HandleFunc("GET /api/file", sv.raw(sv.file))
+	mux.HandleFunc("GET /api/remote", sv.api(sv.computers))
+	mux.HandleFunc("GET /api/remote/{computer}/{op}", sv.api(sv.elsewhere))
+	mux.HandleFunc("POST /api/remote/{computer}/{op}", sv.api(sv.elsewhere))
 	calls := localapi.Calls(sv.s, localapi.Info{})
 	for _, c := range pageCalls {
 		mux.HandleFunc(c.route, sv.api(sv.listed(c, calls[c.call])))
@@ -172,7 +179,10 @@ const (
 func writeErr(w http.ResponseWriter, r *http.Request, err error) {
 	ue, refused := node.AsUserError(err)
 	var mbe *http.MaxBytesError
+	var other *remote.Refused
 	switch {
+	case errors.As(err, &other):
+		writeJSON(w, otherStatus(other.Code), map[string]string{"error": other.Msg, "code": other.Code})
 	case refused:
 		writeJSON(w, 400, map[string]string{"error": ue.Msg})
 	case errors.As(err, &mbe):

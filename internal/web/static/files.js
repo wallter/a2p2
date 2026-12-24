@@ -2,7 +2,7 @@
 // The files of a message, and saving one of them.
 
 const FILE_STATES = {
-  here: "on this machine", not_fetched: "not fetched yet", partial: "partially received",
+  here: "on " + HERE, not_fetched: "not fetched yet", partial: "partially received",
   coming: "waiting for a copy", unavailable: "no copy available",
 };
 const FETCH_STATES = {
@@ -57,7 +57,8 @@ function filesOf(m, redraw) {
       action.setAttribute("aria-label", label + " " + name);
       li.append(" ", action);
     }
-    if (f.state === "here") addAction("Download", "Save to this computer");
+    if (far) { /* its files are saved there */ }
+    else if (f.state === "here") addAction("Download", "Save to this computer");
     else if (f.state === "partial" || f.state === "coming") addAction("Retry", "Check again and save if available");
     else if (f.state === "not_fetched" || f.state === "unavailable") addAction("Fetch", "Ask the room's members for this file");
     li.dataset.file = key;
@@ -67,6 +68,7 @@ function filesOf(m, redraw) {
     syncFileRow(li);
     box.append(li);
   }
+  if (far) box.append(el("li", "", farHint("Open and save files")));
   if (m.files_pending) box.append(el("li", "sub", "The list of files is on its way."));
   if (m.files_note) box.append(el("li", "sub", "Files: " + m.files_note));
   return box;

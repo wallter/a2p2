@@ -15,6 +15,7 @@ import (
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/peer"
+	"github.com/wallter/a2p2/internal/remote"
 	"github.com/wallter/a2p2/internal/sessions"
 	"github.com/wallter/a2p2/internal/web"
 	"github.com/wallter/a2p2/internal/wire"
@@ -200,11 +201,12 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	}
 	start(func() { prune(ctx, m, r.home) })
 	start(func() { settleAllowed(ctx, surf, rooms) })
+	others := remote.NewComputers(ctx, m.ID, o.Link, surf.OtherComputers)
 	r.cur.Store(&handlers{
-		ui: g.wrap(web.Handler(surf, r.sessions)),
+		ui: g.wrap(web.Handler(surf, r.sessions, others)),
 		api: g.wrap(localapi.Handler(surf, localapi.Info{
 			Version: r.version, UIURL: r.uiLink, UIFault: r.uiFault, PID: os.Getpid(), Stop: r.stop, Uses: r.uses,
-			Database: databasePath(r.home),
+			Database: databasePath(r.home), Computers: others,
 		})),
 	})
 	slog.Info("a2p2 daemon started", "node", core.ShortNode(m.ID), "name", r.cfg.Name, "home", r.home,

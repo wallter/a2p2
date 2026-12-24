@@ -234,9 +234,9 @@ func TestAPageRefusesStateFromAnotherRun(t *testing.T) {
 	t.Parallel()
 	needNode(t)
 	e := setup(t)
-	other := Handler(e.s, testSessions())
+	other := Handler(e.s, testSessions(), nil)
 	mux := http.NewServeMux()
-	mux.Handle("/api/session", Handler(e.s, e.ss))
+	mux.Handle("/api/session", Handler(e.s, e.ss, nil))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		r.Header.Set("Authorization", "Bearer "+tok)
 		other.ServeHTTP(w, r)
@@ -281,7 +281,7 @@ func TestAPageWhoseListenerChangesMidRunSendsNothingThere(t *testing.T) {
 			if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: room.ID, Text: "hello from alice"}); err != nil {
 				t.Fatal(err)
 			}
-			real, other := Handler(e.s, e.ss), Handler(e.s, testSessions())
+			real, other := Handler(e.s, e.ss, nil), Handler(e.s, testSessions(), nil)
 			squat := tok
 			if mode == "another session" {
 

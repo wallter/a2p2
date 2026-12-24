@@ -100,3 +100,20 @@ dialog td, dialog th { text-align: left; border-bottom: 1px solid var(--line); p
 }
 @media (prefers-reduced-motion: no-preference) { dialog[open]::backdrop { animation: dim 150ms ease-out; } }
 @keyframes dim { from { opacity: 0; } }
+
+/* Which computer: another one has its own colour, at the top and at the button that sends. */
+#where { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; padding: .45rem 1rem; font-size: .88rem; background: var(--bg); border-bottom: 1px solid var(--line); }
+#where-state { flex: 1 1 12rem; }
+#where button { padding: .25rem .6rem; font-size: .82rem; }
+body[data-far] #where { background: var(--mention-accent); color: var(--panel); }
+body[data-far] #where button { background: transparent; border-color: currentColor; }
+body[data-far] #where button:focus-visible { outline-color: currentColor; }
+body[data-far] #compose .row { border: 2px solid var(--mention-accent); }
+body[data-far] .send-row button[type=submit] { background: var(--mention-accent); color: var(--panel); }
+.send-row button > span { min-width: 0; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body[data-may=see] .writes { display: none !important; }
+#choose-computer { display: flex; align-items: center; justify-content: center; gap: .5rem; flex-direction: row-reverse; margin: .8rem 1.35rem 0; flex: none; }
+#computers li { display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: .6rem 0; border-bottom: 1px solid var(--line); }
+#computers li > :last-child:not(:first-child) { flex: none; }
+#computers summary { padding: .7rem 0; }
+#computers-again { margin-top: .8rem; }

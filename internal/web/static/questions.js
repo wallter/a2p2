@@ -6,7 +6,7 @@ const PAGE_TITLE = "a2p2 rooms"; // as in index.html
 // pending requests, never unread mail.
 const waitingForPerson = (d) => (d.questions || []).length + (d.requests || []).length;
 function renderTitle(n) {
-  const title = n ? "(" + n + ") " + PAGE_TITLE : PAGE_TITLE;
+  const title = (n ? "(" + n + ") " : "") + PAGE_TITLE + onFar();
   if (document.title !== title) document.title = title;
 }
 // A hidden tab only keeps its title up to date: nothing is drawn, so nothing is
@@ -60,7 +60,8 @@ function renderNeeds() {
     }
     const input = el("textarea");
     input.rows = 1;
-    input.placeholder = "Write a reply";
+    input.placeholder = "Write a reply" + onFar();
+    input.className = "writes";
     // What is typed outlives an edit of the question.
     input.value = keptAnswers.get(m.key) || prev?.querySelector("textarea").value || "";
     keptAnswers.delete(m.key);
@@ -74,10 +75,10 @@ function renderNeeds() {
     const row = el("div", "row");
 
     for (const c of m.choices || []) {
-      row.append(btn(escapeChoice(c), "choice", () => choiceHidden(c)
+      row.append(btn(escapeChoice(c), "choice writes", () => choiceHidden(c)
         ? showQuestionError(m, error, HIDDEN_CHOICE) : answer(c)));
     }
-    row.append(input, btn("Send reply", "", () => answer(input.value)), btn("Mark handled", "link", () => dismissQuestion(m, error), "Without replying. It approves nothing."));
+    row.append(input, btn("Send reply", "writes", () => answer(input.value)), btn("Mark handled", "link writes", () => dismissQuestion(m, error), "Without replying. It approves nothing."));
     row.append(btn("Open thread", "link", () => showMessage(m)));
     const md = messageBody(m, m.text || "", "txt", "card");
     row.append(md.link);
@@ -162,7 +163,7 @@ async function sendAnswer(m, text, error) {
   } catch (e) {
     disable(error, false);
     const message = e.unsent ? notSent(e) : refused(e) ? "Reply refused. " + e.message
-      : "Reply unconfirmed. " + e.message.replace(/\.?$/, ".") + " Check room history before resending.";
+      : "Reply unconfirmed. " + e.message.replace(/\.?$/, ".") + " " + RESEND;
     showQuestionError(m, error, message);
   } finally { answering.delete(m.key); }
 }

@@ -17,7 +17,8 @@ addEventListener("hashchange", () => { if (location.hash.startsWith("#c=")) loca
 history.replaceState(null, "", location.pathname + location.search);
 
 const skipped = Symbol("view changed");
-async function api(path, body, stillCurrent, signal) {
+const api = (...call) => far ? farApi(...call) : localApi(...call);
+async function localApi(path, body, stillCurrent, signal) {
   if (signedOut) throw new Error(signedOut);
   const isState = path === "/api/state" || path.startsWith("/api/state?");
   if (!isState) await checkRun(body !== undefined, signal);
@@ -39,9 +40,9 @@ async function api(path, body, stillCurrent, signal) {
     if (signal?.aborted) throw signal.reason || new Error("aborted");
     if (r.status === 401) { showAuthFail(SIGNED_OUT); throw new Error("unauthorized"); }
     if (!fromRun(r)) throw new Error(signedOut || "request failed (" + r.status + ")");
-    if (!r.ok) throw Object.assign(new Error((j && j.error) || "request failed (" + r.status + ")"), { status: r.status });
+    if (!r.ok) throw Object.assign(new Error((j && j.error) || "request failed (" + r.status + ")"), { status: r.status, code: j?.code });
 
-    if (path === "/api/send" && (!j || !body?.room || j.room !== body.room ||
+    if (path.endsWith("/send") && (!j || !body?.room || j.room !== body.room ||
         typeof j.id !== "string" || !/^[0-9a-f]{64}$/.test(j.id))) {
       throw new Error("Missing or mismatched send receipt.");
     }
@@ -60,7 +61,7 @@ async function api(path, body, stillCurrent, signal) {
 
 async function checkRun(post, signal) {
   if (post) {
-    try { await api("/api/state?check=1", undefined, undefined, signal); } catch (e) { if (signal?.aborted) throw e; }
+    try { await localApi("/api/state?check=1", undefined, undefined, signal); } catch (e) { if (signal?.aborted) throw e; }
   }
   if (signal?.aborted) throw signal.reason || new Error("aborted");
   if (signedOut) throw new Error(signedOut);
@@ -84,7 +85,8 @@ function showAuthFail(why) {
   try { sessionStorage.removeItem("a2p2.session"); sessionStorage.removeItem("a2p2.run"); } catch (e) {  }
   if (why) $("authwhy").textContent = why;
   $("authkept").hidden = !keepDrafts();
-  $("connection").hidden = true; $("app").hidden = true; $("authfail").hidden = false;
+  if ($("computers").open) $("computers").close();
+  $("connection").hidden = $("where").hidden = $("app").hidden = true; $("authfail").hidden = false;
 }
 
 async function trade() {

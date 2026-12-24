@@ -40,6 +40,10 @@ function renderDetails() {
   }
   const machines = $("machines-panel");
   machines.replaceChildren();
+  if (far) {
+    machines.append(el("h2", "", iso(farName())), el("div", "muted", fp(far)), farHint("Change its network, members and permissions"));
+    return;
+  }
   const listen = S.st.listen || [];
   const net = S.st.network || { state: listen.length ? "on" : "off" };
   machines.append(el("h2", "", "This machine"),
@@ -84,6 +88,7 @@ function renderRoomFiles() {
   box.append(el("h2", "", "Files in ", ...roomNode(r.id)),
     el("div", "", "Set to " + (FILE_MODES[f.mode] || f.mode)),
     el("div", "sub", sizeText(f.held) + " of " + sizeText(f.budget) + " held for this room"));
+  if (far) return box.append(farHint("Change this"));
   const sel = el("select");
   sel.id = "files-mode";
   for (const m of ["off", "carry", "keep"]) { const o = el("option", "", m); o.value = m; sel.append(o); }

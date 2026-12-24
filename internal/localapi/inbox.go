@@ -170,3 +170,17 @@ func earlierRoomsOf(rs []node.EarlierRoom) []EarlierRoom {
 	}
 	return out
 }
+
+// MailOf splits what waits for the person into questions and into replies that
+// ask nothing.
+func MailOf(waiting []node.Entry) (questions, replies []Entry) {
+	var asked, told []node.Entry
+	for _, e := range waiting {
+		if node.Asks(e) {
+			asked = append(asked, e)
+		} else {
+			told = append(told, e)
+		}
+	}
+	return EntriesOf(asked), EntriesOf(told)
+}

@@ -21,7 +21,7 @@ func TestThePageDrawsTheMarksOfStoredRecordsOnMessagesAndNotices(t *testing.T) {
 	needNode(t)
 	m := surfacetest.NewMarked(t)
 	ss := testSessions()
-	srv := httptest.NewServer(Handler(m.Here.S, ss))
+	srv := httptest.NewServer(Handler(m.Here.S, ss, nil))
 	t.Cleanup(srv.Close)
 	out, err := pageCmd(t, "visit", srv.URL, "c="+ss.Code(), m.Room).Output()
 	if err != nil {
@@ -92,7 +92,7 @@ func TestThePageTraceMarksTheAuthorAndTheHandler(t *testing.T) {
 	plain := p.Far.Send(t, node.SendInput{Agent: bot, Room: p.Room, Text: "plain", To: []string{p.Far.S.HumanID()}})
 	p.Deliver(t)
 	ss := testSessions()
-	srv := httptest.NewServer(Handler(p.Here.S, ss))
+	srv := httptest.NewServer(Handler(p.Here.S, ss, nil))
 	t.Cleanup(srv.Close)
 	cmd := pageCmd(t, "visit", srv.URL, "c="+ss.Code(), p.Room)
 	cmd.Env = append(os.Environ(), "TRACE_IDS="+ask+","+plain)
@@ -154,7 +154,7 @@ func TestThePageMarksWhoChangedAMessageOnThisMachine(t *testing.T) {
 	} {
 		x := surfacetest.NewChanged(t, tc.c)
 		ss := testSessions()
-		srv := httptest.NewServer(Handler(x.Here.S, ss))
+		srv := httptest.NewServer(Handler(x.Here.S, ss, nil))
 		out, err := pageCmd(t, "visit", srv.URL, "c="+ss.Code(), x.Room).Output()
 		srv.Close()
 		if err != nil {

@@ -121,7 +121,7 @@ function renderAgents(agents, activeIds) {
     }
     const row = el("div", "agent", avatar(a.id, person ? "self" : "local"),
       el("div", "", el("strong", "", name), " ", el("span", "sub", escapeDisplay(a.harness) + " · " + age),
-        person || (!words.length && def === "addressed") ? null : el("div", "sub", "level " + (words.length ? words.join(", ") + "; other rooms: " + def : def + " in every room"))));
+        person || !levels || (!words.length && def === "addressed") ? null : el("div", "sub", "level " + (words.length ? words.join(", ") + "; other rooms: " + def : def + " in every room"))));
     row.activeAgent = active;
     row.agentSignature = sig;
     row.dataset.id = a.id;

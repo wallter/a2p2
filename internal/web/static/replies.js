@@ -19,7 +19,7 @@ function renderForYou() {
     row.append(el("div", "sub", ...sentBy(m)),
       el("div", "row", el("span", "ftext", escapeDisplay(m.text || "")),
         btn("Show", "link", () => showMessage(m)),
-        btn("Clear", "link", () => clearReply(m))));
+        btn("Clear", "link writes", () => clearReply(m))));
     box.append(row);
   }
 }

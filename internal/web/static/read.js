@@ -33,7 +33,7 @@ async function confirmSeen(entries, stillCurrent, signal) {
 }
 
 function streamViewport() {
-  if (document.hidden || $("info").open || $("trace").open || $("app").classList.contains("nav-open")) return null;
+  if (document.hidden || $("info").open || $("trace").open || $("computers").open || $("app").classList.contains("nav-open")) return null;
   const rect = $("stream").getBoundingClientRect();
   const top = Math.max(0, rect.top), bottom = Math.min(window.innerHeight, rect.bottom);
   return bottom > top ? { top, bottom } : null;

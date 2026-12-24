@@ -11,6 +11,23 @@
 </head>
 <body>
 <div id="connection" role="status">Connecting to this machine…</div>
+<div id="where" role="region" aria-label="Which computer" hidden>
+  <span id="where-name"></span>
+  <span id="where-state" role="status"></span>
+  <button id="where-retry" type="button" hidden>Ask again</button>
+  <button id="where-choose" type="button" aria-haspopup="dialog">Computers</button>
+  <button id="where-back" type="button">Back to this computer</button>
+</div>
+<dialog id="computers" aria-labelledby="computers-title">
+  <header><h2 id="computers-title">Computers</h2><button id="close-computers" class="icon" aria-label="Close computers"></button></header>
+  <p id="computers-state" class="sub" role="status"></p>
+  <ul id="computer-list" class="list" aria-labelledby="computers-title"></ul>
+  <details id="other-computers" hidden>
+    <summary id="other-title"></summary>
+    <ul id="other-list" class="list"></ul>
+  </details>
+  <button id="computers-again" type="button">Look again</button>
+</dialog>
 <div id="authfail" hidden>
   <img src="/mark.svg" width="44" height="44" alt="a2p2">
   <h1>Open a fresh link</h1>
@@ -27,6 +44,7 @@
       <h1>a2p2</h1>
       <button id="close-nav" class="icon narrow" aria-label="Back to conversation"></button>
     </header>
+    <button id="choose-computer" type="button" aria-haspopup="dialog" hidden>Computers</button>
     <div class="directory">
       <section id="roster" aria-labelledby="roster-title">
         <h2 id="roster-title">Active agents <span id="agent-count"></span></h2>
@@ -63,7 +81,7 @@
         <div id="alerts"></div>
         <div id="questions-head" class="qhead">
           <h3 id="questions-title" hidden>Questions</h3>
-          <button id="mark-all" type="button" class="link" hidden>Mark all handled without replying</button>
+          <button id="mark-all" type="button" class="link writes" hidden>Mark all handled without replying</button>
         </div>
         <p id="questions-note" class="sub" hidden>Messages addressed to you or everyone stay until you reply or mark them handled. Marking approves nothing.</p>
         <div id="questions"></div>
@@ -73,7 +91,7 @@
       <section id="foryou" aria-labelledby="foryou-title" hidden>
         <details id="foryou-list">
           <summary id="foryou-title">For you</summary>
-          <button id="foryou-clear" type="button" class="link">Clear all</button>
+          <button id="foryou-clear" type="button" class="link writes">Clear all</button>
           <div id="foryou-rows"></div>
         </details>
       </section>
@@ -124,7 +142,8 @@
         <div id="send-status" role="alert" class="sr"></div>
         <div id="failed-send"></div>
         <div id="replying" hidden></div>
-        <div class="row">
+        <p id="see-only" class="notice" hidden>That computer lets you read, not write.</p>
+        <div class="row writes">
           <label class="sr" for="text">Message</label>
           <div id="mentions" role="listbox" aria-label="Mention someone" hidden></div>
           <textarea id="text" aria-autocomplete="list" aria-controls="mentions" rows="1" aria-describedby="send-help to-note"></textarea>
@@ -181,6 +200,7 @@
 <script src="/markdown.js"></script>
 <script src="/base.js"></script>
 <script src="/icons.js"></script>
+<script src="/remote.js"></script>
 <script src="/session.js"></script>
 <script src="/rooms.js"></script>
 <script src="/agents.js"></script>
@@ -198,6 +218,7 @@
 <script src="/composer.js"></script>
 <script src="/mentions.js"></script>
 <script src="/dialogs.js"></script>
+<script src="/computers.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

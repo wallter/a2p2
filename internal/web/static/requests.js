@@ -127,6 +127,10 @@ function renderRequests() {
 
 function decisionRow(r) {
   const row = el("div", "row");
+  if (far) {
+    row.append(farHint("Decide this"));
+    return row;
+  }
   if (S.risky.has(r.id)) {
 
     row.append(el("div", "warnline", NOT_CAUGHT_UP),

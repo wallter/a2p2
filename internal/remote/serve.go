@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"maps"
 	"slices"
@@ -54,10 +55,15 @@ type Done struct {
 	Again  bool   // the key was used before
 }
 
-// Handler does one operation as the person of this computer. args hold only
-// the fields that the operation lists. key is unique to the computer and
-// request of a write, and empty for a read.
-type Handler func(ctx context.Context, args json.RawMessage, key string) (Done, error)
+// Ask is a request whose right and fields were checked.
+type Ask struct {
+	Args json.RawMessage // only the fields that the operation lists
+	Key  string          // unique to the computer and the request of a write; empty for a read
+	May  []Right         // all that the asker may do
+}
+
+// Handler does one operation as the person of this computer.
+type Handler func(ctx context.Context, a Ask) (Done, error)
 
 // Host is the computer that is seen and written to.
 type Host struct {
@@ -107,7 +113,10 @@ func (sv *server) serve(ctx context.Context, from string, q Request) Reply {
 	case done.Again:
 		l.Result = ResultRepeated
 	}
-	sv.note(ctx, l, op.Needs == Write && l.Result == ResultOK)
+	// A refused status is how a computer finds out that it may ask nothing here.
+	if !(op.Name == "status" && l.Result == CodeNotAllowed) {
+		sv.note(ctx, l, op.Needs == Write && l.Result == ResultOK)
+	}
 	return reply
 }
 
@@ -134,7 +143,7 @@ func (sv *server) answer(ctx context.Context, from string, op Op, q Request) (Re
 	if op.Needs == Write {
 		key = from + " " + q.Key
 	}
-	done, err := sv.h.Handlers[op.Name](ctx, args, key)
+	done, err := sv.h.Handlers[op.Name](ctx, Ask{Args: args, Key: key, May: rights})
 	if err != nil {
 		if text, ok := sv.h.Refusal(err); ok {
 			return Reply{Error: text, Code: CodeBadRequest}, Done{}
@@ -168,7 +177,7 @@ func fieldsOf(op Op, q Request) (args json.RawMessage, bad string) {
 	listed := strings.Fields(op.Fields)
 	for name := range in {
 		if !slices.Contains(listed, name) {
-			return nil, "this operation takes no such field from another computer"
+			return nil, fmt.Sprintf("%s takes no %.40q from another computer", op.Name, name)
 		}
 	}
 	args, err := json.Marshal(in)

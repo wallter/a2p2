@@ -1,5 +1,5 @@
 "use strict";
-// The agent sessions open on this computer, in the Agents tab of Details. The
+// The agent sessions open on the computer, in the Agents tab of Details. The
 // daemon has to ask each harness, so the page asks only while the list is in view.
 
 const SESSIONS_EVERY = 10000;
@@ -35,6 +35,18 @@ function renderSessions({sessions, notes}) {
     s.doing ? el("div", "sub", escapeDisplay(s.doing)) : null,
     el("div", "sub", [s.harness, s.model && escapeDisplay(s.model), s.started && "started " + ago(s.started)].filter(Boolean).join(" · ")),
     s.folder ? el("div", "sub path", escapeDisplay(s.folder)) : null,
-    el("div", "sub", s.can_write ? "Write to " + escapeDisplay(s.agent) : "Cannot be written to: " + s.why_not))));
+    s.can_write ? btn("Write to " + escapeDisplay(s.agent), "link writes", () => writeToSession(s.agent))
+      : el("div", "sub", "Cannot be written to: " + escapeDisplay(s.why_not || "")))));
   $("sessions-notes").replaceChildren(...(notes || []).map(n => el("p", "", n.harness + ": " + n.text)));
+}
+
+// writeToSession opens the room that every agent of the computer is in, with the
+// message box addressed to this one.
+async function writeToSession(agent) {
+  $("info").close();
+  await openRoom(S.st.local);
+  if (S.room !== S.st.local) return;
+  S.toChosen = agent.split("@")[0] + "@" + S.st.node;
+  renderHead();
+  $("text").focus();
 }

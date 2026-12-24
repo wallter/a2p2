@@ -2,6 +2,7 @@ package localapi
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
@@ -15,7 +16,9 @@ import (
 )
 
 type (
-	// RemoteStatus answers the operation status of Remote Control.
+	// RemoteStatus answers the operation status of Remote Control. It is small,
+	// since a page asks it every few seconds: Changed is another text after
+	// anything that rooms, mail, requests or history show may have changed.
 	RemoteStatus struct {
 		Node    string `json:"node"`
 		Name    string `json:"name"`
@@ -23,6 +26,21 @@ type (
 		Local   string `json:"local"`
 		Version string `json:"version"`
 		Waiting int    `json:"waiting"` // requests for the person
+		Changed string `json:"changed"`
+
+		May []remote.Right `json:"may"`
+	}
+
+	// RemoteMail answers the operation mail: what the page there shows under
+	// Needs you and For you.
+	RemoteMail struct {
+		Questions []Entry `json:"questions"`
+		Replies   []Entry `json:"replies"`
+		More      bool    `json:"more,omitempty"` // the newer ones did not fit
+		// Mentions counts the unread messages that name the person, Activity is
+		// the time of the newest message, both by room.
+		Mentions map[string]int   `json:"mentions,omitempty"`
+		Activity map[string]int64 `json:"activity,omitempty"`
 	}
 
 	// RemoteAgents answers the operation agents: those the page lists.
@@ -30,6 +48,7 @@ type (
 		Agents        []store.Agent            `json:"agents"`
 		AgentsOmitted int                      `json:"agents_omitted,omitempty"`
 		Listeners     map[string]node.Listener `json:"listeners,omitempty"`
+		IdleAfterS    int                      `json:"idle_after_s"` // an agent counts as active for so long
 	}
 
 	// RemoteLogLine is a line of the log. computer and about are escaped.
@@ -49,6 +68,8 @@ type (
 // RemoteHost is this computer as another one sees it through Remote Control
 // (package remote): every handler acts as the person here.
 func RemoteHost(s *node.Surface, version string) remote.Host {
+	start := rand.Text() // the count in HistoryVersion begins anew with the daemon
+	var looks node.PageMemo
 	return remote.Host{
 		Rights: s.RemoteRights, Note: s.NoteRemote, Now: time.Now,
 		Refusal: func(err error) (string, bool) {
@@ -59,12 +80,20 @@ func RemoteHost(s *node.Surface, version string) remote.Host {
 			return ue.Msg, true
 		},
 		Handlers: map[string]remote.Handler{
-			"status": on(func(ctx context.Context, _ Empty, _ string) (remote.Done, error) {
+			"status": on(func(ctx context.Context, _ Empty, a remote.Ask) (remote.Done, error) {
 				qs, err := s.Waiting(ctx)
+				if err != nil {
+					return remote.Done{}, err
+				}
+				changed, err := s.HistoryVersion(ctx)
 				return remote.Done{Result: RemoteStatus{Node: s.MachineID(), Name: s.Name(), Human: s.HumanID(), Local: s.LocalRoom(),
-					Version: version, Waiting: len(qs)}}, err
+					Version: version, Waiting: len(qs), Changed: start + "/" + changed, May: a.May}}, err
 			}),
-			"rooms": on(func(ctx context.Context, r RoomListReq, _ string) (remote.Done, error) {
+			"mail": on(func(ctx context.Context, _ Empty, _ remote.Ask) (remote.Done, error) {
+				m, err := remoteMail(ctx, s, &looks)
+				return remote.Done{Result: m}, err
+			}),
+			"rooms": on(func(ctx context.Context, r RoomListReq, _ remote.Ask) (remote.Done, error) {
 				rs, err := roomList(ctx, s, r)
 				done := remote.Done{Result: rs}
 				if r.Room != "" && len(rs.Rooms) == 1 {
@@ -73,13 +102,13 @@ func RemoteHost(s *node.Surface, version string) remote.Host {
 				return done, err
 			}),
 			"history": on(remoteHistory(s)),
-			"search": on(func(ctx context.Context, r HistoryReq, key string) (remote.Done, error) {
+			"search": on(func(ctx context.Context, r HistoryReq, a remote.Ask) (remote.Done, error) {
 				if strings.TrimSpace(r.Match) == "" {
 					return remote.Done{}, userErr("a search needs the text to look for")
 				}
-				return remoteHistory(s)(ctx, r, key)
+				return remoteHistory(s)(ctx, r, a)
 			}),
-			"thread": on(func(ctx context.Context, r ThreadReq, _ string) (remote.Done, error) {
+			"thread": on(func(ctx context.Context, r ThreadReq, _ remote.Ask) (remote.Done, error) {
 				if strings.TrimSpace(r.ID) == "" {
 					return remote.Done{}, userErr("a thread is named by the id of one of its messages")
 				}
@@ -87,27 +116,27 @@ func RemoteHost(s *node.Surface, version string) remote.Host {
 				n := fitCount(len(es), remote.PageBytes, func(i int) node.Entry { return es[i] })
 				return remote.Done{Result: Entries{Entries: EntriesOf(es[:n]), More: n < len(es)}, About: roomOf(es)}, err
 			}),
-			"trace": on(func(ctx context.Context, r IDReq, _ string) (remote.Done, error) {
+			"trace": on(func(ctx context.Context, r IDReq, _ remote.Ask) (remote.Done, error) {
 				t, err := s.Trace(ctx, r.ID)
 				return remote.Done{Result: TraceOf(t), About: t.Room}, err
 			}),
-			"sessions": on(func(ctx context.Context, _ Empty, _ string) (remote.Done, error) {
+			"sessions": on(func(ctx context.Context, _ Empty, _ remote.Ask) (remote.Done, error) {
 				ls, err := s.LiveSessions(ctx)
 				return remote.Done{Result: ls}, err
 			}),
-			"agents": on(func(ctx context.Context, _ Empty, _ string) (remote.Done, error) {
+			"agents": on(func(ctx context.Context, _ Empty, _ remote.Ask) (remote.Done, error) {
 				as, omitted, err := s.PageAgents(ctx)
 				ls, _ := s.Listeners(as)
-				return remote.Done{Result: RemoteAgents{Agents: as, AgentsOmitted: omitted, Listeners: ls}}, err
+				return remote.Done{Result: RemoteAgents{Agents: as, AgentsOmitted: omitted, Listeners: ls, IdleAfterS: int(node.IdleAfter / time.Second)}}, err
 			}),
-			"requests": on(func(ctx context.Context, _ Empty, _ string) (remote.Done, error) {
+			"requests": on(func(ctx context.Context, _ Empty, _ remote.Ask) (remote.Done, error) {
 				qs, err := s.Waiting(ctx)
 				return remote.Done{Result: RequestsResp{Requests: RequestsOf(qs)}}, err
 			}),
-			"send": on(func(ctx context.Context, r incomingSend, key string) (remote.Done, error) {
-				return remoteSend(ctx, s, r, key)
+			"send": on(func(ctx context.Context, r incomingSend, a remote.Ask) (remote.Done, error) {
+				return remoteSend(ctx, s, r, a.Key)
 			}),
-			"ack": on(func(ctx context.Context, r remoteAck, _ string) (remote.Done, error) {
+			"ack": on(func(ctx context.Context, r remoteAck, _ remote.Ask) (remote.Done, error) {
 				if r.ID == "" || r.Version == "" {
 					return remote.Done{}, userErr("name the message and the version that the person read")
 				}
@@ -118,18 +147,30 @@ func RemoteHost(s *node.Surface, version string) remote.Host {
 	}
 }
 
+func remoteMail(ctx context.Context, s *node.Surface, looks *node.PageMemo) (RemoteMail, error) {
+	in, err := s.LookAtPage(ctx, looks, "")
+	if err != nil {
+		return RemoteMail{}, err
+	}
+	n := fitCount(len(in.Questions), remote.PageBytes, func(i int) node.Entry { return in.Questions[i] })
+	out := RemoteMail{Mentions: in.Mentions, More: n < len(in.Questions)}
+	out.Questions, out.Replies = MailOf(in.Questions[:n])
+	out.Activity, err = s.RoomActivity(ctx)
+	return out, err
+}
+
 type remoteAck struct {
 	ID      string `json:"id"`
 	Version string `json:"version"`
 }
 
-func on[Req any](fn func(context.Context, Req, string) (remote.Done, error)) remote.Handler {
-	return func(ctx context.Context, args json.RawMessage, key string) (remote.Done, error) {
+func on[Req any](fn func(context.Context, Req, remote.Ask) (remote.Done, error)) remote.Handler {
+	return func(ctx context.Context, a remote.Ask) (remote.Done, error) {
 		var req Req
-		if err := json.Unmarshal(args, &req); err != nil {
+		if err := json.Unmarshal(a.Args, &req); err != nil {
 			return remote.Done{}, userErr("bad request: " + err.Error())
 		}
-		return fn(ctx, req, key)
+		return fn(ctx, req, a)
 	}
 }
 
@@ -141,8 +182,8 @@ func roomOf(es []node.Entry) string {
 }
 
 // remoteHistory names no agent, so that nothing is recorded as shown.
-func remoteHistory(s *node.Surface) func(context.Context, HistoryReq, string) (remote.Done, error) {
-	return func(ctx context.Context, r HistoryReq, _ string) (remote.Done, error) {
+func remoteHistory(s *node.Surface) func(context.Context, HistoryReq, remote.Ask) (remote.Done, error) {
+	return func(ctx context.Context, r HistoryReq, _ remote.Ask) (remote.Done, error) {
 		es, more, err := s.Page(ctx, "", r.Room, r.Match, r.Before, r.Limit, nil,
 			func(es []node.Entry) int { return fitting(es, remote.PageBytes) })
 		done := remote.Done{Result: Entries{Entries: EntriesOf(es), More: more}}

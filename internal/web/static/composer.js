@@ -2,12 +2,16 @@
 // The message box: who gets the message, drafts, sending and what happens when a
 // send fails. mentions.js holds the names after @.
 
+// onFar names the other computer wherever something is written there.
+const onFar = () => far ? " on \u2068" + farName() + "\u2069" : "";
+const RESEND = far ? "Sending the same again writes it only once." : "Check room history before resending.";
+
 function updateCompose() {
   const r = room(), ready = !!r && S.shown === S.room;
-  $("text").placeholder = r ? "Message " + roomLabel(r.id) : "Select a room";
+  $("text").placeholder = r ? "Message " + roomLabel(r.id) + onFar() : "Select a room";
   const b = $("compose").querySelector("button[type=submit]");
   const pending = sending.has(S.room);
-  b.disabled = !ready || pending;
+  b.disabled = !ready || pending || !!farNow.trouble;
   b.setAttribute("aria-busy", String(pending));
 }
 
@@ -32,20 +36,21 @@ function renderToNote() {
   const targets = mentions.size || composer.value.includes("@") ? recipients() : [];
   const recipient = targets.length ? targets.map(recipientName).map(escapeDisplay).join(", ") :
     sel.value ? sel.options[sel.selectedIndex].textContent : S.reply && escapeDisplay(S.reply.from);
-  note.replaceChildren();
+  const label = (action, to = "") => {
+    b.replaceChildren(far ? el("span", "", (action === "Post to room" ? "Post" : action) + onFar()) : action);
+    if (to) b.setAttribute("aria-label", action + to + onFar()); else b.removeAttribute("aria-label");
+  };
+  note.replaceChildren(...(far ? ["On ", iso(farName()), ", as its person. "] : []));
   if (targets[0] === "everyone") {
     note.append("Posting to everyone, including Addressed readers. Remove ", el("code", "", "@everyone"), " to use named recipients.");
-    b.textContent = "Post to room";
-    b.removeAttribute("aria-label");
+    label("Post to room");
   } else if (recipient) {
     const action = S.reply ? "Reply" : "Send";
     note.append("Addressed to ", iso(recipient), ". Everyone in the room can read this.");
-    b.textContent = action;
-    b.setAttribute("aria-label", action + " to " + recipient);
+    label(action, " to " + recipient);
   } else {
     note.append("Posting in ", ...roomNode(S.room), ". Start with ", el("code", "", "@everyone"), " to include agents set to Addressed.");
-    b.textContent = "Post to room";
-    b.removeAttribute("aria-label");
+    label("Post to room");
   }
   b.append(icon("send"));
 }
@@ -63,7 +68,7 @@ function setReply(m, focus = true) {
 const drafts = new Map(), keptAnswers = new Map();
 // What is written and not sent outlives a reload and a restart of a2p2: this tab's
 // storage holds it from the end of one page to the start of the next.
-const draftsKey = "a2p2.drafts";
+const draftsKey = ofComputer("a2p2.drafts");
 try {
   const kept = JSON.parse(sessionStorage.getItem(draftsKey) || "{}");
   sessionStorage.removeItem(draftsKey);
@@ -108,7 +113,7 @@ function renderFailedSend() {
     })), el("details", "", el("summary", "", "Review original message"),
       el("div", "sub", "To ", iso(escapeDisplay(target)),
         failed.reply ? " · Reply to message " + fp(failed.reply.id) : ""),
-      failed.status === "Send refused" ? null : el("div", "sub", "Check room history before resending."), original));
+      failed.status === "Send refused" ? null : el("div", "sub", RESEND), original));
 }
 function replyTarget(m) {
   return m && {
@@ -164,7 +169,7 @@ async function submit() {
   updateCompose();
   let notes;
   try {
-    notes = sendNotes(await api("/api/send", body)).join(" ");
+    notes = [...sendNotes(await api("/api/send", body)), ...(far ? ["Sent" + onFar() + ". Its Trace shows later who read it."] : [])].join(" ");
   } catch (e) {
     if (e.unsent) {
       if (S.room === dest) $("err").textContent = notSent(e);

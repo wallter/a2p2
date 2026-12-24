@@ -92,13 +92,19 @@ async function refresh(force) {
         if (ok.size && S.counts[rid]) again = true;
       }
     }
+    renderWhere();
+    $("choose-computer").hidden = !far && !S.st.peers?.length;
     renderSide(); renderRoomFiles(); renderHead();
     if (completing && !menu.hidden) showMentions();
     if (!rid) renderStream(force);
     $("connection").hidden = true;
     $("machine-state").textContent = "Connected";
   } catch (e) {
-    if (e.message !== "unauthorized" && !signedOut) {
+    if (farNow.trouble && !signedOut) { // the line at the top says it
+      $("connection").hidden = true;
+      $("machine-state").textContent = "Not connected";
+      renderWhere();
+    } else if (e.message !== "unauthorized" && !signedOut) {
       if (S.st) renderDirectory();
       $("machine-state").textContent = "Reconnecting";
       const status = $("connection");
@@ -122,7 +128,7 @@ function showNav(open) {
 
 function initWorkspace() {
   for (const [id, name] of Object.entries({
-    "open-nav":"menu", "close-nav":"close", "close-updates":"close", "close-info":"close", find:"find", "close-find":"close",
+    "open-nav":"menu", "close-nav":"close", "close-updates":"close", "close-info":"close", "close-computers":"close", "choose-computer":"machine", find:"find", "close-find":"close",
     "room-tab":"hash", "machines-tab":"machine", "agents-tab":"agents",
     prev:"up", next:"down", details:"details", machine:"sliders", latest:"down",
   })) $(id).append(icon(name));
@@ -172,7 +178,7 @@ function initWorkspace() {
   $("next").addEventListener("click", () => findMessages(1, true));
   $("prev").addEventListener("click", () => findMessages(-1, true));
   document.addEventListener("keydown", e => {
-    if (e.isComposing || e.ctrlKey || e.altKey || e.metaKey || $("trace").open || $("info").open || $("app").hidden) return;
+    if (e.isComposing || e.ctrlKey || e.altKey || e.metaKey || $("trace").open || $("info").open || $("computers").open || $("app").hidden) return;
     if (e.key === "Escape") {
       if ($("app").classList.contains("nav-open")) $("close-nav").click();
       else if (!$("search").hidden) $("close-find").click();
@@ -196,6 +202,7 @@ syncUpdates();
   refresh(true);
   const poll = () => { if (!document.hidden) { refresh(); refreshSessions(); } };
   document.addEventListener("visibilitychange", poll);
-  setInterval(poll, 2000);
-  setInterval(() => { if (document.hidden) peekTitle(); }, 15000);
+  setInterval(poll, far ? 4000 : 2000);
+  // Another computer is asked nothing while nobody looks.
+  if (!far) setInterval(() => { if (document.hidden) peekTitle(); }, 15000);
 })();

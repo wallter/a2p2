@@ -16,6 +16,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/remote"
 )
 
 type Empty struct{}
@@ -38,6 +39,8 @@ type Info struct {
 	UIFault string
 	PID     int
 	Stop    func()
+	// Computers are those that can be controlled from here; nil: none.
+	Computers *remote.Computers
 	// Database is the path of the database.
 	Database string
 

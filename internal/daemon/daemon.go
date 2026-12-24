@@ -12,6 +12,7 @@ import (
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/peer"
+	"github.com/wallter/a2p2/internal/remote"
 	"github.com/wallter/a2p2/internal/store"
 	"github.com/wallter/a2p2/internal/web"
 )
@@ -30,6 +31,9 @@ type RunOpts struct {
 	Handler func(path string, enter bool)
 
 	LocalKey bool
+
+	// Link calls other computers for Remote Control. Without one, none can be reached.
+	Link remote.Link
 
 	keepLog      func(ctx context.Context, path string, max int64, every time.Duration)
 	localAddrs   func() []ifAddr

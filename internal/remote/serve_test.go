@@ -25,8 +25,8 @@ var errTheirs = errors.New("no such room")
 func (f *fake) serve() Serve {
 	hs := map[string]Handler{}
 	for _, op := range Ops {
-		hs[op.Name] = func(_ context.Context, args json.RawMessage, key string) (Done, error) {
-			f.calls = append(f.calls, op.Name+" "+string(args)+" "+key)
+		hs[op.Name] = func(_ context.Context, a Ask) (Done, error) {
+			f.calls = append(f.calls, op.Name+" "+string(a.Args)+" "+a.Key)
 			return Done{Result: f.result, About: "r_1", Again: f.again}, f.err
 		}
 	}

@@ -19,6 +19,7 @@ type Op struct {
 // answer to a question is a send with reply_to, as on the page.
 var Ops = []Op{
 	{"status", See, ""},
+	{"mail", See, ""},
 	{"rooms", See, "room"},
 	{"history", See, "room before limit"},
 	{"search", See, "match room before limit"},

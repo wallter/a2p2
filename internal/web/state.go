@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -41,19 +40,11 @@ func (sv *server) state(r *http.Request) (any, error) {
 	// from several places, so it takes the window from here.
 	out["idle_after_s"] = int(node.IdleAfter / time.Second)
 	out["room_activity"], out["human_mentions"] = page.RoomActivity, in.Mentions
-	out["history_version"] = fmt.Sprintf("%d/%d", page.HistoryVersion, page.ExpiredThrough)
+	out["history_version"] = page.HistoryVersion
 	out["unread"], out["unread_counts"] = localapi.EntriesOf(in.Entries), in.Counts
 	out["alerts"], out["requests"] = localapi.AlertsOf(page.Alerts), localapi.RequestsOf(page.Requests)
 
-	var asked, replies []node.Entry
-	for _, e := range questions {
-		if node.Asks(e) {
-			asked = append(asked, e)
-		} else {
-			replies = append(replies, e)
-		}
-	}
-	out["questions"], out["replies"] = localapi.EntriesOf(asked), localapi.EntriesOf(replies)
+	out["questions"], out["replies"] = localapi.MailOf(questions)
 
 	if out["sent"], err = sv.sentAlone(ctx); err != nil {
 		return nil, err
