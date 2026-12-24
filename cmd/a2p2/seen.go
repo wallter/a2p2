@@ -88,6 +88,8 @@ func seenReason(x localapi.SeenResult) string {
 	switch x.Reason {
 	case node.SeenVersionChanged:
 		return "the message changed after it was shown; read it again with a2p2 inbox --peek"
+	case node.SeenCut:
+		return "you have only the start of its text; read it whole with a2p2 inbox --thread " + node.ShortID(x.Key)
 	case node.SeenAmbiguous:
 		return "several start like this; give the full one: " + escapeAll(x.Full, ", ")
 	}
@@ -99,7 +101,7 @@ func seenReason(x localapi.SeenResult) string {
 func peekHint(es []localapi.Entry, me string) string {
 	var args []string
 	for _, e := range es {
-		if strings.HasPrefix(e.Key, "q_") {
+		if strings.HasPrefix(e.Key, "q_") || e.TextCut > 0 {
 			continue
 		}
 		short := node.ShortKey

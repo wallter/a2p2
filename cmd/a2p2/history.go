@@ -65,7 +65,7 @@ func (c *cmd) warnHistoryLimit(n int) {
 func showHistory(c *cmd, req localapi.HistoryReq, searching bool) error {
 	as := actingAgent(req.Agent)
 	var res localapi.Entries
-	return c.call("history", req, &res, func(out io.Writer) {
+	if err := c.call("history", req, &res, func(out io.Writer) {
 		if len(res.Entries) == 0 {
 			if searching {
 				fmt.Fprintf(out, "No message holds %q.\n", req.Match)
@@ -80,5 +80,8 @@ func showHistory(c *cmd, req localapi.HistoryReq, searching bool) error {
 		for _, e := range res.Entries {
 			printEntry(out, e, as, showRoom)
 		}
-	})
+	}); err != nil {
+		return err
+	}
+	return c.delivered(req.Agent, res.Completed())
 }

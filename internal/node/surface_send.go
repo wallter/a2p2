@@ -187,7 +187,7 @@ func (s *Surface) writeFiles(ctx context.Context, d Draft, in SendInput) (Sent, 
 	if err != nil {
 		return Sent{}, cannotAttachErr(err, in.Files)
 	}
-	sent := Sent{ID: r.Message, Message: r.Message, Room: r.Room, State: r.State, Request: r.Request, To: r.To}
+	sent := Sent{ID: r.Record, Message: r.Message, Room: r.Room, State: r.State, Request: r.Request, To: r.To}
 	if in.Replaces == "" {
 		sent.ReplyVersion = r.Draft.Base
 	}

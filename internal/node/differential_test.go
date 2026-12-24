@@ -235,16 +235,18 @@ func (h *harness) clone() *harness {
 // before, as far as it still holds.
 func (x *mailIndex) copyFrom(t testing.TB, from *sim) {
 	t.Helper()
+	x.rooms = map[mailKey]*roomMail{}
 	if err := from.st.View(t.Context(), func(rd *store.Reader) error {
 		for key, m := range from.m.mail.rooms {
-			c := &roomMail{gen: m.gen, silent: m.silent, streams: map[streamKey]*streamMail{}}
+			c := &roomMail{index: x, gen: m.gen, silent: m.silent, streams: map[streamKey]*streamMail{}}
 			for k, s := range m.streams {
-				c.streams[k] = &streamMail{never: slices.Clone(s.never), idle: slices.Clone(s.idle)}
+				c.streams[k] = &streamMail{from: s.from, words: slices.Clone(s.words)}
 			}
 			if m.version != rd.ReadingVersion(key.agent, key.room) {
 				c.version = -1
 			}
-			x.keep(key, c)
+			c.size = m.size
+			x.rooms[key], x.size = c, x.size+c.size
 		}
 		return nil
 	}); err != nil {
@@ -274,6 +276,7 @@ const (
 	opLevel
 	opRead
 	opPage
+	opGlance
 	opMore
 )
 
@@ -337,6 +340,8 @@ func (o op) String() string {
 		return fmt.Sprintf("advance %dh", o.n)
 	case opSkew:
 		return fmt.Sprintf("%s skew %dh", o.machine, o.n)
+	case opGlance:
+		return fmt.Sprintf("%s looks with its clock %dh off", o.machine, o.n)
 	case opRegister:
 		return fmt.Sprintf("%s register %s", o.machine, lateAgent)
 	case opPull:
@@ -636,13 +641,15 @@ func (h *harness) do(o op, variant int) {
 		if h.px != nil {
 			h.px.skews[o.machine] = append(h.px.skews[o.machine], skewChange{h.w.Now, delivery.Time(o.n)})
 		}
+	case opGlance:
+		h.glance(s, delivery.Time(o.n))
 	case opRegister:
 		h.register(s)
 	case opPull:
 		if h.px != nil {
 			h.px.pull(h, o)
 		} else {
-			h.pull(o.machine, o.server)
+			h.pull(o.machine, o.server, o.n&pullNoText != 0)
 		}
 	case opInject:
 		h.inject(s, o)
@@ -839,12 +846,12 @@ func (h *harness) register(s *sim) {
 	}
 }
 
-func (h *harness) pull(puller, server delivery.MachineID) {
+func (h *harness) pull(puller, server delivery.MachineID, noText bool) {
 	h.t.Helper()
 	if puller == server {
 		return
 	}
-	if _, err := h.w.Pull(puller, server, delivery.PullOpt{}); err != nil {
+	if _, err := h.w.Pull(puller, server, delivery.PullOpt{NoText: noText}); err != nil {
 		h.fail("model pull: %v", err)
 	}
 	ctx := context.Background()
@@ -879,7 +886,7 @@ func (h *harness) pull(puller, server delivery.MachineID) {
 	srv := h.all(s)
 	put := func(x store.Held) store.Outcome {
 		r := x.Record
-		if x.Reason != store.ReasonLive {
+		if noText || x.Reason != store.ReasonLive {
 			r = r.WithoutBody()
 		}
 		v, err := r.Verified(testKeys)
@@ -890,7 +897,7 @@ func (h *harness) pull(puller, server delivery.MachineID) {
 		if err != nil {
 			h.t.Fatal(err)
 		}
-		if out == store.OutcomeStored && x.Reason != store.ReasonLive && !store.TextExpired(v.Fields().Created, p.m.now()) {
+		if out == store.OutcomeStored && (noText || x.Reason != store.ReasonLive) && !store.TextExpired(v.Fields().Created, p.m.now()) {
 			if k := v.Fields().Kind; k == core.KindMessage || k == core.KindReplace {
 				h.c.missing++
 			}
@@ -898,7 +905,7 @@ func (h *harness) pull(puller, server delivery.MachineID) {
 		return out
 	}
 	for _, x := range h.all(p) {
-		if x.Reason == store.ReasonMissing {
+		if x.Reason == store.ReasonMissing && !noText {
 			if y, ok := srv[x.Record.ID()]; ok && y.Reason == store.ReasonLive {
 				if put(y) == store.OutcomeRepaired {
 					h.c.repaired++
@@ -1079,6 +1086,28 @@ func (h *harness) advance(d delivery.Time) {
 			if h.px == nil || !h.px.asleep[n] {
 				h.prune(h.sims[n])
 			}
+		}
+	}
+}
+
+// glance reads every inbox of a machine while its clock is wrong for a moment,
+// which is over before anything is pruned. The model says what is right after.
+func (h *harness) glance(s *sim, off delivery.Time) {
+	h.t.Helper()
+	m := h.w.Machine(s.name)
+	m.Skew += off
+	defer func() { m.Skew -= off }()
+	for _, a := range s.agents {
+		v, err := s.m.Inbox(h.t.Context(), diffRoom, a)
+		if err != nil {
+			h.fail("glance: %v", err)
+		}
+		cold, err := inboxWithoutIndex(h.t.Context(), s.m, diffRoom, a)
+		if err != nil {
+			h.fail("glance: %v", err)
+		}
+		if got, want := h.implListing(v), h.implListing(cold); !slices.Equal(got, want) {
+			h.fail("%s/%s, clock off: with the index\n  %s\nwithout\n  %s", s.name, a, strings.Join(got, "\n  "), strings.Join(want, "\n  "))
 		}
 	}
 }
@@ -1593,6 +1622,35 @@ func TestImplementationAgreesWithTheDeliveryModelOnRandomSchedules(t *testing.T)
 			ops:      ops,
 		})
 	}
+	// Texts that arrive after their headers, and a clock that is wrong for a
+	// moment, for readers whose level decides by the text.
+	cr := rand.New(rand.NewPCG(s2, 23))
+	for i := 0; i < runs; i++ {
+		var ops []op
+		for _, m := range names {
+			for _, a := range machines[m] {
+				ops = append(ops, op{kind: opLevel, machine: m, agent: a, n: int(delivery.Addressed), same: true})
+			}
+		}
+		for j := 0; j < steps; j++ {
+			m := names[cr.IntN(len(names))]
+			from := names[cr.IntN(len(names))]
+			switch x := cr.IntN(10); {
+			case x < 2:
+				ops = append(ops, op{kind: opSend, machine: m, agent: machines[m][0], same: true})
+			case x < 4 && m != from:
+				ops = append(ops, op{kind: opPull, machine: m, server: from, n: pullNoText, same: true})
+			case x < 5 && m != from:
+				ops = append(ops, op{kind: opPull, machine: m, server: from, same: true})
+			case x < 7:
+				ops = append(ops, op{kind: opGlance, machine: m, n: []int{4 * 24, 31 * 24, -4 * 24}[cr.IntN(3)], same: true})
+			default:
+				peers := slices.DeleteFunc(slices.Clone(names), func(x delivery.MachineID) bool { return x == m })
+				ops = append(ops, randomOp(cr, m, machines[m], peers, []int{0, -10, 10}, true))
+			}
+		}
+		scheds = append(scheds, sched{name: fmt.Sprintf("late_%d", i), machines: machines, ops: ops})
+	}
 	results := make([]counts, len(scheds))
 	total := 0
 	for _, sc := range scheds {
@@ -1627,8 +1685,8 @@ func TestImplementationAgreesWithTheDeliveryModelOnRandomSchedules(t *testing.T)
 		c.lateRegs += rc.lateRegs
 		c.remoteBriefs += rc.remoteBriefs
 	}
-	t.Logf("%d single-machine and %d three-machine runs, %d steps in %v; %d writes retried for id order, %d runs stopped; %d records injected, %d headers placed without text, %d texts repaired; on three machines %d late registrations and %d sends to another machine's agent",
-		runs, runs, total, time.Since(start).Round(time.Millisecond),
+	t.Logf("%d runs each on one machine, on three, and on three with late texts, %d steps in %v; %d writes retried for id order, %d runs stopped; %d records injected, %d headers placed without text, %d texts repaired; on three machines %d late registrations and %d sends to another machine's agent",
+		runs, total, time.Since(start).Round(time.Millisecond),
 		c.retries, c.stopped, c.injected, c.missing, c.repaired, c.lateRegs, c.remoteBriefs)
 }
 

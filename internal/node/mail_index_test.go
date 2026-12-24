@@ -12,6 +12,19 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
+// inboxWithoutIndex is the inbox of a walk that decides every record again.
+func inboxWithoutIndex(ctx context.Context, m *Machine, room, agent string) (out InboxView, err error) {
+	err = m.view(ctx, room, func(v *roomView) error {
+		v.mail = new(mailIndex)
+		g, err := v.agent(agent)
+		if err == nil {
+			out.Entries, out.Waiting, err = v.listing(g, agent, nil)
+		}
+		return err
+	})
+	return out, err
+}
+
 // lookAgain reads an inbox as the index has it and as a walk that decides every
 // record again has it. They must agree, in what they show and what they wait for.
 func lookAgain(t testing.TB, m *Machine, room, agent string) []Entry {
@@ -20,13 +33,10 @@ func lookAgain(t testing.TB, m *Machine, room, agent string) []Entry {
 	if err != nil {
 		t.Fatal(err)
 	}
-	known := m.mail.rooms
-	m.mail.rooms = nil
-	cold, err := m.Inbox(t.Context(), room, agent)
+	cold, err := inboxWithoutIndex(t.Context(), m, room, agent)
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.mail.rooms = known
 	if !reflect.DeepEqual(warm.Entries, cold.Entries) || !reflect.DeepEqual(warm.Waiting, cold.Waiting) {
 		t.Fatalf("with the index %q, waiting %+v\nwithout it %q, waiting %+v", kinds(warm.Entries), warm.Waiting, kinds(cold.Entries), cold.Waiting)
 	}
@@ -247,6 +257,103 @@ func TestAReplyConfirmsItsParentForTheNextRead(t *testing.T) {
 	r.again("bob", "replaced:a question, edited")
 }
 
+// A receipt of only the start of a text decides nothing: the message stays among
+// what a walk reads, and what happens to it later is told.
+func TestAMessageShownOnlyInPartIsNeverSkipped(t *testing.T) {
+	t.Parallel()
+	for _, change := range []string{"", EntryReplaced, EntryWithdrawn} {
+		e := newCut(t)
+		again := func(what string, want ...string) {
+			t.Helper()
+			for range 2 { // the second walk skips what the first settled
+				got := lookAgain(t, e.s.m, e.s.local, "bob")
+				if len(got) != len(want) || len(got) == 1 && got[0].Kind != want[0] {
+					t.Fatalf("%s: %q, want %q", what, kinds(got), want)
+				}
+			}
+		}
+		again("cut", EntryMessage)
+		e.seen(e.id)
+		again("a refused seen", EntryMessage)
+		e.send(SendInput{Agent: e.bob, Text: "answer", ReplyTo: e.id})
+		again("a reply", EntryMessage)
+		e.level(e.bob, "", store.LevelNone)
+		again("the lowest level", EntryMessage)
+		if _, err := e.s.Thread(t.Context(), e.bob, e.id, ""); err != nil {
+			t.Fatal(err)
+		}
+		again("given whole, not reported", EntryMessage)
+		switch change {
+		case EntryReplaced:
+			e.send(SendInput{Agent: e.alice, Replaces: e.id, Text: "edited"})
+			again("edited", EntryMessage)
+		case EntryWithdrawn:
+			e.send(SendInput{Agent: e.alice, Replaces: e.id})
+			again("withdrawn", EntryWithdrawn)
+		default:
+			if r := e.seen(e.id); !r.Confirmed {
+				t.Fatalf("%+v", r)
+			}
+			again("reported")
+		}
+	}
+}
+
+// The clock ends a text that is still missing only until it is set right, and
+// then the text may come and say that the post is for everyone.
+func TestAnAnnouncementWhoseTextComesAfterAWrongClockIsShown(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.level("bob", store.LevelAddressed)
+	rec, err := core.NewRecord(remoteKey("lead"), core.RecordFields{Room: mRoom, Epoch: "00000000000000f1", Seq: 1,
+		Kind: core.KindMessage, Agent: "lead", Created: r.now, Text: "@everyone late"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	put := func(rec *core.Record, want store.Outcome) {
+		t.Helper()
+		v, err := rec.Verified(testKeys)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out, err := r.st.PutRecord(t.Context(), v, store.PutOpts{Now: r.now, MayRead: true}); err != nil || out != want {
+			t.Fatalf("put: %s %v", out, err)
+		}
+	}
+	put(rec.WithoutBody(), store.OutcomeStored)
+	now := r.now
+	r.now = now.Add(store.Retention)
+	r.again("bob")
+	r.now = now
+	put(rec, store.OutcomeRepaired)
+	r.again("bob", "message:@everyone late")
+}
+
+func TestManyPollsOfASilentRoomLoadItOnce(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.level("bob", store.LevelAddressed)
+	r.send("alice", Draft{Text: "kept out"})
+	silent := func() (n int64) {
+		t.Helper()
+		if err := r.m.readView(t.Context(), mRoom, func(v *roomView) error { n = v.silentAt("bob"); return nil }); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for i := range 4 {
+		if _, err := r.m.Inbox(t.Context(), mRoom, "bob"); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := r.m.summarizeInbox(t.Context(), mRoom, "bob", nil, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		if n := silent(); n != 1 {
+			t.Fatalf("after %d polls the room is known silent at %d, want 1", i+1, n)
+		}
+	}
+}
+
 // The clock alone ends a text or a post, and gives it back when it is set back.
 func TestWhatOnlyTheClockEndedComesBackWithTheClock(t *testing.T) {
 	t.Parallel()
@@ -311,8 +418,9 @@ func TestARoomJoinedAgainStartsWithAnEmptyIndex(t *testing.T) {
 		b.take(r)
 	}
 	wantKinds(t, lookAgain(t, b.m, room, "bob"))
-	for _, s := range b.m.mail.rooms[mailKey{"bob", room}].streams {
-		s.never.set(1) // as if another record had stood there: a fork can be kept the other way round
+	old := b.m.mail.rooms[mailKey{"bob", room}]
+	for k := range old.streams {
+		old.note(k, 1, false) // as if another record had stood there: a fork can be kept the other way round
 	}
 	if err := b.r.Leave(t.Context(), room); err != nil {
 		t.Fatal(err)
@@ -352,43 +460,93 @@ func TestAWalkBeforeACommitMarksNothingIdle(t *testing.T) {
 	r.again("bob", "message:unread")
 }
 
-func TestTheIndexIsBoundedAndCountsWhatItHolds(t *testing.T) {
+// held is what the index really takes, by what is allocated.
+func (x *mailIndex) held() (n int) {
+	for _, m := range x.rooms {
+		n += roomMailSize
+		for _, s := range m.streams {
+			n += streamMailSize + mailWordSize*cap(s.words)
+		}
+	}
+	return n
+}
+
+func TestTheIndexStaysInItsLimitWhileItGrows(t *testing.T) {
 	t.Parallel()
 	var x mailIndex
-	k := streamKey{"author", "epoch"}
-	add := func(i int, n int64) {
-		m := &roomMail{gen: 1, streams: map[streamKey]*streamMail{}}
-		m.at(k).never.set(n)
-		x.keep(mailKey{"bob", fmt.Sprint(i)}, m)
+	check := func(what string) {
+		t.Helper()
+		if held := x.held(); held != x.size || held > mailIndexMax {
+			t.Fatalf("%s: %d bytes held, %d counted, at most %d", what, held, x.size, mailIndexMax)
+		}
 	}
-	const big = 1 << 23 // a megabyte of positions
-	for i := range 3 * mailIndexMax >> 20 {
-		add(i, big)
-		add(i, big) // the same room again replaces what it held
-		held := 0
-		for _, m := range x.rooms {
-			held += mailSize(m)
+	const step = 64 * 1024 // positions, for 16 KB
+	last := &roomMail{}
+	for room := range 6 { // each up to a megabyte in several streams
+		last = &roomMail{index: &x, gen: 1, streams: map[streamKey]*streamMail{}}
+		x.put(mailKey{"bob", fmt.Sprint(room)}, last)
+		for i := range int64(48) {
+			k := streamKey{"author", fmt.Sprint(i % 3)}
+			last.note(k, 1+i/3*step, i%2 == 0)
+			check(fmt.Sprintf("room %d, note %d", room, i))
+			if last.next(k, 1+i/3*step, false) != 2+i/3*step {
+				t.Fatalf("room %d, note %d was not kept", room, i)
+			}
 		}
-		if held != x.size || x.size > mailIndexMax || i > 0 && len(x.rooms) == 0 {
-			t.Fatalf("after %d rooms: %d bytes held in %d rooms, %d counted, at most %d", i+1, held, len(x.rooms), x.size, mailIndexMax)
-		}
+	}
+	// One room does not pass the limit alone, and forgets nothing it knows.
+	k := streamKey{"another", "epoch"}
+	last.note(k, 1, false)
+	last.note(k, 64*mailIndexMax, false)
+	check("a far position")
+	if last.next(k, 1, false) != 2 || last.next(k, 64*mailIndexMax, false) != 64*mailIndexMax {
+		t.Fatal("the far position was kept, or the near one lost")
+	}
+}
+
+func TestADefaultLevelChangeIsDecidedAgain(t *testing.T) {
+	t.Parallel()
+	e := newSurf(t)
+	alice, bob := e.agent("alice"), e.agent("bob")
+	e.level(bob, "", store.LevelNone)
+	e.send(SendInput{Agent: alice, Text: "muted"})
+	wantKinds(t, lookAgain(t, e.s.m, e.s.local, "bob"))
+	e.level(bob, "", store.LevelAll)
+	wantKinds(t, lookAgain(t, e.s.m, e.s.local, "bob"))
+	e.send(SendInput{Agent: alice, Text: "a post"})
+	wantKinds(t, lookAgain(t, e.s.m, e.s.local, "bob"), "message:a post")
+}
+
+func TestAStreamReadFromFarInTakesNoSpaceForWhatIsBefore(t *testing.T) {
+	t.Parallel()
+	x := new(mailIndex)
+	m := &roomMail{index: x, gen: 1, streams: map[streamKey]*streamMail{}}
+	x.put(mailKey{"bob", "room"}, m)
+	k := streamKey{"author", "epoch"}
+	const far = 1 << 40
+	for n := int64(far); n < far+1000; n++ {
+		m.note(k, n, false)
+	}
+	if x.size > 1024 || m.next(k, far, false) != far+1000 || m.next(k, far-1, false) != far-1 {
+		t.Fatalf("%d bytes for 1000 positions; next %d, %d", x.size, m.next(k, far, false), m.next(k, far-1, false))
+	}
+	// An older position, as a look for skipped mail reads it, extends it down.
+	m.note(k, far-500, true)
+	if m.next(k, far-500, false) != far-499 || m.next(k, far-500, true) != far-500 || m.next(k, far, false) != far+1000 || x.size != x.held() {
+		t.Fatalf("after an older position: next %d, %d; %d bytes counted, %d held", m.next(k, far-500, false), m.next(k, far, false), x.size, x.held())
 	}
 }
 
 func TestTheIndexSkipsExactlyTheDecidedPositions(t *testing.T) {
 	t.Parallel()
 	k := streamKey{"author", "epoch"}
-	m := &roomMail{streams: map[streamKey]*streamMail{}}
+	m := &roomMail{index: new(mailIndex), streams: map[streamKey]*streamMail{}}
 	if m.next(k, 5, false) != 5 {
 		t.Fatal("skipped in an unknown stream")
 	}
 	for n := int64(1); n <= 200; n++ {
 		if n != 64 && n != 130 {
-			if n%3 == 0 {
-				m.at(k).idle.set(n)
-			} else {
-				m.at(k).never.set(n)
-			}
+			m.note(k, n, n%3 == 0)
 		}
 	}
 	for _, c := range [][2]int64{{1, 64}, {64, 64}, {65, 130}, {131, 201}, {201, 201}, {900, 900}} {

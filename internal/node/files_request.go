@@ -270,9 +270,10 @@ func (f *Files) settleSend(ctx context.Context, q store.Request, d store.SendDra
 	for _, x := range d.Files {
 		res.Files = append(res.Files, core.FileRef{Name: x.Name, Size: x.Size, SHA384: x.SHA384, Type: x.Type})
 	}
-	msg, err := f.sendAlone(ctx, q, d)
+	entry, err := f.sendAlone(ctx, q, d)
 	if err == nil {
-		res.State, res.Message = RequestSent, msg
+		q.Entries = entry
+		res.State, res.Message, res.Record = RequestSent, sentID(q, d), entry
 		return res, nil
 	}
 	slog.Info("a send with files waits for the person", "request", q.ID, "why", err)
@@ -285,7 +286,7 @@ func (f *Files) settleSend(ctx context.Context, q store.Request, d store.SendDra
 	switch q.State {
 	case store.RequestPending:
 	case store.RequestApproved:
-		res.State, res.Message = RequestSent, sentID(q, d)
+		res.State, res.Message, res.Record = RequestSent, sentID(q, d), q.Entries
 	default:
 		res.State = RequestDeclined
 	}

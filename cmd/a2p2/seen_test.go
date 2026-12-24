@@ -183,3 +183,44 @@ func TestSeenTakesAtMostAsManyEntriesAsAnInboxPage(t *testing.T) {
 		t.Fatalf("201 entries: %v", err)
 	}
 }
+
+func TestAMessageCutByAPageIsMarkedOnlyOnceItWasPrintedWhole(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"inbox", "history"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d := newDaemonForCLI(t)
+			mailBobMany(t, d, 1, func(int) string { return "a" + strings.Repeat("\n", 7900) + "z" })
+			id := d.only(t)
+			args := []string{"--as", "bob"}
+			if name == "inbox" {
+				args = append(args, "--thread", id)
+			}
+			if _, _, err := d.run(t, false, "", "inbox", "--as", "bob"); err != nil {
+				t.Fatal(err)
+			}
+			if out, _, err := d.run(t, false, "", "seen", "--as", "bob", id); exitCode(err) != 1 || !strings.Contains(out, "only the start") {
+				t.Fatalf("seen of a cut message: %q %v", out, err)
+			}
+			d.brokenOut = true
+			_, _, err := d.run(t, false, "", name, args...)
+			d.brokenOut = false
+			if n := unreadOfBob(t, d); err == nil || n != 1 {
+				t.Fatalf("%d unread after an output that nobody got (%v)", n, err)
+			}
+			if _, _, err := d.run(t, false, "", name, args...); err != nil {
+				t.Fatal(err)
+			}
+			if n := unreadOfBob(t, d); n != 0 {
+				t.Fatalf("%d unread after it was printed whole", n)
+			}
+		})
+	}
+}
+
+func TestAPeekGivesNoCommandToConfirmACutMessage(t *testing.T) {
+	t.Parallel()
+	if got := peekHint([]localapi.Entry{{Key: "k1", Version: "k1", TextCut: 5}}, "bob"); got != "" {
+		t.Fatalf("%q", got)
+	}
+}

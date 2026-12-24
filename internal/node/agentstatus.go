@@ -18,13 +18,13 @@ type AgentBoard struct {
 	open    map[string][]*listening  // the open listeners of a label
 	last    map[string]endedListener // how the last one of a label ended
 
-	told    map[string]map[string]string // the versions signalled to a label, by key, until seen
-	printAt map[string]time.Time         // when a wait last printed mail for a label
+	told    map[string]signalledMail // the versions signalled to a label, until seen
+	printAt map[string]time.Time     // when a wait last printed mail for a label
 }
 
 func NewAgentBoard() *AgentBoard {
 	return &AgentBoard{started: time.Now(), open: make(map[string][]*listening), last: make(map[string]endedListener),
-		told: make(map[string]map[string]string), printAt: make(map[string]time.Time)}
+		told: make(map[string]signalledMail), printAt: make(map[string]time.Time)}
 }
 
 // listening is one open listener.
@@ -60,7 +60,9 @@ var (
 // begin opens a listener. A wake hook opens only if nothing else listens for
 // the label, and ends when something does (D195). Of two waits for the same
 // mail the newer one stays: an agent that starts another has lost the first.
-func (b *AgentBoard) begin(ctx context.Context, label string, o ListenOpts, scope waitScope) (context.Context, func(why string), error) {
+// end closes the listener. If another one took its place before that, it returns
+// that reason, and the caller must not hand out what it found.
+func (b *AgentBoard) begin(ctx context.Context, label string, o ListenOpts, scope waitScope) (_ context.Context, end func(why string) error, err error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	now := time.Now()
@@ -90,16 +92,27 @@ func (b *AgentBoard) begin(ctx context.Context, label string, o ListenOpts, scop
 		}
 	}
 	ctx, stop := context.WithCancelCause(ctx)
-	end := b.add(label, o, &listening{begun: now, scope: scope, stop: stop})
-	return ctx, func(why string) { end(why); stop(nil) }, nil
+	closed := b.add(label, o, &listening{begun: now, scope: scope, stop: stop})
+	return ctx, func(why string) error {
+		b.mu.Lock() // under which another one stops this one
+		defer b.mu.Unlock()
+		defer stop(nil)
+		cause := context.Cause(ctx)
+		if cause != errOtherWait && cause != errNewerWait {
+			cause = nil
+		} else {
+			why = EndedReplaced
+		}
+		closed(why)
+		return cause
+	}, nil
 }
 
-func (b *AgentBoard) add(label string, o ListenOpts, l *listening) (end func(why string)) {
+// add opens l. closed, which needs the lock too, notes how it ended.
+func (b *AgentBoard) add(label string, o ListenOpts, l *listening) (closed func(why string)) {
 	l.kind, l.since, l.until = o.Kind, o.Since, o.Until
 	b.open[label] = append(b.open[label], l)
 	return func(why string) {
-		b.mu.Lock()
-		defer b.mu.Unlock()
 		b.open[label] = slices.DeleteFunc(b.open[label], func(x *listening) bool { return x == l })
 		if len(b.open[label]) == 0 {
 			delete(b.open, label)
@@ -109,21 +122,21 @@ func (b *AgentBoard) add(label string, o ListenOpts, l *listening) (end func(why
 			return // the one that replaced it has ended already
 		}
 		if !known && len(b.last) >= maxActiveMarks {
-			b.dropOldest()
+			dropOldest(b.last, func(e endedListener) time.Time { return e.at })
 		}
 		again := o.Again && (why == EndedTimeUp || why == EndedMail && o.Kind == ListenWatch)
 		b.last[label] = endedListener{*l, time.Now(), why, again}
 	}
 }
 
-func (b *AgentBoard) dropOldest() {
-	oldest := ""
-	for label, e := range b.last {
-		if oldest == "" || e.at.Before(b.last[oldest].at) {
-			oldest = label
+func dropOldest[V any](m map[string]V, at func(V) time.Time) {
+	oldest, first := "", true
+	for label, v := range m {
+		if first || at(v).Before(at(m[oldest])) {
+			oldest, first = label, false
 		}
 	}
-	delete(b.last, oldest)
+	delete(m, oldest)
 }
 
 func (b *AgentBoard) Listening(label string) bool {
@@ -154,25 +167,48 @@ func (b *AgentBoard) waitSnapshot(label string, rooms []IdentityRoom) (bool, *Li
 
 func (s *Surface) Listening(label string) bool { return s.board.Listening(label) }
 
-// maxTold bounds the signalled versions kept for one label. Forgetting them
-// costs a repeated signal.
-const maxTold = 4 * MaxSignalled
+// maxTold bounds the signalled versions kept for one label, and maxToldAll those
+// for all, at up to 300 bytes each. Forgetting them costs a repeated signal.
+const (
+	maxTold    = 4 * MaxSignalled
+	maxToldAll = 5 * maxTold
+)
+
+type signalledMail struct {
+	at       time.Time
+	versions map[string]string // by key
+}
 
 func (b *AgentBoard) signalled(label string) map[string]string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return maps.Clone(b.told[label])
+	return maps.Clone(b.told[label].versions)
 }
 
 func (b *AgentBoard) signal(label string, reads []store.Read) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.told[label] == nil || len(b.told[label])+len(reads) > maxTold {
-		b.told[label] = make(map[string]string, len(reads))
+	if len(reads) == 0 {
+		return
+	}
+	t := signalledMail{at: time.Now(), versions: b.told[label].versions}
+	if t.versions == nil || len(t.versions)+len(reads) > maxTold {
+		t.versions = make(map[string]string, len(reads))
 	}
 	for _, r := range reads {
-		b.told[label][r.Key] = r.Version
+		t.versions[r.Key] = r.Version
 	}
+	b.told[label] = t
+	for b.toldSize() > maxToldAll {
+		dropOldest(b.told, func(t signalledMail) time.Time { return t.at })
+	}
+}
+
+func (b *AgentBoard) toldSize() (n int) {
+	for _, t := range b.told {
+		n += len(t.versions)
+	}
+	return n
 }
 
 func (b *AgentBoard) seen(label string, res []SeenResult) {
@@ -180,10 +216,10 @@ func (b *AgentBoard) seen(label string, res []SeenResult) {
 	defer b.mu.Unlock()
 	for _, r := range res {
 		if r.Confirmed {
-			delete(b.told[label], r.Key)
+			delete(b.told[label].versions, r.Key)
 		}
 	}
-	if len(b.told[label]) == 0 {
+	if len(b.told[label].versions) == 0 {
 		delete(b.told, label)
 	}
 }
@@ -191,6 +227,9 @@ func (b *AgentBoard) seen(label string, res []SeenResult) {
 func (b *AgentBoard) printed(label string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if _, known := b.printAt[label]; !known && len(b.printAt) >= maxActiveMarks {
+		dropOldest(b.printAt, func(at time.Time) time.Time { return at })
+	}
 	b.printAt[label] = time.Now()
 }
 

@@ -81,6 +81,9 @@ func sendKey(label, room string, in SendInput, to []core.Addressee, everyone boo
 	if in.toAll() {
 		field(All)
 	}
+	if in.Names && len(textNames(text)) > 0 {
+		field("names in the text")
+	}
 	return &store.ClientRef{Agent: label, Ref: in.ClientRef, Digest: hex.EncodeToString(h.Sum(nil))}
 }
 
