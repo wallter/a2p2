@@ -10,7 +10,8 @@
 #   SHA256SUMS line, or replaced by an attested build of another tag, when
 #   SHA256SUMS has an extra, missing, repeated or blank line, or when the
 #   release has another asset, or when the notices or the SBOM are missing,
-#   empty, unattested, for another tag or without the Go modules;
+#   empty, unattested, for another tag or without the Go modules, or without
+#   the attestation bundle;
 # - scripts/licences.sh: the licence type is read from the text (MIT, BSD-2,
 #   BSD-3, ISC, Apache-2.0, the SDK's mix, and a GPL text it refuses), and
 #   the notices check fails on a stale file;
@@ -147,7 +148,8 @@ release() {
   (cd "$d" && for b in $all; do printf '%s  %s\n' "$(sum "$b")" "$b"; done) > "$d/SHA256SUMS"
   printf '## modernc.org/sqlite v1.0.0\n' > "$d/THIRD_PARTY_NOTICES.md"
   printf '{"spdxVersion": "SPDX-2.3", "documentNamespace": "https://example/releases/%s/sbom-x", "packages": [\n"pkg:golang/github.com/wallter/a2p2@%s", "pkg:golang/golang.org/x/sys@v1.0.0", "pkg:golang/modernc.org/sqlite@v1.0.0"]}\n' "$v" "$v" > "$d/sbom.spdx.json"
-  for f in THIRD_PARTY_NOTICES.md sbom.spdx.json; do
+  echo bundle > "$d/a2p2.sigstore.json"
+  for f in THIRD_PARTY_NOTICES.md sbom.spdx.json SHA256SUMS; do
     printf '%s refs/tags/%s\n' "$(sum "$d/$f")" "$v" >> "$work/$1.attested"
   done
   scripts/release-notes.sh "$v" --install > "$work/$1.notes" || exit 1
@@ -249,6 +251,10 @@ for other in a2p2_windows_arm64.exe a2p2_linux_arm64; do
   vr swap
   [ "$rc" -ne 0 ] && grep -q "$other has no valid attestation" "$work/out"; ok "a swapped $other with a matching SHA256SUMS line is refused" $?
 done
+
+release nobundle
+rm "$work/nobundle/a2p2.sigstore.json"
+vr nobundle; [ "$rc" -ne 0 ]; ok "a release without the attestation bundle is refused" $?
 
 release nonotices
 rm "$work/nonotices/THIRD_PARTY_NOTICES.md"

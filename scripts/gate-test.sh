@@ -71,6 +71,8 @@ chmod +x "$pre_repo/scripts/stub.sh" "$pre_repo/scripts/heavy.py" "$pre_repo/scr
 cat >> "$pre_repo/Makefile" <<'EOF'
 public-check check lint vuln check-linux model chaos:
 	@scripts/stub.sh
+fuzz-%:
+	@scripts/stub.sh
 EOF
 (
   cd "$pre_repo" && git init -q && git config user.name test && git config user.email test@example.com &&

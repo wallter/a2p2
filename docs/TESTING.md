@@ -462,6 +462,7 @@ fails it (`scripts/gate.sh` `NAME/SECONDS`).
 | `check`: `windows`, `vet`, `fmt`, `licences`, `trace`, `recipes`, `release-test`, `web-js` | builds, vets, the register, the allow-list, workflows pinned, the page's script | I3, I4, I5, A3, A4 | 1 to 69 s each | about the same | | CI's `make check` on pull requests |
 | `check`: `install-test`, `demo-test` | the installer offline, the two-daemon demo | I1, I2 | 220 s, 18 s (about 60 and 15 s unloaded; slow only because `test` starved them) | 114 s, 14 s (188, 18 s beside the other worktrees) | | `demo-test` repeats a part of the daemon loopback tests through the CLI |
 | `model` | the delivery-model tests at full bounds, without the race detector | D1 to D10 | (none) | 48 s alone on the maintainer's Linux machine (2026-12-22) | 600 s | the `test` steps run the same tests at smaller bounds |
+| `fuzz` | every decoder under random input, 8 s a target, four at a time | no crash and no accepted malformed record, entry, token or page | (none) | (new) | 600 s | the seeds of each target run in the `test` steps |
 | `lint`, `vuln` | staticcheck, govulncheck | code health, known CVEs | 44 s, 25 s | about the same | 300 s each | CI's `make lint` |
 | `check-linux` | `go vet` and every race test on Linux | the Linux build and system calls (`tty_linux.go`, sockets, file modes) | 2282 s, failed (the same 10 s deadlines and two 30 m timeouts) | 999 s and 1054 s, passed | 1800 s | the whole `test` step, on another OS; the delivery model and budget tests are the same code on both |
 | `chaos` (mesh, 3 nodes) | real daemons kill -9'd, paused, disconnected and split; every member converges | D1, D3, D4, D6, D9, N1 (one outbound node), T9 (three admins) | 391 s: image 105 s (a Go build fighting the tests), containers 28 s, room 40 s, faults 110 s, settle 15 s, snapshot 92 s (75 s of it waiting for the scrub) | 144 s and 155 s, passed: image 4 s (cached layers), room 13 s, settle 2 s | 900 s | its message checks are repeated by the hub run; what only it covers: listeners pulling from listeners, three admins, a split into halves |
@@ -560,9 +561,8 @@ containers through kills, pauses and network splits (see
   of the comparison); both are named there. The deep implementation test
   (`TestImplementationAgreesWithTheDeliveryModelOnRandomSchedules`) passed
   at seeds 1 to 12.
-- `go test ./internal/core -run '^$' -fuzz FuzzParseRecord -fuzztime 20s`
-  fuzzes the record parser. Use `FuzzParseEntry` for log entries and
-  `FuzzDecodeToken` for invite tokens.
+- `make fuzz` runs every fuzz target (`FUZZTIME=10m` for longer), `make
+  fuzz-core.FuzzParseRecord` one of them. `make prerelease` runs each for 8 s.
 - `make e2e HARNESS=claude` uses a logged-in Claude Code CLI and spends model
   tokens. The end-to-end runner also accepts `codex`, `agy` or `all`. The
   [harness notes](HARNESSES.md) list the versions and runs.

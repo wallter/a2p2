@@ -45,15 +45,25 @@ func independentID(domain string, h []byte) string {
 	return hex.EncodeToString(sum[:32])
 }
 
+// The parse targets sign nothing, so that they run often; ParseRecord and
+// ParseEntry check the signature's length, not its value. The round trip
+// targets build, sign and verify.
 func FuzzParseRecord(f *testing.F) {
 	w, h, b := vectorSeeds("record")
 	for i := range w {
-		f.Add(w[i], h[i], b[i], "text", uint16(i), uint8(i))
+		f.Add(w[i], h[i], b[i])
 	}
-	f.Fuzz(func(t *testing.T, wire, header, body []byte, text string, seq uint16, kind uint8) {
+	f.Fuzz(func(t *testing.T, wire, header, body []byte) {
 		checkRecord(t, wire, false)
-		checkRecord(t, []byte(signWire(keyA, header, body)), true)
+		checkRecord(t, encodeWire(header, make([]byte, sigSize), body), false)
+	})
+}
 
+func FuzzNewRecordRoundTrip(f *testing.F) {
+	for i := range 4 {
+		f.Add("text", uint16(i), uint8(i))
+	}
+	f.Fuzz(func(t *testing.T, text string, seq uint16, kind uint8) {
 		if !utf8.ValidString(text) || len(text) > 2000 {
 			return
 		}
@@ -118,12 +128,19 @@ func checkRecord(t *testing.T, wire []byte, signedByA bool) {
 func FuzzParseEntry(f *testing.F) {
 	w, h, _ := vectorSeeds("entry")
 	for i := range w {
-		f.Add(w[i], h[i], "label", uint16(i), uint8(i))
+		f.Add(w[i], h[i])
 	}
-	f.Fuzz(func(t *testing.T, wire, header []byte, label string, seq uint16, kind uint8) {
+	f.Fuzz(func(t *testing.T, wire, header []byte) {
 		checkEntry(t, wire, false)
-		checkEntry(t, []byte(signWireIn(entryDomain, keyA, header, nil)), true)
+		checkEntry(t, encodeWire(header, make([]byte, sigSize), nil), false)
+	})
+}
 
+func FuzzNewEntryRoundTrip(f *testing.F) {
+	for i := range 4 {
+		f.Add("label", uint16(i), uint8(i))
+	}
+	f.Fuzz(func(t *testing.T, label string, seq uint16, kind uint8) {
 		if !utf8.ValidString(label) || len(label) == 0 || len(label) > maxRoomLabel {
 			return
 		}
