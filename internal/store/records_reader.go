@@ -190,39 +190,6 @@ func sortPositions(rs []ReadRecord) {
 	})
 }
 
-func (rd *Reader) Streams(room string) ([]Stream, error) {
-	rows, err := rd.tx.Query(`SELECT s.author, s.epoch, s.contig, s.known, s.known_at, r.hdr, r.sig, r.body, r.reason, r.effect
-		FROM streams s LEFT JOIN records r ON r.room = s.room AND r.author = s.author AND r.epoch = s.epoch AND r.seq = 1
-		WHERE s.room = ? ORDER BY s.author, s.epoch`, room)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []Stream
-	for rows.Next() {
-		var s Stream
-		var hdr, sig, body []byte
-		var knownAt int64
-		var reason, effect sql.NullString
-		if err := rows.Scan(&s.Author, &s.Epoch, &s.Contig, &s.Known, &knownAt, &hdr, &sig, &body, &reason, &effect); err != nil {
-			return nil, err
-		}
-		if hdr != nil {
-			r, err := core.RecordFromParts(hdr, sig, body)
-			if err != nil {
-				return nil, fmt.Errorf("stored record does not parse: %w", err)
-			}
-			s.First = Held{Record: r, Reason: reason.String, Effect: effect.String}
-			rd.read++
-		}
-		if knownAt != 0 {
-			s.KnownAt = fromMS(knownAt)
-		}
-		out = append(out, s)
-	}
-	return out, rows.Err()
-}
-
 func (rd *Reader) Forks(room, author, epoch string, seq int64) ([]Fork, error) {
 	rows, err := rd.tx.Query(`SELECT id, hdr, sig, at FROM forks WHERE room = ? AND author = ? AND epoch = ? AND seq = ?
 		ORDER BY id`, room, author, epoch, seq)

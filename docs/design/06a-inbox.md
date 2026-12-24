@@ -110,6 +110,11 @@ fit even then is read again each time. A read does not meet the text of records 
 text has expired the hourly pruning removes it, as it does text nobody
 reads.
 
+An empty inbox also says how many messages the agent's levels left out. The
+index keeps that count for each room until the room gets a record or a log
+entry, the reading state changes or a counted text ends
+(`TestTheCountOfMailLeftOutIsKeptUntilSomethingChangesIt`).
+
 **Confirming from a shell (D161).** `a2p2 inbox --peek` leaves a receipt of
 what it showed, with each entry's key and version in its JSON and, short, in the
 command its text prints; `a2p2 seen --as LABEL ID[@VERSION]...` confirms

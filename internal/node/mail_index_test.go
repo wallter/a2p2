@@ -561,3 +561,41 @@ func TestTheIndexSkipsExactlyTheDecidedPositions(t *testing.T) {
 		t.Error("the idle positions were skipped")
 	}
 }
+
+// What an empty inbox says of the mail left out is counted once, and again
+// after everything that can change it.
+func TestTheCountOfMailLeftOutIsKeptUntilSomethingChangesIt(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	var decoded atomic.Int64
+	r.m.keepHook = func() { decoded.Add(1) }
+	count := func(want int, again bool) {
+		t.Helper()
+		decoded.Store(0)
+		n, err := r.m.countSkipped(t.Context(), mRoom, "bob")
+		if err != nil || n != want {
+			t.Fatalf("counted %d (%v), want %d", n, err, want)
+		}
+		if again != (decoded.Load() > 0) {
+			t.Fatalf("read %d records", decoded.Load())
+		}
+	}
+	r.level("bob", store.LevelAddressed)
+	first := r.send("alice", Draft{Text: "one"})
+	r.send("alice", Draft{Text: "two"})
+	count(2, true)
+	count(2, false)
+	r.send("alice", Draft{Text: "three"})
+	count(3, true)
+	count(3, false)
+	if _, err := r.m.Withdraw(t.Context(), mRoom, "alice", first); err != nil {
+		t.Fatal(err)
+	}
+	count(2, true)
+	r.level("bob", store.LevelAll)
+	r.level("bob", store.LevelAddressed)
+	r.send("alice", Draft{Text: "four"})
+	count(3, true)
+	r.now = r.now.Add(store.Retention)
+	count(0, true)
+}

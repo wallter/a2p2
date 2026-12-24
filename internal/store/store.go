@@ -54,7 +54,8 @@ type Store struct {
 	staging                   map[string]stageRes
 	roomBudget, machineBudget int64
 
-	texts textCache
+	texts  textCache
+	starts streamStarts
 }
 
 func (s *Store) Changes() int64 { return s.changes.Load() }

@@ -218,7 +218,7 @@ func (v *roomView) walk(g *agentState, agent string, visit func(inboxItem) error
 			}
 			for {
 				n := pos[k] + 1
-				if n > 1 || linksPassed(v.first[k], pos) {
+				if n > 1 || linksPassed(k.author, v.first[k], pos) {
 					n = mail.next(k, n, false)
 				}
 				if n-1 > pos[k] {
@@ -233,7 +233,7 @@ func (v *roomView) walk(g *agentState, agent string, visit func(inboxItem) error
 				if h == nil {
 					break
 				}
-				if !linksPassed(h, pos) {
+				if n == 1 && !linksPassed(k.author, v.first[k], pos) {
 					wait[k] = Wait{Room: v.room, Author: k.author, Epoch: k.epoch, Have: s.Contig, Known: s.Contig, Reason: WaitLink}
 					break
 				}

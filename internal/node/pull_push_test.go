@@ -126,6 +126,21 @@ func TestMessagesThatFollowEachOtherAreAllPushedAndTheSenderLearnsOfTheCopies(t 
 	}
 }
 
+func TestAPushedRecordIsNotOfferedBackThoughThePeerAskedDuringTheWait(t *testing.T) {
+	t.Parallel()
+	a, b, _, room := pairWithHistory(t)
+	b.mustPull(room, a, PullOpts{})
+	if _, err := waitedPull(t, a, b, room, func() {
+		a.mustPull(room, b, PullOpts{}) // b learns what a holds before the push
+		a.send(room, "alice", "hello")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if st := b.mustPull(room, a, PullOpts{Offer: true}); st.Offered != 0 {
+		t.Fatalf("b offers what a pushed: %+v", st)
+	}
+}
+
 func reportedCopy(t *testing.T, n *pnode, peer, room string) (c int64) {
 	t.Helper()
 	err := n.m.view(context.Background(), room, func(v *roomView) error {

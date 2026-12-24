@@ -149,7 +149,7 @@ func snapshot(t *testing.T, s *Store, agent string) dump {
 			return err
 		}
 		for _, st := range ss {
-			d.Streams = append(d.Streams, fmt.Sprintf("%s.%s:%d:%s", st.Author[:8], st.Epoch, st.Contig, st.First.Record.ID()))
+			d.Streams = append(d.Streams, fmt.Sprintf("%s.%s:%d:%s", st.Author[:8], st.Epoch, st.Contig, st.First.ID))
 			hs, err := rd.RecordsFromN(testRoom, st.Author, st.Epoch, 1, 1<<20)
 			if err != nil {
 				return err
@@ -426,7 +426,7 @@ func TestReadersReturnRecordsByStreamRefParentAndThread(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if len(streams) != 1 || streams[0].Contig != 4 || streams[0].First.Record.ID() != m.ID() {
+		if len(streams) != 1 || streams[0].Contig != 4 || streams[0].First.ID != m.ID() {
 			t.Errorf("streams %+v", streams)
 		}
 		return nil
@@ -705,13 +705,13 @@ func TestStreamKnownBeforeItsFirstRecordIsListedAndThenFilled(t *testing.T) {
 		}
 	}
 	view()
-	if len(ss) != 1 || ss[0].Contig != 0 || ss[0].Known != 3 || !ss[0].KnownAt.Equal(t0) || ss[0].First.Record != nil {
+	if len(ss) != 1 || ss[0].Contig != 0 || ss[0].Known != 3 || !ss[0].KnownAt.Equal(t0) || ss[0].First != nil {
 		t.Fatalf("known stream %+v", ss)
 	}
 	m1 := mk(t, a, core.RecordFields{})
 	wantOutcome(t, put(t, s, m1, t0), OutcomeStored)
 	view()
-	if ss[0].Contig != 1 || ss[0].Known != 3 || ss[0].First.Record.ID() != m1.ID() {
+	if ss[0].Contig != 1 || ss[0].Known != 3 || ss[0].First.ID != m1.ID() {
 		t.Fatalf("after the first record %+v", ss[0])
 	}
 }

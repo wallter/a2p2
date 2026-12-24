@@ -76,7 +76,10 @@ three and two (`internal/node/pull_push.go`,
 room and peer what it held when the peer last needed nothing. It takes page
 and `sum` from one view of the store, and checks membership and permission
 as for any page. The requester compares the `sum` with its own: equal ends
-the exchange, anything else starts an ordinary round. So a push that is
+the exchange, anything else starts an ordinary round. What a push says of the
+peer counts as newer than any request the peer sent during the wait, so the
+record is not offered back
+(`TestAPushedRecordIsNotOfferedBackThoughThePeerAskedDuringTheWait`). So a push that is
 lost, cut or wrong, or a memory lost in a restart, costs that round and
 never a message. A record the peer refuses is pushed once. The delivery model
 has it too (its FINDINGS, "Push"). A change of the room log is not pushed.

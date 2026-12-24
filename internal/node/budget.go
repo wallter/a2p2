@@ -11,7 +11,10 @@ const (
 	PullBudgetBurst = 30.0
 	PullBudgetSlots = 3
 
-	pullAdmitAfter = time.Second
+	// A waiting pull has no answer that says when the peer holds it. Its slot is
+	// free after twice the time in which the peer answered lately, within these.
+	pullAdmitMin = 50 * time.Millisecond
+	pullAdmitMax = time.Second
 
 	pullBudgetKeys = 1024
 )
@@ -31,6 +34,7 @@ type budgetBucket struct {
 	last   time.Time
 	users  int
 	taken  int64
+	answer time.Duration // how long the peer takes to answer; 0 if not known
 }
 
 func newPullBudget(rate, burst float64) *pullBudget {
@@ -148,8 +152,23 @@ func (b *pullBudget) admit(ctx context.Context, peer string, stop <-chan struct{
 
 func (t *pullTicket) admitted() { t.release.Do(func() { <-t.k.slots }) }
 
-func (t *pullTicket) admitAfter(d time.Duration) {
+// waits is for a request that the peer will hold.
+func (t *pullTicket) waits() {
+	t.b.mu.Lock()
+	d := pullAdmitMax
+	if t.k.answer > 0 {
+		d = min(max(2*t.k.answer, pullAdmitMin), pullAdmitMax)
+	}
+	t.b.mu.Unlock()
 	time.AfterFunc(d, t.admitted)
+}
+
+// answeredIn notes how long a request that asked for no wait took. A slower
+// answer counts at once, a faster one by half.
+func (t *pullTicket) answeredIn(d time.Duration) {
+	t.b.mu.Lock()
+	defer t.b.mu.Unlock()
+	t.k.answer = max(d, (t.k.answer+d)/2)
 }
 
 func (t *pullTicket) cancel() {
