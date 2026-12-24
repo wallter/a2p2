@@ -62,19 +62,11 @@ func wakeHint(harness, id string, st node.AgentIdentity) string {
 			return "If your shell tells its end, " + hint + " Else call inbox between steps."
 		}
 		return "After reading, " + hint
-	case "codex":
-		return "If no watcher runs: `" + cmd + " --watch --notify-to ADAPTER` (" + codexRecipe + "). Else call inbox between steps."
-	case "hermes":
-		// Hermes puts a finished command's output into a user turn, where mail
-		// must not be. A wait whose output goes to /dev/null only signals.
-		return "After reading, run `" + cmd + " >/dev/null` (terminal: background, notify_on_complete). Exit 0: call inbox; 3: wait again. One-shot run: call inbox between steps."
-	case "opencode", "pi":
-		return "No automatic wake. Call inbox between steps."
+	case "codex", "hermes", "opencode", "pi":
+		return "Mail does not wake this session. Call inbox between steps."
 	}
 	return ""
 }
-
-const codexRecipe = "github.com/wallter/a2p2/blob/main/docs/HARNESSES.md#codex-wake"
 
 const hookWakeHint = "Addressed mail wakes this session when it is idle. Start no `a2p2 wait`, unless this session skips permission prompts."
 
@@ -174,8 +166,13 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 		out["listener"] = l.Text()
 	}
 	how := wakeHint(sh.harness, id, st.AgentIdentity)
-	if sh.hookWakes != nil && sh.hookWakes() && !st.AllRoomsAtNone() && sh.hookFinds(ctx, id) {
-		how = hookWakeHint
+	if sh.hookWakes != nil {
+		switch on, note := sh.hookWakes(); {
+		case on && !st.AllRoomsAtNone() && sh.hookFinds(ctx, id):
+			how = hookWakeHint
+		case note != "":
+			how = strings.TrimSpace(note + " " + strings.TrimPrefix(how, "Mail does not wake this session. "))
+		}
 	}
 	if how != "" {
 		out["wake"] = how

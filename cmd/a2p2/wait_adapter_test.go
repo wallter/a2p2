@@ -122,7 +122,7 @@ func TestAWatchRefusesAnAdapterItCannotRun(t *testing.T) {
 func TestWakeAdapterDeadline(t *testing.T) {
 	t.Parallel()
 	path := wakeAdapter(t, "exec sleep 20")
-	if err := deliverWake(t.Context(), path, 100*time.Millisecond, io.Discard); !errors.Is(err, context.DeadlineExceeded) || exitCode(err) != 2 {
+	if err := runWake(t.Context(), 100*time.Millisecond, io.Discard, path, harness.WakePrompt); !errors.Is(err, context.DeadlineExceeded) || exitCode(err) != 2 {
 		t.Fatalf("want deadline error with exit 2, got %v", err)
 	}
 }

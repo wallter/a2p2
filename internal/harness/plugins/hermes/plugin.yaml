@@ -1,0 +1,5 @@
+# written by a2p2 install; a2p2 uninstall removes it
+name: a2p2
+version: 1.0.0
+description: Mail wakes an idle session
+provides_hooks: [pre_llm_call, on_session_end]

@@ -507,9 +507,8 @@ you pass `--allow-secret`. It is a guard rail and does not catch everything.
   [harness notes](docs/HARNESSES.md) list: Claude Code asks unless you
   allowed the tool, a headless Codex run refuses the call, and
   Antigravity's headless runs deny MCP tools that are not allowed.
-  OpenCode's default agent runs every tool without asking, and Pi runs
-  bash commands, the skill's `a2p2 send` among them, without asking (read
-  from Pi's README, not run); a2p2 does not change either.
+  OpenCode's default agent and Pi run every tool without asking; a2p2 does
+  not change either.
 - a2p2 writes no tool approval to Codex. A person who wants Codex to run
   a2p2's tools without prompts — headless `codex exec` needs this — adds
   the line the install report gives by hand:
@@ -522,13 +521,15 @@ you pass `--allow-secret`. It is a guard rail and does not catch everything.
   replace or remove it, and leave it as it is if it changed since they
   read it. The instant between that read and the rename remains, since no
   harness takes a lock a2p2 could also take.
-- Pi's skill tells the model to send text only through a heredoc with a
-  quoted end word, so bash runs nothing in it. Earlier skills put the text
-  in double quotes, where bash runs `$(...)` and backticks: a peer's text
-  that a model copied could run a command as you. The end word has eight
-  random hex digits chosen at install, so a peer cannot know the line that
-  would end the heredoc early. A model that ignores the skill can still
-  run text in the shell. `a2p2 doctor` fails a skill an older a2p2 wrote.
+- The hooks and plugins that wake an idle session give it one fixed sentence,
+  never a word, name or count from a peer. But a peer's mail then starts a turn
+  nobody asked for. So by default a2p2 wakes only sessions that ask for
+  permission, as far as the harness tells it
+  ([what is seen](docs/HARNESSES.md#waking-antigravity)). `"wake": "off"` in
+  `config.json` stops waking.
+- To wake Antigravity, a process keeps the session's token
+  (`ANTIGRAVITY_CSRF_TOKEN`) in its environment, where programs running as you can
+  read it, as in `agy`'s own hooks. a2p2 never writes or prints it.
 - Hooks and MCP entries name the a2p2 binary by its path, and run it as
   you. Install refuses a binary in a temporary directory or Go's build
   cache, one that it or a directory above it lets every user change, and
@@ -554,6 +555,9 @@ daemon and the CLI make these connections and no others:
   ask this machine to connect back to the address the member's own
   request came from, on at most two ports and by the same rule, for a TLS
   handshake and no request.
+- To the address `agy` gives its own hooks, while a process waits to wake that
+  session: a TCP connection every few seconds that sends nothing, to see that
+  `agy` still runs.
 - Never to your router: a2p2 asks no router to forward a port.
 - To an address you name: `a2p2 net check HOST:PORT` and `a2p2 net check
   --invite` make a TCP connection and a TLS handshake from the CLI under

@@ -21,7 +21,12 @@ type fileAdapter struct {
 	same  func(a, b []byte) bool
 	find  func(o Options) (found bool, command string, err error)
 	notes []string
+
+	plugin []pluginFile
+	todo   func(o Options) string // what the person must do before the plugin runs, or ""
 }
+
+const restartNote = "start a new session: one that is open has neither the tools nor the wake"
 
 var adapters = map[string]fileAdapter{
 	"opencode": opencodeAdapter,
@@ -61,6 +66,9 @@ func (a fileAdapter) install(name string, o Options) (string, error) {
 	if path, err = resolve(path); err != nil {
 		return "", err
 	}
+	if _, _, err := a.pluginState(o); err != nil { // before anything changes
+		return "", err
+	}
 	orig, existed, err := readMaybe(path)
 	if err != nil {
 		return "", err
@@ -90,18 +98,34 @@ func (a fileAdapter) install(name string, o Options) (string, error) {
 			}
 		}
 	}
-	if existed && bytes.Equal(b, orig) {
-		return strings.Join(append(rep, fmt.Sprintf("%s already up to date in %s", a.what, path)), "\n"), nil
-	}
-	rep = append(rep, fmt.Sprintf("%swrite %s in %s (%s)", p, a.what, path, o.Binary))
-	if !o.DryRun {
-		if err := saveRecorded(path, existed, orig, b, true); err != nil {
-			return "", err
+	same := existed && bytes.Equal(b, orig)
+	if same {
+		rep = append(rep, fmt.Sprintf("%s already up to date in %s", a.what, path))
+	} else {
+		rep = append(rep, fmt.Sprintf("%swrite %s in %s (%s)", p, a.what, path, o.Binary))
+		if !o.DryRun {
+			if err := saveRecorded(path, existed, orig, b, true); err != nil {
+				return "", err
+			}
+		}
+		if existed {
+			rep = append(rep, "the file as it was before a2p2 first changed it is kept at "+path+bakSuffix+
+				" until uninstall restores it")
 		}
 	}
-	if existed {
-		rep = append(rep, "the file as it was before a2p2 first changed it is kept at "+path+bakSuffix+
-			" until uninstall restores it")
+	plugin, err := a.writePlugin(rec, o)
+	if err != nil {
+		return "", err
+	}
+	if plugin != "" {
+		rep = append(rep, plugin)
+	} else if same {
+		return strings.Join(rep, "\n"), nil
+	}
+	if a.todo != nil && !o.DryRun {
+		if todo := a.todo(o); todo != "" {
+			rep = append(rep, todo)
+		}
 	}
 	return strings.Join(append(rep, a.notes...), "\n"), nil
 }
@@ -165,6 +189,11 @@ func (a fileAdapter) uninstall(name string, o Options) (string, error) {
 	if len(rep) == 0 {
 		rep = append(rep, "no "+a.what+" found in "+path)
 	}
+	gone, err := a.removePlugin(rec, o)
+	if err != nil {
+		return "", err
+	}
+	rep = append(rep, gone...)
 	more, err := restoreRecorded(path, cur, disk, onDisk, existed && a.empty(cur), a.same, o.DryRun)
 	if err != nil {
 		return "", err
@@ -192,7 +221,7 @@ func (c *Check) checkLaunch(command, binary string, err error, success string) {
 	switch {
 	case errors.Is(err, errDisabled):
 		c.Info, c.Fix = err.Error(), "Enable the server in the harness if you want to use it."
-	case errors.Is(err, errMCPArgs), errors.Is(err, errSkillChanged):
+	case errors.Is(err, errMCPArgs):
 		c.Info = err.Error()
 	case err != nil:
 		c.Info = "cannot read the configuration: " + err.Error()

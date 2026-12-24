@@ -12,7 +12,9 @@ import (
 	"github.com/wallter/a2p2/internal/localapi"
 )
 
-const WakePrompt = "[a2p2] Check inbox. Confirm reviewed pages. Resume quietly."
+// WakePrompt is all that a wake puts into a session, whatever the harness. No
+// other place holds the text; the prompt hook knows such a turn by it.
+const WakePrompt = "[a2p2] Check your mail: call the a2p2 inbox tool."
 
 type hookInput struct {
 	Cwd        any `json:"cwd,case:strict"`
@@ -23,6 +25,7 @@ type hookInput struct {
 	Mode       any `json:"permission_mode,case:strict"`
 	Invocation any `json:"invocationNum,case:strict"`
 	LastInput  any `json:"lastUserInput,case:strict"`
+	Transcript any `json:"transcript_path,case:strict"`
 	Session    any `json:"session_id,case:strict"`
 	Chat       any `json:"conversationId,case:strict"` // agy's session_id
 }
@@ -87,13 +90,18 @@ func HookWith(ctx context.Context, c *localapi.Client, name, event, label string
 		if name == "agy" && event == "PreInvocation" {
 			said = in.LastInput
 		}
-		if prompt, _ := said.(string); strings.TrimSpace(prompt) == WakePrompt {
+		prompt, _ := said.(string)
+		if strings.TrimSpace(prompt) == WakePrompt {
+			return nil
+		}
+		if name == "claude" && strings.HasPrefix(prompt, hookTurn) && strings.Contains(prompt, WakePrompt) {
+			if why := refuseWake(in, wake); why != "" {
+				_ = json.NewEncoder(stdout).Encode(map[string]string{"decision": "block", "reason": why})
+			}
 			return nil
 		}
 	}
-	mode, _ := in.Mode.(string)
-	wakes := name == "claude" && Wakes(wake, mode)
-	if event == WakeEvent && !wakes {
+	if mode, _ := in.Mode.(string); event == WakeEvent && !Wakes(name, wake, mode) {
 		return nil
 	}
 	var u localapi.Unread

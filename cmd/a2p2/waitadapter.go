@@ -42,7 +42,7 @@ func (c *cmd) watchMail(w *mailWait, path string) error {
 			news = news || !told[e]
 		}
 		if news {
-			err := deliverWake(ctx, path, adapterFor, c.stderr())
+			err := runWake(ctx, adapterFor, c.stderr(), path, harness.WakePrompt)
 			if err != nil {
 				if failures++; exitCode(err) != 1 {
 					return err
@@ -71,10 +71,11 @@ func (c *cmd) watchMail(w *mailWait, path string) error {
 	}
 }
 
-func deliverWake(parent context.Context, path string, timeout time.Duration, errOut io.Writer) error {
+// runWake runs the program that starts a turn, and says if it is not certain that it did.
+func runWake(parent context.Context, timeout time.Duration, errOut io.Writer, path string, args ...string) error {
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, path, harness.WakePrompt)
+	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Stderr = errOut
 	if err := cmd.Run(); err != nil {
 

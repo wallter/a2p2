@@ -133,7 +133,7 @@ var startDaemon = func(home string) (<-chan error, error) {
 	defer logf.Close()
 	cmd := daemonCmd(exe, home)
 	cmd.Stdout, cmd.Stderr = logf, logf
-	if cmd, err = startDetached(cmd); err != nil {
+	if cmd, err = StartDetached(cmd); err != nil {
 		return nil, fmt.Errorf("start daemon: %w", err)
 	}
 

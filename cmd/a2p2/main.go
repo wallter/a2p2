@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -145,9 +146,12 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		if cwd == "" {
 			cwd, _ = os.Getwd()
 		}
-		wakes := func() bool {
+		wakes := func() (bool, string) {
 			cfg, err := daemon.LoadConfig(c.home)
-			return err == nil && *h == "claude" && harness.Wakes(cfg.Wake, "") && harness.WakeInstalled(harness.Options{})
+			if err != nil || !harness.WakeInstalled(*h, harness.Options{}) {
+				return false, ""
+			}
+			return harness.Wakes(*h, cfg.Wake, ""), harness.SettingNote(*h, cfg.Wake, "")
 		}
 		return mcpshim.Run(ctx, cl, ready, *h, *label, cwd, *lead, version, harness.ServerSession(*h), wakes, newDaemonStarter(ctx, cl, c.home).ensure)
 
@@ -172,20 +176,29 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		if daemon.CheckHome(c.home) != nil {
 			return nil
 		}
-		if _, err := os.Lstat(daemon.SockPath(c.home)); err != nil && *ev != harness.WakeEvent {
-			return nil
-		}
 		cfg, err := daemon.LoadConfig(c.home)
 		if err != nil {
 			cfg.Wake = daemon.WakeOff
 		}
 		cl := daemon.Client(c.home)
 		if *ev == harness.WakeEvent {
-			return c.hookWake(cl, c.hookAgent(cl, *h, cfg.Wake))
+			agent, call := c.hookAgent(cl, *h, cfg.Wake)
+			return c.hookWake(cl, *h, agent, call)
 		}
 		hctx, cancel := context.WithTimeout(ctx, hookCallFor)
 		defer cancel()
-		_ = harness.HookWith(hctx, cl, *h, *ev, *c.as, cfg.Wake, c.stdin(), out)
+		stdin := c.stdin()
+		if *h == "agy" {
+			in, ok := readInput(hctx, stdin, hookCallFor)
+			if !ok {
+				return nil
+			}
+			if c.agyHook(*ev, cfg.Wake, in); *ev == harness.StoppedEvent {
+				return nil
+			}
+			stdin = bytes.NewReader(in)
+		}
+		_ = harness.HookWith(hctx, cl, *h, *ev, *c.as, cfg.Wake, stdin, out)
 		return nil
 
 	case "install", "uninstall":

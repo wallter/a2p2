@@ -277,9 +277,9 @@ default.
   the exit code tells, and the mail stays unread and new for `inbox`.
 - `wait --watch --notify-to PATH [--as LABEL] [filters]` (D120, D127) runs the
   named executable for each batch of new mail, until it is stopped. The two flags go
-  together, and not with `--wait` or `--json`. The program gets one argument, the fixed line
-  `[a2p2] Check inbox. Confirm reviewed pages. Resume quietly.`, and no
-  mail text. Its exit 0 accepts the prompt. Exit 2, 30 seconds without an end
+  together, and not with `--wait` or `--json`. The program gets one argument, a fixed
+  sentence that sends the agent to its inbox (`harness.WakePrompt`), and no mail
+  text. It should pass that argument on, not compare it. Its exit 0 accepts the prompt. Exit 2, 30 seconds without an end
   and an end by signal mean that delivery is uncertain
   (D142, D144): the watch ends with exit 2, so that no prompt is sent twice.
   Any other exit, or no start, is tried again after five seconds; the fifth
