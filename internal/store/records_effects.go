@@ -172,6 +172,9 @@ func (s *Store) ExpireText(ctx context.Context, now time.Time, undecided func(*R
 				err = tx.QueryRow(`SELECT total_changes()`).Scan(&after)
 				stateOf(tx).nothing = after == before
 			}
+			for _, n := range stateOf(tx).notes {
+				readingChanged(tx, textsEnded, n.room)
+			}
 		}()
 		if err := pruneClientRefs(tx, now); err != nil {
 			return err

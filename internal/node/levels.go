@@ -57,7 +57,7 @@ func (v *roomView) unconfirmed(g *agentState, agent string, r *rec) (bool, error
 // forAgent visits every message to the agent since its time in the room began,
 // also those that the walk of the inbox passed.
 func (v *roomView) forAgent(g *agentState, agent string, fn func(*rec) error) error {
-	mail, done := v.openMail(agent)
+	mail, done := v.openMail(agent, g.version)
 	defer done()
 	for _, s := range v.streams {
 		k := streamKey{s.Author, s.Epoch}
@@ -217,8 +217,8 @@ func (m *Machine) countSkipped(ctx context.Context, room, agent string) (n int, 
 				return err
 			})
 		}
-		if sure && (err == nil || errors.Is(err, errCounted)) {
-			v.noteKeptOut(agent, size, n)
+		if sure && ctx.Err() == nil && (err == nil || errors.Is(err, errCounted)) {
+			v.noteKeptOut(g, size, n)
 		}
 		return err
 	})

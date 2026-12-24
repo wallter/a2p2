@@ -90,7 +90,8 @@ deletes withdrawn text when it stores the withdraw [R6].
 **The starts of streams.** Every start of a daemon begins a stream in each
 room it writes in, and every view of a room needs the first record of each:
 its time and the streams it goes on from. The store keeps those links in
-memory by record id, for at most 55,000 streams (`startsMax`, about 8 MiB).
+memory by record id, at most 8 MiB of them (`startsMax`), each charged what it
+holds: a first record may link up to 100 streams.
 The id is the hash of the header that holds them, so they are never out of
 date (`TestTheStartOfAStreamIsDecodedOnceAndAgainOnlyAfterARestart`).
 

@@ -259,7 +259,7 @@ func applyAccess(tx *sql.Tx, room string, a Access) error {
 			return err
 		}
 
-		ss, err := (&Reader{tx: tx}).Streams(room)
+		ss, err := (&Reader{tx: tx}).streamRows(room)
 		if err != nil {
 			return err
 		}

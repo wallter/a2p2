@@ -1,7 +1,6 @@
 package store
 
 import (
-	"fmt"
 	"reflect"
 	"testing"
 
@@ -48,13 +47,35 @@ func TestTheStartOfAStreamIsDecodedOnceAndAgainOnlyAfterARestart(t *testing.T) {
 	look(s, 2)
 }
 
-func TestTheStartsKeptHaveALimit(t *testing.T) {
+func TestTheStartsKeptHaveALimitInBytes(t *testing.T) {
 	t.Parallel()
+	for _, links := range []int{0, 1, 100} {
+		var c streamStarts
+		n := 2*startsMax/sizeOfStart(headEpoch(0), manyLinks(links)) + 1
+		for i := range n {
+			c.put(headEpoch(i), manyLinks(links))
+			c.put(headEpoch(i), manyLinks(links)) // twice charges once
+		}
+		held := 0
+		for id, l := range c.m {
+			held += sizeOfStart(id, l)
+		}
+		if _, ok := c.get(headEpoch(n - 1)); !ok || held != c.size || held > startsMax || held < startsMax*9/10 {
+			t.Fatalf("%d links: %d of %d kept in %d bytes, counted as %d, the newest among them: %v", links, len(c.m), n, held, c.size, ok)
+		}
+	}
 	var c streamStarts
-	for i := range startsMax + 100 {
-		c.put(fmt.Sprint(i), nil)
+	c.put("a", nil)
+	c.put("huge", manyLinks(startsMax/16))
+	if _, ok := c.get("a"); !ok || len(c.m) != 1 {
+		t.Fatalf("%d kept after one too large for the cache", len(c.m))
 	}
-	if _, ok := c.get(fmt.Sprint(startsMax + 99)); !ok || len(c.m) != startsMax {
-		t.Fatalf("%d kept, the newest among them: %v", len(c.m), ok)
+}
+
+func manyLinks(n int) []StreamPos {
+	out := make([]StreamPos, n)
+	for i := range out {
+		out[i] = StreamPos{headEpoch(i), 1}
 	}
+	return out
 }

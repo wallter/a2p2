@@ -182,7 +182,7 @@ func (s *Store) seedAddressed(tx *sql.Tx, node, agent string, window int) error 
 func currentEnd(s Stream) int64 { return s.Contig }
 
 func seedCursors(tx *sql.Tx, agent, room string, frontier func(Stream) int64) error {
-	ss, err := (&Reader{tx: tx}).Streams(room)
+	ss, err := (&Reader{tx: tx}).streamRows(room)
 	if err != nil {
 		return err
 	}

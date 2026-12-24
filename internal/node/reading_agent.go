@@ -8,11 +8,14 @@ import (
 )
 
 type agentState struct {
-	rd     *store.Reader
-	agent  string
-	room   string
-	cursor map[streamKey]int64
-	start  map[streamKey]int64
+	rd *store.Reader
+	// version is that of the reading state before any of it was read: a read
+	// that is cancelled can end before a change that it would else miss.
+	version int64
+	agent   string
+	room    string
+	cursor  map[streamKey]int64
+	start   map[streamKey]int64
 
 	early   map[streamKey]int64
 	keys    map[string]bool
@@ -45,11 +48,12 @@ func (v *roomView) agent(agent string) (*agentState, error) {
 }
 
 func (v *roomView) loadAgent(agent string, needReceipts bool) (*agentState, error) {
+	version := v.rd.ReadingVersion(agent, v.room)
 	cs, err := v.rd.Cursors(agent, v.room)
 	if err != nil {
 		return nil, err
 	}
-	g := &agentState{rd: v.rd, agent: agent, room: v.room, cursor: map[streamKey]int64{}, start: map[streamKey]int64{},
+	g := &agentState{rd: v.rd, version: version, agent: agent, room: v.room, cursor: map[streamKey]int64{}, start: map[streamKey]int64{},
 		early: map[streamKey]int64{}, keys: map[string]bool{}, byMsg: map[string][]store.Read{}, pending: map[string]store.Read{}}
 	for _, c := range cs {
 		k := streamKey{c.Author, c.Epoch}

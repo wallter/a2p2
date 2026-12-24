@@ -64,11 +64,10 @@ type mailWord struct {
 	idle  uint64 // nothing until the agent's reading state changes
 }
 
-// openMail returns what is known of the agent's mail in the room of v, held for
-// the caller alone until it calls done.
-func (v *roomView) openMail(agent string) (m *roomMail, done func()) {
+// openMail returns what is known of the agent's mail in the room of v as of the
+// version, held for the caller alone until it calls done.
+func (v *roomView) openMail(agent string, version int64) (m *roomMail, done func()) {
 	x, key := v.mail, mailKey{agent, v.room}
-	version := v.rd.ReadingVersion(agent, v.room)
 	x.mu.Lock()
 	if m = x.rooms[key]; m == nil || m.gen != v.gen {
 		m = &roomMail{index: x, gen: v.gen, version: version, silent: -1, streams: map[streamKey]*streamMail{}}
@@ -186,8 +185,11 @@ func (v *roomView) keptOutAt(agent string, size store.RoomSize) (int, bool) {
 	return m.keptOut.n, true
 }
 
-func (v *roomView) noteKeptOut(agent string, size store.RoomSize, n int) {
-	m, done := v.openMail(agent)
+func (v *roomView) noteKeptOut(g *agentState, size store.RoomSize, n int) {
+	if v.expiry.clockOnly {
+		return // a clock set back gives a text back
+	}
+	m, done := v.openMail(g.agent, g.version)
 	defer done()
 	m.keptOut = keptOut{known: true, n: n, size: size, until: v.expiry.next}
 }

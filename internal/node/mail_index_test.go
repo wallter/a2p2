@@ -592,10 +592,68 @@ func TestTheCountOfMailLeftOutIsKeptUntilSomethingChangesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	count(2, true)
-	r.level("bob", store.LevelAll)
+	r.level("bob", store.LevelNone) // no record comes with it
+	count(2, true)
+	count(2, false)
 	r.level("bob", store.LevelAddressed)
 	r.send("alice", Draft{Text: "four"})
 	count(3, true)
 	r.now = r.now.Add(store.Retention)
 	count(0, true)
+	count(0, true) // the clock may be set back until a pruning pass
+}
+
+func countLeftOut(t *testing.T, r *rig, want int) {
+	t.Helper()
+	if n, err := r.m.countSkipped(t.Context(), mRoom, "bob"); err != nil || n != want {
+		t.Fatalf("counted %d (%v), want %d", n, err, want)
+	}
+}
+
+// A cancelled read gives up the database, so the level can change before the
+// read publishes its count: that count must not pass for the new level's.
+func TestACountOfACancelledReadIsNotTakenForANewerLevel(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.level("bob", store.LevelNone)
+	r.send("alice", Draft{Text: "one"})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	_ = r.m.readView(ctx, mRoom, func(v *roomView) error {
+		size, err := v.rd.RoomSize(mRoom)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := v.loadForEntries(); err != nil {
+			t.Fatal(err)
+		}
+		g, err := v.agent("bob")
+		if err != nil {
+			t.Fatal(err)
+		}
+		cancel()
+		if _, err := r.m.st.SetLevels(t.Context(), "bob", []string{mRoom}, store.LevelAll,
+			func(*store.Reader, string) ([]string, error) { return nil, nil }); err != nil {
+			t.Fatal(err)
+		}
+		v.noteKeptOut(g, size, 1)
+		return nil
+	})
+	countLeftOut(t, r, 0)
+}
+
+// Pruning ends a text for good, also if the clock is then set back.
+func TestAPrunedTextLeavesTheCountThoughTheClockIsSetBack(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.level("bob", store.LevelAddressed)
+	r.send("alice", Draft{Text: "one"})
+	countLeftOut(t, r, 1)
+	now := r.now
+	r.now = now.Add(store.Retention)
+	if err := r.m.Prune(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	r.now = now
+	countLeftOut(t, r, 0)
 }

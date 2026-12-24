@@ -267,7 +267,8 @@ The model comparison and the room tests check it against a walk without it.
 
 An empty inbox also says how many messages the agent's levels left out. The index keeps
 that count for each room until the room gets a record or a log entry, the reading state
-changes or a counted text ends
+changes or a counted text ends, by the clock or by pruning. A read that was cancelled or
+that met a text ended by the clock alone keeps no count
 (`TestTheCountOfMailLeftOutIsKeptUntilSomethingChangesIt`).
 
 ### Sending and replying
