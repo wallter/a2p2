@@ -8,6 +8,45 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+
+- Before an upgrade changes the database, the daemon copies it to
+  `before-upgrade-N.db` and keeps the copy for 14 days. If it cannot be made (a
+  full disk), nothing is upgraded and `daemon` exits 6. `a2p2 doctor` and the
+  daemon log say where it is and how to go back.
+- `a2p2 backup [FILE]` writes the home (database, machine key, config, stored
+  files) to one file, also while the daemon runs. `a2p2 backup --restore FILE`
+  fills an empty home from it.
+- `status`, `doctor` and the tool `peers` say when no messages pass because the
+  a2p2 of another machine speaks another version of the wire format, and which
+  machine to update. Before, it only looked quiet.
+- `whoami` and `status --agent` say in one line which messages you sent to
+  somebody by name got no answer (1 hour to 3 days).
+
+### Changed
+
+- A message reaches a waiting machine in one trip over the network, not three: 56
+  instead of 159 ms at a round trip of 100 ms. Both machines need this version for
+  it; others exchange messages as before.
+- You no longer have to stop a2p2 and copy `~/.a2p2` by hand before an upgrade. A
+  systemd unit of your own needs `RestartPreventExitStatus=4 5 6`.
+- Short lists show only rooms with something to say; the rest are counted.
+- `status` shows file sizes in one readable form. An unknown long flag is named
+  with two dashes.
+- The note that agents at the default level miss a post comes only when somebody
+  does.
+
+### Fixed
+
+- A message read before its list of files had arrived stays unread until the list
+  is there or is given up, and `a2p2 wait` tells of it again.
+- `send --replaces` accepts the same `--to` again and refuses only a change.
+- `send local hello` is refused like any other room name typed as the first word.
+
+### Removed
+
+- `a2p2 alerts`: use `a2p2 doctor`, and `a2p2 doctor --wait N` to wait.
+
 ## [0.20.1] - 2026-12-24
 
 Fixes one fault of v0.20.0: mail that `a2p2 wait` had only signalled was marked

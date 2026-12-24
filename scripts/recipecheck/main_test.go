@@ -75,11 +75,11 @@ func TestExamplesAgainstToolSchemasAndHelp(t *testing.T) {
 		`$ ack {}`:                         "missing",
 		`ack {}`:                           "missing",
 
-		`inbox {"room":"local","thread":"<id>"}`:                "thread ID selects",
-		`inbox {"peek":true,"limit":1}`:                         "omit limit",
-		`inbox {"level":"adressd"}`:                             "level is",
-		`inbox {"fetch":"<sha384>","max_bytes":1024}`:           "omit max_bytes",
-		`inbox {"max_bytes":128}`:                               "at least",
+		`inbox {"room":"local","thread":"<id>"}`:      "thread ID selects",
+		`inbox {"peek":true,"limit":1}`:               "omit limit",
+		`inbox {"level":"adressd"}`:                   "level is",
+		`inbox {"fetch":"<sha384>","max_bytes":1024}`: "omit max_bytes",
+		`inbox {"max_bytes":128}`:                     "at least",
 
 		`inbox {"recent":"many"}`:                         "wrong type",
 		`inbox {"recent":1.5}`:                            "wrong type",

@@ -175,7 +175,10 @@ new entries.
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
 | D199 | An early answer that wants a file is no spin | 2026-12-22 | current | [here](#d199) |
+| D223 | `alerts` becomes part of `doctor`; `whoami` names unanswered messages (supersedes D218 in part) | 2026-12-24 | current | [here](#d223) |
+| D222 | A copy before each upgrade, and `a2p2 backup` | 2026-12-24 | current | [here](#d222) |
 | D221 | An open MCP server replaces itself with the installed version | 2026-12-24 | current | [here](#d221) |
+| D220 | A waiting pull is answered with the new records; no runs, no wire 4 | 2026-12-24 | current | [here](#d220) |
 | D219 | What an inbox walk may skip is kept in memory | 2026-12-24 | current | [here](#d219) |
 | D218 | `join` turns networking on outbound only, short lists leave out quiet rooms, a refusal exits 1 (supersedes D104 and D190 in part) | 2026-12-24 | current | [here](#d218) |
 | D217 | The page puts first what needs the person (amends D185) | 2026-12-24 | current | [here](#d217) |
@@ -4533,6 +4536,22 @@ not go back); a table on disk (a write for each read); keeping decoded messages 
 text in memory and needs a rule for each way text ends).
 **Revisit if** agents with thousands of unread messages become common.
 
+<a id="d220"></a>
+## D220. A waiting pull is answered with the new records; no runs, no wire 4 (2026-12-24)
+
+**What.** A waiting pull says `push`. The answer that ends the wait is then the new records and the server's `sum`.
+If the requester's own `sum` equals it, the exchange is over; if not, an ordinary round follows. The wire version
+stays 3: old servers ignore the field. What the server must remember for this is shared by the peers of a room that
+hold the same, and bounded (`PushMemoryBytes`, 8 MiB); without it the ordinary
+round answers. A 404 on a pull path is shown to the person as "another version".
+**Why.** A message took three legs to a machine that already waited: at 100 ms round trip 167 ms, now 56 to 62 ms.
+**Rejected.** Runs (one signature for many records): nine new rules for one removed, a refused record holds back the
+good ones before it, and a record no longer proves itself alone; three quarters of the time came from parallel checks.
+Wire 4: nothing left that needs it. Holding back the records of others from the first request, against the copies
+sent about three times too often where all listen: it halves them (10 to 5 with 4 machines), but doubles the delay
+through a machine that only dials out and needs exceptions for `seen` and for waiting.
+**Revisit if** rooms with many listening machines send much, or something else needs a new wire version.
+
 <a id="d221"></a>
 ## D221. An open MCP server replaces itself with the installed version (2026-12-24)
 
@@ -4544,3 +4563,29 @@ file. The call that met the new version is answered by the new program.
 bookkeeping of open requests and a replayed `initialize`. State in the environment: too small for the bytes, and other programs of the user
 can read it. Going over while idle: needs a timer and a watch, and nobody notices an old idle server.
 **Revisit if** Windows needs it, or the MCP SDK can no longer start a session from a saved state (`ServerSessionOptions.State`).
+
+<a id="d222"></a>
+## D222. A copy before each upgrade, and `a2p2 backup` (2026-12-24)
+
+**What.** Before a schema step the daemon writes `before-upgrade-N.db` (SQLite's online backup, 0600, synced) or
+refuses to upgrade; all due steps are one transaction; only the newest is kept, 14 days (a constant).
+`a2p2 backup [FILE]` tars a snapshot, `config.json`, `blobs/` and the key; `--restore` takes an empty home.
+**Why.** An older version refuses a newer database, and the only way back was a copy the person had to remember.
+**Rejected.** A documented `tar -x`: it cannot hold the home's lock, so a daemon started by an open session can
+make a new key and database under it, and an old log beside a restored database corrupts it. `VACUUM INTO`: it
+may renumber rowids, which the newest-records window needs in order. A local API call: not needed. A config key for the days.
+**Revisit if** homes grow so large that the copy delays a start past the client's 30 s.
+
+<a id="d223"></a>
+## D223. `alerts` becomes part of `doctor`; `whoami` names unanswered messages (2026-12-24)
+
+**What.** `a2p2 alerts` is removed. `a2p2 doctor` lists what waits for the person, and
+`doctor --wait N` waits for it. `whoami` has one sentence, `unanswered`, about messages sent
+to somebody by name that got no answer (1 hour to 3 days). Short lists show only rooms with
+something to say; `status` also shows shared ones.
+**Why.** One place for "what needs me and what do I do". An agent that asked and got no
+answer was not told.
+**Rejected.** Keeping both commands; dropping the wait (the notification recipe needs it);
+notes in `inbox` and `wait` (noise at each read).
+**Revisit if** a script needs the alert objects (the local API route `alerts` still gives
+them), or agents ignore the sentence.
