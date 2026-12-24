@@ -218,3 +218,30 @@ func TestDelayedRemovalPreservesReadmittedAddress(t *testing.T) {
 		t.Fatalf("stored %v", got)
 	}
 }
+
+func TestTheNoteOfAnotherVersionEndsWithAGoodPullOrTheMembership(t *testing.T) {
+	t.Parallel()
+	st, err := store.Open(filepath.Join(t.TempDir(), "book.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	b, err := LoadAddrBook(t.Context(), st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.OtherVersion(wNode)
+	b.Keep(func(string) bool { return true })
+	if !b.HasOtherVersion(wNode) {
+		t.Fatal("the note of a member is gone")
+	}
+	b.Keep(func(string) bool { return false })
+	if b.HasOtherVersion(wNode) {
+		t.Fatal("the note of a machine that is no member stays")
+	}
+	b.OtherVersion(wNode)
+	b.SameVersion(wNode)
+	if b.HasOtherVersion(wNode) {
+		t.Fatal("the note stays after a good pull")
+	}
+}

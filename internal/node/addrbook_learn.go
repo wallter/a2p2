@@ -14,7 +14,8 @@ func LoadAddrBook(ctx context.Context, st *store.Store) (*AddrBook, error) {
 	if err != nil {
 		return nil, err
 	}
-	b := &AddrBook{m: map[string]*bookEntry{}, st: st}
+	b := NewAddrBook()
+	b.st = st
 	for _, a := range rows {
 		e := b.m[a.Node]
 		if e == nil {

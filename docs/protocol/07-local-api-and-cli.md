@@ -398,6 +398,9 @@ default.
   two-second timeout. It never starts a daemon. Both open and closed
   exit 0. JSON contains `agent` and an explicit boolean `listening`, and `listener`.
   A missing daemon or unknown label fails with no stdout. A wait may belong to any session sharing this label.
+- `status` (also with `--json`, `other_version`), `doctor` and `peers` say of
+  a machine that speaks another wire version that no messages pass, that
+  they wait, and that the older a2p2 needs an update.
 - `status` says of each other machine when it last heard from it, and of
   one whose last attempt failed or that it has not heard from for an
   hour: "not answering since <time>; a2p2 net check tries

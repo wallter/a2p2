@@ -12,7 +12,7 @@ A round opens with:
  "log":{"heads":["<entry id>",…],"extra":["<entry id>",…],"entries":[{"h":…,"s":…}]},
  "offer":[{"h":…,"s":…,"b":…}],"offer_more":true,
  "addrs":["192.0.2.4:7443"],
- "wait_ms":60000}
+ "wait_ms":60000,"push":true}
 ```
 
 and continues with:
@@ -37,6 +37,7 @@ and continues with:
 | `addrs` | requester's addresses | ≤ 8, each ≤ 255 bytes |
 | `peers` | `true`, only with `sum`: asks for `peers` in the answer. Sent when the requester has no address for some current member, and otherwise at most once an hour per peer | |
 | `wait_ms` | 0 to 60,000; only with `sum` | |
+| `push` | `true`, only with `wait_ms`: the answer that ends the wait may be a push (4.2). A server that does not know the field ignores it | |
 
 Exactly one of `sum`, or `snap` with `detail`, is present. A continuing
 request carries neither `wait_ms` nor `peers`. Keys are spelled exactly at
@@ -66,6 +67,13 @@ or
  "peers":[{"node":"<node id>","addrs":["…"],"seen":"<time>"}]}
 ```
 
+or, when it ends a wait of a request with `push`, a *push*: the new records
+themselves
+
+```json
+{"v":3,"sum":"<96 hex>","log":{"heads":[…],"extra":[…]},"page":[{"h":…,"s":…,"b":…}]}
+```
+
 and to a continuing request
 
 ```json
@@ -80,10 +88,10 @@ and to a continuing request
 | `same` | nothing to exchange (4.3); carries no entries | |
 | `authors` | the server's `Admitted` set | ≤ 1,024 |
 | `digests` | one for each author in `authors` the server holds anything of | ≤ 1,024 |
-| `sum` | the server's summary hash; must equal the hash recomputed from `digests` | |
+| `sum` | the server's summary hash; must equal the hash recomputed from `digests`; in a push, the hash of what the server holds as the page is built | |
 | `detail` | the server's detail for exactly the authors of the request's `detail` | |
 | `log.entries` | not at or before the request's `log.heads`, not in its `log.extra`: accepted in causal order, then held and refused as evidence | ≤ 256, cut by bytes too; `log.more` |
-| `page` | for the authors of the request's `detail` that are in the server's `Admitted` [R3] (4.4 step 8) | ≤ 512 records |
+| `page` | for the authors of the request's `detail` that are in the server's `Admitted` [R3] (4.4 step 8); in a push never empty | ≤ 512 records |
 | `more` | page cut at a limit | |
 | `peers` | other members with addresses; only when the request asked, with a `same` answer or a digests answer | ≤ 64 |
 
@@ -157,6 +165,11 @@ log, subject to the ordinary byte, entry and request limits.
    Two machines whose summaries differ for a lasting reason (one was
    admitted without history and holds headers where the other holds text)
    are therefore idle against each other after one round.
+   After a push the requester stores the page as any other. If its own
+   `sum` then equals the `sum` of the push, the exchange ends as after
+   `same`. Otherwise an ordinary round follows at once. A push is only a
+   short cut: a record that it misses, or that the requester refuses,
+   leaves the two sums different, and that round brings it.
 4. A cut page, offer or log batch justifies another request; only something
    stored, locally or as the other side acknowledges, counts as progress. A
    stream blocked by a refused record does not hold back other streams,

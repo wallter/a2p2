@@ -14,6 +14,7 @@
 | 8 | prune; build the response: `same`, or the digests answer, or for a continuing request the server's detail and the page for those authors: wanted text first, then later records per stream, predecessors and links first, stopping a stream at anything not sent, text only within the peer's current permission (section 3) | |
 | 9 | if `wait_ms` > 0 and the answer is `same`: hold until it would no longer be, or `wait_ms` passes | |
 | 10 | on release, repeat step 5; if anything was written since step 8, or text chosen for the page has passed its retention time, repeat step 8; the answer of a held request is always worked out again [RM2] | 403 `not_member` |
+| 11 | if the request has `push`, the answer is not `same` and has no log entries: answer with a push instead. The server remembers, in memory, what it held when it last knew that a peer needs nothing, and with which `sum` of the peer. If the request has another `sum`, or nothing readable is new since then, the answer of step 10 goes out | |
 
 Requester on 200: discard if the room's local generation changed since the
 request; otherwise in one transaction apply `log.entries`, then `page`
@@ -59,9 +60,13 @@ a refusal count.
 | 200 | | apply |
 | 400 | `bad_request` | back off |
 | 403 | `not_member` | see 4.4; the body is the same in every 403 case and says nothing about the room |
+| 404 | none: the machine has no such path, so it speaks another wire version | back off, and tell the person (DESIGN 11, "Another version") |
 | 413 | `too_large` | halve the offer and retry |
 | 429 | `rate_limited`, with `Retry-After` (seconds) | wait that long |
 | 503 | `unavailable`, with `Retry-After` | wait that long |
+
+A listener notes a member's `POST` to `/p/<other version>/pull` in the same
+way before it answers 404. A stranger's leaves no note.
 
 Error body: `{"error":"<code>","detail":"<≤ 200 bytes>"}`.
 

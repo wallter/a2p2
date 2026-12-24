@@ -69,6 +69,18 @@ keeps earlier reports for other authors, with their original dates.
 The test still counts reports it cannot compare, for example when
 the requester applied an opening reply before losing the page.
 
+**Push (D220).** A waiting pull is answered with the new records themselves,
+so a message reaches a machine that waits in one leg and one request, not
+three and two (`internal/node/pull_push.go`,
+`TestAWaitingPullIsAnsweredWithTheNewRecordInOneRequest`). The server remembers per
+room and peer what it held when the peer last needed nothing. It takes page
+and `sum` from one view of the store, and checks membership and permission
+as for any page. The requester compares the `sum` with its own: equal ends
+the exchange, anything else starts an ordinary round. So a push that is
+lost, cut or wrong, or a memory lost in a restart, costs that round and
+never a message. A record the peer refuses is pushed once. The delivery model
+has it too (its FINDINGS, "Push"). A change of the room log is not pushed.
+
 **First contact.** Two machines often join through the same admin and
 already have identical signed membership logs. The scheduler asks for
 the peer’s heads before sending entries when it has no observation of

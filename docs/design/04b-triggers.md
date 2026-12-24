@@ -169,9 +169,11 @@ and the dial budgets are left as they are, and back-off deadlines are
 compared by wall time so suspended time counts. Nothing selects a route or
 works around a VPN (D158). The constants are `SchedOpts` fields.
 
-**Cost.** At human pace a message costs about 3 requests on each side's
-link (the released wait, the offer or page, and the closing request), and
-a question and its answer about 4 a round. The budget makes no message
+**Cost.** At human pace a message to a machine that waits costs one request,
+the wait that the push ends. One from a machine that only dials out costs two:
+the abandoned wait and the offer. Where every machine listens, a record is
+still sent about three times as often as needed, as every machine that stores
+it offers it to its anchors at once (D220 says why that stays). The budget makes no message
 wait until it is spent:
 
 - Machine-speed ping-pong between two machines is paced: about 200 ms a

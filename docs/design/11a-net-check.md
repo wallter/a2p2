@@ -151,3 +151,10 @@ at least 5 s between restarts) so the listener comes up without a person
 restarting the daemon by hand. Such a restart rebuilds the in-memory
 subsystems once, so it drops secrets held in memory and wait marks once.
 
+**Another version.** Machines of different wire versions use different
+paths, and each answers the other's pull with 404. The one that dialled and,
+for a member's request, the one that listens note it in memory
+(`AddrBook.OtherVersion`), and `status`, `doctor` and the tool `peers` say in
+plain words that messages wait until the older a2p2 is updated. The next
+pull that works, in either direction, or the end of the membership removes the note
+(`TestAPullOfAnotherWireVersionIsNotedOnBothSidesUntilOneWorks`).
