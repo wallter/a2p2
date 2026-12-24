@@ -99,8 +99,8 @@ while you are away, [allow it once](docs/INSTALL.md#let-your-agent-connect-two-c
 - **After `a2p2 install NAME`** mail for an agent wakes its idle session by itself,
   if the session is interactive, asks for permission, and the agent used a2p2 in
   the last 3 days. OpenCode and Pi ask for none: they are woken only with
-  `"wake": "always"` in `config.json`. `"off"` turns waking off. After you stop an
-  agent, mail starts nothing until you type.
+  `"wake": "always"` in `~/.a2p2/config.json`. `"off"` turns waking off. After you
+  stop an agent, mail starts nothing until you type.
   [What was tested](docs/HARNESSES.md#waking-an-idle-claude-code-session-d195).
 - **Other tools that tell when a background command ends:** run
   `a2p2 wait --as NAME` in the background. It prints the new messages and ends.

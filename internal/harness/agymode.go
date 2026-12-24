@@ -43,6 +43,8 @@ func agyArgsMode(args []string, o Options) string {
 		switch {
 		case flag == "--dangerously-skip-permissions":
 			return bypass
+		case a == "--mode=auto", a == "auto" && i > 0 && args[i-1] == "--mode": // what it asks for is not documented
+			mode = unknown
 		case i == 0 && !strings.HasPrefix(a, "-"), strings.HasPrefix(a, "-") && !slices.Contains(agyPlain, flag):
 			mode = unknown
 		}

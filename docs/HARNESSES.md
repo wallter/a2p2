@@ -456,7 +456,7 @@ a system message. The rules are those of the others, and:
 |---|---|
 | `agy` with ordinary flags, and `toolPermission` absent (`agy`'s documentation says it then asks), `request-review`, `strict` or `proceed-in-sandbox` | woken |
 | `--dangerously-skip-permissions`, or `toolPermission` `always-proceed` | not woken |
-| Unknown: another value, a file that is not JSON, `--settings`, `--remote-agent`, a shared `agy server`, or no `agy` process above the hook | not woken |
+| Unknown: another value, a file that is not JSON, `--mode auto`, `--settings`, `--remote-agent`, a shared `agy server`, or no `agy` process above the hook | not woken |
 
 `"wake": "always"` wakes them all. `whoami` in the session and `a2p2 doctor` say
 which it is; `doctor` sees only the settings. Rules under `permissions.allow` are not

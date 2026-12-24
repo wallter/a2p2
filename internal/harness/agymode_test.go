@@ -12,7 +12,9 @@ import (
 func TestAgyAsksForPermissionOnlyIfItsCommandLineAndSettingsSaySo(t *testing.T) {
 	for _, x := range []struct{ args, settings, want string }{
 		{"agy", "", asks},
-		{"/home/x/.local/bin/agy --continue --model=m --mode auto", `{"model":"m"}`, asks},
+		{"/home/x/.local/bin/agy --continue --model=m --mode plan", `{"model":"m"}`, asks},
+		{"agy --mode auto -c", "", unknown},
+		{"agy --mode=auto", "", unknown},
 		{"agy", `{"toolPermission":"strict"}`, asks},
 		{"agy", `{"toolPermission":"always-proceed"}`, bypass},
 		{"agy -c --dangerously-skip-permissions", "", bypass},
