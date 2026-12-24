@@ -206,14 +206,9 @@ func (l *pageLook) render(ctx context.Context) (PageInboxView, error) {
 	return out, err
 }
 
-// PageInbox is what the person has unread: the entries of the selected room,
-// the questions of every room, and a count per room.
-func (s *Surface) PageInbox(ctx context.Context, room string) (PageInboxView, error) {
-	return s.LookAtPage(ctx, nil, room)
-}
-
-// LookAtPage is PageInbox that reuses memo's look at the same room while it is
-// current. A nil memo always walks.
+// LookAtPage is what the person has unread: the entries of the selected room,
+// the questions of every room, and a count per room. It reuses memo's look at
+// the same room while it is current; a nil memo always walks.
 func (s *Surface) LookAtPage(ctx context.Context, memo *PageMemo, room string) (PageInboxView, error) {
 	if room == "" {
 		room = s.local

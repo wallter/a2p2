@@ -276,10 +276,6 @@ func ToolInboxOf(page []Entry, waiting, more int, levels []RoomLevel, local stri
 	return out
 }
 
-func ToolInboxSize(page []Entry, waiting, more int, levels []RoomLevel, local string) int {
-	return toolPageSize(budgetInbox(page, waiting, more, levels, local))
-}
-
 func budgetInbox(page []Entry, waiting, more int, levels []RoomLevel, local string) ToolInbox {
 	out := ToolInboxOf(page, waiting, more, levels, local)
 	out.Waited = len(page) == 0

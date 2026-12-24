@@ -367,3 +367,8 @@ func TestAWaitingAlertsCallEndsForANewQuestion(t *testing.T) {
 		t.Fatal("the waiting call did not end for the question")
 	}
 }
+
+// PageInbox is a look at the page's inbox that no memo keeps.
+func (s *Surface) PageInbox(ctx context.Context, room string) (PageInboxView, error) {
+	return s.LookAtPage(ctx, nil, room)
+}
