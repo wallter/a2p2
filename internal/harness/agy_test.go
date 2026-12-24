@@ -17,13 +17,6 @@ const agyFresh = `{
         "timeout": 5,
         "type": "command"
       }
-    ],
-    "Stop": [
-      {
-        "command": "/opt/a2p2 hook --harness agy --event Stopped",
-        "timeout": 5,
-        "type": "command"
-      }
     ]
   }
 }
@@ -192,7 +185,7 @@ func TestAgyInstallLeavesForeignFlatEntriesAndSaysAgyRejectsTheFile(t *testing.T
 		t.Errorf("report: %s", rep)
 	}
 	want := `{"PreInvocation":[` + mine + `],"a2p2":{"PostInvocation":[` + mine +
-		`],"PreInvocation":[{"command":"` + agyCmd + `PreInvocation","timeout":5,"type":"command"}],"Stop":[{"command":"` + agyCmd + `Stopped","timeout":5,"type":"command"}]}}`
+		`],"PreInvocation":[{"command":"` + agyCmd + `PreInvocation","timeout":5,"type":"command"}]}}`
 	if got := readString(t, p); got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
 	}
@@ -294,5 +287,14 @@ func TestAgyInstallRefusesAHookNamedA2P2ThatIsNoObject(t *testing.T) {
 		if got := readString(t, p); got != body {
 			t.Errorf("changed: %s", got)
 		}
+	}
+}
+
+func TestAgyDoctorSaysThatMailDoesNotWakeIt(t *testing.T) {
+	t.Parallel()
+	o, _ := setup(t)
+	c := wakeCheck("agy", o)
+	if c.OK || c.Status != StatusNo || !strings.Contains(c.Info, "does not wake an idle session by itself") || !strings.Contains(c.Fix, "when mail comes") {
+		t.Errorf("%+v", c)
 	}
 }

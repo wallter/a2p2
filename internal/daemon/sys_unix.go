@@ -235,7 +235,7 @@ func unlock(f *os.File) { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }
 
 func umask(mask int) int { return syscall.Umask(mask) }
 
-func StartDetached(cmd *exec.Cmd) (*exec.Cmd, error) {
+func startDetached(cmd *exec.Cmd) (*exec.Cmd, error) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	return cmd, cmd.Start()
 }

@@ -96,22 +96,12 @@ func asksNothing(name, mode string) bool {
 // SessionMode is the mode as far as a2p2 sees it without the harness's word:
 // OpenCode asks nothing by default, and Pi never asks. Claude Code, Codex and
 // Hermes tell their hook, so here they count as asking.
-func SessionMode(name string, o Options) string {
+func SessionMode(name string) string {
 	switch name {
 	case "opencode", "pi":
 		return bypass
-	case "agy":
-		return agyMode(os.Getppid(), processLine, o)
 	}
 	return asks
-}
-
-// ModeNow is the mode at the time of a wake: the wait may have been long.
-func ModeNow(name, mode string, o Options) string {
-	if name == "agy" && mode == asks {
-		return agySettingsMode(o)
-	}
-	return mode
 }
 
 // SettingNote says that the setting is why mail does not wake a session, or "".
@@ -135,13 +125,10 @@ type WakeCall struct{ Session, Mode string }
 func ReadWakeCall(stdin []byte) (w WakeCall) {
 	var in struct {
 		Session any `json:"session_id"`
-		Chat    any `json:"conversationId"` // agy's name for it
 		Mode    any `json:"permission_mode"`
 	}
 	_ = json.Unmarshal(stdin, &in)
-	if w.Session, _ = in.Session.(string); w.Session == "" {
-		w.Session, _ = in.Chat.(string)
-	}
+	w.Session, _ = in.Session.(string)
 	w.Mode, _ = in.Mode.(string)
 	return w
 }
@@ -149,10 +136,7 @@ func ReadWakeCall(stdin []byte) (w WakeCall) {
 // canWake reports whether a hook of the file is a wake hook with all it needs.
 func (h *hookFile) canWake(k claudeHook) bool {
 	background := k.AsyncRewake
-	switch h.spec.cli {
-	case "agy":
-		return strings.HasSuffix(k.Command, " "+StoppedEvent)
-	case "codex":
+	if h.spec.cli == "codex" {
 		background = k.Async
 	}
 	return k.Type == "command" && background && k.Timeout == wakeHookSeconds && strings.HasSuffix(k.Command, " "+WakeEvent)

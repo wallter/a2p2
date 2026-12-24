@@ -526,11 +526,8 @@ you pass `--allow-secret`. It is a guard rail and does not catch everything.
   never a word, name or count from a peer. But a peer's mail then starts a turn
   nobody asked for. So by default a2p2 wakes only sessions that it knows to ask
   for permission; how it knows, and what it cannot see, is in the
-  [harness notes](docs/HARNESSES.md#waking-antigravity). `"wake": "off"` in
-  `config.json` stops waking.
-- To wake Antigravity, a process keeps the session's token
-  (`ANTIGRAVITY_CSRF_TOKEN`) in its environment, where programs running as you can
-  read it, as in `agy`'s own hooks. a2p2 never writes or prints it.
+  [harness notes](docs/HARNESSES.md#waking-an-idle-claude-code-session-d195).
+  `"wake": "off"` in `config.json` stops waking.
 - Hooks and MCP entries name the a2p2 binary by its path, and run it as
   you. Install refuses a binary in a temporary directory or Go's build
   cache, one that it or a directory above it lets every user change, and
@@ -556,9 +553,6 @@ daemon and the CLI make these connections and no others:
   ask this machine to connect back to the address the member's own
   request came from, on at most two ports and by the same rule, for a TLS
   handshake and no request.
-- To the address `agy` gives its own hooks, while a process waits to wake that
-  session: a TCP connection every few seconds that sends nothing, to see that
-  `agy` still runs.
 - Never to your router: a2p2 asks no router to forward a port.
 - To an address you name: `a2p2 net check HOST:PORT` and `a2p2 net check
   --invite` make a TCP connection and a TLS handshake from the CLI under

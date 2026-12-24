@@ -4456,14 +4456,14 @@ with the parent process. Plugins start it while the session is idle, pass on its
 fixed sentence and answer whether that worked. Mail counts as signalled only once the
 harness took the wake; after four tries only newer mail wakes. A session that asks for no
 permission, or where that is unknown, is woken only with `"wake": "always"`; Claude Code
-may leave it open, since its prompt hook asks again. Antigravity's hooks block, so its
-hook leaves one detached waiter per root conversation, with the token in its environment.
+may leave it open, since its prompt hook asks again. Antigravity is left out: `agy` 1.6.3
+gives its hooks no address or token to start a turn with, so its agent runs `a2p2 wait`.
 **Why.** Six harnesses with rules of their own would differ within weeks. Mail starts a
 turn nobody asked for, so the default is careful. A lost wake leaves an agent deaf.
 **Rejected.** Rules in each plugin; a service per session; the peer's text in the wake;
 a file or a local API field for the token.
-**Revisit if** the owner wants OpenCode and Pi woken by default, a harness gets a waiting
-hook, or an Antigravity turn shows that `Stop` does not run on a cancel.
+**Revisit if** the owner wants OpenCode and Pi woken by default, or `agy` gives its hooks
+what a wake needs.
 
 <a id="d215"></a>
 ## D215. Remove what costs upkeep and nobody runs (2026-12-24)
