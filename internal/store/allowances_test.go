@@ -43,10 +43,10 @@ func pendingUnder(t *testing.T, s *Store, id string, n int) string {
 	k := testKey(fmt.Sprint("joiner ", n))
 	q := Request{ID: fmt.Sprint("q_", n), Kind: "add", Action: "admit", Room: logRoom, Node: nodeOf(k), Name: "j", Role: "member", Created: t0}
 	terms := Terms{Role: "member"}
-	if _, err := s.OpenInvite(ctx, inv.SecretHash, q.Node, k.Public().Bytes(), "j", nil, terms, at(t0), mayAny); err != nil {
+	if _, err := s.OpenInvite(ctx, inv.SecretHash, q.Node, k.Public().Bytes(), terms, at(t0), mayAny); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AcceptInvite(ctx, inv.SecretHash, q.Node, k.Public().Bytes(), "j", nil, terms, q, at(t0)); err != nil {
+	if err := s.AcceptInvite(ctx, inv.SecretHash, q.Node, k.Public().Bytes(), terms, q, at(t0)); err != nil {
 		t.Fatal(err)
 	}
 	return q.ID

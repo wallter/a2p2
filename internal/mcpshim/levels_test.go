@@ -7,9 +7,8 @@ import (
 )
 
 type levelsResult struct {
-	MarkedSeen bool   `json:"marked_seen"`
-	Seen       string `json:"seen"`
-	Unread     int    `json:"unread"`
+	MarkedSeen bool `json:"marked_seen"`
+	Unread     int  `json:"unread"`
 	Rooms      []struct {
 		Room   string `json:"room_label"`
 		Level  string `json:"level"`
@@ -64,7 +63,7 @@ func TestAnAgentControlsItsLevelAndReadsCheaplyThroughTheTools(t *testing.T) {
 		t.Fatalf("skipped: %+v", s)
 	}
 	in := parseLevels(t, ok(t, b, "inbox", nil))
-	if in.Seen == "" || len(in.Messages) != 1 || in.Messages[0].Text != "for you\nmore" {
+	if len(in.Messages) != 1 || in.Messages[0].Text != "for you\nmore" {
 		t.Fatalf("inbox: %+v", in)
 	}
 	if s := parseLevels(t, ok(t, b, "inbox", map[string]any{"skipped": true})); len(s.Messages) != 1 {
@@ -124,7 +123,7 @@ func TestNewMCPAgentDefaultsToAddressedAndWhoamiExplainsIt(t *testing.T) {
 	if err := json.Unmarshal([]byte(emptyRaw), &empty); err != nil {
 		t.Fatal(err)
 	}
-	if len(empty.Messages) != 0 || !strings.Contains(empty.Note, "local") || !strings.Contains(empty.Note, "addressed") || !strings.Contains(empty.Note, `inbox {"level":"all"}`) {
+	if len(empty.Messages) != 0 || empty.Note != `1 left out by your level: inbox {"skipped":true}.` {
 		t.Fatalf("plain empty inbox without whoami did not explain level: %s", emptyRaw)
 	}
 	if second := ok(t, carol, "inbox", nil); second != `{"messages":[]}` {
@@ -147,7 +146,7 @@ func TestNewMCPAgentDefaultsToAddressedAndWhoamiExplainsIt(t *testing.T) {
 	var second struct {
 		Note string `json:"note"`
 	}
-	if err := json.Unmarshal([]byte(secondEmpty), &second); err != nil || !strings.Contains(second.Note, "addressed") || !strings.Contains(second.Note, `inbox {"level":"all"}`) {
+	if err := json.Unmarshal([]byte(secondEmpty), &second); err != nil || !strings.Contains(second.Note, "left out by your level") {
 		t.Fatalf("expected fallthrough to level filter hint after earlier tip: %s (%v)", secondEmpty, err)
 	}
 	if thirdEmpty := ok(t, dave, "inbox", nil); thirdEmpty != `{"messages":[]}` {

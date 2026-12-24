@@ -19,7 +19,7 @@ func (m *Machine) register(ctx context.Context, a store.Agent, defaultLevel stri
 	var fresh bool
 	run := func() error {
 		var err error
-		a, fresh, err = m.st.RegisterWithLevel(ctx, m.ID, a, m.now(), a.Harness == CLIHarness, defaultLevel, m.unadmitted)
+		a, fresh, err = m.st.RegisterWith(ctx, m.ID, a, m.now(), a.Harness == CLIHarness, defaultLevel, m.unadmitted)
 		return err
 	}
 	var err error

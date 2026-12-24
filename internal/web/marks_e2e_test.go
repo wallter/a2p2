@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"os"
-	"os/exec"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -20,21 +18,12 @@ import (
 
 func TestThePageDrawsTheMarksOfStoredRecordsOnMessagesAndNotices(t *testing.T) {
 	t.Parallel()
-	if runtime.GOOS == "windows" {
-		t.Skip("not run on Windows: the harness has not been tried there")
-	}
-	nodeBin, err := exec.LookPath("node")
-	if err != nil {
-		if os.Getenv("A2P2_REQUIRE_NODE") != "" {
-			t.Fatal("A2P2_REQUIRE_NODE is set and node is not on PATH")
-		}
-		t.Skip("node is not on PATH: the page script was not run (make web-js reports this too)")
-	}
+	needNode(t)
 	m := surfacetest.NewMarked(t)
 	ss := testSessions()
 	srv := httptest.NewServer(Handler(m.Here.S, ss))
 	t.Cleanup(srv.Close)
-	out, err := exec.Command(nodeBin, "testdata/page_harness.js", "static/index.html", "static/app.js", srv.URL, "c="+ss.Code(), m.Room).Output()
+	out, err := pageCmd(t, "visit", srv.URL, "c="+ss.Code(), m.Room).Output()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, out)
 	}
@@ -90,16 +79,7 @@ func TestThePageDrawsTheMarksOfStoredRecordsOnMessagesAndNotices(t *testing.T) {
 
 func TestThePageTraceMarksTheAuthorAndTheHandler(t *testing.T) {
 	t.Parallel()
-	if runtime.GOOS == "windows" {
-		t.Skip("not run on Windows: the harness has not been tried there")
-	}
-	nodeBin, err := exec.LookPath("node")
-	if err != nil {
-		if os.Getenv("A2P2_REQUIRE_NODE") != "" {
-			t.Fatal("A2P2_REQUIRE_NODE is set and node is not on PATH")
-		}
-		t.Skip("node is not on PATH: the page script was not run (make web-js reports this too)")
-	}
+	needNode(t)
 	p := surfacetest.NewPair(t)
 	reader := p.Here.Agent(t, "reader")
 	ask := p.Far.Send(t, node.SendInput{Agent: p.Far.S.HumanID(), Room: p.Room, Text: surfacetest.Imitation, To: []string{reader, "unregistered@" + p.Here.ID[:8]}})
@@ -114,7 +94,7 @@ func TestThePageTraceMarksTheAuthorAndTheHandler(t *testing.T) {
 	ss := testSessions()
 	srv := httptest.NewServer(Handler(p.Here.S, ss))
 	t.Cleanup(srv.Close)
-	cmd := exec.Command(nodeBin, "testdata/page_harness.js", "static/index.html", "static/app.js", srv.URL, "c="+ss.Code(), p.Room)
+	cmd := pageCmd(t, "visit", srv.URL, "c="+ss.Code(), p.Room)
 	cmd.Env = append(os.Environ(), "TRACE_IDS="+ask+","+plain)
 	out, err := cmd.Output()
 	if err != nil {
@@ -159,16 +139,7 @@ func TestThePageTraceMarksTheAuthorAndTheHandler(t *testing.T) {
 
 func TestThePageMarksWhoChangedAMessageOnThisMachine(t *testing.T) {
 	t.Parallel()
-	if runtime.GOOS == "windows" {
-		t.Skip("not run on Windows: the harness has not been tried there")
-	}
-	nodeBin, err := exec.LookPath("node")
-	if err != nil {
-		if os.Getenv("A2P2_REQUIRE_NODE") != "" {
-			t.Fatal("A2P2_REQUIRE_NODE is set and node is not on PATH")
-		}
-		t.Skip("node is not on PATH: the page script was not run (make web-js reports this too)")
-	}
+	needNode(t)
 	for _, tc := range []struct {
 		c    surfacetest.Change
 		cls  string
@@ -184,7 +155,7 @@ func TestThePageMarksWhoChangedAMessageOnThisMachine(t *testing.T) {
 		x := surfacetest.NewChanged(t, tc.c)
 		ss := testSessions()
 		srv := httptest.NewServer(Handler(x.Here.S, ss))
-		out, err := exec.Command(nodeBin, "testdata/page_harness.js", "static/index.html", "static/app.js", srv.URL, "c="+ss.Code(), x.Room).Output()
+		out, err := pageCmd(t, "visit", srv.URL, "c="+ss.Code(), x.Room).Output()
 		srv.Close()
 		if err != nil {
 			t.Fatalf("node: %v\n%s", err, out)
@@ -283,8 +254,8 @@ func TestTraceDialogShowsOnlyConflictsAtTheMessagePosition(t *testing.T) {
 
 func checkTraceDialog(t *testing.T, e *env, room, msg string, parts ...string) {
 	t.Helper()
-	bin := needNode(t)
-	cmd := exec.Command(bin, "testdata/page_harness.js", "static/index.html", "static/app.js", e.srv.URL, "c="+e.ss.Code(), room)
+	needNode(t)
+	cmd := pageCmd(t, "visit", e.srv.URL, "c="+e.ss.Code(), room)
 	cmd.Env = append(os.Environ(), "TRACE_IDS="+msg)
 	out, err := cmd.Output()
 	if err != nil {

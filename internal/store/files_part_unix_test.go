@@ -84,10 +84,6 @@ func TestAPlantedFIFOAtPartBlobOrStagingFailsPromptlyWithoutBlocking(t *testing.
 	runPromptly(t, "CheckStaged", func() error {
 		return s.CheckStaged(req, 0, sha, 4)
 	})
-	runPromptly(t, "StagedHead", func() error {
-		_, err := s.StagedHead(req, 0, 64)
-		return err
-	})
 	runPromptly(t, "ScanStaged", func() error {
 		_, err := s.ScanStaged(req, 0, 64, 0, func([]byte) bool { return false })
 		return err

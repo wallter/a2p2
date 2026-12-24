@@ -100,9 +100,10 @@ injects faults (`internal/node/memnet_test.go`).
 - **A record is stored only at the next position of its author's stream**,
   with a matching `prev` (PROTOCOL section 2). A second record at a
   held position is a fork and is kept only as evidence.
-- **Reading is two steps.** `Inbox` returns entries and `Seen` confirms the
-  keys and versions shown. Hooks, summaries and thread views never mark
-  anything seen.
+- **A message is read when its text was given whole.** `Inbox` returns entries
+  and the caller confirms with `Seen` what it has shown. What `a2p2 wait`
+  printed is read at the agent's next wait. Cut messages, hooks, signals,
+  `--peek` and history mark nothing (design 6a).
 - **A refused `confirm`.** If `confirm` returns `not_caught_up`, signing
   needs an explicit `not_caught_up_ok`, which is recorded.
 - **`a2p2 mcp` owns stdout** for the MCP protocol. Log to stderr only, and

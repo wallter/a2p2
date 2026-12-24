@@ -160,9 +160,6 @@ func TestAPlantedSymlinkInStagingIsRejectedWithoutReadingTarget(t *testing.T) {
 	if err := s.CheckStaged(req, 0, sha, int64(len(payload))); err == nil {
 		t.Fatal("CheckStaged followed a relative sibling symlink")
 	}
-	if _, err := s.StagedHead(req, 0, 64); err == nil {
-		t.Fatal("StagedHead followed a relative sibling symlink")
-	}
 	if matched, err := s.ScanStaged(req, 0, 64, 0, func([]byte) bool { return true }); err == nil || matched {
 		t.Fatalf("ScanStaged followed a relative sibling symlink: matched=%v err=%v", matched, err)
 	}
@@ -186,9 +183,6 @@ func TestAPlantedSymlinkInStagingIsRejectedWithoutReadingTarget(t *testing.T) {
 
 	if err := s.CheckStaged(req2, 0, sha, int64(len(payload))); err == nil {
 		t.Fatal("CheckStaged descended a symlinked staging directory")
-	}
-	if _, err := s.StagedHead(req2, 0, 64); err == nil {
-		t.Fatal("StagedHead descended a symlinked staging directory")
 	}
 	if matched, err := s.ScanStaged(req2, 0, 64, 0, func([]byte) bool { return true }); err == nil || matched {
 		t.Fatalf("ScanStaged descended a symlinked staging directory: matched=%v err=%v", matched, err)

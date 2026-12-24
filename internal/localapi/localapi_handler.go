@@ -14,13 +14,6 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-func AfterConfirmation(n int, msg string) string {
-	if n <= 0 {
-		return msg
-	}
-	return fmt.Sprintf("%d confirmed from the previous page. %s", n, msg)
-}
-
 func Handler(s *node.Surface, info Info) http.Handler {
 	mux := &route{http.NewServeMux(), s.MarkActive}
 	if info.Uses == nil {

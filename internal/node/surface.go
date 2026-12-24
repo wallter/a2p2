@@ -81,8 +81,7 @@ type Surface struct {
 
 	board *AgentBoard
 
-	reported reportedMarks
-	lists    listHolds
+	lists listHolds
 
 	waiting func()
 

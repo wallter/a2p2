@@ -158,16 +158,13 @@ func TestEveryLocalCallRoundTripsAndRefusesAUserError(t *testing.T) {
 		t.Fatalf("inbox = %+v", in)
 	}
 	userError(t, a.c, "inbox", InboxReq{Agent: bob, WaitMS: 200000})
-	for _, next := range []InboxReq{
-		{Agent: alice}, {Agent: bob, WaitMS: 1}, {Agent: bob, SignalOnly: true},
-		{Agent: bob, Limit: -1}, {Agent: bob, MaxBytes: 1}, {Agent: bob, Ceiling: 512, MaxBytes: 1024},
-		{Agent: bob, First: []string{""}},
+	for _, q := range []InboxReq{
+		{Agent: bob, Limit: -1}, {Agent: bob, MaxBytes: 1}, {Agent: bob, Ceiling: 512, MaxBytes: 1024}, {Agent: bob, First: []string{""}},
 	} {
-		userError(t, a.c, "seen", SeenReq{Agent: bob, Entries: []SeenEntry{{Key: in.Entries[0].Key, Version: in.Entries[0].Version}}, Next: &next})
+		userError(t, a.c, "inbox", q)
+		userError(t, a.c, "wait", MailReq{InboxReq: q})
 	}
-	if got := call[InboxResp](t, a.c, "inbox", InboxReq{Agent: bob}); len(got.Entries) != 1 {
-		t.Fatal("invalid next confirmed the page")
-	}
+	userError(t, a.c, "wait", MailReq{InboxReq: InboxReq{Agent: bob}, SettleMS: 301000})
 	sr := call[SeenResp](t, a.c, "seen", SeenReq{Agent: bob, Entries: []SeenEntry{{Key: in.Entries[0].Key, Version: in.Entries[0].Version},
 		{Key: "nope"}}})
 	if len(sr.Results) != 2 || !sr.Results[0].OK || sr.Results[1].OK {
@@ -581,8 +578,7 @@ func TestSeenEntriesKeepOnlyTheDisplayedKeysAndVersions(t *testing.T) {
 	if got := p.SeenEntries(); len(got) != 0 {
 		t.Fatalf("empty page: %v", got)
 	}
-	p.Entries = []Entry{{Key: "a", Version: "edit"}, {Key: "b"}}
-	p.ThreadEntries = []Entry{{Key: "thread"}}
+	p.Entries = []Entry{{Key: "a", Version: "edit"}, {Key: "b"}, {Key: "cut", TextCut: 1}}
 	got := p.SeenEntries()
 	p.Entries[0].Version = "later"
 	if len(got) != 2 || got[0] != (SeenEntry{Key: "a", Version: "edit"}) || got[1] != (SeenEntry{Key: "b"}) {

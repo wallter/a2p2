@@ -341,7 +341,7 @@ func (s *Surface) AskBeforeFiles(ctx context.Context, room string, ask bool) (Ro
 			return RoomFilesView{}, err
 		}
 	}
-	if err := s.m.st.SetFilesAsk(ctx, id, ask, s.m.now()); err != nil {
+	if err := s.m.st.SetFilesAsk(ctx, id, ask); err != nil {
 		return RoomFilesView{}, err
 	}
 	slog.Info("asking before files are sent was set", "room", id, "ask", ask)

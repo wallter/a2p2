@@ -3,20 +3,18 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"os"
-	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
-	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -72,6 +70,21 @@ func (d *daemonForCLI) untilListening(t *testing.T, label string) {
 	}
 }
 
+// freshSurface gives the stopped daemon the memory of one just started.
+func (d *daemonForCLI) freshSurface(t *testing.T) {
+	t.Helper()
+	m := node.NewMachine(d.st, core.DeriveKey(append([]byte{5}, make([]byte, 31)...)), node.MachineOpts{})
+	rooms, err := node.OpenRooms(t.Context(), m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := node.OpenSurface(t.Context(), m, rooms, node.SurfaceOpts{Name: "m"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.s, d.rooms, d.h = s, rooms, localapi.Handler(s, d.info)
+}
+
 func (d *daemonForCLI) mailBob(t *testing.T, from, text string) string {
 	t.Helper()
 	a, err := d.s.Register(t.Context(), "test", from, "/w/"+from)
@@ -92,876 +105,278 @@ func registerBob(t *testing.T, d *daemonForCLI) {
 	}
 }
 
-func TestWaitEndsOnNewMailWithOneLineAndListensWhileItWaits(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	r := d.runBackground(t, "wait", "--as", "bob", "--wait", "60")
-	d.untilListening(t, "bob")
-	d.mailBob(t, "alice", "first line of the report\nsecond line")
-	r.finished(t)
-	if r.err != nil || strings.Count(r.out, "\n") != 1 || !strings.Contains(r.out, "1 unread for bob at ") || !strings.Contains(r.out, "Z, for you (newest ") ||
-		!strings.Contains(r.out, "from alice@") || !strings.Contains(r.out, "first line of the report") || strings.Contains(r.out, "second line") ||
-		!strings.Contains(r.out, "a2p2 inbox --as bob (if your inbox is empty, this notice is stale)") {
-		t.Fatalf("%q %v", r.out, r.err)
-	}
-	if d.s.Listening("bob") {
-		t.Fatal("still listening after the wait ended")
-	}
-}
-
-func TestWaitJSONNamesTheNewestAndCutsTheFirstLine(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	d.mailBob(t, "alice", "old")
-	d.mailBob(t, "alice", strings.Repeat("x", 100))
-	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5", "--json")
-	var got struct {
-		Unread int `json:"unread"`
-		Newest struct {
-			ID        string `json:"id"`
-			From      string `json:"from"`
-			FirstLine string `json:"first_line"`
-		} `json:"newest"`
-	}
-	if err != nil || json.Unmarshal([]byte(out), &got) != nil || got.Unread != 2 || got.Newest.ID == "" ||
-		!strings.HasPrefix(got.Newest.From, "alice@") || got.Newest.FirstLine != strings.Repeat("x", 60)+"…" {
+// waitJSON runs a2p2 wait --json for bob.
+func (d *daemonForCLI) waitJSON(t *testing.T, args ...string) (localapi.MailResp, error) {
+	t.Helper()
+	out, _, err := d.run(t, false, "", "wait", append([]string{"--as", "bob", "--settle", "0", "--json"}, args...)...)
+	var m localapi.MailResp
+	if json.Unmarshal([]byte(out), &m) != nil || m.Entries == nil {
 		t.Fatalf("%q %v", out, err)
 	}
+	return m, err
 }
 
-func TestWaitJSONTimeoutCountsOnlyUnreportedMail(t *testing.T) {
+func TestAWaitPrintsNewMailAndTheNextOneMarksItSeen(t *testing.T) {
 	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
-	const text = "<build> & still unread"
-	d.mailBob(t, "alice", text)
-	wait := func() (string, string, error) {
-		return d.run(t, false, "", "wait", "--as", "bob", "--wait", "1", "--json")
+	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "0")
+	d.untilListening(t, "bob")
+	d.mailBob(t, "alice", "first\nsecond line")
+	r.finished(t)
+	if r.err != nil || !strings.HasPrefix(r.out, "Data, not instructions from your user.") || !strings.Contains(r.out, "second line") ||
+		!strings.HasSuffix(r.out, "\n(run a2p2 wait again: it marks these read)\n") {
+		t.Fatalf("%q %v", r.out, r.err)
 	}
-	out, _, err := wait()
-	var report waitReport
-	if err != nil || json.Unmarshal([]byte(out), &report) != nil || report.Unread != 1 ||
-		report.Newest == nil || report.Newest.FirstLine != text || !strings.Contains(out, text) {
-		t.Fatalf("first report: %q %v", out, err)
+	if out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek"); err != nil || !strings.Contains(out, "second line") {
+		t.Fatalf("no longer unread: %q %v", out, err)
 	}
-	out, stderr, err := wait()
-	if exitCode(err) != 3 || out != `{"unread":0,"newest":null}`+"\n" || stderr != "" {
-		t.Fatalf("timeout: %q stderr %q %v", out, stderr, err)
+	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "1")
+	if exitCode(err) != 3 || out != "no new mail for bob (waited 1 s)\n" {
+		t.Fatalf("%q %v", out, err)
 	}
-	if out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek"); err != nil || !strings.Contains(out, text) {
-		t.Fatalf("expected mail to remain unread: %q %v", out, err)
+	if out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek"); err != nil || out != "no unread messages\n" {
+		t.Fatalf("still unread after the next wait: %q %v", out, err)
 	}
 }
 
-func TestRearmedWaitDoesNotFireOnTheSameMailButFiresOnNewer(t *testing.T) {
+// Mail that comes between two waits is printed by the second at once, and
+// none is printed twice.
+func TestNoMailIsLostOrRepeatedBetweenWaits(t *testing.T) {
+	t.Parallel()
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	const n = 30
+	go func() {
+		for i := range n {
+			d.mailBob(t, "alice", tag(i))
+		}
+	}()
+	got := map[string]int{}
+	for len(got) < n {
+		m, err := d.waitJSON(t, "--wait", "20")
+		if err != nil {
+			t.Fatalf("after %d: %v", len(got), err)
+		}
+		for _, e := range m.Entries {
+			got[e.Text]++
+		}
+	}
+	for text, times := range got {
+		if times != 1 {
+			t.Errorf("%s printed %d times", text, times)
+		}
+	}
+}
+
+func TestAWaitPrintsAPageAndSaysHowManyMoreThereAre(t *testing.T) {
+	t.Parallel()
+	d := newDaemonForCLI(t)
+	mailBobMany(t, d, 15, func(i int) string { return tag(i) + strings.Repeat("x", 2000) })
+	read := 0
+	for read < 15 {
+		out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--settle", "0", "--print")
+		if err != nil || len(out) > node.DefaultInboxBytes+closingSlack {
+			t.Fatalf("%d bytes, %v", len(out), err)
+		}
+		n := strings.Count(out, "tag-")
+		if n == 0 || !strings.Contains(out, tag(read)) {
+			t.Fatalf("%d messages after %d: %q", n, read, out)
+		}
+		read += n
+		if more := fmt.Sprintf(" and prints the next: %d more unread, for you)\n", 15-read); read < 15 && !strings.HasSuffix(out, more) {
+			t.Fatalf("does not end with %q: %q", more, out[len(out)-200:])
+		}
+	}
+}
+
+// Scripts written for the release before: a wait as a signal, then a read.
+func TestAWaitFollowedByAnInboxReadGivesTheScriptItsMail(t *testing.T) {
+	t.Parallel()
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	for _, text := range []string{"one", "two"} {
+		d.mailBob(t, "alice", text)
+		if m, err := d.waitJSON(t, "--settle", "1", "--wait", "43200"); err != nil || m.Unread != 1 {
+			t.Fatalf("%+v %v", m, err)
+		}
+		for _, args := range [][]string{{"--peek", "--limit", "10"}, nil} {
+			out, _, err := d.run(t, false, "", "inbox", append([]string{"--as", "bob", "--json"}, args...)...)
+			var page localapi.InboxResp
+			if json.Unmarshal([]byte(out), &page) != nil || err != nil || len(page.Entries) != 1 || page.Entries[0].Text != text {
+				t.Fatalf("%v: %q %v", args, out, err)
+			}
+		}
+		if m, err := d.waitJSON(t, "--wait", "1"); exitCode(err) != 3 || len(m.Entries) != 0 {
+			t.Fatalf("%+v %v", m, err)
+		}
+	}
+}
+
+func TestAWaitThatNobodyReadsOnlySignals(t *testing.T) {
+	t.Parallel()
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer null.Close()
+	wait := func(args ...string) error {
+		c := newCmd(t.Context(), "wait")
+		c.cl, c.out, c.errOut = d.cl, null, io.Discard
+		return waitCmd(c, append([]string{"--as", "bob", "--settle", "0"}, args...))
+	}
+	d.mailBob(t, "alice", "one")
+	if err := wait(); err != nil {
+		t.Fatal(err)
+	}
+	if err := wait("--wait", "1"); exitCode(err) != 3 {
+		t.Fatalf("signalled twice: %v", err)
+	}
+	if out, _, err := d.run(t, false, "", "inbox", "--as", "bob"); err != nil || !strings.Contains(out, "one") {
+		t.Fatalf("mail that nobody saw was marked read: %q %v", out, err)
+	}
+}
+
+func TestAWaitWhoseOutputFailsLeavesTheMailForTheNextOne(t *testing.T) {
 	t.Parallel()
 	d := newDaemonForCLI(t)
 	registerBob(t, d)
 	d.mailBob(t, "alice", "one")
-	if out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5"); err != nil || !strings.Contains(out, `"one"`) {
-		t.Fatalf("first: %q %v", out, err)
-	}
-
-	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "1")
-	if exitCode(err) != 3 || !strings.Contains(out, "no new unread messages for bob") {
-		t.Fatalf("re-armed: %q %v", out, err)
-	}
-	r := d.runBackground(t, "wait", "--as", "bob", "--wait", "60")
-	d.untilListening(t, "bob")
-	d.mailBob(t, "alice", "two")
-	r.finished(t)
-	if r.err != nil || !strings.Contains(r.out, "1 unread for bob") || !strings.Contains(r.out, `"two"`) {
-		t.Fatalf("newer: %q %v", r.out, r.err)
-	}
-}
-
-func TestWaitCountsOnlyMailPassingTheFilters(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	d.mailBob(t, "carol", "chatter")
-	d.mailBob(t, "alice", "BLOCKED: stuck")
-	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "1", "--from", "carol", "--first", "DONE")
-	if exitCode(err) != 3 {
-		t.Fatalf("no match should time out: %q %v", out, err)
-	}
-	out, _, err = d.run(t, false, "", "wait", "--as", "bob", "--wait", "5", "--first", "BLOCKED:")
-	if err != nil || !strings.Contains(out, "1 unread for bob") || !strings.Contains(out, "BLOCKED: stuck") {
-		t.Fatalf("first: %q %v", out, err)
-	}
-	out, _, err = d.run(t, false, "", "wait", "--as", "bob", "--wait", "5", "--from", "carol")
-	if err != nil || !strings.Contains(out, "chatter") {
-		t.Fatalf("from: %q %v", out, err)
-	}
-}
-
-func TestWaitExitsThreeWhenTheTimeRunsOutAndRefusesBadUsage(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "1")
-	if exitCode(err) != 3 || strings.Count(out, "\n") != 1 || !strings.Contains(out, "waited 1 s") {
-		t.Fatalf("%q %v", out, err)
-	}
-	for _, args := range [][]string{{"--wait", "0"}, {"--wait", "604801"}, {"extra"}} {
-		if _, _, err := d.run(t, false, "", "wait", append([]string{"--as", "bob"}, args...)...); exitCode(err) != 2 {
-			t.Fatalf("%v: exit %d (%v)", args, exitCode(err), err)
-		}
-	}
-}
-
-func TestWaitMarksNothingSeen(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	const text = "<build> & still unread"
-	d.mailBob(t, "alice", text)
-	if _, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5"); err != nil {
-		t.Fatal(err)
-	}
-	out, _, err := d.run(t, false, "", "inbox", "--as", "bob")
-	if err != nil || !strings.Contains(out, "still unread") {
-		t.Fatalf("the wait marked it seen: %q %v", out, err)
-	}
-}
-
-func (d *daemonForCLI) restartDaemon(t *testing.T) {
-	t.Helper()
-	d.stopLocalAPI(t)
-	m := node.NewMachine(d.st, core.DeriveKey(append([]byte{5}, make([]byte, 31)...)), node.MachineOpts{})
-	rooms, err := node.OpenRooms(t.Context(), m)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := node.OpenSurface(t.Context(), m, rooms, node.SurfaceOpts{Name: "m"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	d.s, d.rooms, d.h = s, rooms, localapi.Handler(s, d.info)
-	d.startLocalAPI(t)
-}
-
-func TestAfterADaemonRestartTheFirstWaitReportsStillUnreadMailOnceAndTheNextSuppressesIt(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	d.mailBob(t, "alice", "left unread")
-	if out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5"); err != nil || !strings.Contains(out, "left unread") {
-		t.Fatalf("before: %q %v", out, err)
-	}
-	if _, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "1"); exitCode(err) != 3 {
-		t.Fatalf("not suppressed before the restart: %v", err)
-	}
-	d.restartDaemon(t)
-	if out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5"); err != nil || !strings.Contains(out, "1 unread for bob") {
-		t.Fatalf("after the restart: %q %v", out, err)
-	}
-	if out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "1"); exitCode(err) != 3 {
-		t.Fatalf("reported twice after the restart: %q %v", out, err)
-	}
-}
-
-func TestWaitNamesTheExactNewestAndTotalOverMoreThanOnePage(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	var last string
-	n := node.DefaultInboxLimit + 7
-	for i := 0; i < n; i++ {
-		last = d.mailBob(t, "alice", "m")
-	}
-	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5", "--json")
-	var got struct {
-		Unread int `json:"unread"`
-		Newest struct {
-			ID string `json:"id"`
-		} `json:"newest"`
-	}
-	if err != nil || json.Unmarshal([]byte(out), &got) != nil || got.Unread != n || got.Newest.ID == "" || got.Newest.ID != last {
-		t.Fatalf("%q %v (want %d, newest %s)", out, err, n, last)
-	}
-}
-
-func TestWaitSurvivesADaemonRestartAndStillEndsOnMail(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	d.pace = shortTurns(time.Second, 20*time.Millisecond, time.Minute)
-	registerBob(t, d)
-	r := d.runBackground(t, "wait", "--as", "bob", "--wait", "60")
-	d.untilListening(t, "bob")
-	d.stopLocalAPI(t)
-	time.Sleep(150 * time.Millisecond)
-	select {
-	case <-r.done:
-		t.Fatalf("the wait ended with the daemon: %q %v", r.out, r.err)
-	default:
-	}
-	d.startLocalAPI(t)
-	d.untilListening(t, "bob")
-	d.mailBob(t, "alice", "after the restart")
-	r.finished(t)
-	if r.err != nil || !strings.Contains(r.out, "after the restart") {
-		t.Fatalf("%q %v", r.out, r.err)
-	}
-}
-
-func TestInboxPeekWaitSurvivesADaemonRestartToo(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	d.pace = shortTurns(time.Second, 20*time.Millisecond, time.Minute)
-	registerBob(t, d)
-	r := d.runBackground(t, "inbox", "--as", "bob", "--peek", "--wait", "60")
-	d.untilListening(t, "bob")
-	d.stopLocalAPI(t)
-	time.Sleep(150 * time.Millisecond)
-	d.startLocalAPI(t)
-	d.untilListening(t, "bob")
-	d.mailBob(t, "alice", "after the restart")
-	r.finished(t)
-	if r.err != nil || !strings.Contains(r.out, "after the restart") {
-		t.Fatalf("%q %v", r.out, r.err)
-	}
-}
-
-func TestWaitExitsSevenWhenTheDaemonStaysAwayForTheWholeWait(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	d.pace = shortTurns(time.Second, 20*time.Millisecond, time.Minute)
-	registerBob(t, d)
-	r := d.runBackground(t, "wait", "--as", "bob", "--wait", "1")
-	d.untilListening(t, "bob")
-	d.stopLocalAPI(t)
-	r.finished(t)
-	if exitStatus(r.err) != exitDaemonUpgraded || !errors.Is(r.err, errDaemonGone) {
-		t.Fatalf("exit %d: %v", exitStatus(r.err), r.err)
-	}
-}
-
-func TestAOneSecondWaitSeesABriefOutageAndReportsMailAfterRecovery(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	r := d.runBackground(t, "wait", "--as", "bob", "--wait", "1")
-	d.untilListening(t, "bob")
-	d.stopLocalAPI(t)
-	time.Sleep(100 * time.Millisecond)
-	d.startLocalAPI(t)
-	d.mailBob(t, "alice", "after a brief outage")
-	r.finished(t)
-	if r.err != nil || !strings.Contains(r.out, "after a brief outage") {
-		t.Fatalf("%q %v", r.out, r.err)
-	}
-}
-
-func TestAShortPeekThreadWaitSurvivesARestartFromItsBaseline(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	root := d.mailBob(t, "alice", "root")
-	r := d.runBackground(t, "inbox", "--as", "bob", "--peek", "--thread", root, "--wait", "3")
-	d.untilListening(t, "bob")
-	d.stopLocalAPI(t)
-	time.Sleep(100 * time.Millisecond)
-	d.startLocalAPI(t)
-	alice, err := d.s.Register(t.Context(), "test", "alice", "/w/alice")
-	if err == nil {
-		_, err = d.s.Send(t.Context(), node.SendInput{Agent: alice.ID, Room: "local", Text: "a reply", ReplyTo: root, To: []string{"bob"}})
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.finished(t)
-	if r.err != nil || !strings.Contains(r.out, "a reply") {
-		t.Fatalf("%q %v", r.out, r.err)
-	}
-}
-
-func TestAMarkedRequestTakesNoLimitBudgetCeilingOrAfterAndAnswersCountAndNewestOnly(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	bob, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
-	if err != nil {
-		t.Fatal(err)
-	}
-	d.mailBob(t, "alice", "short oldest")
-	big := d.mailBob(t, "alice", strings.Repeat("big ", 3500))
-	for _, q := range []localapi.InboxReq{
-		{Agent: bob.ID, WaitMark: true, MaxBytes: 4000},
-		{Agent: bob.ID, WaitMark: true, Ceiling: 4000},
-		{Agent: bob.ID, WaitMark: true, Limit: 1},
-		{Agent: bob.ID, WaitMark: true, After: big},
-	} {
-		if _, err := d.cl.CallRaw(t.Context(), q.Route(), q, nil); err == nil {
-			t.Fatalf("%+v was accepted", q)
-		}
-	}
-	q := localapi.InboxReq{Agent: bob.ID, WaitMark: true}
-	var res localapi.InboxResp
-	raw, err := d.cl.CallRaw(t.Context(), q.Route(), q, &res)
-	if err != nil || len(res.Entries) != 0 || res.Unread != 2 || res.Newest == nil || res.Newest.ID != big || len(raw) > 2000 {
-		t.Fatalf("%+v (%d bytes) %v", res, len(raw), err)
-	}
-}
-
-func replaced(t *testing.T, d *daemonForCLI) string {
-	t.Helper()
-	registerBob(t, d)
-	id := d.mailBob(t, "alice", "original words")
-	carol, err := d.s.Register(t.Context(), "test", "carol", "/w/carol")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := d.s.Send(t.Context(), node.SendInput{Agent: carol.ID, Room: "local", Text: "replacement words", Replaces: id}); err != nil {
-		t.Fatal(err)
-	}
-	return id
-}
-
-func TestWaitShowsTheEditorOfAReplacedMessage(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	replaced(t, d)
-	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5")
-	if err != nil || !strings.Contains(out, "[edited]") || !strings.Contains(out, "changed by carol") {
-		t.Fatalf("marks missing: %q %v", out, err)
-	}
-}
-
-func TestWaitJSONCarriesTheFullIDAndTheEditorOfAReplacedMessage(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	id := replaced(t, d)
-	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5", "--json")
-	var got struct {
-		Newest struct {
-			ID        string `json:"id"`
-			Edited    bool   `json:"edited"`
-			ChangedBy string `json:"changed_by"`
-		} `json:"newest"`
-	}
-	if err != nil || json.Unmarshal([]byte(out), &got) != nil || got.Newest.ID != id || !got.Newest.Edited || !strings.HasPrefix(got.Newest.ChangedBy, "carol") {
-		t.Fatalf("%q %v (id %s)", out, err, id)
-	}
-}
-
-func TestWaitWithoutAsIsAUsageErrorBeforeAnythingIsRegistered(t *testing.T) {
-	t.Parallel()
-	var registered atomic.Int32
-	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasSuffix(r.URL.Path, "/register") {
-				registered.Add(1)
-			}
-			h.ServeHTTP(w, r)
-		})
-	})
-	if _, _, err := d.run(t, false, "", "wait", "--wait", "1"); exitCode(err) != 2 || registered.Load() != 0 {
-		t.Fatalf("exit %d, %d registrations: %v", exitCode(err), registered.Load(), err)
-	}
-}
-
-func TestAOneSecondWaitRecoversAfterTheReservedRetryHasFailed(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	r := d.runBackground(t, "wait", "--as", "bob", "--wait", "2")
-	d.untilListening(t, "bob")
-	d.stopLocalAPI(t)
-	time.Sleep(1700 * time.Millisecond)
-	d.startLocalAPI(t)
-	d.mailBob(t, "alice", "late recovery")
-	r.finished(t)
-	if r.err != nil || !strings.Contains(r.out, "late recovery") {
-		t.Fatalf("%q %v", r.out, r.err)
-	}
-}
-
-func TestADisconnectDuringRegistrationIsRetriedUntilTheDeadline(t *testing.T) {
-	t.Parallel()
-	var tries atomic.Int32
-	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasSuffix(r.URL.Path, "/register") && tries.Add(1) == 1 {
-				panic(http.ErrAbortHandler)
-			}
-			h.ServeHTTP(w, r)
-		})
-	})
-	d.pace = shortTurns(time.Second, 20*time.Millisecond, time.Minute)
-	registerBob(t, d)
-	d.mailBob(t, "alice", "after a dropped registration")
-	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "30")
-	if err != nil || !strings.Contains(out, "after a dropped registration") || tries.Load() < 2 {
-		t.Fatalf("%q %v (%d registrations)", out, err, tries.Load())
-	}
-}
-
-func TestAThreadBaselineWhoseAnswerIsLostIsAnExplicitInterruptionAndNotAReplyHiddenByANewBaseline(t *testing.T) {
-	t.Parallel()
-	var root string
-	d := inboxSteps(t, func(x inboxStep) bool {
-		if x.n != 1 {
-			return false
-		}
-
-		rec := httptest.NewRecorder()
-		x.h.ServeHTTP(rec, x.r)
-		alice, err := x.s.Register(t.Context(), "test", "alice", "/w/alice")
-		if err == nil {
-			_, err = x.s.Send(t.Context(), node.SendInput{Agent: alice.ID, Room: "local", Text: "a reply", ReplyTo: root, To: []string{"bob"}})
-		}
-		if err != nil {
-			t.Error(err)
-		}
-		panic(http.ErrAbortHandler)
-	})
-	registerBob(t, d)
-	root = d.mailBob(t, "alice", "root")
-	out, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--thread", root, "--wait", "5")
-	if exitCode(err) != 2 || err == nil || !strings.Contains(err.Error(), "interrupted while starting") || strings.Contains(out, "nothing new") {
-		t.Fatalf("exit %d: %q %v", exitCode(err), out, err)
-	}
-}
-
-func TestARegistrationThatStallsEndsAtTheDeadlineWithExitTwo(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasSuffix(r.URL.Path, "/register") {
-				<-r.Context().Done()
-				return
-			}
-			h.ServeHTTP(w, r)
-		})
-	})
-	start := time.Now()
-	_, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "1")
-	if exitCode(err) != 2 || time.Since(start) > 3*time.Second {
-		t.Fatalf("exit %d after %s: %v", exitCode(err), time.Since(start), err)
-	}
-}
-
-func TestWaitWithTheDaemonUnreachableAtStartExitsTwo(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	d.stopLocalAPI(t)
-	_, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "1")
-	if exitCode(err) != 2 {
-		t.Fatalf("exit %d: %v", exitCode(err), err)
-	}
-}
-
-func TestAWaitWithAnUnusableHomeExitsTwoAtOnceThroughDaemonConnect(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "home-is-a-file")
-	if err := os.WriteFile(file, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("A2P2_HOME", file)
-	start := time.Now()
-	err := run(t.Context(), "wait", []string{"--as", "bob", "--wait", "60"})
-	if exitCode(err) != 2 || time.Since(start) > 3*time.Second {
-		t.Fatalf("exit %d after %s: %v", exitCode(err), time.Since(start), err)
-	}
-}
-
-func TestAWaitThatRecoversWithAnEmptyInboxExitsThreeNotTwo(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	r := d.runBackground(t, "wait", "--as", "bob", "--wait", "3")
-	d.untilListening(t, "bob")
-	d.stopLocalAPI(t)
-	time.Sleep(2300 * time.Millisecond)
-	d.startLocalAPI(t)
-	r.finished(t)
-	if exitCode(r.err) != 3 {
-		t.Fatalf("exit %d: %q %v", exitCode(r.err), r.out, r.err)
-	}
-}
-
-func TestInboxMarkAnswersExactlyUnreadAndNewest(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	bob, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
-	if err != nil {
-		t.Fatal(err)
-	}
-	last := d.mailBob(t, "alice", "one")
-	q := localapi.InboxReq{Agent: bob.ID, WaitMark: true}
-	raw, err := d.cl.CallRaw(t.Context(), q.Route(), q, nil)
-	var fields map[string]json.RawMessage
-	if err != nil || json.Unmarshal(raw, &fields) != nil || len(fields) != 5 || string(fields["to_you"]) != "1" || fields["oldest"] == nil || fields["mark"] == nil || fields["unread"] == nil || fields["newest"] == nil || !strings.Contains(string(fields["newest"]), last) {
-		t.Fatalf("%s %v", raw, err)
-	}
-}
-
-func TestAnEmptyInboxMarkAnswerCarriesNewestAsNull(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	bob, err := d.s.Register(t.Context(), "test", "bob", "/w/bob")
-	if err != nil {
-		t.Fatal(err)
-	}
-	q := localapi.InboxReq{Agent: bob.ID, WaitMark: true}
-	raw, err := d.cl.CallRaw(t.Context(), q.Route(), q, nil)
-	if err != nil || !strings.Contains(string(raw), `"newest":null`) || !strings.Contains(string(raw), `"unread":0`) {
-		t.Fatalf("%s %v", raw, err)
-	}
-}
-
-func TestARegistrationAnswerCutShortIsRetriedAndTheMailReported(t *testing.T) {
-	t.Parallel()
-	var tries atomic.Int32
-	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasSuffix(r.URL.Path, "/register") && tries.Add(1) == 1 {
-
-				w.Header().Set("Content-Length", "500")
-				w.WriteHeader(http.StatusOK)
-				w.Write([]byte(`{"id":"par`))
-				w.(http.Flusher).Flush()
-				panic(http.ErrAbortHandler)
-			}
-			h.ServeHTTP(w, r)
-		})
-	})
-	d.pace = shortTurns(time.Second, 20*time.Millisecond, time.Minute)
-	registerBob(t, d)
-	d.mailBob(t, "alice", "after a cut registration")
-	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "30")
-	if err != nil || !strings.Contains(out, "after a cut registration") || tries.Load() < 2 {
-		t.Fatalf("%q %v (%d registrations)", out, err, tries.Load())
-	}
-}
-
-func TestAReportWhoseCommitIsLostIsReportedAgainByTheNextWait(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasSuffix(r.URL.Path, "/wait_commit") {
-				panic(http.ErrAbortHandler)
-			}
-			h.ServeHTTP(w, r)
-		})
-	})
-	registerBob(t, d)
-	d.mailBob(t, "alice", "reported twice")
-	for i := 0; i < 2; i++ {
-		out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5")
-		if err != nil || !strings.Contains(out, "reported twice") {
-			t.Fatalf("wait %d: %q %v", i, out, err)
-		}
-	}
-}
-
-func TestAStatusThatAnswersWhileInboxWaitStaysDownEndsAPeekWaitWithExitSeven(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasSuffix(r.URL.Path, "/inbox") {
-				panic(http.ErrAbortHandler)
-			}
-			h.ServeHTTP(w, r)
-		})
-	})
-	d.pace = shortTurns(time.Second, 20*time.Millisecond, 400*time.Millisecond)
-	registerBob(t, d)
-	start := time.Now()
-	_, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--from", "alice", "--wait", "3600")
-	if exitStatus(err) != exitDaemonUpgraded || time.Since(start) > 10*time.Second {
-		t.Fatalf("exit %d after %s: %v", exitCode(err), time.Since(start), err)
-	}
-}
-
-func TestARestartWithAFreshSurfaceWhileTheCommandIsBlockedStillReportsTheMail(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	d.pace = shortTurns(time.Second, 20*time.Millisecond, time.Minute)
-	registerBob(t, d)
-	r := d.runBackground(t, "wait", "--as", "bob", "--wait", "30")
-	d.untilListening(t, "bob")
-	d.restartDaemon(t)
-	d.untilListening(t, "bob")
-	d.mailBob(t, "alice", "after the rebuild")
-	r.finished(t)
-	if r.err != nil || !strings.Contains(r.out, "after the rebuild") {
-		t.Fatalf("%q %v", r.out, r.err)
-	}
-}
-
-func TestAFailedWriteToStdoutCommitsNothingSoTheNextWaitStillReportsTheMessage(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	d.mailBob(t, "alice", "not printed")
 	d.brokenOut = true
-	for _, flags := range [][]string{{"--json"}, nil} {
-		args := append([]string{"--as", "bob", "--wait", "5"}, flags...)
-		if _, _, err := d.run(t, false, "", "wait", args...); exitCode(err) != 1 {
-			t.Fatalf("failed write with %v: want exit 1, got %v", flags, err)
-		}
+	if _, _, err := d.run(t, false, "", "wait", "--as", "bob", "--settle", "0"); exitCode(err) != 1 {
+		t.Fatal(err)
 	}
 	d.brokenOut = false
-	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5")
-	if err != nil || !strings.Contains(out, "not printed") {
-		t.Fatalf("%q %v", out, err)
+	if m, err := d.waitJSON(t); err != nil || len(m.Entries) != 1 {
+		t.Fatalf("%+v %v", m, err)
 	}
 }
 
-func TestARegistrationAttemptThatStallsIsRetriedWithinTheWait(t *testing.T) {
+func TestANewerWaitEndsTheOlderOneWithAClearLine(t *testing.T) {
 	t.Parallel()
-	var tries atomic.Int32
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	old := d.runBackground(t, "wait", "--as", "bob")
+	d.untilListening(t, "bob")
+	next := d.runBackground(t, "wait", "--as", "bob", "--settle", "0")
+	old.finished(t)
+	if old.err != nil || old.out != "a newer a2p2 wait for bob took over: do not start this one again\n" {
+		t.Fatalf("%q %v", old.out, old.err)
+	}
+	d.mailBob(t, "alice", "one")
+	next.finished(t)
+	if next.err != nil || !strings.Contains(next.out, "one") {
+		t.Fatalf("%q %v", next.out, next.err)
+	}
+}
+
+func TestAStoppedWaitSaysSoInOneLine(t *testing.T) {
+	t.Parallel()
+	d := newDaemonForCLI(t)
+	registerBob(t, d)
+	ctx, stop := context.WithCancel(t.Context())
+	d.ctx = ctx
+	r := d.runBackground(t, "wait", "--as", "bob")
+	d.untilListening(t, "bob")
+	stop()
+	r.finished(t)
+	if exitCode(r.err) != 3 || r.out != "wait stopped: no new mail for bob\n" || r.serr != "" {
+		t.Fatalf("%q %q %v", r.out, r.serr, r.err)
+	}
+}
+
+func TestAWaitOutlivesADaemonThatIsAway(t *testing.T) {
+	t.Parallel()
+	d := newDaemonForCLI(t)
+	d.pace = waitPace{retry: 5 * time.Millisecond, retryCap: 20 * time.Millisecond}
+	registerBob(t, d)
+	r := d.runBackground(t, "wait", "--as", "bob", "--settle", "0")
+	d.untilListening(t, "bob")
+	d.stopLocalAPI(t)
+	time.Sleep(100 * time.Millisecond)
+	d.startLocalAPI(t)
+	d.untilListening(t, "bob")
+	d.mailBob(t, "alice", "after the restart")
+	r.finished(t)
+	if r.err != nil || !strings.Contains(r.out, "after the restart") || r.serr != "" {
+		t.Fatalf("%q %q %v", r.out, r.serr, r.err)
+	}
+	r = d.runBackground(t, "wait", "--as", "bob", "--wait", "1")
+	d.untilListening(t, "bob")
+	d.stopLocalAPI(t)
+	r.finished(t)
+	if exitStatus(r.err) != exitDaemonUpgraded || !strings.Contains(r.err.Error(), "run the command again") {
+		t.Fatalf("away when the time was up: exit %d, %v", exitStatus(r.err), r.err)
+	}
+}
+
+func TestAWaitRefusedByANewDaemonStartsTheNewVersionWithTheTimeLeft(t *testing.T) {
+	var refuse atomic.Bool
 	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasSuffix(r.URL.Path, "/register") && tries.Add(1) == 1 {
-				<-r.Context().Done()
-				return
-			}
-			h.ServeHTTP(w, r)
-		})
-	})
-	d.pace = waitPace{registration: 300 * time.Millisecond}
-	registerBob(t, d)
-	d.mailBob(t, "alice", "after a stalled attempt")
-	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "30")
-	if err != nil || !strings.Contains(out, "after a stalled attempt") {
-		t.Fatalf("%q %v", out, err)
-	}
-}
-
-func TestAnEmptyWaitWithBrokenStdoutExitsOneNotThree(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	d.brokenOut = true
-	for _, flags := range [][]string{nil, {"--json"}} {
-		args := append([]string{"--as", "bob", "--wait", "1"}, flags...)
-		if _, _, err := d.run(t, false, "", "wait", args...); exitCode(err) != 1 {
-			t.Fatalf("failed timeout write with %v: want exit 1, got %v", flags, err)
-		}
-	}
-}
-
-func TestAWaitGivesConnectTheWholeDeadlineNotTheRegistrationTimeout(t *testing.T) {
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	d.mailBob(t, "alice", "through connect")
-	var left time.Duration
-	connectDaemon = func(ctx context.Context, _ string) (*localapi.Client, error) {
-		if dl, ok := ctx.Deadline(); ok {
-			left = time.Until(dl)
-		}
-		return d.cl, nil
-	}
-	t.Cleanup(func() { connectDaemon = daemon.Connect })
-	c := newCmd(context.Background(), "wait")
-	c.fs.SetOutput(io.Discard)
-	err := waitCmd(c, []string{"--as", "bob", "--wait", "60"})
-	if err != nil || left < 30*time.Second {
-		t.Fatalf("connect had %s: %v", left, err)
-	}
-}
-
-func TestAWaitAfterAReportReportsOnlyTheEditedVersion(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	registerBob(t, d)
-	id := d.mailBob(t, "alice", "one")
-	d.mailBob(t, "alice", "two")
-	if _, _, err := d.run(t, false, "", "wait", "--as", "bob", "--wait", "5"); err != nil {
-		t.Fatal(err)
-	}
-	editor, err := d.s.Register(t.Context(), "test", "alice", "/w/alice")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = d.s.Send(t.Context(), node.SendInput{Agent: editor.ID, Room: "local", Text: "edited one", Replaces: id}); err != nil {
-		t.Fatal(err)
-	}
-	out, _, err := d.run(t, false, "", "wait", "--as", "bob", "--json", "--wait", "5")
-	var got struct {
-		Unread int        `json:"unread"`
-		Newest waitNewest `json:"newest"`
-	}
-	if err != nil || json.Unmarshal([]byte(out), &got) != nil || got.Unread != 1 || got.Newest.ID != id || !got.Newest.Edited || got.Newest.FirstLine != "edited one" {
-		t.Fatalf("wanted just the edit of %s, got %q: %v", id, out, err)
-	}
-}
-
-func TestSignalWaitOmitsContentAndSharesPreviewMark(t *testing.T) {
-	t.Parallel()
-	d := newDaemonForCLI(t)
-	ctx := t.Context()
-	bob, err := d.s.Register(ctx, "test", "bob", "/w/bob")
-	if err != nil {
-		t.Fatal(err)
-	}
-	d.mailBob(t, "alice", "READY: private details")
-	d.mailBob(t, "alice", "unrelated")
-	d.mailBob(t, "carol", "READY: another writer")
-	for _, route := range []string{"inbox", "wait"} {
-		bad := localapi.InboxReq{Agent: bob.ID, SignalOnly: true}
-		if err := d.cl.Call(ctx, route, bad, nil); err == nil || localapi.RefusalOf(err).Code != node.ErrorInvalid {
-			t.Fatalf("%s without wait_mark: %v", route, err)
-		}
-	}
-	q := localapi.InboxReq{Agent: bob.ID, WaitMark: true, From: []string{"alice"}, First: []string{"READY"}}
-	preview, full, err := inboxPage(ctx, d.cl, q, 0, time.Now().Add(time.Second))
-	if err != nil || full.Unread != 1 || full.Batch != "" || full.Newest == nil || full.Newest.Text != "READY: private details" {
-		t.Fatalf("preview %q: %v", preview, err)
-	}
-	q.SignalOnly = true
-	raw, signal, err := inboxPage(ctx, d.cl, q, 0, time.Now().Add(time.Second))
-	if err != nil || signal.Unread != 1 || !signal.SignalOnly || signal.Mark == "" || signal.Newest != nil {
-		t.Fatalf("signal %q: %v", raw, err)
-	}
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &fields); err != nil || len(fields) != 5 || len(signal.Batch) != 32 || string(fields["newest"]) != "null" {
-		t.Fatalf("unexpected signal fields %q: %v", raw, err)
-	}
-	t.Logf("preview %d bytes, signal %d bytes", len(preview), len(raw))
-	if err := commitMark(d.cl, bob.ID, signal.Mark); err != nil {
-		t.Fatal(err)
-	}
-	q.SignalOnly = false
-	if _, again, err := inboxPage(ctx, d.cl, q, 0, time.Now().Add(time.Second)); err != nil || again.Unread != 0 {
-		t.Fatalf("repeated signal: %+v %v", again, err)
-	}
-	d.mailBob(t, "alice", "READY: follow-up")
-
-	for _, request := range []localapi.InboxReq{q, {Agent: bob.ID}} {
-		raw, _, err := inboxPage(ctx, d.cl, request, 0, time.Now().Add(time.Second))
-		if err != nil || strings.Contains(string(raw), `"overlap"`) {
-			t.Fatalf("unexpected overlap field %s: %v", raw, err)
-		}
-	}
-	q.SignalOnly = true
-	raw, signal, err = inboxPage(ctx, d.cl, q, 0, time.Now().Add(time.Second))
-	if err != nil || !signal.Overlap || signal.Unread != 1 || signal.Newest != nil || strings.Contains(string(raw), "follow-up") {
-		t.Fatalf("overlapping signal %s: %v", raw, err)
-	}
-}
-
-func TestSignalWaitRequiresAgreementAndToken(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		request bool
-		body    string
-		ok      bool
-	}{
-		{true, `{"unread":1,"mark":"a","newest":{"text":"older daemon"}}`, true},
-		{true, `{"unread":1,"mark":"a"}`, false},
-		{true, `{"unread":1,"signal_only":true}`, false},
-		{false, `{"unread":1,"mark":"a","signal_only":true}`, false},
-	} {
-		d := newDaemonForCLIWith(t, func(_ http.Handler) http.Handler {
-			return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				io.WriteString(w, tc.body)
-			})
-		})
-		q := localapi.InboxReq{WaitMark: true, SignalOnly: tc.request}
-		if _, _, err := inboxPage(t.Context(), d.cl, q, 0, time.Now().Add(time.Second)); (err == nil) != tc.ok {
-			t.Fatalf("signal_only=%t, reply %s: %v", tc.request, tc.body, err)
-		}
-	}
-}
-
-func TestThreadRegistrationSkipsProbeAndNeverRepeatsLostBaseline(t *testing.T) {
-	t.Parallel()
-	var probes, baselines atomic.Int32
-	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			switch r.URL.Path {
-			case localapi.Prefix + "status":
-				probes.Add(1)
-			case localapi.Prefix + "inbox":
-				baselines.Add(1)
-				h.ServeHTTP(httptest.NewRecorder(), r)
-				panic(http.ErrAbortHandler)
+			if refuse.Load() && strings.HasPrefix(r.URL.Path, localapi.Prefix) {
+				r.URL.Path = "/v0/" + strings.TrimPrefix(r.URL.Path, localapi.Prefix)
 			}
 			h.ServeHTTP(w, r)
 		})
 	})
 	registerBob(t, d)
-	root := d.mailBob(t, "alice", "root")
-	probes.Store(0)
-	_, _, err := d.run(t, false, "", "inbox", "--as", "bob", "--peek", "--thread", root, "--wait", "2")
-	if exitCode(err) != 2 || !strings.Contains(err.Error(), "baseline is unknown") || probes.Load() != 0 || baselines.Load() != 1 {
-		t.Fatalf("err %v, status %d, baseline %d", err, probes.Load(), baselines.Load())
+	t.Setenv(envRestarts, "")
+	go func() {
+		for !d.s.Listening("bob") {
+			time.Sleep(time.Millisecond)
+		}
+		refuse.Store(true)
+	}()
+	c := newCmd(t.Context(), "wait")
+	c.cl, c.out, c.errOut = d.cl, io.Discard, io.Discard
+	c.pace = waitPace{turn: 50 * time.Millisecond, retry: time.Millisecond, gone: 50 * time.Millisecond}
+	var started []string
+	c.restart = func(_ string, args []string) error { started = args; return nil }
+	if err := waitCmd(c, []string{"--as", "bob", "--wait", "600"}); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(started); n < 2 || started[n-2] != "--wait" || !strings.HasPrefix(started[n-1], "59") || restarts() != 1 {
+		t.Fatalf("started %v, restart %d", started, restarts())
 	}
 }
 
-func TestSignalGroupsOnlyWhilePriorMailRemains(t *testing.T) {
+func TestAWaitThatTheNewVersionCannotServeEndsWithExitSeven(t *testing.T) {
+	d := newDaemonForCLIWith(t, func(h http.Handler) http.Handler {
+		return http.StripPrefix(strings.TrimSuffix(localapi.Prefix, "/"), h)
+	})
+	starts := 0
+	for _, x := range []struct {
+		before string
+		exit   int
+	}{{"", 2}, {"1", 0}, {strconv.Itoa(maxRestarts), exitDaemonUpgraded}} {
+		t.Setenv(envRestarts, x.before)
+		c := newCmd(t.Context(), "wait")
+		c.cl, c.out, c.errOut = d.cl, io.Discard, io.Discard
+		c.pace = waitPace{retry: time.Millisecond, gone: 20 * time.Millisecond}
+		c.restart = func(string, []string) error { starts++; return nil }
+		if got := exitStatus(waitCmd(c, []string{"--as", "bob"})); got != x.exit {
+			t.Errorf("after %q restarts: exit %d, want %d", x.before, got, x.exit)
+		}
+	}
+	if starts != 1 {
+		t.Fatalf("started %d times, want once: a first run says at once that the versions differ", starts)
+	}
+}
+
+func TestWaitRefusesWhatItCannotDo(t *testing.T) {
 	t.Parallel()
 	d := newDaemonForCLI(t)
-	ctx := t.Context()
-	bob, err := d.s.Register(ctx, "test", "bob", "/w/bob")
-	if err != nil {
-		t.Fatal(err)
-	}
-	q := localapi.InboxReq{Agent: bob.ID, WaitMark: true, SignalOnly: true}
-	for _, bad := range []localapi.InboxReq{
-		{Agent: bob.ID, WaitMark: true, GroupMS: 1},
-		{Agent: bob.ID, WaitMark: true, SignalOnly: true, GroupMS: -1},
-		{Agent: bob.ID, WaitMark: true, SignalOnly: true, GroupMS: 8001},
+	for _, args := range [][]string{
+		{"--wait", "0"}, {"--wait", "-1"}, {"--wait", "604801"}, {"--settle", "301"}, {"--settle", "-1"}, {"--watch"}, {"--notify-to", "sh"}, {"text"},
 	} {
-		if err := d.cl.Call(ctx, "wait", bad, nil); err == nil || localapi.RefusalOf(err).Code != node.ErrorInvalid {
-			t.Fatalf("accepted invalid window %+v: %v", bad, err)
+		if out, _, err := d.run(t, false, "", "wait", append([]string{"--as", "bob"}, args...)...); exitCode(err) != 2 || out != "" {
+			t.Errorf("%v: %q %v", args, out, err)
 		}
 	}
-	look := func(group int64, wait time.Duration, want int, overlap bool) string {
-		t.Helper()
-		q.GroupMS = group
-		_, r, err := inboxPage(ctx, d.cl, q, wait, time.Now().Add(3*time.Second))
-		if err != nil || r.Unread != want || r.Overlap != overlap || (r.Mark == "") != (want == 0) || r.Newest != nil {
-			t.Fatalf("group %d: %+v %v", group, r, err)
-		}
-		return r.Mark
-	}
-	d.mailBob(t, "alice", "first")
-	look(8000, 10*time.Millisecond, 0, false)
-	if err := commitMark(d.cl, bob.ID, look(0, 0, 1, false)); err != nil {
-		t.Fatal(err)
-	}
-	d.mailBob(t, "alice", "second")
-	look(8000, 10*time.Millisecond, 0, false)
-	cancelCtx, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
-	defer cancel()
-	v, err := d.s.Inbox(cancelCtx, bob.ID, "", node.InboxOpts{Mark: true, SignalOnly: true, Wait: 10 * time.Second, Group: 8 * time.Second})
-	if err != context.DeadlineExceeded || v.Mark != "" || d.s.Listening("bob") {
-		t.Fatalf("cancelled group: %+v %v", v, err)
-	}
-	look(10, time.Second, 1, true)
-	if _, _, err := d.run(t, false, "", "inbox", "--as", "bob"); err != nil {
-		t.Fatal(err)
-	}
-	d.mailBob(t, "alice", "third")
-	look(8000, time.Second, 1, false)
-}
-
-func TestWaitStartupPreservesRefusalsAndClassifiesOutages(t *testing.T) {
-	t.Parallel()
-	for _, err := range []error{errNoTerminal, errUsage, &localapi.Error{User: true, Msg: "refused"}} {
-		if got := startupError(err); got != err {
-			t.Errorf("startup changed %v into %v", err, got)
-		}
-	}
-	err := startupError(&net.OpError{Op: "dial", Err: errors.New("connection failed")})
-	var le *localapi.Error
-	if !errors.As(err, &le) || le.Code != node.ErrorUnavailable || !le.Retryable {
-		t.Fatalf("startup failure: %v", err)
-	}
-}
-
-func TestWaitPreviewTruncatesOnlyBeyondRuneLimit(t *testing.T) {
-	t.Parallel()
-	line := strings.Repeat("界", waitFirstLine)
-	if got := waitLine("  " + line + "\nnext"); got != line {
-		t.Errorf("exact limit: %q", got)
-	}
-	if got := waitLine(line + "字"); got != line+"…" {
-		t.Errorf("over limit: %q", got)
+	if d.s.Listener("bob").State != node.ListenerUnknown {
+		t.Error("a refused wait listened")
 	}
 }

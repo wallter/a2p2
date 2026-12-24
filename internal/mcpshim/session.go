@@ -58,6 +58,12 @@ func (sh *shim) agent(ctx context.Context, force bool) (string, error) {
 	return a.ID, err
 }
 
+func (sh *shim) agentID() string {
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	return sh.id
+}
+
 func (sh *shim) register(ctx context.Context, req localapi.RegisterReq) (a localapi.RegisterResp, err error) {
 	if err := personHarness(sh.harness); err != nil {
 		return a, err

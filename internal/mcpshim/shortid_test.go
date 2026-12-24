@@ -54,13 +54,6 @@ func TestAnInboxReplyNamesTheMessageItAnswersByShortIDAndFirstWords(t *testing.T
 			t.Fatalf("entry %+v, want parent and re %q", m, want[m.Text])
 		}
 	}
-	if strings.Contains(s, `"seen"`) {
-		var tok struct {
-			Seen string `json:"seen"`
-		}
-		_ = json.Unmarshal([]byte(s), &tok)
-		ok(t, w, "inbox", map[string]any{"seen": tok.Seen, "peek": true})
-	}
 	r := ok(t, w, "ack", map[string]any{"id": p.Messages[0].ID})
 	var a ackOut
 	if err := json.Unmarshal([]byte(r), &a); err != nil || a.Handled != p.Messages[0].ID || len(a.Report) != node.ShortIDLen {
@@ -104,15 +97,11 @@ func TestSiblingRepliesShareOnePreviewPerMCPPage(t *testing.T) {
 		}
 		return out
 	}
-	first := read(map[string]any{"limit": 3, "seen": ""}, 2)
-	again := read(map[string]any{"limit": 3, "seen": "", "max_bytes": 1100}, 2)
-	if again.Seen == "" || again.Seen == first.Seen || again.More != first.More {
-		t.Fatal("repeat page lost its token or changed boundaries")
-	}
-	second := read(map[string]any{"seen": again.Seen}, 2)
-	last, _ := readHeld(t, w, second.Seen)
-	if first.More != 2 || second.Confirmed != 3 || last.Confirmed != 2 || len(last.Messages) != 0 {
-		t.Fatal("unexpected page boundaries or confirmation counts")
+	first := read(map[string]any{"limit": 3, "max_bytes": 1100}, 2)
+	read(nil, 2)
+	last, _ := readHeld(t, w)
+	if first.More != 2 || len(last.Messages) != 0 {
+		t.Fatal("unexpected page boundaries")
 	}
 	read(map[string]any{"thread": parent}, 4)
 	recent := read(map[string]any{"recent": 5, "max_bytes": 4096}, 4)
@@ -184,7 +173,6 @@ func TestUnreadBudgetCountsOneParentPreviewPerPage(t *testing.T) {
 	out := localapi.ToolInboxOf(all.Entries[:4], 0, len(ids), nil, all.Entries[0].Room)
 	out.CompactPreviews()
 	out.MoreToYou = len(ids)
-	out.Confirmed, out.Seen = localapi.ToolConfirmedRoom, strings.Repeat("0", localapi.ToolSeenLen)
 	full, err := jsonOut(out)
 	if err != nil || strings.Count(full, `"re":`) != 1 {
 		t.Fatal(full, err)
@@ -195,10 +183,9 @@ func TestUnreadBudgetCountsOneParentPreviewPerPage(t *testing.T) {
 		t.Fatalf("older reader got %d replies: %v", len(legacy.Entries), err)
 	}
 	t.Logf("%d bytes fit %d replies with repeated previews", q.MaxBytes, len(legacy.Entries))
-	seen := ""
 	for start := 0; start < len(ids); start += 4 {
-		p, raw := readPage(t, w, map[string]any{"room": "local", "max_bytes": q.MaxBytes, "seen": seen})
-		if len(p.Messages) != 4 || p.More != len(ids)-start-4 || p.Seen == "" || strings.Count(raw, `"re":`) != 1 {
+		p, raw := readPage(t, w, map[string]any{"room": "local", "max_bytes": q.MaxBytes})
+		if len(p.Messages) != 4 || p.More != len(ids)-start-4 || strings.Count(raw, `"re":`) != 1 {
 			t.Fatalf("page at %d: %s", start, raw)
 		}
 		for i, m := range p.Messages {
@@ -206,9 +193,8 @@ func TestUnreadBudgetCountsOneParentPreviewPerPage(t *testing.T) {
 				t.Fatalf("reply %d: got %s, want %s", start+i, m.ID, ids[start+i])
 			}
 		}
-		seen = p.Seen
 	}
-	if last, raw := readHeld(t, w, seen); last.Confirmed != 4 || len(last.Messages) != 0 {
+	if last, raw := readHeld(t, w); len(last.Messages) != 0 {
 		t.Fatal(raw)
 	}
 }

@@ -56,7 +56,7 @@ func TestInboxVersionCollisionInvalidatesBothLabels(t *testing.T) {
 		labels[slot] = x
 	}
 	before := s.InboxVersion(y)
-	if err := s.SetLevel(t.Context(), x, testRoom, func(*Reader) (LevelPlan, error) { return LevelPlan{Level: LevelAddressed}, nil }); err != nil {
+	if _, err := s.SetLevels(t.Context(), x, []string{testRoom}, LevelAddressed, func(*Reader, string) ([]string, error) { return nil, nil }); err != nil {
 		t.Fatal(err)
 	}
 	if s.InboxVersion(y) <= before || s.InboxVersion(x) != s.InboxVersion(y) {

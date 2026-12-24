@@ -635,10 +635,18 @@ func TestKnownGapForkedStreamsLookEqualAndGiveAWrongCopyReport(t *testing.T) {
 		t.Fatalf("the fork was exchanged: %+v", st)
 	}
 	f := func() core.RecordFields { h, _ := b.held(room, x); return h.Record.Fields() }()
-	cs, err := b.st.Copies(context.Background(), room, a1.id, f.Epoch, f.Seq)
+	cs, err := copiesOf(b.st, room, a1.id, f)
 	if err != nil || !slices.ContainsFunc(cs, func(cp store.Copy) bool { return cp.Peer == c.id }) {
 		t.Fatalf("copies: %+v %v", cs, err)
 	}
+}
+
+func copiesOf(st *store.Store, room, author string, f core.RecordFields) (cs []store.Copy, err error) {
+	err = st.View(context.Background(), func(rd *store.Reader) error {
+		cs, err = rd.Copies(room, author, f.Epoch, f.Seq)
+		return err
+	})
+	return cs, err
 }
 
 func TestAWrongSameCannotMakeTheRequesterStoreOrDropAnything(t *testing.T) {

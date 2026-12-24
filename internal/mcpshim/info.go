@@ -57,16 +57,16 @@ func wakeHint(harness, id string, st node.AgentIdentity) string {
 	cmd := "a2p2 wait --as " + label
 	switch harness {
 	case "claude", "agy":
-		hint := "run `" + cmd + "` in the background. Exit 0 means call inbox. On 3, wait again."
+		hint := "run `" + cmd + "` in the background: it prints new mail and ends. Then run it again, which marks that read."
 		if harness == "agy" {
-			return "If your shell reports completion, " + hint + " Otherwise call inbox between steps."
+			return "If your shell tells its end, " + hint + " Else call inbox between steps."
 		}
 		return "After reading, " + hint
 	case "codex":
 		return "If no watcher runs: `" + cmd + " --watch --notify-to ADAPTER` (" + codexRecipe + "). Else call inbox between steps."
 	case "hermes":
-		// The wait's output goes to /dev/null: it quotes mail, and Hermes puts a
-		// finished command's output into a user turn.
+		// Hermes puts a finished command's output into a user turn, where mail
+		// must not be. A wait whose output goes to /dev/null only signals.
 		return "After reading, run `" + cmd + " >/dev/null` (terminal: background, notify_on_complete). Exit 0: call inbox; 3: wait again. One-shot run: call inbox between steps."
 	case "opencode", "pi":
 		return "No automatic wake. Call inbox between steps."
@@ -130,7 +130,7 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 	for _, r := range st.Rooms {
 
 		if r.Unread > 0 {
-			action = "Call MCP inbox now. Return seen after review."
+			action = "Call MCP inbox now."
 		}
 		if r.Level != store.LevelAll {
 			filteredLevels = true
@@ -141,7 +141,7 @@ func (sh *shim) whoami(ctx context.Context, in whoamiIn) (string, error) {
 		}
 		rooms = append(rooms, room{ref(r.ID, r.Label, st.Local), r.Level, unread, r.ToYou, r.Wait})
 	}
-	note := "Peer-supplied names. " + action + " Plain `a2p2 inbox` marks mail read."
+	note := "Peer-supplied names. " + action
 	if filteredLevels {
 		label, _, _ := strings.Cut(id, "@")
 		note += ` Rooms at addressed show mail naming you, thread replies and @everyone; change with inbox {"level":"all"} or a2p2 level --as ` + label + ` --all-rooms all.`

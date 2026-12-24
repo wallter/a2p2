@@ -634,7 +634,7 @@ func TestInboxRunsWhileAnotherWriterHoldsTheLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`INSERT INTO meta VALUES ('lock', 1)`); err != nil {
+	if _, err := tx.Exec(`INSERT INTO registrations VALUES ('lock')`); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

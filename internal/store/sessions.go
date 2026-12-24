@@ -1,3 +1,5 @@
+// The name each harness session goes by.
+
 package store
 
 import (
@@ -9,11 +11,6 @@ import (
 
 // SessionRetention is how long the name of a session nobody uses is kept.
 const SessionRetention = 30 * 24 * time.Hour
-
-const sessionsStep = `
-CREATE TABLE sessions (session TEXT PRIMARY KEY, label TEXT NOT NULL, named INTEGER NOT NULL, used_at INTEGER NOT NULL);
-ALTER TABLE shown ADD COLUMN how INTEGER NOT NULL DEFAULT 0;
-`
 
 // SessionName is the label the session "<harness>:<id>" goes by, and whether it
 // was chosen (named) or only derived. A session without a row has the label "".

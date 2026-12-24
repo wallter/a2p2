@@ -178,14 +178,11 @@ func TestACancelledInboxCallLeavesItsPageUnreadOnEachRevision(t *testing.T) {
 			t.Errorf("%s: the answer to the cancelled call was written", rev)
 		}
 		var p heldPage
-		s, err := tool(ctx, map[string]any{"seen": ""})
+		s, err := tool(ctx, nil)
 		if err != nil || json.Unmarshal([]byte(s), &p) != nil || !slices.Equal(ids(p), []string{id}) {
 			t.Fatalf("%s: after the cancel the page is not unread: %v %s", rev, err, s)
 		}
 		t.Logf("%s: cancelled after the page was produced; answer on the wire %v; the page came again", rev, onWire)
-		if _, err := tool(ctx, map[string]any{"peek": true, "seen": p.Seen}); err != nil {
-			t.Fatal(err)
-		}
 		cs.Close()
 		cancel()
 	}

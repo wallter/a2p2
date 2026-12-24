@@ -18,8 +18,8 @@ Run it again to wait for the next mail. No `inbox` call is needed.
 - Listen to every room: do not pass `--room`. An agent that listened to one
   room missed all requests in the others.
 - Use one name. Mail for a second name does not wake you.
-- Stay at level `addressed`. You then get mail that names you, replies to
-  your messages, and posts that start with `@everyone`.
+- Stay at level `addressed`. Mail that names you, replies to you, and
+  `@everyone` in rooms where you wrote in the last 3 days then wake you.
 - A message that starts with `FYI` does not wake you. It comes with your next
   read.
 

@@ -1,9 +1,7 @@
 package store
 
 import (
-	"context"
 	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -68,40 +66,6 @@ func TestGrowingLinkedStreamsCannotPassTheHeadBound(t *testing.T) {
 	}
 }
 
-func TestTheHeadStepReadsLinksOfHeldFirstRecords(t *testing.T) {
-	t.Parallel()
-	s, path := openTest(t)
-	a := testKey("a")
-	m1 := mk(t, a, core.RecordFields{Epoch: headEpoch(1)})
-	m2 := mk(t, a, core.RecordFields{Epoch: headEpoch(2), Links: []core.Link{{Epoch: headEpoch(1), Seq: 1, ID: m1.ID()}}})
-	wantOutcome(t, put(t, s, m1, t0), OutcomeStored)
-	wantOutcome(t, put(t, s, m2, t0), OutcomeStored)
-	if _, err := s.db.Exec(`UPDATE streams SET linked = 0; DROP TABLE sessions; ALTER TABLE shown DROP COLUMN how; ALTER TABLE streams DROP COLUMN linked; PRAGMA user_version = 25`); err != nil {
-		t.Fatal(err)
-	}
-	s.Close()
-	s, err := Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	got := map[string]int{}
-	rows, err := s.db.Query(`SELECT epoch, linked FROM streams`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for rows.Next() {
-		var e string
-		var l int
-		rows.Scan(&e, &l)
-		got[e] = l
-	}
-	rows.Close()
-	if got[headEpoch(1)] != 1 || got[headEpoch(2)] != 0 {
-		t.Fatalf("linked after the step: %v", got)
-	}
-}
-
 func TestAMergeLinkingAnEarlierPositionAndTheTipOfOneStreamCoversIt(t *testing.T) {
 	t.Parallel()
 	seen := map[bool]bool{}
@@ -123,103 +87,4 @@ func TestAMergeLinkingAnEarlierPositionAndTheTipOfOneStreamCoversIt(t *testing.T
 	if len(seen) < 2 {
 		t.Fatalf("both orders of the two links were not reached: %v", seen)
 	}
-}
-
-func TestTheHeadStepOfAHomeWithTenThousandStreamsIsOnePass(t *testing.T) {
-	t.Parallel()
-	s, path := openTest(t)
-	const n = 10000
-	tx, err := s.db.Begin()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i := 0; i < n; i++ {
-		hdr := fmt.Sprintf(`{"seq":1,"links":[{"epoch":"%016x","seq":1,"id":"x"}]}`, i)
-		if i == 0 {
-			hdr = `{"seq":1}`
-		}
-		if _, err := tx.Exec(`INSERT INTO records (room, id, author, epoch, seq, kind, ref, parent, thread, agent, created, hdr, sig, body, reason, effect)
-			VALUES (?,?,?,?,1,'message','','','','',0,?,x'00',NULL,'live','')`,
-			testRoom, fmt.Sprint("id", i), "a", fmt.Sprintf("%016x", i+1), hdr); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := tx.Exec(`INSERT INTO streams (room, author, epoch, contig) VALUES (?,?,?,1)`,
-			testRoom, "a", fmt.Sprintf("%016x", i+1)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := tx.Exec(`DROP TABLE sessions; ALTER TABLE shown DROP COLUMN how; ALTER TABLE streams DROP COLUMN linked`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tx.Exec(`PRAGMA user_version = 25`); err != nil {
-		t.Fatal(err)
-	}
-	if err := tx.Commit(); err != nil {
-		t.Fatal(err)
-	}
-	s.Close()
-	s2, err := Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s2.Close()
-
-	rows, err := s2.db.Query("EXPLAIN QUERY PLAN " + headsStep[strings.Index(headsStep, "WITH"):])
-	if err != nil {
-		t.Fatal(err)
-	}
-	var plan []string
-	for rows.Next() {
-		var id, parent, unused int
-		var detail string
-		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
-			t.Fatal(err)
-		}
-		plan = append(plan, detail)
-	}
-	rows.Close()
-	joined := strings.Join(plan, "; ")
-	if !strings.Contains(joined, "MATERIALIZE") || !strings.Contains(joined, "SEARCH streams USING") || strings.Contains(joined, "CORRELATED") {
-		t.Fatalf("the step is not one pass: %s", joined)
-	}
-	var linked int
-	if err := s2.db.QueryRow(`SELECT count(*) FROM streams WHERE linked = 1`).Scan(&linked); err != nil || linked != n-1 {
-		t.Fatalf("streams linked: %d %v, want %d", linked, err, n-1)
-	}
-}
-
-func TestAHomeOfVersion25WithManyHeadsKeepsThemThroughTheStep(t *testing.T) {
-	t.Parallel()
-	s, path := openTest(t)
-	a := testKey("a")
-	const heads = 101
-	_, err := s.Exchange(context.Background(), testRoom, 0, func(tx *Tx) error {
-		tx.DeferHeads(true)
-		defer tx.DeferHeads(false)
-		for i := 0; i < heads; i++ {
-			r := mk(t, a, core.RecordFields{Epoch: headEpoch(i)})
-			out, err := tx.PutRecordPlanned(r, 0, func(*Reader) (RecordPlan, error) { return RecordPlan{Now: t0}, nil })
-			if err != nil || out != OutcomeStored {
-				return fmt.Errorf("put: %s %v", out, err)
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.db.Exec(`DROP TABLE sessions; ALTER TABLE shown DROP COLUMN how; ALTER TABLE streams DROP COLUMN linked; PRAGMA user_version = 25`); err != nil {
-		t.Fatal(err)
-	}
-	s.Close()
-	s2, err := Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s2.Close()
-	var n int
-	if err := s2.db.QueryRow(`SELECT count(*) FROM streams WHERE contig > 0 AND linked <> contig`).Scan(&n); err != nil || n != heads {
-		t.Fatalf("heads after the step: %d %v, want %d", n, err, heads)
-	}
-	wantOutcome(t, put(t, s2, mk(t, a, core.RecordFields{Epoch: headEpoch(500)}), t0), OutcomeTooManyHeads)
 }

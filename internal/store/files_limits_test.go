@@ -166,7 +166,7 @@ func TestFileStatusAcrossRooms(t *testing.T) {
 	t.Parallel()
 	s, _ := openTest(t)
 	_, err := s.db.Exec(`
-		INSERT INTO room_files VALUES ('a','keep',0,1), ('empty','off',0,0);
+		INSERT INTO room_files VALUES ('a','keep',1), ('empty','off',0);
 		INSERT INTO files VALUES ('a','x',10,'held'),('b','x',10,'held');
 		INSERT INTO file_copies (room,msg,sha256,agent,path,state,size)
 			VALUES ('a','m','x','agent','copy','ready',10);

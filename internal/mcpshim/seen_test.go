@@ -2,16 +2,13 @@ package mcpshim
 
 import (
 	"encoding/json"
-	"fmt"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
 )
 
 type heldPage struct {
@@ -19,16 +16,13 @@ type heldPage struct {
 		ID   string `json:"id"`
 		Text string `json:"text"`
 	} `json:"messages"`
-	MarkedSeen *bool  `json:"marked_seen"`
-	Confirmed  int    `json:"confirmed"`
-	More       int    `json:"more"`
-	Note       string `json:"note"`
-	Seen       string `json:"seen"`
+	More int    `json:"more"`
+	Note string `json:"note"`
 }
 
-func readHeld(t *testing.T, cs *mcp.ClientSession, seen string) (heldPage, string) {
+func readHeld(t *testing.T, cs *mcp.ClientSession) (heldPage, string) {
 	t.Helper()
-	s := ok(t, cs, "inbox", map[string]any{"seen": seen})
+	s := ok(t, cs, "inbox", nil)
 	var p heldPage
 	if err := json.Unmarshal([]byte(s), &p); err != nil {
 		t.Fatalf("%v: %s", err, s)
@@ -44,350 +38,66 @@ func ids(p heldPage) []string {
 	return out
 }
 
-func TestAnInboxPageTheModelNeverReceivedIsShownAgain(t *testing.T) {
+func TestAnInboxPageIsMarkedSeenAsItIsGiven(t *testing.T) {
 	t.Parallel()
 	c := startDaemon(t)
-	a := connectAll(t, c, "alice")
+	a, other := connectAll(t, c, "alice"), connect(t, c, "alice")
 	agentID(t, a)
+	agentID(t, other)
 	bob := newWriter(t, c, "bob")
 	sent := []string{bob.send(localapi.SendReq{Text: "one"}), bob.send(localapi.SendReq{Text: "two"})}
-
-	first, _ := readHeld(t, a, "")
-	if !slices.Equal(ids(first), sent) || first.MarkedSeen != nil || first.Confirmed != 0 || first.Seen == "" || first.Note != "" {
-		t.Fatalf("first read: %+v", first)
+	if n := unread(t, a); n != 2 || unread(t, a) != 2 {
+		t.Fatalf("a peek marks something: %d unread", n)
 	}
-	if n := unread(t, a); n != 2 {
-		t.Fatalf("after a page never confirmed, peek counts %d, want 2", n)
-	}
-	again, _ := readHeld(t, a, "")
-	if !slices.Equal(ids(again), sent) || again.Seen == "" || again.Seen == first.Seen || again.Note != "2 shown before. Return seen after review." {
-		t.Fatalf("second read: %+v", again)
-	}
-
-	if p, _ := readHeld(t, a, first.Seen); len(p.Messages) != 0 || p.Confirmed != 2 || p.MarkedSeen != nil {
-		t.Fatalf("after confirming: %+v", p)
-	}
-}
-
-func TestAConfirmedPageIsNotShownTwice(t *testing.T) {
-	t.Parallel()
-	c := startDaemon(t)
-	a := connectAll(t, c, "alice")
-	agentID(t, a)
-	bob := newWriter(t, c, "bob")
-	first := bob.send(localapi.SendReq{Text: "one"})
-
-	p, _ := readHeld(t, a, "")
-	if !slices.Equal(ids(p), []string{first}) {
+	if p, _ := readHeld(t, a); !slices.Equal(ids(p), sent) {
 		t.Fatalf("first read: %+v", p)
 	}
-	second := bob.send(localapi.SendReq{Text: "two"})
-	q, _ := readHeld(t, a, p.Seen)
-	if !slices.Equal(ids(q), []string{second}) || q.Note != "" || q.Confirmed != 1 {
-		t.Fatalf("read passing the first page's seen: %+v", q)
-	}
-	r, _ := readHeld(t, a, q.Seen)
-	if len(r.Messages) != 0 || r.Seen != "" {
-		t.Fatalf("after both confirmed: %+v", r)
-	}
-
-	if r, _ := readHeld(t, a, q.Seen); len(r.Messages) != 0 || r.Note != unknownSeenNote || r.Confirmed != 0 {
-		t.Fatalf("a token passed twice: %+v", r)
-	}
-
-	bob.send(localapi.SendReq{Text: "three"})
-	s, _ := readHeld(t, a, "")
-	for _, want := range []int{1, 0} {
-		raw := ok(t, a, "inbox", map[string]any{"peek": true, "seen": s.Seen})
-		var peek peekOut
-		if err := json.Unmarshal([]byte(raw), &peek); err != nil || peek.Confirmed != want || peek.MarkedSeen || want == 0 && strings.Contains(raw, `"confirmed":`) {
-			t.Fatalf("want %d previous confirmations and no new marks, got %s", want, raw)
+	for _, cs := range []*mcp.ClientSession{a, other} {
+		if _, s := readHeld(t, cs); s != `{"messages":[]}` {
+			t.Fatalf("shown again: %s", s)
 		}
 	}
-	if n := parseLevels(t, ok(t, a, "inbox", map[string]any{"peek": true, "seen": ""})).Unread; n != 0 {
-		t.Fatalf("after a peek passed the seen, %d unread", n)
-	}
-	if r := refusal(t, a, "inbox", map[string]any{"seen": "not a token"}); !strings.Contains(r.Error, "seen") {
-		t.Fatalf("a malformed seen: %+v", r)
+	bob.send(localapi.SendReq{Replaces: sent[0], Text: "one, corrected"})
+	if p, s := readHeld(t, a); len(p.Messages) != 1 || !strings.Contains(s, "one, corrected") {
+		t.Fatalf("an edit is new mail: %s", s)
 	}
 }
 
-func TestTheSeenTokenEndsTheResult(t *testing.T) {
+func TestAMessageCutToFitStaysUnreadUntilItIsReadWhole(t *testing.T) {
 	t.Parallel()
 	c := startDaemon(t)
 	a := connectAll(t, c, "alice")
 	agentID(t, a)
 	bob := newWriter(t, c, "bob")
-	bob.send(localapi.SendReq{Text: strings.Repeat("x", 500)})
-	_, s := readHeld(t, a, "")
-	if !regexp.MustCompile(`,"seen":"[0-9a-f]{10}"}$`).MatchString(s) {
-		t.Fatalf("result does not end with its seen: %s", s[max(0, len(s)-80):])
+	id := bob.send(localapi.SendReq{Text: strings.Repeat("\x7f", 16000)})
+	most := map[string]any{"max_bytes": node.MaxInboxBytes}
+	for range 2 {
+		if p, s := readPage(t, a, most); len(p.Messages) != 1 || !strings.Contains(p.Messages[0].TextCut, "stays unread until you read it whole") {
+			t.Fatalf("%d bytes, %d messages", len(s), len(p.Messages))
+		}
+	}
+	ok(t, a, "inbox", map[string]any{"thread": id})
+	if p, _ := readHeld(t, a); len(p.Messages) != 0 {
+		t.Fatal("still unread after the thread gave it whole")
 	}
 }
 
-func TestAPageShownAgainDoesNotRepeatAHandledReport(t *testing.T) {
+func TestAnEmptyInboxSaysOnceWhatItsLevelLeftOut(t *testing.T) {
 	t.Parallel()
 	c := startDaemon(t)
-	a := connectAll(t, c, "alice")
-	alice := agentID(t, a)
-	bob := newWriter(t, c, "bob")
-	id := bob.send(localapi.SendReq{Text: "do this", To: []string{alice}})
-	other := bob.send(localapi.SendReq{Text: "for the room"})
-	if p, _ := readHeld(t, a, ""); !slices.Equal(ids(p), []string{id, other}) {
-		t.Fatalf("first read: %+v", p)
-	}
-	var first, second ackOut
-	json.Unmarshal([]byte(ok(t, a, "ack", map[string]any{"id": id})), &first)
-	if p, _ := readHeld(t, a, ""); !slices.Equal(ids(p), []string{other}) {
-		t.Fatalf("shown again: %+v", p)
-	}
-	json.Unmarshal([]byte(ok(t, a, "ack", map[string]any{"id": id})), &second)
-	if first.Report == "" || first.Already || !second.Already || second.Report != first.Report {
-		t.Fatalf("reports: first %+v, second %+v", first, second)
-	}
-}
-
-func TestTwoSessionsOfOneLabelEachSeeAPageUntilOneConfirmsIt(t *testing.T) {
-	t.Parallel()
-	c := startDaemon(t)
-	a1, a2 := connectAll(t, c, "alice"), connect(t, c, "alice")
-	agentID(t, a1)
-	agentID(t, a2)
-	bob := newWriter(t, c, "bob")
-	id := bob.send(localapi.SendReq{Text: "for alice"})
-	p1, _ := readHeld(t, a1, "")
-	p2, _ := readHeld(t, a2, "")
-	if !slices.Equal(ids(p1), []string{id}) || !slices.Equal(ids(p2), []string{id}) {
-		t.Fatalf("sessions: %+v, %+v", p1, p2)
-	}
-	if p, _ := readHeld(t, a1, p1.Seen); len(p.Messages) != 0 {
-		t.Fatalf("after the first session confirmed: %+v", p)
-	}
-	if p, _ := readHeld(t, a2, p2.Seen); len(p.Messages) != 0 || p.Note != "" {
-		t.Fatalf("the second session after the first confirmed: %+v", p)
-	}
-}
-
-func TestATokenSurvivesADaemonRestartButNotAServerRestart(t *testing.T) {
-	t.Parallel()
-	d := newTestDaemon(t, "testbox")
-	c := d.c
-	a := connectAll(t, c, "alice")
+	a := connect(t, c, "alice")
 	agentID(t, a)
 	bob := newWriter(t, c, "bob")
-	id := bob.send(localapi.SendReq{Text: "before the restart"})
-
-	p, _ := readHeld(t, a, "")
-	b := connect(t, c, "alice")
-	if q, _ := readHeld(t, b, p.Seen); !slices.Equal(ids(q), []string{id}) || q.Note != unknownSeenNote {
-		t.Fatalf("a new server given an old token: %+v", q)
+	bob.send(localapi.SendReq{Text: "to the room"})
+	p, s := readHeld(t, a)
+	if len(p.Messages) != 0 || !strings.Contains(p.Note, "1 ") || !strings.HasSuffix(p.Note, `: inbox {"skipped":true}.`) {
+		t.Fatal(s)
 	}
-
-	d.restart()
-	if q, _ := readHeld(t, a, p.Seen); len(q.Messages) != 0 || q.Note != "" {
-		t.Fatalf("after the daemon restarted: %+v", q)
+	if _, s := readHeld(t, a); s != `{"messages":[]}` {
+		t.Fatalf("said again: %s", s)
 	}
-}
-
-func TestTheNinthUnconfirmedPageForgetsTheFirstToken(t *testing.T) {
-	t.Parallel()
-	c := startDaemon(t)
-	a := connectAll(t, c, "alice")
-	agentID(t, a)
-	bob := newWriter(t, c, "bob")
-	id := bob.send(localapi.SendReq{Text: "one"})
-	var toks []string
-	for range maxPending + 1 {
-		p, _ := readHeld(t, a, "")
-		if !slices.Equal(ids(p), []string{id}) || slices.Contains(toks, p.Seen) {
-			t.Fatalf("page %d: %+v (tokens so far %v)", len(toks), p, toks)
-		}
-		toks = append(toks, p.Seen)
-	}
-	if p, _ := readHeld(t, a, toks[1]); len(p.Messages) != 0 || p.Note != "" {
-		t.Fatalf("a token still held: %+v", p)
-	}
-	if p, _ := readHeld(t, a, toks[0]); p.Note != unknownSeenNote || len(p.Messages) != 0 {
-		t.Fatalf("the evicted token: %+v", p)
-	}
-	sh := &shim{}
-	seen := map[string]bool{}
-	for range 10000 {
-		tok, _ := sh.hold(nil)
-		if seen[tok] || !seenToken.MatchString(tok) {
-			t.Fatalf("token %q given twice or malformed", tok)
-		}
-		seen[tok] = true
-	}
-}
-
-func TestARefusedCallKeepsItsSeenToken(t *testing.T) {
-	t.Parallel()
-	c := startDaemon(t)
-	a := connectAll(t, c, "alice")
-	agentID(t, a)
-	bob := newWriter(t, c, "bob")
-	bob.send(localapi.SendReq{Text: "one"})
-	p, _ := readHeld(t, a, "")
-	for _, args := range []map[string]any{
-		{"seen": p.Seen, "fetch": strings.Repeat("a", 64), "peek": true},
-		{"seen": p.Seen, "wait_seconds": -1},
-		{"seen": p.Seen, "max_bytes": 100},
-	} {
-		if _, isErr := call(t, a, "inbox", args); !isErr {
-			t.Fatalf("%v was not refused", args)
-		}
-	}
-	if q, _ := readHeld(t, a, p.Seen); len(q.Messages) != 0 || q.Note != "" {
-		t.Fatalf("the token after refused calls: %+v", q)
-	}
-}
-
-func TestRepeatedPageNotesRespectMaxBytes(t *testing.T) {
-	t.Parallel()
-	c := startDaemon(t)
-	a := connectAll(t, c, "alice")
-	agentID(t, a)
-	bob := newWriter(t, c, "bob")
-	bob.send(localapi.SendReq{Text: "reviewed"})
-	used, _ := readHeld(t, a, "")
-	if p, _ := readHeld(t, a, used.Seen); p.Confirmed != 1 {
-		t.Fatal("expected a consumed token")
-	}
-	id := bob.send(localapi.SendReq{Text: strings.Repeat("task ", 120)})
-	first, _ := readHeld(t, a, "")
-	for _, token := range []string{"", used.Seen} {
-		read := func(budget int) (heldPage, int) {
-			t.Helper()
-			raw := ok(t, a, "inbox", map[string]any{"seen": token, "max_bytes": budget})
-			var p heldPage
-			if err := json.Unmarshal([]byte(raw), &p); err != nil || !slices.Equal(ids(p), []string{id}) || p.Seen == "" || p.Confirmed != 0 {
-				t.Fatalf("retry at %d: %v, %s", budget, err, raw)
-			}
-			return p, len(raw)
-		}
-		full, size := read(0)
-		if exact, n := read(size); full.Note == "" || n != size || exact.Note != full.Note {
-			t.Fatalf("expected the complete note at %d bytes, got %q in %d", size, exact.Note, n)
-		}
-		if tight, n := read(size - 1); n >= size || tight.Note != "" {
-			t.Errorf("max_bytes %d returned %d bytes with note %q", size-1, n, tight.Note)
-		}
-	}
-	if p, _ := readHeld(t, a, first.Seen); p.Confirmed != 1 || len(p.Messages) != 0 {
-		t.Fatalf("original page no longer confirmable: %+v", p)
-	}
-}
-
-func TestConcurrentOffersCountEachVersionOnce(t *testing.T) {
-	t.Parallel()
-	sh := &shim{}
-	page := []localapi.SeenEntry{{Key: "one", Version: "v1"}, {Key: "two", Version: "v1"}}
-	counts := make(chan int, maxPending)
-	for range maxPending {
-		go func() {
-			_, n := sh.hold(page)
-			counts <- n
-		}()
-	}
-	first := 0
-	for range maxPending {
-		switch n := <-counts; n {
-		case 0:
-			first++
-		case len(page):
-		default:
-			t.Fatalf("repeat count %d", n)
-		}
-	}
-	if first != 1 {
-		t.Fatalf("%d first offers of the same page", first)
-	}
-	if _, n := sh.hold([]localapi.SeenEntry{page[0], {Key: "two", Version: "v2"}}); n != 1 {
-		t.Fatalf("one unchanged entry and one edit counted as %d repeats", n)
-	}
-}
-
-func TestPendingPagesCountAcrossEviction(t *testing.T) {
-	t.Parallel()
-	var sh shim
-	a := localapi.SeenEntry{Key: "a", Version: "1"}
-	b := localapi.SeenEntry{Key: "b", Version: "1"}
-	sh.hold([]localapi.SeenEntry{a})
-	for i := 1; i < maxPending; i++ {
-		sh.hold([]localapi.SeenEntry{b})
-	}
-
-	if _, n := sh.hold([]localapi.SeenEntry{a, b}); n != 2 {
-		t.Fatalf("matched %d entries across pending pages, want 2", n)
-	}
-	b.Version = "2"
-	if _, n := sh.hold([]localapi.SeenEntry{a, b}); n != 1 {
-		t.Fatalf("matched %d entries after edit, want 1", n)
-	}
-}
-
-func BenchmarkPendingPages(b *testing.B) {
-	for _, size := range []int{1, 32, 100} {
-		for _, mode := range []string{"repeat", "edit", "distinct"} {
-			if size == 1 && mode == "edit" {
-				continue
-			}
-			b.Run(mode+"/"+strconv.Itoa(size), func(b *testing.B) {
-				sh := &shim{}
-				pages := make([][]localapi.SeenEntry, maxPending+1)
-				for i := range pages {
-					for j := range size {
-						key := fmt.Sprintf("%064x", j)
-						version := fmt.Sprintf("%064x", j+size)
-						if mode == "distinct" || (mode == "edit" && j == size-1) {
-							version = fmt.Sprintf("%064x", i+2*size)
-						}
-						pages[i] = append(pages[i], localapi.SeenEntry{Key: key, Version: version})
-					}
-				}
-				i := 0
-				b.ReportAllocs()
-				for b.Loop() {
-					sh.hold(pages[i])
-					i = (i + 1) % len(pages)
-				}
-			})
-		}
-	}
-}
-
-func TestConfirmationDuringPendingPageEviction(t *testing.T) {
-	t.Parallel()
-	c, home := startDaemonHome(t)
-	setLevelAll(t, c, "test", "reader")
-	sh := newShim(nil, "test", "reader", "")
-	newWriter(t, c, "writer").send(localapi.SendReq{Text: "first"})
-	sh.c = proxy(t, daemon.SockPath(home), func(_ string, body []byte) []byte {
-		return body
-	}, func(path string, status int, body []byte) (int, []byte) {
-		if path == localapi.Prefix+"seen" {
-			for i := range maxPending {
-				sh.hold([]localapi.SeenEntry{{Key: strconv.Itoa(i)}})
-			}
-		}
-		return status, body
-	})
-	raw, err := sh.read(t.Context(), inboxIn{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var page heldPage
-	if err := json.Unmarshal([]byte(raw), &page); err != nil || page.Seen == "" {
-		t.Fatalf("missing token: %s", raw)
-	}
-	res, known, err := sh.confirm(t.Context(), page.Seen, nil)
-	if err != nil || !known || res.Confirmed != 1 {
-		t.Fatalf("confirmed %d, known %t, err %v", res.Confirmed, known, err)
-	}
-	sh.pendMu.Lock()
-	defer sh.pendMu.Unlock()
-	if len(sh.pending) != maxPending || sh.pending[0].entries[0].Key != "0" {
-		t.Fatal("late confirmation displaced a newer page")
+	bob.send(localapi.SendReq{Text: "another"})
+	if p, s := readHeld(t, a); !strings.Contains(p.Note, "2 ") {
+		t.Fatal(s)
 	}
 }
