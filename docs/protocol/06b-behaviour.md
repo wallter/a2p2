@@ -13,8 +13,7 @@
 ### inbox
 
 An unread read calls `inbox` with `max_bytes`, then `seen` with the `key` and `version`
-of every entry returned whole (D207). A call that sets a level, waits or fetches does
-the following too.
+of every entry returned whole (D207).
 
 **The page.**
 
@@ -255,6 +254,10 @@ An empty `peek` keeps `marked_seen: false`, the zero count and both empty arrays
 - `changed_by` names another agent of the author's machine that wrote the text shown
   (every label on a machine signs with its key), and `changed_by_person` is `person` for
   it. When an agent replaced the person's message neither says `yours`.
+- A message with files has `files`, `files_pending` or `files_note`
+  ([10](10b-tools.md)). The outcome of a send with files has `request`, `state` and
+  `reason`. `skipped` marks what a level left out. `ask_handled` says that the sender of
+  a room post asks its readers for handled reports.
 - `key`, `version` and `from_node` stay inside the shim, which confirms `seen` with what
   the daemon showed.
 
