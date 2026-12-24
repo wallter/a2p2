@@ -105,10 +105,13 @@ type WakeCall struct{ Session, Mode string }
 func ReadWakeCall(stdin []byte) (w WakeCall) {
 	var in struct {
 		Session any `json:"session_id"`
+		Chat    any `json:"conversationId"` // agy's name for it
 		Mode    any `json:"permission_mode"`
 	}
 	_ = json.Unmarshal(stdin, &in)
-	w.Session, _ = in.Session.(string)
+	if w.Session, _ = in.Session.(string); w.Session == "" {
+		w.Session, _ = in.Chat.(string)
+	}
 	w.Mode, _ = in.Mode.(string)
 	return w
 }
@@ -116,7 +119,10 @@ func ReadWakeCall(stdin []byte) (w WakeCall) {
 // canWake reports whether a hook of the file is a wake hook with all it needs.
 func (h *hookFile) canWake(k claudeHook) bool {
 	background := k.AsyncRewake
-	if h.spec.cli == "codex" {
+	switch h.spec.cli {
+	case "agy":
+		return strings.HasSuffix(k.Command, " "+StoppedEvent)
+	case "codex":
 		background = k.Async
 	}
 	return k.Type == "command" && background && k.Timeout == wakeHookSeconds && strings.HasSuffix(k.Command, " "+WakeEvent)

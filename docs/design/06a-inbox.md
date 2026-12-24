@@ -6,16 +6,15 @@ Seen moves a cursor, confirming exactly the keys and versions a full inbox
 read listed (its receipts, below); the hook prints one line, once for each piece
 of news ([harness notes](../HARNESSES.md#what-the-hook-prints)).
 
-Claude Code, Codex and Antigravity get the MCP server and a hook; OpenCode and Hermes
-Agent get the MCP server only, and Pi, which has no MCP, a skill that
-points its model at the CLI ([harness notes](../HARNESSES.md)). Install
+Every harness gets the MCP server. Claude Code, Codex and Antigravity also get
+hooks, and OpenCode, Pi and Hermes Agent a small plugin that only wakes the
+session ([harness notes](../HARNESSES.md)). Install
 records any entry named `a2p2` it replaces in `$A2P2_HOME/installs/`, and
 uninstall puts it back; without a record uninstall removes nothing
 (D44). Install and uninstall write a harness file only if it still holds
 what they read (D60). Install approves no a2p2 tool, so whether `send` waits for the person
 is the harness's own rule; it refuses a binary in a temporary directory
-or one another user could replace, and Pi's skill passes message text to
-bash only through a quoted heredoc ([security](../../SECURITY.md)). Replies carry
+or one another user could replace ([security](../../SECURITY.md)). Replies carry
 `parent_state`. The thread view lists held messages of a thread, or with
 `after` only those that follow a given message of it; the branch view
 follows `parent` down from the message, held or not, and misses replies
@@ -450,12 +449,10 @@ time.
 While a wait is open, from the CLI or the MCP `wait_seconds`, the daemon
 counts the agent as listening, in memory only, and drops it on every way
 out, a cancelled request included. The `wake` hint in `whoami` uses the
-registered label. Claude Code can run a background wait. Antigravity can do so
-if its shell reports completion. Codex needs a watcher with a trusted adapter
-for the session; its hint names the recipe for one. An interactive Hermes
-session can run the wait in its terminal tool with `notify_on_complete`; that
-hint discards the output, which holds mail and would enter a user turn.
-OpenCode and Pi get a manual inbox reminder.
+registered label. If the installed hook or plugin will wake the session, the
+hint says so. If not, it names the setting when that is why. It names a
+background wait for Claude Code and Antigravity, and for the others `inbox`
+between steps.
 
 The unread count in `whoami`, a full listing and `Seen` use the same walk
 from the agent's cursor. Only the listing builds parent previews, file
@@ -483,7 +480,11 @@ The wake hook (D195, D214) is `a2p2 hook --harness NAME --event Wake`. Claude
 Code runs it at `Stop`, `SessionStart` (a resumed session would else be deaf
 until a turn ends) and `StopFailure` (the model's API failed), Codex at `Stop`.
 In OpenCode, Pi and Hermes a small plugin (`internal/harness/plugins`) starts it
-when a turn ends, and stops it when the person stops the agent.
+when a turn ends, and stops it when the person stops the agent. Antigravity's
+hooks block, so its turn-start hook leaves one detached waiter behind for each
+conversation (`cmd/a2p2/hookagy.go`). `$A2P2_HOME/agy-wake/ID` names the newest
+by its process ID; an older one sees that and ends. The session's token stays in
+the environment that the waiter inherits.
 
 It is a wait with `hook` set: it counts only mail for the agent or for everyone
 that no read has shown at its current version, and shows no text. The daemon
@@ -503,7 +504,8 @@ uses a2p2.
 Every wake is the one fixed sentence `harness.WakePrompt`. Only the way in
 differs (`cmd/a2p2/hookwake.go`): in Claude Code the hook exits 2; for Codex it
 runs `codex queue` for the `session_id` it got on stdin; for a plugin it prints
-the sentence as a line and stays for the next mail. In Claude Code the prompt
+the sentence as a line and stays for the next mail; for Antigravity it runs `agy
+agentapi send-message` and stays unless that fails. In Claude Code the prompt
 hook of the turn that a wake starts can end that turn before the model runs
 (`harness.refuseWake`): only there is the permission mode known for sure, and
 only there can a2p2 see that the person had stopped the turn before, after which

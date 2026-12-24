@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -186,7 +187,18 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		}
 		hctx, cancel := context.WithTimeout(ctx, hookCallFor)
 		defer cancel()
-		_ = harness.HookWith(hctx, cl, *h, *ev, *c.as, cfg.Wake, c.stdin(), out)
+		stdin := c.stdin()
+		if *h == "agy" {
+			in, ok := readInput(hctx, stdin, hookCallFor)
+			if !ok {
+				return nil
+			}
+			if c.agyHook(*ev, cfg.Wake, in); *ev == harness.StoppedEvent {
+				return nil
+			}
+			stdin = bytes.NewReader(in)
+		}
+		_ = harness.HookWith(hctx, cl, *h, *ev, *c.as, cfg.Wake, stdin, out)
 		return nil
 
 	case "install", "uninstall":

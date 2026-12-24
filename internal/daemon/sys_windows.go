@@ -167,7 +167,7 @@ func unlock(f *os.File) {
 
 func umask(int) int { return 0 }
 
-func startDetached(cmd *exec.Cmd) (*exec.Cmd, error) {
+func StartDetached(cmd *exec.Cmd) (*exec.Cmd, error) {
 	flags := uint32(detachedProcess | syscall.CREATE_NEW_PROCESS_GROUP)
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: flags | createBreakawayFromJob, HideWindow: true}
 	if err := cmd.Start(); err == nil {

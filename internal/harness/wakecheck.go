@@ -19,15 +19,6 @@ func wakeCheck(name string, o Options) Check {
 	if a, ok := adapters[name]; ok {
 		return a.wakeCheck(c, name, o)
 	}
-	if len(specs[name].wake) == 0 {
-		c.Info = "no, unless the agent runs a2p2 wait in the background; nothing starts it for the agent"
-		c.Fix = "tell the agent to run a2p2 wait in the background after each turn"
-		if on := o.Waiting[name]; len(on) > 0 {
-			c.OK, c.Status, c.Fix = true, "", ""
-			c.Info = "yes, while a2p2 wait is open: now for " + listed("", on)
-		}
-		return c
-	}
 	files := wakeFiles(name, o)
 	disabled := ""
 	if name == "claude" {

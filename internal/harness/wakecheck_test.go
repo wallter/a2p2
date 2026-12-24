@@ -111,20 +111,6 @@ func TestDoctorTakesTheHooksOfTheProjectsOwnSettings(t *testing.T) {
 	}
 }
 
-func TestDoctorSaysHowEachOtherHarnessCanBeWoken(t *testing.T) {
-	t.Parallel()
-	o, _ := setup(t)
-	o.Run = fakeCLI(o.HomeDir)
-	for name, want := range map[string]string{"agy": "a2p2 wait in the background"} {
-		if _, err := Install(name, o); err != nil {
-			t.Fatal(name, err)
-		}
-		if c := wakeLine(t, name, o); c.OK || c.Status != StatusNo || !strings.HasPrefix(c.Info, "no") || !strings.Contains(c.Info, want) || c.Fix == "" && name != "opencode" {
-			t.Errorf("%s: %+v", name, c)
-		}
-	}
-}
-
 func TestAnInstallFollowsClaudesConfigFolder(t *testing.T) {
 	home, second := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
@@ -211,31 +197,5 @@ func TestUninstallChangesNothingWhereTheRecordNamesAnotherFile(t *testing.T) {
 		if r, err := loadRecord(harness, o); err != nil || r == nil {
 			t.Errorf("%s: the record is gone: %v", harness, err)
 		}
-	}
-}
-
-func TestDoctorNamesTheAgentsForWhichAWaitIsOpen(t *testing.T) {
-	t.Parallel()
-	o, _ := setup(t)
-	o.Run = fakeCLI(o.HomeDir)
-	for _, name := range []string{"claude", "agy"} {
-		if _, err := Install(name, o); err != nil {
-			t.Fatal(err)
-		}
-	}
-	claude := wakeLine(t, "claude", o)
-	if c := wakeLine(t, "agy", o); c.OK || c.Status != StatusNo || c.Fix == "" {
-		t.Fatalf("no wait is open: %+v", c)
-	}
-	o.Waiting = map[string][]string{"claude": {"cl"}, "agy": {"a", "b", "c", "d", "e", "f"}}
-	for name, want := range map[string]string{
-		"agy": "now for a, b, c, d, e +1 more",
-	} {
-		if c := wakeLine(t, name, o); !c.OK || c.Status != "" || c.Fix != "" || !strings.HasSuffix(c.Info, want) {
-			t.Errorf("%s: %+v, want %q", name, c, want)
-		}
-	}
-	if c := wakeLine(t, "claude", o); c != claude { // its hook answers for it
-		t.Errorf("claude: %+v, was %+v", c, claude)
 	}
 }

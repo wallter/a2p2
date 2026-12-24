@@ -14,9 +14,13 @@ func (h *hookFile) entry(name, event string, o Options) (cmd string, entry any) 
 	if slices.Contains(h.spec.wake, event) {
 		cmd = wakeExec + hookCmd(name, WakeEvent, o)
 		obj = map[string]any{"type": "command", "command": cmd, "timeout": wakeHookSeconds, "asyncRewake": true}
-		if name == "codex" {
+		switch name {
+		case "codex":
 			delete(obj, "asyncRewake")
 			obj["async"] = true
+		case "agy": // its hooks block, and the first one starts the wait
+			cmd = hookCmd(name, StoppedEvent, o)
+			obj = map[string]any{"type": "command", "command": cmd, "timeout": 5}
 		}
 	}
 	if h.spec.nested {

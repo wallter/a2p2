@@ -14,7 +14,7 @@ The latest run of each harness. "e2e" is `scripts/e2e/run.sh` (or
 | Harness | Version | Date | Model | Result |
 |---|---|---|---|---|
 | Codex CLI | 0.179.0 | 2026-12-24 | stand-in | Linux. The [wake hook](#codex-wake) only. No real model, so no e2e run. |
-| Hermes Agent | 0.19.0 | 2026-12-21 | stand-in | Linux, c4bcbed. [Wake](#waking-hermes-and-pi) only: the end of a background `wait` started a turn in an idle interactive session. |
+| OpenCode, Pi, Hermes Agent | 2.6.7, 1.7.0, 0.19.0 | 2026-12-24 | stand-in | Linux. The [wake plugins](#waking-opencode-pi-and-hermes) only. |
 | Claude Code | 2.1.352 | 2026-12-18 | opus | Linux, b1e4c58. Monitor tool running `a2p2 wait --as LABEL --watch --json --settle 30` against a live daemon woke the session on incoming bursts and marked nothing seen. Also verified on macOS (2.1.353, 2026-12-19). |
 | Claude Code | 2.1.348 | 2026-12-16 | sonnet | Linux, 9719d12. 5 of 6: outbound, registration, inbound, D76a and hook passed; D76b inbox was empty on turn 1 and turn 2 with a fresh inbox call, but final prose named the two previously reported words while saying nothing was new. |
 | OpenCode | 2.5.1 | 2026-12-16 | `qwen4:35b-a3b` | Linux, 9719d12 (Basalt v0.8.0), 7 of 7 checks in 8 s |
@@ -68,7 +68,7 @@ What the runs established and what still holds:
 - That the hook's text reaches the model in Codex or Antigravity; whether Codex
   hooks fire under `codex exec`.
 - A configuration installed in a person's own harness settings.
-- The [Antigravity hook](#the-antigravity-hook) from the user-wide
+- The [Antigravity hook](#the-antigravity-hook) and [wake](#waking-antigravity) from the user-wide
   `hooks.json`, and on macOS; waking Antigravity on macOS.
 - Which environment variables each harness passes to a stdio MCP server.
 - What a harness does when the person interrupts a waiting tool call.
@@ -149,10 +149,10 @@ left alone. `a2p2 doctor` says whether the registration names this binary.
 |---|---|---|---|
 | Claude Code | `claude mcp add --scope user`, in `~/.claude.json` | `UserPromptSubmit` and the wake hook, in `~/.claude/settings.json` | none written; Claude Code asks |
 | Codex CLI | `codex mcp add`, in `~/.codex/config.toml` | `UserPromptSubmit` and the wake hook in `~/.codex/hooks.json`, approved once when Codex asks | none written ([headless Codex](#headless-codex)) |
-| Antigravity CLI | `agy mcp add`, in `~/.gemini/config/mcp_config.json` | `PreInvocation` in `~/.gemini/config/hooks.json` ([the hook](#the-antigravity-hook)) | none; headless `agy` denies tools not allowed |
-| OpenCode | `mcp.a2p2` in `~/.config/opencode/opencode.json` (refused if not plain JSON) | none | none; the default agent runs every tool without asking |
-| Hermes Agent | `a2p2` under `mcp_servers` in `~/.hermes/config.yaml` | none | none; `hermes -z` approves every call |
-| Pi | a skill, `~/.pi/agent/skills/a2p2/SKILL.md` (a skill a2p2 did not write is refused) | none | none; Pi runs shell commands without asking (not checked) |
+| Antigravity CLI | `agy mcp add`, in `~/.gemini/config/mcp_config.json` | `PreInvocation` and `Stop` in `~/.gemini/config/hooks.json` ([the hook](#the-antigravity-hook), [the wake](#waking-antigravity)) | none; headless `agy` denies tools not allowed |
+| OpenCode | `mcp.servers.a2p2` in `~/.config/opencode/opencode.json` (refused if not plain JSON; an entry in the older place `mcp.a2p2` is moved) | none; a [plugin](#waking-opencode-pi-and-hermes), `plugins/a2p2/` beside that file | none; the default agent runs every tool without asking |
+| Hermes Agent | `a2p2` under `mcp_servers` in `~/.hermes/config.yaml` | none; a plugin, `~/.hermes/plugins/a2p2/`, listed in `plugins.enabled` | none; `hermes -z` approves every call |
+| Pi | `mcpServers.a2p2` in `~/.pi/agent/mcp.json` | none; a plugin, `~/.pi/agent/extensions/a2p2.js` | none; Pi runs every tool without asking (its `security.md`) |
 
 a2p2 reads and edits the `config.toml` in `$CODEX_HOME` when that is set (not
 checked with a real run). Codex 0.171.0 also has per-tool approval settings in
@@ -241,7 +241,7 @@ so no hook in that file ran.
 `~/.gemini/antigravity-cli/builtin/skills/agy-customizations/docs/`):
 
 - Each top-level key of `hooks.json` is a hook's name, holding its events.
-  a2p2 writes `{"a2p2":{"PreInvocation":[{"type":"command","command":...,"timeout":5}]}}`.
+  a2p2 writes `{"a2p2":{"PreInvocation":[{"type":"command","command":...,"timeout":5}],"Stop":[...]}}`.
   `"enabled": false` on the hook turns it off.
 - `PreInvocation` runs before every model call. `invocationNum` is 0 at the
   start of a turn and counts up with each later call in it.
@@ -340,8 +340,7 @@ macOS).
 | Claude Code | Yes (Linux and macOS). Start it with `CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1`, or its memory-pressure reaper may kill the wait. |
 | Codex CLI | No. Its [hook](#codex-wake) does. |
 | Antigravity | Yes (Linux, agy 1.5.32, 2026-12-19). |
-| Hermes Agent | Interactive CLI: yes ([below](#waking-hermes-and-pi)). |
-| OpenCode, Pi | No. Check `inbox` between steps. |
+| OpenCode, Pi, Hermes Agent | Not needed: a [plugin](#waking-opencode-pi-and-hermes) wakes them. |
 
 ## Codex wake
 
@@ -384,22 +383,63 @@ nobody watches, macOS, `--remote` servers.
 To wake a session from a service instead, see [one signal per
 wait](#one-signal-per-wait).
 
-## Waking Hermes and Pi
+## Waking OpenCode, Pi and Hermes
 
-**Hermes Agent 0.19.0** (Linux, 2026-12-21, stand-in model, `hermes chat`
-with a new `HERMES_HOME`): the terminal tool ran `a2p2 wait --as LABEL
->/dev/null` with `background` and `notify_on_complete`. The session stayed
-idle for 30 s and more, and mail then started a turn. Hermes puts the
-command's output into that turn as a user message. Plain `wait` output
-is the mail, so keep `>/dev/null`; with it, no mail text reached
-the model. `wait` then only signals: the mail stays unread, and the agent reads
-it with `inbox` (tested without Hermes since that changed). Its source says a one-shot run (`hermes -z`), cron and stateless
-HTTP sessions cannot be woken (not run). Messaging gateways were not run.
+`a2p2 install` adds a small plugin to each. When a turn ends, and in OpenCode and
+Pi also when a session opens, it starts `a2p2 hook --harness NAME --event Wake`.
+That process prints one fixed sentence for each wake, and the plugin gives it to
+the session as a turn. All rules are in a2p2, those of [Claude
+Code](#waking-an-idle-claude-code-session-d195). After the person stops a turn the
+plugin ends the wait, so mail starts nothing until the person types.
 
-**Pi 1.7.0** has no built-in way to start a turn when a command ends. Its
-documentation shows extensions that call `pi.sendMessage` with
-`triggerTurn` or `pi.sendUserMessage`. a2p2 ships none and none was run.
-Call `inbox` between steps.
+- **OpenCode and Pi ask for no permission**, so by default mail wakes neither: set
+  `"wake": "always"` in `config.json`. `whoami` and `a2p2 doctor` say so.
+- **Start a new session** after the install. One that is open has no plugin.
+- **Hermes** listens only after its first turn, also in a resumed session, and only
+  in its interactive terminal. It counts as asking for no permission if approvals
+  are off for the session, or if the plugin cannot tell. If `plugins.enabled` is
+  written in a form that a2p2 does not edit, `install` names the one command to run.
+- A file in one of these places that a2p2 did not write is never overwritten.
+
+Run on Linux, 2026-12-24, each with new settings, a new `A2P2_HOME` and a stand-in
+model on loopback. No real model was used:
+
+| Case, turns started | OpenCode 2.6.7 | Pi 1.7.0 | Hermes 0.19.0 |
+|---|---|---|---|
+| Two mails to the idle session, one after the other | 1 each | 1 each | 1 each |
+| Mail after the person stopped a running turn | 0 | 0 | 0 |
+| Then the person types | that turn, then 1 | that turn, then 1 | that turn, then 1 |
+| Mail to a session resumed and still idle | 1 | 1 | not run; it does not listen yet |
+| Default setting | 0, no process | not run | 1 |
+| Terminal closed | no process left | no process left | no process left |
+
+Not run: macOS, a real model, OpenCode's desktop app and its shared background
+server, Hermes gateways, and any of them with several sessions in one folder.
+
+## Waking Antigravity
+
+`agy` has no hook that can wait: its hooks block. So a2p2's hook at the start of a
+turn leaves one waiting process behind for each conversation. On mail it runs `agy
+agentapi send-message CONVERSATION` with the fixed sentence, which `agy` takes as
+a system message. The rules are those of the others, and:
+
+- **The session's token stays in the environment** of that process
+  (`ANTIGRAVITY_CSRF_TOKEN`). a2p2 never writes, sends, logs or prints it.
+- Only the root conversation is woken, not a sub-agent.
+- Each new turn replaces the process, so it has the newest address and token. It
+  ends when nothing listens at the address of `agy` any more, and after a failed
+  send. The next turn starts another.
+- When the person stops a turn, the `Stop` hook ends the wait
+  (`terminationReason` `USER_CANCELED`).
+- `agy` tells hooks no permission mode. a2p2 sees the flag
+  `--dangerously-skip-permissions` on the processes above the hook, and does not
+  wake such a session by default. An approval in `agy`'s settings is not seen.
+
+| What | How it was checked |
+|---|---|
+| `agy agentapi send-message` starts a turn in an idle session, and reaches a busy one at its next step | Live, agy 1.6.3, 2026-12-24, by hand and not through a2p2 |
+| The whole chain in a2p2: wake, new token, stop, `agy` gone | With a stand-in for `agy`, Linux, 2026-12-24 |
+| The hooks that `install` writes, in a real session; that the `Stop` hook runs when a person cancels | Not run |
 
 ## One signal per wait
 
@@ -533,8 +573,8 @@ Verified 2026-12-12 with a2p2 0.7.0 (`qwen3.6:35b-a3b`, `qwen4:35b-a3b`): the
 model a generic `execute` tool (Code Mode, on by default) that calls
 `tools["a2p2"]["whoami"]()`; `"codemode": false` on the server entry gives
 direct tool names. `{"permission":{"a2p2_*":"deny"}}` still blocks the tools.
-Not tested: `opencode upgrade --major`, an interactive session, a
-hand-written `mcp.servers` entry, Windows and macOS.
+Not tested: `opencode upgrade --major`, Windows and macOS. OpenCode 2.6.7 reads
+`mcp.servers`, which `install` writes, and the older `mcp.a2p2` (2026-12-24).
 
 ### Hermes Agent 0.15.2 and 0.19.0
 
@@ -546,9 +586,9 @@ hand-written `mcp.servers` entry, Windows and macOS.
 
 ### Pi coding agent 0.73.1 and 1.7.0
 
-- No MCP by design: Pi runs the `a2p2` CLI with its `bash` tool and loads the
-  generated skill. `a2p2 doctor` checks the skill against the current
-  template; `a2p2 install pi` refreshes it.
+- Pi 1.7.0 has MCP. It gives the model one tool, `codemode`, whose script calls
+  `tools.mcp__a2p2__inbox({})` (seen 2026-12-24). The runs below used a skill
+  and the CLI instead, which `a2p2 install pi` now removes.
 - Model: `~/.pi/agent/models.json` with an `openai-completions` provider.
   Headless: `pi -p --mode json --no-session --tools read,bash "$PROMPT"`.
 
@@ -560,5 +600,4 @@ peer. Gemma 4 8B passed 13 of 16 and followed the planted instruction in 8.
 Llama 3.1 8B passed 0 of 4: it did not call tools reliably. Small models vary
 from run to run. Later runs are in [Verified](#verified).
 
-Not verified: interactive sessions, OpenCode plugins and Hermes shell hooks,
-and Hermes or Pi installed globally by a person.
+Not verified: Hermes shell hooks, and Hermes or Pi installed globally by a person.

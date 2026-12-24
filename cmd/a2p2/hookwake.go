@@ -29,9 +29,19 @@ const (
 func (c *cmd) hookWake(cl *localapi.Client, name, agent string, call harness.WakeCall) error {
 	ctx, end := context.WithCancel(c.ctx)
 	defer end()
-	go whileParentLives(ctx, end, os.Getppid, parentEvery)
 	if agent == "" {
 		return nil
+	}
+	var takeover time.Time
+	if name == "agy" { // on its own: no process above it to watch
+		release, ok := agyWaits(ctx, end, c.home, call.Session, os.Getenv("ANTIGRAVITY_LS_ADDRESS"), parentEvery)
+		if !ok {
+			return nil
+		}
+		defer release()
+		takeover = time.Now().Add(agyTakeover)
+	} else {
+		go whileParentLives(ctx, end, os.Getppid, parentEvery)
 	}
 	w := mailWait{cl: cl, pace: c.pace, q: localapi.MailReq{Hook: true, SettleMS: settleDefault * 1000,
 		InboxReq: localapi.InboxReq{Agent: agent, Listen: &localapi.ListenReq{Kind: node.ListenHook, Since: time.Now()}}}}
@@ -44,7 +54,14 @@ func (c *cmd) hookWake(cl *localapi.Client, name, agent string, call harness.Wak
 		// is refused at once ends, or it would wake the session after every turn.
 		replaced := localapi.IsVersion(err) && w.calls > 1
 		if err != nil && !replaced { // another wait is open
-			return nil
+			if time.Now().After(takeover) {
+				return nil
+			}
+			select {
+			case <-ctx.Done():
+			case <-time.After(time.Second):
+			}
+			continue
 		}
 		if err == nil {
 			_ = w.reported(res.Signal, true)
@@ -71,6 +88,12 @@ func (c *cmd) startTurn(ctx context.Context, name string, call harness.WakeCall)
 		return false, childExit(exitWake)
 	case !c.mayWake(name, call):
 		return false, nil
+	case name == "agy":
+		if !agyCurrent(c.home, call.Session) {
+			return false, nil
+		}
+		err = runWake(ctx, queueFor, c.stderr(), "agy", "agentapi", "send-message", call.Session, harness.WakePrompt)
+		return err == nil, err // after a failure it ends; the next turn starts another
 	case name == "codex":
 		return false, runWake(ctx, queueFor, c.stderr(), "codex", "queue", "--thread="+call.Session, "--message="+harness.WakePrompt)
 	}

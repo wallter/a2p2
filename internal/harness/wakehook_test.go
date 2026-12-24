@@ -66,19 +66,6 @@ func TestInstallLeavesAStopValueThatIsNoArrayAndSaysMailDoesNotWake(t *testing.T
 	}
 }
 
-func TestInstallLeavesAgyWithoutAWakeHook(t *testing.T) {
-	t.Parallel()
-	for _, name := range []string{"agy"} {
-		o, _ := setup(t)
-		if _, err := Install(name, o); err != nil {
-			t.Fatal(err)
-		}
-		if got := readString(t, hookPath(name, o)); strings.Contains(got, WakeEvent) {
-			t.Errorf("%s: %s", name, got)
-		}
-	}
-}
-
 func TestInstallRepairsAWakeHookThatCouldNotWake(t *testing.T) {
 	t.Parallel()
 	o, _ := setup(t)

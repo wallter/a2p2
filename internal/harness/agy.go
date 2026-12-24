@@ -16,6 +16,31 @@ import (
 
 const agyHook = "a2p2"
 
+// StoppedEvent names the hook at the end of a turn. It says nothing, and only
+// ends the wait for mail after the person stopped the agent (cmd/a2p2/hookagy.go).
+const StoppedEvent = "Stopped"
+
+// AgyCall is what an agy hook is told on stdin, as far as a wake needs it.
+type AgyCall struct {
+	Conversation string
+	Workspaces   []string
+	TurnStart    bool // the first model call of a turn
+	Canceled     bool // the person stopped the turn
+}
+
+func ReadAgyCall(stdin []byte) AgyCall {
+	var in struct {
+		Conversation string   `json:"conversationId"`
+		Workspaces   []string `json:"workspacePaths"`
+		Invocation   any      `json:"invocationNum"`
+		Reason       string   `json:"terminationReason"`
+	}
+	if json.Unmarshal(stdin, &in) != nil {
+		return AgyCall{}
+	}
+	return AgyCall{in.Conversation, in.Workspaces, turnStart(in.Invocation), in.Reason == "USER_CANCELED"}
+}
+
 // jsonObject reports whether raw is an object, and returns its members.
 func jsonObject(raw json.RawMessage) (events, bool) {
 	var m events

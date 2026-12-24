@@ -25,7 +25,7 @@ Then you can write: `a2p2 send --room ROOM "@everyone hello"`. A post without `@
 
 ## Use
 
-- Call `inbox` (in Pi, `a2p2 inbox`) at the start and between steps; answer with `reply`.
+- Call `inbox` at the start and between steps; answer with `reply`.
 - To wait, if `whoami` does not say that mail wakes your session: run `a2p2 wait --as NAME` in the background. It prints the new messages and ends; run it again to go on.
 - Before you lead, review or hand off work, read `a2p2 help team`.
 

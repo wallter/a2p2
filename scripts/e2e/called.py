@@ -1,8 +1,7 @@
 """called.py DIR TOOL: exit 0 when the agent run in DIR called the a2p2 tool.
 
-MCP harnesses: DIR/mcp.log holds the JSON-RPC frames the harness sent to
-a2p2 mcp (see logged.sh). Pi: DIR/pi.jsonl is pi --mode json
-output. Look for the requested CLI command in the bash tool calls.
+DIR/mcp.log holds the JSON-RPC frames the harness sent to a2p2 mcp (see
+logged.sh).
 """
 import json
 import os
@@ -29,12 +28,6 @@ def main():
         if not isinstance(params, dict):
             continue
         if params.get("name") == tool:
-            return 0
-    for e in frames(os.path.join(d, "pi.jsonl")):
-        if not isinstance(e, dict) or e.get("type") != "tool_execution_start":
-            continue
-        cmd = str((e.get("args") or {}).get("command", ""))
-        if "a2p2" in cmd and " " + tool in cmd:
             return 0
     return 1
 

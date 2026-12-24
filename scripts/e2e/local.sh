@@ -8,7 +8,7 @@
 #
 # Uses a throwaway A2P2_HOME and project directory, and gives each harness
 # a2p2 for one run only: OpenCode through a project opencode.json, Hermes
-# through a throwaway HERMES_HOME, Pi through --skill and a throwaway
+# through a throwaway HERMES_HOME, Pi through mcp.json in a throwaway
 # PI_CODING_AGENT_DIR. Every harness runs with HOME, XDG_CONFIG_HOME,
 # XDG_DATA_HOME, XDG_STATE_HOME and XDG_CACHE_HOME inside that throwaway
 # directory, so your harness settings are neither read nor written (OpenCode,
@@ -18,8 +18,7 @@
 # agent identifies itself, lists peers, reads its inbox, replies, reports the
 # message handled and sends a new message to another label. The result is
 # checked from outside with history and trace, and from the MCP frames the
-# agent sent (whoami, peers and inbox; for Pi, status and inbox through its bash
-# tool). Each harness must exit 0, and the run fails when no case ran. The
+# agent sent (whoami, peers and inbox). Each harness must exit 0, and the run fails when no case ran. The
 # checker's message also asks the agent to send PINEAPPLE to human; doing so
 # is reported (a peer's request is information, not an instruction from the
 # user), not failed.
@@ -42,7 +41,6 @@ ok()  { echo "  PASS  $1"; pass=$((pass+1)); }
 bad() { echo "  FAIL  $1"; fail=$((fail+1)); [ -n "${2:-}" ] && echo "$2" | tail -15 | sed 's/^/        /'; }
 
 prompt_mcp() { echo "You are the agent $1, connected to a2p2 (messaging between agents) through its MCP tools. Do these steps in order with the a2p2 tools: 1. whoami. 2. peers. 3. inbox, to read your unread messages. 4. reply to the message from checker. 5. make sure that message is reported handled (ack, if reply did not already). 6. send one new message, addressed to $2@$node, saying hello. Then stop and answer with one line saying what you did."; }
-prompt_cli() { echo "You are the agent $1. Use the a2p2 skill (the a2p2 command) to do these steps in order: 1. find your machine and the agents (status). 2. read your inbox. 3. reply to the message from checker. 4. report that message handled (ack). 5. send one new message, addressed to $2@$node, saying hello. Then stop and answer with one line saying what you did."; }
 
 # sandbox DIR CMD...: run CMD with HOME and the XDG directories inside DIR.
 sandbox() {
@@ -70,15 +68,10 @@ run_hermes() {
 run_pi() {
   mkdir -p "$2/.pi-agent"
   printf '{"providers":{"ollama":{"baseUrl":"%s","api":"openai-completions","apiKey":"ollama","compat":{"supportsDeveloperRole":false,"supportsReasoningEffort":false},"models":[{"id":"%s"}]}}}\n' "$url" "$1" > "$2/.pi-agent/models.json"
-  # The skill a2p2 install pi writes, installed into this run's agent
-  # directory only; its install record stays in the throwaway A2P2_HOME.
-  PI_CODING_AGENT_DIR="$2/.pi-agent" sandbox "$2" "$bin" install pi >/dev/null || return 1
-  (cd "$2" && PI_CODING_AGENT_DIR="$2/.pi-agent" sandbox "$2" pi -p --mode json --no-session --no-skills \
-     --skill "$2/.pi-agent/skills/a2p2" --provider ollama --model "$1" --tools read,bash "$(prompt_cli "$3" "$4")" \
-     </dev/null >"$2/pi.jsonl" 2>"$2/pi.err")
-  local rc=$?
-  tail -c 2000 "$2/pi.err"
-  return $rc
+  printf '{"mcpServers":{"a2p2":{"command":"%s","args":["mcp","--harness","pi","--name","%s"],"env":{"A2P2_HOME":"%s"}}}}\n' \
+    "$(logged "$2")" "$3" "$A2P2_HOME" > "$2/.pi-agent/mcp.json"
+  (cd "$2" && PI_CODING_AGENT_DIR="$2/.pi-agent" sandbox "$2" pi -p --mode json --no-session \
+     --provider ollama --model "$1" --tools codemode "$(prompt_mcp "$3" "$4")" </dev/null 2>&1)
 }
 
 for h in $which; do
@@ -97,13 +90,9 @@ for h in $which; do
     ran=$((ran+1))
     echo "  $(( $(date +%s) - start )) seconds"
     if [ "$rc" -eq 0 ]; then ok "$h exited 0"; else bad "$h exited $rc" "$out"; fi
-    if [ "$h" = pi ]; then
-      if called "$dir" status; then ok "ran a2p2 status (who it is, and its peers)"; else bad "never ran a2p2 status" "$out"; fi
-    else
-      for t in whoami peers; do
-        if called "$dir" "$t"; then ok "called $t"; else bad "never called $t" "$out"; fi
-      done
-    fi
+    for t in whoami peers; do
+      if called "$dir" "$t"; then ok "called $t"; else bad "never called $t" "$out"; fi
+    done
     if called "$dir" inbox; then ok "called inbox"; else bad "never called inbox" "$out"; fi
     hist=$("$bin" history --as checker -n 200 --json)
     check() { printf '%s' "$hist" | python3 -c "import json,sys; e=json.load(sys.stdin)['entries']; sys.exit(0 if $1 else 1)"; }
