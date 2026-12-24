@@ -1,12 +1,27 @@
 // What a first look shows: every section filled, at this width, light and dark.
 const assert = require("node:assert/strict");
+const { mkdirSync, writeFileSync } = require("node:fs");
+const { join } = require("node:path");
 const { fits, reachable, shot, focused, until } = require("./lib.cjs");
 
 const LONG = "Release notes\n\n" + "A paragraph of the plan.\n\n".repeat(20) +
   "```text\n" + "prefix ".repeat(40) + "target phrase\n```";
 
+// A stand-in for Claude Code with two open sessions, where its installer puts it.
+function openSessions(home) {
+  const at = { kind: "interactive", startedAt: Date.now() - 7200e3 };
+  const list = [
+    { ...at, sessionId: "1", name: "fix-login", cwd: "/home/someone/projects/" + "a-long-folder-name/".repeat(5), status: "waiting", waitingFor: "permission prompt" },
+    { ...at, sessionId: "2", name: "a-session-name-without-any-place-to-break-".repeat(3), cwd: "/srv/app", status: "busy" },
+  ];
+  mkdirSync(join(home, ".claude"));
+  mkdirSync(join(home, ".local/bin"), { recursive: true });
+  writeFileSync(join(home, ".local/bin/claude"), `#!/bin/sh\ncat <<'END'\n${JSON.stringify(list)}\nEND\n`, { mode: 0o700 });
+}
+
 module.exports = async function look(s) {
   const { page, host, ui, size } = s;
+  openSessions(host.home);
   host.cli("room", "create", "a-room-with-a-rather-long-name-for-the-sidebar");
   host.send("reviewer", "The **build** is ready.\n\n| step | time |\n| --- | --- |\n| test | 3 s |");
   host.send("builder-with-a-very-long-agent-label-that-goes-on", LONG);
@@ -54,6 +69,11 @@ module.exports = async function look(s) {
   const details = ui.dialog("Room and machine details");
   for (const tab of ["Machines", "Agents", "Room"]) {
     await details.getByRole("button", { name: tab, exact: true }).click();
+    if (tab === "Agents") {
+      const open = details.getByRole("list", { name: "Open sessions" }).getByRole("listitem");
+      await open.filter({ hasText: "waiting: permission" }).filter({ hasText: "fix-login" }).waitFor();
+      assert.equal(await open.count(), 2);
+    }
     await fits(page, "details, " + tab);
     await shot(s, "4-details-" + tab.toLowerCase());
   }

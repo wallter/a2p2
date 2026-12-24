@@ -8,6 +8,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+
+- `a2p2 sessions` lists the agent sessions open on this computer (Claude Code, Codex, OpenCode): what each is
+  doing, whether it waits for you, and the agent to write to. The page has the same list under Details, Agents.
+
 ## [0.22.0] - 2026-12-24
 
 Mail now also wakes an idle session that asks for no permission, `a2p2 doctor` fits on one

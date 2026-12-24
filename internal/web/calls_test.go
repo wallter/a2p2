@@ -47,7 +47,7 @@ func TestARequestOfThePageHoldsOnlyTheFieldsOfItsList(t *testing.T) {
 	t.Parallel()
 	e := setup(t)
 	requests := map[string]any{"history": localapi.HistoryReq{}, "thread": localapi.ThreadReq{}, "trace": localapi.IDReq{},
-		"send": localapi.SendReq{}, "confirm": localapi.ConfirmReq{}, "allow/dismiss": localapi.AllowDismissReq{}, "room/files": localapi.RoomFilesReq{}}
+		"send": localapi.SendReq{}, "confirm": localapi.ConfirmReq{}, "allow/dismiss": localapi.AllowDismissReq{}, "room/files": localapi.RoomFilesReq{}, "sessions": localapi.Empty{}}
 	try := func(c pageCall, field string) {
 		t.Helper()
 		method, path, _ := strings.Cut(c.route, " ")

@@ -55,6 +55,10 @@ type SurfaceOpts struct {
 	NotAdvertised func() []string
 
 	AgentStatus *AgentBoard
+
+	// Live asks the harnesses for their open sessions. Its answer is shared: do
+	// not change it.
+	Live func(context.Context) (LiveSessions, error)
 }
 
 const MaybeRemovedAfter = 10 * time.Minute
@@ -82,6 +86,7 @@ type Surface struct {
 	notAdv    func() []string
 
 	board *AgentBoard
+	live  func(context.Context) (LiveSessions, error)
 
 	lists listHolds
 
@@ -100,7 +105,7 @@ func OpenSurface(ctx context.Context, m *Machine, r *Rooms, o SurfaceOpts) (*Sur
 	s := &Surface{m: m, r: r, j: o.Joiner, book: o.Book, name: o.Name, addrs: o.Addrs, local: localRoomID(m.ID),
 		net: o.Network, fault: o.NetworkFault, onNet: o.OnNetwork, onReached: o.OnReached, notMb: o.NotMember,
 		probe: o.Probe, reach: o.Reach, resolve: o.Resolve, notAdv: o.NotAdvertised,
-		board: o.AgentStatus}
+		board: o.AgentStatus, live: o.Live}
 	if s.board == nil {
 		s.board = NewAgentBoard()
 	}

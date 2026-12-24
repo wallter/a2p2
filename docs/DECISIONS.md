@@ -180,6 +180,7 @@ new entries.
 | D226 | `wait --json` only signals | 2026-12-24 | current | [here](#d226) |
 | D227 | Mail wakes a session that asks for no permission too (changes D195, settles D214) | 2026-12-24 | current | [here](#d227) |
 | D228 | `a2p2 secret` is removed; the header field `secret` is an unknown field again (replaces D169, amends D171) | 2026-12-24 | current | [here](#d228) |
+| D229 | `a2p2 sessions` lists the open agent sessions of this computer (command, call, package) | 2026-12-24 | current | [here](#d229) |
 | D223 | `alerts` becomes part of `doctor`; `whoami` names unanswered messages (supersedes D218 in part) | 2026-12-24 | current | [here](#d223) |
 | D222 | A copy before each upgrade, and `a2p2 backup` | 2026-12-24 | current | [here](#d222) |
 | D221 | An open MCP server replaces itself with the installed version | 2026-12-24 | current | [here](#d221) |
@@ -4536,3 +4537,15 @@ the old route gets a 404. `"secrets"` in `config.json` is read and not used. The
 **Why.** It was hardly used, for about 5,700 lines of code, tests and documents.
 **Rejected.** Refusing the config key: a home that set it would not start after the upgrade.
 **Revisit if** someone has to hand over a secret and a file or a secret manager does not serve.
+
+<a id="d229"></a>
+## D229. `a2p2 sessions` lists the open agent sessions of this computer (2026-12-24)
+
+**What.** A command, a call `sessions` and a list on the page. `internal/sessions` asks each harness through
+its own interface: `claude agents --json`, Codex's control socket, OpenCode's HTTP API. It starts nothing and
+stores nothing; one answer serves everybody for 5 s. `node` adds the agent each session goes by.
+**Why now.** Remote Control needs it first: a person who is away must see which session waits before they can
+write to it or answer it.
+**Rejected.** Reading the harnesses' own files: their formats change with any release. Asking all the time: it
+costs a process each time. A WebSocket library for Codex's socket: the client part needed is about 100 lines.
+**Revisit if** a harness tells of changes itself, or Codex changes its protocol (its documents reserve that).

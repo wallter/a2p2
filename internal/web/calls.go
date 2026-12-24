@@ -41,6 +41,7 @@ var pageCalls = []pageCall{
 	{route: "GET /api/search", call: "history", fields: "match room before limit"},
 	{route: "GET /api/thread", call: "thread", fields: "id", asPerson: true},
 	{route: "GET /api/trace", call: "trace", fields: "id"},
+	{route: "GET /api/sessions", call: "sessions"},
 	{route: "POST /api/send", call: "send", fields: "room text to reply_to reply_version", asPerson: true, then: (*server).replied},
 	{route: "POST /api/confirm", call: "confirm", fields: "id approve text terms not_caught_up_ok", decision: true},
 	{route: "POST /api/permission/dismiss", call: "allow/dismiss", fields: "id rev", decision: true},

@@ -150,7 +150,7 @@ function initWorkspace() {
     $("stream").scrollTop = $("stream").scrollHeight;
     $("stream").focus({preventScroll:true});
   });
-  for (const tab of $("panels").children) tab.addEventListener("click", () => selectPanel(tab.id));
+  for (const tab of $("panels").children) tab.addEventListener("click", () => { $("open-sessions").hidden = false; selectPanel(tab.id); });
   $("active-only").addEventListener("change", filterAgents);
   $("agent-filter").addEventListener("input", () => {
     $("active-only").checked = false;
@@ -194,7 +194,7 @@ syncUpdates();
   if (!token) { showAuthFail(); return; }
   if (signedOut) return;
   refresh(true);
-  const poll = () => { if (!document.hidden) refresh(); };
+  const poll = () => { if (!document.hidden) { refresh(); refreshSessions(); } };
   document.addEventListener("visibilitychange", poll);
   setInterval(poll, 2000);
   setInterval(() => { if (document.hidden) peekTitle(); }, 15000);

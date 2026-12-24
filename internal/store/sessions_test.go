@@ -70,7 +70,10 @@ func TestTheNameOfASessionUnusedFor30DaysIsSweptAndAUsedOneKept(t *testing.T) {
 		}
 	}
 	sweep(t0.Add(SessionRetention - time.Millisecond))
-	wantSession(t, s, "claude:old", "alice", true)
+	// To list a session is no use of it.
+	if labels, err := s.SessionLabels(ctx, []string{"claude:old", "claude:used", "claude:none"}); err != nil || len(labels) != 2 || labels["claude:old"] != "alice" {
+		t.Fatalf("%v %v", labels, err)
+	}
 	sweep(t0.Add(SessionRetention))
 	wantSession(t, s, "claude:old", "", false)
 	wantSession(t, s, "claude:used", "alice", true)
