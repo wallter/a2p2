@@ -1,0 +1,103 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+// home29 is a home as v0.22 left it.
+func home29(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "a2p2.db")
+	withDB(t, path, func(db *sql.DB) {
+		if _, err := db.Exec("PRAGMA application_id = " + strconv.Itoa(appID) + ";" + baseline + positionsStep + `
+			INSERT INTO agents (id, label, harness, cwd, first_seen_at, last_seen_at) VALUES ('a@1', 'a', 'claude', '/w', 1, 2);
+			INSERT INTO allowances (id, kind, room, machines, places, net, listen, net_base, created, expires, seen)
+			  VALUES ('p_1', 'join', '', '["x"]', 1, '', '', '', 1, 2, 1);
+			PRAGMA user_version = 29`); err != nil {
+			t.Fatal(err)
+		}
+	})
+	return path
+}
+
+func TestTheStepTo30AddsTheGrantsAndKeepsAVersion29Home(t *testing.T) {
+	t.Parallel()
+	path := home29(t)
+	const rows = `SELECT id, label, cwd FROM agents UNION ALL SELECT id, kind, machines FROM allowances`
+	var before []string
+	withDB(t, path, func(db *sql.DB) { before = rowsOf(t, db, rows) })
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	fresh, _ := openTest(t)
+	if got, want := schemaOf(t, s.db), schemaOf(t, fresh.db); got != want {
+		t.Errorf("schemas differ:\n%s\nwant:\n%s", got, want)
+	}
+	if got := rowsOf(t, s.db, rows); !slices.Equal(got, before) || len(got) != 2 {
+		t.Errorf("rows %v, before %v", got, before)
+	}
+	if r, err := InspectSchema(path); err != nil || r.Version != 30 {
+		t.Errorf("%+v %v", r, err)
+	}
+	if gs, err := s.Grants(t.Context()); err != nil || len(gs) != 0 {
+		t.Errorf("an upgrade gave %v %v", gs, err)
+	}
+}
+
+func TestAComputerHasOneOpenGrantAndAStoppedOneIsKept(t *testing.T) {
+	t.Parallel()
+	s, _ := openTest(t)
+	ctx := context.Background()
+	for _, id := range []string{"g_1", "g_2"} {
+		if err := s.AddGrant(ctx, Grant{ID: id, Kind: GrantComputer, Who: "x", May: "see", Origin: GrantByTerminal, Created: t0, Until: t0.Add(time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ended, err := s.StopGrants(ctx, "g_1", t0); err != nil || len(ended) != 0 {
+		t.Fatalf("a replaced one was stopped again: %v %v", ended, err)
+	}
+	if ended, err := s.StopGrants(ctx, "", t0); err != nil || len(ended) != 1 || ended[0].ID != "g_2" || ended[0].Rev != 2 {
+		t.Fatalf("%+v %v", ended, err)
+	}
+	gs, err := s.Grants(ctx)
+	if err != nil || len(gs) != 2 || gs[0].Why != EndedStopped || gs[1].Why != EndedReplaced {
+		t.Fatalf("%+v %v", gs, err)
+	}
+	if err := s.DismissGrant(ctx, "g_9", 1); err != ErrNotFound {
+		t.Fatalf("an unknown one dismissed: %v", err)
+	}
+}
+
+func TestTheRemoteLogIsBounded(t *testing.T) {
+	t.Parallel()
+	s, _ := openTest(t)
+	ctx := context.Background()
+	if err := s.AddGrant(ctx, Grant{ID: "g_1", Kind: GrantComputer, Who: "x", May: "see", Origin: GrantByTerminal, Created: t0, Until: t0.Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+		INSERT INTO remote_log SELECT i, 'x', 'send', '', 'ok' FROM n`, remoteLogKeep); err != nil {
+		t.Fatal(err)
+	}
+	for _, used := range []bool{true, false} {
+		if err := s.NoteRemote(ctx, RemoteLine{At: t0, Who: "x", Op: strings.Repeat("y", 3), Result: "ok"}, used); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ls, err := s.RemoteLog(ctx)
+	if err != nil || len(ls) != remoteLogKeep || ls[0].Op != "yyy" || ls[len(ls)-1].At.UnixMilli() != 3 {
+		t.Fatalf("%d lines, the newest %+v, %v", len(ls), ls[0], err)
+	}
+	if gs, err := s.Grants(ctx); err != nil || !gs[0].Used.Equal(t0) {
+		t.Fatalf("the last use: %+v %v", gs, err)
+	}
+}

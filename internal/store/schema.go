@@ -19,6 +19,7 @@ const oldestVersion = 27
 var migrations = []string{
 	levelsStep,
 	positionsStep,
+	grantsStep,
 }
 
 // levelsStep brings a home of version 27 to 28. An agent registered before

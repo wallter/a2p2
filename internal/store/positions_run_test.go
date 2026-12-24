@@ -296,7 +296,7 @@ func (p *positionsRun) to28() {
 		p.t.Fatal(err)
 	}
 	withDB(p.t, p.path, func(db *sql.DB) {
-		if _, err := db.Exec(`DROP TABLE cursors; ALTER TABLE registrations DROP COLUMN since;
+		if _, err := db.Exec(`DROP TABLE grants; DROP TABLE remote_log; DROP TABLE cursors; ALTER TABLE registrations DROP COLUMN since;
 			CREATE TABLE cursors (agent TEXT NOT NULL, room TEXT NOT NULL, author TEXT NOT NULL, epoch TEXT NOT NULL,
 			start INTEGER NOT NULL, pos INTEGER NOT NULL, early INTEGER, PRIMARY KEY (agent, room, author, epoch));
 			PRAGMA user_version = 28`); err != nil {

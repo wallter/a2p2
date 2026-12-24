@@ -101,7 +101,7 @@ func TestAHomeOfVersion27IsBroughtUpWithEveryRowAndMatchesANewHome(t *testing.T)
 	fresh = schemaOf(t, s.db)
 	withDB(t, path, func(old *sql.DB) {
 		for _, table := range tablesOf(t, s.db) {
-			if table == "sessions" {
+			if table == "sessions" || table == "grants" || table == "remote_log" {
 				continue
 			}
 			held := columnsOf(t, old, table)
