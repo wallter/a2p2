@@ -115,16 +115,12 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		reach = node.NewReacher(pulls, node.ReachOpts{Self: m.ID, Members: rooms.OtherMembers, Book: book,
 			Addrs: adv.addrsFn})
 	}
+	grants := make(chan struct{}, 1)
 	surf, err := node.OpenSurface(parent, m, rooms, node.SurfaceOpts{Name: r.cfg.Name, Joiner: joiner, Book: book,
 		Live:  sessions.New(parent, r.home).List,
 		Addrs: adv.addrsFn, Network: netw, NetworkFault: r.getFault, NotMember: x.NotMemberSince,
 		Probe: prober, Reach: reach, NotAdvertised: adv.notAdvertisedFn, AgentStatus: r.board, OnReached: sched.PeerContact,
-		OnNetwork: func(node.Network) {
-			select {
-			case r.restart <- struct{}{}:
-			default:
-			}
-		}})
+		OnGrants: func() { signal(grants) }, OnNetwork: func(node.Network) { signal(r.restart) }})
 	if err == nil {
 		err = r.useRemoteEntries(parent, surf)
 	}
@@ -154,7 +150,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		surf.Close()
 		files.Close()
 	}()
-	side := newRemoteSide()
+	side := newRemoteSide(surf, r.version, grants)
 	if o.remote != nil {
 		side = *o.remote
 	}
@@ -200,10 +196,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 				}
 				sched.NetChanged(reason)
 				ctl.Reset()
-				select {
-				case linkChange <- struct{}{}:
-				default:
-				}
+				signal(linkChange)
 			}
 			newNetWatchFrom(o.schedOpts, onNetChange, func() []netip.AddrPort { return memberTargets(rooms, book) }, getIfs).run(ctx)
 		})

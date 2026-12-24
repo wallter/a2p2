@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -25,8 +26,7 @@ type remoteTest struct {
 
 func withRemote(m *machine) *remoteTest {
 	r := &remoteTest{changed: make(chan struct{}, 1)}
-	side := newRemoteSide()
-	side.changed = r.changed
+	side := remoteSide{changed: r.changed}
 	side.link = func(l remote.Link) { r.link.Store(&l) }
 	side.granted = func() []string {
 		r.mu.Lock()
@@ -132,4 +132,65 @@ func TestTwoDaemonsControlEachOtherAlthoughOneOnlyDialsOut(t *testing.T) {
 	if _, err := rb.call(a.node, "who"); !errors.Is(err, remote.ErrUnreachable) {
 		t.Fatalf("with networking off: %v", err)
 	}
+}
+
+// The whole way: a permission given at a terminal lets the other computer see
+// and write here over the link, and its end closes both.
+func TestAnotherComputerSeesAndWritesUnderAPermissionUntilItIsStopped(t *testing.T) {
+	t.Parallel()
+	if testing.Short() {
+		t.Skip("starts daemons")
+	}
+	a, b := newMachine(t, "alpha"), newOutbound(t, "beta")
+	room := call[localapi.Room](a, "room/create", localapi.RoomReq{Room: "team"}).ID
+	a.agent("ann")
+	join(t, a, b, room, localapi.InviteReq{}, false)
+	bea := b.agent("bea")
+	ra := withRemote(a) // alpha asks; beta has the real permissions
+	ask := func(op, key string, args any) (r remote.Reply, err error) {
+		raw, _ := json.Marshal(args)
+		return (*ra.link.Load()).Call(t.Context(), b.node, remote.Request{Op: op, Key: key, Args: raw})
+	}
+	if _, err := ask("status", "", struct{}{}); !errors.Is(err, remote.ErrUnreachable) {
+		t.Fatalf("without a permission: %v", err)
+	}
+	terms := localapi.AllowRemoteReq{Computer: a.node, May: []string{"see", "write"}}
+	offer := call[localapi.AllowOfferResp](b, "allow/remote/offer", terms)
+	terms.Expires, terms.Text = offer.Expires, offer.Text
+	given := call[localapi.Permission](b, "allow/remote", terms)
+
+	var st localapi.RemoteStatus
+	within(t, 15*time.Second, "the state of the other computer", func() bool {
+		r, err := ask("status", "", struct{}{})
+		return err == nil && r.Code == "" && json.Unmarshal(r.Result, &st) == nil && st.Node == b.node && st.Name == "beta"
+	})
+	send := map[string]any{"room": st.Local, "text": "from elsewhere", "to": []string{bea}}
+	for range 2 { // the second is a repeat after a lost answer
+		if r, err := ask("send", "k1", send); err != nil || r.Code != "" {
+			t.Fatalf("send: %+v %v", r, err)
+		}
+	}
+	got := 0
+	for _, e := range call[localapi.InboxResp](b, "inbox", localapi.InboxReq{Agent: bea}).Entries {
+		if e.Text == "from elsewhere" && e.From == st.Human {
+			got++
+		}
+	}
+	if got != 1 {
+		t.Fatalf("the agent there has the message %d times", got)
+	}
+	log := call[localapi.RemoteLogResp](b, "remote/log", localapi.Empty{})
+	if !slices.ContainsFunc(log.Lines, func(l localapi.RemoteLogLine) bool {
+		return l.Op == "send" && l.ID == a.node && l.Result == remote.ResultOK
+	}) {
+		t.Fatalf("log %+v", log)
+	}
+	call[localapi.PermissionsResp](b, "allow/stop", localapi.IDReq{ID: given.ID})
+	if r, err := ask("status", "", struct{}{}); err == nil && r.Code != remote.CodeNotAllowed {
+		t.Fatalf("right after the stop: %+v", r)
+	}
+	within(t, 10*time.Second, "the end of the link", func() bool {
+		_, err := ask("status", "", struct{}{})
+		return errors.Is(err, remote.ErrUnreachable)
+	})
 }

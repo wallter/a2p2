@@ -2,9 +2,11 @@ package daemon
 
 import (
 	"context"
+	"log/slog"
 	"slices"
 
 	"github.com/wallter/a2p2/internal/addrbook"
+	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/peer"
 	"github.com/wallter/a2p2/internal/remote"
@@ -18,14 +20,17 @@ type remoteSide struct {
 	link    func(remote.Link)
 }
 
-// newRemoteSide lets nobody in: the permissions are not joined yet.
-func newRemoteSide() remoteSide {
-	return remoteSide{
-		serve: func(context.Context, string, remote.Request) remote.Reply {
-			return remote.Reply{Code: "not_allowed", Error: "this computer allows no remote control"}
+// newRemoteSide lets in the computers with a grant (D230).
+func newRemoteSide(s *node.Surface, version string, changed <-chan struct{}) remoteSide {
+	return remoteSide{serve: remote.NewServe(localapi.RemoteHost(s, version)), changed: changed,
+		granted: func() []string {
+			ids, err := s.GrantedComputers(context.Background())
+			if err != nil {
+				slog.Error("remote control: reading the permissions", "err", err)
+			}
+			return ids
 		},
-		granted: func() []string { return nil },
-		link:    func(remote.Link) {},
+		link: func(remote.Link) {},
 	}
 }
 
@@ -46,5 +51,13 @@ func newControl(id *peer.Identity, book *addrbook.Book, rooms *node.Rooms, g *ga
 		remote.Keeper{Hold: ctl.Hold, Changed: side.changed, NetChanged: netChanged, Granted: func() []string {
 			return slices.DeleteFunc(slices.Clone(side.granted()), func(c string) bool { return !rooms.SharesRoom(c) })
 		}}.Run(ctx)
+	}
+}
+
+// signal says that something changed to whoever looks next, and does not wait.
+func signal(c chan<- struct{}) {
+	select {
+	case c <- struct{}{}:
+	default:
 	}
 }

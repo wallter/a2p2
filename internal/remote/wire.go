@@ -16,20 +16,23 @@ const (
 // passed over. It does not look into Args.
 func DecodeRequest(b []byte) (Request, error) {
 	var q Request
-	err := decode(b, MaxRequest, &q)
+	err := decode(b, &q)
 	if err == nil && q.Op == "" {
 		err = errors.New("remote: no operation")
 	}
 	return q, err
 }
 
-func DecodeReply(b []byte) (Reply, error) {
-	var r Reply
-	return r, decode(b, MaxReply, &r)
+// DecodeReply passes over a field it does not know: the call is done, and a newer a2p2 may say more about it.
+func DecodeReply(b []byte) (r Reply, err error) {
+	if len(b) > MaxReply {
+		return r, errors.New("remote: too big")
+	}
+	return r, json.Unmarshal(b, &r)
 }
 
-func decode(b []byte, most int, into any) error {
-	if len(b) > most {
+func decode(b []byte, into any) error {
+	if len(b) > MaxRequest {
 		return errors.New("remote: too big")
 	}
 	if !json.Valid(b) { // one value and nothing after it
