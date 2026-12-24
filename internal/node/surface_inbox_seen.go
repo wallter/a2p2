@@ -58,7 +58,7 @@ func (s *Surface) SeenCut(ctx context.Context, agent string, reads []store.Read)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.m.st.ChangeShown(ctx, label, reads, store.ShownCut, store.ShownRest); err != nil {
+	if err := s.m.st.CutIsWhole(ctx, label, reads); err != nil {
 		return nil, err
 	}
 	res, _, err := s.seen(ctx, label, reads)

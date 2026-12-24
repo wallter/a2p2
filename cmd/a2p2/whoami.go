@@ -3,9 +3,6 @@ package main
 import (
 	"errors"
 	"fmt"
-
-	"github.com/wallter/a2p2/internal/harness"
-	"github.com/wallter/a2p2/internal/node"
 )
 
 // whoami is the MCP tool's name for status --agent of the agent this shell is.
@@ -20,7 +17,7 @@ func whoami(c *cmd, args []string) error {
 		if err := sessionCanBeNamed(*name); err != nil {
 			return err
 		}
-		*c.as, c.naming = *name, node.NameSet
+		c.nameSession = *name
 	}
 	a, err := c.registerActor("whoami", false)
 	if err != nil {
@@ -30,14 +27,17 @@ func whoami(c *cmd, args []string) error {
 }
 
 func sessionCanBeNamed(name string) error {
-	h, _ := agentShell()
-	if h == "" {
+	hs := shellHarnesses()
+	if len(hs) == 0 {
 		return errors.New("--name is for an agent's shell; anywhere else give --as LABEL")
 	}
 	if fixed := getenv("A2P2_NAME"); fixed != "" && fixed != name {
 		return fmt.Errorf("A2P2_NAME=%s names this session; start it without that, or give --as LABEL for one command", fixed)
 	}
-	if harness.SessionOf(h, "", getenv).ID == "" {
+	if len(hs) > 1 {
+		return insideTwo(hs)
+	}
+	if shellSession().ID == "" {
 		return errors.New("this shell does not know which session it is in; call the MCP tool whoami with a name, and give --as LABEL to shell commands")
 	}
 	return nil

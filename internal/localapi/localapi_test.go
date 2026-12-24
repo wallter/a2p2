@@ -263,7 +263,7 @@ func TestEveryLocalCallRoundTripsAndRefusesAUserError(t *testing.T) {
 	if u := call[Unread](t, a.c, "unread", UnreadReq{Harness: "test", Cwd: "/elsewhere"}); u.Agent != "" {
 		t.Fatalf("unread for nobody = %+v", u)
 	}
-	call[RegisterResp](t, a.c, "register", RegisterReq{Harness: "test", Label: "lead", Session: Session{ID: "test:1"}, Name: node.NameSet})
+	call[RegisterResp](t, a.c, "register", RegisterReq{Harness: "test", Label: "lead", Session: Session{ID: "test:1"}, NameSession: true})
 	if s := call[SessionName](t, a.c, "session", Session{ID: "test:1"}); s != (SessionName{ID: "test:1", Label: "lead", Chosen: true}) {
 		t.Fatalf("session = %+v", s)
 	}

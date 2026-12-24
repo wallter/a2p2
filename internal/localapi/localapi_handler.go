@@ -17,7 +17,7 @@ func Handler(s *node.Surface, info Info) http.Handler {
 	}
 	handle(mux, "register", func(ctx context.Context, r RegisterReq) (RegisterResp, error) {
 		a, err := s.RegisterIn(ctx, node.Registration{Harness: r.Harness, Label: r.Label, Cwd: r.Cwd,
-			Shell: r.Shell, Session: r.Session, Name: r.Name})
+			Shell: r.Shell, Session: r.Session, Names: r.NameSession})
 		if err == nil && r.Unattended != "" && a.Label == node.HumanLabel {
 			command := core.CleanLabel(r.Unattended)
 			info.Uses.add(command, time.Now())

@@ -33,16 +33,20 @@ Update now: the database changes, and this release fixes mail that came twice an
 - Mail that a harness refused to take is tried four times, then noted in
   `daemon.log`. It stays unread, and newer mail wakes the session again.
 - `a2p2 doctor` says for each harness whether mail wakes it, and why not.
-- `a2p2 wait` prints the new messages and ends. The next `a2p2 wait` of the agent
-  marks them read, so one command per wake is enough. It has no time limit unless
-  `--wait SECONDS` gives one, and lets a burst settle for 2 seconds (`--settle`).
+- `a2p2 wait` prints the new messages and ends. The next `a2p2 wait` of the same
+  session marks them read, so one command per wake is enough. Mail that a wait
+  printed in a session that has ended comes again in the next one. It has no time
+  limit unless `--wait SECONDS` gives one, and lets a burst settle for 2 seconds
+  (`--settle`).
+- A wait whose time is up says how much is unread that did not wake it.
 - A wait goes on through an upgrade: it starts the installed version in its place
-  with the time it has left, and waits quietly for a daemon that is away.
+  with the time it has left. It starts a daemon that crashed, and waits quietly for
+  one that was stopped.
 - One session has one a2p2 name and one inbox for its tools, shell commands and
   hooks (Claude Code and Codex; shell and hooks in Antigravity). Name a running
-  session with the tool `whoami {"name"}` or `a2p2 whoami --name NAME`. In a
-  session without a name, the first `a2p2 wait` or `a2p2 inbox` with `--as X`
-  names it too.
+  session with the tool `whoami {"name"}` or `a2p2 whoami --name NAME`; the answer
+  says when another session used that name lately. `--as X` holds for one command
+  and never names the session, since a sub-agent shares the session of its parent.
 - `a2p2 whoami` prints who this shell acts as, and `a2p2 peers` works as the MCP
   tool of that name.
 - `@name` or `@name@machine` in the text of a `send` or `reply`, on the command
@@ -215,6 +219,9 @@ Also removed:
 
 ### Fixed
 
+- In a shell inside two harnesses, such as Codex started by Claude Code, a command
+  without `--as` read the mail of the outer agent. It is refused now and asks for
+  `--as NAME`.
 - A message that a page could show only in part stays unread until the agent was
   given all of it. Marking it seen or answering it no longer clears it, and an
   answer of a2p2 lost on its way no longer does either.

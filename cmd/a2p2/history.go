@@ -49,8 +49,7 @@ func history(c *cmd, args []string) error {
 		From: from, MaxBytes: *maxBytes}
 	// An agent reads a page, as of its inbox.
 	if !c.flagSet("max-bytes") && actingAgent(me) != "" && !*skipped {
-		harness, _ := agentShell()
-		req.MaxBytes = node.AgentPageBytes(harness)
+		req.MaxBytes = pageBytes()
 	}
 	return showHistory(c, req, word != "")
 }

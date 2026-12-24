@@ -92,7 +92,7 @@ CREATE TABLE skips (
   PRIMARY KEY (agent, room, msg));
 CREATE INDEX records_reading ON records (room, kind, created, author, seq, id);
 CREATE TABLE shown (
-  agent TEXT NOT NULL, room TEXT NOT NULL, key TEXT NOT NULL, version TEXT NOT NULL, msg TEXT NOT NULL, how INTEGER NOT NULL DEFAULT 0,
+  agent TEXT NOT NULL, room TEXT NOT NULL, key TEXT NOT NULL, version TEXT NOT NULL, msg TEXT NOT NULL, how INTEGER NOT NULL DEFAULT 0, printed_by TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (agent, room, key));
 CREATE INDEX shown_msg ON shown (agent, room, msg);
 CREATE TABLE allowances (

@@ -159,6 +159,25 @@ func daemonCmd(exe, home string) *exec.Cmd {
 	return cmd
 }
 
+// Crashed says whether the last daemon left its socket behind. It does not say
+// whether another one runs: ask only when nobody answered.
+func Crashed(home string) bool {
+	_, err := os.Lstat(sockPath(home))
+	return err == nil
+}
+
+// ForgetCrash makes a home whose daemon crashed one whose daemon was stopped, so
+// that no wait starts it again. It reports whether no daemon runs.
+func ForgetCrash(home string) bool {
+	f, err := openLock(home)
+	if err != nil {
+		return false
+	}
+	defer releaseLock(f)
+	_ = os.Remove(sockPath(home))
+	return true
+}
+
 func WaitStopped(home string, d time.Duration) bool {
 	f, err := os.OpenFile(filepath.Join(home, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {

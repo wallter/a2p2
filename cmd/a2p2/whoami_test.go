@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 
@@ -63,40 +64,73 @@ func TestWhoamiNameNamesTheSessionForShellAndHook(t *testing.T) {
 	}
 }
 
-func TestOnlyTheFirstReadingCommandWithAsNamesTheSession(t *testing.T) {
-	d, _, _ := claudeSession(t)
+// A sub-agent runs its commands in the session of its parent.
+func TestNoCommandWithAsNamesTheSession(t *testing.T) {
+	d, env, _ := claudeSession(t)
 	isNow := func(want string) {
 		t.Helper()
 		if out, _, err := d.run(t, false, "", "whoami"); err != nil || !strings.Contains(out, "agent    "+want) {
 			t.Fatalf("%q %v, want %s", out, err, want)
 		}
 	}
-	for _, args := range [][]string{{"send", "--as", "x", "hi"}, {"inbox", "--as", "x", "--peek"}, {"history", "--as", "x"}} {
-		if _, said, err := d.run(t, false, "", args[0], args[1:]...); err != nil || strings.Contains(said, "this session") {
+	const hint = "can give its MCP tools and hooks this name too: a2p2 whoami --name "
+	for _, c := range []struct {
+		args string
+		said bool
+	}{
+		{"send --as x hi", false}, {"inbox --as x --peek", false}, {"history --as x", false},
+		{"inbox --as x", true}, {"inbox --as x", false}, {"wait --as x --wait 1", false}, {"wait --as y --wait 1", true},
+	} {
+		args := strings.Fields(c.args)
+		if _, said, err := d.run(t, false, "", args[0], args[1:]...); err != nil && !errors.Is(err, errWaitRanOut) || strings.Contains(said, hint) != c.said {
 			t.Fatalf("%v: %q %v", args, said, err)
 		}
 		isNow("claude-")
 	}
-	if _, said, err := d.run(t, false, "", "inbox", "--as", "lead"); err != nil || strings.Count(said, "this session is now lead") != 1 {
-		t.Fatalf("%q %v", said, err)
-	}
-	isNow("lead@")
-	if _, said, err := d.run(t, false, "", "inbox", "--as", "helper"); err != nil || strings.Contains(said, "this session") {
-		t.Fatalf("a sub-agent: %q %v", said, err)
-	}
-	isNow("lead@")
-}
-
-func TestReadingAsAnAgentOfAnotherHarnessDoesNotRenameTheSession(t *testing.T) {
-	d, _, _ := claudeSession(t)
-	if _, err := d.s.Register(t.Context(), "codex", "worker", "/work"); err != nil {
+	if _, _, err := d.run(t, false, "", "whoami", "--name", "lead"); err != nil {
 		t.Fatal(err)
 	}
-	if _, said, err := d.run(t, false, "", "inbox", "--as", "worker"); err != nil || strings.Contains(said, "this session") {
+	if _, said, err := d.run(t, false, "", "inbox", "--as", "z"); err != nil || strings.Contains(said, hint) {
+		t.Fatalf("the session has a name: %q %v", said, err)
+	}
+	isNow("lead@")
+	env["CLAUDE_CODE_SESSION_ID"], env["CLAUDE_PID"] = "s2", "8"
+	if _, said, err := d.run(t, false, "", "whoami", "--name", "lead"); err != nil || !strings.Contains(said, "another session used the name lead under 1m ago") {
 		t.Fatalf("%q %v", said, err)
 	}
-	if as, err := d.s.AgentsFor(t.Context(), "codex", "worker", "/work", false); err != nil || len(as) != 1 {
-		t.Fatalf("it left its harness: %+v %v", as, err)
+}
+
+func TestAShellInsideTwoHarnessesMustSayWhoItIs(t *testing.T) {
+	d, env, _ := claudeSession(t)
+	env["AI_AGENT"] = "claude-code"
+	if _, _, err := d.run(t, false, "", "inbox"); err != nil {
+		t.Fatalf("one harness: %v", err)
+	}
+	if _, _, err := d.run(t, false, "", "send", "--as", "bob", "--to", "lead", "for the lead"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := d.run(t, false, "", "whoami", "--name", "lead"); err != nil {
+		t.Fatal(err)
+	}
+	env["CODEX_THREAD_ID"], env["CODEX_SESSION_ID"] = "c1", "c1" // what Codex adds to Claude Code's
+	for _, args := range [][]string{{"inbox"}, {"wait", "--wait", "1"}, {"whoami"}, {"whoami", "--name", "x"}, {"send", "hi"}} {
+		_, _, err := d.run(t, false, "", args[0], args[1:]...)
+		if err == nil || !strings.Contains(err.Error(), "claude and codex") || !strings.Contains(err.Error(), "Add --as NAME") {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+	if out, _, err := d.run(t, false, "", "inbox", "--as", "reviewer"); err != nil || strings.Contains(out, "for the lead") {
+		t.Errorf("the fix it names: %q %v", out, err)
+	}
+	env["A2P2_NAME"] = "reviewer"
+	if out, _, err := d.run(t, false, "", "whoami"); err != nil || !strings.Contains(out, "agent    reviewer@") {
+		t.Errorf("a name from the start: %q %v", out, err)
+	}
+	delete(env, "CODEX_THREAD_ID")
+	delete(env, "CODEX_SESSION_ID")
+	delete(env, "A2P2_NAME")
+	if out, _, err := d.run(t, false, "", "inbox"); err != nil || !strings.Contains(out, "for the lead") {
+		t.Errorf("the lead lost its mail: %q %v", out, err)
 	}
 }
 
@@ -112,7 +146,7 @@ func TestWhoamiNameWithoutAKnownSessionSaysWhatToDo(t *testing.T) {
 		}
 	}
 	if err := d.cl.Call(t.Context(), "register", localapi.RegisterReq{Harness: "claude", Label: node.HumanLabel, Shell: true,
-		Session: localapi.Session{ID: "claude:s1"}, Name: node.NameSet}, nil); err == nil {
+		Session: localapi.Session{ID: "claude:s1"}, NameSession: true}, nil); err == nil {
 		t.Error("a session took the person's name")
 	}
 }

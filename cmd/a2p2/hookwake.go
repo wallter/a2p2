@@ -58,7 +58,7 @@ func (c *cmd) hookWake(cl *localapi.Client, name, agent string, call harness.Wak
 		answers, takeover = make(chan bool), time.Now().Add(hookTakeover)
 		go readAnswers(ctx, end, stdin, answers)
 	}
-	w := mailWait{cl: cl, pace: c.pace, q: localapi.MailReq{Hook: true, SettleMS: c.pace.filled().settle.Milliseconds(),
+	w := mailWait{cl: cl, pace: c.pace, home: c.home, q: localapi.MailReq{Hook: true, Session: harness.SessionOf(name, call.Session, getenv).ID, SettleMS: c.pace.filled().settle.Milliseconds(),
 		InboxReq: localapi.InboxReq{Agent: agent, Listen: &localapi.ListenReq{Kind: node.ListenHook, Since: time.Now()}}}}
 	for failed := 0; ; {
 		res, _, err := w.next(ctx)

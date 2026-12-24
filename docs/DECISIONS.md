@@ -4341,14 +4341,22 @@ of them nobody has registered.
 ## D207. A message is read when its text was given whole (2026-12-24)
 
 **What.** `inbox` marks what it returned whole, on the command line and in MCP. `wait`
-prints a page, exits 0 and marks nothing; the agent's next `wait` does. Hooks leave
+prints a page, exits 0 and marks nothing; the next `wait` of the same harness session
+does. For another session the print does not count: its wait prints the mail again and
+its hooks name it. A session that is not known counts as the same. Hooks leave
 printed mail out for 4 hours. `@everyone` wakes an agent that wrote in the room in
 the last 3 days. Replaces D76, D118 (with its marks in memory), D133, D160 and D189.
 **Why.** A wake cost two commands and a second turn; page tokens cost bytes and calls
 that only confirmed; a third agent in a room of two was woken by every post.
-**Rejected.** Marking at the print (a wait whose output nobody read would lose mail); a
-level for rooms one only follows; `@everyone` waking nobody.
-**Misses.** One who wrote there lately is still woken; an agent that never writes is not.
+**Rejected.** Marking at the print (a wait whose output nobody read would lose mail); any
+next wait marking it (a wait outlives a killed harness and prints to nobody); ending
+waits by watching the parent process; a level for rooms one only follows; `@everyone`
+waking nobody.
+**A daemon that crashed** left its socket behind, so a wait starts it again; after `a2p2
+stop` there is none, and the wait stays quiet. Rejected: a marker file.
+**Misses.** One who wrote there lately is still woken; an agent that never writes is not,
+but a wait that ends without mail counts what did not wake it. Output that the reader
+cut off counts as read.
 **Revisit if** agents miss announcements, or mail that MCP `inbox` marked did not
 reach the model.
 
@@ -4356,15 +4364,17 @@ reach the model.
 ## D208. One session of a harness has one name (2026-12-24)
 
 **What.** The daemon maps `<harness>:<session id>` to a name. `A2P2_NAME`, else that name,
-else the folder rule (D200). `whoami {name}`, `a2p2 whoami --name`, or the first wait
-or marking inbox with `--as X` choose it; a later `--as` is for one call. The hook
-speaks once per news and names no sender.
+else the folder rule (D200). Only `whoami {name}` or `a2p2 whoami --name` choose it;
+`--as` is for one call. The answer says when another session used the name in the last
+12 hours. A shell inside two harnesses must give `--as`. The hook speaks once per news and
+names no sender.
 **Why.** Tools, shell and hook guessed from the folder, so one session had up to three
 mailboxes. Claude Code tells its MCP server no new ID after `/clear`, so the harness's
 process links the IDs. Replaces the once-only rule of D115 and the "no listener"
 line of D166; D177 stays, and D203 stays for unknown sessions.
 **Rejected.** Not registering the automatic name until used (others could not find a
-silent agent, D205); `--as` always renaming (sub-agents share the parent's ID);
+silent agent, D205); `--as` naming the session, always or the first time (sub-agents share
+the parent's ID, and took its mailbox away); refusing a name in use (sessions end unseen);
 naming only the shell of a harness whose tools would keep another mailbox.
 **Revisit if** a harness gives sub-agents their own ID, or OpenCode, Hermes or Pi tell
 their MCP servers the session.
@@ -4374,8 +4384,8 @@ their MCP servers the session.
 
 **What.** The steps before schema 27 go: new homes are made at 28, and one step brings 27
 there. Each agent has one row for its default level and one only for a room that
-differs. The step adds `sessions` (D208) and `shown.how` (D207) and drops tables,
-columns and indexes that nothing read. Replaces D110, D167 and D204.
+differs. The step adds `sessions` (D208), `shown.how` and `shown.printed_by` (D207) and drops
+tables, columns and indexes that nothing read. Replaces D110, D167 and D204.
 **Why.** Every release from v0.9.0 to v0.19.0 wrote schema 27. Agents registered before
 D165 had no default, got a row for every new room and needed special cases. On a
 real home with 282 agents 5,047 level rows became 916, with the same effective levels.

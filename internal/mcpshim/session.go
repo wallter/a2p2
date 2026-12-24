@@ -52,7 +52,7 @@ func (sh *shim) agent(ctx context.Context, force bool) (string, error) {
 	}
 	req := localapi.RegisterReq{Session: at}
 	if sh.pinned && at.ID != sh.in { // the name given at the start wins
-		req.Label, req.Name = sh.label, node.NameSet
+		req.Label, req.NameSession = sh.label, true
 	}
 	a, err := sh.register(ctx, req)
 	return a.ID, err
@@ -95,25 +95,26 @@ func (sh *shim) call(ctx context.Context, fn func(agent string) error) error {
 	return err
 }
 
-// rename gives the session a name and says what mail its former one still has.
-func (sh *shim) rename(ctx context.Context, name string) (before string, err error) {
+// rename gives the session a name. It says what mail its former one still has,
+// and whether another session goes by the new one.
+func (sh *shim) rename(ctx context.Context, name string) (before, alsoUsed string, err error) {
 	name = strings.TrimSpace(name)
 	clean := core.CleanLabel(name)
 	if node.IsPerson(name) || node.IsPerson(clean) {
-		return "", inputError("the label \"human\" is reserved for the person on this machine")
+		return "", "", inputError("the label \"human\" is reserved for the person on this machine")
 	}
 	if !core.ValidLabel(name) || clean != name {
-		return "", inputError("name must be a valid label (1-56 chars: letters, digits, . _ -; starting and ending with a letter or digit)")
+		return "", "", inputError("name must be a valid label (1-56 chars: letters, digits, . _ -; starting and ending with a letter or digit)")
 	}
 	if sh.pinned {
-		return "", inputError("label is fixed by --name or A2P2_NAME for this session")
+		return "", "", inputError("label is fixed by --name or A2P2_NAME for this session")
 	}
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
 	at, _ := sh.sessionOf(ctx)
-	a, err := sh.register(ctx, localapi.RegisterReq{Label: name, Session: at, Name: node.NameSet})
+	a, err := sh.register(ctx, localapi.RegisterReq{Label: name, Session: at, NameSession: true})
 	if err != nil || a.Before == "" {
-		return "", err
+		return "", a.AlsoUsed, err
 	}
-	return fmt.Sprintf("mail for %s, your name before, stays there (%d unread): a2p2 inbox --as %[1]s", a.Before, a.BeforeUnread), nil
+	return fmt.Sprintf("mail for %s, your name before, stays there (%d unread): a2p2 inbox --as %[1]s", a.Before, a.BeforeUnread), a.AlsoUsed, nil
 }

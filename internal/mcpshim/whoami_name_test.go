@@ -8,7 +8,6 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/wallter/a2p2/internal/localapi"
-	"github.com/wallter/a2p2/internal/node"
 )
 
 func connectUnpinned(t *testing.T, c *localapi.Client, harness, cwd string, at ...localapi.Session) *mcp.ClientSession {
@@ -89,7 +88,7 @@ func TestWhoamiNameNamesTheSessionAndRefusesBadNames(t *testing.T) {
 
 func shellNames(t *testing.T, c *localapi.Client, at localapi.Session, name string) {
 	t.Helper()
-	req := localapi.RegisterReq{Harness: "claude", Label: name, Cwd: "/work/app", Shell: true, Session: at, Name: node.NameSet}
+	req := localapi.RegisterReq{Harness: "claude", Label: name, Cwd: "/work/app", Shell: true, Session: at, NameSession: true}
 	if err := c.Call(t.Context(), "register", req, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -106,6 +105,10 @@ func TestTheToolsOfAClaudeSessionTakeTheNameItsShellGave(t *testing.T) {
 	shellNames(t, c, at, "lead")
 	if got := agentID(t, cs); !strings.HasPrefix(got, "lead@") {
 		t.Fatalf("after: %s", got)
+	}
+	other := connectUnpinned(t, c, "claude", "/work/app", localapi.Session{ID: "claude:b", Process: "claude:2"})
+	if out := ok(t, other, "whoami", map[string]any{"name": "lead"}); !strings.Contains(out, `"also_used":"another session used the name lead under 1m ago.`) {
+		t.Fatalf("a second session with the name: %s", out)
 	}
 	at.ID = "claude:after-clear" // the server is not told
 	shellNames(t, c, at, "boss")

@@ -48,6 +48,7 @@ ALTER TABLE room_invites DROP COLUMN reason;
 ALTER TABLE joins DROP COLUMN updated_at;
 ALTER TABLE room_files DROP COLUMN decided_at;
 ALTER TABLE shown ADD COLUMN how INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE shown ADD COLUMN printed_by TEXT NOT NULL DEFAULT '';
 CREATE TABLE sessions (session TEXT PRIMARY KEY, label TEXT NOT NULL, named INTEGER NOT NULL, used_at INTEGER NOT NULL);
 CREATE INDEX records_writers ON records (room, agent, author, created) WHERE kind = 'message';
 `

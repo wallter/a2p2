@@ -62,7 +62,7 @@ func TestNothingMarksAMessageReadOfWhichOnlyTheStartWasGiven(t *testing.T) {
 	if _, err := e.s.Ack(ctx, e.bob, e.id, ""); err == nil || err.Error() != ErrAckCut.Error() {
 		t.Fatalf("ack: %v", err)
 	}
-	if err := e.s.Reported(ctx, e.bob, []store.Read{{Key: e.id, Version: e.id}}, false); err != nil {
+	if err := e.s.Reported(ctx, e.bob, "", []store.Read{{Key: e.id, Version: e.id}}, false); err != nil {
 		t.Fatal(err)
 	}
 	if v := e.wait(e.bob, WaitOpts{InboxOpts: cutPage, Confirm: true}); v.Unread != 0 {

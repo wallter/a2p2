@@ -205,8 +205,7 @@ func agentPage(q *localapi.InboxReq) {
 	if actingAgent(q.Agent) == "" {
 		return
 	}
-	harness, _ := agentShell()
-	n := node.AgentPageBytes(harness)
+	n := pageBytes()
 	q.MaxBytes, q.Ceiling, q.AsSent = n, n, true
 }
 
