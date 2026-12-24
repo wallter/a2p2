@@ -218,7 +218,9 @@ NAME`; the `Stop` rows and the wake hook do nothing (D203).
 configuration): Claude Code 2.1.358 keeps the session ID with `--continue`, and
 at `/clear` gives hooks and shells a new one while its MCP server keeps running
 with the old. Codex 0.179.0 keeps the ID with `resume`; its MCP calls carry it as
-`_meta.sessionId`. Not checked: the ID in a Codex sub-agent, the `--resume`
+`_meta.sessionId`. With a test build, a name given in the shell reached the
+hook's line and the MCP tools of both, in Claude Code also after `/clear`, in
+Codex also after `resume`. Not checked: Antigravity, the ID in a Codex sub-agent, the `--resume`
 picker of Claude Code, and macOS.
 
 ## The Antigravity hook
