@@ -160,6 +160,7 @@ func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.D
 			pg.tried(j.r.m.now(), err == nil && slices.Contains(joinPollStatuses, rp.Status))
 		}
 		var pause time.Duration
+		answered := false
 		switch {
 		case errors.Is(err, ErrWrongKey):
 			return JoinOutcome{}, err
@@ -179,10 +180,11 @@ func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.D
 			}
 			return JoinOutcome{State: JoinStatePreviewed, Room: jn.Room, Reason: ReasonNotAccepted}, nil
 		case rp.Status == joinStatusAccepted:
-			if a.RetryMS > 0 && time.Duration(a.RetryMS)*time.Millisecond > delay {
-				delay = min(time.Duration(a.RetryMS)*time.Millisecond, JoinRetryMax)
-			}
-			pause = delay
+			// The admin machine answers and a person is deciding: ask at its pace, as
+			// the daemon does, so that the approval is noticed within seconds.
+			delay = JoinRetry
+			pause = min(max(time.Duration(a.RetryMS)*time.Millisecond, JoinRetry), JoinRetryMax)
+			answered = true
 		case rp.Status == joinStatusOK && a.State == JoinStateSigned:
 
 			if pg.from.IsZero() {
@@ -237,7 +239,7 @@ func (j *Joiner) run(ctx context.Context, jn store.Join, pg *paging, wait time.D
 		if err := j.o.Sleep(ctx, pause); err != nil {
 			return JoinOutcome{}, err
 		}
-		if pause == delay {
+		if pause == delay && !answered {
 			delay = min(2*delay, JoinRetryMax)
 		}
 	}

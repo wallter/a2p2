@@ -286,7 +286,7 @@ func (s *Surface) statusForRooms(ctx context.Context, report roomReport, mode st
 		out.listed = all
 		return out, nil
 	}
-	if out.Joining, err = s.joining(ctx); err != nil {
+	if out.Joining, err = s.joining(ctx, rooms); err != nil {
 		return StatusView{}, err
 	}
 	levels, err := s.AgentLevels(ctx)
@@ -491,9 +491,14 @@ func (s *Surface) appendAlerts(as []Alert, vs []AllowanceView, f string, qs []En
 	return as
 }
 
-func (s *Surface) joining(ctx context.Context) ([]store.Join, error) {
+// joining leaves out a room this machine is a member of already, which an
+// older invite's join can still wait for: cancelling it would leave the room.
+func (s *Surface) joining(ctx context.Context, rooms []RoomInfo) ([]store.Join, error) {
 	js, err := s.m.st.Joins(ctx, store.JoinAccepted)
 	seen := map[string]bool{}
+	for _, r := range rooms {
+		seen[r.ID] = slices.ContainsFunc(r.Members, func(m MemberInfo) bool { return m.Node == s.m.ID })
+	}
 	return slices.DeleteFunc(js, func(j store.Join) bool {
 		dup := seen[j.Room]
 		seen[j.Room] = true

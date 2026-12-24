@@ -18,6 +18,7 @@ also without this repository.
 
 | Task | Recipe |
 |---|---|
+| Connect two computers that cannot reach each other | [Through an SSH server](over-ssh.md) |
 | Lose a computer, or replace its key | [Lost or stolen computer](lost-or-stolen-computer.md) |
 | Keep two heavy runs on one machine apart | [One at a time](one-at-a-time.md) |
 | Post once although a script retries | [Retry a send](retry-a-send.md) |

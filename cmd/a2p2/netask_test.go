@@ -291,7 +291,7 @@ func TestAnUnreachableAdminLeavesTheInviteUsable(t *testing.T) {
 		t.Fatalf("net off: %q %v", serr, err)
 	}
 	_, _, err = b.run(t, true, "yes\n", "join", token, "--no-wait")
-	if err == nil || !strings.Contains(err.Error(), "cannot reach the admin machine of this invite (127.0.0.1:") ||
+	if err == nil || !strings.Contains(err.Error(), "cannot reach the admin machine of this invite (127.0.0.1:") || !strings.Contains(err.Error(), "nothing blocks that TCP port") ||
 		!strings.Contains(err.Error(), "The invite still works") || exitStatus(err) != 1 || b.network(t) != node.NetworkOff {
 		t.Fatalf("unreachable: %v, network %s", err, b.network(t))
 	}

@@ -86,7 +86,9 @@ func confirm(c *cmd, args []string) error {
 	return c.writeReply(raw, func(out io.Writer) {
 		if (q.Action == node.ActionAdmit || q.Action == node.ActionAdmitAdmin) && r.State == store.RequestApproved && r.Reason == "" {
 			name := approvalText(display.Isolate(display.EscapeDisplay(q.Name)), "  ")
-			fmt.Fprintf(out, "%s joined %s (request %s approved)\n", name, heldRoomName(c.ctx, cl, q.Room), r.ID)
+			label := heldRoomLabel(c.ctx, cl, q.Room)
+			fmt.Fprintf(out, "%s joined %s (request %s approved)\nSay hello: %s\n", name,
+				approvalText(roomText(label, q.Room), "  "), r.ID, hello(label, q.Room))
 			return
 		}
 		fmt.Fprintf(out, "%s %s", r.ID, r.State)

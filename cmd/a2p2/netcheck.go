@@ -36,6 +36,8 @@ func netCheck(c *cmd, args []string) error {
 		token := ""
 		if len(rest) == 1 && rest[0] != "-" {
 			token = rest[0]
+		} else if c.isTerminal() {
+			token = c.ask("Paste the full invite starting with a2p2: ")
 		} else {
 			b, err := io.ReadAll(io.LimitReader(c.stdin(), 4096))
 			if err != nil {
@@ -149,8 +151,16 @@ func addrAdvice(out addrCheckOut) string {
 	case node.ProbeIntercepted:
 		return node.InterceptedAdvice(addr, top.Issuer, out.Invite, false)
 	case node.ProbeRefused:
+		if out.Invite {
+			return "Nothing listens at " + addr + ": on the computer that invited, run a2p2 net on, then join again."
+		}
 		return "Nothing listens at " + addr + ": the other machine may have networking off or listen on another port."
 	case node.ProbeTimeout:
+		if out.Invite {
+			return "No answer from " + addr + ": the computer that invited must accept connections from this one " +
+				"(same network or VPN, that TCP port open, machine on). If it cannot, invite from the other computer, " +
+				"or see docs/INSTALL.md, \"Reaching a machine\"."
+		}
 		return "No answer from " + addr + ": a firewall or router drops the connection, or the machine is off; " +
 			"if it cannot accept connections, it can still take part by connecting out."
 	}

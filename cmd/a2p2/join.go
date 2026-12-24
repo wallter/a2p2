@@ -146,19 +146,12 @@ func joinText(o localapi.AcceptResp, label string) string {
 	if o.State != node.JoinStateSigned {
 		return joinPendingText
 	}
-	room, say := display.EscapeDisplay(o.Room), display.EscapeDisplay(o.Room)
-	if label != "" {
-		room = fmt.Sprintf("\"%s\" (%s)", display.Isolate(display.EscapeDisplay(label)), room)
-		if core.ValidLabel(label) {
-			say = label
-		}
-	}
 	note := ""
 	if o.Note != "" {
 		note = " " + display.EscapeDisplay(o.Note)
 	}
-	return approvalText(fmt.Sprintf("joined room %s as %s.%s", room, display.EscapeDisplay(o.Role), note), "  ") +
-		"\nSay hello: a2p2 send --room " + say + " \"@everyone hello\""
+	return approvalText(fmt.Sprintf("joined room %s as %s.%s", roomText(label, o.Room), display.EscapeDisplay(o.Role), note), "  ") +
+		"\nSay hello: " + hello(label, o.Room)
 }
 
 func acceptAndWait(c *cmd, cl *localapi.Client, req localapi.AcceptReq, noWait bool, text func(localapi.AcceptResp) string) error {
@@ -209,11 +202,33 @@ func previewText(pv localapi.PreviewResp) string {
 
 var joinNow = time.Now
 
+// heldRoomLabel is the label of a room held here, or empty.
+func heldRoomLabel(ctx context.Context, cl *localapi.Client, id string) string {
+	var rs localapi.RoomsResp
+	if err := cl.Call(ctx, "room/list", localapi.RoomListReq{Room: id}, &rs); err != nil || len(rs.Rooms) != 1 {
+		return ""
+	}
+	return rs.Rooms[0].Label
+}
+
 // heldRoomName is "label" (ID) for a room held here, and the ID otherwise.
 func heldRoomName(ctx context.Context, cl *localapi.Client, id string) string {
-	var rs localapi.RoomsResp
-	if err := cl.Call(ctx, "room/list", localapi.RoomListReq{Room: id}, &rs); err != nil || len(rs.Rooms) != 1 || rs.Rooms[0].Label == "" {
+	return approvalText(roomText(heldRoomLabel(ctx, cl, id), id), "  ")
+}
+
+// roomText is "label" (ID), and the ID alone without a label; the label is
+// isolated, for approvalText to set out.
+func roomText(label, id string) string {
+	if label == "" {
 		return display.EscapeDisplay(id)
 	}
-	return approvalText(fmt.Sprintf("\"%s\" (%s)", display.Isolate(display.EscapeDisplay(rs.Rooms[0].Label)), display.EscapeDisplay(id)), "  ")
+	return fmt.Sprintf("\"%s\" (%s)", display.Isolate(display.EscapeDisplay(label)), display.EscapeDisplay(id))
+}
+
+// hello is the command that greets a room, by its label where one can be typed.
+func hello(label, id string) string {
+	if !core.ValidLabel(label) {
+		label = display.EscapeDisplay(id)
+	}
+	return "a2p2 send --room " + label + " \"@everyone hello\""
 }
