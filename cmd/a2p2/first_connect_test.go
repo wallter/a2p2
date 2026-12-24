@@ -59,6 +59,16 @@ func TestApprovingAJoinSaysHelloAndLeavesNothingToCancel(t *testing.T) {
 	}
 }
 
+func TestTheGreetingNeverNamesARoomByALabelThatIsAnotherRoomsID(t *testing.T) {
+	t.Parallel()
+	id, other := "r_"+strings.Repeat("a", 32), "r_"+strings.Repeat("b", 32)
+	for label, want := range map[string]string{"ops": "ops", other: id, "": id, "two words": id} {
+		if got := hello(label, id); !strings.Contains(got, "--room "+want+" ") {
+			t.Errorf("a room labelled %q: %s, want --room %s", label, got, want)
+		}
+	}
+}
+
 func TestNetCheckOfAnInviteAsksForItAtATerminalAndSaysWhatToDo(t *testing.T) {
 	t.Parallel()
 	token, err := core.EncodeToken(core.Token{Addrs: []string{"127.0.0.1:1"}})

@@ -226,9 +226,10 @@ func roomText(label, id string) string {
 	return fmt.Sprintf("\"%s\" (%s)", display.Isolate(display.EscapeDisplay(label)), display.EscapeDisplay(id))
 }
 
-// hello is the command that greets a room, by its label where one can be typed.
+// hello is the command that greets a room, by its label where one can be typed
+// that is not taken for the ID of a room.
 func hello(label, id string) string {
-	if !core.ValidLabel(label) {
+	if !core.ValidLabel(label) || core.IsRoomID(label) {
 		label = display.EscapeDisplay(id)
 	}
 	return "a2p2 send --room " + label + " \"@everyone hello\""

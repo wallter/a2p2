@@ -111,6 +111,26 @@ func TestAWaitingJoinKeepsAskingWhileAPersonDecides(t *testing.T) {
 	}
 }
 
+func TestAJoinIsPolledOftenAgainInTheSameWaitOnceItsAdminIsBack(t *testing.T) {
+	t.Parallel()
+	a, _, jn, j, _ := pendingJoin(t)
+	jn.down[addrOf(a)] = true
+	var pauses []time.Duration
+	sleep := j.o.Sleep
+	j.o.Sleep = func(ctx context.Context, d time.Duration) error {
+		if pauses = append(pauses, d); len(pauses) == 4 {
+			jn.down[addrOf(a)] = false
+		}
+		return sleep(ctx, d)
+	}
+	if _, err := j.Resume(context.Background(), 5*time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if len(pauses) < 6 || pauses[3] <= JoinRetry || pauses[4] != JoinRetry || pauses[5] != JoinRetry {
+		t.Errorf("pauses %v, want them longer while nobody answers and %v from the first answer on", pauses[:min(len(pauses), 8)], JoinRetry)
+	}
+}
+
 func TestAClockSetBackDoesNotStopThePollsOfAJoin(t *testing.T) {
 	t.Parallel()
 	a, b, jn, j, link := pendingJoin(t)

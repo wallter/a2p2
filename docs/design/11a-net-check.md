@@ -11,6 +11,7 @@ unreachable) and the time taken. It ends with one sentence saying what to do. It
 observes and decides nothing; with networking off it dials nothing.
 `a2p2 net check HOST:PORT` and `--invite` test addresses before any room
 exists, from the CLI process under a throwaway key (PROTOCOL 4.7).
+`--invite` reads the invite from stdin; at a terminal it asks for it and takes one line.
 
 **Everything a2p2 contacts.** Members' addresses (pulls, files, dial-back,
 and an invite's addresses at a join), only while networking is on or

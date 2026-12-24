@@ -153,7 +153,8 @@ func addrAdvice(out addrCheckOut) string {
 		return node.InterceptedAdvice(addr, top.Issuer, out.Invite, false)
 	case wire.ProbeRefused:
 		if out.Invite {
-			return "Nothing listens at " + addr + ": on the computer that invited, run a2p2 net on, then join again."
+			return "Nothing listens at " + addr + ": on the computer that invited, run a2p2 net on, then join again. " +
+				"If it was on already, a2p2 status there shows its address; if that differs, make a new invite."
 		}
 		return "Nothing listens at " + addr + ": the other machine may have networking off or listen on another port."
 	case wire.ProbeTimeout:
