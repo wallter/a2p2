@@ -1,5 +1,6 @@
 // doctor's look for a2p2 processes started before this binary was installed:
-// an MCP server or a wait keeps the old build until it is started again.
+// an MCP server keeps the old build until its next tool call, a wait until it is
+// started again.
 // Windows has no ps, so nothing is listed there.
 package main
 
@@ -27,7 +28,7 @@ var listProcesses = func(ctx context.Context) ([]byte, error) {
 // longRunning are the commands that stay: what each is and what to do about an
 // old one. %s takes the process IDs.
 var longRunning = []struct{ command, what, fix string }{
-	{"mcp", "MCP server", "reconnect the a2p2 MCP server in that session, or start a new session"},
+	{"mcp", "MCP server", "nothing: its next tool call takes the installed version. If calls are refused, reconnect the a2p2 MCP server in that session"},
 	{"wait", "a2p2 wait", "stop it (kill %s) and run the wait again"},
 	{"hook", "wake hook", "it ends with its session; start a new one, or kill %s"},
 }
@@ -45,7 +46,7 @@ func staleChecks(ctx context.Context, binary, home string, now time.Time) []harn
 	old, unsure := map[string][]string{}, map[string]string{}
 	for line := range strings.Lines(string(out)) {
 		f := strings.Fields(line)
-		if len(f) < 4 || !runsBinary(f[0], f[2], binary, installed) {
+		if len(f) < 4 || !runsOlder(f[0], f[2], binary, installed) {
 			continue
 		}
 		age, err := elapsed(f[1])
@@ -90,17 +91,20 @@ var homeOf = func(pid string) (string, bool) {
 	return filepath.Join(vars["HOME"], ".a2p2"), vars["HOME"] != ""
 }
 
-// executableOf is the file a process runs, where the system tells (Linux).
+// executableOf is the file a process runs, where the system tells (Linux). It
+// ends in deletedMark if another file has taken its place.
 var executableOf = func(pid string) (string, error) {
-	path, err := os.Readlink("/proc/" + pid + "/exe")
-	return strings.TrimSuffix(path, " (deleted)"), err
+	return os.Readlink("/proc/" + pid + "/exe")
 }
 
-// runsBinary reports whether a process runs this binary, or one that stood
-// where it is now.
-func runsBinary(pid, argv0, binary string, installed os.FileInfo) bool {
+const deletedMark = " (deleted)"
+
+// runsOlder reports whether a process that started before this binary was
+// installed runs one that stood in its place. An MCP server or a wait may have
+// gone over to this one since.
+func runsOlder(pid, argv0, binary string, installed os.FileInfo) bool {
 	if path, err := executableOf(pid); err == nil {
-		return path == binary
+		return path == binary+deletedMark
 	}
 	if argv0 == "a2p2" {
 		return filepath.Base(binary) == "a2p2"

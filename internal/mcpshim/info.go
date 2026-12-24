@@ -56,12 +56,10 @@ func wakeHint(harness, id string, st node.AgentIdentity) string {
 	label, _, _ := strings.Cut(id, "@")
 	cmd := "a2p2 wait --as " + label
 	switch harness {
-	case "claude", "agy":
-		hint := "run `" + cmd + "` in the background: it prints new mail and ends. Then run it again, which marks that read."
-		if harness == "agy" {
-			return "If your shell tells its end, " + hint + " Else call inbox between steps."
-		}
-		return "After reading, " + hint
+	case "claude":
+		return "After reading, run `" + cmd + "` in the background: it prints new mail and ends. Then run it again, which marks that read."
+	case "agy":
+		return "Mail alone does not wake this session. Run `" + cmd + "` in the background: when mail comes it ends and agy continues. Then run it again, which marks that read."
 	case "codex", "hermes", "opencode", "pi":
 		return "Mail does not wake this session. Call inbox between steps."
 	}

@@ -15,6 +15,7 @@ The latest run of each harness. "e2e" is `scripts/e2e/run.sh` (or
 |---|---|---|---|---|
 | Codex CLI | 0.179.0 | 2026-12-24 | stand-in | Linux. The [wake hook](#codex-wake) only. No real model, so no e2e run. |
 | OpenCode, Pi, Hermes Agent | 2.6.7, 1.7.0, 0.19.0 | 2026-12-24 | stand-in | Linux. The [wake plugins](#waking-opencode-pi-and-hermes) only. |
+| Claude Code | 2.1.358 | 2026-12-24 | sonnet | Linux, d00946e4. `scripts/e2e/run.sh claude`: 6 of 6. An idle interactive session answered new mail 4 s after it was sent; `FYI` mail and mail after Esc started no turn; the name survived `/clear`. On f2ecce92 the program was replaced under an open session: its tools went on in the same process, name kept. |
 | Claude Code | 2.1.352 | 2026-12-18 | opus | Linux, b1e4c58. Monitor tool running `a2p2 wait --as LABEL --watch --json --settle 30` against a live daemon woke the session on incoming bursts and marked nothing seen. Also verified on macOS (2.1.353, 2026-12-19). |
 | Claude Code | 2.1.348 | 2026-12-16 | sonnet | Linux, 9719d12. 5 of 6: outbound, registration, inbound, D76a and hook passed; D76b inbox was empty on turn 1 and turn 2 with a fresh inbox call, but final prose named the two previously reported words while saying nothing was new. |
 | OpenCode | 2.5.1 | 2026-12-16 | `qwen4:35b-a3b` | Linux, 9719d12 (Basalt v0.8.0), 7 of 7 checks in 8 s |
@@ -68,8 +69,8 @@ What the runs established and what still holds:
 - That the hook's text reaches the model in Codex or Antigravity; whether Codex
   hooks fire under `codex exec`.
 - A configuration installed in a person's own harness settings.
-- The [Antigravity hook](#the-antigravity-hook) and [wake](#waking-antigravity) from the user-wide
-  `hooks.json`, and on macOS; waking Antigravity on macOS.
+- The [Antigravity hook](#the-antigravity-hook) from the user-wide `hooks.json`,
+  and on macOS.
 - Which environment variables each harness passes to a stdio MCP server.
 - What a harness does when the person interrupts a waiting tool call.
 - That a model follows `more` in Codex or Antigravity.
@@ -149,7 +150,7 @@ left alone. `a2p2 doctor` says whether the registration names this binary.
 |---|---|---|---|
 | Claude Code | `claude mcp add --scope user`, in `~/.claude.json` | `UserPromptSubmit` and the wake hook, in `~/.claude/settings.json` | none written; Claude Code asks |
 | Codex CLI | `codex mcp add`, in `~/.codex/config.toml` | `UserPromptSubmit` and the wake hook in `~/.codex/hooks.json`, approved once when Codex asks | none written ([headless Codex](#headless-codex)) |
-| Antigravity CLI | `agy mcp add`, in `~/.gemini/config/mcp_config.json` | `PreInvocation` and `Stop` in `~/.gemini/config/hooks.json` ([the hook](#the-antigravity-hook), [the wake](#waking-antigravity)) | none; headless `agy` denies tools not allowed |
+| Antigravity CLI | `agy mcp add`, in `~/.gemini/config/mcp_config.json` | `PreInvocation` in `~/.gemini/config/hooks.json` ([the hook](#the-antigravity-hook); [no wake](#waking-antigravity)) | none; headless `agy` denies tools not allowed |
 | OpenCode | `mcp.servers.a2p2` in `~/.config/opencode/opencode.json` (refused if not plain JSON; an entry in the older place `mcp.a2p2` is moved) | none; a [plugin](#waking-opencode-pi-and-hermes), `plugins/a2p2/` beside that file | none; the default agent runs every tool without asking |
 | Hermes Agent | `a2p2` under `mcp_servers` in `~/.hermes/config.yaml` | none; a plugin, `~/.hermes/plugins/a2p2/`, listed in `plugins.enabled` | none; `hermes -z` approves every call |
 | Pi | `mcpServers.a2p2` in `~/.pi/agent/mcp.json` | none; a plugin, `~/.pi/agent/extensions/a2p2.js` | none; Pi runs every tool without asking (its `security.md`) |
@@ -251,7 +252,7 @@ so no hook in that file ran.
 `~/.gemini/antigravity-cli/builtin/skills/agy-customizations/docs/`):
 
 - Each top-level key of `hooks.json` is a hook's name, holding its events.
-  a2p2 writes `{"a2p2":{"PreInvocation":[{"type":"command","command":...,"timeout":5}],"Stop":[...]}}`.
+  a2p2 writes `{"a2p2":{"PreInvocation":[{"type":"command","command":...,"timeout":5}]}}`.
   `"enabled": false` on the hook turns it off.
 - `PreInvocation` runs before every model call. `invocationNum` is 0 at the
   start of a turn and counts up with each later call in it.
@@ -435,39 +436,16 @@ server, Hermes gateways, and any of them with several sessions in one folder.
 
 ## Waking Antigravity
 
-`agy` has no hook that can wait: its hooks block. So a2p2's hook at the start of a
-turn leaves one waiting process behind for each conversation. On mail it runs `agy
-agentapi send-message CONVERSATION` with the fixed sentence, which `agy` takes as
-a system message. The rules are those of the others, and:
+Mail does not wake an idle Antigravity session by itself. The agent runs
+`a2p2 wait` as a background command of its shell: the command ends when mail
+comes, and `agy` then continues the session. `whoami` and `a2p2 doctor` say so.
 
-- **The session's token stays in the environment** of that process
-  (`ANTIGRAVITY_CSRF_TOKEN`). a2p2 never writes, sends, logs or prints it.
-- Only the root conversation is woken, not a sub-agent.
-- Each new turn replaces the process, so it has the newest address and token. It
-  ends when nothing listens at the address of `agy` any more, and after four
-  failed sends. The next turn starts another.
-- When the person stops a turn, the `Stop` hook ends the wait
-  (`terminationReason` `USER_CANCELED`).
-- `agy` tells hooks no permission mode, so a2p2 reads two things. One is the
-  command line of the `agy` above the hook. The other is `toolPermission` in
-  `~/.gemini/antigravity-cli/settings.json`, read again before each wake.
-
-| What a2p2 finds | By default |
-|---|---|
-| `agy` with ordinary flags, and `toolPermission` absent (`agy`'s documentation says it then asks), `request-review`, `strict` or `proceed-in-sandbox` | woken |
-| `--dangerously-skip-permissions`, or `toolPermission` `always-proceed` | not woken |
-| Unknown: another value, a file that is not JSON, `--mode auto`, `--settings`, `--remote-agent`, a shared `agy server`, or no `agy` process above the hook | not woken |
-
-`"wake": "always"` wakes them all. `whoami` in the session and `a2p2 doctor` say
-which it is; `doctor` sees only the settings. Rules under `permissions.allow` are not
-looked at, and neither are Claude Code's. The key is from `agy`'s documentation and
-the program (1.6.3). No session was run with it.
-
-| What | How it was checked |
-|---|---|
-| `agy agentapi send-message` starts a turn in an idle session, and reaches a busy one at its next step | Live, agy 1.6.3, 2026-12-24, by hand and not through a2p2 |
-| The whole chain in a2p2 with the default setting: wake, new token, stop, `agy` gone | With a stand-in for `agy`, Linux, 2026-12-24 |
-| The hooks that `install` writes, in a real session; that the `Stop` hook runs when a person cancels | Not run |
+a2p2 installs no hook that waits. Found live with `agy` 1.6.3 (Linux,
+2026-12-24), so that nobody builds one from the same idea again: `agy` gives its
+hooks only `ANTIGRAVITY_CONVERSATION_ID`; `ANTIGRAVITY_LS_ADDRESS` and
+`ANTIGRAVITY_CSRF_TOKEN` exist only in its shell tool, and the `Stop` hook does
+not run when the person cancels a turn with Esc. `agy agentapi send-message`
+from a shell did start a turn in an idle session.
 
 ## One signal per wait
 

@@ -44,16 +44,7 @@ func (c *cmd) hookWake(cl *localapi.Client, name, agent string, call harness.Wak
 	// Until then a refused wait is tried again: the one before may be ending.
 	var takeover time.Time
 	var answers chan bool
-	if name == "agy" { // on its own: no process above it to watch
-		release, ok := agyWaits(ctx, end, c.home, call.Session, os.Getenv("ANTIGRAVITY_LS_ADDRESS"), parentEvery)
-		if !ok {
-			return nil
-		}
-		defer release()
-		takeover = time.Now().Add(hookTakeover)
-	} else {
-		go whileParentLives(ctx, end, os.Getppid, parentEvery)
-	}
+	go whileParentLives(ctx, end, os.Getppid, parentEvery)
 	if harness.HasPlugin(name) {
 		answers, takeover = make(chan bool), time.Now().Add(hookTakeover)
 		go readAnswers(ctx, end, stdin, answers)
@@ -85,7 +76,7 @@ func (c *cmd) hookWake(cl *localapi.Client, name, agent string, call harness.Wak
 			}
 			return childExit(exitWake)
 		}
-		if !c.mayWake(name, call) || name == "agy" && !agyCurrent(c.home, call.Session) {
+		if !c.mayWake(name, call) {
 			return nil
 		}
 		err = c.startTurn(ctx, name, call, answers)
@@ -107,7 +98,7 @@ func (c *cmd) hookWake(cl *localapi.Client, name, agent string, call harness.Wak
 			failed = 0
 			_ = w.report(localapi.ReportedReq{Entries: res.Signal, Signal: true, Failed: name + ": " + errorText(err)})
 		}
-		if name == "codex" || name == "agy" && err != nil {
+		if name == "codex" {
 			return err // the end of the next turn starts another
 		}
 	}
@@ -141,16 +132,13 @@ func readAnswers(ctx context.Context, end func(), stdin *json.Decoder, answers c
 // the prompt hook does it (harness.refuseWake).
 func (c *cmd) mayWake(name string, call harness.WakeCall) bool {
 	cfg, err := daemon.LoadConfig(c.home)
-	return err == nil && harness.Wakes(name, cfg.Wake, harness.ModeNow(name, call.Mode, harness.Options{}))
+	return err == nil && harness.Wakes(name, cfg.Wake, call.Mode)
 }
 
 // startTurn starts a turn with the fixed prompt, in the harness's own way, and
 // returns nil once the harness took it.
 func (c *cmd) startTurn(ctx context.Context, name string, call harness.WakeCall, answers <-chan bool) error {
-	switch name {
-	case "agy":
-		return runWake(ctx, queueFor, c.stderr(), "agy", "agentapi", "send-message", call.Session, harness.WakePrompt)
-	case "codex":
+	if name == "codex" {
 		return runWake(ctx, queueFor, c.stderr(), "codex", "queue", "--thread="+call.Session, "--message="+harness.WakePrompt)
 	}
 	if _, err := fmt.Fprintln(c.stdout(), harness.WakePrompt); err != nil {

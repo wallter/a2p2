@@ -175,6 +175,7 @@ new entries.
 | D164 | Repeatable `--room` (`rooms` / `inbox_rooms`) on `inbox` and `wait` | 2026-12-18 | current | [here](#d164) |
 | D165 | New agent labels default to `addressed` and `a2p2 level` sets level without reading | 2026-12-18 | current | [here](#d165) |
 | D199 | An early answer that wants a file is no spin | 2026-12-22 | current | [here](#d199) |
+| D221 | An open MCP server replaces itself with the installed version | 2026-12-24 | current | [here](#d221) |
 | D219 | What an inbox walk may skip is kept in memory | 2026-12-24 | current | [here](#d219) |
 | D218 | `join` turns networking on outbound only, short lists leave out quiet rooms, a refusal exits 1 (supersedes D104 and D190 in part) | 2026-12-24 | current | [here](#d218) |
 | D217 | The page puts first what needs the person (amends D185) | 2026-12-24 | current | [here](#d217) |
@@ -4456,14 +4457,14 @@ with the parent process. Plugins start it while the session is idle, pass on its
 fixed sentence and answer whether that worked. Mail counts as signalled only once the
 harness took the wake; after four tries only newer mail wakes. A session that asks for no
 permission, or where that is unknown, is woken only with `"wake": "always"`; Claude Code
-may leave it open, since its prompt hook asks again. Antigravity's hooks block, so its
-hook leaves one detached waiter per root conversation, with the token in its environment.
+may leave it open, since its prompt hook asks again. Antigravity is left out: `agy` 1.6.3
+gives its hooks no address or token to start a turn with, so its agent runs `a2p2 wait`.
 **Why.** Six harnesses with rules of their own would differ within weeks. Mail starts a
 turn nobody asked for, so the default is careful. A lost wake leaves an agent deaf.
 **Rejected.** Rules in each plugin; a service per session; the peer's text in the wake;
 a file or a local API field for the token.
-**Revisit if** the owner wants OpenCode and Pi woken by default, a harness gets a waiting
-hook, or an Antigravity turn shows that `Stop` does not run on a cancel.
+**Revisit if** the owner wants OpenCode and Pi woken by default, or `agy` gives its hooks
+what a wake needs.
 
 <a id="d215"></a>
 ## D215. Remove what costs upkeep and nobody runs (2026-12-24)
@@ -4531,3 +4532,15 @@ the same history on every read, and more of it each day.
 not go back); a table on disk (a write for each read); keeping decoded messages (it holds
 text in memory and needs a rule for each way text ends).
 **Revisit if** agents with thousands of unread messages become common.
+
+<a id="d221"></a>
+## D221. An open MCP server replaces itself with the installed version (2026-12-24)
+
+**What.** When the daemon is of another version, `a2p2 mcp` runs the installed a2p2 in its place with `exec`, as `a2p2 wait` does, if that is
+the daemon's version and names the same `mcp_handover` in `version --json`. The session state and the unanswered bytes go over in a deleted
+file. The call that met the new version is answered by the new program.
+**Why.** Every session had to be restarted after each release.
+**Rejected.** A pipe that starts the real server as a child: two processes for each session, the pipe itself stays old, and it needs the same
+bookkeeping of open requests and a replayed `initialize`. State in the environment: too small for the bytes, and other programs of the user
+can read it. Going over while idle: needs a timer and a watch, and nobody notices an old idle server.
+**Revisit if** Windows needs it, or the MCP SDK can no longer start a session from a saved state (`ServerSessionOptions.State`).

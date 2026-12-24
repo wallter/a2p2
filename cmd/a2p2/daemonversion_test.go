@@ -156,9 +156,9 @@ func TestVersionNeverStartsADaemon(t *testing.T) {
 		code int
 	}{
 		{nil, "a2p2 v1.2.3\n", 0},
-		{[]string{"--json"}, `{"version":"v1.2.3"}`, 0},
+		{[]string{"--json"}, `{"version":"v1.2.3","mcp_handover":1}`, 0},
 		{[]string{"--daemon", "--json"}, "", 1},
-		{[]string{"--check-schema", "--json"}, `{"version":"v1.2.3"}`, 0},
+		{[]string{"--check-schema", "--json"}, `{"version":"v1.2.3","mcp_handover":1}`, 0},
 		{[]string{"--check-schema"}, "a2p2 v1.2.3\nschema absent (no database to migrate)\n", 0},
 		{[]string{"--schema"}, "", 2},
 		{[]string{"--daemon", "extra"}, "", 2},
@@ -199,7 +199,7 @@ func TestVersionComparesRunningDaemon(t *testing.T) {
 			want := "a2p2   " + tc.cli + "\ndaemon test (" + tc.match + ")\n"
 			if asJSON {
 				args = append(args, "--json")
-				want = fmt.Sprintf(`{"version":%q,"daemon_version":"test","same_version":%t,"daemon_api":%d}`, tc.cli, tc.same, localapi.API)
+				want = fmt.Sprintf(`{"version":%q,"mcp_handover":1,"daemon_version":"test","same_version":%t,"daemon_api":%d}`, tc.cli, tc.same, localapi.API)
 			}
 			if out, err := versionOutput(t, d.home, args...); err != nil || out != want {
 				t.Errorf("%v: got %q, %v; want %q", args, out, err, want)

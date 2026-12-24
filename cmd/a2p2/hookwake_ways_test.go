@@ -199,3 +199,12 @@ func TestTheCodexHookQueuesTheFixedPromptForItsOwnSessionOnceAndEnds(t *testing.
 		t.Errorf("queued %d times, then %d", n, strings.Count(log(), sent))
 	}
 }
+
+func until(t *testing.T, ok func() bool, state func() string) {
+	t.Helper()
+	for end := time.Now().Add(10 * time.Second); !ok(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("not in time: %s", state())
+		}
+	}
+}

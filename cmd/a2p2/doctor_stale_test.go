@@ -33,6 +33,9 @@ func TestDoctorListsProcessesOlderThanTheBinary(t *testing.T) {
 		if pid == "16" { // another installation, run by its bare name
 			return "/other/a2p2", nil
 		}
+		if pid == "18" { // went over to the installed one
+			return binary, nil
+		}
 		return "", os.ErrPermission
 	}
 	listProcesses = func(context.Context) ([]byte, error) {
@@ -42,14 +45,15 @@ func TestDoctorListsProcessesOlderThanTheBinary(t *testing.T) {
 			"  14  1-00:00:00 /other/a2p2 mcp\n" +
 			"  15  1-00:00:00 " + binary + " daemon\n" +
 			"  16  1-00:00:00 a2p2 wait\n" +
-			"  17  1-00:00:00 " + binary + " wait\n"), nil
+			"  17  1-00:00:00 " + binary + " wait\n" +
+			"  18  1-00:00:00 " + binary + " mcp\n"), nil
 	}
 	var got []string
 	for _, c := range staleChecks(t.Context(), binary, "/mine/", now) {
 		got = append(got, c.Name+": "+c.Info+" / "+c.Fix)
 	}
 	want := []string{
-		"old MCP server: warning: pid 11 started before this a2p2 was installed / reconnect the a2p2 MCP server in that session, or start a new session",
+		"old MCP server: warning: pid 11 started before this a2p2 was installed / nothing: its next tool call takes the installed version. If calls are refused, reconnect the a2p2 MCP server in that session",
 		"old a2p2 wait: warning: pid 12 started before this a2p2 was installed (maybe of another A2P2_HOME) / stop it (kill 12) and run the wait again",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {

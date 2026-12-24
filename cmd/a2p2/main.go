@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -133,9 +132,13 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		}
 
 		slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
+		from, err := mcpshim.Resume()
+		if err != nil {
+			return err
+		}
 		var ready localapi.BriefStatus
 		cl, err := daemon.ConnectWithStatus(ctx, c.home, &ready)
-		if localapi.IsVersion(err) {
+		if localapi.IsVersion(err) || err != nil && from != nil && ctx.Err() == nil { // a running session does not end for it
 
 			cl, err = daemon.Client(c.home), nil
 		}
@@ -151,10 +154,10 @@ func run(ctx context.Context, name string, args []string) (err error) {
 			if err != nil || !harness.WakeInstalled(*h, harness.Options{}) {
 				return false, ""
 			}
-			mode := harness.SessionMode(*h, harness.Options{})
+			mode := harness.SessionMode(*h)
 			return harness.Wakes(*h, cfg.Wake, mode), harness.SettingNote(*h, cfg.Wake, mode)
 		}
-		return mcpshim.Run(ctx, cl, ready, *h, *label, cwd, *lead, version, harness.ServerSession(*h), wakes, newDaemonStarter(ctx, cl, c.home).ensure)
+		return mcpshim.Run(ctx, cl, ready, *h, *label, cwd, *lead, version, harness.ServerSession(*h), wakes, newDaemonStarter(ctx, cl, c.home).daemon(), from)
 
 	case "hook":
 		h := c.fs.String("harness", "", "harness running this hook")
@@ -189,18 +192,7 @@ func run(ctx context.Context, name string, args []string) (err error) {
 		}
 		hctx, cancel := context.WithTimeout(ctx, hookCallFor)
 		defer cancel()
-		stdin := c.stdin()
-		if *h == "agy" {
-			in, ok := readInput(hctx, c.hookInput(), hookCallFor)
-			if !ok {
-				return nil
-			}
-			if c.agyHook(*ev, cfg.Wake, in); *ev == harness.StoppedEvent {
-				return nil
-			}
-			stdin = bytes.NewReader(in)
-		}
-		_ = harness.HookWith(hctx, cl, *h, *ev, *c.as, cfg.Wake, stdin, out)
+		_ = harness.HookWith(hctx, cl, *h, *ev, *c.as, cfg.Wake, c.stdin(), out)
 		return nil
 
 	case "install", "uninstall":

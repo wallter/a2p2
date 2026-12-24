@@ -287,9 +287,13 @@ func (sh *shim) read(ctx context.Context, in inboxIn) (string, error) {
 		}
 	}
 	var res localapi.InboxResp
+	st := callOf(ctx)
+	if q.WaitMS > 0 && st.Until == 0 {
+		st.Until = time.Now().UnixMilli() + q.WaitMS
+	}
 	read := func() error {
 		return sh.call(ctx, func(a string) error {
-			q.Agent = a
+			q.Agent, q.WaitMS = a, min(q.WaitMS, max(0, st.Until-time.Now().UnixMilli()))
 			res = localapi.InboxResp{}
 			return sh.c.Call(ctx, "inbox", q, &res)
 		})

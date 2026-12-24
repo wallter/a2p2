@@ -13,6 +13,7 @@ import (
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/display"
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/mcpshim"
 	"github.com/wallter/a2p2/internal/store"
 )
 
@@ -42,11 +43,12 @@ func versionCmd(c *cmd, args []string, w io.Writer) error {
 	}
 	report := struct {
 		Version   string              `json:"version"`
+		Handover  int                 `json:"mcp_handover"`
 		Daemon    string              `json:"daemon_version,omitempty"`
 		Same      *bool               `json:"same_version,omitempty"`
 		DaemonAPI int                 `json:"daemon_api,omitempty"`
 		Schema    *store.SchemaReport `json:"schema,omitempty"`
-	}{Version: version}
+	}{Version: version, Handover: mcpshim.HandoverFormat}
 	if *running {
 		var v localapi.VersionResp
 		err := c.probeDaemon(func(ctx context.Context, cl *localapi.Client) error {

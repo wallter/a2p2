@@ -38,8 +38,8 @@ func TestWhoamiSaysHowToWaitForMailPerHarness(t *testing.T) {
 			if !strings.Contains(how, "`a2p2 wait --as api-work` in the background") || !strings.Contains(how, "run it again, which marks that read") {
 				t.Errorf("%q: wake %q", h, how)
 			}
-			if h == "agy" && (!strings.Contains(how, "If your shell tells its end") || !strings.Contains(how, "Else call inbox between steps")) {
-				t.Errorf("%q: unconditional background wake %q", h, how)
+			if h == "agy" && (!strings.Contains(how, "Mail alone does not wake") || !strings.Contains(how, "agy continues")) {
+				t.Errorf("%q: how agy is woken is not said %q", h, how)
 			}
 		case "codex", "hermes", "opencode", "pi":
 			if how != "Mail does not wake this session. Call inbox between steps." {

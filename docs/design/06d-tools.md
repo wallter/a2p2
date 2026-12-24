@@ -722,6 +722,44 @@ and for one daemon per home, and a server that outlived an upgrade starts the
 installed version, not its own. If that command is older than the daemon the
 server last saw, the call is refused with both versions and nothing starts.
 
+**An MCP server outlives an upgrade (D221).** If the daemon is of another version
+than the server at the start of a tool call, or refuses the call for its local
+API number, the server asks the installed a2p2 (the command it was itself started
+by, as `a2p2 wait` does, never one a message or call names) for
+`version --json`. If that is the daemon's version and has the same
+`mcp_handover` number, the server replaces itself with it (`exec`), so the
+harness keeps its process, stdin and stdout. Else the call goes on as before.
+
+- *When.* Only between messages. The server hands no further line to the SDK,
+  waits until each call in work is answered, then goes. A call that has not
+  begun, or that the version refused, is not answered but given to the next
+  program, which answers it as if it had come first. While another call is in
+  work and the daemon still understands this server, it waits for a later call.
+- *Bytes.* stdin is read only after `poll` and under the lock that the swap
+  holds, so each byte is either in the handover or still in the pipe, half a line
+  included (`TestAnOpenMCPSessionGoesOnThroughUpgradesAndLosesNoRequest`).
+- *What goes over.* What `initialize` agreed on, the agent and its session, the
+  machine's key, a hash of the tool list and the unanswered bytes: JSON in a
+  file of the home that is deleted before it is written and inherited open.
+  The environment holds only its number.
+- *Tools.* If the list differs, the next program first sends
+  `notifications/tools/list_changed`. A harness that asks for changes with
+  `subscriptions/listen` (protocol 2026-07-28) listens anew but is not told of
+  this one. The `instructions` stay the old ones until the session ends.
+- *Mail.* The server marks a page seen itself before the answer leaves, and the
+  swap waits for the answer, so no page is between the two.
+- *Not possible* on Windows, for a harness that sends JSON-RPC batches, or
+  when `exec` fails: the call gets `version_mismatch`, and the session goes on
+  with the old program.
+
+**A call in work while the daemon restarts** is tried again for up to 8 seconds,
+without starting a daemon that a person stopped. An `inbox` with
+`wait_seconds` goes on for the time that was left. A send without files carries a
+client reference, also over an upgrade, so it is posted once
+(`TestASendMadeAgainByTheNextProgramIsPostedOnce`); one with files whose
+answer was lost, or whose session got another name meanwhile, ends with
+`send_uncertain`.
+
 **Networking and stopping.** A person's networking decision (`a2p2 net`)
 is recorded as a decided request, and the daemon applies it at once,
 without a restart; `status` shows "being applied" until it has. If `on`

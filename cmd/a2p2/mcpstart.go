@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/mcpshim"
 	"github.com/wallter/a2p2/internal/node"
 )
 
@@ -23,6 +25,7 @@ const daemonStartFor = 20 * time.Second
 // daemonStarter starts the daemon for a tool call after a2p2 stop. It runs the
 // a2p2 command now installed where this server was started from, so the start is
 // the CLI's own and an MCP server that outlived an upgrade starts the new one.
+// Its command is also the one that such a server goes over to.
 type daemonStarter struct {
 	cl      *localapi.Client
 	home    string
@@ -30,6 +33,91 @@ type daemonStarter struct {
 
 	turn chan struct{} // held by the call that looks for the daemon
 	last string        // the version of the daemon last seen
+
+	kept keptBy
+	next os.FileInfo // the installed a2p2 that can take over
+}
+
+func sameFile(a, b os.FileInfo) bool {
+	return a != nil && os.SameFile(a, b) && a.ModTime().Equal(b.ModTime())
+}
+
+// keptBy is an installed a2p2 that could not take over, for a daemon version.
+type keptBy struct {
+	daemon string
+	file   os.FileInfo
+}
+
+func (s *daemonStarter) daemon() mcpshim.Daemon {
+	d := mcpshim.Daemon{Home: s.home, Out: os.Stdout, Ensure: s.ensure, Successor: s.successor}
+	if replaces {
+		d.Replace = func() error {
+			if !s.unchanged() && !s.successor(context.Background()) {
+				return errors.New("the installed a2p2 changed again")
+			}
+			return startAgain(s.command, append([]string{s.command}, os.Args[1:]...))
+		}
+	}
+	return d
+}
+
+// successor reports whether the installed a2p2 is the version the daemon was
+// last seen to be and can go on with this server's session. This one is not that
+// version, so the next cannot find a successor for the same daemon again.
+func (s *daemonStarter) successor(ctx context.Context) bool {
+	select {
+	case s.turn <- struct{}{}:
+		defer func() { <-s.turn }()
+	case <-ctx.Done():
+		return false
+	}
+	if s.last == "" || s.last == version {
+		return false
+	}
+	file, err := os.Stat(s.command)
+	if err != nil {
+		return false
+	}
+	if k := s.kept; k.daemon == s.last && sameFile(k.file, file) {
+		return false
+	}
+	ctx, stop := context.WithTimeout(ctx, versionProbeFor)
+	defer stop()
+	next, err := s.installed(ctx)
+	if err != nil {
+		slog.Warn("cannot ask the installed a2p2 for its version", "err", err)
+		return false
+	}
+	if next.Version == s.last && next.Handover == mcpshim.HandoverFormat {
+		s.next = file
+		return true
+	}
+	s.kept = keptBy{s.last, file}
+	return false
+}
+
+// unchanged reports whether the a2p2 that successor found is still installed.
+func (s *daemonStarter) unchanged() bool {
+	s.turn <- struct{}{}
+	defer func() { <-s.turn }()
+	file, err := os.Stat(s.command)
+	return err == nil && sameFile(s.next, file)
+}
+
+type installedVersion struct {
+	Version  string `json:"version"`
+	Handover int    `json:"mcp_handover"`
+}
+
+func (s *daemonStarter) installed(ctx context.Context) (v installedVersion, err error) {
+	out, err := s.run(ctx, "version", "--json")
+	if err != nil {
+		return v, err
+	}
+	if err := json.Unmarshal(out, &v); err != nil {
+		return v, fmt.Errorf("%s does not say its version: %w", s.command, err)
+	}
+	return v, nil
 }
 
 func newDaemonStarter(ctx context.Context, cl *localapi.Client, home string) *daemonStarter {
@@ -92,21 +180,17 @@ func (s *daemonStarter) ensure(call context.Context) error {
 }
 
 func (s *daemonStarter) start(ctx context.Context) error {
-	out, err := s.run(ctx, "version", "--json")
+	installed, err := s.installed(ctx)
 	if err != nil {
 		return err
-	}
-	var installed struct {
-		Version string `json:"version"`
-	}
-	if err := json.Unmarshal(out, &installed); err != nil {
-		return fmt.Errorf("%s does not say its version: %w", s.command, err)
 	}
 	if newer, _ := daemonVersionNote(s.last, installed.Version); newer > 0 {
 		return fmt.Errorf("the daemon was %s and %s is the older %s. Run a2p2 status with the newer a2p2 to start it", s.last, s.command, installed.Version)
 	}
 	// Any command that needs the daemon starts it; this one only reads its id.
-	_, err = s.run(ctx, "status", "--fingerprint")
+	if _, err = s.run(ctx, "status", "--fingerprint"); err == nil {
+		_ = s.probe(ctx)
+	}
 	return err
 }
 

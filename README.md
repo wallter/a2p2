@@ -53,7 +53,7 @@ a2p2 doctor
 | --- | --- | --- |
 | `claude` | Claude Code | MCP server, unread-mail hook, and a hook that wakes an idle session |
 | `codex` | Codex CLI | The same. Approve the hooks when Codex asks, or in `/hooks`. |
-| `agy` | Antigravity CLI | MCP server and hooks for unread mail and waking |
+| `agy` | Antigravity CLI | MCP server and a hook for unread mail |
 | `opencode` | OpenCode | MCP server and a wake plugin (local models work: [tested](docs/HARNESSES.md#opencode-251-github-release-linux-x64)) |
 | `hermes` | Hermes Agent | MCP server and a wake plugin. Needs a 64K context window. |
 | `pi` | Pi coding agent | MCP server and a wake plugin |
@@ -102,6 +102,9 @@ while you are away, [allow it once](docs/INSTALL.md#let-your-agent-connect-two-c
   `"wake": "always"` in `~/.a2p2/config.json`. `"off"` turns waking off. After you
   stop an agent, mail starts nothing until you type.
   [What was tested](docs/HARNESSES.md#waking-an-idle-claude-code-session-d195).
+- **Antigravity** is not woken by mail alone: the agent runs `a2p2 wait` as a
+  background command of its shell, which ends when mail comes, and `agy` then
+  continues the session ([why](docs/HARNESSES.md#waking-antigravity)).
 - **Other tools that tell when a background command ends:** run
   `a2p2 wait --as NAME` in the background. It prints the new messages and ends.
   Run it again to wait for the next ones; no inbox call is needed.

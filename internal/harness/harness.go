@@ -49,7 +49,7 @@ var specs = map[string]spec{
 	"claude": {"claude", []string{".claude", "settings.json"}, true, true, "UserPromptSubmit", false,
 		[]string{"Stop", "SessionStart", "StopFailure"}},
 	"codex": {"codex", []string{".codex", "hooks.json"}, true, true, "UserPromptSubmit", false, []string{"Stop"}},
-	"agy":   {"agy", []string{".gemini", "config", "hooks.json"}, false, false, "PreInvocation", true, []string{"Stop"}},
+	"agy":   {"agy", []string{".gemini", "config", "hooks.json"}, false, false, "PreInvocation", true, nil},
 }
 
 func (o Options) lookPath(f string) (string, error) {
@@ -149,7 +149,7 @@ func isOurs(name, cmd string) bool {
 	if !ok || strings.TrimSuffix(filepath.Base(path), ".exe") != "a2p2" {
 		return false
 	}
-	for _, ev := range append(hookEvents(specs[name]), WakeEvent, StoppedEvent) {
+	for _, ev := range append(hookEvents(specs[name]), WakeEvent) {
 		if rest == marker(name)+"--event "+ev {
 			return true
 		}
@@ -320,8 +320,14 @@ func (h *hookFile) write(record bool) error {
 	return nil
 }
 
-// hookEvents are the events a2p2 uses, and every one it ever used.
-func hookEvents(sp spec) []string { return append([]string{sp.first}, sp.wake...) }
+// hookEvents are the events a2p2 uses, and every one it ever used: agy had a
+// Stop hook once (D112), which install and uninstall take out.
+func hookEvents(sp spec) []string {
+	if len(sp.wake) > 0 {
+		return append([]string{sp.first}, sp.wake...)
+	}
+	return []string{sp.first, "Stop"}
+}
 
 func mcpAdd(name string, o Options) []string {
 	switch name {
@@ -445,15 +451,22 @@ func installHooked(name string, o Options) (string, error) {
 		changed = append(changed, h.spec.first)
 	}
 	// A value that is not an array is left alone.
-	for _, event := range h.spec.wake {
-		if c, err := h.place(name, event, true, o); err != nil {
+	old := false
+	for _, event := range hookEvents(h.spec)[1:] {
+		wakes := slices.Contains(h.spec.wake, event)
+		c, err := h.place(name, event, wakes, o)
+		switch {
+		case err != nil && wakes:
 			rep = append(rep, err.Error()+", so mail does not wake an idle session")
-		} else if c {
+		case err != nil || !c:
+		case wakes:
 			changed = append(changed, event)
+		default:
+			old = true
 		}
 	}
 	existed := h.existed
-	if len(changed) == 0 {
+	if len(changed) == 0 && !old {
 		rep = append(rep, fmt.Sprintf("hooks already up to date in %s", h.path))
 	} else {
 		if !o.DryRun {
@@ -461,9 +474,14 @@ func installHooked(name string, o Options) (string, error) {
 				return strings.Join(rep, "\n"), err
 			}
 		}
-		rep = append(rep, fmt.Sprintf("%supdate hook(s) %s in %s", p, strings.Join(changed, ", "), h.path))
-		if o.DryRun {
-			rep = append(rep, h.preview(name, changed, o)...)
+		if len(changed) > 0 {
+			rep = append(rep, fmt.Sprintf("%supdate hook(s) %s in %s", p, strings.Join(changed, ", "), h.path))
+			if o.DryRun {
+				rep = append(rep, h.preview(name, changed, o)...)
+			}
+		}
+		if old {
+			rep = append(rep, fmt.Sprintf("%sremove the Stop hook an earlier a2p2 added to %s", p, h.path))
 		}
 		if existed {
 			rep = append(rep, "the file as it was before a2p2 first changed it is kept at "+h.path+bakSuffix+

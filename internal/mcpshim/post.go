@@ -1,6 +1,7 @@
 package mcpshim
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -13,13 +14,18 @@ import (
 // post sends once, and again only when the daemon can tell that it is the
 // same send.
 func (sh *shim) post(ctx context.Context, req localapi.SendReq) (localapi.SendResp, error) {
+	st := callOf(ctx)
 	if len(req.Files) == 0 {
-		req.ClientRef = rand.Text()
+		st.Ref = cmp.Or(st.Ref, rand.Text())
+		req.ClientRef = st.Ref
 	}
 	var result localapi.SendResp
 	var uncertain bool
 	err := sh.call(ctx, func(agent string) error {
 		if uncertain && agent != req.Agent {
+			return errSendUncertain
+		}
+		if st.Agent != "" && agent != st.Agent { // another program sent it under another name
 			return errSendUncertain
 		}
 		if err := ctx.Err(); err != nil {
@@ -40,13 +46,14 @@ func (sh *shim) post(ctx context.Context, req localapi.SendReq) (localapi.SendRe
 		if errors.As(err, &op) && op.Op == "dial" {
 			return err
 		}
-		uncertain = true
+		uncertain, st.Agent = true, agent
 		if len(req.Files) != 0 {
 			return errSendUncertain
 		}
 		return err
 	})
 	if err != nil && uncertain {
+		st.refused = req.ClientRef != "" && localapi.IsVersion(err)
 		return result, errSendUncertain
 	}
 	return result, err

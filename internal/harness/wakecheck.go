@@ -12,6 +12,8 @@ const (
 	StatusNotChecked = "not_checked" // nothing is known
 )
 
+const notEvery = "; not a session that asks for no permission (doctor cannot see that)"
+
 // wakeCheck answers whether mail can wake an idle session of a harness that
 // a2p2 is installed in: how, or why not and what to do.
 func wakeCheck(name string, o Options) Check {
@@ -19,16 +21,17 @@ func wakeCheck(name string, o Options) Check {
 	if a, ok := adapters[name]; ok {
 		return a.wakeCheck(c, name, o)
 	}
+	if name == "agy" {
+		c.Info = "no: mail does not wake an idle session by itself; a2p2 wait does, run by the agent as a background command of its shell"
+		c.Fix = "tell the agent to do that: the command ends when mail comes, and agy continues the session"
+		return c
+	}
 	files := wakeFiles(name, o)
 	disabled := ""
 	if name == "claude" {
 		disabled = hooksDisabled(files)
 	}
 	path, cmd := wakeHook(files, o)
-	settings := asks
-	if name == "agy" {
-		settings = agySettingsMode(o)
-	}
 	switch {
 	case o.Wake == daemon.WakeOff:
 		c.Info, c.Fix = `no: "wake" is "off" in config.json`, `remove "wake" from config.json`
@@ -38,9 +41,6 @@ func wakeCheck(name string, o Options) Check {
 		return c
 	case cmd == "":
 		c.Info = "no: no settings file has a working wake hook"
-		return c
-	case o.Wake != daemon.WakeAlways && asksNothing(name, settings):
-		c.Info, c.Fix = "no: "+agyNoPermission[settings], `to change that, set "wake": "always" in a2p2's config.json`
 		return c
 	}
 	c.Status = ""
@@ -56,22 +56,10 @@ func wakeCheck(name string, o Options) Check {
 			c.Info += "; after you approved the hook with /hooks"
 		}
 		if o.Wake != daemon.WakeAlways {
-			c.Info += notEvery(name)
+			c.Info += notEvery
 		}
 	}
 	return c
-}
-
-func notEvery(name string) string {
-	if name == "agy" {
-		return "; not a session that asks for no permission, or where a2p2 cannot tell (whoami in the session says which)"
-	}
-	return "; not a session that asks for no permission (doctor cannot see that)"
-}
-
-var agyNoPermission = map[string]string{
-	bypass:  "agy's settings let every tool run without asking",
-	unknown: "a2p2 cannot read in agy's settings whether agy asks for permission",
 }
 
 // wakeCheck is the same answer for a harness that a plugin wakes.
@@ -92,13 +80,13 @@ func (a fileAdapter) wakeCheck(c Check, name string, o Options) Check {
 		c.Info = "not sure: the plugin is not the one this a2p2 writes"
 	case todo != "":
 		c.Info, c.Fix = "no: Hermes does not load the plugin", todo
-	case o.Wake != daemon.WakeAlways && SessionMode(name, o) == bypass:
+	case o.Wake != daemon.WakeAlways && SessionMode(name) == bypass:
 		c.Info, c.Fix = "no: its sessions ask for no permission", `to change that, set "wake": "always" in a2p2's config.json`
 	default:
 		c.OK, c.Status, c.Fix = true, "", ""
 		c.Info = "yes, a session started after the install, once the agent has used a2p2; by a plugin"
 		if o.Wake != daemon.WakeAlways {
-			c.Info += notEvery(name)
+			c.Info += notEvery
 		}
 	}
 	return c

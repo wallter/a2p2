@@ -131,8 +131,7 @@ func TestInstallFresh(t *testing.T) {
 		cmd := `/opt/a2p2 hook --harness ` + name + ` --event `
 		switch name {
 		case "agy":
-			want = map[string]any{"a2p2": map[string]any{"PreInvocation": []any{map[string]any{"type": "command", "command": cmd + "PreInvocation", "timeout": 5.0}},
-				"Stop": []any{map[string]any{"type": "command", "command": cmd + StoppedEvent, "timeout": 5.0}}}}
+			want = map[string]any{"a2p2": map[string]any{"PreInvocation": []any{map[string]any{"type": "command", "command": cmd + "PreInvocation", "timeout": 5.0}}}}
 		default:
 			want = map[string]any{"UserPromptSubmit": []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": cmd + "UserPromptSubmit", "timeout": 5.0}}}}}
 			for _, event := range specs[name].wake {

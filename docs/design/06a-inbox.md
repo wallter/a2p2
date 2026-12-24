@@ -577,12 +577,10 @@ until a turn ends) and `StopFailure` (the model's API failed), Codex at `Stop`.
 In OpenCode, Pi and Hermes a small plugin (`internal/harness/plugins`) starts it
 when a turn ends and ends it, by closing its stdin, when the next turn starts or
 the person opens another session. So a wake never enters a running turn. After
-the person stopped a turn the plugin starts none. Antigravity's
-hooks block, so its turn-start hook leaves one detached waiter behind for each
-conversation (`cmd/a2p2/hookagy.go`). `$A2P2_HOME/agy-wake/ID` names the newest
-by its process ID; an older one sees that and ends. These files change under one
-lock, so an old waiter never removes a new one's. The session's token stays in
-the environment that the waiter inherits.
+the person stopped a turn the plugin starts none. Antigravity has no wake hook:
+mail does not wake its idle session by itself. The agent runs `a2p2 wait` as a
+background command of its shell, which ends when mail comes, and `agy` then
+continues the session.
 
 It is a wait with `hook` set: it counts only mail for the agent or for everyone
 that no read has shown at its current version, and shows no text. The daemon
@@ -603,8 +601,7 @@ uses a2p2.
 Every wake is the one fixed sentence `harness.WakePrompt`. Only the way in
 differs (`cmd/a2p2/hookwake.go`): in Claude Code the hook exits 2; for Codex it
 runs `codex queue` for the `session_id` it got on stdin; for a plugin it prints
-the sentence as a line and stays for the next mail; for Antigravity it runs `agy
-agentapi send-message` and stays too.
+the sentence as a line and stays for the next mail.
 
 **When a wake counts.** The hook reports mail as signalled only once the harness
 took the wake: the command ended with 0, or the plugin answered `true` on stdin.
