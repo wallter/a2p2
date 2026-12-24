@@ -28,9 +28,10 @@ file. The bytes are read after the snapshot and never change once named, so
 one that is gone by then had its text withdrawn or expired, and a restored
 daemon drops it too. `--restore` takes the home's lock, wants a home with no
 database, log, key, config or bytes, unpacks beside them, checks the database
-and the key, and moves the key in last. A restored home needs no flag to be
-safe: every start begins a new record stream [R2] and signs no room change
-before it has caught up (section 3).
+and the key, and moves the key in last; the next restore undoes one that died
+before that. A restored home needs no flag to be safe: every start begins a new
+record stream [R2] and signs no room change before it has caught up, unless the
+person overrides that (section 3).
 
 The explicit `version --check-schema` check (D130) shares the startup reader.
 Both require an existing database path to be a regular file. It accepts a

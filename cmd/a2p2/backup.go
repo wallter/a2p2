@@ -49,8 +49,8 @@ func restoreCmd(c *cmd, file string) error {
 	}
 	_, err = fmt.Fprintf(c.stdout(), "restored into %s: this is now machine %s\n"+
 		"%s Before a2p2 starts here, stop it for good on the computer the backup came from, and remove the home there.\n"+
-		"Next: a2p2 status starts it. What this machine writes from now begins a new stream, and it signs no room change "+
-		"until it has caught up with another member. For each harness, run a2p2 install NAME again.\n",
+		"Next: a2p2 status starts it. What this machine writes from now begins a new stream. Approve no room change "+
+		"before it has caught up with another member (a2p2 confirm warns you). For each harness, run a2p2 install NAME again.\n",
 		display.EscapeDisplay(c.home), short(node), onePlace)
 	return err
 }

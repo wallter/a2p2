@@ -41,6 +41,9 @@ func Restore(ctx context.Context, home, src string) (node string, err error) {
 		return "", err
 	}
 	defer releaseLock(lock)
+	if err := undoRestore(home); err != nil {
+		return "", err
+	}
 	// WHY: a journal or log left beside a restored database would be applied to it.
 	for _, name := range []string{databaseFile, databaseFile + "-wal", databaseFile + "-journal", identityFile, configFile, blobsDir} {
 		if _, err := os.Lstat(filepath.Join(home, name)); !errors.Is(err, fs.ErrNotExist) {
@@ -48,18 +51,21 @@ func Restore(ctx context.Context, home, src string) (node string, err error) {
 				"Run a2p2 stop, move the home aside (mv %s %s-old) and restore again", home, name, home, home)
 		}
 	}
-	old, _ := filepath.Glob(filepath.Join(home, restorePrefix+"*"))
-	for _, p := range old {
-		os.RemoveAll(p)
-	}
 	// WHY: all is unpacked and checked beside the home's files first, so that a bad
 	// backup or a crash leaves the home empty.
 	stage, err := os.MkdirTemp(home, restorePrefix+"*")
 	if err != nil {
 		return "", err
 	}
-	defer os.RemoveAll(stage)
-	if err := unpack(in, stage); err != nil {
+	moving := false
+	defer func() {
+		// Once files move in, the folder stays until all have: it tells a
+		// retry that they are an unfinished restore's.
+		if !moving || err == nil {
+			os.RemoveAll(stage)
+		}
+	}()
+	if err := unpack(ctx, in, stage); err != nil {
 		return "", fmt.Errorf("%s is not a whole a2p2 backup: %w", src, err)
 	}
 	for _, name := range []string{databaseFile, identityFile} {
@@ -75,6 +81,7 @@ func Restore(ctx context.Context, home, src string) (node string, err error) {
 		return "", err
 	}
 	// The key goes last: a home without it starts no daemon that could write.
+	moving = true
 	for _, name := range []string{blobsDir, configFile, databaseFile, identityFile} {
 		if err := os.Rename(filepath.Join(stage, name), filepath.Join(home, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return "", err
@@ -83,8 +90,30 @@ func Restore(ctx context.Context, home, src string) (node string, err error) {
 	return id.NodeID(), syncPath(home)
 }
 
+// undoRestore empties a home that a restore left half filled: its folder is
+// still there and the key, which moves last, is not.
+func undoRestore(home string) error {
+	stages, _ := filepath.Glob(filepath.Join(home, restorePrefix+"*"))
+	if len(stages) == 0 {
+		return nil
+	}
+	if _, err := os.Lstat(filepath.Join(home, identityFile)); errors.Is(err, fs.ErrNotExist) {
+		for _, name := range []string{databaseFile, configFile, blobsDir} {
+			if err := os.RemoveAll(filepath.Join(home, name)); err != nil {
+				return err
+			}
+		}
+	}
+	for _, p := range stages {
+		if err := os.RemoveAll(p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // unpack writes the files of a backup under dir and takes no other name.
-func unpack(r io.Reader, dir string) error {
+func unpack(ctx context.Context, r io.Reader, dir string) error {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
@@ -92,6 +121,9 @@ func unpack(r io.Reader, dir string) error {
 	defer root.Close()
 	tr := tar.NewReader(r)
 	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		h, err := tr.Next()
 		if errors.Is(err, io.EOF) {
 			return nil

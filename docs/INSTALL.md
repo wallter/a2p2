@@ -150,6 +150,8 @@ database, the machine's key, `config.json` and the stored file bytes. It does
 not take what can be fetched again or belongs to one computer (copies given to
 agents, partial downloads, harness install records, the log). The file holds
 the private key of this machine, unencrypted: keep it as you keep a password.
+Only you can read it on Linux and macOS; on Windows it takes the permissions of
+the folder it is in.
 
 To restore it, on the same computer after a loss or on a new one:
 
@@ -161,9 +163,10 @@ To restore it, on the same computer after a loss or on a new one:
    for each harness.
 
 A restored machine keeps its identity, rooms and messages as of the backup. It
-starts a new stream for what it writes, so it forks nothing, and signs no room
+starts a new stream for what it writes, so no message forks. It signs no room
 change until it has [caught up](REQUIREMENTS.md#6-limits-in-plain-words) with
-another member. Agents may be shown a message again. If the new computer has
+another member, unless a person overrides that when confirming; do not, since a
+change signed after the backup may hold the same place in the room's log. Agents may be shown a message again. If the new computer has
 another address, check it with `a2p2 net check`. A backup from an older
 version is upgraded as usual.
 
