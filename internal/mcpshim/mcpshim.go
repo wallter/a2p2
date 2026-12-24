@@ -8,24 +8,13 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
-
-// Run serves the tools on stdio. ensureDaemon is called before each tool call
-// and starts the daemon if it is stopped; it writes nothing to stdout.
-func Run(ctx context.Context, c *localapi.Client, ready localapi.BriefStatus, harness, label, cwd, lead, version string, session localapi.Session, hookWakes func() (bool, string), ensureDaemon func(context.Context) error) error {
-	sh := newShim(c, harness, label, cwd)
-	sh.session, sh.hookWakes, sh.ensureDaemon = session, hookWakes, ensureDaemon
-	s, err := sh.start(ctx, ready, lead, version)
-	if err != nil {
-		return err
-	}
-	return s.Run(ctx, &mcp.StdioTransport{})
-}
 
 func (sh *shim) start(ctx context.Context, ready localapi.BriefStatus, lead, version string) (*mcp.Server, error) {
 	if err := personHarness(sh.harness); err != nil {
@@ -65,6 +54,13 @@ type shim struct {
 	// ensureDaemon, if set, starts a daemon that is stopped. Only the start of
 	// a tool call uses it, so that a wait a2p2 stop has cut short does not.
 	ensureDaemon func(context.Context) error
+
+	// superseded, if set, reports whether the installed version is to take this
+	// call. Unless it must, it does not while another call is being answered.
+	superseded func(ctx context.Context, must bool) bool
+
+	// patience is how long a call goes on trying while the daemon restarts.
+	patience time.Duration
 
 	maxWait int
 
@@ -194,6 +190,9 @@ func add[In any](s *mcp.Server, name, desc string, ann *mcp.ToolAnnotations, h f
 			text, err = h(withSession(ctx, req.Params.Meta), in)
 		}
 		if err != nil {
+			if localapi.IsVersion(err) {
+				callOf(ctx).refused = true
+			}
 			return refused(name, err), nil, nil
 		}
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, nil, nil

@@ -6,6 +6,8 @@ import (
 	"os/exec"
 )
 
+const replaces = false
+
 // startAgain runs the new version in place of this one, which only passes its
 // end on: Windows cannot replace a process.
 func startAgain(path string, args []string) error {

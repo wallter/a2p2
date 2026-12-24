@@ -69,6 +69,12 @@ func IsVersion(err error) bool {
 	return errors.As(err, &e) && e.Code == node.ErrorVersion
 }
 
+// IsUnavailable reports whether no daemon answered, or one that is starting or
+// stopping.
+func IsUnavailable(err error) bool {
+	return err != nil && RefusalOf(err).Code == node.ErrorUnavailable
+}
+
 func (c *Client) DaemonVersion(ctx context.Context) (VersionResp, error) {
 	hr, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://a2p2"+VersionPath, nil)
 	if err != nil {

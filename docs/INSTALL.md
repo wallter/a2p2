@@ -71,18 +71,26 @@ Connect harnesses with the installed copy: the configuration records its path.
 
 ## Upgrading
 
-**The upgrade to schema 28 has no way back.** Copy the home before it, and
-start your agent sessions again after it: an open session keeps the old MCP
-server, which the new daemon refuses.
+Agent sessions can stay open. The MCP server of an open session goes over to
+the installed version at its first tool call after the new daemon has started,
+in the same process, and keeps the session's name. The session loses no call.
+Three cases still need the session (or its a2p2 server) started again:
 
-1. Close the agent sessions that use a2p2 (they start the daemon).
-2. Stop the daemon with `a2p2 stop`. If a service runs it, stop the service
-   first (`systemctl --user stop a2p2`). Then copy the whole home
-   (`~/.a2p2`, or `A2P2_HOME`) somewhere safe.
-3. Run the installer again, or move the new binary into place (see [From a
-   release binary](#from-a-release-binary)).
-4. Run any a2p2 command, which starts the new daemon (or start the service),
-   then `a2p2 doctor`. If it reports a changed binary path or an outdated
+- The server is of a release before this ability: its `a2p2 version --json`
+  has no `mcp_handover`, or another number than the new one.
+- Windows, which cannot replace a running program.
+- `whoami` shows `different_versions`, or a tool answers `version_mismatch`.
+
+1. **The upgrade to schema 28 has no way back.** Copy the home before it, and
+   before any release whose changelog names a new schema: close the agent
+   sessions (their calls start the daemon), stop the daemon with `a2p2 stop`
+   (stop a service first: `systemctl --user stop a2p2`) and copy the whole
+   home (`~/.a2p2`, or `A2P2_HOME`) somewhere safe. Otherwise skip this step.
+2. Run the installer again, or move the new binary into place (see [From a
+   release binary](#from-a-release-binary)). Do not write into the old file.
+3. Run `a2p2 stop`, or restart the service.
+4. Run any a2p2 command, which starts the new daemon if no service has, then
+   `a2p2 doctor`. If it reports a changed binary path or an outdated
    harness setup, run `a2p2 install NAME` again.
 
 Update the machines of a room soon after each other. The
@@ -165,9 +173,8 @@ it exits. Run `a2p2 stop` to hand over to the service. Exit 4 means the database
 is too new. The service above
 leaves it stopped so you can [check upgrade options](#upgrading).
 
-Before replacing the binary, close agent sessions, run
-`systemctl --user stop a2p2`, then `a2p2 stop` for any daemon started
-by the CLI. After upgrading, run `systemctl --user start a2p2`.
+After replacing the binary, run `systemctl --user stop a2p2`, then `a2p2 stop`
+for any daemon started by the CLI, then `systemctl --user start a2p2`.
 
 ## Let your agent connect two computers
 

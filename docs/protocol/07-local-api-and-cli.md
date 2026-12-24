@@ -371,8 +371,9 @@ default.
   the same incompatible daemon.
 - `version [--daemon] [--check-schema] [--json]` prints the CLI version. With `--daemon`
   it also compares the running version using `GET /version` with a
-  two-second timeout. No form starts a daemon. JSON has `version`,
-  plus `daemon_version` and `same_version` (exact string equality) when
+  two-second timeout. No form starts a daemon. JSON has `version` and
+  `mcp_handover` (the format in which a running MCP server hands its session to
+  the installed version, D221), plus `daemon_version` and `same_version` (exact string equality) when
   requested, and `daemon_api`, the number of its local API, 0 for a daemon
   before number 3.
   A difference exits 0. An unavailable daemon or missing

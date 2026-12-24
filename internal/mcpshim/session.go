@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/wallter/a2p2/internal/core"
@@ -89,11 +90,29 @@ func (sh *shim) call(ctx context.Context, fn func(agent string) error) error {
 	if errors.As(err, &ue) && (ue.Code == node.ErrorTooLarge || ue.User && ue.Code != node.ErrorNotRegistered) {
 		return err
 	}
-	if id, rerr := sh.agent(ctx, true); rerr == nil {
-		return fn(id)
+	for until := time.Now().Add(sh.patience); ; {
+		id, rerr := sh.agent(ctx, true)
+		switch {
+		case rerr == nil:
+			err = fn(id)
+		case localapi.IsVersion(rerr):
+			return rerr
+		}
+		if err == nil || !localapi.IsUnavailable(err) || !time.Now().Before(until) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(awayPause):
+		}
 	}
-	return err
 }
+
+const (
+	daemonAway = 8 * time.Second // more than a restart takes, and less than a call's margin
+	awayPause  = 200 * time.Millisecond
+)
 
 // rename gives the session a name. It says what mail its former one still has,
 // and whether another session goes by the new one.

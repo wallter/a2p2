@@ -526,7 +526,7 @@ schema '*) ;;
   # PATH may still resolve to another installation.
   cmd=$(shell_path "$target")
   if [ "$upgrade" = 1 ]; then
-    printf 'If the old daemon is still running, close agent sessions and run  %s stop\n' "$cmd"
+    printf 'If the old daemon is still running, run  %s stop\n' "$cmd"
     printf 'Then check the new version with  %s doctor\n' "$cmd"
   else
     printf 'Next: connect a harness with  %s install claude  (or codex, agy, opencode, hermes, pi),\n' "$cmd"
