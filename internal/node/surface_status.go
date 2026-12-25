@@ -513,6 +513,3 @@ func (s *Surface) appendAlerts(as []Alert, vs []AllowanceView, gs []GrantView, f
 	}
 	return as
 }
-
-// joining leaves out a room this machine is a member of already, which an
-// older invite's join can still wait for: cancelling it would leave the room.
