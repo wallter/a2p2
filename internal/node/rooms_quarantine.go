@@ -58,7 +58,7 @@ func OpenRooms(ctx context.Context, m *Machine) (*Rooms, error) {
 		if err != nil {
 			return nil, fmt.Errorf("room %s: %w", lr.ID, err)
 		}
-		if err := m.st.ReplaceMembers(ctx, rl.id, cacheRows(rl.cache)); err != nil {
+		if err := m.st.ReplaceMembers(ctx, rl.id, cacheRows(rl.cache), m.now()); err != nil {
 			return nil, err
 		}
 		r.rooms[rl.id] = rl

@@ -33,6 +33,20 @@ func (r *Rooms) memberCache(st members.State, look func(string) *core.VerifiedEn
 	return out
 }
 
+// lostMembers lists the members of old whose membership ended before now, also
+// those that were admitted again since: then all the entries that make them
+// members are others. The creator has none until the first removal.
+func lostMembers(old, now members.State) (lost []string) {
+	for _, n := range old.Members {
+		was, is := old.Permissions[n].Grants, now.Permissions[n].Grants
+		stayed := len(was)+len(is) == 0 || slices.ContainsFunc(was, func(id string) bool { return slices.Contains(is, id) })
+		if !stayed || !slices.Contains(now.Members, n) {
+			lost = append(lost, n)
+		}
+	}
+	return lost
+}
+
 func cacheRows(c map[string]store.RoomMember) []store.RoomMember {
 	out := make([]store.RoomMember, 0, len(c))
 	for _, n := range sortedIDs(c) {

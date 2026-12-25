@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"slices"
 	"time"
 )
@@ -105,9 +106,31 @@ func (s *Store) grantTx(ctx context.Context, fn func(*sql.Tx) error) error {
 	})
 }
 
-// AddGrant stores g in the place of the open grant of the same computer.
+// endUnshared ends the grants given at a terminal to computers that share no
+// room any more. It runs in the transaction that takes the membership away, so
+// that a computer which is admitted again finds no old grant. An entry of the
+// configuration file stays: it counts while a room is shared.
+func endUnshared(tx *sql.Tx, now time.Time) error {
+	return endGrants(tx, now, EndedNoSharedRoom, `kind = ? AND origin = ? AND
+		NOT EXISTS (SELECT 1 FROM room_members WHERE node = grants.who AND member = 1)`, GrantComputer, GrantByTerminal)
+}
+
+// AddGrant stores g in the place of the open grant of the same computer. A
+// computer that lost the last shared room meanwhile gets none.
 func (s *Store) AddGrant(ctx context.Context, g Grant) error {
-	return s.grantTx(ctx, func(tx *sql.Tx) error { return addGrant(tx, g) })
+	return s.grantTx(ctx, func(tx *sql.Tx) error {
+		if err := addGrant(tx, g); err != nil {
+			return err
+		}
+		if err := endUnshared(tx, g.Created); err != nil {
+			return err
+		}
+		var open bool
+		if err := tx.QueryRow(`SELECT ended = 0 FROM grants WHERE id = ?`, g.ID).Scan(&open); err != nil || open {
+			return err
+		}
+		return errors.New(EndedNoSharedRoom)
+	})
 }
 
 // ConfigGrants makes the open grants of the configuration file those of
@@ -143,14 +166,10 @@ func (s *Store) ConfigGrants(ctx context.Context, entries []Grant, now time.Time
 	})
 }
 
-// SettleGrants ends each open grant for which why gives a reason.
+// SettleGrants ends each open grant for which why gives a reason. It writes
+// nothing if there is none.
 func (s *Store) SettleGrants(ctx context.Context, now time.Time, why func(Grant) string) (ended []Grant, err error) {
-	due := func(g Grant) bool { return why(g) != "" }
-	if open, err := s.OpenGrants(ctx); err != nil || !slices.ContainsFunc(open, due) {
-		return nil, err
-	}
 	err = s.grantTx(ctx, func(tx *sql.Tx) error {
-		ended = ended[:0]
 		open, err := grantsWhere(tx, `WHERE ended = 0`)
 		if err != nil {
 			return err
@@ -166,9 +185,13 @@ func (s *Store) SettleGrants(ctx context.Context, now time.Time, why func(Grant)
 			g.Ended, g.Why, g.Rev = now, w, g.Rev+1
 			ended = append(ended, g)
 		}
+		stateOf(tx).nothing = len(ended) == 0
 		return nil
 	})
-	return ended, err
+	if err != nil {
+		return nil, err
+	}
+	return ended, nil
 }
 
 // StopGrants ends the open grant id, or every open one if id is empty.

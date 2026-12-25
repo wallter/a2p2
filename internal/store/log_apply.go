@@ -140,6 +140,16 @@ func applyLog(tx *sql.Tx, b LogBatch) (int64, error) {
 				return err
 			}
 		}
+		for _, n := range b.Lost {
+			if _, err := tx.Exec(`UPDATE room_members SET member = 0 WHERE room = ? AND node = ?`, b.Room, n); err != nil {
+				return err
+			}
+		}
+		if len(b.Lost) > 0 {
+			if err := endUnshared(tx, b.Now); err != nil {
+				return err
+			}
+		}
 		for _, m := range b.Members {
 			if err := putMember(tx, b.Room, m); err != nil {
 				return err

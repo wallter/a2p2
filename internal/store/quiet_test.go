@@ -46,6 +46,7 @@ func TestOnlyASweepWithSomethingToDoWritesAndSignals(t *testing.T) {
 		"retained sweep": func() error { _, err := s.SweepRetained(ctx, testRoom, "", t0); return err },
 		"invite secrets": func() error { _, err := s.SweepInviteSecrets(ctx, t0); return err },
 		"text expiry":    func() error { _, err := s.ExpireText(ctx, t0, nil); return err },
+		"grants":         func() error { _, err := s.StopGrants(ctx, "", t0); return err },
 		"scrub":          func() error { return s.Scrub(ctx) },
 	} {
 		if err := work(); err != nil {
