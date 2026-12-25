@@ -39,7 +39,7 @@ func (d *Door) Do(ctx context.Context, device, computer string, q Request) (json
 }
 
 func (d *Door) elsewhere(ctx context.Context, computer string, op Op, a Ask) (Done, error) {
-	k, err := d.others.Find(computer)
+	k, err := d.others.withID(computer)
 	if err != nil {
 		return Done{}, err
 	}
@@ -48,7 +48,7 @@ func (d *Door) elsewhere(ctx context.Context, computer string, op Op, a Ask) (Do
 	if op.Needs == Write {
 		q.Key = WriteKey("device", a.Key)
 	}
-	b, err := d.others.Ask(ctx, k.ID, q)
+	b, err := d.others.ask(ctx, k, q)
 	if err == nil && op.Name == "status" {
 		b, err = lessRights(b, a.May)
 	}

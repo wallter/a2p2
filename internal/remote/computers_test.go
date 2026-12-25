@@ -179,7 +179,11 @@ func TestEachUseSaysWhetherAComputerCanStillBeControlled(t *testing.T) {
 		{refuses, "send", CodeNotAllowed, "ready[see]"},
 		{func(Request) (Reply, error) { return Reply{}, ErrBusy }, "history", CodeBusy, "ready[see]"},
 		{func(Request) (Reply, error) { return Reply{Code: CodeBadRequest, Error: "x"}, nil }, "send", CodeBadRequest, "ready[see]"},
+		{func(Request) (Reply, error) { return Reply{Code: CodeFailed, Error: "x"}, nil }, "status", CodeFailed, "ready[see]"},
+		{says(``), "status", "done", "ready[see]"},
+		{func(Request) (Reply, error) { return Reply{Result: []byte(`"x"`)}, nil }, "status", "done", "ready[see]"},
 		{refuses, "history", CodeNotAllowed, "not_allowed[]"},
+		{func(Request) (Reply, error) { return Reply{Code: CodeFailed, Error: "x"}, nil }, "status", CodeFailed, "not_allowed[]"},
 		{tooOld, "status", StateTooOld, "too_old[]"},
 		{func(Request) (Reply, error) { return Reply{}, ErrUnreachable }, "send", StateUnreachable, "not_reachable[]"},
 	} {
@@ -188,13 +192,52 @@ func TestEachUseSaysWhetherAComputerCanStillBeControlled(t *testing.T) {
 			t.Errorf("%s: %s, then %s; want %s, %s", s.op, got, state(), s.code, s.state)
 		}
 	}
-	for name, want := range map[string]string{id: id, id[:8]: id, id[:7]: "", "bob": "", "nobody": "", "": "", fullID("b"): fullID("b")} {
-		if k, _ := c.Find(name); k.ID != want {
-			t.Errorf("Find(%q) = %q, want %q", name, k.ID, want)
-		}
-	}
 	var none *Computers
 	if _, err := none.Ask(t.Context(), id, Request{Op: "status"}); err == nil || none.List(t.Context(), false) != nil {
 		t.Error("no computers: something was found")
+	}
+}
+
+func TestANameNeverStandsForAnID(t *testing.T) {
+	a, b := fullID("a"), fullID("b")
+	link := &farAway{answer: map[string]func(Request) (Reply, error){a: says(`"see","write"`), b: says(`"see","write"`)}}
+	known := []Known{{a, "anna"}, {b, a}, {fullID("c"), a[:8]}, {fullID("d"), "bob"}, {fullID("e"), "BOB"}}
+	c := NewComputers(t.Context(), fullID("f"), link, func() []Known { return known })
+	door := NewDoor(Host{
+		Rights:   func(context.Context, string) ([]Right, error) { return []Right{See, Write}, nil },
+		Handlers: map[string]Handler{}, Note: func(context.Context, Line) error { return nil }, Now: time.Now,
+	}, Known{ID: fullID("f")}, c)
+	find := func(want map[string]string) {
+		t.Helper()
+		for name, id := range want {
+			if k, _ := c.Find(name); k.ID != id {
+				t.Errorf("Find(%.12q) = %.8q, want %.8q", name, k.ID, id)
+			}
+		}
+	}
+	find(map[string]string{a: a, a[:8]: a, strings.ToUpper(a[:9]): a, "Anna": a, " anna ": a, a[:7]: "", "bob": "", "nobody": "", "": "", b: b})
+	send := Request{Op: "send", Key: "k", Args: []byte(`{"text":"hi"}`)}
+	for _, id := range []string{"anna", a[:8], strings.ToUpper(a)} {
+		if _, err := c.Ask(t.Context(), id, send); err == nil {
+			t.Errorf("Ask took %.12q for an id", id)
+		}
+	}
+	// The computer that a page belongs to shares no room any more.
+	known = known[1:]
+	find(map[string]string{a: "", a[:8]: "", "anna": ""})
+	for what, err := range map[string]error{
+		"page": func() error { _, err := c.Ask(t.Context(), a, send); return err }(),
+		"door": func() error { _, err := door.Do(t.Context(), "device", a, send); return err }(),
+	} {
+		var no *Refused
+		if !errors.As(err, &no) || no.Code != CodeBadRequest || !strings.Contains(no.Msg, "shares no room") {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	if n := link.asked(); n != 0 {
+		t.Fatalf("%d requests reached another computer", n)
+	}
+	if _, err := door.Do(t.Context(), "device", b, send); err != nil || link.asked() != 1 {
+		t.Fatalf("the computer itself: %v", err)
 	}
 }

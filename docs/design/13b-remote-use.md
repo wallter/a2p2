@@ -16,7 +16,8 @@ asker (`may`).
 - At most 16 are asked at once, each for at most 6 seconds. A look waits 3 seconds at
   most and says `asking` of the rest, so one that is off holds up nobody.
 - Every use also teaches it: a refused `see` operation makes the computer `not_allowed`, a
-  refused write takes only `write` away.
+  refused write takes only `write` away. A computer that is busy or could not do it stays
+  what it was; only a `status` that names `see` makes it `ready`.
 - It is all in memory. A computer that shares no room any more is forgotten.
 - The refusal of a `status` leaves no line in the log of the computer that was asked. All
   others do.
@@ -46,8 +47,10 @@ hidden rooms) has the id in its key.
   itself under any name, so the sessions view shows the whole id of one never opened in this
   browser and marks it as new.
 
-**The browser talks to this daemon only.** `/api/remote/COMPUTER/OP` takes exactly
-`remote.Ops` with exactly their fields. A write needs the page's own Origin and a key.
+**The browser talks to this daemon only.** `/api/remote/COMPUTER/OP`, for the local page and
+for a phone, takes exactly `remote.Ops` with exactly their fields. COMPUTER is a full id, never
+a name: when the computer of an open tab shares no room any more, its calls are refused
+(`TestANameNeverStandsForAnID`). A write needs the page's own Origin and a key.
 
 **A write is done once.** The page makes a random key for each text and keeps it, also over
 a reload, until the send succeeds. The daemon hashes it, apart from those of the terminal,
@@ -55,4 +58,6 @@ and the other computer does one key once. The Link never repeats a call by itsel
 
 **The terminal.** Everything is under `a2p2 remote`, for the person only: refused in an
 agent's shell and without a terminal, unless `--person`, which `a2p2 status` counts. There
-is no MCP tool.
+is no MCP tool. COMPUTER is a name, a full id or its first 8 or more characters, looked up
+once for each command. What looks like an id is never taken for a name, because each computer
+chooses its own name.
