@@ -130,6 +130,14 @@ func Doctor(o Options) []Check {
 					hook.Info = "the hook that wakes an idle session on mail is missing for " + strings.Join(missing, ", ") + " from " + h.path
 				}
 			}
+			if hook.OK && specs[name].asks != "" {
+				if canAsk(name, o) {
+					hook.Info += ", and the one that lets you answer permission prompts from elsewhere"
+				} else {
+					hook.OK, hook.Fix = false, "a2p2 install "+name
+					hook.Info = "the hook that lets you answer permission prompts from elsewhere is missing from " + h.path
+				}
+			}
 			if name == "codex" {
 
 				hook.Info += "; approve both in /hooks (Codex runs them only then; doctor cannot check that)"

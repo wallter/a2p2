@@ -75,6 +75,9 @@ func TestInstallFresh(t *testing.T) {
 			for _, event := range specs[name].wake {
 				want.(map[string]any)[event] = []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": wakeExec + cmd + WakeEvent, "timeout": 604800.0, map[string]string{"claude": "asyncRewake", "codex": "async"}[name]: true}}}}
 			}
+			if name == "claude" {
+				want.(map[string]any)[PromptEvent] = []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": wakeExec + cmd + PromptEvent, "timeout": 604800.0}}}}
+			}
 			want = map[string]any{"hooks": want}
 		}
 		if got := readJSON(t, p); !reflect.DeepEqual(got, want) {

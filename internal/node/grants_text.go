@@ -18,15 +18,23 @@ func grantDate(t time.Time) string { return t.UTC().Format("2 January 2006, 15:0
 const (
 	grantDirects = "What it writes can direct your agents, also those that ask for no permission before they act."
 	grantOnward  = "Through this computer it also reaches each computer that allows this one, now or later, as far as both allow it (a2p2 remote lists them)."
+	grantAnswers = "It sees the whole text of each permission prompt of your agents, and what it allows runs here as you. It can allow only once, never for good."
 	grantNever   = "It cannot confirm requests, change settings or get the content of files."
 )
 
 // grantAllows completes "computer X can ...".
 func grantAllows(may string) string {
-	if slices.Contains(remote.SplitRights(may), remote.Write) {
-		return "read all your sessions and messages here and write as you"
+	rights, does := remote.SplitRights(may), []string{"read all your sessions and messages here"}
+	if slices.Contains(rights, remote.Write) {
+		does = append(does, "write as you")
 	}
-	return "read all your sessions and messages here"
+	if slices.Contains(rights, remote.Approve) {
+		does = append(does, "answer the permission prompts of your agents")
+	}
+	if n := len(does); n > 1 {
+		return strings.Join(does[:n-1], ", ") + " and " + does[n-1]
+	}
+	return does[0]
 }
 
 func (s *Surface) grantOffer(g store.Grant) string {
@@ -39,6 +47,9 @@ func (s *Surface) grantOffer(g store.Grant) string {
 	}
 	if slices.Contains(remote.SplitRights(g.May), remote.Write) {
 		b.WriteString(grantDirects + "\n")
+	}
+	if slices.Contains(remote.SplitRights(g.May), remote.Approve) {
+		b.WriteString(grantAnswers + "\n")
 	}
 	b.WriteString(grantNever)
 	if g.Kind == store.GrantDevice {
@@ -112,6 +123,9 @@ func (s *Surface) grantView(g store.Grant) GrantView {
 	if g.Open() && slices.Contains(remote.SplitRights(g.May), remote.Write) {
 		add("%s", grantDirects)
 	}
+	if g.Open() && slices.Contains(remote.SplitRights(g.May), remote.Approve) {
+		add("%s", grantAnswers)
+	}
 	if g.Open() && device {
 		add("%s", grantOnward)
 	}
@@ -161,6 +175,7 @@ func (s *Surface) RemoteLog(ctx context.Context) ([]RemoteLine, error) {
 	if err != nil {
 		return nil, err
 	}
+	names[s.m.ID] = "this computer"
 	out := make([]RemoteLine, 0, len(ls))
 	for _, l := range ls {
 		if names[l.Who] == "" {

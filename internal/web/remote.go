@@ -38,10 +38,11 @@ func (sv *server) elsewhere(r *http.Request) (any, error) {
 func RemoteRequest(r *http.Request) (q remote.Request, err error) {
 	op, ok := remote.Find(r.PathValue("op"))
 	write := r.Method == http.MethodPost
-	if !ok || write != (op.Needs == remote.Write) {
+	if !ok || write != op.Acts {
 		return q, &node.UserError{Msg: "the page cannot ask this of another computer"}
 	}
 	listed := strings.Fields(op.Fields)
+	write = op.Needs == remote.Write
 	if write {
 		listed = append(listed, "key")
 	}

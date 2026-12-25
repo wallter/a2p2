@@ -20,7 +20,7 @@ type args = map[string]any
 
 // fromElsewhere is m as a computer sees it that may see and write.
 func fromElsewhere(m *machine) remote.Serve {
-	h := RemoteHost(m.s, "t")
+	h := RemoteHost(m.s, "t", nil)
 	h.Rights = func(context.Context, string) ([]remote.Right, error) {
 		return []remote.Right{remote.See, remote.Write}, nil
 	}
@@ -65,7 +65,7 @@ func TestEveryRemoteOperationHasItsHandlerAndNothingElseDoes(t *testing.T) {
 		ops = append(ops, op.Name)
 	}
 	slices.Sort(ops)
-	if hs := slices.Sorted(maps.Keys(RemoteHost(a.s, "t").Handlers)); !slices.Equal(hs, ops) {
+	if hs := slices.Sorted(maps.Keys(RemoteHost(a.s, "t", nil).Handlers)); !slices.Equal(hs, ops) {
 		t.Fatalf("handlers %v, operations %v", hs, ops)
 	}
 }

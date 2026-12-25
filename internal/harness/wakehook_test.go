@@ -34,7 +34,7 @@ func TestInstallClaudeAddsTheWakeHookBesideForeignStopHooksAndUninstallTakesIt(t
 		t.Fatal("the old Stop hook passed for the wake hook")
 	}
 	rep, err := Install("claude", o)
-	if err != nil || !strings.Contains(rep, "UserPromptSubmit, Stop, SessionStart, StopFailure") || !WakeInstalled("claude", o) {
+	if err != nil || !strings.Contains(rep, "UserPromptSubmit, Stop, SessionStart, StopFailure, PermissionRequest") || !WakeInstalled("claude", o) {
 		t.Fatalf("%v\n%s", err, rep)
 	}
 	stop := stopEntries(t, p)
@@ -75,7 +75,8 @@ func TestInstallRepairsAWakeHookThatCouldNotWake(t *testing.T) {
 	}
 	good := readString(t, p)
 	for old, broken := range map[string]string{`"asyncRewake": true`: `"asyncRewake": false`, `"timeout": 604800`: `"timeout": 5`} {
-		writeHooks(t, p, strings.Replace(good, old, broken, 1))
+		before, stop, _ := strings.Cut(good, `"Stop":`)
+		writeHooks(t, p, before+`"Stop":`+strings.Replace(stop, old, broken, 1))
 		if readString(t, p) == good || len(missingWake("claude", o)) != 1 {
 			t.Fatalf("%s passed for a wake hook:\n%s", broken, readString(t, p))
 		}

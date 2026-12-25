@@ -90,7 +90,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(e.s.Close)
-	host := localapi.RemoteHost(e.s, "t")
+	host := localapi.RemoteHost(e.s, "t", nil)
 	host.Now = e.now
 	sessions := host.Handlers["sessions"]
 	host.Handlers["sessions"] = func(ctx context.Context, a remote.Ask) (remote.Done, error) {

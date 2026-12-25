@@ -21,7 +21,6 @@ func TestABadRemoteEntryStopsTheDaemonAndSaysWhy(t *testing.T) {
 		entry(otherComputer, `[]`, "2027-03-31"):                   `"see" is missing`,
 		entry(otherComputer, `["write"]`, "2027-03-31"):            `"see" is missing`,
 		entry(otherComputer, `["see","everything"]`, "2027-03-31"): `"everything" is not a right`,
-		entry(otherComputer, `["see","approve"]`, "2027-03-31"):    "cannot be given yet",
 		entry(otherComputer, `["see"]`, "31 March"):                `"until" must be a date`,
 		`{"computer":"` + otherComputer + `","may":["see"]}`:       `"until" must be a date`,
 		good + "," + good: "listed twice",
@@ -32,7 +31,7 @@ func TestABadRemoteEntryStopsTheDaemonAndSaysWhy(t *testing.T) {
 			t.Errorf("%s: %v, want %q", body, err, want)
 		}
 	}
-	for _, ok := range []string{good, entry(strings.ToUpper(otherComputer), `["see"]`, "2020-01-01")} {
+	for _, ok := range []string{good, entry(otherComputer, `["see","approve"]`, "2027-03-31"), entry(strings.ToUpper(otherComputer), `["see"]`, "2020-01-01")} {
 		if _, err := LoadConfig(writeConfig(t, `{"remote":[`+ok+`]}`)); err != nil {
 			t.Errorf("%s: %v", ok, err)
 		}

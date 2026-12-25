@@ -15,9 +15,10 @@ import (
 // otherComputer is a Link to one computer; the first fail calls end in an error
 // after they were done.
 type otherComputer struct {
-	serve remote.Serve
-	fail  int
-	calls []remote.Request
+	serve  remote.Serve
+	rights func(context.Context, string) ([]remote.Right, error)
+	fail   int
+	calls  []remote.Request
 }
 
 func (o *otherComputer) Call(ctx context.Context, _ string, q remote.Request) (remote.Reply, error) {
@@ -34,9 +35,9 @@ func (o *otherComputer) Call(ctx context.Context, _ string, q remote.Request) (r
 func withOther(t *testing.T, e *env, may ...remote.Right) (*env, *otherComputer) {
 	t.Helper()
 	there := open(t, 7, nil)
-	h := localapi.RemoteHost(there.s, "t")
+	h := localapi.RemoteHost(there.s, "t", nil)
 	h.Rights = func(context.Context, string) ([]remote.Right, error) { return may, nil }
-	link := &otherComputer{serve: remote.NewServe(h)}
+	link := &otherComputer{serve: remote.NewServe(h), rights: h.Rights}
 	e.web.others = remote.NewComputers(t.Context(), e.id, link, func() []remote.Known {
 		return []remote.Known{{ID: there.id, Name: "there"}}
 	})
@@ -50,7 +51,7 @@ func TestThePageReachesExactlyTheOperationsOfRemoteControl(t *testing.T) {
 	path := "/api/remote/" + there.id + "/"
 	for _, op := range remote.Ops {
 		right, wrong := "GET", "POST"
-		if op.Needs == remote.Write {
+		if op.Acts {
 			right, wrong = wrong, right
 		}
 		if c, b := e.do(t, wrong, path+op.Name, map[string]any{}, origin); c != 400 || !strings.Contains(string(b), "cannot ask this") {
@@ -58,7 +59,10 @@ func TestThePageReachesExactlyTheOperationsOfRemoteControl(t *testing.T) {
 		}
 		target, body := path+op.Name, any(nil)
 		if right == "POST" {
-			body = map[string]any{"key": "k", "agent": "x"}
+			body = map[string]any{"agent": "x"}
+			if op.Needs == remote.Write {
+				body = map[string]any{"key": "k", "agent": "x"}
+			}
 		} else {
 			target += "?agent=x"
 		}

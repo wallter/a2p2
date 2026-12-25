@@ -114,6 +114,11 @@ func wakeHook(files []*hookFile, o Options) (path, cmd string) {
 	return path, cmd
 }
 
+// canAsk reports whether a settings file has the hook for permission prompts.
+func canAsk(name string, o Options) bool {
+	return slices.ContainsFunc(wakeFiles(name, o), func(h *hookFile) bool { return len(h.ourCommands(PromptEvent, h.canAsk)) > 0 })
+}
+
 // missingWake lists the events for which no settings file has the wake hook.
 func missingWake(name string, o Options) (events []string) {
 	files := wakeFiles(name, o)

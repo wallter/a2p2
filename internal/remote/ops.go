@@ -7,6 +7,7 @@ type Op struct {
 	Name   string
 	Needs  Right
 	Fields string // the only arguments a request may hold
+	Acts   bool   // it does something: the page asks with POST, and the log has each
 }
 
 // Ops is all that another computer can ask of this one. It looks like the
@@ -16,20 +17,23 @@ type Op struct {
 // of the page, the content of files.
 //
 // A read marks nothing: not seen, and no receipt that a text was shown. An
-// answer to a question is a send with reply_to, as on the page.
+// answer to a question is a send with reply_to, as on the page; answer is for a
+// permission prompt.
 var Ops = []Op{
-	{"status", See, ""},
-	{"mail", See, ""},
-	{"rooms", See, "room"},
-	{"history", See, "room before limit"},
-	{"search", See, "match room before limit"},
-	{"thread", See, "id after"},
-	{"trace", See, "id"},
-	{"sessions", See, ""},
-	{"agents", See, ""},
-	{"requests", See, ""},
-	{"send", Write, "room text to reply_to reply_version"},
-	{"ack", Write, "id version"},
+	{"status", See, "", false},
+	{"mail", See, "", false},
+	{"rooms", See, "room", false},
+	{"history", See, "room before limit", false},
+	{"search", See, "match room before limit", false},
+	{"thread", See, "id after", false},
+	{"trace", See, "id", false},
+	{"sessions", See, "", false},
+	{"agents", See, "", false},
+	{"requests", See, "", false},
+	{"send", Write, "room text to reply_to reply_version", true},
+	{"ack", Write, "id version", true},
+	{"prompts", Approve, "", false},
+	{"answer", Approve, "id hash verdict", true},
 }
 
 // Find gives the operation of that name.

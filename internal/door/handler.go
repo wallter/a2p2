@@ -122,6 +122,8 @@ func (d *Door) signedIn(fn func(*http.Request, node.Device) (any, error)) http.H
 			signedOut(w)
 			return
 		}
+		// Here a face, finger or PIN would be asked for before an operation that
+		// needs remote.Approve; until then no device gets that right (D234).
 		if r.Method == http.MethodPost && !web.JSONBody(w, r) {
 			return
 		}

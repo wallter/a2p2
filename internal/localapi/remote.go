@@ -7,10 +7,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"log/slog"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/prompts"
 	"github.com/wallter/a2p2/internal/remote"
 	"github.com/wallter/a2p2/internal/store"
 )
@@ -29,6 +32,9 @@ type (
 		Changed string `json:"changed"`
 
 		May []remote.Right `json:"may"`
+		// Prompts is another text after any change of the open permission prompts;
+		// without one, or without the right to answer it, it is empty.
+		Prompts string `json:"prompts,omitempty"`
 	}
 
 	// RemoteMail answers the operation mail: what the page there shows under
@@ -67,10 +73,10 @@ type (
 
 // RemoteHost is this computer as another one sees it through Remote Control
 // (package remote): every handler acts as the person here.
-func RemoteHost(s *node.Surface, version string) remote.Host {
+func RemoteHost(s *node.Surface, version string, board *prompts.Board) remote.Host {
 	start := rand.Text() // the count in HistoryVersion begins anew with the daemon
 	var looks node.PageMemo
-	return remote.Host{
+	h := remote.Host{
 		Rights: s.RemoteRights, Note: s.NoteRemote, Now: time.Now,
 		Refusal: func(err error) (string, bool) {
 			ue, ok := node.AsUserError(err)
@@ -86,8 +92,12 @@ func RemoteHost(s *node.Surface, version string) remote.Host {
 					return remote.Done{}, err
 				}
 				changed, err := s.HistoryVersion(ctx)
-				return remote.Done{Result: RemoteStatus{Node: s.MachineID(), Name: s.Name(), Human: s.HumanID(), Local: s.LocalRoom(),
-					Version: version, Waiting: len(qs), Changed: start + "/" + changed, May: a.May}}, err
+				st := RemoteStatus{Node: s.MachineID(), Name: s.Name(), Human: s.HumanID(), Local: s.LocalRoom(),
+					Version: version, Waiting: len(qs), Changed: start + "/" + changed, May: a.May}
+				if slices.Contains(a.May, remote.Approve) {
+					_, st.Prompts = board.Open()
+				}
+				return remote.Done{Result: st}, err
 			}),
 			"mail": on(func(ctx context.Context, _ Empty, _ remote.Ask) (remote.Done, error) {
 				m, err := remoteMail(ctx, s, &looks)
@@ -145,6 +155,8 @@ func RemoteHost(s *node.Surface, version string) remote.Host {
 			}),
 		},
 	}
+	maps.Copy(h.Handlers, promptHandlers(board))
+	return h
 }
 
 func remoteMail(ctx context.Context, s *node.Surface, looks *node.PageMemo) (RemoteMail, error) {

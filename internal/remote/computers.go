@@ -187,7 +187,7 @@ func (c *Computers) call(ctx context.Context, id string, q Request) (Reply, erro
 	case r.Code == CodeNotAllowed && op.Needs == See:
 		c.learn(id, StateNotAllowed, nil)
 	case r.Code == CodeNotAllowed:
-		c.learn(id, StateReady, []Right{See})
+		c.lose(id, op.Needs)
 	case q.Op == "status" && r.Code == "": // a failure there says nothing about the permission
 		var st struct {
 			May []Right `json:"may"`
@@ -211,6 +211,17 @@ func (c *Computers) learn(id, state string, may []Right) {
 		s.since = c.now()
 	}
 	s.state, s.may, s.asked = state, may, c.now()
+}
+
+// lose takes one right away from what is known of a computer that can still be read.
+func (c *Computers) lose(id string, right Right) {
+	may := []Right{See}
+	c.mu.Lock()
+	if s := c.seen[id]; s != nil && slices.Contains(s.may, See) {
+		may = slices.DeleteFunc(slices.Clone(s.may), func(r Right) bool { return r == right })
+	}
+	c.mu.Unlock()
+	c.learn(id, StateReady, may)
 }
 
 // Find gives the computer that a person at a terminal names: by its name, its

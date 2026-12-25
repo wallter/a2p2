@@ -45,6 +45,7 @@ func (sv *server) state(r *http.Request) (any, error) {
 	out["alerts"], out["requests"] = localapi.AlertsOf(page.Alerts), localapi.RequestsOf(page.Requests)
 
 	out["questions"], out["replies"] = localapi.MailOf(questions)
+	out["prompts"] = localapi.PromptsOf(sv.board).Prompts
 
 	if out["sent"], err = sv.sentAlone(ctx); err != nil {
 		return nil, err

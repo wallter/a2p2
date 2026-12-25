@@ -42,6 +42,9 @@ const (
 const (
 	ResultOK       = "ok"
 	ResultRepeated = "repeated" // a write whose key was used before: nothing was written
+	ResultAllowed  = "allowed once"
+	ResultDenied   = "denied"
+	ResultLate     = "too late" // the prompt was answered or gone
 )
 
 // Line is one line of the log: who did what, never a text.
@@ -49,11 +52,17 @@ type Line struct {
 	Computer, Op, About, Result string // Computer is who asked: its full id, or the id of a device's grant
 }
 
+// Did reports whether the line is about something that was done.
+func (l Line) Did() bool {
+	return l.Result == ResultOK || l.Result == ResultAllowed || l.Result == ResultDenied
+}
+
 // Done is what a handler did.
 type Done struct {
 	Result any
 	About  string // for the log: a room's id, or whom a message went to
 	Again  bool   // the key was used before
+	Became string // for the log, in place of ResultOK
 }
 
 // Ask is a request whose right and fields were checked.
@@ -119,10 +128,12 @@ func (sv *server) serve(ctx context.Context, from string, q Request, do func(Op)
 		l.Result = reply.Code
 	case done.Again:
 		l.Result = ResultRepeated
+	case done.Became != "":
+		l.Result = done.Became
 	}
 	// A refused status is how a computer finds out that it may ask nothing here.
 	if !(op.Name == "status" && l.Result == CodeNotAllowed) {
-		sv.note(ctx, l, op.Needs == Write && l.Result == ResultOK)
+		sv.note(ctx, l, op.Acts && l.Did())
 	}
 	return reply
 }
@@ -167,7 +178,7 @@ func (sv *server) answer(ctx context.Context, from string, op Op, q Request, do 
 	case err != nil:
 		slog.Error("remote control", "op", op.Name, "err", err)
 		return failed, Done{}
-	case len(b) > MaxResult && op.Needs != Write: // a write is done: it must not look refused
+	case len(b) > MaxResult && !op.Acts: // what is done must not look refused
 		return tooBig, Done{}
 	}
 	return Reply{Result: b}, done
