@@ -25,21 +25,26 @@ const claudeConfigDir = "CLAUDE_CONFIG_DIR"
 func (claude) name() string { return "claude" }
 
 func (c claude) list(ctx context.Context) ([]node.LiveSession, error) {
-	program, err := c.p.program("claude")
-	if err != nil {
-		return nil, err
-	}
 	usual := filepath.Join(c.p.home, ".claude")
 	return each(ctx, c.p.configs(".claude", claudeConfigDir, "claude-*.json"), func(ctx context.Context, dir string) ([]node.LiveSession, error) {
 		if dir == usual {
 			dir = "" // named, it would look for more of its files there
 		}
-		out, err := run(ctx, claudeEnv(os.Environ(), program, dir), program, "agents", "--json")
-		if err != nil {
-			return nil, err
-		}
-		return claudeSessions(out)
+		return c.in(ctx, dir)
 	})
+}
+
+// in lists the sessions of one configuration folder; empty: the usual one.
+func (c claude) in(ctx context.Context, dir string) ([]node.LiveSession, error) {
+	program, err := c.p.program("claude")
+	if err != nil {
+		return nil, err
+	}
+	out, err := run(ctx, claudeEnv(os.Environ(), program, dir), program, "agents", "--json")
+	if err != nil {
+		return nil, err
+	}
+	return claudeSessions(out)
 }
 
 // claudeEnv leaves out what a daemon started inside a session has of it.
