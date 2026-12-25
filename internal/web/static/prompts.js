@@ -3,7 +3,7 @@
 // that shows the whole text before it can be answered. What a card says comes from
 // the programs: it is escaped, and only the dialog allows.
 
-const PROMPT_REST = 700; // ms after the dialog opened: the second click of a double click allows nothing
+const PROMPT_REST = 700; // ms after the dialog opened, and for a key after the button was reached, in which nothing is allowed
 const openPrompts = (c) => c.id === far ? S.prompts : c.prompts;
 const promptOf = (s, c) => reachable(c) ? openPrompts(c).find((p) => p.harness === s.harness && p.session === s.id) : undefined;
 const promptPath = (c, op) => c.id ? "/api/remote/" + encodeURIComponent(c.id) + "/" + op : "/api/" + op;
@@ -35,12 +35,16 @@ function showPrompt(c, p) {
   state.setAttribute("role", "status");
   const term = (name, text, cls) => [el("dt", "", name), el("dd", cls || "", iso(escapeDisplay(text)))];
   const deny = btn("Deny", "", () => answerPrompt("deny"));
+  let reachedAt = openedAt;
   const allow = btn("Allow once", "pri", (e) => {
-    // A key that was meant for something else must not allow.
-    if (e.detail === 0) state.textContent = "Allow with a click or a tap: no key does it.";
-    else if (e.detail > 1 || Date.now() - openedAt < PROMPT_REST) state.textContent = "That was very quick. Read it, then press once.";
+    // The second click of a double click, or a key meant for something else, must not allow.
+    const from = e.detail === 0 ? reachedAt : openedAt;
+    if (e.detail > 1 || Date.now() - from < PROMPT_REST) state.textContent = "That was very quick. Read it, then press once.";
     else answerPrompt("once");
   });
+  // The dialog opens with the focus on Close: a key gets here only if the person moved here.
+  allow.addEventListener("focus", () => { reachedAt = Date.now(); });
+  allow.addEventListener("keydown", (e) => { if (e.repeat) e.preventDefault(); });
   const buttons = p.whole ? [deny, allow] : [deny];
   const text = el("pre", "body", escapeText(p.text));
   const no = showDialog("Permission asked",

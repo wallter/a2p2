@@ -68,9 +68,10 @@ module.exports = ({ ctx, document, $, inPage }) => {
     assert.equal(posts.length, 0, "the second click of a double click allowed");
     now += 1000;
     answer("Allow once").dispatch("click", { detail: 2 });
+    answer("Allow once").dispatch("focus", {});
     answer("Allow once").dispatch("click", { detail: 0 });
-    assert.equal(posts.length, 0, "a key allowed");
-    assert.ok(said().includes("no key"), said());
+    assert.equal(posts.length, 0, "a key allowed as soon as the button was reached");
+    assert.ok(said().includes("very quick"), said());
     answer("Allow once").dispatch("click", { detail: 1 });
     answer("Allow once").dispatch("click", { detail: 1 });
     await settle();
@@ -116,6 +117,19 @@ module.exports = ({ ctx, document, $, inPage }) => {
     assert.ok(said().includes("Already answered at the computer") && answer("Allow once").disabled && $("trace").open, said());
     assert.deepEqual($("tracebody").children, shown, "the dialog moved");
     assert.equal($("prompts").hidden, true);
+
+    // A person without a mouse goes to the button and presses a key there.
+    here = [prompt("6")];
+    state();
+    open($("prompts"));
+    now += 1000;
+    answer("Allow once").dispatch("focus", {});
+    now += 1000;
+    outcome = "done";
+    answer("Allow once").dispatch("click", { detail: 0 });
+    await settle();
+    assert.equal(posts.at(-1)[1].verdict, "once");
+    assert.equal(said(), "Allowed once.");
 
     // What cannot be shown whole can only be denied.
     here = [prompt("3", { whole: false })];

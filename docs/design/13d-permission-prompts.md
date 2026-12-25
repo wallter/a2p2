@@ -67,6 +67,7 @@ Cards stand first in the sessions view, for this computer and for each one that 
 A card shows the start of the text and one button, "Look and answer". It opens a window with the
 whole text, "Deny" and "Allow once" below it. That window does not move when the list does.
 
-- "Allow once" takes a click or a tap. It does nothing for the first 0.7 seconds, for a second
-  click of a double click, or for a key.
+- "Allow once" does nothing for the first 0.7 seconds and for the second click of a double click.
+  The window opens with the focus on "Close", so a key allows only after the person moved to the
+  button, and not in the first 0.7 seconds there. A key that is held down does nothing.
 - If the prompt ends meanwhile, the window says so and both buttons stop working.

@@ -231,6 +231,7 @@ func TestOpenCodeAllowsOnlyWhatIsShownWhole(t *testing.T) {
 		whole                     bool
 	}{
 		"command":            {"shell", ``, "shell", `{"command":"a && b","timeout":5}`, "a && b", "/w", true},
+		"in the background":  {"shell", ``, "shell", `{"command":"a","background":true}`, "# in the background\na", "/w", true},
 		"another folder":     {"shell", ``, "shell", `{"command":"a","workdir":"/etc/x/.."}`, "a", "/etc", true},
 		"home":               {"shell", ``, "shell", `{"command":"a","workdir":"~/x"}`, "a", "~/x", false},
 		"a new input":        {"shell", ``, "shell", `{"command":"a","sudo":true}`, "a", "/w", false},

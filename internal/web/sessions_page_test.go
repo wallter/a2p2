@@ -7,7 +7,7 @@ func TestTheOpenSessionsAreAskedForOnlyInView(t *testing.T) {
 	runScenario(t, "sessions")
 }
 
-func TestAPromptIsAllowedOnlyByAClickBelowItsWholeText(t *testing.T) {
+func TestAPromptIsAllowedOnlyOnPurposeBelowItsWholeText(t *testing.T) {
 	t.Parallel()
 	runScenario(t, "prompts")
 }

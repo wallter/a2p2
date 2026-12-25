@@ -120,7 +120,10 @@ func (r *openCodeRequest) text(t openCodeTool, folder *string) (text string, who
 }
 
 func shellCommand(input json.RawMessage, folder *string) (string, bool) {
-	var in struct{ Command, Workdir string }
+	var in struct {
+		Command, Workdir string
+		Background       bool
+	}
 	known, err := decode(input, &in, "command", "workdir", "description", "timeout", "background")
 	if err != nil || in.Command == "" {
 		return "", false
@@ -133,6 +136,9 @@ func shellCommand(input json.RawMessage, folder *string) (string, bool) {
 		*folder = filepath.Clean(in.Workdir)
 	default:
 		*folder = filepath.Join(*folder, in.Workdir)
+	}
+	if in.Background {
+		return "# in the background\n" + in.Command, known
 	}
 	return in.Command, known
 }
