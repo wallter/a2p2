@@ -40,7 +40,7 @@ type LiveSession struct {
 
 	Agent    string `json:"agent,omitempty"` // the ID to write to
 	CanWrite bool   `json:"can_write"`
-	WhyNot   string `json:"why_not,omitempty"`
+	WhyNot   string `json:"why_not,omitempty"` // with what to tell the session, if that helps
 }
 
 // SessionNote says in a few words why sessions of a harness may be missing.
@@ -87,13 +87,13 @@ func (s *Surface) LiveSessions(ctx context.Context) (LiveSessions, error) {
 			at.Agent = s.agentID(label, s.m.ID)
 			users[at.Agent]++
 		} else if at.WhyNot == "" {
-			at.WhyNot = "it has not used a2p2"
+			at.WhyNot = "it has not used a2p2; tell it: take a name with a2p2 whoami"
 		}
 	}
 	for i := range out.Sessions {
 		at := &out.Sessions[i]
 		if at.CanWrite = users[at.Agent] == 1; users[at.Agent] > 1 {
-			at.WhyNot = "several open sessions share its name"
+			at.WhyNot = "several open sessions share its name; tell it: take another name with a2p2 whoami"
 		}
 	}
 	return out, nil

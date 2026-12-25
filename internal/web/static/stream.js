@@ -48,7 +48,7 @@ function renderStream(force) {
   }
   $("older").hidden = !S.more || !S.msgs.length;
   $("empty").hidden = !S.room || list.length > 0 || notes.length > 0 || all().length > 0;
-  $("install-tip").hidden = S.agentsOmitted > 0 || (S.st.agents || []).some((a) => a.label !== "human");
+  $("install-tip").hidden = !!far || S.agentsOmitted > 0 || (S.st.agents || []).some((a) => a.label !== "human");
   findMessages();
   if (atBottom && !selectedMatch && !box.contains(document.activeElement)) sc.scrollTop = sc.scrollHeight;
   trackScroll();
@@ -61,7 +61,7 @@ function trackScroll() {
   $("latest").hidden = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 100;
 }
 
-for (const id of ["skip-text", "skip-history"]) $(id).addEventListener("click", () => $("text").focus());
+for (const id of ["skip-text", "skip-history"]) $(id).addEventListener("click", () => { showSessions(false); $("text").focus(); });
 $("older").addEventListener("click", async () => {
   const first = all().find((m) => m.id);
   if (!first || S.shown !== S.room) return;

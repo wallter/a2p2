@@ -40,7 +40,7 @@ func TestLiveSessionsNameTheirAgents(t *testing.T) {
 	if err != nil || len(got.Sessions) != len(found.Sessions) || len(got.Notes) != 1 {
 		t.Fatalf("%+v %v", got, err)
 	}
-	const unused, several, folderOfMany = "it has not used a2p2", "several open sessions share its name", "several agents use its folder"
+	const unused, several, folderOfMany = "it has not used a2p2; tell it: take a name with a2p2 whoami", "several open sessions share its name; tell it: take another name with a2p2 whoami", "several agents use its folder"
 	for i, want := range []struct{ label, whyNot string }{{"fixer", ""}, {"twins", several}, {"twins", several}, {"alone", ""}, {"", unused},
 		{LabelOf("opencode", "", folder), ""}, {LabelOf("opencode", "", shared), several}, {LabelOf("opencode", "", shared), several},
 		{"", folderOfMany}, {"", unused}} {

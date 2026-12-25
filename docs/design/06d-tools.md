@@ -362,9 +362,8 @@ draws text](07-trust-changes.md) are described elsewhere. The script files are i
   wait, which can have filters. A `wait --watch` shows as "Watcher since" (D205).
 - Only the local room's ID gets the machine icon, whatever other rooms are named. Remote
   authors get generic sprites.
-- What agents report about themselves replaces the previous report. Missing values are
-  not zero. Last messages are asked for only while the person opts in on the Agents
-  panel.
+- Details has the agents that use a2p2, with their levels, also those without an open
+  session. What the open sessions do is in the sessions view ([6e](06e-sessions.md)).
 
 **Focus and layout.** Keyboard users can skip to the first question and the message box.
 Each message toolbar is one Tab stop, with arrows, Home and End inside. Focus survives a
@@ -372,9 +371,10 @@ redraw by message ID, version and digest. The Updates panel opens when work arri
 closes when nothing is left, until the person chooses (`a2p2.updatesCollapsed`). On a
 narrow screen it stays closed.
 
-**The title** counts open questions and pending requests, as in `(2) a2p2 rooms`, never
-unread mail, and holds no message text. A hidden tab asks for the state about every 15
-seconds only for that, and marks nothing shown or seen. The page uses no notification
+**The title** counts open questions, pending requests and sessions that wait, as in
+`(2) a2p2 rooms`, never unread mail, and holds no message text. It is about the computer
+of the page only. A hidden tab asks for the state about every 15 seconds and for the
+sessions once a minute only for that, and marks nothing shown or seen. The page uses no notification
 API.
 
 **What a poll costs** (`internal/web/state.go`). Each refresh reads the person's inbox

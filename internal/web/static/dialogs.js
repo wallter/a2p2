@@ -157,7 +157,7 @@ function openThread(id, at) {
 }
 function replyToThread(root) {
   $("trace").close();
-  if (root.room !== S.room) openRoom(root.room);
+  openRoom(root.room);
   setReply(root);
 }
 // showMessage opens a message where it stands: its room and its thread.

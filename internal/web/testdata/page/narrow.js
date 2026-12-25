@@ -1,6 +1,6 @@
 "use strict";
-// A phone: Updates starts closed and its button says how much waits. A fresh
-// link pasted into the tab is taken.
+// A phone: it starts at the sessions, Updates is closed and its button says how much
+// waits. A fresh link pasted into the tab is taken.
 
 module.exports = ({ win, ctx, $, inPage, preferences }) => async () => {
   const assert = require("node:assert/strict");
@@ -13,6 +13,7 @@ module.exports = ({ win, ctx, $, inPage, preferences }) => async () => {
   inPage("signedOut = ''");
   await ctx.refresh(true);
   assert.equal(inPage("S.room"), last, "the page does not open the last room");
+  assert.equal(inPage("document.body.dataset.view"), "sessions");
   assert.equal($("aside").hidden, true);
   assert.equal($("toggle-updates").textContent, "Updates (1)");
   $("toggle-updates").click();

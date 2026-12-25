@@ -9,6 +9,8 @@ module.exports = async function remote(s) {
   const name = "studio-with-a-rather-long-name";
   try {
     openSessions(there.home);
+    openSessions(host.home)("1", "busy");
+    there.within("2", "whoami", "--name", "worker");
     await host.terminal("net", "on", await loopback());
     await there.terminal("net", "on", "--outbound-only");
     host.cli("room", "create", "design-review");
@@ -25,33 +27,60 @@ module.exports = async function remote(s) {
     await s.open();
     await ui.said("This is the computer here.").waitFor();
     await ui.message.fill("A draft for this computer");
-    const nav = ui.button("Rooms and agents"), list = ui.dialog("Computers");
+    const list = page.getByRole("region", { name: "Sessions" });
+    const at = who => list.getByRole("region", { name: new RegExp("^.?" + who) });
     const choose = async () => {
-      if (size === "phone") await nav.click();
-      await ui.button("Computers").first().click();
-      await list.waitFor();
+      await ui.button(/^Sessions/).click();
+      await at("alpha").getByText("fix-login").waitFor();
     };
     await choose();
-    await list.getByText(/^Cannot be opened \(1\)/).waitFor();
+    await list.getByText("Nothing waits for you.").waitFor();
+    await list.getByText("Other computers (1)").click();
     await list.getByText(/cannot be reached/).waitFor();
     await fits(page, "the list without a permission");
-    await shot(s, "20-computers-none");
+    await shot(s, "41-other-computers");
 
+    // All computers at once; one that does not answer holds up nobody.
     await there.terminal("allow", "remote", "--computer", here);
-    const open = list.getByRole("button", { name: "Open " + name });
-    await until("the computer can be opened", async () => {
-      if (!await open.isVisible()) await ui.button("Look again").click({ timeout: 500 }).catch(() => {});
-      return open.isVisible();
+    const slow = await hold(page, "**/api/remote/*/sessions");
+    await until("the computer is in the list", async () => {
+      if (!await at("studio").isVisible()) await ui.button("Look for computers again").click({ timeout: 500 }).catch(() => {});
+      return at("studio").isVisible();
     });
+    await slow.sent;
+    assert.match(await at("studio").textContent(), /Asking…/);
+    assert.equal(await at("alpha").getByText("fix-login").isVisible(), true);
+    slow.release();
+    await at("studio").getByText("waiting: permission").waitFor();
+    await list.getByText(/^2 wait for you on .studio/).waitFor();
     await list.getByText(far).waitFor(); // new here: the whole id
-    await fits(page, "the list");
-    await shot(s, "21-computers");
+    await fits(page, "all computers");
+    await shot(s, "42-all-computers");
+
+    // "Write" opens that computer with the box addressed.
+    await at("studio").getByRole("button", { name: /^Write to worker/ }).click();
+    await page.getByText("on " + name).first().waitFor();
+    await focused(ui.message, "the message box there");
+    assert.match(await ui.to.locator("option:checked").textContent(), /^worker@/);
+    await page.getByRole("button", { name: "Back to this computer" }).click();
+    if (size === "wide") {
+      await ui.said("This is the computer here.").waitFor();
+      await choose();
+    }
+    const open = list.getByRole("button", { name: "Open " + name });
     await open.focus();
     await page.keyboard.press("Enter");
 
     // Now at the other one, without this one's draft.
     const where = page.getByRole("region", { name: "Which computer" });
-    await where.getByText("You are on").waitFor();
+    await where.getByText("on " + name).waitFor();
+    if (size === "phone") {
+      await at("studio").getByText("waiting: permission").waitFor();
+      assert.ok((await where.boundingBox()).height < 48, "the line at the top takes two lines");
+      await fits(page, "a phone at another computer");
+      await shot(s, "43-phone-first");
+      await ui.button("Back to room").click();
+    }
     await ui.row("The build is ready.").waitFor();
     assert.equal(await ui.message.inputValue(), "");
     assert.equal(await ui.said("This is the computer here.").count(), 0);
@@ -80,22 +109,24 @@ module.exports = async function remote(s) {
     assert.equal(there.json("history", "--person").entries.filter(m => m.text === "Only once, please").length, 1);
     await shot(s, "24-sent");
 
-    await ui.button("Room and machine details").click();
-    await ui.dialog("Room and machine details").getByRole("button", { name: "Agents" }).click();
-    await page.getByText("fix-login").waitFor();
+    await ui.button(/^Sessions/).click();
+    await at("studio").getByText("fix-login").waitFor();
+    await at("alpha").getByText("fix-login").waitFor();
     await fits(page, "the sessions there");
-    await shot(s, "25-sessions");
-    await ui.button("Close details").click();
+    await shot(s, "44-sessions-there");
+    await ui.button("Back to room").click();
 
     // A draft here is not a draft there.
     await ui.message.fill("A draft for the studio");
     await where.getByRole("button", { name: "Back to this computer" }).click();
+    await ui.toRoom();
     await ui.said("This is the computer here.").waitFor();
     assert.equal(await ui.message.inputValue(), "A draft for this computer");
     await where.getByText("This computer").first().waitFor();
     await shot(s, "26-back");
     await choose();
     await open.click();
+    await ui.toRoom();
     await ui.row("Only once, please").waitFor();
     assert.equal(await ui.message.inputValue(), "A draft for the studio");
 

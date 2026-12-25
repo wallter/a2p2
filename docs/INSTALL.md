@@ -275,7 +275,8 @@ It shows what the other computer can do and until when (90 days; `--for 30d` cha
 and asks you to type yes. `--may see` allows only reading. `a2p2 allow list` shows it,
 `a2p2 remote log` what the other computer did, and `a2p2 allow stop` ends it at once.
 
-On the other computer, choose Computers at the left of the page, or use the terminal:
+On the other computer, Sessions on the page shows what the agents do on all of them and
+opens each, or use the terminal:
 
 ```sh
 a2p2 remote                           # which computers, and whether they can be used
