@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -73,23 +74,40 @@ func frame(first byte, text string) []byte {
 	return append(b, text...)
 }
 
+// readFrame reads what a client sends, which must be masked.
+func readFrame(r *bufio.Reader) (first byte, text []byte, err error) {
+	var head [2]byte
+	if _, err := io.ReadFull(r, head[:]); err != nil {
+		return 0, nil, err
+	}
+	if head[1]&0x80 == 0 {
+		return 0, nil, errors.New("not masked")
+	}
+	n := int(head[1] & 0x7f)
+	if n == 126 {
+		var long [2]byte
+		if _, err := io.ReadFull(r, long[:]); err != nil {
+			return 0, nil, err
+		}
+		n = int(binary.BigEndian.Uint16(long[:]))
+	}
+	b := make([]byte, 4+n)
+	_, err = io.ReadFull(r, b)
+	return head[0], b[4:], err // the mask of a2p2 is zero
+}
+
 // answerCalls serves results by method and, for thread/read, by thread.
 func answerCalls(t *testing.T, results map[string]string) func(net.Conn, *bufio.Reader) {
 	return func(conn net.Conn, r *bufio.Reader) {
 		io.WriteString(conn, switching)
 		for {
-			var head [2]byte
-			if _, err := io.ReadFull(r, head[:]); err != nil {
+			head, b, err := readFrame(r)
+			if err != nil {
 				return
 			}
-			n := int(head[1] & 0x7f)
-			if n == 126 {
-				var long [2]byte
-				io.ReadFull(r, long[:])
-				n = int(binary.BigEndian.Uint16(long[:]))
+			if head == 0x8a && string(b) == "ping" {
+				continue
 			}
-			b := make([]byte, 4+n)
-			io.ReadFull(r, b)
 			var call struct {
 				ID     int
 				Method string
@@ -98,7 +116,7 @@ func answerCalls(t *testing.T, results map[string]string) func(net.Conn, *bufio.
 					Capabilities any
 				}
 			}
-			if err := json.Unmarshal(b[4:], &call); err != nil || head[0] != 0x81 || head[1]&0x80 == 0 || call.Params.Capabilities != nil {
+			if err := json.Unmarshal(b, &call); err != nil || head != 0x81 || call.Params.Capabilities != nil {
 				t.Errorf("frame %x %q %v", head, b, err)
 				return
 			}

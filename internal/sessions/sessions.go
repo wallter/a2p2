@@ -1,8 +1,9 @@
 // Package sessions asks the harnesses of this computer which agent sessions are
 // open and what each is doing.
 //
-// Interface: New and Lister.List. A harness is one adapter (claude.go, codex.go,
-// opencode.go) with the method list; to add one, add it to New.
+// Interface: New and Lister.List, and PromptSources for permission prompts. A
+// harness is one adapter (claude.go, codex.go, opencode.go) with the method list;
+// to add one, add it to New.
 //
 // Never:
 //   - start a harness, its server or a model turn: what does not run is a note;

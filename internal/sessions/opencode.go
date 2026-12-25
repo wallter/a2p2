@@ -3,6 +3,7 @@ package sessions
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -28,6 +29,22 @@ const openCodeRecent = 12 * time.Hour
 func (opencode) name() string { return "opencode" }
 
 func (o opencode) list(ctx context.Context) ([]node.LiveSession, error) {
+	api, err := o.service()
+	if err != nil {
+		return nil, err
+	}
+	open, err := api.sessions(ctx, time.Now())
+	switch {
+	case ctx.Err() != nil:
+		err = errSlow
+	case err == errMissing:
+		err = errUnreadable
+	}
+	return open, err
+}
+
+// service finds the service that runs now.
+func (o opencode) service() (*openCodeAPI, error) {
 	state := o.p.getenv("XDG_STATE_HOME")
 	if !filepath.IsAbs(state) {
 		state = filepath.Join(o.p.home, ".local/state")
@@ -47,23 +64,16 @@ func (o opencode) list(ctx context.Context) ([]node.LiveSession, error) {
 	if json.Unmarshal(b, &at) != nil {
 		return nil, errUnreadable
 	}
-	// The password goes to nothing but the service: not to what took the port
-	// of one that died, and not to another computer.
 	if !running(at.PID) {
 		return nil, errNotRunning
 	}
 	if !loopback(at.URL) {
 		return nil, errUnreadable
 	}
-	open, err := (&openCodeAPI{at.URL, at.Password, &http.Client{
-		Transport:     &http.Transport{MaxIdleConns: 1, IdleConnTimeout: time.Second},
+	return &openCodeAPI{strings.TrimSuffix(at.URL, "/"), at.Password, at.PID, &http.Client{
+		Transport:     &http.Transport{MaxIdleConns: 1, IdleConnTimeout: time.Second, ResponseHeaderTimeout: askFor},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		Timeout:       askFor,
-	}}).sessions(ctx, time.Now())
-	if ctx.Err() != nil {
-		err = errSlow
-	}
-	return open, err
+	}}, nil
 }
 
 func running(pid int) bool {
@@ -85,21 +95,45 @@ func loopback(base string) bool {
 
 type openCodeAPI struct {
 	base, password string
+	pid            int
 	hc             *http.Client
+}
+
+var errMissing = errors.New("not there") // 404
+
+// do makes a request. The password goes to nothing but the service: not to what
+// took the port of one that died, and not to another computer.
+func (a *openCodeAPI) do(ctx context.Context, method, path string, body io.Reader) (*http.Response, error) {
+	if !running(a.pid) {
+		return nil, errNotRunning
+	}
+	r, err := http.NewRequestWithContext(ctx, method, a.base+path, body)
+	if err != nil {
+		return nil, errUnreadable
+	}
+	r.SetBasicAuth("opencode", a.password)
+	if body != nil {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	res, err := a.hc.Do(r)
+	if err != nil {
+		return nil, errNotRunning
+	}
+	return res, nil
 }
 
 // get reads the field data of an answer.
 func (a *openCodeAPI) get(ctx context.Context, path string, data any) error {
-	r, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(a.base, "/")+path, nil)
+	ctx, cancel := context.WithTimeout(ctx, askFor)
+	defer cancel()
+	res, err := a.do(ctx, http.MethodGet, path, nil)
 	if err != nil {
-		return errUnreadable
-	}
-	r.SetBasicAuth("opencode", a.password)
-	res, err := a.hc.Do(r)
-	if err != nil {
-		return errNotRunning
+		return err
 	}
 	defer res.Body.Close()
+	if res.StatusCode == http.StatusNotFound {
+		return errMissing
+	}
 	b, err := io.ReadAll(io.LimitReader(res.Body, maxBytes+1))
 	var in struct{ Data json.RawMessage }
 	if err != nil || res.StatusCode != http.StatusOK || len(b) > maxBytes || json.Unmarshal(b, &in) != nil || json.Unmarshal(in.Data, data) != nil {

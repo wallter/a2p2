@@ -9,7 +9,8 @@ the row of that harness below. Older runs are in git history.
   prints](#what-the-hook-prints), [when mail wakes a
   session](#when-mail-wakes-a-session)
 - [Claude Code](#claude-code), [Codex CLI](#codex-cli), [Antigravity
-  CLI](#antigravity-cli), [OpenCode, Pi and Hermes](#opencode-pi-and-hermes-agent),
+  CLI](#antigravity-cli), [permission prompts from outside](#permission-prompts-from-outside),
+  [OpenCode, Pi and Hermes](#opencode-pi-and-hermes-agent),
   [Windows](#windows)
 - [One signal per wait](#one-signal-per-wait), [local
   workers](#local-workers-with-two-tools), [end-to-end runs](#end-to-end-runs), [not yet
@@ -26,6 +27,7 @@ noted.
 | Claude Code | 2.1.358 | 2026-12-24 | sonnet | d00946e4, e2e 6 of 6. An idle interactive session answered new mail after 4 s. `FYI` mail and mail after Esc started no turn. The name survived `/clear`. On f2ecce92 the program was replaced under an open session: its tools went on, name kept. |
 | Claude Code | 2.1.358 | 2026-12-24 | stand-in | 4519415e. The [wake hook](#how-mail-wakes-it-d195) only, with and without permission prompts (D227). |
 | Claude Code, Codex CLI, OpenCode | 2.1.358, 0.178.0 and 0.180.0, 2.6.7 | 2026-12-24 | stand-in | `a2p2 sessions` only, with a daemon whose `PATH` was `/usr/bin:/bin`: working, idle and waiting for a permission in Claude Code and Codex; idle and waiting for a permission or an answer in OpenCode; an answer in Claude Code. With the servers of Codex and OpenCode stopped it said so and started none. |
+| Codex CLI, OpenCode | 0.178.0 with the servers 0.178.0 and 0.180.0, 2.6.7 | 2026-12-24 | stand-in | The [permission prompts](#permission-prompts-from-outside) only. |
 | Claude Code | 2.1.352 | 2026-12-18 | opus | b1e4c58, also macOS (2.1.353, 2026-12-19). The Monitor tool on `a2p2 wait --as LABEL --watch --json --settle 30` woke the session and marked nothing seen. |
 | Codex CLI | 0.179.0 | 2026-12-24 | stand-in | 4519415e. The [wake hook](#codex-wake) only, in a session without approvals or sandbox. |
 | Codex CLI | 0.178.0 | 2026-12-15 | `gpt-6.2-sol` | cf992ff, e2e 6 of 6, including resume. |
@@ -362,6 +364,25 @@ writes, and macOS.
   once. So `ask.sh` refuses a repository with `.agents/`, `.gemini/` or `GEMINI.md`,
   caps the prompt at 100000 bytes and treats a failed run or a very short answer as a
   failure.
+
+## Permission prompts from outside
+
+How a2p2 reads and answers the prompts of Codex and OpenCode is in
+[the design](design/06e-sessions.md#permission-prompts-of-codex-and-opencode). Seen with a
+stand-in model in throwaway homes, 2026-12-24, with the terminal open:
+
+| Case | Codex, server 0.180.0 | OpenCode 2.6.7 |
+|---|---|---|
+| Allowed or denied from outside | command and file change; the dialog closed | command; the dialog closed |
+| Answered in the terminal first | the prompt went away; "already answered" | the same |
+| Both within 30 ms (10 and 6 tries) | one answer counted, and a2p2 named the right one | the same |
+| Server stopped or killed while waiting | not run; the prompt went away; the terminal kept reconnecting | not run; the prompt went away; the service came back and the session went on by itself |
+
+With the Codex server 0.178.0: allowed and denied from outside, without a terminal. If the person
+presses Esc just after an allow from outside, Codex stops the command it had begun; a2p2 still
+says that it was allowed.
+
+Not run: macOS, a real model, sub-agents of Codex, prompts that stay open for hours.
 
 ## OpenCode, Pi and Hermes Agent
 
