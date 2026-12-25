@@ -39,7 +39,7 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	if err := os.Setenv("A2P2_HOME", home); err != nil {
+	if err := errors.Join(surfacetest.OwnHome(home), os.Setenv("A2P2_HOME", home)); err != nil {
 		_ = os.RemoveAll(home)
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
