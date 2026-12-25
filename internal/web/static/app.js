@@ -27,6 +27,7 @@ async function refresh(force) {
       }
     }
     S.st = d.status; S.unread = d.unread || []; S.alerts = d.alerts || []; S.requests = d.requests || [];
+    S.prompts = d.prompts || [];
     S.questions = (d.questions || []).filter(stillOpen); S.replies = (d.replies || []).filter(stillOpen); S.sent = d.sent || [];
 
     $("app").hidden = false; $("authfail").hidden = true;
@@ -44,6 +45,7 @@ async function refresh(force) {
     renderNeeds();
     renderForYou();
     syncUpdates(updatesHadFocus);
+    syncPrompt();
     if (rid) {
       if (S.shown !== rid || d.history_version == null || S.historyVersion !== d.history_version) {
         const h = await loadHistory(rid);

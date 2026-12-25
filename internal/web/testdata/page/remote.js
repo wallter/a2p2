@@ -6,13 +6,14 @@ module.exports = ({ ctx, document, $, inPage, stored, preferences, win }) => {
   async function run() {
     const assert = require("node:assert/strict");
     const id = "b".repeat(64), room = "r_1", asked = [];
-    let now = 1e12, fail = {}, may = ["see", "write"], changed = "1";
+    let now = 1e12, fail = {}, may = ["see", "write"], changed = "1", prompts;
     inPage("Date").now = () => now;
     inPage(`signedOut = ""`);
     const entry = (n, more = {}) => ({ key: "k" + n, id: String(n).repeat(64), version: "v" + n, kind: "message", room, from: "bob@bbbbbbbb", from_node: id,
       from_this_machine: true, text: "text " + n, created: new Date(now).toISOString(), ...more });
     const answers = {
-      status: () => ({ node: "of no weight", name: "at\u202ework", human: "human@bbbbbbbb", local: room, waiting: 1, changed, may }),
+      status: () => ({ node: "of no weight", name: "at\u202ework", human: "human@bbbbbbbb", local: room, waiting: 1, changed, may, prompts }),
+      prompts: () => ({ prompts: [{ id: "p1", hash: "h", harness: "claude", session: "s", name: "fix", folder: "/w", tool: "Bash", text: "make", whole: true, since: new Date(now).toISOString() }] }),
       rooms: () => ({ rooms: [{ id: room, label: "local", members: [{ node: id }] }] }),
       mail: () => ({ questions: [entry(7, { text: "which?", to: ["human@bbbbbbbb"], choices: ["left"] })], replies: [], activity: { [room]: now } }),
       agents: () => ({ agents: [{ id: "bob@bbbbbbbb", label: "bob", harness: "claude" }], idle_after_s: 600 }),
@@ -42,6 +43,13 @@ module.exports = ({ ctx, document, $, inPage, stored, preferences, win }) => {
     changed = "2";
     assert.equal(await poll(), "status rooms mail agents requests history history");
     assert.deepEqual([...(await inPage(`api("/api/thread?id=x")`)).entries].map((m) => m.text), ["text 3", "text 4"]);
+    prompts = "run/1";
+    assert.equal(await poll(), "status prompts");
+    assert.ok($("prompts").textContent.includes("fix asks to use Bash") && !$("needs").hidden, $("prompts").textContent);
+    assert.equal(await poll(), "status", "the prompts are asked for again without a change");
+    prompts = undefined;
+    assert.equal(await poll(), "status");
+    assert.equal($("prompts").children.length, 0);
     for (const path of ["/api/confirm", "/api/room-files", "/api/seen", "/api/permission/dismiss"]) {
       await assert.rejects(inPage(`api(${JSON.stringify(path)}, {})`), /only at that computer/);
     }

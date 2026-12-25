@@ -15,7 +15,7 @@ const STAY_PUT = (pointer) => pointer === "mouse" ? 30000 : 5000;
 // door names that one like the others.
 const boards = new Map();
 function boardOf(id) {
-  if (!boards.has(id)) boards.set(id, { id, name: "", state: "ready", may: ["see", "write"], at: 0, sessions: null, notes: [], questions: [], requests: 0, error: "" });
+  if (!boards.has(id)) boards.set(id, { id, name: "", state: "ready", may: ["see", "write"], at: 0, sessions: null, notes: [], prompts: [], questions: [], requests: 0, error: "" });
   return boards.get(id);
 }
 let others = [], othersAt = 0, othersBusy = false, othersError = "", asking = 0, stayUntil = 0;
@@ -25,7 +25,8 @@ const sessionWaits = (s) => s.state.startsWith("waiting");
 const openQuestions = (c) => c.id === far ? S.questions : c.questions;
 const openRequests = (c) => c.id === far ? S.requests.length : c.requests;
 const reachable = (c) => c.state === "ready" && !c.error;
-const waitingSessions = (c) => reachable(c) ? (c.sessions || []).filter(sessionWaits).length : 0;
+// A prompt can be known before its session is seen waiting.
+const waitingSessions = (c) => !reachable(c) ? 0 : new Set([...(c.sessions || []).filter(sessionWaits).map((s) => s.id), ...openPrompts(c).map((p) => p.session)]).size;
 const waitsAt = (c) => reachable(c) ? waitingSessions(c) + openQuestions(c).length + openRequests(c) : 0;
 
 async function refreshSessions() {
@@ -48,11 +49,12 @@ async function askSessions(c, every) {
     const { sessions, notes } = await ask("sessions");
     if (c.id !== far && !c.id) {
       const d = await ask("state");
-      Object.assign(c, { name: d.status.name, questions: d.questions || [], requests: (d.requests || []).length });
+      Object.assign(c, { name: d.status.name, prompts: d.prompts || [], questions: d.questions || [], requests: (d.requests || []).length });
     } else if (c.id !== far) {
       const st = await ask("status");
       if (st.changed !== c.changed) c.questions = (await ask("mail")).questions || [];
-      Object.assign(c, { changed: st.changed, requests: st.waiting || 0 });
+      if (st.prompts !== c.promptsAt) c.prompts = st.prompts ? (await ask("prompts")).prompts : [];
+      Object.assign(c, { changed: st.changed, promptsAt: st.prompts, requests: st.waiting || 0 });
     }
     Object.assign(c, { sessions, notes: notes || [], error: "", at: Date.now(), answered: Date.now() });
   } catch (e) {
@@ -63,6 +65,7 @@ async function askSessions(c, every) {
   if (signedOut || document.hidden) return;
   renderTitle(waitingForPerson(S));
   renderSessions();
+  syncPrompt();
 }
 
 // The daemon asks the other computers when this is called, and remembers the answers.
@@ -145,17 +148,17 @@ function lineOf(c) {
 
 // Who waits for the person comes first, then who works.
 const askedIn = (s, c) => s.agent && reachable(c) ? openQuestions(c).find((q) => q.from === s.agent) : undefined;
-const rankOf = (s, c) => sessionWaits(s) || askedIn(s, c) ? 0 : ["working", "idle"].indexOf(s.state) + 1 || 3;
+const rankOf = (s, c) => sessionWaits(s) || askedIn(s, c) || promptOf(s, c) ? 0 : ["working", "idle"].indexOf(s.state) + 1 || 3;
 
 function drawGroup(c, still, several) {
   if (!c.box) {
-    const b = c.box = { rows: new Map(), name: iso(""), id: el("span", "sub"), mark: el("span", "mark"), line: el("span"), list: el("ul", "list"),
+    const b = c.box = { rows: new Map(), name: iso(""), id: el("span", "sub"), mark: el("span", "mark"), line: el("span"), prompts: el("div"), list: el("ul", "list"),
       whole: el("p", "sub path"), notes: el("p", "sub") };
     b.open = btn("Open", "", () => goTo(c));
     b.need = btn("", "link", () => goTo(c, { need: "" }));
     const head = el("h3", "", b.name, " ", b.id);
     head.id = "computer-" + (c.id || "here");
-    b.root = el("section", "computer", el("header", "", head, b.mark, b.open), b.whole, el("p", "sub", b.line, " ", b.need), b.list, b.notes);
+    b.root = el("section", "computer", el("header", "", head, b.mark, b.open), b.whole, el("p", "sub", b.line, " ", b.need), b.prompts, b.list, b.notes);
     b.root.setAttribute("aria-labelledby", head.id);
   }
   const b = c.box, sessions = c.state === "ready" && c.sessions || [];
@@ -165,6 +168,7 @@ function drawGroup(c, still, several) {
     for (const [key, row] of b.rows) drawSession(row, c, now.get(key) || { ...row.session, state: "closed" }, null);
     return;
   }
+  drawPrompts(b.prompts, c);
   const q = openQuestions(c).length, r = openRequests(c), isNew = c.id && c.id !== far && c.state === "ready" && !opened.has(c.id) &&
     !(door && c === others[0]); // the door lists its own computer first
   put(b.name, boardName(c));
@@ -202,7 +206,7 @@ function drawSession(row, c, s, short) {
   put(p.name, escapeDisplay(s.name || "no name"));
   p.name.title = p.name.textContent; // a long one is cut
   put(p.about, [escapeDisplay(s.harness), s.model && escapeDisplay(s.model), s.started && "started " + ago(s.started)].filter(Boolean).join(" · "));
-  put(p.doing, sessionWaits(s) ? (s.doing ? escapeDisplay(s.doing) + ". " : "") + "Answer in the session itself, at " + boardText(c) + "."
+  put(p.doing, sessionWaits(s) ? (s.doing ? escapeDisplay(s.doing) + ". " : "") + (promptOf(s, c) ? "Answer above, or in the session itself, at " : "Answer in the session itself, at ") + boardText(c) + "."
     : asked ? snippet(asked.text || "", 160) : escapeDisplay(s.doing || ""));
   put(p.why, may && !s.can_write && s.why_not ? "Cannot be written to: " + escapeDisplay(s.why_not) + "." : "");
   put(p.act, !may ? "" : asked ? "Answer" : s.can_write ? "Write" : "");
@@ -272,7 +276,7 @@ function firstView() {
     sessionStorage.removeItem("a2p2.then");
   } catch {}
   document.body.dataset.view = "room";
-  if (narrow.matches ? last !== "room" || waitingForPerson(S) > 0 : last === "sessions") showSessions(true);
+  if (narrow.matches ? last !== "room" || waitingForPerson(S) + S.prompts.length > 0 : last === "sessions") showSessions(true);
   if (then?.at === far) refreshDone.then(() => doThen(then));
 }
 

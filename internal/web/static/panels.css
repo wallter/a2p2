@@ -26,6 +26,14 @@
 .warnline { color: var(--warn); }
 .qcard .warnline { flex-basis: 100%; }
 
+.prompt .txt { font-family: var(--mono); font-size: .85rem; overflow-wrap: anywhere; }
+/* The answer stands below the whole text, and what is said of it below the answer:
+   nothing moves a button. */
+#tracebody pre.body { margin: .8rem 0; padding: .7rem .8rem; background: var(--bg); border: 1px solid var(--line); border-radius: .45rem; font: .85rem/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.prompt-row { display: flex; justify-content: space-between; gap: 1.5rem; margin-top: 1rem; }
+.prompt-row button { min-height: 2.75rem; padding-inline: 1.2rem; }
+.prompt-state { min-height: 3em; margin-top: .8rem; font-weight: 650; }
+
 /* Details, threads and delivery reports */
 dialog { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 1rem; padding: 1.4rem; width: min(40rem, 100% - 1.5rem); max-height: 85dvh; }
 dialog::backdrop { background: var(--scrim); }

@@ -30,16 +30,17 @@ function renderNeeds() {
   const alerts = S.alerts.filter((a) => a.kind === "fork" || a.kind === "missing");
   const sig = JSON.stringify([
     S.requests, [...S.risky], alerts.map((a) => [a.id, roomLabel(a.room), a.text, a.since]),
-    qs.map((m) => [m.key, m.version, roomLabel(m.room)]), S.outcome,
+    qs.map((m) => [m.key, m.version, roomLabel(m.room)]), S.outcome, S.prompts.map((p) => p.id),
   ]);
-  $("needs").hidden = !(qs.length || alerts.length || S.requests.length || S.outcome);
+  drawPrompts($("prompts"), boardOf(far));
+  $("needs").hidden = !(S.prompts.length || qs.length || alerts.length || S.requests.length || S.outcome);
   if (sig === S.sigs.n) {
     refreshRequestAges();
     return;
   }
   S.sigs.n = sig;
   renderRequests();
-  const count = qs.length + alerts.length + S.requests.length;
+  const count = S.prompts.length + qs.length + alerts.length + S.requests.length;
   $("needs-title").textContent = count ? "Needs you (" + count + ")" : "Last action";
   if ($("outcome").textContent !== S.outcome) $("outcome").textContent = S.outcome;
   const al = $("alerts");

@@ -12,7 +12,7 @@ const ofComputer = (key) => far ? key + "." + far : key;
 // A third computer's person may well be the one who reads this.
 const there = (text) => !far ? text : text.replace("this machine", "that machine").replace("This machine", "That machine").replace(", not you", "");
 
-const farNow = { name: "", may: ["see"], trouble: null, data: null };
+const farNow = { name: "", may: ["see"], trouble: null, data: null, prompts: [], promptsAt: "" };
 try { farNow.name = sessionStorage.getItem(ofComputer("a2p2.name")) || ""; } catch {}
 const farName = () => escapeDisplay(farNow.name || "") || fp(far);
 
@@ -57,6 +57,10 @@ async function farState(signal) {
           st.waiting ? askFar("requests", null, signal) : { requests: [] }]);
       d = farNow.data = { changed: st.changed, at: Date.now(), list, mail, who, waiting };
     }
+    if ((st.prompts || "") !== farNow.promptsAt) {
+      farNow.prompts = st.prompts ? (await askFar("prompts", null, signal)).prompts : [];
+      farNow.promptsAt = st.prompts || "";
+    }
     farNow.trouble = null;
     farNow.may = st.may || ["see"];
     if (st.name !== farNow.name) {
@@ -68,7 +72,7 @@ async function farState(signal) {
       status: { node: far, name: st.name, human: st.human, local: st.local, rooms: d.list.rooms, agents: d.who.agents || [], listeners: d.who.listeners },
       agents_omitted: d.who.agents_omitted, idle_after_s: d.who.idle_after_s, history_version: st.changed,
       room_activity: d.mail.activity, human_mentions: d.mail.mentions,
-      questions: d.mail.questions, replies: d.mail.replies, requests: d.waiting.requests,
+      questions: d.mail.questions, replies: d.mail.replies, requests: d.waiting.requests, prompts: farNow.prompts,
     };
   } catch (e) {
     if (FAR_RETRY[e.code]) {
