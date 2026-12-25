@@ -32,6 +32,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - `a2p2 remote log` shows what other computers did here: when, which, what and the result, no text.
 - Schema 30: two new tables. An older a2p2 refuses the home after the upgrade; the copy `before-upgrade-29.db` is the way back.
 
+### Fixed
+
+- With a non-default `A2P2_HOME`, `a2p2 install codex` and `install opencode` now put it in the MCP entry, so the
+  server is no longer another identity from the default home. `a2p2 doctor` reports an entry for another home. Run install again.
+
 ## [0.22.0] - 2026-12-24
 
 Mail now also wakes an idle session that asks for no permission, `a2p2 doctor` fits on one

@@ -213,6 +213,18 @@ there is no server.
 - **A4 Traceable.** For any message: which machines reported a copy, who
   handled it, and the reason when something did not happen.
 
+### Remote Control
+
+- **C1 Off until allowed.** A person can use a computer of theirs from another one or from
+  a phone. Each computer decides alone who may see and who may also write there; sharing a
+  room gives neither. Only a person gives the permission, and it ends by itself.
+- **C2 A closed list.** Someone allowed can do what the list names and nothing more:
+  read, write and answer. Confirming, settings, files and permissions stay at the computer.
+- **C3 Judged each time.** Every request is checked again. A permission that was stopped or
+  ran out counts for nothing from the next request on, also over an open connection.
+- **C4 Reachable without an open port.** A computer that only connects out can be used as
+  well. A write whose answer was lost can be repeated and is done once.
+
 ### Installation and operation
 
 - **I1 AI-first install.** A person tells their agent to install a2p2; the
@@ -471,6 +483,7 @@ history of how each was built is in [Decisions](DECISIONS.md) (D25 to D34).
 3. Subscriptions (U1–U4) and choosing separately what to keep for others.
 4. Large rooms, after measurement against the numbers in section 7.
 5. Attachments (L1).
+6. Remote Control (C1–C4).
 
 AI-first install (I1–I3), release packaging (I5) and person-confirmed trust
 changes (P3) are independent of the delivery work.

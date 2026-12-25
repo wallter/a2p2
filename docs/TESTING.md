@@ -155,6 +155,8 @@ temporary daemons at 1440 × 900 and 390 × 844; without `STAGES` all of them ru
 | `write` | the session address, typing and Enter, names after `@`, answering, drafts, a stopped daemon |
 | `files` | approving a send with a file, the download, thread and trace, focus |
 | `read` | what counts as read, Jump to latest, the unread count, Mark read |
+| `remote` | another computer over the real link: the list, reading, answering, a lost answer, drafts, the end of the permission |
+| `door` | a phone through a stand-in for Tailscale Serve: code, page, second computer, restart, link from another site, sign out, stop |
 | `pair` | two daemons pair over loopback; Chrome approves after the fingerprint, role and history choice |
 
 `A2P2_BROWSER_SHOTS=DIR` keeps a light and a dark screenshot of every stage, and one of
@@ -300,6 +302,8 @@ the Go version of go.mod, `make prerelease` skips `check-linux` unless
 - The end-to-end runner after the delivery rewrite, interactive sessions, hooks inside a
   real session (including end-of-turn hooks and Codex and Antigravity models seeing hook
   text), and a real installed configuration.
+- Remote Control over a real router, with a sleeping computer, and from a real phone through
+  Tailscale: whether its browser keeps the sign-in, and what its Home Screen icon does.
 - Two physical machines on a LAN, packet captures, and a real network with a machine
   whose clock is wrong by days.
 - Power loss, a kill at arbitrary points, and a database failure during a full pull.
