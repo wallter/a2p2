@@ -27,7 +27,7 @@ func allowCmd(c *cmd, args []string) error {
 	c.fs.Var(&machines, "machine", "setup --room: the full id of a computer that may join (repeat for several)")
 	places := c.fs.Int("machines", 0, "setup --room: how many computers may join, when none is named (default 1)")
 	computer := c.fs.String("computer", "", "remote: the full id of your other computer (default: choose from a list)")
-	may := c.fs.String("may", "see,write", "remote, device: see, or see,write")
+	may := c.fs.String("may", "see,write", "remote, device: see, or see,write; remote: also approve, to answer permission prompts")
 	lasts := c.fs.String("for", "", "setup: how long, such as 1h or 3d (default 1h, at most 7d; over 1h needs --machine); remote, device: such as 30d (default 90d, at most 365d)")
 	listen := c.fs.String("listen", daemon.DefaultListen, "setup --room: the address to listen on, if networking is off")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil {

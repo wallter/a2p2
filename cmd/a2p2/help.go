@@ -82,18 +82,21 @@ var commandGroups = []struct {
 		{"allow", "a2p2 allow setup --room ROOM [--machine ID]...\na2p2 allow setup --join --from ID\na2p2 allow list | stop [ID] | dismiss [ID]",
 			"Let agents on this computer connect two computers while you are away (1 hour;\n" +
 				"  over that, at most 7 days, needs each computer's full id). At a terminal only, but for list."},
-		{"allow remote", "a2p2 allow remote [--computer ID] [--may see] [--for TIME]",
+		{"allow remote", "a2p2 allow remote [--computer ID] [--may see,write,approve] [--for TIME]",
 			"Let another computer of yours that shares a room with this one read all sessions\n" +
 				"  and messages here and write as you. Without --computer it lists them to choose from.\n" +
-				"  90 days unless --for says otherwise; --may see: only read. At a terminal only.\n" +
-				"  a2p2 allow stop ends it."},
+				"  90 days unless --for says otherwise; --may see: only read. --may see,write,approve:\n" +
+				"  also answer the permission prompts of your agents here, each once; never given unless named.\n" +
+				"  At a terminal only. a2p2 allow stop ends it."},
 		{"allow device", "a2p2 allow device [--may see] [--for TIME]",
 			"Let in a phone or tablet that shows a code at the door (a2p2 remote door).\n" +
 				"  90 days unless --for says otherwise, and until it is unused for 30 days.\n" +
 				"  At a terminal only. a2p2 allow stop ends it."},
-		{"remote", "a2p2 remote [sessions|mail|history|send COMPUTER] | log", "Use another computer that allowed this one (a2p2 allow remote, there). Alone it lists the computers and their state.\n" +
+		{"remote", "a2p2 remote [sessions|mail|history|send|prompts|answer COMPUTER] | log", "Use another computer that allowed this one (a2p2 allow remote, there). Alone it lists the computers and their state.\n" +
 			"  sessions COMPUTER, mail COMPUTER (what waits for you there; marks nothing), history COMPUTER [TEXT], and\n" +
 			"  send COMPUTER TEXT, which writes as you there: --to AGENT, --room R, --reply-to ID. COMPUTER is a name or the start of an id.\n" +
+			"  prompts COMPUTER shows the permission prompts of the sessions there, whole; answer COMPUTER ID asks you for a yes or no to one.\n" +
+			"  Those two need the right approve there, and your own terminal: --person does not do.\n" +
 			"  It acts as you, so it needs your own terminal or --person. Repeat a send that may have failed with its --key: it is written once.\n" +
 			"  a2p2 remote log shows what other computers and devices did here: when, who, what and the result, no text. Reads are noted once a day."},
 		{"remote door", "a2p2 remote door [on --origin https://NAME [--owner LOGIN] | off]", "Open or close the door through which a phone or tablet uses the page of this computer. Off until a person opens it at a terminal.\n" +

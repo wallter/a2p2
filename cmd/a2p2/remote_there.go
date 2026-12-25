@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -41,10 +42,13 @@ func remoteCmd(c *cmd, args []string) error {
 	if verb == "door" && rest == "" {
 		return doorCmd(c, on, *origin, *owner)
 	}
-	named := map[string]bool{"": false, "log": false, "sessions": true, "mail": true, "history": true, "send": true}
+	if verb == "prompts" && on != "" && rest == "" || verb == "answer" && c.fs.NArg() == 3 {
+		return c.promptsThere(on, rest)
+	}
+	named := map[string]bool{"": false, "log": false, "sessions": true, "mail": true, "history": true, "send": true, "prompts": true, "answer": true}
 	if computer, ok := named[verb]; !ok || computer != (on != "") || rest != "" && verb != "history" && verb != "send" {
 		if ok && computer {
-			return misused("remote", "%s needs one COMPUTER, and only history and send take a text", verb)
+			return misused("remote", "%s needs one COMPUTER; history and send take a text too, and answer the id of a prompt", verb)
 		}
 		return misused("remote", "it has no form %q", strings.Join(c.fs.Args(), " "))
 	}
@@ -197,9 +201,12 @@ func printComputers(out io.Writer, cs []localapi.Computer) {
 		state := o.Why
 		switch o.State {
 		case remote.StateReady:
-			state = "ready: you can read and write there"
-			if len(o.May) < 2 {
-				state = "ready: you can read there, not write"
+			state = "ready: you can read there, not write"
+			if slices.Contains(o.May, remote.Write) {
+				state = "ready: you can read and write there"
+			}
+			if slices.Contains(o.May, remote.Approve) {
+				state += ", and answer permission prompts"
 			}
 		case remote.StateAsking:
 			state = "no answer yet"
