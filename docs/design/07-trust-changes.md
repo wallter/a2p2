@@ -181,7 +181,10 @@ space or blank braille as one space, without the invisible characters
 the rules keep, and without case) are shown with their ids; `status`
 does the same without NFC (`display.LabelKey`). The CLI's output and the text of MCP tool results
 escape what other machines wrote the same way; `--json` prints the
-stored strings. After that escaping, the page draws the text of a message
+stored strings, with the control characters U+007F to U+009F as JSON
+escapes. What has the form of a room id names only the room with that id,
+never one that has it for a label
+(`TestALabelNeverStandsForTheIDOfARoom`). After that escaping, the page draws the text of a message
 in the stream, in the thread view and in the cards of messages that ask the
 person as markdown (`static/markdown.js`, served at `/markdown.js` under the
 same content security policy): paragraphs, headings (styled divs with

@@ -46,9 +46,9 @@ func printSessions(out io.Writer, found node.LiveSessions, now time.Time) {
 		if name == "" {
 			name = "no name"
 		}
-		fmt.Fprintf(out, "%-8s  %-19s  %s (%s)\n", s.Harness, s.State, display.EscapeDisplay(name), strings.Join(about, ", "))
+		fmt.Fprintf(out, "%-8s  %-19s  %s (%s)\n", display.EscapeDisplay(s.Harness), display.EscapeDisplay(string(s.State)), display.EscapeDisplay(name), strings.Join(about, ", "))
 	}
 	for _, n := range found.Notes {
-		fmt.Fprintf(out, "%s: %s\n", n.Harness, display.EscapeDisplay(n.Text))
+		fmt.Fprintf(out, "%s: %s\n", display.EscapeDisplay(n.Harness), display.EscapeDisplay(n.Text))
 	}
 }

@@ -60,7 +60,7 @@ func printEntry(w io.Writer, e localapi.Entry, as string, showRoom bool) {
 		head += " [" + idSharedWords + "]"
 	}
 	if e.Kind != "message" {
-		head += " [" + e.Kind + "]"
+		head += " [" + display.EscapeDisplay(e.Kind) + "]"
 	}
 	if e.Edited {
 		head += " [edited]"
@@ -69,9 +69,9 @@ func printEntry(w io.Writer, e localapi.Entry, as string, showRoom bool) {
 		head += " [" + c + "]"
 	}
 	if e.Parent != "" {
-		head += " (reply to " + display.EscapeDisplay(id(e.Parent))
+		head += " (reply to " + id(e.Parent)
 		if e.ParentState != "" && e.ParentState != "here" {
-			head += ", " + e.ParentState
+			head += ", " + display.EscapeDisplay(e.ParentState)
 		}
 		head += ")"
 	}
@@ -110,9 +110,9 @@ func printEntry(w io.Writer, e localapi.Entry, as string, showRoom bool) {
 	if e.Kind == node.EntryRequest {
 		switch e.State {
 		case node.RequestSent:
-			fmt.Fprintf(w, "    your send with files (request %s) was approved and sent\n", e.Request)
+			fmt.Fprintf(w, "    your send with files (request %s) was approved and sent\n", display.EscapeDisplay(e.Request))
 		default:
-			fmt.Fprintf(w, "    your send with files (request %s) was declined: %s; nothing was sent\n", e.Request, display.EscapeDisplay(e.Reason))
+			fmt.Fprintf(w, "    your send with files (request %s) was declined: %s; nothing was sent\n", display.EscapeDisplay(e.Request), display.EscapeDisplay(e.Reason))
 		}
 	}
 	printFiles(w, e, as)
@@ -126,11 +126,12 @@ var fileWords = map[string]string{
 	node.FileStateUnavailable: "unavailable: no member served it",
 }
 
+// shownIDOf is an id for the terminal. Another computer may call anything one.
 func shownIDOf(e localapi.Entry, id string) string {
-	if e.IDsFull {
-		return id
+	if !e.IDsFull {
+		id = node.ShortID(id)
 	}
-	return node.ShortID(id)
+	return display.EscapeDisplay(id)
 }
 
 func entryID(e localapi.Entry) string { return shownIDOf(e, e.ID) }
@@ -143,15 +144,15 @@ func printFiles(w io.Writer, e localapi.Entry, as string) {
 		}
 		state := fileWords[f.State]
 		if state == "" {
-			state = f.State
+			state = display.EscapeDisplay(f.State)
 		}
-		fmt.Fprintf(w, "    file %s  %s  %s\n         sha384 %s\n", display.EscapeDisplay(f.Name), sizeText(f.Size), state, f.SHA384)
+		fmt.Fprintf(w, "    file %s  %s  %s\n         sha384 %s\n", display.EscapeDisplay(f.Name), sizeText(f.Size), state, display.EscapeDisplay(f.SHA384))
 	}
 	if e.FilesPending {
 		fmt.Fprintln(w, "    files: has files; their list is not here yet. It stays unread until it is: run a2p2 inbox again.")
 	}
 	if e.FilesNote != "" {
-		fmt.Fprintf(w, "    files: %s\n", e.FilesNote)
+		fmt.Fprintf(w, "    files: %s\n", display.EscapeDisplay(e.FilesNote))
 	}
 }
 
@@ -160,7 +161,7 @@ func printNotFetched(w io.Writer, f localapi.EntryFile, as string) {
 	if as != "" {
 		cmd += " --as " + display.EscapeDisplay(as)
 	}
-	fmt.Fprintf(w, "    file %s  %s  not fetched: %s\n         sha384 %s\n", display.EscapeDisplay(f.Name), sizeText(f.Size), cmd, f.SHA384)
+	fmt.Fprintf(w, "    file %s  %s  not fetched: %s\n         sha384 %s\n", display.EscapeDisplay(f.Name), sizeText(f.Size), cmd, display.EscapeDisplay(f.SHA384))
 }
 
 func actingAgent(me string) string {

@@ -43,7 +43,9 @@ hidden rooms) has the id in its key.
 - Reading marks nothing there. Confirming, settings and files are hints: they are done at
   that computer.
 - "Sent" means that the message is stored there. Trace shows who read it.
-- Everything from there is escaped like a message. Any member of a shared room can offer
+- Everything from there is escaped like a message, also ids, states and what an honest
+  a2p2 escaped itself. The terminal does the same
+  (`TestNothingFromAnotherComputerReachesTheTerminalUnescaped`). Any member of a shared room can offer
   itself under any name, so the sessions view shows the whole id of one never opened in this
   browser and marks it as new.
 

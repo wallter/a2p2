@@ -129,7 +129,7 @@ func inbox(c *cmd, args []string) error {
 		raw = buf.Bytes()
 	}
 
-	if _, err := c.stdout().Write(raw); err != nil {
+	if err := writeRaw(c.stdout(), raw); err != nil {
 		return err
 	}
 	if len(res.Entries) == 0 {

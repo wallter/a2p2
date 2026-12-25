@@ -51,7 +51,7 @@ function filesOf(m, redraw) {
     const key = m.id + "/" + f.sha384;
     const name = escapeDisplay(f.name);
     const li = el("li", "file-row", el("span", "fname", name), " ",
-      el("span", "sub", sizeText(f.size) + ", " + (FILE_STATES[f.state] || f.state)));
+      el("span", "sub", sizeText(f.size) + ", " + (FILE_STATES[f.state] || escapeDisplay(f.state))));
     function addAction(label, title) {
       const action = btn(label, "link", () => download(m, f, redraw), title);
       action.setAttribute("aria-label", label + " " + name);
@@ -70,7 +70,7 @@ function filesOf(m, redraw) {
   }
   if (far) box.append(el("li", "", farHint("Open and save files")));
   if (m.files_pending) box.append(el("li", "sub", "The list of files is on its way."));
-  if (m.files_note) box.append(el("li", "sub", "Files: " + m.files_note));
+  if (m.files_note) box.append(el("li", "sub", "Files: " + escapeDisplay(m.files_note)));
   return box;
 }
 

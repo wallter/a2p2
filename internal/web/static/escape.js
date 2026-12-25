@@ -105,6 +105,10 @@ const escapeDisplay = (s) => escapeRules(s, false);
 
 const escapeText = (s) => escapeRules(s, true);
 
+// escapedText is for what a daemon escaped already, and changes nothing in that.
+// Another computer may only claim to have done so.
+const escapedText = (s) => escapeRules(s, true, false);
+
 const blankChoice = (c) => c === 0x2800 || c === 0xa0 || c === 0x1680 || (c >= 0x2000 && c <= 0x200a) ||
   c === 0x202f || c === 0x205f || c === 0x3000;
 

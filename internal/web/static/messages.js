@@ -25,7 +25,7 @@ function authorMarks(m, showLocal = true) {
 
 function noteLine(n) {
 
-  const what = { replaced: ": new text of message ", withdrawn: ": withdrawn, message ", expired: ": the text expired of message " }[n.kind] || " " + n.kind + " ";
+  const what = { replaced: ": new text of message ", withdrawn: ": withdrawn, message ", expired: ": the text expired of message " }[n.kind] || " " + escapeDisplay(n.kind) + " ";
   const line = el("div", "noteline", el("span", "from", escapeDisplay(n.from || "")));
   for (const k of authorMarks(n)) line.append(" ", el("span", "mark", k));
   line.append(what + fp(n.id) + " (" + fmt(n.created) + ")");
@@ -38,7 +38,7 @@ function entryMeta(m) {
   const meta = el("div", "meta", el("span", "from", ...name), el("span", "time", fmt(m.created)));
   for (const k of authorMarks(m)) meta.append(el("span", "mark", k));
   if (m.to && m.to.length) meta.append(el("span", "", "to " + m.to.map(escapeDisplay).join(", ")));
-  if (m.parent) meta.append(el("span", "", "reply to " + fp(m.parent) + (m.parent_state && m.parent_state !== "here" ? " (" + m.parent_state + ")" : "")));
+  if (m.parent) meta.append(el("span", "", "reply to " + fp(m.parent) + (m.parent_state && m.parent_state !== "here" ? " (" + escapeDisplay(m.parent_state) + ")" : "")));
   for (const t of removedMark(m)) meta.append(el("span", "mark", t));
   if (m.late) meta.append(el("span", "mark", "late"));
   return meta;

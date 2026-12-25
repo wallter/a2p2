@@ -84,8 +84,7 @@ func agentStatus(c *cmd, target mailboxTarget, all bool, out io.Writer) error {
 	}
 	if *c.json {
 		if quiet == 0 {
-			_, err := out.Write(raw)
-			return err
+			return writeRaw(out, raw)
 		}
 		view.Rooms = rooms
 		return writeJSON(out, struct {

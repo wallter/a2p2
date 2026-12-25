@@ -31,16 +31,19 @@ func allowRemote(c *cmd, req localapi.AllowRemoteReq) error {
 
 func remoteLog(c *cmd) error {
 	var r localapi.RemoteLogResp
-	return c.call("remote/log", localapi.Empty{}, &r, func(out io.Writer) {
-		if len(r.Lines) == 0 {
-			fmt.Fprintln(out, "No other computer or device has asked for anything here.")
+	return c.call("remote/log", localapi.Empty{}, &r, func(out io.Writer) { printRemoteLog(out, r) })
+}
+
+// printRemoteLog takes computer and about as they are: the daemon escaped them.
+func printRemoteLog(out io.Writer, r localapi.RemoteLogResp) {
+	if len(r.Lines) == 0 {
+		fmt.Fprintln(out, "No other computer or device has asked for anything here.")
+	}
+	for _, l := range r.Lines {
+		about := l.About
+		if about != "" {
+			about = "  " + about
 		}
-		for _, l := range r.Lines {
-			about := l.About
-			if about != "" {
-				about = "  " + about
-			}
-			fmt.Fprintf(out, "%s  %s  %s%s  %s\n", clock(l.At), l.Computer, display.EscapeDisplay(l.Op), about, l.Result)
-		}
-	})
+		fmt.Fprintf(out, "%s  %s  %s%s  %s\n", clock(l.At), l.Computer, display.EscapeDisplay(l.Op), about, display.EscapeDisplay(l.Result))
+	}
 }
