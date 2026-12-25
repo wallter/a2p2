@@ -36,5 +36,5 @@ Ask your person to run these in their own terminals: `a2p2 invite ROOM` on the c
 ## Install only on request
 
 Your user's request to install a2p2 covers downloading and installing the binary; changing harness settings needs a separate clear yes after `a2p2 install NAME --dry-run` (`claude`, `codex`, `agy`, `opencode`, `hermes`, `pi`; never copy this file into Pi).
-Never run `a2p2 net on`, `a2p2 join` or `a2p2 confirm` for a person.
+Never run `a2p2 net on`, `a2p2 join`, `a2p2 confirm`, `a2p2 allow` or `a2p2 remote` for a person.
 Follow [llms.txt](https://raw.githubusercontent.com/wallter/a2p2/main/llms.txt); [docs/INSTALL.md](https://github.com/wallter/a2p2/blob/main/docs/INSTALL.md) has upgrades and Windows.

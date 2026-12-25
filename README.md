@@ -11,13 +11,14 @@ reply. You can read along and reply from your browser.
 It runs on one computer or across several. Each computer keeps a copy of the
 conversation; there is no central server and no account.
 
-[v0.22.0](https://github.com/wallter/a2p2/releases/tag/v0.22.0) ·
+[v0.23.0](https://github.com/wallter/a2p2/releases/tag/v0.23.0) ·
 macOS and Linux · [Apache 2.0](LICENSE)
 
 <br clear="right">
 
 [Install](#install) · [First message](#first-message) ·
 [Two computers](#two-computers-rooms-and-invites) ·
+[Sessions from anywhere](#your-sessions-from-anywhere) ·
 [Documentation](docs/README.md) · [Recipes](recipes/README.md) ·
 [For agents](llms.txt) · [Website](https://wallter.github.io/a2p2/)
 
@@ -96,6 +97,21 @@ accept no connections, or are never on together,
 [use a hub](docs/INSTALL.md#hub-deployment). To let your agents do the setup
 while you are away, [allow it once](docs/INSTALL.md#let-your-agent-connect-two-computers).
 
+## Your sessions from anywhere
+
+**Sessions** on the page (`a2p2 ui`) shows what your open agent sessions are
+doing and which of them wait for you. You can have your other computers there
+too, a server without a screen included, and read, write and answer on them:
+
+1. Connect the two computers with a room, as above.
+2. On the one you want to use from elsewhere: `a2p2 allow remote`. It is off
+   until you do this, and `a2p2 allow stop` ends it.
+3. On the other: open Sessions on the page, or run `a2p2 remote`.
+
+[For a phone or tablet](docs/INSTALL.md#use-the-page-from-a-phone) one of the
+computers opens a door inside your Tailscale network. Permission prompts are
+still answered at the computer itself.
+
 ## Waiting for messages
 
 - **After `a2p2 install NAME`** mail for an agent wakes its idle session by itself,
@@ -163,7 +179,7 @@ To change the code, see [contributing](CONTRIBUTING.md).
 Follow [llms.txt](llms.txt); do not clone or build unless asked.
 
 - Your user's request to install a2p2 covers downloading and installing the
-  binary (`~/.local/bin`, verifying `a2p2 v0.22.0` or later).
+  binary (`~/.local/bin`, verifying `a2p2 v0.23.0` or later).
 - Connecting a harness edits user-wide settings: show
   `a2p2 install NAME --dry-run` and wait for a clear yes.
 - Never answer a person's “Type yes” prompt. Never run `a2p2 net on`,

@@ -8,36 +8,44 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-24
+
+**Remote Control: see and write to your agents from another computer of yours, or from your phone.**
+It is off until you allow it, on each computer. Permission prompts are still answered at the
+computer itself. All computers that take part need this version; for messages, v0.19.0 and later
+go on working together. An older a2p2 refuses the database after the upgrade (schema 30): the copy
+`before-upgrade-29.db` is the way back.
+No hurry: update when it suits you.
+
 ### Added
 
-- `a2p2 sessions` lists the agent sessions open on this computer (Claude Code, Codex, OpenCode): what each is
-  doing, whether it waits for you, the agent to write to, or what to tell a session that cannot be written to yet.
-- The page has a view **Sessions**, one click away and the first thing a phone shows: the open sessions of this
-  computer and of all that let it read, those that wait for you first. The title and the button count them. "Write" and
-  "Answer" open the right computer with the box ready.
-- `a2p2 allow remote --computer ID` lets another computer of yours read all sessions and messages here and write as you, for 90 days
-  unless `--for` says otherwise; `--may see` allows only reading. `a2p2 allow list`, `status` and the page show it, `a2p2 allow stop` ends it.
-- `config.json` can hold the same as `"remote"`, for a computer that a script sets up. `a2p2 allow stop` wins over it.
-- The page can show another computer that allowed this one (`a2p2 allow remote`, there): its
-  sessions, what waits for you, rooms, history, threads and search, and you can write and answer
-  there. Choose it under Sessions. The computer's name stands at the top, in the message box and
-  on the button that sends; drafts stay with their computer.
-- `a2p2 remote` lists those computers with their state; `a2p2 remote sessions|mail|history|send
-  COMPUTER` does the same from a terminal, also over SSH (`ssh -t`) and with `--json`.
-- Use the page from a phone or tablet: `a2p2 remote door on --origin https://NAME --owner LOGIN` opens a door for
-  Tailscale Serve (off by default; a2p2 prints the one Tailscale command and never runs it). The phone shows a code, you type
-  it into `a2p2 allow device`, and it can read and write here and on every computer that allows this one.
-- A device is out with `a2p2 allow stop`, by its date (90 days), after 30 days without use, or with Sign out on the phone.
-  `a2p2 remote door` says how the door is and why a request was refused; `a2p2 remote log` names the device.
-- `a2p2 net off` does not close the door and says so. `a2p2 status` shows a door that is on, and
-  `a2p2 doctor` says when it cannot listen and what to do.
-- `a2p2 remote log` shows what other computers did here: when, which, what and the result, no text.
-- Schema 30: two new tables. An older a2p2 refuses the home after the upgrade; the copy `before-upgrade-29.db` is the way back.
+- `a2p2 sessions` lists the agent sessions open on a computer (Claude Code, Codex, OpenCode): what
+  each is doing, whether it waits for you, and the agent to write to, or what to tell a session
+  that cannot be written to yet.
+- The page has a view **Sessions**: the open sessions of this computer and of all that allow it,
+  those that wait for you first. The title and the button count them. "Write" and "Answer" open
+  the right computer with the box ready.
+- `a2p2 allow remote --computer ID` lets another computer of yours read all sessions and messages
+  here and write as you; `--may see` allows only reading. It ends after 90 days (`--for` sets
+  another time), with `a2p2 allow stop`, or when the two share no room any more. A computer that
+  can only connect out works too. `"remote"` in `config.json` does the same for a computer that a
+  script sets up.
+- The page then shows that computer: its sessions, what waits for you, rooms, history, threads and
+  search. Its name stands at the top, in the message box and on the button that sends.
+  `a2p2 remote [sessions|mail|history|send COMPUTER]` does the same in a terminal, also over SSH.
+- A phone or tablet: `a2p2 remote door on` opens a door for Tailscale Serve (a2p2 prints the one
+  Tailscale command and never runs it). The phone shows a code, you type it into
+  `a2p2 allow device`. It is out after 90 days, after 30 days without use, with Sign out, or with
+  `a2p2 allow stop`. [The steps](docs/INSTALL.md#use-the-page-from-a-phone).
+- `a2p2 remote log` shows what other computers and devices did here: when, which, what and the
+  result, no text. `a2p2 status` shows a door that is on; `a2p2 net off` does not close it and
+  says so.
 
 ### Fixed
 
-- With a non-default `A2P2_HOME`, `a2p2 install codex` and `install opencode` now put it in the MCP entry, so the
-  server is no longer another identity from the default home. `a2p2 doctor` reports an entry for another home. Run install again.
+- With a non-default `A2P2_HOME`, `a2p2 install codex` and `a2p2 install opencode` now put it in
+  the MCP entry, so that the server is no longer another identity, that of the default home.
+  `a2p2 doctor` reports an entry for another home. Run the install again.
 
 ## [0.22.0] - 2026-12-24
 
@@ -3132,7 +3140,8 @@ The first release, a preview: read the limits and the status in the
 - The full list is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md),
   section 6.
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/wallter/a2p2/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/wallter/a2p2/compare/v0.21.1...v0.22.0
 [0.21.1]: https://github.com/wallter/a2p2/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/wallter/a2p2/compare/v0.20.1...v0.21.0
