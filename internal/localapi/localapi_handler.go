@@ -48,6 +48,7 @@ func Calls(s *node.Surface, info Info) CallTable {
 	allowRoutes(calls, s)
 	remoteRoutes(calls, s)
 	computerRoutes(calls, info.Computers)
+	doorRoute(calls, info.Door)
 	roomRoutes(calls, s)
 	statusRoutes(calls, s, info)
 	return calls

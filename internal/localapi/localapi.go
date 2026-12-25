@@ -41,6 +41,7 @@ type Info struct {
 	Stop    func()
 	// Computers are those that can be controlled from here; nil: none.
 	Computers *remote.Computers
+	Door      Door
 	// Database is the path of the database.
 	Database string
 

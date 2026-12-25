@@ -293,6 +293,43 @@ starts:
 `a2p2 allow stop` wins over the file. What this means for security is in
 [SECURITY.md](../SECURITY.md#another-computer-that-may-see-and-write).
 
+## Use the page from a phone
+
+The page of this computer also works on a phone or tablet, with every computer that allows
+this one. It needs Tailscale on both, signed in to the same account. Choose a computer that
+is always on and that you trust most.
+
+At the computer, in your own terminal, also over SSH:
+
+```sh
+tailscale whois $(tailscale ip -4)    # your login, and the computer's full name
+a2p2 remote door on --origin "https://FULL-NAME.ts.net" --owner "LOGIN"
+```
+
+It says what opens and asks you to type yes. Then it prints one `tailscale serve` command:
+run that yourself. The first time, Tailscale may print a link at which you switch HTTPS on.
+The full name of the computer then stands in a public list of certificates.
+
+On the phone:
+
+1. Switch Tailscale on, and open the address in Safari (iPhone, iPad) or Chrome (Android).
+   Do not use a private tab: it forgets the sign-in.
+2. For an icon, add it to the Home Screen now: on an iPhone Share, then Add to Home Screen; on
+   Android the menu, then Add to Home screen. On an iPhone open it from the icon before you
+   go on, since the icon and Safari sign in separately.
+3. The page shows a code. At the computer run `a2p2 allow device`, type the code, check that
+   it names your phone, and type yes. `--may see` allows only reading, `--for 30d` a shorter
+   time than 90 days.
+
+The page opens by itself. While it is open it shows what is new; it does not wake the phone.
+
+`a2p2 allow list` shows each device, `a2p2 allow stop` ends one or all, and Sign out on the
+phone ends that one. A phone that is not used for 30 days is out. `a2p2 remote door off`
+closes the door, and `tailscale serve --https=443 off` takes the address away.
+
+If the phone shows "refused", `a2p2 remote door` says why. If you lose the phone, see
+[SECURITY.md](../SECURITY.md#a-phone-that-may-see-and-write).
+
 ## Hub deployment
 
 One always-on member listens at an address everyone can reach. Laptops run

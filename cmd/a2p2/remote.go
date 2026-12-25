@@ -33,7 +33,7 @@ func remoteLog(c *cmd) error {
 	var r localapi.RemoteLogResp
 	return c.call("remote/log", localapi.Empty{}, &r, func(out io.Writer) {
 		if len(r.Lines) == 0 {
-			fmt.Fprintln(out, "No other computer has asked for anything here.")
+			fmt.Fprintln(out, "No other computer or device has asked for anything here.")
 		}
 		for _, l := range r.Lines {
 			about := l.About

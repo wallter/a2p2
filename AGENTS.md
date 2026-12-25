@@ -39,6 +39,7 @@ P is [PROTOCOL](docs/PROTOCOL.md), the numbers are sections.
 | `internal/node` | Behaviour: `Machine`, `Rooms`, `Joiner`, `JoinServer`, `Exchange`, `Scheduler`, `Surface` | pull D4 P4; inbox, views D6 P7; join, invites, permissions D7 P5; addresses D11; files D12 P10 |
 | `internal/peer` | Machine key and pinned mutual TLS for `/p/v3/join`, `/p/v3/pull` and `/p/v3/control` | P4, P5 |
 | `internal/remote` | Remote Control: the closed list of what another computer can ask, `Serve`, which checks the right for each request, the other computers as seen from here, and the keeper of the links; no HTTP, TLS or SQL | D13, P4c |
+| `internal/door` | The door for a phone: its own listener, Host, Origin and owner, codes, cookie and tokens. Of `internal/web` it serves the plain files, never a call of the local page | D13c |
 | `internal/localapi` | JSON over HTTP on the Unix socket, server and client | P7 |
 | `internal/mcpshim` | Stdio MCP server on the local API | D6, P6 |
 | `internal/harness` | Install, uninstall, hooks and doctor per harness | [HARNESSES](docs/HARNESSES.md) |

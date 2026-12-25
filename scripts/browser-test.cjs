@@ -9,7 +9,7 @@
 const assert = require("node:assert/strict");
 const { WIDTHS, session, shot } = require("./browser/lib.cjs");
 
-const STAGES = ["look", "write", "files", "read", "pair", "remote"];
+const STAGES = ["look", "write", "files", "read", "pair", "remote", "door"];
 
 function cannot(reason) {
   if (process.env.A2P2_REQUIRE_BROWSER !== "1") return console.log(`gate: skip: ${reason}, so the page was not tested in a browser`);
@@ -40,7 +40,7 @@ async function main() {
     for (const name of asked.length ? asked : STAGES) {
       for (const size of Object.keys(WIDTHS)) {
         const start = Date.now();
-        const s = await session(browser, size, ["pair", "remote"].includes(name) ? "alpha" : "desk");
+        const s = await session(browser, size, ["pair", "remote", "door"].includes(name) ? "alpha" : "desk");
         try {
           await require(`./browser/${name}.cjs`)(s, browser);
           assert.deepEqual(s.errors, [], "errors of the page");

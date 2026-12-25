@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/wallter/a2p2/internal/addrbook"
@@ -98,6 +100,11 @@ func start(t *testing.T, seed byte, admin **Machine) *Machine {
 	t.Cleanup(func() { srv.Close() })
 	x.C = localapi.NewClient(filepath.Join(dir, "s"))
 	return x
+}
+
+// DoorListen keeps a test off the port that the door of this computer may have.
+func DoorListen(addr string) (net.Listener, error) {
+	return net.Listen("tcp", strings.Replace(addr, ":"+strconv.Itoa(node.DefaultDoorPort), ":0", 1))
 }
 
 func SockTemp() string {

@@ -25,6 +25,9 @@ function machine(name) {
     // A command that asks for a person's answer, at a terminal that says yes.
     terminal: (...args) => promisify(execFile)("python3", ["-I", join(root, "scripts/demo_pty.py"), "yes", binary, ...args],
       { cwd: home, env, timeout: 60000 }),
+    // a2p2 allow device, by a person who types the code that the phone shows.
+    allowDevice: (code, ...args) => promisify(execFile)("python3", ["-I", join(root, "scripts/demo_pty.py"), "yes", binary, "allow", "device", ...args],
+      { cwd: home, env: { ...env, DEMO_PTY_CODE: code }, timeout: 60000 }),
     send: (from, ...args) => json("send", "--as", from, ...args),
     inbox: (who, ...args) => json("inbox", ...(who === "human" ? ["--person"] : ["--as", who]), "--peek", ...args).entries,
     close() {

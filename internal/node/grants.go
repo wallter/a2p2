@@ -14,8 +14,8 @@ import (
 	"github.com/wallter/a2p2/internal/store"
 )
 
-// Remote Control's permissions (D230): which other computer of this person may
-// see and write here. Only this computer decides, for each request anew.
+// Remote Control's permissions (D230, D233): which other computer or device of
+// this person may see and write here. Only this computer decides, for each request anew.
 
 // GrantDefault is how long a grant lasts that names no time, GrantMax the most
 // a2p2 allow remote gives.
@@ -29,7 +29,8 @@ const GrantPrefix = "g_"
 
 // GrantAsk is a grant that a person asks for at a terminal.
 type GrantAsk struct {
-	Computer string // full id
+	Computer string // full id; empty for a device
+	Code     string // that a device shows (devices.go)
 	May      []string
 	Lasts    time.Duration
 }
@@ -41,7 +42,7 @@ type ConfigGrant struct {
 	Until    time.Time
 }
 
-// grantSignal tells the link when the computers that may ask here changed.
+// grantSignal tells the link and the door when who may ask here changed.
 type grantSignal struct {
 	mu   sync.Mutex
 	last []string
@@ -63,7 +64,13 @@ func (s *Surface) OfferGrant(ctx context.Context, ask GrantAsk) (until time.Time
 
 func (s *Surface) grant(ask GrantAsk, until time.Time) (store.Grant, error) {
 	g := store.Grant{Kind: store.GrantComputer, Who: nodeID(ask.Computer), Origin: store.GrantByTerminal, Created: s.m.now(), Until: until}
-	if err := s.checkComputer(g.Who); err != nil {
+	if ask.Code != "" {
+		d, err := s.devices.waiting(ask.Code, g.Created)
+		if err != nil {
+			return g, err
+		}
+		g.Kind, g.Who, g.Name = store.GrantDevice, d.who, d.name
+	} else if err := s.checkComputer(g.Who); err != nil {
 		return g, err
 	}
 	rights, err := remote.ParseRights(ask.May)
@@ -75,8 +82,8 @@ func (s *Surface) grant(ask GrantAsk, until time.Time) (store.Grant, error) {
 	case lasts <= 0:
 		return g, userErr("a permission lasts some time, for example 90d")
 	case lasts > GrantMax:
-		return g, userErr("a permission for another computer lasts at most 365 days")
-	case !s.r.SharesRoom(g.Who):
+		return g, userErr("a permission for another computer or a device lasts at most 365 days")
+	case g.Kind == store.GrantComputer && !s.r.SharesRoom(g.Who):
 		return g, codedErr(ErrorNotAllowed, "no room is shared with computer %s. Connect the two first: a2p2 invite ROOM here, a2p2 join there. "+
 			"The id must be the one that a2p2 status --fingerprint shows there", g.Who)
 	}
@@ -94,7 +101,7 @@ func (s *Surface) checkComputer(id string) error {
 }
 
 // GiveGrant stores the grant whose offer the person read. It takes the place
-// of the one that this computer had.
+// of the one that this computer had. The code of a device works once.
 func (s *Surface) GiveGrant(ctx context.Context, ask GrantAsk, until time.Time, shown string) (GrantView, error) {
 	g, err := s.grant(ask, until)
 	if err != nil {
@@ -103,11 +110,14 @@ func (s *Surface) GiveGrant(ctx context.Context, ask GrantAsk, until time.Time, 
 	if s.grantOffer(g) != shown {
 		return GrantView{}, userErr("what the permission would allow changed since it was shown; run the command again")
 	}
+	if g.Kind == store.GrantDevice && !s.devices.take(ask.Code) {
+		return GrantView{}, errNoDevice
+	}
 	g.ID = s.grantID()
 	if err := s.m.st.AddGrant(ctx, g); err != nil {
 		return GrantView{}, err
 	}
-	slog.Warn("a computer may see or write here (a2p2 allow remote)", "id", g.ID, "computer", g.Who, "may", g.May, "until", alertTime(g.Until))
+	slog.Warn("remote control: a "+g.Kind+" may see or write here", "id", g.ID, g.Kind, grantWho(g), "may", g.May, "until", alertTime(g.Until))
 	g.Rev = 1
 	return s.grantView(g), s.grantsChanged(ctx)
 }
@@ -143,9 +153,17 @@ func (s *Surface) grantOver(g store.Grant) string {
 	if g.Used.After(now) { // the clock was set back: that makes no grant longer
 		now = g.Used
 	}
+	used := g.Used
+	if used.Before(g.Created) {
+		used = g.Created
+	}
 	switch {
 	case !now.Before(g.Until):
 		return store.EndedTime
+	case g.Kind == store.GrantDevice:
+		if now.Sub(used) >= DeviceUnused {
+			return store.EndedUnused
+		}
 	// A room that is set aside may be the shared one.
 	case g.Origin == store.GrantByTerminal && !s.r.SharesRoom(g.Who) && len(s.r.Quarantined()) == 0:
 		return store.EndedNoSharedRoom
@@ -165,7 +183,7 @@ func (s *Surface) SettleGrants(ctx context.Context) error {
 
 func logEndedGrants(ended []store.Grant) {
 	for _, g := range ended {
-		slog.Warn("a computer may no longer see or write here", "id", g.ID, "computer", g.Who, "why", g.Why)
+		slog.Warn("remote control: a "+g.Kind+" may no longer see or write here", "id", g.ID, g.Kind, grantWho(g), "why", g.Why)
 	}
 }
 
@@ -209,33 +227,48 @@ func (s *Surface) DismissGrant(ctx context.Context, id string, rev int64) error 
 	return err
 }
 
-// RemoteRights is what a computer may do here at this moment: nothing without
-// an open grant whose date is not over, and nothing while no room is shared.
-func (s *Surface) RemoteRights(ctx context.Context, computer string) ([]remote.Right, error) {
+// RemoteRights is what a computer, by its full id, or a device, by the id of its
+// grant, may do here at this moment: nothing without an open grant whose date is
+// not over, and for a computer nothing while no room is shared.
+func (s *Surface) RemoteRights(ctx context.Context, who string) ([]remote.Right, error) {
 	open, err := s.m.st.OpenGrants(ctx)
 	if err != nil {
 		return nil, err
 	}
 	for _, g := range open {
-		if g.Kind == store.GrantComputer && g.Who == computer && s.inEffect(g) {
+		if asker(g) == who && s.inEffect(g) {
 			return remote.SplitRights(g.May), nil
 		}
 	}
 	return nil, nil
 }
 
+// asker is how requests and the log name who has the grant g. The id of a grant
+// is never one of a computer, which is hex and proved by its key.
+func asker(g store.Grant) string {
+	if g.Kind == store.GrantDevice {
+		return g.ID
+	}
+	return g.Who
+}
+
 func (s *Surface) inEffect(g store.Grant) bool {
-	return g.Open() && s.grantOver(g) == "" && s.r.SharesRoom(g.Who)
+	return g.Open() && s.grantOver(g) == "" && (g.Kind == store.GrantDevice || s.r.SharesRoom(g.Who))
 }
 
 // GrantedComputers lists the full ids of the computers that may do something
 // here now. SurfaceOpts.OnGrants tells when it changed.
 func (s *Surface) GrantedComputers(ctx context.Context) ([]string, error) {
+	all, err := s.granted(ctx)
+	return slices.DeleteFunc(all, func(who string) bool { return strings.HasPrefix(who, GrantPrefix) }), err
+}
+
+func (s *Surface) granted(ctx context.Context) ([]string, error) {
 	open, err := s.m.st.OpenGrants(ctx)
 	out := []string{}
 	for _, g := range open {
-		if g.Kind == store.GrantComputer && s.inEffect(g) {
-			out = append(out, g.Who)
+		if s.inEffect(g) {
+			out = append(out, asker(g))
 		}
 	}
 	slices.Sort(out)
@@ -243,7 +276,7 @@ func (s *Surface) GrantedComputers(ctx context.Context) ([]string, error) {
 }
 
 func (s *Surface) grantsChanged(ctx context.Context) error {
-	now, err := s.GrantedComputers(ctx)
+	now, err := s.granted(ctx)
 	if err != nil {
 		return err
 	}
@@ -262,7 +295,7 @@ func (s *Surface) grantsChanged(ctx context.Context) error {
 // shares no room is a stranger, who can have any number of ids: it gets no line,
 // or it could push all others out.
 func (s *Surface) NoteRemote(ctx context.Context, l remote.Line) error {
-	if l.Result == remote.CodeNotAllowed && !s.r.SharesRoom(l.Computer) {
+	if l.Result == remote.CodeNotAllowed && !strings.HasPrefix(l.Computer, GrantPrefix) && !s.r.SharesRoom(l.Computer) {
 		return nil
 	}
 	return s.m.st.NoteRemote(ctx, store.RemoteLine{At: s.m.now(), Who: l.Computer, Op: l.Op, About: l.About, Result: l.Result}, l.Result == remote.ResultOK)

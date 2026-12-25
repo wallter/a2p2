@@ -12,6 +12,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/addrbook"
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/door"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/peer"
@@ -117,11 +118,17 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 			Addrs: adv.addrsFn})
 	}
 	grants := make(chan struct{}, 1)
+	var entry *door.Door // made below, before anything runs at the same time
 	surf, err := node.OpenSurface(parent, m, rooms, node.SurfaceOpts{Name: r.cfg.Name, Joiner: joiner, Book: book,
 		Live:  sessions.New(parent, r.home).List,
 		Addrs: adv.addrsFn, Network: netw, NetworkFault: r.getFault, NotMember: x.NotMemberSince,
 		Probe: prober, Reach: reach, NotAdvertised: adv.notAdvertisedFn, AgentStatus: r.board, OnReached: sched.PeerContact,
-		OnGrants: func() { signal(grants) }, OnNetwork: func(node.Network) { signal(r.restart) }})
+		OnGrants: func() {
+			signal(grants)
+			if entry != nil {
+				entry.GrantsChanged()
+			}
+		}, OnNetwork: func(node.Network) { signal(r.restart) }})
 	if err == nil {
 		err = r.useRemoteEntries(parent, surf)
 	}
@@ -156,6 +163,8 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		side = *o.remote
 	}
 	ctl, keepLinks := newControl(r.id, book, rooms, g, usable, side)
+	others := remote.NewComputers(ctx, m.ID, ctl, surf.OtherComputers)
+	entry = r.newDoor(ctx, surf, others, g)
 	if netw.State == node.NetworkOff {
 		ctl.Close()
 	}
@@ -209,12 +218,12 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	}
 	start(func() { prune(ctx, m, r.home) })
 	start(func() { settleAllowed(ctx, surf, rooms) })
-	others := remote.NewComputers(ctx, m.ID, ctl, surf.OtherComputers)
+	start(entry.Run)
 	r.cur.Store(&handlers{
 		ui: g.wrap(web.Handler(surf, r.sessions, others)),
 		api: g.wrap(localapi.Handler(surf, localapi.Info{
 			Version: r.version, UIURL: r.uiLink, UIFault: r.uiFault, PID: os.Getpid(), Stop: r.stop, Uses: r.uses,
-			Database: databasePath(r.home), Computers: others,
+			Database: databasePath(r.home), Computers: others, Door: localapi.Door{Set: entry.Set, Status: entry.Status},
 		})),
 	})
 	slog.Info("a2p2 daemon started", "node", core.ShortNode(m.ID), "name", r.cfg.Name, "home", r.home,

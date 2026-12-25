@@ -79,7 +79,7 @@ func realDaemon(t *testing.T, name string, listen bool) *daemonForCLI {
 	ready, done := make(chan struct{}), make(chan error, 1)
 	go func() {
 		done <- daemon.RunWith(context.Background(), home, "test", daemon.RunOpts{Ready: func() { close(ready) },
-			Listen: func(string) (net.Listener, error) { return ln, nil }})
+			Listen: func(string) (net.Listener, error) { return ln, nil }, DoorListen: surfacetest.DoorListen})
 	}()
 	select {
 	case <-ready:

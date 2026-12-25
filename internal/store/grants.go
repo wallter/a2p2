@@ -9,9 +9,12 @@ import (
 	"time"
 )
 
-// GrantComputer is the kind of a grant for another computer, named by its full
-// id. A grant for a device, named by the hash of its secret, comes later.
-const GrantComputer = "computer"
+// The kinds of a grant: for another computer, named by its full id, and for a
+// device that signs in at the door, named by the hash of its secret.
+const (
+	GrantComputer = "computer"
+	GrantDevice   = "device"
+)
 
 // Where a grant came from.
 const (
@@ -23,13 +26,16 @@ const (
 const (
 	EndedNotInConfig  = "its entry in config.json is gone"
 	EndedNoSharedRoom = "it shares no room with this computer any more"
+	EndedUnused       = "it was not used for 30 days"
+	EndedSignedOut    = "it signed itself out"
 )
 
-// Grant is what one computer may do here until a date. At most one is open for
-// each computer. An ended row stays: it is how a stopped entry of the
+// Grant is what one computer or device may do here until a date. At most one is
+// open for each. An ended row stays: it is how a stopped entry of the
 // configuration file stays stopped.
 type Grant struct {
 	ID, Kind, Who string
+	Name          string // of a device: its browser and address, as it signed in
 	May           string // remote.JoinRights
 	Origin        string
 
@@ -46,12 +52,12 @@ func (g Grant) Open() bool { return g.Ended.IsZero() }
 // Shown reports whether something changed since the person dismissed it.
 func (g Grant) Shown() bool { return g.Rev > g.Dismissed }
 
-const grantCols = `id, kind, who, may, origin, created, until, used, ended, why, rev, dismissed`
+const grantCols = `id, kind, who, name, may, origin, created, until, used, ended, why, rev, dismissed`
 
 func scanGrant(rows *sql.Rows) (Grant, error) {
 	var g Grant
 	var created, until, used, ended int64
-	err := rows.Scan(&g.ID, &g.Kind, &g.Who, &g.May, &g.Origin, &created, &until, &used, &ended, &g.Why, &g.Rev, &g.Dismissed)
+	err := rows.Scan(&g.ID, &g.Kind, &g.Who, &g.Name, &g.May, &g.Origin, &created, &until, &used, &ended, &g.Why, &g.Rev, &g.Dismissed)
 	g.Created, g.Until = fromMS(created), fromMS(until)
 	if used != 0 {
 		g.Used = fromMS(used)
@@ -80,8 +86,8 @@ func addGrant(tx *sql.Tx, g Grant) error {
 	if err := endGrants(tx, g.Created, EndedReplaced, `kind = ? AND who = ?`, g.Kind, g.Who); err != nil {
 		return err
 	}
-	_, err := tx.Exec(`INSERT INTO grants (id, kind, who, may, origin, created, until) VALUES (?,?,?,?,?,?,?)`,
-		g.ID, g.Kind, g.Who, g.May, g.Origin, ms(g.Created), ms(g.Until))
+	_, err := tx.Exec(`INSERT INTO grants (id, kind, who, name, may, origin, created, until) VALUES (?,?,?,?,?,?,?,?)`,
+		g.ID, g.Kind, g.Who, g.Name, g.May, g.Origin, ms(g.Created), ms(g.Until))
 	return err
 }
 
@@ -192,7 +198,7 @@ func (s *Store) DismissGrant(ctx context.Context, id string, rev int64) error {
 // message.
 type RemoteLine struct {
 	At     time.Time
-	Who    string // the full id of the computer that asked
+	Who    string // the full id of the computer that asked, or the id of the device's grant
 	Op     string
 	About  string // a room's id or the agents written to; empty if it was about neither
 	Result string
@@ -202,7 +208,7 @@ type RemoteLine struct {
 const remoteLogKeep = 2000
 
 // NoteRemote adds a line, and with used the time of the last use of the open
-// grant of that computer.
+// grant of that computer or device.
 func (s *Store) NoteRemote(ctx context.Context, l RemoteLine, used bool) error {
 	return s.grantTx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.Exec(`INSERT INTO remote_log (at, who, op, about, result) VALUES (?,?,?,?,?)`,
@@ -212,7 +218,7 @@ func (s *Store) NoteRemote(ctx context.Context, l RemoteLine, used bool) error {
 		if _, err := tx.Exec(`DELETE FROM remote_log WHERE rowid <= (SELECT max(rowid) FROM remote_log) - ?`, remoteLogKeep); err != nil || !used {
 			return err
 		}
-		_, err := tx.Exec(`UPDATE grants SET used = max(used, ?) WHERE ended = 0 AND kind = ? AND who = ?`, ms(l.At), GrantComputer, l.Who)
+		_, err := tx.Exec(`UPDATE grants SET used = max(used, ?) WHERE ended = 0 AND (kind = ? AND who = ? OR id = ?)`, ms(l.At), GrantComputer, l.Who, l.Who)
 		return err
 	})
 }

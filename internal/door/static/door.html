@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>a2p2: sign in</title>
+<link rel="icon" href="/mark.svg">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/door.css">
+</head>
+<body>
+<div id="signin" role="main">
+  <img src="/mark.svg" width="44" height="44" alt="a2p2">
+  <h1>Sign this device in</h1>
+  <div id="ask" hidden>
+    <p>At the computer, in your own terminal, also over SSH, run:</p>
+    <p><code>a2p2 allow device</code></p>
+    <p>It asks for this code:</p>
+    <p id="code"></p>
+    <p id="left" class="sub"></p>
+  </div>
+  <p id="state" role="status">Asking the computer…</p>
+  <button id="again" type="button" hidden>Show a code</button>
+</div>
+<noscript><p>This page needs JavaScript.</p></noscript>
+<script src="/door.js"></script>
+</body>
+</html>

@@ -4,7 +4,7 @@ package store
 // from elsewhere, and the log of what they did (D230).
 const grantsStep = `
 CREATE TABLE grants (
-  id TEXT PRIMARY KEY, kind TEXT NOT NULL, who TEXT NOT NULL, may TEXT NOT NULL, origin TEXT NOT NULL,
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL, who TEXT NOT NULL, name TEXT NOT NULL, may TEXT NOT NULL, origin TEXT NOT NULL,
   created INTEGER NOT NULL, until INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0,
   ended INTEGER NOT NULL DEFAULT 0, why TEXT NOT NULL DEFAULT '',
   rev INTEGER NOT NULL DEFAULT 1, dismissed INTEGER NOT NULL DEFAULT 0);
