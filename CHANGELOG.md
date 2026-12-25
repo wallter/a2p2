@@ -19,6 +19,10 @@ nothing is ever allowed without your answer.
   "Allow once" or "Deny", after the whole text. What a2p2 cannot show whole can only be denied.
 - `a2p2 remote prompts COMPUTER` and `a2p2 remote answer COMPUTER ID`, for a person at a terminal.
 - `a2p2 remote log` says who answered, never the text.
+- A server or a bot joins a room by a script: `a2p2 join --person --no-wait < FILE`, with no terminal and
+  no question. The room's admin decides as before, and joining gives no right to control a computer.
+- Recipe [incident room](recipes/incident-room.md): a bot on a server asks the agents on your computers.
+- `a2p2 status` and `a2p2 doctor` say why a join was declined or expired, for a week.
 
 ### Changed
 

@@ -187,6 +187,7 @@ new entries.
 | D233 | A phone uses the page through a door of its own, as if from another computer (`a2p2 remote door`, `a2p2 allow device`) | 2026-12-24 | current | [here](#d233) |
 | D234 | A person answers permission prompts from the page or another computer (`approve`, hook, `remote prompts`, `remote answer`) | 2026-12-24 | current | [here](#d234) |
 | D235 | Prompts of Codex and OpenCode through their own servers; allow only what is shown whole | 2026-12-24 | current | [here](#d235) |
+| D236 | A server joins by `a2p2 join --person`, not by an entry in `config.json` | 2026-12-24 | current | [here](#d236) |
 | D223 | `alerts` becomes part of `doctor`; `whoami` names unanswered messages (supersedes D218 in part) | 2026-12-24 | current | [here](#d223) |
 | D222 | A copy before each upgrade, and `a2p2 backup` | 2026-12-24 | current | [here](#d222) |
 | D221 | An open MCP server replaces itself with the installed version | 2026-12-24 | current | [here](#d221) |
@@ -4638,3 +4639,17 @@ kind is deny only. Codex keeps `additionalPermissions` from stable clients, so c
 **Rejected.** Staying joined to every thread: Codex then never unloads it, and all output comes here. `experimentalApi`: may change without
 notice, and brings more kinds of requests. The version as the test of what is understood: the server updates itself, 0.178.0 to 0.180.0 in one trial.
 **Revisit if** Codex tells stable clients the rights, or lets one read a pending request without joining.
+
+<a id="d236"></a>
+## D236. A server joins by `a2p2 join --person`, not by an entry in config.json (2026-12-24)
+
+**What.** Away from a terminal, `join --person` takes the invite from standard input, turns networking on to connect out only and
+accepts without a question. It is refused in an agent's shell and for an invite that makes an admin. `status` counts it. An invite
+whose join is complete here answers "joined", exit 0.
+**Why now.** Bots and servers without a person should reach the agents on people's computers, and only the yes at the joining side was
+missing: at the admin's side a permission given before (D98) already works.
+**Rejected.** An entry `join` in `config.json`: an invite lives 30 minutes and works once, so an entry read at every start would nearly
+always hold a dead secret, and the daemon would need its own retries and a place for errors. A command gives its error to the script that
+ran it. `allow setup --join --person`: two commands, and the admin's id for what the invite already names. Taking an admin's invite:
+nobody would have seen it.
+**Revisit if** servers must join where only a config file can be given, or invites live much longer.

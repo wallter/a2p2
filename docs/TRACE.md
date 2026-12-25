@@ -70,6 +70,7 @@ the exact versions used in end-to-end runs.
 | I4 | partly | 1 | `TestLinuxReleaseNeedsNoDynamicLoader`, `TestPlatformImportsNeedReviewWhenTheyChange`. `make licences` and `scripts/release-test.sh` check dependencies and builds. A fully static executable on every system is not shown: Windows and macOS builds use native imports by design. |
 | I5 | partly | 2 | `TestAFreshHomeIsAtTheBaselineAndReopens`, `TestADatabaseFromBeforeVersion3IsRefusedAndLeftAsItWas`, `TestInspectSchemaNeverMigratesOrCreatesALog`. `make demo-test` with a previous build and the install tests cover upgrades. The release workflow's two-job form has not run yet. |
 | I6 | partly | 1 | [`make offline-test`](TESTING.md#optional-checks) traces a session with networking off (no IP traffic) and the two-machine demo (loopback only), and checks that the executable is unchanged. Other platforms, delayed activity and networks beyond loopback are not tested. |
+| I7 | partly | 6 | `TestAServerJoinsByAScriptAndGetsNoRemoteRights`, `TestAScriptedJoinIsRefusedInAnAgentsShellAndForAnAdmin`, `TestStatusAndDoctorSayWhyAScriptedJoinWasRefused`. Tried without a terminal on one Linux computer; not in a container of its own. |
 | L1 | met | 5 | `TestASendWithAFileWaitsForThePersonAndTheReaderFetchesIt`, `TestAnAgentMayNotFetchAFileItWasNotShown`, `TestImplementationAgreesWithTheModelOnAttachmentSchedules` |
 
 Principles P1–P6 are not rows. The limits of section 6 have their own table
