@@ -22,7 +22,7 @@ function machine(name) {
   const cli = (...args) => run({}, args);
   const json = (...args) => JSON.parse(cli(...args, "--json"));
   return {
-    home, env, cli, json,
+    home, env, binary, cli, json,
     // A command in the shell of one session of Claude Code.
     within: (session, ...args) => run({ CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: session }, args),
     // A command that asks for a person's answer, at a terminal that says yes.
