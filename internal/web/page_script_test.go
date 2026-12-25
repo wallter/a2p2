@@ -314,7 +314,7 @@ func TestPageScriptHistoryVersionAndReceipts(t *testing.T) {
 	now := time.Now().Truncate(time.Millisecond)
 	e, alice := fileSurface(t, node.MachineOpts{Now: func() time.Time { return now }})
 	st, room := e.st, e.s.LocalRoom()
-	handler := Handler(e.s, e.ss, nil)
+	handler := Handler(e.s, e.ss, nil, nil)
 	get := func(path string, out any) {
 		t.Helper()
 		r := httptest.NewRequest("GET", "http://localhost/api/"+path+"?room="+room, nil)

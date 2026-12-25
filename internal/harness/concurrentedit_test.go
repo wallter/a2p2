@@ -172,6 +172,7 @@ func TestNoHarnessIsApprovedAnyToolByDefault(t *testing.T) {
 					if strings.HasSuffix(p, "/plugins/a2p2/__init__.py") { // it only asks Hermes for the state
 						v = strings.NewReplacer("tools.approval", "", "is_approval_bypass_active", "", "bypassPermissions", "", "permission_mode", "").Replace(v)
 					}
+					v = strings.ReplaceAll(v, PromptEvent, "") // its hook only passes on what a person chose
 					for _, w := range []string{"approv", "allow", "permission", "trust"} {
 						if strings.Contains(strings.ToLower(v), w) {
 							t.Errorf("dry=%v: %s holds %q:\n%s", dry, p, w, v)

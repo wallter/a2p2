@@ -123,7 +123,7 @@ func (h *hookFile) set(event string, want bool, o Options) (bool, error) {
 		switch {
 		case ours == 0:
 			keep = append(keep, e)
-		case want && !current && ours == 1 && other == 0 && cs[0] == cmd && (!slices.Contains(h.spec.wake, event) || slices.ContainsFunc(claudeHooks(e), h.canWake)):
+		case want && !current && ours == 1 && other == 0 && cs[0] == cmd && h.works(event, e):
 			current = true
 			keep = append(keep, e)
 		case other == 0:
@@ -161,6 +161,17 @@ func (h *hookFile) set(event string, want bool, o Options) (bool, error) {
 		h.evs[event], _ = json.Marshal(keep)
 	}
 	return true, nil
+}
+
+// works reports whether our entry of an event has all that a waiting hook needs.
+func (h *hookFile) works(event string, entry json.RawMessage) bool {
+	switch {
+	case slices.Contains(h.spec.wake, event):
+		return slices.ContainsFunc(claudeHooks(entry), h.canWake)
+	case event == h.spec.asks:
+		return slices.ContainsFunc(claudeHooks(entry), h.canAsk)
+	}
+	return true
 }
 
 func (h *hookFile) encode() ([]byte, error) {
@@ -221,11 +232,15 @@ func (h *hookFile) entry(event string, o Options) (cmd string, entry any) {
 	obj := map[string]any{"type": "command", "command": cmd, "timeout": 5}
 	if slices.Contains(h.spec.wake, event) {
 		cmd = wakeExec + hookCmd(h.spec.name, WakeEvent, o)
-		obj = map[string]any{"type": "command", "command": cmd, "timeout": wakeHookSeconds, "asyncRewake": true}
+		obj = map[string]any{"type": "command", "command": cmd, "timeout": waitHookSeconds, "asyncRewake": true}
 		if h.spec.name == "codex" {
 			delete(obj, "asyncRewake")
 			obj["async"] = true
 		}
+	}
+	if event == h.spec.asks {
+		cmd = wakeExec + cmd
+		obj["command"], obj["timeout"] = cmd, waitHookSeconds
 	}
 	if !h.spec.named {
 		return cmd, map[string]any{"hooks": []any{obj}}
@@ -247,6 +262,9 @@ func (h *hookFile) preview(events []string, o Options) []string {
 	does := "The " + h.spec.first + " hook tells the agent of unread mail when a turn starts."
 	if len(h.spec.wake) > 0 {
 		does += " The wake hook waits while the session is idle and starts a turn when mail arrives (\"wake\": \"off\" in a2p2's config.json turns that off)."
+	}
+	if h.spec.asks != "" {
+		does += " The " + h.spec.asks + " hook lets you answer a permission prompt from the a2p2 page or from another computer that you gave the right to; it decides nothing by itself."
 	}
 	return append(lines, does)
 }

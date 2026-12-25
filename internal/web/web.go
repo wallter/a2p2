@@ -22,6 +22,7 @@ import (
 
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/prompts"
 	"github.com/wallter/a2p2/internal/remote"
 )
 
@@ -45,12 +46,14 @@ type server struct {
 	looks node.PageMemo
 	// others are the computers that can be controlled from here.
 	others *remote.Computers
+	// board holds the open permission prompts.
+	board *prompts.Board
 }
 
 func sameOrigin(r *http.Request) bool { return r.Header.Get("Origin") == "http://"+r.Host }
 
-func Handler(s *node.Surface, ss *Sessions, others *remote.Computers) http.Handler {
-	return (&server{s: s, ss: ss, others: others, snapSem: make(chan struct{}, maxSnapshots)}).handler()
+func Handler(s *node.Surface, ss *Sessions, others *remote.Computers, board *prompts.Board) http.Handler {
+	return (&server{s: s, ss: ss, others: others, board: board, snapSem: make(chan struct{}, maxSnapshots)}).handler()
 }
 
 func (sv *server) handler() http.Handler {
@@ -62,6 +65,7 @@ func (sv *server) handler() http.Handler {
 	mux.HandleFunc("POST /api/seen", sv.api(sv.seen))
 	mux.HandleFunc("POST /api/ack", sv.api(sv.ack))
 	mux.HandleFunc("POST /api/sent/seen", sv.api(sv.seenSent))
+	mux.HandleFunc("POST /api/answer", sv.api(sv.answerPrompt))
 	mux.HandleFunc("GET /api/file", sv.raw(sv.file))
 	mux.HandleFunc("GET /api/remote", sv.api(sv.computers))
 	mux.HandleFunc("GET /api/remote/{computer}/{op}", sv.api(sv.elsewhere))
@@ -135,6 +139,7 @@ func (sv *server) allowed(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	w.Header().Set(RunHeader, run)
+	sv.board.PageUsed()
 	if r.Method == http.MethodPost {
 		return JSONBody(w, r)
 	}

@@ -49,6 +49,7 @@ func Calls(s *node.Surface, info Info) CallTable {
 	remoteRoutes(calls, s)
 	computerRoutes(calls, info.Computers)
 	doorRoute(calls, info.Door)
+	promptRoute(calls, info.Claude)
 	roomRoutes(calls, s)
 	statusRoutes(calls, s, info)
 	return calls

@@ -58,7 +58,7 @@ func TestAllowRemoteFromTheYesToTheLogAndTheStop(t *testing.T) {
 			t.Errorf("shown before the yes, without %q:\n%s", w, shown)
 		}
 	}
-	serve := remote.NewServe(localapi.RemoteHost(d.s, "t"))
+	serve := remote.NewServe(localapi.RemoteHost(d.s, "t", nil))
 	send := func() remote.Reply {
 		return serve(ctx, other, remote.Request{Op: "send", Key: "k", Args: []byte(`{"text":"words of the person"}`)})
 	}

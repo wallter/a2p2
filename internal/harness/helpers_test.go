@@ -109,8 +109,8 @@ func count(t *testing.T, p, name string) int {
 	return strings.Count(string(b), strings.TrimSpace(marker(name)))
 }
 
-// ownHooks is how many hooks install writes: Claude Code also gets the wake hook.
-func ownHooks(name string) int { return 1 + len(specs[name].wake) }
+// ownHooks is how many hooks install writes.
+func ownHooks(name string) int { return len(hookEvents(specs[name])) }
 
 func seed(t *testing.T, name string, o Options) string {
 

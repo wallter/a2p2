@@ -50,7 +50,7 @@ type Card struct {
 }
 
 // Board holds the open prompts of all programs. The programs are watched only
-// while somebody could answer.
+// while somebody could answer. A nil *Board has none.
 type Board struct {
 	granted func() bool // whether another computer may answer here now
 	sources []Source
@@ -72,8 +72,8 @@ type entry struct {
 }
 
 type ended struct {
-	id string
-	as Outcome
+	card Card // without its text
+	as   Outcome
 }
 
 // NewBoard makes the Board of a daemon; it shows nothing before Run.
@@ -83,6 +83,9 @@ func NewBoard(granted func() bool, sources ...Source) *Board {
 
 // PageUsed says that the person's page of this computer asked for something.
 func (b *Board) PageUsed() {
+	if b == nil {
+		return
+	}
 	b.mu.Lock()
 	began := b.now().Sub(b.page) >= PageUse
 	b.page = b.now()
@@ -221,7 +224,9 @@ func (b *Board) end(e *entry, as Outcome) {
 		return
 	}
 	b.open = slices.Delete(b.open, i, i+1)
-	b.past = append(b.past, ended{e.ID, as})
+	card := e.Card
+	card.Text = ""
+	b.past = append(b.past, ended{card, as})
 	b.past = b.past[max(0, len(b.past)-maxPast):]
 	b.change++
 }
@@ -229,6 +234,9 @@ func (b *Board) end(e *entry, as Outcome) {
 // Open lists the open prompts, the one that waits longest first. version is
 // another text after any change, and empty if there are none.
 func (b *Board) Open() (cards []Card, version string) {
+	if b == nil {
+		return nil, ""
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for _, e := range b.open {
@@ -242,17 +250,20 @@ func (b *Board) Open() (cards []Card, version string) {
 }
 
 // Answer gives a person's answer to the prompt id whose Hash was shown. The first
-// one counts; card is what was answered, for the log.
+// one counts; card says for the log what was answered, a late one without its text.
 func (b *Board) Answer(ctx context.Context, id, shown string, v Verdict) (card Card, as Outcome, err error) {
 	if v != Once && v != Deny {
 		return card, "", ErrVerdict
+	}
+	if b == nil {
+		return card, Gone, nil
 	}
 	b.mu.Lock()
 	i := slices.IndexFunc(b.open, func(e *entry) bool { return subtle.ConstantTimeCompare([]byte(e.ID), []byte(id)) == 1 })
 	if i < 0 {
 		as = Gone
-		if j := slices.IndexFunc(b.past, func(p ended) bool { return p.id == id }); j >= 0 {
-			as = b.past[j].as
+		if j := slices.IndexFunc(b.past, func(p ended) bool { return p.card.ID == id }); j >= 0 {
+			card, as = b.past[j].card, b.past[j].as
 		}
 		b.mu.Unlock()
 		return card, as, nil
@@ -291,7 +302,7 @@ func (b *Board) became(id string, as Outcome) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for i := range b.past {
-		if b.past[i].id == id {
+		if b.past[i].card.ID == id {
 			b.past[i].as = as
 		}
 	}

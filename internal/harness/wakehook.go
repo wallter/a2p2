@@ -13,11 +13,11 @@ import (
 // others start it (plugins/). How it starts the turn: cmd/a2p2/hookwake.go.
 const WakeEvent = "Wake"
 
-// wakeExec makes the hook replace the shell Claude Code runs it in, so that
+// wakeExec makes a hook that waits replace the shell Claude Code runs it in, so that
 // its parent is Claude Code and it notices when that is gone.
 const wakeExec = "exec "
 
-const wakeHookSeconds = 7 * 24 * 60 * 60 // the longest a2p2 waits anywhere
+const waitHookSeconds = 7 * 24 * 60 * 60 // the longest a2p2 waits anywhere
 
 // Wakes is the one rule for whether mail may start a turn in a session: not
 // with "wake": "off", and never one that nobody watches (claude -p does not end
@@ -42,5 +42,5 @@ func (h *hookFile) canWake(k claudeHook) bool {
 	if h.spec.name == "codex" {
 		background = k.Async
 	}
-	return k.Type == "command" && background && k.Timeout == wakeHookSeconds && strings.HasSuffix(k.Command, " "+WakeEvent)
+	return k.Type == "command" && background && k.Timeout == waitHookSeconds && strings.HasSuffix(k.Command, " "+WakeEvent)
 }

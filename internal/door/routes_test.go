@@ -64,12 +64,37 @@ func TestNoCallOfTheLocalPageIsReachedThroughTheDoor(t *testing.T) {
 		}
 		for _, op := range remote.Ops {
 			m, body := "GET", any(nil)
+			if op.Acts {
+				m, body = "POST", map[string]any{"agent": "x"}
+			}
 			if op.Needs == remote.Write {
-				m, body = "POST", map[string]any{"key": "k", "agent": "x"}
+				body = map[string]any{"key": "k", "agent": "x"}
 			}
 			if c, b := p.do(m, at(op.Name)+"?agent=x", body); c != 400 || !strings.Contains(b, "cannot set") {
 				t.Errorf("%s with a field it does not have: %d %s", op.Name, c, b)
 			}
+		}
+	}
+}
+
+func TestAPhoneAnswersNoPrompt(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	p, _ := e.signedIn("see", "write")
+	for _, at := range []func(string) string{e.here, e.there} {
+		for m, op := range map[string]string{"GET": "prompts", "POST": "answer"} {
+			var body any
+			if m == "POST" {
+				body = map[string]any{"id": "p1", "hash": "x", "verdict": "once"}
+			}
+			if c, b := p.do(m, at(op), body); c != http.StatusForbidden || !strings.Contains(b, "cannot be answered from a phone") {
+				t.Errorf("%s: %d %s", op, c, b)
+			}
+		}
+	}
+	for _, q := range e.far.calls {
+		if q.Op == "prompts" || q.Op == "answer" {
+			t.Errorf("%s went out to the other computer", q.Op)
 		}
 	}
 }

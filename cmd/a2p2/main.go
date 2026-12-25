@@ -189,6 +189,10 @@ func run(ctx context.Context, name string, args []string) (err error) {
 			cfg.Wake = daemon.WakeOff
 		}
 		cl := daemon.Client(c.home)
+		if *ev == harness.PromptEvent {
+			c.hookPrompt(cl, *h)
+			return nil
+		}
 		if *ev == harness.WakeEvent {
 			in := c.hookInput()
 			agent, session := c.hookAgent(cl, *h, cfg.Wake, in)

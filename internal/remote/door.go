@@ -30,6 +30,9 @@ func (d *Door) Do(ctx context.Context, device, computer string, q Request) (json
 		return func(ctx context.Context, a Ask) (Done, error) { return d.elsewhere(ctx, computer, op, a) }
 	})
 	if r.Code == CodeNotAllowed && r.Error == notAllowed.Error {
+		if op, _ := Find(q.Op); op.Needs == Approve {
+			return nil, &Refused{CodeNotAllowed, "a permission prompt cannot be answered from a phone or tablet"}
+		}
 		return nil, &Refused{CodeNotAllowed, "this device may read here, not write"}
 	}
 	if r.Code != "" {
@@ -70,6 +73,9 @@ func lessRights(status json.RawMessage, may []Right) (json.RawMessage, error) {
 		return nil, err
 	}
 	_ = json.Unmarshal(all["may"], &there)
+	if !slices.Contains(may, Approve) {
+		delete(all, "prompts")
+	}
 	var err error
 	if all["may"], err = json.Marshal(both(there, may)); err != nil {
 		return nil, err

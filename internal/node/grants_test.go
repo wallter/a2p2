@@ -78,7 +78,6 @@ func TestAGrantNeedsASharedRoomAFullIDAndKnownRights(t *testing.T) {
 		"a short id":        {Computer: b.id[:12], May: see},
 		"its own id":        {Computer: a.id, May: see},
 		"an unknown right":  {Computer: b.id, May: []string{"see", "admin"}},
-		"approve, not yet":  {Computer: b.id, May: []string{"see", "write", "approve"}},
 		"write without see": {Computer: b.id, May: []string{"write"}},
 		"no right":          {Computer: b.id},
 	} {
@@ -225,13 +224,13 @@ func TestTheLinkHearsWhenTheComputersThatMayAskChange(t *testing.T) {
 	a.grant(b.id, 0, "see")
 	want("given", 1, b.id)
 	a.grant(b.id, 0, "see", "write")
-	want("more rights, the same computer", 1, b.id)
+	want("more rights, the same computer", 2, b.id)
 	if err := a.s.SettleGrants(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	want("nothing new", 1, b.id)
+	want("nothing new", 2, b.id)
 	a.stopAll()
-	want("stopped", 2)
+	want("stopped", 3)
 }
 
 func TestAGrantIsShownUntilItIsDismissedAndAgainWhenItEnds(t *testing.T) {
@@ -272,5 +271,33 @@ func TestARefusedStrangerGetsNoLineInTheLog(t *testing.T) {
 	}
 	if ls, err := a.s.RemoteLog(t.Context()); err != nil || len(ls) != 1 || ls[0].ID != b.id {
 		t.Fatalf("%+v %v", ls, err)
+	}
+}
+
+func TestTheRightToAnswerPromptsIsGivenByNameToAComputerOnly(t *testing.T) {
+	t.Parallel()
+	clock, a, b, _ := sharing(t)
+	may := func(want bool) {
+		t.Helper()
+		if got, err := a.s.SomebodyMay(t.Context(), remote.Approve); err != nil || got != want {
+			t.Fatalf("somebody may approve: %v %v", got, err)
+		}
+	}
+	a.grant(b.id, 0, "see", "write")
+	may(false)
+	_, text, err := a.s.OfferGrant(t.Context(), GrantAsk{Computer: b.id, May: []string{"approve"}})
+	if err != nil || !strings.Contains(text, "read all your sessions and messages here and answer the permission prompts of your agents") ||
+		!strings.Contains(text, grantAnswers) || strings.Contains(text, "write as you") {
+		t.Fatalf("%v\n%s", err, text)
+	}
+	a.grant(b.id, time.Hour, "approve")
+	a.wantRights("approve brings see, not write", b.id, remote.See, remote.Approve)
+	may(true)
+	*clock = clock.Add(2 * time.Hour)
+	may(false)
+	a.s.AskDevice("some hash", "phone")
+	code, _, _ := a.s.WaitingDevice("some hash")
+	if _, _, err := a.s.OfferGrant(t.Context(), GrantAsk{Code: code, May: []string{"see", "approve"}}); err == nil || !strings.Contains(err.Error(), "phone or tablet") {
+		t.Fatalf("a device: %v", err)
 	}
 }

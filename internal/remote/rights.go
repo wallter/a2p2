@@ -13,10 +13,11 @@ type Right string
 const (
 	See     Right = "see"     // what the page here shows its person
 	Write   Right = "write"   // messages, as the person here
-	Approve Right = "approve" // permission prompts; no operation needs it yet, so nobody can give it
+	Approve Right = "approve" // permission prompts: see them and answer each, once; never given unless named
 )
 
-// ParseRights checks what a person gave, and returns it in one order.
+// ParseRights checks what a person gave, and returns it in one order. Approve
+// brings see with it, not write.
 func ParseRights(words []string) ([]Right, error) {
 	given := map[Right]bool{}
 	for _, w := range words {
@@ -24,15 +25,15 @@ func ParseRights(words []string) ([]Right, error) {
 		case See, Write:
 			given[r] = true
 		case Approve:
-			return nil, fmt.Errorf(`"approve" cannot be given yet: this version of a2p2 lets another computer see and write`)
+			given[r], given[See] = true, true
 		default:
-			return nil, fmt.Errorf(`%.40q is not a right: give "see", or "see" and "write"`, w)
+			return nil, fmt.Errorf(`%.40q is not a right: give "see", "write" or "approve"`, w)
 		}
 	}
 	if !given[See] {
 		return nil, fmt.Errorf(`"see" is missing: it is the least another computer can get, and "write" goes with it`)
 	}
-	return slices.DeleteFunc([]Right{See, Write}, func(r Right) bool { return !given[r] }), nil
+	return slices.DeleteFunc([]Right{See, Write, Approve}, func(r Right) bool { return !given[r] }), nil
 }
 
 // JoinRights and SplitRights are the stored form.

@@ -128,7 +128,13 @@ func ourCommand(name string, entries []json.RawMessage) (found string) {
 	return found
 }
 
-func hookEvents(sp spec) []string { return append([]string{sp.first}, sp.wake...) }
+func hookEvents(sp spec) []string {
+	all := append([]string{sp.first}, sp.wake...)
+	if sp.asks != "" {
+		all = append(all, sp.asks)
+	}
+	return all
+}
 
 func mcpAdd(name string, o Options) []string {
 	args := append([]string{"mcp", "add"}, specs[name].add...)

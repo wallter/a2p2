@@ -17,6 +17,7 @@ import (
 	"github.com/wallter/a2p2/internal/core"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/remote"
+	"github.com/wallter/a2p2/internal/sessions"
 )
 
 type Empty struct{}
@@ -42,6 +43,8 @@ type Info struct {
 	// Computers are those that can be controlled from here; nil: none.
 	Computers *remote.Computers
 	Door      Door
+	// Claude takes the permission prompts from the hook of Claude Code; nil: none.
+	Claude *sessions.ClaudePrompts
 	// Database is the path of the database.
 	Database string
 

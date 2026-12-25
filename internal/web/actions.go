@@ -62,3 +62,15 @@ func (sv *server) seenSent(r *http.Request) (any, error) {
 	}
 	return localapi.Empty{}, sv.s.SeenSentAlone(r.Context(), in.Requests)
 }
+
+// answerPrompt takes an answer only from the page itself, by its exact Origin.
+func (sv *server) answerPrompt(r *http.Request) (any, error) {
+	if !sameOrigin(r) {
+		return nil, errOrigin
+	}
+	var in localapi.PromptAnswer
+	if err := Decode(r, &in); err != nil {
+		return nil, err
+	}
+	return localapi.AnswerPromptHere(r.Context(), sv.s, sv.board, in)
+}

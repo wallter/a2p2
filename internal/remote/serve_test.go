@@ -38,7 +38,7 @@ func (f *fake) serve() Serve {
 
 func newFake() *fake {
 	return &fake{now: time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC), result: "x", rights: map[string][]Right{
-		"reader": {See}, "writer": {See, Write}, "later": {"admin", Approve}}}
+		"reader": {See}, "writer": {See, Write}, "approver": {See, Approve}, "later": {"admin"}}}
 }
 
 func TestEveryRefusalForWantOfARightIsTheSamePlainOne(t *testing.T) {
@@ -47,7 +47,8 @@ func TestEveryRefusalForWantOfARightIsTheSamePlainOne(t *testing.T) {
 	serve := f.serve()
 	for _, c := range []struct{ from, op string }{
 		{"stranger", "status"}, {"stranger", "send"}, {"stranger", "confirm"}, {"", "status"},
-		{"reader", "send"}, {"reader", "ack"}, {"later", "status"}, {"later", "send"},
+		{"reader", "send"}, {"reader", "ack"}, {"reader", "prompts"}, {"writer", "prompts"}, {"writer", "answer"},
+		{"approver", "send"}, {"later", "prompts"}, {"later", "status"}, {"later", "send"},
 	} {
 		if r := serve(t.Context(), c.from, Request{Op: c.op, Key: "k"}); r.Code != CodeNotAllowed || r.Error != "not allowed" || r.Result != nil {
 			t.Errorf("%s asks %s: %+v", c.from, c.op, r)
@@ -88,8 +89,8 @@ func TestOnlyTheListedOperationsAndFieldsAreTaken(t *testing.T) {
 func TestEveryOperationHasARightAndNoneIsADecisionOfThePage(t *testing.T) {
 	t.Parallel()
 	for i, op := range Ops {
-		if op.Needs != See && op.Needs != Write {
-			t.Errorf("%s needs %q", op.Name, op.Needs)
+		if op.Needs != See && op.Needs != Write && op.Needs != Approve || op.Needs == Write && !op.Acts || op.Needs == See && op.Acts {
+			t.Errorf("%s needs %q, acts %v", op.Name, op.Needs, op.Acts)
 		}
 		for _, no := range []string{"confirm", "file", "dismiss", "allow", "permission", "net", "invite", "join", "seen", "ui", "stop"} {
 			if strings.Contains(op.Name, no) {

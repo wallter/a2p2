@@ -77,6 +77,9 @@ func (s *Surface) grant(ask GrantAsk, until time.Time) (store.Grant, error) {
 	if err != nil {
 		return g, userErr("%s", err.Error())
 	}
+	if g.Kind == store.GrantDevice && slices.Contains(rights, remote.Approve) {
+		return g, userErr("a phone or tablet cannot be let answer permission prompts in this version; another computer of yours can: a2p2 allow remote")
+	}
 	g.May = remote.JoinRights(rights)
 	switch lasts := until.Sub(g.Created); {
 	case lasts <= 0:
@@ -262,22 +265,36 @@ func (s *Surface) GrantedComputers(ctx context.Context) ([]string, error) {
 }
 
 func (s *Surface) granted(ctx context.Context) ([]string, error) {
-	open, err := s.m.st.OpenGrants(ctx)
+	open, err := s.grantsInEffect(ctx)
 	out := []string{}
 	for _, g := range open {
-		if s.inEffect(g) {
-			out = append(out, asker(g))
-		}
+		out = append(out, asker(g))
 	}
 	slices.Sort(out)
 	return out, err
 }
 
+func (s *Surface) grantsInEffect(ctx context.Context) ([]store.Grant, error) {
+	open, err := s.m.st.OpenGrants(ctx)
+	return slices.DeleteFunc(open, func(g store.Grant) bool { return !s.inEffect(g) }), err
+}
+
+// SomebodyMay reports whether a computer or device has the right now.
+func (s *Surface) SomebodyMay(ctx context.Context, right remote.Right) (bool, error) {
+	open, err := s.grantsInEffect(ctx)
+	return slices.ContainsFunc(open, func(g store.Grant) bool { return slices.Contains(remote.SplitRights(g.May), right) }), err
+}
+
 func (s *Surface) grantsChanged(ctx context.Context) error {
-	now, err := s.granted(ctx)
+	open, err := s.grantsInEffect(ctx)
 	if err != nil {
 		return err
 	}
+	now := []string{}
+	for _, g := range open {
+		now = append(now, asker(g)+" "+g.May)
+	}
+	slices.Sort(now)
 	w := &s.grants
 	w.mu.Lock()
 	changed := !slices.Equal(now, w.last)
@@ -296,5 +313,5 @@ func (s *Surface) NoteRemote(ctx context.Context, l remote.Line) error {
 	if l.Result == remote.CodeNotAllowed && !strings.HasPrefix(l.Computer, GrantPrefix) && !s.r.SharesRoom(l.Computer) {
 		return nil
 	}
-	return s.m.st.NoteRemote(ctx, store.RemoteLine{At: s.m.now(), Who: l.Computer, Op: l.Op, About: l.About, Result: l.Result}, l.Result == remote.ResultOK)
+	return s.m.st.NoteRemote(ctx, store.RemoteLine{At: s.m.now(), Who: l.Computer, Op: l.Op, About: l.About, Result: l.Result}, l.Did())
 }

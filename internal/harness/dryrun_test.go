@@ -34,7 +34,7 @@ func TestTheDryRunShowsTheHookEntriesItWouldWrite(t *testing.T) {
 		if err := json.Unmarshal(b, &doc); err != nil {
 			t.Fatal(err)
 		}
-		for _, event := range append([]string{specs[name].first}, specs[name].wake...) {
+		for _, event := range hookEvents(specs[name]) {
 			_, line, found := strings.Cut(rep, "\n  "+event+": ")
 			line, _, _ = strings.Cut(line, "\n")
 			var want any

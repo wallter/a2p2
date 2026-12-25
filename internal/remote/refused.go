@@ -32,6 +32,8 @@ func (c *Computers) refused(k Known, q Request, r Reply, err error) *Refused {
 		state = StateUnreachable
 	case r.Code == CodeNotAllowed && op.Needs == Write:
 		return &Refused{CodeNotAllowed, k.Shown() + " lets this computer read, not write"}
+	case r.Code == CodeNotAllowed && op.Needs == Approve:
+		return &Refused{CodeNotAllowed, k.Shown() + " does not let this computer answer permission prompts. Allow it there, at a terminal: a2p2 allow remote --may see,write,approve --computer " + c.self}
 	case r.Code == CodeNotAllowed:
 		state = StateNotAllowed
 	default:

@@ -46,7 +46,7 @@ func TestAPageDrawsNoHistoryFromAnotherListenerBetweenStates(t *testing.T) {
 		if _, err := e.s.Send(e.ctx, node.SendInput{Agent: alice, Room: room.ID, Text: "hello from alice"}); err != nil {
 			t.Fatal(err)
 		}
-		real := Handler(e.s, e.ss, nil)
+		real := Handler(e.s, e.ss, nil, nil)
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if !forged || r.URL.Path != "/api/history" {
 				real.ServeHTTP(w, r)

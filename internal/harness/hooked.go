@@ -17,6 +17,7 @@ type spec struct {
 	first       string   // the event that tells of unread mail
 	named       bool     // events sit under a hook's name and are flat (agy.go)
 	wake        []string // the events that start the wake hook
+	asks        string   // the event of a permission prompt, where its hook may answer
 }
 
 var specs = map[string]spec{"claude": claudeSpec, "codex": codexSpec, "agy": agySpec}
@@ -101,6 +102,14 @@ func installHooked(name string, o Options) (string, error) {
 			rep = append(rep, err.Error()+", so mail does not wake an idle session")
 		case c:
 			changed = append(changed, event)
+		}
+	}
+	if h.spec.asks != "" {
+		switch c, err := h.place(h.spec.asks, true, o); {
+		case err != nil:
+			rep = append(rep, err.Error()+", so permission prompts can be answered only in the session")
+		case c:
+			changed = append(changed, h.spec.asks)
 		}
 	}
 	existed := h.existed

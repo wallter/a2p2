@@ -9,6 +9,7 @@ import (
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/peer"
+	"github.com/wallter/a2p2/internal/prompts"
 	"github.com/wallter/a2p2/internal/remote"
 )
 
@@ -21,8 +22,8 @@ type remoteSide struct {
 }
 
 // newRemoteSide lets in the computers with a grant (D230).
-func newRemoteSide(s *node.Surface, version string, changed <-chan struct{}) remoteSide {
-	return remoteSide{serve: remote.NewServe(localapi.RemoteHost(s, version)), changed: changed,
+func newRemoteSide(s *node.Surface, board *prompts.Board, version string, changed <-chan struct{}) remoteSide {
+	return remoteSide{serve: remote.NewServe(localapi.RemoteHost(s, version, board)), changed: changed,
 		granted: func() []string {
 			ids, err := s.GrantedComputers(context.Background())
 			if err != nil {
@@ -52,6 +53,18 @@ func newControl(id *peer.Identity, book *addrbook.Book, rooms *node.Rooms, g *ga
 			return slices.DeleteFunc(slices.Clone(side.granted()), func(c string) bool { return !rooms.SharesRoom(c) })
 		}}.Run(ctx)
 	}
+}
+
+// newBoard makes the Board of the permission prompts. Its sources are watched
+// only while the page here is used or another computer may answer (D234).
+func newBoard(ctx context.Context, s *node.Surface, sources ...prompts.Source) *prompts.Board {
+	return prompts.NewBoard(func() bool {
+		ok, err := s.SomebodyMay(ctx, remote.Approve)
+		if err != nil && ctx.Err() == nil {
+			slog.Error("remote control: reading the permissions", "err", err)
+		}
+		return ok
+	}, sources...)
 }
 
 // signal says that something changed to whoever looks next, and does not wait.
