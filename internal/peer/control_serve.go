@@ -28,10 +28,16 @@ func (c *Control) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		c.answer(w, r, from)
 		return
 	}
-	if ok, wait := c.lim.take(from); !ok || !c.roomFor(from) {
+	ok, wait := c.lim.take(from)
+	var done func()
+	if ok {
+		done, ok = c.admit(from)
+	}
+	if !ok {
 		pullRefuse(w, &wire.PullError{Status: http.StatusTooManyRequests, Code: wire.CodeRateLimited, RetryAfter: wait})
 		return
 	}
+	defer done()
 	conn, buf, err := http.NewResponseController(w).Hijack()
 	if err != nil {
 		pullRefuse(w, wire.BadRequest("a link needs HTTP/1.1"))
