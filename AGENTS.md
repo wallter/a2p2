@@ -38,12 +38,11 @@ P is [PROTOCOL](docs/PROTOCOL.md), the numbers are sections.
 | `internal/store` | SQLite: records, logs, requests, invites, peers, read state | D5, P8 |
 | `internal/node` | Behaviour: `Machine`, `Rooms`, `Joiner`, `JoinServer`, `Exchange`, `Scheduler`, `Surface` | pull D4 P4; inbox, views D6 P7; join, invites, permissions D7 P5; addresses D11; files D12 P10 |
 | `internal/peer` | Machine key and pinned mutual TLS for `/p/v3/join`, `/p/v3/pull` and `/p/v3/control` | P4, P5 |
-| `internal/remote` | Remote control: its types and limits, and the keeper of the links; no HTTP, TLS or SQL | P4c |
+| `internal/remote` | Remote Control: the closed list of what another computer can ask, `Serve`, which checks the right for each request, the other computers as seen from here, and the keeper of the links; no HTTP, TLS or SQL | D13, P4c |
 | `internal/localapi` | JSON over HTTP on the Unix socket, server and client | P7 |
 | `internal/mcpshim` | Stdio MCP server on the local API | D6, P6 |
 | `internal/harness` | Install, uninstall, hooks and doctor per harness | [HARNESSES](docs/HARNESSES.md) |
 | `internal/sessions` | Which agent sessions are open on this computer and what each does: one adapter for each harness | D6e |
-| `internal/remote` | Remote Control: the closed list of what another computer can ask, and `Serve`, which checks the right for each request; pure | D13 |
 | `internal/web`, `internal/daemon` | Loopback page; the daemon that assembles the rest | D6, D11 |
 | `internal/archtest` | Checks of the rules below | |
 | `internal/model/delivery` | Model of the delivery rules, for tests only | its [FINDINGS](internal/model/delivery/FINDINGS.md) |

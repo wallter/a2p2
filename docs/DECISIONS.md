@@ -183,6 +183,7 @@ new entries.
 | D229 | `a2p2 sessions` lists the open agent sessions of this computer (command, call, package) | 2026-12-24 | current | [here](#d229) |
 | D230 | Another computer sees and writes here only under a grant (tables, commands, config key, operations) | 2026-12-24 | current | [here](#d230) |
 | D231 | Remote control has a path of its own, in both directions (`/p/v3/control`, link, limits) | 2026-12-24 | current | [here](#d231) |
+| D232 | Another computer is used through the daemon here, one page for one computer (`a2p2 remote`, `/api/remote`) | 2026-12-24 | current | [here](#d232) |
 | D223 | `alerts` becomes part of `doctor`; `whoami` names unanswered messages (supersedes D218 in part) | 2026-12-24 | current | [here](#d223) |
 | D222 | A copy before each upgrade, and `a2p2 backup` | 2026-12-24 | current | [here](#d222) |
 | D221 | An open MCP server replaces itself with the installed version | 2026-12-24 | current | [here](#d221) |
@@ -4577,3 +4578,18 @@ ids, a queue, rules for late and repeated replies, and a new request each minute
 on the pulls' connection: a big reply would stand in front of messages. Repeating a call by itself: only the
 one that asked knows whether it may be done twice.
 **Revisit if** a network between two computers breaks connections that stay open, or a call must stream.
+
+<a id="d232"></a>
+## D232. Another computer is used through the daemon here, one page for one computer (2026-12-24)
+
+**What.** The daemon asks the computers of its shared rooms whether it may use them, only when somebody
+looks, and remembers the answer in memory (DESIGN 13b). The page gets `/api/remote` and one route that lets
+through exactly `remote.Ops`; the address names the computer and another choice loads the page anew. The
+terminal has its own commands under `a2p2 remote`; the local API has `remote/list` and `remote/ask`.
+**Why now.** The rights (D230) and the way (D231) are of no use without them.
+**Rejected.** `--on COMPUTER` for `sessions`, `history`, `inbox` and `send`: agents use these every day, so
+each would need the person's rule and a refusal of the flags that mean nothing there; the own set has one
+guard and one file. Switching the computer inside a loaded page: every draft, reply and call under way would
+need a check that it still belongs to the computer in view. Announcing or polling in the background: traffic
+that nobody asked for. An MCP tool: agents must not use the person's rights.
+**Revisit if** a phone signs in to the page of its computer, or people control more than about 50 computers.

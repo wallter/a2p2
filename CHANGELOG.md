@@ -15,6 +15,13 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - `a2p2 allow remote --computer ID` lets another computer of yours read all sessions and messages here and write as you, for 90 days
   unless `--for` says otherwise; `--may see` allows only reading. `a2p2 allow list`, `status` and the page show it, `a2p2 allow stop` ends it.
 - `config.json` can hold the same as `"remote"`, for a computer that a script sets up. `a2p2 allow stop` wins over it.
+- The page can show another computer that allowed this one (`a2p2 allow remote`, there): its
+  sessions, what waits for you, rooms, history, threads and search, and you can write and answer
+  there. Choose Computers at the left. The computer's name stands at the top, in the message box and
+  on the button that sends; drafts stay with their computer.
+- `a2p2 remote` lists those computers with their state; `a2p2 remote sessions|mail|history|send
+  COMPUTER` does the same from a terminal, also over SSH (`ssh -t`) and with `--json`.
+- An open session in Details has a button that opens the message box addressed to its agent.
 - `a2p2 remote log` shows what other computers did here: when, which, what and the result, no text.
 - Schema 30: two new tables. An older a2p2 refuses the home after the upgrade; the copy `before-upgrade-29.db` is the way back.
 
