@@ -89,9 +89,10 @@ func printAgents(out io.Writer, st localapi.Status, all bool) {
 	}
 }
 
-// printJoining says which joins still wait, and how to give one up. A join
-// labelled like a room held here is named by its id: leave takes that room first.
-func printJoining(out io.Writer, st localapi.Status) {
+// joiningLines says which joins still wait, how to give one up, and which
+// failed. A join labelled like a room held here is named by its id: leave takes
+// that room first.
+func joiningLines(st localapi.Status) (lines []string) {
 	js := st.Joining
 	held := func(name string) bool {
 		return slices.ContainsFunc(st.Rooms, func(r localapi.Room) bool { return r.Label == name }) ||
@@ -103,7 +104,13 @@ func printJoining(out io.Writer, st localapi.Status) {
 			slices.ContainsFunc(js, func(o localapi.Joining) bool { return o.Room != j.Room && o.RoomLabel == name }) {
 			name = j.Room
 		}
-		fmt.Fprintf(out, "joining  waiting to join %s, since %s; cancel: %s\n", display.EscapeDisplay(name), clock(j.Since),
-			shellLine([]string{"a2p2", "room", "leave", name}))
+		shown := display.EscapeDisplay(name)
+		if j.Failed != "" {
+			lines = append(lines, "could not join "+shown+": "+display.EscapeDisplay(j.Failed))
+			continue
+		}
+		lines = append(lines, fmt.Sprintf("waiting to join %s, since %s; cancel: %s", shown, clock(j.Since),
+			shellLine([]string{"a2p2", "room", "leave", name})))
 	}
+	return lines
 }

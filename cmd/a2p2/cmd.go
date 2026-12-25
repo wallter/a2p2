@@ -138,6 +138,8 @@ func newCmd(ctx context.Context, name string) *cmd {
 	switch name {
 	case "send", "reply", "inbox", "wait", "seen", "ack", "fetch", "history", "level", "whoami", "ui", "remote":
 		c.fs.BoolVar(c.person, "person", false, "act as the person without a terminal or in an agent's shell; status counts it")
+	case "join":
+		c.fs.BoolVar(c.person, "person", false, "join by a script, without a terminal or a question; the invite comes on standard input, and status counts it")
 	}
 	return c
 }

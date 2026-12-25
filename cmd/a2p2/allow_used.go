@@ -78,6 +78,8 @@ func allowedInvite(c *cmd, room string) (ok bool, err error) {
 	return true, err
 }
 
+const inviteOnStdin = "give the invite to a2p2 join on standard input: as an argument it shows in process lists and shell history"
+
 func allowedJoin(c *cmd, cl *localapi.Client, token string, noWait bool) (ok bool, err error) {
 	var ps localapi.PermissionsResp
 	if err := cl.Call(c.ctx, "allow/list", localapi.Empty{}, &ps); err != nil {
@@ -94,7 +96,7 @@ func allowedJoin(c *cmd, cl *localapi.Client, token string, noWait bool) (ok boo
 		return false, nil
 	}
 	if token != "" && token != "-" {
-		return true, usagef("give the invite to a2p2 join on standard input: as an argument it shows in process lists and shell history")
+		return true, usagef("%s", inviteOnStdin)
 	}
 	by, err := c.agentName()
 	if err != nil {

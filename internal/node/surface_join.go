@@ -2,22 +2,55 @@ package node
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"time"
 
 	"github.com/wallter/a2p2/internal/core"
+	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 func (s *Surface) JoinPreview(ctx context.Context, token string) (Preview, error) {
 	if s.j == nil {
 		return Preview{}, userErr("joining is not available")
 	}
+	tok, err := core.DecodeToken(token)
+	if err != nil {
+		return Preview{}, userErr("not an invite: %v", err)
+	}
+	switch rec, err := s.j.r.m.st.GetJoin(ctx, secretHash(tok.Secret)); {
+	case err == nil && rec.State != store.JoinAccepted:
+		return s.j.r.usedHere(rec)
+	case err != nil && !errors.Is(err, store.ErrNotFound):
+		return Preview{}, err
+	}
 	if err := s.dials(); err != nil {
 		return Preview{}, err
 	}
-	if _, err := core.DecodeToken(token); err != nil {
-		return Preview{}, userErr("not an invite: %v", err)
-	}
 	return s.j.JoinPreview(ctx, token)
+}
+
+// usedHere is the answer to an invite whose join ended here: State signed if
+// this machine is a member by it, otherwise why it is not.
+func (r *Rooms) usedHere(rec store.Join) (Preview, error) {
+	r.mu.Lock()
+	rl := r.rooms[rec.Room]
+	member := rl != nil && slices.Contains(rl.st.Members, r.m.ID)
+	r.mu.Unlock()
+	switch {
+	case rec.State == store.JoinSigned && member:
+		p := recordPreview(rec)
+		p.State = wire.JoinStateSigned
+		return p, nil
+	case joinFailed(rec):
+		return Preview{}, codedErr(ErrorAlreadyDone, "this invite was used on this machine already: %s", JoinRefusedText(rec.Reason))
+	}
+	return Preview{}, ErrInviteUsed
+}
+
+func joinFailed(j store.Join) bool {
+	return j.State == store.JoinRefused || j.State == store.JoinExpired || j.State == store.JoinRemoved
 }
 
 func (s *Surface) JoinAccept(ctx context.Context, token, preview string, wait time.Duration) (JoinOutcome, error) {
@@ -52,4 +85,33 @@ func (s *Surface) SeedBook(ctx context.Context) error {
 		s.book.LearnJoin(j)
 	}
 	return nil
+}
+
+// joinFailedShown is how long after its accept a failed join is in the status.
+const joinFailedShown = 7 * 24 * time.Hour
+
+// joining is the oldest unanswered join of each room this machine is not a
+// member of, and for a room without one its newest join, if that failed.
+// An older invite can still wait for a room this machine is in: cancelling that
+// join would leave the room, so it is not shown.
+func (s *Surface) joining(ctx context.Context, rooms []RoomInfo) ([]store.Join, error) {
+	js, err := s.m.st.Joins(ctx, "")
+	seen := map[string]bool{}
+	for _, r := range rooms {
+		seen[r.ID] = slices.ContainsFunc(r.Members, func(m MemberInfo) bool { return m.Node == s.m.ID })
+	}
+	var out []store.Join
+	for _, j := range js {
+		if j.State == store.JoinAccepted && !seen[j.Room] {
+			seen[j.Room] = true
+			out = append(out, j)
+		}
+	}
+	for _, j := range slices.Backward(js) {
+		if !seen[j.Room] && joinFailed(j) && s.m.now().Sub(j.Created) < joinFailedShown {
+			out = append(out, j)
+		}
+		seen[j.Room] = true
+	}
+	return out, err
 }

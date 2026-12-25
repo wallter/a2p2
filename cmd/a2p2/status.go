@@ -110,7 +110,9 @@ func status(c *cmd, all bool) error {
 		if st.Waiting > 0 {
 			fmt.Fprintf(out, "requests %d pending. Run a2p2 confirm to review.\n", st.Waiting)
 		}
-		printJoining(out, st)
+		for _, l := range joiningLines(st) {
+			fmt.Fprintln(out, "joining  "+l)
+		}
 		if len(st.Permissions) > 0 {
 			fmt.Fprintln(out, "allowed  by you (a2p2 allow dismiss marks it as read, a2p2 allow stop ends it)")
 			printPermissions(out, st.Permissions)

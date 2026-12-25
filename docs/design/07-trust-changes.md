@@ -31,8 +31,9 @@ write counter changes. The scan samples the counter before reading, so
 a concurrent write can only cause another check. Active joins still poll
 the admin, less often the longer it does not answer (once a minute after
 ten minutes); time alone never ends one, because a joiner that slept
-while the admin approved must still get the log. `status` lists one waiting join for each room, and none
-for a room this machine is a member of. Startup restores addresses from the recorded joins once.
+while the admin approved must still get the log. `status` and `doctor` list one waiting join for each room, and none
+for a room this machine is a member of. If the newest join of a room failed, they say why, until
+seven days after its accept. Startup restores addresses from the recorded joins once.
 Accepting an invite and completing a join each teach the address book
 only the admin addresses recorded for that invite. An idle check or
 a join with a different admin leaves dropped addresses alone.
@@ -128,6 +129,19 @@ waiting and that stopping is safe: the daemon keeps checking, and `a2p2
 room list` shows the room once it is approved. No decision goes through agent tools. A same-user agent
 set on bypassing it can; an OS-separated approver may come later.
 
+**A join by a script (D236).** `a2p2 join --person`, away from a terminal, joins
+a server or a bot without a question. The invite comes on standard input only.
+It turns networking on to connect out only, as `join` does, and accepts
+an invite for an ordinary member; one for an admin is refused, and networking
+goes off again. It is refused in an agent's shell, since text the agent read could
+bring the invite. The daemon logs and counts it like each use of `--person`.
+Nothing changes at the admin machine: a person confirms, or allowed it
+before (D98). The new member gets no grant (section 13), so it neither sees
+sessions nor answers prompts
+(`TestAServerJoinsByAScriptAndGetsNoRemoteRights`). An invite whose join is
+complete previews as joined while this machine is a member, so a start script
+may run again. Nothing retries a failed command but the script itself.
+
 **The CLI and the person's identity.** Without `--as` the CLI acts as
 `human@<own id>`, the id other members and agents take for the person.
 An explicitly empty `--as` is refused. In a shell whose environment shows
@@ -143,7 +157,8 @@ when stdin is a pseudo-terminal. Elsewhere `send`, `ack` and an `inbox` that mar
 entries seen act as the person only with stdin or stderr a terminal; `inbox
 --peek`, `--thread`, `history` and `fetch` need no terminal. `a2p2 ui`,
 whose address carries a one-time code that opens the page as the person, is refused in an agent's shell
-and away from a terminal, with `--print` too. `--person` overrides each refusal; used away
+and away from a terminal, with `--print` too. `--person` overrides the refusals of the commands that take
+it (`confirm`, `net` and `allow` do not, and `join` not in an agent's shell); used away
 from a terminal or in an agent's shell, the daemon logs it as a warning
 and counts it in memory, and `status` and `doctor` show the count, the
 last time and the command. These

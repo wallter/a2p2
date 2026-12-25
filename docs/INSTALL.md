@@ -7,7 +7,8 @@ or [llms.txt](../llms.txt). Installing the binary and changing a tool’s
 configuration are separate steps.
 
 [Pin a release](#the-installer-at-a-fixed-version) ·
-[Upgrade](#upgrading) · [Remove](#removing-a2p2) · [Hub](#hub-deployment) ·
+[Upgrade](#upgrading) · [Remove](#removing-a2p2) · [Server](#a-server-without-a-screen) ·
+[Hub](#hub-deployment) ·
 [Reachability](#reaching-a-machine) · [Alerts](#alerts-with-the-console-closed) ·
 [Windows](#on-windows)
 
@@ -260,6 +261,34 @@ early; `a2p2 net off` and `a2p2 room remove` undo what was set up. Without
 `--machine`; anyone who gets the invite could then use it. What this means
 for security is in [SECURITY.md](../SECURITY.md). It works only for a room
 whose one admin is the first computer.
+
+## A server without a screen
+
+A server or a container joins a room by a script, with no terminal and no
+question:
+
+```sh
+a2p2 join --person --no-wait < /run/secrets/a2p2-invite
+```
+
+- The invite is a secret: give it on standard input, not as an argument. It
+  works once, for one computer, within 30 minutes.
+- The room's admin decides as always: with `a2p2 confirm`, or before, with
+  `a2p2 allow setup --room ROOM --machine ID`, where `ID` is what
+  `a2p2 status --fingerprint` shows on the server. An invite that is then made
+  without a terminal, as an agent does, needs no more yes.
+- Networking that was off connects out only. An invite for an admin is refused.
+- Keep the a2p2 home (`~/.a2p2`, or `A2P2_HOME`) on a volume. It holds the
+  computer's key; without it a new container is a stranger and needs a new
+  invite. With it, the same command at each start does no harm: exit 0 when it
+  joined or still waits for the admin.
+- Exit 1 says why it did not join. If the admin cannot be reached, the invite
+  still works: try again after a minute. If it was used elsewhere, expired or
+  declined, ask for a new one. When the admin declines later, `a2p2 status` and
+  `a2p2 doctor` say so for a week after the join.
+
+Joining gives the server no right to see sessions or answer prompts on any
+computer. The recipe [incident room](../recipes/incident-room.md) has a bot ask your agents.
 
 ## Let another computer of yours read and write here
 
