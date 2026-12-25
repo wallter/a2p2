@@ -35,7 +35,7 @@ func (sv *server) file(w http.ResponseWriter, r *http.Request) error {
 	if res.State != node.FetchHere {
 		out := localapi.FetchOf(res)
 		out.Path = ""
-		writeJSON(w, http.StatusConflict, out)
+		WriteJSON(w, http.StatusConflict, out)
 		return nil
 	}
 	sv.fileStage("fetched", res.Path)
@@ -44,7 +44,7 @@ func (sv *server) file(w http.ResponseWriter, r *http.Request) error {
 		if r.Context().Err() != nil {
 			return nil
 		}
-		writeJSON(w, http.StatusNotFound, map[string]string{"state": "changed",
+		WriteJSON(w, http.StatusNotFound, map[string]string{"state": "changed",
 			"error": "this machine's copy of the file is not the file verified; fetch it again"})
 		return nil
 	}

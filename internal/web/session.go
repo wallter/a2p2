@@ -36,13 +36,13 @@ func NewSessions() *Sessions {
 		traded: map[string]string{}, sessions: map[string]session{}}
 }
 
-func random(n int) string {
+func Random(n int) string {
 	b := make([]byte, n)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
 }
 
-func hashOf(s string) string {
+func HashOf(s string) string {
 	h := sha512.Sum384([]byte(s))
 	return hex.EncodeToString(h[:])
 }
@@ -50,7 +50,7 @@ func hashOf(s string) string {
 func (ss *Sessions) Link(addr string) string { return "http://" + addr + "/#c=" + ss.Code() }
 
 func (ss *Sessions) Code() string {
-	c := random(16)
+	c := Random(16)
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
 	ss.prune()
@@ -58,7 +58,7 @@ func (ss *Sessions) Code() string {
 		delete(ss.codes, ss.codeAge[0])
 		ss.codeAge = ss.codeAge[1:]
 	}
-	h := hashOf(c)
+	h := HashOf(c)
 	ss.codes[h] = ss.now().Add(CodeLife)
 	ss.codeAge = append(ss.codeAge, h)
 	return c
@@ -84,7 +84,7 @@ func (ss *Sessions) trade(code string) (tok, run string, why int) {
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
 	ss.prune()
-	ch := hashOf(code)
+	ch := HashOf(code)
 	if sh, ok := ss.traded[ch]; ok {
 		ss.end(sh)
 		return "", "", tradeReused
@@ -99,8 +99,8 @@ func (ss *Sessions) trade(code string) (tok, run string, why int) {
 			break
 		}
 	}
-	tok, run = random(24), random(16)
-	sh := hashOf(tok)
+	tok, run = Random(24), Random(16)
+	sh := HashOf(tok)
 	ss.add(sh, session{code: ch, run: run})
 	ss.traded[ch] = sh
 	return tok, run, 0
@@ -133,23 +133,23 @@ func (ss *Sessions) runOf(tok string) (string, bool) {
 	}
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
-	s, ok := ss.sessions[hashOf(tok)]
+	s, ok := ss.sessions[HashOf(tok)]
 	return s.run, ok
 }
 
 func (sv *server) session(w http.ResponseWriter, r *http.Request) {
 	if !sameOrigin(r) {
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "a link must be opened by the page itself (its exact Origin)"})
+		WriteJSON(w, http.StatusForbidden, map[string]string{"error": "a link must be opened by the page itself (its exact Origin)"})
 		return
 	}
-	if !jsonBody(w, r) {
+	if !JSONBody(w, r) {
 		return
 	}
 	var in struct {
 		Code string `json:"code"`
 	}
-	if err := decode(r, &in); err != nil {
-		writeErr(w, r, err)
+	if err := Decode(r, &in); err != nil {
+		WriteErr(w, r, err)
 		return
 	}
 
@@ -157,22 +157,22 @@ func (sv *server) session(w http.ResponseWriter, r *http.Request) {
 		if sv.ss.allowPeerWarn() {
 			slog.Warn("another user of this computer tried to open the page with a link; refused", "uid", uid)
 		}
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "this link was opened by another user of this computer; " +
+		WriteJSON(w, http.StatusForbidden, map[string]string{"error": "this link was opened by another user of this computer; " +
 			"only the user that runs this a2p2 daemon can open its page"})
 		return
 	}
 	tok, run, why := sv.ss.trade(in.Code)
 	switch why {
 	case tradeUnknown:
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "this link has expired or was never valid; run `a2p2 ui` for a new one (a link works once, within " + CodeLife.String() + ")"})
+		WriteJSON(w, http.StatusUnauthorized, map[string]string{"error": "this link has expired or was never valid; run `a2p2 ui` for a new one (a link works once, within " + CodeLife.String() + ")"})
 		return
 	case tradeReused:
 		slog.Warn("a page link was used twice; the session its first use opened is ended")
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "this link was used already, so the page that used it is signed out; run `a2p2 ui` for a new one. " +
+		WriteJSON(w, http.StatusUnauthorized, map[string]string{"error": "this link was used already, so the page that used it is signed out; run `a2p2 ui` for a new one. " +
 			"If you did not open it twice, another program or user may have read the link"})
 		return
 	}
-	writeJSON(w, 200, map[string]string{"session": tok, "run": run})
+	WriteJSON(w, 200, map[string]string{"session": tok, "run": run})
 }
 
 const peerWarnInterval = 10 * time.Second

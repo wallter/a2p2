@@ -312,7 +312,7 @@ func TestAPageWhoseListenerChangesMidRunSendsNothingThere(t *testing.T) {
 					mu.Unlock()
 				}
 				if mode == "unavailable" {
-					writeJSON(w, 503, map[string]string{"error": "restarting"})
+					WriteJSON(w, 503, map[string]string{"error": "restarting"})
 					return
 				}
 				r.Header.Set("Authorization", "Bearer "+squat)

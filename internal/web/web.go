@@ -3,7 +3,8 @@
 // call. web.go holds the routes and their guards, calls.go the calls of the local
 // API that the page may make, state.go what the page polls, actions.go what the
 // person does, remote.go the calls to other computers, download.go the files,
-// session.go the sign-in.
+// session.go the sign-in. Package door serves the same files to a phone, with
+// remote.go as its only calls.
 package web
 
 import (
@@ -29,7 +30,8 @@ var assets embed.FS
 
 const maxBody = 64 << 10
 
-const runHeader = "A2P2-Run"
+// RunHeader names the run of the daemon that answered.
+const RunHeader = "A2P2-Run"
 
 const maxSnapshots = 4
 
@@ -53,16 +55,7 @@ func Handler(s *node.Surface, ss *Sessions, others *remote.Computers) http.Handl
 
 func (sv *server) handler() http.Handler {
 	mux := http.NewServeMux()
-	files, _ := assets.ReadDir("static")
-	for _, f := range files {
-		route := "GET /" + f.Name()
-		if f.Name() == "index.html" {
-			route = "GET /{$}"
-		}
-		mux.HandleFunc(route, static(f.Name()))
-	}
-
-	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	mux.HandleFunc("GET /{$}", Files(mux))
 	mux.HandleFunc("POST /api/session", sv.session)
 	mux.HandleFunc("GET /api/state", sv.api(sv.state))
 	mux.HandleFunc("GET /api/writers", sv.api(sv.writers))
@@ -80,6 +73,19 @@ func (sv *server) handler() http.Handler {
 	return sv.guard(mux)
 }
 
+// Files serves the plain files of the page on mux and returns what serves the
+// page itself.
+func Files(mux *http.ServeMux) (index http.HandlerFunc) {
+	files, _ := assets.ReadDir("static")
+	for _, f := range files {
+		if f.Name() != "index.html" {
+			mux.HandleFunc("GET /"+f.Name(), static(f.Name()))
+		}
+	}
+	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	return static("index.html")
+}
+
 func static(file string) http.HandlerFunc {
 	b, _ := assets.ReadFile("static/" + file)
 	ct := map[string]string{".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml"}[path.Ext(file)]
@@ -89,13 +95,18 @@ func static(file string) http.HandlerFunc {
 	}
 }
 
+// Headers sets what every answer to a browser carries.
+func Headers(w http.ResponseWriter) {
+	h := w.Header()
+	h.Set("Content-Security-Policy", "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Cache-Control", "no-store")
+}
+
 func (sv *server) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("Cache-Control", "no-store")
+		Headers(w)
 		host, _, err := net.SplitHostPort(r.Host)
 		if err != nil {
 			host = strings.Trim(r.Host, "[]")
@@ -120,20 +131,20 @@ func (sv *server) allowed(w http.ResponseWriter, r *http.Request) bool {
 		run, valid = sv.ss.runOf(got)
 	}
 	if !valid {
-		writeJSON(w, 401, map[string]string{"error": "missing or invalid token; run `a2p2 ui` for a fresh link"})
+		WriteJSON(w, 401, map[string]string{"error": "missing or invalid token; run `a2p2 ui` for a fresh link"})
 		return false
 	}
-	w.Header().Set(runHeader, run)
+	w.Header().Set(RunHeader, run)
 	if r.Method == http.MethodPost {
-		return jsonBody(w, r)
+		return JSONBody(w, r)
 	}
 	return true
 }
 
-// jsonBody bounds the body of a POST and refuses one that is not JSON.
-func jsonBody(w http.ResponseWriter, r *http.Request) bool {
+// JSONBody bounds the body of a POST and refuses one that is not JSON.
+func JSONBody(w http.ResponseWriter, r *http.Request) bool {
 	if mt, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";"); strings.TrimSpace(strings.ToLower(mt)) != "application/json" {
-		writeJSON(w, 415, map[string]string{"error": "content-type must be application/json"})
+		WriteJSON(w, 415, map[string]string{"error": "content-type must be application/json"})
 		return false
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
@@ -149,10 +160,10 @@ func (sv *server) api(fn func(*http.Request) (any, error)) http.HandlerFunc {
 		defer cancel()
 		v, err := fn(r.WithContext(ctx))
 		if err != nil {
-			writeErr(w, r, err)
+			WriteErr(w, r, err)
 			return
 		}
-		writeJSON(w, 200, v)
+		WriteJSON(w, 200, v)
 	}
 }
 
@@ -162,7 +173,7 @@ func (sv *server) raw(fn func(http.ResponseWriter, *http.Request) error) http.Ha
 			return
 		}
 		if err := fn(w, r); err != nil {
-			writeErr(w, r, err)
+			WriteErr(w, r, err)
 		}
 	}
 }
@@ -176,26 +187,26 @@ const (
 	givenUpText = "the request ended before a2p2 could answer it; try again"
 )
 
-func writeErr(w http.ResponseWriter, r *http.Request, err error) {
+func WriteErr(w http.ResponseWriter, r *http.Request, err error) {
 	ue, refused := node.AsUserError(err)
 	var mbe *http.MaxBytesError
 	var other *remote.Refused
 	switch {
 	case errors.As(err, &other):
-		writeJSON(w, otherStatus(other.Code), map[string]string{"error": other.Msg, "code": other.Code})
+		WriteJSON(w, otherStatus(other.Code), map[string]string{"error": other.Msg, "code": other.Code})
 	case refused:
-		writeJSON(w, 400, map[string]string{"error": ue.Msg})
+		WriteJSON(w, 400, map[string]string{"error": ue.Msg})
 	case errors.As(err, &mbe):
-		writeJSON(w, 413, map[string]string{"error": "request too large"})
+		WriteJSON(w, 413, map[string]string{"error": "request too large"})
 	case r.Context().Err() != nil || errors.Is(err, context.Canceled):
 		// The browser gave up or the daemon is stopping: not a fault to log.
-		writeJSON(w, 503, map[string]string{"error": givenUpText})
+		WriteJSON(w, 503, map[string]string{"error": givenUpText})
 	case errors.Is(err, context.DeadlineExceeded):
 		logErr(r, err)
-		writeJSON(w, 503, map[string]string{"error": tooSlowText})
+		WriteJSON(w, 503, map[string]string{"error": tooSlowText})
 	default:
 		logErr(r, err)
-		writeJSON(w, 500, map[string]string{"error": internalErrorText})
+		WriteJSON(w, 500, map[string]string{"error": internalErrorText})
 	}
 }
 
@@ -205,7 +216,7 @@ func logErr(r *http.Request, err error) {
 	slog.Error("page", "path", r.URL.Path, "err", localapi.Scrub(err))
 }
 
-func writeJSON(w http.ResponseWriter, code int, v any) {
+func WriteJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(v)
@@ -213,9 +224,9 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 
 var errBody = &node.UserError{Msg: "bad JSON body"}
 
-// decode reads a body that holds one JSON value and nothing more, so that the
+// Decode reads a body that holds one JSON value and nothing more, so that the
 // limit counts for all of it before anything is done.
-func decode(r *http.Request, v any) error {
+func Decode(r *http.Request, v any) error {
 	d := json.NewDecoder(r.Body)
 	err := d.Decode(v)
 	if err == nil {
