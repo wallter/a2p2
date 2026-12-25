@@ -56,7 +56,7 @@ function refreshRequestAges() {
 const NAME_NOTES = {
   machine: "The machine chose its own name. Check its fingerprint.",
   admin: "The admin who signed the first entry chose this name. Check the fingerprint against the room's members.",
-  here: "The name was given on this machine. Check the fingerprint.",
+  here: there("The name was given on this machine. Check the fingerprint."),
   "": "Check the machine's fingerprint, not its name.",
 };
 

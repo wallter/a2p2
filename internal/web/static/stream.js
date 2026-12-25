@@ -48,7 +48,7 @@ function renderStream(force) {
   }
   $("older").hidden = !S.more || !S.msgs.length;
   $("empty").hidden = !S.room || list.length > 0 || notes.length > 0 || all().length > 0;
-  $("install-tip").hidden = S.agentsOmitted > 0 || (S.st.agents || []).some((a) => a.label !== "human");
+  $("install-tip").hidden = !!far || S.agentsOmitted > 0 || (S.st.agents || []).some((a) => a.label !== "human");
   findMessages();
   if (atBottom && !selectedMatch && !box.contains(document.activeElement)) sc.scrollTop = sc.scrollHeight;
   trackScroll();

@@ -94,7 +94,7 @@ async function sessions({ page, host, ui, size, ...s }, sessionIs) {
   await fits(page, "the sessions");
   await reachable(working.getByRole("button", { name: /^Write to worker/ }), "Write");
   await reachable(ui.button("Back to room"), "the way to the room");
-  await shot({ page, size }, "30-sessions");
+  await shot({ page, size }, "40-sessions");
   await first.getByRole("button", { name: /^Folder/ }).click();
   await first.getByText("/home/someone/projects/").waitFor();
   await fits(page, "a whole folder");

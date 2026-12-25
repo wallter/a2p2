@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="/panels.css">
 </head>
 <body>
-<div id="connection" role="status">Connecting to this machine…</div>
+<div id="connection" role="status">Connecting…</div>
 <div id="where" role="region" aria-label="Which computer" hidden>
   <span id="where-name"></span>
   <span id="where-state" role="status"></span>
@@ -53,6 +53,7 @@
         </div>
       </nav>
     </div>
+    <button id="sign-out" type="button" class="link" hidden>Sign out</button>
     <button id="machine" aria-haspopup="dialog">
       <span><strong id="machine-name"></strong><span id="machine-state"></span></span>
     </button>
@@ -154,7 +155,7 @@
             <button type="submit">Send</button>
           </div>
         </div>
-        <div class="guidance">
+        <div class="guidance writes">
           <div id="to-note" class="sub"></div>
           <div id="send-help" class="sub">Enter to send. Shift+Enter for a new line.</div>
         </div>

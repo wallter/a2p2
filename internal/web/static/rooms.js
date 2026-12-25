@@ -134,7 +134,7 @@ $("room-filter").addEventListener("keydown", e => {
   if (e.key === "Enter") openRoom(first.firstChild.dataset.room);
 });
 
-const REMOVED = "this machine may have been removed from this room; ask an admin";
+const REMOVED = there("this machine may have been removed from this room; ask an admin");
 function renderHead() {
   const r = room();
   const jump = $("unread");

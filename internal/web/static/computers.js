@@ -7,7 +7,7 @@ const openedKey = "a2p2.computers", opened = new Set();
 try { for (const id of JSON.parse(recall(openedKey)) || []) opened.add(id); } catch {}
 
 // Short words beside a page that is filled; the whole sentence stands in the sessions view.
-const TROUBLES = { not_reachable: "Not reachable.", not_allowed: "It no longer allows this computer.", too_old: "Its a2p2 is too old." };
+const TROUBLES = { not_reachable: "Not reachable.", not_allowed: onPhone("It no longer allows this computer."), too_old: "Its a2p2 is too old." };
 
 // The line at the top. Who never opened another computer does not see it.
 function renderWhere() {
@@ -15,7 +15,8 @@ function renderWhere() {
   line.hidden = !!signedOut || !far && !opened.size;
   document.body.dataset.may = far && !farNow.may.includes("write") ? "see" : "write";
   $("see-only").hidden = document.body.dataset.may !== "see";
-  $("where-back").hidden = !far;
+  // A phone has the sessions view for this, once there is a page to show it.
+  $("where-back").hidden = !far || door && !!S.st;
   $("where-retry").hidden = !t;
   const name = far ? farName() : S.st ? escapeDisplay(S.st.name || fp(S.st.node)) : "";
   const sig = JSON.stringify([name, t?.error.message, +t?.since, farNow.may]);
@@ -25,8 +26,8 @@ function renderWhere() {
     : ["This computer", ...(name ? [": ", el("strong", "", iso(name))] : [])]));
   $("where-name").title = name;
   $("where-state").textContent = !far ? "" : !t ? (document.body.dataset.may === "see" ? "Read only" : "")
-    : (S.st && TROUBLES[t.error.code] || t.error.message.replace(/\.?$/, ".")) + " Since " + fmt(t.since) + ".";
-  $("where-state").title = t ? t.error.message : "";
+    : (S.st && TROUBLES[t.error.code] || onPhone(t.error.message).replace(/\.?$/, ".")) + " Since " + fmt(t.since) + ".";
+  $("where-state").title = t ? onPhone(t.error.message) : "";
   updateCompose();
 }
 
@@ -53,3 +54,9 @@ $("where-retry").addEventListener("click", () => {
   refresh(true);
 });
 if (far) document.body.dataset.far = "";
+$("sign-out").hidden = !door;
+$("sign-out").addEventListener("click", signOut);
+if (door) {
+  $("where-back").replaceChildren("Back to the start");
+  $("where-back").removeAttribute("aria-label");
+}

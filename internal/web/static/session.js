@@ -19,6 +19,8 @@ if (door) {
   code = token ? "" : "door";
   try { sessionStorage.removeItem("a2p2.opening"); } catch (e) {}
 }
+// To who holds a phone, "this computer" is not the one that serves the page.
+const onPhone = (text) => door ? text.replaceAll("this computer", "the computer you signed in at") : text;
 // A fresh link pasted into this tab changes only the part after #.
 addEventListener("hashchange", () => { if (location.hash.startsWith("#c=")) location.reload(); });
 history.replaceState(null, "", location.pathname + location.search);
@@ -77,7 +79,7 @@ async function checkRun(post, signal) {
   }
   if (signal?.aborted) throw signal.reason || new Error("aborted");
   if (signedOut) throw new Error(signedOut);
-  if (!verified) throw Object.assign(new Error("a2p2 is not running on this computer"), { unsent: true });
+  if (!verified) throw Object.assign(new Error(onPhone("a2p2 is not running on this computer")), { unsent: true });
 }
 
 function fromRun(r) {
@@ -99,7 +101,6 @@ async function signOut() {
   try { sessionStorage.clear(); localStorage.clear(); } catch (e) {}
   location.replace("/?out");
 }
-if (door) $("choose-computer").after(btn("Sign out", "link", signOut));
 
 function showAuthFail(why) {
   signedOut = "signed out";
@@ -110,7 +111,6 @@ function showAuthFail(why) {
   try { sessionStorage.removeItem("a2p2.session"); sessionStorage.removeItem("a2p2.run"); } catch (e) {  }
   if (why) $("authwhy").textContent = why;
   $("authkept").hidden = !keepDrafts();
-  if ($("computers").open) $("computers").close();
   $("connection").hidden = $("where").hidden = $("app").hidden = true; $("authfail").hidden = door;
   if (door) location.replace("/"); // it shows the sign-in, or the page anew
 }

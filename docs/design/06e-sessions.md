@@ -61,3 +61,5 @@ those that let this one read ([13b](13b-remote-use.md)).
   changes only with these numbers.
 - "Write" and "Answer" on a session of another computer open the page of that computer
   and do it there.
+- Through the door ([13c](13c-remote-door.md)) the computer that serves the page is in the
+  list by its name, never as "this computer" and never marked as new.

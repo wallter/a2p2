@@ -7,7 +7,7 @@ const { mkdirSync, readFileSync } = require("node:fs");
 const http = require("node:http");
 const https = require("node:https");
 const { join } = require("node:path");
-const { WIDTHS, machine, fits, reachable, shot, until, loopback } = require("./lib.cjs");
+const { WIDTHS, machine, fits, reachable, shot, until, openSessions, loopback } = require("./lib.cjs");
 
 const LOGIN = "me@example.com";
 
@@ -45,6 +45,8 @@ module.exports = async function door(s, browser) {
   page.on("dialog", d => d.accept());
   const phone = { ...s, page };
   try {
+    openSessions(host.home);
+    openSessions(there.home)("1", "busy");
     host.send("reviewer", "This is the computer with the door.");
     there.send("builder", "This is the studio.");
     await host.terminal("remote", "door", "on", "--origin", proxy.origin, "--owner", LOGIN);
@@ -67,7 +69,18 @@ module.exports = async function door(s, browser) {
 
     // It goes on by itself, as the page of the computer with the door.
     const here = host.json("status").node;
+    const list = page.getByRole("region", { name: "Sessions" });
+    const at = who => list.getByRole("region", { name: new RegExp("^.?" + who) });
+    const toRoom = async () => { if (size === "phone") await page.getByRole("button", { name: "Back to room" }).click(); };
     const said = text => page.getByRole("region", { name: "Room history" }).getByText(text, { exact: true });
+    if (size === "phone") {
+      await at("alpha").getByText("waiting: permission").waitFor();
+      await list.getByText("1 waits for you.").waitFor();
+      assert.doesNotMatch(await page.locator("body").innerText(), /this computer|new here/i);
+      await fits(page, "the sessions through the door");
+      await shot(phone, "45-door-sessions");
+    }
+    await toRoom();
     await said("This is the computer with the door.").waitFor();
     assert.equal(new URL(page.url()).search, "?computer=" + here);
     await fits(page, "the page through the door");
@@ -94,14 +107,32 @@ module.exports = async function door(s, browser) {
     assert.ok(await joining, "the join failed");
     await there.terminal("allow", "remote", "--computer", here, "--may", "see");
     await until("the studio can be used", () => host.json("remote", "--person").computers.some(c => c.state === "ready"));
-    await page.goto(proxy.origin + "/?computer=" + there.json("status").node);
+    await page.getByRole("button", { name: /^Sessions/ }).click();
+    const open = list.getByRole("button", { name: "Open studio" });
+    await until("the studio is in the list", async () => {
+      if (!await open.isVisible()) await page.getByRole("button", { name: "Look for computers again" }).click({ timeout: 500 }).catch(() => {});
+      return open.isVisible();
+    });
+    await at("studio").getByText("fix-login").waitFor();
+    assert.match(await at("studio").innerText(), /new here/);
+    assert.equal(await list.getByRole("region").count(), 2);
+    await fits(page, "both computers through the door");
+    await shot(phone, "46-door-all");
+    await open.click();
+    await page.getByRole("region", { name: "Which computer" }).getByText("on studio").waitFor();
+    if (size === "wide") await page.getByRole("button", { name: /^Sessions/ }).click();
+    await at("alpha").getByText("waiting: permission").waitFor();
+    assert.doesNotMatch(await list.innerText(), /new here|this computer/);
+    assert.equal(await page.getByRole("button", { name: /^Back to (this|the)/ }).count(), 0);
+    await page.getByRole("button", { name: "Back to room" }).click();
     await said("This is the studio.").waitFor();
     await page.getByRole("button", { name: /^Post/ }).waitFor({ state: "hidden" });
     await fits(page, "another computer through the door");
     await shot(phone, "32-studio");
 
     // The daemon starts again: a new token for the same cookie, nothing to do.
-    await page.goto(proxy.origin);
+    await page.goto(proxy.origin); // the tab was at its sessions
+    await page.getByRole("button", { name: "Back to room" }).click();
     await said("Written on the phone").waitFor();
     await message.fill("A draft over the restart");
     host.cli("stop");
@@ -129,6 +160,7 @@ module.exports = async function door(s, browser) {
 
     // Stopped at the computer: the open page is out at its next question.
     await host.allowDevice(await code.textContent(), "--may", "see");
+    await toRoom();
     await said("Written after the restart").waitFor();
     await host.terminal("allow", "stop");
     await code.waitFor();

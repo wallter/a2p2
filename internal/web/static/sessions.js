@@ -11,7 +11,8 @@ const ASK_AT_ONCE = 4; // a browser opens about six connections; the page needs 
 // So long after the pointer moved over the list nothing moves under it.
 const STAY_PUT = (pointer) => pointer === "mouse" ? 30000 : 5000;
 
-// What is known of each computer, by ID; "" is the one that serves this page.
+// What is known of each computer, by ID; "" is the one that serves this page. The
+// door names that one like the others.
 const boards = new Map();
 function boardOf(id) {
   if (!boards.has(id)) boards.set(id, { id, name: "", state: "ready", may: ["see", "write"], at: 0, sessions: null, notes: [], questions: [], requests: 0, error: "" });
@@ -34,7 +35,7 @@ async function refreshSessions() {
   renderSessions();
   askComputers();
   askSessions(own, SESSIONS_EVERY);
-  const due = [...(far ? [boardOf("")] : []), ...others.filter((c) => c.state === "ready" && c.id !== far)];
+  const due = [...(far && !door ? [boardOf("")] : []), ...others.filter((c) => c.state === "ready" && c.id !== far)];
   for (const c of due.sort((a, b) => a.at - b.at)) if (asking < ASK_AT_ONCE) askSessions(c, SESSIONS_EVERY);
 }
 
@@ -103,7 +104,7 @@ function renderSessions() {
   if (far) Object.assign(own, { name: farNow.name, may: farNow.may });
   else own.name = S.st.name;
   // A computer opened before stays in the list also while it cannot be asked.
-  const shown = [own, ...(far ? [boardOf("")] : []), ...others.filter((c) => c.id !== far && (c.state === "ready" || opened.has(c.id)))];
+  const shown = [own, ...(far && !door ? [boardOf("")] : []), ...others.filter((c) => c.id !== far && (c.state === "ready" || opened.has(c.id)))];
   const total = shown.reduce((sum, c) => sum + waitsAt(c), 0);
   const where = shown.filter(waitsAt);
   put($("sessions-state"), total ? total + (total === 1 ? " waits" : " wait") + " for you" + (shown.length === 1 ? "" :
@@ -130,11 +131,11 @@ function renderSessions() {
 const boardName = (c) => escapeDisplay(c.name || "") || (c.id ? fp(c.id) : "this computer");
 const boardText = (c) => "\u2068" + boardName(c) + "\u2069";
 const troubleOf = (c) => c.state === "asking" ? "No answer yet."
-  : (c.why || "").replace(/\.?$/, ".") + (c.since && c.state === "not_reachable" ? " Since " + fmt(c.since) + "." : "");
+  : onPhone(c.why || "").replace(/\.?$/, ".") + (c.since && c.state === "not_reachable" ? " Since " + fmt(c.since) + "." : "");
 
 function lineOf(c) {
   if (c.state !== "ready") return troubleOf(c);
-  if (c.error) return "Could not ask: " + c.error.replace(/\.?$/, ".") + (c.sessions?.length ? " This is what it said " + ago(c.answered) + "." : "");
+  if (c.error) return "Could not ask: " + onPhone(c.error).replace(/\.?$/, ".") + (c.sessions?.length ? " This is what it said " + ago(c.answered) + "." : "");
   if (!c.sessions) return "Asking…";
   if (!c.sessions.length) return "No open session that a2p2 can see.";
   const count = [0, 0, 0, 0];
@@ -164,7 +165,8 @@ function drawGroup(c, still, several) {
     for (const [key, row] of b.rows) drawSession(row, c, now.get(key) || { ...row.session, state: "closed" }, null);
     return;
   }
-  const q = openQuestions(c).length, r = openRequests(c), isNew = c.id && c.id !== far && c.state === "ready" && !opened.has(c.id);
+  const q = openQuestions(c).length, r = openRequests(c), isNew = c.id && c.id !== far && c.state === "ready" && !opened.has(c.id) &&
+    !(door && c === others[0]); // the door lists its own computer first
   put(b.name, boardName(c));
   put(b.id, c.id && c.name ? fp(c.id) : "");
   put(b.mark, [!c.id && "this computer", several && c.id === far && "you are here", isNew && "new here", !c.may.includes("write") && c.state === "ready" && "read only"].filter(Boolean).join(", "));

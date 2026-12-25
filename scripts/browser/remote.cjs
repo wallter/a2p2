@@ -38,7 +38,7 @@ module.exports = async function remote(s) {
     await list.getByText("Other computers (1)").click();
     await list.getByText(/cannot be reached/).waitFor();
     await fits(page, "the list without a permission");
-    await shot(s, "31-other-computers");
+    await shot(s, "41-other-computers");
 
     // All computers at once; one that does not answer holds up nobody.
     await there.terminal("allow", "remote", "--computer", here);
@@ -55,7 +55,7 @@ module.exports = async function remote(s) {
     await list.getByText(/^2 wait for you on .studio/).waitFor();
     await list.getByText(far).waitFor(); // new here: the whole id
     await fits(page, "all computers");
-    await shot(s, "32-all-computers");
+    await shot(s, "42-all-computers");
 
     // "Write" opens that computer with the box addressed.
     await at("studio").getByRole("button", { name: /^Write to worker/ }).click();
@@ -78,7 +78,7 @@ module.exports = async function remote(s) {
       await at("studio").getByText("waiting: permission").waitFor();
       assert.ok((await where.boundingBox()).height < 48, "the line at the top takes two lines");
       await fits(page, "a phone at another computer");
-      await shot(s, "33-phone-first");
+      await shot(s, "43-phone-first");
       await ui.button("Back to room").click();
     }
     await ui.row("The build is ready.").waitFor();
@@ -113,7 +113,7 @@ module.exports = async function remote(s) {
     await at("studio").getByText("fix-login").waitFor();
     await at("alpha").getByText("fix-login").waitFor();
     await fits(page, "the sessions there");
-    await shot(s, "34-sessions-there");
+    await shot(s, "44-sessions-there");
     await ui.button("Back to room").click();
 
     // A draft here is not a draft there.
