@@ -27,6 +27,8 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
   it into `a2p2 allow device`, and it can read and write here and on every computer that allows this one.
 - A device is out with `a2p2 allow stop`, by its date (90 days), after 30 days without use, or with Sign out on the phone.
   `a2p2 remote door` says how the door is and why a request was refused; `a2p2 remote log` names the device.
+- `a2p2 net off` does not close the door and says so. `a2p2 status` shows a door that is on, and
+  `a2p2 doctor` says when it cannot listen and what to do.
 - `a2p2 remote log` shows what other computers did here: when, which, what and the result, no text.
 - Schema 30: two new tables. An older a2p2 refuses the home after the upgrade; the copy `before-upgrade-29.db` is the way back.
 
