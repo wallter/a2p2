@@ -8,6 +8,28 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+**Remote Control: answer the permission prompts of your agents from elsewhere.**
+Off until you allow it by name. The prompt in the session stays, the first answer counts, and
+nothing is ever allowed without your answer.
+
+### Added
+
+- Answer the permission prompts of Claude Code, Codex and OpenCode on the page of this computer, or
+  from another computer of yours that got the new right: `a2p2 allow remote --may see,write,approve`.
+  "Allow once" or "Deny", after the whole text. What a2p2 cannot show whole can only be denied.
+- `a2p2 remote prompts COMPUTER` and `a2p2 remote answer COMPUTER ID`, for a person at a terminal.
+- `a2p2 remote log` says who answered, never the text.
+
+### Changed
+
+- `a2p2 install claude` adds a hook for this: run it again, then open a new session. The hook waits
+  only while somebody could answer.
+
+### Known limits
+
+- A phone cannot answer prompts yet. Prompts of Claude Code sub-agents can only be answered in the
+  session. A prompt of Claude Code that was asked while nobody could answer elsewhere stays there too.
+
 ## [0.23.0] - 2026-12-24
 
 **Remote Control: see and write to your agents from another computer of yours, or from your phone.**

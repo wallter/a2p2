@@ -224,6 +224,9 @@ there is no server.
   ran out counts for nothing from the next request on, also over an open connection.
 - **C4 Reachable without an open port.** A computer that only connects out can be used as
   well. A write whose answer was lost can be repeated and is done once.
+- **C5 A prompt is answered by a person who read it.** From elsewhere a permission prompt can be
+  allowed once or denied, and allowed only if all of it was shown. The first answer counts, the
+  prompt in the session stays, and a failure or no answer decides nothing.
 
 ### Installation and operation
 
@@ -483,7 +486,7 @@ history of how each was built is in [Decisions](DECISIONS.md) (D25 to D34).
 3. Subscriptions (U1–U4) and choosing separately what to keep for others.
 4. Large rooms, after measurement against the numbers in section 7.
 5. Attachments (L1).
-6. Remote Control (C1–C4).
+6. Remote Control (C1–C5).
 
 AI-first install (I1–I3), release packaging (I5) and person-confirmed trust
 changes (P3) are independent of the delivery work.

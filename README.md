@@ -109,8 +109,11 @@ too, a server without a screen included, and read, write and answer on them:
 3. On the other: open Sessions on the page, or run `a2p2 remote`.
 
 [For a phone or tablet](docs/INSTALL.md#use-the-page-from-a-phone) one of the
-computers opens a door inside your Tailscale network. Permission prompts are
-still answered at the computer itself.
+computers opens a door inside your Tailscale network.
+
+You can also [answer the permission prompts](docs/INSTALL.md#answer-permission-prompts-from-there)
+of your agents there, except on a phone. A computer needs a right of its own for
+that. The prompt in the session stays, and nothing is allowed without your answer.
 
 ## Waiting for messages
 

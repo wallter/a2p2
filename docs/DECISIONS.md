@@ -185,6 +185,8 @@ new entries.
 | D231 | Remote control has a path of its own, in both directions (`/p/v3/control`, link, limits) | 2026-12-24 | current | [here](#d231) |
 | D232 | Another computer is used through the daemon here, one page for one computer (`a2p2 remote`, `/api/remote`) | 2026-12-24 | current | [here](#d232) |
 | D233 | A phone uses the page through a door of its own, as if from another computer (`a2p2 remote door`, `a2p2 allow device`) | 2026-12-24 | current | [here](#d233) |
+| D234 | A person answers permission prompts from the page or another computer (`approve`, hook, `remote prompts`, `remote answer`) | 2026-12-24 | current | [here](#d234) |
+| D235 | Prompts of Codex and OpenCode through their own servers; allow only what is shown whole | 2026-12-24 | current | [here](#d235) |
 | D223 | `alerts` becomes part of `doctor`; `whoami` names unanswered messages (supersedes D218 in part) | 2026-12-24 | current | [here](#d223) |
 | D222 | A copy before each upgrade, and `a2p2 backup` | 2026-12-24 | current | [here](#d222) |
 | D221 | An open MCP server replaces itself with the installed version | 2026-12-24 | current | [here](#d221) |
@@ -4608,3 +4610,31 @@ The login of Tailscale as the sign-in: any program of that user can send it. A l
 A name under ts.net without `--owner`: everybody the computer is shared with would reach the code. Passkeys: not for reading and
 writing; see below. An own certificate or port to the network: Tailscale does it, and an own proxy can later.
 **Revisit if** permission prompts are answered on the phone, or somebody runs the door behind an own proxy.
+
+<a id="d234"></a>
+## D234. A person answers permission prompts from the page or another computer (2026-12-24)
+
+**What.** Package `internal/prompts` (Board, Source), hook `PermissionRequest` for Claude Code with a limit of 7 days, right `approve`,
+operations `prompts` and `answer`, call `prompt/ask`, route `/api/answer`, commands `remote prompts` and `remote answer` (DESIGN 13d).
+a2p2 only adds an answer, "once" or "deny", to one prompt that was shown whole; without one the harness goes on as if a2p2 were not there.
+**Why now.** An agent that waits for a yes is the most common reason to walk back to a computer, and the rest of Remote Control is there.
+**Rejected.** "Always", rules, answers in advance: a mistake would last. An own dialog in place of that of the harness: a stopped daemon
+would block the session. `approve` as part of the default, or for a phone before it is decided how it checks who holds it. A line for prompts
+in messages or alerts: agents and rooms would see commands. The default limit of 600 s: a person who is out comes back later than that.
+Watching the transcript instead of `claude agents --json`: undocumented; it only settles whose answer counted, and says nothing if unread.
+**Revisit if** Claude Code tells a hook of the answer in the session or shows the dialog of a sub-agent while the hook waits, or the phone gets
+a check of its own (face, finger or PIN): its place is `signedIn` in `internal/door`.
+
+<a id="d235"></a>
+## D235. Prompts of Codex and OpenCode through their own servers (2026-12-24)
+
+**What.** `sessions.PromptSources` gives the Board one source each. Codex: control socket, stable methods. A thread that waits for an
+approval is joined (`thread/read`, `experimentalFeature/list`, `thread/resume` with only its ID), answered with `accept` or `decline`, and
+left 3 s later. OpenCode: `/api/event` only says which session to ask about; the reply is `once` or `reject`.
+**Why now.** A second client is the only way that leaves the dialog in the terminal: the hook of Codex hides it. "Allow" is only for what is
+shown whole. OpenCode's `resources` lose the operators and the folder of a command, so the text is the input of the tool; an unknown field or
+kind is deny only. Codex keeps `additionalPermissions` from stable clients, so commands are deny only while its feature
+`exec_permission_approvals` is on.
+**Rejected.** Staying joined to every thread: Codex then never unloads it, and all output comes here. `experimentalApi`: may change without
+notice, and brings more kinds of requests. The version as the test of what is understood: the server updates itself, 0.178.0 to 0.180.0 in one trial.
+**Revisit if** Codex tells stable clients the rights, or lets one read a pending request without joining.
