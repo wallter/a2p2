@@ -16,7 +16,7 @@ asker (`may`).
 - At most 16 are asked at once, each for at most 6 seconds. A look waits 3 seconds at
   most and says `asking` of the rest, so one that is off holds up nobody.
 - Every use also teaches it: a refused `see` operation makes the computer `not_allowed`, a
-  refused write takes only `write` away. A computer that is busy or could not do it stays
+  refused write or answer takes only `write` or `approve` away. A computer that is busy or could not do it stays
   what it was; only a `status` that names `see` makes it `ready`.
 - It is all in memory. A computer that shares no room any more is forgotten.
 - The refusal of a `status` leaves no line in the log of the computer that was asked. All
@@ -59,7 +59,7 @@ a reload, until the send succeeds. The daemon hashes it, apart from those of the
 and the other computer does one key once. The Link never repeats a call by itself.
 
 **The terminal.** Everything is under `a2p2 remote`, for the person only: refused in an
-agent's shell and without a terminal, unless `--person`, which `a2p2 status` counts. There
+agent's shell and without a terminal, unless `--person`, which `a2p2 status` counts and which is not enough for `prompts` and `answer`. There
 is no MCP tool. COMPUTER is a name, a full id or its first 8 or more characters, looked up
 once for each command. What looks like an id is never taken for a name, because each computer
 chooses its own name.

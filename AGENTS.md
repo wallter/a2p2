@@ -43,7 +43,8 @@ P is [PROTOCOL](docs/PROTOCOL.md), the numbers are sections.
 | `internal/localapi` | JSON over HTTP on the Unix socket, server and client | P7 |
 | `internal/mcpshim` | Stdio MCP server on the local API | D6, P6 |
 | `internal/harness` | Install, uninstall, hooks and doctor per harness | [HARNESSES](docs/HARNESSES.md) |
-| `internal/sessions` | Which agent sessions are open on this computer and what each does: one adapter for each harness | D6e |
+| `internal/prompts` | The open permission prompts of agent sessions, who could answer now and the answer; knows no harness | D13d |
+| `internal/sessions` | Which agent sessions are open on this computer and what each does, and their permission prompts: one adapter for each harness | D6e, D13d |
 | `internal/web`, `internal/daemon` | Loopback page; the daemon that assembles the rest | D6, D11 |
 | `internal/archtest` | Checks of the rules below | |
 | `internal/model/delivery` | Model of the delivery rules, for tests only | its [FINDINGS](internal/model/delivery/FINDINGS.md) |

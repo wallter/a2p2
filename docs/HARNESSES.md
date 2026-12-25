@@ -26,6 +26,7 @@ noted.
 |---|---|---|---|---|
 | Claude Code | 2.1.358 | 2026-12-24 | sonnet | d00946e4, e2e 6 of 6. An idle interactive session answered new mail after 4 s. `FYI` mail and mail after Esc started no turn. The name survived `/clear`. On f2ecce92 the program was replaced under an open session: its tools went on, name kept. |
 | Claude Code | 2.1.358 | 2026-12-24 | stand-in | 4519415e. The [wake hook](#how-mail-wakes-it-d195) only, with and without permission prompts (D227). |
+| Claude Code | 2.1.358 | 2026-12-24 | stand-in | 3d888713. The [permission prompts](#permission-prompts-from-outside) only, with the hook that `install` wrote. |
 | Claude Code, Codex CLI, OpenCode | 2.1.358, 0.178.0 and 0.180.0, 2.6.7 | 2026-12-24 | stand-in | `a2p2 sessions` only, with a daemon whose `PATH` was `/usr/bin:/bin`: working, idle and waiting for a permission in Claude Code and Codex; idle and waiting for a permission or an answer in OpenCode; an answer in Claude Code. With the servers of Codex and OpenCode stopped it said so and started none. |
 | Codex CLI, OpenCode | 0.178.0 with the servers 0.178.0 and 0.180.0, 2.6.7 | 2026-12-24 | stand-in | The [permission prompts](#permission-prompts-from-outside) only. |
 | Claude Code | 2.1.352 | 2026-12-18 | opus | b1e4c58, also macOS (2.1.353, 2026-12-19). The Monitor tool on `a2p2 wait --as LABEL --watch --json --settle 30` woke the session and marked nothing seen. |
@@ -81,7 +82,7 @@ nothing (D44).
 
 | Harness | MCP server | Hook or plugin | Approval of a2p2's tools |
 |---|---|---|---|
-| Claude Code | `claude mcp add --scope user`, in `~/.claude.json` | `UserPromptSubmit` and the wake hook, in `~/.claude/settings.json` | none written; Claude Code asks |
+| Claude Code | `claude mcp add --scope user`, in `~/.claude.json` | `UserPromptSubmit`, the wake hook and `PermissionRequest`, in `~/.claude/settings.json` | none written; Claude Code asks |
 | Codex CLI | `codex mcp add`, in `~/.codex/config.toml` | `UserPromptSubmit` and the wake hook, in `~/.codex/hooks.json` | none written ([headless Codex](#headless-codex)) |
 | Antigravity CLI | `agy mcp add`, in `~/.gemini/config/mcp_config.json` | `PreInvocation`, in `~/.gemini/config/hooks.json` | none; headless `agy` denies tools not allowed |
 | OpenCode | `mcp.servers.a2p2` in `~/.config/opencode/opencode.json` (refused if not plain JSON; an entry in the older place `mcp.a2p2` is moved) | plugin, `plugins/a2p2/` beside that file | none; the default agent runs every tool without asking |
@@ -367,9 +368,31 @@ writes, and macOS.
 
 ## Permission prompts from outside
 
-How a2p2 reads and answers the prompts of Codex and OpenCode is in
-[the design](design/06e-sessions.md#permission-prompts-of-codex-and-opencode). Seen with a
-stand-in model in throwaway homes, 2026-12-24, with the terminal open:
+How a2p2 reads and answers them is in the design: [Claude
+Code](design/13d-permission-prompts.md#claude-code), [Codex and
+OpenCode](design/06e-sessions.md#permission-prompts-of-codex-and-opencode).
+
+### Claude Code, the hook `PermissionRequest`
+
+2.1.358 on Linux, a stand-in model, a throwaway home, a second daemon as the other computer:
+
+| Case | What happened |
+|---|---|
+| Allowed, denied from elsewhere (command, `Edit`, `Write`) | done, refused; the dialog closed |
+| Answered in the session first | done; elsewhere "already answered"; the hook ended |
+| Both at once (22 tries, 3 to 5 ms apart) | one answer counted. a2p2 named the wrong one 5 times and reads the transcript since: 10 of 10 right |
+| Daemon stopped, or hook killed, while waiting | the dialog stayed and worked |
+| Esc | the hook ended at once; the prompt went away |
+| Nobody could answer, or no daemon | no hook that waits, 5 ms for a call |
+| A prompt of a sub-agent | no card; the dialog came at once, since Claude Code shows it only after the hook |
+| A session that skips permissions; a question of the agent | no hook that waits, no card |
+| Answered after 685 s | allowed: the limit is the hook's `timeout`, not 600 s |
+
+The input of the hook has no ID of the call. Not run: macOS, a real model, several days.
+
+### Codex and OpenCode
+
+Seen with a stand-in model in throwaway homes, 2026-12-24, with the terminal open:
 
 | Case | Codex, server 0.180.0 | OpenCode 2.6.7 |
 |---|---|---|

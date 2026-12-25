@@ -19,7 +19,7 @@ const (
 	// it gets one.
 	notWaiting = 3 * time.Second
 	soon       = 300 * time.Millisecond // between two looks until then
-	// Each look is a process of some 40 ms. After lookOften an open prompt is
+	// Each look is a process of some 30 ms. After lookOften an open prompt is
 	// looked at only every seldom.
 	often     = 2 * time.Second
 	lookOften = 5 * time.Minute

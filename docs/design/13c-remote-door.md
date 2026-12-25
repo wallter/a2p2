@@ -57,7 +57,8 @@ seconds with all of its answer, so a visitor that stops reading frees its place.
 7422 has the same limit; a download has 5 minutes of its own.
 
 **What it can do** is `remote.Ops` with the rights of its grant, and nothing else has a
-route: not confirming, not files, not settings, not permissions. This computer is one more
+route: not confirming, not files, not settings, not
+permission prompts ([13d](13d-permission-prompts.md)). This computer is one more
 entry in the list of computers, served by the same checks and the same log as for another
 computer. For a computer behind this one both must allow it, this one the phone and that
 one this computer; the page is told only the rights that both give. `a2p2 remote log` here

@@ -277,6 +277,27 @@ write as you. No computer has this right because it shares a room.
 - Who can change `config.json` can give the same right, as they can run a2p2 as you. A
   backup from before an `a2p2 allow stop` brings the grant back when it is restored.
 
+### Who can answer your agents' permission prompts
+
+A prompt can be answered in the session, on the page of this computer, and on a computer that you
+gave the right `approve` by name. `a2p2 allow remote` alone does not give it.
+
+- **What is allowed runs here as you.** So whoever controls a computer with `approve` can let
+  your agents do what they ask for, also a program or an agent that runs there as you: it can call
+  the daemon there, although the command `a2p2 remote answer` takes only a person at a terminal.
+  Do not give the right to a computer that runs bots.
+- With `write` too, that computer can both tell an agent what to do and allow it. Together the
+  two are nearly as much as a shell on this computer.
+- On this computer, a program running as you could open the page and answer there. It could also
+  press the key in the session, so this gives it nothing new.
+- Each answer is for one prompt that was shown whole, and counts once. What a2p2 cannot show whole
+  can only be denied. No answer decides nothing.
+- **The text shown comes from the harness.** a2p2 shows a command as it is and does not judge it.
+  A script that a command starts is named, not shown.
+- The text of prompts goes to every computer with `approve` that asks for it. It is not stored or
+  logged by a2p2. `a2p2 remote log` says who answered, when and for which session.
+- A phone cannot answer prompts, also not on the computers behind this one.
+
 ### A phone that may see and write
 
 `a2p2 remote door on` lets a phone or tablet use the page of this computer from elsewhere.
@@ -380,6 +401,10 @@ What it writes where is in the [harness notes](docs/HARNESSES.md#what-install-wr
   can write to a room the agent is in can therefore reach such a session while you are
   away. `"wake": "off"` in `~/.a2p2/config.json` stops waking: it counts from the next
   wake, with no restart of the daemon or a session.
+- **Permission prompts.** For Claude Code install adds a hook that hands each permission prompt
+  to the daemon and waits for your answer from elsewhere ([who can
+  answer](#who-can-answer-your-agents-permission-prompts)). It allows nothing by itself: without
+  an answer it prints nothing, and the question in the session decides.
 - **The binary.** Hooks and MCP entries name the a2p2 binary by its path and run it as
   you. Install refuses one in a temporary directory or Go's build cache, one that every
   user can change, itself or through a directory above it, and one owned by another

@@ -48,8 +48,8 @@ waits. It is the one list of sessions and of computers: this one, the one of the
 those that let this one read ([13b](13b-remote-use.md)).
 
 - Those that wait for the person come first (a prompt of the harness, or an open question
-  of their agent), then those that work. A prompt is answered in the session itself: the
-  page says at which computer.
+  of their agent), then those that work. A prompt has a card where it can be answered
+  ([13d](13d-permission-prompts.md)); else the page says at which computer it is asked.
 - Each computer is asked by itself, in one call after the other, and drawn when it
   answers. One that has not answered is not asked again meanwhile; one that failed waits
   30 seconds and keeps its last list with its age. At most 4 are asked at once, since a

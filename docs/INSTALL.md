@@ -286,6 +286,25 @@ a2p2 remote mail COMPUTER             # what waits for you there
 a2p2 remote send COMPUTER --to AGENT "go on"
 ```
 
+### Answer permission prompts from there
+
+When Claude Code, Codex or OpenCode asks whether it may run a command, you can also answer from
+the page: open Sessions, then "Look and answer". On the page of the same computer this needs
+nothing more than an open page. To answer from another computer, name that right:
+
+```sh
+a2p2 allow remote --may see,write,approve
+```
+
+There, use Sessions on the page, or `a2p2 remote prompts COMPUTER` and
+`a2p2 remote answer COMPUTER ID`. You can allow once or deny. The question also stays in the
+session, and the first answer counts. For Claude Code run `a2p2 install claude` again after an update
+from v0.23, then open a new session. Prompts of its sub-agents, and those that were asked while no
+page was open and no computer had the right, are answered in the session. A phone cannot answer
+prompts yet.
+
+### A computer without a screen
+
 For a computer without a screen, put it into `config.json` in the home before the daemon
 starts:
 

@@ -6,8 +6,9 @@ of it: `internal/remote` knows neither HTTP nor TLS nor SQL.
 
 **A grant.** `a2p2 allow remote --computer ID` stores a row in `grants`: the computer's
 full id, what it may do, and the date it ends (90 days unless `--for` says otherwise, at
-most 365). `see` reads; `write` also writes, and is not given without `see`. `approve` is
-kept for later and refused now. Only a person at a terminal can give a grant, and the two
+most 365). `see` reads; `write` also writes; `approve` answers permission prompts
+([13d](13d-permission-prompts.md)). Both include `see`, neither the other, and `approve` is given
+only by name, to a computer and not to a phone. Only a person at a terminal can give a grant, and the two
 computers must share a room at that moment. Sharing a room gives no right by itself. A phone
 gets the same kind of row, without a room ([13c](13c-remote-door.md)).
 Without `--computer` the command lists the computers that share a room, with their full ids, and
@@ -41,7 +42,8 @@ A field that is not listed is refused, and so is an operation that is not.
 | Right | Operations |
 |---|---|
 | `see` | `status` (short, with `may`, the asker's rights), `mail` (what waits for the person: questions and replies), `rooms`, `history`, `search`, `thread`, `trace`, `sessions`, `agents`, `requests` |
-| `write` | `send` (also an answer: `reply_to`, `reply_version`), `ack` |
+| `write` | `send` (also an answer to a question: `reply_to`, `reply_version`), `ack` |
+| `approve` | `prompts`, `answer` (one prompt, once or deny) |
 
 Nothing in it confirms a request, changes a setting or a room, gives a file's content or
 gives, extends or shows a grant. `Serve` has no way to a third computer.
@@ -60,7 +62,8 @@ gives, extends or shows a grant. `Serve` has no way to a third computer.
   `before` or `after`.
 
 **The log.** `a2p2 remote log` shows when, which computer or device, the operation, the room or the
-agents written to, and the result; never a text. Every write that was done has a line.
+agents written to, and the result; never a text. Every write that was done and every answer to a prompt that counted has a line, also one
+given at the page of this computer, which it names "this computer".
 Reads, refusals and repeats have one a day for each kind, so that a page that asks every
 few seconds neither wears the disk nor pushes the writes out. The last 2,000 lines are
 kept. A refused computer that shares no room gets no line, and neither does a refused

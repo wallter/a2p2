@@ -52,8 +52,8 @@ a2p2 doctor
 
 | NAME | Program | What it gets |
 | --- | --- | --- |
-| `claude` | Claude Code | MCP server, unread-mail hook, and a hook that wakes an idle session |
-| `codex` | Codex CLI | The same. Approve the hooks when Codex asks, or in `/hooks`. |
+| `claude` | Claude Code | MCP server, unread-mail hook, a hook that wakes an idle session, and one that lets you answer permission prompts from the page |
+| `codex` | Codex CLI | MCP server, unread-mail hook, and a hook that wakes an idle session. Approve the hooks when Codex asks, or in `/hooks`. |
 | `agy` | Antigravity CLI | MCP server and a hook for unread mail |
 | `opencode` | OpenCode | MCP server and a wake plugin (local models work: [tested](docs/HARNESSES.md#opencode-251-github-release-linux-x64)) |
 | `hermes` | Hermes Agent | MCP server and a wake plugin. Needs a 64K context window. |
