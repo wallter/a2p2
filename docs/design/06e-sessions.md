@@ -3,8 +3,8 @@
 `a2p2 sessions` and the sessions view of the page list the agent sessions open on this
 computer (D229): harness, folder, name, model, start, what each is doing, and the
 agent to write to. It is the base of Remote Control: `internal/sessions` has one adapter
-for each harness behind `Lister.List`; watching a session or answering its prompts would
-be further methods of the adapters.
+for each harness behind `Lister.List`, and `PromptSources` for the
+[permission prompts](#permission-prompts-of-codex-and-opencode) of Codex and OpenCode.
 
 | Harness | Asked through | Not listed |
 |---|---|---|
@@ -63,3 +63,41 @@ those that let this one read ([13b](13b-remote-use.md)).
   and do it there.
 - Through the door ([13c](13c-remote-door.md)) the computer that serves the page is in the
   list by its name, never as "this computer" and never marked as new.
+
+### Permission prompts of Codex and OpenCode
+
+`PromptSources` gives the Board (`internal/prompts`) one source for each of the two (D235).
+They use the same servers as the list, only while the Board runs them, and change nothing
+there but the one answer. A prompt that ends elsewhere goes away at once.
+
+| | Codex | OpenCode |
+|---|---|---|
+| Learns of a prompt | `thread/status/changed`, which every connection hears | event stream, which only says which session to ask about |
+| Gets it | joins the thread: `thread/resume` with nothing but its ID | `GET .../permission`, the session, and the message whose tool waits |
+| Answers | `accept`, `decline` | `once`, `reject` |
+| Answered before | the state in which the command ended says whose answer counted | HTTP 404 |
+| Server gone | the prompt is gone and was not allowed | the same |
+
+**Joining a Codex thread** (tried with the servers 0.178.0 and 0.180.0) left its state, settings,
+session file and screen as they were. Only a thread that waits for an approval is joined, after
+a look that it is loaded, since resuming another one would load it. It is left 3 seconds after
+its last prompt: Codex does not unload a thread that somebody follows.
+
+**What can be allowed** is what is shown whole; the rest can only be denied.
+
+- Codex: a command on this computer and a change of files. Not access to a network, input for a
+  running program, writing to a folder for the rest of the session, or a request with a field
+  that a2p2 does not know. Commands are also only denied where the Codex feature
+  `exec_permission_approvals` is on (it is off by default): a command can then ask for more
+  rights, and Codex does not tell clients of the stable protocol which.
+- OpenCode: `shell`, `edit`, `read`, `glob`, `grep`, `webfetch`, `websearch`, `subagent`, and
+  these outside the project folder. The text is the input of the tool, not the `resources` of the
+  request: of `a && b` those say only `a` and `b`, and nothing of another folder. A tool that is
+  called by code (`execute`) does not have it, so it is only denied.
+- Other requests of Codex (its permissions tool, questions, forms of MCP servers) get no card and
+  no reply, since an error would be an answer.
+- Denying one of several prompts of an OpenCode session ends its turn, and the others with it.
+
+**Limits.** 100 prompts and threads for a server; a message over 1 MiB is skipped, and a prompt
+that needed it can only be denied; 5 seconds for a call; an OpenCode stream that is silent for 45
+seconds counts as hanging. A server that is not there is looked for every 30 seconds.
