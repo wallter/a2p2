@@ -13,8 +13,12 @@ that shows another computer ([13b](13b-remote-use.md)).
 keeps its rules and has no route to the door. The setting is a decision in the database, as
 networking is, so it survives a restart. If the port is taken when the door is opened, any
 free one is used and printed; after that it stays, because the proxy points at it, and the
-daemon tries every 30 seconds to get it back. a2p2 never runs Tailscale or changes its
+daemon tries every 30 seconds to get it back; `a2p2 status` and `a2p2 doctor` say so. a2p2 never runs Tailscale or changes its
 settings. It prints the one command to run.
+
+**Networking is another switch.** `a2p2 net off` ends the connections to other computers, not
+the door: a phone still reads and writes on this computer, and the computers behind it cannot
+be reached. `net off` says so while the door is on. `a2p2 remote door off` closes the door.
 
 **Which requests are looked at.** All of these, for the plain files too, or the answer is
 403 and the word "refused":

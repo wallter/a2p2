@@ -156,6 +156,9 @@ func netApplied(c *cmd, cl *localapi.Client, res localapi.NetResp) error {
 	if err != nil {
 		return err
 	}
+	if res.State == node.NetworkOff && st.Door != nil {
+		fmt.Fprintf(c.stderr(), "Phones can still use this computer at %s; a2p2 remote door off closes that.\n", st.Door.Origin)
+	}
 	if *c.json {
 		return status(c, true)
 	}

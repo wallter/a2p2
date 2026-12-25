@@ -124,6 +124,9 @@ func status(c *cmd, all bool) error {
 		} else {
 			fmt.Fprintln(out, "ui       run a2p2 ui to open the local page")
 		}
+		if st.Door != nil {
+			fmt.Fprintln(out, "door     "+doorLine(*st.Door))
+		}
 		if u := st.Unattended; u != nil {
 			fmt.Fprintln(out, "person   "+personUseText(*u))
 		}

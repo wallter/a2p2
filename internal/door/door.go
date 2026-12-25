@@ -84,20 +84,23 @@ func (d *Door) Status(ctx context.Context) (st localapi.DoorResp, err error) {
 
 func address(port int) string { return net.JoinHostPort("127.0.0.1", strconv.Itoa(port)) }
 
-// Run opens the door if the person left it on, tries again while its port is
-// taken, and closes it when the context of New ends.
-func (d *Door) Run() {
+// Open opens the door if the person left it on. It comes before Run and before
+// anybody can ask for the status.
+func (d *Door) Open() {
 	set, err := d.o.Surface.LoadDoor(d.ctx)
 	if err != nil {
 		slog.Error("door: reading the setting", "err", err)
 		return
 	}
 	d.mu.Lock()
-	if d.srv == nil && !d.set.On { // Set was not faster
-		d.set = set
-		d.open()
-	}
-	d.mu.Unlock()
+	defer d.mu.Unlock()
+	d.set = set
+	d.open()
+}
+
+// Run tries again while the port of the door is taken, and closes the door when
+// the context of New ends.
+func (d *Door) Run() {
 	t := time.NewTicker(retryEvery)
 	defer t.Stop()
 	for {

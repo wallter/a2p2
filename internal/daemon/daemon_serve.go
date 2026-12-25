@@ -218,6 +218,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	}
 	start(func() { prune(ctx, m, r.home) })
 	start(func() { settleAllowed(ctx, surf, rooms) })
+	entry.Open()
 	start(entry.Run)
 	r.cur.Store(&handlers{
 		ui: g.wrap(web.Handler(surf, r.sessions, others)),

@@ -92,6 +92,7 @@ func statusRoutes(calls CallTable, s *node.Surface, info Info) {
 		if err == nil {
 			listeners, since := s.Listeners(out.Agents)
 			out.Listeners, out.ListenersSince = listeners, Time(since)
+			out.Door, err = info.Door.forStatus(ctx)
 		}
 		if err == nil && r.OpenFiles {
 			out.OpenFiles = openFiles()

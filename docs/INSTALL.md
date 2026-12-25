@@ -327,6 +327,9 @@ The page opens by itself. While it is open it shows what is new; it does not wak
 phone ends that one. A phone that is not used for 30 days is out. `a2p2 remote door off`
 closes the door, and `tailscale serve --https=443 off` takes the address away.
 
+`a2p2 net off` does not close the door. The phone can still use this computer, but not the
+others behind it.
+
 If the phone shows "refused", `a2p2 remote door` says why. If you lose the phone, see
 [SECURITY.md](../SECURITY.md#a-phone-that-may-see-and-write).
 

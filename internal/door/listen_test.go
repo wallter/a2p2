@@ -66,6 +66,32 @@ func TestTheDoorIsOffUntilSetAndRemembersItsPort(t *testing.T) {
 	}
 }
 
+func TestADoorLeftOnSaysAtOnceThatItsPortIsTaken(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	set, _ := node.CheckDoor(origin, owner)
+	set.Port = busy.Addr().(*net.TCPAddr).Port
+	if err := e.s.SaveDoor(t.Context(), set); err != nil {
+		t.Fatal(err)
+	}
+	e.d.Open()
+	if st, err := e.d.Status(t.Context()); err != nil || !st.On || st.Fault == "" || st.Listen != busy.Addr().String() {
+		t.Fatalf("%+v %v", st, err)
+	}
+	// What doctor advises.
+	if err := e.d.Set(t.Context(), set); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := e.d.Status(t.Context()); err != nil || st.Fault != "" || st.Listen == busy.Addr().String() {
+		t.Fatalf("switched on again: %+v %v", st, err)
+	}
+}
+
 func TestTheAddressOfTheDoorIsAnHTTPSNameAndTailscaleNeedsAnOwner(t *testing.T) {
 	t.Parallel()
 	for _, bad := range []string{"", "box.example.ts.net", "http://box.example.net", "https://", "https://box.example.net/a", "https://me@box.example.net",

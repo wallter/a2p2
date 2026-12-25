@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
 )
 
 func TestAPhoneStaysSignedInOverARestartUntilItIsStopped(t *testing.T) {
@@ -87,6 +88,13 @@ func TestAPhoneStaysSignedInOverARestartUntilItIsStopped(t *testing.T) {
 	after := tab()
 	if c, _ := ask("GET", status, after, nil); c != 200 {
 		t.Errorf("after the restart: %d", c)
+	}
+	if off := m.setNet(node.NetworkOff); off.Door == nil || off.Door.Fault != "" || off.Door.Devices != 1 {
+		t.Errorf("status with networking off: door %+v", off.Door)
+	}
+	after = tab()
+	if c, _ := ask("GET", status, after, nil); c != 200 {
+		t.Errorf("with networking off: %d", c)
 	}
 	call[localapi.PermissionsResp](m, "allow/stop", localapi.AllowStopReq{ID: given.ID})
 	if c, _ := ask("GET", status, after, nil); c != 401 {

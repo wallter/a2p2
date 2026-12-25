@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/wallter/a2p2/internal/display"
+	"github.com/wallter/a2p2/internal/harness"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 )
@@ -68,7 +69,7 @@ func printDoor(out io.Writer, st localapi.DoorResp) {
 		}
 		return
 	case st.Fault != "":
-		fmt.Fprintf(out, "The door is on and not open: it cannot listen on %s (%s). It is tried again twice a minute.\n", st.Listen, display.EscapeDisplay(st.Fault))
+		fmt.Fprintf(out, "The door is on and not open: %s. It is tried again twice a minute.\n", doorFault(st.Listen, st.Fault))
 	default:
 		fmt.Fprintf(out, "The door is open: %s, by way of http://%s here.\n", st.Origin, st.Listen)
 	}
@@ -79,6 +80,25 @@ func printDoor(out io.Writer, st localapi.DoorResp) {
 	if st.Refused != "" {
 		fmt.Fprintf(out, "Last refused, %s: %s.\n", clock(st.RefusedAt), display.EscapeDisplay(st.Refused))
 	}
+}
+
+func doorFault(listen, fault string) string {
+	return "it cannot listen on " + listen + " (" + display.EscapeDisplay(fault) + ")"
+}
+
+// doorLine is the line of status for a door that is on.
+func doorLine(d localapi.StatusDoor) string {
+	line := fmt.Sprintf("for phones: %s, %d %s signed in", d.Origin, d.Devices, plural(d.Devices, "device"))
+	if d.Fault != "" {
+		line += "; not open: " + doorFault(d.Listen, d.Fault)
+	}
+	return line
+}
+
+func doorCheck(d localapi.StatusDoor) harness.Check {
+	return harness.Check{Name: "door for phones", OK: true, Info: "warning: on, but not open: " + doorFault(d.Listen, d.Fault),
+		Fix: "stop the program that has the port; a2p2 tries again twice a minute. Or run a2p2 remote door on again, " +
+			"with the same --origin and --owner: it takes a free port and prints what to run then"}
 }
 
 // doorSteps says what is left to do. a2p2 runs none of it.

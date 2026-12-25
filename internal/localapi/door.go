@@ -26,6 +26,14 @@ type (
 		RefusedAt string `json:"refused_at,omitempty"`
 	}
 
+	// StatusDoor is what status says of a door that is on.
+	StatusDoor struct {
+		Origin  string `json:"origin"`
+		Listen  string `json:"listen"`
+		Devices int    `json:"devices"`
+		Fault   string `json:"fault,omitempty"`
+	}
+
 	// Door is the door of the daemon (package door). Two functions and no
 	// interface: with one, deadcode counts every method of package node as used.
 	Door struct {
@@ -33,6 +41,18 @@ type (
 		Status func(context.Context) (DoorResp, error)
 	}
 )
+
+// forStatus is nil if there is no door or it is off.
+func (d Door) forStatus(ctx context.Context) (*StatusDoor, error) {
+	if d.Status == nil {
+		return nil, nil
+	}
+	st, err := d.Status(ctx)
+	if err != nil || !st.On {
+		return nil, err
+	}
+	return &StatusDoor{Origin: st.Origin, Listen: st.Listen, Devices: st.Devices, Fault: st.Fault}, nil
+}
 
 func doorRoute(calls CallTable, d Door) {
 	handle(calls, "remote/door", func(ctx context.Context, r DoorReq) (DoorResp, error) {

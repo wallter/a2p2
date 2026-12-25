@@ -137,6 +137,9 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 			} else {
 				add("network", nil, "off: this machine only (a2p2 net on to enable)", "")
 			}
+			if st.Door != nil && st.Door.Fault != "" {
+				warns = append(warns, doorCheck(*st.Door))
+			}
 			checks = append(checks, quarantineChecks(st)...)
 			for _, p := range st.Peers {
 				info := "heard from at " + clock(p.LastHeard)

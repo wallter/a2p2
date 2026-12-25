@@ -13,7 +13,7 @@ import (
 // doorMaxConns is apart from those of the page and of other computers.
 const doorMaxConns = 32
 
-// newDoor makes the door for a phone, closed until its Run (D233).
+// newDoor makes the door for a phone, closed until its Open (D233).
 func (r *run) newDoor(ctx context.Context, s *node.Surface, others *remote.Computers, g *gate) *door.Door {
 	listen := func(addr string) (net.Listener, error) { return net.Listen("tcp", addr) }
 	if r.o.DoorListen != nil {

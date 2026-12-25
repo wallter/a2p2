@@ -116,6 +116,9 @@ type (
 		Unattended *Unattended `json:"unattended,omitempty"`
 
 		UIFault string `json:"ui_fault,omitempty"`
+
+		// Door is the door for a phone, nil while it is off.
+		Door *StatusDoor `json:"door,omitempty"`
 	}
 
 	Unattended struct {
