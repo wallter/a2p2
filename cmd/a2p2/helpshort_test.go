@@ -6,8 +6,8 @@ import (
 )
 
 const (
-	shortHelpLines = 24
-	shortHelpBytes = 1200
+	shortHelpLines = 30
+	shortHelpBytes = 1500
 )
 
 func TestHelpStartsShortAndNamesTheRest(t *testing.T) {

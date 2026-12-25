@@ -33,7 +33,7 @@ func TestOnlyAPersonAtATerminalOpensTheDoorOrLetsADeviceIn(t *testing.T) {
 			t.Errorf("%v: %v", args, err)
 		}
 	}
-	for _, args := range [][]string{{"device", "--computer", "x"}, {"device", "K7Q-M4X"}, {"device", "--room", "r"}, {"remote"}} {
+	for _, args := range [][]string{{"device", "--computer", "x"}, {"device", "K7Q-M4X"}, {"device", "--room", "r"}} {
 		if _, _, err := d.run(t, true, "yes\n", "allow", args...); !errors.Is(err, errUsage) {
 			t.Errorf("allow %v: %v", args, err)
 		}

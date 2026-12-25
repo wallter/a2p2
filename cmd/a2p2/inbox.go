@@ -61,7 +61,7 @@ func inbox(c *cmd, args []string) error {
 		return errUsage
 	}
 	if c.fs.NArg() > 0 {
-		return usagef("a2p2 inbox [--room R]... [--limit N] [--max-bytes N] [--peek] [--from LABEL] [--first WORD], or --thread ID [--after ID] [--max-bytes N]: takes no arguments")
+		return usagef("a2p2 inbox takes no arguments; one thread is --thread ID, and a2p2 inbox -h lists the flags")
 	}
 	if err := notNegative("--limit", *limit); err != nil {
 		return err

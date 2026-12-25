@@ -197,8 +197,7 @@ func roomWith(c *cmd, args []string, invite bool) error {
 	if rest[0] == "show" {
 		return usagef("there is no room show: a2p2 room list ROOM shows a room's machines and agents")
 	}
-	return usagef("a2p2 room create LABEL | admin ROOM MACHINE | remove ROOM MACHINE | " +
-		"files ROOM [off|carry|keep|send|ask] | leave ROOM | list [ROOM]")
+	return misused("room", "a2p2 room needs one of these, with all its arguments")
 }
 
 const (

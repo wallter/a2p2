@@ -55,7 +55,7 @@ func waitCmd(c *cmd, args []string) (err error) {
 	waitFor := time.Duration(*wait) * time.Second
 	switch {
 	case c.fs.NArg() > 0:
-		return usagef("a2p2 wait [--as LABEL] [--wait SECONDS] [--settle SECONDS] [--room R]... [--from LABEL]... [--first WORD]... [--watch --notify-to PATH]: takes no arguments")
+		return usagef("a2p2 wait takes no arguments; a2p2 wait -h lists the flags")
 	case c.flagSet("wait") && (waitFor <= 0 || waitFor > waitMax):
 		return flagError(fmt.Sprintf("--wait takes 1 to %d seconds; leave it out to wait until mail comes", int(waitMax/time.Second)))
 	case *settle < 0 || *settle > int(node.MaxSettle/time.Second):

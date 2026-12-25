@@ -73,7 +73,11 @@ func netCmd(c *cmd, args []string) error {
 	rest := c.fs.Args()
 	if len(rest) == 0 || (rest[0] != "on" && rest[0] != "off") || len(rest) > 2 ||
 		rest[0] == "off" && (len(rest) > 1 || *outbound) || *outbound && len(rest) > 1 {
-		return usagef("a2p2 net on [ADDR] | net on --outbound-only | net off")
+		what := "a2p2 net needs on or off"
+		if len(rest) > 0 && (rest[0] == "on" || rest[0] == "off") {
+			what = "a2p2 net " + rest[0] + " does not take these arguments together"
+		}
+		return misused("net", "%s", what)
 	}
 	if rest[0] == "on" && len(rest) == 2 {
 		// Checked before anybody is asked to say yes.

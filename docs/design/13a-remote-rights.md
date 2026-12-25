@@ -10,6 +10,8 @@ most 365). `see` reads; `write` also writes, and is not given without `see`. `ap
 kept for later and refused now. Only a person at a terminal can give a grant, and the two
 computers must share a room at that moment. Sharing a room gives no right by itself. A phone
 gets the same kind of row, without a room ([13c](13c-remote-door.md)).
+Without `--computer` the command lists the computers that share a room, with their full ids, and
+the person types the number of one; a name alone never chooses, since a computer picks its own.
 
 **Every request is judged anew.** `remote.Serve` gets the id that the connection proved
 and asks `Surface.RemoteRights` before each operation. No grant, a stopped or expired one,

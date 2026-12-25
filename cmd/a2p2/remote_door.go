@@ -13,15 +13,17 @@ import (
 	"github.com/wallter/a2p2/internal/node"
 )
 
-const doorUsage = "a2p2 remote door on --origin https://NAME [--owner LOGIN], a2p2 remote door off, or a2p2 remote door"
-
 func doorCmd(c *cmd, set, origin, owner string) error {
 	req := localapi.DoorReq{Set: set, Origin: origin, Owner: owner}
 	switch {
 	case set == "" && origin == "" && owner == "", set == node.NetworkOff && origin == "" && owner == "":
 	case set == node.NetworkOn && origin != "":
+	case set == node.NetworkOn:
+		return misused("remote door", "a2p2 remote door on needs --origin https://NAME")
+	case set == "" || set == node.NetworkOff:
+		return misused("remote door", "--origin and --owner go with a2p2 remote door on")
 	default:
-		return usagef(doorUsage)
+		return misused("remote door", "there is no a2p2 remote door %s", set)
 	}
 	if set != "" {
 		if err := c.personAtTerminal("remote door " + set); err != nil {

@@ -349,8 +349,10 @@ default.
   (the names of the MCP tools).
 - `sessions` lists the agent sessions open on this computer, a line for each
   ([design](../design/06e-sessions.md)).
-- `allow remote --computer ID [--may see] [--for TIME]` lets another computer read here and,
-  without `--may see`, write as the person. Like the other `allow` commands that decide, it
+- `allow remote [--computer ID] [--may see] [--for TIME]` lets another computer read here and,
+  without `--may see`, write as the person. Without `--computer` it lists the computers that
+  share a room with this one, from `room/list` and `allow/list`, and the person types the number
+  of one; with `--json`, or when there is none, it asks nothing and says what to run. Like the other `allow` commands that decide, it
   needs a terminal outside an agent's shell, and `--person` does not override that.
   `remote log` prints what such computers did ([design](../design/13a-remote-rights.md)).
 - `remote door on --origin https://NAME [--owner LOGIN]` and `remote door off` open and close
@@ -518,6 +520,10 @@ stdout as `{"error","code"}`, with the codes above.
 
 For each command listed in `a2p2 help all`, `COMMAND -h` and
 `COMMAND --help` print its synopsis and flags to stderr and exit 0.
+`help COMMAND` and `COMMAND -h` show every entry whose name is `COMMAND` or
+begins with it (`help allow` also shows `allow remote` and `allow device`).
+A wrongly written `allow`, `room`, `net` or `remote door` says what is wrong
+and lists the ways to write it one per line.
 This includes `hook`, which leaves stdout available for harness events.
 Text on stderr that cannot be written, because its reader is gone, does not
 change the exit code.

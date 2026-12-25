@@ -31,7 +31,7 @@ func TestAllowRemoteIsForThePersonAtATerminal(t *testing.T) {
 	if _, _, err := d.run(t, true, "no\n", "allow", args...); err == nil {
 		t.Error("allowed after no")
 	}
-	for _, bad := range [][]string{{"remote"}, append(args, "--join"), append(args, "--room", "team"), {"setup", "--room", "team", "--computer", other}} {
+	for _, bad := range [][]string{append(args, "--join"), append(args, "--room", "team"), {"setup", "--room", "team", "--computer", other}} {
 		if _, _, err := d.run(t, true, "yes\n", "allow", bad...); !errors.Is(err, errUsage) {
 			t.Errorf("%v: %v", bad, err)
 		}

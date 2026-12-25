@@ -268,10 +268,12 @@ also read everything on the other and write there as you, allow it on the comput
 to be seen, in your own terminal:
 
 ```sh
-a2p2 allow remote --computer "FULL ID OF THE OTHER"
+a2p2 allow remote
 ```
 
-It shows what the other computer can do and until when (90 days; `--for 30d` changes that),
+It lists the computers that share a room with this one, each with its full id, and asks for the
+number of one. A computer picks its own name, so compare the id with `a2p2 status --fingerprint`
+there. A script or a note that has the id can give it: `--computer "FULL ID"`. Then it shows what the other computer can do and until when (90 days; `--for 30d` changes that),
 and asks you to type yes. `--may see` allows only reading. `a2p2 allow list` shows it,
 `a2p2 remote log` what the other computer did, and `a2p2 allow stop` ends it at once.
 

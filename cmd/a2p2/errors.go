@@ -17,10 +17,39 @@ import (
 
 var errUsage = errors.New("usage")
 
-func errorText(err error) string { return display.EscapeDisplay(err.Error()) }
+func errorText(err error) string {
+	var m misuse
+	if errors.As(err, &m) { // its own lines stay lines; what was typed is escaped
+		return errUsage.Error() + ": " + display.EscapeDisplay(m.what) + m.ways()
+	}
+	return display.EscapeDisplay(err.Error())
+}
 
 func usagef(format string, a ...any) error {
 	return fmt.Errorf("%w: %s", errUsage, fmt.Sprintf(format, a...))
+}
+
+// misuse is a usage error of a command that is written in several ways. It says
+// what is wrong and lists the ways one per line, as help does.
+type misuse struct{ command, what string }
+
+func misused(command, format string, a ...any) error {
+	return misuse{command, fmt.Sprintf(format, a...)}
+}
+
+func (m misuse) Error() string        { return errUsage.Error() + ": " + m.what + m.ways() }
+func (m misuse) Is(target error) bool { return target == errUsage }
+
+func (m misuse) ways() string {
+	var b strings.Builder
+	for _, g := range commandGroups {
+		for _, c := range g.commands {
+			if c.name == m.command || strings.HasPrefix(c.name, m.command+" ") {
+				b.WriteString("\n  " + strings.ReplaceAll(c.synopsis, "\n", "\n  "))
+			}
+		}
+	}
+	return b.String()
 }
 
 // refusal is a refusal the command line itself makes, with a code of the local

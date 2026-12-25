@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"slices"
@@ -16,8 +17,9 @@ import (
 	"github.com/wallter/a2p2/internal/wire"
 )
 
-const allowUsage = "a2p2 allow setup --room ROOM [--machine ID]... [--machines N] [--for TIME] [--listen ADDR] | " +
-	"a2p2 allow setup --join --from ID [--for TIME] | a2p2 allow remote --computer ID [--may see] [--for TIME] | a2p2 allow device [--may see] [--for TIME] | a2p2 allow list | a2p2 allow stop [ID] | a2p2 allow dismiss [ID]"
+// allowFlags are the flags that go with each part of a2p2 allow.
+var allowFlags = map[string]string{"setup": "room join from machine machines for listen", "remote": "computer may for",
+	"device": "may for", "list": "", "stop": "", "dismiss": ""}
 
 func allowCmd(c *cmd, args []string) error {
 	var machines multi
@@ -26,16 +28,19 @@ func allowCmd(c *cmd, args []string) error {
 	from := c.fs.String("from", "", "setup --join: the full id of the computer with the room")
 	c.fs.Var(&machines, "machine", "setup --room: the full id of a computer that may join (repeat for several)")
 	places := c.fs.Int("machines", 0, "setup --room: how many computers may join, when none is named (default 1)")
-	computer := c.fs.String("computer", "", "remote: the full id of your other computer")
+	computer := c.fs.String("computer", "", "remote: the full id of your other computer (default: choose from a list)")
 	may := c.fs.String("may", "see,write", "remote, device: see, or see,write")
 	lasts := c.fs.String("for", "", "setup: how long, such as 1h or 3d (default 1h, at most 7d; over 1h needs --machine); remote, device: such as 30d (default 90d, at most 365d)")
 	listen := c.fs.String("listen", daemon.DefaultListen, "setup --room: the address to listen on, if networking is off")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil {
 		return errUsage
 	}
-	sub, rest := c.fs.Arg(0), c.fs.Args()
-	switch {
-	case sub == "list" && len(rest) == 1:
+	sub := c.fs.Arg(0)
+	if err := allowWritten(c, sub, *join, *room, *from, len(machines) > 0 || *places != 0); err != nil {
+		return err
+	}
+	switch sub {
+	case "list":
 		var r localapi.PermissionsResp
 		return c.call("allow/list", localapi.Empty{}, &r, func(out io.Writer) {
 			if len(r.Permissions) == 0 {
@@ -43,7 +48,7 @@ func allowCmd(c *cmd, args []string) error {
 			}
 			printPermissions(out, r.Permissions)
 		})
-	case (sub == "stop" || sub == "dismiss") && len(rest) <= 2:
+	case "stop", "dismiss":
 		if err := c.personAtTerminal("allow " + sub); err != nil {
 			return err
 		}
@@ -51,7 +56,7 @@ func allowCmd(c *cmd, args []string) error {
 			return allowStop(c, c.fs.Arg(1))
 		}
 		return allowDismiss(c, c.fs.Arg(1))
-	case (sub == "remote" || sub == "device") && len(rest) == 1 && (*computer != "") == (sub == "remote") && !*join && *room == "" && *from == "" && len(machines) == 0 && *places == 0 && !c.flagSet("listen"):
+	case "remote", "device":
 		if err := c.personAtTerminal("allow " + sub); err != nil {
 			return err
 		}
@@ -63,9 +68,12 @@ func allowCmd(c *cmd, args []string) error {
 		if sub == "device" {
 			return allowDevice(c, req)
 		}
+		if req.Computer == "" {
+			if req.Computer, err = chooseComputer(c); err != nil {
+				return err
+			}
+		}
 		return allowRemote(c, req)
-	case sub != "setup" || *computer != "" || c.flagSet("may") || len(rest) != 1 || *join == (*room != "") || *join && (len(machines) > 0 || *places != 0) || !*join && *from != "":
-		return usagef(allowUsage)
 	}
 	if err := c.personAtTerminal("allow setup"); err != nil {
 		return err
@@ -79,6 +87,51 @@ func allowCmd(c *cmd, args []string) error {
 		req.Machines = []string{*from}
 	}
 	return allowSetup(c, req)
+}
+
+// allowWritten says which part of an a2p2 allow command is missing or too much.
+func allowWritten(c *cmd, sub string, join bool, room, from string, named bool) error {
+	wrong := func(format string, a ...any) error {
+		entry := "allow"
+		if sub == "remote" || sub == "device" {
+			entry += " " + sub
+		}
+		return misused(entry, format, a...)
+	}
+	flags, known := allowFlags[sub]
+	switch {
+	case sub == "":
+		return wrong("a2p2 allow needs one of setup, remote, device, list, stop or dismiss")
+	case !known:
+		return wrong("there is no a2p2 allow %s", sub)
+	}
+	var stray string
+	c.fs.Visit(func(f *flag.Flag) {
+		if f.Name != "json" && !slices.Contains(strings.Fields(flags), f.Name) {
+			stray = f.Name
+		}
+	})
+	most := 1
+	if sub == "stop" || sub == "dismiss" {
+		most = 2
+	}
+	switch {
+	case stray != "":
+		return wrong("--%s does not go with a2p2 allow %s", stray, sub)
+	case c.fs.NArg() > most:
+		return wrong("a2p2 allow %s does not take %q", sub, c.fs.Arg(most))
+	case sub != "setup":
+		return nil
+	case join && room != "":
+		return wrong("--room and --join do not go together")
+	case !join && room == "":
+		return wrong("a2p2 allow setup needs --room ROOM, or --join on the computer that joins")
+	case join && named:
+		return wrong("--machine and --machines go with --room, not with --join")
+	case !join && from != "":
+		return wrong("--from goes with --join")
+	}
+	return nil
 }
 
 func allowSeconds(s string) (int64, error) {

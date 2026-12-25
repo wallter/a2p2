@@ -24,6 +24,12 @@ Connect another computer
   a2p2 join                  there: paste the invite
   a2p2 confirm               here: let that computer in
 
+Remote Control
+  a2p2 sessions              agent sessions open on this computer
+  a2p2 allow remote          let another computer of yours read and write here
+  a2p2 remote                use the computers that allowed this one
+  a2p2 remote door           use the page from a phone
+
 Talk
   a2p2 inbox                 read new messages
   a2p2 wait --as NAME        wait for new mail and print it (run it in the background)
@@ -65,7 +71,7 @@ var commandGroups = []struct {
 		{"join", "a2p2 join [TOKEN] [--no-wait]", "Preview an invite, approve it here, then wait for the admin. With networking off it connects out only."},
 		{"confirm", "a2p2 confirm [ID] [--decline]", "List pending requests (joins, files, changes), or approve or decline one; a single one is asked about at once. At a terminal only."},
 		{"room list", "a2p2 room list [ROOM]", "Rooms and their members; with ROOM, also its agents, pending changes, limits and record conflicts."},
-		{"room create", "a2p2 room create LABEL", "Make a room with this machine as its admin."},
+		{"room create", "a2p2 room create LABEL", "Make a room with this machine as its admin. Invites are a2p2 invite."},
 		{"room admin", "a2p2 room admin ROOM MACHINE", "Ask to make a member an admin; a2p2 confirm signs it."},
 		{"room remove", "a2p2 room remove ROOM MACHINE", "Ask to remove a member; a2p2 confirm signs it."},
 		{"room leave", "a2p2 room leave ROOM", "Stop carrying a room and delete its data here. At a terminal only."},
@@ -73,16 +79,25 @@ var commandGroups = []struct {
 		{"net", "a2p2 net on [ADDR] | on --outbound-only", "on listens (0.0.0.0:7423 without ADDR) and connects out; --outbound-only connects out and listens on nothing; off keeps this machine to itself.\n  on and off are decided at a terminal; net check needs none."},
 		{"net off", "a2p2 net off", "Keep this machine to itself: it connects to nobody and listens on nothing. Decided at a terminal."},
 		{"net check", "a2p2 net check [HOST:PORT | --invite [TOKEN]]", "Can this machine reach its members, can they reach it, and what to do."},
-		{"allow", "a2p2 allow setup --room ROOM [--machine ID]... | setup --join --from ID | list | stop [ID] | dismiss [ID]", "Let agents on this computer connect two computers while you are away (1 hour; over that, at most 7 days, needs each computer's full id).\n  At a terminal only, but for list."},
-		{"allow remote", "a2p2 allow remote --computer ID [--may see] [--for TIME]", "Let another computer of yours, with which this one shares a room, read all sessions and messages here and write as you\n  (90 days unless --for says otherwise; --may see: only read). At a terminal only. a2p2 allow stop ends it."},
-		{"allow device", "a2p2 allow device [--may see] [--for TIME]", "Let a phone or tablet in that shows a code at the door (a2p2 remote door): it asks for the code and shows what it allows.\n  For 90 days unless --for says otherwise, and until it is unused for 30 days. At a terminal only. a2p2 allow stop ends it."},
-		{"remote door", "a2p2 remote door [on --origin https://NAME [--owner LOGIN] | off]", "Open or close the door through which a phone or tablet uses the page of this computer. Off until a person opens it at a terminal.\n" +
-			"  on prints the one Tailscale command to run yourself. Alone it shows the state, the devices signed in and why a request was refused."},
+		{"allow", "a2p2 allow setup --room ROOM [--machine ID]...\na2p2 allow setup --join --from ID\na2p2 allow list | stop [ID] | dismiss [ID]",
+			"Let agents on this computer connect two computers while you are away (1 hour;\n" +
+				"  over that, at most 7 days, needs each computer's full id). At a terminal only, but for list."},
+		{"allow remote", "a2p2 allow remote [--computer ID] [--may see] [--for TIME]",
+			"Let another computer of yours that shares a room with this one read all sessions\n" +
+				"  and messages here and write as you. Without --computer it lists them to choose from.\n" +
+				"  90 days unless --for says otherwise; --may see: only read. At a terminal only.\n" +
+				"  a2p2 allow stop ends it."},
+		{"allow device", "a2p2 allow device [--may see] [--for TIME]",
+			"Let in a phone or tablet that shows a code at the door (a2p2 remote door).\n" +
+				"  90 days unless --for says otherwise, and until it is unused for 30 days.\n" +
+				"  At a terminal only. a2p2 allow stop ends it."},
 		{"remote", "a2p2 remote [sessions|mail|history|send COMPUTER] | log", "Use another computer that allowed this one (a2p2 allow remote, there). Alone it lists the computers and their state.\n" +
 			"  sessions COMPUTER, mail COMPUTER (what waits for you there; marks nothing), history COMPUTER [TEXT], and\n" +
 			"  send COMPUTER TEXT, which writes as you there: --to AGENT, --room R, --reply-to ID. COMPUTER is a name or the start of an id.\n" +
 			"  It acts as you, so it needs your own terminal or --person. Repeat a send that may have failed with its --key: it is written once.\n" +
 			"  a2p2 remote log shows what other computers and devices did here: when, who, what and the result, no text. Reads are noted once a day."},
+		{"remote door", "a2p2 remote door [on --origin https://NAME [--owner LOGIN] | off]", "Open or close the door through which a phone or tablet uses the page of this computer. Off until a person opens it at a terminal.\n" +
+			"  on prints the one Tailscale command to run yourself. Alone it shows the state, the devices signed in and why a request was refused."},
 	}},
 	{"This machine", []commandHelp{
 		{"status", "a2p2 status [--all | --agent AGENT [--listening] | --fingerprint]", "Rooms, agent IDs and networking. Rooms with nothing new and inactive agents are counted; --all lists every one. --agent shows one agent (a local label or the exact ID\n  from whoami) and leaves a stopped daemon alone; add --listening to check only for an open wait."},
@@ -100,16 +115,20 @@ var commandGroups = []struct {
 	}},
 }
 
-// roomSynopsis heads a2p2 room -h, which help all gives line by line.
-var roomSynopsis = commandHelp{"room",
-	"a2p2 room [list [ROOM] | create LABEL | admin ROOM MACHINE | remove ROOM MACHINE | files ROOM [off|carry|keep|send|ask] | leave ROOM]",
-	"Show and change rooms and their members. Invites are a2p2 invite."}
-
+// helpHeads is what COMMAND -h says, by every name and every first words of
+// one: all the entries that begin with them.
 var helpHeads = func() map[string]string {
-	heads := map[string]string{roomSynopsis.name: roomSynopsis.synopsis + "\n  " + roomSynopsis.about}
+	heads := map[string]string{}
 	for _, g := range commandGroups {
 		for _, c := range g.commands {
-			heads[c.name] = c.synopsis + "\n  " + c.about
+			words := strings.Fields(c.name)
+			for i := range words {
+				name := strings.Join(words[:i+1], " ")
+				if heads[name] != "" {
+					heads[name] += "\n\n"
+				}
+				heads[name] += c.synopsis + "\n  " + c.about
+			}
 		}
 	}
 	return heads
@@ -125,7 +144,7 @@ var usage = func() string {
 	for _, g := range commandGroups {
 		fmt.Fprintf(&b, "\n%s\n", g.title)
 		for _, c := range g.commands {
-			fmt.Fprintf(&b, "  %s\n", c.synopsis)
+			fmt.Fprintf(&b, "  %s\n", strings.ReplaceAll(c.synopsis, "\n", "\n  "))
 		}
 	}
 	b.WriteString(`
