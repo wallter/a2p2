@@ -29,14 +29,14 @@ func TestTheTranscriptTellsWhichOfSeveralPromptsWasAnswered(t *testing.T) {
 	ask := func(file, transcript string) ClaudeAsk {
 		return ClaudeAsk{Tool: "Read", Input: json.RawMessage(`{"file_path":"` + file + `","limit":null}`), Transcript: transcript}
 	}
-	if !callOf(ask("/a", path), began).ended {
+	if !callsOf(ask("/a", path), began).ended() {
 		t.Error("the call that has a result counts as open")
 	}
-	if c := callOf(ask("/b", path), began); c.ended || !c.waits {
+	if c := callsOf(ask("/b", path), began); c != (claudeCalls{open: 1}) {
 		t.Error("the call that waits counts as answered")
 	}
 	for _, unreadable := range []string{"", t.TempDir(), path + ".gone"} {
-		if callOf(ask("/a", unreadable), began) != (claudeCall{}) {
+		if callsOf(ask("/a", unreadable), began) != (claudeCalls{}) {
 			t.Errorf("%q settles a prompt", unreadable)
 		}
 	}
@@ -52,16 +52,16 @@ func TestTheTranscriptTellsWhoseAnswerCounted(t *testing.T) {
 	for _, c := range []struct {
 		text    string
 		verdict prompts.Verdict
-		ours    bool
+		want    prompts.Outcome
 	}{
-		{result(`"permissionDecision":{"source":"hook"}`), prompts.Deny, true},
-		{result(`"permissionDecision":{"source":"hook"}`), prompts.Once, true},
-		{result(`"permissionDecision":{"source":"user_temporary"}`), prompts.Deny, false},
-		{result(`"toolDenialByPerson":true`), prompts.Once, false},
-		{result(`"another":"format"`), prompts.Deny, true},
-		{call, prompts.Once, true},  // it runs
-		{call, prompts.Deny, false}, // it runs
-		{"", prompts.Deny, true},
+		{result(`"permissionDecision":{"source":"hook"}`), prompts.Deny, prompts.Done},
+		{result(`"permissionDecision":{"source":"hook"}`), prompts.Once, prompts.Done},
+		{result(`"permissionDecision":{"source":"user_temporary"}`), prompts.Deny, prompts.Already},
+		{result(`"toolDenialByPerson":true`), prompts.Once, prompts.Already},
+		{result(`"another":"format"`), prompts.Deny, prompts.Given},
+		{call, prompts.Once, prompts.Done},    // it runs
+		{call, prompts.Deny, prompts.Already}, // it runs
+		{"", prompts.Deny, prompts.Given},
 	} {
 		if err := os.WriteFile(path, []byte(c.text), 0o600); err != nil {
 			t.Fatal(err)
@@ -69,8 +69,8 @@ func TestTheTranscriptTellsWhoseAnswerCounted(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			a := bash("make")
 			a.Transcript = path
-			if got := counted(t.Context(), &claudePrompt{ask: a, Prompt: prompts.Prompt{Since: time.Now()}}, c.verdict); got != c.ours {
-				t.Errorf("%s after %q: %v", c.verdict, c.text, got)
+			if got := counted(t.Context(), &claudePrompt{ask: a, Prompt: prompts.Prompt{Since: time.Now()}}, c.verdict); got != c.want {
+				t.Errorf("%s after %q: %q", c.verdict, c.text, got)
 			}
 		})
 	}

@@ -4,13 +4,11 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
-	"crypto/sha512"
 	"crypto/subtle"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"sync"
@@ -31,7 +29,7 @@ const (
 
 	// MaxText bounds a text. A longer one is cut and can only be denied.
 	MaxText = 32 << 10
-	maxOpen = 32 // prompts of one program
+	MaxOpen = 32 // prompts of one program
 	maxPast = 64 // ended prompts that are remembered, to say what became of them
 )
 
@@ -42,13 +40,6 @@ var (
 	ErrVerdict  = errors.New("a prompt is answered with once or deny")
 	ErrFailed   = errors.New("the answer did not reach the session: answer in the session itself")
 )
-
-// Card is an open prompt as a person sees it. ID is random and of the Board; an
-// answer names it together with Hash, which covers all that is shown.
-type Card struct {
-	Prompt
-	Hash string `json:"hash"`
-}
 
 // Board holds the open prompts of all programs. The programs are watched only
 // while somebody could answer. A nil *Board has none.
@@ -62,6 +53,7 @@ type Board struct {
 	page   time.Time // the last use of the page here
 	open   []*entry
 	past   []ended
+	taken  map[asked]bool // answered from here and maybe still listed; true: the answer is on its way
 	change int
 	run    string
 	odd    map[string]error // why a program is not watched, by its harness
@@ -73,6 +65,12 @@ type entry struct {
 	program string // its ID in the program
 }
 
+// asked names a prompt by its program and its ID there.
+type asked struct {
+	source  int
+	program string
+}
+
 type ended struct {
 	card Card // without its text
 	as   Outcome
@@ -80,7 +78,8 @@ type ended struct {
 
 // NewBoard makes the Board of a daemon; it shows nothing before Run.
 func NewBoard(granted func() bool, sources ...Source) *Board {
-	return &Board{granted: granted, sources: sources, look: make(chan struct{}, 1), now: time.Now, run: rand.Text(), odd: map[string]error{}}
+	return &Board{granted: granted, sources: sources, look: make(chan struct{}, 1), now: time.Now, run: rand.Text(),
+		odd: map[string]error{}, taken: map[asked]bool{}}
 }
 
 // PageUsed says that the person's page of this computer asked for something.
@@ -189,8 +188,8 @@ func (b *Board) Trouble() map[string]error {
 func (b *Board) set(source int, ps []Prompt) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if len(ps) > maxOpen {
-		ps = ps[:maxOpen]
+	if len(ps) > MaxOpen {
+		ps = ps[:MaxOpen]
 	}
 	at := func(program string) int {
 		return slices.IndexFunc(ps, func(p Prompt) bool { return p.ID == program })
@@ -205,13 +204,14 @@ func (b *Board) set(source int, ps []Prompt) {
 			b.end(e, Gone)
 		}
 	}
+	maps.DeleteFunc(b.taken, func(k asked, onItsWay bool) bool { return k.source == source && !onItsWay && at(k.program) < 0 })
 	for _, p := range ps {
-		if p.Lost {
+		if _, taken := b.taken[asked{source, p.ID}]; p.Lost || taken {
 			continue
 		}
 		p.Harness = b.sources[source].Harness()
 		p.Whole = p.Whole && len(p.Text) <= MaxText && utf8.ValidString(p.Text) &&
-			p.Session != "" && p.Folder != "" && p.Tool != "" && p.Text != ""
+			p.Session != "" && filepath.IsAbs(p.Folder) && p.Tool != "" && p.Text != ""
 		p.Text = cut(p.Text)
 		c := Card{Prompt: p, Hash: hash(p)}
 		i := slices.IndexFunc(b.open, func(e *entry) bool { return e.source == source && e.program == p.ID })
@@ -231,6 +231,7 @@ func (b *Board) set(source int, ps []Prompt) {
 func (b *Board) drop(source int) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	maps.DeleteFunc(b.taken, func(k asked, onItsWay bool) bool { return k.source == source && !onItsWay })
 	for _, e := range slices.Clone(b.open) {
 		if e.source == source {
 			b.end(e, Gone)
@@ -298,6 +299,7 @@ func (b *Board) Answer(ctx context.Context, id, shown string, v Verdict) (card C
 		err = ErrNotWhole
 	default:
 		b.end(e, Already) // before the program is asked: whoever comes next is second
+		b.taken[asked{e.source, e.program}] = true
 	}
 	b.mu.Unlock()
 	if err != nil {
@@ -307,6 +309,9 @@ func (b *Board) Answer(ctx context.Context, id, shown string, v Verdict) (card C
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), answerFor)
 	defer cancel()
 	as, err = b.sources[e.source].Answer(ctx, e.program, v)
+	b.mu.Lock()
+	b.taken[asked{e.source, e.program}] = false
+	b.mu.Unlock()
 	if err != nil {
 		// Its text could hold the prompt.
 		slog.Warn("a permission prompt was not answered", "harness", e.Harness)
@@ -327,22 +332,4 @@ func (b *Board) became(id string, as Outcome) {
 			b.past[i].as = as
 		}
 	}
-}
-
-func hash(p Prompt) string {
-	j, _ := json.Marshal([]any{p.Harness, p.Session, p.Name, p.Folder, p.Tool, p.Text, p.Whole})
-	sum := sha512.Sum384(j)
-	return hex.EncodeToString(sum[:])
-}
-
-// cut leaves the beginning of a text that is too long, at the end of a character.
-func cut(s string) string {
-	if len(s) <= MaxText {
-		return s
-	}
-	n := MaxText
-	for n > 0 && s[n]&0xc0 == 0x80 {
-		n--
-	}
-	return s[:n]
 }

@@ -41,9 +41,9 @@ type codexAsk struct {
 	thread, item string
 	request      json.RawMessage // the ID that the answer repeats
 
-	answering bool          // by us: no longer shown
+	answering bool          // Answer has it and takes it away; the two below are for it
 	resolved  chan struct{} // closed when Codex has an answer, ours or another
-	ended     chan string   // the status in which its command ended
+	ended     chan string   // the status in which its command ended; has room for one
 }
 
 func (c *codexPrompts) Harness() string { return c.name() }
@@ -144,11 +144,9 @@ func (c *codexPrompts) show(lost ...string) {
 	var open []prompts.Prompt
 	for _, s := range c.servers {
 		for id, a := range s.asks {
-			if !a.answering {
-				p := a.prompt
-				p.Lost = slices.Contains(lost, id)
-				open = append(open, p)
-			}
+			p := a.prompt
+			p.Lost = slices.Contains(lost, id)
+			open = append(open, p)
 		}
 	}
 	c.set(open)
@@ -187,8 +185,12 @@ func (c *codexPrompts) Answer(ctx context.Context, id string, v prompts.Verdict)
 	if s.rpc.ws.send(map[string]any{"id": a.request, "result": map[string]string{"decision": decision}}) != nil {
 		return "", errNoAnswer
 	}
+	// The two come in either order. The end of the command says enough.
+	status, over := "", false
 	select {
 	case <-a.resolved:
+	case status = <-a.ended:
+		over = true
 	case <-s.gone:
 		return "", errNoAnswer
 	case <-ctx.Done():
@@ -196,16 +198,16 @@ func (c *codexPrompts) Answer(ctx context.Context, id string, v prompts.Verdict)
 	}
 	// Codex ignores a second answer without a word: what became of the command
 	// tells which one counted.
-	settle := time.NewTimer(c.settle)
-	defer settle.Stop()
-	declined := false
-	select {
-	case status := <-a.ended:
-		declined = status == "declined"
-	case <-settle.C:
-	case <-ctx.Done():
+	if !over {
+		settle := time.NewTimer(c.settle)
+		defer settle.Stop()
+		select {
+		case status = <-a.ended:
+		case <-settle.C:
+		case <-ctx.Done():
+		}
 	}
-	if declined != (v == prompts.Deny) {
+	if (status == "declined") != (v == prompts.Deny) {
 		return prompts.Already, nil
 	}
 	return prompts.Done, nil

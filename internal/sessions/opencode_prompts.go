@@ -34,9 +34,8 @@ type opencodePrompts struct {
 }
 
 type openCodeAsk struct {
-	prompt    prompts.Prompt
-	session   string // the one that asks, which can be a sub-agent's
-	answering bool   // by us: no longer shown
+	prompt  prompts.Prompt
+	session string // the one that asks, which can be a sub-agent's
 }
 
 func (o *opencodePrompts) Harness() string { return o.name() }
@@ -128,9 +127,7 @@ func (o *opencodePrompts) show(set func([]prompts.Prompt)) {
 	defer o.mu.Unlock()
 	var open []prompts.Prompt
 	for _, a := range o.asks {
-		if !a.answering {
-			open = append(open, a.prompt)
-		}
+		open = append(open, a.prompt)
 	}
 	set(open)
 }
@@ -199,7 +196,7 @@ func (o *opencodePrompts) refresh(ctx context.Context, api *openCodeAPI, session
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	for id, a := range o.asks {
-		if a.session == session && !a.answering && !slices.Contains(still, id) {
+		if a.session == session && !slices.Contains(still, id) {
 			o.done(id)
 		}
 	}
@@ -224,7 +221,7 @@ func (o *opencodePrompts) Answer(ctx context.Context, id string, v prompts.Verdi
 	if o.answered[id] {
 		as = prompts.Already
 	}
-	if a == nil || a.answering {
+	if a == nil {
 		o.mu.Unlock()
 		return as, nil
 	}
@@ -232,7 +229,6 @@ func (o *opencodePrompts) Answer(ctx context.Context, id string, v prompts.Verdi
 		o.mu.Unlock()
 		return "", prompts.ErrNotWhole
 	}
-	a.answering = true
 	o.mu.Unlock()
 	defer func() {
 		o.mu.Lock()

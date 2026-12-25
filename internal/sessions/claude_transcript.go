@@ -11,17 +11,22 @@ import (
 
 const transcriptTail = 256 << 10
 
-// claudeCall is what the transcript of a session says of the call that a prompt is
-// about. It tells apart several prompts that are open at once in one session, and
-// whose answer counted. The format is not documented (seen in 2.1.358): what cannot
-// be read says nothing.
-type claudeCall struct {
-	waits bool // it is there, and has no result yet; one that runs has none either
-	ended bool // it has a result, later than the prompt
-	other bool // and the result names another answer than the one of a hook
+// claudeCalls are the calls of the transcript that a prompt can be about: with its
+// tool and input, and without a result when it was asked. The hook is not told
+// which call it is for, and equal ones can wait at the same time (both seen in
+// 2.1.358), so only what holds for all of them is known of the prompt. The format is
+// not documented: what cannot be read says nothing.
+type claudeCalls struct {
+	open  int // without a result; one that runs has none either
+	hook  int // whose result says that a hook answered
+	there int // whose result says that the person in the session did
+	other int // with a result that does not say
 }
 
-func callOf(a ClaudeAsk, since time.Time) (c claudeCall) {
+// ended reports that none of them can wait for an answer any more.
+func (c claudeCalls) ended() bool { return c.open == 0 && c.hook+c.there+c.other > 0 }
+
+func callsOf(a ClaudeAsk, since time.Time) (c claudeCalls) {
 	var input map[string]any
 	if json.Unmarshal(a.Input, &input) != nil {
 		return c
@@ -48,14 +53,19 @@ func callOf(a ClaudeAsk, since time.Time) (c claudeCall) {
 				open[p.ID] = true
 			case p.Type == "tool_result" && open[p.ToolUseID]:
 				delete(open, p.ToolUseID)
-				if e.Timestamp.After(since) {
-					by := e.PermissionDecision.Source
-					c.ended, c.other = true, e.ToolDenialByPerson || by != "" && by != "hook"
+				switch by := e.PermissionDecision.Source; {
+				case !e.Timestamp.After(since):
+				case by == "hook":
+					c.hook++
+				case by != "" || e.ToolDenialByPerson:
+					c.there++
+				default:
+					c.other++
 				}
 			}
 		}
 	}
-	c.waits = len(open) > 0
+	c.open = len(open)
 	return c
 }
 

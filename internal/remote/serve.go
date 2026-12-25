@@ -45,6 +45,9 @@ const (
 	ResultAllowed  = "allowed once"
 	ResultDenied   = "denied"
 	ResultLate     = "too late" // the prompt was answered or gone
+	// The session has the answer, but nothing says whether it was the first.
+	ResultMaybeAllowed = "allowed once, effect not seen"
+	ResultMaybeDenied  = "denied, effect not seen"
 )
 
 // Line is one line of the log: who did what, never a text.
@@ -52,9 +55,9 @@ type Line struct {
 	Computer, Op, About, Result string // Computer is who asked: its full id, or the id of a device's grant
 }
 
-// Did reports whether the line is about something that was done.
+// Did reports whether the line is about something that was done, or may have been.
 func (l Line) Did() bool {
-	return l.Result == ResultOK || l.Result == ResultAllowed || l.Result == ResultDenied
+	return slices.Contains([]string{ResultOK, ResultAllowed, ResultDenied, ResultMaybeAllowed, ResultMaybeDenied}, l.Result)
 }
 
 // Done is what a handler did.

@@ -23,7 +23,7 @@ type Prompt struct {
 	Harness string    `json:"harness"`
 	Session string    `json:"session"`
 	Name    string    `json:"name,omitempty"` // of the session
-	Folder  string    `json:"folder"`
+	Folder  string    `json:"folder"`         // absolute, or it can only be denied
 	Tool    string    `json:"tool"`
 	Text    string    `json:"text"`  // everything the program would show or run, whole
 	Whole   bool      `json:"whole"` // false: only Deny may be answered
@@ -49,6 +49,7 @@ const (
 	Done    Outcome = "done"
 	Already Outcome = "already" // somebody answered before
 	Gone    Outcome = "gone"    // it can no longer be answered from here
+	Given   Outcome = "given"   // it reached the program; whether it was the first is not known
 )
 
 // Source is one program. Run watches until ctx ends and calls set with all open

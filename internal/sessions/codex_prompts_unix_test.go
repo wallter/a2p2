@@ -225,6 +225,52 @@ func TestCodexFirstAnswerCounts(t *testing.T) {
 	}
 }
 
+// Codex says that the request is settled, and how its command ended. Neither comes
+// first by a rule.
+func TestCodexSaysThatTheCommandEndedBeforeThatTheRequestIsSettled(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		v     prompts.Verdict
+		ended string
+		more  []string
+		want  prompts.Outcome
+	}{
+		"allowed":                    {prompts.Once, "completed", []string{codexResolved(0), codexWorks}, prompts.Done},
+		"denied":                     {prompts.Deny, "declined", []string{codexResolved(0), codexWorks}, prompts.Done},
+		"allowed, but denied before": {prompts.Once, "declined", []string{codexWorks, codexResolved(0)}, prompts.Already},
+		"denied, but allowed before": {prompts.Deny, "completed", []string{codexWorks, codexResolved(0)}, prompts.Already},
+		"allowed, and only the end":  {prompts.Once, "completed", nil, prompts.Done},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := &fakeCodex{}
+			f.decided = func(int, string) { f.say(append([]string{codexEnded("i1", c.ended)}, c.more...)...) }
+			s, lists, _ := watchCodex(t, f)
+			p := until(t, lists, 1)[0]
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+			defer cancel()
+			if as, err := s.Answer(ctx, p.ID, c.v); as != c.want || err != nil {
+				t.Errorf("%q %v", as, err)
+			}
+			if as, err := s.Answer(ctx, p.ID, c.v); as != prompts.Already || err != nil {
+				t.Errorf("again: %q %v", as, err)
+			}
+		})
+	}
+}
+
+func TestCodexPromptGoesAwayWhenItsCommandEnded(t *testing.T) {
+	t.Parallel()
+	f := &fakeCodex{}
+	s, lists, _ := watchCodex(t, f)
+	p := until(t, lists, 1)[0]
+	f.say(codexEnded("i1", "declined")) // in the terminal
+	until(t, lists, 0)
+	if as, err := s.Answer(t.Context(), p.ID, prompts.Once); as != prompts.Already || err != nil || slices.Contains(f.called(), "accept") {
+		t.Errorf("%q %v", as, err)
+	}
+}
+
 func TestCodexPromptAnsweredInTheTerminalGoesAway(t *testing.T) {
 	t.Parallel()
 	for name, news := range map[string]string{"resolved": codexResolved(0), "only the state": codexWorks} {
@@ -259,8 +305,13 @@ func TestCodexThatEndsLosesItsPrompts(t *testing.T) {
 	if as, err := s.Answer(t.Context(), ps[0].ID, prompts.Once); err == nil || as != "" {
 		t.Errorf("an answer without a word back: %q %v", as, err)
 	}
-	if p := until(t, lists, 1)[0]; !p.Lost || p.ID != ps[1].ID {
-		t.Errorf("%+v", p)
+	for lost := false; !lost; {
+		select {
+		case now := <-lists:
+			lost = slices.ContainsFunc(now, func(p prompts.Prompt) bool { return p.Lost && p.ID == ps[1].ID })
+		case <-time.After(5 * time.Second):
+			t.Fatal("the other prompt is not lost")
+		}
 	}
 	if as, err := s.Answer(t.Context(), ps[1].ID, prompts.Once); as != prompts.Gone || err != nil {
 		t.Errorf("%q %v", as, err)

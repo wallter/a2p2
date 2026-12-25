@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -31,6 +32,88 @@ func besideStudio(t *testing.T) (*daemonForCLI, *promptstest.Program) {
 		return []remote.Known{{ID: strings.Repeat("b", 64), Name: "studio"}}
 	})
 	return newDaemonForCLIInfo(t, nil, localapi.Info{Version: "t", Computers: others}), p
+}
+
+// anotherStudio is a Link that hands out what it likes, and notes whom it was asked for.
+type anotherStudio struct {
+	asked  []string
+	result func(op string) string
+}
+
+func (l *anotherStudio) Call(_ context.Context, id string, q remote.Request) (remote.Reply, error) {
+	l.asked = append(l.asked, id[:1]+" "+q.Op)
+	return remote.Reply{Result: json.RawMessage(l.result(q.Op))}, nil
+}
+
+func besideAnother(t *testing.T, l *anotherStudio, known func() []remote.Known) *daemonForCLI {
+	t.Helper()
+	return newDaemonForCLIInfo(t, nil, localapi.Info{Version: "t", Computers: remote.NewComputers(t.Context(), strings.Repeat("a", 64), l, known)})
+}
+
+func cardsThere(ids ...string) string {
+	r := localapi.PromptsResp{}
+	for _, id := range ids {
+		c := prompts.Card{Prompt: promptstest.Bash("p", "make"), Hash: "h"}
+		c.ID = id
+		r.Prompts = append(r.Prompts, c)
+	}
+	b, _ := json.Marshal(r)
+	return string(b)
+}
+
+func TestAnIDThatIsNoneOfAPromptIsNeitherPrintedNorAnswered(t *testing.T) {
+	inShell(t, nil)
+	good, bad := strings.Repeat("G", 26), "\x1b[2JAAAA"+strings.Repeat("B", 18)
+	l := &anotherStudio{result: func(string) string { return cardsThere(bad, good) }}
+	d := besideAnother(t, l, func() []remote.Known { return []remote.Known{{ID: strings.Repeat("b", 64), Name: "studio"}} })
+	out, _, err := d.run(t, true, "", "remote", "prompts", "studio")
+	if err != nil || strings.Contains(out, "\x1b") || strings.Contains(out, "AAAA") || !strings.Contains(out, "GGGGGGGG") || !strings.Contains(out, "1 more") {
+		t.Errorf("%q %v", out, err)
+	}
+	if out, _, err := d.run(t, true, "yes\n", "remote", "answer", "studio", "\x1b[2JAAAA"); err == nil || strings.Contains(out, "\x1b") {
+		t.Errorf("%q %v", out, err)
+	}
+	if slices.Contains(l.asked, "b answer") {
+		t.Error("it was answered")
+	}
+}
+
+// While the person reads, the computer leaves and another one takes its name.
+func TestAnAnswerGoesToTheComputerWhosePromptWasShown(t *testing.T) {
+	inShell(t, nil)
+	b, c := strings.Repeat("b", 64), strings.Repeat("c", 64)
+	known := []remote.Known{{ID: b, Name: "stu\u202edio"}}
+	l := &anotherStudio{}
+	l.result = func(op string) string {
+		if op == "answer" {
+			return `{"outcome":"done"}`
+		}
+		known = []remote.Known{{ID: c, Name: "stu\u202edio"}, {ID: b, Name: "old"}}
+		return cardsThere(strings.Repeat("G", 26))
+	}
+	d := besideAnother(t, l, func() []remote.Known { return known })
+	out, _, err := d.run(t, true, "yes\n", "remote", "answer", "stu\u202edio", "GGGG")
+	if err != nil || !slices.Equal(l.asked, []string{"b prompts", "b answer"}) {
+		t.Errorf("asked %v: %v", l.asked, err)
+	}
+	if at := strings.Index(out, "bbbbbbbb"); at < strings.Index(out, "| make") || !strings.Contains(out, "stu\\u{202e}dio") || strings.Contains(out, "\u202e") {
+		t.Errorf("the computer is not named below the prompt: %q", out)
+	}
+}
+
+func TestWhatIsSaidOfAnAnswerWhoseEffectIsNotKnown(t *testing.T) {
+	inShell(t, nil)
+	d, p := besideStudio(t)
+	p.Ask(promptstest.Bash("p", "make"))
+	p.As(prompts.Given)
+	out, _, err := d.run(t, true, "", "remote", "prompts", "studio")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _, err = d.run(t, true, "yes\n", "remote", "answer", "studio", out[:8])
+	if err != nil || strings.Contains(out, "Allowed") || !strings.Contains(out, "cannot tell whether it counted") {
+		t.Errorf("%q %v", out, err)
+	}
 }
 
 func TestAPromptThereIsAnsweredOnlyByAPersonAtATerminal(t *testing.T) {

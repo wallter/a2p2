@@ -78,7 +78,7 @@ func (a *openCodeAPI) prompt(ctx context.Context, r openCodeRequest, known bool)
 	if r.Message != "" {
 		p.Text += "\n\n" + r.Message
 	}
-	p.Whole = p.Whole && known && p.Folder != ""
+	p.Whole = p.Whole && known
 	fit(&p)
 	return p, nil
 }

@@ -84,6 +84,7 @@ async function answerPrompt(verdict) {
   try {
     const { outcome } = await localApi(promptPath(s.c, "answer"), { id: s.p.id, hash: s.p.hash, verdict });
     text = outcome === "done" ? (verdict === "once" ? "Allowed once." : "Denied.")
+      : outcome === "given" ? "The session has your answer, but a2p2 cannot tell whether it counted: it may have been answered there first."
       : outcome === "already" ? "Already answered. This answer did nothing."
       : "The prompt is gone. This answer did nothing.";
   } catch (e) {

@@ -61,8 +61,11 @@ func answerPrompt(ctx context.Context, b *prompts.Board, r PromptAnswer) (remote
 		return remote.Done{}, userErr(err.Error())
 	}
 	done := remote.Done{Result: PromptAnswered{as}, Became: remote.ResultLate}
-	if as == prompts.Done {
+	switch as {
+	case prompts.Done:
 		done.Became = map[prompts.Verdict]string{prompts.Once: remote.ResultAllowed, prompts.Deny: remote.ResultDenied}[r.Verdict]
+	case prompts.Given:
+		done.Became = map[prompts.Verdict]string{prompts.Once: remote.ResultMaybeAllowed, prompts.Deny: remote.ResultMaybeDenied}[r.Verdict]
 	}
 	if c.ID != "" {
 		done.About = c.Harness + " session " + cmp.Or(c.Name, c.Session)

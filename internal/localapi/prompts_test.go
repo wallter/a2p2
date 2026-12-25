@@ -61,6 +61,24 @@ func TestAPromptIsAnsweredOnceFromElsewhereAndTheLogHasNoText(t *testing.T) {
 	}
 }
 
+func TestTheLogClaimsNoEffectThatIsNotKnown(t *testing.T) {
+	t.Parallel()
+	a, _ := newPair(t)
+	b, p := promptstest.Board(t)
+	p.As(prompts.Given)
+	serve := approver(a, b, remote.See, remote.Approve)
+	for verdict, result := range map[prompts.Verdict]string{prompts.Once: "allowed once, effect not seen", prompts.Deny: "denied, effect not seen"} {
+		p.Ask(promptstest.Bash("p "+result, "make"))
+		card := PromptsOf(b).Prompts[0]
+		if out, bad := ask[PromptAnswered](t, serve, elsewhere, "answer", "", args{"id": card.ID, "hash": card.Hash, "verdict": verdict}); bad != "" || out.Outcome != prompts.Given {
+			t.Fatalf("%+v %s", out, bad)
+		}
+		if log := call[RemoteLogResp](t, a.c, "remote/log", Empty{}); !slices.ContainsFunc(log.Lines, func(l RemoteLogLine) bool { return l.Result == result }) {
+			t.Errorf("no line %q: %+v", result, log)
+		}
+	}
+}
+
 func TestAnAnswerThatDoesNotFitThePromptIsRefused(t *testing.T) {
 	t.Parallel()
 	a, _ := newPair(t)

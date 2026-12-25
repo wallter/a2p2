@@ -26,7 +26,6 @@ func TestCodexAllowsOnlyWhatIsShownWhole(t *testing.T) {
 	}{
 		"command":            {"commandExecution", command, nil, "rm x", true},
 		"no command":         {"commandExecution", `"cwd":"/w"`, nil, "did not say", false},
-		"no folder":          {"commandExecution", `"command":"rm x"`, nil, "rm x", false},
 		"another machine":    {"commandExecution", command + `,"environmentId":"devbox"`, nil, "rm x", false},
 		"network":            {"commandExecution", command + `,"networkApprovalContext":{"host":"h.example","protocol":"https"}`, nil, "https access to h.example\nrm x", false},
 		"input":              {"commandExecution", command + `,"kind":"writeStdin","approvalId":"a"`, nil, "rm x", false},

@@ -16,7 +16,8 @@ asker (`may`).
 - At most 16 are asked at once, each for at most 6 seconds. A look waits 3 seconds at
   most and says `asking` of the rest, so one that is off holds up nobody.
 - Every use also teaches it: a refused `see` operation makes the computer `not_allowed`, a
-  refused write or answer takes only `write` or `approve` away. A computer that is busy or could not do it stays
+  refused write or answer takes only `write` or `approve` away, and says nothing of a computer that
+  is not known to be `ready`. A computer that is busy or could not do it stays
   what it was; only a `status` that names `see` makes it `ready`.
 - It is all in memory. A computer that shares no room any more is forgotten.
 - The refusal of a `status` leaves no line in the log of the computer that was asked. All

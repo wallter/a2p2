@@ -26,6 +26,7 @@ type fakeOpenCode struct {
 	mu      sync.Mutex
 	asks    map[string]string // the requests that wait, by ID
 	replies []string
+	session string // instead of what ses_1 is; "-" is none
 }
 
 const openCodeShell = `"action":"shell","resources":["a","b"],"save":["a *"],"source":{"type":"tool","messageID":"msg_1","id":"call_1"}`
@@ -68,6 +69,10 @@ func (f *fakeOpenCode) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.t.Errorf("%s %s", r.Method, r.URL)
 	case r.URL.Path == "/api/session/active":
 		fmt.Fprint(w, `{"data":{"ses_1":{"type":"running"}}}`)
+	case r.URL.Path == "/api/session/ses_1" && f.session == "-":
+		http.NotFound(w, r)
+	case r.URL.Path == "/api/session/ses_1" && f.session != "":
+		fmt.Fprint(w, f.session)
 	case r.URL.Path == "/api/session/ses_1":
 		fmt.Fprint(w, `{"data":{"id":"ses_1","parentID":"ses_0","title":"T","location":{"directory":"/w"}}}`)
 	case r.URL.Path == "/api/session/ses_1/message/msg_1":
@@ -123,6 +128,28 @@ func TestOpenCodePromptIsShownWholeAndAnswered(t *testing.T) {
 	}
 	if want := []string{`per_1 {"decision":"once"}`, `per_2 {"decision":"reject"}`}; !slices.Equal(f.replies, want) {
 		t.Errorf("%q", f.replies)
+	}
+}
+
+// The command names the folder sub, and nobody knows of what.
+func TestOpenCodeCommandInAnUnknownFolderIsOnlyDenied(t *testing.T) {
+	t.Parallel()
+	for what, session := range map[string]string{"no session": "-", "no folder": `{"data":{"title":"T"}}`,
+		"a relative one": `{"data":{"location":{"directory":"w"}}}`, "no JSON": `<html>`} {
+		f := &fakeOpenCode{t: t, asks: map[string]string{"per_1": openCodeShell}, events: make(chan string, 10), session: session}
+		b := prompts.NewBoard(func() bool { return true }, &opencodePrompts{opencode: opencodeServer(t, f.ServeHTTP)})
+		ctx, stop := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() { defer close(done); b.Run(ctx) }()
+		var cs []prompts.Card
+		for deadline := time.Now().Add(5 * time.Second); len(cs) == 0 && time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+			cs, _ = b.Open()
+		}
+		if len(cs) != 1 || cs[0].Whole || cs[0].Text != "a && b" {
+			t.Errorf("%s: %+v", what, cs)
+		}
+		stop()
+		<-done
 	}
 }
 

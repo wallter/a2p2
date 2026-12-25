@@ -147,7 +147,7 @@ func TestAComputerThatOnlyLetsThePageReadRefusesAWrite(t *testing.T) {
 	e := setup(t)
 	there, _ := withOther(t, e, remote.See)
 	c, b := e.do(t, "POST", "/api/remote/"+there.id+"/send", map[string]any{"text": "hi", "key": "k"}, origin)
-	if c != http.StatusForbidden || !strings.Contains(string(b), "read, not write") || !strings.Contains(string(b), `"not_allowed"`) {
+	if c != http.StatusForbidden || !strings.Contains(string(b), "does not let this computer write") || !strings.Contains(string(b), `"not_allowed"`) {
 		t.Fatalf("%d %s", c, b)
 	}
 }

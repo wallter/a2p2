@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -196,6 +198,50 @@ func TestEachUseSaysWhetherAComputerCanStillBeControlled(t *testing.T) {
 	var none *Computers
 	if _, err := none.Ask(t.Context(), id, Request{Op: "status"}); err == nil || none.List(t.Context(), false) != nil {
 		t.Error("no computers: something was found")
+	}
+}
+
+// A refused write says nothing of the right to read.
+func TestARefusedWriteIsNoSignThatReadingIsAllowed(t *testing.T) {
+	id := fullID("a")
+	link := &farAway{answer: map[string]func(Request) (Reply, error){id: refuses}}
+	for _, op := range []string{"send", "answer"} {
+		c := NewComputers(t.Context(), fullID("f"), link, func() []Known { return []Known{{id, "anna"}} })
+		for _, before := range []string{StateAsking, StateNotAllowed} {
+			if before != StateAsking {
+				c.learn(id, before, nil)
+			}
+			_, err := c.Ask(t.Context(), id, Request{Op: op, Key: "k"})
+			if err == nil || strings.Contains(err.Error(), "read") || !strings.HasPrefix(err.Error(), "anna does not let this computer ") ||
+				!strings.Contains(err.Error(), "a2p2 allow remote ") || !strings.HasSuffix(err.Error(), "--computer "+fullID("f")) {
+				t.Errorf("%s: %v", op, err)
+			}
+			if k := c.computer(Known{ID: id}); k.State != before || k.May != nil {
+				t.Errorf("%s refused: %s became %s %v", op, before, k.State, k.May)
+			}
+		}
+	}
+}
+
+func TestTwoRightsThatAreRefusedAtOnceAreBothGone(t *testing.T) {
+	id := fullID("a")
+	c := NewComputers(t.Context(), fullID("f"), nil, func() []Known { return nil })
+	for range 5000 {
+		c.learn(id, StateReady, []Right{See, Write, Approve})
+		var ready atomic.Int32
+		var wg sync.WaitGroup
+		for _, right := range []Right{Write, Approve} {
+			wg.Go(func() {
+				for ready.Add(1); ready.Load() < 2; { // both begin at the same moment
+					runtime.Gosched()
+				}
+				c.lose(id, right)
+			})
+		}
+		wg.Wait()
+		if k := c.computer(Known{ID: id}); fmt.Sprint(k.State, k.May) != "ready[see]" {
+			t.Fatalf("%s %v", k.State, k.May)
+		}
 	}
 }
 

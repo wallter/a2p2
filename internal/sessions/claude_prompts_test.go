@@ -113,7 +113,7 @@ func TestAPromptOfClaudeCodeIsAnsweredFromElsewhere(t *testing.T) {
 			if c.Harness != "claude" || c.Name != "work" || c.Folder != "/w" || c.Tool != "Bash" || c.Text != "make" || !c.Whole {
 				t.Fatalf("card %+v", c)
 			}
-			if as := s.answer(c, v); as != prompts.Done || h.verdict(t) != v {
+			if as := s.answer(c, v); as != prompts.Given || h.verdict(t) != v { // no transcript, so nothing more is claimed
 				t.Fatalf("%s: %q", v, as)
 			}
 		})
@@ -253,7 +253,7 @@ func TestTwoPromptsOfASessionAreTwoCards(t *testing.T) {
 			t.Fatalf("%d cards", len(cs))
 		}
 		i := slices.IndexFunc(cs, func(c prompts.Card) bool { return c.Text == "two" })
-		if s.answer(cs[i], prompts.Once) != prompts.Done || two.verdict(t) != prompts.Once {
+		if s.answer(cs[i], prompts.Once) != prompts.Given || two.verdict(t) != prompts.Once {
 			t.Fatal("not answered")
 		}
 		if s.card().Text != "one" {

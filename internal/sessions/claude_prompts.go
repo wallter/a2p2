@@ -133,7 +133,7 @@ func (c *ClaudePrompts) Ask(ctx context.Context, a ClaudeAsk) prompts.Verdict {
 	p := &claudePrompt{ask: a, answer: make(chan prompts.Verdict), over: make(chan struct{}),
 		Prompt: prompts.Prompt{ID: rand.Text(), Session: a.Session, Folder: a.Folder, Tool: a.Tool, Text: text, Whole: whole, Since: time.Now()}}
 	c.mu.Lock()
-	if c.set == nil {
+	if c.set == nil || len(c.open) >= prompts.MaxOpen {
 		c.mu.Unlock()
 		return ""
 	}
@@ -234,7 +234,7 @@ func waitsIn(all []node.LiveSession, p *claudePrompt) (name string, waits bool) 
 	if i < 0 || all[i].State != node.SessionPermission {
 		return "", false
 	}
-	return clip(all[i].Name, maxText), !callOf(p.ask, p.Since).ended
+	return clip(all[i].Name, maxText), !callsOf(p.ask, p.Since).ended()
 }
 
 func (c *ClaudePrompts) waits(ctx context.Context, p *claudePrompt) (bool, error) {
@@ -270,10 +270,7 @@ func (c *ClaudePrompts) Answer(ctx context.Context, id string, v prompts.Verdict
 		c.mu.Lock()
 		c.end(p, false)
 		c.mu.Unlock()
-		if !counted(ctx, p, v) {
-			return prompts.Already, nil
-		}
-		return prompts.Done, nil
+		return counted(ctx, p, v), nil
 	case <-p.over:
 		return prompts.Gone, nil
 	case <-ctx.Done():
@@ -281,14 +278,25 @@ func (c *ClaudePrompts) Answer(ctx context.Context, id string, v prompts.Verdict
 	}
 }
 
-// counted reports whether the answer v was the first one: the person at the computer
-// can press a key while the hook hands v over. Without a transcript it says yes.
-func counted(ctx context.Context, p *claudePrompt, v prompts.Verdict) bool {
-	call := claudeCall{}
+// counted tells whether the answer v was the first one: the person at the computer
+// can press a key while the hook hands v over.
+func counted(ctx context.Context, p *claudePrompt, v prompts.Verdict) prompts.Outcome {
+	var calls claudeCalls
 	for end := time.Now().Add(settleFor); time.Now().Before(end) && ctx.Err() == nil; time.Sleep(settleEvery) {
-		if call = callOf(p.ask, p.Since); call.ended {
-			return !call.other
+		if calls = callsOf(p.ask, p.Since); calls.ended() {
+			break
 		}
 	}
-	return v == prompts.Once || !call.waits
+	switch calls {
+	case claudeCalls{hook: calls.hook}, claudeCalls{there: calls.there}, claudeCalls{open: 1}:
+	default:
+		return prompts.Given
+	}
+	switch {
+	case calls.hook > 0, calls.open == 1 && v == prompts.Once: // it runs
+		return prompts.Done
+	case calls.there > 0, calls.open == 1: // it runs, although it was denied here
+		return prompts.Already
+	}
+	return prompts.Given
 }

@@ -387,8 +387,10 @@ OpenCode](design/06e-sessions.md#permission-prompts-of-codex-and-opencode).
 | A prompt of a sub-agent | no card; the dialog came at once, since Claude Code shows it only after the hook |
 | A session that skips permissions; a question of the agent | no hook that waits, no card |
 | Answered after 685 s | allowed: the limit is the hook's `timeout`, not 600 s |
+| Two equal reads in one turn | two hooks at the same moment with the same input; one dialog after the other |
+| Two equal commands in one turn | one hook after the other |
 
-The input of the hook has no ID of the call. Not run: macOS, a real model, several days.
+The input of the hook has no ID of the call (`prompt_id` is that of the turn). Not run: macOS, a real model, several days.
 
 ### Codex and OpenCode
 

@@ -65,7 +65,7 @@ func codexPrompt(m codexMessage, files func(thread, item string) (codexChanges, 
 	switch m.Method {
 	case "item/commandExecution/requestApproval":
 		p.Tool, p.Text = "command", r.Command
-		p.Whole = p.Whole && r.Command != "" && r.Cwd != "" && (r.Kind == "" || r.Kind == "command") && (r.EnvironmentID == "" || r.EnvironmentID == "local")
+		p.Whole = p.Whole && r.Command != "" && (r.Kind == "" || r.Kind == "command") && (r.EnvironmentID == "" || r.EnvironmentID == "local")
 		if n := r.NetworkApprovalContext; n != nil {
 			p.Tool, p.Text = "network", n.Protocol+" access to "+n.Host+"\n"+r.Command
 		} else if r.Kind != "" && r.Kind != "command" {

@@ -92,6 +92,11 @@ module.exports = ({ ctx, document, $, inPage }) => {
     answer("Deny").click();
     await settle();
     assert.ok(said().includes("is gone"), said());
+    open($("prompts"));
+    outcome = "given"; // the program has it, and nobody knows whether it was the first
+    answer("Deny").click();
+    await settle();
+    assert.ok(said().includes("cannot tell whether it counted") && !said().includes("Denied"), said());
 
     // No answer from the daemon: the person may try again. A refusal ends it.
     open($("prompts"));

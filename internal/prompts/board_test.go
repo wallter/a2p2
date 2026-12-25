@@ -20,6 +20,7 @@ type program struct {
 	answers []string
 	as      Outcome
 	err     error
+	hold    chan struct{} // an answer waits for it, if it is there
 }
 
 func newProgram() *program { return &program{quit: make(chan struct{}, 1), as: Done} }
@@ -39,6 +40,9 @@ func (p *program) Run(ctx context.Context, set func([]Prompt)) error {
 }
 func (p *program) Answer(_ context.Context, id string, v Verdict) (Outcome, error) {
 	p.answers = append(p.answers, id+" "+string(v))
+	if p.hold != nil {
+		<-p.hold
+	}
 	return p.as, p.err
 }
 
@@ -80,7 +84,7 @@ func TestAPromptIsAnsweredOnceByItsRandomIDAndHash(t *testing.T) {
 	board(t, func(b *Board, p *program, _ *atomic.Bool) {
 		p.set([]Prompt{ask("7", "make")})
 		c := one(t, b)
-		if c.ID == "7" || len(c.ID) < 20 || c.Harness != "fake" {
+		if c.ID == "7" || !ValidID(c.ID) || c.Harness != "fake" {
 			t.Fatalf("card %+v", c)
 		}
 		if _, as, err := b.Answer(t.Context(), "7", c.Hash, Once); as != Gone || err != nil {
@@ -96,6 +100,49 @@ func TestAPromptIsAnsweredOnceByItsRandomIDAndHash(t *testing.T) {
 			t.Errorf("the program got %v", p.answers)
 		}
 	})
+}
+
+func TestAPromptIsNotOfferedAgainWhileItsAnswerIsOnItsWay(t *testing.T) {
+	board(t, func(b *Board, p *program, _ *atomic.Bool) {
+		p.hold = make(chan struct{})
+		none := func(when string) {
+			t.Helper()
+			if cs, _ := b.Open(); len(cs) != 0 {
+				t.Errorf("%s: %d cards", when, len(cs))
+			}
+		}
+		still := []Prompt{ask("7", "make")}
+		p.set(still)
+		c := one(t, b)
+		done := make(chan Outcome)
+		go func() { _, as, _ := b.Answer(t.Context(), c.ID, c.Hash, Once); done <- as }()
+		synctest.Wait()
+		p.set(still)
+		none("listed again")
+		p.set(nil)
+		p.set(still)
+		none("left out and listed again")
+		close(p.hold)
+		if as := <-done; as != Done {
+			t.Errorf("%q", as)
+		}
+		p.set(still) // a list from before the answer
+		none("listed after the answer")
+		p.set(nil)
+		p.set([]Prompt{ask("8", "make")})
+		one(t, b)
+		if !slices.Equal(p.answers, []string{"7 once"}) {
+			t.Errorf("the program got %v", p.answers)
+		}
+	})
+}
+
+func TestAnIDHasTheFormOfTheBoard(t *testing.T) {
+	for _, id := range []string{"", "ABC", "\x1b[2J" + strings.Repeat("A", 22), strings.Repeat("a", 26), strings.Repeat("A", 200), strings.Repeat("A", 25) + "\n"} {
+		if ValidID(id) {
+			t.Errorf("%.30q", id)
+		}
+	}
 }
 
 func TestAnAnswerToAnotherTextIsRefused(t *testing.T) {
@@ -125,6 +172,8 @@ func TestWhatIsNotShownWholeCanOnlyBeDenied(t *testing.T) {
 		"not text":            ask("1", "a\xffb"),
 		"no text":             ask("1", ""),
 		"no folder":           without(func(p *Prompt) { p.Folder = "" }),
+		"a relative folder":   without(func(p *Prompt) { p.Folder = "build" }),
+		"a folder of a home":  without(func(p *Prompt) { p.Folder = "~/x" }),
 		"no session":          without(func(p *Prompt) { p.Session = "" }),
 		"no tool":             without(func(p *Prompt) { p.Tool = "" }),
 	} {

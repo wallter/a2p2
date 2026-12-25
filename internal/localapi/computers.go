@@ -22,6 +22,9 @@ type (
 	}
 	ComputersReq struct {
 		Again bool `json:"again,omitempty"` // do not trust an answer older than a few seconds
+		// Named asks which one computer a person means (remote.Computers.Find): only its
+		// id and name are given, and it is not asked anything.
+		Named string `json:"named,omitempty"`
 	}
 	ComputersResp struct {
 		Computers []Computer `json:"computers"`
@@ -52,6 +55,13 @@ func ComputersOf(cs []remote.Computer) ComputersResp {
 
 func computerRoutes(calls CallTable, others *remote.Computers) {
 	handle(calls, "remote/list", func(ctx context.Context, r ComputersReq) (ComputersResp, error) {
+		if r.Named != "" {
+			k, err := others.Find(r.Named)
+			if err != nil {
+				return ComputersResp{}, otherError(err)
+			}
+			return ComputersResp{Computers: []Computer{{ID: k.ID, Name: k.Name}}}, nil
+		}
 		return ComputersOf(others.List(ctx, r.Again)), nil
 	})
 	handle(calls, "remote/ask", func(ctx context.Context, r RemoteAskReq) (json.RawMessage, error) {
@@ -64,12 +74,16 @@ func computerRoutes(calls CallTable, others *remote.Computers) {
 		if err == nil {
 			out, err = others.Ask(ctx, k.ID, q)
 		}
-		var no *remote.Refused
-		if errors.As(err, &no) {
-			return nil, &node.UserError{Msg: no.Msg, Code: otherCodes[no.Code]}
-		}
-		return out, err
+		return out, otherError(err)
 	})
+}
+
+func otherError(err error) error {
+	var no *remote.Refused
+	if errors.As(err, &no) {
+		return &node.UserError{Msg: no.Msg, Code: otherCodes[no.Code]}
+	}
+	return err
 }
 
 // otherCodes are the codes of the local API for those of another computer.

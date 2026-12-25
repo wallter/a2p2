@@ -237,7 +237,7 @@ func (s *codexLink) end(which func(*codexAsk) bool) {
 			close(a.resolved)
 		}
 		if a.answering {
-			continue // until its command ends or the thread is left
+			continue
 		}
 		s.done(id)
 		any = true
@@ -260,9 +260,17 @@ func (s *codexLink) completed(thread, item, status string) {
 	s.of.mu.Lock()
 	defer s.of.mu.Unlock()
 	for id, a := range s.asks {
-		if a.thread == thread && a.item == item && a.answering {
-			a.ended <- status // has room for one, and a is taken away
-			delete(s.asks, id)
+		if a.thread != thread || a.item != item {
+			continue
+		}
+		if !a.answering {
+			s.done(id)
+			s.of.show()
+			continue
+		}
+		select {
+		case a.ended <- status:
+		default:
 		}
 	}
 }

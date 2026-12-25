@@ -202,6 +202,11 @@ func (c *Computers) call(ctx context.Context, id string, q Request) (Reply, erro
 func (c *Computers) learn(id, state string, may []Right) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.keep(id, state, may)
+}
+
+// keep is called with c.mu held.
+func (c *Computers) keep(id, state string, may []Right) {
 	s := c.seen[id]
 	if s == nil {
 		s = &sighting{}
@@ -213,15 +218,14 @@ func (c *Computers) learn(id, state string, may []Right) {
 	s.state, s.may, s.asked = state, may, c.now()
 }
 
-// lose takes one right away from what is known of a computer that can still be read.
+// lose takes one right away from what is known of a computer that can be read. Of
+// any other one a refusal says nothing new.
 func (c *Computers) lose(id string, right Right) {
-	may := []Right{See}
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	if s := c.seen[id]; s != nil && slices.Contains(s.may, See) {
-		may = slices.DeleteFunc(slices.Clone(s.may), func(r Right) bool { return r == right })
+		c.keep(id, StateReady, slices.DeleteFunc(slices.Clone(s.may), func(r Right) bool { return r == right }))
 	}
-	c.mu.Unlock()
-	c.learn(id, StateReady, may)
 }
 
 // Find gives the computer that a person at a terminal names: by its name, its
