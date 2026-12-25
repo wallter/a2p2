@@ -8,7 +8,8 @@ of it: `internal/remote` knows neither HTTP nor TLS nor SQL.
 full id, what it may do, and the date it ends (90 days unless `--for` says otherwise, at
 most 365). `see` reads; `write` also writes, and is not given without `see`. `approve` is
 kept for later and refused now. Only a person at a terminal can give a grant, and the two
-computers must share a room at that moment. Sharing a room gives no right by itself.
+computers must share a room at that moment. Sharing a room gives no right by itself. A phone
+gets the same kind of row, without a room ([13c](13c-remote-door.md)).
 
 **Every request is judged anew.** `remote.Serve` gets the id that the connection proved
 and asks `Surface.RemoteRights` before each operation. No grant, a stopped or expired one,
@@ -51,7 +52,7 @@ gives, extends or shows a grant. `Serve` has no way to a third computer.
   `thread` stop at 256 KiB of messages and say `more`; the next page is asked with
   `before` or `after`.
 
-**The log.** `a2p2 remote log` shows when, which computer, the operation, the room or the
+**The log.** `a2p2 remote log` shows when, which computer or device, the operation, the room or the
 agents written to, and the result; never a text. Every write that was done has a line.
 Reads, refusals and repeats have one a day for each kind, so that a page that asks every
 few seconds neither wears the disk nor pushes the writes out. The last 2,000 lines are

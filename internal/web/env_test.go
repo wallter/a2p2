@@ -56,7 +56,7 @@ type env struct {
 
 func testSessions() *Sessions {
 	ss := NewSessions()
-	ss.add(hashOf(tok), session{run: random(16)})
+	ss.add(HashOf(tok), session{run: Random(16)})
 	return ss
 }
 

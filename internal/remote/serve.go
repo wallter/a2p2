@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -45,7 +46,7 @@ const (
 
 // Line is one line of the log: who did what, never a text.
 type Line struct {
-	Computer, Op, About, Result string
+	Computer, Op, About, Result string // Computer is who asked: its full id, or the id of a device's grant
 }
 
 // Done is what a handler did.
@@ -87,9 +88,13 @@ var (
 // NewServe answers the requests of other computers. Nothing but Ops can be
 // asked, and it has no way to a third computer.
 func NewServe(h Host) Serve {
-	sv := &server{h: h, noted: map[Line]string{}}
-	return sv.serve
+	sv := newServer(h)
+	return func(ctx context.Context, from string, q Request) Reply {
+		return sv.serve(ctx, from, q, func(op Op) Handler { return h.Handlers[op.Name] })
+	}
 }
+
+func newServer(h Host) *server { return &server{h: h, noted: map[Line]string{}} }
 
 type server struct {
 	h     Host
@@ -97,7 +102,9 @@ type server struct {
 	noted map[Line]string // the day a line that repeats was written last
 }
 
-func (sv *server) serve(ctx context.Context, from string, q Request) Reply {
+// serve checks the request, has the handler that do names for it carry it out,
+// and notes it.
+func (sv *server) serve(ctx context.Context, from string, q Request, do func(Op) Handler) Reply {
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
 	op, known := Find(q.Op)
@@ -105,7 +112,7 @@ func (sv *server) serve(ctx context.Context, from string, q Request) Reply {
 	if !known {
 		name = "unknown"
 	}
-	reply, done := sv.answer(ctx, from, op, q)
+	reply, done := sv.answer(ctx, from, op, q, do)
 	l := Line{Computer: from, Op: name, About: done.About, Result: ResultOK}
 	switch {
 	case reply.Code != "":
@@ -120,7 +127,7 @@ func (sv *server) serve(ctx context.Context, from string, q Request) Reply {
 	return reply
 }
 
-func (sv *server) answer(ctx context.Context, from string, op Op, q Request) (Reply, Done) {
+func (sv *server) answer(ctx context.Context, from string, op Op, q Request, do func(Op) Handler) (Reply, Done) {
 	rights, err := sv.h.Rights(ctx, from)
 	switch {
 	case err != nil:
@@ -143,8 +150,12 @@ func (sv *server) answer(ctx context.Context, from string, op Op, q Request) (Re
 	if op.Needs == Write {
 		key = from + " " + q.Key
 	}
-	done, err := sv.h.Handlers[op.Name](ctx, Ask{Args: args, Key: key, May: rights})
+	done, err := do(op)(ctx, Ask{Args: args, Key: key, May: rights})
 	if err != nil {
+		var other *Refused // of the computer behind this one
+		if errors.As(err, &other) {
+			return Reply{Error: other.Msg, Code: other.Code}, Done{About: done.About}
+		}
 		if text, ok := sv.h.Refusal(err); ok {
 			return Reply{Error: text, Code: CodeBadRequest}, Done{}
 		}

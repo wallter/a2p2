@@ -13,7 +13,7 @@ func (sv *server) seen(r *http.Request) (any, error) {
 		Room    string               `json:"room"`
 		Entries []localapi.SeenEntry `json:"entries"`
 	}
-	if err := decode(r, &in); err != nil {
+	if err := Decode(r, &in); err != nil {
 		return nil, err
 	}
 	if len(in.Entries) > node.MaxInboxLimit {
@@ -43,7 +43,7 @@ func (sv *server) ack(r *http.Request) (any, error) {
 		ID      string `json:"id"`
 		Version string `json:"version"`
 	}
-	if err := decode(r, &in); err != nil {
+	if err := Decode(r, &in); err != nil {
 		return nil, err
 	}
 	h, err := sv.s.PersonAck(r.Context(), &sv.looks, in.ID, in.Version)
@@ -57,7 +57,7 @@ func (sv *server) seenSent(r *http.Request) (any, error) {
 	var in struct {
 		Requests []string `json:"requests"`
 	}
-	if err := decode(r, &in); err != nil {
+	if err := Decode(r, &in); err != nil {
 		return nil, err
 	}
 	return localapi.Empty{}, sv.s.SeenSentAlone(r.Context(), in.Requests)

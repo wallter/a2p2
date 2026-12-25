@@ -1,0 +1,108 @@
+// The door for a phone, from the command line: a2p2 remote door and a2p2 allow device.
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/wallter/a2p2/internal/display"
+	"github.com/wallter/a2p2/internal/localapi"
+	"github.com/wallter/a2p2/internal/node"
+)
+
+const doorUsage = "a2p2 remote door on --origin https://NAME [--owner LOGIN], a2p2 remote door off, or a2p2 remote door"
+
+func doorCmd(c *cmd, set, origin, owner string) error {
+	req := localapi.DoorReq{Set: set, Origin: origin, Owner: owner}
+	switch {
+	case set == "" && origin == "" && owner == "", set == node.NetworkOff && origin == "" && owner == "":
+	case set == node.NetworkOn && origin != "":
+	default:
+		return usagef(doorUsage)
+	}
+	if set != "" {
+		if err := c.personAtTerminal("remote door " + set); err != nil {
+			return err
+		}
+	}
+	if set == node.NetworkOn {
+		d, err := node.CheckDoor(origin, owner)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(c.stderr(), doorTerms(d))
+		if !c.askYes("Open it? Type yes: ") {
+			return errors.New("nothing changed")
+		}
+	}
+	var st localapi.DoorResp
+	return c.call("remote/door", req, &st, func(out io.Writer) {
+		printDoor(out, st)
+		if set == node.NetworkOn {
+			fmt.Fprint(out, doorSteps(st))
+		}
+	})
+}
+
+// doorTerms says what opens, before the yes.
+func doorTerms(d node.Door) string {
+	who := "Whoever can reach " + d.Origin
+	if d.Owner != "" {
+		who = "Whoever reaches " + d.Origin + " with the login " + d.Owner
+	}
+	return "The door lets a phone or tablet use the page of this computer at " + d.Origin + ".\n" +
+		"It listens on this computer only: what brings HTTPS there, such as Tailscale Serve, you set up yourself.\n" +
+		who + " sees a page that shows a code, and nothing else. A device gets in when you type its code\n" +
+		"here: a2p2 allow device. It can then read and write here and on each computer that allows this one, so open the door\n" +
+		"on the computer you trust most, not on one that runs bots."
+}
+
+func printDoor(out io.Writer, st localapi.DoorResp) {
+	switch {
+	case !st.On:
+		fmt.Fprintln(out, "The door is off: no phone can use the page of this computer.")
+		if st.Devices > 0 {
+			fmt.Fprintf(out, "%d device(s) can use it again when it is on; a2p2 allow list shows them, a2p2 allow stop ends them.\n", st.Devices)
+		}
+		return
+	case st.Fault != "":
+		fmt.Fprintf(out, "The door is on and not open: it cannot listen on %s (%s). It is tried again twice a minute.\n", st.Listen, display.EscapeDisplay(st.Fault))
+	default:
+		fmt.Fprintf(out, "The door is open: %s, by way of http://%s here.\n", st.Origin, st.Listen)
+	}
+	if st.Owner != "" {
+		fmt.Fprintf(out, "Only the login %s gets as far as the code.\n", st.Owner)
+	}
+	fmt.Fprintf(out, "Devices signed in: %d (a2p2 allow list).\n", st.Devices)
+	if st.Refused != "" {
+		fmt.Fprintf(out, "Last refused, %s: %s.\n", clock(st.RefusedAt), display.EscapeDisplay(st.Refused))
+	}
+}
+
+// doorSteps says what is left to do. a2p2 runs none of it.
+func doorSteps(st localapi.DoorResp) string {
+	host := strings.TrimPrefix(st.Origin, "https://")
+	name, port, _ := strings.Cut(host, ":")
+	if port == "" {
+		port = "443"
+	}
+	way := "1. Have the proxy for " + name + " on this computer pass HTTPS on to http://" + st.Listen + ", with the Host unchanged.\n"
+	if strings.HasSuffix(name, ".ts.net") {
+		way = "1. Run this once, in your own terminal; a2p2 changes nothing in Tailscale:\n" +
+			"     tailscale serve --bg --https=" + port + " http://" + st.Listen + "\n" +
+			"   (to undo it: tailscale serve --https=" + port + " off). The name of the computer then stands in the public list of certificates.\n"
+	}
+	return "\nWhat is left:\n" + way +
+		"2. Open " + st.Origin + " on the phone. It shows a code.\n" +
+		"3. Type the code here: a2p2 allow device\n"
+}
+
+func allowDevice(c *cmd, req localapi.AllowRemoteReq) error {
+	req.Code = c.ask("The code that the device shows: ")
+	if strings.TrimSpace(req.Code) == "" {
+		return errors.New("no code: nothing allowed")
+	}
+	return allowRemote(c, req)
+}

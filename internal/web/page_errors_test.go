@@ -61,7 +61,7 @@ func TestAPageRequestThatRanOutOfTimeOrWasGivenUp(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			w := httptest.NewRecorder()
 			r := httptest.NewRequest("GET", "/api/state", nil).WithContext(tc.ctx)
-			log := logged(t, func() { writeErr(w, r, tc.err) })
+			log := logged(t, func() { WriteErr(w, r, tc.err) })
 			if w.Code != tc.code || (log != "") != tc.logged {
 				t.Fatalf("answer %d %s, log %q", w.Code, w.Body, log)
 			}

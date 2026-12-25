@@ -17,7 +17,7 @@ import (
 )
 
 const allowUsage = "a2p2 allow setup --room ROOM [--machine ID]... [--machines N] [--for TIME] [--listen ADDR] | " +
-	"a2p2 allow setup --join --from ID [--for TIME] | a2p2 allow remote --computer ID [--may see] [--for TIME] | a2p2 allow list | a2p2 allow stop [ID] | a2p2 allow dismiss [ID]"
+	"a2p2 allow setup --join --from ID [--for TIME] | a2p2 allow remote --computer ID [--may see] [--for TIME] | a2p2 allow device [--may see] [--for TIME] | a2p2 allow list | a2p2 allow stop [ID] | a2p2 allow dismiss [ID]"
 
 func allowCmd(c *cmd, args []string) error {
 	var machines multi
@@ -27,8 +27,8 @@ func allowCmd(c *cmd, args []string) error {
 	c.fs.Var(&machines, "machine", "setup --room: the full id of a computer that may join (repeat for several)")
 	places := c.fs.Int("machines", 0, "setup --room: how many computers may join, when none is named (default 1)")
 	computer := c.fs.String("computer", "", "remote: the full id of your other computer")
-	may := c.fs.String("may", "see,write", "remote: see, or see,write")
-	lasts := c.fs.String("for", "", "setup: how long, such as 1h or 3d (default 1h, at most 7d; over 1h needs --machine); remote: such as 30d (default 90d, at most 365d)")
+	may := c.fs.String("may", "see,write", "remote, device: see, or see,write")
+	lasts := c.fs.String("for", "", "setup: how long, such as 1h or 3d (default 1h, at most 7d; over 1h needs --machine); remote, device: such as 30d (default 90d, at most 365d)")
 	listen := c.fs.String("listen", daemon.DefaultListen, "setup --room: the address to listen on, if networking is off")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil {
 		return errUsage
@@ -51,15 +51,19 @@ func allowCmd(c *cmd, args []string) error {
 			return allowStop(c, c.fs.Arg(1))
 		}
 		return allowDismiss(c, c.fs.Arg(1))
-	case sub == "remote" && len(rest) == 1 && *computer != "" && !*join && *room == "" && *from == "" && len(machines) == 0 && *places == 0 && !c.flagSet("listen"):
-		if err := c.personAtTerminal("allow remote"); err != nil {
+	case (sub == "remote" || sub == "device") && len(rest) == 1 && (*computer != "") == (sub == "remote") && !*join && *room == "" && *from == "" && len(machines) == 0 && *places == 0 && !c.flagSet("listen"):
+		if err := c.personAtTerminal("allow " + sub); err != nil {
 			return err
 		}
 		seconds, err := allowSeconds(*lasts)
 		if err != nil {
 			return err
 		}
-		return allowRemote(c, localapi.AllowRemoteReq{Computer: *computer, May: strings.Split(*may, ","), Seconds: seconds})
+		req := localapi.AllowRemoteReq{Computer: *computer, May: strings.Split(*may, ","), Seconds: seconds}
+		if sub == "device" {
+			return allowDevice(c, req)
+		}
+		return allowRemote(c, req)
 	case sub != "setup" || *computer != "" || c.flagSet("may") || len(rest) != 1 || *join == (*room != "") || *join && (len(machines) > 0 || *places != 0) || !*join && *from != "":
 		return usagef(allowUsage)
 	}
@@ -136,8 +140,8 @@ func allowStop(c *cmd, id string) error {
 		printPermissions(out, r.Permissions)
 		remote := func(p localapi.Permission) bool { return strings.HasPrefix(p.ID, node.GrantPrefix) }
 		if slices.ContainsFunc(r.Permissions, remote) {
-			fmt.Fprintln(out, "Stopped. The other computer can do nothing here any more; what it wrote stays. The same entry in config.json does not\n"+
-				"give it back: a2p2 allow remote does, or an entry with another date.")
+			fmt.Fprintln(out, "Stopped. The other computer or device can do nothing here any more; what it wrote stays. a2p2 allow remote or\n"+
+				"a2p2 allow device gives it back; for a computer the same entry in config.json does not, one with another date does.")
 		}
 		if !slices.ContainsFunc(r.Permissions, func(p localapi.Permission) bool { return !remote(p) }) {
 			return

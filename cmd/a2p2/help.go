@@ -75,11 +75,14 @@ var commandGroups = []struct {
 		{"net check", "a2p2 net check [HOST:PORT | --invite [TOKEN]]", "Can this machine reach its members, can they reach it, and what to do."},
 		{"allow", "a2p2 allow setup --room ROOM [--machine ID]... | setup --join --from ID | list | stop [ID] | dismiss [ID]", "Let agents on this computer connect two computers while you are away (1 hour; over that, at most 7 days, needs each computer's full id).\n  At a terminal only, but for list."},
 		{"allow remote", "a2p2 allow remote --computer ID [--may see] [--for TIME]", "Let another computer of yours, with which this one shares a room, read all sessions and messages here and write as you\n  (90 days unless --for says otherwise; --may see: only read). At a terminal only. a2p2 allow stop ends it."},
+		{"allow device", "a2p2 allow device [--may see] [--for TIME]", "Let a phone or tablet in that shows a code at the door (a2p2 remote door): it asks for the code and shows what it allows.\n  For 90 days unless --for says otherwise, and until it is unused for 30 days. At a terminal only. a2p2 allow stop ends it."},
+		{"remote door", "a2p2 remote door [on --origin https://NAME [--owner LOGIN] | off]", "Open or close the door through which a phone or tablet uses the page of this computer. Off until a person opens it at a terminal.\n" +
+			"  on prints the one Tailscale command to run yourself. Alone it shows the state, the devices signed in and why a request was refused."},
 		{"remote", "a2p2 remote [sessions|mail|history|send COMPUTER] | log", "Use another computer that allowed this one (a2p2 allow remote, there). Alone it lists the computers and their state.\n" +
 			"  sessions COMPUTER, mail COMPUTER (what waits for you there; marks nothing), history COMPUTER [TEXT], and\n" +
 			"  send COMPUTER TEXT, which writes as you there: --to AGENT, --room R, --reply-to ID. COMPUTER is a name or the start of an id.\n" +
 			"  It acts as you, so it needs your own terminal or --person. Repeat a send that may have failed with its --key: it is written once.\n" +
-			"  a2p2 remote log shows what other computers did here: when, who, what and the result, no text. Reads are noted once a day."},
+			"  a2p2 remote log shows what other computers and devices did here: when, who, what and the result, no text. Reads are noted once a day."},
 	}},
 	{"This machine", []commandHelp{
 		{"status", "a2p2 status [--all | --agent AGENT [--listening] | --fingerprint]", "Rooms, agent IDs and networking. Rooms with nothing new and inactive agents are counted; --all lists every one. --agent shows one agent (a local label or the exact ID\n  from whoami) and leaves a stopped daemon alone; add --listening to check only for an open wait."},

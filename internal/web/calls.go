@@ -81,7 +81,7 @@ func (sv *server) listed(c pageCall, call localapi.Call) func(*http.Request) (an
 func fieldsOf(r *http.Request, listed []string) (fields, error) {
 	in := fields{}
 	if r.Method == http.MethodPost {
-		if err := decode(r, &in); err != nil {
+		if err := Decode(r, &in); err != nil {
 			return nil, err
 		}
 		if in == nil { // the body null

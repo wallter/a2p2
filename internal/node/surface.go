@@ -60,7 +60,8 @@ type SurfaceOpts struct {
 	// not change it.
 	Live func(context.Context) (LiveSessions, error)
 
-	// OnGrants hears that GrantedComputers changed. It must not block.
+	// OnGrants hears that a computer or device got or lost its permission. It
+	// must not block.
 	OnGrants func()
 }
 
@@ -91,8 +92,9 @@ type Surface struct {
 	board *AgentBoard
 	live  func(context.Context) (LiveSessions, error)
 
-	lists  listHolds
-	grants grantSignal
+	lists   listHolds
+	grants  grantSignal
+	devices deviceWaits
 
 	waiting func()
 

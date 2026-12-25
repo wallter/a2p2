@@ -164,7 +164,7 @@ func (m *machine) start() {
 			listen = func(string) (net.Listener, error) { return m.ln.view(), nil }
 		}
 		done <- RunWith(context.Background(), m.home, "test", RunOpts{
-			Listen: listen, UIListen: m.uiListen, remote: m.remote, Ready: func() { close(ready) },
+			Listen: listen, UIListen: m.uiListen, DoorListen: surfacetest.DoorListen, remote: m.remote, Ready: func() { close(ready) },
 			Exchange: func(x *node.Exchange) { m.setX(x) }, Handler: m.hook})
 	}()
 	select {

@@ -1,6 +1,7 @@
 "use strict";
 // The connection to the daemon: the session of this tab, the calls to the API and
-// what the person sees when the session is over.
+// what the person sees when the session is over. A phone that signed in at the door
+// (package door) has no link: it gets a session for its cookie, as often as it needs one.
 
 let token = "", run = "", code = "", signedOut = "", verified = false;
 const SIGNED_OUT = "This tab is signed out: a2p2 restarted, or its link was opened a second time.";
@@ -12,13 +13,20 @@ if (location.hash.length > 1) {
     if (h.startsWith("c=")) code = h.slice(2);
   } catch (e) {}
 }
+// The local page is never served over HTTPS, the door always is.
+const door = location.protocol === "https:";
+if (door) {
+  code = token ? "" : "door";
+  try { sessionStorage.removeItem("a2p2.opening"); } catch (e) {}
+}
 // A fresh link pasted into this tab changes only the part after #.
 addEventListener("hashchange", () => { if (location.hash.startsWith("#c=")) location.reload(); });
 history.replaceState(null, "", location.pathname + location.search);
 
+let renewing = null; // the new session that is under way
 const skipped = Symbol("view changed");
 function api(...call) { return far ? farApi(...call) : localApi(...call); }
-async function localApi(path, body, stillCurrent, signal) {
+async function localApi(path, body, stillCurrent, signal, renewed) {
   if (signedOut) throw new Error(signedOut);
   const isState = path === "/api/state" || path.startsWith("/api/state?");
   if (!isState) await checkRun(body !== undefined, signal);
@@ -38,6 +46,10 @@ async function localApi(path, body, stillCurrent, signal) {
     let j = null;
     try { j = await r.json(); } catch (e) { if (signal?.aborted) throw e; }
     if (signal?.aborted) throw signal.reason || new Error("aborted");
+    if (r.status === 401 && door && !renewed) {
+      if (opt.headers.Authorization === "Bearer " + token) await (renewing ||= trade().finally(() => { renewing = null; }));
+      return await localApi(path, body, stillCurrent, signal, true);
+    }
     if (r.status === 401) { showAuthFail(SIGNED_OUT); throw new Error("unauthorized"); }
     if (!fromRun(r)) throw new Error(signedOut || "request failed (" + r.status + ")");
     if (!r.ok) throw Object.assign(new Error((j && j.error) || "request failed (" + r.status + ")"), { status: r.status, code: j?.code });
@@ -76,6 +88,19 @@ function fromRun(r) {
   return false;
 }
 
+// signOut ends the permission of this phone and leaves nothing of the page in it.
+async function signOut() {
+  if (!confirm("Sign this device out? To use it again, somebody has to allow it at the computer.")) return;
+  try {
+    await localApi("/api/door/out", {});
+  } catch (e) {
+    if (!signedOut) return alert("Not signed out: " + e.message);
+  }
+  try { sessionStorage.clear(); localStorage.clear(); } catch (e) {}
+  location.replace("/?out");
+}
+if (door) $("choose-computer").after(btn("Sign out", "link", signOut));
+
 function showAuthFail(why) {
   signedOut = "signed out";
   renderTitle(0);
@@ -86,11 +111,25 @@ function showAuthFail(why) {
   if (why) $("authwhy").textContent = why;
   $("authkept").hidden = !keepDrafts();
   if ($("computers").open) $("computers").close();
-  $("connection").hidden = $("where").hidden = $("app").hidden = true; $("authfail").hidden = false;
+  $("connection").hidden = $("where").hidden = $("app").hidden = true; $("authfail").hidden = door;
+  if (door) location.replace("/"); // it shows the sign-in, or the page anew
+}
+
+const askSession = (body) => fetch("/api/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+// A phone is often without a connection for a moment: only a plain no ends its session.
+async function doorSession() {
+  for (;;) {
+    const r = await askSession({}).catch(() => null);
+    if (r && (r.ok || r.status === 401)) return r;
+    $("connection").textContent = "The computer does not answer. Trying again.";
+    $("connection").hidden = false;
+    await new Promise((done) => setTimeout(done, 2000));
+  }
 }
 
 async function trade() {
-  const r = await fetch("/api/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
+  const r = await (door ? doorSession() : askSession({ code }));
   let j = null;
   try { j = await r.json(); } catch (e) {  }
   if (!r.ok || !j || !j.session) { token = ""; showAuthFail((j && j.error) || "This link did not work (" + r.status + ")."); return; }

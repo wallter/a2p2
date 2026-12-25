@@ -22,6 +22,11 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 - `a2p2 remote` lists those computers with their state; `a2p2 remote sessions|mail|history|send
   COMPUTER` does the same from a terminal, also over SSH (`ssh -t`) and with `--json`.
 - An open session in Details has a button that opens the message box addressed to its agent.
+- Use the page from a phone or tablet: `a2p2 remote door on --origin https://NAME --owner LOGIN` opens a door for
+  Tailscale Serve (off by default; a2p2 prints the one Tailscale command and never runs it). The phone shows a code, you type
+  it into `a2p2 allow device`, and it can read and write here and on every computer that allows this one.
+- A device is out with `a2p2 allow stop`, by its date (90 days), after 30 days without use, or with Sign out on the phone.
+  `a2p2 remote door` says how the door is and why a request was refused; `a2p2 remote log` names the device.
 - `a2p2 remote log` shows what other computers did here: when, which, what and the result, no text.
 - Schema 30: two new tables. An older a2p2 refuses the home after the upgrade; the copy `before-upgrade-29.db` is the way back.
 

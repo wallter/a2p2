@@ -15,7 +15,7 @@ import (
 	"github.com/wallter/a2p2/internal/remote"
 )
 
-const remoteUsage = "a2p2 remote, a2p2 remote sessions|mail|history COMPUTER, a2p2 remote send COMPUTER TEXT, or a2p2 remote log"
+const remoteUsage = "a2p2 remote, a2p2 remote sessions|mail|history COMPUTER, a2p2 remote send COMPUTER TEXT, a2p2 remote log, or a2p2 remote door [on|off]"
 
 func remoteCmd(c *cmd, args []string) error {
 	room := c.scopeFlag("room", "history, send: room label or id there (default: local)")
@@ -25,6 +25,8 @@ func remoteCmd(c *cmd, args []string) error {
 	c.fs.Var(&to, "to", "send: agent label or ID there (repeatable, or a,b), or everyone alone")
 	replyTo := c.scopeFlag("reply-to", "send: message id this replies to")
 	key := c.scopeFlag("key", "send: the `KEY` that a send named when it may have failed; repeated with it, the message is written once")
+	origin := c.scopeFlag("origin", "door on: the address that the phone opens, https://NAME")
+	owner := c.scopeFlag("owner", "door on: your Tailscale login; nobody else gets as far as the code")
 	if err := c.fs.Parse(permute(c.fs, args)); err != nil {
 		return errUsage
 	}
@@ -32,11 +34,14 @@ func remoteCmd(c *cmd, args []string) error {
 	if c.fs.NArg() > 2 {
 		rest = strings.Join(c.fs.Args()[2:], " ")
 	}
-	uses := map[string]string{"history": "room n before", "send": "room to reply-to key"}[verb]
-	for _, f := range []string{"room", "n", "before", "to", "reply-to", "key"} {
+	uses := map[string]string{"history": "room n before", "send": "room to reply-to key", "door": "origin owner"}[verb]
+	for _, f := range []string{"room", "n", "before", "to", "reply-to", "key", "origin", "owner"} {
 		if c.flagSet(f) && !strings.Contains(" "+uses+" ", " "+f+" ") {
 			return usagef("--%s does not go with a2p2 remote %s", f, verb)
 		}
+	}
+	if verb == "door" && rest == "" {
+		return doorCmd(c, on, *origin, *owner)
 	}
 	named := map[string]bool{"": false, "log": false, "sessions": true, "mail": true, "history": true, "send": true}
 	if computer, ok := named[verb]; !ok || computer != (on != "") || rest != "" && verb != "history" && verb != "send" {

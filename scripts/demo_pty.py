@@ -6,9 +6,10 @@
 a2p2 asks for a person's decision only at a terminal, so `net on`, `join`,
 `confirm` and `send --file` cannot be driven through a pipe. This runs the
 command with a terminal as its input and types ANSWER and Enter each time
-the output ends with "Type yes:". The command's output goes to stdout with
+the output ends with "Type yes:", and $DEMO_PTY_CODE at the prompt for the
+code of a device. The command's output goes to stdout with
 the terminal's carriage returns removed; the exit status is the command's.
-Used only by scripts/demo.sh.
+Used by scripts/demo.sh and the browser test.
 """
 import os
 import pty
@@ -60,6 +61,9 @@ while True:
         out.write(data.replace(b"\r\n", b"\n"))
         out.flush()
         pending += data
+    elif pending.rstrip().endswith(b"device shows:"):
+        os.write(fd, (os.environ.get("DEMO_PTY_CODE", "") + "\r").encode())
+        pending = b""
     elif pending.rstrip().endswith(b"Type yes:"):
         os.write(fd, (answer + "\r").encode())
         pending = b""

@@ -17,6 +17,7 @@ func grantDate(t time.Time) string { return t.UTC().Format("2 January 2006, 15:0
 
 const (
 	grantDirects = "What it writes can direct your agents, also those that ask for no permission before they act."
+	grantOnward  = "Through this computer it also reaches each computer that allows this one, now or later, as far as both allow it (a2p2 remote lists them)."
 	grantNever   = "It cannot confirm requests, change settings or get the content of files."
 )
 
@@ -30,12 +31,32 @@ func grantAllows(may string) string {
 
 func (s *Surface) grantOffer(g store.Grant) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Computer %s can %s until %s.\n  its full id: %s\n", s.computerName(g.Who), grantAllows(g.May), grantDate(g.Until), g.Who)
+	if g.Kind == store.GrantDevice {
+		fmt.Fprintf(&b, "This device can %s until %s:\n  %s\n%s\nIt ends earlier after 30 days without use.\n",
+			grantAllows(g.May), grantDate(g.Until), deviceName(g.Name), grantOnward)
+	} else {
+		fmt.Fprintf(&b, "Computer %s can %s until %s.\n  its full id: %s\n", s.computerName(g.Who), grantAllows(g.May), grantDate(g.Until), g.Who)
+	}
 	if slices.Contains(remote.SplitRights(g.May), remote.Write) {
 		b.WriteString(grantDirects + "\n")
 	}
-	b.WriteString(grantNever + " It replaces an earlier permission for that computer.")
+	b.WriteString(grantNever)
+	if g.Kind == store.GrantDevice {
+		b.WriteString(" Say yes only if it is yours and shows this code now.")
+	} else {
+		b.WriteString(" It replaces an earlier permission for that computer.")
+	}
 	return b.String()
+}
+
+func deviceName(name string) string { return display.Isolate(display.EscapeDisplay(name)) }
+
+// grantWho names who has the grant in daemon.log, never by the hash of a secret.
+func grantWho(g store.Grant) string {
+	if g.Kind == store.GrantDevice {
+		return display.EscapeDisplay(g.Name)
+	}
+	return g.Who
 }
 
 // computerName is the name that a computer gave itself, for people, with the
@@ -69,13 +90,20 @@ type GrantView struct {
 func (s *Surface) grantView(g store.Grant) GrantView {
 	v := GrantView{Grant: g}
 	add := func(format string, x ...any) { v.Lines = append(v.Lines, fmt.Sprintf(format, x...)) }
-	what := "computer " + s.computerName(g.Who) + " can " + grantAllows(g.May)
+	device := g.Kind == store.GrantDevice
+	who := "computer " + s.computerName(g.Who)
+	if device {
+		who = "device " + deviceName(g.Name)
+	}
+	what := who + " can " + grantAllows(g.May)
 	if g.Open() {
 		v.Title = what + " until " + grantDate(g.Until)
 	} else {
 		v.Title = "ended " + grantDate(g.Ended) + ", because " + g.Why + ": " + what
 	}
-	add("its full id: %s", g.Who)
+	if !device {
+		add("its full id: %s", g.Who)
+	}
 	how := "at a terminal"
 	if g.Origin == store.GrantByConfig {
 		how = "by config.json"
@@ -84,7 +112,10 @@ func (s *Surface) grantView(g store.Grant) GrantView {
 	if g.Open() && slices.Contains(remote.SplitRights(g.May), remote.Write) {
 		add("%s", grantDirects)
 	}
-	if g.Open() && !s.r.SharesRoom(g.Who) {
+	if g.Open() && device {
+		add("%s", grantOnward)
+	}
+	if g.Open() && !device && !s.r.SharesRoom(g.Who) {
 		add("not in effect: it shares no room with this computer")
 	}
 	if g.Used.IsZero() {
@@ -110,13 +141,13 @@ func grantAlerts(gs []GrantView) []Alert {
 type RemoteLine struct {
 	At       time.Time
 	Computer string
-	ID       string // the computer's full id
+	ID       string // the computer's full id, or the id of a device's grant
 	Op       string
 	About    string
 	Result   string
 }
 
-// RemoteLog lists what other computers did here, the newest first.
+// RemoteLog lists what other computers and devices did here, the newest first.
 func (s *Surface) RemoteLog(ctx context.Context) ([]RemoteLine, error) {
 	ls, err := s.m.st.RemoteLog(ctx)
 	if err != nil {
@@ -126,7 +157,10 @@ func (s *Surface) RemoteLog(ctx context.Context) ([]RemoteLine, error) {
 	if err != nil {
 		return nil, err
 	}
-	names := map[string]string{}
+	names, err := s.deviceNames(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]RemoteLine, 0, len(ls))
 	for _, l := range ls {
 		if names[l.Who] == "" {

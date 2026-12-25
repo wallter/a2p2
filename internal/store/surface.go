@@ -39,6 +39,9 @@ func (s *Store) RoomActivity(ctx context.Context) (map[string]int64, error) {
 
 const RequestNetwork = "network"
 
+// RequestDoor is the kind of the decision whether the door for a phone is open.
+const RequestDoor = "door"
+
 func (s *Store) RecordDecision(ctx context.Context, q Request) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if err := insertDecision(tx, q); err != nil {

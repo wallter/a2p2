@@ -181,7 +181,7 @@ const app = fs.readFileSync('static/session.js', 'utf8');
 const source = app.slice(app.indexOf('const skipped'), app.indexOf('async function trade'));
 const ac = new AbortController();
 let clearSession = false;
-const box = {
+const box = { door: false,
   far: '', signedOut: '', token: 'tok', run: 'r1', verified: true,
   $: () => ({}),
   sessionStorage: { removeItem: () => { clearSession = true; } },

@@ -184,6 +184,7 @@ new entries.
 | D230 | Another computer sees and writes here only under a grant (tables, commands, config key, operations) | 2026-12-24 | current | [here](#d230) |
 | D231 | Remote control has a path of its own, in both directions (`/p/v3/control`, link, limits) | 2026-12-24 | current | [here](#d231) |
 | D232 | Another computer is used through the daemon here, one page for one computer (`a2p2 remote`, `/api/remote`) | 2026-12-24 | current | [here](#d232) |
+| D233 | A phone uses the page through a door of its own, as if from another computer (`a2p2 remote door`, `a2p2 allow device`) | 2026-12-24 | current | [here](#d233) |
 | D223 | `alerts` becomes part of `doctor`; `whoami` names unanswered messages (supersedes D218 in part) | 2026-12-24 | current | [here](#d223) |
 | D222 | A copy before each upgrade, and `a2p2 backup` | 2026-12-24 | current | [here](#d222) |
 | D221 | An open MCP server replaces itself with the installed version | 2026-12-24 | current | [here](#d221) |
@@ -4593,3 +4594,17 @@ guard and one file. Switching the computer inside a loaded page: every draft, re
 need a check that it still belongs to the computer in view. Announcing or polling in the background: traffic
 that nobody asked for. An MCP tool: agents must not use the person's rights.
 **Revisit if** a phone signs in to the page of its computer, or people control more than about 50 computers.
+
+<a id="d233"></a>
+## D233. A phone uses the page through a door of its own, as if from another computer (2026-12-24)
+
+**What.** Package `internal/door`: a loopback listener (7424) for HTTPS from Tailscale Serve, with exact Host and Origin and the
+owner's login (DESIGN 13c). Commands `remote door` and `allow device`, call `remote/door`, column `grants.name` in schema 30,
+a decision of the kind `door` in `requests`. A device is a grant found by the hash of a cookie secret; the cookie buys only a
+token for a tab. The phone gets the page of another computer, with this one as one more entry, so its only calls are `remote.Ops`.
+**Why now.** Reading and answering away from the desk is what Remote Control is for.
+**Rejected.** The local page's calls with a filter for phones: a second list to keep closed, beside decisions that must stay here.
+The login of Tailscale as the sign-in: any program of that user can send it. A link or QR with a secret: a photo would be enough.
+A name under ts.net without `--owner`: everybody the computer is shared with would reach the code. Passkeys: not for reading and
+writing; see below. An own certificate or port to the network: Tailscale does it, and an own proxy can later.
+**Revisit if** permission prompts are answered on the phone, or somebody runs the door behind an own proxy.

@@ -277,6 +277,36 @@ write as you. No computer has this right because it shares a room.
 - Who can change `config.json` can give the same right, as they can run a2p2 as you. A
   backup from before an `a2p2 allow stop` brings the grant back when it is restored.
 
+### A phone that may see and write
+
+`a2p2 remote door on` lets a phone or tablet use the page of this computer from elsewhere.
+Nothing is open until you do that, and nothing gets in until you type the code of a device
+into `a2p2 allow device`.
+
+- **Whoever holds the unlocked phone has its rights**, here and on every computer that allows
+  this one: they can read all your messages there and write as you, which can direct your
+  agents. They cannot confirm requests, get files, change settings or let another device in.
+- **If you lose it**, run `a2p2 allow stop` at this computer, also over SSH. That one place
+  is enough, also for the other computers, and it counts at once. If you cannot get to the
+  computer, remove the phone in Tailscale's admin console. What was read cannot be taken back.
+- **The computer with the door matters most.** Whoever controls it, also a program or an agent
+  that runs there as you, can use every computer that allows it, with or without the door. If
+  it is lost or taken over, run `a2p2 allow stop` on each of the others. Use the computer you
+  trust most, not one that runs bots.
+- **Say yes only to a code that you see on your own phone.** A person who can open the address
+  can show you theirs and ask you to type it. The browser and address in the question are what
+  that side says of itself.
+- The address is reachable only inside your Tailscale network, and only your own login gets as
+  far as the code. Never point Tailscale Funnel, a tunnel or a router at it. The door refuses
+  Funnel, but it cannot recognize every other way from the internet.
+- Whoever controls the Tailscale account can put a device into your network with your login.
+  They still need your yes.
+- Publish nothing you do not trust under the same name, on another port either: a browser
+  sends the sign-in to every port of a name.
+- While the daemon is stopped, another user of this computer could listen on the door's port
+  and would then get what the phone sends, its sign-in included. On a computer with other
+  users, run a2p2 as a service, or do not open the door.
+
 ### What an agent can attach
 
 Text in a room can steer an agent into naming a path for a send.
@@ -379,6 +409,7 @@ make these connections and no others:
   networking state, and send no request. They dial what you wrote, as you wrote it.
   `a2p2 net check` alone tries members' addresses by [the rule](#addresses).
 - **Your system's resolver**, for a host name in an address.
+- **Not Tailscale**: a2p2 prints the command for the door and does not run it.
 - **Never your router**: a2p2 asks no router to forward a port.
 - **A share you mounted**, when an agent names a file on it for a send.
 - **GitHub**, from `install.sh` and `install.ps1`, which you run yourself. They download
