@@ -132,7 +132,11 @@ func hookEvents(sp spec) []string { return append([]string{sp.first}, sp.wake...
 
 func mcpAdd(name string, o Options) []string {
 	args := append([]string{"mcp", "add"}, specs[name].add...)
-	return append(args, "a2p2", "--", o.Binary, "mcp", "--harness", name)
+	args = append(args, "a2p2")
+	if flag, home := specs[name].envFlag, otherHome(o); flag != "" && home != "" {
+		args = append(args, flag, "A2P2_HOME="+home)
+	}
+	return append(args, "--", o.Binary, "mcp", "--harness", name)
 }
 
 func mcpRemove(name string) []string {

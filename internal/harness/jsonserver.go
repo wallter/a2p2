@@ -14,6 +14,7 @@ import (
 type jsonServers struct {
 	at, old []string
 	entry   func(o Options) map[string]any
+	envKey  string // the entry's variables, where the server needs A2P2_HOME in them
 }
 
 func (s jsonServers) places() [][]string {
@@ -189,7 +190,13 @@ func (s jsonServers) find(b []byte, o Options) (found bool, command string, err 
 			command, _ = words[0].(string)
 		}
 		off := entry["enabled"] == false || entry["disabled"] == true
-		return checkMCPCommand(o, command, len(words) > 1 && words[1] == "mcp", off)
+		startsMCP := len(words) > 1 && words[1] == "mcp"
+		if s.envKey == "" {
+			return checkMCPCommand(o, command, startsMCP, off)
+		}
+		env, _ := entry[s.envKey].(map[string]any)
+		home, _ := env["A2P2_HOME"].(string)
+		return checkPinnedMCP(o, command, startsMCP, off, home)
 	}
 	return false, "", nil
 }
