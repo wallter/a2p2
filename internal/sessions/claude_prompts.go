@@ -26,6 +26,10 @@ const (
 	seldom    = 10 * time.Second
 	// maxBlind is how many looks in a row may fail before a prompt is given up.
 	maxBlind = 3
+	// settleFor is how long Claude Code gets to write down whose answer it took. A
+	// denied call has its result at once, an allowed one when it has ended.
+	settleFor   = time.Second
+	settleEvery = 50 * time.Millisecond
 )
 
 // ClaudeAsk is what the PermissionRequest hook of Claude Code tells the daemon.
@@ -230,7 +234,7 @@ func waitsIn(all []node.LiveSession, p *claudePrompt) (name string, waits bool) 
 	if i < 0 || all[i].State != node.SessionPermission {
 		return "", false
 	}
-	return clip(all[i].Name, maxText), !settled(p.ask, p.Since)
+	return clip(all[i].Name, maxText), !callOf(p.ask, p.Since).ended
 }
 
 func (c *ClaudePrompts) waits(ctx context.Context, p *claudePrompt) (bool, error) {
@@ -264,12 +268,27 @@ func (c *ClaudePrompts) Answer(ctx context.Context, id string, v prompts.Verdict
 	select {
 	case p.answer <- v:
 		c.mu.Lock()
-		defer c.mu.Unlock()
 		c.end(p, false)
+		c.mu.Unlock()
+		if !counted(ctx, p, v) {
+			return prompts.Already, nil
+		}
 		return prompts.Done, nil
 	case <-p.over:
 		return prompts.Gone, nil
 	case <-ctx.Done():
 		return prompts.Gone, errNoHook
 	}
+}
+
+// counted reports whether the answer v was the first one: the person at the computer
+// can press a key while the hook hands v over. Without a transcript it says yes.
+func counted(ctx context.Context, p *claudePrompt, v prompts.Verdict) bool {
+	call := claudeCall{}
+	for end := time.Now().Add(settleFor); time.Now().Before(end) && ctx.Err() == nil; time.Sleep(settleEvery) {
+		if call = callOf(p.ask, p.Since); call.ended {
+			return !call.other
+		}
+	}
+	return v == prompts.Once || !call.waits
 }

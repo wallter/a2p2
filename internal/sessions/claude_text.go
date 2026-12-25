@@ -3,13 +3,9 @@ package sessions
 import (
 	"bytes"
 	"encoding/json"
-	"io"
-	"os"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 	"unicode"
 )
 
@@ -52,7 +48,7 @@ func claudeText(tool string, input json.RawMessage) (text string, whole bool) {
 			if in.All {
 				head += "\n(every place where this text is)"
 			}
-			return head + "\n" + marked("- ", in.Old) + marked("+ ", in.New), true
+			return head + marked("- ", in.Old) + marked("+ ", in.New), true
 		}
 	case "Write":
 		var in struct {
@@ -61,9 +57,9 @@ func claudeText(tool string, input json.RawMessage) (text string, whole bool) {
 		}
 		if exactly(input, &in) && in.Path != "" {
 			if in.Content == "" {
-				return oneLine(in.Path) + "\n(the whole file will be empty)\n", true
+				return oneLine(in.Path) + "\n(the whole file will be empty)", true
 			}
-			return oneLine(in.Path) + "\n(the whole file will be:)\n" + marked("+ ", in.Content), true
+			return oneLine(in.Path) + "\n(the whole file will be:)" + marked("+ ", in.Content), true
 		}
 	}
 	var b bytes.Buffer
@@ -86,7 +82,7 @@ func marked(mark, text string) string {
 	if text == "" {
 		return ""
 	}
-	return mark + strings.ReplaceAll(text, "\n", "\n"+mark) + "\n"
+	return "\n" + mark + strings.ReplaceAll(text, "\n", "\n"+mark)
 }
 
 func oneLine(path string) string {
@@ -94,67 +90,4 @@ func oneLine(path string) string {
 		return strconv.Quote(path)
 	}
 	return path
-}
-
-const transcriptTail = 256 << 10
-
-// settled reports whether the transcript of the session has the result of the call
-// that a asks about, which began at since. It tells apart several prompts that are
-// open at once in one session; a call that runs for long has no result yet. The
-// format is not documented (seen in 2.1.358): what cannot be read settles nothing.
-func settled(a ClaudeAsk, since time.Time) bool {
-	var input map[string]any
-	if json.Unmarshal(a.Input, &input) != nil {
-		return false
-	}
-	calls := map[string]bool{}
-	for line := range bytes.SplitSeq(tailOf(a.Transcript), []byte("\n")) {
-		var e struct {
-			Timestamp time.Time
-			Message   struct{ Content json.RawMessage }
-		}
-		var parts []struct {
-			Type, ID, Name string
-			Input          map[string]any
-			ToolUseID      string `json:"tool_use_id"`
-		}
-		if json.Unmarshal(line, &e) != nil || json.Unmarshal(e.Message.Content, &parts) != nil {
-			continue
-		}
-		for _, p := range parts {
-			switch {
-			case p.Type == "tool_use" && p.Name == a.Tool && within(p.Input, input):
-				calls[p.ID] = true
-			case p.Type == "tool_result" && calls[p.ToolUseID] && e.Timestamp.After(since):
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// within: the hook gets the input with the default values filled in.
-func within(part, all map[string]any) bool {
-	for k, v := range part {
-		if !reflect.DeepEqual(v, all[k]) {
-			return false
-		}
-	}
-	return true
-}
-
-func tailOf(path string) []byte {
-	if st, err := os.Stat(path); err != nil || !st.Mode().IsRegular() {
-		return nil
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return nil
-	}
-	defer f.Close()
-	if size, err := f.Seek(0, io.SeekEnd); err == nil {
-		_, _ = f.Seek(max(0, size-transcriptTail), io.SeekStart)
-	}
-	b, _ := io.ReadAll(io.LimitReader(f, transcriptTail))
-	return b
 }
