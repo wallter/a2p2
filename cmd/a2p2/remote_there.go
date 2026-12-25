@@ -46,7 +46,7 @@ func remoteCmd(c *cmd, args []string) error {
 		return c.promptsThere(on, rest)
 	}
 	named := map[string]bool{"": false, "log": false, "sessions": true, "mail": true, "history": true, "send": true, "prompts": true, "answer": true}
-	if computer, ok := named[verb]; !ok || computer != (on != "") || rest != "" && verb != "history" && verb != "send" {
+	if computer, ok := named[verb]; !ok || computer != (on != "") || verb == "answer" || rest != "" && verb != "history" && verb != "send" {
 		if ok && computer {
 			return misused("remote", "%s needs one COMPUTER; history and send take a text too, and answer the id of a prompt", verb)
 		}
