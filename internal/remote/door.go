@@ -52,6 +52,12 @@ func (d *Door) elsewhere(ctx context.Context, computer string, op Op, a Ask) (Do
 	if err == nil && op.Name == "status" {
 		b, err = lessRights(b, a.May)
 	}
+	if op.Needs == Write {
+		var was struct {
+			Already bool `json:"already"`
+		}
+		done.Again = json.Unmarshal(b, &was) == nil && was.Already
+	}
 	done.Result = b
 	return done, err
 }

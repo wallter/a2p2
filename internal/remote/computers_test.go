@@ -182,6 +182,7 @@ func TestEachUseSaysWhetherAComputerCanStillBeControlled(t *testing.T) {
 		{func(Request) (Reply, error) { return Reply{Code: CodeFailed, Error: "x"}, nil }, "status", CodeFailed, "ready[see]"},
 		{says(``), "status", "done", "ready[see]"},
 		{func(Request) (Reply, error) { return Reply{Result: []byte(`"x"`)}, nil }, "status", "done", "ready[see]"},
+		{func(Request) (Reply, error) { return Reply{Code: "\x1b[2J", Error: "x"}, nil }, "history", CodeFailed, "ready[see]"},
 		{refuses, "history", CodeNotAllowed, "not_allowed[]"},
 		{func(Request) (Reply, error) { return Reply{Code: CodeFailed, Error: "x"}, nil }, "status", CodeFailed, "not_allowed[]"},
 		{tooOld, "status", StateTooOld, "too_old[]"},
@@ -239,5 +240,27 @@ func TestANameNeverStandsForAnID(t *testing.T) {
 	}
 	if _, err := door.Do(t.Context(), "device", b, send); err != nil || link.asked() != 1 {
 		t.Fatalf("the computer itself: %v", err)
+	}
+}
+
+func TestARepeatedWriteOfADeviceAtAnotherComputerIsLoggedAsOne(t *testing.T) {
+	a, calls := fullID("a"), 0
+	link := &farAway{answer: map[string]func(Request) (Reply, error){a: func(Request) (Reply, error) {
+		calls++
+		return Reply{Result: fmt.Appendf(nil, `{"id":"m","already":%t}`, calls > 1)}, nil
+	}}}
+	c := NewComputers(t.Context(), fullID("f"), link, func() []Known { return []Known{{a, "anna"}} })
+	var log []string
+	door := NewDoor(Host{
+		Rights: func(context.Context, string) ([]Right, error) { return []Right{See, Write}, nil },
+		Note:   func(_ context.Context, l Line) error { log = append(log, l.Op+" "+l.Result); return nil }, Now: time.Now,
+	}, Known{ID: fullID("f")}, c)
+	for _, op := range []string{"send", "send", "send", "ack"} {
+		if _, err := door.Do(t.Context(), "device", a, Request{Op: op, Key: "k", Args: []byte(`{}`)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := strings.Join(log, ", "); got != "send ok, send repeated, ack repeated" {
+		t.Errorf("the log has: %s", got)
 	}
 }
