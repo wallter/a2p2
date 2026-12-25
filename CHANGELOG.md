@@ -11,17 +11,19 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 ### Added
 
 - `a2p2 sessions` lists the agent sessions open on this computer (Claude Code, Codex, OpenCode): what each is
-  doing, whether it waits for you, and the agent to write to. The page has the same list under Details, Agents.
+  doing, whether it waits for you, the agent to write to, or what to tell a session that cannot be written to yet.
+- The page has a view **Sessions**, one click away and the first thing a phone shows: the open sessions of this
+  computer and of all that let it read, those that wait for you first. The title and the button count them. "Write" and
+  "Answer" open the right computer with the box ready.
 - `a2p2 allow remote --computer ID` lets another computer of yours read all sessions and messages here and write as you, for 90 days
   unless `--for` says otherwise; `--may see` allows only reading. `a2p2 allow list`, `status` and the page show it, `a2p2 allow stop` ends it.
 - `config.json` can hold the same as `"remote"`, for a computer that a script sets up. `a2p2 allow stop` wins over it.
 - The page can show another computer that allowed this one (`a2p2 allow remote`, there): its
   sessions, what waits for you, rooms, history, threads and search, and you can write and answer
-  there. Choose Computers at the left. The computer's name stands at the top, in the message box and
+  there. Choose it under Sessions. The computer's name stands at the top, in the message box and
   on the button that sends; drafts stay with their computer.
 - `a2p2 remote` lists those computers with their state; `a2p2 remote sessions|mail|history|send
   COMPUTER` does the same from a terminal, also over SSH (`ssh -t`) and with `--json`.
-- An open session in Details has a button that opens the message box addressed to its agent.
 - Use the page from a phone or tablet: `a2p2 remote door on --origin https://NAME --owner LOGIN` opens a door for
   Tailscale Serve (off by default; a2p2 prints the one Tailscale command and never runs it). The phone shows a code, you type
   it into `a2p2 allow device`, and it can read and write here and on every computer that allows this one.
