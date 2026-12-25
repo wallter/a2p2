@@ -8,10 +8,10 @@ The way there is a `remote.Link` ([PROTOCOL 4c](../protocol/04c-control.md)).
 shared rooms and asks each for the operation `status`, which gives the rights of the
 asker (`may`).
 
-- It asks only when somebody opens the list, runs `a2p2 remote` or uses a computer. Nobody
+- It asks only when somebody opens the sessions view, runs `a2p2 remote` or uses a computer. Nobody
   looks: no traffic.
 - An answer counts for a minute (`ready`, `not_reachable`) or 10 minutes (`not_allowed`,
-  `too_old`: only a person's act changes these). "Look again" and `a2p2 remote` trust
+  `too_old`: only a person's act changes these). "Look for computers again" and `a2p2 remote` trust
   nothing older than 5 seconds.
 - At most 16 are asked at once, each for at most 6 seconds. A look waits 3 seconds at
   most and says `asking` of the rest, so one that is off holds up nobody.
@@ -36,11 +36,14 @@ hidden rooms) has the id in its key.
   reachable" 10 seconds.
 - The name and the start of the id stand at the top in a colour of their own, and the name
   stands in the message box, on the button that sends and in the title.
+- The overview of all computers ([6e](06e-sessions.md)) asks each that is ready for
+  `sessions` and `status` every 10 seconds, and for `mail` when its `changed` is another
+  text. A computer opened once in this browser stays in it while it cannot be reached.
 - Reading marks nothing there. Confirming, settings and files are hints: they are done at
   that computer.
 - "Sent" means that the message is stored there. Trace shows who read it.
 - Everything from there is escaped like a message. Any member of a shared room can offer
-  itself under any name, so the list shows the whole id of one never opened in this
+  itself under any name, so the sessions view shows the whole id of one never opened in this
   browser and marks it as new.
 
 **The browser talks to this daemon only.** `/api/remote/COMPUTER/OP` takes exactly

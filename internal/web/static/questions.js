@@ -5,7 +5,9 @@ const PAGE_TITLE = "a2p2 rooms"; // as in index.html
 // waitingForPerson is what waits for the person in a state: open questions and
 // pending requests, never unread mail.
 const waitingForPerson = (d) => (d.questions || []).length + (d.requests || []).length;
+// The sessions of this page's computer that wait count too.
 function renderTitle(n) {
+  if (!signedOut) n += waitingSessions(boardOf(far));
   const title = (n ? "(" + n + ") " : "") + PAGE_TITLE + onFar();
   if (document.title !== title) document.title = title;
 }
@@ -17,6 +19,7 @@ async function peekTitle() {
   peeking = true;
   try {
     const d = await api("/api/state" + (S.room ? "?room=" + encodeURIComponent(S.room) : ""));
+    await refreshSessions();
     if (document.hidden) renderTitle(waitingForPerson(d));
   } catch { /* the next one tries again; api signs out by itself */ }
   finally { peeking = false; }

@@ -15,19 +15,8 @@
   <span id="where-name"></span>
   <span id="where-state" role="status"></span>
   <button id="where-retry" type="button" hidden>Ask again</button>
-  <button id="where-choose" type="button" aria-haspopup="dialog" hidden>Computers</button>
-  <button id="where-back" type="button">Back to this computer</button>
+  <button id="where-back" type="button" aria-label="Back to this computer">Back<span class="roomy"> to this computer</span></button>
 </div>
-<dialog id="computers" aria-labelledby="computers-title">
-  <header><h2 id="computers-title">Computers</h2><button id="close-computers" class="icon" aria-label="Close computers"></button></header>
-  <p id="computers-state" class="sub" role="status"></p>
-  <ul id="computer-list" class="list" aria-labelledby="computers-title"></ul>
-  <details id="other-computers" hidden>
-    <summary id="other-title"></summary>
-    <ul id="other-list" class="list"></ul>
-  </details>
-  <button id="computers-again" type="button">Look again</button>
-</dialog>
 <div id="authfail" hidden>
   <img src="/mark.svg" width="44" height="44" alt="a2p2">
   <h1>Open a fresh link</h1>
@@ -42,9 +31,9 @@
     <header class="brand">
       <img src="/mark.svg" width="40" height="40" alt="">
       <h1>a2p2</h1>
+      <button id="theme" class="icon" aria-label="Change theme"></button>
       <button id="close-nav" class="icon narrow" aria-label="Back to conversation"></button>
     </header>
-    <button id="choose-computer" type="button" aria-haspopup="dialog" hidden>Computers</button>
     <div class="directory">
       <section id="roster" aria-labelledby="roster-title">
         <h2 id="roster-title">Active agents <span id="agent-count"></span></h2>
@@ -100,21 +89,33 @@
         <div id="permission-list"></div>
       </section>
     </div>
+    <header class="bar">
+      <button id="open-nav" aria-expanded="false" class="icon narrow" aria-label="Rooms and agents" aria-controls="side"></button>
+      <div class="room-title in-room">
+        <span id="room-icon" aria-hidden="true"></span>
+        <h2 id="roomhead" tabindex="-1"></h2>
+        <span id="scope"></span>
+      </div>
+      <h2 id="sessions-title" class="in-sessions">Sessions</h2>
+      <button id="unread" class="in-room" title="Show first unread" hidden></button>
+      <button id="read-room" class="in-room" title="Mark every unread message in this room read" hidden>Mark read</button>
+      <button id="show-sessions" class="in-room" type="button"><span id="sessions-waiting" class="badge" hidden></span><span class="roomy">Sessions</span></button>
+      <button id="back-to-room" class="in-sessions" type="button" aria-label="Back to room"><span><span class="roomy">Back to </span>room</span></button>
+      <button id="toggle-updates" title="Toggle the updates panel" type="button" aria-expanded="true" aria-controls="aside">Updates</button>
+      <button id="find" class="icon in-room" aria-label="Find messages" title="Find messages (/)" aria-controls="search" aria-expanded="false"></button>
+      <button id="details" class="in-room" aria-label="Room and machine details" aria-haspopup="dialog" title="Room and machine details"><span>Details</span></button>
+    </header>
+    <section id="sessions" class="in-sessions" aria-labelledby="sessions-title">
+      <p id="sessions-state" role="status"></p>
+      <div id="computers"></div>
+      <details id="other-computers" hidden>
+        <summary id="other-title"></summary>
+        <ul id="other-list" class="list"></ul>
+      </details>
+      <p id="others-error" class="sub" hidden></p>
+      <button id="computers-again" type="button" hidden>Look for computers again</button>
+    </section>
     <section id="conversation" aria-labelledby="roomhead">
-      <header class="bar">
-        <button id="open-nav" aria-expanded="false" class="icon narrow" aria-label="Rooms and agents" aria-controls="side"></button>
-        <div class="room-title">
-          <span id="room-icon" aria-hidden="true"></span>
-          <h2 id="roomhead" tabindex="-1"></h2>
-          <span id="scope"></span>
-        </div>
-        <button id="unread" title="Show first unread" hidden></button>
-        <button id="read-room" title="Mark every unread message in this room read" hidden>Mark read</button>
-        <button id="toggle-updates" title="Toggle the updates panel" type="button" aria-expanded="true" aria-controls="aside">Updates</button>
-        <button id="find" class="icon" aria-label="Find messages" title="Find messages (/)" aria-controls="search" aria-expanded="false"></button>
-        <button id="theme" class="icon" aria-label="Change theme"></button>
-        <button id="details" aria-label="Room and machine details" aria-haspopup="dialog" title="Room and machine details"><span>Details</span></button>
-      </header>
       <div id="search" role="search" hidden>
         <input id="query" type="search" aria-label="Find in this room" placeholder="Find in this room">
         <span id="matches" role="status"></span>
@@ -173,13 +174,6 @@
       <div id="room-panel"><div id="members"></div><div id="roomfiles"></div></div>
       <div id="machines-panel" hidden></div>
       <div id="agents-panel" hidden>
-        <section id="open-sessions" aria-labelledby="sessions-title">
-          <h2 id="sessions-title">Open sessions</h2>
-          <p id="sessions-state" class="sub" role="status"></p>
-          <ul id="sessions" class="list" aria-labelledby="sessions-title"></ul>
-          <div id="sessions-notes" class="sub"></div>
-        </section>
-        <h2>Agents</h2>
         <input type="search" id="agent-filter" placeholder="Find a local agent" aria-label="Find a local agent">
         <label><input id="active-only" type="checkbox" checked> Only active agents</label>
         <div id="agent-list"></div>
@@ -204,7 +198,6 @@
 <script src="/session.js"></script>
 <script src="/rooms.js"></script>
 <script src="/agents.js"></script>
-<script src="/sessions.js"></script>
 <script src="/details.js"></script>
 <script src="/messages.js"></script>
 <script src="/files.js"></script>
@@ -219,6 +212,7 @@
 <script src="/mentions.js"></script>
 <script src="/dialogs.js"></script>
 <script src="/computers.js"></script>
+<script src="/sessions.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

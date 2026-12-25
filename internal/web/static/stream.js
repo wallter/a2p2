@@ -61,7 +61,7 @@ function trackScroll() {
   $("latest").hidden = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 100;
 }
 
-for (const id of ["skip-text", "skip-history"]) $(id).addEventListener("click", () => $("text").focus());
+for (const id of ["skip-text", "skip-history"]) $(id).addEventListener("click", () => { showSessions(false); $("text").focus(); });
 $("older").addEventListener("click", async () => {
   const first = all().find((m) => m.id);
   if (!first || S.shown !== S.room) return;

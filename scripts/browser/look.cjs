@@ -7,14 +7,16 @@ const LONG = "Release notes\n\n" + "A paragraph of the plan.\n\n".repeat(20) +
 
 module.exports = async function look(s) {
   const { page, host, ui, size } = s;
-  openSessions(host.home);
+  const sessionIs = openSessions(host.home);
+  host.within("2", "whoami", "--name", "worker");
   host.cli("room", "create", "a-room-with-a-rather-long-name-for-the-sidebar");
   host.send("reviewer", "The **build** is ready.\n\n| step | time |\n| --- | --- |\n| test | 3 s |");
   host.send("builder-with-a-very-long-agent-label-that-goes-on", LONG);
   const first = host.send("reviewer", "Started the second pass.");
   host.send("reviewer", "--reply-to", first.id, "--to", "human", "Review notes are attached.");
   host.send("reviewer", "--to", "human", "--choice", "Run tests", "--choice", "Skip them", "What should happen next?");
-  await s.open();
+  await s.open(false);
+  await sessions(s, sessionIs);
   await ui.said("Started the second pass.").waitFor();
   await ui.openUpdates();
   const choice = ui.button("Run tests");
@@ -30,7 +32,7 @@ module.exports = async function look(s) {
   await focused(ui.updates, "the Updates button");
   assert.equal(await ui.panel.isVisible(), false);
   for (const [what, control] of Object.entries({
-    "Updates": ui.updates, "Find": ui.button("Find messages"), "theme": ui.button(/^Switch to /),
+    "Updates": ui.updates, "Find": ui.button("Find messages"), "Sessions": ui.button(/^Sessions/),
     "Details": ui.button("Room and machine details"), "message box": ui.message,
   })) await reachable(control, what);
   await fits(page, "conversation");
@@ -55,11 +57,6 @@ module.exports = async function look(s) {
   const details = ui.dialog("Room and machine details");
   for (const tab of ["Machines", "Agents", "Room"]) {
     await details.getByRole("button", { name: tab, exact: true }).click();
-    if (tab === "Agents") {
-      const open = details.getByRole("list", { name: "Open sessions" }).getByRole("listitem");
-      await open.filter({ hasText: "waiting: permission" }).filter({ hasText: "fix-login" }).waitFor();
-      assert.equal(await open.count(), 2);
-    }
     await fits(page, "details, " + tab);
     await shot(s, "4-details-" + tab.toLowerCase());
   }
@@ -78,8 +75,46 @@ module.exports = async function look(s) {
   }
 
   // The person's own theme outlives the system's.
+  if (size === "phone") await ui.button("Rooms and agents").click();
   await ui.button("Switch to dark mode").click();
   await page.reload();
-  await ui.said("Started the second pass.").waitFor();
-  assert.equal(await ui.button("Switch to light mode").isVisible(), true);
+  await page.locator("body[data-theme=dark]").waitFor();
 };
+
+// The sessions: first on a phone, one click away elsewhere. Who waits comes first;
+// a change moves nothing under the pointer.
+async function sessions({ page, host, ui, size, ...s }, sessionIs) {
+  const list = page.getByRole("region", { name: "Sessions" }), items = list.getByRole("listitem");
+  if (size === "wide") await ui.button(/^Sessions/).click();
+  const first = items.first(), working = items.filter({ hasText: "a-session-name" });
+  await first.getByText("waiting: permission").waitFor();
+  await list.getByText("2 wait for you.").waitFor(); // it and the question in Updates
+  assert.match(await page.title(), /^\(2\) /);
+  assert.match(await first.textContent(), /Answer in the session itself, at .desk.*tell it: take a name with a2p2 whoami/s);
+  await fits(page, "the sessions");
+  await reachable(working.getByRole("button", { name: /^Write to worker/ }), "Write");
+  await reachable(ui.button("Back to room"), "the way to the room");
+  await shot({ page, size }, "30-sessions");
+  await first.getByRole("button", { name: /^Folder/ }).click();
+  await first.getByText("/home/someone/projects/").waitFor();
+  await fits(page, "a whole folder");
+
+  // The other one stops for a question while the pointer is over the list.
+  const write = working.getByRole("button", { name: /^Write/ });
+  await write.hover();
+  const at = await write.boundingBox();
+  sessionIs("2", "waiting", "a question");
+  sessionIs("1", "busy");
+  await list.getByText("waiting: question").waitFor();
+  await list.getByText("working", { exact: true }).waitFor();
+  assert.deepEqual(await write.boundingBox(), at, "the button moved away under the pointer");
+  await page.mouse.move(1, 1);
+  await first.getByText("waiting: question").waitFor();
+  sessionIs("1", "waiting", "permission prompt");
+  sessionIs("2", "busy");
+  await write.click();
+  await focused(ui.message, "the message box");
+  assert.match(await ui.to.locator("option:checked").textContent(), /^worker@/);
+  assert.equal(await list.isVisible(), false);
+  await ui.to.selectOption("");
+}

@@ -17,11 +17,14 @@ function machine(name) {
   const env = { HOME: home, A2P2_HOME: join(home, "state"), PATH: "/usr/bin:/bin" };
   mkdirSync(env.A2P2_HOME, { mode: 0o700 });
   writeFileSync(join(env.A2P2_HOME, "config.json"), JSON.stringify({ name, ui: "127.0.0.1:0" }));
-  const cli = (...args) => execFileSync(binary, args,
-    { cwd: home, env, encoding: "utf8", timeout: 60000, stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const run = (more, args) => execFileSync(binary, args,
+    { cwd: home, env: { ...env, ...more }, encoding: "utf8", timeout: 60000, stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const cli = (...args) => run({}, args);
   const json = (...args) => JSON.parse(cli(...args, "--json"));
   return {
     home, env, cli, json,
+    // A command in the shell of one session of Claude Code.
+    within: (session, ...args) => run({ CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: session }, args),
     // A command that asks for a person's answer, at a terminal that says yes.
     terminal: (...args) => promisify(execFile)("python3", ["-I", join(root, "scripts/demo_pty.py"), "yes", binary, ...args],
       { cwd: home, env, timeout: 60000 }),
@@ -50,8 +53,11 @@ async function session(browser, size, name = "desk") {
   return {
     page, host, size, errors, ui: ui(page, size),
     // The address holds a one-time code: it is never part of a failure.
-    open: () => page.goto(host.cli("ui", "--print", "--person"))
-      .catch(() => { throw new Error("could not open the test page"); }),
+    async open(room = true) {
+      await page.goto(host.cli("ui", "--print", "--person"))
+        .catch(() => { throw new Error("could not open the test page"); });
+      if (room) await ui(page, size).toRoom();
+    },
     async close() {
       try {
         await context.close();
@@ -77,6 +83,8 @@ function ui(page, size) {
     dialog: name => page.getByRole("dialog", { name }),
     said: text => o.stream.getByText(text, { exact: true }),
     row: text => o.stream.locator(".msg").filter({ hasText: text }),
+    // A phone shows the sessions first.
+    toRoom: async () => { if (size === "phone") await button("Back to room").click(); },
     // The sidebar is a drawer on a phone; it has a "Hide <room>" button too.
     async room(name) {
       if (size === "phone" && await nav.isVisible()) await nav.click();
@@ -156,15 +164,20 @@ async function hold(page, pattern) {
 }
 
 // A stand-in for Claude Code with two open sessions, where its installer puts it.
+// What it returns changes the state of one of them.
 function openSessions(home) {
   const at = { kind: "interactive", startedAt: Date.now() - 7200e3 };
   const list = [
     { ...at, sessionId: "1", name: "fix-login", cwd: "/home/someone/projects/" + "a-long-folder-name/".repeat(5), status: "waiting", waitingFor: "permission prompt" },
     { ...at, sessionId: "2", name: "a-session-name-without-any-place-to-break-".repeat(3), cwd: "/srv/app", status: "busy" },
   ];
+  const file = join(home, "sessions.json");
+  const save = () => writeFileSync(file, JSON.stringify(list));
+  save();
   mkdirSync(join(home, ".claude"));
   mkdirSync(join(home, ".local/bin"), { recursive: true });
-  writeFileSync(join(home, ".local/bin/claude"), `#!/bin/sh\ncat <<'END'\n${JSON.stringify(list)}\nEND\n`, { mode: 0o700 });
+  writeFileSync(join(home, ".local/bin/claude"), `#!/bin/sh\ncat '${file}'\n`, { mode: 0o700 });
+  return (id, status, waitingFor) => { Object.assign(list.find(s => s.sessionId === id), { status, waitingFor }); save(); };
 }
 
 // A free loopback address for the listener.

@@ -16,6 +16,7 @@ module.exports = async function write(s, browser) {
   const address = link();
   const visit = (tab, url) => tab.goto(url).catch(() => { throw new Error("could not open the test page"); });
   await visit(page, address);
+  await ui.toRoom();
   await ui.said("Ready.").waitFor();
   assert.equal(new URL(page.url()).hash, "", "the code stayed in the address bar");
   await page.reload();

@@ -37,6 +37,7 @@ async function refresh(force) {
       const start = [recall(lastRoomKey), S.st.local].find((id) => rooms().some((r) => r.id === id));
       switchTo(start || rooms()[0]?.id || null);
     }
+    if (!document.body.dataset.view) firstView();
     const gen = S.gen, olderGen = S.olderGen, rid = S.room;
     const updatesHadFocus = $("aside").contains(document.activeElement);
     renderPermissions();
@@ -93,7 +94,6 @@ async function refresh(force) {
       }
     }
     renderWhere();
-    $("choose-computer").hidden = !far && !S.st.peers?.length;
     renderSide(); renderRoomFiles(); renderHead();
     if (completing && !menu.hidden) showMentions();
     if (!rid) renderStream(force);
@@ -128,7 +128,7 @@ function showNav(open) {
 
 function initWorkspace() {
   for (const [id, name] of Object.entries({
-    "open-nav":"menu", "close-nav":"close", "close-updates":"close", "close-info":"close", "close-computers":"close", "choose-computer":"machine", find:"find", "close-find":"close",
+    "open-nav":"menu", "close-nav":"close", "close-updates":"close", "close-info":"close", "show-sessions":"agents", "back-to-room":"hash", find:"find", "close-find":"close",
     "room-tab":"hash", "machines-tab":"machine", "agents-tab":"agents",
     prev:"up", next:"down", details:"details", machine:"sliders", latest:"down",
   })) $(id).append(icon(name));
@@ -156,7 +156,7 @@ function initWorkspace() {
     $("stream").scrollTop = $("stream").scrollHeight;
     $("stream").focus({preventScroll:true});
   });
-  for (const tab of $("panels").children) tab.addEventListener("click", () => { $("open-sessions").hidden = false; selectPanel(tab.id); });
+  for (const tab of $("panels").children) tab.addEventListener("click", () => selectPanel(tab.id));
   $("active-only").addEventListener("change", filterAgents);
   $("agent-filter").addEventListener("input", () => {
     $("active-only").checked = false;
@@ -178,12 +178,12 @@ function initWorkspace() {
   $("next").addEventListener("click", () => findMessages(1, true));
   $("prev").addEventListener("click", () => findMessages(-1, true));
   document.addEventListener("keydown", e => {
-    if (e.isComposing || e.ctrlKey || e.altKey || e.metaKey || $("trace").open || $("info").open || $("computers").open || $("app").hidden) return;
+    if (e.isComposing || e.ctrlKey || e.altKey || e.metaKey || $("trace").open || $("info").open || $("app").hidden) return;
     if (e.key === "Escape") {
       if ($("app").classList.contains("nav-open")) $("close-nav").click();
       else if (!$("search").hidden) $("close-find").click();
     }
-    if (e.key === "/" && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && !$("app").classList.contains("nav-open")) {
+    if (e.key === "/" && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && !$("app").classList.contains("nav-open") && !sessionsShown()) {
       e.preventDefault();
       toggleSearch(true);
     }

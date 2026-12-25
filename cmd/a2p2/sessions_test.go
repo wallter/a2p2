@@ -23,12 +23,12 @@ func TestSessionsPrintsOneEscapedLineForEach(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "claude    waiting: permission  fix\\u{1b}[31m (permission prompt, in /w/a, started 2h ago, cannot be written to: it has not used a2p2)\n" +
-		"codex     idle                 no name (m1, cannot be written to: it has not used a2p2)\nopencode: not running\n"
+	want := "claude    waiting: permission  fix\\u{1b}[31m (permission prompt, in /w/a, started 2h ago, cannot be written to: it has not used a2p2; tell it: take a name with a2p2 whoami)\n" +
+		"codex     idle                 no name (m1, cannot be written to: it has not used a2p2; tell it: take a name with a2p2 whoami)\nopencode: not running\n"
 	if out != want {
 		t.Errorf("got  %q\nwant %q", out, want)
 	}
-	if out, _, err := d.run(t, false, "", "sessions", "--json"); err != nil || !strings.Contains(out, `"why_not":"it has not used a2p2"`) || !strings.Contains(out, `"notes":[{"harness":"opencode"`) {
+	if out, _, err := d.run(t, false, "", "sessions", "--json"); err != nil || !strings.Contains(out, `"why_not":"it has not used a2p2;`) || !strings.Contains(out, `"notes":[{"harness":"opencode"`) {
 		t.Errorf("%s %v", out, err)
 	}
 	if _, _, err := d.run(t, false, "", "sessions", "x"); err == nil {

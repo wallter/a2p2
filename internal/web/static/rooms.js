@@ -235,6 +235,7 @@ function switchTo(id) {
 }
 async function openRoom(id) {
   showNav(false);
+  showSessions(false);
   const load = id !== S.room || S.shown !== id;
   if (load) switchTo(id);
   if (matchMedia("(max-width: 64rem)").matches) $("roomhead").focus();

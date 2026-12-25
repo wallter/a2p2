@@ -75,10 +75,6 @@ dialog td, dialog th { text-align: left; border-bottom: 1px solid var(--line); p
 #node { flex: 1; overflow: auto; padding: 1rem; }
 #node > div { padding: 1rem; border-radius: .65rem; background: var(--panel); border: 1px solid var(--line); }
 #agent-filter { width: 100%; font-size: 1rem; margin-bottom: .6rem; }
-#sessions li { padding-block: .6rem; border-bottom: 1px solid var(--line); }
-#sessions .path { font-family: var(--mono); overflow-wrap: anywhere; }
-#sessions .waits { color: var(--warn); font-weight: 650; }
-#sessions-notes { margin-top: .5rem; }
 .agent { display: flex; align-items: center; gap: .75rem; padding-block: .75rem; border-bottom: 1px solid var(--line); }
 .agent > div { min-width: 0; flex: 1; }
 .agent .avatar { align-self: flex-start; width: 2rem; height: 2rem; }
@@ -96,16 +92,18 @@ dialog td, dialog th { text-align: left; border-bottom: 1px solid var(--line); p
   #panels, #node, #node > div, #info header { padding: .65rem; }
   #panels button { font-size: .84rem; padding: .5rem .52rem; }
   .terms { grid-template-columns: 1fr; }
-  #dialog-actions .sub:not(.refresh-error) { display: none; }
+  #dialog-actions .sub:not(.refresh-error), .roomy { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) { dialog[open]::backdrop { animation: dim 150ms ease-out; } }
 @keyframes dim { from { opacity: 0; } }
 
 /* Which computer: another one has its own colour, at the top and at the button that sends. */
 #where { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; padding: .45rem 1rem; font-size: .88rem; background: var(--bg); border-bottom: 1px solid var(--line); }
-#where-name { margin-right: auto; }
-#where-state:not(:empty) { flex: 1 1 12rem; }
-#where button { padding: .25rem .6rem; font-size: .82rem; }
+#where-name { display: flex; gap: .3em; min-width: 0; flex: 0 1 auto; white-space: nowrap; }
+#where-name strong { overflow: hidden; text-overflow: ellipsis; }
+#where-name .id { font-family: var(--mono); }
+#where-state { margin-right: auto; }
+#where button { flex: none; white-space: nowrap; padding: .25rem .6rem; font-size: .82rem; }
 body[data-far] #where { background: var(--mention-accent); color: var(--panel); }
 body[data-far] #where button { background: transparent; border-color: currentColor; }
 body[data-far] #where button:focus-visible { outline-color: currentColor; }
@@ -113,8 +111,38 @@ body[data-far] #compose .row { border: 2px solid var(--mention-accent); }
 body[data-far] .send-row button[type=submit] { background: var(--mention-accent); color: var(--panel); }
 .send-row button > span { min-width: 0; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body[data-may=see] .writes { display: none !important; }
-#choose-computer { display: flex; align-items: center; justify-content: center; gap: .5rem; flex-direction: row-reverse; margin: .8rem 1.35rem 0; flex: none; }
-#computers li { display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: .6rem 0; border-bottom: 1px solid var(--line); }
-#computers li > :last-child:not(:first-child) { flex: none; }
-#computers summary { padding: .7rem 0; }
-#computers-again { margin-top: .8rem; }
+
+/* The sessions view stands in the place of the conversation. */
+body[data-view=sessions] :is(.in-room, #conversation), body:not([data-view=sessions]) .in-sessions { display: none !important; }
+#sessions { padding: 1rem clamp(1rem, 2.5vw, 2.4rem) 2rem; }
+#sessions > * { max-width: 60rem; }
+#sessions-state { font-weight: 650; min-height: 1.5em; }
+.computer { margin-top: 1rem; padding: .8rem 1rem; border: 1px solid var(--line); border-radius: .65rem; }
+.computer header { display: flex; align-items: center; gap: .6rem; }
+.computer header h3 { min-width: 0; }
+.computer header .mark { flex: none; }
+.computer header button { margin-left: auto; flex: none; padding-block: .25rem; }
+.computer .path { font-family: var(--mono); font-size: .78rem; font-weight: 400; text-align: left; }
+.computer li { display: flex; align-items: center; gap: .8rem; padding-block: .65rem; border-top: 1px solid var(--line); }
+.computer li > div { flex: 1; min-width: 0; }
+.computer .list:not(:empty) { margin-top: .6rem; }
+/* A place of its own: a longer word moves nothing. */
+.computer .state { flex: 0 0 9.3rem; text-align: center; align-self: flex-start; margin-top: .1rem; padding: .05rem .4rem; border-radius: 1rem; font-size: .78rem; font-weight: 650; color: var(--muted); background: var(--bg); }
+.computer .waits { color: var(--warn); background: var(--tint); }
+.computer .works { color: var(--ok); }
+.computer .link { padding: 0; }
+.computer span + .link { margin-left: .6rem; }
+.computer strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.doing { font-size: .9rem; margin-block: .15rem; }
+#other-computers { margin-top: 1rem; }
+#other-list li { padding-block: .5rem; }
+#computers-again { margin-top: 1rem; font-size: .82rem; }
+@media (max-width: 48rem) {
+  /* One line, but for a trouble. */
+  #where:has(#where-retry[hidden]) { flex-wrap: nowrap; white-space: nowrap; }
+  .computer { padding-inline: .75rem; }
+  .computer header { flex-wrap: wrap; gap: .1rem .6rem; }
+  .computer li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .3rem .6rem; }
+  .computer .state { grid-column: 1 / -1; justify-self: start; padding-inline: .6rem; }
+  #back-to-room { text-transform: capitalize; }
+}
