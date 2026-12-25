@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/store"
 )
 
 // AllowRemoteReq asks for the offer of a grant (Seconds) or, with the Expires
@@ -19,7 +20,11 @@ type AllowRemoteReq struct {
 }
 
 func grantOf(g node.GrantView) Permission {
-	return Permission{ID: g.ID, Kind: g.Kind, Open: g.Open(), Rev: g.Rev, New: g.Shown(), Title: g.Title, Lines: g.Lines}
+	p := Permission{ID: g.ID, Kind: g.Kind, Open: g.Open(), Rev: g.Rev, New: g.Shown(), Title: g.Title, Lines: g.Lines}
+	if g.Kind == store.GrantComputer { // what a device has in its place is the hash of its secret
+		p.Computer = g.Who
+	}
+	return p
 }
 
 func grantsOf(gs []node.GrantView) []Permission {

@@ -79,7 +79,7 @@ func chooseComputer(c *cmd) (string, error) {
 		// The mark stands on the line of the id, where no name can fake it.
 		mark := ""
 		if slices.ContainsFunc(given.Permissions, func(p localapi.Permission) bool {
-			return p.Open && slices.Contains(p.Lines, "its full id: "+id)
+			return p.Open && p.Computer == id
 		}) {
 			mark = "  allowed already"
 		}

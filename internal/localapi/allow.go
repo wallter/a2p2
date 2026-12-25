@@ -37,6 +37,8 @@ type (
 
 		Title string   `json:"title"`
 		Lines []string `json:"lines"`
+
+		Computer string `json:"computer,omitempty"` // of kind computer: its full id
 	}
 	PermissionsResp struct {
 		Permissions []Permission `json:"permissions"`

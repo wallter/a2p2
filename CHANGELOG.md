@@ -25,8 +25,8 @@ No hurry: update when it suits you.
 - The page has a view **Sessions**: the open sessions of this computer and of all that allow it,
   those that wait for you first. The title and the button count them. "Write" and "Answer" open
   the right computer with the box ready.
-- `a2p2 allow remote --computer ID` lets another computer of yours read all sessions and messages
-  here and write as you; `--may see` allows only reading. It ends after 90 days (`--for` sets
+- `a2p2 allow remote` lists your connected computers and lets the one you pick read all sessions and
+  messages here and write as you; `--may see` allows only reading. It ends after 90 days (`--for` sets
   another time), with `a2p2 allow stop`, or when the two share no room any more. A computer that
   can only connect out works too. `"remote"` in `config.json` does the same for a computer that a
   script sets up.
@@ -40,6 +40,11 @@ No hurry: update when it suits you.
 - `a2p2 remote log` shows what other computers and devices did here: when, which, what and the
   result, no text. `a2p2 status` shows a door that is on; `a2p2 net off` does not close it and
   says so.
+
+### Changed
+
+- `a2p2 help COMMAND` shows every form of the command, and a mistyped command says what is wrong and
+  lists the forms, one per line.
 
 ### Fixed
 
