@@ -56,6 +56,7 @@ function showPrompt(c, p) {
       + (p.harness === "opencode" ? " In OpenCode, Deny also ends the other open prompts of this session." : "")),
     el("div", "row prompt-row", ...buttons), state);
   promptShown = { c, p, no, state, buttons, busy: false };
+  syncPrompt(); // a card under the pointer stays when its prompt has gone
 }
 function endPrompt(text) {
   promptShown.state.textContent = text;

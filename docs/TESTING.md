@@ -156,6 +156,7 @@ temporary daemons at 1440 × 900 and 390 × 844; without `STAGES` all of them ru
 | `files` | approving a send with a file, the download, thread and trace, focus |
 | `read` | what counts as read, Jump to latest, the unread count, Mark read |
 | `remote` | another computer over the real link: the list, reading, answering, a lost answer, drafts, the end of the permission |
+| `prompts` | a permission prompt: its card, the whole of a long text, allowing with mouse, Enter and Space, a double click, a held key and the return from another tab that allow nothing, denying on another computer, a prompt that ended meanwhile |
 | `door` | a phone through a stand-in for Tailscale Serve: code, page, second computer, restart, link from another site, sign out, stop |
 | `pair` | two daemons pair over loopback; Chrome approves after the fingerprint, role and history choice |
 

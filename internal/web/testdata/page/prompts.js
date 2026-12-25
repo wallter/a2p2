@@ -152,6 +152,8 @@ module.exports = ({ ctx, document, $, inPage }) => {
     inPage("refreshSessions()");
     await settle();
     assert.deepEqual(studio.querySelectorAll(".prompt"), cards);
+    open(studio); // the card that stayed: its prompt is gone
+    assert.ok(said().includes("Already answered at the computer") && answer("Allow once").disabled, said());
     $("computers").dispatch("pointerleave", { pointerType: "mouse" });
     assert.equal(studio.querySelectorAll(".prompt").length, 2);
   }
