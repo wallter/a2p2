@@ -245,6 +245,8 @@ there is no server.
   refuses homes of 0.4.0 and earlier (D75), so machines of 0.4 and 0.5 share
   no room. From 1.0, adjacent versions interoperate.
 - **I6 No telemetry, no self-update.**
+- **I7 Servers and bots.** A computer without a screen or a person joins a room by a script.
+  The room's admin decides as for any other, and joining gives no right to control a computer.
 
 ### Later
 
