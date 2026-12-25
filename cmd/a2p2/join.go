@@ -22,7 +22,12 @@ func join(c *cmd, args []string) error {
 		return usagef("a2p2 join [TOKEN] [--no-wait]: one invite (starting with a2p2:), not several")
 	}
 	token := c.fs.Arg(0)
-	if c.asAgent() {
+	script, err := c.joinScript(token)
+	if err != nil {
+		return err
+	}
+	agent := c.asAgent() && !script
+	if agent {
 		cl, err := c.client()
 		if err != nil {
 			return err
@@ -33,7 +38,7 @@ func join(c *cmd, args []string) error {
 	}
 	if token == "" || token == "-" {
 		prompt := ""
-		if !c.asAgent() {
+		if !c.asAgent() { // nor for a script
 			prompt = "Paste the full invite starting with a2p2: "
 		}
 		if token = c.ask(prompt); token == "" {
@@ -53,7 +58,7 @@ func join(c *cmd, args []string) error {
 	if err != nil {
 		return err
 	}
-	started, stop, err := c.dialOut(cl)
+	started, stop, err := c.dialOut(cl, !agent)
 	if err != nil {
 		return err
 	}
@@ -67,19 +72,27 @@ func join(c *cmd, args []string) error {
 	if err := cl.Call(c.ctx, "room/join", localapi.JoinReq{Token: token}, &pv); err != nil {
 		return err
 	}
+	if pv.Joined {
+		return c.joinedBefore(pv)
+	}
 	fmt.Fprintln(c.stderr(), previewText(pv))
 	if pv.Member {
 		fmt.Fprintln(c.stderr(), "This machine is a member already: approving fetches the room's log and changes nothing.")
 	}
-	if c.asAgent() {
+	if agent {
 		return refusal(node.ErrorNotAllowed, "only a person can do this, at a terminal; ask yours to run: a2p2 join, and paste the invite "+
 			"(an invite is a secret: pasted, it stays out of the shell's history)")
 	}
 	if started {
 		fmt.Fprintln(c.stderr(), "Networking was off: joining leaves it on, outbound only (this machine connects out and opens no port). To undo: a2p2 net off.")
 	}
-	if !c.askYes("Join on these terms? Type yes: ") {
-		return errors.New("not joined")
+	if script {
+		err = c.joinUnasked(cl, pv)
+	} else if !c.askYes("Join on these terms? Type yes: ") {
+		err = errors.New("not joined")
+	}
+	if err != nil {
+		return err
 	}
 	approved = true
 	if !*noWait {
@@ -99,16 +112,16 @@ func join(c *cmd, args []string) error {
 	return err
 }
 
-// dialOut turns networking on to connect out only, if it is off and a person
-// is here: reading an invite's terms needs a connection to the admin. stop
+// dialOut turns networking on to connect out only, if it is off and the person
+// decides: reading an invite's terms needs a connection to the admin. stop
 // puts it back.
-func (c *cmd) dialOut(cl *localapi.Client) (started bool, stop func(), err error) {
+func (c *cmd) dialOut(cl *localapi.Client, person bool) (started bool, stop func(), err error) {
 	stop = func() {}
 	var st localapi.Status
 	if err := cl.Call(c.ctx, "status", localapi.StatusReq{}, &st); err != nil {
 		return false, stop, err
 	}
-	if st.Network.State != node.NetworkOff || c.asAgent() {
+	if st.Network.State != node.NetworkOff || !person {
 		return false, stop, nil
 	}
 	var res localapi.NetResp

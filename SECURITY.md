@@ -222,8 +222,9 @@ OS user is not kept out. These are guard rails against mistakes and steered agen
   take for you. In a shell that a known harness marks as its agent's it acts as that
   agent. Elsewhere what sends or marks mail acts as you only at a terminal. `a2p2 ui`,
   whose address lets the page act as you, is refused in an agent's shell and away from a
-  terminal. `--person` overrides each refusal, and `status` and `doctor` then show how
-  often that happened since the daemon started ([the
+  terminal. `--person` overrides these refusals and lets a script run `a2p2 join` without a
+  question, though not in an agent's shell. `status` and `doctor` show how
+  often it was used since the daemon started ([the
   rules](docs/design/07-trust-changes.md)). This is not a boundary: a program can pass
   `--person`, drive a terminal, unset the variables, call the socket or act as another
   agent with `--as`. `a2p2 status` carries no page address and no code. The socket's

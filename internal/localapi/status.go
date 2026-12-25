@@ -66,6 +66,8 @@ type (
 		Room      string `json:"room"`
 		RoomLabel string `json:"room_label"`
 		Since     string `json:"since"`
+		// Failed is why the join ended without this machine becoming a member.
+		Failed string `json:"failed,omitempty"`
 	}
 
 	OpenFiles struct {
@@ -94,7 +96,7 @@ type (
 		Peers   []Peer  `json:"peers"`
 		Network Network `json:"network"`
 		Waiting int     `json:"waiting"`
-		// Joining is the joins of this machine that wait for their admin.
+		// Joining is the joins of this machine that wait for their admin, and those that failed.
 		Joining []Joining `json:"joining,omitempty"`
 		Listen  []string  `json:"listen"`
 		Version string    `json:"version"`
@@ -155,7 +157,11 @@ func StatusOf(st node.StatusView, listen []string, info Info) Status {
 	out.Files = FilesUsage{Held: st.Files.Held, Budget: st.Files.Budget, Unknown: st.Files.Unknown, UnknownBytes: st.Files.UnknownBytes}
 	out.UIFault = info.UIFault
 	for _, j := range st.Joining {
-		out.Joining = append(out.Joining, Joining{Room: j.Room, RoomLabel: j.Label, Since: Time(j.Created)})
+		o := Joining{Room: j.Room, RoomLabel: j.Label, Since: Time(j.Created)}
+		if j.State != store.JoinAccepted {
+			o.Failed = node.JoinRefusedText(j.Reason)
+		}
+		out.Joining = append(out.Joining, o)
 	}
 	for _, q := range st.Quarantined {
 		out.Quarantined = append(out.Quarantined, Quarantined{ID: q.Room, Label: q.Label, Reason: q.Reason})

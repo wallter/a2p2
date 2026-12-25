@@ -68,7 +68,7 @@ var commandGroups = []struct {
 	}},
 	{"Rooms and other computers", []commandHelp{
 		{"invite", "a2p2 invite ROOM [--history] [--member|--admin]", "Print a one-time invite for a room (30 minutes). Makes the room if there is none and asks to turn networking on if it is off."},
-		{"join", "a2p2 join [TOKEN] [--no-wait]", "Preview an invite, approve it here, then wait for the admin. With networking off it connects out only."},
+		{"join", "a2p2 join [TOKEN] [--no-wait]\na2p2 join --person [--no-wait] < FILE", "Preview an invite, approve it here, then wait for the admin. With networking off it connects out only.\n  --person is for a server without a terminal: it asks nothing and reads the invite from standard input. Run again after it joined, it exits 0."},
 		{"confirm", "a2p2 confirm [ID] [--decline]", "List pending requests (joins, files, changes), or approve or decline one; a single one is asked about at once. At a terminal only."},
 		{"room list", "a2p2 room list [ROOM]", "Rooms and their members; with ROOM, also its agents, pending changes, limits and record conflicts."},
 		{"room create", "a2p2 room create LABEL", "Make a room with this machine as its admin. Invites are a2p2 invite."},

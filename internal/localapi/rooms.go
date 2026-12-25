@@ -2,6 +2,7 @@ package localapi
 
 import (
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/wire"
 )
 
 type (
@@ -46,6 +47,8 @@ type (
 		Admin   string   `json:"admin"`
 		Expires string   `json:"expires"`
 		Preview string   `json:"preview"`
+		// Joined: the invite was used here and this machine is a member; there is nothing to accept.
+		Joined bool `json:"joined,omitempty"`
 	}
 
 	AcceptReq struct {
@@ -187,7 +190,7 @@ func roomsOf(rs []node.RoomInfo) []Room {
 
 func PreviewOf(p node.Preview) PreviewResp {
 	return PreviewResp{Room: JoinRoom{ID: p.Room, Label: p.Label}, Role: p.Role,
-		History: p.History, Member: p.Member, Admin: p.Admin, Expires: Time(p.Expires), Preview: p.ID}
+		History: p.History, Member: p.Member, Admin: p.Admin, Expires: Time(p.Expires), Preview: p.ID, Joined: p.State == wire.JoinStateSigned}
 }
 
 func writerOf(w node.WriterView) Writer {

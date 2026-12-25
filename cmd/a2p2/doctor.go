@@ -126,6 +126,9 @@ func runDoctor(c *cmd, w io.Writer, o harness.Options) error {
 			if u := st.Unattended; u != nil {
 				warns = append(warns, harness.Check{Name: "person", OK: true, Info: "warning: " + personUseText(*u)})
 			}
+			for _, l := range joiningLines(st) {
+				warns = append(warns, harness.Check{Name: "joining", OK: true, Info: "warning: " + l})
+			}
 			state := st.Network.State
 			if st.Network.Applied != "" {
 				state = st.Network.Applied
