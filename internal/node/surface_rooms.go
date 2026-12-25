@@ -33,6 +33,9 @@ func (s *Surface) resolveRoomIn(name string, rooms []store.LogRoom, shown map[st
 			return r.ID, nil
 		}
 	}
+	if core.ValidRoom(name) { // of a room not held here; another could have it for a label
+		return "", codedErr(ErrorNotFound, "no room %q here", name)
+	}
 	if shown == nil {
 		shown = s.shownLabels(rooms)
 	}

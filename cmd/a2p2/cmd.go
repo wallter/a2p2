@@ -3,6 +3,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/wallter/a2p2/internal/daemon"
 	"github.com/wallter/a2p2/internal/localapi"
@@ -206,11 +208,29 @@ func (out *replyOutput) Write(p []byte) (int, error) {
 	return n, err
 }
 
+// writeRaw writes JSON as the daemon gave it. JSON allows the control characters
+// from U+007F to U+009F as they are, and some terminals obey them: they are
+// written as escapes, which mean the same.
+func writeRaw(w io.Writer, raw []byte) error {
+	if control := func(r rune) bool { return r >= 0x7f && r <= 0x9f }; bytes.ContainsFunc(raw, control) {
+		out := make([]byte, 0, len(raw)+64)
+		for _, r := range string(raw) {
+			if control(r) {
+				out = fmt.Appendf(out, `\u%04x`, r)
+			} else {
+				out = utf8.AppendRune(out, r)
+			}
+		}
+		raw = out
+	}
+	_, err := w.Write(raw)
+	return err
+}
+
 func (c *cmd) writeReply(raw []byte, human func(io.Writer)) error {
 	w := c.stdout()
 	if *c.json {
-		_, err := w.Write(raw)
-		return err
+		return writeRaw(w, raw)
 	}
 	if human == nil {
 		return nil

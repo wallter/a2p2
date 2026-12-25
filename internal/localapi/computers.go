@@ -27,8 +27,8 @@ type (
 		Computers []Computer `json:"computers"`
 	}
 
-	// RemoteAskReq is one operation of remote.Ops on another computer, by its
-	// name or id. The response is that computer's.
+	// RemoteAskReq is one operation of remote.Ops on another computer, which a
+	// person at a terminal names (remote.Computers.Find). The response is that computer's.
 	RemoteAskReq struct {
 		Computer string          `json:"computer"`
 		Op       string          `json:"op"`
@@ -59,7 +59,11 @@ func computerRoutes(calls CallTable, others *remote.Computers) {
 		if r.Key != "" {
 			q.Key = remote.WriteKey("command", r.Key)
 		}
-		out, err := others.Ask(ctx, r.Computer, q)
+		var out json.RawMessage
+		k, err := others.Find(r.Computer)
+		if err == nil {
+			out, err = others.Ask(ctx, k.ID, q)
+		}
 		var no *remote.Refused
 		if errors.As(err, &no) {
 			return nil, &node.UserError{Msg: no.Msg, Code: otherCodes[no.Code]}

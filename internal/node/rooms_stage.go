@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 
 	"github.com/wallter/a2p2/internal/core"
@@ -107,8 +108,9 @@ func (r *Rooms) stage(ctx context.Context, rl *roomLog, gen int64, batch []*core
 	st := rl.mach.State()
 	look := rl.lookup(byID)
 	cache := r.memberCache(st, look)
+	b.Lost = lostMembers(rl.st, st)
 	for _, n := range sortedIDs(cache) {
-		if m, ok := rl.cache[n]; !ok || m != cache[n] {
+		if m, ok := rl.cache[n]; !ok || m != cache[n] || slices.Contains(b.Lost, n) {
 			b.Members = append(b.Members, cache[n])
 		}
 	}

@@ -10,11 +10,13 @@ package door
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
@@ -27,7 +29,11 @@ const (
 	readHeaderTimeout = 5 * time.Second
 	readTimeout       = 30 * time.Second
 	idleTimeout       = 60 * time.Second
-	maxHeaderBytes    = 16 << 10
+	// writeTimeout covers a whole request: reading it, the call and, for at
+	// least 20 s, a reader that is slow to take the answer.
+	writeTimeout = 60 * time.Second
+
+	maxHeaderBytes = 16 << 10
 
 	// retryEvery is how often a port that was taken is tried again.
 	retryEvery = 30 * time.Second
@@ -55,17 +61,21 @@ type Door struct {
 	srv   *http.Server
 	fault string
 
+	behind atomic.Pointer[http.Handler] // what the open door serves: the handler of set
+
 	seenMu sync.Mutex
 	why    string // of the last refusal
 	whyAt  time.Time
 
 	tokens tokens
 	live   live
+
+	writeTimeout time.Duration
 }
 
 // New makes a closed door. It closes for good when ctx ends.
 func New(ctx context.Context, o Opts) *Door {
-	return &Door{o: o, ctx: ctx, run: web.Random(16)}
+	return &Door{o: o, ctx: ctx, run: web.Random(16), writeTimeout: writeTimeout}
 }
 
 // Status is what a person reads about the door.
@@ -118,7 +128,8 @@ func (d *Door) Run() {
 	}
 }
 
-// Set opens the door as set says, or closes it, and remembers that.
+// Set opens the door as set says, or closes it, and remembers that. Unless it is
+// remembered, nothing changes: not the open door and not the codes that wait.
 func (d *Door) Set(ctx context.Context, set node.Door) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -128,27 +139,41 @@ func (d *Door) Set(ctx context.Context, set node.Door) error {
 	if set.On && d.set.On {
 		set.Port = d.set.Port // the proxy points at it
 	}
-	d.close()
-	d.set, d.fault = set, ""
-	d.o.Surface.ForgetWaitingDevices()
-	if set.On {
-		if d.open(); d.srv == nil { // another program has the port: any other will do
-			d.set.Port = 0
-			d.open()
+	var ln net.Listener
+	if set.On && d.srv == nil {
+		var err error
+		if ln, err = d.o.Listen(address(set.Port)); err != nil { // another program has the port: any other will do
+			ln, err = d.o.Listen(address(0))
 		}
-		if d.srv == nil {
-			fault := d.fault
-			d.set, d.fault = node.Door{}, ""
-			return errors.New("the door could not listen: " + fault)
+		if err != nil {
+			return fmt.Errorf("the door could not listen: %w", err)
 		}
+		set.Port = portOf(ln)
 	}
-	if err := d.o.Surface.SaveDoor(ctx, d.set); err != nil {
-		d.close()
-		d.set = node.Door{}
+	if err := d.o.Surface.SaveDoor(ctx, set); err != nil {
+		if ln != nil {
+			ln.Close()
+		}
 		return err
 	}
-	slog.Warn("the door for a phone was changed (a2p2 remote door)", "on", d.set.On, "origin", d.set.Origin, "port", d.set.Port)
+	d.set, d.fault = set, ""
+	d.o.Surface.ForgetWaitingDevices()
+	h := d.handler(set)
+	d.behind.Store(&h)
+	if ln != nil {
+		d.serve(ln)
+	}
+	if !set.On {
+		d.close()
+	}
+	slog.Warn("the door for a phone was changed (a2p2 remote door)", "on", set.On, "origin", set.Origin, "port", set.Port)
 	return nil
+}
+
+func portOf(ln net.Listener) int {
+	_, port, _ := net.SplitHostPort(ln.Addr().String())
+	n, _ := strconv.Atoi(port)
+	return n
 }
 
 // open is called with d.mu held. It does nothing if the door is off or open.
@@ -165,15 +190,19 @@ func (d *Door) open() {
 		return
 	}
 	d.fault = ""
-	if a, ok := ln.Addr().(*net.TCPAddr); ok {
-		d.set.Port = a.Port
-	}
 	h := d.handler(d.set)
+	d.behind.Store(&h)
+	d.serve(ln)
+}
+
+// serve is called with d.mu held.
+func (d *Door) serve(ln net.Listener) {
+	var h http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { (*d.behind.Load()).ServeHTTP(w, r) })
 	if d.o.Wrap != nil {
 		h = d.o.Wrap(h)
 	}
-	srv := &http.Server{Handler: h, ReadHeaderTimeout: readHeaderTimeout, ReadTimeout: readTimeout, IdleTimeout: idleTimeout,
-		MaxHeaderBytes: maxHeaderBytes, BaseContext: func(net.Listener) context.Context { return d.ctx }}
+	srv := &http.Server{Handler: h, ReadHeaderTimeout: readHeaderTimeout, ReadTimeout: readTimeout, WriteTimeout: d.writeTimeout,
+		IdleTimeout: idleTimeout, MaxHeaderBytes: maxHeaderBytes, BaseContext: func(net.Listener) context.Context { return d.ctx }}
 	d.srv = srv
 	go func() {
 		if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {

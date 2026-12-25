@@ -325,7 +325,7 @@ func TestBranchKeysFollowAdmittedParentsBeforeSeeking(t *testing.T) {
 	check(root.ID(), end.ID())
 	for _, admitted := range []bool{false, true} {
 		members := []RoomMember{{Node: root.Author(), Admitted: true}, {Node: mid.Author(), Admitted: admitted}}
-		if err := s.ReplaceMembers(t.Context(), testRoom, members); err != nil {
+		if err := s.ReplaceMembers(t.Context(), testRoom, members, t0); err != nil {
 			t.Fatal(err)
 		}
 		if admitted {

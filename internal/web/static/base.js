@@ -25,7 +25,7 @@ function snippet(text, n) {
   const cs = Array.from(text.trim().replace(/\s+/g, " "));
   return escapeDisplay(cs.slice(0, n).join("")) + (cs.length > n ? "..." : "");
 }
-const fp = (id) => String(id || "").slice(0, 8);
+const fp = (id) => escapedText(String(id || "").slice(0, 8));
 
 const plural = (n, word) => n + " " + word + (n === 1 ? "" : "s");
 

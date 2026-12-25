@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 )
 
 const logRoomsQuery = `SELECT id, label, create_id, gen, left_at FROM rooms
@@ -70,8 +71,13 @@ func (s *Store) Log(ctx context.Context, room string) ([]LogRow, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) ReplaceMembers(ctx context.Context, room string, members []RoomMember) error {
-	return s.tx(ctx, func(tx *sql.Tx) error { return replaceMembers(tx, room, members) })
+func (s *Store) ReplaceMembers(ctx context.Context, room string, members []RoomMember, now time.Time) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if err := replaceMembers(tx, room, members); err != nil {
+			return err
+		}
+		return endUnshared(tx, now)
+	})
 }
 
 func replaceMembers(tx *sql.Tx, room string, members []RoomMember) error {

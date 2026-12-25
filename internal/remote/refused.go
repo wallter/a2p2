@@ -4,6 +4,7 @@ import (
 	"crypto/sha512"
 	"encoding/hex"
 	"errors"
+	"slices"
 
 	"github.com/wallter/a2p2/internal/display"
 )
@@ -34,7 +35,11 @@ func (c *Computers) refused(k Known, q Request, r Reply, err error) *Refused {
 	case r.Code == CodeNotAllowed:
 		state = StateNotAllowed
 	default:
-		return &Refused{r.Code, display.EscapeDisplay(r.Error)}
+		code := r.Code
+		if !slices.Contains([]string{CodeUnknownOp, CodeBadRequest, CodeTooBig}, code) { // it could be any text
+			code = CodeFailed
+		}
+		return &Refused{code, display.EscapeDisplay(r.Error)}
 	}
 	return &Refused{state, c.why(k, state)}
 }

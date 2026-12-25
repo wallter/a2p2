@@ -69,13 +69,14 @@ type Control struct {
 	pc  *PullClient // for its rules and budgets of dialling; the connections are apart from the pulls'
 	lim *pullLimiter
 
-	mu      sync.Mutex
-	links   map[string]*link // by computer: opened by it
-	dialled map[string]*link // opened by this one, while calls need it
-	busy    map[string]int
-	total   int
-	asking  map[string]*asking
-	closed  bool
+	mu        sync.Mutex
+	links     map[string]*link // by computer: opened by it
+	admitting map[string]int   // offers of a link under way, by computer
+	dialled   map[string]*link // opened by this one, while calls need it
+	busy      map[string]int
+	total     int
+	asking    map[string]*asking
+	closed    bool
 }
 
 var _ remote.Link = (*Control)(nil)
@@ -88,7 +89,7 @@ func newControl(id *Identity, book *addrbook.Book, o ControlOpts, lm controlLimi
 	pc := NewPullClient(id, book)
 	pc.Usable = o.Usable
 	return &Control{o: o, lm: lm, pc: pc, lim: newPullLimiter(lm.rate, lm.burst),
-		links: map[string]*link{}, dialled: map[string]*link{}, busy: map[string]int{}, asking: map[string]*asking{}}
+		links: map[string]*link{}, admitting: map[string]int{}, dialled: map[string]*link{}, busy: map[string]int{}, asking: map[string]*asking{}}
 }
 
 func (lm controlLimits) http2(ping time.Duration) *http.HTTP2Config {
@@ -202,9 +203,32 @@ func (c *Control) linkTo(computer string) *link {
 	return c.dialled[computer]
 }
 
-// roomFor says whether computer may open a link: it has one, which the new one replaces, or there is a free place.
-func (c *Control) roomFor(computer string) bool {
+// admit keeps a place for the link that computer offers, until done is called:
+// the link has the place by then, or it failed. A computer has one place, so a
+// new link in place of its older one always fits.
+func (c *Control) admit(computer string) (done func(), ok bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return !c.closed && (c.links[computer] != nil || len(c.links) < c.lm.links)
+	if c.closed {
+		return nil, false
+	}
+	if c.links[computer] == nil && c.admitting[computer] == 0 {
+		taken := len(c.links)
+		for other := range c.admitting {
+			if c.links[other] == nil {
+				taken++
+			}
+		}
+		if taken >= c.lm.links {
+			return nil, false
+		}
+	}
+	c.admitting[computer]++
+	return func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if c.admitting[computer]--; c.admitting[computer] == 0 {
+			delete(c.admitting, computer)
+		}
+	}, true
 }

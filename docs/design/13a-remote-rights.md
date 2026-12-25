@@ -21,11 +21,16 @@ operation that began before the grant ended is finished.
 - A grant ends with its time, `a2p2 allow stop`, a newer grant for the same computer, or
   the last shared room. The end is stored within a minute, and a clock set back does not
   undo it.
+- The loss of the last shared room ends it in the same transaction that takes the
+  membership away or leaves the room. A computer that is removed and admitted again needs
+  a new grant, also when one pull brings both entries
+  (`TestAComputerThatIsRemovedAndAdmittedAgainNeedsANewGrant`). A room set aside because
+  its log cannot be read still counts as shared for this, but gives no right meanwhile.
 - `config.json` can hold grants for a computer that a script sets up:
   `"remote": [{"computer": "FULL ID", "may": ["see", "write"], "until": "2027-03-31"}]`.
   It is read when the daemon starts; a bad entry stops the daemon with the reason, a date
   that is over does not. An entry may come before the shared room and counts while one is
-  shared. `until` includes that day, in UTC.
+  shared, also when one is shared again after a loss. `until` includes that day, in UTC.
 - An entry counts once. `a2p2 allow stop` ends it for good, also after a restart and when
   the same entry is written again. An entry with another date or other rights is a new
   grant. One taken out of the file ends, and counts again when it is put back.

@@ -270,6 +270,9 @@ func (s *Store) LeaveRoom(ctx context.Context, room string, now time.Time) (int6
 		if err := endAllowances(tx, now, EndedLeft, `kind = 'room' AND room = ?`, room); err != nil {
 			return err
 		}
+		if err := endUnshared(tx, now); err != nil {
+			return err
+		}
 		_, err = tx.Exec(`UPDATE rooms SET gen = ?, left_at = ? WHERE id = ?`, gen, ms(now), room)
 		return err
 	})

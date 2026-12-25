@@ -203,3 +203,67 @@ func TestAnIdleLinkCostsOnlyAPingNowAndThen(t *testing.T) {
 		t.Fatalf("%d bytes for 20 pings and their answers", n)
 	}
 }
+
+func TestLinksOfferedAtTheSameTimeKeepToTheLimit(t *testing.T) {
+	t.Parallel()
+	const places, offers = 2, 8
+	a := newCComp(t, true, func(l *controlLimits) { l.links = places })
+	refused := make(chan error, offers)
+	ctx, cancel := context.WithCancel(bg)
+	defer cancel()
+	var all []*ccomp
+	for range offers {
+		c := newCComp(t, false, nil)
+		c.knows(a.node(), a.addr)
+		all = append(all, c)
+	}
+	start := make(chan struct{})
+	for _, c := range all {
+		go func() {
+			<-start
+			refused <- c.ctl.Hold(ctx, a.node())
+		}()
+	}
+	close(start)
+	for range offers - places {
+		select {
+		case <-refused:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("more than %d links were taken", places)
+		}
+	}
+	held := func() (n int) {
+		for _, c := range all {
+			if a.linked(c)() {
+				n++
+			}
+		}
+		return n
+	}
+	waitFor(t, 5*time.Second, "the links that fit", func() bool { return held() == places })
+	cancel()
+	waitFor(t, 5*time.Second, "their end", func() bool { return held() == 0 })
+	// Every place is free again, also those of the offers that were refused.
+	for _, c := range all[:places] {
+		c.hold(a, a.addr)
+	}
+	waitFor(t, 5*time.Second, "new links", func() bool { return held() == places })
+}
+
+func TestAnOfferTakesAPlaceBeforeItsLinkIsThere(t *testing.T) {
+	t.Parallel()
+	c := newCComp(t, false, func(l *controlLimits) { l.links = 1 }).ctl
+	first, ok := c.admit("a")
+	again, same := c.admit("a")
+	if _, other := c.admit("b"); !ok || !same || other {
+		t.Fatalf("a %v, a again %v, b %v; want one computer", ok, same, other)
+	}
+	first()
+	if _, other := c.admit("b"); other {
+		t.Fatal("the place was free while one of two offers was under way")
+	}
+	again()
+	if _, other := c.admit("b"); !other {
+		t.Fatal("the place was not given back")
+	}
+}

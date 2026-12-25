@@ -3,6 +3,7 @@ package daemon
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wallter/a2p2/internal/localapi"
 )
@@ -38,6 +39,14 @@ func TestABadRemoteEntryStopsTheDaemonAndSaysWhy(t *testing.T) {
 	}
 }
 
+func TestAnEntryCountsUntilTheEndOfItsDay(t *testing.T) {
+	t.Parallel()
+	gs, err := remoteGrants([]RemoteEntry{{Computer: otherComputer, May: []string{"see"}, Until: "2027-03-31"}})
+	if err != nil || len(gs) != 1 || !gs[0].Until.Equal(time.Date(2027, 4, 1, 0, 0, 0, 0, time.UTC)) {
+		t.Fatalf("%+v %v", gs, err)
+	}
+}
+
 func TestAnEntryOfTheConfigFileStaysStoppedAcrossARestartOfTheDaemon(t *testing.T) {
 	t.Parallel()
 	m := newMachineWith(t, "server", func(home string) {
@@ -50,7 +59,7 @@ func TestAnEntryOfTheConfigFileStaysStoppedAcrossARestartOfTheDaemon(t *testing.
 		return call[localapi.PermissionsResp](m, "allow/list", localapi.Empty{}).Permissions
 	}
 	ps := list()
-	if len(ps) != 1 || !ps[0].Open || !strings.Contains(ps[0].Title, "until 31 March 2090") ||
+	if len(ps) != 1 || !ps[0].Open || !strings.Contains(ps[0].Title, "until 1 April 2090, 00:00 UTC") ||
 		!strings.Contains(strings.Join(ps[0].Lines, "\n"), "not in effect: it shares no room") {
 		t.Fatalf("%+v", ps)
 	}

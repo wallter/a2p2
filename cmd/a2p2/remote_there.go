@@ -95,18 +95,20 @@ func (c *cmd) historyThere(on, text string, args map[string]any) error {
 		op, args["match"] = "search", text
 	}
 	var res localapi.Entries
-	return c.there(on, op, args, "", &res, func(out io.Writer) {
-		if len(res.Entries) == 0 {
-			fmt.Fprintln(out, "No such message there.")
-			return
-		}
-		if res.More {
-			fmt.Fprintf(out, "(there are older ones: add --before %s)\n", node.ShortID(res.Entries[0].ID))
-		}
-		for _, e := range res.Entries {
-			printEntry(out, e, "", args["room"] == nil)
-		}
-	})
+	return c.there(on, op, args, "", &res, func(out io.Writer) { printFar(out, res, args["room"] == nil) })
+}
+
+func printFar(out io.Writer, res localapi.Entries, rooms bool) {
+	if len(res.Entries) == 0 {
+		fmt.Fprintln(out, "No such message there.")
+		return
+	}
+	if res.More {
+		fmt.Fprintf(out, "(there are older ones: add --before %s)\n", entryID(res.Entries[0]))
+	}
+	for _, e := range res.Entries {
+		printEntry(out, e, "", rooms)
+	}
 }
 
 func (c *cmd) sendThere(on, text, key string, args map[string]any) error {
@@ -126,12 +128,7 @@ func (c *cmd) sendThere(on, text, key string, args map[string]any) error {
 	}
 	args["text"] = text
 	var m localapi.SendResp
-	err = c.there(on, "send", args, key, &m, func(out io.Writer) {
-		fmt.Fprintln(out, node.ShortID(m.Message))
-		for _, n := range m.Notes {
-			fmt.Fprintln(c.stderr(), display.EscapeDisplay(n))
-		}
-	})
+	err = c.there(on, "send", args, key, &m, func(out io.Writer) { printSent(out, c.stderr(), m) })
 	if err == nil {
 		return nil
 	}
@@ -139,6 +136,13 @@ func (c *cmd) sendThere(on, text, key string, args map[string]any) error {
 		return fmt.Errorf("%w. It may have been sent all the same: repeat the command with --key %s, and it is written once", err, key)
 	}
 	return err
+}
+
+func printSent(out, notes io.Writer, m localapi.SendResp) {
+	fmt.Fprintln(out, display.EscapeDisplay(node.ShortID(m.Message)))
+	for _, n := range m.Notes {
+		fmt.Fprintln(notes, display.EscapeDisplay(n))
+	}
 }
 
 func printMail(out io.Writer, m localapi.RemoteMail) {
@@ -181,26 +185,28 @@ func (c *cmd) listComputers() error {
 			break
 		}
 	}
-	return c.writeReply(raw, func(out io.Writer) {
-		if len(r.Computers) == 0 {
-			fmt.Fprintln(out, "No other computer shares a room with this one.")
-		}
-		for _, o := range r.Computers {
-			state := o.Why
-			switch o.State {
-			case remote.StateReady:
-				state = "ready: you can read and write there"
-				if len(o.May) < 2 {
-					state = "ready: you can read there, not write"
-				}
-			case remote.StateAsking:
-				state = "no answer yet"
-			case remote.StateUnreachable:
-				state += " (since " + clock(o.Since) + ")"
+	return c.writeReply(raw, func(out io.Writer) { printComputers(out, r.Computers) })
+}
+
+func printComputers(out io.Writer, cs []localapi.Computer) {
+	if len(cs) == 0 {
+		fmt.Fprintln(out, "No other computer shares a room with this one.")
+	}
+	for _, o := range cs {
+		state := o.Why
+		switch o.State {
+		case remote.StateReady:
+			state = "ready: you can read and write there"
+			if len(o.May) < 2 {
+				state = "ready: you can read there, not write"
 			}
-			fmt.Fprintf(out, "%s  %s  %s\n", o.ID[:min(8, len(o.ID))], display.EscapeDisplay(o.Name), state)
+		case remote.StateAsking:
+			state = "no answer yet"
+		case remote.StateUnreachable:
+			state += " (since " + clock(o.Since) + ")"
 		}
-	})
+		fmt.Fprintf(out, "%s  %s  %s\n", o.ID[:min(8, len(o.ID))], display.EscapeDisplay(o.Name), state)
+	}
 }
 
 func hasState(cs []localapi.Computer, state string) bool {

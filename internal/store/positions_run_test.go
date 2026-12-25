@@ -258,7 +258,7 @@ func (p *positionsRun) admit() {
 		for i := range 2 {
 			ms = append(ms, RoomMember{Node: nodeOf(testKey(fmt.Sprint("author ", i))), Member: true, Admitted: true})
 		}
-		if err := p.s.ReplaceMembers(p.t.Context(), room, ms); err != nil {
+		if err := p.s.ReplaceMembers(p.t.Context(), room, ms, t0); err != nil {
 			p.t.Fatal(err)
 		}
 	}

@@ -25,7 +25,7 @@ function requestCard(r, row) {
   c.tabIndex = -1;
   const created = requestCreatedText(r);
   const ageEl = created ? el("div", "sub", created) : null;
-  const due = r.deadline && !String(r.deadline).startsWith("0001") ? (fmt(r.deadline) || r.deadline) : "";
+  const due = r.deadline && !String(r.deadline).startsWith("0001") ? (fmt(r.deadline) || escapedText(r.deadline)) : "";
   if (r.warning) c.append(el("div", "warnline", "Warning: ", ...isolated(r.warning)));
   if (files) {
     c.append(...sendTerms(r));
@@ -64,7 +64,7 @@ const NAME_NOTES = {
 // is under Details; the approval sends all of it back as it came.
 function sendTerms(r) {
   const shown = el("dl", "terms"), more = el("dl", "terms");
-  const row = (list, k, ...v) => list.append(el("dt", "", k), el("dd", "", ...v));
+  const row = (list, k, ...v) => list.append(el("dt", "", k), el("dd", "", ...v.map((x) => typeof x === "string" ? escapedText(x) : x)));
   const to = r.to || [];
   row(shown, "agent", r.agent || "");
   row(shown, "room", iso(escapeDisplay(r.room_label)));
@@ -74,15 +74,15 @@ function sendTerms(r) {
   if (r.reply_to) row(shown, "reply to", "message " + fp(r.reply_to));
   if (r.replaces) row(shown, "replaces", "message " + fp(r.replaces.id) + ": \"" + r.replaces.line + "\"",
     el("div", "sub", "the replacement keeps its recipients and has only the files listed here"));
-  row(shown, "text", el("pre", "body", r.body || r.text_line || ""));
+  row(shown, "text", el("pre", "body", escapedText(r.body || r.text_line)));
 
   row(more, "request", ...isolated(r.text));
   row(more, "room id", r.room);
   if (r.reply_to) row(more, "reply to", r.reply_to);
   if (r.replaces) row(more, "replaces", r.replaces.id, r.replaces.version ? ", version " + r.replaces.version : "");
   (r.files || []).forEach((f, i) => {
-    row(shown, "file " + (i + 1), el("div", "path", f.path),
-      el("div", "sub", f.name + ", " + sizeText(f.size) + (f.kept ? ", kept from the message replaced" : "")),
+    row(shown, "file " + (i + 1), el("div", "path", escapedText(f.path)),
+      el("div", "sub", escapedText(f.name) + ", " + sizeText(f.size) + (f.kept ? ", kept from the message replaced" : "")),
       f.links > 1 && !f.kept ? el("div", "warnline", "It has " + f.links + " names on disk, so you may know it by another path.") : "");
     row(more, "file " + (i + 1) + " sha384", f.sha384);
   });

@@ -107,7 +107,7 @@ func TestARoomIsSilentOnlyWithoutGapsHiddenAuthorsAndUnreadRecords(t *testing.T)
 	}
 	member := func(admitted bool) {
 		t.Helper()
-		if err := s.ReplaceMembers(ctx, testRoom, []RoomMember{{Node: nodeOf(testKey("remote")), Member: admitted, Admitted: admitted}}); err != nil {
+		if err := s.ReplaceMembers(ctx, testRoom, []RoomMember{{Node: nodeOf(testKey("remote")), Member: admitted, Admitted: admitted}}, t0); err != nil {
 			t.Fatal(err)
 		}
 	}

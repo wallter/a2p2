@@ -30,9 +30,9 @@ function renderDetails() {
       box.append(el("div", "mem", m.name ? escapeDisplay(m.name) : fp(m.node), m.name ? " " : null, m.name ? el("span", "muted", fp(m.node)) : null,
         " ", adm && shared ? el("span", "mark adm", "admin") : null));
     }
-    for (const p of r.pending || []) box.append(el("div", "sub", "pending " + p.kind + " " + p.state + (p.reason ? ": " + p.reason : "")));
+    for (const p of r.pending || []) box.append(el("div", "sub", escapedText("pending " + p.kind + " " + p.state + (p.reason ? ": " + p.reason : ""))));
     if (r.limits && r.limits.length && r.id !== S.st.local) {
-      const details = el("details", "", el("summary", "", "Room limits"), ...r.limits.map((l) => el("p", "sub", l)));
+      const details = el("details", "", el("summary", "", "Room limits"), ...r.limits.map((l) => el("p", "sub", escapedText(l))));
       details.open = !!keepOpen;
       box.append(details);
       if (refocus) details.firstChild.focus({ preventScroll: true });

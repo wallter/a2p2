@@ -147,7 +147,8 @@ func (s *Surface) UseConfigGrants(ctx context.Context, entries []ConfigGrant) er
 	return s.grantsChanged(ctx)
 }
 
-// grantOver says why an open grant has ended, or nothing.
+// grantOver says why an open grant has ended, or nothing. That the last shared
+// room is lost needs no look here: the store ends the grant in the same step.
 func (s *Surface) grantOver(g store.Grant) string {
 	now := s.m.now()
 	if g.Used.After(now) { // the clock was set back: that makes no grant longer
@@ -164,14 +165,11 @@ func (s *Surface) grantOver(g store.Grant) string {
 		if now.Sub(used) >= DeviceUnused {
 			return store.EndedUnused
 		}
-	// A room that is set aside may be the shared one.
-	case g.Origin == store.GrantByTerminal && !s.r.SharesRoom(g.Who) && len(s.r.Quarantined()) == 0:
-		return store.EndedNoSharedRoom
 	}
 	return ""
 }
 
-// SettleGrants ends the grants whose time or last shared room is over.
+// SettleGrants ends the grants whose time is over.
 func (s *Surface) SettleGrants(ctx context.Context) error {
 	ended, err := s.m.st.SettleGrants(ctx, s.m.now(), s.grantOver)
 	if err != nil {

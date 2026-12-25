@@ -160,14 +160,7 @@ func RunWith(ctx context.Context, home, version string, o RunOpts) (err error) {
 	var uiLink func() string
 	if uiLn != nil {
 		uiLink = func() string { return sessions.Link(uiLn.Addr().String()) }
-		uiSrv := &http.Server{
-			Handler:           http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { cur.Load().ui.ServeHTTP(w, r) }),
-			ReadHeaderTimeout: localReadHeaderTimeout,
-			ReadTimeout:       uiReadTimeout,
-			IdleTimeout:       localIdleTimeout,
-			MaxHeaderBytes:    localMaxHeaderBytes,
-			BaseContext:       base,
-		}
+		uiSrv := pageServer(func(w http.ResponseWriter, r *http.Request) { cur.Load().ui.ServeHTTP(w, r) }, base)
 		servers = append(servers, uiSrv)
 		bg.Add(1)
 		go func() {

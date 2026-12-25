@@ -188,12 +188,13 @@ func (c *Computers) call(ctx context.Context, id string, q Request) (Reply, erro
 		c.learn(id, StateNotAllowed, nil)
 	case r.Code == CodeNotAllowed:
 		c.learn(id, StateReady, []Right{See})
-	case q.Op == "status":
+	case q.Op == "status" && r.Code == "": // a failure there says nothing about the permission
 		var st struct {
 			May []Right `json:"may"`
 		}
-		_ = json.Unmarshal(r.Result, &st)
-		c.learn(id, StateReady, st.May)
+		if json.Unmarshal(r.Result, &st) == nil && slices.Contains(st.May, See) {
+			c.learn(id, StateReady, st.May)
+		}
 	}
 	return r, err
 }
@@ -212,22 +213,18 @@ func (c *Computers) learn(id, state string, may []Right) {
 	s.state, s.may, s.asked = state, may, c.now()
 }
 
-// Find gives the computer that a person names: by its full id, its name, or the
-// first 8 or more characters of its id.
+// Find gives the computer that a person at a terminal names: by its name, its
+// full id or the first 8 or more characters of it. What looks like an id is
+// never taken for a name, since each computer chooses its own.
 func (c *Computers) Find(name string) (Known, error) {
-	name = strings.TrimSpace(name)
-	var found []Known
-	var known []Known
-	if c != nil {
-		known = c.known()
+	name = strings.ToLower(strings.TrimSpace(name))
+	is := func(k Known) bool { return strings.EqualFold(k.Name, name) }
+	if len(name) >= 8 && strings.Trim(name, "0123456789abcdef") == "" {
+		is = func(k Known) bool { return strings.HasPrefix(k.ID, name) }
 	}
-	for _, k := range known {
-		if k.ID == name {
-			return k, nil
-		}
-		if strings.EqualFold(k.Name, name) || len(name) >= 8 && strings.HasPrefix(k.ID, strings.ToLower(name)) {
-			found = append(found, k)
-		}
+	var found []Known
+	if c != nil {
+		found = slices.DeleteFunc(slices.Clone(c.known()), func(k Known) bool { return !is(k) })
 	}
 	switch len(found) {
 	case 0:
@@ -238,13 +235,29 @@ func (c *Computers) Find(name string) (Known, error) {
 	return Known{}, &Refused{Code: CodeBadRequest, Msg: "several computers have that name: give the first 8 or more characters of the id, which a2p2 remote shows"}
 }
 
-// Ask has the computer id do one operation. An error of the other side, or of
-// the way to it, is a *Refused.
-func (c *Computers) Ask(ctx context.Context, name string, q Request) (json.RawMessage, error) {
-	k, err := c.Find(name)
+// withID gives the computer with this full id.
+func (c *Computers) withID(id string) (Known, error) {
+	if c != nil {
+		for _, k := range c.known() {
+			if k.ID == id {
+				return k, nil
+			}
+		}
+	}
+	return Known{}, &Refused{Code: CodeBadRequest, Msg: "that computer shares no room with this one any more"}
+}
+
+// Ask has the computer with the full id do one operation. An error of the other
+// side, or of the way to it, is a *Refused.
+func (c *Computers) Ask(ctx context.Context, id string, q Request) (json.RawMessage, error) {
+	k, err := c.withID(id)
 	if err != nil {
 		return nil, err
 	}
+	return c.ask(ctx, k, q)
+}
+
+func (c *Computers) ask(ctx context.Context, k Known, q Request) (json.RawMessage, error) {
 	r, err := c.call(ctx, k.ID, q)
 	if err == nil && r.Code == "" {
 		return r.Result, nil

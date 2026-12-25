@@ -119,6 +119,25 @@ func TestAWriteRepeatedAfterALostAnswerIsDoneOnceAtTheOtherComputer(t *testing.T
 	}
 }
 
+func TestATabNeverWritesToAnotherComputerThanItsOwn(t *testing.T) {
+	t.Parallel()
+	e := setup(t)
+	there, link := withOther(t, e, remote.See, remote.Write)
+	gone := strings.Repeat("ab", 48) // and the one that is left bears its id as a name
+	e.web.others = remote.NewComputers(t.Context(), e.id, link, func() []remote.Known {
+		return []remote.Known{{ID: there.id, Name: gone}}
+	})
+	for _, name := range []string{gone, gone[:8], there.id[:8]} {
+		c, b := e.do(t, "POST", "/api/remote/"+name+"/send", map[string]any{"text": "a draft", "key": "k"}, origin)
+		if c != 400 || !strings.Contains(string(b), "shares no room") {
+			t.Errorf("%.12s: %d %s", name, c, b)
+		}
+	}
+	if len(link.calls) != 0 {
+		t.Fatalf("sent to another computer: %+v", link.calls)
+	}
+}
+
 func TestAComputerThatOnlyLetsThePageReadRefusesAWrite(t *testing.T) {
 	t.Parallel()
 	e := setup(t)

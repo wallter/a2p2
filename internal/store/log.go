@@ -114,6 +114,9 @@ type LogBatch struct {
 
 	Members     []RoomMember
 	MembersGone []string
+	// Lost names those whose membership ended with this batch, also if it admits
+	// them again: Members then has them too.
+	Lost []string
 
 	Requests []Request
 	Complete string

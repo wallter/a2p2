@@ -16,6 +16,11 @@ free one is used and printed; after that it stays, because the proxy points at i
 daemon tries every 30 seconds to get it back; `a2p2 status` and `a2p2 doctor` say so. a2p2 never runs Tailscale or changes its
 settings. It prints the one command to run.
 
+**A change is stored first.** Only when the decision is in the database does the door open,
+close or take another address, so what runs is what the next start opens. If it cannot be
+stored, nothing changes: the open door stays as it is, and a code that waits still works
+(`TestAChangeThatCannotBeSavedChangesNothing`).
+
 **Networking is another switch.** `a2p2 net off` ends the connections to other computers, not
 the door: a phone still reads and writes on this computer, and the computers behind it cannot
 be reached. `net off` says so while the door is on. `a2p2 remote door off` closes the door.
@@ -47,13 +52,16 @@ and says yes. This stores a grant of the kind `device` with the hash of the secr
 
 **The end.** `a2p2 allow stop`, its date (90 days unless `--for` says otherwise), 30 days
 without use, or Sign out on the phone. The grant is read for each request, and a call under
-way is ended with it. A device has at most 16 calls under way.
+way is ended with it. A device has at most 16 calls under way. A request ends after 60
+seconds with all of its answer, so a visitor that stops reading frees its place. The page at
+7422 has the same limit; a download has 5 minutes of its own.
 
 **What it can do** is `remote.Ops` with the rights of its grant, and nothing else has a
 route: not confirming, not files, not settings, not permissions. This computer is one more
 entry in the list of computers, served by the same checks and the same log as for another
 computer. For a computer behind this one both must allow it, this one the phone and that
 one this computer; the page is told only the rights that both give. `a2p2 remote log` here
-names the device and the computer; the log there names this computer.
+names the device and the computer; the log there names this computer. A write that the other
+computer had done already counts as a repeat in both.
 
 `/` leads to `/?computer=ID` of this computer, so that a loaded page always names one.

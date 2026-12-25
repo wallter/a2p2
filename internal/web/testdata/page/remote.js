@@ -77,6 +77,18 @@ module.exports = ({ ctx, document, $, inPage, stored, preferences, win }) => {
     assert.ok(![...stored.keys(), ...preferences.keys()].some((k) => k === "a2p2.drafts" || k === "a2p2.room" || k === "a2p2.keys"),
       [...stored.keys(), ...preferences.keys()].join());
 
+    // A computer that only claims to be an a2p2 turns no text of the page round.
+    const evil = "\u202e\u009bx", all = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === "" ? evil : v]));
+    const message = all({ ...entry(5), kind: "", from: "", parent: "", parent_state: "", files: [all({ name: "", state: "", sha384: "" })], files_note: "" });
+    const ask = all({ id: "", kind: "send_files", action: "", agent: "", room: "", room_label: "", reply_to: "", reply_author: "", body: "", text: "", terms: "",
+      deadline: "", to: [evil], replaces: all({ id: "", version: "", line: "" }), files: [all({ path: "", name: "", sha384: "", size: 1 })] });
+    const drawn = { note: ctx.noteLine(message), meta: ctx.entryMeta(message), files: ctx.filesOf(message), "a send with files": ctx.requestCard(ask, ctx.el("div")),
+      "the author asked": ctx.requestCard({ ...ask, to: [] }, ctx.el("div")), request: ctx.requestCard({ ...ask, kind: "" }, ctx.el("div")) };
+    for (const [what, node] of Object.entries(drawn)) {
+      assert.ok(node.textContent.includes("\\u{202e}") && !/[\u202e\u009b]/.test(node.textContent), what + ": " + JSON.stringify(node.textContent));
+    }
+    assert.equal(inPage("escapedText")(inPage("escapeText")(evil + "\n\\u{41}")), inPage("escapeText")(evil + "\n\\u{41}"), "escaped twice");
+
     // A refusal is said once and not asked about every few seconds.
     fail = { status: { text: "at work does not allow this computer", code: "not_allowed", status: 403 } };
     assert.equal(await poll(), "status");

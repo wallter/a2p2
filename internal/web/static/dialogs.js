@@ -113,7 +113,7 @@ function openTrace(id) {
       live: there("available on this machine"), missing: "waiting for a copy",
       not_admitted: there("outside this machine's permitted room history"),
       withdrawn: "withdrawn by its author", expired: "expired (text is kept 30 days)",
-    }[t.reason] || t.reason;
+    }[t.reason] || escapeDisplay(t.reason);
     // A room on one machine has no other that could hold a copy.
     const reports = t.copies?.length || t.conflicting_ids?.length || (room()?.members || []).length > 1;
     return [

@@ -53,10 +53,19 @@ func TestTheStepTo30AddsTheGrantsAndKeepsAVersion29Home(t *testing.T) {
 	}
 }
 
+// shareWith makes who a member of a room held here.
+func shareWith(t *testing.T, s *Store, who string) {
+	t.Helper()
+	if err := s.ReplaceMembers(t.Context(), testRoom, []RoomMember{{Node: who, Member: true, Admitted: true}}, t0); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAComputerHasOneOpenGrantAndAStoppedOneIsKept(t *testing.T) {
 	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
+	shareWith(t, s, "x")
 	for _, id := range []string{"g_1", "g_2"} {
 		if err := s.AddGrant(ctx, Grant{ID: id, Kind: GrantComputer, Who: "x", May: "see", Origin: GrantByTerminal, Created: t0, Until: t0.Add(time.Hour)}); err != nil {
 			t.Fatal(err)
@@ -77,10 +86,30 @@ func TestAComputerHasOneOpenGrantAndAStoppedOneIsKept(t *testing.T) {
 	}
 }
 
+func TestSettlingLooksOnceAndWritesOnlyWhatIsDue(t *testing.T) {
+	t.Parallel()
+	s, _ := openTest(t)
+	shareWith(t, s, "x")
+	if err := s.AddGrant(t.Context(), Grant{ID: "g_1", Kind: GrantComputer, Who: "x", May: "see", Origin: GrantByTerminal, Created: t0, Until: t0.Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		why   string
+		ended int
+	}{{"", 0}, {EndedTime, 1}} {
+		looks, before := 0, s.Changes()
+		ended, err := s.SettleGrants(t.Context(), t0, func(Grant) string { looks++; return c.why })
+		if err != nil || len(ended) != c.ended || looks != 1 || s.Changes() != before+int64(c.ended) {
+			t.Errorf("%q: ended %v %v, %d looks, %d changes", c.why, ended, err, looks, s.Changes()-before)
+		}
+	}
+}
+
 func TestTheRemoteLogIsBounded(t *testing.T) {
 	t.Parallel()
 	s, _ := openTest(t)
 	ctx := context.Background()
+	shareWith(t, s, "x")
 	if err := s.AddGrant(ctx, Grant{ID: "g_1", Kind: GrantComputer, Who: "x", May: "see", Origin: GrantByTerminal, Created: t0, Until: t0.Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
