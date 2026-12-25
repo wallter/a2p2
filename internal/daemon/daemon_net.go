@@ -1,10 +1,12 @@
 package daemon
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
 	"net"
+	"net/http"
 	"net/netip"
 	"path/filepath"
 	"slices"
@@ -16,7 +18,14 @@ import (
 	"github.com/wallter/a2p2/internal/wire"
 )
 
-var uiReadTimeout = 30 * time.Second
+// uiWriteTimeout covers a whole request: reading it, up to 10 s to answer it and
+// a reader that is slow. A file being downloaded has a deadline of its own.
+var uiReadTimeout, uiWriteTimeout = 30 * time.Second, 60 * time.Second
+
+func pageServer(h http.HandlerFunc, base func(net.Listener) context.Context) *http.Server {
+	return &http.Server{Handler: h, ReadHeaderTimeout: localReadHeaderTimeout, ReadTimeout: uiReadTimeout, WriteTimeout: uiWriteTimeout,
+		IdleTimeout: localIdleTimeout, MaxHeaderBytes: localMaxHeaderBytes, BaseContext: base}
+}
 
 func sockPath(home string) string {
 	p := filepath.Join(home, "sock")

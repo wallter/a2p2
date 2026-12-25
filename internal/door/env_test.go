@@ -32,6 +32,7 @@ type env struct {
 	d    *Door
 	s    *node.Surface
 	st   *store.Store
+	path string
 	h    http.Handler
 	mu   sync.Mutex
 	at   time.Time
@@ -41,12 +42,16 @@ type env struct {
 
 // farComputer allows this one see and write.
 type farComputer struct {
-	id    string
-	calls []remote.Request
+	id     string
+	calls  []remote.Request
+	result json.RawMessage // instead of a status
 }
 
 func (f *farComputer) Call(_ context.Context, _ string, q remote.Request) (remote.Reply, error) {
 	f.calls = append(f.calls, q)
+	if f.result != nil {
+		return remote.Reply{Result: f.result}, nil
+	}
 	return remote.Reply{Result: json.RawMessage(`{"node":"` + f.id + `","may":["see","write"]}`)}, nil
 }
 
@@ -64,12 +69,13 @@ func (e *env) pass(d time.Duration) {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	st, err := store.OpenTest(filepath.Join(t.TempDir(), "a2p2.db"))
+	path := filepath.Join(t.TempDir(), "a2p2.db")
+	st, err := store.OpenTest(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	e := &env{t: t, st: st, at: time.Now(), far: &farComputer{id: strings.Repeat("ab", 48)}}
+	e := &env{t: t, st: st, path: path, at: time.Now(), far: &farComputer{id: strings.Repeat("ab", 48)}}
 	m := node.NewMachine(st, core.DeriveKey(make([]byte, 32)), node.MachineOpts{Now: e.now})
 	rooms, err := node.OpenRooms(t.Context(), m)
 	if err != nil {

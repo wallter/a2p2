@@ -44,7 +44,7 @@ func remoteGrants(entries []RemoteEntry) ([]node.ConfigGrant, error) {
 		if err != nil {
 			return nil, bad(`"until" must be a date such as "2027-03-31" (found %.40q)`, e.Until)
 		}
-		out = append(out, node.ConfigGrant{Computer: id, May: may, Until: day.Add(24*time.Hour - time.Second)})
+		out = append(out, node.ConfigGrant{Computer: id, May: may, Until: day.AddDate(0, 0, 1)})
 	}
 	return out, nil
 }

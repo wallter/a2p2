@@ -119,3 +119,35 @@ func TestThePageClosesARequestWhoseBodyIsSentSlowly(t *testing.T) {
 		t.Fatalf("the connection was held open: %v after %v", err, time.Since(start))
 	}
 }
+
+func TestThePageStopsAnAnswerThatNobodyReads(t *testing.T) {
+	prev := uiWriteTimeout
+	uiWriteTimeout = 300 * time.Millisecond
+	t.Cleanup(func() { uiWriteTimeout = prev })
+	ended := make(chan struct{})
+	srv := pageServer(func(w http.ResponseWriter, _ *http.Request) {
+		defer close(ended)
+		for b := make([]byte, 64<<10); ; {
+			if _, err := w.Write(b); err != nil {
+				return
+			}
+		}
+	}, nil)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go srv.Serve(ln)
+	defer srv.Close()
+	c, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	fmt.Fprintf(c, "GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+	select {
+	case <-ended:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the answer is still being written")
+	}
+}
