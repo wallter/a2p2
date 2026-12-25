@@ -1,6 +1,7 @@
 package surfacetest
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 )
@@ -28,4 +29,18 @@ func OwnHome(home string) error {
 		}
 	}
 	return nil
+}
+
+// InOwnHome runs the tests of a package, m.Run, in a new empty home.
+func InOwnHome(run func() int) int {
+	home, err := os.MkdirTemp(SockTemp(), "a2p2h")
+	if err == nil {
+		defer os.RemoveAll(home)
+		err = OwnHome(home)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return run()
 }

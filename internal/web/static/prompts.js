@@ -48,7 +48,8 @@ function showPrompt(c, p) {
       ...term("Folder", p.folder, "path"), ...term("Tool", p.tool), ...term("Asked", fmt(p.since))),
     text,
     ...(p.whole ? [] : [el("p", "warnline", "a2p2 cannot show all of what this would do, so here it can only be denied. To allow it, answer in the session itself.")]),
-    el("p", "sub", "It is asked at the computer too; the first answer counts."),
+    el("p", "sub", "It is asked at the computer too; the first answer counts."
+      + (p.harness === "opencode" ? " In OpenCode, Deny also ends the other open prompts of this session." : "")),
     el("div", "row prompt-row", ...buttons), state);
   promptShown = { c, p, no, state, buttons, busy: false };
 }

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"slices"
 	"strconv"
 	"sync"
@@ -63,6 +64,7 @@ type Board struct {
 	past   []ended
 	change int
 	run    string
+	odd    map[string]error // why a program is not watched, by its harness
 }
 
 type entry struct {
@@ -78,7 +80,7 @@ type ended struct {
 
 // NewBoard makes the Board of a daemon; it shows nothing before Run.
 func NewBoard(granted func() bool, sources ...Source) *Board {
-	return &Board{granted: granted, sources: sources, look: make(chan struct{}, 1), now: time.Now, run: rand.Text()}
+	return &Board{granted: granted, sources: sources, look: make(chan struct{}, 1), now: time.Now, run: rand.Text(), odd: map[string]error{}}
 }
 
 // PageUsed says that the person's page of this computer asked for something.
@@ -147,6 +149,7 @@ func (b *Board) watchAll(ctx context.Context) {
 
 func (b *Board) watch(ctx context.Context, source int) {
 	for ctx.Err() == nil {
+		b.trouble(source, nil)
 		err := b.sources[source].Run(ctx, func(ps []Prompt) {
 			if ctx.Err() == nil {
 				b.set(source, ps)
@@ -156,12 +159,30 @@ func (b *Board) watch(ctx context.Context, source int) {
 		if ctx.Err() != nil {
 			return
 		}
+		b.trouble(source, err)
 		slog.Debug("permission prompts are not watched", "harness", b.sources[source].Harness(), "err", err)
 		select {
 		case <-ctx.Done():
 		case <-time.After(sourceAgain):
 		}
 	}
+}
+
+func (b *Board) trouble(source int, err error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.odd[b.sources[source].Harness()] = err
+}
+
+// Trouble tells for each harness why its prompts are not watched although somebody
+// could answer; nil: they are, or there is no need.
+func (b *Board) Trouble() map[string]error {
+	if b == nil {
+		return nil
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return maps.Clone(b.odd)
 }
 
 // set takes the open prompts of a program. One that stays as it was keeps its ID.

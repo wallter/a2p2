@@ -228,10 +228,16 @@ func TestAProgramThatIsNotThereIsTriedAgain(t *testing.T) {
 	board(t, func(b *Board, p *program, _ *atomic.Bool) {
 		p.quit <- struct{}{}
 		synctest.Wait()
+		if err := b.Trouble()["fake"]; err == nil {
+			t.Error("nothing says why it is not watched")
+		}
 		time.Sleep(sourceAgain + time.Second)
 		synctest.Wait()
 		if p.runs.Load() != 2 {
 			t.Fatalf("started %d times", p.runs.Load())
+		}
+		if err := b.Trouble()["fake"]; err != nil {
+			t.Errorf("watched again, and it says %v", err)
 		}
 	})
 }

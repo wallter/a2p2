@@ -3,6 +3,7 @@ package sessions
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -103,4 +104,17 @@ func TestAHomeWhereNothingRunsIsANoteOnlyIfNoOtherAnswers(t *testing.T) {
 			t.Errorf("%v: %d sessions, %v", c.homes, len(open), err)
 		}
 	}
+}
+
+func TestAProgramWhosePromptsAreNotUnderstoodGetsANote(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		why := map[string]error{"odd": errors.New("invalid character 's' of a secret"), "off": errNotRunning, "slow": errSlow, "good": nil}
+		l := &Lister{ctx: t.Context(), unwatched: func() map[string]error { return why },
+			harnesses: []harness{&fakeHarness{label: "good"}, &fakeHarness{label: "off"}, &fakeHarness{label: "odd"}, &fakeHarness{label: "slow"}}}
+		got, err := l.List(t.Context())
+		const only = "permission prompts can be answered only in the session: "
+		if want := []node.SessionNote{{Harness: "odd", Text: only + errUnreadable.Error()}, {Harness: "slow", Text: only + errSlow.Error()}}; err != nil || !slices.Equal(got.Notes, want) {
+			t.Fatalf("%+v %v", got.Notes, err)
+		}
+	})
 }

@@ -28,13 +28,14 @@ import (
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
 	"github.com/wallter/a2p2/internal/store"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 // TestMain runs a daemon instead of the tests in the processes that process starts.
 func TestMain(m *testing.M) {
 	home := os.Getenv("SCALE_DAEMON")
 	if home == "" {
-		os.Exit(m.Run())
+		os.Exit(surfacetest.InOwnHome(m.Run))
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	o := daemon.RunOpts{Listen: func(addr string) (net.Listener, error) {

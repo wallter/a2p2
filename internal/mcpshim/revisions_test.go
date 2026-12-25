@@ -15,6 +15,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/wallter/a2p2/internal/localapi"
 	"github.com/wallter/a2p2/internal/node"
+	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
 var mcpHarnesses = []string{"codex", "claude", "agy", "opencode", "hermes", "other"}
@@ -27,7 +28,7 @@ var (
 )
 
 func TestMain(m *testing.M) {
-	code := m.Run()
+	code := surfacetest.InOwnHome(m.Run)
 	if cliBuildDir != "" {
 		_ = os.RemoveAll(cliBuildDir)
 	}

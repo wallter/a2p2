@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"fmt"
 	"os"
 	"os/user"
 	"testing"
@@ -9,19 +8,7 @@ import (
 	"github.com/wallter/a2p2/internal/surfacetest"
 )
 
-func TestMain(m *testing.M) {
-	home, err := os.MkdirTemp(surfacetest.SockTemp(), "a2p2h")
-	if err == nil {
-		err = surfacetest.OwnHome(home)
-	}
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-	code := m.Run()
-	_ = os.RemoveAll(home)
-	os.Exit(code)
-}
+func TestMain(m *testing.M) { os.Exit(surfacetest.InOwnHome(m.Run)) }
 
 func TestADaemonOfATestFindsNoProgramOfThePerson(t *testing.T) {
 	t.Parallel()

@@ -122,7 +122,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 	var entry *door.Door // made below, as board is, before anything runs at the same time
 	var board *prompts.Board
 	surf, err := node.OpenSurface(parent, m, rooms, node.SurfaceOpts{Name: r.cfg.Name, Joiner: joiner, Book: book,
-		Live:  sessions.New(parent, r.home).List,
+		Live:  sessions.New(parent, r.home, func() map[string]error { return board.Trouble() }).List,
 		Addrs: adv.addrsFn, Network: netw, NetworkFault: r.getFault, NotMember: x.NotMemberSince,
 		Probe: prober, Reach: reach, NotAdvertised: adv.notAdvertisedFn, AgentStatus: r.board, OnReached: sched.PeerContact,
 		OnGrants: func() {
@@ -164,7 +164,7 @@ func (r *run) serve(parent context.Context, ready func()) (again bool, err error
 		files.Close()
 	}()
 	claude := sessions.NewClaudePrompts(r.home)
-	board = newBoard(ctx, surf, claude)
+	board = newBoard(ctx, surf, append(sessions.PromptSources(r.home), claude)...)
 	side := newRemoteSide(surf, board, r.version, grants)
 	if o.remote != nil {
 		side = *o.remote

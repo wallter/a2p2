@@ -107,6 +107,9 @@ func printPrompt(out io.Writer, p prompts.Card) {
 	for line := range strings.SplitSeq(display.EscapeDisplayText(p.Text), "\n") {
 		fmt.Fprintln(out, "  | "+line)
 	}
+	if p.Harness == "opencode" {
+		fmt.Fprintln(out, "  In OpenCode, a no also ends the other open prompts of this session.")
+	}
 	if !p.Whole {
 		fmt.Fprintln(out, "  a2p2 cannot show all of what this would do, so from here it can only be denied.")
 	}

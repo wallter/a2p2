@@ -45,6 +45,7 @@ type harness interface {
 type Lister struct {
 	ctx       context.Context
 	harnesses []harness
+	unwatched func() map[string]error
 
 	mu   sync.Mutex
 	last *answer
@@ -57,10 +58,11 @@ type answer struct {
 }
 
 // New makes the Lister of a daemon with the home a2p2Home, which works until
-// ctx ends.
-func New(ctx context.Context, a2p2Home string) *Lister {
+// ctx ends. unwatched tells for a harness why its permission prompts are not
+// watched, by an error of its Source; that becomes a note too.
+func New(ctx context.Context, a2p2Home string, unwatched func() map[string]error) *Lister {
 	p := userPlaces(a2p2Home)
-	return &Lister{ctx: ctx, harnesses: []harness{claude{p}, codex{p}, opencode{p}}}
+	return &Lister{ctx: ctx, unwatched: unwatched, harnesses: []harness{claude{p}, codex{p}, opencode{p}}}
 }
 
 // List returns the sessions of all harnesses. The answer is shared: do not
@@ -104,6 +106,10 @@ func (l *Lister) ask(a *answer) {
 		wg.Go(func() { parts[i].open, parts[i].err = h.list(ctx) })
 	}
 	wg.Wait()
+	var unwatched map[string]error
+	if l.unwatched != nil {
+		unwatched = l.unwatched()
+	}
 	for i, p := range parts {
 		name := l.harnesses[i].name()
 		if len(p.open) > maxOpen {
@@ -119,6 +125,10 @@ func (l *Lister) ask(a *answer) {
 		if p.err != nil {
 			a.found.Notes = append(a.found.Notes, node.SessionNote{Harness: name, Text: strings.ReplaceAll(p.err.Error(), "\n", "; ")})
 		}
+		// A program that is not there says so above.
+		if err := unwatched[name]; err != nil && !errors.Is(err, errNotInstalled) && !errors.Is(err, errNotRunning) {
+			a.found.Notes = append(a.found.Notes, node.SessionNote{Harness: name, Text: promptNote(err)})
+		}
 	}
 	a.at = time.Now()
 	close(a.done)
@@ -131,6 +141,15 @@ var (
 	errSlow         = errors.New("no answer in time")
 	errUnreadable   = errors.New("gave an answer that a2p2 cannot read (a version too old or too new?)")
 )
+
+// promptNote uses own words only: the error may hold what the program wrote.
+func promptNote(err error) string {
+	why := errUnreadable
+	if errors.Is(err, errSlow) {
+		why = errSlow
+	}
+	return "permission prompts can be answered only in the session: " + why.Error()
+}
 
 // each asks every home of a harness. A home where nothing runs is worth a note
 // only if no other one answered.
