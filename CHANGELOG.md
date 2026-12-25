@@ -8,9 +8,13 @@ here. How a release is made is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
-**Remote Control: answer the permission prompts of your agents from elsewhere.**
-Off until you allow it by name. The prompt in the session stays, the first answer counts, and
-nothing is ever allowed without your answer.
+## [0.24.0] - 2026-12-25
+
+**Remote Control: answer the permission prompts of your agents from elsewhere, and let a bot join by a script.**
+Other computers can answer only after you allow it by name. The prompt in the session stays, the
+first answer counts, and nothing is ever allowed without your answer. All computers that take part in
+Remote Control need this version for prompts; messages go on working with v0.19.0 and later.
+No hurry: update when it suits you.
 
 ### Added
 
@@ -18,7 +22,8 @@ nothing is ever allowed without your answer.
   from another computer of yours that got the new right: `a2p2 allow remote --may see,write,approve`.
   "Allow once" or "Deny", after the whole text. What a2p2 cannot show whole can only be denied.
 - `a2p2 remote prompts COMPUTER` and `a2p2 remote answer COMPUTER ID`, for a person at a terminal.
-- `a2p2 remote log` says who answered, never the text.
+- `a2p2 remote log` says who answered, never the text. Where a2p2 cannot tell whose answer counted, it
+  says that.
 - A server or a bot joins a room by a script: `a2p2 join --person --no-wait < FILE`, with no terminal and
   no question. The room's admin decides as before, and joining gives no right to control a computer.
 - Recipe [incident room](recipes/incident-room.md): a bot on a server asks the agents on your computers.
@@ -3175,7 +3180,8 @@ The first release, a preview: read the limits and the status in the
 - The full list is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md),
   section 6.
 
-[Unreleased]: https://github.com/wallter/a2p2/compare/v0.23.0...HEAD
+[Unreleased]: https://github.com/wallter/a2p2/compare/v0.24.0...HEAD
+[0.24.0]: https://github.com/wallter/a2p2/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/wallter/a2p2/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/wallter/a2p2/compare/v0.21.1...v0.22.0
 [0.21.1]: https://github.com/wallter/a2p2/compare/v0.21.0...v0.21.1
