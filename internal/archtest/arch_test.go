@@ -122,6 +122,7 @@ type listPkg struct {
 var mayImport = map[string][]string{
 	"internal/members":  {"core"},
 	"internal/wire":     {"core"},
+	"internal/prompts":  {},
 	"internal/store":    {"core", "wire"},
 	"internal/addrbook": {"core", "store", "wire"},
 }
