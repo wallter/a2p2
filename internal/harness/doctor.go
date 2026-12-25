@@ -21,7 +21,7 @@ func (c *Check) checkLaunch(command, binary string, err error, success string) {
 	switch {
 	case errors.Is(err, errDisabled):
 		c.Info, c.Fix = err.Error(), "Enable the server in the harness if you want to use it."
-	case errors.Is(err, errMCPArgs):
+	case errors.Is(err, errMCPArgs), errors.Is(err, errOtherHome):
 		c.Info = err.Error()
 	case err != nil:
 		c.Info = "cannot read the configuration: " + err.Error()

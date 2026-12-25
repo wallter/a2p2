@@ -3,7 +3,6 @@ package harness
 import (
 	"bytes"
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -57,7 +56,7 @@ func hermesEntry(indent string, o Options) []string {
 		indent + indent + "command: " + yamlString(o.Binary),
 		indent + indent + "args: [" + strings.Join(args, ", ") + "]",
 	}
-	if h := os.Getenv("A2P2_HOME"); h != "" && o.HomeDir == "" {
+	if h := otherHome(o); h != "" {
 		e = append(e, indent+indent+"env:", indent+indent+indent+"A2P2_HOME: "+yamlString(h))
 	}
 	return e
@@ -154,7 +153,7 @@ func hermesFind(o Options) (bool, string, error) {
 		return false, "", err
 	}
 
-	var indent, command string
+	var indent, command, home string
 	var startsMCP bool
 	lines := y.lines[y.entry+1 : y.eod]
 	for i, l := range lines {
@@ -164,19 +163,27 @@ func hermesFind(o Options) (bool, string, error) {
 		if indent == "" {
 			indent = indentOf(l)
 		}
+		if v, ok := keyIs(strings.TrimSpace(l), "A2P2_HOME"); ok { // under env
+			home = hermesString(v)
+		}
 		if indentOf(l) != indent {
 			continue
 		}
 		if v, ok := keyIs(strings.TrimSpace(l), "command"); ok {
-			if json.Unmarshal([]byte(v), &command) != nil {
-				command = strings.Trim(v, "'")
-			}
+			command = hermesString(v)
 		}
 		if v, ok := keyIs(strings.TrimSpace(l), "args"); ok {
 			startsMCP = hermesStartsMCP(v, lines[i+1:])
 		}
 	}
-	return checkMCPCommand(o, command, startsMCP, false)
+	return checkPinnedMCP(o, command, startsMCP, false, home)
+}
+
+func hermesString(v string) (s string) {
+	if json.Unmarshal([]byte(v), &s) != nil {
+		s = strings.Trim(v, "'")
+	}
+	return s
 }
 
 func hermesStartsMCP(v string, rest []string) bool {

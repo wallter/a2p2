@@ -8,10 +8,15 @@ import (
 )
 
 var opencodeServers = jsonServers{
-	at:  []string{"mcp", "servers"},
-	old: []string{"mcp"},
+	at:     []string{"mcp", "servers"},
+	old:    []string{"mcp"},
+	envKey: "environment",
 	entry: func(o Options) map[string]any {
-		return map[string]any{"type": "local", "command": []any{o.Binary, "mcp", "--harness", "opencode"}}
+		e := map[string]any{"type": "local", "command": []any{o.Binary, "mcp", "--harness", "opencode"}}
+		if h := otherHome(o); h != "" {
+			e["environment"] = map[string]any{"A2P2_HOME": h}
+		}
+		return e
 	},
 }
 

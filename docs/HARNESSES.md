@@ -89,6 +89,10 @@ nothing (D44).
 - The first change to an existing hook file keeps the original as `<file>.a2p2.bak`. A
   file that changed between read and write is left alone. An edit of a JSON file keeps
   the bytes of everything it does not change.
+- When `A2P2_HOME` is set at install and is not the default home, the entry of Codex,
+  Hermes and OpenCode names it, because their MCP servers would not get it otherwise
+  ([which get it](#a2p2-home-in-mcp-servers)). `a2p2 doctor` reports an entry that is for
+  another home than the current one.
 - A plugin file that a2p2 did not write is never overwritten.
 - A hook is a2p2's only when it runs a file named `a2p2` with exactly the arguments
   `hook --harness NAME --event EVENT`. Anything else is the person's. So
@@ -99,6 +103,25 @@ nothing (D44).
 - `install` removes a turn-end (`Stop`) hook for unread mail that an earlier version
   added.
 - `a2p2 doctor` says whether the registration names this binary.
+
+<a id="a2p2-home-in-mcp-servers"></a>
+### A2P2_HOME in MCP servers and hooks
+
+Hooks and plugins run in the harness's own environment, so start the harness with the
+same `A2P2_HOME` as you installed with. What an MCP server gets differs (2026-12-24,
+throwaway homes, a script in place of the server):
+
+| Harness | MCP server gets the harness's `A2P2_HOME` | How it is known |
+|---|---|---|
+| Claude Code 2.1.358 | yes | run: `claude mcp list` |
+| Codex CLI 0.178.0, 0.179.0 | no; it gets the entry's `env` | run: `codex exec` |
+| Antigravity CLI 1.6.4 | yes | run: `agy -p`, no sign-in |
+| OpenCode 2.6.7 | no: its background service starts the server, with the service's variables and the entry's `environment` | run: `opencode mcp list` |
+| Hermes Agent 0.19.0 | no; it gets the entry's `env` | its code (`tools/mcp_tool.py`) |
+| Pi 1.7.0 | yes | run: `pi mcp list` |
+
+Hooks: seen to get it in Claude Code, Codex (0.179.0), OpenCode, Pi and Hermes runs
+with their own homes; not checked in Antigravity.
 
 ## What the hook prints
 
@@ -389,8 +412,8 @@ Later runs are in [Verified](#verified).
   names (`a2p2_<tool>`). `{"permission":{"a2p2_*":"deny"}}` blocks the tools (2.5.1,
   Linux x64). 2.6.7 reads `mcp.servers` and the older `mcp.a2p2`.
 - **Hermes** needs 64K tokens of context, which rules out 32K models. A stdio server
-  gets only a fixed set of variables and the entry's `env`, so `A2P2_HOME` must be in
-  `env`.
+  gets only a fixed set of variables and the entry's `env`
+  ([`A2P2_HOME`](#a2p2-home-in-mcp-servers)).
 - **Pi** gives the model one tool, `codemode`, whose script calls
   `tools.mcp__a2p2__inbox({})` (1.7.0).
 
@@ -465,7 +488,6 @@ found by its first `inbox` (D73).
 - That the hook's text reaches the model in Codex, and whether Codex hooks fire under
   `codex exec`.
 - A configuration installed in a person's own harness settings.
-- Which environment variables each harness passes to a stdio MCP server.
 - What a harness does when the person interrupts a waiting tool call.
 - That a model follows `more` in Codex or Antigravity.
 - The check for an agent's shell (D66) in Gemini CLI, whose variables were read from its

@@ -13,6 +13,7 @@ type spec struct {
 	mcpFile []string // where its program keeps the MCP servers
 	// add and remove are its program's flags of mcp add and mcp remove.
 	add, remove []string
+	envFlag     string   // of mcp add, where the server needs A2P2_HOME in its entry
 	first       string   // the event that tells of unread mail
 	named       bool     // events sit under a hook's name and are flat (agy.go)
 	wake        []string // the events that start the wake hook

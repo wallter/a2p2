@@ -32,6 +32,7 @@ var codexSpec = spec{
 	name:    "codex",
 	file:    []string{".codex", "hooks.json"},
 	mcpFile: []string{".codex", "config.toml"},
+	envFlag: "--env",
 	first:   "UserPromptSubmit",
 	wake:    []string{"Stop"},
 }
@@ -96,7 +97,32 @@ func codexRegistered(config string, o Options) (found bool, command string, err 
 				}
 			}
 		}
-		return checkMCPCommand(o, command, startsMCP, disabled)
+		return checkPinnedMCP(o, command, startsMCP, disabled, codexEntryHome(lines, kind))
 	}
 	return false, "", nil
+}
+
+// codexEntryHome reads A2P2_HOME from the a2p2 entry: in its env table, which
+// codex mcp add writes, or in an env key of the entry itself.
+func codexEntryHome(lines []string, kind []int) (home string) {
+	table := ""
+	for i, l := range lines {
+		if kind[i] == tomlHeader {
+			table = tomlHeaderName(l)
+		}
+		key, v, ok := tomlKey(strings.TrimSpace(l))
+		if kind[i] != tomlPlain || !ok {
+			continue
+		}
+		switch path := strings.Join(key, "."); {
+		case table == "[mcp_servers.a2p2.env]" && path == "A2P2_HOME", table == codexTable && path == "env.A2P2_HOME":
+			home, _ = tomlValue(v)
+		case table == codexTable && path == "env":
+			if at := strings.Index(v, "A2P2_HOME"); at >= 0 {
+				_, val, _ := strings.Cut(v[at:], "=")
+				home, _ = tomlValue(val)
+			}
+		}
+	}
+	return home
 }
